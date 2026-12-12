@@ -180,8 +180,14 @@ func _ensure_card() -> void:
 	var s := state()
 	var c: Array = s["card"]
 	while c.size() < CARD_SIZE:
-		c.append(ArenaBetting.make_card_fight(int(s["card_next"]), pool, POOL_SEED))
+		var nf := ArenaBetting.make_card_fight(int(s["card_next"]), pool, POOL_SEED)
 		s["card_next"] = int(s["card_next"]) + 1
+		if c.size() > 0:
+			var prev: Dictionary = c[c.size() - 1]
+			var same := (int(prev["a"]) == int(nf["a"]) and int(prev["b"]) == int(nf["b"])) or (int(prev["a"]) == int(nf["b"]) and int(prev["b"]) == int(nf["a"]))
+			if same:
+				continue  # no rematch back to back on the card
+		c.append(nf)
 
 
 func history() -> Array:

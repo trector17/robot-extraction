@@ -246,7 +246,7 @@ func _build() -> void:
 	_screen["rival_tag"] = _label(screen, Vector3(0.36, 0.25, 0.004), 26, HubUI.BAD, true)
 	(_screen["rival_tag"] as Label3D).text = "MATCHED RIVAL"
 	_screen["you"] = _label(screen, Vector3(-0.66, 0.19, 0.004), 30, Color(0.85, 1.0, 0.95), false)
-	_screen["rival"] = _label(screen, Vector3(0.05, 0.19, 0.004), 30, Color(1.0, 0.88, 0.85), false)
+	_screen["rival"] = _label(screen, Vector3(0.09, 0.19, 0.004), 30, Color(1.0, 0.88, 0.85), false)
 	_screen["vs"] = _label(screen, Vector3(0, 0.06, 0.006), 40, HubUI.ACCENT, true)
 	(_screen["vs"] as Label3D).text = "VS"
 	_screen["status"] = _label(screen, Vector3(0, -0.33, 0.004), 24, HubUI.ACCENT, true)
@@ -265,9 +265,9 @@ func _build() -> void:
 	panel.position = Vector3(0, TOP + 0.075, 0.16)
 	panel.rotation.x = 0.12
 	add_child(panel)
-	btn_enter = ArenaProps.button(panel, Vector3(0.36, 0.04, 0.16), Vector3(-0.42, 0, 0), "ENTER  %d Cr" % arena.ENTRY_FEE, HubUI.GOOD.darkened(0.2), "Pay the entry and seal a fight", func(_b: int, _p: Vector3) -> void: press_enter(), 30)
-	btn_watch = ArenaProps.button(panel, Vector3(0.36, 0.04, 0.16), Vector3(0.0, 0, 0), "WATCH LIVE", HubUI.CYAN.darkened(0.25), "Watch the sealed fight live from the stands", func(_b: int, _p: Vector3) -> void: press_watch(), 30)
-	btn_quick = ArenaProps.button(panel, Vector3(0.36, 0.04, 0.16), Vector3(0.42, 0, 0), "QUICK RESULT", MAGENTA_DARK, "Get the result now", func(_b: int, _p: Vector3) -> void: press_quick(), 30)
+	btn_enter = ArenaProps.button(panel, Vector3(0.36, 0.04, 0.16), Vector3(-0.42, 0, 0), "ENTER  %d Cr" % arena.ENTRY_FEE, HubUI.GOOD.darkened(0.2), "Pay the entry and seal a fight", func(_b: int, _p: Vector3) -> void: press_enter(), 20)
+	btn_watch = ArenaProps.button(panel, Vector3(0.36, 0.04, 0.16), Vector3(0.0, 0, 0), "WATCH LIVE", HubUI.CYAN.darkened(0.25), "Watch the sealed fight live from the stands", func(_b: int, _p: Vector3) -> void: press_watch(), 20)
+	btn_quick = ArenaProps.button(panel, Vector3(0.36, 0.04, 0.16), Vector3(0.42, 0, 0), "QUICK RESULT", MAGENTA_DARK, "Get the result now", func(_b: int, _p: Vector3) -> void: press_quick(), 20)
 	for i in 3:
 		var kl := HubFX.text(panel, Vector3(-0.42 + i * 0.42, 0.002, 0.12), "[%d]" % (i + 1), HubUI.DIM, 22, 0.0011)
 		kl.rotation.x = -PI / 2

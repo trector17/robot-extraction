@@ -283,7 +283,7 @@ func on_fight_settled(cf: Dictionary, summary: Dictionary) -> void:
 		if payout > 0 and payout >= bet_amt and is_focused():
 			_claim_paid_ticket()
 		elif payout > 0:
-			hub.toast("Winning ticket #%d: %s credited (collect the slip at the bookie)." % [idx, HubUI.money(payout, "chips")], 5.0)
+			hub.toast("THE RING: winning ticket #%d paid %s." % [idx, HubUI.money(payout, "chips")], 5.0)
 		else:
 			_bookie_say("Better luck next fight.", 2.5)
 			ticket_info["claimed"] = true

@@ -105,7 +105,9 @@ static func npc_opening_pools(rng: RandomNumberGenerator, p_a: float) -> Array:
 
 
 ## Simulated NPC bettors adding to the pools (called every few seconds).
-static func npc_add(rng: RandomNumberGenerator, fight: Dictionary) -> void:
+## Returns the bets added as [[side, amount], ...] (for the booth queue).
+static func npc_add(rng: RandomNumberGenerator, fight: Dictionary) -> Array:
+	var added: Array = []
 	var p_a := float(fight.get("p_a", 0.5))
 	var pools: Array = fight["pools"]
 	var n := rng.randi_range(0, 3)
@@ -115,6 +117,8 @@ static func npc_add(rng: RandomNumberGenerator, fight: Dictionary) -> void:
 			amt *= 10  # a whale
 		var side := 0 if rng.randf() < clampf(p_a + rng.randf_range(-0.2, 0.2), 0.05, 0.95) else 1
 		pools[side] = int(pools[side]) + amt
+		added.append([side, amt])
+	return added
 
 
 ## True if the player's build is one of the fighters (then they cannot bet).

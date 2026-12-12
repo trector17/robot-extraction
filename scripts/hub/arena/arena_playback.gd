@@ -14,6 +14,8 @@ extends Node3D
 
 signal finished(pb: ArenaPlayback)
 signal impact(strength: float)
+## Big moments ("HAZARDS LIVE") for whoever shows them (big screen, PA).
+signal callout(text: String)
 
 const TracerScript := preload("res://scripts/yard/tracer.gd")
 const SLOT_SHORT := {"chassis": "Chassis", "legs": "Legs", "weapon_l": "L arm", "weapon_r": "R arm", "core": "Core", "chip": "Chip"}
@@ -42,6 +44,11 @@ var stands_offset: Vector3 = Vector3(11.5, 6.5, 8.5)
 var _orbit: float = 0.0
 var _last_tick: float = 0.0
 var _effects: int = 0
+## Entrance: for `intro` seconds both robots roll in from their gates
+## (gate_from, local positions outside the ring) to their start marks.
+var intro: float = 0.0
+var intro_t: float = 0.0
+var gate_from: Array = [Vector3(-10.0, 0, 0), Vector3(10.0, 0, 0)]
 
 
 ## fight: {result (ArenaSim.simulate output), names [a, b], title, kind}
@@ -89,6 +96,23 @@ func setup(p_hub: Hub, p_fight: Dictionary) -> void:
 
 func current_tick() -> int:
 	return int(t * ArenaSim.TICK_RATE)
+
+
+func in_intro() -> bool:
+	return intro_t < intro and not done
+
+
+## 0..1 health of one part (1 if the robot has no such part).
+func part_fraction(side: int, slot: String) -> float:
+	var b: Dictionary = bots[side]
+	var mx: Dictionary = b["max"]
+	if not mx.has(slot):
+		return -1.0
+	return clampf(float((b["hp"] as Dictionary)[slot]) / maxf(1.0, float(mx[slot])), 0.0, 1.0)
+
+
+func heat_fraction(side: int) -> float:
+	return clampf(float((bots[side] as Dictionary).get("heat", 0.0)) / 100.0, 0.0, 1.0)
 
 
 func speed() -> float:
@@ -160,6 +184,7 @@ func camera_name() -> String:
 func skip() -> void:
 	if done:
 		return
+	intro_t = intro
 	var events: Array = result["events"]
 	while ev_i < events.size():
 		_apply_event(events[ev_i], false)
@@ -203,6 +228,11 @@ func _process(delta: float) -> void:
 	if done:
 		return
 	_orbit += delta
+	if in_intro():
+		intro_t += delta
+		_apply_intro(clampf(intro_t / maxf(0.01, intro), 0.0, 1.0))
+		_update_camera(delta)
+		return
 	if ending:
 		end_timer -= delta
 		_update_camera(delta)
@@ -234,6 +264,21 @@ func _end_text() -> String:
 	if String(result["method"]) == "KO":
 		return "KO!  %s WINS" % String(names[w]).to_upper()
 	return "JUDGES' DECISION:  %s" % String(names[w]).to_upper()
+
+
+func _apply_intro(k: float) -> void:
+	_apply_frame(0.0)
+	var e := ease(k, -1.8)
+	for side in 2:
+		var root: Node3D = bots[side]["root"]
+		var start := root.position
+		var from: Vector3 = gate_from[side]
+		root.position = from.lerp(start, e)
+		if k < 0.85:
+			var d := start - from
+			root.rotation.y = atan2(-d.x, -d.z)
+		# a little suspension bob while rolling in
+		(bots[side]["visual"] as Node3D).position.y = absf(sin(k * 30.0)) * 0.04 * (1.0 - k)
 
 
 func _apply_frame(tf: float) -> void:
@@ -418,33 +463,37 @@ func _debris(pos: Vector3, color: Color) -> void:
 func _update_camera(delta: float) -> void:
 	if camera == null or not is_instance_valid(camera) or not camera.is_inside_tree():
 		return
-	var pa: Vector3 = (bots[0]["root"] as Node3D).global_position
-	var pb: Vector3 = (bots[1]["root"] as Node3D).global_position
-	var mid := (pa + pb) * 0.5 + Vector3(0, 1.0, 0)
-	var pos := camera.global_position
-	var look := mid
-	var snap := false
-	match cam_mode:
-		1, 2:
-			var me: Dictionary = bots[cam_mode - 1]
-			var other: Dictionary = bots[2 - cam_mode]
-			var root: Node3D = me["root"]
-			var bs: Vector3 = me["info"]["body_size"]
-			var fwd := -root.global_transform.basis.z
-			pos = root.global_position + Vector3(0, bs.y - 0.2, 0) + fwd * ((bs.z - 0.5) * 0.15 + 0.32)
-			look = (other["root"] as Node3D).global_position + Vector3(0, float(other["info"]["chest_height"]), 0)
-			snap = true
-		3:
-			pos = global_position + stands_offset
-		_:
-			var ang := _orbit * 0.22
-			pos = global_position + Vector3(cos(ang) * 10.5, 5.5, sin(ang) * 10.5)
-	if snap or delta >= 1.0:
+	var tg := camera_target(cam_mode)
+	var pos: Vector3 = tg[0]
+	var look: Vector3 = tg[1]
+	if bool(tg[2]) or delta >= 1.0:
 		camera.global_position = pos
 	else:
 		camera.global_position = camera.global_position.lerp(pos, clampf(delta * 3.0, 0.0, 1.0))
 	if camera.global_position.distance_to(look) > 0.1:
 		camera.look_at(look, Vector3.UP)
+
+
+## [eye, look_at, snap] for a camera mode: 0 drone, 1/2 robot POV, 3 stands.
+## Also used by the hub's focus camera when watching from the stands.
+func camera_target(mode: int) -> Array:
+	var pa: Vector3 = (bots[0]["root"] as Node3D).global_position
+	var pb: Vector3 = (bots[1]["root"] as Node3D).global_position
+	var mid := (pa + pb) * 0.5 + Vector3(0, 1.0, 0)
+	match mode:
+		1, 2:
+			var me: Dictionary = bots[mode - 1]
+			var other: Dictionary = bots[2 - mode]
+			var root: Node3D = me["root"]
+			var bs: Vector3 = me["info"]["body_size"]
+			var fwd := -root.global_transform.basis.z
+			var pos := root.global_position + Vector3(0, bs.y - 0.2, 0) + fwd * ((bs.z - 0.5) * 0.15 + 0.32)
+			var look := (other["root"] as Node3D).global_position + Vector3(0, float(other["info"]["chest_height"]), 0)
+			return [pos, look, true]
+		3:
+			return [global_position + stands_offset, mid, false]
+	var ang := _orbit * 0.22
+	return [global_position + Vector3(cos(ang) * 10.5, 5.5, sin(ang) * 10.5), mid, false]
 
 
 # ----------------------------------------------------------------- overlay
@@ -583,6 +632,7 @@ func _update_overlay() -> void:
 
 
 func _show_banner(text: String, seconds: float = 0.0) -> void:
+	callout.emit(text)
 	if not ui.has("banner"):
 		return
 	var b: Label = ui["banner"]

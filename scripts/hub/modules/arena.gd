@@ -4,12 +4,17 @@ extends Node3D
 ##  - octagonal ring with barrier, floor saws and flame vents, tiered stands
 ##    with a cheering crowd, floodlights, a big screen (current/next fight and
 ##    the leaderboard) and the neon "THE RING" entrance arch
-##  - Ranked Ring kiosk: submit your current build (25 Cr entry) against a
-##    rival in your weight class matched by Elo; watch live or get a quick
-##    result. Parts are never lost in the Ring.
-##  - Betting window: rolling card of NPC exhibition fights with pool betting
-##    in Chips (7% house fee, seed hash committed before betting)
-##  - Replay booth: re-watch any of the last 5 fights
+##  - everything is in-world (no popup windows):
+##  - Bookie's booth (ArenaBooth): chips stacked on trays, live odds board,
+##    printed tickets, payouts slid across the counter. Pool betting in Chips
+##    on a rolling card of NPC exhibition fights (7% house fee, seed hash
+##    committed before betting and revealed after)
+##  - Ranked Ring terminal (ArenaTerminal): 3D screen with your build vs the
+##    matched rival, push buttons ENTER / WATCH LIVE / QUICK RESULT, result
+##    slips. Parts are never lost in the Ring.
+##  - Replay shelf (ArenaReplayShelf): the last 5 fights as clickable tapes
+##  - Stands: take a seat (the camera pans there); drone and robot POV cams,
+##    live part-health bars on the big screen, announcer, crowd reactions
 ##
 ## Fights are simulated by ArenaSim (deterministic) and played back by
 ## ArenaPlayback. Persistent state lives in HubState.flags["arena"].
@@ -28,6 +33,10 @@ const RING_R := 7.2          # octagon circumradius
 const CROWD_SIZE := 44
 const MAGENTA := Color(1.0, 0.2, 0.75)
 const GATE_HALF := 3.0
+const GATE_X := 10.2           # ring gates (robot tunnels) on the west / east axis
+const INTRO_TIME := 3.2        # robots rolling in from the gates
+const BAR_W := 5.0             # big-screen health bar length
+const STANDS_EYE := Vector3(-13.6, 2.75, 11.0)   # seat, relative to the ring centre
 
 var hub: Hub
 var center: Vector3
@@ -46,9 +55,28 @@ var ring_light: OmniLight3D
 var screen_now: Label3D
 var screen_board: Label3D
 var odds_board: Label3D
-var kiosk_it: HubInteractable
-var betting_it: HubInteractable
-var replay_it: HubInteractable
+var kiosk_it: HubInteractable       # terminal walk-up
+var betting_it: HubInteractable     # bookie booth walk-up
+var replay_it: HubInteractable      # replay shelf walk-up
+var stands_it: HubInteractable      # seat in the stands
+var booth: ArenaBooth
+var terminal: ArenaTerminal
+var shelf: ArenaReplayShelf
+var watching: bool = false          # camera is in the stands (focus owned by this module)
+var watch_cam: int = 0              # 0 stands, 1 drone, 2/3 robot POV
+var announcer: Node3D
+var announcer_parts: Dictionary = {}
+var rival_waiting: Node3D
+var gates: Array = []
+var live_panel: Node3D
+var live_ui: Dictionary = {}
+var screen_result: Label3D
+var _watch_settle: float = 0.0
+var _watch_look: Vector3 = Vector3.ZERO
+var _announcer_out: bool = false
+var _announcer_timer: float = 3.0
+var _ko_fx_done: bool = false
+var _screen_result_t: float = 0.0
 var last_summary: Dictionary = {}
 var _live_card_index: int = -1
 var _t: float = 0.0
@@ -69,6 +97,8 @@ func setup(p_hub: Hub) -> void:
 	_build_screen()
 	_build_gate()
 	_build_kiosks()
+	_build_ring_gates()
+	_build_announcer()
 	_build_lights()
 	_refresh_screens()
 
@@ -77,6 +107,7 @@ func _exit_tree() -> void:
 	# Leaving the hub mid-fight: the entry fee is paid, so settle the result.
 	if not pending.is_empty():
 		settle_ranked()
+	watching = false
 
 
 # ================================================================== state
@@ -263,45 +294,88 @@ func settle_ranked() -> Dictionary:
 	_push_history({"kind": "ranked", "title": p["title"], "seed": int(p["seed"]), "loadouts": res["loadouts"],
 		"names": p["names"], "winner": int(res["winner"]), "method": res["method"], "duration": res["duration"]})
 	HubState.save_game()
+	if shelf:
+		shelf.refresh()
 	last_summary = {"won": won, "lines": lines, "result": res, "names": p["names"], "net": HubState.credits - credits_before, "repair": paid}
 	_refresh_screens()
 	return last_summary
 
 
 func reveal_ranked_quick() -> Dictionary:
+	_clear_waiting_rival()
 	var summary := settle_ranked()
 	if not summary.is_empty():
-		_show_result_panel("RANKED RESULT", summary, true)
+		_ranked_result(summary)
 	return summary
 
 
+## Plays the sealed ranked fight in the ring and takes the camera to the
+## stands. Settles when it ends (or when skipped).
 func watch_ranked_live() -> ArenaPlayback:
 	if pending.is_empty():
 		return null
 	var payload := {"result": pending["result"], "names": pending["names"], "title": pending["title"], "kind": "ranked"}
-	return start_playback(payload, true, func(_pb: ArenaPlayback) -> void:
+	_clear_waiting_rival()
+	var pb := start_playback(payload, false, func(_pb: ArenaPlayback) -> void:
 		var summary := settle_ranked()
 		if not summary.is_empty():
-			_show_result_panel("RANKED RESULT", summary, true))
+			_ranked_result(summary), INTRO_TIME)
+	pb.set_meta("watched", true)
+	# the rival is already standing on its mark: only your robot rolls in
+	pb.gate_from[1] = _start_mark(pb.result, 1)
+	watch_from_stands()
+	return pb
+
+
+## A ranked fight was settled: slip from the terminal, the call on the PA,
+## the result on the big screen (and a toast if you are elsewhere).
+func _ranked_result(summary: Dictionary) -> void:
+	var won := bool(summary["won"])
+	var lines: Array = summary["lines"]
+	if terminal:
+		terminal.print_slip(summary)
+	_show_screen_result(("VICTORY!  " if won else "DEFEAT  ") + String(lines[0]), HubUI.GOOD if won else HubUI.BAD)
+	hub.announce(("VICTORY!  " if won else "DEFEAT.  ") + String(lines[0]), 4.0, HubUI.GOOD if won else HubUI.BAD)
+	if not watching and not (terminal and terminal.is_focused()):
+		hub.toast("RANKED: %s   (%s%s Cr net)" % [String(lines[0]), "+" if int(summary["net"]) >= 0 else "", int(summary["net"])], 6.0)
+	_announcer_say("%s! What a bout!" % String(summary["names"][int((summary["result"] as Dictionary)["winner"])]))
 
 
 # ============================================================== playback
-func start_playback(payload: Dictionary, spectate: bool, done_cb: Callable) -> ArenaPlayback:
+func start_playback(payload: Dictionary, spectate: bool, done_cb: Callable, intro: float = 0.0) -> ArenaPlayback:
 	if is_live():
 		playback.skip()
 	var pb := ArenaPlayback.new()
 	pb.name = "Playback"
 	pb.position = Vector3(center.x, FLOOR_Y, center.z)
+	pb.intro = intro
+	pb.gate_from = [Vector3(-GATE_X, 0, 0), Vector3(GATE_X, 0, 0)]
 	add_child(pb)
 	pb.setup(hub, payload)
 	pb.on_done = done_cb
 	pb.impact.connect(_on_impact)
+	pb.callout.connect(_on_callout)
 	playback = pb
+	_ko_fx_done = false
+	if intro > 0.0:
+		_open_gates(intro)
 	if spectate:
 		pb.set_meta("watched", true)
 		pb.set_spectating(true)
 	_refresh_screens()
 	return pb
+
+
+## Where a robot stands at tick 0 (playback-local position).
+func _start_mark(res: Dictionary, side: int) -> Vector3:
+	var f := ArenaSim.frame_of(res["frames"], 0, side)
+	var p: Vector2 = f["pos"]
+	return Vector3(p.x, 0, p.y)
+
+
+func _on_callout(text: String) -> void:
+	if watching:
+		hub.announce(text, 1.6, HubUI.BAD)
 
 
 func _on_impact(strength: float) -> void:
@@ -349,7 +423,31 @@ func place_bet(card_i: int, side: int, amount: int, expect_index: int = -1) -> S
 	return ""
 
 
-## Starts the next card fight. mode: "live" (watch with the camera),
+## Takes Chips back off an open bet (before it locks). Returns "" or why not.
+func remove_bet(card_i: int, side: int, amount: int, expect_index: int = -1) -> String:
+	var c := card()
+	if card_i < 0 or card_i >= c.size():
+		return "No such fight on the card."
+	var cf: Dictionary = c[card_i]
+	if expect_index >= 0 and int(cf["index"]) != expect_index:
+		return "The card has moved on."
+	if bool(cf.get("live", false)):
+		return "Bets are locked: this fight has started."
+	if int(cf["bet_side"]) != side or int(cf["bet"]) <= 0:
+		return "Nothing on that robot."
+	amount = mini(amount, int(cf["bet"]))
+	HubState.change("chips", amount, "bet_refund")
+	cf["bet"] = int(cf["bet"]) - amount
+	var pools: Array = cf["pools"]
+	pools[side] = maxi(0, int(pools[side]) - amount)
+	if int(cf["bet"]) <= 0:
+		cf["bet"] = 0
+		cf["bet_side"] = -1
+	HubState.save_game()
+	return ""
+
+
+## Starts the next card fight. mode: "live" (watch from the stands),
 ## "quick" (result now) or "ambient" (plays in the ring for the crowd).
 ## Bets lock as it starts. Returns the summary for quick, else {}.
 func start_card_fight(mode: String) -> Dictionary:
@@ -357,29 +455,50 @@ func start_card_fight(mode: String) -> Dictionary:
 	if is_live() and _live_card_index >= 0:
 		if mode == "live":
 			playback.set_meta("watched", true)
-			playback.set_spectating(true)
+			watch_from_stands()
 		elif mode == "quick":
 			playback.set_meta("watched", true)
 			playback.skip()
 		return {}
 	var cf: Dictionary = card()[0]
 	cf["live"] = true
+	if booth:
+		booth.on_fight_locked(cf)
 	var payload := _card_payload(cf)
 	if mode == "quick":
 		var summary := _settle_card(cf, payload["result"], payload["names"])
-		_show_result_panel("EXHIBITION RESULT", summary, false)
+		_card_result(summary)
 		return summary
 	_live_card_index = int(cf["index"])
-	start_playback(payload, mode == "live", func(pb: ArenaPlayback) -> void:
+	_announcer_say("Bets are closed! %s versus %s!" % [payload["names"][0], payload["names"][1]])
+	start_playback(payload, false, func(pb: ArenaPlayback) -> void:
 		_live_card_index = -1
 		var summary := _settle_card(cf, pb.result, pb.names)
-		if pb.has_meta("watched"):
-			_show_result_panel("EXHIBITION RESULT", summary, false)
-		else:
-			hub.toast("THE RING: " + String(summary["lines"][0]), 5.0)
-			if int(summary.get("payout", 0)) > 0:
-				hub.toast("Bet paid out %s." % HubUI.money(int(summary["payout"]), "chips"), 5.0))
+		_card_result(summary), INTRO_TIME)
+	if mode == "live":
+		playback.set_meta("watched", true)
+		watch_from_stands()
 	return {}
+
+
+## Result of an exhibition: the PA call while watching, the big screen
+## always, a toast when you are elsewhere (the booth pays winning tickets).
+func _card_result(summary: Dictionary) -> void:
+	var lines: Array = summary["lines"]
+	_show_screen_result(String(lines[0]), ArenaBooth.MAGENTA)
+	var payout := int(summary.get("payout", 0))
+	var bet := int(summary.get("bet", 0))
+	if watching or (booth and booth.is_focused()):
+		var txt := String(lines[0])
+		if bet > 0:
+			txt += "   -   your ticket pays %d" % payout if payout > 0 else "   -   your ticket lost"
+		hub.announce(txt, 4.0, HubUI.GOOD if payout > bet else HubUI.ACCENT)
+	elif zone_is_here():
+		hub.toast("THE RING: " + String(lines[0]), 5.0)
+
+
+func zone_is_here() -> bool:
+	return hub.pilot != null and hub.zone_at(hub.pilot.global_position) == "arena"
 
 
 func _settle_card(cf: Dictionary, res: Dictionary, names: Array) -> Dictionary:
@@ -427,10 +546,15 @@ func _settle_card(cf: Dictionary, res: Dictionary, names: Array) -> Dictionary:
 	HubState.save_game()
 	last_summary = {"won": payout > bet, "lines": lines, "result": res, "names": names, "payout": payout, "bet": bet}
 	_refresh_screens()
+	if booth:
+		booth.on_fight_settled(cf, last_summary)
+	if shelf:
+		shelf.refresh()
 	return last_summary
 
 
 ## Re-watch one of the last fights (re-simulated from its seed and builds).
+## It plays in the ring; use play_replay_from_stands() to also take a seat.
 func watch_replay(i: int) -> ArenaPlayback:
 	var h := history()
 	if i < 0 or i >= h.size():
@@ -438,191 +562,356 @@ func watch_replay(i: int) -> ArenaPlayback:
 	var e: Dictionary = h[i]
 	var los: Array = e["loadouts"]
 	var res := ArenaSim.simulate(los[0], los[1], int(e["seed"]))
-	return start_playback({"result": res, "names": e["names"], "title": "REPLAY  -  " + String(e["title"]), "kind": "replay"}, true, Callable())
+	var pb := start_playback({"result": res, "names": e["names"], "title": "REPLAY  -  " + String(e["title"]), "kind": "replay"}, false, func(_pb: ArenaPlayback) -> void:
+		_show_screen_result("REPLAY: " + ArenaSim.describe(res, e["names"]), HubUI.ACCENT), 2.0)
+	pb.set_meta("watched", true)
+	return pb
 
 
-# ================================================================ panels
-func open_kiosk() -> void:
-	var w := HubUI.window("RANKED RING", Vector2(840, 620), HubUI.CYAN)
-	var body: VBoxContainer = w["body"]
-	if not pending.is_empty():
-		_kiosk_sealed(body)
-		hub.open_panel(w["root"])
-		return
-	var lo := GameState.loadout
-	var st := GameState.compute_stats(lo)
-	var cls := ArenaRivals.weight_class(lo)
-	body.add_child(HubUI.label("YOUR BUILD", 18, HubUI.CYAN))
-	body.add_child(HubUI.wrap_label(ArenaRivals.build_summary(lo), 15))
-	body.add_child(HubUI.label("%s class (%d kg)   Part rating %d   Ring rating %d   Record %s" % [cls, int(st["weight"]), int(st["rating"]), player_elo(), player_record()], 15, HubUI.DIM))
-	var err := ranked_check()
-	body.add_child(HSeparator.new())
-	var opp := match_opponent()
-	var r: Dictionary = pool[opp]
-	body.add_child(HubUI.label("LIKELY OPPONENT", 18, HubUI.BAD))
-	body.add_child(HubUI.label("%s  (%s)   %s class   Rating %d   Record %d-%d" % [r["name"], r["team"], r["cls"], int(r["elo"]), int(r["wins"]), int(r["losses"])], 16))
-	body.add_child(HubUI.wrap_label(ArenaRivals.build_summary(r["loadout"]), 15, HubUI.DIM))
-	var p := ArenaRivals.expected(player_elo(), int(r["elo"]))
-	body.add_child(HubUI.label("Bookmakers give you a %d%% chance." % int(round(p * 100)), 15, HubUI.ACCENT))
-	body.add_child(HSeparator.new())
-	body.add_child(HubUI.wrap_label("Entry %s. Win: +%s and +%d Fame. Both sides pay a repair bill for the damage they take. Matched in your weight class by rating. Owned parts are never lost in the Ring. Open combat: guns, lasers, blades, saws, fists. Floor saws and flame vents switch on after 60 s; 3 minutes, then the judges score damage dealt." % [HubUI.money(ENTRY_FEE), HubUI.money(WIN_CREDITS), WIN_FAME], 14, HubUI.DIM))
-	if err != "":
-		body.add_child(HubUI.wrap_label(err, 16, HubUI.BAD))
-	var b := HubUI.button("Submit build and pay %s entry" % HubUI.money(ENTRY_FEE), func() -> void:
-		var out := submit_ranked()
-		if bool(out["ok"]):
-			open_kiosk()
-		else:
-			hub.toast(String(out["error"])), 340, 18)
-	b.disabled = err != ""
-	body.add_child(b)
-	hub.open_panel(w["root"])
+func play_replay_from_stands(i: int) -> ArenaPlayback:
+	if is_live() and _live_card_index >= 0:
+		hub.toast("A fight is on right now. Replays play between fights.")
+		return null
+	if not pending.is_empty() and is_live():
+		return null
+	var pb := watch_replay(i)
+	if pb:
+		hub.announce("REPLAY  -  " + String((history()[i] as Dictionary)["title"]), 2.5, HubUI.ACCENT)
+		watch_from_stands()
+	return pb
 
 
-func _kiosk_sealed(body: VBoxContainer) -> void:
-	var names: Array = pending["names"]
-	var r: Dictionary = pool[int(pending["opp"])]
-	body.add_child(HubUI.label("FIGHT SEALED", 22, HubUI.ACCENT))
-	body.add_child(HubUI.label("%s  vs  %s" % [names[0], names[1]], 26))
-	body.add_child(HubUI.label("%s   Rating %d   Record %d-%d" % [r["team"], int(r["elo"]), int(r["wins"]), int(r["losses"])], 15, HubUI.DIM))
-	body.add_child(HubUI.wrap_label(ArenaRivals.build_summary(r["loadout"]), 15, HubUI.DIM))
-	body.add_child(HubUI.label("Seed hash: " + str(pending["seed"]).sha256_text().substr(0, 32) + "...", 13, HubUI.DIM))
-	body.add_child(HSeparator.new())
-	body.add_child(HubUI.label("How do you want to see it?", 18))
-	var row := HubUI.hbox(12)
-	row.add_child(HubUI.button("Watch live in the ring", func() -> void: watch_ranked_live(), 260, 18))
-	row.add_child(HubUI.button("Quick result", func() -> void: reveal_ranked_quick(), 200, 18))
-	body.add_child(row)
+# ================================================================ stands
+## Seat in the west stands: the ring in front, the big screen behind it.
+func stands_view() -> Transform3D:
+	return Hub.view(STANDS_EYE + Vector3(center.x, 0, center.z), _ring_look())
 
 
-func _show_result_panel(title: String, summary: Dictionary, ranked: bool) -> void:
-	var w := HubUI.window(title, Vector2(780, 460), HubUI.GOOD if bool(summary.get("won", false)) else HubUI.ACCENT)
-	var body: VBoxContainer = w["body"]
-	var lines: Array = summary["lines"]
-	var res: Dictionary = summary["result"]
-	var names: Array = summary["names"]
-	if ranked:
-		body.add_child(HubUI.label("VICTORY" if bool(summary["won"]) else "DEFEAT", 34, HubUI.GOOD if bool(summary["won"]) else HubUI.BAD))
-	for i in lines.size():
-		body.add_child(HubUI.wrap_label(String(lines[i]), 20 if i == 0 else 15, Color.WHITE if i == 0 else HubUI.DIM))
-	var dealt: Array = res["dealt"]
-	var oh: Array = res["overheats"]
-	var acc: Array = res["accuracy"]
-	for side in 2:
-		body.add_child(HubUI.label("%s: dealt %d, took %d, accuracy %d%%, overheats %d" % [names[side], int(dealt[side]), int((res["taken"] as Array)[side]), int(float(acc[side]) * 100), int(oh[side])], 14, HubUI.DIM))
-	var row := HubUI.hbox(12)
-	row.add_child(HubUI.button("Watch the replay", func() -> void: watch_replay(history().size() - 1), 200))
-	body.add_child(row)
-	hub.open_panel(w["root"])
+func _ring_look() -> Vector3:
+	return Vector3(center.x, FLOOR_Y + 1.1, center.z - 1.0)
 
 
-func open_betting() -> void:
-	_ensure_card()
-	var w := HubUI.window("BETTING WINDOW  -  EXHIBITION CARD", Vector2(940, 700), MAGENTA)
-	var body: VBoxContainer = w["body"]
-	body.add_child(HubUI.wrap_label("Pool betting in Chips. One pool per robot; winners split the losing pool pro rata after a 7%% house fee. The fight seed is locked before betting (hash shown) and revealed after. Bets lock when the fight starts. You have %s." % HubUI.money(HubState.chips, "chips"), 14, HubUI.DIM))
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	body.add_child(scroll)
-	var list := HubUI.vbox(10)
-	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(list)
-	var c := card()
-	for i in c.size():
-		list.add_child(_card_box(i, c[i]))
-	var results: Array = state()["results"]
-	if results.size() > 0:
-		list.add_child(HubUI.label("RECENT RESULTS", 18, MAGENTA))
-		for k in range(results.size() - 1, -1, -1):
-			var e: Dictionary = results[k]
-			var txt := "#%d  %s\n     seed %s  hash %s...  verified: %s" % [int(e["index"]), e["text"], e["seed_str"], String(e["commit"]).substr(0, 16), "YES" if bool(e["verified"]) else "NO"]
-			if int(e["bet"]) > 0:
-				txt += "   your bet %d -> paid %d" % [int(e["bet"]), int(e["payout"])]
-			list.add_child(HubUI.wrap_label(txt, 13, HubUI.DIM))
-	hub.open_panel(w["root"])
+## Takes a seat in the stands (in-world: the camera pans there). Cameras:
+## C cycles Stands / Drone / POV A / POV B; F speed; Space skips to the
+## result; B rings the bell for the next card fight. Esc leaves.
+func watch_from_stands() -> void:
+	watching = true
+	watch_cam = 0
+	_watch_settle = 1.3
+	_watch_look = _ring_look()
+	hub.focus_view(self, stands_view(), _stands_hint(), _on_leave_stands, 1.3)
+	hub.move_focus(stands_view(), 1.3, 58.0)
+	if not is_live():
+		var cf: Array = card()
+		if pending.is_empty() and cf.size() > 0:
+			_announcer_say("Next up: %s! Bell in %s." % [_card_names(cf[0]), ArenaSim.clock(card_countdown)])
 
 
-func _card_box(i: int, cf: Dictionary) -> Control:
-	var panel := PanelContainer.new()
-	var live := bool(cf.get("live", false))
-	panel.add_theme_stylebox_override("panel", HubUI.style_box(Color(0.09, 0.08, 0.12), MAGENTA if i == 0 else HubUI.DIM, 1, 6))
-	var v := HubUI.vbox(5)
-	panel.add_child(v)
-	var head := "FIGHT #%d   " % int(cf["index"])
-	if live:
-		head += "LIVE NOW - bets locked"
-	elif i == 0:
-		head += "NEXT - starts in %s" % ArenaSim.clock(card_countdown) if auto_card else "NEXT"
-	else:
-		head += "UPCOMING"
-	v.add_child(HubUI.label(head, 17, MAGENTA if i == 0 else Color.WHITE))
-	var cols := HubUI.hbox(16)
-	var pools: Array = cf["pools"]
-	var p_a := float(cf.get("p_a", 0.5))
-	for side in 2:
-		var r: Dictionary = pool[int(cf["a"] if side == 0 else cf["b"])]
-		var col := HubUI.vbox(2)
-		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		col.add_child(HubUI.label(String(r["name"]), 18, ArenaPlayback.SIDE_COLORS[side]))
-		col.add_child(HubUI.label("%s class   Rating %d   %d-%d" % [r["cls"], int(r["elo"]), int(r["wins"]), int(r["losses"])], 13, HubUI.DIM))
-		col.add_child(HubUI.wrap_label(ArenaRivals.build_summary(r["loadout"]), 12, HubUI.DIM))
-		var open_odds := ArenaBetting.opening_odds(p_a if side == 0 else 1.0 - p_a)
-		col.add_child(HubUI.label("Opening %.2f   Now %.2f   Pool %s" % [open_odds, ArenaBetting.pool_odds(pools, side), HubUI.money(int(pools[side]), "chips")], 14, HubUI.ACCENT))
-		cols.add_child(col)
-	v.add_child(cols)
-	v.add_child(HubUI.label("Seed commit (sha256): " + String(cf["commit"]), 11, HubUI.DIM))
-	if int(cf["bet"]) > 0:
-		var nm := String(pool[int(cf["a"] if int(cf["bet_side"]) == 0 else cf["b"])]["name"])
-		v.add_child(HubUI.label("Your bet: %s on %s" % [HubUI.money(int(cf["bet"]), "chips"), nm], 14, HubUI.GOOD))
-	var row := HubUI.hbox(8)
-	if live:
-		row.add_child(HubUI.label("Bets are locked.", 14, HubUI.DIM))
-	elif ArenaBetting.build_in_fight(card_loadouts(cf), GameState.loadout):
-		row.add_child(HubUI.label("Your own build is in this fight: no betting.", 14, HubUI.BAD))
-	else:
-		var amt := SpinBox.new()
-		amt.min_value = ArenaBetting.MIN_BET
-		amt.max_value = maxi(ArenaBetting.MIN_BET, HubState.chips)
-		amt.step = 5
-		amt.value = clampi(50, ArenaBetting.MIN_BET, maxi(ArenaBetting.MIN_BET, HubState.chips))
-		amt.suffix = "Chips"
-		row.add_child(amt)
-		var fight_index := int(cf["index"])
+func leave_stands() -> void:
+	if watching and hub.focus_owner == self:
+		hub.end_focus()
+	watching = false
+
+
+func _on_leave_stands() -> void:
+	watching = false
+	watch_cam = 0
+
+
+func _stands_hint() -> String:
+	if is_live():
+		return "C: camera (%s)   F: speed x%d   Space: skip to result   Esc: leave the stands" % [_cam_name(), int(playback.speed())]
+	return "Waiting for the next bout   B: ring the bell now   Esc: leave the stands"
+
+
+func _cam_name() -> String:
+	match watch_cam:
+		1: return "Drone"
+		2: return "POV " + String(playback.names[0]) if is_live() else "POV"
+		3: return "POV " + String(playback.names[1]) if is_live() else "POV"
+	return "Stands"
+
+
+func cycle_watch_cam() -> void:
+	watch_cam = (watch_cam + 1) % 4 if is_live() else 0
+	if is_live():
 		for side in 2:
-			var r: Dictionary = pool[int(cf["a"] if side == 0 else cf["b"])]
-			var bside := side
-			row.add_child(HubUI.button("Back " + String(r["name"]), func() -> void:
-				var e := place_bet(i, bside, int(amt.value), fight_index)
-				hub.toast(e if e != "" else "Bet placed: %d Chips." % int(amt.value))
-				open_betting(), 0, 14))
-	v.add_child(row)
-	if i == 0:
-		var row2 := HubUI.hbox(8)
-		row2.add_child(HubUI.button("Watch live in the ring" if live else "Start now: watch live", func() -> void: start_card_fight("live"), 0, 14))
-		row2.add_child(HubUI.button("Skip to result" if live else "Start now: quick result", func() -> void: start_card_fight("quick"), 0, 14))
-		v.add_child(row2)
-	return panel
+			(playback.bots[side]["tag"] as Label3D).visible = watch_cam <= 1
+	if watching:
+		hub.set_hint(_stands_hint())
 
 
-func open_replays() -> void:
-	var w := HubUI.window("REPLAY BOOTH", Vector2(760, 480), HubUI.ACCENT)
-	var body: VBoxContainer = w["body"]
-	var h := history()
-	if h.is_empty():
-		body.add_child(HubUI.label("No fights recorded yet. Fight or watch one first.", 16, HubUI.DIM))
-	body.add_child(HubUI.label("The last %d fights, rebuilt from their seed and builds." % HISTORY_MAX, 14, HubUI.DIM))
-	for i in range(h.size() - 1, -1, -1):
-		var e: Dictionary = h[i]
-		var row := HubUI.hbox(10)
-		var names: Array = e["names"]
-		var l := HubUI.wrap_label("%s\n%s vs %s  -  %s wins by %s at %s" % [e["title"], names[0], names[1], names[int(e["winner"])], e["method"], ArenaSim.clock(float(e["duration"]))], 14)
-		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(l)
-		var idx := i
-		row.add_child(HubUI.button("Watch", func() -> void: watch_replay(idx), 110))
-		body.add_child(row)
-	hub.open_panel(w["root"])
+func _unhandled_input(event: InputEvent) -> void:
+	if not watching or hub.focus_owner != self:
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		var k := (event as InputEventKey).physical_keycode
+		var handled := true
+		match k:
+			KEY_C:
+				cycle_watch_cam()
+			KEY_F:
+				if is_live():
+					playback.cycle_speed()
+					hub.set_hint(_stands_hint())
+			KEY_SPACE:
+				if is_live():
+					playback.skip()
+			KEY_B:
+				if booth and not is_live():
+					booth.ring_bell()
+			_:
+				handled = false
+		if handled:
+			get_viewport().set_input_as_handled()
+
+
+func _update_watch_camera(delta: float) -> void:
+	if not watching or hub.focus_owner != self:
+		return
+	if _watch_settle > 0.0:
+		_watch_settle -= delta
+		return
+	var cam := hub.focus_cam
+	var live := is_live()
+	if not live and watch_cam != 0:
+		watch_cam = 0
+		hub.set_hint(_stands_hint())
+	if watch_cam == 0:
+		var target := _ring_look()
+		if live and not playback.in_intro():
+			var pa: Vector3 = (playback.bots[0]["root"] as Node3D).global_position
+			var pb: Vector3 = (playback.bots[1]["root"] as Node3D).global_position
+			target = target.lerp((pa + pb) * 0.5 + Vector3(0, 0.9, 0), 0.6)
+		_watch_look = _watch_look.lerp(target, clampf(delta * 2.0, 0.0, 1.0))
+		var eye := STANDS_EYE + Vector3(center.x, 0, center.z)
+		cam.global_transform = cam.global_transform.interpolate_with(Hub.view(eye, _watch_look), clampf(delta * 4.0, 0.0, 1.0))
+		cam.fov = lerpf(cam.fov, 58.0, clampf(delta * 4.0, 0.0, 1.0))
+		return
+	var tg: Array = playback.camera_target(watch_cam - 1)
+	var pos: Vector3 = tg[0]
+	var look: Vector3 = tg[1]
+	if not bool(tg[2]):
+		pos = cam.global_position.lerp(pos, clampf(delta * 3.0, 0.0, 1.0))
+	if pos.distance_to(look) > 0.1:
+		cam.global_transform = Hub.view(pos, look)
+	cam.fov = 80.0 if watch_cam >= 2 else 65.0
+
+
+# ============================================================ ring life
+func _card_names(cf: Dictionary) -> String:
+	return "%s versus %s" % [pool[int(cf["a"])]["name"], pool[int(cf["b"])]["name"]]
+
+
+func _announcer_say(text: String) -> void:
+	if announcer and announcer.visible:
+		HubFX.say(announcer, text, 3.5, 2.3, HubUI.ACCENT)
+
+
+## The ring announcer walks to the middle between fights and works the
+## crowd; when a fight starts he hops out through the ropes.
+func _update_announcer(delta: float) -> void:
+	if announcer == null:
+		return
+	var live := is_live()
+	var want_out := live
+	if want_out != _announcer_out:
+		_announcer_out = want_out
+		var tw := announcer.create_tween()
+		if want_out:
+			tw.tween_property(announcer, "position", Vector3(center.x - 2.0, FLOOR_Y, center.z + RING_R - 0.6), 1.0)
+			tw.tween_property(announcer, "position:y", -2.5, 0.3)
+			tw.tween_callback(func() -> void: announcer.visible = false)
+		else:
+			announcer.visible = true
+			announcer.position = Vector3(center.x - 2.0, FLOOR_Y, center.z + RING_R - 0.6)
+			tw.tween_property(announcer, "position", Vector3(center.x, FLOOR_Y, center.z + 1.5), 1.6).set_trans(Tween.TRANS_SINE)
+	if not announcer.visible:
+		return
+	# turns slowly to work each side of the crowd, mic arm up
+	announcer.rotation.y = sin(_t * 0.35) * 1.4
+	if announcer_parts.has("arm_r"):
+		(announcer_parts["arm_r"] as Node3D).rotation.x = 1.9 + sin(_t * 3.0) * 0.1
+		(announcer_parts["arm_l"] as Node3D).rotation.x = 0.4 + absf(sin(_t * 1.3)) * 1.6
+	_announcer_timer -= delta
+	if _announcer_timer <= 0.0:
+		_announcer_timer = randf_range(7.0, 11.0)
+		var c := card()
+		var lines: Array[String] = ["Are you ready for some scrap?!", "Get your Chips on the trays, the bookie is open!", "Ranked pilots: the terminal by the gate is taking entries!"]
+		if c.size() > 0 and pending.is_empty():
+			lines.append("Next up: %s!" % _card_names(c[0]))
+			if auto_card:
+				lines.append("Bell in %s!" % ArenaSim.clock(card_countdown))
+		elif not pending.is_empty():
+			lines.append("A ranked challenger is in the ring!")
+		_announcer_say(lines[randi() % lines.size()])
+
+
+## Rival robot rolls in from its gate and waits on its mark (sealed ranked fight).
+func rival_roll_in() -> void:
+	_clear_waiting_rival()
+	if pending.is_empty():
+		return
+	var res: Dictionary = pending["result"]
+	var los: Array = res["loadouts"]
+	var root := Node3D.new()
+	root.name = "WaitingRival"
+	root.position = Vector3(center.x + GATE_X, FLOOR_Y, center.z)
+	add_child(root)
+	RobotBuilder.build(root, los[1], "enemy")
+	var tag := HubFX.text(root, Vector3(0, 2.6, 0), String(pending["names"][1]), ArenaPlayback.SIDE_COLORS[1], 48, 0.01)
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	var mark := _start_mark(res, 1) + Vector3(center.x, FLOOR_Y, center.z)
+	var d := mark - root.position
+	root.rotation.y = atan2(-d.x, -d.z)
+	_open_gates(INTRO_TIME)
+	var tw := root.create_tween()
+	tw.tween_property(root, "position", mark, INTRO_TIME).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(root, "rotation:y", atan2(1.0, 0.0), 0.5)
+	rival_waiting = root
+	_announcer_say("A ranked challenger! %s steps into the ring!" % String(pending["names"][1]))
+
+
+func _clear_waiting_rival() -> void:
+	if rival_waiting and is_instance_valid(rival_waiting):
+		rival_waiting.queue_free()
+	rival_waiting = null
+
+
+## Drops both ring gates for `secs` while robots roll through.
+func _open_gates(secs: float) -> void:
+	for g in gates:
+		var gate: Node3D = g
+		var tw := gate.create_tween()
+		tw.tween_property(gate, "position:y", gate.get_meta("down"), 0.4)
+		tw.tween_interval(maxf(0.2, secs - 0.2))
+		tw.tween_property(gate, "position:y", gate.get_meta("up"), 0.5)
+
+
+func _update_crowd_facing(delta: float) -> void:
+	var focus_pt := Vector3(center.x, 0, center.z)
+	if is_live():
+		var pa: Vector3 = (playback.bots[0]["root"] as Node3D).global_position
+		var pb: Vector3 = (playback.bots[1]["root"] as Node3D).global_position
+		focus_pt = (pa + pb) * 0.5
+	elif announcer and announcer.visible:
+		focus_pt = announcer.global_position
+	var k := clampf(delta * 2.5, 0.0, 1.0)
+	for s in crowd:
+		var node: Node3D = s["node"]
+		var d := focus_pt - node.position
+		node.rotation.y = lerp_angle(node.rotation.y, atan2(-d.x, -d.z), k)
+
+
+func _ko_fx() -> void:
+	if _ko_fx_done or not is_live() or not playback.ending:
+		return
+	_ko_fx_done = true
+	var res: Dictionary = playback.result
+	var loser: Dictionary = playback.bots[int(res["loser"])]
+	var winner: Dictionary = playback.bots[int(res["winner"])]
+	var lp: Vector3 = (loser["root"] as Node3D).global_position
+	if String(res["method"]) == "KO":
+		ArenaProps.sparks(self, lp + Vector3(0, 0.8, 0), Color(1.0, 0.7, 0.2), 24)
+	ArenaProps.confetti(self, (winner["root"] as Node3D).global_position, 70, 4.5, 6.0)
+	excitement = 1.6
+	for s in crowd:
+		var node: Node3D = s["node"]
+		var tw := node.create_tween()
+		tw.tween_property(node, "position:y", float(s["base_y"]) + 0.35, 0.18).set_delay(randf() * 0.4)
+		tw.tween_property(node, "position:y", float(s["base_y"]), 0.25)
+	if watching:
+		hub.announce(playback._end_text(), 3.0, HubUI.ACCENT)
+
+
+# ====================================================== big-screen live
+func _build_live_panel(root: Node3D) -> void:
+	live_panel = Node3D.new()
+	live_panel.position = Vector3(0, 0, -0.2)
+	live_panel.visible = false
+	root.add_child(live_panel)
+	live_ui["timer"] = _screen_label(live_panel, Vector3(0, 10.05, 0.01), 64, Color.WHITE)
+	live_ui["status"] = _screen_label(live_panel, Vector3(0, 4.45, 0.01), 44, HubUI.BAD)
+	for side in 2:
+		var x0 := -7.5 if side == 0 else 0.5
+		var col: Color = ArenaPlayback.SIDE_COLORS[side]
+		var nl := _screen_label(live_panel, Vector3(x0, 9.4, 0.01), 62, col)
+		nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		live_ui["name%d" % side] = nl
+		var rows := {}
+		var y := 8.75
+		for slot in PartDB.SLOTS + ["heat"]:
+			var lab := _screen_label(live_panel, Vector3(x0, y, 0.01), 38, HubUI.ACCENT if slot == "heat" else HubUI.DIM)
+			lab.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+			lab.text = "HEAT" if slot == "heat" else String(ArenaPlayback.SLOT_SHORT[slot]).to_upper()
+			HubFX.box(live_panel, Vector3(BAR_W, 0.32, 0.02), Vector3(x0 + 1.6 + BAR_W / 2, y, 0.0), Color(0.12, 0.12, 0.15))
+			var fill := HubFX.box(live_panel, Vector3(BAR_W, 0.3, 0.03), Vector3(x0 + 1.6 + BAR_W / 2, y, 0.01), Color(0.4, 1.0, 0.5), 1.6)
+			fill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			rows[slot] = {"fill": fill, "label": lab, "x0": x0 + 1.6}
+			y -= 0.6
+		live_ui["rows%d" % side] = rows
+
+
+func _screen_label(parent: Node3D, pos: Vector3, size: int, col: Color) -> Label3D:
+	var l := Label3D.new()
+	l.font_size = size
+	l.pixel_size = 0.0105
+	l.modulate = col
+	l.outline_size = 8
+	l.outline_modulate = Color(0, 0, 0, 0.9)
+	l.position = pos
+	parent.add_child(l)
+	return l
+
+
+func _update_live_panel() -> void:
+	if live_panel == null:
+		return
+	var live := is_live()
+	live_panel.visible = live
+	screen_now.visible = not live
+	screen_board.visible = not live
+	if not live:
+		return
+	var pb := playback
+	var tf := float(pb.current_tick())
+	(live_ui["timer"] as Label3D).text = ("ROLLING IN..." if pb.in_intro() else "%s / 3:00" % ArenaSim.clock(tf / ArenaSim.TICK_RATE)) + "     " + pb.title
+	var st := ""
+	if pb.ending:
+		st = pb._end_text()
+	elif ArenaSim.hazards_live(int(tf)):
+		st = "HAZARDS LIVE" + ("  -  FLAME VENTS" if ArenaSim.vent_active(int(tf)) else "")
+	(live_ui["status"] as Label3D).text = st
+	(live_ui["status"] as Label3D).modulate = HubUI.ACCENT if pb.ending else HubUI.BAD
+	for side in 2:
+		(live_ui["name%d" % side] as Label3D).text = String(pb.names[side]).to_upper()
+		var rows: Dictionary = live_ui["rows%d" % side]
+		for slot in rows:
+			var row: Dictionary = rows[slot]
+			var fill: MeshInstance3D = row["fill"]
+			var v := pb.heat_fraction(side) if slot == "heat" else pb.part_fraction(side, String(slot))
+			var present := v >= 0.0
+			fill.visible = present and v > 0.001
+			(row["label"] as Label3D).modulate.a = 1.0 if present else 0.25
+			if not present:
+				continue
+			fill.scale.x = maxf(0.001, v)
+			fill.position.x = float(row["x0"]) + BAR_W * v * 0.5
+			var m := fill.material_override as StandardMaterial3D
+			var c := Color(1.0, 0.55, 0.15) if slot == "heat" else Color(0.4, 1.0, 0.5).lerp(Color(1.0, 0.25, 0.2), 1.0 - v)
+			m.albedo_color = c
+			m.emission = c
+
+
+func _show_screen_result(text: String, col: Color) -> void:
+	if screen_result == null:
+		return
+	screen_result.text = text
+	screen_result.modulate = col
+	screen_result.visible = true
+	_screen_result_t = 14.0
+
+
 
 
 # ============================================================== per frame
@@ -638,9 +927,13 @@ func _process(delta: float) -> void:
 	_npc_timer -= delta
 	if _npc_timer <= 0.0:
 		_npc_timer = 3.0
-		for cf in card():
+		var c := card()
+		for i in c.size():
+			var cf: Dictionary = c[i]
 			if not bool(cf.get("live", false)):
-				ArenaBetting.npc_add(_npc_rng, cf)
+				var added := ArenaBetting.npc_add(_npc_rng, cf)
+				if i == 0 and booth:
+					booth.on_npc_bets(cf, added)
 	var target := 0.25
 	var tick := -1
 	if live:
@@ -656,6 +949,17 @@ func _process(delta: float) -> void:
 	if _screen_timer <= 0.0:
 		_screen_timer = 0.5
 		_refresh_screens()
+		if watching and hub.focus_owner == self:
+			hub.set_hint(_stands_hint())
+	_update_live_panel()
+	_update_watch_camera(delta)
+	_update_announcer(delta)
+	_update_crowd_facing(delta)
+	_ko_fx()
+	if _screen_result_t > 0.0:
+		_screen_result_t -= delta
+		if _screen_result_t <= 0.0 and screen_result:
+			screen_result.visible = false
 
 
 func _animate_crowd() -> void:
@@ -800,13 +1104,15 @@ func _build_ring() -> void:
 	for i in 8:
 		var a := float(i) * TAU / 8.0
 		var n := Vector3(cos(a), 0, sin(a))
-		var body := Hub.solid_box(self, Vector3(edge, 0.9, 0.25), c + n * apo + Vector3(0, FLOOR_Y + 0.45, 0), Color(0.15, 0.15, 0.18))
-		body.rotation.y = PI / 2 - a
-		_neon(body, Vector3(edge, 0.06, 0.3), Vector3(0, 0.48, 0), MAGENTA if i % 2 == 0 else HubUI.CYAN)
 		var va := a + PI / 8
 		var post := c + Vector3(cos(va), 0, sin(va)) * (RING_R + 0.15)
 		RobotBuilder.add_cylinder(self, 0.14, 1.5, post + Vector3(0, 0.75, 0), Vector3.ZERO, Color(0.25, 0.25, 0.28))
 		_neon(self, Vector3(0.3, 0.12, 0.3), post + Vector3(0, 1.55, 0), HubUI.ACCENT)
+		if i == 0 or i == 4:
+			continue  # east / west sections are the drop gates (_build_ring_gates)
+		var body := Hub.solid_box(self, Vector3(edge, 0.9, 0.25), c + n * apo + Vector3(0, FLOOR_Y + 0.45, 0), Color(0.15, 0.15, 0.18))
+		body.rotation.y = PI / 2 - a
+		_neon(body, Vector3(edge, 0.06, 0.3), Vector3(0, 0.48, 0), MAGENTA if i % 2 == 0 else HubUI.CYAN)
 	# hazards: floor saws and flame vents (positions shared with ArenaSim)
 	for s in ArenaSim.SAWS:
 		var p := c + Vector3(s.x, 0, s.y)
@@ -922,6 +1228,10 @@ func _build_screen() -> void:
 	screen_board.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	screen_board.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	hub.add_sign("THE RING", Vector3(0, 11.3, -0.3), MAGENTA, 150, root)
+	screen_result = hub.add_sign("", Vector3(0, 3.55, -0.2), MAGENTA, 64, root)
+	screen_result.pixel_size = 0.0105
+	screen_result.visible = false
+	_build_live_panel(root)
 
 
 func _build_gate() -> void:
@@ -945,53 +1255,95 @@ func _build_gate() -> void:
 
 func _build_kiosks() -> void:
 	var zs := _south()
-	# --- Betting window: booth against the south wall, west of the gate.
-	var bw := Node3D.new()
-	bw.position = Vector3(-8.5, 0, zs)
-	add_child(bw)
-	var wood := Color(0.16, 0.1, 0.14)
-	RobotBuilder.add_box(bw, Vector3(4.4, 3.2, 0.2), Vector3(0, 1.6, -0.35), Color(0.08, 0.06, 0.09))
-	Hub.solid_box(bw, Vector3(4.4, 1.1, 0.6), Vector3(0, 0.55, -2.0), wood)
-	RobotBuilder.add_box(bw, Vector3(4.5, 0.06, 0.7), Vector3(0, 1.13, -2.0), Color(0.3, 0.25, 0.3))
-	for sx in [-1.0, 1.0]:
-		Hub.solid_box(bw, Vector3(0.2, 3.2, 2.0), Vector3(sx * 2.2, 1.6, -1.3), wood)
-	RobotBuilder.add_box(bw, Vector3(4.8, 0.15, 2.4), Vector3(0, 3.25, -1.2), wood.darkened(0.3))
-	_neon(bw, Vector3(4.8, 0.08, 0.08), Vector3(0, 3.15, -2.42), MAGENTA)
-	var sign_b := hub.add_sign("BETS", Vector3(0, 3.8, -2.3), MAGENTA, 120, bw)
-	sign_b.rotation.y = PI
-	odds_board = hub.add_sign("", Vector3(0, 2.55, -0.5), HubUI.ACCENT, 26, bw)
-	odds_board.rotation.y = PI
-	var bookie := Node3D.new()
-	bookie.position = Vector3(0, 0, -1.2)
-	bw.add_child(bookie)
-	PilotModel.build(bookie, PilotModel.random_look(4242))
-	betting_it = HubInteractable.make("Betting window (exhibition card, Chips)", open_betting, 2.4)
-	betting_it.position = Vector3(0, 0, -2.8)
-	bw.add_child(betting_it)
+	# --- Bookie's booth: against the south wall, west of the gate (faces north).
+	booth = ArenaBooth.new()
+	booth.name = "BookieBooth"
+	booth.position = Vector3(-8.5, 0, zs)
+	booth.rotation.y = PI
+	add_child(booth)
+	booth.setup(self)
+	betting_it = booth.interactable
+	# --- Ranked Ring terminal and the replay shelf, east of the gate.
+	terminal = ArenaTerminal.new()
+	terminal.name = "RankedTerminal"
+	terminal.position = Vector3(7.2, 0, zs - 1.2)
+	terminal.rotation.y = PI
+	add_child(terminal)
+	terminal.setup(self)
+	kiosk_it = terminal.interactable
+	shelf = ArenaReplayShelf.new()
+	shelf.name = "ReplayShelf"
+	shelf.position = Vector3(13.2, 0, zs - 0.6)
+	shelf.rotation.y = PI
+	add_child(shelf)
+	shelf.setup(self)
+	replay_it = shelf.interactable
+	# --- A seat at the end of the west stands.
+	var seat := Node3D.new()
+	seat.position = Vector3(center.x - 10.2, 0, center.z + 12.6)
+	add_child(seat)
+	var pad := HubFX.box(seat, Vector3(1.0, 0.02, 1.0), Vector3(0, 0.02, 0), HubUI.CYAN.darkened(0.3), 1.4)
+	pad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	hub.add_sign("STANDS", Vector3(0, 2.3, 0), HubUI.CYAN, 48, seat, true)
+	stands_it = HubInteractable.make("Take a seat in the stands: watch the fights", watch_from_stands, 2.0)
+	seat.add_child(stands_it)
 
-	# --- Ranked Ring kiosk and Replay booth, east of the gate path.
-	var specs := [
-		[Vector3(5.5, 0, zs - 6.0), HubUI.CYAN, "RANKED RING", "Ranked Ring: submit your build (%s entry)" % HubUI.money(ENTRY_FEE), open_kiosk],
-		[Vector3(10.5, 0, zs - 6.0), HubUI.ACCENT, "REPLAYS", "Replay booth: re-watch the last fights", open_replays],
-	]
-	for sp in specs:
-		var k := Node3D.new()
-		k.position = sp[0]
-		add_child(k)
-		var col: Color = sp[1]
-		Hub.solid_box(k, Vector3(1.2, 1.0, 0.8), Vector3(0, 0.5, 0), Color(0.12, 0.12, 0.15))
-		RobotBuilder.add_box(k, Vector3(0.9, 1.2, 0.25), Vector3(0, 1.6, 0), Color(0.1, 0.1, 0.12))
-		for sz in [-1.0, 1.0]:
-			_neon(k, Vector3(0.75, 0.95, 0.02), Vector3(0, 1.6, sz * 0.14), col.darkened(0.35))
-		_neon(k, Vector3(1.3, 0.06, 0.9), Vector3(0, 1.02, 0), col)
-		hub.add_sign(String(sp[2]), Vector3(0, 2.7, 0), col, 56, k, true)
-		var it := HubInteractable.make(String(sp[3]), sp[4], 2.2)
-		it.position = Vector3(0, 0, 0.9)
-		k.add_child(it)
-		if String(sp[2]) == "RANKED RING":
-			kiosk_it = it
+
+## Robot tunnels at the west and east ends of the ring: a lit arch over a
+## barrier section that drops while robots roll through.
+func _build_ring_gates() -> void:
+	var c := Vector3(center.x, 0, center.z)
+	for side in 2:
+		var sx := -1.0 if side == 0 else 1.0
+		var col: Color = ArenaPlayback.SIDE_COLORS[side]
+		var root := Node3D.new()
+		root.position = c + Vector3(sx * GATE_X, 0, 0)
+		root.rotation.y = PI / 2
+		add_child(root)
+		# tunnel mouth under the stands
+		RobotBuilder.add_box(root, Vector3(2.6, 2.4, 0.6), Vector3(0, 1.2, sx * 0.0), Color(0.02, 0.02, 0.03))
+		for px in [-1.0, 1.0]:
+			RobotBuilder.add_box(root, Vector3(0.3, 2.7, 0.8), Vector3(px * 1.45, 1.35, 0), Color(0.14, 0.14, 0.17))
+			_neon(root, Vector3(0.05, 2.6, 0.05), Vector3(px * 1.3, 1.3, -sx * 0.42), col)
+		RobotBuilder.add_box(root, Vector3(3.2, 0.4, 0.8), Vector3(0, 2.9, 0), Color(0.14, 0.14, 0.17))
+		_neon(root, Vector3(3.2, 0.05, 0.05), Vector3(0, 2.72, -sx * 0.42), col)
+		var lab := hub.add_sign("GATE " + ("A" if side == 0 else "B"), Vector3(0, 3.35, -sx * 0.45), col, 64, root)
+		if side == 1:
+			lab.rotation.y = PI
 		else:
-			replay_it = it
+			lab.rotation.y = 0.0
+		# drop gate: a grille in the ring barrier line on this side
+		var apo := RING_R * cos(PI / 8) + 0.1
+		var edge := 2.0 * apo * tan(PI / 8)
+		var gate := Node3D.new()
+		var up_y := FLOOR_Y + 0.45
+		gate.position = c + Vector3(sx * apo, up_y, 0)
+		gate.set_meta("up", up_y)
+		gate.set_meta("down", FLOOR_Y - 1.0)
+		add_child(gate)
+		Hub.solid_box(gate, Vector3(0.2, 0.9, edge), Vector3.ZERO, Color(0.2, 0.2, 0.23))
+		for k in 4:
+			var bar := RobotBuilder.add_box(gate, Vector3(0.24, 0.05, edge), Vector3(0, -0.3 + k * 0.2, 0), col.darkened(0.3), true)
+			bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		gates.append(gate)
+
+
+func _build_announcer() -> void:
+	announcer = Node3D.new()
+	announcer.name = "Announcer"
+	announcer.position = Vector3(center.x, FLOOR_Y, center.z + 1.5)
+	add_child(announcer)
+	var look := PilotModel.random_look(31337)
+	look["jacket"] = Color(0.85, 0.1, 0.45)
+	announcer_parts = PilotModel.build(announcer, look)
+	# bow tie and a microphone in the right hand
+	var torso: Node3D = announcer_parts.get("torso")
+	if torso:
+		RobotBuilder.add_box(torso, Vector3(0.16, 0.06, 0.04), Vector3(0, 0.55, -0.16), HubUI.ACCENT, true)
+	var arm: Node3D = announcer_parts.get("arm_r")
+	if arm:
+		RobotBuilder.add_cylinder(arm, 0.02, 0.18, Vector3(0, -0.62, -0.05), Vector3.ZERO, Color(0.1, 0.1, 0.1))
+		RobotBuilder.add_sphere(arm, 0.045, Vector3(0, -0.52, -0.05), Color(0.6, 0.6, 0.65))
 
 
 func _build_lights() -> void:
@@ -1001,7 +1353,7 @@ func _build_lights() -> void:
 	flame_light = Hub.light(self, c + Vector3(0, 1.5, 0), Color(1.0, 0.5, 0.15), 0.0, 9.0)
 	Hub.light(self, Vector3(0, 4.5, zs - 1.0), MAGENTA, 2.0, 9.0)
 	Hub.light(self, Vector3(-8.5, 2.8, zs - 2.5), Color(1.0, 0.4, 0.9), 1.8, 7.0)
-	Hub.light(self, Vector3(8.0, 2.8, zs - 6.5), HubUI.CYAN, 1.6, 8.0)
+	Hub.light(self, Vector3(10.0, 2.8, zs - 2.5), HubUI.CYAN, 1.6, 8.0)
 	Hub.light(self, Vector3(0, 7.0, center.z - 13.5), Color(0.6, 0.7, 1.0), 1.5, 12.0)
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:

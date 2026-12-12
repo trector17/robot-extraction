@@ -1,0 +1,279 @@
+class_name ArenaTerminal
+extends Node3D
+## The Ranked Ring terminal: a physical console with a 3D screen (Label3D
+## layout) showing your build against the rival the matchmaker picked, two
+## spinning holo models of both robots, three lit push buttons and a slip
+## printer. Walk up and press E: the camera settles on the screen and the
+## buttons are clicked in the world (keys 1-3 too).
+##
+##   ENTER - 25 Cr   pays the entry and seals the fight (the rival rolls in)
+##   WATCH LIVE      plays the sealed fight in the ring, watched from the stands
+##   QUICK RESULT    settles it now; the result shows on the big screen
+##
+## After every ranked fight the terminal prints a result slip.
+## Local frame: the customer stands at +Z looking -Z.
+
+const TOP := 1.02
+const SCREEN_POS := Vector3(0, 1.62, -0.12)
+
+var arena: Node3D
+var hub: Hub
+var interactable: HubInteractable
+var btn_enter: HubClickable
+var btn_watch: HubClickable
+var btn_quick: HubClickable
+var slip: Node3D
+var _screen: Dictionary = {}
+var _minis: Array = []
+var _shown_key: String = ""
+var _t: float = 0.0
+var _refresh_timer: float = 0.0
+
+
+func setup(p_arena: Node3D) -> void:
+	arena = p_arena
+	hub = arena.hub
+	_build()
+	interactable = HubInteractable.make("Ranked Ring terminal: enter your build (%s)" % HubUI.money(arena.ENTRY_FEE), focus, 2.2)
+	interactable.position = Vector3(0, 0, 1.0)
+	add_child(interactable)
+	refresh()
+
+
+func view() -> Transform3D:
+	return Hub.view(to_global(Vector3(0, 1.78, 1.25)), to_global(Vector3(0, 1.36, -0.05)))
+
+
+func focus() -> void:
+	refresh()
+	hub.focus_view(self, view(), _hint(), Callable(), 0.8)
+	hub.move_focus(view(), 0.8, 62.0)
+
+
+func is_focused() -> bool:
+	return hub.is_focused() and hub.focus_owner == self
+
+
+func _hint() -> String:
+	if not (arena.pending as Dictionary).is_empty():
+		return "Click WATCH LIVE [2] or QUICK RESULT [3]   Esc: leave (the sealed fight waits)"
+	return "Click ENTER [1] to pay %s and seal a fight   Esc: leave" % HubUI.money(arena.ENTRY_FEE)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not is_focused():
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		var k := (event as InputEventKey).physical_keycode
+		var c: HubClickable = null
+		match k:
+			KEY_1: c = btn_enter
+			KEY_2: c = btn_watch
+			KEY_3: c = btn_quick
+		if c:
+			get_viewport().set_input_as_handled()
+			if c.enabled:
+				c.click()
+
+
+# ================================================================ actions
+func press_enter() -> void:
+	_press_anim(btn_enter)
+	var out: Dictionary = arena.submit_ranked()
+	if not bool(out["ok"]):
+		_flash(String(out["error"]), HubUI.BAD)
+		return
+	_beep("FIGHT SEALED", HubUI.ACCENT)
+	refresh()
+	arena.rival_roll_in()
+	if is_focused():
+		hub.set_hint(_hint())
+
+
+func press_watch() -> void:
+	_press_anim(btn_watch)
+	if (arena.pending as Dictionary).is_empty():
+		return
+	arena.watch_ranked_live()
+	refresh()
+
+
+func press_quick() -> void:
+	_press_anim(btn_quick)
+	if (arena.pending as Dictionary).is_empty():
+		return
+	arena.reveal_ranked_quick()
+	refresh()
+	if is_focused():
+		hub.set_hint(_hint())
+
+
+## Prints a paper result slip from the console (after a ranked fight).
+func print_slip(summary: Dictionary) -> void:
+	if slip and is_instance_valid(slip):
+		slip.queue_free()
+	var won := bool(summary.get("won", false))
+	var lines: Array = summary.get("lines", [])
+	var txt := "RANKED RING  -  RESULT SLIP\n%s\n" % ("VICTORY" if won else "DEFEAT")
+	for l in lines:
+		txt += String(l) + "\n"
+	slip = ArenaProps.paper(self, Vector2(0.3, 0.26), Vector3(0.42, TOP + 0.05, 0.12), txt.strip_edges(), 18,
+		Color(0.03, 0.3, 0.1) if won else Color(0.35, 0.05, 0.05))
+	slip.rotation.y = -0.12
+	var tw := slip.create_tween()
+	tw.tween_property(slip, "position", Vector3(0.42, TOP + 0.012, 0.42), 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	refresh()
+
+
+func _press_anim(c: HubClickable) -> void:
+	if c == null:
+		return
+	var root: Node3D = c.get_meta("root")
+	var y := root.position.y
+	var tw := root.create_tween()
+	tw.tween_property(root, "position:y", y - 0.015, 0.05)
+	tw.tween_property(root, "position:y", y, 0.1)
+
+
+func _flash(text: String, col: Color) -> void:
+	var l: Label3D = _screen["status"]
+	l.text = text
+	l.modulate = col
+	HubFX.float_text(self, SCREEN_POS + Vector3(0, 0.5, 0.1), text, col, 34, 0.2, 2.2)
+
+
+func _beep(text: String, col: Color) -> void:
+	HubFX.float_text(self, SCREEN_POS + Vector3(0, 0.48, 0.1), text, col, 44, 0.25, 1.6)
+
+
+# ================================================================ refresh
+func refresh() -> void:
+	if _screen.is_empty():
+		return
+	var sealed := not (arena.pending as Dictionary).is_empty()
+	var opp: int = int(arena.pending["opp"]) if sealed else arena.match_opponent()
+	var r: Dictionary = arena.pool[opp]
+	var lo: Dictionary = GameState.loadout
+	var st := GameState.compute_stats(lo)
+	var key := "%s|%d|%s|%d" % [JSON.stringify(lo), opp, str(sealed), int(arena.state()["fights"])]
+	if key != _shown_key:
+		_shown_key = key
+		ArenaProps.set_mini_robot(_minis[0], lo, "player")
+		ArenaProps.set_mini_robot(_minis[1], r["loadout"], "enemy")
+	(_screen["head"] as Label3D).text = "RANKED RING   -   %s CLASS" % String(r["cls"]).to_upper() if sealed else "RANKED RING   -   MATCHMAKING"
+	(_screen["you"] as Label3D).text = "%s\n%s CLASS  %d KG\nRATING %d   %s\n\n%s" % [
+		String(arena.player_name()).to_upper(), ArenaRivals.weight_class(lo).to_upper(), int(st["weight"]),
+		int(arena.player_elo()), arena.player_record(), ArenaRivals.build_summary(lo).replace(" / ", "\n")]
+	(_screen["rival"] as Label3D).text = "%s\n%s  -  %s\nRATING %d   %d-%d\n\n%s" % [
+		String(r["name"]).to_upper(), String(r["team"]).to_upper(), String(r["cls"]).to_upper(),
+		int(r["elo"]), int(r["wins"]), int(r["losses"]), ArenaRivals.build_summary(r["loadout"]).replace(" / ", "\n")]
+	var p := ArenaRivals.expected(float(arena.player_elo()), float(r["elo"]))
+	var err: String = arena.ranked_check()
+	var status := ""
+	var col := HubUI.ACCENT
+	if sealed:
+		status = "FIGHT SEALED   seed hash %s...   choose how to see it" % str(arena.pending["seed"]).sha256_text().substr(0, 12)
+	elif err != "":
+		status = err.to_upper()
+		col = HubUI.BAD
+	else:
+		status = "BOOKMAKERS GIVE YOU %d%%   WIN: +%s +%d FAME   PARTS ARE NEVER LOST" % [int(round(p * 100.0)), HubUI.money(arena.WIN_CREDITS), arena.WIN_FAME]
+	(_screen["status"] as Label3D).text = status
+	(_screen["status"] as Label3D).modulate = col
+	var live: bool = arena.is_live()
+	ArenaProps.set_button(btn_enter, not sealed and err == "" and not live)
+	ArenaProps.set_button(btn_watch, sealed)
+	ArenaProps.set_button(btn_quick, sealed)
+	btn_enter.tooltip = ("Pay %s and seal a ranked fight" % HubUI.money(arena.ENTRY_FEE)) if err == "" else err
+	if live and not sealed:
+		btn_enter.tooltip = "Wait for the current fight to finish"
+
+
+func _process(delta: float) -> void:
+	_t += delta
+	for m in _minis:
+		ArenaProps.spin(m, delta, 0.7)
+	_refresh_timer -= delta
+	if _refresh_timer <= 0.0:
+		_refresh_timer = 0.5 if is_focused() else 2.0
+		refresh()
+	if _screen.has("cursor"):
+		(_screen["cursor"] as Label3D).visible = fmod(_t, 1.0) < 0.55
+
+
+# =============================================================== building
+func _build() -> void:
+	var body := Color(0.1, 0.11, 0.14)
+	var cyan := HubUI.CYAN
+	Hub.solid_box(self, Vector3(1.6, TOP, 0.75), Vector3(0, TOP / 2, 0), body)
+	# sloped console top
+	var top := RobotBuilder.add_box(self, Vector3(1.66, 0.05, 0.62), Vector3(0, TOP + 0.04, 0.12), Color(0.16, 0.17, 0.2))
+	top.rotation.x = 0.12
+	arena._neon(self, Vector3(1.66, 0.03, 0.03), Vector3(0, TOP + 0.02, 0.44), cyan)
+	arena._neon(self, Vector3(0.03, TOP - 0.1, 0.03), Vector3(-0.8, TOP / 2, 0.39), cyan.darkened(0.3))
+	arena._neon(self, Vector3(0.03, TOP - 0.1, 0.03), Vector3(0.8, TOP / 2, 0.39), cyan.darkened(0.3))
+	# screen housing on a neck
+	RobotBuilder.add_box(self, Vector3(0.18, 0.4, 0.12), Vector3(0, TOP + 0.2, -0.22), Color(0.08, 0.08, 0.1))
+	var screen := Node3D.new()
+	screen.position = SCREEN_POS
+	screen.rotation.x = -0.12
+	add_child(screen)
+	RobotBuilder.add_box(screen, Vector3(1.5, 0.9, 0.08), Vector3(0, 0, -0.05), Color(0.05, 0.05, 0.07))
+	var glass := RobotBuilder.add_box(screen, Vector3(1.4, 0.8, 0.01), Vector3(0, 0, -0.005), Color(0.01, 0.03, 0.05), true)
+	(glass.material_override as StandardMaterial3D).emission_energy_multiplier = 0.3
+	arena._neon(screen, Vector3(1.52, 0.02, 0.02), Vector3(0, 0.46, 0), cyan)
+	arena._neon(screen, Vector3(1.52, 0.02, 0.02), Vector3(0, -0.46, 0), cyan)
+	RobotBuilder.add_box(screen, Vector3(0.006, 0.52, 0.004), Vector3(0, -0.02, 0.002), cyan.darkened(0.4), true)
+	_screen["head"] = _label(screen, Vector3(0, 0.36, 0.004), 30, cyan, true)
+	_screen["you_tag"] = _label(screen, Vector3(-0.36, 0.25, 0.004), 22, HubUI.GOOD, true)
+	(_screen["you_tag"] as Label3D).text = "YOUR BUILD"
+	_screen["rival_tag"] = _label(screen, Vector3(0.36, 0.25, 0.004), 22, HubUI.BAD, true)
+	(_screen["rival_tag"] as Label3D).text = "MATCHED RIVAL"
+	_screen["you"] = _label(screen, Vector3(-0.67, 0.2, 0.004), 19, Color(0.85, 1.0, 0.95), false)
+	_screen["rival"] = _label(screen, Vector3(0.05, 0.2, 0.004), 19, Color(1.0, 0.88, 0.85), false)
+	_screen["vs"] = _label(screen, Vector3(0, 0.06, 0.006), 40, HubUI.ACCENT, true)
+	(_screen["vs"] as Label3D).text = "VS"
+	_screen["status"] = _label(screen, Vector3(0, -0.34, 0.004), 17, HubUI.ACCENT, true)
+	(_screen["status"] as Label3D).width = 1.36 / 0.0011
+	(_screen["status"] as Label3D).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var cur := _label(screen, Vector3(0.66, -0.4, 0.004), 22, cyan, true)
+	cur.text = "_"
+	_screen["cursor"] = cur
+	# holo models of both robots, on pads either side of the screen
+	_minis.append(ArenaProps.mini_robot(self, {}, "player", Vector3(-0.98, TOP + 0.02, -0.05), 0.2, HubUI.GOOD))
+	_minis.append(ArenaProps.mini_robot(self, {}, "enemy", Vector3(0.98, TOP + 0.02, -0.05), 0.2, HubUI.BAD))
+	for sx in [-0.98, 0.98]:
+		Hub.solid_box(self, Vector3(0.36, TOP, 0.36), Vector3(sx, TOP / 2, -0.05), body)
+	# buttons on the console (angled with the top)
+	var panel := Node3D.new()
+	panel.position = Vector3(0, TOP + 0.075, 0.16)
+	panel.rotation.x = 0.12
+	add_child(panel)
+	btn_enter = ArenaProps.button(panel, Vector3(0.36, 0.04, 0.16), Vector3(-0.42, 0, 0), "ENTER  %d Cr" % arena.ENTRY_FEE, HubUI.GOOD.darkened(0.2), "Pay the entry and seal a fight", func(_b: int, _p: Vector3) -> void: press_enter(), 30)
+	btn_watch = ArenaProps.button(panel, Vector3(0.36, 0.04, 0.16), Vector3(0.0, 0, 0), "WATCH LIVE", HubUI.CYAN.darkened(0.25), "Watch the sealed fight live from the stands", func(_b: int, _p: Vector3) -> void: press_watch(), 30)
+	btn_quick = ArenaProps.button(panel, Vector3(0.36, 0.04, 0.16), Vector3(0.42, 0, 0), "QUICK RESULT", MAGENTA_DARK, "Get the result now", func(_b: int, _p: Vector3) -> void: press_quick(), 30)
+	for i in 3:
+		var kl := HubFX.text(panel, Vector3(-0.42 + i * 0.42, 0.002, 0.12), "[%d]" % (i + 1), HubUI.DIM, 22, 0.0011)
+		kl.rotation.x = -PI / 2
+	# slip printer slot
+	RobotBuilder.add_box(self, Vector3(0.34, 0.06, 0.1), Vector3(0.42, TOP + 0.08, -0.02), Color(0.06, 0.06, 0.07))
+	RobotBuilder.add_box(self, Vector3(0.05, 0.015, 0.01), Vector3(0.3, TOP + 0.1, 0.035), HubUI.GOOD, true)
+	hub.add_sign("RANKED RING", Vector3(0, 2.55, -0.2), HubUI.CYAN, 72, self)
+
+
+const MAGENTA_DARK := Color(0.8, 0.15, 0.6)
+
+
+func _label(parent: Node3D, pos: Vector3, size: int, col: Color, centered: bool) -> Label3D:
+	var l := Label3D.new()
+	l.font_size = size
+	l.pixel_size = 0.0011
+	l.modulate = col
+	l.outline_size = 4
+	l.outline_modulate = Color(0, 0, 0, 0.8)
+	l.position = pos
+	if not centered:
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		l.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	parent.add_child(l)
+	return l

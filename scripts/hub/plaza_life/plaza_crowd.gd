@@ -38,6 +38,10 @@ class Walker:
 	var anim_t := 0.0
 	var phase := 0.0
 	var stuck := 0.0
+	var carry := ""          # "" | ramen | chips
+	var glance := 0.0        # seconds left looking at something
+	var glance_at := Vector3.ZERO
+	var dodge := 0.0
 
 
 class Chatter:
@@ -45,6 +49,9 @@ class Chatter:
 	var parts: Dictionary
 	var phase := 0.0
 	var group := 0
+	var home := Vector3.ZERO
+	var glance := 0.0
+	var glance_at := Vector3.ZERO
 
 
 var hub: Hub
@@ -55,8 +62,11 @@ var group_speaker: Array[int] = []
 ## Obstacle circles: x, z = centre, y = radius.
 var obstacles: PackedVector3Array = PackedVector3Array()
 var rng := RandomNumberGenerator.new()
+var _pilot_vel := Vector3.ZERO
 var _time: float = 0.0
 var _speaker_t: float = 0.0
+## Emitted when the pilot walks into a crowd member (they step aside).
+signal bumped(node: Node3D)
 
 
 func add_obstacle(center: Vector3, radius: float) -> void:
@@ -103,6 +113,10 @@ func spawn(walker_count: int, centers: Array[Vector3], seed_base: int = 4100) ->
 		if rng.randf() < 0.3:
 			w.pause = rng.randf_range(0.2, 3.0)
 		w.target = _pick_target(w.node.position)
+		if i % 5 == 1:
+			_attach_carry(w, "ramen")
+		elif i % 7 == 3:
+			_attach_carry(w, "chips")
 		walkers.append(w)
 	for gi in centers.size():
 		var c := centers[gi]
@@ -119,11 +133,73 @@ func spawn(walker_count: int, centers: Array[Vector3], seed_base: int = 4100) ->
 			n += 1
 			var ang := float(k) / members * TAU + gi
 			ch.node.position = c + Vector3(cos(ang), 0, sin(ang)) * 0.85
+			ch.home = ch.node.position
 			var to := c - ch.node.position
 			ch.node.rotation.y = atan2(-to.x, -to.z)
 			ch.phase = rng.randf() * TAU
 			ch.group = gi
 			chatters.append(ch)
+
+
+## Gives a walker a ramen bowl or a cup of casino chips to carry.
+func _attach_carry(w: Walker, kind: String) -> void:
+	var arm := w.parts.get("arm_r") as Node3D
+	if arm == null:
+		return
+	w.carry = kind
+	var holder := Node3D.new()
+	holder.name = "Carry"
+	holder.position = Vector3(0, -0.66, -0.04)
+	holder.rotation.x = -1.0   # cancels the held-out arm so it stays level
+	arm.add_child(holder)
+	if kind == "ramen":
+		var bowl := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.1
+		cm.bottom_radius = 0.06
+		cm.height = 0.08
+		bowl.mesh = cm
+		bowl.material_override = RobotBuilder.make_mat(Color(0.9, 0.88, 0.82))
+		bowl.position = Vector3(0, 0.04, 0)
+		holder.add_child(bowl)
+		RobotBuilder.add_cylinder(holder, 0.088, 0.01, Vector3(0, 0.08, 0), Vector3.ZERO, Color(0.85, 0.6, 0.25))
+		RobotBuilder.add_box(holder, Vector3(0.008, 0.008, 0.2), Vector3(0.03, 0.11, 0.0), Color(0.5, 0.3, 0.15)).rotation.x = 0.5
+		RobotBuilder.add_box(holder, Vector3(0.008, 0.008, 0.2), Vector3(0.045, 0.11, 0.0), Color(0.5, 0.3, 0.15)).rotation.x = 0.5
+	else:
+		var cup := MeshInstance3D.new()
+		var cm2 := CylinderMesh.new()
+		cm2.top_radius = 0.07
+		cm2.bottom_radius = 0.055
+		cm2.height = 0.14
+		cup.mesh = cm2
+		cup.material_override = RobotBuilder.make_mat(Color(0.75, 0.12, 0.15))
+		cup.position = Vector3(0, 0.07, 0)
+		holder.add_child(cup)
+		var cols := [Color(1, 0.85, 0.2), Color(0.2, 0.5, 1.0), Color(0.95, 0.95, 0.95), Color(0.2, 0.75, 0.3)]
+		for k in 4:
+			RobotBuilder.add_cylinder(holder, 0.022, 0.008, Vector3(-0.025 + (k % 2) * 0.05, 0.145 + k * 0.006, -0.02 + (k / 2) * 0.04), Vector3(0.3, 0, 0.2 * k), cols[k])
+
+
+## Makes a crowd member stop and look at a point (e.g. the pilot) briefly.
+func glance(node: Node3D, at: Vector3, seconds: float = 2.0) -> void:
+	for w in walkers:
+		if w.node == node:
+			w.glance = seconds
+			w.glance_at = at
+			w.pause = maxf(w.pause, seconds)
+			return
+	for c in chatters:
+		if c.node == node:
+			c.glance = seconds
+			c.glance_at = at
+			return
+
+
+func is_walker(node: Node3D) -> bool:
+	for w in walkers:
+		if w.node == node:
+			return true
+	return false
 
 
 func _pick_target(from: Vector3) -> Vector3:
@@ -142,21 +218,28 @@ func _process(delta: float) -> void:
 	delta = minf(delta, 0.1)
 	_time += delta
 	var pilot_pos := Vector3(9999, 0, 9999)
+	_pilot_vel = Vector3.ZERO
 	if hub and hub.pilot:
 		pilot_pos = hub.pilot.global_position
+		_pilot_vel = hub.pilot.velocity
+		_pilot_vel.y = 0.0
 	for w in walkers:
 		_update_walker(w, delta, pilot_pos)
-	_update_chatters(delta)
+	_update_chatters(delta, pilot_pos)
 
 
 func _update_walker(w: Walker, delta: float, pilot_pos: Vector3) -> void:
 	var pos := w.node.position
 	var desired := Vector3.ZERO
+	if w.glance > 0.0:
+		w.glance -= delta
+		var tg := w.glance_at - pos
+		w.node.rotation.y = lerp_angle(w.node.rotation.y, atan2(-tg.x, -tg.z), clampf(6.0 * delta, 0.0, 1.0))
 	if w.pause > 0.0:
 		w.pause -= delta
 		var head := w.parts.get("head") as Node3D
 		if head:
-			head.rotation.y = sin(_time * 0.9 + w.phase) * 0.8
+			head.rotation.y = 0.0 if w.glance > 0.0 else sin(_time * 0.9 + w.phase) * 0.8
 		if w.pause <= 0.0:
 			w.target = _pick_target(pos)
 			if head:
@@ -196,6 +279,16 @@ func _update_walker(w: Walker, delta: float, pilot_pos: Vector3) -> void:
 	var dp := rp.length()
 	if dp < 1.3 and dp > 0.001:
 		push += rp / dp * (1.3 - dp) * 5.0
+		# Walked into: step aside, perpendicular to the pilot's path.
+		if _pilot_vel.length() > 1.0 and _pilot_vel.dot(rp) > 0.0:
+			var side := Vector3(-_pilot_vel.z, 0, _pilot_vel.x).normalized()
+			if side.dot(rp) < 0.0:
+				side = -side
+			push += side * 3.5
+			if w.dodge <= 0.0:
+				w.dodge = 4.0
+				bumped.emit(w.node)
+	w.dodge = maxf(0.0, w.dodge - delta)
 	var goal := desired + push
 	w.vel = w.vel.lerp(goal, clampf(5.0 * delta, 0.0, 1.0))
 	if w.vel.length() > w.speed * 1.6:
@@ -218,6 +311,10 @@ func _update_walker(w: Walker, delta: float, pilot_pos: Vector3) -> void:
 	var amount := clampf(flat_speed / WALK_SPEED, 0.0, 1.0)
 	w.anim_t += delta * (0.4 + amount * 0.75)
 	PilotModel.animate(w.parts, w.anim_t, amount)
+	if w.carry != "":
+		var arm := w.parts.get("arm_r") as Node3D
+		if arm:
+			arm.rotation.x = 1.0 + sin(w.anim_t * 9.0) * 0.04 * amount
 
 
 func _resolve(p: Vector3) -> Vector3:
@@ -240,7 +337,7 @@ func _resolve(p: Vector3) -> Vector3:
 	return p
 
 
-func _update_chatters(delta: float) -> void:
+func _update_chatters(delta: float, pilot_pos: Vector3 = Vector3(9999, 0, 9999)) -> void:
 	_speaker_t -= delta
 	if _speaker_t <= 0.0:
 		_speaker_t = rng.randf_range(2.5, 5.0)
@@ -276,3 +373,21 @@ func _update_chatters(delta: float) -> void:
 				head.rotation.y = sin(t * 0.4) * 0.25
 		if torso:
 			torso.rotation.z = sin(t * 0.8) * 0.03
+		# Make room when the pilot walks into the group, then drift back.
+		var rel := c.home - pilot_pos
+		rel.y = 0.0
+		var dd := rel.length()
+		var goal := c.home
+		if dd < 1.15 and dd > 0.001:
+			goal = c.home + rel / dd * (1.15 - dd) * 1.2
+			if dd < 0.8 and c.glance <= 0.0 and _pilot_vel.length() > 1.0:
+				c.glance = 1.5
+				c.glance_at = pilot_pos
+				bumped.emit(c.node)
+		c.node.position = c.node.position.lerp(goal, clampf(6.0 * delta, 0.0, 1.0))
+		if c.glance > 0.0:
+			c.glance -= delta
+			if head:
+				var tg := c.glance_at - c.node.position
+				var want := atan2(-tg.x, -tg.z) - c.node.rotation.y
+				head.rotation.y = clampf(wrapf(want, -PI, PI), -1.1, 1.1)

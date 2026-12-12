@@ -4,6 +4,7 @@ extends Node
 
 const GarageScript := preload("res://scripts/garage/garage.gd")
 const YardScript := preload("res://scripts/yard/yard.gd")
+const DeployWorldScript := preload("res://scripts/deploy/deploy_world.gd")
 const HubScript := preload("res://scripts/hub/hub.gd")
 
 var current: Node
@@ -20,7 +21,9 @@ func _swap(scene_name: String) -> void:
 		current = null
 	match scene_name:
 		"yard":
-			current = YardScript.new()
+			current = DeployWorldScript.new()   # full Rustfield deployment
+		"yard_classic":
+			current = YardScript.new()          # original small Outer Yard
 		"hub":
 			current = HubScript.new()
 		_:

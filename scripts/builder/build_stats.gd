@@ -1,0 +1,207 @@
+class_name BuildStats
+extends RefCounted
+## Build math for any loadout: weight, power and heat budgets, part-family
+## set bonuses, AI chip modifiers, and per-instance effects (condition,
+## fusion stars, refine level, loot affixes). Used by the garage UI and by
+## robots at spawn, so the numbers the player sees are the numbers they get.
+##
+## compute() returns "part_data": slot -> effective part dictionary (a copy
+## of the base part with every bonus applied). Robots read their health and
+## weapon numbers from it.
+##
+## Modifiers ("mods") come from set bonuses and chips. Supported keys:
+##   capacity_pct, cooling_pct, speed_pct, hp_pct, damage_pct (percent)
+##   output_add, cargo_add                                       (flat)
+
+const LOOT_SCRIPT := "res://scripts/loot/loot.gd"
+const STAR_BONUS := 0.06      # +6% to a part's main stats per fusion star
+const REFINE_BONUS := 0.10    # +10% per refine level (and +1 effective tier)
+const MIN_CONDITION_HP := 0.6 # a part at 0% condition has 60% health
+const MIN_CONDITION_DMG := 0.85
+## Stats scaled by stars and refine level.
+const SCALED_STATS: Array[String] = ["health", "damage", "output", "cooling", "capacity", "speed"]
+
+const MOD_LABELS := {
+	"capacity_pct": "%+d%% weight capacity",
+	"cooling_pct": "%+d%% cooling",
+	"speed_pct": "%+d%% speed",
+	"hp_pct": "%+d%% part health",
+	"damage_pct": "%+d%% weapon damage",
+	"output_add": "%+d power output",
+	"cargo_add": "%+d cargo",
+}
+
+static var _loot: Script = null
+static var _loot_checked := false
+
+
+## Human-readable list of a mods dictionary, e.g. "+25% cooling, +4 power output".
+static func describe_mods(mods: Dictionary) -> String:
+	var bits: Array[String] = []
+	for k in mods:
+		if MOD_LABELS.has(k):
+			bits.append(MOD_LABELS[k] % int(mods[k]))
+	return ", ".join(bits)
+
+
+## Counts equipped parts per family. Returns {family_id: count}.
+static func family_counts(lo: Dictionary) -> Dictionary:
+	var counts := {}
+	for slot in PartDB.SLOTS:
+		var p := PartDB.get_part(String(lo.get(slot, "")))
+		var fam := String(p.get("family", ""))
+		if fam != "":
+			counts[fam] = int(counts.get(fam, 0)) + 1
+	return counts
+
+
+## Families whose threshold is met. Returns an array of family ids.
+static func active_sets(lo: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	var counts := family_counts(lo)
+	for fam in counts:
+		var def: Dictionary = PartDB.families.get(fam, {})
+		if not def.is_empty() and int(counts[fam]) >= int(def.get("threshold", 3)):
+			out.append(String(fam))
+	out.sort()
+	return out
+
+
+static func _merge(into: Dictionary, mods: Dictionary) -> void:
+	for k in mods:
+		into[k] = float(into.get(k, 0.0)) + float(mods[k])
+
+
+static func _loot_script() -> Script:
+	if not _loot_checked:
+		_loot_checked = true
+		if ResourceLoader.exists(LOOT_SCRIPT):
+			_loot = load(LOOT_SCRIPT)
+	return _loot
+
+
+## Applies one owned instance's condition, stars, refine level and affixes
+## to a copy of its base part. Safe to call with an empty instance.
+static func effective_part(id: String, inst: Dictionary = {}) -> Dictionary:
+	var base := PartDB.get_part(id)
+	if base.is_empty():
+		return {}
+	var p := base.duplicate(true)
+	if inst.is_empty():
+		return p
+	var affixes: Array = inst.get("affixes", [])
+	var loot := _loot_script()
+	if not affixes.is_empty() and loot != null and loot.has_method("apply_affixes"):
+		p = loot.call("apply_affixes", p, affixes)
+	var stars := int(inst.get("stars", 0))
+	var refine := int(inst.get("refine", 0))
+	var mult := 1.0 + STAR_BONUS * stars + REFINE_BONUS * refine
+	if mult != 1.0:
+		for k in SCALED_STATS:
+			if p.has(k):
+				p[k] = float(p[k]) * (1.0 + (mult - 1.0) * (0.35 if k == "speed" else 1.0))
+	if refine > 0:
+		p["tier"] = mini(int(base.get("tier", 0)) + refine, PartDB.TIER_NAMES.size() - 1)
+	var cond := clampf(float(inst.get("condition", 1.0)), 0.0, 1.0)
+	if p.has("health"):
+		p["health"] = float(p["health"]) * lerpf(MIN_CONDITION_HP, 1.0, cond)
+	if p.has("damage"):
+		p["damage"] = float(p["damage"]) * lerpf(MIN_CONDITION_DMG, 1.0, cond)
+	p["condition"] = cond
+	p["stars"] = stars
+	p["refine"] = refine
+	return p
+
+
+## lo: slot -> part id. instances: optional slot -> owned instance dict.
+static func compute(lo: Dictionary, instances: Dictionary = {}) -> Dictionary:
+	var part_data := {}
+	for slot in PartDB.SLOTS:
+		var id := String(lo.get(slot, ""))
+		if id != "" and PartDB.parts.has(id):
+			part_data[slot] = effective_part(id, instances.get(slot, {}))
+
+	# Collect modifiers: set bonuses first, then the chip.
+	var mods := {}
+	var sets := active_sets(lo)
+	for fam in sets:
+		_merge(mods, PartDB.families[fam].get("mods", {}))
+	var chip: Dictionary = part_data.get("chip", {})
+	_merge(mods, chip.get("mods", {}))
+	var hp_mult := 1.0 + float(mods.get("hp_pct", 0)) / 100.0
+	var dmg_mult := 1.0 + float(mods.get("damage_pct", 0)) / 100.0
+
+	var weight := 0.0
+	var draw := 0.0
+	var total_hp := 0.0
+	var rating := 0
+	var heat_rate := 0.0
+	var dps := 0.0
+	for slot in part_data:
+		var p: Dictionary = part_data[slot]
+		if p.has("health"):
+			p["health"] = float(p["health"]) * hp_mult
+		if p.has("damage"):
+			p["damage"] = float(p["damage"]) * dmg_mult
+		weight += float(p.get("weight", 0))
+		draw += float(p.get("power", 0))
+		total_hp += float(p.get("health", 0))
+		rating += int(p.get("tier", 0)) + int(p.get("stars", 0))
+		if String(p.get("slot", "")) == "weapon":
+			heat_rate += float(p.get("heat", 0)) * float(p.get("fire_rate", 0))
+			dps += float(p.get("damage", 0)) * float(p.get("fire_rate", 0)) * float(p.get("pellets", 1))
+	var chassis: Dictionary = part_data.get("chassis", {})
+	var legs: Dictionary = part_data.get("legs", {})
+	var core: Dictionary = part_data.get("core", {})
+
+	var capacity := float(chassis.get("capacity", 0)) * (1.0 + float(mods.get("capacity_pct", 0)) / 100.0)
+	var output := float(core.get("output", 0)) + float(mods.get("output_add", 0))
+	var cooling := float(core.get("cooling", 10)) * (1.0 + float(mods.get("cooling_pct", 0)) / 100.0)
+	var base_speed := float(legs.get("speed", 0)) * (1.0 + float(mods.get("speed_pct", 0)) / 100.0)
+	var cargo := int(chassis.get("cargo", 6)) + int(mods.get("cargo_add", 0))
+
+	# Overweight never blocks deploy; each 10% over costs 15% speed (min 40%).
+	var speed_mult := 1.0
+	var over_steps := 0
+	if capacity > 0.0 and weight > capacity:
+		over_steps = int(ceil((weight / capacity - 1.0) / 0.1))
+		speed_mult = maxf(0.4, 1.0 - 0.15 * over_steps)
+
+	# Seconds of non-stop fire with both arms before shutdown (-1 = never).
+	var net_heat := heat_rate - cooling
+	var overheat_secs := 100.0 / net_heat if net_heat > 0.0 else -1.0
+
+	var errors: Array[String] = []
+	if chassis.is_empty():
+		errors.append("No chassis fitted.")
+	if legs.is_empty():
+		errors.append("No locomotion fitted.")
+	if core.is_empty():
+		errors.append("No core fitted.")
+	if String(lo.get("weapon_l", "")) == "" and String(lo.get("weapon_r", "")) == "":
+		errors.append("Fit at least one weapon.")
+	if draw > output:
+		errors.append("Power over budget (%d / %d). Swap a part or fit a bigger core." % [int(draw), int(output)])
+
+	return {
+		"weight": weight,
+		"capacity": capacity,
+		"power_draw": draw,
+		"power_output": output,
+		"cooling": cooling,
+		"heat_rate": heat_rate,
+		"overheat_secs": overheat_secs,
+		"dps": dps,
+		"speed": base_speed * speed_mult,
+		"speed_mult": speed_mult,
+		"over_steps": over_steps,
+		"total_hp": total_hp,
+		"hp_mult": hp_mult,
+		"cargo": cargo,
+		"rating": rating,
+		"sets": sets,
+		"family_counts": family_counts(lo),
+		"mods": mods,
+		"part_data": part_data,
+		"errors": errors,
+	}

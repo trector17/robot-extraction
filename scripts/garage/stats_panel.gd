@@ -1,0 +1,140 @@
+extends VBoxContainer
+## Build budgets and headline stats: weight / power / heat bars, a grid of
+## stat tiles, set bonuses (active and nearly complete), chip mods and
+## errors. Call refresh(stats) with a BuildStats.compute result.
+
+const Style := preload("res://scripts/garage/garage_style.gd")
+const MeterBar := preload("res://scripts/garage/meter_bar.gd")
+
+var weight_bar: Control
+var power_bar: Control
+var heat_bar: Control
+var weight_note: Label
+var power_note: Label
+var heat_note: Label
+var tiles: Dictionary = {}   # key -> value Label
+var sets_text: RichTextLabel
+var errors_text: RichTextLabel
+
+const TILES := [["dps", "DPS"], ["total_hp", "TOTAL HP"], ["speed", "SPEED m/s"], ["cargo", "CARGO"], ["rating", "RATING"], ["cooling", "COOLING/s"]]
+
+
+func _init() -> void:
+	add_theme_constant_override("separation", 4)
+	add_child(Style.header("Budgets"))
+	weight_bar = _bar()
+	weight_note = _note()
+	power_bar = _bar()
+	power_note = _note()
+	heat_bar = _bar()
+	heat_note = _note()
+
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 4)
+	grid.add_theme_constant_override("v_separation", 4)
+	add_child(grid)
+	for t in TILES:
+		var p := PanelContainer.new()
+		p.add_theme_stylebox_override("panel", Style.box(Style.PANEL_LIGHT, Style.BORDER, 1, 4, 6))
+		p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 0)
+		p.add_child(v)
+		v.add_child(Style.label(String(t[1]), 10, Style.TEXT_FAINT))
+		var val := Style.label("-", 18, Style.TEXT)
+		v.add_child(val)
+		tiles[t[0]] = val
+		grid.add_child(p)
+
+	sets_text = Style.rich(13)
+	add_child(sets_text)
+	errors_text = Style.rich(13)
+	add_child(errors_text)
+
+
+func _bar() -> Control:
+	var b := MeterBar.new(22)
+	b.font_size = 13
+	b.ticks = 4
+	add_child(b)
+	return b
+
+
+func _note() -> Label:
+	var l := Style.label("", 12, Style.TEXT_DIM)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	add_child(l)
+	return l
+
+
+func refresh(s: Dictionary, extra_errors: Array = []) -> void:
+	var w := float(s["weight"])
+	var cap := float(s["capacity"])
+	var over := int(s["over_steps"]) > 0
+	weight_bar.set_values(w, cap, Style.WARN if over else Style.GOOD.darkened(0.15),
+		"WEIGHT  %d / %d" % [int(w), int(cap)], "OVERWEIGHT" if over else "%d spare" % int(cap - w))
+	weight_note.text = ("Overweight: speed x%.2f (each 10%% over costs 15%%)" % float(s["speed_mult"])) if over else ""
+	weight_note.add_theme_color_override("font_color", Style.WARN)
+	weight_note.visible = over
+
+	var draw := float(s["power_draw"])
+	var out := float(s["power_output"])
+	var pover := draw > out
+	power_bar.set_values(draw, out, Style.BAD if pover else Color(0.95, 0.8, 0.25),
+		"POWER  %d / %d" % [int(draw), int(out)], "OVER BY %d" % int(draw - out) if pover else "%d spare" % int(out - draw))
+	power_note.text = "Power over budget blocks deploy. Fit a bigger core or lighter parts." if pover else ""
+	power_note.add_theme_color_override("font_color", Style.BAD)
+	power_note.visible = pover
+
+	var hr := float(s["heat_rate"])
+	var cool := float(s["cooling"])
+	var secs := float(s["overheat_secs"])
+	var hot := secs >= 0.0
+	var hcol := Style.COOL
+	if hot:
+		hcol = Style.BAD if secs < 6.0 else Style.WARN
+	heat_bar.set_values(hr, cool, hcol, "HEAT  %s/s vs %s cooling" % [Style.fmt_num(hr), Style.fmt_num(cool)],
+		"%.1fs" % secs if hot else "RUNS COOL")
+	heat_note.text = ("Overheats after %.1f s of full fire on both arms" % secs) if hot else "Runs cool: you can fire both arms non-stop."
+	heat_note.add_theme_color_override("font_color", hcol if hot else Style.TEXT_DIM)
+
+	for k in tiles:
+		var v := float(s.get(k, 0))
+		(tiles[k] as Label).text = Style.fmt_num(v) if k == "speed" else str(int(round(v)))
+	(tiles["speed"] as Label).add_theme_color_override("font_color", Style.WARN if over else Style.TEXT)
+
+	# Sets: active ones in green with their bonus, partial ones as "N more for ...".
+	var lines: Array[String] = []
+	var counts: Dictionary = s.get("family_counts", {})
+	var active: Array = s.get("sets", [])
+	var fams: Array = counts.keys()
+	fams.sort_custom(func(a: String, b: String) -> bool: return int(counts[a]) > int(counts[b]) if int(counts[a]) != int(counts[b]) else a < b)
+	for fam in fams:
+		var def: Dictionary = PartDB.families.get(fam, {})
+		var th := int(def.get("threshold", 3))
+		var n := int(counts[fam])
+		var bonus := BuildStats.describe_mods(def.get("mods", {}))
+		if active.has(fam):
+			lines.append("[color=%s]■ %s SET %d/%d[/color]  %s" % [Style.hex(Style.GOOD), PartDB.family_name(fam).to_upper(), n, th, bonus])
+		else:
+			var need := th - n
+			lines.append("[color=%s]□ %s %d/%d[/color]  [color=%s]%d more for %s[/color]" % [Style.hex(Style.ACCENT if need == 1 else Style.TEXT_DIM),
+				PartDB.family_name(fam), n, th, Style.hex(Style.TEXT_FAINT), need, bonus])
+	var mods: Dictionary = s.get("mods", {})
+	if not mods.is_empty():
+		var md := BuildStats.describe_mods(mods)
+		if md != "":
+			lines.append("[color=%s]Mods:[/color] %s" % [Style.hex(Style.TEXT_DIM), md])
+	if not lines.is_empty():
+		lines.push_front("[color=%s]SET BONUSES[/color]" % Style.hex(Style.ACCENT))
+	sets_text.text = "\n".join(lines)
+	sets_text.visible = not lines.is_empty()
+
+	var errs: Array = (s["errors"] as Array).duplicate()
+	errs.append_array(extra_errors)
+	var el: Array[String] = []
+	for e in errs:
+		el.append("[color=%s]✖ %s[/color]" % [Style.hex(Style.BAD), String(e)])
+	errors_text.text = "\n".join(el)
+	errors_text.visible = not el.is_empty()

@@ -71,9 +71,11 @@ static func sell_part(id: String) -> bool:
 	if sell_block_reason(id) != "":
 		return false
 	var price := sell_price(id)
-	GameState.inventory[id] = GameState.owned(id) - 1
-	if int(GameState.inventory[id]) <= 0:
-		GameState.inventory.erase(id)
+	# Stash holds part instances (Robot Builder): sell a spare, never a fitted one.
+	for inst in GameState.instances_of(id):
+		if not GameState.is_equipped(String(inst["uid"])):
+			GameState.remove_part(String(inst["uid"]))
+			break
 	GameState.save_game()
 	HubState.change("credits", price, "sell_part")
 	HubState.bump_stat("parts_sold")
@@ -83,9 +85,10 @@ static func sell_part(id: String) -> bool:
 ## Stash part ids worth listing on the SELL tab, sorted by tier then name.
 static func stash_ids() -> Array[String]:
 	var out: Array[String] = []
-	for id in GameState.inventory:
-		if GameState.owned(String(id)) > 0 and not PartDB.get_part(String(id)).is_empty():
-			out.append(String(id))
+	for inst in GameState.inventory:  # part instances; list each id once
+		var id := String(inst["id"])
+		if not out.has(id) and not PartDB.get_part(id).is_empty():
+			out.append(id)
 	out.sort_custom(func(a: String, b: String) -> bool:
 		var ta := int(PartDB.get_part(a).get("tier", 0))
 		var tb := int(PartDB.get_part(b).get("tier", 0))
@@ -156,7 +159,7 @@ static func buy_part(id: String, date: String = "") -> bool:
 		return false
 	var bought: Dictionary = _stock_state(date)["bought"]
 	bought[id] = int(bought.get(id, 0)) + 1
-	GameState.inventory[id] = GameState.owned(id) + 1
+	GameState.add_part(id)
 	GameState.save_game()
 	HubState.bump_stat("parts_bought")
 	HubState.save_game()

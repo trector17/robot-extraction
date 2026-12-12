@@ -6,11 +6,15 @@ extends Node
 signal scene_change_requested(scene_name: String)
 
 const DEFAULT_SAVE_PATH := "user://scrapline_save.json"
-const SAVE_VERSION := 1
+const SAVE_VERSION := 2
 
 var save_path: String = DEFAULT_SAVE_PATH
-var inventory: Dictionary = {}   # part_id -> owned count
-var loadout: Dictionary = {}     # slot -> part_id ("" = empty)
+var inventory: Array = []        # owned part instances (see add_part)
+var equipped: Dictionary = {}    # slot -> instance uid ("" = empty)
+var loadout: Dictionary = {}     # slot -> part id, mirror of `equipped`
+var next_uid: int = 1
+var research_done: Array = []    # completed research project ids
+var companion: Dictionary = {}   # companion bot build + logic chip rules
 var scrap: int = 0
 var runs: int = 0
 var extracts: int = 0
@@ -67,65 +71,173 @@ func active_loadout() -> Dictionary:
 
 
 # --------------------------------------------------------- budgets / stats
-## Computes build budgets for any loadout. Used by the garage UI and by
-## robots at spawn, so the numbers you see are the numbers you get.
-func compute_stats(lo: Dictionary) -> Dictionary:
-	var weight := 0.0
-	var draw := 0.0
-	var total_hp := 0.0
-	var rating := 0
-	for slot in PartDB.SLOTS:
-		var p := PartDB.get_part(String(lo.get(slot, "")))
-		if p.is_empty():
-			continue
-		weight += float(p.get("weight", 0))
-		draw += float(p.get("power", 0))
-		total_hp += float(p.get("health", 0))
-		rating += int(p.get("tier", 0))
-	var chassis := PartDB.get_part(String(lo.get("chassis", "")))
-	var legs := PartDB.get_part(String(lo.get("legs", "")))
-	var core := PartDB.get_part(String(lo.get("core", "")))
-	var capacity := float(chassis.get("capacity", 0))
-	var output := float(core.get("output", 0))
-	var base_speed := float(legs.get("speed", 0))
+## Build math lives in scripts/builder/build_stats.gd. Pass instances
+## (slot -> owned instance) to include condition, stars, refine and affixes.
+func compute_stats(lo: Dictionary, instances: Dictionary = {}) -> Dictionary:
+	return BuildStats.compute(lo, instances)
 
-	# Overweight never blocks deploy; each 10% over costs 15% speed (min 40%).
-	var speed_mult := 1.0
-	var over_steps := 0
-	if capacity > 0.0 and weight > capacity:
-		over_steps = int(ceil((weight / capacity - 1.0) / 0.1))
-		speed_mult = maxf(0.4, 1.0 - 0.15 * over_steps)
 
-	var errors: Array[String] = []
-	if chassis.is_empty():
-		errors.append("No chassis fitted.")
-	if legs.is_empty():
-		errors.append("No locomotion fitted.")
-	if core.is_empty():
-		errors.append("No core fitted.")
-	if String(lo.get("weapon_l", "")) == "" and String(lo.get("weapon_r", "")) == "":
-		errors.append("Fit at least one weapon.")
-	if draw > output:
-		errors.append("Power over budget (%d / %d). Swap a part or fit a bigger core." % [int(draw), int(output)])
+# ------------------------------------------------------- part instances
+## Every owned part is a unique instance:
+##   {"uid": "p_12", "id": "ion_laser", "condition": 0.0-1.0,
+##    "stars": 0, "refine": 0, "affixes": []}
+## `equipped` maps slot -> uid. `loadout` (slot -> part id) is a mirror kept
+## in sync by _sync_loadout() so robots and older code can keep using ids.
 
-	return {
-		"weight": weight,
-		"capacity": capacity,
-		"power_draw": draw,
-		"power_output": output,
-		"cooling": float(core.get("cooling", 10)),
-		"speed": base_speed * speed_mult,
-		"speed_mult": speed_mult,
-		"over_steps": over_steps,
-		"total_hp": total_hp,
-		"cargo": int(chassis.get("cargo", 6)),
-		"rating": rating,
-		"errors": errors,
-	}
+## Builds a fresh instance dict (not yet in the stash).
+func make_instance(id: String, condition: float = 1.0) -> Dictionary:
+	return {"uid": "", "id": id, "condition": clampf(condition, 0.0, 1.0), "stars": 0, "refine": 0, "affixes": []}
+
+
+## Adds a part to the stash. Accepts a part id or an instance dict (for
+## example from Loot.make_instance). Returns the new uid.
+func add_part(part: Variant, condition: float = 1.0) -> String:
+	var inst: Dictionary
+	if part is Dictionary:
+		inst = (part as Dictionary).duplicate(true)
+		for k in ["condition", "stars", "refine", "affixes"]:
+			if not inst.has(k):
+				inst[k] = make_instance("")[k]
+	else:
+		inst = make_instance(String(part), condition)
+	if String(PartDB.get_part(String(inst.get("id", ""))).get("slot", "")) == "chip":
+		inst["condition"] = 1.0  # chips don't wear (see Workshop.is_upgradable)
+	if not PartDB.parts.has(String(inst.get("id", ""))):
+		push_warning("GameState.add_part: unknown part %s" % inst.get("id", ""))
+		return ""
+	if String(inst.get("uid", "")) == "" or get_instance(String(inst["uid"])).size() > 0:
+		inst["uid"] = "p_%d" % next_uid
+		next_uid += 1
+	inventory.append(inst)
+	return String(inst["uid"])
+
+
+## Removes an instance from the stash (unequipping it first).
+func remove_part(uid: String) -> Dictionary:
+	for i in inventory.size():
+		if String(inventory[i]["uid"]) == uid:
+			for slot in equipped:
+				if String(equipped[slot]) == uid:
+					equipped[slot] = ""
+			_sync_loadout()
+			return inventory.pop_at(i)
+	return {}
+
+
+func get_instance(uid: String) -> Dictionary:
+	if uid == "":
+		return {}
+	for inst in inventory:
+		if String(inst["uid"]) == uid:
+			return inst
+	return {}
+
+
+func instances_of(id: String) -> Array:
+	return inventory.filter(func(inst: Dictionary) -> bool: return String(inst["id"]) == id)
 
 
 func owned(id: String) -> int:
-	return int(inventory.get(id, 0))
+	return instances_of(id).size()
+
+
+func equipped_slot(uid: String) -> String:
+	for slot in equipped:
+		if uid != "" and String(equipped[slot]) == uid:
+			return String(slot)
+	return ""
+
+
+func is_equipped(uid: String) -> bool:
+	return equipped_slot(uid) != ""
+
+
+## Fits an owned instance into a slot (or clears it with uid ""). Returns
+## an error message, or "" on success. Moving a part between the two arm
+## slots is allowed.
+func equip(slot: String, uid: String) -> String:
+	if not PartDB.SLOT_TYPES.has(slot):
+		return "Unknown slot %s." % slot
+	if uid == "":
+		equipped[slot] = ""
+		_sync_loadout()
+		return ""
+	var inst := get_instance(uid)
+	if inst.is_empty():
+		return "You don't own that part."
+	var p := PartDB.get_part(String(inst["id"]))
+	if String(p.get("slot", "")) != String(PartDB.SLOT_TYPES[slot]):
+		return "%s doesn't fit the %s slot." % [p.get("name", "?"), PartDB.SLOT_LABELS[slot]]
+	var other := equipped_slot(uid)
+	if other != "" and other != slot:
+		equipped[other] = ""
+	equipped[slot] = uid
+	_sync_loadout()
+	return ""
+
+
+## Fits the best-condition owned copy of a part id (used by tests and presets).
+func equip_id(slot: String, id: String) -> String:
+	if id == "":
+		return equip(slot, "")
+	var best := ""
+	var best_score := -1.0
+	for inst in instances_of(id):
+		var u := String(inst["uid"])
+		var free := not is_equipped(u) or equipped_slot(u) == slot
+		if not free:
+			continue
+		var score := float(inst["condition"]) + int(inst["stars"]) + int(inst["refine"])
+		if score > best_score:
+			best = u
+			best_score = score
+	if best == "":
+		return "You don't own a spare %s." % PartDB.part_name(id)
+	return equip(slot, best)
+
+
+## After loading, fit the best owned part into any required slot left
+## empty (e.g. a saved part no longer exists), so deploy isn't stuck.
+func _fill_empty_required_slots() -> void:
+	for slot in PartDB.SLOTS:
+		if PartDB.OPTIONAL_SLOTS.has(slot) or String(equipped.get(slot, "")) != "":
+			continue
+		var best := ""
+		var best_tier := -1
+		for inst in inventory:
+			var p := PartDB.get_part(String(inst["id"]))
+			if String(p.get("slot", "")) == String(PartDB.SLOT_TYPES[slot]) and not is_equipped(String(inst["uid"])) and int(p.get("tier", 0)) > best_tier:
+				best = String(inst["uid"])
+				best_tier = int(p.get("tier", 0))
+		if best != "":
+			equip(slot, best)
+
+
+func _sync_loadout() -> void:
+	for slot in PartDB.SLOTS:
+		var uid := String(equipped.get(slot, ""))
+		var inst := get_instance(uid)
+		if inst.is_empty():
+			equipped[slot] = ""
+			loadout[slot] = ""
+		else:
+			loadout[slot] = String(inst["id"])
+
+
+## slot -> instance for the build that is about to deploy (empty for junk).
+func active_instances() -> Dictionary:
+	if deploying_junk:
+		return {}
+	return equipped_instances()
+
+
+func equipped_instances() -> Dictionary:
+	var out := {}
+	for slot in equipped:
+		var inst := get_instance(String(equipped[slot]))
+		if not inst.is_empty():
+			out[slot] = inst
+	return out
 
 
 static func count_in_loadout(lo: Dictionary, id: String) -> int:
@@ -145,41 +257,96 @@ func loadout_fits_inventory(lo: Dictionary) -> bool:
 	return true
 
 
+## Condition lost by each equipped part after a run.
+const WEAR_EXTRACTED := 0.06
+const WEAR_SEVERED := 0.25
+## Salvage comes home damaged (design doc: stripped parts need repairs).
+const SALVAGE_CONDITION := Vector2(0.55, 0.9)
+
+
+func apply_wear(amount: float) -> void:
+	for inst in equipped_instances().values():
+		if String(PartDB.get_part(String(inst["id"])).get("slot", "")) == "chip":
+			continue
+		inst["condition"] = maxf(0.0, float(inst["condition"]) - amount)
+
+
 # ------------------------------------------------------------- run results
 ## Called by the yard when a run ends.
 ## extracted: haul goes to the stash. Otherwise the haul is lost
 ## ("link severed"); equipped parts come home damaged (Outer Yard rule).
-func finish_run(extracted: bool, cargo_parts: Array, cargo_scrap: int, junk: bool) -> void:
+## lost_equipped: [{slot, id}] equipped parts that leave the stash (Red Yard
+## death rule, decided by the deployment from data/maps.json).
+func finish_run(extracted: bool, cargo_parts: Array, cargo_scrap: int, junk: bool, lost_equipped: Array = [], zone_name: String = "") -> void:
 	runs += 1
 	var names: Array[String] = []
-	for id in cargo_parts:
-		names.append(PartDB.part_name(String(id)))
+	for part in cargo_parts:
+		names.append(PartDB.part_name(String(part["id"]) if part is Dictionary else String(part)))
 	var haul := ", ".join(names) if names.size() > 0 else "no parts"
 	if extracted:
 		extracts += 1
-		for id in cargo_parts:
-			inventory[String(id)] = owned(String(id)) + 1
+		for part in cargo_parts:
+			if part is Dictionary:
+				add_part(part)
+			else:
+				add_part(String(part), randf_range(SALVAGE_CONDITION.x, SALVAGE_CONDITION.y))
 		scrap += cargo_scrap
+		if not junk:
+			apply_wear(WEAR_EXTRACTED)
 		last_report = "EXTRACTED. Banked %s and %d Scrap." % [haul, cargo_scrap]
 	else:
 		last_report = "LINK SEVERED. Lost the haul: %s and %d Scrap." % [haul, cargo_scrap]
 		if junk:
 			last_report += " The junkyard bot cost nothing."
+		elif lost_equipped.is_empty():
+			last_report += " Your equipped parts were recovered but badly worn (%s rule)." % (zone_name if zone_name != "" else "Outer Yard")
+			apply_wear(WEAR_SEVERED)
 		else:
-			last_report += " Your equipped parts were recovered (Outer Yard rule)."
+			# Red Yard rule: the fitted instance in each lost slot leaves the stash.
+			var equipped_real := 0
+			for es in loadout:
+				var ep := PartDB.get_part(String(loadout[es]))
+				if not ep.is_empty() and not bool(ep.get("junk", false)):
+					equipped_real += 1
+			var lost_names: Array[String] = []
+			for e in lost_equipped:
+				var lid := String(e.get("id", ""))
+				var lslot := String(e.get("slot", ""))
+				lost_names.append(PartDB.part_name(lid))
+				var uid := String(equipped.get(lslot, ""))
+				if uid == "" or String(get_instance(uid).get("id", "")) != lid:
+					var copies := instances_of(lid)
+					uid = String(copies[0]["uid"]) if copies.size() > 0 else ""
+				if uid != "":
+					remove_part(uid)
+			apply_wear(WEAR_SEVERED)
+			last_report += " %s rule: equipped parts lost: %s." % [zone_name if zone_name != "" else "Red Yard", ", ".join(lost_names)]
+			if equipped_real > lost_equipped.size():
+				last_report += " Recall Tags saved the rest."
 	if junk:
 		last_report = "[Junkyard bot] " + last_report
+	var lv := get_node_or_null("/root/LootVault")  # loot: valuables and crates
+	if lv:
+		last_report += String(lv.call("bank_run", extracted))
 	save_game()
 
 
 # ------------------------------------------------------------------ saving
 func new_game() -> void:
-	inventory = {}
-	for id in PartDB.starter_inventory:
-		inventory[String(id)] = int(PartDB.starter_inventory[id])
+	inventory = []
+	equipped = {}
 	loadout = {}
+	next_uid = 1
+	research_done = []
+	companion = {}
+	var ids: Array = PartDB.starter_inventory.keys()
+	ids.sort()
+	for id in ids:
+		for i in int(PartDB.starter_inventory[id]):
+			add_part(String(id))
 	for slot in PartDB.SLOTS:
-		loadout[slot] = String(PartDB.starter_loadout.get(slot, ""))
+		equip_id(slot, String(PartDB.starter_loadout.get(slot, "")))
+	_sync_loadout()
 	scrap = 0
 	runs = 0
 	extracts = 0
@@ -195,7 +362,10 @@ func save_game() -> void:
 	f.store_string(JSON.stringify({
 		"version": SAVE_VERSION,
 		"inventory": inventory,
-		"loadout": loadout,
+		"equipped": equipped,
+		"next_uid": next_uid,
+		"research_done": research_done,
+		"companion": companion,
 		"scrap": scrap,
 		"runs": runs,
 		"extracts": extracts,
@@ -213,18 +383,46 @@ func load_game() -> void:
 		push_warning("GameState: save unreadable, starting a new game")
 		new_game()
 		return
-	inventory = {}
-	var inv: Dictionary = data.get("inventory", {})
-	for id in inv:
-		if PartDB.parts.has(String(id)):
-			inventory[String(id)] = int(inv[id])
+	inventory = []
+	equipped = {}
 	loadout = {}
-	var lo: Dictionary = data.get("loadout", {})
-	for slot in PartDB.SLOTS:
-		loadout[slot] = String(lo.get(slot, ""))
+	next_uid = int(data.get("next_uid", 1))
+	research_done = data.get("research_done", [])
+	companion = data.get("companion", {})
+	var inv: Variant = data.get("inventory", [])
+	if inv is Dictionary:
+		# Save version 1: {part_id: count} + loadout of ids. Migrate to instances.
+		for id in inv:
+			if PartDB.parts.has(String(id)):
+				for i in int(inv[id]):
+					add_part(String(id))
+		var old_lo: Dictionary = data.get("loadout", {})
+		for slot in PartDB.SLOTS:
+			equip_id(slot, String(old_lo.get(slot, "")))
+		# Parts new in v2 (the starter AI chip) are granted so upgraded
+		# pilots match new ones.
+		for id in PartDB.starter_inventory:
+			var p := PartDB.get_part(String(id))
+			if String(p.get("slot", "")) == "chip" and owned(String(id)) == 0:
+				add_part(String(id))
+		if String(equipped.get("chip", "")) == "":
+			equip_id("chip", String(PartDB.starter_loadout.get("chip", "")))
+	else:
+		for inst in inv:
+			if inst is Dictionary and PartDB.parts.has(String(inst.get("id", ""))):
+				inventory.append(inst)
+				var n := String(inst.get("uid", "")).trim_prefix("p_").to_int()
+				next_uid = maxi(next_uid, n + 1)
+		# Re-fit through equip() so a bad save can't put a part in the wrong
+		# slot or fit one uid twice.
+		var eq: Dictionary = data.get("equipped", {})
+		for slot in PartDB.SLOTS:
+			if equip(slot, String(eq.get(slot, ""))) != "":
+				equipped[slot] = ""
+	_fill_empty_required_slots()
+	_sync_loadout()
 	scrap = int(data.get("scrap", 0))
 	runs = int(data.get("runs", 0))
 	extracts = int(data.get("extracts", 0))
 	last_report = String(data.get("last_report", ""))
-	if not loadout_fits_inventory(loadout):
-		loadout = PartDB.starter_loadout.duplicate()
+

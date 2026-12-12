@@ -33,7 +33,9 @@ func _ready() -> void:
 	_build_ground()
 	_build_extracts()
 	_spawn_player()
+	_spawn_companion()
 	_spawn_enemies()
+	_spawn_loot_demo()
 	_build_obstacles()
 	hud = Hud.new()
 	add_child(hud)
@@ -85,7 +87,8 @@ func end_run(extracted: bool) -> void:
 	else:
 		hud.center_text = "LINK SEVERED\nHaul lost: %d parts, %d Scrap" % [parts.size(), scrap]
 		hud.force_static = 0.85
-	GameState.finish_run(extracted, parts, scrap, junk_run)
+	LootInteract.on_run_end(player, extracted)  # carried crate: banked or dropped
+	GameState.finish_run(extracted, LootInteract.haul_for_finish(player), scrap, junk_run)
 	get_tree().create_timer(END_DELAY).timeout.connect(func() -> void:
 		GameState.request_scene("garage"))
 
@@ -100,9 +103,9 @@ func log_msg(text: String) -> void:
 		hud.log_msg(text)
 
 
-func spawn_part_pickup(id: String, pos: Vector3) -> void:
+func spawn_part_pickup(id: String, pos: Vector3, instance: Dictionary = {}) -> void:
 	var p: Node3D = PickupScript.new()
-	p.setup(id)
+	p.setup(id, instance)
 	add_child(p)
 	p.global_position = Vector3(pos.x, 0.6, pos.z)
 
@@ -119,6 +122,16 @@ func _spawn_player() -> void:
 	_blocked.append(SPAWN_POINT)
 
 
+## Companion hook: spawns the logic-chip companion beside the player when
+## GameState.companion is enabled (junkyard runs too, unless
+## config.on_junk_runs is false in data/builder/20_companion.json).
+## Does nothing if the companion module is absent.
+func _spawn_companion() -> void:
+	const COMPANION_DATA := "res://scripts/companion/companion_data.gd"
+	if ResourceLoader.exists(COMPANION_DATA):
+		load(COMPANION_DATA).spawn_in_yard(self, player, junk_run)
+
+
 func _spawn_enemies() -> void:
 	for type_id in PartDB.enemy_types:
 		var t: Dictionary = PartDB.enemy_types[type_id]
@@ -131,6 +144,7 @@ func _spawn_enemies() -> void:
 				pos = _random_open_point(Vector2(-70, 70), Vector2(-55, 40), 26.0)
 			var e: EnemyRobot = EnemyRobotScript.new()
 			e.display_name = String(t.get("name", type_id))
+			e.enemy_type = String(type_id)
 			e.health_mult = float(t.get("health_mult", 1.0))
 			e.damage_mult = float(t.get("damage_mult", 1.0))
 			e.aim_error_deg = float(t.get("aim_error", 4.0))
@@ -141,6 +155,16 @@ func _spawn_enemies() -> void:
 			add_child(e)
 			e.target = player
 			_blocked.append(e.position)
+
+
+## Loot containers and a guarded crate for the current yard (loot thread).
+func _spawn_loot_demo() -> void:
+	Loot.current_map = "rustfield"
+	Loot.current_zone = "outer"
+	LootVault.run_reset()
+	var loot_rng := RandomNumberGenerator.new()  # own RNG: keeps obstacle layout unchanged
+	loot_rng.seed = rng.seed ^ 0x10075EED
+	LootDemoSpawner.spawn(self, loot_rng)
 
 
 func _random_open_point(xr: Vector2, zr: Vector2, min_from_spawn: float) -> Vector3:

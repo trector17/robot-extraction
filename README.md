@@ -1,14 +1,12 @@
-# Scrapline prototype (working title)
+# Scrapline demo (working title)
 
-A first playable slice of the robot extraction game's core loop, built in **Godot 4.8** with placeholder box art.
+A playable demo of the robot extraction game, built in **Godot 4.8** with placeholder box art. You play a human pilot who walks a living hub city, then puts on a headset to remote-pilot a robot you built from salvaged parts into a huge, hostile scrapyard. Get back out alive and you keep everything you carried.
 
-**The loop:** build a bot in the garage → link in to the Outer Yard → fight rogue bots → strip parts off the wrecks → reach an extract beacon to keep the haul. If your bot is destroyed, the link is severed and you lose the haul.
+**The loop:** walk the hub → sit in your link rig → build your bot in the mech bay → link in to Rustfield → fight, loot buildings and containers, strip wrecks, haul crates → extract (or lose the haul) → crack crates and sell loot in the Salvage Bay → spend Credits in the hub on parts, arena fights, the casino and the arcade.
 
-| Garage | Outer Yard |
-|---|---|
-| ![Garage](docs/screenshots/garage.png) | ![Outer Yard](docs/screenshots/outer-yard.png) |
-
-The full game design lives in the design doc. This slice covers only build steps 2 to 6 of that doc (part data, combat, enemy AI, the Outer Yard, and saving). The casino, arena, Red Yard (PvP), crates and multiplayer come later.
+| Hub plaza | Mech bay | Rustfield |
+|---|---|---|
+| ![Plaza](docs/screenshots/hub-plaza.png) | ![Garage](docs/screenshots/garage.png) | ![Rustfield](docs/screenshots/deploy-gate.png) |
 
 ---
 
@@ -38,56 +36,48 @@ Or, on GitHub, click **Code → Download ZIP** and unzip it.
 2. Click **Import & Edit**. The first import takes a few seconds.
 3. Press **F5** (or the ▶ Play button at the top right) to run the game.
 
-Your progress is saved automatically to Godot's user folder (`user://scrapline_save.json`). Use **Reset save** in the garage to start over.
+Your progress saves automatically to Godot's user folder: raid progress to `user://scrapline_save.json`. Hub progress saves separately to `user://scrapline_hub.json`, and the vault and tools to their own file. Use **Reset save** in the garage to start a new pilot.
 
 ## 4. Controls
 
+**In the hub (as the pilot)**
+
 | Action | Input |
 |---|---|
-| Move | W A S D |
-| Aim / look | Mouse |
-| Fire left arm / right arm | Left mouse / right mouse button |
-| Boost (adds heat) | Shift |
-| Pick up a part (tap) / strip a wreck (hold) | E |
-| Free the mouse cursor | Esc (click the game to recapture) |
+| Walk / run | W A S D / Shift |
+| Look | Mouse |
+| Use (doors, vendors, tables, the link rig) | E |
+| Close a window / free the mouse | Esc |
 
-## 5. Test that the loop works
+**In a deployment (as the robot)**
 
-### Automated smoke test (about 15 seconds)
+| Action | Input |
+|---|---|
+| Move / boost (adds heat) | W A S D / Shift |
+| Aim | Mouse |
+| Fire left arm / right arm | Left mouse / right mouse |
+| Pick up a part | E (tap) |
+| Strip a wreck, search a container, lift a crate | E (hold) |
+| Drop a carried crate | G |
+| Tactical map | M |
+| Free the mouse | Esc (click to recapture) |
 
-This runs the real game scene with no window and checks 35 things: part data, build budgets, location damage, cutting detaching parts intact, wreck stripping, AI firing back, extraction banking the haul, death losing it, and the junkyard bot. It uses its own save file, so your real save is not touched.
+## 5. Your first 20 minutes
 
-- **In the editor:** open `tests/smoke_test.tscn` and press **F6** (Run Current Scene). Read the results in the **Output** panel at the bottom.
-- **From a terminal:**
+1. **Hub.** The game opens in your **Base**. Use the mirror to change your pilot's look, then walk out the door into the **Plaza**. Talk to the named NPCs for tips.
+2. **Look around.** Vendor Row and the Neon Nook Arcade are to the east, the Lucky Bolt Casino to the west, and The Ring arena to the north. You start with 750 Credits.
+3. **Build.** Go back to your Base and press **E** at the **LINK RIG**. This opens the mech bay. Click a slot, pick a part from the stash, and watch the weight, power and heat budgets. The AI chip slot and your companion bot's logic chips are in here too.
+4. **Link in.** Click **LINK IN**. You drop into the south end of Rustfield. Press **M** for the map.
+5. **Raid the Outer Yard.** Drive into a town and enter a building (its roof hides). **Hold E** on bags, boxes, lockers and safes to search them. Fight rogue bot squads, and saw parts off to get them intact. Strip the wrecks.
+6. **Extract.** Stand on a green Outer Yard beacon for 5 seconds. You wake up in the mech bay, and **LAST RUN** lists what you banked.
+7. **Salvage Bay.** Open **SALVAGE BAY** from the mech bay's top bar. Crack locked crates with your Pry Bar, sell valuables, and break down or sell spare parts.
+8. **Spend it.** Click **Unplug** to walk back to the hub. Buy parts on Vendor Row, enter your build in a Ranked Ring fight, bet Chips at the casino, or play the arcade.
+9. **Go big.** Link in again and head north through a gate into the **Red Yard**. It has elite bots, AI rival pilots, a boss, and the best crates. Red Yard lifts must be called in and held for 60 seconds. If you die there, you lose your equipped parts too (one Recall Tag saves your best part).
+10. **Broke?** **Deploy free Junkyard Bot** in the mech bay always works. It costs nothing and keeps anything it extracts.
 
-  ```bash
-  # Windows (PowerShell), from the project folder
-  & "C:\Tools\Godot\Godot_v4.8-stable_win64_console.exe" --headless --path . res://tests/smoke_test.tscn
+## 6. What's in the demo
 
-  # macOS
-  /Applications/Godot.app/Contents/MacOS/Godot --headless --path . res://tests/smoke_test.tscn
-
-  # Linux
-  ./Godot_v4.8-stable_linux.x86_64 --headless --path . res://tests/smoke_test.tscn
-  ```
-
-  The run passes when the last line reads `== 35 checks, 0 failed ==`. The exit code is 0 on a pass and 1 on any failure. The same test runs on GitHub for every pull request (`.github/workflows/smoke-test.yml`).
-
-### Manual playtest checklist (about 5 minutes)
-
-1. **Garage:** change the **Right arm** dropdown to *Scrap Rifle*. Both arms now show rifles, because you own 2. Change the **Chassis** to *Brawler Hull*. Weight goes up and the numbers stay green.
-2. Set the chassis back to *Light Frame* and the right arm back to *Buzz Saw*. Click **LINK IN**.
-3. **Combat:** shoot a rogue bot. Its parts darken as they take damage, and the log names the parts you break. Hold fire until the heat bar reaches 100%. You shut down for 3 seconds.
-4. **Location damage:** shoot a bot's wheels or legs. It slows down. Get behind a bot and hit the glowing core on its back. It dies fast.
-5. **Salvage:** saw off a bot's arm with the Buzz Saw. The arm drops **intact** as a glowing pickup. Press **E** to stow it. Shoot an arm off instead, and it breaks into scrap.
-6. **Wrecks:** walk up to a dead bot. Its loose Scrap is collected automatically. **Hold E** to strip its surviving parts one at a time.
-7. **Extract:** stand on a green **EXTRACT** beacon for 5 seconds. Back in the garage, **LAST RUN** lists the parts you banked, and they appear in **STASH** and in the dropdowns.
-8. **Death:** link in again, pick something up, then let the bots destroy you. You see **LINK SEVERED** with static. In the garage, the haul is gone but your equipped parts are still there.
-9. **Junkyard bot:** click **Deploy free Junkyard Bot**. You get a weak rust-brown bot with a 6-part hold. Anything you extract with it goes into your stash.
-
----
-
-## The overworld hub
+### The overworld hub
 
 The game now boots into the hub. You play a human pilot who walks a private **Base** and the shared **Plaza** outside its door. Sit in the **link rig** in your Base (press E) to open the garage console and deploy; **Unplug** in the garage walks you back out.
 
@@ -110,42 +100,86 @@ Hub controls: **WASD** walk, **Shift** run, **mouse** look, **E** use, **Esc** c
 
 All gambling uses Chips bought with in-game Credits. A new pilot starts with 750 Credits. Hub progress (look, Credits, Chips, Fame) saves to `user://scrapline_hub.json`, separate from the raid save.
 
-**Hub test** (about 60 seconds, 405 checks): `godot --headless --path . res://tests/hub_test.tscn`. It ends with `== N checks, 0 failed ==`.
+### Robot builder (the garage)
+
+The garage is a full mech bay: 89 parts across 6 slots (chassis, locomotion, two arms, core and an AI chip), unique parts with condition, fusion stars and refine levels, 6 part families with 3-piece set bonuses, a workshop (repair, fuse, refine, break down, fabricate, research) and a companion bot you program with IF/THEN logic chips. Design and interfaces: [docs/robot-builder.md](docs/robot-builder.md).
+
+### Deployment: Rustfield
+
+**LINK IN** now drops you into the full Rustfield deployment (`scripts/deploy/`). The original small Outer Yard is still in the code as `yard_classic` and is what `tests/smoke_test.tscn` runs.
+
+| Spawn | Red Yard gate (dust storm) | Tactical map (M) |
+|---|---|---|
+| ![Spawn](docs/screenshots/deploy-spawn.png) | ![Gate](docs/screenshots/deploy-gate.png) | ![Map](docs/screenshots/deploy-fullmap.png) |
+
+**What's in a run**
+
+- **A 480 x 480 m map** with 8 districts (Rust Town, Container Port, Scrap Hills, Old Foundry, Pike Street, and in the Red Yard: Vault Works, Redline Row, Crusher Heap), roads, cranes, smokestacks and 44 buildings you can drive into. A building's roof hides while you're inside.
+- **Two zones.** The south is the Outer Yard (PvE). The north third is the **Red Yard** (PvP zone), walled off with 3 gates. Leaving the Red Yard through a gate triggers a **gate scan**: everything in the Red Yard learns where you are for 30 seconds.
+- **53 rogue bots** in squads that patrol between districts. Red Yard bots are elites, and a **Vault Warden boss** guards Vault Works. Bots far from you sleep to save CPU.
+- **AI rival pilots** stand in for other players in the Red Yard until online play exists. They link in over time, loot wrecks and containers, call in extracts, ambush your extract, and fight rogue bots and each other. Killing one is a jackpot: its wreck holds its parts and everything it carried.
+- **Alert level.** Gunfire, kills and extract flares raise it. At 40%, 70% and 95% reinforcement waves arrive.
+- **Extraction.** Outer Yard beacons are always open (hold 5 s). Red Yard lifts must be **called in**: stand on one to fire a flare that everyone sees, it opens after 60 s, and stays open for 30 s.
+- **Death rules by zone.** In the Outer Yard you lose the haul and keep your equipped parts. In the Red Yard you also lose your equipped parts, except one **Recall Tag** (given to your highest-tier part for now). Junkyard bots never lose anything.
+- **Weather and day/night.** Clear, overcast, rain (cools your bot faster), fog, dust storms (scanner degraded) and thunderstorms with lightning that damages anything it hits. Weather cuts how far bots can see you.
+- **Minimap** in the corner (rotates with you, shows bots within scanner range) and a **tactical map on M**.
+- About 220 searchable containers and guarded locked crates are spread across the map (see Loot below).
+
+**Tune it** in `data/maps.json`: map size, districts, building and cover counts, enemy rosters per zone, rival pilots, alert waves, extracts, weather and death rules. Module interfaces are in `docs/deployment-interfaces.md`.
+
+### Loot
+
+- **Six rarity tiers** (Junk, Scrap, Standard, Refined, Prototype, Relic) with rarity-coloured pickups. Higher tiers roll **affixes** that modify a part's stats, and each part instance keeps its own condition and affixes.
+- **Searchable containers** across the map: duffel bags, field packs, cardboard boxes, supply crates, toolboxes, lockers, server racks, wall safes and scrap heaps. Searching takes time and raises the alert level.
+- **Locked crates** (Rust, Steel, Cipher and Null) sit in guarded spots. Carrying one slows you down and takes up an arm. Drop it with **G** to fight. Extract with it, then open it at base with a cracking tool of equal or higher tier (Pry Bar, Arc Cutter, Cipher Spike, Null Key).
+- **Wreck pockets:** destroyed bots can carry bonus parts and valuables on top of their own parts.
+- **Salvage Bay** (in the mech bay): a vault for crates, crate opening with a reveal, selling valuables and spare parts for Credits, breaking parts down for Scrap, crafting and buying cracking tools, and buying vault slots.
+
+### One economy
+
+Credits, Chips and Fame live in one ledger (`HubState`) shared by the Salvage Bay, vendors, arena and casino. Scrap comes from raids and pays for crafting and repairs. All gambling uses Chips bought with in-game Credits. There is no real money anywhere.
+
+## 7. Tests
+
+Every system has a headless test scene that prints PASS or FAIL for each check and exits with a non-zero code on any failure. CI runs all of them on every push to `demo` and on every pull request.
+
+```bash
+# Run everything (about 5 minutes)
+tests/run_all.sh /path/to/godot
+
+# Or one suite at a time
+godot --headless --path . res://tests/flow_test.tscn    # end-to-end: hub → rig → garage → Rustfield → garage → hub
+```
+
+| Suite | Covers |
+|---|---|
+| `flow_test` | The integrated demo loop through the real main scene |
+| `smoke_test` | Core combat, salvage, extraction and death rules (classic yard) |
+| `hub_test` | Hub city, vendors, arena, casino, arcade, contracts (405 checks) |
+| `builder_test`, `garage_test`, `companion_test` | Part catalog, mech bay UI, workshop, companion logic chips |
+| `deploy_test`, `world_gen_test`, `director_test`, `weather_test`, `minimap_test` | Rustfield map, zones, enemies and rivals, weather, minimap |
+| `loot_test`, `loot_world_test`, `salvage_test` | Drop tables, containers, crates, Salvage Bay |
 
 ## How it's built
 
 ```
-data/parts.json              All parts, enemy types, starter and junkyard loadouts (tune here)
-scripts/autoload/part_db.gd  Loads parts.json; part lookups and descriptions
-scripts/autoload/game_state.gd  Stash, loadout, Scrap, save/load, build budgets, run results
-scripts/main.gd              Swaps between the garage and the yard
-scripts/garage/garage.gd     Garage UI and 3D preview
-scripts/robot/robot_builder.gd  Builds the box-art robot and per-part hitboxes from a loadout
-scripts/robot/robot.gd       Shared robot: part health, damage types, heat, weapons, wrecks
-scripts/robot/player_robot.gd   Player input, third-person camera, cargo, strip and pick up
-scripts/robot/enemy_robot.gd Rogue bot AI (patrol, engage, strafe, aim at parts)
-scripts/yard/yard.gd         Outer Yard layout, spawns, extraction, link severed
-scripts/ui/hud.gd            Part damage map, heat, cargo, prompts, static overlay
-tests/smoke_test.gd          Automated core loop test
+scripts/main.gd          Scene router: hub, garage (mech bay), yard (Rustfield), yard_classic
+scripts/autoload/        PartDB (parts), GameState (stash, loadout, Scrap, runs),
+                         HubState (pilot, Credits/Chips/Fame ledger), LootVault (vault, tools, valuables)
+scripts/hub/             Overworld: Base, Plaza, arena, casino, vendors, arcade, NPCs
+scripts/garage/, builder/, companion/   Mech bay UI, build math, workshop, companion logic chips
+scripts/deploy/          Rustfield: world gen, weather, enemy director, AI rivals, minimap, extracts
+scripts/loot/            Drop tables, containers, locked crates, Salvage Bay
+scripts/robot/           Shared robot: per-part damage, heat, weapons, wrecks, player and AI
+scripts/yard/, ui/       Classic small yard (used by smoke_test) and the in-run HUD
+data/                    All tuning numbers
+tests/                   One headless test scene per system, plus run_all.sh
 ```
 
-**Design rules implemented** (from the design doc):
+Scenes are built from code, so the editor shows an empty `main.tscn`. Press **F5** to play.
 
-- **Slots:** chassis, locomotion, 2 weapon hardpoints, and core. The AI chip slot is deferred.
-- **Budgets:** being over the weight limit cuts speed by 15% for every 10% over, but never blocks deploy. A build that draws more power than its core outputs can't deploy. Heat from shots and boosts drains through the core's cooling, and reaching 100% shuts the bot down for 3 seconds.
-- **Location damage:** every part has its own HP. A destroyed arm drops its weapon, destroyed locomotion slows the bot to 35%, and destroying the core or chassis kills it. Shots that hit an already destroyed part land on the chassis.
-- **Damage types:** kinetic does 1.2× to the chassis, energy does 1.3× to the core, and cutting does 1.5× to arms and locomotion.
-- **Salvage:** a part destroyed by cutting drops intact. Anything else breaks into Scrap. Wrecks hold all surviving, non-junk parts.
-- **Death in the Outer Yard:** you lose the carried haul (parts and Scrap) and keep your equipped parts.
-- **Junkyard bot:** junk-tagged parts that are never lost, stripped or banked, and a 6-part cargo hold.
+## Design docs
 
-**Tuning:** every number lives in `data/parts.json`, including the enemy health and damage multipliers and the number of each enemy type. The extract time, strip time and yard size are constants at the top of `yard.gd` and `player_robot.gd`.
-
-**Simplified for this slice:** stripping takes 2.5 s instead of the design doc's 5 s. The junkyard bot carries both junk weapons instead of choosing one at deploy. Part condition and repairs, Scrap spending, the alert level, and field-bolting stripped parts are not in yet.
-
-## Suggested next steps
-
-1. Playtest and tune the combat feel (build step 3 in the design doc is "iterate until fighting feels good").
-2. Add part condition and repairs, plus breaking down spare parts for Scrap, so Scrap has a use.
-3. Move enemy behaviour into the shared if/then rule engine from the design doc.
-4. Add the alert level and reinforcement waves.
+- Robot builder interfaces: [docs/robot-builder.md](docs/robot-builder.md)
+- Deployment interfaces: [docs/deployment-interfaces.md](docs/deployment-interfaces.md)
+- All tuning data lives in `data/` (`parts.json`, `builder/`, `maps.json`, `loot.json`, `hub/`)

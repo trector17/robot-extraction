@@ -22,6 +22,11 @@ var spring: SpringArm3D
 var camera: Camera3D
 
 var cargo_parts: Array = []
+## Full part instances, parallel to cargo_parts (keeps condition/affixes).
+var cargo_instances: Array = []
+## LockedCrate being hauled (see scripts/loot/loot_interact.gd).
+var carried_crate: LockedCrate = null
+var loot_interact: LootInteract
 var cargo_scrap: int = 0
 var cargo_capacity: int = 6
 var strip_progress: float = 0.0
@@ -56,6 +61,17 @@ func _ready() -> void:
 	camera.current = true
 	_update_camera_rig()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	loot_interact = LootInteract.new()
+	add_child(loot_interact)
+
+
+## Hauling a crate slows the bot and keeps the right arm busy.
+func move_speed() -> float:
+	return super() * LootInteract.carry_speed_mult(self)
+
+
+func weapon_ready(slot: String) -> bool:
+	return super(slot) and not (slot == "weapon_r" and carried_crate != null)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -101,8 +117,12 @@ func _physics_process(delta: float) -> void:
 		var aim := get_aim_point()
 		if Input.is_action_pressed("fire_left"):
 			fire_weapon("weapon_l", aim)
+		elif Input.is_action_just_released("fire_left"):
+			release_weapon("weapon_l", aim)
 		if Input.is_action_pressed("fire_right"):
 			fire_weapon("weapon_r", aim)
+		elif Input.is_action_just_released("fire_right"):
+			release_weapon("weapon_r", aim)
 	_handle_interact(delta)
 
 
@@ -130,12 +150,15 @@ func cargo_full() -> bool:
 	return cargo_parts.size() >= cargo_capacity
 
 
-func add_cargo(id: String) -> bool:
+func add_cargo(id: String, instance: Dictionary = {}) -> bool:
 	if cargo_full():
 		_log("Cargo hold full (%d parts). Extract to bank it." % cargo_capacity)
 		return false
 	cargo_parts.append(id)
+	cargo_instances.append(instance if not instance.is_empty() else LootInteract.plain_instance(id))
 	_log("+ %s [%s] stowed (%d/%d)" % [PartDB.part_name(id), PartDB.tier_name(id), cargo_parts.size(), cargo_capacity])
+	if not (instance.get("affixes", []) as Array).is_empty():
+		_log("    " + Loot.describe_instance(instance))
 	return true
 
 
@@ -164,13 +187,15 @@ func _handle_interact(delta: float) -> void:
 			_log("+ %d Scrap salvaged from %s" % [s, wreck.display_name])
 
 	var pickup := _nearest_in_group("pickups", PICKUP_RANGE)
+	if loot_interact and loot_interact.handle(delta, pickup, _nearest_wreck_with_salvage()):
+		return
 	if pickup:
 		var pid := String(pickup.get("part_id"))
 		prompt_text = "[E] Pick up %s" % PartDB.part_name(pid)
 		if cargo_full():
 			prompt_text = "Cargo full (%d/%d)" % [cargo_parts.size(), cargo_capacity]
 		elif Input.is_action_just_pressed("interact"):
-			if add_cargo(pid):
+			if add_cargo(pid, pickup.get("instance") if pickup.get("instance") is Dictionary else {}):
 				pickup.queue_free()
 		return
 
@@ -188,9 +213,9 @@ func _handle_interact(delta: float) -> void:
 		prompt_text = "Stripping %s... %d%%" % [PartDB.part_name(next_id), int(strip_progress / STRIP_TIME * 100.0)]
 		if strip_progress >= STRIP_TIME:
 			strip_progress = 0.0
-			var id := wreck_node.strip_next()
-			if id != "":
-				add_cargo(id)
+			var entry := wreck_node.strip_next_entry()
+			if not entry.is_empty():
+				add_cargo(String(entry["id"]), entry.get("instance", {}))
 	else:
 		strip_progress = 0.0
 		prompt_text = "Hold [E] to strip %s (%d part%s left)" % [PartDB.part_name(next_id), wreck_node.salvage.size(), "" if wreck_node.salvage.size() == 1 else "s"]

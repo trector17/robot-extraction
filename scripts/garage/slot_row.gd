@@ -1,0 +1,161 @@
+extends PanelContainer
+## One robot slot in the BUILD panel: slot label, fitted part in tier colour,
+## condition bar, stars, refine level and family tag. Click to select the
+## slot (filters the stash); drop a stash card here to fit it.
+
+signal selected(slot: String)
+signal unequip_requested(slot: String)
+signal part_dropped(slot: String, uid: String)
+
+const Style := preload("res://scripts/garage/garage_style.gd")
+const Tooltip := preload("res://scripts/garage/part_tooltip.gd")
+const MeterBar := preload("res://scripts/garage/meter_bar.gd")
+
+var slot: String = ""
+var is_selected: bool = false
+var _hover: bool = false
+var _name_l: Label
+var _slot_l: Label
+var _fam_l: Label
+var _stars_l: Label
+var _refine_l: Label
+var _cond_l: Label
+var _bar: Control
+var _unequip: Button
+
+
+func _init(p_slot: String = "") -> void:
+	slot = p_slot
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	tooltip_text = " "
+	custom_minimum_size = Vector2(0, 58)
+	mouse_entered.connect(_set_hover.bind(true))
+	mouse_exited.connect(_set_hover.bind(false))
+
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(row)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 1)
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(col)
+
+	var top := HBoxContainer.new()
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(top)
+	_slot_l = Style.label(String(PartDB.SLOT_LABELS.get(slot, slot)), 11, Style.TEXT_FAINT)
+	_slot_l.uppercase = true
+	_slot_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(_slot_l)
+	_fam_l = Style.label("", 11, Style.ACCENT)
+	top.add_child(_fam_l)
+
+	var mid := HBoxContainer.new()
+	mid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(mid)
+	_name_l = Style.label("", 16)
+	_name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_name_l.clip_text = true
+	_name_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	mid.add_child(_name_l)
+	_stars_l = Style.label("", 13, Style.SCRAP)
+	mid.add_child(_stars_l)
+	_refine_l = Style.label("", 13, Style.COOL)
+	mid.add_child(_refine_l)
+	_cond_l = Style.label("", 12)
+	mid.add_child(_cond_l)
+
+	_bar = MeterBar.new(4)
+	col.add_child(_bar)
+
+	if PartDB.OPTIONAL_SLOTS.has(slot):
+		_unequip = Style.button("✕", 13)
+		_unequip.tooltip_text = "Unequip"
+		_unequip.custom_minimum_size = Vector2(28, 28)
+		_unequip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_unequip.pressed.connect(func() -> void: unequip_requested.emit(slot))
+		row.add_child(_unequip)
+	refresh()
+
+
+func refresh() -> void:
+	var uid := String(GameState.equipped.get(slot, ""))
+	var inst := GameState.get_instance(uid)
+	if inst.is_empty():
+		_name_l.text = "— empty —"
+		_name_l.add_theme_color_override("font_color", Style.BAD if not PartDB.OPTIONAL_SLOTS.has(slot) else Style.TEXT_FAINT)
+		_stars_l.text = ""
+		_refine_l.text = ""
+		_cond_l.text = ""
+		_fam_l.text = ""
+		_bar.set_values(0, 1, Style.TEXT_FAINT)
+		if _unequip:
+			_unequip.visible = false
+	else:
+		var id := String(inst["id"])
+		_name_l.text = PartDB.part_name(id)
+		_name_l.add_theme_color_override("font_color", Style.tier_color(Style.part_tier(id, inst)))
+		_stars_l.text = Style.stars_text(int(inst["stars"]))
+		_refine_l.text = Style.refine_text(int(inst["refine"]))
+		var cond := float(inst["condition"])
+		_cond_l.text = "%d%%" % int(floor(cond * 100.0 + 0.001))
+		_cond_l.add_theme_color_override("font_color", Style.condition_color(cond))
+		_bar.set_values(cond, 1.0, Style.condition_color(cond))
+		var fam := String(PartDB.get_part(id).get("family", ""))
+		_fam_l.text = PartDB.family_name(fam).to_upper() if fam != "" else ""
+		if _unequip:
+			_unequip.visible = true
+	_restyle()
+
+
+func set_selected(v: bool) -> void:
+	is_selected = v
+	_restyle()
+
+
+func _set_hover(v: bool) -> void:
+	_hover = v
+	_restyle()
+
+
+func _restyle() -> void:
+	var bg := Style.PANEL_LIGHT
+	var border := Style.BORDER
+	var bw := 1
+	if _hover:
+		bg = bg.lightened(0.05)
+		border = Style.ACCENT_DIM
+	if is_selected:
+		bg = Color(0.17, 0.12, 0.07)
+		border = Style.ACCENT
+		bw = 2
+	var sb := Style.box(bg, border, bw, 5, 8)
+	sb.border_width_left = 4
+	add_theme_stylebox_override("panel", sb)
+	_slot_l.add_theme_color_override("font_color", Style.ACCENT if is_selected else Style.TEXT_FAINT)
+
+
+func _gui_input(event: InputEvent) -> void:
+	var mb := event as InputEventMouseButton
+	if mb and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+		selected.emit(slot)
+		accept_event()
+
+
+func _make_custom_tooltip(_for_text: String) -> Object:
+	var uid := String(GameState.equipped.get(slot, ""))
+	if uid == "":
+		return null
+	return Tooltip.make_control(uid, "")
+
+
+func _can_drop_data(_pos: Vector2, data: Variant) -> bool:
+	if not (data is Dictionary and (data as Dictionary).has("uid")):
+		return false
+	var inst := GameState.get_instance(String(data["uid"]))
+	return String(PartDB.get_part(String(inst.get("id", ""))).get("slot", "")) == String(PartDB.SLOT_TYPES.get(slot, ""))
+
+
+func _drop_data(_pos: Vector2, data: Variant) -> void:
+	part_dropped.emit(slot, String(data["uid"]))

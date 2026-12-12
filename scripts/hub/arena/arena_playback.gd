@@ -16,7 +16,7 @@ signal finished(pb: ArenaPlayback)
 signal impact(strength: float)
 
 const TracerScript := preload("res://scripts/yard/tracer.gd")
-const SLOT_SHORT := {"chassis": "Chassis", "legs": "Legs", "weapon_l": "L arm", "weapon_r": "R arm", "core": "Core"}
+const SLOT_SHORT := {"chassis": "Chassis", "legs": "Legs", "weapon_l": "L arm", "weapon_r": "R arm", "core": "Core", "chip": "Chip"}
 const SPEEDS: Array[float] = [1.0, 2.0, 4.0]
 const SIDE_COLORS: Array[Color] = [Color(0.4, 0.95, 1.0), Color(1.0, 0.45, 0.35)]
 

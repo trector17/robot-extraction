@@ -1,0 +1,583 @@
+extends TabContainer
+## Workshop tabs: Repair, Fuse, Refine, Break down, Fabricate, Research and
+## the Companion bay. All rules live in Workshop (scripts/builder/workshop.gd);
+## this panel lists what is possible, shows costs and calls the actions.
+## Emits action_done(message, ok) after every action so the garage can
+## refresh Scrap, the stash and the build.
+
+signal action_done(message: String, ok: bool)
+signal part_focused(uid: String)
+
+const Style := preload("res://scripts/garage/garage_style.gd")
+const PartCard := preload("res://scripts/garage/part_card.gd")
+const COMPANION_PANEL := "res://scripts/companion/companion_panel.gd"
+
+const TAB_KEYS: Array[String] = ["repair", "fuse", "refine", "breakdown", "fabricate", "research", "companion"]
+const TAB_TITLES := {
+	"repair": "Repair", "fuse": "Fuse", "refine": "Refine", "breakdown": "Break down",
+	"fabricate": "Fabricate", "research": "Research", "companion": "Companion",
+}
+const TAB_HELP := {
+	"repair": "Worn parts lose health and damage. Repairs restore them to 100%.",
+	"fuse": "Fuse 3 copies of the same part at the same star level: the kept part gains a star (+6% stats) and is fully repaired. The other two are destroyed.",
+	"refine": "Refining raises a part one tier (+10% stats). Up to +2. The part must be above 50% condition.",
+	"breakdown": "Break unequipped parts down into Scrap. Value depends on tier, refine, stars and condition. Junk parts are worthless.",
+	"fabricate": "Build fresh, perfect-condition parts from Scrap. Some recipes need research first.",
+	"research": "Research projects unlock fabricator recipes. Finish prerequisites to open new branches.",
+}
+
+var focus_uid: String = ""
+var _confirm_uid: String = ""
+var _lists: Dictionary = {}    # key -> VBoxContainer holding rows
+var _tops: Dictionary = {}     # key -> VBoxContainer above the list
+var companion_panel: Control = null
+
+
+func _init() -> void:
+	tab_alignment = TabBar.ALIGNMENT_LEFT
+	add_theme_font_size_override("font_size", 14)
+	for key in TAB_KEYS:
+		var page: Control
+		if key == "companion":
+			page = _make_companion_page()
+		else:
+			page = _make_page(key)
+		page.name = String(TAB_TITLES[key])
+		add_child(page)
+	tab_changed.connect(func(_i: int) -> void: refresh())
+
+
+func _make_page(key: String) -> Control:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	var help := Style.label(String(TAB_HELP[key]), 13, Style.TEXT_DIM)
+	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(help)
+	var top := VBoxContainer.new()
+	v.add_child(top)
+	_tops[key] = top
+	var sc := ScrollContainer.new()
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(sc)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", 5)
+	sc.add_child(list)
+	_lists[key] = list
+	return v
+
+
+func _make_companion_page() -> Control:
+	if ResourceLoader.exists(COMPANION_PANEL):
+		var script: Script = load(COMPANION_PANEL)
+		if script and script.can_instantiate():
+			var inst: Object = script.new()
+			if inst is Control:
+				companion_panel = inst
+				var sc := ScrollContainer.new()
+				companion_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				companion_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+				sc.add_child(companion_panel)
+				return sc
+			elif inst is Node:
+				(inst as Node).queue_free()
+	var c := CenterContainer.new()
+	var v := VBoxContainer.new()
+	c.add_child(v)
+	var t := Style.label("COMPANION BAY OFFLINE", 22, Style.TEXT_FAINT)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(t)
+	var s := Style.label("The companion drone rig hasn't been installed in this build yet.", 13, Style.TEXT_FAINT)
+	s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(s)
+	return c
+
+
+func current_key() -> String:
+	return TAB_KEYS[current_tab]
+
+
+func show_tab(key: String) -> void:
+	var i := TAB_KEYS.find(key)
+	if i >= 0:
+		current_tab = i
+		refresh()
+
+
+func set_focus(uid: String) -> void:
+	focus_uid = uid
+	refresh()
+
+
+# ----------------------------------------------------------------- refresh
+func refresh() -> void:
+	_update_titles()
+	var key := current_key()
+	if not _lists.has(key):
+		return
+	var list: VBoxContainer = _lists[key]
+	var top: VBoxContainer = _tops[key]
+	for box in [list, top]:
+		for c in (box as Node).get_children():
+			box.remove_child(c)
+			c.queue_free()
+	match key:
+		"repair":
+			_fill_repair(top, list)
+		"fuse":
+			_fill_fuse(top, list)
+		"refine":
+			_fill_refine(top, list)
+		"breakdown":
+			_fill_breakdown(top, list)
+		"fabricate":
+			_fill_fabricate(top, list)
+		"research":
+			_fill_research(top, list)
+	if list.get_child_count() == 0:
+		var l := Style.label(_empty_text(key), 13, Style.TEXT_FAINT)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		list.add_child(l)
+
+
+func _empty_text(key: String) -> String:
+	match key:
+		"repair":
+			return "Everything is in perfect condition."
+		"fuse":
+			return "No duplicates yet. Collect 3 copies of a part at the same star level."
+		"refine":
+			return "No refinable parts. Junk and Relic parts can't be refined."
+		"breakdown":
+			return "No spare parts to break down (equipped and junk parts are kept)."
+		"fabricate":
+			return "No fabricator recipes known."
+		"research":
+			return "No research projects available."
+	return ""
+
+
+func _update_titles() -> void:
+	var damaged := _damaged().size()
+	var fusable := 0
+	for g in _fuse_groups():
+		if int(g["partners"]) >= Workshop.FUSE_COUNT - 1:
+			fusable += 1
+	var avail := 0
+	for rid in PartDB.research_order:
+		if Workshop.research_state(rid) == "available":
+			avail += 1
+	var counts := {"repair": damaged, "fuse": fusable, "research": avail}
+	for i in TAB_KEYS.size():
+		var key := TAB_KEYS[i]
+		var t := String(TAB_TITLES[key])
+		if int(counts.get(key, 0)) > 0:
+			t += " (%d)" % int(counts[key])
+		set_tab_title(i, t)
+
+
+# -------------------------------------------------------------- row helpers
+func _row(list: Control, uid: String, info: String, btn_text: String, enabled: bool, action: Callable, info_color: Color = Style.TEXT_DIM) -> Button:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	list.add_child(row)
+	var card: Control = PartCard.new(uid, "", true)
+	card.custom_minimum_size = Vector2(230, 0)
+	card.call("set_selected", uid == focus_uid)
+	card.connect("clicked", func(u: String) -> void: set_focus(u); part_focused.emit(u))
+	row.add_child(card)
+	var il := Style.label(info, 13, info_color)
+	il.custom_minimum_size = Vector2(170, 0)
+	il.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	il.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	il.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(il)
+	var b := Style.button(btn_text, 13)
+	b.custom_minimum_size = Vector2(150, 34)
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	b.disabled = not enabled
+	b.pressed.connect(action)
+	row.add_child(b)
+	return b
+
+
+func _cost_color(cost: int) -> Color:
+	return Style.SCRAP if GameState.scrap >= cost else Style.BAD
+
+
+func _focus_note(top: Control, text: String) -> void:
+	var l := Style.label(text, 13, Style.ACCENT)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	top.add_child(l)
+
+
+func _done(err: String, ok_text: String) -> void:
+	if err == "":
+		action_done.emit(ok_text, true)
+	else:
+		action_done.emit(err, false)
+
+
+func _sorted_equipped_first(list: Array) -> Array:
+	list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var ea := GameState.is_equipped(String(a["uid"]))
+		var eb := GameState.is_equipped(String(b["uid"]))
+		if ea != eb:
+			return ea
+		if String(a["uid"]) == focus_uid or String(b["uid"]) == focus_uid:
+			return String(a["uid"]) == focus_uid
+		return PartDB.part_name(String(a["id"])) < PartDB.part_name(String(b["id"])))
+	return list
+
+
+# ------------------------------------------------------------------ repair
+func _damaged() -> Array:
+	return GameState.inventory.filter(func(i: Dictionary) -> bool: return float(i["condition"]) < 0.999 and Workshop.repair_cost(String(i["uid"])) > 0)
+
+
+func _fill_repair(top: Control, list: Control) -> void:
+	var total := 0
+	for inst in GameState.equipped_instances().values():
+		total += Workshop.repair_cost(String(inst["uid"]))
+	var hb := HBoxContainer.new()
+	top.add_child(hb)
+	var b := Style.accent_button("Repair all equipped  (%d Scrap)" % total if total > 0 else "Equipped parts are pristine", 15)
+	b.disabled = total <= 0 or GameState.scrap <= 0
+	b.pressed.connect(repair_all)
+	hb.add_child(b)
+	if total > GameState.scrap:
+		hb.add_child(Style.label("Not enough for everything: cheapest repairs first.", 12, Style.WARN))
+	var items := _sorted_equipped_first(_damaged())
+	for inst in items:
+		var uid := String(inst["uid"])
+		var c := Workshop.repair_cost(uid)
+		_row(list, uid, "%d%% → 100%%   ·   %d Scrap" % [int(floor(float(inst["condition"]) * 100.0 + 0.001)), c],
+			"Repair", GameState.scrap >= c, repair_part.bind(uid), _cost_color(c))
+
+
+func repair_part(uid: String) -> String:
+	var name := PartDB.part_name(String(GameState.get_instance(uid).get("id", "")))
+	var c := Workshop.repair_cost(uid)
+	var err := Workshop.repair(uid)
+	_done(err, "Repaired %s for %d Scrap." % [name, c])
+	return err
+
+
+func repair_all() -> int:
+	var spent := Workshop.repair_all_equipped()
+	if spent > 0:
+		_done("", "Repaired equipped parts for %d Scrap." % spent)
+	else:
+		_done("Nothing repaired (not enough Scrap, or nothing damaged).", "")
+	return spent
+
+
+# -------------------------------------------------------------------- fuse
+## One entry per (part id, stars) group with 2+ copies.
+func _fuse_groups() -> Array:
+	var groups := {}
+	for inst in GameState.inventory:
+		var id := String(inst["id"])
+		if PartDB.is_junk(id) or int(inst["stars"]) >= Workshop.MAX_STARS:
+			continue
+		var key := "%s|%d" % [id, int(inst["stars"])]
+		if not groups.has(key):
+			groups[key] = []
+		(groups[key] as Array).append(inst)
+	var out: Array = []
+	for key in groups:
+		var members: Array = groups[key]
+		if members.size() < 2:
+			continue
+		# Target: the focused part, else the equipped copy, else the best copy.
+		var target: Dictionary = {}
+		for m in members:
+			if String(m["uid"]) == focus_uid:
+				target = m
+		if target.is_empty():
+			for m in members:
+				if GameState.is_equipped(String(m["uid"])):
+					target = m
+		if target.is_empty():
+			members.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+				return (a["affixes"] as Array).size() + float(a["condition"]) + int(a["refine"]) > (b["affixes"] as Array).size() + float(b["condition"]) + int(b["refine"]))
+			target = members[0]
+		out.append({"uid": String(target["uid"]), "partners": Workshop.fuse_partners(String(target["uid"])).size(), "id": String(target["id"])})
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if int(a["partners"]) != int(b["partners"]):
+			return int(a["partners"]) > int(b["partners"])
+		return PartDB.part_name(String(a["id"])) < PartDB.part_name(String(b["id"])))
+	return out
+
+
+func _fill_fuse(top: Control, list: Control) -> void:
+	if focus_uid != "" and not GameState.get_instance(focus_uid).is_empty():
+		var fi := GameState.get_instance(focus_uid)
+		var n := Workshop.fuse_partners(focus_uid).size()
+		_focus_note(top, "Selected: %s %s  —  %d matching spare cop%s." % [PartDB.part_name(String(fi["id"])), Style.stars_text(int(fi["stars"])), n, "y" if n == 1 else "ies"])
+	for g in _fuse_groups():
+		var uid := String(g["uid"])
+		var inst := GameState.get_instance(uid)
+		var stars := int(inst["stars"])
+		var partners := int(g["partners"])
+		var c := Workshop.fuse_cost(uid)
+		var need := Workshop.FUSE_COUNT - 1 - partners
+		var from_s := Style.stars_text(stars) if stars > 0 else "0★"
+		var info := "%s → %s   ·   %d Scrap" % [from_s, Style.stars_text(stars + 1), c]
+		if need > 0:
+			info = "%s → %s   ·   need %d more spare cop%s" % [from_s, Style.stars_text(stars + 1), need, "y" if need == 1 else "ies"]
+		_row(list, uid, info, "Fuse", need <= 0 and GameState.scrap >= c, fuse_part.bind(uid),
+			_cost_color(c) if need <= 0 else Style.TEXT_FAINT)
+
+
+func fuse_part(uid: String) -> String:
+	var inst := GameState.get_instance(uid)
+	var name := PartDB.part_name(String(inst.get("id", "")))
+	var err := Workshop.fuse(uid)
+	_done(err, "Fused %s: now %s" % [name, Style.stars_text(int(GameState.get_instance(uid).get("stars", 0)))])
+	return err
+
+
+# ------------------------------------------------------------------ refine
+func _fill_refine(top: Control, list: Control) -> void:
+	var items := _sorted_equipped_first(GameState.inventory.filter(func(i: Dictionary) -> bool: return Workshop.can_refine(String(i["uid"]))))
+	if focus_uid != "" and not GameState.get_instance(focus_uid).is_empty() and not Workshop.can_refine(focus_uid):
+		_focus_note(top, "%s can't be refined further." % PartDB.part_name(String(GameState.get_instance(focus_uid)["id"])))
+	for inst in items:
+		var uid := String(inst["uid"])
+		var c := Workshop.refine_cost(uid)
+		var t := Style.part_tier(String(inst["id"]), inst)
+		var info := "+%d → +%d  (%s → %s)   ·   %d Scrap" % [int(inst["refine"]), int(inst["refine"]) + 1, PartDB.TIER_NAMES[t], PartDB.TIER_NAMES[mini(t + 1, PartDB.TIER_NAMES.size() - 1)], c]
+		var ok := GameState.scrap >= c
+		var col := _cost_color(c)
+		if float(inst["condition"]) < 0.5:
+			info += "\nRepair above 50% first"
+			ok = false
+			col = Style.WARN
+		_row(list, uid, info, "Refine", ok, refine_part.bind(uid), col)
+
+
+func refine_part(uid: String) -> String:
+	var name := PartDB.part_name(String(GameState.get_instance(uid).get("id", "")))
+	var err := Workshop.refine(uid)
+	_done(err, "Refined %s to +%d." % [name, int(GameState.get_instance(uid).get("refine", 0))])
+	return err
+
+
+# --------------------------------------------------------------- breakdown
+func _fill_breakdown(top: Control, list: Control) -> void:
+	var items := GameState.inventory.filter(func(i: Dictionary) -> bool:
+		return not GameState.is_equipped(String(i["uid"])) and not PartDB.is_junk(String(i["id"])))
+	items.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var va := Workshop.breakdown_value(String(a["uid"]))
+		var vb := Workshop.breakdown_value(String(b["uid"]))
+		return va < vb if va != vb else String(a["uid"]) < String(b["uid"]))
+	if focus_uid != "" and GameState.is_equipped(focus_uid):
+		_focus_note(top, "The selected part is equipped. Unequip it before breaking it down.")
+	var total := 0
+	for inst in items:
+		total += Workshop.breakdown_value(String(inst["uid"]))
+	if not items.is_empty():
+		top.add_child(Style.label("%d spare parts worth %d Scrap in total." % [items.size(), total], 12, Style.TEXT_FAINT))
+	for inst in items:
+		var uid := String(inst["uid"])
+		var v := Workshop.breakdown_value(uid)
+		var confirming := uid == _confirm_uid
+		var b := _row(list, uid, "+%d Scrap" % v, "Confirm +%d?" % v if confirming else "Break down", true,
+			breakdown_part.bind(uid, false), Style.SCRAP)
+		if confirming:
+			b.add_theme_color_override("font_color", Style.BAD)
+			b.add_theme_color_override("font_hover_color", Style.BAD)
+
+
+## First call arms the confirmation, the second (or confirmed=true) destroys the part.
+func breakdown_part(uid: String, confirmed: bool = false) -> String:
+	if not confirmed and _confirm_uid != uid:
+		_confirm_uid = uid
+		refresh()
+		var n := PartDB.part_name(String(GameState.get_instance(uid).get("id", "")))
+		action_done.emit("Click again to break down %s for %d Scrap." % [n, Workshop.breakdown_value(uid)], true)
+		return "confirm"
+	_confirm_uid = ""
+	var name := PartDB.part_name(String(GameState.get_instance(uid).get("id", "")))
+	var v := Workshop.breakdown_value(uid)
+	var err := Workshop.breakdown(uid)
+	if err == "" and uid == focus_uid:
+		focus_uid = ""
+	_done(err, "Broke down %s for %d Scrap." % [name, v])
+	return err
+
+
+# --------------------------------------------------------------- fabricate
+func _fill_fabricate(_top: Control, list: Control) -> void:
+	for id in Workshop.recipes(true):
+		var p := PartDB.get_part(id)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		list.add_child(row)
+		var pc := PanelContainer.new()
+		pc.add_theme_stylebox_override("panel", Style.box(Style.PANEL_LIGHT, Style.BORDER, 1, 5, 7))
+		pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pc.custom_minimum_size = Vector2(230, 0)
+		pc.tooltip_text = PartDB.describe(id) + ("\n" + String(p["desc"]) if p.has("desc") else "")
+		row.add_child(pc)
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 0)
+		pc.add_child(v)
+		v.add_child(Style.label(PartDB.part_name(id), 15, Style.tier_color(int(p.get("tier", 0)))))
+		var sub := "%s %s" % [PartDB.tier_name(id), Style.type_label(String(p.get("slot", "")))]
+		if p.has("family"):
+			sub += "  ·  " + PartDB.family_name(String(p["family"]))
+		sub += "  ·  owned %d" % GameState.owned(id)
+		v.add_child(Style.label(sub, 12, Style.TEXT_DIM))
+		var c := Workshop.fab_cost(id)
+		var unlocked := Workshop.is_recipe_unlocked(id)
+		var info := "%d Scrap" % c
+		var col := _cost_color(c)
+		if not unlocked:
+			var req := String(p.get("fab_research", ""))
+			info = "LOCKED: needs research\n%s" % String((PartDB.research.get(req, {}) as Dictionary).get("name", req))
+			col = Style.TEXT_FAINT
+		var il := Style.label(info, 13, col)
+		il.custom_minimum_size = Vector2(170, 0)
+		il.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		il.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		row.add_child(il)
+		var b := Style.button("Fabricate" if unlocked else "Locked", 13)
+		b.custom_minimum_size = Vector2(150, 34)
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		b.disabled = not unlocked or GameState.scrap < c
+		b.pressed.connect(fabricate_part.bind(id))
+		row.add_child(b)
+
+
+func fabricate_part(id: String) -> String:
+	var c := Workshop.fab_cost(id)
+	var err := Workshop.fabricate(id)
+	_done(err, "Fabricated a new %s for %d Scrap." % [PartDB.part_name(id), c])
+	return err
+
+
+# ---------------------------------------------------------------- research
+func _depth(rid: String, seen: Dictionary = {}) -> int:
+	if seen.has(rid):
+		return 0
+	seen[rid] = true
+	var d := 0
+	for req in (PartDB.research.get(rid, {}) as Dictionary).get("requires", []):
+		d = maxi(d, 1 + _depth(String(req), seen))
+	return d
+
+
+func _unlocks_of(rid: String) -> Array[String]:
+	var out: Array[String] = []
+	for u in (PartDB.research.get(rid, {}) as Dictionary).get("unlocks", []):
+		if PartDB.parts.has(String(u)) and not out.has(String(u)):
+			out.append(String(u))
+	for id in PartDB.parts:
+		if String(PartDB.parts[id].get("fab_research", "")) == rid and not out.has(String(id)):
+			out.append(String(id))
+	return out
+
+
+## Research in tree order: each project after its prerequisites (depth-first).
+func _tree_order() -> Array[String]:
+	var out: Array[String] = []
+	var children := {}
+	var roots: Array[String] = []
+	for rid in PartDB.research_order:
+		var reqs: Array = (PartDB.research[rid] as Dictionary).get("requires", [])
+		var parent := ""
+		for r in reqs:
+			if PartDB.research.has(String(r)):
+				parent = String(r)
+		if parent == "":
+			roots.append(rid)
+		else:
+			if not children.has(parent):
+				children[parent] = []
+			(children[parent] as Array).append(rid)
+	var visit := func(rid: String, f: Callable) -> void:
+		if out.has(rid):
+			return
+		out.append(rid)
+		for ch in children.get(rid, []):
+			f.call(String(ch), f)
+	for r in roots:
+		visit.call(r, visit)
+	for rid in PartDB.research_order:
+		if not out.has(rid):
+			out.append(rid)
+	return out
+
+
+func _fill_research(top: Control, list: Control) -> void:
+	var done := GameState.research_done.size()
+	top.add_child(Style.label("%d / %d projects complete" % [done, PartDB.research_order.size()], 12, Style.TEXT_FAINT))
+	for rid in _tree_order():
+		var r: Dictionary = PartDB.research[rid]
+		var state := Workshop.research_state(rid)
+		var depth := _depth(rid)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		list.add_child(row)
+		if depth > 0:
+			var ind := Style.label("└", 16, Style.TEXT_FAINT)
+			ind.custom_minimum_size = Vector2(22 * depth, 0)
+			ind.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			row.add_child(ind)
+		var pc := PanelContainer.new()
+		var border := Style.BORDER
+		var bg := Style.PANEL_LIGHT
+		match state:
+			"done":
+				border = Style.GOOD.darkened(0.4)
+				bg = Color(0.08, 0.13, 0.09)
+			"available":
+				border = Style.ACCENT_DIM
+		pc.add_theme_stylebox_override("panel", Style.box(bg, border, 1, 5, 8))
+		pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(pc)
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 1)
+		pc.add_child(v)
+		var hb := HBoxContainer.new()
+		v.add_child(hb)
+		var badge_col: Color = {"done": Style.GOOD, "available": Style.ACCENT, "locked": Style.TEXT_FAINT}[state]
+		hb.add_child(Style.label(String({"done": "✔ DONE", "available": "● AVAILABLE", "locked": "LOCKED"}[state]), 11, badge_col))
+		var nl := Style.label(String(r.get("name", rid)), 15, Style.TEXT if state != "locked" else Style.TEXT_DIM)
+		hb.add_child(nl)
+		if r.has("desc"):
+			var dl := Style.label(String(r["desc"]), 12, Style.TEXT_DIM)
+			dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			v.add_child(dl)
+		var unl := _unlocks_of(rid)
+		if not unl.is_empty():
+			var names: Array[String] = []
+			for id in unl:
+				names.append(PartDB.part_name(id))
+			var ul := Style.label("Unlocks: " + ", ".join(names), 12, Style.COOL)
+			ul.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			v.add_child(ul)
+		if state == "locked":
+			var reqs: Array[String] = []
+			for q in r.get("requires", []):
+				if not GameState.research_done.has(String(q)):
+					reqs.append(String((PartDB.research.get(String(q), {}) as Dictionary).get("name", q)))
+			v.add_child(Style.label("Requires: " + ", ".join(reqs), 12, Style.WARN))
+		var c := int(r.get("cost", 0))
+		var b := Style.button("Researched" if state == "done" else "Research  (%d)" % c, 13)
+		b.custom_minimum_size = Vector2(150, 34)
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		b.disabled = state != "available" or GameState.scrap < c
+		if state == "available" and GameState.scrap < c:
+			b.tooltip_text = "Need %d Scrap" % c
+		b.pressed.connect(research_project.bind(rid))
+		row.add_child(b)
+
+
+func research_project(rid: String) -> String:
+	var err := Workshop.do_research(rid)
+	_done(err, "Research complete: %s." % String((PartDB.research.get(rid, {}) as Dictionary).get("name", rid)))
+	return err

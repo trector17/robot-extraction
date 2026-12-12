@@ -159,11 +159,12 @@ func _spawn_entry(zone_id: String, entry: Dictionary, legacy_squads: Dictionary)
 	var count := int(entry.get("count", 1))
 	var squad_size := int(entry.get("squad_size", 1))
 	var spots := _zone_spots(zone_id)
-	var anchor := Vector3.INF
+	var anchor := Vector3.INF          # current squad_size anchor
+	var legacy_anchor := Vector3.INF   # fixed "squad": [x, z] spot
 	var squad: Array = []
 	if entry.has("squad") and entry["squad"] is Array:
 		var key := str(entry["squad"])
-		anchor = MapDB.v3(entry["squad"])
+		legacy_anchor = MapDB.v3(entry["squad"])
 		if not legacy_squads.has(key):
 			legacy_squads[key] = squads.size()
 			squads.append([])
@@ -176,8 +177,8 @@ func _spawn_entry(zone_id: String, entry: Dictionary, legacy_squads: Dictionary)
 		var pos: Vector3
 		if entry.has("at") and entry["at"] is Array:
 			pos = MapDB.v3(entry["at"]) + (_ring(i, 3.5) if i > 0 else Vector3.ZERO)
-		elif anchor != Vector3.INF:
-			pos = anchor + _ring(squad.size(), 3.5)
+		elif legacy_anchor != Vector3.INF:
+			pos = legacy_anchor + _ring(squad.size(), 3.5)
 		elif bool(entry.get("near_extract", false)) and extracts.size() > 0:
 			var ex: Vector3 = extracts[i % extracts.size()]
 			var toward := (Vector3.ZERO - ex)
@@ -277,11 +278,18 @@ func _make_route(home: Vector3, zone_id: String) -> Array:
 		for i in mini(near.size(), rng.randi_range(2, 4)):
 			route.append(near[i])
 		return route
-	for i in 3:
+	# No patrol points nearby: wander around home, staying in the zone. Near a
+	# zone edge many random points fall outside, so try a few more times and
+	# fall back to a tight guard loop.
+	for attempt in 16:
+		if route.size() >= 4:
+			break
 		var a := rng.randf_range(0, TAU)
 		var p := home + Vector3(cos(a), 0, sin(a)) * rng.randf_range(12.0, 28.0)
 		if map_id == "" or MapDB.zone_at(map_id, p) == zone_id:
 			route.append(p)
+	if route.size() < 2:
+		return _guard_route(home)
 	return route
 
 

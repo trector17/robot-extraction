@@ -31,7 +31,7 @@ jobs:
         run: |
           for t in deploy world_gen weather minimap director; do
             echo "::group::$t"
-            ./godot --headless --path . "res://tests/${t}_test.tscn"
+            timeout 600 ./godot --headless --path . "res://tests/${t}_test.tscn"
             echo "::endgroup::"
           done
 

@@ -115,7 +115,7 @@ func _physics_process(delta: float) -> void:
 	var move_dir := Vector3.ZERO
 	var face_dir := Vector3.ZERO
 	var speed := move_speed()
-	if state == "engage" and target and not target.dead:
+	if state == "engage" and target and is_instance_valid(target) and not target.dead:
 		var to_t := target.global_position - global_position
 		to_t.y = 0.0
 		var dist := to_t.length()
@@ -210,6 +210,9 @@ func _think() -> void:
 	elif state == "engage" and target and is_instance_valid(target) and not target.dead and now - last_seen_time < 3.0:
 		engage_this = target  # lost sight briefly: keep pressing
 
+	# Shoot across the gate if you like, but never chase out of the Red Yard.
+	if engage_this and not _allowed(engage_this.global_position) and global_position.distance_to(engage_this.global_position) > 25.0:
+		engage_this = null
 	if engage_this:
 		target = engage_this
 		state = "engage"
@@ -307,8 +310,10 @@ func _goal_think() -> void:
 	var p := _player()
 	if p and not p.dead and goal_kind != "extract":
 		var d := global_position.distance_to(p.global_position)
-		if revealed or (personality == "hunter" and d < stalk_range):
-			_set_goal("stalk", _flank_point(p), null)
+		# PvP pilots never follow the player out of the Red Yard.
+		if (revealed or (personality == "hunter" and d < stalk_range)) and _allowed(p.global_position):
+			var fp := _flank_point(p)
+			_set_goal("stalk", fp if _allowed(fp) else p.global_position, null)
 			return
 	if goal_kind == "" and ambush_timer > 0.0:
 		_set_goal("ambush", ambush_pos, null)

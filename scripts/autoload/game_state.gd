@@ -170,6 +170,11 @@ func finish_run(extracted: bool, cargo_parts: Array, cargo_scrap: int, junk: boo
 		elif lost_equipped.is_empty():
 			last_report += " Your equipped parts were recovered (%s rule)." % (zone_name if zone_name != "" else "Outer Yard")
 		else:
+			var equipped_real := 0
+			for es in loadout:
+				var ep := PartDB.get_part(String(loadout[es]))
+				if not ep.is_empty() and not bool(ep.get("junk", false)):
+					equipped_real += 1
 			var lost_names: Array[String] = []
 			for e in lost_equipped:
 				var lid := String(e.get("id", ""))
@@ -178,7 +183,9 @@ func finish_run(extracted: bool, cargo_parts: Array, cargo_scrap: int, junk: boo
 				var lslot := String(e.get("slot", ""))
 				if loadout.get(lslot, "") == lid and owned(lid) < count_in_loadout(loadout, lid):
 					loadout[lslot] = ""
-			last_report += " %s rule: equipped parts lost: %s. Recall Tags saved the rest." % [zone_name if zone_name != "" else "Red Yard", ", ".join(lost_names)]
+			last_report += " %s rule: equipped parts lost: %s." % [zone_name if zone_name != "" else "Red Yard", ", ".join(lost_names)]
+			if equipped_real > lost_equipped.size():
+				last_report += " Recall Tags saved the rest."
 	if junk:
 		last_report = "[Junkyard bot] " + last_report
 	save_game()

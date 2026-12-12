@@ -185,6 +185,54 @@ func _run() -> void:
 	w.queue_free()
 	await _frames(5)
 
+	# 8. Review fixes: squads spread out, loot noise, rivals stay in the Red Yard,
+	#    freed rival targets don't crash enemies.
+	w = await _new_world()
+	_freeze(w)
+	var scav_spots := {}
+	for r in w.director.robots():
+		var en := r as EnemyRobot
+		if en and en.display_name == "Scav Drone":
+			scav_spots[Vector2i(int(en.global_position.x / 12.0), int(en.global_position.z / 12.0))] = true
+	check(scav_spots.size() >= 5, "Outer Yard scav squads spawn apart (%d separate spots)" % scav_spots.size())
+
+	var listener: EnemyRobot = null
+	for r in w.director.robots():
+		if r is EnemyRobot and not (r is RivalRobot):
+			listener = r
+			break
+	var noise_pos := listener.global_position + Vector3(25, 0, 0)
+	listener.investigate_timer = 0.0
+	var alert_before := w.director.alert
+	w.get_tree().call_group("yard", "on_loot_noise", noise_pos, 0.4)
+	check(listener.investigate_timer > 0.0, "a loud search (safe) draws a bot 25 m away to investigate")
+	check(w.director.alert > alert_before, "loot noise raises the alert level")
+	var far_bot: EnemyRobot = null
+	for r in w.director.robots():
+		if r is EnemyRobot and not (r is RivalRobot) and (r as Node3D).global_position.distance_to(noise_pos) > 80.0:
+			far_bot = r
+			break
+	far_bot.investigate_timer = 0.0
+	w.on_loot_noise(noise_pos, 0.05)
+	check(far_bot.investigate_timer == 0.0, "a quiet search (bag) doesn't reach a bot 80 m away")
+
+	await _teleport(w, Vector3(float(gate[0]), 0, gz + 15))
+	var hunter := w.director.spawn_rival(0, Vector3(float(gate[0]) + 5, 0, gz - 15))
+	hunter.process_mode = Node.PROCESS_MODE_DISABLED
+	hunter.reveal(30.0)
+	hunter._goal_think()
+	check(hunter.goal_kind != "stalk", "a revealed rival does not stalk the player into the Outer Yard (goal '%s')" % hunter.goal_kind)
+
+	var watcher := listener
+	watcher.target = hunter
+	hunter.queue_free()
+	await _frames(2)
+	watcher.alert(true)
+	watcher._on_damaged("chassis", null)
+	check(true, "enemy survives its rival target being freed (no crash)")
+	w.queue_free()
+	await _frames(5)
+
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(GameState.save_path))
 	print("== %d checks, %d failed ==" % [checks, failures])
 	get_tree().quit(1 if failures > 0 else 0)

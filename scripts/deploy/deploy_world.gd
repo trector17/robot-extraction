@@ -79,7 +79,10 @@ func _ready() -> void:
 	director.name = "EnemyDirector"
 	add_child(director)
 	director.setup(self, map_id, rng)
-	director.wave_spawned.connect(func(_i: int) -> void: _banner("REINFORCEMENTS INBOUND", 3.0))
+	director.wave_spawned.connect(func(_i: int) -> void:
+		_banner("REINFORCEMENTS INBOUND", 3.0)
+		for r in director.robots():
+			_tag_robot(r))
 	director.rival_arrived.connect(func(r: RivalRobot) -> void: _tag_robot(r))
 	for r in director.robots():
 		_tag_robot(r)
@@ -264,6 +267,27 @@ func add_alert(amount: float, reason: String = "") -> void:
 		director.add_alert(amount, reason)
 
 
+## Called by the Loot module (LootInteract) through call_group("yard", ...)
+## when a container is searched. noise is 0..1 from data/loot.json (a bag
+## is ~0.05, a safe 0.4). Rogue bots within the noise radius come to look,
+## close ones with line of sight engage, and the zone alert rises a little.
+func on_loot_noise(pos: Vector3, noise: float) -> void:
+	var acfg: Dictionary = MapDB.get_map(map_id).get("alert", {})
+	var radius := float(acfg.get("noise_radius_base", 10.0)) + float(acfg.get("noise_radius_per_unit", 125.0)) * noise
+	for e in get_tree().get_nodes_in_group("enemies"):
+		var en := e as EnemyRobot
+		if en == null or en.dead or not is_instance_valid(en):
+			continue
+		var d := en.global_position.distance_to(pos)
+		if d > radius:
+			continue
+		if d < radius * 0.4 and en.target == player and en.has_line_of_sight():
+			en.alert(false)
+		elif en.has_method("investigate"):
+			en.investigate(pos, 6.0 + 20.0 * noise)
+	add_alert(float(acfg.get("search", 2.0)) * (0.5 + noise * 5.0), "loot_noise")
+
+
 # ---------------------------------------------------------------- building
 func _build_extracts() -> void:
 	for cfg in MapDB.extracts(map_id):
@@ -297,6 +321,7 @@ func _spawn_player(spawn: Vector3) -> void:
 func _tag_robot(r: Node) -> void:
 	if r and is_instance_valid(r):
 		r.add_to_group("robots")
+		_apply_cooling_to(r as Robot)
 
 
 ## Searchable containers and locked crates come from the Loot module when it
@@ -309,8 +334,15 @@ func _spawn_loot() -> void:
 		var loot: Script = load(LOOT_PATH)
 		loot.set("current_map", map_id)
 	var lc: Script = load(LOOT_CONTAINER_PATH)
-	var spots: Array = (world_info.get("container_spots", []) as Array).duplicate()
-	# Keep every outdoor spot, thin indoor ones evenly to stay under budget.
+	# Every outdoor spot first, then indoor ones thinned to stay under budget.
+	var outdoor: Array = []
+	var indoor: Array = []
+	for sp in world_info.get("container_spots", []):
+		if bool(sp.get("indoor", false)):
+			indoor.append(sp)
+		else:
+			outdoor.append(sp)
+	var spots: Array = outdoor + indoor
 	var placed := 0
 	for s in spots:
 		if placed >= MAX_CONTAINERS:
@@ -323,8 +355,6 @@ func _spawn_loot() -> void:
 		add_child(node)
 		node.global_position = s["pos"]
 		node.rotation.y = rng.randf_range(0, TAU)
-		if node.has_signal("searched"):
-			node.connect("searched", func(_c: Node) -> void: add_alert(float((MapDB.get_map(map_id).get("alert", {}) as Dictionary).get("search", 2)), "search"))
 		placed += 1
 	if ResourceLoader.exists(LOCKED_CRATE_PATH):
 		var crate_script: Script = load(LOCKED_CRATE_PATH)
@@ -346,12 +376,15 @@ func _apply_cooling() -> void:
 	if weather == null:
 		return
 	for r in get_tree().get_nodes_in_group("robots"):
-		var robot := r as Robot
-		if robot == null or robot.stats.is_empty():
-			continue
-		if not robot.has_meta("base_cooling"):
-			robot.set_meta("base_cooling", float(robot.stats.get("cooling", 10.0)))
-		robot.stats["cooling"] = float(robot.get_meta("base_cooling")) * weather.cooling_mult
+		_apply_cooling_to(r as Robot)
+
+
+func _apply_cooling_to(robot: Robot) -> void:
+	if weather == null or robot == null or robot.stats.is_empty():
+		return
+	if not robot.has_meta("base_cooling"):
+		robot.set_meta("base_cooling", float(robot.stats.get("cooling", 10.0)))
+	robot.stats["cooling"] = float(robot.get_meta("base_cooling")) * weather.cooling_mult
 
 
 func _on_lightning(pos: Vector3) -> void:

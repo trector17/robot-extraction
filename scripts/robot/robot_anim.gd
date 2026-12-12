@@ -78,6 +78,8 @@ func _process(delta: float) -> void:
 		var s := randf_range(0.8, 1.2) * (1.0 + stride * 0.4)
 		(f as Node3D).scale = Vector3(1.0, s, 1.0)
 	for sp in spinners:
+		if not is_instance_valid(sp["node"]):
+			continue
 		(sp["node"] as Node3D).rotate_object_local(sp["axis"], float(sp["speed"]) * delta)
 	for p in pulses:
 		if not is_instance_valid(p):

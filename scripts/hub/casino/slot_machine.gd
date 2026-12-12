@@ -314,14 +314,16 @@ func _build() -> void:
 	_win_label = label(self, "WIN 0", Vector3(0.17, 1.755, FRONT_Z + 0.028), Color(0.4, 1.0, 0.4), 56, 0.0014)
 	_status_label = label(self, "PULL TO PLAY", Vector3(0, 1.675, FRONT_Z + 0.028), Color(1.0, 0.85, 0.4), 34, 0.0012)
 	_chips_label = label(self, "", Vector3(0, 1.855, FRONT_Z + 0.024), Color(0.5, 0.95, 1.0), 30, 0.0011)
-	# Pay table on the bottom bezel.
+	# Pay table on the bottom bezel: two rows of triples, one line of pairs.
 	var rows := CasinoSlots.pay_table()
-	for k in rows.size():
+	for k in 6:
 		var col := k % 3
 		var row := k / 3
 		var txt := "%s  x%d" % [String(rows[k][0]), int(rows[k][1])]
-		var l := label(self, txt, Vector3(-0.22 + col * 0.22, 1.2 - row * 0.05, FRONT_Z + 0.024), Color(1.0, 0.9, 0.65), 26, 0.0011)
+		var l := label(self, txt, Vector3(-0.21 + col * 0.21, 1.205 - row * 0.042, FRONT_Z + 0.024), Color(1.0, 0.9, 0.65), 24, 0.0011)
 		l.outline_size = 4
+	var pairs := label(self, "PAIRS:  7 7  x%d    CORE CORE  x%d    BOLT BOLT  x%d" % [CasinoSlots.PAIR_SEVEN, CasinoSlots.PAIR_CORE, CasinoSlots.PAIR_BOLT], Vector3(0, 1.123, FRONT_Z + 0.024), Color(0.75, 0.95, 1.0), 20, 0.0011)
+	pairs.outline_size = 4
 	# Chasing bulbs down both edges of the head and across the top.
 	for k in 8:
 		for sx in [-0.385, 0.385]:
@@ -359,7 +361,7 @@ func _build_reel(i: int) -> void:
 		f.position = Vector3(0, REEL_R * sin(a), REEL_R * cos(a))
 		f.rotation.x = -a
 		pivot.add_child(f)
-		bx(f, Vector3(REEL_W, face_h * 0.97, 0.008), Vector3.ZERO, Color(0.96, 0.93, 0.84), 0.35)
+		bx(f, Vector3(REEL_W, face_h * 0.97, 0.008), Vector3.ZERO, Color(1.0, 0.97, 0.9), 0.75)
 		var sym := Node3D.new()
 		sym.position = Vector3(0, 0, 0.006)
 		f.add_child(sym)
@@ -565,7 +567,8 @@ func _settle() -> void:
 		_payline.material_override = mat(Color(1.0, 0.85, 0.2), 4.0)
 		_status(CasinoSlots.describe(result).to_upper(), Color(1.0, 0.95, 0.4))
 		_win_label.text = "WIN %d" % last_payout
-		HubFX.float_text(self, Vector3(0, REEL_Y + 0.22, FRONT_Z + 0.1), "+%d" % last_payout, Color(1.0, 0.9, 0.3), 64 if _win_big else 44, 0.25, 1.8)
+		var ft := HubFX.float_text(self, TRAY_POS + Vector3(0, 0.12, 0.12), "+%d" % last_payout, Color(1.0, 0.9, 0.3), 64 if _win_big else 44, 0.3, 1.8)
+		ft.pixel_size = 0.0016
 		if by_player:
 			add_to_tray(last_payout)
 	else:
@@ -582,12 +585,49 @@ func add_to_tray(amount: int) -> void:
 	tray_amount += amount
 	if _tray_stack and is_instance_valid(_tray_stack):
 		_tray_stack.queue_free()
-	var sc := 2.0
-	var cols := int(ceil(HubChips.breakdown(tray_amount).size() / 12.0))
-	var off := -(cols - 1) * HubChips.RADIUS * 2.1 * sc / 2.0
-	_tray_stack = HubChips.build_stack(_tray_root, tray_amount, TRAY_POS + Vector3(off, 0, 0), sc)
+	_tray_stack = build_tray_pile(_tray_root, tray_amount, TRAY_POS)
 	HubChips.drop_in(_tray_stack, 0.12)
 	tray_click.tooltip = "Collect %d Chips  [C]" % tray_amount
+
+
+## A spill of chips across the tray: small denominations so even a modest
+## win looks like a handful, laid out in short stacks side by side.
+static func build_tray_pile(parent: Node3D, amount: int, pos: Vector3) -> Node3D:
+	var root := Node3D.new()
+	root.position = pos
+	root.set_meta("amount", amount)
+	parent.add_child(root)
+	var chips := _pile_chips(amount, [25, 5, 1])
+	if chips.size() > 48:
+		chips = _pile_chips(amount, [100, 25, 5, 1])
+	if chips.size() > 48:
+		chips = HubChips.breakdown(amount)
+	var sc := 2.2
+	var per := 8
+	var cols := int(ceil(chips.size() / float(per)))
+	var pitch := HubChips.RADIUS * 2.15 * sc
+	var max_cols := 4
+	for i in chips.size():
+		var col := (i / per) % max_cols
+		var layer := i / (per * max_cols)
+		var row := i % per + layer * per
+		var shown_cols := mini(cols, max_cols)
+		var c := HubChips.make_chip(chips[i], sc)
+		var jitter := Vector3(sin(i * 12.9898) * 0.003, 0, cos(i * 78.233) * 0.004)
+		c.position = Vector3((col - (shown_cols - 1) / 2.0) * pitch, row * HubChips.THICK * sc, (0.012 if col % 2 == 0 else -0.012)) + jitter
+		c.rotation.y = i * 0.7
+		root.add_child(c)
+	return root
+
+
+static func _pile_chips(amount: int, denoms: Array) -> Array[int]:
+	var out: Array[int] = []
+	var left := amount
+	for d in denoms:
+		while left >= int(d):
+			out.append(int(d))
+			left -= int(d)
+	return out
 
 
 ## Moves the tray's chips into the player's Chips. Returns the amount.
@@ -606,14 +646,15 @@ func collect_tray() -> int:
 		tw.tween_property(st, "position", st.position + Vector3(0, 0.25, 0.4), 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		tw.tween_property(st, "scale", Vector3.ONE * 0.4, 0.35)
 		tw.chain().tween_callback(st.queue_free)
-	HubFX.float_text(self, TRAY_POS + Vector3(0, 0.15, 0.1), "+%d Chips" % amt, Color(0.5, 1.0, 0.6), 40, 0.25, 1.4)
+	var ft := HubFX.float_text(self, TRAY_POS + Vector3(0, 0.15, 0.1), "+%d Chips" % amt, Color(0.5, 1.0, 0.6), 40, 0.25, 1.4)
+	ft.pixel_size = 0.0016
 	_update_displays()
 	return amt
 
 
 # ================================================================ focus
-const EYE := Vector3(0.0, 1.36, 1.22)
-const LOOK := Vector3(0.0, 1.24, 0.1)
+const EYE := Vector3(0.0, 1.5, 1.72)
+const LOOK := Vector3(0.0, 1.36, 0.0)
 
 
 func begin(p_hub: Hub = null) -> void:

@@ -227,7 +227,7 @@ func _build_cashier() -> void:
 	cashier = CasinoCashier.make(hub, teller)
 	cashier.position = Vector3(-24.0, 0, cz)
 	add_child(cashier)
-	Hub.light(self, Vector3(-24.0, 4.2, -24.0), Color(0.4, 1.0, 0.7), 1.8, 9)
+	Hub.light(self, Vector3(-24.0, 4.2, -24.0), Color(1.0, 0.92, 0.78), 1.8, 9)
 	_add_it("cashier", "Cashier: buy or cash out Chips", open_cashier, Vector3(-24.0, 0, -23.8), 2.2)
 
 

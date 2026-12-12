@@ -18,8 +18,8 @@ const TELLER := Vector3(0.0, TOP_Y, -0.62)
 const AUTO_COLLECT := 2.6
 const GOLD := Color(0.95, 0.75, 0.3)
 const BILL := Color(0.35, 0.62, 0.38)
-const EYE := Vector3(0.0, 1.78, 1.32)
-const LOOK := Vector3(0.0, 1.32, -0.15)
+const EYE := Vector3(0.0, 2.0, 1.95)
+const LOOK := Vector3(0.0, 1.3, 0.05)
 
 var hub: Hub
 var teller: Node3D                      # the cashier NPC (speech bubbles)
@@ -182,7 +182,7 @@ func buy(amt: int) -> int:
 		tw.tween_property(bills, "position", Vector3(plaque.position.x * 0.3, TOP_Y, -0.15), 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		tw.tween_property(bills, "position", TELLER + Vector3(-0.3, 0, 0), 0.25)
 		tw.tween_callback(bills.queue_free)
-	var stack := HubChips.build_stack(self, got, TELLER, 2.0)
+	var stack := CasinoSlotMachine.build_tray_pile(self, got, TELLER)
 	stack.visible = false
 	_send_to_player(stack, "Collect %d Chips" % got, 0.45)
 	var line := "Here's %d Chips. Good luck out there!" % got
@@ -213,8 +213,9 @@ func cash_out(amt: int) -> int:
 	var slip := Node3D.new()
 	slip.position = TELLER
 	add_child(slip)
-	CasinoSlotMachine.bx(slip, Vector3(0.16, 0.012, 0.09), Vector3(0, 0.006, 0), Color(0.95, 0.93, 0.85))
-	var sl := CasinoSlotMachine.label(slip, "%d Cr" % got, Vector3(0, 0.014, 0), Color(0.15, 0.35, 0.15), 40, 0.0011)
+	CasinoSlotMachine.bx(slip, Vector3(0.24, 0.012, 0.13), Vector3(0, 0.006, 0), Color(0.95, 0.93, 0.85))
+	CasinoSlotMachine.bx(slip, Vector3(0.22, 0.013, 0.012), Vector3(0, 0.0065, -0.045), Color(0.2, 0.55, 0.3))
+	var sl := CasinoSlotMachine.label(slip, "%d Cr" % got, Vector3(0, 0.014, 0.01), Color(0.1, 0.3, 0.12), 56, 0.0016)
 	sl.rotation.x = -PI / 2
 	sl.outline_size = 0
 	slip.visible = false
@@ -234,7 +235,7 @@ func _send_to_player(node: Node3D, tip: String, delay: float) -> void:
 	tw.tween_callback(func() -> void: node.visible = true)
 	tw.tween_property(node, "position", Vector3(dest.x, TOP_Y, -0.15), 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.tween_property(node, "position", dest, 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	var c := HubClickable.make(node, Vector3(0.12, 0.08, 0.12), Vector3(0, 0.03, 0), tip, func(_b: int, _p: Vector3) -> void: _take(node))
+	var c := HubClickable.make(node, Vector3(0.3, 0.12, 0.16), Vector3(0, 0.04, 0), tip, func(_b: int, _p: Vector3) -> void: _take(node))
 	c.set_meta("pending", true)
 	var id := node.get_instance_id()
 	get_tree().create_timer(delay + 0.6 + AUTO_COLLECT).timeout.connect(func() -> void: _take_id(id))
@@ -265,7 +266,9 @@ func collect_pending() -> void:
 func _say(text: String) -> void:
 	last_line = text
 	if teller and is_instance_valid(teller):
-		HubFX.say(teller, text, 4.0, 2.0)
+		var b := HubFX.say(teller, text, 4.0, 1.98)
+		if b:
+			b.pixel_size = 0.0021   # the camera is close: a smaller bubble
 
 
 # ================================================================ focus

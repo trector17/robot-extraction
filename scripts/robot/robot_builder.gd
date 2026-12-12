@@ -33,6 +33,8 @@ static func make_mat(c: Color, emissive: bool = false, energy: float = 2.0) -> S
 		m.emission_enabled = true
 		m.emission = c
 		m.emission_energy_multiplier = energy
+	else:
+		SurfaceMats.detail(m, 0.45, false, 0.25)
 	return m
 
 

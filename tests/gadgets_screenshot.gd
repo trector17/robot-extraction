@@ -182,6 +182,22 @@ func _shot_frag() -> void:
 	await _secs(1.5)
 
 
+## Loot-only gadget signature flourish (tinted ring/sparks, Legendary second
+## shockwave, Mystic light pillar). --gadget=<id>, default starfall_core.
+func _shot_signature() -> void:
+	var gid := "starfall_core"
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--gadget="):
+			gid = a.trim_prefix("--gadget=")
+	var o := _origin() + Vector3(10, 0, 2)
+	var c := _stage(o, 0.0, 12.0)
+	await _settle()
+	GadgetEffects.detonate(gid, world, c + Vector3(0.5, 0, 0.5), world.player)
+	await _secs(0.25)
+	await _grab("signature")
+	await _secs(1.5)
+
+
 func _shot_sentry() -> void:
 	var o := _origin() + Vector3(-4, 0, 4)
 	var c := _stage(o, 0.0, 16.0, 4.0)

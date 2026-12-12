@@ -51,25 +51,29 @@
     "matron_eye":     {"name": "Matron's Eye",    "type": "valuable", "tier": 5, "sell": 900, "scrap": 0,  "desc": "The Crucible Matron's sensor lens. Still tracks movement."},
     "recall_tag":     {"name": "Recall Tag",      "type": "component", "tier": 3, "sell": 0, "scrap": 0, "desc": "Spare Recall Tag. If your link is severed in a Red Yard it keeps one more equipped part. Used automatically, up to 2 per death."},
     "null_shard":     {"name": "Null Shard",      "type": "component", "tier": 4, "sell": 0, "scrap": 0, "desc": "A fragment of a Null Key. Two, plus Scrap and Credits, craft a whole one."},
-    "cipher_core":    {"name": "Cipher Core",     "type": "component", "tier": 3, "sell": 0, "scrap": 0, "desc": "Boss component. Needed to craft a Cipher Spike."},
+    "cipher_core":    {"name": "Cipher Core",     "type": "component", "tier": 3, "sell": 0, "scrap": 0, "desc": "Boss component. Crafts a Cipher Spike or a Codebreaker in the Salvage Bay."},
     "pry_bar":        {"name": "Pry Bar",         "type": "tool", "tier": 1, "sell": 0, "scrap": 0, "desc": "Opens tier 1 crates."},
     "arc_cutter":     {"name": "Arc Cutter",      "type": "tool", "tier": 2, "sell": 0, "scrap": 0, "desc": "Opens crates up to tier 2."},
     "cipher_spike":   {"name": "Cipher Spike",    "type": "tool", "tier": 3, "sell": 0, "scrap": 0, "desc": "Opens crates up to tier 3."},
-    "null_key":       {"name": "Null Key",        "type": "tool", "tier": 4, "sell": 0, "scrap": 0, "desc": "Opens any crate."}
+    "codebreaker":    {"name": "Codebreaker",     "type": "tool", "tier": 4, "sell": 0, "scrap": 0, "desc": "Opens crates up to tier 4 (Encrypted)."},
+    "null_key":       {"name": "Null Key",        "type": "tool", "tier": 5, "sell": 0, "scrap": 0, "desc": "Opens any crate, Null included."}
   },
 
   "tools": {
     "pry_bar":      {"opens": 1, "charges": 5, "craft": {"scrap": 40},  "buy": 0,    "starter": 1},
     "arc_cutter":   {"opens": 2, "charges": 3, "craft": {"scrap": 120, "credits": 150}, "buy": 400},
     "cipher_spike": {"opens": 3, "charges": 2, "craft": {"scrap": 200, "credits": 300, "items": {"cipher_core": 1}}, "buy": 0},
-    "null_key":     {"opens": 4, "charges": 1, "craft": {"scrap": 200, "credits": 400, "items": {"null_shard": 2}}, "buy": 0}
+    "codebreaker":  {"opens": 4, "charges": 1, "craft": {"scrap": 160, "credits": 250, "items": {"cipher_core": 1}}, "buy": 0},
+    "null_key":     {"opens": 5, "charges": 1, "craft": {"scrap": 200, "credits": 400, "items": {"null_shard": 2}}, "buy": 0}
   },
 
+  "_crates_readme": "Five crate rarities (Tyler, 2026-12-12): 1 green Rust, 2 blue Steel, 3 purple Cipher, 4 orange Encrypted, 5 red Null. Loot.crate_color(tier) gives the rarity colour (rim, beacon, UI): green/blue/orange/red reuse the part tier colours (Standard, Refined, Legendary, Mystic); an optional glow [r,g,b] overrides it (Cipher's purple is not a part tier). color = the body paint.",
   "crates": {
     "1": {"name": "Rust Crate",    "color": [0.55, 0.40, 0.25], "weight": 15, "open_time": 3.0,  "table": "crate_t1", "floor": 2, "credits": [20, 60]},
     "2": {"name": "Steel Crate",   "color": [0.45, 0.50, 0.55], "weight": 22, "open_time": 5.0,  "table": "crate_t2", "floor": 3, "credits": [60, 150]},
-    "3": {"name": "Cipher Crate",  "color": [0.20, 0.35, 0.65], "weight": 30, "open_time": 7.0,  "table": "crate_t3", "floor": 3, "credits": [150, 400]},
-    "4": {"name": "Null Crate",    "color": [0.10, 0.10, 0.12], "weight": 40, "open_time": 10.0, "table": "crate_t4", "floor": 4, "credits": [400, 1000]}
+    "3": {"name": "Cipher Crate",  "glow": [0.72, 0.36, 1.00], "color": [0.30, 0.22, 0.45], "weight": 30, "open_time": 7.0,  "table": "crate_t3", "floor": 3, "credits": [150, 400]},
+    "4": {"name": "Encrypted Crate", "color": [0.22, 0.20, 0.18], "weight": 36, "open_time": 9.0,  "table": "crate_t4", "floor": 4, "credits": [400, 1000]},
+    "5": {"name": "Null Crate",    "color": [0.10, 0.10, 0.12], "weight": 45, "open_time": 12.0, "table": "crate_t5", "floor": 5, "credits": [900, 2200]}
   },
 
   "vault": {"start_slots": 4, "max_slots": 12, "slot_cost": [200, 300, 450, 650, 900, 1200, 1600, 2000]},
@@ -133,7 +137,7 @@
     "b_scrap_king":      {"cap_bonus": 1, "scrap": [80, 120],  "rolls": 3, "guaranteed": [{"kind": "crate", "tier": 1}, {"kind": "table", "id": "valuables_high"}], "entries": [{"w": 30, "kind": "part", "tier": 2}, {"w": 25, "kind": "part", "tier": 3}, {"w": 12, "kind": "part", "id": "scrap_kings_scepter"}, {"w": 15, "kind": "item", "id": "recall_tag"}, {"w": 10, "kind": "item", "id": "cipher_core"}]},
     "b_vault_warden":    {"cap_bonus": 1, "scrap": [90, 140],  "rolls": 3, "guaranteed": [{"kind": "crate", "tier": 2}, {"kind": "item", "id": "warden_badge"}, {"kind": "item", "id": "recall_tag"}], "entries": [{"w": 30, "kind": "part", "tier": 3}, {"w": 12, "kind": "part", "id": "wardens_gavel", "ignore_cap": true}, {"w": 8, "kind": "part", "id": "wardens_aegis", "ignore_cap": true}, {"w": 8, "kind": "part", "id": "warden_protocol", "ignore_cap": true}, {"w": 20, "kind": "item", "id": "cipher_core"}, {"w": 12, "kind": "item", "id": "null_shard"}, {"w": 10, "kind": "table", "id": "valuables_high"}]},
     "b_slag_titan":      {"cap_bonus": 1, "scrap": [120, 180], "rolls": 3, "guaranteed": [{"kind": "crate", "tier": 2}, {"kind": "item", "id": "titan_bolt"}], "entries": [{"w": 30, "kind": "part", "tier": 3}, {"w": 15, "kind": "part", "tier": 4}, {"w": 15, "kind": "part", "id": "titan_stride", "ignore_cap": true}, {"w": 15, "kind": "table", "id": "valuables_smelter"}, {"w": 15, "kind": "item", "id": "recall_tag"}, {"w": 10, "kind": "item", "id": "null_shard"}]},
-    "b_crucible_matron": {"cap_bonus": 1, "scrap": [150, 220], "rolls": 4, "guaranteed": [{"kind": "crate", "tier": 3}, {"kind": "item", "id": "matron_eye"}, {"kind": "item", "id": "recall_tag"}], "entries": [{"w": 25, "kind": "part", "tier": 4}, {"w": 10, "kind": "part", "tier": 5}, {"w": 12, "kind": "part", "id": "kiln_mother", "ignore_cap": true}, {"w": 12, "kind": "part", "id": "crucible_heart", "ignore_cap": true}, {"w": 20, "kind": "item", "id": "null_shard"}, {"w": 21, "kind": "table", "id": "valuables_high"}]},
+    "b_crucible_matron": {"cap_bonus": 1, "scrap": [150, 220], "rolls": 4, "guaranteed": [{"kind": "crate", "tier": 4}, {"kind": "item", "id": "matron_eye"}, {"kind": "item", "id": "recall_tag"}], "entries": [{"w": 25, "kind": "part", "tier": 4}, {"w": 10, "kind": "part", "tier": 5}, {"w": 12, "kind": "part", "id": "kiln_mother", "ignore_cap": true}, {"w": 12, "kind": "part", "id": "crucible_heart", "ignore_cap": true}, {"w": 20, "kind": "item", "id": "null_shard"}, {"w": 21, "kind": "table", "id": "valuables_high"}]},
 
     "valuables_low":  {"rolls": 1, "entries": [{"w": 30, "kind": "item", "id": "copper_coil"}, {"w": 25, "kind": "item", "id": "old_battery"}, {"w": 16, "kind": "item", "id": "brass_fittings"}, {"w": 14, "kind": "item", "id": "spark_plugs"}, {"w": 10, "kind": "item", "id": "servo_motor"}, {"w": 5, "kind": "item", "id": "gold_contacts"}]},
     "valuables_mid":  {"rolls": 1, "entries": [{"w": 28, "kind": "item", "id": "servo_motor"}, {"w": 22, "kind": "item", "id": "radio_valve"}, {"w": 22, "kind": "item", "id": "hydraulic_pump"}, {"w": 18, "kind": "item", "id": "gold_contacts"}, {"w": 10, "kind": "item", "id": "nav_chip"}]},
@@ -154,11 +158,12 @@
     "c_courier":       {"scrap": [0, 0],  "rolls": 1, "guaranteed": [{"kind": "table", "id": "valuables_mid"}], "entries": [{"w": 45, "kind": "none"}, {"w": 35, "kind": "table", "id": "valuables_high"}, {"w": 12, "kind": "item", "id": "recall_tag"}, {"w": 8, "kind": "part", "tier": 3, "slot": "chip"}]},
     "c_red_cache":     {"scrap": [10, 30], "rolls": 2, "guaranteed": [{"kind": "part", "tier": 2}], "entries": [{"w": 25, "kind": "part", "tier": 3}, {"w": 25, "kind": "item", "id": "recall_tag"}, {"w": 20, "kind": "table", "id": "valuables_high"}, {"w": 15, "kind": "crate", "tier": 1}, {"w": 8, "kind": "crate", "tier": 2}, {"w": 7, "kind": "item", "id": "null_shard"}]},
     "c_slag_cart":     {"scrap": [12, 30], "rolls": 1, "entries": [{"w": 40, "kind": "none"}, {"w": 45, "kind": "table", "id": "valuables_smelter"}, {"w": 15, "kind": "part", "tier": 2}]},
-    "c_strongbox":     {"scrap": [0, 0],  "rolls": 2, "guaranteed": [{"kind": "table", "id": "valuables_smelter"}], "entries": [{"w": 30, "kind": "table", "id": "valuables_high"}, {"w": 30, "kind": "part", "tier": 3}, {"w": 15, "kind": "part", "tier": 4}, {"w": 12, "kind": "crate", "tier": 2}, {"w": 8, "kind": "item", "id": "null_shard"}, {"w": 5, "kind": "item", "id": "recall_tag"}]},
+    "c_strongbox":     {"scrap": [0, 0],  "rolls": 2, "guaranteed": [{"kind": "table", "id": "valuables_smelter"}], "entries": [{"w": 30, "kind": "table", "id": "valuables_high"}, {"w": 30, "kind": "part", "tier": 3}, {"w": 15, "kind": "part", "tier": 4}, {"w": 12, "kind": "crate", "tier": 2}, {"w": 4, "kind": "crate", "tier": 3}, {"w": 8, "kind": "item", "id": "null_shard"}, {"w": 5, "kind": "item", "id": "recall_tag"}]},
 
     "crate_t1": {"rolls": 2, "guaranteed": [{"kind": "part", "tier": 2}], "entries": [{"w": 50, "kind": "part", "tier": 2}, {"w": 30, "kind": "part", "tier": 3}, {"w": 20, "kind": "table", "id": "valuables_high"}]},
     "crate_t2": {"rolls": 2, "guaranteed": [{"kind": "part", "tier": 3}], "entries": [{"w": 45, "kind": "part", "tier": 3}, {"w": 25, "kind": "part", "tier": 4}, {"w": 25, "kind": "table", "id": "valuables_high"}, {"w": 5, "kind": "item", "id": "cipher_core"}]},
     "crate_t3": {"rolls": 3, "guaranteed": [{"kind": "part", "tier": 3}], "entries": [{"w": 40, "kind": "part", "tier": 4}, {"w": 30, "kind": "part", "tier": 3}, {"w": 20, "kind": "table", "id": "valuables_high"}, {"w": 10, "kind": "part", "tier": 5}, {"w": 6, "kind": "item", "id": "null_shard"}]},
-    "crate_t4": {"rolls": 3, "guaranteed": [{"kind": "part", "tier": 4}], "entries": [{"w": 50, "kind": "part", "tier": 4}, {"w": 35, "kind": "part", "tier": 5}, {"w": 15, "kind": "item", "id": "relic_idol"}, {"w": 8, "kind": "item", "id": "golden_gear"}]}
+    "crate_t4": {"rolls": 3, "guaranteed": [{"kind": "part", "tier": 4}], "entries": [{"w": 55, "kind": "part", "tier": 4}, {"w": 18, "kind": "part", "tier": 5}, {"w": 15, "kind": "item", "id": "relic_idol"}, {"w": 8, "kind": "item", "id": "golden_gear"}, {"w": 6, "kind": "item", "id": "null_shard"}]},
+    "crate_t5": {"rolls": 4, "guaranteed": [{"kind": "part", "tier": 5}], "entries": [{"w": 45, "kind": "part", "tier": 5}, {"w": 30, "kind": "part", "tier": 4}, {"w": 15, "kind": "item", "id": "relic_idol"}, {"w": 10, "kind": "item", "id": "golden_gear"}]}
   }
 }

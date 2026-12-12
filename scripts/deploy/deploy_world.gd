@@ -535,7 +535,7 @@ func _pick_crate_tier(weights: Dictionary) -> int:
 	for k in weights:
 		r -= float(weights[k])
 		if r <= 0.0:
-			return clampi(int(k), 1, 4)
+			return clampi(int(k), 1, Loot.crate_tier_max())
 	return 1
 
 

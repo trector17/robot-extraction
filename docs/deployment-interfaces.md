@@ -69,9 +69,26 @@ wall with gates, roads, districts, buildings and cover as children of
   "patrol_points": [ {"pos": Vector3, "zone": String} ],
   "landmarks": [ {"name": String, "pos": Vector3, "zone": String} ],
   "roads": [ {"from": Vector3, "to": Vector3, "width": float} ],
-  "obstacles": [ {"pos": Vector3, "radius": float} ]
+  "obstacles": [ {"pos": Vector3, "radius": float} ],
+  # freeform maps (maps.json "terrain"), see TerrainFeatures:
+  "outline": {"half": float, "step": float, "edges": [PackedFloat32Array x4], "style": String},
+  "water": [ {"name": String, "style": "river"|"slag", "width": float, "points": [Vector3]} ],
+  "bridges": [ {"pos": Vector3, "dir": Vector3, "length": float, "width": float, "name": String, "water": int} ],
+  "hills": [ {"pos": Vector3, "radius": float, "height": float, "name": String} ],
+  "nav": {"grid": PackedByteArray, "nc": int, "cell": float, "half": float}   # occupancy grid, SOLID = 1
 }
 ```
+
+Freeform terrain (scripts/deploy/terrain_features.gd, data `maps.<id>.terrain`):
+an irregular cliff outline instead of a square edge, rivers or slag canals that
+block movement except at bridges (placed where roads cross, topped up to
+`bridges_min` and `max_gap`), climbable hills with real ground collision, set
+pieces (`fallen_titan`, `slag_falls`, `cooling_towers`), and winding roads
+(`road_wind`). Every WorldGen spot (containers, crates, spawns, patrols) is taken
+from the occupancy grid, so it is never in water, on a hill or past the cliffs.
+Anything placed at an arbitrary point should check
+`WorldGen.is_walkable(world_info, pos)`; AI routes use
+`TerrainFeatures.crosses_water(world_info, a, b)`.
 
 Container kinds (Loot thread's `LootContainer.create(kind, map_id, zone, seed)`):
 indoor `locker`, `safe`, `server_rack`, `toolbox`, `box`; outdoor `crate`,

@@ -158,6 +158,26 @@ static func crate_info(tier: int) -> Dictionary:
 	return section("crates").get(str(tier), {})
 
 
+## Highest crate tier in data/loot.json "crates" (5: Rust, Steel, Cipher,
+## Encrypted, Null).
+static func crate_tier_max() -> int:
+	var m := 1
+	for k in section("crates"):
+		if String(k).is_valid_int():
+			m = maxi(m, int(k))
+	return m
+
+
+## Rarity colour of a crate tier (rim, beacon, UI text): 1 green, 2 blue,
+## 3 purple, 4 orange, 5 red. One source: LockedCrate.crate_color.
+static func crate_color(tier: int) -> Color:
+	return LockedCrate.crate_color(tier)
+
+
+static func crate_name(tier: int) -> String:
+	return String(crate_info(tier).get("name", "Locked Crate"))
+
+
 static func tool_info(id: String) -> Dictionary:
 	return section("tools").get(id, {})
 
@@ -388,7 +408,8 @@ static func _apply_entry(out: Array, e: Dictionary, rng: RandomNumberGenerator, 
 			if Attachments.exists(aid):
 				out.append({"kind": "attachment", "instance": Attachments.make(aid)})
 		"crate":
-			out.append({"kind": "crate", "tier": clampi(mini(int(e.get("tier", 1)), maxi(cap - 1, 1)), 1, 4)})
+			# A crate never outranks the zone's tier cap: Null (5) needs a cap-5 roll.
+			out.append({"kind": "crate", "tier": clampi(mini(int(e.get("tier", 1)), maxi(cap, 1)), 1, crate_tier_max())})
 		"table":
 			_roll_into(out, String(e.get("id", "")), rng, cap, depth + 1, false)
 		_:
@@ -572,7 +593,7 @@ static func drop_color(d: Dictionary) -> Color:
 		"item":
 			return tier_color(int(item_info(String(d["id"])).get("tier", 1)))
 		"crate":
-			return tier_color(int(d["tier"]) + 1)
+			return crate_color(int(d["tier"]))
 		"attachment":
 			return tier_color(Attachments.tier(String((d.get("instance", {}) as Dictionary).get("id", ""))))
 	return tier_color(1)

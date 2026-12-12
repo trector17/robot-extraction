@@ -204,6 +204,15 @@ func _test_yard() -> void:
 	var d1 := _flat_dist(bot, player)
 	check(d0 > 12.0 and d1 < 7.0, "companion follows the player (%.1f m -> %.1f m)" % [d0, d1])
 	check(bot.action == "follow_player", "no enemies near: rule #2 (follow) is active")
+	# Floating tag: short, small and hidden near the first-person camera.
+	check(bot.tag.text.ends_with("Follow my player") and not bot.tag.text.contains("#"),
+		"tag reads 'Follow my player' with no rule number (got %s)" % bot.tag.text.replace("\n", " | "))
+	check(bot.tag.visibility_range_begin >= 4.0 and bot.tag.pixel_size <= 0.004,
+		"tag is small and hidden when the camera is within a few metres")
+	check(CompanionRobot.short_action_label("Guard my player, radius") == "Guard my player"
+		and CompanionRobot.short_action_label("Repair my player") == "Repair my player"
+		and CompanionRobot.short_action_label("Collect scrap from wrecks within") == "Collect scrap from wrecks",
+		"tag labels drop dangling 'at'/'within'/'radius'")
 
 	# Teleport catch-up
 	player.global_position += Vector3(-30, 0, -45)

@@ -3,7 +3,8 @@ extends Node
 ## Needs a real renderer:
 ##   xvfb-run -a godot --path . --rendering-method gl_compatibility --resolution 1600x900 \
 ##     res://tests/treasure_shots.tscn -- --shot=room --out=/abs/room.png
-## Shots: room, quest_room, digsite, treasure_map (full map), collection.
+## Shots: room, quest_room, digsite, treasure_map (full map), collection,
+## vault (all five crate rarities), tools (one cracking tool per rarity).
 
 const DeployWorldScript := preload("res://scripts/deploy/deploy_world.gd")
 
@@ -42,6 +43,9 @@ func _run() -> void:
 	GameState.extracts = 5
 	if shot == "collection":
 		await _collection_shot(out)
+		return
+	if shot == "vault" or shot == "tools":
+		await _vault_shot(out, shot)
 		return
 	LootVault.add_item("tmap_%s_3" % map, 1)
 	LootVault.add_item("tmap_%s_4" % map, 1)
@@ -101,6 +105,21 @@ func _collection_shot(out: String) -> void:
 	add_child(bay)
 	await _frames(4)
 	bay.tabs.current_tab = 2
+	bay.refresh()
+	await _frames(20)
+	await _save(out)
+
+
+func _vault_shot(out: String, shot: String) -> void:
+	LootVault.vault_slots = 8
+	for t in range(1, Loot.crate_tier_max() + 1):
+		LootVault.add_crate(t)
+	for id in ["arc_cutter", "cipher_spike", "codebreaker", "null_key"]:
+		LootVault.add_tool(id)
+	var bay: Node = load("res://scripts/loot/salvage_bay.gd").new()
+	add_child(bay)
+	await _frames(4)
+	bay.tabs.current_tab = 3 if shot == "vault" else 4
 	bay.refresh()
 	await _frames(20)
 	await _save(out)

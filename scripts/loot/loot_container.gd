@@ -86,6 +86,9 @@ func roll_contents() -> Array:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = loot_seed
 		contents = Loot.roll(table_id, rng, map_id, zone)
+		# Attachments (data/attachments.json): rolled after the table so
+		# table results don't change.
+		contents.append_array(Attachments.roll_bonus(kind, zone, rng))
 	return contents
 
 

@@ -12,6 +12,7 @@ extends RefCounted
 ##   vent  (manual heat dump)      R              | B
 ##   camera_toggle                 V              | Y, Back/Select, D-pad up
 ##   release_mouse                 Esc            | Start
+##   inventory (cargo grid screen) Tab, I         | D-pad down
 
 const ControlsConfig := preload("res://scripts/input/controls_config.gd")
 
@@ -19,7 +20,7 @@ const ALL_ACTIONS: Array[String] = [
 	"move_forward", "move_back", "move_left", "move_right",
 	"look_left", "look_right", "look_up", "look_down",
 	"fire_left", "fire_right", "boost", "dash", "interact", "vent",
-	"camera_toggle", "release_mouse",
+	"camera_toggle", "release_mouse", "inventory",
 ]
 ## Actions that must work on a gamepad (the test checks each has a joypad event).
 const GAMEPAD_ACTIONS: Array[String] = ALL_ACTIONS
@@ -48,6 +49,8 @@ static func register_actions() -> void:
 	_key("vent", KEY_R)
 	_key("camera_toggle", KEY_V)
 	_key("release_mouse", KEY_ESCAPE)
+	_key("inventory", KEY_TAB)
+	_key("inventory", KEY_I)
 	_mouse("fire_left", MOUSE_BUTTON_LEFT)
 	_mouse("fire_right", MOUSE_BUTTON_RIGHT)
 
@@ -72,6 +75,7 @@ static func register_actions() -> void:
 	_button("camera_toggle", JOY_BUTTON_BACK)
 	_button("camera_toggle", JOY_BUTTON_DPAD_UP)
 	_button("release_mouse", JOY_BUTTON_START)
+	_button("inventory", JOY_BUTTON_DPAD_DOWN)
 
 
 ## True if `action` has at least one gamepad (button or axis) event.

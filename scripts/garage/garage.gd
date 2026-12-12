@@ -41,6 +41,7 @@ var report_label: Label
 var build_hint: Label
 var deploy_button: Button
 var junk_button: Button
+var map_button: Button
 var reset_button: Button
 var _reset_armed: bool = false
 var _last_scrap: int = -1
@@ -252,6 +253,11 @@ func _build_center() -> Control:
 	side.add_theme_constant_override("separation", 4)
 	side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hb.add_child(side)
+	map_button = Style.button("MAP: Rustfield", 14)  # loot: map picker (cycles unlocked maps)
+	map_button.clip_text = true
+	map_button.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	map_button.pressed.connect(_on_cycle_map)
+	side.add_child(map_button)
 	junk_button = Style.button("Deploy free Junkyard Bot", 14)
 	junk_button.tooltip_text = JUNK_TOOLTIP
 	junk_button.clip_text = true
@@ -360,6 +366,7 @@ func refresh_all() -> void:
 		extra.append("Loadout uses parts you don't own.")
 	stats_panel.call("refresh", s, extra)
 	deploy_button.disabled = (s["errors"] as Array).size() + extra.size() > 0
+	_refresh_map_button()
 	deploy_button.tooltip_text = "Fix the red items in the BUILD panel first." if deploy_button.disabled else "Deploy this build. Equipped parts wear down; a severed link loses your haul."
 	stash_panel.call("refresh")
 	if workshop_panel.visible:
@@ -435,6 +442,37 @@ func _on_filter_changed(f: String) -> void:
 func _on_workshop_action(message: String, ok: bool) -> void:
 	_msg(message, ok)
 	refresh_all()
+
+
+## Next unlocked map in data/maps.json order.
+func _on_cycle_map() -> void:
+	var ids := MapDB.map_ids()
+	var cur := GameState.current_deploy_map()
+	var i := ids.find(cur)
+	for step in range(1, ids.size() + 1):
+		var nid := String(ids[(i + step) % ids.size()])
+		if GameState.map_unlocked(nid):
+			GameState.set_deploy_map(nid)
+			break
+	var m := MapDB.get_map(GameState.current_deploy_map())
+	_msg("Deploying to %s. %s" % [String(m.get("name", "")), String(m.get("blurb", ""))], true)
+	_refresh_map_button()
+
+
+func _refresh_map_button() -> void:
+	if map_button == null:
+		return
+	var mid := GameState.current_deploy_map()
+	var m := MapDB.get_map(mid)
+	map_button.text = "MAP: %s  ▸" % String(m.get("name", mid))
+	var lines: Array[String] = []
+	for id in MapDB.map_ids():
+		var mm := MapDB.get_map(String(id))
+		var need := int(mm.get("unlock_extracts", 0))
+		var state := "unlocked" if GameState.map_unlocked(String(id)) else "locked: %d/%d extractions" % [mini(GameState.extracts, need), need]
+		lines.append("%s%s (%s)" % ["> " if id == mid else "  ", String(mm.get("name", id)), state])
+	map_button.tooltip_text = "Click to pick the deployment map.\n" + "\n".join(lines)
+	deploy_button.text = "LINK IN: Deploy to %s" % String(m.get("name", mid))
 
 
 func _on_deploy() -> void:

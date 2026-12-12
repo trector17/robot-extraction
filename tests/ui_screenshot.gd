@@ -50,6 +50,8 @@ func _run() -> void:
 			g = load("res://scripts/deploy/deploy_world.gd").new()
 		"hub":
 			g = load("res://scripts/hub/hub.gd").new()
+		"none":
+			g = Node3D.new()
 		_:
 			g = load("res://scripts/garage/garage.gd").new()
 	add_child(g)
@@ -69,7 +71,56 @@ func _run() -> void:
 		Input.parse_input_event(ev)
 		for i in 40:
 			await get_tree().process_frame
+	if "--loadouts" in OS.get_cmdline_user_args():
+		Customize.save_loadout(0, "Starter brawler")
+		Customize.save_loadout(1, "Night raider")
+		Customize.save_loadout(2)
+		if g.has_method("refresh_all"):
+			g.call("refresh_all")
 	match shot:
+		"pilot":
+			var layer := CanvasLayer.new()
+			layer.layer = 50
+			add_child(layer)
+			var w := HubUI.window("CHANGE YOUR LOOK", Vector2(900, 580), HubUI.CYAN)
+			layer.add_child(w["root"])
+			var cr := PlazaPilotCreator.new()
+			cr.setup("")
+			(w["body"] as VBoxContainer).add_child(cr)
+			cr.draft.merge({"body": 2, "skin": 3, "hair": 2, "hair_color": 7, "facial": 2, "outfit": 3, "jacket": 1, "pants": 4, "accessory": 5, "headset": 1, "visor": 3}, true)
+			cr.call("_refresh")
+			for i in 30:
+				await get_tree().process_frame
+		"lineup":
+			var vp_root := Node3D.new()
+			add_child(vp_root)
+			var cam := Camera3D.new()
+			cam.position = Vector3(0, 1.3, 6.2)
+			cam.fov = 45
+			vp_root.add_child(cam)
+			cam.current = true
+			var l := DirectionalLight3D.new()
+			l.rotation_degrees = Vector3(-30, 25, 0)
+			vp_root.add_child(l)
+			var we := WorldEnvironment.new()
+			we.environment = Environment.new()
+			we.environment.background_mode = Environment.BG_COLOR
+			we.environment.background_color = Color(0.06, 0.07, 0.1)
+			we.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+			we.environment.ambient_light_color = Color(0.55, 0.57, 0.7)
+			vp_root.add_child(we)
+			for i in 7:
+				var fig := Node3D.new()
+				fig.position = Vector3(-3.3 + i * 1.1, 0, 0)
+				fig.rotation.y = PI + (0.5 if i % 2 == 0 else -0.5)
+				vp_root.add_child(fig)
+				var look := PilotModel.random_look(77 + i * 31)
+				look["outfit"] = i % PilotModel.OUTFITS.size()
+				look["hair"] = (i * 3) % PilotModel.HAIR_STYLES.size()
+				look["accessory"] = (i + 1) % PilotModel.ACCESSORIES.size()
+				PilotModel.build(fig, look)
+			for i in 10:
+				await get_tree().process_frame
 		"paint":
 			g.call("set_mode", "paint")
 			await get_tree().process_frame

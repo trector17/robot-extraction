@@ -40,6 +40,10 @@ func _ready() -> void:
 	paint = (Customize.robot_paint as Dictionary).duplicate(true)
 	_build()
 	refresh()
+	Customize.paint_changed.connect(func() -> void:
+		if Customize.robot_paint != paint:
+			paint = (Customize.robot_paint as Dictionary).duplicate(true)
+			refresh())
 
 
 func _build() -> void:

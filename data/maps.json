@@ -1,5 +1,5 @@
 {
-  "_readme": "Deployment data: maps, their zones, extraction points, enemy rosters and death rules. Tune here; no code changes needed. Coordinates are metres on the ground plane, x right, z toward the player's start (south). Enemy 'type' ids refer to the 'enemies' block in parts.json; the counts and multipliers here override the ones there. loot_tier_cap uses the parts.json tier numbers (1=Scrap 2=Standard 3=Refined 4=Prototype 5=Relic) and is read by the loot system. crate_spawns are spots the loot system can place locked crates on. unlock_extracts: successful extractions needed before the map can be picked. crate_tiers: weights for the locked crate tier at each crate spot. crate_ping_seconds / crate_ping_reveal: a carried crate pings the carrier's position to the zone (0 = never). Boss roster entries: loot names a b_* table in data/loot.json, role an AI role, loadout overrides the type's.",
+  "_readme": "Deployment data: maps, their zones, extraction points, enemy rosters and death rules. Tune here; no code changes needed. Coordinates are metres on the ground plane, x right, z toward the player's start (south). Enemy 'type' ids refer to the 'enemies' block in parts.json; the counts and multipliers here override the ones there. loot_tier_cap uses the parts.json tier numbers (1=Scrap 2=Standard 3=Refined 4=Legendary 5=Mystic) and is read by the loot system. crate_spawns are spots the loot system can place locked crates on. unlock_extracts: successful extractions needed before the map can be picked. crate_tiers: weights for the locked crate tier at each crate spot. crate_ping_seconds / crate_ping_reveal: a carried crate pings the carrier's position to the zone (0 = never). Boss roster entries: loot names a b_* table in data/loot.json, role an AI role, loadout overrides the type's.",
   "default_map": "rustfield",
   "maps": {
     "rustfield": {
@@ -124,7 +124,6 @@
             ]
           ],
           "gate_width": 12,
-          "gate_scan_seconds": 30,
           "crate_spawns": [
             [
               0,
@@ -303,7 +302,10 @@
           "crate_tiers": {
             "1": 65,
             "2": 35
-          }
+          },
+          "one_way": true,
+          "gate_unlock_hold": 1.5,
+          "gate_open_seconds": 8
         }
       },
       "extracts": [
@@ -666,7 +668,6 @@
             ]
           ],
           "gate_width": 12,
-          "gate_scan_seconds": 30,
           "crate_spawns": [
             [
               0,
@@ -850,7 +851,10 @@
                 }
               }
             ]
-          }
+          },
+          "one_way": true,
+          "gate_unlock_hold": 1.5,
+          "gate_open_seconds": 8
         }
       },
       "extracts": [

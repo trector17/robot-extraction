@@ -68,7 +68,7 @@ Every part type has named sockets. An attachment fits one socket type and change
 | Long Bore Sleeve | Refined | Muzzle | +30% range, -5% fire rate |
 | Ranging Lens | Scrap | Optic | +15% range |
 | Steady Gyro | Standard | Optic | -30% spread |
-| Hunter Optic | Prototype | Optic | +10% damage, +20% range |
+| Hunter Optic | Legendary | Optic | +10% damage, +20% range |
 | Drum Feeder | Standard | Feed | +15% fire rate, +12% heat |
 | Coolant Jacket | Standard | Feed | -25% heat |
 | Serrated Teeth | Scrap | Edge | +12% damage |

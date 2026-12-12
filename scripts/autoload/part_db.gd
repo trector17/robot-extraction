@@ -31,7 +31,7 @@ const SLOT_LABELS := {
 ## Slots that may be left empty.
 const OPTIONAL_SLOTS: Array[String] = ["head", "weapon_l", "weapon_r", "chip"]
 const PART_TYPES: Array[String] = ["chassis", "head", "legs", "weapon", "core", "chip"]
-const TIER_NAMES: Array[String] = ["Junk", "Scrap", "Standard", "Refined", "Prototype", "Relic"]
+const TIER_NAMES: Array[String] = ["Junk", "Scrap", "Standard", "Refined", "Legendary", "Mystic"]
 
 var parts: Dictionary = {}
 var enemy_types: Dictionary = {}

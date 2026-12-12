@@ -1,0 +1,149 @@
+extends VBoxContainer
+## Saved loadouts in the BUILD panel: five slots, each with a load button
+## (name + parts on hover), Save (overwrite with the current build + paint)
+## and Clear. Right-click a saved name to rename it.
+
+signal applied(message: String, ok: bool)
+
+const Style := preload("res://scripts/garage/garage_style.gd")
+
+var _rows: Array = []   # [{load: Button, save: Button, clear: Button}]
+var _rename_edit: LineEdit = null
+
+
+func _ready() -> void:
+	add_theme_constant_override("separation", 4)
+	var hh := HBoxContainer.new()
+	add_child(hh)
+	hh.add_child(Style.header("Saved loadouts"))
+	var hint := Style.label("Save a build, swap in one click", 12, Style.TEXT_FAINT)
+	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	hh.add_child(hint)
+	for i in Customize.LOADOUT_SLOTS:
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 4)
+		add_child(h)
+		var num := Style.label(str(i + 1), 13, Style.TEXT_FAINT)
+		num.custom_minimum_size = Vector2(12, 0)
+		h.add_child(num)
+		var load_b := Style.button("", 13)
+		load_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		load_b.clip_text = true
+		load_b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		load_b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		load_b.custom_minimum_size = Vector2(0, 28)
+		load_b.pressed.connect(load_slot.bind(i))
+		load_b.gui_input.connect(_on_load_input.bind(i))
+		h.add_child(load_b)
+		var save_b := Style.button("Save", 12)
+		save_b.custom_minimum_size = Vector2(46, 28)
+		save_b.tooltip_text = "Save the current build and paint here"
+		save_b.pressed.connect(save_slot.bind(i))
+		h.add_child(save_b)
+		var clear_b := Style.button("×", 13)
+		clear_b.custom_minimum_size = Vector2(26, 28)
+		clear_b.tooltip_text = "Clear this slot"
+		clear_b.pressed.connect(func() -> void:
+			Customize.clear_loadout(i)
+			refresh())
+		h.add_child(clear_b)
+		_rows.append({"load": load_b, "save": save_b, "clear": clear_b})
+	Customize.loadouts_changed.connect(refresh)
+	refresh()
+
+
+func refresh() -> void:
+	for i in _rows.size():
+		var r: Dictionary = _rows[i]
+		var e := Customize.get_loadout(i)
+		var lb: Button = r["load"]
+		var empty := e.is_empty()
+		lb.text = "Empty" if empty else String(e.get("name", "Build %d" % (i + 1)))
+		lb.disabled = empty
+		lb.tooltip_text = "" if empty else _summary(e) + "\n\nClick to fit · right-click to rename"
+		(r["clear"] as Button).disabled = empty
+		var cur := not empty and _matches_current(e)
+		lb.add_theme_color_override("font_color", Style.ACCENT if cur else Style.TEXT)
+
+
+func _summary(e: Dictionary) -> String:
+	var ids: Dictionary = e.get("ids", {})
+	var lines: Array[String] = []
+	for s in PartDB.SLOTS:
+		var id := String(ids.get(s, ""))
+		var owned := id == "" or GameState.owned(id) > 0
+		lines.append("%s: %s%s" % [PartDB.SLOT_LABELS[s], PartDB.part_name(id) if id != "" else "(empty)", "" if owned else "  [MISSING]"])
+	return "\n".join(lines)
+
+
+func _matches_current(e: Dictionary) -> bool:
+	var ids: Dictionary = e.get("ids", {})
+	for s in PartDB.SLOTS:
+		if String(ids.get(s, "")) != String(GameState.loadout.get(s, "")):
+			return false
+	return true
+
+
+func save_slot(i: int) -> void:
+	var prev := Customize.get_loadout(i)
+	var e := Customize.save_loadout(i, String(prev.get("name", "")) if not prev.is_empty() and not _is_auto(prev) else "")
+	refresh()
+	applied.emit("Saved loadout %d: %s" % [i + 1, String(e.get("name", ""))], true)
+
+
+func _is_auto(e: Dictionary) -> bool:
+	return String(e.get("name", "")) == Customize.auto_name(e.get("ids", {}))
+
+
+func load_slot(i: int) -> void:
+	var r := Customize.apply_loadout(i)
+	if not bool(r["ok"]):
+		return
+	var e := Customize.get_loadout(i)
+	var missing: Array = r["missing"]
+	var msg := "Fitted loadout %d: %s" % [i + 1, String(e.get("name", ""))]
+	var emptied: Array = r.get("emptied", [])
+	if missing.size() > 0:
+		msg += ". Missing: %s (kept current part)" % ", ".join(missing)
+	if emptied.size() > 0:
+		msg += ". Missing: %s (slot left empty)" % ", ".join(emptied)
+	if missing.is_empty() and emptied.is_empty() and (r["substituted"] as Array).size() > 0:
+		msg += " (used your best copy of %s)" % ", ".join(r["substituted"])
+	refresh()
+	applied.emit(msg, missing.is_empty() and emptied.is_empty())
+
+
+func _on_load_input(ev: InputEvent, i: int) -> void:
+	if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_RIGHT:
+		if Customize.get_loadout(i).is_empty():
+			return
+		accept_event()
+		_start_rename(i)
+
+
+func _start_rename(i: int) -> void:
+	# Commit any rename already open before starting a new one.
+	if _rename_edit and is_instance_valid(_rename_edit):
+		_rename_edit.release_focus()
+	var lb: Button = _rows[i]["load"]
+	var edit := LineEdit.new()
+	_rename_edit = edit
+	edit.text = String(Customize.get_loadout(i).get("name", ""))
+	edit.max_length = 32
+	edit.set_anchors_preset(Control.PRESET_FULL_RECT)
+	lb.add_child(edit)
+	var state := {"done": false}
+	var done := func(_t: String = "") -> void:
+		if state["done"] or not is_instance_valid(edit):
+			return
+		state["done"] = true
+		Customize.rename_loadout(i, edit.text)
+		edit.queue_free()
+		if _rename_edit == edit:
+			_rename_edit = null
+		refresh()
+	edit.text_submitted.connect(done)
+	edit.focus_exited.connect(done)
+	edit.grab_focus()
+	edit.select_all()

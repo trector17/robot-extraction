@@ -31,7 +31,13 @@ static var _theme: Theme = null
 
 
 # ------------------------------------------------------------------ colours
+## UI rarity colour: the same ladder as world loot (data/loot.json tiers):
+## Junk grey, Scrap white, Standard green, Refined blue, Legendary orange,
+## Mystic red.
 static func tier_color(tier: int) -> Color:
+	if Loot.tier_count() > 0:
+		# Junk's world grey is too dark for the near-black panels.
+		return Loot.tier_color(tier).lightened(0.28) if tier == 0 else Loot.tier_color(tier)
 	var cols: Array[Color] = RobotBuilder.TIER_COLORS
 	var c: Color = cols[clampi(tier, 0, cols.size() - 1)]
 	return c.lightened(0.28)

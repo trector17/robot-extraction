@@ -1,0 +1,188 @@
+extends Node
+## Loot window test: a searched container beside the cargo bag (take, put
+## back, drop at a chosen cell, take all, bag full), a wreck's parts stripped
+## on a timer, item models for every item / mod, and the grid's drag helpers.
+##
+## Run headless:  godot --headless --path . res://tests/loot_screen_test.tscn
+
+const YardScript := preload("res://scripts/yard/yard.gd")
+
+var failures: int = 0
+var checks: int = 0
+
+
+func check(cond: bool, what: String) -> void:
+	checks += 1
+	if cond:
+		print("  PASS  ", what)
+	else:
+		failures += 1
+		printerr("  FAIL  ", what)
+
+
+func _ready() -> void:
+	_run.call_deferred()
+
+
+func _frames(n: int) -> void:
+	for i in n:
+		await get_tree().process_frame
+
+
+func _run() -> void:
+	GameState.save_path = "user://loot_screen_test_save.json"
+	GameState.new_game()
+	LootVault.new_game()
+	LootVault.run_reset()
+	_test_models()
+	var yard: Node3D = YardScript.new()
+	add_child(yard)
+	await _frames(10)
+	for e in get_tree().get_nodes_in_group("enemies"):
+		(e as Node).set_physics_process(false)
+	var player: PlayerRobot = yard.player
+	await _test_container(yard, player)
+	await _test_wreck(yard, player)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(GameState.save_path))
+	print("\n%d checks, %d failures" % [checks, failures])
+	get_tree().quit(1 if failures > 0 else 0)
+
+
+func _test_models() -> void:
+	var root := Node3D.new()
+	add_child(root)
+	var bad: Array = []
+	for id in Loot.section("items").keys():
+		var h := ItemModels.build(root, "item", String(id), 1.0)
+		if h.find_children("*", "MeshInstance3D", true, false).size() < 2:
+			bad.append(id)
+	for id in Attachments.all_ids():
+		var h2 := ItemModels.build(root, "attachment", String(id), 1.0)
+		if h2.find_children("*", "MeshInstance3D", true, false).size() < 3:
+			bad.append(id)
+	check(bad.is_empty(), "every item and mod has a detailed model (%s)" % [bad])
+	check(ItemIcons.icon("item", "golden_gear", Vector2i.ONE) == null, "headless runs never render icons")
+	root.queue_free()
+
+
+func _test_container(yard: Node3D, player: PlayerRobot) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	var box := LootContainer.create("crate")
+	box.prefill([
+		{"kind": "part", "instance": Loot.make_instance("longsight_rifle", rng)},
+		{"kind": "item", "id": "copper_coil", "amount": 3},
+		{"kind": "attachment", "instance": Attachments.make("drum_feeder")},
+		{"kind": "scrap", "amount": 11},
+	])
+	yard.add_child(box)
+	box.global_position = player.global_position + Vector3(1.5, 0, 0)
+	var scrap0 := player.cargo_scrap
+	player.loot_interact.open_container(box)
+	check(box.is_searched and player.cargo_scrap == scrap0 + 11, "opening hands over scrap straight away")
+	check(box.contents.size() == 3, "parts, valuables and mods wait in the container (%d)" % box.contents.size())
+
+	var ls := LootScreen.new().setup(player, box)
+	add_child(ls)
+	await _frames(2)
+	check(ls.source_entries().size() == 3 and ls.loot_grid.bag.items.size() == 3, "loot grid shows the container's contents")
+	var rifle := ""
+	var coil := ""
+	for e in ls.source_entries():
+		if String(e["id"]) == "longsight_rifle":
+			rifle = String(e["key"])
+		elif String(e["id"]) == "copper_coil":
+			coil = String(e["key"])
+	# Drag the rifle onto a chosen bag cell
+	var parts0 := player.cargo_parts.size()
+	var target := Vector2i(5, 0)
+	check(ls.pick_up("loot", rifle), "pick up the rifle in the loot grid")
+	check(ls.place_held("bag", target) == "", "drop it on the bag")
+	check(player.cargo_parts.size() == parts0 + 1 and box.contents.size() == 2, "rifle moved from container to bag")
+	var rk := ""
+	for e in player.cargo_entries():
+		if String(e["id"]) == "longsight_rifle":
+			rk = String(e["key"])
+	check(rk != "" and player.cargo_bag().rect_of(rk).position == target, "it landed on the cell it was dropped on")
+	# Right-click quick transfer of the coils
+	ls.take(coil)
+	ls.refresh()
+	check(int(LootVault.run_items.get("copper_coil", 0)) == 3, "valuables move into the bag")
+	# Put the rifle back
+	check(ls.put_back(rk) == "", "put the rifle back in the container")
+	ls.refresh()
+	check(box.contents.size() == 2 and player.cargo_parts.size() == parts0, "container holds it again, bag doesn't")
+	# Take all
+	var n := ls.take_all()
+	check(n == 2 and box.contents.is_empty(), "take all empties the container")
+	check(not box.has_loot(), "an emptied container stops offering loot")
+	# Two stacks of the same thing both come out with take all
+	box.keep_leftovers([{"kind": "item", "id": "brass_fittings", "amount": 1}, {"kind": "item", "id": "brass_fittings", "amount": 2}])
+	ls.refresh()
+	ls.take_all()
+	check(box.contents.is_empty() and int(LootVault.run_items.get("brass_fittings", 0)) == 3, "take all gets both same-item stacks")
+	# A put-back item is flagged so taking it again isn't a new find
+	var bf := ""
+	for e in player.cargo_entries():
+		if String(e["id"]) == "brass_fittings":
+			bf = String(e["key"])
+	ls.put_back(bf)
+	check(box.contents.size() == 1 and bool(box.contents[0].get("returned", false)), "put-back items are marked as returned")
+	ls.refresh()
+	ls.take_all()
+	# Bag full: things stay behind
+	box.keep_leftovers([{"kind": "part", "instance": Loot.make_instance("kiln_hull", rng)}])
+	var k := 0
+	while player.cargo_bag().fits(InvItems.part_size("kiln_hull")) and k < 30:
+		player.add_cargo("light_frame")
+		k += 1
+	ls.refresh()
+	ls.take_all()
+	check(box.contents.size() == 1, "loot that doesn't fit stays in the container")
+	# Grid helpers
+	var gv: Control = ls.bag_grid
+	gv.fit_into(Vector2(600, 400))
+	check(gv.cell_px >= gv.min_cell and gv.cell_px <= gv.max_cell, "cells fit the panel within limits (%d px)" % gv.cell_px)
+	ls.close()
+	ls.queue_free()
+	# Clear the bag for the wreck test
+	player.cargo_parts.clear()
+	player.cargo_instances.clear()
+	player.cargo_layout.clear()
+	await _frames(1)
+
+
+func _test_wreck(_yard: Node3D, player: PlayerRobot) -> void:
+	var enemy: Robot = null
+	for e in get_tree().get_nodes_in_group("enemies"):
+		enemy = e as Robot
+		break
+	check(enemy != null, "an enemy to wreck")
+	if enemy == null:
+		return
+	enemy.global_position = player.global_position + Vector3(0, 0, -2.0)
+	enemy.die()
+	var salvage0 := enemy.salvage.size()
+	check(salvage0 > 0, "the wreck has salvage (%d)" % salvage0)
+	var ls := LootScreen.new().setup(player, enemy)
+	add_child(ls)
+	await _frames(2)
+	check(ls.source_entries().size() == salvage0, "loot grid lists the wreck's parts")
+	var first: Dictionary = ls.source_entries()[0]
+	ls.take(String(first["key"]))
+	check(not ls.strip_job.is_empty() and enemy.salvage.size() == salvage0, "moving a wreck part starts a strip timer, not an instant take")
+	ls.strip_job["t"] = 999.0
+	await _frames(2)
+	check(enemy.salvage.size() == salvage0 - 1 and player.cargo_parts.has(String(first["id"])), "after the timer the part is in the bag")
+	check(ls.put_back(String(player.cargo_entries()[0]["key"])) != "", "you can't stash things in a wreck")
+	# Full bag stops the strip queue instead of hanging
+	var k := 0
+	while player.cargo_bag().fits(Vector2i(1, 1)) and k < 60:
+		player.add_cargo("scrap_rifle") if player.cargo_bag().fits(InvItems.part_size("scrap_rifle")) else LootVault.run_add_item("golden_gear", 5)
+		k += 1
+	ls.refresh()
+	ls.take_all()
+	await _frames(3)
+	check(ls.strip_job.is_empty() and ls._strip_queue.is_empty(), "a full bag ends the strip queue")
+	ls.close()
+	ls.queue_free()

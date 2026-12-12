@@ -85,6 +85,9 @@ func _uids() -> Array:
 
 func _run() -> void:
 	print("== Nemesis test ==")
+	# Pin the roster salt: new games roll a random one, and an unlucky salt
+	# can give 10 pilots only two traits (the trait-variety check below).
+	NemesisRoster.force_salt = 777
 	GameState.save_path = "user://nemesis_test_save.json"
 	HubState.save_path = "user://nemesis_test_hub.json"
 	LootVault.save_path = "user://nemesis_test_loot.json"
@@ -108,6 +111,7 @@ func _run() -> void:
 	var first: Dictionary = NemesisRoster.pilots[0]
 	check(int(first["rank"]) == 1 and (first["build"] as Dictionary).size() >= 5, "%s starts at rank 1 with a full build" % first["callsign"])
 	check(traits_seen.size() >= 3, "pilots roll varied traits (%s)" % ", ".join(traits_seen.keys()))
+	NemesisRoster.force_salt = -1
 	NemesisRoster.reset()
 	var names_b: Array = []
 	for i in 10:

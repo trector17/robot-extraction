@@ -1,0 +1,312 @@
+class_name VendorLogic
+extends RefCounted
+## Rules for Vendor Row (pure logic, no nodes) so they can be tested
+## without the 3D storefronts: part prices, the daily rotating stock, the
+## Scrap Exchange, Rust Ramen and the daily contract board.
+## Tuning lives in data/hub/vendors.json.
+##
+## Persistent state lives in HubState.flags:
+##   "vendor_stock": {"date": "YYYY-MM-DD", "bought": {part_id: n}}
+##   "contracts":    {"date": d, "offers": [ids], "active": {id: baseline}, "claimed": [ids]}
+
+const DATA_PATH := "res://data/hub/vendors.json"
+
+static var _data: Dictionary = {}
+
+
+static func data() -> Dictionary:
+	if _data.is_empty():
+		var f := FileAccess.open(DATA_PATH, FileAccess.READ)
+		if f == null:
+			push_error("VendorLogic: cannot open %s" % DATA_PATH)
+			return {}
+		var d: Variant = JSON.parse_string(f.get_as_text())
+		if typeof(d) == TYPE_DICTIONARY:
+			_data = d
+		else:
+			push_error("VendorLogic: %s is not valid JSON" % DATA_PATH)
+	return _data
+
+
+static func today() -> String:
+	return Time.get_date_string_from_system()
+
+
+static func _seed_for(date: String, salt: String) -> int:
+	return hash(date + "|" + salt)
+
+
+# ------------------------------------------------------------ parts broker
+## Credits paid for one copy of a part (0 for junk / unknown).
+static func sell_price(id: String) -> int:
+	if PartDB.get_part(id).is_empty() or PartDB.is_junk(id):
+		return 0
+	var prices: Dictionary = data().get("tier_sell_price", {})
+	return int(prices.get(PartDB.tier_name(id), 0))
+
+
+static func buy_price(id: String) -> int:
+	return int(round(sell_price(id) * float(data().get("buy_markup", 2.5))))
+
+
+## Copies in the stash that are not bolted onto the current loadout.
+static func free_count(id: String) -> int:
+	return maxi(0, GameState.owned(id) - GameState.count_in_loadout(GameState.loadout, id))
+
+
+## "" if one copy can be sold, otherwise the reason it cannot.
+static func sell_block_reason(id: String) -> String:
+	if PartDB.get_part(id).is_empty():
+		return "Unknown part"
+	if PartDB.is_junk(id):
+		return "Junk: worthless"
+	if GameState.owned(id) <= 0:
+		return "Not owned"
+	if free_count(id) <= 0:
+		return "Equipped"
+	return ""
+
+
+static func sell_part(id: String) -> bool:
+	if sell_block_reason(id) != "":
+		return false
+	var price := sell_price(id)
+	# Stash holds part instances (Robot Builder): sell a spare, never a fitted one.
+	for inst in GameState.instances_of(id):
+		if not GameState.is_equipped(String(inst["uid"])):
+			GameState.remove_part(String(inst["uid"]))
+			break
+	GameState.save_game()
+	HubState.change("credits", price, "sell_part")
+	HubState.bump_stat("parts_sold")
+	return true
+
+
+## Stash part ids worth listing on the SELL tab, sorted by tier then name.
+static func stash_ids() -> Array[String]:
+	var out: Array[String] = []
+	for inst in GameState.inventory:  # part instances; list each id once
+		var id := String(inst["id"])
+		if not out.has(id) and not PartDB.get_part(id).is_empty():
+			out.append(id)
+	out.sort_custom(func(a: String, b: String) -> bool:
+		var ta := int(PartDB.get_part(a).get("tier", 0))
+		var tb := int(PartDB.get_part(b).get("tier", 0))
+		return ta > tb if ta != tb else PartDB.part_name(a) < PartDB.part_name(b))
+	return out
+
+
+## Today's six stock entries: [{id, price, qty}] (qty = starting quantity).
+## Deterministic for a given date string.
+static func daily_stock(date: String = "") -> Array:
+	if date == "":
+		date = today()
+	var pool: Array[String] = []
+	for id in PartDB.parts:
+		if not PartDB.is_junk(String(id)) and sell_price(String(id)) > 0:
+			pool.append(String(id))
+	pool.sort()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = _seed_for(date, "stock")
+	# Fisher-Yates with the seeded rng so the result is stable per date.
+	for i in range(pool.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var tmp := pool[i]
+		pool[i] = pool[j]
+		pool[j] = tmp
+	var n := mini(int(data().get("daily_stock_size", 6)), pool.size())
+	var qtys: Dictionary = data().get("daily_stock_qty", {})
+	var out: Array = []
+	for i in n:
+		var id := pool[i]
+		out.append({"id": id, "price": buy_price(id), "qty": int(qtys.get(PartDB.tier_name(id), 1))})
+	return out
+
+
+static func _stock_state(date: String) -> Dictionary:
+	var st: Dictionary = HubState.flags.get("vendor_stock", {})
+	if String(st.get("date", "")) != date:
+		st = {"date": date, "bought": {}}
+		HubState.flags["vendor_stock"] = st
+	return st
+
+
+static func stock_left(id: String, date: String = "") -> int:
+	if date == "":
+		date = today()
+	for e in daily_stock(date):
+		if String(e["id"]) == id:
+			var bought: Dictionary = _stock_state(date)["bought"]
+			return maxi(0, int(e["qty"]) - int(bought.get(id, 0)))
+	return 0
+
+
+## "" if one copy can be bought today, otherwise why not.
+static func buy_block_reason(id: String, date: String = "") -> String:
+	if stock_left(id, date) <= 0:
+		return "Sold out"
+	if not HubState.can_afford("credits", buy_price(id)):
+		return "Not enough Credits"
+	return ""
+
+
+static func buy_part(id: String, date: String = "") -> bool:
+	if date == "":
+		date = today()
+	if buy_block_reason(id, date) != "":
+		return false
+	if not HubState.change("credits", -buy_price(id), "buy_part"):
+		return false
+	var bought: Dictionary = _stock_state(date)["bought"]
+	bought[id] = int(bought.get(id, 0)) + 1
+	GameState.add_part(id)
+	GameState.save_game()
+	HubState.bump_stat("parts_bought")
+	HubState.save_game()
+	return true
+
+
+# ----------------------------------------------------------- scrap exchange
+static func scrap_rate() -> int:
+	return int(data().get("scrap_to_credits", 2))
+
+
+static func scrap_buy_rate() -> int:
+	return int(data().get("credits_per_scrap", 4))
+
+
+## Sells Scrap for Credits. Returns Credits received (0 if not enough Scrap).
+static func sell_scrap(amount: int) -> int:
+	if amount <= 0 or GameState.scrap < amount:
+		return 0
+	var got := amount * scrap_rate()
+	HubState.change("scrap", -amount, "scrap_exchange")
+	HubState.change("credits", got, "scrap_exchange")
+	HubState.bump_stat("scrap_exchanged", amount)
+	return got
+
+
+## Buys Scrap with Credits. Returns Scrap received (0 if not affordable).
+static func buy_scrap(amount: int) -> int:
+	var cost := amount * scrap_buy_rate()
+	if amount <= 0 or not HubState.can_afford("credits", cost):
+		return 0
+	HubState.change("credits", -cost, "scrap_exchange")
+	HubState.change("scrap", amount, "scrap_exchange")
+	return amount
+
+
+# --------------------------------------------------------------- ramen
+static func ramen_price() -> int:
+	return int(data().get("ramen_price", 12))
+
+
+## Returns a funny line, or "" if the pilot cannot pay.
+static func buy_ramen() -> String:
+	if not HubState.change("credits", -ramen_price(), "ramen"):
+		return ""
+	HubState.bump_stat("ramen_bowls")
+	var lines: Array = data().get("ramen_lines", ["Slurp."])
+	var n := int(HubState.stats.get("ramen_bowls", 1))
+	return String(lines[(n * 7 + hash(today())) % lines.size()])
+
+
+# ------------------------------------------------------------- contracts
+static func contract_def(cid: String) -> Dictionary:
+	for c in data().get("contract_pool", []):
+		if String(c["id"]) == cid:
+			return c
+	return {}
+
+
+## Current value of the counter a contract watches.
+static func counter(stat: String) -> int:
+	match stat:
+		"extracts": return GameState.extracts
+		"runs": return GameState.runs
+		"scrap": return GameState.scrap
+	return int(HubState.stats.get(stat, 0))
+
+
+## Today's 3 contract ids (deterministic per date, no duplicates).
+static func daily_contract_ids(date: String) -> Array[String]:
+	var ids: Array[String] = []
+	for c in data().get("contract_pool", []):
+		ids.append(String(c["id"]))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = _seed_for(date, "contracts")
+	for i in range(ids.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var tmp := ids[i]
+		ids[i] = ids[j]
+		ids[j] = tmp
+	return ids.slice(0, mini(int(data().get("contracts_per_day", 3)), ids.size()))
+
+
+## The contracts state for date, re-rolled when the day changes.
+static func contracts_state(date: String = "") -> Dictionary:
+	if date == "":
+		date = today()
+	var st: Dictionary = HubState.flags.get("contracts", {})
+	if String(st.get("date", "")) != date:
+		var offers: Array = []
+		for cid in daily_contract_ids(date):
+			offers.append(cid)
+		st = {"date": date, "offers": offers, "active": {}, "claimed": []}
+		HubState.flags["contracts"] = st
+		HubState.save_game()
+	return st
+
+
+## "offered" | "active" | "ready" | "claimed" | "" (not on today's board).
+static func contract_status(cid: String, date: String = "") -> String:
+	var st := contracts_state(date)
+	if not (st["offers"] as Array).has(cid):
+		return ""
+	if (st["claimed"] as Array).has(cid):
+		return "claimed"
+	if not (st["active"] as Dictionary).has(cid):
+		return "offered"
+	return "ready" if contract_progress(cid, date) >= int(contract_def(cid).get("target", 1)) else "active"
+
+
+static func contract_progress(cid: String, date: String = "") -> int:
+	var st := contracts_state(date)
+	var active: Dictionary = st["active"]
+	if not active.has(cid):
+		return 0
+	var def := contract_def(cid)
+	var p := counter(String(def.get("stat", ""))) - int(active[cid])
+	return clampi(p, 0, int(def.get("target", 1)))
+
+
+static func accept_contract(cid: String, date: String = "") -> bool:
+	if contract_status(cid, date) != "offered":
+		return false
+	var st := contracts_state(date)
+	(st["active"] as Dictionary)[cid] = counter(String(contract_def(cid).get("stat", "")))
+	HubState.save_game()
+	return true
+
+
+## Pays out a finished contract. Returns true if paid.
+static func claim_contract(cid: String, date: String = "") -> bool:
+	if contract_status(cid, date) != "ready":
+		return false
+	var st := contracts_state(date)
+	(st["claimed"] as Array).append(cid)
+	var def := contract_def(cid)
+	if int(def.get("credits", 0)) > 0:
+		HubState.change("credits", int(def["credits"]), "contract")
+	if int(def.get("fame", 0)) > 0:
+		HubState.change("fame", int(def["fame"]), "contract")
+	HubState.bump_stat("contracts_done")
+	HubState.save_game()
+	return true
+
+
+static func reward_text(def: Dictionary) -> String:
+	var s := HubUI.money(int(def.get("credits", 0)), "credits")
+	if int(def.get("fame", 0)) > 0:
+		s += " + " + HubUI.money(int(def["fame"]), "fame")
+	return s

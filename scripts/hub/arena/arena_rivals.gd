@@ -1,0 +1,173 @@
+class_name ArenaRivals
+extends RefCounted
+## Rival pilots for the Ranked Ring and the exhibition card: generated
+## deterministically from a pool seed (names, looks, builds from PartDB that
+## pass the build budgets), plus weight classes and Elo math.
+
+const POOL_SIZE := 15
+const START_ELO := 1000
+const ELO_K := 32.0
+const CLASSES: Array[String] = ["Light", "Middle", "Heavy"]
+const LIGHT_MAX := 60.0
+const MIDDLE_MAX := 90.0
+
+const FIRST: Array[String] = [
+	"Rust", "Volt", "Grim", "Hex", "Iron", "Neon", "Slag", "Torque", "Brass", "Cinder",
+	"Echo", "Fuse", "Gear", "Jolt", "Kilo", "Lumen", "Mag", "Nova", "Onyx", "Piston",
+	"Quill", "Rivet", "Spark", "Tank", "Ultra", "Vex", "Weld", "Zinc",
+]
+const LAST: Array[String] = [
+	"jaw", " Widow", "fang", " Baron", "maw", " Saint", "back", " Mother", "grinder", " Kid",
+	"bite", " Queen", "crash", " Duke", "tooth", " Ghost", "hammer", " Viper", "wreck", " Monk",
+]
+const TEAMS: Array[String] = [
+	"Scrapline Irregulars", "Dockside Wreckers", "Neon Foundry", "Old Smelter Crew",
+	"Gutter Kings", "Tin Saints", "Slag Pit Union", "Northgate Rollers",
+]
+
+
+static func weight_of(lo: Dictionary) -> float:
+	return float(GameState.compute_stats(lo).get("weight", 0.0))
+
+
+static func weight_class(lo: Dictionary) -> String:
+	var w := weight_of(lo)
+	if w <= LIGHT_MAX:
+		return "Light"
+	if w <= MIDDLE_MAX:
+		return "Middle"
+	return "Heavy"
+
+
+## Part ids for a slot type ("chassis", "legs", "weapon", "core"), sorted.
+static func ids_for(slot_type: String) -> Array[String]:
+	var out: Array[String] = []
+	for id in PartDB.parts:
+		if String(PartDB.parts[id].get("slot", "")) == slot_type:
+			out.append(String(id))
+	out.sort()
+	return out
+
+
+static func build_ok(lo: Dictionary) -> bool:
+	var st := GameState.compute_stats(lo)
+	if (st["errors"] as Array).size() > 0:
+		return false
+	return float(st["weight"]) <= float(st["capacity"]) * 1.2
+
+
+## Random legal build in the wanted weight class ("" = any class).
+static func random_build(rng: RandomNumberGenerator, cls: String = "") -> Dictionary:
+	var chassis := ids_for("chassis")
+	var legs := ids_for("legs")
+	var weapons := ids_for("weapon")
+	var cores := ids_for("core")
+	var fallback := {}
+	for attempt in 400:
+		var lo := {
+			"chassis": chassis[rng.randi_range(0, chassis.size() - 1)],
+			"legs": legs[rng.randi_range(0, legs.size() - 1)],
+			"weapon_l": weapons[rng.randi_range(0, weapons.size() - 1)],
+			"weapon_r": weapons[rng.randi_range(0, weapons.size() - 1)] if rng.randf() > 0.12 else "",
+			"core": cores[rng.randi_range(0, cores.size() - 1)],
+		}
+		if not build_ok(lo):
+			continue
+		if fallback.is_empty():
+			fallback = lo
+		if cls == "" or weight_class(lo) == cls:
+			return lo
+	return fallback if not fallback.is_empty() else PartDB.starter_loadout.duplicate()
+
+
+static func build_rating(lo: Dictionary) -> int:
+	return int(GameState.compute_stats(lo).get("rating", 0))
+
+
+## The rival pool: an Array of Dictionaries
+## {id, name, team, look, loadout, cls, elo, wins, losses}. Five per class.
+static func generate_pool(seed_value: int) -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var pool: Array = []
+	var used := {}
+	for i in POOL_SIZE:
+		var cls: String = CLASSES[i % CLASSES.size()]
+		var lo := random_build(rng, cls)
+		var nm := ""
+		for tries in 20:
+			nm = FIRST[rng.randi_range(0, FIRST.size() - 1)] + LAST[rng.randi_range(0, LAST.size() - 1)]
+			if not used.has(nm):
+				break
+		used[nm] = true
+		var elo := 900 + build_rating(lo) * 22 + rng.randi_range(-70, 70)
+		var fights := rng.randi_range(4, 30)
+		var win_p := clampf(0.5 + (elo - START_ELO) / 600.0, 0.15, 0.85)
+		var wins := 0
+		for k in fights:
+			if rng.randf() < win_p:
+				wins += 1
+		pool.append({
+			"id": "r%d" % i,
+			"name": nm,
+			"team": TEAMS[rng.randi_range(0, TEAMS.size() - 1)],
+			"look": rng.randi_range(1, 1 << 30),
+			"loadout": lo,
+			"cls": weight_class(lo),
+			"elo": elo,
+			"wins": wins,
+			"losses": fights - wins,
+		})
+	return pool
+
+
+## Chance that a beats b.
+static func expected(elo_a: float, elo_b: float) -> float:
+	return 1.0 / (1.0 + pow(10.0, (elo_b - elo_a) / 400.0))
+
+
+## New ratings after a fight. score_a: 1 win, 0 loss.
+static func elo_update(elo_a: int, elo_b: int, score_a: float) -> Array[int]:
+	var ea := expected(elo_a, elo_b)
+	var da := int(round(ELO_K * (score_a - ea)))
+	return [elo_a + da, elo_b - da]
+
+
+## Picks an opponent index in the player's weight class with an Elo close to
+## theirs (one of the three closest, varied by salt). Falls back to any class.
+static func pick_opponent(pool: Array, cls: String, elo: int, salt: int, exclude_loadout: Dictionary = {}) -> int:
+	var cands: Array = []
+	for i in pool.size():
+		var r: Dictionary = pool[i]
+		if String(r["cls"]) == cls and not same_build(r["loadout"], exclude_loadout):
+			cands.append(i)
+	if cands.is_empty():
+		for i in pool.size():
+			cands.append(i)
+	cands.sort_custom(func(x: int, y: int) -> bool:
+		var dx: int = absi(int(pool[x]["elo"]) - elo)
+		var dy: int = absi(int(pool[y]["elo"]) - elo)
+		return dx < dy if dx != dy else x < y)
+	var n := mini(3, cands.size())
+	return int(cands[posmod(salt, n)])
+
+
+static func same_build(a: Dictionary, b: Dictionary) -> bool:
+	if a.is_empty() or b.is_empty():
+		return false
+	for slot in PartDB.SLOTS:
+		if String(a.get(slot, "")) != String(b.get(slot, "")):
+			return false
+	return true
+
+
+## "Light Frame / Scout Wheels / Scrap Rifle + Buzz Saw / Battery Core"
+static func build_summary(lo: Dictionary) -> String:
+	var weps: Array[String] = []
+	for slot in ["weapon_l", "weapon_r"]:
+		if String(lo.get(slot, "")) != "":
+			weps.append(PartDB.part_name(String(lo[slot])))
+	return "%s / %s / %s / %s" % [
+		PartDB.part_name(String(lo.get("chassis", ""))), PartDB.part_name(String(lo.get("legs", ""))),
+		" + ".join(weps) if weps.size() > 0 else "unarmed", PartDB.part_name(String(lo.get("core", ""))),
+	]

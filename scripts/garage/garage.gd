@@ -245,6 +245,11 @@ func _build_center() -> Control:
 	junk_button.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	junk_button.pressed.connect(func() -> void: GameState.deploy(true))
 	side.add_child(junk_button)
+	var unplug := Style.button("Unplug: back to your Base", 13)  # Overworld hub
+	unplug.tooltip_text = "Take off the headset and walk the hub (casino, arena, vendors)."
+	unplug.clip_text = true
+	unplug.pressed.connect(func() -> void: GameState.request_scene("hub"))
+	side.add_child(unplug)
 	reset_button = Style.button("Reset save", 12)
 	reset_button.tooltip_text = "Start over as a new pilot (click twice)."
 	reset_button.clip_text = true

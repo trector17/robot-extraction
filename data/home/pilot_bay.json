@@ -1,0 +1,19 @@
+{
+  "_readme": "Public Pilot Bay tuning (scripts/hub/modules/pilot_bay.gd, scripts/home/bay/). crate_fee: Credits the crate counter clerk charges per crate tier (she uses her own cracking tools). counter_max_tier: highest crate tier the counter opens; higher tiers need your own tools at a home Workbench. pods: public link pods. busy_pods: how many are taken by NPC pilots at any time. pod_swap_seconds: how often an NPC pilot logs out and another logs in. announce_seconds: gap between loudspeaker lines.",
+  "crate_fee": {"1": 25, "2": 60, "3": 140},
+  "counter_max_tier": 3,
+  "pods": 8,
+  "busy_pods": 4,
+  "pod_swap_seconds": 35,
+  "announce_seconds": 26,
+  "announcements": [
+    "Pod four, your sync window is open. Pod four.",
+    "Reminder: the public frame fits tier one and two parts only.",
+    "Crate counter is open. Bring your locked crates, we bring the tools.",
+    "Will the owner of the rusty biped in frame one please collect your bolts.",
+    "Level five pilots: home lots are on sale at the HOME PIPE kiosk.",
+    "Keep the walkway clear. Sweeper unit in operation.",
+    "Link pods are first come, first served. No saving seats.",
+    "Overhead crane moving. Mind the yellow lines."
+  ]
+}

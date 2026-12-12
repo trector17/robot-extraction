@@ -372,6 +372,15 @@ func _blips(full: bool) -> Array:
 		var p: Variant = _node_xz(n)
 		if p != null and not bool(_prop(n, "carried", false)) and (full or pp.distance_to(p) <= CRATE_RANGE):
 			out.append({"pos": p, "kind": "crate"})
+	# Treasure (loot thread): mapped dig sites always, locked rooms nearby.
+	for n in _group("dig_sites"):
+		var p: Variant = _node_xz(n)
+		if p != null and bool(_prop(n, "map_item", "") != "") and not bool(_prop(n, "is_dug", false)):
+			out.append({"pos": p, "kind": "dig", "col": Loot.tier_color(int(_prop(n, "tier", 2)))})
+	for n in _group("locked_rooms"):
+		var p: Variant = _node_xz(n)
+		if p != null and not bool(_prop(n, "is_open", false)) and (full or pp.distance_to(p) <= CRATE_RANGE):
+			out.append({"pos": p, "kind": "room", "col": Loot.tier_color(int(_prop(n, "tier", 1)))})
 	for n in _group("wrecks"):
 		var p: Variant = _node_xz(n)
 		if p == null or n == me:
@@ -427,6 +436,19 @@ func _draw_blip(c: CanvasItem, at: Vector2, b: Dictionary, s: float) -> void:
 			c.draw_rect(Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), C_SEARCHED if b.get("searched", false) else C_CONTAINER)
 		"pickup":
 			c.draw_circle(at, 2.0 * s, C_PICKUP)
+		"dig":
+			var r := 4.0 * s
+			var col: Color = b.get("col", Color.RED)
+			c.draw_line(at + Vector2(-r, -r), at + Vector2(r, r), Color(0, 0, 0, 0.8), 4.0)
+			c.draw_line(at + Vector2(-r, r), at + Vector2(r, -r), Color(0, 0, 0, 0.8), 4.0)
+			c.draw_line(at + Vector2(-r, -r), at + Vector2(r, r), col, 2.2)
+			c.draw_line(at + Vector2(-r, r), at + Vector2(r, -r), col, 2.2)
+		"room":
+			var r := 3.6 * s
+			var col: Color = b.get("col", Color.WHITE)
+			c.draw_rect(Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), Color(0, 0, 0, 0.7))
+			c.draw_rect(Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), col, false, 2.0)
+			c.draw_circle(at + Vector2(0, -r * 0.2), r * 0.35, col)
 		"crate":
 			var r := 3.4 * s
 			c.draw_rect(Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), Color(0, 0, 0, 0.7))
@@ -644,9 +666,9 @@ func _draw_full(c: Control) -> void:
 	_text(c, Vector2(x, y + 12), "LEGEND", 15, C_CYAN)
 	y += 26.0
 	var rows := [["enemy", "Rogue bot (scanner)"], ["rival", "Rival pilot"], ["wreck", "Wreck with salvage"],
-		["container", "Container"], ["pickup", "Loose part"]]
+		["container", "Container"], ["pickup", "Loose part"], ["room", "Locked room (key)"], ["dig", "Dig site (treasure map)"]]
 	for row in rows:
-		_draw_blip(c, Vector2(x + 8, y + 7), {"kind": row[0], "searched": false}, 1.1)
+		_draw_blip(c, Vector2(x + 8, y + 7), {"kind": row[0], "searched": false, "col": Color(1.0, 0.55, 0.1)}, 1.1)
 		_text(c, Vector2(x + 22, y + 12), row[1], 13, Color(0.9, 0.95, 0.95))
 		y += 20.0
 	_draw_extract(c, Vector2(x + 8, y + 7), {"state": "open"}, 0.8)

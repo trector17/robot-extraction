@@ -539,7 +539,12 @@
    "capacity": 66,
    "cargo": 10,
    "desc": "A roll cage with ambitions.",
-   "fab_cost": 55
+   "fab_cost": 55,
+   "style": "crate",
+   "mods": {
+    "scanner_pct": 15,
+    "armor_pct": -5
+   }
   },
   {
    "id": "relay_frame",
@@ -555,7 +560,12 @@
    "cargo": 9,
    "desc": "Antenna-laced courier frame. Picks up three radio stations.",
    "fab_cost": 105,
-   "fab_research": "signal_relays"
+   "fab_research": "signal_relays",
+   "style": "spine",
+   "mods": {
+    "scanner_pct": 20,
+    "armor_pct": -6
+   }
   },
   {
    "id": "slag_bulwark",
@@ -576,7 +586,12 @@
    ],
    "desc": "Plate cast from furnace runoff. Ugly, thick, honest.",
    "fab_cost": 160,
-   "fab_research": "furnace_ordnance"
+   "fab_research": "furnace_ordnance",
+   "style": "bulwark",
+   "mods": {
+    "armor_pct": 12,
+    "speed_pct": -5
+   }
   },
   {
    "id": "vanguard_shell",
@@ -590,7 +605,12 @@
    "health": 260,
    "capacity": 120,
    "cargo": 12,
-   "desc": "Pre-collapse escort shell. Light, tough and unreasonably comfortable."
+   "desc": "Pre-collapse escort shell. Light, tough and unreasonably comfortable.",
+   "style": "wedge",
+   "mods": {
+    "damage_pct": 6,
+    "spread_pct": 10
+   }
   },
   {
    "id": "wardens_aegis",
@@ -611,7 +631,12 @@
    ],
    "loot_weight": 0,
    "boss_drop": "vault_warden",
-   "desc": "The Vault Warden's carapace. The dents are its service record."
+   "desc": "The Vault Warden's carapace. The dents are its service record.",
+   "style": "monolith",
+   "mods": {
+    "armor_pct": 18,
+    "speed_pct": -8
+   }
   },
   {
    "id": "tin_can_reactor",

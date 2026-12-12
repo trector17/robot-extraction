@@ -94,10 +94,14 @@ func _run() -> void:
 				_camera(Vector3(0, 3.0, 5.2), Vector3(0, 0.6, -1.3))
 			else:
 				_camera(Vector3(0, 3.6, 7.5), Vector3(0, 0.5, -1.6))
+		"treasure":
+			_stage()
+			_treasure(args.has("open"))
+			_camera(Vector3(0, 3.0, 7.2), Vector3(0, 0.4, -0.8))
 		"crates":
 			_stage()
 			_crates()
-			_camera(Vector3(0, 3.0, 8.6), Vector3(0, 1.0, 0))
+			_camera(Vector3(0, 3.2, 9.8), Vector3(0, 1.0, 0))
 		"pickups":
 			_stage()
 			# One part per rarity tier (0 Junk .. 5 Mystic), weapons first, then
@@ -329,11 +333,37 @@ func _containers(open: bool) -> void:
 		root.add_child(label)
 
 
+## Locked-room strongroom chests for room tiers 1-5, plus buried caches.
+func _treasure(open: bool) -> void:
+	var gs := GDScript.new()
+	gs.source_code = "extends Node3D\nvar cap_override := 1\n"
+	gs.reload()
+	for t in range(1, 6):
+		var holder := Node3D.new()
+		holder.set_script(gs)
+		holder.set("cap_override", t)
+		add_child(holder)
+		holder.position = Vector3((t - 3) * 1.9, 0, 0)
+		holder.rotation.y = 0.3
+		var v := Node3D.new()
+		holder.add_child(v)
+		var built := ContainerModels.build(v, "strongroom_chest", Vector3(1.3, 0.9, 0.8), Color(0.35, 0.36, 0.38), 50 + t)
+		if open and t % 2 == 0 and built["lid"]:
+			(built["lid"] as Node3D).rotation = built["lid_open"]
+	for i in 2:
+		var v2 := Node3D.new()
+		add_child(v2)
+		v2.position = Vector3(-1.5 + i * 3.0, 0, -2.4)
+		var b2 := ContainerModels.build(v2, "buried_cache", Vector3(0.7, 0.45, 0.6), Color(0.3, 0.34, 0.2), 77 + i)
+		if i == 1 and b2["lid"]:
+			(b2["lid"] as Node3D).rotation = b2["lid_open"]
+
+
 func _crates() -> void:
-	for t in range(1, 5):
+	for t in range(1, 6):
 		var c := LockedCrate.create(t)
 		add_child(c)
-		c.position = Vector3((t - 2.5) * 2.7, 0, 0)
+		c.position = Vector3((t - 3) * 2.5, 0, 0)
 		c.rotation.y = 0.3
 
 
@@ -351,6 +381,18 @@ func _deploy_scene() -> void:
 			w.hour = float(_arg("hour", "15"))
 		if args.has("weather"):
 			w.force(_arg("weather", "clear"))
+	if args.has("bldg"):
+		# Frame building N from outside its front wall, HUD hidden.
+		var bs := get_tree().get_nodes_in_group("buildings")
+		if not bs.is_empty():
+			var b: Node3D = bs[int(_arg("bldg", "0")) % bs.size()]
+			var dist := float(_arg("dist", "16"))
+			var side := float(_arg("side", "0.45"))
+			var tr := b.global_transform
+			_camera(tr * Vector3(dist * side, 4.5, dist), tr * Vector3(0, 3.0, 0))
+			for n in get_tree().root.find_children("*", "CanvasLayer", true, false):
+				(n as CanvasLayer).visible = false
+			return
 	var p: Node3D = d.get("player")
 	if p:
 		# Chase view from behind the player (the drone camera position).

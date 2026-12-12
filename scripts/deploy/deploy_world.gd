@@ -59,6 +59,7 @@ var _gate_warn_cooldown: float = 0.0
 var _gate_hold_armed: bool = false   # Interact was freshly pressed at the gate
 var crate_pings: int = 0          # Red Yard crate pings this run
 var spare_tags_used: int = 0      # spare Recall Tags spent on the last death
+var treasure: Dictionary = {}     # {rooms, dig_sites} from TreasureSpawner
 
 
 func _ready() -> void:
@@ -403,6 +404,22 @@ func add_alert(amount: float, reason: String = "") -> void:
 		director.add_alert(amount, reason)
 
 
+## LootInteract.give_drops calls this for each item taken. A treasure map
+## for this map marks its dig site straight away.
+func on_item_found(item_id: String) -> void:
+	var it := Loot.item_info(item_id)
+	if String(it.get("type", "")) != "treasure_map" or String(it.get("map", "")) != map_id:
+		return
+	var mapped := get_tree().get_nodes_in_group(DigSite.GROUP).filter(func(n: Node) -> bool: return (n as DigSite).is_mapped() and not (n as DigSite).is_dug).size()
+	if mapped >= int(Digging.config().get("max_mapped_sites", 3)):
+		log_msg("%s: too many open dig sites already. Dig one up, or bring the map next run." % Loot.item_name(item_id))
+		return
+	var s := TreasureSpawner.spawn_mapped_site(self, world_info, map_id, item_id, rng)
+	if s:
+		(treasure.get_or_add("dig_sites", []) as Array).append(s)
+		log_msg("%s: a dig site is marked on your map (M). You'll need a digging arm." % Loot.item_name(item_id))
+
+
 ## Called by the Loot module (LootInteract) through call_group("yard", ...)
 ## when a container is searched. noise is 0..1 from data/loot.json (a bag
 ## is ~0.05, a safe 0.4). Rogue bots within the noise radius come to look,
@@ -512,6 +529,8 @@ func _spawn_loot() -> void:
 			if crate:
 				add_child(crate)
 				crate.global_position = c["pos"]
+	# Locked rooms and buried treasure (loot thread, scripts/loot/treasure_spawner.gd).
+	treasure = TreasureSpawner.spawn(self, world_info, map_id, rng)
 
 
 func _pick_crate_tier(weights: Dictionary) -> int:

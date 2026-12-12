@@ -18,6 +18,9 @@
   "stack": {
     "valuable": 5,
     "component": 1,
+    "collectible": 3,
+    "key": 5,
+    "treasure_map": 1,
     "default": 3
   }
 }

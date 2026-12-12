@@ -39,6 +39,8 @@ static func build(v: Node3D, kind: String, size: Vector3, color: Color, seed: in
 		"courier_case": _courier_case(v, size, color, rng, out)
 		"red_cache": _military_cache(v, size, color, rng, out)
 		"slag_cart": _slag_cart(v, size, color, rng, out)
+		"strongroom_chest": _strongroom_chest(v, size, color, rng, out)
+		"buried_cache": _buried_cache(v, size, color, rng, out)
 		_: _generic(v, size, color, rng, out)
 	return out
 
@@ -495,3 +497,116 @@ static func _generic(v: Node3D, s: Vector3, c: Color, rng: RandomNumberGenerator
 		for sz in [-1, 1]:
 			RobotBuilder.add_plate(v, Vector3(0.07, h + 0.01, 0.07), Vector3(sx * s.x * 0.48, h * 0.5, sz * s.z * 0.48), c.darkened(0.4), "none")
 	_wear(v, s, c, rng, 3, s.z * 0.5 + 0.006)
+
+
+static func _room_tier(v: Node3D) -> int:
+	# Locked-room chests carry the room tier (1-5) in their container's
+	# cap_override; the visual node is already parented when build() runs.
+	var p := v.get_parent()
+	if p and "cap_override" in p:
+		return clampi(int(p.get("cap_override")), 1, 5)
+	return 2
+
+
+static func _strongroom_chest(v: Node3D, s: Vector3, c: Color, rng: RandomNumberGenerator, out: Dictionary) -> void:
+	# Armoured vault chest: banded body on skids, bevelled lid on a piano
+	# hinge, corner caps, ring handles, a big lock plate whose keyhole ring
+	# glows in the room's rarity colour, and riches inside.
+	var tier := _room_tier(v)
+	var tc := Loot.tier_color(tier)
+	var body_c := c.darkened(0.25).lerp(tc.darkened(0.55), 0.35)
+	var hb := s.y * 0.66
+	var fz := s.z * 0.5
+	for sx in [-0.36, 0.36]:   # skids
+		RobotBuilder.add_plate(v, Vector3(0.1, 0.06, s.z * 0.95), Vector3(sx * s.x, 0.03, 0), DARK, "none")
+	RobotBuilder.add_plate(v, Vector3(s.x, hb - 0.06, s.z), Vector3(0, 0.06 + (hb - 0.06) * 0.5, 0), body_c, "none", Vector3.ZERO, 0.03)
+	for bx in [-0.3, 0.0, 0.3]:   # wrap-around bands
+		RobotBuilder.add_plate(v, Vector3(0.07, hb - 0.04, s.z + 0.03), Vector3(bx * s.x, 0.06 + (hb - 0.06) * 0.5, 0), STEEL.darkened(0.35), "none")
+		_rivets(v, Vector3(bx * s.x, 0.14, fz + 0.02), Vector3(bx * s.x, hb - 0.06, fz + 0.02), 4)
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			RobotBuilder.add_plate(v, Vector3(0.12, hb + 0.02, 0.12), Vector3(sx * (s.x * 0.5 - 0.04), (hb + 0.02) * 0.5, sz * (fz - 0.04)), DARK, "none", Vector3.ZERO, 0.02)
+		# ring handle on each end
+		RobotBuilder.add_plate(v, Vector3(0.03, 0.12, 0.2), Vector3(sx * (s.x * 0.5 + 0.015), hb * 0.6, 0), STEEL.darkened(0.2), "none")
+		RobotBuilder.add_torus(v, 0.055, 0.075, Vector3(sx * (s.x * 0.5 + 0.04), hb * 0.48, 0), Vector3(0, 0, PI / 2), STEEL)
+	# Lock plate + glowing keyhole ring + tier pips.
+	RobotBuilder.add_plate(v, Vector3(0.3, 0.3, 0.04), Vector3(0, hb * 0.62, fz + 0.03), BRASS.darkened(0.15), "none", Vector3.ZERO, 0.015)
+	RobotBuilder.add_torus(v, 0.055, 0.075, Vector3(0, hb * 0.62, fz + 0.055), Vector3(PI / 2, 0, 0), tc, true)
+	RobotBuilder.add_plate(v, Vector3(0.025, 0.06, 0.01), Vector3(0, hb * 0.6, fz + 0.055), DARK, "none")
+	out["blinkers"].append(RobotBuilder.add_glow(v, Vector3(0.012, 0.012, 0.01), Vector3(0, hb * 0.64, fz + 0.056), tc, 3.0))
+	for i in tier:
+		RobotBuilder.add_glow(v, Vector3(0.04, 0.02, 0.01), Vector3((i - (tier - 1) * 0.5) * 0.06, hb * 0.62 - 0.12, fz + 0.055), tc, 2.2)
+	# Lid on a piano hinge at the back.
+	var lid := RobotBuilder._joint(v, "lid", Vector3(0, hb, -fz))
+	var lh := s.y - hb
+	RobotBuilder.add_plate(lid, Vector3(s.x + 0.04, lh * 0.55, s.z + 0.04), Vector3(0, lh * 0.275, fz), body_c.lightened(0.06), "none", Vector3.ZERO, 0.03)
+	RobotBuilder.add_plate(lid, Vector3(s.x - 0.04, lh * 0.45, s.z * 0.8), Vector3(0, lh * 0.55 + lh * 0.2, fz), body_c.lightened(0.1), "none", Vector3.ZERO, 0.08)
+	for bx in [-0.3, 0.0, 0.3]:
+		RobotBuilder.add_plate(lid, Vector3(0.07, lh * 0.95, s.z * 0.84 + 0.05), Vector3(bx * s.x, lh * 0.5, fz), STEEL.darkened(0.35), "none", Vector3.ZERO, 0.02)
+	RobotBuilder.add_plate(lid, Vector3(0.16, 0.12, 0.04), Vector3(0, 0.0, s.z + 0.03), BRASS.darkened(0.15), "none")   # hasp
+	if tier >= 3:   # premium: glowing seam between lid and body
+		RobotBuilder.add_glow(lid, Vector3(s.x - 0.1, 0.015, 0.015), Vector3(0, 0.01, s.z + 0.022), tc, 2.4)
+		var lt := OmniLight3D.new()
+		lt.light_color = tc
+		lt.light_energy = 0.6 + 0.3 * (tier - 3)
+		lt.omni_range = 2.5 + tier * 0.4
+		lt.position = Vector3(0, s.y + 0.4, 0.4)
+		v.add_child(lt)
+	_hinge(v, Vector3(0, hb + 0.01, -fz - 0.02), s.x * 0.9)
+	out["lid"] = lid
+	# Riches inside, seen once the lid swings up.
+	for k in 4:
+		RobotBuilder.add_plate(v, Vector3(0.18, 0.07, 0.09), Vector3(-0.3 + k * 0.2, hb - 0.08, -0.08 + (k % 2) * 0.14), Color(1.0, 0.78, 0.3), "none", Vector3(0, rng.randf_range(-0.4, 0.4), 0), 0.01)
+	RobotBuilder.add_sphere(v, 0.07, Vector3(0.12, hb - 0.04, 0.1), tc, true)
+	_stencil(v, "STRONGROOM", Vector3(0, hb * 0.24, fz + 0.035), 0.0, 0.0011, PAPER)
+	_wear(v, s, body_c, rng, 3, fz + 0.02)
+
+
+static func _buried_cache(v: Node3D, s: Vector3, c: Color, rng: RandomNumberGenerator, out: Dictionary) -> void:
+	# A dug-up ammo can sitting tilted in a fresh crater: churned dirt ring,
+	# clods, a torn tarp corner and a few spilled coins.
+	var dirt := Color(0.26, 0.18, 0.11)
+	for k in 16:   # crater rim: overlapping matte lumps of churned earth
+		var a := TAU * k / 16.0 + rng.randf() * 0.3
+		var r := maxf(s.x, s.z) * rng.randf_range(0.62, 0.9)
+		var m := RobotBuilder.add_sphere(v, rng.randf_range(0.12, 0.18), Vector3(cos(a) * r, 0.0, sin(a) * r), dirt.darkened(rng.randf() * 0.3))
+		m.scale = Vector3(rng.randf_range(1.0, 1.6), rng.randf_range(0.4, 0.75), rng.randf_range(0.8, 1.3))
+		m.rotation.y = a
+		var dm := m.material_override as StandardMaterial3D
+		if dm:
+			dm = dm.duplicate()
+			dm.roughness = 1.0
+			dm.metallic = 0.0
+			dm.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+			m.material_override = dm
+		m.set_meta("paint_role", "none")
+	var pit := RobotBuilder.add_cylinder(v, maxf(s.x, s.z) * 0.7, 0.02, Vector3(0, 0.005, 0), Vector3.ZERO, Color(0.18, 0.12, 0.07))
+	pit.set_meta("paint_role", "none")
+	for k in 6:   # loose clods
+		var a2 := rng.randf() * TAU
+		var r2 := maxf(s.x, s.z) * rng.randf_range(0.9, 1.3)
+		RobotBuilder.add_plate(v, Vector3.ONE * rng.randf_range(0.06, 0.12), Vector3(cos(a2) * r2, 0.03, sin(a2) * r2), dirt, "none", Vector3(rng.randf(), rng.randf(), rng.randf()))
+	# The can, tilted and half sunk.
+	var can := Node3D.new()
+	can.name = "Can"
+	can.position = Vector3(0, s.y * 0.15, 0)
+	can.rotation = Vector3(0.18, rng.randf_range(-0.5, 0.5), -0.14)
+	v.add_child(can)
+	var olive := Color(0.3, 0.34, 0.2)
+	var ch := s.y * 0.75
+	RobotBuilder.add_plate(can, Vector3(s.x * 0.8, ch, s.z * 0.55), Vector3(0, ch * 0.5, 0), olive, "none", Vector3.ZERO, 0.02)
+	for bx in [-0.3, 0.3]:
+		RobotBuilder.add_plate(can, Vector3(0.03, ch * 0.9, s.z * 0.57), Vector3(bx * s.x, ch * 0.5, 0), olive.darkened(0.3), "none")
+	var lid := RobotBuilder._joint(can, "lid", Vector3(0, ch, -s.z * 0.275))
+	RobotBuilder.add_plate(lid, Vector3(s.x * 0.84, 0.05, s.z * 0.6), Vector3(0, 0.025, s.z * 0.275), olive.lightened(0.05), "none", Vector3.ZERO, 0.01)
+	_handle(lid, Vector3(0, 0.05, s.z * 0.275), s.x * 0.35)
+	_latch(can, Vector3(s.x * 0.36, ch - 0.06, 0), STEEL.darkened(0.3))
+	out["lid"] = lid
+	_stencil(can, "AMMO", Vector3(0, ch * 0.55, s.z * 0.28), 0.0, 0.0011, Color(0.85, 0.78, 0.4))
+	# Mud caked on the lower half and a tarp corner snagged on it.
+	RobotBuilder.add_plate(can, Vector3(s.x * 0.82, ch * 0.35, s.z * 0.57), Vector3(0, ch * 0.17, 0), dirt.lightened(0.05), "none", Vector3.ZERO, 0.02)
+	RobotBuilder.add_plate(v, Vector3(0.4, 0.02, 0.35), Vector3(-s.x * 0.45, 0.06, s.z * 0.3), Color(0.22, 0.32, 0.38), "none", Vector3(0.3, 0.6, 0.2))
+	for k in 5:   # spilled coins
+		var a3 := rng.randf() * TAU
+		RobotBuilder.add_cylinder(v, 0.035, 0.008, Vector3(cos(a3) * 0.35, 0.02 + k * 0.004, sin(a3) * 0.35), Vector3(rng.randf() * 0.3, 0, 0), Color(1.0, 0.78, 0.3))
+	out["blinkers"].append(RobotBuilder.add_glow(v, Vector3(0.03, 0.03, 0.03), Vector3(0.2, 0.05, 0.25), Color(1.0, 0.82, 0.35), 2.0))

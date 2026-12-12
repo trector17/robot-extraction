@@ -20,6 +20,7 @@ const LOOT_SCRIPT := "res://scripts/loot/loot.gd"
 
 const TYPE_LABELS := {
 	"chassis": "Chassis",
+	"head": "Head",
 	"legs": "Locomotion",
 	"weapon": "Weapon",
 	"core": "Core",

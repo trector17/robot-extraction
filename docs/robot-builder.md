@@ -6,7 +6,8 @@ This is the spec for everything in the garage: part slots, budgets, unique part 
 
 | Slot | Takes | Count | Notes |
 |---|---|---|---|
-| `chassis` | chassis | 1 | Health, weight capacity, cargo, size class. Destroyed = robot dies. |
+| `chassis` | chassis | 1 | Health, weight capacity, cargo, size class. Each body has a `style` (silhouette) and stat `mods` (tradeoffs). Destroyed = robot dies. |
+| `head` | head | 1 | Optional. Each head has a `style` and `mods` (armor, aim, scanner range...). Empty = stock optics with no bonus. Has its own hitbox: a destroyed head means +50% spread and half scanner range. |
 | `legs` | legs | 1 | Speed. Types: wheels, treads, legs, hover, spider, quad, jets. Destroyed = 35% speed. |
 | `weapon_l`, `weapon_r` | weapon | 2 | Any mix of ranged and melee. Optional, but at least one is required. |
 | `core` | core | 1 | Power output and cooling. Destroyed = robot dies. Mounted on the back. |
@@ -54,6 +55,38 @@ Equip 3 parts of one family (chips count) to activate its bonus.
 89 player parts: 39 weapons, 15 AI chips, 13 locomotion, 12 cores, 10 chassis, across tiers Junk to Relic. Weapons cover rifles, chainguns, shotguns, railguns, cannons, rocket and missile pods, flamers, plasma, tesla, lasers and beam cutters, plus blades, cleavers, saws, chainsaws, drills, hammers, maces, fists, piston rams, claws and shock prods. Each has its own placeholder model.
 
 Combat reads only `kind`, `dmg_type`, `damage`, `fire_rate`, `range`, `heat`, `spread`. Fields such as `special` (burn, splash, chain, pierce, emp), `splash_radius` and `chain` are written for the Mechanics thread to implement later.
+
+## 5b. Body and head variety (Tyler, 2026-12-12)
+
+Every body and head looks different and trades one strength for a weakness. New mod keys: `armor_pct` (incoming damage, capped at 30%), `spread_pct` (weapon spread; negative is tighter), `scanner_pct` (minimap scanner range). Data: `data/builder/40_heads.json`. Looks: `scripts/robot/robot_styles.gd`.
+
+| Body style | Example | Strength | Drawback |
+|---|---|---|---|
+| frame | Light Frame, Stilt Rig | speed or sensors | thin armor |
+| boxy | Brawler Hull | armor | slower |
+| bulwark | Siege Body, Bastion Hull | big armor | much slower |
+| wedge | Wasp Frame, Razorback Wedge | speed, aim or damage | thin armor |
+| dome | Turtle Dome | heavy armor | worse aim, slower |
+| barrel | Ore Drum, Kiln Hull | cooling, cargo | slower or thinner |
+| crate | Tinker Crate Hull | cargo | runs hot |
+| spine | Conductor Frame | damage | runs hot |
+| monolith | The Hollow Monolith | armor, sensors | slow |
+
+| Head | Strength | Drawback |
+|---|---|---|
+| Scrap Visor | tighter aim | shorter scanner |
+| Bucket Helm | armor | much shorter scanner |
+| Lookout Dome | +60% scanner | fragile, less armor |
+| Marksman Eye | -30% spread | shorter scanner |
+| Brawler Jaw | +8% damage | +20% spread |
+| Periscope Mast | scanner, aim | less armor |
+| Kiln Crest | cooling | shorter scanner |
+| Arc Antenna Array | damage, scanner | runs hot |
+| Compound Eye Cluster | aim, scanner | less armor |
+| Bastion Cupola | armor, scanner | slower |
+| Oracle Halo | huge scanner, aim, damage | runs hot |
+
+The garage tooltip lists each part's strengths (green) and drawbacks (red) and how armor, spread and scanner range change for the build. The stat tiles show build Armor, Spread and Scanner.
 
 ## 6. Workshop (Scrap costs for now; add Credits when the economy lands)
 

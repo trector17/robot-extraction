@@ -18,6 +18,7 @@ extends RefCounted
 ##   search_speed, loot_noise         LootInteract
 ##   extract_time, gate_scan          DeployWorld._ready
 ##   scanner_range                    Minimap._scanner_mult
+##   ability_cooldown                 CoreAbility.full_cooldown (abilities: hook point, no perk uses it yet)
 ##   wear                             GameState.apply_wear
 
 ## Keys shown as flat numbers instead of percentages in perk text.

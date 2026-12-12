@@ -291,6 +291,7 @@ func _build() -> void:
 	add_child(boot_label)
 	_place(boot_label, Control.PRESET_CENTER, Vector2(-400, -110))
 	add_child(GadgetBeltWidget.create(player))  # gadgets: belt widget (scripts/gadgets/belt_widget.gd)
+	add_child(AbilityWidget.create(player))  # abilities: core ability widget (scripts/abilities/ability_widget.gd)
 
 	var settings := get_node_or_null("/root/Settings")
 	if settings:

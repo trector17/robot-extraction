@@ -422,6 +422,7 @@ func _think(dt: float) -> void:
 			"search": _think_search(dt)
 			_: _think_patrol(dt)
 	_think_steering()
+	AbilityAI.think(body, dt)  # abilities: elites and the boss use core abilities
 
 
 func _perceive(dt: float) -> void:

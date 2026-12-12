@@ -131,6 +131,11 @@ static func short_name(e: Dictionary, max_chars: int) -> String:
 	var n := display_name(e)
 	if n.length() <= max_chars:
 		return n
+	# "Poster: Rust Rising" -> "Rust Rising"; "Rustfield: Torn Survey Map" -> "Torn Survey Map"
+	if n.contains(": "):
+		n = n.get_slice(": ", 1)
+		if n.length() <= max_chars:
+			return n
 	var words := n.split(" ")
 	if words.size() > 1 and words[0].length() <= max_chars:
 		return words[0]

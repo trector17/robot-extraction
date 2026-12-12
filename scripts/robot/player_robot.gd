@@ -567,6 +567,14 @@ func _handle_interact(delta: float) -> void:
 		strip_progress = 0.0
 		return
 	var next_id := String(wreck_node.salvage[0]["id"])
+	# With a HUD: E opens the loot window (wreck parts beside the cargo bag).
+	var loot_hud := LootInteract.loot_hud(self)
+	if loot_hud != null:
+		strip_progress = 0.0
+		prompt_text = "[E] Loot %s (%d part%s)" % [wreck_node.display_name, wreck_node.salvage.size(), "" if wreck_node.salvage.size() == 1 else "s"]
+		if Input.is_action_just_pressed("interact") and can_act():
+			loot_hud.call("open_loot", wreck_node)
+		return
 	if not can_stow_part(next_id):
 		prompt_text = "No room for %s (%s). Extract, or drop something [Tab]." % [PartDB.part_name(next_id), cargo_cells_text()]
 		strip_progress = 0.0

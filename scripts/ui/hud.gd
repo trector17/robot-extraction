@@ -307,7 +307,7 @@ func _apply_settings() -> void:
 	var alpha := float(settings.get_value("hud_opacity"))
 	_hud_alpha = alpha
 	for c in get_children():
-		if c is Control and c.material == null and c != reticle and c != inventory_screen:
+		if c is Control and c.material == null and c != reticle and c != inventory_screen and c != loot_screen:
 			(c as Control).modulate.a = alpha
 	var hint := get_node_or_null("ControlsHint")
 	if hint:
@@ -316,6 +316,8 @@ func _apply_settings() -> void:
 
 # ------------------------------------------------------------ inventory
 func _unhandled_input(event: InputEvent) -> void:
+	if loot_screen != null:
+		return
 	if inventory_screen == null and player != null and event.is_action_pressed("inventory"):
 		open_inventory()
 		get_viewport().set_input_as_handled()
@@ -338,6 +340,36 @@ func open_inventory() -> bool:
 	if DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	return true
+
+
+## Loot window (scripts/inventory/loot_screen.gd): a searched container or a
+## wreck beside the cargo bag. Open while not null.
+var loot_screen: LootScreen = null
+
+
+func open_loot(source: Node3D) -> bool:
+	if loot_screen != null or inventory_screen != null or player == null or player.dead or _run_over():
+		return false
+	loot_screen = LootScreen.new().setup(player, source)
+	loot_screen.closed.connect(close_loot)
+	add_child(loot_screen)
+	player.controls_enabled = false
+	player.release_all_weapons()
+	if DisplayServer.get_name() != "headless":
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	return true
+
+
+func close_loot() -> void:
+	if loot_screen == null:
+		return
+	var s := loot_screen
+	loot_screen = null
+	s.queue_free()
+	if player != null and not player.dead and not _run_over():
+		player.controls_enabled = true
+		if DisplayServer.get_name() != "headless":
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
 func close_inventory() -> void:

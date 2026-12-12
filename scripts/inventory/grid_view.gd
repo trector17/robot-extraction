@@ -195,7 +195,7 @@ func _draw() -> void:
 			continue
 		_draw_tile(entries.get(key, {}), key, bag.rect_of(key), font, 1.0)
 	# Held item preview (from this grid or another one)
-	var held := held_entry if not held_entry.is_empty() else entries.get(held_key, {})
+	var held: Dictionary = held_entry if not held_entry.is_empty() else entries.get(held_key, {})
 	if not held.is_empty() and in_grid(hover_cell):
 		var o := held_origin()
 		var d := GridBag.dims(held_size, held_rot)
@@ -261,8 +261,14 @@ func _draw_tile(e: Dictionary, key: String, cells: Rect2i, font: Font, alpha: fl
 	draw_rect(r, Color(border, alpha), false, bw)
 	# Name (top-left) with a shadow so it reads over the art.
 	var fs := clampi(int(cell_px * 0.15), 11, 17)
-	var max_chars := maxi(4, int(r.size.x / (fs * 0.56)))
-	var title := InvItems.short_name(e, max_chars)
+	var title := InvItems.display_name(e)
+	var room := r.size.x - 10
+	# Shrink the font a little before shortening the name.
+	var fs_min := maxi(11, fs - 4)
+	while fs > fs_min and font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > room:
+		fs -= 1
+	if font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > room:
+		title = InvItems.short_name(e, maxi(4, int(room / (fs * 0.55))))
 	var tp := r.position + Vector2(5, fs + 2)
 	draw_string(font, tp + Vector2(1, 1), title, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 8, fs, Color(0, 0, 0, 0.85 * alpha))
 	draw_string(font, tp, title, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 8, fs, Color(Style.TEXT, alpha))

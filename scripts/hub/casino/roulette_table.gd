@@ -141,24 +141,36 @@ func setup(p_hub: Hub, p_casino: Node, p_logic: CasinoRoulette = null) -> void:
 
 # =============================================================== building
 func _build_table() -> void:
-	# Body (collision) and gold apron.
-	Hub.solid_box(self, Vector3(5.0, FELT_Y - 0.04, 2.5), Vector3(0.05, (FELT_Y - 0.04) / 2, 0), WOOD)
-	RobotBuilder.add_box(self, Vector3(5.06, 0.05, 2.56), Vector3(0.05, FELT_Y - 0.06, 0), GOLD)
-	RobotBuilder.add_box(self, Vector3(4.86, 0.03, 2.36), Vector3(0.05, FELT_Y - 0.015, 0), FELT)
-	# Padded rail around the felt.
-	var rail := Color(0.22, 0.08, 0.05)
-	RobotBuilder.add_box(self, Vector3(5.0, 0.07, 0.14), Vector3(0.05, FELT_Y + 0.02, 1.2), rail)
-	RobotBuilder.add_box(self, Vector3(5.0, 0.07, 0.14), Vector3(0.05, FELT_Y + 0.02, -1.2), rail)
-	RobotBuilder.add_box(self, Vector3(0.14, 0.07, 2.5), Vector3(2.48, FELT_Y + 0.02, 0), rail)
-	RobotBuilder.add_box(self, Vector3(0.14, 0.07, 2.5), Vector3(-2.38, FELT_Y + 0.02, 0), rail)
-	# Legs / plinth shadow line.
-	RobotBuilder.add_box(self, Vector3(4.6, 0.06, 2.2), Vector3(0.05, 0.03, 0), WOOD.darkened(0.5))
+	# Body (collision) in lacquered wood, a brass band and an amber under-glow.
+	var body := Hub.solid_box(self, Vector3(5.0, FELT_Y - 0.04, 2.5), Vector3(0.05, (FELT_Y - 0.04) / 2, 0), WOOD)
+	for c in body.get_children():
+		if c is MeshInstance3D:
+			(c as MeshInstance3D).material_override = CasinoArt.wood(WOOD)
+	var trim := CasinoArt.wood(WOOD.darkened(0.3))
+	CasinoArt.bbox(self, Vector3(5.08, 0.05, 2.58), Vector3(0.05, FELT_Y - 0.06, 0), trim, 0.015)
+	CasinoArt.add(self, CasinoArt.sweep(CasinoArt.rrect_path(Vector3(0.05, FELT_Y - 0.085, 0), Vector2(5.1, 2.6), 0.03, 2), 0.016, 0.014, true, 6), CasinoArt.brass())
+	CasinoArt.add(self, CasinoArt.sweep(CasinoArt.rrect_path(Vector3(0.05, 0.12, 0), Vector2(4.9, 2.4), 0.03, 2), 0.012, 0.012, true, 6), CasinoArt.glow(Color(1.0, 0.55, 0.2), 2.5))
+	var felt := CasinoArt.bbox(self, Vector3(4.86, 0.03, 2.36), Vector3(0.05, FELT_Y - 0.015, 0), CasinoArt.felt(FELT), 0.004)
+	felt.name = "Felt"
+	# Padded leather rail with stitching, on a lacquered wood cap.
+	CasinoArt.add(self, CasinoArt.sweep(CasinoArt.rrect_path(Vector3(0.05, FELT_Y - 0.005, 0), Vector2(4.88, 2.38), 0.1, 5), 0.2, 0.05, true, 8, 4.0, 0.8), trim)
+	CasinoArt.add(self, CasinoArt.sweep(CasinoArt.rrect_path(Vector3(0.05, FELT_Y + 0.035, 0), Vector2(4.86, 2.36), 0.12, 6), 0.16, 0.07, true, 14, 8.0, 0.25), CasinoArt.leather_stitched(Color(0.24, 0.07, 0.05)))
+	# Plinth, and raised panels with brass beading along the long sides.
+	CasinoArt.bbox(self, Vector3(4.6, 0.06, 2.2), Vector3(0.05, 0.03, 0), CasinoArt.plastic(Color(0.05, 0.04, 0.04), 0.4), 0.01)
+	var panel := CasinoArt.wood(WOOD.lightened(0.12))
+	for sz in [-1.0, 1.0]:
+		for k in 4:
+			var px := 0.05 - 1.8 + k * 1.2
+			CasinoArt.bbox(self, Vector3(1.0, 0.5, 0.03), Vector3(px, 0.46, sz * 1.255), panel, 0.015)
+			CasinoArt.bbox(self, Vector3(0.9, 0.008, 0.008), Vector3(px, 0.25, sz * 1.272), CasinoArt.brass(), 0.002)
+			CasinoArt.bbox(self, Vector3(0.9, 0.008, 0.008), Vector3(px, 0.67, sz * 1.272), CasinoArt.brass(), 0.002)
 	# Stools on the player side.
 	for sx in [-0.95, 0.5, 1.85]:
-		RobotBuilder.add_cylinder(self, 0.05, 0.7, Vector3(sx, 0.35, 1.75), Vector3.ZERO, GOLD)
-		RobotBuilder.add_cylinder(self, 0.24, 0.08, Vector3(sx, 0.72, 1.75), Vector3.ZERO, Color(0.6, 0.05, 0.1))
-	# Croupier's chip bank: a tray with coloured columns.
-	RobotBuilder.add_box(self, Vector3(0.62, 0.03, 0.2), Vector3(-0.55, FELT_Y + 0.015, -0.98), Color(0.12, 0.08, 0.05))
+		CasinoArt.stool(self, Vector3(sx, 0, 1.75), 0.72, Color(0.55, 0.05, 0.09), 0.24)
+	# Croupier's chip bank: a lacquered tray with brass dividers.
+	CasinoArt.bbox(self, Vector3(0.66, 0.03, 0.22), Vector3(-0.55, FELT_Y + 0.015, -0.98), trim, 0.008)
+	for k in 6:
+		CasinoArt.bbox(self, Vector3(0.006, 0.03, 0.2), Vector3(-0.85 + k * 0.12, FELT_Y + 0.035, -0.98), CasinoArt.brass(), 0.002)
 	for k in 5:
 		var d: int = DENOMS[k]
 		var st := Node3D.new()
@@ -173,9 +185,7 @@ func _build_table() -> void:
 
 func _add_cell(type: String, arg: int, pos: Vector3, size: Vector2, color: Color, text: String, text_color: Color = Color.WHITE, font: int = 64) -> void:
 	var key := bet_key(type, arg)
-	var mesh := RobotBuilder.add_box(self, Vector3(size.x - 0.012, 0.006, size.y - 0.012), Vector3(pos.x, FELT_Y + 0.004, pos.z), color)
-	(mesh.material_override as StandardMaterial3D).roughness = 0.95
-	(mesh.material_override as StandardMaterial3D).metallic = 0.0
+	var mesh := CasinoArt.bbox(self, Vector3(size.x - 0.012, 0.006, size.y - 0.012), Vector3(pos.x, FELT_Y + 0.004, pos.z), CasinoArt.felt(color), 0.0015)
 	if text != "":
 		var l := HubFX.text(self, Vector3(pos.x, FELT_Y + 0.0085, pos.z), text, text_color, font, 0.0011)
 		l.rotation = Vector3(-PI / 2, 0, 0)
@@ -203,7 +213,7 @@ func _build_layout() -> void:
 	var x_start := X_GRID0 - CELL_W
 	var z_top := Z_ROW0 - 2 * CELL_D - CELL_D / 2
 	var z_bot := Z_EVEN + OUT_D / 2
-	RobotBuilder.add_box(self, Vector3(x_end - x_start + 0.012, 0.004, z_bot - z_top + 0.012), Vector3((x_end + x_start) / 2, FELT_Y + 0.002, (z_top + z_bot) / 2), LINE)
+	CasinoArt.bbox(self, Vector3(x_end - x_start + 0.012, 0.004, z_bot - z_top + 0.012), Vector3((x_end + x_start) / 2, FELT_Y + 0.002, (z_top + z_bot) / 2), CasinoArt.felt(LINE), 0.001)
 	# Zero spans the three rows.
 	_add_cell("straight", 0, Vector3(X_GRID0 - CELL_W / 2, 0, Z_ROW0 - CELL_D), Vector2(CELL_W, CELL_D * 3), pocket_color(0), "0", Color.WHITE, 90)
 	for n in range(1, 37):
@@ -238,94 +248,117 @@ func _build_wheel() -> void:
 	_wheel_root = Node3D.new()
 	_wheel_root.position = WHEEL_POS
 	add_child(_wheel_root)
-	# Bowl: wooden base, flat ball track ring, raised outer wall and gold rim.
-	RobotBuilder.add_cylinder(_wheel_root, 0.7, 0.11, Vector3(0, 0.055, 0), Vector3.ZERO, Color(0.3, 0.16, 0.06))
-	_ring(_wheel_root, 0.49, 0.63, 0.152, 0.16, Color(0.6, 0.45, 0.25))
-	_ring(_wheel_root, 0.6, 0.74, 0.17, 0.62, Color(0.34, 0.18, 0.07))
-	_ring(_wheel_root, 0.69, 0.75, 0.205, 0.5, GOLD)
-	# Deflectors (diamonds) on the ball track.
+	# Bowl: one turned wooden piece (outer wall, rim, sloped ball track) with
+	# a brass rim, a polished track and chrome diamond deflectors.
+	var bowl := CasinoArt.lathe(PackedVector2Array([
+		Vector2(0.0, 0.0), Vector2(0.72, 0.0), Vector2(0.75, 0.02), Vector2(0.76, 0.05), Vector2(0.76, 0.18),
+		Vector2(0.75, 0.205), Vector2(0.7, 0.212), Vector2(0.665, 0.2), Vector2(0.64, 0.17), Vector2(0.625, 0.16)]), 64, "rw_bowl")
+	CasinoArt.add(_wheel_root, bowl, CasinoArt.wood(Color(0.32, 0.16, 0.06)))
+	CasinoArt.add(_wheel_root, CasinoArt.torus_mesh(0.745, 0.768, 64, 8), CasinoArt.brass(), Vector3(0, 0.2, 0))
+	CasinoArt.add(_wheel_root, CasinoArt.torus_mesh(0.755, 0.772, 64, 6), CasinoArt.brass(0.6), Vector3(0, 0.03, 0))
+	var track := CasinoArt.lathe(PackedVector2Array([Vector2(0.627, 0.16), Vector2(0.56, 0.151), Vector2(0.49, 0.147), Vector2(0.49, 0.118)]), 64, "rw_track")
+	CasinoArt.add(_wheel_root, track, CasinoArt.plastic(Color(0.74, 0.58, 0.38), 0.22))
+	var diamond := CasinoArt.lathe(PackedVector2Array([Vector2(0, 0), Vector2(0.018, 0.006), Vector2(0, 0.013)]), 4, "rw_diamond")
 	for k in 8:
 		var a := k * TAU / 8.0 + 0.2
-		var dfl := RobotBuilder.add_box(_wheel_root, Vector3(0.022, 0.016, 0.045), Vector3(sin(a) * 0.53, 0.158, -cos(a) * 0.53), GOLD)
-		dfl.rotation.y = -a
+		var dfl := CasinoArt.add(_wheel_root, diamond, CasinoArt.chrome(), Vector3(sin(a) * 0.53, 0.149, -cos(a) * 0.53))
+		dfl.rotation.y = -a + (PI / 4 if k % 2 == 0 else 0.0)
+		dfl.scale = Vector3(0.7, 1.0, 1.6) if k % 2 == 0 else Vector3(1.0, 1.0, 1.0)
 
 	_rotor = Node3D.new()
 	_rotor.position = Vector3.ZERO
 	_wheel_root.add_child(_rotor)
-	RobotBuilder.add_cylinder(_rotor, 0.5, 0.02, Vector3(0, 0.115, 0), Vector3.ZERO, Color(0.22, 0.12, 0.05))
+	CasinoArt.add(_rotor, CasinoArt.cyl_mesh(0.488, 0.488, 0.02, 48), CasinoArt.wood(Color(0.2, 0.1, 0.04)), Vector3(0, 0.115, 0))
+	# Number band and pocket floors as coloured sector rings (one mesh per
+	# colour), chrome frets between pockets and chrome separator rings.
 	var step := TAU / 37.0
+	for colname in ["red", "black", "green"]:
+		var idx: Array[int] = []
+		for i in 37:
+			if CasinoRoulette.color_of(CasinoRoulette.WHEEL[i]) == colname:
+				idx.append(i)
+		var col := pocket_color(CasinoRoulette.WHEEL[idx[0]])
+		CasinoArt.add(_rotor, _sector_mesh(idx, 0.418, 0.488, 0.134, 0.14), CasinoArt.plastic(col, 0.22))
+		CasinoArt.add(_rotor, _sector_mesh(idx, 0.338, 0.414, 0.12, 0.127), CasinoArt.plastic(col.darkened(0.25), 0.35))
+	var fret_mesh := MeshKit.bevel_box(Vector3(0.005, 0.022, 0.082), 0.002)
 	for i in 37:
 		var n: int = CasinoRoulette.WHEEL[i]
 		var a := i * step
-		var col := pocket_color(n)
-		# Number band
-		var band := RobotBuilder.add_box(_rotor, Vector3(0.074, 0.006, 0.075), Vector3(sin(a) * R_NUMBERS, 0.138, -cos(a) * R_NUMBERS), col)
-		band.rotation.y = -a
 		var l := Label3D.new()
 		l.text = str(n)
 		l.font_size = 40
 		l.pixel_size = 0.0011
 		l.outline_size = 0
 		l.modulate = Color(1, 0.97, 0.88)
-		l.position = Vector3(sin(a) * R_NUMBERS, 0.1425, -cos(a) * R_NUMBERS)
+		l.position = Vector3(sin(a) * R_NUMBERS, 0.1415, -cos(a) * R_NUMBERS)
 		l.rotation = Vector3(-PI / 2, -a, 0)
 		_rotor.add_child(l)
-		# Pocket floor
-		var pk := RobotBuilder.add_box(_rotor, Vector3(0.06, 0.004, 0.085), Vector3(sin(a) * R_POCKET, 0.127, -cos(a) * R_POCKET), col.darkened(0.15))
-		pk.rotation.y = -a
-		# Fret between pockets
 		var fa := a + step / 2
-		var fret := RobotBuilder.add_box(_rotor, Vector3(0.006, 0.026, 0.09), Vector3(sin(fa) * R_POCKET, 0.135, -cos(fa) * R_POCKET), Color(0.85, 0.8, 0.7))
+		var fret := CasinoArt.add(_rotor, fret_mesh, CasinoArt.chrome(), Vector3(sin(fa) * R_POCKET, 0.137, -cos(fa) * R_POCKET))
 		fret.rotation.y = -fa
-	# Inner cone and turret with cross arms.
-	RobotBuilder.add_cone(_rotor, 0.32, 0.12, 0.08, Vector3(0, 0.16, 0), Vector3.ZERO, Color(0.45, 0.28, 0.1))
-	RobotBuilder.add_cylinder(_rotor, 0.04, 0.16, Vector3(0, 0.25, 0), Vector3.ZERO, GOLD)
-	RobotBuilder.add_sphere(_rotor, 0.035, Vector3(0, 0.34, 0), GOLD)
+	CasinoArt.add(_rotor, CasinoArt.torus_mesh(0.411, 0.42, 64, 6), CasinoArt.chrome(), Vector3(0, 0.141, 0), Vector3.ZERO, Vector3(1, 0.7, 1))
+	CasinoArt.add(_rotor, CasinoArt.torus_mesh(0.484, 0.494, 64, 6), CasinoArt.brass(), Vector3(0, 0.141, 0), Vector3.ZERO, Vector3(1, 0.6, 1))
+	# Cone in lacquered wood with brass rings; chrome turret and cross arms.
+	var cone := CasinoArt.lathe(PackedVector2Array([Vector2(0.342, 0.12), Vector2(0.338, 0.135), Vector2(0.3, 0.143), Vector2(0.13, 0.198), Vector2(0.07, 0.21), Vector2(0.0, 0.212)]), 48, "rw_cone")
+	CasinoArt.add(_rotor, cone, CasinoArt.wood(Color(0.42, 0.24, 0.09), true, 4.0))
+	CasinoArt.add(_rotor, CasinoArt.torus_mesh(0.33, 0.345, 48, 6), CasinoArt.brass(), Vector3(0, 0.138, 0), Vector3.ZERO, Vector3(1, 0.6, 1))
+	CasinoArt.add(_rotor, CasinoArt.torus_mesh(0.125, 0.14, 40, 6), CasinoArt.brass(), Vector3(0, 0.199, 0), Vector3.ZERO, Vector3(1, 0.6, 1))
+	var turret := CasinoArt.lathe(PackedVector2Array([
+		Vector2(0.0, 0.205), Vector2(0.06, 0.205), Vector2(0.06, 0.215), Vector2(0.045, 0.228), Vector2(0.022, 0.236),
+		Vector2(0.018, 0.27), Vector2(0.03, 0.278), Vector2(0.03, 0.302), Vector2(0.016, 0.31), Vector2(0.012, 0.34),
+		Vector2(0.022, 0.352), Vector2(0.018, 0.366), Vector2(0.0, 0.372)]), 24, "rw_turret")
+	CasinoArt.add(_rotor, turret, CasinoArt.chrome())
+	var knob_mesh := CasinoArt.lathe(PackedVector2Array([Vector2(0, -0.02), Vector2(0.012, -0.016), Vector2(0.02, 0.0), Vector2(0.014, 0.016), Vector2(0, 0.022)]), 16, "rw_knob")
 	for k in 2:
-		var arm := RobotBuilder.add_box(_rotor, Vector3(0.36, 0.022, 0.022), Vector3(0, 0.29, 0), GOLD)
-		arm.rotation.y = k * PI / 2
+		var arm := CasinoArt.add(_rotor, CasinoArt.cyl_mesh(0.009, 0.009, 0.34, 12), CasinoArt.chrome(), Vector3(0, 0.29, 0), Vector3(0, k * PI / 2, PI / 2))
+		arm.name = "Arm"
 		for sgn in [-1.0, 1.0]:
-			var knob := RobotBuilder.add_sphere(_rotor, 0.022, Vector3(cos(k * PI / 2) * 0.18 * sgn, 0.29, -sin(k * PI / 2) * 0.18 * sgn), GOLD)
+			var knob := CasinoArt.add(_rotor, knob_mesh, CasinoArt.chrome(), Vector3(cos(k * PI / 2) * 0.18 * sgn, 0.29, -sin(k * PI / 2) * 0.18 * sgn), Vector3(0, -k * PI / 2, PI / 2 * sgn))
 			knob.name = "Knob"
 
 	_ball = MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = BALL_R
-	sm.height = BALL_R * 2
-	sm.radial_segments = 12
-	sm.rings = 6
-	_ball.mesh = sm
+	_ball.mesh = CasinoArt.sphere_mesh(BALL_R, 20)
 	var bm := StandardMaterial3D.new()
 	bm.albedo_color = Color(0.97, 0.96, 0.92)
-	bm.roughness = 0.2
+	bm.roughness = 0.08
+	bm.metallic_specular = 1.0
+	bm.clearcoat_enabled = true
+	bm.clearcoat = 1.0
+	bm.clearcoat_roughness = 0.02
 	bm.emission_enabled = true
 	bm.emission = Color(1, 1, 0.95)
-	bm.emission_energy_multiplier = 0.35
+	bm.emission_energy_multiplier = 0.2
 	_ball.material_override = bm
 	_wheel_root.add_child(_ball)
 	_ball_rest_index = 0
 	_place_ball_in_pocket(_ball_rest_index)
 
 
-## A flat ring (flattened torus) around the wheel axis.
-func _ring(parent: Node3D, r_in: float, r_out: float, y: float, flat: float, color: Color) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = r_in
-	tm.outer_radius = r_out
-	tm.rings = 48
-	tm.ring_segments = 10
-	mi.mesh = tm
-	mi.material_override = RobotBuilder.make_mat(color)
-	mi.position = Vector3(0, y, 0)
-	mi.scale = Vector3(1, flat, 1)
-	parent.add_child(mi)
-	return mi
+## Annulus sectors for the given pocket indices (same angle convention as
+## the ball: x = sin, z = -cos), top at y1 with sides down to y0.
+static func _sector_mesh(indices: Array[int], r_in: float, r_out: float, y0: float, y1: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var step := TAU / 37.0
+	var z := Vector2.ZERO
+	for i in indices:
+		for k in 3:
+			var a0 := (i - 0.5) * step + step * k / 3.0
+			var a1 := a0 + step / 3.0
+			var p := func(a: float, r: float, y: float) -> Vector3: return Vector3(sin(a) * r, y, -cos(a) * r)
+			var up := Vector3.UP
+			CasinoArt._tri_n(st, p.call(a0, r_in, y1), p.call(a0, r_out, y1), p.call(a1, r_out, y1), up, up, up, z, z, z)
+			CasinoArt._tri_n(st, p.call(a0, r_in, y1), p.call(a1, r_out, y1), p.call(a1, r_in, y1), up, up, up, z, z, z)
+			var out := Vector3(sin((a0 + a1) / 2), 0, -cos((a0 + a1) / 2))
+			CasinoArt._tri_n(st, p.call(a0, r_out, y0), p.call(a1, r_out, y0), p.call(a1, r_out, y1), out, out, out, z, z, z)
+			CasinoArt._tri_n(st, p.call(a0, r_out, y0), p.call(a1, r_out, y1), p.call(a0, r_out, y1), out, out, out, z, z, z)
+	return st.commit()
 
 
 func _build_rack_and_plaques() -> void:
 	# Chip rack in front of the player's seat.
-	RobotBuilder.add_box(self, Vector3(0.7, 0.025, 0.16), Vector3(0.5, FELT_Y + 0.0125, 0.86), Color(0.12, 0.07, 0.04))
+	CasinoArt.bbox(self, Vector3(0.7, 0.025, 0.16), Vector3(0.5, FELT_Y + 0.0125, 0.86), CasinoArt.wood(WOOD.darkened(0.3)), 0.008)
+	CasinoArt.bbox(self, Vector3(0.71, 0.006, 0.006), Vector3(0.5, FELT_Y + 0.004, 0.94), CasinoArt.brass(), 0.002)
 	for k in DENOMS.size():
 		var d: int = DENOMS[k]
 		var p := Vector3(0.24 + k * 0.13, FELT_Y + 0.025, 0.86)
@@ -353,7 +386,8 @@ func _build_rack_and_plaques() -> void:
 
 
 func _plaque(text: String, p: Vector3, tip: String, cb: Callable) -> void:
-	var m := RobotBuilder.add_box(self, Vector3(0.32, 0.02, 0.12), p + Vector3(0, 0.01, 0), Color(0.55, 0.42, 0.15))
+	CasinoArt.bbox(self, Vector3(0.335, 0.012, 0.135), p + Vector3(0, 0.006, 0), CasinoArt.wood(WOOD.darkened(0.3)), 0.004)
+	var m := CasinoArt.bbox(self, Vector3(0.32, 0.02, 0.12), p + Vector3(0, 0.01, 0), CasinoArt.brass(0.7), 0.005)
 	var l := HubFX.text(self, p + Vector3(0, 0.0215, 0), text, Color(0.1, 0.06, 0.02), 50, 0.0011)
 	l.outline_size = 0
 	l.rotation = Vector3(-PI / 2, 0, 0)
@@ -362,12 +396,13 @@ func _plaque(text: String, p: Vector3, tip: String, cb: Callable) -> void:
 
 
 func _build_displays() -> void:
-	# Small countdown display on a stand at the far edge of the table.
+	# Small countdown display on a chrome stand at the far edge of the table.
 	var dp := Vector3(1.3, FELT_Y, -1.0)
-	RobotBuilder.add_cylinder(self, 0.02, 0.18, dp + Vector3(0, 0.09, 0), Vector3.ZERO, GOLD)
-	var screen := RobotBuilder.add_box(self, Vector3(0.62, 0.26, 0.03), dp + Vector3(0, 0.3, 0), Color(0.03, 0.03, 0.05))
+	CasinoArt.add(self, CasinoArt.cyl_mesh(0.045, 0.055, 0.012, 20), CasinoArt.brass(), dp + Vector3(0, 0.006, 0))
+	CasinoArt.add(self, CasinoArt.cyl_mesh(0.014, 0.014, 0.18, 12), CasinoArt.chrome(), dp + Vector3(0, 0.09, 0))
+	var screen := CasinoArt.bbox(self, Vector3(0.62, 0.26, 0.03), dp + Vector3(0, 0.3, 0), CasinoArt.plastic(Color(0.02, 0.02, 0.03), 0.15), 0.006)
 	screen.rotation.x = -0.35
-	var frame := RobotBuilder.add_box(self, Vector3(0.66, 0.3, 0.02), dp + Vector3(0, 0.3, -0.012), GOLD)
+	var frame := CasinoArt.bbox(self, Vector3(0.66, 0.3, 0.02), dp + Vector3(0, 0.3, -0.012), CasinoArt.brass(), 0.006)
 	frame.rotation.x = -0.35
 	var face := dp + Vector3(0, 0.3, 0)
 	var tilt := Basis(Vector3.RIGHT, -0.35)
@@ -378,15 +413,27 @@ func _build_displays() -> void:
 	_display_count.rotation.x = -0.35
 	_display_count.outline_size = 0
 
-	# Lit history board at the end of the table (recent numbers).
+	# Lit history board at the end of the table (recent numbers): a brass
+	# frame with a lacquered moulding, black glass and marquee bulbs.
 	var hb := Vector3(2.75, 0, -1.45)
-	RobotBuilder.add_box(self, Vector3(0.1, 0.9, 0.1), hb + Vector3(0, 0.45, 0), Color(0.15, 0.15, 0.18))
+	var pole := CasinoArt.lathe(PackedVector2Array([Vector2(0, 0), Vector2(0.18, 0), Vector2(0.18, 0.015), Vector2(0.12, 0.04), Vector2(0.04, 0.07), Vector2(0.035, 0.85), Vector2(0.05, 0.86), Vector2(0.05, 0.9), Vector2(0, 0.9)]), 24, "hist_pole")
+	CasinoArt.add(self, pole, CasinoArt.chrome(), hb)
 	var board := Node3D.new()
 	board.position = hb + Vector3(0, 1.5, 0)
 	board.rotation.y = -0.55
 	add_child(board)
-	RobotBuilder.add_box(board, Vector3(0.62, 1.34, 0.08), Vector3.ZERO, Color(0.04, 0.04, 0.06))
-	RobotBuilder.add_box(board, Vector3(0.66, 1.38, 0.06), Vector3(0, 0, -0.02), GOLD)
+	CasinoArt.bbox(board, Vector3(0.6, 1.32, 0.08), Vector3.ZERO, CasinoArt.plastic(Color(0.015, 0.015, 0.02), 0.08), 0.01)
+	CasinoArt.bbox(board, Vector3(0.68, 1.4, 0.06), Vector3(0, 0, -0.02), CasinoArt.wood(WOOD.darkened(0.3)), 0.02)
+	CasinoArt.bbox(board, Vector3(0.72, 1.44, 0.04), Vector3(0, 0, -0.035), CasinoArt.brass(), 0.015)
+	CasinoArt.bbox(board, Vector3(0.5, 0.004, 0.004), Vector3(0, 0.5, 0.042), CasinoArt.brass(), 0.001)
+	var bulb := CasinoArt.sphere_mesh(0.011, 8)
+	var bulb_mat := CasinoArt.glow(Color(1.0, 0.85, 0.5), 3.0)
+	for k in 14:
+		CasinoArt.add(board, bulb, bulb_mat, Vector3(-0.33, -0.65 + k * 0.1, 0.0))
+		CasinoArt.add(board, bulb, bulb_mat, Vector3(0.33, -0.65 + k * 0.1, 0.0))
+	for k in 6:
+		CasinoArt.add(board, bulb, bulb_mat, Vector3(-0.25 + k * 0.1, 0.69, 0.0))
+		CasinoArt.add(board, bulb, bulb_mat, Vector3(-0.25 + k * 0.1, -0.69, 0.0))
 	var head := HubFX.text(board, Vector3(0, 0.58, 0.05), "LAST NUMBERS", Color(1, 0.85, 0.4), 40, 0.0022)
 	head.outline_size = 0
 	for i in 10:
@@ -891,7 +938,7 @@ func _settle() -> void:
 		var fn: Node3D = f["node"]
 		if bool(f["win"]) and is_instance_valid(fn) and fn.position.distance_to(Vector3(cell_info[wkey]["pos"])) < 0.12:
 			top = maxf(top, (fn.get_child_count() - 1) * HubChips.THICK * CHIP_SCALE + 0.004)
-	_marker = HubFX.marker(self, Vector3(cell_info[wkey]["pos"]) + Vector3(0, top, 0), Color(1, 0.92, 0.35), 0.045)
+	_marker = _make_dolly(Vector3(cell_info[wkey]["pos"]) + Vector3(0, top, 0))
 	var tag := HubFX.text(_marker, Vector3(0, 0.2, 0), str(result), pocket_color(result).lightened(0.5), 96, 0.002)
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	tag.outline_size = 10
@@ -903,6 +950,37 @@ func _settle() -> void:
 			(g.material_override as StandardMaterial3D).transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			(g.material_override as StandardMaterial3D).albedo_color.a = 0.45
 			_win_glows.append(g)
+
+
+## The win marker ("dolly"): a faceted crystal on a polished brass base,
+## bobbing gently over the winning number.
+func _make_dolly(pos: Vector3) -> Node3D:
+	var root := Node3D.new()
+	root.position = pos
+	add_child(root)
+	var piece := Node3D.new()
+	root.add_child(piece)
+	var base := CasinoArt.lathe(PackedVector2Array([Vector2(0, 0), Vector2(0.034, 0), Vector2(0.036, 0.006), Vector2(0.03, 0.012), Vector2(0.018, 0.016), Vector2(0.016, 0.022), Vector2(0, 0.022)]), 24, "dolly_base")
+	CasinoArt.add(piece, base, CasinoArt.brass())
+	var crystal := CasinoArt.lathe(PackedVector2Array([Vector2(0, 0.02), Vector2(0.022, 0.03), Vector2(0.026, 0.05), Vector2(0.018, 0.075), Vector2(0, 0.088)]), 8, "dolly_crystal")
+	var cm := StandardMaterial3D.new()
+	cm.albedo_color = Color(0.85, 0.95, 1.0, 0.55)
+	cm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	cm.roughness = 0.02
+	cm.metallic_specular = 1.0
+	cm.rim_enabled = true
+	cm.rim = 1.0
+	cm.rim_tint = 0.2
+	cm.emission_enabled = true
+	cm.emission = Color(1.0, 0.92, 0.6)
+	cm.emission_energy_multiplier = 0.6
+	CasinoArt.add(piece, crystal, cm)
+	CasinoArt.add(piece, CasinoArt.sphere_mesh(0.008, 10), CasinoArt.glow(Color(1.0, 0.85, 0.4), 3.0), Vector3(0, 0.05, 0))
+	var tw := root.create_tween().set_loops()
+	tw.tween_property(piece, "position:y", 0.03, 0.6).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(piece, "position:y", 0.0, 0.6).set_trans(Tween.TRANS_SINE)
+	tw.parallel().tween_property(piece, "rotation:y", TAU, 1.2).from(0.0)
+	return root
 
 
 func _npc_had_bet(i: int) -> bool:

@@ -43,6 +43,7 @@ const HILL_STYLE := {
 # Outline
 # =====================================================================
 static func build_outline(g, t: Dictionary) -> void:
+	g.fam = "rock"
 	var o: Dictionary = t.get("outline", {})
 	if o.is_empty():
 		return
@@ -288,11 +289,13 @@ static func build_water(g, t: Dictionary) -> void:
 				# cooling crust drifting on the slag
 				if g.chance(0.7):
 					var cp: Vector3 = m + perp * g.rf(-width * 0.3, width * 0.3) + dir * g.rf(-L * 0.4, L * 0.4)
+					g.fam = "rock"
 					g.vbox(g.xf(cp + Vector3(0, 0.07, 0), g.rf(0, TAU)), Vector3(g.rf(1.0, 3.2), 0.06, g.rf(0.8, 2.2)), Color(0.12, 0.08, 0.06))
 			else:
 				water_geo.box(g.xf(m + Vector3(0, 0.035, 0), ang), Vector3(L + 1.2, 0.05, width), g.jit(ws["surface"], 0.04))
 				any_plain = true
 			# banks
+			g.fam = "concrete" if style == "slag" else "rock"
 			for sgn in [-1.0, 1.0]:
 				var bp: Vector3 = m + perp * sgn * bank_off
 				var bh: float = ws["bank_h"]
@@ -333,11 +336,13 @@ static func _bridge(g, pos: Vector3, tangent: Vector3, water_w: float, bw: float
 	var ang := atan2(-nrm.z, nrm.x)
 	var L := water_w + 8.0
 	var deck_c := Color(0.26, 0.25, 0.25) if style == "slag" else Color(0.36, 0.3, 0.24)
+	g.road_geo.use("concrete" if style == "slag" else "wood")
 	g.road_geo.box(g.xf(pos + Vector3(0, 0.07, 0), ang), Vector3(L, 0.08, bw), deck_c)
 	for k in int(L / 2.2):
 		var sp := pos + nrm * (-L * 0.5 + 1.1 + float(k) * 2.2)
 		g.road_geo.box(g.xf(sp + Vector3(0, 0.115, 0), ang), Vector3(0.18, 0.02, bw - 0.6), deck_c.darkened(0.25))
 	var rail_c := Color(0.62, 0.5, 0.12) if style == "slag" else Color(0.44, 0.24, 0.14)
+	g.fam = "paint" if style == "slag" else "rust"
 	for sgn in [-1.0, 1.0]:
 		var rp: Vector3 = pos + tangent * sgn * (bw * 0.5 + 0.25)
 		g.sbox(g.xf(rp + Vector3(0, 0.6, 0), ang), Vector3(L, 1.2, 0.5), rail_c)
@@ -493,6 +498,7 @@ static func _hill(g, c: Vector3, r: float, height: float, hs: Dictionary) -> voi
 			row.append(Vector3(c.x + wx, y, c.z + wz))
 		ring.append(row)
 	var faces := PackedVector3Array()
+	g.fam = "dirt"
 	var gg = g.geo(c)
 	for i in NR:
 		for j in NS:
@@ -511,6 +517,7 @@ static func _hill(g, c: Vector3, r: float, height: float, hs: Dictionary) -> voi
 	g.add_shape(g.chunk(c)["body"], shape, Transform3D())
 	g.mark_circle(c, r * 0.9, WorldGen.SOLID)
 	# a few boulders on the lower slope, and a mast on tall hills
+	g.fam = "rock"
 	for k in g.ri(3, 6):
 		var a: float = g.rf(0, TAU)
 		var tt: float = g.rf(0.55, 0.85)
@@ -520,6 +527,7 @@ static func _hill(g, c: Vector3, r: float, height: float, hs: Dictionary) -> voi
 		g.sbox(g.xf(bp + Vector3(0, s * 0.3, 0), g.rf(0, TAU), g.rf(-0.3, 0.3), g.rf(-0.3, 0.3)), Vector3(s * 1.4, s, s * 1.2), g.jit(hs["rock"], 0.1))
 	if height > 4.5:
 		var top := c + Vector3(0, height, 0)
+		g.fam = "steel"
 		g.vbox(g.xf(top + Vector3(0, 4.0, 0)), Vector3(0.3, 8.0, 0.3), Color(0.3, 0.28, 0.26))
 		g.vbox(g.xf(top + Vector3(0, 6.5, 0), g.rf(0, TAU)), Vector3(2.4, 0.15, 0.15), Color(0.3, 0.28, 0.26))
 		g.gbox(g.xf(top + Vector3(0, 8.2, 0)), Vector3(0.4, 0.4, 0.4), Color(1.0, 0.15, 0.08))
@@ -649,6 +657,7 @@ static func _fallen_titan(g, c: Vector3, rot: float, nm: String) -> void:
 	var steel: Color = cols["steel"]
 	var dark := Color(0.2, 0.19, 0.19)
 	for bl in TITAN_BLOCKS:
+		g.fam = "rust" if bl[2] == "rust" else "paint"
 		var wp := _place(c, rot, (bl[0] as Vector3) * S)
 		var tr := Transform3D(Basis(Vector3.UP, rot) * Basis(Vector3.RIGHT, float(bl[3])), wp)
 		var sz: Vector3 = (bl[1] as Vector3) * S
@@ -661,9 +670,12 @@ static func _fallen_titan(g, c: Vector3, rot: float, nm: String) -> void:
 		var L := d.length()
 		var th := float(lm[2]) * S
 		var yaw := atan2(-d.z, d.x)
+		g.fam = "rust" if lm[3] == "rust" else "paint"
 		g.sbox(Transform3D(Basis(Vector3.UP, yaw), (a + b) * 0.5), Vector3(L + th * 0.4, th, th), g.jit(cols[lm[3]], 0.06))
+		g.fam = "steel"
 		g.vbox(Transform3D(Basis(Vector3.UP, yaw), a), Vector3(th * 1.15, th * 1.1, th * 1.15), dark)  # joint
 		g.obstacle((a + b) * 0.5, th)
+	g.fam = "steel"
 	for hp in TITAN_HANDS:
 		var wp := _place(c, rot, (hp as Vector3) * S)
 		g.sbox(g.xf(wp, rot + 0.3), Vector3(3.2, 1.8, 3.4) * S, steel.darkened(0.1))
@@ -686,6 +698,7 @@ static func _fallen_titan(g, c: Vector3, rot: float, nm: String) -> void:
 	# antenna snapped off the head
 	g.vbox(g.xf(_place(c, rot, Vector3(14.5, 0.6, 4.0) * S), rot + 0.8, 0.0, PI * 0.5 - 0.1), Vector3(0.4, 7.0, 0.4), dark)
 	# scattered plates (flat, visual only), kept off roads and bridges
+	g.fam = "rust"
 	for k in 16:
 		var dp := _place(c, rot, Vector3(g.rf(-30, 20), 0.2, g.rf(-20, 22)) * S)
 		var cv: int = g.cell(dp.x, dp.z)
@@ -704,6 +717,7 @@ static func _fallen_titan(g, c: Vector3, rot: float, nm: String) -> void:
 
 static func _cooling_towers(g, c: Vector3, rot: float, nm: String) -> void:
 	var col := Color(0.52, 0.5, 0.47)
+	g.fam = "concrete"
 	for sgn in [-1.0, 1.0]:
 		var p := _place(c, rot, Vector3(sgn * 11.0, 0, 0))
 		var h := 22.0 if sgn < 0 else 18.0
@@ -748,6 +762,7 @@ static func _slag_falls(g, sp: Dictionary, nm: String) -> void:
 	var with_hopper := _clear_of_roads(g, hp, 9.5, head)
 	var metal := Color(0.24, 0.23, 0.23)
 	var orange := Color(1.0, 0.42, 0.08)
+	g.fam = "steel"
 	for sgn in [-1.0, 1.0]:
 		g.sbox(g.xf(base + nrm * sgn * 8.0 + Vector3(0, 8.0, 0), ang), Vector3(2.2, 16.0, 2.2), metal)
 		g.gbox(g.xf(base + nrm * sgn * 8.0 + Vector3(0, 16.3, 0)), Vector3(0.6, 0.4, 0.6), Color(1.0, 0.15, 0.08))
@@ -763,10 +778,12 @@ static func _slag_falls(g, sp: Dictionary, nm: String) -> void:
 	var seg := top - bot
 	var tilt := atan2(Vector2(seg.x, seg.z).length(), seg.y)
 	g.gbox(Transform3D(Basis(Vector3.UP, ang) * Basis(Vector3(0, 0, 1), -tilt), mid), Vector3(1.3, seg.length(), 1.3), orange)
+	g.fam = "rock"
 	g.geo(head).cyl(g.xf(head + Vector3(0, 0.06, 0)), 6.5, 6.5, 0.06, Color(0.15, 0.13, 0.12), 16)
 	g.glow_geo(orange).cyl(g.xf(head + Vector3(0, 0.08, 0)), 5.2, 5.2, 0.05, orange, 16)
 	# hopper house behind the gantry
 	if with_hopper:
+		g.fam = "corrugated"
 		g.sbox(g.xf(hp + Vector3(0, 5.0, 0), ang), Vector3(9.0, 10.0, 15.0), Color(0.3, 0.28, 0.27))
 		for k in 4:
 			g.gbox(g.xf(hp + tng * 4.55 + nrm * (-5.0 + float(k) * 3.3) + Vector3(0, 6.5, 0), ang), Vector3(0.1, 1.2, 1.8), orange)

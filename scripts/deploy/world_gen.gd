@@ -97,6 +97,23 @@ class _Geo:
 	var v := PackedVector3Array()
 	var n := PackedVector3Array()
 	var c := PackedColorArray()
+	## Material family the next triangles go into (SurfaceMats.FAMILIES).
+	## v/n/c always hold the current family; the others wait in _store.
+	var fam := "concrete"
+	var _store := {}
+
+	## Switch the material family for the following shapes. Returns self.
+	func use(f: String) -> _Geo:
+		if f == fam:
+			return self
+		_store[fam] = [v, n, c]
+		var p: Array = _store.get(f, [PackedVector3Array(), PackedVector3Array(), PackedColorArray()])
+		_store.erase(f)
+		v = p[0]
+		n = p[1]
+		c = p[2]
+		fam = f
+		return self
 
 	func _tri(a: Vector3, b: Vector3, d: Vector3, nn: Vector3, col: Color) -> void:
 		v.append(a); v.append(b); v.append(d)
@@ -148,6 +165,10 @@ class _Geo:
 			if caps and r_top > 0.001:
 				var ctr: Vector3 = xf * Vector3(0, y1, 0)
 				_tri(ctr, t0, t1, (xf.basis * Vector3.UP).normalized(), col.lightened(0.05))
+			if caps and r_bot > 0.001:
+				# bottom cap too, so tipped barrels, wheels and pipes aren't hollow
+				var cb: Vector3 = xf * Vector3(0, y0, 0)
+				_tri(cb, b1, b0, (xf.basis * Vector3.DOWN).normalized(), col.darkened(0.08))
 
 	## Flat up-facing quad, x0 < x1, z0 < z1.
 	func quad(x0: float, z0: float, x1: float, z1: float, y: float, col: Color) -> void:
@@ -158,20 +179,49 @@ class _Geo:
 		_tri(a, b, d, Vector3.UP, col)
 		_tri(a, d, e, Vector3.UP, col)
 
-	func commit(parent: Node, mat: Material, node_name: String) -> MeshInstance3D:
-		if v.is_empty():
+	## Builds the mesh. `mat` is either one Material for everything, or a
+	## Callable(family: String) -> Material: families sharing a material are
+	## merged into one surface, so low quality still costs one draw call.
+	func commit(parent: Node, mat: Variant, node_name: String) -> MeshInstance3D:
+		_store[fam] = [v, n, c]
+		var groups := {}   # Material -> [v, n, c]
+		var order: Array = []
+		var fams := _store.keys()
+		fams.sort()
+		for f in fams:
+			var p: Array = _store[f]
+			if (p[0] as PackedVector3Array).is_empty():
+				continue
+			var m: Material = mat.call(f) if mat is Callable else mat
+			if not groups.has(m):
+				groups[m] = [PackedVector3Array(), PackedVector3Array(), PackedColorArray()]
+				order.append(m)
+			var gg: Array = groups[m]
+			var gv: PackedVector3Array = gg[0]
+			var gn: PackedVector3Array = gg[1]
+			var gc: PackedColorArray = gg[2]
+			gv.append_array(p[0])
+			gn.append_array(p[1])
+			gc.append_array(p[2])
+			groups[m] = [gv, gn, gc]
+		_store.erase(fam)
+		if order.is_empty():
 			return null
-		var arr := []
-		arr.resize(Mesh.ARRAY_MAX)
-		arr[Mesh.ARRAY_VERTEX] = v
-		arr[Mesh.ARRAY_NORMAL] = n
-		arr[Mesh.ARRAY_COLOR] = c
 		var am := ArrayMesh.new()
-		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		for m in order:
+			var gg: Array = groups[m]
+			var arr := []
+			arr.resize(Mesh.ARRAY_MAX)
+			arr[Mesh.ARRAY_VERTEX] = gg[0]
+			arr[Mesh.ARRAY_NORMAL] = gg[1]
+			arr[Mesh.ARRAY_COLOR] = gg[2]
+			am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+			am.surface_set_material(am.get_surface_count() - 1, m)
 		var mi := MeshInstance3D.new()
 		mi.name = node_name
 		mi.mesh = am
-		mi.material_override = mat
+		if not (mat is Callable):
+			mi.material_override = mat
 		parent.add_child(mi)
 		return mi
 
@@ -200,6 +250,7 @@ class _Gen:
 		"scrapheap": Color(0.41, 0.28, 0.18), "factory": Color(0.29, 0.29, 0.3),
 	}
 	const OPEN_GROUND := Color(0.42, 0.36, 0.26)
+	const GROUND_FAMILY := {"town": "pavement", "containers": "concrete", "scrapheap": "dirt", "factory": "concrete"}
 	const RED_TINT := Color(0.36, 0.12, 0.09)
 
 	var root: Node3D
@@ -221,6 +272,7 @@ class _Gen:
 	var glow_mats := {}
 	var shape_cache := {}
 	var mat_vc: StandardMaterial3D
+	var fam := "concrete"   # material family for sbox/vbox/vcyl/geo() (SurfaceMats.FAMILIES)
 	var road_geo := _Geo.new()
 	var road_count := 0
 	var building_index := 0
@@ -343,8 +395,14 @@ class _Gen:
 			chunks[k] = {"geo": _Geo.new(), "body": body}
 		return chunks[k]
 
+	func mat_w(f: String) -> Material:
+		return SurfaceMats.family(f, false)
+
+	func mat_l(f: String) -> Material:
+		return SurfaceMats.family(f, true)
+
 	func geo(p: Vector3) -> _Geo:
-		return chunk(p)["geo"]
+		return (chunk(p)["geo"] as _Geo).use(fam)
 
 	func box_shape(size: Vector3) -> BoxShape3D:
 		var key := "b%.2f_%.2f_%.2f" % [size.x, size.y, size.z]
@@ -522,6 +580,7 @@ class _Gen:
 		spans.append(Vector2(cur, x1))
 		var wall_c := Color(0.36, 0.3, 0.29)
 		var h := 6.5
+		fam = "concrete"
 		for s in spans:
 			var L: float = s.y - s.x
 			if L <= 0.1:
@@ -533,15 +592,19 @@ class _Gen:
 				var bb: float = s.x + L * float(i + 1) / float(nseg)
 				var cx := (a + bb) * 0.5
 				var len := bb - a
+				fam = "concrete"
 				sbox(xf(Vector3(cx, h * 0.5, wall_z)), Vector3(len, h, 1.2), wall_c)
+				fam = "paint"
 				vbox(xf(Vector3(cx, 4.6, wall_z + 0.62)), Vector3(len, 0.7, 0.06), Color(0.75, 0.14, 0.1))
 				vbox(xf(Vector3(cx, 4.6, wall_z - 0.62)), Vector3(len, 0.7, 0.06), Color(0.75, 0.14, 0.1))
+				fam = "steel"
 				vbox(xf(Vector3(cx, h + 0.25, wall_z)), Vector3(len, 0.5, 0.4), Color(0.18, 0.17, 0.17))
 			mark_rect((s.x + s.y) * 0.5, wall_z, L * 0.5, 1.5, SOLID, true)
 			# buttresses + red lamps every ~24 m
 			var nb := int(L / 24.0)
 			for i in range(1, nb + 1):
 				var bxp: float = s.x + L * float(i) / float(nb + 1)
+				fam = "concrete"
 				sbox(xf(Vector3(bxp, h * 0.5 + 0.3, wall_z)), Vector3(1.4, h + 0.6, 2.0), wall_c.darkened(0.15))
 				gbox(xf(Vector3(bxp, h + 0.9, wall_z)), Vector3(0.5, 0.35, 0.5), Color(1.0, 0.15, 0.08))
 		var idx := 0
@@ -551,18 +614,21 @@ class _Gen:
 			var pc := Color(0.25, 0.23, 0.24)
 			for sgn in [-1.0, 1.0]:
 				var px: float = gx + sgn * (gate_w * 0.5 + 0.9)
+				fam = "steel"
 				sbox(xf(Vector3(px, 4.75, wall_z)), Vector3(1.8, 9.5, 2.4), pc)
+				fam = "paint"
 				for k in 5:
 					vbox(xf(Vector3(px, 0.9 + k * 1.8, wall_z + 1.22)), Vector3(1.82, 0.9, 0.04), Color(0.9, 0.75, 0.1) if k % 2 == 0 else Color(0.08, 0.08, 0.08))
 				gbox(xf(Vector3(px, 9.8, wall_z)), Vector3(0.8, 0.5, 0.8), Color(1.0, 0.1, 0.05))
 				gbox(xf(Vector3(px, 6.0, wall_z + 1.25)), Vector3(0.5, 0.5, 0.1), Color(1.0, 0.1, 0.05))
+			fam = "paint"
 			vbox(xf(Vector3(gx, 9.0, wall_z)), Vector3(gate_w + 3.6, 1.2, 1.6), Color(0.6, 0.12, 0.1))
 			# scanner bar under the beam
 			gbox(xf(Vector3(gx, 8.3, wall_z)), Vector3(gate_w, 0.12, 0.12), Color(1.0, 0.25, 0.15))
 			# hazard stripes on the ground through the gap
 			for k in int(gate_w / 1.5):
 				var sx := gx - gate_w * 0.5 + 0.75 + k * 1.5
-				road_geo.box(xf(Vector3(sx, 0.07, wall_z), 0.0), Vector3(0.75, 0.04, 2.6), Color(0.85, 0.7, 0.1) if k % 2 == 0 else Color(0.1, 0.1, 0.1))
+				road_geo.use("paint").box(xf(Vector3(sx, 0.07, wall_z), 0.0), Vector3(0.75, 0.04, 2.6), Color(0.85, 0.7, 0.1) if k % 2 == 0 else Color(0.1, 0.1, 0.1))
 			var lab := Label3D.new()
 			lab.name = "GateSign%d" % idx
 			lab.text = "RED YARD - PVP ZONE"
@@ -616,6 +682,7 @@ class _Gen:
 		var y := 0.02 + float(road_count % 6) * 0.004
 		road_count += 1
 		var mid := (a + b) * 0.5
+		road_geo.use("dirt" if kind == "dirt" else "asphalt")
 		road_geo.box(xf(Vector3(mid.x, y, mid.z), ang), Vector3(L + w, 0.05, w), col)
 		# kerb lines
 		var perp := Vector3(-d.z, 0, d.x).normalized()
@@ -777,8 +844,13 @@ class _Gen:
 				var c := Vector3(x0 + step * 0.5, 0, z0 + step * 0.5)
 				var col := OPEN_GROUND
 				var d := district_at(c)
+				var gf := "sand"
 				if not d.is_empty():
 					col = STYLE_GROUND.get(d["style"], OPEN_GROUND)
+					gf = String(GROUND_FAMILY.get(d["style"], "dirt"))
+				elif noise.get_noise_2d(c.x * 0.5 + 900.0, c.z * 0.5) > 0.25:
+					gf = "dirt"   # packed-earth patches break up the open sand
+				g.use(gf)
 				if absf(c.x) > half or absf(c.z) > half:
 					col = Color(0.3, 0.27, 0.22)
 				col = tint(col, zone_at(c))
@@ -787,7 +859,7 @@ class _Gen:
 				col = col.darkened(clampf(nv * 0.35, -0.2, 0.25)).lerp(Color(0.5, 0.44, 0.32), clampf(nv2 * 0.25, 0.0, 0.15))
 				col = jit(col, 0.025)
 				g.quad(x0, z0, x0 + step, z0 + step, 0.0, col)
-		g.commit(root, mat_vc, "Ground")
+		g.commit(root, mat_w, "Ground")
 		var body := StaticBody3D.new()
 		body.name = "GroundBody"
 		body.collision_layer = 1
@@ -795,7 +867,8 @@ class _Gen:
 		add_shape(body, box_shape(Vector3(half * 2 + 60, 2, half * 2 + 60)), Transform3D(Basis(), Vector3(0, -1, 0)))
 		root.add_child(body)
 		# drop zone pad at the player spawn
-		road_geo.box(xf(spawn + Vector3(0, 0.05, 0)), Vector3(14, 0.06, 14), Color(0.42, 0.42, 0.4))
+		road_geo.use("concrete").box(xf(spawn + Vector3(0, 0.05, 0)), Vector3(14, 0.06, 14), Color(0.42, 0.42, 0.4))
+		road_geo.use("paint")
 		for k in 4:
 			var o := Vector3(6.4 if k % 2 == 0 else -6.4, 0.09, 6.4 if k < 2 else -6.4)
 			road_geo.box(xf(spawn + o), Vector3(1.2, 0.02, 1.2), Color(0.9, 0.7, 0.1))
@@ -805,6 +878,7 @@ class _Gen:
 	func _perimeter() -> void:
 		var c := Color(0.4, 0.37, 0.33)
 		var h := 9.0
+		fam = "concrete"
 		var segs := int(ceil(half * 2.0 / 60.0))
 		for i in segs:
 			var a := -half + half * 2.0 * float(i) / float(segs)
@@ -1083,13 +1157,18 @@ class _Gen:
 		body.collision_mask = 0
 		bnode.add_child(body)
 		var shell := _Geo.new()
+		var wall_fam := _wall_family(type)
+		shell.use({"house": "wood", "shop": "pavement"}.get(type, "concrete"))
 		shell.box(Transform3D(Basis(), Vector3(0, 0.03, 0)), Vector3(w - 0.1, 0.06, d - 0.1), col_floor)
 		var inner_col := col_wall.lightened(0.15)
+		shell.use(wall_fam)
 		for k in walls:
 			_wall(shell, body, walls[k], t, h, col_wall, true)
+		shell.use("plaster")
 		for pw in parts:
 			_wall(shell, body, pw, t * 0.75, h - 0.01, inner_col, false)
 		# cornice band + base band
+		shell.use("concrete" if wall_fam != "corrugated" else "steel")
 		for k in ["front", "back"]:
 			var zz: float = d * 0.5 if k == "front" else -d * 0.5
 			shell.box(Transform3D(Basis(), Vector3(0, h - 0.25, zz)), Vector3(w + 0.2, 0.5, t + 0.16), col_wall.darkened(0.25))
@@ -1097,6 +1176,7 @@ class _Gen:
 			var xx: float = -w * 0.5 if k == "left" else w * 0.5
 			shell.box(Transform3D(Basis(), Vector3(xx, h - 0.25, 0)), Vector3(t + 0.16, 0.5, d + 0.2), col_wall.darkened(0.25))
 		# door frames
+		shell.use("steel")
 		for dl in door_local:
 			var dv: Vector3 = dl
 			var horiz := absf(absf(dv.z) - d * 0.5) < 0.01
@@ -1107,6 +1187,7 @@ class _Gen:
 		for pr in props:
 			var ppos: Vector3 = pr[0]
 			var psz: Vector3 = pr[1]
+			shell.use("wood" if psz.y > 0.9 else "paint")
 			shell.box(Transform3D(Basis(), ppos), psz, pr[2])
 			if pr[3]:
 				add_shape(body, box_shape(psz), Transform3D(Basis(), ppos))
@@ -1115,20 +1196,25 @@ class _Gen:
 		roof.name = "Roof"
 		bnode.add_child(roof)
 		var rg := _Geo.new()
+		rg.use("corrugated" if type == "shed" else "asphalt")
 		rg.box(Transform3D(Basis(), Vector3(0, h + 0.15, 0)), Vector3(w + 0.5, 0.3, d + 0.5), col_roof, true)
+		rg.use(wall_fam if wall_fam != "plaster" else "concrete")
 		rg.box(Transform3D(Basis(), Vector3(0, h + 0.55, d * 0.5 + 0.1)), Vector3(w + 0.5, 0.5, 0.3), col_wall.darkened(0.3))
 		rg.box(Transform3D(Basis(), Vector3(0, h + 0.55, -d * 0.5 - 0.1)), Vector3(w + 0.5, 0.5, 0.3), col_wall.darkened(0.3))
 		rg.box(Transform3D(Basis(), Vector3(-w * 0.5 - 0.1, h + 0.55, 0)), Vector3(0.3, 0.5, d + 0.5), col_wall.darkened(0.3))
 		rg.box(Transform3D(Basis(), Vector3(w * 0.5 + 0.1, h + 0.55, 0)), Vector3(0.3, 0.5, d + 0.5), col_wall.darkened(0.3))
 		if type == "shed":
+			rg.use("corrugated")
 			rg.box(Transform3D(Basis(), Vector3(0, h + 0.9, 0)), Vector3(w * 0.8, 1.2, 2.4), col_roof.darkened(0.15))
+			rg.use("glass")
 			for k in 3:
 				rg.box(Transform3D(Basis(), Vector3(-w * 0.3 + k * w * 0.3, h + 1.55, 0)), Vector3(2.0, 0.1, 2.0), Color(0.55, 0.65, 0.7))
+		rg.use("paint")
 		for k in ri(1, 3):
 			rg.box(Transform3D(Basis(), Vector3(rf(-w * 0.3, w * 0.3), h + 0.75, rf(-d * 0.3, d * 0.3))), Vector3(rf(1.2, 2.2), 0.9, rf(1.0, 1.8)), Color(0.55, 0.56, 0.55))
 		_dress_exterior(shell, rg, walls, type, w, d, h, t, col_wall, Transform3D(Basis(Vector3.UP, rot), center), zid)
-		shell.commit(bnode, mat_vc, "Shell")
-		rg.commit(roof, mat_vc, "RoofMesh")
+		shell.commit(bnode, mat_l, "Shell")
+		rg.commit(roof, mat_l, "RoofMesh")
 		if sign_text != "":
 			var lab := Label3D.new()
 			lab.name = "Sign"
@@ -1237,6 +1323,16 @@ class _Gen:
 					(info["crate_spots"] as Array).append({"pos": bt * Vector3(cv.x, 0, cv.y), "zone": zid, "indoor": true})
 					break
 
+	## Wall material per building type; houses alternate plaster and brick by
+	## building index (visual only, no rng draw so the layout is unchanged).
+	func _wall_family(type: String) -> String:
+		match type:
+			"house":
+				return "brick" if building_index % 3 == 0 else "plaster"
+			"shop":
+				return "brick" if building_index % 2 == 0 else "block"
+		return "corrugated"
+
 	func _door_normal(dv: Vector3, w: float, d: float) -> Vector3:
 		if absf(dv.z - d * 0.5) < 0.01:
 			return Vector3(0, 0, 1)
@@ -1302,7 +1398,10 @@ class _Gen:
 			add_shape(body, box_shape(size), tr)
 			if ext and y0 == 0.0:
 				# darker plinth outside
+				var wf := g.fam
+				g.use("concrete")
 				g.box(Transform3D(basis, Vector3(m.x, 0.3, m.y)), Vector3(s1 - s0, 0.6, t + 0.08), col.darkened(0.3))
+				g.use(wf)
 
 	# ================================================== exterior dressing
 	## Graphics pass on building exteriors: window frames, sills and mullions,
@@ -1319,7 +1418,10 @@ class _Gen:
 		var grime_c := col_wall.darkened(0.32)
 		var lamp_c := Color(1.0, 0.3, 0.2) if zid == "red" else Color(1.0, 0.78, 0.45)
 		var o := t * 0.5
+		var wall_fam := _wall_family(type)
+		var frame_fam := "wood" if type == "house" else "steel"
 		# corner trims
+		g.use("wood" if type == "house" else ("steel" if type == "shed" else "concrete"))
 		for sx in [-1.0, 1.0]:
 			for sz in [-1.0, 1.0]:
 				g.box(Transform3D(Basis(), Vector3(sx * w * 0.5, h * 0.5, sz * d * 0.5)), Vector3(t + 0.2, h, t + 0.2), trim_c)
@@ -1344,8 +1446,11 @@ class _Gen:
 				if y0 > 0.0:
 					# ---- window: frame, sill, mullions, sometimes a board
 					var ym := (y0 + y1) * 0.5
+					g.use(frame_fam)
 					g.box(_wxf(bs, a, dir, gc, y1 + 0.09, o + 0.05), Vector3(gw + 0.4, 0.18, 0.12), frame_c)
+					g.use("concrete")
 					g.box(_wxf(bs, a, dir, gc, y0 - 0.07, o + 0.12), Vector3(gw + 0.46, 0.12, 0.28), trim_c)
+					g.use(frame_fam)
 					for sx in [-1.0, 1.0]:
 						g.box(_wxf(bs, a, dir, gc + sx * (gw * 0.5 + 0.1), ym, o + 0.05), Vector3(0.2, y1 - y0 + 0.1, 0.12), frame_c)
 					g.box(_wxf(bs, a, dir, gc, ym, 0.0), Vector3(0.06, y1 - y0, 0.06), frame_c)
@@ -1354,43 +1459,54 @@ class _Gen:
 							g.box(_wxf(bs, a, dir, gc + mx * gw, ym, 0.0), Vector3(0.05, y1 - y0, 0.05), frame_c)
 					g.box(_wxf(bs, a, dir, gc, ym + (y1 - y0) * 0.1, 0.0), Vector3(gw, 0.06, 0.06), frame_c)
 					if dr.randf() < 0.22:
+						g.use("wood")
 						var plank := Transform3D(bs * Basis(Vector3.BACK, dr.randf_range(-0.35, 0.35)), _wxf(bs, a, dir, gc, ym, o + 0.08).origin)
 						g.box(plank, Vector3(gw + 0.5, 0.22, 0.05), Color(0.42, 0.32, 0.2).darkened(dr.randf() * 0.3))
 				else:
 					# ---- door: lintel, lamp, plus a porch roof, awning or hazard frame
 					if type != "shop":   # shops keep that band clear for their name sign
+						g.use("concrete")
 						g.box(_wxf(bs, a, dir, gc, y1 + 0.2, o + 0.08), Vector3(gw + 0.7, 0.4, 0.16), frame_c)
 						var lp := _wxf(bs, a, dir, gc, y1 + 0.75, o + 0.2)
+						g.use("steel")
 						g.box(Transform3D(bs, lp.origin + Vector3(0, 0.12, 0)), Vector3(0.62, 0.1, 0.36), Color(0.12, 0.12, 0.13))
 						g.box(Transform3D(bs, lp.origin - bs.z * 0.1), Vector3(0.12, 0.26, 0.08), Color(0.12, 0.12, 0.13))
 						gbox(bt * lp, Vector3(0.44, 0.1, 0.24), lamp_c)
 					match type:
 						"house":
+							g.use("concrete")
 							g.box(_wxf(bs, a, dir, gc, 0.1, o + 0.55), Vector3(gw + 0.5, 0.2, 1.1), Color(0.5, 0.49, 0.46))
+							g.use("corrugated")
 							var pr := Transform3D(bs * Basis(Vector3.RIGHT, 0.28), _wxf(bs, a, dir, gc, y1 + 0.55, o + 0.75).origin)
 							g.box(pr, Vector3(gw + 1.0, 0.1, 1.5), col_wall.darkened(0.35))
+							g.use("wood")
 							for sx in [-1.0, 1.0]:
 								g.cyl(_wxf(bs, a, dir, gc + sx * (gw * 0.5 + 0.35), y1 * 0.5 + 0.2, o + 1.35), 0.07, 0.07, y1 + 0.2, trim_c, 6)
 						"shop":
 							var stripes := 6
+							g.use("tarp")
 							for i in stripes:
 								var sw := (gw + 1.4) / stripes
 								var sxp := gc - (gw + 1.4) * 0.5 + sw * (i + 0.5)
 								var aw := Transform3D(bs * Basis(Vector3.RIGHT, 0.42), _wxf(bs, a, dir, sxp, y1 - 0.5, o + 0.72).origin)
 								g.box(aw, Vector3(sw, 0.06, 1.5), accent if i % 2 == 0 else Color(0.86, 0.84, 0.78))
+							g.use("steel")
 							for sx in [-1.0, 1.0]:
 								g.box(_wxf(bs, a, dir, gc + sx * (gw * 0.5 + 0.7), y1 - 0.8, o + 0.7), Vector3(0.05, 0.05, 1.3), Color(0.15, 0.15, 0.15))
 						_:
+							g.use("paint")
 							for sx in [-1.0, 1.0]:
 								var n := int(y1 / 0.6)
 								for i in n:
 									var c := Color(0.9, 0.7, 0.1) if i % 2 == 0 else Color(0.1, 0.1, 0.1)
 									g.box(_wxf(bs, a, dir, gc + sx * (gw * 0.5 + 0.13), 0.3 + i * 0.6, o + 0.1), Vector3(0.3, 0.6, 0.06), c)
+							g.use("steel")
 							g.box(_wxf(bs, a, dir, gc, y1 + 0.55, o + 0.3), Vector3(gw + 0.4, 0.5, 0.5), Color(0.3, 0.31, 0.32))   # roll-door drum
 			# ---- wall surface: siding (house), corrugation + stripe (shed), panel seams (shop)
+			g.use("wood" if wall_fam == "plaster" else wall_fam)
 			match type:
 				"house":
-					var y := 1.0
+					var y := 1.0 if wall_fam != "brick" else h   # brick houses need no siding
 					while y < h - 0.6:
 						for run in _free_runs(L, gaps, y):
 							var r0: float = run[0]
@@ -1404,6 +1520,7 @@ class _Gen:
 						if _clear_at(L, gaps, s, 0.15):
 							g.box(_wxf(bs, a, dir, s, h * 0.5 + 0.1, o + 0.03), Vector3(0.09, h - 1.0, 0.06), col_wall.darkened(0.1))
 						s += 0.75
+					g.use("paint")
 					for run in _free_runs(L, gaps, 2.2):
 						var r0: float = run[0]
 						var r1: float = run[1]
@@ -1417,11 +1534,13 @@ class _Gen:
 						s += 2.0
 			# ---- gutter + downpipes on the long faces
 			if k == "front" or k == "back":
+				g.use("steel")
 				g.box(_wxf(bs, a, dir, L * 0.5, h - 0.62, o + 0.16), Vector3(L, 0.14, 0.2), Color(0.32, 0.32, 0.33))
 				for s in [0.35, L - 0.35]:
 					g.cyl(_wxf(bs, a, dir, s, (h - 0.6) * 0.5, o + 0.18), 0.08, 0.08, h - 0.6, Color(0.3, 0.3, 0.31), 6)
 					g.box(_wxf(bs, a, dir, s, 0.12, o + 0.32), Vector3(0.2, 0.08, 0.36), Color(0.3, 0.3, 0.31))
 			# ---- grime streaks running down from the cornice
+			g.use(wall_fam)
 			for i in dr.randi_range(2, 4):
 				var s := dr.randf_range(0.8, L - 0.8)
 				if not _clear_at(L, gaps, s, 0.4):
@@ -1439,6 +1558,7 @@ class _Gen:
 				if not ok:
 					continue
 				busy.append([s - 1.4, s + 1.4])
+				g.use("paint")
 				if type == "shed" or dr.randf() < 0.35:
 					# fuse box with a conduit up to the roof
 					g.box(_wxf(bs, a, dir, s, 1.6, o + 0.12), Vector3(0.62, 0.85, 0.22), Color(0.36, 0.38, 0.36))
@@ -1454,19 +1574,23 @@ class _Gen:
 					g.box(_wxf(bs, a, dir, s, yy - 1.0, o + 0.02), Vector3(0.35, 1.4, 0.02), grime_c)
 		# ---- ceiling lights (read through doors and windows at night)
 		var nl := 1 if w * d < 90.0 else 2
+		g.use("steel")
 		for i in nl:
 			var lx := 0.0 if nl == 1 else (-0.25 + 0.5 * i) * w
 			g.box(Transform3D(Basis(), Vector3(lx, h - 0.06, 0)), Vector3(1.8, 0.08, 0.42), Color(0.18, 0.18, 0.18))
 			gbox(bt * Transform3D(Basis(), Vector3(lx, h - 0.13, 0)), Vector3(1.5, 0.06, 0.24), Color(1.0, 0.86, 0.62))
 		# ---- roof clutter: vent pipes, a chimney or skylight, an antenna
+		rg.use("steel")
 		for i in dr.randi_range(1, 3):
 			rg.cyl(Transform3D(Basis(), Vector3(dr.randf_range(-w * 0.35, w * 0.35), h + 0.7, dr.randf_range(-d * 0.35, d * 0.35))), 0.12, 0.12, 0.8, Color(0.4, 0.4, 0.41), 6)
 		if type == "house":
 			var cx := dr.randf_range(-w * 0.3, w * 0.3)
+			rg.use("brick")
 			rg.box(Transform3D(Basis(), Vector3(cx, h + 1.1, -d * 0.25)), Vector3(0.8, 1.6, 0.8), Color(0.45, 0.25, 0.2))
 			rg.box(Transform3D(Basis(), Vector3(cx, h + 1.95, -d * 0.25)), Vector3(0.95, 0.12, 0.95), Color(0.3, 0.3, 0.3))
 		if dr.randf() < 0.6:
 			var ap := Vector3(dr.randf_range(-w * 0.4, w * 0.4), h, dr.randf_range(-d * 0.4, d * 0.4))
+			rg.use("steel")
 			rg.cyl(Transform3D(Basis(), ap + Vector3(0, 1.6, 0)), 0.03, 0.02, 3.0, Color(0.25, 0.25, 0.25), 4)
 			rg.box(Transform3D(Basis(), ap + Vector3(0, 2.6, 0)), Vector3(1.0, 0.04, 0.04), Color(0.25, 0.25, 0.25))
 			gbox(bt * Transform3D(Basis(), ap + Vector3(0, 3.12, 0)), Vector3(0.1, 0.1, 0.1), Color(1.0, 0.15, 0.1))
@@ -1529,8 +1653,10 @@ class _Gen:
 			p = Vector3(r.get_center().x, 0, r.position.y - 3.0)
 		if not area_open(p, 2.0):
 			return
+		fam = "steel"
 		sbox(xf(p + Vector3(-2.6, 2.0, 0)), Vector3(0.3, 4.0, 0.3), Color(0.25, 0.24, 0.23))
 		sbox(xf(p + Vector3(2.6, 2.0, 0)), Vector3(0.3, 4.0, 0.3), Color(0.25, 0.24, 0.23))
+		fam = "paint"
 		var colmap := {"town": Color(0.2, 0.42, 0.3), "containers": Color(0.2, 0.32, 0.55), "scrapheap": Color(0.55, 0.32, 0.12), "factory": Color(0.42, 0.42, 0.44)}
 		vbox(xf(p + Vector3(0, 3.6, 0)), Vector3(6.4, 1.6, 0.2), tint(colmap.get(d["style"], Color(0.4, 0.4, 0.4)), d["zone"]))
 		mark_rect(p.x, p.z, 3.2, 0.8, SOLID)
@@ -1586,6 +1712,7 @@ class _Gen:
 			var p := _rand_in(r, 4)
 			if rect_ok(p.x, p.z, 1.6, 1.6):
 				var rot: float = pick([0.0, PI * 0.5])
+				fam = "paint"
 				sbox(xf(p + Vector3(0, 0.75, 0), rot), Vector3(2.2, 1.5, 1.3), jit(Color(0.2, 0.38, 0.25)))
 				vbox(xf(p + Vector3(0, 1.55, 0), rot, 0.0, 0.1), Vector3(2.3, 0.1, 1.4), Color(0.15, 0.25, 0.18))
 				mark_rect(p.x, p.z, 1.6, 1.6, SOLID)
@@ -1594,12 +1721,14 @@ class _Gen:
 	func _lamp(p: Vector3, zid: String) -> void:
 		if cell(p.x, p.z) == SOLID or cell(p.x, p.z) == BRIDGE or in_keep(p, 1.0):
 			return
+		fam = "steel"
 		sbox(xf(p + Vector3(0, 3.0, 0)), Vector3(0.22, 6.0, 0.22), Color(0.22, 0.22, 0.24))
 		vbox(xf(p + Vector3(0, 5.9, 0)), Vector3(1.2, 0.14, 0.14), Color(0.22, 0.22, 0.24))
 		gbox(xf(p + Vector3(0.5, 5.75, 0)), Vector3(0.45, 0.16, 0.3), Color(1.0, 0.82, 0.45) if zid == "outer" else Color(1.0, 0.35, 0.2))
 
 	func _water_tower(p: Vector3, d: Dictionary) -> void:
 		var c := Color(0.42, 0.44, 0.46)
+		fam = "steel"
 		for sx in [-1.0, 1.0]:
 			for sz in [-1.0, 1.0]:
 				sbox(xf(p + Vector3(sx * 3.0, 7.5, sz * 3.0)), Vector3(0.45, 15.0, 0.45), c)
@@ -1609,8 +1738,11 @@ class _Gen:
 			vbox(xf(p + Vector3(3.0, y, 0)), Vector3(0.2, 0.2, 6.2), c)
 			vbox(xf(p + Vector3(-3.0, y, 0)), Vector3(0.2, 0.2, 6.2), c)
 		var tank := tint(Color(0.62, 0.6, 0.52), d["zone"])
+		fam = "paint"
 		vcyl(xf(p + Vector3(0, 17.5, 0)), 4.4, 4.4, 5.0, tank, 16)
+		fam = "rust"
 		vcyl(xf(p + Vector3(0, 21.0, 0)), 4.6, 0.3, 2.0, Color(0.35, 0.25, 0.2), 16)
+		fam = "paint"
 		vcyl(xf(p + Vector3(0, 16.0, 0)), 4.5, 4.5, 0.6, tank.darkened(0.3), 16)
 		gbox(xf(p + Vector3(0, 22.1, 0)), Vector3(0.4, 0.4, 0.4), Color(1.0, 0.1, 0.05))
 		var lab := Label3D.new()
@@ -1665,6 +1797,7 @@ class _Gen:
 			z += rf(8.5, 10.0)
 
 	func _container(c: Vector3, rot: float, L: float, stack: int, zid: String) -> void:
+		fam = "corrugated"
 		for i in stack:
 			var col := tint(jit(pick(CONTAINER_COLS), 0.08), zid)
 			var off := Vector3(rf(-0.25, 0.25), 0, rf(-0.15, 0.15)) if i > 0 else Vector3.ZERO
@@ -1688,13 +1821,17 @@ class _Gen:
 	func _gantry(p: Vector3, d: Dictionary, idx: int) -> void:
 		var y := Color(0.86, 0.62, 0.1)
 		for sx in [-1.0, 1.0]:
+			fam = "paint"
 			for sz in [-1.0, 1.0]:
 				sbox(xf(p + Vector3(sx * 10.0, 9.0, sz * 4.5)), Vector3(1.0, 18.0, 1.0), y)
 				mark_rect(p.x + sx * 10.0, p.z + sz * 4.5, 1.0, 1.0, SOLID)
 			vbox(xf(p + Vector3(sx * 10.0, 18.5, 0)), Vector3(1.2, 1.2, 10.2), y.darkened(0.1))
+			fam = "concrete"
 			vbox(xf(p + Vector3(sx * 10.0, 1.0, 0)), Vector3(1.6, 1.0, 10.6), Color(0.25, 0.25, 0.25))
+		fam = "paint"
 		for sz in [-1.0, 1.0]:
 			vbox(xf(p + Vector3(0, 19.6, sz * 4.5)), Vector3(22.0, 1.6, 1.2), y)
+		fam = "steel"
 		vbox(xf(p + Vector3(rf(-6, 6), 18.0, 0)), Vector3(3.0, 2.0, 9.4), Color(0.3, 0.3, 0.32))
 		gbox(xf(p + Vector3(0, 20.6, 0)), Vector3(0.5, 0.4, 0.5), Color(1.0, 0.1, 0.05))
 		mark_rect(p.x, p.z, 11.0, 6.0, RESERVED, true)
@@ -1740,6 +1877,7 @@ class _Gen:
 			var hz := 0.6 if rot == 0.0 else L * 0.5
 			if rect_ok(p.x, p.z, hx, hz):
 				var n := int(L / 2.0)
+				fam = "corrugated"
 				for i in n:
 					var o := Vector3(-L * 0.5 + 1.0 + i * 2.0, 0, 0).rotated(Vector3.UP, rot)
 					var hh := rf(2.2, 3.0)
@@ -1751,6 +1889,7 @@ class _Gen:
 	func _junk_mound(p: Vector3, rad: float, zid: String) -> void:
 		var H := rad * rf(0.5, 0.75)
 		var layers := 4
+		fam = "rust"
 		for k in layers:
 			var rk := rad * (1.0 - float(k) / 4.6)
 			var y := H * float(k) / float(layers)
@@ -1763,6 +1902,7 @@ class _Gen:
 				vbox(xf(pp, rf(0, TAU), rf(-0.25, 0.25), rf(-0.25, 0.25)), sz, tint(jit(pick(RUST), 0.12), zid))
 			col_box(xf(p + Vector3(0, y + H / float(layers) * 0.5, 0), rf(0, TAU)), Vector3(rk * 1.3, H / float(layers), rk * 1.3))
 		# a few recognisable bits poking out
+		fam = "rubber"
 		for i in 3:
 			var a := rf(0, TAU)
 			var pp := p + Vector3(cos(a) * rad * 0.5, H * 0.5, sin(a) * rad * 0.5)
@@ -1778,15 +1918,19 @@ class _Gen:
 		var pitch := rf(-0.06, 0.06) if wrecked else 0.0
 		var t := xf(p, rot, pitch, roll)
 		var bs := t.basis
+		fam = "rust" if wrecked and drng.randf() < 0.5 else "paint"
 		vbox(Transform3D(bs, p + bs * Vector3(0, 0.75, 0)), Vector3(4.4, 0.9, 2.0), col)
 		vbox(Transform3D(bs, p + bs * Vector3(-0.3, 1.55, 0)), Vector3(2.3, 0.75, 1.8), col.darkened(0.12))
+		fam = "glass"
 		vbox(Transform3D(bs, p + bs * Vector3(0.55, 1.55, 0)), Vector3(0.1, 0.62, 1.66), Color(0.18, 0.24, 0.28))
 		_car_detail(p, bs, col, wrecked)
 		for sx in [-1.35, 1.35]:
 			for sz in [-0.95, 0.95]:
 				if wrecked and chance(0.25):
 					continue
+				fam = "rubber"
 				vcyl(Transform3D(bs * Basis(Vector3.RIGHT, PI * 0.5), p + bs * Vector3(sx, 0.38, sz)), 0.38, 0.38, 0.3, Color(0.07, 0.07, 0.07), 8)
+				fam = "steel"
 				vcyl(Transform3D(bs * Basis(Vector3.RIGHT, PI * 0.5), p + bs * Vector3(sx, 0.38, sz * 1.17)), 0.22, 0.22, 0.04, Color(0.5, 0.5, 0.52) if not wrecked else Color(0.35, 0.22, 0.14), 8)
 		col_box(Transform3D(Basis(Vector3.UP, rot), p + Vector3(0, 0.95, 0)), Vector3(4.4, 1.9, 2.0))
 		mark_rect(p.x, p.z, 2.4, 2.4, SOLID)
@@ -1796,37 +1940,51 @@ class _Gen:
 	## and rust or a cracked windscreen on wrecks. Visual only.
 	func _car_detail(p: Vector3, bs: Basis, col: Color, wrecked: bool) -> void:
 		var chrome := Color(0.55, 0.56, 0.58) if not wrecked else Color(0.38, 0.3, 0.24)
+		var body_fam := fam if fam != "glass" else "paint"
 		for sx in [-1.0, 1.0]:
+			fam = "steel"
 			vbox(Transform3D(bs, p + bs * Vector3(sx * 2.24, 0.5, 0)), Vector3(0.12, 0.22, 2.04), chrome)   # bumpers
 			for sz in [-0.7, 0.7]:
 				var lc := Color(0.9, 0.88, 0.78) if sx > 0 else Color(0.7, 0.1, 0.08)
 				if wrecked and drng.randf() < 0.4:
 					lc = Color(0.08, 0.08, 0.08)
+				fam = "glass"
 				vbox(Transform3D(bs, p + bs * Vector3(sx * 2.21, 0.92, sz)), Vector3(0.04, 0.16, 0.36), lc)
 		for sz in [-1.0, 1.0]:
+			fam = "glass"
 			vbox(Transform3D(bs, p + bs * Vector3(-0.3, 1.58, sz * 0.91)), Vector3(2.0, 0.5, 0.02), Color(0.16, 0.2, 0.24))   # side windows
+			fam = "paint"
 			vbox(Transform3D(bs, p + bs * Vector3(-0.15, 1.58, sz * 0.915)), Vector3(0.08, 0.52, 0.02), col.darkened(0.2))   # B pillar
 			vbox(Transform3D(bs, p + bs * Vector3(-0.15, 0.78, sz * 1.005)), Vector3(0.03, 0.75, 0.02), col.darkened(0.35))   # door seam
 			vbox(Transform3D(bs, p + bs * Vector3(0.75, 1.3, sz * 1.08)), Vector3(0.1, 0.1, 0.16), col.darkened(0.15))   # mirror
+			fam = "steel"
 			vbox(Transform3D(bs, p + bs * Vector3(0.2, 1.0, sz * 1.005)), Vector3(0.18, 0.04, 0.02), chrome)   # handle
 		if wrecked:
+			fam = "rust"
 			for i in 3:
 				vbox(Transform3D(bs, p + bs * Vector3(drng.randf_range(-1.8, 1.8), drng.randf_range(0.5, 1.1), 1.002 * (1.0 if drng.randf() < 0.5 else -1.0))), Vector3(drng.randf_range(0.3, 0.8), drng.randf_range(0.2, 0.4), 0.02), Color(0.42, 0.24, 0.13))
+			fam = "glass"
 			vbox(Transform3D(bs, p + bs * Vector3(0.6, 1.6, 0)), Vector3(0.02, 0.5, 1.4), Color(0.55, 0.6, 0.62))   # crazed glass
+		fam = body_fam
 
 	## Barrel rims, lid and a stripe band (t = barrel centre, axis local Y).
 	func _barrel_detail(t: Transform3D, bc: Color) -> void:
+		fam = "paint"
 		for y in [-0.6, -0.2, 0.2, 0.6]:
 			vcyl(Transform3D(t.basis, t.origin + t.basis * Vector3(0, y, 0)), 0.465, 0.465, 0.05, bc.darkened(0.3), 10)
 		vcyl(Transform3D(t.basis, t.origin + t.basis * Vector3(0, 0.63, 0)), 0.4, 0.4, 0.02, bc.darkened(0.15), 10)
+		fam = "steel"
 		vcyl(Transform3D(t.basis, t.origin + t.basis * Vector3(0.22, 0.65, 0)), 0.06, 0.06, 0.04, Color(0.3, 0.3, 0.3), 6)   # bung
+		fam = "paint"
 		if drng.randf() < 0.4:
 			vcyl(Transform3D(t.basis, t.origin), 0.458, 0.458, 0.22, Color(0.92, 0.75, 0.12) if bc.r < 0.7 else Color(0.1, 0.1, 0.1), 10)
 
 	func _bus(p: Vector3, rot: float, zid: String) -> void:
 		var col := tint(Color(0.7, 0.55, 0.15).lerp(Color(0.4, 0.25, 0.15), rf(0.2, 0.6)), zid)
 		var t := xf(p + Vector3(0, 1.5, 0), rot, 0.0, rf(-0.1, 0.1))
+		fam = "rust"
 		vbox(t, Vector3(9.0, 2.6, 2.5), col)
+		fam = "glass"
 		for k in 5:
 			vbox(Transform3D(t.basis, t.origin + t.basis * Vector3(-3.6 + k * 1.8, 0.5, 0)), Vector3(1.3, 0.8, 2.56), Color(0.15, 0.18, 0.2))
 		col_box(xf(p + Vector3(0, 1.5, 0), rot), Vector3(9.0, 3.0, 2.5))
@@ -1837,6 +1995,7 @@ class _Gen:
 		var y := Color(0.88, 0.66, 0.12)
 		var H := rf(24.0, 30.0)
 		var hw := 0.9
+		fam = "paint"
 		for sx in [-1.0, 1.0]:
 			for sz in [-1.0, 1.0]:
 				vbox(xf(p + Vector3(sx * hw, H * 0.5, sz * hw)), Vector3(0.22, H, 0.22), y)
@@ -1848,7 +2007,9 @@ class _Gen:
 			vbox(xf(p + Vector3(-hw, yy, 0)), Vector3(0.14, 0.14, hw * 2), y)
 			yy += 3.0
 		col_box(xf(p + Vector3(0, H * 0.5, 0)), Vector3(hw * 2 + 0.2, H, hw * 2 + 0.2))
+		fam = "concrete"
 		vbox(xf(p + Vector3(0, 0.6, 0)), Vector3(4.0, 1.2, 4.0), Color(0.4, 0.4, 0.4))
+		fam = "paint"
 		col_box(xf(p + Vector3(0, 0.6, 0)), Vector3(4.0, 1.2, 4.0))
 		var ang := rf(0, TAU)
 		var fwd := Vector3(cos(ang), 0, -sin(ang))
@@ -1858,6 +2019,7 @@ class _Gen:
 		vbox(xf(p - fwd * 7.0 + Vector3(0, H + 0.2, 0), ang), Vector3(3.0, 2.2, 2.4), Color(0.35, 0.35, 0.36))
 		vbox(xf(p + Vector3(0, H + 2.4, 0)), Vector3(0.6, 3.0, 0.6), y)
 		vbox(xf(p + fwd * 1.6 + Vector3(0, H - 1.0, 0), ang), Vector3(2.0, 2.0, 2.0), Color(0.25, 0.3, 0.35))
+		fam = "steel"
 		var hook := p + fwd * rf(10.0, 20.0)
 		var hy := rf(7.0, 12.0)
 		vbox(xf(hook + Vector3(0, (H + hy) * 0.5, 0)), Vector3(0.08, H - hy, 0.08), Color(0.1, 0.1, 0.1))
@@ -1890,13 +2052,18 @@ class _Gen:
 			var hd := rf(9, 12)
 			if rect_ok(p.x, p.z, hw + 1, hd + 1):
 				var c := tint(Color(0.38, 0.36, 0.34), zid)
+				fam = "concrete"
 				sbox(xf(p + Vector3(0, 6.0, 0)), Vector3(hw * 2, 12.0, hd * 2), c)
 				var teeth := int(hw * 2 / 6.0)
 				for k in teeth:
 					var tx := -hw + 3.0 + k * 6.0
+					fam = "corrugated"
 					vbox(xf(p + Vector3(tx, 13.2, 0), 0.0, 0.0, 0.42), Vector3(6.6, 0.4, hd * 2), c.darkened(0.2))
+					fam = "glass"
 					vbox(xf(p + Vector3(tx + 1.3, 13.2, 0)), Vector3(0.2, 2.6, hd * 2), Color(0.55, 0.65, 0.7))
+				fam = "corrugated"
 				vbox(xf(p + Vector3(0, 3.0, hd + 0.05)), Vector3(8.0, 6.0, 0.1), Color(0.2, 0.2, 0.22))
+				fam = "paint"
 				for k in 6:
 					vbox(xf(p + Vector3(-3.5 + k * 1.4, 3.0, hd + 0.08)), Vector3(0.1, 6.0, 0.1), Color(0.6, 0.5, 0.1))
 				mark_rect(p.x, p.z, hw + 0.5, hd + 0.5, SOLID)
@@ -1919,9 +2086,12 @@ class _Gen:
 						var tp := p + Vector3(-4.0 + i * 4.5 if n > 1 else 0.0, 0, rf(-1.5, 1.5))
 						tp.x = clampf(tp.x, p.x - 8 + tr, p.x + 8 - tr)
 						var col := tint(pick([Color(0.6, 0.6, 0.58), Color(0.62, 0.52, 0.32), Color(0.4, 0.46, 0.42)]), zid)
+						fam = "paint"
 						vcyl(xf(tp + Vector3(0, th * 0.5, 0)), tr, tr, th, col, 14)
 						vcyl(xf(tp + Vector3(0, th + 0.4, 0)), tr, tr * 0.6, 0.8, col.darkened(0.15), 14)
+						fam = "steel"
 						vbox(xf(tp + Vector3(tr + 0.1, th * 0.5, 0)), Vector3(0.15, th, 0.6), Color(0.25, 0.25, 0.25))
+						fam = "paint"
 						vbox(xf(tp + Vector3(0, th * 0.55, 0)), Vector3(tr * 2.02, 0.5, tr * 2.02) * Vector3(0.71, 1, 0.71), col.darkened(0.25))
 						col_cyl(xf(tp + Vector3(0, th * 0.5, 0)), tr, th)
 						obstacle(tp, tr)
@@ -1943,14 +2113,18 @@ class _Gen:
 
 	func _smokestack(p: Vector3, d: Dictionary, idx: int) -> void:
 		var brick := tint(Color(0.48, 0.28, 0.22), d["zone"])
+		fam = "concrete"
 		sbox(xf(p + Vector3(0, 2.5, 0)), Vector3(7.0, 5.0, 7.0), brick.darkened(0.2))
 		var H := rf(32, 42)
+		fam = "brick"
 		vcyl(xf(p + Vector3(0, 5.0 + H * 0.5, 0)), 2.6, 1.9, H, brick, 14)
+		fam = "paint"
 		col_cyl(xf(p + Vector3(0, 5.0 + H * 0.5, 0)), 2.4, H)
 		for k in 3:
 			var y := 5.0 + H * (0.62 + k * 0.13)
 			var rr := lerpf(2.6, 1.9, (y - 5.0) / H) + 0.08
 			vcyl(xf(p + Vector3(0, y, 0)), rr, rr, 1.5, Color(0.85, 0.85, 0.82) if k % 2 == 0 else Color(0.75, 0.15, 0.1), 14)
+		fam = "steel"
 		vcyl(xf(p + Vector3(0, 5.0 + H + 0.3, 0)), 2.1, 2.1, 0.6, Color(0.12, 0.11, 0.1), 14)
 		gbox(xf(p + Vector3(2.0, 5.0 + H + 0.9, 0)), Vector3(0.5, 0.5, 0.5), Color(1.0, 0.1, 0.05))
 		gbox(xf(p + Vector3(-2.0, 5.0 + H + 0.9, 0)), Vector3(0.5, 0.5, 0.5), Color(1.0, 0.1, 0.05))
@@ -1961,15 +2135,19 @@ class _Gen:
 	func _conveyor(p: Vector3, rot: float, L: float, zid: String) -> void:
 		var t := xf(p + Vector3(0, 4.6, 0), rot)
 		var bs := t.basis
+		fam = "rubber"
 		vbox(t, Vector3(L, 0.35, 1.8), Color(0.12, 0.12, 0.12))
+		fam = "paint"
 		for s in [-1.0, 1.0]:
 			vbox(Transform3D(bs, t.origin + bs * Vector3(0, 0.35, s * 1.0)), Vector3(L, 0.4, 0.15), Color(0.8, 0.6, 0.1))
 		var nl := int(L / 6.0) + 1
+		fam = "steel"
 		for i in nl:
 			var lx := -L * 0.5 + L * float(i) / float(nl - 1)
 			for s in [-1.0, 1.0]:
 				var lp: Vector3 = p + bs * Vector3(lx, 0, s * 0.85)
 				sbox(xf(lp + Vector3(0, 2.25, 0), rot), Vector3(0.35, 4.5, 0.35), Color(0.35, 0.35, 0.37))
+		fam = "rust"
 		for i in int(L / 4.0):
 			var ox := -L * 0.5 + 2.0 + i * 4.0
 			if chance(0.6):
@@ -2041,13 +2219,16 @@ class _Gen:
 				if not district_at(p).is_empty() or not area_open(p, 6.0) or zone_at(p) != zid:
 					continue
 				var r := rf(3.0, 6.5)
+				fam = "dirt"
 				geo(p).cyl(xf(p + Vector3(0, 0.02, 0)), r, r, 0.03, Color(0.16, 0.14, 0.12), 14)
+				fam = "rock"
 				for i in 10:
 					var a := TAU * float(i) / 10.0 + rf(-0.2, 0.2)
 					vbox(xf(p + Vector3(cos(a) * r, 0.15, sin(a) * r), rf(0, TAU), rf(-0.3, 0.3)), Vector3(rf(0.8, 1.6), rf(0.3, 0.6), rf(0.6, 1.2)), tint(Color(0.34, 0.28, 0.22), zid))
 
 	func _pylon(p: Vector3, rot: float) -> Vector3:
 		var c := Color(0.3, 0.28, 0.27)
+		fam = "steel"
 		sbox(xf(p + Vector3(0, 5.5, 0)), Vector3(0.4, 11.0, 0.4), c)
 		vbox(xf(p + Vector3(0, 10.4, 0), rot), Vector3(3.4, 0.25, 0.3), c)
 		for k in [-1.4, 1.4]:
@@ -2061,16 +2242,20 @@ class _Gen:
 		if L < 0.1:
 			return
 		var basis := Basis.looking_at(d / L, Vector3.UP)
+		fam = "rubber"
 		vbox(Transform3D(basis, (a + b) * 0.5), Vector3(0.06, 0.06, L), Color(0.08, 0.08, 0.08))
 
 	func _billboard(p: Vector3, face_dir: Vector3, text: String, zid: String) -> void:
 		var rot := atan2(-face_dir.x, -face_dir.z)
 		var t := xf(p, rot)
 		var bs := t.basis
+		fam = "steel"
 		for k in [-2.8, 2.8]:
 			sbox(Transform3D(bs, p + bs * Vector3(k, 3.5, 0)), Vector3(0.4, 7.0, 0.4), Color(0.28, 0.26, 0.25))
 		var bc: Color = tint(pick([Color(0.75, 0.68, 0.5), Color(0.7, 0.3, 0.2), Color(0.3, 0.45, 0.6), Color(0.85, 0.75, 0.2)]), zid)
+		fam = "tarp"
 		vbox(Transform3D(bs, p + bs * Vector3(0, 7.2, 0)), Vector3(11.0, 4.4, 0.3), bc)
+		fam = "steel"
 		vbox(Transform3D(bs, p + bs * Vector3(0, 9.5, 0)), Vector3(11.4, 0.25, 0.5), Color(0.2, 0.2, 0.2))
 		mark_rect(p.x, p.z, 4.0, 1.2, SOLID)
 		var lab := Label3D.new()
@@ -2093,14 +2278,19 @@ class _Gen:
 		var t := xf(p, rot)
 		var bs := t.basis
 		var sc := tint(jit(pick(RUST), 0.1), zid)
+		fam = "corrugated"
 		sbox(Transform3D(bs, p + bs * Vector3(-2.0, 1.6, 0)), Vector3(4.0, 3.2, 3.6), sc)
 		vbox(Transform3D(bs * Basis(Vector3.BACK, 0.12), p + bs * Vector3(-2.0, 3.4, 0)), Vector3(4.6, 0.15, 4.2), sc.darkened(0.25))
+		fam = "wood"
 		vbox(Transform3D(bs, p + bs * Vector3(-0.1, 1.2, 0.6)), Vector3(0.1, 2.0, 1.2), Color(0.12, 0.1, 0.09))
+		fam = "tarp"
 		var tarp := tint(pick([Color(0.2, 0.35, 0.55), Color(0.55, 0.4, 0.15), Color(0.3, 0.4, 0.25)]), zid)
 		vbox(Transform3D(bs * Basis(Vector3.RIGHT, 0.45), p + bs * Vector3(2.6, 1.6, 0.4)), Vector3(3.6, 0.06, 3.4), tarp)
+		fam = "wood"
 		for k in [-1.6, 1.6]:
 			vbox(Transform3D(bs, p + bs * Vector3(2.6 + k, 1.2, 1.6)), Vector3(0.12, 2.4, 0.12), Color(0.3, 0.25, 0.2))
 		var fb := p + bs * Vector3(1.2, 0, -2.6)
+		fam = "rust"
 		vcyl(xf(fb + Vector3(0, 0.55, 0)), 0.45, 0.45, 1.1, Color(0.2, 0.17, 0.15), 10)
 		gbox(xf(fb + Vector3(0, 1.15, 0)), Vector3(0.6, 0.2, 0.6), Color(1.0, 0.5, 0.12))
 		col_cyl(xf(fb + Vector3(0, 0.55, 0)), 0.45, 1.1)
@@ -2169,9 +2359,11 @@ class _Gen:
 				return
 			"junk":
 				var n := ri(3, 6)
+				fam = "rust"
 				for i in n:
 					var sz := Vector3(rf(1.0, 2.6), rf(0.6, 1.5), rf(1.0, 2.6))
 					vbox(xf(p + Vector3(rf(-1.2, 1.2), sz.y * 0.4 + (0.6 if i > 2 else 0.0), rf(-1.2, 1.2)), rf(0, TAU), rf(-0.3, 0.3), rf(-0.3, 0.3)), sz, tint(jit(pick(RUST), 0.12), zid))
+				fam = "steel"
 				for i in 2:   # pipes and a bent rod sticking out of the pile
 					var pa := p + Vector3(drng.randf_range(-1.0, 1.0), 1.0, drng.randf_range(-1.0, 1.0))
 					vcyl(Transform3D(Basis(Vector3.UP, drng.randf() * TAU) * Basis(Vector3.RIGHT, drng.randf_range(0.6, 1.2)), pa), 0.08, 0.08, 2.2, Color(0.35, 0.3, 0.27), 6)
@@ -2181,10 +2373,13 @@ class _Gen:
 				var L := rf(5.0, 8.0)
 				var c := tint(jit(Color(0.55, 0.53, 0.5)), zid)
 				var t := xf(p + Vector3(0, 0.8, 0), rot)
+				fam = "block"
 				vbox(t, Vector3(L, 1.6, 0.6), c)
 				col_box(t, Vector3(L, 1.6, 0.6))
+				fam = "rust"
 				for i in ri(2, 4):
 					vbox(Transform3D(t.basis, t.origin + t.basis * Vector3(rf(-L * 0.4, L * 0.4), 1.0, 0)), Vector3(0.08, 0.6, 0.08), Color(0.35, 0.2, 0.12))
+				fam = "block"
 				if chance(0.5):
 					vbox(Transform3D(t.basis, t.origin + t.basis * Vector3(L * 0.5 + 0.6, -0.4, 0.3)), Vector3(1.0, 0.8, 0.8), c.darkened(0.1))
 			"barrels":
@@ -2193,10 +2388,12 @@ class _Gen:
 				for i in n:
 					var bp := p + Vector3(rf(-1.4, 1.4), 0, rf(-1.4, 1.4))
 					var tipped := chance(0.15)
+					fam = "paint"
 					if tipped:
 						var tt := xf(bp + Vector3(0, 0.45, 0), rf(0, TAU), PI * 0.5)
 						vcyl(tt, 0.45, 0.45, 1.25, jit(bc, 0.12), 10)
 						_barrel_detail(tt, bc)
+						fam = "glass"
 						vcyl(Transform3D(Basis(), bp + tt.basis.y * 0.9 + Vector3(0, 0.01, 0)), 0.7, 0.7, 0.02, Color(0.06, 0.06, 0.05), 10)   # spill
 					else:
 						vcyl(xf(bp + Vector3(0, 0.63, 0)), 0.45, 0.45, 1.25, jit(bc, 0.12), 10)
@@ -2209,14 +2406,17 @@ class _Gen:
 					var o := t.basis * Vector3(-float(n - 1) * 1.05 + i * 2.1, 0, 0)
 					var c := tint(Color(0.72, 0.7, 0.66) if i % 2 == 0 else Color(0.78, 0.42, 0.12), zid)
 					var pp: Vector3 = p + o
+					fam = "concrete"
 					vbox(xf(pp + Vector3(0, 0.3, 0), rot), Vector3(2.0, 0.6, 0.9), c)
 					vbox(xf(pp + Vector3(0, 0.85, 0), rot), Vector3(2.0, 0.5, 0.45), c)
 					for sd in [-1.0, 1.0]:   # reflectors + lifting slot
 						var bt2 := xf(pp, rot)
+						fam = "paint"
 						vbox(Transform3D(bt2.basis, pp + bt2.basis * Vector3(0, 0.9, sd * 0.235)), Vector3(1.6, 0.08, 0.02), Color(0.9, 0.85, 0.75))
 						vbox(Transform3D(bt2.basis, pp + bt2.basis * Vector3(0, 0.12, sd * 0.455)), Vector3(0.5, 0.14, 0.02), Color(0.12, 0.12, 0.12))
 					col_box(xf(pp + Vector3(0, 0.55, 0), rot), Vector3(2.0, 1.1, 0.9))
 			"sandbags":
+				fam = "tarp"
 				for i in 5:
 					var a := rot + (i - 2) * 0.35
 					var pp := p + Vector3(cos(a), 0, -sin(a)) * 2.2
@@ -2224,6 +2424,7 @@ class _Gen:
 						vbox(xf(pp + Vector3(0, 0.3 + k * 0.5, 0), a + PI * 0.5 + rf(-0.1, 0.1)), Vector3(1.5, 0.5, 0.7), jit(Color(0.55, 0.48, 0.34)))
 					col_box(xf(pp + Vector3(0, 0.55, 0), a + PI * 0.5), Vector3(1.5, 1.1, 0.7))
 			"tires":
+				fam = "rubber"
 				for i in ri(2, 4):
 					var tp := p + Vector3(rf(-1.2, 1.2), 0, rf(-1.2, 1.2))
 					var n := ri(2, 5)
@@ -2239,11 +2440,14 @@ class _Gen:
 					var hh := 1.1 * ri(1, 2)
 					var c := jit(Color(0.55, 0.42, 0.26), 0.1)
 					var rr := rf(0, TAU)
+					fam = "tarp"
 					vbox(xf(pp + Vector3(0, hh * 0.5, 0), rr), Vector3(1.2, hh, 1.2), c)
+					fam = "wood"
 					vbox(xf(pp + Vector3(0, hh * 0.5, 0), rr), Vector3(1.24, 0.12, 1.24), c.darkened(0.3))
 					var pt := xf(pp, rr)
 					for k in 3:   # pallet runners + deck slats
 						vbox(Transform3D(pt.basis, pp + pt.basis * Vector3(-0.5 + k * 0.5, 0.06, 0)), Vector3(0.12, 0.12, 1.3), Color(0.4, 0.3, 0.18))
+					fam = "tarp"
 					for sd in [-1.0, 1.0]:   # strap over the load
 						vbox(Transform3D(pt.basis, pp + pt.basis * Vector3(sd * 0.3, hh * 0.5, 0)), Vector3(0.06, hh + 0.02, 1.23), Color(0.15, 0.2, 0.45))
 					vbox(Transform3D(pt.basis, pp + pt.basis * Vector3(0, hh * 0.6, 0.61)), Vector3(0.4, 0.28, 0.02), Color(0.86, 0.82, 0.7))   # shipping label
@@ -2301,19 +2505,24 @@ class _Gen:
 			if roll < 0.25:
 				# oil stain / dark patch
 				var s := rf(1.5, 4.5)
+				fam = "glass"
 				geo(p).box(xf(p + Vector3(0, 0.012, 0), rf(0, TAU)), Vector3(s, 0.01, s * rf(0.5, 1.0)), Color(0.12, 0.11, 0.1).lerp(OPEN_GROUND, rf(0.0, 0.5)))
 			elif roll < 0.45:
+				fam = "rust"
 				vbox(xf(p + Vector3(0, 0.05, 0), rf(0, TAU), rf(-0.2, 0.2), rf(-0.2, 0.2)), Vector3(rf(0.6, 1.8), 0.08, rf(0.4, 1.2)), tint(jit(pick(RUST), 0.15), zid))
 			elif roll < 0.6:
+				fam = "rubber"
 				vcyl(xf(p + Vector3(0, 0.17, 0), rf(0, TAU), PI * 0.5 if chance(0.3) else 0.0), 0.5, 0.5, 0.32, Color(0.07, 0.07, 0.07), 8)
 			elif roll < 0.85:
 				# dry weeds
 				var wc := jit(Color(0.42, 0.42, 0.22), 0.15)
+				fam = "wood"
 				if zid == "red":
 					wc = wc.lerp(RED_TINT, 0.3)
 				for k in 3:
 					vbox(xf(p + Vector3(rf(-0.4, 0.4), 0.25, rf(-0.4, 0.4)), rf(0, TAU), rf(-0.3, 0.3)), Vector3(0.12, rf(0.4, 0.8), 0.12), wc)
 			else:
+				fam = "rock"
 				for k in ri(2, 5):
 					vbox(xf(p + Vector3(rf(-0.7, 0.7), 0.15, rf(-0.7, 0.7)), rf(0, TAU)), Vector3(0.45, 0.3, 0.25), jit(Color(0.5, 0.3, 0.22), 0.12))
 
@@ -2405,12 +2614,12 @@ class _Gen:
 	func _finish() -> void:
 		# occupancy grid for tools/tests (SOLID = blocked for walking on foot)
 		info["nav"] = {"grid": grid, "nc": nc, "cell": CELL, "half": half}
-		road_geo.commit(root, mat_vc, "Roads")
+		road_geo.commit(root, mat_w, "Roads")
 		var keys := chunks.keys()
 		keys.sort()
 		for k in keys:
 			var ch: Dictionary = chunks[k]
-			(ch["geo"] as _Geo).commit(root, mat_vc, "Props_%d_%d" % [k.x, k.y])
+			(ch["geo"] as _Geo).commit(root, mat_w, "Props_%d_%d" % [k.x, k.y])
 			var body: StaticBody3D = ch["body"]
 			if body.get_shape_owners().size() > 0:
 				root.add_child(body)

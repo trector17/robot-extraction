@@ -4,8 +4,8 @@ extends RefCounted
 
 const SORTS: Array[String] = ["tier", "condition", "name", "type"]
 const SORT_LABELS := {"tier": "Tier", "condition": "Condition", "name": "Name", "type": "Type"}
-const FILTERS: Array[String] = ["all", "chassis", "legs", "weapon", "core", "chip"]
-const FILTER_LABELS := {"all": "All", "chassis": "Chassis", "legs": "Legs", "weapon": "Weapon", "core": "Core", "chip": "Chip"}
+const FILTERS: Array[String] = ["all", "chassis", "head", "legs", "weapon", "core", "chip"]
+const FILTER_LABELS := {"all": "All", "chassis": "Chassis", "head": "Head", "legs": "Legs", "weapon": "Weapon", "core": "Core", "chip": "Chip"}
 
 
 static func part_type_of(uid: String) -> String:

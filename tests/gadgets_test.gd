@@ -550,3 +550,16 @@ func _test_playthrough() -> void:
 	check(GadgetStock.belt_count() == 1, "kept belt is saved")
 	w.queue_free()
 	await _frames(5)
+
+	# Run 3: a junkyard bot carries no belt, and its death leaves the belt alone.
+	GameState.deploying_junk = true
+	w = await _new_world()
+	check(GadgetBelt.of(w.player) == null, "a junkyard bot deploys without the gadget belt")
+	w.player.take_hit("chassis", 1.0e6, "kinetic", null)
+	await _frames(5)
+	check(w.run_over, "junk run ends with a severed link")
+	check(GadgetStock.belt_count() == 1, "a junkyard bot's death keeps the real belt (%d)" % GadgetStock.belt_count())
+	check(GameState.last_report.find("Belt lost") < 0, "junk run report does not mention a lost belt")
+	GameState.deploying_junk = false
+	w.queue_free()
+	await _frames(5)

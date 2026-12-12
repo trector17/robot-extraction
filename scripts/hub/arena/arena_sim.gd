@@ -31,7 +31,7 @@ const MIN_SEPARATION := 1.7
 const LEGS_DESTROYED_SPEED := 0.35
 const FRAME_STRIDE := 8                 # ax, ay, af, aheat, bx, by, bf, bheat
 const WEAPON_SLOTS: Array[String] = ["weapon_l", "weapon_r"]
-const PART_WEIGHTS := {"chassis": 36.0, "legs": 18.0, "weapon_l": 14.0, "weapon_r": 14.0, "core": 6.0}
+const PART_WEIGHTS := {"chassis": 36.0, "head": 8.0, "legs": 18.0, "weapon_l": 14.0, "weapon_r": 14.0, "core": 6.0}
 const SAWS: Array[Vector2] = [Vector2(3.3, 3.3), Vector2(-3.3, 3.3), Vector2(3.3, -3.3), Vector2(-3.3, -3.3)]
 const VENTS: Array[Vector2] = [Vector2(0, 4.2), Vector2(0, -4.2), Vector2(4.2, 0), Vector2(-4.2, 0)]
 const SAW_RADIUS := 1.1
@@ -340,7 +340,9 @@ static func _attack(me: Fighter, op: Fighter, rng: RandomNumberGenerator, tick: 
 		if melee:
 			chance = 0.82 - op.vel.length() * 0.03
 		else:
-			chance = 0.92 - float(w.get("spread", 0)) * 0.06 - dist / maxf(1.0, float(w.get("range", 30))) * 0.15 - op.vel.length() * 0.04
+			# Head/body spread tradeoffs; a destroyed head blinds (+50%).
+			var aim := float(me.stats.get("spread_mult", 1.0)) * (1.5 if bool((me.parts.get("head", {}) as Dictionary).get("destroyed", false)) else 1.0)
+			chance = 0.92 - float(w.get("spread", 0)) * aim * 0.06 - dist / maxf(1.0, float(w.get("range", 30))) * 0.15 - op.vel.length() * 0.04
 		if op.shutdown > 0:
 			chance += 0.15
 		chance = clampf(chance, 0.15, 0.97)
@@ -398,6 +400,7 @@ static func _damage(x: Fighter, part: String, amount: float, tick: int, events: 
 	var p: Dictionary = x.parts[part]
 	if bool(p["destroyed"]):
 		return {"part": part, "dmg": 0.0, "hp": 0.0, "extra": 0}
+	amount *= float(x.stats.get("armor_mult", 1.0))  # body/head armor tradeoffs
 	var before := float(p["hp"])
 	var after := maxf(0.0, before - amount)
 	p["hp"] = after

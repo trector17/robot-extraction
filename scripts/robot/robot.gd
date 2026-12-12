@@ -44,6 +44,11 @@ const CombatFx := preload("res://scripts/combat/combat_fx.gd")
 const GROUP := "combat_robots"
 
 var team: String = "enemy"
+## progression: weapon slot of the direct (hitscan/beam/flame/melee) hit this
+## robot is landing right now, set by WeaponSystem around take_hit() so
+## hit_landed listeners know what dealt it. Empty for projectiles, gadgets,
+## burn and everything else.
+var hit_weapon_slot: String = ""
 var display_name: String = "Bot"
 var is_junk: bool = false
 var health_mult: float = 1.0
@@ -259,6 +264,24 @@ func is_burning() -> bool:
 	return status.is_burning()
 
 
+# ---------------------------------------------------- head and sensors
+## Weapon spread multiplier from the build (head/chassis tradeoffs). A
+## destroyed head blinds the robot: +50% spread.
+func aim_mult() -> float:
+	var m := float(stats.get("spread_mult", 1.0))
+	return m * 1.5 if head_destroyed() else m
+
+
+## Minimap scanner multiplier from the build; halved with the head destroyed.
+func sensor_mult() -> float:
+	var m := float(stats.get("scanner_mult", 1.0))
+	return m * 0.5 if head_destroyed() else m
+
+
+func head_destroyed() -> bool:
+	return parts.has("head") and bool(parts["head"]["destroyed"])
+
+
 # ------------------------------------------------------------------- damage
 func take_hit(slot: String, amount: float, dmg_type: String, attacker: Robot) -> void:
 	if dead:
@@ -271,6 +294,7 @@ func take_hit(slot: String, amount: float, dmg_type: String, attacker: Robot) ->
 	var mult: float = DAMAGE_MULT.get(dmg_type, {}).get(slot, 1.0)
 	mult *= status.incoming_mult(slot, attacker)  # venting, backstab
 	mult *= Perks.incoming_mult(self, attacker)  # progression: armour, vent, weapon damage, Last Stand
+	mult *= float(stats.get("armor_mult", 1.0))  # chassis/head armor tradeoffs
 	var dealt := amount * mult
 	var soaked := CoreAbility.absorb(self, dealt, attacker)  # abilities: Bulwark dome soaks hits
 	if soaked <= 0.0 and dealt > 0.0: return  # abilities: fully absorbed

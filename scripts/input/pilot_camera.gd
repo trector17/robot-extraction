@@ -110,7 +110,7 @@ func _compute_head_offset() -> void:
 ## back-mounted core on OWN_BODY_LAYER only. Arms and locomotion stay on
 ## layer 1, so the headset sees its weapons and feet.
 func _cull_own_body() -> void:
-	for slot in ["chassis", "core"]:
+	for slot in ["chassis", "head", "core"]:  # "head": fitted head part (robot builder)
 		var pv: Node3D = robot.pivots.get(slot)
 		if pv:
 			_set_layers(pv, OWN_BODY_LAYER)

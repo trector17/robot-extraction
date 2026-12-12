@@ -332,6 +332,10 @@ func _test_supply_drop(w: DeployWorld) -> void:
 	var after := w.player.cargo_parts.size() + w.player.cargo_scrap + LootVault.run_items.size() + _count("locked_crates")
 	check(after > before, "drop loot reached the player (%d -> %d)" % [before, after])
 
+	# A wreck closer than the pod can still be stripped (holding E used to
+	# reset the strip every frame while the pod took the prompt).
+	await _test_strip_near_pod(w)
+
 	# Far from the player: unclaimed drops fizzle, camping rivals take them.
 	var far := w.events.start_event("supply_drop", "red") as SupplyDropEvent
 	check(far != null, "second drop spawns in the Red Yard")
@@ -347,6 +351,28 @@ func _test_supply_drop(w: DeployWorld) -> void:
 		check(far.state == "failed" and far.result_text.contains(rv.display_name), "a rival camping the pod cracks it (%s)" % far.result_text)
 		check(rv.cargo_parts.size() >= cargo0, "the rival carries the drop's parts (%d)" % rv.cargo_parts.size())
 		rv.take_hit("core", 1e6, "kinetic", null)
+	# Rivals sent by the landing flare camp right beside the pod (inside the
+	# claim radius), so they really can crack it.
+	var cv := w.events.start_event("supply_drop", "red") as SupplyDropEvent
+	if cv:
+		cv.fall_t = cv.fall_seconds
+		await _frames(3)
+		cv.cfg = cv.cfg.duplicate()
+		cv.cfg["rival_claim_seconds"] = 0.4
+		var start := cv.site + Vector3(25, 0, 0)
+		for dz in [Vector3.ZERO, Vector3(-50, 0, 0), Vector3(0, 0, 25), Vector3(0, 0, -25)]:
+			if MapDB.zone_at(w.map_id, cv.site + Vector3(25, 0, 0) + dz) == "red":
+				start = cv.site + Vector3(25, 0, 0) + dz
+				break
+		var rv2: RivalRobot = w.director.spawn_rival(0, start)
+		_freeze_bot(rv2)
+		cv._converge()
+		var ad := Vector2(rv2.ambush_pos.x - cv.site.x, rv2.ambush_pos.z - cv.site.z).length()
+		check(rv2.goal_kind == "ambush" and ad + 2.5 < SupplyDropEvent.RIVAL_CLAIM_RADIUS, "a converging rival heads for the pod itself (%.1f m, claim radius %.0f m)" % [ad, SupplyDropEvent.RIVAL_CLAIM_RADIUS])
+		rv2.global_position = Vector3(rv2.ambush_pos.x, rv2.global_position.y, rv2.ambush_pos.z)
+		await _secs(0.8)
+		check(cv.state == "failed" and cv.result_text.begins_with("Rival %s cracked the supply drop" % rv2.display_name), "a rival that answers the flare cracks the drop (%s)" % cv.result_text)
+		rv2.take_hit("core", 1e6, "kinetic", null)
 	var fz := w.events.start_event("supply_drop", "outer") as SupplyDropEvent
 	if fz:
 		fz.fall_t = fz.fall_seconds
@@ -356,6 +382,44 @@ func _test_supply_drop(w: DeployWorld) -> void:
 		fz.claim_left = 0.01
 		await _frames(3)
 		check(fz.state == "failed", "an unclaimed drop far from the player fizzles out")
+
+
+func _test_strip_near_pod(w: DeployWorld) -> void:
+	var pod := w.events.start_event("supply_drop", "outer") as SupplyDropEvent
+	if pod == null:
+		check(false, "spawned a pod for the strip-near-event check")
+		return
+	pod.fall_t = pod.fall_seconds
+	await _frames(3)
+	var bot: EnemyRobot = null
+	for e in get_tree().get_nodes_in_group("enemies"):
+		var en := e as EnemyRobot
+		if en and not en.dead and not (en is RivalRobot) and not (en is HaulerBot) and not en.has_meta("bounty"):
+			bot = en
+			break
+	if bot == null:
+		check(false, "found a bot to wreck beside the pod")
+		return
+	_freeze_bot(bot)
+	var stand := pod.site + Vector3(3.0, 0, 0)
+	bot.global_position = stand + Vector3(1.2, 0.3, 0)
+	bot.take_hit("core", 1e6, "kinetic", w.player)
+	await _frames(2)
+	w.player.cargo_parts.clear()
+	w.player.cargo_instances.clear()
+	w.player.cargo_layout.clear()
+	await _teleport(w, stand)
+	var n0 := bot.salvage.size()
+	check(n0 > 0 and pod.ev_can_interact(w.player) and w.events.interact.nearest() == pod, "a wreck lies closer than a landed pod in its range")
+	Input.action_press("interact")
+	await _secs(PlayerRobot.STRIP_TIME + 0.6)
+	var pod_hold := w.events.interact.progress
+	Input.action_release("interact")
+	await _frames(2)
+	check(bot.salvage.size() < n0 and w.player.cargo_parts.size() > 0, "holding E strips the closer wreck (%d -> %d parts)" % [n0, bot.salvage.size()])
+	check(pod_hold == 0.0 and pod.state == "active", "the pod didn't steal the hold")
+	pod._open_visual()
+	pod.fail("test cleanup")
 
 
 func _test_hauler(w: DeployWorld) -> void:
@@ -405,6 +469,25 @@ func _test_hauler(w: DeployWorld) -> void:
 		check(hv2.state == "failed" and hv2.result_text.contains("left"), "hauler that reaches the end leaves the map")
 		await _frames(2)
 		check(not is_instance_valid(hv2.hauler), "departed hauler is removed")
+	# The kill goes to the last attacker: the player's early hits don't win a
+	# rival's killing blow, but a stray lightning strike doesn't steal it either.
+	var hv3 := w.events.start_event("hauler_convoy", "outer") as HaulerConvoyEvent
+	if hv3:
+		for e in hv3.escorts:
+			_freeze_bot(e)
+		var rival_bot: Robot = hv3.escorts[0] if not hv3.escorts.is_empty() else null
+		hv3.hauler.take_hit("chassis", 1.0, "kinetic", w.player)
+		hv3.hauler.take_hit("core", 1e7, "kinetic", rival_bot)
+		await _frames(3)
+		check(rival_bot != null and hv3.state == "failed" and hv3.result_text.contains("someone else"), "a hauler finished off by someone else isn't credited to the player")
+	var hv4 := w.events.start_event("hauler_convoy", "outer") as HaulerConvoyEvent
+	if hv4:
+		for e in hv4.escorts:
+			_freeze_bot(e)
+		hv4.hauler.take_hit("chassis", 1.0, "kinetic", w.player)
+		hv4.hauler.take_hit("core", 1e7, "energy", null)
+		await _frames(3)
+		check(hv4.state == "completed", "a hauler the player was fighting still counts when lightning lands the last hit")
 
 
 func _test_storm(w: DeployWorld) -> void:
@@ -469,6 +552,27 @@ func _test_bounty(w: DeployWorld) -> void:
 		bt2.target.take_hit("core", 1e7, "kinetic", null)
 		await _frames(2)
 		check(bt2.state == "failed" and bt2.payout() == 0, "a bounty killed by someone else is void")
+	# Storm lightning (no attacker) doesn't void the player's bounty...
+	var bt3 := w.events.start_event("bounty_mark", "outer") as BountyMarkEvent
+	if bt3 and bt3.target:
+		bt3.target.take_hit("chassis", 1.0, "kinetic", w.player)
+		bt3.target.take_hit("core", 1e7, "energy", null)
+		await _frames(2)
+		check(bt3.state == "completed" and bt3.payout() == bt3.credits, "a lightning strike after the player's hits doesn't void the bounty")
+	else:
+		check(false, "a third bounty mark could be placed")
+	# ...but a rival's killing blow does.
+	var bt4 := w.events.start_event("bounty_mark", "outer") as BountyMarkEvent
+	if bt4 and bt4.target:
+		var other: Robot = null
+		for e in get_tree().get_nodes_in_group("enemies"):
+			if e != bt4.target and not (e as Robot).dead:
+				other = e
+				break
+		bt4.target.take_hit("chassis", 1.0, "kinetic", w.player)
+		bt4.target.take_hit("core", 1e7, "kinetic", other)
+		await _frames(2)
+		check(other != null and bt4.state == "failed", "a bounty finished by another bot after the player's hits is void")
 
 
 func _test_vault(w: DeployWorld) -> void:
@@ -511,6 +615,17 @@ func _test_vault(w: DeployWorld) -> void:
 		if (k as Node3D).global_position.distance_to(v.site) < 4.0:
 			crates += 1
 	check(crates == 1, "a locked crate waits inside")
+	# A vault that can't place every terminal refuses to spawn (no LOCKS 0/0).
+	var cfg := RaidEventDB.event_cfg("lockdown_vault").duplicate()
+	cfg["terminals"] = 60
+	var bad := LockdownVaultEvent.new()
+	bad.setup("lockdown_vault", cfg, "red", w.events, w, 4242)
+	w.add_child(bad)
+	var t_before := _count("hack_terminals")
+	var began := bad.begin()
+	check(not began and bad.terminals.is_empty(), "a vault with too few terminal spots doesn't begin (director skips it)")
+	check(_count("hack_terminals") == t_before, "a refused vault leaves no stray terminals")
+	bad.queue_free()
 
 
 func _test_hacks(w: DeployWorld) -> void:

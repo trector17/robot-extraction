@@ -250,7 +250,7 @@ func _on_hauler_died(_r: Robot) -> void:
 	site = at
 	_spill(at)
 	EventFx.burst(world, at + Vector3(0, 1.5, 0), Color(1.0, 0.6, 0.2), 60, 12.0, 1.2, 1.4, 0.3)
-	if hauler.hit_by_player:
+	if hauler.last_hit_player:
 		complete("Scrap Hauler destroyed near %s. Cargo spilled." % place_name(at))
 		banner("HAULER DOWN\nCargo spilled", 3.0)
 	else:

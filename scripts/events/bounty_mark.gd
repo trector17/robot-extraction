@@ -72,8 +72,11 @@ func _mark(en: EnemyRobot) -> void:
 	en.died.connect(_on_died)
 
 
+## Hits with no attacker (storm lightning, hazards) don't change who gets
+## the credit: only a real attacker's hit updates it.
 func _on_damaged(_slot: String, attacker: Robot) -> void:
-	_last_hit_player = attacker != null and attacker == player()
+	if attacker != null:
+		_last_hit_player = attacker == player()
 
 
 func _on_died(_r: Robot) -> void:

@@ -13,7 +13,52 @@ const STAT_ROWS := {
 	"weapon": [["dps", "DPS", true], ["damage", "Damage", true], ["fire_rate", "Fire rate", true], ["pellets", "Pellets", true], ["range", "Range", true], ["heat", "Heat / shot", false], ["spread", "Spread", false], ["health", "Health", true], ["weight", "Weight", false], ["power", "Power draw", false]],
 	"core": [["output", "Power output", true], ["cooling", "Cooling", true], ["health", "Health", true], ["weight", "Weight", false]],
 	"chip": [["weight", "Weight", false], ["power", "Power draw", false]],
+	"head": [["health", "Health", true], ["weight", "Weight", false], ["power", "Power draw", false]],
 }
+## Build-level combat stats derived from mods: [stats key, label, higher_is_better, format]
+const COMBAT_ROWS := [["armor", "Armor", true, "%d%%"], ["aim", "Spread", false, "x%.2f"], ["scanner", "Scanner range", true, "%d m"]]
+const SCANNER_BASE_M := 70.0
+
+
+## Readable build combat stats from BuildStats.compute output.
+static func combat_stats(s: Dictionary) -> Dictionary:
+	return {
+		"armor": (1.0 - float(s.get("armor_mult", 1.0))) * 100.0,
+		"aim": float(s.get("spread_mult", 1.0)),
+		"scanner": SCANNER_BASE_M * float(s.get("scanner_mult", 1.0)),
+	}
+
+
+## One coloured line per mod: green strengths, red drawbacks, with the
+## change versus the compared part's mods when given.
+static func mod_lines(mods: Dictionary, cmp_mods: Variant = null) -> Array[String]:
+	var out: Array[String] = []
+	var keys: Array = mods.keys()
+	if cmp_mods is Dictionary:
+		for k in cmp_mods:
+			if not keys.has(k):
+				keys.append(k)
+	for k in keys:
+		if not BuildStats.MOD_LABELS.has(k):
+			continue
+		var v := float(mods.get(k, 0.0))
+		if is_zero_approx(v) and not (cmp_mods is Dictionary):
+			continue
+		var lower_better := BuildStats.LOWER_IS_BETTER.has(k)
+		var good := (v > 0.0) != lower_better
+		var text := String(BuildStats.MOD_LABELS[k]) % int(v)
+		var col := Style.GOOD if good else Style.BAD
+		var icon := "▲" if good else "▼"
+		if is_zero_approx(v):
+			col = Style.TEXT_FAINT
+			icon = "·"
+		var line := "[color=%s]%s %s[/color]" % [Style.hex(col), icon, text]
+		if cmp_mods is Dictionary:
+			var d := v - float((cmp_mods as Dictionary).get(k, 0.0))
+			if absf(d) >= 0.5:
+				line += _delta(d, not lower_better)
+		out.append(line)
+	return out
 
 
 static func _stat(p: Dictionary, key: String) -> float:
@@ -83,8 +128,11 @@ static func build_text(uid: String, compare_slot: String) -> String:
 		if not cmp.is_empty():
 			line += _delta(v - _stat(cmp, key), bool(row[2]))
 		lines.append(line)
-	if p.has("mods") and not (p["mods"] as Dictionary).is_empty():
-		lines.append("Chip  [color=%s]%s[/color]" % [Style.hex(Style.GOOD), BuildStats.describe_mods(p["mods"])])
+	var pm: Variant = p.get("mods", {})
+	var cm: Variant = cmp.get("mods", {}) if not cmp.is_empty() else null
+	if (pm is Dictionary and not (pm as Dictionary).is_empty()) or (cm is Dictionary and not (cm as Dictionary).is_empty()):
+		lines.append("[color=%s]STRENGTHS AND DRAWBACKS[/color]" % Style.hex(Style.ACCENT))
+		lines.append_array(mod_lines(pm if pm is Dictionary else {}, cm))
 	if base.has("behaviour"):
 		lines.append("Behaviour  %s" % String(base["behaviour"]).capitalize())
 	if ptype == "core": lines.append(AbilityDB.tooltip_line(id))  # abilities: the core's Overdrive ability
@@ -115,6 +163,16 @@ static func build_text(uid: String, compare_slot: String) -> String:
 			if absf(a - b) < 0.05:
 				continue
 			lines.append("%s  %s → [b]%s[/b]%s" % [row[1], Style.fmt_num(a), Style.fmt_num(b), _delta(b - a, bool(row[2]))])
+		var ca := combat_stats(now)
+		var cb := combat_stats(then)
+		for row in COMBAT_ROWS:
+			var a2 := float(ca[row[0]])
+			var b2 := float(cb[row[0]])
+			if absf(a2 - b2) < 0.005:
+				continue
+			var fa: Variant = roundi(a2) if String(row[3]).contains("%d") else a2
+			var fb: Variant = roundi(b2) if String(row[3]).contains("%d") else b2
+			lines.append("%s  %s → [b]%s[/b]%s" % [row[1], String(row[3]) % fa, String(row[3]) % fb, _delta(b2 - a2, bool(row[2]))])
 		var oh_a := float(now["overheat_secs"])
 		var oh_b := float(then["overheat_secs"])
 		if not is_equal_approx(oh_a, oh_b):

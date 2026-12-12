@@ -40,6 +40,7 @@ var tray_cans: Array[Node3D] = []
 var cans_dropped: int = 0
 var vend_busy: bool = false
 var vend_light: OmniLight3D
+var shelf_cans: Array = []     # per drink row: Array[Node3D] (hidden = sold, restocks later)
 var _screen_t: float = 0.0
 
 # benches
@@ -120,9 +121,9 @@ func _build_vending() -> void:
 	RobotBuilder.add_box(vend_root, Vector3(1.16, 0.1, 0.8), Vector3(0, 2.13, 0), body_c.darkened(0.4))
 	RobotBuilder.add_box(vend_root, Vector3(1.16, 0.08, 0.8), Vector3(0, 0.04, 0), Color(0.08, 0.08, 0.09))
 	# Lit top sign.
-	var sign_box := RobotBuilder.add_box(vend_root, Vector3(1.0, 0.24, 0.04), Vector3(0, 1.94, -0.39), Color(1.0, 0.45, 0.2), true)
+	var sign_box := RobotBuilder.add_box(vend_root, Vector3(1.0, 0.22, 0.04), Vector3(0, 2.0, -0.39), Color(1.0, 0.45, 0.2), true)
 	(sign_box.material_override as StandardMaterial3D).emission_energy_multiplier = 1.2
-	var s := HubFX.text(vend_root, Vector3(0, 1.94, -0.415), "FIZZ-O-MAT", Color(1, 1, 0.95), 44, 0.0034)
+	var s := HubFX.text(vend_root, Vector3(0, 2.0, -0.415), "FIZZ-O-MAT", Color(1, 1, 0.95), 44, 0.0034)
 	s.rotation.y = PI
 	s.outline_size = 8
 	s.outline_modulate = Color(0.5, 0.1, 0.0)
@@ -137,8 +138,10 @@ func _build_vending() -> void:
 		var y := shelf_y(r)
 		RobotBuilder.add_box(vend_root, Vector3(0.7, 0.015, 0.16), Vector3(-0.17, y - 0.072, -0.47), Color(0.55, 0.55, 0.6))
 		var col: Color = DRINKS[r]["color"]
+		var row: Array[Node3D] = []
 		for k in 4:
-			_make_can(vend_root, Vector3(can_x(k), y, -0.47), col)
+			row.append(_make_can(vend_root, Vector3(can_x(k), y, -0.47), col))
+		shelf_cans.append(row)
 		var price := HubFX.text(vend_root, Vector3(-0.17, y - 0.095, -0.552), "%s  %d CR" % [String(DRINKS[r]["name"]), VEND_PRICE], Color(0.85, 0.95, 1.0), 16, 0.0012)
 		price.rotation.y = PI
 		price.outline_size = 2
@@ -251,7 +254,19 @@ func buy(i: int) -> bool:
 	vend_screen.modulate = Color(1.0, 0.9, 0.3)
 	var col: Color = DRINKS[i]["color"]
 	var y := shelf_y(i)
-	var can := _make_can(vend_root, Vector3(can_x(cans_dropped % 4), y, -0.47), col)
+	# The can that drops is one from the shelf; its slot restocks a bit later.
+	var slot := cans_dropped % 4
+	var row: Array = shelf_cans[i]
+	for k in row.size():
+		if (row[k] as Node3D).visible:
+			slot = k
+			break
+	var shelf_can := row[slot] as Node3D
+	shelf_can.visible = false
+	get_tree().create_timer(12.0).timeout.connect(func() -> void:
+		if is_instance_valid(shelf_can):
+			shelf_can.visible = true)
+	var can := _make_can(vend_root, Vector3(can_x(slot), y, -0.47), col)
 	var land := Vector3(-0.1 + randf_range(-0.18, 0.18), 0.3, -0.45)
 	var done := func() -> void:
 		can.position = land

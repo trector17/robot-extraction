@@ -140,6 +140,11 @@ static func _test_props(t: Node, hub: Hub, m: Node3D, decor: PlazaDecor) -> void
 	props.vend_buttons[1].click()
 	t.check(HubState.credits == 100 - PlazaProps.VEND_PRICE, "drink button charges %d Credits" % PlazaProps.VEND_PRICE)
 	t.check(props.tray_cans.size() == 1 and props.cans_dropped == 1, "a can drops into the tray")
+	var hidden := 0
+	for sc in props.shelf_cans[1]:
+		if not (sc as Node3D).visible:
+			hidden += 1
+	t.check(hidden == 1, "the dropped can leaves a gap on its shelf")
 	var can := props.tray_cans[0]
 	t.check(can.position.y < 0.5, "can lies in the tray at the bottom")
 	var can_click: HubClickable = null

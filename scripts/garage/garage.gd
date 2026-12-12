@@ -1,307 +1,440 @@
 extends Node3D
-## The garage: pick a part for each slot from your stash, check the build
-## budgets, then link in. The junkyard bot is always free to deploy.
+## The mech bay (garage). Left: BUILD panel (slots, budgets, set bonuses).
+## Centre: 3D turntable preview, or the WORKSHOP tabs in workshop mode.
+## Right: the STASH. Bottom centre: deploy controls. Top bar: Scrap balance,
+## mode switch and the message line.
+##
+## Pieces live in scripts/garage/: slot_row, part_card, part_tooltip,
+## stats_panel, stash_panel, workshop_panel, bay_view, garage_logic,
+## garage_style, meter_bar. Public helpers below (select_slot, equip_part,
+## unequip_slot, set_mode, ...) are what the UI calls and what tests drive.
 
-var preview_root: Node3D
-var slot_options: Dictionary = {}   # slot -> OptionButton
-var stats_label: RichTextLabel
-var stash_label: RichTextLabel
-var report_label: Label
+const Style := preload("res://scripts/garage/garage_style.gd")
+const Logic := preload("res://scripts/garage/garage_logic.gd")
+const SlotRow := preload("res://scripts/garage/slot_row.gd")
+const StatsPanel := preload("res://scripts/garage/stats_panel.gd")
+const StashPanel := preload("res://scripts/garage/stash_panel.gd")
+const WorkshopPanel := preload("res://scripts/garage/workshop_panel.gd")
+const BayView := preload("res://scripts/garage/bay_view.gd")
+
+const JUNK_TOOLTIP := "Free weak loadout (junk parts can't be lost, sold or stripped). Anything you salvage is kept if you extract."
+
+var mode: String = "build"
+var selected_slot: String = ""
+
+var ui: Control
+var bay: SubViewportContainer
+var slot_rows: Dictionary = {}   # slot -> SlotRow
+var stats_panel: VBoxContainer
+var stash_panel: VBoxContainer
+var workshop_panel: TabContainer
+var left_column: Control
+var center_stack: Control
+var bay_overlay: Control
+var mode_buttons: Dictionary = {}
+var scrap_label: Label
+var record_label: Label
 var message_label: Label
+var report_label: Label
+var build_hint: Label
 var deploy_button: Button
+var junk_button: Button
+var reset_button: Button
+var _reset_armed: bool = false
+var _last_scrap: int = -1
+var _shown_loadout: Dictionary = {}
 
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	_build_scene()
 	_build_ui()
-	_refresh_all()
-
-
-# ------------------------------------------------------------------ 3D bay
-func _build_scene() -> void:
-	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.07, 0.08, 0.1)
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.4, 0.42, 0.5)
-	env.ambient_light_energy = 0.5
-	env.glow_enabled = true
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	var we := WorldEnvironment.new()
-	we.environment = env
-	add_child(we)
-
-	RobotBuilder.add_box(self, Vector3(30, 0.2, 30), Vector3(0, -0.1, 0), Color(0.2, 0.21, 0.23))
-	RobotBuilder.add_box(self, Vector3(30, 12, 0.3), Vector3(0, 6, -6), Color(0.16, 0.17, 0.2))
-	RobotBuilder.add_cylinder(self, 2.2, 0.25, Vector3(0, 0.12, 0), Vector3.ZERO, Color(0.3, 0.32, 0.36))
-	RobotBuilder.add_cylinder(self, 2.3, 0.05, Vector3(0, 0.02, 0), Vector3.ZERO, Color(1.0, 0.6, 0.15))
-
-	var key := SpotLight3D.new()
-	key.position = Vector3(2.5, 6, 4)
-	key.look_at_from_position(key.position, Vector3(0, 1, 0))
-	key.spot_range = 20
-	key.spot_angle = 35
-	key.light_energy = 6
-	key.shadow_enabled = true
-	add_child(key)
-	var rim := OmniLight3D.new()
-	rim.position = Vector3(-3, 3, -3)
-	rim.light_color = Color(0.3, 0.7, 1.0)
-	rim.light_energy = 2
-	rim.omni_range = 10
-	add_child(rim)
-
-	var cam := Camera3D.new()
-	cam.position = Vector3(0, 2.6, 6.8)
-	add_child(cam)
-	cam.look_at(Vector3(0, 1.1, 0))
-	cam.current = true
-
-	preview_root = Node3D.new()
-	preview_root.position = Vector3(0, 0.25, 0)
-	add_child(preview_root)
-
-
-func _process(delta: float) -> void:
-	if preview_root:
-		preview_root.rotate_y(delta * 0.4)
-
-
-func _rebuild_preview() -> void:
-	for c in preview_root.get_children():
-		c.queue_free()
-	var holder := Node3D.new()
-	preview_root.add_child(holder)
-	RobotBuilder.build(holder, GameState.loadout, "player")
+	refresh_all()
 
 
 # ---------------------------------------------------------------------- UI
-func _label(text: String, size: int, color: Color = Color.WHITE) -> Label:
-	var l := Label.new()
-	l.text = text
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", color)
-	return l
-
-
 func _build_ui() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
+	ui = Control.new()
+	ui.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ui.theme = Style.theme()
+	layer.add_child(ui)
+	var bg := ColorRect.new()
+	bg.color = Style.BG
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(bg)
 
-	# Left: build panel
-	var left := PanelContainer.new()
-	left.set_anchors_preset(Control.PRESET_LEFT_WIDE)
-	left.offset_right = 470
-	layer.add_child(left)
-	var lm := MarginContainer.new()
-	for side in ["left", "right", "top", "bottom"]:
-		lm.add_theme_constant_override("margin_" + side, 16)
-	left.add_child(lm)
-	var lv := VBoxContainer.new()
-	lv.add_theme_constant_override("separation", 8)
-	lm.add_child(lv)
-	lv.add_child(_label("SCRAPLINE: GARAGE", 26, Color(1.0, 0.65, 0.2)))
-	lv.add_child(_label("Link rig online. Build a bot, then link in to the Outer Yard.", 14, Color(0.75, 0.75, 0.8)))
-	lv.add_child(HSeparator.new())
+	var root := VBoxContainer.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.offset_left = 8
+	root.offset_top = 8
+	root.offset_right = -8
+	root.offset_bottom = -8
+	root.add_theme_constant_override("separation", 8)
+	ui.add_child(root)
 
+	root.add_child(_build_top_bar())
+
+	var body := HBoxContainer.new()
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 8)
+	root.add_child(body)
+
+	left_column = _build_left()
+	body.add_child(left_column)
+	body.add_child(_build_center())
+	body.add_child(_build_right())
+
+
+func _build_top_bar() -> Control:
+	var p := Style.panel(Style.PANEL, 8)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 12)
+	p.add_child(hb)
+	var title := Style.label("SCRAPLINE", 24, Style.ACCENT)
+	hb.add_child(title)
+	var sub := Style.label("MECH BAY", 15, Style.TEXT_DIM)
+	sub.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hb.add_child(sub)
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(12, 0)
+	hb.add_child(gap)
+	var group := ButtonGroup.new()
+	for m in [["build", "BUILD"], ["workshop", "WORKSHOP"]]:
+		var b := Style.button(String(m[1]), 15)
+		b.toggle_mode = true
+		b.button_group = group
+		b.custom_minimum_size = Vector2(120, 34)
+		b.button_pressed = m[0] == mode
+		b.pressed.connect(set_mode.bind(String(m[0])))
+		hb.add_child(b)
+		mode_buttons[m[0]] = b
+	message_label = Style.label("", 14, Style.TEXT_DIM)
+	message_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	message_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	message_label.clip_text = true
+	message_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	hb.add_child(message_label)
+	record_label = Style.label("", 13, Style.TEXT_DIM)
+	record_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hb.add_child(record_label)
+	var sp := PanelContainer.new()
+	sp.add_theme_stylebox_override("panel", Style.box(Color(0.16, 0.13, 0.06), Style.SCRAP.darkened(0.4), 1, 5, 10))
+	scrap_label = Style.label("0 SCRAP", 22, Style.SCRAP)
+	sp.add_child(scrap_label)
+	hb.add_child(sp)
+	return p
+
+
+func _build_left() -> Control:
+	var p := Style.panel(Style.PANEL, 10)
+	p.custom_minimum_size = Vector2(320, 0)
+	p.size_flags_horizontal = Control.SIZE_FILL
+	p.size_flags_stretch_ratio = 0.9
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	p.add_child(sc)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 5)
+	sc.add_child(v)
+	var hh := HBoxContainer.new()
+	v.add_child(hh)
+	hh.add_child(Style.header("Build"))
+	build_hint = Style.label("", 12, Style.TEXT_FAINT)
+	build_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	build_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	hh.add_child(build_hint)
 	for slot in PartDB.SLOTS:
-		var row := HBoxContainer.new()
-		var l := _label(PartDB.SLOT_LABELS[slot], 16)
-		l.custom_minimum_size = Vector2(105, 0)
-		row.add_child(l)
-		var ob := OptionButton.new()
-		ob.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		ob.clip_text = true
-		ob.item_selected.connect(_on_slot_selected.bind(slot))
-		row.add_child(ob)
-		lv.add_child(row)
-		slot_options[slot] = ob
+		var row: Control = SlotRow.new(slot)
+		row.connect("selected", select_slot)
+		row.connect("unequip_requested", unequip_slot)
+		row.connect("part_dropped", func(s: String, u: String) -> void: equip_part(u, s))
+		v.add_child(row)
+		slot_rows[slot] = row
+	v.add_child(Style.hsep())
+	stats_panel = StatsPanel.new()
+	v.add_child(stats_panel)
+	return p
 
-	lv.add_child(HSeparator.new())
-	stats_label = RichTextLabel.new()
-	stats_label.bbcode_enabled = true
-	stats_label.fit_content = true
-	stats_label.add_theme_font_size_override("normal_font_size", 15)
-	lv.add_child(stats_label)
 
-	message_label = _label("", 14, Color(1.0, 0.45, 0.35))
-	message_label.autowrap_mode = TextServer.AUTOWRAP_WORD
-	lv.add_child(message_label)
+func _build_center() -> Control:
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.size_flags_stretch_ratio = 1.6
+	v.add_theme_constant_override("separation", 8)
 
-	var spacer := Control.new()
-	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	lv.add_child(spacer)
+	center_stack = Control.new()
+	center_stack.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	center_stack.clip_contents = true
+	v.add_child(center_stack)
 
-	deploy_button = Button.new()
-	deploy_button.text = "LINK IN: Deploy to Outer Yard"
-	deploy_button.custom_minimum_size = Vector2(0, 48)
-	deploy_button.add_theme_font_size_override("font_size", 18)
-	deploy_button.pressed.connect(_on_deploy)
-	lv.add_child(deploy_button)
+	bay = BayView.new()
+	bay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center_stack.add_child(bay)
+	var frame := Panel.new()
+	frame.set_anchors_preset(Control.PRESET_FULL_RECT)
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.add_theme_stylebox_override("panel", Style.box(Color(0, 0, 0, 0), Style.BORDER, 1, 6, 0))
+	center_stack.add_child(frame)
 
-	var junk := Button.new()
-	junk.text = "Deploy free Junkyard Bot"
-	junk.tooltip_text = "Free weak loadout (junk parts can't be lost, sold or stripped). Anything you salvage is kept if you extract."
-	junk.custom_minimum_size = Vector2(0, 36)
-	junk.pressed.connect(func() -> void: GameState.deploy(true))
-	lv.add_child(junk)
-
-	var reset := Button.new()
-	reset.text = "Reset save (new pilot)"
-	reset.pressed.connect(_on_reset)
-	lv.add_child(reset)
-
-	# Right: stash + last run
-	var right := PanelContainer.new()
-	right.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
-	right.offset_left = -400
-	layer.add_child(right)
-	var rm := MarginContainer.new()
-	for side in ["left", "right", "top", "bottom"]:
-		rm.add_theme_constant_override("margin_" + side, 16)
-	right.add_child(rm)
+	# Overlays on the bay: last run report (top left) and controls hint (bottom).
+	bay_overlay = Control.new()
+	bay_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bay_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center_stack.add_child(bay_overlay)
+	var rp := PanelContainer.new()
+	rp.add_theme_stylebox_override("panel", Style.box(Color(0.05, 0.055, 0.07, 0.82), Style.BORDER, 1, 5, 10))
+	rp.position = Vector2(12, 12)
+	rp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bay_overlay.add_child(rp)
 	var rv := VBoxContainer.new()
-	rv.add_theme_constant_override("separation", 8)
-	rm.add_child(rv)
-	rv.add_child(_label("LAST RUN", 18, Color(1.0, 0.65, 0.2)))
-	report_label = _label("", 15)
-	report_label.autowrap_mode = TextServer.AUTOWRAP_WORD
+	rv.add_theme_constant_override("separation", 2)
+	rp.add_child(rv)
+	rv.add_child(Style.header("Last run"))
+	report_label = Style.label("", 13, Style.TEXT)
+	report_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	report_label.custom_minimum_size = Vector2(300, 0)
 	rv.add_child(report_label)
-	rv.add_child(HSeparator.new())
-	rv.add_child(_label("STASH", 18, Color(1.0, 0.65, 0.2)))
-	stash_label = RichTextLabel.new()
-	stash_label.bbcode_enabled = true
-	stash_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	stash_label.add_theme_font_size_override("normal_font_size", 14)
-	rv.add_child(stash_label)
-
-	var hint := _label("Tip: cutting weapons (Buzz Saw) detach parts intact. Bullets and lasers break them into scrap.", 13, Color(0.7, 0.7, 0.75))
-	hint.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	var hint := Style.label("Drag to rotate · Scroll to zoom   |   Tip: cutting weapons (Buzz Saw) detach parts intact. Bullets and lasers break them into scrap.", 12, Style.TEXT_FAINT)
+	hint.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	hint.offset_top = -48
+	hint.offset_bottom = -10
+	hint.offset_left = 16
+	hint.offset_right = -16
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint.offset_left = -330
-	hint.offset_right = 330
-	hint.offset_top = -40
-	hint.offset_bottom = -16
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD
-	layer.add_child(hint)
+	hint.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bay_overlay.add_child(hint)
+
+	workshop_panel = WorkshopPanel.new()
+	workshop_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	workshop_panel.visible = false
+	workshop_panel.connect("action_done", _on_workshop_action)
+	workshop_panel.connect("part_focused", func(u: String) -> void: stash_panel.call("set_focus", u))
+	center_stack.add_child(workshop_panel)
+
+	# Deploy bar.
+	var dp := Style.panel(Style.PANEL, 8)
+	v.add_child(dp)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 8)
+	dp.add_child(hb)
+	deploy_button = Style.accent_button("LINK IN: Deploy to Outer Yard", 19)
+	deploy_button.custom_minimum_size = Vector2(0, 56)
+	deploy_button.clip_text = true
+	deploy_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	deploy_button.size_flags_stretch_ratio = 1.8
+	deploy_button.pressed.connect(_on_deploy)
+	hb.add_child(deploy_button)
+	var side := VBoxContainer.new()
+	side.add_theme_constant_override("separation", 4)
+	side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hb.add_child(side)
+	junk_button = Style.button("Deploy free Junkyard Bot", 14)
+	junk_button.tooltip_text = JUNK_TOOLTIP
+	junk_button.clip_text = true
+	junk_button.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	junk_button.pressed.connect(func() -> void: GameState.deploy(true))
+	side.add_child(junk_button)
+	reset_button = Style.button("Reset save", 12)
+	reset_button.tooltip_text = "Start over as a new pilot (click twice)."
+	reset_button.clip_text = true
+	reset_button.pressed.connect(_on_reset)
+	side.add_child(reset_button)
+	return v
 
 
-# ------------------------------------------------------------------ logic
-func _refresh_all() -> void:
-	for slot in PartDB.SLOTS:
-		_populate_slot(slot)
-	_refresh_stats()
-	_refresh_stash()
-	report_label.text = GameState.last_report
-	_rebuild_preview()
+func _build_right() -> Control:
+	var p := Style.panel(Style.PANEL, 10)
+	p.custom_minimum_size = Vector2(360, 0)
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	p.size_flags_stretch_ratio = 0.55
+	stash_panel = StashPanel.new()
+	stash_panel.set("selected_slot_getter", func() -> String: return selected_slot if mode == "build" else "")
+	stash_panel.connect("card_clicked", _on_card_clicked)
+	stash_panel.connect("card_double_clicked", _on_card_double_clicked)
+	stash_panel.connect("card_right_clicked", _on_card_right_clicked)
+	stash_panel.connect("filter_changed", _on_filter_changed)
+	p.add_child(stash_panel)
+	return p
 
 
-func _populate_slot(slot: String) -> void:
-	var ob: OptionButton = slot_options[slot]
-	ob.clear()
-	var stype: String = PartDB.SLOT_TYPES[slot]
-	var current := String(GameState.loadout.get(slot, ""))
-	var selected := -1
-	if PartDB.OPTIONAL_SLOTS.has(slot):
-		ob.add_item("(empty)")
-		ob.set_item_metadata(0, "")
-		if current == "":
-			selected = 0
-	var ids: Array = []
-	for inst in GameState.inventory:
-		if not ids.has(String(inst["id"])):
-			ids.append(String(inst["id"]))
-	ids.sort()
-	for id in ids:
-		var p := PartDB.get_part(String(id))
-		if p.is_empty() or String(p["slot"]) != stype or GameState.owned(String(id)) <= 0:
-			continue
-		var idx := ob.item_count
-		ob.add_item("%s  (x%d)" % [PartDB.part_name(String(id)), GameState.owned(String(id))])
-		ob.set_item_metadata(idx, String(id))
-		ob.set_item_tooltip(idx, PartDB.describe(String(id)))
-		if String(id) == current:
-			selected = idx
-	ob.select(selected)
+# ------------------------------------------------------------ public API
+func set_mode(m: String) -> void:
+	mode = m
+	(mode_buttons[m] as Button).set_pressed_no_signal(true)
+	var ws := m == "workshop"
+	workshop_panel.visible = ws
+	bay.visible = not ws
+	bay_overlay.visible = not ws
+	left_column.visible = not ws
+	refresh_all()
 
 
-func _on_slot_selected(index: int, slot: String) -> void:
-	var ob: OptionButton = slot_options[slot]
-	var id := String(ob.get_item_metadata(index))
-	var test := GameState.loadout.duplicate()
-	test[slot] = id
-	if id != "" and GameState.count_in_loadout(test, id) > GameState.owned(id):
-		message_label.text = "You only own %d %s. Salvage more in the yard." % [GameState.owned(id), PartDB.part_name(id)]
-		_populate_slot(slot)
-		return
-	var err := GameState.equip_id(slot, id)
-	message_label.text = err
+## Selects a slot in the BUILD panel and filters the stash to parts that fit.
+## Selecting the selected slot again clears the selection.
+func select_slot(slot: String) -> void:
+	if mode != "build":
+		set_mode("build")
+	if slot == selected_slot:
+		selected_slot = ""
+		stash_panel.call("set_type_filter", "all")
+	else:
+		selected_slot = slot
+		stash_panel.call("set_type_filter", String(PartDB.SLOT_TYPES.get(slot, "all")))
+	_refresh_selection()
+
+
+## Fits an owned part. slot "" picks the slot automatically (see
+## garage_logic.target_slot). Returns an error message or "".
+func equip_part(uid: String, slot: String = "") -> String:
+	if slot == "":
+		slot = Logic.target_slot(uid, selected_slot)
+	if slot == "":
+		return _msg("That part doesn't fit anywhere.", false)
+	if GameState.equipped_slot(uid) == slot:
+		_msg("%s is already fitted to %s." % [_name(uid), PartDB.SLOT_LABELS[slot]], true)
+		return ""
+	var err := GameState.equip(slot, uid)
+	if err != "":
+		_msg(err, false)
+		return err
 	GameState.save_game()
-	_refresh_stats()
-	_refresh_stash()
-	_rebuild_preview()
+	_msg("Fitted %s to %s." % [_name(uid), PartDB.SLOT_LABELS[slot]], true)
+	refresh_all()
+	return ""
 
 
-func _refresh_stats() -> void:
-	var s := GameState.compute_stats(GameState.loadout)
-	var lines: Array[String] = []
-	var wcol := "lime" if s["over_steps"] == 0 else "orange"
-	var wnote := "" if s["over_steps"] == 0 else "  OVERWEIGHT: speed x%.2f" % s["speed_mult"]
-	lines.append("Weight   [color=%s]%d / %d[/color]%s" % [wcol, int(s["weight"]), int(s["capacity"]), wnote])
-	var pcol := "lime" if s["power_draw"] <= s["power_output"] else "red"
-	lines.append("Power    [color=%s]%d / %d[/color]" % [pcol, int(s["power_draw"]), int(s["power_output"])])
-	lines.append("Cooling  %d heat/s" % int(s["cooling"]))
-	lines.append("Speed    %.1f m/s" % float(s["speed"]))
-	lines.append("Part HP  %d total" % int(s["total_hp"]))
-	lines.append("Cargo    %d parts" % int(s["cargo"]))
-	lines.append("Rating   %d" % int(s["rating"]))
-	for slot in ["weapon_l", "weapon_r"]:
-		var id := String(GameState.loadout.get(slot, ""))
-		if id != "":
-			var w := PartDB.get_part(id)
-			lines.append("[color=gray]%s: %s %s, %d dmg x %.1f/s, %d heat/shot[/color]" % [
-				PartDB.SLOT_LABELS[slot], w["kind"], w["dmg_type"], int(w["damage"]), float(w["fire_rate"]), int(w["heat"])])
-	var errors: Array = s["errors"]
+func unequip_slot(slot: String) -> String:
+	if not PartDB.OPTIONAL_SLOTS.has(slot):
+		return _msg("The %s can't be left empty." % PartDB.SLOT_LABELS[slot], false)
+	var uid := String(GameState.equipped.get(slot, ""))
+	var err := GameState.equip(slot, "")
+	if err == "":
+		GameState.save_game()
+		if uid != "":
+			_msg("Removed %s from %s." % [_name(uid), PartDB.SLOT_LABELS[slot]], true)
+	refresh_all()
+	return err
+
+
+func focus_part(uid: String) -> void:
+	stash_panel.call("set_focus", uid)
+	workshop_panel.call("set_focus", uid)
+
+
+func refresh_all() -> void:
+	for slot in slot_rows:
+		(slot_rows[slot] as Control).call("refresh")
+	var s := Logic.current_stats()
+	var extra: Array = []
 	if not GameState.loadout_fits_inventory(GameState.loadout):
-		errors.append("Loadout uses parts you don't own.")
-	for e in errors:
-		lines.append("[color=red]%s[/color]" % e)
-	stats_label.text = "\n".join(lines)
-	deploy_button.disabled = errors.size() > 0
+		extra.append("Loadout uses parts you don't own.")
+	stats_panel.call("refresh", s, extra)
+	deploy_button.disabled = (s["errors"] as Array).size() + extra.size() > 0
+	deploy_button.tooltip_text = "Fix the red items in the BUILD panel first." if deploy_button.disabled else "Deploy this build. Equipped parts wear down; a severed link loses your haul."
+	stash_panel.call("refresh")
+	if workshop_panel.visible:
+		workshop_panel.call("refresh")
+	report_label.text = GameState.last_report if GameState.last_report != "" else "No runs yet."
+	record_label.text = "RUNS %d  ·  EXTRACTS %d" % [GameState.runs, GameState.extracts]
+	_update_scrap()
+	_refresh_selection()
+	if _shown_loadout != GameState.loadout:
+		_shown_loadout = GameState.loadout.duplicate()
+		bay.call("rebuild", GameState.loadout)
 
 
-func _refresh_stash() -> void:
-	var lines: Array[String] = ["Scrap: [color=yellow]%d[/color]    Runs: %d    Extracts: %d" % [GameState.scrap, GameState.runs, GameState.extracts], ""]
-	var by_slot := {"chassis": [], "legs": [], "weapon": [], "core": [], "chip": []}
-	for inst in GameState.inventory:
-		var id := String(inst["id"])
-		var p := PartDB.get_part(id)
-		if p.is_empty() or (by_slot[String(p["slot"])] as Array).has(id):
-			continue
-		(by_slot[String(p["slot"])] as Array).append(id)
-	for st in PartDB.PART_TYPES:
-		var ids: Array = by_slot[st]
-		if ids.is_empty():
-			continue
-		ids.sort()
-		lines.append("[b]%s[/b]" % st.capitalize())
-		for id in ids:
-			var eq := GameState.count_in_loadout(GameState.loadout, id)
-			var eq_txt := "  [color=gray](%d equipped)[/color]" % eq if eq > 0 else ""
-			lines.append("  x%d %s [%s]%s" % [GameState.owned(id), PartDB.part_name(id), PartDB.tier_name(id), eq_txt])
-	stash_label.text = "\n".join(lines)
+# --------------------------------------------------------------- internals
+func _refresh_selection() -> void:
+	for slot in slot_rows:
+		(slot_rows[slot] as Control).call("set_selected", slot == selected_slot and mode == "build")
+	bay.call("set_highlight", selected_slot)
+	if selected_slot != "":
+		build_hint.text = "Fitting %s · click again to clear" % String(PartDB.SLOT_LABELS[selected_slot]).to_lower()
+	else:
+		build_hint.text = "Click a slot to filter the stash"
+
+
+func _update_scrap() -> void:
+	scrap_label.text = "%d SCRAP" % GameState.scrap
+	if _last_scrap >= 0 and _last_scrap != GameState.scrap:
+		var up := GameState.scrap > _last_scrap
+		scrap_label.modulate = Color(0.6, 1.4, 0.6) if up else Color(1.5, 0.6, 0.5)
+		var tw := create_tween()
+		tw.tween_property(scrap_label, "modulate", Color.WHITE, 0.6)
+	_last_scrap = GameState.scrap
+
+
+func _name(uid: String) -> String:
+	return PartDB.part_name(String(GameState.get_instance(uid).get("id", "")))
+
+
+func _msg(text: String, ok: bool) -> String:
+	message_label.text = text
+	message_label.add_theme_color_override("font_color", Style.GOOD if ok else Style.BAD)
+	return "" if ok else text
+
+
+func _on_card_clicked(uid: String) -> void:
+	if mode == "workshop":
+		focus_part(uid)
+	else:
+		equip_part(uid)
+
+
+func _on_card_double_clicked(uid: String) -> void:
+	equip_part(uid)
+
+
+func _on_card_right_clicked(uid: String) -> void:
+	if mode != "workshop":
+		set_mode("workshop")
+	if float(GameState.get_instance(uid).get("condition", 1.0)) < 0.999:
+		workshop_panel.call("show_tab", "repair")
+	focus_part(uid)
+
+
+func _on_filter_changed(f: String) -> void:
+	if selected_slot != "" and f != String(PartDB.SLOT_TYPES.get(selected_slot, "")):
+		selected_slot = ""
+		_refresh_selection()
+
+
+func _on_workshop_action(message: String, ok: bool) -> void:
+	_msg(message, ok)
+	refresh_all()
 
 
 func _on_deploy() -> void:
-	var s := GameState.compute_stats(GameState.loadout)
+	var s := Logic.current_stats()
 	if (s["errors"] as Array).size() > 0 or not GameState.loadout_fits_inventory(GameState.loadout):
-		message_label.text = "Build can't deploy yet. Fix the red items above."
+		_msg("Build can't deploy yet. Fix the red items in the BUILD panel.", false)
 		return
 	GameState.deploy(false)
 
 
 func _on_reset() -> void:
+	if not _reset_armed:
+		_reset_armed = true
+		reset_button.text = "Confirm reset?"
+		reset_button.add_theme_color_override("font_color", Style.BAD)
+		_msg("Click 'Confirm reset?' to wipe your save and start as a new pilot.", false)
+		get_tree().create_timer(4.0).timeout.connect(func() -> void:
+			if is_instance_valid(reset_button) and _reset_armed:
+				_reset_armed = false
+				reset_button.text = "Reset save"
+				reset_button.remove_theme_color_override("font_color"))
+		return
+	_reset_armed = false
+	reset_button.text = "Reset save"
+	reset_button.remove_theme_color_override("font_color")
 	GameState.new_game()
-	message_label.text = "Save reset. Starter parts restored."
-	_refresh_all()
+	selected_slot = ""
+	focus_part("")
+	_msg("Save reset. Starter parts restored.", true)
+	refresh_all()

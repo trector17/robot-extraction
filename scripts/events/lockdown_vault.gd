@@ -30,11 +30,30 @@ func begin() -> bool:
 	spots.sort_custom(func(a: Vector3, b: Vector3) -> bool: return dist_to_player(a) > dist_to_player(b))
 	var pool := spots.slice(0, maxi(1, spots.size() / 2))
 	pool.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.x < b.x if a.x != b.x else a.z < b.z)
-	site = pool[rng.randi() % pool.size()]
+	# Pick a site whose district can hold every vault terminal: try a few
+	# sites, then a wider ring. A vault with fewer locks than configured
+	# could never open, so give up (the director skips the event) instead.
+	var need := int(cfg.get("terminals", 2))
+	var dr := RaidEventDB.range2(cfg.get("terminal_distance", [30, 65]), Vector2(30, 65))
+	var plan: Array = []
+	var order: Array = []
+	var first := rng.randi() % pool.size()
+	for i in mini(pool.size(), 6):
+		order.append(pool[(first + i) % pool.size()])
+	for widen in [Vector2(1.0, 1.0), Vector2(0.6, 1.6)]:
+		for cand in order:
+			plan = _plan_terminals(cand, dr.x * widen.x, dr.y * widen.y, need)
+			if plan.size() >= need:
+				site = cand
+				break
+		if plan.size() >= need:
+			break
+	if need < 1 or plan.size() < need:
+		return false
 	position = site
 	rotation.y = float(rng.randi() % 4) * PI * 0.5
 	_build()
-	_place_terminals()
+	_place_terminals(plan)
 	banner("LOCKDOWN VAULT DETECTED\nHack %d terminals near %s" % [terminals.size(), place_name(site)], 3.5)
 	log_msg("A sealed vault surfaced at %s. Hack its %d vault terminals to lift the door. Expect guards." % [place_name(site), terminals.size()])
 	return true
@@ -92,14 +111,13 @@ func _build() -> void:
 	_beam.position.y += SIZE.y
 
 
-func _place_terminals() -> void:
-	var n := int(cfg.get("terminals", 2))
-	var dr := RaidEventDB.range2(cfg.get("terminal_distance", [30, 65]), Vector2(30, 65))
+## Up to n open terminal spots dmin..dmax metres from the site, 18 m apart.
+func _plan_terminals(at: Vector3, dmin: float, dmax: float, n: int) -> Array:
 	var wi := world_info()
 	var cands: Array = []
 	for sp in RaidEventDB.open_spots(wi, map_id(), "", 2.5):
-		var d := (sp as Vector3).distance_to(site)
-		if d >= dr.x and d <= dr.y:
+		var d := (sp as Vector3).distance_to(at)
+		if d >= dmin and d <= dmax:
 			cands.append(sp)
 	var picked: Array = []
 	var guard := 0
@@ -109,8 +127,8 @@ func _place_terminals() -> void:
 		if not cands.is_empty():
 			p = cands[rng.randi() % cands.size()]
 		else:
-			var a := rng.randf_range(0, TAU)
-			p = site + Vector3(cos(a), 0, sin(a)) * rng.randf_range(dr.x, dr.y)
+			var ang := rng.randf_range(0, TAU)
+			p = at + Vector3(cos(ang), 0, sin(ang)) * rng.randf_range(dmin, dmax)
 			if not RaidEventDB.is_open(wi, p, 1.0):
 				continue
 		var ok := true
@@ -119,6 +137,10 @@ func _place_terminals() -> void:
 				ok = false
 		if ok:
 			picked.append(p)
+	return picked
+
+
+func _place_terminals(picked: Array) -> void:
 	for i in picked.size():
 		var t := HackTerminal.create("vault", rng.randi() | 1)
 		t.display_name = "Vault Terminal %s" % ["A", "B", "C", "D"][i % 4]

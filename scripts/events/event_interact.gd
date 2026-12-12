@@ -92,6 +92,15 @@ func _loot_closer(t: Node) -> bool:
 			var d := Vector2(n3.global_position.x - pp.x, n3.global_position.z - pp.z).length()
 			if d < my_d - 0.3 and d < 3.5:
 				return true
+	# A wreck with parts left to strip (in the robot's strip range) that is
+	# closer wins too, so holding E strips it instead of resetting the strip.
+	for n in player.get_tree().get_nodes_in_group("wrecks"):
+		var r := n as Robot
+		if r == null or r == player or r.salvage.is_empty():
+			continue
+		var d := Vector2(r.global_position.x - pp.x, r.global_position.z - pp.z).length()
+		if d < my_d - 0.3 and r.global_position.distance_to(pp) < PlayerRobot.STRIP_RANGE:
+			return true
 	return false
 
 

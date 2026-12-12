@@ -30,7 +30,6 @@ var parts_lost: int = 0
 var last_stand_used: bool = false
 var finished: bool = false
 var result: Dictionary = {}
-var _last_fire_slot: String = ""
 var _counted: Dictionary = {}
 
 
@@ -73,7 +72,6 @@ func bind(p: PlayerRobot) -> void:
 	if player == null:
 		return
 	player.hit_landed.connect(_on_hit_landed)
-	player.weapon_fired.connect(func(slot: String, _a: Vector3, _b: Vector3) -> void: _last_fire_slot = slot)
 	player.part_destroyed.connect(func(_slot: String, _intact: bool) -> void: parts_lost += 1)
 
 
@@ -101,9 +99,13 @@ func _on_hit_landed(target: Robot, _slot: String, _amount: float, _broke: bool) 
 	if _counted.has(key):
 		return
 	_counted[key] = true
+	# The killing hit's own weapon slot (set by WeaponSystem while the hit
+	# lands): projectiles, gadgets and burn carry none, so they never count
+	# as melee, and an earlier swing can't tag a later gun kill.
+	var src := player.hit_weapon_slot
 	var melee := false
-	if _last_fire_slot != "" and player.parts.has(_last_fire_slot):
-		melee = String(player.weapon_data(_last_fire_slot).get("kind", "")) == "melee"
+	if src != "" and player.parts.has(src):
+		melee = String(player.weapon_data(src).get("kind", "")) == "melee"
 	note_kill(kill_tier(target), melee)
 
 

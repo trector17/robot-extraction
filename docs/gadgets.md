@@ -12,8 +12,9 @@ Consumable gadgets the pilot carries into a run. All of the code lives in
 - **Use:** one charge per use. Each gadget type has a `cooldown` (the same
   type can't be used again for N seconds; other types still can).
 - **Death and extraction:** a severed link loses the whole belt, like the haul.
-  This applies to junkyard bots too, since the belt is treated as haul. On extract,
-  whatever is left stays on the belt for the next run.
+  On extract, whatever is left stays on the belt for the next run. Junkyard bots
+  deploy without the belt (junk runs cost nothing), so the belt stays in the
+  stash untouched whatever happens to them.
 - **Getting gadgets:** buy with Credits (HubState ledger, reason `gadget_buy`),
   craft with Scrap, or receive them from other systems through
   `GameState.add_gadget(id, n)`. A new pilot, or an old save that has no gadget data,

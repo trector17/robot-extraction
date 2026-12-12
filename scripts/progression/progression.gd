@@ -289,12 +289,28 @@ static func roll_challenges(day: String) -> Array:
 	return out
 
 
-## Today's challenge entries (rolls over at midnight).
+## Today's challenge entries (rolls over at midnight). Entries finished but
+## not yet paid (a run that crosses midnight) move to challenges["carry"] on
+## rollover, and collect_challenge_rewards() still pays them.
 static func active_challenges() -> Array:
 	var d := today()
 	if String(challenges.get("day", "")) != d or not (challenges.get("list") is Array):
+		var carry: Array = unpaid_carry().duplicate()
+		var old: Variant = challenges.get("list")
+		if old is Array:
+			for e in old:
+				if e is Dictionary and bool(e.get("done", false)) and not bool(e.get("paid", false)):
+					carry.append(e)
 		challenges = {"day": d, "list": roll_challenges(d)}
+		if not carry.is_empty():
+			challenges["carry"] = carry
 	return challenges["list"]
+
+
+## Completed, unpaid entries from an earlier day (see active_challenges()).
+static func unpaid_carry() -> Array:
+	var c: Variant = challenges.get("carry")
+	return c if c is Array else []
 
 
 ## Adds `amount` to day-scope challenges of `type`, or raises run-scope ones
@@ -324,7 +340,10 @@ static func challenge_progress(type: String, amount: int, run_value: bool = fals
 static func collect_challenge_rewards() -> Array:
 	var out: Array = []
 	var hs := _hub_state()
-	for e in active_challenges():
+	var todo: Array = active_challenges().duplicate()  # rolls the day first: yesterday's finished entries land in carry
+	todo = unpaid_carry() + todo
+	challenges.erase("carry")
+	for e in todo:
 		if not bool(e["done"]) or bool(e["paid"]):
 			continue
 		var def := challenge_def(String(e["id"]))
@@ -384,6 +403,14 @@ static func from_dict(d: Variant) -> void:
 			if e is Dictionary and not challenge_def(String(e.get("id", ""))).is_empty():
 				list.append({"id": String(e["id"]), "progress": int(e.get("progress", 0)), "done": bool(e.get("done", false)), "paid": bool(e.get("paid", false))})
 		challenges = {"day": String(c.get("day", "")), "list": list}
+		var carry: Array = []
+		var cv: Variant = c.get("carry")
+		if cv is Array:
+			for e in cv:
+				if e is Dictionary and not challenge_def(String(e.get("id", ""))).is_empty() and bool(e.get("done", false)) and not bool(e.get("paid", false)):
+					carry.append({"id": String(e["id"]), "progress": int(e.get("progress", 0)), "done": true, "paid": false})
+		if not carry.is_empty():
+			challenges["carry"] = carry
 	var lt: Variant = d.get("lifetime", {})
 	lifetime = lt if lt is Dictionary else {}
 	var ld: Variant = d.get("last_debrief", {})

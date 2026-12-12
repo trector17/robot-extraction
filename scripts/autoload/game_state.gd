@@ -472,7 +472,7 @@ func finish_run(extracted: bool, cargo_parts: Array, cargo_scrap: int, junk: boo
 	var lv := get_node_or_null("/root/LootVault")  # loot: valuables and crates
 	if lv:
 		last_report += String(lv.call("bank_run", extracted))
-	last_report += GadgetStock.on_run_end(extracted)  # gadgets: belt lost on a sever, kept on extract
+	last_report += GadgetStock.on_run_end(extracted, junk)  # gadgets: belt lost on a sever, kept on extract; junk runs never touch it
 	save_game()
 
 

@@ -111,6 +111,7 @@ func _run() -> void:
 	await _test_level_toast()
 	_test_perk_rules()
 	await _test_xp_run()
+	await _test_melee_source()
 	await _test_death_run()
 	await _test_perk_effects()
 	_test_challenge_roll()
@@ -163,6 +164,10 @@ func _test_level_toast() -> void:
 	check(int(lp["into"]) == 10 and int(lp["need"]) == Progression.xp_to_next(4), "XP bar shows progress into the level")
 	await frames(2)
 	check(get_tree().get_nodes_in_group(LevelToast.GROUP).size() >= 1, "level-up toast appears")
+	var rows := {}
+	for t in get_tree().get_nodes_in_group(LevelToast.GROUP):
+		rows[int(t.get_meta("stack", -1))] = true
+	check(get_tree().get_nodes_in_group(LevelToast.GROUP).size() == 3 and rows.size() == 3, "3 level-up toasts from one award stack on different rows (%s)" % str(rows.keys()))
 	for t in get_tree().get_nodes_in_group(LevelToast.GROUP):
 		t.queue_free()
 	Progression.reset()
@@ -275,6 +280,48 @@ func _test_xp_run() -> void:
 	check(int(_entry("scrapper")["progress"]) == 5, "day challenge counts kills across the run (5)")
 	check(int(Progression.lifetime.get("runs", 0)) == 1 and int(Progression.lifetime.get("kills", 0)) == 5, "lifetime record updated")
 	check(Progression.level() >= 2, "a solid run levels a new pilot (level %d)" % Progression.level())
+	await _free_world(w)
+
+
+## The elite-melee tag comes from the killing hit's own weapon slot
+## (Robot.hit_weapon_slot, set by WeaponSystem while the hit lands).
+func _test_melee_source() -> void:
+	print("-- melee kills judged by the killing hit")
+	Progression.reset()
+	_set_challenges(["elite_melee", "rummager", "scrapper"])
+	var w := await _new_world()
+	var tracker := RunTracker.find(w)
+	var p := w.player
+	# The melee tag comes from the killing hit itself, not the last weapon fired.
+	var melee0 := tracker.melee_elite_kills
+	var saved_l: Dictionary = p.parts["weapon_l"]["data"]
+	p.parts["weapon_l"]["data"] = PartDB.get_part("power_fist")
+	var saved_r: Dictionary = p.parts["weapon_r"]["data"]
+	p.parts["weapon_r"]["data"] = PartDB.get_part("scrap_rifle")
+	var gun_slot := "weapon_r"
+	var el2 := _enemy("red")
+	var el3 := _enemy("red", [el2])
+	var el4 := _enemy("red", [el2, el3])
+	if el2 and el3 and el4:
+		# A swing (weapon_fired for the fist) followed by a projectile/gadget
+		# kill: the hit carries no weapon slot, so it's not melee.
+		p.weapon_fired.emit("weapon_l", p.global_position, el2.global_position)
+		el2.take_hit("core", 99999.0, "kinetic", p)
+		check(tracker.melee_elite_kills == melee0, "a projectile/gadget kill after a swing is not a melee kill")
+		if gun_slot != "":
+			p.hit_weapon_slot = gun_slot
+			el3.take_hit("core", 99999.0, "kinetic", p)
+			p.hit_weapon_slot = ""
+			check(tracker.melee_elite_kills == melee0, "a gun kill after a swing is not a melee kill")
+		# The fist's own killing hit counts.
+		p.hit_weapon_slot = "weapon_l"
+		el4.take_hit("core", 99999.0, "kinetic", p)
+		p.hit_weapon_slot = ""
+		check(tracker.melee_elite_kills == melee0 + 1, "the melee weapon's own killing hit counts as melee")
+	else:
+		check(false, "found three more Red Yard elites for the melee-source check")
+	p.parts["weapon_l"]["data"] = saved_l
+	p.parts["weapon_r"]["data"] = saved_r
 	await _free_world(w)
 
 
@@ -531,6 +578,17 @@ func _test_challenge_roll() -> void:
 	Progression.challenge_progress("searches", 4, true)
 	Progression.challenge_progress("searches", 2, true)
 	check(int(_entry("rummager")["progress"]) == 4, "run challenge keeps the best run (4)")
+	# A run that crosses midnight: yesterday's finished challenge still pays.
+	var sdef := Progression.challenge_def("scrapper")
+	var hs0 := HubState.credits
+	Progression.today_override = "2026-12-13"
+	Progression.challenge_progress("kills", 1)  # a kill after midnight rolls the day mid-run
+	var paid := Progression.collect_challenge_rewards()
+	var got_scrapper := paid.any(func(e: Dictionary) -> bool: return String(e["id"]) == "scrapper")
+	check(got_scrapper and HubState.credits == hs0 + int(sdef.get("credits", 0)), "a challenge finished before midnight is paid after the day rolls over")
+	check(Progression.unpaid_carry().is_empty() and String(Progression.challenges["day"]) == "2026-12-13", "carried challenge paid once, new day active")
+	check(Progression.collect_challenge_rewards().filter(func(e: Dictionary) -> bool: return String(e["id"]) == "scrapper").is_empty(), "carried challenge is not paid twice")
+	Progression.today_override = DAY
 
 
 # ------------------------------------------------------------- save / load

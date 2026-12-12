@@ -173,7 +173,7 @@ Press **Tab** in a run (or **INVENTORY** in the mech bay) for an extraction-styl
 
 ### Gadget belt
 
-Take up to 4 stacks of consumable gadgets into a run. Each use spends one. If the link is severed you lose the whole belt with the haul; anything left when you extract stays on the belt. Thrown gadgets show a trajectory arc and landing ring while you hold the key, and fly when you release it.
+Take up to 4 stacks of consumable gadgets into a run. Each use spends one. If the link is severed you lose the whole belt with the haul; anything left when you extract stays on the belt. Junkyard bots deploy without the belt, so a junk run never costs you gadgets. Thrown gadgets show a trajectory arc and landing ring while you hold the key, and fly when you release it.
 
 | Gadget | Use | Effect |
 |---|---|---|

@@ -622,12 +622,14 @@ func reveal(seconds: float) -> void:
 	think_timer = 0.0
 
 
-## Lie in wait near a spot (the player's extract) for a while.
-func ambush(pos: Vector3, seconds: float) -> void:
+## Lie in wait near a spot (the player's extract) for a while, standing
+## off min_d..max_d metres from it (events pass a short standoff to camp a
+## supply pod right next to it).
+func ambush(pos: Vector3, seconds: float, min_d: float = 12.0, max_d: float = 18.0) -> void:
 	var off := Vector3(randf_range(-1, 1), 0, randf_range(-1, 1))
 	if off.length() < 0.1:
 		off = Vector3(1, 0, 0)
-	ambush_pos = pos + off.normalized() * randf_range(12.0, 18.0)
+	ambush_pos = pos + off.normalized() * randf_range(min_d, max_d)
 	ambush_timer = seconds
 	if goal_kind != "extract":
 		_set_goal("ambush", ambush_pos, null)

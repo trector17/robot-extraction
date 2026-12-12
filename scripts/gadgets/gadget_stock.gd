@@ -166,10 +166,14 @@ static func craft(id: String, n: int = 1) -> String:
 
 
 # ------------------------------------------------------------- run rules
-## Called from GameState.finish_run. A severed link loses the belt.
+## Called from GameState.finish_run. A severed link loses the belt. A
+## junkyard bot deploys without the belt (junk runs cost nothing), so its
+## death leaves the belt untouched.
 ## Returns a short line for the run report ("" if nothing to say).
-static func on_run_end(extracted: bool) -> String:
+static func on_run_end(extracted: bool, junk: bool = false) -> String:
 	var n := belt_count()
+	if junk:
+		return ""
 	if extracted:
 		return " %d gadget%s still on the belt." % [n, "" if n == 1 else "s"] if n > 0 else ""
 	var gs := _gs()

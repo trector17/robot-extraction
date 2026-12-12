@@ -11,7 +11,8 @@ var route: Array = []          # Vector3 waypoints
 var wp: int = 0
 var drive_speed: float = 4.2
 var finished: bool = false
-var hit_by_player: bool = false
+var hit_by_player: bool = false   # ever shot by the player (drives faster)
+var last_hit_player: bool = false # the latest attributed hit came from the player
 var _stuck_t: float = 0.0
 var _beacon: Node3D
 var _beacon_t: float = 0.0
@@ -136,10 +137,16 @@ func _finish() -> void:
 	reached_end.emit(self)
 
 
+## Tracks the last attacker like BountyMarkEvent, so a rival's killing blow
+## after the player's hits isn't credited to the player. Hits with no
+## attacker (storm lightning) don't change who gets the credit.
 func _on_damaged(_slot: String, attacker: Robot) -> void:
-	if attacker and attacker.team == "player":
+	if attacker == null or attacker == self:
+		return
+	last_attacker = attacker
+	last_hit_player = attacker.team == "player"
+	if last_hit_player:
 		hit_by_player = true
-		last_attacker = attacker
 
 
 func progress() -> float:

@@ -16,16 +16,24 @@ static func show_level(lv: int) -> LevelToast:
 		return null
 	var t := LevelToast.new()
 	t.level = lv
-	var stacked := tree.get_nodes_in_group(GROUP).size()
 	tree.root.add_child.call_deferred(t)
-	t.set_meta("stack", stacked)
 	return t
 
 
 func _ready() -> void:
+	# Pick the stack row here, once the toast is actually in the tree: several
+	# toasts from one award are added deferred, so counting the group back in
+	# show_level() saw none of them and stacked them all on row 0.
+	var used := {}
+	for n in get_tree().get_nodes_in_group(GROUP):
+		if n != self:
+			used[int(n.get_meta("stack", 0))] = true
+	var stack := 0
+	while used.has(stack):
+		stack += 1
+	set_meta("stack", stack)
 	add_to_group(GROUP)
 	layer = 60
-	var stack := int(get_meta("stack", 0))
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", PilotStyle.box(Color(0.09, 0.07, 0.04, 0.95), PilotStyle.ACCENT, 2, 6, 16))
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE

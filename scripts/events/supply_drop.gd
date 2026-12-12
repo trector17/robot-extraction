@@ -9,6 +9,7 @@ extends RaidEvent
 
 const POD_COLOR := Color(0.85, 0.55, 0.15)
 const FLARE_COLOR := Color(1.0, 0.25, 0.15)
+const RIVAL_CLAIM_RADIUS := 6.0  # a rival this close to the pod is camping it
 
 var phase: String = "falling"   # falling | landed | opened
 var fall_t: float = 0.0
@@ -165,14 +166,16 @@ func _converge() -> void:
 		if rv == null or rv.dead:
 			continue
 		if MapDB.zone_at(map_id(), rv.global_position) == zone:
-			rv.ambush(site, hold)
+			# Camp right beside the pod (inside RIVAL_CLAIM_RADIUS) so the
+			# rival can actually crack it, not 12-18 m out like an extract.
+			rv.ambush(site, hold, 2.4, RIVAL_CLAIM_RADIUS - 2.6)  # + 2.5 m arrive radius
 
 
 func _update_rival_claim(delta: float) -> void:
 	var camping: RivalRobot = null
 	for r in get_tree().get_nodes_in_group("rivals"):
 		var rv := r as RivalRobot
-		if rv and not rv.dead and Vector2(rv.global_position.x - site.x, rv.global_position.z - site.z).length() < 6.0:
+		if rv and not rv.dead and Vector2(rv.global_position.x - site.x, rv.global_position.z - site.z).length() < RIVAL_CLAIM_RADIUS:
 			camping = rv
 			break
 	if camping == null or open_progress > 0.0:

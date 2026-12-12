@@ -261,7 +261,9 @@ func _fire_hitscan(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3, 
 	var r := _ray(from, from + dir * float(w.get("range", 30)))
 	var t: Robot = r["robot"]
 	if _hostile(t):
+		robot.hit_weapon_slot = slot  # progression: the hit knows which weapon landed it
 		t.take_hit(r["slot"], float(w.get("damage", 0)) * mult, String(w.get("dmg_type", "kinetic")), robot)
+		robot.hit_weapon_slot = ""
 	st["bloom"] = minf(float(prof.get("bloom_max", 6.0)), float(st["bloom"]) + float(prof.get("bloom_per_shot", 0.0)))
 	st["since_shot"] = 0.0
 	var dt := String(w.get("dmg_type", "kinetic"))
@@ -302,7 +304,9 @@ func _fire_beam(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3, ext
 	var t: Robot = r["robot"]
 	if _hostile(t):
 		var dmg := float(w.get("damage", 0)) * rate * iv * float(prof.get("dps_mult", 1.0)) * mult
+		robot.hit_weapon_slot = slot  # progression: the hit knows which weapon landed it
 		t.take_hit(r["slot"], dmg, dt, robot)
+		robot.hit_weapon_slot = ""
 	st["since_shot"] = 0.0
 	_redline_risk(rate * iv)
 	robot.weapon_fired.emit(slot, from, r["end"])
@@ -332,7 +336,9 @@ func _fire_flame(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3) ->
 	var dmg := float(w.get("damage", 0)) * rate * iv * float(prof.get("dps_mult", 1.0)) * mult
 	for t in cone_targets(from, dir, reach, cone):
 		var r: Robot = t["robot"]
+		robot.hit_weapon_slot = slot  # progression: the hit knows which weapon landed it
 		r.take_hit(String(t["slot"]), dmg, dt, robot)
+		robot.hit_weapon_slot = ""
 		r.ignite(float(prof.get("burn_time", 3.0)), float(prof.get("burn_dps", 4.0)), float(prof.get("burn_heat_per_sec", 7.0)), robot)
 	st["since_shot"] = 0.0
 	_redline_risk(rate * iv)
@@ -446,7 +452,9 @@ func _fire_grind(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3) ->
 	var dt := String(w.get("dmg_type", "cutting"))
 	var end := robot.chest_point() + _aim_dir(robot.chest_point(), aim) * _melee_reach(w, prof)
 	for h in hits:
+		robot.hit_weapon_slot = slot  # progression: the hit knows which weapon landed it
 		(h["robot"] as Robot).take_hit(String(h["slot"]), dmg, dt, robot)
+		robot.hit_weapon_slot = ""
 		end = h["point"]
 	_jitter(slot)
 	st["since_shot"] = 0.0
@@ -499,7 +507,9 @@ func _release_charge(slot: String, aim: Vector3) -> void:
 	var end := robot.chest_point() + _aim_dir(robot.chest_point(), aim) * _melee_reach(w, prof)
 	for h in hits:
 		var t: Robot = h["robot"]
+		robot.hit_weapon_slot = slot  # progression: the hit knows which weapon landed it
 		t.take_hit(String(h["slot"]), float(w.get("damage", 0)) * mult, dt, robot)
+		robot.hit_weapon_slot = ""
 		var push := t.global_position - robot.global_position
 		push.y = 0.0
 		t.apply_knockback(push.normalized() * float(prof.get("knockback", 8.0)) * c)
@@ -528,7 +538,9 @@ func _fire_combo(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3) ->
 	var end := robot.chest_point() + _aim_dir(robot.chest_point(), aim) * _melee_reach(w, prof)
 	for h in hits:
 		var t: Robot = h["robot"]
+		robot.hit_weapon_slot = slot  # progression: the hit knows which weapon landed it
 		t.take_hit(String(h["slot"]), float(w.get("damage", 0)) * mult, dt, robot)
+		robot.hit_weapon_slot = ""
 		if finisher:
 			var push := t.global_position - robot.global_position
 			push.y = 0.0

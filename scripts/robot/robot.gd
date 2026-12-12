@@ -44,6 +44,11 @@ const CombatFx := preload("res://scripts/combat/combat_fx.gd")
 const GROUP := "combat_robots"
 
 var team: String = "enemy"
+## progression: weapon slot of the direct (hitscan/beam/flame/melee) hit this
+## robot is landing right now, set by WeaponSystem around take_hit() so
+## hit_landed listeners know what dealt it. Empty for projectiles, gadgets,
+## burn and everything else.
+var hit_weapon_slot: String = ""
 var display_name: String = "Bot"
 var is_junk: bool = false
 var health_mult: float = 1.0

@@ -1,0 +1,87 @@
+{
+  "_readme": "Gadget belt (scripts/gadgets/, docs/gadgets.md). Consumable gadgets carried in 4 belt slots into a run, used with keys 1-4 (or Q to cycle + F to use). tier 0-5 matches the loot rarity tiers (Junk..Relic). stack = max per belt slot. cooldown = seconds before the same gadget can be used again. price = Credits (HubState ledger, reason gadget_buy). craft = Scrap. use: self (instant on your bot), place (dropped at your feet / just ahead), throw (hold to aim with a trajectory preview, release to throw). params are read by scripts/gadgets/gadget_effects.gd.",
+  "belt_slots": 4,
+  "throw": {
+    "max_range": 30.0,
+    "min_range": 4.0,
+    "gravity": 16.0,
+    "speed_per_m": 0.055,
+    "min_flight": 0.45,
+    "max_flight": 1.35
+  },
+  "starter_belt": [["patch_nanites", 2], ["shrapnel_puck", 2], ["murk_canister", 1]],
+  "gadgets": {
+    "patch_nanites": {
+      "name": "Patch Nanites",
+      "desc": "A swarm of repair motes knits your most damaged part back together over a few seconds.",
+      "short": "NAN",
+      "color": [0.35, 1.0, 0.5],
+      "tier": 1, "stack": 3, "cooldown": 10.0, "price": 60, "craft": 25,
+      "use": "self",
+      "params": {"heal": 70.0, "seconds": 4.0}
+    },
+    "murk_canister": {
+      "name": "Murk Canister",
+      "desc": "Thrown. Bursts into a thick grey cloud. Bots can't see through it, so they lose track of you.",
+      "short": "MRK",
+      "color": [0.72, 0.76, 0.8],
+      "tier": 1, "stack": 3, "cooldown": 6.0, "price": 45, "craft": 20,
+      "use": "throw",
+      "params": {"radius": 6.5, "seconds": 13.0, "close_sense": 3.5}
+    },
+    "arc_snare": {
+      "name": "Arc Snare",
+      "desc": "Thrown. A capacitor burst that locks up every hostile bot in the blast: no moving, no firing for a moment.",
+      "short": "ARC",
+      "color": [0.35, 0.85, 1.0],
+      "tier": 2, "stack": 2, "cooldown": 8.0, "price": 90, "craft": 40,
+      "use": "throw",
+      "params": {"radius": 6.0, "stun": 2.6, "damage": 6.0}
+    },
+    "shrapnel_puck": {
+      "name": "Shrapnel Puck",
+      "desc": "Thrown. A flat charge that bursts on impact and shreds the nearest part of everything around it.",
+      "short": "FRG",
+      "color": [1.0, 0.55, 0.2],
+      "tier": 1, "stack": 3, "cooldown": 5.0, "price": 70, "craft": 30,
+      "use": "throw",
+      "params": {"radius": 5.5, "damage": 75.0, "falloff": 0.65, "knockback": 9.0, "noise_radius": 40.0}
+    },
+    "clamp_mine": {
+      "name": "Clamp Mine",
+      "desc": "Placed. Arms after a moment, then blows when a hostile bot steps close. Stays until it fires.",
+      "short": "MIN",
+      "color": [1.0, 0.25, 0.2],
+      "tier": 2, "stack": 2, "cooldown": 3.0, "price": 110, "craft": 50,
+      "use": "place",
+      "params": {"arm_time": 1.2, "trigger_radius": 2.8, "radius": 4.5, "damage": 95.0, "falloff": 0.5, "knockback": 10.0, "noise_radius": 40.0, "max_active": 4}
+    },
+    "sentry_pod": {
+      "name": "Sentry Pod",
+      "desc": "Placed. Unfolds a small auto-turret that shoots the nearest hostile it can see for 20 seconds.",
+      "short": "SNT",
+      "color": [0.3, 0.95, 0.85],
+      "tier": 3, "stack": 1, "cooldown": 25.0, "price": 220, "craft": 90,
+      "use": "place",
+      "params": {"seconds": 20.0, "range": 32.0, "damage": 7.0, "interval": 0.22, "spread_deg": 2.5, "turn_rate": 9.0}
+    },
+    "lure_beacon": {
+      "name": "Lure Beacon",
+      "desc": "Thrown. Pings fake contact noise for a while. Patrols that hear it walk over to look.",
+      "short": "LUR",
+      "color": [1.0, 0.8, 0.25],
+      "tier": 1, "stack": 2, "cooldown": 6.0, "price": 50, "craft": 20,
+      "use": "throw",
+      "params": {"radius": 55.0, "seconds": 12.0, "ping_every": 3.0, "investigate_seconds": 12.0}
+    },
+    "cryo_flask": {
+      "name": "Cryo Flask",
+      "desc": "Floods your core with coolant. Dumps all heat at once. Works even during an overheat shutdown.",
+      "short": "CRY",
+      "color": [0.6, 0.85, 1.0],
+      "tier": 0, "stack": 3, "cooldown": 12.0, "price": 30, "craft": 12,
+      "use": "self",
+      "params": {"heat_dump": 100.0, "ends_shutdown": true}
+    }
+  }
+}

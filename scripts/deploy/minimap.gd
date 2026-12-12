@@ -34,6 +34,12 @@ const C_BUILDING := Color(0.38, 0.50, 0.52)
 const C_BUILDING_RED := Color(0.52, 0.30, 0.28)
 const C_BUILDING_EDGE := Color(0.62, 0.85, 0.88)
 const C_OBSTACLE := Color(0.22, 0.27, 0.25)
+const C_VOID := Color(0.05, 0.06, 0.06)
+const C_CLIFF := Color(0.32, 0.36, 0.33)
+const C_WATER := Color(0.16, 0.36, 0.5)
+const C_SLAG := Color(0.95, 0.42, 0.1)
+const C_HILL := Color(0.2, 0.26, 0.2)
+const C_BRIDGE := Color(0.55, 0.52, 0.42)
 const C_WALL := Color(1.0, 0.30, 0.25)
 const C_GATE := Color(1.0, 0.75, 0.25)
 const C_ENEMY := Color(1.0, 0.25, 0.2)
@@ -204,17 +210,20 @@ func _player_yaw() -> float:
 
 
 func _scanner_mult() -> float:
-	var out := 1.0
+	var sm := 1.0
 	var w: Variant = _wget("weather", null)
 	if w is Object and is_instance_valid(w):
 		var m: Variant = w.get("scanner_mult")
 		if m != null:
-			out = clampf(float(m), 0.05, 3.0)
+			sm = clampf(float(m), 0.05, 3.0)
+	var ev: Variant = _wget("events", null)  # events: magnetic storms jam the scanner
+	if ev is Object and is_instance_valid(ev) and ev.has_method("scanner_mult_at"):
+		sm = clampf(sm * float(ev.scanner_mult_at(_player_pos())), 0.05, 3.0)
 	# Robot builder: head/chassis scanner tradeoffs (and a destroyed head).
 	var me: Variant = _player()
 	if me is Object and is_instance_valid(me) and (me as Object).has_method("sensor_mult"):
-		out = clampf(out * float(me.sensor_mult()), 0.05, 4.0)
-	return out
+		sm = clampf(sm * float(me.sensor_mult()), 0.05, 4.0)
+	return sm * Perks.mult("scanner_range")  # progression: Long Scanner
 
 
 ## Position of a node on the ground plane, or null if it cannot be used.
@@ -260,12 +269,30 @@ func _build_texture() -> void:
 		var r0 := _w2t(_red_bounds.position)
 		var r1 := _w2t(_red_bounds.end)
 		img.fill_rect(Rect2i(Vector2i(r0), Vector2i(r1 - r0)).intersection(Rect2i(0, 0, _tex_px, _tex_px)), C_RED_ZONE)
+	_raster_outline(img)
+	for h in _arr("hills"):
+		if h is Dictionary and h.get("pos") is Vector3:
+			_raster_disc(img, _xz(h["pos"]), float(h.get("radius", 10.0)), C_HILL)
+			_raster_disc(img, _xz(h["pos"]), float(h.get("radius", 10.0)) * 0.5, C_HILL.lightened(0.12))
 	for o in _arr("obstacles"):
 		if o is Dictionary and o.get("pos") is Vector3:
 			_raster_disc(img, _xz(o["pos"]), maxf(float(o.get("radius", 1.0)), 0.8), C_OBSTACLE)
 	for r in _arr("roads"):
 		if r is Dictionary and r.get("from") is Vector3 and r.get("to") is Vector3:
 			_raster_segment(img, _xz(r["from"]), _xz(r["to"]), float(r.get("width", 6.0)) * 0.5, C_ROAD)
+	for w in _arr("water"):
+		if not (w is Dictionary):
+			continue
+		var pts: Array = w.get("points", [])
+		var col := C_SLAG if String(w.get("style", "")) == "slag" else C_WATER
+		for i in range(0, pts.size() - 1, 2):
+			var j := mini(i + 2, pts.size() - 1)
+			_raster_segment(img, _xz(pts[i]), _xz(pts[j]), float(w.get("width", 10.0)) * 0.5, col)
+	for br in _arr("bridges"):
+		if br is Dictionary and br.get("pos") is Vector3 and br.get("dir") is Vector3:
+			var c := _xz(br["pos"])
+			var d := _xz(br["dir"]).normalized() * float(br.get("length", 20.0)) * 0.5
+			_raster_segment(img, c - d, c + d, float(br.get("width", 10.0)) * 0.5, C_BRIDGE)
 	for b in _arr("buildings"):
 		if b is Dictionary and b.get("center") is Vector3 and b.get("size") is Vector3:
 			var red := String(b.get("zone", "outer")) == "red"
@@ -281,6 +308,20 @@ func _build_texture() -> void:
 			_raster_disc(img, Vector2(x, z), 1.0, C_GATE if in_gate else C_WALL)
 			x += _mpp() * 0.5
 	_tex = ImageTexture.create_from_image(img)
+
+
+## Freeform maps: blank out everything past the cliffs, with a lit edge.
+func _raster_outline(img: Image) -> void:
+	var o: Variant = _info.get("outline") if _info is Dictionary else null
+	if not (o is Dictionary) or (o as Dictionary).is_empty():
+		return
+	var info: Dictionary = _info
+	for ty in _tex_px:
+		for tx in _tex_px:
+			var w := _t2w(Vector2(tx + 0.5, ty + 0.5))
+			var p := Vector3(w.x, 0, w.y)
+			if TerrainFeatures.in_void(info, p):
+				img.set_pixel(tx, ty, C_CLIFF if not TerrainFeatures.in_void(info, p, -_mpp() * 2.0) else C_VOID)
 
 
 func _mpp() -> float:
@@ -516,6 +557,7 @@ func _draw_corner(c: Control) -> void:
 			# Pin off-map extracts to the rim so the player can steer to them.
 			at = _clamp_to_rect(centre, at, inside)
 		_draw_extract(c, at, e, 0.8)
+	_draw_events(c, func(wp: Vector2) -> Vector2: return centre + world_to_minimap(wp - pp, yaw, ppm), ppm, Rect2(Vector2(6, 6), sz - Vector2(12, 12)), false)  # events:
 
 	var flicker := sm < 0.7
 	var rng_seed := int(_time * 12.0)
@@ -548,6 +590,13 @@ func _draw_corner(c: Control) -> void:
 	var zname := String(MapDB.zone(map_id, zone).get("name", zone.capitalize()))
 	_text(c, Vector2(8, sz.y - 8), zname.to_upper(), 12, C_WALL if zone == "red" else C_GREEN)
 	_text(c, Vector2(0, sz.y - 8), "%dm" % int(CORNER_RADIUS_M), 11, Color(C_CYAN, 0.8), HORIZONTAL_ALIGNMENT_RIGHT, sz.x - 8)
+
+
+# events: raid event markers (scripts/events/raid_events.gd draws them)
+func _draw_events(c: CanvasItem, to_screen: Callable, ppm: float, clip: Rect2, full: bool) -> void:
+	var ev: Variant = _wget("events", null)
+	if ev is Object and is_instance_valid(ev) and ev.has_method("draw_minimap"):
+		ev.draw_minimap(c, to_screen, ppm, clip, full)
 
 
 static func _clamp_to_rect(from: Vector2, to: Vector2, r: Rect2) -> Vector2:
@@ -643,6 +692,8 @@ func _draw_full(c: Control) -> void:
 		else:
 			_text(c, at + Vector2(10, -6), ename, 13, _extract_color(String(e["state"])))
 		ex_lines.append(e)
+
+	_draw_events(c, to_screen, ppm, map_rect, true)  # events:
 
 	# Player arrow: north-up, so the arrow angle is the forward direction.
 	_draw_player_arrow(c, me, -_player_yaw(), 1.2)

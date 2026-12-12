@@ -98,7 +98,7 @@ func _run() -> void:
 
 	# floor holds across many seeds (tier 1..4)
 	var floor_ok := true
-	for t in [1, 2, 3, 4]:
+	for t in range(1, Loot.crate_tier_max() + 1):
 		var fl := int(Loot.crate_info(t)["floor"])
 		for s in 40:
 			var rr := RandomNumberGenerator.new()

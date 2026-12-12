@@ -21,6 +21,7 @@ const FREE := 0
 const SOLID := 1
 const ROAD := 2
 const RESERVED := 3        # no solids (keep_clear, gates, door aprons)
+const BRIDGE := 4          # bridge decks: walkable, but nothing is ever placed on them
 
 const DEFAULT_MAP := {
 	"half_size": 240,
@@ -55,11 +56,16 @@ static func build(parent: Node3D, map_id: String, rng: RandomNumberGenerator, ke
 
 ## The effective layout WorldGen uses for a map (maps.json merged over the
 ## built-in defaults). Tests and tools may read it (gates, red bounds...).
+## Can a robot stand here? (inside the cliffs, not in water). See TerrainFeatures.
+static func is_walkable(info: Dictionary, p: Vector3, margin: float = 2.0) -> bool:
+	return TerrainFeatures.is_walkable(info, p, margin)
+
+
 static func config(map_id: String) -> Dictionary:
 	var m: Dictionary = MapDB.get_map(map_id)
 	var base: Dictionary = DEFAULT_MAP.duplicate(true)
 	if m.has("districts"):
-		for k in ["half_size", "spawn", "districts"]:
+		for k in ["half_size", "spawn", "districts", "terrain"]:
 			if m.has(k):
 				base[k] = m[k]
 		var mz: Dictionary = m.get("zones", {})
@@ -220,6 +226,8 @@ class _Gen:
 	var building_index := 0
 	var drng := RandomNumberGenerator.new()   # visual-only detail; never the layout rng
 	var shop_name_i := 0
+	var terrain: Dictionary = {}
+	var dwarp: FastNoiseLite = null
 	var info := {
 		"buildings": [], "container_spots": [], "crate_spots": [], "spawn_spots": [],
 		"patrol_points": [], "landmarks": [], "roads": [], "obstacles": [],
@@ -256,6 +264,9 @@ class _Gen:
 		return "red" if red_rect.has_point(Vector2(p.x, p.z)) else "outer"
 
 	func district_at(p: Vector3) -> Dictionary:
+		if dwarp != null:
+			# freeform maps: warp the lookup so district edges are organic
+			p = p + Vector3(dwarp.get_noise_2d(p.x, p.z), 0, dwarp.get_noise_2d(p.x + 731.0, p.z - 412.0)) * 14.0
 		for d in districts:
 			if (d["rect"] as Rect2).has_point(Vector2(p.x, p.z)):
 				return d
@@ -307,11 +318,11 @@ class _Gen:
 				grid[row + ix] = val
 
 	func area_open(p: Vector3, r: float) -> bool:
-		## true when no SOLID cell within r (roads / reserved are fine)
+		## true when no SOLID (or bridge deck) cell within r (roads / reserved are fine)
 		for iz in range(ci(p.z - r), ci(p.z + r) + 1):
 			var row := iz * nc
 			for ix in range(ci(p.x - r), ci(p.x + r) + 1):
-				if grid[row + ix] == SOLID:
+				if grid[row + ix] == SOLID or grid[row + ix] == BRIDGE:
 					return false
 		return absf(p.x) < half - 5.0 and absf(p.z) < half - 5.0
 
@@ -422,14 +433,23 @@ class _Gen:
 			districts.append(_norm_district(d))
 
 		mat_vc = SurfaceMats.world_vc()
+		terrain = cfg.get("terrain", {})
+		if not terrain.is_empty():
+			dwarp = FastNoiseLite.new()
+			dwarp.seed = rng.randi()
+			dwarp.frequency = 0.02
 
 		root = Node3D.new()
 		root.name = "WorldGen"
 		parent.add_child(root)
 
 		_reserve()
+		TerrainFeatures.build_outline(self, terrain)
 		_red_wall()
 		_roads()
+		TerrainFeatures.build_water(self, terrain)
+		TerrainFeatures.build_set_pieces(self, terrain)
+		TerrainFeatures.build_hills(self, terrain)
 		_ground()
 		_perimeter()
 		_district_props(true)
@@ -694,11 +714,33 @@ class _Gen:
 				var ki: String = kinds[e[0]]
 				var kj: String = kinds[e[1]]
 				if ki == "extract" or kj == "extract":
-					_add_road(pts[e[0]], pts[e[1]], 7.0, "dirt")
+					_add_winding(pts[e[0]], pts[e[1]], 7.0, "dirt")
 				else:
-					_add_road(pts[e[0]], pts[e[1]], 10.0, "asphalt")
+					_add_winding(pts[e[0]], pts[e[1]], 10.0, "asphalt")
 		for g in gates:
 			_add_road(g + Vector3(0, 0, 14), g + Vector3(0, 0, -14), minf(gate_w - 2.0, 9.0), "asphalt")
+
+	## Freeform maps bend their long roads into gentle S or C curves; the
+	## ends stay put so junctions, gates and extracts still line up.
+	func _add_winding(a: Vector3, b: Vector3, w: float, kind: String) -> void:
+		var amp_max := float(terrain.get("road_wind", 0.0))
+		var L := a.distance_to(b)
+		if amp_max <= 0.0 or L < 40.0:
+			_add_road(a, b, w, kind)
+			return
+		var d := (b - a) / L
+		var perp := Vector3(-d.z, 0, d.x)
+		var amp := minf(L * 0.13, amp_max) * rf(0.55, 1.0) * (1.0 if chance(0.5) else -1.0)
+		var waves := 2.0 if L > 170.0 and chance(0.5) else 1.0
+		var n := maxi(3, int(L / 14.0))
+		var prev := a
+		for i in range(1, n + 1):
+			var t := float(i) / float(n)
+			var p := a.lerp(b, t) + perp * amp * sin(PI * t * waves)
+			if i == n:
+				p = b
+			_add_road(prev, p, w, kind)
+			prev = p
 
 	func _town_streets(d: Dictionary) -> void:
 		var r: Rect2 = d["rect"]
@@ -774,6 +816,8 @@ class _Gen:
 				sbox(xf(Vector3(s * (half + 1.0), h * 0.5, m)), Vector3(2.0, h, L + 2.0), c)
 				vbox(xf(Vector3(m, h + 0.2, s * (half + 1.0))), Vector3(L + 2.0, 0.4, 0.5), Color(0.2, 0.19, 0.18))
 				vbox(xf(Vector3(s * (half + 1.0), h + 0.2, m)), Vector3(0.5, 0.4, L + 2.0), Color(0.2, 0.19, 0.18))
+		if info.has("outline"):
+			return   # freeform maps: the corners are buried in the cliffs
 		for sx in [-1.0, 1.0]:
 			for sz in [-1.0, 1.0]:
 				var p := Vector3(sx * (half - 2.0), 0, sz * (half - 2.0))
@@ -1548,7 +1592,7 @@ class _Gen:
 				obstacle(p, 1.4)
 
 	func _lamp(p: Vector3, zid: String) -> void:
-		if cell(p.x, p.z) == SOLID or in_keep(p, 1.0):
+		if cell(p.x, p.z) == SOLID or cell(p.x, p.z) == BRIDGE or in_keep(p, 1.0):
 			return
 		sbox(xf(p + Vector3(0, 3.0, 0)), Vector3(0.22, 6.0, 0.22), Color(0.22, 0.22, 0.24))
 		vbox(xf(p + Vector3(0, 5.9, 0)), Vector3(1.2, 0.14, 0.14), Color(0.22, 0.22, 0.24))
@@ -2248,7 +2292,7 @@ class _Gen:
 		for i in n:
 			var p := Vector3(rf(-half + 6, half - 6), 0, rf(-half + 6, half - 6))
 			var cv := cell(p.x, p.z)
-			if cv == SOLID:
+			if cv == SOLID or cv == BRIDGE:
 				continue
 			var zid := zone_at(p)
 			var roll := rng.randf()
@@ -2359,6 +2403,8 @@ class _Gen:
 
 	# ============================================================== finish
 	func _finish() -> void:
+		# occupancy grid for tools/tests (SOLID = blocked for walking on foot)
+		info["nav"] = {"grid": grid, "nc": nc, "cell": CELL, "half": half}
 		road_geo.commit(root, mat_vc, "Roads")
 		var keys := chunks.keys()
 		keys.sort()

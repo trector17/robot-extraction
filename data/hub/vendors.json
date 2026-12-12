@@ -52,7 +52,7 @@
   "quartermaster_stock": [
     {"id": "recall_tag",   "kind": "item",  "price": 300,  "daily": 3, "desc": "Keeps one more equipped part if your link is severed in a Red Yard."},
     {"id": "arc_cutter",   "kind": "tool",  "price": 400,  "daily": 2, "desc": "Opens crates up to tier 2. 3 charges."},
-    {"id": "cipher_core",  "kind": "item",  "price": 400,  "daily": 1, "desc": "Boss component. Crafts a Cipher Spike in the Salvage Bay."},
+    {"id": "cipher_core",  "kind": "item",  "price": 400,  "daily": 1, "desc": "Boss component. Crafts a Cipher Spike or a Codebreaker in the Salvage Bay."},
     {"id": "null_shard",   "kind": "item",  "price": 300,  "daily": 2, "desc": "Two craft a Null Key."},
     {"id": "rust_key",     "kind": "item",  "price": 120,  "daily": 2, "desc": "Opens a Padlocked Storeroom out in the yard. One use."},
     {"id": "brass_key",    "kind": "item",  "price": 380,  "daily": 1, "desc": "Opens a Brass-Bolted Office. One use."},

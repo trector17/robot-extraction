@@ -8,7 +8,9 @@ extends Node
 signal changed
 
 const DEFAULT_SAVE_PATH := "user://scrapline_loot.json"
-const SAVE_VERSION := 1
+## 2: five crate rarities (2026-12-12). Tier 4 used to be Null, now Encrypted;
+## Null is tier 5, so version-1 saves move their tier 4 crates to 5.
+const SAVE_VERSION := 2
 
 var save_path: String = DEFAULT_SAVE_PATH
 var vault: Array = []            # [{"uid", "tier"}] locked crates at base
@@ -557,6 +559,10 @@ func load_game() -> void:
 		new_game()
 		return
 	vault = d.get("vault", [])
+	if int(d.get("version", 1)) < 2:
+		for c in vault:
+			if c is Dictionary and int(c.get("tier", 1)) == 4:
+				c["tier"] = 5
 	vault_slots = int(d.get("vault_slots", 4))
 	tools = d.get("tools", {})
 	items = d.get("items", {})

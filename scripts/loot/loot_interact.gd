@@ -73,8 +73,8 @@ func _handle_container(delta: float, c: LootContainer) -> void:
 	if Input.is_action_pressed("interact"):
 		if not _noise_sent:
 			_noise_sent = true
-			player.get_tree().call_group("yard", "on_loot_noise", c.global_position, c.noise)
-		progress += delta
+			player.get_tree().call_group("yard", "on_loot_noise", c.global_position, c.noise * Perks.mult("loot_noise"))  # progression: Soft Touch
+		progress += delta * Perks.mult("search_speed")  # progression: Quick Hands
 		player.prompt_text = "Searching %s... %d%%" % [c.display_name, int(minf(progress / need, 1.0) * 100.0)]
 		if progress >= need:
 			_reset()
@@ -90,7 +90,7 @@ func _handle_crate(delta: float, crate: LockedCrate) -> void:
 		player.prompt_text = "Already hauling a crate. [G] Drop it first"
 		return
 	if Input.is_action_pressed("interact"):
-		progress += delta
+		progress += delta * Perks.mult("search_speed")  # progression: Quick Hands
 		player.prompt_text = "Lifting %s... %d%%" % [crate.display_name, int(minf(progress / LockedCrate.PICKUP_TIME, 1.0) * 100.0)]
 		if progress >= LockedCrate.PICKUP_TIME:
 			_reset()
@@ -180,6 +180,8 @@ func _nearest_target() -> Node3D:
 ## player. Leftovers stay in the container.
 func take_from(c: LootContainer) -> void:
 	var first := not c.is_searched
+	if first:
+		RunTracker.notify(player, "search", c.kind)  # progression: search counter
 	var drops := c.complete_search()
 	var hs := get_node_or_null("/root/HubState")
 	if hs and first:  # re-taking leftovers is not another search
@@ -275,7 +277,7 @@ static func give_drops(p: PlayerRobot, drops: Array, origin: Node3D) -> Array:
 				spill += 1
 				var a := spill * 2.1 + 0.7
 				crate.global_position = Vector3(pos.x + cos(a) * 1.6, 0.0, pos.z + sin(a) * 1.6)
-				p._log("Found a %s [%s]! Haul it out to keep it." % [crate.display_name, Loot.tier_name(crate.tier + 1)])
+				p._log("Found a %s! Haul it out to keep it." % crate.display_name)
 	return left
 
 

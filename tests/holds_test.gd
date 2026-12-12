@@ -1,0 +1,314 @@
+extends Node
+## Chassis holds test (Tarkov-style nested storage): every chassis gives a
+## different cargo bag when worn and a hold of its own when carried; loot
+## goes inside a carried chassis, moves in and out on the inventory screen
+## (double-click opens it), travels with the chassis (drop, extract, sever)
+## and empties into the stash when the chassis is equipped or sold.
+##
+## Run headless:  godot --headless --path . res://tests/holds_test.tscn
+## Uses separate save files, so your real saves are untouched.
+
+const YardScript := preload("res://scripts/yard/yard.gd")
+const GarageScript := preload("res://scripts/garage/garage.gd")
+
+var failures: int = 0
+var checks: int = 0
+
+
+func check(cond: bool, what: String) -> void:
+	checks += 1
+	if cond:
+		print("  PASS  ", what)
+	else:
+		failures += 1
+		printerr("  FAIL  ", what)
+
+
+func _ready() -> void:
+	_run.call_deferred()
+
+
+func _frames(n: int) -> void:
+	for i in n:
+		await get_tree().physics_frame
+
+
+func _run() -> void:
+	print("== Chassis holds test ==")
+	GameState.save_path = "user://holds_test_save.json"
+	LootVault.save_path = "user://holds_test_loot.json"
+	GameState.new_game()
+	LootVault.new_game()
+	GameState.deploying_junk = false
+	_test_sizes()
+	_test_model()
+	await _test_run()
+	await _test_extract_and_sever()
+	await _test_garage()
+	print("== %d checks, %d failed ==" % [checks, failures])
+	get_tree().quit(1 if failures > 0 else 0)
+
+
+# ------------------------------------------------------------------ sizes
+func _test_sizes() -> void:
+	var small := InvItems.cargo_dims(int(PartDB.get_part("junk_frame")["cargo"]))
+	var big := InvItems.cargo_dims(int(PartDB.get_part("hollow_monolith")["cargo"]))
+	check(small.x * small.y < big.x * big.y, "worn: a Junk Frame bag (%s) is smaller than a Hollow Monolith bag (%s)" % [small, big])
+	var seen := {}
+	for id in PartDB.parts:
+		var p: Dictionary = PartDB.parts[id]
+		if String(p.get("slot", "")) == "chassis" and not bool(p.get("companion_only", false)):
+			var d := Holds.dims_for_id(String(id))
+			seen[d.x * d.y] = true
+			check(Holds.is_container_id(String(id)) and d.x >= 2 and d.y >= 2, "%s is a container (hold %s)" % [id, d])
+	check(seen.size() >= 3, "holds come in several sizes (%s cells)" % [seen.keys()])
+	check(Holds.dims_for_id("junk_frame").x * Holds.dims_for_id("junk_frame").y < Holds.dims_for_id("hollow_monolith").x * Holds.dims_for_id("hollow_monolith").y, "a small chassis has a small hold, a big one a big hold")
+	check(not Holds.is_container_id("scrap_rifle"), "a weapon is not a container")
+	check(not Holds.is_container_id("comp_shell_tinker"), "companion shells (cargo 0) are not containers")
+	var text := InvItems.describe({"kind": "part", "id": "brawler_hull", "ref": GameState.make_instance("brawler_hull")})
+	check(text.contains("cargo bag when worn") and text.contains("Hold "), "tooltip shows worn bag size and carried hold size")
+
+
+# ------------------------------------------------------------------ model
+func _test_model() -> void:
+	var hull := LootInteract.plain_instance("brawler_hull")
+	var d := Holds.dims(hull)
+	check(Holds.is_empty(hull) and Holds.count(hull) == 0, "a fresh chassis is empty")
+	check(Holds.put(hull, {"kind": "item", "id": "copper_coil", "count": 3, "size": Vector2i.ONE}) == "", "put valuables inside")
+	check(int(hull["hold"]["items"]["copper_coil"]) == 3 and Holds.count(hull) == 1, "3 coils make one stack inside")
+	var rifle := LootInteract.plain_instance("scrap_rifle")
+	check(Holds.put(hull, {"kind": "part", "id": "scrap_rifle", "ref": rifle, "size": InvItems.part_size("scrap_rifle")}, Vector2i(d.x - 1, 0), false) == "", "put a rifle at an exact cell")
+	check(Holds.bag(hull).rect_of(Holds.KEY_PREFIX + String(rifle["uid"])).position == Vector2i(d.x - 1, 0), "it sits where it was dropped")
+	var lens := Attachments.make("ranging_lens")
+	check(Holds.put(hull, {"kind": "attachment", "id": "ranging_lens", "ref": lens, "size": Vector2i.ONE}) == "", "put a mod inside")
+	check(Holds.put(hull, {"kind": "part", "id": "light_frame", "ref": LootInteract.plain_instance("light_frame"), "size": Vector2i(2, 2)}) != "", "no chassis inside a chassis")
+	check(Holds.put(hull, {"kind": "item", "id": "rust_key", "count": 1, "size": Vector2i.ONE}) != "", "keys stay on the keyring")
+	check(Holds.put(hull, {"kind": "part", "id": "scrap_rifle", "ref": LootInteract.plain_instance("scrap_rifle"), "size": InvItems.part_size("scrap_rifle")}, Vector2i(d.x - 1, 0), false) != "", "occupied cell is refused")
+	# Fill it up: a refused put leaves the hold unchanged
+	var n := 0
+	while Holds.put(hull, {"kind": "part", "id": "scrap_rifle", "ref": LootInteract.plain_instance("scrap_rifle"), "size": InvItems.part_size("scrap_rifle")}) == "" and n < 30:
+		n += 1
+	var before := Holds.count(hull)
+	check(n < 30 and Holds.bag(hull).overflow.is_empty(), "the hold fills up (%d rifles, %d/%d cells)" % [n + 1, Holds.used_cells(hull), Holds.total_cells(hull)])
+	check(Holds.put(hull, {"kind": "part", "id": "scrap_rifle", "ref": LootInteract.plain_instance("scrap_rifle"), "size": InvItems.part_size("scrap_rifle")}) != "" and Holds.count(hull) == before, "full hold refuses and stays unchanged")
+	var got := Holds.take(hull, Holds.KEY_PREFIX + String(rifle["uid"]))
+	check(not got.is_empty() and got["ref"] == rifle and Holds.count(hull) == before - 1, "take a part back out")
+	var coil_key := ""
+	for e in Holds.entries(hull):
+		if String(e["kind"]) == "item":
+			coil_key = String(e["key"])
+	check(coil_key.begins_with(Holds.KEY_PREFIX) and not Holds.take(hull, coil_key).is_empty() and not (hull["hold"]["items"] as Dictionary).has("copper_coil"), "take the coil stack out")
+	# Survives a JSON round trip (saves)
+	var copy: Dictionary = JSON.parse_string(JSON.stringify(hull))
+	check(Holds.count(copy) == Holds.count(hull) and Holds.bag(copy).overflow.is_empty(), "hold survives a save/load round trip")
+
+
+# ------------------------------------------------------------------ run
+func _yard() -> Node3D:
+	var yard: Node3D = YardScript.new()
+	add_child(yard)
+	await _frames(10)
+	for e in get_tree().get_nodes_in_group("enemies"):
+		(e as Node).set_physics_process(false)
+		(e as Node3D).global_position += Vector3(0, -60, 0)
+	return yard
+
+
+func _key_of(p: PlayerRobot, id: String) -> String:
+	for e in p.cargo_entries():
+		if String(e["id"]) == id:
+			return String(e["key"])
+	return ""
+
+
+func _test_run() -> void:
+	GameState.new_game()
+	LootVault.new_game()
+	LootVault.run_reset()
+	var yard: Node3D = await _yard()
+	var player: PlayerRobot = yard.player
+	check(player.add_cargo("siege_body"), "loot a Siege Body into the bag")
+	player.add_cargo("scrap_rifle")
+	LootVault.run_add_item("copper_coil", 4)
+	player.add_cargo_attachment(Attachments.make("steady_gyro"))
+	var hud: Node = yard.hud
+	check(hud.open_inventory(), "open the bag mid-run")
+	await _frames(2)
+	var scr: InventoryScreen = hud.inventory_screen
+	var body_key := _key_of(player, "siege_body")
+	var rifle_key := _key_of(player, "scrap_rifle")
+	scr._on_cell_double_clicked(Vector2i.ZERO, body_key)
+	await _frames(1)
+	check(scr.is_hold_open() and scr.hold_panel.visible and scr._hold_bag.total_cells() == Holds.total_cells(scr.hold_inst), "double-click the chassis opens its hold window")
+	# Bag -> hold at a cell
+	var cells0 := player.cargo_bag().used_cells()
+	scr.pick_up(rifle_key)
+	check(scr.place_held(Vector2i(0, 0), "hold") == "", "move the rifle from the bag into the hold")
+	var body: Dictionary = CargoOps.entry(player, body_key)["ref"]
+	check(not player.cargo_parts.has("scrap_rifle") and Holds.count(body) == 1, "rifle left the bag and sits in the chassis")
+	check(player.cargo_bag().used_cells() == cells0 - 2, "bag cells freed (%d -> %d)" % [cells0, player.cargo_bag().used_cells()])
+	# Drop onto the chassis tile in the main grid stores it inside
+	var coil_key := ""
+	for e in player.cargo_entries():
+		if String(e["kind"]) == "item":
+			coil_key = String(e["key"])
+	scr.pick_up(coil_key)
+	var body_cell: Vector2i = player.cargo_bag().rect_of(body_key).position
+	check(scr.place_held(body_cell, "main", body_cell) == "" and LootVault.run_items.is_empty() and int(body["hold"]["items"]["copper_coil"]) == 4, "drop coils onto the chassis tile: stored inside")
+	# Hold -> bag via right-click, and hold -> bag at a cell
+	var hold_coil := ""
+	for e in scr._hold_entries:
+		if String(e["kind"]) == "item":
+			hold_coil = String(e["key"])
+	scr._on_hold_cell_right_clicked(Vector2i.ZERO, hold_coil)
+	check(int(LootVault.run_items.get("copper_coil", 0)) == 4 and not (body["hold"]["items"] as Dictionary).has("copper_coil"), "right-click in the hold moves coils back to the bag")
+	var hold_rifle := String(scr._hold_entries[0]["key"])
+	scr.pick_up(hold_rifle)
+	var free := player.cargo_bag().find_spot(Vector2i(1, 2))
+	check(scr.place_held(Vector2i(int(free["x"]), int(free["y"])), "main") == "" and player.cargo_parts.has("scrap_rifle"), "drag the rifle from the hold back into the bag")
+	# Put it back in, then the mod; mods in the hold can't be mounted until taken out
+	scr.pick_up(_key_of(player, "scrap_rifle"))
+	scr.place_held(Vector2i(0, 0), "hold")
+	scr.pick_up(String(player.cargo_attachments[0]["uid"]))
+	check(scr.place_held(Vector2i(2, 0), "hold") == "", "move the gyro into the hold")
+	var gyro_key := ""
+	for e in scr._hold_entries:
+		if String(e["kind"]) == "attachment":
+			gyro_key = String(e["key"])
+	scr.pick_up(gyro_key)
+	check(scr.socket_clicked(GameState.equipped_instances()["weapon_l"], "optic", true) != "", "a mod in a hold must come out before mounting")
+	scr.cancel_hold()
+	# Can't put a chassis inside itself / another chassis
+	player.add_cargo("light_frame")
+	scr.refresh()
+	scr.pick_up(_key_of(player, "light_frame"))
+	check(scr.place_held(Vector2i(0, 2), "hold") != "" and player.cargo_parts.has("light_frame"), "a chassis can't go in a hold (stays in the bag)")
+	scr.cancel_hold()
+	# Esc closes the hold window first, then the screen
+	var esc := InputEventAction.new()
+	esc.action = "release_mouse"
+	esc.pressed = true
+	scr._unhandled_input(esc)
+	check(not scr.is_hold_open() and hud.inventory_screen != null, "Esc closes the hold window first")
+	# Dropping the chassis drops its contents with it
+	scr.selected_key = body_key
+	var msg := scr.drop_selected()
+	check(msg.contains("inside"), "drop the chassis: message mentions what's inside (%s)" % msg)
+	await _frames(1)
+	var pickup: Node = null
+	for pk in get_tree().get_nodes_in_group("pickups"):
+		if String(pk.get("part_id")) == "siege_body":
+			pickup = pk
+	var pinst: Dictionary = pickup.get("instance") if pickup != null and pickup.get("instance") is Dictionary else {}
+	check(Holds.count(pinst) == 2, "the ground pickup still holds the rifle and gyro (%d)" % Holds.count(pinst))
+	check(player.add_cargo("siege_body", pinst) and Holds.count(CargoOps.entry(player, _key_of(player, "siege_body"))["ref"]) == 2, "picking it up again brings the contents back")
+	hud.close_inventory()
+	yard.queue_free()
+	await _frames(3)
+
+
+func _test_extract_and_sever() -> void:
+	# Extract: a stripped (plain) chassis with loot inside banks whole
+	GameState.new_game()
+	LootVault.new_game()
+	LootVault.run_reset()
+	var yard: Node3D = await _yard()
+	var p: PlayerRobot = yard.player
+	p.add_cargo("brawler_hull")
+	var hull: Dictionary = CargoOps.entry(p, _key_of(p, "brawler_hull"))["ref"]
+	check(bool(hull.get("plain", false)), "stripped chassis starts as a plain salvage record")
+	var found_lens := Attachments.make("ranging_lens")
+	found_lens["found"] = true
+	Holds.put(hull, {"kind": "attachment", "id": "ranging_lens", "ref": found_lens, "size": Vector2i.ONE})
+	Holds.put(hull, {"kind": "part", "id": "scrap_rifle", "ref": LootInteract.plain_instance("scrap_rifle"), "size": InvItems.part_size("scrap_rifle")})
+	Holds.put(hull, {"kind": "item", "id": "copper_coil", "count": 2, "size": Vector2i.ONE})
+	var hulls0 := GameState.instances_of("brawler_hull").size()
+	CargoOps.on_run_end(p, true)
+	GameState.finish_run(true, LootInteract.haul_for_finish(p), 0, false)
+	var banked: Dictionary = {}
+	for inst in GameState.instances_of("brawler_hull"):
+		if not Holds.is_empty(inst):
+			banked = inst
+	check(GameState.instances_of("brawler_hull").size() == hulls0 + 1 and Holds.count(banked) == 3, "extract: the chassis comes home with 3 things inside")
+	var att: Dictionary = (banked.get("hold", {}) as Dictionary).get("atts", [{}])[0]
+	check(not att.has("found") and GameState._att_uid_num(String(att.get("uid", ""))) > 0, "extract: the mod inside is secured with a stash uid")
+	var rif: Dictionary = (banked.get("hold", {}) as Dictionary).get("parts", [{}])[0]
+	check(not rif.has("plain") and String(rif.get("uid", "")).begins_with("p_"), "extract: the rifle inside rolled its salvage condition")
+	check(Holds.bag(banked).overflow.is_empty(), "extract: layout still valid after uids changed")
+	GameState.save_game()
+	GameState.load_game()
+	var reloaded: Dictionary = {}
+	for inst in GameState.instances_of("brawler_hull"):
+		if not Holds.is_empty(inst):
+			reloaded = inst
+	check(Holds.count(reloaded) == 3, "the hold survives save and load")
+	yard.queue_free()
+	await _frames(3)
+	# Sever: a chassis full of loot is lost with the haul
+	LootVault.run_reset()
+	var yard2: Node3D = await _yard()
+	var p2: PlayerRobot = yard2.player
+	p2.add_cargo("siege_body")
+	var sb: Dictionary = CargoOps.entry(p2, _key_of(p2, "siege_body"))["ref"]
+	Holds.put(sb, {"kind": "item", "id": "copper_coil", "count": 5, "size": Vector2i.ONE})
+	var coils0 := LootVault.item_count("copper_coil")
+	var bodies0 := GameState.instances_of("siege_body").size()
+	CargoOps.on_run_end(p2, false)
+	GameState.finish_run(false, LootInteract.haul_for_finish(p2), 0, false)
+	check(GameState.instances_of("siege_body").size() == bodies0 and LootVault.item_count("copper_coil") == coils0, "sever: chassis and everything inside are lost")
+	yard2.queue_free()
+	await _frames(3)
+
+
+# ------------------------------------------------------------------ garage
+func _test_garage() -> void:
+	GameState.new_game()
+	LootVault.new_game()
+	LootVault.add_item("data_shard", 3)
+	var spare_uid := GameState.add_part("tinker_crate")  # tier 1: no assembly gate
+	var garage: Node = GarageScript.new()
+	add_child(garage)
+	await _frames(3)
+	var scr: InventoryScreen = garage.open_inventory()
+	await _frames(2)
+	check(scr.open_hold(spare_uid) == "" and scr.is_hold_open(), "garage: open a stashed chassis")
+	var shard_key := ""
+	var att_key := ""
+	for e in scr._entries:
+		if String(e["kind"]) == "item" and String(e["id"]) == "data_shard":
+			shard_key = String(e["key"])
+		if String(e["kind"]) == "attachment" and att_key == "":
+			att_key = String(e["key"])
+	scr.pick_up(shard_key)
+	check(scr.place_held(Vector2i(0, 0), "hold") == "" and LootVault.item_count("data_shard") == 0, "garage: move Vault shards into the chassis")
+	scr.pick_up(att_key)
+	check(scr.place_held(Vector2i(1, 0), "hold") == "" and GameState.get_attachment(att_key).is_empty(), "garage: move a loose mod into the chassis")
+	var inst := GameState.get_instance(spare_uid)
+	check(Holds.count(inst) == 2, "garage: the chassis holds 2 things")
+	GameState.save_game()
+	GameState.load_game()
+	check(Holds.count(GameState.get_instance(spare_uid)) == 2, "garage: hold saved with the stash")
+	scr.refresh()
+	# Hold -> stash
+	var hs := ""
+	for e in scr._hold_entries:
+		if String(e["kind"]) == "item":
+			hs = String(e["key"])
+	scr._on_hold_cell_right_clicked(Vector2i.ZERO, hs)
+	check(LootVault.item_count("data_shard") == 3, "garage: right-click takes shards back to the Vault")
+	# Equipping a full chassis empties it into the stash
+	var att_n := GameState.attachments.size()
+	var eq_err := scr.equip_key(spare_uid)
+	check(eq_err == "", "garage: equip the chassis (%s)" % eq_err)
+	check(Holds.is_empty(GameState.get_instance(spare_uid)) and GameState.attachments.size() == att_n + 1, "garage: equipping empties the hold into the stash")
+	check(not scr.is_hold_open(), "garage: hold window closes once the chassis is worn")
+	# Selling / scrapping (remove_part) empties it too
+	var other := GameState.add_part("siege_body")
+	Holds.put(GameState.get_instance(other), {"kind": "item", "id": "copper_coil", "count": 2, "size": Vector2i.ONE})
+	var coils := LootVault.item_count("copper_coil")
+	GameState.remove_part(other)
+	check(LootVault.item_count("copper_coil") == coils + 2, "garage: removing a chassis gives its contents back")
+	scr.close()
+	await _frames(2)
+	garage.queue_free()
+	await _frames(2)

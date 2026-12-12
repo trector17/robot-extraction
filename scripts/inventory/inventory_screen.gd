@@ -42,6 +42,22 @@ var last_message: String = ""
 var _bag: GridBag
 var _entries: Array = []
 
+# Chassis hold window (Holds): a carried / stashed chassis opened with a
+# double-click shows its own small grid. Items drag between it and the bag.
+var ui_frame: Control
+var left_panel: Control
+var hold_panel: PanelContainer
+var hold_grid: Control            # GridView
+var hold_title: Label
+var hold_info: Label
+## Main-grid key of the open chassis ("" = no hold window).
+var hold_key: String = ""
+var hold_inst: Dictionary = {}
+## Where the held item comes from: "main" (bag / stash) or "hold".
+var held_src: String = "main"
+var _hold_entries: Array = []
+var _hold_bag: GridBag
+
 
 # ----------------------------------------------------------------- setup
 func setup_garage() -> InventoryScreen:
@@ -71,6 +87,7 @@ func _build() -> void:
 	add_child(dim)
 
 	var frame := UiScale.frame(self)
+	ui_frame = frame
 	var root := VBoxContainer.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.offset_left = 14
@@ -114,6 +131,7 @@ func _build() -> void:
 	var left := Style.panel(Style.PANEL, 8)
 	left.custom_minimum_size = Vector2(460, 0)
 	body.add_child(left)
+	left_panel = left
 	var lv := VBoxContainer.new()
 	lv.add_theme_constant_override("separation", 6)
 	left.add_child(lv)
@@ -154,6 +172,7 @@ func _build() -> void:
 	grid.released.connect(_on_grid_released)
 	grid.cell_clicked.connect(_on_cell_clicked)
 	grid.cell_right_clicked.connect(_on_cell_right_clicked)
+	grid.cell_double_clicked.connect(_on_cell_double_clicked)
 	grid.hover_changed.connect(func(k: String) -> void:
 		hover_key = k
 		_refresh_details())
@@ -173,9 +192,53 @@ func _build() -> void:
 	actions_box.add_theme_constant_override("separation", 8)
 	rv.add_child(actions_box)
 
-	var hint := Style.label("Drag items to move them (or click to pick up, click to put down) · R rotate · Right-click: quick mount / equip · Click a socket to mount the held mod or take a mod off · Esc cancel", 12, Style.TEXT_FAINT)
+	var hint := Style.label("Drag items to move them (or click to pick up, click to put down) · R rotate · Right-click: quick mount / equip · Double-click a chassis to open its hold · Drop an item on a chassis to store it inside · Click a socket to mount the held mod or take a mod off · Esc cancel", 12, Style.TEXT_FAINT)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	root.add_child(hint)
+	_build_hold_window(frame)
+
+
+## Floating window for a chassis hold, laid over the robot panel.
+func _build_hold_window(frame: Control) -> void:
+	hold_panel = PanelContainer.new()
+	hold_panel.add_theme_stylebox_override("panel", Style.box(Style.PANEL, Style.ACCENT, 2, 6, 10))
+	hold_panel.visible = false
+	hold_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	frame.add_child(hold_panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	hold_panel.add_child(v)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 10)
+	v.add_child(top)
+	hold_title = Style.label("HOLD", 17, Style.ACCENT)
+	hold_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(hold_title)
+	var xb := Style.button("CLOSE  [Esc]", 12)
+	xb.pressed.connect(close_hold)
+	top.add_child(xb)
+	hold_info = Style.label("", 13, Style.TEXT_DIM)
+	v.add_child(hold_info)
+	hold_grid = GridView.new()
+	hold_grid.cell_clicked.connect(_on_hold_cell_clicked)
+	hold_grid.cell_right_clicked.connect(_on_hold_cell_right_clicked)
+	hold_grid.released.connect(_on_grid_released)
+	hold_grid.hover_changed.connect(func(k: String) -> void:
+		hover_key = k
+		_refresh_details())
+	v.add_child(hold_grid)
+	var tip := Style.label("Drag things in and out · Right-click: move to the %s" % ("bag" if is_run() else "stash"), 11, Style.TEXT_FAINT)
+	v.add_child(tip)
+
+
+func _place_hold_window() -> void:
+	if hold_panel == null or not hold_panel.visible or left_panel == null:
+		return
+	hold_panel.reset_size()
+	var inv := ui_frame.get_global_transform().affine_inverse()
+	var lp: Vector2 = inv * left_panel.global_position
+	var lsz: Vector2 = left_panel.size
+	hold_panel.position = lp + Vector2(maxf(8.0, (lsz.x - hold_panel.size.x) * 0.5), 46)
 
 
 # ----------------------------------------------------------------- data
@@ -198,7 +261,19 @@ func entry(key: String) -> Dictionary:
 	for e in _entries:
 		if String(e["key"]) == key:
 			return e
+	for e in _hold_entries:
+		if String(e["key"]) == key:
+			return e
 	return {}
+
+
+## Which grid a key lives in: "main", "hold" or "".
+func side_of(key: String) -> String:
+	if key == "":
+		return ""
+	if key.begins_with(Holds.KEY_PREFIX):
+		return "hold" if _hold_bag != null and _hold_bag.has(key) else ""
+	return "main" if _bag != null and _bag.has(key) else ""
 
 
 func bag() -> GridBag:
@@ -217,23 +292,102 @@ func refresh() -> void:
 		GameState.stash_layout = _bag.layout_dict()
 		capacity_label.text = "%d parts · %d mods · %d Scrap" % [GameState.inventory.size() - GameState.equipped_instances().size(), GameState.attachments.size(), GameState.scrap]
 		grid_title.text = "STASH"
-	if held_key != "" and not _bag.has(held_key):
+	_refresh_hold()
+	if held_key != "" and side_of(held_key) != held_src:
 		held_key = ""
-	if selected_key != "" and not _bag.has(selected_key):
+	if selected_key != "" and side_of(selected_key) == "":
 		selected_key = ""
 	grid.set_bag(_bag, _entries)
 	var gs := grid.get_parent() as Control
 	if gs != null and gs.size.x > 0:
 		grid.fit_into(gs.size - Vector2(14, 4), is_run())
-	grid.held_key = held_key
-	grid.selected_key = selected_key
-	if held_key != "":
-		var he := entry(held_key)
-		grid.held_size = he["size"]
+	if hold_key != "":
+		# Same cell size as the bag, shrunk to fit over the robot panel.
+		var room := (left_panel.size.x - 44.0) / maxf(1.0, float(_hold_bag.width)) if left_panel != null and left_panel.size.x > 0 else float(grid.cell_px)
+		hold_grid.cell_px = clampi(int(room), 48, grid.cell_px)
+		hold_grid.set_bag(_hold_bag, _hold_entries)
+		_place_hold_window.call_deferred()
+	_sync_held()
 	bay.rebuild(current_loadout())
 	_refresh_slots()
 	_refresh_details()
 	message_label.text = last_message
+
+
+## Rebuilds the open hold's grid; closes the window if its chassis is gone.
+func _refresh_hold() -> void:
+	if hold_key == "":
+		_hold_entries = []
+		_hold_bag = null
+		return
+	var ce: Dictionary = {}
+	for e in _entries:
+		if String(e["key"]) == hold_key:
+			ce = e
+	if ce.is_empty() or not Holds.is_container(ce.get("ref")):
+		hold_key = ""
+		hold_inst = {}
+		hold_panel.visible = false
+		_hold_entries = []
+		_hold_bag = null
+		if held_src == "hold":
+			held_key = ""
+			held_src = "main"
+		return
+	hold_inst = ce["ref"]
+	_hold_bag = Holds.bag(hold_inst)
+	_hold_entries = Holds.entries(hold_inst)
+	var d := Holds.dims(hold_inst)
+	hold_title.text = "%s  ·  HOLD %d x %d" % [PartDB.part_name(String(hold_inst["id"])).to_upper(), d.x, d.y]
+	hold_title.add_theme_color_override("font_color", Style.tier_color(InvItems.tier_of(ce)))
+	hold_info.text = "%d / %d cells used · worn, this chassis gives a %d x %d cargo bag" % [_hold_bag.used_cells(), _hold_bag.total_cells(),
+		InvItems.cargo_dims(int(PartDB.get_part(String(hold_inst["id"])).get("cargo", 0))).x, InvItems.cargo_dims(int(PartDB.get_part(String(hold_inst["id"])).get("cargo", 0))).y]
+	hold_panel.visible = true
+
+
+## Opens the hold of a chassis in the bag / stash (by its main-grid key).
+func open_hold(key: String) -> String:
+	var e := entry(key)
+	if e.is_empty() or side_of(key) != "main" or String(e.get("kind", "")) != "part" or not Holds.is_container(e.get("ref")):
+		return "Only a chassis can be opened."
+	if held_key != "":
+		cancel_hold()
+	hold_key = key
+	selected_key = key
+	refresh()
+	_msg("Opened %s's hold." % PartDB.part_name(String(e["id"])))
+	return ""
+
+
+func close_hold() -> void:
+	if held_src == "hold":
+		held_key = ""
+		held_src = "main"
+	hold_key = ""
+	hold_inst = {}
+	if hold_panel:
+		hold_panel.visible = false
+	refresh()
+
+
+func is_hold_open() -> bool:
+	return hold_key != ""
+
+
+## Points both grids at the held item: its own grid hides the tile, the
+## other one previews where it would land.
+func _sync_held() -> void:
+	var he := entry(held_key) if held_key != "" else {}
+	var size: Vector2i = he.get("size", Vector2i.ONE)
+	for g in [grid, hold_grid]:
+		if g == null:
+			continue
+		var own: bool = held_key != "" and ((g == grid and held_src == "main") or (g == hold_grid and held_src == "hold"))
+		g.held_key = held_key if own else ""
+		g.held_entry = {} if own or held_key == "" else he
+		g.held_size = size
+		g.selected_key = selected_key
+		g.queue_redraw()
 
 
 func _msg(text: String, ok: bool = true) -> void:
@@ -345,7 +499,7 @@ func _refresh_details() -> void:
 	details.text = txt
 	# Sockets of a carried / stashed part (selected only, so they're clickable)
 	var sel := entry(selected_key)
-	if not sel.is_empty() and String(sel["kind"]) == "part" and key == selected_key:
+	if not sel.is_empty() and String(sel["kind"]) == "part" and key == selected_key and side_of(selected_key) == "main":
 		var sockets := Attachments.sockets_for(String(sel["id"]))
 		if not sockets.is_empty():
 			socket_box.add_child(Style.label("Mods:", 12, Style.TEXT_DIM))
@@ -362,6 +516,17 @@ func _build_actions(sel: Dictionary) -> void:
 		var rb := Style.button("Rotate [R]", 13)
 		rb.pressed.connect(rotate_held)
 		actions_box.add_child(rb)
+	if side_of(String(sel["key"])) == "hold":
+		var tb := Style.button("Take out", 13)
+		tb.tooltip_text = "Move it to the %s." % ("bag" if is_run() else "stash")
+		tb.pressed.connect(_on_hold_cell_right_clicked.bind(Vector2i.ZERO, String(sel["key"])))
+		actions_box.add_child(tb)
+		return
+	if kind == "part" and Holds.is_container(sel.get("ref")):
+		var ob := Style.button("Close hold" if hold_key == String(sel["key"]) else "Open hold", 13)
+		ob.tooltip_text = "This chassis can carry loot inside it. Double-click it to open."
+		ob.pressed.connect(_on_cell_double_clicked.bind(Vector2i.ZERO, String(sel["key"])))
+		actions_box.add_child(ob)
 	if kind == "attachment":
 		var qb := Style.button("Mount on robot", 13)
 		qb.tooltip_text = "Mount on the first equipped part with a free matching socket."
@@ -385,74 +550,260 @@ func _build_actions(sel: Dictionary) -> void:
 
 # ----------------------------------------------------------------- actions
 func pick_up(key: String) -> bool:
-	if key == "" or not _bag.has(key):
+	var src := side_of(key)
+	if src == "":
 		return false
 	held_key = key
+	held_src = src
 	var e := entry(key)
 	# Picking up a mod keeps a selected part selected, so its sockets stay
 	# clickable as mount targets.
 	var sel := entry(selected_key)
 	if not (String(e.get("kind", "")) == "attachment" and not sel.is_empty() and String(sel["kind"]) == "part"):
 		selected_key = key
-	grid.held_key = key
-	grid.held_size = e["size"]
-	grid.held_rot = bool(_bag.get_item(key).get("rot", false))
-	grid.selected_key = selected_key
+	var rot := bool((_bag if src == "main" else _hold_bag).get_item(key).get("rot", false))
+	grid.held_rot = rot
+	if hold_grid:
+		hold_grid.held_rot = rot
+	_sync_held()
 	_refresh_slots()
 	_refresh_details()
-	grid.queue_redraw()
 	return true
 
 
 func cancel_hold() -> void:
 	held_key = ""
-	grid.held_key = ""
+	held_src = "main"
+	_sync_held()
 	_refresh_slots()
 	_refresh_details()
-	grid.queue_redraw()
 
 
 func rotate_held() -> void:
 	if held_key == "":
 		return
 	grid.held_rot = not grid.held_rot
+	if hold_grid:
+		hold_grid.held_rot = grid.held_rot
 	grid.queue_redraw()
+	if hold_grid:
+		hold_grid.queue_redraw()
 
 
-## Puts the held item down with its top-left at `cell`. Returns "" or an error.
-func place_held(cell: Vector2i) -> String:
+## Puts the held item down with its top-left at `cell` in the `target` grid
+## ("main" = bag / stash, "hold" = the open chassis). `cursor` is the cell
+## under the mouse: dropping onto a chassis tile in the main grid stores the
+## item inside that chassis. Returns "" or an error.
+func place_held(cell: Vector2i, target: String = "main", cursor: Vector2i = Vector2i(-1, -1)) -> String:
 	if held_key == "":
 		return "Nothing held."
 	var key := held_key
 	var rot: bool = grid.held_rot
 	var err := ""
-	if is_run():
-		err = CargoOps.move(player, key, cell, rot)
-	else:
-		if _bag.place(key, cell.x, cell.y, rot):
-			GameState.stash_layout = _bag.layout_dict()
-			GameState.save_game()
+	if target == "hold" and hold_key == "":
+		return "No hold is open."
+	if held_src == target:
+		if target == "hold":
+			err = Holds.move(hold_inst, key, cell, rot)
+		elif is_run():
+			err = CargoOps.move(player, key, cell, rot)
 		else:
-			err = "It doesn't fit there."
+			if _bag.place(key, cell.x, cell.y, rot):
+				GameState.stash_layout = _bag.layout_dict()
+				GameState.save_game()
+			else:
+				err = "It doesn't fit there."
+	elif target == "hold":
+		err = _main_to_hold(key, hold_inst, cell, rot)
+	else:
+		err = _hold_to_main(key, cell, rot)
+	if err != "" and target == "main" and cursor != Vector2i(-1, -1):
+		var ck := _bag.key_at(cursor)
+		if ck != "" and ck != key and Holds.is_container(entry(ck).get("ref")):
+			err = store_in_chassis(key, ck)
+			if err == "":
+				return ""
 	if err != "":
 		_msg(err, false)
 		return err
 	held_key = ""
-	grid.held_key = ""
+	held_src = "main"
+	_save_after_move()
 	refresh()
+	return ""
+
+
+func _save_after_move() -> void:
+	if not is_run():
+		GameState.save_game()
+		LootVault.save_game()
+
+
+## Stores the held / given item inside a chassis in the main grid (first
+## free spot). Returns "" or an error.
+func store_in_chassis(key: String, chassis_key: String) -> String:
+	var ce := entry(chassis_key)
+	if ce.is_empty() or not Holds.is_container(ce.get("ref")):
+		return "That can't hold anything."
+	var inst: Dictionary = ce["ref"]
+	var e := entry(key)
+	var why := Holds.accept_error(inst, e)
+	if why != "":
+		_msg(why, false)
+		return why
+	var err := ""
+	var src := side_of(key)
+	if src == "main":
+		err = _main_to_hold(key, inst, Vector2i(-1, -1), false)
+	elif src == "hold":
+		if inst == hold_inst:
+			err = "It's already in there."
+		else:
+			var payload := Holds.take(hold_inst, key)
+			err = Holds.put(inst, payload)
+			if err != "":
+				Holds.put(hold_inst, payload)
+	if err != "":
+		_msg(err, false)
+		return err
+	_msg("Stored %s in %s." % [InvItems.display_name(e), PartDB.part_name(String(inst["id"]))])
+	held_key = ""
+	held_src = "main"
+	_save_after_move()
+	refresh()
+	return ""
+
+
+## Moves a bag / stash entry into a chassis hold. Puts it back on failure.
+func _main_to_hold(key: String, container: Dictionary, cell: Vector2i, rot: bool) -> String:
+	var e := entry(key)
+	var why := Holds.accept_error(container, e)
+	if why != "":
+		return why
+	var it: Dictionary = _bag.get_item(key)
+	var old := Vector2i(int(it.get("x", -1)), int(it.get("y", -1)))
+	var old_rot := bool(it.get("rot", false))
+	var payload := _main_take(key)
+	if payload.is_empty():
+		return "That isn't in the %s." % ("bag" if is_run() else "stash")
+	var err := Holds.put(container, payload, cell, rot)
+	if err != "":
+		_main_put(payload, old, old_rot)
+	return err
+
+
+## Moves a hold entry into the bag / stash. Puts it back on failure.
+func _hold_to_main(key: String, cell: Vector2i, rot: bool) -> String:
+	var it: Dictionary = _hold_bag.get_item(key) if _hold_bag != null else {}
+	var payload := Holds.take(hold_inst, key)
+	if payload.is_empty():
+		return "That isn't in the hold."
+	var err := _main_put(payload, cell, rot)
+	if err != "":
+		Holds.put(hold_inst, payload, Vector2i(int(it.get("x", -1)), int(it.get("y", -1))), bool(it.get("rot", false)))
+	return err
+
+
+## Takes an entry out of the bag (run) or stash (garage) as a payload.
+func _main_take(key: String) -> Dictionary:
+	if is_run():
+		return CargoOps.take_out(player, key)
+	var e := entry(key)
+	if e.is_empty():
+		return {}
+	var out := e.duplicate()
+	match String(e["kind"]):
+		"part":
+			out["ref"] = GameState.remove_part(key, false)
+		"attachment":
+			out["ref"] = GameState.remove_attachment(key)
+		"item":
+			var iid := String(e["id"])
+			var left := LootVault.item_count(iid) - int(e.get("count", 1))
+			if left > 0:
+				LootVault.items[iid] = left
+			else:
+				LootVault.items.erase(iid)
+	GameState.stash_layout.erase(key)
+	return out
+
+
+## Puts a payload into the bag (run) or stash (garage), at a cell if given.
+func _main_put(payload: Dictionary, cell: Vector2i, rot: bool) -> String:
+	if is_run():
+		return CargoOps.put_in(player, payload, cell, rot)
+	var new_key := ""
+	match String(payload.get("kind", "")):
+		"part":
+			new_key = GameState.add_part(payload["ref"])
+		"attachment":
+			new_key = GameState.add_attachment(payload["ref"])
+		"item":
+			var iid := String(payload["id"])
+			var have := LootVault.item_count(iid)
+			var n := int(payload.get("count", 1))
+			LootVault.add_item(iid, n)
+			if InvItems.item_cells_needed(iid, have, n) > 0:
+				new_key = "item:%s:%d" % [iid, int(ceil(float(have) / InvItems.stack_size(iid)))]
+	if new_key != "" and cell.x >= 0 and _bag.can_place(payload.get("size", Vector2i.ONE), cell.x, cell.y, rot):
+		GameState.stash_layout[new_key] = [cell.x, cell.y, rot]
 	return ""
 
 
 var _press_cell := Vector2i(-1, -1)
 
 
+var _press_grid: Control = null
+
+
 func _on_cell_clicked(cell: Vector2i, key: String) -> void:
 	_press_cell = Vector2i(-1, -1)
 	if held_key != "":
-		place_held(grid.held_origin(cell))
+		place_held(grid.held_origin(cell), "main", cell)
 	elif key != "":
 		pick_up(key)
 		_press_cell = cell
+		_press_grid = grid
+
+
+func _on_hold_cell_clicked(cell: Vector2i, key: String) -> void:
+	_press_cell = Vector2i(-1, -1)
+	if held_key != "":
+		place_held(hold_grid.held_origin(cell), "hold")
+	elif key != "":
+		pick_up(key)
+		_press_cell = cell
+		_press_grid = hold_grid
+
+
+## Double-click a chassis: open its hold (Tarkov-style).
+func _on_cell_double_clicked(_cell: Vector2i, key: String) -> void:
+	_press_cell = Vector2i(-1, -1)
+	var e := entry(key)
+	if String(e.get("kind", "")) == "part" and Holds.is_container(e.get("ref")):
+		if held_key != "":
+			cancel_hold()
+		if hold_key == key:
+			close_hold()
+		else:
+			open_hold(key)
+
+
+## Right-click in the hold: move the item straight to the bag / stash.
+func _on_hold_cell_right_clicked(_cell: Vector2i, key: String) -> void:
+	if held_key != "":
+		cancel_hold()
+		return
+	if key == "":
+		return
+	var e := entry(key)
+	var err := _hold_to_main(key, Vector2i(-1, -1), false)
+	if err != "":
+		_msg(err, false)
+	else:
+		_msg("Moved %s to the %s." % [InvItems.display_name(e), "bag" if is_run() else "stash"])
+		_save_after_move()
+	refresh()
 
 
 ## Press-drag-release: dropping on a different cell places the item. A
@@ -460,11 +811,19 @@ func _on_cell_clicked(cell: Vector2i, key: String) -> void:
 func _on_grid_released(gpos: Vector2) -> void:
 	if held_key == "" or _press_cell == Vector2i(-1, -1):
 		return
-	var c: Vector2i = grid.cell_at_global(gpos)
 	var from := _press_cell
+	var from_grid := _press_grid
 	_press_cell = Vector2i(-1, -1)
-	if c != Vector2i(-1, -1) and grid.bag.key_at(c) != held_key and c != from:
-		place_held(grid.held_origin(c))
+	# The hold window floats over the robot panel: test it first.
+	if hold_key != "" and hold_panel.visible:
+		var hc: Vector2i = hold_grid.cell_at_global(gpos)
+		if hc != Vector2i(-1, -1):
+			if hold_grid.bag.key_at(hc) != held_key and not (from_grid == hold_grid and hc == from):
+				place_held(hold_grid.held_origin(hc), "hold")
+			return
+	var c: Vector2i = grid.cell_at_global(gpos)
+	if c != Vector2i(-1, -1) and grid.bag.key_at(c) != held_key and not (from_grid == grid and c == from):
+		place_held(grid.held_origin(c), "main", c)
 
 
 func _on_cell_right_clicked(_cell: Vector2i, key: String) -> void:
@@ -489,6 +848,11 @@ func _on_cell_right_clicked(_cell: Vector2i, key: String) -> void:
 func socket_clicked(inst: Dictionary, socket: String, is_equipped: bool) -> String:
 	var held := entry(held_key)
 	var err := ""
+	if held_src == "hold" and not held.is_empty():
+		err = "Take it out of the hold first."
+		_msg(err, false)
+		refresh()
+		return err
 	if not held.is_empty() and String(held["kind"]) == "attachment":
 		err = mount(String(held["key"]), inst, socket, is_equipped)
 		if err == "":
@@ -557,7 +921,12 @@ func quick_mount(att_key: String) -> String:
 func drop_selected() -> String:
 	if not is_run() or selected_key == "":
 		return ""
+	if side_of(selected_key) != "main":
+		return ""
+	var inside := Holds.count(entry(selected_key).get("ref", {})) if Holds.is_container(entry(selected_key).get("ref")) else 0
 	var msg := CargoOps.drop(player, selected_key)
+	if msg != "" and inside > 0:
+		msg = msg.trim_suffix(".") + " with %d thing%s inside." % [inside, "" if inside == 1 else "s"]
 	held_key = ""
 	selected_key = ""
 	_msg(msg, msg != "")
@@ -570,6 +939,9 @@ func equip_key(key: String) -> String:
 	var e := entry(key)
 	if e.is_empty() or String(e["kind"]) != "part":
 		return "Not a part."
+	if side_of(key) != "main":
+		return "Take it out of the hold first."
+	var inside := Holds.count(e["ref"]) if Holds.is_container(e.get("ref")) else 0
 	var ptype := String(PartDB.get_part(String(e["id"])).get("slot", ""))
 	var slot := ptype
 	if ptype == "weapon":
@@ -577,7 +949,8 @@ func equip_key(key: String) -> String:
 	var err := GameState.equip(slot, key)
 	if err == "":
 		GameState.save_game()
-		_msg("Equipped %s (%s)." % [PartDB.part_name(String(e["id"])), PartDB.SLOT_LABELS[slot]])
+		_msg("Equipped %s (%s).%s" % [PartDB.part_name(String(e["id"])), PartDB.SLOT_LABELS[slot],
+			" Its hold was emptied into the stash." if inside > 0 else ""])
 		held_key = ""
 		selected_key = ""
 	else:
@@ -628,6 +1001,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("release_mouse"):
 		if held_key != "":
 			cancel_hold()
+		elif hold_key != "":
+			close_hold()
 		else:
 			close()
 		get_viewport().set_input_as_handled()

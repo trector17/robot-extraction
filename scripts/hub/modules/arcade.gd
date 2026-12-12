@@ -300,13 +300,20 @@ func _build_score_board(pos: Vector3, gid: String) -> void:
 	b.position = pos
 	b.name = "Scores_" + gid
 	add_child(b)
-	RobotBuilder.add_box(b, Vector3(2.5, 1.62, 0.06), Vector3(0, 3.48, 0.03), Color(0.03, 0.03, 0.05))
+	ArcadeArt.bbox(b, Vector3(2.5, 1.62, 0.06), Vector3(0, 3.48, 0.03), ArcadeArt.gloss(Color(0.025, 0.025, 0.04), 0.15), 0.02)
+	var tube := StandardMaterial3D.new()
+	tube.albedo_color = col
+	tube.emission_enabled = true
+	tube.emission = col
+	tube.emission_energy_multiplier = 1.5
+	_board_mats.append(tube)
 	for y in [2.67, 4.29]:
-		var bar := RobotBuilder.add_box(b, Vector3(2.56, 0.04, 0.05), Vector3(0, y, 0.07), col, true)
-		_board_mats.append(bar.material_override)
+		ArcadeArt.mi(b, ArcadeArt.cyl(0.02, 0.02, 2.5, 10), tube, Vector3(0, y, 0.08), Vector3(0, 0, PI / 2))
 	for x in [-1.26, 1.26]:
-		var bar2 := RobotBuilder.add_box(b, Vector3(0.04, 1.62, 0.05), Vector3(x, 3.48, 0.07), col, true)
-		_board_mats.append(bar2.material_override)
+		ArcadeArt.mi(b, ArcadeArt.cyl(0.02, 0.02, 1.62, 10), tube, Vector3(x, 3.48, 0.08))
+		for y2 in [2.67, 4.29]:
+			ArcadeArt.mi(b, ArcadeArt.sphere(0.04, 12), ArcadeArt.chrome(), Vector3(x, y2, 0.08))
+	ArcadeArt.bbox(b, Vector3(2.3, 0.006, 0.01), Vector3(0, 3.82, 0.065), ArcadeArt.glow(col.darkened(0.2), 1.0), 0.0)
 	var head := HubFX.text(b, Vector3(0, 4.1, 0.07), "%s  HIGH SCORES" % ArcadeLogic.game_title(gid), col.lightened(0.25), 40, 0.0042)
 	head.outline_size = 8
 	HubFX.text(b, Vector3(0, 3.92, 0.07), "%d TICKETS PER POINT" % int((ArcadeLogic.GAMES[gid] as Dictionary)["tickets_per_point"]), Color(1, 0.85, 0.4), 24, 0.0036)

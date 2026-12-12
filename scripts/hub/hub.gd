@@ -272,6 +272,7 @@ func _build_base() -> void:
 	display_root.position = Vector3(0, 0.3, 0)
 	stand.add_child(display_root)
 	RobotBuilder.build(display_root, GameState.loadout, "player")
+	RobotPaint.paint_pilot(display_root, GameState.loadout)
 	var spot := SpotLight3D.new()
 	spot.position = Vector3(0, 5.5, 2)
 	spot.rotation = Vector3(-1.2, 0, 0)

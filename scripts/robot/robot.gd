@@ -97,6 +97,8 @@ func setup(p_loadout: Dictionary, p_team: String, p_junk: bool = false, p_instan
 	visual_root.name = "Visual"
 	add_child(visual_root)
 	var info := RobotBuilder.build(visual_root, loadout, team)
+	if has_method("input_active"):   # the pilot's own robot (PlayerRobot)
+		RobotPaint.paint_pilot(visual_root, loadout)
 	chest_height = float(info["chest_height"])
 	muzzles = info["muzzles"]
 

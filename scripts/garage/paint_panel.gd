@@ -26,6 +26,11 @@ var _number_edit: LineEdit
 var _channels_box: VBoxContainer
 var _factory_note: Label
 var _rng := RandomNumberGenerator.new()
+var _dragging: bool = false
+var _preview_pending: bool = false
+var _preview_cooldown: float = 0.0
+var _icons_built: bool = false
+const PREVIEW_INTERVAL := 0.12   # live preview rebuilds at most ~8x a second
 
 
 func _ready() -> void:
@@ -35,6 +40,10 @@ func _ready() -> void:
 	paint = (Customize.robot_paint as Dictionary).duplicate(true)
 	_build()
 	refresh()
+	Customize.paint_changed.connect(func() -> void:
+		if Customize.robot_paint != paint:
+			paint = (Customize.robot_paint as Dictionary).duplicate(true)
+			refresh())
 
 
 func _build() -> void:
@@ -128,8 +137,11 @@ func _build() -> void:
 	_wear_slider.value_changed.connect(func(x: float) -> void:
 		paint["wear"] = x
 		_wear_label.text = _wear_name(x)
-		_commit(false))
-	_wear_slider.drag_ended.connect(func(_c: bool) -> void: _commit(true))
+		_commit(not _dragging))
+	_wear_slider.drag_started.connect(func() -> void: _dragging = true)
+	_wear_slider.drag_ended.connect(func(_c: bool) -> void:
+		_dragging = false
+		_commit(true))
 	wr.add_child(_wear_slider)
 	_wear_label = Style.label("", 12, Style.ACCENT)
 	_wear_label.custom_minimum_size = Vector2(86, 0)
@@ -288,7 +300,6 @@ func _emblem_button(id: String) -> Button:
 	if id == "":
 		b.text = "∅"
 	else:
-		b.icon = Paint.emblem_texture(id)
 		b.expand_icon = true
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b.pressed.connect(_set_emblem.bind(id))
@@ -306,10 +317,7 @@ func apply_scheme(id: String) -> void:
 
 func set_channel(role: String, c: Color, persist: bool = true) -> void:
 	paint[role] = "#" + c.to_html(false)
-	if Paint.is_factory(paint):
-		paint["scheme"] = "custom"
-	elif String(paint.get("scheme", "")) != "custom":
-		paint["scheme"] = "custom"
+	paint["scheme"] = "custom"
 	_commit(persist)
 
 
@@ -360,7 +368,38 @@ func randomize_paint() -> void:
 func _commit(persist: bool) -> void:
 	Customize.set_paint(paint, persist)
 	refresh()
-	paint_changed.emit()
+	_request_preview()
+
+
+## Throttled preview rebuild: drags (colour picker, wear) rebuild the bay
+## robot at most every PREVIEW_INTERVAL, plus once at the end.
+func _request_preview() -> void:
+	if _preview_cooldown <= 0.0:
+		_preview_cooldown = PREVIEW_INTERVAL
+		paint_changed.emit()
+	else:
+		_preview_pending = true
+
+
+func _process(delta: float) -> void:
+	if _preview_cooldown > 0.0:
+		_preview_cooldown -= delta
+		if _preview_cooldown <= 0.0 and _preview_pending:
+			_preview_pending = false
+			_preview_cooldown = PREVIEW_INTERVAL
+			paint_changed.emit()
+	if visible and not _icons_built:
+		_build_next_icon()
+
+
+## Emblem icons are rasterised lazily, one per frame, once PAINT is shown.
+func _build_next_icon() -> void:
+	for id in _emblem_buttons:
+		var b := _emblem_buttons[id] as Button
+		if id != "" and b.icon == null:
+			b.icon = Paint.emblem_texture(String(id))
+			return
+	_icons_built = true
 
 
 static func _wear_name(x: float) -> String:

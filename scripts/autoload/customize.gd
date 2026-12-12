@@ -1,15 +1,25 @@
 extends Node
 ## Cosmetic customisation that belongs to the pilot (autoload "Customize"):
-## the robot's paint job. Saved to user://scrapline_custom.json, separate
-## from raid progress. RobotPaint reads robot_paint for every player robot.
+## the robot's paint job and saved loadouts. Saved to
+## user://scrapline_custom.json, separate from raid progress. RobotPaint
+## reads robot_paint for every player robot.
+##
+## Loadout entry: {name, equipped: {slot: uid}, ids: {slot: part id},
+## paint: paint dict}. Applying one re-fits the same part instances when you
+## still own them, else your best copy of the same part, and reports what's
+## missing.
 
 signal paint_changed
+signal loadouts_changed
+
+const LOADOUT_SLOTS := 5
 
 const SAVE_PATH := "user://scrapline_custom.json"
 const PaintScript := preload("res://scripts/custom/robot_paint.gd")
 
 var save_path: String = SAVE_PATH
 var robot_paint: Dictionary = {}
+var loadouts: Array = []   # LOADOUT_SLOTS entries; {} = empty
 
 
 func _ready() -> void:
@@ -30,7 +40,133 @@ func reset() -> void:
 
 
 func to_dict() -> Dictionary:
-	return {"version": 1, "robot_paint": robot_paint}
+	return {"version": 2, "robot_paint": robot_paint, "loadouts": loadouts}
+
+
+# ---------------------------------------------------------------- loadouts
+func _ensure_loadouts() -> void:
+	while loadouts.size() < LOADOUT_SLOTS:
+		loadouts.append({})
+
+
+func get_loadout(i: int) -> Dictionary:
+	_ensure_loadouts()
+	return loadouts[i] if i >= 0 and i < loadouts.size() and loadouts[i] is Dictionary else {}
+
+
+## Short default name from the build: "<Chassis> · <weapon>/<weapon>".
+static func auto_name(ids: Dictionary) -> String:
+	var parts: Array[String] = []
+	var ch := PartDB.part_name(String(ids.get("chassis", "")))
+	var ws: Array[String] = []
+	for s in ["weapon_l", "weapon_r"]:
+		var id := String(ids.get(s, ""))
+		if id != "":
+			ws.append(PartDB.part_name(id))
+	parts.append(ch)
+	if ws.size() > 0:
+		parts.append(" + ".join(ws))
+	return " · ".join(parts)
+
+
+## Saves the current build (and paint) into slot i. Returns the entry.
+func save_loadout(i: int, name: String = "") -> Dictionary:
+	_ensure_loadouts()
+	if i < 0 or i >= LOADOUT_SLOTS:
+		return {}
+	var ids := {}
+	var eq := {}
+	for s in PartDB.SLOTS:
+		eq[s] = String(GameState.equipped.get(s, ""))
+		ids[s] = String(GameState.loadout.get(s, ""))
+	var entry := {"name": name if name.strip_edges() != "" else auto_name(ids), "equipped": eq, "ids": ids,
+		"paint": robot_paint.duplicate(true)}
+	loadouts[i] = entry
+	save_custom()
+	loadouts_changed.emit()
+	return entry
+
+
+func clear_loadout(i: int) -> void:
+	_ensure_loadouts()
+	if i >= 0 and i < LOADOUT_SLOTS:
+		loadouts[i] = {}
+		save_custom()
+		loadouts_changed.emit()
+
+
+func rename_loadout(i: int, name: String) -> void:
+	var e := get_loadout(i)
+	if e.is_empty() or name.strip_edges() == "":
+		return
+	e["name"] = name.strip_edges().left(32)
+	save_custom()
+	loadouts_changed.emit()
+
+
+## Fits saved loadout i. Returns {"ok": bool, "missing": [part names],
+## "substituted": [part names]}. Required slots that can't be filled keep
+## their current part.
+func apply_loadout(i: int, with_paint: bool = true) -> Dictionary:
+	var e := get_loadout(i)
+	var out := {"ok": false, "missing": [], "substituted": []}
+	if e.is_empty():
+		return out
+	var eq: Dictionary = e.get("equipped", {})
+	var ids: Dictionary = e.get("ids", {})
+	# Free every slot's claim first so swaps between slots resolve cleanly.
+	var plan := {}
+	for s in PartDB.SLOTS:
+		var want_uid := String(eq.get(s, ""))
+		var want_id := String(ids.get(s, ""))
+		var inst := GameState.get_instance(want_uid)
+		if want_id == "":
+			plan[s] = ""
+		elif not inst.is_empty() and String(inst.get("id", "")) == want_id:
+			plan[s] = want_uid
+		else:
+			plan[s] = "?" + want_id
+	var used := {}
+	for s in plan:
+		var u := String(plan[s])
+		if u != "" and not u.begins_with("?"):
+			used[u] = true
+	for s in PartDB.SLOTS:
+		var u := String(plan[s])
+		if u.begins_with("?"):
+			var id := u.substr(1)
+			var best := ""
+			var best_score := -1.0
+			for inst in GameState.instances_of(id):
+				var iu := String(inst["uid"])
+				if used.has(iu):
+					continue
+				var score := float(inst.get("condition", 1.0)) + int(inst.get("stars", 0)) + int(inst.get("refine", 0))
+				if score > best_score:
+					best_score = score
+					best = iu
+			if best != "":
+				plan[s] = best
+				used[best] = true
+				(out["substituted"] as Array).append(PartDB.part_name(id))
+			else:
+				plan[s] = null
+				(out["missing"] as Array).append(PartDB.part_name(id))
+	for s in PartDB.SLOTS:
+		var v: Variant = plan[s]
+		if v == null:
+			if PartDB.OPTIONAL_SLOTS.has(s):
+				GameState.equip(s, "")
+			continue   # required slot: keep what's fitted
+		var uid := String(v)
+		if uid == "" and not PartDB.OPTIONAL_SLOTS.has(s):
+			continue
+		GameState.equip(s, uid)
+	GameState.save_game()
+	if with_paint and e.get("paint", null) is Dictionary and not (e["paint"] as Dictionary).is_empty():
+		set_paint(e["paint"])
+	out["ok"] = true
+	return out
 
 
 func save_custom() -> void:
@@ -41,6 +177,8 @@ func save_custom() -> void:
 
 func load_custom() -> void:
 	robot_paint = PaintScript.default_paint()
+	loadouts = []
+	_ensure_loadouts()
 	if not FileAccess.file_exists(save_path):
 		return
 	var f := FileAccess.open(save_path, FileAccess.READ)
@@ -50,3 +188,10 @@ func load_custom() -> void:
 	var rp: Variant = data.get("robot_paint", {})
 	if typeof(rp) == TYPE_DICTIONARY:
 		robot_paint.merge(rp, true)
+	var lo: Variant = data.get("loadouts", [])
+	loadouts = []
+	if lo is Array:
+		for e in lo:
+			loadouts.append(e if e is Dictionary else {})
+	loadouts.resize(mini(loadouts.size(), LOADOUT_SLOTS))
+	_ensure_loadouts()

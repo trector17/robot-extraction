@@ -42,13 +42,14 @@ static func enabled() -> bool:
 	return DisplayServer.get_name() != "headless"
 
 
-static func key_for(kind: String, id: String, cells: Vector2i) -> String:
-	return "%s:%s:%dx%d" % [kind, id, cells.x, cells.y]
+static func key_for(kind: String, id: String, cells: Vector2i, tier: int = -1) -> String:
+	return "%s:%s:%dx%d:t%d" % [kind, id, cells.x, cells.y, tier]
 
 
 ## Cached icon or null (and a render is queued). `cells` = base footprint.
-static func icon(kind: String, id: String, cells: Vector2i) -> Texture2D:
-	var key := key_for(kind, id, cells)
+## `tier` = rarity look to render (a refined part instance); -1 = the item's own.
+static func icon(kind: String, id: String, cells: Vector2i, tier: int = -1) -> Texture2D:
+	var key := key_for(kind, id, cells, tier)
 	if _cache.has(key):
 		return _cache[key]
 	if not enabled() or id == "":
@@ -58,7 +59,7 @@ static func icon(kind: String, id: String, cells: Vector2i) -> Texture2D:
 		if n == null:
 			return null
 		_queued[key] = true
-		n._jobs.append({"key": key, "kind": kind, "id": id, "cells": cells})
+		n._jobs.append({"key": key, "kind": kind, "id": id, "cells": cells, "tier": tier})
 	return null
 
 
@@ -66,7 +67,13 @@ static func icon(kind: String, id: String, cells: Vector2i) -> Texture2D:
 static func for_entry(e: Dictionary) -> Texture2D:
 	if e.is_empty():
 		return null
-	return icon(String(e.get("kind", "")), String(e.get("id", "")), e.get("size", Vector2i.ONE))
+	var kind := String(e.get("kind", ""))
+	var t := -1
+	if kind == "part":
+		var own := int(PartDB.get_part(String(e.get("id", ""))).get("tier", 0))
+		var shown := InvItems.tier_of(e)
+		t = shown if shown != own else -1  # refined instances look their tier
+	return icon(kind, String(e.get("id", "")), e.get("size", Vector2i.ONE), t)
 
 
 ## Number of icons still waiting to render (screenshot tools wait on 0).
@@ -104,7 +111,7 @@ func _render(job: Dictionary) -> void:
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(vp)
 	var cam := _studio(vp)
-	var holder := ItemModels.build(vp.get_child(0) as Node3D, String(job["kind"]), String(job["id"]), 1.0)
+	var holder := ItemModels.build(vp.get_child(0) as Node3D, String(job["kind"]), String(job["id"]), 1.0, int(job.get("tier", -1)))
 	_pose(holder, cam, String(job["kind"]), cells)
 	# Two frames: one to compile materials and draw, one to be safe on
 	# software renderers that lag a frame behind.

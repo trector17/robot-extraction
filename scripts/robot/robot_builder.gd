@@ -253,6 +253,7 @@ static func build(root: Node3D, loadout: Dictionary, team: String) -> Dictionary
 		root.add_child(pv)
 		var head_part := PartDB.get_part(String(loadout.get("head", "")))
 		_build_chassis(pv, chassis, csize, part_color(chassis, team), eye, team, head_part.is_empty())
+		TierStyle.apply(pv, int(chassis.get("tier", 1)), String(loadout.get("chassis", "")))
 		var shape := BoxShape3D.new()
 		# The built-in head is part of the chassis hitbox; a fitted head part
 		# has its own hitbox on top, so the chassis box stops at its top deck.
@@ -267,6 +268,7 @@ static func build(root: Node3D, loadout: Dictionary, team: String) -> Dictionary
 			hpv.scale = Vector3.ONE * RobotStyles.HEAD_SCALE
 			root.add_child(hpv)
 			RobotStyles.head(hpv, String(head_part.get("style", "visor")), part_color(head_part, team), eye, int(head_part.get("tier", 1)))
+			TierStyle.apply(hpv, int(head_part.get("tier", 1)), String(loadout.get("head", "")), true, false)
 			var hshape := BoxShape3D.new()
 			hshape.size = Vector3(0.6, 0.5, 0.55) * RobotStyles.HEAD_SCALE
 			info.slots["head"] = {"pivot": hpv, "shape": hshape, "pos": hpv.position + Vector3(0, 0.05, 0)}
@@ -286,6 +288,7 @@ static func build(root: Node3D, loadout: Dictionary, team: String) -> Dictionary
 				_build_locomotion(pv, leg_type, csize, leg_h, col, anim)
 			_:
 				_build_wheels(pv, csize, leg_h, col, int(legs.get("tier", 1)), anim)
+		TierStyle.apply(pv, int(legs.get("tier", 1)), String(loadout.get("legs", "")), true, false)
 		var shape := BoxShape3D.new()
 		shape.size = Vector3(csize.x + 0.4, leg_h, csize.z * 1.2)
 		info.slots["legs"] = {"pivot": pv, "shape": shape, "pos": Vector3(0, leg_h * 0.5, 0)}
@@ -305,6 +308,7 @@ static func build(root: Node3D, loadout: Dictionary, team: String) -> Dictionary
 		add_plate(pv, Vector3(0.34, 0.46, 0.48), Vector3.ZERO, col.darkened(0.25), "secondary")
 		add_rod(pv, 0.13, 0.08, Vector3(sx * 0.19, 0, 0), Vector3(0, 0, PI / 2), DARK)
 		var muzzle_z := _build_weapon(pv, String(w.get("model", "gun")), col, anim)
+		TierStyle.apply(pv, int(w.get("tier", 1)), String(loadout.get(slot, "")), true, false)
 		var muzzle := Node3D.new()
 		muzzle.position = Vector3(0, 0, muzzle_z)
 		pv.add_child(muzzle)
@@ -323,6 +327,7 @@ static func build(root: Node3D, loadout: Dictionary, team: String) -> Dictionary
 		var glow := _v3(core.get("color", null), Vector3(1, 0.6, 0.2))
 		var gc := Color(glow.x, glow.y, glow.z)
 		_build_core(pv, int(core.get("tier", 1)), part_color(core, team), gc, anim)
+		TierStyle.apply(pv, int(core.get("tier", 1)), String(loadout.get("core", "")), true, false)
 		var shape := SphereShape3D.new()
 		shape.radius = 0.4
 		info.slots["core"] = {"pivot": pv, "shape": shape, "pos": pv.position}
@@ -341,7 +346,8 @@ static func build(root: Node3D, loadout: Dictionary, team: String) -> Dictionary
 
 ## A single part as a free-standing model (ground pickups, shop shelves,
 ## loot reveals). Centered on the origin and scaled to fit `fit` metres.
-static func build_part_preview(parent: Node3D, part_id: String, fit: float = 0.9, team: String = "player") -> Node3D:
+## `tier` overrides the part's rarity look (refined instances); -1 = its own.
+static func build_part_preview(parent: Node3D, part_id: String, fit: float = 0.9, team: String = "player", tier: int = -1) -> Node3D:
 	var p := PartDB.get_part(part_id)
 	var holder := Node3D.new()
 	holder.name = "PartPreview"
@@ -377,6 +383,8 @@ static func build_part_preview(parent: Node3D, part_id: String, fit: float = 0.9
 			add_glow(model, Vector3(0.1, 0.01, 0.1), Vector3(0, 0.08, 0), GLOW_LASER, 3.0)
 			for k in 6:
 				add_plate(model, Vector3(0.03, 0.02, 0.06), Vector3(-0.2 + k * 0.08, 0.0, 0.2), GOLD, "trim")
+	# Rarity look (TierStyle): worn junk up to gold-trimmed / crystal Mystic.
+	TierStyle.apply(model, tier if tier >= 0 else int(p.get("tier", 1)), part_id)
 	anim.free()
 	# Fit and centre using the combined mesh bounds.
 	var box := AABB()

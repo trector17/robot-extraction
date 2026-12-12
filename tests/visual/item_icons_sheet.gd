@@ -23,6 +23,14 @@ func _ready() -> void:
 			for t in ["chassis", "legs", "weapon", "core", "chip"]:
 				ids.append_array(PartDB.ids_of_type(t))
 	ids.sort()
+	var ladder := args.has("ladder")
+	if ladder:
+		# Same model at every rarity: --ladder=part:scout_wheels,attachment:hunter_optic,...
+		var spec := String(args["ladder"]).split(",")
+		ids = []
+		for sp in spec:
+			for t in 6:
+				ids.append("%s|%d" % [sp, t])
 	var per := int(args.get("per", "60"))
 	ids = ids.slice(page * per, page * per + per)
 	var bg := ColorRect.new()
@@ -36,21 +44,29 @@ func _ready() -> void:
 	g.add_theme_constant_override("v_separation", 4)
 	add_child(g)
 	var rects: Array = []
+	if ladder:
+		g.columns = 6
+		page = 0
 	for id in ids:
 		var e := {"kind": kind, "id": String(id), "size": Vector2i.ONE}
+		if ladder:
+			var bits := String(id).split("|")
+			var kk := bits[0].split(":")
+			e = {"kind": kk[0], "id": kk[1], "size": Vector2i.ONE, "tier": int(bits[1])}
 		var v := VBoxContainer.new()
-		v.custom_minimum_size = Vector2(124, 140)
+		var cw := 200 if ladder else 124
+		v.custom_minimum_size = Vector2(cw, 140)
 		var tr := TextureRect.new()
-		tr.custom_minimum_size = Vector2(124, 116)
+		tr.custom_minimum_size = Vector2(cw, 116)
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		var tier := InvItems.tier_of(e)
+		var tier := int(e["tier"]) if e.has("tier") else InvItems.tier_of(e)
 		var pc := PanelContainer.new()
 		pc.add_theme_stylebox_override("panel", Style.box(Style.tier_color(tier).darkened(0.75), Style.tier_color(tier), 1, 4, 2))
 		pc.add_child(tr)
 		v.add_child(pc)
 		var l := Label.new()
-		l.text = String(id)
+		l.text = String(id) if not ladder else "%s  %s" % [String(e["id"]), PartDB.TIER_NAMES[int(e["tier"])]]
 		l.add_theme_font_size_override("font_size", 10)
 		l.clip_text = true
 		l.custom_minimum_size = Vector2(124, 0)
@@ -60,7 +76,8 @@ func _ready() -> void:
 	for i in 600:
 		var waiting := 0
 		for r in rects:
-			var t := ItemIcons.for_entry(r[1])
+			var re: Dictionary = r[1]
+			var t := ItemIcons.icon(re["kind"], re["id"], Vector2i.ONE, int(re["tier"])) if re.has("tier") else ItemIcons.for_entry(re)
 			if t == null:
 				waiting += 1
 			else:

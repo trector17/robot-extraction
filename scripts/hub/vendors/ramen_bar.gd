@@ -338,7 +338,7 @@ func _finish() -> void:
 
 
 func _add_broth() -> void:
-	var bm := A.plain(Color(0.95, 0.62, 0.28), 0.1)
+	var bm := A.plain(Color(0.95, 0.62, 0.28), 0.1).duplicate() as StandardMaterial3D
 	bm.emission_enabled = true
 	bm.emission = Color(0.6, 0.3, 0.08)
 	bm.emission_energy_multiplier = 1.2

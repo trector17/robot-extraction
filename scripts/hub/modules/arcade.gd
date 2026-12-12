@@ -149,9 +149,9 @@ func _build_shell() -> void:
 			ArcadeArt.mi(self, ArcadeArt.cyl(0.006, 0.006, 0.2, 6), ArcadeArt.chrome(), Vector3(x, 5.04, z2))
 			ArcadeArt.mi(self, ArcadeArt.torus(0.036, 0.048, 12, 6), ArcadeArt.chrome(), Vector3(x, 4.95, z2), Vector3(0, 0, PI / 2))
 			ArcadeArt.mi(self, ArcadeArt.cyl(0.05, 0.05, 0.02, 12), ArcadeArt.brushed(), Vector3(x, 5.13, z2))
-	# Wall neon tubes on stand-off clips.
-	_neon_tube(Vector3(33, 3.6, -3.53), 25, Vector3(0, 0, PI / 2), PURPLE, 0.03, Vector3(0, 0, -1))
-	_neon_tube(Vector3(33, 3.6, 7.53), 25, Vector3(0, 0, PI / 2), NEON_CYAN, 0.03, Vector3(0, 0, 1))
+	# Wall neon tubes on stand-off clips (above the posters, which span ~2.5-4.0).
+	_neon_tube(Vector3(33, 4.35, -3.53), 25, Vector3(0, 0, PI / 2), PURPLE, 0.03, Vector3(0, 0, -1))
+	_neon_tube(Vector3(33, 4.35, 7.53), 25, Vector3(0, 0, PI / 2), NEON_CYAN, 0.03, Vector3(0, 0, 1))
 	_neon_tube(Vector3(33, 1.12, -3.53), 25, Vector3(0, 0, PI / 2), MAGENTA.darkened(0.2), 0.02, Vector3(0, 0, -1))
 	# Lit poster boxes with the old slogans, and framed posters.
 	for p in [[Vector3(26.5, 3.0, 7.57), 0], [Vector3(31.8, 3.0, 7.57), 1]]:

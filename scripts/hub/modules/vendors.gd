@@ -522,17 +522,24 @@ func check_greetings() -> void:
 		return
 	var pp := hub.pilot.global_position
 	var focused := hub.is_focused()
+	# Only the nearest keeper greets: GREET_R is wider than a stall, so the
+	# neighbours would otherwise wave too.
+	var nearest: Dictionary = {}
+	var best := INF
 	for k in keepers:
-		var key := String(k["key"])
-		var it: HubInteractable = interactables.get(key)
+		var it: HubInteractable = interactables.get(String(k["key"]))
 		if it == null:
 			continue
 		var d := Vector2(pp.x - it.global_position.x, pp.z - it.global_position.z).length()
-		if not bool(k["near"]) and d < GREET_R and not focused:
-			k["near"] = true
-			greet(key)
-		elif bool(k["near"]) and d > GREET_R + 2.5:
+		k["dist"] = d
+		if d < best:
+			best = d
+			nearest = k
+		if bool(k["near"]) and d > GREET_R + 2.5:
 			k["near"] = false
+	if not nearest.is_empty() and best < GREET_R and not focused and not bool(nearest["near"]):
+		nearest["near"] = true
+		greet(String(nearest["key"]))
 
 
 func greet(key: String) -> void:

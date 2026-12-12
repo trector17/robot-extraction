@@ -88,6 +88,7 @@ var _totals: Array[Label3D] = []
 var _q: Array = []
 var _wait: float = 0.0
 var _t: float = 0.0
+var _faces_ready: bool = false   # card face textures pre-drawn a few per frame
 
 
 # ================================================================ setup
@@ -549,6 +550,8 @@ func _then(fn: Callable, wait: float = 0.0) -> void:
 
 
 func _process(delta: float) -> void:
+	if not _faces_ready:
+		_faces_ready = CasinoCard3D.prewarm_faces(2)
 	step(delta)
 
 

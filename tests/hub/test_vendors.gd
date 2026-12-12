@@ -272,7 +272,15 @@ static func run(t: Node, hub: Hub) -> void:
 	t.check(HubState.credits == c4 + 60 and GameState.owned("brawler_hull") == 1, "broker: the register accepts the offer (+60 Cr, one hull gone)")
 	br.handle_key(KEY_ENTER)
 	t.check(HubState.credits == c4 + 60, "broker: Enter with nothing picked does nothing")
-	(br.stock_nodes[bk]["click"] as HubClickable).click()
+	var pk := -1
+	for i in br.stock_nodes.size():
+		if br.stock_nodes[i]["model"] != null:
+			pk = i
+			break
+	t.check(pk >= 0, "broker: a stocked shelf slot is available for the Esc test")
+	if pk >= 0:
+		(br.stock_nodes[pk]["click"] as HubClickable).click()
+		t.check(br.picked_buy == pk, "broker: clicking a stocked part picks it")
 	hub.end_focus(0.0)
 	await t.frames(2)
 	t.check(not hub.is_focused() and br.picked_buy == -1, "broker: Esc puts the part back and leaves")

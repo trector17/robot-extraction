@@ -623,7 +623,7 @@ static func backlit(tex: Texture2D, energy: float = 1.6) -> StandardMaterial3D:
 
 ## Fuzzy plush fabric: weave texture, normal, and rim light for the fuzz.
 static func plush(c: Color) -> StandardMaterial3D:
-	var key := "plush%02x%02x%02x" % [int(c.r * 15), int(c.g * 15), int(c.b * 15)]
+	var key := "plush" + c.to_html()
 	return _m(key, func() -> Material:
 		var f: Array = fabric()
 		var m := StandardMaterial3D.new()

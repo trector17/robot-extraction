@@ -79,6 +79,20 @@ static func face_material(p_card: int) -> StandardMaterial3D:
 	return _face_mats[p_card]
 
 
+## Builds up to `count` not-yet-drawn face textures (call once per frame from
+## a table so the first deal doesn't hitch). Returns true once all 52 exist.
+static func prewarm_faces(count: int = 2) -> bool:
+	var built := 0
+	for c in 52:
+		if _face_mats.has(c):
+			continue
+		if built >= count:
+			return false
+		face_material(c)
+		built += 1
+	return true
+
+
 ## Shows the face (up = true) or the back, instantly.
 func set_face(up: bool) -> void:
 	face_up = up

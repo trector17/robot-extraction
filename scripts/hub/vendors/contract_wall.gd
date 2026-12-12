@@ -14,6 +14,7 @@ var date: String = ""      # "" = today (tests may pin a date)
 var notes: Array = []      # [{cid, root, paper, mat, text, bar, fill, stamp, click, torn, busy}]
 var _offers_key: String = ""
 var _t: float = 0.0
+var _refresh_t: float = 0.0   # live 1 s refresh (progress, DONE glow, new day)
 
 
 func build() -> void:
@@ -107,7 +108,7 @@ func _make_note(cid: String, z: float, k: int) -> Dictionary:
 	stamp.rotation.x = -0.35
 	tilt.add_child(stamp)
 	# Rubber-stamp ink: a double outline box around the word, slightly faded.
-	var ink := A.plain(Color(0.78, 0.1, 0.08, 0.85), 0.9)
+	var ink := A.plain(Color(0.78, 0.1, 0.08, 0.85), 0.9).duplicate() as StandardMaterial3D
 	ink.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	for d: float in [0.0, 0.018]:
 		for y: float in [-1.0, 1.0]:
@@ -248,6 +249,10 @@ func refresh() -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
+	_refresh_t += delta
+	if _refresh_t >= 1.0:
+		_refresh_t = 0.0
+		refresh()
 	for n in notes:
 		var m := n["mat"] as StandardMaterial3D
 		if m.emission_enabled:

@@ -323,8 +323,12 @@ func confirm_buy() -> bool:
 			m.queue_free()
 		_bump_crate())
 	if VendorLogic.stock_left(id, date) > 0:
-		get_tree().create_timer(0.6).timeout.connect(func() -> void:
-			if n["model"] == null and is_instance_valid(self):
+		# Look the slot up again when the timer fires: a restock() in between
+		# replaces stock_nodes, and the stale dictionary would double-spawn.
+		var t := create_tween()
+		t.tween_interval(0.6)
+		t.tween_callback(func() -> void:
+			if k < stock_nodes.size() and stock_nodes[k] == n and n["model"] == null:
 				_spawn_stock_model(k, true))
 	_refresh_stock_tag(k)
 	_refresh_crate()

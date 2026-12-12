@@ -693,7 +693,7 @@ static func rivets(parent: Node3D, points: Array[Vector3], normal_axis: Vector3,
 	var b := Basis()
 	if normal_axis != Vector3.UP:
 		b = Basis(Quaternion(Vector3.UP, normal_axis.normalized()))
-	b = b.scaled(Vector3(1, 0.45, 1))
+	b = b * Basis.from_scale(Vector3(1, 0.45, 1))   # squash along the face normal (local)
 	for i in points.size():
 		mm.set_instance_transform(i, Transform3D(b, points[i]))
 	var m := MultiMeshInstance3D.new()

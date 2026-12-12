@@ -1,0 +1,87 @@
+{
+  "_readme": "Camera + controls tuning (camera_controls agent). Angles in radians unless named _deg. Every key has a code fallback in scripts/input/controls_config.gd, so missing keys are safe.",
+  "input": {
+    "mouse_sens": 0.0025,
+    "stick_sens": 3.2,
+    "stick_sens_y_mult": 0.75,
+    "stick_deadzone": 0.16,
+    "stick_curve_exponent": 2.0,
+    "stick_accel_threshold": 0.92,
+    "stick_accel_time": 0.45,
+    "stick_accel_mult": 1.7,
+    "move_deadzone": 0.2,
+    "trigger_deadzone": 0.3,
+    "pitch_min": -1.2,
+    "pitch_max": 0.75,
+    "tp_pitch_max": 0.55
+  },
+  "aim_assist": {
+    "enabled": true,
+    "cone_deg": 4.5,
+    "max_range": 70.0,
+    "min_friction": 0.55
+  },
+  "rumble": {
+    "damage_ref": 30.0,
+    "damage_weak": 0.45,
+    "damage_strong": 0.8,
+    "damage_duration": 0.22,
+    "heavy_fire_damage": 25.0,
+    "fire_weak": 0.25,
+    "fire_strong": 0.55,
+    "fire_duration": 0.12,
+    "melee_strong": 0.35
+  },
+  "camera": {
+    "shake_scale": 1.0,
+    "fp_fov": 80.0,
+    "tp_fov": 72.0,
+    "fp_near": 0.04,
+    "fp_eye_back": 0.45,
+    "fp_eye_drop": 0.22,
+    "tp_spring_length": 6.5,
+    "tp_shoulder_offset": 0.9,
+    "tp_height": 0.9,
+    "transition_time": 0.35,
+    "boost_fov": 8.0,
+    "dash_fov": 14.0,
+    "fov_lerp": 7.0,
+    "recoil_per_damage": 0.0016,
+    "recoil_per_heat": 0.0022,
+    "recoil_max": 0.09,
+    "recoil_return": 11.0,
+    "melee_punch": 0.16,
+    "shake_damage_ref": 30.0,
+    "shake_core_mult": 1.7,
+    "shake_max_offset": 0.14,
+    "shake_max_angle": 0.05,
+    "shake_decay": 1.6,
+    "shake_freq": 22.0,
+    "droop_pitch": -0.42,
+    "droop_roll": 0.12,
+    "droop_drop": 0.18,
+    "droop_rate": 2.2,
+    "arm_aim": true,
+    "arm_aim_max_pitch": 0.6,
+    "arm_aim_max_yaw": 0.35,
+    "arm_aim_rate": 14.0
+  },
+  "dash": {
+    "speed": 19.0,
+    "duration": 0.18,
+    "heat": 22.0,
+    "cooldown": 1.2
+  },
+  "boost": {
+    "mult": 1.6,
+    "heat_per_sec": 18.0
+  },
+  "locomotion": {
+    "wheels": {"accel": 12.0, "decel": 6.0, "grip": 0.4, "strafe_mult": 0.95, "reverse_mult": 0.85, "turn_rate": 13.0, "dash_mult": 1.1,
+               "bob_style": "smooth", "bob_freq": 0.6, "bob_amp": 0.012, "bob_roll": 0.004},
+    "legs":   {"accel": 9.0, "decel": 10.0, "grip": 1.0, "strafe_mult": 0.85, "reverse_mult": 0.8, "turn_rate": 11.0, "dash_mult": 1.0,
+               "bob_style": "stomp", "bob_freq": 0.9, "bob_amp": 0.07, "bob_roll": 0.012},
+    "treads": {"accel": 4.5, "decel": 7.0, "grip": 1.0, "strafe_mult": 0.55, "reverse_mult": 0.7, "turn_rate": 7.0, "dash_mult": 0.85,
+               "bob_style": "stomp", "bob_freq": 3.2, "bob_amp": 0.018, "bob_roll": 0.003}
+  }
+}

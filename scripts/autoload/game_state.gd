@@ -25,15 +25,8 @@ func _ready() -> void:
 
 # ---------------------------------------------------------------- input map
 func _setup_input() -> void:
-	_add_key("move_forward", KEY_W)
-	_add_key("move_back", KEY_S)
-	_add_key("move_left", KEY_A)
-	_add_key("move_right", KEY_D)
-	_add_key("boost", KEY_SHIFT)
-	_add_key("interact", KEY_E)
-	_add_key("release_mouse", KEY_ESCAPE)
-	_add_mouse("fire_left", MOUSE_BUTTON_LEFT)
-	_add_mouse("fire_right", MOUSE_BUTTON_RIGHT)
+	# Keyboard, mouse and gamepad bindings live in the controls module.
+	load("res://scripts/input/input_setup.gd").register_actions()
 
 
 func _add_key(action: String, key: Key) -> void:

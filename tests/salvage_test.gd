@@ -189,10 +189,7 @@ func _run() -> void:
 
 
 func _total_parts() -> int:
-	var n := 0
-	for id in GameState.inventory:
-		n += int(GameState.inventory[id])
-	return n
+	return GameState.inventory.size()  # one entry per part instance
 
 
 func _max_part_tier() -> int:

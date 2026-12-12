@@ -5,9 +5,9 @@ GODOT="${1:-godot}"
 cd "$(dirname "$0")/.."
 "$GODOT" --headless --path . --import >/dev/null 2>&1 || true
 fail=0
-for scene in tests/*.tscn; do
+for scene in tests/*_test.tscn; do
   echo "=== $scene"
-  if ! timeout 300 "$GODOT" --headless --path . "res://$scene"; then
+  if ! timeout 180 "$GODOT" --headless --path . "res://$scene"; then
     echo "!!! $scene FAILED"
     fail=1
   fi

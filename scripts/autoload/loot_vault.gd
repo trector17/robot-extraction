@@ -411,18 +411,17 @@ func buy_vault_slot() -> Dictionary:
 # Stash access lives here only, so swapping counts for part instances
 # (Builder thread) touches two functions.
 func _stash_remove(part_id: String) -> void:
-	GameState.inventory[part_id] = GameState.owned(part_id) - 1
-	if int(GameState.inventory[part_id]) <= 0:
-		GameState.inventory.erase(part_id)
+	# Stash holds part instances (Builder): remove a spare copy, never a fitted one.
+	for inst in GameState.instances_of(part_id):
+		var uid := String(inst["uid"])
+		if not GameState.is_equipped(uid):
+			GameState.remove_part(uid)
+			break
 	GameState.save_game()
 
 
 func _stash_add(instance: Dictionary) -> void:
-	if GameState.has_method("add_part"):
-		GameState.call("add_part", instance)
-	else:
-		var id := String(instance.get("id", ""))
-		GameState.inventory[id] = GameState.owned(id) + 1
+	GameState.add_part(instance)
 	GameState.save_game()
 
 

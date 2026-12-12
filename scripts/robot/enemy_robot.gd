@@ -60,7 +60,7 @@ func _physics_process(delta: float) -> void:
 		return
 	if target != null and not is_instance_valid(target):
 		target = null  # an extracted rival pilot left the map
-	if target == null or target.dead:
+	if target == null or not is_instance_valid(target) or target.dead:
 		state = "patrol"
 	investigate_timer = maxf(0.0, investigate_timer - delta)
 	think_timer -= delta
@@ -113,7 +113,7 @@ func _physics_process(delta: float) -> void:
 
 func _think() -> void:
 	_select_target()
-	if target == null or target.dead:
+	if target == null or not is_instance_valid(target) or target.dead:
 		if _route_think():
 			return
 		if global_position.distance_to(wander_target) < 1.5 or randf() < 0.1:
@@ -140,9 +140,9 @@ func _think() -> void:
 func alert(spread_to_allies: bool) -> void:
 	if state == "engage" or dead:
 		return
-	if target == null or target.dead:
+	if target == null or not is_instance_valid(target) or target.dead:
 		target = player_target
-		if target == null or target.dead:
+		if target == null or not is_instance_valid(target) or target.dead:
 			return
 	state = "engage"
 	if player_target == null or target == player_target:
@@ -172,7 +172,7 @@ func _select_target() -> void:
 		player_target = target
 	var rivals := get_tree().get_nodes_in_group("rivals")
 	if rivals.is_empty():
-		if (target == null or target.dead) and player_target and not player_target.dead:
+		if (target == null or not is_instance_valid(target) or target.dead) and player_target and not player_target.dead:
 			target = player_target
 		return
 	var now := Time.get_ticks_msec() / 1000.0
@@ -279,7 +279,7 @@ func _on_damaged(_slot: String, attacker: Robot) -> void:
 	if attacker:
 		last_attacker = attacker
 		last_attacker_time = Time.get_ticks_msec() / 1000.0
-		if target == null or target.dead or state != "engage":
+		if target == null or not is_instance_valid(target) or target.dead or state != "engage":
 			target = attacker
 	alert(true)
 

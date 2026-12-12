@@ -303,6 +303,11 @@ func finish_run(extracted: bool, cargo_parts: Array, cargo_scrap: int, junk: boo
 			apply_wear(WEAR_SEVERED)
 		else:
 			# Red Yard rule: the fitted instance in each lost slot leaves the stash.
+			var equipped_real := 0
+			for es in loadout:
+				var ep := PartDB.get_part(String(loadout[es]))
+				if not ep.is_empty() and not bool(ep.get("junk", false)):
+					equipped_real += 1
 			var lost_names: Array[String] = []
 			for e in lost_equipped:
 				var lid := String(e.get("id", ""))
@@ -315,7 +320,9 @@ func finish_run(extracted: bool, cargo_parts: Array, cargo_scrap: int, junk: boo
 				if uid != "":
 					remove_part(uid)
 			apply_wear(WEAR_SEVERED)
-			last_report += " %s rule: equipped parts lost: %s. Recall Tags saved the rest." % [zone_name if zone_name != "" else "Red Yard", ", ".join(lost_names)]
+			last_report += " %s rule: equipped parts lost: %s." % [zone_name if zone_name != "" else "Red Yard", ", ".join(lost_names)]
+			if equipped_real > lost_equipped.size():
+				last_report += " Recall Tags saved the rest."
 	if junk:
 		last_report = "[Junkyard bot] " + last_report
 	var lv := get_node_or_null("/root/LootVault")  # loot: valuables and crates

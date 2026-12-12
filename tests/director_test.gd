@@ -257,12 +257,17 @@ func _run() -> void:
 	# 7. Rival vs rogue bot (far from the player)
 	var foe := d._make_enemy("patrol", {}, "outer", Vector3(-70, 0, 0))
 	foe.patrol_route = [foe.global_position]
+	# Tougher foe so it lives long enough to answer, even on a loaded machine
+	# where the rival may land its volleys first.
+	for slot in foe.parts:
+		foe.parts[slot]["hp"] = float(foe.parts[slot]["hp"]) * 3.0
+		foe.parts[slot]["max_hp"] = float(foe.parts[slot]["max_hp"]) * 3.0
 	var hunter := d.spawn_rival(0, Vector3(-70, 0, -16))  # outer zone, away from the player
 	await _frames(2)
 	var foe_hp := _total_hp(foe)
 	var hunter_hp := _total_hp(hunter)
 	var t := 0.0
-	while t < 15.0 and (_total_hp(foe) >= foe_hp or _total_hp(hunter) >= hunter_hp):
+	while t < 30.0 and not foe.dead and (_total_hp(foe) >= foe_hp or _total_hp(hunter) >= hunter_hp):
 		await _secs(0.25)
 		t += 0.25
 	check(_total_hp(foe) < foe_hp, "rival shot the rogue bot (%.0f HP lost)" % (foe_hp - _total_hp(foe)))

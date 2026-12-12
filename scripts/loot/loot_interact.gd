@@ -94,6 +94,12 @@ func _handle_crate(delta: float, crate: LockedCrate) -> void:
 		player.prompt_text = "Hold [E] to lift %s (tier %d, slows you)" % [crate.display_name, crate.tier]
 
 
+## True when a container or crate is in reach, so other Interact users
+## (the Red Yard gate) stand aside: one press, one target.
+func has_target() -> bool:
+	return _nearest_target() != null
+
+
 func _reset() -> void:
 	progress = 0.0
 	_target = null

@@ -8,7 +8,8 @@ extends Node
 ##   - the alert level (gunshots, kills, extract flares) and the
 ##     reinforcement waves it triggers
 ##   - AI rival pilots arriving in the Red Yard over time
-##   - reactions to extract call-ins and gate scans (reveal_player)
+##   - reactions to extract call-ins and reveals (reveal_player: crate pings,
+##     and gate scans on maps with zones.red.one_way false)
 ##
 ## Usage (DeployWorld): director = EnemyDirector.new(); add_child(director);
 ## director.setup(self, map_id, rng). The director connects to every

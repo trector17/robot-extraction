@@ -40,6 +40,11 @@ var _visual: Node3D
 var _label: Label3D
 var _blinkers: Array[MeshInstance3D] = []
 var _blink_t: float = 0.0
+var _lid: Node3D = null          # hinged lid/door/drawer; opens once searched
+var _lid_open := Vector3.ZERO    # rotation when open
+var _lid_slide := Vector3.ZERO   # offset when open (drawers)
+var _lid_rest := Vector3.ZERO
+var _opened := false
 
 
 ## Builds a container of `kind` (key of loot.json "containers").
@@ -131,58 +136,15 @@ func _build_visual() -> void:
 	_visual.name = "Visual"
 	add_child(_visual)
 	var h := size.y
-	RobotBuilder.add_box(_visual, size, Vector3(0, h * 0.5, 0), color)
-	var dark := color.darkened(0.45)
-	var light := color.lightened(0.3)
-	match kind:
-		"bag", "duffel":
-			# strap across the top and a pocket on the side
-			RobotBuilder.add_box(_visual, Vector3(size.x * 0.12, 0.05, size.z * 1.05), Vector3(-size.x * 0.25, h + 0.01, 0), dark)
-			RobotBuilder.add_box(_visual, Vector3(size.x * 0.12, 0.05, size.z * 1.05), Vector3(size.x * 0.25, h + 0.01, 0), dark)
-			RobotBuilder.add_box(_visual, Vector3(size.x * 0.6, 0.08, 0.06), Vector3(0, h + 0.12, 0), dark)
-			RobotBuilder.add_box(_visual, Vector3(size.x * 0.4, h * 0.5, 0.06), Vector3(0, h * 0.4, size.z * 0.5 + 0.03), light)
-		"box":
-			# tape strip and a darker flap seam
-			RobotBuilder.add_box(_visual, Vector3(0.12, 0.02, size.z + 0.02), Vector3(0, h + 0.005, 0), Color(0.8, 0.75, 0.55))
-			RobotBuilder.add_box(_visual, Vector3(size.x + 0.02, 0.02, 0.03), Vector3(0, h + 0.005, 0), dark)
-		"crate":
-			# slats and corner posts
-			for y in [0.25, 0.75]:
-				RobotBuilder.add_box(_visual, Vector3(size.x + 0.04, 0.08, size.z + 0.04), Vector3(0, h * y, 0), dark)
-			for sx in [-1, 1]:
-				for sz in [-1, 1]:
-					RobotBuilder.add_box(_visual, Vector3(0.1, h + 0.02, 0.1), Vector3(sx * size.x * 0.48, h * 0.5, sz * size.z * 0.48), dark)
-		"toolbox":
-			RobotBuilder.add_box(_visual, Vector3(size.x * 0.5, 0.06, 0.06), Vector3(0, h + 0.12, 0), Color(0.15, 0.15, 0.15))
-			RobotBuilder.add_box(_visual, Vector3(0.05, 0.12, 0.05), Vector3(-size.x * 0.25, h + 0.06, 0), Color(0.15, 0.15, 0.15))
-			RobotBuilder.add_box(_visual, Vector3(0.05, 0.12, 0.05), Vector3(size.x * 0.25, h + 0.06, 0), Color(0.15, 0.15, 0.15))
-			RobotBuilder.add_box(_visual, Vector3(0.1, 0.06, 0.02), Vector3(0, h * 0.75, size.z * 0.5 + 0.01), Color(0.8, 0.8, 0.8))
-		"locker":
-			# door split line, vents and a handle
-			RobotBuilder.add_box(_visual, Vector3(0.02, h * 0.95, 0.02), Vector3(0, h * 0.5, size.z * 0.5 + 0.01), dark)
-			for i in 3:
-				RobotBuilder.add_box(_visual, Vector3(size.x * 0.35, 0.03, 0.02), Vector3(-size.x * 0.22, h * (0.82 + i * 0.04), size.z * 0.5 + 0.01), dark)
-				RobotBuilder.add_box(_visual, Vector3(size.x * 0.35, 0.03, 0.02), Vector3(size.x * 0.22, h * (0.82 + i * 0.04), size.z * 0.5 + 0.01), dark)
-			RobotBuilder.add_box(_visual, Vector3(0.04, 0.18, 0.05), Vector3(size.x * 0.08, h * 0.5, size.z * 0.5 + 0.03), light)
-		"server_rack":
-			# drive bays and a blinking LED strip
-			for i in 6:
-				RobotBuilder.add_box(_visual, Vector3(size.x * 0.85, 0.04, 0.02), Vector3(0, h * (0.12 + i * 0.14), size.z * 0.5 + 0.01), Color(0.25, 0.25, 0.28))
-				var led := RobotBuilder.add_box(_visual, Vector3(0.05, 0.05, 0.03), Vector3(size.x * 0.32, h * (0.17 + i * 0.14), size.z * 0.5 + 0.02), Color(0.2, 1.0, 0.4), true)
-				_blinkers.append(led)
-		"safe":
-			# heavy door, dial and handle
-			RobotBuilder.add_box(_visual, Vector3(size.x * 0.8, h * 0.8, 0.05), Vector3(0, h * 0.5, size.z * 0.5 + 0.025), color.lightened(0.1))
-			RobotBuilder.add_cylinder(_visual, 0.1, 0.06, Vector3(-size.x * 0.12, h * 0.55, size.z * 0.5 + 0.08), Vector3(PI * 0.5, 0, 0), Color(0.75, 0.7, 0.55))
-			RobotBuilder.add_box(_visual, Vector3(0.04, 0.2, 0.05), Vector3(size.x * 0.22, h * 0.5, size.z * 0.5 + 0.08), Color(0.7, 0.7, 0.7))
-		"scrap_heap":
-			# lumpy pile of junk
-			var r := RandomNumberGenerator.new()
-			r.seed = loot_seed
-			for i in 5:
-				var s := Vector3(r.randf_range(0.3, 0.7), r.randf_range(0.2, 0.4), r.randf_range(0.3, 0.6))
-				var b := RobotBuilder.add_box(_visual, s, Vector3(r.randf_range(-0.4, 0.4) * size.x, h + s.y * 0.3, r.randf_range(-0.4, 0.4) * size.z), color.lerp(Color(0.5, 0.3, 0.2), r.randf()))
-				b.rotation = Vector3(r.randf_range(-0.4, 0.4), r.randf_range(0, TAU), r.randf_range(-0.4, 0.4))
+	# Detailed per-kind model (scripts/loot/container_models.gd).
+	var built := ContainerModels.build(_visual, kind, size, color, loot_seed)
+	for b in built["blinkers"]:
+		_blinkers.append(b)
+	_lid = built["lid"]
+	_lid_open = built["lid_open"]
+	_lid_slide = built.get("lid_slide", Vector3.ZERO)
+	if _lid:
+		_lid_rest = _lid.position
 
 	if kind not in NO_COLLISION_KINDS:
 		var sb := StaticBody3D.new()
@@ -207,6 +169,11 @@ func _build_visual() -> void:
 
 
 func _refresh_label() -> void:
+	if is_searched and _lid and not _opened:
+		_opened = true
+		var tw := _lid.create_tween().set_parallel(true).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(_lid, "rotation", _lid_open, 0.5)
+		tw.tween_property(_lid, "position", _lid_rest + _lid_slide, 0.4)
 	if _label == null:
 		return
 	if not is_searched:

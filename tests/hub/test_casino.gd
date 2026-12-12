@@ -1,11 +1,16 @@
 extends RefCounted
 ## Lucky Bolt Casino tests: blackjack, roulette and slot logic with seeded
-## RNGs, the cashier through HubState, session tracking and every
-## interactable opening its panel.
+## RNGs; the in-world slot machines, cashier window and bar driven through
+## their 3D clickables; session tracking; table panels.
 
 
 static func _c(rank: int, suit: int = 0) -> int:
 	return CasinoBlackjack.card(rank, suit)
+
+
+static func _syms(a: int, b: int, c: int) -> Array[int]:
+	var out: Array[int] = [a, b, c]
+	return out
 
 
 static func _cards(ranks: Array) -> Array[int]:
@@ -308,73 +313,11 @@ static func _test_module(t: Node, hub: Hub) -> void:
 	var save_bought := HubState.chips_bought_today
 	var save_stats := HubState.stats.duplicate()
 
-	# Cashier through HubState.
-	HubState.change("credits", 2000, "test_casino")
-	var left := HubState.chips_left_today()
-	var chips0 := HubState.chips
-	casino._cashier_buy(100)
-	t.check(HubState.chips == chips0 + 100 and HubState.chips_left_today() == left - 100, "cashier buys 100 Chips and counts against today's cap")
-	var cr0 := HubState.credits
-	casino._cashier_out(100)
-	t.check(HubState.chips == chips0 and HubState.credits == cr0 + 90, "cashier cash-out keeps 90%")
-	HubState.chips_bought_today = HubState.DAILY_CHIP_CAP
-	var before := HubState.chips
-	casino._cashier_buy(50)
-	t.check(HubState.chips == before, "daily cap blocks further purchases")
-	HubState.chips_bought_today = 0
-
-	# Interactables open panels.
-	for k in keys:
-		if k == "bar" or k == "roulette" or k.begins_with("blackjack"):  # in-world tables have their own tests
-			continue
-		var it: HubInteractable = casino.interactables.get(k)
-		if it == null:
-			continue
-		it.trigger()
-		await t.frames(2)
-		t.check(hub.is_panel_open(), "%s opens a panel" % k)
-		hub.close_panel()
-		await t.frames(1)
-
-	# Play through the real panels.
-	HubState.buy_chips(500)
-	var hands0 := int(HubState.stats.get("casino_hands", 0))
-	casino.open_slots(0)
-	await t.frames(2)
-	var sp: Node = (hub.current_panel.find_children("*", "HBoxContainer", true, false) as Array).filter(func(n: Node) -> bool: return n.has_method("_spin"))[0]
-	var chips_before := HubState.chips
-	sp._spin()
-	t.check(HubState.chips == chips_before - sp.bet, "slot spin takes the bet")
-	sp._finish()
-	t.check(int(HubState.stats.get("casino_hands", 0)) == hands0 + 1, "slot spin counts in casino_hands")
-	t.check(HubState.chips == chips_before - sp.bet + CasinoSlots.payout(sp.result, sp.bet), "slot win paid to Chips")
-	hub.close_panel()
-	await t.frames(1)
-
+	await _test_cashier(t, hub, casino)
+	await _test_slot_machines(t, hub, casino)
 	await _test_roulette_table(t, hub, casino)
-
-	# Bar drink.
-	var cr1 := HubState.credits
-	casino.interactables["bar"].trigger()
-	t.check(HubState.credits == cr1 - casino.DRINK_PRICE, "bar drink costs %d Credits" % casino.DRINK_PRICE)
-
-	# Session tracking: walk the pilot into the casino and out again.
-	var home := hub.pilot.global_position
-	hub.pilot.global_position = Vector3(-30, 0.1, -20)
-	# The casino checks the pilot's zone in _process. On a slow CI runner
-	# several physics frames can pass inside one idle frame, so wait for
-	# idle (process) frames, not physics frames.
-	for i in 3:
-		await t.get_tree().process_frame
-	t.check(casino.in_session and casino.hud_label.visible, "entering the casino starts a session and shows the HUD")
-	casino.record_play("slots", 10, 30)
-	t.check(casino.session_net == 20 and casino.session_hands == 1, "session tracks net Chips and plays")
-	t.check(casino.hud_label.text.contains("+20"), "HUD shows session net")
-	t.check(casino.format_time(75.0) == "1:15" and casino.format_time(3725.0) == "1:02:05", "session timer formatting")
-	hub.pilot.global_position = home
-	for i in 3:
-		await t.get_tree().process_frame
-	t.check(not casino.in_session and not casino.hud_label.visible, "leaving the casino ends the session and hides the HUD")
+	await _test_bar(t, hub, casino)
+	await _test_session(t, hub, casino)
 
 	# Restore wallet.
 	HubState.credits = save_credits
@@ -384,6 +327,180 @@ static func _test_module(t: Node, hub: Hub) -> void:
 	HubState.save_game()
 	HubState.wallet_changed.emit()
 
+
+## Cashier window: buy and cash out by clicking 3D bill stacks / chip stacks.
+static func _test_cashier(t: Node, hub: Hub, casino: Node) -> void:
+	var cash: CasinoCashier = casino.cashier
+	t.check(cash != null and cash.buy_buttons.size() == 4, "cashier counter has 4 clickable bill stacks")
+	HubState.change("credits", 2000, "test_casino")
+	HubState.chips_bought_today = 0
+	casino.interactables["cashier"].trigger()
+	await t.frames(2)
+	t.check(hub.is_focused() and hub.focus_owner == cash and not hub.is_panel_open(), "cashier focuses the camera on the counter (no popup)")
+	var left := HubState.chips_left_today()
+	var chips0 := HubState.chips
+	var cr0 := HubState.credits
+	(cash.buy_buttons[100] as HubClickable).click()
+	t.check(HubState.chips == chips0 + 100 and HubState.credits == cr0 - 100 and HubState.chips_left_today() == left - 100, "clicking the 100 bills buys 100 Chips against today's cap")
+	t.check(cash.pending.size() == 1, "cashier slides a chip stack to your side")
+	var c_lbl: String = cash._cap_label.text
+	t.check(c_lbl.begins_with(str(left - 100)), "lit cap sign shows Chips left today (%s)" % c_lbl)
+	cash.collect_pending()
+	t.check(cash.pending.is_empty(), "collecting takes the stack off the counter")
+	await t.frames(1)
+	cr0 = HubState.credits
+	t.check(cash.cash_buttons.has(100), "your chip stacks are clickable for cash-out")
+	(cash.cash_buttons[100] as HubClickable).click()
+	t.check(HubState.chips == chips0 and HubState.credits == cr0 + 90, "clicking your 100-chip stack cashes out 90 Credits (10% fee)")
+	t.check(cash.last_line.contains("90") and cash.last_line.contains("10%"), "cashier says the Credits amount and fee")
+	await t.frames(1)
+	HubState.chips_bought_today = HubState.DAILY_CHIP_CAP
+	var before := HubState.chips
+	var got: int = cash.buy(50)
+	t.check(got == 0 and HubState.chips == before and cash.last_line.contains("limit"), "daily cap blocks further purchases (cashier says so)")
+	HubState.chips_bought_today = 0
+	cash.refresh()
+	HubState.buy_chips(40)
+	var all_n := HubState.chips
+	cr0 = HubState.credits
+	(cash.cash_buttons[-1] as HubClickable).click()
+	t.check(HubState.chips == 0 and HubState.credits == cr0 + int(floor(all_n * 0.9)), "ALL stack cashes out every Chip")
+	hub.end_focus(0.0)
+	await t.frames(2)
+	t.check(not hub.is_focused() and cash.pending.is_empty() and not cash.using, "Esc/leave collects anything left on the counter")
+	# Module helpers go through the same path.
+	HubState.chips_bought_today = 0
+	chips0 = HubState.chips
+	casino._cashier_buy(100)
+	t.check(HubState.chips == chips0 + 100, "casino._cashier_buy uses the counter")
+	cash.collect_pending()
+
+
+## Bolt Bandit cabinets: clickable SPIN, real reels, tray payout.
+static func _test_slot_machines(t: Node, hub: Hub, casino: Node) -> void:
+	t.check(casino.machines.size() == 4, "4 Bolt Bandit cabinets in the world")
+	var m: CasinoSlotMachine = casino.machines[1]
+	HubState.chips_bought_today = 0
+	HubState.buy_chips(500)
+	casino.interactables["slots_2"].trigger()
+	await t.frames(2)
+	t.check(hub.is_focused() and hub.focus_owner == m and m.player_using and not hub.is_panel_open(), "walking up to a machine focuses on its face (no popup)")
+	# Bet limits through the BET buttons.
+	for i in 6:
+		m.bet_down_button.click()
+	t.check(m.bet() == CasinoSlots.BETS[0] and not m.bet_down_button.enabled, "BET - stops at the minimum bet")
+	for i in 6:
+		m.bet_up_button.click()
+	t.check(m.bet() == CasinoSlots.BETS[CasinoSlots.BETS.size() - 1] and not m.bet_up_button.enabled, "BET + stops at the maximum bet")
+	m.bet_down_button.click()
+	m.bet_down_button.click()
+	var bet := m.bet()
+	t.check(bet == 5, "bet set to 5 with the buttons")
+	# Losing spin.
+	var hands0 := int(HubState.stats.get("casino_hands", 0))
+	var chips0 := HubState.chips
+	m.forced = _syms(CasinoSlots.GEAR, CasinoSlots.CHIP, CasinoSlots.SKULL)
+	m.spin_button.click()
+	t.check(m.spinning and HubState.chips == chips0 - bet, "clicking SPIN takes the bet and spins the reels")
+	t.check(not m.bet_up_button.enabled, "bet is locked while the reels spin")
+	m.spin_button.click()
+	t.check(HubState.chips == chips0 - bet, "a second SPIN click mid-spin does nothing")
+	m.step(1.0)
+	var r0_stopped := m._state[0] != CasinoSlotMachine.SPIN and m._state[2] == CasinoSlotMachine.SPIN
+	t.check(r0_stopped, "reels stop one by one (reel 1 stopping while reel 3 spins)")
+	m.finish_now()
+	var shown_ok := m.shown_symbol(0) == CasinoSlots.GEAR and m.shown_symbol(1) == CasinoSlots.CHIP and m.shown_symbol(2) == CasinoSlots.SKULL
+	t.check(not m.spinning and shown_ok, "reels come to rest on the logic's symbols")
+	t.check(m.tray_amount == 0 and HubState.chips == chips0 - bet, "a losing spin leaves the tray empty")
+	t.check(int(HubState.stats.get("casino_hands", 0)) == hands0 + 1, "slot spin counts in casino_hands")
+	# Winning spin: CORE CORE CORE pays x40 into the tray.
+	chips0 = HubState.chips
+	m.forced = _syms(CasinoSlots.CORE, CasinoSlots.CORE, CasinoSlots.CORE)
+	t.check(m.player_spin(), "Space/lever path spins too")
+	m.finish_now()
+	var want := CasinoSlots.payout(_syms(CasinoSlots.CORE, CasinoSlots.CORE, CasinoSlots.CORE), bet)
+	t.check(m.last_payout == want and m.tray_amount == want, "triple CORE drops %d Chips into the tray" % want)
+	t.check(m.shown_symbol(1) == CasinoSlots.CORE, "middle reel shows CORE")
+	t.check(HubState.chips == chips0 - bet, "winnings wait in the tray until collected")
+	t.check(int(HubState.stats.get("casino_biggest_win", 0)) >= want - bet, "biggest win stat tracked")
+	m.tray_click.click()
+	t.check(m.tray_amount == 0 and HubState.chips == chips0 - bet + want, "clicking the tray collects into Chips")
+	# Another win, then leave: auto-collect.
+	chips0 = HubState.chips
+	m.forced = _syms(CasinoSlots.BOLT, CasinoSlots.GEAR, CasinoSlots.BOLT)
+	m.player_spin()
+	m.finish_now()
+	t.check(m.tray_amount == bet * CasinoSlots.PAIR_BOLT, "two bolts pay x2 into the tray")
+	hub.end_focus(0.0)
+	await t.frames(2)
+	t.check(not m.player_using and m.tray_amount == 0 and HubState.chips == chips0 - bet + bet * CasinoSlots.PAIR_BOLT, "leaving the machine auto-collects the tray")
+	# Leaving mid-spin pays the win when the reels stop.
+	casino.open_slots(1)
+	await t.frames(1)
+	chips0 = HubState.chips
+	m.forced = _syms(CasinoSlots.SEVEN, CasinoSlots.SEVEN, CasinoSlots.GEAR)
+	m.player_spin()
+	hub.end_focus(0.0)
+	m.finish_now()
+	t.check(m.tray_amount == 0 and HubState.chips == chips0 - bet + bet * CasinoSlots.PAIR_SEVEN, "walking away mid-spin still pays the win")
+	# Not enough chips.
+	var save_chips := HubState.chips
+	HubState.chips = 0
+	casino.open_slots(1)
+	await t.frames(1)
+	t.check(not m.player_spin() and not m.spinning, "no spin without enough Chips")
+	hub.end_focus(0.0)
+	HubState.chips = save_chips
+	await t.frames(1)
+	# Regulars play machines 1 and 4 (no Chips change hands).
+	var npc_m: CasinoSlotMachine = casino.machines[0]
+	chips0 = HubState.chips
+	casino.kick_slot(0)
+	t.check(npc_m.spinning and not npc_m.by_player, "a regular spins machine 1")
+	npc_m.finish_now()
+	t.check(HubState.chips == chips0 and npc_m.tray_amount == 0, "NPC spins don't touch the pilot's Chips")
+	# Regular steps aside when the pilot takes machine 1.
+	casino.open_slots(0)
+	await t.frames(40)
+	var regular: Node3D = casino._slot_npcs[0]["root"]
+	t.check(regular.position.distance_to(casino._slot_npcs[0]["aside"]) < 0.2, "the regular steps aside for the pilot")
+	hub.end_focus(0.0)
+	await t.frames(2)
+
+
+## Roulette / blackjack (other modules replace these with in-world tables).
+static func _test_bar(t: Node, hub: Hub, casino: Node) -> void:
+	var cr1 := HubState.credits
+	var n0: int = casino.drinks.size()
+	casino.interactables["bar"].trigger()
+	t.check(HubState.credits == cr1 - casino.DRINK_PRICE, "bar drink costs %d Credits" % casino.DRINK_PRICE)
+	t.check(casino.drinks.size() == n0 + 1, "bartender slides a glass along the bar")
+	var bub: Node = casino.bartender.get_node_or_null("SpeechBubble")
+	t.check(bub != null, "bartender says a line in a speech bubble")
+	var save := HubState.credits
+	HubState.credits = 3
+	t.check(not casino.buy_drink() and HubState.credits == 3, "no drink without 10 Credits")
+	HubState.credits = save
+
+
+## Session HUD: entering starts it, plays and net tracked, leaving ends it.
+static func _test_session(t: Node, hub: Hub, casino: Node) -> void:
+	var home := hub.pilot.global_position
+	hub.pilot.global_position = Vector3(-30, 0.1, -20)
+	# The casino checks the pilot's zone in _process. On a slow CI runner
+	# several physics frames can pass inside one idle frame, so wait for
+	# idle (process) frames, not physics frames.
+	for i in 3:
+		await t.get_tree().process_frame
+	t.check(casino.in_session and casino.hud_label.is_visible_in_tree(), "entering the casino starts a session and shows the HUD")
+	casino.record_play("slots", 10, 30)
+	t.check(casino.session_net == 20 and casino.session_hands == 1, "session tracks net Chips and plays")
+	t.check(casino.hud_label.text.contains("+20"), "HUD shows session net")
+	t.check(casino.format_time(75.0) == "1:15" and casino.format_time(3725.0) == "1:02:05", "session timer formatting")
+	hub.pilot.global_position = home
+	for i in 3:
+		await t.get_tree().process_frame
+	t.check(not casino.in_session and not casino.hud_label.is_visible_in_tree(), "leaving the casino ends the session and hides the HUD")
 
 # ------------------------------------------------- in-world roulette table
 static func _test_roulette_table(t: Node, hub: Hub, casino: Node) -> void:

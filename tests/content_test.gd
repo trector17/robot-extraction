@@ -304,6 +304,7 @@ func _hub() -> void:
 		Quartermaster.buy("recall_tag", date)
 	check(Quartermaster.left_today("recall_tag", date) == 0 and not Quartermaster.buy("recall_tag", date)["ok"], "daily limit holds (%d per day)" % daily)
 	check(Quartermaster.left_today("recall_tag", "2031-01-02") == daily, "stock refreshes the next day")
+	check(Quartermaster.left_today("recall_tag", date) == 0, "peeking at another day doesn't reset today's limit")
 	var crates0 := LootVault.vault.size()
 	check(Quartermaster.buy("crate_1", date)["ok"] and LootVault.vault.size() == crates0 + 1, "a sealed crate goes straight to the vault")
 	HubState.credits = 10
@@ -447,5 +448,17 @@ func _smelter_run() -> void:
 	var sx := int(HubState.stats.get("extracts_smelter_row", 0))
 	w._record_extract_stats("red")
 	check(int(HubState.stats.get("red_extracts", 0)) == rx + 1 and int(HubState.stats.get("extracts_smelter_row", 0)) == sx + 1, "extractions feed the Red Yard and Smelter Row contracts")
+	var ch := int(HubState.stats.get("crates_hauled", 0))
+	var slots0 := LootVault.vault_slots
+	LootVault.vault_slots = LootVault.vault.size()  # vault full
+	LootVault.run_reset()
+	LootVault.run_add_crate(1)
+	LootVault.bank_run(true)
+	check(int(HubState.stats.get("crates_hauled", 0)) == ch, "a crate left behind by a full vault doesn't count as hauled")
+	LootVault.vault_slots = LootVault.vault.size() + 1
+	LootVault.run_add_crate(1)
+	LootVault.bank_run(true)
+	check(int(HubState.stats.get("crates_hauled", 0)) == ch + 1, "a crate that reaches the vault counts as hauled")
+	LootVault.vault_slots = maxi(slots0, LootVault.vault.size())
 	w.queue_free()
 	await _frames(3)

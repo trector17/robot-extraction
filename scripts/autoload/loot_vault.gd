@@ -96,6 +96,8 @@ func bank_run(extracted: bool) -> String:
 				stored += 1
 		if txt != "":
 			report = " Also banked: %s." % txt
+		if stored > 0:
+			_bump_stat("crates_hauled", stored)
 		if stored < run_crates.size():
 			report += " Vault full: %d crate(s) left behind." % (run_crates.size() - stored)
 	elif txt != "":

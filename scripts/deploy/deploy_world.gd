@@ -265,9 +265,7 @@ func _record_extract_stats(zone: String) -> void:
 	hs.call("bump_stat", "extracts_" + map_id)
 	if zone == "red":
 		hs.call("bump_stat", "red_extracts")
-	var crate: Variant = player.get("carried_crate")
-	if crate != null and is_instance_valid(crate):
-		hs.call("bump_stat", "crates_hauled")
+	# crates_hauled is bumped by LootVault.bank_run, only for crates that fit the vault.
 
 
 func _on_player_died(_r: Robot) -> void:

@@ -24,11 +24,14 @@ static func display_name(e: Dictionary) -> String:
 	return Loot.item_name(String(e["id"]))
 
 
-static func _state(date: String) -> Dictionary:
+## Today's purchase record. Reads never write: only buy() starts a new day,
+## so peeking at another date can't wipe today's limits.
+static func _state(date: String, create: bool = false) -> Dictionary:
 	var st: Dictionary = HubState.flags.get("quartermaster", {})
 	if String(st.get("date", "")) != date:
 		st = {"date": date, "bought": {}}
-		HubState.flags["quartermaster"] = st
+		if create:
+			HubState.flags["quartermaster"] = st
 	return st
 
 
@@ -66,7 +69,7 @@ static func buy(id: String, date: String = "") -> Dictionary:
 			lv.call("add_crate", int(e.get("tier", 1)))
 		_:
 			lv.call("add_item", id, 1)
-	var bought: Dictionary = _state(date)["bought"]
+	var bought: Dictionary = _state(date, true)["bought"]
 	bought[id] = int(bought.get(id, 0)) + 1
 	HubState.bump_stat("quartermaster_buys")
 	return {"ok": true, "msg": "Bought %s for %d Credits." % [nm, price]}

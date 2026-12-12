@@ -216,7 +216,7 @@ func _build_broker_goods(zc: float) -> void:
 	for lvl in 3:
 		_box(self, Vector3(0.7, 0.06, STALL_W - 0.6), Vector3(BACK_X - 0.5, 0.7 + lvl * 0.9, zc), Color(0.3, 0.28, 0.25))
 		for k in 5:
-			var gz := zc - 1.7 + k * 0.85
+			var gz := zc - (STALL_W / 2 - 0.45) + k * (STALL_W - 0.9) / 4.0
 			var gy := 0.73 + lvl * 0.9
 			if (k + lvl) % 2 == 0:
 				_box(self, Vector3(0.35, 0.3, 0.4), Vector3(BACK_X - 0.5, gy + 0.15, gz), Color.from_hsv(_rng.randf(), 0.3, 0.5))
@@ -224,7 +224,7 @@ func _build_broker_goods(zc: float) -> void:
 				RobotBuilder.add_cylinder(self, 0.16, 0.3, Vector3(BACK_X - 0.5, gy + 0.15, gz), Vector3.ZERO, Color(0.45, 0.45, 0.5))
 	_crate(Vector3(FRONT_X + 0.4, 0, zc - STALL_W / 2 + 0.6), 0.7, Color(0.45, 0.33, 0.2))
 	_crate(Vector3(FRONT_X + 0.4, 0.7, zc - STALL_W / 2 + 0.6), 0.45, Color(0.5, 0.38, 0.22))
-	_crate(Vector3(36.5, 0, zc + 1.6), 0.8, Color(0.4, 0.3, 0.2))
+	_crate(Vector3(36.5, 0, zc + STALL_W / 2 - 0.6), 0.8, Color(0.4, 0.3, 0.2))
 	# Price tags for today's stock (refreshed by _refresh_broker_tags).
 	for k in 3:
 		broker_tags.append(_price_tag(Vector3(COUNTER_X - 0.42, 1.25, zc - 1.2 + k * 1.2), "", HubUI.ACCENT))

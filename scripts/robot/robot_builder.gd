@@ -351,7 +351,7 @@ static func build_part_preview(parent: Node3D, part_id: String, fit: float = 0.9
 	match String(p.get("slot", "")):
 		"chassis":
 			var cs := _v3(p.get("size", null), Vector3(1.2, 1.0, 1.0))
-			_build_chassis(model, p, cs, col, EYE_PLAYER, team)
+			_build_chassis(model, p, cs, col, EYE_PLAYER, team, false)   # heads are their own part
 		"legs":
 			var cs2 := Vector3(1.2, 1.0, 1.0)
 			var lt := String(p.get("type", "wheels"))
@@ -484,27 +484,24 @@ static func _build_chassis(pv: Node3D, p: Dictionary, cs: Vector3, col: Color, e
 	# Back: vent slats and a spine.
 	for i in 3:
 		add_plate(pv, Vector3(w * 0.5, 0.05, 0.06), Vector3(0, h * (0.32 - i * 0.12), d * 0.43), DARK, "trim")
-	# Head: neck, helmet, visor, brow.
+	# Neck mount. Heads are their own part (slot "head", RobotStyles), so a
+	# chassis never carries a helmet: a fitted head part sits on this mount.
 	var head_y := h * 0.5 + 0.22
 	var hz := -d * 0.12
 	var head_root := _joint(pv, "head", Vector3(0, head_y, hz))
 	if junk:
 		head_root.rotation = Vector3(0.05, 0.18, 0.12)
 	add_rod(pv, 0.1, 0.16, Vector3(0, h * 0.5 + 0.06, hz), Vector3.ZERO, DARK)
-	# A fitted head part (slot "head") replaces this built-in head.
+	add_torus(pv, 0.1, 0.15, Vector3(0, h * 0.5 + 0.14, hz), Vector3.ZERO, mid)   # mount collar
 	if build_head:
-		if family == "optics":
-			_optics_head(head_root, col, eye)
-		else:
-			add_plate(head_root, Vector3(0.52, 0.34, 0.46), Vector3.ZERO, mid, "secondary")
-			add_plate(head_root, Vector3(0.56, 0.08, 0.3), Vector3(0, 0.17, -0.06), dark, "trim")
-			add_glow(head_root, Vector3(0.4, 0.085, 0.05), Vector3(0, 0.03, -0.235), eye, 3.0)
-			add_plate(head_root, Vector3(0.44, 0.06, 0.08), Vector3(0, -0.1, -0.22), dark, "trim")
-		# Antenna (with a beacon tip from Standard up).
-		var ax := 0.18 if family != "optics" else -0.16
-		add_rod(head_root, 0.015, 0.45, Vector3(ax, 0.38, 0.1), Vector3(0, 0, -0.12), STEEL)
+		# No head part fitted (robot in the field): a low sensor puck on the
+		# mount stands in as the stock optics. Not a head: no helmet, no face.
+		add_cylinder(head_root, 0.17, 0.08, Vector3(0, -0.04, 0), Vector3.ZERO, dark)
+		add_glow(head_root, Vector3(0.22, 0.04, 0.04), Vector3(0, -0.04, -0.16), eye, 3.0)
+		var ax := 0.12
+		add_rod(head_root, 0.012, 0.3, Vector3(ax, 0.12, 0.06), Vector3(0, 0, -0.12), STEEL)
 		if tier >= 2:
-			add_sphere(head_root, 0.03, Vector3(ax - 0.03, 0.6, 0.1), eye, true)
+			add_sphere(head_root, 0.025, Vector3(ax - 0.02, 0.28, 0.06), eye, true)
 
 	# Tier dressing.
 	if tier >= 3:
@@ -562,15 +559,6 @@ static func _build_chassis(pv: Node3D, p: Dictionary, cs: Vector3, col: Color, e
 			for i in 4:
 				add_plate(pv, Vector3(0.1, 0.06, 0.02), Vector3(-0.2 + i * 0.13, -h * 0.3, -d * 0.31 - 0.01),
 					HAZARD if i % 2 == 0 else DARK, "none", Vector3(0, 0, 0.6))
-
-
-static func _optics_head(hr: Node3D, col: Color, eye: Color) -> void:
-	add_plate(hr, Vector3(0.42, 0.32, 0.4), Vector3(0, 0, 0.02), col.darkened(0.2), "secondary")
-	add_rod(hr, 0.13, 0.18, Vector3(0, 0.0, -0.24), Vector3(PI / 2, 0, 0), DARK)
-	add_torus(hr, 0.1, 0.14, Vector3(0, 0, -0.33), Vector3(PI / 2, 0, 0), eye, true)
-	add_sphere(hr, 0.085, Vector3(0, 0, -0.3), eye.lerp(Color.WHITE, 0.3), true)
-	add_rod(hr, 0.05, 0.1, Vector3(0.16, 0.1, -0.22), Vector3(PI / 2, 0, 0), DARK)
-	add_sphere(hr, 0.03, Vector3(0.16, 0.1, -0.28), eye, true)
 
 
 # ====================================================================== core

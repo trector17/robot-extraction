@@ -79,8 +79,8 @@ func build(p_hub: Hub, p_crowd: PlazaCrowd, p_decor: PlazaDecor, p_talkers: Arra
 func _bubble(node: Node3D, text: String, seconds: float = 2.6, h: float = 2.1) -> Label3D:
 	var l := HubFX.say(node, text, seconds, h)
 	if l:
-		l.font_size = 30
-		l.width = 420
+		l.font_size = 36
+		l.width = 440
 	lines_said += 1
 	_last_said[node.get_instance_id()] = _t
 	return l

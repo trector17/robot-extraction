@@ -10,7 +10,8 @@ extends Node3D
 signal talk_ended(npc_name: String)
 
 const CHARS_PER_SEC := 48.0
-const TALK_DIST := 1.75
+const TALK_DIST := 1.6
+const TALK_FOV := 50.0
 const HINT := "Click / E / Space: continue    1-3 or click: reply    Esc: leave"
 const BUBBLE_H := 2.32
 const REPLY_DELAY := 0.75
@@ -42,6 +43,9 @@ var _wait: float = 0.0
 var _pending: Array = []             # option chosen, waiting for the NPC to answer
 var _t: float = 0.0
 var _back_options: Array = []
+## Soft key light on the NPC's face during a conversation (the plaza's
+## corners are dark). One light, moved to whoever you talk to.
+var key_light: OmniLight3D
 
 
 func is_talking() -> bool:
@@ -73,7 +77,7 @@ func start(tk: Dictionary) -> bool:
 	var flat := Vector3(p.x - n.x, 0, p.z - n.z)
 	if flat.length() < 0.05:
 		flat = Vector3(0, 0, 1)
-	var d := clampf(flat.length(), 1.45, 2.0) if flat.length() < 2.6 else TALK_DIST
+	var d := TALK_DIST
 	p = Vector3(n.x, p.y, n.z) + flat.normalized() * d
 	pilot.global_position = p
 	pilot.velocity = Vector3.ZERO
@@ -82,7 +86,10 @@ func start(tk: Dictionary) -> bool:
 	var fig := tk["fig"] as Node3D
 	fig.rotation.y = atan2(to_npc.x, to_npc.z)
 	cam_xform = two_shot(p, n)
+	_light_on(p, n)
 	hub.focus_view(self, cam_xform, HINT, _on_exit, 0.9)
+	hub.move_focus(cam_xform, 0.0 if debug_fast else 0.9, TALK_FOV)
+	_clear_space(true)
 	pilot.model_root.visible = true
 	for s in tk.get("signs", []):
 		(s as Node3D).visible = false
@@ -100,9 +107,9 @@ func start(tk: Dictionary) -> bool:
 static func two_shot(pilot_pos: Vector3, npc_pos: Vector3) -> Transform3D:
 	var dir := Vector3(npc_pos.x - pilot_pos.x, 0, npc_pos.z - pilot_pos.z).normalized()
 	var right := dir.cross(Vector3.UP).normalized()
-	var eye := pilot_pos - dir * 1.55 + right * 0.85 + Vector3(0, 1.82, 0)
+	var eye := pilot_pos - dir * 1.5 + right * 1.0 + Vector3(0, 1.72, 0)
 	var dist := Vector2(npc_pos.x - pilot_pos.x, npc_pos.z - pilot_pos.z).length()
-	var look := pilot_pos + dir * dist * 0.62 - right * 0.12 + Vector3(0, 1.5, 0)
+	var look := pilot_pos + dir * dist * 0.7 + right * 0.15 + Vector3(0, 1.42, 0)
 	return Hub.view(eye, look)
 
 
@@ -127,7 +134,7 @@ func _show_line() -> void:
 	var c: Color = (STYLE.get(npc_name, {}) as Dictionary).get("c", Color.WHITE)
 	bubble = HubFX.say(active["node"] as Node3D, "", 0.0, BUBBLE_H, c)
 	if bubble:
-		bubble.font_size = 36
+		bubble.font_size = 31
 		bubble.width = 560
 		bubble.no_depth_test = true
 		bubble.render_priority = 2
@@ -177,7 +184,7 @@ func _show_options() -> void:
 	var fwd := -cb.z.normalized()
 	# Float beside the pilot's shoulder, facing the camera.
 	options_root.global_transform = Transform3D(cb.orthonormalized(),
-		cam_xform.origin + fwd * 1.55 - right * 0.08 + up * 0.02)
+		cam_xform.origin + fwd * 1.55 + right * 0.36 + up * 0.0)
 	for i in options.size():
 		var opt: Array = options[i]
 		var label := String(opt[0])
@@ -220,7 +227,8 @@ func _show_options() -> void:
 		l.modulate = Color(0.95, 0.95, 0.98)
 		options_root.add_child(l)
 		var idx := i
-		var c := HubClickable.make(options_root, Vector3(w, 0.095, 0.03), Vector3(w * 0.5, y, 0), label,
+		# No hover tooltip: the label itself is the reply.
+		var c := HubClickable.make(options_root, Vector3(w, 0.095, 0.03), Vector3(w * 0.5, y, 0), "",
 			func(_b: int, _p: Vector3) -> void: choose(idx))
 		c.payload = String(opt[1])
 		c.hover_changed.connect(func(h: bool) -> void:
@@ -297,9 +305,55 @@ func end() -> void:
 		_on_exit()
 
 
+func _light_on(p: Vector3, n: Vector3) -> void:
+	if key_light == null:
+		key_light = OmniLight3D.new()
+		key_light.name = "TalkKeyLight"
+		key_light.shadow_enabled = false
+		key_light.light_color = Color(1.0, 0.9, 0.78)
+		key_light.omni_range = 4.5
+		key_light.light_energy = 0.0
+		add_child(key_light)
+	var dir := Vector3(n.x - p.x, 0, n.z - p.z).normalized()
+	var right := dir.cross(Vector3.UP).normalized()
+	key_light.global_position = Vector3(n.x, 0, n.z) - dir * 1.3 + right * 0.9 + Vector3(0, 2.3, 0)
+	key_light.visible = true
+	var tw := key_light.create_tween()
+	tw.tween_property(key_light, "light_energy", 1.4, 0.6)
+
+
+func _light_off() -> void:
+	if key_light == null:
+		return
+	var tw := key_light.create_tween()
+	tw.tween_property(key_light, "light_energy", 0.0, 0.6)
+	tw.tween_callback(func() -> void: key_light.visible = false)
+
+
+## Keeps passers-by from wandering into the shot: a temporary crowd
+## obstacle between the camera and the pair.
+var _space_idx: int = -1
+
+
+func _clear_space(on: bool) -> void:
+	var crowd := (get_parent().get("crowd") as PlazaCrowd) if get_parent() else null
+	if crowd == null:
+		return
+	if on and _space_idx < 0:
+		var mid := (cam_xform.origin + (active["node"] as Node3D).global_position) * 0.5
+		_space_idx = crowd.obstacles.size()
+		crowd.add_obstacle(Vector3(mid.x, 0, mid.z), 2.0)
+	elif not on and _space_idx >= 0:
+		if _space_idx < crowd.obstacles.size():
+			crowd.obstacles.remove_at(_space_idx)
+		_space_idx = -1
+
+
 func _on_exit() -> void:
 	if state == "" and active.is_empty():
 		return
+	_clear_space(false)
+	_light_off()
 	_clear_options()
 	if bubble and is_instance_valid(bubble):
 		var tw := bubble.create_tween()

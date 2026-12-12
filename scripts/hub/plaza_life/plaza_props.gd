@@ -39,6 +39,7 @@ var vend_buttons: Array[HubClickable] = []
 var tray_cans: Array[Node3D] = []
 var cans_dropped: int = 0
 var vend_busy: bool = false
+var vend_light: OmniLight3D
 var _screen_t: float = 0.0
 
 # benches
@@ -84,6 +85,7 @@ func open_plaque() -> void:
 	if hub.is_focused():
 		return
 	mode = "plaque"
+	_plinth_cubes(false)
 	var c := decor.plaque_center
 	hub.focus_view(self, Hub.view(c + Vector3(0, 0.38, 2.1), c + Vector3(0, 0.02, 0)), PLAQUE_HINT, _on_exit, 0.0 if debug_fast else 1.0)
 	if not debug_fast:
@@ -124,29 +126,41 @@ func _build_vending() -> void:
 	s.rotation.y = PI
 	s.outline_size = 8
 	s.outline_modulate = Color(0.5, 0.1, 0.0)
-	# Window with shelves of cans.
-	RobotBuilder.add_box(vend_root, Vector3(0.66, 0.98, 0.02), Vector3(-0.17, 1.27, -0.36), Color(0.03, 0.04, 0.06))
+	# Display case on the front with shelves of cans behind glass.
+	var case_c := body_c.darkened(0.35)
+	RobotBuilder.add_box(vend_root, Vector3(0.72, 1.06, 0.02), Vector3(-0.17, 1.27, -0.385), Color(0.05, 0.07, 0.1))   # back
+	RobotBuilder.add_box(vend_root, Vector3(0.76, 0.05, 0.2), Vector3(-0.17, 1.82, -0.47), case_c)   # top
+	RobotBuilder.add_box(vend_root, Vector3(0.76, 0.05, 0.2), Vector3(-0.17, 0.72, -0.47), case_c)   # bottom
+	RobotBuilder.add_box(vend_root, Vector3(0.04, 1.12, 0.2), Vector3(-0.55, 1.27, -0.47), case_c)   # sides
+	RobotBuilder.add_box(vend_root, Vector3(0.04, 1.12, 0.2), Vector3(0.21, 1.27, -0.47), case_c)
 	for r in DRINKS.size():
-		var y := 1.6 - r * 0.3
-		RobotBuilder.add_box(vend_root, Vector3(0.62, 0.015, 0.2), Vector3(-0.17, y - 0.07, -0.29), Color(0.5, 0.5, 0.55))
+		var y := shelf_y(r)
+		RobotBuilder.add_box(vend_root, Vector3(0.7, 0.015, 0.16), Vector3(-0.17, y - 0.072, -0.47), Color(0.55, 0.55, 0.6))
 		var col: Color = DRINKS[r]["color"]
 		for k in 4:
-			_make_can(vend_root, Vector3(-0.41 + k * 0.16, y, -0.3), col)
+			_make_can(vend_root, Vector3(can_x(k), y, -0.47), col)
+		var price := HubFX.text(vend_root, Vector3(-0.17, y - 0.095, -0.552), "%s  %d CR" % [String(DRINKS[r]["name"]), VEND_PRICE], Color(0.85, 0.95, 1.0), 16, 0.0012)
+		price.rotation.y = PI
+		price.outline_size = 2
 	var glass := MeshInstance3D.new()
 	var gq := QuadMesh.new()
-	gq.size = Vector2(0.64, 0.96)
+	gq.size = Vector2(0.72, 1.06)
 	glass.mesh = gq
-	glass.position = Vector3(-0.17, 1.27, -0.385)
+	glass.position = Vector3(-0.17, 1.27, -0.565)
 	glass.rotation.y = PI
 	var gm := StandardMaterial3D.new()
 	gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	gm.albedo_color = Color(0.6, 0.85, 1.0, 0.12)
+	gm.albedo_color = Color(0.6, 0.85, 1.0, 0.08)
 	gm.metallic = 0.6
 	gm.roughness = 0.05
 	glass.material_override = gm
 	vend_root.add_child(glass)
-	var inner := RobotBuilder.add_box(vend_root, Vector3(0.04, 0.9, 0.04), Vector3(0.14, 1.27, -0.37), Color(0.7, 0.95, 1.0), true)
-	(inner.material_override as StandardMaterial3D).emission_energy_multiplier = 1.5
+	# Cool strip lights along the inside of the case.
+	for sx in [-0.52, 0.18]:
+		var strip := RobotBuilder.add_box(vend_root, Vector3(0.015, 1.0, 0.015), Vector3(sx, 1.27, -0.545), Color(0.7, 0.95, 1.0), true)
+		(strip.material_override as StandardMaterial3D).emission_energy_multiplier = 1.2
+	vend_light = Hub.light(vend_root, Vector3(0, 1.4, -1.0), Color(0.75, 0.92, 1.0), 0.9, 3.0)
+	vend_light.shadow_enabled = false
 	# Control panel: price screen and three drink buttons.
 	RobotBuilder.add_box(vend_root, Vector3(0.28, 0.2, 0.02), Vector3(0.36, 1.66, -0.38), Color(0.02, 0.05, 0.03))
 	vend_screen = HubFX.text(vend_root, Vector3(0.36, 1.66, -0.395), "", Color(0.4, 1.0, 0.5), 28, 0.0016)
@@ -172,14 +186,24 @@ func _build_vending() -> void:
 		vend_buttons.append(c)
 	# Coin slot and the tray at the bottom.
 	RobotBuilder.add_box(vend_root, Vector3(0.05, 0.1, 0.02), Vector3(0.36, 1.0, -0.385), Color(0.6, 0.6, 0.65))
-	RobotBuilder.add_box(vend_root, Vector3(0.7, 0.26, 0.04), Vector3(-0.1, 0.36, -0.37), Color(0.02, 0.02, 0.03))
-	RobotBuilder.add_box(vend_root, Vector3(0.72, 0.04, 0.12), Vector3(-0.1, 0.22, -0.43), Color(0.35, 0.35, 0.38))
-	var pull := HubFX.text(vend_root, Vector3(-0.1, 0.53, -0.395), "PUSH", Color(0.8, 0.8, 0.8), 20, 0.0015)
+	RobotBuilder.add_box(vend_root, Vector3(0.7, 0.3, 0.04), Vector3(-0.1, 0.38, -0.37), Color(0.02, 0.02, 0.03))
+	RobotBuilder.add_box(vend_root, Vector3(0.74, 0.04, 0.2), Vector3(-0.1, 0.22, -0.47), Color(0.35, 0.35, 0.38))   # tray floor
+	RobotBuilder.add_box(vend_root, Vector3(0.74, 0.1, 0.02), Vector3(-0.1, 0.27, -0.565), Color(0.3, 0.3, 0.33))    # tray lip
+	RobotBuilder.add_box(vend_root, Vector3(0.74, 0.05, 0.2), Vector3(-0.1, 0.55, -0.47), case_c)                   # hood
+	var pull := HubFX.text(vend_root, Vector3(-0.1, 0.55, -0.573), "PUSH", Color(0.8, 0.8, 0.8), 20, 0.0015)
 	pull.rotation.y = PI
 	crowd.add_obstacle(VEND_POS, 0.9)
 	var it := HubInteractable.make("Use the vending machine", open_vending, 1.8)
 	it.position = Vector3(0, 0, -1.0)
 	vend_root.add_child(it)
+
+
+static func shelf_y(row: int) -> float:
+	return 1.6 - row * 0.33
+
+
+static func can_x(slot: int) -> float:
+	return -0.44 + slot * 0.18
 
 
 func _make_can(parent: Node3D, pos: Vector3, col: Color) -> Node3D:
@@ -202,7 +226,7 @@ func open_vending() -> void:
 		return
 	mode = "vending"
 	var o := vend_root.global_position
-	hub.focus_view(self, Hub.view(o + Vector3(0.05, 1.12, -1.55), o + Vector3(0.0, 1.0, -0.35)), VEND_HINT, _on_exit, 0.0 if debug_fast else 0.9)
+	hub.focus_view(self, Hub.view(o + Vector3(0.0, 1.3, -2.25), o + Vector3(0.0, 1.1, -0.4)), VEND_HINT, _on_exit, 0.0 if debug_fast else 0.9)
 	_screen_idle()
 
 
@@ -226,9 +250,9 @@ func buy(i: int) -> bool:
 	vend_screen.text = "THANK\nYOU!"
 	vend_screen.modulate = Color(1.0, 0.9, 0.3)
 	var col: Color = DRINKS[i]["color"]
-	var y := 1.6 - i * 0.3
-	var can := _make_can(vend_root, Vector3(-0.41 + 0.16 * (cans_dropped % 4), y, -0.3), col)
-	var land := Vector3(-0.1 + randf_range(-0.18, 0.18), 0.3, -0.42)
+	var y := shelf_y(i)
+	var can := _make_can(vend_root, Vector3(can_x(cans_dropped % 4), y, -0.47), col)
+	var land := Vector3(-0.1 + randf_range(-0.18, 0.18), 0.3, -0.45)
 	var done := func() -> void:
 		can.position = land
 		can.rotation = Vector3(0, 0, PI / 2)
@@ -245,9 +269,9 @@ func buy(i: int) -> bool:
 		done.call()
 		return true
 	var tw := can.create_tween()
-	tw.tween_property(can, "position:z", -0.36, 0.35).set_trans(Tween.TRANS_SINE)       # spiral pushes it out
-	tw.tween_property(can, "rotation:x", -0.5, 0.12)                                   # tips over the edge
-	tw.tween_property(can, "position", land + Vector3(0, 0.08, 0.06), 0.42).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	tw.tween_property(can, "position:z", -0.53, 0.35).set_trans(Tween.TRANS_SINE)       # spiral pushes it out
+	tw.tween_property(can, "rotation:x", 0.5, 0.12)                                    # tips over the edge
+	tw.tween_property(can, "position", land + Vector3(0, 0.08, -0.04), 0.42).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 	tw.parallel().tween_property(can, "rotation", Vector3(-PI, 0.4, PI / 2), 0.42)
 	tw.tween_property(can, "position", land + Vector3(0, 0.04, 0), 0.08).set_ease(Tween.EASE_OUT)
 	tw.tween_property(can, "position", land, 0.08).set_ease(Tween.EASE_IN)
@@ -342,7 +366,19 @@ func _restore_pilot_pose() -> void:
 
 
 # ================================================================ common
+## The statue's orbiting plinth lights would sweep through the plaque
+## close-up; hide their glowing cubes (the light stays) while reading.
+func _plinth_cubes(on: bool) -> void:
+	if decor.plinth_lights == null:
+		return
+	for c in decor.plinth_lights.get_children():
+		if c is MeshInstance3D:
+			(c as MeshInstance3D).visible = on
+
+
 func _on_exit() -> void:
+	if mode == "plaque":
+		_plinth_cubes(true)
 	if mode == "sitting":
 		_restore_pilot_pose()
 		_orbiting = false

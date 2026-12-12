@@ -225,8 +225,8 @@ static func _test_talk(t: Node, hub: Hub, m: Node3D) -> void:
 	t.check(talk.state == "choose", "lines advance to the reply choices")
 	t.check(talk.option_nodes.size() >= 2 and talk.option_nodes.size() <= 3, "2-3 reply options appear (%d)" % talk.option_nodes.size())
 	var labels: Array[String] = []
-	for c in talk.option_nodes:
-		labels.append(c.tooltip)
+	for o in talk.options:
+		labels.append(String(o[0]))
 	t.check(labels.has("Any tips?") and labels.has("Bye"), "replies include 'Any tips?' and 'Bye' (%s)" % ", ".join(labels))
 	var opt_ok := true
 	for c in talk.option_nodes:

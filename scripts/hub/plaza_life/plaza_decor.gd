@@ -103,25 +103,31 @@ func _build_statue() -> void:
 	RobotBuilder.add_box(root, Vector3(2.7, 0.86, 0.06), Vector3(0, PLAQUE_Y, 1.82), BRONZE.darkened(0.45))
 	var face := RobotBuilder.add_box(root, Vector3(2.56, 0.74, 0.03), Vector3(0, PLAQUE_Y, 1.85), BRONZE.darkened(0.1))
 	var fm := face.material_override as StandardMaterial3D
-	fm.metallic = 0.8
-	fm.roughness = 0.35
+	fm.metallic = 0.7
+	fm.roughness = 0.4
+	fm.emission_enabled = true
+	fm.emission = BRONZE.darkened(0.55)
+	fm.emission_energy_multiplier = 0.5
 	for sx in [-1.2, 1.2]:
 		for sy in [-0.31, 0.31]:
 			RobotBuilder.add_cylinder(root, 0.018, 0.03, Vector3(sx, PLAQUE_Y + sy, 1.87), Vector3(PI / 2, 0, 0), BRONZE.lightened(0.2))
-	var pl := hub.add_sign("BRASS TUSK", Vector3(0, PLAQUE_Y + 0.27, 1.875), Color(0.25, 0.15, 0.06), 64, root)
+	# Polished raised letters with a dark engraved edge.
+	var letter := Color(1.0, 0.86, 0.56)
+	var edge := Color(0.16, 0.08, 0.02, 0.95)
+	var pl := hub.add_sign("BRASS TUSK", Vector3(0, PLAQUE_Y + 0.27, 1.875), letter, 64, root)
 	pl.pixel_size = 0.0022
-	pl.outline_size = 3
-	pl.outline_modulate = Color(1.0, 0.85, 0.55, 0.9)
-	var pl2 := hub.add_sign("ARENA CHAMPION OF THE SECOND ERA", Vector3(0, PLAQUE_Y + 0.185, 1.875), Color(0.25, 0.15, 0.06), 28, root)
+	pl.outline_size = 8
+	pl.outline_modulate = edge
+	var pl2 := hub.add_sign("ARENA CHAMPION OF THE SECOND ERA", Vector3(0, PLAQUE_Y + 0.185, 1.875), letter.darkened(0.08), 28, root)
 	pl2.pixel_size = 0.0018
-	pl2.outline_size = 2
-	pl2.outline_modulate = Color(1.0, 0.85, 0.55, 0.8)
-	plaque_lore = hub.add_sign(PLAQUE_LORE, Vector3(0, PLAQUE_Y - 0.06, 1.875), Color(0.22, 0.13, 0.05), 30, root)
+	pl2.outline_size = 6
+	pl2.outline_modulate = edge
+	plaque_lore = hub.add_sign(PLAQUE_LORE, Vector3(0, PLAQUE_Y - 0.06, 1.875), letter.darkened(0.12), 30, root)
 	plaque_lore.pixel_size = 0.00125
 	plaque_lore.width = 1900
 	plaque_lore.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	plaque_lore.outline_size = 2
-	plaque_lore.outline_modulate = Color(1.0, 0.82, 0.5, 0.75)
+	plaque_lore.outline_size = 6
+	plaque_lore.outline_modulate = edge
 	plaque_lore.line_spacing = 2
 	plaque_center = STATUE_POS + Vector3(0, PLAQUE_Y, 1.875)
 

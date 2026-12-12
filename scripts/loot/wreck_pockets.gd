@@ -15,7 +15,7 @@ static func fill(wreck: Robot, enemy_type: String, rng: RandomNumberGenerator = 
 	if r == null:
 		r = RandomNumberGenerator.new()
 		r.randomize()
-	var drops := Loot.roll(Loot.enemy_table(enemy_type, zone), r, map_id, zone)
+	var drops := Loot.roll(Loot.enemy_table(enemy_type, zone, map_id), r, map_id, zone)
 	var bag_drops: Array = []
 	var parent := wreck.get_parent()
 	var crate_n := 0

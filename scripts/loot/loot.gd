@@ -21,6 +21,7 @@ const MAX_TABLE_DEPTH := 4
 ## Set by the deployment before spawning, so wrecks and containers know
 ## which zone cap to use.
 static var current_map: String = "rustfield"
+static var _tier_up: float = 0.0  # set for the duration of one roll()
 static var current_zone: String = "outer"
 
 static var _data: Dictionary = {}
@@ -116,10 +117,38 @@ static func container_info(kind: String) -> Dictionary:
 	return section("containers").get(kind, {})
 
 
-static func enemy_table(enemy_type: String, zone: String = "") -> String:
+static func enemy_table(enemy_type: String, zone: String = "", map_id: String = "") -> String:
+	# A boss roster entry can name its loot table directly (b_*).
+	if section("tables").has(enemy_type):
+		return enemy_type
 	var z := zone if zone != "" else current_zone
-	var t: Dictionary = section("enemy_tables").get(z, section("enemy_tables").get("outer", {}))
+	var m := map_id if map_id != "" else current_map
+	var all := section("enemy_tables")
+	var t: Dictionary = all.get("%s:%s" % [m, z], all.get(z, all.get("outer", {})))
 	return String(t.get(enemy_type, t.get("_default", "e_light")))
+
+
+## Swaps a world-gen container kind for a variant (data/loot.json
+## container_variants), most specific key first: map:zone, map, zone, *.
+static func variant_kind(kind: String, map_id: String, zone: String, rng: RandomNumberGenerator) -> String:
+	var all := section("container_variants")
+	for key in ["%s:%s" % [map_id, zone], map_id, zone, "*"]:
+		var v: Dictionary = all.get(key, {})
+		if v.has(kind):
+			var pool: Array = []
+			var opts: Dictionary = v[kind]
+			for k in opts:
+				if container_info(String(k)).is_empty():
+					continue
+				pool.append([String(k), float(opts[k])])
+			return String(_weighted_pick(pool, rng)) if not pool.is_empty() else kind
+	return kind
+
+
+## Chance (0..1) that a rolled part comes one tier higher in this zone
+## (data/loot.json zones.<map>.<zone>.tier_up; still capped by max_tier).
+static func tier_up_chance(map_id: String, zone: String) -> float:
+	return float((section("zones").get(map_id, {}) as Dictionary).get(zone, {}).get("tier_up", 0.0))
 
 
 # ------------------------------------------------------------ part pools
@@ -179,7 +208,9 @@ static func roll(table_id: String, rng: RandomNumberGenerator, map_id: String = 
 	var z := zone if zone != "" else current_zone
 	var out: Array = []
 	var cap := cap_override if cap_override >= 0 else zone_cap(m, z)
+	_tier_up = tier_up_chance(m, z) if cap_override < 0 else 0.0
 	_roll_into(out, table_id, rng, cap, 0, true)
+	_tier_up = 0.0
 	return _merge(out)
 
 
@@ -211,7 +242,17 @@ static func _roll_into(out: Array, table_id: String, rng: RandomNumberGenerator,
 static func _apply_entry(out: Array, e: Dictionary, rng: RandomNumberGenerator, cap: int, depth: int) -> void:
 	match String(e.get("kind", "none")):
 		"part":
-			var tier := mini(int(e.get("tier", 1)), cap)
+			if e.has("id"):  # a named part (boss signature drops): ignores tier pools
+				var pid := String(e["id"])
+				if PartDB.parts.has(pid):
+					out.append({"kind": "part", "instance": make_instance(pid, rng, String(e.get("condition", "crate")))})
+				else:
+					_warn("unknown part '%s' in a loot table" % pid)
+				return
+			var tier := int(e.get("tier", 1))
+			if _tier_up > 0.0 and rng.randf() < _tier_up:
+				tier += 1
+			tier = mini(tier, cap)
 			var id := pick_part(tier, rng, String(e.get("slot", "")))
 			if id != "":
 				out.append({"kind": "part", "instance": make_instance(id, rng, String(e.get("condition", "container")))})

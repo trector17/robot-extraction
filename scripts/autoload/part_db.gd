@@ -29,7 +29,7 @@ const SLOT_LABELS := {
 ## Slots that may be left empty.
 const OPTIONAL_SLOTS: Array[String] = ["weapon_l", "weapon_r", "chip"]
 const PART_TYPES: Array[String] = ["chassis", "legs", "weapon", "core", "chip"]
-const TIER_NAMES: Array[String] = ["Junk", "Scrap", "Standard", "Refined", "Prototype", "Relic"]
+const TIER_NAMES: Array[String] = ["Junk", "Scrap", "Standard", "Refined", "Legendary", "Mystic"]
 
 var parts: Dictionary = {}
 var enemy_types: Dictionary = {}
@@ -131,6 +131,12 @@ func tier_name(id: String) -> String:
 
 func is_junk(id: String) -> bool:
 	return bool(get_part(id).get("junk", false))
+
+
+## Boss signature parts (boss_drop) only come from their boss: never sold
+## by vendors or handed to generated arena rivals.
+func is_boss_only(id: String) -> bool:
+	return get_part(id).has("boss_drop")
 
 
 func family_name(fam: String) -> String:

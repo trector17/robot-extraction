@@ -110,7 +110,7 @@ reinforcement waves, and AI sleep for robots far from the player.
 - `signal wave_spawned(index: int)`
 - `alive_enemies() -> int`, `alive_rivals() -> int`
 - `on_extract_called(point: ExtractPoint, caller: Robot)`
-- `reveal_player(seconds: float)` (gate scan)
+- `reveal_player(seconds: float)` (crate pings; gate scan only when `zones.red.one_way` is false)
 
 `class_name RivalRobot extends EnemyRobot` (scripts/deploy/rival_robot.gd):
 AI pilot that roams the Red Yard, strips wrecks, searches containers, calls

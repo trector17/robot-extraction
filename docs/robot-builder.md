@@ -51,7 +51,7 @@ Equip 3 parts of one family (chips count) to activate its bonus.
 
 ## 5. Catalog
 
-89 player parts: 39 weapons, 15 AI chips, 13 locomotion, 12 cores, 10 chassis, across tiers Junk to Relic. Weapons cover rifles, chainguns, shotguns, railguns, cannons, rocket and missile pods, flamers, plasma, tesla, lasers and beam cutters, plus blades, cleavers, saws, chainsaws, drills, hammers, maces, fists, piston rams, claws and shock prods. Each has its own placeholder model.
+89 player parts: 39 weapons, 15 AI chips, 13 locomotion, 12 cores, 10 chassis, across tiers Junk to Mystic. Weapons cover rifles, chainguns, shotguns, railguns, cannons, rocket and missile pods, flamers, plasma, tesla, lasers and beam cutters, plus blades, cleavers, saws, chainsaws, drills, hammers, maces, fists, piston rams, claws and shock prods. Each has its own placeholder model.
 
 Combat reads only `kind`, `dmg_type`, `damage`, `fire_rate`, `range`, `heat`, `spread`. Fields such as `special` (burn, splash, chain, pierce, emp), `splash_radius` and `chain` are written for the Mechanics thread to implement later.
 
@@ -62,7 +62,7 @@ Combat reads only `kind`, `dmg_type`, `damage`, `fire_rate`, `range`, `heat`, `s
 | Repair | `ceil((1 - condition) * (10 + 15 * effective tier))` Scrap to 100%. "Repair all equipped" button. |
 | Break down | `(4 + 6 * tier) * (0.4 + 0.6 * condition) * (1 + stars)` Scrap. Not for equipped or junk parts. |
 | Fuse | 3 copies of the same part at the same star level make one with +1 star (max 3), fully repaired. Keeps the best affixes. Costs `20 * (tier + 1) * (stars + 1)`. |
-| Refine | +1 refine level (max 2, never above Relic). Needs 50% condition. Costs `50 * (tier + refine + 1)`. |
+| Refine | +1 refine level (max 2, never above Mystic). Needs 50% condition. Costs `50 * (tier + refine + 1)`. |
 | Fabricate | Parts with `fab_cost`. Tier 1 needs no research; tier 2-3 recipes need a research project (`fab_research`). |
 | Research | 13 projects, 50-380 Scrap, in chains (e.g. Scrap Ballistics → Breaching Charges → Rocketry; Rail Theory needs Lens Grinding and Charged Particles). |
 

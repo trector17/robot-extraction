@@ -153,9 +153,11 @@ func module(name: String) -> Node3D:
 # ------------------------------------------------------------- building
 func _build_environment() -> void:
 	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.03, 0.04, 0.08)
 	PostFX.apply(env, "night_city")
+	# Night sky with stars, moon and city glow (also feeds reflections).
+	env.background_mode = Environment.BG_SKY
+	env.sky = NightSky.make()
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.35, 0.38, 0.55)
 	env.ambient_light_energy = 0.55
@@ -166,6 +168,7 @@ func _build_environment() -> void:
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.12, 0.1, 0.18)
 	env.fog_density = 0.008
+	env.fog_sky_affect = 0.25
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -178,10 +181,25 @@ func _build_environment() -> void:
 	add_child(moon)
 
 
+## Rain-slick street look: low roughness so the neon signs reflect (SSR on
+## high quality, sky reflections otherwise). Keeps the grime texture.
+func _glossy(mi: MeshInstance3D, roughness: float) -> void:
+	if mi == null:
+		return
+	var m := mi.material_override as StandardMaterial3D
+	if m:
+		m.roughness = roughness
+		m.metallic = 0.2
+		m.uv1_scale = Vector3.ONE * 0.08
+		m.normal_scale = 0.15
+
+
 func _build_ground() -> void:
 	# One big floor slab under the whole hub, plus edge walls so the pilot stays inside.
-	solid_box(self, Vector3(110, 0.4, 110), Vector3(0, -0.2, -12), Color(0.14, 0.14, 0.16))
-	RobotBuilder.add_box(self, Vector3(36, 0.02, 30), Vector3(0, 0.01, -7), Color(0.2, 0.19, 0.18))  # plaza paving
+	var slab := solid_box(self, Vector3(110, 0.4, 110), Vector3(0, -0.2, -12), Color(0.14, 0.14, 0.16))
+	_glossy(slab.get_child(1) as MeshInstance3D, 0.35)
+	var paving := RobotBuilder.add_box(self, Vector3(36, 0.02, 30), Vector3(0, 0.01, -7), Color(0.2, 0.19, 0.18))  # plaza paving
+	_glossy(paving, 0.16)
 	for w in [
 		[Vector3(110, 8, 1), Vector3(0, 4, -64)], [Vector3(110, 8, 1), Vector3(0, 4, 40)],
 		[Vector3(1, 8, 110), Vector3(-52, 4, -12)], [Vector3(1, 8, 110), Vector3(52, 4, -12)],
@@ -254,6 +272,7 @@ func _build_base() -> void:
 	display_root.position = Vector3(0, 0.3, 0)
 	stand.add_child(display_root)
 	RobotBuilder.build(display_root, GameState.loadout, "player")
+	RobotPaint.paint_pilot(display_root, GameState.loadout)
 	var spot := SpotLight3D.new()
 	spot.position = Vector3(0, 5.5, 2)
 	spot.rotation = Vector3(-1.2, 0, 0)

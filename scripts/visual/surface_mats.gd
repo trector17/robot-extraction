@@ -15,6 +15,8 @@ extends RefCounted
 ## per mesh (damage darkening, paint), so each caller gets its own.
 
 static var _cache := {}
+static var _world_mats: Array = []   # WeakRefs to world_vc materials (rain wetness)
+static var wetness: float = 0.0
 
 
 static func _noise_tex(key: String, build: Callable) -> Texture2D:
@@ -138,7 +140,34 @@ static func world_vc() -> StandardMaterial3D:
 	m.roughness = 0.9
 	m.metallic = 0.1
 	detail(m, 0.22, true, 0.45)
+	_world_mats = _world_mats.filter(func(w: WeakRef) -> bool: return w.get_ref() != null)
+	_world_mats.append(weakref(m))
+	_wet(m, wetness)
 	return m
+
+
+## Rain makes the map wet: darker albedo and a glossy, reflective surface
+## (with SSR on high quality the street picks up lights and sky). 0..1.
+static func set_wetness(w: float) -> void:
+	w = clampf(w, 0.0, 1.0)
+	if w < 0.01:
+		w = 0.0   # snap so a drying fade always ends fully dry
+	if absf(w - wetness) < 0.005 and (w != 0.0 or wetness == 0.0):
+		return
+	wetness = w
+	for ref in _world_mats:
+		var m: StandardMaterial3D = ref.get_ref()
+		if m:
+			_wet(m, w)
+
+
+static func _wet(m: StandardMaterial3D, w: float) -> void:
+	m.roughness = lerpf(0.9, 0.22, w)
+	m.metallic = lerpf(0.1, 0.25, w)
+	var k := lerpf(1.0, 0.68, w)
+	m.albedo_color = Color(k, k, k * 1.03)
+	# Roughness texture keeps puddle-like patches: rough areas stay drier.
+	m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
 
 
 static func ground(c: Color) -> StandardMaterial3D:

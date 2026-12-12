@@ -42,6 +42,8 @@ const C_WRECK := Color(1.0, 0.9, 0.25)
 const C_CONTAINER := Color(0.95, 0.95, 0.95)
 const C_SEARCHED := Color(0.5, 0.5, 0.5)
 const C_PICKUP := Color(0.3, 1.0, 1.0)
+const C_CRATE := Color(1.0, 0.65, 0.15)
+const CRATE_RANGE := 160.0  # locked crates broadcast a beacon (loot: crate pings)
 const C_PLAYER := Color(0.6, 1.0, 0.7)
 const C_EX_OPEN := Color(0.2, 1.0, 0.4)
 const C_EX_CALLING := Color(1.0, 0.65, 0.1)
@@ -49,6 +51,7 @@ const C_EX_IDLE := Color(0.55, 0.2, 0.18)
 
 var world: Node3D = null
 var map_id: String = ""
+var _one_way: bool = true
 var half_size: float = 240.0
 var full_open: bool = false
 
@@ -114,6 +117,7 @@ func bind(p_world: Node3D) -> void:
 			var c: Vector3 = b["center"]
 			half_size = maxf(half_size, maxf(absf(c.x), absf(c.z)) + 4.0)
 	var red := MapDB.zone(map_id, "red")
+	_one_way = bool(red.get("one_way", true))
 	var bounds: Dictionary = red.get("bounds", {})
 	if bounds.has("x") and bounds.has("z"):
 		var bx: Array = bounds["x"]
@@ -360,6 +364,10 @@ func _blips(full: bool) -> Array:
 		var p: Variant = _node_xz(n)
 		if p != null and pp.distance_to(p) <= CONTAINER_RANGE:
 			out.append({"pos": p, "kind": "container", "searched": bool(_prop(n, "is_searched", false))})
+	for n in _group("locked_crates"):
+		var p: Variant = _node_xz(n)
+		if p != null and not bool(_prop(n, "carried", false)) and (full or pp.distance_to(p) <= CRATE_RANGE):
+			out.append({"pos": p, "kind": "crate"})
 	for n in _group("wrecks"):
 		var p: Variant = _node_xz(n)
 		if p == null or n == me:
@@ -415,6 +423,10 @@ func _draw_blip(c: CanvasItem, at: Vector2, b: Dictionary, s: float) -> void:
 			c.draw_rect(Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), C_SEARCHED if b.get("searched", false) else C_CONTAINER)
 		"pickup":
 			c.draw_circle(at, 2.0 * s, C_PICKUP)
+		"crate":
+			var r := 3.4 * s
+			c.draw_rect(Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), Color(0, 0, 0, 0.7))
+			c.draw_rect(Rect2(at - Vector2(r, r) * 0.7, Vector2(r, r) * 1.4), C_CRATE)
 
 
 func _draw_extract(c: CanvasItem, at: Vector2, e: Dictionary, s: float) -> void:
@@ -637,7 +649,7 @@ func _draw_full(c: Control) -> void:
 	_text(c, Vector2(x + 22, y + 12), "Extract (open)", 13, Color(0.9, 0.95, 0.95))
 	y += 20.0
 	c.draw_line(Vector2(x, y + 7), Vector2(x + 16, y + 7), C_WALL, 3.0)
-	_text(c, Vector2(x + 22, y + 12), "Red Yard wall / gate", 13, Color(0.9, 0.95, 0.95))
+	_text(c, Vector2(x + 22, y + 12), "Red Yard wall / one-way gate" if _one_way else "Red Yard wall / gate", 13, Color(0.9, 0.95, 0.95))
 	y += 30.0
 
 	_text(c, Vector2(x, y + 12), "EXTRACTS", 15, C_CYAN)

@@ -526,6 +526,17 @@ func _nearest_in_group(group: String, max_dist: float) -> Node3D:
 	return best
 
 
+## True when Interact already has a target here (pickup, wreck to strip,
+## container or crate). World objects that also listen for Interact (Red Yard
+## gates) yield to these so one press only ever drives one thing.
+func has_interact_target() -> bool:
+	if _nearest_in_group("pickups", PICKUP_RANGE) != null:
+		return true
+	if _nearest_wreck_with_salvage() != null:
+		return true
+	return loot_interact != null and loot_interact.has_target()
+
+
 func _handle_interact(delta: float) -> void:
 	prompt_text = ""
 	# Auto-collect loose scrap from any nearby wreck.

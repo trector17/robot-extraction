@@ -8,8 +8,10 @@ extends Node3D
 ##   EnemyDirector rogue bot rosters, the boss, alert waves, AI rival pilots
 ##   Minimap       corner scanner + full map on M
 ## Zone rules (data/maps.json):
-##   - Crossing a gate out of the Red Yard triggers a gate scan that reveals
-##     the player to the Red Yard for gate_scan_seconds.
+##   - Red Yard gates are one way (zones.red.one_way, default true): hold
+##     Interact at a gate to unseal it, and it seals behind you. Once inside,
+##     you extract from the Red Yard. With one_way false, leaving through a
+##     gate triggers a gate scan instead (the old rule).
 ##   - Red Yard extracts must be called in: a flare everyone sees, opens
 ##     after call_seconds, stays open open_seconds.
 ##   - Death follows the zone's death rule. In the Red Yard you lose
@@ -47,16 +49,26 @@ var banner_timer: float = 0.0
 var _roof_timer: float = 0.0
 var _hidden_roof: Node3D = null
 var _gate_scan_seconds: float = 30.0
+## One-way Red Yard (Tyler, 2026-12-12): once in, extract from the Red Yard.
+var one_way_red: bool = true
+var red_gates: Array[RedGate] = []
+var committed_red: bool = false    # player has entered the Red Yard this run
+var _gate_warned: bool = false
+var _gate_warn_cooldown: float = 0.0
+var _gate_hold_armed: bool = false   # Interact was freshly pressed at the gate
+var crate_pings: int = 0          # Red Yard crate pings this run
+var spare_tags_used: int = 0      # spare Recall Tags spent on the last death
 
 
 func _ready() -> void:
 	add_to_group("yard")
 	rng.randomize()
-	var requested: Variant = GameState.get("deploy_map")
-	map_id = String(requested) if requested is String and String(requested) != "" else MapDB.default_map()
+	var requested: Variant = GameState.call("current_deploy_map") if GameState.has_method("current_deploy_map") else GameState.get("deploy_map")
+	map_id = String(requested) if requested is String and String(requested) != "" and not MapDB.get_map(String(requested)).is_empty() else MapDB.default_map()
 	junk_run = GameState.deploying_junk
 	hold_seconds = MapDB.extract_hold_seconds() * Perks.mult("extract_time")  # progression: Extract Protocol
 	_gate_scan_seconds = float(MapDB.zone(map_id, "red").get("gate_scan_seconds", 30)) * Perks.mult("gate_scan")  # progression: Ghost Protocol
+	one_way_red = bool(MapDB.zone(map_id, "red").get("one_way", true))
 	var cfg := MapDB.get_map(map_id)
 
 	weather = Weather.new()
@@ -70,10 +82,19 @@ func _ready() -> void:
 	var keep_clear: Array = [{"pos": spawn, "radius": 18.0}]
 	for e in MapDB.extracts(map_id):
 		keep_clear.append({"pos": MapDB.v3(e["pos"]), "radius": MapDB.extract_radius() + 8.0})
+	for zid in cfg.get("zones", {}):  # fixed roster spots (bosses) get open ground
+		for entry in (cfg["zones"][zid] as Dictionary).get("roster", []):
+			if entry.get("at") is Array:
+				keep_clear.append({"pos": MapDB.v3(entry["at"]), "radius": 9.0})
 	world_info = WorldGen.build(self, map_id, rng, keep_clear)
 
 	_build_extracts()
+	_build_red_gates()
 	_spawn_player(spawn)
+	if one_way_red and not red_gates.is_empty():
+		player.collision_mask |= RedGate.SEAL_LAYER
+		for g in red_gates:
+			g.blocker = player
 	_spawn_companion()
 	_spawn_loot()
 
@@ -107,7 +128,10 @@ func _ready() -> void:
 	_apply_cooling()
 	log_msg("Link established. %s, %s." % [MapDB.zone(map_id, "outer").get("name", "Outer Yard"), cfg.get("name", map_id)])
 	log_msg("Weather: %s. %s" % [weather.display_name, weather.description])
-	log_msg("Red Yard to the north: rival pilots, elite bots, better loot. Press M for the map.")
+	if one_way_red and not red_gates.is_empty():
+		log_msg("Red Yard to the north: rival pilots, elite bots, better loot. Its gates are ONE WAY: once in, you extract from inside. Press M for the map.")
+	else:
+		log_msg("Red Yard to the north: rival pilots, elite bots, better loot. Press M for the map.")
 	if junk_run:
 		log_msg("Junkyard bot deployed. Nothing to lose but the haul.")
 	RunTracker.attach(self)  # progression: XP and challenge tracking
@@ -123,7 +147,9 @@ func _process(delta: float) -> void:
 			hud.center_text = ""
 	if revealed_timer > 0.0:
 		revealed_timer -= delta
+	_update_gates(delta)
 	_update_zone()
+	_update_crate_ping(delta)
 	_update_extracts(delta)
 	_roof_timer -= delta
 	if _roof_timer <= 0.0:
@@ -145,14 +171,85 @@ func _update_zone() -> void:
 	player_zone = z
 	zone_changed.emit(player, from, z)
 	if z == "red":
-		_banner("ENTERING RED YARD\nRival pilots hostile · equipped parts at risk", 3.5)
-		log_msg("Red Yard: extracts must be called in. Death costs your equipped parts (Recall Tag keeps your best one).")
-	elif from == "red":
+		if one_way_red and not red_gates.is_empty():
+			committed_red = true
+			for g in red_gates:
+				g.seal()
+			_banner("RED YARD · NO WAY BACK\nCall in a lift to extract", 4.0)
+			log_msg("The gate sealed behind you. The only way out is a Red Yard lift: stand on one to call it in.")
+			log_msg("Death here costs your equipped parts (Recall Tag keeps your best one).")
+		else:
+			_banner("ENTERING RED YARD\nRival pilots hostile · equipped parts at risk", 3.5)
+			log_msg("Red Yard: extracts must be called in. Death costs your equipped parts (Recall Tag keeps your best one).")
+	elif from == "red" and not one_way_red:
 		revealed_timer = _gate_scan_seconds
 		_banner("GATE SCAN\nPosition revealed for %ds" % int(_gate_scan_seconds), 3.0)
 		log_msg("Gate scan! The Red Yard knows where you are for %d seconds." % int(_gate_scan_seconds))
 		if director:
 			director.reveal_player(_gate_scan_seconds)
+
+
+## One-way gates: hold Interact at a gate (Outer Yard side) to unseal it.
+## One press, one target: the gate stands aside while a pickup, wreck,
+## container or crate is in reach, and only counts a hold that started with a
+## fresh press at the gate (so holding E on a search never rolls into it).
+## Menus (inventory, pause) block it through input_active().
+func _update_gates(delta: float) -> void:
+	if red_gates.is_empty():
+		return
+	_gate_warn_cooldown = maxf(0.0, _gate_warn_cooldown - delta)
+	var near: RedGate = null
+	for g in red_gates:
+		g.tick(delta)
+		if player_zone == "outer" and g.in_approach(player.global_position):
+			near = g
+	if near == null:
+		for g in red_gates:
+			g.hold_progress = 0.0
+		_gate_hold_armed = false
+		_gate_warned = false
+		return
+	if not _gate_warned and _gate_warn_cooldown <= 0.0 \
+			and _banner("POINT OF NO RETURN\nPast this gate you can only extract from the Red Yard", 4.0):
+		_gate_warned = true
+		_gate_warn_cooldown = 20.0
+		log_msg("Red Yard gate: one way in. Lifts inside must be called in (60 s) and every pilot sees the flare.")
+	if near.is_open:
+		_gate_hold_armed = false
+		if player.prompt_text == "":
+			player.prompt_text = "Gate OPEN %ds · drive through (no way back)" % ceili(near.open_timer)
+		return
+	var busy := player.has_interact_target() or not player.input_active() or not player.can_act()
+	if busy:
+		near.hold_progress = 0.0
+		_gate_hold_armed = false
+		return
+	if Input.is_action_just_pressed("interact"):
+		_gate_hold_armed = true
+	if _gate_hold_armed and Input.is_action_pressed("interact"):
+		near.hold_progress += delta
+		player.prompt_text = "Unsealing gate... %d%%  (one way: no return to the Outer Yard)" % int(near.hold_progress / near.hold_seconds * 100.0)
+		if near.hold_progress >= near.hold_seconds:
+			near.unseal()
+			_gate_hold_armed = false
+			log_msg("Gate unsealed for %ds. Once you're through it seals behind you." % int(near.open_seconds))
+	else:
+		_gate_hold_armed = false
+		near.hold_progress = 0.0
+		player.prompt_text = "Hold [E] to unseal the Red Yard gate · ONE WAY: you must extract inside"
+
+
+func _build_red_gates() -> void:
+	var red := MapDB.zone(map_id, "red")
+	if not one_way_red or red.is_empty() or not red.has("bounds"):
+		return
+	var wall_z := float((red["bounds"]["z"] as Array)[1])
+	var width := float(red.get("gate_width", 10))
+	for g in red.get("gates", []):
+		var gate := RedGate.new()
+		gate.setup(float(g[0]), wall_z, width, float(red.get("gate_unlock_hold", 1.5)), float(red.get("gate_open_seconds", 8)))
+		add_child(gate)
+		red_gates.append(gate)
 
 
 func _update_extracts(delta: float) -> void:
@@ -199,10 +296,12 @@ func _update_roofs() -> void:
 func _objective_text() -> String:
 	var lines: Array[String] = []
 	var zname := String(MapDB.zone(map_id, player_zone).get("name", player_zone))
+	if committed_red and player_zone == "red":
+		zname += " · NO WAY BACK"
 	var zline := "%s · %s %02d:%02d" % [zname.to_upper(), weather.display_name, int(weather.hour), int(fmod(weather.hour, 1.0) * 60.0)]
 	lines.append(zline)
 	if revealed_timer > 0.0:
-		lines.append("REVEALED BY GATE SCAN: %ds" % ceili(revealed_timer))
+		lines.append("POSITION REVEALED: %ds" % ceili(revealed_timer))
 	if director:
 		lines.append("Alert %d%% · Rogue bots %d · Rivals %d" % [int(director.alert_percent()), director.alive_enemies(), director.alive_rivals()])
 	if events:  # events: active raid events
@@ -221,11 +320,14 @@ func _objective_text() -> String:
 	return "\n".join(lines)
 
 
-func _banner(text: String, seconds: float) -> void:
+## Returns false when the banner could not be shown (no HUD yet, or the
+## extract countdown owns the centre of the screen).
+func _banner(text: String, seconds: float) -> bool:
 	if hud == null or extract_timer > 0.0:
-		return
+		return false
 	hud.center_text = text
 	banner_timer = seconds
+	return true
 
 
 # ------------------------------------------------------------ run outcome
@@ -242,7 +344,7 @@ func end_run(extracted: bool) -> void:
 	var zname := String(MapDB.zone(map_id, zone).get("name", zone))
 	var lost: Array = []
 	if not extracted and not junk_run:
-		lost = MapDB.equipped_losses(MapDB.death_rules(map_id, zone), player.loadout)
+		lost = _death_losses(zone)
 	if extracted:
 		hud.center_text = "EXTRACTED\n%d parts and %d Scrap banked" % [parts.size(), scrap]
 	else:
@@ -252,12 +354,25 @@ func end_run(extracted: bool) -> void:
 		hud.center_text = "LINK SEVERED\nHaul lost: %d parts, %d Scrap%s" % [parts.size(), scrap, extra]
 		hud.force_static = 0.85
 	CargoOps.on_run_end(player, extracted)  # bag attachments banked; unsecured mods lost on a sever
+	if extracted:
+		_record_extract_stats(zone)
 	LootInteract.on_run_end(player, extracted)  # carried crate: banked to the Vault or dropped
 	GameState.finish_run(extracted, LootInteract.haul_for_finish(player), scrap, junk_run, lost, zname)
 	if events:  # events: bounty payout + "Events" line on the LAST RUN report
 		events.on_run_end(extracted)
 	get_tree().create_timer(END_DELAY).timeout.connect(func() -> void:
 		GameState.request_scene("garage"))
+
+
+## Contract counters (HubState.stats) for a successful extraction.
+func _record_extract_stats(zone: String) -> void:
+	var hs := get_node_or_null("/root/HubState")
+	if hs == null:
+		return
+	hs.call("bump_stat", "extracts_" + map_id)
+	if zone == "red":
+		hs.call("bump_stat", "red_extracts")
+	# crates_hauled is bumped by LootVault.bank_run, only for crates that fit the vault.
 
 
 func _on_player_died(_r: Robot) -> void:
@@ -372,7 +487,10 @@ func _spawn_loot() -> void:
 			break
 		if bool(s.get("indoor", false)) and rng.randf() > 0.7:
 			continue
-		var node: Node3D = lc.call("create", String(s["kind"]), map_id, String(s["zone"]), rng.randi())
+		var kind := String(s["kind"])
+		if ResourceLoader.exists(LOOT_PATH):  # loot: map/zone container variants
+			kind = String(load(LOOT_PATH).call("variant_kind", kind, map_id, String(s["zone"]), rng))
+		var node: Node3D = lc.call("create", kind, map_id, String(s["zone"]), rng.randi())
 		if node == null:
 			continue
 		add_child(node)
@@ -382,11 +500,82 @@ func _spawn_loot() -> void:
 	if ResourceLoader.exists(LOCKED_CRATE_PATH):
 		var crate_script: Script = load(LOCKED_CRATE_PATH)
 		for c in world_info.get("crate_spots", []):
-			var tier := 2 if String(c.get("zone", "")) == "red" and rng.randf() < 0.35 else 1
+			var ccfg: Dictionary = MapDB.zone(map_id, String(c.get("zone", "outer"))).get("crate_tiers", {"1": 65, "2": 35} if String(c.get("zone", "")) == "red" else {"1": 100})
+			var tier := _pick_crate_tier(ccfg)
 			var crate: Node3D = crate_script.call("create", tier)
 			if crate:
 				add_child(crate)
 				crate.global_position = c["pos"]
+
+
+func _pick_crate_tier(weights: Dictionary) -> int:
+	var total := 0.0
+	for k in weights:
+		total += float(weights[k])
+	var r := rng.randf() * total
+	for k in weights:
+		r -= float(weights[k])
+		if r <= 0.0:
+			return clampi(int(k), 1, 4)
+	return 1
+
+
+# ----------------------------------------------------- Red Yard crate pings
+## A locked crate carried inside the Red Yard broadcasts a location ping
+## every crate_ping_seconds (data/maps.json, per zone): rivals and Red Yard
+## bots learn where the carrier is for crate_ping_reveal seconds.
+var _crate_ping_timer: float = -1.0
+
+
+func _update_crate_ping(delta: float) -> void:
+	var zcfg := MapDB.zone(map_id, player_zone)
+	var interval := float(zcfg.get("crate_ping_seconds", 0.0))
+	var carrying: Variant = player.get("carried_crate")
+	if interval <= 0.0 or carrying == null or not is_instance_valid(carrying):
+		_crate_ping_timer = -1.0
+		return
+	if _crate_ping_timer < 0.0:
+		_crate_ping_timer = minf(interval, 10.0)  # first ping comes quickly
+		log_msg("This crate broadcasts a locator ping every %ds in the %s. Move fast." % [int(interval), String(zcfg.get("name", "Red Yard"))])
+	_crate_ping_timer -= delta
+	if _crate_ping_timer <= 0.0:
+		_crate_ping_timer = interval
+		crate_ping()
+
+
+func crate_ping() -> void:
+	var reveal := float(MapDB.zone(map_id, player_zone).get("crate_ping_reveal", 6.0))
+	crate_pings += 1
+	revealed_timer = maxf(revealed_timer, reveal)
+	_banner("CRATE PING\nPosition revealed for %ds" % int(reveal), 2.0)
+	if director:
+		director.reveal_player(reveal)
+
+
+# --------------------------------------------------------- Recall Tag items
+const MAX_SPARE_RECALL_TAGS := 2
+
+
+## Equipped parts lost to the zone's death rule. Spare Recall Tags
+## (LootVault item "recall_tag") add up to MAX_SPARE_RECALL_TAGS extra
+## protected parts on top of the zone's free tags; only the spares that
+## actually saved a part are used up.
+func _death_losses(zone: String) -> Array:
+	var rules: Dictionary = MapDB.death_rules(map_id, zone).duplicate()
+	if not bool(rules.get("lose_equipped", false)):
+		return []
+	var lv := get_node_or_null("/root/LootVault")
+	var spare := mini(int(lv.call("item_count", "recall_tag")), MAX_SPARE_RECALL_TAGS) if lv else 0
+	var base := int(rules.get("recall_tags", 0))
+	rules["recall_tags"] = base + spare
+	var lost := MapDB.equipped_losses(rules, player.loadout)
+	var at_risk := MapDB.equipped_losses({"lose_equipped": true, "recall_tags": 0}, player.loadout).size()
+	var used := clampi(at_risk - lost.size() - base, 0, spare)
+	if used > 0 and lv:
+		lv.call("add_item", "recall_tag", -used)
+		spare_tags_used = used
+		log_msg("%d spare Recall Tag%s kept extra parts linked." % [used, "" if used == 1 else "s"])
+	return lost
 
 
 # ----------------------------------------------------------------- weather

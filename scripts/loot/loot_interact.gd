@@ -94,6 +94,12 @@ func _handle_crate(delta: float, crate: LockedCrate) -> void:
 		player.prompt_text = "Hold [E] to lift %s (tier %d, slows you)" % [crate.display_name, crate.tier]
 
 
+## True when a container or crate is in reach, so other Interact users
+## (the Red Yard gate) stand aside: one press, one target.
+func has_target() -> bool:
+	return _nearest_target() != null
+
+
 func _reset() -> void:
 	progress = 0.0
 	_target = null
@@ -132,9 +138,13 @@ func _nearest_target() -> Node3D:
 ## Searches (or empties) a container right now and gives its drops to the
 ## player. Leftovers stay in the container.
 func take_from(c: LootContainer) -> void:
-	if not c.is_searched:
+	var first := not c.is_searched
+	if first:
 		RunTracker.notify(player, "search", c.kind)  # progression: search counter
 	var drops := c.complete_search()
+	var hs := get_node_or_null("/root/HubState")
+	if hs and first:  # re-taking leftovers is not another search
+		hs.call("bump_stat", "containers_searched")
 	if drops.is_empty():
 		player._log("%s: nothing useful inside." % c.display_name)
 	var left := give_drops(player, drops, c)

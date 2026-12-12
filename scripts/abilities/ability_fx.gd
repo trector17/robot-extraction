@@ -261,17 +261,43 @@ static func pulse(r: Robot, radius: float, hits: Array) -> void:
 		return
 	var c := _col("shock_pulse")
 	var pos := r.global_position
-	GadgetFx.ring(parent, pos, c.lerp(Color.WHITE, 0.4), radius, 0.4, 0.08)
-	GadgetFx.ring(parent, pos + Vector3(0, 0.3, 0), c, radius * 0.8, 0.65, 0.18)
-	GadgetFx.dome(parent, pos + Vector3(0, 0.6, 0), Color(c.r, c.g, c.b, 0.55), radius * 0.75, 0.4, 3.0)
-	GadgetFx.flash(parent, pos + Vector3(0, 1.5, 0), c, 7.0, radius * 1.8, 0.4)
-	VfxKit.flash_quad(parent, r.chest_point(), c.lerp(Color.WHITE, 0.5), 4.0, 0.3)
-	VfxKit.puffs(parent, pos + Vector3(0, 0.3, 0), 18, 1.2, VfxKit.dust_ramp(Color(0.62, 0.58, 0.5)), radius * 0.9, 1.4, 0.2)
+	GadgetFx.ring(parent, pos, c.lerp(Color.WHITE, 0.5), radius, 0.4, 0.06)
+	GadgetFx.ring(parent, pos + Vector3(0, 0.25, 0), c, radius * 0.8, 0.6, 0.14)
+	shock_wall(parent, pos, c, radius, 0.45)
+	GadgetFx.flash(parent, pos + Vector3(0, 1.5, 0), c, 4.0, radius * 1.4, 0.35)
+	VfxKit.flash_quad(parent, r.chest_point(), c.lerp(Color.WHITE, 0.5), 3.0, 0.25)
+	VfxKit.puffs(parent, pos + Vector3(0, 0.2, 0), 10, 0.9, VfxKit.dust_ramp(Color(0.62, 0.58, 0.5)), radius * 0.6, 0.9, 0.1)
 	for t in hits:
 		var tr := t as Robot
 		if tr and is_instance_valid(tr):
-			GadgetFx.bolt(parent, r.chest_point(), tr.chest_point(), c.lerp(Color.WHITE, 0.3), 0.3, 0.5, 0.06)
+			GadgetFx.bolt(parent, r.chest_point(), tr.chest_point(), c.lerp(Color.WHITE, 0.3), 0.35, 0.5, 0.07)
 			GadgetFx.stun_crackle(tr, tr.chest_height, 0.6)
+			VfxKit.flash_quad(parent, tr.chest_point(), c.lerp(Color.WHITE, 0.4), 1.8, 0.3)
+
+
+## Open translucent cylinder that races outward: reads as a shock front
+## even when the camera is inside the blast.
+static func shock_wall(parent: Node, pos: Vector3, c: Color, radius: float, secs: float) -> void:
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 1.0
+	cm.bottom_radius = 1.0
+	cm.height = 1.4
+	cm.cap_top = false
+	cm.cap_bottom = false
+	cm.radial_segments = 48
+	mi.mesh = cm
+	var m := GadgetFx.glow_mat(Color(c.r, c.g, c.b, 0.55), 3.0)
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	mi.global_position = pos + Vector3(0, 0.7, 0)
+	mi.scale = Vector3(0.5, 1.0, 0.5)
+	var tw := mi.create_tween().set_parallel(true)
+	tw.tween_property(mi, "scale", Vector3(radius, 0.35, radius), secs).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(m, "albedo_color:a", 0.0, secs).set_ease(Tween.EASE_IN)
+	tw.chain().tween_callback(mi.queue_free)
 
 
 # ============================================================= echo ping
@@ -327,8 +353,8 @@ static func ping(r: Robot, found: Array, secs: float) -> void:
 	# Beacon pillar.
 	var pillar := MeshInstance3D.new()
 	var cm := CylinderMesh.new()
-	cm.top_radius = 0.12
-	cm.bottom_radius = 0.35
+	cm.top_radius = 0.06
+	cm.bottom_radius = 0.22
 	cm.height = 14.0
 	pillar.mesh = cm
 	var pm := GadgetFx.glow_mat(Color(c.r, c.g, c.b, 0.6), 4.0)
@@ -338,7 +364,7 @@ static func ping(r: Robot, found: Array, secs: float) -> void:
 	parent.add_child(pillar)
 	pillar.global_position = pos + Vector3(0, 7.0, 0)
 	var tw := pillar.create_tween()
-	tw.tween_property(pm, "albedo_color:a", 0.0, 1.0).set_ease(Tween.EASE_IN)
+	tw.tween_property(pm, "albedo_color:a", 0.0, 0.7).set_ease(Tween.EASE_IN)
 	tw.tween_callback(pillar.queue_free)
 	for t in found:
 		var tr := t as Robot
@@ -362,7 +388,7 @@ static func _marker(t: Robot, viewer: Node3D, secs: float) -> void:
 	m.position = Vector3(0, t.chest_height + 2.1, 0)
 	var icon := MeshInstance3D.new()
 	var q := QuadMesh.new()
-	q.size = Vector2(0.045, 0.045)
+	q.size = Vector2(0.065, 0.065)
 	icon.mesh = q
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -381,7 +407,7 @@ static func _marker(t: Robot, viewer: Node3D, secs: float) -> void:
 	lb.no_depth_test = true
 	lb.fixed_size = true
 	lb.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lb.pixel_size = 0.0005
+	lb.pixel_size = 0.0006
 	lb.font_size = 36
 	lb.outline_size = 10
 	lb.modulate = c.lerp(Color.WHITE, 0.4)
@@ -561,6 +587,10 @@ static func purge(r: Robot, from: Vector3, fwd: Vector3, reach: float, cone: flo
 	p.look_at(from + fwd, Vector3.UP if absf(fwd.y) < 0.95 else Vector3.RIGHT)
 	p.emitting = true
 	GadgetFx.free_after(p, p.lifetime + 0.4)
+	_flame_cone(parent, from, fwd, reach, cone, c)
+	for k in 3:
+		var at := from + fwd * reach * (0.3 + 0.28 * k)
+		VfxKit.puffs(parent, at, 8, 0.6 + 0.15 * k, VfxKit.fire_ramp(), 2.0 + k, 1.2 + 0.7 * k, 1.5, true)
 	VfxKit.puffs(parent, from + fwd * reach * 0.6, 14, 2.2, VfxKit.smoke_ramp(0.2, 0.5), 2.5, 2.0, 1.2)
 	VfxKit.flash_quad(parent, from, c.lerp(Color.WHITE, 0.4), 3.5, 0.3)
 	GadgetFx.flash(parent, from + fwd * 2.0, c, 8.0, reach * 1.6, 0.5)
@@ -569,3 +599,39 @@ static func purge(r: Robot, from: Vector3, fwd: Vector3, reach: float, cone: flo
 	var flat := Vector3(fwd.x, 0, fwd.z).normalized()
 	for k in 2:
 		VfxKit.scorch_mark(parent, r.global_position + flat * (reach * (0.45 + 0.35 * k)), 1.4 + k * 0.6, 12.0)
+
+
+## Translucent fire cone (tip at the grille, mouth at `reach`) that flares
+## and fades.
+static func _flame_cone(parent: Node, from: Vector3, fwd: Vector3, reach: float, cone: float, c: Color) -> void:
+	for layer in 2:
+		var mi := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		var mouth := reach * tan(deg_to_rad(cone * 0.5)) * (1.0 if layer == 0 else 0.55)
+		cm.top_radius = 0.15
+		cm.bottom_radius = mouth
+		cm.height = reach * (1.0 if layer == 0 else 0.8)
+		cm.cap_top = false
+		cm.cap_bottom = false
+		cm.radial_segments = 32
+		mi.mesh = cm
+		var col := c if layer == 0 else Color(1.0, 0.85, 0.4)
+		var m := GadgetFx.glow_mat(Color(col.r, col.g, col.b, 0.4 if layer == 0 else 0.55), 4.0)
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(mi)
+		# Cylinder axis is +Y (top = tip): point +Y back at the grille.
+		var y := -fwd.normalized()
+		var x := y.cross(Vector3.UP)
+		if x.length() < 0.01:
+			x = Vector3.RIGHT
+		x = x.normalized()
+		var z := x.cross(y).normalized()
+		mi.global_transform = Transform3D(Basis(x, y, z), from + fwd * cm.height * 0.5)
+		var full := mi.scale
+		mi.scale = Vector3(0.3, 0.3, 0.3)
+		var tw := mi.create_tween()
+		tw.tween_property(mi, "scale", full, 0.1).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(m, "albedo_color:a", 0.0, 0.55).set_ease(Tween.EASE_IN).set_delay(0.08)
+		tw.tween_callback(mi.queue_free)

@@ -251,6 +251,10 @@ static func magnet_tick(a: CoreAbility, delta: float) -> void:
 	if a._magnet_t > 0.0:
 		return
 	a._magnet_t = 0.25
+	for n in r.get_tree().get_nodes_in_group("pickups"):
+		var p := n as Node3D
+		if p != null and a.pulled.has(p.get_instance_id()) and p.global_position.distance_to(c) > PICKUP_STOP + 0.6 and p.global_position.distance_to(c) < radius:
+			AbilityFx.tether(r, p)
 	var pr := r as PlayerRobot
 	if pr == null:
 		return
@@ -278,7 +282,7 @@ static func purge(a: CoreAbility) -> bool:
 	var fwd := -r.global_transform.basis.z
 	if r is PlayerRobot and (r as PlayerRobot).pilot_cam != null:
 		fwd = -(r as PlayerRobot).pilot_cam.aim_transform.basis.z
-	fwd.y = clampf(fwd.y, -0.3, 0.3)
+	fwd.y = clampf(fwd.y, -0.06, 0.15)  # keep the jet roughly level (drone view aims down)
 	fwd = fwd.normalized()
 	var reach := _p(a, "heat_purge", "range", 9.0)
 	var cone := _p(a, "heat_purge", "cone_deg", 55.0)

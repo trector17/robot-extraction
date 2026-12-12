@@ -135,6 +135,7 @@ static func build_text(uid: String, compare_slot: String) -> String:
 		lines.append_array(mod_lines(pm if pm is Dictionary else {}, cm))
 	if base.has("behaviour"):
 		lines.append("Behaviour  %s" % String(base["behaviour"]).capitalize())
+	if ptype == "core": lines.append(AbilityDB.tooltip_line(id, inst))  # abilities: the core's Overdrive ability (refine raises power)
 	var affixes: Array = inst.get("affixes", [])
 	for a in affixes:
 		if a is Dictionary:

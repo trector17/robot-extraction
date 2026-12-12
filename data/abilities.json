@@ -1,0 +1,139 @@
+{
+  "_readme": "Core abilities (Overdrive). Every core part grants one active ability, used with C (keyboard) or the View/Back button (gamepad). How a core finds its ability: cores[id] first, then families[family], then risk[risk], then by_tier[tier], then default. tier_power scales each ability's 'scaled' params (value * power) and 'scaled_bonus' params (1 + (value - 1) * power) by the core's tier, so junk cores get a weaker version. cooldown and duration are seconds; heat is added when the ability fires (it won't fire if that would overheat you). ai: which rogue bots and rival pilots use abilities, and when. See docs/abilities.md.",
+  "default": "bulwark",
+  "tier_power": [0.6, 0.8, 0.95, 1.05, 1.15, 1.3],
+  "cores": {
+    "junk_cell": "magnet_lure",
+    "battery_core": "bulwark",
+    "reactor_core": "echo_ping",
+    "overclock_core": "overclock",
+    "dynamo_cell": "shock_pulse",
+    "scrapheap_generator": "magnet_lure",
+    "furnace_heart": "heat_purge",
+    "ion_lattice": "phase_step",
+    "glacier_core": "bulwark",
+    "redline_core": "overclock",
+    "stormheart": "shock_pulse",
+    "sunken_star": "mend_field",
+    "comp_micro_cell": "mend_field"
+  },
+  "families": {
+    "ion": "phase_step",
+    "tesla": "shock_pulse",
+    "thermal": "heat_purge",
+    "scavenger": "magnet_lure",
+    "hydraulic": "bulwark",
+    "optics": "echo_ping"
+  },
+  "risk": {
+    "volatile": "overclock"
+  },
+  "by_tier": ["magnet_lure", "bulwark", "echo_ping", "phase_step", "shock_pulse", "mend_field"],
+  "abilities": {
+    "bulwark": {
+      "name": "Bulwark",
+      "short": "Shield dome",
+      "desc": "Throws a hex-lattice dome over your front that soaks up incoming hits until it breaks or fades.",
+      "color": [0.35, 0.8, 1.0],
+      "cooldown": 22.0,
+      "duration": 5.0,
+      "heat": 12.0,
+      "params": {"absorb": 140.0, "radius": 2.3, "arc_deg": 220.0},
+      "scaled": ["absorb"]
+    },
+    "overclock": {
+      "name": "Overclock",
+      "short": "Fire rate + speed",
+      "desc": "Pushes the core past spec: weapons cycle faster and the frame moves quicker, but every bit of heat counts double.",
+      "color": [1.0, 0.35, 0.75],
+      "cooldown": 28.0,
+      "duration": 6.0,
+      "heat": 0.0,
+      "params": {"fire_rate": 1.5, "speed": 1.3, "heat_mult": 2.0},
+      "scaled_bonus": ["fire_rate", "speed"]
+    },
+    "phase_step": {
+      "name": "Phase Step",
+      "short": "Blink",
+      "desc": "Folds the frame through a short gap in space toward where you're moving. Walls stop the jump short.",
+      "color": [0.55, 0.6, 1.0],
+      "cooldown": 9.0,
+      "duration": 0.0,
+      "heat": 14.0,
+      "params": {"range": 11.0, "min_range": 1.5},
+      "scaled": ["range"]
+    },
+    "shock_pulse": {
+      "name": "Shock Pulse",
+      "short": "Knockback ring",
+      "desc": "Dumps stored charge in a ring that shoves nearby robots away and staggers them. Walls shield them.",
+      "color": [0.7, 0.75, 1.0],
+      "cooldown": 16.0,
+      "duration": 0.0,
+      "heat": 18.0,
+      "params": {"radius": 9.0, "impulse": 26.0, "stagger": 0.6, "damage": 10.0},
+      "scaled": ["impulse", "damage"]
+    },
+    "echo_ping": {
+      "name": "Echo Ping",
+      "short": "Reveal bots",
+      "desc": "A loud scanner shout. Every bot within range shows through walls and on the minimap for a while, but they all hear it.",
+      "color": [0.3, 1.0, 0.85],
+      "cooldown": 30.0,
+      "duration": 8.0,
+      "heat": 8.0,
+      "params": {"radius": 80.0, "alert_seconds": 10.0, "alert": 6.0},
+      "scaled": ["radius"]
+    },
+    "mend_field": {
+      "name": "Mend Field",
+      "short": "Area repair",
+      "desc": "Drops a ring of repair motes. Your parts, and your companion bot's, knit back together while you stay inside.",
+      "color": [0.4, 1.0, 0.5],
+      "cooldown": 34.0,
+      "duration": 6.0,
+      "heat": 10.0,
+      "params": {"radius": 6.0, "heal_per_sec": 16.0},
+      "scaled": ["heal_per_sec"]
+    },
+    "magnet_lure": {
+      "name": "Scrap Magnet",
+      "short": "Pull loot",
+      "desc": "Flips the core into a crude electromagnet. Loose parts slide toward you and nearby wrecks shed their scrap.",
+      "color": [1.0, 0.75, 0.25],
+      "cooldown": 18.0,
+      "duration": 3.0,
+      "heat": 6.0,
+      "params": {"radius": 28.0, "pull_speed": 14.0},
+      "scaled": ["radius"]
+    },
+    "heat_purge": {
+      "name": "Heat Purge",
+      "short": "Vent + flame cone",
+      "desc": "Blows every degree of stored heat out the front grille in one burning cone. Works even while overheated.",
+      "color": [1.0, 0.5, 0.15],
+      "cooldown": 24.0,
+      "duration": 0.0,
+      "heat": 0.0,
+      "params": {"range": 9.0, "cone_deg": 55.0, "damage": 30.0, "heat_bonus": 0.4, "burn_seconds": 3.0, "burn_dps": 6.0, "burn_heat": 10.0},
+      "scaled": ["damage"]
+    }
+  },
+  "ai": {
+    "cooldown_mult": 1.6,
+    "power": {"elite": 1.0, "boss": 1.3, "rival": 1.05},
+    "profiles": {
+      "elite": [
+        {"ability": "bulwark", "when": "hurt", "hp_below": 0.65, "chance": 0.7}
+      ],
+      "boss": [
+        {"ability": "shock_pulse", "when": "close", "range": 7.0, "chance": 0.8},
+        {"ability": "bulwark", "when": "hurt", "hp_below": 0.6, "chance": 0.9}
+      ],
+      "rival": [
+        {"ability": "phase_step", "when": "flee", "chance": 1.0},
+        {"ability": "overclock", "when": "engage", "chance": 0.12}
+      ]
+    }
+  }
+}

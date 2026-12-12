@@ -132,9 +132,10 @@ func _nearest_target() -> Node3D:
 ## Searches (or empties) a container right now and gives its drops to the
 ## player. Leftovers stay in the container.
 func take_from(c: LootContainer) -> void:
+	var first := not c.is_searched
 	var drops := c.complete_search()
 	var hs := get_node_or_null("/root/HubState")
-	if hs:
+	if hs and first:  # re-taking leftovers is not another search
 		hs.call("bump_stat", "containers_searched")
 	if drops.is_empty():
 		player._log("%s: nothing useful inside." % c.display_name)

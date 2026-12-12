@@ -122,7 +122,7 @@ func _tools() -> void:
 	for id in Loot.section("tools"):
 		var t: Dictionary = Loot.tool_info(id)
 		var c: Dictionary = t.get("craft", {})
-		var cost := float(c.get("scrap", 0)) * VendorLogic.scrap_buy_rate() * 0.5 + float(c.get("credits", 0))
+		var cost := float(c.get("scrap", 0)) * (VendorLogic.scrap_rate() + VendorLogic.scrap_buy_rate()) * 0.5 + float(c.get("credits", 0))
 		for it in c.get("items", {}):
 			cost += qm_price(String(it)) * int(c["items"][it])
 		if int(t.get("buy", 0)) > 0:

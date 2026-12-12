@@ -378,12 +378,16 @@ func pick_up(key: String) -> bool:
 	if key == "" or not _bag.has(key):
 		return false
 	held_key = key
-	selected_key = key
 	var e := entry(key)
+	# Picking up a mod keeps a selected part selected, so its sockets stay
+	# clickable as mount targets.
+	var sel := entry(selected_key)
+	if not (String(e.get("kind", "")) == "attachment" and not sel.is_empty() and String(sel["kind"]) == "part"):
+		selected_key = key
 	grid.held_key = key
 	grid.held_size = e["size"]
 	grid.held_rot = bool(_bag.get_item(key).get("rot", false))
-	grid.selected_key = key
+	grid.selected_key = selected_key
 	_refresh_slots()
 	_refresh_details()
 	grid.queue_redraw()

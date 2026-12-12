@@ -439,7 +439,10 @@ func _test_garage_screen() -> void:
 	check(scr.socket_clicked(hull, "plating", true) == "" and not GameState.get_attachment(att_key).is_empty(), "socket click takes it back off to the stash")
 	# Mount on a stash part (not equipped)
 	var light: Dictionary = GameState.instances_of("light_frame")[0]
+	scr.pick_up(String(light["uid"]))
+	scr.cancel_hold()
 	scr.pick_up(att_key)
+	check(scr.selected_key == String(light["uid"]) and scr.socket_box.get_child_count() > 0, "holding a mod keeps the selected stash part's sockets on screen")
 	check(scr.socket_clicked(light, "plating", false) == "", "mount on a stash part")
 	check(scr.unequip_slot("weapon_r") == "" and String(GameState.equipped["weapon_r"]) == "", "Unequip moves a part to the stash")
 	# Move in the stash grid persists

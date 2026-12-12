@@ -206,7 +206,7 @@ func sell_part(part_id: String) -> Dictionary:
 		return _result(false, why)
 	var value := part_sell_value(part_id)
 	_stash_remove(part_id)
-	change("credits", value, "sell part %s" % part_id)
+	change("credits", value, "sell_part")
 	return _result(true, "Sold %s for %d Credits." % [PartDB.part_name(part_id), value], {"credits": value})
 
 
@@ -216,7 +216,7 @@ func break_down_part(part_id: String) -> Dictionary:
 		return _result(false, why)
 	var value := part_scrap_value(part_id)
 	_stash_remove(part_id)
-	change("scrap", value, "break down %s" % part_id)
+	change("scrap", value, "breakdown")
 	return _result(true, "Broke down %s into %d Scrap." % [PartDB.part_name(part_id), value], {"scrap": value})
 
 
@@ -245,7 +245,7 @@ func sell_item(id: String, n: int = 1) -> Dictionary:
 	items[id] = have - n
 	if int(items[id]) <= 0:
 		items.erase(id)
-	change("credits", value, "sell %dx %s" % [n, id])
+	change("credits", value, "sell_item")
 	return _result(true, "Sold %dx %s for %d Credits." % [n, Loot.item_name(id), value], {"credits": value})
 
 
@@ -268,7 +268,7 @@ func sell_all_valuables() -> Dictionary:
 		items.erase(id)
 	if count == 0:
 		return _result(false, "No valuables to sell.")
-	change("credits", total, "sell all valuables (%d)" % count)
+	change("credits", total, "sell_item")
 	return _result(true, "Sold %d valuables for %d Credits." % [count, total], {"credits": total})
 
 
@@ -327,13 +327,13 @@ func open_crate(index: int, rng: RandomNumberGenerator = null) -> Dictionary:
 			"item":
 				add_item(String(d["id"]), int(d["amount"]))
 			"scrap":
-				change("scrap", int(d["amount"]), "crate scrap")
+				change("scrap", int(d["amount"]), "crate_open")
 			"crate":
 				if not add_crate(int(d["tier"])):
 					left_behind += 1
 	GameState.save_game()
 	if credits_won > 0:
-		change("credits", credits_won, "opened %s" % String(info.get("name", "crate")))
+		change("credits", credits_won, "crate_open")
 	save_game()
 	changed.emit()
 	var msg := "Cracked the %s with a %s. +%d Credits, %d drops." % [String(info.get("name", "crate")), Loot.item_name(tool), credits_won, drops.size()]
@@ -364,9 +364,9 @@ func craft_tool(id: String) -> Dictionary:
 		return ok
 	var craft: Dictionary = Loot.tool_info(id)["craft"]
 	if int(craft.get("scrap", 0)) > 0:
-		change("scrap", -int(craft["scrap"]), "craft %s" % id)
+		change("scrap", -int(craft["scrap"]), "craft_tool")
 	if int(craft.get("credits", 0)) > 0:
-		change("credits", -int(craft["credits"]), "craft %s" % id)
+		change("credits", -int(craft["credits"]), "craft_tool")
 	var need: Dictionary = craft.get("items", {})
 	for item_id in need:
 		add_item(String(item_id), -int(need[item_id]))
@@ -378,7 +378,7 @@ func buy_tool(id: String) -> Dictionary:
 	var cost := int(Loot.tool_info(id).get("buy", 0))
 	if cost <= 0:
 		return _result(false, "Nobody sells a %s." % Loot.item_name(id))
-	if not change("credits", -cost, "buy %s" % id):
+	if not change("credits", -cost, "buy_tool"):
 		return _result(false, "Need %d Credits for a %s." % [cost, Loot.item_name(id)])
 	add_tool(id)
 	return _result(true, "Bought a %s for %d Credits." % [Loot.item_name(id), cost], {"credits": -cost})
@@ -400,7 +400,7 @@ func buy_vault_slot() -> Dictionary:
 	var cost := next_slot_cost()
 	if cost < 0:
 		return _result(false, "Vault is fully expanded.")
-	if not change("credits", -cost, "vault slot %d" % (vault_slots + 1)):
+	if not change("credits", -cost, "vault_slot"):
 		return _result(false, "Need %d Credits for another vault slot." % cost)
 	vault_slots += 1
 	save_game()

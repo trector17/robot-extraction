@@ -54,6 +54,26 @@ func _run() -> void:
 			_stage()
 			_weapon_rack()
 			_camera(Vector3(0, 6.5, 8.5), Vector3(0, 0.6, -3.2))
+		"bodies":
+			# Robot Builder: one robot per body style (stock head), labelled with its tradeoff.
+			_stage()
+			var lo := []
+			var seen := {}
+			for id in PartDB.ids_of_type("chassis"):
+				var p: Dictionary = PartDB.get_part(id)
+				if bool(p.get("companion_only", false)) or seen.has(String(p.get("style", id))):
+					continue
+				seen[String(p.get("style", id))] = true
+				lo.append({"chassis": id, "legs": "walker_legs", "weapon_r": "scrap_rifle", "weapon_l": "buzz_saw", "core": "battery_core"})
+			_grid(lo, "chassis", 6)
+			_camera(Vector3(0, 9.0, 15.5), Vector3(0, 0.6, -3.6))
+		"heads":
+			_stage()
+			var lo2 := []
+			for id in PartDB.ids_of_type("head"):
+				lo2.append({"chassis": "brawler_hull", "head": id, "legs": "scout_wheels", "core": "battery_core"})
+			_grid(lo2, "head", 6)
+			_camera(Vector3(0, 8.5, 14.0), Vector3(0, 1.0, -3.6))
 		"legs":
 			_stage()
 			_lineup(_legs_lineup())
@@ -151,6 +171,31 @@ func _robot_lineup() -> Array:
 		{"chassis": "conductor_frame", "legs": "huntsman_stalker", "weapon_r": "arc_caster", "weapon_l": "shock_prod", "core": "stormheart"},
 		{"chassis": "hollow_monolith", "legs": "drift_lifter", "weapon_r": "last_argument", "weapon_l": "grandmother_engine", "core": "sunken_star"},
 	]
+
+
+## Rows of robots with a label naming the part in `label_slot` and its mods.
+func _grid(loadouts: Array, label_slot: String, cols: int) -> void:
+	for i in loadouts.size():
+		var root := Node3D.new()
+		add_child(root)
+		var r := i / cols
+		var c := i % cols
+		var in_row := mini(cols, loadouts.size() - r * cols)
+		root.position = Vector3((c - (in_row - 1) * 0.5) * 3.3, 0, -r * 6.5)
+		root.rotation.y = PI + 0.45
+		RobotBuilder.build(root, loadouts[i], "player")
+		var p := PartDB.get_part(String(loadouts[i][label_slot]))
+		var label := Label3D.new()
+		label.text = "%s\n%s" % [String(p.get("name", "")), BuildStats.describe_mods(p.get("mods", {}))]
+		label.font_size = 40
+		label.pixel_size = 0.0045
+		label.outline_size = 10
+		label.width = 520
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.position = Vector3(0, -0.15, 1.6)
+		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		add_child(label)
+		label.global_position = root.global_position + Vector3(0, 0.75, 1.7)
 
 
 func _legs_lineup() -> Array:

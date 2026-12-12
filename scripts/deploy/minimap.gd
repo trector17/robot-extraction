@@ -202,12 +202,17 @@ func _player_yaw() -> float:
 
 
 func _scanner_mult() -> float:
+	var out := 1.0
 	var w: Variant = _wget("weather", null)
 	if w is Object and is_instance_valid(w):
 		var m: Variant = w.get("scanner_mult")
 		if m != null:
-			return clampf(float(m), 0.05, 3.0)
-	return 1.0
+			out = clampf(float(m), 0.05, 3.0)
+	# Robot builder: head/chassis scanner tradeoffs (and a destroyed head).
+	var me: Variant = _player()
+	if me is Object and is_instance_valid(me) and (me as Object).has_method("sensor_mult"):
+		out = clampf(out * float(me.sensor_mult()), 0.05, 4.0)
+	return out
 
 
 ## Position of a node on the ground plane, or null if it cannot be used.

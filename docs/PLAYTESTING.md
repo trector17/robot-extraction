@@ -82,6 +82,10 @@ In GitHub Desktop, click **Current branch** at the top and pick the branch (for 
 
 ---
 
+## Playtest bankroll (on for now)
+
+While `data/playtest.json` has `"enabled": true`, the game tops you up every time the hub or the mech bay opens: 1,000,000 Credits and Scrap, 100,000 Chips, 500 Fame, 50 charges of every crate tool and a fully expanded vault. Spend freely; it refills. Balances above the floor are never reduced. To play with the real economy, set `"enabled": false` in that file (or change the amounts). Tests never get the bankroll.
+
 ## Troubleshooting
 
 | Problem | Fix |

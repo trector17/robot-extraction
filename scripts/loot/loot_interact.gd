@@ -162,9 +162,10 @@ func drop_crate() -> void:
 
 
 # ------------------------------------------------------------ static helpers
-## Gives drops to the player: parts to cargo (overflow becomes ground
-## pickups beside `origin`), scrap to cargo, items to the run haul, crates
-## become LockedCrates beside `origin`. Returns drops that could not be
+## Gives drops to the player: parts to the cargo grid (overflow becomes
+## ground pickups beside `origin`), scrap to cargo, valuables and
+## attachments to the cargo grid if they fit (else they stay behind),
+## crates become LockedCrates beside `origin`. Returns drops that could not be
 ## placed anywhere (no yard to spawn pickups into).
 static func give_drops(p: PlayerRobot, drops: Array, origin: Node3D) -> Array:
 	var left: Array = []
@@ -177,7 +178,7 @@ static func give_drops(p: PlayerRobot, drops: Array, origin: Node3D) -> Array:
 			"part":
 				var inst: Dictionary = d["instance"]
 				var id := String(inst.get("id", ""))
-				if not p.cargo_full():
+				if p.can_stow_part(id):
 					p.add_cargo(id, inst)
 				elif has_yard:
 					spill += 1
@@ -192,10 +193,25 @@ static func give_drops(p: PlayerRobot, drops: Array, origin: Node3D) -> Array:
 				p.cargo_scrap += amt
 				p._log("+ %d Scrap" % amt)
 			"item":
+				# Valuables take cargo grid cells (stacking per cell). What
+				# doesn't fit stays behind in the container.
 				var iid := String(d["id"])
 				var n := int(d.get("amount", 1))
-				LootVault.run_add_item(iid, n)
-				p._log("+ %s [%s]" % [Loot.describe_drop(d), Loot.tier_name(int(Loot.item_info(iid).get("tier", 1)))])
+				var fit := p.stowable_items(iid, n)
+				if fit > 0:
+					LootVault.run_add_item(iid, fit)
+					var taken: Dictionary = d.duplicate()
+					taken["amount"] = fit
+					p._log("+ %s [%s]" % [Loot.describe_drop(taken), Loot.tier_name(int(Loot.item_info(iid).get("tier", 1)))])
+				if fit < n:
+					var rest: Dictionary = d.duplicate()
+					rest["amount"] = n - fit
+					left.append(rest)
+					p._log("No room in the bag for %s. Left it behind." % Loot.describe_drop(rest))
+			"attachment":
+				var att: Dictionary = d.get("instance", {})
+				if not p.add_cargo_attachment(att):
+					left.append(d)
 			"crate":
 				var parent := origin.get_parent() if origin and origin.get_parent() else p.get_parent()
 				if parent == null:

@@ -53,7 +53,7 @@ const MAX_REAL_DELTA := 0.1
 const SPREAD_PER_SPEED := 18.0     # px of reticle spread at full move speed
 const SPREAD_BOOST := 12.0
 const SPREAD_SMOOTH := 12.0
-const HINT_TEXT := "WASD move · Mouse aim · LMB/RMB fire arms (hold heavy melee to charge) · Shift boost · Space dash · R vent · V camera · E pick up / hold to strip · Esc menu"
+const HINT_TEXT := "WASD move · Mouse aim · LMB/RMB fire arms (hold heavy melee to charge) · Shift boost · Space dash · R vent · V camera · E pick up / hold to strip · Tab inventory · Esc menu"
 const PART_TAGS := {"chassis": "CHASSIS", "legs": "LOCOMOTION", "weapon_l": "L ARM", "weapon_r": "R ARM", "core": "CORE"}
 
 var player: PlayerRobot
@@ -79,7 +79,10 @@ var static_mat: ShaderMaterial
 var center_text: String = ""
 var force_static: float = 0.0
 var enemies_left: int = 0
+var _hud_alpha: float = 1.0       # Settings > HUD opacity
 var objective_text: String = ""   # set by the deployment; overrides the default line
+## Cargo grid screen (scripts/inventory/inventory_screen.gd), open while not null.
+var inventory_screen: InventoryScreen = null
 
 
 func bind(p: PlayerRobot) -> void:
@@ -257,12 +260,51 @@ func _apply_settings() -> void:
 	if settings == null:
 		return
 	var alpha := float(settings.get_value("hud_opacity"))
+	_hud_alpha = alpha
 	for c in get_children():
-		if c is Control and c.material == null and c != reticle:
+		if c is Control and c.material == null and c != reticle and c != inventory_screen:
 			(c as Control).modulate.a = alpha
 	var hint := get_node_or_null("ControlsHint")
 	if hint:
 		hint.visible = bool(settings.get_value("show_hints"))
+
+
+# ------------------------------------------------------------ inventory
+func _unhandled_input(event: InputEvent) -> void:
+	if inventory_screen == null and player != null and event.is_action_pressed("inventory"):
+		open_inventory()
+		get_viewport().set_input_as_handled()
+
+
+func _run_over() -> bool:
+	var yard := get_tree().get_first_node_in_group("yard")
+	return yard != null and bool(yard.get("run_over"))
+
+
+## Opens the cargo grid. The robot stops (you're exposed while you sort).
+func open_inventory() -> bool:
+	if inventory_screen != null or player == null or player.dead or _run_over():
+		return false
+	inventory_screen = InventoryScreen.new().setup_run(player)
+	inventory_screen.closed.connect(close_inventory)
+	add_child(inventory_screen)
+	player.controls_enabled = false
+	player.release_all_weapons()
+	if DisplayServer.get_name() != "headless":
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	return true
+
+
+func close_inventory() -> void:
+	if inventory_screen == null:
+		return
+	var s := inventory_screen
+	inventory_screen = null
+	s.queue_free()
+	if player != null and not player.dead and not _run_over():
+		player.controls_enabled = true
+		if DisplayServer.get_name() != "headless":
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
 func log_msg(text: String) -> void:
@@ -430,7 +472,9 @@ func _process(delta: float) -> void:
 		heat_label.text = "HEAT %d%%" % int(player.heat)
 		heat_label.add_theme_color_override("font_color", Color(1, 1, 1))
 
-	cargo_label.text = "Cargo %d/%d parts · %d Scrap" % [player.cargo_parts.size(), player.cargo_capacity, player.cargo_scrap]
+	cargo_label.text = "Cargo %s · %d Scrap  [Tab] bag" % [player.cargo_cells_text(), player.cargo_scrap]
+	if inventory_screen != null and (player.dead or _run_over()):
+		close_inventory()
 	objective_label.text = objective_text if objective_text != "" else "Rogue bots active: %d\nReach a green EXTRACT beacon and hold for 5s to bank your haul." % enemies_left
 	prompt_label.text = player.prompt_text
 	center_label.text = center_text
@@ -448,7 +492,7 @@ func _process(delta: float) -> void:
 		var bk := boot_t / BOOT_TIME
 		boot_static = bk * bk * 0.95
 		boot_label.text = "ESTABLISHING LINK..." if bk > 0.45 else "LINK ESTABLISHED"
-		boot_label.modulate.a = 1.0 if bk > 0.1 else bk * 10.0
+		boot_label.modulate.a = (1.0 if bk > 0.1 else bk * 10.0) * _hud_alpha
 		boot_label.visible = int(Time.get_ticks_msec() / 70) % 5 != 0 or bk < 0.45
 	else:
 		boot_label.visible = false
@@ -464,7 +508,7 @@ func _process(delta: float) -> void:
 					integrity_critical = true
 	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.008)
 	warn_label.visible = integrity_critical
-	warn_label.modulate.a = 0.45 + 0.55 * pulse
+	warn_label.modulate.a = (0.45 + 0.55 * pulse) * _hud_alpha
 	headset_mat.set_shader_parameter("red_pulse", pulse * 0.8 if integrity_critical else 0.0)
 	headset_mat.set_shader_parameter("hurt", _hurt * 0.6)
 	headset_mat.set_shader_parameter("boot", boot_t / BOOT_TIME)

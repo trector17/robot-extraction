@@ -241,6 +241,7 @@ func end_run(extracted: bool) -> void:
 			extra = "\n%s: %d equipped part%s lost" % [zname, lost.size(), "" if lost.size() == 1 else "s"]
 		hud.center_text = "LINK SEVERED\nHaul lost: %d parts, %d Scrap%s" % [parts.size(), scrap, extra]
 		hud.force_static = 0.85
+	CargoOps.on_run_end(player, extracted)  # bag attachments banked; unsecured mods lost on a sever
 	LootInteract.on_run_end(player, extracted)  # carried crate: banked to the Vault or dropped
 	GameState.finish_run(extracted, LootInteract.haul_for_finish(player), scrap, junk_run, lost, zname)
 	get_tree().create_timer(END_DELAY).timeout.connect(func() -> void:

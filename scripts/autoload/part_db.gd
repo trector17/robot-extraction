@@ -9,9 +9,10 @@ const BUILDER_DIR := "res://data/builder"
 
 ## Robot slots in build order. weapon_l / weapon_r both take "weapon" parts.
 ## "chip" is the AI chip: no hitbox, it changes stats and (later) behaviour.
-const SLOTS: Array[String] = ["chassis", "legs", "weapon_l", "weapon_r", "core", "chip"]
+const SLOTS: Array[String] = ["chassis", "head", "legs", "weapon_l", "weapon_r", "core", "chip"]
 const SLOT_TYPES := {
 	"chassis": "chassis",
+	"head": "head",
 	"legs": "legs",
 	"weapon_l": "weapon",
 	"weapon_r": "weapon",
@@ -20,6 +21,7 @@ const SLOT_TYPES := {
 }
 const SLOT_LABELS := {
 	"chassis": "Chassis",
+	"head": "Head",
 	"legs": "Locomotion",
 	"weapon_l": "Left arm",
 	"weapon_r": "Right arm",
@@ -27,8 +29,8 @@ const SLOT_LABELS := {
 	"chip": "AI chip",
 }
 ## Slots that may be left empty.
-const OPTIONAL_SLOTS: Array[String] = ["weapon_l", "weapon_r", "chip"]
-const PART_TYPES: Array[String] = ["chassis", "legs", "weapon", "core", "chip"]
+const OPTIONAL_SLOTS: Array[String] = ["head", "weapon_l", "weapon_r", "chip"]
+const PART_TYPES: Array[String] = ["chassis", "head", "legs", "weapon", "core", "chip"]
 const TIER_NAMES: Array[String] = ["Junk", "Scrap", "Standard", "Refined", "Legendary", "Mystic"]
 
 var parts: Dictionary = {}
@@ -174,7 +176,10 @@ func describe(id: String) -> String:
 		"core":
 			s += "  out %d  cool %d" % [int(p["output"]), int(p["cooling"])]
 		"chip":
-			s += "  " + BuildStats.describe_mods(p.get("mods", {}))
+			pass
+	# Chips, heads and chassis carry stat tradeoffs as "mods".
+	if p.get("mods") is Dictionary and not (p["mods"] as Dictionary).is_empty():
+		s += "  " + BuildStats.describe_mods(p["mods"])
 	if p.has("family"):
 		s += "  [%s]" % family_name(String(p["family"]))
 	return s

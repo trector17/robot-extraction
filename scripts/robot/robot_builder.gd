@@ -237,10 +237,25 @@ static func build(root: Node3D, loadout: Dictionary, team: String) -> Dictionary
 		pv.name = "chassis"
 		pv.position = Vector3(0, chest_y, 0)
 		root.add_child(pv)
-		_build_chassis(pv, chassis, csize, part_color(chassis, team), eye, team)
+		var head_part := PartDB.get_part(String(loadout.get("head", "")))
+		_build_chassis(pv, chassis, csize, part_color(chassis, team), eye, team, head_part.is_empty())
 		var shape := BoxShape3D.new()
-		shape.size = Vector3(csize.x, csize.y + 0.4, csize.z)
-		info.slots["chassis"] = {"pivot": pv, "shape": shape, "pos": Vector3(0, chest_y + 0.2, 0)}
+		# The built-in head is part of the chassis hitbox; a fitted head part
+		# has its own hitbox on top, so the chassis box stops at its top deck.
+		var head_room := 0.4 if head_part.is_empty() else 0.0
+		shape.size = Vector3(csize.x, csize.y + head_room, csize.z)
+		info.slots["chassis"] = {"pivot": pv, "shape": shape, "pos": Vector3(0, chest_y + head_room * 0.5, 0)}
+		# --- fitted head part (its own slot, hitbox and silhouette; see RobotStyles)
+		if not head_part.is_empty():
+			var hpv := Node3D.new()
+			hpv.name = "head_part"  # the chassis' built-in head joint is "chassis/head"
+			hpv.position = Vector3(0, chest_y + csize.y * 0.5 + 0.22, -csize.z * 0.12)
+			hpv.scale = Vector3.ONE * RobotStyles.HEAD_SCALE
+			root.add_child(hpv)
+			RobotStyles.head(hpv, String(head_part.get("style", "visor")), part_color(head_part, team), eye, int(head_part.get("tier", 1)))
+			var hshape := BoxShape3D.new()
+			hshape.size = Vector3(0.6, 0.5, 0.55) * RobotStyles.HEAD_SCALE
+			info.slots["head"] = {"pivot": hpv, "shape": hshape, "pos": hpv.position + Vector3(0, 0.05, 0)}
 
 	# --- locomotion
 	if not legs.is_empty():
@@ -377,7 +392,8 @@ static func _rel_xform(top: Node3D, n: Node3D) -> Transform3D:
 
 
 # ====================================================================== chassis
-static func _build_chassis(pv: Node3D, p: Dictionary, cs: Vector3, col: Color, eye: Color, team: String) -> void:
+static func _build_chassis(pv: Node3D, p: Dictionary, cs: Vector3, col: Color, eye: Color, team: String,
+		build_head: bool = true) -> void:
 	var tier := int(p.get("tier", 1))
 	var family := String(p.get("family", ""))
 	var junk := tier == 0 or bool(p.get("junk", false))
@@ -390,14 +406,20 @@ static func _build_chassis(pv: Node3D, p: Dictionary, cs: Vector3, col: Color, e
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(id)
 
-	# Torso: hull block, glacis chest plate, narrower waist, top deck.
-	add_plate(pv, Vector3(w * 0.86, h * 0.74, d * 0.84), Vector3(0, h * 0.06, 0), col, "primary")
-	add_plate(pv, Vector3(w * 0.72, h * 0.46, 0.14), Vector3(0, h * 0.12, -d * 0.42 - 0.05), col.lightened(0.06), "primary",
-		Vector3(-0.18, 0, 0))
-	add_plate(pv, Vector3(w * 0.58, h * 0.3, d * 0.62), Vector3(0, -h * 0.38, 0), dark, "trim")
-	add_plate(pv, Vector3(w * 0.78, 0.1, d * 0.76), Vector3(0, h * 0.45, 0.02), mid, "secondary")
+	var style := String(p.get("style", "boxy"))
+	var styled := RobotStyles.has_torso(style)
+	if styled:
+		# Body variant silhouette (frame, bulwark, wedge, dome, barrel, ...).
+		RobotStyles.torso(pv, style, w, h, d, col, eye)
+	else:
+		# Torso: hull block, glacis chest plate, narrower waist, top deck.
+		add_plate(pv, Vector3(w * 0.86, h * 0.74, d * 0.84), Vector3(0, h * 0.06, 0), col, "primary")
+		add_plate(pv, Vector3(w * 0.72, h * 0.46, 0.14), Vector3(0, h * 0.12, -d * 0.42 - 0.05), col.lightened(0.06), "primary",
+			Vector3(-0.18, 0, 0))
+		add_plate(pv, Vector3(w * 0.58, h * 0.3, d * 0.62), Vector3(0, -h * 0.38, 0), dark, "trim")
+		add_plate(pv, Vector3(w * 0.78, 0.1, d * 0.76), Vector3(0, h * 0.45, 0.02), mid, "secondary")
 	# Panel seams on the flanks and a belly light strip.
-	for sx in [-1.0, 1.0]:
+	for sx in ([] if styled else [-1.0, 1.0]):
 		add_plate(pv, Vector3(0.02, h * 0.5, 0.03), Vector3(sx * w * 0.432, h * 0.06, -d * 0.12), DARK, "trim", Vector3.ZERO, 0.0)
 		add_plate(pv, Vector3(0.02, 0.03, d * 0.6), Vector3(sx * w * 0.432, h * 0.2, 0.0), DARK, "trim", Vector3.ZERO, 0.0)
 	# Shoulder pauldrons over the arm mounts (junk frames lose one).
@@ -420,18 +442,20 @@ static func _build_chassis(pv: Node3D, p: Dictionary, cs: Vector3, col: Color, e
 	if junk:
 		head_root.rotation = Vector3(0.05, 0.18, 0.12)
 	add_rod(pv, 0.1, 0.16, Vector3(0, h * 0.5 + 0.06, hz), Vector3.ZERO, DARK)
-	if family == "optics":
-		_optics_head(head_root, col, eye)
-	else:
-		add_plate(head_root, Vector3(0.52, 0.34, 0.46), Vector3.ZERO, mid, "secondary")
-		add_plate(head_root, Vector3(0.56, 0.08, 0.3), Vector3(0, 0.17, -0.06), dark, "trim")
-		add_glow(head_root, Vector3(0.4, 0.085, 0.05), Vector3(0, 0.03, -0.235), eye, 3.0)
-		add_plate(head_root, Vector3(0.44, 0.06, 0.08), Vector3(0, -0.1, -0.22), dark, "trim")
-	# Antenna (with a beacon tip from Standard up).
-	var ax := 0.18 if family != "optics" else -0.16
-	add_rod(head_root, 0.015, 0.45, Vector3(ax, 0.38, 0.1), Vector3(0, 0, -0.12), STEEL)
-	if tier >= 2:
-		add_sphere(head_root, 0.03, Vector3(ax - 0.03, 0.6, 0.1), eye, true)
+	# A fitted head part (slot "head") replaces this built-in head.
+	if build_head:
+		if family == "optics":
+			_optics_head(head_root, col, eye)
+		else:
+			add_plate(head_root, Vector3(0.52, 0.34, 0.46), Vector3.ZERO, mid, "secondary")
+			add_plate(head_root, Vector3(0.56, 0.08, 0.3), Vector3(0, 0.17, -0.06), dark, "trim")
+			add_glow(head_root, Vector3(0.4, 0.085, 0.05), Vector3(0, 0.03, -0.235), eye, 3.0)
+			add_plate(head_root, Vector3(0.44, 0.06, 0.08), Vector3(0, -0.1, -0.22), dark, "trim")
+		# Antenna (with a beacon tip from Standard up).
+		var ax := 0.18 if family != "optics" else -0.16
+		add_rod(head_root, 0.015, 0.45, Vector3(ax, 0.38, 0.1), Vector3(0, 0, -0.12), STEEL)
+		if tier >= 2:
+			add_sphere(head_root, 0.03, Vector3(ax - 0.03, 0.6, 0.1), eye, true)
 
 	# Tier dressing.
 	if tier >= 3:

@@ -19,6 +19,17 @@ var age: float = 0.0
 var owner_team: String = ""
 var _core: CPUParticles3D
 var _wisps: CPUParticles3D
+var _shell: MeshInstance3D
+
+const SHELL_SHADER := """
+shader_type spatial;
+render_mode unshaded, cull_back, depth_draw_never, shadows_disabled;
+void fragment() {
+	float f = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	ALBEDO = mix(vec3(0.56, 0.58, 0.61), vec3(0.74, 0.76, 0.79), f);
+	ALPHA = smoothstep(0.0, 0.85, f) * 0.82;
+}
+"""
 
 
 static func spawn(parent: Node, pos: Vector3, p_radius: float, p_seconds: float, p_close: float = 3.5, team: String = "") -> GadgetSmoke:
@@ -93,14 +104,14 @@ func _build() -> void:
 	# Dense body: big soft puffs filling the volume.
 	_core = CPUParticles3D.new()
 	_core.name = "Body"
-	_core.amount = 70
+	_core.amount = 110
 	_core.lifetime = 4.0
 	_core.preprocess = 0.0
 	_core.local_coords = false
 	var q := QuadMesh.new()
 	q.size = Vector2(1, 1)
 	_core.mesh = q
-	_core.material_override = GadgetFx.particle_mat(false, true)
+	_core.material_override = GadgetFx.particle_mat(false)
 	_core.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
 	_core.emission_sphere_radius = radius * 0.55
 	_core.direction = Vector3.UP
@@ -113,12 +124,14 @@ func _build() -> void:
 	_core.scale_amount_min = radius * 0.55
 	_core.scale_amount_max = radius * 0.9
 	_core.scale_amount_curve = GadgetFx.curve(0.5, 1.15)
-	_core.color_ramp = GadgetFx.ramp(Color(0.62, 0.65, 0.68, 0.0), Color(0.55, 0.57, 0.6, 0.0), 0.15, Color(0.66, 0.69, 0.72, 0.92))
+	_core.color_ramp = GadgetFx.ramp(Color(0.7, 0.72, 0.75, 0.0), Color(0.6, 0.62, 0.65, 0.0), 0.12, Color(0.74, 0.76, 0.79, 0.95))
+	_core.color_ramp.add_point(0.75, Color(0.66, 0.68, 0.71, 0.85))  # stay dense most of the life
 	_core.angle_min = 0.0
 	_core.angle_max = 360.0
 	add_child(_core)
 	_core.position = Vector3(0, radius * 0.3, 0)
 	_core.emitting = true
+	_build_shell()
 	# Ground-hugging wisps that spill out past the edge.
 	_wisps = CPUParticles3D.new()
 	_wisps.name = "Wisps"
@@ -126,7 +139,7 @@ func _build() -> void:
 	_wisps.lifetime = 3.0
 	_wisps.local_coords = false
 	_wisps.mesh = q
-	_wisps.material_override = GadgetFx.particle_mat(false, true)
+	_wisps.material_override = GadgetFx.particle_mat(false)
 	_wisps.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
 	_wisps.emission_ring_axis = Vector3.UP
 	_wisps.emission_ring_radius = radius * 0.8
@@ -140,14 +153,14 @@ func _build() -> void:
 	_wisps.gravity = Vector3.ZERO
 	_wisps.scale_amount_min = radius * 0.35
 	_wisps.scale_amount_max = radius * 0.6
-	_wisps.color_ramp = GadgetFx.ramp(Color(0.6, 0.62, 0.65, 0.0), Color(0.6, 0.62, 0.65, 0.0), 0.3, Color(0.62, 0.65, 0.68, 0.6))
+	_wisps.color_ramp = GadgetFx.ramp(Color(0.66, 0.68, 0.7, 0.0), Color(0.66, 0.68, 0.7, 0.0), 0.3, Color(0.7, 0.72, 0.75, 0.7))
 	add_child(_wisps)
 	_wisps.position = Vector3(0, 0.5, 0)
 	_wisps.emitting = true
 	# Initial burst so the cloud blooms instantly.
 	var burst := GadgetFx.emitter(self, global_position + Vector3(0, 0.6, 0), Color(0.8, 0.82, 0.85, 0.9), Color(0.6, 0.62, 0.65, 0.0), 24, 1.6, radius * 0.6, false)
 	if burst:
-		burst.material_override = GadgetFx.particle_mat(false, true)
+		burst.material_override = GadgetFx.particle_mat(false)
 		burst.initial_velocity_min = radius * 1.2
 		burst.initial_velocity_max = radius * 2.2
 		burst.damping_min = radius * 1.0
@@ -155,8 +168,34 @@ func _build() -> void:
 		burst.gravity = Vector3.ZERO
 
 
+## Soft-edged volume showing the real sight-blocking area (squashed sphere,
+## same shape blocks() tests). Opaque in the middle, feathered at the rim.
+func _build_shell() -> void:
+	_shell = MeshInstance3D.new()
+	_shell.name = "Shell"
+	var sm := SphereMesh.new()
+	sm.radius = 1.0
+	sm.height = 2.0
+	sm.radial_segments = 32
+	sm.rings = 16
+	_shell.mesh = sm
+	var sh := Shader.new()
+	sh.code = SHELL_SHADER
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	_shell.material_override = m
+	_shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_shell)
+	_shell.scale = Vector3.ONE * 0.01
+
+
 func _process(delta: float) -> void:
 	age += delta
+	if _shell:
+		var r := effective_radius()
+		_shell.visible = r > 0.05
+		_shell.scale = Vector3(r * 0.92, r * 0.62, r * 0.92)
+		_shell.position = Vector3(0, r * 0.3, 0)
 	if _core and age >= seconds - _core.lifetime and _core.emitting:
 		_core.emitting = false
 		_wisps.emitting = false

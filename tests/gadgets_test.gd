@@ -317,7 +317,13 @@ func _test_effects() -> void:
 	e.alert(false)
 	await _frames(10)
 	GadgetSmoke.spawn(arena, Vector3(0, 0, -8), 6.5, 13.0)
-	await _secs(1.5)
+	await _secs(1.0)
+	# Freeze the bot where it stands (a charging bot could close inside
+	# close_sense and legitimately sense you), then tick perception.
+	e.set_physics_process(false)
+	e.global_position = Vector3(0, e.global_position.y, -16)
+	for i in 8:
+		e.brain._perceive(0.2)
 	check(not e.brain.los and e.brain.since_seen > 0.5, "an engaged bot loses sight of you behind smoke (since_seen %.1f)" % e.brain.since_seen)
 
 	# --- Clamp Mine: arms, then triggers on a hostile.

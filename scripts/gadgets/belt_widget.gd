@@ -6,6 +6,7 @@ extends Control
 ## line (see "# gadgets:" in scripts/ui/hud.gd) and it finds the player's
 ## GadgetBelt on its own every frame.
 
+const PadInput := preload("res://scripts/input/pad_input.gd")
 const SLOT := 58.0
 const GAP := 6.0
 const HEADER := 20.0
@@ -31,7 +32,7 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	offset_left = 178.0
 	offset_right = offset_left + custom_minimum_size.x
-	offset_top = -100.0
+	offset_top = -152.0
 	offset_bottom = offset_top + custom_minimum_size.y
 
 
@@ -54,7 +55,8 @@ func _draw() -> void:
 		head = "%s · release to throw" % GadgetDB.gadget_name(belt.slot_id(belt.aim_slot)).to_upper()
 		head_col = GadgetDB.color(belt.slot_id(belt.aim_slot))
 	elif sel_id != "":
-		head = "%s  [F] use  [Q] next" % GadgetDB.gadget_name(sel_id).to_upper()
+		var hint := "[R3] use  [D-pad] next" if PadInput.using_gamepad else "[F] use  [Q] next"
+		head = "%s  %s" % [GadgetDB.gadget_name(sel_id).to_upper(), hint]
 		head_col = GadgetDB.color(sel_id).lerp(Color.WHITE, 0.35)
 	_text(Vector2(0, 14), head, 13, head_col)
 	for i in n:

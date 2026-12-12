@@ -106,7 +106,12 @@ func _run() -> void:
 	await _frames(3)
 	check(player.cargo_scrap > 0, "auto-collected scrap from the wreck (%d)" % player.cargo_scrap)
 	Input.action_press("interact")
-	await get_tree().create_timer(PlayerRobot.STRIP_TIME + 0.4).timeout
+	# Strip progress advances by physics delta, so a slow headless run needs
+	# more wall time than STRIP_TIME. Poll (up to 3 s extra) instead of a
+	# fixed timer.
+	var strip_deadline := Time.get_ticks_msec() + int((PlayerRobot.STRIP_TIME + 3.0) * 1000.0)
+	while player.cargo_parts.size() < 2 and Time.get_ticks_msec() < strip_deadline:
+		await get_tree().physics_frame
 	Input.action_release("interact")
 	check(player.cargo_parts.size() == 2, "stripped one part from the wreck (cargo %s)" % [player.cargo_parts])
 

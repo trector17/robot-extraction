@@ -199,6 +199,10 @@ func _catalog_row(id: String) -> Control:
 	craft.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	craft.pressed.connect(craft_gadget.bind(id))
 	h.add_child(craft)
+	if GadgetDB.loot_only(id):
+		buy.text = "Field find"
+		buy.tooltip_text = "Not sold or crafted. Drops from containers, wrecks and crates."
+		craft.visible = false
 	var load_b := Style.accent_button("Load", 13)
 	load_b.custom_minimum_size = Vector2(110, 32)
 	load_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -276,7 +280,7 @@ func refresh() -> void:
 		var own := GadgetStock.owned(String(id))
 		(r["owned"] as Label).text = "Stash %d" % own
 		(r["owned"] as Label).add_theme_color_override("font_color", Style.TEXT if own > 0 else Style.TEXT_FAINT)
-		(r["buy"] as Button).disabled = HubState.credits < GadgetDB.price(String(id))
+		(r["buy"] as Button).disabled = GadgetDB.loot_only(String(id)) or HubState.credits < GadgetDB.price(String(id))
 		(r["craft"] as Button).disabled = GameState.scrap < GadgetDB.craft_cost(String(id))
 		(r["load"] as Button).text = "Load ▸ %d" % (selected_slot + 1)
 		(r["load"] as Button).disabled = own <= 0

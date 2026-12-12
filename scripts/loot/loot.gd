@@ -11,6 +11,7 @@ extends RefCounted
 ##       {"kind": "scrap", "amount": int}
 ##       {"kind": "item",  "id": String, "amount": int}
 ##       {"kind": "crate", "tier": int}
+##       {"kind": "gadget", "id": String, "amount": int}
 ##   Loot.enemy_table(enemy_type, zone) -> table id for a wreck's pockets
 ##   Loot.make_instance(part_id, rng, condition_source) -> part instance
 ##   Loot.apply_affixes(part_data, affixes) -> copy of part stats with affixes
@@ -67,6 +68,10 @@ static func _merge_extensions() -> void:
 		if fname.ends_with(".json"):
 			files.append(fname)
 	files.sort()
+	# Two passes: every file's tables merge first, then the additions, so
+	# one file can extend a table another file defines (gadgets.json adds to
+	# treasure.json's room chests).
+	var extend: Array = []  # [fname, key, value]
 	for fname in files:
 		var f := FileAccess.open(EXT_DIR + "/" + String(fname), FileAccess.READ)
 		if f == null:
@@ -80,19 +85,21 @@ static func _merge_extensions() -> void:
 				continue
 			var v: Variant = ext[key]
 			if key == "table_additions" or key == "table_guaranteed":
-				var field := "entries" if key == "table_additions" else "guaranteed"
-				var tables: Dictionary = _data.get("tables", {})
-				for tid in v:
-					if not tables.has(tid):
-						_warn("%s: no table '%s' to extend" % [fname, tid])
-						continue
-					var arr: Array = (tables[tid] as Dictionary).get(field, [])
-					arr.append_array(v[tid])
-					tables[tid][field] = arr
+				extend.append([fname, key, v])
 			elif typeof(v) == TYPE_DICTIONARY and typeof(_data.get(key)) == TYPE_DICTIONARY:
 				(_data[key] as Dictionary).merge(v, true)
 			else:
 				_data[key] = v
+	for x in extend:
+		var field := "entries" if x[1] == "table_additions" else "guaranteed"
+		var tables: Dictionary = _data.get("tables", {})
+		for tid in x[2]:
+			if not tables.has(tid):
+				_warn("%s: no table '%s' to extend" % [x[0], tid])
+				continue
+			var arr: Array = (tables[tid] as Dictionary).get(field, [])
+			arr.append_array(x[2][tid])
+			tables[tid][field] = arr
 
 
 static func section(key: String) -> Dictionary:
@@ -407,6 +414,20 @@ static func _apply_entry(out: Array, e: Dictionary, rng: RandomNumberGenerator, 
 				aid = String(pool[rng.randi() % pool.size()])
 			if Attachments.exists(aid):
 				out.append({"kind": "attachment", "instance": Attachments.make(aid)})
+		"gadget":  # {id} or {tier}, min/max: belt gadgets (data/gadgets.json)
+			var gid := String(e.get("id", ""))
+			if gid == "":
+				var t := mini(int(e.get("tier", 1)), cap)
+				while t >= 0 and gid == "":
+					var gpool: Array = GadgetDB.ids_of_tier(t)
+					if not gpool.is_empty():
+						gid = String(gpool[rng.randi() % gpool.size()])
+					t -= 1
+			elif GadgetDB.tier(gid) > cap and not bool(e.get("ignore_cap", false)):
+				return  # like parts: a named gadget above the zone cap needs ignore_cap
+			var gn := rng.randi_range(int(e.get("min", 1)), int(e.get("max", 1)))
+			if gid != "" and GadgetDB.exists(gid) and gn > 0:
+				out.append({"kind": "gadget", "id": gid, "amount": gn})
 		"crate":
 			# A crate never outranks the zone's tier cap: Null (5) needs a cap-5 roll.
 			out.append({"kind": "crate", "tier": clampi(mini(int(e.get("tier", 1)), maxi(cap, 1)), 1, crate_tier_max())})
@@ -578,6 +599,9 @@ static func describe_drop(d: Dictionary) -> String:
 		"item":
 			var n := int(d.get("amount", 1))
 			return ("%dx " % n if n > 1 else "") + item_name(String(d["id"]))
+		"gadget":
+			var gn := int(d.get("amount", 1))
+			return ("%dx " % gn if gn > 1 else "") + GadgetDB.gadget_name(String(d["id"])) + " (gadget)"
 		"crate":
 			return "%s (tier %d locked crate)" % [String(crate_info(int(d["tier"])).get("name", "Crate")), int(d["tier"])]
 		"attachment":
@@ -592,6 +616,8 @@ static func drop_color(d: Dictionary) -> Color:
 			return part_color(String(d["instance"]["id"]))
 		"item":
 			return tier_color(int(item_info(String(d["id"])).get("tier", 1)))
+		"gadget":
+			return tier_color(GadgetDB.tier(String(d["id"])))
 		"crate":
 			return crate_color(int(d["tier"]))
 		"attachment":

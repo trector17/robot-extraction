@@ -23,6 +23,7 @@ var ledger: Array = []           # last 200 [{t, currency, delta, reason}]
 # Current run (lost on link severed, banked on extract)
 var run_items: Dictionary = {}
 var run_crates: Array = []       # [tier, ...]
+var run_gadgets: Dictionary = {}  # {gadget id: n} found this run with no belt room
 
 
 func _ready() -> void:
@@ -70,10 +71,15 @@ func balance(currency: String) -> int:
 func run_reset() -> void:
 	run_items.clear()
 	run_crates.clear()
+	run_gadgets.clear()
 
 
 func run_add_item(id: String, n: int = 1) -> void:
 	run_items[id] = int(run_items.get(id, 0)) + n
+
+
+func run_add_gadget(id: String, n: int = 1) -> void:
+	run_gadgets[id] = int(run_gadgets.get(id, 0)) + n
 
 
 func run_add_crate(tier: int) -> void:
@@ -87,11 +93,17 @@ func bank_run(extracted: bool) -> String:
 		parts_txt.append("%dx %s" % [run_items[id], Loot.item_name(String(id))])
 	for t in run_crates:
 		parts_txt.append(String(Loot.crate_info(int(t)).get("name", "Crate")))
+	for id in run_gadgets:
+		parts_txt.append("%dx %s" % [run_gadgets[id], GadgetDB.gadget_name(String(id))])
 	var txt := ", ".join(parts_txt)
 	var report := ""
 	if extracted:
 		for id in run_items:
 			add_item(String(id), int(run_items[id]))
+		for id in run_gadgets:
+			GameState.add_gadget(String(id), int(run_gadgets[id]))
+		if not run_gadgets.is_empty():
+			GameState.save_game()
 		var stored := 0
 		for t in run_crates:
 			if add_crate(int(t)):
@@ -377,6 +389,8 @@ func open_crate(index: int, rng: RandomNumberGenerator = null) -> Dictionary:
 				add_item(String(d["id"]), int(d["amount"]))
 			"scrap":
 				change("scrap", int(d["amount"]), "crate_open")
+			"gadget":
+				GameState.add_gadget(String(d["id"]), int(d.get("amount", 1)))
 			"crate":
 				if not add_crate(int(d["tier"])):
 					left_behind += 1

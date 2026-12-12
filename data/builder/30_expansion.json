@@ -623,7 +623,8 @@
    "output": 19,
    "health": 40,
    "desc": "Two batteries and a prayer, welded shut.",
-   "fab_cost": 45
+   "fab_cost": 45,
+   "cooling": 16
   },
   {
    "id": "slag_furnace",
@@ -652,7 +653,8 @@
    "health": 55,
    "desc": "A courier core tuned for burst output.",
    "fab_cost": 150,
-   "fab_research": "signal_relays"
+   "fab_research": "signal_relays",
+   "cooling": 24
   },
   {
    "id": "molten_core",

@@ -69,6 +69,14 @@ func _parts() -> void:
 			bad_research.append(id)
 		if p.has("family") and not PartDB.families.has(String(p["family"])):
 			bad_family.append(id)
+	var need_fields := {"chassis": ["capacity", "cargo", "health"], "legs": ["speed", "health"], "weapon": ["kind", "dmg_type", "damage", "fire_rate", "range", "heat", "health", "model"], "core": ["output", "cooling", "health"], "chip": ["mods"]}
+	var missing: Array = []
+	for id in PartDB.parts:
+		var p: Dictionary = PartDB.parts[id]
+		for k in need_fields.get(String(p.get("slot", "")), []):
+			if not p.has(k):
+				missing.append("%s.%s" % [id, k])
+	check(missing.is_empty(), "every part has the fields its slot needs %s" % [missing])
 	check(bad_research.is_empty(), "every fab_research names a research project %s" % [bad_research])
 	check(bad_family.is_empty(), "every family exists %s" % [bad_family])
 	for proj in ["slag_casting", "furnace_ordnance", "signal_relays"]:

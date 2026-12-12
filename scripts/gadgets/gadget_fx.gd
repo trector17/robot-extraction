@@ -268,12 +268,19 @@ static func sound(tree: SceneTree, name: String, pos: Vector3, volume_db: float 
 
 # ------------------------------------------------------------ composites
 ## Explosive blast: fireball, flash, shockwave ring, sparks, shrapnel, smoke, scorch.
-static func explosion(parent: Node, pos: Vector3, radius: float) -> void:
-	var hot := Color(1.0, 0.6, 0.22)
+## `tint` (alpha > 0) recolours the fireball for loot-only variants.
+static func explosion(parent: Node, pos: Vector3, radius: float, tint: Color = Color(0, 0, 0, 0)) -> void:
+	var k := 0.65 if tint.a > 0.0 else 0.0
+	var tn := Color(tint.r, tint.g, tint.b)
+	var hot := Color(1.0, 0.6, 0.22).lerp(tn, k)
 	flash(parent, pos + Vector3(0, 1.0, 0), hot, 12.0, radius * 3.0, 0.45)
-	dome(parent, pos + Vector3(0, 0.4, 0), Color(1.0, 0.55, 0.18, 0.85), radius * 0.75, 0.32, 4.0)
-	ring(parent, pos, Color(1.0, 0.8, 0.5, 0.9), radius, 0.4, 0.1)
-	var fire := emitter(parent, pos + Vector3(0, 0.5, 0), Color(1.0, 0.85, 0.45, 1.0), Color(0.6, 0.12, 0.02, 0.0), 40, 0.55, 1.1, true)
+	var dc := Color(1.0, 0.55, 0.18).lerp(tn, k)
+	dome(parent, pos + Vector3(0, 0.4, 0), Color(dc.r, dc.g, dc.b, 0.85), radius * 0.75, 0.32, 4.0)
+	var rc := Color(1.0, 0.8, 0.5).lerp(tn.lerp(Color.WHITE, 0.3), k)
+	ring(parent, pos, Color(rc.r, rc.g, rc.b, 0.9), radius, 0.4, 0.1)
+	var f0 := Color(1.0, 0.85, 0.45).lerp(tn.lerp(Color.WHITE, 0.4), k)
+	var f1 := Color(0.6, 0.12, 0.02).lerp(tn.darkened(0.5), k)
+	var fire := emitter(parent, pos + Vector3(0, 0.5, 0), Color(f0.r, f0.g, f0.b, 1.0), Color(f1.r, f1.g, f1.b, 0.0), 40, 0.55, 1.1, true)
 	if fire:
 		fire.initial_velocity_min = radius * 0.8
 		fire.initial_velocity_max = radius * 2.0
@@ -418,3 +425,69 @@ static func aura(r: Node3D, c: Color, seconds: float, amount: int = 30, light: b
 	kill.timeout.connect(root.queue_free)
 	root.add_child(kill)
 	return root
+
+
+# ------------------------------------------------------- loot-only flair
+## Signature flourish for loot-only gadgets (data/gadgets.json "loot_only"),
+## played on top of the base effect they reuse so each one reads as its own
+## thing: tinted ring + spark burst (Refined), a second delayed shockwave
+## and flash (Legendary), and a light pillar with drifting embers (Mystic).
+## Colours come from the gadget's own "color"; the rarity sets how much.
+static func signature(parent: Node, pos: Vector3, id: String, radius: float = 3.0) -> void:
+	if parent == null or not parent.is_inside_tree() or not GadgetDB.loot_only(id):
+		return
+	var c := GadgetDB.color(id)
+	var t := GadgetDB.tier(id)
+	var hi := c.lerp(Color.WHITE, 0.45)
+	ring(parent, pos, Color(c.r, c.g, c.b, 1.0), radius * 1.1, 0.55, 0.07)
+	var sp := emitter(parent, pos + Vector3(0, 0.6, 0), Color(hi.r, hi.g, hi.b, 1.0), Color(c.r, c.g, c.b, 0.0), 30 + 15 * maxi(0, t - 3), 0.6, 0.12, true)
+	if sp:
+		sp.initial_velocity_min = radius * 1.2
+		sp.initial_velocity_max = radius * 2.4
+		sp.gravity = Vector3(0, -5, 0)
+		sp.direction = Vector3.UP
+		sp.spread = 80.0
+	if t >= 4:
+		flash(parent, pos + Vector3(0, 1.5, 0), c, 8.0, radius * 2.5, 0.7)
+		var tw := (parent as Node).get_tree().create_timer(0.18)
+		tw.timeout.connect(func() -> void:
+			if is_instance_valid(parent) and parent.is_inside_tree():
+				ring(parent, pos, Color(hi.r, hi.g, hi.b, 1.0), radius * 1.6, 0.7, 0.05))
+	if t >= 5:
+		_pillar(parent, pos, c, 1.6)
+		var em := emitter(parent, pos + Vector3(0, 0.3, 0), Color(hi.r, hi.g, hi.b, 1.0), Color(c.r, c.g, c.b, 0.0), 40, 2.2, 0.1, true)
+		if em:
+			em.explosiveness = 0.2
+			em.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+			em.emission_sphere_radius = radius * 0.6
+			em.direction = Vector3.UP
+			em.spread = 20.0
+			em.gravity = Vector3(0, 1.4, 0)
+			em.initial_velocity_min = 0.4
+			em.initial_velocity_max = 1.4
+
+
+## Fading vertical beam of light (Mystic gadget signature).
+static func _pillar(parent: Node, pos: Vector3, c: Color, seconds: float) -> void:
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.15
+	cm.bottom_radius = 0.6
+	cm.height = 14.0
+	cm.cap_top = false
+	cm.cap_bottom = false
+	mi.mesh = cm
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.albedo_color = Color(c.r, c.g, c.b, 0.5)
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	mi.global_position = pos + Vector3(0, 7.0, 0)
+	var tw := mi.create_tween().set_parallel(true)
+	tw.tween_property(m, "albedo_color:a", 0.0, seconds).set_ease(Tween.EASE_IN)
+	tw.tween_property(mi, "scale", Vector3(0.3, 1.0, 0.3), seconds)
+	tw.chain().tween_callback(mi.queue_free)

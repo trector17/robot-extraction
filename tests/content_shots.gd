@@ -100,18 +100,21 @@ func _hub_shot(shot: String, out: String) -> void:
 	add_child(hub)
 	await _frames(10)
 	var vend: Node3D = hub.modules["vendors"]
-	var zq: float = vend.stall_z(5)
 	var cam := Camera3D.new()
 	cam.fov = 62.0
 	hub.add_child(cam)
+	# Vendor Row is a street of separate shops running east along z = -18.
+	var qi: int = vend.shop_index("quartermaster")
+	var xf: Transform3D = vend.shop_xform(qi)
+	var up: Vector3 = vend.use_point("quartermaster")
 	if shot == "vendor_row":
-		cam.global_position = Vector3(23.5, 2.6, zq - 11.0)
-		cam.look_at(Vector3(31.0, 2.2, zq - 1.5))
+		cam.global_position = Vector3(17.0, 2.4, -18.0)
+		cam.look_at(Vector3(32.0, 2.4, -18.0))
 	else:
-		cam.global_position = Vector3(25.0, 2.4, zq + 2.0)
-		cam.look_at(Vector3(34.0, 1.6, zq))
+		cam.global_position = xf * Vector3(28.6, 2.2, 1.2)
+		cam.look_at(xf * Vector3(33.5, 1.6, 0.0))
 	cam.current = true
-	hub.pilot.global_position = Vector3(29.6, 0.0, zq - 0.8)
+	hub.pilot.global_position = up
 	hub.pilot.controls_enabled = false
 	if shot == "quartermaster":
 		vend.open_quartermaster()

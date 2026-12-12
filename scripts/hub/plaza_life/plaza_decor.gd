@@ -273,7 +273,7 @@ func _build_furniture() -> void:
 	_bench(Vector3(6, 0, -7), -PI / 2)
 	_bench(Vector3(9, 0, 10.2), 0.0)
 	_bench(Vector3(12.5, 0, 10.2), 0.0)
-	for p in [Vector3(-4, 0, -11), Vector3(4, 0, -11), Vector3(-4, 0, -3), Vector3(4, 0, -3), Vector3(-17, 0, 10), Vector3(17, 0, 10)]:
+	for p in [Vector3(-4, 0, -11), Vector3(4, 0, -11), Vector3(-4, 0, -3), Vector3(4, 0, -3), Vector3(-17, 0, 10)]:   # (17, 0, 10) removed: it sat on the Pilot Bay walkway
 		_planter(p)
 	_food_cart(Vector3(-11, 0, 6.5))
 	_newsstand(Vector3(10.5, 0, -17.5))
@@ -432,7 +432,7 @@ func _build_vents() -> void:
 
 
 func _build_sparks() -> void:
-	for pos in [Vector3(-17.6, 0, -4), Vector3(17.6, 0, -14.5), Vector3(-13.5, 0, 10.8)]:
+	for pos in [Vector3(-17.6, 0, -4), Vector3(17.6, 0, -27.0), Vector3(-13.5, 0, 10.8)]:
 		var pole := Node3D.new()
 		pole.position = pos
 		add_child(pole)

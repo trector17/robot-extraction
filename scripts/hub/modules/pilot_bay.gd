@@ -408,10 +408,11 @@ func _build_decor() -> void:
 	BayKit.bx(clock, Vector3(0.025, 0.22, 0.01), Vector3(0.05, 0.09, 0.05), dark, Vector3(0, 0, -0.5))
 	BayKit.bx(clock, Vector3(0.02, 0.32, 0.01), Vector3(-0.1, 0.11, 0.055), dark, Vector3(0, 0, 0.75))
 	var posters := [
-		[Vector3(25.0, 2.6, Z0 + 0.24), 0.0, "VISORS ON\nBEFORE YOU LINK", HubUI.CYAN],
-		[Vector3(40.0, 2.6, Z0 + 0.24), 0.0, "BUILD.  LINK.\nEXTRACT.", HubUI.ACCENT],
-		[Vector3(X1 - 0.44, 2.6, 30.5), -PI / 2, "MIND THE\nCRANE", Color(1.0, 0.85, 0.2)],
-		[Vector3(X1 - 0.44, 2.6, 15.5), -PI / 2, "TIER 3+ PARTS?\nGET A HOME BASE", Color(0.6, 1.0, 0.6)],
+		# Placed in the gaps between the wall I-beams (see _build_shell) so no post covers them.
+		[Vector3(22.36, 2.6, Z0 + 0.24), 0.0, "VISORS ON\nBEFORE YOU LINK", HubUI.CYAN],
+		[Vector3(41.76, 2.6, Z0 + 0.24), 0.0, "BUILD.  LINK.\nEXTRACT.", HubUI.ACCENT],
+		[Vector3(X1 - 0.44, 2.6, 29.27), -PI / 2, "MIND THE\nCRANE", Color(1.0, 0.85, 0.2)],
+		[Vector3(X1 - 0.44, 2.6, 14.9), -PI / 2, "TIER 3+ PARTS?\nGET A HOME BASE", Color(0.6, 1.0, 0.6)],
 	]
 	for ps in posters:
 		var n := Node3D.new()
@@ -419,10 +420,10 @@ func _build_decor() -> void:
 		n.rotation.y = ps[1]
 		add_child(n)
 		var c: Color = ps[3]
-		BayKit.bb(n, Vector3(1.6, 1.1, 0.04), Vector3.ZERO, BayKit.steel(Color(0.06, 0.06, 0.07), 0.3), Vector3.ZERO, 0.01)
-		BayKit.bx(n, Vector3(1.5, 1.0, 0.01), Vector3(0, 0, 0.022), BayKit.glow(c.darkened(0.82), 1.0))
-		BayKit.bx(n, Vector3(1.5, 0.03, 0.012), Vector3(0, 0.42, 0.026), BayKit.glow(c, 2.2))
-		BayKit.label(n, Vector3(0, -0.04, 0.035), ps[2], c, 44, 0.0045, 0.0, 6)
+		BayKit.bb(n, Vector3(2.3, 1.4, 0.04), Vector3.ZERO, BayKit.steel(Color(0.06, 0.06, 0.07), 0.3), Vector3.ZERO, 0.01)
+		BayKit.bx(n, Vector3(2.2, 1.3, 0.01), Vector3(0, 0, 0.022), BayKit.glow(c.darkened(0.82), 1.0))
+		BayKit.bx(n, Vector3(2.2, 0.035, 0.012), Vector3(0, 0.56, 0.026), BayKit.glow(c, 2.2))
+		BayKit.fit_label(n, Vector3(0, -0.05, 0.035), ps[2], c, 2.0, 0.95, 72, 0.0045, 0.0, 8)
 	# Water cooler beside the lockers.
 	var wc := Vector3(X0 + 0.7, 0, 29.2)
 	BayKit.solid(self, Vector3(0.4, 1.0, 0.4), wc + Vector3(0, 0.5, 0), BayKit.painted(Color(0.85, 0.86, 0.88), 0.35), 0.03)
@@ -615,7 +616,7 @@ func _process(delta: float) -> void:
 	_t += delta
 	# Crane drifts along its rails.
 	if crane:
-		crane.position.x = 34.5 + sin(_t * 0.07) * 9.0
+		crane.position.x = 31.5 + sin(_t * 0.07) * 8.0   # stops short of the shared frame (x 40.6+) so the load never hangs in front of its sign
 		crane_hook.position.z = -1.5 + sin(_t * 0.11) * 2.5
 	_step_walkers(delta)
 	_step_sweeper(delta)

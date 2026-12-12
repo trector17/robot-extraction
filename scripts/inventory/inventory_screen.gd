@@ -40,6 +40,7 @@ var selected_key: String = ""
 var hover_key: String = ""
 var last_message: String = ""
 var _bag: GridBag
+var map_card: MapCard
 var _entries: Array = []
 
 # Chassis hold window (Holds): a carried / stashed chassis opened with a
@@ -177,6 +178,12 @@ func _build() -> void:
 		hover_key = k
 		_refresh_details())
 	gs.add_child(grid)
+	if mode == "garage":
+		# Selected deployment map under the stash (same card as the bay's right column).
+		map_card = MapCard.new()
+		map_card.cycle_requested.connect(_cycle_map)
+		rv.add_child(map_card)
+		map_card.show_map(GameState.current_deploy_map())
 	var dp := PanelContainer.new()
 	dp.add_theme_stylebox_override("panel", Style.box(Style.PANEL_LIGHT, Style.BORDER, 1, 4, 8))
 	dp.custom_minimum_size = Vector2(0, 130)
@@ -242,6 +249,19 @@ func _place_hold_window() -> void:
 
 
 # ----------------------------------------------------------------- data
+## Steps the deploy map through unlocked maps (dir 1 / -1), like the bay's MAP button.
+func _cycle_map(dir: int) -> void:
+	var ids := MapDB.map_ids()
+	var i := ids.find(GameState.current_deploy_map())
+	for step in range(1, ids.size() + 1):
+		var nid := String(ids[posmod(i + step * (1 if dir >= 0 else -1), ids.size())])
+		if GameState.map_unlocked(nid):
+			GameState.set_deploy_map(nid)
+			break
+	if map_card:
+		map_card.show_map(GameState.current_deploy_map())
+
+
 func is_run() -> bool:
 	return mode == "run"
 

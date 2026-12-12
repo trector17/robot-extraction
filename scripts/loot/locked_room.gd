@@ -82,6 +82,7 @@ func claim_containers(all: Array) -> LootContainer:
 			chest = LootContainer.create("strongroom_chest", map_id, zone, c.loot_seed ^ 0x5eed)
 			chest.table_id = chest_table
 			chest.display_name = "%s Chest" % room_name
+			chest.cap_override = tier  # before add_child: its model reads the tier on enter
 			c.get_parent().add_child(chest)
 			chest.global_position = c.global_position
 			chest.rotation = c.rotation

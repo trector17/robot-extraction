@@ -373,15 +373,7 @@ func _update_tint(slot: String) -> void:
 
 
 func _tint_pivot(pv: Node3D, darken: float) -> void:
-	if pv == null:
-		return
-	for child in pv.get_children():
-		if child is MeshInstance3D and child.has_meta("base_color"):
-			var m: StandardMaterial3D = child.material_override
-			var base: Color = child.get_meta("base_color")
-			m.albedo_color = base.darkened(darken)
-			if m.emission_enabled:
-				m.emission_energy_multiplier = 2.0 * (1.0 - darken)
+	RobotBuilder.tint_pivot(pv, darken)
 
 
 func _spawn_debris(pos: Vector3, data: Dictionary) -> void:

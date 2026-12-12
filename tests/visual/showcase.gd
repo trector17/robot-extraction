@@ -18,6 +18,7 @@ const GarageScript := preload("res://scripts/garage/garage.gd")
 
 var args := {}
 var cam: Camera3D
+var movers: Array[Node3D] = []   # --walk=<m/s> drives these forward to show gait animation
 
 
 func _ready() -> void:
@@ -52,7 +53,7 @@ func _run() -> void:
 		"weapons":
 			_stage()
 			_weapon_rack()
-			_camera(Vector3(0, 4.5, 13), Vector3(0, 1.2, 0))
+			_camera(Vector3(0, 6.5, 8.5), Vector3(0, 0.6, -3.2))
 		"legs":
 			_stage()
 			_lineup(_legs_lineup())
@@ -87,6 +88,16 @@ func _run() -> void:
 	print("saved ", out, " ", img.get_size())
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(GameState.save_path))
 	get_tree().quit(0)
+
+
+func _process(delta: float) -> void:
+	if not args.has("walk"):
+		return
+	var v := float(args["walk"])
+	for m in movers:
+		m.global_position += -m.global_transform.basis.z * v * delta
+	if cam and not movers.is_empty() and args.has("follow"):
+		cam.global_position += -movers[0].global_transform.basis.z * v * delta
 
 
 # ------------------------------------------------------------------ staging
@@ -153,6 +164,7 @@ func _lineup(loadouts: Array) -> void:
 		root.rotation.y = PI + 0.5   # face the camera, three-quarter view
 		var team := "enemy" if i % 3 == 2 and args.has("mixed") else "player"
 		RobotBuilder.build(root, loadouts[i], team)
+		movers.append(root)
 
 
 func _weapon_rack() -> void:
@@ -168,14 +180,14 @@ func _weapon_rack() -> void:
 		add_child(root)
 		var r := i / cols
 		var c := i % cols
-		root.position = Vector3((c - (cols - 1) * 0.5) * 1.9, 1.2 + (1 - r) * 0.0, -r * 3.2)
+		root.position = Vector3((c - (cols - 1) * 0.5) * 1.9, -0.3, -r * 3.0)
 		root.rotation.y = -PI * 0.5 - 0.35
 		RobotBuilder.build(root, {"weapon_r": models[keys[i]]}, "player")
 		var label := Label3D.new()
 		label.text = String(keys[i])
 		label.font_size = 48
 		label.pixel_size = 0.004
-		label.position = Vector3(0, -0.6, 0)
+		label.position = Vector3(0.9, 0.55, 0.5)
 		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		root.add_child(label)
 

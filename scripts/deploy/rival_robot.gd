@@ -223,6 +223,8 @@ func _think() -> void:
 		target = engage_this
 		state = "engage"
 	elif flee:
+		if state != "flee":
+			GadgetEffects.rival_smoke(self)  # gadgets: rivals pop one smoke when they break off
 		state = "flee"
 		flee_from = threat.global_position
 		flee_timer = 3.0
@@ -396,8 +398,8 @@ func _pick_goal() -> void:
 				best_pos = w.global_position
 		for n in get_tree().get_nodes_in_group("loot_containers"):
 			var c := n as Node3D
-			if c == null or not is_instance_valid(c) or bool(c.get("is_searched")):
-				continue
+			if c == null or not is_instance_valid(c) or bool(c.get("is_searched")) or bool(c.get("sealed")):
+				continue  # sealed = behind a locked room's shutters
 			if not (c.has_method("complete_search") or c.has_method("search_by") or c.has_method("rival_search")):
 				continue
 			var d := global_position.distance_to(c.global_position)
@@ -620,12 +622,14 @@ func reveal(seconds: float) -> void:
 	think_timer = 0.0
 
 
-## Lie in wait near a spot (the player's extract) for a while.
-func ambush(pos: Vector3, seconds: float) -> void:
+## Lie in wait near a spot (the player's extract) for a while, standing
+## off min_d..max_d metres from it (events pass a short standoff to camp a
+## supply pod right next to it).
+func ambush(pos: Vector3, seconds: float, min_d: float = 12.0, max_d: float = 18.0) -> void:
 	var off := Vector3(randf_range(-1, 1), 0, randf_range(-1, 1))
 	if off.length() < 0.1:
 		off = Vector3(1, 0, 0)
-	ambush_pos = pos + off.normalized() * randf_range(12.0, 18.0)
+	ambush_pos = pos + off.normalized() * randf_range(min_d, max_d)
 	ambush_timer = seconds
 	if goal_kind != "extract":
 		_set_goal("ambush", ambush_pos, null)

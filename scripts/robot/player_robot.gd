@@ -65,7 +65,7 @@ var _last_hp: Dictionary = {}
 func _ready() -> void:
 	team = "player"
 	display_name = "Your bot"
-	cargo_capacity = int(stats.get("cargo", 6))
+	cargo_capacity = int(stats.get("cargo", 6)) + Perks.cargo_bonus()  # progression: Cargo Lattice
 	yaw = rotation.y
 	if parts.has("legs"):
 		loco_type = String((parts["legs"]["data"] as Dictionary).get("type", "wheels"))
@@ -83,6 +83,8 @@ func _ready() -> void:
 	_update_camera_rig(0.0)
 	loot_interact = LootInteract.new()
 	add_child(loot_interact)
+	if not GameState.deploying_junk:  # gadgets: junk runs cost nothing, so they carry no belt
+		GadgetBelt.attach(self)  # gadgets: belt slots 1-4 (scripts/gadgets/gadget_belt.gd)
 
 	damaged.connect(_on_damaged_feel)
 	weapon_fired.connect(_on_weapon_fired_feel)
@@ -268,7 +270,7 @@ func try_dash(input: Vector2 = Vector2.ZERO) -> bool:
 		spd *= LEGS_DESTROYED_SPEED
 	dash_velocity = dir * spd
 	dash_timer = ControlsConfig.num("dash", "duration", 0.18)
-	dash_cooldown_left = ControlsConfig.num("dash", "cooldown", 1.2)
+	dash_cooldown_left = ControlsConfig.num("dash", "cooldown", 1.2) * Perks.mult("dash_cooldown")  # progression: Quick Thrusters
 	add_heat(ControlsConfig.num("dash", "heat", 22.0))
 	if pilot_cam:
 		pilot_cam.dash_kick()
@@ -484,7 +486,7 @@ func refresh_build_stats() -> void:
 		p["max_hp"] = float((pd[slot] as Dictionary).get("health", p["max_hp"])) * health_mult
 		if not bool(p["destroyed"]):
 			p["hp"] = float(p["max_hp"]) * ratio
-	cargo_capacity = int(stats.get("cargo", cargo_capacity))
+	cargo_capacity = int(stats.get("cargo", cargo_capacity)) + Perks.cargo_bonus()  # progression: Cargo Lattice
 	# Keep the deployment's weather cooling: new base, then re-apply weather.
 	set_meta("base_cooling", float(stats.get("cooling", 10.0)))
 	var yard := get_tree().get_first_node_in_group("yard") if is_inside_tree() else null
@@ -542,7 +544,7 @@ func _handle_interact(delta: float) -> void:
 	for w in get_tree().get_nodes_in_group("wrecks"):
 		var wreck := w as Robot
 		if wreck and wreck != self and wreck.salvage_scrap > 0 and wreck.global_position.distance_to(global_position) < STRIP_RANGE:
-			var s := wreck.take_wreck_scrap()
+			var s := int(round(wreck.take_wreck_scrap() * Perks.mult("wreck_scrap")))  # progression: Scrap Sense
 			cargo_scrap += s
 			_log("+ %d Scrap salvaged from %s" % [s, wreck.display_name])
 
@@ -569,13 +571,14 @@ func _handle_interact(delta: float) -> void:
 		strip_progress = 0.0
 		return
 	if Input.is_action_pressed("interact") and can_act():
-		strip_progress += delta
+		strip_progress += delta * Perks.mult("strip_speed")  # progression: Quick Hands
 		prompt_text = "Stripping %s... %d%%" % [PartDB.part_name(next_id), int(strip_progress / STRIP_TIME * 100.0)]
 		if strip_progress >= STRIP_TIME:
 			strip_progress = 0.0
 			var entry := wreck_node.strip_next_entry()
 			if not entry.is_empty():
 				add_cargo(String(entry["id"]), entry.get("instance", {}))
+				RunTracker.notify(self, "strip")  # progression: strip counter
 	else:
 		strip_progress = 0.0
 		prompt_text = "Hold [E] to strip %s (%d part%s left)" % [PartDB.part_name(next_id), wreck_node.salvage.size(), "" if wreck_node.salvage.size() == 1 else "s"]

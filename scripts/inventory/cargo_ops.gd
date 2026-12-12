@@ -117,7 +117,10 @@ static func unmount_to_bag(p: PlayerRobot, part_inst: Dictionary, socket: String
 		for s in insts:
 			if insts[s] == part_inst:
 				insts[s] = probe
-		cargo_after = int(GameState.compute_stats(p.loadout, insts).get("cargo", p.cargo_capacity))
+		# Same capacity as PlayerRobot.refresh_build_stats(): build cargo plus
+		# the Cargo Lattice perk.
+		var bonus := Perks.cargo_bonus()  # progression: Cargo Lattice
+		cargo_after = int(GameState.compute_stats(p.loadout, insts).get("cargo", p.cargo_capacity - bonus)) + bonus
 	var d := InvItems.cargo_dims(cargo_after)
 	var entries := p.cargo_entries()
 	entries.append({"key": String(att["uid"]), "size": size})

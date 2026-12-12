@@ -17,6 +17,7 @@ extends RefCounted
 
 const LOOT_PATH := "res://data/loot.json"
 const MAX_TABLE_DEPTH := 4
+const EXT_DIR := "res://data/loot"
 
 ## Set by the deployment before spawning, so wrecks and containers know
 ## which zone cap to use.
@@ -26,6 +27,7 @@ static var current_zone: String = "outer"
 
 static var _data: Dictionary = {}
 static var _by_tier: Dictionary = {}   # "tier:slot" -> Array of [part_id, weight]
+static var _items_by: Dictionary = {}  # "type:tier:filter" -> Array of [item_id, weight]
 static var _uid_counter: int = 0
 static var warnings: Array[String] = []
 
@@ -40,6 +42,7 @@ static func data() -> Dictionary:
 static func reload() -> void:
 	_data = {}
 	_by_tier.clear()
+	_items_by.clear()
 	var f := FileAccess.open(LOOT_PATH, FileAccess.READ)
 	if f == null:
 		push_error("Loot: cannot open %s" % LOOT_PATH)
@@ -49,6 +52,47 @@ static func reload() -> void:
 		push_error("Loot: %s is not valid JSON" % LOOT_PATH)
 		return
 	_data = parsed
+	_merge_extensions()
+
+
+## Merges every data/loot/*.json into the base data (sorted by file name).
+## Dict sections merge key by key; `table_additions` appends entries and
+## `table_guaranteed` appends guaranteed drops to existing tables.
+static func _merge_extensions() -> void:
+	var dir := DirAccess.open(EXT_DIR)
+	if dir == null:
+		return
+	var files: Array = []
+	for fname in dir.get_files():
+		if fname.ends_with(".json"):
+			files.append(fname)
+	files.sort()
+	for fname in files:
+		var f := FileAccess.open(EXT_DIR + "/" + String(fname), FileAccess.READ)
+		if f == null:
+			continue
+		var ext: Variant = JSON.parse_string(f.get_as_text())
+		if typeof(ext) != TYPE_DICTIONARY:
+			push_error("Loot: %s/%s is not valid JSON" % [EXT_DIR, fname])
+			continue
+		for key in ext:
+			if String(key).begins_with("_"):
+				continue
+			var v: Variant = ext[key]
+			if key == "table_additions" or key == "table_guaranteed":
+				var field := "entries" if key == "table_additions" else "guaranteed"
+				var tables: Dictionary = _data.get("tables", {})
+				for tid in v:
+					if not tables.has(tid):
+						_warn("%s: no table '%s' to extend" % [fname, tid])
+						continue
+					var arr: Array = (tables[tid] as Dictionary).get(field, [])
+					arr.append_array(v[tid])
+					tables[tid][field] = arr
+			elif typeof(v) == TYPE_DICTIONARY and typeof(_data.get(key)) == TYPE_DICTIONARY:
+				(_data[key] as Dictionary).merge(v, true)
+			else:
+				_data[key] = v
 
 
 static func section(key: String) -> Dictionary:
@@ -193,6 +237,52 @@ static func pick_part(tier: int, rng: RandomNumberGenerator, slot: String = "") 
 	return ""
 
 
+## Items of a type ("collectible", "key", "treasure_map") at a tier that can
+## roll at random. Optional filters from the entry: category, set. Treasure
+## maps prefer the current map. Quest items (random: false or a quest_room)
+## never roll here. Returns [[id, weight], ...].
+static func items_of(type: String, tier: int, filt: Dictionary = {}) -> Array:
+	var cat := String(filt.get("category", ""))
+	var st := String(filt.get("set", ""))
+	var key := "%s:%d:%s:%s:%s" % [type, tier, cat, st, current_map if type == "treasure_map" else ""]
+	if _items_by.has(key):
+		return _items_by[key]
+	var out: Array = []
+	var any_map: Array = []
+	var all := section("items")
+	for id in all:
+		var it: Dictionary = all[id]
+		if String(it.get("type", "")) != type or int(it.get("tier", 0)) != tier:
+			continue
+		if not bool(it.get("random", true)) or it.has("quest_room"):
+			continue
+		if cat != "" and String(it.get("category", "")) != cat:
+			continue
+		if st != "" and String(it.get("set", "")) != st:
+			continue
+		var w := float(it.get("loot_weight", 1.0))
+		if type == "treasure_map":
+			any_map.append([String(id), w])
+			if String(it.get("map", "")) != current_map:
+				continue
+		out.append([String(id), w])
+	if out.is_empty():
+		out = any_map
+	_items_by[key] = out
+	return out
+
+
+## Picks an item of a type at a tier, falling back to lower tiers.
+static func pick_item(type: String, tier: int, rng: RandomNumberGenerator, filt: Dictionary = {}) -> String:
+	var t := tier
+	while t >= 1:
+		var pool := items_of(type, t, filt)
+		if not pool.is_empty():
+			return String(_weighted_pick(pool, rng))
+		t -= 1
+	return ""
+
+
 static func _weighted_pick(pool: Array, rng: RandomNumberGenerator) -> Variant:
 	var total := 0.0
 	for e in pool:
@@ -277,6 +367,26 @@ static func _apply_entry(out: Array, e: Dictionary, rng: RandomNumberGenerator, 
 			var n := rng.randi_range(int(e.get("min", 1)), int(e.get("max", 1)))
 			if n > 0 and not item_info(String(e["id"])).is_empty():
 				out.append({"kind": "item", "id": String(e["id"]), "amount": n})
+		"collectible", "key", "treasure_map":
+			var tier := int(e.get("tier", 1))
+			if _tier_up > 0.0 and rng.randf() < _tier_up:
+				tier += 1
+			tier = mini(tier, cap)
+			var id := pick_item(String(e["kind"]), tier, rng, e)
+			if id != "":
+				out.append({"kind": "item", "id": id, "amount": 1})
+		"attachment":  # {id} or {tier}: a mod (data/attachments.json)
+			var aid := String(e.get("id", ""))
+			if aid == "":
+				var pool: Array = []
+				for k in Attachments.all_ids():
+					if Attachments.tier(String(k)) == mini(int(e.get("tier", 1)), cap):
+						pool.append(String(k))
+				if pool.is_empty():
+					return
+				aid = String(pool[rng.randi() % pool.size()])
+			if Attachments.exists(aid):
+				out.append({"kind": "attachment", "instance": Attachments.make(aid)})
 		"crate":
 			out.append({"kind": "crate", "tier": clampi(mini(int(e.get("tier", 1)), maxi(cap - 1, 1)), 1, 4)})
 		"table":

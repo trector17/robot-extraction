@@ -8,6 +8,10 @@ extends Node
 const SEARCH_RANGE := 3.0
 const CRATE_RANGE := 3.0
 const CARRY_HEIGHT := 1.1
+## World objects with interact_available(player), interact_range(),
+## interact_time(player) (<0 = blocked, 0 = instant), interact_prompt(player),
+## interact_noise() and interact_complete(player): LockedRoom, DigSite.
+const INTERACT_GROUP := "loot_interactables"
 
 var player: PlayerRobot
 var progress: float = 0.0
@@ -52,6 +56,8 @@ func handle(delta: float, pickup: Node3D, wreck: Node3D) -> bool:
 
 	if target is LockedCrate:
 		_handle_crate(delta, target as LockedCrate)
+	elif target.is_in_group(INTERACT_GROUP):
+		_handle_generic(delta, target)
 	else:
 		_handle_container(delta, target as LootContainer)
 	return true
@@ -67,8 +73,8 @@ func _handle_container(delta: float, c: LootContainer) -> void:
 	if Input.is_action_pressed("interact"):
 		if not _noise_sent:
 			_noise_sent = true
-			player.get_tree().call_group("yard", "on_loot_noise", c.global_position, c.noise)
-		progress += delta
+			player.get_tree().call_group("yard", "on_loot_noise", c.global_position, c.noise * Perks.mult("loot_noise"))  # progression: Soft Touch
+		progress += delta * Perks.mult("search_speed")  # progression: Quick Hands
 		player.prompt_text = "Searching %s... %d%%" % [c.display_name, int(minf(progress / need, 1.0) * 100.0)]
 		if progress >= need:
 			_reset()
@@ -84,7 +90,7 @@ func _handle_crate(delta: float, crate: LockedCrate) -> void:
 		player.prompt_text = "Already hauling a crate. [G] Drop it first"
 		return
 	if Input.is_action_pressed("interact"):
-		progress += delta
+		progress += delta * Perks.mult("search_speed")  # progression: Quick Hands
 		player.prompt_text = "Lifting %s... %d%%" % [crate.display_name, int(minf(progress / LockedCrate.PICKUP_TIME, 1.0) * 100.0)]
 		if progress >= LockedCrate.PICKUP_TIME:
 			_reset()
@@ -98,6 +104,32 @@ func _handle_crate(delta: float, crate: LockedCrate) -> void:
 ## (the Red Yard gate) stand aside: one press, one target.
 func has_target() -> bool:
 	return _nearest_target() != null
+
+
+func _handle_generic(delta: float, o: Node3D) -> void:
+	var need := float(o.call("interact_time", player))
+	var prompt := String(o.call("interact_prompt", player))
+	if need < 0.0:
+		player.prompt_text = prompt
+		return
+	if need == 0.0:
+		player.prompt_text = prompt
+		if Input.is_action_just_pressed("interact"):
+			o.call("interact_complete", player)
+		return
+	if Input.is_action_pressed("interact"):
+		if not _noise_sent:
+			_noise_sent = true
+			player.get_tree().call_group("yard", "on_loot_noise", o.global_position, float(o.call("interact_noise")))
+		progress += delta
+		player.prompt_text = "%s... %d%%" % [String(o.call("interact_verb")), int(minf(progress / need, 1.0) * 100.0)]
+		if progress >= need:
+			_reset()
+			o.call("interact_complete", player)
+	else:
+		progress = 0.0
+		_noise_sent = false
+		player.prompt_text = prompt
 
 
 func _reset() -> void:
@@ -117,12 +149,21 @@ func _nearest_target() -> Node3D:
 	var best_d := INF
 	for n in player.get_tree().get_nodes_in_group(LootContainer.GROUP):
 		var c := n as LootContainer
-		if c == null or not c.has_loot():
+		if c == null or not c.has_loot() or c.sealed:
 			continue
 		var d := _flat_dist(c)
 		if d < SEARCH_RANGE + maxf(c.size.x, c.size.z) * 0.5 and d < best_d:
 			best_d = d
 			best = c
+	# Locked room doors, dig sites: duck-typed (see _handle_generic).
+	for n in player.get_tree().get_nodes_in_group(INTERACT_GROUP):
+		var o := n as Node3D
+		if o == null or not o.call("interact_available", player):
+			continue
+		var d := _flat_dist(o)
+		if d < float(o.call("interact_range")) and d < best_d:
+			best_d = d
+			best = o
 	for n in player.get_tree().get_nodes_in_group(LockedCrate.GROUP):
 		var k := n as LockedCrate
 		if k == null or k.carried:
@@ -139,6 +180,8 @@ func _nearest_target() -> Node3D:
 ## player. Leftovers stay in the container.
 func take_from(c: LootContainer) -> void:
 	var first := not c.is_searched
+	if first:
+		RunTracker.notify(player, "search", c.kind)  # progression: search counter
 	var drops := c.complete_search()
 	var hs := get_node_or_null("/root/HubState")
 	if hs and first:  # re-taking leftovers is not another search
@@ -213,6 +256,8 @@ static func give_drops(p: PlayerRobot, drops: Array, origin: Node3D) -> Array:
 					var taken: Dictionary = d.duplicate()
 					taken["amount"] = fit
 					p._log("+ %s [%s]" % [Loot.describe_drop(taken), Loot.tier_name(int(Loot.item_info(iid).get("tier", 1)))])
+					if has_yard:
+						tree.call_group("yard", "on_item_found", iid)
 				if fit < n:
 					var rest: Dictionary = d.duplicate()
 					rest["amount"] = n - fit

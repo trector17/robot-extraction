@@ -173,6 +173,8 @@ static func roll_id(rng: RandomNumberGenerator, zone: String = "outer") -> Strin
 	var w: Array = weights.get(zone, weights.get("outer", [0, 1, 1, 1, 0, 0]))
 	var by_tier := {}
 	for id in all_ids():
+		if bool(info(String(id)).get("vault_only", false)):
+			continue  # locked rooms and buried caches only (data/loot/treasure.json)
 		var t := tier(String(id))
 		if not by_tier.has(t):
 			by_tier[t] = []

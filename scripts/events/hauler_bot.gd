@@ -26,34 +26,56 @@ func _ready() -> void:
 	name_tag.text = "SCRAP HAULER"
 	name_tag.modulate = Color(1.0, 0.75, 0.25)
 	name_tag.font_size = 60
-	name_tag.position.y = chest_height * 2.0 + 2.2
+	name_tag.position.y = chest_height + 3.6
 	_build_cargo()
 
 
 func _build_cargo() -> void:
-	# A cargo bed of scrap bales on top, plus a spinning amber beacon.
+	# Armor, a dozer plow and a cargo bed of scrap bales, plus a spinning
+	# amber beacon: reads as a transport at a glance. Built inside the
+	# (already scaled) visual root, so sizes are pre-scale.
+	var k := maxf(visual_root.scale.y, 0.01)
+	var ch := chest_height / k
+	var hazard := Color(0.95, 0.68, 0.12)
+	var plate := Color(0.33, 0.34, 0.33)
+	var armor := Node3D.new()
+	armor.name = "Armor"
+	visual_root.add_child(armor)
+	for sx in [-1, 1]:
+		RobotBuilder.add_box(armor, Vector3(0.14, 0.55, 2.0), Vector3(sx * 0.95, 0.42, 0.1), plate)
+		RobotBuilder.add_box(armor, Vector3(0.16, 0.12, 2.02), Vector3(sx * 0.96, 0.62, 0.1), hazard)
+	# Dozer plow (front is -z).
+	RobotBuilder.add_box(armor, Vector3(2.2, 0.6, 0.16), Vector3(0, 0.38, -1.25), plate.darkened(0.2))
+	for i in 5:
+		RobotBuilder.add_box(armor, Vector3(0.22, 0.5, 0.04), Vector3(-0.88 + i * 0.44, 0.38, -1.34), hazard if i % 2 == 0 else Color(0.08, 0.08, 0.08))
+	RobotBuilder.add_box(armor, Vector3(0.5, 0.2, 0.08), Vector3(-0.6, ch * 0.75, -0.62), Color(1.0, 0.95, 0.7), true)
+	RobotBuilder.add_box(armor, Vector3(0.5, 0.2, 0.08), Vector3(0.6, ch * 0.75, -0.62), Color(1.0, 0.95, 0.7), true)
 	var bed := Node3D.new()
 	bed.name = "CargoBed"
-	bed.position = Vector3(0, chest_height + 0.9, 0.2)
+	bed.position = Vector3(0, ch + 0.55, 0.25)
 	visual_root.add_child(bed)
-	RobotBuilder.add_box(bed, Vector3(1.9, 0.18, 2.4), Vector3.ZERO, Color(0.32, 0.30, 0.26))
-	var cols := [Color(0.55, 0.38, 0.22), Color(0.45, 0.47, 0.5), Color(0.6, 0.5, 0.3)]
-	for i in 3:
-		RobotBuilder.add_box(bed, Vector3(0.55, 0.55, 0.7), Vector3(-0.6 + i * 0.6, 0.36, -0.5 + (i % 2) * 0.9), cols[i])
-	RobotBuilder.add_box(bed, Vector3(1.9, 0.5, 0.08), Vector3(0, 0.3, 1.2), Color(0.85, 0.6, 0.15))
-	RobotBuilder.add_box(bed, Vector3(1.9, 0.5, 0.08), Vector3(0, 0.3, -1.2), Color(0.85, 0.6, 0.15))
+	RobotBuilder.add_box(bed, Vector3(2.0, 0.16, 2.5), Vector3.ZERO, plate)
+	var cols := [Color(0.55, 0.38, 0.22), Color(0.45, 0.47, 0.5), Color(0.6, 0.5, 0.3), Color(0.4, 0.3, 0.25)]
+	for i in 4:
+		RobotBuilder.add_box(bed, Vector3(0.75, 0.6, 0.9), Vector3(-0.42 + (i % 2) * 0.84, 0.38, -0.55 + (i / 2) * 1.05), cols[i])
+	RobotBuilder.add_box(bed, Vector3(0.7, 0.45, 0.8), Vector3(0.1, 0.9, 0.0), Color(0.5, 0.42, 0.3))
+	for sz in [-1, 1]:
+		RobotBuilder.add_box(bed, Vector3(2.0, 0.55, 0.08), Vector3(0, 0.32, sz * 1.25), hazard)
+	for sx in [-1, 1]:
+		RobotBuilder.add_box(bed, Vector3(0.08, 0.55, 2.5), Vector3(sx * 1.0, 0.32, 0), plate.lightened(0.1))
 	_beacon = Node3D.new()
-	_beacon.position = Vector3(0, 0.95, 0)
+	_beacon.position = Vector3(0, 1.3, 0)
 	bed.add_child(_beacon)
-	RobotBuilder.add_box(_beacon, Vector3(0.2, 0.22, 0.5), Vector3(0, 0, 0.18), Color(1.0, 0.6, 0.1), true)
+	RobotBuilder.add_cylinder(_beacon, 0.18, 0.2, Vector3.ZERO, Vector3.ZERO, Color(1.0, 0.6, 0.1))
+	RobotBuilder.add_box(_beacon, Vector3(0.16, 0.18, 0.42), Vector3(0, 0, 0.16), Color(1.0, 0.7, 0.2), true)
 	var l := SpotLight3D.new()
 	l.light_color = Color(1.0, 0.6, 0.15)
-	l.light_energy = 6.0
-	l.spot_range = 18.0
-	l.spot_angle = 30.0
-	l.rotation.x = -0.35
+	l.light_energy = 8.0
+	l.spot_range = 22.0
+	l.spot_angle = 28.0
+	l.rotation.x = -0.3
 	_beacon.add_child(l)
-	EventFx.light(bed, Color(1.0, 0.65, 0.2), 9.0, 1.5, Vector3(0, 1.2, 0))
+	EventFx.light(bed, Color(1.0, 0.65, 0.2), 10.0, 1.6, Vector3(0, 1.4, 0))
 
 
 func _physics_process(delta: float) -> void:
@@ -87,14 +109,18 @@ func drive(delta: float, physics: bool) -> void:
 	if physics:
 		velocity.x = dir.x * spd
 		velocity.z = dir.z * spd
+		var before := global_position
 		move_and_slide()
-		if Vector2(velocity.x, velocity.z).length() < spd * 0.25:
+		# Stuck = little real progress toward the waypoint (sliding along a
+		# wall or pushing another bot counts as stuck too).
+		var gained := (global_position - before).dot(dir)
+		if gained < spd * delta * 0.3:
 			_stuck_t += delta
-			if _stuck_t > 2.5:
+			if _stuck_t > 1.2:
 				_stuck_t = 0.0
 				global_position += dir * 3.0 + Vector3(0, 0.3, 0)  # bulldoze past clutter
 		else:
-			_stuck_t = 0.0
+			_stuck_t = maxf(0.0, _stuck_t - delta)
 	else:
 		global_position += dir * spd * delta
 	rotation.y = lerp_angle(rotation.y, atan2(-dir.x, -dir.z), clampf(3.0 * delta, 0.0, 1.0))

@@ -144,6 +144,22 @@ The garage is a full mech bay: 89 parts across 6 slots (chassis, locomotion, two
 
 **Tune it** in `data/maps.json`: map size, districts, building and cover counts, enemy rosters per zone, rival pilots, alert waves, extracts, weather and death rules. Module interfaces are in `docs/deployment-interfaces.md`.
 
+### Raid events and terminals
+
+Every Rustfield run schedules **2 to 4 live events** from the run seed, announced on a banner and marked on the minimap and tactical map:
+
+- **Supply Drop**: a pod falls on a smoke trail and lands with a flare. Bots and rival pilots converge. Hold **E** to open it for better-tier loot.
+- **Scrap Hauler**: an armored convoy drives a road route between districts with escorts. Destroy it to spill containers and a locked crate before it leaves the map.
+- **Magnetic Storm**: a storm zone where wrecks give double salvage, the minimap is jammed and lightning strikes.
+- **Bounty Mark**: a named elite. Kill it for near-mint parts and bonus Credits paid when you extract.
+- **Lockdown Vault**: hack its terminals to open a vault full of loot, then deal with the guards.
+
+**Hackable terminals** stand beside building doors in every district. Hold **E** (or gamepad **A**) to jack in, then press E / A when the sweeping marker crosses a lit cell: three hits win. A miss raises the alert, three misses lock the terminal out, and taking damage breaks the link. Rewards: reveal nearby loot on the minimap, shut down nearby bots, call a Red Yard lift without a flare, or open a cache. The LAST RUN report lists the events you completed. Design and interfaces: [docs/events.md](docs/events.md); tuning in `data/events.json`.
+
+| Supply drop, hauler convoy and hacking | Hacking overlay |
+|---|---|
+| ![Events](docs/screenshots/events.png) | ![Hacking](docs/screenshots/hacking.png) |
+
 ### Grid inventory and attachments
 
 Press **Tab** in a run (or **INVENTORY** in the mech bay) for an extraction-style inventory: your robot with every equipped part and its mod sockets on the left, a grid on the right. In a run the grid is your cargo bag, sized from the chassis cargo stat; parts, valuables and mods each take cells, and you can rearrange, rotate and drop them. In the bay the grid is your stash, and you can equip parts straight from it. 18 attachments (muzzles, optics, feeds, edges, grips, plating, drives, regulators) mount on parts and change their stats. Mods found in a run are only secured when you extract. Details: [docs/inventory.md](docs/inventory.md).
@@ -184,6 +200,7 @@ godot --headless --path . res://tests/flow_test.tscn    # end-to-end: hub → ri
 | `builder_test`, `garage_test`, `companion_test` | Part catalog, mech bay UI, workshop, companion logic chips |
 | `deploy_test`, `world_gen_test`, `director_test`, `weather_test`, `minimap_test` | Rustfield map, zones, enemies and rivals, weather, minimap |
 | `loot_test`, `loot_world_test`, `salvage_test` | Drop tables, containers, crates, Salvage Bay |
+| `events_test` | Raid events, terminals, hacking minigame, run report |
 | `inventory_test` | Grid bag, footprints, attachments, stash saves, cargo grid in a run, both inventory screens |
 
 ## How it's built
@@ -196,6 +213,7 @@ scripts/hub/             Overworld: Base, Plaza, arena, casino, vendors, arcade,
 scripts/garage/, builder/, companion/   Mech bay UI, build math, workshop, companion logic chips
 scripts/deploy/          Rustfield: world gen, weather, enemy director, AI rivals, minimap, extracts
 scripts/loot/            Drop tables, containers, locked crates, Salvage Bay
+scripts/events/          Raid events director, event types, hackable terminals, hacking overlay
 scripts/inventory/       Grid inventory (cargo bag, stash), attachments, inventory screen
 scripts/robot/           Shared robot: per-part damage, heat, weapons, wrecks, player and AI
 scripts/yard/, ui/       Classic small yard (used by smoke_test) and the in-run HUD
@@ -210,4 +228,5 @@ Scenes are built from code, so the editor shows an empty `main.tscn`. Press **F5
 - Robot builder interfaces: [docs/robot-builder.md](docs/robot-builder.md)
 - Deployment interfaces: [docs/deployment-interfaces.md](docs/deployment-interfaces.md)
 - Grid inventory and attachments: [docs/inventory.md](docs/inventory.md)
+- Raid events and terminals: [docs/events.md](docs/events.md)
 - All tuning data lives in `data/` (`parts.json`, `builder/`, `maps.json`, `loot.json`, `hub/`)

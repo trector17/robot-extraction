@@ -175,6 +175,8 @@ func _spawn() -> void:
 	hauler.chest_height *= s
 	var start: Vector3 = route[0]
 	hauler.position = Vector3(start.x, 0.3, start.z)
+	var first: Vector3 = route[1] - start
+	hauler.rotation.y = atan2(-first.x, -first.z)  # face down the road so escorts form up behind
 	hauler.set_meta("zone", MapDB.zone_at(map_id(), start))
 	hauler.set_meta("event", id)
 	world.add_child(hauler)

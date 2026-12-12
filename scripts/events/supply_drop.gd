@@ -49,17 +49,28 @@ func _build_pod() -> void:
 	pod = Node3D.new()
 	pod.name = "Pod"
 	add_child(pod)
-	var dark := Color(0.22, 0.24, 0.26)
-	RobotBuilder.add_box(pod, Vector3(2.0, 1.6, 2.0), Vector3(0, 0.8, 0), dark)
-	RobotBuilder.add_box(pod, Vector3(2.1, 0.25, 2.1), Vector3(0, 0.15, 0), POD_COLOR)
-	RobotBuilder.add_box(pod, Vector3(2.1, 0.2, 2.1), Vector3(0, 1.45, 0), POD_COLOR)
+	var dark := Color(0.2, 0.21, 0.23)
+	var hull := Color(0.86, 0.5, 0.12)
+	RobotBuilder.add_box(pod, Vector3(2.2, 1.7, 2.2), Vector3(0, 0.95, 0), hull)
+	RobotBuilder.add_box(pod, Vector3(2.3, 0.3, 2.3), Vector3(0, 0.15, 0), dark)
+	RobotBuilder.add_box(pod, Vector3(2.3, 0.22, 2.3), Vector3(0, 1.75, 0), dark)
 	for sx in [-1, 1]:
-		RobotBuilder.add_box(pod, Vector3(0.12, 1.3, 0.5), Vector3(sx * 1.03, 0.8, 0), POD_COLOR.darkened(0.2))
+		RobotBuilder.add_box(pod, Vector3(0.1, 1.2, 1.4), Vector3(sx * 1.12, 0.95, 0), dark)
+		RobotBuilder.add_box(pod, Vector3(1.4, 1.2, 0.1), Vector3(0, 0.95, sx * 1.12), dark)
+		RobotBuilder.add_box(pod, Vector3(0.06, 0.9, 0.12), Vector3(sx * 1.18, 0.95, 0), Color(1.0, 0.9, 0.5), true)
+		RobotBuilder.add_box(pod, Vector3(0.12, 0.9, 0.06), Vector3(0, 0.95, sx * 1.18), Color(1.0, 0.9, 0.5), true)
 	_lid = Node3D.new()
-	_lid.position = Vector3(0, 1.6, -1.0)
+	_lid.position = Vector3(0, 1.86, -1.1)
 	pod.add_child(_lid)
-	RobotBuilder.add_box(_lid, Vector3(1.9, 0.18, 1.9), Vector3(0, 0.09, 1.0), dark.lightened(0.15))
-	RobotBuilder.add_box(_lid, Vector3(0.5, 0.12, 0.5), Vector3(0, 0.22, 1.0), FLARE_COLOR, true)
+	RobotBuilder.add_box(_lid, Vector3(2.0, 0.18, 2.0), Vector3(0, 0.09, 1.1), dark.lightened(0.15))
+	RobotBuilder.add_box(_lid, Vector3(0.6, 0.14, 0.6), Vector3(0, 0.24, 1.1), FLARE_COLOR, true)
+	# Retro burn under the pod while falling.
+	var burn := Node3D.new()
+	burn.name = "Burn"
+	pod.add_child(burn)
+	var flame := RobotBuilder.add_cone(burn, 0.9, 0.05, 2.6, Vector3(0, -1.3, 0), Vector3(PI, 0, 0), Color(1.0, 0.6, 0.15))
+	flame.material_override = EventFx.unshaded(Color(1.0, 0.6, 0.2), 0.85, 4.0)
+	EventFx.light(burn, Color(1.0, 0.55, 0.2), 16.0, 4.0, Vector3(0, -1.0, 0))
 	# Drogue chute while falling.
 	var chute := Node3D.new()
 	chute.name = "Chute"
@@ -79,7 +90,7 @@ func _build_pod() -> void:
 	_trail = EventFx.smoke_trail(pod)
 	_trail.position = Vector3(0, 0.4, 0)
 	_light = EventFx.light(pod, FLARE_COLOR, 14.0, 3.0, Vector3(0, 2.5, 0))
-	_label = EventFx.label(self, "SUPPLY DROP", Color(1.0, 0.75, 0.3), 5.5, 72, 220.0)
+	_label = EventFx.label(self, "SUPPLY DROP", Color(1.0, 0.75, 0.3), 4.2, 56, 220.0)
 	_label.visible = false
 	add_to_group("event_interactables")
 
@@ -110,9 +121,10 @@ func _land() -> void:
 	phase = "landed"
 	pod.position = Vector3.ZERO
 	pod.rotation = Vector3(0, pod.rotation.y, 0)
-	var chute := pod.get_node_or_null("Chute")
-	if chute:
-		chute.queue_free()
+	for nm in ["Chute", "Burn"]:
+		var n := pod.get_node_or_null(nm)
+		if n:
+			n.queue_free()
 	_trail.emitting = false
 	_body = StaticBody3D.new()
 	var cs := CollisionShape3D.new()
@@ -125,7 +137,7 @@ func _land() -> void:
 	EventFx.burst(world, site + Vector3(0, 0.5, 0), Color(0.6, 0.55, 0.45), 50, 10.0, 2.4, 1.6, 0.2)
 	_flare = Node3D.new()
 	_flare.name = "Flare"
-	_flare.position = Vector3(1.6, 0, 1.2)
+	_flare.position = Vector3(2.4, 0, 1.8)
 	add_child(_flare)
 	EventFx.flare_smoke(_flare, FLARE_COLOR)
 	EventFx.beam(_flare, FLARE_COLOR, 70.0, 0.35, 0.3)

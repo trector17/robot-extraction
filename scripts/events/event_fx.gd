@@ -18,10 +18,30 @@ static func unshaded(c: Color, alpha: float = 1.0, energy: float = 2.0) -> Stand
 	return m
 
 
+static var _puff_tex: GradientTexture2D
+
+
+## Soft round puff (radial alpha falloff) so smoke reads as smoke, not squares.
+static func _puff() -> GradientTexture2D:
+	if _puff_tex == null:
+		var g := Gradient.new()
+		g.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
+		g.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0.7), Color(1, 1, 1, 0)])
+		_puff_tex = GradientTexture2D.new()
+		_puff_tex.gradient = g
+		_puff_tex.fill = GradientTexture2D.FILL_RADIAL
+		_puff_tex.fill_from = Vector2(0.5, 0.5)
+		_puff_tex.fill_to = Vector2(1.0, 0.5)
+		_puff_tex.width = 64
+		_puff_tex.height = 64
+	return _puff_tex
+
+
 static func _particle_mat() -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.vertex_color_use_as_albedo = true
+	m.albedo_texture = _puff()
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -44,11 +64,11 @@ static func _ramp(cols: Array) -> Gradient:
 static func smoke_trail(parent: Node3D, tint: Color = Color(0.55, 0.55, 0.55)) -> CPUParticles3D:
 	var p := CPUParticles3D.new()
 	p.name = "SmokeTrail"
-	p.amount = 90
-	p.lifetime = 4.5
+	p.amount = 160
+	p.lifetime = 6.0
 	p.local_coords = false
 	var q := QuadMesh.new()
-	q.size = Vector2(2.6, 2.6)
+	q.size = Vector2(3.4, 3.4)
 	q.material = _particle_mat()
 	p.mesh = q
 	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
@@ -64,7 +84,7 @@ static func smoke_trail(parent: Node3D, tint: Color = Color(0.55, 0.55, 0.55)) -
 	curve.add_point(Vector2(0, 0.5))
 	curve.add_point(Vector2(1, 2.4))
 	p.scale_amount_curve = curve
-	p.color_ramp = _ramp([Color(1.0, 0.6, 0.25, 0.9), Color(tint, 0.75), Color(tint.darkened(0.3), 0.0)])
+	p.color_ramp = _ramp([Color(1.0, 0.6, 0.25, 1.0), Color(tint.lightened(0.15), 0.9), Color(tint, 0.6), Color(tint.darkened(0.3), 0.0)])
 	parent.add_child(p)
 	return p
 
@@ -73,25 +93,28 @@ static func smoke_trail(parent: Node3D, tint: Color = Color(0.55, 0.55, 0.55)) -
 static func flare_smoke(parent: Node3D, col: Color) -> CPUParticles3D:
 	var p := CPUParticles3D.new()
 	p.name = "FlareSmoke"
-	p.amount = 60
-	p.lifetime = 6.0
+	p.amount = 70
+	p.lifetime = 7.0
 	p.local_coords = false
 	var q := QuadMesh.new()
-	q.size = Vector2(2.2, 2.2)
+	q.size = Vector2(1.3, 1.3)
 	q.material = _particle_mat()
 	p.mesh = q
+	p.position = Vector3(0, 0.6, 0)
 	p.direction = Vector3.UP
-	p.spread = 12.0
-	p.gravity = Vector3(0.8, 1.2, 0.3)
-	p.initial_velocity_min = 2.0
-	p.initial_velocity_max = 3.5
-	p.scale_amount_min = 0.7
-	p.scale_amount_max = 1.4
+	p.spread = 8.0
+	p.gravity = Vector3(1.2, 0.6, 0.4)
+	p.initial_velocity_min = 3.0
+	p.initial_velocity_max = 4.5
+	p.damping_min = 0.3
+	p.damping_max = 0.6
+	p.scale_amount_min = 0.8
+	p.scale_amount_max = 1.2
 	var curve := Curve.new()
-	curve.add_point(Vector2(0, 0.4))
-	curve.add_point(Vector2(1, 3.0))
+	curve.add_point(Vector2(0, 0.3))
+	curve.add_point(Vector2(1, 3.2))
 	p.scale_amount_curve = curve
-	p.color_ramp = _ramp([Color(col.lightened(0.4), 0.95), Color(col, 0.6), Color(col.darkened(0.4), 0.0)])
+	p.color_ramp = _ramp([Color(1.0, 0.85, 0.6, 0.95), Color(col, 0.55), Color(col.darkened(0.2), 0.25), Color(0.4, 0.3, 0.3, 0.0)])
 	parent.add_child(p)
 	return p
 
@@ -134,6 +157,8 @@ static func label(parent: Node3D, text: String, col: Color, height: float, size:
 	l.outline_size = 12
 	l.modulate = col
 	l.no_depth_test = false
+	l.render_priority = 10  # draw over event smoke (both are transparent)
+	l.outline_render_priority = 9
 	l.position = Vector3(0, height, 0)
 	if far > 0.0:
 		l.visibility_range_end = far

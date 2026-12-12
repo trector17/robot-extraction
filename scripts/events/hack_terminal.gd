@@ -73,7 +73,8 @@ func _build() -> void:
 	RobotBuilder.add_box(self, Vector3(0.05, 0.9, 0.05), Vector3(0.32, 1.9, -0.15), Color(0.5, 0.5, 0.5))
 	_blink = RobotBuilder.add_sphere(self, 0.08, Vector3(0.32, 2.38, -0.15), color, true)
 	_light = EventFx.light(self, color, 6.0, 1.4, Vector3(0, 1.8, 0.6))
-	_label = EventFx.label(self, display_name.to_upper(), color, 2.9, 44, 40.0)
+	_label = EventFx.label(self, display_name.to_upper(), color, 2.75, 36, 40.0)
+	_label.pixel_size = 0.007
 	var body := StaticBody3D.new()
 	var cs := CollisionShape3D.new()
 	var bs := BoxShape3D.new()
@@ -93,6 +94,8 @@ func _process(delta: float) -> void:
 			_refresh()
 	if _blink:
 		_blink.visible = state != "done" and fmod(_t, 1.2) < 0.6
+	if _label:
+		_label.visible = not (director != null and director.get("hacking") == self)
 
 
 func _refresh() -> void:

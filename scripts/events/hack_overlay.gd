@@ -205,6 +205,13 @@ func _draw() -> void:
 	var tip := c + dir * (r + 26.0)
 	var base := c + dir * (r - 26.0)
 	var mcol := Color.WHITE if active else _flash_col
+	# Fading sweep trail and a bright window over the cell under the marker,
+	# so it is obvious what a press would lock.
+	if active:
+		for k in 6:
+			var a1 := ma - k * 0.06
+			draw_arc(c, r, a1 - 0.06, a1, 4, Color(1, 1, 1, 0.22 * (1.0 - k / 6.0)), 26.0, true)
+		draw_arc(c, r, ma - 0.05, ma + 0.05, 4, Color(1, 1, 1, 0.85), 28.0, true)
 	draw_line(base, tip, Color(0, 0, 0, 0.7), 7.0)
 	draw_line(base, tip, mcol, 3.5)
 	var perp := dir.orthogonal()

@@ -1,0 +1,57 @@
+{
+  "_readme": "Deployment data: maps, their zones, extraction points, enemy rosters and death rules. Tune here; no code changes needed. Coordinates are metres on the ground plane, x right, z toward the player's start (south). Enemy 'type' ids refer to the 'enemies' block in parts.json; the counts and multipliers here override the ones there. loot_tier_cap uses the parts.json tier numbers (1=Scrap 2=Standard 3=Refined 4=Prototype 5=Relic) and is read by the loot system. crate_spawns are spots the loot system can place locked crates on.",
+  "default_map": "rustfield",
+  "maps": {
+    "rustfield": {
+      "name": "Rustfield",
+      "order": 1,
+      "half_size": 90,
+      "spawn": [0, 72],
+      "unlock_rank": 0,
+      "entry_fee": 0,
+      "recommended_rating": 5,
+      "hazard": "",
+      "zones": {
+        "outer": {
+          "name": "Outer Yard",
+          "pvp": false,
+          "loot_tier_cap": 2,
+          "death": {"lose_cargo": true, "lose_equipped": false},
+          "obstacles": 34,
+          "roster": [
+            {"type": "scav", "count": 3},
+            {"type": "patrol", "count": 2},
+            {"type": "brute", "count": 2},
+            {"type": "sentinel", "count": 1, "near_extract": true}
+          ]
+        },
+        "red": {
+          "name": "Red Yard",
+          "pvp": true,
+          "loot_tier_cap": 3,
+          "death": {"lose_cargo": true, "lose_equipped": true, "recall_tags": 1},
+          "obstacles": 14,
+          "bounds": {"x": [-90, 90], "z": [-90, -36]},
+          "gates": [[-45, -36], [45, -36]],
+          "gate_width": 9,
+          "gate_scan_seconds": 30,
+          "crate_spawns": [[0, -74], [-60, -50], [60, -52]],
+          "roster": [
+            {"type": "patrol", "name": "Elite Patrol", "count": 3, "squad": [-55, -60], "health_mult": 1.1, "damage_mult": 0.75, "aim_error": 2.0, "detect": 42},
+            {"type": "brute", "name": "Elite Brute", "count": 2, "squad": [50, -62], "health_mult": 1.1, "damage_mult": 0.75, "aim_error": 0.0, "detect": 34},
+            {"type": "scav", "name": "Elite Scav", "count": 1, "squad": [50, -62], "health_mult": 1.0, "damage_mult": 0.7, "aim_error": 2.5, "detect": 40},
+            {"type": "sentinel", "name": "Vault Warden", "count": 1, "squad": [0, -70], "boss": true, "health_mult": 2.2, "damage_mult": 0.8, "aim_error": 1.5, "detect": 45}
+          ]
+        }
+      },
+      "extracts": [
+        {"id": "west_gate", "name": "West Beacon", "pos": [-74, -16], "zone": "outer", "mode": "fixed"},
+        {"id": "east_lot", "name": "East Beacon", "pos": [74, -10], "zone": "outer", "mode": "fixed"},
+        {"id": "vault_lift", "name": "Vault Lift", "pos": [-24, -82], "zone": "red", "mode": "call_in", "call_seconds": 60, "open_seconds": 30},
+        {"id": "smoke_stack", "name": "Smoke Stack", "pos": [76, -80], "zone": "red", "mode": "call_in", "call_seconds": 60, "open_seconds": 30}
+      ]
+    }
+  },
+  "extract_hold_seconds": 5,
+  "extract_radius": 4
+}

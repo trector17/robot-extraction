@@ -168,6 +168,8 @@ static func record_result(game: String, score: int) -> Dictionary:
 		HubState.stats["arcade_best"] = best  # make sure the key exists before bumping
 		HubState.bump_stat("arcade_best", score - best)
 	HubState.bump_stat("arcade_plays")
+	if score > 0:
+		HubState.bump_stat("arcade_points", score)  # "Score N points in the arcade" contracts
 	add_tickets(tk)  # also saves
 	return {"tickets": tk, "rank": rank, "best": new_best}
 

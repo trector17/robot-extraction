@@ -18,6 +18,7 @@ var companion: Dictionary = {}   # companion bot build + logic chip rules
 var scrap: int = 0
 var runs: int = 0
 var extracts: int = 0
+var scrap_banked: int = 0       # lifetime Scrap banked from extracted runs (contracts)
 var last_report: String = ""
 var deploying_junk: bool = false  # set by the garage just before deploying
 
@@ -284,6 +285,7 @@ func finish_run(extracted: bool, cargo_parts: Array, cargo_scrap: int, junk: boo
 			else:
 				add_part(String(part), randf_range(SALVAGE_CONDITION.x, SALVAGE_CONDITION.y))
 		scrap += cargo_scrap
+		scrap_banked += cargo_scrap
 		if not junk:
 			apply_wear(WEAR_EXTRACTED)
 		last_report = "EXTRACTED. Banked %s and %d Scrap." % [haul, cargo_scrap]
@@ -343,6 +345,7 @@ func new_game() -> void:
 	scrap = 0
 	runs = 0
 	extracts = 0
+	scrap_banked = 0
 	last_report = "New pilot registered. Starter parts are in your stash."
 	save_game()
 
@@ -362,6 +365,7 @@ func save_game() -> void:
 		"scrap": scrap,
 		"runs": runs,
 		"extracts": extracts,
+		"scrap_banked": scrap_banked,
 		"last_report": last_report,
 	}, "  "))
 
@@ -417,5 +421,6 @@ func load_game() -> void:
 	scrap = int(data.get("scrap", 0))
 	runs = int(data.get("runs", 0))
 	extracts = int(data.get("extracts", 0))
+	scrap_banked = int(data.get("scrap_banked", 0))
 	last_report = String(data.get("last_report", ""))
 

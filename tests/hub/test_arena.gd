@@ -251,6 +251,15 @@ static func _test_betting(t: Node, hub: Hub, arena: Node3D) -> void:
 	await t.frames(2)
 	t.check(not arena.is_live(), "betting: live exhibition can be skipped to the result")
 	hub.close_panel()
+	# Leaving the hub mid-exhibition: on reload the fight is settled, not reopened for bets.
+	var stale: Dictionary = arena.card()[0]
+	var stale_idx := int(stale["index"])
+	var nres := (arena.state()["results"] as Array).size()
+	stale["live"] = true
+	arena._load_state()
+	t.check(int(arena.card()[0]["index"]) != stale_idx, "betting: a fight live when the hub was left is not reopened")
+	var res_after: Array = arena.state()["results"]
+	t.check(res_after.size() >= mini(nres + 1, arena.RESULTS_MAX) and int(res_after[res_after.size() - 1]["index"]) == stale_idx, "betting: that fight is settled on reload")
 
 
 static func _test_live(t: Node, hub: Hub, arena: Node3D) -> void:

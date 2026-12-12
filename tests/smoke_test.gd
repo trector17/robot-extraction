@@ -131,6 +131,11 @@ func _run() -> void:
 	player = yard.player
 	for e in get_tree().get_nodes_in_group("enemies"):
 		(e as Node).set_physics_process(false)
+	# A cutting hit on the player's own arm must not drop a pickup (dupe exploit).
+	var pickups_before := get_tree().get_nodes_in_group("pickups").size()
+	player.take_hit("weapon_l", 9999.0, "cutting", null)
+	await _frames(2)
+	check(get_tree().get_nodes_in_group("pickups").size() == pickups_before, "player's own cut-off arm does not drop a salvage pickup")
 	player.cargo_parts.append("slug_cannon")
 	player.cargo_scrap = 50
 	player.take_hit("core", 9999.0, "kinetic", null)

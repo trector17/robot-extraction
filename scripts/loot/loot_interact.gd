@@ -224,7 +224,9 @@ static func haul_for_finish(p: PlayerRobot) -> Array:
 	var instances_ok := GameState.has_method("add_part")
 	for i in p.cargo_parts.size():
 		var inst: Dictionary = p.cargo_instances[i] if i < p.cargo_instances.size() else {}
-		if instances_ok and not inst.is_empty() and not bool(inst.get("plain", false)):
+		# Index-matched lists: only trust the instance if it is the same part.
+		if instances_ok and not inst.is_empty() and not bool(inst.get("plain", false)) \
+				and String(inst.get("id", "")) == String(p.cargo_parts[i]):
 			out.append(inst.duplicate(true))
 		else:
 			out.append(String(p.cargo_parts[i]))

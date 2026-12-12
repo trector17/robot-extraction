@@ -26,7 +26,10 @@ static func spawn(yard: Node3D, rng: RandomNumberGenerator) -> Array:
 	var taken: Array[Vector3] = []
 	var blocked: Variant = yard.get("_blocked")  # yard obstacles avoid these
 	for kind in DEMO_KINDS:
-		var p := _find_spot(rng, half - 8.0, spawn_pt, extracts, enemies, taken)
+		var spot: Variant = _find_spot(rng, half - 8.0, spawn_pt, extracts, enemies, taken)
+		if spot == null:
+			continue  # no valid spot: skip rather than land on spawn or an extract
+		var p: Vector3 = spot
 		taken.append(p)
 		if blocked is Array:
 			(blocked as Array).append(p)
@@ -56,7 +59,8 @@ static func spawn(yard: Node3D, rng: RandomNumberGenerator) -> Array:
 	return out
 
 
-static func _find_spot(rng: RandomNumberGenerator, half: float, spawn_pt: Vector3, extracts: Array, enemies: Array, taken: Array[Vector3]) -> Vector3:
+## Returns a valid Vector3, or null after 60 failed tries.
+static func _find_spot(rng: RandomNumberGenerator, half: float, spawn_pt: Vector3, extracts: Array, enemies: Array, taken: Array[Vector3]) -> Variant:
 	var p := Vector3.ZERO
 	for attempt in 60:
 		p = Vector3(rng.randf_range(-half, half), 0, rng.randf_range(-half, half))
@@ -74,7 +78,7 @@ static func _find_spot(rng: RandomNumberGenerator, half: float, spawn_pt: Vector
 				ok = false
 		if ok:
 			return p
-	return p
+	return null
 
 
 static func _flat(a: Vector3, b: Vector3) -> float:

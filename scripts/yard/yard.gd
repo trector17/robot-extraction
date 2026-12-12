@@ -162,7 +162,9 @@ func _spawn_loot_demo() -> void:
 	Loot.current_map = "rustfield"
 	Loot.current_zone = "outer"
 	LootVault.run_reset()
-	LootDemoSpawner.spawn(self, rng)
+	var loot_rng := RandomNumberGenerator.new()  # own RNG: keeps obstacle layout unchanged
+	loot_rng.seed = rng.seed ^ 0x10075EED
+	LootDemoSpawner.spawn(self, loot_rng)
 
 
 func _random_open_point(xr: Vector2, zr: Vector2, min_from_spawn: float) -> Vector3:

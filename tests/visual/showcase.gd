@@ -64,6 +64,26 @@ func _run() -> void:
 				"weapon_l": _arg("weapon_l", "slug_cannon"), "weapon_r": _arg("weapon_r", "power_fist"),
 				"core": _arg("core", "reactor_core")}])
 			_camera(Vector3(-2.6, 2.6, 4.2), Vector3(0, 1.5, 0))
+		"containers":
+			_stage()
+			_containers(args.has("open"))
+			if args.has("page"):
+				_camera(Vector3(0, 3.0, 5.2), Vector3(0, 0.6, -1.3))
+			else:
+				_camera(Vector3(0, 3.6, 7.5), Vector3(0, 0.5, -1.6))
+		"crates":
+			_stage()
+			_crates()
+			_camera(Vector3(0, 2.6, 6.2), Vector3(0, 0.9, 0))
+		"pickups":
+			_stage()
+			var ids := ["junk_frame", "scout_wheels", "walker_legs", "ion_laser", "slug_cannon", "power_fist", "reactor_core", "last_argument"]
+			for i in ids.size():
+				var pk: Node3D = load("res://scripts/yard/pickup.gd").new()
+				pk.setup(ids[i])
+				add_child(pk)
+				pk.position = Vector3((i % 4 - 1.5) * 1.6, 0, -(i / 4) * 2.0)
+			_camera(Vector3(0, 2.4, 4.6), Vector3(0, 0.6, -1.0))
 		"fx":
 			_stage()
 			await _fx_scene()
@@ -196,6 +216,60 @@ func _weapon_rack() -> void:
 		label.position = Vector3(0.9, 0.55, 0.5)
 		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		root.add_child(label)
+
+
+const CONTAINER_LOOKS := {
+	"bag": [[0.8, 0.35, 0.45], [0.25, 0.3, 0.2]], "duffel": [[0.6, 0.7, 0.35], [0.3, 0.25, 0.18]],
+	"box": [[0.7, 0.55, 0.7], [0.65, 0.5, 0.3]], "crate": [[1.1, 0.8, 0.8], [0.45, 0.35, 0.2]],
+	"toolbox": [[0.7, 0.35, 0.35], [0.75, 0.15, 0.1]], "locker": [[0.6, 1.9, 0.5], [0.35, 0.42, 0.45]],
+	"server_rack": [[0.7, 2.0, 0.9], [0.12, 0.12, 0.14]], "safe": [[0.8, 0.8, 0.7], [0.2, 0.22, 0.22]],
+	"scrap_heap": [[1.4, 0.6, 1.2], [0.4, 0.33, 0.28]], "weapon_locker": [[0.9, 1.9, 0.5], [0.3, 0.34, 0.24]],
+	"parts_bin": [[1.0, 0.6, 0.7], [0.2, 0.38, 0.55]], "cash_register": [[0.6, 0.45, 0.5], [0.55, 0.52, 0.45]],
+	"courier_case": [[0.6, 0.25, 0.45], [0.7, 0.55, 0.12]], "red_cache": [[1.2, 0.7, 0.8], [0.45, 0.1, 0.08]],
+	"slag_cart": [[1.3, 0.8, 0.9], [0.3, 0.2, 0.16]], "foundry_strongbox": [[0.9, 0.9, 0.8], [0.42, 0.24, 0.12]],
+}
+
+
+func _containers(open: bool) -> void:
+	var keys := CONTAINER_LOOKS.keys()
+	var only := _arg("kind", "")
+	if only != "":
+		keys = [only]
+	var page := int(_arg("page", "-1"))   # 0 or 1: eight kinds per page, closer camera
+	if page >= 0:
+		keys = keys.slice(page * 8, page * 8 + 8)
+	var cols := 4 if page >= 0 else 6
+	for i in keys.size():
+		var k: String = keys[i]
+		var look: Array = CONTAINER_LOOKS[k]
+		var sz := Vector3(look[0][0], look[0][1], look[0][2])
+		var col := Color(look[1][0], look[1][1], look[1][2])
+		var root := Node3D.new()
+		add_child(root)
+		var r := i / cols
+		var c := i % cols
+		root.position = Vector3((c - (cols - 1) * 0.5) * 1.9, 0, -r * 2.6) if only == "" else Vector3.ZERO
+		root.rotation.y = 0.35
+		var built := ContainerModels.build(root, k, sz, col, 1234 + i)
+		if open and built["lid"]:
+			(built["lid"] as Node3D).rotation = built["lid_open"]
+			(built["lid"] as Node3D).position += built.get("lid_slide", Vector3.ZERO)
+		var label := Label3D.new()
+		label.text = k
+		label.font_size = 40
+		label.pixel_size = 0.004
+		label.position = Vector3(0, sz.y + 0.35, 0)
+		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		label.outline_size = 8
+		root.add_child(label)
+
+
+func _crates() -> void:
+	for t in range(1, 5):
+		var c := LockedCrate.create(t)
+		add_child(c)
+		c.position = Vector3((t - 2.5) * 1.6, 0, 0)
+		c.rotation.y = 0.3
 
 
 # ------------------------------------------------------------------ live scenes

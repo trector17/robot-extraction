@@ -310,6 +310,72 @@ static func build(root: Node3D, loadout: Dictionary, team: String) -> Dictionary
 	return info
 
 
+## A single part as a free-standing model (ground pickups, shop shelves,
+## loot reveals). Centered on the origin and scaled to fit `fit` metres.
+static func build_part_preview(parent: Node3D, part_id: String, fit: float = 0.9, team: String = "player") -> Node3D:
+	var p := PartDB.get_part(part_id)
+	var holder := Node3D.new()
+	holder.name = "PartPreview"
+	parent.add_child(holder)
+	var model := Node3D.new()
+	holder.add_child(model)
+	var col := part_color(p, team)
+	var anim := RobotAnim.new()
+	match String(p.get("slot", "")):
+		"chassis":
+			var cs := _v3(p.get("size", null), Vector3(1.2, 1.0, 1.0))
+			_build_chassis(model, p, cs, col, EYE_PLAYER, team)
+		"legs":
+			var cs2 := Vector3(1.2, 1.0, 1.0)
+			var lt := String(p.get("type", "wheels"))
+			var lh: float = LEG_HEIGHTS.get(lt, 0.6)
+			match lt:
+				"legs": _build_biped(model, cs2, lh, col, int(p.get("tier", 1)), anim)
+				"treads": _build_treads(model, cs2, lh, col, anim)
+				"hover", "spider", "quad", "jets": _build_locomotion(model, lt, cs2, lh, col, anim)
+				_: _build_wheels(model, cs2, lh, col, int(p.get("tier", 1)), anim)
+		"weapon":
+			add_plate(model, Vector3(0.34, 0.46, 0.48), Vector3.ZERO, col.darkened(0.25), "secondary")
+			_build_weapon(model, String(p.get("model", "gun")), col)
+			model.rotation.y = PI / 2   # show the weapon side-on
+		"core":
+			var glow := _v3(p.get("color", null), Vector3(1, 0.6, 0.2))
+			_build_core(model, int(p.get("tier", 1)), col, Color(glow.x, glow.y, glow.z), anim)
+		_:
+			# AI chips and anything else: a circuit board with a glowing die.
+			add_plate(model, Vector3(0.5, 0.05, 0.36), Vector3.ZERO, Color(0.1, 0.35, 0.18), "secondary")
+			add_plate(model, Vector3(0.18, 0.05, 0.18), Vector3(0, 0.05, 0), DARK, "trim")
+			add_glow(model, Vector3(0.1, 0.01, 0.1), Vector3(0, 0.08, 0), GLOW_LASER, 3.0)
+			for k in 6:
+				add_plate(model, Vector3(0.03, 0.02, 0.06), Vector3(-0.2 + k * 0.08, 0.0, 0.2), GOLD, "trim")
+	anim.free()
+	# Fit and centre using the combined mesh bounds.
+	var box := AABB()
+	var first := true
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		var xf := holder.global_transform.affine_inverse() * m.global_transform if m.is_inside_tree() else _rel_xform(holder, m)
+		var b := xf * m.get_aabb()
+		box = b if first else box.merge(b)
+		first = false
+	if not first:
+		var longest := maxf(box.size.x, maxf(box.size.y, box.size.z))
+		var k2 := fit / maxf(longest, 0.01)
+		holder.scale = Vector3.ONE * k2
+		model.position -= box.get_center()
+	return holder
+
+
+static func _rel_xform(top: Node3D, n: Node3D) -> Transform3D:
+	var xf := Transform3D.IDENTITY
+	var cur: Node = n
+	while cur and cur != top:
+		if cur is Node3D:
+			xf = (cur as Node3D).transform * xf
+		cur = cur.get_parent()
+	return xf
+
+
 # ====================================================================== chassis
 static func _build_chassis(pv: Node3D, p: Dictionary, cs: Vector3, col: Color, eye: Color, team: String) -> void:
 	var tier := int(p.get("tier", 1))
@@ -619,12 +685,23 @@ static func _build_weapon(pv: Node3D, model: String, col: Color) -> float:
 	match model:
 		# ---------------------------------------------------------- ranged
 		"laser":
-			add_box(pv, Vector3(0.2, 0.2, 1.3), Vector3(0, 0, -0.6), col)
-			add_box(pv, Vector3(0.24, 0.24, 0.1), Vector3(0, 0, -1.25), GLOW_LASER, true)
-			return -1.35
+			add_plate(pv, Vector3(0.24, 0.26, 0.7), Vector3(0, 0, -0.4), col, "secondary")
+			add_rod(pv, 0.07, 0.7, Vector3(0, 0, -1.0), fwd, DARK)
+			for i in 4:   # heat-sink fins
+				add_plate(pv, Vector3(0.32, 0.03, 0.08), Vector3(0, 0.0, -0.18 - i * 0.13), DARK, "trim")
+			add_glow(pv, Vector3(0.03, 0.03, 0.55), Vector3(0, 0.14, -0.4), GLOW_LASER, 2.5)
+			add_torus(pv, 0.07, 0.11, Vector3(0, 0, -1.3), Vector3(PI / 2, 0, 0), GLOW_LASER, true)
+			add_sphere(pv, 0.06, Vector3(0, 0, -1.33), GLOW_LASER.lerp(Color.WHITE, 0.4), true)
+			return -1.38
 		"cannon":
-			add_cylinder(pv, 0.17, 1.5, Vector3(0, 0, -0.7), fwd, col)
-			return -1.5
+			add_plate(pv, Vector3(0.42, 0.4, 0.55), Vector3(0, 0.02, -0.25), col, "secondary")
+			add_rod(pv, 0.13, 1.25, Vector3(0, 0.02, -0.95), fwd, Color(0.3, 0.3, 0.32))
+			add_rod(pv, 0.17, 0.25, Vector3(0, 0.02, -0.6), fwd, DARK)
+			add_plate(pv, Vector3(0.36, 0.22, 0.24), Vector3(0, 0.02, -1.6), DARK, "trim")   # muzzle brake
+			for sx in [-1.0, 1.0]:
+				add_plate(pv, Vector3(0.05, 0.12, 0.1), Vector3(sx * 0.2, 0.02, -1.6), Color(0.06, 0.06, 0.06), "none")
+			add_plate(pv, Vector3(0.18, 0.18, 0.3), Vector3(0.0, 0.26, -0.3), col.darkened(0.3), "trim")
+			return -1.72
 		"rifle":
 			add_box(pv, Vector3(0.18, 0.26, 0.55), Vector3(0, -0.02, -0.25), col.darkened(0.3))
 			add_cylinder(pv, 0.06, 1.0, Vector3(0, 0.04, -0.95), fwd, col)
@@ -723,16 +800,31 @@ static func _build_weapon(pv: Node3D, model: String, col: Color) -> float:
 			return -1.0
 		# ----------------------------------------------------------- melee
 		"saw":
-			add_box(pv, Vector3(0.12, 0.12, 0.6), Vector3(0, 0, -0.35), col.darkened(0.3))
-			add_cylinder(pv, 0.55, 0.05, Vector3(0, 0, -0.85), Vector3(0, 0, PI / 2), Color(0.8, 0.8, 0.85))
+			add_plate(pv, Vector3(0.18, 0.2, 0.6), Vector3(0, 0, -0.35), col.darkened(0.3), "secondary")
+			var blade := _joint(pv, "saw_blade", Vector3(0, 0, -0.85))
+			var disc := add_rod(blade, 0.5, 0.04, Vector3.ZERO, Vector3(0, 0, PI / 2), Color(0.82, 0.82, 0.86))
+			disc.set_meta("paint_role", "none")
+			for k in 12:   # teeth
+				var ang := TAU * k / 12.0
+				var tooth := add_plate(blade, Vector3(0.03, 0.1, 0.08), Vector3(0, sin(ang) * 0.53, cos(ang) * 0.53), STEEL, "none")
+				tooth.rotation = Vector3(-ang + 0.5, 0, 0)
+			add_rod(blade, 0.12, 0.08, Vector3.ZERO, Vector3(0, 0, PI / 2), DARK)
+			add_plate(pv, Vector3(0.08, 0.36, 0.5), Vector3(0.06, 0.35, -0.75), col, "primary", Vector3(0.3, 0, 0))   # guard
 			return -0.9
 		"fist":
-			add_box(pv, Vector3(0.22, 0.22, 0.5), Vector3(0, 0, -0.3), col.darkened(0.2))
-			add_box(pv, Vector3(0.55, 0.55, 0.5), Vector3(0, 0, -0.75), col)
-			return -0.9
+			add_rod(pv, 0.09, 0.45, Vector3(0, 0, -0.3), fwd, STEEL)   # piston
+			add_rod(pv, 0.13, 0.2, Vector3(0, 0, -0.2), fwd, DARK)
+			add_plate(pv, Vector3(0.55, 0.5, 0.42), Vector3(0, 0, -0.72), col, "primary")
+			for k in 4:   # knuckles
+				add_plate(pv, Vector3(0.12, 0.14, 0.12), Vector3(-0.19 + k * 0.127, 0.12, -0.97), col.darkened(0.25), "secondary")
+			add_plate(pv, Vector3(0.14, 0.22, 0.2), Vector3(0.3, -0.05, -0.75), col.darkened(0.25), "secondary")   # thumb
+			add_plate(pv, Vector3(0.5, 0.06, 0.3), Vector3(0, 0.27, -0.7), DARK, "trim")
+			return -1.03
 		"club":
-			add_box(pv, Vector3(0.14, 0.14, 1.2), Vector3(0, 0, -0.65), Color(0.4, 0.38, 0.35))
-			return -1.2
+			add_rod(pv, 0.07, 1.2, Vector3(0, 0, -0.65), fwd, Color(0.4, 0.36, 0.32))
+			add_rod(pv, 0.1, 0.2, Vector3(0, 0, -1.15), fwd, Color(0.3, 0.27, 0.25))   # pipe fitting
+			add_rod(pv, 0.085, 0.25, Vector3(0, 0, -0.2), fwd, Color(0.15, 0.12, 0.1))   # taped grip
+			return -1.25
 		"blade":
 			add_box(pv, Vector3(0.16, 0.16, 0.35), Vector3(0, 0, -0.25), col.darkened(0.3))
 			add_box(pv, Vector3(0.4, 0.1, 0.08), Vector3(0, 0, -0.45), DARK)
@@ -794,9 +886,13 @@ static func _build_weapon(pv: Node3D, model: String, col: Color) -> float:
 				add_box(pv, Vector3(0.03, 0.03, 0.14), Vector3(px, 0, -1.36), GLOW_ARC, true)
 			return -1.43
 		_:
-			add_box(pv, Vector3(0.16, 0.16, 1.1), Vector3(0, 0, -0.55), col)
-			add_box(pv, Vector3(0.2, 0.28, 0.35), Vector3(0, -0.15, -0.1), col.darkened(0.4))
-			return -1.1
+			add_plate(pv, Vector3(0.2, 0.24, 0.55), Vector3(0, 0, -0.3), col, "secondary")
+			add_rod(pv, 0.055, 0.7, Vector3(0, 0.03, -0.85), fwd, DARK)
+			add_rod(pv, 0.075, 0.3, Vector3(0, 0.03, -0.75), fwd, col.darkened(0.3))   # shroud
+			add_plate(pv, Vector3(0.12, 0.3, 0.14), Vector3(0, -0.22, -0.3), DARK, "trim")   # magazine
+			add_plate(pv, Vector3(0.06, 0.06, 0.12), Vector3(0, 0.15, -0.4), DARK, "trim")
+			add_glow(pv, Vector3(0.03, 0.025, 0.02), Vector3(0, 0.15, -0.47), Color(1.0, 0.3, 0.2), 2.0)
+			return -1.22
 
 
 ## Rotation that points a cone's top (+Y) along `dir`.

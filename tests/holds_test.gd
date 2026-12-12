@@ -178,6 +178,35 @@ func _test_run() -> void:
 	scr.pick_up(gyro_key)
 	check(scr.socket_clicked(GameState.equipped_instances()["weapon_l"], "optic", true) != "", "a mod in a hold must come out before mounting")
 	scr.cancel_hold()
+	# Full bag: taking the first of two same-item stacks out fails and leaves
+	# the hold exactly as it was (stacks renumber, so no re-put rollback).
+	LootVault.run_items.erase("copper_coil")
+	var hi: Dictionary = scr.hold_inst
+	Holds.put(hi, {"kind": "item", "id": "copper_coil", "count": 6, "size": Vector2i.ONE})
+	var lay_before: Dictionary = (hi["hold"]["layout"] as Dictionary).duplicate(true)
+	var count_before := Holds.count(hi)
+	var filler := 0
+	while player.add_cargo("scrap_rifle") and filler < 40:
+		filler += 1
+	while player.stowable_items("golden_gear", 1) > 0 and filler < 80:
+		LootVault.run_add_item("golden_gear", 1)
+		filler += 1
+	scr.refresh()
+	scr.pick_up(Holds.KEY_PREFIX + "item:copper_coil:0")
+	check(scr.place_held(Vector2i(0, 0), "main") != "", "full bag refuses a stack from the hold")
+	check(int(hi["hold"]["items"]["copper_coil"]) == 6 and Holds.count(hi) == count_before and hi["hold"]["layout"] == lay_before, "the hold is left exactly as it was (6 coils, same spots)")
+	scr.cancel_hold()
+	scr._on_hold_cell_right_clicked(Vector2i.ZERO, Holds.KEY_PREFIX + "item:copper_coil:0")
+	check(int(hi["hold"]["items"]["copper_coil"]) == 6, "right-click with a full bag also keeps the coils")
+	while player.cargo_parts.has("scrap_rifle"):
+		var ri := player.cargo_parts.find("scrap_rifle")
+		player.cargo_parts.remove_at(ri)
+		player.cargo_instances.remove_at(ri)
+	LootVault.run_items.erase("golden_gear")
+	LootVault.run_items["copper_coil"] = 4
+	Holds.take(hi, Holds.KEY_PREFIX + "item:copper_coil:1")
+	Holds.take(hi, Holds.KEY_PREFIX + "item:copper_coil:0")
+	scr.refresh()
 	# Can't put a chassis inside itself / another chassis
 	player.add_cargo("light_frame")
 	scr.refresh()

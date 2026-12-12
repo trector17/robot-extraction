@@ -659,10 +659,11 @@ func store_in_chassis(key: String, chassis_key: String) -> String:
 		if inst == hold_inst:
 			err = "It's already in there."
 		else:
+			var snap := Holds.snapshot(hold_inst)
 			var payload := Holds.take(hold_inst, key)
 			err = Holds.put(inst, payload)
 			if err != "":
-				Holds.put(hold_inst, payload)
+				Holds.restore(hold_inst, snap)
 	if err != "":
 		_msg(err, false)
 		return err
@@ -683,25 +684,51 @@ func _main_to_hold(key: String, container: Dictionary, cell: Vector2i, rot: bool
 	var it: Dictionary = _bag.get_item(key)
 	var old := Vector2i(int(it.get("x", -1)), int(it.get("y", -1)))
 	var old_rot := bool(it.get("rot", false))
+	var snap := _main_snapshot()
 	var payload := _main_take(key)
 	if payload.is_empty():
 		return "That isn't in the %s." % ("bag" if is_run() else "stash")
 	var err := Holds.put(container, payload, cell, rot)
 	if err != "":
-		_main_put(payload, old, old_rot)
+		if is_run():
+			_main_restore(snap)
+		else:
+			_main_put(payload, old, old_rot)  # the stash grows, so this always fits
 	return err
 
 
 ## Moves a hold entry into the bag / stash. Puts it back on failure.
 func _hold_to_main(key: String, cell: Vector2i, rot: bool) -> String:
-	var it: Dictionary = _hold_bag.get_item(key) if _hold_bag != null else {}
+	# Snapshot, not re-put: taking one of two same-item stacks renumbers the
+	# other, so putting it back could miss its cell (or not fit at all).
+	var snap := Holds.snapshot(hold_inst)
 	var payload := Holds.take(hold_inst, key)
 	if payload.is_empty():
 		return "That isn't in the hold."
 	var err := _main_put(payload, cell, rot)
 	if err != "":
-		Holds.put(hold_inst, payload, Vector2i(int(it.get("x", -1)), int(it.get("y", -1))), bool(it.get("rot", false)))
+		Holds.restore(hold_inst, snap)
 	return err
+
+
+## Run bag state, to undo a failed move exactly (same entries, same spots).
+func _main_snapshot() -> Dictionary:
+	if not is_run():
+		return {}
+	return {"parts": player.cargo_parts.duplicate(), "insts": player.cargo_instances.duplicate(),
+		"atts": player.cargo_attachments.duplicate(), "items": LootVault.run_items.duplicate(),
+		"layout": player.cargo_layout.duplicate(true)}
+
+
+func _main_restore(snap: Dictionary) -> void:
+	if snap.is_empty():
+		return
+	player.cargo_parts = snap["parts"]
+	player.cargo_instances = snap["insts"]
+	player.cargo_attachments = snap["atts"]
+	LootVault.run_items.clear()
+	LootVault.run_items.merge(snap["items"])
+	player.cargo_layout = snap["layout"]
 
 
 ## Takes an entry out of the bag (run) or stash (garage) as a payload.

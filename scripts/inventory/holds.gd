@@ -188,8 +188,7 @@ static func put(container: Dictionary, e: Dictionary, cell: Vector2i = Vector2i(
 			return "It doesn't fit there."
 	elif before.find_spot(size).is_empty() and not _merges_into_stack(container, e):
 		return "No room inside %s." % PartDB.part_name(String(container["id"]))
-	var snapshot: Dictionary = (container.get("hold", {}) as Dictionary).duplicate(true) if container.get("hold") is Dictionary else {}
-	var had_hold := container.has("hold")
+	var snap := snapshot(container)
 	var hd := data_of(container)
 	var new_key := ""
 	match String(e["kind"]):
@@ -214,10 +213,7 @@ static func put(container: Dictionary, e: Dictionary, cell: Vector2i = Vector2i(
 		(hd["layout"] as Dictionary)[new_key] = [cell.x, cell.y, rot]
 	var after := bag(container)
 	if not after.overflow.is_empty():
-		if had_hold:
-			container["hold"] = snapshot
-		else:
-			container.erase("hold")
+		restore(container, snap)
 		return "No room inside %s." % PartDB.part_name(String(container["id"]))
 	return ""
 
@@ -268,6 +264,23 @@ static func move(container: Dictionary, key: String, cell: Vector2i, rot: bool) 
 		return "It doesn't fit there."
 	data_of(container)["layout"] = b.layout_dict()
 	return ""
+
+
+## Copy of a hold for an exact undo (contents keep their identity: the
+## arrays and dicts are copied shallowly, the instances inside are shared).
+static func snapshot(container: Dictionary) -> Dictionary:
+	if not (container.get("hold") is Dictionary):
+		return {}
+	var hd: Dictionary = container["hold"]
+	return {"items": (hd.get("items", {}) as Dictionary).duplicate(), "atts": (hd.get("atts", []) as Array).duplicate(),
+		"parts": (hd.get("parts", []) as Array).duplicate(), "layout": (hd.get("layout", {}) as Dictionary).duplicate(true)}
+
+
+static func restore(container: Dictionary, snap: Dictionary) -> void:
+	if snap.is_empty():
+		container.erase("hold")
+	else:
+		container["hold"] = snap.duplicate()
 
 
 static func _tidy(container: Dictionary) -> void:

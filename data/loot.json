@@ -50,7 +50,7 @@
     "golden_gear":    {"name": "Golden Gear",     "type": "valuable", "tier": 5, "sell": 720, "scrap": 0,  "desc": "A solid-gold gear. Someone was showing off."},
     "matron_eye":     {"name": "Matron's Eye",    "type": "valuable", "tier": 5, "sell": 900, "scrap": 0,  "desc": "The Crucible Matron's sensor lens. Still tracks movement."},
     "recall_tag":     {"name": "Recall Tag",      "type": "component", "tier": 3, "sell": 0, "scrap": 0, "desc": "Spare Recall Tag. If your link is severed in a Red Yard it keeps one more equipped part. Used automatically, up to 2 per death."},
-    "null_shard":     {"name": "Null Shard",      "type": "component", "tier": 4, "sell": 0, "scrap": 0, "desc": "A fragment of a Null Key. Three, plus Scrap and Credits, craft a whole one."},
+    "null_shard":     {"name": "Null Shard",      "type": "component", "tier": 4, "sell": 0, "scrap": 0, "desc": "A fragment of a Null Key. Two, plus Scrap and Credits, craft a whole one."},
     "cipher_core":    {"name": "Cipher Core",     "type": "component", "tier": 3, "sell": 0, "scrap": 0, "desc": "Boss component. Needed to craft a Cipher Spike."},
     "pry_bar":        {"name": "Pry Bar",         "type": "tool", "tier": 1, "sell": 0, "scrap": 0, "desc": "Opens tier 1 crates."},
     "arc_cutter":     {"name": "Arc Cutter",      "type": "tool", "tier": 2, "sell": 0, "scrap": 0, "desc": "Opens crates up to tier 2."},
@@ -61,8 +61,8 @@
   "tools": {
     "pry_bar":      {"opens": 1, "charges": 5, "craft": {"scrap": 40},  "buy": 0,    "starter": 1},
     "arc_cutter":   {"opens": 2, "charges": 3, "craft": {"scrap": 120, "credits": 150}, "buy": 400},
-    "cipher_spike": {"opens": 3, "charges": 2, "craft": {"scrap": 300, "credits": 500, "items": {"cipher_core": 1}}, "buy": 0},
-    "null_key":     {"opens": 4, "charges": 1, "craft": {"scrap": 500, "credits": 1200, "items": {"null_shard": 3}}, "buy": 0}
+    "cipher_spike": {"opens": 3, "charges": 2, "craft": {"scrap": 200, "credits": 300, "items": {"cipher_core": 1}}, "buy": 0},
+    "null_key":     {"opens": 4, "charges": 1, "craft": {"scrap": 200, "credits": 400, "items": {"null_shard": 2}}, "buy": 0}
   },
 
   "crates": {
@@ -99,11 +99,11 @@
     "*":             {"locker": {"locker": 75, "weapon_locker": 25}, "box": {"box": 80, "parts_bin": 20}, "toolbox": {"toolbox": 85, "cash_register": 15}, "bag": {"bag": 88, "courier_case": 12}},
     "red":           {"locker": {"locker": 55, "weapon_locker": 33, "red_cache": 12}, "safe": {"safe": 60, "red_cache": 40}, "bag": {"bag": 75, "courier_case": 25}, "crate": {"crate": 85, "red_cache": 15}},
     "smelter_row":   {"crate": {"crate": 60, "slag_cart": 40}, "safe": {"safe": 50, "foundry_strongbox": 50}, "box": {"box": 60, "parts_bin": 20, "slag_cart": 20}},
-    "smelter_row:red": {"safe": {"safe": 30, "foundry_strongbox": 40, "red_cache": 30}, "crate": {"crate": 50, "slag_cart": 30, "red_cache": 20}}
+    "smelter_row:red": {"safe": {"safe": 30, "foundry_strongbox": 40, "red_cache": 30}, "crate": {"crate": 50, "slag_cart": 30, "red_cache": 20}, "locker": {"locker": 40, "weapon_locker": 35, "red_cache": 25}, "box": {"box": 45, "parts_bin": 30, "slag_cart": 25}, "bag": {"bag": 65, "courier_case": 35}, "toolbox": {"toolbox": 70, "cash_register": 30}}
   },
 
   "zones": {
-    "rustfield":     {"outer": {"max_tier": 2}, "red": {"max_tier": 3}},
+    "rustfield":     {"outer": {"max_tier": 2}, "red": {"max_tier": 3, "tier_up": 0.15}},
     "smelter_row":   {"outer": {"max_tier": 3, "tier_up": 0.25}, "red": {"max_tier": 4, "tier_up": 0.3}},
     "static_docks":  {"outer": {"max_tier": 4}, "red": {"max_tier": 5}},
     "the_crucible":  {"outer": {"max_tier": 4}, "red": {"max_tier": 5}}
@@ -122,7 +122,7 @@
     "e_medium":    {"scrap": [10, 18], "rolls": 1, "entries": [{"w": 70, "kind": "none"}, {"w": 20, "kind": "part", "tier": 1}, {"w": 10, "kind": "part", "tier": 2}]},
     "e_heavy":     {"scrap": [14, 24], "rolls": 1, "entries": [{"w": 65, "kind": "none"}, {"w": 20, "kind": "part", "tier": 1}, {"w": 15, "kind": "part", "tier": 2}]},
     "e_elite":     {"scrap": [25, 40], "rolls": 2, "entries": [{"w": 45, "kind": "none"}, {"w": 20, "kind": "part", "tier": 1}, {"w": 35, "kind": "part", "tier": 2}]},
-    "e_red_elite": {"scrap": [20, 35], "rolls": 1, "entries": [{"w": 50, "kind": "none"}, {"w": 30, "kind": "part", "tier": 2}, {"w": 15, "kind": "part", "tier": 3}, {"w": 5, "kind": "crate", "tier": 1}, {"w": 4, "kind": "item", "id": "recall_tag"}]},
+    "e_red_elite": {"scrap": [25, 40], "rolls": 2, "entries": [{"w": 50, "kind": "none"}, {"w": 30, "kind": "part", "tier": 2}, {"w": 15, "kind": "part", "tier": 3}, {"w": 5, "kind": "crate", "tier": 1}, {"w": 4, "kind": "item", "id": "recall_tag"}]},
     "e_red_boss":  {"scrap": [60, 90], "rolls": 2, "guaranteed": [{"kind": "crate", "tier": 2}], "entries": [{"w": 20, "kind": "none"}, {"w": 40, "kind": "part", "tier": 2}, {"w": 40, "kind": "part", "tier": 3}, {"w": 15, "kind": "item", "id": "cipher_core"}]},
     "e_swarm":     {"scrap": [3, 8],   "rolls": 1, "entries": [{"w": 85, "kind": "none"}, {"w": 12, "kind": "table", "id": "valuables_low"}, {"w": 3, "kind": "part", "tier": 1}]},
     "e_courier":   {"scrap": [4, 10],  "rolls": 2, "guaranteed": [{"kind": "table", "id": "valuables_mid"}], "entries": [{"w": 40, "kind": "none"}, {"w": 35, "kind": "table", "id": "valuables_mid"}, {"w": 20, "kind": "table", "id": "valuables_high"}, {"w": 5, "kind": "item", "id": "recall_tag"}]},
@@ -148,7 +148,7 @@
     "c_server":  {"scrap": [10, 25], "rolls": 2, "entries": [{"w": 35, "kind": "none"}, {"w": 35, "kind": "table", "id": "valuables_high"}, {"w": 20, "kind": "part", "tier": 2, "slot": "core"}, {"w": 10, "kind": "part", "tier": 3, "slot": "core"}]},
     "c_safe":    {"scrap": [0, 0],   "rolls": 2, "guaranteed": [{"kind": "table", "id": "valuables_high"}], "entries": [{"w": 30, "kind": "table", "id": "valuables_high"}, {"w": 35, "kind": "part", "tier": 3}, {"w": 20, "kind": "crate", "tier": 1}, {"w": 10, "kind": "crate", "tier": 2}, {"w": 5, "kind": "item", "id": "null_key"}]},
     "c_heap":    {"scrap": [10, 30], "rolls": 1, "entries": [{"w": 70, "kind": "none"}, {"w": 25, "kind": "part", "tier": 1}, {"w": 5, "kind": "part", "tier": 2}]},
-    "c_weapon_locker": {"scrap": [0, 8],  "rolls": 2, "entries": [{"w": 35, "kind": "none"}, {"w": 35, "kind": "part", "tier": 1, "slot": "weapon"}, {"w": 22, "kind": "part", "tier": 2, "slot": "weapon"}, {"w": 8, "kind": "part", "tier": 3, "slot": "weapon"}]},
+    "c_weapon_locker": {"scrap": [0, 8],  "rolls": 2, "entries": [{"w": 20, "kind": "none"}, {"w": 35, "kind": "part", "tier": 1, "slot": "weapon"}, {"w": 22, "kind": "part", "tier": 2, "slot": "weapon"}, {"w": 12, "kind": "part", "tier": 3, "slot": "weapon"}]},
     "c_parts_bin":     {"scrap": [4, 14], "rolls": 2, "entries": [{"w": 40, "kind": "none"}, {"w": 15, "kind": "part", "tier": 1, "slot": "legs"}, {"w": 15, "kind": "part", "tier": 1, "slot": "chassis"}, {"w": 12, "kind": "part", "tier": 1, "slot": "core"}, {"w": 10, "kind": "part", "tier": 2, "slot": "chip"}, {"w": 8, "kind": "part", "tier": 2}]},
     "c_register":      {"scrap": [0, 4],  "rolls": 2, "entries": [{"w": 30, "kind": "none"}, {"w": 45, "kind": "table", "id": "valuables_low"}, {"w": 25, "kind": "table", "id": "valuables_mid"}]},
     "c_courier":       {"scrap": [0, 0],  "rolls": 1, "guaranteed": [{"kind": "table", "id": "valuables_mid"}], "entries": [{"w": 45, "kind": "none"}, {"w": 35, "kind": "table", "id": "valuables_high"}, {"w": 12, "kind": "item", "id": "recall_tag"}, {"w": 8, "kind": "part", "tier": 3, "slot": "chip"}]},

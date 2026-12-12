@@ -52,9 +52,9 @@
   "quartermaster_stock": [
     {"id": "recall_tag",   "kind": "item",  "price": 300,  "daily": 3, "desc": "Keeps one more equipped part if your link is severed in a Red Yard."},
     {"id": "arc_cutter",   "kind": "tool",  "price": 400,  "daily": 2, "desc": "Opens crates up to tier 2. 3 charges."},
-    {"id": "cipher_core",  "kind": "item",  "price": 650,  "daily": 1, "desc": "Boss component. Crafts a Cipher Spike in the Salvage Bay."},
-    {"id": "null_shard",   "kind": "item",  "price": 1400, "daily": 1, "desc": "Three craft a Null Key."},
-    {"id": "crate_1",      "kind": "crate", "tier": 1, "price": 350, "daily": 2, "desc": "A sealed Rust Crate, straight to your vault. No peeking."},
-    {"id": "crate_2",      "kind": "crate", "tier": 2, "price": 900, "daily": 1, "desc": "A sealed Steel Crate, straight to your vault."}
+    {"id": "cipher_core",  "kind": "item",  "price": 400,  "daily": 1, "desc": "Boss component. Crafts a Cipher Spike in the Salvage Bay."},
+    {"id": "null_shard",   "kind": "item",  "price": 300,  "daily": 2, "desc": "Two craft a Null Key."},
+    {"id": "crate_1",      "kind": "crate", "tier": 1, "price": 220, "daily": 2, "desc": "A sealed Rust Crate, straight to your vault. No peeking."},
+    {"id": "crate_2",      "kind": "crate", "tier": 2, "price": 480, "daily": 1, "desc": "A sealed Steel Crate, straight to your vault."}
   ]
 }

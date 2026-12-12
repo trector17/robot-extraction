@@ -52,6 +52,7 @@ func _run() -> void:
 	_maps()
 	_map_picker()
 	_hub()
+	_economy()
 	await _smelter_run()
 	print("== %d checks, %d failed ==" % [checks, failures])
 	get_tree().quit(1 if failures > 0 else 0)
@@ -322,6 +323,65 @@ func _hub() -> void:
 
 
 # -------------------------------------------------------- live deployment
+
+# ---------------------------------------------------------------- economy
+## Guards from the economy report (tests/economy_report.tscn): opening any
+## crate with its cheapest tool must pay, sealed Quartermaster crates must
+## not cost more than twice what they hold, and Red Yard elites must beat
+## their outer-zone cousins.
+func _crate_gross(tier: int, rng: RandomNumberGenerator, n: int) -> float:
+	var info := Loot.crate_info(tier)
+	var tot := 0.0
+	for i in n:
+		var cr: Array = info.get("credits", [0, 0])
+		tot += rng.randi_range(int(cr[0]), int(cr[1]))
+		for d in Loot.roll(String(info["table"]), rng, "", "", Loot.tier_count() - 1):
+			match String(d["kind"]):
+				"part":
+					tot += Loot.instance_sell_value(d["instance"])
+				"item":
+					tot += Loot.item_sell_value(String(d["id"])) * int(d["amount"])
+	return tot / n
+
+
+func _tool_charge_cost(id: String) -> float:
+	var t := Loot.tool_info(id)
+	var c: Dictionary = t.get("craft", {})
+	var cost := float(c.get("scrap", 0)) * VendorLogic.scrap_buy_rate() + float(c.get("credits", 0))
+	for it in c.get("items", {}):
+		var p := int(Quartermaster.entry(String(it)).get("price", 0))
+		cost += (p if p > 0 else 300) * int(c["items"][it])
+	if int(t.get("buy", 0)) > 0:
+		cost = minf(cost, float(t["buy"]))
+	return cost / maxf(1.0, float(t.get("charges", 1)))
+
+
+func _economy() -> void:
+	var rng := _rng(8080)
+	var losing: Array = []
+	for tier in [1, 2, 3, 4]:
+		var best := INF
+		for id in Loot.section("tools"):
+			if int(Loot.tool_info(id).get("opens", 0)) >= tier:
+				best = minf(best, _tool_charge_cost(id))
+		var gross := _crate_gross(tier, rng, 300)
+		if gross <= best:
+			losing.append("T%d gross %d vs tool %d" % [tier, roundi(gross), roundi(best)])
+		var qm := int(Quartermaster.entry("crate_%d" % tier).get("price", 0))
+		if qm > 0:
+			check(qm <= gross * 2.0, "sealed T%d crate price %d is under 2x its contents (%d)" % [tier, qm, roundi(gross)])
+	check(losing.is_empty(), "every crate tier is worth more than a charge of its cheapest tool %s" % [losing])
+	var outer := 0.0
+	var red := 0.0
+	for i in 400:
+		for d in Loot.roll(Loot.enemy_table("sentinel", "outer", "rustfield"), rng, "rustfield", "outer"):
+			if String(d["kind"]) == "part":
+				outer += Loot.instance_sell_value(d["instance"])
+		for d in Loot.roll(Loot.enemy_table("sentinel", "red", "rustfield"), rng, "rustfield", "red"):
+			if String(d["kind"]) == "part":
+				red += Loot.instance_sell_value(d["instance"])
+	check(red > outer * 1.3, "Red Yard elites drop clearly better parts than outer elites (%d vs %d per 400)" % [roundi(red), roundi(outer)])
+
 func _smelter_run() -> void:
 	GameState.deploying_junk = false
 	GameState.set_deploy_map("smelter_row")

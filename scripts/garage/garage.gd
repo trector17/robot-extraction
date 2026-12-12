@@ -55,6 +55,7 @@ func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_build_ui()
 	refresh_all()
+	RunDebrief.show_if_pending(self)  # progression: end-of-run XP breakdown
 
 
 # ---------------------------------------------------------------------- UI
@@ -134,6 +135,8 @@ func _build_top_bar() -> Control:
 	salvage_btn.tooltip_text = "Open locked crates, sell valuables and craft cracking tools."
 	salvage_btn.pressed.connect(_open_salvage_bay)
 	hb.add_child(salvage_btn)
+	hb.add_child(GadgetBeltPanel.make_button(self))  # gadgets: opens the gadget belt panel
+	hb.add_child(PilotScreen.bay_button(self))  # progression: Pilot screen
 	message_label = Style.label("", 14, Style.TEXT_DIM)
 	message_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

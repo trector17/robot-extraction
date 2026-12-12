@@ -4,7 +4,8 @@ extends Node
 ##   xvfb-run -a godot --path . --rendering-method gl_compatibility --resolution 1600x900 \
 ##     res://tests/treasure_shots.tscn -- --shot=room --out=/abs/room.png
 ## Shots: room, quest_room, digsite, treasure_map (full map), collection,
-## vault (all five crate rarities), tools (one cracking tool per rarity).
+## vault (all five crate rarities), tools (one cracking tool per rarity),
+## gadgets (garage belt panel with loot-only finds).
 
 const DeployWorldScript := preload("res://scripts/deploy/deploy_world.gd")
 
@@ -43,6 +44,9 @@ func _run() -> void:
 	GameState.extracts = 5
 	if shot == "collection":
 		await _collection_shot(out)
+		return
+	if shot == "gadgets":
+		await _gadget_shot(out)
 		return
 	if shot == "vault" or shot == "tools":
 		await _vault_shot(out, shot)
@@ -121,5 +125,24 @@ func _vault_shot(out: String, shot: String) -> void:
 	await _frames(4)
 	bay.tabs.current_tab = 3 if shot == "vault" else 4
 	bay.refresh()
+	await _frames(20)
+	await _save(out)
+
+
+func _gadget_shot(out: String) -> void:
+	for id in ["surge_nanites", "breach_charge", "warden_sentry", "starfall_core", "phoenix_swarm"]:
+		GameState.add_gadget(id, 1)
+	GameState.gadget_belt = GadgetStock.empty_belt()
+	GadgetStock.pocket("starfall_core", 1)
+	GadgetStock.pocket("breach_charge", 2)
+	var g: Node = load("res://scripts/garage/garage.gd").new()
+	add_child(g)
+	await _frames(3)
+	var p := GadgetBeltPanel.open(g)
+	await _frames(4)
+	var sc := p.find_children("*", "ScrollContainer", true, false)
+	if not sc.is_empty():
+		(sc[0] as ScrollContainer).scroll_vertical = 100000
+	p.refresh()
 	await _frames(20)
 	await _save(out)

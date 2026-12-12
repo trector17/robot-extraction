@@ -263,6 +263,19 @@ static func give_drops(p: PlayerRobot, drops: Array, origin: Node3D) -> Array:
 					rest["amount"] = n - fit
 					left.append(rest)
 					p._log("No room in the bag for %s. Left it behind." % Loot.describe_drop(rest))
+			"gadget":
+				# Found gadgets go straight onto the belt (ready on keys 1-4);
+				# what doesn't fit rides home in the haul. A junk bot carries
+				# no belt, so its finds all go to the haul.
+				var gid := String(d["id"])
+				var gn := int(d.get("amount", 1))
+				var on_belt := 0 if GameState.deploying_junk else GadgetStock.pocket(gid, gn)
+				if gn - on_belt > 0:
+					LootVault.run_add_gadget(gid, gn - on_belt)
+				if on_belt > 0 and GadgetBelt.of(p) != null:
+					GadgetBelt.of(p).changed.emit()
+				var where := "loaded on the belt" if on_belt == gn else ("%d on the belt, %d in the haul" % [on_belt, gn - on_belt] if on_belt > 0 else "in the haul")
+				p._log("+ %s [%s], %s" % [Loot.describe_drop(d), Loot.tier_name(GadgetDB.tier(gid)), where])
 			"attachment":
 				var att: Dictionary = d.get("instance", {})
 				if not p.add_cargo_attachment(att):

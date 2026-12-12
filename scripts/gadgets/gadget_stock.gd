@@ -135,10 +135,35 @@ static func consume(i: int) -> String:
 	return id
 
 
+## A gadget found mid-run goes straight onto the belt (Loot thread): first
+## topping up slots that already hold it, then into empty slots. Returns
+## how many were loaded; the caller keeps the rest in the run haul.
+static func pocket(id: String, n: int = 1) -> int:
+	if not GadgetDB.exists(id) or n <= 0:
+		return 0
+	var cap := GadgetDB.stack(id)
+	var loaded := 0
+	for pass_i in 2:
+		for s in belt():
+			if loaded >= n:
+				break
+			var sid := String(s.get("id", ""))
+			if (pass_i == 0 and sid == id) or (pass_i == 1 and sid == ""):
+				var room := cap - int(s.get("count", 0))
+				var put := mini(room, n - loaded)
+				if put > 0:
+					s["id"] = id
+					s["count"] = int(s.get("count", 0)) + put
+					loaded += put
+	return loaded
+
+
 # --------------------------------------------------------------- economy
 static func buy(id: String, n: int = 1) -> String:
 	if not GadgetDB.exists(id):
 		return "Unknown gadget."
+	if GadgetDB.loot_only(id):
+		return "%s isn't sold anywhere. Find it in the field." % GadgetDB.gadget_name(id)
 	var cost := GadgetDB.price(id) * n
 	var hub := (Engine.get_main_loop() as SceneTree).root.get_node_or_null("HubState")
 	if hub == null:
@@ -155,6 +180,8 @@ static func buy(id: String, n: int = 1) -> String:
 static func craft(id: String, n: int = 1) -> String:
 	if not GadgetDB.exists(id):
 		return "Unknown gadget."
+	if GadgetDB.loot_only(id):
+		return "%s can't be crafted. Find it in the field." % GadgetDB.gadget_name(id)
 	var cost := GadgetDB.craft_cost(id) * n
 	var gs := _gs()
 	if int(gs.scrap) < cost:

@@ -218,7 +218,7 @@ func arm_spread(slot: String) -> float:
 ## Fire-rate multiplier (1 = healthy) from a damaged arm.
 func arm_rate_mult(slot: String) -> float:
 	var loc := Cfg.section("location")
-	return 1.0 - damage_severity(slot, float(loc.get("arm_threshold", 0.5))) * float(loc.get("arm_rate_penalty_max", 0.45))
+	return (1.0 - damage_severity(slot, float(loc.get("arm_threshold", 0.5))) * float(loc.get("arm_rate_penalty_max", 0.45))) * CoreAbility.fire_rate_mult(robot)  # abilities: Overclock
 
 
 ## Speed multiplier from damaged (not yet destroyed) locomotion.

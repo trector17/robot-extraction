@@ -38,7 +38,7 @@ func _draw() -> void:
 ## Draws the glyph for `id` on canvas item `ci` (call from its _draw).
 static func draw_icon(ci: CanvasItem, id: String, c: Vector2, s: float, col: Color) -> void:
 	var w := maxf(2.0, s * 0.18)
-	match id:
+	match GadgetDB.effect(id):
 		"patch_nanites":
 			ci.draw_rect(Rect2(c - Vector2(s * 0.22, s * 0.8), Vector2(s * 0.44, s * 1.6)), col)
 			ci.draw_rect(Rect2(c - Vector2(s * 0.8, s * 0.22), Vector2(s * 1.6, s * 0.44)), col)

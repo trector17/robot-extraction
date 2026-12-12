@@ -156,7 +156,7 @@ func _ready_to_use(id: String) -> bool:
 		_say("%s recharging (%.1fs)." % [GadgetDB.gadget_name(id), cooldown_left(id)])
 		return false
 	var shutdown_only := robot.shutdown_timer > 0.0 and robot.stagger_timer <= 0.0 and not robot.dead
-	if not robot.can_act() and not (shutdown_only and id == "cryo_flask"):
+	if not robot.can_act() and not (shutdown_only and GadgetDB.effect(id) == "cryo_flask"):
 		return false
 	return true
 
@@ -291,6 +291,6 @@ func _update_preview() -> void:
 	var sol := _throw_solution(id)
 	var pts := GadgetThrowable.predict(robot.get_world_3d().direct_space_state, sol["from"], sol["vel"], float(sol["g"]), robot.exclude_rids)
 	var radius := GadgetDB.param(id, "radius", 2.0)
-	if id == "lure_beacon":
+	if GadgetDB.effect(id) == "lure_beacon":
 		radius = 2.0
 	preview.show_arc(pts, radius, GadgetDB.color(id))

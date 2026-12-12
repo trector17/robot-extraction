@@ -26,7 +26,7 @@ static func fill(wreck: Robot, enemy_type: String, rng: RandomNumberGenerator = 
 			"part":
 				var inst: Dictionary = d["instance"]
 				wreck.salvage.append({"slot": "pocket", "id": String(inst.get("id", "")), "instance": inst})
-			"item":
+			"item", "gadget":
 				bag_drops.append(d)
 			"crate":
 				if parent == null:

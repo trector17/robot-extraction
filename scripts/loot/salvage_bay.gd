@@ -512,11 +512,17 @@ func _play_reveal(tier: int, drops: Array, credits_won: int, open_time: float) -
 				tier_of = Loot.part_tier(String(d["instance"]["id"]))
 			"item":
 				tier_of = int(Loot.item_info(String(d["id"])).get("tier", 1))
+			"gadget":
+				tier_of = GadgetDB.tier(String(d["id"]))
 			"crate":
-				tier_of = int(d["tier"]) + 1
+				tier_of = int(d["tier"])
 		tname = Loot.tier_name(tier_of).to_upper() if String(d["kind"]) != "scrap" else "SCRAP"
+		if String(d["kind"]) == "crate":
+			tname = "CRATE"
 		var row := _drop_row(Loot.describe_drop(d), Loot.drop_color(d), tname, list)
-		row.set_meta("flash", tier_of >= 3 and String(d["kind"]) != "scrap")
+		# Crates flash from Steel (tier 2) up, everything else from Refined.
+		var flash_at := 2 if String(d["kind"]) == "crate" else 3
+		row.set_meta("flash", tier_of >= flash_at and String(d["kind"]) != "scrap")
 		rows.append(row)
 
 	if instant_reveal:

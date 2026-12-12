@@ -16,6 +16,7 @@ const StatsPanel := preload("res://scripts/garage/stats_panel.gd")
 const StashPanel := preload("res://scripts/garage/stash_panel.gd")
 const WorkshopPanel := preload("res://scripts/garage/workshop_panel.gd")
 const BayView := preload("res://scripts/garage/bay_view.gd")
+const PaintPanel := preload("res://scripts/garage/paint_panel.gd")
 
 const JUNK_TOOLTIP := "Free weak loadout (junk parts can't be lost, sold or stripped). Anything you salvage is kept if you extract."
 
@@ -29,6 +30,7 @@ var stats_panel: VBoxContainer
 var stash_panel: VBoxContainer
 var workshop_panel: TabContainer
 var left_column: Control
+var paint_panel: Control
 var center_stack: Control
 var bay_overlay: Control
 var mode_buttons: Dictionary = {}
@@ -83,6 +85,12 @@ func _build_ui() -> void:
 
 	left_column = _build_left()
 	body.add_child(left_column)
+	paint_panel = PaintPanel.new()
+	paint_panel.visible = false
+	paint_panel.size_flags_stretch_ratio = 0.9
+	paint_panel.connect("paint_changed", func() -> void: bay.call("rebuild", GameState.loadout))
+	paint_panel.connect("message", func(t: String, ok: bool) -> void: _msg(t, ok))
+	body.add_child(paint_panel)
 	body.add_child(_build_center())
 	body.add_child(_build_right())
 
@@ -101,7 +109,7 @@ func _build_top_bar() -> Control:
 	gap.custom_minimum_size = Vector2(12, 0)
 	hb.add_child(gap)
 	var group := ButtonGroup.new()
-	for m in [["build", "BUILD"], ["workshop", "WORKSHOP"]]:
+	for m in [["build", "BUILD"], ["workshop", "WORKSHOP"], ["paint", "PAINT"]]:
 		var b := Style.button(String(m[1]), 15)
 		b.toggle_mode = true
 		b.button_group = group
@@ -286,7 +294,8 @@ func set_mode(m: String) -> void:
 	workshop_panel.visible = ws
 	bay.visible = not ws
 	bay_overlay.visible = not ws
-	left_column.visible = not ws
+	left_column.visible = not ws and m != "paint"
+	paint_panel.visible = m == "paint"
 	refresh_all()
 
 
@@ -368,7 +377,7 @@ func refresh_all() -> void:
 func _refresh_selection() -> void:
 	for slot in slot_rows:
 		(slot_rows[slot] as Control).call("set_selected", slot == selected_slot and mode == "build")
-	bay.call("set_highlight", selected_slot)
+	bay.call("set_highlight", selected_slot if mode != "paint" else "")
 	if selected_slot != "":
 		build_hint.text = "Fitting %s · click again to clear" % String(PartDB.SLOT_LABELS[selected_slot]).to_lower()
 	else:

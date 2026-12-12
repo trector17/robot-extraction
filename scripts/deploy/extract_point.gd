@@ -1,0 +1,167 @@
+class_name ExtractPoint
+extends Node3D
+## One extraction beacon. Two modes (set in data/maps.json):
+##   fixed   - always open (Outer Yard). Hold on the pad to extract.
+##   call_in - starts closed (Red Yard). Standing on the pad calls it in:
+##             a flare goes up that everyone can see, it opens after
+##             call_seconds, stays open for open_seconds, then closes.
+## The yard decides who is standing on it and runs the hold timer.
+
+signal called(point: ExtractPoint, caller: Robot)
+signal opened(point: ExtractPoint)
+signal closed(point: ExtractPoint)
+
+const COL_OPEN := Color(0.2, 1.0, 0.4)
+const COL_CALLING := Color(1.0, 0.65, 0.1)
+const COL_IDLE := Color(0.55, 0.2, 0.18)
+
+var id: String = ""
+var display_name: String = "Extract"
+var zone: String = "outer"
+var mode: String = "fixed"
+var call_seconds: float = 60.0
+var open_seconds: float = 30.0
+var radius: float = 4.0
+var state: String = "open"       # idle | calling | open
+var timer: float = 0.0
+var caller: Robot = null
+
+var _pad_mat: StandardMaterial3D
+var _beam: MeshInstance3D
+var _beam_mat: StandardMaterial3D
+var _light: OmniLight3D
+var _label: Label3D
+
+
+func setup(cfg: Dictionary, p_radius: float) -> void:
+	id = String(cfg.get("id", "extract"))
+	display_name = String(cfg.get("name", id))
+	zone = String(cfg.get("zone", "outer"))
+	mode = String(cfg.get("mode", "fixed"))
+	call_seconds = float(cfg.get("call_seconds", 60))
+	open_seconds = float(cfg.get("open_seconds", 30))
+	radius = p_radius
+	state = "open" if mode == "fixed" else "idle"
+	position = MapDB.v3(cfg["pos"])
+
+
+func _ready() -> void:
+	add_to_group("extracts")
+	var pad := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = radius
+	cm.bottom_radius = radius
+	cm.height = 0.1
+	pad.mesh = cm
+	_pad_mat = RobotBuilder.make_mat(COL_OPEN, true, 1.0)
+	pad.material_override = _pad_mat
+	pad.position = Vector3(0, 0.05, 0)
+	add_child(pad)
+
+	_beam = MeshInstance3D.new()
+	var bm := CylinderMesh.new()
+	bm.top_radius = 0.5
+	bm.bottom_radius = 0.5
+	bm.height = 60
+	_beam.mesh = bm
+	_beam_mat = RobotBuilder.make_mat(Color(COL_OPEN, 0.35), true, 2.5)
+	_beam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_beam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_beam.material_override = _beam_mat
+	_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_beam.position = Vector3(0, 30, 0)
+	add_child(_beam)
+
+	_light = OmniLight3D.new()
+	_light.omni_range = 10
+	_light.light_energy = 2.0
+	_light.position = Vector3(0, 2, 0)
+	add_child(_light)
+
+	_label = Label3D.new()
+	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_label.font_size = 72
+	_label.pixel_size = 0.02
+	_label.outline_size = 12
+	_label.position = Vector3(0, 6, 0)
+	add_child(_label)
+	_refresh()
+
+
+func is_open() -> bool:
+	return state == "open"
+
+
+## Called by the yard when a robot is on a closed call-in pad.
+func call_in(by: Robot) -> void:
+	if mode != "call_in" or state != "idle":
+		return
+	state = "calling"
+	timer = call_seconds
+	caller = by
+	called.emit(self, by)
+	_refresh()
+
+
+func tick(delta: float) -> void:
+	if mode != "call_in" or state == "idle":
+		return
+	timer -= delta
+	if timer > 0.0:
+		return
+	if state == "calling":
+		state = "open"
+		timer = open_seconds
+		opened.emit(self)
+	else:
+		state = "idle"
+		caller = null
+		closed.emit(self)
+	_refresh()
+
+
+func contains(pos: Vector3) -> bool:
+	return Vector2(pos.x - global_position.x, pos.z - global_position.z).length() < radius
+
+
+func status_text() -> String:
+	match state:
+		"calling":
+			return "%s: opens in %ds" % [display_name, ceili(timer)]
+		"open":
+			return "%s: OPEN" % display_name if mode == "fixed" else "%s: OPEN, closes in %ds" % [display_name, ceili(timer)]
+		_:
+			return "%s: closed (stand on it to call in)" % display_name
+
+
+func _process(_delta: float) -> void:
+	if state != "idle" and mode == "call_in" and _label:
+		_label.text = _label_text()
+
+
+func _label_text() -> String:
+	match state:
+		"calling":
+			return "%s\nCALLED %ds" % [display_name.to_upper(), ceili(timer)]
+		"open":
+			return "EXTRACT" if mode == "fixed" else "EXTRACT\n%ds" % ceili(timer)
+		_:
+			return "%s\nCALL IN" % display_name.to_upper()
+
+
+func _refresh() -> void:
+	if _pad_mat == null:
+		return
+	var c := COL_OPEN
+	if state == "calling":
+		c = COL_CALLING
+	elif state == "idle":
+		c = COL_IDLE
+	_pad_mat.albedo_color = c
+	_pad_mat.emission = c
+	_beam_mat.albedo_color = Color(c, 0.35)
+	_beam_mat.emission = c
+	_beam.visible = state != "idle"
+	_light.light_color = c
+	_label.modulate = c.lightened(0.2)
+	_label.text = _label_text()

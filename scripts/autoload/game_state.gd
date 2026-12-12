@@ -254,7 +254,9 @@ func apply_wear(amount: float) -> void:
 ## Called by the yard when a run ends.
 ## extracted: haul goes to the stash. Otherwise the haul is lost
 ## ("link severed"); equipped parts come home damaged (Outer Yard rule).
-func finish_run(extracted: bool, cargo_parts: Array, cargo_scrap: int, junk: bool) -> void:
+## lost_equipped: [{slot, id}] equipped parts that leave the stash (Red Yard
+## death rule, decided by the deployment from data/maps.json).
+func finish_run(extracted: bool, cargo_parts: Array, cargo_scrap: int, junk: bool, lost_equipped: Array = [], zone_name: String = "") -> void:
 	runs += 1
 	var names: Array[String] = []
 	for part in cargo_parts:
@@ -275,9 +277,24 @@ func finish_run(extracted: bool, cargo_parts: Array, cargo_scrap: int, junk: boo
 		last_report = "LINK SEVERED. Lost the haul: %s and %d Scrap." % [haul, cargo_scrap]
 		if junk:
 			last_report += " The junkyard bot cost nothing."
-		else:
-			last_report += " Your equipped parts were recovered but badly worn (Outer Yard rule)."
+		elif lost_equipped.is_empty():
+			last_report += " Your equipped parts were recovered but badly worn (%s rule)." % (zone_name if zone_name != "" else "Outer Yard")
 			apply_wear(WEAR_SEVERED)
+		else:
+			# Red Yard rule: the fitted instance in each lost slot leaves the stash.
+			var lost_names: Array[String] = []
+			for e in lost_equipped:
+				var lid := String(e.get("id", ""))
+				var lslot := String(e.get("slot", ""))
+				lost_names.append(PartDB.part_name(lid))
+				var uid := String(equipped.get(lslot, ""))
+				if uid == "" or String(get_instance(uid).get("id", "")) != lid:
+					var copies := instances_of(lid)
+					uid = String(copies[0]["uid"]) if copies.size() > 0 else ""
+				if uid != "":
+					remove_part(uid)
+			apply_wear(WEAR_SEVERED)
+			last_report += " %s rule: equipped parts lost: %s. Recall Tags saved the rest." % [zone_name if zone_name != "" else "Red Yard", ", ".join(lost_names)]
 	if junk:
 		last_report = "[Junkyard bot] " + last_report
 	var lv := get_node_or_null("/root/LootVault")  # loot: valuables and crates

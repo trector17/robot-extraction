@@ -29,6 +29,7 @@ var static_mat: ShaderMaterial
 var center_text: String = ""
 var force_static: float = 0.0
 var enemies_left: int = 0
+var objective_text: String = ""   # set by the deployment; overrides the default line
 
 
 func bind(p: PlayerRobot) -> void:
@@ -193,7 +194,7 @@ func _process(_delta: float) -> void:
 		heat_label.add_theme_color_override("font_color", Color(1, 1, 1))
 
 	cargo_label.text = "Cargo %d/%d parts · %d Scrap" % [player.cargo_parts.size(), player.cargo_capacity, player.cargo_scrap]
-	objective_label.text = "Rogue bots active: %d\nReach a green EXTRACT beacon and hold for 5s to bank your haul." % enemies_left
+	objective_label.text = objective_text if objective_text != "" else "Rogue bots active: %d\nReach a green EXTRACT beacon and hold for 5s to bank your haul." % enemies_left
 	prompt_label.text = player.prompt_text
 	center_label.text = center_text
 

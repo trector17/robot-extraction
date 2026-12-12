@@ -381,7 +381,7 @@ func _fire_projectile(slot: String, w: Dictionary, prof: Dictionary, aim: Vector
 	var mult := _out_mult()
 	robot.add_heat(float(w.get("heat", 0)))
 	var from := _muzzle_pos(slot)
-	var dir := _spread_dir(_aim_dir(from, aim), float(w.get("spread", 0.0)) + robot.status.arm_spread(slot) + extra)
+	var dir := _spread_dir(_aim_dir(from, aim), (float(w.get("spread", 0.0)) + robot.status.arm_spread(slot)) * robot.aim_mult() + extra)
 	var speed := float(prof.get("speed", 65.0))
 	var dt := String(w.get("dmg_type", "kinetic"))
 	var p: Node3D = ProjectileScript.new()

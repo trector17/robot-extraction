@@ -3,7 +3,7 @@ extends RefCounted
 ## Body (chassis) and head silhouettes. Each chassis part has a "style" and
 ## each head part has a "style" in the part data; this file turns them into
 ## distinct shapes so a variant reads at a glance, and its stat tradeoff
-## (data/builder/30_heads.json, chassis "mods") matches the look:
+## (data/builder/40_heads.json, chassis "mods") matches the look:
 ##   heavy and armoured looks bulky, fast looks narrow, sensors look tall.
 ##
 ## Called from RobotBuilder: torso(...) replaces the default torso block and

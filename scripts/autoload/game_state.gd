@@ -14,6 +14,10 @@ var equipped: Dictionary = {}    # slot -> instance uid ("" = empty)
 var loadout: Dictionary = {}     # slot -> part id, mirror of `equipped`
 var next_uid: int = 1
 var research_done: Array = []    # completed research project ids
+## Starter parts for slots added after launch (AI chip, head) already given
+## to this pilot, so older saves get them exactly once.
+var starters_granted: Array = []
+const LATE_STARTER_SLOTS: Array[String] = ["chip", "head"]
 var companion: Dictionary = {}   # companion bot build + logic chip rules
 ## Loose attachments in the stash ({uid "a_N", id}). Mounted ones live in
 ## their part instance's "mods" (see scripts/inventory/attachments.gd).
@@ -463,12 +467,33 @@ func finish_run(extracted: bool, cargo_parts: Array, cargo_scrap: int, junk: boo
 
 
 # ------------------------------------------------------------------ saving
+## Gives an older save the starter part of each slot added since (e.g. the
+## Scrap Visor head) if the pilot owns nothing of that type, and fits it.
+func _grant_late_starters() -> void:
+	for slot in LATE_STARTER_SLOTS:
+		var id := String(PartDB.starter_loadout.get(slot, ""))
+		if id == "" or starters_granted.has(id) or not PartDB.parts.has(id):
+			continue
+		starters_granted.append(id)
+		var ptype := String(PartDB.SLOT_TYPES[slot])
+		var has_type := inventory.any(func(i: Dictionary) -> bool: return String(PartDB.get_part(String(i["id"])).get("slot", "")) == ptype)
+		if has_type:
+			continue
+		var uid := add_part(id)
+		if String(equipped.get(slot, "")) == "":
+			equip(slot, uid)
+
+
 func new_game() -> void:
 	inventory = []
 	equipped = {}
 	loadout = {}
 	next_uid = 1
 	research_done = []
+	starters_granted = []
+	for slot in LATE_STARTER_SLOTS:
+		if String(PartDB.starter_loadout.get(slot, "")) != "":
+			starters_granted.append(String(PartDB.starter_loadout[slot]))
 	companion = {}
 	attachments = []
 	next_att_uid = 1
@@ -502,6 +527,7 @@ func save_game() -> void:
 		"equipped": equipped,
 		"next_uid": next_uid,
 		"research_done": research_done,
+		"starters_granted": starters_granted,
 		"companion": companion,
 		"attachments": attachments,
 		"next_att_uid": next_att_uid,
@@ -568,14 +594,6 @@ func load_game() -> void:
 		var old_lo: Dictionary = data.get("loadout", {})
 		for slot in PartDB.SLOTS:
 			equip_id(slot, String(old_lo.get(slot, "")))
-		# Parts new in v2 (the starter AI chip) are granted so upgraded
-		# pilots match new ones.
-		for id in PartDB.starter_inventory:
-			var p := PartDB.get_part(String(id))
-			if String(p.get("slot", "")) == "chip" and owned(String(id)) == 0:
-				add_part(String(id))
-		if String(equipped.get("chip", "")) == "":
-			equip_id("chip", String(PartDB.starter_loadout.get("chip", "")))
 	else:
 		for inst in inv:
 			if inst is Dictionary and PartDB.parts.has(String(inst.get("id", ""))):
@@ -588,6 +606,10 @@ func load_game() -> void:
 		for slot in PartDB.SLOTS:
 			if equip(slot, String(eq.get(slot, ""))) != "":
 				equipped[slot] = ""
+	# Slots added after a save was made (AI chip, head): grant their starter part once.
+	var sg: Variant = data.get("starters_granted", [])
+	starters_granted = sg if sg is Array else []
+	_grant_late_starters()
 	# Attachments (added after save version 2): older saves get the starters.
 	for inst in inventory:
 		for a in Attachments.mods_of(inst).values():

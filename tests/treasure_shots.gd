@@ -3,7 +3,8 @@ extends Node
 ## Needs a real renderer:
 ##   xvfb-run -a godot --path . --rendering-method gl_compatibility --resolution 1600x900 \
 ##     res://tests/treasure_shots.tscn -- --shot=room --out=/abs/room.png
-## Shots: room, quest_room, digsite, treasure_map (full map), collection,\n## vault (all five crate rarities), tools (one cracking tool per rarity).
+## Shots: room, quest_room, digsite, treasure_map (full map), collection,
+## vault (all five crate rarities), tools (one cracking tool per rarity).
 
 const DeployWorldScript := preload("res://scripts/deploy/deploy_world.gd")
 

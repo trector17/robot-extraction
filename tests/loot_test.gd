@@ -191,3 +191,26 @@ func _crate_ladder() -> void:
 	check(not low.is_empty() and low.keys().max() <= 2, "a cap-2 roll never yields a crate above tier 2 %s" % [low.keys()])
 	var red: Dictionary = MapDB.zone("smelter_row", "red").get("crate_tiers", {})
 	check(red.has("4") and red.has("5"), "Smelter Row's Red Yard can hold Encrypted and Null crates %s" % [red])
+	# The world crate picker lets tier 5 through (it used to clamp to 4).
+	var dw: Node = load("res://scripts/deploy/deploy_world.gd").new()
+	var picked := {}
+	for i in 600:
+		picked[int(dw.call("_pick_crate_tier", red))] = true
+	dw.free()
+	check(picked.has(4) and picked.has(5), "Smelter Row's crate spots spawn Encrypted and Null crates %s" % [picked.keys()])
+	# Version-1 saves: tier 4 meant Null, so it moves to 5; other tiers stay.
+	var f := FileAccess.open(LootVault.save_path, FileAccess.WRITE)
+	f.store_string(JSON.stringify({"version": 1, "vault": [{"uid": "a", "tier": 4}, {"uid": "b", "tier": 3}], "vault_slots": 4, "tools": {"null_key": [1]}, "items": {}}))
+	f.close()
+	LootVault.load_game()
+	var vt: Array = []
+	for c in LootVault.vault:
+		vt.append(int(c["tier"]))
+	check(vt == [5, 3], "an old save's Null crate stays a Null crate %s" % [vt])
+	LootVault.save_game()
+	LootVault.load_game()
+	vt.clear()
+	for c in LootVault.vault:
+		vt.append(int(c["tier"]))
+	check(vt == [5, 3], "re-saving doesn't migrate twice %s" % [vt])
+	LootVault.new_game()

@@ -30,7 +30,13 @@ const MOD_LABELS := {
 	"damage_pct": "%+d%% weapon damage",
 	"output_add": "%+d power output",
 	"cargo_add": "%+d cargo",
+	"armor_pct": "%+d%% armor",
+	"spread_pct": "%+d%% weapon spread",
+	"scanner_pct": "%+d%% scanner range",
 }
+## Mods where a lower number is better (shown green when negative).
+const LOWER_IS_BETTER: Array[String] = ["spread_pct"]
+const MAX_ARMOR := 0.30
 
 static var _loot: Script = null
 static var _loot_checked := false
@@ -125,13 +131,16 @@ static func compute(lo: Dictionary, instances: Dictionary = {}) -> Dictionary:
 		if id != "" and PartDB.parts.has(id):
 			part_data[slot] = effective_part(id, instances.get(slot, {}))
 
-	# Collect modifiers: set bonuses first, then the chip.
+	# Collect modifiers: set bonuses, then every fitted part's own "mods"
+	# (AI chip, head and chassis tradeoffs).
 	var mods := {}
 	var sets := active_sets(lo)
 	for fam in sets:
 		_merge(mods, PartDB.families[fam].get("mods", {}))
-	var chip: Dictionary = part_data.get("chip", {})
-	_merge(mods, chip.get("mods", {}))
+	for slot in PartDB.SLOTS:
+		var pm: Variant = (part_data.get(slot, {}) as Dictionary).get("mods", {})
+		if pm is Dictionary:
+			_merge(mods, pm)
 	var hp_mult := 1.0 + float(mods.get("hp_pct", 0)) / 100.0
 	var dmg_mult := 1.0 + float(mods.get("damage_pct", 0)) / 100.0
 
@@ -206,6 +215,11 @@ static func compute(lo: Dictionary, instances: Dictionary = {}) -> Dictionary:
 		"sets": sets,
 		"family_counts": family_counts(lo),
 		"mods": mods,
+		# Combat hooks: incoming damage multiplier, weapon spread multiplier,
+		# minimap scanner multiplier (a destroyed head worsens the last two in-run).
+		"armor_mult": 1.0 - clampf(float(mods.get("armor_pct", 0)) / 100.0, -0.5, MAX_ARMOR),
+		"spread_mult": clampf(1.0 + float(mods.get("spread_pct", 0)) / 100.0, 0.4, 2.5),
+		"scanner_mult": clampf(1.0 + float(mods.get("scanner_pct", 0)) / 100.0, 0.3, 3.0),
 		"part_data": part_data,
 		"errors": errors,
 	}

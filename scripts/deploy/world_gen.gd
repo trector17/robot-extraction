@@ -1108,7 +1108,6 @@ class _Gen:
 			shell.box(Transform3D(Basis(), ppos), psz, pr[2])
 			if pr[3]:
 				add_shape(body, box_shape(psz), Transform3D(Basis(), ppos))
-		shell.commit(bnode, mat_vc, "Shell")
 		# roof (separate node so the game can hide it)
 		var roof := Node3D.new()
 		roof.name = "Roof"
@@ -1125,6 +1124,8 @@ class _Gen:
 				rg.box(Transform3D(Basis(), Vector3(-w * 0.3 + k * w * 0.3, h + 1.55, 0)), Vector3(2.0, 0.1, 2.0), Color(0.55, 0.65, 0.7))
 		for k in ri(1, 3):
 			rg.box(Transform3D(Basis(), Vector3(rf(-w * 0.3, w * 0.3), h + 0.75, rf(-d * 0.3, d * 0.3))), Vector3(rf(1.2, 2.2), 0.9, rf(1.0, 1.8)), Color(0.55, 0.56, 0.55))
+		_dress_exterior(shell, rg, walls, type, w, d, h, t, col_wall, Transform3D(Basis(Vector3.UP, rot), center), zid)
+		shell.commit(bnode, mat_vc, "Shell")
 		rg.commit(roof, mat_vc, "RoofMesh")
 		if sign_text != "":
 			var lab := Label3D.new()
@@ -1300,6 +1301,205 @@ class _Gen:
 			if ext and y0 == 0.0:
 				# darker plinth outside
 				g.box(Transform3D(basis, Vector3(m.x, 0.3, m.y)), Vector3(s1 - s0, 0.6, t + 0.08), col.darkened(0.3))
+
+	# ================================================== exterior dressing
+	## Graphics pass on building exteriors: window frames, sills and mullions,
+	## door lintels with lamps, awnings or porch roofs, hazard-striped shed
+	## doors, siding / corrugation, corner trims, gutters and downpipes, grime
+	## streaks and wall-mounted units. Visual only (no collision) and driven by
+	## its own RNG, so the map layout and every spot stay exactly the same.
+	func _dress_exterior(g: _Geo, rg: _Geo, walls: Dictionary, type: String, w: float, d: float, h: float,
+			t: float, col_wall: Color, bt: Transform3D, zid: String) -> void:
+		var dr := RandomNumberGenerator.new()
+		dr.seed = building_index * 7919 + 101
+		var frame_c := col_wall.darkened(0.5)
+		var trim_c := col_wall.lightened(0.22) if type == "house" else col_wall.darkened(0.2)
+		var grime_c := col_wall.darkened(0.32)
+		var lamp_c := Color(1.0, 0.3, 0.2) if zid == "red" else Color(1.0, 0.78, 0.45)
+		var o := t * 0.5
+		# corner trims
+		for sx in [-1.0, 1.0]:
+			for sz in [-1.0, 1.0]:
+				g.box(Transform3D(Basis(), Vector3(sx * w * 0.5, h * 0.5, sz * d * 0.5)), Vector3(t + 0.2, h, t + 0.2), trim_c)
+		var accent: Color = [Color(0.85, 0.62, 0.1), Color(0.65, 0.16, 0.12), Color(0.2, 0.36, 0.55)][dr.randi() % 3]
+		for k in walls:
+			var wl: Dictionary = walls[k]
+			var a: Vector2 = wl["a"]
+			var b: Vector2 = wl["b"]
+			var L := a.distance_to(b)
+			if L < 1.0:
+				continue
+			var dir := (b - a) / L
+			var bs := Basis(Vector3.UP, atan2(-dir.y, dir.x))   # local +Z faces outward
+			var gaps: Array = wl["gaps"]
+			var busy: Array = []   # [s0, s1] spans kept clear for wall units
+			for gp in gaps:
+				var gc := L * 0.5 + float(gp[0])
+				var gw := float(gp[1])
+				var y0 := float(gp[2])
+				var y1 := float(gp[3])
+				busy.append([gc - gw * 0.5 - 0.7, gc + gw * 0.5 + 0.7])
+				if y0 > 0.0:
+					# ---- window: frame, sill, mullions, sometimes a board
+					var ym := (y0 + y1) * 0.5
+					g.box(_wxf(bs, a, dir, gc, y1 + 0.09, o + 0.05), Vector3(gw + 0.4, 0.18, 0.12), frame_c)
+					g.box(_wxf(bs, a, dir, gc, y0 - 0.07, o + 0.12), Vector3(gw + 0.46, 0.12, 0.28), trim_c)
+					for sx in [-1.0, 1.0]:
+						g.box(_wxf(bs, a, dir, gc + sx * (gw * 0.5 + 0.1), ym, o + 0.05), Vector3(0.2, y1 - y0 + 0.1, 0.12), frame_c)
+					g.box(_wxf(bs, a, dir, gc, ym, 0.0), Vector3(0.06, y1 - y0, 0.06), frame_c)
+					if gw > 2.4:
+						for mx in [-0.25, 0.25]:
+							g.box(_wxf(bs, a, dir, gc + mx * gw, ym, 0.0), Vector3(0.05, y1 - y0, 0.05), frame_c)
+					g.box(_wxf(bs, a, dir, gc, ym + (y1 - y0) * 0.1, 0.0), Vector3(gw, 0.06, 0.06), frame_c)
+					if dr.randf() < 0.22:
+						var plank := Transform3D(bs * Basis(Vector3.BACK, dr.randf_range(-0.35, 0.35)), _wxf(bs, a, dir, gc, ym, o + 0.08).origin)
+						g.box(plank, Vector3(gw + 0.5, 0.22, 0.05), Color(0.42, 0.32, 0.2).darkened(dr.randf() * 0.3))
+				else:
+					# ---- door: lintel, lamp, plus a porch roof, awning or hazard frame
+					if type != "shop":   # shops keep that band clear for their name sign
+						g.box(_wxf(bs, a, dir, gc, y1 + 0.2, o + 0.08), Vector3(gw + 0.7, 0.4, 0.16), frame_c)
+						var lp := _wxf(bs, a, dir, gc, y1 + 0.75, o + 0.2)
+						g.box(Transform3D(bs, lp.origin + Vector3(0, 0.12, 0)), Vector3(0.62, 0.1, 0.36), Color(0.12, 0.12, 0.13))
+						g.box(Transform3D(bs, lp.origin - bs.z * 0.1), Vector3(0.12, 0.26, 0.08), Color(0.12, 0.12, 0.13))
+						gbox(bt * lp, Vector3(0.44, 0.1, 0.24), lamp_c)
+					match type:
+						"house":
+							g.box(_wxf(bs, a, dir, gc, 0.1, o + 0.55), Vector3(gw + 0.5, 0.2, 1.1), Color(0.5, 0.49, 0.46))
+							var pr := Transform3D(bs * Basis(Vector3.RIGHT, 0.28), _wxf(bs, a, dir, gc, y1 + 0.55, o + 0.75).origin)
+							g.box(pr, Vector3(gw + 1.0, 0.1, 1.5), col_wall.darkened(0.35))
+							for sx in [-1.0, 1.0]:
+								g.cyl(_wxf(bs, a, dir, gc + sx * (gw * 0.5 + 0.35), y1 * 0.5 + 0.2, o + 1.35), 0.07, 0.07, y1 + 0.2, trim_c, 6)
+						"shop":
+							var stripes := 6
+							for i in stripes:
+								var sw := (gw + 1.4) / stripes
+								var sxp := gc - (gw + 1.4) * 0.5 + sw * (i + 0.5)
+								var aw := Transform3D(bs * Basis(Vector3.RIGHT, 0.42), _wxf(bs, a, dir, sxp, y1 - 0.5, o + 0.72).origin)
+								g.box(aw, Vector3(sw, 0.06, 1.5), accent if i % 2 == 0 else Color(0.86, 0.84, 0.78))
+							for sx in [-1.0, 1.0]:
+								g.box(_wxf(bs, a, dir, gc + sx * (gw * 0.5 + 0.7), y1 - 0.8, o + 0.7), Vector3(0.05, 0.05, 1.3), Color(0.15, 0.15, 0.15))
+						_:
+							for sx in [-1.0, 1.0]:
+								var n := int(y1 / 0.6)
+								for i in n:
+									var c := Color(0.9, 0.7, 0.1) if i % 2 == 0 else Color(0.1, 0.1, 0.1)
+									g.box(_wxf(bs, a, dir, gc + sx * (gw * 0.5 + 0.13), 0.3 + i * 0.6, o + 0.1), Vector3(0.3, 0.6, 0.06), c)
+							g.box(_wxf(bs, a, dir, gc, y1 + 0.55, o + 0.3), Vector3(gw + 0.4, 0.5, 0.5), Color(0.3, 0.31, 0.32))   # roll-door drum
+			# ---- wall surface: siding (house), corrugation + stripe (shed), panel seams (shop)
+			match type:
+				"house":
+					var y := 1.0
+					while y < h - 0.6:
+						for run in _free_runs(L, gaps, y):
+							var r0: float = run[0]
+							var r1: float = run[1]
+							if r1 - r0 > 0.3:
+								g.box(_wxf(bs, a, dir, (r0 + r1) * 0.5, y, o + 0.015), Vector3(r1 - r0, 0.05, 0.04), col_wall.darkened(0.12))
+						y += 0.5
+				"shed":
+					var s := 0.4
+					while s < L - 0.3:
+						if _clear_at(L, gaps, s, 0.15):
+							g.box(_wxf(bs, a, dir, s, h * 0.5 + 0.1, o + 0.03), Vector3(0.09, h - 1.0, 0.06), col_wall.darkened(0.1))
+						s += 0.75
+					for run in _free_runs(L, gaps, 2.2):
+						var r0: float = run[0]
+						var r1: float = run[1]
+						if r1 - r0 > 0.4:
+							g.box(_wxf(bs, a, dir, (r0 + r1) * 0.5, 2.2, o + 0.07), Vector3(r1 - r0, 0.45, 0.03), accent)
+				_:
+					var s := 2.0
+					while s < L - 1.0:
+						if _clear_at(L, gaps, s, 0.1):
+							g.box(_wxf(bs, a, dir, s, h * 0.5, o + 0.015), Vector3(0.05, h - 0.9, 0.04), col_wall.darkened(0.18))
+						s += 2.0
+			# ---- gutter + downpipes on the long faces
+			if k == "front" or k == "back":
+				g.box(_wxf(bs, a, dir, L * 0.5, h - 0.62, o + 0.16), Vector3(L, 0.14, 0.2), Color(0.32, 0.32, 0.33))
+				for s in [0.35, L - 0.35]:
+					g.cyl(_wxf(bs, a, dir, s, (h - 0.6) * 0.5, o + 0.18), 0.08, 0.08, h - 0.6, Color(0.3, 0.3, 0.31), 6)
+					g.box(_wxf(bs, a, dir, s, 0.12, o + 0.32), Vector3(0.2, 0.08, 0.36), Color(0.3, 0.3, 0.31))
+			# ---- grime streaks running down from the cornice
+			for i in dr.randi_range(2, 4):
+				var s := dr.randf_range(0.8, L - 0.8)
+				if not _clear_at(L, gaps, s, 0.4):
+					continue
+				var sl := dr.randf_range(1.2, h * 0.6)
+				g.box(_wxf(bs, a, dir, s, h - 0.5 - sl * 0.5, o + 0.025), Vector3(dr.randf_range(0.3, 1.0), sl, 0.02), grime_c)
+			# ---- wall-mounted units in the clear spans
+			for i in dr.randi_range(0, 2):
+				var s := dr.randf_range(1.2, L - 1.2)
+				var ok := true
+				for sp in busy:
+					if s > float(sp[0]) and s < float(sp[1]):
+						ok = false
+						break
+				if not ok:
+					continue
+				busy.append([s - 1.4, s + 1.4])
+				if type == "shed" or dr.randf() < 0.35:
+					# fuse box with a conduit up to the roof
+					g.box(_wxf(bs, a, dir, s, 1.6, o + 0.12), Vector3(0.62, 0.85, 0.22), Color(0.36, 0.38, 0.36))
+					g.box(_wxf(bs, a, dir, s, 1.82, o + 0.24), Vector3(0.22, 0.12, 0.03), Color(0.85, 0.65, 0.1))
+					g.cyl(_wxf(bs, a, dir, s + 0.18, (2.05 + h) * 0.5, o + 0.08), 0.04, 0.04, h - 2.05, Color(0.22, 0.22, 0.22), 5)
+				else:
+					# AC unit on brackets with a drip stain below
+					var yy := dr.randf_range(2.2, minf(3.0, h - 1.0))
+					g.box(_wxf(bs, a, dir, s, yy, o + 0.32), Vector3(0.95, 0.6, 0.55), Color(0.72, 0.72, 0.68))
+					g.box(_wxf(bs, a, dir, s, yy, o + 0.61), Vector3(0.6, 0.45, 0.03), Color(0.2, 0.2, 0.2))
+					for bx in [-0.35, 0.35]:
+						g.box(_wxf(bs, a, dir, s + bx, yy - 0.36, o + 0.3), Vector3(0.05, 0.08, 0.6), Color(0.25, 0.25, 0.25))
+					g.box(_wxf(bs, a, dir, s, yy - 1.0, o + 0.02), Vector3(0.35, 1.4, 0.02), grime_c)
+		# ---- ceiling lights (read through doors and windows at night)
+		var nl := 1 if w * d < 90.0 else 2
+		for i in nl:
+			var lx := 0.0 if nl == 1 else (-0.25 + 0.5 * i) * w
+			g.box(Transform3D(Basis(), Vector3(lx, h - 0.06, 0)), Vector3(1.8, 0.08, 0.42), Color(0.18, 0.18, 0.18))
+			gbox(bt * Transform3D(Basis(), Vector3(lx, h - 0.13, 0)), Vector3(1.5, 0.06, 0.24), Color(1.0, 0.86, 0.62))
+		# ---- roof clutter: vent pipes, a chimney or skylight, an antenna
+		for i in dr.randi_range(1, 3):
+			rg.cyl(Transform3D(Basis(), Vector3(dr.randf_range(-w * 0.35, w * 0.35), h + 0.7, dr.randf_range(-d * 0.35, d * 0.35))), 0.12, 0.12, 0.8, Color(0.4, 0.4, 0.41), 6)
+		if type == "house":
+			var cx := dr.randf_range(-w * 0.3, w * 0.3)
+			rg.box(Transform3D(Basis(), Vector3(cx, h + 1.1, -d * 0.25)), Vector3(0.8, 1.6, 0.8), Color(0.45, 0.25, 0.2))
+			rg.box(Transform3D(Basis(), Vector3(cx, h + 1.95, -d * 0.25)), Vector3(0.95, 0.12, 0.95), Color(0.3, 0.3, 0.3))
+		if dr.randf() < 0.6:
+			var ap := Vector3(dr.randf_range(-w * 0.4, w * 0.4), h, dr.randf_range(-d * 0.4, d * 0.4))
+			rg.cyl(Transform3D(Basis(), ap + Vector3(0, 1.6, 0)), 0.03, 0.02, 3.0, Color(0.25, 0.25, 0.25), 4)
+			rg.box(Transform3D(Basis(), ap + Vector3(0, 2.6, 0)), Vector3(1.0, 0.04, 0.04), Color(0.25, 0.25, 0.25))
+			gbox(bt * Transform3D(Basis(), ap + Vector3(0, 3.12, 0)), Vector3(0.1, 0.1, 0.1), Color(1.0, 0.15, 0.1))
+
+	## Transform at distance s along a wall (from its "a" end), height y,
+	## pushed `out` metres along the wall's outward normal.
+	func _wxf(bs: Basis, a: Vector2, dir: Vector2, s: float, y: float, out: float) -> Transform3D:
+		var m := a + dir * s
+		return Transform3D(bs, Vector3(m.x, y, m.y) + bs.z * out)
+
+	## True when position s along a wall is at least `margin` from every gap.
+	func _clear_at(L: float, gaps: Array, s: float, margin: float) -> bool:
+		for gp in gaps:
+			var gc := L * 0.5 + float(gp[0])
+			if absf(s - gc) < float(gp[1]) * 0.5 + margin:
+				return false
+		return true
+
+	## Solid runs [s0, s1] of a wall at height y (gaps covering y removed).
+	func _free_runs(L: float, gaps: Array, y: float) -> Array:
+		var cuts: Array = []
+		for gp in gaps:
+			if y > float(gp[2]) - 0.05 and y < float(gp[3]) + 0.25:
+				var gc := L * 0.5 + float(gp[0])
+				cuts.append([gc - float(gp[1]) * 0.5 - 0.25, gc + float(gp[1]) * 0.5 + 0.25])
+		cuts.sort_custom(func(p: Array, q: Array) -> bool: return float(p[0]) < float(q[0]))
+		var runs: Array = []
+		var cur := 0.2
+		for c in cuts:
+			if float(c[0]) > cur:
+				runs.append([cur, float(c[0])])
+			cur = maxf(cur, float(c[1]))
+		if cur < L - 0.2:
+			runs.append([cur, L - 0.2])
+		return runs
 
 	# ======================================================= district props
 	## big == true: landmark structures placed before buildings so they always

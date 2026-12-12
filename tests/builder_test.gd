@@ -129,7 +129,30 @@ func _run() -> void:
 	f.close()
 	GameState.load_game()
 	check(GameState.owned("coolant_logic") == 1 and GameState.loadout["chip"] == "coolant_logic", "v1 migration grants and fits the starter AI chip")
-	check(GameState.inventory.size() == 6 and GameState.loadout["weapon_r"] == "scrap_rifle" and GameState.equipped["weapon_l"] != GameState.equipped["weapon_r"], "version 1 save migrates to instances")
+	check(GameState.loadout["head"] == "scrap_visor", "v1 migration grants and fits the starter head")
+	check(GameState.inventory.size() == 7 and GameState.loadout["weapon_r"] == "scrap_rifle" and GameState.equipped["weapon_l"] != GameState.equipped["weapon_r"], "version 1 save migrates to instances")
+
+	# A v2 save from before heads existed gets the starter visor exactly once.
+	GameState.save_game()
+	var pre: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(GameState.save_path))
+	var kept: Array = []
+	for pinst in pre["inventory"]:
+		if String(pinst["id"]) != "scrap_visor":
+			kept.append(pinst)
+	pre["inventory"] = kept
+	pre["equipped"]["head"] = ""
+	pre.erase("starters_granted")
+	f = FileAccess.open(GameState.save_path, FileAccess.WRITE)
+	f.store_string(JSON.stringify(pre))
+	f.close()
+	GameState.load_game()
+	check(GameState.owned("scrap_visor") == 1 and GameState.loadout["head"] == "scrap_visor", "old v2 save gets the starter head fitted")
+	GameState.remove_part(String(GameState.equipped["head"]))
+	GameState.save_game()
+	GameState.load_game()
+	check(GameState.owned("scrap_visor") == 0, "the starter head is granted only once")
+	GameState.add_part("scrap_visor")
+	GameState.equip_id("head", "scrap_visor")
 
 	# A corrupt v2 save (wrong slot, one uid fitted twice) is repaired on load.
 	var frame_uid := String(GameState.equipped["chassis"])
@@ -146,6 +169,109 @@ func _run() -> void:
 	check(GameState.loadout["core"] == "battery_core" and String(GameState.equipped["weapon_l"]) != String(GameState.equipped["weapon_r"]), "bad equipped data is re-validated on load")
 	check((cs["errors"] as Array).is_empty(), "repaired build can still deploy %s" % [cs["errors"]])
 
+	_test_bodies_and_heads()
+
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(GameState.save_path))
 	print("== %d checks, %d failed ==" % [checks, failures])
 	get_tree().quit(1 if failures > 0 else 0)
+
+
+## Body and head variety: every variant has a look and a tradeoff.
+func _test_bodies_and_heads() -> void:
+	check(PartDB.SLOTS.has("head") and PartDB.OPTIONAL_SLOTS.has("head"), "head is an optional slot")
+	var heads := PartDB.ids_of_type("head")
+	var tiers := {}
+	var head_styles := {}
+	var all_trade := true
+	for id in heads:
+		var p := PartDB.get_part(id)
+		tiers[int(p["tier"])] = true
+		head_styles[String(p.get("style", ""))] = true
+		if not bool(p.get("junk", false)) and not _has_tradeoff(p.get("mods", {})):
+			all_trade = false
+			print("    no tradeoff: ", id)
+	check(heads.size() >= 10, "at least 10 heads (%d)" % heads.size())
+	check(tiers.has(1) and tiers.has(2) and tiers.has(3) and tiers.has(4) and tiers.has(5), "heads at every tier 1-5")
+	check(head_styles.size() >= 10, "heads have %d distinct looks" % head_styles.size())
+	var body_styles := {}
+	var bodies_ok := true
+	for id in PartDB.ids_of_type("chassis"):
+		var p := PartDB.get_part(id)
+		if bool(p.get("companion_only", false)):
+			continue
+		if not p.has("style") or not p.has("mods"):
+			continue  # parts added by other threads without a style use the default body
+		body_styles[String(p["style"])] = true
+		if not bool(p.get("junk", false)) and not _has_tradeoff(p["mods"]):
+			bodies_ok = false
+			print("    no tradeoff: ", id)
+	check(body_styles.size() >= 9, "bodies have %d distinct looks" % body_styles.size())
+	check(all_trade and bodies_ok, "every head and styled body has an upside and a downside")
+
+	# Stats: armour, aim and scanner flow through BuildStats.
+	var lo := {"chassis": "bastion_hull", "head": "bastion_cupola", "legs": "heavy_treads", "weapon_l": "scrap_rifle", "weapon_r": "", "core": "reactor_core", "chip": ""}
+	var s := BuildStats.compute(lo)
+	check(float(s["armor_mult"]) < 0.85, "Bastion hull + cupola armour cuts damage (x%.2f)" % float(s["armor_mult"]))
+	var lo2 := lo.duplicate()
+	lo2["head"] = "marksman_eye"
+	var s2 := BuildStats.compute(lo2)
+	check(float(s2["spread_mult"]) < 1.0 and float(s2["scanner_mult"]) < float(s["scanner_mult"]), "Marksman Eye tightens aim but shortens the scanner")
+	lo2["head"] = "lookout_dome"
+	check(float(BuildStats.compute(lo2)["scanner_mult"]) > 1.4, "Lookout Dome extends the scanner")
+	var no_head := lo.duplicate()
+	no_head["head"] = ""
+	check(BuildStats.compute(no_head)["errors"].is_empty(), "a build without a head is still valid")
+
+	# Visuals: every body and head style builds, and a fitted head gets its own hitbox slot.
+	var root := Node3D.new()
+	add_child(root)
+	var ok := true
+	for id in PartDB.ids_of_type("chassis"):
+		for hid in [""] + heads:
+			if hid != "" and id != "light_frame":
+				continue
+			var holder := Node3D.new()
+			root.add_child(holder)
+			var info := RobotBuilder.build(holder, {"chassis": id, "head": hid, "legs": "scout_wheels", "weapon_l": "scrap_rifle", "core": "battery_core"}, "player")
+			if hid != "" and not (info["slots"] as Dictionary).has("head"):
+				ok = false
+			if hid == "" and (info["slots"] as Dictionary).has("head"):
+				ok = false
+	check(ok, "every body and head style builds; fitted heads get a hitbox")
+	var hb := Node3D.new()
+	root.add_child(hb)
+	var hinfo := RobotBuilder.build(hb, {"chassis": "brawler_hull", "head": "bucket_helm", "legs": "scout_wheels", "core": "battery_core"}, "player")
+	var cs: Dictionary = hinfo["slots"]["chassis"]
+	var hs: Dictionary = hinfo["slots"]["head"]
+	var chassis_top := float((cs["pos"] as Vector3).y) + float((cs["shape"] as BoxShape3D).size.y) * 0.5
+	check(float((hs["pos"] as Vector3).y) > chassis_top, "head hitbox sits above the chassis hitbox (reachable)")
+	var a := Node3D.new()
+	root.add_child(a)
+	RobotBuilder.build(a, {"chassis": "turtle_dome", "legs": "scout_wheels", "core": "battery_core"}, "player")
+	var b := Node3D.new()
+	root.add_child(b)
+	RobotBuilder.build(b, {"chassis": "razorback_wedge", "legs": "scout_wheels", "core": "battery_core"}, "player")
+	check(_mesh_count(a.get_node("chassis")) != _mesh_count(b.get_node("chassis")), "dome and wedge bodies are built differently")
+	root.queue_free()
+
+
+func _has_tradeoff(mods: Variant) -> bool:
+	if not (mods is Dictionary):
+		return false
+	var up := false
+	var down := false
+	for k in mods:
+		var v := float(mods[k])
+		var good := (v > 0.0) != BuildStats.LOWER_IS_BETTER.has(String(k))
+		if good:
+			up = true
+		else:
+			down = true
+	return up and down
+
+
+func _mesh_count(n: Node) -> int:
+	var c := 1 if n is MeshInstance3D else 0
+	for ch in n.get_children():
+		c += _mesh_count(ch)
+	return c

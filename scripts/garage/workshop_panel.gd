@@ -148,7 +148,7 @@ func _empty_text(key: String) -> String:
 		"fuse":
 			return "No duplicates yet. Collect 3 copies of a part at the same star level."
 		"refine":
-			return "No refinable parts. Junk and Relic parts can't be refined."
+			return "No refinable parts. Junk and Mystic parts can't be refined."
 		"breakdown":
 			return "No spare parts to break down (equipped and junk parts are kept)."
 		"fabricate":

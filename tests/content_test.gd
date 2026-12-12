@@ -51,6 +51,8 @@ func _run() -> void:
 	_loot_rolls()
 	_maps()
 	_map_picker()
+	_hub()
+	_economy()
 	await _smelter_run()
 	print("== %d checks, %d failed ==" % [checks, failures])
 	get_tree().quit(1 if failures > 0 else 0)
@@ -290,7 +292,97 @@ func _map_picker() -> void:
 	check(not GameState.map_unlocked("nowhere"), "unknown maps are never unlocked")
 
 
+# -------------------------------------------------------------------- hub
+func _hub() -> void:
+	var date := "2031-01-01"
+	HubState.credits = 5000
+	var tags0 := LootVault.item_count("recall_tag")
+	var r := Quartermaster.buy("recall_tag", date)
+	check(r["ok"] and LootVault.item_count("recall_tag") == tags0 + 1 and HubState.credits == 5000 - int(Quartermaster.entry("recall_tag")["price"]), "Quartermaster sells a Recall Tag (%s)" % r["msg"])
+	var daily := int(Quartermaster.entry("recall_tag")["daily"])
+	for i in daily:
+		Quartermaster.buy("recall_tag", date)
+	check(Quartermaster.left_today("recall_tag", date) == 0 and not Quartermaster.buy("recall_tag", date)["ok"], "daily limit holds (%d per day)" % daily)
+	check(Quartermaster.left_today("recall_tag", "2031-01-02") == daily, "stock refreshes the next day")
+	check(Quartermaster.left_today("recall_tag", date) == 0, "peeking at another day doesn't reset today's limit")
+	var crates0 := LootVault.vault.size()
+	check(Quartermaster.buy("crate_1", date)["ok"] and LootVault.vault.size() == crates0 + 1, "a sealed crate goes straight to the vault")
+	HubState.credits = 10
+	check(not Quartermaster.buy("arc_cutter", date)["ok"], "can't buy without the Credits")
+	var ids: Array = []
+	for c in VendorLogic.data()["contract_pool"]:
+		ids.append(String(c["id"]))
+	check(ids.has("boss_1") and ids.has("red_extract") and ids.has("smelter_extract") and ids.size() >= 20, "%d contracts in the pool, raid contracts included" % ids.size())
+	var v0 := int(HubState.stats.get("valuables_sold", 0))
+	LootVault.add_item("copper_coil", 3)
+	LootVault.sell_item("copper_coil", 3)
+	check(int(HubState.stats.get("valuables_sold", 0)) == v0 + 3, "fencing valuables counts for contracts")
+	var champs := ArenaRivals.champions()
+	check(champs.size() == 5 and champs.all(func(c: Dictionary) -> bool: return bool(c["champion"]) and int(c["elo"]) >= 1300), "5 named arena champions with high Elo")
+	var pool := ArenaRivals.generate_pool(77)
+	check(pool.size() == ArenaRivals.POOL_SIZE + champs.size(), "champions join the ranked pool (%d pilots)" % pool.size())
+
+
 # -------------------------------------------------------- live deployment
+
+# ---------------------------------------------------------------- economy
+## Guards from the economy report (tests/economy_report.tscn): opening any
+## crate with its cheapest tool must pay, sealed Quartermaster crates must
+## not cost more than twice what they hold, and Red Yard elites must beat
+## their outer-zone cousins.
+func _crate_gross(tier: int, rng: RandomNumberGenerator, n: int) -> float:
+	var info := Loot.crate_info(tier)
+	var tot := 0.0
+	for i in n:
+		var cr: Array = info.get("credits", [0, 0])
+		tot += rng.randi_range(int(cr[0]), int(cr[1]))
+		for d in Loot.roll(String(info["table"]), rng, "", "", Loot.tier_count() - 1):
+			match String(d["kind"]):
+				"part":
+					tot += Loot.instance_sell_value(d["instance"])
+				"item":
+					tot += Loot.item_sell_value(String(d["id"])) * int(d["amount"])
+	return tot / n
+
+
+func _tool_charge_cost(id: String) -> float:
+	var t := Loot.tool_info(id)
+	var c: Dictionary = t.get("craft", {})
+	var cost := float(c.get("scrap", 0)) * VendorLogic.scrap_buy_rate() + float(c.get("credits", 0))
+	for it in c.get("items", {}):
+		var p := int(Quartermaster.entry(String(it)).get("price", 0))
+		cost += (p if p > 0 else 300) * int(c["items"][it])
+	if int(t.get("buy", 0)) > 0:
+		cost = minf(cost, float(t["buy"]))
+	return cost / maxf(1.0, float(t.get("charges", 1)))
+
+
+func _economy() -> void:
+	var rng := _rng(8080)
+	var losing: Array = []
+	for tier in [1, 2, 3, 4]:
+		var best := INF
+		for id in Loot.section("tools"):
+			if int(Loot.tool_info(id).get("opens", 0)) >= tier:
+				best = minf(best, _tool_charge_cost(id))
+		var gross := _crate_gross(tier, rng, 300)
+		if gross <= best:
+			losing.append("T%d gross %d vs tool %d" % [tier, roundi(gross), roundi(best)])
+		var qm := int(Quartermaster.entry("crate_%d" % tier).get("price", 0))
+		if qm > 0:
+			check(qm <= gross * 2.0, "sealed T%d crate price %d is under 2x its contents (%d)" % [tier, qm, roundi(gross)])
+	check(losing.is_empty(), "every crate tier is worth more than a charge of its cheapest tool %s" % [losing])
+	var outer := 0.0
+	var red := 0.0
+	for i in 400:
+		for d in Loot.roll(Loot.enemy_table("sentinel", "outer", "rustfield"), rng, "rustfield", "outer"):
+			if String(d["kind"]) == "part":
+				outer += Loot.instance_sell_value(d["instance"])
+		for d in Loot.roll(Loot.enemy_table("sentinel", "red", "rustfield"), rng, "rustfield", "red"):
+			if String(d["kind"]) == "part":
+				red += Loot.instance_sell_value(d["instance"])
+	check(red > outer * 1.3, "Red Yard elites drop clearly better parts than outer elites (%d vs %d per 400)" % [roundi(red), roundi(outer)])
+
 func _smelter_run() -> void:
 	GameState.deploying_junk = false
 	GameState.set_deploy_map("smelter_row")
@@ -346,11 +438,27 @@ func _smelter_run() -> void:
 
 	# Spare Recall Tags on a Red Yard death.
 	var at_risk := MapDB.equipped_losses({"lose_equipped": true, "recall_tags": 0}, w.player.loadout).size()
-	LootVault.add_item("recall_tag", 3)
+	LootVault.add_item("recall_tag", 3 - LootVault.item_count("recall_tag"))
 	var lost := w._death_losses("red")
 	check(lost.size() == maxi(0, at_risk - 3), "1 free + 2 spare Recall Tags keep 3 parts (%d of %d lost)" % [lost.size(), at_risk])
 	check(LootVault.item_count("recall_tag") == 1, "only the 2 spare tags that saved parts were used (%d left)" % LootVault.item_count("recall_tag"))
 	var lost_outer := w._death_losses("outer")
 	check(lost_outer.is_empty() and LootVault.item_count("recall_tag") == 1, "Outer Yard deaths never spend tags")
+	var rx := int(HubState.stats.get("red_extracts", 0))
+	var sx := int(HubState.stats.get("extracts_smelter_row", 0))
+	w._record_extract_stats("red")
+	check(int(HubState.stats.get("red_extracts", 0)) == rx + 1 and int(HubState.stats.get("extracts_smelter_row", 0)) == sx + 1, "extractions feed the Red Yard and Smelter Row contracts")
+	var ch := int(HubState.stats.get("crates_hauled", 0))
+	var slots0 := LootVault.vault_slots
+	LootVault.vault_slots = LootVault.vault.size()  # vault full
+	LootVault.run_reset()
+	LootVault.run_add_crate(1)
+	LootVault.bank_run(true)
+	check(int(HubState.stats.get("crates_hauled", 0)) == ch, "a crate left behind by a full vault doesn't count as hauled")
+	LootVault.vault_slots = LootVault.vault.size() + 1
+	LootVault.run_add_crate(1)
+	LootVault.bank_run(true)
+	check(int(HubState.stats.get("crates_hauled", 0)) == ch + 1, "a crate that reaches the vault counts as hauled")
+	LootVault.vault_slots = maxi(slots0, LootVault.vault.size())
 	w.queue_free()
 	await _frames(3)

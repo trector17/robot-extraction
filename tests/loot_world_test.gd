@@ -176,6 +176,11 @@ func _run() -> void:
 			inst_ok = true
 	check(inst_ok, "overflow pickup carries the full part instance")
 	check(bag.is_searched and not bag.has_loot(), "prefilled bag is empty after taking")
+	var searched0 := VendorLogic.counter("containers_searched")
+	bag.keep_leftovers([{"kind": "scrap", "amount": 1}])
+	player.loot_interact.take_from(bag)
+	var searched1 := VendorLogic.counter("containers_searched")
+	check(searched1 == searched0, "re-taking leftovers doesn't count as another container search")
 	bag.queue_free()
 	_clear_group("pickups")
 	player.cargo_parts.clear()

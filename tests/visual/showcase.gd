@@ -53,7 +53,30 @@ func _run() -> void:
 		"weapons":
 			_stage()
 			_weapon_rack()
-			_camera(Vector3(0, 6.5, 8.5), Vector3(0, 0.6, -3.2))
+			if args.has("only"):
+				_camera(Vector3(0, 3.4, 4.6), Vector3(0, 0.3, -1.6))
+			else:
+				_camera(Vector3(0, 6.5, 8.5), Vector3(0, 0.6, -3.2))
+		"bodies":
+			# Robot Builder: one robot per body style (stock head), labelled with its tradeoff.
+			_stage()
+			var lo := []
+			var seen := {}
+			for id in PartDB.ids_of_type("chassis"):
+				var p: Dictionary = PartDB.get_part(id)
+				if bool(p.get("companion_only", false)) or seen.has(String(p.get("style", id))):
+					continue
+				seen[String(p.get("style", id))] = true
+				lo.append({"chassis": id, "legs": "walker_legs", "weapon_r": "scrap_rifle", "weapon_l": "buzz_saw", "core": "battery_core"})
+			_grid(lo, "chassis", 6)
+			_camera(Vector3(0, 9.0, 15.5), Vector3(0, 0.6, -3.6))
+		"heads":
+			_stage()
+			var lo2 := []
+			for id in PartDB.ids_of_type("head"):
+				lo2.append({"chassis": "brawler_hull", "head": id, "legs": "scout_wheels", "core": "battery_core"})
+			_grid(lo2, "head", 6)
+			_camera(Vector3(0, 8.5, 14.0), Vector3(0, 1.0, -3.6))
 		"legs":
 			_stage()
 			_lineup(_legs_lineup())
@@ -64,6 +87,45 @@ func _run() -> void:
 				"weapon_l": _arg("weapon_l", "slug_cannon"), "weapon_r": _arg("weapon_r", "power_fist"),
 				"core": _arg("core", "reactor_core")}])
 			_camera(Vector3(-2.6, 2.6, 4.2), Vector3(0, 1.5, 0))
+		"containers":
+			_stage()
+			_containers(args.has("open"))
+			if args.has("page"):
+				_camera(Vector3(0, 3.0, 5.2), Vector3(0, 0.6, -1.3))
+			else:
+				_camera(Vector3(0, 3.6, 7.5), Vector3(0, 0.5, -1.6))
+		"treasure":
+			_stage()
+			_treasure(args.has("open"))
+			_camera(Vector3(0, 3.0, 7.2), Vector3(0, 0.4, -0.8))
+		"crates":
+			_stage()
+			_crates()
+			_camera(Vector3(0, 3.0, 8.6), Vector3(0, 1.0, 0))
+		"pickups":
+			_stage()
+			# One part per rarity tier (0 Junk .. 5 Mystic), weapons first, then
+			# the default sample for any tier with nothing defined.
+			var ids: Array = []
+			for t in 6:
+				var best := ""
+				for pid in PartDB.parts:
+					var pd: Dictionary = PartDB.parts[pid]
+					if int(pd.get("tier", 0)) != t or ids.has(pid):
+						continue
+					if best == "" or (String(pd.get("slot", "")) == "weapon" and String(PartDB.parts[best].get("slot", "")) != "weapon"):
+						best = pid
+				if best != "":
+					ids.append(best)
+			for extra in ["walker_legs", "reactor_core"]:
+				if ids.size() < 8 and not ids.has(extra):
+					ids.append(extra)
+			for i in ids.size():
+				var pk: Node3D = load("res://scripts/yard/pickup.gd").new()
+				pk.setup(ids[i])
+				add_child(pk)
+				pk.position = Vector3((i % 4 - 1.5) * 2.8, 0, -(i / 4) * 3.2)
+			_camera(Vector3(0, 3.4, 7.6), Vector3(0, 0.6, -1.6))
 		"fx":
 			_stage()
 			await _fx_scene()
@@ -153,6 +215,31 @@ func _robot_lineup() -> Array:
 	]
 
 
+## Rows of robots with a label naming the part in `label_slot` and its mods.
+func _grid(loadouts: Array, label_slot: String, cols: int) -> void:
+	for i in loadouts.size():
+		var root := Node3D.new()
+		add_child(root)
+		var r := i / cols
+		var c := i % cols
+		var in_row := mini(cols, loadouts.size() - r * cols)
+		root.position = Vector3((c - (in_row - 1) * 0.5) * 3.3, 0, -r * 6.5)
+		root.rotation.y = PI + 0.45
+		RobotBuilder.build(root, loadouts[i], "player")
+		var p := PartDB.get_part(String(loadouts[i][label_slot]))
+		var label := Label3D.new()
+		label.text = "%s\n%s" % [String(p.get("name", "")), BuildStats.describe_mods(p.get("mods", {}))]
+		label.font_size = 40
+		label.pixel_size = 0.0045
+		label.outline_size = 10
+		label.width = 520
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.position = Vector3(0, -0.15, 1.6)
+		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		add_child(label)
+		label.global_position = root.global_position + Vector3(0, 0.75, 1.7)
+
+
 func _legs_lineup() -> Array:
 	var out := []
 	for l in ["scout_wheels", "walker_legs", "heavy_treads", "skimmer_skirt", "tick_rig", "ox_quad", "kick_jets"]:
@@ -180,7 +267,9 @@ func _weapon_rack() -> void:
 		if String(p.get("slot", "")) == "weapon" and not models.has(String(p.get("model", "gun"))):
 			models[String(p.get("model", "gun"))] = id
 	var keys := models.keys()
-	var cols := 8
+	if args.has("only"):   # --only=rifle,smg,... for close-up pages
+		keys = Array(_arg("only", "").split(",")).filter(func(k): return models.has(k))
+	var cols := int(_arg("cols", "8"))
 	for i in keys.size():
 		var root := Node3D.new()
 		add_child(root)
@@ -198,6 +287,86 @@ func _weapon_rack() -> void:
 		root.add_child(label)
 
 
+const CONTAINER_LOOKS := {
+	"bag": [[0.8, 0.35, 0.45], [0.25, 0.3, 0.2]], "duffel": [[0.6, 0.7, 0.35], [0.3, 0.25, 0.18]],
+	"box": [[0.7, 0.55, 0.7], [0.65, 0.5, 0.3]], "crate": [[1.1, 0.8, 0.8], [0.45, 0.35, 0.2]],
+	"toolbox": [[0.7, 0.35, 0.35], [0.75, 0.15, 0.1]], "locker": [[0.6, 1.9, 0.5], [0.35, 0.42, 0.45]],
+	"server_rack": [[0.7, 2.0, 0.9], [0.12, 0.12, 0.14]], "safe": [[0.8, 0.8, 0.7], [0.2, 0.22, 0.22]],
+	"scrap_heap": [[1.4, 0.6, 1.2], [0.4, 0.33, 0.28]], "weapon_locker": [[0.9, 1.9, 0.5], [0.3, 0.34, 0.24]],
+	"parts_bin": [[1.0, 0.6, 0.7], [0.2, 0.38, 0.55]], "cash_register": [[0.6, 0.45, 0.5], [0.55, 0.52, 0.45]],
+	"courier_case": [[0.6, 0.25, 0.45], [0.7, 0.55, 0.12]], "red_cache": [[1.2, 0.7, 0.8], [0.45, 0.1, 0.08]],
+	"slag_cart": [[1.3, 0.8, 0.9], [0.3, 0.2, 0.16]], "foundry_strongbox": [[0.9, 0.9, 0.8], [0.42, 0.24, 0.12]],
+}
+
+
+func _containers(open: bool) -> void:
+	var keys := CONTAINER_LOOKS.keys()
+	var only := _arg("kind", "")
+	if only != "":
+		keys = [only]
+	var page := int(_arg("page", "-1"))   # 0 or 1: eight kinds per page, closer camera
+	if page >= 0:
+		keys = keys.slice(page * 8, page * 8 + 8)
+	var cols := 4 if page >= 0 else 6
+	for i in keys.size():
+		var k: String = keys[i]
+		var look: Array = CONTAINER_LOOKS[k]
+		var sz := Vector3(look[0][0], look[0][1], look[0][2])
+		var col := Color(look[1][0], look[1][1], look[1][2])
+		var root := Node3D.new()
+		add_child(root)
+		var r := i / cols
+		var c := i % cols
+		root.position = Vector3((c - (cols - 1) * 0.5) * 1.9, 0, -r * 2.6) if only == "" else Vector3.ZERO
+		root.rotation.y = 0.35
+		var built := ContainerModels.build(root, k, sz, col, 1234 + i)
+		if open and built["lid"]:
+			(built["lid"] as Node3D).rotation = built["lid_open"]
+			(built["lid"] as Node3D).position += built.get("lid_slide", Vector3.ZERO)
+		var label := Label3D.new()
+		label.text = k
+		label.font_size = 40
+		label.pixel_size = 0.004
+		label.position = Vector3(0, sz.y + 0.35, 0)
+		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		label.outline_size = 8
+		root.add_child(label)
+
+
+## Locked-room strongroom chests for room tiers 1-5, plus buried caches.
+func _treasure(open: bool) -> void:
+	var gs := GDScript.new()
+	gs.source_code = "extends Node3D\nvar cap_override := 1\n"
+	gs.reload()
+	for t in range(1, 6):
+		var holder := Node3D.new()
+		holder.set_script(gs)
+		holder.set("cap_override", t)
+		add_child(holder)
+		holder.position = Vector3((t - 3) * 1.9, 0, 0)
+		holder.rotation.y = 0.3
+		var v := Node3D.new()
+		holder.add_child(v)
+		var built := ContainerModels.build(v, "strongroom_chest", Vector3(1.3, 0.9, 0.8), Color(0.35, 0.36, 0.38), 50 + t)
+		if open and t % 2 == 0 and built["lid"]:
+			(built["lid"] as Node3D).rotation = built["lid_open"]
+	for i in 2:
+		var v2 := Node3D.new()
+		add_child(v2)
+		v2.position = Vector3(-1.5 + i * 3.0, 0, -2.4)
+		var b2 := ContainerModels.build(v2, "buried_cache", Vector3(0.7, 0.45, 0.6), Color(0.3, 0.34, 0.2), 77 + i)
+		if i == 1 and b2["lid"]:
+			(b2["lid"] as Node3D).rotation = b2["lid_open"]
+
+
+func _crates() -> void:
+	for t in range(1, 5):
+		var c := LockedCrate.create(t)
+		add_child(c)
+		c.position = Vector3((t - 2.5) * 2.7, 0, 0)
+		c.rotation.y = 0.3
+
+
 # ------------------------------------------------------------------ live scenes
 func _deploy_scene() -> void:
 	var d: Node = DeployWorldScript.new()
@@ -212,6 +381,18 @@ func _deploy_scene() -> void:
 			w.hour = float(_arg("hour", "15"))
 		if args.has("weather"):
 			w.force(_arg("weather", "clear"))
+	if args.has("bldg"):
+		# Frame building N from outside its front wall, HUD hidden.
+		var bs := get_tree().get_nodes_in_group("buildings")
+		if not bs.is_empty():
+			var b: Node3D = bs[int(_arg("bldg", "0")) % bs.size()]
+			var dist := float(_arg("dist", "16"))
+			var side := float(_arg("side", "0.45"))
+			var tr := b.global_transform
+			_camera(tr * Vector3(dist * side, 4.5, dist), tr * Vector3(0, 3.0, 0))
+			for n in get_tree().root.find_children("*", "CanvasLayer", true, false):
+				(n as CanvasLayer).visible = false
+			return
 	var p: Node3D = d.get("player")
 	if p:
 		# Chase view from behind the player (the drone camera position).

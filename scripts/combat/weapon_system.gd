@@ -116,7 +116,7 @@ func get_bloom(slot: String) -> float:
 	if not robot.parts.has(slot):
 		return 0.0
 	var w := robot.weapon_data(slot)
-	return float(w.get("spread", 0.0)) + float(_st(slot)["bloom"]) + robot.status.arm_spread(slot)
+	return (float(w.get("spread", 0.0)) + float(_st(slot)["bloom"]) + robot.status.arm_spread(slot)) * robot.aim_mult()
 
 
 # ============================================================ fire entry
@@ -281,7 +281,7 @@ func _fire_beam(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3, ext
 	var ticking := _ready(slot)
 	if ticking:
 		# Aim wobble re-rolls per tick, so the beam drifts rather than strobes.
-		var s := deg_to_rad(float(w.get("spread", 0.0)) + robot.status.arm_spread(slot) + extra)
+		var s := deg_to_rad((float(w.get("spread", 0.0)) + robot.status.arm_spread(slot)) * robot.aim_mult() + extra)
 		st["jitter"] = Vector2(randf_range(-s, s), randf_range(-s, s))
 	var j: Vector2 = st["jitter"]
 	var axis := dir.cross(Vector3.UP)
@@ -381,7 +381,7 @@ func _fire_projectile(slot: String, w: Dictionary, prof: Dictionary, aim: Vector
 	var mult := _out_mult()
 	robot.add_heat(float(w.get("heat", 0)))
 	var from := _muzzle_pos(slot)
-	var dir := _spread_dir(_aim_dir(from, aim), float(w.get("spread", 0.0)) + robot.status.arm_spread(slot) + extra)
+	var dir := _spread_dir(_aim_dir(from, aim), (float(w.get("spread", 0.0)) + robot.status.arm_spread(slot)) * robot.aim_mult() + extra)
 	var speed := float(prof.get("speed", 65.0))
 	var dt := String(w.get("dmg_type", "kinetic"))
 	var p: Node3D = ProjectileScript.new()

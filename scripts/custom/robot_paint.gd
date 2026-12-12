@@ -139,10 +139,10 @@ static func apply(root: Node3D, loadout: Dictionary, team: String) -> void:
 	# Idempotent: build() may call this from more than one hook.
 	if root == null or root.has_meta("_painted"):
 		return
-	root.set_meta("_painted", true)
 	var lp: Variant = loadout.get("paint", null)
 	if not (lp is Dictionary) or (lp as Dictionary).is_empty():
 		return
+	root.set_meta("_painted", true)
 	paint_tree(root, lp, loadout)
 
 

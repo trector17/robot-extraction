@@ -268,7 +268,7 @@ func _build_table() -> void:
 	plac.outline_size = 0
 	RobotBuilder.add_box(self, Vector3(0.26, 0.07, 0.012), O + Vector3(-0.42, FELT_Y + 0.13, -0.045), Color(0.08, 0.06, 0.06))
 	RobotBuilder.add_cylinder(self, 0.008, 0.08, O + Vector3(-0.42, FELT_Y + 0.07, -0.05), Vector3.ZERO, GOLD)
-	status_label = HubFX.text(self, O + Vector3(0, FELT_Y + 0.42, -0.25), "", GOLD, 56, 0.0028)
+	status_label = HubFX.text(self, O + Vector3(0, FELT_Y + 0.22, 0.02), "", GOLD, 44, 0.0016)
 	status_label.billboard = BaseMaterial3D.BILLBOARD_DISABLED
 	# Collision: the half disc (pilot can't walk through the table).
 	var body := StaticBody3D.new()
@@ -443,6 +443,10 @@ func sit() -> void:
 		_start_betting()
 	elif st == St.BETTING:
 		_bet_timer = maxf(_bet_timer, BET_WINDOW)
+		# NPCs still deciding take their time over the longer window.
+		for s in SEATS:
+			if bool(seats[s]["npc"]) and int(seats[s]["bet"]) == 0:
+				seats[s]["bet_at"] = _bet_timer - rng.randf_range(1.0, 6.0)
 	else:
 		hub.set_hint("Hand in progress - you're in on the next deal.   |   Esc: leave")
 
@@ -552,9 +556,8 @@ func _start_betting() -> void:
 
 
 func _bet_step(sdt: float) -> void:
-	if hold_bets and seated:
-		return
-	_bet_timer -= sdt
+	if not (hold_bets and seated):
+		_bet_timer -= sdt
 	for s in SEATS:
 		var seat: Dictionary = seats[s]
 		if bool(seat["npc"]) and int(seat["bet"]) == 0 and not bool(seat.get("sit_out", false)) and _bet_timer <= float(seat.get("bet_at", 0.0)):

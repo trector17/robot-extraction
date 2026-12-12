@@ -53,7 +53,10 @@ func _run() -> void:
 		"weapons":
 			_stage()
 			_weapon_rack()
-			_camera(Vector3(0, 6.5, 8.5), Vector3(0, 0.6, -3.2))
+			if args.has("only"):
+				_camera(Vector3(0, 3.4, 4.6), Vector3(0, 0.3, -1.6))
+			else:
+				_camera(Vector3(0, 6.5, 8.5), Vector3(0, 0.6, -3.2))
 		"legs":
 			_stage()
 			_lineup(_legs_lineup())
@@ -215,7 +218,9 @@ func _weapon_rack() -> void:
 		if String(p.get("slot", "")) == "weapon" and not models.has(String(p.get("model", "gun"))):
 			models[String(p.get("model", "gun"))] = id
 	var keys := models.keys()
-	var cols := 8
+	if args.has("only"):   # --only=rifle,smg,... for close-up pages
+		keys = Array(_arg("only", "").split(",")).filter(func(k): return models.has(k))
+	var cols := int(_arg("cols", "8"))
 	for i in keys.size():
 		var root := Node3D.new()
 		add_child(root)

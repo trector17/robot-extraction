@@ -380,82 +380,17 @@ func _build_ground() -> void:
 
 
 func _build_base() -> void:
-	var r: Rect2 = ZONES["base"]
-	var x0 := r.position.x
-	var x1 := r.position.x + r.size.x
-	var z0 := r.position.y
-	var z1 := r.position.y + r.size.y
-	var wall := Color(0.18, 0.19, 0.22)
-	# Walls with a door gap (4 m) at the north side facing the plaza.
-	solid_box(self, Vector3(r.size.x, 6, 0.4), Vector3(0, 3, z1), wall)
-	solid_box(self, Vector3(0.4, 6, r.size.y), Vector3(x0, 3, (z0 + z1) / 2), wall)
-	solid_box(self, Vector3(0.4, 6, r.size.y), Vector3(x1, 3, (z0 + z1) / 2), wall)
-	var side_w := (r.size.x - 4.0) / 2.0
-	solid_box(self, Vector3(side_w, 6, 0.4), Vector3(x0 + side_w / 2, 3, z0), wall)
-	solid_box(self, Vector3(side_w, 6, 0.4), Vector3(x1 - side_w / 2, 3, z0), wall)
-	solid_box(self, Vector3(4, 2, 0.4), Vector3(0, 5, z0), wall)  # lintel
-	RobotBuilder.add_box(self, Vector3(r.size.x, 0.3, r.size.y), Vector3(0, 6.1, (z0 + z1) / 2), Color(0.12, 0.12, 0.14))  # roof
-	RobotBuilder.add_box(self, Vector3(4.2, 0.12, 0.1), Vector3(0, 4.05, z0 - 0.25), HubUI.ACCENT, true)
-	add_sign("YOUR BASE", Vector3(0, 4.5, z0 - 0.3), HubUI.ACCENT, 72).rotation.y = PI  # read from the plaza side
-	RobotBuilder.add_box(self, Vector3(r.size.x - 1, 0.02, r.size.y - 1), Vector3(0, 0.02, (z0 + z1) / 2), Color(0.24, 0.24, 0.26))
-	light(self, Vector3(-6, 5, 26), Color(0.4, 0.8, 1.0), 2.5, 12)
-	light(self, Vector3(6, 5, 22), Color(1.0, 0.75, 0.5), 2.5, 12)
-	light(self, Vector3(0, 5, 32), Color(1.0, 0.9, 0.8), 1.5, 12)
-
-	# Link rig chair: the way into the garage console and deployment.
-	var rig := Node3D.new()
-	rig.position = RIG_POS
-	add_child(rig)
-	solid_box(rig, Vector3(1.2, 0.5, 1.2), Vector3(0, 0.25, 0), Color(0.15, 0.15, 0.17))
-	RobotBuilder.add_box(rig, Vector3(1.0, 0.25, 1.0), Vector3(0, 0.62, 0), Color(0.25, 0.27, 0.32))
-	RobotBuilder.add_box(rig, Vector3(1.0, 1.4, 0.25), Vector3(0, 1.3, 0.45), Color(0.25, 0.27, 0.32))
-	RobotBuilder.add_box(rig, Vector3(0.7, 0.3, 0.35), Vector3(0, 2.15, 0.3), Color(0.12, 0.12, 0.14))
-	RobotBuilder.add_box(rig, Vector3(0.6, 0.06, 0.06), Vector3(0, 2.1, 0.1), HubUI.CYAN, true)
-	for sx in [-1.6, 1.6]:
-		RobotBuilder.add_box(rig, Vector3(0.9, 0.6, 0.06), Vector3(sx, 1.6, -0.2), HubUI.CYAN.darkened(0.5), true)
-	add_sign("LINK RIG", Vector3(0, 2.9, 0.3), HubUI.CYAN, 56, rig, true)
-	var rig_it := HubInteractable.make("Sit in the link rig (build and deploy)", _enter_rig, 2.4)
-	rig.add_child(rig_it)
-
-	# Display stand with the current build on it.
-	var stand := Node3D.new()
-	stand.position = Vector3(5, 0, 25)
-	add_child(stand)
-	RobotBuilder.add_cylinder(stand, 1.8, 0.3, Vector3(0, 0.15, 0), Vector3.ZERO, Color(0.3, 0.32, 0.36))
-	RobotBuilder.add_cylinder(stand, 1.85, 0.05, Vector3(0, 0.03, 0), Vector3.ZERO, HubUI.ACCENT)
-	display_root = Node3D.new()
-	display_root.position = Vector3(0, 0.3, 0)
-	stand.add_child(display_root)
-	RobotBuilder.build(display_root, GameState.loadout, "player")
-	var spot := SpotLight3D.new()
-	spot.position = Vector3(0, 5.5, 2)
-	spot.rotation = Vector3(-1.2, 0, 0)
-	spot.spot_angle = 30
-	spot.light_energy = 5
-	stand.add_child(spot)
-	var stats := GameState.compute_stats(GameState.loadout)
-	add_sign("YOUR BUILD  rating %d" % int(stats["rating"]), Vector3(0, 3.6, 0), Color.WHITE, 40, stand, true)
-
-	# Run board: last report and totals.
-	var board := Node3D.new()
-	board.position = Vector3(-12.6, 0, 18)
-	board.rotation.y = PI / 2
-	add_child(board)
-	RobotBuilder.add_box(board, Vector3(4, 2.2, 0.1), Vector3(0, 2.2, 0), Color(0.05, 0.06, 0.08))
-	var txt := "RUNS %d   EXTRACTS %d   SCRAP %d" % [GameState.runs, GameState.extracts, GameState.scrap]
-	add_sign(txt, Vector3(0, 2.9, 0.1), HubUI.CYAN, 32, board)
-	var rep := add_sign(GameState.last_report if GameState.last_report != "" else "No runs yet.", Vector3(0, 2.2, 0.1), Color.WHITE, 24, board)
-	rep.width = 380
-	rep.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# The Base room and its props live in scripts/hub/base/ (HubBaseRoom).
+	var room := HubBaseRoom.new()
+	room.name = "BaseRoom"
+	add_child(room)
+	room.build(self)
 
 
 func _enter_rig() -> void:
-	pilot.controls_enabled = false
-	fade_rect.visible = true
-	var tw := create_tween()
-	fade_rect.modulate.a = 0.0
-	tw.tween_property(fade_rect, "modulate:a", 1.0, 0.6)
-	tw.tween_callback(func() -> void: GameState.request_scene("garage"))
+	var room := get_node_or_null("BaseRoom") as HubBaseRoom
+	if room and room.rig:
+		room.rig.start()
 
 
 func _load_modules() -> void:

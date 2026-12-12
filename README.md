@@ -69,7 +69,7 @@ You see through the robot's optics (headset view) by default. Press **V** (or **
 | Boost (hold, adds heat) | Shift | LB or L3 |
 | Boost dash (22 heat, 1.2 s cooldown) | Space | X or RB |
 | Vent heat (no firing, +25% damage taken while venting) | R | B |
-| Switch headset / drone camera | V | Y, Back, or D-pad up |
+| Switch headset / drone camera | V | Y or D-pad up |
 | Pick up a part | E (tap) | A |
 | Strip a wreck, search a container, lift a crate | E (hold) | A (hold) |
 | Drop a carried crate | G | |
@@ -78,6 +78,7 @@ You see through the robot's optics (headset view) by default. Press **V** (or **
 | Use gadget in belt slot 1-4 (hold to aim a throw, release to throw) | 1 / 2 / 3 / 4 | |
 | Select next gadget / previous | Q | D-pad right / D-pad left |
 | Use the selected gadget (hold to aim, release to throw) | F | R3 (right stick click) |
+| Core ability (Overdrive; Phase Step goes where you're moving) | C | View / Back |
 | Free the mouse cursor | Esc (click the game to recapture) | Start |
 
 Tuning for camera, sensitivity, dash and per-locomotion momentum is in `data/mechanics/controls.json`. Weapon behaviour numbers are in `data/mechanics/weapons.json`, and enemy AI numbers are in `data/mechanics/ai.json`.
@@ -190,6 +191,25 @@ Set the belt in the mech bay with **GADGETS** on the top bar. You can buy gadget
 
 ![Gadgets](docs/screenshots/gadgets.png)
 
+### Core abilities (Overdrive)
+
+Every core part grants one active ability. Press **C** (gamepad: **View/Back**) in a run. The core's tooltip in the mech bay shows which one you get, and a widget left of the heat bar shows the cooldown. Cheap cores get weaker versions (60% for a Junk Cell up to 130% for a relic core).
+
+| Ability | Cores | Effect |
+|---|---|---|
+| Bulwark | Battery, Glacier | Front dome that soaks 140 damage for 5 s |
+| Overclock | Overclock, Redline | 6 s of faster fire and movement, but heat counts double |
+| Phase Step | Ion Lattice | Blink about 11 m toward where you're moving. Walls stop it |
+| Shock Pulse | Dynamo Cell, Stormheart | Knocks back and staggers robots within 9 m |
+| Echo Ping | Reactor | Shows every bot within 80 m through walls and on the minimap for 8 s, but they hear it |
+| Mend Field | The Sunken Star | Repair ring that heals you and your companion |
+| Scrap Magnet | Junk Cell, Scrapheap Generator | Pulls loose parts to you and wreck scrap into your cargo |
+| Heat Purge | Furnace Heart | Dumps all heat (even when overheated) as a burning cone |
+
+Red Yard elites put up a Bulwark when hurt, the Vault Warden pulses you when you get close, and rival pilots blink away when they run. New cores get an ability from their family, risk or tier. Tune everything in `data/abilities.json`. Details: [docs/abilities.md](docs/abilities.md).
+
+![Core abilities](docs/screenshots/abilities.png)
+
 ### Loot
 
 - **Six rarity tiers** (Junk, Scrap, Standard, Refined, Prototype, Relic) with rarity-coloured pickups. Higher tiers roll **affixes** that modify a part's stats, and each part instance keeps its own condition and affixes.
@@ -239,6 +259,7 @@ godot --headless --path . res://tests/flow_test.tscn    # end-to-end: hub → ri
 | `progression_test` | Pilot XP curve, XP from a real Rustfield run, death fraction, perk rules and every perk's effect, daily challenges, saves, Pilot screen from hub and mech bay |
 | `inventory_test` | Grid bag, footprints, attachments, stash saves, cargo grid in a run, both inventory screens |
 | `gadgets_test` | Gadget data, belt save/load (and old saves), every gadget effect, garage panel, a scripted run with keys (lost on death, kept on extract) |
+| `abilities_test` | Core ability data and core mapping (with fallbacks), every ability's effect on real robots, cooldowns and heat gate, AI use (elites, boss, rivals), garage tooltip, a scripted run with the C key (112 checks) |
 
 ## How it's built
 
@@ -253,6 +274,7 @@ scripts/loot/            Drop tables, containers, locked crates, Salvage Bay
 scripts/events/          Raid events director, event types, hackable terminals, hacking overlay
 scripts/inventory/       Grid inventory (cargo bag, stash), attachments, inventory screen
 scripts/gadgets/         Gadget belt: data, belt rules, effects and VFX, HUD widget, garage panel
+scripts/abilities/       Core abilities (Overdrive): data, effects and VFX, AI use, HUD widget
 scripts/progression/     Pilot XP and levels, perk tree (Perks helper), daily challenges, run tracker, Pilot screen
 scripts/robot/           Shared robot: per-part damage, heat, weapons, wrecks, player and AI
 scripts/yard/, ui/       Classic small yard (used by smoke_test) and the in-run HUD
@@ -269,4 +291,6 @@ Scenes are built from code, so the editor shows an empty `main.tscn`. Press **F5
 - Grid inventory and attachments: [docs/inventory.md](docs/inventory.md)
 - Raid events and terminals: [docs/events.md](docs/events.md)
 - Pilot progression: [docs/progression.md](docs/progression.md)
-- All tuning data lives in `data/` (`parts.json`, `builder/`, `maps.json`, `loot.json`, `progression.json`, `gadgets.json`, `events.json`, `hub/`)
+- Gadget belt: [docs/gadgets.md](docs/gadgets.md)
+- Core abilities: [docs/abilities.md](docs/abilities.md)
+- All tuning data lives in `data/` (`parts.json`, `builder/`, `maps.json`, `loot.json`, `progression.json`, `gadgets.json`, `abilities.json`, `events.json`, `hub/`)

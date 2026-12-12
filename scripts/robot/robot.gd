@@ -168,12 +168,14 @@ func move_speed() -> float:
 		s *= LEGS_DESTROYED_SPEED
 	else:
 		s *= status.legs_speed_mult()  # progressive below 50% hp
+	s *= CoreAbility.speed_mult(self)  # abilities: Overclock speed
 	return s
 
 
 func add_heat(amount: float) -> void:
 	if shutdown_timer > 0.0:
 		return
+	amount *= CoreAbility.heat_mult(self)  # abilities: Overclock doubles heat
 	heat += amount * Perks.robot_mult(self, "heat_generation")  # progression: Thermal Baffles
 	if heat >= 100.0:
 		heat = 100.0
@@ -270,6 +272,9 @@ func take_hit(slot: String, amount: float, dmg_type: String, attacker: Robot) ->
 	mult *= status.incoming_mult(slot, attacker)  # venting, backstab
 	mult *= Perks.incoming_mult(self, attacker)  # progression: armour, vent, weapon damage, Last Stand
 	var dealt := amount * mult
+	var soaked := CoreAbility.absorb(self, dealt, attacker)  # abilities: Bulwark dome soaks hits
+	if soaked <= 0.0 and dealt > 0.0: return  # abilities: fully absorbed
+	dealt = soaked  # abilities:
 	if dmg_type == "energy":
 		status.on_energy_hit(dealt)
 	p["hp"] = float(p["hp"]) - dealt

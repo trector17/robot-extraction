@@ -234,6 +234,7 @@ func _think() -> void:
 		state = "goal"
 		_goal_think()
 
+	AbilityAI.think(self, 0.4)  # abilities: Phase Step away when fleeing, sometimes Overclock
 	if randf() < 0.25:
 		strafe_dir = -strafe_dir
 	if target and is_instance_valid(target) and not target.dead:

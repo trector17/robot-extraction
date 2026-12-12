@@ -372,13 +372,13 @@ func _blips(full: bool) -> Array:
 		var p: Variant = _node_xz(n)
 		if p == null or n == me or bool(_prop(n, "dead", false)) or (n as Node).is_in_group("rivals"):
 			continue
-		if pp.distance_to(p) <= SCANNER_RANGE * sm:
+		if pp.distance_to(p) <= SCANNER_RANGE * sm or CoreAbility.is_pinged(n):  # abilities: Echo Ping
 			out.append({"pos": p, "kind": "enemy"})
 	for n in _group("rivals"):
 		var p: Variant = _node_xz(n)
 		if p == null or n == me or bool(_prop(n, "dead", false)):
 			continue
-		if pp.distance_to(p) <= RIVAL_RANGE * sm or bool(_prop(n, "revealed", false)):
+		if pp.distance_to(p) <= RIVAL_RANGE * sm or bool(_prop(n, "revealed", false)) or CoreAbility.is_pinged(n):  # abilities: Echo Ping
 			out.append({"pos": p, "kind": "rival"})
 	return out
 

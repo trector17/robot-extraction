@@ -87,6 +87,7 @@ static func build_text(uid: String, compare_slot: String) -> String:
 		lines.append("Chip  [color=%s]%s[/color]" % [Style.hex(Style.GOOD), BuildStats.describe_mods(p["mods"])])
 	if base.has("behaviour"):
 		lines.append("Behaviour  %s" % String(base["behaviour"]).capitalize())
+	if ptype == "core": lines.append(AbilityDB.tooltip_line(id))  # abilities: the core's Overdrive ability
 	var affixes: Array = inst.get("affixes", [])
 	for a in affixes:
 		if a is Dictionary:

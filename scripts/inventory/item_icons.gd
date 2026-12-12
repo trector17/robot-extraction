@@ -20,6 +20,8 @@ const PER_FRAME := 3
 static var _node: ItemIcons = null
 static var _cache: Dictionary = {}     # key -> Texture2D
 static var _queued: Dictionary = {}    # key -> true
+static var _fails: Dictionary = {}     # key -> failed renders so far
+const MAX_TRIES := 3
 
 var _jobs: Array = []                  # [{key, kind, id, cells}]
 var _busy: int = 0
@@ -86,6 +88,7 @@ static func pending() -> int:
 static func clear_cache() -> void:
 	_cache.clear()
 	_queued.clear()
+	_fails.clear()
 
 
 func _process(_delta: float) -> void:
@@ -118,13 +121,20 @@ func _render(job: Dictionary) -> void:
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
 	var img := vp.get_texture().get_image()
-	if img != null and not img.is_empty():
-		_cache[String(job["key"])] = ImageTexture.create_from_image(img)
-	else:
-		_queued.erase(String(job["key"]))  # retry on the next request
+	var key := String(job["key"])
 	vp.queue_free()
 	_busy -= 1
-	icon_ready.emit(String(job["key"]))
+	if img != null and not img.is_empty():
+		_cache[key] = ImageTexture.create_from_image(img)
+		_fails.erase(key)
+		icon_ready.emit(key)
+		return
+	# Failed: allow a retry on a later request, a few times only. No
+	# icon_ready here, or the redraw would re-request it every frame; the
+	# tile keeps its glyph fallback.
+	_fails[key] = int(_fails.get(key, 0)) + 1
+	if int(_fails[key]) < MAX_TRIES:
+		_queued.erase(key)
 
 
 ## Lights, camera and an environment that keeps the background clear.

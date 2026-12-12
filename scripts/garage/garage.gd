@@ -17,6 +17,7 @@ const StashPanel := preload("res://scripts/garage/stash_panel.gd")
 const WorkshopPanel := preload("res://scripts/garage/workshop_panel.gd")
 const BayView := preload("res://scripts/garage/bay_view.gd")
 const PaintPanel := preload("res://scripts/garage/paint_panel.gd")
+const LoadoutPanel := preload("res://scripts/garage/loadout_panel.gd")
 
 const JUNK_TOOLTIP := "Free weak loadout (junk parts can't be lost, sold or stripped). Anything you salvage is kept if you extract."
 
@@ -31,6 +32,7 @@ var stash_panel: VBoxContainer
 var workshop_panel: TabContainer
 var left_column: Control
 var paint_panel: Control
+var loadout_panel: Control
 var center_stack: Control
 var bay_overlay: Control
 var mode_buttons: Dictionary = {}
@@ -45,6 +47,7 @@ var reset_button: Button
 var _reset_armed: bool = false
 var _last_scrap: int = -1
 var _shown_loadout: Dictionary = {}
+var _shown_paint: Dictionary = {}
 
 
 func _ready() -> void:
@@ -88,7 +91,9 @@ func _build_ui() -> void:
 	paint_panel = PaintPanel.new()
 	paint_panel.visible = false
 	paint_panel.size_flags_stretch_ratio = 0.9
-	paint_panel.connect("paint_changed", func() -> void: bay.call("rebuild", GameState.loadout))
+	paint_panel.connect("paint_changed", func() -> void:
+		_shown_paint = Customize.robot_paint.duplicate(true)
+		bay.call("rebuild", GameState.loadout))
 	paint_panel.connect("message", func(t: String, ok: bool) -> void: _msg(t, ok))
 	body.add_child(paint_panel)
 	body.add_child(_build_center())
@@ -172,6 +177,12 @@ func _build_left() -> Control:
 		row.connect("part_dropped", func(s: String, u: String) -> void: equip_part(u, s))
 		v.add_child(row)
 		slot_rows[slot] = row
+	v.add_child(Style.hsep())
+	loadout_panel = LoadoutPanel.new()
+	loadout_panel.connect("applied", func(t: String, ok: bool) -> void:
+		_msg(t, ok)
+		refresh_all())
+	v.add_child(loadout_panel)
 	v.add_child(Style.hsep())
 	stats_panel = StatsPanel.new()
 	v.add_child(stats_panel)
@@ -368,8 +379,11 @@ func refresh_all() -> void:
 	record_label.text = "RUNS %d  ·  EXTRACTS %d" % [GameState.runs, GameState.extracts]
 	_update_scrap()
 	_refresh_selection()
-	if _shown_loadout != GameState.loadout:
+	if loadout_panel:
+		loadout_panel.call("refresh")
+	if _shown_loadout != GameState.loadout or _shown_paint != Customize.robot_paint:
 		_shown_loadout = GameState.loadout.duplicate()
+		_shown_paint = Customize.robot_paint.duplicate(true)
 		bay.call("rebuild", GameState.loadout)
 
 

@@ -156,5 +156,43 @@ func _run() -> void:
 	g.call("set_mode", "build")
 	check(not g.paint_panel.visible and g.left_column.visible, "back to BUILD")
 
+	# Saved loadouts
+	for i in Customize.LOADOUT_SLOTS:
+		Customize.clear_loadout(i)
+	GameState.new_game()
+	for id in ["ion_laser", "brawler_hull", "walker_legs"]:
+		if PartDB.parts.has(id):
+			GameState.add_part(id, 0.9)
+	var start_lo: Dictionary = GameState.loadout.duplicate()
+	Customize.set_paint(RobotPaint.from_scheme("night_shift"))
+	var e := Customize.save_loadout(0)
+	check(String(e.get("name", "")) != "" and Customize.get_loadout(0).has("equipped"), "loadout 1 saved with an auto name (%s)" % e.get("name", ""))
+	GameState.equip_id("chassis", "brawler_hull")
+	GameState.equip_id("legs", "walker_legs")
+	GameState.equip_id("weapon_r", "ion_laser")
+	GameState.equip("weapon_l", "")
+	Customize.set_paint(RobotPaint.from_scheme("toxic"))
+	Customize.save_loadout(1, "Heavy laser")
+	check(String(Customize.get_loadout(1)["name"]) == "Heavy laser", "custom loadout name kept")
+	var r := Customize.apply_loadout(0)
+	check(bool(r["ok"]) and GameState.loadout == start_lo, "loading loadout 1 restores the starter build")
+	check(String(Customize.robot_paint.get("scheme")) == "night_shift", "loading a loadout restores its paint")
+	Customize.apply_loadout(1)
+	check(String(GameState.loadout.get("chassis")) == "brawler_hull" and String(GameState.loadout.get("weapon_l", "")) == "", "loading loadout 2 fits its parts and leaves the empty arm empty")
+	# Lose the saved Ion Laser instance: falls back to another copy or reports missing.
+	var laser_uid := String(GameState.equipped.get("weapon_r", ""))
+	GameState.equip("weapon_r", "")
+	GameState.remove_part(laser_uid)
+	r = Customize.apply_loadout(1)
+	var has_other := GameState.owned("ion_laser") > 0
+	if has_other:
+		check(String(GameState.loadout.get("weapon_r")) == "ion_laser" and (r["substituted"] as Array).size() == 1, "lost instance replaced by another copy")
+	else:
+		check((r["missing"] as Array).size() == 1 and String(GameState.loadout.get("weapon_r", "")) == "", "lost part reported missing")
+	Customize.load_custom()
+	check(String(Customize.get_loadout(1).get("name", "")) == "Heavy laser", "loadouts survive a reload")
+	g.loadout_panel.call("refresh")
+	check(not (g.loadout_panel._rows[0]["load"] as Button).disabled and (g.loadout_panel._rows[4]["load"] as Button).disabled, "loadout panel shows saved and empty slots")
+
 	print("== %d checks, %d failed ==" % [checks, failed])
 	get_tree().quit(1 if failed > 0 else 0)

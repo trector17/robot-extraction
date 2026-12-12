@@ -69,6 +69,11 @@ func _run() -> void:
 		Input.parse_input_event(ev)
 		for i in 40:
 			await get_tree().process_frame
+	if "--loadouts" in OS.get_cmdline_user_args():
+		Customize.save_loadout(0, "Starter brawler")
+		Customize.save_loadout(1, "Night raider")
+		Customize.save_loadout(2)
+		g.call("refresh_all")
 	match shot:
 		"paint":
 			g.call("set_mode", "paint")

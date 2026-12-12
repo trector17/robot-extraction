@@ -99,6 +99,15 @@ static func _box_meshes(meshes: Array) -> Array:
 
 
 static func _tag(mi: MeshInstance3D) -> MeshInstance3D:
+	# Glowing trim is shared between many meshes by the builders below, but
+	# RobotBuilder.tint_pivot dims emission per mesh from a recorded
+	# baseline. Give each glowing mesh its own material and baseline so
+	# damage dimming can't compound across meshes.
+	var em := mi.material_override as StandardMaterial3D
+	if em != null and em.emission_enabled:
+		em = em.duplicate() as StandardMaterial3D
+		mi.material_override = em
+		mi.set_meta("base_energy", em.emission_energy_multiplier)
 	mi.set_meta("tier_style", true)
 	mi.set_meta("paint_role", "none")
 	mi.set_meta("base_color", (mi.material_override as StandardMaterial3D).albedo_color if mi.material_override is StandardMaterial3D else Color.WHITE)

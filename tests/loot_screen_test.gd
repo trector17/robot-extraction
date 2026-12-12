@@ -62,6 +62,23 @@ func _test_models() -> void:
 			bad.append(id)
 	check(bad.is_empty(), "every item and mod has a detailed model (%s)" % [bad])
 	check(ItemIcons.icon("item", "golden_gear", Vector2i.ONE) == null, "headless runs never render icons")
+	# Mystic glow trim: damage dimming then repair restores every glow
+	# (shared materials used to compound the dimming mesh by mesh).
+	var pv := RobotBuilder.build_part_preview(root, "scout_wheels", 1.0, "player", 5)
+	var glows: Array = []
+	for m in pv.find_children("*", "MeshInstance3D", true, false):
+		var gm := (m as MeshInstance3D).material_override as StandardMaterial3D
+		if m.has_meta("tier_style") and gm != null and gm.emission_enabled:
+			glows.append([m, gm.emission_energy_multiplier])
+	RobotBuilder.tint_pivot(pv, 0.5)
+	RobotBuilder.tint_pivot(pv, 0.5)
+	RobotBuilder.tint_pivot(pv, 0.0)
+	var off := 0
+	for g in glows:
+		var mat := (g[0] as MeshInstance3D).material_override as StandardMaterial3D
+		if absf(mat.emission_energy_multiplier - float(g[1])) > 0.001:
+			off += 1
+	check(glows.size() > 3 and off == 0, "mystic glow trim recovers fully after damage dimming (%d of %d off)" % [off, glows.size()])
 	root.queue_free()
 
 

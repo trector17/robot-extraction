@@ -156,5 +156,91 @@ func _run() -> void:
 	g.call("set_mode", "build")
 	check(not g.paint_panel.visible and g.left_column.visible, "back to BUILD")
 
+	# Saved loadouts
+	for i in Customize.LOADOUT_SLOTS:
+		Customize.clear_loadout(i)
+	GameState.new_game()
+	for id in ["ion_laser", "brawler_hull", "walker_legs"]:
+		if PartDB.parts.has(id):
+			GameState.add_part(id, 0.9)
+	var start_lo: Dictionary = GameState.loadout.duplicate()
+	Customize.set_paint(RobotPaint.from_scheme("night_shift"))
+	var e := Customize.save_loadout(0)
+	check(String(e.get("name", "")) != "" and Customize.get_loadout(0).has("equipped"), "loadout 1 saved with an auto name (%s)" % e.get("name", ""))
+	GameState.equip_id("chassis", "brawler_hull")
+	GameState.equip_id("legs", "walker_legs")
+	GameState.equip_id("weapon_r", "ion_laser")
+	GameState.equip("weapon_l", "")
+	Customize.set_paint(RobotPaint.from_scheme("toxic"))
+	Customize.save_loadout(1, "Heavy laser")
+	check(String(Customize.get_loadout(1)["name"]) == "Heavy laser", "custom loadout name kept")
+	var r := Customize.apply_loadout(0)
+	check(bool(r["ok"]) and GameState.loadout == start_lo, "loading loadout 1 restores the starter build")
+	check(String(Customize.robot_paint.get("scheme")) == "night_shift", "loading a loadout restores its paint")
+	Customize.apply_loadout(1)
+	check(String(GameState.loadout.get("chassis")) == "brawler_hull" and String(GameState.loadout.get("weapon_l", "")) == "", "loading loadout 2 fits its parts and leaves the empty arm empty")
+	# Lose the saved Ion Laser instance: falls back to another copy or reports missing.
+	var laser_uid := String(GameState.equipped.get("weapon_r", ""))
+	GameState.equip("weapon_r", "")
+	GameState.remove_part(laser_uid)
+	r = Customize.apply_loadout(1)
+	var has_other := GameState.owned("ion_laser") > 0
+	if has_other:
+		check(String(GameState.loadout.get("weapon_r")) == "ion_laser" and (r["substituted"] as Array).size() == 1, "lost instance replaced by another copy")
+	else:
+		check((r["emptied"] as Array).size() == 1 and String(GameState.loadout.get("weapon_r", "")) == "", "lost part reported, empty arm stays empty")
+	# A missing optional part keeps whatever is fitted in that slot.
+	Customize.apply_loadout(0)
+	var arm := "weapon_r" if String(GameState.loadout.get("weapon_r", "")) != "" else "weapon_l"
+	var fitted := String(GameState.equipped.get(arm, ""))
+	var ghost_ids: Dictionary = GameState.loadout.duplicate()
+	ghost_ids[arm] = "ion_laser"
+	Customize.loadouts[3] = {"name": "Ghost", "equipped": {}, "ids": ghost_ids}
+	if GameState.owned("ion_laser") == 0 and fitted != "":
+		r = Customize.apply_loadout(3)
+		check((r["missing"] as Array).size() == 1 and String(GameState.equipped.get(arm, "")) == fitted, "missing optional part keeps the current part")
+	Customize.clear_loadout(3)
+	Customize.forget_part_uids()
+	check((Customize.get_loadout(1).get("equipped", {}) as Dictionary).is_empty() and String(Customize.get_loadout(1)["ids"].get("chassis")) == "brawler_hull", "reset forgets saved uids but keeps part ids")
+	Customize.load_custom()
+	check(String(Customize.get_loadout(1).get("name", "")) == "Heavy laser", "loadouts survive a reload")
+	g.loadout_panel.call("refresh")
+	check(not (g.loadout_panel._rows[0]["load"] as Button).disabled and (g.loadout_panel._rows[4]["load"] as Button).disabled, "loadout panel shows saved and empty slots")
+
+	# Pilot looks
+	var meshes_before := 0
+	for o in PilotModel.OUTFITS.size():
+		for h in PilotModel.HAIR_STYLES.size():
+			var fig := Node3D.new()
+			var look := PilotModel.look_from_profile({"outfit": o, "hair": h, "accessory": (o + h) % PilotModel.ACCESSORIES.size(), "facial": h % PilotModel.FACIAL.size()})
+			var parts := PilotModel.build(fig, look)
+			if parts.has("head") and parts.has("torso"):
+				meshes_before += 1
+			fig.free()
+	check(meshes_before == PilotModel.OUTFITS.size() * PilotModel.HAIR_STYLES.size(), "every outfit x hair combination builds")
+	var plain := Node3D.new()
+	PilotModel.build(plain, PilotModel.look_from_profile({}))
+	var geared := Node3D.new()
+	PilotModel.build(geared, PilotModel.look_from_profile({"accessory": 1, "outfit": 4}))
+	check(geared.find_children("*", "MeshInstance3D", true, false).size() > plain.find_children("*", "MeshInstance3D", true, false).size(), "backpack + trench coat add geometry")
+	plain.free()
+	geared.free()
+	HubState.save_path = "user://paint_test_hub.json"
+	var prof := HubState.profile.duplicate()
+	prof.merge({"hair": 3, "hair_color": 6, "outfit": 2, "pants": 5, "accessory": 4, "facial": 1}, true)
+	HubState.set_profile(prof)
+	HubState.load_game()
+	check(int(HubState.profile.get("hair")) == 3 and int(HubState.profile.get("outfit")) == 2 and int(HubState.profile.get("accessory")) == 4, "new look options save in the pilot profile")
+	var cr := PlazaPilotCreator.new()
+	add_child(cr)
+	cr.setup("")
+	var h0 := int(cr.draft["hair"])
+	cr.cycle("hair", 1)
+	check(int(cr.draft["hair"]) == (h0 + 1) % PilotModel.HAIR_STYLES.size(), "creator cycles hair styles")
+	check(cr.value_text("outfit") == "Vest", "creator names outfits")
+	cr.randomize_look()
+	check(cr.KINDS.size() == 11, "creator offers 11 look options")
+	cr.queue_free()
+
 	print("== %d checks, %d failed ==" % [checks, failed])
 	get_tree().quit(1 if failed > 0 else 0)

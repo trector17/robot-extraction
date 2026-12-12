@@ -240,7 +240,8 @@ func _test_vent() -> void:
 	check(fired_count == 0, "cannot fire while venting")
 	var legs0 := float(a.parts["legs"]["hp"])
 	a.take_hit("legs", 10.0, "kinetic", t)
-	check(is_equal_approx(legs0 - float(a.parts["legs"]["hp"]), 12.5), "venting exposes radiators: +25%% damage taken (%.1f)" % (legs0 - float(a.parts["legs"]["hp"])))
+	# Chassis/head armor (robot builder tradeoffs) scales every hit.
+	check(is_equal_approx(legs0 - float(a.parts["legs"]["hp"]), 12.5 * float(a.stats.get("armor_mult", 1.0))), "venting exposes radiators: +25%% damage taken (%.1f)" % (legs0 - float(a.parts["legs"]["hp"])))
 	await _frames(70)
 	check(a.heat < 20.0, "vent dumped heat (80 -> %.1f)" % a.heat)
 	check(not a.is_venting(), "venting ends after ~1 s")
@@ -303,7 +304,7 @@ func _test_backstab() -> void:
 	var c1 := float(t.parts["core"]["hp"])
 	t.take_hit("core", 10.0, "kinetic", back)
 	var c2 := float(t.parts["core"]["hp"])
-	check(is_equal_approx(c0 - c1, 10.0), "core hit from the front: no bonus (%.1f)" % (c0 - c1))
+	check(is_equal_approx(c0 - c1, 10.0 * float(t.stats.get("armor_mult", 1.0))), "core hit from the front: no bonus (%.1f)" % (c0 - c1))
 	check((c1 - c2) > (c0 - c1) * 1.3, "core hit from behind: backstab bonus (%.1f)" % (c1 - c2))
 	await _clear()
 

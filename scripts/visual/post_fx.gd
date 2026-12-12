@@ -52,6 +52,7 @@ static func detail_textures() -> bool:
 ## Shared post stack. Callers keep their own fog, sky and ambient colours;
 ## this sets tonemapping, ambient occlusion, glow shape and grading.
 static func apply(env: Environment, preset: String = "outdoor") -> void:
+	SurfaceMats.watch(Engine.get_main_loop() as SceneTree)   # material families for every scene
 	var q := quality()
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_white = 6.0

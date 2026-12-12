@@ -1,6 +1,6 @@
 extends RefCounted
 ## Tests for The Ring (arena module): fight sim, rivals, pool betting,
-## ranked flow through HubState, kiosks/panels, live playback + skip.
+## ranked flow through HubState, in-world booth / terminal / stands / replay shelf.
 
 const STARTER := {"chassis": "light_frame", "legs": "scout_wheels", "weapon_l": "scrap_rifle", "weapon_r": "buzz_saw", "core": "battery_core"}
 const HOT := {"chassis": "brawler_hull", "legs": "walker_legs", "weapon_l": "ion_laser", "weapon_r": "ion_laser", "core": "battery_core"}
@@ -25,6 +25,7 @@ static func run(t: Node, hub: Hub) -> void:
 	await _test_betting(t, hub, arena)
 	await _test_live(t, hub, arena)
 
+	hub.end_focus(0.0)
 	hub.close_panel()
 	arena.auto_card = true
 	hub.pilot.camera.current = true
@@ -136,37 +137,45 @@ static func _test_ranked(t: Node, hub: Hub, arena: Node3D) -> void:
 	HubState.change("credits", 2000, "test_arena")
 	var lo_before := GameState.loadout.duplicate()
 	var inv_before := JSON.stringify(GameState.inventory)
-	arena.open_kiosk()
+	var term: ArenaTerminal = arena.terminal
+	t.check(term != null and arena.kiosk_it != null and arena.kiosk_it.is_inside_tree() and arena.betting_it != null and arena.replay_it != null and arena.stands_it != null, "kiosk: terminal, booth, shelf and stands interactables exist")
+	arena.kiosk_it.trigger()
 	await t.frames(2)
-	t.check(hub.is_panel_open(), "kiosk: Ranked Ring kiosk opens a panel")
-	t.check(arena.kiosk_it != null and arena.kiosk_it.is_inside_tree() and arena.betting_it != null and arena.replay_it != null, "kiosk: interactables exist")
-	hub.close_panel()
+	t.check(hub.is_focused() and hub.focus_owner == term and not hub.is_panel_open(), "kiosk: walking up focuses the camera on the terminal (no popup)")
+	t.check(term.btn_enter.enabled and not term.btn_watch.enabled and not term.btn_quick.enabled, "kiosk: only ENTER is lit before a fight is sealed")
+	t.check(String((term._screen["rival"] as Label3D).text).length() > 10, "kiosk: screen shows the matched rival")
 
 	# illegal build is blocked
 	GameState.loadout = {"chassis": "light_frame", "legs": "scout_wheels", "weapon_l": "", "weapon_r": "", "core": "battery_core"}
 	var bad: Dictionary = arena.submit_ranked(1)
 	t.check(not bool(bad["ok"]) and String(bad["error"]).contains("weapon"), "ranked: build with errors is refused")
+	term.refresh()
+	t.check(not term.btn_enter.enabled, "kiosk: ENTER is dark for an illegal build")
 	GameState.loadout = lo_before.duplicate()
+	term.refresh()
 
 	var c0 := HubState.credits
 	var fights0 := int(HubState.stats.get("arena_fights", 0))
 	var wins0 := int(HubState.stats.get("arena_wins", 0))
 	var fame0 := HubState.fame
 	var entry0 := HubState.ledger_total("credits", "arena_entry")
-	var out: Dictionary = arena.submit_ranked(4242)
-	t.check(bool(out["ok"]), "ranked: submit succeeds")
-	t.check(HubState.credits == c0 - arena.ENTRY_FEE and HubState.ledger_total("credits", "arena_entry") == entry0 - arena.ENTRY_FEE, "ranked: 25 Cr entry fee charged with reason arena_entry")
-	var res: Dictionary = arena.pending["result"]
-	var opp: Dictionary = arena.pool[int(out["opp"])]
-	t.check(String(opp["cls"]) == ArenaRivals.weight_class(GameState.loadout), "ranked: rival from the same weight class")
-	arena.open_kiosk()
+	term.btn_enter.click()
 	await t.frames(2)
-	t.check(hub.is_panel_open(), "ranked: sealed fight offers watch / quick result")
+	t.check(not arena.pending.is_empty(), "ranked: ENTER button seals a fight")
+	t.check(HubState.credits == c0 - arena.ENTRY_FEE and HubState.ledger_total("credits", "arena_entry") == entry0 - arena.ENTRY_FEE, "ranked: 25 Cr entry fee charged with reason arena_entry")
+	t.check(arena.rival_waiting != null and is_instance_valid(arena.rival_waiting), "ranked: rival robot rolls into the ring")
+	t.check(term.btn_watch.enabled and term.btn_quick.enabled and not term.btn_enter.enabled, "kiosk: WATCH LIVE / QUICK RESULT light up once sealed")
+	var res: Dictionary = arena.pending["result"]
+	var opp: Dictionary = arena.pool[int(arena.pending["opp"])]
+	t.check(String(opp["cls"]) == ArenaRivals.weight_class(GameState.loadout), "ranked: rival from the same weight class")
 	var won := int(res["winner"]) == 0
 	var c1 := HubState.credits
-	var summary: Dictionary = arena.reveal_ranked_quick()
+	term.btn_quick.click()
 	await t.frames(2)
-	t.check(not summary.is_empty() and hub.is_panel_open(), "ranked: quick result shows a result panel")
+	t.check(arena.pending.is_empty() and not hub.is_panel_open(), "ranked: QUICK RESULT settles without a popup")
+	t.check(term.slip != null and is_instance_valid(term.slip) and String((term.slip.get_meta("label") as Label3D).text).contains("RESULT SLIP"), "ranked: terminal prints a result slip")
+	t.check(arena.screen_result.visible and arena.screen_result.text != "", "ranked: result on the big screen")
+	t.check(arena.rival_waiting == null, "ranked: waiting rival cleared")
 	t.check(int(HubState.stats.get("arena_fights", 0)) == fights0 + 1, "ranked: arena_fights bumped")
 	var repair: int = mini(arena.repair_cost(float((res["taken"] as Array)[0])), c1 + (arena.WIN_CREDITS if won else 0))
 	if won:
@@ -176,11 +185,13 @@ static func _test_ranked(t: Node, hub: Hub, arena: Node3D) -> void:
 		t.check(int(HubState.stats.get("arena_wins", 0)) == wins0 and HubState.fame == fame0, "ranked: loss pays no purse")
 		t.check(HubState.credits == c1 - repair, "ranked: loss pays the repair bill")
 	t.check(HubState.ledger_total("credits", "arena_repair") <= 0, "ranked: repair bill uses reason arena_repair")
-	t.check(arena.pending.is_empty() and (arena.history() as Array).size() >= 1, "ranked: fight stored for replays")
+	t.check((arena.history() as Array).size() >= 1, "ranked: fight stored for replays")
 	t.check(int(arena.state()["elo"]) != ArenaRivals.START_ELO or int(arena.state()["fights"]) >= 1, "ranked: rating stored in HubState.flags")
 	t.check(HubState.flags.has("arena"), "ranked: state lives in HubState.flags[\"arena\"]")
 	t.check(JSON.stringify(GameState.inventory) == inv_before, "ranked: owned parts are never lost")
-	hub.close_panel()
+	hub.end_focus(0.0)
+	await t.frames(2)
+	t.check(hub.pilot.camera.current and hub.pilot.controls_enabled, "kiosk: Esc returns to the pilot")
 	# force a known win to check the reason codes
 	var s_win := -1
 	for s in range(1, 60):
@@ -200,14 +211,15 @@ static func _test_ranked(t: Node, hub: Hub, arena: Node3D) -> void:
 
 
 static func _test_betting(t: Node, hub: Hub, arena: Node3D) -> void:
-	arena.open_betting()
-	await t.frames(2)
-	t.check(hub.is_panel_open(), "betting: betting window opens a panel")
-	hub.close_panel()
+	var booth: ArenaBooth = arena.booth
 	var card: Array = arena.card()
 	t.check(card.size() == arena.CARD_SIZE, "betting: rolling card of %d fights" % card.size())
 	var cf: Dictionary = card[0]
 	t.check(String(cf["commit"]) == String(cf["seed_str"]).sha256_text() and String(cf["commit"]).length() == 64, "betting: seed committed as sha256 before betting")
+	arena.betting_it.trigger()
+	await t.frames(2)
+	t.check(hub.is_focused() and hub.focus_owner == booth and not hub.is_panel_open(), "booth: walking up focuses on the bookie's counter (no popup)")
+	t.check(String((booth._board["odds0"] as Label3D).text).length() > 0 and String((booth._board["ticker"] as Label3D).text).length() > 20, "booth: odds board shows live odds and the seed ticker")
 
 	HubState.buy_chips(300)
 	var chips0 := HubState.chips
@@ -215,11 +227,23 @@ static func _test_betting(t: Node, hub: Hub, arena: Node3D) -> void:
 	t.check(HubState.chips == chips0, "betting: failed bet costs nothing")
 	var pool_a0 := int(cf["pools"][0])
 	var stake0 := HubState.ledger_total("chips", "bet_stake")
-	t.check(arena.place_bet(0, 0, 100) == "", "betting: place 100 Chips")
-	t.check(HubState.chips == chips0 - 100 and HubState.ledger_total("chips", "bet_stake") == stake0 - 100, "betting: stake taken with reason bet_stake")
-	t.check(int(cf["pools"][0]) == pool_a0 + 100, "betting: stake added to the robot's pool")
-	t.check(arena.place_bet(0, 1, 50) != "", "betting: cannot back both robots")
+	booth.select(2)   # 100-chip
+	(booth.trays[0] as HubClickable).click(MOUSE_BUTTON_LEFT)
+	await t.frames(2)
+	t.check(HubState.chips == chips0 - 100 and HubState.ledger_total("chips", "bet_stake") == stake0 - 100, "booth: clicking a tray stacks 100 Chips (reason bet_stake)")
+	t.check(int(cf["pools"][0]) == pool_a0 + 100 and int(cf["bet"]) == 100, "booth: stake added to the robot's pool")
+	t.check(booth._tray_stacks[0] != null and HubChips.stack_amount(booth._tray_stacks[0]) == 100, "booth: chip stack sits on the tray")
+	booth.select(0)   # 5-chip
+	(booth.trays[0] as HubClickable).click(MOUSE_BUTTON_LEFT)
+	(booth.trays[0] as HubClickable).click(MOUSE_BUTTON_RIGHT)
+	await t.frames(2)
+	t.check(int(cf["bet"]) == 100 and HubState.chips == chips0 - 100 and int(cf["pools"][0]) == pool_a0 + 100, "booth: right-click takes the last chip back")
+	var chips_b := HubState.chips
+	(booth.trays[1] as HubClickable).click(MOUSE_BUTTON_LEFT)
+	t.check(HubState.chips == chips_b and int(cf["bet_side"]) == 0, "booth: cannot back both robots")
 	t.check(arena.place_bet(0, 0, 10, int(cf["index"]) + 1).contains("moved on"), "betting: stale window cannot bet on a different fight")
+	booth._on_wheel(1)
+	t.check(booth.selected == 1, "booth: mouse wheel changes the chip size")
 
 	# own build in the fight: no betting
 	var lo_before := GameState.loadout.duplicate()
@@ -227,30 +251,46 @@ static func _test_betting(t: Node, hub: Hub, arena: Node3D) -> void:
 	t.check(arena.place_bet(1, 0, 10).contains("own build"), "betting: cannot bet on a fight your own build is in")
 	GameState.loadout = lo_before
 
+	# bell: bets lock, ticket printed, fight plays in the ring
 	var pools: Array = (cf["pools"] as Array).duplicate()
 	var idx := int(cf["index"])
 	var payout_led := HubState.ledger_total("chips", "bet_payout")
-	var chips1 := HubState.chips
-	var summary: Dictionary = arena.start_card_fight("quick")
+	booth.bell.click()
 	await t.frames(2)
-	t.check(not summary.is_empty() and hub.is_panel_open(), "betting: quick result shows the outcome")
-	var winner := int((summary["result"] as Dictionary)["winner"])
-	var expect := ArenaBetting.payout(100, 0, pools, winner)
-	t.check(HubState.chips == chips1 + expect and HubState.ledger_total("chips", "bet_payout") == payout_led + expect, "betting: payout %d matches pool math (reason bet_payout)" % expect)
-	t.check(int(arena.card()[0]["index"]) != idx and arena.card().size() == arena.CARD_SIZE, "betting: card rolls to the next fight")
+	t.check(arena.is_live() and bool(cf["live"]), "booth: ringing the bell starts the fight")
+	t.check(booth.ticket != null and is_instance_valid(booth.ticket) and int(booth.ticket_info["bet"]) == 100 and String((booth.ticket.get_meta("label") as Label3D).text).contains("TICKET"), "booth: bookie prints a ticket when bets lock")
+	var chips_l := HubState.chips
+	(booth.trays[0] as HubClickable).click(MOUSE_BUTTON_LEFT)
+	t.check(HubState.chips == chips_l and arena.place_bet(0, 0, 10).contains("locked"), "booth: bets are locked once the fight starts")
+	t.check(hub.focus_owner == booth and arena.playback.camera == null, "betting: the fight does not steal the camera")
+	var chips1 := HubState.chips
+	arena.playback.skip()
+	await t.frames(2)
 	var results: Array = arena.state()["results"]
-	t.check(results.size() > 0 and bool(results[results.size() - 1]["verified"]), "betting: seed revealed and verified after the fight")
-	t.check(arena.place_bet(0, 0, 10) == "" or HubState.chips < 10, "betting: new fight is open for bets")
-	hub.close_panel()
-	# bets lock at fight start
+	var last: Dictionary = results[results.size() - 1]
+	var winner := 0 if int(last["payout"]) > 0 else 1
+	var expect := ArenaBetting.payout(100, 0, pools, winner)
+	t.check(int(last["index"]) == idx and HubState.chips == chips1 + expect and HubState.ledger_total("chips", "bet_payout") == payout_led + expect, "booth: payout %d matches pool math (reason bet_payout)" % expect)
+	t.check(int(booth.ticket_info["paid"]) == expect, "booth: ticket marked paid")
+	t.check(bool(last["verified"]) and booth.last_reveal.contains("MATCHES"), "booth: seed revealed on the board and verified")
+	t.check(int(arena.card()[0]["index"]) != idx and arena.card().size() == arena.CARD_SIZE, "betting: card rolls to the next fight")
+	t.check(not hub.is_panel_open(), "betting: no popup after the fight")
+	hub.end_focus(0.0)
+	await t.frames(2)
+
+	# quick result through the module API still works
+	var cf2: Dictionary = arena.card()[0]
+	arena.place_bet(0, 1, 10)
+	var summary: Dictionary = arena.start_card_fight("quick")
+	t.check(not summary.is_empty() and not hub.is_panel_open() and int(arena.card()[0]["index"]) != int(cf2["index"]), "betting: quick result settles without a popup")
+	# ambient fights do not take the camera
 	arena.start_card_fight("ambient")
 	await t.frames(2)
-	t.check(arena.is_live() and arena.place_bet(0, 1, 10).contains("locked"), "betting: bets lock when the fight starts")
-	t.check(hub.pilot.camera.current and arena.playback.camera == null, "betting: ambient fight does not take the camera")
+	t.check(arena.is_live() and hub.pilot.camera.current and arena.playback.camera == null, "betting: ambient fight does not take the camera")
+	t.check(arena.playback.in_intro() and arena.announcer != null, "venue: robots roll in from the gates")
 	arena.start_card_fight("quick")  # skip to the result
 	await t.frames(2)
 	t.check(not arena.is_live(), "betting: live exhibition can be skipped to the result")
-	hub.close_panel()
 	# Leaving the hub mid-exhibition: on reload the fight is settled, not reopened for bets.
 	var stale: Dictionary = arena.card()[0]
 	var stale_idx := int(stale["index"])
@@ -264,42 +304,62 @@ static func _test_betting(t: Node, hub: Hub, arena: Node3D) -> void:
 
 static func _test_live(t: Node, hub: Hub, arena: Node3D) -> void:
 	arena.submit_ranked(777)
+	arena.rival_roll_in()
 	var pb: ArenaPlayback = arena.watch_ranked_live()
 	await t.frames(20)
-	t.check(pb != null and is_instance_valid(pb) and pb.camera != null and pb.camera.current, "live: arena camera takes over")
-	t.check(not hub.pilot.controls_enabled, "live: pilot controls disabled while watching")
-	t.check(pb.overlay != null and pb.overlay.get_parent() == hub.hud_root, "live: HUD overlay shown")
-	t.check(pb.t > 0.0, "live: playback advances")
-	pb.cycle_camera()
-	pb.cycle_camera()
-	t.check(pb.cam_mode == 2 and pb.camera_name().begins_with("POV"), "live: camera toggles to robot POV")
-	pb.cycle_camera()
-	t.check(pb.camera_name() == "Stands", "live: stands camera")
+	t.check(pb != null and is_instance_valid(pb) and pb.camera == null and hub.is_focused() and hub.focus_owner == arena and arena.watching, "stands: watching live takes a seat in the stands")
+	t.check(not hub.pilot.controls_enabled, "stands: pilot controls disabled while watching")
+	t.check(hub.hud_root.find_child("ArenaOverlay", true, false) == null, "stands: no 2D overlay, the big screen shows the fight")
+	t.check(arena.live_panel.visible and not arena.screen_board.visible, "stands: big screen shows live part-health bars")
+	t.check(pb.intro_t > 0.0 and arena.rival_waiting == null, "stands: robots roll in before the fight")
+	pb.intro_t = pb.intro
+	await t.frames(10)
+	t.check(pb.t > 0.0, "stands: playback advances")
+	arena.cycle_watch_cam()
+	t.check(arena.watch_cam == 1, "stands: C switches to the drone camera")
+	arena.cycle_watch_cam()
+	await t.frames(80)   # the pan to the seat has finished
+	t.check(arena.watch_cam == 2 and arena._cam_name().begins_with("POV"), "stands: robot POV camera")
+	var eye: Vector3 = (pb.camera_target(1) as Array)[0]
+	t.check(hub.focus_cam.global_position.distance_to(eye) < 1.5, "stands: focus camera follows the POV")
+	arena.cycle_watch_cam()
+	arena.cycle_watch_cam()
+	t.check(arena.watch_cam == 0, "stands: back to the stands view")
 	var fights0 := int(HubState.stats.get("arena_fights", 0))
 	pb.skip()
 	await t.frames(3)
-	t.check(hub.pilot.camera.current, "live: skip restores the pilot camera")
-	t.check(hub.is_panel_open(), "live: result panel after the fight")
-	t.check(int(HubState.stats.get("arena_fights", 0)) == fights0 + 1 and arena.pending.is_empty(), "live: fight settled when skipped")
-	t.check(not is_instance_valid(pb) or pb.done, "live: playback finished")
-	t.check(hub.hud_root.find_child("ArenaOverlay", true, false) == null, "live: overlay removed")
-	hub.close_panel()
-	t.check(hub.pilot.controls_enabled, "live: pilot controls back after closing the result")
-
-	# replay booth
-	arena.open_replays()
+	t.check(int(HubState.stats.get("arena_fights", 0)) == fights0 + 1 and arena.pending.is_empty(), "stands: fight settled when skipped")
+	t.check(not is_instance_valid(pb) or pb.done, "stands: playback finished")
+	t.check(arena.watching and hub.focus_owner == arena and not hub.is_panel_open(), "stands: you stay in your seat after the result (no popup)")
+	t.check(arena.terminal.slip != null and is_instance_valid(arena.terminal.slip), "stands: result slip printed at the terminal")
+	hub.end_focus()
+	await t.frames(60)
+	t.check(not arena.watching and hub.pilot.camera.current and hub.pilot.controls_enabled and not hub.is_focused(), "stands: leaving restores the pilot camera and controls")
+	# seat interactable
+	arena.stands_it.trigger()
 	await t.frames(2)
-	t.check(hub.is_panel_open(), "replay: replay booth opens a panel")
+	t.check(arena.watching and hub.focus_owner == arena, "stands: the seat marker takes you to the stands")
+	hub.end_focus(0.0)
+	await t.frames(2)
+
+	# replay shelf
+	var shelf: ArenaReplayShelf = arena.shelf
+	arena.replay_it.trigger()
+	await t.frames(2)
+	t.check(hub.focus_owner == shelf and not hub.is_panel_open(), "replay: walking up focuses on the tape shelf")
 	var h: Array = arena.history()
-	t.check(h.size() >= 1 and h.size() <= arena.HISTORY_MAX, "replay: keeps the last %d fights (%d)" % [arena.HISTORY_MAX, h.size()])
-	var rp: ArenaPlayback = arena.watch_replay(h.size() - 1)
+	t.check(h.size() >= 1 and h.size() <= arena.HISTORY_MAX and shelf.tapes.size() == h.size(), "replay: one tape per stored fight (%d, max %d)" % [h.size(), arena.HISTORY_MAX])
+	(shelf.tapes[0] as HubClickable).click()
 	await t.frames(5)
-	t.check(rp != null and rp.camera != null and rp.camera.current and not hub.is_panel_open(), "replay: re-watch plays in the ring")
+	var rp: ArenaPlayback = arena.playback
+	t.check(arena.is_live() and arena.watching and hub.focus_owner == arena, "replay: clicking a tape plays it in the ring, watched from the stands")
 	var e: Dictionary = h[h.size() - 1]
-	t.check(int(rp.result["winner"]) == int(e["winner"]) and String(rp.result["method"]) == String(e["method"]), "replay: rebuilt fight matches the recorded result")
+	t.check(int(rp.result["winner"]) == int(e["winner"]) and String(rp.result["method"]) == String(e["method"]), "replay: newest tape rebuilds the recorded fight")
 	rp.skip()
 	await t.frames(3)
-	t.check(hub.pilot.camera.current and hub.pilot.controls_enabled and not hub.is_panel_open(), "replay: skip restores the pilot camera")
+	hub.end_focus(0.0)
+	await t.frames(2)
+	t.check(hub.pilot.camera.current and hub.pilot.controls_enabled and not hub.is_panel_open(), "replay: leaving restores the pilot camera")
 	t.check(String(arena.screen_board.text).contains("TOP BUILDS"), "screen: leaderboard on the big screen")
 	t.check((arena.leaderboard() as Array).size() == arena.pool.size() + 1, "screen: leaderboard ranks rivals and you")
 	t.check(arena.crowd.size() >= 30 and arena.crowd.size() <= 60, "venue: %d spectators" % arena.crowd.size())

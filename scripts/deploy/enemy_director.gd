@@ -656,7 +656,11 @@ func spawn_rival(profile_index: int = -1, pos: Vector3 = Vector3.INF) -> RivalRo
 	elif ea != null:
 		r.extract_after = float(ea)
 	var lo_v: Variant = prof.get("loadout", null)
-	r.setup(_profile_loadout(prof), "rival_%d" % rivals_spawned, lo_v is String and lo_v == "junkyard")
+	var nem := NemesisRun.dress_rival(world, r, rng)  # nemesis: persistent roster pilot (name, trait, rank build, stolen parts)
+	if not nem.is_empty():  # nemesis:
+		r.setup(nem["loadout"], "rival_%d" % rivals_spawned, false, nem["instances"])  # nemesis:
+	else:
+		r.setup(_profile_loadout(prof), "rival_%d" % rivals_spawned, lo_v is String and lo_v == "junkyard")
 	r.position = Vector3(pos.x, 0.3, pos.z)
 	r.rotation.y = rng.randf_range(-PI, PI)
 	r.set_meta("zone", MapDB.zone_at(map_id, pos))
@@ -718,7 +722,7 @@ func on_extract_called(point: ExtractPoint, caller: Robot) -> void:
 			var hunters := 0
 			for r in get_tree().get_nodes_in_group("rivals"):
 				var rv := r as RivalRobot
-				if rv and not rv.dead and rv.personality == "hunter" and rv.global_position.distance_to(ppos) < 150.0:
+				if rv and not rv.dead and (rv.personality == "hunter" or rv.camp_extracts) and rv.global_position.distance_to(ppos) < 150.0:  # nemesis: Ambushers camp too
 					rv.ambush(ppos, point.call_seconds + point.open_seconds)
 					hunters += 1
 			var converging := 0

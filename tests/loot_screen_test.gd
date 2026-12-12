@@ -116,6 +116,20 @@ func _test_container(yard: Node3D, player: PlayerRobot) -> void:
 	var n := ls.take_all()
 	check(n == 2 and box.contents.is_empty(), "take all empties the container")
 	check(not box.has_loot(), "an emptied container stops offering loot")
+	# Two stacks of the same thing both come out with take all
+	box.keep_leftovers([{"kind": "item", "id": "brass_fittings", "amount": 1}, {"kind": "item", "id": "brass_fittings", "amount": 2}])
+	ls.refresh()
+	ls.take_all()
+	check(box.contents.is_empty() and int(LootVault.run_items.get("brass_fittings", 0)) == 3, "take all gets both same-item stacks")
+	# A put-back item is flagged so taking it again isn't a new find
+	var bf := ""
+	for e in player.cargo_entries():
+		if String(e["id"]) == "brass_fittings":
+			bf = String(e["key"])
+	ls.put_back(bf)
+	check(box.contents.size() == 1 and bool(box.contents[0].get("returned", false)), "put-back items are marked as returned")
+	ls.refresh()
+	ls.take_all()
 	# Bag full: things stay behind
 	box.keep_leftovers([{"kind": "part", "instance": Loot.make_instance("kiln_hull", rng)}])
 	var k := 0
@@ -161,5 +175,14 @@ func _test_wreck(_yard: Node3D, player: PlayerRobot) -> void:
 	await _frames(2)
 	check(enemy.salvage.size() == salvage0 - 1 and player.cargo_parts.has(String(first["id"])), "after the timer the part is in the bag")
 	check(ls.put_back(String(player.cargo_entries()[0]["key"])) != "", "you can't stash things in a wreck")
+	# Full bag stops the strip queue instead of hanging
+	var k := 0
+	while player.cargo_bag().fits(Vector2i(1, 1)) and k < 60:
+		player.add_cargo("scrap_rifle") if player.cargo_bag().fits(InvItems.part_size("scrap_rifle")) else LootVault.run_add_item("golden_gear", 5)
+		k += 1
+	ls.refresh()
+	ls.take_all()
+	await _frames(3)
+	check(ls.strip_job.is_empty() and ls._strip_queue.is_empty(), "a full bag ends the strip queue")
 	ls.close()
 	ls.queue_free()

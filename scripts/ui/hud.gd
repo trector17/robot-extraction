@@ -366,10 +366,16 @@ func close_loot() -> void:
 	var s := loot_screen
 	loot_screen = null
 	s.queue_free()
-	if player != null and not player.dead and not _run_over():
+	if DisplayServer.get_name() != "headless":
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	# Closing with E: keep the robot's hands off Interact until E is
+	# released, or the same press would open the window again at once.
+	while is_inside_tree() and Input.is_action_pressed("interact"):
+		await get_tree().process_frame
+	if is_inside_tree():
+		await get_tree().physics_frame
+	if loot_screen == null and inventory_screen == null and player != null and is_instance_valid(player) and not player.dead and not _run_over():
 		player.controls_enabled = true
-		if DisplayServer.get_name() != "headless":
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
 func close_inventory() -> void:

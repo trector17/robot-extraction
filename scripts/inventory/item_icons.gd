@@ -113,6 +113,8 @@ func _render(job: Dictionary) -> void:
 	var img := vp.get_texture().get_image()
 	if img != null and not img.is_empty():
 		_cache[String(job["key"])] = ImageTexture.create_from_image(img)
+	else:
+		_queued.erase(String(job["key"]))  # retry on the next request
 	vp.queue_free()
 	_busy -= 1
 	icon_ready.emit(String(job["key"]))

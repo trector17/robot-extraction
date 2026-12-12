@@ -146,18 +146,18 @@ func _grid_panel(parent: Control, side: String) -> Control:
 		head.add_child(take_all_btn)
 	else:
 		bag_title = t
-	var area := Control.new()
+	var area := ScrollContainer.new()
 	area.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	area.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	area.clip_contents = true
+	area.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	v.add_child(area)
 	var g := GridView.new()
-	g.min_cell = 72
+	g.min_cell = 52
 	g.max_cell = 136
 	g.cell_px = 100
 	area.add_child(g)
 	area.resized.connect(func() -> void:
-		g.fit_into(area.size - Vector2(2, 2))
+		g.fit_into(area.size - Vector2(14, 2))
 		_center(g, area))
 	g.cell_clicked.connect(_on_clicked.bind(side))
 	g.cell_right_clicked.connect(_on_right_clicked.bind(side))
@@ -173,9 +173,9 @@ func _grid_panel(parent: Control, side: String) -> Control:
 	return g
 
 
+## Big grids shrink to min_cell, then the area scrolls.
 func _center(g: Control, area: Control) -> void:
-	g.size = g.custom_minimum_size
-	g.position = Vector2(maxf(0.0, (area.size.x - g.size.x) * 0.5), 0)
+	g.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 
 
 func grid_of(side: String) -> Control:
@@ -212,7 +212,6 @@ func source_entries() -> Array:
 	var out: Array = []
 	if not source_valid():
 		return out
-	var seen := {}
 	var list: Array = (source as Robot).salvage if is_wreck else (source as LootContainer).contents
 	for i in list.size():
 		var d: Dictionary = list[i]
@@ -236,13 +235,33 @@ func source_entries() -> Array:
 					e = {"kind": "attachment", "id": aid, "size": InvItems.attachment_size(aid), "ref": ainst, "base": String(ainst.get("uid", "la:" + aid))}
 				_:
 					continue
-		var base := String(e["base"])
-		var n := int(seen.get(base, 0))
-		seen[base] = n + 1
-		e["key"] = base if n == 0 else "%s#%d" % [base, n]
+		if not d.has("_lk"):
+			d["_lk"] = _new_lk()
+		e["key"] = String(d["_lk"])
 		e["src"] = d
 		out.append(e)
 	return out
+
+
+static var _lk_counter: int = 0
+
+
+## Stable key for a loot entry; stored on the drop / salvage dict itself so it
+## survives LootContainer.keep_leftovers() copies and earlier removals.
+static func _new_lk() -> String:
+	_lk_counter += 1
+	return "lk%d_%d" % [Time.get_ticks_usec() % 100000, _lk_counter]
+
+
+## The live dict for a loot key in the source right now (or {}).
+func _find_src(key: String) -> Dictionary:
+	if not source_valid():
+		return {}
+	var list: Array = (source as Robot).salvage if is_wreck else (source as LootContainer).contents
+	for d in list:
+		if String((d as Dictionary).get("_lk", "")) == key:
+			return d
+	return {}
 
 
 func _loot_layout() -> Dictionary:
@@ -286,7 +305,7 @@ func refresh() -> void:
 	for g in [loot_grid, bag_grid]:
 		var area := (g as Control).get_parent() as Control
 		if area.size.x > 0:
-			g.fit_into(area.size - Vector2(2, 2))
+			g.fit_into(area.size - Vector2(14, 2))
 			_center(g, area)
 	title_label.text = source_name().to_upper()
 	bag_title.text = "CARGO BAG  %d x %d" % [_bag.width, _bag.height]
@@ -443,8 +462,10 @@ func take(key: String, cell: Vector2i = Vector2i(-1, -1), rot: bool = false) -> 
 		return "It doesn't fit there."
 	if is_wreck:
 		return _start_strip(e, cell, rot)
-	var src: Dictionary = e["src"]
 	var contents: Array = (source as LootContainer).contents
+	var src := _find_src(key)
+	if src.is_empty():
+		return "That's gone."
 	var new_key := ""
 	match String(e["kind"]):
 		"part":
@@ -470,7 +491,10 @@ func take(key: String, cell: Vector2i = Vector2i(-1, -1), rot: bool = false) -> 
 			var before3 := _bag_keys()
 			LootVault.run_add_item(iid, fit)
 			player._log("+ %s x%d [%s]" % [Loot.item_name(iid), fit, Loot.tier_name(int(Loot.item_info(iid).get("tier", 1)))])
-			player.get_tree().call_group("yard", "on_item_found", iid)
+			# Only the first time an item leaves the world (a treasure map put
+			# back and taken again must not map another dig site).
+			if not bool(src.get("returned", false)):
+				player.get_tree().call_group("yard", "on_item_found", iid)
 			new_key = _new_key(before3)
 			if fit >= n:
 				contents.erase(src)
@@ -507,11 +531,9 @@ func put_back(key: String, cell: Vector2i = Vector2i(-1, -1), rot: bool = false)
 			player.cargo_parts.remove_at(i)
 			player.cargo_instances.remove_at(i)
 			d = {"kind": "part", "instance": inst}
-			new_base = String(inst["uid"])
 		"attachment":
 			player.cargo_attachments.erase(e["ref"])
 			d = {"kind": "attachment", "instance": e["ref"]}
-			new_base = String((e["ref"] as Dictionary).get("uid", ""))
 		"item":
 			var iid := String(e["id"])
 			var n := int(e.get("count", 1))
@@ -520,16 +542,19 @@ func put_back(key: String, cell: Vector2i = Vector2i(-1, -1), rot: bool = false)
 				LootVault.run_items[iid] = left
 			else:
 				LootVault.run_items.erase(iid)
-			# Merge with a stack of the same thing already in here.
+			# Merge with a stack you already put back; never with original loot
+			# (taking a returned item again doesn't count as a new find).
 			for o in contents:
-				if String(o.get("kind", "")) == "item" and String(o.get("id", "")) == iid:
+				if String(o.get("kind", "")) == "item" and String(o.get("id", "")) == iid and bool(o.get("returned", false)):
 					o["amount"] = int(o.get("amount", 1)) + n
 					d = o
 					break
 			if d.is_empty():
-				d = {"kind": "item", "id": iid, "amount": n}
-			new_base = "li:" + iid
+				d = {"kind": "item", "id": iid, "amount": n, "returned": true}
 	player.cargo_layout.erase(key)
+	if not d.has("_lk"):
+		d["_lk"] = _new_lk()
+	new_base = String(d["_lk"])
 	if not contents.has(d):
 		contents.append(d)
 	c.keep_leftovers(contents)
@@ -551,8 +576,8 @@ func take_all() -> int:
 	if is_wreck:
 		for e in entries:
 			if strip_job.is_empty() or String(strip_job["key"]) != String(e["key"]):
-				if not _strip_queue.has(String(e["key"])):
-					_strip_queue.append(String(e["key"]))
+				if not _queued(String(e["key"])):
+					_strip_queue.append({"key": String(e["key"]), "cell": Vector2i(-1, -1), "rot": false})
 		_next_strip()
 		refresh()
 		return _strip_queue.size()
@@ -589,8 +614,8 @@ func strip_time() -> float:
 
 func _start_strip(e: Dictionary, cell: Vector2i, rot: bool) -> String:
 	if not strip_job.is_empty():
-		if not _strip_queue.has(String(e["key"])) and String(strip_job["key"]) != String(e["key"]):
-			_strip_queue.append(String(e["key"]))
+		if not _queued(String(e["key"])) and String(strip_job["key"]) != String(e["key"]):
+			_strip_queue.append({"key": String(e["key"]), "cell": cell, "rot": rot})
 		return ""
 	strip_job = {"key": String(e["key"]), "entry": e, "t": 0.0, "need": strip_time(), "cell": cell, "rot": rot}
 	_msg("Stripping %s..." % PartDB.part_name(String(e["id"])))
@@ -598,9 +623,14 @@ func _start_strip(e: Dictionary, cell: Vector2i, rot: bool) -> String:
 	return ""
 
 
+func _queued(key: String) -> bool:
+	return _strip_queue.any(func(q: Dictionary) -> bool: return String(q["key"]) == key)
+
+
 func _next_strip() -> void:
 	while strip_job.is_empty() and not _strip_queue.is_empty():
-		var k := String(_strip_queue.pop_front())
+		var q: Dictionary = _strip_queue.pop_front()
+		var k := String(q["key"])
 		var e := entry_of("loot", k)
 		if e.is_empty():
 			_loot_entries = source_entries()
@@ -611,7 +641,10 @@ func _next_strip() -> void:
 			_msg("No room in the bag for %s." % PartDB.part_name(String(e["id"])), false)
 			_strip_queue.clear()
 			return
-		_start_strip(e, Vector2i(-1, -1), false)
+		var qc: Vector2i = q["cell"]
+		if qc != Vector2i(-1, -1) and not player.cargo_bag().can_place(e["size"], qc.x, qc.y, bool(q["rot"])):
+			qc = Vector2i(-1, -1)
+		_start_strip(e, qc, bool(q["rot"]))
 
 
 func _sync_progress() -> void:
@@ -626,7 +659,7 @@ func _finish_strip() -> void:
 	strip_job = {}
 	var e: Dictionary = job["entry"]
 	var wreck := source as Robot
-	var src: Dictionary = e["src"]
+	var src := _find_src(String(job["key"]))
 	var i := wreck.salvage.find(src)
 	if i < 0:
 		_next_strip()
@@ -638,7 +671,8 @@ func _finish_strip() -> void:
 	if cell != Vector2i(-1, -1) and not bag.can_place(size, cell.x, cell.y, bool(job["rot"])):
 		cell = Vector2i(-1, -1)
 	if not bag.fits(size):
-		_msg("No room in the bag for %s." % PartDB.part_name(String(e["id"])), false)
+		_msg("No room in the bag for %s. Stopped stripping." % PartDB.part_name(String(e["id"])), false)
+		_strip_queue.clear()
 		refresh()
 		return
 	wreck.salvage.remove_at(i)

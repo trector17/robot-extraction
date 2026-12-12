@@ -94,8 +94,23 @@ func in_grid(cell: Vector2i) -> bool:
 	return bag != null and cell.x >= 0 and cell.y >= 0 and cell.x < bag.width and cell.y < bag.height
 
 
+## True if a global (canvas) point is on screen within the grid's clipping
+## ancestor (ScrollContainer), so hidden rows can't be hovered or hit.
+func visible_at_global(gpos: Vector2) -> bool:
+	var p := get_parent()
+	while p != null:
+		if p is Control and ((p as Control).clip_contents or p is ScrollContainer):
+			var pc := p as Control
+			var r := Rect2(Vector2.ZERO, pc.size)
+			return r.has_point(pc.get_global_transform_with_canvas().affine_inverse() * gpos)
+		p = p.get_parent()
+	return true
+
+
 ## Grid cell under a global (canvas) position, or (-1, -1).
 func cell_at_global(gpos: Vector2) -> Vector2i:
+	if not visible_at_global(gpos):
+		return Vector2i(-1, -1)
 	var local := get_global_transform_with_canvas().affine_inverse() * gpos
 	var c := cell_at(local)
 	return c if in_grid(c) else Vector2i(-1, -1)
@@ -130,7 +145,8 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		var local := get_local_mouse_position()
 		var c := cell_at(local)
-		_set_hover(c if Rect2(Vector2.ZERO, size).has_point(local) and in_grid(c) else Vector2i(-1, -1))
+		var vis := visible_at_global(get_global_transform_with_canvas() * local)
+		_set_hover(c if vis and Rect2(Vector2.ZERO, size).has_point(local) and in_grid(c) else Vector2i(-1, -1))
 	elif event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_LEFT and _pressed:
 		_pressed = false
 		released.emit(event.global_position)

@@ -32,6 +32,8 @@ static func quality() -> String:
 	return _quality
 
 
+## Takes effect for environments and materials built after the call
+## (the next scene load); scenes already on screen keep their settings.
 static func set_quality(q: String, save: bool = true) -> void:
 	if not q in QUALITIES:
 		return

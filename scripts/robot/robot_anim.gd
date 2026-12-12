@@ -51,10 +51,14 @@ func _process(delta: float) -> void:
 		return
 	var abs_speed := absf(_speed)
 	for w in wheels:
+		if not is_instance_valid(w["node"]):
+			continue
 		(w["node"] as Node3D).rotate_x(-_speed * delta / maxf(0.05, float(w["radius"])))
 	var stride := clampf(abs_speed / 5.0, 0.0, 1.0)
 	_gait += delta * (1.5 + abs_speed * 1.1) * (1.0 if _speed >= 0.0 else -1.0)
 	for h in hips:
+		if not is_instance_valid(h["hip"]):
+			continue
 		var ph: float = _gait + float(h["phase"])
 		var hip: Node3D = h["hip"]
 		match String(h["kind"]):
@@ -76,6 +80,9 @@ func _process(delta: float) -> void:
 	for sp in spinners:
 		(sp["node"] as Node3D).rotate_object_local(sp["axis"], float(sp["speed"]) * delta)
 	for p in pulses:
+		if not is_instance_valid(p):
+			continue
 		var m := (p as MeshInstance3D).material_override as StandardMaterial3D
 		if m and m.emission_enabled:
-			m.emission_energy_multiplier = 2.6 + sin(_t * 3.0) * 0.6
+			var dim := float((p as Node).get_meta("dim", 0.0))   # set by RobotBuilder.tint_pivot
+			m.emission_energy_multiplier = (2.6 + sin(_t * 3.0) * 0.6) * (1.0 - dim)

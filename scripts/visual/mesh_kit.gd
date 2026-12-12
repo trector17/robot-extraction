@@ -62,7 +62,7 @@ static func wedge(size: Vector3, taper: float = 0.5) -> ArrayMesh:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_quad(st, p[0], p[1], p[2], p[3], Vector3.DOWN)
 	_quad(st, p[4], p[5], p[6], p[7], Vector3.UP)
-	_quad(st, p[0], p[1], p[5], p[4], (p[4] - p[0]).cross(Vector3.RIGHT).normalized() * -1.0)
+	_quad(st, p[0], p[1], p[5], p[4], (p[4] - p[0]).cross(Vector3.RIGHT).normalized())
 	_quad(st, p[3], p[2], p[6], p[7], Vector3.BACK)
 	_quad(st, p[0], p[3], p[7], p[4], Vector3.LEFT)
 	_quad(st, p[1], p[2], p[6], p[5], Vector3.RIGHT)

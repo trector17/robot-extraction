@@ -186,8 +186,11 @@ static func tint_pivot(pv: Node, darken: float) -> void:
 			if m:
 				var base: Color = child.get_meta("base_color")
 				m.albedo_color = base.darkened(darken)
+				child.set_meta("dim", darken)
 				if m.emission_enabled:
-					m.emission_energy_multiplier = 2.0 * (1.0 - darken)
+					if not child.has_meta("base_energy"):
+						child.set_meta("base_energy", m.emission_energy_multiplier)
+					m.emission_energy_multiplier = float(child.get_meta("base_energy")) * (1.0 - darken)
 		if child.get_child_count() > 0:
 			tint_pivot(child, darken)
 
@@ -329,8 +332,8 @@ static func _build_chassis(pv: Node3D, p: Dictionary, cs: Vector3, col: Color, e
 	add_plate(pv, Vector3(w * 0.78, 0.1, d * 0.76), Vector3(0, h * 0.45, 0.02), mid, "secondary")
 	# Panel seams on the flanks and a belly light strip.
 	for sx in [-1.0, 1.0]:
-		add_glow(pv, Vector3(0.02, h * 0.5, 0.03), Vector3(sx * w * 0.432, h * 0.06, -d * 0.12), DARK, 0.0).set_meta("paint_role", "trim")
-		add_glow(pv, Vector3(0.02, 0.03, d * 0.6), Vector3(sx * w * 0.432, h * 0.2, 0.0), DARK, 0.0).set_meta("paint_role", "trim")
+		add_plate(pv, Vector3(0.02, h * 0.5, 0.03), Vector3(sx * w * 0.432, h * 0.06, -d * 0.12), DARK, "trim", Vector3.ZERO, 0.0)
+		add_plate(pv, Vector3(0.02, 0.03, d * 0.6), Vector3(sx * w * 0.432, h * 0.2, 0.0), DARK, "trim", Vector3.ZERO, 0.0)
 	# Shoulder pauldrons over the arm mounts (junk frames lose one).
 	for sx in [-1.0, 1.0]:
 		if junk and sx > 0.0:
@@ -449,8 +452,8 @@ static func _build_core(pv: Node3D, tier: int, col: Color, gc: Color, anim: Robo
 	var ring := add_torus(pv, 0.25, 0.3, Vector3(0, 0, 0.1), Vector3(PI / 2, 0, 0), DARK)
 	if tier >= 3:
 		var r2 := add_torus(pv, 0.3, 0.33, Vector3(0, 0, 0.1), Vector3(PI / 2, 0, 0), gc, true)
-		anim.spinners.append({"node": r2, "axis": Vector3(0, 0, 1), "speed": 1.6})
-	anim.spinners.append({"node": ring, "axis": Vector3(0, 0, 1), "speed": -0.6})
+		anim.spinners.append({"node": r2, "axis": Vector3.UP, "speed": 1.6})
+	anim.spinners.append({"node": ring, "axis": Vector3.UP, "speed": -0.6})
 	anim.pulses.append(sphere)
 
 
@@ -501,8 +504,8 @@ static func _build_biped(pv: Node3D, cs: Vector3, leg_h: float, col: Color, tier
 		add_plate(knee, Vector3(0.24, lower * 0.95, 0.26), ankle * 0.5, col.darkened(0.15), "secondary", Vector3(atan2(0.14, lower), 0, 0))
 		add_rod(knee, 0.035, lower * 0.8, ankle * 0.5 + Vector3(0, 0, 0.16), Vector3(atan2(0.14, lower), 0, 0), STEEL)
 		var foot := _joint(knee, "foot", ankle)
-		add_plate(foot, Vector3(0.38, 0.12, 0.6), Vector3(0, -0.04, -0.08), col.darkened(0.3), "secondary")
-		add_plate(foot, Vector3(0.4, 0.05, 0.16), Vector3(0, -0.07, -0.36), DARK, "trim")
+		add_plate(foot, Vector3(0.38, 0.12, 0.6), Vector3(0, 0.01, -0.08), col.darkened(0.3), "secondary")
+		add_plate(foot, Vector3(0.4, 0.05, 0.16), Vector3(0, -0.025, -0.36), DARK, "trim")
 		if tier >= 3:
 			add_glow(knee, Vector3(0.12, 0.03, 0.02), Vector3(0, 0.03, -0.205), GLOW_HOVER, 2.5)
 		anim.hips.append({"hip": hip, "knee": knee, "foot": foot, "phase": PI * i, "kind": "biped"})
@@ -582,7 +585,7 @@ static func _build_locomotion(pv: Node3D, leg_type: String, csize: Vector3, leg_
 					var hip_p := Vector3(sx * csize.x * 0.42, leg_h - 0.12, sz * csize.z * 0.4)
 					var hip := _joint(pv, "hip", hip_p)
 					var knee := Vector3(sx * 0.3, -leg_h * 0.45, sz * 0.15)
-					var foot := Vector3(sx * 0.2 - sx * 0.22 * 0.0, 0.12 - (leg_h - 0.12), sz * 0.0) + Vector3(sx * -0.02, 0, sz * csize.z * 0.08)
+					var foot := Vector3(sx * 0.18, 0.12 - (leg_h - 0.12), sz * csize.z * 0.08)
 					add_rod(hip, 0.15, 0.3, Vector3.ZERO, Vector3(0, 0, PI / 2), DARK)
 					add_strut(hip, Vector3.ZERO, knee, 0.27, col).set_meta("paint_role", "primary")
 					add_strut(hip, knee, foot, 0.2, col.darkened(0.2))

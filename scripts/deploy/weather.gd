@@ -497,6 +497,7 @@ func _build() -> void:
 		return
 	_built = true
 	env = Environment.new()
+	PostFX.apply(env, "outdoor")
 	var sky := Sky.new()
 	sky_mat = ProceduralSkyMaterial.new()
 	sky_mat.sky_cover = _cloud_texture()
@@ -517,7 +518,6 @@ func _build() -> void:
 	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 1.05
-	PostFX.apply(env, "outdoor")
 	world_env = WorldEnvironment.new()
 	world_env.name = "WorldEnvironment"
 	world_env.environment = env

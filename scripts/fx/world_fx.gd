@@ -45,6 +45,7 @@ static func _glow_mat(c: Color) -> StandardMaterial3D:
 	m.emission_enabled = true
 	m.emission = c
 	m.emission_energy_multiplier = 3.0
+	m.albedo_texture = VfxKit.soft_dot()
 	return m
 
 
@@ -52,7 +53,7 @@ static func _ensure_resources() -> void:
 	if _spark_mesh != null:
 		return
 	var q := QuadMesh.new()
-	q.size = Vector2(0.07, 0.07)
+	q.size = Vector2(0.11, 0.11)
 	_spark_mesh = q
 	var sq := QuadMesh.new()
 	sq.size = Vector2(0.9, 0.9)
@@ -63,6 +64,7 @@ static func _ensure_resources() -> void:
 	_smoke_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_smoke_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	_smoke_mat.albedo_color = Color(1, 1, 1, 1)
+	_smoke_mat.albedo_texture = VfxKit.smoke_puff()
 	var ring := TorusMesh.new()
 	ring.inner_radius = 0.9
 	ring.outer_radius = 1.0
@@ -110,6 +112,10 @@ static func sparks(parent: Node, pos: Vector3, normal_hint: Vector3, dmg_type: S
 	p.global_position = pos
 	p.emitting = true
 	_free_after(p, SPARK_LIFETIME + 0.2)
+	# Impact glow pop, plus a dust/smoke puff for physical hits.
+	VfxKit.flash_quad(parent, pos + p.direction * 0.05, c, 0.7 * scale, 0.09)
+	if dmg_type in ["kinetic", "cutting"]:
+		VfxKit.puffs(parent, pos, int(3 * scale) + 1, 0.7, VfxKit.dust_ramp(Color(0.55, 0.5, 0.44)), 1.4, 0.5 * scale, 0.5)
 	return p
 
 
@@ -119,6 +125,8 @@ static func part_burst(parent: Node, pos: Vector3, c: Color) -> void:
 	if s:
 		s.amount = BURST_COUNT
 		s.color_ramp = _fade_ramp(c.lerp(Color(1, 0.6, 0.2), 0.5))
+	VfxKit.debris(parent, pos, 7, c.darkened(0.3), 6.0)
+	VfxKit.puffs(parent, pos, 5, 0.6, VfxKit.fire_ramp(), 2.0, 0.8, 1.0)
 
 
 ## Continuous dark smoke attached to `host` (follows it) at a local offset.
@@ -207,11 +215,17 @@ static func explosion(parent: Node, pos: Vector3, wreck: Node3D) -> void:
 		fire.amount = 60
 		fire.spread = 180.0
 		fire.lifetime = 0.6
+	# Fireball, smoke column, flying debris, white-hot flash, scorch mark.
+	VfxKit.flash_quad(root, pos, Color(1.0, 0.8, 0.5), 5.0, 0.28)
+	VfxKit.puffs(root, pos, 18, 1.0, VfxKit.fire_ramp(), 4.5, 1.8, 1.5)
+	VfxKit.puffs(root, pos + Vector3(0, 0.4, 0), 12, 2.6, VfxKit.smoke_ramp(0.12, 0.75), 3.0, 2.3, 1.6)
+	VfxKit.debris(root, pos, 16, Color(0.2, 0.19, 0.18), 10.0)
+	VfxKit.scorch_mark(parent, pos, 2.4)
 	var tw := root.create_tween().set_parallel(true)
 	tw.tween_property(ring, "scale", Vector3.ONE * SHOCKWAVE_RADIUS, SHOCKWAVE_TIME).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 	tw.tween_property(rm, "albedo_color:a", 0.0, SHOCKWAVE_TIME)
 	tw.tween_property(light, "light_energy", 0.0, 0.5).set_ease(Tween.EASE_IN)
-	_free_after(root, 1.0)
+	_free_after(root, 3.0)
 	if wreck:
 		smoke_trail(wreck, Vector3(0, 1.0, 0), WRECK_SMOKE_TIME, 1.6)
 

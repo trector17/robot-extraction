@@ -226,6 +226,22 @@ func _fx_scene() -> void:
 			"player" if i == 0 else "enemy")
 		targets.append(info)
 	_camera(Vector3(0, 3, 9), Vector3(0, 1.4, 0))
-	var fx_script: Variant = load("res://scripts/fx/vfx.gd") if ResourceLoader.exists("res://scripts/fx/vfx.gd") else null
-	if fx_script:
-		fx_script.showcase(self)
+	# Slow time so the software renderer catches effects mid-flight.
+	Engine.time_scale = float(_arg("timescale", "0.08"))
+	var muzzles: Dictionary = targets[0]["muzzles"]
+	var CombatFx: Variant = load("res://scripts/combat/combat_fx.gd")
+	for slot in muzzles:
+		CombatFx.muzzle_flash(muzzles[slot], "kinetic")
+	var m2: Dictionary = targets[1]["muzzles"]
+	for slot in m2:
+		CombatFx.muzzle_flash(m2[slot], "energy")
+	WorldFx.sparks(self, Vector3(2.6, 1.6, 0.3), Vector3(-1, 0.3, 0), "kinetic", 1.6)
+	WorldFx.sparks(self, Vector3(-2.4, 1.4, 0.2), Vector3(1, 0.3, 0), "energy", 1.2)
+	WorldFx.explosion(self, Vector3(0.5, 1.0, -5.0), null)
+	WorldFx.part_burst(self, Vector3(-3.0, 2.2, -2.0), Color(0.6, 0.6, 0.65))
+	# The software renderer is too slow to catch a 0.07 s flash, so hold
+	# long-lived copies of the muzzle flashes in frame for the screenshot.
+	for slot in muzzles:
+		CombatFx._flash_mesh(muzzles[slot], Color(1, 0.8, 0.35), "kinetic", 30.0)
+	for slot in m2:
+		CombatFx._flash_mesh(m2[slot], CombatFx.color_for("energy"), "energy", 30.0)

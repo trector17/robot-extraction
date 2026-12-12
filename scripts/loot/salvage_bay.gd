@@ -382,7 +382,8 @@ func _refresh_tools() -> void:
 		var h := _row(tools_box, col.darkened(0.55))
 		var left := VBoxContainer.new()
 		left.add_child(_label(Loot.item_name(String(id)), 17, col))
-		left.add_child(_label("%s  %d charges per tool." % [String(info.get("desc", "")), int(t.get("charges", 1))], 13, DIM))
+		var nc := int(t.get("charges", 1))
+		left.add_child(_label("%s  %d charge%s per tool." % [String(info.get("desc", "")), nc, "" if nc == 1 else "s"], 13, DIM))
 		h.add_child(_expand(left, 320))
 		var copies := (LootVault.tools.get(id, []) as Array).size()
 		var owned_txt := "Owned: %d (%d charges)" % [copies, LootVault.tool_charges(String(id))] if copies > 0 else "Not owned"

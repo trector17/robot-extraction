@@ -168,22 +168,10 @@ static func crate_tier_max() -> int:
 	return m
 
 
-## Part tier whose colour a crate tier borrows: 1 green Standard, 2 blue
-## Refined, 4 orange Legendary, 5 red Mystic. Tier 3 (Cipher) is purple,
-## which no part tier has, so it carries its own "glow" in the data.
-const CRATE_TIER_COLOR := {1: 2, 2: 3, 3: 3, 4: 4, 5: 5}
-const CRATE_PURPLE := Color(0.72, 0.36, 1.0)
-
-
-## Rarity colour of a crate tier (rim, beacon, UI text). A crate entry's
-## "glow" [r, g, b] wins; otherwise it borrows a part tier colour.
+## Rarity colour of a crate tier (rim, beacon, UI text): 1 green, 2 blue,
+## 3 purple, 4 orange, 5 red. One source: LockedCrate.crate_color.
 static func crate_color(tier: int) -> Color:
-	var g: Array = crate_info(tier).get("glow", [])
-	if g.size() >= 3:
-		return Color(float(g[0]), float(g[1]), float(g[2]))
-	if tier == 3:
-		return CRATE_PURPLE
-	return tier_color(int(CRATE_TIER_COLOR.get(clampi(tier, 1, 5), 2)))
+	return LockedCrate.crate_color(tier)
 
 
 static func crate_name(tier: int) -> String:
@@ -420,7 +408,8 @@ static func _apply_entry(out: Array, e: Dictionary, rng: RandomNumberGenerator, 
 			if Attachments.exists(aid):
 				out.append({"kind": "attachment", "instance": Attachments.make(aid)})
 		"crate":
-			out.append({"kind": "crate", "tier": clampi(mini(int(e.get("tier", 1)), maxi(cap - 1, 1)), 1, crate_tier_max())})
+			# A crate never outranks the zone's tier cap: Null (5) needs a cap-5 roll.
+			out.append({"kind": "crate", "tier": clampi(mini(int(e.get("tier", 1)), maxi(cap, 1)), 1, crate_tier_max())})
 		"table":
 			_roll_into(out, String(e.get("id", "")), rng, cap, depth + 1, false)
 		_:

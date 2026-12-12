@@ -177,5 +177,17 @@ func _crate_ladder() -> void:
 			if String(d["kind"]) == "crate":
 				tiers[int(d["tier"])] = true
 	check(tiers.has(4) and not tiers.has(5), "the Crucible Matron drops an Encrypted crate %s" % [tiers.keys()])
+	var sanctum := {}
+	for i in 200:
+		for d in Loot.roll("room_chest_t5", rng, "", "", 5):
+			if String(d["kind"]) == "crate":
+				sanctum[int(d["tier"])] = true
+	check(sanctum.has(5), "an Ember Sanctum chest can hold a Null crate %s" % [sanctum.keys()])
+	var low := {}
+	for i in 200:
+		for d in Loot.roll("room_chest_t5", rng, "", "", 2):
+			if String(d["kind"]) == "crate":
+				low[int(d["tier"])] = true
+	check(not low.is_empty() and low.keys().max() <= 2, "a cap-2 roll never yields a crate above tier 2 %s" % [low.keys()])
 	var red: Dictionary = MapDB.zone("smelter_row", "red").get("crate_tiers", {})
 	check(red.has("4") and red.has("5"), "Smelter Row's Red Yard can hold Encrypted and Null crates %s" % [red])

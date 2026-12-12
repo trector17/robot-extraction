@@ -329,10 +329,22 @@ static func _test_ambient(t: Node, hub: Hub, m: Node3D) -> void:
 		if wk.carry != "":
 			carriers += 1
 	t.check(carriers >= 3, "some walkers carry ramen bowls or chip cups (%d)" % carriers)
-	# Bumping into someone: they step aside and say so.
-	var lines0 := amb.lines_said
-	crowd.bumped.emit(crowd.walkers[3].node)
-	t.check(amb.lines_said > lines0, "walking into someone gets a reaction")
+	# Bumping into someone: they step aside and say so. Ambient chatter runs
+	# while the test waits, so a given walker may have just spoken and be on
+	# its speech cooldown (the bump is then ignored by design). Bump a walker
+	# that is free to speak, then check the cooldown with a second bump.
+	var bumpee: Node3D = null
+	for wk in crowd.walkers:
+		if amb._can_speak(wk.node):
+			bumpee = wk.node
+			break
+	t.check(bumpee != null, "some walker is free to react to a bump")
+	if bumpee:
+		var lines0 := amb.lines_said
+		crowd.bumped.emit(bumpee)
+		t.check(amb.lines_said == lines0 + 1, "walking into someone gets a reaction")
+		crowd.bumped.emit(bumpee)
+		t.check(amb.lines_said == lines0 + 1, "bumping the same walker again right away stays quiet")
 	# Scrap pigeons scatter when you run through them.
 	t.check(amb.birds.size() >= 12, "ground drones (scrap pigeons) exist (%d)" % amb.birds.size())
 	amb.scatter(PlazaAmbient.FLOCK_HOMES[0])

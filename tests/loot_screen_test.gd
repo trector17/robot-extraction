@@ -62,6 +62,23 @@ func _test_models() -> void:
 			bad.append(id)
 	check(bad.is_empty(), "every item and mod has a detailed model (%s)" % [bad])
 	check(ItemIcons.icon("item", "golden_gear", Vector2i.ONE) == null, "headless runs never render icons")
+	# Mystic glow trim: damage dimming then repair restores every glow
+	# (shared materials used to compound the dimming mesh by mesh).
+	var pv := RobotBuilder.build_part_preview(root, "scout_wheels", 1.0, "player", 5)
+	var glows: Array = []
+	for m in pv.find_children("*", "MeshInstance3D", true, false):
+		var gm := (m as MeshInstance3D).material_override as StandardMaterial3D
+		if m.has_meta("tier_style") and gm != null and gm.emission_enabled:
+			glows.append([m, gm.emission_energy_multiplier])
+	RobotBuilder.tint_pivot(pv, 0.5)
+	RobotBuilder.tint_pivot(pv, 0.5)
+	RobotBuilder.tint_pivot(pv, 0.0)
+	var off := 0
+	for g in glows:
+		var mat := (g[0] as MeshInstance3D).material_override as StandardMaterial3D
+		if absf(mat.emission_energy_multiplier - float(g[1])) > 0.001:
+			off += 1
+	check(glows.size() > 3 and off == 0, "mystic glow trim recovers fully after damage dimming (%d of %d off)" % [off, glows.size()])
 	root.queue_free()
 
 
@@ -130,6 +147,17 @@ func _test_container(yard: Node3D, player: PlayerRobot) -> void:
 	check(box.contents.size() == 1 and bool(box.contents[0].get("returned", false)), "put-back items are marked as returned")
 	ls.refresh()
 	ls.take_all()
+	# Dropping onto the bag's own stack of the same item tops it up
+	var have_bf := int(LootVault.run_items.get("brass_fittings", 0))
+	var bf_cell := Vector2i(-1, -1)
+	for e in player.cargo_entries():
+		if String(e["id"]) == "brass_fittings":
+			bf_cell = player.cargo_bag().rect_of(String(e["key"])).position
+	if InvItems.item_cells_needed("brass_fittings", have_bf, 1) == 0 and bf_cell != Vector2i(-1, -1):
+		box.keep_leftovers([{"kind": "item", "id": "brass_fittings", "amount": 1}])
+		ls.refresh()
+		var lk := String(ls.source_entries()[0]["key"])
+		check(ls.take(lk, bf_cell) == "" and int(LootVault.run_items.get("brass_fittings", 0)) == have_bf + 1, "dropping an item on its own stack merges it")
 	# Bag full: things stay behind
 	box.keep_leftovers([{"kind": "part", "instance": Loot.make_instance("kiln_hull", rng)}])
 	var k := 0
@@ -184,5 +212,9 @@ func _test_wreck(_yard: Node3D, player: PlayerRobot) -> void:
 	ls.take_all()
 	await _frames(3)
 	check(ls.strip_job.is_empty() and ls._strip_queue.is_empty(), "a full bag ends the strip queue")
+	var left := ls.source_entries()
+	if not left.is_empty():
+		var r := ls.take(String(left[0]["key"]))
+		check(r.begins_with("No room") and ls.strip_job.is_empty(), "a full bag says no room before any strip timer (%s)" % r)
 	ls.close()
 	ls.queue_free()

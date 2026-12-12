@@ -96,6 +96,32 @@ Mounting a mod on an equipped part mid-run updates the robot's live stats right 
 
 Junkyard bots have no part records, so their parts show no sockets.
 
+## 4b. Chassis holds (nested storage)
+
+Not all cargo space is equal. The chassis you **wear** sets your cargo bag (its cargo stat: a Junk Frame gives 6 x 2, a Hollow Monolith 6 x 6). A chassis you **carry** (looted, sitting in the bag or the stash) is a container of its own, like a backpack in an extraction shooter.
+
+| Chassis (cargo) | Worn: cargo bag | Carried: hold |
+|---|---|---|
+| Junk Frame (6) | 6 x 2 | 4 x 2 |
+| Wasp Frame (7) / Light Frame (8) | 6 x 3 | 4 x 2 |
+| Brawler Hull (10) | 6 x 4 | 4 x 3 |
+| Siege Body / Tinker Crate Hull (12) | 6 x 4 | 4 x 3 |
+| Bastion Hull / Ore Drum (14) | 6 x 5 | 4 x 4 |
+| Hollow Monolith (16) | 6 x 6 | 4 x 4 |
+
+- **Double-click** a chassis tile to open its hold in a window over the robot panel. Drag things in and out, right-click an item in the hold to move it straight back to the bag / stash. Esc closes the hold window first, then the screen.
+- **Drop an item onto a chassis tile** to store it inside (first free spot).
+- Chassis tiles show a `HOLD used/total` tag; the details panel lists both the worn bag size and the carried hold size.
+- Rules: no chassis inside a chassis (one level deep). Keys stay on the keyring, tools on the tool rack. Mods inside a hold must come out before they can be mounted.
+- Contents travel with the chassis: drop it and the ground pickup keeps them, extract and it banks whole (found mods inside are secured, stripped parts inside roll condition), sever and it's all lost.
+- Garage: equipping a chassis, or selling / scrapping it (anything that calls `GameState.remove_part`), empties its hold into the stash first.
+- Tuning: `data/inventory.json` `hold` (`columns`, `cells_per_cargo`, `min_cells`); a chassis can set `"hold_grid": [w, h]`.
+- Code: `scripts/inventory/holds.gd` (`Holds`). Contents live on the instance as `inst["hold"] = {items, atts, parts, layout}`; hold grid keys start with `h:`. `CargoOps.take_out` / `put_in` move payloads in and out of the run bag. Test: `tests/holds_test.tscn`. Shots: `tests/visual/holds_shots.tscn`.
+
+| Hold open (run) | Hold open (stash) |
+|---|---|
+| ![Run](screenshots/hold-run.png) | ![Stash](screenshots/hold-stash.png) |
+
 ## 5. Code and interfaces
 
 | File | What |

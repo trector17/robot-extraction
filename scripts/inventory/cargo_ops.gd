@@ -28,6 +28,82 @@ static func entry(p: PlayerRobot, key: String) -> Dictionary:
 	return {}
 
 
+## Takes an entry out of the bag (to move it into a chassis hold). Returns
+## the payload {kind, id, ref, count, size} or {}.
+static func take_out(p: PlayerRobot, key: String) -> Dictionary:
+	var e := entry(p, key)
+	if e.is_empty():
+		return {}
+	match String(e["kind"]):
+		"part":
+			var i := int(e["index"])
+			p.cargo_parts.remove_at(i)
+			p.cargo_instances.remove_at(i)
+		"item":
+			var iid := String(e["id"])
+			var left := int(LootVault.run_items.get(iid, 0)) - int(e.get("count", 1))
+			if left > 0:
+				LootVault.run_items[iid] = left
+			else:
+				LootVault.run_items.erase(iid)
+		"attachment":
+			p.cargo_attachments.erase(e["ref"])
+	p.cargo_layout.erase(key)
+	return e
+
+
+## Puts a payload (from take_out or Holds.take) into the bag, at a cell or
+## in the first free spot. Returns "" or an error (bag unchanged on error).
+static func put_in(p: PlayerRobot, e: Dictionary, cell: Vector2i = Vector2i(-1, -1), rot: bool = false) -> String:
+	if cell != Vector2i(-1, -1) and String(e.get("kind", "")) == "item" \
+			and InvItems.item_cells_needed(String(e["id"]), int(LootVault.run_items.get(String(e["id"]), 0)), int(e.get("count", 1))) == 0:
+		cell = Vector2i(-1, -1)  # tops up a stack already in the bag
+	if cell != Vector2i(-1, -1) and not p.cargo_bag().can_place(e.get("size", Vector2i.ONE), cell.x, cell.y, rot):
+		return "It doesn't fit there."
+	var lay_before := p.cargo_layout.duplicate()
+	var new_key := ""
+	var undo := Callable()
+	match String(e.get("kind", "")):
+		"part":
+			var inst: Dictionary = e["ref"] if e.get("ref") is Dictionary and not (e["ref"] as Dictionary).is_empty() else LootInteract.plain_instance(String(e["id"]))
+			if String(inst.get("uid", "")) == "":
+				inst["uid"] = Loot.new_uid()
+			p.cargo_parts.append(String(e["id"]))
+			p.cargo_instances.append(inst)
+			new_key = String(inst["uid"])
+			undo = func() -> void:
+				p.cargo_parts.remove_at(p.cargo_parts.size() - 1)
+				p.cargo_instances.remove_at(p.cargo_instances.size() - 1)
+		"item":
+			var iid := String(e["id"])
+			var n := int(e.get("count", 1))
+			var have := int(LootVault.run_items.get(iid, 0))
+			var per := InvItems.stack_size(iid)
+			LootVault.run_items[iid] = have + n
+			if InvItems.item_cells_needed(iid, have, n) > 0:
+				new_key = "item:%s:%d" % [iid, int(ceil(float(have) / per))]
+			undo = func() -> void:
+				if have > 0:
+					LootVault.run_items[iid] = have
+				else:
+					LootVault.run_items.erase(iid)
+		"attachment":
+			var a: Dictionary = e["ref"]
+			p.cargo_attachments.append(a)
+			new_key = String(a.get("uid", ""))
+			undo = func() -> void: p.cargo_attachments.erase(a)
+		_:
+			return "That can't go in the bag."
+	if cell != Vector2i(-1, -1) and new_key != "":
+		p.cargo_layout[new_key] = [cell.x, cell.y, rot]
+	var bag := p.cargo_bag()
+	if not bag.overflow.is_empty() or (cell != Vector2i(-1, -1) and new_key != "" and bag.has(new_key) and bag.rect_of(new_key).position != cell):
+		undo.call()
+		p.cargo_layout = lay_before
+		return "It doesn't fit there." if cell != Vector2i(-1, -1) else "No room in the bag."
+	return ""
+
+
 ## Drops a bag entry. Parts land on the ground as pickups; valuables and
 ## attachments are left behind (gone). Returns a log line or "" on failure.
 static func drop(p: PlayerRobot, key: String) -> String:
@@ -45,7 +121,7 @@ static func drop(p: PlayerRobot, key: String) -> String:
 			var fwd := -p.global_transform.basis.z
 			fwd.y = 0.0
 			var pos := p.global_position + (fwd.normalized() if fwd.length() > 0.01 else Vector3.FORWARD) * 1.8
-			var drop_inst := {} if bool(inst.get("plain", false)) and Attachments.mods_of(inst).is_empty() else inst
+			var drop_inst := {} if bool(inst.get("plain", false)) and Attachments.mods_of(inst).is_empty() and Holds.is_empty(inst) else inst
 			p.get_tree().call_group("yard", "spawn_part_pickup", id, pos, drop_inst)
 			msg = "Dropped %s." % PartDB.part_name(id)
 		"item":
@@ -162,6 +238,7 @@ static func on_run_end(p: PlayerRobot, extracted: bool) -> void:
 		for a in p.cargo_attachments:
 			GameState.add_attachment(a)
 		for inst in p.cargo_instances:
+			Holds.secure(inst)  # a carried chassis banks with its hold contents
 			var m := Attachments.mods_of(inst)
 			for socket in m:
 				var a2: Dictionary = m[socket]

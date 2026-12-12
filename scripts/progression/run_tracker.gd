@@ -185,6 +185,15 @@ func counts(extracted: bool) -> Dictionary:
 			part_tiers.append(t)
 			if t >= 3:
 				refined += 1
+			# Parts carried inside a chassis hold (Holds) count too.
+			for he in Holds.entries(inst):
+				if String(he["kind"]) != "part":
+					continue
+				var hi: Dictionary = he["ref"]
+				var ht := mini(int(PartDB.get_part(String(he["id"])).get("tier", 1)) + int(hi.get("refine", 0)), PartDB.TIER_NAMES.size() - 1)
+				part_tiers.append(ht)
+				if ht >= 3:
+					refined += 1
 	var crates: Array = []
 	if extracted and player and player.carried_crate != null and is_instance_valid(player.carried_crate):
 		crates.append(int(player.carried_crate.tier))

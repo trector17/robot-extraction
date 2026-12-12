@@ -356,7 +356,7 @@ static func haul_for_finish(p: PlayerRobot) -> Array:
 	for i in p.cargo_parts.size():
 		var inst: Dictionary = p.cargo_instances[i] if i < p.cargo_instances.size() else {}
 		# Index-matched lists: only trust the instance if it is the same part.
-		if instances_ok and not inst.is_empty() and not bool(inst.get("plain", false)) \
+		if instances_ok and not inst.is_empty() and (not bool(inst.get("plain", false)) or not Holds.is_empty(inst)) \
 				and String(inst.get("id", "")) == String(p.cargo_parts[i]):
 			out.append(inst.duplicate(true))
 		else:

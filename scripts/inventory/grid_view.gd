@@ -14,6 +14,8 @@ const Style := preload("res://scripts/garage/garage_style.gd")
 signal cell_clicked(cell: Vector2i, item_key: String)
 signal cell_right_clicked(cell: Vector2i, item_key: String)
 signal hover_changed(item_key: String)
+## Left double-click on a cell (sent instead of a second cell_clicked).
+signal cell_double_clicked(cell: Vector2i, item_key: String)
 ## Left button released anywhere after a press on this grid (global mouse
 ## position). Lets the owner finish a drag onto another grid.
 signal released(global_pos: Vector2)
@@ -159,7 +161,10 @@ func _gui_input(event: InputEvent) -> void:
 		var c2 := cell_at(event.position)
 		if not in_grid(c2):
 			return
-		if event.button_index == MOUSE_BUTTON_LEFT:
+		if event.button_index == MOUSE_BUTTON_LEFT and event.double_click and not cell_double_clicked.get_connections().is_empty():
+			cell_double_clicked.emit(c2, bag.key_at(c2))
+			accept_event()
+		elif event.button_index == MOUSE_BUTTON_LEFT:
 			_pressed = true
 			cell_clicked.emit(c2, bag.key_at(c2))
 			accept_event()
@@ -300,6 +305,8 @@ func _draw_tile(e: Dictionary, key: String, cells: Rect2i, font: Font, alpha: fl
 			var nm := Attachments.mods_of(inst).size()
 			if nm > 0:
 				sub += ("  " if sub != "" else "") + "+%d mod" % nm
+			if Holds.is_container(inst):
+				_draw_hold_badge(inst, r, font, alpha)
 		"item":
 			sub = "x%d" % int(e.get("count", 1))
 			sub_col = Style.TEXT
@@ -320,6 +327,24 @@ func _draw_tile(e: Dictionary, key: String, cells: Rect2i, font: Font, alpha: fl
 		draw_rect(bar, Color(0.1, 0.1, 0.12))
 		draw_rect(Rect2(bar.position, Vector2(bar.size.x * f, bar.size.y)), Style.ACCENT)
 		draw_rect(bar, Style.ACCENT.darkened(0.3), false, 1.0)
+
+
+## Chassis tiles: a small "HOLD used/total" tag (bottom-left) so you can
+## see it's a container and how full it is. Double-click opens it.
+func _draw_hold_badge(inst: Dictionary, r: Rect2, font: Font, alpha: float) -> void:
+	var used := Holds.used_cells(inst)
+	var total := Holds.total_cells(inst)
+	var fs := clampi(int(cell_px * 0.13), 10, 15)
+	var txt := "HOLD %d/%d" % [used, total]
+	var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var box := Rect2(r.position.x + 4, r.end.y - fs - 12, tw + 10, fs + 6)
+	var c := Style.ACCENT if used > 0 else Style.TEXT_DIM
+	draw_rect(box, Color(0.02, 0.025, 0.035, 0.82 * alpha))
+	draw_rect(box, Color(c, 0.9 * alpha), false, 1.0)
+	if used > 0:
+		var f := float(used) / maxf(1.0, float(total))
+		draw_rect(Rect2(box.position.x, box.end.y - 2, box.size.x * f, 2), Color(c, alpha))
+	draw_string(font, Vector2(box.position.x + 5, box.end.y - 5), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(c, alpha))
 
 
 ## Fallback while the art renders (or in headless runs): a simple glyph.

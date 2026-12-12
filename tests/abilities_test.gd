@@ -251,6 +251,7 @@ func _test_bulwark() -> void:
 	await _frames(2)
 	check(a.is_active() and player.has_meta(CoreAbility.META_SHIELD), "dome is up")
 	check(player.find_child("BulwarkDome", true, false) != null, "dome visual exists")
+	player.stats["armor_mult"] = 1.0  # isolate the dome from chassis/head armor tradeoffs
 	var hp0 := _hp(player)
 	player.take_hit("chassis", 40.0, "kinetic", front)
 	check(is_equal_approx(_hp(player), hp0), "a hit from the front is absorbed (hp unchanged)")

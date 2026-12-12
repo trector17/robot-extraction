@@ -241,7 +241,7 @@ static func loadout_for(p: Dictionary) -> Dictionary:
 		var part_slot := String(PartDB.get_part(String(inst["id"])).get("slot", ""))
 		if part_slot == "weapon" and not ARM_SLOTS.has(slot):
 			slot = "weapon_r"
-		if lo.has(slot) or ARM_SLOTS.has(slot):
+		if lo.has(slot) or ARM_SLOTS.has(slot) or (PartDB.SLOTS.has(slot) and slot != "chip"):  # optional slots (head) fit too
 			if insts.has(slot):
 				cargo.append(insts[slot])
 			lo[slot] = String(inst["id"])

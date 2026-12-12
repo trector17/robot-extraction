@@ -1,0 +1,123 @@
+name: Playtest build (Windows)
+
+# Exports a Windows .exe of the game and publishes it as a rolling GitHub Release,
+# so playtesting is "download Scrapline.exe and run it" instead of zip -> unzip -> import.
+#
+#   push to main  -> release "playtest-latest"  (stable playtest build)
+#   push to demo  -> release "playtest-demo"    (pre-release, newest integrated features)
+#   manual run    -> Actions tab -> "Playtest build (Windows)" -> Run workflow (any branch)
+#
+# The release is overwritten on every push, so the download link never changes:
+#   https://github.com/<owner>/<repo>/releases/download/playtest-latest/Scrapline.exe
+
+on:
+  push:
+    branches: [main, demo]
+  workflow_dispatch:
+
+permissions:
+  contents: write   # needed to move the tag and upload the release asset
+
+concurrency:
+  group: playtest-${{ github.ref }}
+  cancel-in-progress: true   # a newer push supersedes an older build
+
+env:
+  GODOT_VERSION: "4.8"
+  # godotengine.org downloads are mirrored here; this is the official release host.
+  GODOT_BASE_URL: "https://github.com/godotengine/godot-builds/releases/download"
+
+jobs:
+  export-windows:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pick release tag
+        id: tag
+        run: |
+          case "${GITHUB_REF_NAME}" in
+            main) echo "tag=playtest-latest" >> "$GITHUB_OUTPUT"; echo "prerelease=false" >> "$GITHUB_OUTPUT" ;;
+            demo) echo "tag=playtest-demo"   >> "$GITHUB_OUTPUT"; echo "prerelease=true"  >> "$GITHUB_OUTPUT" ;;
+            *)    safe=$(echo "${GITHUB_REF_NAME}" | tr -c 'A-Za-z0-9._-' '-' | sed 's/-*$//')
+                  echo "tag=playtest-${safe}" >> "$GITHUB_OUTPUT"; echo "prerelease=true" >> "$GITHUB_OUTPUT" ;;
+          esac
+
+      - name: Download Godot
+        run: |
+          curl -sSfL -o godot.zip "${GODOT_BASE_URL}/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q godot.zip
+          mv "Godot_v${GODOT_VERSION}-stable_linux.x86_64" godot
+          rm godot.zip
+          ./godot --version
+
+      # The full template bundle is ~1.3 GB; we only keep the two Windows x86_64 templates
+      # (~200 MB) and cache them so later runs skip the download.
+      - name: Cache Windows export templates
+        id: templates-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/godot/export_templates/${{ env.GODOT_VERSION }}.stable
+          key: godot-templates-win64-${{ env.GODOT_VERSION }}-stable
+
+      - name: Download Windows export templates
+        if: steps.templates-cache.outputs.cache-hit != 'true'
+        run: |
+          dest="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$dest"
+          curl -sSfL -o templates.tpz "${GODOT_BASE_URL}/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          unzip -joq templates.tpz \
+            templates/version.txt \
+            templates/windows_release_x86_64.exe \
+            templates/windows_debug_x86_64.exe \
+            -d "$dest"
+          rm templates.tpz
+          ls -la "$dest"
+
+      - name: Import project
+        # Builds .godot/ (class cache, imported assets). Required before exporting.
+        run: timeout 300 ./godot --headless --path . --import || true
+
+      - name: Export Scrapline.exe
+        run: |
+          mkdir -p build/windows
+          ./godot --headless --path . --export-release "Windows Desktop" build/windows/Scrapline.exe
+          test -s build/windows/Scrapline.exe
+          ls -la build/windows
+
+      - name: Publish rolling release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          PRERELEASE: ${{ steps.tag.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          subject=$(git log -1 --format=%s)
+          built=$(date -u +"%Y-%m-%d %H:%M UTC")
+          short=${GITHUB_SHA::7}
+          cat > notes.md <<NOTES
+          Automatic playtest build of **${GITHUB_REF_NAME}** at \`${short}\` (${built}).
+
+          Latest commit: ${subject}
+
+          **How to play:** download \`Scrapline.exe\` below and double-click it. No Godot install needed.
+          Windows may show "Windows protected your PC" because the build is unsigned: click **More info → Run anyway**.
+
+          This release is replaced on every push to \`${GITHUB_REF_NAME}\`, so the link always points to the newest build.
+          NOTES
+
+          # Move the tag to this commit.
+          git tag -f "$TAG" "$GITHUB_SHA"
+          git push -f origin "refs/tags/$TAG"
+
+          flags=()
+          [ "$PRERELEASE" = "true" ] && flags+=(--prerelease)
+          title="Playtest build: ${GITHUB_REF_NAME} (${short})"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "$title" --notes-file notes.md --prerelease="$PRERELEASE"
+          else
+            gh release create "$TAG" --title "$title" --notes-file notes.md "${flags[@]}"
+          fi
+          gh release upload "$TAG" build/windows/Scrapline.exe --clobber
+          echo "Published: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${TAG}" >> "$GITHUB_STEP_SUMMARY"

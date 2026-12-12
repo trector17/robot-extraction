@@ -169,6 +169,9 @@ func finish_run(extracted: bool, cargo_parts: Array, cargo_scrap: int, junk: boo
 			last_report += " Your equipped parts were recovered (Outer Yard rule)."
 	if junk:
 		last_report = "[Junkyard bot] " + last_report
+	var lv := get_node_or_null("/root/LootVault")  # loot: valuables and crates
+	if lv:
+		last_report += String(lv.call("bank_run", extracted))
 	save_game()
 
 

@@ -15,6 +15,9 @@ var think_timer: float = 0.0
 var strafe_dir: float = 1.0
 var aim_slot: String = "chassis"
 var name_tag: Label3D
+## Key of the enemies table in parts.json ("scav", "sentinel", ...); picks
+## the wreck's pocket loot table.
+var enemy_type: String = ""
 
 
 func _ready() -> void:
@@ -30,6 +33,7 @@ func _ready() -> void:
 	name_tag.modulate = Color(1.0, 0.5, 0.4)
 	name_tag.position = Vector3(0, chest_height + 1.6, 0)
 	add_child(name_tag)
+	died.connect(func(_r: Robot) -> void: WreckPockets.fill(self, enemy_type))
 	died.connect(func(_r: Robot) -> void: _refresh_tag())
 	think_timer = randf() * 0.5
 

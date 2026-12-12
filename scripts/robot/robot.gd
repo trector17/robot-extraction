@@ -297,13 +297,20 @@ func die() -> void:
 
 ## Removes the next part from a wreck. Returns its id, or "" if empty.
 func strip_next() -> String:
+	return String(strip_next_entry().get("id", ""))
+
+
+## Removes the next salvage entry ({slot, id, optional instance}) from a
+## wreck, hiding its part. "pocket" entries (carried loot) have no pivot.
+## Returns {} if the wreck is empty.
+func strip_next_entry() -> Dictionary:
 	if salvage.is_empty():
-		return ""
+		return {}
 	var entry: Dictionary = salvage.pop_front()
 	var pv: Node3D = pivots.get(entry["slot"])
 	if pv and entry["slot"] != "chassis":
 		pv.visible = false
-	return String(entry["id"])
+	return entry
 
 
 func take_wreck_scrap() -> int:

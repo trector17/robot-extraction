@@ -232,6 +232,7 @@ static func build(root: Node3D, loadout: Dictionary, team: String) -> Dictionary
 
 	info["body_size"] = Vector3(csize.x + 0.7, leg_h + csize.y + 0.45, csize.z + 0.5)
 	info["chest_height"] = chest_y
+	RobotPaint.apply(root, loadout, team)   # paint job / emblem pass (scripts/custom/robot_paint.gd)
 	return info
 
 

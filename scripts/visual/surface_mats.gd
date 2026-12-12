@@ -332,3 +332,269 @@ static func family(fam_name: String, local: bool = false) -> Material:
 	_family_cache[key] = m
 	_world_mats.append(weakref(m))
 	return m
+
+
+# =====================================================================
+# Object families (robots, loot containers, crates, pickups)
+# =====================================================================
+## Moving objects keep StandardMaterial3D (tinting and paint code edit
+## albedo_color per mesh), but each family gets its own noise textures,
+## texture scale and roughness / metal response:
+##   paint  smooth armour paint: soft grime, small chips, satin sheen
+##   steel  bare / brushed metal: streaky, shiny, faint dents
+##   rust   corroded metal: orange-tinted cellular blotches, rough, pitted
+##   rubber tyres, hoses, grips: fine speckle, matte, no metal
+##   wood   planks: stretched grain, matte
+##   cloth  canvas / nylon: fine weave bumps, matte, soft folds
+##   card   cardboard / paper: fibrous, matte, flat
+##   matte  soft grime only, never metallic (automatic pass on props / people)
+const OBJECT_FAMILIES := ["paint", "steel", "rust", "rubber", "wood", "cloth", "card", "matte"]
+
+
+static func _obj_tex(key: String, type: int, freq: float, octaves: int, seed_v: int, lo: Color, hi: Color,
+		lo_at: float = 0.2, hi_at: float = 0.7, cell_ret: int = -1, normal: float = 0.0) -> Texture2D:
+	return _noise_tex(key, func() -> Texture2D:
+		var n := FastNoiseLite.new()
+		n.noise_type = type
+		n.frequency = freq
+		n.fractal_type = FastNoiseLite.FRACTAL_FBM
+		n.fractal_octaves = octaves
+		n.seed = seed_v
+		if cell_ret >= 0:
+			n.cellular_return_type = cell_ret
+		var t := NoiseTexture2D.new()
+		t.width = 256
+		t.height = 256
+		t.seamless = true
+		t.noise = n
+		if normal > 0.0:
+			t.as_normal_map = true
+			t.bump_strength = normal
+		else:
+			var ramp := Gradient.new()
+			ramp.set_color(0, lo)
+			ramp.set_color(1, hi)
+			ramp.set_offset(0, lo_at)
+			ramp.set_offset(1, hi_at)
+			t.color_ramp = ramp
+		t.generate_mipmaps = true
+		return t)
+
+
+## Guess a family from a part colour: near-black -> rubber, unsaturated ->
+## steel, saturated orange-brown -> rust, brassy light orange -> steel,
+## everything else is painted.
+static func guess_family(c: Color) -> String:
+	var v := maxf(c.r, maxf(c.g, c.b))
+	var s := c.s
+	var h := c.h
+	if v < 0.15 and s < 0.5:
+		return "rubber"
+	if s < 0.2:
+		return "steel"
+	if h > 0.02 and h < 0.13 and s > 0.35:
+		if v < 0.6:
+			return "rust"
+		if s < 0.75:
+			return "steel"   # brass, copper, gold trim
+	return "paint"
+
+
+## Apply an object family to `m` (object-space triplanar so the pattern
+## sticks to a moving robot). Unknown names fall back to "paint".
+static func detail_family(m: StandardMaterial3D, fam_name: String) -> StandardMaterial3D:
+	m.set_meta("surface_family", fam_name)
+	var SC := FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	var CE := FastNoiseLite.TYPE_CELLULAR
+	var VC := FastNoiseLite.TYPE_VALUE_CUBIC
+	match fam_name:
+		"steel":
+			m.metallic = 0.85
+			m.roughness = 0.34
+		"rust":
+			m.metallic = 0.35
+			m.roughness = 0.86
+		"rubber":
+			m.metallic = 0.0
+			m.roughness = 0.88
+		"wood", "card":
+			m.metallic = 0.0
+			m.roughness = 0.85 if fam_name == "wood" else 0.95
+		"cloth":
+			m.metallic = 0.0
+			m.roughness = 0.97
+		"matte":
+			# keeps the author's finish, never turns cloth or plastic into metal
+			m.metallic = minf(m.metallic, 0.1)
+			m.roughness = maxf(m.roughness, 0.55)
+		_:
+			m.metallic = 0.3
+			m.roughness = 0.42
+	if not PostFX.detail_textures():
+		return m
+	m.normal_enabled = true
+	m.uv1_triplanar = true
+	m.uv1_world_triplanar = false
+	m.uv1_triplanar_sharpness = 4.0
+	match fam_name:
+		"steel":
+			m.albedo_texture = _obj_tex("o_steel", SC, 0.02, 4, 61, Color(0.78, 0.78, 0.8), Color(1, 1, 1), 0.25, 0.65)
+			m.roughness_texture = _obj_tex("o_steel_r", VC, 0.05, 3, 62, Color(0.6, 0.6, 0.6), Color(1, 1, 1))
+			m.normal_texture = dent_normal()
+			m.normal_scale = 0.15
+			m.uv1_scale = Vector3(5.0, 0.35, 5.0)   # streaks run down the part
+		"rust":
+			m.albedo_texture = _obj_tex("o_rust", CE, 0.035, 4, 63, Color(1.4, 0.6, 0.26), Color(0.85, 0.78, 0.72), 0.3, 0.62,
+				FastNoiseLite.RETURN_DISTANCE2_SUB)
+			m.roughness_texture = rough_tex()
+			m.normal_texture = _obj_tex("o_rust_n", CE, 0.05, 3, 64, Color.BLACK, Color.WHITE, 0.2, 0.7,
+				FastNoiseLite.RETURN_DISTANCE2_SUB, 5.0)
+			m.normal_scale = 0.7
+			m.uv1_scale = Vector3.ONE * 0.9
+		"rubber":
+			m.albedo_texture = _obj_tex("o_rubber", VC, 0.12, 2, 65, Color(0.75, 0.75, 0.75), Color(1.15, 1.15, 1.15), 0.3, 0.7)
+			m.roughness_texture = rough_tex()
+			m.normal_texture = _obj_tex("o_rubber_n", VC, 0.15, 2, 66, Color.BLACK, Color.WHITE, 0.2, 0.7, -1, 2.0)
+			m.normal_scale = 0.35
+			m.uv1_scale = Vector3.ONE * 1.5
+		"wood":
+			m.albedo_texture = _obj_tex("o_wood", SC, 0.03, 5, 67, Color(0.68, 0.6, 0.52), Color(1.08, 1.04, 1.0), 0.3, 0.7)
+			m.roughness_texture = rough_tex()
+			m.normal_texture = _obj_tex("o_wood_n", SC, 0.04, 4, 68, Color.BLACK, Color.WHITE, 0.2, 0.7, -1, 3.0)
+			m.normal_scale = 0.4
+			m.uv1_scale = Vector3(0.25, 4.0, 0.25)   # long grain along the boards
+		"cloth":
+			m.albedo_texture = _obj_tex("o_cloth", CE, 0.02, 3, 69, Color(0.8, 0.8, 0.78), Color(1.05, 1.05, 1.05), 0.2, 0.7,
+				FastNoiseLite.RETURN_DISTANCE)
+			m.roughness_texture = rough_tex()
+			m.normal_texture = _obj_tex("o_cloth_n", VC, 0.5, 1, 70, Color.BLACK, Color.WHITE, 0.2, 0.7, -1, 1.5)
+			m.normal_scale = 0.5
+			m.uv1_scale = Vector3.ONE * 2.0
+		"matte":
+			m.albedo_texture = grime_tex(true)
+			m.roughness_texture = rough_tex()
+			m.normal_texture = dent_normal()
+			m.normal_scale = 0.1
+			m.uv1_scale = Vector3.ONE * 0.8
+		"card":
+			m.albedo_texture = _obj_tex("o_card", VC, 0.06, 4, 71, Color(0.86, 0.84, 0.8), Color(1.04, 1.03, 1.0), 0.25, 0.7)
+			m.roughness_texture = rough_tex()
+			m.normal_texture = _obj_tex("o_card_n", VC, 0.08, 3, 72, Color.BLACK, Color.WHITE, 0.2, 0.7, -1, 1.2)
+			m.normal_scale = 0.2
+			m.uv1_scale = Vector3.ONE * 1.2
+		_:
+			# paint: soft grime with sparse chipped spots
+			m.albedo_texture = _obj_tex("o_paint2", CE, 0.03, 3, 73, Color(0.32, 0.29, 0.26), Color(1, 1, 1), 0.05, 0.2,
+				FastNoiseLite.RETURN_DISTANCE)
+			m.roughness_texture = _obj_tex("o_paint_r", SC, 0.015, 4, 74, Color(0.65, 0.65, 0.65), Color(1, 1, 1))
+			m.normal_texture = dent_normal()
+			m.normal_scale = 0.12
+			m.uv1_scale = Vector3.ONE * 0.8
+	return m
+
+
+# =====================================================================
+# Automatic pass: every plain material in the game gets a family
+# =====================================================================
+## Started by PostFX.apply (hub, garage, deploy). Plain, opaque, untextured
+## StandardMaterial3Ds on MeshInstance3Ds get a family: big floors and walls
+## become the world family shader (concrete, brick, plaster, wood, carpet),
+## small parts get an object family guessed from their colour. Glowing,
+## transparent, unshaded or already textured materials are left alone, as
+## is anything with meta "no_auto_surface". Visual only.
+static var _watching := false
+static var _big_cache := {}
+
+
+static func watch(tree: SceneTree) -> void:
+	if _watching or tree == null:
+		return
+	_watching = true
+	tree.node_added.connect(func(n: Node) -> void:
+		if n is MeshInstance3D:
+			auto_surface.call_deferred(n))
+	(func() -> void: sweep(tree.root)).call_deferred()
+
+
+## Apply the automatic pass to every mesh under `root` (also usable directly).
+static func sweep(root: Node) -> void:
+	if root == null:
+		return
+	for n in root.find_children("*", "MeshInstance3D", true, false):
+		auto_surface(n)
+
+
+static func _plain(m: Material) -> bool:
+	if not (m is StandardMaterial3D) or m.has_meta("surface_family") or m.has_meta("no_auto_surface"):
+		return false
+	var s := m as StandardMaterial3D
+	return s.albedo_texture == null and not s.emission_enabled and s.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED \
+		and s.shading_mode == BaseMaterial3D.SHADING_MODE_PER_PIXEL and not s.vertex_color_use_as_albedo \
+		and s.albedo_color.a > 0.99 and s.normal_texture == null and s.billboard_mode == BaseMaterial3D.BILLBOARD_DISABLED
+
+
+static func auto_surface(mi: MeshInstance3D) -> void:
+	if not is_instance_valid(mi) or not mi.is_inside_tree() or mi.has_meta("no_auto_surface") or not PostFX.detail_textures():
+		return
+	if mi.material_override != null:
+		if _plain(mi.material_override):
+			var r: Material = _family_for(mi, mi.material_override as StandardMaterial3D)
+			if r != null:
+				mi.material_override = r
+		return
+	if mi.mesh == null:
+		return
+	for i in mi.mesh.get_surface_count():
+		var m: Material = mi.get_surface_override_material(i)
+		if m == null:
+			m = mi.mesh.surface_get_material(i)
+		if m != null and _plain(m):
+			var r: Material = _family_for(mi, m as StandardMaterial3D)
+			if r != null:
+				mi.set_surface_override_material(i, r)
+
+
+## Returns a replacement material for big surfaces, or null after giving
+## `m` an object family in place.
+static func _family_for(mi: MeshInstance3D, m: StandardMaterial3D) -> Material:
+	var c := m.albedo_color
+	var sz := mi.get_aabb().size * mi.global_transform.basis.get_scale().abs()
+	var dims := [sz.x, sz.y, sz.z]
+	dims.sort()
+	if float(dims[1]) >= 3.0:
+		var fam := _big_family(c, sz.y < 0.3 * minf(sz.x, sz.z))
+		var key := fam + c.to_html()
+		if not _big_cache.has(key):
+			var base := family(fam, false)
+			if base is ShaderMaterial:
+				var sm := (base as ShaderMaterial).duplicate() as ShaderMaterial
+				sm.set_shader_parameter("tint", c)
+				sm.set_meta("surface_family", fam)
+				_big_cache[key] = sm
+			else:
+				_big_cache[key] = null
+		if _big_cache[key] != null:
+			return _big_cache[key]
+	var fam := guess_family(c)
+	if fam == "paint" or (fam == "steel" and m.metallic < 0.5):
+		fam = "matte"   # props, furniture and people: only metal where the author made it metal
+	elif fam == "rust" and m.metallic < 0.3:
+		fam = "matte"
+	detail_family(m, fam)
+	return null
+
+
+static func _big_family(c: Color, floor_like: bool) -> String:
+	var v := maxf(c.r, maxf(c.g, c.b))
+	var brown := c.h > 0.03 and c.h < 0.12 and c.s > 0.3
+	if floor_like:
+		if brown:
+			return "wood"
+		if c.s > 0.3:
+			return "tarp"   # carpet / felt
+		return "asphalt" if v < 0.22 else "concrete"
+	if c.h < 0.06 and c.s > 0.35 and v < 0.7:
+		return "brick"
+	if c.s > 0.25:
+		return "plaster"
+	return "concrete" if v > 0.15 else "steel"

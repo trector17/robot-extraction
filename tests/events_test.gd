@@ -459,7 +459,10 @@ func _test_hauler(w: DeployWorld) -> void:
 	var to_wp: Vector3 = hv.route[mini(hv.hauler.wp, hv.route.size() - 1)]
 	check(hv.hauler.global_position.distance_to(to_wp) < (start as Vector3).distance_to(to_wp) + 1.0, "hauler heads for its next waypoint")
 	var kin := hv.hauler.global_position
+	var wp0: int = hv.hauler.wp
 	hv.hauler.drive(1.0, false)
+	if hv.hauler.wp != wp0:
+		hv.hauler.drive(1.0, false)   # that step only reached a waypoint (no move); drive on
 	check(hv.hauler.global_position.distance_to(kin) > 2.0, "hauler also moves kinematically (far-away mode)")
 	check(hv.markers().size() >= 1 and String(hv.markers()[0]["kind"]) == "hauler", "hauler is marked on the map")
 	var cont0 := _count("loot_containers")

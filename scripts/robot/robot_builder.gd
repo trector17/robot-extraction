@@ -40,7 +40,15 @@ const GLOW_HOVER := Color(0.35, 0.8, 1.0)
 const PAINT_PATH := "res://scripts/custom/robot_paint.gd"
 
 
-static func make_mat(c: Color, emissive: bool = false, energy: float = 2.0) -> StandardMaterial3D:
+## Surface family for colours that would otherwise read as paint or rust
+## (e.g. ContainerModels sets "wood" while building a crate). Steel and
+## rubber colours keep their own family. Reset to "" when done.
+static var fam_hint := ""
+
+
+## Material for a part. `fam` picks a SurfaceMats object family (paint,
+## steel, rust, rubber, wood, cloth, card); empty = guessed from the colour.
+static func make_mat(c: Color, emissive: bool = false, energy: float = 2.0, fam: String = "") -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = c
 	m.roughness = 0.75
@@ -50,20 +58,26 @@ static func make_mat(c: Color, emissive: bool = false, energy: float = 2.0) -> S
 		m.emission = c
 		m.emission_energy_multiplier = energy
 	else:
-		SurfaceMats.detail(m, 0.45, false, 0.25)
+		if fam == "":
+			fam = SurfaceMats.guess_family(c)
+			if fam_hint != "" and (fam == "paint" or fam == "rust"):
+				fam = fam_hint
+		SurfaceMats.detail_family(m, fam)
 	return m
 
 
-## Bare metal (barrels, blades, joints): shinier, darker grime.
+## Bare metal (barrels, blades, joints): shiny, streaky steel.
 static func metal_mat(c: Color) -> StandardMaterial3D:
-	var m := make_mat(c)
-	m.metallic = 0.85
-	m.roughness = 0.38
-	return m
+	return make_mat(c, false, 2.0, "steel")
 
 
 static func _finish(mi: MeshInstance3D, parent: Node3D, pos: Vector3, color: Color, role: String) -> MeshInstance3D:
 	mi.position = pos
+	# armour the paint shop recolours is painted, whatever its base colour
+	if (role == "primary" or role == "secondary") and fam_hint == "" and mi.material_override is StandardMaterial3D:
+		var pm := mi.material_override as StandardMaterial3D
+		if not pm.emission_enabled and String(pm.get_meta("surface_family", "")) != "paint":
+			SurfaceMats.detail_family(pm, "paint")
 	mi.set_meta("base_color", color)
 	mi.set_meta("paint_role", role)
 	parent.add_child(mi)

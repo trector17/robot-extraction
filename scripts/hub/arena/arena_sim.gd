@@ -1,0 +1,458 @@
+class_name ArenaSim
+extends RefCounted
+## Deterministic fight simulation for The Ring. No nodes: give it two
+## loadouts (slot -> part id) and an int seed, get back the winner, method,
+## duration and a full timeline for 3D playback. Same seed + same builds =>
+## identical result, so a fight can be committed (seed hash) before betting
+## and re-watched later from just the seed and the builds.
+##
+## Model (2D ring, metres, fixed 10 ticks/s, 3 minute cap):
+##  - each robot approaches its preferred range (melee close, ranged keeps
+##    distance), strafes, turns toward the opponent (heavier = slower turn)
+##  - weapons fire/swing when cooled down, in range and roughly facing;
+##    every shot adds heat; 100% heat = 3 s shutdown (part data + core cooling)
+##  - hits land on a weighted random part (core more likely from behind);
+##    a destroyed arm loses its weapon, destroyed legs slow the robot, a
+##    breached chassis sends further body hits into the core, and a
+##    destroyed core is a KO
+##  - floor saws and flame vents switch on after 60 s
+##  - at the time limit the judges award the fight on damage dealt
+## Parts are never lost in the Ring: the sim only reads the loadouts.
+
+const TICK_RATE := 10
+const DT := 0.1
+const MAX_TICKS := 1800                 # 3 minutes
+const HAZARD_TICK := 600                # hazards switch on after 60 s
+const RING_RADIUS := 5.8                # usable radius for robot centres
+const SHUTDOWN_TICKS := 30              # 3 s overheat shutdown
+const SPEED_SCALE := 0.35               # part speeds are open-yard speeds; the ring is small
+const DAMAGE_SCALE := 0.07               # longer, more readable fights than the yard
+const MIN_SEPARATION := 1.7
+const LEGS_DESTROYED_SPEED := 0.35
+const FRAME_STRIDE := 8                 # ax, ay, af, aheat, bx, by, bf, bheat
+const WEAPON_SLOTS: Array[String] = ["weapon_l", "weapon_r"]
+const PART_WEIGHTS := {"chassis": 36.0, "legs": 18.0, "weapon_l": 14.0, "weapon_r": 14.0, "core": 6.0}
+const SAWS: Array[Vector2] = [Vector2(3.3, 3.3), Vector2(-3.3, 3.3), Vector2(3.3, -3.3), Vector2(-3.3, -3.3)]
+const VENTS: Array[Vector2] = [Vector2(0, 4.2), Vector2(0, -4.2), Vector2(4.2, 0), Vector2(-4.2, 0)]
+const SAW_RADIUS := 1.1
+const VENT_RADIUS := 1.2
+const SAW_DAMAGE := 1.5                 # per tick to locomotion
+const FLAME_DAMAGE := 0.8               # per tick to chassis
+const FLAME_HEAT := 3.0                 # per tick
+const DAMAGE_MULT := {
+	"kinetic": {"chassis": 1.2},
+	"energy": {"core": 1.3},
+	"cutting": {"weapon_l": 1.5, "weapon_r": 1.5, "legs": 1.5},
+}
+
+
+class Fighter:
+	var idx: int = 0
+	var loadout: Dictionary = {}
+	var stats: Dictionary = {}
+	var parts: Dictionary = {}      # slot -> {"id", "hp", "max", "destroyed"}
+	var weapons: Dictionary = {}    # slot -> part data
+	var cooldowns: Dictionary = {}
+	var pos: Vector2 = Vector2.ZERO
+	var vel: Vector2 = Vector2.ZERO
+	var facing: float = 0.0
+	var heat: float = 0.0
+	var shutdown: int = 0
+	var throttle: float = 100.0     # holds fire above this heat (>= 100: never)
+	var strafe: float = 1.0
+	var strafe_timer: float = 0.0
+	var turn_rate: float = 3.0
+	var dealt: float = 0.0
+	var taken: float = 0.0
+	var overheats: int = 0
+	var shots: int = 0
+	var hits: int = 0
+
+
+## Runs a whole fight. opts (all optional): max_ticks (int),
+## no_throttle (bool: both pilots fire until they overheat).
+static func simulate(lo_a: Dictionary, lo_b: Dictionary, seed_value: int, opts: Dictionary = {}) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var max_ticks: int = int(opts.get("max_ticks", MAX_TICKS))
+	var a := _make_fighter(0, lo_a, Vector2(-4.2, 0), 0.0, rng, opts)
+	var b := _make_fighter(1, lo_b, Vector2(4.2, 0), PI, rng, opts)
+	var f: Array[Fighter] = [a, b]
+	var frames := PackedFloat32Array()
+	var events: Array = []
+	_record(frames, f)
+	var tick := 0
+	var ko_side := -1
+	while tick < max_ticks:
+		tick += 1
+		var hazards := tick >= HAZARD_TICK
+		if tick == HAZARD_TICK:
+			events.append({"k": "hazards_on", "t": tick})
+		for x in f:
+			_timers(x)
+		for i in 2:
+			_move(f[i], f[1 - i], rng, tick, hazards)
+		_separate(a, b)
+		var order: Array[int] = [0, 1]
+		if tick % 2 == 1:
+			order = [1, 0]
+		for i in order:
+			_attack(f[i], f[1 - i], rng, tick, events)
+		if hazards:
+			for x in f:
+				_hazards(x, tick, events)
+		_record(frames, f)
+		var a_ko := bool(a.parts["core"]["destroyed"]) if a.parts.has("core") else true
+		var b_ko := bool(b.parts["core"]["destroyed"]) if b.parts.has("core") else true
+		if a_ko or b_ko:
+			if a_ko and b_ko:
+				ko_side = 0 if a.dealt <= b.dealt else 1
+			else:
+				ko_side = 0 if a_ko else 1
+			events.append({"k": "ko", "t": tick, "who": ko_side})
+			break
+
+	var winner := 0
+	var method := "KO"
+	if ko_side >= 0:
+		winner = 1 - ko_side
+	else:
+		method = "Decision"
+		if absf(a.dealt - b.dealt) > 0.05:
+			winner = 0 if a.dealt > b.dealt else 1
+		else:
+			var ha := _hp_fraction(a)
+			var hb := _hp_fraction(b)
+			if absf(ha - hb) > 0.0001:
+				winner = 0 if ha > hb else 1
+			else:
+				winner = seed_value % 2
+		events.append({"k": "decision", "t": tick, "who": winner})
+	return {
+		"seed": seed_value,
+		"winner": winner,
+		"loser": 1 - winner,
+		"method": method,
+		"ticks": tick,
+		"duration": float(tick) * DT,
+		"frames": frames,
+		"events": events,
+		"dealt": [snappedf(a.dealt, 0.1), snappedf(b.dealt, 0.1)],
+		"taken": [snappedf(a.taken, 0.1), snappedf(b.taken, 0.1)],
+		"overheats": [a.overheats, b.overheats],
+		"accuracy": [_accuracy(a), _accuracy(b)],
+		"parts": [_parts_copy(a), _parts_copy(b)],
+		"loadouts": [lo_a.duplicate(), lo_b.duplicate()],
+	}
+
+
+## Flame vents cycle 2 s on, 3 s off once hazards are live.
+static func vent_active(tick: int) -> bool:
+	return tick >= HAZARD_TICK and (tick % 50) < 20
+
+
+static func hazards_live(tick: int) -> bool:
+	return tick >= HAZARD_TICK
+
+
+## Frame i (0..ticks) for one side: {pos: Vector2, facing: float, heat: float}.
+static func frame_of(frames: PackedFloat32Array, i: int, side: int) -> Dictionary:
+	var n := frames.size() / FRAME_STRIDE
+	i = clampi(i, 0, n - 1)
+	var o := i * FRAME_STRIDE + side * 4
+	return {"pos": Vector2(frames[o], frames[o + 1]), "facing": frames[o + 2], "heat": frames[o + 3]}
+
+
+## Starting part health for a loadout: slot -> max hp.
+static func max_hp(lo: Dictionary) -> Dictionary:
+	var out := {}
+	for slot in PartDB.SLOTS:
+		var p := PartDB.get_part(String(lo.get(slot, "")))
+		if not p.is_empty():
+			out[slot] = float(p.get("health", 50))
+	return out
+
+
+## Short human summary, e.g. "Rustjaw wins by KO at 1:12".
+static func describe(result: Dictionary, names: Array) -> String:
+	var w := int(result["winner"])
+	var s := "%s wins by %s" % [String(names[w]), String(result["method"])]
+	return s + " at " + clock(float(result["duration"]))
+
+
+static func clock(seconds: float) -> String:
+	var s := int(seconds)
+	return "%d:%02d" % [s / 60, s % 60]
+
+
+# ----------------------------------------------------------------- internals
+static func _make_fighter(idx: int, lo: Dictionary, pos: Vector2, facing: float, rng: RandomNumberGenerator, opts: Dictionary) -> Fighter:
+	var x := Fighter.new()
+	x.idx = idx
+	x.loadout = lo.duplicate()
+	x.stats = GameState.compute_stats(lo)
+	x.pos = pos
+	x.facing = facing
+	for slot in PartDB.SLOTS:
+		var id := String(lo.get(slot, ""))
+		var p := PartDB.get_part(id)
+		if p.is_empty():
+			continue
+		var hp := float(p.get("health", 50))
+		x.parts[slot] = {"id": id, "hp": hp, "max": hp, "destroyed": false}
+		if WEAPON_SLOTS.has(slot):
+			x.weapons[slot] = p
+			x.cooldowns[slot] = rng.randf_range(0.0, 0.6)
+	var weight := maxf(10.0, float(x.stats.get("weight", 60.0)))
+	x.turn_rate = clampf(3.5 * 70.0 / weight, 1.5, 5.0)
+	x.throttle = 999.0 if bool(opts.get("no_throttle", false)) else rng.randf_range(80.0, 115.0)
+	x.strafe = 1.0 if rng.randf() < 0.5 else -1.0
+	x.strafe_timer = rng.randf_range(1.0, 3.0)
+	return x
+
+
+static func _record(frames: PackedFloat32Array, f: Array[Fighter]) -> void:
+	for x in f:
+		frames.append(x.pos.x)
+		frames.append(x.pos.y)
+		frames.append(x.facing)
+		frames.append(x.heat)
+
+
+static func _timers(x: Fighter) -> void:
+	for slot in x.cooldowns:
+		x.cooldowns[slot] = maxf(0.0, float(x.cooldowns[slot]) - DT)
+	var cooling := float(x.stats.get("cooling", 10.0))
+	if x.shutdown > 0:
+		x.shutdown -= 1
+		x.heat = maxf(0.0, x.heat - cooling * 1.5 * DT)
+		if x.shutdown == 0:
+			x.heat = minf(x.heat, 40.0)
+	else:
+		x.heat = maxf(0.0, x.heat - cooling * DT)
+
+
+static func has_weapon(x: Fighter, slot: String) -> bool:
+	return x.weapons.has(slot) and not bool(x.parts[slot]["destroyed"])
+
+
+static func _preferred_range(x: Fighter) -> float:
+	var melee := false
+	var ranged := 999.0
+	for slot in WEAPON_SLOTS:
+		if not has_weapon(x, slot):
+			continue
+		var w: Dictionary = x.weapons[slot]
+		if String(w.get("kind", "ranged")) == "melee":
+			melee = true
+		else:
+			ranged = minf(ranged, float(w.get("range", 30)))
+	if melee:
+		return 2.2
+	if ranged < 999.0:
+		return clampf(ranged * 0.12, 4.5, 8.0)
+	return 99.0  # unarmed: keep away
+
+
+static func _speed(x: Fighter) -> float:
+	var s := float(x.stats.get("speed", 5.0)) * SPEED_SCALE
+	if x.parts.has("legs") and bool(x.parts["legs"]["destroyed"]):
+		s *= LEGS_DESTROYED_SPEED
+	return s
+
+
+static func _move(me: Fighter, op: Fighter, rng: RandomNumberGenerator, tick: int, hazards: bool) -> void:
+	if me.shutdown > 0:
+		me.vel = Vector2.ZERO
+		return
+	var to := op.pos - me.pos
+	var dist := to.length()
+	var dir := to / dist if dist > 0.001 else Vector2.RIGHT
+	var want := _preferred_range(me)
+	var radial := clampf((dist - want) / 1.5, -1.0, 1.0)
+	me.strafe_timer -= DT
+	if me.strafe_timer <= 0.0:
+		me.strafe = 1.0 if rng.randf() < 0.5 else -1.0
+		me.strafe_timer = rng.randf_range(1.5, 4.0)
+	var perp := Vector2(-dir.y, dir.x) * me.strafe
+	var strafe_amt := 0.45 if want < 3.0 else 0.85
+	var move := dir * radial + perp * strafe_amt * (1.0 - absf(radial) * 0.5)
+	var r := me.pos.length()
+	if r > RING_RADIUS - 1.0:
+		move -= me.pos.normalized() * ((r - (RING_RADIUS - 1.0)) * 1.5)
+	if hazards:
+		for s in SAWS:
+			move += _repel(me.pos, s, 2.0)
+		if vent_active(tick) or vent_active(tick + 5):
+			for v in VENTS:
+				move += _repel(me.pos, v, 2.2)
+	if move.length() > 1.0:
+		move = move.normalized()
+	me.vel = move * _speed(me)
+	me.pos += me.vel * DT
+	if me.pos.length() > RING_RADIUS:
+		me.pos = me.pos.normalized() * RING_RADIUS
+	me.facing = wrapf(rotate_toward(me.facing, dir.angle(), me.turn_rate * DT), -PI, PI)
+
+
+static func _repel(p: Vector2, hazard: Vector2, radius: float) -> Vector2:
+	var d := p - hazard
+	var l := d.length()
+	if l >= radius or l < 0.001:
+		return Vector2.ZERO
+	return d / l * (radius - l) * 0.9
+
+
+static func _separate(a: Fighter, b: Fighter) -> void:
+	var d := b.pos - a.pos
+	var l := d.length()
+	if l >= MIN_SEPARATION:
+		return
+	var n := d / l if l > 0.001 else Vector2.RIGHT
+	var push := (MIN_SEPARATION - l) * 0.5
+	a.pos -= n * push
+	b.pos += n * push
+
+
+static func _attack(me: Fighter, op: Fighter, rng: RandomNumberGenerator, tick: int, events: Array) -> void:
+	if me.shutdown > 0:
+		return
+	var to := op.pos - me.pos
+	var dist := to.length()
+	var off := absf(angle_difference(me.facing, to.angle()))
+	for slot in WEAPON_SLOTS:
+		if not has_weapon(me, slot) or float(me.cooldowns[slot]) > 0.0:
+			continue
+		if me.shutdown > 0:
+			return
+		var w: Dictionary = me.weapons[slot]
+		var melee := String(w.get("kind", "ranged")) == "melee"
+		if dist > float(w.get("range", 30)):
+			continue
+		if off > (0.6 if melee else 0.35):
+			continue
+		var wh := float(w.get("heat", 0))
+		if me.throttle < 100.0 and me.heat + wh > me.throttle:
+			continue
+		me.cooldowns[slot] = 1.0 / maxf(0.1, float(w.get("fire_rate", 1.0)))
+		me.shots += 1
+		var chance := 0.0
+		if melee:
+			chance = 0.82 - op.vel.length() * 0.03
+		else:
+			chance = 0.92 - float(w.get("spread", 0)) * 0.06 - dist / maxf(1.0, float(w.get("range", 30))) * 0.15 - op.vel.length() * 0.04
+		if op.shutdown > 0:
+			chance += 0.15
+		chance = clampf(chance, 0.15, 0.97)
+		var dtype := String(w.get("dmg_type", "kinetic"))
+		var ev := {"k": "shot", "t": tick, "by": me.idx, "slot": slot, "melee": melee, "dtype": dtype, "hit": false}
+		if rng.randf() < chance:
+			me.hits += 1
+			var part := _pick_part(op, me, rng)
+			var mult: float = float((DAMAGE_MULT.get(dtype, {}) as Dictionary).get(part, 1.0))
+			var res := _damage(op, part, float(w.get("damage", 10)) * DAMAGE_SCALE * mult, tick, events)
+			me.dealt += float(res["dmg"])
+			ev["hit"] = true
+			ev["part"] = res["part"]
+			ev["dmg"] = snappedf(float(res["dmg"]), 0.01)
+			ev["hp"] = snappedf(float(res["hp"]), 0.01)
+			# destroyed/ko events were appended by _damage; keep the shot first
+			var insert_at := events.size() - int(res["extra"])
+			events.insert(insert_at, ev)
+		else:
+			events.append(ev)
+		_add_heat(me, wh, tick, events)
+
+
+## Weighted random target part. Attacks from behind find the core more often.
+static func _pick_part(target: Fighter, attacker: Fighter, rng: RandomNumberGenerator) -> String:
+	var from_dir := (attacker.pos - target.pos).angle()
+	var behind := absf(angle_difference(target.facing, from_dir)) > 2.2
+	var total := 0.0
+	var weights := {}
+	for slot in PART_WEIGHTS:
+		if not target.parts.has(slot):
+			continue
+		var wgt := float(PART_WEIGHTS[slot])
+		if slot == "core" and behind:
+			wgt *= 4.0
+		weights[slot] = wgt
+		total += wgt
+	var roll := rng.randf() * total
+	for slot in weights:
+		roll -= float(weights[slot])
+		if roll <= 0.0:
+			return String(slot)
+	return "chassis"
+
+
+## Applies damage with redirects: missing/destroyed parts -> chassis,
+## breached chassis -> core. Returns {part, dmg (actual), hp, extra (events added)}.
+static func _damage(x: Fighter, part: String, amount: float, tick: int, events: Array) -> Dictionary:
+	if not x.parts.has(part) or bool(x.parts[part]["destroyed"]):
+		part = "chassis"
+	if not x.parts.has(part) or bool(x.parts[part]["destroyed"]):
+		part = "core"
+	if not x.parts.has(part):
+		return {"part": part, "dmg": 0.0, "hp": 0.0, "extra": 0}
+	var p: Dictionary = x.parts[part]
+	if bool(p["destroyed"]):
+		return {"part": part, "dmg": 0.0, "hp": 0.0, "extra": 0}
+	var before := float(p["hp"])
+	var after := maxf(0.0, before - amount)
+	p["hp"] = after
+	var dealt := before - after
+	x.taken += dealt
+	var extra := 0
+	if after <= 0.0:
+		p["destroyed"] = true
+		events.append({"k": "destroyed", "t": tick, "who": x.idx, "part": part})
+		extra += 1
+	return {"part": part, "dmg": dealt, "hp": after, "extra": extra}
+
+
+static func _add_heat(x: Fighter, amount: float, tick: int, events: Array) -> void:
+	if x.shutdown > 0:
+		return
+	x.heat += amount
+	if x.heat >= 100.0:
+		x.heat = 100.0
+		x.shutdown = SHUTDOWN_TICKS
+		x.overheats += 1
+		events.append({"k": "overheat", "t": tick, "who": x.idx})
+
+
+static func _hazards(x: Fighter, tick: int, events: Array) -> void:
+	for s in SAWS:
+		if x.pos.distance_to(s) < SAW_RADIUS:
+			var res := _damage(x, "legs", SAW_DAMAGE, tick, events)
+			if float(res["dmg"]) > 0.0:
+				events.insert(events.size() - int(res["extra"]), {"k": "hazard", "t": tick, "who": x.idx, "kind": "saw", "part": res["part"], "dmg": snappedf(float(res["dmg"]), 0.01), "hp": snappedf(float(res["hp"]), 0.01)})
+	if vent_active(tick):
+		for v in VENTS:
+			if x.pos.distance_to(v) < VENT_RADIUS:
+				var res := _damage(x, "chassis", FLAME_DAMAGE, tick, events)
+				if float(res["dmg"]) > 0.0:
+					events.insert(events.size() - int(res["extra"]), {"k": "hazard", "t": tick, "who": x.idx, "kind": "flame", "part": res["part"], "dmg": snappedf(float(res["dmg"]), 0.01), "hp": snappedf(float(res["hp"]), 0.01)})
+				_add_heat(x, FLAME_HEAT, tick, events)
+
+
+static func _hp_fraction(x: Fighter) -> float:
+	var hp := 0.0
+	var mx := 0.0
+	for slot in x.parts:
+		hp += float(x.parts[slot]["hp"])
+		mx += float(x.parts[slot]["max"])
+	return hp / maxf(1.0, mx)
+
+
+static func _accuracy(x: Fighter) -> float:
+	return float(x.hits) / float(x.shots) if x.shots > 0 else 0.0
+
+
+static func _parts_copy(x: Fighter) -> Dictionary:
+	var out := {}
+	for slot in x.parts:
+		var p: Dictionary = x.parts[slot]
+		out[slot] = {"id": p["id"], "hp": snappedf(float(p["hp"]), 0.01), "max": p["max"], "destroyed": p["destroyed"]}
+	return out

@@ -147,6 +147,13 @@ func _build_ui() -> void:
 	junk.pressed.connect(func() -> void: GameState.deploy(true))
 	lv.add_child(junk)
 
+	var unplug := Button.new()
+	unplug.text = "Unplug: back to your Base"
+	unplug.tooltip_text = "Take off the headset and walk the hub (casino, arena, vendors)."
+	unplug.custom_minimum_size = Vector2(0, 36)
+	unplug.pressed.connect(func() -> void: GameState.request_scene("hub"))
+	lv.add_child(unplug)
+
 	var reset := Button.new()
 	reset.text = "Reset save (new pilot)"
 	reset.pressed.connect(_on_reset)

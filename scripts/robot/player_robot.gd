@@ -83,6 +83,7 @@ func _ready() -> void:
 	_update_camera_rig(0.0)
 	loot_interact = LootInteract.new()
 	add_child(loot_interact)
+	GadgetBelt.attach(self)  # gadgets: belt slots 1-4 (scripts/gadgets/gadget_belt.gd)
 
 	damaged.connect(_on_damaged_feel)
 	weapon_fired.connect(_on_weapon_fired_feel)

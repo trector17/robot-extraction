@@ -27,6 +27,9 @@ var extracts: int = 0
 var scrap_banked: int = 0       # lifetime Scrap banked from extracted runs (contracts)
 var last_report: String = ""
 var deploying_junk: bool = false  # set by the garage just before deploying
+# gadgets: spare gadgets {id: count} and the 4-slot belt [{id, count}] (scripts/gadgets/gadget_stock.gd)
+var gadgets: Dictionary = {}
+var gadget_belt: Array = []
 
 
 func _ready() -> void:
@@ -225,6 +228,11 @@ func break_down_attachment(uid: String) -> int:
 func _grant_starter_attachments() -> void:
 	for id in Attachments.data().get("starter", []):
 		add_attachment(String(id))
+
+
+# gadgets: loot / rewards can drop gadgets into the stash with this.
+func add_gadget(id: String, n: int = 1) -> bool:
+	return GadgetStock.add(id, n)
 
 
 func get_instance(uid: String) -> Dictionary:
@@ -435,6 +443,7 @@ func finish_run(extracted: bool, cargo_parts: Array, cargo_scrap: int, junk: boo
 	var lv := get_node_or_null("/root/LootVault")  # loot: valuables and crates
 	if lv:
 		last_report += String(lv.call("bank_run", extracted))
+	last_report += GadgetStock.on_run_end(extracted)  # gadgets: belt lost on a sever, kept on extract
 	save_game()
 
 
@@ -450,6 +459,7 @@ func new_game() -> void:
 	next_att_uid = 1
 	stash_layout = {}
 	_grant_starter_attachments()
+	GadgetStock.new_game()  # gadgets: starter belt
 	var ids: Array = PartDB.starter_inventory.keys()
 	ids.sort()
 	for id in ids:
@@ -486,6 +496,7 @@ func save_game() -> void:
 		"extracts": extracts,
 		"scrap_banked": scrap_banked,
 		"last_report": last_report,
+		"gadgets": GadgetStock.save_dict(),  # gadgets:
 	}, "  "))
 
 
@@ -580,4 +591,5 @@ func load_game() -> void:
 	extracts = int(data.get("extracts", 0))
 	scrap_banked = int(data.get("scrap_banked", 0))
 	last_report = String(data.get("last_report", ""))
+	GadgetStock.load_from(data.get("gadgets"))  # gadgets: old saves get the starter belt
 

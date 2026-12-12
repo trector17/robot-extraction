@@ -75,6 +75,9 @@ You see through the robot's optics (headset view) by default. Press **V** (or **
 | Drop a carried crate | G | |
 | Inventory (cargo grid, mods) | Tab or I | D-pad down |
 | Tactical map | M | |
+| Use gadget in belt slot 1-4 (hold to aim a throw, release to throw) | 1 / 2 / 3 / 4 | |
+| Select next gadget / previous | Q | D-pad right / D-pad left |
+| Use the selected gadget (hold to aim, release to throw) | F | R3 (right stick click) |
 | Free the mouse cursor | Esc (click the game to recapture) | Start |
 
 Tuning for camera, sensitivity, dash and per-locomotion momentum is in `data/mechanics/controls.json`. Weapon behaviour numbers are in `data/mechanics/weapons.json`, and enemy AI numbers are in `data/mechanics/ai.json`.
@@ -152,6 +155,25 @@ Press **Tab** in a run (or **INVENTORY** in the mech bay) for an extraction-styl
 |---|---|
 | ![Run](docs/screenshots/inventory-run.png) | ![Garage](docs/screenshots/inventory-garage.png) |
 
+### Gadget belt
+
+Take up to 4 stacks of consumable gadgets into a run. Each use spends one. If the link is severed you lose the whole belt with the haul; anything left when you extract stays on the belt. Thrown gadgets show a trajectory arc and landing ring while you hold the key, and fly when you release it.
+
+| Gadget | Use | Effect |
+|---|---|---|
+| Patch Nanites | Instant | Repairs your most damaged part over 4 s |
+| Cryo Flask | Instant | Dumps all heat, ends an overheat shutdown |
+| Murk Canister | Thrown | Smoke cloud that bots can't see through (13 s) |
+| Arc Snare | Thrown | Stuns bots in the radius: they can't move or fire |
+| Shrapnel Puck | Thrown | Explosive damage and knockback (walls give cover) |
+| Lure Beacon | Thrown | Fake contact noise that pulls patrols over to look |
+| Clamp Mine | Placed | Arms after 1.2 s and blows when a hostile robot steps close |
+| Sentry Pod | Placed | Small turret that shoots hostiles for 20 s |
+
+Set the belt in the mech bay with **GADGETS** on the top bar. You can buy gadgets with Credits or craft them with Scrap, then load them into the 4 slots. A new pilot starts with 2 Patch Nanites, 2 Shrapnel Pucks and a Murk Canister. Rival pilots carry one smoke canister and throw it when they run. Tune everything in `data/gadgets.json`. Design and interfaces: [docs/gadgets.md](docs/gadgets.md).
+
+![Gadgets](docs/screenshots/gadgets.png)
+
 ### Loot
 
 - **Six rarity tiers** (Junk, Scrap, Standard, Refined, Prototype, Relic) with rarity-coloured pickups. Higher tiers roll **affixes** that modify a part's stats, and each part instance keeps its own condition and affixes.
@@ -185,6 +207,7 @@ godot --headless --path . res://tests/flow_test.tscn    # end-to-end: hub → ri
 | `deploy_test`, `world_gen_test`, `director_test`, `weather_test`, `minimap_test` | Rustfield map, zones, enemies and rivals, weather, minimap |
 | `loot_test`, `loot_world_test`, `salvage_test` | Drop tables, containers, crates, Salvage Bay |
 | `inventory_test` | Grid bag, footprints, attachments, stash saves, cargo grid in a run, both inventory screens |
+| `gadgets_test` | Gadget data, belt save/load (and old saves), every gadget effect, garage panel, a scripted run with keys (lost on death, kept on extract) |
 
 ## How it's built
 
@@ -197,6 +220,7 @@ scripts/garage/, builder/, companion/   Mech bay UI, build math, workshop, compa
 scripts/deploy/          Rustfield: world gen, weather, enemy director, AI rivals, minimap, extracts
 scripts/loot/            Drop tables, containers, locked crates, Salvage Bay
 scripts/inventory/       Grid inventory (cargo bag, stash), attachments, inventory screen
+scripts/gadgets/         Gadget belt: data, belt rules, effects and VFX, HUD widget, garage panel
 scripts/robot/           Shared robot: per-part damage, heat, weapons, wrecks, player and AI
 scripts/yard/, ui/       Classic small yard (used by smoke_test) and the in-run HUD
 data/                    All tuning numbers

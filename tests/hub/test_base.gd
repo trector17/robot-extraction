@@ -22,7 +22,7 @@ static func run(t: Node, hub: Hub) -> void:
 	var runs0 := GameState.runs
 	var rep0 := GameState.last_report
 	hub.end_focus(0.0)
-	t.check(room.rig and room.display and room.board and room.door and room.coffee and room.bench and room.locker and room.bot, "all Base props exist")
+	t.check(room.rig and room.display and room.board and room.pipe and room.hangar and room.coffee and room.bench and room.locker and room.bot, "all Base props exist")
 	t.check(hub.display_root != null and is_instance_valid(hub.display_root), "hub.display_root points at the robot on the stand")
 
 	# ---------------------------------------------------------- link rig
@@ -117,13 +117,18 @@ static func run(t: Node, hub: Hub) -> void:
 	t.check(room.board.recent.text.contains("77"), "recent runs list shows the haul")
 	hub.end_focus(0.0)
 
-	# --------------------------------------------------------------- door
-	var door := room.door
-	hub.pilot.global_position = Vector3(0, 0.05, 14.2)
-	t.check(await _wait(t, func() -> bool: return door.is_open(), 180), "door slides open when the pilot approaches")
-	t.check(door.panels[1].position.x > 2.5, "door panels slide into the wall")
-	hub.pilot.global_position = Vector3(0, 0.05, 22.0)
-	t.check(await _wait(t, func() -> bool: return door.is_closed(), 180), "door closes once the pilot walks away")
+	# ------------------------------------------------------- travel pipe
+	var pipe := room.pipe
+	pipe.debug_fast = true
+	t.check(HomeBase.is_unlocked(), "suite runs as a home owner")
+	t.check(pipe.ride(false), "riding the home capsule starts a pipe trip")
+	t.check(hub.zone_at(hub.pilot.global_position) == "plaza", "the pipe drops you on the Plaza")
+	t.check(pipe.plaza_it.lock_text() == "", "the Plaza capsule is open to home owners")
+	pipe.plaza_it.trigger()
+	t.check(hub.zone_at(hub.pilot.global_position) == "base", "the Plaza capsule takes you home")
+	t.check(pipe.buy_click.enabled == false, "the lot kiosk knows you already own a lot")
+	hub.pilot.global_position = Hub.SPAWN_POS
+	await t.frames(2)
 
 	# ------------------------------------------------------------- coffee
 	var cof := room.coffee

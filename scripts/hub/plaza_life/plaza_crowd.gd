@@ -19,7 +19,7 @@ const WAYPOINTS: Array[Vector3] = [
 	Vector3(18.8, 0, -12), Vector3(18.8, 0, -16), Vector3(18.8, 0, -21), Vector3(18.8, 0, -25),  # vendors
 	Vector3(18.8, 0, 2),                                         # arcade
 	Vector3(0, 0, -22.8), Vector3(-2, 0, -22.6), Vector3(2, 0, -22.6),  # arena gate
-	Vector3(0, 0, 9.2), Vector3(2.2, 0, 8.8), Vector3(-2.2, 0, 8.8),    # outside the Base door
+	Vector3(0, 0, 7.2), Vector3(2.4, 0, 8.6), Vector3(-1.6, 0, 7.6),    # by the home pipe capsule
 	# plaza spots
 	Vector3(-10, 0, -17), Vector3(10, 0, -12), Vector3(-11, 0, -3), Vector3(11, 0, -6),
 	Vector3(-6, 0, 2), Vector3(6, 0, 3), Vector3(-3, 0, -16), Vector3(4, 0, -15.5),

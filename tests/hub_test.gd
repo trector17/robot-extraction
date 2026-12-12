@@ -63,7 +63,12 @@ func _run() -> void:
 	add_child(hub)
 	await frames(10)
 	check(hub.pilot != null and is_instance_valid(hub.pilot), "pilot spawned")
-	check(hub.zone_at(hub.pilot.global_position) == "base", "pilot spawns inside the Base")
+	check(hub.zone_at(hub.pilot.global_position) == "pilot_bay", "a new pilot (no home base) spawns in the public Pilot Bay")
+	# home: the rest of the suite runs as a home owner with every station built.
+	HomeBase.debug_unlock_all()
+	hub.pilot.global_position = Hub.spawn_point()
+	await frames(4)
+	check(hub.zone_at(hub.pilot.global_position) == "base", "a home owner spawns inside the Base")
 	var its := get_tree().get_nodes_in_group("hub_interactable")
 	check(its.size() >= 1, "hub has interactables (%d)" % its.size())
 	check(hub.pilot.nearest != null and hub.pilot.nearest.prompt.contains("link rig"), "pilot spawns next to the link rig")

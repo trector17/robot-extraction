@@ -307,6 +307,10 @@ func equip(slot: String, uid: String) -> String:
 	var p := PartDB.get_part(String(inst["id"]))
 	if String(p.get("slot", "")) != String(PartDB.SLOT_TYPES[slot]):
 		return "%s doesn't fit the %s slot." % [p.get("name", "?"), PartDB.SLOT_LABELS[slot]]
+	# home: part tiers above your assembly (Pilot Bay frame / home Robot Assembly) can't be fitted.
+	var tier_why := HomeBase.tier_block_reason(int(p.get("tier", 1)))
+	if tier_why != "" and equipped_slot(uid) == "":
+		return tier_why
 	var other := equipped_slot(uid)
 	if other != "" and other != slot:
 		equipped[other] = ""

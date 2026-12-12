@@ -6,7 +6,8 @@ extends Node3D
 ##   HubBaseRig      link rig chair: sit-down, visor push-in, link burst
 ##   HubBaseDisplay  turntable with your robot, hover a part for its spec card
 ##   HubBaseBoard    run board: last report, totals, recent runs, launch chart
-##   HubBaseDoor     sliding double door with a chime light
+##   HomePipe        travel pipe capsule to the Plaza (scripts/home/travel_pipe.gd)
+##   HomeHangar      west hangar wing (scripts/home/hangar_room.gd)
 ##   HubBaseCoffee   coffee machine (brew, steam, drink)
 ##   HubBaseBench    workbench (click tools, sparks, a little side project)
 ##   HubBaseLocker   personal locker with your callsign
@@ -16,6 +17,7 @@ extends Node3D
 const WALL := Color(0.18, 0.19, 0.22)
 const WINDOW_X := Vector2(-11.0, -5.0)   # x range of the plaza window in the north wall
 const WINDOW_Y := Vector2(1.0, 3.5)
+const HANGAR_GAP := Vector2(21.0, 29.0)  # z range of the opening into the hangar wing (west wall)
 ## Floor obstacles (x, z, radius) the maintenance bot steers around.
 const OBSTACLES: Array[Vector3] = [
 	Vector3(-6, 26, 2.1), Vector3(-7.6, 25.8, 0.8), Vector3(-4.4, 25.8, 0.8),   # rig + monitors
@@ -34,7 +36,8 @@ var rect: Rect2
 var rig: HubBaseRig
 var display: HubBaseDisplay
 var board: HubBaseBoard
-var door: HubBaseDoor
+var pipe: HomePipe        # travel pipe capsule (home side)
+var hangar: HomeHangar    # west wing: assembly, robot storage, repair dock, recycler
 var coffee: HubBaseCoffee
 var bench: HubBaseBench
 var locker: HubBaseLocker
@@ -45,7 +48,8 @@ func build(p_hub: Hub) -> void:
 	hub = p_hub
 	rect = Hub.ZONES["base"]
 	_build_shell()
-	door = _add(HubBaseDoor.new(), "Door") as HubBaseDoor
+	pipe = _add(HomePipe.new(), "HomePipe") as HomePipe
+	hangar = _add(HomeHangar.new(), "Hangar") as HomeHangar
 	rig = _add(HubBaseRig.new(), "LinkRig") as HubBaseRig
 	display = _add(HubBaseDisplay.new(), "DisplayStand") as HubBaseDisplay
 	board = _add(HubBaseBoard.new(), "RunBoard") as HubBaseBoard
@@ -78,27 +82,27 @@ func _build_shell() -> void:
 	var z0 := rect.position.y
 	var z1 := rect.end.y
 	var zc := (z0 + z1) / 2
-	# South / west / east walls.
+	# South / east walls; the west wall has a wide opening into the hangar wing.
 	Hub.solid_box(self, Vector3(rect.size.x, 6, 0.4), Vector3(0, 3, z1), WALL)
-	Hub.solid_box(self, Vector3(0.4, 6, rect.size.y), Vector3(x0, 3, zc), WALL)
 	Hub.solid_box(self, Vector3(0.4, 6, rect.size.y), Vector3(x1, 3, zc), WALL)
-	# North wall: door gap (x -2..2, 4 m tall) and a window onto the plaza.
+	var hz0 := HANGAR_GAP.x
+	var hz1 := HANGAR_GAP.y
+	Hub.solid_box(self, Vector3(0.4, 6, hz0 - z0), Vector3(x0, 3, (z0 + hz0) / 2), WALL)
+	Hub.solid_box(self, Vector3(0.4, 6, z1 - hz1), Vector3(x0, 3, (hz1 + z1) / 2), WALL)
+	Hub.solid_box(self, Vector3(0.4, 1.0, hz1 - hz0), Vector3(x0, 5.5, (hz0 + hz1) / 2), WALL)   # lintel
+	RobotBuilder.add_box(self, Vector3(0.5, 0.12, hz1 - hz0), Vector3(x0, 4.95, (hz0 + hz1) / 2), HubUI.ACCENT, true)
+	# North wall: solid (you arrive by travel pipe now) with a window onto the plaza.
 	var wx0 := WINDOW_X.x
 	var wx1 := WINDOW_X.y
 	_wall_piece(x0, wx0, 0, 6, z0)
 	_wall_piece(wx0, wx1, 0, WINDOW_Y.x, z0)
 	_wall_piece(wx0, wx1, WINDOW_Y.y, 6, z0)
-	_wall_piece(wx1, -2, 0, 6, z0)
-	_wall_piece(2, x1, 0, 6, z0)
-	_wall_piece(-2, 2, 4, 6, z0)   # lintel
+	_wall_piece(wx1, x1, 0, 6, z0)
 	_build_window(z0)
 	# Roof with recessed light panels.
 	RobotBuilder.add_box(self, Vector3(rect.size.x, 0.3, rect.size.y), Vector3(0, 6.1, zc), Color(0.12, 0.12, 0.14))
 	for p in [Vector3(-6, 5.93, 20), Vector3(6, 5.93, 20), Vector3(-6, 5.93, 30), Vector3(6, 5.93, 30)]:
 		RobotBuilder.add_box(self, Vector3(3.2, 0.04, 0.5), p, Color(0.85, 0.9, 1.0), true)
-	# Outside: accent strip and sign over the door.
-	RobotBuilder.add_box(self, Vector3(4.2, 0.12, 0.1), Vector3(0, 4.05, z0 - 0.25), HubUI.ACCENT, true)
-	hub.add_sign("YOUR BASE", Vector3(0, 4.5, z0 - 0.3), HubUI.ACCENT, 72, self).rotation.y = PI
 	# Floor: concrete, a hazard-striped rig pad, a rug in the lounge corner, baseboard glow.
 	RobotBuilder.add_box(self, Vector3(rect.size.x - 1, 0.02, rect.size.y - 1), Vector3(0, 0.02, zc), Color(0.24, 0.24, 0.26))
 	for i in 9:

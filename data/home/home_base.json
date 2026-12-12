@@ -1,0 +1,47 @@
+{
+  "_readme": "Home base tuning (scripts/home/home_base.gd). New pilots work out of the public Pilot Bay, whose shared assembly frame fits parts up to bay_max_tier. At unlock_level a pilot can buy a home lot at the Plaza pipe station (lot_cost); construction also builds every station listed in built_with_lot at level 1. Other stations start as blueprints in the base: each level has the pilot level it needs and its cost (credits/scrap). Robot Assembly levels raise max_tier, the highest part tier you can fit. Tier 0 (junk) parts always fit. Per-station effect numbers sit on each level.",
+  "unlock_level": 5,
+  "lot_cost": {"credits": 2500, "scrap": 200},
+  "bay_max_tier": 2,
+  "built_with_lot": ["pilot_station", "assembly", "planner"],
+  "stations": [
+    {"id": "pilot_station", "name": "Pilot Station", "room": "base",
+     "desc": "Your own link rig. Deploy straight from home.",
+     "levels": [{"level": 5, "cost": {}}]},
+    {"id": "assembly", "name": "Robot Assembly", "room": "hangar",
+     "desc": "Gantry that fits parts to your robot. Higher marks take higher-tier parts.",
+     "levels": [
+       {"name": "Mk I", "level": 5, "cost": {}, "max_tier": 3},
+       {"name": "Mk II", "level": 12, "cost": {"credits": 6000, "scrap": 800}, "max_tier": 4},
+       {"name": "Mk III", "level": 20, "cost": {"credits": 15000, "scrap": 2000}, "max_tier": 5}
+     ]},
+    {"id": "storage", "name": "Robot Storage", "room": "hangar",
+     "desc": "A lit lineup of your saved robots. Walk up to one to make it your active build.",
+     "levels": [
+       {"name": "2 bays", "level": 5, "cost": {"credits": 800, "scrap": 100}, "bays": 2},
+       {"name": "4 bays", "level": 10, "cost": {"credits": 3000, "scrap": 400}, "bays": 4},
+       {"name": "6 bays", "level": 16, "cost": {"credits": 8000, "scrap": 900}, "bays": 6}
+     ]},
+    {"id": "workbench", "name": "Workbench", "room": "base",
+     "desc": "Open locked crates at home with your own tools. No counter fee.",
+     "levels": [{"level": 5, "cost": {"credits": 500, "scrap": 60}}]},
+    {"id": "bed", "name": "Bunk", "room": "base",
+     "desc": "Sleep before a run: the next run earns bonus pilot XP.",
+     "levels": [{"level": 5, "cost": {"credits": 300}, "xp_bonus": 0.10}]},
+    {"id": "recycler", "name": "Recycler", "room": "hangar",
+     "desc": "Breaks junk-tier parts into Scrap at a better rate than the vendors.",
+     "levels": [{"level": 7, "cost": {"credits": 1200, "scrap": 150}, "scrap_bonus": 0.15}]},
+    {"id": "repair_dock", "name": "Repair Dock", "room": "hangar",
+     "desc": "Slowly restores stored (unequipped) parts while you are away.",
+     "levels": [{"level": 8, "cost": {"credits": 2000, "scrap": 300}, "per_hour": 0.05, "cap": 0.8}]},
+    {"id": "intel_table", "name": "Intel Table", "room": "base",
+     "desc": "Shows the next run's weather and marks one crate. Information, no stats.",
+     "levels": [{"level": 9, "cost": {"credits": 2500, "scrap": 200}}]},
+    {"id": "fabricator", "name": "Supply Fabricator", "room": "base",
+     "desc": "Prints one free supply a day: a repair kit or a gadget charge.",
+     "levels": [{"level": 11, "cost": {"credits": 3500, "scrap": 400}}]},
+    {"id": "planner", "name": "Base Planner", "room": "base",
+     "desc": "Wall tablet: decorate the base from an overhead view.",
+     "levels": [{"level": 5, "cost": {}}]}
+  ]
+}

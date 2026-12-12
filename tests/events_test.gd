@@ -315,8 +315,15 @@ func _test_supply_drop(w: DeployWorld) -> void:
 				if tier > cap:
 					above = true
 	check(above and max_tier <= cap + 1, "drop loot is rolled one tier above the zone cap (max tier %d, cap %d)" % [max_tier, cap])
-	# Hold E; taking damage resets the hold.
+	# An E already held when the drop becomes the target (e.g. from a door the
+	# player just finished unlocking) must not roll into opening it.
+	Input.action_press("interact")
 	await _teleport(w, drop.site + Vector3(2.6, 0, 0))
+	await _secs(0.8)
+	check(w.events.interact.progress == 0.0, "an E held from before does not start the drop (%.1f s)" % w.events.interact.progress)
+	Input.action_release("interact")
+	await _frames(2)
+	# Hold E; taking damage resets the hold.
 	check(w.player.prompt_text.contains("supply drop"), "prompt offers to crack the drop (%s)" % w.player.prompt_text)
 	Input.action_press("interact")
 	await _secs(1.5)

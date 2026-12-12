@@ -75,7 +75,8 @@ func _run() -> void:
 		Customize.save_loadout(0, "Starter brawler")
 		Customize.save_loadout(1, "Night raider")
 		Customize.save_loadout(2)
-		g.call("refresh_all")
+		if g.has_method("refresh_all"):
+			g.call("refresh_all")
 	match shot:
 		"pilot":
 			var layer := CanvasLayer.new()

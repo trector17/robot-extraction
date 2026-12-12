@@ -69,6 +69,19 @@ static func _sphere(parent: Node3D, r: float, pos: Vector3, c: Color) -> MeshIns
 	return mi
 
 
+## Index of the HAIR_COLORS swatch closest to c.
+static func nearest_hair_color(c: Color) -> int:
+	var best := 0
+	var best_d := INF
+	for i in HAIR_COLORS.size():
+		var h: Color = HAIR_COLORS[i]
+		var d := Vector3(h.r - c.r, h.g - c.g, h.b - c.b).length_squared()
+		if d < best_d:
+			best_d = d
+			best = i
+	return best
+
+
 ## Look built from the player's saved HubState profile.
 static func look_from_profile(p: Dictionary) -> Dictionary:
 	return {

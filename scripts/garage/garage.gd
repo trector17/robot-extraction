@@ -516,6 +516,7 @@ func _on_reset() -> void:
 	GameState.new_game()
 	HubState.new_game()
 	LootVault.new_game()
+	Customize.forget_part_uids()
 	selected_slot = ""
 	focus_part("")
 	_msg("Save reset. Starter parts restored.", true)

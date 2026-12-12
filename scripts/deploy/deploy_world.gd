@@ -53,6 +53,8 @@ var one_way_red: bool = true
 var red_gates: Array[RedGate] = []
 var committed_red: bool = false    # player has entered the Red Yard this run
 var _gate_warned: bool = false
+var _gate_warn_cooldown: float = 0.0
+var _gate_hold_armed: bool = false   # Interact was freshly pressed at the gate
 var crate_pings: int = 0          # Red Yard crate pings this run
 var spare_tags_used: int = 0      # spare Recall Tags spent on the last death
 
@@ -90,6 +92,8 @@ func _ready() -> void:
 	_spawn_player(spawn)
 	if one_way_red and not red_gates.is_empty():
 		player.collision_mask |= RedGate.SEAL_LAYER
+		for g in red_gates:
+			g.blocker = player
 	_spawn_companion()
 	_spawn_loot()
 
@@ -179,9 +183,14 @@ func _update_zone() -> void:
 
 
 ## One-way gates: hold Interact at a gate (Outer Yard side) to unseal it.
+## One press, one target: the gate stands aside while a pickup, wreck,
+## container or crate is in reach, and only counts a hold that started with a
+## fresh press at the gate (so holding E on a search never rolls into it).
+## Menus (inventory, pause) block it through input_active().
 func _update_gates(delta: float) -> void:
 	if red_gates.is_empty():
 		return
+	_gate_warn_cooldown = maxf(0.0, _gate_warn_cooldown - delta)
 	var near: RedGate = null
 	for g in red_gates:
 		g.tick(delta)
@@ -190,21 +199,35 @@ func _update_gates(delta: float) -> void:
 	if near == null:
 		for g in red_gates:
 			g.hold_progress = 0.0
+		_gate_hold_armed = false
+		_gate_warned = false
 		return
-	if not _gate_warned:
+	if not _gate_warned and _gate_warn_cooldown <= 0.0:
 		_gate_warned = true
+		_gate_warn_cooldown = 20.0
 		_banner("POINT OF NO RETURN\nPast this gate you can only extract from the Red Yard", 4.0)
 		log_msg("Red Yard gate: one way in. Lifts inside must be called in (60 s) and every pilot sees the flare.")
 	if near.is_open:
-		player.prompt_text = "Gate OPEN %ds · drive through (no way back)" % ceili(near.open_timer)
+		_gate_hold_armed = false
+		if player.prompt_text == "":
+			player.prompt_text = "Gate OPEN %ds · drive through (no way back)" % ceili(near.open_timer)
 		return
-	if Input.is_action_pressed("interact") and player.can_act():
+	var busy := player.has_interact_target() or not player.input_active() or not player.can_act()
+	if busy:
+		near.hold_progress = 0.0
+		_gate_hold_armed = false
+		return
+	if Input.is_action_just_pressed("interact"):
+		_gate_hold_armed = true
+	if _gate_hold_armed and Input.is_action_pressed("interact"):
 		near.hold_progress += delta
 		player.prompt_text = "Unsealing gate... %d%%  (one way: no return to the Outer Yard)" % int(near.hold_progress / near.hold_seconds * 100.0)
 		if near.hold_progress >= near.hold_seconds:
 			near.unseal()
+			_gate_hold_armed = false
 			log_msg("Gate unsealed for %ds. Once you're through it seals behind you." % int(near.open_seconds))
 	else:
+		_gate_hold_armed = false
 		near.hold_progress = 0.0
 		player.prompt_text = "Hold [E] to unseal the Red Yard gate · ONE WAY: you must extract inside"
 

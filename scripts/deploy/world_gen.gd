@@ -554,7 +554,7 @@ class _Gen:
 			root.add_child(lab)
 			var lab2 := Label3D.new()
 			lab2.name = "GateSignN%d" % idx
-			lab2.text = "NO EXIT"
+			lab2.text = "NO EXIT" if bool(MapDB.zone(map_id, "red").get("one_way", true)) else "OUTER YARD EXIT"
 			lab2.double_sided = false
 			lab2.font_size = 64
 			lab2.pixel_size = 0.0125

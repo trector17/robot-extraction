@@ -28,6 +28,10 @@ var open_seconds: float = 8.0
 var is_open: bool = false
 var open_timer: float = 0.0
 var hold_progress: float = 0.0
+## The body the shutter must never close on (the player). seal() waits until
+## a shape query shows it clear of the shutter box before turning collision on.
+var blocker: Node3D = null
+var _seal_pending: bool = false
 
 var _body: StaticBody3D
 var _shape: CollisionShape3D
@@ -137,6 +141,7 @@ func in_approach(pos: Vector3) -> bool:
 
 
 func unseal() -> void:
+	_seal_pending = false
 	if is_open:
 		open_timer = open_seconds
 		return
@@ -153,12 +158,43 @@ func seal() -> void:
 		return
 	is_open = false
 	open_timer = 0.0
-	_shape.disabled = false
+	_seal_pending = true
+	_try_close()
 	_refresh()
 	sealed.emit(self)
 
 
+## True once the shutter collision is really on (not waiting for the player
+## to clear the box).
+func is_solid() -> bool:
+	return _shape != null and not _shape.disabled
+
+
+func _try_close() -> void:
+	if not _seal_pending:
+		return
+	if _blocker_inside():
+		return
+	_seal_pending = false
+	_shape.disabled = false
+
+
+func _blocker_inside() -> bool:
+	if blocker == null or not is_instance_valid(blocker) or not is_inside_tree():
+		return false
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = _shape.shape
+	q.transform = _shape.global_transform
+	q.collide_with_areas = false
+	q.collision_mask = 0xFFFFFFFF
+	for hit in get_world_3d().direct_space_state.intersect_shape(q, 16):
+		if hit.get("collider") == blocker:
+			return true
+	return false
+
+
 func tick(delta: float) -> void:
+	_try_close()
 	if is_open:
 		open_timer -= delta
 		if open_timer <= 0.0:

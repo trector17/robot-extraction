@@ -91,6 +91,17 @@ func _parts() -> void:
 			if String(e[0]) == id:
 				leaked.append(id)
 	check(leaked.is_empty(), "boss signature parts stay out of random tier pools %s" % [leaked])
+	var sold: Array = []
+	for day in ["2031-01-01", "2031-02-02", "2031-03-03", "2031-04-04", "2031-05-05", "2031-06-06", "2031-07-07"]:
+		for e in VendorLogic.daily_stock(day):
+			if PartDB.is_boss_only(String(e["id"])):
+				sold.append(e["id"])
+	var arena_boss: Array = []
+	for slot in ["chassis", "legs", "weapon", "core"]:
+		for id in ArenaRivals.ids_for(slot):
+			if PartDB.is_boss_only(id):
+				arena_boss.append(id)
+	check(sold.is_empty() and arena_boss.is_empty(), "boss parts never show up in vendor stock or generated arena builds %s %s" % [sold, arena_boss])
 	var empty_tiers: Array = []
 	for t in range(1, 6):
 		for slot in PartDB.PART_TYPES:
@@ -187,6 +198,15 @@ func _loot_rolls() -> void:
 						signature += 1
 	check(badge == 300 and tags == 300 and crates >= 300, "Vault Warden always drops a badge, a Recall Tag and a crate (%d/%d/%d)" % [badge, tags, crates])
 	check(signature > 30 and signature < 300, "Vault Warden signature Relics drop sometimes (%d in 300 kills)" % signature)
+	var king_top := 0
+	var scepters := 0
+	for i in 400:
+		for d in Loot.roll("b_scrap_king", r, "rustfield", "outer"):
+			if String(d["kind"]) == "part":
+				king_top = maxi(king_top, Loot.part_tier(String(d["instance"]["id"])))
+				if String(d["instance"]["id"]) == "scrap_kings_scepter":
+					scepters += 1
+	check(king_top <= Loot.zone_cap("rustfield", "outer") + 1 and scepters > 20, "Scrap King stays within the Outer Yard cap +1 (max tier %d, %d scepters in 400)" % [king_top, scepters])
 	var matron := 0
 	for i in 200:
 		for d in Loot.roll("b_crucible_matron", r, "smelter_row", "red"):

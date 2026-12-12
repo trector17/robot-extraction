@@ -222,6 +222,8 @@ static func _roll_into(out: Array, table_id: String, rng: RandomNumberGenerator,
 	if t.is_empty():
 		_warn("unknown loot table '%s'" % table_id)
 		return
+	if t.has("cap_bonus"):  # boss tables reach one tier above the zone cap
+		cap = mini(cap + int(t["cap_bonus"]), tier_count() - 1)
 	if top and t.has("scrap"):
 		var s: Array = t["scrap"]
 		var amt := rng.randi_range(int(s[0]), int(s[1]))
@@ -242,12 +244,18 @@ static func _roll_into(out: Array, table_id: String, rng: RandomNumberGenerator,
 static func _apply_entry(out: Array, e: Dictionary, rng: RandomNumberGenerator, cap: int, depth: int) -> void:
 	match String(e.get("kind", "none")):
 		"part":
-			if e.has("id"):  # a named part (boss signature drops): ignores tier pools
+			if e.has("id"):  # a named part (boss signature drops)
 				var pid := String(e["id"])
-				if PartDB.parts.has(pid):
-					out.append({"kind": "part", "instance": make_instance(pid, rng, String(e.get("condition", "crate")))})
-				else:
+				if not PartDB.parts.has(pid):
 					_warn("unknown part '%s' in a loot table" % pid)
+					return
+				# Above the zone cap it becomes a random part at the cap,
+				# unless the entry sets ignore_cap (Red Yard boss Relics).
+				if part_tier(pid) > cap and not bool(e.get("ignore_cap", false)):
+					pid = pick_part(cap, rng, String(PartDB.get_part(pid).get("slot", "")))
+					if pid == "":
+						return
+				out.append({"kind": "part", "instance": make_instance(pid, rng, String(e.get("condition", "crate")))})
 				return
 			var tier := int(e.get("tier", 1))
 			if _tier_up > 0.0 and rng.randf() < _tier_up:

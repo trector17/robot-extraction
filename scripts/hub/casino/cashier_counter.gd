@@ -51,15 +51,67 @@ func _ready() -> void:
 
 
 # ================================================================ building
+static var _note_cache: Dictionary = {}
+
+
+static func _note_mesh() -> QuadMesh:
+	if not _note_cache.has("mesh"):
+		var q := QuadMesh.new()
+		q.size = Vector2(0.168, 0.083)
+		q.orientation = PlaneMesh.FACE_Y
+		_note_cache["mesh"] = q
+	return _note_cache["mesh"]
+
+
+## A printed Credits note: cream border, green guilloche field, the value
+## in two corners and a bolt seal in a ring.
+static func _note_mat(value: int) -> StandardMaterial3D:
+	var key := "note%d" % value
+	if _note_cache.has(key):
+		return _note_cache[key]
+	var w := 256
+	var h := 128
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var ink := Color(0.12, 0.32, 0.18)
+	for y in h:
+		for x in w:
+			var m := mini(mini(x, w - 1 - x), mini(y, h - 1 - y))
+			var c := Color(0.9, 0.93, 0.82)
+			if m >= 6:
+				var wave := sin(x * 0.22 + sin(y * 0.15) * 2.0) * sin(y * 0.3 + sin(x * 0.07) * 2.5)
+				c = Color(0.55, 0.75, 0.55).lerp(Color(0.75, 0.88, 0.7), 0.5 + wave * 0.5)
+			if m == 9 or m == 10:
+				c = ink
+			img.set_pixel(x, y, c)
+	CasinoArt.fill_circle(img, Vector2(w * 0.5, h * 0.5), 34, ink)
+	CasinoArt.fill_circle(img, Vector2(w * 0.5, h * 0.5), 30, Color(0.88, 0.92, 0.8))
+	var cx := w * 0.5
+	var cy := h * 0.5
+	CasinoArt.fill_poly(img, PackedVector2Array([Vector2(cx + 6, cy - 24), Vector2(cx - 12, cy + 3), Vector2(cx - 1, cy + 3), Vector2(cx - 8, cy + 24), Vector2(cx + 13, cy - 5), Vector2(cx + 2, cy - 5), Vector2(cx + 10, cy - 24)]), Color(0.75, 0.55, 0.15))
+	var txt := str(value)
+	CasinoArt.draw_text(img, txt, Vector2(18 + CasinoArt.text_width(txt, 22) / 2, 28), 22, ink, 0.16)
+	CasinoArt.draw_text(img, txt, Vector2(w - 18 - CasinoArt.text_width(txt, 22) / 2, h - 28), 22, ink, 0.16)
+	img.generate_mipmaps()
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = ImageTexture.create_from_image(img)
+	m.roughness = 0.8
+	_note_cache[key] = m
+	return m
+
+
 func _build() -> void:
 	var bx := CasinoSlotMachine.bx
 	# Player-side ledge (extends the gold counter top toward you).
-	bx.call(self, Vector3(2.4, 0.06, 0.5), Vector3(0, TOP_Y - 0.03, 0.6), Color(0.28, 0.16, 0.08))
-	bx.call(self, Vector3(2.4, 0.012, 0.5), Vector3(0, TOP_Y - 0.002, 0.6), Color(0.09, 0.22, 0.14))   # green leather
-	bx.call(self, Vector3(2.4, 0.02, 0.02), Vector3(0, TOP_Y, 0.85), GOLD)
+	var wood := CasinoArt.wood(Color(0.32, 0.17, 0.08))
+	var leather := CasinoArt.leather(Color(0.08, 0.22, 0.14))
+	CasinoArt.bbox(self, Vector3(2.4, 0.06, 0.5), Vector3(0, TOP_Y - 0.03, 0.6), wood, 0.012)
+	CasinoArt.bbox(self, Vector3(2.3, 0.012, 0.42), Vector3(0, TOP_Y - 0.002, 0.6), leather, 0.004)   # green leather inlay
+	for sz in [0.385, 0.815]:
+		CasinoArt.bbox(self, Vector3(2.3, 0.004, 0.006), Vector3(0, TOP_Y + 0.004, sz), CasinoArt.brass(), 0.0015)
+	CasinoArt.add(self, CasinoArt.cyl_mesh(0.014, 0.014, 2.4, 14), CasinoArt.brass(), Vector3(0, TOP_Y - 0.02, 0.86), Vector3(0, 0, PI / 2))
 	# Cashier's work surface behind the pass slot.
-	bx.call(self, Vector3(1.8, TOP_Y, 0.7), Vector3(0, TOP_Y / 2, -0.7), Color(0.28, 0.16, 0.08))
-	bx.call(self, Vector3(1.8, 0.012, 0.7), Vector3(0, TOP_Y, -0.7), Color(0.09, 0.22, 0.14))
+	CasinoArt.bbox(self, Vector3(1.8, TOP_Y, 0.7), Vector3(0, TOP_Y / 2, -0.7), wood, 0.012)
+	CasinoArt.bbox(self, Vector3(1.7, 0.012, 0.6), Vector3(0, TOP_Y, -0.7), leather, 0.004)
 	# Glass window with a brass frame and the pass slot underneath.
 	var glass := MeshInstance3D.new()
 	var gm := BoxMesh.new()
@@ -73,11 +125,31 @@ func _build() -> void:
 	glass.material_override = mat
 	glass.position = Vector3(0, 2.18, -0.15)
 	add_child(glass)
-	bx.call(self, Vector3(1.8, 0.05, 0.06), Vector3(0, 1.46, -0.15), GOLD)
-	bx.call(self, Vector3(1.8, 0.05, 0.06), Vector3(0, 2.9, -0.15), GOLD)
+	# Faint diagonal glints so the glass reads as glass.
+	var glint := StandardMaterial3D.new()
+	glint.albedo_color = Color(1, 1, 1, 0.07)
+	glint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	for g in [[-0.45, 0.12], [-0.25, 0.05], [0.5, 0.08]]:
+		var gq := QuadMesh.new()
+		gq.size = Vector2(float(g[1]), 1.5)
+		var gl := CasinoArt.add(self, gq, glint, Vector3(float(g[0]), 2.18, -0.138), Vector3(0, 0, -0.45))
+		gl.name = "Glint"
+	var brass := CasinoArt.brass()
+	CasinoArt.bbox(self, Vector3(1.8, 0.05, 0.06), Vector3(0, 1.46, -0.15), brass, 0.012)
+	CasinoArt.bbox(self, Vector3(1.8, 0.05, 0.06), Vector3(0, 2.9, -0.15), brass, 0.012)
 	for sx in [-0.88, 0.88]:
-		bx.call(self, Vector3(0.05, 1.5, 0.06), Vector3(sx, 2.18, -0.15), GOLD)
-	bx.call(self, Vector3(0.8, 0.012, 0.3), Vector3(0, TOP_Y + 0.001, -0.15), Color(0.05, 0.05, 0.06))  # pass slot tray
+		CasinoArt.bbox(self, Vector3(0.05, 1.5, 0.06), Vector3(sx, 2.18, -0.15), brass, 0.012)
+		for sy in [1.46, 2.9]:
+			CasinoArt.add(self, CasinoArt.sphere_mesh(0.035, 14), brass, Vector3(sx, sy, -0.15))
+	# Speaking grille in the glass: a brass ring with a perforated disc.
+	CasinoArt.add(self, CasinoArt.torus_mesh(0.07, 0.085, 28, 6), brass, Vector3(0, 1.75, -0.135), Vector3(PI / 2, 0, 0))
+	for k in 12:
+		var a := k * TAU / 12.0
+		CasinoArt.add(self, CasinoArt.cyl_mesh(0.007, 0.007, 0.006, 8), CasinoArt.plastic(Color(0.05, 0.05, 0.06)), Vector3(cos(a) * 0.04, 1.75 + sin(a) * 0.04, -0.137), Vector3(PI / 2, 0, 0))
+	# Pass slot: a brass-rimmed recessed tray.
+	CasinoArt.bbox(self, Vector3(0.84, 0.014, 0.32), Vector3(0, TOP_Y + 0.0005, -0.15), brass, 0.004)
+	bx.call(self, Vector3(0.8, 0.012, 0.3), Vector3(0, TOP_Y + 0.003, -0.15), Color(0.05, 0.05, 0.06))  # pass slot tray
 	var plate := CasinoSlotMachine.label(self, "CHIPS  1 Cr each      CASH OUT  90%", Vector3(0, 1.395, -0.11), Color(1.0, 0.9, 0.6), 34, 0.0014)
 	plate.outline_size = 4
 
@@ -93,7 +165,10 @@ func _build() -> void:
 		var top_mesh: MeshInstance3D
 		for l in layers:
 			top_mesh = bx.call(node, Vector3(0.17, 0.011, 0.085), Vector3(randf_range(-0.004, 0.004), 0.006 + l * 0.012, randf_range(-0.003, 0.003)), BILL.lightened(0.06 * (l % 2)))
-		bx.call(node, Vector3(0.03, 0.012 * layers + 0.004, 0.088), Vector3(0, 0.006 * layers + 0.002, 0), Color(0.95, 0.92, 0.8))  # paper band
+		# The top note is printed (border, guilloche, value, bolt seal).
+		var note := CasinoArt.add(node, _note_mesh(), _note_mat(amt), top_mesh.position + Vector3(0, 0.0058, 0))
+		note.name = "Note"
+		bx.call(node, Vector3(0.03, 0.012 * layers + 0.004, 0.088), Vector3(0, 0.006 * layers + 0.004, 0), Color(0.95, 0.92, 0.8))  # paper band
 		var tent := bx.call(node, Vector3(0.17, 0.08, 0.008), Vector3(0, 0.07, -0.08), Color(0.08, 0.06, 0.05)) as MeshInstance3D
 		tent.rotation.x = -0.35
 		var l3 := CasinoSlotMachine.label(node, "%d Cr" % amt, Vector3(0, 0.072, -0.074), Color(0.6, 1.0, 0.65), 44, 0.0012)
@@ -114,7 +189,7 @@ func _build() -> void:
 	var sign := Node3D.new()
 	sign.position = Vector3(0.64, TOP_Y, 0.02)
 	add_child(sign)
-	bx.call(sign, Vector3(0.44, 0.02, 0.06), Vector3(0, 0.01, 0), GOLD)
+	CasinoArt.bbox(sign, Vector3(0.44, 0.02, 0.06), Vector3(0, 0.01, 0), CasinoArt.brass(), 0.006)
 	_cap_glow = bx.call(sign, Vector3(0.42, 0.13, 0.02), Vector3(0, 0.085, 0), Color(0.05, 0.2, 0.12), 0.6)
 	var cap_title := CasinoSlotMachine.label(sign, "TODAY'S CHIP LIMIT", Vector3(0, 0.125, 0.012), Color(0.7, 1.0, 0.8), 24, 0.0011)
 	cap_title.outline_size = 2
@@ -122,7 +197,8 @@ func _build() -> void:
 	var wp := Node3D.new()
 	wp.position = Vector3(-0.64, TOP_Y, 0.02)
 	add_child(wp)
-	bx.call(wp, Vector3(0.44, 0.13, 0.02), Vector3(0, 0.085, 0), Color(0.35, 0.25, 0.1))
+	CasinoArt.bbox(wp, Vector3(0.44, 0.13, 0.02), Vector3(0, 0.085, 0), CasinoArt.brass(0.4), 0.005)
+	CasinoArt.bbox(wp, Vector3(0.4, 0.1, 0.006), Vector3(0, 0.085, 0.009), CasinoArt.plastic(Color(0.06, 0.04, 0.03), 0.3), 0.002)
 	_wallet_label = CasinoSlotMachine.label(wp, "", Vector3(0, 0.085, 0.012), Color(1.0, 0.92, 0.7), 28, 0.0011)
 
 

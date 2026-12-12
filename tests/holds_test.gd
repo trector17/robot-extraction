@@ -208,6 +208,16 @@ func _test_run() -> void:
 	Holds.take(hi, Holds.KEY_PREFIX + "item:copper_coil:1")
 	Holds.take(hi, Holds.KEY_PREFIX + "item:copper_coil:0")
 	scr.refresh()
+	# Fast click-click on a normal item (arrives as a double-click) puts it down
+	var gk := String(player.cargo_attachments[0]["uid"]) if not player.cargo_attachments.is_empty() else ""
+	if gk == "":
+		player.add_cargo_attachment(Attachments.make("flash_baffle"))
+		scr.refresh()
+		gk = String(player.cargo_attachments[0]["uid"])
+	var gc: Vector2i = player.cargo_bag().rect_of(gk).position
+	scr._on_cell_clicked(gc, gk)
+	scr._on_cell_double_clicked(gc, gk)
+	check(scr.held_key == "" and player.cargo_bag().rect_of(gk).position == gc, "inventory: double-clicking a non-chassis item doesn't leave it held")
 	# Can't put a chassis inside itself / another chassis
 	player.add_cargo("light_frame")
 	scr.refresh()
@@ -406,6 +416,49 @@ func _test_loot_window() -> void:
 	ls.pick_up("hold", String(ls._hold_entries[0]["key"]))
 	check(ls.place_held("loot", Vector2i(0, 0)) != "", "loot window: hold -> container asks you to use the bag")
 	ls._clear_held()
+	# A fast click-click on a normal bag item arrives as a double-click: it
+	# must still put the item down, not leave it on the cursor.
+	p.add_cargo("buzz_saw")
+	ls.refresh()
+	var saw := _key_of(p, "buzz_saw")
+	var saw_cell: Vector2i = p.cargo_bag().rect_of(saw).position
+	ls._on_clicked(saw_cell, saw, "bag")
+	ls._on_bag_double_clicked(saw_cell, saw)
+	check(ls.held.is_empty() and p.cargo_bag().has(saw), "loot window: double-clicking a non-chassis item doesn't leave it held")
+	# Double-click the chassis to close then reopen: it never stays on the cursor
+	var bc: Vector2i = p.cargo_bag().rect_of(body_key).position
+	ls._on_clicked(bc, body_key, "bag")
+	ls._on_bag_double_clicked(bc, body_key)
+	check(ls.hold_key == "" and ls.held.is_empty(), "loot window: double-click closes the hold and drops nothing on the cursor")
+	ls._on_clicked(bc, body_key, "bag")
+	ls._on_bag_double_clicked(bc, body_key)
+	check(ls.hold_key == body_key and ls.held.is_empty(), "loot window: double-click reopens it, chassis not held")
+	# Drop on the chassis tile wins over topping up a bag stack
+	LootVault.run_items["copper_coil"] = 1
+	box.keep_leftovers(box.contents + [{"kind": "item", "id": "copper_coil", "amount": 1}])
+	ls.refresh()
+	var lc := ""
+	for e in ls.source_entries():
+		if String(e["id"]) == "copper_coil":
+			lc = String(e["key"])
+	ls.pick_up("loot", lc)
+	var hold_coils := int((body["hold"]["items"] as Dictionary).get("copper_coil", 0))
+	check(ls.place_held("bag", bc, bc) == "" and int(body["hold"]["items"].get("copper_coil", 0)) == hold_coils + 1 and int(LootVault.run_items["copper_coil"]) == 1, "loot window: dropped on the chassis, it goes inside even with a coil stack in the bag")
+	# Full hold with a partial stack: more of the same tops it up
+	var n := 0
+	while Holds.put(body, {"kind": "part", "id": "scrap_rifle", "ref": LootInteract.plain_instance("scrap_rifle"), "size": InvItems.part_size("scrap_rifle")}) == "" and n < 20:
+		n += 1
+	while Holds.put(body, {"kind": "item", "id": "golden_gear", "count": 5, "size": Vector2i.ONE}) == "" and n < 40:
+		n += 1
+	var have := int(body["hold"]["items"]["copper_coil"])
+	check(have % InvItems.stack_size("copper_coil") != 0 and Holds.bag(body).find_spot(Vector2i.ONE).is_empty(), "hold is full with a partial coil stack (%d)" % have)
+	box.keep_leftovers(box.contents + [{"kind": "item", "id": "copper_coil", "amount": 1}])
+	ls.refresh()
+	for e in ls.source_entries():
+		if String(e["id"]) == "copper_coil":
+			lc = String(e["key"])
+	ls.pick_up("loot", lc)
+	check(ls.place_held("hold", Vector2i(0, 0)) == "" and int(body["hold"]["items"]["copper_coil"]) == have + 1, "loot window: a full hold still tops up a partial stack")
 	# Esc closes the hold first
 	var esc := InputEventAction.new()
 	esc.action = "release_mouse"
@@ -426,6 +479,7 @@ func _test_loot_window() -> void:
 	var wl := LootScreen.new().setup(p, enemy)
 	add_child(wl)
 	await _frames(2)
+	body.erase("hold")  # empty it again for the strip test
 	wl.open_hold(body_key)
 	var target := {}
 	for e in wl.source_entries():

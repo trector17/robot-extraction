@@ -218,6 +218,11 @@ static func put(container: Dictionary, e: Dictionary, cell: Vector2i = Vector2i(
 	return ""
 
 
+## True if an item payload fits into stacks already inside (no new cell).
+static func merges_into_stack(container: Dictionary, e: Dictionary) -> bool:
+	return _merges_into_stack(container, e)
+
+
 static func _merges_into_stack(container: Dictionary, e: Dictionary) -> bool:
 	if String(e.get("kind", "")) != "item" or is_empty(container):
 		return false

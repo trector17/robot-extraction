@@ -94,19 +94,29 @@ func _run() -> void:
 	check(surviving.size() == 2, "wreck holds surviving parts: chassis + left arm (got %d)" % surviving.size())
 
 	# Pick up the laser and strip the wreck using the real input path.
-	player.global_position = (pickups[0] as Node3D).global_position + Vector3(0.5, -0.3, 0)
-	await _frames(3)
-	Input.action_press("interact")
-	await _frames(2)
-	Input.action_release("interact")
-	await _frames(2)
+	# Tap E like a player would, retrying a few taps: on a slow first run
+	# (fresh import) a single 2-frame tap can land between pickup checks.
+	for _try in 5:
+		if player.cargo_parts.has("ion_laser") or not is_instance_valid(pickups[0]):
+			break
+		player.global_position = (pickups[0] as Node3D).global_position + Vector3(0.5, -0.3, 0)
+		await _frames(3)
+		Input.action_press("interact")
+		await _frames(2)
+		Input.action_release("interact")
+		await _frames(2)
 	check(player.cargo_parts.has("ion_laser"), "picked up the Ion Laser")
 
 	player.global_position = target.global_position + Vector3(2.0, 0, 0)
 	await _frames(3)
 	check(player.cargo_scrap > 0, "auto-collected scrap from the wreck (%d)" % player.cargo_scrap)
 	Input.action_press("interact")
-	await get_tree().create_timer(PlayerRobot.STRIP_TIME + 0.4).timeout
+	# Strip progress advances by physics delta, so a slow headless run needs
+	# more wall time than STRIP_TIME. Poll (up to 3 s extra) instead of a
+	# fixed timer.
+	var strip_deadline := Time.get_ticks_msec() + int((PlayerRobot.STRIP_TIME + 3.0) * 1000.0)
+	while player.cargo_parts.size() < 2 and Time.get_ticks_msec() < strip_deadline:
+		await get_tree().physics_frame
 	Input.action_release("interact")
 	check(player.cargo_parts.size() == 2, "stripped one part from the wreck (cargo %s)" % [player.cargo_parts])
 

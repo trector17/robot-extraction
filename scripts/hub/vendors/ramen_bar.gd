@@ -14,7 +14,7 @@ const STACK := Vector3(32.55, TOP_Y, 0.75)
 const PREP := Vector3(32.42, TOP_Y, 0.1)
 const SEAT := Vector3(31.98, TOP_Y, -0.08)
 const BELL := Vector3(31.95, TOP_Y, -0.62)
-const STICKS_REST := Vector3(31.9, TOP_Y + 0.012, 0.22)
+const STICKS_REST := Vector3(31.84, TOP_Y + 0.016, 0.2)
 const MOUTH := Vector3(31.15, 1.62, 0.02)
 ## Seconds per phase; scaled by time_scale (tests run it fast).
 const PHASES := {"fetch": 0.5, "ladle": 1.6, "top": 0.9, "slide": 0.8, "eat": 4.5, "done": 1.3}
@@ -44,6 +44,7 @@ var _t: float = 0.0
 
 
 func build() -> void:
+	bubble_h = 1.95
 	_build_kitchen()
 	_build_front()
 	_build_bell()
@@ -91,11 +92,13 @@ func _build_kitchen() -> void:
 	# Ladle resting in the pot.
 	_ladle = Node3D.new()
 	add_child(_ladle)
-	A.rod(_ladle, Vector3.ZERO, Vector3(0, 0.45, 0), 0.008, A.chrome())
+	A.rod(_ladle, Vector3.ZERO, Vector3(0, 0.34, 0), 0.008, A.chrome())
+	A.rod(_ladle, Vector3(0, 0.34, 0), Vector3(0.03, 0.37, 0), 0.008, A.chrome())
+	A.cyl(_ladle, 0.011, 0.08, Vector3(0, 0.28, 0), A.wood(Color(0.25, 0.12, 0.06), 0.6), Vector3.ZERO, 8)
 	var cup := A.sphere(_ladle, 0.05, Vector3(0, -0.02, 0), A.chrome())
 	cup.scale = Vector3(1, 0.55, 1)
-	_ladle.position = POT + Vector3(-0.1, 0.45, 0.12)
-	_ladle.rotation = Vector3(0.35, 0, 0.25)
+	_ladle.position = POT + Vector3(-0.05, 0.42, 0.1)
+	_ladle.rotation = Vector3(0.75, 0, 0.35)
 	_ladle_home = _ladle.transform
 	for k in 8:
 		_pot_steam.append(_puff(POT + Vector3(0, 0.55, 0), float(k) / 8.0))
@@ -117,12 +120,13 @@ func _build_kitchen() -> void:
 	A.cyl(self, 0.035, 0.08, Vector3(31.96, TOP_Y + 0.04, 0.32), A.glass(Color(0.9, 0.2, 0.05, 0.8)), Vector3.ZERO, 12)
 	A.cyl(self, 0.037, 0.02, Vector3(31.96, TOP_Y + 0.09, 0.32), A.metal(Color(0.8, 0.8, 0.8), 0.3), Vector3.ZERO, 12)
 	# Chopstick rest at the seat.
-	A.bbox(self, Vector3(0.03, 0.012, 0.05), STICKS_REST + Vector3(0.04, -0.006, 0), ceramic(Color(0.2, 0.3, 0.6)), 0.004)
+	A.bbox(self, Vector3(0.03, 0.012, 0.05), STICKS_REST + Vector3(0.05, -0.01, 0), ceramic(Color(0.2, 0.3, 0.6)), 0.004)
 	# Menu board on the back wall with a wooden frame.
 	var bw := 40.0 - 0.22
-	A.bbox(self, Vector3(0.06, 1.0, 1.8), Vector3(bw, 2.3, 0.6), A.wood(Color(0.35, 0.2, 0.12), 0.5), 0.02)
-	A.mi(self, A.box_mesh(Vector3(0.02, 0.88, 1.66)), Vector3(bw - 0.03, 2.3, 0.6), A.plain(Color(0.06, 0.05, 0.04), 0.9))
-	label(self, "MENU\nRUST RAMEN .... %d\nGEAR GYOZA ... SOLD OUT\nOIL TEA ...... ASK" % VendorLogic.ramen_price(), Vector3(bw - 0.045, 2.3, 0.6), Color(1.0, 0.85, 0.65), 22, 0.006)
+	var mz := -1.05
+	A.bbox(self, Vector3(0.06, 1.0, 1.6), Vector3(bw, 2.45, mz), A.wood(Color(0.35, 0.2, 0.12), 0.5), 0.02)
+	A.mi(self, A.box_mesh(Vector3(0.02, 0.88, 1.46)), Vector3(bw - 0.03, 2.45, mz), A.plain(Color(0.06, 0.05, 0.04), 0.9))
+	label(self, "MENU\nRUST RAMEN .... %d\nGEAR GYOZA ... SOLD OUT\nOIL TEA ...... ASK" % VendorLogic.ramen_price(), Vector3(bw - 0.045, 2.45, mz), Color(1.0, 0.85, 0.65), 22, 0.0055)
 
 
 func _build_front() -> void:
@@ -186,7 +190,7 @@ func _build_bell() -> void:
 	A.sphere(_bell, 0.016, Vector3(0, 0.135, 0), A.wood(Color(0.2, 0.1, 0.06), 0.6))
 	var card := A.tag(self, BELL + Vector3(0.03, 0.32, 0.12), Vector2(0.2, 0.11), Color(0.95, 0.9, 0.78), 0.02)
 	card.name = "OrderCard"
-	label(self, "ORDER\n%d CR" % VendorLogic.ramen_price(), BELL + Vector3(0.025, 0.24, 0.12), Color(0.5, 0.08, 0.05), 22, 0.0022).outline_size = 0
+	label(self, "ORDER\n%d CR" % VendorLogic.ramen_price(), BELL + Vector3(0.025, 0.252, 0.12), Color(0.5, 0.08, 0.05), 20, 0.0016).outline_size = 0
 	bell_click = HubClickable.make(self, Vector3(0.18, 0.2, 0.18), BELL + Vector3(0, 0.08, 0), "", func(_b: int, _p: Vector3) -> void: order())
 	bell_click.highlight = dome
 	_refresh_tip()
@@ -204,8 +208,18 @@ func _make_chopsticks() -> Node3D:
 	A.rod(s, Vector3(0, 0, 0.012), Vector3(0.24, 0.0, 0.004), 0.0045, m)
 	A.rod(s, Vector3(0.0, 0, -0.012), Vector3(0.05, 0, -0.01), 0.0055, A.plain(Color(0.7, 0.1, 0.08), 0.4))
 	A.rod(s, Vector3(0.0, 0, 0.012), Vector3(0.05, 0, 0.01), 0.0055, A.plain(Color(0.7, 0.1, 0.08), 0.4))
-	s.rotation.y = PI   # tips point at the bowl (+X), held from the pilot's side
+	# Rests pointing into the stall, tips toward the cook.
 	return s
+
+
+## Points the chopsticks at `tip`, held by a hand down and to the right.
+func _aim_sticks(tip: Vector3) -> void:
+	var hand := tip + Vector3(-0.16, -0.02, 0.15)
+	var dir := (tip - hand).normalized()
+	var up := Vector3.UP
+	var z := dir.cross(up).normalized()
+	_sticks.basis = Basis(dir, z.cross(dir), z)
+	_sticks.position = tip - dir * 0.24
 
 
 static func _soft_tex() -> Texture2D:
@@ -222,7 +236,7 @@ static func _soft_tex() -> Texture2D:
 func _puff(base: Vector3, off: float) -> MeshInstance3D:
 	var p := MeshInstance3D.new()
 	var q := QuadMesh.new()
-	q.size = Vector2(0.22, 0.22)
+	q.size = Vector2(0.3, 0.3)
 	p.mesh = q
 	var m := StandardMaterial3D.new()
 	m.albedo_texture = _soft_tex()
@@ -255,6 +269,7 @@ func order() -> bool:
 	HubFX.float_text(self, BELL + Vector3(0, 0.3, 0), "-%d CR" % VendorLogic.ramen_price(), HubUI.ACCENT, 56)
 	say(String(["One Rust Ramen, coming up!", "Hai! Extra rust for %s." % callsign(), "Sit tight, %s." % callsign()][bowls_served % 3]), 2.0)
 	_bowl = make_bowl(self)
+	_bowl.scale = Vector3.ONE * 1.2
 	_bowl.position = STACK + Vector3(0, 0.1, 0)
 	_broth = null
 	_food = null
@@ -313,14 +328,18 @@ func _finish() -> void:
 		_noodle_bite.queue_free()
 	_noodle_bite = null
 	_sticks.position = STICKS_REST
-	_sticks.rotation = Vector3(0, PI, 0)
+	_sticks.rotation = Vector3.ZERO
 	_ladle.transform = _ladle_home
 	_set_phase("")
 	_refresh_tip()
 
 
 func _add_broth() -> void:
-	_broth = A.mi(_bowl, A.cyl_mesh(0.1, 0.1, 0.006, 24), Vector3(0, 0.07, 0), A.plain(Color(0.78, 0.45, 0.18), 0.15))
+	var bm := A.plain(Color(0.95, 0.62, 0.28), 0.1)
+	bm.emission_enabled = true
+	bm.emission = Color(0.6, 0.3, 0.08)
+	bm.emission_energy_multiplier = 0.5
+	_broth = A.mi(_bowl, A.cyl_mesh(0.1, 0.1, 0.006, 24), Vector3(0, 0.07, 0), bm)
 	_broth.scale = Vector3(0.6, 1, 0.6)
 
 
@@ -329,10 +348,11 @@ func _add_food() -> void:
 	_food.position.y = 0.074
 	_bowl.add_child(_food)
 	var noodle := A.plain(Color(0.98, 0.85, 0.45), 0.5)
-	for k in 7:
-		var r := 0.02 + k * 0.009
-		var tor := A.mi(_food, A.torus_mesh(r, r + 0.007), Vector3(0.01 * sin(k), 0.002, 0.01 * cos(k)), noodle)
-		tor.scale = Vector3(1, 0.5, 0.8)
+	for k in 9:
+		var r := 0.015 + k * 0.007
+		var tor := A.mi(_food, A.torus_mesh(r, r + 0.006), Vector3(0.012 * sin(k * 1.7), 0.012 - k * 0.001, 0.012 * cos(k * 1.3)), noodle)
+		tor.rotation = Vector3(0.25 * sin(k), k * 0.7, 0.2 * cos(k))
+		tor.scale = Vector3(1, 0.6, 0.75)
 	# Toppings: half egg, chashu slice, gear-shaped fishcake, nori, scallions.
 	var egg := A.sphere(_food, 0.03, Vector3(0.04, 0.008, 0.045), A.plain(Color(0.98, 0.97, 0.94), 0.3))
 	egg.scale = Vector3(1, 0.45, 1.25)
@@ -414,20 +434,19 @@ func _animate_eating(u: float) -> void:
 	var in_bowl := SEAT + Vector3(0.02, 0.085, 0)
 	var p: Vector3
 	if v < 0.3:
-		p = (STICKS_REST if bite == 0 else MOUTH).lerp(in_bowl, ease(v / 0.3, -2.0))
+		p = (STICKS_REST + Vector3(0.2, 0.05, 0) if bite == 0 else MOUTH).lerp(in_bowl, ease(v / 0.3, -2.0))
 	elif v < 0.45:
 		p = in_bowl + Vector3(0, -0.01 * sin((v - 0.3) / 0.15 * PI), 0)
 	else:
 		p = in_bowl.lerp(MOUTH, ease((v - 0.45) / 0.55, -2.0))
-	_sticks.position = p + Vector3(-0.2, 0.04, 0)
-	_sticks.rotation = Vector3(0, PI, -0.35)
+	_aim_sticks(p)
 	if v >= 0.3 and v < 0.95:
 		if _noodle_bite == null:
 			_noodle_bite = Node3D.new()
 			add_child(_noodle_bite)
 			for k in 4:
 				A.rod(_noodle_bite, Vector3(0, 0, -0.006 + k * 0.004), Vector3(0.01 * sin(k), -0.08 - k * 0.01, 0.004 * k), 0.003, A.plain(Color(0.98, 0.85, 0.45), 0.5))
-		_noodle_bite.position = _sticks.position + Vector3(0.2, -0.0, 0)
+		_noodle_bite.position = p
 	elif _noodle_bite != null:
 		_noodle_bite.queue_free()
 		_noodle_bite = null
@@ -472,7 +491,7 @@ func _steam_puff(p: MeshInstance3D, strength: float, base: Vector3) -> void:
 # --------------------------------------------------------------- session
 func open() -> void:
 	_refresh_tip()
-	focus(Hub.view(Vector3(30.75, 1.78, -0.02), Vector3(32.35, 1.18, -0.1)), _hint())
+	focus(Hub.view(Vector3(30.75, 1.8, -0.02), Vector3(32.35, 1.27, -0.1)), _hint())
 	if phase == "":
 		say(String(["Irasshai, %s! Sit, sit.", "%s! Hungry? Ring the bell.", "Broth's been going since dawn, %s."][randi() % 3]) % callsign(), 3.5)
 

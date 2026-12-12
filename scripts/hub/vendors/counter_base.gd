@@ -9,6 +9,7 @@ var v: Node3D            # the vendors module
 var hub: Hub
 var keeper: Dictionary = {}   # see vendors.gd _build_keeper (may be empty)
 var active: bool = false
+var bubble_h: float = 2.15    # speech bubble height above the keeper's feet
 
 
 func init(p_v: Node3D, p_keeper: Dictionary) -> void:
@@ -21,7 +22,7 @@ func init(p_v: Node3D, p_keeper: Dictionary) -> void:
 func say(text: String, seconds: float = 3.5) -> void:
 	if keeper.is_empty():
 		return
-	var l := HubFX.say(keeper["root"] as Node3D, text, seconds, 2.15)
+	var l := HubFX.say(keeper["root"] as Node3D, text, seconds, bubble_h)
 	if l:
 		# Smaller than the plaza bubbles: the counter camera is close.
 		l.pixel_size = 0.0026

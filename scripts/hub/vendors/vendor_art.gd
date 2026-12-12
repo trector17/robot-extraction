@@ -231,7 +231,7 @@ static func brushed_tex() -> Texture2D:
 		return img)
 
 
-static func metal(c: Color, rough: float = 0.35, metallic: float = 0.85) -> StandardMaterial3D:
+static func metal(c: Color, rough: float = 0.35, metallic: float = 0.6) -> StandardMaterial3D:
 	return _std("metal%s_%.2f_%.2f" % [c.to_html(), rough, metallic], func() -> StandardMaterial3D:
 		var m := StandardMaterial3D.new()
 		m.albedo_color = c
@@ -259,19 +259,23 @@ static func painted(c: Color, rough: float = 0.6) -> StandardMaterial3D:
 static func chrome() -> StandardMaterial3D:
 	return _std("chrome", func() -> StandardMaterial3D:
 		var m := StandardMaterial3D.new()
-		m.albedo_color = Color(0.85, 0.86, 0.9)
-		m.metallic = 1.0
-		m.roughness = 0.12
+		m.albedo_color = Color(0.9, 0.91, 0.95)
+		m.metallic = 0.75
+		m.roughness = 0.18
+		m.rim_enabled = true
+		m.rim = 0.3
 		return m)
 
 
 static func brass() -> StandardMaterial3D:
 	return _std("brass", func() -> StandardMaterial3D:
 		var m := StandardMaterial3D.new()
-		m.albedo_color = Color(0.86, 0.66, 0.3)
+		m.albedo_color = Color(0.92, 0.7, 0.32)
 		m.albedo_texture = brushed_tex()
-		m.metallic = 1.0
-		m.roughness = 0.28
+		m.metallic = 0.65
+		m.roughness = 0.3
+		m.rim_enabled = true
+		m.rim = 0.25
 		m.uv1_triplanar = true
 		m.uv1_scale = Vector3.ONE * 3.0
 		return m)

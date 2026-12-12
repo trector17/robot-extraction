@@ -14,6 +14,7 @@ config/features=PackedStringArray("4.8", "Forward Plus")
 
 PartDB="*res://scripts/autoload/part_db.gd"
 GameState="*res://scripts/autoload/game_state.gd"
+HubState="*res://scripts/autoload/hub_state.gd"
 
 [display]
 

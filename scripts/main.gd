@@ -1,16 +1,18 @@
 extends Node
-## Root node. Swaps between the garage and the Outer Yard when GameState asks.
+## Root node. Swaps between the hub, the garage (link rig console) and the
+## Outer Yard when GameState asks. The game boots into the hub.
 
 const GarageScript := preload("res://scripts/garage/garage.gd")
 const YardScript := preload("res://scripts/yard/yard.gd")
 const DeployWorldScript := preload("res://scripts/deploy/deploy_world.gd")
+const HubScript := preload("res://scripts/hub/hub.gd")
 
 var current: Node
 
 
 func _ready() -> void:
 	GameState.scene_change_requested.connect(func(n: String) -> void: _swap.call_deferred(n))
-	_swap("garage")
+	_swap("hub")
 
 
 func _swap(scene_name: String) -> void:
@@ -22,6 +24,8 @@ func _swap(scene_name: String) -> void:
 			current = DeployWorldScript.new()   # full Rustfield deployment
 		"yard_classic":
 			current = YardScript.new()          # original small Outer Yard
+		"hub":
+			current = HubScript.new()
 		_:
 			current = GarageScript.new()
 	current.name = scene_name.capitalize()

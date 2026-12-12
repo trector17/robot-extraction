@@ -155,9 +155,20 @@ func _run() -> void:
 		else:
 			(e as Node).set_physics_process(false)
 			(e as Node3D).global_position += Vector3(0, -50, 0)  # move other bots out of the way
-	player.global_position = foe.global_position + Vector3(0, 0, 12)
-	player.health_mult = 1.0
-	await _frames(2)
+	# Fight on an empty test platform high above the yard, so random
+	# obstacles and loot can't block line of sight.
+	var deck := StaticBody3D.new()
+	var deck_shape := CollisionShape3D.new()
+	var deck_box := BoxShape3D.new()
+	deck_box.size = Vector3(40, 1, 40)
+	deck_shape.shape = deck_box
+	deck.add_child(deck_shape)
+	yard.add_child(deck)
+	deck.global_position = Vector3(0, 199.5, 0)
+	foe.global_position = Vector3(0, 200.3, 0)
+	foe.home = foe.global_position
+	player.global_position = Vector3(0, 200.3, 12)
+	await _frames(5)
 	foe.alert(false)
 	foe.target = player
 	await get_tree().create_timer(4.0).timeout
@@ -167,8 +178,8 @@ func _run() -> void:
 	check(hp_lost > 0.0, "rogue bot engaged and damaged the player (%.0f part HP lost)" % hp_lost)
 	foe.set_physics_process(false)
 	# Player rifle at the foe's chassis, then saw at its arm from close range.
-	player.global_position = foe.global_position + Vector3(0, 0, 5)
-	await _frames(2)
+	player.global_position = foe.global_position + Vector3(0, 0.2, 5)
+	await _frames(3)
 	var chassis_before := _total_hp(foe)
 	for i in 6:
 		player.cooldowns["weapon_l"] = 0.0
@@ -182,13 +193,15 @@ func _run() -> void:
 	out_dir.y = 0.0
 	player.global_position = Vector3(arm_pos.x, foe.global_position.y, arm_pos.z) + out_dir.normalized() * 2.4
 	await _frames(2)
-	var arm_before := float(foe.parts["weapon_l"]["hp"])
+	# The rifle volley can already have shot this arm off (hits on a lost part
+	# land on the chassis), so measure total part HP, not just the arm.
+	var arm_before := _total_hp(foe)
 	for i in 4:
 		player.cooldowns["weapon_r"] = 0.0
 		player.heat = 0.0
 		player.fire_weapon("weapon_r", (foe.pivots["weapon_l"] as Node3D).global_position)
 		await _frames(1)
-	check(float(foe.parts["weapon_l"]["hp"]) < arm_before, "player buzz saw (melee) hits the targeted arm")
+	check(_total_hp(foe) < arm_before, "player buzz saw (melee) hits the bot at close range")
 	yard.queue_free()
 	await _frames(3)
 

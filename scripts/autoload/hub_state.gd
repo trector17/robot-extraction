@@ -1,0 +1,245 @@
+extends Node
+## Overworld state: the pilot's profile (look + callsign) and the hub wallet
+## (Credits, Chips, Fame) with a small ledger. Kept apart from GameState so
+## the overworld and the raid code can change without touching each other.
+## Saved to user://scrapline_hub.json after every change.
+##
+## Every currency change goes through change() with a reason code, as the
+## design doc asks ("one server-side ledger with a reason code").
+
+signal wallet_changed
+signal profile_changed
+
+const DEFAULT_SAVE_PATH := "user://scrapline_hub.json"
+const SAVE_VERSION := 1
+const START_CREDITS := 750
+const LEDGER_MAX := 200
+
+## Casino rules from the design doc. Real-money purchase of Chips is an open
+## decision for Tyler: nothing here touches real money.
+const CHIP_PRICE := 1            # Credits per Chip
+const DAILY_CHIP_CAP := 2000     # Chips buyable per play-day
+const CASHOUT_FEE := 0.10        # Chips -> Credits keeps 90%
+
+const BODY_TYPES: Array[String] = ["Slim", "Average", "Broad"]
+const SKIN_TONES: Array[Color] = [
+	Color(0.98, 0.84, 0.72), Color(0.92, 0.72, 0.56), Color(0.80, 0.58, 0.42),
+	Color(0.62, 0.42, 0.28), Color(0.45, 0.30, 0.20), Color(0.30, 0.20, 0.14),
+]
+const JACKET_COLORS: Array[Color] = [
+	Color(0.85, 0.45, 0.12), Color(0.15, 0.35, 0.75), Color(0.70, 0.12, 0.15), Color(0.18, 0.55, 0.30),
+	Color(0.20, 0.20, 0.22), Color(0.85, 0.85, 0.80), Color(0.50, 0.25, 0.65), Color(0.90, 0.75, 0.15),
+]
+const HEADSET_STYLES: Array[String] = ["Visor", "Goggles", "Halo", "Crown"]
+const VISOR_COLORS: Array[Color] = [
+	Color(0.2, 0.9, 1.0), Color(1.0, 0.3, 0.2), Color(0.4, 1.0, 0.3), Color(1.0, 0.8, 0.1),
+	Color(0.9, 0.3, 1.0), Color(1.0, 1.0, 1.0), Color(1.0, 0.5, 0.0), Color(0.3, 0.4, 1.0),
+]
+
+var save_path: String = DEFAULT_SAVE_PATH
+var profile: Dictionary = {}
+var credits: int = 0
+var chips: int = 0
+var fame: int = 0
+var ledger: Array = []           # [{t, cur, delta, reason}]
+var chips_bought_today: int = 0
+var chip_day: String = ""
+var flags: Dictionary = {}       # free-form progress flags for hub modules
+var stats: Dictionary = {}       # free-form counters for hub modules
+
+
+func _ready() -> void:
+	load_game()
+
+
+# ---------------------------------------------------------------- profile
+static func default_profile() -> Dictionary:
+	return {
+		"callsign": "Rookie",
+		"body": 1,
+		"skin": 2,
+		"jacket": 0,
+		"headset": 0,
+		"visor": 0,
+		"created": false,
+	}
+
+
+func set_profile(p: Dictionary) -> void:
+	var d := default_profile()
+	for k in d:
+		profile[k] = p.get(k, profile.get(k, d[k]))
+	profile["callsign"] = clean_callsign(String(profile["callsign"]))
+	save_game()
+	profile_changed.emit()
+
+
+static func clean_callsign(s: String) -> String:
+	s = s.strip_edges()
+	if s.length() > 16:
+		s = s.substr(0, 16)
+	if s.length() < 3:
+		s = "Rookie"
+	return s
+
+
+func skin_color() -> Color:
+	return SKIN_TONES[clampi(int(profile.get("skin", 0)), 0, SKIN_TONES.size() - 1)]
+
+
+func jacket_color() -> Color:
+	return JACKET_COLORS[clampi(int(profile.get("jacket", 0)), 0, JACKET_COLORS.size() - 1)]
+
+
+func visor_color() -> Color:
+	return VISOR_COLORS[clampi(int(profile.get("visor", 0)), 0, VISOR_COLORS.size() - 1)]
+
+
+# ----------------------------------------------------------------- wallet
+func balance(cur: String) -> int:
+	match cur:
+		"credits": return credits
+		"chips": return chips
+		"fame": return fame
+		"scrap": return GameState.scrap
+	return 0
+
+
+func can_afford(cur: String, amount: int) -> bool:
+	return balance(cur) >= amount
+
+
+## Adds delta (negative to spend) to a currency. Returns false and changes
+## nothing if it would go below zero. cur: credits | chips | fame | scrap.
+func change(cur: String, delta: int, reason: String) -> bool:
+	if delta == 0:
+		return true
+	if balance(cur) + delta < 0:
+		return false
+	match cur:
+		"credits": credits += delta
+		"chips": chips += delta
+		"fame": fame += delta
+		"scrap":
+			GameState.scrap += delta
+			GameState.save_game()
+		_:
+			push_error("HubState: unknown currency %s" % cur)
+			return false
+	ledger.append({"t": int(Time.get_unix_time_from_system()), "cur": cur, "delta": delta, "reason": reason})
+	if ledger.size() > LEDGER_MAX:
+		ledger = ledger.slice(ledger.size() - LEDGER_MAX)
+	save_game()
+	wallet_changed.emit()
+	return true
+
+
+func _roll_day() -> void:
+	var today := Time.get_date_string_from_system()
+	if chip_day != today:
+		chip_day = today
+		chips_bought_today = 0
+
+
+func chips_left_today() -> int:
+	_roll_day()
+	return maxi(0, DAILY_CHIP_CAP - chips_bought_today)
+
+
+## Credits -> Chips at the casino cashier. Returns the Chips bought.
+func buy_chips(amount: int) -> int:
+	_roll_day()
+	amount = mini(amount, chips_left_today())
+	amount = mini(amount, credits / CHIP_PRICE)
+	if amount <= 0:
+		return 0
+	change("credits", -amount * CHIP_PRICE, "chip_purchase")
+	chips_bought_today += amount
+	change("chips", amount, "chip_purchase")
+	return amount
+
+
+## Chips -> Credits, minus the cash-out fee. Returns Credits received.
+func cash_out_chips(amount: int) -> int:
+	amount = mini(amount, chips)
+	if amount <= 0:
+		return 0
+	var got := int(floor(amount * CHIP_PRICE * (1.0 - CASHOUT_FEE)))
+	change("chips", -amount, "chip_cashout")
+	change("credits", got, "chip_cashout")
+	return got
+
+
+## Sum of ledger deltas for one currency and reason prefix (for summaries).
+func ledger_total(cur: String, reason_prefix: String) -> int:
+	var t := 0
+	for e in ledger:
+		if String(e["cur"]) == cur and String(e["reason"]).begins_with(reason_prefix):
+			t += int(e["delta"])
+	return t
+
+
+func bump_stat(key: String, by: int = 1) -> void:
+	stats[key] = int(stats.get(key, 0)) + by
+	save_game()
+
+
+# ----------------------------------------------------------------- saving
+func new_game() -> void:
+	profile = default_profile()
+	credits = START_CREDITS
+	chips = 0
+	fame = 0
+	ledger = []
+	chips_bought_today = 0
+	chip_day = ""
+	flags = {}
+	stats = {}
+	save_game()
+	profile_changed.emit()
+	wallet_changed.emit()
+
+
+func save_game() -> void:
+	var f := FileAccess.open(save_path, FileAccess.WRITE)
+	if f == null:
+		push_error("HubState: cannot write %s" % save_path)
+		return
+	f.store_string(JSON.stringify({
+		"version": SAVE_VERSION,
+		"profile": profile,
+		"credits": credits,
+		"chips": chips,
+		"fame": fame,
+		"ledger": ledger,
+		"chips_bought_today": chips_bought_today,
+		"chip_day": chip_day,
+		"flags": flags,
+		"stats": stats,
+	}, "  "))
+
+
+func load_game() -> void:
+	if not FileAccess.file_exists(save_path):
+		new_game()
+		return
+	var f := FileAccess.open(save_path, FileAccess.READ)
+	var data: Variant = JSON.parse_string(f.get_as_text()) if f else null
+	if typeof(data) != TYPE_DICTIONARY:
+		new_game()
+		return
+	profile = default_profile()
+	var p: Dictionary = data.get("profile", {})
+	for k in profile:
+		if p.has(k):
+			profile[k] = p[k]
+	for k in ["body", "skin", "jacket", "headset", "visor"]:
+		profile[k] = int(profile[k])
+	credits = int(data.get("credits", START_CREDITS))
+	chips = int(data.get("chips", 0))
+	fame = int(data.get("fame", 0))
+	ledger = data.get("ledger", [])
+	chips_bought_today = int(data.get("chips_bought_today", 0))
+	chip_day = String(data.get("chip_day", ""))
+	flags = data.get("flags", {})
+	stats = data.get("stats", {})

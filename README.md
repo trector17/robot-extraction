@@ -126,6 +126,31 @@ Each ends with `== N checks, 0 failed ==`.
 
 ---
 
+## The overworld hub
+
+The game now boots into the hub. You play a human pilot who walks a private **Base** and the shared **Plaza** outside its door. Sit in the **link rig** in your Base (press E) to open the garage console and deploy; **Unplug** in the garage walks you back out.
+
+| Base | Plaza |
+|---|---|
+| ![Base](docs/screenshots/hub-base.png) | ![Plaza](docs/screenshots/hub-plaza.png) |
+| ![Casino](docs/screenshots/hub-casino.png) | ![Arena](docs/screenshots/hub-arena.png) |
+| ![Vendor Row](docs/screenshots/hub-vendors.png) | ![Arcade](docs/screenshots/hub-arcade.png) |
+
+| Place | What you can do |
+|---|---|
+| Base | Link rig (build and deploy), your robot on a display stand, run board, mirror (change your look) |
+| Plaza | Statue of the Brass Tusk, billboard and news ticker, crowd of 38 pilots, 5 named NPCs with tips |
+| The Ring (north) | Enter your build in Ranked Ring fights (25 Cr entry), watch live with 3 cameras, replay booth, bet Chips on exhibition fights at the betting window |
+| Lucky Bolt Casino (west) | Cashier (Credits to Chips), 2 blackjack tables, roulette, 4 slot machines, bar. Session timer and net win/loss shown inside |
+| Vendor Row (east) | Sell and buy parts, Scrap Exchange, contract board (3 daily jobs), tailor (unlock pilot cosmetics), ramen stall |
+| Neon Nook Arcade (east) | 3 original minigames (Scrap Stacker, Rivet Rush, Core Breach), tickets and prize counter, claw machine |
+
+Hub controls: **WASD** walk, **Shift** run, **mouse** look, **E** use, **Esc** close a window or free the mouse.
+
+All gambling uses Chips bought with in-game Credits. A new pilot starts with 750 Credits. Hub progress (look, Credits, Chips, Fame) saves to `user://scrapline_hub.json`, separate from the raid save.
+
+**Hub test** (about 60 seconds, 405 checks): `godot --headless --path . res://tests/hub_test.tscn`. It ends with `== N checks, 0 failed ==`.
+
 ## How it's built
 
 ```

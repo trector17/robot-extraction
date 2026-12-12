@@ -54,8 +54,8 @@ func _ready() -> void:
 	var requested: Variant = GameState.get("deploy_map")
 	map_id = String(requested) if requested is String and String(requested) != "" else MapDB.default_map()
 	junk_run = GameState.deploying_junk
-	hold_seconds = MapDB.extract_hold_seconds()
-	_gate_scan_seconds = float(MapDB.zone(map_id, "red").get("gate_scan_seconds", 30))
+	hold_seconds = MapDB.extract_hold_seconds() * Perks.mult("extract_time")  # progression: Extract Protocol
+	_gate_scan_seconds = float(MapDB.zone(map_id, "red").get("gate_scan_seconds", 30)) * Perks.mult("gate_scan")  # progression: Ghost Protocol
 	var cfg := MapDB.get_map(map_id)
 
 	weather = Weather.new()
@@ -104,6 +104,7 @@ func _ready() -> void:
 	log_msg("Red Yard to the north: rival pilots, elite bots, better loot. Press M for the map.")
 	if junk_run:
 		log_msg("Junkyard bot deployed. Nothing to lose but the haul.")
+	RunTracker.attach(self)  # progression: XP and challenge tracking
 
 
 # ------------------------------------------------------------------ frame
@@ -224,6 +225,7 @@ func end_run(extracted: bool) -> void:
 	if run_over:
 		return
 	run_over = true
+	RunTracker.run_ended(self, extracted)  # progression: bank pilot XP before the haul is cleared
 	player.controls_enabled = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	var parts := player.cargo_parts.duplicate()
@@ -313,6 +315,7 @@ func _on_extract_called(point: ExtractPoint, caller: Robot) -> void:
 func _spawn_player(spawn: Vector3) -> void:
 	player = PlayerRobotScript.new()
 	player.name = "Player"
+	player.health_mult = Perks.mult("part_health")  # progression: Field Patch
 	player.setup(GameState.active_loadout(), "player", junk_run)
 	player.position = spawn + Vector3(0, 0.3, 0)
 	player.rotation.y = 0.0

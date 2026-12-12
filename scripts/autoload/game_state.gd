@@ -368,6 +368,7 @@ const SALVAGE_CONDITION := Vector2(0.55, 0.9)
 
 
 func apply_wear(amount: float) -> void:
+	amount *= Perks.mult("wear")  # progression: Wear Guard perk
 	for inst in equipped_instances().values():
 		if String(PartDB.get_part(String(inst["id"])).get("slot", "")) == "chip":
 			continue
@@ -437,6 +438,7 @@ func finish_run(extracted: bool, cargo_parts: Array, cargo_scrap: int, junk: boo
 
 # ------------------------------------------------------------------ saving
 func new_game() -> void:
+	Progression.reset()  # progression: new pilot starts at level 1
 	inventory = []
 	equipped = {}
 	loadout = {}
@@ -483,6 +485,7 @@ func save_game() -> void:
 		"extracts": extracts,
 		"scrap_banked": scrap_banked,
 		"last_report": last_report,
+		"progression": Progression.to_dict(),  # progression: pilot XP, perks, challenges
 	}, "  "))
 
 
@@ -554,4 +557,5 @@ func load_game() -> void:
 	extracts = int(data.get("extracts", 0))
 	scrap_banked = int(data.get("scrap_banked", 0))
 	last_report = String(data.get("last_report", ""))
+	Progression.from_dict(data.get("progression", {}))  # progression: old saves load as level 1
 

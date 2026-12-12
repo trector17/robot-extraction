@@ -204,8 +204,8 @@ func _scanner_mult() -> float:
 	if w is Object and is_instance_valid(w):
 		var m: Variant = w.get("scanner_mult")
 		if m != null:
-			return clampf(float(m), 0.05, 3.0)
-	return 1.0
+			return clampf(float(m), 0.05, 3.0) * Perks.mult("scanner_range")  # progression: Long Scanner
+	return Perks.mult("scanner_range")  # progression: Long Scanner
 
 
 ## Position of a node on the ground plane, or null if it cannot be used.

@@ -140,6 +140,7 @@ func robot_tick(delta: float) -> void:
 	for slot in cooldowns:
 		cooldowns[slot] = maxf(0.0, float(cooldowns[slot]) - delta)
 	var cooling := float(stats.get("cooling", 10.0)) * status.cooling_mult()
+	cooling *= Perks.robot_mult(self, "heat_dissipation")  # progression: Heat Sinks
 	if shutdown_timer > 0.0:
 		shutdown_timer -= delta
 		heat = maxf(0.0, heat - cooling * 1.5 * delta)
@@ -171,10 +172,10 @@ func move_speed() -> float:
 func add_heat(amount: float) -> void:
 	if shutdown_timer > 0.0:
 		return
-	heat += amount
+	heat += amount * Perks.robot_mult(self, "heat_generation")  # progression: Thermal Baffles
 	if heat >= 100.0:
 		heat = 100.0
-		shutdown_timer = OVERHEAT_SHUTDOWN
+		shutdown_timer = OVERHEAT_SHUTDOWN * Perks.robot_mult(self, "overheat_shutdown")  # progression: Cold Start
 		_log("%s OVERHEATED and shut down!" % display_name)
 
 
@@ -265,6 +266,7 @@ func take_hit(slot: String, amount: float, dmg_type: String, attacker: Robot) ->
 	var p: Dictionary = parts[slot]
 	var mult: float = DAMAGE_MULT.get(dmg_type, {}).get(slot, 1.0)
 	mult *= status.incoming_mult(slot, attacker)  # venting, backstab
+	mult *= Perks.incoming_mult(self, attacker)  # progression: armour, vent, weapon damage, Last Stand
 	var dealt := amount * mult
 	if dmg_type == "energy":
 		status.on_energy_hit(dealt)
@@ -273,8 +275,10 @@ func take_hit(slot: String, amount: float, dmg_type: String, attacker: Robot) ->
 	damaged.emit(slot, attacker)
 	_on_damaged(slot, attacker)
 	var broke := float(p["hp"]) <= 0.0
+	if broke and Perks.try_last_stand(self, slot):  # progression: Last Stand
+		broke = false
 	if broke:
-		_destroy_part(slot, dmg_type)
+		_destroy_part(slot, Perks.salvage_dmg_type(self, attacker, slot, dmg_type))  # progression: Salvage Cutter
 	if attacker and is_instance_valid(attacker):
 		attacker.hit_landed.emit(self, slot, dealt, broke)
 

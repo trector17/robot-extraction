@@ -65,8 +65,11 @@ static func ceramic(c: Color = Color(0.95, 0.93, 0.88)) -> StandardMaterial3D:
 static func make_bowl(parent: Node3D) -> Node3D:
 	var b := Node3D.new()
 	parent.add_child(b)
-	A.mi(b, A.cyl_mesh(0.115, 0.065, 0.08, 24), Vector3(0, 0.048, 0), ceramic())
-	A.mi(b, A.cyl_mesh(0.105, 0.06, 0.074, 24), Vector3(0, 0.053, 0), A.plain(Color(0.25, 0.12, 0.08), 0.3))
+	var glaze := ceramic()
+	var inner := glaze.duplicate() as StandardMaterial3D
+	inner.cull_mode = BaseMaterial3D.CULL_DISABLED
+	A.mi(b, A.open_cyl_mesh(0.115, 0.065, 0.08, 24), Vector3(0, 0.048, 0), inner)
+	A.mi(b, A.cyl_mesh(0.064, 0.064, 0.004, 24), Vector3(0, 0.01, 0), ceramic(Color(0.85, 0.83, 0.78)))
 	A.mi(b, A.torus_mesh(0.106, 0.118), Vector3(0, 0.086, 0), ceramic(Color(0.75, 0.12, 0.1)))
 	A.mi(b, A.cyl_mesh(0.05, 0.05, 0.012, 16), Vector3(0, 0.006, 0), ceramic(Color(0.8, 0.78, 0.72)))
 	A.mi(b, A.torus_mesh(0.083, 0.088), Vector3(0, 0.072, 0), ceramic(Color(0.15, 0.2, 0.45)))
@@ -338,8 +341,8 @@ func _add_broth() -> void:
 	var bm := A.plain(Color(0.95, 0.62, 0.28), 0.1)
 	bm.emission_enabled = true
 	bm.emission = Color(0.6, 0.3, 0.08)
-	bm.emission_energy_multiplier = 0.5
-	_broth = A.mi(_bowl, A.cyl_mesh(0.1, 0.1, 0.006, 24), Vector3(0, 0.07, 0), bm)
+	bm.emission_energy_multiplier = 1.2
+	_broth = A.mi(_bowl, A.cyl_mesh(0.1, 0.1, 0.004, 24), Vector3(0, 0.07, 0), bm)
 	_broth.scale = Vector3(0.6, 1, 0.6)
 
 
@@ -456,7 +459,8 @@ func _animate_eating(u: float) -> void:
 			if _food:
 				_food.scale = Vector3.ONE * (1.0 - 0.28 * bites)
 			if _broth:
-				_broth.position.y = 0.07 - 0.012 * bites
+				_broth.position.y = 0.07 - 0.014 * bites
+				_broth.scale = Vector3.ONE * (1.0 - 0.1 * bites)
 	if u >= 0.999 and bites < 3:
 		bites = 3
 
@@ -485,7 +489,7 @@ func _steam_puff(p: MeshInstance3D, strength: float, base: Vector3) -> void:
 	var u := fmod(_t * 0.4 + off, 1.0)
 	p.position = base + Vector3(sin(u * 6.0 + off * 9.0) * 0.06, u * 0.9, cos(u * 5.0 + off * 7.0) * 0.06)
 	p.scale = Vector3.ONE * (0.5 + u * 1.8)
-	m.albedo_color.a = 0.32 * strength * (1.0 - u) * minf(1.0, u * 5.0)
+	m.albedo_color.a = 0.42 * strength * (1.0 - u) * minf(1.0, u * 5.0)
 
 
 # --------------------------------------------------------------- session

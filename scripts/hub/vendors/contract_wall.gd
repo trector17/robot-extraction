@@ -35,7 +35,7 @@ func build() -> void:
 	title.outline_size = 12
 	A.bbox(self, Vector3(0.18, 0.04, 3.6), Vector3(BX - 0.2, 3.42, 0), A.metal(Color(0.3, 0.3, 0.32), 0.4), 0.01)
 	A.mi(self, A.box_mesh(Vector3(0.03, 0.015, 3.5)), Vector3(BX - 0.24, 3.395, 0), A.glow(Color(0.85, 0.95, 1.0), 2.0))
-	label(self, "Accept a job, do the work, come back and tear it off for your pay. New jobs every day.", Vector3(BX - 0.16, 1.02, 0), Color(0.12, 0.08, 0.05), 24, 0.004).outline_size = 0
+	label(self, "Accept a job, do the work, come back and tear it off for your pay. New jobs every day.", Vector3(BX - 0.112, 1.02, 0), Color(0.12, 0.08, 0.05), 24, 0.0028).outline_size = 0
 	A.bbox(self, Vector3(0.01, 0.14, 3.1), Vector3(BX - 0.105, 1.02, 0), A.paper(), 0.002)
 	# Old pins, torn corners and flyers for texture.
 	var rng := RandomNumberGenerator.new()
@@ -98,12 +98,12 @@ func _make_note(cid: String, z: float, k: int) -> Dictionary:
 	text.outline_size = 0
 	text.width = 340
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var status := label(tilt, "", Vector3(-0.012, -0.5, 0), Color(0.12, 0.1, 0.1), 30, 0.0028)
+	var status := label(tilt, "", Vector3(-0.012, -0.56, 0), Color(0.12, 0.1, 0.1), 30, 0.0024)
 	status.outline_size = 0
-	var bar := A.mi(tilt, A.box_mesh(Vector3(0.004, 0.07, 0.8)), Vector3(-0.007, -0.36, 0), A.plain(Color(0.25, 0.22, 0.2), 0.9))
-	var fill := HubFX.box(tilt, Vector3(0.005, 0.06, 0.8), Vector3(-0.0095, -0.36, 0), HubUI.GOOD, 1.2)
+	var bar := A.mi(tilt, A.box_mesh(Vector3(0.004, 0.07, 0.8)), Vector3(-0.007, -0.42, 0), A.plain(Color(0.72, 0.7, 0.64), 0.9))
+	var fill := HubFX.box(tilt, Vector3(0.005, 0.06, 0.8), Vector3(-0.0095, -0.42, 0), HubUI.GOOD, 1.2)
 	var stamp := Node3D.new()
-	stamp.position = Vector3(-0.016, -0.12, 0.1)
+	stamp.position = Vector3(-0.016, -0.2, 0.08)
 	stamp.rotation.x = -0.35
 	tilt.add_child(stamp)
 	# Rubber-stamp ink: a double outline box around the word, slightly faded.
@@ -251,13 +251,13 @@ func _process(delta: float) -> void:
 	for n in notes:
 		var m := n["mat"] as StandardMaterial3D
 		if m.emission_enabled:
-			m.emission_energy_multiplier = 0.35 + 0.25 * sin(_t * 4.0)
+			m.emission_energy_multiplier = 0.8 + 0.4 * sin(_t * 4.0)
 
 
 # --------------------------------------------------------------- session
 func open() -> void:
 	refresh()
-	focus(Hub.view(Vector3(31.55, 2.1, 0.0), Vector3(34.0, 2.05, 0.0)), _hint())
+	focus(Hub.view(Vector3(30.95, 2.25, 0.0), Vector3(34.0, 2.2, 0.0)), _hint())
 
 
 func _hint() -> String:

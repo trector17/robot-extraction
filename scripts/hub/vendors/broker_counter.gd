@@ -17,6 +17,7 @@ const SHELF_Y: Array[float] = [1.2, 1.85]
 const STOCK_Z: Array[float] = [-1.7, -0.95, -0.2]
 const MAT_X: Array[float] = [32.02, 32.5]
 const MAT_Z: Array[float] = [-1.62, -1.08, -0.54]
+const MAT_Z_BACK: Array[float] = [-1.4, -0.86, -0.32]   # staggered so back-row tags show
 const PER_PAGE := 6
 const TRAY := Vector3(32.2, TOP_Y + 0.02, 0.3)
 const HANDS := Vector3(32.85, 1.42, 0.55)
@@ -48,6 +49,7 @@ var _stock_root: Node3D
 
 
 func build() -> void:
+	bubble_h = 2.0
 	_build_shelves()
 	_build_counter_props()
 	_mat_root = Node3D.new()
@@ -374,7 +376,7 @@ func refresh_mat() -> void:
 		if idx >= ids.size():
 			break
 		var id := ids[idx]
-		var home := Vector3(MAT_X[i / 3], TOP_Y + 0.012, MAT_Z[i % 3])
+		var home := Vector3(MAT_X[i / 3], TOP_Y + 0.012, (MAT_Z if i / 3 == 0 else MAT_Z_BACK)[i % 3])
 		var m := PartModels.build(_mat_root, id, 0.26)
 		m.position = home
 		m.rotation.y = 0.5
@@ -386,7 +388,7 @@ func refresh_mat() -> void:
 			tag_txt += "  x%d" % free
 		var card := A.bbox(_mat_root, Vector3(0.1, 0.006, 0.24), home + Vector3(-0.17, 0.004, 0), A.plain(Color(0.96, 0.93, 0.82) if why == "" else Color(0.75, 0.12, 0.1), 0.8), 0.002)
 		card.rotation.y = 0.1
-		var tag := label(_mat_root, tag_txt, home + Vector3(-0.17, 0.009, 0), Color(0.1, 0.25, 0.1) if why == "" else Color(1, 0.95, 0.9), 24, 0.0017)
+		var tag := label(_mat_root, tag_txt, home + Vector3(-0.17, 0.009, 0), Color(0.1, 0.25, 0.1) if why == "" else Color(1, 0.95, 0.9), 26, 0.0019)
 		tag.outline_size = 0
 		tag.rotation = Vector3(-PI / 2, -PI / 2 + 0.1, 0)
 		tag.rotation_order = EULER_ORDER_YXZ

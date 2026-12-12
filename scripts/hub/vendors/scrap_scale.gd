@@ -113,8 +113,8 @@ func build() -> void:
 		A.mi(self, A.torus_mesh(r * 0.92, r * 1.02), p + Vector3(0, r * 1.5, 0), dark_brass)
 		A.cyl(self, r * 0.32, r * 0.5, p + Vector3(0, r * 1.75, 0), dark_brass, Vector3.ZERO, 12)
 		A.sphere(self, r * 0.42, p + Vector3(0, r * 2.05, 0), brass)
-		var wl := label(self, ("ALL" if amt < 0 else str(amt)), p + Vector3(-r - 0.003, r * 0.75, 0), Color(0.2, 0.1, 0.02), 26, 0.0018 + r * 0.01)
-		wl.outline_size = 0
+		var wl := label(self, ("ALL" if amt < 0 else str(amt)), p + Vector3(-r - 0.004, r * 0.75, 0), Color(1.0, 0.93, 0.7), 30, 0.0016 + r * 0.012)
+		wl.outline_size = 6
 		var c := HubClickable.make(self, Vector3(0.2, 0.25, 0.22), p + Vector3(0, 0.1, 0), "", _on_weight.bind(amt))
 		c.highlight = body
 		weight_clicks.append(c)

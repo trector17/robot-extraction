@@ -54,6 +54,21 @@ static func cyl_mesh(r_top: float, r_bot: float, h: float, segs: int = 16) -> Cy
 	return _meshes[key]
 
 
+## Cylinder without a top cap (bowls, cups, pots you can see into).
+static func open_cyl_mesh(r_top: float, r_bot: float, h: float, segs: int = 24) -> CylinderMesh:
+	var key := "ocyl%.3f_%.3f_%.3f_%d" % [r_top, r_bot, h, segs]
+	if not _meshes.has(key):
+		var c := CylinderMesh.new()
+		c.top_radius = r_top
+		c.bottom_radius = r_bot
+		c.height = h
+		c.radial_segments = segs
+		c.rings = 1
+		c.cap_top = false
+		_meshes[key] = c
+	return _meshes[key]
+
+
 static func sphere_mesh(r: float, segs: int = 12) -> SphereMesh:
 	var key := "sph%.3f_%d" % [r, segs]
 	if not _meshes.has(key):

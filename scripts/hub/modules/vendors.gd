@@ -261,9 +261,11 @@ func _build_awning(zc: float, c: Color) -> void:
 
 ## Cable strung along the fascia with warm bulbs (MultiMesh, one draw call).
 func _build_bulbs(zc: float, col: Color) -> void:
-	var a := Vector3(FRONT_X - 0.25, STALL_H - 0.92, zc - STALL_W / 2 + 0.15)
-	var b := Vector3(FRONT_X - 0.25, STALL_H - 0.92, zc + STALL_W / 2 - 0.15)
-	var pts := A.cable(self, a, b, 0.22, 0.008, A.rubber(), 8)
+	# Strung along the awning's front edge so they glow over the walkway.
+	var edge := Vector3(FRONT_X - 0.95, STALL_H - 1.05, 0) + Basis(Vector3.BACK, deg_to_rad(-18)) * Vector3(-0.9, 0, 0) + Vector3(0, -0.3, 0)
+	var a := Vector3(edge.x, edge.y, zc - STALL_W / 2 + 0.1)
+	var b := Vector3(edge.x, edge.y, zc + STALL_W / 2 - 0.1)
+	var pts := A.cable(self, a, b, 0.16, 0.008, A.rubber(), 8)
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = A.sphere_mesh(0.045, 10)

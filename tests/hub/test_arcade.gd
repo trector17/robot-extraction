@@ -1,6 +1,7 @@
 extends RefCounted
 ## Neon Nook Arcade tests: game logic stepped deterministically, tickets,
-## high scores, Credits per play, and the cabinet / prize / claw panels.
+## high scores, Credits per play, and the in-world cabinets (3D screen,
+## coin slot, forwarded keys, ticket strip), prize shelf, claw and jukebox.
 
 const ArcadeLogic := preload("res://scripts/hub/arcade/arcade_logic.gd")
 const StackerLogic := preload("res://scripts/hub/arcade/arcade_stacker.gd")
@@ -17,7 +18,7 @@ static func run(t: Node, hub: Hub) -> void:
 	_test_rivet(t)
 	_test_core(t)
 	_test_scores_and_tickets(t)
-	await _test_panels(t, hub, m)
+	await _test_in_world(t, hub, m)
 
 
 static func _test_stacker(t: Node) -> void:
@@ -190,65 +191,245 @@ static func _test_scores_and_tickets(t: Node) -> void:
 	HubState.change("credits", keep - HubState.credits, "test")
 
 
-static func _test_panels(t: Node, hub: Hub, m: Node3D) -> void:
+static func _key(code: int, pressed: bool) -> InputEventKey:
+	var k := InputEventKey.new()
+	k.keycode = code
+	k.pressed = pressed
+	return k
+
+
+static func _test_in_world(t: Node, hub: Hub, m: Node3D) -> void:
 	var cabs: Dictionary = m.get("cabinets")
-	t.check(cabs.size() == 3, "arcade has 3 playable cabinets")
+	var nodes: Dictionary = m.get("cabinet_nodes")
+	t.check(cabs.size() == 3 and nodes.size() == 3, "arcade has 3 playable cabinets")
+	HubState.change("credits", 500, "test")
 	for gid in ArcadeLogic.GAME_ORDER:
 		var it: HubInteractable = cabs.get(gid)
+		var cab: Node3D = nodes.get(gid)
 		t.check(it != null and it.is_in_group("hub_interactable"), "cabinet interactable: %s" % gid)
-		if it == null:
+		if it == null or cab == null:
 			continue
 		var zr: Rect2 = Hub.ZONES["arcade"]
 		t.check(zr.has_point(Vector2(it.global_position.x, it.global_position.z)), "%s cabinet is inside the arcade zone" % gid)
-		hub.close_panel()
+		var vp: SubViewport = cab.get("viewport")
+		var scr_mesh := cab.get_node_or_null("Screen") as MeshInstance3D
+		t.check(vp != null and vp.size == Vector2i(640, 480) and scr_mesh != null and scr_mesh.material_override is ShaderMaterial, "%s: game renders on the cabinet's 3D screen (640x480 viewport)" % gid)
 		it.trigger()
 		await t.frames(2)
-		t.check(hub.is_panel_open(), "%s cabinet opens a panel" % gid)
-		var scr: Control = m.get("current_screen")
-		t.check(scr != null and scr.get("state") == "attract", "%s screen starts in attract mode" % gid)
-		# Simulated play through the screen.
+		t.check(hub.is_focused() and hub.focus_owner == m and not hub.is_panel_open(), "%s: walking up focuses the camera on the cabinet (no panel)" % gid)
+		var scr: Control = cab.get("screen")
+		t.check(String(scr.get("state")) == "attract", "%s: screen idles in attract mode" % gid)
+		# Space alone does not start a paid game: the coin slot does.
+		m.call("handle_key", _key(KEY_SPACE, true))
+		t.check(String(scr.get("state")) == "attract", "%s: Space without a coin does not start" % gid)
 		var cr := HubState.credits
-		scr.call("action_pressed")
-		t.check(scr.get("state") == "play" and HubState.credits == cr - ArcadeLogic.PLAY_COST, "%s: Space pays and starts a game" % gid)
+		var coin: HubClickable = cab.get("coin_click")
+		coin.click()
+		t.check(String(scr.get("state")) == "play" and HubState.credits == cr - ArcadeLogic.PLAY_COST, "%s: clicking the coin slot pays %d Cr and starts" % [gid, ArcadeLogic.PLAY_COST])
+		t.check(int(cab.get("coins_inserted")) == 1, "%s: a coin drops into the slot" % gid)
+		coin.click()
+		t.check(HubState.credits == cr - ArcadeLogic.PLAY_COST, "%s: no double charge while a game runs" % gid)
+		# Keys forwarded from the module move the game and the stick.
+		var used := bool(m.call("handle_key", _key(KEY_RIGHT, true)))
+		t.check(used and (scr.call("move_input") as Vector2).x > 0.5, "%s: arrow key forwarded to the game" % gid)
+		for i in 10:
+			cab.call("step", 1.0 / 30.0)
+		var stick: Node3D = cab.get("stick")
+		t.check(absf(stick.rotation.z) > 0.1, "%s: the joystick tilts with the key" % gid)
+		m.call("handle_key", _key(KEY_RIGHT, false))
+		t.check((scr.call("move_input") as Vector2).x == 0.0, "%s: key release forwarded" % gid)
+		if gid == "rivet":
+			var g: RefCounted = scr.get("game")
+			g.set("drones", [])
+			var x0 := float((g.get("player") as Vector2).x)
+			m.call("handle_key", _key(KEY_D, true))
+			scr.call("tick", 0.2)
+			m.call("handle_key", _key(KEY_D, false))
+			t.check(float((g.get("player") as Vector2).x) > x0 + 5.0, "rivet: WASD steers the bot on the cabinet screen")
+		else:
+			var s0 := int(scr.call("score"))
+			var g2: RefCounted = scr.get("game")
+			if gid == "core":
+				g2.set("angle", float(g2.get("zone_center")))
+			else:
+				var top: Vector2 = g2.call("top")
+				g2.set("cur_x", top.x)
+			m.call("handle_key", _key(KEY_SPACE, true))
+			m.call("handle_key", _key(KEY_SPACE, false))
+			cab.call("step", 1.0 / 60.0)
+			t.check(int(scr.call("score")) > s0, "%s: Space forwarded and scores" % gid)
+			var btns: Array = cab.get("buttons")
+			t.check((btns[0] as Node3D).position.y < float((btns[0] as Node3D).get_meta("base_y")), "%s: the button presses down" % gid)
+		# Play it out.
 		var tk := ArcadeLogic.tickets()
 		var guard := 0
-		while scr.get("state") == "play" and guard < 20000:
+		while String(scr.get("state")) == "play" and guard < 20000:
 			if gid == "rivet":
 				scr.set("hold_move", Vector2(1, 0.3) if (guard / 120) % 2 == 0 else Vector2(-1, -0.3))
 			elif guard % 23 == 0:
 				scr.call("action_pressed")
 			scr.call("tick", 1.0 / 30.0)
 			guard += 1
-		t.check(scr.get("state") == "over", "%s: game ends" % gid)
-		t.check(ArcadeLogic.tickets() == tk + ArcadeLogic.tickets_for(gid, int(scr.get("last_score"))), "%s: tickets banked for score %d" % [gid, int(scr.get("last_score"))])
-		hub.close_panel()
+		scr.set("hold_move", Vector2.ZERO)
+		t.check(String(scr.get("state")) == "over", "%s: game ends" % gid)
+		var awarded := ArcadeLogic.tickets_for(gid, int(scr.get("last_score")))
+		t.check(ArcadeLogic.tickets() == tk + awarded, "%s: tickets banked for score %d" % [gid, int(scr.get("last_score"))])
+		# Ticket strip prints out of the slot and the LED counts it.
+		var max_segs := 0
+		var g3 := 0
+		while String(cab.get("ticket_phase")) != "" and g3 < 2000:
+			cab.call("step", 1.0 / 30.0)
+			var strip: Node3D = cab.get("strip")
+			max_segs = maxi(max_segs, strip.get_child_count())
+			g3 += 1
+		if awarded > 0:
+			t.check(max_segs > 0, "%s: ticket strip printed (%d segments)" % [gid, max_segs])
+			t.check(int(cab.get("tickets_counted")) == awarded and String((cab.get("ticket_led") as Label3D).text) == "%04d" % mini(awarded, 9999), "%s: ticket counter reads %d" % [gid, awarded])
+		t.check(String(cab.get("ticket_phase")) == "", "%s: ticket printout finishes" % gid)
+		var board: Label3D = (m.get("score_labels") as Dictionary).get(gid)
+		t.check(board != null and board.text == String(m.call("scores_text", gid)), "%s: high-score board shows the table" % gid)
+		hub.end_focus(0.0)
 		await t.frames(1)
+		t.check(not hub.is_focused() and not bool(cab.get("focused")), "%s: Esc / end_focus leaves the cabinet" % gid)
 
-	# Broke player at a cabinet.
+	# Walking away mid-game books the game as it stands.
+	var cab2: Node3D = m.call("open_cabinet", "core")
+	var scr2: Control = cab2.get("screen")
+	cab2.call("insert_coin")
+	t.check(String(scr2.get("state")) == "play", "core: second game started")
+	hub.end_focus(0.0)
+	await t.frames(1)
+	t.check(String(scr2.get("state")) == "over", "leaving mid-game ends and books it")
+	for i in 120:
+		cab2.call("step", 1.0 / 30.0)
+
+	# Broke player at a cabinet: the coin slot refuses.
 	var keep := HubState.credits
 	HubState.change("credits", -keep, "test")
-	var scr2: Control = m.call("open_cabinet", "core")
-	scr2.call("action_pressed")
-	t.check(scr2.get("state") == "attract" and HubState.credits == 0, "cabinet refuses to start when broke")
+	var cab3: Node3D = m.call("open_cabinet", "stacker")
+	cab3.call("step", 1.0)
+	var scr3: Control = cab3.get("screen")
+	scr3.call("to_attract")
+	m.call("handle_key", _key(KEY_ENTER, true))
+	t.check(String(scr3.get("state")) == "attract" and HubState.credits == 0, "coin slot refuses when broke (Enter)")
+	(cab3.get("coin_click") as HubClickable).click()
+	t.check(String(scr3.get("state")) == "attract" and HubState.credits == 0, "coin slot refuses when broke (click)")
 	HubState.change("credits", keep, "test")
-	hub.close_panel()
+	m.call("handle_key", _key(KEY_ENTER, true))
+	t.check(String(scr3.get("state")) == "play" and HubState.credits == keep - ArcadeLogic.PLAY_COST, "Enter inserts a coin")
+	hub.end_focus(0.0)
 	await t.frames(1)
 
+	# Prize counter: shelf of 3D prizes, click to redeem.
 	var pit: HubInteractable = m.get("prize_it")
 	t.check(pit != null, "prize counter interactable exists")
 	pit.trigger()
 	await t.frames(2)
-	t.check(hub.is_panel_open(), "prize counter opens a panel")
-	hub.close_panel()
+	t.check(hub.is_focused() and not hub.is_panel_open(), "prize counter focuses the camera on the shelf")
+	var prizes: Node3D = m.get("prizes")
+	var pcl: Dictionary = prizes.get("clickables")
+	t.check(pcl.size() == ArcadeLogic.PRIZES.size(), "every prize stands on the shelf (%d)" % pcl.size())
+	HubState.flags["arcade_tickets"] = 30
+	var items_before := ArcadeLogic.owned_items().size()
+	(pcl["duck"] as HubClickable).click()
+	t.check(ArcadeLogic.tickets() == 30 and ArcadeLogic.owned_items().size() == items_before, "prize click refused without enough tickets")
+	HubState.flags["arcade_tickets"] = 140
+	(pcl["duck"] as HubClickable).click()
+	t.check(ArcadeLogic.tickets() == 100 and ArcadeLogic.owned_items().has("Rubber Rivet Duck"), "clicking the duck redeems 40 tickets")
+	var clerk: Node3D = prizes.get("clerk")
+	t.check(clerk.get_node_or_null("SpeechBubble") != null, "the clerk says something")
+	var cr2 := HubState.credits
+	(pcl["credits"] as HubClickable).click()
+	t.check(HubState.credits == cr2 + 10 and ArcadeLogic.tickets() == 0, "clicking the coin stack redeems 10 Credits")
+	var sign: Label3D = prizes.get("tickets_sign")
+	t.check(sign.text.contains("0"), "ticket sign updates")
+	hub.end_focus(0.0)
 	await t.frames(1)
+
+	# Claw machine end to end with seeded odds.
+	var claw: Node3D = m.get("claw")
 	var cit: HubInteractable = m.get("claw_it")
-	t.check(cit != null, "claw machine interactable exists")
+	t.check(cit != null and claw != null, "claw machine exists")
 	cit.trigger()
 	await t.frames(2)
-	t.check(hub.is_panel_open(), "claw machine opens a panel")
-	hub.close_panel()
+	t.check(hub.is_focused() and hub.focus_owner == m and not hub.is_panel_open(), "claw focuses the camera on the glass box")
+	var keep2 := HubState.credits
+	HubState.change("credits", -keep2, "test")
+	(claw.get("coin_click") as HubClickable).click()
+	t.check(String(claw.get("state")) == "idle" and HubState.credits == 0, "claw coin slot refuses when broke")
+	HubState.change("credits", keep2, "test")
+	var won_any := false
+	var lost_any := false
+	var plush_won := ""
+	# Pick one seed whose first roll wins and one that loses.
+	var seeds: Array[int] = []
+	var want_win := true
+	for sv in range(1, 400):
+		var pr := RandomNumberGenerator.new()
+		pr.seed = sv
+		if (pr.randf() < ArcadeLogic.CLAW_WIN_CHANCE) == want_win:
+			seeds.append(sv)
+			if not want_win:
+				break
+			want_win = false
+	for seed_value in seeds:
+		if won_any and lost_any:
+			break
+		# Predict the outcome from the same seed.
+		var probe := RandomNumberGenerator.new()
+		probe.seed = seed_value
+		var expect_win := probe.randf() < ArcadeLogic.CLAW_WIN_CHANCE
+		(claw.get("rng") as RandomNumberGenerator).seed = seed_value
+		var c0 := HubState.credits
+		(claw.get("coin_click") as HubClickable).click()
+		t.check(String(claw.get("state")) == "ready" and HubState.credits == c0 - ArcadeLogic.CLAW_COST, "claw: coin pays %d Cr" % ArcadeLogic.CLAW_COST)
+		var start_pos: Vector3 = claw.get("claw_pos")
+		m.call("handle_key", _key(KEY_RIGHT, true))
+		m.call("handle_key", _key(KEY_UP, true))
+		for i in 20:
+			claw.call("step", 1.0 / 30.0)
+		m.call("handle_key", _key(KEY_RIGHT, false))
+		m.call("handle_key", _key(KEY_UP, false))
+		var moved: Vector3 = claw.get("claw_pos")
+		t.check(moved.x > start_pos.x + 0.1 and moved.z < start_pos.z - 0.1, "claw: arrows steer the claw")
+		m.call("handle_key", _key(KEY_SPACE, true))
+		t.check(String(claw.get("state")) == "drop", "claw: Space drops")
+		var g4 := 0
+		var min_y := 9.0
+		while String(claw.get("state")) != "idle" and g4 < 3000:
+			claw.call("step", 1.0 / 30.0)
+			min_y = minf(min_y, (claw.get("claw_pos") as Vector3).y)
+			g4 += 1
+		var log: Array = claw.get("phase_log")
+		t.check(min_y < 1.4, "claw: descends into the pile (%.2f)" % min_y)
+		var won := bool(claw.get("last_won"))
+		t.check(won == expect_win, "claw: outcome follows the seeded odds (seed %d)" % seed_value)
+		if won:
+			won_any = true
+			plush_won = String(claw.get("last_plush"))
+			t.check(log.has("close") and log.has("carry") and log.has("release") and HubState.credits == c0 - ArcadeLogic.CLAW_COST + ArcadeLogic.CLAW_PAYOUT, "claw win: closes, carries to the chute, pays %d Cr" % ArcadeLogic.CLAW_PAYOUT)
+			t.check(ArcadeLogic.owned_items().has(plush_won), "claw win: plush goes on your shelf (%s)" % plush_won)
+		else:
+			lost_any = true
+			t.check(log.has("close") and log.has("lift") and log.has("return") and not log.has("carry") and HubState.credits == c0 - ArcadeLogic.CLAW_COST, "claw loss: closes, lifts, slips, no payout")
+	t.check(won_any and lost_any, "claw: saw both a win and a slip")
+	hub.end_focus(0.0)
+	await t.frames(1)
+
+	# Jukebox: click a song title.
 	var jit: HubInteractable = m.get("jukebox_it")
 	t.check(jit != null, "jukebox interactable exists")
 	jit.trigger()
+	await t.frames(2)
+	t.check(hub.is_focused() and not hub.is_panel_open(), "jukebox focuses on its song list")
+	var songs: Array = m.get("song_clicks")
+	t.check(songs.size() == m.SONGS.size(), "jukebox lists every song")
+	(songs[3] as HubClickable).click()
+	t.check(int(m.get("juke_song")) == 3, "clicking a title plays it")
+	var light: OmniLight3D = m.get("_juke_light")
+	var col_a := light.light_color
+	m.call("handle_key", _key(KEY_6, true))
+	t.check(int(m.get("juke_song")) == 5 and not light.light_color.is_equal_approx(col_a), "number key picks a song and the lights change")
+	hub.end_focus(0.0)
 	await t.frames(1)
-	t.check(not hub.is_panel_open(), "panels closed after arcade tests")
+	t.check(not hub.is_focused() and not hub.is_panel_open(), "arcade tests leave no focus or panel open")

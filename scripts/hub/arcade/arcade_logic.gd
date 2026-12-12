@@ -178,13 +178,26 @@ static func record_result(game: String, score: int) -> Dictionary:
 ## One claw grab. Returns -1 if refused (not enough Credits), 1 on a win
 ## (pays CLAW_PAYOUT Credits), 0 on a loss.
 static func claw_play(rng: RandomNumberGenerator) -> int:
-	if not HubState.change("credits", -CLAW_COST, "arcade_claw"):
+	if not claw_charge():
 		return -1
+	return 1 if claw_roll(rng) else 0
+
+
+## The in-world claw splits a grab in two: the coin (charge) and the moment
+## the claw closes (roll). Returns false (charging nothing) if broke.
+static func claw_charge() -> bool:
+	if not HubState.change("credits", -CLAW_COST, "arcade_claw"):
+		return false
 	HubState.bump_stat("arcade_claw_grabs")
+	return true
+
+
+## Rolls one paid grab at the stated odds; a win pays CLAW_PAYOUT Credits.
+static func claw_roll(rng: RandomNumberGenerator) -> bool:
 	if rng.randf() < CLAW_WIN_CHANCE:
 		HubState.change("credits", CLAW_PAYOUT, "arcade_claw_win")
-		return 1
-	return 0
+		return true
+	return false
 
 
 static func claw_odds_text() -> String:

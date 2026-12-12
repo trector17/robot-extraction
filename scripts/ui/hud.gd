@@ -366,7 +366,7 @@ func close_loot() -> void:
 	var s := loot_screen
 	loot_screen = null
 	s.queue_free()
-	if DisplayServer.get_name() != "headless":
+	if DisplayServer.get_name() != "headless" and player != null and is_instance_valid(player) and not player.dead and not _run_over():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	# Closing with E: keep the robot's hands off Interact until E is
 	# released, or the same press would open the window again at once.

@@ -15,6 +15,12 @@
     "item": [1, 1],
     "attachment": [1, 1]
   },
+  "hold": {
+    "_readme": "A chassis carried loose in the bag or stash is a container (Holds). Its hold is `columns` wide with ceil(cargo * cells_per_cargo) cells (at least min_cells). A chassis part can override with \"hold_grid\": [w, h]. Worn, the same chassis gives the full cargo bag instead.",
+    "columns": 4,
+    "cells_per_cargo": 1.0,
+    "min_cells": 4
+  },
   "stack": {
     "valuable": 5,
     "component": 1,

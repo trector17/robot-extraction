@@ -165,6 +165,11 @@ static func describe(e: Dictionary) -> String:
 			for s in Attachments.sockets_for(id):
 				var a: Dictionary = mods.get(s, {})
 				lines.append("  %s: %s" % [Attachments.socket_label(String(s)), ("%s (%s)" % [Attachments.att_name(String(a["id"])), Attachments.describe(String(a["id"]))]) if not a.is_empty() else "empty"])
+			if String(p.get("slot", "")) == "chassis" and not bool(p.get("companion_only", false)):
+				var cd := cargo_dims(int(p.get("cargo", 0)))
+				lines.append("Cargo %d: a %d x %d cargo bag when worn" % [int(p.get("cargo", 0)), cd.x, cd.y])
+				if Holds.is_container(inst if not inst.is_empty() else {"id": id}):
+					lines.append(Holds.summary(inst if not inst.is_empty() else {"id": id}) + " when carried · double-click to open")
 			if String(p.get("desc", "")) != "":
 				lines.append(String(p["desc"]))
 		"item":

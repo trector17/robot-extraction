@@ -159,6 +159,7 @@ func remove_part(uid: String, keep_mods: bool = true) -> Dictionary:
 				for a in Attachments.mods_of(inst).values():
 					add_attachment(a)
 				inst["mods"] = {}
+				Holds.dump_to_stash(inst)  # a chassis hold empties into the stash too
 			stash_layout.erase(uid)
 			return inst
 	return {}
@@ -318,6 +319,10 @@ func equip(slot: String, uid: String) -> String:
 	if other != "" and other != slot:
 		equipped[other] = ""
 	equipped[slot] = uid
+	# A worn chassis is the cargo bag, not a container: its hold empties
+	# into the stash (inventory: Holds).
+	if not _loading and not Holds.is_empty(inst):
+		Holds.dump_to_stash(inst)
 	_sync_loadout()
 	return ""
 
@@ -430,7 +435,10 @@ func finish_run(extracted: bool, cargo_parts: Array, cargo_scrap: int, junk: boo
 	runs += 1
 	var names: Array[String] = []
 	for part in cargo_parts:
-		names.append(PartDB.part_name(String(part["id"]) if part is Dictionary else String(part)))
+		var pname := PartDB.part_name(String(part["id"]) if part is Dictionary else String(part))
+		if part is Dictionary and not Holds.is_empty(part):
+			pname += " [holding %s]" % Holds.contents_text(part)  # chassis hold contents
+		names.append(pname)
 	var haul := ", ".join(names) if names.size() > 0 else "no parts"
 	if extracted:
 		extracts += 1
@@ -641,6 +649,15 @@ func load_game() -> void:
 	for inst in inventory:
 		for a in Attachments.mods_of(inst).values():
 			next_att_uid = maxi(next_att_uid, _att_uid_num(String(a.get("uid", ""))) + 1)
+		# Things stored inside a chassis hold (inventory: Holds) keep their uids.
+		var hold: Variant = inst.get("hold")
+		if hold is Dictionary:
+			for a in (hold as Dictionary).get("atts", []):
+				next_att_uid = maxi(next_att_uid, _att_uid_num(String(a.get("uid", ""))) + 1)
+			for hp in (hold as Dictionary).get("parts", []):
+				next_uid = maxi(next_uid, String(hp.get("uid", "")).trim_prefix("p_").to_int() + 1)
+				for a in Attachments.mods_of(hp).values():
+					next_att_uid = maxi(next_att_uid, _att_uid_num(String(a.get("uid", ""))) + 1)
 	if data.has("attachments"):
 		for a in data.get("attachments", []):
 			if a is Dictionary and Attachments.exists(String(a.get("id", ""))):

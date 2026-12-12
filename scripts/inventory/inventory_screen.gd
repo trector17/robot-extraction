@@ -20,7 +20,7 @@ const GridView := preload("res://scripts/inventory/grid_view.gd")
 
 signal closed
 
-const SLOT_TAGS := {"chassis": "CHASSIS", "legs": "LOCOMOTION", "weapon_l": "L ARM", "weapon_r": "R ARM", "core": "CORE", "chip": "AI CHIP"}
+const SLOT_TAGS := {"chassis": "CHASSIS", "head": "HEAD", "legs": "LOCOMOTION", "weapon_l": "L ARM", "weapon_r": "R ARM", "core": "CORE", "chip": "AI CHIP"}
 
 var mode: String = "garage"       # "garage" or "run"
 var player: PlayerRobot = null

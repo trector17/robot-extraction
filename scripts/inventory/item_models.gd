@@ -24,9 +24,9 @@ const GUNMETAL := Color(0.22, 0.23, 0.26)
 
 ## Builds the model for a grid entry kind ("part" | "item" | "attachment"
 ## | "gadget") and id, centred on the origin and scaled to `fit` metres.
-static func build(parent: Node3D, kind: String, id: String, fit: float = 0.9) -> Node3D:
+static func build(parent: Node3D, kind: String, id: String, fit: float = 0.9, tier: int = -1) -> Node3D:
 	if kind == "part":
-		return B.build_part_preview(parent, id, fit)
+		return B.build_part_preview(parent, id, fit, "player", tier)
 	var holder := Node3D.new()
 	holder.name = "ItemModel"
 	parent.add_child(holder)
@@ -35,8 +35,11 @@ static func build(parent: Node3D, kind: String, id: String, fit: float = 0.9) ->
 	match kind:
 		"attachment":
 			_attachment(model, id)
+			TierStyle.apply(model, tier if tier >= 0 else Attachments.tier(id), id)
 		_:
 			_item(model, id)
+			# Items are unique per id already: rarity adds the aura only.
+			TierStyle.apply(model, tier if tier >= 0 else tier_of("item", id), id, false)
 	_fit(holder, model, fit)
 	return holder
 

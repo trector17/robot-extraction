@@ -586,9 +586,19 @@ func take(key: String, cell: Vector2i = Vector2i(-1, -1), rot: bool = false) -> 
 	var size: Vector2i = e["size"]
 	var bag := player.cargo_bag()
 	var at_cell := cell != Vector2i(-1, -1)
+	if at_cell and String(e["kind"]) == "item":
+		# Tops up an existing stack (no new cells): the drop cell can be that
+		# stack's own cell, so don't ask the grid about it.
+		var iid0 := String(e["id"])
+		if InvItems.item_cells_needed(iid0, int(LootVault.run_items.get(iid0, 0)), int(e.get("count", 1))) == 0:
+			at_cell = false
+			cell = Vector2i(-1, -1)
 	if at_cell and not bag.can_place(size, cell.x, cell.y, rot):
 		return "It doesn't fit there."
 	if is_wreck:
+		# Say "no room" now, not after the whole strip timer.
+		if strip_job.is_empty() and not player.can_stow_part(String(e["id"])):
+			return "No room in the bag for %s." % PartDB.part_name(String(e["id"]))
 		return _start_strip(e, cell, rot)
 	var contents: Array = (source as LootContainer).contents
 	var src := _find_src(key)

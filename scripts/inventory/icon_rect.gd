@@ -28,7 +28,7 @@ func _ready() -> void:
 
 
 func _on_ready_icon(key: String) -> void:
-	if key == ItemIcons.key_for(kind, item_id, cells):
+	if key == ItemIcons.key_for(kind, item_id, cells, -1):
 		texture = ItemIcons.icon(kind, item_id, cells)
 		if ItemIcons.node().icon_ready.is_connected(_on_ready_icon):
 			ItemIcons.node().icon_ready.disconnect(_on_ready_icon)

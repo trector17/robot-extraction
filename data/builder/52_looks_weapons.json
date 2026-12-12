@@ -1,0 +1,20 @@
+{
+	"_readme": "Signature weapon looks (Parts variety thread). 'look' picks a per-part model in scripts/robot/looks/weapon_looks.gd; combat, AI and sfx keep reading 'model'. See 50_looks_body.json for the rule.",
+	"part_patches": {
+		"spade_claw": {"look": "spade_arm"},
+		"rivet_storm": {"look": "rivet_gatling"},
+		"hook_harpoon": {"look": "harpoon_gun"},
+		"hailstorm_pod": {"look": "vls_box"},
+		"thunderclap": {"look": "thunder_twin"},
+		"headsman_axe": {"look": "headsman_axe"},
+		"mantle_bore": {"look": "triple_bore"},
+		"tunnelmouth_excavator": {"look": "bucket_wheel"},
+		"bunkerbuster": {"look": "siege_mortar"},
+		"molten_lance": {"look": "slag_lance"},
+		"grandmother_engine": {"look": "grandmother_saw"},
+		"kiln_mother": {"look": "kiln_flamer"},
+		"wardens_gavel": {"look": "gavel"},
+		"last_argument": {"look": "split_rail"},
+		"ninefold_halo": {"look": "halo_coil"}
+	}
+}

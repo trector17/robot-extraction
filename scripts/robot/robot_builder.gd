@@ -279,15 +279,7 @@ static func build(root: Node3D, loadout: Dictionary, team: String) -> Dictionary
 		pv.name = "legs"
 		root.add_child(pv)
 		var col := part_color(legs, team)
-		match leg_type:
-			"legs":
-				_build_biped(pv, csize, leg_h, col, int(legs.get("tier", 1)), anim)
-			"treads":
-				_build_treads(pv, csize, leg_h, col, anim)
-			"hover", "spider", "quad", "jets":
-				_build_locomotion(pv, leg_type, csize, leg_h, col, anim)
-			_:
-				_build_wheels(pv, csize, leg_h, col, int(legs.get("tier", 1)), anim)
+		_build_legs_any(pv, legs, csize, leg_h, col, anim)
 		TierStyle.apply(pv, int(legs.get("tier", 1)), String(loadout.get("legs", "")), true, false)
 		var shape := BoxShape3D.new()
 		shape.size = Vector3(csize.x + 0.4, leg_h, csize.z * 1.2)
@@ -307,7 +299,7 @@ static func build(root: Node3D, loadout: Dictionary, team: String) -> Dictionary
 		# Shoulder mount: a chamfered housing with a joint cap on the outside.
 		add_plate(pv, Vector3(0.34, 0.46, 0.48), Vector3.ZERO, col.darkened(0.25), "secondary")
 		add_rod(pv, 0.13, 0.08, Vector3(sx * 0.19, 0, 0), Vector3(0, 0, PI / 2), DARK)
-		var muzzle_z := _build_weapon(pv, String(w.get("model", "gun")), col, anim)
+		var muzzle_z := _build_weapon(pv, look_of(w), col, anim)
 		TierStyle.apply(pv, int(w.get("tier", 1)), String(loadout.get(slot, "")), true, false)
 		var muzzle := Node3D.new()
 		muzzle.position = Vector3(0, 0, muzzle_z)
@@ -326,7 +318,7 @@ static func build(root: Node3D, loadout: Dictionary, team: String) -> Dictionary
 		root.add_child(pv)
 		var glow := _v3(core.get("color", null), Vector3(1, 0.6, 0.2))
 		var gc := Color(glow.x, glow.y, glow.z)
-		_build_core(pv, int(core.get("tier", 1)), part_color(core, team), gc, anim)
+		_build_core(pv, int(core.get("tier", 1)), part_color(core, team), gc, anim, String(core.get("look", "")))
 		TierStyle.apply(pv, int(core.get("tier", 1)), String(loadout.get("core", "")), true, false)
 		var shape := SphereShape3D.new()
 		shape.radius = 0.4
@@ -364,22 +356,20 @@ static func build_part_preview(parent: Node3D, part_id: String, fit: float = 0.9
 			var cs2 := Vector3(1.2, 1.0, 1.0)
 			var lt := String(p.get("type", "wheels"))
 			var lh: float = LEG_HEIGHTS.get(lt, 0.6)
-			match lt:
-				"legs": _build_biped(model, cs2, lh, col, int(p.get("tier", 1)), anim)
-				"treads": _build_treads(model, cs2, lh, col, anim)
-				"hover", "spider", "quad", "jets": _build_locomotion(model, lt, cs2, lh, col, anim)
-				_: _build_wheels(model, cs2, lh, col, int(p.get("tier", 1)), anim)
+			_build_legs_any(model, p, cs2, lh, col, anim)
 		"weapon":
 			add_plate(model, Vector3(0.34, 0.46, 0.48), Vector3.ZERO, col.darkened(0.25), "secondary")
-			_build_weapon(model, String(p.get("model", "gun")), col)
+			_build_weapon(model, look_of(p), col)
 			model.rotation.y = PI / 2   # show the weapon side-on
 		"core":
 			var glow := _v3(p.get("color", null), Vector3(1, 0.6, 0.2))
-			_build_core(model, int(p.get("tier", 1)), col, Color(glow.x, glow.y, glow.z), anim)
+			_build_core(model, int(p.get("tier", 1)), col, Color(glow.x, glow.y, glow.z), anim, String(p.get("look", "")))
 		"head":
 			# Head parts use the same fitted-head silhouettes as on the robot.
 			model.rotation.y = PI * 1.2   # turn the face (-Z) toward the camera, three-quarter
 			RobotStyles.head(model, String(p.get("style", "visor")), col, EYE_PLAYER, tier if tier >= 0 else int(p.get("tier", 1)))
+		"chip" when PartLooks.has("chip", String(p.get("look", ""))):
+			PartLooks.chip(model, p, col)
 		_:
 			# AI chips and anything else: a circuit board with a glowing die.
 			add_plate(model, Vector3(0.5, 0.05, 0.36), Vector3.ZERO, Color(0.1, 0.35, 0.18), "secondary")
@@ -417,6 +407,35 @@ static func _rel_xform(top: Node3D, n: Node3D) -> Transform3D:
 	return xf
 
 
+## Weapon visual key: the part's signature "look" when one is drawn,
+## else its gameplay "model" (combat/AI/sfx read "model", never "look").
+static func look_of(w: Dictionary) -> String:
+	var look := String(w.get("look", ""))
+	if look != "" and PartLooks.has("weapon", look):
+		return look
+	return String(w.get("model", "gun"))
+
+
+## Locomotion visual: a signature "look" if the part has one, else by
+## gameplay "type" (which also sets height and controls, see LEG_HEIGHTS).
+static func _build_legs_any(pv: Node3D, legs: Dictionary, csize: Vector3, leg_h: float, col: Color, anim: RobotAnim) -> void:
+	var tier := int(legs.get("tier", 1))
+	var look := String(legs.get("look", ""))
+	if PartLooks.has("legs", look):
+		PartLooks.legs(pv, look, csize, leg_h, col, tier, anim)
+		return
+	var leg_type := String(legs.get("type", "wheels"))
+	match leg_type:
+		"legs":
+			_build_biped(pv, csize, leg_h, col, tier, anim)
+		"treads":
+			_build_treads(pv, csize, leg_h, col, anim)
+		"hover", "spider", "quad", "jets":
+			_build_locomotion(pv, leg_type, csize, leg_h, col, anim)
+		_:
+			_build_wheels(pv, csize, leg_h, col, tier, anim)
+
+
 # ====================================================================== chassis
 static func _build_chassis(pv: Node3D, p: Dictionary, cs: Vector3, col: Color, eye: Color, team: String,
 		build_head: bool = true) -> void:
@@ -432,9 +451,13 @@ static func _build_chassis(pv: Node3D, p: Dictionary, cs: Vector3, col: Color, e
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(id)
 
-	var style := String(p.get("style", "boxy"))
-	var styled := RobotStyles.has_torso(style)
-	if styled:
+	var style := String(p.get("look", p.get("style", "boxy")))
+	var signature := PartLooks.has("chassis", style)
+	var styled := signature or RobotStyles.has_torso(style)
+	if signature:
+		# Signature body for one part (data "look"; scripts/robot/looks/).
+		PartLooks.torso(pv, style, w, h, d, col, eye, tier)
+	elif styled:
 		# Body variant silhouette (frame, bulwark, wedge, dome, barrel, ...).
 		RobotStyles.torso(pv, style, w, h, d, col, eye)
 	else:
@@ -551,7 +574,10 @@ static func _optics_head(hr: Node3D, col: Color, eye: Color) -> void:
 
 
 # ====================================================================== core
-static func _build_core(pv: Node3D, tier: int, col: Color, gc: Color, anim: RobotAnim) -> void:
+static func _build_core(pv: Node3D, tier: int, col: Color, gc: Color, anim: RobotAnim, look: String = "") -> void:
+	if PartLooks.has("core", look):
+		PartLooks.core(pv, look, tier, col, gc, anim)
+		return
 	add_plate(pv, Vector3(0.62, 0.62, 0.18), Vector3(0, 0, -0.08), col.darkened(0.3), "secondary")
 	var sphere := MeshInstance3D.new()
 	var sm := SphereMesh.new()
@@ -731,6 +757,8 @@ static func _build_locomotion(pv: Node3D, leg_type: String, csize: Vector3, leg_
 ## Returns the muzzle (or striking end) z offset. Unknown models fall back
 ## to the generic gun.
 static func _build_weapon(pv: Node3D, model: String, col: Color, anim: RobotAnim = null) -> float:
+	if PartLooks.has("weapon", model):
+		return PartLooks.weapon(pv, model, col, anim)
 	var fwd := Vector3(PI / 2, 0, 0)  # cylinder axis along Z
 	match model:
 		# ---------------------------------------------------------- ranged

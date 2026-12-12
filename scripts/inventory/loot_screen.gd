@@ -49,6 +49,16 @@ var strip_job: Dictionary = {}
 var _strip_queue: Array = []
 var _press: Dictionary = {}       # {grid, cell} of the press that picked up
 
+# Chassis hold (Holds): double-click a chassis in your bag to open it as a
+# third grid, then drag loot straight into it.
+var hold_grid: Control            # GridView
+var hold_panel: Control
+var hold_title: Label
+var hold_key: String = ""         # bag key of the open chassis
+var hold_inst: Dictionary = {}
+var _hold_bag: GridBag
+var _hold_entries: Array = []
+
 
 func setup(p: PlayerRobot, src: Node3D) -> LootScreen:
 	player = p
@@ -108,6 +118,11 @@ func _build() -> void:
 	root.add_child(body)
 	loot_grid = _grid_panel(body, "loot")
 	bag_grid = _grid_panel(body, "bag")
+	bag_grid.cell_double_clicked.connect(_on_bag_double_clicked)
+	hold_grid = _grid_panel(body, "hold")
+	hold_panel = hold_grid.get_parent().get_parent().get_parent()
+	hold_panel.size_flags_stretch_ratio = 0.62
+	hold_panel.visible = false
 
 	var bottom := HBoxContainer.new()
 	bottom.add_theme_constant_override("separation", 14)
@@ -119,7 +134,7 @@ func _build() -> void:
 	bottom.add_child(dp)
 	details = Style.rich(16)
 	dp.add_child(details)
-	var hint := Style.label("Drag items across (or click, then click a cell) · Right-click: send it straight across · R rotate · F take all · Tab / Esc close", 13, Style.TEXT_FAINT)
+	var hint := Style.label("Drag items across (or click, then click a cell) · Right-click: send it straight across · Double-click a chassis in your bag to open its hold · Drop loot on a chassis to store it inside · R rotate · F take all · Tab / Esc close", 13, Style.TEXT_FAINT)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	root.add_child(hint)
 
@@ -144,6 +159,13 @@ func _grid_panel(parent: Control, side: String) -> Control:
 		take_all_btn.custom_minimum_size = Vector2(150, 34)
 		take_all_btn.pressed.connect(take_all)
 		head.add_child(take_all_btn)
+	elif side == "hold":
+		hold_title = t
+		t.add_theme_color_override("font_color", Style.ACCENT)
+		var xb := Style.button("CLOSE", 13)
+		xb.pressed.connect(close_hold)
+		head.add_child(xb)
+		panel.add_theme_stylebox_override("panel", Style.box(Style.PANEL, Style.ACCENT, 2, 6, 10))
 	else:
 		bag_title = t
 	var area := ScrollContainer.new()
@@ -179,15 +201,19 @@ func _center(g: Control, area: Control) -> void:
 
 
 func grid_of(side: String) -> Control:
-	return loot_grid if side == "loot" else bag_grid
+	return loot_grid if side == "loot" else (hold_grid if side == "hold" else bag_grid)
 
 
 func bag_of(side: String) -> GridBag:
-	return _loot_bag if side == "loot" else _bag
+	return _loot_bag if side == "loot" else (_hold_bag if side == "hold" else _bag)
+
+
+func _sides() -> Array:
+	return ["loot", "bag", "hold"] if hold_key != "" else ["loot", "bag"]
 
 
 func entry_of(side: String, key: String) -> Dictionary:
-	for e in (_loot_entries if side == "loot" else _bag_entries):
+	for e in (_loot_entries if side == "loot" else (_hold_entries if side == "hold" else _bag_entries)):
 		if String(e["key"]) == key:
 			return e
 	return {}
@@ -298,11 +324,16 @@ func refresh() -> void:
 	_save_loot_layout()
 	_bag_entries = player.cargo_entries()
 	_bag = player.cargo_bag()
-	if not held.is_empty() and not bag_of(String(held["side"])).has(String(held["key"])):
+	_refresh_hold()
+	if not held.is_empty() and (bag_of(String(held["side"])) == null or not bag_of(String(held["side"])).has(String(held["key"]))):
 		_clear_held()
 	loot_grid.set_bag(_loot_bag, _loot_entries)
 	bag_grid.set_bag(_bag, _bag_entries)
-	for g in [loot_grid, bag_grid]:
+	var grids: Array = [loot_grid, bag_grid]
+	if hold_key != "":
+		hold_grid.set_bag(_hold_bag, _hold_entries)
+		grids.append(hold_grid)
+	for g in grids:
 		var area := (g as Control).get_parent() as Control
 		if area.size.x > 0:
 			g.fit_into(area.size - Vector2(14, 2))
@@ -315,6 +346,57 @@ func refresh() -> void:
 	_sync_held_view()
 	_sync_progress()
 	_refresh_details()
+
+
+## Rebuilds the open hold; closes it if the chassis left the bag.
+func _refresh_hold() -> void:
+	var ce := entry_of("bag", hold_key) if hold_key != "" else {}
+	if ce.is_empty() or not Holds.is_container(ce.get("ref")):
+		hold_key = ""
+		hold_inst = {}
+		_hold_bag = null
+		_hold_entries = []
+		hold_panel.visible = false
+		return
+	hold_inst = ce["ref"]
+	_hold_bag = Holds.bag(hold_inst)
+	_hold_entries = Holds.entries(hold_inst)
+	hold_title.text = "%s HOLD  %d / %d" % [PartDB.part_name(String(hold_inst["id"])).to_upper(), _hold_bag.used_cells(), _hold_bag.total_cells()]
+	hold_panel.visible = true
+
+
+## Opens the hold of a chassis in the cargo bag.
+func open_hold(key: String) -> String:
+	var e := entry_of("bag", key)
+	if e.is_empty() or String(e.get("kind", "")) != "part" or not Holds.is_container(e.get("ref")):
+		return "Only a chassis in your bag can be opened."
+	_clear_held()
+	hold_key = key
+	refresh()
+	_msg("Opened %s's hold. Drag loot straight in." % PartDB.part_name(String(e["id"])))
+	return ""
+
+
+func close_hold() -> void:
+	_clear_held()
+	hold_key = ""
+	refresh()
+
+
+## GridView sends a fast second click here instead of cell_clicked: only a
+## chassis opens / closes its hold; anything else is a normal click.
+func _on_bag_double_clicked(cell: Vector2i, key: String) -> void:
+	var e := entry_of("bag", key)
+	if held.is_empty() or String(held.get("key", "")) == key:
+		if String(e.get("kind", "")) == "part" and Holds.is_container(e.get("ref")):
+			_press = {}
+			_clear_held()  # the first click of the double-click picked it up
+			if hold_key == key:
+				close_hold()
+			else:
+				open_hold(key)
+			return
+	_on_clicked(cell, key, "bag")
 
 
 func _msg(text: String, ok: bool = true) -> void:
@@ -343,7 +425,7 @@ func _refresh_details() -> void:
 
 # ----------------------------------------------------------------- holding
 func _sync_held_view() -> void:
-	for side in ["loot", "bag"]:
+	for side in _sides():
 		var g: Control = grid_of(side)
 		if held.is_empty():
 			g.held_key = ""
@@ -380,15 +462,24 @@ func rotate_held() -> void:
 	_sync_held_view()
 
 
-## Drops the held item on `side` with its top-left at `cell`.
-func place_held(side: String, cell: Vector2i) -> String:
+## Drops the held item on `side` with its top-left at `cell`. `cursor` is
+## the cell under the mouse: dropping on a chassis tile in the bag stores
+## the item inside that chassis.
+func place_held(side: String, cell: Vector2i, cursor: Vector2i = Vector2i(-1, -1)) -> String:
 	if held.is_empty():
 		return "Nothing held."
 	var from := String(held["side"])
 	var key := String(held["key"])
 	var err := ""
-	if from == side:
+	var stored := _store_on_chassis_tile(side, from, key, cursor)
+	if stored != "-":
+		err = stored
+	elif from == side:
 		err = _move_within(side, key, cell, held_rot)
+	elif side == "hold":
+		err = take_into(key, hold_inst, cell, held_rot) if from == "loot" else CargoOps.bag_to_hold(player, key, hold_inst, cell, held_rot)
+	elif from == "hold":
+		err = CargoOps.hold_to_bag(player, hold_inst, key, cell, held_rot) if side == "bag" else "Move it to your bag first."
 	elif from == "loot":
 		err = take(key, cell, held_rot)
 	else:
@@ -401,7 +492,40 @@ func place_held(side: String, cell: Vector2i) -> String:
 	return ""
 
 
+## Dropped on a chassis tile in the bag: store it inside that chassis.
+## Checked before normal placement, which could otherwise succeed by topping
+## up a stack in the bag. Returns "-" when the cursor isn't on a chassis.
+func _store_on_chassis_tile(side: String, from: String, key: String, cursor: Vector2i) -> String:
+	if side != "bag" or cursor == Vector2i(-1, -1) or _bag == null:
+		return "-"
+	var ck := _bag.key_at(cursor)
+	if ck == "" or (from == "bag" and ck == key):
+		return "-"
+	var ce := entry_of("bag", ck)
+	if not Holds.is_container(ce.get("ref")):
+		return "-"
+	var target: Dictionary = ce["ref"]
+	var err := ""
+	if from == "loot":
+		err = take_into(key, target)
+	elif from == "bag":
+		err = CargoOps.bag_to_hold(player, key, target)
+	elif is_same(target, hold_inst):
+		return "-"  # already inside this chassis: treat as a normal drop
+	else:
+		var hs := Holds.snapshot(hold_inst)
+		var payload := Holds.take(hold_inst, key)
+		err = Holds.put(target, payload)
+		if err != "":
+			Holds.restore(hold_inst, hs)
+	if err == "":
+		_msg("Stored it in %s." % PartDB.part_name(String(target["id"])))
+	return err
+
+
 func _move_within(side: String, key: String, cell: Vector2i, rot: bool) -> String:
+	if side == "hold":
+		return Holds.move(hold_inst, key, cell, rot)
 	if side == "bag":
 		return CargoOps.move(player, key, cell, rot)
 	if not _loot_bag.place(key, cell.x, cell.y, rot):
@@ -413,7 +537,7 @@ func _move_within(side: String, key: String, cell: Vector2i, rot: bool) -> Strin
 func _on_clicked(cell: Vector2i, key: String, side: String) -> void:
 	_press = {}
 	if not held.is_empty():
-		place_held(side, grid_of(side).held_origin(cell))
+		place_held(side, grid_of(side).held_origin(cell), cell)
 	elif key != "":
 		if pick_up(side, key):
 			_press = {"side": side, "cell": cell}
@@ -424,14 +548,14 @@ func _on_released(gpos: Vector2, _from_side: String) -> void:
 		return
 	var press := _press
 	_press = {}
-	for side in ["loot", "bag"]:
+	for side in _sides():
 		var g: Control = grid_of(side)
 		var c: Vector2i = g.cell_at_global(gpos)
 		if c == Vector2i(-1, -1):
 			continue
 		if side == String(press["side"]) and c == press["cell"]:
 			return  # a click: keep holding
-		place_held(side, g.held_origin(c))
+		place_held(side, g.held_origin(c), c)
 		return
 
 
@@ -442,7 +566,11 @@ func _on_right_clicked(_cell: Vector2i, key: String, side: String) -> void:
 		return
 	if key == "":
 		return
-	var err := take(key) if side == "loot" else put_back(key)
+	var err := ""
+	if side == "hold":
+		err = CargoOps.hold_to_bag(player, hold_inst, key)
+	else:
+		err = take(key) if side == "loot" else put_back(key)
 	if err != "":
 		_msg(err, false)
 	refresh()
@@ -514,6 +642,66 @@ func take(key: String, cell: Vector2i = Vector2i(-1, -1), rot: bool = false) -> 
 	(source as LootContainer).keep_leftovers(contents)
 	if at_cell and new_key != "":
 		CargoOps.move(player, new_key, cell, rot)
+	return ""
+
+
+## Moves a loot entry straight into a chassis hold (at `cell` if given).
+## Containers move it at once; wreck parts start their strip timer and land
+## in the hold when cut free. Returns "" or an error.
+func take_into(key: String, container: Dictionary, cell: Vector2i = Vector2i(-1, -1), rot: bool = false) -> String:
+	var e := entry_of("loot", key)
+	if e.is_empty():
+		return "That's gone."
+	var why := Holds.accept_error(container, e)
+	if why != "":
+		return why
+	var size: Vector2i = e["size"]
+	var hb := Holds.bag(container)
+	# Topping up a stack already inside needs no free cell.
+	if cell != Vector2i(-1, -1) and String(e["kind"]) == "item" and Holds.merges_into_stack(container, {"kind": "item", "id": String(e["id"]), "count": int(e.get("count", 1))}):
+		cell = Vector2i(-1, -1)
+	if cell != Vector2i(-1, -1) and not hb.can_place(size, cell.x, cell.y, rot):
+		return "It doesn't fit there."
+	var cname := PartDB.part_name(String(container["id"]))
+	if is_wreck:
+		# Already being cut free (or queued): send that strip to the hold.
+		for job in ([strip_job] if not strip_job.is_empty() else []) + _strip_queue:
+			if String((job as Dictionary).get("key", "")) == key:
+				job["into"] = container
+				job["cell"] = cell
+				job["rot"] = rot
+				return ""
+		if cell == Vector2i(-1, -1) and not hb.fits(size):
+			return "No room inside %s." % cname
+		return _start_strip(e, cell, rot, container)
+	var contents: Array = (source as LootContainer).contents
+	var src := _find_src(key)
+	if src.is_empty():
+		return "That's gone."
+	var payload := e.duplicate()
+	var err := ""
+	match String(e["kind"]):
+		"part":
+			var inst: Dictionary = e["ref"] if e.get("ref") is Dictionary and not (e["ref"] as Dictionary).is_empty() else LootInteract.plain_instance(String(e["id"]))
+			payload["ref"] = inst
+			err = Holds.put(container, payload, cell, rot)
+		"attachment":
+			var a: Dictionary = (e["ref"] as Dictionary).duplicate(true)
+			if String(a.get("uid", "")) == "":
+				a["uid"] = Attachments.make(String(a.get("id", "")))["uid"]
+			a["found"] = true
+			payload["ref"] = a
+			err = Holds.put(container, payload, cell, rot)
+		"item":
+			payload["count"] = int(e.get("count", 1))
+			err = Holds.put(container, payload, cell, rot)
+			if err == "" and not bool(src.get("returned", false)):
+				player.get_tree().call_group("yard", "on_item_found", String(e["id"]))
+	if err != "":
+		return err
+	contents.erase(src)
+	(source as LootContainer).keep_leftovers(contents)
+	player._log("+ %s stowed in %s" % [InvItems.display_name(e), cname])
 	return ""
 
 
@@ -622,12 +810,13 @@ func strip_time() -> float:
 	return PlayerRobot.STRIP_TIME / maxf(0.05, Perks.mult("strip_speed"))  # progression: Quick Hands
 
 
-func _start_strip(e: Dictionary, cell: Vector2i, rot: bool) -> String:
+func _start_strip(e: Dictionary, cell: Vector2i, rot: bool, into: Dictionary = {}) -> String:
 	if not strip_job.is_empty():
 		if not _queued(String(e["key"])) and String(strip_job["key"]) != String(e["key"]):
-			_strip_queue.append({"key": String(e["key"]), "cell": cell, "rot": rot})
+			_strip_queue.append({"key": String(e["key"]), "cell": cell, "rot": rot, "into": into})
 		return ""
-	strip_job = {"key": String(e["key"]), "entry": e, "t": 0.0, "need": strip_time(), "cell": cell, "rot": rot}
+	# `into`: a chassis hold the part lands in once it's cut free.
+	strip_job = {"key": String(e["key"]), "entry": e, "t": 0.0, "need": strip_time(), "cell": cell, "rot": rot, "into": into}
 	_msg("Stripping %s..." % PartDB.part_name(String(e["id"])))
 	_sync_progress()
 	return ""
@@ -647,14 +836,21 @@ func _next_strip() -> void:
 			e = entry_of("loot", k)
 		if e.is_empty():
 			continue
-		if not player.can_stow_part(String(e["id"])):
+		if (q.get("into", {}) as Dictionary).is_empty() and not player.can_stow_part(String(e["id"])):
 			_msg("No room in the bag for %s." % PartDB.part_name(String(e["id"])), false)
-			_strip_queue.clear()
-			return
+			_drop_bag_bound_strips()
+			continue
 		var qc: Vector2i = q["cell"]
-		if qc != Vector2i(-1, -1) and not player.cargo_bag().can_place(e["size"], qc.x, qc.y, bool(q["rot"])):
+		var qi: Dictionary = q.get("into", {})
+		if qi.is_empty() and qc != Vector2i(-1, -1) and not player.cargo_bag().can_place(e["size"], qc.x, qc.y, bool(q["rot"])):
 			qc = Vector2i(-1, -1)
-		_start_strip(e, qc, bool(q["rot"]))
+		_start_strip(e, qc, bool(q["rot"]), qi)
+
+
+## Bag full: drop queued strips headed for the bag, keep those headed for a
+## chassis hold (they may still fit).
+func _drop_bag_bound_strips() -> void:
+	_strip_queue = _strip_queue.filter(func(q: Dictionary) -> bool: return not (q.get("into", {}) as Dictionary).is_empty())
 
 
 func _sync_progress() -> void:
@@ -678,19 +874,35 @@ func _finish_strip() -> void:
 	var cell: Vector2i = job["cell"]
 	var bag := player.cargo_bag()
 	var size: Vector2i = e["size"]
+	# Headed for a chassis hold that's still in the bag: try it first.
+	var into: Dictionary = job.get("into", {})
+	if not into.is_empty():
+		cell = Vector2i(-1, -1)  # a hold cell, never a bag cell
+	if not into.is_empty() and player.cargo_instances.any(func(x: Variant) -> bool: return is_same(x, into)):
+		var sinst: Dictionary = src.get("instance", {}) if src.get("instance") is Dictionary and not (src.get("instance") as Dictionary).is_empty() else LootInteract.plain_instance(String(e["id"]))
+		var payload := {"kind": "part", "id": String(e["id"]), "ref": sinst, "size": size}
+		var herr := Holds.put(into, payload, job["cell"], bool(job["rot"]))
+		if herr != "":
+			herr = Holds.put(into, payload)
+		if herr == "":
+			wreck.salvage.remove_at(i)
+			_hide_stripped_slot(wreck, src)
+			RunTracker.notify(player, "strip")  # progression: strip counter
+			player._log("+ %s stowed in %s" % [PartDB.part_name(String(e["id"])), PartDB.part_name(String(into["id"]))])
+			_msg("Stripped %s into %s." % [PartDB.part_name(String(e["id"])), PartDB.part_name(String(into["id"]))])
+			_next_strip()
+			refresh()
+			return
 	if cell != Vector2i(-1, -1) and not bag.can_place(size, cell.x, cell.y, bool(job["rot"])):
 		cell = Vector2i(-1, -1)
 	if not bag.fits(size):
 		_msg("No room in the bag for %s. Stopped stripping." % PartDB.part_name(String(e["id"])), false)
-		_strip_queue.clear()
+		_drop_bag_bound_strips()
+		_next_strip()
 		refresh()
 		return
 	wreck.salvage.remove_at(i)
-	var slot := String(src.get("slot", ""))
-	var still := wreck.salvage.any(func(s: Dictionary) -> bool: return String(s.get("slot", "")) == slot)
-	var pv: Node3D = wreck.pivots.get(slot)
-	if pv and slot != "chassis" and not still:
-		pv.visible = false
+	_hide_stripped_slot(wreck, src)
 	var before := _bag_keys()
 	player.add_cargo(String(e["id"]), src.get("instance", {}) if src.get("instance") is Dictionary else {})
 	RunTracker.notify(player, "strip")  # progression: strip counter
@@ -700,6 +912,15 @@ func _finish_strip() -> void:
 	_msg("Stripped %s." % PartDB.part_name(String(e["id"])))
 	_next_strip()
 	refresh()
+
+
+## Hides a wreck's limb once its last salvage piece for that slot is gone.
+func _hide_stripped_slot(wreck: Robot, src: Dictionary) -> void:
+	var slot := String(src.get("slot", ""))
+	var still := wreck.salvage.any(func(s: Dictionary) -> bool: return String(s.get("slot", "")) == slot)
+	var pv: Node3D = wreck.pivots.get(slot)
+	if pv and slot != "chassis" and not still:
+		pv.visible = false
 
 
 func _process(delta: float) -> void:
@@ -750,6 +971,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("release_mouse"):
 		if not held.is_empty():
 			_clear_held()
+		elif hold_key != "":
+			close_hold()
 		else:
 			close()
 		get_viewport().set_input_as_handled()

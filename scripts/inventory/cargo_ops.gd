@@ -28,6 +28,52 @@ static func entry(p: PlayerRobot, key: String) -> Dictionary:
 	return {}
 
 
+## Bag state, to undo a failed move exactly (same entries, same spots).
+static func snapshot(p: PlayerRobot) -> Dictionary:
+	return {"parts": p.cargo_parts.duplicate(), "insts": p.cargo_instances.duplicate(),
+		"atts": p.cargo_attachments.duplicate(), "items": LootVault.run_items.duplicate(),
+		"layout": p.cargo_layout.duplicate(true)}
+
+
+static func restore(p: PlayerRobot, snap: Dictionary) -> void:
+	if snap.is_empty():
+		return
+	p.cargo_parts = snap["parts"]
+	p.cargo_instances = snap["insts"]
+	p.cargo_attachments = snap["atts"]
+	LootVault.run_items.clear()
+	LootVault.run_items.merge(snap["items"])
+	p.cargo_layout = snap["layout"]
+
+
+## Moves a bag entry into a chassis hold. Bag and hold unchanged on error.
+static func bag_to_hold(p: PlayerRobot, key: String, container: Dictionary, cell: Vector2i = Vector2i(-1, -1), rot: bool = false) -> String:
+	var e := entry(p, key)
+	if e.is_empty():
+		return "That isn't in the bag."
+	var why := Holds.accept_error(container, e)
+	if why != "":
+		return why
+	var snap := snapshot(p)
+	var payload := take_out(p, key)
+	var err := Holds.put(container, payload, cell, rot)
+	if err != "":
+		restore(p, snap)
+	return err
+
+
+## Moves a hold entry into the bag. Bag and hold unchanged on error.
+static func hold_to_bag(p: PlayerRobot, container: Dictionary, key: String, cell: Vector2i = Vector2i(-1, -1), rot: bool = false) -> String:
+	var hsnap := Holds.snapshot(container)
+	var payload := Holds.take(container, key)
+	if payload.is_empty():
+		return "That isn't in the hold."
+	var err := put_in(p, payload, cell, rot)
+	if err != "":
+		Holds.restore(container, hsnap)
+	return err
+
+
 ## Takes an entry out of the bag (to move it into a chassis hold). Returns
 ## the payload {kind, id, ref, count, size} or {}.
 static func take_out(p: PlayerRobot, key: String) -> Dictionary:

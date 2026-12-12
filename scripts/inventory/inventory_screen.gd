@@ -622,6 +622,13 @@ func place_held(cell: Vector2i, target: String = "main", cursor: Vector2i = Vect
 	var err := ""
 	if target == "hold" and hold_key == "":
 		return "No hold is open."
+	# Dropped on a chassis tile: store it inside (checked first, since a
+	# normal drop could succeed by topping up a stack in the bag).
+	if target == "main" and cursor != Vector2i(-1, -1):
+		var tk := _bag.key_at(cursor)
+		var te := entry(tk)
+		if tk != "" and tk != key and Holds.is_container(te.get("ref")) and not (held_src == "hold" and is_same(te["ref"], hold_inst)):
+			return store_in_chassis(key, tk)
 	if held_src == target:
 		if target == "hold":
 			err = Holds.move(hold_inst, key, cell, rot)
@@ -637,12 +644,6 @@ func place_held(cell: Vector2i, target: String = "main", cursor: Vector2i = Vect
 		err = _main_to_hold(key, hold_inst, cell, rot)
 	else:
 		err = _hold_to_main(key, cell, rot)
-	if err != "" and target == "main" and cursor != Vector2i(-1, -1):
-		var ck := _bag.key_at(cursor)
-		if ck != "" and ck != key and Holds.is_container(entry(ck).get("ref")):
-			err = store_in_chassis(key, ck)
-			if err == "":
-				return ""
 	if err != "":
 		_msg(err, false)
 		return err
@@ -676,7 +677,7 @@ func store_in_chassis(key: String, chassis_key: String) -> String:
 	if src == "main":
 		err = _main_to_hold(key, inst, Vector2i(-1, -1), false)
 	elif src == "hold":
-		if inst == hold_inst:
+		if is_same(inst, hold_inst):
 			err = "It's already in there."
 		else:
 			var snap := Holds.snapshot(hold_inst)
@@ -733,22 +734,11 @@ func _hold_to_main(key: String, cell: Vector2i, rot: bool) -> String:
 
 ## Run bag state, to undo a failed move exactly (same entries, same spots).
 func _main_snapshot() -> Dictionary:
-	if not is_run():
-		return {}
-	return {"parts": player.cargo_parts.duplicate(), "insts": player.cargo_instances.duplicate(),
-		"atts": player.cargo_attachments.duplicate(), "items": LootVault.run_items.duplicate(),
-		"layout": player.cargo_layout.duplicate(true)}
+	return CargoOps.snapshot(player) if is_run() else {}
 
 
 func _main_restore(snap: Dictionary) -> void:
-	if snap.is_empty():
-		return
-	player.cargo_parts = snap["parts"]
-	player.cargo_instances = snap["insts"]
-	player.cargo_attachments = snap["atts"]
-	LootVault.run_items.clear()
-	LootVault.run_items.merge(snap["items"])
-	player.cargo_layout = snap["layout"]
+	CargoOps.restore(player, snap)
 
 
 ## Takes an entry out of the bag (run) or stash (garage) as a payload.
@@ -823,17 +813,21 @@ func _on_hold_cell_clicked(cell: Vector2i, key: String) -> void:
 		_press_grid = hold_grid
 
 
-## Double-click a chassis: open its hold (Tarkov-style).
-func _on_cell_double_clicked(_cell: Vector2i, key: String) -> void:
-	_press_cell = Vector2i(-1, -1)
+## Double-click a chassis: open its hold (Tarkov-style). GridView sends a
+## fast second click here instead of cell_clicked, so anything else is
+## handled as a normal click.
+func _on_cell_double_clicked(cell: Vector2i, key: String) -> void:
 	var e := entry(key)
-	if String(e.get("kind", "")) == "part" and Holds.is_container(e.get("ref")):
+	if (held_key == "" or held_key == key) and String(e.get("kind", "")) == "part" and Holds.is_container(e.get("ref")):
+		_press_cell = Vector2i(-1, -1)
 		if held_key != "":
 			cancel_hold()
 		if hold_key == key:
 			close_hold()
 		else:
 			open_hold(key)
+		return
+	_on_cell_clicked(cell, key)
 
 
 ## Right-click in the hold: move the item straight to the bag / stash.

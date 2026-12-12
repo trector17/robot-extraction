@@ -222,7 +222,7 @@ func _build_base() -> void:
 	solid_box(self, Vector3(4, 2, 0.4), Vector3(0, 5, z0), wall)  # lintel
 	RobotBuilder.add_box(self, Vector3(r.size.x, 0.3, r.size.y), Vector3(0, 6.1, (z0 + z1) / 2), Color(0.12, 0.12, 0.14))  # roof
 	RobotBuilder.add_box(self, Vector3(4.2, 0.12, 0.1), Vector3(0, 4.05, z0 - 0.25), HubUI.ACCENT, true)
-	add_sign("YOUR BASE", Vector3(0, 4.5, z0 - 0.3), HubUI.ACCENT, 72)
+	add_sign("YOUR BASE", Vector3(0, 4.5, z0 - 0.3), HubUI.ACCENT, 72).rotation.y = PI  # read from the plaza side
 	RobotBuilder.add_box(self, Vector3(r.size.x - 1, 0.02, r.size.y - 1), Vector3(0, 0.02, (z0 + z1) / 2), Color(0.24, 0.24, 0.26))
 	light(self, Vector3(-6, 5, 26), Color(0.4, 0.8, 1.0), 2.5, 12)
 	light(self, Vector3(6, 5, 22), Color(1.0, 0.75, 0.5), 2.5, 12)

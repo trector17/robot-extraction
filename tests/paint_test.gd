@@ -194,5 +194,40 @@ func _run() -> void:
 	g.loadout_panel.call("refresh")
 	check(not (g.loadout_panel._rows[0]["load"] as Button).disabled and (g.loadout_panel._rows[4]["load"] as Button).disabled, "loadout panel shows saved and empty slots")
 
+	# Pilot looks
+	var meshes_before := 0
+	for o in PilotModel.OUTFITS.size():
+		for h in PilotModel.HAIR_STYLES.size():
+			var fig := Node3D.new()
+			var look := PilotModel.look_from_profile({"outfit": o, "hair": h, "accessory": (o + h) % PilotModel.ACCESSORIES.size(), "facial": h % PilotModel.FACIAL.size()})
+			var parts := PilotModel.build(fig, look)
+			if parts.has("head") and parts.has("torso"):
+				meshes_before += 1
+			fig.free()
+	check(meshes_before == PilotModel.OUTFITS.size() * PilotModel.HAIR_STYLES.size(), "every outfit x hair combination builds")
+	var plain := Node3D.new()
+	PilotModel.build(plain, PilotModel.look_from_profile({}))
+	var geared := Node3D.new()
+	PilotModel.build(geared, PilotModel.look_from_profile({"accessory": 1, "outfit": 4}))
+	check(geared.find_children("*", "MeshInstance3D", true, false).size() > plain.find_children("*", "MeshInstance3D", true, false).size(), "backpack + trench coat add geometry")
+	plain.free()
+	geared.free()
+	HubState.save_path = "user://paint_test_hub.json"
+	var prof := HubState.profile.duplicate()
+	prof.merge({"hair": 3, "hair_color": 6, "outfit": 2, "pants": 5, "accessory": 4, "facial": 1}, true)
+	HubState.set_profile(prof)
+	HubState.load_game()
+	check(int(HubState.profile.get("hair")) == 3 and int(HubState.profile.get("outfit")) == 2 and int(HubState.profile.get("accessory")) == 4, "new look options save in the pilot profile")
+	var cr := PlazaPilotCreator.new()
+	add_child(cr)
+	cr.setup("")
+	var h0 := int(cr.draft["hair"])
+	cr.cycle("hair", 1)
+	check(int(cr.draft["hair"]) == (h0 + 1) % PilotModel.HAIR_STYLES.size(), "creator cycles hair styles")
+	check(cr.value_text("outfit") == "Vest", "creator names outfits")
+	cr.randomize_look()
+	check(cr.KINDS.size() == 11, "creator offers 11 look options")
+	cr.queue_free()
+
 	print("== %d checks, %d failed ==" % [checks, failed])
 	get_tree().quit(1 if failed > 0 else 0)

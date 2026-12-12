@@ -61,6 +61,13 @@ static func default_profile() -> Dictionary:
 		"jacket": 0,
 		"headset": 0,
 		"visor": 0,
+		# Extra look options (PilotModel.HAIR_STYLES / OUTFITS / ...).
+		"hair": 0,
+		"hair_color": 1,
+		"pants": 0,
+		"outfit": 0,
+		"accessory": 0,
+		"facial": 0,
 		"created": false,
 	}
 

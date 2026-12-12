@@ -223,10 +223,8 @@ func _refresh_all() -> void:
 func _on_game_finished(gid: String, score: int, result: Dictionary) -> void:
 	_refresh_all()
 	var rank := int(result.get("rank", -1))
-	var msg := "%s: %d points" % [ArcadeLogic.game_title(gid), score]
 	if rank >= 0:
-		msg += "  -  HIGH SCORE #%d!" % (rank + 1)
-	hub.announce(msg, 2.6, ArcadeLogic.game_color(gid).lightened(0.3))
+		hub.announce("NEW HIGH SCORE #%d on %s  -  %d points!" % [rank + 1, ArcadeLogic.game_title(gid), score], 3.0, ArcadeLogic.game_color(gid).lightened(0.3))
 
 
 func _build_jukebox(pos: Vector3) -> void:
@@ -262,6 +260,7 @@ func _build_jukebox(pos: Vector3) -> void:
 		row.outline_size = 0
 		_juke_rows.append(row)
 		var hl := RobotBuilder.add_box(root, Vector3(0.84, 0.066, 0.004), Vector3(0, y, 0.316), Color(0.95, 0.9, 0.72))
+		hl.material_override = card.material_override
 		var c := HubClickable.make(root, Vector3(0.86, 0.07, 0.04), Vector3(0, y, 0.33), "Play \"%s\"" % SONGS[i], func(_b: int, _p: Vector3) -> void: play_song(i))
 		c.highlight = hl
 		c.highlight_color = Color(1, 0.55, 0.2)
@@ -307,7 +306,7 @@ func _build_lights() -> void:
 	Hub.light(self, Vector3(28.5, 4.0, -1.2), NEON_CYAN, 2.0, 9)
 	Hub.light(self, Vector3(38.5, 4.0, -1.2), PURPLE, 2.0, 9)
 	Hub.light(self, Vector3(42.0, 3.5, 2.2), Color(1, 0.75, 0.4), 2.0, 8)
-	Hub.light(self, Vector3(24.5, 3.0, 5.4), Color(1, 0.35, 0.8), 1.5, 6)
+	Hub.light(self, Vector3(24.5, 3.0, 5.4), Color(1, 0.8, 0.9), 1.3, 6)
 	_juke_light = Hub.light(self, Vector3(29.5, 2.2, 6.0), Color(1, 0.6, 0.2), 1.5, 6)
 	Hub.light(self, Vector3(18.4, 4.6, 2), MAGENTA, 2.0, 8)
 
@@ -388,14 +387,14 @@ func open_prizes() -> void:
 	active = prizes
 	prizes.call("refresh")
 	hub.focus_view(self, prizes.call("view"), "Click a prize to swap tickets for it     Esc: leave", _on_focus_exit, 0.8)
-	HubFX.say(prizes.get("clerk"), "Welcome! You've got %d tickets. Point at what you like." % ArcadeLogic.tickets(), 3.0)
+	prizes.call("say", "Welcome! You've got %d tickets. Point at what you like." % ArcadeLogic.tickets(), 3.0)
 
 
 func open_jukebox() -> void:
 	_leave_active()
 	active = _juke_root
-	var eye := _juke_root.to_global(Vector3(0, 1.22, 1.05))
-	var at := _juke_root.to_global(Vector3(0, 1.2, 0.3))
+	var eye := _juke_root.to_global(Vector3(0, 1.4, 1.55))
+	var at := _juke_root.to_global(Vector3(0, 1.22, 0.3))
 	hub.focus_view(self, Hub.view(eye, at), "Click a song (or press 1-%d)     Esc: leave" % SONGS.size(), _on_focus_exit, 0.7)
 
 

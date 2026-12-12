@@ -16,7 +16,7 @@ signal tickets_collected(game_id: String, amount: int)
 const ArcadeLogic := preload("res://scripts/hub/arcade/arcade_logic.gd")
 const ArcadeScreen := preload("res://scripts/hub/arcade/arcade_screen.gd")
 
-const SCREEN_POS := Vector3(0, 1.6, 0.18)
+const SCREEN_POS := Vector3(0, 1.6, 0.215)
 const SCREEN_TILT := -0.12
 const SCREEN_SIZE := Vector2(0.66, 0.495)
 const DECK_Y := 1.2
@@ -266,11 +266,11 @@ func set_focused(f: bool) -> void:
 
 
 func screen_view() -> Transform3D:
-	return Hub.view(to_global(Vector3(0, 1.6, 1.02)), to_global(Vector3(0, 1.47, 0.18)))
+	return Hub.view(to_global(Vector3(0, 1.58, 0.93)), to_global(Vector3(0, 1.5, 0.2)))
 
 
 func ticket_view() -> Transform3D:
-	return Hub.view(to_global(Vector3(0.62, 1.12, 1.25)), to_global(Vector3(0.2, 0.42, 0.55)))
+	return Hub.view(to_global(Vector3(0.42, 0.95, 1.35)), to_global(Vector3(0.22, 0.32, 0.55)))
 
 
 func _drop_coin() -> void:
@@ -317,7 +317,7 @@ func _clear_strip() -> void:
 ## folding back and forth on the floor.
 func _strip_point(s: float) -> Vector3:
 	var out := 0.035
-	var drop := TICKET_SLOT.y - 0.012
+	var drop := TICKET_SLOT.y - 0.05
 	var o := TICKET_SLOT + Vector3(0, -0.004, 0.012)
 	if s <= out:
 		return o + Vector3(0, -s * 0.3, s)
@@ -329,7 +329,7 @@ func _strip_point(s: float) -> Vector3:
 	var fold := int(u / fold_len)
 	var w := fmod(u, fold_len)
 	var z := w if fold % 2 == 0 else fold_len - w
-	return Vector3(o.x + fold * 0.004, 0.006 + fold * 0.003, o.z + out + drop * 0.05 + z)
+	return Vector3(o.x + fold * 0.004, 0.042 + fold * 0.003, o.z + out + drop * 0.05 + z)
 
 
 func _layout_strip(extra: float) -> void:
@@ -352,7 +352,8 @@ func _add_seg() -> void:
 	bm.size = Vector3(0.05, 0.0015, SEG_LEN * 0.92)
 	seg.mesh = bm
 	var k := _segs.size()
-	seg.material_override = RobotBuilder.make_mat(Color(1.0, 0.8, 0.32) if k % 2 == 0 else Color(1.0, 0.72, 0.25))
+	var pc := Color(1.0, 0.6, 0.28) if k % 2 == 0 else Color(1.0, 0.54, 0.24)
+	seg.material_override = RobotBuilder.make_mat(pc, true, 0.9)
 	var mark := MeshInstance3D.new()
 	var mm := BoxMesh.new()
 	mm.size = Vector3(0.026, 0.002, SEG_LEN * 0.4)
@@ -402,7 +403,6 @@ func _step_tickets(dt: float) -> void:
 					_collect_from.append(s.position)
 				if hub:
 					hub.announce("+%d TICKETS" % tickets_awarded, 2.2, HubUI.ACCENT)
-					HubFX.float_text(self, TICKET_SLOT + Vector3(0, 0.35, 0.2), "+%d TICKETS" % tickets_awarded, HubUI.ACCENT, 56)
 		"collect":
 			var u := clampf(_ticket_t / 0.6, 0.0, 1.0)
 			var target := _collect_target()

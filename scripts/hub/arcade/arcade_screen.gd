@@ -186,6 +186,7 @@ func _tick_demo(dt: float) -> void:
 
 func _finish() -> void:
 	state = "over"
+	message_t = 0.0
 	last_score = score()
 	last_result = ArcadeLogic.record_result(game_id, last_score)
 	finished.emit(last_score, last_result)

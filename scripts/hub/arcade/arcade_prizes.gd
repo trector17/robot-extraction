@@ -10,11 +10,12 @@ const ArcadeLogic := preload("res://scripts/hub/arcade/arcade_logic.gd")
 
 const COUNTER := Vector3(42.6, 0, 2.2)
 const SHELF_X := 45.35
-const ITEM_X := 45.05
-const CLERK_HOME := Vector3(44.15, 0, 4.4)
+const ITEM_X := 45.08
+const ITEM_SCALE := 1.5
+const CLERK_HOME := Vector3(44.45, 0, 4.5)
 const LAYOUT := {
-	"duck": Vector3(0, 1.0, 0.4), "keychain": Vector3(0, 1.0, 2.2), "credits": Vector3(0, 1.0, 4.0),
-	"plush": Vector3(0, 1.8, 0.4), "lamp": Vector3(0, 1.8, 2.2), "fame": Vector3(0, 1.8, 4.0),
+	"duck": Vector3(0, 1.0, 0.5), "keychain": Vector3(0, 1.0, 2.2), "credits": Vector3(0, 1.0, 3.9),
+	"plush": Vector3(0, 1.8, 0.5), "lamp": Vector3(0, 1.8, 2.2), "fame": Vector3(0, 1.8, 3.9),
 	"trophy": Vector3(0, 2.6, 2.2),
 }
 
@@ -78,38 +79,37 @@ func _build_shelf() -> void:
 	var shelf := Node3D.new()
 	shelf.position = Vector3(SHELF_X, 0, 2.2)
 	add_child(shelf)
-	RobotBuilder.add_box(shelf, Vector3(0.5, 3.4, 6.0), Vector3(0.05, 1.7, 0), Color(0.07, 0.06, 0.1))
+	RobotBuilder.add_box(shelf, Vector3(0.5, 3.9, 6.0), Vector3(0.05, 1.95, 0), Color(0.07, 0.06, 0.1))
 	for lvl in 3:
 		var y := 1.0 + lvl * 0.8
 		RobotBuilder.add_box(shelf, Vector3(0.55, 0.05, 6.0), Vector3(-0.05, y, 0), Color(0.25, 0.22, 0.3))
 		RobotBuilder.add_box(shelf, Vector3(0.03, 0.03, 6.0), Vector3(-0.33, y + 0.02, 0), [Color(1.0, 0.2, 0.75), Color(0.2, 0.9, 1.0), Color(0.6, 0.3, 1.0)][lvl] as Color, true)
-	tickets_sign = HubFX.text(self, Vector3(SHELF_X - 0.27, 3.15, 2.2), "", HubUI.ACCENT, 64, 0.005)
+	tickets_sign = HubFX.text(self, Vector3(SHELF_X - 0.27, 3.62, 2.2), "", HubUI.ACCENT, 64, 0.0045)
 	tickets_sign.rotation.y = -PI / 2
-	var top := HubFX.text(self, Vector3(SHELF_X - 0.27, 2.98, 2.2), "TOP PRIZE", Color(1, 0.85, 0.3), 28, 0.004)
+	var top := HubFX.text(self, Vector3(SHELF_X - 0.3, 3.0, 3.25), "<  TOP PRIZE", Color(1, 0.85, 0.3), 36, 0.004)
 	top.rotation.y = -PI / 2
-	top.position.y = 2.42 + 0.68
-	top.visible = false
 	for p in ArcadeLogic.PRIZES:
 		var pid := String(p["id"])
 		var off: Vector3 = LAYOUT.get(pid, Vector3(0, 1.0, 0))
-		var base := Vector3(ITEM_X, off.y + 0.025, off.z - 0.8)
+		var base := Vector3(ITEM_X, off.y + 0.025, off.z)
 		var model := make_prize_model(pid)
 		model.position = base
+		model.scale = Vector3.ONE * ITEM_SCALE
 		model.name = "Prize_" + pid
 		add_child(model)
 		items[pid] = model
 		# Price tag hanging from the shelf lip.
 		var tag := Node3D.new()
-		tag.position = Vector3(SHELF_X - 0.335, off.y - 0.07, off.z - 0.8)
+		tag.position = Vector3(SHELF_X - 0.335, off.y - 0.085, off.z)
 		add_child(tag)
-		RobotBuilder.add_box(tag, Vector3(0.01, 0.1, 0.3), Vector3.ZERO, Color(0.95, 0.93, 0.85))
-		var price := HubFX.text(tag, Vector3(-0.007, 0.012, 0), "%d T" % int(p["cost"]), Color(0.75, 0.1, 0.1), 40, 0.0018)
+		RobotBuilder.add_box(tag, Vector3(0.01, 0.13, 0.62), Vector3.ZERO, Color(0.95, 0.93, 0.85))
+		var price := HubFX.text(tag, Vector3(-0.007, 0.02, 0), "%d TICKETS" % int(p["cost"]), Color(0.75, 0.1, 0.1), 40, 0.0019)
 		price.rotation.y = -PI / 2
 		price.outline_size = 0
-		var nm := HubFX.text(tag, Vector3(-0.007, -0.03, 0), String(p["name"]), Color(0.15, 0.15, 0.2), 20, 0.0011)
+		var nm := HubFX.text(tag, Vector3(-0.007, -0.038, 0), String(p["name"]), Color(0.15, 0.15, 0.2), 26, 0.0016)
 		nm.rotation.y = -PI / 2
 		nm.outline_size = 0
-		var c := HubClickable.make(self, Vector3(0.45, 0.62, 0.7), base + Vector3(0, 0.22, 0), "%s  -  %d tickets  (click to redeem)" % [String(p["name"]), int(p["cost"])], func(_b: int, _p: Vector3) -> void: redeem(pid))
+		var c := HubClickable.make(self, Vector3(0.5, 0.8, 0.95), base + Vector3(0, 0.36, 0), "%s  -  %d tickets  (click to redeem)" % [String(p["name"]), int(p["cost"])], func(_b: int, _p: Vector3) -> void: redeem(pid))
 		c.payload = pid
 		var hl := model.get_meta("main") as MeshInstance3D
 		if hl:
@@ -223,7 +223,7 @@ func refresh() -> void:
 
 
 func view() -> Transform3D:
-	return Hub.view(Vector3(42.0, 1.95, 2.0), Vector3(45.2, 1.78, 2.0))
+	return Hub.view(Vector3(41.9, 2.3, 2.3), Vector3(45.2, 2.15, 2.3))
 
 
 ## Click on a shelf item. Returns the ArcadeLogic.redeem result.
@@ -233,7 +233,7 @@ func redeem(pid: String) -> Dictionary:
 	last_result = r
 	if not bool(r["ok"]):
 		var need := int(p.get("cost", 0))
-		HubFX.say(clerk, "That one's %d tickets, friend. You have %d." % [need, ArcadeLogic.tickets()], 2.5)
+		say("That one's %d tickets, friend. You have %d." % [need, ArcadeLogic.tickets()], 2.5)
 		if hub:
 			hub.announce("Need %d more tickets" % maxi(0, need - ArcadeLogic.tickets()), 2.0, HubUI.BAD)
 		refresh()
@@ -254,10 +254,11 @@ func _hand_over(pid: String, prize_name: String) -> void:
 		_clerk_tween.kill()
 	_clerk_busy = 2.6
 	var copy := make_prize_model(pid)
+	copy.scale = Vector3.ONE * ITEM_SCALE
 	copy.position = shelf_item.position if shelf_item else clerk.position + Vector3(0, 1.4, 0)
 	copy.visible = false
 	add_child(copy)
-	HubFX.say(clerk, _line(prize_name), 3.0)
+	say(_line(prize_name), 3.0)
 	_clerk_tween = create_tween()
 	_clerk_tween.tween_property(clerk, "rotation:y", 0.0 if dst_z < clerk.position.z else PI, 0.15)
 	_clerk_tween.tween_property(clerk, "position", Vector3(CLERK_HOME.x, 0, clampf(dst_z, -0.4, 4.6)), 0.45).set_trans(Tween.TRANS_SINE)
@@ -276,9 +277,17 @@ func _hand_over(pid: String, prize_name: String) -> void:
 		var from := Vector3(CLERK_HOME.x - 0.6, 1.3, clampf(dst_z, -0.4, 4.6))
 		copy.position = from.lerp(tgt, ease(u, 2.0)) + Vector3(0, sin(u * PI) * 0.35, 0)
 		copy.rotation.y = u * TAU
-		copy.scale = Vector3.ONE * (1.0 - u * 0.5), 0.0, 1.0, 0.65)
+		copy.scale = Vector3.ONE * ITEM_SCALE * (1.0 - u * 0.5), 0.0, 1.0, 0.65)
 	_clerk_tween.tween_callback(copy.queue_free)
 	_clerk_tween.tween_property(clerk, "position", CLERK_HOME, 0.5).set_trans(Tween.TRANS_SINE)
+
+
+## Clerk speech bubble, sized for the close shelf camera.
+func say(text: String, seconds: float = 3.0) -> void:
+	var l := HubFX.say(clerk, text, seconds, 2.0)
+	if l:
+		l.pixel_size = 0.0026
+		l.width = 600
 
 
 func _line(prize_name: String) -> String:

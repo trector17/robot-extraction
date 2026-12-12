@@ -124,8 +124,9 @@ func _build_gantry() -> void:
 	_carriage = Node3D.new()
 	add_child(_carriage)
 	RobotBuilder.add_box(_carriage, Vector3(0.1, 0.06, 0.1), Vector3.ZERO, Color(0.25, 0.25, 0.3))
-	_cable = RobotBuilder.add_cylinder(self, 0.005, 1.0, Vector3.ZERO, Vector3.ZERO, Color(0.85, 0.85, 0.85))
+	_cable = RobotBuilder.add_cylinder(self, 0.008, 1.0, Vector3.ZERO, Vector3.ZERO, Color(0.85, 0.85, 0.85))
 	_head = Node3D.new()
+	_head.scale = Vector3.ONE * 1.7
 	add_child(_head)
 	RobotBuilder.add_cylinder(_head, 0.045, 0.06, Vector3(0, 0.02, 0), Vector3.ZERO, Color(0.85, 0.85, 0.9))
 	RobotBuilder.add_sphere(_head, 0.02, Vector3(0, -0.015, 0), Color(1, 0.3, 0.7), true)
@@ -292,12 +293,13 @@ func drop() -> bool:
 	_target = _nearest_plush(Vector2(claw_pos.x, claw_pos.z))
 	if _target:
 		_target_xz = Vector2(_target.position.x, _target.position.z)
-		_target_y = _target.position.y + 0.11
+		_target_y = _target.position.y + 0.23
 	else:
 		_target_xz = Vector2(claw_pos.x, claw_pos.z)
-		_target_y = FLOOR_Y + 0.12
+		_target_y = FLOOR_Y + 0.23
 	_set_state("drop")
 	_status("")
+	_timer_lbl.text = "--"
 	return true
 
 
@@ -326,7 +328,7 @@ func set_focused(f: bool) -> void:
 
 
 func view() -> Transform3D:
-	return Hub.view(to_global(Vector3(0.05, 2.02, 1.85)), to_global(Vector3(0.05, 1.45, 0.0)))
+	return Hub.view(to_global(Vector3(0.05, 1.92, 2.15)), to_global(Vector3(0.05, 1.5, 0.0)))
 
 
 func move_input() -> Vector2:
@@ -459,7 +461,7 @@ func _update_rig(mv: Vector2, dt: float) -> void:
 	for h in _prongs:
 		h.rotation.x = _grip
 	if _held and (state == "lift" or state == "carry" or state == "release" and _st < 0.2):
-		_held.position = claw_pos + Vector3(0, -0.12, 0)
+		_held.position = claw_pos + Vector3(0, -0.23, 0)
 	if _stick:
 		_stick.rotation = _stick.rotation.lerp(Vector3(mv.y * 0.38, 0, -mv.x * 0.38), minf(1.0, dt * 18.0))
 
@@ -468,7 +470,7 @@ func _slip() -> void:
 	if _held == null:
 		return
 	plushes.append(_held)
-	_falling.append({"node": _held, "vy": 0.0, "floor": _target_y - 0.11})
+	_falling.append({"node": _held, "vy": 0.0, "floor": _target_y - 0.23})
 	_held = null
 	_status("SO CLOSE...")
 	if hub and focused:

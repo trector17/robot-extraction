@@ -401,7 +401,7 @@ static func _test_in_world(t: Node, hub: Hub, m: Node3D) -> void:
 			min_y = minf(min_y, (claw.get("claw_pos") as Vector3).y)
 			g4 += 1
 		var log: Array = claw.get("phase_log")
-		t.check(min_y < 1.4, "claw: descends into the pile (%.2f)" % min_y)
+		t.check(min_y < 1.5, "claw: descends into the pile (%.2f)" % min_y)
 		var won := bool(claw.get("last_won"))
 		t.check(won == expect_win, "claw: outcome follows the seeded odds (seed %d)" % seed_value)
 		if won:

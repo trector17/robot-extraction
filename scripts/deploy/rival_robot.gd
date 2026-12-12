@@ -396,8 +396,8 @@ func _pick_goal() -> void:
 				best_pos = w.global_position
 		for n in get_tree().get_nodes_in_group("loot_containers"):
 			var c := n as Node3D
-			if c == null or not is_instance_valid(c) or bool(c.get("is_searched")):
-				continue
+			if c == null or not is_instance_valid(c) or bool(c.get("is_searched")) or bool(c.get("sealed")):
+				continue  # sealed = behind a locked room's shutters
 			if not (c.has_method("complete_search") or c.has_method("search_by") or c.has_method("rival_search")):
 				continue
 			var d := global_position.distance_to(c.global_position)

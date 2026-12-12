@@ -38,6 +38,7 @@ var display: HubBaseDisplay
 var board: HubBaseBoard
 var pipe: HomePipe        # travel pipe capsule (home side)
 var hangar: HomeHangar    # west wing: assembly, robot storage, repair dock, recycler
+var quarters: HomeQuarters  # quarters stations: workbench, bunk, intel table, fabricator, planner
 var coffee: HubBaseCoffee
 var bench: HubBaseBench
 var locker: HubBaseLocker
@@ -50,6 +51,7 @@ func build(p_hub: Hub) -> void:
 	_build_shell()
 	pipe = _add(HomePipe.new(), "HomePipe") as HomePipe
 	hangar = _add(HomeHangar.new(), "Hangar") as HomeHangar
+	quarters = _add(HomeQuarters.new(), "Quarters") as HomeQuarters
 	rig = _add(HubBaseRig.new(), "LinkRig") as HubBaseRig
 	display = _add(HubBaseDisplay.new(), "DisplayStand") as HubBaseDisplay
 	board = _add(HubBaseBoard.new(), "RunBoard") as HubBaseBoard

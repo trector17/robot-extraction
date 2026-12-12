@@ -121,7 +121,7 @@ func rename_loadout(i: int, loadout_name: String) -> void:
 ## whose slot had to be cleared because the current part moved to another slot.
 func apply_loadout(i: int, with_paint: bool = true) -> Dictionary:
 	var e := get_loadout(i)
-	var out := {"ok": false, "missing": [], "substituted": [], "emptied": []}
+	var out := {"ok": false, "missing": [], "substituted": [], "emptied": [], "blocked": []}
 	if e.is_empty():
 		return out
 	var eq: Dictionary = e.get("equipped", {})
@@ -180,7 +180,11 @@ func apply_loadout(i: int, with_paint: bool = true) -> Dictionary:
 		var uid := String(v)
 		if uid == "" and not PartDB.OPTIONAL_SLOTS.has(s):
 			continue
-		GameState.equip(s, uid)
+		var err := GameState.equip(s, uid)
+		if err != "":
+			# e.g. above the pilot's assembly tier: the slot keeps what's fitted.
+			var bid := String(GameState.get_instance(uid).get("id", ""))
+			(out["blocked"] as Array).append({"part": PartDB.part_name(bid), "reason": err})
 	GameState.save_game()
 	if with_paint and e.get("paint", null) is Dictionary and not (e["paint"] as Dictionary).is_empty():
 		set_paint(e["paint"])

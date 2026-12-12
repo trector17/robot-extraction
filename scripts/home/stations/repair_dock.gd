@@ -88,14 +88,21 @@ static func apply_repairs(now: int = -1) -> Dictionary:
 	var t0 := int(st.get("repair_t", 0))
 	st["repair_t"] = now
 	if t0 <= 0 or now <= t0:
+		_remember_stored(st)
 		HubState.save_game()
 		return out
 	var amount := float(now - t0) / 3600.0 * per_hour()
 	var c := cap()
 	var n := 0
+	# Only parts that were already stored at the last tick get the full time
+	# (a part unequipped a minute ago doesn't collect hours of repair).
+	var had_set := st.has("repair_set") and st["repair_set"] is Array
+	var stored_before: Array = st["repair_set"] if had_set else []
 	for inst in GameState.inventory:
 		var d: Dictionary = inst
 		if GameState.is_equipped(String(d.get("uid", ""))):
+			continue
+		if had_set and not stored_before.has(String(d.get("uid", ""))):
 			continue
 		var cond := float(d.get("condition", 1.0))
 		if cond >= c:
@@ -106,10 +113,20 @@ static func apply_repairs(now: int = -1) -> Dictionary:
 			n += 1
 	out["restored"] = n
 	out["amount"] = amount
+	_remember_stored(st)
 	if n > 0:
 		GameState.save_game()
 	HubState.save_game()
 	return out
+
+
+static func _remember_stored(st: Dictionary) -> void:
+	var uids: Array = []
+	for inst in GameState.inventory:
+		var u := String((inst as Dictionary).get("uid", ""))
+		if not GameState.is_equipped(u):
+			uids.append(u)
+	st["repair_set"] = uids
 
 
 # ------------------------------------------------------------------ build

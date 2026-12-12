@@ -274,11 +274,12 @@ func finish(extracted: bool) -> Dictionary:
 	for p in paid:
 		ch_xp += int(p["xp"])
 	b["challenges"] = paid
-	# home: a night in the base bunk boosts this run's XP once.
-	var rest_mult := HomeBase.take_rested_bonus()
-	if rest_mult > 1.0:
+	# home: a night in the base bunk boosts this run's XP once (applied after the
+	# Red Yard / death multipliers; a 0-XP run doesn't use the rest up).
+	if int(b["run_xp"]) > 0 and HomeBase.is_rested():
+		var rest_mult := HomeBase.take_rested_bonus()
 		var bonus := int(round(int(b["run_xp"]) * (rest_mult - 1.0)))
-		(b["lines"] as Array).append({"label": "Well rested", "count": 0, "xp": bonus})
+		b["rested_bonus"] = bonus
 		b["run_xp"] = int(b["run_xp"]) + bonus
 		b["rested"] = true
 	b["total"] = int(b["run_xp"]) + ch_xp

@@ -120,18 +120,8 @@ static func open_crate_for_fee(index: int, rng: RandomNumberGenerator = null) ->
 	var tier := int(LootVault.vault[index].get("tier", 1))
 	var fee := crate_fee(tier)
 	var clerk_tool := LootVault.tool_needed_for(tier)
-	# The clerk's tool goes in alone so open_crate can't pick one of yours.
-	var own_tools: Dictionary = LootVault.tools
-	LootVault.tools = {clerk_tool: [1]}
-	var r := LootVault.open_crate(index, rng)
-	var dropped: Dictionary = LootVault.tools   # what's left: tools found in the crate
-	LootVault.tools = own_tools
-	if bool(r.get("ok", false)):
-		for id in dropped:
-			if not own_tools.has(id):
-				own_tools[id] = []
-			(own_tools[id] as Array).append_array(dropped[id])
-	LootVault.save_game()
+	# The clerk cracks it with her own tool: none of the pilot's charges are spent.
+	var r := LootVault.open_crate(index, rng, clerk_tool, true)
 	if not bool(r.get("ok", false)):
 		return r
 	HubState.change("credits", -fee, "bay_crate_fee")

@@ -68,7 +68,7 @@ static func candidates() -> Array:
 	var out: Array = []
 	for inst in GameState.inventory:
 		var d: Dictionary = inst
-		if not GameState.is_equipped(String(d.get("uid", ""))):
+		if not GameState.is_equipped(String(d.get("uid", ""))) and stored_in_bay(String(d.get("uid", ""))) < 0:
 			out.append(d)
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		var ta := Loot.part_tier(String(a["id"]))
@@ -88,7 +88,20 @@ static func refuse_reason(uid: String) -> String:
 		return "You don't own that part."
 	if GameState.is_equipped(uid):
 		return "%s is fitted to your robot. The recycler never takes equipped parts." % PartDB.part_name(String(inst["id"]))
+	var bay := stored_in_bay(uid)
+	if bay >= 0:
+		return "%s is part of the build in storage bay %d. Clear that bay first." % [PartDB.part_name(String(inst["id"])), bay + 1]
 	return ""
+
+
+## Index of the saved loadout (Robot Storage bay) that uses part `uid`, or -1.
+static func stored_in_bay(uid: String) -> int:
+	for i in Customize.LOADOUT_SLOTS:
+		var eq: Dictionary = Customize.get_loadout(i).get("equipped", {})
+		for slot in eq:
+			if String(eq[slot]) == uid:
+				return i
+	return -1
 
 
 ## Breaks part `uid` down. Returns {ok, msg, scrap}.

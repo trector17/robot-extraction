@@ -129,6 +129,11 @@ func refresh() -> void:
 		build_it.remove_from_group("hub_interactable")
 	if lv != level:
 		level = lv
+		# Upgrading from a plaque while focused on this station: the focused
+		# node is about to be freed, so hand the camera back first.
+		if hub and hub.is_focused() and hub.focus_owner is Node and is_instance_valid(hub.focus_owner) \
+				and (hub.focus_owner == content or content.is_ancestor_of(hub.focus_owner as Node)):
+			hub.end_focus(0.3)
 		for c in content.get_children():
 			c.queue_free()
 		if lv > 0 and on_build.is_valid():

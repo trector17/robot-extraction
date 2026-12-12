@@ -292,6 +292,21 @@ static func take_rested_bonus() -> float:
 	return m
 
 
+# ----------------------------------------------------------- intel table
+## The Intel Table's forecast weather for the next run on map_id, or "" when
+## the pilot has no table or hasn't pulled intel for this run.
+static func forecast_weather(map_id: String) -> String:
+	if not is_built("intel_table"):
+		return ""
+	var intel: Variant = state().get("intel", {})
+	if not (intel is Dictionary):
+		return ""
+	var d: Dictionary = intel
+	if String(d.get("map", "")) != map_id or int(d.get("run", -1)) != GameState.runs:
+		return ""
+	return String(d.get("weather", ""))
+
+
 # ---------------------------------------------------------------- spawn
 ## Where the pilot appears when the hub loads: home if unlocked, else the
 ## Pilot Bay. (Positions belong to the hub layout.)

@@ -93,7 +93,21 @@ static func run(t: Node, hub: Hub) -> void:
 	asm = _station(hangar, "assembly") as HomeAssembly
 	t.check(asm != null and asm.mark == 2 and asm.arms.size() > arms1, "Mk II gantry has more arms")
 	t.check(GameState.equip("weapon_l", u4) == "", "the tier-4 part fits at Mk II")
+	# Save -> reload keeps a fitted tier-4 part (the tier gate must not run
+	# while GameState re-fits a save, before home progress is known).
+	GameState.save_game()
+	GameState.load_game()
+	t.check(String(GameState.equipped.get("weapon_l", "")) == u4, "a fitted tier-4 part survives save and reload")
 	GameState.equip("weapon_l", old_wl)
+	# A loadout with a part above the assembly tier reports it as blocked.
+	var lv_keep := HomeBase.station_level("assembly")
+	(HomeBase.state()["stations"] as Dictionary)["assembly"] = 1
+	var saved0: Variant = Customize.loadouts[0]
+	Customize.loadouts[0] = {"name": "Hot", "ids": {"weapon_l": t4}, "equipped": {"weapon_l": u4}, "paint": {}}
+	var ar := Customize.apply_loadout(0, false)
+	t.check((ar.get("blocked", []) as Array).size() == 1 and String(GameState.equipped.get("weapon_l", "")) == old_wl, "apply_loadout reports a tier-blocked part and keeps the fitted one")
+	Customize.loadouts[0] = saved0
+	(HomeBase.state()["stations"] as Dictionary)["assembly"] = lv_keep
 	GameState.remove_part(u4)
 
 	# ------------------------------------------------ focus + open assembly
@@ -186,6 +200,11 @@ static func run(t: Node, hub: Hub) -> void:
 	var eq_cond := float(eq_inst.get("condition", 1.0))
 	eq_inst["condition"] = 0.2
 	var now := HomeRepairDock.now_unix()
+	# Register the stored parts at a tick 4 h ago (parts stored after a tick wait for the next one).
+	HomeBase.state()["repair_t"] = now - 5 * 3600
+	HomeRepairDock.apply_repairs(now - 4 * 3600)
+	GameState.get_instance(ua)["condition"] = 0.3
+	GameState.get_instance(ub)["condition"] = cap - 0.01
 	HomeBase.state()["repair_t"] = now - 4 * 3600
 	t.check(absf(HomeRepairDock.pending_amount(now) - ph * 4.0) < 0.001, "4 hours pending = 4 x per_hour")
 	var rr := HomeRepairDock.apply_repairs(now)
@@ -194,6 +213,11 @@ static func run(t: Node, hub: Hub) -> void:
 	t.check(absf(float(GameState.get_instance(uc)["condition"]) - 0.95) < 0.001, "parts above the cap are left alone")
 	t.check(absf(float(eq_inst["condition"]) - 0.2) < 0.001, "equipped parts are not repaired")
 	t.check(int(rr["restored"]) >= 2 and int(HomeBase.state()["repair_t"]) == now, "tick counts restored parts and resets the timer")
+	var ud := GameState.add_part(t1, 0.3)
+	HomeBase.state()["repair_t"] = now - 3600
+	HomeRepairDock.apply_repairs(now)
+	t.check(is_equal_approx(float(GameState.get_instance(ud)["condition"]), 0.3), "a part stored since the last tick waits for the next one (no back-dated repair)")
+	GameState.remove_part(ud)
 	HomeBase.state()["repair_t"] = now - 1000 * 3600
 	HomeRepairDock.apply_repairs(now)
 	t.check(absf(float(GameState.get_instance(ua)["condition"]) - cap) < 0.001, "a long absence still stops at the cap")

@@ -95,20 +95,7 @@ static func open_with(index: int, tool: String, rng: RandomNumberGenerator = nul
 	var why := tool_block_reason(tool, tier)
 	if why != "":
 		return {"ok": false, "msg": why}
-	var mine := tool_opens(tool)
-	var aside := {}
-	for id in LootVault.tools.keys():
-		var o := tool_opens(String(id))
-		if String(id) != tool and o >= tier and o < mine:
-			aside[id] = LootVault.tools[id]
-			LootVault.tools.erase(id)
-	var r: Dictionary = LootVault.open_crate(index, rng)
-	for id in aside:
-		var cur: Array = LootVault.tools.get(id, [])
-		LootVault.tools[id] = (aside[id] as Array) + cur
-	if not aside.is_empty():
-		LootVault.save_game()
-	return r
+	return LootVault.open_crate(index, rng, tool)
 
 
 # ------------------------------------------------------------------ build

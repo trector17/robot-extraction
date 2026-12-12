@@ -631,32 +631,41 @@ func _test_playthrough() -> void:
 		# rival has open ground behind it to blink into.
 		var rd0 := 0.0
 		var ra: CoreAbility = null
+		var blinked := false
 		# Anchors: where the player stands, then each extract beacon (open, flat
 		# ground on every map), so the check doesn't hinge on one random spot.
 		var anchors: Array[Vector3] = [p.global_position]
 		for ep in w.extract_points:
 			anchors.append(ep.global_position)
-		var tried := 0
 		for anchor in anchors:
-			if ra != null and ra.uses >= 1:
-				break  # blinked at the last anchor: don't reposition and re-measure
+			if blinked:
+				break
 			for off in [Vector3(10, 0, 10), Vector3(-10, 0, 10), Vector3(10, 0, -10), Vector3(-10, 0, -10), Vector3(14, 0, 0), Vector3(-14, 0, 0), Vector3(0, 0, 14), Vector3(0, 0, -14)]:
-				tried += 1
 				p.global_position = anchor + Vector3(0, 0.5, 0)
 				p.velocity = Vector3.ZERO
 				rv.global_position = anchor + off + Vector3(0, 0.5, 0)
 				rv.velocity = Vector3.ZERO
 				await _frames(2)
+				# The rival's own AI runs during those frames and may already have
+				# blinked (it flees the player on sight). Put it back, clear the
+				# cooldown and count only the blink from the think() call below.
+				ra = CoreAbility.of(rv)
+				if ra != null:
+					ra.cooldowns.clear()
+					ra.cooldown_total.clear()
+				var u0 := ra.uses if ra != null else 0
+				p.global_position = anchor + Vector3(0, 0.5, 0)
+				rv.global_position = anchor + off + Vector3(0, 0.5, 0)
+				rv.velocity = Vector3.ZERO
 				rv.state = "flee"
 				rv.flee_from = p.global_position
 				rd0 = rv.global_position.distance_to(p.global_position)
 				AbilityAI.think(rv, 0.4)
 				ra = CoreAbility.of(rv)
-				if ra != null and ra.uses >= 1:
+				if ra != null and ra.uses > u0:
+					blinked = true
 					break
-			if ra != null and ra.uses >= 1:
-				break
-		check(ra != null and ra.uses >= 1 and rv.global_position.distance_to(p.global_position) > rd0, "rival blinks away in Rustfield (%.1f -> %.1f m)" % [rd0, rv.global_position.distance_to(p.global_position)])
+		check(blinked and rv.global_position.distance_to(p.global_position) > rd0, "rival blinks away in Rustfield (%.1f -> %.1f m)" % [rd0, rv.global_position.distance_to(p.global_position)])
 		AbilityDB.reload()
 	# Abilities add nothing to the save.
 	p.take_hit("chassis", 1.0e6, "kinetic", null)

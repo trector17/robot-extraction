@@ -451,6 +451,7 @@ func finish_run(extracted: bool, cargo_parts: Array, cargo_scrap: int, junk: boo
 # ------------------------------------------------------------------ saving
 func new_game() -> void:
 	Progression.reset()  # progression: new pilot starts at level 1
+	NemesisRoster.reset()  # nemesis: new pilot, no grudges
 	inventory = []
 	equipped = {}
 	loadout = {}
@@ -500,6 +501,7 @@ func save_game() -> void:
 		"last_report": last_report,
 		"gadgets": GadgetStock.save_dict(),  # gadgets:
 		"progression": Progression.to_dict(),  # progression: pilot XP, perks, challenges
+		"nemesis": NemesisRoster.to_dict(),  # nemesis: rival pilot roster
 	}, "  "))
 
 
@@ -596,4 +598,5 @@ func load_game() -> void:
 	last_report = String(data.get("last_report", ""))
 	GadgetStock.load_from(data.get("gadgets"))  # gadgets: old saves get the starter belt
 	Progression.from_dict(data.get("progression", {}))  # progression: old saves load as level 1
+	NemesisRoster.from_dict(data.get("nemesis"))  # nemesis: old saves load an empty roster
 

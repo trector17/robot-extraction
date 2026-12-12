@@ -34,6 +34,7 @@ var minimap: Minimap
 var weather: Weather
 var director: EnemyDirector
 var events: RaidEvents  # events: live raid events + terminals (scripts/events/)
+var nemesis: NemesisRun  # nemesis: persistent rival pilots (scripts/nemesis/)
 var world_info: Dictionary = {}
 var extract_points: Array[ExtractPoint] = []
 var rng := RandomNumberGenerator.new()
@@ -88,6 +89,7 @@ func _ready() -> void:
 	director.rival_arrived.connect(func(r: RivalRobot) -> void: _tag_robot(r))
 	for r in director.robots():
 		_tag_robot(r)
+	nemesis = NemesisRun.attach(self)  # nemesis: roster pilots, grudges, stolen parts, bounties
 	# events: live raid events and hackable terminals (scripts/events/raid_events.gd)
 	events = RaidEvents.new()
 	events.name = "RaidEvents"
@@ -253,9 +255,13 @@ func end_run(extracted: bool) -> void:
 		hud.force_static = 0.85
 	CargoOps.on_run_end(player, extracted)  # bag attachments banked; unsecured mods lost on a sever
 	LootInteract.on_run_end(player, extracted)  # carried crate: banked to the Vault or dropped
+	if nemesis:  # nemesis: a rival kill steals the best lost part (before finish_run removes it)
+		nemesis.before_finish(extracted, lost, zone)
 	GameState.finish_run(extracted, LootInteract.haul_for_finish(player), scrap, junk_run, lost, zname)
 	if events:  # events: bounty payout + "Events" line on the LAST RUN report
 		events.on_run_end(extracted)
+	if nemesis:  # nemesis: rank-ups, bounty on extract, "Nemesis" line on LAST RUN
+		nemesis.after_finish(extracted)
 	get_tree().create_timer(END_DELAY).timeout.connect(func() -> void:
 		GameState.request_scene("garage"))
 

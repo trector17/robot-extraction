@@ -163,6 +163,20 @@ Every Rustfield run schedules **2 to 4 live events** from the run seed, announce
 |---|---|
 | ![Events](docs/screenshots/events.png) | ![Hacking](docs/screenshots/hacking.png) |
 
+### Rival nemeses
+
+Red Yard rival pilots are now **persistent characters** with generated callsigns (like "Tamsin Ashollow" or "Captain Bellows"), an emblem colour, a rank (1 to 5), a build that upgrades with rank, and a trait that tunes their AI: **Ambusher** (camps extract lifts), **Scavenger** (loots, avoids fights), **Hunter** (tracks you through gate scans) and **Duelist** (closes in with melee arms).
+
+- **Get killed by a rival in the Red Yard** and they become your **nemesis**: they rank up and take your best lost part, the actual part with its condition and upgrades. You see it fitted on their robot next time.
+- **Nemeses come back** in later Red Yard runs with priority (higher chance per grudge, earlier link-in) and are announced: "Tamsin Ashollow has linked in. They're carrying your Ion Laser." Their name tag shows NEMESIS, a red ring marks them, and they taunt you in the log.
+- **Kill them** and their wreck holds your stolen parts. Strip them and extract to get them back, plus a **Credits bounty that scales with rank**, paid only if you extract. The nemesis drops a rank and loses the grudge. After 3 defeats they retire.
+- **Kill any rival** and there's a chance they come back with a **revenge** grudge (Hunters are the most likely).
+- The **Wanted board** on the back wall of your Base shows posters of your top nemeses: portrait, callsign, rank, trait, what they stole and their bounty. LAST RUN adds a "Nemesis" line when one is involved.
+
+Design and interfaces: [docs/nemesis.md](docs/nemesis.md); tuning in `data/nemesis.json`.
+
+![A nemesis links in carrying your parts](docs/screenshots/nemesis.png)
+
 ### Grid inventory and attachments
 
 Press **Tab** in a run (or **INVENTORY** in the mech bay) for an extraction-style inventory: your robot with every equipped part and its mod sockets on the left, a grid on the right. In a run the grid is your cargo bag, sized from the chassis cargo stat; parts, valuables and mods each take cells, and you can rearrange, rotate and drop them. In the bay the grid is your stash, and you can equip parts straight from it. 18 attachments (muzzles, optics, feeds, edges, grips, plating, drives, regulators) mount on parts and change their stats. Mods found in a run are only secured when you extract. Details: [docs/inventory.md](docs/inventory.md).
@@ -238,6 +252,7 @@ godot --headless --path . res://tests/flow_test.tscn    # end-to-end: hub → ri
 | `events_test` | Raid events, terminals, hacking minigame, run report |
 | `progression_test` | Pilot XP curve, XP from a real Rustfield run, death fraction, perk rules and every perk's effect, daily challenges, saves, Pilot screen from hub and mech bay |
 | `inventory_test` | Grid bag, footprints, attachments, stash saves, cargo grid in a run, both inventory screens |
+| `nemesis_test` | Callsigns (deterministic, unique), roster save/load (and old saves), trait AI hooks, a real Red Yard run: rival kills you and steals the actual part, nemesis returns announced with it fitted, kill them and recover it, bounty paid only on extract, revenge, retirement, Wanted board in the Base |
 | `gadgets_test` | Gadget data, belt save/load (and old saves), every gadget effect, garage panel, a scripted run with keys (lost on death, kept on extract) |
 
 ## How it's built
@@ -253,6 +268,7 @@ scripts/loot/            Drop tables, containers, locked crates, Salvage Bay
 scripts/events/          Raid events director, event types, hackable terminals, hacking overlay
 scripts/inventory/       Grid inventory (cargo bag, stash), attachments, inventory screen
 scripts/gadgets/         Gadget belt: data, belt rules, effects and VFX, HUD widget, garage panel
+scripts/nemesis/         Rival nemeses: persistent rival roster, per-run hooks (steals, bounties), Wanted board
 scripts/progression/     Pilot XP and levels, perk tree (Perks helper), daily challenges, run tracker, Pilot screen
 scripts/robot/           Shared robot: per-part damage, heat, weapons, wrecks, player and AI
 scripts/yard/, ui/       Classic small yard (used by smoke_test) and the in-run HUD
@@ -269,4 +285,5 @@ Scenes are built from code, so the editor shows an empty `main.tscn`. Press **F5
 - Grid inventory and attachments: [docs/inventory.md](docs/inventory.md)
 - Raid events and terminals: [docs/events.md](docs/events.md)
 - Pilot progression: [docs/progression.md](docs/progression.md)
-- All tuning data lives in `data/` (`parts.json`, `builder/`, `maps.json`, `loot.json`, `progression.json`, `gadgets.json`, `events.json`, `hub/`)
+- Rival nemeses: [docs/nemesis.md](docs/nemesis.md)
+- All tuning data lives in `data/` (`parts.json`, `builder/`, `maps.json`, `loot.json`, `progression.json`, `gadgets.json`, `events.json`, `nemesis.json`, `hub/`)

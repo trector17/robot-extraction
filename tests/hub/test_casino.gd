@@ -316,6 +316,7 @@ static func _test_module(t: Node, hub: Hub) -> void:
 	await _test_cashier(t, hub, casino)
 	await _test_slot_machines(t, hub, casino)
 	await _test_roulette_table(t, hub, casino)
+	await _test_exit_settlement(t, hub, casino)
 	await _test_bar(t, hub, casino)
 	await _test_session(t, hub, casino)
 
@@ -842,3 +843,29 @@ static func _key(code: Key) -> InputEventKey:
 	e.keycode = code
 	e.pressed = true
 	return e
+
+
+## Freeing a table or machine mid-round (hub unloaded) must not lose Chips.
+static func _test_exit_settlement(t: Node, hub: Hub, casino: Node) -> void:
+	HubState.change("chips", 1000 - HubState.chips, "test_exit")
+	var table := RouletteTable.new()
+	table.position = Vector3(-31.0, -40.0, -12.0)
+	casino.add_child(table)
+	table.setup(hub, casino, casino.roulette)
+	table.time_scale = 0.0
+	table.debug_fast = true
+	var guard := 0
+	while table.phase != RouletteTable.Phase.BETTING and guard < 400:
+		table.step(0.25)
+		guard += 1
+	var placed := table.place_bet("red", 0, 25)
+	t.check(placed and HubState.chips == 975, "exit test: roulette bet takes 25 Chips")
+	table.free()
+	t.check(HubState.chips == 1000, "roulette chips on the felt are refunded if the table is freed before the spin")
+	var m := CasinoSlotMachine.make(hub, 99)
+	m.position = Vector3(-31.0, -40.0, -12.0)
+	casino.add_child(m)
+	m.add_to_tray(40)
+	m.free()
+	t.check(HubState.chips == 1040, "slot win tray is credited if the machine is freed")
+	await t.frames(1)

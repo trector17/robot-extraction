@@ -582,6 +582,19 @@ func _settle() -> void:
 		collect_tray()
 
 
+## Hub freed mid-spin or with chips still in the tray (scene change, quit):
+## settle straight into the player's Chips so nothing is lost.
+func _exit_tree() -> void:
+	var owed := tray_amount
+	tray_amount = 0
+	if spinning and by_player:
+		spinning = false
+		last_payout = CasinoSlots.payout(result, spin_bet)
+		owed += last_payout
+	if owed > 0:
+		HubState.change("chips", owed, "casino_slots_win")
+
+
 func add_to_tray(amount: int) -> void:
 	tray_amount += amount
 	if _tray_stack and is_instance_valid(_tray_stack):

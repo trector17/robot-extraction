@@ -437,10 +437,15 @@ func _end_tickets() -> void:
 ## Skips the rest of the printout (a new coin went in).
 func _finish_tickets_now() -> void:
 	if ticket_phase != "":
+		var camera_moved := ticket_phase != "wait"
 		tickets_counted = tickets_awarded
 		_set_led(tickets_counted)
 		_clear_strip()
 		ticket_phase = ""
+		tickets_collected.emit(game_id, tickets_awarded)
+		# The camera panned down to the ticket slot: bring it back to the screen.
+		if camera_moved and focused and hub and hub.is_focused():
+			hub.move_focus(screen_view(), 0.5)
 
 
 # ------------------------------------------------------------ per frame

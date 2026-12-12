@@ -102,7 +102,7 @@ func in_intro() -> bool:
 	return intro_t < intro and not done
 
 
-## 0..1 health of one part (1 if the robot has no such part).
+## 0..1 health of one part (-1 if the robot has no such part).
 func part_fraction(side: int, slot: String) -> float:
 	var b: Dictionary = bots[side]
 	var mx: Dictionary = b["max"]

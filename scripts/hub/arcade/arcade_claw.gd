@@ -397,6 +397,10 @@ func step(dt: float) -> void:
 				_held = _target
 				if _held:
 					plushes.erase(_held)
+				if _won:
+					# The Credits were paid by the roll; grant the plush now too, so
+					# leaving (or the hub closing) mid-carry can't lose it.
+					_grant_plush()
 				_slip_at = HEAD_TOP if _won else claw_pos.y + rng.randf_range(0.18, 0.4)
 				_set_state("lift")
 		"lift":
@@ -493,6 +497,19 @@ func _step_falling(dt: float) -> void:
 			_falling.erase(f)
 
 
+var _granted_plush: String = ""
+
+
+## Adds the held plush to the player's items (once per win).
+func _grant_plush(fallback: String = "Mystery Plush") -> void:
+	var plush_name := fallback
+	if _held:
+		plush_name = String(_held.get_meta("plush", plush_name))
+	_granted_plush = plush_name
+	ArcadeLogic.owned_items().append(plush_name)
+	HubState.save_game()
+
+
 func _release_prize() -> void:
 	var plush_name := "Mystery Plush"
 	if _held:
@@ -511,8 +528,10 @@ func _release_prize() -> void:
 			n.position = Vector3(CHUTE.x, 0.3, 0.72).lerp(to_local(tgt), ease(u, 2.0)) + Vector3(0, sin(u * PI) * 0.4, 0)
 			n.scale = Vector3.ONE * (1.0 - u * 0.6), 0.0, 1.0, 0.7)
 		tw.tween_callback(n.queue_free)
-	ArcadeLogic.owned_items().append(plush_name)
-	HubState.save_game()
+	if _granted_plush == "":
+		_grant_plush(plush_name)
+	plush_name = _granted_plush
+	_granted_plush = ""
 	last_plush = plush_name
 	_status("WINNER!")
 	if hub:

@@ -1330,6 +1330,27 @@ func _cleanup() -> void:
 			_start_betting(), 0.6)
 
 
+## Hub freed mid-round (scene change, quit): refund an unplaced bet, or stand
+## every remaining hand and pay what is owed, like leaving the seat does.
+func _exit_tree() -> void:
+	if st == St.BETTING and not _player_bet_chips.is_empty():
+		var refund := 0
+		for c in _player_bet_chips:
+			refund += int(c)
+		_player_bet_chips.clear()
+		if refund > 0:
+			HubState.change("chips", refund, "blackjack_bet")
+	elif _player_in and not _player_paid and bj:
+		while bj.phase == CasinoBlackjack.Phase.PLAYER:
+			bj.stand()
+		if not _player_settled:
+			_record_player()
+		_player_paid = true
+		var pay := bj.total_payout()
+		if pay > 0:
+			HubState.change("chips", pay, "blackjack_payout")
+
+
 # ------------------------------------------------------------------ leave
 func _on_leave() -> void:
 	seated = false

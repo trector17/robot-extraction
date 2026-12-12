@@ -526,6 +526,25 @@ func remove_bet(type: String, arg: int) -> bool:
 	return true
 
 
+## Hub freed mid-round (scene change, quit): settle the player's chips so
+## nothing on the felt is lost. Before the ball is rolled they are refunded;
+## once it is spinning the known result is paid out.
+func _exit_tree() -> void:
+	var total := player_total()
+	if total <= 0:
+		return
+	if phase == Phase.SPINNING and result >= 0:
+		var bets := player_bet_list()
+		var ret := CasinoRoulette.total_return(bets, result)
+		if ret > 0:
+			HubState.change("chips", ret, "roulette_win")
+		if casino and is_instance_valid(casino) and casino.has_method("record_play"):
+			casino.record_play("roulette", total, ret)
+	else:
+		HubState.change("chips", total, "roulette_refund")
+	player_chips.clear()
+
+
 func clear_bets() -> void:
 	if not can_bet():
 		_say_player("Bets are locked until the ball lands.")

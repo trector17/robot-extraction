@@ -29,6 +29,7 @@ var last_result: Dictionary = {}
 var _t: float = 0.0
 var _clerk_busy: float = 0.0
 var _clerk_tween: Tween
+var _hand_copy: Node3D   # prize model in flight; freed if a new redeem interrupts
 var _spinners: Array[Node3D] = []
 
 
@@ -252,8 +253,11 @@ func _hand_over(pid: String, prize_name: String) -> void:
 	var dst_z := shelf_item.position.z if shelf_item else CLERK_HOME.z
 	if _clerk_tween and _clerk_tween.is_valid():
 		_clerk_tween.kill()
+	if _hand_copy and is_instance_valid(_hand_copy):
+		_hand_copy.queue_free()
 	_clerk_busy = 2.6
 	var copy := make_prize_model(pid)
+	_hand_copy = copy
 	copy.scale = Vector3.ONE * ITEM_SCALE
 	copy.position = shelf_item.position if shelf_item else clerk.position + Vector3(0, 1.4, 0)
 	copy.visible = false

@@ -85,6 +85,10 @@ func _run() -> void:
 	hub.focus_view(self, Hub.view(Vector3(0, 1, 32), Vector3(0, 1, 30)), "hint", func() -> void: hits.append(-1), 0.0)
 	await frames(3)
 	check(hub.is_focused() and not hub.pilot.controls_enabled, "focus_view takes the camera and freezes the pilot")
+	# A second focus request (e.g. table -> wheel hand-off) must keep the pilot frozen.
+	hub.focus_view(self, Hub.view(Vector3(0, 1, 32), Vector3(0, 1, 30)), "hint", func() -> void: hits.append(-1), 0.0)
+	await frames(1)
+	check(hub.is_focused() and not hub.pilot.controls_enabled, "re-focusing while focused keeps the pilot frozen")
 	var centre := hub.get_viewport().get_visible_rect().size / 2
 	var pick := hub.pick_clickable(centre)
 	check(not pick.is_empty() and pick["clickable"] == clk, "raycast from the focus camera finds the clickable under the cursor")

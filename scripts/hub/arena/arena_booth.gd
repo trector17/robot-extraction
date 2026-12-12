@@ -280,7 +280,7 @@ func on_fight_settled(cf: Dictionary, summary: Dictionary) -> void:
 		if l:
 			l.text += "\n" + ("PAID %d CHIPS" % payout if payout > 0 else "NOT A WINNER")
 			l.modulate = Color(0.05, 0.4, 0.1) if payout > 0 else Color(0.5, 0.1, 0.1)
-		if payout > 0 and payout >= bet_amt and is_focused():
+		if payout > 0 and is_focused():
 			_claim_paid_ticket()
 		elif payout > 0:
 			hub.toast("THE RING: winning ticket #%d paid %s." % [idx, HubUI.money(payout, "chips")], 5.0)

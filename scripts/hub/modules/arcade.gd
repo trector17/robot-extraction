@@ -205,7 +205,7 @@ func _build_score_board(pos: Vector3, gid: String) -> void:
 func scores_text(gid: String) -> String:
 	var lines: Array[String] = []
 	var tbl := ArcadeLogic.table(gid)
-	var me := String(HubState.profile.get("callsign", ""))
+	var me := String(HubState.profile.get("callsign", "Rookie"))
 	for i in tbl.size():
 		var e: Dictionary = tbl[i]
 		var nm := String(e["name"])

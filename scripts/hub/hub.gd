@@ -192,9 +192,10 @@ func focus_view(owner: Object, target: Transform3D, hint: String = "", on_exit: 
 		focus_cam.global_transform = pilot.camera.global_transform
 		focus_cam.fov = pilot.camera.fov
 		focus_cam.current = true
-		pilot.controls_enabled = false
-		pilot.model_root.visible = false
-		pilot.velocity = Vector3.ZERO
+	# close_panel() re-enables controls, so lock the pilot on every focus request.
+	pilot.controls_enabled = false
+	pilot.model_root.visible = false
+	pilot.velocity = Vector3.ZERO
 	focus_owner = owner
 	_focus_exit = on_exit
 	set_hint(hint)

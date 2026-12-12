@@ -8,6 +8,13 @@ A playable demo of the robot extraction game, built in **Godot 4.8** with placeh
 |---|---|---|
 | ![Plaza](docs/screenshots/hub-plaza.png) | ![Garage](docs/screenshots/garage.png) | ![Rustfield](docs/screenshots/deploy-gate.png) |
 
+## Quick playtest
+
+- **Just play:** download `Scrapline.exe` from the [playtest-latest release](https://github.com/trector17/robot-extraction/releases/tag/playtest-latest) (or [playtest-demo](https://github.com/trector17/robot-extraction/releases/tag/playtest-demo) for the newest features) and double-click it. No Godot needed. A new build is published on every push to `main` and `demo`.
+- **Run from source on Windows:** clone with GitHub Desktop once, then click **Pull** and double-click `Playtest.bat` (or `Open-Editor.bat`).
+
+Full steps: [docs/PLAYTESTING.md](docs/PLAYTESTING.md).
+
 ---
 
 ## 1. Install Godot 4.8

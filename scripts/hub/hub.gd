@@ -26,9 +26,13 @@ const ZONES := {
 	"casino": Rect2(-46, -30, 26, 34),   # west building
 	"vendors": Rect2(20, -30, 26, 24),   # east row of shops
 	"arcade": Rect2(20, -4, 26, 12),     # east, south of vendors
+	"hangar": Rect2(-34, 12, 20, 24),    # home: robot hangar wing west of the Base
+	"pilot_bay": Rect2(20, 12, 28, 26),  # public Pilot Bay hangar (starter pilots), south-east
 }
 const RIG_POS := Vector3(-6, 0, 26)
 const SPAWN_POS := Vector3(-6, 0, 24.3)
+## Where pilots without a home base appear (in the Pilot Bay, by the link pods).
+const BAY_SPAWN := Vector3(31, 0, 30)
 const MODULE_DIR := "res://scripts/hub/modules/"
 
 var pilot: HubPilot
@@ -68,7 +72,7 @@ func _ready() -> void:
 	_build_ui()
 	pilot = HubPilot.new()
 	pilot.name = "Pilot"
-	pilot.position = SPAWN_POS
+	pilot.position = spawn_point()
 	add_child(pilot)
 	focus_cam = Camera3D.new()
 	focus_cam.name = "FocusCamera"
@@ -158,6 +162,11 @@ static func light(parent: Node3D, pos: Vector3, color: Color, energy: float = 2.
 	l.omni_range = rng
 	parent.add_child(l)
 	return l
+
+
+## Home owners wake up in their Base; everyone else in the public Pilot Bay.
+static func spawn_point() -> Vector3:
+	return SPAWN_POS if HomeBase.is_unlocked() else BAY_SPAWN
 
 
 ## Zone centre on the ground.
@@ -559,7 +568,7 @@ func _process(_delta: float) -> void:
 	var z := zone_at(pilot.global_position)
 	if z != _last_zone:
 		_last_zone = z
-		var names := {"base": "YOUR BASE", "plaza": "SCRAPLINE PLAZA", "arena": "THE RING", "casino": "LUCKY BOLT CASINO", "vendors": "VENDOR ROW", "arcade": "ARCADE"}
+		var names := {"base": "YOUR BASE", "plaza": "SCRAPLINE PLAZA", "arena": "THE RING", "casino": "LUCKY BOLT CASINO", "vendors": "VENDOR ROW", "arcade": "ARCADE", "hangar": "YOUR HANGAR", "pilot_bay": "PILOT BAY"}
 		zone_label.text = String(names.get(z, z.to_upper()))
 		zone_label.modulate.a = 1.0
 		create_tween().tween_property(zone_label, "modulate:a", 0.0, 2.5).set_delay(1.5)

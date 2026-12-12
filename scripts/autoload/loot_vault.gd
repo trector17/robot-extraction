@@ -347,7 +347,10 @@ func tool_needed_for(tier: int) -> String:
 ## Cracks the crate in vault slot `index` with the weakest tool that can
 ## open it. Banks everything and returns the drops for the reveal.
 ## Pass a seeded rng for deterministic tests.
-func open_crate(index: int, rng: RandomNumberGenerator = null) -> Dictionary:
+## tool_override: crack it with this tool (home workbench: the one the pilot
+## picked). free_tool: the tool isn't the pilot's (Pilot Bay clerk), so no
+## charge is spent.
+func open_crate(index: int, rng: RandomNumberGenerator = null, tool_override: String = "", free_tool: bool = false) -> Dictionary:
 	if index < 0 or index >= vault.size():
 		return _result(false, "That vault slot is empty.")
 	var tier := int(vault[index].get("tier", 1))
@@ -357,13 +360,14 @@ func open_crate(index: int, rng: RandomNumberGenerator = null) -> Dictionary:
 	var table_id := String(info.get("table", ""))
 	if not Loot.section("tables").has(table_id):
 		return _result(false, "Crate tier %d has no loot table '%s'." % [tier, table_id])
-	var tool := best_tool_for(tier)
+	var tool := tool_override if tool_override != "" else best_tool_for(tier)
 	if tool == "":
 		return _result(false, "Need %s to open a %s." % [Loot.item_name(tool_needed_for(tier)), String(info.get("name", "crate"))])
 	if rng == null:
 		rng = RandomNumberGenerator.new()
 		rng.randomize()
-	use_tool_charge(tool)
+	if not free_tool:
+		use_tool_charge(tool)
 	vault.remove_at(index)
 
 	var drops := Loot.roll(table_id, rng, "", "", Loot.tier_count() - 1)

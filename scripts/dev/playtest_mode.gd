@@ -36,6 +36,7 @@ static func apply() -> bool:
 		return false
 	var cfg := config()
 	var changed := false
+	HomeBase.ignore_level = bool(cfg.get("home_any_level", false))
 	for cur in ["credits", "scrap", "chips", "fame"]:
 		var floor_amt := int(cfg.get(cur, 0))
 		var have := int(HubState.balance(cur))

@@ -17,6 +17,7 @@ var research_done: Array = []    # completed research project ids
 ## Starter parts for slots added after launch (AI chip, head) already given
 ## to this pilot, so older saves get them exactly once.
 var starters_granted: Array = []
+var _loading: bool = false   # true while load_game() re-fits saved parts (skips the home tier gate)
 const LATE_STARTER_SLOTS: Array[String] = ["chip", "head"]
 var companion: Dictionary = {}   # companion bot build + logic chip rules
 ## Loose attachments in the stash ({uid "a_N", id}). Mounted ones live in
@@ -307,6 +308,12 @@ func equip(slot: String, uid: String) -> String:
 	var p := PartDB.get_part(String(inst["id"]))
 	if String(p.get("slot", "")) != String(PartDB.SLOT_TYPES[slot]):
 		return "%s doesn't fit the %s slot." % [p.get("name", "?"), PartDB.SLOT_LABELS[slot]]
+	# home: part tiers above your assembly (Pilot Bay frame / home Robot Assembly) can't be fitted.
+	# Skipped while loading a save: HubState (home progress) loads after GameState,
+	# and parts that were fitted when saved stay fitted.
+	var tier_why := "" if _loading else HomeBase.tier_block_reason(int(p.get("tier", 1)))
+	if tier_why != "" and equipped_slot(uid) == "":
+		return tier_why
 	var other := equipped_slot(uid)
 	if other != "" and other != slot:
 		equipped[other] = ""
@@ -341,15 +348,17 @@ func _fill_empty_required_slots() -> void:
 	for slot in PartDB.SLOTS:
 		if PartDB.OPTIONAL_SLOTS.has(slot) or String(equipped.get(slot, "")) != "":
 			continue
-		var best := ""
-		var best_tier := -1
+		# Highest tier first; fall back to lower tiers if equip() refuses one
+		# (e.g. the part is above the pilot's assembly tier).
+		var cands: Array = []
 		for inst in inventory:
 			var p := PartDB.get_part(String(inst["id"]))
-			if String(p.get("slot", "")) == String(PartDB.SLOT_TYPES[slot]) and not is_equipped(String(inst["uid"])) and int(p.get("tier", 0)) > best_tier:
-				best = String(inst["uid"])
-				best_tier = int(p.get("tier", 0))
-		if best != "":
-			equip(slot, best)
+			if String(p.get("slot", "")) == String(PartDB.SLOT_TYPES[slot]) and not is_equipped(String(inst["uid"])):
+				cands.append({"uid": String(inst["uid"]), "tier": int(p.get("tier", 0))})
+		cands.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["tier"]) > int(b["tier"]))
+		for c in cands:
+			if equip(slot, String(c["uid"])) == "":
+				break
 
 
 func _sync_loadout() -> void:
@@ -619,9 +628,11 @@ func load_game() -> void:
 		# Re-fit through equip() so a bad save can't put a part in the wrong
 		# slot or fit one uid twice.
 		var eq: Dictionary = data.get("equipped", {})
+		_loading = true
 		for slot in PartDB.SLOTS:
 			if equip(slot, String(eq.get(slot, ""))) != "":
 				equipped[slot] = ""
+		_loading = false
 	# Slots added after a save was made (AI chip, head): grant their starter part once.
 	var sg: Variant = data.get("starters_granted", [])
 	starters_granted = sg if sg is Array else []

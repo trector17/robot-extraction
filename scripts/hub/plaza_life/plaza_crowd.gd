@@ -16,7 +16,7 @@ const BASE_RECT := Rect2(-14.6, 11.4, 29.2, 25.2)
 const WAYPOINTS: Array[Vector3] = [
 	# neighbours' entrances
 	Vector3(-18.6, 0, -12), Vector3(-18.6, 0, -9.5),            # casino
-	Vector3(18.8, 0, -12), Vector3(18.8, 0, -16), Vector3(18.8, 0, -21), Vector3(18.8, 0, -25),  # vendors
+	Vector3(18.6, 0, -16.6), Vector3(18.6, 0, -18), Vector3(21.5, 0, -18), Vector3(18.6, 0, -19.4),  # Vendor Row street mouth
 	Vector3(18.8, 0, 2),                                         # arcade
 	Vector3(0, 0, -22.8), Vector3(-2, 0, -22.6), Vector3(2, 0, -22.6),  # arena gate
 	Vector3(0, 0, 7.2), Vector3(2.4, 0, 8.6), Vector3(-1.6, 0, 7.6),    # by the home pipe capsule

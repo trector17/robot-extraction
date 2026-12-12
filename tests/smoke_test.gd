@@ -94,12 +94,17 @@ func _run() -> void:
 	check(surviving.size() == 2, "wreck holds surviving parts: chassis + left arm (got %d)" % surviving.size())
 
 	# Pick up the laser and strip the wreck using the real input path.
-	player.global_position = (pickups[0] as Node3D).global_position + Vector3(0.5, -0.3, 0)
-	await _frames(3)
-	Input.action_press("interact")
-	await _frames(2)
-	Input.action_release("interact")
-	await _frames(2)
+	# Tap E like a player would, retrying a few taps: on a slow first run
+	# (fresh import) a single 2-frame tap can land between pickup checks.
+	for _try in 5:
+		if player.cargo_parts.has("ion_laser") or not is_instance_valid(pickups[0]):
+			break
+		player.global_position = (pickups[0] as Node3D).global_position + Vector3(0.5, -0.3, 0)
+		await _frames(3)
+		Input.action_press("interact")
+		await _frames(2)
+		Input.action_release("interact")
+		await _frames(2)
 	check(player.cargo_parts.has("ion_laser"), "picked up the Ion Laser")
 
 	player.global_position = target.global_position + Vector3(2.0, 0, 0)

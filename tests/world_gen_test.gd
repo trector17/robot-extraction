@@ -40,6 +40,182 @@ func _ray(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3) -> Dicti
 	return space.intersect_ray(q)
 
 
+## 9. Freeform terrain on every map: cliffs, water + bridges, hills, set
+## pieces, and nothing important cut off from the drop zone.
+func _freeform_checks() -> void:
+	for map_id in ["rustfield", "smelter_row"]:
+		var cfg := WorldGen.config(map_id)
+		var t: Dictionary = cfg.get("terrain", {})
+		check(not t.is_empty(), "%s has a terrain block" % map_id)
+		var sp: Array = cfg["spawn"]
+		var spawn := Vector3(float(sp[0]), 0, float(sp[1]))
+		var keep: Array = [{"pos": spawn, "radius": 18.0}]
+		for e in MapDB.extracts(map_id):
+			keep.append({"pos": MapDB.v3(e["pos"]), "radius": MapDB.extract_radius() + 8.0})
+		for zid in ["outer", "red"]:
+			for entry in (cfg["zones"][zid] as Dictionary).get("roster", []):
+				if entry.get("at") is Array:
+					keep.append({"pos": MapDB.v3(entry["at"]), "radius": 9.0})
+		var world := Node3D.new()
+		add_child(world)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = SEED
+		var info := WorldGen.build(world, map_id, rng, keep)
+		await _frames(3)
+		var space := world.get_world_3d().direct_space_state
+		check(info.has("outline"), "%s: irregular cliff outline built" % map_id)
+		# inset varies a lot along the edges (not a plain square)
+		var spread := 0.0
+		for arr in (info["outline"]["edges"] as Array):
+			var lo := INF
+			var hi := 0.0
+			for v in (arr as PackedFloat32Array):
+				lo = minf(lo, v)
+				hi = maxf(hi, v)
+			spread = maxf(spread, hi - lo)
+		check(spread > 25.0, "%s: cliffs bulge in and out (spread %.0f m)" % [map_id, spread])
+		var important: Array = [["drop zone", spawn]]
+		for e in MapDB.extracts(map_id):
+			important.append([String(e.get("name", "extract")), MapDB.v3(e["pos"])])
+		var red: Dictionary = cfg["zones"]["red"]
+		for g in red.get("gates", []):
+			important.append(["gate approach", Vector3(float(g[0]), 0, float(g[1]) + 12.0)])
+			important.append(["gate inside", Vector3(float(g[0]), 0, float(g[1]) - 12.0)])
+		for c in red.get("crate_spawns", []):
+			important.append(["crate spawn", Vector3(float(c[0]), 0, float(c[1]))])
+		var bad: Array = []
+		for it in important:
+			if not WorldGen.is_walkable(info, it[1], 0.5):
+				bad.append(it[0])
+		check(bad.is_empty(), "%s: drop zone, extracts, gates and crate spawns are open ground %s" % [map_id, bad])
+		# water and bridges
+		var waters: Array = info.get("water", [])
+		check(waters.size() == (t.get("water", []) as Array).size(), "%s: %d water bodies" % [map_id, waters.size()])
+		var bridges: Array = info.get("bridges", [])
+		for wi in waters.size():
+			var n := 0
+			for b in bridges:
+				if int(b["water"]) == wi:
+					n += 1
+			check(n >= int((t["water"][wi] as Dictionary).get("bridges_min", 1)), "%s: %s has %d bridges" % [map_id, waters[wi]["name"], n])
+		var blocked_br := 0
+		for b in bridges:
+			var bp: Vector3 = b["pos"]
+			var d: Vector3 = b["dir"]
+			var half_l := float(b["length"]) * 0.5 + 1.0
+			var bh := _ray(space, bp - d * half_l + Vector3(0, 1.0, 0), bp + d * half_l + Vector3(0, 1.0, 0))
+			if not bh.is_empty():
+				blocked_br += 1
+				var co: CollisionObject3D = bh["collider"]
+				var own := co.shape_find_owner(int(bh["shape"]))
+				print("  INFO  %s blocked at %s by %s shape at %s size %s" % [b["name"], bh["position"], co.name, co.shape_owner_get_transform(own).origin, co.shape_owner_get_shape(own, 0)])
+		check(blocked_br == 0, "%s: all %d bridges can be driven across (%d blocked)" % [map_id, bridges.size(), blocked_br])
+		var tested := 0
+		var leaks := 0
+		for w in waters:
+			var pts: Array = w["points"]
+			for i in range(4, pts.size() - 4, 9):
+				var p: Vector3 = pts[i]
+				if TerrainFeatures.in_void(info, p, 8.0):
+					continue
+				var near_bridge := false
+				for b in bridges:
+					if (b["pos"] as Vector3).distance_to(p) < float(b["width"]) + 6.0:
+						near_bridge = true
+				if near_bridge:
+					continue
+				var tng: Vector3 = ((pts[i + 1] as Vector3) - p).normalized()
+				var nrm := Vector3(-tng.z, 0, tng.x)
+				var reach := float(w["width"]) * 0.5 + 3.0
+				tested += 1
+				if _ray(space, p - nrm * reach + Vector3(0, 1.0, 0), p + nrm * reach + Vector3(0, 1.0, 0)).is_empty():
+					leaks += 1
+		check(tested >= 4 and leaks == 0, "%s: water blocks robots away from bridges (%d spots, %d leaks)" % [map_id, tested, leaks])
+		# hills are solid ground you can climb
+		var hills: Array = info.get("hills", [])
+		var hill_bad := 0
+		for h in hills:
+			var hp: Vector3 = h["pos"]
+			var hit := _ray(space, hp + Vector3(0, 40, 0), hp + Vector3(0, -2, 0))
+			if hit.is_empty() or absf((hit["position"] as Vector3).y - float(h["height"])) > 1.2:
+				hill_bad += 1
+		check(hills.size() >= 3 and hill_bad == 0, "%s: %d climbable hills with ground at their summits" % [map_id, hills.size()])
+		# set pieces
+		var names: Array = []
+		for l in info["landmarks"]:
+			names.append(l["name"])
+		for spc in t.get("set_pieces", []):
+			check(names.has(String(spc.get("name", ""))), "%s: set piece %s placed" % [map_id, spc.get("name", "")])
+		# AI / loot spots never inside cliffs or water
+		var spot_bad := 0
+		for key in ["spawn_spots", "container_spots", "patrol_points"]:
+			for s in info[key]:
+				if not WorldGen.is_walkable(info, s["pos"], 0.0):
+					spot_bad += 1
+		check(spot_bad == 0, "%s: spawn, container and patrol spots are all on walkable ground (%d bad)" % [map_id, spot_bad])
+		# reachability from the drop zone over the occupancy grid
+		var reach := _flood(info["nav"], spawn)
+		var unreached: Array = []
+		for it in important:
+			if not _reached_near(info["nav"], reach, it[1], 6.0):
+				unreached.append(it[0])
+		check(unreached.is_empty(), "%s: everything important is reachable from the drop zone %s" % [map_id, unreached])
+		var ss_ok := 0
+		for s in info["spawn_spots"]:
+			if _reached_near(info["nav"], reach, s["pos"], 3.0):
+				ss_ok += 1
+		var frac := float(ss_ok) / maxf(1.0, float((info["spawn_spots"] as Array).size()))
+		check(frac > 0.97, "%s: %.0f%% of enemy spawn spots reachable" % [map_id, frac * 100.0])
+		world.queue_free()
+		await _frames(2)
+
+
+func _cell_of(nav: Dictionary, p: Vector3) -> Vector2i:
+	var nc: int = nav["nc"]
+	var half: float = nav["half"]
+	var cs: float = nav["cell"]
+	return Vector2i(clampi(int(floor((p.x + half) / cs)), 0, nc - 1), clampi(int(floor((p.z + half) / cs)), 0, nc - 1))
+
+
+func _flood(nav: Dictionary, from: Vector3) -> PackedByteArray:
+	var nc: int = nav["nc"]
+	var grid: PackedByteArray = nav["grid"]
+	var seen := PackedByteArray()
+	seen.resize(nc * nc)
+	var start := _cell_of(nav, from)
+	var q := [start.y * nc + start.x]
+	seen[q[0]] = 1
+	var head := 0
+	while head < q.size():
+		var i: int = q[head]
+		head += 1
+		var x := i % nc
+		var z := i / nc
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var nx: int = x + d.x
+			var nz: int = z + d.y
+			if nx < 0 or nz < 0 or nx >= nc or nz >= nc:
+				continue
+			var j := nz * nc + nx
+			if seen[j] == 0 and grid[j] != WorldGen.SOLID:
+				seen[j] = 1
+				q.append(j)
+	return seen
+
+
+func _reached_near(nav: Dictionary, seen: PackedByteArray, p: Vector3, r: float) -> bool:
+	var nc: int = nav["nc"]
+	var c := _cell_of(nav, p)
+	var k := int(ceil(r / float(nav["cell"])))
+	for dz in range(-k, k + 1):
+		for dx in range(-k, k + 1):
+			var x := c.x + dx
+			var z := c.y + dz
+			if x >= 0 and z >= 0 and x < nc and z < nc and seen[z * nc + x] == 1:
+				return true
+	return false
+
+
 func _run() -> void:
 	print("== WorldGen test ==")
 	var map_id := MapDB.default_map()
@@ -211,6 +387,10 @@ func _run() -> void:
 		same = (info2["spawn_spots"][0]["pos"] as Vector3).is_equal_approx(ss[0]["pos"]) and (info2["buildings"][blds.size() - 1]["center"] as Vector3).is_equal_approx(blds[blds.size() - 1]["center"])
 	check(same, "deterministic for the same seed")
 	world2.queue_free()
+
+	world.queue_free()   # the freeform checks build each map in the same physics space
+	await _frames(2)
+	await _freeform_checks()
 
 	var lm: Array = []
 	for l in info["landmarks"]:

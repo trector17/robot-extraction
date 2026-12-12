@@ -432,7 +432,7 @@ func _pick_goal() -> void:
 		if _visited.size() > 0:
 			_visited.clear()
 		var pos := global_position + Vector3(randf_range(-30, 30), 0, randf_range(-30, 30))
-		if not _allowed(pos):
+		if not _allowed(pos) or not TerrainFeatures.is_walkable(wi, pos) or TerrainFeatures.crosses_water(wi, global_position, pos):
 			pos = home
 		_set_goal("spot", pos, null)
 		return

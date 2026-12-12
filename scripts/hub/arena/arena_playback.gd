@@ -344,13 +344,7 @@ func _tint(b: Dictionary, slot: String, darken: float) -> void:
 	if not slots.has(slot):
 		return
 	var pv: Node3D = slots[slot]["pivot"]
-	for child in pv.get_children():
-		if child is MeshInstance3D and child.has_meta("base_color"):
-			var m: StandardMaterial3D = (child as MeshInstance3D).material_override
-			var base: Color = child.get_meta("base_color")
-			m.albedo_color = base.darkened(darken)
-			if m.emission_enabled:
-				m.emission_energy_multiplier = 2.0 * (1.0 - darken)
+	RobotBuilder.tint_pivot(pv, darken)
 
 
 func _part_pos(b: Dictionary, slot: String) -> Vector3:

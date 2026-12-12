@@ -18,6 +18,7 @@ const GarageScript := preload("res://scripts/garage/garage.gd")
 
 var args := {}
 var cam: Camera3D
+var movers: Array[Node3D] = []   # --walk=<m/s> drives these forward to show gait animation
 
 
 func _ready() -> void:
@@ -52,7 +53,7 @@ func _run() -> void:
 		"weapons":
 			_stage()
 			_weapon_rack()
-			_camera(Vector3(0, 4.5, 13), Vector3(0, 1.2, 0))
+			_camera(Vector3(0, 6.5, 8.5), Vector3(0, 0.6, -3.2))
 		"legs":
 			_stage()
 			_lineup(_legs_lineup())
@@ -87,6 +88,16 @@ func _run() -> void:
 	print("saved ", out, " ", img.get_size())
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(GameState.save_path))
 	get_tree().quit(0)
+
+
+func _process(delta: float) -> void:
+	if not args.has("walk"):
+		return
+	var v := float(args["walk"])
+	for m in movers:
+		m.global_position += -m.global_transform.basis.z * v * delta
+	if cam and not movers.is_empty() and args.has("follow"):
+		cam.global_position += -movers[0].global_transform.basis.z * v * delta
 
 
 # ------------------------------------------------------------------ staging
@@ -153,6 +164,7 @@ func _lineup(loadouts: Array) -> void:
 		root.rotation.y = PI + 0.5   # face the camera, three-quarter view
 		var team := "enemy" if i % 3 == 2 and args.has("mixed") else "player"
 		RobotBuilder.build(root, loadouts[i], team)
+		movers.append(root)
 
 
 func _weapon_rack() -> void:
@@ -168,14 +180,14 @@ func _weapon_rack() -> void:
 		add_child(root)
 		var r := i / cols
 		var c := i % cols
-		root.position = Vector3((c - (cols - 1) * 0.5) * 1.9, 1.2 + (1 - r) * 0.0, -r * 3.2)
+		root.position = Vector3((c - (cols - 1) * 0.5) * 1.9, -0.3, -r * 3.0)
 		root.rotation.y = -PI * 0.5 - 0.35
 		RobotBuilder.build(root, {"weapon_r": models[keys[i]]}, "player")
 		var label := Label3D.new()
 		label.text = String(keys[i])
 		label.font_size = 48
 		label.pixel_size = 0.004
-		label.position = Vector3(0, -0.6, 0)
+		label.position = Vector3(0.9, 0.55, 0.5)
 		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		root.add_child(label)
 
@@ -214,6 +226,22 @@ func _fx_scene() -> void:
 			"player" if i == 0 else "enemy")
 		targets.append(info)
 	_camera(Vector3(0, 3, 9), Vector3(0, 1.4, 0))
-	var fx_script: Variant = load("res://scripts/fx/vfx.gd") if ResourceLoader.exists("res://scripts/fx/vfx.gd") else null
-	if fx_script:
-		fx_script.showcase(self)
+	# Slow time so the software renderer catches effects mid-flight.
+	Engine.time_scale = float(_arg("timescale", "0.08"))
+	var muzzles: Dictionary = targets[0]["muzzles"]
+	var CombatFx: Variant = load("res://scripts/combat/combat_fx.gd")
+	for slot in muzzles:
+		CombatFx.muzzle_flash(muzzles[slot], "kinetic")
+	var m2: Dictionary = targets[1]["muzzles"]
+	for slot in m2:
+		CombatFx.muzzle_flash(m2[slot], "energy")
+	WorldFx.sparks(self, Vector3(2.6, 1.6, 0.3), Vector3(-1, 0.3, 0), "kinetic", 1.6)
+	WorldFx.sparks(self, Vector3(-2.4, 1.4, 0.2), Vector3(1, 0.3, 0), "energy", 1.2)
+	WorldFx.explosion(self, Vector3(0.5, 1.0, -5.0), null)
+	WorldFx.part_burst(self, Vector3(-3.0, 2.2, -2.0), Color(0.6, 0.6, 0.65))
+	# The software renderer is too slow to catch a 0.07 s flash, so hold
+	# long-lived copies of the muzzle flashes in frame for the screenshot.
+	for slot in muzzles:
+		CombatFx._flash_mesh(muzzles[slot], Color(1, 0.8, 0.35), "kinetic", 30.0)
+	for slot in m2:
+		CombatFx._flash_mesh(m2[slot], CombatFx.color_for("energy"), "energy", 30.0)

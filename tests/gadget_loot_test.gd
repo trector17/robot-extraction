@@ -50,6 +50,7 @@ func _run() -> void:
 	_rolls()
 	_pocket_and_bank()
 	_crate_and_shop()
+	await _mine_caps()
 	await _live_pickup()
 	print("== %d checks, %d failed ==" % [checks, failures])
 	if Loot.warnings.size() > 0:
@@ -133,6 +134,13 @@ func _rolls() -> void:
 	check(warden.has("warden_sentry"), "the Vault Warden drops its Warden Sentry (%d in 300)" % int(warden.get("warden_sentry", 0)))
 	var chest := _gadgets_in("room_chest_t5", "", "", 400, 5, 5)
 	check(_max_tier(chest) == 5, "Ember Sanctum chests hold Mystic gadgets %s" % [chest.keys()])
+	var t := Loot.section("tables")
+	t["_test_named"] = {"rolls": 0, "guaranteed": [{"kind": "gadget", "id": "breach_charge"}], "entries": []}
+	t["_test_named_ic"] = {"rolls": 0, "guaranteed": [{"kind": "gadget", "id": "breach_charge", "ignore_cap": true}], "entries": []}
+	check(_gadgets_in("_test_named", "rustfield", "outer", 5, 9).is_empty(), "a named Legendary gadget respects a cap-2 zone")
+	check(_gadgets_in("_test_named_ic", "rustfield", "outer", 5, 9).has("breach_charge"), "unless the entry says ignore_cap")
+	t.erase("_test_named")
+	t.erase("_test_named_ic")
 	var d := {"kind": "gadget", "id": "breach_charge", "amount": 2}
 	check(Loot.describe_drop(d) == "2x Breach Charge (gadget)" and Loot.drop_color(d) == Loot.tier_color(4), "gadget drops describe and colour by tier")
 
@@ -177,6 +185,12 @@ func _crate_and_shop() -> void:
 	check(bool(res["ok"]) and GadgetStock.owned("clamp_mine") == mines + 4, "Quartermaster demolition kit adds four Clamp Mines (%s)" % res["msg"])
 	check(Quartermaster.display_name(Quartermaster.entry("kit_sentry")) == "2x Sentry Pod", "kits show their contents")
 	check(not bool(Quartermaster.buy("kit_demo", date)["ok"]), "kits respect the daily limit")
+	var stock := Quartermaster.stock()
+	stock.append({"id": "_kit_bad", "kind": "gadget", "gadget": "no_such_gadget", "n": 1, "price": 50, "daily": 1})
+	var cr := HubState.credits
+	check(not bool(Quartermaster.buy("_kit_bad", date)["ok"]) and HubState.credits == cr and Quartermaster.left_today("_kit_bad", date) == 1,
+		"a kit with a bad gadget id charges nothing")
+	stock.pop_back()
 	var cheaper := true
 	for e in Quartermaster.stock():
 		if String(e.get("kind", "")) == "gadget":
@@ -184,6 +198,30 @@ func _crate_and_shop() -> void:
 			if GadgetDB.loot_only(g) or int(e["price"]) >= GadgetDB.price(g) * int(e.get("n", 1)):
 				cheaper = false
 	check(cheaper, "every kit is a shop gadget and cheaper than the belt shop")
+
+
+# ------------------------------------------------------------ mine caps
+## Oblivion Mines reuse the Clamp Mine node; each type keeps its own
+## live-mine cap so placing one never frees the other.
+func _mine_caps() -> void:
+	var MineScript: GDScript = load("res://scripts/gadgets/proximity_mine.gd")
+	var holder := Node3D.new()
+	add_child(holder)
+	var mines: Array = []
+	for id in ["clamp_mine", "clamp_mine", "clamp_mine", "oblivion_mine", "clamp_mine", "oblivion_mine", "oblivion_mine"]:
+		var m: Node3D = MineScript.new()
+		m.setup(null, id)
+		holder.add_child(m)
+		mines.append(m)
+	await get_tree().process_frame
+	var live := {}
+	for m in mines:
+		if is_instance_valid(m) and not m.is_queued_for_deletion():
+			live[String(m.gadget_id)] = int(live.get(String(m.gadget_id), 0)) + 1
+	check(int(live.get("clamp_mine", 0)) == 4 and int(live.get("oblivion_mine", 0)) == int(GadgetDB.param("oblivion_mine", "max_active", 2)),
+		"Clamp and Oblivion Mines keep separate caps %s" % [live])
+	holder.queue_free()
+	await get_tree().process_frame
 
 
 # ------------------------------------------------------- live pickup

@@ -423,6 +423,8 @@ static func _apply_entry(out: Array, e: Dictionary, rng: RandomNumberGenerator, 
 					if not gpool.is_empty():
 						gid = String(gpool[rng.randi() % gpool.size()])
 					t -= 1
+			elif GadgetDB.tier(gid) > cap and not bool(e.get("ignore_cap", false)):
+				return  # like parts: a named gadget above the zone cap needs ignore_cap
 			var gn := rng.randi_range(int(e.get("min", 1)), int(e.get("max", 1)))
 			if gid != "" and GadgetDB.exists(gid) and gn > 0:
 				out.append({"kind": "gadget", "id": gid, "amount": gn})

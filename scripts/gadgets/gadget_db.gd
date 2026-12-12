@@ -69,9 +69,7 @@ static func tier(id: String) -> int:
 
 ## Loot rarity name (Tyler 2026-12-12: 4 Legendary, 5 Mystic).
 static func tier_name(id: String) -> String:
-	if ResourceLoader.exists("res://scripts/loot/loot.gd"):
-		return Loot.tier_name(tier(id))
-	return TIER_NAMES[clampi(tier(id), 0, TIER_NAMES.size() - 1)]
+	return Loot.tier_name(tier(id))
 
 
 ## Loot rarity colour for the gadget's tier (same palette as pickups).

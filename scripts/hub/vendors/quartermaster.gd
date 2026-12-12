@@ -66,6 +66,8 @@ static func buy(id: String, date: String = "") -> Dictionary:
 		return {"ok": false, "msg": "The Quartermaster is closed."}
 	if String(e.get("kind", "")) == "crate" and int(lv.get("vault").size()) >= int(lv.get("vault_slots")):
 		return {"ok": false, "msg": "Your vault is full. Crack or expand it first."}
+	if String(e.get("kind", "")) == "gadget" and not GadgetDB.exists(String(e.get("gadget", id))):
+		return {"ok": false, "msg": "%s is out of stock." % nm}
 	if not HubState.change("credits", -price, "quartermaster"):
 		return {"ok": false, "msg": "Need %d Credits for %s." % [price, nm]}
 	match String(e.get("kind", "item")):

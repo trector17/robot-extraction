@@ -446,7 +446,10 @@ func _on_reset() -> void:
 	_reset_armed = false
 	reset_button.text = "Reset save"
 	reset_button.remove_theme_color_override("font_color")
+	# A new pilot starts clean everywhere: raid save, hub wallet/contracts, loot vault.
 	GameState.new_game()
+	HubState.new_game()
+	LootVault.new_game()
 	selected_slot = ""
 	focus_part("")
 	_msg("Save reset. Starter parts restored.", true)

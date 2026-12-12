@@ -142,7 +142,7 @@ func _finish() -> void:
 		casino.record_play("slots", spin_bet, payout)
 	if msg_label:
 		if payout > 0:
-			msg_label.text = "%s!  +%d Chips" % [CasinoSlots.describe(result), payout]
+			msg_label.text = "%s!  Pays %d Chips (net %+d)" % [CasinoSlots.describe(result), payout, payout - spin_bet]
 			msg_label.add_theme_color_override("font_color", HubUI.GOOD)
 		else:
 			msg_label.text = "No luck. Spin again?"

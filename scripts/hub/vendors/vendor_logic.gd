@@ -224,7 +224,7 @@ static func counter(stat: String) -> int:
 	match stat:
 		"extracts": return GameState.extracts
 		"runs": return GameState.runs
-		"scrap": return GameState.scrap
+		"scrap": return GameState.scrap_banked  # banked from runs, not the balance
 	return int(HubState.stats.get(stat, 0))
 
 

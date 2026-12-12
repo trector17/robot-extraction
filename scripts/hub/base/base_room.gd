@@ -115,9 +115,9 @@ func _build_shell() -> void:
 	Hub.solid_box(self, Vector3(0.7, 0.55, 0.7), Vector3(12.9, 0.98, 34.8), Color(0.3, 0.24, 0.16))
 	hub.add_sign("FRAGILE", Vector3(12.8, 0.4, 34.34), Color(0.9, 0.85, 0.7), 18, self)
 	# Lights (same three as before).
-	Hub.light(self, Vector3(-6, 5, 26), Color(0.4, 0.8, 1.0), 2.5, 12)
-	Hub.light(self, Vector3(6, 5, 22), Color(1.0, 0.75, 0.5), 2.5, 12)
-	Hub.light(self, Vector3(0, 5, 32), Color(1.0, 0.9, 0.8), 1.5, 12)
+	Hub.light(self, Vector3(-6, 5, 26), Color(0.4, 0.8, 1.0), 3.0, 14)
+	Hub.light(self, Vector3(6, 5, 22), Color(1.0, 0.75, 0.5), 3.0, 14)
+	Hub.light(self, Vector3(0, 5, 32), Color(1.0, 0.9, 0.8), 2.2, 14)
 
 
 func _wall_piece(xa: float, xb: float, ya: float, yb: float, z: float) -> void:

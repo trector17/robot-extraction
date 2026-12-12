@@ -96,6 +96,9 @@ func setup(p_hub: Hub, _room: Node3D) -> void:
 	tally = HubBaseKit.label(self, Vector3(0.75, 1.78, -0.36), "", Color(0.92, 0.92, 0.85), 34, 0.0025)
 	HubBaseKit.label(self, Vector3(0.75, 1.98, -0.36), "CUPS", Color(0.92, 0.92, 0.85), 26, 0.0025)
 	_update_tally()
+	var lamp_l := Hub.light(self, Vector3(0, 2.4, 0.9), Color(1.0, 0.8, 0.55), 1.4, 4.5)
+	lamp_l.shadow_enabled = false
+	RobotBuilder.add_box(self, Vector3(2.6, 0.02, 0.06), Vector3(0, 2.2, -0.2), Color(1.0, 0.85, 0.6), true)
 	var it := HubInteractable.make("Make a coffee", start, 2.2)
 	it.position = Vector3(-0.2, 0, 1.0)
 	add_child(it)
@@ -105,7 +108,7 @@ func start() -> void:
 	if hub.is_focused():
 		return
 	_focused = true
-	hub.focus_view(self, Hub.view(to_global(Vector3(0.05, 1.62, 1.05)), to_global(Vector3(-0.15, 1.15, 0))),
+	hub.focus_view(self, Hub.view(to_global(Vector3(0.35, 1.78, 1.55)), to_global(Vector3(-0.1, 1.2, 0))),
 		"Click the machine to brew   Click the cup to drink   E  brew / drink   Esc  back", func() -> void: _focused = false, 0.8)
 
 
@@ -174,7 +177,7 @@ func _process(delta: float) -> void:
 				status.modulate = HubUI.GOOD
 				lamp_mat.albedo_color = HubUI.GOOD
 				lamp_mat.emission = HubUI.GOOD
-				HubFX.float_text(self, Vector3(-0.35, 1.35, 0.15), "ding!", HubUI.GOOD, 34, 0.25, 1.2)
+				HubFX.float_text(self, Vector3(-0.35, 1.95, 0.15), "ding!", HubUI.GOOD, 34, 0.25, 1.2)
 				brewed.emit()
 		"drinking":
 			progress = minf(1.0, progress + dt / T_DRINK)

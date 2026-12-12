@@ -91,7 +91,7 @@ func setup(p_hub: Hub, _room: Node3D) -> void:
 	add_child(project)
 	_build_project()
 	project_click = HubClickable.make(self, Vector3(0.55, 0.3, 0.45), Vector3(0.2, top_y + 0.15, 0.05), "", func(_b: int, _p: Vector3) -> void: _on_project_click())
-	progress_label = HubBaseKit.label(self, Vector3(0.2, top_y + 0.42, 0.05), "", HubUI.CYAN, 28, 0.0022)
+	progress_label = HubBaseKit.label(self, Vector3(0.2, top_y + 0.5, -0.1), "", HubUI.CYAN, 24, 0.0022)
 	progress_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_apply_stage()
 	var it := HubInteractable.make("Tinker at the workbench", start, 2.2)
@@ -198,7 +198,7 @@ func tinker() -> bool:
 	_apply_stage()
 	var s := stage()
 	var names := ["frame tacked", "pod welded", "rotors 1-2", "rotors 3-4", "battery in", "eye online!"]
-	HubFX.float_text(self, project.position + Vector3(0, 0.3, 0), names[s - 1], HubUI.ACCENT if s < STAGES else HubUI.GOOD, 30, 0.25, 1.3)
+	HubFX.float_text(self, project.position + Vector3(-0.35, 0.22, 0.1), names[s - 1], HubUI.ACCENT if s < STAGES else HubUI.GOOD, 26, 0.25, 1.3)
 	if s >= STAGES:
 		hub.announce("Pocket drone complete", 2.0, HubUI.GOOD)
 		HubState.save_game()

@@ -24,6 +24,7 @@ var panels: Array[StaticBody3D] = []
 var chime_mat: StandardMaterial3D
 var chime_light: OmniLight3D
 var status_label: Label3D
+var status_out: Label3D
 var _chime_t: float = 0.0
 
 
@@ -67,6 +68,8 @@ func setup(p_hub: Hub, _room: Node3D) -> void:
 	chime_light = Hub.light(self, Vector3(0, 3.6, 0.9), AMBER, 0.3, 4.0)
 	chime_light.shadow_enabled = false
 	status_label = HubBaseKit.label(self, Vector3(0, 3.65, 0.35), "SEALED", AMBER, 28, 0.004)
+	status_out = HubBaseKit.label(self, Vector3(0, 3.65, -0.35), "SEALED", AMBER, 28, 0.004)
+	status_out.rotation.y = PI
 	# Floor sensor plate on both sides.
 	for zf in [-1.0, 1.0]:
 		RobotBuilder.add_box(self, Vector3(3.6, 0.012, 0.8), Vector3(0, 0.04, zf * 0.8), Color(0.18, 0.2, 0.22))
@@ -115,3 +118,5 @@ func _physics_process(delta: float) -> void:
 	chime_light.light_energy = 0.3 + 2.2 * pulse + 0.3 * e
 	status_label.modulate = c
 	status_label.text = "OPEN" if e > 0.5 else "SEALED"
+	status_out.modulate = c
+	status_out.text = "WELCOME" if e > 0.5 else "SEALED"

@@ -8,8 +8,8 @@ extends Node3D
 ## the turntable.
 
 const POS := Vector3(5, 0, 25)
-const ORBIT_R := 4.3
-const ORBIT_H := 2.15
+const ORBIT_R := 5.4
+const ORBIT_H := 2.5
 const ORBIT_SPEED := 0.12      # rad/s camera drift while nothing is hovered
 const TURN_SPEED := 1.6        # rad/s turntable with A/D
 const CARD_W := 1.25
@@ -113,6 +113,7 @@ func start() -> void:
 		return
 	rebuild()
 	focused = true
+	rating_label.visible = false
 	orbit_angle = _start_angle()
 	hub.focus_view(self, orbit_view(orbit_angle), "Hover a part for its specs   Click  pin card   A / D or wheel  turn   Esc  back", _on_exit, 1.0)
 	if not hub.focus_wheel.is_connected(_on_wheel):
@@ -127,11 +128,12 @@ func _start_angle() -> float:
 
 func orbit_view(angle: float) -> Transform3D:
 	var eye := to_global(Vector3(sin(angle) * ORBIT_R, ORBIT_H, cos(angle) * ORBIT_R))
-	return Hub.view(eye, to_global(Vector3(0, 1.15, 0)))
+	return Hub.view(eye, to_global(Vector3(0, 1.0, 0)))
 
 
 func _on_exit() -> void:
 	focused = false
+	rating_label.visible = true
 	pinned_slot = ""
 	hovered_slot = ""
 	_hide_card()
@@ -225,7 +227,7 @@ func show_card(slot: String) -> void:
 	card_title.text = PartDB.part_name(id)
 	card_title.modulate = col.lightened(0.25)
 	card_body.text = "\n".join(lines)
-	var h := 0.24 + 0.085 * lines.size()
+	var h := 0.3 + 0.104 * lines.size()
 	(card_bg.mesh as QuadMesh).size = Vector2(CARD_W, h)
 	(card_edge.mesh as QuadMesh).size = Vector2(0.025, h)
 	(card_edge.material_override as StandardMaterial3D).albedo_color = col
@@ -300,8 +302,10 @@ func _place_card() -> void:
 	# Put the card on whichever side of the robot the part is on (screen space).
 	var centre := to_global(Vector3(0, 1.15, 0))
 	var side := 1.0 if (part - centre).dot(right) >= -0.05 else -1.0
-	var anchor := part + right * side * 1.05 + up * 0.25
-	card.global_transform = Transform3D(cb, anchor if side > 0 else anchor - right * CARD_W)
+	# Keep the card a constant size on screen whatever the orbit distance.
+	var s := clampf(cam.global_position.distance_to(part) / 2.6, 0.6, 3.0)
+	var anchor := part + right * side * 0.95 * s + up * 0.2 * s
+	card.global_transform = Transform3D(cb.orthonormalized().scaled(Vector3.ONE * s), anchor + right * (CARD_W / 2 * s) * side)
 	var corner := card.to_global(Vector3(-CARD_W / 2 if side > 0 else CARD_W / 2, card_bg.position.y, 0))
 	HubBaseKit.stretch_bar(card_line, part, corner, 0.012)
 	card_dot.global_position = part

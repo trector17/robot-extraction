@@ -40,8 +40,8 @@ func setup(p_hub: Hub, _room: Node3D) -> void:
 	# Frame, dark glass face, header strip.
 	RobotBuilder.add_box(self, Vector3(BOARD_W + 0.24, BOARD_H + 0.24, 0.1), Vector3(0, 2.3, -0.05), Color(0.1, 0.11, 0.13))
 	RobotBuilder.add_box(self, Vector3(BOARD_W, BOARD_H, 0.04), Vector3(0, 2.3, 0.02), Color(0.03, 0.04, 0.06))
-	RobotBuilder.add_box(self, Vector3(BOARD_W, 0.05, 0.05), Vector3(0, 2.3 + BOARD_H / 2 - 0.36, 0.04), HubUI.CYAN.darkened(0.2), true)
-	RobotBuilder.add_box(self, Vector3(0.05, BOARD_H - 0.5, 0.05), Vector3(0.35, 2.3 - 0.2, 0.04), HubUI.CYAN.darkened(0.6), true)
+	HubFX.box(self, Vector3(BOARD_W, 0.025, 0.05), Vector3(0, 2.3 + BOARD_H / 2 - 0.36, 0.04), HubUI.CYAN.darkened(0.2), 1.2)
+	HubFX.box(self, Vector3(0.02, BOARD_H - 0.5, 0.05), Vector3(0.35, 2.3 - 0.2, 0.04), HubUI.CYAN.darkened(0.5), 0.8)
 	face = Node3D.new()
 	face.position = Vector3(0, 2.3, 0.06)
 	add_child(face)
@@ -125,7 +125,7 @@ func _build_chart(log: Array) -> void:
 	for c in chart.get_children():
 		c.queue_free()
 	bars.clear()
-	RobotBuilder.add_box(chart, Vector3(CHART_W, 0.012, 0.01), Vector3(CHART_W / 2, 0, 0), Color(0.5, 0.6, 0.7), true)
+	HubFX.box(chart, Vector3(CHART_W, 0.012, 0.01), Vector3(CHART_W / 2, 0, 0), Color(0.5, 0.6, 0.7), 0.6)
 	HubBaseKit.label(chart, Vector3(0, CHART_H + 0.08, 0), "HAULS", HubUI.DIM, 22, 0.0025).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	var shown := log.slice(maxi(0, log.size() - 8))
 	var top := 1
@@ -139,7 +139,7 @@ func _build_chart(log: Array) -> void:
 		var h := maxf(0.03, CHART_H * float(v) / float(top)) if ok else 0.05
 		var x := slot_w * (i + 0.5)
 		var col := HubUI.GOOD if ok else HubUI.BAD
-		var bar := RobotBuilder.add_box(chart, Vector3(slot_w * 0.62, h, 0.03), Vector3(x, h / 2 + 0.01, 0.01), col, true)
+		var bar := HubFX.box(chart, Vector3(slot_w * 0.62, h, 0.03), Vector3(x, h / 2 + 0.01, 0.01), col.darkened(0.25), 0.8)
 		HubBaseKit.label(chart, Vector3(x, h + 0.06, 0.02), str(v) if ok else "x", col.lightened(0.3), 20, 0.0025)
 		var c := HubClickable.make(chart, Vector3(slot_w * 0.9, CHART_H + 0.1, 0.1), Vector3(x, CHART_H / 2, 0.04),
 			"Run #%d: %s" % [int(e.get("n", 0)), String(e.get("report", ""))])

@@ -62,10 +62,6 @@ func setup(p_hub: Hub, _room: Node3D) -> void:
 	# Boots and a photo of the robot.
 	for bx in [0.12, 0.28]:
 		RobotBuilder.add_box(self, Vector3(0.12, 0.12, 0.26), Vector3(bx, 0.16, -0.02), Color(0.1, 0.1, 0.1))
-	RobotBuilder.add_box(self, Vector3(0.2, 0.15, 0.005), Vector3(0.24, 1.3, -0.27), Color(0.95, 0.95, 0.92))
-	RobotBuilder.add_box(self, Vector3(0.17, 0.11, 0.006), Vector3(0.24, 1.31, -0.268), Color(0.25, 0.35, 0.45))
-	RobotBuilder.add_box(self, Vector3(0.05, 0.06, 0.007), Vector3(0.24, 1.3, -0.266), HubUI.ACCENT)
-	card = HubBaseKit.label(self, Vector3(0.24, 1.0, -0.27), "", Color(0.92, 0.95, 1.0), 22, 0.0018)
 	# Door on a hinge at the left edge (seen from the front).
 	door = Node3D.new()
 	door.position = Vector3(-w / 2, 0, d / 2)
@@ -81,6 +77,19 @@ func setup(p_hub: Hub, _room: Node3D) -> void:
 	RobotBuilder.add_box(door, Vector3(0.14, 0.14, 0.006), Vector3(0.3, 0.9, 0.034), HubUI.ACCENT, true).rotation.z = 0.2
 	RobotBuilder.add_box(door, Vector3(0.16, 0.08, 0.006), Vector3(0.62, 0.7, 0.034), HubUI.CYAN.darkened(0.2), true).rotation.z = -0.15
 	HubBaseKit.label(door, Vector3(0.62, 0.7, 0.04), "LINK OR\nBUST", Color(0.05, 0.1, 0.12), 18, 0.0016).outline_size = 0
+	# Inside of the door: a photo of your robot and your service card.
+	var inner := Node3D.new()
+	inner.position = Vector3(w / 2, 0, -0.004)
+	inner.rotation.y = PI
+	door.add_child(inner)
+	RobotBuilder.add_box(inner, Vector3(0.3, 0.22, 0.004), Vector3(0, 1.55, 0), Color(0.95, 0.95, 0.92))
+	RobotBuilder.add_box(inner, Vector3(0.26, 0.16, 0.005), Vector3(0, 1.57, 0.001), Color(0.25, 0.35, 0.45))
+	RobotBuilder.add_box(inner, Vector3(0.07, 0.08, 0.006), Vector3(0, 1.55, 0.002), HubUI.ACCENT)
+	RobotBuilder.add_box(inner, Vector3(0.11, 0.03, 0.006), Vector3(0, 1.5, 0.002), Color(0.2, 0.2, 0.22))
+	RobotBuilder.add_box(inner, Vector3(0.46, 0.34, 0.004), Vector3(0, 1.12, 0), Color(0.85, 0.82, 0.7))
+	card = HubBaseKit.label(inner, Vector3(0, 1.12, 0.004), "", Color(0.12, 0.1, 0.08), 26, 0.0016)
+	card.outline_size = 0
+	HubFX.box(inner, Vector3(0.36, 0.5, 0.004), Vector3(0, 0.55, 0), Color(0.55, 0.62, 0.7), 0.15)   # little mirror
 	door_click = HubClickable.make(door, Vector3(w, h - 0.1, 0.08), Vector3(w / 2, h / 2, 0.03), "Open locker", func(_b: int, _p: Vector3) -> void: toggle())
 	door_click.highlight = panel
 	refresh()
@@ -106,7 +115,7 @@ func start() -> void:
 	if hub.is_focused():
 		return
 	refresh()
-	hub.focus_view(self, Hub.view(to_global(Vector3(0.35, 1.5, 1.9)), to_global(Vector3(0, 1.2, 0))),
+	hub.focus_view(self, Hub.view(to_global(Vector3(0.75, 1.5, 1.85)), to_global(Vector3(-0.05, 1.2, 0))),
 		"Click the door   E  open / close   Esc  back", func() -> void:
 			if is_open:
 				toggle(), 0.8)

@@ -1,0 +1,175 @@
+extends VBoxContainer
+## The stash: every owned part as a card in a scrolling grid, with type
+## filters, sort order and a name search. Emits card signals; the garage
+## decides what a click means (fit in build mode, select in workshop mode).
+
+signal card_clicked(uid: String)
+signal card_double_clicked(uid: String)
+signal card_right_clicked(uid: String)
+signal filter_changed(filter: String)
+
+const Style := preload("res://scripts/garage/garage_style.gd")
+const Logic := preload("res://scripts/garage/garage_logic.gd")
+const PartCard := preload("res://scripts/garage/part_card.gd")
+
+const CARD_MIN_W := 270.0
+
+var filter: String = "all"
+var sort: String = "tier"
+var search: String = ""
+var focus_uid: String = ""
+## Returns the slot that clicks fit into (for tooltip comparisons).
+var selected_slot_getter: Callable = func() -> String: return ""
+
+var title_l: Label
+var hint_l: Label
+var filter_buttons: Dictionary = {}
+var sort_button: OptionButton
+var search_edit: LineEdit
+var scroll: ScrollContainer
+var grid: GridContainer
+var empty_l: Label
+var cards: Dictionary = {}   # uid -> card
+
+
+func _init() -> void:
+	add_theme_constant_override("separation", 6)
+	var head := HBoxContainer.new()
+	add_child(head)
+	title_l = Style.header("Stash")
+	head.add_child(title_l)
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(sp)
+	hint_l = Style.label("", 12, Style.TEXT_DIM)
+	head.add_child(hint_l)
+
+	var frow := HBoxContainer.new()
+	frow.add_theme_constant_override("separation", 3)
+	add_child(frow)
+	var group := ButtonGroup.new()
+	for f in Logic.FILTERS:
+		var b := Style.button(String(Logic.FILTER_LABELS[f]), 12)
+		b.toggle_mode = true
+		b.button_group = group
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size = Vector2(0, 28)
+		b.button_pressed = f == filter
+		b.pressed.connect(set_type_filter.bind(f))
+		frow.add_child(b)
+		filter_buttons[f] = b
+
+	var srow := HBoxContainer.new()
+	add_child(srow)
+	search_edit = LineEdit.new()
+	search_edit.placeholder_text = "Search parts..."
+	search_edit.clear_button_enabled = true
+	search_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	search_edit.add_theme_font_size_override("font_size", 13)
+	search_edit.text_changed.connect(set_search)
+	srow.add_child(search_edit)
+	srow.add_child(Style.label("Sort", 12, Style.TEXT_DIM))
+	sort_button = OptionButton.new()
+	sort_button.focus_mode = Control.FOCUS_NONE
+	sort_button.add_theme_font_size_override("font_size", 13)
+	for i in Logic.SORTS.size():
+		sort_button.add_item(String(Logic.SORT_LABELS[Logic.SORTS[i]]), i)
+	sort_button.item_selected.connect(func(i: int) -> void: set_sort(Logic.SORTS[i]))
+	srow.add_child(sort_button)
+
+	scroll = ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	add_child(scroll)
+	var inner := VBoxContainer.new()
+	inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(inner)
+	grid = GridContainer.new()
+	grid.columns = 1
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 5)
+	grid.add_theme_constant_override("v_separation", 5)
+	inner.add_child(grid)
+	empty_l = Style.label("No parts match. Salvage more in the Outer Yard.", 13, Style.TEXT_FAINT)
+	empty_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	inner.add_child(empty_l)
+	scroll.resized.connect(_update_columns)
+
+	var tip := Style.label("Click: fit to slot · Drag onto a slot · Right-click: workshop", 11, Style.TEXT_FAINT)
+	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	add_child(tip)
+
+
+func _update_columns() -> void:
+	var w := scroll.size.x - 12.0
+	grid.columns = maxi(1, int(floor(w / CARD_MIN_W)))
+
+
+func set_type_filter(f: String) -> void:
+	if not Logic.FILTERS.has(f):
+		return
+	filter = f
+	(filter_buttons[f] as Button).set_pressed_no_signal(true)
+	refresh()
+	filter_changed.emit(f)
+
+
+func set_sort(s: String) -> void:
+	if not Logic.SORTS.has(s):
+		return
+	sort = s
+	sort_button.select(Logic.SORTS.find(s))
+	refresh()
+
+
+func set_search(q: String) -> void:
+	search = q.strip_edges().to_lower()
+	if search_edit.text.strip_edges().to_lower() != search:
+		search_edit.text = q
+	refresh()
+
+
+func set_focus(uid: String) -> void:
+	focus_uid = uid
+	for u in cards:
+		(cards[u] as Control).call("set_selected", u == uid)
+
+
+## uids currently shown, in display order.
+func visible_uids() -> Array[String]:
+	var out: Array[String] = []
+	for c in grid.get_children():
+		if not c.is_queued_for_deletion():
+			out.append(String(c.get("uid")))
+	return out
+
+
+func refresh() -> void:
+	for c in grid.get_children():
+		grid.remove_child(c)
+		c.queue_free()
+	cards.clear()
+	var sel_slot := String(selected_slot_getter.call())
+	var list := Logic.stash(filter, sort)
+	var total := GameState.inventory.size()
+	for inst in list:
+		var uid := String(inst["uid"])
+		if search != "":
+			var p := PartDB.get_part(String(inst["id"]))
+			var hay := (PartDB.part_name(String(inst["id"])) + " " + String(p.get("family", "")) + " " + String(p.get("dmg_type", "")) + " " + String(p.get("kind", ""))).to_lower()
+			if hay.find(search) < 0:
+				continue
+		var card: Control = PartCard.new(uid, Logic.target_slot(uid, sel_slot))
+		card.call("set_selected", uid == focus_uid)
+		card.connect("clicked", func(u: String) -> void: card_clicked.emit(u))
+		card.connect("double_clicked", func(u: String) -> void: card_double_clicked.emit(u))
+		card.connect("right_clicked", func(u: String) -> void: card_right_clicked.emit(u))
+		grid.add_child(card)
+		cards[uid] = card
+	title_l.text = "STASH  %d / %d" % [cards.size(), total] if cards.size() != total else "STASH  %d PARTS" % total
+	empty_l.visible = cards.is_empty()
+	if sel_slot != "":
+		hint_l.text = "Fitting: %s" % String(PartDB.SLOT_LABELS.get(sel_slot, sel_slot))
+	else:
+		hint_l.text = ""
+	_update_columns()

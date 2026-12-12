@@ -1,0 +1,213 @@
+extends RefCounted
+## Shared look for the mech bay UI: palette, theme, label/button helpers and
+## small formatting functions. Everything is static; preload this script.
+
+const ACCENT := Color(1.0, 0.62, 0.18)
+const ACCENT_DIM := Color(0.55, 0.36, 0.14)
+const BG := Color(0.055, 0.06, 0.075)
+const PANEL := Color(0.085, 0.092, 0.11, 0.96)
+const PANEL_LIGHT := Color(0.12, 0.13, 0.155, 1.0)
+const BORDER := Color(0.22, 0.24, 0.29)
+const TEXT := Color(0.9, 0.91, 0.94)
+const TEXT_DIM := Color(0.6, 0.63, 0.7)
+const TEXT_FAINT := Color(0.42, 0.45, 0.52)
+const GOOD := Color(0.42, 0.92, 0.48)
+const WARN := Color(1.0, 0.72, 0.25)
+const BAD := Color(1.0, 0.36, 0.3)
+const SCRAP := Color(1.0, 0.86, 0.35)
+const COOL := Color(0.35, 0.8, 1.0)
+const LOOT_SCRIPT := "res://scripts/loot/loot.gd"
+
+const TYPE_LABELS := {
+	"chassis": "Chassis",
+	"legs": "Locomotion",
+	"weapon": "Weapon",
+	"core": "Core",
+	"chip": "AI chip",
+}
+
+static var _theme: Theme = null
+
+
+# ------------------------------------------------------------------ colours
+static func tier_color(tier: int) -> Color:
+	var cols: Array[Color] = RobotBuilder.TIER_COLORS
+	var c: Color = cols[clampi(tier, 0, cols.size() - 1)]
+	return c.lightened(0.28)
+
+
+static func part_tier(id: String, inst: Dictionary = {}) -> int:
+	var t := int(PartDB.get_part(id).get("tier", 0))
+	return mini(t + int(inst.get("refine", 0)), PartDB.TIER_NAMES.size() - 1)
+
+
+static func condition_color(c: float) -> Color:
+	if c < 0.35:
+		return BAD
+	if c < 0.7:
+		return WARN
+	return GOOD
+
+
+static func hex(c: Color) -> String:
+	return "#" + c.to_html(false)
+
+
+# --------------------------------------------------------------- formatting
+static func stars_text(stars: int, max_stars: int = 3) -> String:
+	if stars <= 0:
+		return ""
+	return "★".repeat(stars) + "☆".repeat(maxi(0, max_stars - stars))
+
+
+static func refine_text(refine: int) -> String:
+	return "+%d" % refine if refine > 0 else ""
+
+
+static func type_label(part_type: String) -> String:
+	return String(TYPE_LABELS.get(part_type, part_type.capitalize()))
+
+
+static func affix_text(affix: Dictionary) -> String:
+	if ResourceLoader.exists(LOOT_SCRIPT):
+		var loot: Script = load(LOOT_SCRIPT)
+		if loot and loot.has_method("describe_affix"):
+			return String(loot.call("describe_affix", affix))
+	var aid := String(affix.get("id", "?"))
+	var v: Variant = affix.get("value", 0)
+	var vs := ""
+	if typeof(v) == TYPE_FLOAT and absf(float(v)) < 1.0 and float(v) != 0.0:
+		vs = "%+d%%" % int(round(float(v) * 100.0))
+	elif typeof(v) in [TYPE_FLOAT, TYPE_INT]:
+		vs = "%+d" % int(round(float(v)))
+	else:
+		vs = str(v)
+	return "%s %s" % [aid.replace("_", " ").capitalize(), vs]
+
+
+static func fmt_num(v: float) -> String:
+	if absf(v - round(v)) < 0.05 or absf(v) >= 100.0:
+		return str(int(round(v)))
+	return "%.1f" % v
+
+
+# ------------------------------------------------------------------ widgets
+static func label(text: String, size: int = 14, color: Color = TEXT) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	return l
+
+
+static func rich(size: int = 14) -> RichTextLabel:
+	var r := RichTextLabel.new()
+	r.bbcode_enabled = true
+	r.fit_content = true
+	r.scroll_active = false
+	r.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	r.add_theme_font_size_override("normal_font_size", size)
+	r.add_theme_font_size_override("bold_font_size", size)
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return r
+
+
+static func header(text: String) -> Label:
+	var l := label(text, 13, ACCENT)
+	l.uppercase = true
+	return l
+
+
+static func box(bg: Color, border: Color = BORDER, border_w: int = 1, radius: int = 4, pad: int = 8) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(border_w)
+	sb.set_corner_radius_all(radius)
+	sb.content_margin_left = pad
+	sb.content_margin_right = pad
+	sb.content_margin_top = pad * 0.75
+	sb.content_margin_bottom = pad * 0.75
+	return sb
+
+
+static func panel(bg: Color = PANEL, pad: int = 10) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", box(bg, BORDER, 1, 6, pad))
+	return p
+
+
+static func button(text: String, size: int = 14) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.add_theme_font_size_override("font_size", size)
+	b.focus_mode = Control.FOCUS_NONE
+	return b
+
+
+static func accent_button(text: String, size: int = 18) -> Button:
+	var b := button(text, size)
+	b.add_theme_stylebox_override("normal", box(Color(0.75, 0.42, 0.08), ACCENT, 1, 5, 10))
+	b.add_theme_stylebox_override("hover", box(Color(0.9, 0.52, 0.12), Color(1, 0.85, 0.5), 1, 5, 10))
+	b.add_theme_stylebox_override("pressed", box(Color(0.6, 0.32, 0.05), ACCENT, 1, 5, 10))
+	b.add_theme_stylebox_override("disabled", box(Color(0.2, 0.17, 0.14), Color(0.32, 0.27, 0.22), 1, 5, 10))
+	b.add_theme_color_override("font_color", Color(0.08, 0.05, 0.02))
+	b.add_theme_color_override("font_hover_color", Color(0.05, 0.03, 0.01))
+	b.add_theme_color_override("font_disabled_color", Color(0.5, 0.45, 0.4))
+	return b
+
+
+static func hsep() -> HSeparator:
+	var s := HSeparator.new()
+	s.add_theme_constant_override("separation", 6)
+	return s
+
+
+static func margin(child: Control, m: int) -> MarginContainer:
+	var mc := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		mc.add_theme_constant_override("margin_" + side, m)
+	mc.add_child(child)
+	return mc
+
+
+## The theme applied to the whole garage UI.
+static func theme() -> Theme:
+	if _theme:
+		return _theme
+	var t := Theme.new()
+	t.default_font_size = 14
+	t.set_color("font_color", "Label", TEXT)
+	t.set_color("default_color", "RichTextLabel", TEXT)
+	t.set_stylebox("panel", "PanelContainer", box(PANEL, BORDER, 1, 6, 10))
+	t.set_stylebox("panel", "Panel", box(PANEL, BORDER, 1, 6, 10))
+	t.set_stylebox("normal", "Button", box(PANEL_LIGHT, BORDER, 1, 4, 8))
+	t.set_stylebox("hover", "Button", box(Color(0.17, 0.18, 0.22), ACCENT_DIM, 1, 4, 8))
+	t.set_stylebox("pressed", "Button", box(Color(0.24, 0.17, 0.09), ACCENT, 1, 4, 8))
+	t.set_stylebox("hover_pressed", "Button", box(Color(0.28, 0.2, 0.1), ACCENT, 1, 4, 8))
+	t.set_stylebox("disabled", "Button", box(Color(0.08, 0.085, 0.1), Color(0.16, 0.17, 0.2), 1, 4, 8))
+	t.set_stylebox("focus", "Button", StyleBoxEmpty.new())
+	t.set_color("font_color", "Button", TEXT)
+	t.set_color("font_pressed_color", "Button", ACCENT)
+	t.set_color("font_hover_pressed_color", "Button", ACCENT)
+	t.set_color("font_disabled_color", "Button", TEXT_FAINT)
+	t.set_stylebox("panel", "TabContainer", box(PANEL, BORDER, 1, 6, 10))
+	t.set_stylebox("tab_selected", "TabContainer", box(Color(0.16, 0.12, 0.08), ACCENT, 1, 4, 10))
+	t.set_stylebox("tab_unselected", "TabContainer", box(PANEL_LIGHT, BORDER, 1, 4, 10))
+	t.set_stylebox("tab_hovered", "TabContainer", box(Color(0.17, 0.18, 0.22), ACCENT_DIM, 1, 4, 10))
+	t.set_color("font_selected_color", "TabContainer", ACCENT)
+	t.set_color("font_unselected_color", "TabContainer", TEXT_DIM)
+	t.set_color("font_hovered_color", "TabContainer", TEXT)
+	t.set_stylebox("panel", "TooltipPanel", box(Color(0.06, 0.065, 0.08, 0.98), ACCENT_DIM, 1, 5, 10))
+	t.set_color("font_color", "TooltipLabel", TEXT)
+	t.set_font_size("font_size", "TooltipLabel", 13)
+	t.set_stylebox("panel", "ScrollContainer", StyleBoxEmpty.new())
+	t.set_constant("separation", "VBoxContainer", 6)
+	t.set_constant("separation", "HBoxContainer", 6)
+	var grab := box(Color(0.3, 0.32, 0.38), Color(0, 0, 0, 0), 0, 3, 0)
+	t.set_stylebox("grabber", "VScrollBar", grab)
+	t.set_stylebox("grabber_highlight", "VScrollBar", box(ACCENT_DIM, Color(0, 0, 0, 0), 0, 3, 0))
+	t.set_stylebox("grabber_pressed", "VScrollBar", box(ACCENT, Color(0, 0, 0, 0), 0, 3, 0))
+	t.set_stylebox("scroll", "VScrollBar", box(Color(0.05, 0.05, 0.06, 0.6), Color(0, 0, 0, 0), 0, 3, 0))
+	_theme = t
+	return t

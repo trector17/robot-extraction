@@ -16,12 +16,16 @@ const GROUP := "event_interactables"
 var player: PlayerRobot
 var progress: float = 0.0
 var target: Node = null
+## Set when the target changes while interact is still held (e.g. a door the
+## player was unlocking just opened): the hold must be released before it can
+## start on this event object, so a held E never rolls into a hack or pod.
+var _need_release := false
 
 
 func _ready() -> void:
 	player = get_parent() as PlayerRobot
 	if player:
-		player.damaged.connect(func(_s: String, _a: Robot) -> void: _reset())
+		player.damaged.connect(func(_s: String, _a: Robot) -> void: _reset_progress())
 
 
 func _physics_process(delta: float) -> void:
@@ -32,6 +36,9 @@ func _physics_process(delta: float) -> void:
 	if t != target:
 		_reset()
 		target = t
+		_need_release = Input.is_action_pressed("interact")
+	if _need_release and not Input.is_action_pressed("interact"):
+		_need_release = false
 	if t == null:
 		return
 	var p := String(t.call("ev_prompt", progress))
@@ -46,7 +53,7 @@ func _physics_process(delta: float) -> void:
 		_reset()
 		return
 	var need := float(t.call("ev_hold_time"))
-	var held := Input.is_action_pressed("interact") and player.input_active()
+	var held := Input.is_action_pressed("interact") and player.input_active() and not _need_release
 	if held:
 		progress += delta
 		if player.loot_interact:
@@ -92,6 +99,15 @@ func _loot_closer(t: Node) -> bool:
 			var d := Vector2(n3.global_position.x - pp.x, n3.global_position.z - pp.z).length()
 			if d < my_d - 0.3 and d < 3.5:
 				return true
+	# Locked-room doors and dig sites (LootInteract's duck-typed group) that are
+	# usable and closer win too, so a nearby raid terminal can't hijack E.
+	for n in player.get_tree().get_nodes_in_group("loot_interactables"):
+		var o := n as Node3D
+		if o == null or not o.has_method("interact_available") or not o.call("interact_available", player):
+			continue
+		var d := Vector2(o.global_position.x - pp.x, o.global_position.z - pp.z).length()
+		if d < my_d - 0.3 and d < float(o.call("interact_range")):
+			return true
 	# A wreck with parts left to strip (in the robot's strip range) that is
 	# closer wins too, so holding E strips it instead of resetting the strip.
 	for n in player.get_tree().get_nodes_in_group("wrecks"):
@@ -102,6 +118,14 @@ func _loot_closer(t: Node) -> bool:
 		if d < my_d - 0.3 and r.global_position.distance_to(pp) < PlayerRobot.STRIP_RANGE:
 			return true
 	return false
+
+
+## Damage breaks the hold but keeps the target, so the player can keep
+## holding E to start again without re-pressing.
+func _reset_progress() -> void:
+	if target and is_instance_valid(target) and progress > 0.0:
+		target.call("ev_progress", 0.0)
+	progress = 0.0
 
 
 func _reset() -> void:

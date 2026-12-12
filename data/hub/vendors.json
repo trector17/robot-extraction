@@ -48,7 +48,7 @@
     {"id": "crack_2", "text": "Crack 2 crates in the Salvage Bay", "stat": "crates_opened", "target": 2, "credits": 180, "fame": 2},
     {"id": "fence_10", "text": "Fence 10 valuables", "stat": "valuables_sold", "target": 10, "credits": 140, "fame": 1}
   ],
-  "_quartermaster_readme": "Quartermaster stall (scripts/hub/vendors/quartermaster.gd). kind: item (LootVault item), tool (crate tool), crate (locked crate into the vault, tier). daily = how many you can buy per day. Prices in Credits.",
+  "_quartermaster_readme": "Quartermaster stall (scripts/hub/vendors/quartermaster.gd). kind: item (LootVault item), tool (crate tool), crate (locked crate into the vault, tier), attachment (a mod), gadget (gadget = data/gadgets.json id, n = how many, into the gadget stash; kits are cheaper than the belt shop). daily = how many you can buy per day. Prices in Credits.",
   "quartermaster_stock": [
     {"id": "recall_tag",   "kind": "item",  "price": 300,  "daily": 3, "desc": "Keeps one more equipped part if your link is severed in a Red Yard."},
     {"id": "arc_cutter",   "kind": "tool",  "price": 400,  "daily": 2, "desc": "Opens crates up to tier 2. 3 charges."},
@@ -57,6 +57,9 @@
     {"id": "rust_key",     "kind": "item",  "price": 120,  "daily": 2, "desc": "Opens a Padlocked Storeroom out in the yard. One use."},
     {"id": "brass_key",    "kind": "item",  "price": 380,  "daily": 1, "desc": "Opens a Brass-Bolted Office. One use."},
     {"id": "spade_edge",   "kind": "attachment", "price": 450, "daily": 1, "desc": "A melee edge mod that lets your arm dig up buried treasure."},
+    {"id": "kit_field",    "kind": "gadget", "gadget": "patch_nanites", "n": 6, "price": 300, "daily": 1, "desc": "Field medic kit: six Patch Nanites, cheaper than buying them one by one."},
+    {"id": "kit_demo",     "kind": "gadget", "gadget": "clamp_mine",    "n": 4, "price": 380, "daily": 1, "desc": "Demolition kit: four Clamp Mines for holding a doorway."},
+    {"id": "kit_sentry",   "kind": "gadget", "gadget": "sentry_pod",    "n": 2, "price": 400, "daily": 1, "desc": "Two Sentry Pods, crated. Covers an extract while the lift spools."},
     {"id": "crate_1",      "kind": "crate", "tier": 1, "price": 220, "daily": 2, "desc": "A sealed Rust Crate, straight to your vault. No peeking."},
     {"id": "crate_2",      "kind": "crate", "tier": 2, "price": 480, "daily": 1, "desc": "A sealed Steel Crate, straight to your vault."}
   ]

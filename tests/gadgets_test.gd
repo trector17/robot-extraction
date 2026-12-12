@@ -91,11 +91,11 @@ func _test_data() -> void:
 		var t := GadgetDB.tier(String(id))
 		if String(i.get("name", "")) == "" or String(i.get("desc", "")) == "" or t < 0 or t > 5 \
 				or GadgetDB.stack(String(id)) < 1 or GadgetDB.cooldown(String(id)) <= 0.0 \
-				or GadgetDB.price(String(id)) <= 0 or GadgetDB.craft_cost(String(id)) <= 0 \
+				or (not GadgetDB.loot_only(String(id)) and (GadgetDB.price(String(id)) <= 0 or GadgetDB.craft_cost(String(id)) <= 0)) \
 				or not (GadgetDB.use_kind(String(id)) in ["self", "place", "throw"]):
 			ok = false
 			printerr("    bad gadget entry: ", id)
-	check(ok, "every gadget has name, desc, tier 0-5, stack, cooldown, price, craft cost and use kind")
+	check(ok, "every gadget has name, desc, tier 0-5, stack, cooldown, use kind, and a price and craft cost unless loot-only")
 	for id in ["patch_nanites", "murk_canister", "arc_snare", "shrapnel_puck", "clamp_mine", "sentry_pod", "lure_beacon", "cryo_flask"]:
 		check(GadgetDB.exists(id), "gadget %s exists (%s, %s)" % [id, GadgetDB.gadget_name(id), GadgetDB.tier_name(id)])
 	check(GadgetDB.belt_slots() == 4, "belt has 4 slots")
@@ -348,10 +348,23 @@ func _test_effects() -> void:
 	e.set_physics_process(false)  # stand still (PROCESS_MODE_DISABLED would remove its hitboxes)
 	var sentry: Node3D = GadgetEffects.place("sentry_pod", player, Vector3(0, 0, -2))
 	hp0 = _hp(e)
-	await _secs(3.0)
+	# Poll instead of a fixed wait so slow CI runners get time to acquire and fire.
+	var saw_enemy := false
+	var saw_player := false
+	var t_wait := 0.0
+	while t_wait < 12.0:
+		await _frames(1)
+		t_wait += get_physics_process_delta_time()
+		var tg: Variant = sentry.get("target")
+		if tg == e:
+			saw_enemy = true
+		elif tg == player:
+			saw_player = true
+		if t_wait > 3.0 and int(sentry.get("shots")) > 3 and int(sentry.get("hits")) > 0 and _hp(e) < hp0:
+			break
 	check(int(sentry.get("shots")) > 3 and int(sentry.get("hits")) > 0, "sentry fires at the hostile (%d shots, %d hits)" % [sentry.get("shots"), sentry.get("hits")])
 	check(_hp(e) < hp0, "sentry damages the hostile (%.0f -> %.0f)" % [hp0, _hp(e)])
-	check(sentry.get("target") == e, "sentry targets the enemy, not the player")
+	check(saw_enemy and not saw_player, "sentry targets the enemy, not the player")
 	sentry.set("age", 999.0)
 	await _secs(0.6)
 	check(not is_instance_valid(sentry), "sentry folds up when its time runs out")

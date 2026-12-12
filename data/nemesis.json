@@ -1,0 +1,85 @@
+{
+  "_readme": "Rival nemeses (scripts/nemesis/). Persistent AI rival pilots for the Red Yard. Callsigns are built from the syllable tables; every number here is tuning. See docs/nemesis.md.",
+  "roster_max": 10,
+  "max_stolen": 3,
+  "retire_after_defeats": 3,
+  "name": {
+    "styles": {"full": 0.7, "title": 0.3},
+    "first_a": ["Vex", "Kor", "Dagny", "Ossa", "Bram", "Tilde", "Rook", "Mirel", "Juno", "Cass", "Hollis", "Pell", "Ivo", "Sable", "Tamsin", "Garrick", "Nyx", "Odette", "Lark", "Fenn"],
+    "last_pre": ["Hal", "Grim", "Ash", "Brack", "Cold", "Dun", "Fen", "Gal", "Holt", "Kess", "Marr", "Pike", "Quill", "Rust", "Stav", "Thorn", "Vell", "Wex"],
+    "last_post": ["loran", "wick", "mere", "stad", "by", "ridge", "hollow", "ford", "ner", "ova", "aker", "well", "isle", "tow", "rick", "vane"],
+    "titles": ["Mother", "Old", "Saint", "Baron", "Auntie", "Deacon", "Captain", "Little", "Widow", "Doctor", "Brother", "Lady"],
+    "nouns": ["Gearbox", "Sprocket", "Piston", "Crowbar", "Solder", "Ratchet", "Flywheel", "Gasket", "Lugnut", "Bellows", "Torque", "Cinder", "Rivet", "Spanner", "Ballast", "Clinker"]
+  },
+  "palette": [[0.95, 0.3, 0.25], [1.0, 0.65, 0.15], [0.95, 0.85, 0.25], [0.45, 0.9, 0.35], [0.25, 0.85, 0.85], [0.35, 0.55, 1.0], [0.7, 0.4, 1.0], [1.0, 0.4, 0.75], [0.85, 0.85, 0.9]],
+  "emblems": ["skull", "fang", "crown", "eye", "bolt", "spade", "star", "hook"],
+  "traits": {
+    "ambusher": {
+      "name": "Ambusher", "personality": "hunter", "blurb": "camps extract lifts",
+      "stalk_range_mult": 0.45, "detect_mult": 1.15, "aim_mult": 0.85, "reveal_mult": 1.0,
+      "camp_extracts": true, "camp_seconds": 75, "extract_after_mult": 1.3, "revenge_bias": 0.0, "prefer_melee": false
+    },
+    "scavenger": {
+      "name": "Scavenger", "personality": "looter", "blurb": "loots and avoids fights",
+      "stalk_range_mult": 0.5, "detect_mult": 0.95, "aim_mult": 1.1, "reveal_mult": 0.6,
+      "camp_extracts": false, "camp_seconds": 0, "extract_after_mult": 0.8, "revenge_bias": -0.1, "prefer_melee": false
+    },
+    "hunter": {
+      "name": "Hunter", "personality": "hunter", "blurb": "tracks you through gate scans",
+      "stalk_range_mult": 1.4, "detect_mult": 1.1, "aim_mult": 0.9, "reveal_mult": 2.0,
+      "camp_extracts": false, "camp_seconds": 0, "extract_after_mult": 1.2, "revenge_bias": 0.25, "prefer_melee": false
+    },
+    "duelist": {
+      "name": "Duelist", "personality": "hunter", "blurb": "closes in for melee",
+      "stalk_range_mult": 1.1, "detect_mult": 1.0, "aim_mult": 1.0, "reveal_mult": 1.0,
+      "camp_extracts": false, "camp_seconds": 0, "extract_after_mult": 1.0, "revenge_bias": 0.1, "prefer_melee": true
+    }
+  },
+  "ranks": [
+    {"rank": 1, "title": "Scrapper",  "health_mult": 1.0,  "damage_mult": 1.0,  "aim_mult": 1.0,  "bounty": 150},
+    {"rank": 2, "title": "Raider",    "health_mult": 1.1,  "damage_mult": 1.08, "aim_mult": 0.92, "bounty": 275},
+    {"rank": 3, "title": "Marauder",  "health_mult": 1.22, "damage_mult": 1.16, "aim_mult": 0.84, "bounty": 450},
+    {"rank": 4, "title": "Warlord",   "health_mult": 1.35, "damage_mult": 1.25, "aim_mult": 0.76, "bounty": 700},
+    {"rank": 5, "title": "Yard Tyrant", "health_mult": 1.5, "damage_mult": 1.35, "aim_mult": 0.68, "bounty": 1000}
+  ],
+  "builds": {
+    "_comment": "Part pools per rank (index = rank - 1). Each slot picks from its pool by the pilot's seed. Duelists use melee_weapons for both arms.",
+    "chassis": [["light_frame"], ["light_frame", "brawler_hull"], ["brawler_hull"], ["brawler_hull", "siege_body"], ["siege_body"]],
+    "legs": [["scout_wheels"], ["scout_wheels", "walker_legs"], ["walker_legs", "heavy_treads"], ["walker_legs", "heavy_treads"], ["heavy_treads"]],
+    "weapons": [["scrap_rifle", "buzz_saw"], ["scrap_rifle", "ion_laser", "buzz_saw"], ["ion_laser", "scrap_rifle", "power_fist"], ["ion_laser", "slug_cannon", "power_fist"], ["slug_cannon", "ion_laser"]],
+    "melee_weapons": [["buzz_saw"], ["buzz_saw", "power_fist"], ["power_fist", "buzz_saw"], ["power_fist"], ["power_fist"]],
+    "core": [["battery_core"], ["battery_core", "reactor_core"], ["reactor_core"], ["reactor_core", "overclock_core"], ["overclock_core"]]
+  },
+  "spawn": {
+    "nemesis_base_chance": 0.45,
+    "chance_per_grudge": 0.2,
+    "max_chance": 0.95,
+    "reuse_chance": 0.55,
+    "early_arrival_seconds": 25
+  },
+  "revenge": {
+    "base_chance": 0.25,
+    "per_rank": 0.05
+  },
+  "taunts": {
+    "nemesis": [
+      "{name}: \"Still wearing my old part? No wait, that's mine now.\"",
+      "{name}: \"Back for your {part}? Come and take it.\"",
+      "{name}: \"I kept your {part} polished. For the memories.\"",
+      "{name}: \"Same yard, same pilot, same ending.\""
+    ],
+    "revenge": [
+      "{name}: \"You scrapped me last time. I remember.\"",
+      "{name}: \"I rebuilt. You didn't think I'd forget, did you?\"",
+      "{name}: \"Round two, pilot.\""
+    ],
+    "kill": [
+      "{name}: \"Nice {part}. I'll take good care of it.\"",
+      "{name}: \"Stay down. The Red Yard is mine.\""
+    ],
+    "defeat": [
+      "{name}: \"...this isn't over.\"",
+      "{name}: \"Take it. I'll be back for it.\""
+    ]
+  }
+}

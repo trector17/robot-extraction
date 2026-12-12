@@ -29,8 +29,10 @@ func setup(owner: Robot, id: String) -> void:
 
 func _ready() -> void:
 	add_to_group(GROUP)
-	# Cap the number of live mines per owner: the oldest one is disarmed.
-	var mine: Array = get_tree().get_nodes_in_group(GROUP).filter(func(m: Node) -> bool: return m != self and not m.get("exploded"))
+	# Cap the number of live mines per owner and per mine type (an Oblivion
+	# Mine has its own, smaller cap): the oldest one is disarmed.
+	var mine: Array = get_tree().get_nodes_in_group(GROUP).filter(func(m: Node) -> bool:
+		return m != self and not m.get("exploded") and String(m.get("gadget_id")) == gadget_id and m.get("owner_robot") == owner_robot)
 	var cap := int(GadgetDB.param(gadget_id, "max_active", 4))
 	while mine.size() >= cap:
 		(mine.pop_front() as Node).queue_free()

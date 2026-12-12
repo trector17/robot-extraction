@@ -56,6 +56,10 @@ var _visited: Array = []      # Vector3 spots already checked
 var _detour_pos: Vector3
 var _detour_timer: float = 0.0
 var _gone: bool = false
+var nemesis_id: String = ""      # nemesis: roster pilot id (scripts/nemesis/)
+var reveal_mult: float = 1.0     # nemesis: trait (Hunters track gate scans longer)
+var camp_extracts: bool = false  # nemesis: trait (Ambushers camp extract lifts)
+var camp_seconds: float = 60.0   # nemesis:
 
 
 func _ready() -> void:
@@ -234,6 +238,7 @@ func _think() -> void:
 		state = "goal"
 		_goal_think()
 
+	AbilityAI.think(self, 0.4)  # abilities: Phase Step away when fleeing, sometimes Overclock
 	if randf() < 0.25:
 		strafe_dir = -strafe_dir
 	if target and is_instance_valid(target) and not target.dead:
@@ -325,6 +330,8 @@ func _goal_think() -> void:
 			return
 	if goal_kind == "" and ambush_timer > 0.0:
 		_set_goal("ambush", ambush_pos, null)
+		return
+	if goal_kind == "" and camp_extracts and NemesisRun.camp_extract(self):  # nemesis: Ambusher trait
 		return
 	if goal_kind == "":
 		_pick_goal()
@@ -620,7 +627,7 @@ func _do_extract() -> void:
 # ------------------------------------------------------- director orders
 ## Gate scan / reveal: the pilot knows where the player is for a while.
 func reveal(seconds: float) -> void:
-	reveal_timer = maxf(reveal_timer, seconds)
+	reveal_timer = maxf(reveal_timer, seconds * reveal_mult)  # nemesis: reveal_mult from trait
 	revealed = true
 	think_timer = 0.0
 

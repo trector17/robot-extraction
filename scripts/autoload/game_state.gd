@@ -496,6 +496,7 @@ func _grant_late_starters() -> void:
 
 func new_game() -> void:
 	Progression.reset()  # progression: new pilot starts at level 1
+	NemesisRoster.new_game()  # nemesis: new pilot, no grudges, fresh rivals
 	inventory = []
 	equipped = {}
 	loadout = {}
@@ -552,6 +553,7 @@ func save_game() -> void:
 		"gadgets": GadgetStock.save_dict(),  # gadgets:
 		"progression": Progression.to_dict(),  # progression: pilot XP, perks, challenges
 		"deploy_map": deploy_map,
+		"nemesis": NemesisRoster.to_dict(),  # nemesis: rival pilot roster
 	}, "  "))
 
 
@@ -645,4 +647,5 @@ func load_game() -> void:
 	GadgetStock.load_from(data.get("gadgets"))  # gadgets: old saves get the starter belt
 	Progression.from_dict(data.get("progression", {}))  # progression: old saves load as level 1
 	deploy_map = String(data.get("deploy_map", ""))
+	NemesisRoster.from_dict(data.get("nemesis"))  # nemesis: old saves load an empty roster
 

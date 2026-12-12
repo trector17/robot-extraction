@@ -46,13 +46,15 @@ var banner_timer: float = 0.0
 var _roof_timer: float = 0.0
 var _hidden_roof: Node3D = null
 var _gate_scan_seconds: float = 30.0
+var crate_pings: int = 0          # Red Yard crate pings this run
+var spare_tags_used: int = 0      # spare Recall Tags spent on the last death
 
 
 func _ready() -> void:
 	add_to_group("yard")
 	rng.randomize()
-	var requested: Variant = GameState.get("deploy_map")
-	map_id = String(requested) if requested is String and String(requested) != "" else MapDB.default_map()
+	var requested: Variant = GameState.call("current_deploy_map") if GameState.has_method("current_deploy_map") else GameState.get("deploy_map")
+	map_id = String(requested) if requested is String and String(requested) != "" and not MapDB.get_map(String(requested)).is_empty() else MapDB.default_map()
 	junk_run = GameState.deploying_junk
 	hold_seconds = MapDB.extract_hold_seconds()
 	_gate_scan_seconds = float(MapDB.zone(map_id, "red").get("gate_scan_seconds", 30))
@@ -69,6 +71,10 @@ func _ready() -> void:
 	var keep_clear: Array = [{"pos": spawn, "radius": 18.0}]
 	for e in MapDB.extracts(map_id):
 		keep_clear.append({"pos": MapDB.v3(e["pos"]), "radius": MapDB.extract_radius() + 8.0})
+	for zid in cfg.get("zones", {}):  # fixed roster spots (bosses) get open ground
+		for entry in (cfg["zones"][zid] as Dictionary).get("roster", []):
+			if entry.get("at") is Array:
+				keep_clear.append({"pos": MapDB.v3(entry["at"]), "radius": 9.0})
 	world_info = WorldGen.build(self, map_id, rng, keep_clear)
 
 	_build_extracts()
@@ -117,6 +123,7 @@ func _process(delta: float) -> void:
 	if revealed_timer > 0.0:
 		revealed_timer -= delta
 	_update_zone()
+	_update_crate_ping(delta)
 	_update_extracts(delta)
 	_roof_timer -= delta
 	if _roof_timer <= 0.0:
@@ -232,7 +239,7 @@ func end_run(extracted: bool) -> void:
 	var zname := String(MapDB.zone(map_id, zone).get("name", zone))
 	var lost: Array = []
 	if not extracted and not junk_run:
-		lost = MapDB.equipped_losses(MapDB.death_rules(map_id, zone), player.loadout)
+		lost = _death_losses(zone)
 	if extracted:
 		hud.center_text = "EXTRACTED\n%d parts and %d Scrap banked" % [parts.size(), scrap]
 	else:
@@ -359,7 +366,10 @@ func _spawn_loot() -> void:
 			break
 		if bool(s.get("indoor", false)) and rng.randf() > 0.7:
 			continue
-		var node: Node3D = lc.call("create", String(s["kind"]), map_id, String(s["zone"]), rng.randi())
+		var kind := String(s["kind"])
+		if ResourceLoader.exists(LOOT_PATH):  # loot: map/zone container variants
+			kind = String(load(LOOT_PATH).call("variant_kind", kind, map_id, String(s["zone"]), rng))
+		var node: Node3D = lc.call("create", kind, map_id, String(s["zone"]), rng.randi())
 		if node == null:
 			continue
 		add_child(node)
@@ -369,11 +379,82 @@ func _spawn_loot() -> void:
 	if ResourceLoader.exists(LOCKED_CRATE_PATH):
 		var crate_script: Script = load(LOCKED_CRATE_PATH)
 		for c in world_info.get("crate_spots", []):
-			var tier := 2 if String(c.get("zone", "")) == "red" and rng.randf() < 0.35 else 1
+			var ccfg: Dictionary = MapDB.zone(map_id, String(c.get("zone", "outer"))).get("crate_tiers", {"1": 65, "2": 35} if String(c.get("zone", "")) == "red" else {"1": 100})
+			var tier := _pick_crate_tier(ccfg)
 			var crate: Node3D = crate_script.call("create", tier)
 			if crate:
 				add_child(crate)
 				crate.global_position = c["pos"]
+
+
+func _pick_crate_tier(weights: Dictionary) -> int:
+	var total := 0.0
+	for k in weights:
+		total += float(weights[k])
+	var r := rng.randf() * total
+	for k in weights:
+		r -= float(weights[k])
+		if r <= 0.0:
+			return clampi(int(k), 1, 4)
+	return 1
+
+
+# ----------------------------------------------------- Red Yard crate pings
+## A locked crate carried inside the Red Yard broadcasts a location ping
+## every crate_ping_seconds (data/maps.json, per zone): rivals and Red Yard
+## bots learn where the carrier is for crate_ping_reveal seconds.
+var _crate_ping_timer: float = -1.0
+
+
+func _update_crate_ping(delta: float) -> void:
+	var zcfg := MapDB.zone(map_id, player_zone)
+	var interval := float(zcfg.get("crate_ping_seconds", 0.0))
+	var carrying: Variant = player.get("carried_crate")
+	if interval <= 0.0 or carrying == null or not is_instance_valid(carrying):
+		_crate_ping_timer = -1.0
+		return
+	if _crate_ping_timer < 0.0:
+		_crate_ping_timer = minf(interval, 10.0)  # first ping comes quickly
+		log_msg("This crate broadcasts a locator ping every %ds in the %s. Move fast." % [int(interval), String(zcfg.get("name", "Red Yard"))])
+	_crate_ping_timer -= delta
+	if _crate_ping_timer <= 0.0:
+		_crate_ping_timer = interval
+		crate_ping()
+
+
+func crate_ping() -> void:
+	var reveal := float(MapDB.zone(map_id, player_zone).get("crate_ping_reveal", 6.0))
+	crate_pings += 1
+	revealed_timer = maxf(revealed_timer, reveal)
+	_banner("CRATE PING\nPosition revealed for %ds" % int(reveal), 2.0)
+	if director:
+		director.reveal_player(reveal)
+
+
+# --------------------------------------------------------- Recall Tag items
+const MAX_SPARE_RECALL_TAGS := 2
+
+
+## Equipped parts lost to the zone's death rule. Spare Recall Tags
+## (LootVault item "recall_tag") add up to MAX_SPARE_RECALL_TAGS extra
+## protected parts on top of the zone's free tags; only the spares that
+## actually saved a part are used up.
+func _death_losses(zone: String) -> Array:
+	var rules: Dictionary = MapDB.death_rules(map_id, zone).duplicate()
+	if not bool(rules.get("lose_equipped", false)):
+		return []
+	var lv := get_node_or_null("/root/LootVault")
+	var spare := mini(int(lv.call("item_count", "recall_tag")), MAX_SPARE_RECALL_TAGS) if lv else 0
+	var base := int(rules.get("recall_tags", 0))
+	rules["recall_tags"] = base + spare
+	var lost := MapDB.equipped_losses(rules, player.loadout)
+	var at_risk := MapDB.equipped_losses({"lose_equipped": true, "recall_tags": 0}, player.loadout).size()
+	var used := clampi(at_risk - lost.size() - base, 0, spare)
+	if used > 0 and lv:
+		lv.call("add_item", "recall_tag", -used)
+		spare_tags_used = used
+		log_msg("%d spare Recall Tag%s kept extra parts linked." % [used, "" if used == 1 else "s"])
+	return lost
 
 
 # ----------------------------------------------------------------- weather

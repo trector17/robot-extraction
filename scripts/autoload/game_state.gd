@@ -27,6 +27,7 @@ var extracts: int = 0
 var scrap_banked: int = 0       # lifetime Scrap banked from extracted runs (contracts)
 var last_report: String = ""
 var deploying_junk: bool = false  # set by the garage just before deploying
+var deploy_map: String = ""       # map picked in the mech bay ("" = default map); DeployWorld reads it
 
 
 func _ready() -> void:
@@ -64,6 +65,29 @@ func request_scene(scene_name: String) -> void:
 func deploy(junk: bool) -> void:
 	deploying_junk = junk
 	request_scene("yard")
+
+
+## Maps unlock after unlock_extracts successful extractions (data/maps.json).
+## Everything is open while the playtest bankroll is on.
+func map_unlocked(map_id: String) -> bool:
+	if MapDB.get_map(map_id).is_empty():
+		return false
+	if PlaytestMode.enabled() and PlaytestMode.real_game():
+		return true
+	return extracts >= int(MapDB.get_map(map_id).get("unlock_extracts", 0))
+
+
+## The map the next deployment goes to (falls back to the default map).
+func current_deploy_map() -> String:
+	return deploy_map if deploy_map != "" and map_unlocked(deploy_map) else MapDB.default_map()
+
+
+func set_deploy_map(map_id: String) -> bool:
+	if not map_unlocked(map_id):
+		return false
+	deploy_map = map_id
+	save_game()
+	return true
 
 
 func active_loadout() -> Dictionary:
@@ -462,6 +486,7 @@ func new_game() -> void:
 	runs = 0
 	extracts = 0
 	scrap_banked = 0
+	deploy_map = ""
 	last_report = "New pilot registered. Starter parts are in your stash."
 	save_game()
 
@@ -486,6 +511,7 @@ func save_game() -> void:
 		"extracts": extracts,
 		"scrap_banked": scrap_banked,
 		"last_report": last_report,
+		"deploy_map": deploy_map,
 	}, "  "))
 
 
@@ -580,4 +606,5 @@ func load_game() -> void:
 	extracts = int(data.get("extracts", 0))
 	scrap_banked = int(data.get("scrap_banked", 0))
 	last_report = String(data.get("last_report", ""))
+	deploy_map = String(data.get("deploy_map", ""))
 

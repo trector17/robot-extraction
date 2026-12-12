@@ -77,7 +77,7 @@ func _build_kitchen() -> void:
 	A.cyl(self, 0.24, 0.06, POT + Vector3(0, 0.03, 0), A.painted(Color(0.12, 0.12, 0.13), 0.5), Vector3.ZERO, 20)
 	var flame := A.glow(Color(0.35, 0.55, 1.0), 3.0)
 	A.mi(self, A.torus_mesh(0.12, 0.14), POT + Vector3(0, 0.065, 0), flame)
-	var pot_m := A.metal(Color(0.72, 0.72, 0.75), 0.25)
+	var pot_m := A.metal(Color(0.85, 0.85, 0.88), 0.3, 0.55)
 	A.cyl(self, 0.3, 0.42, POT + Vector3(0, 0.29, 0), pot_m, Vector3.ZERO, 28)
 	A.mi(self, A.torus_mesh(0.29, 0.315), POT + Vector3(0, 0.5, 0), pot_m)
 	for s: float in [-1.0, 1.0]:

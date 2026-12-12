@@ -4,6 +4,7 @@ extends "res://scripts/hub/vendors/counter_base.gd"
 ## the paper), progress is written on the note, finished notes glow, and
 ## clicking a glowing note tears it off and pays out.
 
+const A := preload("res://scripts/hub/vendors/vendor_art.gd")
 const BX := 34.0
 const NOTE_Z: Array[float] = [-1.3, 0.0, 1.3]
 const NOTE_Y := 2.0
@@ -16,23 +17,52 @@ var _t: float = 0.0
 
 
 func build() -> void:
-	Hub.solid_box(self, Vector3(0.2, 2.6, 4.0), Vector3(BX, 2.1, 0), Color(0.25, 0.18, 0.12))
-	HubFX.box(self, Vector3(0.02, 2.4, 3.8), Vector3(BX - 0.11, 2.1, 0), Color(0.55, 0.4, 0.25))   # cork
-	for s in [-2.05, 2.05]:
-		Hub.solid_box(self, Vector3(0.18, 3.4, 0.18), Vector3(BX, 1.7, s), Color(0.2, 0.2, 0.22))
-	HubFX.box(self, Vector3(0.05, 0.06, 4.0), Vector3(BX - 0.13, 3.43, 0), HubUI.CYAN, 2.0)
-	var title := label(self, "DAILY CONTRACTS", Vector3(BX - 0.14, 3.15, 0), HubUI.CYAN, 40, 0.01)
+	var frame_m := A.wood(Color(0.42, 0.26, 0.15), 0.6, 1.5)
+	Hub.solid_box(self, Vector3(0.2, 2.6, 4.0), Vector3(BX + 0.02, 2.1, 0), Color(0.18, 0.12, 0.08))
+	A.mi(self, A.box_mesh(Vector3(0.02, 2.4, 3.8)), Vector3(BX - 0.09, 2.1, 0), A.cork())
+	# Moulded frame: four bevelled rails with a darker inner lip.
+	for y: float in [0.85, 3.35]:
+		A.bbox(self, Vector3(0.1, 0.12, 4.04), Vector3(BX - 0.1, y, 0), frame_m, 0.025)
+		A.mi(self, A.box_mesh(Vector3(0.02, 0.03, 3.82)), Vector3(BX - 0.11, y + (0.06 if y < 2.0 else -0.06), 0), A.wood(Color(0.25, 0.15, 0.08), 0.5))
+	for z: float in [-1.96, 1.96]:
+		A.bbox(self, Vector3(0.1, 2.62, 0.12), Vector3(BX - 0.1, 2.1, z), frame_m, 0.025)
+	for s2: float in [-2.1, 2.1]:
+		Hub.solid_box(self, Vector3(0.16, 3.6, 0.16), Vector3(BX + 0.02, 1.8, s2), Color(0.2, 0.2, 0.22))
+		A.bbox(self, Vector3(0.3, 0.05, 0.3), Vector3(BX + 0.02, 0.05, s2), A.painted(Color(0.15, 0.15, 0.17), 0.5), 0.01)
+	# Header plank with the title and a little hooded lamp strip.
+	A.bbox(self, Vector3(0.08, 0.36, 3.2), Vector3(BX - 0.12, 3.62, 0), A.painted(Color(0.08, 0.1, 0.13), 0.4), 0.02)
+	var title := label(self, "DAILY CONTRACTS", Vector3(BX - 0.17, 3.62, 0), HubUI.CYAN, 40, 0.0075)
 	title.outline_size = 12
-	label(self, "Accept a job, do the work, come back and tear it off for your pay. New jobs every day.", Vector3(BX - 0.13, 0.98, 0), Color(0.9, 0.85, 0.7), 24, 0.004)
-	# Old drawing pins and paper scraps for texture.
+	A.bbox(self, Vector3(0.18, 0.04, 3.6), Vector3(BX - 0.2, 3.42, 0), A.metal(Color(0.3, 0.3, 0.32), 0.4), 0.01)
+	A.mi(self, A.box_mesh(Vector3(0.03, 0.015, 3.5)), Vector3(BX - 0.24, 3.395, 0), A.glow(Color(0.85, 0.95, 1.0), 2.0))
+	label(self, "Accept a job, do the work, come back and tear it off for your pay. New jobs every day.", Vector3(BX - 0.16, 1.02, 0), Color(0.12, 0.08, 0.05), 24, 0.004).outline_size = 0
+	A.bbox(self, Vector3(0.01, 0.14, 3.1), Vector3(BX - 0.105, 1.02, 0), A.paper(), 0.002)
+	# Old pins, torn corners and flyers for texture.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 31
-	for i in 7:
-		var p := Vector3(BX - 0.12, rng.randf_range(1.0, 3.0), rng.randf_range(-1.85, 1.85))
-		if absf(p.z - NOTE_Z[0]) > 0.7 and absf(p.z - NOTE_Z[1]) > 0.7 and absf(p.z - NOTE_Z[2]) > 0.7 or p.y < 1.15 or p.y > 2.85:
-			var scrap := HubFX.box(self, Vector3(0.005, rng.randf_range(0.08, 0.2), rng.randf_range(0.08, 0.2)), p, PAPER.darkened(0.25))
+	var paper_m := A.paper()
+	paper_m.albedo_color = Color(0.85, 0.82, 0.75)
+	for i in 14:
+		var p := Vector3(BX - 0.1, rng.randf_range(1.2, 3.1), rng.randf_range(-1.85, 1.85))
+		var clear := absf(p.z - NOTE_Z[0]) > 0.62 and absf(p.z - NOTE_Z[1]) > 0.62 and absf(p.z - NOTE_Z[2]) > 0.62
+		if clear or p.y < 1.25 or p.y > 2.8:
+			var scrap := A.mi(self, A.box_mesh(Vector3(0.004, rng.randf_range(0.06, 0.18), rng.randf_range(0.06, 0.16))), p, paper_m)
 			scrap.rotation.x = rng.randf_range(-0.6, 0.6)
+			_pin(self, p + Vector3(-0.01, rng.randf_range(0.0, 0.04), 0), [Color(0.85, 0.15, 0.1), Color(0.15, 0.4, 0.85), Color(0.95, 0.75, 0.15), Color(0.2, 0.7, 0.3)][i % 4])
 	rebuild()
+
+
+## A push pin: glossy plastic head on a steel needle, pushed into the cork.
+static func _pin(parent: Node3D, pos: Vector3, c: Color) -> Node3D:
+	var root := Node3D.new()
+	root.position = pos
+	parent.add_child(root)
+	var m := A.plain(c, 0.15)
+	m.clearcoat_enabled = true
+	A.cyl(root, 0.016, 0.02, Vector3(-0.022, 0, 0), m, Vector3(0, 0, PI / 2), 12)
+	A.cyl(root, 0.026, 0.008, Vector3(-0.034, 0, 0), m, Vector3(0, 0, PI / 2), 14)
+	A.cyl(root, 0.004, 0.02, Vector3(-0.006, 0, 0), A.chrome(), Vector3(0, 0, PI / 2), 6)
+	return root
 
 
 ## (Re)pins today's notes. Called on build and whenever the day changes.
@@ -55,29 +85,41 @@ func _make_note(cid: String, z: float, k: int) -> Dictionary:
 	var tilt := Node3D.new()      # the paper (tears off as one piece)
 	tilt.rotation.x = [0.04, -0.03, 0.05][k % 3]
 	root.add_child(tilt)
-	var paper := HubFX.box(tilt, Vector3(0.012, 1.45, 1.1), Vector3.ZERO, PAPER)
-	var m := paper.material_override as StandardMaterial3D
+	var m := A.paper()
+	var paper := A.mi(tilt, A.box_mesh(Vector3(0.008, 1.45, 1.1)), Vector3.ZERO, m)
+	# Folded/curled bottom corner and a strip of tape on some notes.
+	var curl := A.mi(tilt, A.box_mesh(Vector3(0.006, 0.12, 0.12)), Vector3(-0.012, -0.66, 0.49), m)
+	curl.rotation = Vector3(0.785, 0, 0)
+	curl.rotation.y = -0.5
+	if k % 2 == 1:
+		var tape := A.mi(tilt, A.box_mesh(Vector3(0.004, 0.06, 0.2)), Vector3(-0.008, -0.7, -0.45), A.glass(Color(0.95, 0.92, 0.75, 0.55)))
+		tape.rotation.x = 0.6
 	var text := label(tilt, "", Vector3(-0.012, 0.18, 0), Color(0.12, 0.1, 0.1), 34, 0.0028)
 	text.outline_size = 0
 	text.width = 340
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var status := label(tilt, "", Vector3(-0.012, -0.5, 0), Color(0.12, 0.1, 0.1), 30, 0.0028)
 	status.outline_size = 0
-	var bar := HubFX.box(tilt, Vector3(0.005, 0.07, 0.8), Vector3(-0.009, -0.36, 0), Color(0.25, 0.22, 0.2))
-	var fill := HubFX.box(tilt, Vector3(0.006, 0.07, 0.8), Vector3(-0.011, -0.36, 0), HubUI.GOOD, 1.2)
+	var bar := A.mi(tilt, A.box_mesh(Vector3(0.004, 0.07, 0.8)), Vector3(-0.007, -0.36, 0), A.plain(Color(0.25, 0.22, 0.2), 0.9))
+	var fill := HubFX.box(tilt, Vector3(0.005, 0.06, 0.8), Vector3(-0.0095, -0.36, 0), HubUI.GOOD, 1.2)
 	var stamp := Node3D.new()
 	stamp.position = Vector3(-0.016, -0.12, 0.1)
 	stamp.rotation.x = -0.35
 	tilt.add_child(stamp)
-	var frame := HubFX.box(stamp, Vector3(0.002, 0.2, 0.62), Vector3.ZERO, Color(0.8, 0.12, 0.1, 1.0))
-	frame.material_override = mat(Color(0.8, 0.12, 0.1))
-	HubFX.box(stamp, Vector3(0.002, 0.16, 0.58), Vector3(-0.001, 0, 0), PAPER)
-	var stamp_l := label(stamp, "ACCEPTED", Vector3(-0.003, 0, 0), Color(0.8, 0.12, 0.1), 48, 0.0025)
+	# Rubber-stamp ink: a double outline box around the word, slightly faded.
+	var ink := A.plain(Color(0.78, 0.1, 0.08, 0.85), 0.9)
+	ink.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	for d: float in [0.0, 0.018]:
+		for y: float in [-1.0, 1.0]:
+			A.mi(stamp, A.box_mesh(Vector3(0.002, 0.012, 0.62 - d * 2.0)), Vector3(0, y * (0.1 - d), 0), ink)
+		for sz: float in [-1.0, 1.0]:
+			A.mi(stamp, A.box_mesh(Vector3(0.002, 0.2 - d * 2.0, 0.012)), Vector3(0, 0, sz * (0.31 - d)), ink)
+	var stamp_l := label(stamp, "ACCEPTED", Vector3(-0.003, 0, 0), Color(0.78, 0.1, 0.08, 0.9), 48, 0.0025)
 	stamp_l.outline_size = 0
 	stamp.visible = false
-	var pin := RobotBuilder.add_sphere(root, 0.035, Vector3(-0.02, 0.66, 0), [Color(0.85, 0.15, 0.1), Color(0.15, 0.4, 0.85), Color(0.95, 0.75, 0.15)][k % 3])
+	var pin := _pin(root, Vector3(-0.01, 0.62, 0), [Color(0.85, 0.15, 0.1), Color(0.15, 0.4, 0.85), Color(0.95, 0.75, 0.15)][k % 3])
 	pin.name = "Pin"
-	var torn := HubFX.box(root, Vector3(0.008, 0.12, 0.3), Vector3(0, 0.62, 0.02), PAPER.darkened(0.1))
+	var torn := A.mi(root, A.box_mesh(Vector3(0.006, 0.1, 0.3)), Vector3(0, 0.6, 0.02), A.paper())
 	torn.rotation.x = 0.3
 	torn.visible = false
 	var paid := label(root, "PAID", Vector3(-0.02, 0.1, 0), Color(0.9, 0.9, 0.85, 0.85), 60, 0.004)

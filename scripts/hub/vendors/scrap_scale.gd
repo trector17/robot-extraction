@@ -5,6 +5,7 @@ extends "res://scripts/hub/vendors/counter_base.gd"
 ## then pull the lever to convert. Flip the sign to buy Scrap back instead.
 ## Click a pan to take everything off.
 
+const A := preload("res://scripts/hub/vendors/vendor_art.gd")
 const TOP_Y := 1.11
 const PIVOT := Vector3(32.38, TOP_Y + 0.62, -0.15)
 const ARM := 0.42
@@ -34,27 +35,53 @@ var _tilt: float = 0.0
 var _tilt_v: float = 0.0
 var _weights_on: Array[int] = []
 var _brass := Color(0.78, 0.62, 0.28)
+var _scrap_mats: Array[StandardMaterial3D] = [A.painted(Color(0.5, 0.33, 0.2), 0.7), A.metal(Color(0.55, 0.55, 0.58), 0.45), A.painted(Color(0.35, 0.3, 0.26), 0.6), A.metal(Color(0.7, 0.5, 0.3), 0.4), A.painted(Color(0.3, 0.4, 0.45), 0.5)]
 
 
 func build() -> void:
-	# Base and post.
-	HubFX.box(self, Vector3(0.36, 0.05, 0.5), Vector3(PIVOT.x, TOP_Y + 0.025, PIVOT.z), Color(0.2, 0.16, 0.1))
-	RobotBuilder.add_cylinder(self, 0.03, 0.6, Vector3(PIVOT.x, TOP_Y + 0.33, PIVOT.z), Vector3.ZERO, _brass)
-	RobotBuilder.add_sphere(self, 0.045, PIVOT, _brass.lightened(0.2))
+	var brass := A.brass()
+	var dark_brass := A.metal(Color(0.55, 0.4, 0.2), 0.35)
+	# Stepped wooden plinth, fluted brass column, pivot cap.
+	A.bbox(self, Vector3(0.4, 0.04, 0.56), Vector3(PIVOT.x, TOP_Y + 0.02, PIVOT.z), A.wood(Color(0.3, 0.16, 0.1), 0.85), 0.01)
+	A.bbox(self, Vector3(0.28, 0.04, 0.4), Vector3(PIVOT.x, TOP_Y + 0.06, PIVOT.z), A.wood(Color(0.3, 0.16, 0.1), 0.85), 0.01)
+	A.cyl(self, 0.06, 0.03, Vector3(PIVOT.x, TOP_Y + 0.095, PIVOT.z), brass, Vector3.ZERO, 20)
+	A.cyl(self, 0.03, 0.5, Vector3(PIVOT.x, TOP_Y + 0.35, PIVOT.z), brass, Vector3.ZERO, 16)
+	for k in 6:
+		var a := float(k) / 6.0 * TAU
+		A.cyl(self, 0.006, 0.46, Vector3(PIVOT.x + cos(a) * 0.03, TOP_Y + 0.35, PIVOT.z + sin(a) * 0.03), dark_brass, Vector3.ZERO, 6)
+	A.mi(self, A.torus_mesh(0.03, 0.045), Vector3(PIVOT.x, TOP_Y + 0.58, PIVOT.z), brass)
+	A.sphere(self, 0.045, PIVOT, brass)
+	A.sphere(self, 0.02, PIVOT + Vector3(0, 0.06, 0), brass)
 	_beam = Node3D.new()
 	_beam.position = PIVOT
 	add_child(_beam)
-	HubFX.box(_beam, Vector3(0.04, 0.04, ARM * 2 + 0.06), Vector3.ZERO, _brass)
-	var needle := HubFX.box(_beam, Vector3(0.012, 0.22, 0.012), Vector3(0, 0.12, 0), Color(0.9, 0.2, 0.15))
+	A.bbox(_beam, Vector3(0.035, 0.05, ARM * 2 + 0.02), Vector3.ZERO, brass, 0.01)
+	for side: float in [-1.0, 1.0]:
+		A.sphere(_beam, 0.028, Vector3(0, 0, side * (ARM + 0.02)), brass)
+		A.mi(_beam, A.torus_mesh(0.012, 0.02), Vector3(0, -0.03, side * ARM), dark_brass).rotation.x = PI / 2
+	var needle := A.mi(_beam, A.box_mesh(Vector3(0.008, 0.2, 0.012)), Vector3(-0.03, 0.12, 0), A.plain(Color(0.85, 0.15, 0.1), 0.3))
 	needle.name = "Needle"
-	HubFX.box(self, Vector3(0.01, 0.12, 0.2), PIVOT + Vector3(0.03, 0.28, 0), Color(0.9, 0.88, 0.8))
+	# Dial face behind the needle, toward the plaza.
+	var dial := MeshInstance3D.new()
+	var dq := QuadMesh.new()
+	dq.size = Vector2(0.3, 0.3)
+	dial.mesh = dq
+	dial.material_override = A.dial()
+	dial.position = PIVOT + Vector3(-0.02, 0.15, 0)
+	dial.rotation.y = -PI / 2
+	add_child(dial)
+	A.mi(self, A.torus_mesh(0.145, 0.16), PIVOT + Vector3(-0.015, 0.15, 0), brass).rotation.z = PI / 2
+	A.cyl(self, 0.15, 0.01, PIVOT + Vector3(-0.01, 0.15, 0), A.painted(Color(0.1, 0.1, 0.1), 0.5), Vector3(0, 0, PI / 2), 24)
+	var chain := A.metal(Color(0.6, 0.55, 0.45), 0.3)
 	for side in [-1, 1]:
 		var pan := Node3D.new()
 		add_child(pan)
-		RobotBuilder.add_cylinder(pan, 0.2, 0.03, Vector3.ZERO, Vector3.ZERO, _brass.darkened(0.1))
+		A.mi(pan, A.cyl_mesh(0.2, 0.15, 0.035, 28), Vector3(0, 0.0, 0), brass)
+		A.mi(pan, A.torus_mesh(0.19, 0.205), Vector3(0, 0.017, 0), brass)
 		for a in 3:
 			var ang := float(a) / 3.0 * TAU
-			RobotBuilder.add_strut(pan, Vector3(cos(ang) * 0.17, 0.0, sin(ang) * 0.17), Vector3(0, 0.36, 0), 0.006, Color(0.3, 0.3, 0.3))
+			A.rod(pan, Vector3(cos(ang) * 0.18, 0.015, sin(ang) * 0.18), Vector3(0, 0.36, 0), 0.003, chain)
+		A.sphere(pan, 0.015, Vector3(0, 0.36, 0), brass)
 		_pans.append(pan)
 		var pc := HubClickable.make(pan, Vector3(0.42, 0.2, 0.42), Vector3(0, 0.08, 0), "Take everything off the scale  [Backspace]", func(_b: int, _p: Vector3) -> void: clear_scale())
 		pan_clicks.append(pc)
@@ -64,48 +91,72 @@ func build() -> void:
 	_pans[1].add_child(_pan_weights)
 	_place_pans()
 
-	# Your pile on a tray.
-	HubFX.box(self, Vector3(0.6, 0.03, 0.7), PILE + Vector3(0, 0.0, 0), Color(0.25, 0.22, 0.2))
+	# Your pile on a galvanised tray with a stencilled tag.
+	A.bbox(self, Vector3(0.62, 0.025, 0.72), PILE, A.metal(Color(0.55, 0.56, 0.58), 0.45), 0.006)
+	for sd: float in [-1.0, 1.0]:
+		A.bbox(self, Vector3(0.62, 0.05, 0.015), PILE + Vector3(0, 0.03, sd * 0.355), A.metal(Color(0.6, 0.6, 0.62), 0.4), 0.004)
+		A.bbox(self, Vector3(0.015, 0.05, 0.72), PILE + Vector3(sd * 0.305, 0.03, 0), A.metal(Color(0.6, 0.6, 0.62), 0.4), 0.004)
 	_pile_root = Node3D.new()
 	_pile_root.position = PILE + Vector3(0, 0.015, 0)
 	add_child(_pile_root)
-	pile_label = label(self, "", PILE + Vector3(-0.33, 0.06, 0), HubUI.GOOD, 22)
+	pile_label = label(self, "", PILE + Vector3(-0.33, 0.08, 0), HubUI.GOOD, 22)
 
-	# Weights row along the front edge.
+	# Weights on a felt-lined wooden rack along the front edge.
+	A.bbox(self, Vector3(0.2, 0.02, 0.98), Vector3(WEIGHT_X, TOP_Y + 0.01, 0.86), A.wood(Color(0.32, 0.17, 0.1), 0.8), 0.006)
+	A.mi(self, A.box_mesh(Vector3(0.17, 0.004, 0.94)), Vector3(WEIGHT_X, TOP_Y + 0.021, 0.86), A.plain(Color(0.35, 0.05, 0.08), 1.0))
 	var sizes: Array[float] = [0.035, 0.05, 0.065, 0.08]
 	for i in AMOUNTS.size():
 		var amt := AMOUNTS[i]
-		var p := Vector3(WEIGHT_X, TOP_Y, WEIGHT_Z[i])
+		var p := Vector3(WEIGHT_X, TOP_Y + 0.023, WEIGHT_Z[i])
 		var r := sizes[i]
-		var body := RobotBuilder.add_cylinder(self, r, r * 1.6, p + Vector3(0, r * 0.8, 0), Vector3.ZERO, _brass)
-		RobotBuilder.add_cylinder(self, r * 0.35, r * 0.6, p + Vector3(0, r * 1.6 + r * 0.3, 0), Vector3.ZERO, _brass.darkened(0.2))
-		label(self, ("ALL" if amt < 0 else str(amt)), p + Vector3(-r - 0.005, r * 0.8, 0), Color(0.15, 0.08, 0.02), 26).outline_size = 0
-		var c := HubClickable.make(self, Vector3(0.2, 0.25, 0.2), p + Vector3(0, 0.1, 0), "", _on_weight.bind(amt))
+		var body := A.cyl(self, r, r * 1.5, p + Vector3(0, r * 0.75, 0), brass, Vector3.ZERO, 20)
+		A.mi(self, A.torus_mesh(r * 0.92, r * 1.02), p + Vector3(0, r * 1.5, 0), dark_brass)
+		A.cyl(self, r * 0.32, r * 0.5, p + Vector3(0, r * 1.75, 0), dark_brass, Vector3.ZERO, 12)
+		A.sphere(self, r * 0.42, p + Vector3(0, r * 2.05, 0), brass)
+		var wl := label(self, ("ALL" if amt < 0 else str(amt)), p + Vector3(-r - 0.003, r * 0.75, 0), Color(0.2, 0.1, 0.02), 26, 0.0018 + r * 0.01)
+		wl.outline_size = 0
+		var c := HubClickable.make(self, Vector3(0.2, 0.25, 0.22), p + Vector3(0, 0.1, 0), "", _on_weight.bind(amt))
 		c.highlight = body
 		weight_clicks.append(c)
-	label(self, "WEIGHTS", Vector3(WEIGHT_X - 0.1, TOP_Y + 0.02, 0.86), HubUI.DIM, 18).rotation.x = -PI / 2.4
+	var wlab := label(self, "WEIGHTS", Vector3(WEIGHT_X - 0.105, TOP_Y + 0.03, 0.86), Color(0.95, 0.85, 0.6), 18)
+	wlab.rotation = Vector3(-PI / 2, -PI / 2, 0)
 
-	# Lever.
-	HubFX.box(self, Vector3(0.2, 0.12, 0.16), LEVER + Vector3(0, 0.06, 0), Color(0.25, 0.25, 0.28))
+	# Lever in a riveted housing with a slot.
+	A.bbox(self, Vector3(0.2, 0.14, 0.18), LEVER + Vector3(0, 0.07, 0), A.painted(Color(0.22, 0.24, 0.26), 0.45), 0.015)
+	A.mi(self, A.box_mesh(Vector3(0.14, 0.004, 0.03)), LEVER + Vector3(0, 0.142, 0), A.plain(Color(0.02, 0.02, 0.02), 0.9))
+	var lr: Array[Vector3] = []
+	for sx: float in [-0.085, 0.085]:
+		for sz: float in [-0.075, 0.075]:
+			lr.append(LEVER + Vector3(sx, 0.141, sz))
+	A.rivets(self, lr, Vector3.UP, 0.008)
 	_lever_arm = Node3D.new()
-	_lever_arm.position = LEVER + Vector3(0, 0.1, 0)
+	_lever_arm.position = LEVER + Vector3(0, 0.12, 0)
 	add_child(_lever_arm)
-	HubFX.box(_lever_arm, Vector3(0.03, 0.42, 0.03), Vector3(0, 0.21, 0), Color(0.6, 0.6, 0.62))
-	var knob := RobotBuilder.add_sphere(_lever_arm, 0.05, Vector3(0, 0.44, 0), Color(0.85, 0.15, 0.1))
-	label(self, "PULL", LEVER + Vector3(-0.11, 0.08, 0), HubUI.ACCENT, 24)
+	A.cyl(_lever_arm, 0.014, 0.42, Vector3(0, 0.21, 0), A.chrome(), Vector3.ZERO, 10)
+	A.cyl(_lever_arm, 0.03, 0.04, Vector3(0, 0.0, 0), A.metal(Color(0.4, 0.4, 0.42), 0.3), Vector3(PI / 2, 0, 0), 14)
+	var knob_m := A.plain(Color(0.85, 0.12, 0.08), 0.2)
+	knob_m.clearcoat_enabled = true
+	var knob := A.sphere(_lever_arm, 0.05, Vector3(0, 0.44, 0), knob_m)
+	label(self, "PULL", LEVER + Vector3(-0.105, 0.075, 0), HubUI.ACCENT, 24)
 	lever_click = HubClickable.make(_lever_arm, Vector3(0.14, 0.5, 0.14), Vector3(0, 0.28, 0), "Pull the lever to trade  [Enter]", func(_b: int, _p: Vector3) -> void: pull_lever())
 	lever_click.highlight = knob
 
-	# Readout board and the flip sign that changes direction.
-	HubFX.box(self, Vector3(0.04, 0.42, 0.95), Vector3(32.78, TOP_Y + 1.05, -0.15), Color(0.03, 0.06, 0.04))
-	readout = label(self, "", Vector3(32.75, TOP_Y + 1.05, -0.15), HubUI.GOOD, 34)
+	# LED readout in a bezel, on posts, and the flip sign that changes direction.
+	A.bbox(self, Vector3(0.06, 0.48, 1.02), Vector3(32.8, TOP_Y + 1.05, -0.15), A.painted(Color(0.12, 0.12, 0.13), 0.4), 0.02)
+	A.mi(self, A.box_mesh(Vector3(0.01, 0.4, 0.94)), Vector3(32.765, TOP_Y + 1.05, -0.15), A.plain(Color(0.01, 0.04, 0.02), 0.1))
+	for z: float in [-0.55, 0.25]:
+		A.rod(self, Vector3(32.8, TOP_Y + 0.8, z), Vector3(32.8, TOP_Y, z), 0.012, A.metal(Color(0.4, 0.4, 0.42), 0.35))
+	readout = label(self, "", Vector3(32.755, TOP_Y + 1.05, -0.15), HubUI.GOOD, 34)
 	_mode_card = Node3D.new()
 	_mode_card.position = Vector3(32.62, TOP_Y + 0.42, -1.35)
 	add_child(_mode_card)
-	var card := HubFX.box(_mode_card, Vector3(0.03, 0.3, 0.62), Vector3.ZERO, Color(0.9, 0.88, 0.8))
-	mode_label = label(_mode_card, "", Vector3(-0.02, 0, 0), Color.BLACK, 26)
+	var card := A.bbox(_mode_card, Vector3(0.025, 0.3, 0.62), Vector3.ZERO, A.plain(Color(0.92, 0.9, 0.82), 0.7), 0.006)
+	A.mi(_mode_card, A.box_mesh(Vector3(0.027, 0.27, 0.59)), Vector3.ZERO, A.plain(Color(0.2, 0.45, 0.25), 0.7)).scale = Vector3(1, 1, 1)
+	A.mi(_mode_card, A.box_mesh(Vector3(0.029, 0.25, 0.57)), Vector3.ZERO, A.plain(Color(0.92, 0.9, 0.82), 0.7))
+	mode_label = label(_mode_card, "", Vector3(-0.016, 0, 0), Color(0.1, 0.1, 0.1), 26)
 	mode_label.outline_size = 0
-	HubFX.box(self, Vector3(0.03, 0.27, 0.03), Vector3(32.62, TOP_Y + 0.135, -1.35), Color(0.3, 0.3, 0.3))
+	A.rod(self, Vector3(32.62, TOP_Y, -1.35), Vector3(32.62, TOP_Y + 0.27, -1.35), 0.01, A.metal(Color(0.4, 0.4, 0.42), 0.35))
+	A.cyl(self, 0.05, 0.012, Vector3(32.62, TOP_Y + 0.006, -1.35), A.metal(Color(0.4, 0.4, 0.42), 0.35))
 	mode_click = HubClickable.make(_mode_card, Vector3(0.1, 0.34, 0.66), Vector3.ZERO, "Flip the sign: sell Scrap / buy Scrap  [Tab]", func(_b: int, _p: Vector3) -> void: flip_mode())
 	mode_click.highlight = card
 	refresh()
@@ -236,7 +287,7 @@ func _fill(root: Node3D, count: int, radius: float, seed_v: int) -> void:
 		var d := sqrt(rng.randf()) * radius
 		var h := (1.0 - d / radius) * minf(0.16, 0.02 + count * 0.003) + 0.02
 		var s := rng.randf_range(0.03, 0.06)
-		var b := HubFX.box(root, Vector3(s, s * 0.6, s * 1.3), Vector3(cos(a) * d, h, sin(a) * d), Color.from_hsv(0.07, rng.randf_range(0.2, 0.5), rng.randf_range(0.35, 0.7)))
+		var b := A.bbox(root, Vector3(s, s * 0.6, s * 1.3), Vector3(cos(a) * d, h, sin(a) * d), _scrap_mats[i % _scrap_mats.size()], 0.006)
 		b.rotation = Vector3(i * 0.7, i * 1.3, i * 0.4)
 
 
@@ -247,7 +298,7 @@ func _fill_weights() -> void:
 	for i in mini(_weights_on.size(), 8):
 		var amt := _weights_on[i]
 		var r := 0.03 if amt == 10 else (0.045 if amt == 50 else (0.06 if amt == 100 else 0.07))
-		RobotBuilder.add_cylinder(_pan_weights, r, 0.03, Vector3(0, y + 0.015, 0), Vector3.ZERO, _brass.lightened(0.05 * i))
+		A.cyl(_pan_weights, r, 0.03, Vector3(0, y + 0.015, 0), A.brass(), Vector3.ZERO, 16)
 		y += 0.03
 
 
@@ -255,7 +306,7 @@ func _hop_weight(amt: int) -> void:
 	var i := AMOUNTS.find(amt)
 	if i < 0:
 		return
-	var ghost := RobotBuilder.add_cylinder(self, 0.04, 0.05, Vector3(WEIGHT_X, TOP_Y + 0.1, WEIGHT_Z[i]), Vector3.ZERO, _brass)
+	var ghost := A.cyl(self, 0.04, 0.05, Vector3(WEIGHT_X, TOP_Y + 0.1, WEIGHT_Z[i]), A.brass(), Vector3.ZERO, 16)
 	var tw := hop(ghost, _pans[1].position + Vector3(0, 0.05, 0), 0.35, 0.3)
 	tw.tween_callback(ghost.queue_free)
 
@@ -295,7 +346,7 @@ func open() -> void:
 	on_scale = 0
 	_weights_on.clear()
 	refresh()
-	focus(Hub.view(Vector3(30.85, 1.95, -0.1), Vector3(32.45, 1.3, -0.1)), _hint())
+	focus(Hub.view(Vector3(30.25, 2.1, 0.05), Vector3(32.5, 1.42, 0.1)), _hint())
 	say("Scrap in, Credits out, %s. Pile it on the scale." % callsign(), 3.5)
 
 

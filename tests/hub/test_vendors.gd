@@ -226,6 +226,8 @@ static func run(t: Node, hub: Hub) -> void:
 	(m.interactables["broker"] as HubInteractable).trigger()
 	await t.frames(3)
 	t.check(hub.is_focused() and hub.focus_owner == br, "broker: E focuses the camera on the counter")
+	await t.frames(70)
+	t.check(absf(hub.focus_cam.global_position.z - m.stall_z(0)) < 1.0 and hub.focus_cam.global_position.x < m.COUNTER_X, "broker: camera settles in front of Gearhead's counter")
 	t.check(br.stock_nodes.size() == 6, "broker: today's six parts sit on the shelves")
 	var with_model := 0
 	for n in br.stock_nodes:

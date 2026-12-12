@@ -21,7 +21,12 @@ func init(p_v: Node3D, p_keeper: Dictionary) -> void:
 func say(text: String, seconds: float = 3.5) -> void:
 	if keeper.is_empty():
 		return
-	HubFX.say(keeper["root"] as Node3D, text, seconds, 2.2)
+	var l := HubFX.say(keeper["root"] as Node3D, text, seconds, 2.15)
+	if l:
+		# Smaller than the plaza bubbles: the counter camera is close.
+		l.pixel_size = 0.0026
+		l.font_size = 36
+		l.width = 620
 	keeper["last_line"] = text
 
 
@@ -39,7 +44,8 @@ func keeper_act(action: String, seconds: float) -> void:
 
 func focus(xform: Transform3D, hint: String) -> void:
 	active = true
-	hub.focus_view(self, xform, hint, _on_exit)
+	# Views are given in the counter's own space (stall centre at z = 0).
+	hub.focus_view(self, global_transform * xform, hint, _on_exit)
 
 
 func leave() -> void:

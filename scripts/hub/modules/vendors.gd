@@ -313,7 +313,7 @@ func _build_counter(zc: float, col: Color, bar: bool = false) -> void:
 	A.cyl(self, 0.018, len + 0.05, Vector3(COUNTER_X - 0.56, 1.0, zc), A.brass(), Vector3(PI / 2, 0, 0), 10)
 	for k in 5:
 		A.rod(self, Vector3(COUNTER_X - 0.5, 1.0, zc - len / 2 + k * len / 4.0), Vector3(COUNTER_X - 0.56, 1.0, zc - len / 2 + k * len / 4.0), 0.01, A.brass())
-	var strip := A.mi(self, A.box_mesh(Vector3(0.02, 0.025, len)), Vector3(COUNTER_X - 0.47, 1.02, zc), A.glow(col, 2.2))
+	var strip := A.mi(self, A.box_mesh(Vector3(0.015, 0.015, len)), Vector3(COUNTER_X - 0.44, 1.03, zc), A.glow(col, 1.0))
 	strip.name = "UnderGlow"
 	# Wear: a darker scuffed patch where elbows rest.
 	var scuff := StandardMaterial3D.new()

@@ -380,18 +380,26 @@ static func corrugated(tint: Color) -> StandardMaterial3D:
 ## Striped canvas: alternating stripes with a woven fibre pattern.
 static func canvas_tex(c1: Color, c2: Color, stripes: int = 8) -> Texture2D:
 	return _img_tex("canvas%s%s%d" % [c1.to_html(), c2.to_html(), stripes], func() -> Image:
-		var w := 256
-		var h := 128
+		var w := 1024
+		var h := 512
+		var sw := w / stripes
+		# Four row variants (weave parity x running stitch), blitted per row.
+		var rows: Array[Image] = []
+		for variant in 4:
+			var row := Image.create(w, 1, false, Image.FORMAT_RGB8)
+			for x in w:
+				var c := c1 if (x / sw) % 2 == 0 else c2
+				var weave := 0.9 + 0.1 * float((x + variant % 2) % 2)
+				var edge := x % sw
+				if edge < 3:
+					weave *= 0.78   # seam between stripes
+				elif edge < 6 and variant >= 2:
+					weave *= 0.86   # running stitch
+				row.set_pixel(x, 0, c * weave)
+			rows.append(row)
 		var img := Image.create(w, h, false, Image.FORMAT_RGB8)
 		for y in h:
-			for x in w:
-				var s := (x * stripes / w) % 2
-				var c := c1 if s == 0 else c2
-				var weave := 0.92 + 0.08 * float((x + (y / 2) % 2) % 2) + 0.06 * (_hash01(x, y, 4) - 0.5)
-				var edge := float(x % (w / stripes))
-				if edge < 1.0:
-					weave *= 0.8   # stitched seam between stripes
-				img.set_pixel(x, y, c * weave)
+			img.blit_rect(rows[(y / 2) % 2 + 2 * ((y / 4) % 2)], Rect2i(0, 0, w, 1), Vector2i(0, y))
 		return img)
 
 
@@ -401,9 +409,6 @@ static func awning(c1: Color, c2: Color, stripes: int = 8) -> StandardMaterial3D
 		m.albedo_texture = canvas_tex(c1, c2, stripes)
 		m.roughness = 0.95
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
-		m.normal_enabled = true
-		m.normal_texture = weave_normal()
-		m.normal_scale = 0.6
 		return m)
 
 
@@ -677,3 +682,92 @@ static func rivets(parent: Node3D, points: Array[Vector3], normal_axis: Vector3,
 	m.material_override = metal(Color(0.7, 0.68, 0.62), 0.3)
 	parent.add_child(m)
 	return m
+
+
+## Pegboard: painted hardboard with a grid of punched holes.
+static func pegboard() -> StandardMaterial3D:
+	return _std("peg", func() -> StandardMaterial3D:
+		var tex := _img_tex("pegtex", func() -> Image:
+			var s := 64
+			var img := Image.create(s, s, false, Image.FORMAT_RGB8)
+			for y in s:
+				for x in s:
+					var v := 0.9 + 0.05 * (_hash01(x, y, 3) - 0.5)
+					var dx := float(x % 16) - 7.5
+					var dy := float(y % 16) - 7.5
+					var d := sqrt(dx * dx + dy * dy)
+					if d < 2.2:
+						v = 0.12
+					elif d < 3.0:
+						v *= 0.8
+					img.set_pixel(x, y, Color(0.62 * v, 0.5 * v, 0.38 * v))
+			return img)
+		var m := StandardMaterial3D.new()
+		m.albedo_texture = tex
+		m.roughness = 0.85
+		m.uv1_triplanar = true
+		m.uv1_world_triplanar = true
+		m.uv1_scale = Vector3.ONE * 6.0
+		return m)
+
+
+## Green rubber trade mat with a printed grid and a border line.
+static func sell_mat() -> StandardMaterial3D:
+	return _std("sellmat", func() -> StandardMaterial3D:
+		var tex := _img_tex("selltex", func() -> Image:
+			var s := 128
+			var img := Image.create(s, s, false, Image.FORMAT_RGB8)
+			for y in s:
+				for x in s:
+					var c := Color(0.1, 0.24, 0.16) * (0.94 + 0.1 * _hash01(x, y, 8))
+					if x % 16 == 0 or y % 16 == 0:
+						c = c.lerp(Color(0.5, 0.75, 0.55), 0.35)
+					if x % 64 == 0 or y % 64 == 0:
+						c = c.lerp(Color(0.85, 0.95, 0.85), 0.5)
+					img.set_pixel(x, y, c)
+			return img)
+		var m := StandardMaterial3D.new()
+		m.albedo_texture = tex
+		m.roughness = 0.75
+		m.uv1_triplanar = true
+		m.uv1_world_triplanar = true
+		m.uv1_scale = Vector3.ONE * 2.5
+		return m)
+
+
+## Round gauge face: cream dial, black ticks every 10%, red zone at the end.
+static func dial() -> StandardMaterial3D:
+	return _std("dial", func() -> StandardMaterial3D:
+		var tex := _img_tex("dialtex", func() -> Image:
+			var s := 128
+			var img := Image.create(s, s, false, Image.FORMAT_RGBA8)
+			var c := Vector2(63.5, 63.5)
+			for y in s:
+				for x in s:
+					var d := Vector2(x, y) - c
+					var r := d.length()
+					if r > 63.0:
+						img.set_pixel(x, y, Color(0, 0, 0, 0))
+						continue
+					var col := Color(0.93, 0.9, 0.8)
+					if r > 58.0:
+						col = Color(0.15, 0.13, 0.1)
+					else:
+						var ang := atan2(d.x, -d.y)   # 0 at the top, clockwise
+						if absf(ang) < 2.2 and r > 44.0 and r < 54.0:
+							var step := fmod(absf(ang) + 0.0, 0.22)
+							if step < 0.03 or step > 0.19:
+								col = Color(0.1, 0.1, 0.1)
+							if r > 50.0 and ang > 1.5:
+								col = Color(0.75, 0.12, 0.1)
+							if r > 50.0 and ang < -1.5:
+								col = Color(0.15, 0.5, 0.2)
+						if r < 5.0:
+							col = Color(0.2, 0.2, 0.2)
+					img.set_pixel(x, y, col)
+			return img)
+		var m := StandardMaterial3D.new()
+		m.albedo_texture = tex
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		m.roughness = 0.3
+		return m)

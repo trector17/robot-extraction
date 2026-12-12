@@ -8,6 +8,7 @@ extends "res://scripts/hub/vendors/counter_base.gd"
 ## Enter) accepts. Junk and equipped parts wear a red tag saying why not.
 
 const PartModels := preload("res://scripts/hub/vendors/part_models.gd")
+const A := preload("res://scripts/hub/vendors/vendor_art.gd")
 
 const COUNTER_X := 32.3
 const TOP_Y := 1.11
@@ -59,78 +60,124 @@ func build() -> void:
 
 # ---------------------------------------------------------------- building
 func _build_shelves() -> void:
-	var wood := Color(0.32, 0.27, 0.22)
-	# Upright shelf unit behind the keeper (left two thirds) plus a junk shelf.
+	var wood := A.wood(Color(0.55, 0.4, 0.27), 0.35, 1.6)
+	var steel := A.metal(Color(0.45, 0.45, 0.48), 0.35)
+	# Upright shelf unit behind the keeper: pegboard back, plank shelves on
+	# steel brackets, a lamp strip under each shelf.
+	A.bbox(self, Vector3(0.04, 1.75, 2.4), Vector3(SHELF_X + 0.3, 1.45, -0.95), A.pegboard(), 0.01)
+	for z: float in [-2.12, 0.22]:
+		A.bbox(self, Vector3(0.62, 1.75, 0.06), Vector3(SHELF_X, 1.45, z), A.wood(Color(0.4, 0.28, 0.18), 0.35, 1.6), 0.015)
 	for lvl in SHELF_Y.size():
-		HubFX.box(self, Vector3(0.6, 0.05, 2.3), Vector3(SHELF_X, SHELF_Y[lvl] - 0.03, -0.95), wood)
-		HubFX.box(self, Vector3(0.02, 0.04, 2.3), Vector3(SHELF_X - 0.31, SHELF_Y[lvl] - 0.06, -0.95), HubUI.ACCENT, 1.2)
-	for z in [-2.1, 0.2]:
-		HubFX.box(self, Vector3(0.6, 1.6, 0.05), Vector3(SHELF_X, 1.4, z), wood.darkened(0.2))
-	HubFX.box(self, Vector3(0.04, 1.6, 2.35), Vector3(SHELF_X + 0.3, 1.4, -0.95), Color(0.15, 0.14, 0.14))
-	label(self, "TODAY'S SALVAGE", Vector3(SHELF_X - 0.33, 2.38, -0.95), HubUI.ACCENT, 44, 0.004)
-	# Clutter shelf on the right, behind the keeper.
-	HubFX.box(self, Vector3(0.6, 0.05, 1.6), Vector3(SHELF_X, 1.55, 1.25), wood)
+		var y := SHELF_Y[lvl]
+		A.bbox(self, Vector3(0.6, 0.045, 2.3), Vector3(SHELF_X, y - 0.025, -0.95), wood, 0.012)
+		A.mi(self, A.box_mesh(Vector3(0.012, 0.035, 2.3)), Vector3(SHELF_X - 0.305, y - 0.03, -0.95), A.metal(Color(0.75, 0.6, 0.3), 0.3))
+		A.mi(self, A.box_mesh(Vector3(0.02, 0.012, 2.2)), Vector3(SHELF_X - 0.2, y - 0.055, -0.95), A.glow(Color(1.0, 0.85, 0.6), 1.6))
+		for z: float in [-1.8, -0.95, -0.1]:
+			A.rod(self, Vector3(SHELF_X + 0.28, y - 0.25, z), Vector3(SHELF_X - 0.2, y - 0.05, z), 0.01, steel)
+	A.bbox(self, Vector3(0.62, 0.05, 2.4), Vector3(SHELF_X, 2.33, -0.95), A.wood(Color(0.4, 0.28, 0.18), 0.35, 1.6), 0.015)
+	A.bbox(self, Vector3(0.04, 0.2, 1.6), Vector3(SHELF_X - 0.33, 2.47, -0.95), A.painted(Color(0.1, 0.1, 0.12), 0.4), 0.01)
+	label(self, "TODAY'S SALVAGE", Vector3(SHELF_X - 0.36, 2.47, -0.95), HubUI.ACCENT, 40, 0.0032)
+	# Clutter shelf on the right, behind the keeper: tins, a gearbox, a coil.
+	A.bbox(self, Vector3(0.6, 0.05, 1.6), Vector3(SHELF_X, 1.55, 1.25), wood, 0.012)
+	for z: float in [0.6, 1.9]:
+		A.rod(self, Vector3(SHELF_X + 0.28, 1.3, z), Vector3(SHELF_X - 0.2, 1.52, z), 0.01, steel)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 77
-	for k in 5:
-		var b := HubFX.box(self, Vector3(0.18, rng.randf_range(0.1, 0.3), 0.2), Vector3(SHELF_X, 1.62, 0.6 + k * 0.3), Color.from_hsv(rng.randf(), 0.25, 0.45))
-		b.position.y += b.mesh.get_aabb().size.y / 2 - 0.05
-		b.rotation.y = rng.randf_range(-0.4, 0.4)
-	RobotBuilder.add_cylinder(self, 0.12, 0.35, Vector3(SHELF_X, 0.18, 1.6), Vector3.ZERO, Color(0.5, 0.48, 0.45))
+	for k in 4:
+		var h := rng.randf_range(0.12, 0.26)
+		var tin := A.cyl(self, 0.07, h, Vector3(SHELF_X, 1.575 + h / 2, 0.65 + k * 0.32), A.painted(Color.from_hsv(rng.randf(), 0.45, 0.6), 0.4), Vector3.ZERO, 14)
+		A.cyl(tin, 0.072, 0.015, Vector3(0, h / 2, 0), A.metal(Color(0.7, 0.7, 0.72), 0.3), Vector3.ZERO, 14)
+	A.mi(self, A.torus_mesh(0.05, 0.08), Vector3(SHELF_X, 1.6, 1.85), A.metal(Color(0.8, 0.45, 0.25), 0.35)).rotation.x = PI / 2
+	A.crate(self, Vector3(SHELF_X + 0.05, 0, 1.6), Vector3(0.45, 0.4, 0.45), Color(0.8, 0.62, 0.42), "BOLTS", 0.0)
+	# Warm work lamp over the shelves (shadowless).
+	var lamp := Hub.light(self, Vector3(33.6, 2.6, -0.8), Color(1.0, 0.82, 0.6), 1.4, 3.2)
+	lamp.shadow_enabled = false
 
 
 func _build_counter_props() -> void:
-	# Sell mat (left of the counter) with its sign and page arrows.
-	HubFX.box(self, Vector3(0.84, 0.012, 1.62), Vector3(32.26, TOP_Y + 0.006, -1.08), Color(0.12, 0.22, 0.16))
-	HubFX.box(self, Vector3(0.03, 0.26, 1.5), Vector3(32.72, TOP_Y + 0.13, -1.08), Color(0.08, 0.08, 0.09))
-	label(self, "SELL YOUR SPARES", Vector3(32.70, TOP_Y + 0.19, -1.08), HubUI.GOOD, 30)
-	page_label = label(self, "", Vector3(32.70, TOP_Y + 0.08, -1.08), HubUI.DIM, 24)
-	var pv := HubFX.box(self, Vector3(0.05, 0.12, 0.12), Vector3(32.70, TOP_Y + 0.13, -1.72), HubUI.GOOD, 1.0)
+	# Rubber sell mat with a printed grid, sign board and page arrows.
+	A.bbox(self, Vector3(0.84, 0.014, 1.62), Vector3(32.26, TOP_Y + 0.007, -1.08), A.sell_mat(), 0.004)
+	var sign_y := TOP_Y + 0.33
+	A.bbox(self, Vector3(0.035, 0.27, 1.52), Vector3(32.72, sign_y, -1.08), A.painted(Color(0.08, 0.08, 0.09), 0.4), 0.008)
+	for z: float in [-1.7, -0.46]:
+		A.rod(self, Vector3(32.73, TOP_Y, z), Vector3(32.73, sign_y - 0.13, z), 0.008, A.metal(Color(0.5, 0.5, 0.52), 0.35))
+	label(self, "SELL YOUR SPARES", Vector3(32.70, sign_y + 0.06, -1.08), HubUI.GOOD, 30)
+	page_label = label(self, "", Vector3(32.70, sign_y - 0.06, -1.08), HubUI.DIM, 22)
+	var pv := A.bbox(self, Vector3(0.05, 0.12, 0.12), Vector3(32.70, sign_y, -1.72), A.plain(HubUI.GOOD.darkened(0.3), 0.4), 0.015)
 	prev_click = HubClickable.make(self, Vector3(0.15, 0.22, 0.2), pv.position, "Previous page  [Left]", func(_b: int, _p: Vector3) -> void: page(-1))
 	prev_click.highlight = pv
-	label(self, "<", pv.position + Vector3(-0.03, 0, 0), Color.BLACK, 40)
-	var nx := HubFX.box(self, Vector3(0.05, 0.12, 0.12), Vector3(32.70, TOP_Y + 0.13, -0.44), HubUI.GOOD, 1.0)
+	label(self, "<", pv.position + Vector3(-0.03, 0, 0), Color(0.9, 1, 0.9), 40)
+	var nx := A.bbox(self, Vector3(0.05, 0.12, 0.12), Vector3(32.70, sign_y, -0.44), A.plain(HubUI.GOOD.darkened(0.3), 0.4), 0.015)
 	next_click = HubClickable.make(self, Vector3(0.15, 0.22, 0.2), nx.position, "Next page  [Right]", func(_b: int, _p: Vector3) -> void: page(1))
 	next_click.highlight = nx
-	label(self, ">", nx.position + Vector3(-0.03, 0, 0), Color.BLACK, 40)
+	label(self, ">", nx.position + Vector3(-0.03, 0, 0), Color(0.9, 1, 0.9), 40)
 
-	# Inspection tray where a picked part sits.
-	HubFX.box(self, Vector3(0.5, 0.015, 0.5), Vector3(TRAY.x, TOP_Y + 0.008, TRAY.z), Color(0.3, 0.3, 0.32))
+	# Brushed-steel inspection tray with a raised rim.
+	A.bbox(self, Vector3(0.5, 0.012, 0.5), Vector3(TRAY.x, TOP_Y + 0.006, TRAY.z), A.metal(Color(0.6, 0.6, 0.62), 0.3), 0.004)
+	for s: float in [-1.0, 1.0]:
+		A.bbox(self, Vector3(0.5, 0.025, 0.012), Vector3(TRAY.x, TOP_Y + 0.02, TRAY.z + s * 0.245), A.metal(Color(0.7, 0.7, 0.72), 0.25), 0.004)
+		A.bbox(self, Vector3(0.012, 0.025, 0.5), Vector3(TRAY.x + s * 0.245, TOP_Y + 0.02, TRAY.z), A.metal(Color(0.7, 0.7, 0.72), 0.25), 0.004)
 
-	# BUY bell.
-	RobotBuilder.add_cylinder(self, 0.09, 0.03, BELL + Vector3(0, 0.015, 0), Vector3.ZERO, Color(0.15, 0.12, 0.1))
-	_bell_dome = RobotBuilder.add_sphere(self, 0.07, BELL + Vector3(0, 0.05, 0), Color(0.95, 0.75, 0.25))
+	# BUY bell: brass dome on a lacquered base, chrome plunger.
+	A.cyl(self, 0.095, 0.025, BELL + Vector3(0, 0.0125, 0), A.wood(Color(0.25, 0.12, 0.08), 0.9), Vector3.ZERO, 24)
+	A.mi(self, A.torus_mesh(0.088, 0.097), BELL + Vector3(0, 0.025, 0), A.brass())
+	_bell_dome = A.sphere(self, 0.07, BELL + Vector3(0, 0.04, 0), A.brass())
 	_bell_dome.scale = Vector3(1, 0.75, 1)
-	RobotBuilder.add_sphere(self, 0.015, BELL + Vector3(0, 0.11, 0), Color(0.9, 0.9, 0.9))
-	label(self, "BUY", BELL + Vector3(-0.1, 0.03, 0), HubUI.ACCENT, 28)
+	A.cyl(self, 0.006, 0.03, BELL + Vector3(0, 0.1, 0), A.chrome(), Vector3.ZERO, 8)
+	A.sphere(self, 0.016, BELL + Vector3(0, 0.12, 0), A.chrome())
+	label(self, "BUY", BELL + Vector3(-0.11, 0.03, 0), HubUI.ACCENT, 28)
 	bell_click = HubClickable.make(self, Vector3(0.2, 0.2, 0.2), BELL + Vector3(0, 0.06, 0), "Ring to BUY the part on the counter  [Enter]", func(_b: int, _p: Vector3) -> void: confirm_buy())
 	bell_click.highlight = _bell_dome
 
-	# Cash register with a little readout and a pop-out drawer.
-	var reg := HubFX.box(self, Vector3(0.34, 0.2, 0.3), REGISTER + Vector3(0, 0.1, 0), Color(0.35, 0.18, 0.12))
-	HubFX.box(self, Vector3(0.2, 0.08, 0.26), REGISTER + Vector3(0.06, 0.24, 0), Color(0.3, 0.15, 0.1))
-	HubFX.box(self, Vector3(0.02, 0.07, 0.2), REGISTER + Vector3(-0.05, 0.26, 0), Color(0.05, 0.1, 0.06))
-	register_label = label(self, "", REGISTER + Vector3(-0.065, 0.26, 0), HubUI.GOOD, 22)
+	# Cash register: lacquered body, chrome key rows, angled readout, receipt
+	# roll and a pop-out drawer.
+	var body_m := A.painted(Color(0.42, 0.16, 0.1), 0.35)
+	var reg := A.bbox(self, Vector3(0.34, 0.16, 0.32), REGISTER + Vector3(0, 0.1, 0), body_m, 0.02)
+	var slope := A.bbox(self, Vector3(0.18, 0.05, 0.3), REGISTER + Vector3(-0.06, 0.19, 0), body_m, 0.012)
+	slope.rotation.z = 0.35
+	A.bbox(self, Vector3(0.12, 0.14, 0.28), REGISTER + Vector3(0.1, 0.25, 0), body_m, 0.015)
+	var screen := A.bbox(self, Vector3(0.02, 0.07, 0.22), REGISTER + Vector3(0.035, 0.29, 0), A.plain(Color(0.02, 0.06, 0.03), 0.15), 0.004)
+	screen.rotation.z = -0.25
+	register_label = label(self, "", REGISTER + Vector3(0.02, 0.29, 0), HubUI.GOOD, 22)
+	register_label.rotation.z = -0.25
+	var keys: Array[Vector3] = []
 	for i in 3:
-		for j in 3:
-			HubFX.box(self, Vector3(0.03, 0.015, 0.03), REGISTER + Vector3(-0.1 + i * 0.05, 0.205, -0.06 + j * 0.06), Color(0.85, 0.82, 0.75))
-	_drawer = HubFX.box(self, Vector3(0.3, 0.06, 0.26), REGISTER + Vector3(0, 0.035, 0), Color(0.25, 0.13, 0.09))
-	label(self, "SELL", REGISTER + Vector3(-0.175, 0.1, 0), HubUI.GOOD, 26)
-	register_click = HubClickable.make(self, Vector3(0.38, 0.34, 0.34), REGISTER + Vector3(0, 0.16, 0), "Cash register: accept the offer  [Enter]", func(_b: int, _p: Vector3) -> void: confirm_sell())
+		for j in 4:
+			keys.append(REGISTER + Vector3(-0.12 + i * 0.035, 0.205 + i * 0.012, -0.09 + j * 0.06))
+	var km := MultiMesh.new()
+	km.transform_format = MultiMesh.TRANSFORM_3D
+	km.mesh = A.cyl_mesh(0.012, 0.014, 0.016, 10)
+	km.instance_count = keys.size()
+	for i in keys.size():
+		km.set_instance_transform(i, Transform3D(Basis(Vector3(0, 0, 1), 0.35), keys[i]))
+	var kmi := MultiMeshInstance3D.new()
+	kmi.multimesh = km
+	kmi.material_override = A.plain(Color(0.92, 0.9, 0.85), 0.25)
+	add_child(kmi)
+	A.cyl(self, 0.03, 0.08, REGISTER + Vector3(0.12, 0.34, 0.08), A.plain(Color(0.95, 0.94, 0.9), 0.8), Vector3(PI / 2, 0, 0), 12)
+	A.mi(self, A.box_mesh(Vector3(0.002, 0.08, 0.07)), REGISTER + Vector3(0.09, 0.36, 0.08), A.plain(Color(0.95, 0.94, 0.9), 0.8)).rotation.z = -0.4
+	_drawer = A.bbox(self, Vector3(0.32, 0.05, 0.3), REGISTER + Vector3(0, 0.03, 0), A.painted(Color(0.3, 0.12, 0.08), 0.4), 0.01)
+	A.mi(_drawer, A.box_mesh(Vector3(0.015, 0.012, 0.08)), Vector3(-0.165, 0, 0), A.chrome())
+	label(self, "SELL", REGISTER + Vector3(-0.175, 0.11, 0), HubUI.GOOD, 26)
+	register_click = HubClickable.make(self, Vector3(0.38, 0.38, 0.34), REGISTER + Vector3(0, 0.17, 0), "Cash register: accept the offer  [Enter]", func(_b: int, _p: Vector3) -> void: confirm_sell())
 	register_click.highlight = reg
 
-	# YOUR STASH crate.
+	# YOUR STASH crate: slatted planks, corner battens, stencil.
 	_crate_root = Node3D.new()
 	_crate_root.position = CRATE
 	add_child(_crate_root)
-	var cc := Color(0.5, 0.36, 0.2)
-	HubFX.box(_crate_root, Vector3(0.4, 0.02, 0.4), Vector3(0, 0.01, 0), cc.darkened(0.3))
-	HubFX.box(_crate_root, Vector3(0.02, 0.24, 0.4), Vector3(-0.19, 0.12, 0), cc)
-	HubFX.box(_crate_root, Vector3(0.02, 0.24, 0.4), Vector3(0.19, 0.12, 0), cc)
-	HubFX.box(_crate_root, Vector3(0.4, 0.24, 0.02), Vector3(0, 0.12, -0.19), cc)
-	HubFX.box(_crate_root, Vector3(0.4, 0.24, 0.02), Vector3(0, 0.12, 0.19), cc)
-	label(_crate_root, "YOUR STASH", Vector3(-0.205, 0.16, 0), Color(1, 0.95, 0.8), 26)
-	crate_label = label(_crate_root, "", Vector3(-0.205, 0.07, 0), HubUI.DIM, 20)
+	var cm := A.crate_mat(Color(0.85, 0.66, 0.45))
+	var cd := A.crate_mat(Color(0.62, 0.46, 0.3))
+	A.mi(_crate_root, A.box_mesh(Vector3(0.4, 0.02, 0.4)), Vector3(0, 0.01, 0), cd)
+	for s: float in [-1.0, 1.0]:
+		A.mi(_crate_root, A.box_mesh(Vector3(0.02, 0.24, 0.4)), Vector3(s * 0.19, 0.12, 0), cm)
+		A.mi(_crate_root, A.box_mesh(Vector3(0.4, 0.24, 0.02)), Vector3(0, 0.12, s * 0.19), cm)
+		for t2: float in [-1.0, 1.0]:
+			A.mi(_crate_root, A.box_mesh(Vector3(0.03, 0.25, 0.03)), Vector3(s * 0.195, 0.125, t2 * 0.195), cd)
+	var st := label(_crate_root, "YOUR STASH", Vector3(-0.205, 0.16, 0), Color(0.15, 0.1, 0.06, 0.9), 30)
+	st.outline_size = 0
+	crate_label = label(_crate_root, "", Vector3(-0.205, 0.07, 0), Color(0.15, 0.1, 0.06, 0.9), 22)
+	crate_label.outline_size = 0
 	_refresh_crate()
 
 
@@ -147,11 +194,10 @@ func restock() -> void:
 		var id := String(e["id"])
 		var home := Vector3(SHELF_X - 0.05, SHELF_Y[k / 3], STOCK_Z[k % 3])
 		var n := {"id": id, "home": home, "model": null}
-		var tag_box := HubFX.box(_stock_root, Vector3(0.012, 0.12, 0.2), Vector3(SHELF_X - 0.33, SHELF_Y[k / 3] - 0.15, home.z), Color(0.95, 0.9, 0.75))
-		tag_box.rotation.x = 0.08
-		HubFX.box(_stock_root, Vector3(0.005, 0.08, 0.005), Vector3(SHELF_X - 0.33, SHELF_Y[k / 3] - 0.07, home.z), Color(0.3, 0.3, 0.3))
+		var tag_box := A.tag(_stock_root, Vector3(SHELF_X - 0.31, SHELF_Y[k / 3] - 0.04, home.z), Vector2(0.2, 0.12), Color(0.97, 0.93, 0.8), 0.05)
+		tag_box.rotation.x = [0.06, -0.05, 0.03][k % 3]
 		n["tag_box"] = tag_box
-		n["tag"] = label(_stock_root, "", tag_box.position + Vector3(-0.01, 0, 0), Color(0.1, 0.08, 0.05), 20)
+		n["tag"] = label(tag_box, "", Vector3(-0.006, -0.11, 0), Color(0.1, 0.08, 0.05), 22)
 		(n["tag"] as Label3D).outline_size = 0
 		var c := HubClickable.make(_stock_root, Vector3(0.5, 0.5, 0.62), home + Vector3(0, 0.2, 0), "", _on_stock_click.bind(k))
 		n["click"] = c
@@ -163,7 +209,7 @@ func restock() -> void:
 
 func _spawn_stock_model(k: int, drop: bool) -> void:
 	var n: Dictionary = stock_nodes[k]
-	var m := PartModels.build(_stock_root, String(n["id"]), 0.4)
+	var m := PartModels.build(_stock_root, String(n["id"]), 0.48)
 	m.position = n["home"]
 	m.rotation.y = 0.5
 	n["model"] = m
@@ -338,8 +384,12 @@ func refresh_mat() -> void:
 		var tag_txt := "%d CR" % VendorLogic.sell_price(id) if why == "" else PartModels.block_tag(why)
 		if why == "" and free > 1:
 			tag_txt += "  x%d" % free
-		var tag := label(_mat_root, tag_txt, home + Vector3(-0.2, 0.03, 0), tag_col, 20)
-		tag.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+		var card := A.bbox(_mat_root, Vector3(0.1, 0.006, 0.24), home + Vector3(-0.17, 0.004, 0), A.plain(Color(0.96, 0.93, 0.82) if why == "" else Color(0.75, 0.12, 0.1), 0.8), 0.002)
+		card.rotation.y = 0.1
+		var tag := label(_mat_root, tag_txt, home + Vector3(-0.17, 0.009, 0), Color(0.1, 0.25, 0.1) if why == "" else Color(1, 0.95, 0.9), 24, 0.0017)
+		tag.outline_size = 0
+		tag.rotation = Vector3(-PI / 2, -PI / 2 + 0.1, 0)
+		tag.rotation_order = EULER_ORDER_YXZ
 		var tip := "%s\n%s\nOwned %d, spare %d\n" % [PartDB.part_name(id).to_upper(), PartDB.describe(id), GameState.owned(id), free]
 		tip += ("Click to offer it for %d Credits" % VendorLogic.sell_price(id)) if why == "" else ("Can't sell: " + why + ("  (swap it out at the link rig first)" if why == "Equipped" else ""))
 		var c := HubClickable.make(_mat_root, Vector3(0.4, 0.32, 0.46), home + Vector3(0, 0.12, 0), tip, _on_sell_click.bind(id))
@@ -474,7 +524,7 @@ func open() -> void:
 	if stock != VendorLogic.daily_stock(date):
 		restock()
 	refresh_mat()
-	focus(Hub.view(Vector3(30.75, 1.95, 0.0), Vector3(33.6, 1.3, -0.15)), _hint())
+	focus(Hub.view(Vector3(30.45, 2.02, -0.05), Vector3(33.4, 1.3, -0.15)), _hint())
 	say(String(["Welcome to Gearhead's, %s. Shelf's buying, mat's selling.", "Back again, %s? Fresh salvage on the shelf.", "%s! Got spares? I've got Credits."][randi() % 3]) % callsign(), 4.0)
 
 

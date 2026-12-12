@@ -23,6 +23,7 @@ const SETTLE_HOLD := 1.4
 const SPIN_TIME := LAUNCH_DELAY + BALL_TIME + SETTLE_HOLD
 const PAYOUT_TIME := 7.0
 const LAST_CALL := 5.0
+const SAY_H := 1.9   # croupier speech bubble height (stays in the seat view)
 
 const DENOMS: Array[int] = [1, 5, 25, 100, 500]
 const CHIP_SCALE := 2.0
@@ -45,7 +46,7 @@ const R_DEFLECT := 0.47
 const R_POCKET := 0.375
 const R_NUMBERS := 0.455
 const Y_TRACK := 0.168
-const Y_POCKET := 0.137
+const Y_POCKET := 0.145
 const BALL_R := 0.016
 
 const GOLD := Color(0.95, 0.75, 0.3)
@@ -237,22 +238,21 @@ func _build_wheel() -> void:
 	_wheel_root = Node3D.new()
 	_wheel_root.position = WHEEL_POS
 	add_child(_wheel_root)
-	# Bowl: wooden outer wall, ball track and sloped inner apron.
-	RobotBuilder.add_cylinder(_wheel_root, 0.68, 0.18, Vector3(0, 0.07, 0), Vector3.ZERO, Color(0.36, 0.19, 0.07))
-	RobotBuilder.add_cylinder(_wheel_root, 0.7, 0.03, Vector3(0, 0.165, 0), Vector3.ZERO, GOLD.darkened(0.15))
-	var track := RobotBuilder.add_cylinder(_wheel_root, 0.62, 0.02, Vector3(0, 0.152, 0), Vector3.ZERO, Color(0.55, 0.4, 0.22))
-	(track.material_override as StandardMaterial3D).metallic = 0.1
-	RobotBuilder.add_cylinder(_wheel_root, 0.52, 0.02, Vector3(0, 0.142, 0), Vector3.ZERO, Color(0.18, 0.12, 0.08))
-	# Deflectors (diamonds) on the apron.
+	# Bowl: wooden base, flat ball track ring, raised outer wall and gold rim.
+	RobotBuilder.add_cylinder(_wheel_root, 0.7, 0.11, Vector3(0, 0.055, 0), Vector3.ZERO, Color(0.3, 0.16, 0.06))
+	_ring(_wheel_root, 0.49, 0.63, 0.152, 0.16, Color(0.6, 0.45, 0.25))
+	_ring(_wheel_root, 0.6, 0.74, 0.17, 0.62, Color(0.34, 0.18, 0.07))
+	_ring(_wheel_root, 0.69, 0.75, 0.205, 0.5, GOLD)
+	# Deflectors (diamonds) on the ball track.
 	for k in 8:
 		var a := k * TAU / 8.0 + 0.2
-		var dfl := RobotBuilder.add_box(_wheel_root, Vector3(0.025, 0.018, 0.05), Vector3(sin(a) * 0.5, 0.158, -cos(a) * 0.5), GOLD)
+		var dfl := RobotBuilder.add_box(_wheel_root, Vector3(0.022, 0.016, 0.045), Vector3(sin(a) * 0.53, 0.158, -cos(a) * 0.53), GOLD)
 		dfl.rotation.y = -a
 
 	_rotor = Node3D.new()
 	_rotor.position = Vector3.ZERO
 	_wheel_root.add_child(_rotor)
-	RobotBuilder.add_cylinder(_rotor, 0.5, 0.02, Vector3(0, 0.125, 0), Vector3.ZERO, Color(0.22, 0.12, 0.05))
+	RobotBuilder.add_cylinder(_rotor, 0.5, 0.02, Vector3(0, 0.115, 0), Vector3.ZERO, Color(0.22, 0.12, 0.05))
 	var step := TAU / 37.0
 	for i in 37:
 		var n: int = CasinoRoulette.WHEEL[i]
@@ -271,7 +271,7 @@ func _build_wheel() -> void:
 		l.rotation = Vector3(-PI / 2, -a, 0)
 		_rotor.add_child(l)
 		# Pocket floor
-		var pk := RobotBuilder.add_box(_rotor, Vector3(0.06, 0.004, 0.085), Vector3(sin(a) * R_POCKET, 0.123, -cos(a) * R_POCKET), col.darkened(0.15))
+		var pk := RobotBuilder.add_box(_rotor, Vector3(0.06, 0.004, 0.085), Vector3(sin(a) * R_POCKET, 0.127, -cos(a) * R_POCKET), col.darkened(0.15))
 		pk.rotation.y = -a
 		# Fret between pockets
 		var fa := a + step / 2
@@ -305,6 +305,22 @@ func _build_wheel() -> void:
 	_wheel_root.add_child(_ball)
 	_ball_rest_index = 0
 	_place_ball_in_pocket(_ball_rest_index)
+
+
+## A flat ring (flattened torus) around the wheel axis.
+func _ring(parent: Node3D, r_in: float, r_out: float, y: float, flat: float, color: Color) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = r_in
+	tm.outer_radius = r_out
+	tm.rings = 48
+	tm.ring_segments = 10
+	mi.mesh = tm
+	mi.material_override = RobotBuilder.make_mat(color)
+	mi.position = Vector3(0, y, 0)
+	mi.scale = Vector3(1, flat, 1)
+	parent.add_child(mi)
+	return mi
 
 
 func _build_rack_and_plaques() -> void:
@@ -353,19 +369,20 @@ func _build_displays() -> void:
 	screen.rotation.x = -0.35
 	var frame := RobotBuilder.add_box(self, Vector3(0.66, 0.3, 0.02), dp + Vector3(0, 0.3, -0.012), GOLD)
 	frame.rotation.x = -0.35
-	var face := dp + Vector3(0, 0.3, 0.02)
-	_display_title = HubFX.text(self, face + Vector3(0, 0.055, 0.02), "PLACE YOUR BETS", HubUI.GOOD, 44, 0.0016)
+	var face := dp + Vector3(0, 0.3, 0)
+	var tilt := Basis(Vector3.RIGHT, -0.35)
+	_display_title = HubFX.text(self, face + tilt * Vector3(0, 0.07, 0.02), "PLACE YOUR BETS", HubUI.GOOD, 44, 0.0016)
 	_display_title.rotation.x = -0.35
 	_display_title.outline_size = 0
-	_display_count = HubFX.text(self, face + Vector3(0, -0.04, -0.015), "20", Color(1, 0.9, 0.4), 90, 0.0016)
+	_display_count = HubFX.text(self, face + tilt * Vector3(0, -0.035, 0.02), "20", Color(1, 0.9, 0.4), 90, 0.0016)
 	_display_count.rotation.x = -0.35
 	_display_count.outline_size = 0
 
 	# Lit history board at the end of the table (recent numbers).
 	var hb := Vector3(2.75, 0, -1.45)
-	RobotBuilder.add_box(self, Vector3(0.1, 1.2, 0.1), hb + Vector3(0, 0.6, 0), Color(0.15, 0.15, 0.18))
+	RobotBuilder.add_box(self, Vector3(0.1, 0.9, 0.1), hb + Vector3(0, 0.45, 0), Color(0.15, 0.15, 0.18))
 	var board := Node3D.new()
-	board.position = hb + Vector3(0, 1.85, 0)
+	board.position = hb + Vector3(0, 1.5, 0)
 	board.rotation.y = -0.55
 	add_child(board)
 	RobotBuilder.add_box(board, Vector3(0.62, 1.34, 0.08), Vector3.ZERO, Color(0.04, 0.04, 0.06))
@@ -673,7 +690,7 @@ func _start_betting() -> void:
 	_win_glows.clear()
 	for c in cells.values():
 		(c as HubClickable).enabled = true
-	HubFX.say(croupier, "Place your bets!", 2.5)
+	HubFX.say(croupier, "Place your bets!", 2.5, SAY_H)
 	if _player_here():
 		hub.announce("Place your bets", 2.0, HubUI.GOOD)
 	# Plan NPC bets for this round.
@@ -700,7 +717,7 @@ func _step_betting(_dt: float) -> void:
 			_npc_place(int(p["npc"]), String(p["key"]), int(p["amount"]))
 	if not _last_call_done and phase_time >= BET_TIME - LAST_CALL:
 		_last_call_done = true
-		HubFX.say(croupier, "Last bets!", 1.8)
+		HubFX.say(croupier, "Last bets!", 1.8, SAY_H)
 		if _player_here():
 			hub.announce("Last bets...", 1.5, HubUI.ACCENT)
 	if phase_time >= BET_TIME:
@@ -734,7 +751,7 @@ func _start_spin() -> void:
 	result = forced_result if forced_result >= 0 else logic.spin()
 	forced_result = -1
 	_landed = false
-	HubFX.say(croupier, "No more bets.", 2.0)
+	HubFX.say(croupier, "No more bets.", 2.0, SAY_H)
 	if _player_here():
 		hub.announce("No more bets", 1.8, HubUI.BAD)
 	if _is_seated_now():
@@ -750,7 +767,7 @@ func _step_spin(_dt: float) -> void:
 		_landed = true
 		_ball_w = 0.0
 		_ball_rest_index = CasinoRoulette.pocket_index(result)
-		HubFX.say(croupier, "%d %s." % [result, CasinoRoulette.color_of(result)], 2.5)
+		HubFX.say(croupier, "%d %s." % [result, CasinoRoulette.color_of(result)], 2.5, SAY_H)
 	if phase_time >= SPIN_TIME:
 		_start_payout()
 
@@ -850,7 +867,15 @@ func _settle() -> void:
 			hub.toast("Roulette: %s - your bets lost." % head, 4.0)
 	# Marker + glow on the winning number and the winning outside cells.
 	var wkey := bet_key("straight", result)
-	_marker = HubFX.marker(self, Vector3(cell_info[wkey]["pos"]) + Vector3(0, 0.002, 0), Color(1, 0.92, 0.35), 0.035)
+	var top := 0.002
+	for f in _settle_fx:
+		var fn: Node3D = f["node"]
+		if bool(f["win"]) and is_instance_valid(fn) and fn.position.distance_to(Vector3(cell_info[wkey]["pos"])) < 0.12:
+			top = maxf(top, (fn.get_child_count() - 1) * HubChips.THICK * CHIP_SCALE + 0.004)
+	_marker = HubFX.marker(self, Vector3(cell_info[wkey]["pos"]) + Vector3(0, top, 0), Color(1, 0.92, 0.35), 0.045)
+	var tag := HubFX.text(_marker, Vector3(0, 0.2, 0), str(result), pocket_color(result).lightened(0.5), 96, 0.002)
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.outline_size = 10
 	for k in cell_info:
 		var info: Dictionary = cell_info[k]
 		if CasinoRoulette.wins(String(info["type"]), int(info["arg"]), result):
@@ -891,7 +916,7 @@ func _step_payout(_dt: float) -> void:
 				f["pay"] = pay
 				var who := "+%d" % int(f["payout"])
 				var col := PLAYER_RING if int(f["owner"]) < 0 else _npc_colors[int(f["owner"])]
-				HubFX.float_text(self, dest + Vector3(0, 0.12, 0), who, col, 44 if int(f["owner"]) < 0 else 30, 0.25, 2.2)
+				HubFX.float_text(self, dest + Vector3(0, 0.1, 0), who, col, 28 if int(f["owner"]) < 0 else 20, 0.22, 2.2)
 	if _fx_step == 2 and phase_time >= 4.8:
 		_fx_step = 3
 		for f in _settle_fx:
@@ -907,6 +932,8 @@ func _step_payout(_dt: float) -> void:
 				if f.has(nk) and is_instance_valid(f[nk]):
 					HubChips.slide(f[nk], dest, 0.6, true)
 		_settle_fx.clear()
+		if _marker and is_instance_valid(_marker):
+			_marker.create_tween().tween_property(_marker, "position:y", FELT_Y + 0.01, 0.6).set_delay(0.4)
 	if phase_time >= PAYOUT_TIME:
 		_start_betting()
 
@@ -1044,11 +1071,11 @@ func _refresh_history() -> void:
 
 # ================================================================ seating
 func seat_view() -> Transform3D:
-	return Hub.view(to_global(Vector3(0.6, 1.95, 1.85)), to_global(Vector3(0.6, FELT_Y, -0.2)))
+	return Hub.view(to_global(Vector3(0.6, 1.95, 1.9)), to_global(Vector3(0.6, FELT_Y, -0.42)))
 
 
 func wheel_view() -> Transform3D:
-	return Hub.view(to_global(WHEEL_POS + Vector3(0.35, 1.15, 0.75)), to_global(WHEEL_POS + Vector3(0, 0.08, 0)))
+	return Hub.view(to_global(WHEEL_POS + Vector3(0.3, 1.3, 0.95)), to_global(WHEEL_POS + Vector3(0, 0.05, 0.05)))
 
 
 const HINT := "Click felt: place chip   Right-click: remove   Wheel / 1-5: chip size   C: clear   R: rebet   Esc: leave"
@@ -1062,7 +1089,7 @@ func sit() -> void:
 	var view := wheel_view() if phase == Phase.SPINNING else seat_view()
 	hub.focus_view(self, view, HINT, _on_leave, 0.0 if debug_fast else 0.9)
 	if phase == Phase.BETTING:
-		HubFX.say(croupier, "Welcome! %d seconds to bet." % int(time_left()), 2.5)
+		HubFX.say(croupier, "Welcome! %d seconds to bet." % int(time_left()), 2.5, SAY_H)
 	_update_info()
 
 

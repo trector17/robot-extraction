@@ -23,6 +23,8 @@ static func target_slot(uid: String, selected_slot: String) -> String:
 		if selected_slot in ["weapon_l", "weapon_r"]:
 			return selected_slot
 		var where := GameState.equipped_slot(uid)
+		if where in ["weapon_l", "weapon_r"]:
+			return where  # already fitted: clicking it again must not move it
 		for arm in ["weapon_l", "weapon_r"]:
 			if String(GameState.equipped.get(arm, "")) == "" and where != arm:
 				return arm

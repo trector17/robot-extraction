@@ -21,10 +21,19 @@ static func _tier(inst: Dictionary) -> int:
 	return int(_part(inst).get("tier", 0))
 
 
+## AI chips have only mods (no scaled stats), so they don't wear, and
+## repair, fuse and refine would spend Scrap for nothing.
+static func is_upgradable(inst: Dictionary) -> bool:
+	var p := _part(inst)
+	return not p.is_empty() and String(p.get("slot", "")) != "chip" and not bool(p.get("junk", false))
+
+
 # ------------------------------------------------------------------ repair
 static func repair_cost(uid: String) -> int:
 	var inst := GameState.get_instance(uid)
 	if inst.is_empty():
+		return 0
+	if not is_upgradable(inst):
 		return 0
 	var missing := 1.0 - float(inst["condition"])
 	return int(ceil(missing * (10.0 + 15.0 * (_tier(inst) + int(inst["refine"])))))
@@ -34,7 +43,7 @@ static func repair(uid: String) -> String:
 	var inst := GameState.get_instance(uid)
 	if inst.is_empty():
 		return "Part not found."
-	if float(inst["condition"]) >= 0.999:
+	if float(inst["condition"]) >= 0.999 or not is_upgradable(inst):
 		return "Already in perfect condition."
 	var c := repair_cost(uid)
 	if GameState.scrap < c:
@@ -92,8 +101,11 @@ static func fuse_partners(uid: String) -> Array[String]:
 		var ou := String(other["uid"])
 		if ou != uid and int(other["stars"]) == int(inst["stars"]) and not GameState.is_equipped(ou):
 			out.append(ou)
+	# Use unrefined copies first so refine Scrap isn't burned, then the cheapest.
 	out.sort_custom(func(a: String, b: String) -> bool:
-		return breakdown_value(a) < breakdown_value(b))
+		var ra := int(GameState.get_instance(a)["refine"])
+		var rb := int(GameState.get_instance(b)["refine"])
+		return ra < rb if ra != rb else breakdown_value(a) < breakdown_value(b))
 	return out
 
 
@@ -108,8 +120,8 @@ static func fuse(uid: String) -> String:
 	var inst := GameState.get_instance(uid)
 	if inst.is_empty():
 		return "Part not found."
-	if bool(_part(inst).get("junk", false)):
-		return "Junk parts can't be fused."
+	if not is_upgradable(inst):
+		return "Junk parts and AI chips can't be fused."
 	if int(inst["stars"]) >= MAX_STARS:
 		return "Already at %d stars." % MAX_STARS
 	var partners := fuse_partners(uid)
@@ -124,6 +136,8 @@ static func fuse(uid: String) -> String:
 		# Keep the best affixes: if a partner has more, the result inherits them.
 		if (other.get("affixes", []) as Array).size() > (inst.get("affixes", []) as Array).size():
 			inst["affixes"] = (other["affixes"] as Array).duplicate(true)
+		# Keep the highest refine level among the fused copies.
+		inst["refine"] = maxi(int(inst["refine"]), int(other["refine"]))
 		GameState.remove_part(partners[i])
 	inst["stars"] = int(inst["stars"]) + 1
 	inst["condition"] = 1.0
@@ -139,7 +153,7 @@ static func refine_cost(uid: String) -> int:
 
 static func can_refine(uid: String) -> bool:
 	var inst := GameState.get_instance(uid)
-	if inst.is_empty() or bool(_part(inst).get("junk", false)):
+	if inst.is_empty() or not is_upgradable(inst):
 		return false
 	return int(inst["refine"]) < MAX_REFINE and _tier(inst) + int(inst["refine"]) < PartDB.TIER_NAMES.size() - 1
 

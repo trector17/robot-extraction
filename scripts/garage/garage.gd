@@ -387,8 +387,11 @@ func _on_card_clicked(uid: String) -> void:
 		equip_part(uid)
 
 
+## A double-click also fires `clicked` first, which already equips in build
+## mode, so only workshop mode equips here (one equip per double-click).
 func _on_card_double_clicked(uid: String) -> void:
-	equip_part(uid)
+	if mode == "workshop":
+		equip_part(uid)
 
 
 func _on_card_right_clicked(uid: String) -> void:

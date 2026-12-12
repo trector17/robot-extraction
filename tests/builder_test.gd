@@ -93,6 +93,18 @@ func _run() -> void:
 	check(GameState.owned("scrap_rifle") == rifles - 2 and int(GameState.get_instance(rifle_uid)["stars"]) == 1, "fusion keeps one rifle at 1 star")
 	check(GameState.equipped["weapon_l"] == rifle_uid, "fused part stays equipped")
 	check(Workshop.refine(rifle_uid) == "" and int(GameState.get_instance(rifle_uid)["refine"]) == 1, "refine raises a part one tier")
+	# Review fixes: chips aren't upgradable; fusion keeps the highest refine and spares refined copies.
+	var chip_uid := String(GameState.equipped["chip"])
+	check(not Workshop.can_refine(chip_uid) and Workshop.fuse(chip_uid) != "" and Workshop.repair_cost(chip_uid) == 0, "AI chips can't be refined, fused or repaired")
+	var saws: Array[String] = []
+	for i in 4:
+		saws.append(GameState.add_part("buzz_saw"))
+	GameState.get_instance(saws[1])["refine"] = 2
+	check(Workshop.fuse_partners(saws[0]).back() == saws[1], "fusion uses unrefined copies first")
+	for u in Workshop.fuse_partners(saws[0]):
+		if u != saws[1] and u != saws[2]:
+			GameState.remove_part(u)
+	check(Workshop.fuse(saws[0]) == "" and int(GameState.get_instance(saws[0])["refine"]) == 2, "fusion keeps the highest refine level")
 	var before := GameState.scrap
 	var val := Workshop.breakdown_value(loot_uid)
 	check(Workshop.breakdown(loot_uid) == "" and GameState.scrap == before + val and GameState.get_instance(loot_uid).is_empty(), "break down a part into Scrap")
@@ -116,7 +128,23 @@ func _run() -> void:
 		"loadout": {"chassis": "light_frame", "legs": "scout_wheels", "weapon_l": "scrap_rifle", "weapon_r": "scrap_rifle", "core": "battery_core"}, "scrap": 5}))
 	f.close()
 	GameState.load_game()
-	check(GameState.inventory.size() == 5 and GameState.loadout["weapon_r"] == "scrap_rifle" and GameState.equipped["weapon_l"] != GameState.equipped["weapon_r"], "version 1 save migrates to instances")
+	check(GameState.owned("coolant_logic") == 1 and GameState.loadout["chip"] == "coolant_logic", "v1 migration grants and fits the starter AI chip")
+	check(GameState.inventory.size() == 6 and GameState.loadout["weapon_r"] == "scrap_rifle" and GameState.equipped["weapon_l"] != GameState.equipped["weapon_r"], "version 1 save migrates to instances")
+
+	# A corrupt v2 save (wrong slot, one uid fitted twice) is repaired on load.
+	var frame_uid := String(GameState.equipped["chassis"])
+	var gun_uid := String(GameState.equipped["weapon_l"])
+	GameState.save_game()
+	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(GameState.save_path))
+	raw["equipped"]["core"] = frame_uid
+	raw["equipped"]["weapon_r"] = gun_uid
+	f = FileAccess.open(GameState.save_path, FileAccess.WRITE)
+	f.store_string(JSON.stringify(raw))
+	f.close()
+	GameState.load_game()
+	var cs := GameState.compute_stats(GameState.loadout)
+	check(GameState.loadout["core"] == "battery_core" and String(GameState.equipped["weapon_l"]) != String(GameState.equipped["weapon_r"]), "bad equipped data is re-validated on load")
+	check((cs["errors"] as Array).is_empty(), "repaired build can still deploy %s" % [cs["errors"]])
 
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(GameState.save_path))
 	print("== %d checks, %d failed ==" % [checks, failures])

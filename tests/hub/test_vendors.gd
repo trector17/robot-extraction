@@ -210,6 +210,43 @@ static func run(t: Node, hub: Hub) -> void:
 		if not r.has_point(Vector2(it.global_position.x, it.global_position.z)):
 			inside = false
 	t.check(inside, "interactables are inside the vendors zone")
+	# Six freestanding storefronts facing one street, with alleys between.
+	t.check(m.shop_roots.size() == 6, "six separate storefront buildings")
+	var fps: Array[Rect2] = []
+	var faces_street := true
+	for i in m.SHOPS.size():
+		fps.append(m.footprint(i))
+		var key := String(m.SHOPS[i]["key"])
+		var root: Node3D = m.shop_roots[key]
+		var inward: Vector3 = root.global_basis.x
+		var front: Vector3 = root.global_transform * Vector3(m.FRONT_X, 0, 0)
+		# The shop runs away from the street centre line.
+		if signf(inward.z) != signf(front.z - m.STREET_Z) or absf(front.z - m.STREET_Z) < m.STREET_HALF - 0.01:
+			faces_street = false
+	t.check(faces_street, "every storefront faces the street")
+	var min_gap := INF
+	for a in fps.size():
+		for b in range(a + 1, fps.size()):
+			var ra: Rect2 = fps[a]
+			var rb: Rect2 = fps[b]
+			var gx := maxf(rb.position.x - ra.end.x, ra.position.x - rb.end.x)
+			var gz := maxf(rb.position.y - ra.end.y, ra.position.y - rb.end.y)
+			min_gap = minf(min_gap, maxf(gx, gz))
+	t.check(min_gap >= 1.5, "buildings stand apart (smallest gap %.1f m)" % min_gap)
+	var street := Rect2(m.STREET_X0, m.STREET_Z - m.STREET_HALF, m.STREET_X1 - m.STREET_X0, m.STREET_HALF * 2)
+	var clear := true
+	for fp in fps:
+		if fp.intersects(street.grow(-0.01)):
+			clear = false
+	t.check(clear and street.position.x <= Hub.ZONES["plaza"].end.x + 2.0, "the street is clear of buildings and opens onto the plaza")
+	var fits := 0
+	for sg in m.signs:
+		var l: Label3D = sg["label"]
+		var sz := VendorArt.text_size(l)
+		var box: Vector2 = sg["box"]
+		if sz.x <= box.x + 0.001 and sz.y <= box.y + 0.001:
+			fits += 1
+	t.check(m.signs.size() >= 12 and fits == m.signs.size(), "sign text fits its board (%d / %d)" % [fits, m.signs.size()])
 	for key in ["tailor", "quartermaster"]:
 		(m.interactables[key] as HubInteractable).trigger()
 		await t.frames(2)
@@ -227,7 +264,10 @@ static func run(t: Node, hub: Hub) -> void:
 	await t.frames(3)
 	t.check(hub.is_focused() and hub.focus_owner == br, "broker: E focuses the camera on the counter")
 	await t.frames(70)
-	t.check(absf(hub.focus_cam.global_position.z - m.stall_z(0)) < 1.0 and hub.focus_cam.global_position.x < m.COUNTER_X, "broker: camera settles in front of Gearhead's counter")
+	var cam_local: Vector3 = br.to_local(hub.focus_cam.global_position)
+	t.check(absf(cam_local.z) < 1.0 and cam_local.x < m.COUNTER_X and cam_local.x > m.FRONT_X - 1.5, "broker: camera settles in front of Gearhead's counter")
+	var look: Vector3 = br.global_basis.inverse() * (-hub.focus_cam.global_basis.z)
+	t.check(look.x > 0.7, "broker: camera looks into the shop")
 	t.check(br.stock_nodes.size() == 6, "broker: today's six parts sit on the shelves")
 	var with_model := 0
 	for n in br.stock_nodes:
@@ -372,7 +412,7 @@ static func run(t: Node, hub: Hub) -> void:
 
 	# ---- keepers greet by callsign
 	m.keeper_by_key["exchange"]["near"] = false
-	hub.pilot.global_position = Vector3(m.USE_X - 0.5, 0.1, m.stall_z(1))
+	hub.pilot.global_position = m.use_point("exchange", 0.5) + Vector3(0, 0.1, 0)
 	m.check_greetings()
 	t.check(String(m.keeper_by_key["exchange"]["last_line"]).contains(String(HubState.profile["callsign"])), "keeper greets you by callsign")
 	hub.pilot.global_position = Vector3(0, 0.1, 0)

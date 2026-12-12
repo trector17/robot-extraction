@@ -14,6 +14,11 @@ const HOME_POS := Vector3(0, 0, 14.6)    # capsule centre inside the Base
 const KIOSK_POS := Vector3(-3.2, 0, 9.6)
 const R := 0.95                          # capsule radius
 const H := 3.0                           # glass height
+## Height of the overhead pipe run. Kept under the Base facade's news ticker
+## (bottom edge 6.17) and SCRAPLINE neon so the pipe never cuts across them.
+const PIPE_Y := 5.0
+const RISE_X := 9.0                      # east run climbs here, past the ticker's east end
+const ROOF_Y := 9.8                      # ... to run over the roofs above the signs
 const RIDE_TIME := 1.6
 
 var hub: Hub
@@ -134,7 +139,9 @@ func _build_capsule(side: String, pos: Vector3, face: float) -> void:
 		_mi(cap, _cyl(0.05, 0.05, H), Vector3(cos(a) * (R + 0.06), 0.16 + H / 2, sin(a) * (R + 0.06)), _metal)
 	# Cap and the pipe rising out of it.
 	_mi(cap, _cyl(R * 0.55, R + 0.12, 0.35), Vector3(0, H + 0.34, 0), _metal)
-	_mi(cap, _cyl(0.55, 0.55, 6.2 - H), Vector3(0, H + 0.5 + (6.2 - H) / 2, 0), _metal)
+	var rise := PIPE_Y - (H + 0.5)
+	_mi(cap, _cyl(0.55, 0.55, rise), Vector3(0, H + 0.5 + rise / 2, 0), _metal)
+	_mi(cap, SphereMesh.new(), Vector3(0, PIPE_Y, 0), _metal).scale = Vector3.ONE * 1.1   # elbow
 	# Sliding hatch: a curved glass panel that closes the opening (front = +z local).
 	var hatch := Node3D.new()
 	hatch.name = "Hatch"
@@ -164,20 +171,42 @@ func _build_capsule(side: String, pos: Vector3, face: float) -> void:
 
 ## The two capsule pipes join above the wall and run off over the roofs.
 func _build_overhead_pipe() -> void:
-	var y := 6.45
+	var y := PIPE_Y
 	_mi(self, _cyl(0.55, 0.55, HOME_POS.z - PLAZA_POS.z + 1.1), Vector3(0, y, (PLAZA_POS.z + HOME_POS.z) / 2), _metal, Vector3(PI / 2, 0, 0))
-	_mi(self, _cyl(0.5, 0.5, 30.0), Vector3(15.5, y, 12.0), _metal, Vector3(0, 0, PI / 2))
-	for x in [3.0, 8.0, 13.0, 18.0, 23.0, 28.0]:
-		_mi(self, _torus(0.5, 0.66), Vector3(x, y, 12.0), _dark, Vector3(0, 0, PI / 2))
-	# Glow strip along the pipe so it reads at night.
+	# East run toward the Pilot Bay: low along the facade (under the ticker),
+	# then up past the ticker's east end and over the roofs, so it never
+	# crosses the ticker, the SCRAPLINE neon or the Pilot Bay blade sign.
 	var g := StandardMaterial3D.new()
 	g.albedo_color = HubUI.CYAN
 	g.emission_enabled = true
 	g.emission = HubUI.CYAN
 	g.emission_energy_multiplier = 1.2
-	_mi(self, BoxMesh.new(), Vector3(15.5, y - 0.52, 12.0), g).scale = Vector3(30.0, 0.04, 0.08)
-	var sign := hub.add_sign("HOME PIPE", PLAZA_POS + Vector3(0, H + 1.6, 0.6), HubUI.ACCENT, 64, self)
+	var low_a := Vector3(0.5, y, 12.0)
+	var bend_lo := Vector3(RISE_X, y, 12.0)
+	var bend_hi := Vector3(RISE_X, ROOF_Y, 12.0)
+	var far := Vector3(30.5, ROOF_Y, 12.0)
+	for seg in [[low_a, bend_lo], [bend_lo, bend_hi], [bend_hi, far]]:
+		_pipe_run(seg[0], seg[1], 0.5, g)
+	for e in [bend_lo, bend_hi]:
+		_mi(self, SphereMesh.new(), e, _metal).scale = Vector3.ONE * 1.05
+	for x in [3.0, 6.5]:
+		_mi(self, _torus(0.5, 0.66), Vector3(x, y, 12.0), _dark, Vector3(0, 0, PI / 2))
+	for x in [13.0, 18.0, 23.0, 28.0]:
+		_mi(self, _torus(0.5, 0.66), Vector3(x, ROOF_Y, 12.0), _dark, Vector3(0, 0, PI / 2))
+	_mi(self, _torus(0.5, 0.66), Vector3(RISE_X, (y + ROOF_Y) / 2, 12.0), _dark)
+	# HOME PIPE placard hangs on the plaza side of the riser, so the pipe sits
+	# behind the board instead of cutting through the letters.
+	var sp := PLAZA_POS + Vector3(0, H + 1.35, -0.75)
+	var board := _mi(self, BoxMesh.new(), sp, _dark)
+	board.scale = Vector3(2.5, 0.62, 0.08)
+	var trim := _mi(self, BoxMesh.new(), sp + Vector3(0, 0.33, 0), g)
+	trim.scale = Vector3(2.5, 0.03, 0.09)
+	for bx in [-0.5, 0.5]:
+		_mi(self, BoxMesh.new(), sp + Vector3(bx, 0.0, 0.4), _metal).scale = Vector3(0.06, 0.08, 0.72)   # clamps to the riser
+	var sign := hub.add_sign("HOME PIPE", sp + Vector3(0, -0.02, -0.05), HubUI.ACCENT, 64, self)
 	sign.rotation.y = PI
+	sign.font_size = BayKit.fit_size("HOME PIPE", 2.3, 0.5, 64, 0.01)
+	sign.outline_size = 8
 
 
 func _build_kiosk() -> void:
@@ -385,3 +414,19 @@ func _process(delta: float) -> void:
 		var m := _glow[side] as StandardMaterial3D
 		if not riding:
 			m.emission_energy_multiplier = 1.4 + 0.4 * sin(_t * 2.5 + (0.0 if side == "home" else 1.5))
+
+
+## Straight pipe from a to b (axis-aligned runs) with a cyan glow strip underneath.
+func _pipe_run(a: Vector3, b: Vector3, r: float, glow: Material) -> void:
+	var d := b - a
+	var len := d.length()
+	if len < 0.01:
+		return
+	var m := _mi(self, _cyl(r, r, len), (a + b) / 2, _metal)
+	if absf(d.x) > 0.01:
+		m.rotation = Vector3(0, 0, PI / 2)
+	elif absf(d.z) > 0.01:
+		m.rotation = Vector3(PI / 2, 0, 0)
+	if absf(d.y) < 0.01:
+		var strip := _mi(self, BoxMesh.new(), (a + b) / 2 + Vector3(0, -r - 0.02, 0), glow)
+		strip.scale = Vector3(absf(d.x) + 0.08, 0.04, absf(d.z) + 0.08)

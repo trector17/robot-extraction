@@ -44,6 +44,7 @@ var build_hint: Label
 var deploy_button: Button
 var junk_button: Button
 var map_button: Button
+var map_card: PanelContainer
 var reset_button: Button
 var _reset_armed: bool = false
 var _last_scrap: int = -1
@@ -302,7 +303,14 @@ func _build_right() -> Control:
 	stash_panel.connect("card_double_clicked", _on_card_double_clicked)
 	stash_panel.connect("card_right_clicked", _on_card_right_clicked)
 	stash_panel.connect("filter_changed", _on_filter_changed)
-	p.add_child(stash_panel)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 8)
+	p.add_child(col)
+	stash_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col.add_child(stash_panel)
+	map_card = MapCard.new()   # selected deploy map under the stash
+	map_card.cycle_requested.connect(_on_cycle_map)
+	col.add_child(map_card)
 	return p
 
 
@@ -461,13 +469,14 @@ func _on_workshop_action(message: String, ok: bool) -> void:
 	refresh_all()
 
 
-## Next unlocked map in data/maps.json order.
-func _on_cycle_map() -> void:
+## Next (dir 1) or previous (dir -1) unlocked map in data/maps.json order.
+func _on_cycle_map(dir: int = 1) -> void:
 	var ids := MapDB.map_ids()
 	var cur := GameState.current_deploy_map()
 	var i := ids.find(cur)
+	var d := 1 if dir >= 0 else -1
 	for step in range(1, ids.size() + 1):
-		var nid := String(ids[(i + step) % ids.size()])
+		var nid := String(ids[posmod(i + step * d, ids.size())])
 		if GameState.map_unlocked(nid):
 			GameState.set_deploy_map(nid)
 			break
@@ -490,6 +499,8 @@ func _refresh_map_button() -> void:
 		lines.append("%s%s (%s)" % ["> " if id == mid else "  ", String(mm.get("name", id)), state])
 	map_button.tooltip_text = "Click to pick the deployment map.\n" + "\n".join(lines)
 	deploy_button.text = "LINK IN: Deploy to %s" % String(m.get("name", mid))
+	if map_card != null:
+		map_card.call("show_map", mid)
 
 
 func _on_deploy() -> void:

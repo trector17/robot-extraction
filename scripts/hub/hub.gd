@@ -403,6 +403,8 @@ func _build_ground() -> void:
 	# Street lamps around the plaza.
 	for x in [-16, 16]:
 		for z in [-20, -8, 4]:
+			if x == 16 and z == -20:
+				continue   # would stand in front of the Vendor Row shop adverts; the gateway has its own lights
 			RobotBuilder.add_cylinder(self, 0.08, 4.5, Vector3(x, 2.25, z), Vector3.ZERO, Color(0.2, 0.2, 0.22))
 			RobotBuilder.add_box(self, Vector3(0.5, 0.15, 0.5), Vector3(x, 4.5, z), Color(1.0, 0.85, 0.6), true)
 			light(self, Vector3(x, 4.2, z), Color(1.0, 0.8, 0.55), 1.6, 12)

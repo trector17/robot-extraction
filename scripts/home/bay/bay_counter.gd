@@ -11,6 +11,7 @@ extends Node3D
 ## any time is safe.
 
 const SHELF_Z := 1.85
+const WALL_Z := 2.4    # counter-local depth of the bay's north wall face
 const PAD := Vector3(0, 1.08, 0.12)
 const T_CARRY := 0.7
 const T_REVEAL := 1.6
@@ -103,16 +104,20 @@ func _build() -> void:
 	vault_label = BayKit.label(shelf_root, Vector3(0, 2.72, -0.25), "YOUR VAULT CRATES", Color(1.0, 0.85, 0.5), 32, 0.005, PI)
 	# Fee board on the wall (right) and a tool rack (left).
 	var fb := Node3D.new()
-	fb.position = Vector3(-3.0, 0, 1.75)
+	# Both hang flat on the north wall (counter-local z 2.4 is the wall face).
+	fb.position = Vector3(-3.6, 0, WALL_Z - 0.05)   # clear of the shelf end and the wall I-beam
 	add_child(fb)
-	BayKit.bb(fb, Vector3(1.3, 1.5, 0.08), Vector3(0, 2.1, 0), BayKit.steel(Color(0.08, 0.08, 0.09), 0.35), Vector3.ZERO, 0.02)
-	BayKit.bx(fb, Vector3(1.34, 0.04, 0.09), Vector3(0, 2.85, 0), BayKit.glow(HubUI.ACCENT, 2.0))
-	fee_board = BayKit.label(fb, Vector3(0, 2.1, -0.05), fee_text(), Color(0.95, 0.95, 0.9), 26, 0.0036, PI)
-	BayKit.rod(fb, Vector3(0, 0, 0.1), Vector3(0, 1.4, 0.1), 0.03, trim)
+	BayKit.bb(fb, Vector3(1.8, 1.5, 0.08), Vector3(0, 2.1, 0), BayKit.steel(Color(0.08, 0.08, 0.09), 0.35), Vector3.ZERO, 0.02)
+	BayKit.bx(fb, Vector3(1.84, 0.04, 0.09), Vector3(0, 2.85, 0), BayKit.glow(HubUI.ACCENT, 2.0))
+	fee_board = BayKit.fit_label(fb, Vector3(0, 2.08, -0.05), fee_text(), Color(0.95, 0.95, 0.9), 1.62, 1.3, 30, 0.0036, PI)
+	for bx in [-0.7, 0.7]:
+		BayKit.bx(fb, Vector3(0.08, 0.05, 0.06), Vector3(bx, 2.88, 0.02), trim)   # wall cleats
 	var rack := Node3D.new()
-	rack.position = Vector3(3.2, 0, 1.6)
+	rack.position = Vector3(3.2, 0, WALL_Z - 0.08)
 	add_child(rack)
 	BayKit.bb(rack, Vector3(1.2, 1.4, 0.06), Vector3(0, 1.8, 0), BayKit.painted(Color(0.12, 0.14, 0.18)), Vector3.ZERO, 0.02)
+	for by in [1.2, 2.4]:
+		BayKit.bx(rack, Vector3(1.3, 0.05, 0.05), Vector3(0, by, 0.01), trim)   # wall rails
 	var dots: Array = []
 	for yy in 7:
 		for xx in 6:

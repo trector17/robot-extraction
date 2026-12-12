@@ -176,6 +176,26 @@ static func label(parent: Node3D, pos: Vector3, text: String, color: Color, size
 	return l
 
 
+## Label that shrinks its font until the text fits inside max_w x max_h metres.
+static func fit_label(parent: Node3D, pos: Vector3, text: String, color: Color, max_w: float, max_h: float, size: int = 48, pixel: float = 0.004, rot_y: float = 0.0, outline: int = 8) -> Label3D:
+	var l := label(parent, pos, text, color, size, pixel, rot_y, outline)
+	l.font_size = fit_size(text, max_w, max_h, size, pixel)
+	l.outline_size = mini(outline, maxi(2, l.font_size / 6))
+	return l
+
+
+## Largest font size <= size whose rendered text fits max_w x max_h metres.
+static func fit_size(text: String, max_w: float, max_h: float, size: int = 48, pixel: float = 0.004) -> int:
+	var font: Font = ThemeDB.fallback_font
+	var s := size
+	while s > 8:
+		var dim := font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, -1, s)
+		if dim.x * pixel <= max_w and dim.y * pixel <= max_h:
+			break
+		s -= 2
+	return s
+
+
 ## Painted stencil lettering (no outline, slightly worn look).
 static func stencil(parent: Node3D, pos: Vector3, text: String, color: Color, size: int = 64, pixel: float = 0.006, rot: Vector3 = Vector3.ZERO) -> Label3D:
 	var l := Label3D.new()

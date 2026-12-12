@@ -212,7 +212,23 @@ static func give_drops(p: PlayerRobot, drops: Array, origin: Node3D) -> Array:
 
 ## A plain instance for a part with no rolled stats (stripped, starter).
 static func plain_instance(part_id: String) -> Dictionary:
-	return {"uid": Loot.new_uid(), "id": part_id, "condition": 1.0, "stars": 0, "refine": 0, "affixes": []}
+	return {"uid": Loot.new_uid(), "id": part_id, "condition": 1.0, "stars": 0, "refine": 0, "affixes": [], "plain": true}
+
+
+## The cargo list to hand to GameState.finish_run. Looted instances keep
+## their affixes and condition when the stash takes instances (Builder's
+## GameState.add_part); plain stripped parts stay bare ids so the stash
+## rolls their salvage condition. Falls back to ids on the old stash.
+static func haul_for_finish(p: PlayerRobot) -> Array:
+	var out: Array = []
+	var instances_ok := GameState.has_method("add_part")
+	for i in p.cargo_parts.size():
+		var inst: Dictionary = p.cargo_instances[i] if i < p.cargo_instances.size() else {}
+		if instances_ok and not inst.is_empty() and not bool(inst.get("plain", false)):
+			out.append(inst.duplicate(true))
+		else:
+			out.append(String(p.cargo_parts[i]))
+	return out
 
 
 ## Speed factor for a robot (1.0 unless it hauls a crate).
@@ -225,8 +241,6 @@ static func carry_speed_mult(bot: PlayerRobot) -> float:
 static func on_run_end(p: PlayerRobot, extracted: bool) -> void:
 	if p == null:
 		return
-	# Full instances of the haul, for the garage/builder to pick up.
-	GameState.set_meta("last_run_instances", p.cargo_instances.duplicate(true) if extracted else [])
 	if p.carried_crate == null:
 		return
 	var crate := p.carried_crate

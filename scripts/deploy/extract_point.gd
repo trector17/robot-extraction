@@ -131,7 +131,7 @@ func status_text() -> String:
 		"open":
 			return "%s: OPEN" % display_name if mode == "fixed" else "%s: OPEN, closes in %ds" % [display_name, ceili(timer)]
 		_:
-			return "%s: closed (stand on it to call in)" % display_name
+			return "%s: call in" % display_name
 
 
 func _process(_delta: float) -> void:

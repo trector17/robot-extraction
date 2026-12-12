@@ -97,6 +97,8 @@ func setup(p_loadout: Dictionary, p_team: String, p_junk: bool = false, p_instan
 	visual_root.name = "Visual"
 	add_child(visual_root)
 	var info := RobotBuilder.build(visual_root, loadout, team)
+	if has_method("input_active"):   # the pilot's own robot (PlayerRobot)
+		RobotPaint.paint_pilot(visual_root, loadout)
 	chest_height = float(info["chest_height"])
 	muzzles = info["muzzles"]
 
@@ -254,6 +256,24 @@ func is_burning() -> bool:
 	return status.is_burning()
 
 
+# ---------------------------------------------------- head and sensors
+## Weapon spread multiplier from the build (head/chassis tradeoffs). A
+## destroyed head blinds the robot: +50% spread.
+func aim_mult() -> float:
+	var m := float(stats.get("spread_mult", 1.0))
+	return m * 1.5 if head_destroyed() else m
+
+
+## Minimap scanner multiplier from the build; halved with the head destroyed.
+func sensor_mult() -> float:
+	var m := float(stats.get("scanner_mult", 1.0))
+	return m * 0.5 if head_destroyed() else m
+
+
+func head_destroyed() -> bool:
+	return parts.has("head") and bool(parts["head"]["destroyed"])
+
+
 # ------------------------------------------------------------------- damage
 func take_hit(slot: String, amount: float, dmg_type: String, attacker: Robot) -> void:
 	if dead:
@@ -265,6 +285,7 @@ func take_hit(slot: String, amount: float, dmg_type: String, attacker: Robot) ->
 	var p: Dictionary = parts[slot]
 	var mult: float = DAMAGE_MULT.get(dmg_type, {}).get(slot, 1.0)
 	mult *= status.incoming_mult(slot, attacker)  # venting, backstab
+	mult *= float(stats.get("armor_mult", 1.0))  # chassis/head armor tradeoffs
 	var dealt := amount * mult
 	if dmg_type == "energy":
 		status.on_energy_hit(dealt)
@@ -373,15 +394,7 @@ func _update_tint(slot: String) -> void:
 
 
 func _tint_pivot(pv: Node3D, darken: float) -> void:
-	if pv == null:
-		return
-	for child in pv.get_children():
-		if child is MeshInstance3D and child.has_meta("base_color"):
-			var m: StandardMaterial3D = child.material_override
-			var base: Color = child.get_meta("base_color")
-			m.albedo_color = base.darkened(darken)
-			if m.emission_enabled:
-				m.emission_energy_multiplier = 2.0 * (1.0 - darken)
+	RobotBuilder.tint_pivot(pv, darken)
 
 
 func _spawn_debris(pos: Vector3, data: Dictionary) -> void:

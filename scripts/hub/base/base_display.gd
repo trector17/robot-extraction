@@ -86,6 +86,7 @@ func rebuild() -> void:
 	turn.add_child(robot_root)
 	hub.display_root = robot_root
 	info = RobotBuilder.build(robot_root, GameState.loadout, "player")
+	RobotPaint.paint_pilot(robot_root, GameState.loadout)
 	var slots: Dictionary = info.get("slots", {})
 	for slot in slots:
 		var s: Dictionary = slots[slot]

@@ -97,4 +97,7 @@ static func aim_friction(view: Transform3D, self_robot: Node) -> float:
 static func rumble(weak: float, strong: float, duration: float) -> void:
 	if not using_gamepad or Input.get_connected_joypads().is_empty():
 		return
-	Input.start_joy_vibration(last_device, clampf(weak, 0.0, 1.0), clampf(strong, 0.0, 1.0), duration)
+	var scale := ControlsConfig.num("rumble", "scale", 1.0)   # Settings > Gamepad vibration
+	if scale <= 0.0:
+		return
+	Input.start_joy_vibration(last_device, clampf(weak * scale, 0.0, 1.0), clampf(strong * scale, 0.0, 1.0), duration)

@@ -11,8 +11,9 @@ extends HBoxContainer
 signal confirmed
 
 const COSMETICS_PATH := "res://scripts/hub/vendors/cosmetics.gd"
-const KINDS: Array[String] = ["body", "skin", "jacket", "headset", "visor"]
-const KIND_LABELS := {"body": "Body type", "skin": "Skin tone", "jacket": "Jacket", "headset": "Headset", "visor": "Visor"}
+const KINDS: Array[String] = ["body", "skin", "hair", "hair_color", "facial", "outfit", "jacket", "pants", "accessory", "headset", "visor"]
+const KIND_LABELS := {"body": "Body", "skin": "Skin", "jacket": "Top colour", "headset": "Headset", "visor": "Visor",
+	"hair": "Hair", "hair_color": "Hair colour", "facial": "Face", "outfit": "Outfit", "pants": "Trousers", "accessory": "Gear"}
 const JACKET_NAMES: Array[String] = ["Rust Orange", "Navy", "Crimson", "Moss", "Charcoal", "Bone", "Violet", "Gold"]
 const VISOR_NAMES: Array[String] = ["Cyan", "Red", "Green", "Amber", "Violet", "White", "Orange", "Blue"]
 const CALLSIGN_MIN := 3
@@ -66,24 +67,31 @@ func setup(welcome: String = "") -> void:
 	left.add_child(crow)
 	left.add_child(HSeparator.new())
 
+	# Two columns of compact cyclers.
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 14)
+	grid.add_theme_constant_override("v_separation", 6)
+	left.add_child(grid)
 	for kind in KINDS:
-		var row := HubUI.hbox(6)
-		var name_l := HubUI.label(String(KIND_LABELS[kind]), 16, HubUI.DIM)
-		name_l.custom_minimum_size = Vector2(110, 0)
+		var row := HubUI.hbox(4)
+		var name_l := HubUI.label(String(KIND_LABELS[kind]), 14, HubUI.DIM)
+		name_l.custom_minimum_size = Vector2(82, 0)
 		row.add_child(name_l)
-		row.add_child(HubUI.button("<", func() -> void: cycle(kind, -1), 40))
+		row.add_child(HubUI.button("<", func() -> void: cycle(kind, -1), 30))
 		var sw := ColorRect.new()
-		sw.custom_minimum_size = Vector2(26, 26)
+		sw.custom_minimum_size = Vector2(20, 20)
 		sw.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(sw)
 		swatches[kind] = sw
-		var val := HubUI.label("", 16)
-		val.custom_minimum_size = Vector2(150, 0)
+		var val := HubUI.label("", 14)
+		val.custom_minimum_size = Vector2(98, 0)
 		val.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		val.clip_text = true
 		row.add_child(val)
 		value_labels[kind] = val
-		row.add_child(HubUI.button(">", func() -> void: cycle(kind, 1), 40))
-		left.add_child(row)
+		row.add_child(HubUI.button(">", func() -> void: cycle(kind, 1), 30))
+		grid.add_child(row)
 
 	error_label = HubUI.label("", 15, HubUI.BAD)
 	left.add_child(error_label)
@@ -123,6 +131,12 @@ func option_count(kind: String) -> int:
 		"jacket": return HubState.JACKET_COLORS.size()
 		"headset": return HubState.HEADSET_STYLES.size()
 		"visor": return HubState.VISOR_COLORS.size()
+		"hair": return PilotModel.HAIR_STYLES.size()
+		"hair_color": return PilotModel.HAIR_COLORS.size()
+		"facial": return PilotModel.FACIAL.size()
+		"outfit": return PilotModel.OUTFITS.size()
+		"pants": return PilotModel.PANTS_COLORS.size()
+		"accessory": return PilotModel.ACCESSORIES.size()
 	return 1
 
 
@@ -193,6 +207,12 @@ func value_text(kind: String) -> String:
 		"jacket": return JACKET_NAMES[clampi(v, 0, JACKET_NAMES.size() - 1)]
 		"headset": return "None" if v < 0 else HubState.HEADSET_STYLES[clampi(v, 0, HubState.HEADSET_STYLES.size() - 1)]
 		"visor": return VISOR_NAMES[clampi(v, 0, VISOR_NAMES.size() - 1)]
+		"hair": return PilotModel.HAIR_STYLES[clampi(v, 0, PilotModel.HAIR_STYLES.size() - 1)]
+		"hair_color": return PilotModel.HAIR_COLOR_NAMES[clampi(v, 0, PilotModel.HAIR_COLOR_NAMES.size() - 1)]
+		"facial": return PilotModel.FACIAL[clampi(v, 0, PilotModel.FACIAL.size() - 1)]
+		"outfit": return PilotModel.OUTFITS[clampi(v, 0, PilotModel.OUTFITS.size() - 1)]
+		"pants": return PilotModel.PANTS_NAMES[clampi(v, 0, PilotModel.PANTS_NAMES.size() - 1)]
+		"accessory": return PilotModel.ACCESSORIES[clampi(v, 0, PilotModel.ACCESSORIES.size() - 1)]
 	return str(v)
 
 
@@ -202,6 +222,8 @@ func _swatch_color(kind: String) -> Color:
 		"skin": return look["skin"]
 		"jacket": return look["jacket"]
 		"visor": return look["visor"]
+		"hair_color": return look["hair_color"]
+		"pants": return look["pants"]
 		"headset": return Color(0.12, 0.12, 0.14) if int(draft["headset"]) >= 0 else Color(0, 0, 0, 0)
 	return Color(0, 0, 0, 0)
 

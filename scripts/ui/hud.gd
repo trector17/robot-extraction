@@ -53,7 +53,7 @@ const MAX_REAL_DELTA := 0.1
 const SPREAD_PER_SPEED := 18.0     # px of reticle spread at full move speed
 const SPREAD_BOOST := 12.0
 const SPREAD_SMOOTH := 12.0
-const HINT_TEXT := "WASD move · Mouse aim · LMB/RMB fire arms (hold heavy melee to charge) · Shift boost · Space dash · R vent · V camera · E pick up / hold to strip · Tab inventory · Esc free mouse"
+const HINT_TEXT := "WASD move · Mouse aim · LMB/RMB fire arms (hold heavy melee to charge) · Shift boost · Space dash · R vent · V camera · E pick up / hold to strip · Tab inventory · Esc menu"
 const PART_TAGS := {"chassis": "CHASSIS", "legs": "LOCOMOTION", "weapon_l": "L ARM", "weapon_r": "R ARM", "core": "CORE"}
 
 var player: PlayerRobot
@@ -79,6 +79,7 @@ var static_mat: ShaderMaterial
 var center_text: String = ""
 var force_static: float = 0.0
 var enemies_left: int = 0
+var _hud_alpha: float = 1.0       # Settings > HUD opacity
 var objective_text: String = ""   # set by the deployment; overrides the default line
 ## Cargo grid screen (scripts/inventory/inventory_screen.gd), open while not null.
 var inventory_screen: InventoryScreen = null
@@ -103,6 +104,36 @@ func _label(text: String, size: int, color: Color = Color.WHITE) -> Label:
 	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
 	l.add_theme_constant_override("outline_size", 6)
 	return l
+
+
+static func _hud_box(bg: Color, border: Color) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.border_width_left = 3
+	sb.border_width_top = 1
+	sb.border_width_right = 1
+	sb.border_width_bottom = 1
+	sb.set_corner_radius_all(4)
+	sb.content_margin_left = 12
+	sb.content_margin_right = 12
+	sb.content_margin_top = 8
+	sb.content_margin_bottom = 8
+	return sb
+
+
+## Thin HUD bar: dark track, white fill (tinted per frame via modulate).
+static func _style_bar(bar: ProgressBar) -> void:
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.0, 0.0, 0.0, 0.55)
+	bg.set_corner_radius_all(2)
+	bg.border_color = Color(1, 1, 1, 0.12)
+	bg.set_border_width_all(1)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Color(0.92, 0.95, 0.97)
+	fill.set_corner_radius_all(2)
+	bar.add_theme_stylebox_override("background", bg)
+	bar.add_theme_stylebox_override("fill", fill)
 
 
 ## Anchors a control to a screen corner/edge with a pixel offset from it.
@@ -144,20 +175,32 @@ func _build() -> void:
 	# Part damage map (top left)
 	var panel := PanelContainer.new()
 	panel.position = Vector2(16, 16)
+	panel.add_theme_stylebox_override("panel", _hud_box(Color(0.02, 0.05, 0.07, 0.62), Color(0.35, 0.95, 1.0, 0.35)))
 	add_child(panel)
 	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 3)
 	panel.add_child(vb)
-	vb.add_child(_label("PART DAMAGE MAP", 16, Color(0.6, 1.0, 1.0)))
+	var title := _label("PART DAMAGE MAP", 13, Color(0.55, 0.95, 1.0))
+	title.add_theme_constant_override("outline_size", 3)
+	vb.add_child(title)
 	for slot in PartDB.SLOTS:
 		if not player.parts.has(slot):
 			continue
 		var row := HBoxContainer.new()
-		var name_l := _label("%s: %s" % [PartDB.SLOT_LABELS[slot], PartDB.part_name(String(player.parts[slot]["id"]))], 14)
-		name_l.custom_minimum_size = Vector2(250, 0)
+		row.add_theme_constant_override("separation", 8)
+		var tag := _label(String(PART_TAGS.get(slot, slot.to_upper())), 11, Color(0.55, 0.75, 0.8))
+		tag.custom_minimum_size = Vector2(78, 0)
+		tag.add_theme_constant_override("outline_size", 3)
+		row.add_child(tag)
+		var name_l := _label(PartDB.part_name(String(player.parts[slot]["id"])), 14)
+		name_l.custom_minimum_size = Vector2(170, 0)
+		name_l.clip_text = true
 		var bar := ProgressBar.new()
-		bar.custom_minimum_size = Vector2(150, 16)
+		bar.custom_minimum_size = Vector2(130, 10)
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		bar.show_percentage = false
 		bar.max_value = 100
+		_style_bar(bar)
 		row.add_child(name_l)
 		row.add_child(bar)
 		vb.add_child(row)
@@ -172,8 +215,9 @@ func _build() -> void:
 	heat_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	heat_box.add_child(heat_label)
 	heat_bar = ProgressBar.new()
-	heat_bar.custom_minimum_size = Vector2(320, 18)
+	heat_bar.custom_minimum_size = Vector2(320, 14)
 	heat_bar.show_percentage = false
+	_style_bar(heat_bar)
 	heat_box.add_child(heat_bar)
 	heat_redline = ColorRect.new()
 	heat_redline.color = Color(1.0, 0.15, 0.1)
@@ -246,6 +290,26 @@ func _build() -> void:
 	boot_label.custom_minimum_size = Vector2(800, 0)
 	add_child(boot_label)
 	_place(boot_label, Control.PRESET_CENTER, Vector2(-400, -110))
+
+	var settings := get_node_or_null("/root/Settings")
+	if settings:
+		settings.changed.connect(func(_k: String) -> void: _apply_settings())
+	_apply_settings()
+
+
+## Settings > HUD opacity / Show control hints.
+func _apply_settings() -> void:
+	var settings := get_node_or_null("/root/Settings")
+	if settings == null:
+		return
+	var alpha := float(settings.get_value("hud_opacity"))
+	_hud_alpha = alpha
+	for c in get_children():
+		if c is Control and c.material == null and c != reticle and c != inventory_screen:
+			(c as Control).modulate.a = alpha
+	var hint := get_node_or_null("ControlsHint")
+	if hint:
+		hint.visible = bool(settings.get_value("show_hints"))
 
 
 # ------------------------------------------------------------ inventory
@@ -433,7 +497,7 @@ func _process(delta: float) -> void:
 		bar.modulate = Color(1.0, 0.25, 0.2).lerp(Color(0.3, 1.0, 0.4), ratio)
 		if p["destroyed"]:
 			(row["label"] as Label).add_theme_color_override("font_color", Color(1, 0.3, 0.3))
-			(row["label"] as Label).text = "%s: DESTROYED" % PartDB.SLOT_LABELS[slot]
+			(row["label"] as Label).text = "DESTROYED"
 
 	heat_bar.value = player.heat
 	heat_bar.modulate = Color(1, 1, 1).lerp(Color(1, 0.3, 0.1), player.heat / 100.0)
@@ -471,7 +535,7 @@ func _process(delta: float) -> void:
 		var bk := boot_t / BOOT_TIME
 		boot_static = bk * bk * 0.95
 		boot_label.text = "ESTABLISHING LINK..." if bk > 0.45 else "LINK ESTABLISHED"
-		boot_label.modulate.a = 1.0 if bk > 0.1 else bk * 10.0
+		boot_label.modulate.a = (1.0 if bk > 0.1 else bk * 10.0) * _hud_alpha
 		boot_label.visible = int(Time.get_ticks_msec() / 70) % 5 != 0 or bk < 0.45
 	else:
 		boot_label.visible = false
@@ -487,7 +551,7 @@ func _process(delta: float) -> void:
 					integrity_critical = true
 	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.008)
 	warn_label.visible = integrity_critical
-	warn_label.modulate.a = 0.45 + 0.55 * pulse
+	warn_label.modulate.a = (0.45 + 0.55 * pulse) * _hud_alpha
 	headset_mat.set_shader_parameter("red_pulse", pulse * 0.8 if integrity_critical else 0.0)
 	headset_mat.set_shader_parameter("hurt", _hurt * 0.6)
 	headset_mat.set_shader_parameter("boot", boot_t / BOOT_TIME)

@@ -6,7 +6,7 @@
   "turn_rate": 6.0,
   "accel": 6.0,
   "stuck_time": 1.2,
-  "type_roles": {"scav": "skirmisher", "patrol": "trooper", "brute": "brawler", "sentinel": "sentinel"},
+  "type_roles": {"scav": "skirmisher", "patrol": "trooper", "brute": "brawler", "sentinel": "sentinel", "sniper": "sentinel", "swarmer": "brawler", "torch": "brawler", "juggernaut": "trooper", "courier": "skirmisher", "slagger": "brawler", "furnace_guard": "trooper"},
   "perception": {
     "fov_deg": 110.0,
     "suspicion_rate": 0.55,

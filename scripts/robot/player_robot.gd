@@ -106,14 +106,16 @@ func _input(event: InputEvent) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and _mouse_captured():
 		var sens := ControlsConfig.num("input", "mouse_sens", MOUSE_SENS)
+		var inv := -1.0 if ControlsConfig.flag("input", "invert_y", false) else 1.0
 		yaw -= event.relative.x * sens
-		pitch = clampf(pitch - event.relative.y * sens, _pitch_min(), _pitch_max())
+		pitch = clampf(pitch - event.relative.y * sens * inv, _pitch_min(), _pitch_max())
 	elif event.is_action_pressed("release_mouse"):
 		if _input_released and event is InputEventJoypadButton:
 			_set_released(false)  # Start again resumes on a pad
+			get_viewport().set_input_as_handled()
 		else:
+			# Left unhandled so the pause menu (autoload) can open on the same press.
 			_set_released(true)
-		get_viewport().set_input_as_handled()
 	elif _input_released and event.is_pressed() and (event is InputEventMouseButton or event is InputEventJoypadButton):
 		_set_released(false)
 		get_viewport().set_input_as_handled()
@@ -521,6 +523,17 @@ func _nearest_in_group(group: String, max_dist: float) -> Node3D:
 			best_d = d
 			best = node
 	return best
+
+
+## True when Interact already has a target here (pickup, wreck to strip,
+## container or crate). World objects that also listen for Interact (Red Yard
+## gates) yield to these so one press only ever drives one thing.
+func has_interact_target() -> bool:
+	if _nearest_in_group("pickups", PICKUP_RANGE) != null:
+		return true
+	if _nearest_wreck_with_salvage() != null:
+		return true
+	return loot_interact != null and loot_interact.has_target()
 
 
 func _handle_interact(delta: float) -> void:

@@ -16,6 +16,8 @@ const StatsPanel := preload("res://scripts/garage/stats_panel.gd")
 const StashPanel := preload("res://scripts/garage/stash_panel.gd")
 const WorkshopPanel := preload("res://scripts/garage/workshop_panel.gd")
 const BayView := preload("res://scripts/garage/bay_view.gd")
+const PaintPanel := preload("res://scripts/garage/paint_panel.gd")
+const LoadoutPanel := preload("res://scripts/garage/loadout_panel.gd")
 
 const JUNK_TOOLTIP := "Free weak loadout (junk parts can't be lost, sold or stripped). Anything you salvage is kept if you extract."
 
@@ -29,6 +31,8 @@ var stats_panel: VBoxContainer
 var stash_panel: VBoxContainer
 var workshop_panel: TabContainer
 var left_column: Control
+var paint_panel: Control
+var loadout_panel: Control
 var center_stack: Control
 var bay_overlay: Control
 var mode_buttons: Dictionary = {}
@@ -39,10 +43,12 @@ var report_label: Label
 var build_hint: Label
 var deploy_button: Button
 var junk_button: Button
+var map_button: Button
 var reset_button: Button
 var _reset_armed: bool = false
 var _last_scrap: int = -1
 var _shown_loadout: Dictionary = {}
+var _shown_paint: Dictionary = {}
 
 
 func _ready() -> void:
@@ -83,6 +89,14 @@ func _build_ui() -> void:
 
 	left_column = _build_left()
 	body.add_child(left_column)
+	paint_panel = PaintPanel.new()
+	paint_panel.visible = false
+	paint_panel.size_flags_stretch_ratio = 0.9
+	paint_panel.connect("paint_changed", func() -> void:
+		_shown_paint = Customize.robot_paint.duplicate(true)
+		bay.call("rebuild", GameState.loadout))
+	paint_panel.connect("message", func(t: String, ok: bool) -> void: _msg(t, ok))
+	body.add_child(paint_panel)
 	body.add_child(_build_center())
 	body.add_child(_build_right())
 
@@ -101,7 +115,7 @@ func _build_top_bar() -> Control:
 	gap.custom_minimum_size = Vector2(12, 0)
 	hb.add_child(gap)
 	var group := ButtonGroup.new()
-	for m in [["build", "BUILD"], ["workshop", "WORKSHOP"]]:
+	for m in [["build", "BUILD"], ["workshop", "WORKSHOP"], ["paint", "PAINT"]]:
 		var b := Style.button(String(m[1]), 15)
 		b.toggle_mode = true
 		b.button_group = group
@@ -164,6 +178,12 @@ func _build_left() -> Control:
 		row.connect("part_dropped", func(s: String, u: String) -> void: equip_part(u, s))
 		v.add_child(row)
 		slot_rows[slot] = row
+	v.add_child(Style.hsep())
+	loadout_panel = LoadoutPanel.new()
+	loadout_panel.connect("applied", func(t: String, ok: bool) -> void:
+		_msg(t, ok)
+		refresh_all())
+	v.add_child(loadout_panel)
 	v.add_child(Style.hsep())
 	stats_panel = StatsPanel.new()
 	v.add_child(stats_panel)
@@ -244,6 +264,11 @@ func _build_center() -> Control:
 	side.add_theme_constant_override("separation", 4)
 	side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hb.add_child(side)
+	map_button = Style.button("MAP: Rustfield", 14)  # loot: map picker (cycles unlocked maps)
+	map_button.clip_text = true
+	map_button.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	map_button.pressed.connect(_on_cycle_map)
+	side.add_child(map_button)
 	junk_button = Style.button("Deploy free Junkyard Bot", 14)
 	junk_button.tooltip_text = JUNK_TOOLTIP
 	junk_button.clip_text = true
@@ -286,7 +311,8 @@ func set_mode(m: String) -> void:
 	workshop_panel.visible = ws
 	bay.visible = not ws
 	bay_overlay.visible = not ws
-	left_column.visible = not ws
+	left_column.visible = not ws and m != "paint"
+	paint_panel.visible = m == "paint"
 	refresh_all()
 
 
@@ -351,6 +377,7 @@ func refresh_all() -> void:
 		extra.append("Loadout uses parts you don't own.")
 	stats_panel.call("refresh", s, extra)
 	deploy_button.disabled = (s["errors"] as Array).size() + extra.size() > 0
+	_refresh_map_button()
 	deploy_button.tooltip_text = "Fix the red items in the BUILD panel first." if deploy_button.disabled else "Deploy this build. Equipped parts wear down; a severed link loses your haul."
 	stash_panel.call("refresh")
 	if workshop_panel.visible:
@@ -359,8 +386,11 @@ func refresh_all() -> void:
 	record_label.text = "RUNS %d  ·  EXTRACTS %d" % [GameState.runs, GameState.extracts]
 	_update_scrap()
 	_refresh_selection()
-	if _shown_loadout != GameState.loadout:
+	if loadout_panel:
+		loadout_panel.call("refresh")
+	if _shown_loadout != GameState.loadout or _shown_paint != Customize.robot_paint:
 		_shown_loadout = GameState.loadout.duplicate()
+		_shown_paint = Customize.robot_paint.duplicate(true)
 		bay.call("rebuild", GameState.loadout)
 
 
@@ -368,7 +398,7 @@ func refresh_all() -> void:
 func _refresh_selection() -> void:
 	for slot in slot_rows:
 		(slot_rows[slot] as Control).call("set_selected", slot == selected_slot and mode == "build")
-	bay.call("set_highlight", selected_slot)
+	bay.call("set_highlight", selected_slot if mode != "paint" else "")
 	if selected_slot != "":
 		build_hint.text = "Fitting %s · click again to clear" % String(PartDB.SLOT_LABELS[selected_slot]).to_lower()
 	else:
@@ -428,6 +458,37 @@ func _on_workshop_action(message: String, ok: bool) -> void:
 	refresh_all()
 
 
+## Next unlocked map in data/maps.json order.
+func _on_cycle_map() -> void:
+	var ids := MapDB.map_ids()
+	var cur := GameState.current_deploy_map()
+	var i := ids.find(cur)
+	for step in range(1, ids.size() + 1):
+		var nid := String(ids[(i + step) % ids.size()])
+		if GameState.map_unlocked(nid):
+			GameState.set_deploy_map(nid)
+			break
+	var m := MapDB.get_map(GameState.current_deploy_map())
+	_msg("Deploying to %s. %s" % [String(m.get("name", "")), String(m.get("blurb", ""))], true)
+	_refresh_map_button()
+
+
+func _refresh_map_button() -> void:
+	if map_button == null:
+		return
+	var mid := GameState.current_deploy_map()
+	var m := MapDB.get_map(mid)
+	map_button.text = "MAP: %s  ▸" % String(m.get("name", mid))
+	var lines: Array[String] = []
+	for id in MapDB.map_ids():
+		var mm := MapDB.get_map(String(id))
+		var need := int(mm.get("unlock_extracts", 0))
+		var state := "unlocked" if GameState.map_unlocked(String(id)) else "locked: %d/%d extractions" % [mini(GameState.extracts, need), need]
+		lines.append("%s%s (%s)" % ["> " if id == mid else "  ", String(mm.get("name", id)), state])
+	map_button.tooltip_text = "Click to pick the deployment map.\n" + "\n".join(lines)
+	deploy_button.text = "LINK IN: Deploy to %s" % String(m.get("name", mid))
+
+
 func _on_deploy() -> void:
 	var s := Logic.current_stats()
 	if (s["errors"] as Array).size() > 0 or not GameState.loadout_fits_inventory(GameState.loadout):
@@ -455,6 +516,7 @@ func _on_reset() -> void:
 	GameState.new_game()
 	HubState.new_game()
 	LootVault.new_game()
+	Customize.forget_part_uids()
 	selected_slot = ""
 	focus_part("")
 	_msg("Save reset. Starter parts restored.", true)

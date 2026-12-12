@@ -1,0 +1,523 @@
+extends Node
+## Player settings (autoload "Settings"): gameplay, graphics, audio and key
+## bindings. Saved to user://scrapline_settings.json, separate from progress
+## so "Reset save" never wipes your options.
+##
+## How settings reach the game without touching every system:
+## - Controls / camera tuning: written into ControlsConfig's loaded data, so
+##   player_robot, pilot_camera and pad_input pick them up through the calls
+##   they already make (ControlsConfig.num("input", "mouse_sens"), ...).
+## - Audio: three buses (SFX, UI, Music) are created under Master at startup;
+##   volumes are set on the buses.
+## - Graphics: window mode, vsync, FPS cap, 3D resolution scale, MSAA, shadow
+##   quality and UI scale are applied to the root viewport / DisplayServer.
+## - Key bindings: keyboard + mouse events of rebindable actions are replaced
+##   in the InputMap; gamepad events are never touched.
+
+signal changed(key: String)
+
+const SAVE_PATH := "user://scrapline_settings.json"
+const ControlsConfig := preload("res://scripts/input/controls_config.gd")
+
+const BUSES: Array[String] = ["SFX", "UI", "Music"]
+
+## Actions shown in the key-binding list, in display order, with labels.
+const REBINDABLE: Array = [
+	["move_forward", "Move forward"],
+	["move_back", "Move back"],
+	["move_left", "Strafe left"],
+	["move_right", "Strafe right"],
+	["fire_left", "Fire left arm"],
+	["fire_right", "Fire right arm"],
+	["boost", "Boost (hold)"],
+	["dash", "Dash"],
+	["interact", "Interact / strip"],
+	["vent", "Vent heat"],
+	["camera_toggle", "Toggle camera"],
+	["inventory", "Inventory"],
+]
+
+## Fixed keys that can't be bound to an action (pause, map, drop crate).
+const RESERVED_KEYS: Array[int] = [KEY_ESCAPE, KEY_M, KEY_G]
+
+const WINDOW_MODES: Array[String] = ["Windowed", "Borderless fullscreen", "Exclusive fullscreen"]
+const SHADOW_LEVELS: Array[String] = ["Off", "Low", "Medium", "High"]
+const MSAA_LEVELS: Array[String] = ["Off", "2x", "4x", "8x"]
+const FPS_CAPS: Array[int] = [0, 30, 60, 120, 144, 240]
+
+const DEFAULTS := {
+	# gameplay
+	"mouse_sens": 1.0,          # multiplier on controls.json input.mouse_sens
+	"stick_sens": 1.0,          # multiplier on input.stick_sens
+	"invert_y": false,
+	"fov": 0.0,                 # headset field of view in degrees; 0 = controls.json default
+	"camera_shake": 1.0,        # 0..1.5 multiplier
+	"aim_assist": true,
+	"rumble": 1.0,              # 0..1 gamepad vibration strength
+	"show_hints": true,         # control hints along the bottom of the HUD
+	"show_fps": false,
+	"hud_opacity": 1.0,
+	"ui_scale": 1.0,
+	# graphics
+	"window_mode": 0,
+	"vsync": true,
+	"fps_cap": 0,               # index into FPS_CAPS
+	"render_scale": 1.0,        # 3D resolution scale, 0.5..1.0
+	"msaa": 1,                  # index into MSAA_LEVELS
+	"shadows": 2,               # index into SHADOW_LEVELS
+	"brightness": 1.0,          # read by worlds that support it (environment adjustments)
+	# audio, linear 0..1
+	"vol_master": 0.8,
+	"vol_sfx": 1.0,
+	"vol_ui": 0.9,
+	"vol_music": 0.7,
+	"mute_unfocused": false,
+	# key bindings: action -> Array of event dicts ({"key": physical_keycode} or {"mouse": button})
+	"binds": {},
+}
+
+var values: Dictionary = {}
+var save_path: String = SAVE_PATH
+## Pristine keyboard/mouse events per action, captured before any rebind.
+var _default_events: Dictionary = {}
+## Base tuning values from controls.json, captured before multipliers.
+var _base: Dictionary = {}
+var _fps_label: Label = null
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_ensure_buses()
+	load_settings()
+	apply_all()
+	get_tree().node_added.connect(_on_node_added)
+
+
+func _process(_delta: float) -> void:
+	if _fps_label:
+		_fps_label.text = "%d FPS" % Engine.get_frames_per_second()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and bool(get_value("mute_unfocused")):
+		_set_bus_mute("Master", true)
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		_set_bus_mute("Master", false)
+
+
+# ------------------------------------------------------------------- values
+func get_value(key: String) -> Variant:
+	var v: Variant = values.get(key, DEFAULTS.get(key))
+	if key == "fov" and float(v) <= 0.0:
+		return _base_cfg("camera", "fp_fov", 80.0)
+	return v
+
+
+func set_value(key: String, v: Variant, persist: bool = true) -> void:
+	values[key] = v
+	_apply_key(key)
+	if persist:
+		save_settings()
+	changed.emit(key)
+
+
+func reset_group(keys: Array) -> void:
+	for k in keys:
+		values[k] = _copy(DEFAULTS.get(k))
+	apply_all()
+	save_settings()
+	changed.emit("*")
+
+
+func reset_all() -> void:
+	values = {}
+	for k in DEFAULTS:
+		values[k] = _copy(DEFAULTS[k])
+	apply_all()
+	save_settings()
+	changed.emit("*")
+
+
+static func _copy(v: Variant) -> Variant:
+	if v is Dictionary:
+		return (v as Dictionary).duplicate(true)
+	if v is Array:
+		return (v as Array).duplicate(true)
+	return v
+
+
+# --------------------------------------------------------------- save/load
+func load_settings() -> void:
+	values = {}
+	for k in DEFAULTS:
+		values[k] = _copy(DEFAULTS[k])
+	if not FileAccess.file_exists(save_path):
+		return
+	var f := FileAccess.open(save_path, FileAccess.READ)
+	if f == null:
+		return
+	var data: Variant = JSON.parse_string(f.get_as_text())
+	if typeof(data) != TYPE_DICTIONARY:
+		push_warning("Settings: %s unreadable, using defaults" % save_path)
+		return
+	for k in data:
+		if not DEFAULTS.has(k):
+			continue
+		var dv: Variant = DEFAULTS[k]
+		var v: Variant = data[k]
+		# Keep the default's type (JSON turns ints into floats).
+		match typeof(dv):
+			TYPE_BOOL: values[k] = bool(v)
+			TYPE_INT: values[k] = int(v)
+			TYPE_FLOAT: values[k] = float(v)
+			TYPE_DICTIONARY: values[k] = v if typeof(v) == TYPE_DICTIONARY else {}
+			_: values[k] = v
+
+
+func save_settings() -> void:
+	var f := FileAccess.open(save_path, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(values, "  "))
+
+
+# ------------------------------------------------------------------- apply
+func apply_all() -> void:
+	for k in DEFAULTS:
+		if k == "binds":
+			continue
+		_apply_key(k)
+	apply_binds()
+
+
+func _apply_key(key: String) -> void:
+	match key:
+		"mouse_sens":
+			_set_cfg("input", "mouse_sens", _base_cfg("input", "mouse_sens", 0.0025) * float(get_value(key)))
+		"stick_sens":
+			_set_cfg("input", "stick_sens", _base_cfg("input", "stick_sens", 3.2) * float(get_value(key)))
+		"invert_y":
+			var ym := absf(_base_cfg("input", "stick_sens_y_mult", 0.75))
+			_set_cfg("input", "stick_sens_y_mult", -ym if bool(get_value(key)) else ym)
+			_set_cfg("input", "invert_y", bool(get_value(key)))
+		"fov":
+			var fov := float(get_value(key))
+			_set_cfg("camera", "fp_fov", fov)
+			# Drone cam keeps its offset from the headset FOV.
+			var off := _base_cfg("camera", "tp_fov", 72.0) - _base_cfg("camera", "fp_fov", 80.0)
+			_set_cfg("camera", "tp_fov", fov + off)
+		"camera_shake":
+			_set_cfg("camera", "shake_scale", _base_cfg("camera", "shake_scale", 1.0) * float(get_value(key)))
+		"aim_assist":
+			_set_cfg("aim_assist", "enabled", bool(get_value(key)))
+		"rumble":
+			_set_cfg("rumble", "scale", float(get_value(key)))
+		"show_fps":
+			_update_fps_label()
+		"ui_scale":
+			if not _headless():
+				get_tree().root.content_scale_factor = clampf(float(get_value(key)), 0.75, 1.5)
+		"window_mode":
+			_apply_window_mode()
+		"vsync":
+			var vm := DisplayServer.VSYNC_ENABLED if bool(get_value(key)) else DisplayServer.VSYNC_DISABLED
+			if not _headless() and DisplayServer.window_get_vsync_mode() != vm:
+				DisplayServer.window_set_vsync_mode(vm)
+		"fps_cap":
+			Engine.max_fps = FPS_CAPS[clampi(int(get_value(key)), 0, FPS_CAPS.size() - 1)]
+		"render_scale":
+			get_tree().root.scaling_3d_scale = clampf(float(get_value(key)), 0.5, 1.0)
+		"msaa":
+			var m := [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_8X]
+			get_tree().root.msaa_3d = m[clampi(int(get_value(key)), 0, 3)]
+		"shadows":
+			_apply_shadows()
+			if is_inside_tree():
+				apply_to_world(get_tree().root)
+		"brightness":
+			if is_inside_tree():
+				apply_to_world(get_tree().root)
+		"vol_master":
+			_set_bus_volume("Master", float(get_value(key)))
+		"vol_sfx":
+			_set_bus_volume("SFX", float(get_value(key)))
+		"vol_ui":
+			_set_bus_volume("UI", float(get_value(key)))
+		"vol_music":
+			_set_bus_volume("Music", float(get_value(key)))
+		"binds":
+			apply_binds()
+
+
+func _headless() -> bool:
+	return DisplayServer.get_name() == "headless"
+
+
+func _base_cfg(sec: String, key: String, fallback: float) -> float:
+	var id := sec + "." + key
+	if not _base.has(id):
+		_base[id] = ControlsConfig.num(sec, key, fallback)
+	return float(_base[id])
+
+
+func _set_cfg(sec: String, key: String, v: Variant) -> void:
+	var d := ControlsConfig.data()
+	if not d.has(sec) or typeof(d[sec]) != TYPE_DICTIONARY:
+		d[sec] = {}
+	(d[sec] as Dictionary)[key] = v
+
+
+func _apply_window_mode() -> void:
+	if _headless():
+		return
+	match int(get_value("window_mode")):
+		1: DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+		2: DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN)
+		_:
+			if DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_WINDOWED:
+				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+
+
+func _apply_shadows() -> void:
+	var lvl := clampi(int(get_value("shadows")), 0, 3)
+	var sizes := [512, 2048, 4096, 8192]
+	RenderingServer.directional_shadow_atlas_set_size(sizes[lvl], lvl >= 2)
+	var q := [RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW,
+		RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM]
+	RenderingServer.directional_soft_shadow_filter_set_quality(q[lvl])
+	RenderingServer.positional_soft_shadow_filter_set_quality(q[lvl])
+	# "Off" is applied per light: worlds call Settings.shadows_enabled().
+
+
+## False when the player turned shadows off; lights should skip shadows.
+func shadows_enabled() -> bool:
+	return int(get_value("shadows")) > 0
+
+
+## Applies per-node settings (light shadows, environment brightness) to
+## everything under `root`. New nodes get this automatically via node_added.
+func apply_to_world(root: Node) -> void:
+	if root == null:
+		return
+	for n in root.find_children("*", "Light3D", true, false):
+		_apply_light(n as Light3D)
+	for n in root.find_children("*", "WorldEnvironment", true, false):
+		_apply_env(n as WorldEnvironment)
+
+
+func _on_node_added(n: Node) -> void:
+	if n is Light3D or n is WorldEnvironment:
+		_apply_node_deferred.call_deferred(n)
+
+
+func _apply_node_deferred(n: Node) -> void:
+	if not is_instance_valid(n):
+		return
+	if n is Light3D:
+		_apply_light(n as Light3D)
+	elif n is WorldEnvironment:
+		_apply_env(n as WorldEnvironment)
+
+
+func _apply_light(light: Light3D) -> void:
+	if not light.has_meta("_settings_shadow"):
+		light.set_meta("_settings_shadow", light.shadow_enabled)
+	light.shadow_enabled = shadows_enabled() and bool(light.get_meta("_settings_shadow"))
+
+
+func _apply_env(we: WorldEnvironment) -> void:
+	var env := we.environment
+	if env == null:
+		return
+	var b := float(get_value("brightness"))
+	if absf(b - 1.0) < 0.01 and not env.adjustment_enabled:
+		return
+	env.adjustment_enabled = true
+	env.adjustment_brightness = b
+
+
+# ------------------------------------------------------------------- audio
+func _ensure_buses() -> void:
+	for b in BUSES:
+		if AudioServer.get_bus_index(b) == -1:
+			AudioServer.add_bus()
+			var idx := AudioServer.bus_count - 1
+			AudioServer.set_bus_name(idx, b)
+			AudioServer.set_bus_send(idx, "Master")
+
+
+func _set_bus_volume(bus: String, linear: float) -> void:
+	var idx := AudioServer.get_bus_index(bus)
+	if idx < 0:
+		return
+	linear = clampf(linear, 0.0, 1.0)
+	AudioServer.set_bus_volume_db(idx, linear_to_db(maxf(linear, 0.0001)))
+	AudioServer.set_bus_mute(idx, linear <= 0.001)
+
+
+func _set_bus_mute(bus: String, mute: bool) -> void:
+	var idx := AudioServer.get_bus_index(bus)
+	if idx >= 0:
+		AudioServer.set_bus_mute(idx, mute or float(get_value("vol_master")) <= 0.001)
+
+
+# ---------------------------------------------------------------- fps label
+func _update_fps_label() -> void:
+	var on := bool(get_value("show_fps"))
+	if on and _fps_label == null:
+		var layer := CanvasLayer.new()
+		layer.layer = 120
+		add_child(layer)
+		_fps_label = Label.new()
+		_fps_label.position = Vector2(8, 4)
+		_fps_label.add_theme_font_size_override("font_size", 13)
+		_fps_label.add_theme_color_override("font_color", Color(0.6, 1.0, 0.6))
+		_fps_label.add_theme_color_override("font_outline_color", Color.BLACK)
+		_fps_label.add_theme_constant_override("outline_size", 3)
+		_fps_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		layer.add_child(_fps_label)
+	elif not on and _fps_label:
+		_fps_label.get_parent().queue_free()
+		_fps_label = null
+
+
+# ------------------------------------------------------------ key bindings
+func _capture_defaults() -> void:
+	for row in REBINDABLE:
+		var action := String(row[0])
+		if _default_events.has(action) or not InputMap.has_action(action):
+			continue
+		var evs: Array = []
+		for ev in InputMap.action_get_events(action):
+			if ev is InputEventKey or ev is InputEventMouseButton:
+				evs.append(event_to_dict(ev))
+		_default_events[action] = evs
+
+
+## Rebindable actions that exist in this build (e.g. "inventory" only once
+## the grid inventory is merged).
+func rebindable_actions() -> Array:
+	var out: Array = []
+	for row in REBINDABLE:
+		if InputMap.has_action(String(row[0])):
+			out.append(row)
+	return out
+
+
+func apply_binds() -> void:
+	_capture_defaults()
+	var binds: Dictionary = get_value("binds")
+	for row in REBINDABLE:
+		var action := String(row[0])
+		if not InputMap.has_action(action):
+			continue
+		var want: Variant = binds.get(action, _default_events.get(action, []))
+		if not (want is Array) or not _valid_binds(want):
+			want = _default_events.get(action, [])
+		_replace_kbm_events(action, want)
+
+
+## A saved binding list is usable if it has at least one key / mouse event.
+static func _valid_binds(evs: Array) -> bool:
+	for d in evs:
+		if dict_to_event(d) != null:
+			return true
+	return false
+
+
+func _replace_kbm_events(action: String, evs: Array) -> void:
+	for ev in InputMap.action_get_events(action):
+		if ev is InputEventKey or ev is InputEventMouseButton:
+			InputMap.action_erase_event(action, ev)
+	for d in evs:
+		var ev := dict_to_event(d)
+		if ev:
+			InputMap.action_add_event(action, ev)
+
+
+## Binds `action` to a single key or mouse button (replacing its keyboard /
+## mouse events). If another rebindable action used that input, it swaps to
+## this action's old binding so nothing is left unbound. Returns the action
+## that was swapped ("" if none).
+func rebind(action: String, ev: InputEvent) -> String:
+	_capture_defaults()
+	var d := event_to_dict(ev)
+	if d.is_empty() or int(d.get("key", -1)) in RESERVED_KEYS:
+		return ""
+	var binds: Dictionary = (get_value("binds") as Dictionary).duplicate(true)
+	var old: Array = binds.get(action, _default_events.get(action, []))
+	var swapped := ""
+	for row in REBINDABLE:
+		var other := String(row[0])
+		if other == action or not InputMap.has_action(other):
+			continue
+		var cur: Array = binds.get(other, _default_events.get(other, []))
+		for od in cur:
+			if _same(od, d):
+				var keep: Array = cur.filter(func(x: Variant) -> bool: return not _same(x, d))
+				keep.append_array(old)
+				binds[other] = keep
+				swapped = other
+				break
+	binds[action] = [d]
+	set_value("binds", binds)
+	return swapped
+
+
+func reset_binds() -> void:
+	set_value("binds", {})
+
+
+func binding_text(action: String) -> String:
+	if not InputMap.has_action(action):
+		return "-"
+	var parts: Array[String] = []
+	for ev in InputMap.action_get_events(action):
+		if ev is InputEventKey or ev is InputEventMouseButton:
+			parts.append(event_label(event_to_dict(ev)))
+	return " / ".join(parts) if parts.size() > 0 else "Unbound"
+
+
+static func _same(a: Variant, b: Variant) -> bool:
+	if typeof(a) != TYPE_DICTIONARY or typeof(b) != TYPE_DICTIONARY:
+		return false
+	return int(a.get("key", -1)) == int(b.get("key", -1)) and int(a.get("mouse", -1)) == int(b.get("mouse", -1))
+
+
+static func event_to_dict(ev: InputEvent) -> Dictionary:
+	if ev is InputEventKey:
+		var k := ev as InputEventKey
+		var code := k.physical_keycode if k.physical_keycode != KEY_NONE else k.keycode
+		return {"key": int(code)}
+	if ev is InputEventMouseButton:
+		return {"mouse": int((ev as InputEventMouseButton).button_index)}
+	return {}
+
+
+static func dict_to_event(d: Variant) -> InputEvent:
+	if typeof(d) != TYPE_DICTIONARY:
+		return null
+	if d.has("key"):
+		var k := InputEventKey.new()
+		k.physical_keycode = int(d["key"]) as Key
+		return k
+	if d.has("mouse"):
+		var m := InputEventMouseButton.new()
+		m.button_index = int(d["mouse"]) as MouseButton
+		return m
+	return null
+
+
+static func event_label(d: Dictionary) -> String:
+	if d.has("key"):
+		return OS.get_keycode_string(int(d["key"]) as Key)
+	if d.has("mouse"):
+		match int(d["mouse"]):
+			MOUSE_BUTTON_LEFT: return "Left Mouse"
+			MOUSE_BUTTON_RIGHT: return "Right Mouse"
+			MOUSE_BUTTON_MIDDLE: return "Middle Mouse"
+			MOUSE_BUTTON_XBUTTON1: return "Mouse 4"
+			MOUSE_BUTTON_XBUTTON2: return "Mouse 5"
+			MOUSE_BUTTON_WHEEL_UP: return "Wheel Up"
+			MOUSE_BUTTON_WHEEL_DOWN: return "Wheel Down"
+		return "Mouse %d" % int(d["mouse"])
+	return "?"

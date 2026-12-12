@@ -114,6 +114,8 @@ func _process(delta: float) -> void:
 		_scan()
 	if hitstop_active and Time.get_ticks_msec() >= _hitstop_until_ms:
 		_end_hitstop()
+	if get_tree().paused:
+		return   # pause menu open: no headset alarms / polling
 	# Overheat alarm beeps in the headset.
 	if player and is_instance_valid(player) and not player.dead:
 		var hot := player.heat >= OVERHEAT_WARN or player.shutdown_timer > 0.0

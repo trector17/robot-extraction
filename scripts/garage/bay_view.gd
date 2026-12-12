@@ -46,6 +46,7 @@ func _build_bay() -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0.045, 0.05, 0.065)
+	PostFX.apply(env, "interior")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.42, 0.45, 0.55)
 	env.ambient_light_energy = 0.55
@@ -139,6 +140,7 @@ func rebuild(loadout: Dictionary) -> void:
 	var holder := Node3D.new()
 	robot_holder.add_child(holder)
 	_info = RobotBuilder.build(holder, loadout, "player")
+	RobotPaint.paint_pilot(holder, loadout)
 	set_highlight(highlighted_slot)
 
 

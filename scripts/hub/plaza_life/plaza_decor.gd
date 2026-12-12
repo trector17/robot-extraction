@@ -31,7 +31,7 @@ const NEWS: Array[String] = [
 	"Rogue harvester swarm sighted near the old rail yard - pilots advised to travel heavy",
 	"Arena champion Brass Tusk statue polished for the 10th anniversary",
 	"Lucky Bolt Casino reports record jackpot, winner remains anonymous",
-	"Relic-tier core recovered intact by rookie pilot - experts stunned",
+	"Mystic-tier core recovered intact by rookie pilot - experts stunned",
 	"Power rationing in the lower stacks continues through the week",
 	"Junkyard bots remain free for every registered pilot, says the Authority",
 	"Noodle cart prices unchanged for 300 days and counting",

@@ -1,0 +1,56 @@
+{
+  "_readme": "Body and head variety (Robot Builder). Heads are an optional part slot ('head'); with no head fitted the robot uses its built-in stock optics (no bonus, no penalty, no head hitbox). Every head and chassis has a 'style' (its silhouette, drawn by scripts/robot/robot_styles.gd) and 'mods' with a clear upside and downside. Mod keys used here beyond build_stats basics: armor_pct (incoming damage reduction, capped at 30%), spread_pct (weapon spread; negative = tighter aim), scanner_pct (minimap scanner range). A destroyed head blinds the robot: +50% spread and half scanner range for the rest of the run. Required head fields: id, name, slot 'head', tier, weight, power, health, style, mods.",
+
+  "parts": [
+    {"id": "junk_bucket", "name": "Junk Bucket", "slot": "head", "tier": 0, "junk": true, "style": "junk", "weight": 3, "power": 0, "health": 30,
+      "mods": {"scanner_pct": -30, "spread_pct": 15}, "desc": "A paint can with a cracked eye. Sees little, aims worse."},
+    {"id": "scrap_visor", "name": "Scrap Visor", "slot": "head", "tier": 1, "style": "visor", "weight": 2, "power": 0, "health": 45,
+      "mods": {"spread_pct": -5, "scanner_pct": -15}, "fab_cost": 25, "desc": "Light, cheap, clear sightline straight ahead. Short-sighted at the edges."},
+    {"id": "bucket_helm", "name": "Bucket Helm", "slot": "head", "tier": 1, "style": "bucket", "weight": 6, "power": 0, "health": 95, "family": "hydraulic",
+      "mods": {"armor_pct": 4, "scanner_pct": -25}, "fab_cost": 35, "desc": "Thick steel and a thin slit. Tough, half blind."},
+    {"id": "lookout_dome", "name": "Lookout Dome", "slot": "head", "tier": 2, "style": "dome", "weight": 3, "power": 2, "health": 30,
+      "mods": {"scanner_pct": 60, "armor_pct": -4}, "fab_cost": 70, "fab_research": "lens_grinding", "desc": "Sees everything coming. Shatters if anything arrives."},
+    {"id": "marksman_eye", "name": "Marksman Eye", "slot": "head", "tier": 2, "style": "mono", "weight": 3, "power": 2, "health": 40, "family": "optics",
+      "mods": {"spread_pct": -30, "scanner_pct": -15}, "desc": "One long lens. Dead steady, tunnel vision."},
+    {"id": "brawler_jaw", "name": "Brawler Jaw", "slot": "head", "tier": 2, "style": "jaw", "weight": 7, "power": 1, "health": 110, "family": "hydraulic",
+      "mods": {"damage_pct": 8, "spread_pct": 20}, "desc": "Built to headbutt. Hits harder, aims like it's angry."},
+    {"id": "periscope_mast", "name": "Periscope Mast", "slot": "head", "tier": 2, "style": "mast", "weight": 4, "power": 1, "health": 35,
+      "mods": {"scanner_pct": 40, "spread_pct": -10, "armor_pct": -3}, "desc": "Peeks over cover. Also sticks up out of it."},
+    {"id": "kiln_crest", "name": "Kiln Crest", "slot": "head", "tier": 2, "style": "crest", "weight": 4, "power": 1, "health": 55, "family": "thermal",
+      "mods": {"cooling_pct": 15, "scanner_pct": -15}, "desc": "A heat-sink mohawk. Cool head, blocked side view."},
+    {"id": "arc_antennae", "name": "Arc Antenna Array", "slot": "head", "tier": 3, "style": "antenna", "weight": 4, "power": 3, "health": 45, "family": "tesla",
+      "mods": {"damage_pct": 6, "scanner_pct": 25, "cooling_pct": -10}, "desc": "Crackling prongs feed the arms. Runs warm."},
+    {"id": "compound_eye", "name": "Compound Eye Cluster", "slot": "head", "tier": 3, "style": "compound", "weight": 3, "power": 2, "health": 50, "family": "optics",
+      "mods": {"spread_pct": -15, "scanner_pct": 30, "armor_pct": -3}, "desc": "Bug-eyed and all-seeing. Thin as a beetle shell."},
+    {"id": "bastion_cupola", "name": "Bastion Cupola", "slot": "head", "tier": 4, "style": "cupola", "weight": 12, "power": 2, "health": 190,
+      "mods": {"armor_pct": 8, "scanner_pct": 20, "speed_pct": -8}, "desc": "A tank turret for a skull. Heavy enough to slow you."},
+    {"id": "oracle_halo", "name": "Oracle Halo", "slot": "head", "tier": 5, "style": "halo", "weight": 3, "power": 5, "health": 70,
+      "mods": {"scanner_pct": 80, "spread_pct": -25, "damage_pct": 5, "cooling_pct": -15}, "desc": "Sees what's coming before it does. Burns hot doing it."},
+
+    {"id": "ore_drum", "name": "Ore Drum", "slot": "chassis", "tier": 1, "style": "barrel", "class": "mid", "weight": 26, "power": 1, "health": 125, "capacity": 72, "cargo": 14, "size": [1.4, 1.2, 1.3],
+      "mods": {"cooling_pct": 10, "speed_pct": -6}, "fab_cost": 50, "desc": "A rolling hopper. Holds a mountain, moves like one."},
+    {"id": "stilt_rig", "name": "Stilt Rig", "slot": "chassis", "tier": 2, "style": "frame", "class": "scout", "weight": 16, "power": 2, "health": 95, "capacity": 70, "cargo": 6, "size": [1.1, 1.4, 0.9], "family": "optics",
+      "mods": {"scanner_pct": 25, "spread_pct": -8, "armor_pct": -6}, "desc": "Tall, skinny, sees far. Folds when shoved."},
+    {"id": "turtle_dome", "name": "Turtle Dome", "slot": "chassis", "tier": 2, "style": "dome", "class": "mid", "weight": 30, "power": 3, "health": 150, "capacity": 78, "cargo": 8, "size": [1.5, 1.1, 1.4],
+      "mods": {"armor_pct": 10, "spread_pct": 15, "speed_pct": -6}, "desc": "Shots skate off the shell. So does your aim."},
+    {"id": "razorback_wedge", "name": "Razorback Wedge", "slot": "chassis", "tier": 3, "style": "wedge", "class": "scout", "weight": 20, "power": 3, "health": 120, "capacity": 80, "cargo": 7, "size": [1.3, 0.95, 1.4],
+      "mods": {"speed_pct": 10, "damage_pct": 4, "armor_pct": -6}, "desc": "All nose and nerve. Fast in, thin skin."}
+  ],
+
+  "part_patches": {
+    "junk_frame": {"style": "scrap", "mods": {"armor_pct": -5}},
+    "light_frame": {"style": "frame", "mods": {"speed_pct": 5, "armor_pct": -3}},
+    "brawler_hull": {"style": "boxy", "mods": {"armor_pct": 4, "speed_pct": -3}},
+    "siege_body": {"style": "bulwark", "mods": {"armor_pct": 8, "speed_pct": -8, "cooling_pct": -5}},
+    "wasp_frame": {"style": "wedge", "mods": {"speed_pct": 8, "spread_pct": -5, "armor_pct": -5}},
+    "tinker_crate": {"style": "crate", "mods": {"cargo_add": 2, "cooling_pct": -8}},
+    "kiln_hull": {"style": "barrel", "mods": {"cooling_pct": 12, "armor_pct": -2}},
+    "conductor_frame": {"style": "spine", "mods": {"damage_pct": 4, "cooling_pct": -6}},
+    "bastion_hull": {"style": "bulwark", "mods": {"armor_pct": 12, "speed_pct": -12}},
+    "hollow_monolith": {"style": "monolith", "mods": {"armor_pct": 10, "scanner_pct": 15, "speed_pct": -10}}
+  },
+
+  "starter_inventory": {"scrap_visor": 1},
+  "starter_loadout": {"head": "scrap_visor"},
+  "junkyard_loadout": {"head": "junk_bucket"}
+}

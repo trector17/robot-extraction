@@ -1,6 +1,6 @@
 extends Node
 ## Deployment test: builds the full Rustfield run (DeployWorld) and checks
-## the zone rules: world + modules load, zones, gate scan, call-in extracts,
+## the zone rules: world + modules load, zones, one-way Red Yard gates (and the gate scan when one_way is false), call-in extracts,
 ## fixed extracts, Red Yard death rule with Recall Tags, lightning, roofs.
 ## Run headless:  godot --headless --path . res://tests/deploy_test.tscn
 
@@ -87,15 +87,78 @@ func _run() -> void:
 	check(fps > 20.0, "run keeps up (%.0f fps headless)" % fps)
 	_freeze(w)
 
-	# 2. Zones and the gate scan
+	# 2. One-way Red Yard gates (Tyler: once in, extract from the Red Yard)
 	var red_cfg := MapDB.zone(w.map_id, "red")
 	var gate: Array = (red_cfg["gates"] as Array)[1]
 	var gz := float(gate[1])
-	await _teleport(w, Vector3(float(gate[0]), 0, gz - 8))
-	check(w.player_zone == "red", "walking through a gate enters the Red Yard")
+	check(w.red_gates.size() == (red_cfg["gates"] as Array).size(), "every Red Yard gate has a one-way shutter (%d)" % w.red_gates.size())
+	check(w.player.collision_mask & RedGate.SEAL_LAYER != 0, "the player collides with gate shutters")
+	var rg: RedGate = null
+	for g in w.red_gates:
+		if absf(g.gate_x - float(gate[0])) < 0.5:
+			rg = g
+	check(rg != null, "found the centre gate's shutter")
+	if rg == null:
+		rg = w.red_gates[0]
 	await _teleport(w, Vector3(float(gate[0]), 0, gz + 8))
-	check(w.player_zone == "outer", "walking back out returns to the Outer Yard")
-	check(w.revealed_timer > 0.0, "leaving the Red Yard triggers a gate scan (%.0fs)" % w.revealed_timer)
+	check(w.player_zone == "outer" and rg.in_approach(w.player.global_position), "player waits at the gate on the Outer Yard side")
+	var hit := w.player.move_and_collide(Vector3(0, 0, -12), true)
+	check(hit != null and (hit.get_collider() as Node).name == "Shutter", "a sealed gate blocks the way in")
+	await get_tree().process_frame
+	check(w.player.prompt_text.find("ONE WAY") >= 0, "gate prompt warns it is one way: '%s'" % w.player.prompt_text)
+	# Menus own the input: holding E in the inventory/pause menu does nothing.
+	w.player.controls_enabled = false
+	Input.action_press("interact")
+	await _secs(rg.hold_seconds + 0.4)
+	Input.action_release("interact")
+	w.player.controls_enabled = true
+	check(not rg.is_open, "holding E while a menu is open does not unseal the gate")
+	# One press, one target: a part on the ground wins the press.
+	var pk: Node3D = load("res://scripts/yard/pickup.gd").new()
+	w.add_child(pk)
+	pk.setup("ion_laser")
+	pk.global_position = w.player.global_position + Vector3(1.0, 0, 0)
+	await get_tree().process_frame
+	check(w.player.has_interact_target(), "a pickup next to the gate claims Interact")
+	Input.action_press("interact")
+	await _secs(rg.hold_seconds + 0.4)
+	Input.action_release("interact")
+	check(not rg.is_open, "the gate does not unseal while another Interact target is in reach")
+	if is_instance_valid(pk):
+		pk.queue_free()
+	w.player.cargo_parts.erase("ion_laser")
+	await _frames(2)
+	# A hold that started elsewhere (e.g. a search) never rolls into the gate.
+	await _teleport(w, Vector3(float(gate[0]), 0, gz + 30))
+	Input.action_press("interact")
+	await _frames(3)
+	await _teleport(w, Vector3(float(gate[0]), 0, gz + 8))
+	await _secs(rg.hold_seconds + 0.4)
+	Input.action_release("interact")
+	check(not rg.is_open, "a hold carried in from elsewhere does not unseal the gate")
+	await _frames(2)
+	Input.action_press("interact")
+	await _secs(rg.hold_seconds + 0.4)
+	Input.action_release("interact")
+	check(rg.is_open, "holding Interact unseals the gate")
+	hit = w.player.move_and_collide(Vector3(0, 0, -12), true)
+	check(hit == null or (hit.get_collider() as Node).name != "Shutter", "an open gate lets the player through")
+	# Never close on the player: sealing waits until they are clear of the box.
+	await _teleport(w, rg.global_position)
+	rg.seal()
+	check(not rg.is_solid(), "a shutter won't close while the player is inside it")
+	rg.unseal()
+	await _teleport(w, Vector3(float(gate[0]), 0, gz - 8))
+	check(w.player_zone == "red" and w.committed_red, "driving through enters the Red Yard")
+	check(not rg.is_open and rg.is_solid(), "the gate seals behind the player once they are clear")
+	hit = w.player.move_and_collide(Vector3(0, 0, 14), true)
+	check(hit != null and (hit.get_collider() as Node).name == "Shutter", "no way back: the shutter blocks the way out")
+	check(not rg.in_approach(w.player.global_position), "the gate can't be unsealed from inside the Red Yard")
+	check(w.hud.objective_text.find("NO WAY BACK") >= 0, "HUD says there is no way back")
+	check(w.hud.objective_text.find("Beacon") < 0, "HUD only offers Red Yard exits once inside")
+	await _teleport(w, Vector3(float(gate[0]), 0, gz + 8))  # forced out (tests only)
+	check(w.revealed_timer == 0.0, "no gate scan in one-way mode")
+	await _teleport(w, Vector3(float(gate[0]), 0, gz - 8))
 
 	# 3. Fixed extracts are open; call-in extracts must be called
 	var fixed: ExtractPoint = null
@@ -239,9 +302,9 @@ func _run() -> void:
 	looter.queue_free()
 	var warden: EnemyRobot = null
 	for r in w.director.robots():
-		if r is EnemyRobot and String((r as Node).get_meta("zone", "")) == "red" and (r as EnemyRobot).enemy_type == "boss":
+		if r is EnemyRobot and String((r as Node).get_meta("zone", "")) == "red" and r.has_meta("boss"):
 			warden = r
-	check(warden != null, "Vault Warden rolls the boss pocket table (enemy_type 'boss', zone red)")
+	check(warden != null and warden.enemy_type == "b_vault_warden", "Vault Warden rolls its own boss table (enemy_type '%s', zone red)" % (warden.enemy_type if warden else "?"))
 	var crates_before := 0
 	for n in get_tree().get_nodes_in_group("locked_crates"):
 		crates_before += 1
@@ -261,6 +324,21 @@ func _run() -> void:
 	watcher._on_damaged("chassis", null)
 	check(true, "enemy survives its rival target being freed (no crash)")
 	w.queue_free()
+	await _frames(5)
+
+	# Maps with one_way false keep the old two-way gates and the gate scan.
+	var red_zone := MapDB.zone(MapDB.default_map(), "red")
+	red_zone["one_way"] = false
+	var w2 := await _new_world()
+	_freeze(w2)
+	check(w2.red_gates.is_empty(), "one_way false: no shutters are built")
+	var g2: Array = (MapDB.zone(w2.map_id, "red")["gates"] as Array)[1]
+	await _teleport(w2, Vector3(float(g2[0]), 0, float(g2[1]) - 8))
+	check(w2.player_zone == "red" and not w2.committed_red, "one_way false: entering the Red Yard does not commit")
+	await _teleport(w2, Vector3(float(g2[0]), 0, float(g2[1]) + 8))
+	check(w2.player_zone == "outer" and w2.revealed_timer > 0.0, "one_way false: leaving the Red Yard triggers the gate scan")
+	red_zone["one_way"] = true
+	w2.queue_free()
 	await _frames(5)
 
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(GameState.save_path))

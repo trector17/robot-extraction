@@ -8,7 +8,8 @@ extends Node
 ##   - the alert level (gunshots, kills, extract flares) and the
 ##     reinforcement waves it triggers
 ##   - AI rival pilots arriving in the Red Yard over time
-##   - reactions to extract call-ins and gate scans (reveal_player)
+##   - reactions to extract call-ins and reveals (reveal_player: crate pings,
+##     and gate scans on maps with zones.red.one_way false)
 ##
 ## Usage (DeployWorld): director = EnemyDirector.new(); add_child(director);
 ## director.setup(self, map_id, rng). The director connects to every
@@ -319,7 +320,11 @@ func _make_enemy(type_id: String, entry: Dictionary, zone_id: String, pos: Vecto
 	e.rotation.y = rng.randf_range(-PI, PI)
 	e.use_steering = true
 	# Pocket loot table key (Loot.enemy_table): bosses roll the boss table.
-	e.enemy_type = "boss" if boss else type_id
+	# A boss entry may name its own table ("loot": "b_vault_warden").
+	e.enemy_type = String(entry.get("loot", "boss")) if boss else type_id
+	var role := String(entry.get("role", t.get("role", "")))
+	if role != "":
+		e.role = role
 	e.set_meta("zone", zone_id)
 	e.set_meta("type", type_id)
 	e.set_meta("base_detect", e.detect_range)
@@ -588,11 +593,19 @@ func _on_robot_died(r: Robot) -> void:
 		elif r is RivalRobot:
 			amt = float(alert_cfg["rival_kill"])
 		add_alert(amt * _zone_alert_mult(r.global_position), "")
+		_bump_stat("boss_kills" if r.has_meta("boss") else ("rival_kills" if r is RivalRobot else "bots_destroyed"))
 	if r.has_meta("boss"):
 		_log("BOSS DOWN: %s. Its vault parts are up for grabs." % r.display_name)
 	if r is RivalRobot:
 		_announce_rival_wreck.call_deferred(r)
 	_last_attacker.erase(r)
+
+
+## Lifetime raid counters for hub contracts (HubState.stats).
+func _bump_stat(key: String) -> void:
+	var hs := get_node_or_null("/root/HubState")
+	if hs:
+		hs.call("bump_stat", key)
 
 
 func _announce_rival_wreck(r: Robot) -> void:

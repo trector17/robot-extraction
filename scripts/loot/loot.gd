@@ -1,0 +1,414 @@
+class_name Loot
+extends RefCounted
+## Loot rules: rarity tiers, drop-table rolling, part instances with
+## affixes, and item/crate/tool lookups. Everything is read from
+## data/loot.json, and every roll takes the caller's RandomNumberGenerator,
+## so the same seed always gives the same loot.
+##
+## Static API (no autoload needed):
+##   Loot.roll(table_id, rng, map_id, zone) -> Array of drops:
+##       {"kind": "part",  "instance": {uid,id,condition,stars,refine,affixes}}
+##       {"kind": "scrap", "amount": int}
+##       {"kind": "item",  "id": String, "amount": int}
+##       {"kind": "crate", "tier": int}
+##   Loot.enemy_table(enemy_type, zone) -> table id for a wreck's pockets
+##   Loot.make_instance(part_id, rng, condition_source) -> part instance
+##   Loot.apply_affixes(part_data, affixes) -> copy of part stats with affixes
+
+const LOOT_PATH := "res://data/loot.json"
+const MAX_TABLE_DEPTH := 4
+
+## Set by the deployment before spawning, so wrecks and containers know
+## which zone cap to use.
+static var current_map: String = "rustfield"
+static var current_zone: String = "outer"
+
+static var _data: Dictionary = {}
+static var _by_tier: Dictionary = {}   # "tier:slot" -> Array of [part_id, weight]
+static var _uid_counter: int = 0
+static var warnings: Array[String] = []
+
+
+# ------------------------------------------------------------------ data
+static func data() -> Dictionary:
+	if _data.is_empty():
+		reload()
+	return _data
+
+
+static func reload() -> void:
+	_data = {}
+	_by_tier.clear()
+	var f := FileAccess.open(LOOT_PATH, FileAccess.READ)
+	if f == null:
+		push_error("Loot: cannot open %s" % LOOT_PATH)
+		return
+	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	if typeof(parsed) != TYPE_DICTIONARY:
+		push_error("Loot: %s is not valid JSON" % LOOT_PATH)
+		return
+	_data = parsed
+
+
+static func section(key: String) -> Dictionary:
+	var v: Variant = data().get(key, {})
+	return v if typeof(v) == TYPE_DICTIONARY else {}
+
+
+static func tier_count() -> int:
+	return (data().get("tiers", []) as Array).size()
+
+
+static func tier_info(tier: int) -> Dictionary:
+	var tiers: Array = data().get("tiers", [])
+	if tiers.is_empty():
+		return {}
+	return tiers[clampi(tier, 0, tiers.size() - 1)]
+
+
+static func tier_name(tier: int) -> String:
+	return String(tier_info(tier).get("name", "?"))
+
+
+static func tier_color(tier: int) -> Color:
+	var c: Array = tier_info(tier).get("color", [1, 1, 1])
+	return Color(float(c[0]), float(c[1]), float(c[2]))
+
+
+static func part_tier(part_id: String) -> int:
+	return int(PartDB.get_part(part_id).get("tier", 0))
+
+
+static func part_color(part_id: String) -> Color:
+	return tier_color(part_tier(part_id))
+
+
+static func zone_cap(map_id: String, zone: String) -> int:
+	# Deployment's MapDB is the source of truth once it exists.
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree and tree.root.has_node("MapDB"):
+		var mdb := tree.root.get_node("MapDB")
+		if mdb.has_method("zone"):
+			var z: Variant = mdb.call("zone", map_id, zone)
+			if typeof(z) == TYPE_DICTIONARY and (z as Dictionary).has("loot_tier_cap"):
+				return int(z["loot_tier_cap"])
+	var zones := section("zones")
+	return int(zones.get(map_id, {}).get(zone, {}).get("max_tier", tier_count() - 1))
+
+
+static func item_info(id: String) -> Dictionary:
+	return section("items").get(id, {})
+
+
+static func item_name(id: String) -> String:
+	return String(item_info(id).get("name", id))
+
+
+static func crate_info(tier: int) -> Dictionary:
+	return section("crates").get(str(tier), {})
+
+
+static func tool_info(id: String) -> Dictionary:
+	return section("tools").get(id, {})
+
+
+static func container_info(kind: String) -> Dictionary:
+	return section("containers").get(kind, {})
+
+
+static func enemy_table(enemy_type: String, zone: String = "") -> String:
+	var z := zone if zone != "" else current_zone
+	var t: Dictionary = section("enemy_tables").get(z, section("enemy_tables").get("outer", {}))
+	return String(t.get(enemy_type, t.get("_default", "e_light")))
+
+
+# ------------------------------------------------------------ part pools
+## Parts that can drop at a tier (non-junk, loot_weight > 0), optional slot
+## filter ("weapon", "core", ...). Returns [[id, weight], ...].
+static func parts_of_tier(tier: int, slot: String = "") -> Array:
+	var key := "%d:%s" % [tier, slot]
+	if _by_tier.has(key):
+		return _by_tier[key]
+	var out: Array = []
+	for id in PartDB.parts:
+		var p: Dictionary = PartDB.parts[id]
+		if bool(p.get("junk", false)) or bool(p.get("companion_only", false)) or int(p.get("tier", 0)) != tier:
+			continue
+		if slot != "" and String(p.get("slot", "")) != slot:
+			continue
+		var w := float(p.get("loot_weight", 1.0))
+		if w > 0.0:
+			out.append([String(id), w])
+	_by_tier[key] = out
+	return out
+
+
+## Picks a part id at the tier, falling back to lower tiers when a tier has
+## no parts yet. Returns "" only if nothing at or below the tier exists.
+static func pick_part(tier: int, rng: RandomNumberGenerator, slot: String = "") -> String:
+	var t := tier
+	while t >= 1:
+		var pool := parts_of_tier(t, slot)
+		if not pool.is_empty():
+			if t != tier:
+				_warn("no %s parts at tier %d, dropped tier %d" % [slot if slot != "" else "any", tier, t])
+			return String(_weighted_pick(pool, rng))
+		t -= 1
+	if slot != "":
+		return pick_part(tier, rng, "")
+	return ""
+
+
+static func _weighted_pick(pool: Array, rng: RandomNumberGenerator) -> Variant:
+	var total := 0.0
+	for e in pool:
+		total += float(e[1])
+	var r := rng.randf() * total
+	for e in pool:
+		r -= float(e[1])
+		if r <= 0.0:
+			return e[0]
+	return pool[pool.size() - 1][0]
+
+
+# --------------------------------------------------------------- rolling
+## cap_override >= 0 replaces the zone's tier cap (crates opened at base
+## use the top tier, since their floor already gates what they hold).
+static func roll(table_id: String, rng: RandomNumberGenerator, map_id: String = "", zone: String = "", cap_override: int = -1) -> Array:
+	var m := map_id if map_id != "" else current_map
+	var z := zone if zone != "" else current_zone
+	var out: Array = []
+	var cap := cap_override if cap_override >= 0 else zone_cap(m, z)
+	_roll_into(out, table_id, rng, cap, 0, true)
+	return _merge(out)
+
+
+static func _roll_into(out: Array, table_id: String, rng: RandomNumberGenerator, cap: int, depth: int, top: bool) -> void:
+	if depth > MAX_TABLE_DEPTH:
+		_warn("table nesting too deep at %s" % table_id)
+		return
+	var t: Dictionary = section("tables").get(table_id, {})
+	if t.is_empty():
+		_warn("unknown loot table '%s'" % table_id)
+		return
+	if top and t.has("scrap"):
+		var s: Array = t["scrap"]
+		var amt := rng.randi_range(int(s[0]), int(s[1]))
+		if amt > 0:
+			out.append({"kind": "scrap", "amount": amt})
+	for g in t.get("guaranteed", []):
+		_apply_entry(out, g, rng, cap, depth)
+	var entries: Array = t.get("entries", [])
+	if entries.is_empty():
+		return
+	var pool: Array = []
+	for e in entries:
+		pool.append([e, float(e.get("w", 1))])
+	for i in int(t.get("rolls", 1)):
+		_apply_entry(out, _weighted_pick(pool, rng), rng, cap, depth)
+
+
+static func _apply_entry(out: Array, e: Dictionary, rng: RandomNumberGenerator, cap: int, depth: int) -> void:
+	match String(e.get("kind", "none")):
+		"part":
+			var tier := mini(int(e.get("tier", 1)), cap)
+			var id := pick_part(tier, rng, String(e.get("slot", "")))
+			if id != "":
+				out.append({"kind": "part", "instance": make_instance(id, rng, String(e.get("condition", "container")))})
+		"scrap":
+			var amt := rng.randi_range(int(e.get("min", 1)), int(e.get("max", 1)))
+			if amt > 0:
+				out.append({"kind": "scrap", "amount": amt})
+		"item":
+			var n := rng.randi_range(int(e.get("min", 1)), int(e.get("max", 1)))
+			if n > 0 and not item_info(String(e["id"])).is_empty():
+				out.append({"kind": "item", "id": String(e["id"]), "amount": n})
+		"crate":
+			out.append({"kind": "crate", "tier": clampi(mini(int(e.get("tier", 1)), maxi(cap - 1, 1)), 1, 4)})
+		"table":
+			_roll_into(out, String(e.get("id", "")), rng, cap, depth + 1, false)
+		_:
+			pass
+
+
+## Folds scrap into one entry and stacks identical items.
+static func _merge(drops: Array) -> Array:
+	var scrap := 0
+	var items: Dictionary = {}
+	var rest: Array = []
+	for d in drops:
+		match String(d["kind"]):
+			"scrap":
+				scrap += int(d["amount"])
+			"item":
+				items[d["id"]] = int(items.get(d["id"], 0)) + int(d["amount"])
+			_:
+				rest.append(d)
+	var out: Array = []
+	if scrap > 0:
+		out.append({"kind": "scrap", "amount": scrap})
+	for id in items:
+		out.append({"kind": "item", "id": id, "amount": items[id]})
+	out.append_array(rest)
+	return out
+
+
+# ------------------------------------------------------------- instances
+## Unique id for a new instance: unix time, a session counter that never
+## wraps, and a random suffix, so ids stay unique across sessions and bulk
+## rolls. GameState.add_part still re-issues a uid if one ever clashes.
+static func new_uid() -> String:
+	_uid_counter += 1
+	return "p_%d_%d_%04x" % [int(Time.get_unix_time_from_system()), _uid_counter, randi() % 0x10000]
+
+
+## A fresh part instance. condition_source is a key of loot.json
+## "condition" ("stripped", "shot_off", "container", "crate") or a number.
+static func make_instance(part_id: String, rng: RandomNumberGenerator, condition_source: Variant = "container") -> Dictionary:
+	var cond := 1.0
+	if typeof(condition_source) == TYPE_FLOAT or typeof(condition_source) == TYPE_INT:
+		cond = float(condition_source)
+	else:
+		var r: Array = section("condition").get(String(condition_source), [1.0, 1.0])
+		cond = snappedf(rng.randf_range(float(r[0]), float(r[1])), 0.01)
+	return {
+		"uid": new_uid(),
+		"id": part_id,
+		"condition": clampf(cond, 0.05, 1.0),
+		"stars": 0,
+		"refine": 0,
+		"affixes": roll_affixes(part_id, rng),
+	}
+
+
+## Rolls the affixes a part of this tier gets (tier table "affixes").
+static func roll_affixes(part_id: String, rng: RandomNumberGenerator, count: int = -1) -> Array:
+	var p := PartDB.get_part(part_id)
+	if p.is_empty() or bool(p.get("junk", false)):
+		return []
+	var n := count if count >= 0 else int(tier_info(int(p.get("tier", 0))).get("affixes", 0))
+	if n <= 0:
+		return []
+	var pool: Array = []
+	for aid in section("affixes"):
+		if affix_fits(String(aid), p):
+			pool.append([String(aid), 1.0])
+	var out: Array = []
+	while out.size() < n and not pool.is_empty():
+		var aid := String(_weighted_pick(pool, rng))
+		for i in pool.size():
+			if pool[i][0] == aid:
+				pool.remove_at(i)
+				break
+		var a: Dictionary = section("affixes")[aid]
+		var v: float = rng.randf_range(float(a["min"]), float(a["max"]))
+		if bool(a.get("integer", false)):
+			v = float(rng.randi_range(int(a["min"]), int(a["max"])))
+		else:
+			v = snappedf(v, 0.01)
+		out.append({"id": aid, "value": v})
+	return out
+
+
+static func affix_fits(affix_id: String, part: Dictionary) -> bool:
+	var a: Dictionary = section("affixes").get(affix_id, {})
+	if a.is_empty() or not part.has(String(a["stat"])):
+		return false
+	var slots: Array = a.get("slots", ["any"])
+	if not ("any" in slots or String(part.get("slot", "")) in slots):
+		return false
+	if a.has("kind") and String(part.get("kind", "")) != String(a["kind"]):
+		return false
+	return true
+
+
+## Returns a copy of part_data with the affixes' stat changes applied.
+## Called by BuildStats per equipped part.
+static func apply_affixes(part_data: Dictionary, affixes: Array) -> Dictionary:
+	var out := part_data.duplicate(true)
+	for af in affixes:
+		var a: Dictionary = section("affixes").get(String(af.get("id", "")), {})
+		if a.is_empty():
+			continue
+		var stat := String(a["stat"])
+		if not out.has(stat):
+			continue
+		var v := float(af.get("value", 0.0))
+		var base := float(out[stat])
+		var nv := base * (1.0 + v) if String(a.get("mode", "mult")) == "mult" else base + v
+		if stat in ["power", "cargo", "output"]:
+			nv = maxf(0.0, roundf(nv))
+		out[stat] = nv
+	return out
+
+
+static func describe_affix(af: Dictionary) -> String:
+	var a: Dictionary = section("affixes").get(String(af.get("id", "")), {})
+	if a.is_empty():
+		return String(af.get("id", "?"))
+	var v := float(af.get("value", 0.0))
+	var txt := ("%+d%%" % int(round(v * 100.0))) if String(a.get("mode", "mult")) == "mult" else ("%+d" % int(v))
+	return "%s %s %s" % [a["name"], txt, String(a["stat"]).replace("_", " ")]
+
+
+static func describe_instance(inst: Dictionary) -> String:
+	var id := String(inst.get("id", ""))
+	var s := "%s [%s] %d%%" % [PartDB.part_name(id), tier_name(part_tier(id)), int(round(float(inst.get("condition", 1.0)) * 100.0))]
+	var afx: Array = inst.get("affixes", [])
+	if not afx.is_empty():
+		var names: Array[String] = []
+		for af in afx:
+			names.append(describe_affix(af))
+		s += "  (" + ", ".join(names) + ")"
+	return s
+
+
+# ----------------------------------------------------------------- value
+static func instance_sell_value(inst: Dictionary) -> int:
+	var id := String(inst.get("id", ""))
+	if PartDB.is_junk(id):
+		return 0
+	var base := float(tier_info(part_tier(id)).get("sell", 0))
+	base *= 1.0 + 0.15 * (inst.get("affixes", []) as Array).size()
+	return int(round(base * clampf(float(inst.get("condition", 1.0)), 0.1, 1.0)))
+
+
+static func instance_scrap_value(inst: Dictionary) -> int:
+	var id := String(inst.get("id", ""))
+	if PartDB.is_junk(id):
+		return 0
+	return int(round(float(tier_info(part_tier(id)).get("scrap", 0)) * clampf(float(inst.get("condition", 1.0)), 0.25, 1.0)))
+
+
+static func item_sell_value(id: String) -> int:
+	return int(item_info(id).get("sell", 0))
+
+
+static func describe_drop(d: Dictionary) -> String:
+	match String(d.get("kind", "")):
+		"part":
+			return describe_instance(d["instance"])
+		"scrap":
+			return "%d Scrap" % int(d["amount"])
+		"item":
+			var n := int(d.get("amount", 1))
+			return ("%dx " % n if n > 1 else "") + item_name(String(d["id"]))
+		"crate":
+			return "%s (tier %d locked crate)" % [String(crate_info(int(d["tier"])).get("name", "Crate")), int(d["tier"])]
+	return "?"
+
+
+static func drop_color(d: Dictionary) -> Color:
+	match String(d.get("kind", "")):
+		"part":
+			return part_color(String(d["instance"]["id"]))
+		"item":
+			return tier_color(int(item_info(String(d["id"])).get("tier", 1)))
+		"crate":
+			return tier_color(int(d["tier"]) + 1)
+	return tier_color(1)
+
+
+static func _warn(msg: String) -> void:
+	if msg not in warnings:
+		warnings.append(msg)

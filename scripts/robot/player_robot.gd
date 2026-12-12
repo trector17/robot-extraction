@@ -1,0 +1,449 @@
+class_name PlayerRobot
+extends Robot
+## The robot the pilot controls through the headset link.
+## Default view is the HEADSET (first person from the robot's optics, own
+## chassis culled, arms visible); V / pad Y toggles the third-person drone
+## feed. Keyboard+mouse and gamepad (see scripts/input/input_setup.gd).
+## Movement has per-locomotion momentum, Shift sprint boost and a Space
+## boost DASH (data/mechanics/controls.json). E picks up parts / strips wrecks.
+
+const ControlsConfig := preload("res://scripts/input/controls_config.gd")
+const PilotCameraScript := preload("res://scripts/input/pilot_camera.gd")
+const PadInputScript := preload("res://scripts/input/pad_input.gd")
+
+const MOUSE_SENS := 0.0025    # fallback; real value in controls.json input.mouse_sens
+const BOOST_MULT := 1.6       # fallback; controls.json boost.mult
+const BOOST_HEAT := 18.0      # fallback heat per second while boosting
+const ACCEL := 10.0           # used when controls are disabled (braking)
+const STRIP_TIME := 2.5       # seconds to strip one part (design doc: 5s; shortened for the slice)
+const STRIP_RANGE := 4.5
+const PICKUP_RANGE := 2.8
+const AIM_RANGE := 250.0
+const MOVING_SPEED := 0.1
+
+signal dashed(direction: Vector3)
+
+var yaw: float = 0.0
+var pitch: float = -0.05
+var pilot_cam: Node3D          # scripts/input/pilot_camera.gd
+var camera: Camera3D           # the active view camera (headset or drone feed)
+var pad: RefCounted            # scripts/input/pad_input.gd instance
+
+var cargo_parts: Array = []
+## Full part instances, parallel to cargo_parts (keeps condition/affixes).
+var cargo_instances: Array = []
+## LockedCrate being hauled (see scripts/loot/loot_interact.gd).
+var carried_crate: LockedCrate = null
+var loot_interact: LootInteract
+var cargo_scrap: int = 0
+var cargo_capacity: int = 6
+var strip_progress: float = 0.0
+var prompt_text: String = ""
+var hit_flash: float = 0.0
+var controls_enabled: bool = true
+
+# Movement feel
+var loco_type: String = "wheels"
+var loco: Dictionary = {}
+var boosting: bool = false
+var dash_timer: float = 0.0
+var dash_cooldown_left: float = 0.0
+var dash_velocity := Vector3.ZERO
+var aim_friction: float = 1.0
+var last_aim_point := Vector3.ZERO
+
+var _input_released: bool = false   # Esc / Start freed the cursor; input paused
+var _last_hp: Dictionary = {}
+
+
+func _ready() -> void:
+	team = "player"
+	display_name = "Your bot"
+	cargo_capacity = int(stats.get("cargo", 6))
+	yaw = rotation.y
+	if parts.has("legs"):
+		loco_type = String((parts["legs"]["data"] as Dictionary).get("type", "wheels"))
+	loco = ControlsConfig.locomotion(loco_type)
+	pad = PadInputScript.new()
+	for slot in parts:
+		_last_hp[slot] = float(parts[slot]["hp"])
+
+	pilot_cam = PilotCameraScript.new()
+	pilot_cam.name = "PilotCam"
+	add_child(pilot_cam)
+	pilot_cam.setup(self)
+	camera = pilot_cam.camera
+	camera.current = true
+	_update_camera_rig(0.0)
+	loot_interact = LootInteract.new()
+	add_child(loot_interact)
+
+	damaged.connect(_on_damaged_feel)
+	weapon_fired.connect(_on_weapon_fired_feel)
+	_capture_mouse(true)
+
+
+## Hauling a crate slows the bot and keeps the right arm busy.
+func move_speed() -> float:
+	return super() * LootInteract.carry_speed_mult(self)
+
+
+func weapon_ready(slot: String) -> bool:
+	return super(slot) and not (slot == "weapon_r" and carried_crate != null)
+
+
+# ----------------------------------------------------------------- input
+func _input(event: InputEvent) -> void:
+	PadInputScript.note_event(event)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and _mouse_captured():
+		var sens := ControlsConfig.num("input", "mouse_sens", MOUSE_SENS)
+		yaw -= event.relative.x * sens
+		pitch = clampf(pitch - event.relative.y * sens, _pitch_min(), _pitch_max())
+	elif event.is_action_pressed("release_mouse"):
+		if _input_released and event is InputEventJoypadButton:
+			_set_released(false)  # Start again resumes on a pad
+		else:
+			_set_released(true)
+		get_viewport().set_input_as_handled()
+	elif _input_released and event.is_pressed() and (event is InputEventMouseButton or event is InputEventJoypadButton):
+		_set_released(false)
+		get_viewport().set_input_as_handled()
+
+
+func _set_released(released: bool) -> void:
+	_input_released = released
+	_capture_mouse(not released)
+
+
+func _capture_mouse(on: bool) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if on else Input.MOUSE_MODE_VISIBLE
+
+
+func _mouse_captured() -> bool:
+	return Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+
+
+## Mouse buttons fire only while the cursor is captured, so clicking UI never
+## shoots. Gamepad triggers always fire. Headless (tests) has no cursor.
+func _fire_input_allowed() -> bool:
+	return _mouse_captured() or PadInputScript.using_gamepad or DisplayServer.get_name() == "headless"
+
+
+## True while the pilot's inputs drive the robot (not paused with Esc/Start).
+func input_active() -> bool:
+	return controls_enabled and not _input_released
+
+
+func _pitch_min() -> float:
+	return ControlsConfig.num("input", "pitch_min", -1.2)
+
+
+func _pitch_max() -> float:
+	return ControlsConfig.num("input", "pitch_max", 0.75)
+
+
+func is_first_person() -> bool:
+	return pilot_cam != null and pilot_cam.is_first_person()
+
+
+func toggle_camera() -> void:
+	if pilot_cam:
+		pilot_cam.toggle_view()
+
+
+# ------------------------------------------------------------------ tick
+func _physics_process(delta: float) -> void:
+	robot_tick(delta)
+	hit_flash = maxf(0.0, hit_flash - delta * 2.5)
+	dash_cooldown_left = maxf(0.0, dash_cooldown_left - delta)
+	boosting = false
+	if dead or not controls_enabled:
+		dash_timer = 0.0
+		velocity.x = move_toward(velocity.x, 0.0, ACCEL * delta * 5.0)
+		velocity.z = move_toward(velocity.z, 0.0, ACCEL * delta * 5.0)
+		move_and_slide()
+		_update_camera_rig(delta)
+		_relax_arms(delta)
+		prompt_text = ""
+		return
+
+	var active := input_active()
+	if active:
+		_gamepad_look(delta)
+		if Input.is_action_just_pressed("camera_toggle"):
+			toggle_camera()
+		if Input.is_action_just_pressed("vent") and has_method("vent"):
+			call("vent")
+	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back") if active else Vector2.ZERO
+	if active and Input.is_action_just_pressed("dash"):
+		try_dash(input)
+	_move(delta, input, active)
+
+	if can_act():
+		rotation.y = lerp_angle(rotation.y, yaw, clampf(float(loco.get("turn_rate", 12.0)) * delta, 0.0, 1.0))
+	_update_camera_rig(delta)
+
+	var aim := get_aim_point()
+	_aim_arms(delta, aim)
+	if active and _fire_input_allowed():
+		if Input.is_action_pressed("fire_left"):
+			fire_weapon("weapon_l", aim)
+		elif Input.is_action_just_released("fire_left"):
+			release_weapon("weapon_l", aim)
+		if Input.is_action_pressed("fire_right"):
+			fire_weapon("weapon_r", aim)
+		elif Input.is_action_just_released("fire_right"):
+			release_weapon("weapon_r", aim)
+	_handle_interact(delta)
+
+
+func _gamepad_look(delta: float) -> void:
+	aim_friction = PadInputScript.aim_friction(pilot_cam.aim_transform, self)
+	var look: Vector2 = pad.look_delta(delta, aim_friction)
+	if look != Vector2.ZERO:
+		yaw -= look.x
+		pitch = clampf(pitch - look.y, _pitch_min(), _pitch_max())
+
+
+## Locomotion with per-type momentum: accel/decel rates, lateral grip
+## (wheels drift), strafe/reverse multipliers. Dash overrides for its burst.
+func _move(delta: float, input: Vector2, active: bool) -> void:
+	var local := Vector3(input.x * float(loco.get("strafe_mult", 1.0)), 0.0,
+		input.y * (float(loco.get("reverse_mult", 1.0)) if input.y > 0.0 else 1.0))
+	var dir := Basis(Vector3.UP, yaw) * local
+	var speed := move_speed()
+	if active and can_act() and Input.is_action_pressed("boost") and input.length() > MOVING_SPEED:
+		boosting = true
+		speed *= ControlsConfig.num("boost", "mult", BOOST_MULT)
+		add_heat(ControlsConfig.num("boost", "heat_per_sec", BOOST_HEAT) * delta)
+	if not can_act():
+		dir = Vector3.ZERO
+	var cur := Vector3(velocity.x, 0.0, velocity.z)
+	if dash_timer > 0.0 and not can_act():
+		dash_timer = 0.0  # stagger or overheat shutdown cancels the dash
+	if dash_timer > 0.0:
+		dash_timer -= delta
+		cur = dash_velocity
+	else:
+		var target := dir * speed
+		var rate := float(loco.get("accel", ACCEL)) if target.length_squared() > 0.01 else float(loco.get("decel", ACCEL))
+		var dv := target - cur
+		var grip := float(loco.get("grip", 1.0))
+		if grip < 1.0 and cur.length() > 0.5:
+			var along := cur.normalized()
+			var par := along * dv.dot(along)
+			var perp := dv - par
+			cur += par * clampf(rate * delta, 0.0, 1.0) + perp * clampf(rate * grip * delta, 0.0, 1.0)
+		else:
+			cur += dv * clampf(rate * delta, 0.0, 1.0)
+	velocity.x = cur.x
+	velocity.z = cur.z
+	move_and_slide()
+
+
+## Boost dash: short directional burst (move input, else forward). Costs
+## heat and has a cooldown. Returns true if the dash happened.
+func try_dash(input: Vector2 = Vector2.ZERO) -> bool:
+	if dash_cooldown_left > 0.0 or not can_act():
+		return false
+	var dir := Basis(Vector3.UP, yaw) * Vector3(input.x, 0.0, input.y)
+	if dir.length() < MOVING_SPEED:
+		dir = Basis(Vector3.UP, yaw) * Vector3.FORWARD
+	dir = dir.normalized()
+	var spd := ControlsConfig.num("dash", "speed", 19.0) * float(loco.get("dash_mult", 1.0))
+	if parts.has("legs") and parts["legs"]["destroyed"]:
+		spd *= LEGS_DESTROYED_SPEED
+	dash_velocity = dir * spd
+	dash_timer = ControlsConfig.num("dash", "duration", 0.18)
+	dash_cooldown_left = ControlsConfig.num("dash", "cooldown", 1.2)
+	add_heat(ControlsConfig.num("dash", "heat", 22.0))
+	if pilot_cam:
+		pilot_cam.dash_kick()
+		pilot_cam.add_trauma(0.18)
+	PadInputScript.rumble(0.3, 0.2, 0.15)
+	dashed.emit(dir)
+	return true
+
+
+func is_dashing() -> bool:
+	return dash_timer > 0.0
+
+
+func _update_camera_rig(delta: float) -> void:
+	if pilot_cam == null:
+		return
+	var h_speed := Vector2(velocity.x, velocity.z).length()
+	pilot_cam.update_view(delta, yaw, pitch, h_speed, boosting or is_dashing())
+
+
+## World point under the crosshair (screen centre). The ray starts at the
+## active camera's un-shaken view (optics head in headset mode), so both arms
+## converge on the crosshair.
+func get_aim_point() -> Vector3:
+	var view: Transform3D = pilot_cam.aim_transform if pilot_cam else camera.global_transform
+	var from := view.origin
+	var fwd := -view.basis.z
+	var to := from + fwd * AIM_RANGE
+	var q := PhysicsRayQueryParameters3D.create(from, to, RAY_MASK, exclude_rids)
+	q.collide_with_areas = true
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	last_aim_point = hit["position"] if not hit.is_empty() else to
+	return last_aim_point
+
+
+## Visual only: swing each arm toward the aim point so the barrels visibly
+## converge on the crosshair in the headset (muzzles follow, so shots leave
+## the barrel tip). Clamped and smoothed.
+func _aim_arms(delta: float, aim: Vector3) -> void:
+	if not ControlsConfig.flag("camera", "arm_aim", true) or visual_root == null:
+		return
+	var k := clampf(ControlsConfig.num("camera", "arm_aim_rate", 14.0) * delta, 0.0, 1.0)
+	var max_p := ControlsConfig.num("camera", "arm_aim_max_pitch", 0.6)
+	var max_y := ControlsConfig.num("camera", "arm_aim_max_yaw", 0.35)
+	for slot in ["weapon_l", "weapon_r"]:
+		var pv: Node3D = pivots.get(slot)
+		if pv == null or not has_weapon(slot):
+			continue
+		var d := visual_root.to_local(aim) - pv.position
+		var flat := Vector2(d.x, d.z).length()
+		if flat < 0.3:
+			continue
+		var want := Vector3(clampf(atan2(d.y, flat), -max_p, max_p), clampf(atan2(-d.x, -d.z), -max_y, max_y), 0.0)
+		pv.rotation = pv.rotation.lerp(want, k)
+
+
+func _relax_arms(delta: float) -> void:
+	for slot in ["weapon_l", "weapon_r"]:
+		var pv: Node3D = pivots.get(slot)
+		if pv and not dead:
+			pv.rotation = pv.rotation.lerp(Vector3.ZERO, clampf(delta * 6.0, 0.0, 1.0))
+
+
+# ---------------------------------------------------------------- camera feel
+func _on_weapon_fired_feel(slot: String, _from: Vector3, _to: Vector3) -> void:
+	var w := weapon_data(slot)
+	var dmg := float(w.get("damage", 10.0))
+	var melee := String(w.get("kind", "ranged")) == "melee"
+	var kick := dmg * ControlsConfig.num("camera", "recoil_per_damage", 0.0016) + float(w.get("heat", 0.0)) * ControlsConfig.num("camera", "recoil_per_heat", 0.0022)
+	if pilot_cam:
+		pilot_cam.add_recoil(kick, melee)
+	if melee:
+		PadInputScript.rumble(0.1, ControlsConfig.num("rumble", "melee_strong", 0.35), ControlsConfig.num("rumble", "fire_duration", 0.12))
+	elif dmg >= ControlsConfig.num("rumble", "heavy_fire_damage", 25.0):
+		var r := clampf(dmg / 40.0, 0.5, 1.0)
+		PadInputScript.rumble(ControlsConfig.num("rumble", "fire_weak", 0.25) * r, ControlsConfig.num("rumble", "fire_strong", 0.55) * r, ControlsConfig.num("rumble", "fire_duration", 0.12))
+
+
+func _on_damaged_feel(slot: String, _attacker: Robot) -> void:
+	if not parts.has(slot):
+		return
+	var hp := float(parts[slot]["hp"])
+	var amount := maxf(0.0, float(_last_hp.get(slot, hp)) - hp)
+	_last_hp[slot] = hp
+	var ref := ControlsConfig.num("camera", "shake_damage_ref", 30.0)
+	var severity := clampf(amount / maxf(1.0, ref), 0.05, 1.5)
+	if slot == "chassis" or slot == "core":
+		severity *= ControlsConfig.num("camera", "shake_core_mult", 1.7)
+	if pilot_cam:
+		pilot_cam.add_trauma(clampf(0.25 + severity * 0.45, 0.0, 1.0))
+	var rr := clampf(amount / maxf(1.0, ControlsConfig.num("rumble", "damage_ref", 30.0)), 0.2, 1.0)
+	PadInputScript.rumble(ControlsConfig.num("rumble", "damage_weak", 0.45) * rr, ControlsConfig.num("rumble", "damage_strong", 0.8) * rr, ControlsConfig.num("rumble", "damage_duration", 0.22))
+
+
+# ------------------------------------------------------- salvage and pickups
+func cargo_full() -> bool:
+	return cargo_parts.size() >= cargo_capacity
+
+
+func add_cargo(id: String, instance: Dictionary = {}) -> bool:
+	if cargo_full():
+		_log("Cargo hold full (%d parts). Extract to bank it." % cargo_capacity)
+		return false
+	cargo_parts.append(id)
+	cargo_instances.append(instance if not instance.is_empty() else LootInteract.plain_instance(id))
+	_log("+ %s [%s] stowed (%d/%d)" % [PartDB.part_name(id), PartDB.tier_name(id), cargo_parts.size(), cargo_capacity])
+	if not (instance.get("affixes", []) as Array).is_empty():
+		_log("    " + Loot.describe_instance(instance))
+	return true
+
+
+func _nearest_in_group(group: String, max_dist: float) -> Node3D:
+	var best: Node3D = null
+	var best_d := max_dist
+	for n in get_tree().get_nodes_in_group(group):
+		var node := n as Node3D
+		if node == null or node == self:
+			continue
+		var d := node.global_position.distance_to(global_position)
+		if d < best_d:
+			best_d = d
+			best = node
+	return best
+
+
+func _handle_interact(delta: float) -> void:
+	prompt_text = ""
+	# Auto-collect loose scrap from any nearby wreck.
+	for w in get_tree().get_nodes_in_group("wrecks"):
+		var wreck := w as Robot
+		if wreck and wreck != self and wreck.salvage_scrap > 0 and wreck.global_position.distance_to(global_position) < STRIP_RANGE:
+			var s := wreck.take_wreck_scrap()
+			cargo_scrap += s
+			_log("+ %d Scrap salvaged from %s" % [s, wreck.display_name])
+
+	var pickup := _nearest_in_group("pickups", PICKUP_RANGE)
+	if loot_interact and loot_interact.handle(delta, pickup, _nearest_wreck_with_salvage()):
+		return
+	if pickup:
+		var pid := String(pickup.get("part_id"))
+		prompt_text = "[E] Pick up %s" % PartDB.part_name(pid)
+		if cargo_full():
+			prompt_text = "Cargo full (%d/%d)" % [cargo_parts.size(), cargo_capacity]
+		elif Input.is_action_just_pressed("interact"):
+			if add_cargo(pid, pickup.get("instance") if pickup.get("instance") is Dictionary else {}):
+				pickup.queue_free()
+		return
+
+	var wreck_node := _nearest_wreck_with_salvage()
+	if wreck_node == null:
+		strip_progress = 0.0
+		return
+	var next_id := String(wreck_node.salvage[0]["id"])
+	if cargo_full():
+		prompt_text = "Cargo full (%d/%d). Extract to bank your haul." % [cargo_parts.size(), cargo_capacity]
+		strip_progress = 0.0
+		return
+	if Input.is_action_pressed("interact") and can_act():
+		strip_progress += delta
+		prompt_text = "Stripping %s... %d%%" % [PartDB.part_name(next_id), int(strip_progress / STRIP_TIME * 100.0)]
+		if strip_progress >= STRIP_TIME:
+			strip_progress = 0.0
+			var entry := wreck_node.strip_next_entry()
+			if not entry.is_empty():
+				add_cargo(String(entry["id"]), entry.get("instance", {}))
+	else:
+		strip_progress = 0.0
+		prompt_text = "Hold [E] to strip %s (%d part%s left)" % [PartDB.part_name(next_id), wreck_node.salvage.size(), "" if wreck_node.salvage.size() == 1 else "s"]
+
+
+func _nearest_wreck_with_salvage() -> Robot:
+	var best: Robot = null
+	var best_d := STRIP_RANGE
+	for w in get_tree().get_nodes_in_group("wrecks"):
+		var r := w as Robot
+		if r == null or r == self or r.salvage.is_empty():
+			continue
+		var d := r.global_position.distance_to(global_position)
+		if d < best_d:
+			best_d = d
+			best = r
+	return best
+
+
+func _on_damaged(_slot: String, _attacker: Robot) -> void:
+	hit_flash = 0.6

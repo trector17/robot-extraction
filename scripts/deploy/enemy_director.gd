@@ -1,0 +1,772 @@
+class_name EnemyDirector
+extends Node
+## Runs everything hostile in a deployment:
+##   - spawns each zone's roster from data/maps.json (squads, near-extract
+##     guards, fixed spots, the boss) with homes and patrol routes
+##   - AI level of detail: robots far from the player (and from any rival
+##     pilot) sleep, so 60+ robots stay cheap
+##   - the alert level (gunshots, kills, extract flares) and the
+##     reinforcement waves it triggers
+##   - AI rival pilots arriving in the Red Yard over time
+##   - reactions to extract call-ins and gate scans (reveal_player)
+##
+## Usage (DeployWorld): director = EnemyDirector.new(); add_child(director);
+## director.setup(self, map_id, rng). The director connects to every
+## ExtractPoint's `called` signal itself.
+
+signal alert_changed(value: float)
+signal wave_spawned(index: int)
+signal rival_arrived(rival: RivalRobot)
+
+const EnemyRobotScript := preload("res://scripts/robot/enemy_robot.gd")
+const RivalRobotScript := preload("res://scripts/deploy/rival_robot.gd")
+
+const DEFAULT_ALERT := {
+	"max": 100.0,
+	"decay_per_second": 0.6,
+	"decay_delay": 6.0,
+	"gunshot": 0.5,
+	"kill": 6.0,
+	"boss_kill": 20.0,
+	"rival_kill": 10.0,
+	"extract_call": 15.0,
+	"rearm_drop": 20.0,
+	"wave_distance": [50, 80],
+	"waves": [
+		{"threshold": 40, "count": 2, "types": ["scav", "patrol"]},
+		{"threshold": 70, "count": 3, "types": ["patrol", "brute"]},
+		{"threshold": 95, "count": 4, "types": ["patrol", "brute", "sentinel"]},
+	],
+}
+
+const DEFAULT_RIVALS := {
+	"arrive_seconds": [45, 150, 270],
+	"then_every": 180,
+	"max_alive": 3,
+	"extract_after": [200, 320],
+	"profiles": [
+		{"name": "Kestrel", "personality": "hunter", "health_mult": 1.0, "damage_mult": 0.6, "aim_error": 2.5, "detect": 50,
+			"loadout": {"chassis": "brawler_hull", "legs": "walker_legs", "weapon_l": "scrap_rifle", "weapon_r": "ion_laser", "core": "reactor_core"}},
+		{"name": "Magpie", "personality": "looter", "health_mult": 1.0, "damage_mult": 0.55, "aim_error": 3.5, "detect": 44,
+			"loadout": {"chassis": "light_frame", "legs": "scout_wheels", "weapon_l": "scrap_rifle", "weapon_r": "buzz_saw", "core": "battery_core"}},
+		{"name": "Rustbucket", "personality": "scavenger", "health_mult": 1.0, "damage_mult": 0.6, "aim_error": 4.0, "detect": 40,
+			"loadout": "junkyard"},
+		{"name": "Vex", "personality": "hunter", "health_mult": 1.1, "damage_mult": 0.6, "aim_error": 2.0, "detect": 52,
+			"loadout": {"chassis": "brawler_hull", "legs": "heavy_treads", "weapon_l": "buzz_saw", "weapon_r": "power_fist", "core": "reactor_core"}},
+	],
+}
+
+# --------------------------------------------------------------- tunables
+var time_scale: float = 1.0          # speeds up alert decay and rival arrivals
+var sleep_distance: float = 140.0     # robots farther than this from the player sleep
+var wake_margin: float = 10.0         # hysteresis: wake again at sleep_distance - margin
+var rival_wake_radius: float = 60.0   # robots near a rival stay awake (rival fights)
+var lod_interval: float = 0.5
+var spawn_clearance: float = 35.0     # roster robots never spawn this close to the player
+var rivals_enabled: bool = true
+
+# ------------------------------------------------------------------ state
+var world: Node3D
+var map_id: String = ""
+var rng: RandomNumberGenerator
+var alert: float = 0.0
+var alert_cfg: Dictionary = {}
+var rival_cfg: Dictionary = {}
+var elapsed: float = 0.0
+var squads: Array = []                # Array of Array[EnemyRobot]
+var wave_armed: Array = []
+var waves_spawned: int = 0
+var rivals_spawned: int = 0
+var spawned_by_zone: Dictionary = {}  # zone -> roster robots spawned
+var _robots: Array = []               # every robot the director spawned
+var _wave_units: Array = []           # {robot, until}
+var _last_alert_add: float = -100.0
+var _lod_timer: float = 0.0
+var _squad_of: Dictionary = {}        # robot -> squad index
+var _last_attacker: Dictionary = {}   # robot -> Robot that last hit it
+var _prev_cooldowns: Dictionary = {}
+var _next_arrival_idx: int = 0
+var _next_arrival_time: float = INF
+var _connected_extracts: Dictionary = {}
+var _extract_handled: Dictionary = {} # point -> caller id handled for this call
+var _ext_scan_timer: float = 0.0
+var _wave_steer_timer: float = 0.0
+
+
+func setup(p_world: Node3D, p_map_id: String, p_rng: RandomNumberGenerator) -> void:
+	world = p_world
+	map_id = p_map_id
+	rng = p_rng if p_rng else RandomNumberGenerator.new()
+	var m := MapDB.get_map(map_id)
+	alert_cfg = DEFAULT_ALERT.duplicate(true)
+	var a: Variant = m.get("alert", MapDB.data().get("alert", {}))
+	if a is Dictionary:
+		alert_cfg.merge(a, true)
+	rival_cfg = DEFAULT_RIVALS.duplicate(true)
+	var rc: Variant = MapDB.zone(map_id, "red").get("rivals", null)
+	if rc is Dictionary:
+		rival_cfg.merge(rc, true)
+	if MapDB.zone(map_id, "red").is_empty():
+		rivals_enabled = false
+	wave_armed.clear()
+	for w in alert_cfg["waves"]:
+		wave_armed.append(true)
+	var arr: Array = rival_cfg.get("arrive_seconds", [])
+	_next_arrival_time = float(arr[0]) if arr.size() > 0 else INF
+	_spawn_rosters()
+	_connect_extracts()
+	_update_lod(true)
+
+
+# ============================================================== spawning
+func _info(key: String) -> Array:
+	if world == null:
+		return []
+	var wi: Variant = world.get("world_info")
+	if wi is Dictionary:
+		return (wi as Dictionary).get(key, [])
+	return []
+
+
+func _player() -> Robot:
+	if world == null:
+		return null
+	var p: Variant = world.get("player")
+	return p if p is Robot and is_instance_valid(p) else null
+
+
+func _player_pos() -> Vector3:
+	var p := _player()
+	return p.global_position if p else Vector3(0, 0, 1e6)
+
+
+func _spawn_rosters() -> void:
+	var zones: Dictionary = MapDB.get_map(map_id).get("zones", {})
+	for zid in zones:
+		spawned_by_zone[zid] = 0
+		var roster: Array = (zones[zid] as Dictionary).get("roster", [])
+		# Legacy "squad": [x, z] entries that share a spot form one squad.
+		var legacy_squads: Dictionary = {}
+		for entry in roster:
+			_spawn_entry(String(zid), entry, legacy_squads)
+
+
+func _spawn_entry(zone_id: String, entry: Dictionary, legacy_squads: Dictionary) -> void:
+	var type_id := String(entry.get("type", "scav"))
+	if not PartDB.enemy_types.has(type_id):
+		push_warning("EnemyDirector: unknown enemy type '%s'" % type_id)
+		return
+	var count := int(entry.get("count", 1))
+	var squad_size := int(entry.get("squad_size", 1))
+	var spots := _zone_spots(zone_id)
+	var anchor := Vector3.INF          # current squad_size anchor
+	var legacy_anchor := Vector3.INF   # fixed "squad": [x, z] spot
+	var squad: Array = []
+	if entry.has("squad") and entry["squad"] is Array:
+		var key := str(entry["squad"])
+		legacy_anchor = MapDB.v3(entry["squad"])
+		if not legacy_squads.has(key):
+			legacy_squads[key] = squads.size()
+			squads.append([])
+		squad = squads[legacy_squads[key]]
+	var extracts: Array = []
+	for ex in MapDB.extracts(map_id):
+		if String(ex.get("zone", "outer")) == zone_id:
+			extracts.append(MapDB.v3(ex["pos"]))
+	for i in count:
+		var pos: Vector3
+		if entry.has("at") and entry["at"] is Array:
+			pos = MapDB.v3(entry["at"]) + (_ring(i, 3.5) if i > 0 else Vector3.ZERO)
+		elif legacy_anchor != Vector3.INF:
+			pos = legacy_anchor + _ring(squad.size(), 3.5)
+		elif bool(entry.get("near_extract", false)) and extracts.size() > 0:
+			var ex: Vector3 = extracts[i % extracts.size()]
+			var toward := (Vector3.ZERO - ex)
+			toward.y = 0.0
+			toward = toward.normalized() if toward.length() > 0.1 else Vector3.FORWARD
+			pos = ex + toward * rng.randf_range(8.0, 13.0) + Vector3(rng.randf_range(-3, 3), 0, rng.randf_range(-3, 3))
+		elif squad_size > 1:
+			if i % squad_size == 0:
+				anchor = _pick_spot(spots, zone_id)
+				squad = []
+				squads.append(squad)
+			pos = anchor + _ring(i % squad_size, 3.5)
+			if i % squad_size == squad_size - 1:
+				anchor = Vector3.INF
+		else:
+			pos = _pick_spot(spots, zone_id)
+		var e := _make_enemy(type_id, entry, zone_id, pos)
+		if bool(entry.get("near_extract", false)) or bool(entry.get("boss", false)):
+			e.patrol_route = _guard_route(pos)
+		else:
+			e.patrol_route = _make_route(pos, zone_id)
+		spawned_by_zone[zone_id] = int(spawned_by_zone.get(zone_id, 0)) + 1
+		if squad_size > 1 or entry.has("squad"):
+			squad.append(e)
+			_squad_of[e] = squads.find(squad)
+	_squad_of.clear()
+	for si in squads.size():
+		for r in squads[si]:
+			_squad_of[r] = si
+
+
+func _ring(i: int, r: float) -> Vector3:
+	if i == 0:
+		return Vector3.ZERO
+	var a := TAU * float(i) / 5.0 + 0.3
+	return Vector3(cos(a), 0, sin(a)) * r
+
+
+func _zone_spots(zone_id: String) -> Array:
+	var out: Array = []
+	for s in _info("spawn_spots"):
+		if s is Dictionary and String(s.get("zone", "outer")) == zone_id:
+			out.append(s["pos"])
+	return out
+
+
+func _zone_points(zone_id: String) -> Array:
+	var out: Array = []
+	for s in _info("patrol_points"):
+		if s is Dictionary and String(s.get("zone", "outer")) == zone_id:
+			out.append(s["pos"])
+	return out
+
+
+func _pick_spot(spots: Array, zone_id: String) -> Vector3:
+	var pp := _player_pos()
+	var good: Array = []
+	for s in spots:
+		var v: Vector3 = s
+		if v.distance_to(pp) < spawn_clearance:
+			continue
+		var crowded := false
+		for r in _robots:
+			if is_instance_valid(r) and (r as Node3D).position.distance_to(v) < 5.0:
+				crowded = true
+				break
+		if not crowded:
+			good.append(v)
+	if good.is_empty():
+		good = spots.filter(func(v: Vector3) -> bool: return v.distance_to(pp) >= spawn_clearance)
+	if good.size() > 0:
+		var v: Vector3 = good[rng.randi() % good.size()]
+		return v + Vector3(rng.randf_range(-2, 2), 0, rng.randf_range(-2, 2))
+	return _random_in_zone(zone_id)
+
+
+func _random_in_zone(zone_id: String) -> Vector3:
+	var half := float(MapDB.get_map(map_id).get("half_size", 90)) - 8.0
+	var pp := _player_pos()
+	for attempt in 40:
+		var p := Vector3(rng.randf_range(-half, half), 0, rng.randf_range(-half, half))
+		if MapDB.zone_at(map_id, p) == zone_id and p.distance_to(pp) >= spawn_clearance:
+			return p
+	return Vector3(rng.randf_range(-half, half), 0, rng.randf_range(-half, half))
+
+
+func _make_route(home: Vector3, zone_id: String) -> Array:
+	var pts := _zone_points(zone_id)
+	var near: Array = []
+	for p in pts:
+		var d := (p as Vector3).distance_to(home)
+		if d > 6.0 and d < 70.0:
+			near.append(p)
+	near.shuffle()
+	var route: Array = [home]
+	if near.size() >= 2:
+		for i in mini(near.size(), rng.randi_range(2, 4)):
+			route.append(near[i])
+		return route
+	# No patrol points nearby: wander around home, staying in the zone. Near a
+	# zone edge many random points fall outside, so try a few more times and
+	# fall back to a tight guard loop.
+	for attempt in 16:
+		if route.size() >= 4:
+			break
+		var a := rng.randf_range(0, TAU)
+		var p := home + Vector3(cos(a), 0, sin(a)) * rng.randf_range(12.0, 28.0)
+		if map_id == "" or MapDB.zone_at(map_id, p) == zone_id:
+			route.append(p)
+	if route.size() < 2:
+		return _guard_route(home)
+	return route
+
+
+func _guard_route(home: Vector3) -> Array:
+	var route: Array = [home]
+	for i in 3:
+		var a := TAU * i / 3.0 + rng.randf_range(-0.4, 0.4)
+		route.append(home + Vector3(cos(a), 0, sin(a)) * rng.randf_range(5.0, 9.0))
+	return route
+
+
+func _make_enemy(type_id: String, entry: Dictionary, zone_id: String, pos: Vector3) -> EnemyRobot:
+	var t: Dictionary = PartDB.enemy_types[type_id]
+	var e: EnemyRobot = EnemyRobotScript.new()
+	var nm := String(entry.get("name", t.get("name", type_id)))
+	e.display_name = nm
+	e.health_mult = float(entry.get("health_mult", t.get("health_mult", 1.0)))
+	e.damage_mult = float(entry.get("damage_mult", t.get("damage_mult", 1.0)))
+	e.aim_error_deg = float(entry.get("aim_error", t.get("aim_error", 4.0)))
+	e.detect_range = float(entry.get("detect", t.get("detect", 30.0)))
+	var lo: Variant = entry.get("loadout", t["loadout"])
+	e.setup(lo, "enemy", false)
+	var boss := bool(entry.get("boss", false))
+	if boss:
+		_make_big(e, float(entry.get("scale", 1.35)))
+	e.position = Vector3(pos.x, 0.3, pos.z)
+	e.rotation.y = rng.randf_range(-PI, PI)
+	e.use_steering = true
+	# Pocket loot table key (Loot.enemy_table): bosses roll the boss table.
+	e.enemy_type = "boss" if boss else type_id
+	e.set_meta("zone", zone_id)
+	e.set_meta("type", type_id)
+	e.set_meta("base_detect", e.detect_range)
+	if boss:
+		e.set_meta("boss", true)
+	world.add_child(e)
+	e.add_to_group("robots")
+	e.target = _player()
+	e.player_target = e.target
+	if boss and e.name_tag:
+		e.name_tag.text = "BOSS: %s" % nm
+		e.name_tag.modulate = Color(1.0, 0.75, 0.15)
+		e.name_tag.font_size = 56
+	_track(e)
+	return e
+
+
+## Bosses are drawn and hit bigger. Visuals, hitboxes and the body collider
+## all scale from the robot origin, so they stay lined up.
+func _make_big(r: Robot, s: float) -> void:
+	for c in r.get_children():
+		if c is Node3D and not (c is Label3D):
+			(c as Node3D).scale = Vector3.ONE * s
+	r.chest_height *= s
+
+
+func _track(r: Robot) -> void:
+	_robots.append(r)
+	r.damaged.connect(_on_robot_damaged.bind(r))
+	r.died.connect(_on_robot_died)
+	if r is EnemyRobot and not (r is RivalRobot):
+		(r as EnemyRobot).alerted.connect(_on_enemy_alerted)
+
+
+# ============================================================ main loop
+func _physics_process(delta: float) -> void:
+	if world == null:
+		return
+	var sd := delta * time_scale
+	elapsed += sd
+	_poll_gunshots()
+	# Alert decay
+	if alert > 0.0 and elapsed - _last_alert_add > float(alert_cfg["decay_delay"]):
+		_set_alert(alert - float(alert_cfg["decay_per_second"]) * sd)
+	# Rivals
+	if rivals_enabled and elapsed >= _next_arrival_time:
+		_schedule_next_arrival()
+		if alive_rivals() < int(rival_cfg.get("max_alive", 3)):
+			spawn_rival()
+	# LOD
+	_lod_timer -= delta
+	if _lod_timer <= 0.0:
+		_lod_timer = lod_interval
+		_update_lod(false)
+		_apply_weather()
+	# Wave units keep homing on the player.
+	_wave_steer_timer -= delta
+	if _wave_steer_timer <= 0.0:
+		_wave_steer_timer = 2.0
+		_steer_waves()
+	_ext_scan_timer -= delta
+	if _ext_scan_timer <= 0.0:
+		_ext_scan_timer = 2.0
+		_connect_extracts()
+
+
+func _schedule_next_arrival() -> void:
+	_next_arrival_idx += 1
+	var arr: Array = rival_cfg.get("arrive_seconds", [])
+	if _next_arrival_idx < arr.size():
+		_next_arrival_time = float(arr[_next_arrival_idx])
+	else:
+		var every := float(rival_cfg.get("then_every", 0))
+		_next_arrival_time = elapsed + every if every > 0.0 else INF
+
+
+# ================================================================== LOD
+func _update_lod(force: bool) -> void:
+	var pp := _player_pos()
+	var rival_pos: Array = []
+	for r in get_tree().get_nodes_in_group("rivals"):
+		if is_instance_valid(r) and not (r as Robot).dead:
+			rival_pos.append((r as Node3D).global_position)
+	for r in _robots:
+		if not is_instance_valid(r):
+			continue
+		var robot := r as Robot
+		if robot is RivalRobot:
+			_set_awake(robot, true, force)  # few, and they drive the PvP story
+			continue
+		var p := robot.global_position
+		var d := p.distance_to(pp)
+		var awake := robot.is_physics_processing()
+		var want: bool
+		if d < sleep_distance - wake_margin:
+			want = true
+		elif d > sleep_distance:
+			want = false
+		else:
+			want = awake
+		if not want:
+			for rp in rival_pos:
+				if p.distance_to(rp) < rival_wake_radius:
+					want = true
+					break
+		_set_awake(robot, want, force)
+
+
+func _set_awake(r: Robot, on: bool, force: bool) -> void:
+	if not force and r.is_physics_processing() == on:
+		return
+	r.set_physics_process(on)
+	r.set_process(on or r.dead)
+	r.set_meta("asleep", not on)
+
+
+func is_asleep(r: Robot) -> bool:
+	return not r.is_physics_processing()
+
+
+func _apply_weather() -> void:
+	var vis := 1.0
+	var w: Variant = world.get("weather")
+	if w is Object and is_instance_valid(w):
+		var v: Variant = (w as Object).get("visibility_mult")
+		if v != null:
+			vis = clampf(float(v), 0.3, 1.5)
+	for r in _robots:
+		if is_instance_valid(r) and r.has_meta("base_detect"):
+			(r as EnemyRobot).detect_range = float(r.get_meta("base_detect")) * vis
+
+
+# ================================================================ alert
+func add_alert(amount: float, reason: String = "") -> void:
+	if amount > 0.0:
+		_last_alert_add = elapsed
+	_set_alert(alert + amount)
+	if reason != "" and amount >= 10.0:
+		_log("Alert +%d: %s" % [int(amount), reason])
+
+
+func _set_alert(v: float) -> void:
+	var mx := float(alert_cfg["max"])
+	var old := alert
+	alert = clampf(v, 0.0, mx)
+	if is_equal_approx(old, alert):
+		return
+	alert_changed.emit(alert)
+	var waves: Array = alert_cfg["waves"]
+	var pct := alert / mx * 100.0
+	for i in waves.size():
+		var th := float(waves[i].get("threshold", 50))
+		if wave_armed[i] and pct >= th:
+			wave_armed[i] = false
+			_spawn_wave(i, waves[i])
+		elif not wave_armed[i] and pct < th - float(alert_cfg["rearm_drop"]):
+			wave_armed[i] = true
+
+
+func alert_percent() -> float:
+	return alert / float(alert_cfg["max"]) * 100.0
+
+
+func _poll_gunshots() -> void:
+	var p := _player()
+	if p == null or p.dead:
+		return
+	for slot in p.cooldowns:
+		var cur := float(p.cooldowns[slot])
+		var prev := float(_prev_cooldowns.get(slot, 0.0))
+		if cur > prev + 0.001:
+			add_alert(float(alert_cfg["gunshot"]) * _zone_alert_mult(p.global_position), "")
+		_prev_cooldowns[slot] = cur
+
+
+func _zone_alert_mult(pos: Vector3) -> float:
+	return 1.5 if MapDB.zone_at(map_id, pos) == "red" else 1.0
+
+
+func _spawn_wave(index: int, cfg: Dictionary) -> void:
+	var p := _player()
+	if p == null:
+		return
+	waves_spawned += 1
+	var th := int(cfg.get("threshold", 50))
+	_log("Alert %d%%: reinforcements inbound" % th)
+	var types: Array = cfg.get("types", ["patrol"])
+	var dist_r: Array = alert_cfg.get("wave_distance", [50, 80])
+	var origin := _wave_origin(p, float(dist_r[0]), float(dist_r[1]))
+	var zone_id := MapDB.zone_at(map_id, origin)
+	for i in int(cfg.get("count", 2)):
+		var type_id := String(types[i % types.size()])
+		if not PartDB.enemy_types.has(type_id):
+			continue
+		var entry := {"name": "%s (Response)" % String(PartDB.enemy_types[type_id].get("name", type_id))}
+		var e := _make_enemy(type_id, entry, zone_id, origin + _ring(i, 3.5))
+		e.set_meta("wave", index)
+		e.patrol_route = [p.global_position]
+		e.investigate(p.global_position, 60.0)
+		_wave_units.append({"robot": e, "until": elapsed + 90.0})
+		_set_awake(e, true, true)
+	wave_spawned.emit(index)
+
+
+func _wave_origin(p: Robot, dmin: float, dmax: float) -> Vector3:
+	var half := float(MapDB.get_map(map_id).get("half_size", 90)) - 6.0
+	var space := p.get_world_3d().direct_space_state
+	var fallback := Vector3.INF
+	for attempt in 32:
+		var a := rng.randf_range(0, TAU)
+		var d := rng.randf_range(dmin, dmax)
+		var pos := p.global_position + Vector3(cos(a), 0, sin(a)) * d
+		pos.y = 0.0
+		if absf(pos.x) > half or absf(pos.z) > half:
+			continue
+		if fallback == Vector3.INF:
+			fallback = pos
+		var q := PhysicsRayQueryParameters3D.create(p.chest_point(), pos + Vector3(0, 1.2, 0), 1, p.exclude_rids)
+		if not space.intersect_ray(q).is_empty():
+			return pos  # out of sight behind cover
+	if fallback == Vector3.INF:
+		fallback = p.global_position + Vector3(dmin, 0, 0)
+		fallback.x = clampf(fallback.x, -half, half)
+		fallback.z = clampf(fallback.z, -half, half)
+	return fallback
+
+
+func _steer_waves() -> void:
+	var p := _player()
+	var keep: Array = []
+	for w in _wave_units:
+		var e: EnemyRobot = w["robot"] if is_instance_valid(w["robot"]) else null
+		if e == null or e.dead or elapsed > float(w["until"]):
+			continue
+		if p and not p.dead and e.state != "engage":
+			e.investigate(p.global_position, 10.0)
+		keep.append(w)
+	_wave_units = keep
+
+
+# ======================================================== squads / kills
+func _on_enemy_alerted(e: EnemyRobot) -> void:
+	if not _squad_of.has(e):
+		return
+	for other in squads[_squad_of[e]]:
+		var o := other as EnemyRobot
+		if o == null or o == e or not is_instance_valid(o) or o.dead or o.state == "engage":
+			continue
+		o.target = e.target
+		_set_awake(o, true, false)
+		o.alert(false)
+
+
+func _on_robot_damaged(_slot: String, attacker: Robot, victim: Robot) -> void:
+	if attacker:
+		_last_attacker[victim] = attacker
+
+
+func _on_robot_died(r: Robot) -> void:
+	var killer: Robot = _last_attacker.get(r)
+	var p := _player()
+	if killer != null and killer == p:
+		var amt := float(alert_cfg["kill"])
+		if r.has_meta("boss"):
+			amt = float(alert_cfg["boss_kill"])
+		elif r is RivalRobot:
+			amt = float(alert_cfg["rival_kill"])
+		add_alert(amt * _zone_alert_mult(r.global_position), "")
+	if r.has_meta("boss"):
+		_log("BOSS DOWN: %s. Its vault parts are up for grabs." % r.display_name)
+	if r is RivalRobot:
+		_announce_rival_wreck.call_deferred(r)
+	_last_attacker.erase(r)
+
+
+func _announce_rival_wreck(r: Robot) -> void:
+	if is_instance_valid(r):
+		_log("Rival %s is down! Jackpot wreck: %d parts to strip." % [r.display_name, r.salvage.size()])
+
+
+# ================================================================ rivals
+func _rival_profiles() -> Array:
+	var ps: Array = rival_cfg.get("profiles", [])
+	return ps if ps.size() > 0 else DEFAULT_RIVALS["profiles"]
+
+
+func _profile_loadout(prof: Dictionary) -> Dictionary:
+	var lo: Variant = prof.get("loadout", null)
+	if lo is Dictionary:
+		return lo
+	if lo is String and lo == "junkyard":
+		return PartDB.junkyard_loadout
+	var t := String(prof.get("type", lo if lo is String else ""))
+	if PartDB.enemy_types.has(t):
+		return PartDB.enemy_types[t]["loadout"]
+	return PartDB.starter_loadout
+
+
+## Spawns the next rival profile (cycling). pos defaults to a Red Yard spot
+## far from the player, or a gate if the player is in the Red Yard.
+func spawn_rival(profile_index: int = -1, pos: Vector3 = Vector3.INF) -> RivalRobot:
+	var profs := _rival_profiles()
+	var idx := profile_index if profile_index >= 0 else rivals_spawned % profs.size()
+	var prof: Dictionary = profs[idx % profs.size()]
+	rivals_spawned += 1
+	if pos == Vector3.INF:
+		pos = _rival_spawn_pos()
+	var r: RivalRobot = RivalRobotScript.new()
+	r.display_name = String(prof.get("name", "Rival %d" % rivals_spawned))
+	r.personality = String(prof.get("personality", "looter"))
+	r.health_mult = float(prof.get("health_mult", 1.0))
+	r.damage_mult = float(prof.get("damage_mult", 0.6))
+	r.aim_error_deg = float(prof.get("aim_error", 3.0))
+	r.detect_range = float(prof.get("detect", 45.0))
+	r.map_id = map_id
+	r.director = self
+	r.world = world
+	var ea: Variant = prof.get("extract_after", rival_cfg.get("extract_after", [200, 320]))
+	if ea is Array and ea.size() >= 2:
+		r.extract_after = rng.randf_range(float(ea[0]), float(ea[1]))
+	elif ea != null:
+		r.extract_after = float(ea)
+	var lo_v: Variant = prof.get("loadout", null)
+	r.setup(_profile_loadout(prof), "rival_%d" % rivals_spawned, lo_v is String and lo_v == "junkyard")
+	r.position = Vector3(pos.x, 0.3, pos.z)
+	r.rotation.y = rng.randf_range(-PI, PI)
+	r.set_meta("zone", MapDB.zone_at(map_id, pos))
+	r.set_meta("base_detect", r.detect_range)
+	world.add_child(r)
+	_track(r)
+	_set_awake(r, true, true)
+	if String(r.get_meta("zone")) == "red":
+		_log("Rival pilot %s linked into the Red Yard" % r.display_name)
+	else:
+		_log("Rival pilot %s linked in" % r.display_name)
+	rival_arrived.emit(r)
+	return r
+
+
+func _rival_spawn_pos() -> Vector3:
+	var pp := _player_pos()
+	var red := MapDB.zone(map_id, "red")
+	if MapDB.zone_at(map_id, pp) == "red":
+		var gates: Array = red.get("gates", [])
+		if gates.size() > 0:
+			var best: Vector3 = MapDB.v3(gates[0])
+			for g in gates:
+				var gv := MapDB.v3(g)
+				if gv.distance_to(pp) > best.distance_to(pp):
+					best = gv
+			return best + Vector3(rng.randf_range(-2, 2), 0, -5.0)  # just inside
+	var spots := _zone_spots("red")
+	if spots.is_empty():
+		return _random_in_zone("red")
+	spots.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.distance_to(pp) > b.distance_to(pp))
+	var pick: Vector3 = spots[rng.randi() % mini(3, spots.size())]
+	return pick + Vector3(rng.randf_range(-2, 2), 0, rng.randf_range(-2, 2))
+
+
+# ============================================================== extracts
+func _connect_extracts() -> void:
+	if not is_inside_tree():
+		return
+	for n in get_tree().get_nodes_in_group("extracts"):
+		var p := n as ExtractPoint
+		if p and not _connected_extracts.has(p):
+			_connected_extracts[p] = true
+			p.called.connect(on_extract_called)
+			p.closed.connect(func(pt: ExtractPoint) -> void: _extract_handled.erase(pt))
+
+
+func on_extract_called(point: ExtractPoint, caller: Robot) -> void:
+	if point == null:
+		return
+	var key := caller.get_instance_id() if caller else 0
+	if _extract_handled.get(point, -1) == key:
+		return  # DeployWorld and the signal may both report the same call
+	_extract_handled[point] = key
+	var ppos := point.global_position
+	var p := _player()
+	if caller != null and caller == p:
+		if point.zone == "red":
+			var hunters := 0
+			for r in get_tree().get_nodes_in_group("rivals"):
+				var rv := r as RivalRobot
+				if rv and not rv.dead and rv.personality == "hunter" and rv.global_position.distance_to(ppos) < 150.0:
+					rv.ambush(ppos, point.call_seconds + point.open_seconds)
+					hunters += 1
+			var converging := 0
+			for e in get_tree().get_nodes_in_group("enemies"):
+				var en := e as EnemyRobot
+				if en and not en.dead and String(en.get_meta("zone", "")) == "red" and en.global_position.distance_to(ppos) < 80.0:
+					_set_awake(en, true, false)
+					en.investigate(ppos, point.call_seconds + point.open_seconds)
+					converging += 1
+			_log("Your flare is up over %s. %d hostile%s converging." % [point.display_name, converging + hunters, "" if converging + hunters == 1 else "s"])
+		add_alert(float(alert_cfg["extract_call"]), "extract flare")
+	elif caller is RivalRobot:
+		_log("Rival %s called %s. Contest it!" % [caller.display_name, point.display_name])
+
+
+## Gate scan: nearby Red Yard bots and every rival learn where the player is.
+func reveal_player(seconds: float) -> void:
+	var p := _player()
+	if p == null:
+		return
+	var pp := p.global_position
+	for e in get_tree().get_nodes_in_group("enemies"):
+		var en := e as EnemyRobot
+		if en == null or en.dead or String(en.get_meta("zone", "")) != "red":
+			continue
+		var d := en.global_position.distance_to(pp)
+		if d > 120.0:
+			continue
+		_set_awake(en, true, false)
+		en.target = p
+		if d < en.detect_range * 2.0:
+			en.alert(false)
+		else:
+			en.investigate(pp, seconds)
+	for r in get_tree().get_nodes_in_group("rivals"):
+		var rv := r as RivalRobot
+		if rv and not rv.dead:
+			rv.reveal(seconds)
+
+
+# ================================================================ queries
+func alive_enemies() -> int:
+	var n := 0
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if is_instance_valid(e) and not (e as Robot).dead:
+			n += 1
+	return n
+
+
+func alive_rivals() -> int:
+	var n := 0
+	for r in get_tree().get_nodes_in_group("rivals"):
+		if is_instance_valid(r) and not r.is_queued_for_deletion() and not (r as Robot).dead:
+			n += 1
+	return n
+
+
+func robots() -> Array:
+	return _robots.filter(func(r) -> bool: return is_instance_valid(r))
+
+
+func _log(text: String) -> void:
+	if world and world.has_method("log_msg"):
+		world.log_msg(text)

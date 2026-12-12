@@ -1,0 +1,99 @@
+# Robot builder: design and interfaces
+
+This is the spec for everything in the garage: part slots, budgets, unique part instances, families, AI chips, the workshop (repair, fuse, refine, break down, fabricate, research), the companion bot and the garage UI. Other systems (loot, deployment, arena, enemy AI) should talk to the builder only through the interfaces listed at the end.
+
+## 1. Slots
+
+| Slot | Takes | Count | Notes |
+|---|---|---|---|
+| `chassis` | chassis | 1 | Health, weight capacity, cargo, size class. Destroyed = robot dies. |
+| `legs` | legs | 1 | Speed. Types: wheels, treads, legs, hover, spider, quad, jets. Destroyed = 35% speed. |
+| `weapon_l`, `weapon_r` | weapon | 2 | Any mix of ranged and melee. Optional, but at least one is required. |
+| `core` | core | 1 | Power output and cooling. Destroyed = robot dies. Mounted on the back. |
+| `chip` | chip | 1 | AI chip. Optional, no hitbox. Gives stat mods now; its `behaviour` will drive the arena AI later. |
+
+## 2. Budgets
+
+- **Weight** vs chassis capacity. Going over never blocks deploy: every 10% over costs 15% speed (down to 40%).
+- **Power** draw vs core output. Over budget blocks deploy.
+- **Heat**: `heat_rate` is the heat per second of both arms firing non-stop; the core's cooling removes it. The garage shows "overheats after X s of full fire". At 100 heat the robot shuts down for 3 s (combat rule).
+
+## 3. Unique part instances (Tyler, 2026-12-12)
+
+Every owned part is unique:
+
+```json
+{"uid": "p_12", "id": "ion_laser", "condition": 0.86, "stars": 1, "refine": 0, "affixes": [{"id": "reinforced", "value": 0.18}]}
+```
+
+| Field | Effect |
+|---|---|
+| `condition` 0-1 | At 0% a part has 60% health and 85% damage. Equipped parts lose 6% per extracted run and 25% when the link is severed. Salvage comes home at 55-90%. |
+| `stars` 0-3 | From fusion. +6% to main stats per star. |
+| `refine` 0-2 | +10% to main stats per level and +1 effective tier. |
+| `affixes` | Rolled by Loot (`Loot.apply_affixes`), applied by BuildStats if the loot script exists. |
+
+Saves are version 2. Version 1 saves (part counts) migrate automatically.
+
+## 4. Families and set bonuses
+
+Equip 3 parts of one family (chips count) to activate its bonus.
+
+| Family | Bonus |
+|---|---|
+| Hydraulic | +15% weight capacity, +10% part health |
+| Ion | +25% cooling, +4 power output |
+| Arc | +10% weapon damage, +3 power output |
+| Thermal | +30% cooling, +5% part health |
+| Junk-Rig | +4 cargo, +10% weight capacity |
+| Precision Optics | +12% weapon damage, +10% cooling |
+
+## 5. Catalog
+
+89 player parts: 39 weapons, 15 AI chips, 13 locomotion, 12 cores, 10 chassis, across tiers Junk to Relic. Weapons cover rifles, chainguns, shotguns, railguns, cannons, rocket and missile pods, flamers, plasma, tesla, lasers and beam cutters, plus blades, cleavers, saws, chainsaws, drills, hammers, maces, fists, piston rams, claws and shock prods. Each has its own placeholder model.
+
+Combat reads only `kind`, `dmg_type`, `damage`, `fire_rate`, `range`, `heat`, `spread`. Fields such as `special` (burn, splash, chain, pierce, emp), `splash_radius` and `chain` are written for the Mechanics thread to implement later.
+
+## 6. Workshop (Scrap costs for now; add Credits when the economy lands)
+
+| Action | Rule |
+|---|---|
+| Repair | `ceil((1 - condition) * (10 + 15 * effective tier))` Scrap to 100%. "Repair all equipped" button. |
+| Break down | `(4 + 6 * tier) * (0.4 + 0.6 * condition) * (1 + stars)` Scrap. Not for equipped or junk parts. |
+| Fuse | 3 copies of the same part at the same star level make one with +1 star (max 3), fully repaired. Keeps the best affixes. Costs `20 * (tier + 1) * (stars + 1)`. |
+| Refine | +1 refine level (max 2, never above Relic). Needs 50% condition. Costs `50 * (tier + refine + 1)`. |
+| Fabricate | Parts with `fab_cost`. Tier 1 needs no research; tier 2-3 recipes need a research project (`fab_research`). |
+| Research | 13 projects, 50-380 Scrap, in chains (e.g. Scrap Ballistics → Breaching Charges → Rocketry; Rail Theory needs Lens Grinding and Charged Particles). |
+
+## 7. Companion bot and logic chips
+
+- A small helper robot follows the player into the yard (junkyard runs too; `config.on_junk_runs` in `data/builder/20_companion.json`).
+- 4 frames (Tinker Drone, Bulwark Pup, Skitter Scout, Spark Hound) and 4 weapons. Locked ones are bought with Scrap.
+- Rules are IF/THEN, checked top to bottom, first match wins. 2 chip slots to start, up to 8 (60 to 560 Scrap each).
+- 14 conditions (enemy within X m, player health below X%, my heat above X%, player carrying loot, ...) and 11 actions (follow, attack nearest, attack the player's attacker, guard, retreat, repair player, hold, scout ahead, ping enemies, cool down, collect scrap). Presets: Medic, Bodyguard, Hunter, Scout, Scavenger.
+- `RuleEngine` is generic so the enemy AI and the async arena can reuse it (see section 9).
+
+## 8. Garage UI
+
+Build mode: slot rows (left) with condition, stars, refine and family; budget bars, stat tiles and set bonus progress; a 3D turntable (drag to rotate, scroll to zoom, the selected slot glows); a stash grid (right) with filters, sort, search and tooltips that compare against what's equipped. Workshop mode has tabs for Repair, Fuse, Refine, Break down, Fabricate, Research and Companion.
+
+## 9. Interfaces for other threads
+
+| Need | Call |
+|---|---|
+| Add a part to the stash | `GameState.add_part(instance_or_id, condition := 1.0) -> uid` |
+| Remove / look up | `GameState.remove_part(uid)`, `get_instance(uid)`, `instances_of(id)`, `owned(id)` |
+| Equip | `GameState.equip(slot, uid) -> error`, `equip_id(slot, id)`, `equipped`, `loadout` (ids mirror) |
+| Build stats | `GameState.compute_stats(loadout, instances)` → `BuildStats.compute`; `part_data` holds the effective numbers robots use |
+| Spawn a robot with instances | `robot.setup(loadout, team, junk, instances)` (player defaults to its equipped instances) |
+| Rule engine | `RuleEngine.shared().evaluate(rules, sensors)` → `{index, action, param, rule}` |
+| New data | Add a file in `data/builder/` (loaded in sorted order; `part_patches` add fields to existing parts) |
+
+Parts flagged `companion_only` are internal to the companion and should be skipped by loot tables.
+
+## 10. Not built yet
+
+- Credits as a repair/research currency (waiting for the economy).
+- Red Yard death rules for instances (unprotected equipped parts going into the wreck): Deployment thread.
+- Chip `behaviour` driving the arena AI: Overworld/arena thread, using RuleEngine.
+- Combat effects for `special` fields: Mechanics thread.

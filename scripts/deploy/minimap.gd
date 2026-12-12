@@ -1,0 +1,667 @@
+class_name Minimap
+extends Control
+## Sensor-overlay minimap for a deployment run.
+##
+## Corner map: a 220 px square under the HUD's top-right block. It is
+## centred on the player and turns with the camera (forward = up). Full
+## map: press M (action `toggle_map`) for a north-up view of the whole map
+## with districts, extracts, a legend, weather and alert level.
+##
+## Static layers (zone tint, roads, buildings, cover, the Red Yard wall) are
+## rasterised once into an ImageTexture at ~1.5 m per pixel. Moving things
+## (extracts, bots, wrecks, containers, pickups) are drawn live from groups.
+## Everything is defensive: missing world_info keys, empty groups and freed
+## nodes are skipped quietly.
+
+const CORNER_SIZE := 220.0
+const CORNER_TOP := 120.0
+const CORNER_RIGHT := 16.0
+const CORNER_RADIUS_M := 90.0          # metres from centre to the square's edge
+const METRES_PER_PIXEL := 1.5          # static texture resolution
+const SCANNER_RANGE := 70.0            # enemies, * weather.scanner_mult
+const RIVAL_RANGE := 45.0              # rivals, * weather.scanner_mult
+const CONTAINER_RANGE := 50.0
+const SWEEP_PERIOD := 2.4              # seconds per scanner revolution
+
+const C_CYAN := Color(0.6, 1.0, 1.0)
+const C_GREEN := Color(0.5, 1.0, 0.5)
+const C_FRAME := Color(0.45, 0.95, 1.0, 0.85)
+const C_BG := Color(0.02, 0.05, 0.06, 0.82)
+const C_OUTER := Color(0.10, 0.15, 0.13)
+const C_RED_ZONE := Color(0.24, 0.07, 0.07)
+const C_ROAD := Color(0.30, 0.33, 0.30)
+const C_BUILDING := Color(0.38, 0.50, 0.52)
+const C_BUILDING_RED := Color(0.52, 0.30, 0.28)
+const C_BUILDING_EDGE := Color(0.62, 0.85, 0.88)
+const C_OBSTACLE := Color(0.22, 0.27, 0.25)
+const C_WALL := Color(1.0, 0.30, 0.25)
+const C_GATE := Color(1.0, 0.75, 0.25)
+const C_ENEMY := Color(1.0, 0.25, 0.2)
+const C_RIVAL := Color(1.0, 0.3, 1.0)
+const C_WRECK := Color(1.0, 0.9, 0.25)
+const C_CONTAINER := Color(0.95, 0.95, 0.95)
+const C_SEARCHED := Color(0.5, 0.5, 0.5)
+const C_PICKUP := Color(0.3, 1.0, 1.0)
+const C_PLAYER := Color(0.6, 1.0, 0.7)
+const C_EX_OPEN := Color(0.2, 1.0, 0.4)
+const C_EX_CALLING := Color(1.0, 0.65, 0.1)
+const C_EX_IDLE := Color(0.55, 0.2, 0.18)
+
+var world: Node3D = null
+var map_id: String = ""
+var half_size: float = 240.0
+var full_open: bool = false
+
+var _info: Dictionary = {}
+var _tex: ImageTexture = null
+var _tex_px: int = 0
+var _red_bounds: Rect2 = Rect2()      # x/z rect of the Red Yard, size 0 if none
+var _gates: Array = []                # Array of Vector2 (x, z)
+var _gate_width: float = 9.0
+var _time: float = 0.0
+var _font: Font = null
+
+var _corner: Control
+var _full: Control
+
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_ensure_action()
+	_font = ThemeDB.fallback_font
+
+	_corner = Control.new()
+	_corner.name = "Corner"
+	_corner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_corner.clip_contents = true
+	_corner.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_corner.offset_left = -CORNER_RIGHT - CORNER_SIZE
+	_corner.offset_right = -CORNER_RIGHT
+	_corner.offset_top = CORNER_TOP
+	_corner.offset_bottom = CORNER_TOP + CORNER_SIZE
+	_corner.draw.connect(func() -> void: _draw_corner(_corner))
+	add_child(_corner)
+
+	_full = Control.new()
+	_full.name = "FullMap"
+	_full.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_full.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_full.visible = false
+	_full.draw.connect(func() -> void: _draw_full(_full))
+	add_child(_full)
+
+
+static func _ensure_action() -> void:
+	if InputMap.has_action("toggle_map"):
+		return
+	InputMap.add_action("toggle_map")
+	var ev := InputEventKey.new()
+	ev.physical_keycode = KEY_M
+	InputMap.action_add_event("toggle_map", ev)
+
+
+func bind(p_world: Node3D) -> void:
+	world = p_world
+	map_id = String(_wget("map_id", MapDB.default_map()))
+	var info: Variant = _wget("world_info", {})
+	_info = info if info is Dictionary else {}
+	var m := MapDB.get_map(map_id)
+	half_size = float(m.get("half_size", 240.0))
+	# The map can be bigger than the data says if WorldGen put things further out.
+	for b in _arr("buildings"):
+		if b is Dictionary and b.get("center") is Vector3:
+			var c: Vector3 = b["center"]
+			half_size = maxf(half_size, maxf(absf(c.x), absf(c.z)) + 4.0)
+	var red := MapDB.zone(map_id, "red")
+	var bounds: Dictionary = red.get("bounds", {})
+	if bounds.has("x") and bounds.has("z"):
+		var bx: Array = bounds["x"]
+		var bz: Array = bounds["z"]
+		_red_bounds = Rect2(float(bx[0]), float(bz[0]), float(bx[1]) - float(bx[0]), float(bz[1]) - float(bz[0]))
+	else:
+		_red_bounds = Rect2()
+	_gates.clear()
+	for g in red.get("gates", []):
+		if g is Array and g.size() >= 2:
+			_gates.append(Vector2(float(g[0]), float(g[1])))
+	_gate_width = float(red.get("gate_width", 9.0))
+	_build_texture()
+	queue_redraw_all()
+
+
+func queue_redraw_all() -> void:
+	if _corner:
+		_corner.queue_redraw()
+	if _full and _full.visible:
+		_full.queue_redraw()
+
+
+func set_full_open(open: bool) -> void:
+	full_open = open
+	if _full:
+		_full.visible = open
+		_full.queue_redraw()
+	if _corner:
+		_corner.visible = not open
+
+
+func _process(delta: float) -> void:
+	_time += delta
+	# Polled (not _input) so it works for keys, remaps and Input.action_press.
+	if Input.is_action_just_pressed("toggle_map"):
+		set_full_open(not full_open)
+	queue_redraw_all()
+
+
+# ---------------------------------------------------------------- helpers
+
+func _wget(prop: String, default: Variant = null) -> Variant:
+	if world == null or not is_instance_valid(world):
+		return default
+	var v: Variant = world.get(prop)
+	return default if v == null else v
+
+
+func _arr(key: String) -> Array:
+	var v: Variant = _info.get(key, [])
+	return v if v is Array else []
+
+
+static func _prop(n: Object, prop: String, default: Variant = null) -> Variant:
+	var v: Variant = n.get(prop)
+	return default if v == null else v
+
+
+static func _xz(v: Vector3) -> Vector2:
+	return Vector2(v.x, v.z)
+
+
+func _player() -> Node3D:
+	var p: Variant = _wget("player", null)
+	if p is Node3D and is_instance_valid(p):
+		return p
+	return null
+
+
+func _player_pos() -> Vector2:
+	var p := _player()
+	if p == null:
+		return Vector2.ZERO
+	return _xz(p.global_position) if p.is_inside_tree() else _xz(p.position)
+
+
+func _player_yaw() -> float:
+	var p := _player()
+	if p == null:
+		return 0.0
+	var y: Variant = p.get("yaw")
+	return float(y) if y != null else p.rotation.y
+
+
+func _scanner_mult() -> float:
+	var w: Variant = _wget("weather", null)
+	if w is Object and is_instance_valid(w):
+		var m: Variant = w.get("scanner_mult")
+		if m != null:
+			return clampf(float(m), 0.05, 3.0)
+	return 1.0
+
+
+## Position of a node on the ground plane, or null if it cannot be used.
+static func _node_xz(n: Variant) -> Variant:
+	if not (n is Node3D) or not is_instance_valid(n) or (n as Node).is_queued_for_deletion():
+		return null
+	var n3 := n as Node3D
+	return _xz(n3.global_position) if n3.is_inside_tree() else _xz(n3.position)
+
+
+func _group(g: String) -> Array:
+	if not is_inside_tree():
+		return []
+	return get_tree().get_nodes_in_group(g)
+
+
+## World XZ offset from the player -> minimap pixels relative to the centre,
+## rotated so the player's forward points up (-y). Forward for yaw y is
+## (-sin y, -cos y) on XZ, which this maps to (0, -dist).
+static func world_to_minimap(rel_xz: Vector2, yaw: float, px_per_m: float) -> Vector2:
+	return rel_xz.rotated(yaw) * px_per_m
+
+
+## Same mapping on absolute world positions, for callers that have Vector3s.
+static func world_point_to_minimap(world_pos: Vector3, player_pos: Vector3, yaw: float, px_per_m: float) -> Vector2:
+	return world_to_minimap(Vector2(world_pos.x - player_pos.x, world_pos.z - player_pos.z), yaw, px_per_m)
+
+
+# ---------------------------------------------------------------- static texture
+
+func _build_texture() -> void:
+	_tex_px = clampi(int(ceil(half_size * 2.0 / METRES_PER_PIXEL)), 16, 1024)
+	var img := Image.create(_tex_px, _tex_px, false, Image.FORMAT_RGBA8)
+	img.fill(C_OUTER)
+	# Faint grid every 40 m.
+	var step := int(round(40.0 / _mpp()))
+	if step > 2:
+		for i in range(0, _tex_px, step):
+			for j in _tex_px:
+				img.set_pixel(i, j, C_OUTER.lightened(0.06))
+				img.set_pixel(j, i, C_OUTER.lightened(0.06))
+	if _red_bounds.size != Vector2.ZERO:
+		var r0 := _w2t(_red_bounds.position)
+		var r1 := _w2t(_red_bounds.end)
+		img.fill_rect(Rect2i(Vector2i(r0), Vector2i(r1 - r0)).intersection(Rect2i(0, 0, _tex_px, _tex_px)), C_RED_ZONE)
+	for o in _arr("obstacles"):
+		if o is Dictionary and o.get("pos") is Vector3:
+			_raster_disc(img, _xz(o["pos"]), maxf(float(o.get("radius", 1.0)), 0.8), C_OBSTACLE)
+	for r in _arr("roads"):
+		if r is Dictionary and r.get("from") is Vector3 and r.get("to") is Vector3:
+			_raster_segment(img, _xz(r["from"]), _xz(r["to"]), float(r.get("width", 6.0)) * 0.5, C_ROAD)
+	for b in _arr("buildings"):
+		if b is Dictionary and b.get("center") is Vector3 and b.get("size") is Vector3:
+			var red := String(b.get("zone", "outer")) == "red"
+			_raster_building(img, b["center"], b["size"], float(b.get("rot", 0.0)), C_BUILDING_RED if red else C_BUILDING)
+	if _red_bounds.size != Vector2.ZERO:
+		var z := _red_bounds.end.y
+		var x := _red_bounds.position.x
+		while x <= _red_bounds.end.x:
+			var in_gate := false
+			for g in _gates:
+				if absf(x - (g as Vector2).x) < _gate_width * 0.5:
+					in_gate = true
+			_raster_disc(img, Vector2(x, z), 1.0, C_GATE if in_gate else C_WALL)
+			x += _mpp() * 0.5
+	_tex = ImageTexture.create_from_image(img)
+
+
+func _mpp() -> float:
+	return half_size * 2.0 / float(_tex_px)
+
+
+func _w2t(p: Vector2) -> Vector2:
+	return (p + Vector2(half_size, half_size)) / _mpp()
+
+
+func _t2w(p: Vector2) -> Vector2:
+	return p * _mpp() - Vector2(half_size, half_size)
+
+
+func _raster_box(img: Image, lo: Vector2, hi: Vector2, test: Callable, col: Color) -> void:
+	var a := _w2t(lo).floor()
+	var b := _w2t(hi).ceil()
+	for ty in range(maxi(int(a.y), 0), mini(int(b.y) + 1, _tex_px)):
+		for tx in range(maxi(int(a.x), 0), mini(int(b.x) + 1, _tex_px)):
+			if test.call(_t2w(Vector2(tx + 0.5, ty + 0.5))):
+				img.set_pixel(tx, ty, col)
+
+
+func _raster_disc(img: Image, c: Vector2, r: float, col: Color) -> void:
+	var rr := maxf(r, _mpp() * 0.5)
+	_raster_box(img, c - Vector2(rr, rr), c + Vector2(rr, rr), func(p: Vector2) -> bool: return p.distance_to(c) <= rr, col)
+
+
+func _raster_segment(img: Image, a: Vector2, b: Vector2, hw: float, col: Color) -> void:
+	var lo := Vector2(minf(a.x, b.x), minf(a.y, b.y)) - Vector2(hw, hw)
+	var hi := Vector2(maxf(a.x, b.x), maxf(a.y, b.y)) + Vector2(hw, hw)
+	_raster_box(img, lo, hi, func(p: Vector2) -> bool:
+		return Geometry2D.get_closest_point_to_segment(p, a, b).distance_to(p) <= hw, col)
+
+
+func _raster_building(img: Image, center: Vector3, size: Vector3, rot: float, col: Color) -> void:
+	var c := _xz(center)
+	var hx := absf(size.x) * 0.5
+	var hz := absf(size.z) * 0.5
+	var ext := Vector2(hx, hz).length()
+	var cs := cos(rot)
+	var sn := sin(rot)
+	var edge := C_BUILDING_EDGE.lerp(col, 0.4)
+	var m := _mpp()
+	var a := _w2t(c - Vector2(ext, ext)).floor()
+	var b := _w2t(c + Vector2(ext, ext)).ceil()
+	for ty in range(maxi(int(a.y), 0), mini(int(b.y) + 1, _tex_px)):
+		for tx in range(maxi(int(a.x), 0), mini(int(b.x) + 1, _tex_px)):
+			var d := _t2w(Vector2(tx + 0.5, ty + 0.5)) - c
+			# Inverse of Basis(UP, rot) on the XZ plane.
+			var lx := absf(d.x * cs - d.y * sn)
+			var lz := absf(d.x * sn + d.y * cs)
+			if lx <= hx and lz <= hz:
+				var on_edge := lx > hx - m or lz > hz - m
+				img.set_pixel(tx, ty, edge if on_edge else col)
+
+
+# ---------------------------------------------------------------- live data
+
+func _extract_color(state: String) -> Color:
+	match state:
+		"open":
+			return C_EX_OPEN
+		"calling":
+			return C_EX_CALLING.lerp(Color.WHITE, 0.5 * (0.5 + 0.5 * sin(_time * 8.0)))
+		_:
+			return C_EX_IDLE
+
+
+## Collects every live blip as {"pos": Vector2 world xz, "kind": String, ...}.
+## `limit_to_scanner` applies the scanner ranges (always true for enemies).
+func _blips(full: bool) -> Array:
+	var out: Array = []
+	var pp := _player_pos()
+	var sm := _scanner_mult()
+	var me := _player()
+	for n in _group("pickups"):
+		var p: Variant = _node_xz(n)
+		if p != null and (full or pp.distance_to(p) < CORNER_RADIUS_M * 1.5):
+			out.append({"pos": p, "kind": "pickup"})
+	for n in _group("loot_containers"):
+		var p: Variant = _node_xz(n)
+		if p != null and pp.distance_to(p) <= CONTAINER_RANGE:
+			out.append({"pos": p, "kind": "container", "searched": bool(_prop(n, "searched", false))})
+	for n in _group("wrecks"):
+		var p: Variant = _node_xz(n)
+		if p == null or n == me:
+			continue
+		var sal: Variant = _prop(n, "salvage", [])
+		var has_loot := (sal is Array and not (sal as Array).is_empty()) or int(_prop(n, "salvage_scrap", 0)) > 0
+		if has_loot:
+			out.append({"pos": p, "kind": "wreck"})
+	for n in _group("enemies"):
+		var p: Variant = _node_xz(n)
+		if p == null or n == me or bool(_prop(n, "dead", false)) or (n as Node).is_in_group("rivals"):
+			continue
+		if pp.distance_to(p) <= SCANNER_RANGE * sm:
+			out.append({"pos": p, "kind": "enemy"})
+	for n in _group("rivals"):
+		var p: Variant = _node_xz(n)
+		if p == null or n == me or bool(_prop(n, "dead", false)):
+			continue
+		if pp.distance_to(p) <= RIVAL_RANGE * sm or bool(_prop(n, "revealed", false)):
+			out.append({"pos": p, "kind": "rival"})
+	return out
+
+
+func _extracts() -> Array:
+	var out: Array = []
+	for n in _group("extracts"):
+		var p: Variant = _node_xz(n)
+		if p == null:
+			continue
+		out.append({"pos": p, "state": String(_prop(n, "state", "open")),
+			"name": String(_prop(n, "display_name", "Extract")),
+			"timer": float(_prop(n, "timer", 0.0)), "mode": String(_prop(n, "mode", "fixed"))})
+	return out
+
+
+func _draw_blip(c: CanvasItem, at: Vector2, b: Dictionary, s: float) -> void:
+	match String(b["kind"]):
+		"enemy":
+			c.draw_circle(at, 3.6 * s, Color(0, 0, 0, 0.6))
+			c.draw_circle(at, 2.8 * s, C_ENEMY)
+		"rival":
+			var r := 4.5 * s
+			var pts := PackedVector2Array([at + Vector2(0, -r), at + Vector2(r, 0), at + Vector2(0, r), at + Vector2(-r, 0)])
+			c.draw_colored_polygon(pts, C_RIVAL)
+			pts.append(pts[0])
+			c.draw_polyline(pts, Color(0, 0, 0, 0.7), 1.0)
+		"wreck":
+			var r := 3.2 * s
+			c.draw_line(at + Vector2(-r, -r), at + Vector2(r, r), C_WRECK, 2.0)
+			c.draw_line(at + Vector2(-r, r), at + Vector2(r, -r), C_WRECK, 2.0)
+		"container":
+			var r := 2.2 * s
+			c.draw_rect(Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), C_SEARCHED if b.get("searched", false) else C_CONTAINER)
+		"pickup":
+			c.draw_circle(at, 2.0 * s, C_PICKUP)
+
+
+func _draw_extract(c: CanvasItem, at: Vector2, e: Dictionary, s: float) -> void:
+	var col := _extract_color(String(e["state"]))
+	var r := 6.0 * s
+	if e["state"] == "calling":
+		var ring := fmod(_time * 1.2, 1.0)
+		c.draw_arc(at, r + ring * 10.0 * s, 0, TAU, 24, Color(col, 1.0 - ring), 1.5)
+	c.draw_circle(at, r + 1.5, Color(0, 0, 0, 0.6))
+	c.draw_arc(at, r, 0, TAU, 20, col, 2.0)
+	c.draw_line(at + Vector2(0, -r * 0.55), at + Vector2(0, r * 0.55), col, 2.0)
+	c.draw_line(at + Vector2(-r * 0.55, 0), at + Vector2(r * 0.55, 0), col, 2.0)
+
+
+func _draw_player_arrow(c: CanvasItem, at: Vector2, angle: float, s: float) -> void:
+	var pts := PackedVector2Array([Vector2(0, -9), Vector2(6, 6), Vector2(0, 3), Vector2(-6, 6)])
+	var t := Transform2D(angle, Vector2(s, s), 0.0, at)
+	var tp := t * pts
+	c.draw_colored_polygon(tp, C_PLAYER)
+	tp.append(tp[0])
+	c.draw_polyline(tp, Color(0, 0, 0, 0.9), 1.5)
+
+
+func _text(c: CanvasItem, pos: Vector2, s: String, size: int, col: Color, align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT, width: float = -1.0) -> void:
+	if _font == null:
+		return
+	c.draw_string_outline(_font, pos, s, align, width, size, 4, Color(0, 0, 0, 0.9))
+	c.draw_string(_font, pos, s, align, width, size, col)
+
+
+# ---------------------------------------------------------------- corner map
+
+func _draw_corner(c: Control) -> void:
+	var sz := c.size
+	var centre := sz * 0.5
+	var ppm := (sz.x * 0.5) / CORNER_RADIUS_M
+	var yaw := _player_yaw()
+	var pp := _player_pos()
+	var sm := _scanner_mult()
+
+	c.draw_rect(Rect2(Vector2.ZERO, sz), C_BG)
+	if _tex:
+		var k := ppm * _mpp()
+		var xf := Transform2D(yaw, Vector2(k, k), 0.0, centre) * Transform2D(0.0, -_w2t(pp))
+		c.draw_set_transform_matrix(xf)
+		c.draw_texture(_tex, Vector2.ZERO, Color(1, 1, 1, 0.95))
+		c.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+	# Scanner range ring + sweep.
+	var scan_r := SCANNER_RANGE * sm * ppm
+	c.draw_arc(centre, scan_r, 0, TAU, 48, Color(C_CYAN, 0.25), 1.0)
+	var sweep := fmod(_time / SWEEP_PERIOD, 1.0) * TAU - PI * 0.5
+	for i in 10:
+		var a0 := sweep - i * 0.06
+		var a1 := a0 - 0.06
+		var wedge := PackedVector2Array([centre, centre + Vector2.from_angle(a0) * scan_r, centre + Vector2.from_angle(a1) * scan_r])
+		c.draw_colored_polygon(wedge, Color(C_CYAN, 0.11 * (1.0 - i / 10.0)))
+	c.draw_line(centre, centre + Vector2.from_angle(sweep) * scan_r, Color(C_CYAN, 0.6), 1.5)
+
+	for e in _extracts():
+		var at := centre + world_to_minimap(e["pos"] - pp, yaw, ppm)
+		var inside := Rect2(Vector2(6, 6), sz - Vector2(12, 12))
+		if not inside.has_point(at):
+			# Pin off-map extracts to the rim so the player can steer to them.
+			at = _clamp_to_rect(centre, at, inside)
+		_draw_extract(c, at, e, 0.8)
+
+	var flicker := sm < 0.7
+	var rng_seed := int(_time * 12.0)
+	for b in _blips(false):
+		if flicker and (hash(rng_seed + int(b["pos"].x * 7.0)) % 5 == 0):
+			continue  # storm interference drops blips
+		var at := centre + world_to_minimap(b["pos"] - pp, yaw, ppm)
+		_draw_blip(c, at, b, 1.0)
+
+	_draw_player_arrow(c, centre, 0.0, 1.15)
+
+	if flicker:
+		_draw_noise(c, sz, 1.0 - sm / 0.7)
+
+	# North marker on the rim.
+	var north := Vector2(0, -1).rotated(yaw)
+	var npos := _clamp_to_rect(centre, centre + north * sz.x, Rect2(Vector2(10, 12), sz - Vector2(20, 24)))
+	c.draw_circle(npos, 8.0, Color(0, 0, 0, 0.75))
+	_text(c, npos + Vector2(-5, 5), "N", 14, Color(1.0, 0.85, 0.4))
+
+	# Frame and corner ticks.
+	c.draw_rect(Rect2(Vector2(1, 1), sz - Vector2(2, 2)), C_FRAME, false, 2.0)
+	var t := 14.0
+	for corner in [Vector2.ZERO, Vector2(sz.x, 0), Vector2(0, sz.y), sz]:
+		var dx := t if corner.x == 0 else -t
+		var dy := t if corner.y == 0 else -t
+		c.draw_line(corner, corner + Vector2(dx, 0), C_CYAN, 4.0)
+		c.draw_line(corner, corner + Vector2(0, dy), C_CYAN, 4.0)
+	var zone := MapDB.zone_at(map_id, Vector3(pp.x, 0, pp.y)) if map_id != "" else "outer"
+	var zname := String(MapDB.zone(map_id, zone).get("name", zone.capitalize()))
+	_text(c, Vector2(8, sz.y - 8), zname.to_upper(), 12, C_WALL if zone == "red" else C_GREEN)
+	_text(c, Vector2(0, sz.y - 8), "%dm" % int(CORNER_RADIUS_M), 11, Color(C_CYAN, 0.8), HORIZONTAL_ALIGNMENT_RIGHT, sz.x - 8)
+
+
+static func _clamp_to_rect(from: Vector2, to: Vector2, r: Rect2) -> Vector2:
+	if r.has_point(to):
+		return to
+	var d := to - from
+	var t := 1.0
+	if d.x > 0.0:
+		t = minf(t, (r.end.x - from.x) / d.x)
+	elif d.x < 0.0:
+		t = minf(t, (r.position.x - from.x) / d.x)
+	if d.y > 0.0:
+		t = minf(t, (r.end.y - from.y) / d.y)
+	elif d.y < 0.0:
+		t = minf(t, (r.position.y - from.y) / d.y)
+	return from + d * maxf(t, 0.0)
+
+
+func _draw_noise(c: CanvasItem, sz: Vector2, amount: float) -> void:
+	var n := int(6 + amount * 22)
+	var base := int(_time * 20.0)
+	for i in n:
+		var h := hash(base * 131 + i * 17)
+		var y := float(h % 1000) / 1000.0 * sz.y
+		var w := float((h >> 10) % 1000) / 1000.0 * sz.x * 0.6 + 10.0
+		var x := float((h >> 20) % 1000) / 1000.0 * (sz.x - w)
+		c.draw_rect(Rect2(x, y, w, 1.0 + float(h % 3)), Color(0.8, 1.0, 1.0, 0.08 + 0.25 * amount))
+	_text(c, Vector2(0, 26), "SIGNAL DEGRADED", 11, Color(1.0, 0.6, 0.3, 0.6 + 0.4 * sin(_time * 9.0)), HORIZONTAL_ALIGNMENT_CENTER, sz.x)
+
+
+# ---------------------------------------------------------------- full map
+
+func _draw_full(c: Control) -> void:
+	var vs := c.size
+	c.draw_rect(Rect2(Vector2.ZERO, vs), Color(0, 0.02, 0.03, 0.55))
+	var panel := Rect2(vs * 0.1, vs * 0.8)
+	c.draw_rect(panel, Color(0.01, 0.04, 0.05, 0.92))
+	c.draw_rect(panel, C_FRAME, false, 2.0)
+
+	var legend_w := 240.0
+	var map_side := minf(panel.size.x - legend_w - 90.0, panel.size.y - 64.0)
+	var map_rect := Rect2(panel.position + Vector2(24, 44), Vector2(map_side, map_side))
+	var ppm := map_side / (half_size * 2.0)
+	var to_screen := func(w: Vector2) -> Vector2:
+		return map_rect.position + (w + Vector2(half_size, half_size)) * ppm
+
+	var mname := String(MapDB.get_map(map_id).get("name", map_id.capitalize()))
+	_text(c, panel.position + Vector2(24, 30), "TACTICAL MAP  //  %s" % mname.to_upper(), 20, C_CYAN)
+	_text(c, panel.position + Vector2(0, 30), "[M] close", 14, Color(0.8, 0.8, 0.8), HORIZONTAL_ALIGNMENT_RIGHT, panel.size.x - 24)
+
+	if _tex:
+		c.draw_texture_rect(_tex, map_rect, false)
+	c.draw_rect(map_rect, Color(C_CYAN, 0.6), false, 1.5)
+	# Grid labels every 80 m.
+	var g := -half_size
+	while g <= half_size + 0.1:
+		var sx: Vector2 = to_screen.call(Vector2(g, -half_size))
+		var sy: Vector2 = to_screen.call(Vector2(-half_size, g))
+		c.draw_line(sx, sx + Vector2(0, -4), Color(C_CYAN, 0.5), 1.0)
+		c.draw_line(sy, sy + Vector2(-4, 0), Color(C_CYAN, 0.5), 1.0)
+		g += 80.0
+
+	if _red_bounds.size != Vector2.ZERO:
+		var rz: Vector2 = to_screen.call(_red_bounds.position)
+		_text(c, rz + Vector2(6, 16), "RED YARD  //  PVP", 13, Color(C_WALL, 0.9))
+
+	for l in _arr("landmarks"):
+		if l is Dictionary and l.get("pos") is Vector3:
+			var at: Vector2 = to_screen.call(_xz(l["pos"]))
+			var red := String(l.get("zone", "outer")) == "red"
+			_text(c, at + Vector2(-100, 4), String(l.get("name", "")).to_upper(), 13,
+				Color(1.0, 0.7, 0.65) if red else Color(0.85, 1.0, 0.9, 0.9), HORIZONTAL_ALIGNMENT_CENTER, 200)
+
+	var pp := _player_pos()
+	var sm := _scanner_mult()
+	var me: Vector2 = to_screen.call(pp)
+	c.draw_arc(me, SCANNER_RANGE * sm * ppm, 0, TAU, 48, Color(C_CYAN, 0.35), 1.0)
+	for b in _blips(true):
+		_draw_blip(c, to_screen.call(b["pos"]), b, 0.9)
+
+	var ex_lines: Array = []
+	for e in _extracts():
+		var at: Vector2 = to_screen.call(e["pos"])
+		_draw_extract(c, at, e, 1.0)
+		var ename := String(e["name"])
+		if at.x > map_rect.end.x - 90.0:
+			_text(c, at + Vector2(-210, -8), ename, 13, _extract_color(String(e["state"])), HORIZONTAL_ALIGNMENT_RIGHT, 200)
+		else:
+			_text(c, at + Vector2(10, -6), ename, 13, _extract_color(String(e["state"])))
+		ex_lines.append(e)
+
+	# Player arrow: north-up, so the arrow angle is the forward direction.
+	_draw_player_arrow(c, me, -_player_yaw(), 1.2)
+
+	# Side panel: legend, extracts, conditions.
+	var x := map_rect.end.x + 60.0
+	var y := map_rect.position.y + 4.0
+	_text(c, Vector2(x, y + 12), "LEGEND", 15, C_CYAN)
+	y += 26.0
+	var rows := [["enemy", "Rogue bot (scanner)"], ["rival", "Rival pilot"], ["wreck", "Wreck with salvage"],
+		["container", "Container"], ["pickup", "Loose part"]]
+	for row in rows:
+		_draw_blip(c, Vector2(x + 8, y + 7), {"kind": row[0], "searched": false}, 1.1)
+		_text(c, Vector2(x + 22, y + 12), row[1], 13, Color(0.9, 0.95, 0.95))
+		y += 20.0
+	_draw_extract(c, Vector2(x + 8, y + 7), {"state": "open"}, 0.8)
+	_text(c, Vector2(x + 22, y + 12), "Extract (open)", 13, Color(0.9, 0.95, 0.95))
+	y += 20.0
+	c.draw_line(Vector2(x, y + 7), Vector2(x + 16, y + 7), C_WALL, 3.0)
+	_text(c, Vector2(x + 22, y + 12), "Red Yard wall / gate", 13, Color(0.9, 0.95, 0.95))
+	y += 30.0
+
+	_text(c, Vector2(x, y + 12), "EXTRACTS", 15, C_CYAN)
+	y += 24.0
+	if ex_lines.is_empty():
+		_text(c, Vector2(x, y + 12), "none detected", 13, Color(0.7, 0.7, 0.7))
+		y += 20.0
+	for e in ex_lines:
+		var st := String(e["state"])
+		var label := "OPEN"
+		if st == "calling":
+			label = "CALLED %ds" % ceili(float(e["timer"]))
+		elif st == "open" and String(e["mode"]) == "call_in":
+			label = "OPEN %ds" % ceili(float(e["timer"]))
+		elif st == "idle":
+			label = "CALL IN"
+		_text(c, Vector2(x, y + 12), String(e["name"]), 13, Color(0.9, 0.95, 0.95))
+		_text(c, Vector2(x, y + 12), label, 13, _extract_color(st), HORIZONTAL_ALIGNMENT_RIGHT, legend_w - 10)
+		y += 20.0
+	y += 10.0
+
+	_text(c, Vector2(x, y + 12), "CONDITIONS", 15, C_CYAN)
+	y += 24.0
+	var w: Variant = _wget("weather", null)
+	if w is Object and is_instance_valid(w):
+		var wname: Variant = w.get("display_name")
+		_text(c, Vector2(x, y + 12), "Weather: %s" % (String(wname) if wname != null else "?"), 13, Color(0.9, 0.95, 0.95))
+		y += 20.0
+		var hr: Variant = w.get("hour")
+		if hr != null:
+			var h := fposmod(float(hr), 24.0)
+			_text(c, Vector2(x, y + 12), "Time: %02d:%02d" % [int(h), int(fmod(h, 1.0) * 60.0)], 13, Color(0.9, 0.95, 0.95))
+			y += 20.0
+	_text(c, Vector2(x, y + 12), "Scanner: %d m (%d%%)" % [int(SCANNER_RANGE * sm), int(round(sm * 100.0))], 13,
+		Color(1.0, 0.6, 0.3) if sm < 0.7 else Color(0.9, 0.95, 0.95))
+	y += 20.0
+	var d: Variant = _wget("director", null)
+	if d is Object and is_instance_valid(d):
+		var al: Variant = d.get("alert")
+		if al != null:
+			var a := float(al)
+			var acol := C_GREEN if a < 30.0 else (C_EX_CALLING if a < 70.0 else C_ENEMY)
+			_text(c, Vector2(x, y + 12), "Alert: %d" % int(a), 13, acol)
+			y += 20.0
+	var zone := MapDB.zone_at(map_id, Vector3(pp.x, 0, pp.y)) if map_id != "" else "outer"
+	_text(c, Vector2(x, y + 12), "You: %s  (%d, %d)" % [String(MapDB.zone(map_id, zone).get("name", zone)), int(pp.x), int(pp.y)], 13, C_PLAYER)

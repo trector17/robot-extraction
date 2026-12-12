@@ -95,13 +95,29 @@ func _build_shell() -> void:
 	var cz := (Z0 + Z1) / 2
 	var w := X1 - X0
 	var d := Z1 - Z0
-	# Floor: carpet with a gold lattice.
-	RobotBuilder.add_box(self, Vector3(w, 0.04, d), Vector3(cx, 0.02, cz), CARPET)
-	for i in range(1, 8):
-		RobotBuilder.add_box(self, Vector3(0.06, 0.045, d - 0.6), Vector3(X0 + i * w / 8.0, 0.025, cz), CARPET.lightened(0.2))
-	for i in range(1, 10):
-		RobotBuilder.add_box(self, Vector3(w - 0.6, 0.045, 0.06), Vector3(cx, 0.025, Z0 + i * d / 10.0), CARPET.lightened(0.2))
+	# Floor: patterned casino carpet (medallions and diamonds) with a dark
+	# border band and a brass edge strip.
+	var floor_mi := RobotBuilder.add_box(self, Vector3(w, 0.04, d), Vector3(cx, 0.02, cz), CARPET)
+	floor_mi.material_override = CasinoArt.carpet(CARPET)
+	var border := CasinoArt.carpet(CARPET.darkened(0.55))
+	for bz in [Z0 + 0.65, Z1 - 0.65]:
+		CasinoArt.bbox(self, Vector3(w - 0.4, 0.004, 0.9), Vector3(cx, 0.041, bz), border, 0.001)
+	for bxx in [X0 + 0.65, X1 - 0.65]:
+		CasinoArt.bbox(self, Vector3(0.9, 0.004, d - 2.2), Vector3(bxx, 0.041, cz), border, 0.001)
 	RobotBuilder.add_box(self, Vector3(3.0, 0.05, DOOR_W), Vector3(X1 - 1.6, 0.03, DOOR_Z), Color(0.12, 0.1, 0.1))  # entrance mat
+
+	# One baked reflection probe for the whole room, so chrome, brass and
+	# lacquer pick up the room's lights instead of the night sky.
+	var probe := ReflectionProbe.new()
+	probe.name = "RoomProbe"
+	probe.position = Vector3(cx, 2.2, cz)
+	probe.size = Vector3(w, WALL_H + 0.6, d)
+	probe.origin_offset = Vector3(0, -0.8, 0)
+	probe.box_projection = true
+	probe.interior = true
+	probe.update_mode = ReflectionProbe.UPDATE_ONCE
+	probe.ambient_mode = ReflectionProbe.AMBIENT_DISABLED
+	add_child(probe)
 
 	# Walls (collision). East wall has a 4 m door gap centred on DOOR_Z.
 	Hub.solid_box(self, Vector3(w + 0.4, WALL_H, 0.4), Vector3(cx, WALL_H / 2, Z0), WALL)
@@ -119,11 +135,24 @@ func _build_shell() -> void:
 	RobotBuilder.add_box(self, Vector3(0.4, 0.5, d), Vector3(X0, WALL_H + 0.25, cz), WALL.darkened(0.3))
 	RobotBuilder.add_box(self, Vector3(0.4, 0.5, d), Vector3(X1, WALL_H + 0.25, cz), WALL.darkened(0.3))
 
-	# Gold trim inside: dado rail and crown moulding.
+	# Damask wallcovering above a lacquered wood wainscot with raised
+	# panels, a brass dado rail and a crown moulding.
+	for c in get_children():
+		if c is StaticBody3D:
+			for mi in c.get_children():
+				if mi is MeshInstance3D:
+					(mi as MeshInstance3D).material_override = CasinoArt.wall_panel(WALL)
+	_wainscot(Vector3(cx, 0, Z0 + 0.2), w - 0.4, 0.0)
+	_wainscot(Vector3(cx, 0, Z1 - 0.2), w - 0.4, PI)
+	_wainscot(Vector3(X0 + 0.2, 0, cz), d - 0.4, PI / 2)
+	_wainscot(Vector3(X1 - 0.2, 0, Z0 + n_len / 2 + 0.1), n_len - 0.2, -PI / 2)
+	_wainscot(Vector3(X1 - 0.2, 0, Z1 - s_len / 2 - 0.1), s_len - 0.2, -PI / 2)
 	for y in [1.0, 5.2]:
-		RobotBuilder.add_box(self, Vector3(w - 0.4, 0.08, 0.06), Vector3(cx, y, Z0 + 0.23), GOLD)
-		RobotBuilder.add_box(self, Vector3(w - 0.4, 0.08, 0.06), Vector3(cx, y, Z1 - 0.23), GOLD)
-		RobotBuilder.add_box(self, Vector3(0.06, 0.08, d - 0.4), Vector3(X0 + 0.23, y, cz), GOLD)
+		CasinoArt.bbox(self, Vector3(w - 0.4, 0.08, 0.06), Vector3(cx, y, Z0 + 0.25), CasinoArt.brass(0.7), 0.02)
+		CasinoArt.bbox(self, Vector3(w - 0.4, 0.08, 0.06), Vector3(cx, y, Z1 - 0.25), CasinoArt.brass(0.7), 0.02)
+		CasinoArt.bbox(self, Vector3(0.06, 0.08, d - 0.4), Vector3(X0 + 0.25, y, cz), CasinoArt.brass(0.7), 0.02)
+	for side in [[Vector3(cx, 5.38, Z0 + 0.26), Vector3(w - 0.4, 0.16, 0.12)], [Vector3(cx, 5.38, Z1 - 0.26), Vector3(w - 0.4, 0.16, 0.12)], [Vector3(X0 + 0.26, 5.38, cz), Vector3(0.12, 0.16, d - 0.4)]]:
+		CasinoArt.bbox(self, side[1], side[0], CasinoArt.wood(WALL.darkened(0.4)), 0.04)
 	# Ceiling light panels.
 	for gx in [-41.0, -33.0, -25.0]:
 		for gz in [-24.0, -12.0, 0.0]:
@@ -159,11 +188,54 @@ func _build_shell() -> void:
 	# Velvet rope posts leading in.
 	for pz in [DOOR_Z - 2.4, DOOR_Z + 2.4]:
 		for px in [-22.0, -24.0]:
-			RobotBuilder.add_cylinder(self, 0.06, 1.0, Vector3(px, 0.5, pz), Vector3.ZERO, GOLD)
+			var post := CasinoArt.lathe(PackedVector2Array([Vector2(0, 0), Vector2(0.17, 0), Vector2(0.17, 0.02), Vector2(0.1, 0.05), Vector2(0.035, 0.09), Vector2(0.03, 0.9), Vector2(0.045, 0.93), Vector2(0.045, 0.96), Vector2(0.06, 1.0), Vector2(0.035, 1.06), Vector2(0, 1.07)]), 20, "rope_post")
+			CasinoArt.add(self, post, CasinoArt.brass(), Vector3(px, 0, pz))
 		RobotBuilder.add_cylinder(self, 0.035, 2.0, Vector3(-23.0, 0.85, pz), Vector3(0, 0, PI / 2), Color(0.7, 0.05, 0.12))
 	# Potted neon palms by the walls.
 	for p in [Vector3(-44.4, 0, -28.4), Vector3(-44.4, 0, 2.4), Vector3(-29.0, 0, -28.4)]:
 		_palm(p)
+
+
+## Wainscot along a wall: centre `c` on the wall face, `length` along it,
+## `yaw` turning the panel's front (+Z) into the room. Raised panels every
+## ~1.6 m, framed by stiles, with a skirting board.
+func _wainscot(c: Vector3, length: float, yaw: float) -> void:
+	var root := Node3D.new()
+	root.position = c
+	root.rotation.y = yaw
+	add_child(root)
+	var dark := CasinoArt.wood(Color(0.2, 0.08, 0.05))
+	var panel := CasinoArt.wood(Color(0.3, 0.12, 0.07))
+	CasinoArt.bbox(root, Vector3(length, 0.96, 0.03), Vector3(0, 0.48, 0.015), dark, 0.008)
+	CasinoArt.bbox(root, Vector3(length, 0.14, 0.05), Vector3(0, 0.07, 0.025), dark, 0.012)
+	var n := maxi(1, int(round(length / 1.6)))
+	var pw := length / n
+	for k in n:
+		var x := -length / 2 + pw * (k + 0.5)
+		CasinoArt.bbox(root, Vector3(pw - 0.22, 0.56, 0.03), Vector3(x, 0.55, 0.035), panel, 0.018)
+		CasinoArt.bbox(root, Vector3(pw - 0.3, 0.008, 0.008), Vector3(x, 0.25, 0.05), CasinoArt.brass(0.6), 0.002)
+
+
+## Back-bar light panel: a warm glow brightest just under each shelf,
+## fading down, with darker ends.
+static func _backlight_mat() -> StandardMaterial3D:
+	var w := 128
+	var h := 128
+	var img := Image.create(w, h, false, Image.FORMAT_RGB8)
+	for y in h:
+		var band := fposmod(y, 32.0) / 32.0
+		var v := 0.25 + 0.75 * pow(1.0 - band, 2.2)
+		for x in w:
+			var edge := clampf(minf(x, w - 1 - x) / 18.0, 0.0, 1.0)
+			var k := v * (0.45 + 0.55 * edge)
+			img.set_pixel(x, y, Color(1.0 * k, 0.7 * k, 0.4 * k))
+	var t := ImageTexture.create_from_image(img)
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color.BLACK
+	m.emission_enabled = true
+	m.emission_texture = t
+	m.emission_energy_multiplier = 1.4
+	return m
 
 
 func _palm(p: Vector3) -> void:
@@ -203,21 +275,56 @@ func _build_cashier() -> void:
 	var cz := -25.0
 	var xa := -27.4
 	# Cage side wall and counter.
-	Hub.solid_box(self, Vector3(0.3, 3.2, absf(cz - Z0)), Vector3(xa, 1.6, (cz + Z0) / 2), Color(0.18, 0.12, 0.08))
-	Hub.solid_box(self, Vector3(X1 - xa - 0.2, 1.1, 0.7), Vector3((xa + X1) / 2 - 0.1, 0.55, cz), Color(0.3, 0.18, 0.08))
-	RobotBuilder.add_box(self, Vector3(X1 - xa - 0.2, 0.06, 0.8), Vector3((xa + X1) / 2 - 0.1, 1.13, cz), GOLD)
-	# Brass bars, leaving the glass teller window (x -24.95 .. -23.05) open.
+	var side_wall := Hub.solid_box(self, Vector3(0.3, 3.2, absf(cz - Z0)), Vector3(xa, 1.6, (cz + Z0) / 2), Color(0.18, 0.12, 0.08))
+	var counter := Hub.solid_box(self, Vector3(X1 - xa - 0.2, 1.1, 0.7), Vector3((xa + X1) / 2 - 0.1, 0.55, cz), Color(0.3, 0.18, 0.08))
+	for b in [side_wall, counter]:
+		for mi in b.get_children():
+			if mi is MeshInstance3D:
+				(mi as MeshInstance3D).material_override = CasinoArt.wood(Color(0.3, 0.15, 0.07))
+	var cw := X1 - xa - 0.2
+	var ccx := (xa + X1) / 2 - 0.1
+	# Marble counter top with a brass nosing, and raised front panels.
+	CasinoArt.bbox(self, Vector3(cw, 0.06, 0.8), Vector3(ccx, 1.13, cz), CasinoArt.marble(Color(0.95, 0.93, 0.9)), 0.012)
+	CasinoArt.add(self, CasinoArt.cyl_mesh(0.022, 0.022, cw, 14), CasinoArt.brass(), Vector3(ccx, 1.1, cz + 0.41), Vector3(0, 0, PI / 2))
+	var np := int(round(cw / 1.2))
+	for k in np:
+		var px := ccx - cw / 2 + cw / np * (k + 0.5)
+		CasinoArt.bbox(self, Vector3(cw / np - 0.18, 0.62, 0.03), Vector3(px, 0.55, cz + 0.36), CasinoArt.wood(Color(0.38, 0.19, 0.09)), 0.015)
+	CasinoArt.bbox(self, Vector3(cw, 0.1, 0.04), Vector3(ccx, 0.05, cz + 0.36), CasinoArt.wood(Color(0.18, 0.08, 0.04)), 0.01)
+	# Brass bars with finials, leaving the glass teller window
+	# (x -24.95 .. -23.05) open; rails top and bottom.
+	var bar_mesh := CasinoArt.lathe(PackedVector2Array([Vector2(0, 0), Vector2(0.035, 0), Vector2(0.035, 0.02), Vector2(0.022, 0.04), Vector2(0.018, 0.06), Vector2(0.018, 1.94), Vector2(0.026, 1.96), Vector2(0.03, 1.98), Vector2(0.016, 2.0), Vector2(0, 2.0)]), 12, "cage_bar")
+	var finial := CasinoArt.lathe(PackedVector2Array([Vector2(0, 0), Vector2(0.03, 0.01), Vector2(0.04, 0.04), Vector2(0.02, 0.08), Vector2(0.006, 0.12), Vector2(0, 0.13)]), 12, "cage_finial")
 	var bx := xa + 0.3
 	while bx < X1 - 0.3:
 		if bx < -25.0 or bx > -23.0:
-			RobotBuilder.add_cylinder(self, 0.025, 2.0, Vector3(bx, 2.15, cz - 0.15), Vector3.ZERO, GOLD)
+			CasinoArt.add(self, bar_mesh, CasinoArt.brass(), Vector3(bx, 1.15, cz - 0.15))
+			CasinoArt.add(self, finial, CasinoArt.brass(), Vector3(bx, 3.2, cz - 0.15))
 		bx += 0.28
-	RobotBuilder.add_box(self, Vector3(X1 - xa - 0.2, 0.1, 0.1), Vector3((xa + X1) / 2 - 0.1, 3.15, cz - 0.15), GOLD)
-	# Chip racks behind the counter.
+	CasinoArt.bbox(self, Vector3(cw, 0.1, 0.1), Vector3(ccx, 3.15, cz - 0.15), CasinoArt.brass(0.7), 0.02)
+	CasinoArt.bbox(self, Vector3(cw, 0.05, 0.08), Vector3(ccx, 1.18, cz - 0.15), CasinoArt.brass(0.7), 0.012)
+	CasinoArt.add(self, CasinoArt.cyl_mesh(0.012, 0.012, cw, 10), CasinoArt.brass(), Vector3(ccx, 2.5, cz - 0.15), Vector3(0, 0, PI / 2))
+	# Chip racks behind the counter: a lacquered cabinet with columns of
+	# real chips in a glass-fronted case.
+	var cab_wood := CasinoArt.wood(Color(0.28, 0.14, 0.07))
+	CasinoArt.bbox(self, Vector3(4.0, 1.0, 0.5), Vector3(-24.5, 0.5, -28.9), cab_wood, 0.02)
+	CasinoArt.bbox(self, Vector3(4.06, 0.05, 0.56), Vector3(-24.5, 1.02, -28.9), CasinoArt.marble(Color(0.95, 0.93, 0.9)), 0.01)
+	CasinoArt.bbox(self, Vector3(2.4, 0.04, 0.4), Vector3(-25.0, 1.065, -28.95), CasinoArt.felt(Color(0.08, 0.2, 0.12)), 0.004)
+	var denoms: Array[int] = [1, 5, 25, 100, 500, 1000]
 	for k in 6:
-		var col := [Color(0.9, 0.1, 0.1), Color(0.1, 0.4, 1.0), Color(0.1, 0.8, 0.3), Color(0.1, 0.1, 0.1), Color(0.9, 0.8, 0.2), Color(0.7, 0.2, 0.9)][k] as Color
-		RobotBuilder.add_cylinder(self, 0.12, 0.5, Vector3(-26.6 + k * 0.35, 1.45, -28.9), Vector3.ZERO, col)
-	RobotBuilder.add_box(self, Vector3(4.0, 1.0, 0.5), Vector3(-24.5, 0.5, -28.9), Color(0.25, 0.15, 0.08))
+		for col in 3:
+			var stack := Node3D.new()
+			stack.position = Vector3(-26.0 + k * 0.38 + col * 0.11, 1.085, -29.0 + (col % 2) * 0.06)
+			stack.scale = Vector3.ONE * 2.2
+			add_child(stack)
+			for j in 9 + (k + col) % 4:
+				var chip := HubChips.make_chip(denoms[k])
+				chip.position.y = j * HubChips.THICK
+				stack.add_child(chip)
+	CasinoArt.bbox(self, Vector3(2.5, 0.42, 0.012), Vector3(-25.0, 1.28, -28.72), CasinoArt.glass(), 0.004)
+	for sx in [-26.25, -23.75]:
+		CasinoArt.bbox(self, Vector3(0.02, 0.44, 0.44), Vector3(sx, 1.28, -28.93), CasinoArt.brass(), 0.006)
+	CasinoArt.bbox(self, Vector3(2.52, 0.02, 0.44), Vector3(-25.0, 1.5, -28.93), CasinoArt.brass(), 0.006)
 	var sign := hub.add_sign("CASHIER", Vector3(-24.0, 3.7, cz - 0.1), Color(0.3, 1.0, 0.6), 80, self)
 	_pulse_signs.append(sign)
 	hub.add_sign("Chips for Credits  -  cash out (10% fee)", Vector3(-24.0, 3.3, cz - 0.1), Color(0.8, 1.0, 0.9), 26, self)
@@ -231,20 +338,53 @@ func _build_cashier() -> void:
 
 func _build_bar() -> void:
 	var bz := 0.8
-	Hub.solid_box(self, Vector3(7.0, 1.1, 0.7), Vector3(-25.5, 0.55, bz), Color(0.25, 0.12, 0.06))
-	RobotBuilder.add_box(self, Vector3(7.2, 0.07, 0.9), Vector3(-25.5, 1.13, bz), Color(0.1, 0.1, 0.12))
-	RobotBuilder.add_box(self, Vector3(7.0, 0.05, 0.05), Vector3(-25.5, 0.25, bz - 0.38), Color(0.3, 0.8, 1.0), true)
-	# Back shelves with glowing bottles.
-	for sy in [1.4, 2.0, 2.6]:
-		RobotBuilder.add_box(self, Vector3(6.4, 0.05, 0.35), Vector3(-25.5, sy, 3.2), Color(0.3, 0.2, 0.1))
-		for k in 12:
-			var c := Color.from_hsv(fmod(k * 0.13 + sy, 1.0), 0.7, 1.0)
-			RobotBuilder.add_cylinder(self, 0.06, 0.3, Vector3(-28.4 + k * 0.52, sy + 0.18, 3.2), Vector3.ZERO, c).material_override = RobotBuilder.make_mat(c, true, 1.2)
-	RobotBuilder.add_box(self, Vector3(6.6, 1.8, 0.06), Vector3(-25.5, 2.1, 3.37), Color(0.4, 0.45, 0.55))  # mirror
+	var bar_body := Hub.solid_box(self, Vector3(7.0, 1.1, 0.7), Vector3(-25.5, 0.55, bz), Color(0.25, 0.12, 0.06))
+	for mi in bar_body.get_children():
+		if mi is MeshInstance3D:
+			(mi as MeshInstance3D).material_override = CasinoArt.wood(Color(0.26, 0.12, 0.06))
+	# Black marble top, padded leather front edge, raised panels, a brass
+	# foot rail on posts and a cyan under-glow.
+	CasinoArt.bbox(self, Vector3(7.2, 0.07, 0.9), Vector3(-25.5, 1.13, bz), CasinoArt.marble(Color(0.16, 0.16, 0.18)), 0.015)
+	CasinoArt.add(self, CasinoArt.sweep(PackedVector3Array([Vector3(-29.05, 1.13, bz - 0.46), Vector3(-21.95, 1.13, bz - 0.46)]), 0.1, 0.07, false, 12, 8.0, 0.3), CasinoArt.leather_stitched(Color(0.3, 0.05, 0.06)))
 	for k in 5:
-		var sx := -28.4 + k * 1.45
-		RobotBuilder.add_cylinder(self, 0.05, 0.75, Vector3(sx, 0.38, bz - 0.9), Vector3.ZERO, GOLD)
-		RobotBuilder.add_cylinder(self, 0.24, 0.08, Vector3(sx, 0.78, bz - 0.9), Vector3.ZERO, Color(0.6, 0.05, 0.1))
+		CasinoArt.bbox(self, Vector3(1.2, 0.65, 0.03), Vector3(-28.3 + k * 1.4, 0.58, bz - 0.36), CasinoArt.wood(Color(0.36, 0.17, 0.08)), 0.015)
+	CasinoArt.add(self, CasinoArt.cyl_mesh(0.028, 0.028, 7.0, 16), CasinoArt.brass(), Vector3(-25.5, 0.2, bz - 0.55), Vector3(0, 0, PI / 2))
+	for k in 6:
+		CasinoArt.add(self, CasinoArt.cyl_mesh(0.016, 0.016, 0.2, 10), CasinoArt.brass(), Vector3(-28.9 + k * 1.36, 0.12, bz - 0.47), Vector3(PI / 2 - 0.55, 0, 0))
+	CasinoArt.bbox(self, Vector3(7.0, 0.03, 0.03), Vector3(-25.5, 0.04, bz - 0.38), CasinoArt.glow(Color(0.3, 0.8, 1.0), 2.5), 0.008)
+	# Back bar: lit shelves (a glowing backlight panel behind glass bottles),
+	# in a lacquered frame with mirror strips.
+	CasinoArt.bbox(self, Vector3(6.8, 2.6, 0.08), Vector3(-25.5, 2.0, 3.4), CasinoArt.wood(Color(0.2, 0.09, 0.05)), 0.02)
+	var back := CasinoArt.add(self, QuadMesh.new(), _backlight_mat(), Vector3(-25.5, 2.0, 3.35), Vector3(0, PI, 0))
+	(back.mesh as QuadMesh).size = Vector2(6.4, 2.4)
+	var bottles := [
+		CasinoArt.lathe(PackedVector2Array([Vector2(0, 0), Vector2(0.045, 0), Vector2(0.05, 0.02), Vector2(0.05, 0.2), Vector2(0.03, 0.25), Vector2(0.014, 0.28), Vector2(0.014, 0.34), Vector2(0.017, 0.35), Vector2(0, 0.35)]), 12, "bottle_a"),
+		CasinoArt.lathe(PackedVector2Array([Vector2(0, 0), Vector2(0.06, 0), Vector2(0.062, 0.02), Vector2(0.062, 0.14), Vector2(0.04, 0.17), Vector2(0.016, 0.2), Vector2(0.016, 0.26), Vector2(0, 0.26)]), 12, "bottle_b"),
+		CasinoArt.lathe(PackedVector2Array([Vector2(0, 0), Vector2(0.035, 0), Vector2(0.04, 0.03), Vector2(0.038, 0.24), Vector2(0.012, 0.31), Vector2(0.012, 0.38), Vector2(0, 0.38)]), 12, "bottle_c"),
+	]
+	for sy in [1.4, 2.0, 2.6]:
+		CasinoArt.bbox(self, Vector3(6.4, 0.03, 0.35), Vector3(-25.5, sy, 3.2), CasinoArt.glass(Color(0.85, 0.95, 1.0, 0.35)), 0.006)
+		CasinoArt.bbox(self, Vector3(6.4, 0.012, 0.012), Vector3(-25.5, sy - 0.012, 3.03), CasinoArt.brass(), 0.003)
+		for k in 16:
+			var c := Color.from_hsv(fmod(k * 0.137 + sy * 0.31, 1.0), 0.65, 0.9)
+			var bm := StandardMaterial3D.new()
+			bm.albedo_color = Color(c.r, c.g, c.b, 0.75)
+			bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			bm.roughness = 0.05
+			bm.metallic_specular = 1.0
+			bm.rim_enabled = true
+			bm.rim = 0.8
+			bm.emission_enabled = true
+			bm.emission = c
+			bm.emission_energy_multiplier = 0.35
+			CasinoArt.add(self, bottles[(k + int(sy * 10.0)) % 3], bm, Vector3(-28.5 + k * 0.4 + randf_range(-0.04, 0.04), sy + 0.015, 3.2 + randf_range(-0.06, 0.06)))
+	for k in 5:
+		CasinoArt.stool(self, Vector3(-28.4 + k * 1.45, 0, bz - 0.9), 0.78, Color(0.6, 0.05, 0.1), 0.24)
+	# A few props on the bar: a tip jar, a bowl of bolts, coasters.
+	CasinoArt.add(self, CasinoArt.cyl_mesh(0.06, 0.055, 0.16, 16), CasinoArt.glass(Color(0.85, 0.95, 1.0, 0.3)), Vector3(-22.6, 1.245, bz - 0.1))
+	CasinoArt.add(self, CasinoArt.lathe(PackedVector2Array([Vector2(0, 0), Vector2(0.05, 0), Vector2(0.09, 0.04), Vector2(0.095, 0.05), Vector2(0, 0.02)]), 16, "bar_bowl"), CasinoArt.brass(), Vector3(-26.8, 1.165, bz - 0.15))
+	for k in 4:
+		CasinoArt.add(self, CasinoArt.cyl_mesh(0.045, 0.045, 0.004, 16), CasinoArt.plastic(Color(0.1, 0.25, 0.3), 0.6), Vector3(-28.5 + k * 1.6, 1.168, bz - 0.2))
 	var sign := hub.add_sign("BOLT BAR", Vector3(-25.5, 3.7, 3.3), Color(0.3, 0.8, 1.0), 80, self)
 	sign.rotation.y = PI
 	_pulse_signs.append(sign)
@@ -269,13 +409,58 @@ func _build_roulette() -> void:
 	_add_it("roulette", "Play roulette", open_roulette, c + Vector3(0.6, 0, 1.9), 2.2)
 
 
+## Chandelier: brass stem and rings, candle bulbs in cups, and tiers of
+## crystal drops (one MultiMesh per chandelier, so 100+ drops stay cheap).
 func _chandelier(p: Vector3) -> void:
-	RobotBuilder.add_cylinder(self, 0.02, 0.7, p + Vector3(0, 0.35, 0), Vector3.ZERO, GOLD)
-	RobotBuilder.add_cylinder(self, 0.8, 0.08, p, Vector3.ZERO, GOLD)
+	var brass := CasinoArt.brass()
+	CasinoArt.add(self, CasinoArt.cyl_mesh(0.018, 0.018, 0.7, 10), brass, p + Vector3(0, 0.35, 0))
+	CasinoArt.add(self, CasinoArt.lathe(PackedVector2Array([Vector2(0, -0.3), Vector2(0.05, -0.26), Vector2(0.09, -0.15), Vector2(0.06, -0.05), Vector2(0.03, 0.05), Vector2(0.05, 0.12), Vector2(0, 0.16)]), 20, "chand_body"), brass, p)
+	CasinoArt.add(self, CasinoArt.torus_mesh(0.76, 0.84, 48, 8), brass, p)
+	CasinoArt.add(self, CasinoArt.torus_mesh(0.42, 0.47, 40, 8), brass, p + Vector3(0, -0.22, 0))
+	var cup := CasinoArt.lathe(PackedVector2Array([Vector2(0, 0), Vector2(0.03, 0.0), Vector2(0.07, 0.04), Vector2(0.075, 0.05), Vector2(0.0, 0.05)]), 14, "chand_cup")
+	var bulb_mesh := CasinoArt.lathe(PackedVector2Array([Vector2(0, 0), Vector2(0.03, 0.0), Vector2(0.03, 0.06), Vector2(0.035, 0.1), Vector2(0.02, 0.14), Vector2(0, 0.17)]), 10, "chand_bulb")
+	var bulb_mat := CasinoArt.glow(Color(1.0, 0.9, 0.7), 2.4)
 	for k in 8:
 		var a := k * TAU / 8.0
-		var b := RobotBuilder.add_box(self, Vector3(0.12, 0.22, 0.12), p + Vector3(cos(a) * 0.8, -0.15, sin(a) * 0.8), Color(1.0, 0.9, 0.7), true)
+		var bp := p + Vector3(cos(a) * 0.8, 0.02, sin(a) * 0.8)
+		CasinoArt.add(self, CasinoArt.cyl_mesh(0.012, 0.012, 0.8, 8), brass, p + Vector3(cos(a) * 0.4, -0.02, sin(a) * 0.4), Vector3(0, -a, PI / 2))
+		CasinoArt.add(self, cup, brass, bp)
+		var b := CasinoArt.add(self, bulb_mesh, bulb_mat, bp + Vector3(0, 0.045, 0))
 		_chandelier_bulbs.append(b)
+	# Crystal drops hanging from both rings.
+	var drop := CasinoArt.lathe(PackedVector2Array([Vector2(0, 0.0), Vector2(0.016, 0.022), Vector2(0.012, 0.045), Vector2(0.0, 0.06)]), 6, "chand_drop")
+	var cm := StandardMaterial3D.new()
+	cm.albedo_color = Color(0.9, 0.97, 1.0, 0.6)
+	cm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	cm.roughness = 0.02
+	cm.metallic_specular = 1.0
+	cm.rim_enabled = true
+	cm.rim = 1.0
+	cm.emission_enabled = true
+	cm.emission = Color(1.0, 0.95, 0.85)
+	cm.emission_energy_multiplier = 0.5
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = drop
+	var xf: Array[Transform3D] = []
+	for ring in [[0.8, 36, 0.0, 3], [0.45, 24, -0.22, 2]]:
+		var rr: float = ring[0]
+		var count: int = ring[1]
+		for k in count:
+			var a := (k + 0.5) * TAU / count
+			var strands: int = ring[3]
+			for j in strands:
+				var hang := 0.07 + j * 0.065 + (0.05 if k % 2 == 0 else 0.0)
+				xf.append(Transform3D(Basis(), p + Vector3(cos(a) * rr, float(ring[2]) - hang, sin(a) * rr)))
+	mm.instance_count = xf.size()
+	for i in xf.size():
+		mm.set_instance_transform(i, xf[i])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "CrystalDrops"
+	mmi.multimesh = mm
+	mmi.material_override = cm
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mmi)
 
 
 func _build_blackjack(i: int, c: Vector3) -> void:
@@ -316,8 +501,7 @@ func _build_slots() -> void:
 		body.add_child(cs)
 		add_child(body)
 		# Stool in front of each machine.
-		RobotBuilder.add_cylinder(self, 0.05, 0.62, Vector3(mx + 1.0, 0.31, z), Vector3.ZERO, GOLD)
-		RobotBuilder.add_cylinder(self, 0.2, 0.08, Vector3(mx + 1.0, 0.64, z), Vector3.ZERO, Color(0.6, 0.05, 0.1))
+		CasinoArt.stool(self, Vector3(mx + 1.0, 0, z), 0.64, Color(0.6, 0.05, 0.1), 0.2)
 		_add_it("slots_%d" % (i + 1), "Play Bolt Bandit #%d" % (i + 1), open_slots.bind(i), Vector3(mx + 1.3, 0, z), 1.3)
 	var sign := hub.add_sign("BOLT BANDIT", Vector3(X0 + 0.3, 4.0, -12.0), Color(1.0, 0.35, 1.0), 100, self)
 	sign.rotation.y = PI / 2

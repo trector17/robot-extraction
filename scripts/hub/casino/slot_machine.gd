@@ -122,7 +122,10 @@ static func mat(c: Color, glow: float = 0.0) -> StandardMaterial3D:
 	if not _mat_cache.has(key):
 		var m := StandardMaterial3D.new()
 		m.albedo_color = c
-		m.roughness = 0.5
+		m.roughness = 0.3
+		m.clearcoat_enabled = true
+		m.clearcoat = 0.5
+		m.clearcoat_roughness = 0.15
 		if glow > 0.0:
 			m.emission_enabled = true
 			m.emission = c
@@ -203,103 +206,47 @@ static func label(parent: Node3D, text: String, pos: Vector3, c: Color, size: in
 	return l
 
 
-## A reel symbol drawn from primitives in the local XY plane, facing +Z.
-## `s` is the symbol's overall size in metres.
-static func build_symbol(parent: Node3D, sym: int, s: float) -> void:
-	var vr := 16.0
-	match sym:
-		CasinoSlots.GEAR:
-			var c := Color(0.5, 0.55, 0.62)
-			disc(parent, 0.3 * s, 0.08 * s, Vector3.ZERO, c, 0.0, 12, vr)
-			for k in 6:
-				var a := k * TAU / 6.0
-				var t := bx(parent, Vector3(0.16 * s, 0.16 * s, 0.07 * s), Vector3(cos(a), sin(a), 0) * 0.34 * s, c, 0.0, vr)
-				t.rotation.z = a
-			disc(parent, 0.1 * s, 0.1 * s, Vector3(0, 0, 0.005), Color(0.15, 0.15, 0.18), 0.0, 10, vr)
-		CasinoSlots.BOLT:
-			var c := Color(0.95, 0.72, 0.12)
-			var head := disc(parent, 0.27 * s, 0.1 * s, Vector3(0, 0.22 * s, 0), c, 0.0, 6, vr)
-			head.rotation.y = PI / 6
-			bx(parent, Vector3(0.17 * s, 0.5 * s, 0.07 * s), Vector3(0, -0.12 * s, 0), c.darkened(0.15), 0.0, vr)
-			for k in 3:
-				bx(parent, Vector3(0.19 * s, 0.025 * s, 0.075 * s), Vector3(0, (-0.02 - k * 0.11) * s, 0.002), c.darkened(0.5), 0.0, vr)
-		CasinoSlots.SKULL:
-			var c := Color(0.86, 0.85, 0.8)
-			bx(parent, Vector3(0.5 * s, 0.42 * s, 0.06 * s), Vector3(0, 0.08 * s, 0), c, 0.0, vr)
-			bx(parent, Vector3(0.32 * s, 0.16 * s, 0.06 * s), Vector3(0, -0.2 * s, 0), c, 0.0, vr)
-			for ex in [-0.12, 0.12]:
-				bx(parent, Vector3(0.13 * s, 0.13 * s, 0.07 * s), Vector3(ex * s, 0.1 * s, 0.004), Color(0.1, 0.05, 0.08), 0.0, vr)
-			bx(parent, Vector3(0.06 * s, 0.07 * s, 0.07 * s), Vector3(0, -0.04 * s, 0.004), Color(0.1, 0.05, 0.08), 0.0, vr)
-		CasinoSlots.CHIP:
-			var c := Color(0.1, 0.65, 0.85)
-			disc(parent, 0.36 * s, 0.06 * s, Vector3.ZERO, c, 0.0, 18, vr)
-			disc(parent, 0.22 * s, 0.07 * s, Vector3.ZERO, Color(0.95, 0.95, 0.92), 0.0, 18, vr)
-			for k in 4:
-				var a := k * TAU / 4.0 + PI / 4
-				var n := bx(parent, Vector3(0.1 * s, 0.07 * s, 0.07 * s), Vector3(cos(a), sin(a), 0) * 0.3 * s, Color(0.95, 0.95, 0.92), 0.0, vr)
-				n.rotation.z = a
-		CasinoSlots.CORE:
-			var c := Color(0.7, 0.3, 1.0)
-			var sp := MeshInstance3D.new()
-			var sm := SphereMesh.new()
-			sm.radius = 0.24 * s
-			sm.height = 0.48 * s
-			sm.radial_segments = 12
-			sm.rings = 6
-			sp.mesh = sm
-			sp.material_override = mat(c, 1.6)
-			sp.visibility_range_end = vr
-			parent.add_child(sp)
-			var ring := MeshInstance3D.new()
-			var tm := TorusMesh.new()
-			tm.inner_radius = 0.3 * s
-			tm.outer_radius = 0.36 * s
-			tm.rings = 16
-			tm.ring_segments = 6
-			ring.mesh = tm
-			ring.material_override = mat(Color(0.95, 0.75, 1.0), 0.8)
-			ring.rotation = Vector3(1.1, 0, 0.5)
-			ring.visibility_range_end = vr
-			parent.add_child(ring)
-		CasinoSlots.SEVEN:
-			var l := Label3D.new()
-			l.text = "7"
-			l.font_size = 96
-			l.pixel_size = s * 0.0095
-			l.modulate = Color(1.0, 0.18, 0.12)
-			l.outline_size = 18
-			l.outline_modulate = Color(0.95, 0.75, 0.2)
-			l.position = Vector3(0, 0, 0.01)
-			l.double_sided = false
-			l.visibility_range_end = vr
-			parent.add_child(l)
-
-
 # ================================================================ building
 func _build() -> void:
-	# Lower cabinet + base plinth.
-	bx(self, Vector3(0.82, 0.08, 0.74), Vector3(0, 0.04, 0), Color(0.08, 0.06, 0.07))
-	bx(self, Vector3(0.78, 0.9, 0.7), Vector3(0, 0.5, 0), CAB)
-	bx(self, Vector3(0.7, 0.03, 0.01), Vector3(0, 0.3, 0.352), GOLD, 1.2)
-	bx(self, Vector3(0.7, 0.03, 0.01), Vector3(0, 0.55, 0.352), GOLD, 1.2)
-	var logo := label(self, "BOLT BANDIT", Vector3(0, 0.425, 0.356), GOLD, 64, 0.0018)
+	var lacquer := CasinoArt.plastic(CAB, 0.22)
+	var lacquer_dark := CasinoArt.plastic(CAB_DARK, 0.3)
+	var chrome := CasinoArt.chrome()
+	# Plinth with a chrome kick strip, lower cabinet with a lit belly glass.
+	CasinoArt.bbox(self, Vector3(0.82, 0.08, 0.74), Vector3(0, 0.04, 0), CasinoArt.plastic(Color(0.05, 0.04, 0.05), 0.35), 0.01)
+	CasinoArt.bbox(self, Vector3(0.8, 0.018, 0.006), Vector3(0, 0.05, 0.371), chrome, 0.003)
+	CasinoArt.bbox(self, Vector3(0.78, 0.9, 0.7), Vector3(0, 0.5, 0), lacquer, 0.025)
+	var belly := CasinoArt.add(self, _quad_mesh(Vector2(0.62, 0.34)), _belly_mat(), Vector3(0, 0.43, 0.352))
+	belly.name = "Belly"
+	CasinoArt.add(self, _trim_mesh(Vector2(0.64, 0.36), 0.03, 0.014), chrome, Vector3(0, 0.43, 0.356), Vector3(PI / 2, 0, 0))
+	var logo := label(self, "BOLT BANDIT", Vector3(0, 0.5, 0.362), GOLD, 64, 0.0018)
 	logo.outline_size = 10
+	# Side art panels on the lower cabinet.
+	for sx in [-1.0, 1.0]:
+		var side := CasinoArt.add(self, _quad_mesh(Vector2(0.6, 0.76)), _side_mat(), Vector3(sx * 0.392, 0.5, 0), Vector3(0, sx * PI / 2, 0))
+		side.name = "SideArt"
+		CasinoArt.add(self, CasinoArt.cyl_mesh(0.01, 0.01, 0.86, 10), chrome, Vector3(sx * 0.392, 0.5, 0.352))
+		CasinoArt.add(self, CasinoArt.cyl_mesh(0.01, 0.01, 0.9, 10), chrome, Vector3(sx * 0.392, 1.45, 0.212))
 	# Head: back box, side cheeks, top cap, front bezels around the reel window.
-	bx(self, Vector3(0.78, 0.9, 0.3), Vector3(0, 1.45, -0.2), Color(0.03, 0.02, 0.03))
+	CasinoArt.bbox(self, Vector3(0.78, 0.9, 0.3), Vector3(0, 1.45, -0.2), CasinoArt.plastic(Color(0.03, 0.02, 0.03), 0.4), 0.02)
 	for sx in [-0.37, 0.37]:
-		bx(self, Vector3(0.04, 0.9, 0.42), Vector3(sx, 1.45, 0.0), CAB)
-	bx(self, Vector3(0.78, 0.04, 0.42), Vector3(0, 1.9, 0.0), CAB_DARK)
-	bx(self, Vector3(0.78, 0.31, 0.04), Vector3(0, 1.745, FRONT_Z), CAB)          # top bezel
-	bx(self, Vector3(0.78, 0.25, 0.04), Vector3(0, 1.125, FRONT_Z), CAB)          # bottom bezel
+		CasinoArt.bbox(self, Vector3(0.04, 0.9, 0.42), Vector3(sx, 1.45, 0.0), lacquer, 0.012)
+	CasinoArt.bbox(self, Vector3(0.78, 0.04, 0.42), Vector3(0, 1.9, 0.0), lacquer_dark, 0.012)
+	CasinoArt.bbox(self, Vector3(0.78, 0.31, 0.04), Vector3(0, 1.745, FRONT_Z), lacquer, 0.012)          # top bezel
+	CasinoArt.bbox(self, Vector3(0.78, 0.25, 0.04), Vector3(0, 1.125, FRONT_Z), lacquer, 0.012)          # bottom bezel
 	for sx in [-0.35, 0.35]:
-		bx(self, Vector3(0.08, 0.34, 0.04), Vector3(sx, REEL_Y, FRONT_Z), CAB)     # side bezels
-	# Chrome window trim and reel dividers.
-	bx(self, Vector3(0.64, 0.012, 0.012), Vector3(0, REEL_Y + 0.176, FRONT_Z + 0.022), CHROME)
-	bx(self, Vector3(0.64, 0.012, 0.012), Vector3(0, REEL_Y - 0.176, FRONT_Z + 0.022), CHROME)
-	for sx in [-0.316, 0.316]:
-		bx(self, Vector3(0.012, 0.36, 0.012), Vector3(sx, REEL_Y, FRONT_Z + 0.022), CHROME)
+		CasinoArt.bbox(self, Vector3(0.08, 0.34, 0.04), Vector3(sx, REEL_Y, FRONT_Z), lacquer, 0.01)     # side bezels
+	# Chrome window trim (a rounded tube), reel dividers and the glass.
+	CasinoArt.add(self, _trim_mesh(Vector2(0.64, 0.36), 0.025, 0.016), chrome, Vector3(0, REEL_Y, FRONT_Z + 0.022), Vector3(PI / 2, 0, 0))
 	for sx in [-0.1, 0.1]:
-		bx(self, Vector3(0.022, 0.34, 0.02), Vector3(sx, REEL_Y, REEL_R + 0.012), Color(0.1, 0.1, 0.12))
+		CasinoArt.bbox(self, Vector3(0.022, 0.34, 0.02), Vector3(sx, REEL_Y, REEL_R + 0.012), CasinoArt.plastic(Color(0.06, 0.06, 0.07), 0.3), 0.006)
+	CasinoArt.add(self, _quad_mesh(Vector2(0.63, 0.35)), CasinoArt.glass(Color(0.75, 0.85, 1.0, 0.08)), Vector3(0, REEL_Y, FRONT_Z + 0.012))
+	var glint := StandardMaterial3D.new()
+	glint.albedo_color = Color(1, 1, 1, 0.1)
+	glint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	for g in [[-0.12, 0.05], [-0.03, 0.022], [0.2, 0.03]]:
+		var gl := CasinoArt.add(self, _quad_mesh(Vector2(float(g[1]), 0.42)), glint, Vector3(float(g[0]), REEL_Y, FRONT_Z + 0.013), Vector3(0, 0, -0.5))
+		gl.name = "Glint"
 	# Payline: a thin line across the middle plus arrows on the side bezels.
 	_payline = bx(self, Vector3(0.62, 0.005, 0.004), Vector3(0, REEL_Y, REEL_R + 0.016), Color(0.9, 0.15, 0.1), 0.6)
 	for sx in [-1.0, 1.0]:
@@ -308,38 +255,279 @@ func _build() -> void:
 	# Reels.
 	for i in 3:
 		_build_reel(i)
-	# LED displays on the top bezel.
-	bx(self, Vector3(0.64, 0.17, 0.008), Vector3(0, 1.725, FRONT_Z + 0.022), Color(0.03, 0.02, 0.02))
+	# LED displays on the top bezel, behind smoked glass in a chrome frame.
+	CasinoArt.bbox(self, Vector3(0.64, 0.17, 0.008), Vector3(0, 1.725, FRONT_Z + 0.022), CasinoArt.plastic(Color(0.02, 0.015, 0.015), 0.1), 0.003)
+	CasinoArt.add(self, _trim_mesh(Vector2(0.65, 0.18), 0.015, 0.01), chrome, Vector3(0, 1.725, FRONT_Z + 0.025), Vector3(PI / 2, 0, 0))
 	_bet_label = label(self, "BET 5", Vector3(-0.17, 1.755, FRONT_Z + 0.028), LED, 56, 0.0014)
 	_win_label = label(self, "WIN 0", Vector3(0.17, 1.755, FRONT_Z + 0.028), Color(0.4, 1.0, 0.4), 56, 0.0014)
 	_status_label = label(self, "PULL TO PLAY", Vector3(0, 1.675, FRONT_Z + 0.028), Color(1.0, 0.85, 0.4), 34, 0.0012)
 	_chips_label = label(self, "", Vector3(0, 1.855, FRONT_Z + 0.024), Color(0.5, 0.95, 1.0), 30, 0.0011)
 	# Pay table on the bottom bezel: two rows of triples, one line of pairs.
+	CasinoArt.bbox(self, Vector3(0.66, 0.15, 0.006), Vector3(0, 1.17, FRONT_Z + 0.021), CasinoArt.plastic(Color(0.06, 0.02, 0.04), 0.2), 0.003)
 	var rows := CasinoSlots.pay_table()
 	for k in 6:
 		var col := k % 3
 		var row := k / 3
 		var txt := "%s  x%d" % [String(rows[k][0]), int(rows[k][1])]
-		var l := label(self, txt, Vector3(-0.21 + col * 0.21, 1.205 - row * 0.042, FRONT_Z + 0.024), Color(1.0, 0.9, 0.65), 24, 0.0011)
+		var l := label(self, txt, Vector3(-0.21 + col * 0.21, 1.205 - row * 0.042, FRONT_Z + 0.025), Color(1.0, 0.9, 0.65), 24, 0.0011)
 		l.outline_size = 4
-	var pairs := label(self, "PAIRS:  7 7  x%d    CORE CORE  x%d    BOLT BOLT  x%d" % [CasinoSlots.PAIR_SEVEN, CasinoSlots.PAIR_CORE, CasinoSlots.PAIR_BOLT], Vector3(0, 1.123, FRONT_Z + 0.024), Color(0.75, 0.95, 1.0), 20, 0.0011)
+	var pairs := label(self, "PAIRS:  7 7  x%d    CORE CORE  x%d    BOLT BOLT  x%d" % [CasinoSlots.PAIR_SEVEN, CasinoSlots.PAIR_CORE, CasinoSlots.PAIR_BOLT], Vector3(0, 1.123, FRONT_Z + 0.025), Color(0.75, 0.95, 1.0), 20, 0.0011)
 	pairs.outline_size = 4
-	# Chasing bulbs down both edges of the head and across the top.
+	# Chasing bulbs in chrome sockets down both edges and across the top.
+	var bulb := CasinoArt.sphere_mesh(0.017, 10)
+	var socket := CasinoArt.torus_mesh(0.014, 0.022, 14, 6)
+	var bulb_pos: Array[Vector3] = []
 	for k in 8:
 		for sx in [-0.385, 0.385]:
-			_bulbs.append(bx(self, Vector3(0.03, 0.03, 0.03), Vector3(sx, 1.08 + k * 0.11, FRONT_Z + 0.03), Color(1.0, 0.8, 0.35), 0.4))
+			bulb_pos.append(Vector3(sx, 1.08 + k * 0.11, FRONT_Z + 0.03))
 	for k in 7:
-		_bulbs.append(bx(self, Vector3(0.03, 0.03, 0.03), Vector3(-0.3 + k * 0.1, 1.885, FRONT_Z + 0.03), Color(1.0, 0.8, 0.35), 0.4))
-	# Topper.
-	bx(self, Vector3(0.74, 0.05, 0.3), Vector3(0, 1.945, -0.02), GOLD)
-	_topper = bx(self, Vector3(0.68, 0.3, 0.16), Vector3(0, 2.12, -0.02), Color(1.0, 0.35, 0.8), 1.0)
-	var tl := label(self, "BOLT BANDIT", Vector3(0, 2.15, 0.065), Color(1.0, 0.95, 0.6), 72, 0.0016)
+		bulb_pos.append(Vector3(-0.3 + k * 0.1, 1.885, FRONT_Z + 0.03))
+	for p in bulb_pos:
+		CasinoArt.add(self, socket, chrome, p + Vector3(0, 0, -0.008), Vector3(PI / 2, 0, 0))
+		var b := MeshInstance3D.new()
+		b.mesh = bulb
+		b.material_override = mat(Color(1.0, 0.8, 0.35), 0.4)
+		b.position = p
+		b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(b)
+		_bulbs.append(b)
+	# Topper in a chrome frame, with a two-tier candle light on top.
+	CasinoArt.bbox(self, Vector3(0.74, 0.05, 0.3), Vector3(0, 1.945, -0.02), CasinoArt.brass(), 0.012)
+	_topper = CasinoArt.bbox(self, Vector3(0.68, 0.3, 0.16), Vector3(0, 2.12, -0.02), mat(Color(1.0, 0.35, 0.8), 1.0), 0.02)
+	CasinoArt.add(self, _trim_mesh(Vector2(0.7, 0.32), 0.03, 0.018), chrome, Vector3(0, 2.12, 0.062), Vector3(PI / 2, 0, 0))
+	var tl := label(self, "BOLT BANDIT", Vector3(0, 2.15, 0.072), Color(1.0, 0.95, 0.6), 72, 0.0016)
 	tl.outline_size = 14
 	tl.outline_modulate = Color(0.35, 0.0, 0.2)
-	label(self, "machine %d" % number, Vector3(0, 2.035, 0.065), Color(1.0, 1.0, 1.0), 32, 0.0012)
+	label(self, "machine %d" % number, Vector3(0, 2.035, 0.072), Color(1.0, 1.0, 1.0), 32, 0.0012)
+	_build_candle(Vector3(0, 2.27, -0.02))
 	_build_deck()
 	_build_lever()
 	_build_tray()
+
+
+## Candle (tower) light: chrome base, red and white glass tiers, chrome cap.
+func _build_candle(p: Vector3) -> void:
+	CasinoArt.add(self, CasinoArt.lathe(PackedVector2Array([Vector2(0, 0), Vector2(0.05, 0), Vector2(0.05, 0.012), Vector2(0.032, 0.02), Vector2(0.032, 0.03), Vector2(0, 0.03)]), 20, "candle_base"), CasinoArt.chrome(), p)
+	CasinoArt.add(self, CasinoArt.cyl_mesh(0.03, 0.03, 0.08, 16), CasinoArt.glow(Color(1.0, 0.18, 0.15), 1.8), p + Vector3(0, 0.07, 0))
+	CasinoArt.add(self, CasinoArt.torus_mesh(0.028, 0.036, 16, 6), CasinoArt.chrome(), p + Vector3(0, 0.111, 0), Vector3.ZERO, Vector3(1, 0.6, 1))
+	CasinoArt.add(self, CasinoArt.cyl_mesh(0.03, 0.03, 0.06, 16), CasinoArt.glow(Color(1.0, 0.95, 0.85), 1.5), p + Vector3(0, 0.143, 0))
+	CasinoArt.add(self, CasinoArt.lathe(PackedVector2Array([Vector2(0, 0), Vector2(0.034, 0), Vector2(0.034, 0.01), Vector2(0.02, 0.02), Vector2(0.006, 0.024), Vector2(0, 0.024)]), 16, "candle_cap"), CasinoArt.chrome(), p + Vector3(0, 0.173, 0))
+
+
+static func _quad_mesh(size: Vector2) -> QuadMesh:
+	var key := "q%s" % size
+	if not _mesh_cache.has(key):
+		var q := QuadMesh.new()
+		q.size = size
+		_mesh_cache[key] = q
+	return _mesh_cache[key]
+
+
+## Chrome tube frame (a rounded rectangle) built flat in XZ; callers stand
+## it up with a +90 degree X rotation so it frames a panel facing +Z.
+static func _trim_mesh(size: Vector2, r: float, thick: float) -> ArrayMesh:
+	var key := "trim%s%.3f%.3f" % [size, r, thick]
+	if not _mesh_cache.has(key):
+		_mesh_cache[key] = CasinoArt.sweep(CasinoArt.rrect_path(Vector3.ZERO, size, r, 4), thick, thick, true, 8)
+	return _mesh_cache[key]
+
+
+## Belly glass: lit art behind the lower front (rays, a bolt, sparkles).
+static func _belly_mat() -> StandardMaterial3D:
+	if _mat_cache.has("belly"):
+		return _mat_cache["belly"]
+	var w := 256
+	var h := 140
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var c := Vector2(w / 2.0, h * 0.62)
+	for y in h:
+		for x in w:
+			var d := Vector2(x, y) - c
+			var a := atan2(d.y, d.x)
+			var ray := 0.5 + 0.5 * sin(a * 14.0)
+			var fall := clampf(1.0 - d.length() / 190.0, 0.0, 1.0)
+			var col := Color(0.35, 0.02, 0.2).lerp(Color(1.0, 0.35, 0.65), ray * 0.45 * fall + fall * 0.25)
+			img.set_pixel(x, y, col)
+	var bolt := PackedVector2Array([Vector2(c.x + 10, 10), Vector2(c.x - 26, c.y + 6), Vector2(c.x - 4, c.y + 6), Vector2(c.x - 16, h - 8), Vector2(c.x + 28, c.y - 14), Vector2(c.x + 6, c.y - 14), Vector2(c.x + 22, 10)])
+	CasinoArt.fill_poly(img, bolt, Color(1.0, 0.82, 0.25))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 42
+	for k in 26:
+		CasinoArt.fill_circle(img, Vector2(rng.randf_range(8, w - 8), rng.randf_range(8, h - 8)), rng.randf_range(0.8, 2.2), Color(1, 0.95, 0.8, 0.9))
+	for x in w:
+		for y in [0, 1, 2, h - 3, h - 2, h - 1]:
+			img.set_pixel(x, y, Color(1.0, 0.8, 0.3))
+	img.generate_mipmaps()
+	var t := ImageTexture.create_from_image(img)
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = t
+	m.emission_enabled = true
+	m.emission_texture = t
+	m.emission_energy_multiplier = 1.1
+	m.roughness = 0.08
+	m.clearcoat_enabled = true
+	m.clearcoat = 1.0
+	_mat_cache["belly"] = m
+	return m
+
+
+## Side art: gold lightning chevrons and pinstripes on the cabinet red.
+static func _side_mat() -> StandardMaterial3D:
+	if _mat_cache.has("side"):
+		return _mat_cache["side"]
+	var w := 128
+	var h := 160
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	for y in h:
+		for x in w:
+			var col := CAB.lerp(CAB_DARK, float(y) / h * 0.6)
+			var zig := fposmod(y + absf(fposmod(x, 32.0) - 16.0) * 1.2, 40.0)
+			if zig < 4.0:
+				col = col.lerp(GOLD, 0.8)
+			if x < 6 or x > w - 7:
+				col = GOLD.darkened(0.2) if (x == 3 or x == w - 4) else col.darkened(0.3)
+			img.set_pixel(x, y, col)
+	img.generate_mipmaps()
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = ImageTexture.create_from_image(img)
+	m.roughness = 0.25
+	m.clearcoat_enabled = true
+	m.clearcoat = 0.7
+	_mat_cache["side"] = m
+	return m
+
+
+## The reel strip texture: the 10 STRIP symbols printed top to bottom on
+## cream, shared by every reel of every machine.
+static func _reel_mat() -> StandardMaterial3D:
+	if _mat_cache.has("reel"):
+		return _mat_cache["reel"]
+	var cs := 160
+	var strip := Image.create(cs, cs * FACES, false, Image.FORMAT_RGBA8)
+	var cells: Dictionary = {}
+	for k in FACES:
+		var sym: int = STRIP[k]
+		if not cells.has(sym):
+			cells[sym] = _draw_symbol(sym, cs)
+		strip.blit_rect(cells[sym], Rect2i(0, 0, cs, cs), Vector2i(0, k * cs))
+	strip.generate_mipmaps()
+	var t := ImageTexture.create_from_image(strip)
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = t
+	m.emission_enabled = true
+	m.emission_texture = t
+	m.emission_energy_multiplier = 0.45
+	m.roughness = 0.35
+	_mat_cache["reel"] = m
+	return m
+
+
+## One printed reel symbol (cs x cs) on a cream cell with soft shading.
+static func _draw_symbol(sym: int, cs: int) -> Image:
+	var img := Image.create(cs, cs, false, Image.FORMAT_RGBA8)
+	var c := Vector2(cs / 2.0, cs / 2.0)
+	for y in cs:
+		var shade := 1.0 - pow(absf(y - cs / 2.0) / (cs / 2.0), 2.0) * 0.22
+		for x in cs:
+			img.set_pixel(x, y, Color(0.99 * shade, 0.96 * shade, 0.88 * shade))
+	for x in cs:
+		img.set_pixel(x, 0, Color(0.7, 0.62, 0.5))
+		img.set_pixel(x, cs - 1, Color(0.7, 0.62, 0.5))
+	var s := float(cs)
+	match sym:
+		CasinoSlots.GEAR:
+			var g := Color(0.46, 0.5, 0.58)
+			for k in 8:
+				var a := k * TAU / 8.0
+				var dir := Vector2(cos(a), sin(a))
+				var side := Vector2(-dir.y, dir.x)
+				CasinoArt.fill_poly(img, PackedVector2Array([c + dir * s * 0.24 - side * s * 0.07, c + dir * s * 0.42 - side * s * 0.05, c + dir * s * 0.42 + side * s * 0.05, c + dir * s * 0.24 + side * s * 0.07]), g)
+			CasinoArt.fill_circle(img, c, s * 0.31, g)
+			CasinoArt.fill_circle(img, c, s * 0.24, g.lightened(0.25))
+			CasinoArt.fill_circle(img, c, s * 0.2, g)
+			CasinoArt.fill_circle(img, c, s * 0.1, Color(0.15, 0.15, 0.18))
+		CasinoSlots.BOLT:
+			var gd := Color(0.95, 0.72, 0.12)
+			var hex := PackedVector2Array()
+			for k in 6:
+				var a := k * TAU / 6.0
+				hex.append(Vector2(c.x + cos(a) * s * 0.24, s * 0.3 + sin(a) * s * 0.2))
+			CasinoArt.fill_poly(img, PackedVector2Array([Vector2(c.x - s * 0.08, s * 0.4), Vector2(c.x + s * 0.08, s * 0.4), Vector2(c.x + s * 0.08, s * 0.86), Vector2(c.x - s * 0.08, s * 0.86)]), gd.darkened(0.15))
+			for k in 5:
+				var yy := s * (0.48 + k * 0.08)
+				CasinoArt.fill_poly(img, PackedVector2Array([Vector2(c.x - s * 0.09, yy), Vector2(c.x + s * 0.09, yy - s * 0.03), Vector2(c.x + s * 0.09, yy - s * 0.01), Vector2(c.x - s * 0.09, yy + s * 0.02)]), gd.darkened(0.5))
+			CasinoArt.fill_poly(img, hex, gd)
+			CasinoArt.fill_poly(img, PackedVector2Array([hex[3], hex[4], hex[5], hex[0]]), gd.lightened(0.25))
+		CasinoSlots.SKULL:
+			var bone := Color(0.9, 0.88, 0.82)
+			var dark := Color(0.12, 0.06, 0.1)
+			CasinoArt.fill_circle(img, Vector2(c.x, s * 0.42), s * 0.29, bone)
+			CasinoArt.fill_poly(img, PackedVector2Array([Vector2(c.x - s * 0.17, s * 0.6), Vector2(c.x + s * 0.17, s * 0.6), Vector2(c.x + s * 0.15, s * 0.82), Vector2(c.x - s * 0.15, s * 0.82)]), bone)
+			CasinoArt.fill_circle(img, Vector2(c.x - s * 0.11, s * 0.44), s * 0.08, dark)
+			CasinoArt.fill_circle(img, Vector2(c.x + s * 0.11, s * 0.44), s * 0.08, dark)
+			CasinoArt.fill_poly(img, PackedVector2Array([Vector2(c.x, s * 0.53), Vector2(c.x - s * 0.04, s * 0.62), Vector2(c.x + s * 0.04, s * 0.62)]), dark)
+			for k in 4:
+				var tx := c.x - s * 0.09 + k * s * 0.06
+				CasinoArt.fill_poly(img, PackedVector2Array([Vector2(tx - 1, s * 0.7), Vector2(tx + 1, s * 0.7), Vector2(tx + 1, s * 0.8), Vector2(tx - 1, s * 0.8)]), dark)
+		CasinoSlots.CHIP:
+			var cy := Color(0.1, 0.62, 0.85)
+			CasinoArt.fill_circle(img, c, s * 0.38, cy.darkened(0.3))
+			CasinoArt.fill_circle(img, c, s * 0.36, cy)
+			for k in 8:
+				var a0 := (k + 0.3) * TAU / 8.0
+				var a1 := (k + 0.7) * TAU / 8.0
+				CasinoArt.fill_poly(img, PackedVector2Array([c + Vector2(cos(a0), sin(a0)) * s * 0.26, c + Vector2(cos(a0), sin(a0)) * s * 0.36, c + Vector2(cos(a1), sin(a1)) * s * 0.36, c + Vector2(cos(a1), sin(a1)) * s * 0.26]), Color(0.97, 0.96, 0.92))
+			CasinoArt.fill_circle(img, c, s * 0.21, Color(0.97, 0.96, 0.92))
+			CasinoArt.fill_poly(img, PackedVector2Array([Vector2(c.x + s * 0.03, c.y - s * 0.15), Vector2(c.x - s * 0.08, c.y + s * 0.02), Vector2(c.x - s * 0.01, c.y + s * 0.02), Vector2(c.x - s * 0.04, c.y + s * 0.15), Vector2(c.x + s * 0.08, c.y - s * 0.03), Vector2(c.x + s * 0.01, c.y - s * 0.03), Vector2(c.x + s * 0.06, c.y - s * 0.15)]), cy.darkened(0.2))
+		CasinoSlots.CORE:
+			for y in cs:
+				for x in cs:
+					var d := Vector2(x, y).distance_to(c) / (s * 0.3)
+					if d < 1.25:
+						var old := img.get_pixel(x, y)
+						var core := Color(0.95, 0.75, 1.0).lerp(Color(0.55, 0.15, 0.9), clampf(d, 0.0, 1.0))
+						var k := clampf((1.25 - d) * 4.0, 0.0, 1.0) if d > 1.0 else 1.0
+						img.set_pixel(x, y, old.lerp(core, k))
+			var ring: Array[Vector4] = []
+			for k in 32:
+				var a0 := k * TAU / 32.0
+				var a1 := (k + 1) * TAU / 32.0
+				var p0 := c + Vector2(cos(a0) * s * 0.42, sin(a0) * s * 0.14).rotated(-0.45)
+				var p1 := c + Vector2(cos(a1) * s * 0.42, sin(a1) * s * 0.14).rotated(-0.45)
+				ring.append(Vector4(p0.x, p0.y, p1.x, p1.y))
+			CasinoArt._draw_segments(img, ring, s * 0.035, Color(0.85, 0.6, 1.0))
+		CasinoSlots.SEVEN:
+			CasinoArt.draw_text(img, "7", c, s * 0.7, Color(0.95, 0.72, 0.2), 0.3)
+			CasinoArt.draw_text(img, "7", c, s * 0.7, Color(0.9, 0.1, 0.08), 0.17)
+	return img
+
+
+## A FACES-sided drum: face k is centred at angle k * TAU / FACES (the same
+## frame the old per-face nodes used) and maps strip cell k upright.
+static func _reel_mesh() -> ArrayMesh:
+	if _mesh_cache.has("reel_drum"):
+		return _mesh_cache["reel_drum"]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var half := PI / FACES
+	var rc := REEL_R / cos(half)
+	var hw := REEL_W / 2.0
+	for k in FACES:
+		var a := k * TAU / FACES
+		var n := Vector3(0, sin(a), cos(a))
+		var top := Vector3(0, rc * sin(a + half), rc * cos(a + half))
+		var bot := Vector3(0, rc * sin(a - half), rc * cos(a - half))
+		var v0 := float(k) / FACES
+		var v1 := float(k + 1) / FACES
+		var A := top + Vector3(-hw, 0, 0)
+		var B := top + Vector3(hw, 0, 0)
+		var C := bot + Vector3(hw, 0, 0)
+		var D := bot + Vector3(-hw, 0, 0)
+		CasinoArt._tri_n(st, A, B, C, n, n, n, Vector2(0, v0), Vector2(1, v0), Vector2(1, v1))
+		CasinoArt._tri_n(st, A, C, D, n, n, n, Vector2(0, v0), Vector2(1, v1), Vector2(0, v1))
+	var m := st.commit()
+	_mesh_cache["reel_drum"] = m
+	return m
 
 
 func _build_reel(i: int) -> void:
@@ -347,27 +535,21 @@ func _build_reel(i: int) -> void:
 	pivot.position = Vector3(REEL_X[i], REEL_Y, 0)
 	add_child(pivot)
 	_reels.append(pivot)
-	# Dark drum core so the gaps between faces read as a solid wheel.
+	# Dark drum core, the printed strip on a 10-sided drum, chrome hub caps.
 	var core := MeshInstance3D.new()
 	core.mesh = _cyl_mesh(REEL_R - 0.012, REEL_W - 0.01, 20)
 	core.material_override = mat(Color(0.08, 0.06, 0.06))
 	core.rotation.z = PI / 2
 	pivot.add_child(core)
-	var face_h := 2.0 * REEL_R * tan(PI / FACES)
-	var list: Array[Node3D] = []
-	for k in FACES:
-		var a := k * TAU / FACES
-		var f := Node3D.new()
-		f.position = Vector3(0, REEL_R * sin(a), REEL_R * cos(a))
-		f.rotation.x = -a
-		pivot.add_child(f)
-		bx(f, Vector3(REEL_W, face_h * 0.97, 0.008), Vector3.ZERO, Color(1.0, 0.97, 0.9), 0.75)
-		var sym := Node3D.new()
-		sym.position = Vector3(0, 0, 0.006)
-		f.add_child(sym)
-		build_symbol(sym, STRIP[k], face_h * 0.82)
-		list.append(f)
-	_faces.append(list)
+	var drum := MeshInstance3D.new()
+	drum.name = "Strip"
+	drum.mesh = _reel_mesh()
+	drum.material_override = _reel_mat()
+	drum.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pivot.add_child(drum)
+	for sx in [-1.0, 1.0]:
+		CasinoArt.add(pivot, CasinoArt.cyl_mesh(REEL_R + 0.004, REEL_R + 0.004, 0.006, 24), CasinoArt.chrome(), Vector3(sx * (REEL_W / 2 + 0.003), 0, 0), Vector3(0, 0, PI / 2))
+	_faces.append([])
 
 
 func _build_deck() -> void:
@@ -375,12 +557,19 @@ func _build_deck() -> void:
 	_deck.position = Vector3(0, 0.985, 0.33)
 	_deck.rotation.x = 0.28
 	add_child(_deck)
-	bx(_deck, Vector3(0.78, 0.05, 0.26), Vector3.ZERO, Color(0.12, 0.08, 0.09))
-	bx(_deck, Vector3(0.78, 0.012, 0.02), Vector3(0, 0.02, 0.125), GOLD)
+	CasinoArt.bbox(_deck, Vector3(0.78, 0.05, 0.26), Vector3.ZERO, CasinoArt.plastic(Color(0.08, 0.05, 0.06), 0.25), 0.012)
+	CasinoArt.add(_deck, CasinoArt.cyl_mesh(0.012, 0.012, 0.78, 12), CasinoArt.chrome(), Vector3(0, 0.012, 0.13), Vector3(0, 0, PI / 2))
 	var top := 0.025
-	_btn_meshes["bet_down"] = bx(_deck, Vector3(0.1, 0.03, 0.08), Vector3(-0.27, top + 0.012, 0.01), Color(0.95, 0.75, 0.2), 0.5)
-	_btn_meshes["bet_up"] = bx(_deck, Vector3(0.1, 0.03, 0.08), Vector3(-0.14, top + 0.012, 0.01), Color(0.95, 0.75, 0.2), 0.5)
-	_btn_meshes["spin"] = bx(_deck, Vector3(0.22, 0.035, 0.11), Vector3(0.14, top + 0.014, 0.0), Color(1.0, 0.15, 0.1), 0.9)
+	# Chrome bezels under each button.
+	for b in [[-0.27, Vector3(0.118, 0.012, 0.098)], [-0.14, Vector3(0.118, 0.012, 0.098)], [0.14, Vector3(0.24, 0.012, 0.13)]]:
+		CasinoArt.bbox(_deck, b[1], Vector3(float(b[0]), top + 0.002, 0.01 if float(b[0]) < 0.0 else 0.0), CasinoArt.chrome(), 0.004)
+	_btn_meshes["bet_down"] = _button(Vector3(0.1, 0.03, 0.08), Vector3(-0.27, top + 0.012, 0.01), Color(0.95, 0.75, 0.2), 0.5)
+	_btn_meshes["bet_up"] = _button(Vector3(0.1, 0.03, 0.08), Vector3(-0.14, top + 0.012, 0.01), Color(0.95, 0.75, 0.2), 0.5)
+	_btn_meshes["spin"] = _button(Vector3(0.22, 0.035, 0.11), Vector3(0.14, top + 0.014, 0.0), Color(1.0, 0.15, 0.1), 0.9)
+	# A card/ticket slot and a little bolt badge fill the deck's left end.
+	CasinoArt.bbox(_deck, Vector3(0.09, 0.012, 0.05), Vector3(0.33, top + 0.002, -0.05), CasinoArt.chrome(), 0.004)
+	CasinoArt.bbox(_deck, Vector3(0.06, 0.004, 0.008), Vector3(0.33, top + 0.009, -0.05), CasinoArt.plastic(Color(0.02, 0.02, 0.02)), 0.001)
+	CasinoArt.add(_deck, CasinoArt.cyl_mesh(0.022, 0.022, 0.008, 20), CasinoArt.brass(), Vector3(0.33, top + 0.002, 0.05))
 	var specs := [["bet_down", "BET -", -0.27, 0.1], ["bet_up", "BET +", -0.14, 0.1], ["spin", "SPIN", 0.14, 0.22]]
 	for s in specs:
 		var l := label(_deck, String(s[1]), Vector3(float(s[2]), top + 0.034, 0.01), Color(0.1, 0.05, 0.02) if String(s[0]) != "spin" else Color(1, 1, 1), 40 if String(s[0]) != "spin" else 64, 0.0011)
@@ -395,21 +584,32 @@ func _build_deck() -> void:
 	spin_button.highlight_color = Color(1.0, 0.6, 0.3)
 
 
+## A glossy, softly lit push button (bevelled), on the deck.
+func _button(size: Vector3, pos: Vector3, c: Color, glow: float) -> MeshInstance3D:
+	var m := CasinoArt.bbox(_deck, size, pos, mat(c, glow), minf(size.y, size.z) * 0.3)
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return m
+
+
 func _build_lever() -> void:
-	bx(self, Vector3(0.05, 0.14, 0.14), Vector3(0.415, 1.25, 0.0), CHROME)
+	var housing := CasinoArt.lathe(PackedVector2Array([Vector2(0, 0), Vector2(0.07, 0), Vector2(0.07, 0.01), Vector2(0.055, 0.03), Vector2(0.04, 0.05), Vector2(0, 0.05)]), 24, "lever_housing")
+	CasinoArt.add(self, housing, CasinoArt.chrome(), Vector3(0.39, 1.25, 0.0), Vector3(0, 0, -PI / 2))
 	_lever_pivot = Node3D.new()
 	_lever_pivot.position = Vector3(0.46, 1.25, 0.0)
 	add_child(_lever_pivot)
-	var arm := cyl(_lever_pivot, 0.014, 0.42, Vector3(0, 0.21, 0), CHROME)
+	CasinoArt.add(_lever_pivot, CasinoArt.cyl_mesh(0.025, 0.025, 0.04, 16), CasinoArt.chrome(), Vector3.ZERO, Vector3(0, 0, PI / 2))
+	var arm := MeshInstance3D.new()
+	arm.mesh = _cyl_mesh(0.014, 0.42, 16)
+	arm.material_override = CasinoArt.chrome()
+	arm.position = Vector3(0, 0.21, 0)
 	arm.name = "Arm"
+	_lever_pivot.add_child(arm)
 	var ball := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 0.045
-	sm.height = 0.09
-	ball.mesh = sm
-	ball.material_override = mat(Color(1.0, 0.12, 0.1), 0.6)
+	ball.mesh = CasinoArt.sphere_mesh(0.045, 20)
+	ball.material_override = CasinoArt.plastic(Color(0.9, 0.08, 0.06), 0.12)
 	ball.position = Vector3(0, 0.44, 0)
 	_lever_pivot.add_child(ball)
+	CasinoArt.add(_lever_pivot, CasinoArt.torus_mesh(0.012, 0.022, 16, 6), CasinoArt.chrome(), Vector3(0, 0.402, 0))
 	lever_click = HubClickable.make(_lever_pivot, Vector3(0.12, 0.5, 0.12), Vector3(0, 0.26, 0), "Pull the lever  [Space]", func(_b: int, _p: Vector3) -> void: player_spin())
 	lever_click.highlight = ball
 
@@ -417,11 +617,13 @@ func _build_lever() -> void:
 func _build_tray() -> void:
 	_tray_root = Node3D.new()
 	add_child(_tray_root)
-	bx(_tray_root, Vector3(0.5, 0.2, 0.01), Vector3(0, TRAY_POS.y + 0.09, 0.352), Color(0.05, 0.04, 0.05))
-	bx(_tray_root, Vector3(0.5, 0.015, 0.17), Vector3(0, TRAY_POS.y - 0.008, TRAY_POS.z), CHROME)
-	bx(_tray_root, Vector3(0.5, 0.06, 0.012), Vector3(0, TRAY_POS.y + 0.02, TRAY_POS.z + 0.085), CHROME)
+	var chrome := CasinoArt.chrome()
+	CasinoArt.bbox(_tray_root, Vector3(0.5, 0.2, 0.01), Vector3(0, TRAY_POS.y + 0.09, 0.352), CasinoArt.plastic(Color(0.03, 0.025, 0.03), 0.3), 0.003)
+	CasinoArt.bbox(_tray_root, Vector3(0.5, 0.015, 0.17), Vector3(0, TRAY_POS.y - 0.008, TRAY_POS.z), chrome, 0.004)
+	CasinoArt.bbox(_tray_root, Vector3(0.5, 0.06, 0.012), Vector3(0, TRAY_POS.y + 0.02, TRAY_POS.z + 0.085), chrome, 0.004)
+	CasinoArt.add(_tray_root, CasinoArt.cyl_mesh(0.009, 0.009, 0.5, 12), chrome, Vector3(0, TRAY_POS.y + 0.05, TRAY_POS.z + 0.087), Vector3(0, 0, PI / 2))
 	for sx in [-0.25, 0.25]:
-		bx(_tray_root, Vector3(0.012, 0.06, 0.17), Vector3(sx, TRAY_POS.y + 0.02, TRAY_POS.z), CHROME)
+		CasinoArt.bbox(_tray_root, Vector3(0.012, 0.06, 0.17), Vector3(sx, TRAY_POS.y + 0.02, TRAY_POS.z), chrome, 0.004)
 	bx(_tray_root, Vector3(0.46, 0.012, 0.01), Vector3(0, TRAY_POS.y + 0.18, 0.358), Color(0.4, 0.9, 1.0), 1.2)
 	label(_tray_root, "WIN TRAY", Vector3(0, TRAY_POS.y + 0.13, 0.36), Color(0.6, 0.95, 1.0), 30, 0.0011)
 	tray_click = HubClickable.make(_tray_root, Vector3(0.5, 0.16, 0.2), TRAY_POS + Vector3(0, 0.05, 0), "Win tray (empty)", func(_b: int, _p: Vector3) -> void: collect_tray())

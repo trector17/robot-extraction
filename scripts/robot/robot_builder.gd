@@ -240,8 +240,11 @@ static func build(root: Node3D, loadout: Dictionary, team: String) -> Dictionary
 		var head_part := PartDB.get_part(String(loadout.get("head", "")))
 		_build_chassis(pv, chassis, csize, part_color(chassis, team), eye, team, head_part.is_empty())
 		var shape := BoxShape3D.new()
-		shape.size = Vector3(csize.x, csize.y + 0.4, csize.z)
-		info.slots["chassis"] = {"pivot": pv, "shape": shape, "pos": Vector3(0, chest_y + 0.2, 0)}
+		# The built-in head is part of the chassis hitbox; a fitted head part
+		# has its own hitbox on top, so the chassis box stops at its top deck.
+		var head_room := 0.4 if head_part.is_empty() else 0.0
+		shape.size = Vector3(csize.x, csize.y + head_room, csize.z)
+		info.slots["chassis"] = {"pivot": pv, "shape": shape, "pos": Vector3(0, chest_y + head_room * 0.5, 0)}
 		# --- fitted head part (its own slot, hitbox and silhouette; see RobotStyles)
 		if not head_part.is_empty():
 			var hpv := Node3D.new()

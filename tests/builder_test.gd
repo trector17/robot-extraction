@@ -129,7 +129,30 @@ func _run() -> void:
 	f.close()
 	GameState.load_game()
 	check(GameState.owned("coolant_logic") == 1 and GameState.loadout["chip"] == "coolant_logic", "v1 migration grants and fits the starter AI chip")
-	check(GameState.inventory.size() == 6 and GameState.loadout["weapon_r"] == "scrap_rifle" and GameState.equipped["weapon_l"] != GameState.equipped["weapon_r"], "version 1 save migrates to instances")
+	check(GameState.loadout["head"] == "scrap_visor", "v1 migration grants and fits the starter head")
+	check(GameState.inventory.size() == 7 and GameState.loadout["weapon_r"] == "scrap_rifle" and GameState.equipped["weapon_l"] != GameState.equipped["weapon_r"], "version 1 save migrates to instances")
+
+	# A v2 save from before heads existed gets the starter visor exactly once.
+	GameState.save_game()
+	var pre: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(GameState.save_path))
+	var kept: Array = []
+	for pinst in pre["inventory"]:
+		if String(pinst["id"]) != "scrap_visor":
+			kept.append(pinst)
+	pre["inventory"] = kept
+	pre["equipped"]["head"] = ""
+	pre.erase("starters_granted")
+	f = FileAccess.open(GameState.save_path, FileAccess.WRITE)
+	f.store_string(JSON.stringify(pre))
+	f.close()
+	GameState.load_game()
+	check(GameState.owned("scrap_visor") == 1 and GameState.loadout["head"] == "scrap_visor", "old v2 save gets the starter head fitted")
+	GameState.remove_part(String(GameState.equipped["head"]))
+	GameState.save_game()
+	GameState.load_game()
+	check(GameState.owned("scrap_visor") == 0, "the starter head is granted only once")
+	GameState.add_part("scrap_visor")
+	GameState.equip_id("head", "scrap_visor")
 
 	# A corrupt v2 save (wrong slot, one uid fitted twice) is repaired on load.
 	var frame_uid := String(GameState.equipped["chassis"])
@@ -215,6 +238,13 @@ func _test_bodies_and_heads() -> void:
 			if hid == "" and (info["slots"] as Dictionary).has("head"):
 				ok = false
 	check(ok, "every body and head style builds; fitted heads get a hitbox")
+	var hb := Node3D.new()
+	root.add_child(hb)
+	var hinfo := RobotBuilder.build(hb, {"chassis": "brawler_hull", "head": "bucket_helm", "legs": "scout_wheels", "core": "battery_core"}, "player")
+	var cs: Dictionary = hinfo["slots"]["chassis"]
+	var hs: Dictionary = hinfo["slots"]["head"]
+	var chassis_top := float((cs["pos"] as Vector3).y) + float((cs["shape"] as BoxShape3D).size.y) * 0.5
+	check(float((hs["pos"] as Vector3).y) > chassis_top, "head hitbox sits above the chassis hitbox (reachable)")
 	var a := Node3D.new()
 	root.add_child(a)
 	RobotBuilder.build(a, {"chassis": "turtle_dome", "legs": "scout_wheels", "core": "battery_core"}, "player")

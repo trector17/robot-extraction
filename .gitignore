@@ -5,3 +5,9 @@
 export.cfg
 export_credentials.cfg
 *.tmp
+
+# Export output (CI builds these)
+/build/
+
+# Local Godot path override for Playtest.bat
+/godot-path.txt

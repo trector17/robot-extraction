@@ -17,6 +17,7 @@ uniform sampler2D noise_cell : hint_default_white, filter_linear_mipmap, repeat_
 uniform sampler2D noise_fine : hint_default_white, filter_linear_mipmap, repeat_enable;
 
 uniform bool local_space = false;
+uniform vec4 tint : source_color = vec4(1.0);   // base colour for meshes without vertex colours
 uniform float detail_on = 1.0;
 
 // 0 none, 1 rows of blocks (bricks / slabs / cinder block), 2 planks,
@@ -156,7 +157,7 @@ void surf(vec2 p, float fade, float vert, out vec3 alb, out float rough, out flo
 }
 
 void fragment() {
-	vec3 base = srgb_to_linear(COLOR.rgb);
+	vec3 base = srgb_to_linear(COLOR.rgb) * tint.rgb;
 	if (detail_on < 0.5) {
 		ALBEDO = base * mix(1.0, 0.65, wetness);
 		ROUGHNESS = mix(rough_base, 0.2, wetness);

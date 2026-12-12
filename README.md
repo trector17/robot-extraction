@@ -87,6 +87,45 @@ This runs the real game scene with no window and checks 35 things: part data, bu
 
 ---
 
+## Deployment: Rustfield (full map)
+
+**LINK IN** now drops you into the full Rustfield deployment (`scripts/deploy/`). The original small Outer Yard is still in the code as `yard_classic` and is what `tests/smoke_test.tscn` runs.
+
+| Spawn | Red Yard gate (dust storm) | Tactical map (M) |
+|---|---|---|
+| ![Spawn](docs/screenshots/deploy-spawn.png) | ![Gate](docs/screenshots/deploy-gate.png) | ![Map](docs/screenshots/deploy-fullmap.png) |
+
+**What's in a run**
+
+- **A 480 x 480 m map** with 8 districts (Rust Town, Container Port, Scrap Hills, Old Foundry, Pike Street, and in the Red Yard: Vault Works, Redline Row, Crusher Heap), roads, cranes, smokestacks and 44 buildings you can drive into. A building's roof hides while you're inside.
+- **Two zones.** The south is the Outer Yard (PvE). The north third is the **Red Yard** (PvP zone), walled off with 3 gates. Leaving the Red Yard through a gate triggers a **gate scan**: everything in the Red Yard learns where you are for 30 seconds.
+- **53 rogue bots** in squads that patrol between districts. Red Yard bots are elites, and a **Vault Warden boss** guards Vault Works. Bots far from you sleep to save CPU.
+- **AI rival pilots** stand in for other players in the Red Yard until online play exists. They link in over time, loot wrecks and containers, call in extracts, ambush your extract, and fight rogue bots and each other. Killing one is a jackpot: its wreck holds its parts and everything it carried.
+- **Alert level.** Gunfire, kills and extract flares raise it. At 40%, 70% and 95% reinforcement waves arrive.
+- **Extraction.** Outer Yard beacons are always open (hold 5 s). Red Yard lifts must be **called in**: stand on one to fire a flare that everyone sees, it opens after 60 s, and stays open for 30 s.
+- **Death rules by zone.** In the Outer Yard you lose the haul and keep your equipped parts. In the Red Yard you also lose your equipped parts, except one **Recall Tag** (given to your highest-tier part for now). Junkyard bots never lose anything.
+- **Weather and day/night.** Clear, overcast, rain (cools your bot faster), fog, dust storms (scanner degraded) and thunderstorms with lightning that damages anything it hits. Weather cuts how far bots can see you.
+- **Minimap** in the corner (rotates with you, shows bots within scanner range) and a **tactical map on M**.
+- Searchable containers and locked crates appear automatically once the Loot module (`scripts/loot/`) is merged; the map already returns ~300 spots for them.
+
+**Tune it** in `data/maps.json`: map size, districts, building and cover counts, enemy rosters per zone, rival pilots, alert waves, extracts, weather and death rules. Module interfaces are in `docs/deployment-interfaces.md`.
+
+**Test it**
+
+```bash
+godot --headless --path . res://tests/deploy_test.tscn     # full run: zones, gate scan, extracts, death rules (26 checks)
+godot --headless --path . res://tests/world_gen_test.tscn  # map generator (29)
+godot --headless --path . res://tests/director_test.tscn   # enemies, rivals, alert waves (42)
+godot --headless --path . res://tests/weather_test.tscn    # weather and day/night (41)
+godot --headless --path . res://tests/minimap_test.tscn    # minimap and full map (22)
+```
+
+Each ends with `== N checks, 0 failed ==`.
+
+**Manual playtest (about 10 minutes):** link in and press **M** to see the map. Drive north along a road into a town and enter a building. Head through a Red Yard gate (banner warns you), then drive back out and watch for the gate scan. Go back in, stand on a red lift to call it, survive 60 s while bots and rivals converge, and extract. Then die in the Red Yard on purpose and check the garage report lists the lost parts.
+
+---
+
 ## How it's built
 
 ```

@@ -1,0 +1,369 @@
+class_name DeployWorld
+extends Node3D
+## One deployment run in a map (Rustfield by default). Puts the deployment
+## modules together and runs the zone rules:
+##   Weather       sky, day/night, weather patterns, lightning
+##   WorldGen      the 480 m map: districts, roads, enterable buildings, cover
+##   ExtractPoint  fixed beacons (Outer Yard) and call-in lifts (Red Yard)
+##   EnemyDirector rogue bot rosters, the boss, alert waves, AI rival pilots
+##   Minimap       corner scanner + full map on M
+## Zone rules (data/maps.json):
+##   - Crossing a gate out of the Red Yard triggers a gate scan that reveals
+##     the player to the Red Yard for gate_scan_seconds.
+##   - Red Yard extracts must be called in: a flare everyone sees, opens
+##     after call_seconds, stays open open_seconds.
+##   - Death follows the zone's death rule. In the Red Yard you lose
+##     equipped parts too, except the ones covered by Recall Tags.
+## Same public API as the old Yard (group "yard", log_msg, spawn_part_pickup,
+## end_run, player, run_over) so robots and pickups work unchanged.
+
+signal zone_changed(robot: Robot, from_zone: String, to_zone: String)
+
+const PlayerRobotScript := preload("res://scripts/robot/player_robot.gd")
+const PickupScript := preload("res://scripts/yard/pickup.gd")
+const LOOT_CONTAINER_PATH := "res://scripts/loot/loot_container.gd"
+const LOCKED_CRATE_PATH := "res://scripts/loot/locked_crate.gd"
+const LOOT_PATH := "res://scripts/loot/loot.gd"
+const END_DELAY := 3.5
+const MAX_CONTAINERS := 220
+
+var map_id: String = ""
+var player: PlayerRobot
+var hud: Hud
+var minimap: Minimap
+var weather: Weather
+var director: EnemyDirector
+var world_info: Dictionary = {}
+var extract_points: Array[ExtractPoint] = []
+var rng := RandomNumberGenerator.new()
+var run_over: bool = false
+var junk_run: bool = false
+var extract_timer: float = 0.0
+var hold_seconds: float = 5.0
+var player_zone: String = "outer"
+var revealed_timer: float = 0.0
+var banner_timer: float = 0.0
+var _roof_timer: float = 0.0
+var _hidden_roof: Node3D = null
+var _gate_scan_seconds: float = 30.0
+
+
+func _ready() -> void:
+	add_to_group("yard")
+	rng.randomize()
+	var requested: Variant = GameState.get("deploy_map")
+	map_id = String(requested) if requested is String and String(requested) != "" else MapDB.default_map()
+	junk_run = GameState.deploying_junk
+	hold_seconds = MapDB.extract_hold_seconds()
+	_gate_scan_seconds = float(MapDB.zone(map_id, "red").get("gate_scan_seconds", 30))
+	var cfg := MapDB.get_map(map_id)
+
+	weather = Weather.new()
+	weather.name = "Weather"
+	add_child(weather)
+	weather.setup(map_id, rng)
+	weather.weather_changed.connect(_on_weather_changed)
+	weather.lightning_strike.connect(_on_lightning)
+
+	var spawn := MapDB.v3(cfg.get("spawn", [0, 72]))
+	var keep_clear: Array = [{"pos": spawn, "radius": 18.0}]
+	for e in MapDB.extracts(map_id):
+		keep_clear.append({"pos": MapDB.v3(e["pos"]), "radius": MapDB.extract_radius() + 8.0})
+	world_info = WorldGen.build(self, map_id, rng, keep_clear)
+
+	_build_extracts()
+	_spawn_player(spawn)
+	_spawn_loot()
+
+	director = EnemyDirector.new()
+	director.name = "EnemyDirector"
+	add_child(director)
+	director.setup(self, map_id, rng)
+	director.wave_spawned.connect(func(_i: int) -> void: _banner("REINFORCEMENTS INBOUND", 3.0))
+	director.rival_arrived.connect(func(r: RivalRobot) -> void: _tag_robot(r))
+	for r in director.robots():
+		_tag_robot(r)
+
+	hud = Hud.new()
+	add_child(hud)
+	hud.bind(player)
+	var map_layer := CanvasLayer.new()
+	map_layer.layer = 2
+	add_child(map_layer)
+	minimap = Minimap.new()
+	map_layer.add_child(minimap)
+	minimap.bind(self)
+
+	_apply_cooling()
+	log_msg("Link established. %s, %s." % [MapDB.zone(map_id, "outer").get("name", "Outer Yard"), cfg.get("name", map_id)])
+	log_msg("Weather: %s. %s" % [weather.display_name, weather.description])
+	log_msg("Red Yard to the north: rival pilots, elite bots, better loot. Press M for the map.")
+	if junk_run:
+		log_msg("Junkyard bot deployed. Nothing to lose but the haul.")
+
+
+# ------------------------------------------------------------------ frame
+func _process(delta: float) -> void:
+	if run_over or player == null:
+		return
+	if banner_timer > 0.0:
+		banner_timer -= delta
+		if banner_timer <= 0.0 and extract_timer <= 0.0:
+			hud.center_text = ""
+	if revealed_timer > 0.0:
+		revealed_timer -= delta
+	_update_zone()
+	_update_extracts(delta)
+	_roof_timer -= delta
+	if _roof_timer <= 0.0:
+		_roof_timer = 0.25
+		_update_roofs()
+	hud.enemies_left = director.alive_enemies() if director else 0
+	hud.objective_text = _objective_text()
+
+
+func zone_of(pos: Vector3) -> String:
+	return MapDB.zone_at(map_id, pos)
+
+
+func _update_zone() -> void:
+	var z := zone_of(player.global_position)
+	if z == player_zone:
+		return
+	var from := player_zone
+	player_zone = z
+	zone_changed.emit(player, from, z)
+	if z == "red":
+		_banner("ENTERING RED YARD\nRival pilots hostile · equipped parts at risk", 3.5)
+		log_msg("Red Yard: extracts must be called in. Death costs your equipped parts (Recall Tag keeps your best one).")
+	elif from == "red":
+		revealed_timer = _gate_scan_seconds
+		_banner("GATE SCAN\nPosition revealed for %ds" % int(_gate_scan_seconds), 3.0)
+		log_msg("Gate scan! The Red Yard knows where you are for %d seconds." % int(_gate_scan_seconds))
+		if director:
+			director.reveal_player(_gate_scan_seconds)
+
+
+func _update_extracts(delta: float) -> void:
+	var on_open := false
+	for p in extract_points:
+		p.tick(delta)
+		if not p.contains(player.global_position):
+			continue
+		if p.state == "idle":
+			p.call_in(player)
+		elif p.is_open():
+			on_open = true
+	if on_open:
+		extract_timer += delta
+		hud.center_text = "EXTRACTING... %.1f" % maxf(0.0, hold_seconds - extract_timer)
+		if extract_timer >= hold_seconds:
+			end_run(true)
+	elif extract_timer > 0.0:
+		extract_timer = 0.0
+		hud.center_text = ""
+
+
+func _update_roofs() -> void:
+	var inside: Node3D = null
+	for b in world_info.get("buildings", []):
+		var roof: Node3D = b.get("roof")
+		if roof == null or not is_instance_valid(roof):
+			continue
+		var c: Vector3 = b["center"]
+		var size: Vector3 = b["size"]
+		var local := (player.global_position - c).rotated(Vector3.UP, -float(b.get("rot", 0.0)))
+		if absf(local.x) < size.x * 0.5 and absf(local.z) < size.z * 0.5:
+			inside = roof
+			break
+	if inside == _hidden_roof:
+		return
+	if _hidden_roof and is_instance_valid(_hidden_roof):
+		_hidden_roof.visible = true
+	_hidden_roof = inside
+	if inside:
+		inside.visible = false
+
+
+func _objective_text() -> String:
+	var lines: Array[String] = []
+	var zname := String(MapDB.zone(map_id, player_zone).get("name", player_zone))
+	var zline := "%s · %s %02d:%02d" % [zname.to_upper(), weather.display_name, int(weather.hour), int(fmod(weather.hour, 1.0) * 60.0)]
+	lines.append(zline)
+	if revealed_timer > 0.0:
+		lines.append("REVEALED BY GATE SCAN: %ds" % ceili(revealed_timer))
+	if director:
+		lines.append("Alert %d%% · Rogue bots %d · Rivals %d" % [int(director.alert_percent()), director.alive_enemies(), director.alive_rivals()])
+	var best: ExtractPoint = null
+	var best_d := INF
+	for p in extract_points:
+		if p.zone != player_zone:
+			continue
+		var d := p.global_position.distance_to(player.global_position)
+		if d < best_d:
+			best_d = d
+			best = p
+	if best:
+		lines.append("Nearest exit: %s (%dm)" % [best.status_text(), int(best_d)])
+	return "\n".join(lines)
+
+
+func _banner(text: String, seconds: float) -> void:
+	if hud == null or extract_timer > 0.0:
+		return
+	hud.center_text = text
+	banner_timer = seconds
+
+
+# ------------------------------------------------------------ run outcome
+func end_run(extracted: bool) -> void:
+	if run_over:
+		return
+	run_over = true
+	player.controls_enabled = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	var parts := player.cargo_parts.duplicate()
+	var scrap := player.cargo_scrap
+	var zone := zone_of(player.global_position)
+	var zname := String(MapDB.zone(map_id, zone).get("name", zone))
+	var lost: Array = []
+	if not extracted and not junk_run:
+		lost = MapDB.equipped_losses(MapDB.death_rules(map_id, zone), player.loadout)
+	if extracted:
+		hud.center_text = "EXTRACTED\n%d parts and %d Scrap banked" % [parts.size(), scrap]
+	else:
+		var extra := ""
+		if not lost.is_empty():
+			extra = "\n%s: %d equipped part%s lost" % [zname, lost.size(), "" if lost.size() == 1 else "s"]
+		hud.center_text = "LINK SEVERED\nHaul lost: %d parts, %d Scrap%s" % [parts.size(), scrap, extra]
+		hud.force_static = 0.85
+	GameState.finish_run(extracted, parts, scrap, junk_run, lost, zname)
+	get_tree().create_timer(END_DELAY).timeout.connect(func() -> void:
+		GameState.request_scene("garage"))
+
+
+func _on_player_died(_r: Robot) -> void:
+	end_run(false)
+
+
+# ---------------------------------------------------- called by robots
+func log_msg(text: String) -> void:
+	if hud:
+		hud.log_msg(text)
+
+
+func spawn_part_pickup(id: String, pos: Vector3) -> void:
+	var p: Node3D = PickupScript.new()
+	p.setup(id)
+	add_child(p)
+	p.global_position = Vector3(pos.x, pos.y + 0.6, pos.z)
+
+
+func add_alert(amount: float, reason: String = "") -> void:
+	if director:
+		director.add_alert(amount, reason)
+
+
+# ---------------------------------------------------------------- building
+func _build_extracts() -> void:
+	for cfg in MapDB.extracts(map_id):
+		var p := ExtractPoint.new()
+		p.setup(cfg, MapDB.extract_radius())
+		add_child(p)
+		extract_points.append(p)
+		p.called.connect(_on_extract_called)
+		p.opened.connect(func(pt: ExtractPoint) -> void:
+			if pt.zone == player_zone:
+				log_msg("%s is OPEN for %ds." % [pt.display_name, int(pt.open_seconds)]))
+
+
+func _on_extract_called(point: ExtractPoint, caller: Robot) -> void:
+	if caller == player:
+		log_msg("Extraction called at %s. Opens in %ds. Every pilot in the Red Yard saw the flare." % [point.display_name, int(point.call_seconds)])
+		_banner("EXTRACTION CALLED\nHold out %ds" % int(point.call_seconds), 3.0)
+
+
+func _spawn_player(spawn: Vector3) -> void:
+	player = PlayerRobotScript.new()
+	player.name = "Player"
+	player.setup(GameState.active_loadout(), "player", junk_run)
+	player.position = spawn + Vector3(0, 0.3, 0)
+	player.rotation.y = 0.0
+	add_child(player)
+	player.add_to_group("robots")
+	player.died.connect(_on_player_died)
+
+
+func _tag_robot(r: Node) -> void:
+	if r and is_instance_valid(r):
+		r.add_to_group("robots")
+
+
+## Searchable containers and locked crates come from the Loot module when it
+## is present (scripts/loot/). Without it the map still plays, just without
+## containers.
+func _spawn_loot() -> void:
+	if not ResourceLoader.exists(LOOT_CONTAINER_PATH):
+		return
+	if ResourceLoader.exists(LOOT_PATH):
+		var loot: Script = load(LOOT_PATH)
+		loot.set("current_map", map_id)
+	var lc: Script = load(LOOT_CONTAINER_PATH)
+	var spots: Array = (world_info.get("container_spots", []) as Array).duplicate()
+	# Keep every outdoor spot, thin indoor ones evenly to stay under budget.
+	var placed := 0
+	for s in spots:
+		if placed >= MAX_CONTAINERS:
+			break
+		if bool(s.get("indoor", false)) and rng.randf() > 0.7:
+			continue
+		var node: Node3D = lc.call("create", String(s["kind"]), map_id, String(s["zone"]), rng.randi())
+		if node == null:
+			continue
+		add_child(node)
+		node.global_position = s["pos"]
+		node.rotation.y = rng.randf_range(0, TAU)
+		if node.has_signal("searched"):
+			node.connect("searched", func(_c: Node) -> void: add_alert(float((MapDB.get_map(map_id).get("alert", {}) as Dictionary).get("search", 2)), "search"))
+		placed += 1
+	if ResourceLoader.exists(LOCKED_CRATE_PATH):
+		var crate_script: Script = load(LOCKED_CRATE_PATH)
+		for c in world_info.get("crate_spots", []):
+			var tier := 2 if String(c.get("zone", "")) == "red" and rng.randf() < 0.35 else 1
+			var crate: Node3D = crate_script.call("create", tier)
+			if crate:
+				add_child(crate)
+				crate.global_position = c["pos"]
+
+
+# ----------------------------------------------------------------- weather
+func _on_weather_changed(_id: String, display_name: String, description: String) -> void:
+	_apply_cooling()
+	log_msg("Weather: %s. %s" % [display_name, description])
+
+
+func _apply_cooling() -> void:
+	if weather == null:
+		return
+	for r in get_tree().get_nodes_in_group("robots"):
+		var robot := r as Robot
+		if robot == null or robot.stats.is_empty():
+			continue
+		if not robot.has_meta("base_cooling"):
+			robot.set_meta("base_cooling", float(robot.stats.get("cooling", 10.0)))
+		robot.stats["cooling"] = float(robot.get_meta("base_cooling")) * weather.cooling_mult
+
+
+func _on_lightning(pos: Vector3) -> void:
+	var wcfg: Dictionary = MapDB.get_map(map_id).get("weather", {})
+	var radius := float(wcfg.get("lightning_radius_hit", 5))
+	var dmg := float(wcfg.get("lightning_damage", 45))
+	for r in get_tree().get_nodes_in_group("robots"):
+		var robot := r as Robot
+		if robot == null or robot.dead:
+			continue
+		var d := Vector2(robot.global_position.x - pos.x, robot.global_position.z - pos.z).length()
+		if d < radius:
+			robot.take_hit("chassis", dmg * (1.0 - d / radius * 0.5), "energy", null)
+			if robot == player:
+				log_msg("Lightning strike! Chassis fried.")

@@ -332,10 +332,15 @@ func _run() -> void:
 
 	# 11. Player extract call: red bots converge, hunters ambush
 	var pt2 := ExtractPoint.new()
-	pt2.setup({"id": "smoke_stack", "name": "Smoke Stack", "pos": [76, -80], "zone": "red", "mode": "call_in", "call_seconds": 30.0, "open_seconds": 10.0}, MapDB.extract_radius())
+	var near_red := Vector3(76, 0, -150)
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if not (e as Robot).dead and String((e as Node).get_meta("zone", "")) == "red":
+			near_red = (e as Node3D).global_position + Vector3(20, 0, 0)
+			break
+	pt2.setup({"id": "smoke_stack", "name": "Smoke Stack", "pos": [near_red.x, near_red.z], "zone": "red", "mode": "call_in", "call_seconds": 30.0, "open_seconds": 10.0}, MapDB.extract_radius())
 	w.add_child(pt2)
 	d._connect_extracts()
-	var amb := d.spawn_rival(0, Vector3(20, 0, -60))
+	var amb := d.spawn_rival(0, near_red + Vector3(30, 0, 10))
 	amb.set_physics_process(false)
 	var alert_before := d.alert
 	pt2.call_in(w.player)

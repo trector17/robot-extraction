@@ -149,7 +149,9 @@ func loadout_fits_inventory(lo: Dictionary) -> bool:
 ## Called by the yard when a run ends.
 ## extracted: haul goes to the stash. Otherwise the haul is lost
 ## ("link severed"); equipped parts come home damaged (Outer Yard rule).
-func finish_run(extracted: bool, cargo_parts: Array, cargo_scrap: int, junk: bool) -> void:
+## lost_equipped: [{slot, id}] equipped parts that leave the stash (Red Yard
+## death rule, decided by the deployment from data/maps.json).
+func finish_run(extracted: bool, cargo_parts: Array, cargo_scrap: int, junk: bool, lost_equipped: Array = [], zone_name: String = "") -> void:
 	runs += 1
 	var names: Array[String] = []
 	for id in cargo_parts:
@@ -165,8 +167,18 @@ func finish_run(extracted: bool, cargo_parts: Array, cargo_scrap: int, junk: boo
 		last_report = "LINK SEVERED. Lost the haul: %s and %d Scrap." % [haul, cargo_scrap]
 		if junk:
 			last_report += " The junkyard bot cost nothing."
+		elif lost_equipped.is_empty():
+			last_report += " Your equipped parts were recovered (%s rule)." % (zone_name if zone_name != "" else "Outer Yard")
 		else:
-			last_report += " Your equipped parts were recovered (Outer Yard rule)."
+			var lost_names: Array[String] = []
+			for e in lost_equipped:
+				var lid := String(e.get("id", ""))
+				lost_names.append(PartDB.part_name(lid))
+				inventory[lid] = maxi(0, owned(lid) - 1)
+				var lslot := String(e.get("slot", ""))
+				if loadout.get(lslot, "") == lid and owned(lid) < count_in_loadout(loadout, lid):
+					loadout[lslot] = ""
+			last_report += " %s rule: equipped parts lost: %s. Recall Tags saved the rest." % [zone_name if zone_name != "" else "Red Yard", ", ".join(lost_names)]
 	if junk:
 		last_report = "[Junkyard bot] " + last_report
 	save_game()

@@ -5,8 +5,11 @@
     "rustfield": {
       "name": "Rustfield",
       "order": 1,
-      "half_size": 90,
-      "spawn": [0, 72],
+      "half_size": 240,
+      "spawn": [
+        0,
+        215
+      ],
       "unlock_rank": 0,
       "entry_fee": 0,
       "recommended_rating": 5,
@@ -16,40 +19,449 @@
           "name": "Outer Yard",
           "pvp": false,
           "loot_tier_cap": 2,
-          "death": {"lose_cargo": true, "lose_equipped": false},
-          "obstacles": 34,
+          "death": {
+            "lose_cargo": true,
+            "lose_equipped": false
+          },
+          "obstacles": 170,
           "roster": [
-            {"type": "scav", "count": 3},
-            {"type": "patrol", "count": 2},
-            {"type": "brute", "count": 2},
-            {"type": "sentinel", "count": 1, "near_extract": true}
-          ]
+            {
+              "type": "scav",
+              "count": 14,
+              "squad_size": 2
+            },
+            {
+              "type": "patrol",
+              "count": 8,
+              "squad_size": 2
+            },
+            {
+              "type": "brute",
+              "count": 6
+            },
+            {
+              "type": "sentinel",
+              "count": 3,
+              "near_extract": true
+            }
+          ],
+          "buildings": 30,
+          "containers_outdoor": 60
         },
         "red": {
           "name": "Red Yard",
           "pvp": true,
           "loot_tier_cap": 3,
-          "death": {"lose_cargo": true, "lose_equipped": true, "recall_tags": 1},
-          "obstacles": 14,
-          "bounds": {"x": [-90, 90], "z": [-90, -36]},
-          "gates": [[-45, -36], [45, -36]],
-          "gate_width": 9,
+          "death": {
+            "lose_cargo": true,
+            "lose_equipped": true,
+            "recall_tags": 1
+          },
+          "obstacles": 90,
+          "bounds": {
+            "x": [
+              -240,
+              240
+            ],
+            "z": [
+              -240,
+              -90
+            ]
+          },
+          "gates": [
+            [
+              -150,
+              -90
+            ],
+            [
+              0,
+              -90
+            ],
+            [
+              150,
+              -90
+            ]
+          ],
+          "gate_width": 12,
           "gate_scan_seconds": 30,
-          "crate_spawns": [[0, -74], [-60, -50], [60, -52]],
+          "crate_spawns": [
+            [
+              0,
+              -212
+            ],
+            [
+              -160,
+              -122
+            ],
+            [
+              160,
+              -126
+            ],
+            [
+              70,
+              -150
+            ]
+          ],
           "roster": [
-            {"type": "patrol", "name": "Elite Patrol", "count": 3, "squad": [-55, -60], "health_mult": 1.1, "damage_mult": 0.75, "aim_error": 2.0, "detect": 42},
-            {"type": "brute", "name": "Elite Brute", "count": 2, "squad": [50, -62], "health_mult": 1.1, "damage_mult": 0.75, "aim_error": 0.0, "detect": 34},
-            {"type": "scav", "name": "Elite Scav", "count": 1, "squad": [50, -62], "health_mult": 1.0, "damage_mult": 0.7, "aim_error": 2.5, "detect": 40},
-            {"type": "sentinel", "name": "Vault Warden", "count": 1, "squad": [0, -70], "boss": true, "health_mult": 2.2, "damage_mult": 0.8, "aim_error": 1.5, "detect": 45}
-          ]
+            {
+              "type": "patrol",
+              "name": "Elite Patrol",
+              "count": 9,
+              "squad_size": 3,
+              "health_mult": 1.1,
+              "damage_mult": 0.75,
+              "aim_error": 2.0,
+              "detect": 42
+            },
+            {
+              "type": "brute",
+              "name": "Elite Brute",
+              "count": 6,
+              "squad_size": 2,
+              "health_mult": 1.1,
+              "damage_mult": 0.75,
+              "aim_error": 0.0,
+              "detect": 34
+            },
+            {
+              "type": "scav",
+              "name": "Elite Scav",
+              "count": 6,
+              "squad_size": 3,
+              "health_mult": 1.0,
+              "damage_mult": 0.7,
+              "aim_error": 2.5,
+              "detect": 40
+            },
+            {
+              "type": "sentinel",
+              "name": "Vault Warden",
+              "count": 1,
+              "at": [
+                0,
+                -200
+              ],
+              "boss": true,
+              "health_mult": 2.5,
+              "damage_mult": 0.8,
+              "aim_error": 1.5,
+              "detect": 50
+            }
+          ],
+          "buildings": 14,
+          "containers_outdoor": 34,
+          "rivals": {
+            "arrive_seconds": [
+              30,
+              120,
+              240
+            ],
+            "then_every": 150,
+            "max_alive": 4,
+            "extract_after": [
+              200,
+              320
+            ],
+            "profiles": [
+              {
+                "name": "Kestrel",
+                "personality": "hunter",
+                "health_mult": 1.0,
+                "damage_mult": 0.6,
+                "aim_error": 2.5,
+                "detect": 50,
+                "loadout": {
+                  "chassis": "brawler_hull",
+                  "legs": "walker_legs",
+                  "weapon_l": "scrap_rifle",
+                  "weapon_r": "ion_laser",
+                  "core": "reactor_core"
+                }
+              },
+              {
+                "name": "Magpie",
+                "personality": "looter",
+                "health_mult": 1.0,
+                "damage_mult": 0.55,
+                "aim_error": 3.5,
+                "detect": 44,
+                "loadout": {
+                  "chassis": "light_frame",
+                  "legs": "scout_wheels",
+                  "weapon_l": "scrap_rifle",
+                  "weapon_r": "buzz_saw",
+                  "core": "battery_core"
+                }
+              },
+              {
+                "name": "Tinbox",
+                "personality": "scavenger",
+                "health_mult": 1.0,
+                "damage_mult": 0.6,
+                "aim_error": 4.0,
+                "detect": 40,
+                "loadout": "junkyard"
+              },
+              {
+                "name": "Anvil",
+                "personality": "hunter",
+                "health_mult": 0.9,
+                "damage_mult": 0.55,
+                "aim_error": 2.0,
+                "detect": 52,
+                "loadout": {
+                  "chassis": "siege_body",
+                  "legs": "heavy_treads",
+                  "weapon_l": "slug_cannon",
+                  "weapon_r": "power_fist",
+                  "core": "overclock_core"
+                }
+              },
+              {
+                "name": "Wisp",
+                "personality": "looter",
+                "health_mult": 1.0,
+                "damage_mult": 0.6,
+                "aim_error": 3.0,
+                "detect": 46,
+                "loadout": {
+                  "chassis": "light_frame",
+                  "legs": "walker_legs",
+                  "weapon_l": "ion_laser",
+                  "weapon_r": "buzz_saw",
+                  "core": "reactor_core"
+                }
+              }
+            ]
+          }
         }
       },
       "extracts": [
-        {"id": "west_gate", "name": "West Beacon", "pos": [-74, -16], "zone": "outer", "mode": "fixed"},
-        {"id": "east_lot", "name": "East Beacon", "pos": [74, -10], "zone": "outer", "mode": "fixed"},
-        {"id": "vault_lift", "name": "Vault Lift", "pos": [-24, -82], "zone": "red", "mode": "call_in", "call_seconds": 60, "open_seconds": 30},
-        {"id": "smoke_stack", "name": "Smoke Stack", "pos": [76, -80], "zone": "red", "mode": "call_in", "call_seconds": 60, "open_seconds": 30}
-      ]
+        {
+          "id": "town_beacon",
+          "name": "Rust Town Beacon",
+          "pos": [
+            -215,
+            175
+          ],
+          "zone": "outer",
+          "mode": "fixed"
+        },
+        {
+          "id": "port_beacon",
+          "name": "Port Beacon",
+          "pos": [
+            220,
+            60
+          ],
+          "zone": "outer",
+          "mode": "fixed"
+        },
+        {
+          "id": "foundry_beacon",
+          "name": "Foundry Beacon",
+          "pos": [
+            -222,
+            -62
+          ],
+          "zone": "outer",
+          "mode": "fixed"
+        },
+        {
+          "id": "vault_lift",
+          "name": "Vault Lift",
+          "pos": [
+            -45,
+            -228
+          ],
+          "zone": "red",
+          "mode": "call_in",
+          "call_seconds": 60,
+          "open_seconds": 30
+        },
+        {
+          "id": "smoke_stack",
+          "name": "Smoke Stack",
+          "pos": [
+            222,
+            -222
+          ],
+          "zone": "red",
+          "mode": "call_in",
+          "call_seconds": 60,
+          "open_seconds": 30
+        },
+        {
+          "id": "redline_roof",
+          "name": "Redline Roof",
+          "pos": [
+            -225,
+            -112
+          ],
+          "zone": "red",
+          "mode": "call_in",
+          "call_seconds": 60,
+          "open_seconds": 30
+        }
+      ],
+      "districts": [
+        {
+          "name": "Rust Town",
+          "style": "town",
+          "center": [
+            -140,
+            115
+          ],
+          "size": [
+            150,
+            140
+          ]
+        },
+        {
+          "name": "Container Port",
+          "style": "containers",
+          "center": [
+            145,
+            120
+          ],
+          "size": [
+            140,
+            140
+          ]
+        },
+        {
+          "name": "Scrap Hills",
+          "style": "scrapheap",
+          "center": [
+            10,
+            10
+          ],
+          "size": [
+            150,
+            100
+          ]
+        },
+        {
+          "name": "Old Foundry",
+          "style": "factory",
+          "center": [
+            -150,
+            -30
+          ],
+          "size": [
+            130,
+            90
+          ]
+        },
+        {
+          "name": "Pike Street",
+          "style": "town",
+          "center": [
+            155,
+            -25
+          ],
+          "size": [
+            120,
+            90
+          ]
+        },
+        {
+          "name": "Vault Works",
+          "style": "factory",
+          "center": [
+            0,
+            -168
+          ],
+          "size": [
+            150,
+            120
+          ]
+        },
+        {
+          "name": "Redline Row",
+          "style": "town",
+          "center": [
+            -165,
+            -165
+          ],
+          "size": [
+            130,
+            130
+          ]
+        },
+        {
+          "name": "Crusher Heap",
+          "style": "scrapheap",
+          "center": [
+            166,
+            -166
+          ],
+          "size": [
+            126,
+            126
+          ]
+        }
+      ],
+      "alert": {
+        "max": 100,
+        "decay_per_second": 0.6,
+        "decay_delay": 6,
+        "gunshot": 0.5,
+        "kill": 6,
+        "boss_kill": 20,
+        "rival_kill": 10,
+        "extract_call": 15,
+        "search": 2,
+        "strip": 3,
+        "rearm_drop": 20,
+        "wave_distance": [
+          50,
+          80
+        ],
+        "waves": [
+          {
+            "threshold": 40,
+            "count": 3,
+            "types": [
+              "scav",
+              "patrol"
+            ]
+          },
+          {
+            "threshold": 70,
+            "count": 4,
+            "types": [
+              "patrol",
+              "brute"
+            ]
+          },
+          {
+            "threshold": 95,
+            "count": 5,
+            "types": [
+              "patrol",
+              "brute",
+              "sentinel"
+            ]
+          }
+        ]
+      },
+      "weather": {
+        "day_length_seconds": 1200,
+        "start_hour": 17.5,
+        "cycle_seconds": [
+          90,
+          180
+        ],
+        "lightning_interval": [
+          8,
+          20
+        ],
+        "lightning_radius": 60,
+        "lightning_damage": 45,
+        "lightning_radius_hit": 5,
+        "start_pattern": "clear"
+      }
     }
   },
   "extract_hold_seconds": 5,

@@ -1,0 +1,190 @@
+extends Node
+## Deployment test: builds the full Rustfield run (DeployWorld) and checks
+## the zone rules: world + modules load, zones, gate scan, call-in extracts,
+## fixed extracts, Red Yard death rule with Recall Tags, lightning, roofs.
+## Run headless:  godot --headless --path . res://tests/deploy_test.tscn
+
+const DeployWorldScript := preload("res://scripts/deploy/deploy_world.gd")
+
+var failures: int = 0
+var checks: int = 0
+
+
+func check(cond: bool, what: String) -> void:
+	checks += 1
+	if cond:
+		print("  PASS  ", what)
+	else:
+		failures += 1
+		printerr("  FAIL  ", what)
+
+
+func _ready() -> void:
+	_run.call_deferred()
+
+
+func _frames(n: int) -> void:
+	for i in n:
+		await get_tree().physics_frame
+
+
+func _secs(s: float) -> void:
+	await get_tree().create_timer(s).timeout
+
+
+func _new_world() -> DeployWorld:
+	var w: DeployWorld = DeployWorldScript.new()
+	add_child(w)
+	await _frames(10)
+	return w
+
+
+## Stop all AI so the test player isn't killed while teleporting around.
+func _freeze(w: DeployWorld) -> void:
+	w.director.process_mode = Node.PROCESS_MODE_DISABLED
+	for r in get_tree().get_nodes_in_group("robots"):
+		if r != w.player:
+			(r as Node).process_mode = Node.PROCESS_MODE_DISABLED
+
+
+func _teleport(w: DeployWorld, pos: Vector3) -> void:
+	w.player.global_position = pos + Vector3(0, 0.4, 0)
+	w.player.velocity = Vector3.ZERO
+	await _frames(3)
+	await get_tree().process_frame
+
+
+func _run() -> void:
+	print("== Deployment test ==")
+	GameState.save_path = "user://deploy_test_save.json"
+	GameState.new_game()
+	GameState.deploying_junk = false
+
+	# 1. The run builds with every module
+	var t0 := Time.get_ticks_msec()
+	var w := await _new_world()
+	print("  info  world built in %d ms" % (Time.get_ticks_msec() - t0))
+	check(w.player != null, "player spawned")
+	check(w.weather != null and w.weather.current != "", "weather running (%s)" % w.weather.current)
+	check((w.world_info.get("buildings", []) as Array).size() >= 30, "map has %d buildings" % (w.world_info.get("buildings", []) as Array).size())
+	check(w.extract_points.size() == MapDB.extracts(w.map_id).size(), "%d extract points" % w.extract_points.size())
+	var roster_total := 0
+	for z in ["outer", "red"]:
+		for e in MapDB.zone(w.map_id, z).get("roster", []):
+			roster_total += int(e.get("count", 1))
+	check(w.director.alive_enemies() == roster_total, "director spawned the full roster (%d / %d)" % [w.director.alive_enemies(), roster_total])
+	check(w.minimap != null and w.minimap.world == w, "minimap bound to the run")
+	check(w.player_zone == "outer" and w.zone_of(w.player.global_position) == "outer", "player starts in the Outer Yard")
+
+	# Performance sample with the AI running (informational + loose bound).
+	var frames := 0
+	var ts := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - ts < 2000:
+		await get_tree().process_frame
+		frames += 1
+	var fps := frames / 2.0
+	print("  info  headless fps with AI running: %.0f" % fps)
+	check(fps > 20.0, "run keeps up (%.0f fps headless)" % fps)
+	_freeze(w)
+
+	# 2. Zones and the gate scan
+	var red_cfg := MapDB.zone(w.map_id, "red")
+	var gate: Array = (red_cfg["gates"] as Array)[1]
+	var gz := float(gate[1])
+	await _teleport(w, Vector3(float(gate[0]), 0, gz - 8))
+	check(w.player_zone == "red", "walking through a gate enters the Red Yard")
+	await _teleport(w, Vector3(float(gate[0]), 0, gz + 8))
+	check(w.player_zone == "outer", "walking back out returns to the Outer Yard")
+	check(w.revealed_timer > 0.0, "leaving the Red Yard triggers a gate scan (%.0fs)" % w.revealed_timer)
+
+	# 3. Fixed extracts are open; call-in extracts must be called
+	var fixed: ExtractPoint = null
+	var call_in: ExtractPoint = null
+	for p in w.extract_points:
+		if p.mode == "fixed" and fixed == null:
+			fixed = p
+		if p.mode == "call_in" and call_in == null:
+			call_in = p
+	check(fixed != null and fixed.is_open(), "Outer Yard beacon is always open")
+	check(call_in != null and call_in.state == "idle" and call_in.zone == "red", "Red Yard lift starts closed")
+	w.player.cargo_parts.append("ion_laser")
+	w.player.cargo_scrap = 30
+	var lasers_before := GameState.owned("ion_laser")
+	await _teleport(w, call_in.global_position)
+	check(call_in.state == "calling" and call_in.caller == w.player, "standing on the lift calls it in")
+	await _secs(1.0)
+	check(not w.run_over, "cannot extract while the lift is still being called")
+	call_in.timer = 0.05   # skip the 60 s wait
+	await _secs(0.3)
+	check(call_in.is_open(), "lift opens after the call timer")
+	await _secs(MapDB.extract_hold_seconds() + 0.6)
+	check(w.run_over, "holding on the open lift extracts")
+	check(GameState.owned("ion_laser") == lasers_before + 1, "haul banked from the Red Yard")
+	w.queue_free()
+	await _frames(5)
+
+	# 4. Outer Yard death keeps equipped parts
+	var stash := GameState.inventory.duplicate()
+	w = await _new_world()
+	_freeze(w)
+	w.player.take_hit("core", 9999.0, "kinetic", null)
+	await _frames(3)
+	check(w.run_over and GameState.inventory == stash, "Outer Yard death keeps equipped parts")
+	w.queue_free()
+	await _frames(5)
+
+	# 5. Red Yard death loses equipped parts except the Recall Tag
+	GameState.loadout = PartDB.starter_loadout.duplicate()
+	stash = GameState.inventory.duplicate()
+	w = await _new_world()
+	_freeze(w)
+	await _teleport(w, Vector3(float(gate[0]), 0, gz - 20))
+	check(w.player_zone == "red", "player is in the Red Yard")
+	w.player.take_hit("core", 9999.0, "kinetic", null)
+	await _frames(3)
+	var lost := 0
+	for id in stash:
+		lost += int(stash[id]) - GameState.owned(String(id))
+	var tags := int(MapDB.death_rules(w.map_id, "red").get("recall_tags", 0))
+	check(lost == 5 - tags, "Red Yard death lost %d of 5 equipped parts (%d Recall Tag)" % [lost, tags])
+	var empty_slots := 0
+	for slot in GameState.loadout:
+		if String(GameState.loadout[slot]) == "":
+			empty_slots += 1
+	check(empty_slots >= 1, "lost parts were removed from the loadout")
+	check(GameState.last_report.find("Red Yard") >= 0, "garage report names the Red Yard rule")
+	w.queue_free()
+	await _frames(5)
+
+	# 6. Junkyard bot never loses equipped parts, even in the Red Yard
+	GameState.new_game()
+	stash = GameState.inventory.duplicate()
+	GameState.deploying_junk = true
+	w = await _new_world()
+	_freeze(w)
+	await _teleport(w, Vector3(float(gate[0]), 0, gz - 20))
+	w.player.take_hit("core", 9999.0, "kinetic", null)
+	await _frames(3)
+	check(GameState.inventory == stash, "junkyard bot death in the Red Yard costs nothing")
+	w.queue_free()
+	await _frames(5)
+	GameState.deploying_junk = false
+
+	# 7. Lightning, roofs
+	w = await _new_world()
+	_freeze(w)
+	var hp_before := float(w.player.parts["chassis"]["hp"])
+	w._on_lightning(w.player.global_position)
+	check(float(w.player.parts["chassis"]["hp"]) < hp_before, "lightning strike damages a robot under it")
+	var b: Dictionary = (w.world_info["buildings"] as Array)[0]
+	await _teleport(w, b["center"])
+	w._roof_timer = 0.0
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(not (b["roof"] as Node3D).visible, "roof hides while the player is inside a building")
+	w.queue_free()
+	await _frames(5)
+
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(GameState.save_path))
+	print("== %d checks, %d failed ==" % [checks, failures])
+	get_tree().quit(1 if failures > 0 else 0)

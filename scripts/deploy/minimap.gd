@@ -14,7 +14,7 @@ extends Control
 ## nodes are skipped quietly.
 
 const CORNER_SIZE := 220.0
-const CORNER_TOP := 120.0
+const CORNER_TOP := 150.0
 const CORNER_RIGHT := 16.0
 const CORNER_RADIUS_M := 90.0          # metres from centre to the square's edge
 const METRES_PER_PIXEL := 1.5          # static texture resolution
@@ -575,8 +575,13 @@ func _draw_full(c: Control) -> void:
 		var rz: Vector2 = to_screen.call(_red_bounds.position)
 		_text(c, rz + Vector2(6, 16), "RED YARD  //  PVP", 13, Color(C_WALL, 0.9))
 
+	# Only district names and the drop zone; props (cranes, stacks) clutter.
+	var district_names: Array = []
+	for dd in MapDB.get_map(map_id).get("districts", []):
+		district_names.append(String(dd.get("name", "")).to_upper())
+	district_names.append("DROP ZONE")
 	for l in _arr("landmarks"):
-		if l is Dictionary and l.get("pos") is Vector3:
+		if l is Dictionary and l.get("pos") is Vector3 and (district_names.size() <= 1 or district_names.has(String(l.get("name", "")).to_upper())):
 			var at: Vector2 = to_screen.call(_xz(l["pos"]))
 			var red := String(l.get("zone", "outer")) == "red"
 			_text(c, at + Vector2(-100, 4), String(l.get("name", "")).to_upper(), 13,

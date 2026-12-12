@@ -34,6 +34,9 @@ func _run() -> void:
 	HubState.set("save_path", "user://content_shots_hub.json")
 	GameState.new_game()
 	GameState.extracts = 5
+	if shot == "quartermaster" or shot == "vendor_row":
+		await _hub_shot(shot, out)
+		return
 	GameState.set_deploy_map(map)
 	GameState.deploying_junk = false
 	var w: DeployWorld = DeployWorldScript.new()
@@ -81,6 +84,38 @@ func _run() -> void:
 		"spawn":
 			pass
 	await _frames(45)
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	img.save_png(out)
+	print("saved ", out, " ", img.get_size())
+	get_tree().quit(0)
+
+
+## Vendor Row with the new Quartermaster stall, or its panel open.
+func _hub_shot(shot: String, out: String) -> void:
+	HubState.new_game()
+	HubState.credits = 4200
+	HubState.profile["created"] = true
+	var hub: Node = load("res://scripts/hub/hub.gd").new()
+	add_child(hub)
+	await _frames(10)
+	var vend: Node3D = hub.modules["vendors"]
+	var zq: float = vend.stall_z(5)
+	var cam := Camera3D.new()
+	cam.fov = 62.0
+	hub.add_child(cam)
+	if shot == "vendor_row":
+		cam.global_position = Vector3(23.5, 2.6, zq - 11.0)
+		cam.look_at(Vector3(31.0, 2.2, zq - 1.5))
+	else:
+		cam.global_position = Vector3(25.0, 2.4, zq + 2.0)
+		cam.look_at(Vector3(34.0, 1.6, zq))
+	cam.current = true
+	hub.pilot.global_position = Vector3(29.6, 0.0, zq - 0.8)
+	hub.pilot.controls_enabled = false
+	if shot == "quartermaster":
+		vend.open_quartermaster()
+	await _frames(40)
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
 	img.save_png(out)

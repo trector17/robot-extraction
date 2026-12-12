@@ -118,7 +118,35 @@ static func generate_pool(seed_value: int) -> Array:
 			"wins": wins,
 			"losses": fights - wins,
 		})
+	pool.append_array(champions())
 	return pool
+
+
+const CHAMPIONS_PATH := "res://data/hub/arena_champions.json"
+
+
+## Named champions (data/hub/arena_champions.json) with fixed builds and
+## high Elo. Skips any whose build fails the budgets.
+static func champions() -> Array:
+	var f := FileAccess.open(CHAMPIONS_PATH, FileAccess.READ)
+	var d: Variant = JSON.parse_string(f.get_as_text()) if f else null
+	var out: Array = []
+	if not d is Dictionary:
+		return out
+	for c in (d as Dictionary).get("champions", []):
+		var lo: Dictionary = {}
+		for slot in (c["loadout"] as Dictionary):
+			lo[String(slot)] = String(c["loadout"][slot])
+		if not build_ok(lo):
+			push_warning("ArenaRivals: champion %s has an illegal build" % c.get("name", "?"))
+			continue
+		out.append({
+			"id": String(c["id"]), "name": String(c["name"]), "team": "CHAMPION · " + String(c.get("team", "")),
+			"look": hash(String(c["name"])) & 0x3fffffff, "loadout": lo, "cls": weight_class(lo),
+			"elo": int(c.get("elo", 1400)), "wins": int(c.get("wins", 0)), "losses": int(c.get("losses", 0)),
+			"champion": true, "title": String(c.get("title", "")),
+		})
+	return out
 
 
 ## Chance that a beats b.

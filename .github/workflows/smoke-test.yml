@@ -26,3 +26,11 @@ jobs:
 
       - name: Run core loop smoke test
         run: ./godot --headless --path . res://tests/smoke_test.tscn
+
+      - name: Run mechanics tests (camera/controls, combat, feedback, AI)
+        run: |
+          for t in camera_controls_test combat_test feedback_test ai_test; do
+            echo "::group::$t"
+            ./godot --headless --path . res://tests/$t.tscn || exit 1
+            echo "::endgroup::"
+          done

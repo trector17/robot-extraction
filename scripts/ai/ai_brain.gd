@@ -676,9 +676,12 @@ func _try_take_cover(prefer_away: bool) -> bool:
 ## At the cover spot, or close to it and already out of the target's sight.
 func _at_cover() -> bool:
 	var d := Vector2(cover_point.x - body.global_position.x, cover_point.z - body.global_position.z).length()
-	if d < AIConfig.num("cover", "arrive_dist", 1.2):
+	if d < 0.5:
 		return true
-	return d < 2.0 and not has_via and not body.has_line_of_sight()
+	# Close enough only counts once the target can no longer see us, so a bot
+	# never settles at the exposed edge of its cover.
+	var limit := 2.0 if not has_via else AIConfig.num("cover", "arrive_dist", 1.2)
+	return d < limit and not body.has_line_of_sight()
 
 
 func _set_cover(res: Dictionary) -> void:
@@ -810,7 +813,8 @@ func _think_retreat(dt: float, _dist: float) -> void:
 	if cover_phase == "move" and los and seen and cover_cd <= 0.0 and not has_via and Cover.visible_from(body, body.target.chest_point(), cover_point):
 		_find_retreat_point()   # spot got exposed on the way
 	if cover_phase == "hide":
-		has_goal = not near
+		# Keep tucking in toward the exact spot while the target can still see us.
+		has_goal = not near or los
 		_maybe_vent()
 		phase_t -= dt
 		if los and seen and cover_cd <= 0.0:

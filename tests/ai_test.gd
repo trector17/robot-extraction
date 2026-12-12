@@ -197,6 +197,12 @@ func _run() -> void:
 	await _frames(6)
 	check(arrived, "retreating bot reached a hiding spot (%.1f m from it)" % r.global_position.distance_to(cp))
 	check(not Cover.visible_from(r, player.chest_point(), cp), "retreat point is out of the player's line of sight (%s)" % cp)
+	# If the spot turns out exposed (e.g. it settled on a shadow edge) the brain
+	# re-seeks cover; give it up to 2 s to end up hidden.
+	for f in 120:
+		if not r.has_line_of_sight():
+			break
+		await get_tree().physics_frame
 	check(not r.has_line_of_sight(), "player has no line of sight to the hiding bot (bot %s, %s/%s)" % [r.global_position, r.state, _brain(r).cover_phase])
 
 	# 6. Sentinel telegraphs (aim laser) before its slug shot.

@@ -42,14 +42,22 @@ Your progress is saved automatically to Godot's user folder (`user://scrapline_s
 
 ## 4. Controls
 
-| Action | Input |
-|---|---|
-| Move | W A S D |
-| Aim / look | Mouse |
-| Fire left arm / right arm | Left mouse / right mouse button |
-| Boost (adds heat) | Shift |
-| Pick up a part (tap) / strip a wreck (hold) | E |
-| Free the mouse cursor | Esc (click the game to recapture) |
+You see through the robot's optics (headset view) by default. Press **V** (or **Y** on a gamepad) for the third-person drone feed.
+
+| Action | Keyboard / mouse | Gamepad |
+|---|---|---|
+| Move | W A S D | Left stick |
+| Aim / look | Mouse | Right stick (light aim friction near enemies) |
+| Fire left / right arm | Left / right mouse | LT / RT |
+| Heavy melee (fist, club, hammer) | Hold fire to charge, release to swing | Same |
+| Boost (hold, adds heat) | Shift | LB or L3 |
+| Boost dash (22 heat, 1.2 s cooldown) | Space | X or RB |
+| Vent heat (no firing, +25% damage taken while venting) | R | B |
+| Switch headset / drone camera | V | Y, Back, or D-pad up |
+| Pick up a part (tap) / strip a wreck (hold) | E | A |
+| Free the mouse cursor | Esc (click the game to recapture) | Start |
+
+Tuning for camera, sensitivity, dash and per-locomotion momentum is in `data/mechanics/controls.json`. Weapon behaviour numbers are in `data/mechanics/weapons.json`, and enemy AI numbers are in `data/mechanics/ai.json`.
 
 ## 5. Test that the loop works
 

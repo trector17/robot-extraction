@@ -1,0 +1,152 @@
+extends Node3D
+## Physical cannon slug: travels with gravity drop, swept-ray collision
+## each physics frame, and on impact deals direct damage to the part it
+## struck plus area splash (with falloff and knockback) to nearby robots.
+## All damage routes through Robot.take_hit with the firing robot as
+## attacker. Spawned by WeaponSystem; parented to the shooter's parent.
+
+const Fx := preload("res://scripts/combat/combat_fx.gd")
+
+var shooter: Robot
+var slot: String = ""
+var velocity: Vector3 = Vector3.ZERO
+var gravity: float = 4.0
+var damage: float = 40.0
+var dmg_type: String = "kinetic"
+var splash_radius: float = 3.5
+var splash_mult: float = 0.55
+var splash_falloff: float = 0.7
+var knockback: float = 7.0
+var splash_knockback: float = 5.0
+var direct_stagger: bool = true
+var life: float = 2.0
+var exclude: Array[RID] = []
+var exploded: bool = false
+## Emitted on impact (point, robots hit) — handy for FX and tests.
+signal impacted(point: Vector3, hit_robots: Array)
+
+
+func setup(p_shooter: Robot, p_slot: String, from: Vector3, vel: Vector3, prof: Dictionary, p_damage: float, p_type: String, max_range: float) -> void:
+	shooter = p_shooter
+	slot = p_slot
+	position = from
+	velocity = vel
+	damage = p_damage
+	dmg_type = p_type
+	gravity = float(prof.get("gravity", 4.0))
+	splash_radius = float(prof.get("splash_radius", 3.5))
+	splash_mult = float(prof.get("splash_mult", 0.55))
+	splash_falloff = float(prof.get("splash_falloff", 0.7))
+	knockback = float(prof.get("knockback", 7.0))
+	splash_knockback = float(prof.get("splash_knockback", 5.0))
+	direct_stagger = bool(prof.get("direct_stagger", true))
+	life = max_range / maxf(1.0, vel.length()) * 1.4
+	exclude = p_shooter.exclude_rids.duplicate()
+	var mi := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.14
+	sm.height = 0.28
+	mi.mesh = sm
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Fx.color_for(dmg_type)
+	m.emission_enabled = true
+	m.emission = Fx.color_for(dmg_type)
+	m.emission_energy_multiplier = 4.0
+	mi.material_override = m
+	add_child(mi)
+
+
+func _physics_process(delta: float) -> void:
+	if exploded:
+		return
+	life -= delta
+	velocity.y -= gravity * delta
+	var from := global_position
+	var to := from + velocity * delta
+	var q := PhysicsRayQueryParameters3D.create(from, to, Robot.RAY_MASK, exclude)
+	q.collide_with_areas = true
+	q.collide_with_bodies = true
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty():
+		_impact(hit["position"], hit["collider"])
+		return
+	Fx.spawn_tracer(get_parent(), from, to, dmg_type, 0.1)
+	global_position = to
+	if life <= 0.0:
+		queue_free()
+
+
+func _impact(point: Vector3, col: Object) -> void:
+	exploded = true
+	global_position = point
+	var att: Robot = shooter if is_instance_valid(shooter) else null
+	var team := att.team if att else ""
+	var hit_robots: Array = []
+	var direct: Robot = null
+	if col is Area3D and col.has_meta("robot"):
+		var t: Robot = col.get_meta("robot")
+		if t != att and not t.dead and t.team != team:
+			direct = t
+			t.take_hit(String(col.get_meta("slot")), damage, dmg_type, att)
+			t.apply_knockback(velocity.normalized() * knockback)
+			if direct_stagger:
+				t.stagger()
+			hit_robots.append(t)
+	# Splash: nearest intact part of every other hostile robot in radius.
+	for n in get_tree().get_nodes_in_group(Robot.GROUP):
+		var r := n as Robot
+		if r == null or r == att or r == direct or r.dead or r.team == team:
+			continue
+		var best_slot := ""
+		var best_d := splash_radius
+		for s in r.parts:
+			if r.parts[s]["destroyed"]:
+				continue
+			var pv: Node3D = r.pivots.get(s)
+			if pv == null:
+				continue
+			var d := pv.global_position.distance_to(point)
+			if d < best_d:
+				best_d = d
+				best_slot = s
+		if best_slot == "":
+			continue
+		var k := 1.0 - splash_falloff * (best_d / splash_radius)
+		r.take_hit(best_slot, damage * splash_mult * k, dmg_type, att)
+		var push := r.global_position - point
+		push.y = 0.0
+		r.apply_knockback(push.normalized() * splash_knockback * k)
+		hit_robots.append(r)
+	_flash(point)
+	impacted.emit(point, hit_robots)
+	queue_free()
+
+
+func _flash(point: Vector3) -> void:
+	var parent := get_parent()
+	if parent == null:
+		return
+	var l := OmniLight3D.new()
+	l.light_color = Color(1.0, 0.6, 0.25)
+	l.light_energy = 6.0
+	l.omni_range = splash_radius * 2.0
+	parent.add_child(l)
+	l.global_position = point + Vector3(0, 0.5, 0)
+	l.get_tree().create_timer(0.12).timeout.connect(l.queue_free)
+	var mi := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = splash_radius * 0.5
+	sm.height = splash_radius
+	mi.mesh = sm
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(1.0, 0.55, 0.2, 0.6)
+	mi.material_override = m
+	parent.add_child(mi)
+	mi.global_position = point
+	var tw := mi.create_tween()
+	tw.tween_property(mi, "scale", Vector3.ONE * 1.6, 0.18)
+	tw.parallel().tween_property(m, "albedo_color:a", 0.0, 0.18)
+	tw.tween_callback(mi.queue_free)

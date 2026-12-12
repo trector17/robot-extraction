@@ -1,8 +1,16 @@
 class_name Robot
 extends CharacterBody3D
 ## Shared robot logic for the player and AI: per-part health
-## (location-based damage), heat and overheat shutdown, hitscan/melee
-## weapons, and turning into a strippable wreck on death.
+## (location-based damage), heat and overheat shutdown, weapons, and
+## turning into a strippable wreck on death.
+##
+## Combat depth lives in scripts/combat/ and is delegated to from here:
+##   WeaponSystem (weapons)  per-weapon behaviours (hitscan bloom, beam,
+##                           projectile+splash, flame cone, saw grind,
+##                           charged swings, blade combos)
+##   CombatStatus (status)   knockback, stagger with diminishing returns,
+##                           venting, burning, location-damage modifiers
+## Tunables: data/mechanics/weapons.json.
 ##
 ## Physics layers: 1 = world, 2 = robot bodies, 3 (bit value 4) = part hitboxes.
 ## Weapon rays test world + hitboxes, so they hit individual parts.
@@ -29,6 +37,11 @@ const DAMAGE_MULT := {
 	"cutting": {"weapon_l": 1.5, "weapon_r": 1.5, "legs": 1.5},
 }
 const TracerScript := preload("res://scripts/yard/tracer.gd")
+const WeaponSystem := preload("res://scripts/combat/weapon_system.gd")
+const CombatStatus := preload("res://scripts/combat/combat_status.gd")
+const CombatFx := preload("res://scripts/combat/combat_fx.gd")
+## Every Robot joins this group (used for splash and flame cone queries).
+const GROUP := "combat_robots"
 
 var team: String = "enemy"
 var display_name: String = "Bot"
@@ -48,11 +61,23 @@ var shutdown_timer: float = 0.0
 var cooldowns: Dictionary = {"weapon_l": 0.0, "weapon_r": 0.0}
 var dead: bool = false
 var visual_root: Node3D
+## Combat state (see scripts/combat/). stagger_timer > 0 blocks can_act().
+var stagger_timer: float = 0.0
+## Decaying shove applied by CombatStatus via move_and_collide in robot_tick.
+var knock_velocity: Vector3 = Vector3.ZERO
+var weapons: WeaponSystem
+var status: CombatStatus
 
 # Wreck contents (filled on death)
 var salvage: Array = []        # [{slot, id}]
 var salvage_scrap: int = 0
 var _scrap_from_destroyed: int = 0
+
+
+func _init() -> void:
+	weapons = WeaponSystem.new(self)
+	status = CombatStatus.new(self)
+	add_to_group(GROUP)
 
 
 ## Call before add_child(). Builds visuals, body collider and hitboxes.
@@ -110,7 +135,7 @@ func setup(p_loadout: Dictionary, p_team: String, p_junk: bool = false) -> void:
 func robot_tick(delta: float) -> void:
 	for slot in cooldowns:
 		cooldowns[slot] = maxf(0.0, float(cooldowns[slot]) - delta)
-	var cooling := float(stats.get("cooling", 10.0))
+	var cooling := float(stats.get("cooling", 10.0)) * status.cooling_mult()
 	if shutdown_timer > 0.0:
 		shutdown_timer -= delta
 		heat = maxf(0.0, heat - cooling * 1.5 * delta)
@@ -118,6 +143,8 @@ func robot_tick(delta: float) -> void:
 			heat = minf(heat, 40.0)
 	else:
 		heat = maxf(0.0, heat - cooling * delta)
+	status.tick(delta)
+	weapons.tick(delta)
 	if not is_on_floor():
 		velocity.y -= GRAVITY * delta
 	else:
@@ -125,13 +152,15 @@ func robot_tick(delta: float) -> void:
 
 
 func can_act() -> bool:
-	return not dead and shutdown_timer <= 0.0
+	return not dead and shutdown_timer <= 0.0 and stagger_timer <= 0.0
 
 
 func move_speed() -> float:
 	var s := float(stats.get("speed", 5.0))
 	if parts.has("legs") and parts["legs"]["destroyed"]:
 		s *= LEGS_DESTROYED_SPEED
+	else:
+		s *= status.legs_speed_mult()  # progressive below 50% hp
 	return s
 
 
@@ -150,7 +179,7 @@ func has_weapon(slot: String) -> bool:
 
 
 func weapon_ready(slot: String) -> bool:
-	return can_act() and has_weapon(slot) and float(cooldowns[slot]) <= 0.0
+	return can_act() and not is_venting() and has_weapon(slot) and float(cooldowns.get(slot, 0.0)) <= 0.0
 
 
 func weapon_data(slot: String) -> Dictionary:
@@ -162,68 +191,63 @@ func chest_point() -> Vector3:
 
 
 # ------------------------------------------------------------------ weapons
-## Fires the weapon in `slot` toward `aim_point`. Ranged weapons hitscan
-## from the muzzle; melee weapons check a short ray from the chest.
+## Called every frame while fire is held. Behaviour depends on the weapon
+## (see WeaponSystem): guns fire on cooldown with bloom, beams/flamers/saws
+## tick at 10 Hz while held, charge weapons build charge (fire on release;
+## non-player robots auto-release at a random 0.4..1.0 charge).
 func fire_weapon(slot: String, aim_point: Vector3, extra_spread_deg: float = 0.0) -> void:
-	if not weapon_ready(slot):
-		return
-	var w := weapon_data(slot)
-	cooldowns[slot] = 1.0 / maxf(0.1, float(w.get("fire_rate", 1.0)))
-	add_heat(float(w.get("heat", 0)))
-	var melee := String(w.get("kind", "ranged")) == "melee"
-	var from: Vector3 = chest_point() if melee else (muzzles[slot] as Node3D).global_position
-	var dir := (aim_point - from)
-	if dir.length() < 0.01:
-		dir = -global_transform.basis.z
-	dir = dir.normalized()
-	var spread := deg_to_rad(float(w.get("spread", 0)) + extra_spread_deg)
-	if spread > 0.0:
-		var axis := dir.cross(Vector3.UP)
-		if axis.length() < 0.01:
-			axis = Vector3.RIGHT
-		dir = dir.rotated(axis.normalized(), randf_range(-spread, spread))
-		dir = dir.rotated(Vector3.UP, randf_range(-spread, spread))
-	var reach := float(w.get("range", 30)) + (1.5 if melee else 0.0)
-	var to := from + dir * reach
-	var q := PhysicsRayQueryParameters3D.create(from, to, RAY_MASK, exclude_rids)
-	q.collide_with_areas = true
-	q.collide_with_bodies = true
-	var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	var end := to
-	if not hit.is_empty():
-		end = hit["position"]
-		var col: Object = hit["collider"]
-		if col is Area3D and col.has_meta("robot"):
-			var target: Robot = col.get_meta("robot")
-			if target != self and not target.dead and target.team != team:
-				target.take_hit(String(col.get_meta("slot")), float(w["damage"]) * damage_mult, String(w["dmg_type"]), self)
-	if melee:
-		_swing(slot)
-	else:
-		_spawn_tracer(from, end, String(w.get("dmg_type", "kinetic")))
-	weapon_fired.emit(slot, from, end)
+	weapons.fire(slot, aim_point, extra_spread_deg)
 
 
-func _swing(slot: String) -> void:
-	var pv: Node3D = pivots.get(slot)
-	if pv == null:
-		return
-	var base := pv.position
-	var tw := create_tween()
-	tw.tween_property(pv, "position", base + Vector3(0, 0, -0.5), 0.06)
-	tw.tween_property(pv, "position", base, 0.12)
+## Called by controllers when the fire input for `slot` is released.
+## Charge-up weapons swing here; continuous weapons stop.
+func release_weapon(slot: String, aim_point: Vector3) -> void:
+	weapons.release(slot, aim_point)
 
 
-func _spawn_tracer(from: Vector3, to: Vector3, dmg_type: String) -> void:
-	var parent := get_parent()
-	if parent == null:
-		return
-	var color := Color(1.0, 0.85, 0.4)
-	if dmg_type == "energy":
-		color = Color(0.3, 0.9, 1.0)
-	var t: Node3D = TracerScript.new()
-	t.setup(from, to, color)
-	parent.add_child(t)
+func release_all_weapons() -> void:
+	weapons.release_all()
+
+
+## 0..1 charge of a hold-to-charge weapon (0 when not charging). For HUD.
+func get_charge(slot: String) -> float:
+	return weapons.get_charge(slot)
+
+
+## Current spread cone in degrees (base + bloom + damaged-arm penalty).
+func get_bloom(slot: String) -> float:
+	return weapons.get_bloom(slot)
+
+
+# ------------------------------------------------------- heat and status
+## Manual heat dump: sheds a chunk of heat over ~1 s. No firing while
+## venting, and incoming damage is increased (exposed radiators).
+## Returns false if venting isn't possible right now.
+func vent() -> bool:
+	return status.vent()
+
+
+func is_venting() -> bool:
+	return status.is_venting()
+
+
+## Shove this robot. Heavier robots (stats.weight) resist. Decays over time.
+func apply_knockback(impulse: Vector3) -> void:
+	status.apply_knockback(impulse)
+
+
+## Stun for 0.3-0.6 s with diminishing returns. Returns applied duration.
+func stagger(duration: float = -1.0) -> float:
+	return status.stagger(duration)
+
+
+## Set on fire: heat per second plus a small DoT credited to `attacker`.
+func ignite(seconds: float, dps: float, heat_per_sec: float, attacker: Robot) -> void:
+	status.ignite(seconds, dps, heat_per_sec, attacker)
+
+
+func is_burning() -> bool:
+	return status.is_burning()
 
 
 # ------------------------------------------------------------------- damage
@@ -236,7 +260,10 @@ func take_hit(slot: String, amount: float, dmg_type: String, attacker: Robot) ->
 		return
 	var p: Dictionary = parts[slot]
 	var mult: float = DAMAGE_MULT.get(dmg_type, {}).get(slot, 1.0)
+	mult *= status.incoming_mult(slot, attacker)  # venting, backstab
 	var dealt := amount * mult
+	if dmg_type == "energy":
+		status.on_energy_hit(dealt)
 	p["hp"] = float(p["hp"]) - dealt
 	_update_tint(slot)
 	damaged.emit(slot, attacker)
@@ -246,12 +273,6 @@ func take_hit(slot: String, amount: float, dmg_type: String, attacker: Robot) ->
 		_destroy_part(slot, dmg_type)
 	if attacker and is_instance_valid(attacker):
 		attacker.hit_landed.emit(self, slot, dealt, broke)
-
-
-## Called by controllers when the fire input for `slot` is released.
-## Charge-up weapons fire here; ordinary weapons ignore it.
-func release_weapon(_slot: String, _aim_point: Vector3) -> void:
-	pass
 
 
 ## Hook for subclasses (AI aggro, HUD flashes).

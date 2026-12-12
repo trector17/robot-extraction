@@ -214,6 +214,10 @@ func _collections() -> void:
 	LootVault.add_item("copper_coil", 2)
 	var vv := LootVault.valuables_value()
 	check(vv == Loot.item_sell_value("copper_coil") * 2, "Sell All Valuables leaves collectibles alone")
+	var c1 := LootVault.credits()
+	check(LootVault.sell_item("card_rookie_rivets", 1)["ok"] and LootVault.credits() == c1 + Loot.item_sell_value("card_rookie_rivets"), "a single collectible sells on its own")
+	LootVault.add_item("rust_key", 1)
+	check(not LootVault.sell_item("rust_key", 1)["ok"], "keys can't be sold")
 	LootVault.items.clear()
 
 

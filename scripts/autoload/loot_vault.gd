@@ -243,7 +243,7 @@ func _check_spare(part_id: String) -> String:
 ## Sells n of a valuable (components and tools can't be sold).
 func sell_item(id: String, n: int = 1) -> Dictionary:
 	var info := Loot.item_info(id)
-	if info.is_empty() or String(info.get("type", "")) != "valuable":
+	if info.is_empty() or not String(info.get("type", "")) in ["valuable", "collectible"]:
 		return _result(false, "%s can't be sold." % Loot.item_name(id))
 	var have := item_count(id)
 	if have <= 0 or n <= 0:

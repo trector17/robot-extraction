@@ -9,7 +9,7 @@ extends Node3D
 ##   HomePipe        travel pipe capsule to the Plaza (scripts/home/travel_pipe.gd)
 ##   HomeHangar      west hangar wing (scripts/home/hangar_room.gd)
 ##   HubBaseCoffee   coffee machine (brew, steam, drink)
-##   HubBaseBench    workbench (click tools, sparks, a little side project)
+##   HubBaseBench    side-project corner of the home Workbench station (pocket drone)
 ##   HubBaseLocker   personal locker with your callsign
 ##   HubBaseBot      a cat-like maintenance bot that follows the pilot
 ## The mirror on the east wall (13.65, 0, 30) belongs to the plaza_life module.
@@ -23,12 +23,16 @@ const OBSTACLES: Array[Vector3] = [
 	Vector3(-6, 26, 2.1), Vector3(-7.6, 25.8, 0.8), Vector3(-4.4, 25.8, 0.8),   # rig + monitors
 	Vector3(5, 25, 2.2),                           # display stand
 	Vector3(-13.2, 31, 1.4),                       # coffee counter
-	Vector3(1.0, 35.2, 1.0), Vector3(3.0, 35.2, 1.0),   # workbench
+	Vector3(5.0, 35.1, 1.0), Vector3(6.6, 35.1, 1.0), Vector3(8.2, 35.1, 1.0),   # workbench + crate rack
+	Vector3(12.9, 32.6, 0.9), Vector3(12.9, 34.4, 1.0),   # bunk + nightstand (east wall)
+	Vector3(0.0, 20.6, 1.4),                       # intel table
+	Vector3(8.4, 12.9, 1.1),                       # supply fabricator
 	Vector3(13.3, 17, 0.9),                        # locker
 	Vector3(13.3, 30, 1.0),                        # mirror
 	Vector3(-13.3, 18, 0.7),                       # run board
 	Vector3(-10.3, 34.9, 0.9), Vector3(-8.7, 34.9, 0.9),   # couch
-	Vector3(12.8, 34.8, 0.8),                      # crates
+	Vector3(-7.6, 35.3, 0.4), Vector3(13.0, 27.4, 0.4),    # decor lamp sockets
+	Vector3(12.9, 13.0, 0.5), Vector3(-12.9, 35.0, 0.5), Vector3(-12.0, 12.9, 0.5),   # decor plant sockets
 ]
 
 var hub: Hub
@@ -105,21 +109,18 @@ func _build_shell() -> void:
 	RobotBuilder.add_box(self, Vector3(rect.size.x, 0.3, rect.size.y), Vector3(0, 6.1, zc), Color(0.12, 0.12, 0.14))
 	for p in [Vector3(-6, 5.93, 20), Vector3(6, 5.93, 20), Vector3(-6, 5.93, 30), Vector3(6, 5.93, 30)]:
 		RobotBuilder.add_box(self, Vector3(3.2, 0.04, 0.5), p, Color(0.85, 0.9, 1.0), true)
-	# Floor: concrete, a hazard-striped rig pad, a rug in the lounge corner, baseboard glow.
+	# Floor: concrete, a hazard-striped rig pad, baseboard glow. (Rugs are decor
+	# sockets now: scripts/home/decor/decor.gd; HomeDecor finds the floor and
+	# walls by their base colour to apply the theme.)
 	RobotBuilder.add_box(self, Vector3(rect.size.x - 1, 0.02, rect.size.y - 1), Vector3(0, 0.02, zc), Color(0.24, 0.24, 0.26))
 	for i in 9:
 		var t := float(i) / 8.0
 		RobotBuilder.add_box(self, Vector3(0.35, 0.012, 0.12), Vector3(lerpf(-8.2, -3.8, t), 0.035, 28.6), HubUI.ACCENT if i % 2 == 0 else Color(0.1, 0.1, 0.1))
 	RobotBuilder.add_box(self, Vector3(4.6, 0.01, 0.06), Vector3(-6, 0.035, 23.2), HubUI.CYAN.darkened(0.3), true)
-	RobotBuilder.add_box(self, Vector3(3.2, 0.012, 2.2), Vector3(-9.5, 0.035, 33.4), Color(0.32, 0.16, 0.12))
-	RobotBuilder.add_box(self, Vector3(2.8, 0.014, 1.8), Vector3(-9.5, 0.036, 33.4), Color(0.45, 0.25, 0.15))
 	RobotBuilder.add_box(self, Vector3(rect.size.x - 0.6, 0.05, 0.04), Vector3(0, 0.08, z1 - 0.22), HubUI.CYAN.darkened(0.5), true)
-	# A low couch on the rug and a crate stack (set dressing).
+	# A low couch in the lounge corner (set dressing).
 	Hub.solid_box(self, Vector3(2.6, 0.45, 0.8), Vector3(-9.5, 0.23, 34.9), Color(0.25, 0.3, 0.38))
 	RobotBuilder.add_box(self, Vector3(2.6, 0.6, 0.2), Vector3(-9.5, 0.75, 35.3), Color(0.22, 0.27, 0.34))
-	Hub.solid_box(self, Vector3(0.9, 0.7, 0.9), Vector3(12.8, 0.35, 34.8), Color(0.35, 0.28, 0.18))
-	Hub.solid_box(self, Vector3(0.7, 0.55, 0.7), Vector3(12.9, 0.98, 34.8), Color(0.3, 0.24, 0.16))
-	hub.add_sign("FRAGILE", Vector3(12.8, 0.4, 34.34), Color(0.9, 0.85, 0.7), 18, self)
 	# Lights (same three as before).
 	Hub.light(self, Vector3(-6, 5, 26), Color(0.4, 0.8, 1.0), 3.0, 14)
 	Hub.light(self, Vector3(6, 5, 22), Color(1.0, 0.75, 0.5), 3.0, 14)

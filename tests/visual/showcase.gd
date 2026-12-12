@@ -101,7 +101,7 @@ func _run() -> void:
 		"crates":
 			_stage()
 			_crates()
-			_camera(Vector3(0, 3.0, 8.6), Vector3(0, 1.0, 0))
+			_camera(Vector3(0, 3.2, 9.8), Vector3(0, 1.0, 0))
 		"pickups":
 			_stage()
 			# One part per rarity tier (0 Junk .. 5 Mystic), weapons first, then
@@ -360,10 +360,10 @@ func _treasure(open: bool) -> void:
 
 
 func _crates() -> void:
-	for t in range(1, 5):
+	for t in range(1, 6):
 		var c := LockedCrate.create(t)
 		add_child(c)
-		c.position = Vector3((t - 2.5) * 2.7, 0, 0)
+		c.position = Vector3((t - 3) * 2.5, 0, 0)
 		c.rotation.y = 0.3
 
 

@@ -16,6 +16,8 @@ func _ready() -> void:
 
 
 func _swap(scene_name: String) -> void:
+	if scene_name != "yard" and scene_name != "yard_classic":
+		PlaytestMode.apply()  # test bankroll while data/playtest.json has enabled: true
 	if current:
 		current.queue_free()
 		current = null

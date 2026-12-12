@@ -87,6 +87,18 @@ This runs the real game scene with no window and checks 35 things: part data, bu
 
 ---
 
+## Robot builder
+
+The garage is a full mech bay: 89 parts across 6 slots (chassis, locomotion, two arms, core and an AI chip), unique parts with condition, fusion stars and refine levels, 6 part families with 3-piece set bonuses, a workshop (repair, fuse, refine, break down, fabricate, research) and a companion bot you program with IF/THEN logic chips. Design and interfaces: [docs/robot-builder.md](docs/robot-builder.md).
+
+Builder tests (each prints PASS/FAIL and exits non-zero on failure):
+
+```bash
+godot --headless --path . res://tests/builder_test.tscn
+godot --headless --path . res://tests/garage_test.tscn
+godot --headless --path . res://tests/companion_test.tscn
+```
+
 ## How it's built
 
 ```

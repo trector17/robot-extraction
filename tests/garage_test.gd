@@ -1,0 +1,222 @@
+extends Node
+## Mech bay UI test: builds the real garage, then drives it through the
+## same functions its buttons and cards call. Checks slot rows, equipping,
+## stash filters/sort/search, workshop actions (Scrap changes), research,
+## the companion tab and deploy gating.
+##
+## Run headless:  godot --headless --path . res://tests/garage_test.tscn
+## Uses its own save file, so your real save is untouched.
+
+const GarageScript := preload("res://scripts/garage/garage.gd")
+
+var failures: int = 0
+var checks: int = 0
+
+
+func check(cond: bool, what: String) -> void:
+	checks += 1
+	if cond:
+		print("  PASS  ", what)
+	else:
+		failures += 1
+		printerr("  FAIL  ", what)
+
+
+func _ready() -> void:
+	_run.call_deferred()
+
+
+func _frames(n: int) -> void:
+	for i in n:
+		await get_tree().process_frame
+
+
+func _first_spare(part_type: String) -> String:
+	for inst in GameState.inventory:
+		var u := String(inst["uid"])
+		if not GameState.is_equipped(u) and String(PartDB.get_part(String(inst["id"])).get("slot", "")) == part_type:
+			return u
+	return ""
+
+
+func _run() -> void:
+	print("== Garage UI test ==")
+	GameState.save_path = "user://garage_test_save.json"
+	GameState.new_game()
+	# Give the pilot one of every part so the UI is tested at full catalog size.
+	for id in PartDB.parts:
+		GameState.add_part(String(id), 0.6)
+	GameState.scrap = 5000
+
+	var garage: Node = GarageScript.new()
+	add_child(garage)
+	await _frames(5)
+
+	# 1. Slot rows
+	var rows: Dictionary = garage.slot_rows
+	check(rows.size() == PartDB.SLOTS.size(), "one slot row per slot (%d)" % rows.size())
+	for slot in PartDB.SLOTS:
+		check(rows.has(slot) and (rows[slot] as Control).is_visible_in_tree(), "slot row '%s' is shown" % slot)
+
+	# 2. Stash shows everything and scales to the full catalog
+	var stash: Node = garage.stash_panel
+	var all_uids: Array = stash.call("visible_uids")
+	check(all_uids.size() == GameState.inventory.size(), "stash lists every owned part (%d)" % all_uids.size())
+
+	# 3. Selecting a slot filters the stash to parts that fit it
+	garage.select_slot("core")
+	await _frames(1)
+	check(stash.get("filter") == "core", "selecting the Core slot filters the stash to cores")
+	var only_cores := true
+	for u in stash.call("visible_uids"):
+		if String(PartDB.get_part(String(GameState.get_instance(String(u))["id"])).get("slot", "")) != "core":
+			only_cores = false
+	check(only_cores and (stash.call("visible_uids") as Array).size() > 0, "filtered stash shows only cores")
+
+	# 4. Equipping through the UI changes GameState.equipped
+	var spare_core := _first_spare("core")
+	check(spare_core != "", "found a spare core")
+	var err: String = garage.equip_part(spare_core)
+	check(err == "" and String(GameState.equipped["core"]) == spare_core, "equip_part fitted the core into the selected slot")
+
+	# Weapons go into the selected arm
+	garage.select_slot("weapon_r")
+	var spare_gun := _first_spare("weapon")
+	garage.equip_part(spare_gun)
+	check(String(GameState.equipped["weapon_r"]) == spare_gun, "weapon fitted to the selected right arm")
+	# Unequip an optional slot, then auto-target the empty arm with no slot selected
+	garage.unequip_slot("weapon_l")
+	check(String(GameState.equipped["weapon_l"]) == "", "unequip button empties the left arm")
+	garage.select_slot("weapon_r")  # second click clears the selection
+	check(garage.selected_slot == "", "clicking the selected slot again clears it")
+	var gun2 := _first_spare("weapon")
+	garage.equip_part(gun2)
+	check(String(GameState.equipped["weapon_l"]) == gun2, "with no slot selected a weapon goes to the empty arm")
+	check(garage.unequip_slot("chassis") != "", "required slots can't be emptied")
+	var stats := BuildStats.compute(GameState.loadout, GameState.equipped_instances())
+	check(((stats["errors"] as Array).size() > 0) == garage.deploy_button.disabled, "deploy button disabled exactly when the build has errors")
+
+	# 5. Filters and sort
+	stash.call("set_type_filter", "weapon")
+	var weapons: Array = stash.call("visible_uids")
+	var ok := weapons.size() > 0
+	for u in weapons:
+		ok = ok and String(PartDB.get_part(String(GameState.get_instance(String(u))["id"])).get("slot", "")) == "weapon"
+	check(ok, "Weapon filter shows only weapons (%d)" % weapons.size())
+	stash.call("set_type_filter", "all")
+	check((stash.call("visible_uids") as Array).size() == GameState.inventory.size(), "All filter shows everything again")
+	stash.call("set_sort", "name")
+	var names: Array[String] = []
+	for u in stash.call("visible_uids"):
+		if not GameState.is_equipped(String(u)):
+			names.append(PartDB.part_name(String(GameState.get_instance(String(u))["id"])))
+	var sorted := names.duplicate()
+	sorted.sort()
+	check(names == sorted, "name sort orders spare parts alphabetically")
+	stash.call("set_sort", "tier")
+	var first_name := PartDB.part_name(String(PartDB.parts.keys()[0]))
+	stash.call("set_search", first_name)
+	var found: Array = stash.call("visible_uids")
+	check(found.size() > 0 and found.size() < GameState.inventory.size(), "search narrows the stash ('%s' -> %d)" % [first_name, found.size()])
+	stash.call("set_search", "")
+
+	# 6. Workshop actions through the UI update Scrap
+	garage.set_mode("workshop")
+	await _frames(1)
+	var ws: Node = garage.workshop_panel
+	check((ws as Control).is_visible_in_tree(), "workshop mode shows the workshop tabs")
+	ws.call("show_tab", "repair")
+	var damaged := ""
+	for inst in GameState.inventory:
+		if float(inst["condition"]) < 0.99:
+			damaged = String(inst["uid"])
+			break
+	var scrap0 := GameState.scrap
+	var cost := Workshop.repair_cost(damaged)
+	err = ws.call("repair_part", damaged)
+	check(err == "" and GameState.scrap == scrap0 - cost and cost > 0, "Repair tab: repaired a part for %d Scrap" % cost)
+	check(garage.scrap_label.text.begins_with(str(GameState.scrap)), "Scrap label shows the new balance")
+
+	ws.call("show_tab", "breakdown")
+	var spare := ""
+	for inst in GameState.inventory:
+		if not GameState.is_equipped(String(inst["uid"])) and not PartDB.is_junk(String(inst["id"])):
+			spare = String(inst["uid"])
+			break
+	var value := Workshop.breakdown_value(spare)
+	scrap0 = GameState.scrap
+	var n0 := GameState.inventory.size()
+	check(ws.call("breakdown_part", spare) == "confirm" and GameState.inventory.size() == n0, "Break down asks for confirmation first")
+	ws.call("breakdown_part", spare)
+	check(GameState.inventory.size() == n0 - 1 and GameState.scrap == scrap0 + value, "Break down: second click scraps the part for %d" % value)
+
+	ws.call("show_tab", "fabricate")
+	var recipe := ""
+	for id in Workshop.recipes(false):
+		recipe = id
+		break
+	if recipe != "":
+		scrap0 = GameState.scrap
+		var owned0 := GameState.owned(recipe)
+		ws.call("fabricate_part", recipe)
+		check(GameState.owned(recipe) == owned0 + 1 and GameState.scrap == scrap0 - Workshop.fab_cost(recipe), "Fabricate: built a %s" % PartDB.part_name(recipe))
+
+	ws.call("show_tab", "research")
+	for rid in PartDB.research_order:
+		if Workshop.research_state(rid) == "available":
+			scrap0 = GameState.scrap
+			ws.call("research_project", rid)
+			check(GameState.research_done.has(rid) and GameState.scrap < scrap0, "Research: completed %s" % rid)
+			break
+
+	# Fuse: make three identical spares and fuse through the tab.
+	var fid := ""
+	for id in PartDB.parts:
+		if not PartDB.is_junk(String(id)):
+			fid = String(id)
+			break
+	var target := GameState.add_part(fid)
+	GameState.add_part(fid)
+	GameState.add_part(fid)
+	garage.refresh_all()
+	ws.call("show_tab", "fuse")
+	scrap0 = GameState.scrap
+	ws.call("set_focus", target)
+	err = ws.call("fuse_part", target)
+	check(err == "" and int(GameState.get_instance(target)["stars"]) == 1 and GameState.scrap < scrap0, "Fuse: target gained a star")
+
+	ws.call("show_tab", "refine")
+	var ref_uid := ""
+	for inst in GameState.inventory:
+		if Workshop.can_refine(String(inst["uid"])) and float(inst["condition"]) >= 0.5:
+			ref_uid = String(inst["uid"])
+			break
+	if ref_uid != "":
+		err = ws.call("refine_part", ref_uid)
+		check(err == "" and int(GameState.get_instance(ref_uid)["refine"]) == 1, "Refine: part refined to +1")
+
+	ws.call("show_tab", "companion")
+	await _frames(1)
+	check((ws as TabContainer).get_tab_count() == 7, "workshop has 7 tabs including Companion")
+
+	# Every tab renders without errors.
+	for key in ["repair", "fuse", "refine", "breakdown", "fabricate", "research"]:
+		ws.call("show_tab", key)
+		await _frames(1)
+	garage.set_mode("build")
+	await _frames(2)
+	check(garage.bay.is_visible_in_tree(), "build mode shows the 3D bay again")
+
+	# Tooltips build for every card without crashing.
+	var tip := preload("res://scripts/garage/part_tooltip.gd")
+	var all_ok := true
+	for inst in GameState.inventory:
+		var t: String = tip.build_text(String(inst["uid"]), "weapon_l" if String(PartDB.get_part(String(inst["id"]))["slot"]) == "weapon" else "")
+		all_ok = all_ok and t.length() > 10
+	check(all_ok, "tooltips build for every stash part")
+
+	garage.queue_free()
+	await _frames(3)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(GameState.save_path))
+	print("== %d checks, %d failed ==" % [checks, failures])
+	get_tree().quit(1 if failures > 0 else 0)

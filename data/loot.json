@@ -1,0 +1,111 @@
+{
+  "_readme": "Loot and economy data. Read by scripts/loot/loot.gd. Tables name part TIERS, never part ids, so new parts in data/parts.json join loot automatically (set loot_weight 0 on a part to keep it out). Entry kinds: none, part (tier, optional slot), scrap (min,max), item (id, min,max), crate (tier), table (id). Weights are relative. See the Loot system design doc.",
+
+  "tiers": [
+    {"name": "Junk",      "color": [0.35, 0.35, 0.35], "sell": 0,   "scrap": 0,   "affixes": 0},
+    {"name": "Scrap",     "color": [0.85, 0.83, 0.78], "sell": 10,  "scrap": 6,   "affixes": 0},
+    {"name": "Standard",  "color": [0.35, 0.90, 0.35], "sell": 30,  "scrap": 15,  "affixes": 0},
+    {"name": "Refined",   "color": [0.30, 0.60, 1.00], "sell": 90,  "scrap": 35,  "affixes": 1},
+    {"name": "Prototype", "color": [0.75, 0.35, 1.00], "sell": 270, "scrap": 80,  "affixes": 2},
+    {"name": "Relic",     "color": [1.00, 0.60, 0.10], "sell": 800, "scrap": 180, "affixes": 3}
+  ],
+
+  "condition": {"stripped": [0.45, 0.80], "shot_off": [0.30, 0.65], "container": [0.60, 1.00], "crate": [0.90, 1.00]},
+
+  "affixes": {
+    "reinforced":  {"name": "Reinforced",   "slots": ["any"],    "stat": "health",    "mode": "mult", "min": 0.10,  "max": 0.25},
+    "lightened":   {"name": "Lightened",    "slots": ["any"],    "stat": "weight",    "mode": "mult", "min": -0.20, "max": -0.08},
+    "efficient":   {"name": "Efficient",    "slots": ["chassis", "legs", "weapon"], "stat": "power", "mode": "add", "min": -3, "max": -1, "integer": true},
+    "cooled":      {"name": "Cooled",       "slots": ["weapon"], "stat": "heat",      "mode": "mult", "min": -0.25, "max": -0.10},
+    "hard_hitting":{"name": "Hard-hitting", "slots": ["weapon"], "stat": "damage",    "mode": "mult", "min": 0.06,  "max": 0.15},
+    "rapid":       {"name": "Rapid",        "slots": ["weapon"], "stat": "fire_rate", "mode": "mult", "min": 0.08,  "max": 0.18},
+    "long_barrel": {"name": "Long-barrel",  "slots": ["weapon"], "kind": "ranged", "stat": "range", "mode": "mult", "min": 0.10, "max": 0.25},
+    "roomy":       {"name": "Roomy",        "slots": ["chassis"], "stat": "cargo",    "mode": "add",  "min": 1,     "max": 2, "integer": true},
+    "overdriven":  {"name": "Overdriven",   "slots": ["core"],   "stat": "output",    "mode": "add",  "min": 2,     "max": 5, "integer": true},
+    "chilled":     {"name": "Chilled",      "slots": ["core"],   "stat": "cooling",   "mode": "mult", "min": 0.10,  "max": 0.25},
+    "sprinter":    {"name": "Sprinter",     "slots": ["legs"],   "stat": "speed",     "mode": "mult", "min": 0.05,  "max": 0.12}
+  },
+
+  "items": {
+    "copper_coil":    {"name": "Copper Coil",     "type": "valuable", "tier": 1, "sell": 8,   "scrap": 4,  "desc": "Wound tight. Sells by weight."},
+    "old_battery":    {"name": "Old Battery",     "type": "valuable", "tier": 1, "sell": 6,   "scrap": 5,  "desc": "Half a charge left, maybe."},
+    "servo_motor":    {"name": "Servo Motor",     "type": "valuable", "tier": 2, "sell": 22,  "scrap": 10, "desc": "Still twitches when you shake it."},
+    "gold_contacts":  {"name": "Gold Contacts",   "type": "valuable", "tier": 2, "sell": 35,  "scrap": 6,  "desc": "Pried off a dead control board."},
+    "data_shard":     {"name": "Data Shard",      "type": "valuable", "tier": 3, "sell": 75,  "scrap": 0,  "desc": "Encrypted logs. Brokers pay well."},
+    "pilot_dogtag":   {"name": "Pilot Dogtag",    "type": "valuable", "tier": 3, "sell": 60,  "scrap": 0,  "desc": "Somebody's link got severed for good."},
+    "fusion_cell":    {"name": "Fusion Cell",     "type": "valuable", "tier": 4, "sell": 220, "scrap": 60, "desc": "Hums. Do not drop."},
+    "relic_idol":     {"name": "Chrome Idol",     "type": "valuable", "tier": 5, "sell": 650, "scrap": 0,  "desc": "Pre-collapse. Nobody knows what it did."},
+    "cipher_core":    {"name": "Cipher Core",     "type": "component", "tier": 3, "sell": 0, "scrap": 0, "desc": "Boss component. Needed to craft a Cipher Spike."},
+    "pry_bar":        {"name": "Pry Bar",         "type": "tool", "tier": 1, "sell": 0, "scrap": 0, "desc": "Opens tier 1 crates."},
+    "arc_cutter":     {"name": "Arc Cutter",      "type": "tool", "tier": 2, "sell": 0, "scrap": 0, "desc": "Opens crates up to tier 2."},
+    "cipher_spike":   {"name": "Cipher Spike",    "type": "tool", "tier": 3, "sell": 0, "scrap": 0, "desc": "Opens crates up to tier 3."},
+    "null_key":       {"name": "Null Key",        "type": "tool", "tier": 4, "sell": 0, "scrap": 0, "desc": "Opens any crate."}
+  },
+
+  "tools": {
+    "pry_bar":      {"opens": 1, "charges": 5, "craft": {"scrap": 40},  "buy": 0,    "starter": 1},
+    "arc_cutter":   {"opens": 2, "charges": 3, "craft": {"scrap": 120, "credits": 150}, "buy": 400},
+    "cipher_spike": {"opens": 3, "charges": 2, "craft": {"scrap": 300, "credits": 500, "items": {"cipher_core": 1}}, "buy": 0},
+    "null_key":     {"opens": 4, "charges": 1, "craft": {}, "buy": 0}
+  },
+
+  "crates": {
+    "1": {"name": "Rust Crate",    "color": [0.55, 0.40, 0.25], "weight": 15, "open_time": 3.0,  "table": "crate_t1", "floor": 2, "credits": [20, 60]},
+    "2": {"name": "Steel Crate",   "color": [0.45, 0.50, 0.55], "weight": 22, "open_time": 5.0,  "table": "crate_t2", "floor": 3, "credits": [60, 150]},
+    "3": {"name": "Cipher Crate",  "color": [0.20, 0.35, 0.65], "weight": 30, "open_time": 7.0,  "table": "crate_t3", "floor": 3, "credits": [150, 400]},
+    "4": {"name": "Null Crate",    "color": [0.10, 0.10, 0.12], "weight": 40, "open_time": 10.0, "table": "crate_t4", "floor": 4, "credits": [400, 1000]}
+  },
+
+  "vault": {"start_slots": 4, "max_slots": 12, "slot_cost": [200, 300, 450, 650, 900, 1200, 1600, 2000]},
+  "repair": {"credits_per_tier_point": 4, "scrap_per_tier_point": 2},
+
+  "containers": {
+    "bag":         {"name": "Duffel Bag",   "search_time": 1.5, "noise": 0.05, "size": [0.8, 0.35, 0.45], "color": [0.25, 0.30, 0.20], "table": "c_bag"},
+    "duffel":      {"name": "Field Pack",   "search_time": 1.8, "noise": 0.05, "size": [0.6, 0.7, 0.35], "color": [0.30, 0.25, 0.18], "table": "c_bag"},
+    "box":         {"name": "Cardboard Box","search_time": 1.2, "noise": 0.05, "size": [0.7, 0.55, 0.7],  "color": [0.65, 0.50, 0.30], "table": "c_box"},
+    "crate":       {"name": "Supply Crate", "search_time": 2.5, "noise": 0.15, "size": [1.1, 0.8, 0.8],  "color": [0.45, 0.35, 0.20], "table": "c_crate"},
+    "toolbox":     {"name": "Toolbox",      "search_time": 2.0, "noise": 0.10, "size": [0.7, 0.35, 0.35], "color": [0.75, 0.15, 0.10], "table": "c_toolbox"},
+    "locker":      {"name": "Locker",       "search_time": 3.0, "noise": 0.25, "size": [0.6, 1.9, 0.5],  "color": [0.35, 0.42, 0.45], "table": "c_locker"},
+    "server_rack": {"name": "Server Rack",  "search_time": 3.5, "noise": 0.20, "size": [0.7, 2.0, 0.9],  "color": [0.12, 0.12, 0.14], "table": "c_server"},
+    "safe":        {"name": "Wall Safe",    "search_time": 6.0, "noise": 0.40, "size": [0.8, 0.8, 0.7],  "color": [0.20, 0.22, 0.22], "table": "c_safe"},
+    "scrap_heap":  {"name": "Scrap Heap",   "search_time": 1.0, "noise": 0.10, "size": [1.4, 0.6, 1.2],  "color": [0.40, 0.33, 0.28], "table": "c_heap"}
+  },
+
+  "zones": {
+    "rustfield":     {"outer": {"max_tier": 2}, "red": {"max_tier": 3}},
+    "smelter_row":   {"outer": {"max_tier": 3}, "red": {"max_tier": 4}},
+    "static_docks":  {"outer": {"max_tier": 4}, "red": {"max_tier": 5}},
+    "the_crucible":  {"outer": {"max_tier": 4}, "red": {"max_tier": 5}}
+  },
+
+  "enemy_tables": {
+    "outer": {"scav": "e_light", "patrol": "e_medium", "brute": "e_heavy", "sentinel": "e_elite", "_default": "e_light"},
+    "red":   {"scav": "e_medium", "patrol": "e_heavy", "brute": "e_heavy", "sentinel": "e_red_elite", "boss": "e_red_boss", "_default": "e_red_elite"}
+  },
+
+  "tables": {
+    "e_light":     {"scrap": [6, 12],  "rolls": 1, "entries": [{"w": 80, "kind": "none"}, {"w": 17, "kind": "part", "tier": 1}, {"w": 3, "kind": "part", "tier": 2}]},
+    "e_medium":    {"scrap": [10, 18], "rolls": 1, "entries": [{"w": 70, "kind": "none"}, {"w": 20, "kind": "part", "tier": 1}, {"w": 10, "kind": "part", "tier": 2}]},
+    "e_heavy":     {"scrap": [14, 24], "rolls": 1, "entries": [{"w": 65, "kind": "none"}, {"w": 20, "kind": "part", "tier": 1}, {"w": 15, "kind": "part", "tier": 2}]},
+    "e_elite":     {"scrap": [25, 40], "rolls": 2, "entries": [{"w": 45, "kind": "none"}, {"w": 20, "kind": "part", "tier": 1}, {"w": 35, "kind": "part", "tier": 2}]},
+    "e_red_elite": {"scrap": [20, 35], "rolls": 1, "entries": [{"w": 50, "kind": "none"}, {"w": 30, "kind": "part", "tier": 2}, {"w": 15, "kind": "part", "tier": 3}, {"w": 5, "kind": "crate", "tier": 1}]},
+    "e_red_boss":  {"scrap": [60, 90], "rolls": 2, "guaranteed": [{"kind": "crate", "tier": 2}], "entries": [{"w": 20, "kind": "none"}, {"w": 40, "kind": "part", "tier": 2}, {"w": 40, "kind": "part", "tier": 3}, {"w": 15, "kind": "item", "id": "cipher_core"}]},
+
+    "valuables_low":  {"rolls": 1, "entries": [{"w": 40, "kind": "item", "id": "copper_coil"}, {"w": 35, "kind": "item", "id": "old_battery"}, {"w": 18, "kind": "item", "id": "servo_motor"}, {"w": 7, "kind": "item", "id": "gold_contacts"}]},
+    "valuables_high": {"rolls": 1, "entries": [{"w": 35, "kind": "item", "id": "gold_contacts"}, {"w": 30, "kind": "item", "id": "data_shard"}, {"w": 25, "kind": "item", "id": "pilot_dogtag"}, {"w": 8, "kind": "item", "id": "fusion_cell"}, {"w": 2, "kind": "item", "id": "relic_idol"}]},
+
+    "c_bag":     {"scrap": [0, 6],   "rolls": 2, "entries": [{"w": 35, "kind": "none"}, {"w": 40, "kind": "table", "id": "valuables_low"}, {"w": 15, "kind": "part", "tier": 1}, {"w": 6, "kind": "table", "id": "valuables_high"}, {"w": 4, "kind": "part", "tier": 2}]},
+    "c_box":     {"scrap": [2, 8],   "rolls": 1, "entries": [{"w": 40, "kind": "none"}, {"w": 45, "kind": "table", "id": "valuables_low"}, {"w": 15, "kind": "part", "tier": 1}]},
+    "c_crate":   {"scrap": [6, 16],  "rolls": 2, "entries": [{"w": 30, "kind": "none"}, {"w": 25, "kind": "table", "id": "valuables_low"}, {"w": 28, "kind": "part", "tier": 1}, {"w": 14, "kind": "part", "tier": 2}, {"w": 3, "kind": "part", "tier": 3}]},
+    "c_toolbox": {"scrap": [8, 20],  "rolls": 2, "entries": [{"w": 30, "kind": "none"}, {"w": 45, "kind": "table", "id": "valuables_low"}, {"w": 20, "kind": "part", "tier": 1, "slot": "weapon"}, {"w": 5, "kind": "item", "id": "pry_bar"}]},
+    "c_locker":  {"scrap": [0, 10],  "rolls": 2, "entries": [{"w": 30, "kind": "none"}, {"w": 25, "kind": "table", "id": "valuables_low"}, {"w": 20, "kind": "table", "id": "valuables_high"}, {"w": 17, "kind": "part", "tier": 2}, {"w": 6, "kind": "part", "tier": 3}, {"w": 2, "kind": "crate", "tier": 1}]},
+    "c_server":  {"scrap": [10, 25], "rolls": 2, "entries": [{"w": 35, "kind": "none"}, {"w": 35, "kind": "table", "id": "valuables_high"}, {"w": 20, "kind": "part", "tier": 2, "slot": "core"}, {"w": 10, "kind": "part", "tier": 3, "slot": "core"}]},
+    "c_safe":    {"scrap": [0, 0],   "rolls": 2, "guaranteed": [{"kind": "table", "id": "valuables_high"}], "entries": [{"w": 30, "kind": "table", "id": "valuables_high"}, {"w": 35, "kind": "part", "tier": 3}, {"w": 20, "kind": "crate", "tier": 1}, {"w": 10, "kind": "crate", "tier": 2}, {"w": 5, "kind": "item", "id": "null_key"}]},
+    "c_heap":    {"scrap": [10, 30], "rolls": 1, "entries": [{"w": 70, "kind": "none"}, {"w": 25, "kind": "part", "tier": 1}, {"w": 5, "kind": "part", "tier": 2}]},
+
+    "crate_t1": {"rolls": 2, "guaranteed": [{"kind": "part", "tier": 2}], "entries": [{"w": 50, "kind": "part", "tier": 2}, {"w": 30, "kind": "part", "tier": 3}, {"w": 20, "kind": "table", "id": "valuables_high"}]},
+    "crate_t2": {"rolls": 2, "guaranteed": [{"kind": "part", "tier": 3}], "entries": [{"w": 45, "kind": "part", "tier": 3}, {"w": 25, "kind": "part", "tier": 4}, {"w": 25, "kind": "table", "id": "valuables_high"}, {"w": 5, "kind": "item", "id": "cipher_core"}]},
+    "crate_t3": {"rolls": 3, "guaranteed": [{"kind": "part", "tier": 3}], "entries": [{"w": 40, "kind": "part", "tier": 4}, {"w": 30, "kind": "part", "tier": 3}, {"w": 20, "kind": "table", "id": "valuables_high"}, {"w": 10, "kind": "part", "tier": 5}]},
+    "crate_t4": {"rolls": 3, "guaranteed": [{"kind": "part", "tier": 4}], "entries": [{"w": 50, "kind": "part", "tier": 4}, {"w": 35, "kind": "part", "tier": 5}, {"w": 15, "kind": "item", "id": "relic_idol"}]}
+  }
+}

@@ -188,7 +188,7 @@ func _refresh_stash() -> void:
 	_clear(stash_box)
 	stash_box.add_child(_label("Spare parts can be sold for Credits or broken down into Scrap. Parts fitted to your bot are kept.", 14, DIM))
 	var ids: Array = []
-	for id in GameState.inventory:
+	for id in LootVault.stash_part_ids():
 		if GameState.owned(String(id)) > 0 and not PartDB.get_part(String(id)).is_empty():
 			ids.append(String(id))
 	ids.sort_custom(func(a: String, b: String) -> bool:

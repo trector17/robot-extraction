@@ -190,8 +190,8 @@ func _run() -> void:
 
 func _total_parts() -> int:
 	var n := 0
-	for id in GameState.inventory:
-		n += int(GameState.inventory[id])
+	for id in LootVault.stash_part_ids():
+		n += GameState.owned(String(id))
 	return n
 
 

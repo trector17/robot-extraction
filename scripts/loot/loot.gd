@@ -132,7 +132,7 @@ static func parts_of_tier(tier: int, slot: String = "") -> Array:
 	var out: Array = []
 	for id in PartDB.parts:
 		var p: Dictionary = PartDB.parts[id]
-		if bool(p.get("junk", false)) or int(p.get("tier", 0)) != tier:
+		if bool(p.get("junk", false)) or bool(p.get("companion_only", false)) or int(p.get("tier", 0)) != tier:
 			continue
 		if slot != "" and String(p.get("slot", "")) != slot:
 			continue

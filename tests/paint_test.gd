@@ -188,7 +188,20 @@ func _run() -> void:
 	if has_other:
 		check(String(GameState.loadout.get("weapon_r")) == "ion_laser" and (r["substituted"] as Array).size() == 1, "lost instance replaced by another copy")
 	else:
-		check((r["missing"] as Array).size() == 1 and String(GameState.loadout.get("weapon_r", "")) == "", "lost part reported missing")
+		check((r["emptied"] as Array).size() == 1 and String(GameState.loadout.get("weapon_r", "")) == "", "lost part reported, empty arm stays empty")
+	# A missing optional part keeps whatever is fitted in that slot.
+	Customize.apply_loadout(0)
+	var arm := "weapon_r" if String(GameState.loadout.get("weapon_r", "")) != "" else "weapon_l"
+	var fitted := String(GameState.equipped.get(arm, ""))
+	var ghost_ids: Dictionary = GameState.loadout.duplicate()
+	ghost_ids[arm] = "ion_laser"
+	Customize.loadouts[3] = {"name": "Ghost", "equipped": {}, "ids": ghost_ids}
+	if GameState.owned("ion_laser") == 0 and fitted != "":
+		r = Customize.apply_loadout(3)
+		check((r["missing"] as Array).size() == 1 and String(GameState.equipped.get(arm, "")) == fitted, "missing optional part keeps the current part")
+	Customize.clear_loadout(3)
+	Customize.forget_part_uids()
+	check((Customize.get_loadout(1).get("equipped", {}) as Dictionary).is_empty() and String(Customize.get_loadout(1)["ids"].get("chassis")) == "brawler_hull", "reset forgets saved uids but keeps part ids")
 	Customize.load_custom()
 	check(String(Customize.get_loadout(1).get("name", "")) == "Heavy laser", "loadouts survive a reload")
 	g.loadout_panel.call("refresh")

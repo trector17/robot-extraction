@@ -1,7 +1,7 @@
 extends VBoxContainer
 ## Saved loadouts in the BUILD panel: five slots, each with a load button
 ## (name + parts on hover), Save (overwrite with the current build + paint)
-## and Clear. Double-click a saved name to rename it.
+## and Clear. Right-click a saved name to rename it.
 
 signal applied(message: String, ok: bool)
 
@@ -61,7 +61,7 @@ func refresh() -> void:
 		var empty := e.is_empty()
 		lb.text = "Empty" if empty else String(e.get("name", "Build %d" % (i + 1)))
 		lb.disabled = empty
-		lb.tooltip_text = "" if empty else _summary(e) + "\n\nClick to fit · double-click to rename"
+		lb.tooltip_text = "" if empty else _summary(e) + "\n\nClick to fit · right-click to rename"
 		(r["clear"] as Button).disabled = empty
 		var cur := not empty and _matches_current(e)
 		lb.add_theme_color_override("font_color", Style.ACCENT if cur else Style.TEXT)
@@ -103,37 +103,47 @@ func load_slot(i: int) -> void:
 	var e := Customize.get_loadout(i)
 	var missing: Array = r["missing"]
 	var msg := "Fitted loadout %d: %s" % [i + 1, String(e.get("name", ""))]
+	var emptied: Array = r.get("emptied", [])
 	if missing.size() > 0:
 		msg += ". Missing: %s (kept current part)" % ", ".join(missing)
-	elif (r["substituted"] as Array).size() > 0:
+	if emptied.size() > 0:
+		msg += ". Missing: %s (slot left empty)" % ", ".join(emptied)
+	if missing.is_empty() and emptied.is_empty() and (r["substituted"] as Array).size() > 0:
 		msg += " (used your best copy of %s)" % ", ".join(r["substituted"])
 	refresh()
-	applied.emit(msg, missing.is_empty())
+	applied.emit(msg, missing.is_empty() and emptied.is_empty())
 
 
 func _on_load_input(ev: InputEvent, i: int) -> void:
-	if ev is InputEventMouseButton and ev.double_click and ev.button_index == MOUSE_BUTTON_LEFT:
+	if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_RIGHT:
 		if Customize.get_loadout(i).is_empty():
 			return
+		accept_event()
 		_start_rename(i)
 
 
 func _start_rename(i: int) -> void:
-	if _rename_edit:
-		_rename_edit.queue_free()
+	# Commit any rename already open before starting a new one.
+	if _rename_edit and is_instance_valid(_rename_edit):
+		_rename_edit.release_focus()
 	var lb: Button = _rows[i]["load"]
-	_rename_edit = LineEdit.new()
-	_rename_edit.text = String(Customize.get_loadout(i).get("name", ""))
-	_rename_edit.max_length = 32
-	_rename_edit.set_anchors_preset(Control.PRESET_FULL_RECT)
-	lb.add_child(_rename_edit)
-	_rename_edit.grab_focus()
-	_rename_edit.select_all()
+	var edit := LineEdit.new()
+	_rename_edit = edit
+	edit.text = String(Customize.get_loadout(i).get("name", ""))
+	edit.max_length = 32
+	edit.set_anchors_preset(Control.PRESET_FULL_RECT)
+	lb.add_child(edit)
+	var state := {"done": false}
 	var done := func(_t: String = "") -> void:
-		if _rename_edit and is_instance_valid(_rename_edit):
-			Customize.rename_loadout(i, _rename_edit.text)
-			_rename_edit.queue_free()
+		if state["done"] or not is_instance_valid(edit):
+			return
+		state["done"] = true
+		Customize.rename_loadout(i, edit.text)
+		edit.queue_free()
+		if _rename_edit == edit:
 			_rename_edit = null
 		refresh()
-	_rename_edit.text_submitted.connect(done)
-	_rename_edit.focus_exited.connect(done)
+	edit.text_submitted.connect(done)
+	edit.focus_exited.connect(done)
+	edit.grab_focus()
+	edit.select_all()

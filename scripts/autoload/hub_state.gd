@@ -240,6 +240,10 @@ func load_game() -> void:
 	for k in profile:
 		if p.has(k):
 			profile[k] = p[k]
+	if not p.has("hair_color"):
+		# Older saves drew hair as darkened skin: keep the closest swatch.
+		profile["hair_color"] = PilotModel.nearest_hair_color(
+			SKIN_TONES[clampi(int(profile["skin"]), 0, SKIN_TONES.size() - 1)].darkened(0.6))
 	for k in ["body", "skin", "jacket", "headset", "visor"]:
 		profile[k] = int(profile[k])
 	credits = int(data.get("credits", START_CREDITS))

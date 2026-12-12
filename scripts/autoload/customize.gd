@@ -70,7 +70,7 @@ static func auto_name(ids: Dictionary) -> String:
 
 
 ## Saves the current build (and paint) into slot i. Returns the entry.
-func save_loadout(i: int, name: String = "") -> Dictionary:
+func save_loadout(i: int, loadout_name: String = "") -> Dictionary:
 	_ensure_loadouts()
 	if i < 0 or i >= LOADOUT_SLOTS:
 		return {}
@@ -79,12 +79,23 @@ func save_loadout(i: int, name: String = "") -> Dictionary:
 	for s in PartDB.SLOTS:
 		eq[s] = String(GameState.equipped.get(s, ""))
 		ids[s] = String(GameState.loadout.get(s, ""))
-	var entry := {"name": name if name.strip_edges() != "" else auto_name(ids), "equipped": eq, "ids": ids,
+	var entry := {"name": loadout_name if loadout_name.strip_edges() != "" else auto_name(ids), "equipped": eq, "ids": ids,
 		"paint": robot_paint.duplicate(true)}
 	loadouts[i] = entry
 	save_custom()
 	loadouts_changed.emit()
 	return entry
+
+
+## Drops the saved part uids (keeps part ids) after a save reset, since uids
+## restart and could point at a different copy. Fitting then picks the best copy.
+func forget_part_uids() -> void:
+	_ensure_loadouts()
+	for e in loadouts:
+		if e is Dictionary and not e.is_empty():
+			e["equipped"] = {}
+	save_custom()
+	loadouts_changed.emit()
 
 
 func clear_loadout(i: int) -> void:
@@ -95,21 +106,22 @@ func clear_loadout(i: int) -> void:
 		loadouts_changed.emit()
 
 
-func rename_loadout(i: int, name: String) -> void:
+func rename_loadout(i: int, loadout_name: String) -> void:
 	var e := get_loadout(i)
-	if e.is_empty() or name.strip_edges() == "":
+	if e.is_empty() or loadout_name.strip_edges() == "":
 		return
-	e["name"] = name.strip_edges().left(32)
+	e["name"] = loadout_name.strip_edges().left(32)
 	save_custom()
 	loadouts_changed.emit()
 
 
 ## Fits saved loadout i. Returns {"ok": bool, "missing": [part names],
-## "substituted": [part names]}. Required slots that can't be filled keep
-## their current part.
+## "substituted": [part names], "emptied": [part names]}. A slot whose saved
+## part is gone keeps its current part; "emptied" lists missing optional parts
+## whose slot had to be cleared because the current part moved to another slot.
 func apply_loadout(i: int, with_paint: bool = true) -> Dictionary:
 	var e := get_loadout(i)
-	var out := {"ok": false, "missing": [], "substituted": []}
+	var out := {"ok": false, "missing": [], "substituted": [], "emptied": []}
 	if e.is_empty():
 		return out
 	var eq: Dictionary = e.get("equipped", {})
@@ -150,14 +162,21 @@ func apply_loadout(i: int, with_paint: bool = true) -> Dictionary:
 				used[best] = true
 				(out["substituted"] as Array).append(PartDB.part_name(id))
 			else:
-				plan[s] = null
-				(out["missing"] as Array).append(PartDB.part_name(id))
+				var cur := String(GameState.equipped.get(s, ""))
+				if cur != "" and not used.has(cur):
+					plan[s] = null   # keep what's fitted
+					used[cur] = true
+					(out["missing"] as Array).append(PartDB.part_name(id))
+				elif PartDB.OPTIONAL_SLOTS.has(s):
+					plan[s] = ""
+					(out["emptied"] as Array).append(PartDB.part_name(id))
+				else:
+					plan[s] = null
+					(out["missing"] as Array).append(PartDB.part_name(id))
 	for s in PartDB.SLOTS:
 		var v: Variant = plan[s]
 		if v == null:
-			if PartDB.OPTIONAL_SLOTS.has(s):
-				GameState.equip(s, "")
-			continue   # required slot: keep what's fitted
+			continue   # keep what's fitted
 		var uid := String(v)
 		if uid == "" and not PartDB.OPTIONAL_SLOTS.has(s):
 			continue

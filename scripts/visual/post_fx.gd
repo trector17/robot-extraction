@@ -67,6 +67,12 @@ static func apply(env: Environment, preset: String = "outdoor") -> void:
 	env.ssil_enabled = q == "high" and preset != "outdoor"
 	env.ssil_radius = 4.0
 	env.ssil_intensity = 0.8
+	# Screen-space reflections: wet streets (rain) and the hub's glossy
+	# plaza. High quality only.
+	env.ssr_enabled = q == "high"
+	env.ssr_max_steps = 48
+	env.ssr_fade_in = 0.15
+	env.ssr_fade_out = 2.0
 	env.glow_enabled = true
 	env.glow_normalized = false
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT if preset == "outdoor" else Environment.GLOW_BLEND_MODE_SCREEN

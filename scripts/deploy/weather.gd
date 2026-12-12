@@ -153,6 +153,9 @@ var target_visual: Dictionary = {}
 var world_env: WorldEnvironment
 var env: Environment
 var sun: DirectionalLight3D
+var splash_particles: GPUParticles3D
+var _splash_t := 0.0
+var _splash_y := 0.0
 var sky_mat: ProceduralSkyMaterial
 var rain_particles: GPUParticles3D
 var dust_particles: GPUParticles3D
@@ -179,6 +182,12 @@ func _ready() -> void:
 
 
 # ---------------------------------------------------------------- setup
+## Wetness is global (SurfaceMats); dry out when the deployment ends so the
+## next map does not start wet.
+func _exit_tree() -> void:
+	SurfaceMats.set_wetness(0.0)
+
+
 func setup(p_map_id: String, rng: RandomNumberGenerator) -> void:
 	map_id = p_map_id
 	_rng = rng if rng != null else RandomNumberGenerator.new()
@@ -380,6 +389,13 @@ func _follow_camera() -> void:
 	rain_particles.global_position = p + ahead + Vector3(0, 16, 0)
 	dust_particles.global_position = p + ahead * 1.5 + Vector3(0, 2, 0)
 	debris_particles.global_position = p + ahead + Vector3(0, 0.5, 0)
+	if splash_particles:
+		var sp := p + ahead * 0.6
+		_splash_t -= get_process_delta_time()
+		if _splash_t <= 0.0:   # one ground probe every quarter second is plenty
+			_splash_t = 0.25
+			_splash_y = _ground_y(sp)
+		splash_particles.global_position = Vector3(sp.x, _splash_y + 0.03, sp.z)
 
 
 # ---------------------------------------------------------------- applying visuals
@@ -466,6 +482,10 @@ func _apply() -> void:
 	var rain: float = v["rain"]
 	rain_particles.amount_ratio = clampf(rain, 0.0, 1.0)
 	rain_particles.emitting = rain > 0.01
+	SurfaceMats.set_wetness(clampf(rain * 1.2, 0.0, 1.0))
+	if splash_particles:
+		splash_particles.amount_ratio = clampf(rain, 0.0, 1.0)
+		splash_particles.emitting = rain > 0.05
 	var rm := rain_particles.draw_pass_1.surface_get_material(0) as StandardMaterial3D
 	if rm:
 		var rc := Color(0.7, 0.75, 0.85).lerp(Color(0.45, 0.55, 0.8), 1.0 - light)
@@ -530,6 +550,8 @@ func _build() -> void:
 
 	rain_particles = _make_rain()
 	add_child(rain_particles)
+	splash_particles = _make_splashes()
+	add_child(splash_particles)
 	dust_particles = _make_dust()
 	add_child(dust_particles)
 	debris_particles = _make_debris()
@@ -582,6 +604,45 @@ func _particle_mat(color: Color, tex: Texture2D, billboard: int) -> StandardMate
 	m.disable_receive_shadows = true
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	return m
+
+
+## Little rings of spray where drops hit the ground around the camera.
+func _make_splashes() -> GPUParticles3D:
+	var p := GPUParticles3D.new()
+	p.name = "RainSplashes"
+	p.amount = 500
+	p.lifetime = 0.3
+	p.local_coords = false
+	p.emitting = false
+	p.visibility_aabb = AABB(Vector3(-20, -2, -20), Vector3(40, 4, 40))
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(16, 0.02, 16)
+	pm.direction = Vector3.UP
+	pm.spread = 30.0
+	pm.initial_velocity_min = 0.3
+	pm.initial_velocity_max = 0.8
+	pm.gravity = Vector3(0, -4, 0)
+	pm.scale_min = 0.6
+	pm.scale_max = 1.2
+	var sc := Curve.new()
+	sc.add_point(Vector2(0, 0.3))
+	sc.add_point(Vector2(1, 1.4))
+	var sct := CurveTexture.new()
+	sct.curve = sc
+	pm.scale_curve = sct
+	var g := Gradient.new()
+	g.set_color(0, Color(0.85, 0.9, 1.0, 0.55))
+	g.set_color(1, Color(0.85, 0.9, 1.0, 0.0))
+	var gt := GradientTexture1D.new()
+	gt.gradient = g
+	pm.color_ramp = gt
+	p.process_material = pm
+	var q := QuadMesh.new()
+	q.size = Vector2(0.16, 0.08)
+	q.material = _particle_mat(Color(1, 1, 1, 1), _soft_dot(), BaseMaterial3D.BILLBOARD_PARTICLES)
+	p.draw_pass_1 = q
+	return p
 
 
 func _make_rain() -> GPUParticles3D:

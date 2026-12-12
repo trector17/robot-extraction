@@ -41,7 +41,10 @@ jobs:
             main) echo "tag=playtest-latest" >> "$GITHUB_OUTPUT"; echo "prerelease=false" >> "$GITHUB_OUTPUT" ;;
             demo) echo "tag=playtest-demo"   >> "$GITHUB_OUTPUT"; echo "prerelease=true"  >> "$GITHUB_OUTPUT" ;;
             *)    safe=$(echo "${GITHUB_REF_NAME}" | tr -c 'A-Za-z0-9._-' '-' | sed 's/-*$//')
-                  echo "tag=playtest-${safe}" >> "$GITHUB_OUTPUT"; echo "prerelease=true" >> "$GITHUB_OUTPUT" ;;
+                  # Own namespace + ref hash so no branch can overwrite playtest-latest/-demo
+                  # or collide with another branch that sanitizes to the same name.
+                  hash=$(printf '%s' "${GITHUB_REF_NAME}" | sha1sum | cut -c1-7)
+                  echo "tag=playtest-branch-${safe}-${hash}" >> "$GITHUB_OUTPUT"; echo "prerelease=true" >> "$GITHUB_OUTPUT" ;;
           esac
 
       - name: Download Godot

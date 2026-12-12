@@ -25,7 +25,7 @@ Every time code lands on `main` or `demo`, GitHub Actions builds a Windows `.exe
 
 Saves live in `%APPDATA%\Godot\app_userdata\Scrapline Prototype\`, so downloading a new build keeps your progress.
 
-**Build a different branch:** on GitHub go to **Actions → Playtest build (Windows) → Run workflow**, choose the branch, and click **Run workflow**. In about 3 minutes a release named `playtest-<branch>` appears on the Releases page.
+**Build a different branch:** on GitHub go to **Actions → Playtest build (Windows) → Run workflow**, choose the branch, and click **Run workflow**. In about 3 minutes a release named `playtest-branch-<branch>-<hash>` appears on the Releases page.
 
 ---
 
@@ -95,5 +95,5 @@ In GitHub Desktop, click **Current branch** at the top and pick the branch (for 
 ## How it works (for maintainers)
 
 - `export_presets.cfg` defines a **Windows Desktop** preset: x86_64, `.pck` embedded in the exe, `tests/` and `docs/` excluded, `data/**/*.json` included (non-resource files are not exported by default).
-- `.github/workflows/playtest-build.yml` downloads Godot 4.8 and only the Windows export templates from `github.com/godotengine/godot-builds` (cached between runs), exports `Scrapline.exe`, moves the tag (`playtest-latest` for `main`, `playtest-demo` for `demo`, `playtest-<branch>` for manual runs) and replaces the release asset.
+- `.github/workflows/playtest-build.yml` downloads Godot 4.8 and only the Windows export templates from `github.com/godotengine/godot-builds` (cached between runs), exports `Scrapline.exe`, moves the tag (`playtest-latest` for `main`, `playtest-demo` for `demo`, `playtest-branch-<branch>-<hash>` for manual runs) and replaces the release asset.
 - To export locally: install the 4.8 export templates in Godot (**Editor → Manage Export Templates**), then **Project → Export → Windows Desktop → Export Project**.

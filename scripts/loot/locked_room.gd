@@ -174,25 +174,74 @@ class Door extends StaticBody3D:
 		collision_mask = 0
 
 	func build(col: Color) -> void:
+		var H := LockedRoom.SHUTTER_H
 		shutter = Node3D.new()
 		add_child(shutter)
-		var steel := Color(0.34, 0.35, 0.37)
-		var dark := Color(0.16, 0.16, 0.18)
-		# Shutter slats with ribs, a hazard band, and a tier-coloured trim.
-		_box(shutter, Vector3(4.4, LockedRoom.SHUTTER_H, 0.18), Vector3(0, LockedRoom.SHUTTER_H * 0.5, 0), steel)
-		for i in 9:
-			_box(shutter, Vector3(4.42, 0.06, 0.24), Vector3(0, 0.3 + i * 0.46, 0), dark)
+		var steel := Color(0.36, 0.37, 0.39)
+		var dark := Color(0.13, 0.13, 0.15)
+		var grime := Color(0.22, 0.2, 0.18)
+		# Roll-up shutter: curved slats (each a raised band with a dark groove),
+		# a heavy bottom bar with lift handles, and a hazard kick plate.
+		_box(shutter, Vector3(4.36, H, 0.1), Vector3(0, H * 0.5, -0.02), steel.darkened(0.2))
+		var n := int(H / 0.26)
+		for i in n:
+			var y := 0.5 + i * 0.26
+			if y > H - 0.1:
+				break
+			_box(shutter, Vector3(4.38, 0.2, 0.16), Vector3(0, y, 0.02), steel.lerp(grime, clampf(0.35 - y * 0.08, 0.0, 0.35)))
+			_box(shutter, Vector3(4.38, 0.03, 0.18), Vector3(0, y + 0.12, 0.02), dark)
+		_box(shutter, Vector3(4.42, 0.32, 0.24), Vector3(0, 0.2, 0.02), Color(0.25, 0.25, 0.27))
 		for i in 8:
-			var stripe := Color(0.95, 0.75, 0.1) if i % 2 == 0 else Color(0.08, 0.08, 0.08)
-			_box(shutter, Vector3(0.55, 0.35, 0.22), Vector3(-1.925 + i * 0.55, 0.18, 0.01), stripe)
-		_box(shutter, Vector3(4.5, 0.12, 0.26), Vector3(0, LockedRoom.SHUTTER_H - 0.06, 0), col, true)
-		for sx in [-2.25, 2.25]:
-			_box(shutter, Vector3(0.1, LockedRoom.SHUTTER_H, 0.26), Vector3(sx, LockedRoom.SHUTTER_H * 0.5, 0), col.darkened(0.3))
-		# Keypad / lock box on the outside face.
-		_box(self, Vector3(0.42, 0.6, 0.16), Vector3(1.55, 1.35, 0.2), Color(0.12, 0.12, 0.13))
-		light = _box(self, Vector3(0.22, 0.12, 0.05), Vector3(1.55, 1.52, 0.29), col, true)
+			var stripe := Color(0.95, 0.72, 0.1) if i % 2 == 0 else Color(0.07, 0.07, 0.07)
+			_box(shutter, Vector3(0.55, 0.24, 0.02), Vector3(-1.925 + i * 0.55, 0.2, 0.145), stripe)
+		for sx in [-1.2, 1.2]:
+			_box(shutter, Vector3(0.06, 0.06, 0.16), Vector3(sx - 0.15, 0.42, 0.18), dark)
+			_box(shutter, Vector3(0.06, 0.06, 0.16), Vector3(sx + 0.15, 0.42, 0.18), dark)
+			_box(shutter, Vector3(0.36, 0.06, 0.06), Vector3(sx, 0.42, 0.26), steel.lightened(0.15))
+		# Stencilled SEALED plate with rivets and grime streaks.
+		_box(shutter, Vector3(1.6, 0.42, 0.03), Vector3(0, 2.1, 0.115), Color(0.75, 0.12, 0.1))
+		var st2 := Label3D.new()
+		st2.text = "SEALED"
+		st2.font_size = 72
+		st2.pixel_size = 0.004
+		st2.modulate = Color(0.95, 0.92, 0.85)
+		st2.shaded = true
+		st2.position = Vector3(0, 2.1, 0.135)
+		shutter.add_child(st2)
+		for sx in [-0.74, 0.74]:
+			for sy in [-0.15, 0.15]:
+				var rv := _box(shutter, Vector3(0.04, 0.04, 0.03), Vector3(sx, 2.1 + sy, 0.13), steel.lightened(0.2))
+				rv.rotation.z = PI / 4
 		for k in 3:
-			_box(self, Vector3(0.08, 0.06, 0.04), Vector3(1.47 + k * 0.08, 1.25, 0.29), Color(0.5, 0.5, 0.5))
+			_box(shutter, Vector3(0.12 + k * 0.05, 0.8 + k * 0.3, 0.01), Vector3(-1.6 + k * 1.5, H - 0.7 - k * 0.15, 0.118), steel.darkened(0.3))
+		# Fixed frame: guide rails, roller drum housing with tier trim, and
+		# corner warning beacons in the room's rarity colour.
+		for sx in [-2.3, 2.3]:
+			_box(self, Vector3(0.18, H + 0.2, 0.34), Vector3(sx, (H + 0.2) * 0.5, 0), dark)
+			_box(self, Vector3(0.06, H, 0.38), Vector3(sx * 0.985, H * 0.5, 0), steel.darkened(0.35))
+		_box(self, Vector3(4.8, 0.55, 0.62), Vector3(0, H + 0.3, 0.05), Color(0.27, 0.28, 0.3))
+		_box(self, Vector3(4.82, 0.08, 0.64), Vector3(0, H + 0.04, 0.05), col, true)
+		for sx in [-2.2, 2.2]:
+			_box(self, Vector3(0.2, 0.08, 0.2), Vector3(sx, H + 0.62, 0.12), dark)
+			_box(self, Vector3(0.14, 0.14, 0.14), Vector3(sx, H + 0.73, 0.12), col, true)
+		# Keypad lock box: armoured housing, screen, 3x4 key grid, card slot,
+		# conduit up into the drum, and the blinking status light.
+		_box(self, Vector3(0.5, 0.76, 0.18), Vector3(1.62, 1.4, 0.24), Color(0.11, 0.11, 0.12))
+		_box(self, Vector3(0.56, 0.08, 0.24), Vector3(1.62, 1.82, 0.27), dark)
+		_box(self, Vector3(0.36, 0.16, 0.02), Vector3(1.62, 1.6, 0.34), Color(0.05, 0.12, 0.1))
+		var scr := Label3D.new()
+		scr.text = "LOCKED"
+		scr.font_size = 40
+		scr.pixel_size = 0.0022
+		scr.modulate = col.lightened(0.3)
+		scr.position = Vector3(1.62, 1.6, 0.352)
+		add_child(scr)
+		for r in 4:
+			for k in 3:
+				_box(self, Vector3(0.07, 0.05, 0.03), Vector3(1.52 + k * 0.1, 1.44 - r * 0.075, 0.345), Color(0.55, 0.56, 0.58))
+		_box(self, Vector3(0.22, 0.03, 0.03), Vector3(1.62, 1.1, 0.345), Color(0.02, 0.02, 0.02))
+		_box(self, Vector3(0.05, H - 1.85, 0.05), Vector3(1.86, 1.85 + (H - 1.85) * 0.5, 0.2), Color(0.2, 0.2, 0.2))
+		light = _box(self, Vector3(0.3, 0.06, 0.04), Vector3(1.62, 1.72, 0.35), col, true)
 		var cs := CollisionShape3D.new()
 		var bs := BoxShape3D.new()
 		bs.size = Vector3(4.4, LockedRoom.SHUTTER_H, 0.5)

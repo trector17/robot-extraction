@@ -51,6 +51,10 @@ func _teleport(w: DeployWorld, pos: Vector3) -> void:
 	w.player.global_position = pos + Vector3(0, 0.4, 0)
 	w.player.velocity = Vector3.ZERO
 	await _frames(3)
+	# process_frame fires *before* nodes' _process, so wait two: the second
+	# guarantees DeployWorld._process (zone and gate updates) ran with the new
+	# position. Three physics frames can all land in one slow frame.
+	await get_tree().process_frame
 	await get_tree().process_frame
 
 
@@ -104,8 +108,16 @@ func _run() -> void:
 	check(w.player_zone == "outer" and rg.in_approach(w.player.global_position), "player waits at the gate on the Outer Yard side")
 	var hit := w.player.move_and_collide(Vector3(0, 0, -12), true)
 	check(hit != null and (hit.get_collider() as Node).name == "Shutter", "a sealed gate blocks the way in")
-	await get_tree().process_frame
-	check(w.player.prompt_text.find("ONE WAY") >= 0, "gate prompt warns it is one way: '%s'" % w.player.prompt_text)
+	# DeployWorld._process writes the gate prompt and the robot's physics tick
+	# clears it, so sample at physics_frame (which fires right after _process
+	# on a frame's first tick) for a few frames.
+	var gate_prompt := ""
+	for _i in 20:
+		await get_tree().physics_frame
+		gate_prompt = w.player.prompt_text
+		if gate_prompt.find("ONE WAY") >= 0:
+			break
+	check(gate_prompt.find("ONE WAY") >= 0, "gate prompt warns it is one way: '%s'" % gate_prompt)
 	# Menus own the input: holding E in the inventory/pause menu does nothing.
 	w.player.controls_enabled = false
 	Input.action_press("interact")

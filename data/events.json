@@ -1,0 +1,109 @@
+{
+  "_readme": "Live raid events and hackable terminals (scripts/events/). The RaidEvents director schedules schedule.count events per run from the run seed. Each event has per-zone weights (zones missing from a map are skipped, so events work on any map), a start window in seconds after link-in, a cooldown before the same event may start again and max_per_run. Loot uses the loot roller (Loot.roll) with the tables named here; tier_bump raises the zone's tier cap. Enemy types refer to parts.json 'enemies'. Terminal types are rewards for winning the hacking minigame (hack block).",
+  "schedule": {
+    "count": [2, 4],
+    "min_gap": 60,
+    "spread": 150
+  },
+  "events": {
+    "supply_drop": {
+      "name": "Supply Drop",
+      "weight": {"outer": 3, "red": 3},
+      "start": [50, 480],
+      "cooldown": 180,
+      "max_per_run": 2,
+      "fall_seconds": 7.0,
+      "fall_height": 140.0,
+      "open_seconds": 6.0,
+      "claim_seconds": 240,
+      "table": "c_crate",
+      "rolls": 3,
+      "tier_bump": 1,
+      "crate_chance": 0.4,
+      "crate_tier": [1, 2],
+      "converge_radius": 110,
+      "rival_claim_seconds": 9.0
+    },
+    "hauler_convoy": {
+      "name": "Scrap Hauler",
+      "weight": {"outer": 3, "red": 1},
+      "start": [80, 420],
+      "cooldown": 300,
+      "max_per_run": 1,
+      "speed": 4.2,
+      "health_mult": 3.5,
+      "scale": 1.7,
+      "enemy_type": "brute",
+      "escorts": [2, 3],
+      "escort_types": ["patrol", "scav"],
+      "min_route": 140,
+      "spill_containers": ["crate", "toolbox", "box"],
+      "crate_tier": [1, 2]
+    },
+    "mag_storm": {
+      "name": "Magnetic Storm",
+      "weight": {"outer": 2, "red": 2},
+      "start": [100, 600],
+      "cooldown": 300,
+      "max_per_run": 1,
+      "duration": 150,
+      "radius": 48,
+      "salvage_mult": 2,
+      "scanner_mult": 0.12,
+      "strike_interval": [2.5, 6.0],
+      "strike_damage": 28,
+      "strike_radius": 5.0
+    },
+    "bounty_mark": {
+      "name": "Bounty Mark",
+      "weight": {"outer": 2, "red": 3},
+      "start": [40, 360],
+      "cooldown": 400,
+      "max_per_run": 1,
+      "duration": 420,
+      "credits": {"outer": 180, "red": 350},
+      "health_mult": 1.6,
+      "condition": [0.88, 1.0],
+      "types": ["brute", "sentinel", "patrol"],
+      "names": ["Rustmaw", "Gearjack Vell", "The Tallyman", "Sootfang", "Brass Widow", "Ninebolt", "Old Grindle"]
+    },
+    "lockdown_vault": {
+      "name": "Lockdown Vault",
+      "weight": {"outer": 1, "red": 3},
+      "start": [30, 240],
+      "cooldown": 900,
+      "max_per_run": 1,
+      "terminals": 2,
+      "terminal_distance": [30, 65],
+      "guards": 3,
+      "guard_types": ["patrol", "brute"],
+      "containers": ["safe", "server_rack"],
+      "crate_tier": [2, 3]
+    }
+  },
+  "terminals": {
+    "per_district": 1,
+    "max": 10,
+    "hold_seconds": 0.6,
+    "types": {
+      "scanner": {"name": "Survey Terminal", "w": 3, "reveal_radius": 80, "reveal_seconds": 90, "color": [0.35, 0.9, 1.0]},
+      "override": {"name": "Override Terminal", "w": 2, "radius": 45, "disable_seconds": 10, "color": [1.0, 0.85, 0.25]},
+      "beacon": {"name": "Lift Beacon", "w": 2, "zones": ["red"], "call_seconds": 20, "color": [0.35, 1.0, 0.45]},
+      "cache": {"name": "Cache Lock", "w": 2, "container": "safe", "color": [1.0, 0.45, 0.9]},
+      "vault": {"name": "Vault Terminal", "w": 0, "color": [1.0, 0.35, 0.25]}
+    }
+  },
+  "hack": {
+    "segments": 12,
+    "lit": 3,
+    "hits_needed": 3,
+    "max_misses": 3,
+    "base_speed": 2.2,
+    "speed_step": 0.55,
+    "time_limit": 16.0,
+    "start_grace": 0.35,
+    "miss_alert": 6.0,
+    "fail_alert": 14.0,
+    "lockout_seconds": 25.0
+  }
+}

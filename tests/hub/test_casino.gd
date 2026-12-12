@@ -394,14 +394,19 @@ static func _test_module(t: Node, hub: Hub) -> void:
 	# Session tracking: walk the pilot into the casino and out again.
 	var home := hub.pilot.global_position
 	hub.pilot.global_position = Vector3(-30, 0.1, -20)
-	await t.frames(3)
+	# The casino checks the pilot's zone in _process. On a slow CI runner
+	# several physics frames can pass inside one idle frame, so wait for
+	# idle (process) frames, not physics frames.
+	for i in 3:
+		await t.get_tree().process_frame
 	t.check(casino.in_session and casino.hud_label.visible, "entering the casino starts a session and shows the HUD")
 	casino.record_play("slots", 10, 30)
 	t.check(casino.session_net == 20 and casino.session_hands == 1, "session tracks net Chips and plays")
 	t.check(casino.hud_label.text.contains("+20"), "HUD shows session net")
 	t.check(casino.format_time(75.0) == "1:15" and casino.format_time(3725.0) == "1:02:05", "session timer formatting")
 	hub.pilot.global_position = home
-	await t.frames(3)
+	for i in 3:
+		await t.get_tree().process_frame
 	t.check(not casino.in_session and not casino.hud_label.visible, "leaving the casino ends the session and hides the HUD")
 
 	# Restore wallet.

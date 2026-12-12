@@ -8,12 +8,14 @@ extends RefCounted
 
 
 ## Rolls and applies pocket loot. Returns the drops that were rolled.
-static func fill(wreck: Robot, enemy_type: String, rng: RandomNumberGenerator = null) -> Array:
+## map_id / zone pick the zone's pocket table and tier cap (empty = Loot's
+## current map / zone). The deployment passes the zone the bot spawned in.
+static func fill(wreck: Robot, enemy_type: String, rng: RandomNumberGenerator = null, map_id: String = "", zone: String = "") -> Array:
 	var r := rng
 	if r == null:
 		r = RandomNumberGenerator.new()
 		r.randomize()
-	var drops := Loot.roll(Loot.enemy_table(enemy_type), r)
+	var drops := Loot.roll(Loot.enemy_table(enemy_type, zone), r, map_id, zone)
 	var bag_drops: Array = []
 	var parent := wreck.get_parent()
 	var crate_n := 0

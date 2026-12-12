@@ -1,0 +1,242 @@
+extends Node3D
+## The pilot's view. Default is the HEADSET view: the camera sits in the
+## robot's optics head, the pilot's own chassis/head/core are culled (render
+## layer OWN_BODY_LAYER), and the arms stay visible like a cockpit. V / Y /
+## Back toggles to the third-person DRONE FEED with a smooth blend.
+##
+## Adds camera feel on top of the aim transform: locomotion head bob, recoil,
+## melee punch, damage shake (trauma), boost/dash FOV punch, and a power-down
+## droop while the robot is shut down. Aim never uses the shaken transform:
+## see aim_transform.
+
+const ControlsConfig := preload("res://scripts/input/controls_config.gd")
+
+## Render layer 11. The player's own chassis/core meshes live ONLY on this
+## layer; the headset camera's cull_mask leaves it out.
+const OWN_BODY_LAYER := 1 << 10
+const ALL_LAYERS := 0xFFFFF
+const TP_NEAR := 0.05
+const CULL_SWITCH_BLEND := 0.2   # past this blend the chassis becomes visible
+
+signal view_changed(first_person: bool)
+
+## Remembered for the whole session (survives yard reloads).
+static var drone_view: bool = false
+
+var robot: Robot
+var camera: Camera3D
+var tp_yaw: Node3D
+var tp_pitch: Node3D
+var spring: SpringArm3D
+var tp_anchor: Node3D
+
+var view_blend: float = 0.0          # 0 = headset, 1 = drone feed
+var head_offset := Vector3(0, 1.6, 0) # optics position in robot-local space
+var aim_transform := Transform3D()    # un-shaken view used for aiming
+
+var _cam: Dictionary = {}
+var _loco: Dictionary = {}
+var _bob_phase: float = 0.0
+var _bob_weight: float = 0.0
+var _trauma: float = 0.0
+var _recoil := Vector2.ZERO           # x = pitch kick, y = yaw kick
+var _punch: float = 0.0
+var _fov_kick: float = 0.0
+var _dash_kick: float = 0.0
+var _fov_kick_total: float = 0.0
+var _droop: float = 0.0
+var _time: float = 0.0
+var _noise := FastNoiseLite.new()
+
+
+func setup(p_robot: Robot) -> void:
+	robot = p_robot
+	_cam = ControlsConfig.section("camera")
+	top_level = true
+	var leg_type := "wheels"
+	if robot.parts.has("legs"):
+		leg_type = String((robot.parts["legs"]["data"] as Dictionary).get("type", "wheels"))
+	_loco = ControlsConfig.locomotion(leg_type)
+	_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	_noise.frequency = 1.0
+	_noise.seed = randi()
+	_compute_head_offset()
+	_cull_own_body()
+
+	tp_yaw = Node3D.new()
+	tp_yaw.top_level = true
+	add_child(tp_yaw)
+	tp_pitch = Node3D.new()
+	tp_yaw.add_child(tp_pitch)
+	spring = SpringArm3D.new()
+	spring.spring_length = _c("tp_spring_length", 6.5)
+	spring.collision_mask = 1
+	var probe := SphereShape3D.new()
+	probe.radius = 0.3
+	spring.shape = probe
+	spring.position = Vector3(_c("tp_shoulder_offset", 0.9), 0, 0)
+	tp_pitch.add_child(spring)
+	tp_anchor = Node3D.new()
+	spring.add_child(tp_anchor)
+
+	camera = Camera3D.new()
+	camera.name = "PilotCamera"
+	camera.top_level = true
+	camera.far = 400
+	add_child(camera)
+	view_blend = 1.0 if drone_view else 0.0
+	_apply_lens(view_blend)
+
+
+func _c(key: String, fallback: float) -> float:
+	return float(_cam.get(key, fallback))
+
+
+## Optics head position from the chassis data (mirrors robot_builder.gd:
+## head sits on the chassis top, slightly forward).
+func _compute_head_offset() -> void:
+	var csize := Vector3(1.2, 1.0, 1.0)
+	if robot.parts.has("chassis"):
+		var sz: Variant = (robot.parts["chassis"]["data"] as Dictionary).get("size", null)
+		if sz is Array and (sz as Array).size() == 3:
+			csize = Vector3(float(sz[0]), float(sz[1]), float(sz[2]))
+	# The sensor sits low and back in the head mount so both arms' barrels
+	# show in the lower corners of the view, like a cockpit.
+	var head_y := robot.chest_height + csize.y * 0.5 + 0.2
+	head_offset = Vector3(0, head_y - _c("fp_eye_drop", 0.22), -csize.z * 0.15 + _c("fp_eye_back", 0.45))
+
+
+## Puts every mesh of the player's own chassis (incl. the optics head) and
+## back-mounted core on OWN_BODY_LAYER only. Arms and locomotion stay on
+## layer 1, so the headset sees its weapons and feet.
+func _cull_own_body() -> void:
+	for slot in ["chassis", "core"]:
+		var pv: Node3D = robot.pivots.get(slot)
+		if pv:
+			_set_layers(pv, OWN_BODY_LAYER)
+
+
+func _set_layers(n: Node, layers: int) -> void:
+	if n is VisualInstance3D:
+		(n as VisualInstance3D).layers = layers
+	for ch in n.get_children():
+		_set_layers(ch, layers)
+
+
+# ------------------------------------------------------------------ public
+func is_first_person() -> bool:
+	return not drone_view
+
+
+func toggle_view() -> void:
+	set_drone_view(not drone_view)
+
+
+func set_drone_view(on: bool) -> void:
+	if drone_view == on:
+		return
+	drone_view = on
+	view_changed.emit(not on)
+
+
+## Kick the view up (ranged) or punch it forward (melee). `amount` is radians.
+func add_recoil(amount: float, melee: bool) -> void:
+	var fx_scale := _c("shake_scale", 1.0)
+	if melee:
+		_punch = minf(_punch + _c("melee_punch", 0.16) * fx_scale, _c("melee_punch", 0.16) * 2.0)
+		return
+	var cap := _c("recoil_max", 0.09)
+	_recoil.x = minf(_recoil.x + minf(amount, cap) * fx_scale, cap * 2.0)
+	_recoil.y += randf_range(-0.35, 0.35) * minf(amount, cap) * fx_scale
+
+
+## Adds screen-shake trauma (0..1).
+func add_trauma(amount: float) -> void:
+	_trauma = clampf(_trauma + amount, 0.0, 1.0)
+
+
+func dash_kick() -> void:
+	_dash_kick = 1.0
+
+
+# ----------------------------------------------------------------- per tick
+func update_view(delta: float, yaw: float, pitch: float, h_speed: float, boosting: bool) -> void:
+	if robot == null:
+		return
+	_time += delta
+	var want_tp := drone_view or robot.dead
+	var tt := maxf(0.01, _c("transition_time", 0.35))
+	view_blend = move_toward(view_blend, 1.0 if want_tp else 0.0, delta / tt)
+	var s := smoothstep(0.0, 1.0, view_blend)
+
+	# Third-person rig
+	tp_yaw.global_position = robot.global_position + Vector3(0, robot.chest_height + _c("tp_height", 0.9), 0)
+	tp_yaw.rotation = Vector3(0, yaw, 0)
+	tp_pitch.rotation = Vector3(minf(pitch, ControlsConfig.num("input", "tp_pitch_max", 0.55)), 0, 0)
+	var tp_xf := tp_anchor.global_transform
+
+	# Headset mount (body-relative position, look-relative rotation)
+	var body_basis := Basis(Vector3.UP, robot.rotation.y)
+	var fp_origin := robot.global_position + body_basis * head_offset
+	var fp_xf := Transform3D(Basis.from_euler(Vector3(pitch, yaw, 0)), fp_origin)
+
+	aim_transform = fp_xf if s <= 0.0 else (tp_xf if s >= 1.0 else fp_xf.interpolate_with(tp_xf, s))
+
+	# --- feel layers
+	var fx_scale := _c("shake_scale", 1.0)
+	var fp_w := 1.0 - s
+	var bob := _bob(delta, h_speed) * fp_w
+	_droop = move_toward(_droop, 1.0 if (robot.shutdown_timer > 0.0 or robot.dead) else 0.0, delta * _c("droop_rate", 2.2))
+	var droop := smoothstep(0.0, 1.0, _droop) * fp_w
+	var k := 1.0 - exp(-_c("recoil_return", 11.0) * delta)
+	_recoil = _recoil.lerp(Vector2.ZERO, k)
+	_punch = lerpf(_punch, 0.0, k)
+	_trauma = maxf(0.0, _trauma - _c("shake_decay", 1.6) * delta)
+	var shake := _trauma * _trauma * fx_scale
+	var f := _c("shake_freq", 22.0)
+	var t := _time * f
+	var sh_rot := Vector3(_noise.get_noise_2d(t, 0.0), _noise.get_noise_2d(t, 50.0), _noise.get_noise_2d(t, 100.0)) * _c("shake_max_angle", 0.05) * shake
+	var sh_pos := Vector3(_noise.get_noise_2d(t, 150.0), _noise.get_noise_2d(t, 200.0), 0.0) * _c("shake_max_offset", 0.14) * shake
+
+	var view := aim_transform
+	var local_rot := Basis.from_euler(Vector3(
+		_recoil.x + droop * _c("droop_pitch", -0.42) + sh_rot.x,
+		_recoil.y + sh_rot.y,
+		bob.y + droop * _c("droop_roll", 0.12) + sh_rot.z))
+	view.basis = view.basis * local_rot
+	var offset := Vector3(sh_pos.x, sh_pos.y + bob.x - droop * _c("droop_drop", 0.18), -_punch)
+	view.origin += view.basis * offset
+	camera.global_transform = view
+
+	# FOV punch
+	var kick_target := _c("boost_fov", 8.0) if boosting else 0.0
+	_fov_kick = lerpf(_fov_kick, kick_target, clampf(_c("fov_lerp", 7.0) * delta, 0.0, 1.0))
+	_dash_kick = maxf(0.0, _dash_kick - delta * 3.0)
+	_fov_kick_total = _fov_kick + _c("dash_fov", 14.0) * smoothstep(0.0, 1.0, _dash_kick)
+	_apply_lens(s)
+
+
+
+func _apply_lens(s: float) -> void:
+	if camera == null:
+		return
+	camera.fov = lerpf(_c("fp_fov", 80.0), _c("tp_fov", 72.0), s) + _fov_kick_total * _c("shake_scale", 1.0)
+	camera.near = lerpf(_c("fp_near", 0.04), TP_NEAR, s)
+	camera.cull_mask = (ALL_LAYERS & ~OWN_BODY_LAYER) if s < CULL_SWITCH_BLEND else ALL_LAYERS
+
+
+## Returns Vector3(vertical offset, roll, unused) for the locomotion bob.
+func _bob(delta: float, h_speed: float) -> Vector3:
+	var on_floor := robot.is_on_floor()
+	var target_w := clampf(h_speed / 4.0, 0.0, 1.0) if on_floor else 0.0
+	_bob_weight = move_toward(_bob_weight, target_w, delta * 4.0)
+	_bob_phase = fmod(_bob_phase + h_speed * delta * float(_loco.get("bob_freq", 0.6)), TAU * 64.0)
+	var amp := float(_loco.get("bob_amp", 0.015)) * _bob_weight
+	var roll := float(_loco.get("bob_roll", 0.004)) * _bob_weight * sin(_bob_phase)
+	var y := 0.0
+	if String(_loco.get("bob_style", "smooth")) == "stomp":
+		# Sharp cusp at each foot strike, rounded at the top of the stride.
+		y = amp * (absf(sin(_bob_phase)) - 0.5) * 2.0
+	else:
+		y = amp * sin(_bob_phase * 2.0)
+	return Vector3(y, roll, 0.0)

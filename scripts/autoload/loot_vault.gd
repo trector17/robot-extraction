@@ -254,7 +254,7 @@ func sell_item(id: String, n: int = 1) -> Dictionary:
 	if int(items[id]) <= 0:
 		items.erase(id)
 	change("credits", value, "sell_item")
-	_bump_stat("valuables_sold", n)
+	_bump_stat("collectibles_sold" if String(info.get("type", "")) == "collectible" else "valuables_sold", n)
 	return _result(true, "Sold %dx %s for %d Credits." % [n, Loot.item_name(id), value], {"credits": value})
 
 

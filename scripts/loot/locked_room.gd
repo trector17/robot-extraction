@@ -93,6 +93,8 @@ func claim_containers(all: Array) -> LootContainer:
 			c.display_name = "%s %s" % [room_name.get_slice(" ", room_name.get_slice_count(" ") - 1), c.display_name]
 		c.cap_override = tier
 		c.sealed = true
+		if c.is_inside_tree():
+			c.call("_refresh_label")
 		containers.append(c)
 	return chest
 

@@ -105,6 +105,8 @@ func roll_contents() -> Array:
 ## Returns the drops; the caller hands back what it could not take with
 ## keep_leftovers().
 func complete_search() -> Array:
+	if sealed:  # behind a LockedRoom's shutters: nobody gets in without the key
+		return []
 	var drops := roll_contents().duplicate(true)
 	contents.clear()
 	var first := not is_searched

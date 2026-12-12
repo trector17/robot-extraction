@@ -133,6 +133,16 @@ func _data() -> void:
 	check(float(Attachments.info("spade_edge").get("dig", 0)) > 0.0, "the Spade Edge mod can dig")
 	var vault_mods := Attachments.all_ids().filter(func(a: String) -> bool: return Attachments.tier(a) == 5)
 	check(vault_mods.size() >= 4, "vault-only tier 5 mods exist (%d)" % vault_mods.size())
+	var leaked := {}
+	var arng := _rng(5)
+	for i in 3000:
+		var aid := Attachments.roll_id(arng, "red")
+		if bool(Attachments.info(aid).get("vault_only", false)):
+			leaked[aid] = true
+	check(leaked.is_empty(), "vault mods never drop from ordinary containers or wrecks %s" % [leaked.keys()])
+	var qm_ids: Array = VendorLogic.data().get("quartermaster_stock", []).map(func(e: Dictionary) -> String: return String(e["id"]))
+	var dup := qm_ids.filter(func(i: String) -> bool: return qm_ids.count(i) > 1)
+	check(dup.is_empty() and qm_ids.has("rust_key") and qm_ids.has("spade_edge"), "the Quartermaster stocks keys and the Spade Edge once each %s" % [dup])
 	check(Loot.warnings.is_empty(), "loot data loads without warnings %s" % [Loot.warnings])
 
 
@@ -380,13 +390,29 @@ func _rustfield_run() -> void:
 	Input.action_release("interact")
 	check(site2.is_dug and LootVault.run_items.size() + w.player.cargo_parts.size() + w.player.cargo_scrap > haul0, "holding Interact on a buried cache with a digging arm digs it into the cargo bag")
 	w.player.parts[spare_slot]["id"] = old_id
+	# Nobody, rivals included, can empty a sealed container.
+	var sealed_left: LootContainer = null
+	for r in rooms:
+		if not (r as LockedRoom).is_open:
+			for c in (r as LockedRoom).containers:
+				if is_instance_valid(c):
+					sealed_left = c
+			if sealed_left:
+				break
+	check(sealed_left != null and sealed_left.complete_search().is_empty() and sealed_left.has_loot(), "a sealed container gives nothing to anyone until its room is unlocked")
 	# A map found mid-run marks a site right away.
 	var before := get_tree().get_nodes_in_group(DigSite.GROUP).size()
 	LootVault.run_add_item("tmap_rustfield_2", 1)
 	w.on_item_found("tmap_rustfield_2")
 	check(get_tree().get_nodes_in_group(DigSite.GROUP).size() == before + 1, "a treasure map picked up mid-run marks a new dig site")
+	var cap := int(Digging.config().get("max_mapped_sites", 3))
+	for k in cap + 2:
+		w.on_item_found("tmap_rustfield_4")
+	var open_mapped := get_tree().get_nodes_in_group(DigSite.GROUP).filter(func(n: Node) -> bool: return (n as DigSite).is_mapped() and not (n as DigSite).is_dug).size()
+	check(open_mapped <= cap, "maps found mid-run respect max_mapped_sites (%d open, cap %d)" % [open_mapped, cap])
+	before = get_tree().get_nodes_in_group(DigSite.GROUP).size()
 	w.on_item_found("tmap_smelter_row_2")
-	check(get_tree().get_nodes_in_group(DigSite.GROUP).size() == before + 1, "maps for other yards don't mark sites here")
+	check(get_tree().get_nodes_in_group(DigSite.GROUP).size() == before, "maps for other yards don't mark sites here")
 	w.queue_free()
 	await _frames(3)
 	LootVault.run_reset()

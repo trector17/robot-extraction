@@ -120,6 +120,21 @@ static func run(t: Node, hub: Hub) -> void:
 	# ------------------------------------------------------- travel pipe
 	var pipe := room.pipe
 	pipe.debug_fast = true
+	# No pipe mesh may cross the Base facade's ticker or SCRAPLINE neon (playtest fix).
+	var facade := AABB(Vector3(-7.6, 6.1, 11.3), Vector3(15.2, 3.6, 0.8))
+	var crossing := 0
+	for c in pipe.get_children():
+		if c is MeshInstance3D:
+			var mi := c as MeshInstance3D
+			if (mi.global_transform * mi.get_aabb()).intersects(facade):
+				crossing += 1
+	t.check(crossing == 0, "travel pipe stays clear of the facade ticker and neon sign (%d crossing)" % crossing)
+	var decor_planters := 0
+	if hub.modules.has("plaza_life"):
+		for n in hub.modules["plaza_life"].find_children("*", "Node3D", true, false):
+			if (n as Node3D).global_position.distance_to(Vector3(17, 0, 10)) < 0.3:
+				decor_planters += 1
+	t.check(decor_planters == 0, "no planter on the Pilot Bay walkway at (17, 0, 10)")
 	t.check(HomeBase.is_unlocked(), "suite runs as a home owner")
 	t.check(pipe.ride(false), "riding the home capsule starts a pipe trip")
 	t.check(hub.zone_at(hub.pilot.global_position) == "plaza", "the pipe drops you on the Plaza")

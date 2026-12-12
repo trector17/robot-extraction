@@ -220,6 +220,29 @@ func _run() -> void:
 		all_ok = all_ok and t.length() > 10
 	check(all_ok, "tooltips build for every stash part")
 
+	# Selected deploy map card under the stash (right column).
+	var mc: MapCard = garage.map_card
+	check(mc != null and mc.is_visible_in_tree(), "map card shows in the right column")
+	check(mc.get_parent().get_child(0) == stash and mc.get_index() > stash.get_index(), "map card sits under the stash")
+	var cur_name := String(MapDB.get_map(GameState.current_deploy_map()).get("name", "")).to_upper()
+	check(mc.title_label.text == cur_name, "map card names the selected map (%s)" % cur_name)
+	check(mc.info.text.contains("loot"), "map card lists what each zone can drop")
+	GameState.extracts = 99
+	var before := GameState.current_deploy_map()
+	mc.cycle_requested.emit(1)
+	await _frames(1)
+	var after := GameState.current_deploy_map()
+	check(after != before and mc.title_label.text == String(MapDB.get_map(after).get("name", "")).to_upper(), "map card arrows switch the deploy map and redraw")
+	check(garage.map_button.text.contains(String(MapDB.get_map(after).get("name", ""))), "MAP button agrees with the card")
+	mc.cycle_requested.emit(-1)
+	await _frames(1)
+	check(GameState.current_deploy_map() == before, "back arrow returns to the previous map")
+	var inv: InventoryScreen = garage.open_inventory()
+	await _frames(2)
+	check(inv.map_card != null and inv.map_card.title_label.text == cur_name, "stash inventory shows the selected map under the grid")
+	inv.close()
+	await _frames(2)
+
 	garage.queue_free()
 	await _frames(3)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(GameState.save_path))

@@ -133,6 +133,12 @@ func is_junk(id: String) -> bool:
 	return bool(get_part(id).get("junk", false))
 
 
+## Boss signature parts (boss_drop) only come from their boss: never sold
+## by vendors or handed to generated arena rivals.
+func is_boss_only(id: String) -> bool:
+	return get_part(id).has("boss_drop")
+
+
 func family_name(fam: String) -> String:
 	return String((families.get(fam, {}) as Dictionary).get("name", fam.capitalize()))
 

@@ -43,7 +43,7 @@ static func weight_class(lo: Dictionary) -> String:
 static func ids_for(slot_type: String) -> Array[String]:
 	var out: Array[String] = []
 	for id in PartDB.parts:
-		if String(PartDB.parts[id].get("slot", "")) == slot_type:
+		if String(PartDB.parts[id].get("slot", "")) == slot_type and not PartDB.parts[id].has("boss_drop"):
 			out.append(String(id))
 	out.sort()
 	return out

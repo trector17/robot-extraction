@@ -39,7 +39,7 @@
   },
   "drops": {
     "_readme": "Chance that a searched container (by kind) holds one extra attachment, and that a rogue bot's loot bag does. Tier is picked by zone weights (index = tier 0..5).",
-    "container_chance": {"default": 0.1, "toolbox": 0.35, "server_rack": 0.25, "locker": 0.2, "safe": 0.2, "crate": 0.15, "duffel": 0.15},
+    "container_chance": {"default": 0.1, "toolbox": 0.35, "server_rack": 0.25, "locker": 0.2, "safe": 0.2, "crate": 0.15, "duffel": 0.15, "weapon_locker": 0.35, "parts_bin": 0.3, "cash_register": 0.05, "courier_case": 0.15, "red_cache": 0.4, "slag_cart": 0.1, "foundry_strongbox": 0.3},
     "wreck_chance": 0.08,
     "zone_tier_weights": {
       "outer": [0, 55, 35, 10, 0, 0],

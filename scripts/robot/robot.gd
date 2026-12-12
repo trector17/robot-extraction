@@ -10,6 +10,12 @@ extends CharacterBody3D
 signal part_destroyed(slot: String, intact: bool)
 signal damaged(slot: String, attacker: Robot)
 signal died(robot: Robot)
+## Combat event hooks (mechanics). Emitted on the ATTACKER when one of its
+## hits lands, so the HUD, sound and camera can react without polling.
+signal hit_landed(target: Robot, slot: String, amount: float, part_destroyed: bool)
+## Emitted whenever a weapon actually fires/swings (recoil, muzzle FX, sound,
+## and AI hearing).
+signal weapon_fired(slot: String, from: Vector3, to: Vector3)
 
 const GRAVITY := 22.0
 const OVERHEAT_SHUTDOWN := 3.0
@@ -199,6 +205,7 @@ func fire_weapon(slot: String, aim_point: Vector3, extra_spread_deg: float = 0.0
 		_swing(slot)
 	else:
 		_spawn_tracer(from, end, String(w.get("dmg_type", "kinetic")))
+	weapon_fired.emit(slot, from, end)
 
 
 func _swing(slot: String) -> void:
@@ -233,12 +240,22 @@ func take_hit(slot: String, amount: float, dmg_type: String, attacker: Robot) ->
 		return
 	var p: Dictionary = parts[slot]
 	var mult: float = DAMAGE_MULT.get(dmg_type, {}).get(slot, 1.0)
-	p["hp"] = float(p["hp"]) - amount * mult
+	var dealt := amount * mult
+	p["hp"] = float(p["hp"]) - dealt
 	_update_tint(slot)
 	damaged.emit(slot, attacker)
 	_on_damaged(slot, attacker)
-	if float(p["hp"]) <= 0.0:
+	var broke := float(p["hp"]) <= 0.0
+	if broke:
 		_destroy_part(slot, dmg_type)
+	if attacker and is_instance_valid(attacker):
+		attacker.hit_landed.emit(self, slot, dealt, broke)
+
+
+## Called by controllers when the fire input for `slot` is released.
+## Charge-up weapons fire here; ordinary weapons ignore it.
+func release_weapon(_slot: String, _aim_point: Vector3) -> void:
+	pass
 
 
 ## Hook for subclasses (AI aggro, HUD flashes).

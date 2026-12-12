@@ -117,8 +117,12 @@ func _physics_process(delta: float) -> void:
 		var aim := get_aim_point()
 		if Input.is_action_pressed("fire_left"):
 			fire_weapon("weapon_l", aim)
+		elif Input.is_action_just_released("fire_left"):
+			release_weapon("weapon_l", aim)
 		if Input.is_action_pressed("fire_right"):
 			fire_weapon("weapon_r", aim)
+		elif Input.is_action_just_released("fire_right"):
+			release_weapon("weapon_r", aim)
 	_handle_interact(delta)
 
 

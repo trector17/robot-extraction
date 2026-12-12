@@ -28,7 +28,7 @@ static func _robots(tree: SceneTree) -> Array:
 ## Instant gadgets on the user's own bot. Returns false if it had no use
 ## (nothing to repair / no heat), so the gadget isn't wasted.
 static func apply_self(id: String, user: Robot) -> bool:
-	match id:
+	match GadgetDB.effect(id):
 		"patch_nanites":
 			if most_damaged_slot(user) == "":
 				return false
@@ -82,7 +82,7 @@ static func coolant_fx(user: Robot) -> void:
 # ----------------------------------------------------------------- place
 static func place(id: String, user: Robot, pos: Vector3) -> Node3D:
 	var parent := user.get_parent()
-	match id:
+	match GadgetDB.effect(id):
 		"clamp_mine":
 			var m: Node3D = MineScript.new()
 			m.setup(user, id)
@@ -103,7 +103,7 @@ static func place(id: String, user: Robot, pos: Vector3) -> Node3D:
 static func detonate(id: String, parent: Node, pos: Vector3, by: Robot) -> void:
 	if parent == null or not parent.is_inside_tree():
 		return
-	match id:
+	match GadgetDB.effect(id):
 		"murk_canister":
 			GadgetSmoke.spawn(parent, pos, GadgetDB.param(id, "radius", 6.5), GadgetDB.param(id, "seconds", 13.0),
 				GadgetDB.param(id, "close_sense", 3.5), by.team if by else "player")

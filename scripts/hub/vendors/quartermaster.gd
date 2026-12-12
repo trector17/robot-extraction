@@ -1,7 +1,8 @@
 class_name Quartermaster
 extends RefCounted
 ## The Quartermaster stall on Vendor Row: Red Yard supplies for Credits
-## (spare Recall Tags, crate tools, boss components, sealed crates). Stock
+## (spare Recall Tags, crate tools, boss components, sealed crates, gadget
+## kits that go to the gadget stash). Stock
 ## comes from data/hub/vendors.json "quartermaster_stock"; each line has a
 ## daily limit tracked in HubState.flags["quartermaster"] = {date, bought}.
 
@@ -23,6 +24,9 @@ static func display_name(e: Dictionary) -> String:
 			return String(Loot.crate_info(int(e.get("tier", 1))).get("name", "Locked Crate"))
 		"attachment":
 			return Attachments.att_name(String(e["id"]))
+		"gadget":
+			var gn := int(e.get("n", 1))
+			return ("%dx " % gn if gn > 1 else "") + GadgetDB.gadget_name(String(e.get("gadget", e["id"])))
 	return Loot.item_name(String(e["id"]))
 
 
@@ -71,6 +75,9 @@ static func buy(id: String, date: String = "") -> Dictionary:
 			lv.call("add_crate", int(e.get("tier", 1)))
 		"attachment":
 			GameState.add_attachment(String(id))
+			GameState.save_game()
+		"gadget":
+			GameState.add_gadget(String(e.get("gadget", id)), int(e.get("n", 1)))
 			GameState.save_game()
 		_:
 			lv.call("add_item", id, 1)

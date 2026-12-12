@@ -4,7 +4,7 @@ extends RefCounted
 ## cached. See docs/gadgets.md.
 
 const PATH := "res://data/gadgets.json"
-const TIER_NAMES: Array[String] = ["Junk", "Scrap", "Standard", "Refined", "Prototype", "Relic"]
+const TIER_NAMES: Array[String] = ["Junk", "Scrap", "Standard", "Refined", "Legendary", "Mystic"]
 
 static var _data: Dictionary = {}
 
@@ -67,7 +67,10 @@ static func tier(id: String) -> int:
 	return int(info(id).get("tier", 0))
 
 
+## Loot rarity name (Tyler 2026-12-12: 4 Legendary, 5 Mystic).
 static func tier_name(id: String) -> String:
+	if ResourceLoader.exists("res://scripts/loot/loot.gd"):
+		return Loot.tier_name(tier(id))
 	return TIER_NAMES[clampi(tier(id), 0, TIER_NAMES.size() - 1)]
 
 
@@ -90,6 +93,27 @@ static func stack(id: String) -> int:
 
 static func cooldown(id: String) -> float:
 	return float(info(id).get("cooldown", 1.0))
+
+
+## Which built-in behaviour a gadget runs. Loot-only variants (Loot thread,
+## data/gadgets.json "effect") reuse a base gadget's code with their own
+## params, so "phoenix_swarm" runs "patch_nanites" with a bigger heal.
+static func effect(id: String) -> String:
+	return String(info(id).get("effect", id))
+
+
+## Loot-only gadgets can't be bought or crafted; they drop in the world.
+static func loot_only(id: String) -> bool:
+	return bool(info(id).get("loot_only", false))
+
+
+## Ids for random drops of exactly this tier (shop and loot-only alike).
+static func ids_of_tier(t: int) -> Array:
+	var out: Array = []
+	for id in ids():
+		if tier(String(id)) == t:
+			out.append(id)
+	return out
 
 
 static func price(id: String) -> int:

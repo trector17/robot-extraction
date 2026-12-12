@@ -29,8 +29,14 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if player == null or player.dead or not player.controls_enabled or not player.can_act():
+	if player == null or player.dead:
 		_reset()
+		return
+	if not player.controls_enabled or not player.can_act():
+		# A stagger or a short controls lock breaks the hold but keeps the
+		# target, so an E still held afterwards isn't read as a stale press
+		# on a "new" target (which would demand a release first).
+		_reset_progress()
 		return
 	var t := nearest()
 	if t != target:

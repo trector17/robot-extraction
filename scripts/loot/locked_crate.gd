@@ -31,8 +31,8 @@ const DARKC := Color(0.09, 0.09, 0.1)
 static func create(p_tier: int) -> LockedCrate:
 	ensure_input()
 	var c := LockedCrate.new()
-	c.tier = clampi(p_tier, 1, 4)
-	c.display_name = String(Loot.crate_info(c.tier).get("name", "Locked Crate"))
+	c.tier = clampi(p_tier, 1, 5)
+	c.display_name = String(Loot.crate_info(c.tier).get("name", CRATE_NAMES[c.tier - 1]))
 	c.name = "LockedCrate_T%d" % c.tier
 	return c
 
@@ -47,13 +47,37 @@ static func ensure_input() -> void:
 	InputMap.action_add_event(DROP_ACTION, ev)
 
 
+## Crate rarity colours (Tyler, 12/12): 1 Rust green, 2 Steel blue,
+## 3 Cipher purple, 4 Encrypted orange, 5 Null red. Data can override with a
+## "glow": [r, g, b] on the crate entry in data/loot.json.
+const CRATE_PURPLE := Color(0.72, 0.36, 1.0)
+const CRATE_NAMES: Array[String] = ["Rust Crate", "Steel Crate", "Cipher Crate", "Encrypted Crate", "Null Crate"]
+const CRATE_BASE: Array[Color] = [Color(0.55, 0.4, 0.25), Color(0.45, 0.5, 0.55), Color(0.22, 0.2, 0.38),
+	Color(0.2, 0.17, 0.14), Color(0.07, 0.07, 0.08)]
+
+
 func rarity_color() -> Color:
-	return Loot.tier_color(tier + 1)
+	return crate_color(tier)
+
+
+## Rarity colour of crate tier `t` (1-5). Shared by UI (Salvage Bay, loot
+## lists) so every crate reads the same colour everywhere.
+static func crate_color(t: int) -> Color:
+	var g: Variant = Loot.crate_info(t).get("glow", null)
+	if g is Array and (g as Array).size() >= 3:
+		return Color(float(g[0]), float(g[1]), float(g[2]))
+	match t:
+		1: return Loot.tier_color(2)   # green
+		2: return Loot.tier_color(3)   # blue
+		3: return CRATE_PURPLE
+		4: return Loot.tier_color(4)   # orange
+		_: return Loot.tier_color(5)   # red
 
 
 func _ready() -> void:
 	add_to_group(GROUP)
-	var col: Array = Loot.crate_info(tier).get("color", [0.5, 0.4, 0.3])
+	var fb := CRATE_BASE[clampi(tier - 1, 0, 4)]
+	var col: Array = Loot.crate_info(tier).get("color", [fb.r, fb.g, fb.b])
 	var base := Color(float(col[0]), float(col[1]), float(col[2]))
 	var rc := rarity_color()
 	var h := BOX_SIZE.y
@@ -87,16 +111,18 @@ func _ready() -> void:
 
 
 # ------------------------------------------------------------------ visuals
-## Tier look: 1 rusty bolted case + padlock, 2 ribbed steel + keypad,
-## 3+ (Legendary/Mystic glow) sleek armour with glowing lid seams, a holo
-## sigil, a light pillar; Mystic adds an orbiting ring and rising embers.
+## Tier look: 1 Rust: bolted case + padlock, 2 Steel: ribbed + keypad,
+## 3+ premium armour with glowing lid seams, a holo sigil and a light pillar;
+## 4 Encrypted adds glowing circuit traces and rising embers; 5 Null adds an
+## orbiting ring and the tallest beam.
 func _build_visual(base: Color, rc: Color) -> void:
 	var RB := RobotBuilder
 	var sz := BOX_SIZE
 	var h := sz.y
 	var fz := sz.z * 0.5
 	var premium := tier >= 3
-	var mystic := tier >= 4
+	var mystic := tier >= 4     # embers + brighter seams
+	var null_t := tier >= 5     # orbit ring
 	var body_c := base
 	var edge := base.darkened(0.5)
 	# Body and lid (split line just below the top).
@@ -175,7 +201,7 @@ func _build_visual(base: Color, rc: Color) -> void:
 		var cm := CylinderMesh.new()
 		cm.top_radius = 0.05
 		cm.bottom_radius = 0.22
-		cm.height = 9.0 if mystic else 6.0
+		cm.height = 6.0 + 2.0 * (tier - 3)
 		cm.cap_top = false
 		cm.cap_bottom = false
 		beam.mesh = cm
@@ -184,15 +210,26 @@ func _build_visual(base: Color, rc: Color) -> void:
 		bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		bm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 		bm.cull_mode = BaseMaterial3D.CULL_DISABLED
-		bm.albedo_color = Color(rc.r, rc.g, rc.b, 0.22 if mystic else 0.16)
+		bm.albedo_color = Color(rc.r, rc.g, rc.b, 0.14 + 0.04 * (tier - 3))
 		beam.material_override = bm
 		beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		beam.position = Vector3(0, h + cm.height * 0.5, 0)
 		beam.name = "Beam"
 		add_child(beam)
 		_beam_mat = bm
-	if mystic:
-		# Orbiting ring and rising embers.
+	if tier == 4:
+		# Encrypted: circuit traces etched across the front and sides.
+		for k in 4:
+			var y := h * (0.2 + k * 0.11)
+			var x0 := -sz.x * 0.38 + (k % 2) * 0.12
+			_glow.append(RB.add_glow(self, Vector3(sz.x * 0.36, 0.012, 0.01), Vector3(x0 + sz.x * 0.18, y, fz + 0.032), rc, 2.2))
+			_glow.append(RB.add_glow(self, Vector3(0.012, 0.09, 0.01), Vector3(x0 + sz.x * 0.36, y + 0.045, fz + 0.032), rc, 2.2))
+			RB.add_sphere(self, 0.018, Vector3(x0, y, fz + 0.035), rc, true)
+		for sx in [-1.0, 1.0]:
+			for k in 3:
+				_glow.append(RB.add_glow(self, Vector3(0.01, 0.012, sz.z * 0.5), Vector3(sx * (sz.x * 0.5 + 0.01), h * (0.2 + k * 0.15), 0), rc, 2.0))
+	if null_t:
+		# Null: a void-black shell, orbiting ring.
 		_orbit = Node3D.new()
 		_orbit.position = Vector3(0, h * 0.5, 0)
 		add_child(_orbit)
@@ -200,6 +237,7 @@ func _build_visual(base: Color, rc: Color) -> void:
 		for k in 3:
 			var a := TAU * k / 3.0
 			RB.add_glow(_orbit, Vector3(0.06, 0.06, 0.06), Vector3(cos(a) * 0.8, sin(a) * 0.2, sin(a) * 0.8), rc.lerp(Color.WHITE, 0.3), 4.0)
+	if mystic:
 		var embers := CPUParticles3D.new()
 		embers.amount = 24
 		embers.lifetime = 2.0

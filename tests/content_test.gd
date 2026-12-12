@@ -53,6 +53,7 @@ func _run() -> void:
 	_map_picker()
 	_hub()
 	_economy()
+	_nemesis_pools()
 	await _smelter_run()
 	print("== %d checks, %d failed ==" % [checks, failures])
 	get_tree().quit(1 if failures > 0 else 0)
@@ -71,7 +72,7 @@ func _parts() -> void:
 			bad_research.append(id)
 		if p.has("family") and not PartDB.families.has(String(p["family"])):
 			bad_family.append(id)
-	var need_fields := {"chassis": ["capacity", "cargo", "health"], "legs": ["speed", "health"], "weapon": ["kind", "dmg_type", "damage", "fire_rate", "range", "heat", "health", "model"], "core": ["output", "cooling", "health"], "chip": ["mods"]}
+	var need_fields := {"chassis": ["capacity", "cargo", "health"], "legs": ["speed", "health"], "weapon": ["kind", "dmg_type", "damage", "fire_rate", "range", "heat", "health", "model"], "core": ["output", "cooling", "health"], "chip": ["mods"], "head": ["weight", "power", "health", "style", "mods"]}
 	var missing: Array = []
 	for id in PartDB.parts:
 		var p: Dictionary = PartDB.parts[id]
@@ -357,10 +358,30 @@ func _tool_charge_cost(id: String) -> float:
 	return cost / maxf(1.0, float(t.get("charges", 1)))
 
 
+## Nemesis rank pools (data/nemesis.json builds) name real parts in the
+## right slot, melee pools hold melee weapons, and high ranks reach the
+## expansion tiers.
+func _nemesis_pools() -> void:
+	var b: Dictionary = NemesisRoster.data().get("builds", {})
+	var want := {"chassis": "chassis", "legs": "legs", "weapons": "weapon", "melee_weapons": "weapon", "core": "core"}
+	var bad: Array = []
+	var top := 0
+	for k in want:
+		for pool in b.get(k, []):
+			for id in pool:
+				var p := PartDB.get_part(String(id))
+				if p.is_empty() or String(p.get("slot", "")) != String(want[k]) or (k == "melee_weapons" and String(p.get("kind", "")) != "melee"):
+					bad.append("%s:%s" % [k, id])
+		for id in (b.get(k, []) as Array).back():
+			top = maxi(top, int(PartDB.get_part(String(id)).get("tier", 0)))
+	check(bad.is_empty(), "nemesis build pools name real parts in the right slot %s" % [bad])
+	check(top == 5, "Yard Tyrant pools reach Mystic parts")
+
+
 func _economy() -> void:
 	var rng := _rng(8080)
 	var losing: Array = []
-	for tier in [1, 2, 3, 4]:
+	for tier in range(1, Loot.crate_tier_max() + 1):
 		var best := INF
 		for id in Loot.section("tools"):
 			if int(Loot.tool_info(id).get("opens", 0)) >= tier:

@@ -1,0 +1,215 @@
+{
+  "_readme": "Belt gadgets in the world (Loot thread). Entry kind \"gadget\": {id} or {tier} (picked from data/gadgets.json at that tier, capped by the zone, falling back to lower tiers), optional min/max. Found gadgets load straight onto the belt; overflow rides home in the run haul and reaches the stash on extract. Loot-only gadgets (tiers 3-5, loot_only true) appear only here.",
+  "table_additions": {
+    "c_toolbox": [
+      {
+        "w": 12,
+        "kind": "gadget",
+        "tier": 1,
+        "min": 1,
+        "max": 2
+      }
+    ],
+    "c_box": [
+      {
+        "w": 6,
+        "kind": "gadget",
+        "tier": 1
+      }
+    ],
+    "c_bag": [
+      {
+        "w": 6,
+        "kind": "gadget",
+        "tier": 1
+      }
+    ],
+    "c_locker": [
+      {
+        "w": 8,
+        "kind": "gadget",
+        "tier": 2
+      }
+    ],
+    "c_weapon_locker": [
+      {
+        "w": 10,
+        "kind": "gadget",
+        "tier": 2,
+        "min": 1,
+        "max": 2
+      }
+    ],
+    "c_server": [
+      {
+        "w": 5,
+        "kind": "gadget",
+        "tier": 2
+      }
+    ],
+    "c_courier": [
+      {
+        "w": 6,
+        "kind": "gadget",
+        "tier": 2
+      }
+    ],
+    "c_safe": [
+      {
+        "w": 6,
+        "kind": "gadget",
+        "tier": 3
+      }
+    ],
+    "c_red_cache": [
+      {
+        "w": 12,
+        "kind": "gadget",
+        "tier": 3
+      }
+    ],
+    "c_strongbox": [
+      {
+        "w": 8,
+        "kind": "gadget",
+        "tier": 3
+      },
+      {
+        "w": 3,
+        "kind": "gadget",
+        "tier": 4
+      }
+    ],
+    "e_elite": [
+      {
+        "w": 8,
+        "kind": "gadget",
+        "tier": 1
+      }
+    ],
+    "e_red_elite": [
+      {
+        "w": 8,
+        "kind": "gadget",
+        "tier": 2
+      }
+    ],
+    "e_slag_elite": [
+      {
+        "w": 6,
+        "kind": "gadget",
+        "tier": 3
+      }
+    ],
+    "e_red_boss": [
+      {
+        "w": 10,
+        "kind": "gadget",
+        "tier": 3
+      }
+    ],
+    "b_scrap_king": [
+      {
+        "w": 10,
+        "kind": "gadget",
+        "tier": 3
+      }
+    ],
+    "b_vault_warden": [
+      {
+        "w": 8,
+        "kind": "gadget",
+        "id": "warden_sentry"
+      }
+    ],
+    "b_slag_titan": [
+      {
+        "w": 8,
+        "kind": "gadget",
+        "id": "breach_charge"
+      }
+    ],
+    "b_crucible_matron": [
+      {
+        "w": 8,
+        "kind": "gadget",
+        "id": "phoenix_swarm"
+      },
+      {
+        "w": 6,
+        "kind": "gadget",
+        "tier": 5
+      }
+    ],
+    "crate_t3": [
+      {
+        "w": 8,
+        "kind": "gadget",
+        "tier": 3
+      }
+    ],
+    "crate_t4": [
+      {
+        "w": 10,
+        "kind": "gadget",
+        "tier": 4
+      }
+    ],
+    "crate_t5": [
+      {
+        "w": 12,
+        "kind": "gadget",
+        "tier": 5
+      }
+    ],
+    "room_t3": [
+      {
+        "w": 8,
+        "kind": "gadget",
+        "tier": 3
+      }
+    ],
+    "room_t4": [
+      {
+        "w": 10,
+        "kind": "gadget",
+        "tier": 4
+      }
+    ],
+    "room_t5": [
+      {
+        "w": 10,
+        "kind": "gadget",
+        "tier": 5
+      }
+    ],
+    "room_chest_t4": [
+      {
+        "w": 12,
+        "kind": "gadget",
+        "tier": 4
+      }
+    ],
+    "room_chest_t5": [
+      {
+        "w": 14,
+        "kind": "gadget",
+        "tier": 5
+      }
+    ],
+    "dig_t4": [
+      {
+        "w": 8,
+        "kind": "gadget",
+        "tier": 4
+      }
+    ],
+    "dig_t5": [
+      {
+        "w": 10,
+        "kind": "gadget",
+        "tier": 5
+      }
+    ]
+  }
+}

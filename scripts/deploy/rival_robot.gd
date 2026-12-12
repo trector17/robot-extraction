@@ -56,6 +56,10 @@ var _visited: Array = []      # Vector3 spots already checked
 var _detour_pos: Vector3
 var _detour_timer: float = 0.0
 var _gone: bool = false
+var nemesis_id: String = ""      # nemesis: roster pilot id (scripts/nemesis/)
+var reveal_mult: float = 1.0     # nemesis: trait (Hunters track gate scans longer)
+var camp_extracts: bool = false  # nemesis: trait (Ambushers camp extract lifts)
+var camp_seconds: float = 60.0   # nemesis:
 
 
 func _ready() -> void:
@@ -223,6 +227,8 @@ func _think() -> void:
 		target = engage_this
 		state = "engage"
 	elif flee:
+		if state != "flee":
+			GadgetEffects.rival_smoke(self)  # gadgets: rivals pop one smoke when they break off
 		state = "flee"
 		flee_from = threat.global_position
 		flee_timer = 3.0
@@ -232,6 +238,7 @@ func _think() -> void:
 		state = "goal"
 		_goal_think()
 
+	AbilityAI.think(self, 0.4)  # abilities: Phase Step away when fleeing, sometimes Overclock
 	if randf() < 0.25:
 		strafe_dir = -strafe_dir
 	if target and is_instance_valid(target) and not target.dead:
@@ -324,6 +331,8 @@ func _goal_think() -> void:
 	if goal_kind == "" and ambush_timer > 0.0:
 		_set_goal("ambush", ambush_pos, null)
 		return
+	if goal_kind == "" and camp_extracts and NemesisRun.camp_extract(self):  # nemesis: Ambusher trait
+		return
 	if goal_kind == "":
 		_pick_goal()
 
@@ -380,13 +389,15 @@ func _pick_goal() -> void:
 	var best_pos := Vector3.ZERO
 	var best_score := INF
 	var full := cargo_full()
+	var wi := _world_info()
 	if not full:
 		for n in get_tree().get_nodes_in_group("wrecks"):
 			var w := n as Robot
 			if w == null or w == self or not is_instance_valid(w) or w.salvage.is_empty():
 				continue
 			var d := global_position.distance_to(w.global_position)
-			if d > 160.0 or not _allowed(w.global_position):
+			if d > 160.0 or not _allowed(w.global_position) or _was_visited(w.global_position) \
+					or TerrainFeatures.crosses_water(wi, global_position, w.global_position):
 				continue
 			var s := d - (70.0 if personality == "scavenger" else 30.0) - 4.0 * w.salvage.size()
 			if s < best_score:
@@ -396,12 +407,13 @@ func _pick_goal() -> void:
 				best_pos = w.global_position
 		for n in get_tree().get_nodes_in_group("loot_containers"):
 			var c := n as Node3D
-			if c == null or not is_instance_valid(c) or bool(c.get("is_searched")):
-				continue
+			if c == null or not is_instance_valid(c) or bool(c.get("is_searched")) or bool(c.get("sealed")):
+				continue  # sealed = behind a locked room's shutters
 			if not (c.has_method("complete_search") or c.has_method("search_by") or c.has_method("rival_search")):
 				continue
 			var d := global_position.distance_to(c.global_position)
-			if d > 140.0 or not _allowed(c.global_position) or _was_visited(c.global_position):
+			if d > 140.0 or not _allowed(c.global_position) or _was_visited(c.global_position) \
+					or TerrainFeatures.crosses_water(wi, global_position, c.global_position):
 				continue
 			var s := d - (35.0 if personality == "looter" else 12.0)
 			if s < best_score:
@@ -409,13 +421,13 @@ func _pick_goal() -> void:
 				best_kind = "container"
 				best_node = c
 				best_pos = c.global_position
-	var wi := _world_info()
 	for key in ["crate_spots", "landmarks", "patrol_points"]:
 		for spot in wi.get(key, []):
 			if not (spot is Dictionary) or not spot.has("pos"):
 				continue
 			var pos: Vector3 = spot["pos"]
-			if _was_visited(pos) or not _allowed(pos):
+			if _was_visited(pos) or not _allowed(pos) or not TerrainFeatures.is_walkable(wi, pos, 0.5) \
+					or TerrainFeatures.crosses_water(wi, global_position, pos):
 				continue
 			var d := global_position.distance_to(pos)
 			if d < 4.0:
@@ -432,7 +444,7 @@ func _pick_goal() -> void:
 		if _visited.size() > 0:
 			_visited.clear()
 		var pos := global_position + Vector3(randf_range(-30, 30), 0, randf_range(-30, 30))
-		if not _allowed(pos):
+		if not _allowed(pos) or not TerrainFeatures.is_walkable(wi, pos) or TerrainFeatures.crosses_water(wi, global_position, pos):
 			pos = home
 		_set_goal("spot", pos, null)
 		return
@@ -615,17 +627,19 @@ func _do_extract() -> void:
 # ------------------------------------------------------- director orders
 ## Gate scan / reveal: the pilot knows where the player is for a while.
 func reveal(seconds: float) -> void:
-	reveal_timer = maxf(reveal_timer, seconds)
+	reveal_timer = maxf(reveal_timer, seconds * reveal_mult)  # nemesis: reveal_mult from trait
 	revealed = true
 	think_timer = 0.0
 
 
-## Lie in wait near a spot (the player's extract) for a while.
-func ambush(pos: Vector3, seconds: float) -> void:
+## Lie in wait near a spot (the player's extract) for a while, standing
+## off min_d..max_d metres from it (events pass a short standoff to camp a
+## supply pod right next to it).
+func ambush(pos: Vector3, seconds: float, min_d: float = 12.0, max_d: float = 18.0) -> void:
 	var off := Vector3(randf_range(-1, 1), 0, randf_range(-1, 1))
 	if off.length() < 0.1:
 		off = Vector3(1, 0, 0)
-	ambush_pos = pos + off.normalized() * randf_range(12.0, 18.0)
+	ambush_pos = pos + off.normalized() * randf_range(min_d, max_d)
 	ambush_timer = seconds
 	if goal_kind != "extract":
 		_set_goal("ambush", ambush_pos, null)
@@ -647,7 +661,7 @@ func _on_stuck() -> void:
 	var side := fwd.normalized().cross(Vector3.UP) * (1.0 if randf() < 0.5 else -1.0)
 	_detour_pos = global_position + side * 7.0 - fwd.normalized() * 2.0
 	_detour_timer = 1.6
-	if goal_kind == "spot" or goal_kind == "container":
+	if goal_kind == "spot" or goal_kind == "container" or goal_kind == "wreck":
 		if goal_time > 20.0:
 			_visited.append(goal_pos)
 			_clear_goal()

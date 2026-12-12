@@ -98,7 +98,7 @@ func _run() -> void:
 
 	# floor holds across many seeds (tier 1..4)
 	var floor_ok := true
-	for t in [1, 2, 3, 4]:
+	for t in range(1, Loot.crate_tier_max() + 1):
 		var fl := int(Loot.crate_info(t)["floor"])
 		for s in 40:
 			var rr := RandomNumberGenerator.new()
@@ -165,7 +165,7 @@ func _run() -> void:
 	add_child(bay)
 	await get_tree().process_frame
 	bay.refresh()
-	check(bay.tabs.get_tab_count() == 4, "Salvage Bay has 4 tabs")
+	check(bay.tabs.get_tab_count() == 5, "Salvage Bay has 5 tabs (stash, valuables, collection, vault, tools)")
 	check(bay.credits_label.text.begins_with(str(LootVault.credits())), "header shows credits")
 	check(bay.vault_box.get_child_count() >= 2, "vault tab built")
 	check(_find_button(bay.vault_box, "Need Cipher Spike") != null, "tier-3 crate shows 'Need Cipher Spike'")

@@ -31,6 +31,9 @@ var extracts: int = 0
 var scrap_banked: int = 0       # lifetime Scrap banked from extracted runs (contracts)
 var last_report: String = ""
 var deploying_junk: bool = false  # set by the garage just before deploying
+# gadgets: spare gadgets {id: count} and the 4-slot belt [{id, count}] (scripts/gadgets/gadget_stock.gd)
+var gadgets: Dictionary = {}
+var gadget_belt: Array = []
 var deploy_map: String = ""       # map picked in the mech bay ("" = default map); DeployWorld reads it
 
 
@@ -255,6 +258,11 @@ func _grant_starter_attachments() -> void:
 		add_attachment(String(id))
 
 
+# gadgets: loot / rewards can drop gadgets into the stash with this.
+func add_gadget(id: String, n: int = 1) -> bool:
+	return GadgetStock.add(id, n)
+
+
 func get_instance(uid: String) -> Dictionary:
 	if uid == "":
 		return {}
@@ -396,6 +404,7 @@ const SALVAGE_CONDITION := Vector2(0.55, 0.9)
 
 
 func apply_wear(amount: float) -> void:
+	amount *= Perks.mult("wear")  # progression: Wear Guard perk
 	for inst in equipped_instances().values():
 		if String(PartDB.get_part(String(inst["id"])).get("slot", "")) == "chip":
 			continue
@@ -463,6 +472,7 @@ func finish_run(extracted: bool, cargo_parts: Array, cargo_scrap: int, junk: boo
 	var lv := get_node_or_null("/root/LootVault")  # loot: valuables and crates
 	if lv:
 		last_report += String(lv.call("bank_run", extracted))
+	last_report += GadgetStock.on_run_end(extracted, junk)  # gadgets: belt lost on a sever, kept on extract; junk runs never touch it
 	save_game()
 
 
@@ -485,6 +495,8 @@ func _grant_late_starters() -> void:
 
 
 func new_game() -> void:
+	Progression.reset()  # progression: new pilot starts at level 1
+	NemesisRoster.new_game()  # nemesis: new pilot, no grudges, fresh rivals
 	inventory = []
 	equipped = {}
 	loadout = {}
@@ -499,6 +511,7 @@ func new_game() -> void:
 	next_att_uid = 1
 	stash_layout = {}
 	_grant_starter_attachments()
+	GadgetStock.new_game()  # gadgets: starter belt
 	var ids: Array = PartDB.starter_inventory.keys()
 	ids.sort()
 	for id in ids:
@@ -537,7 +550,10 @@ func save_game() -> void:
 		"extracts": extracts,
 		"scrap_banked": scrap_banked,
 		"last_report": last_report,
+		"gadgets": GadgetStock.save_dict(),  # gadgets:
+		"progression": Progression.to_dict(),  # progression: pilot XP, perks, challenges
 		"deploy_map": deploy_map,
+		"nemesis": NemesisRoster.to_dict(),  # nemesis: rival pilot roster
 	}, "  "))
 
 
@@ -628,5 +644,8 @@ func load_game() -> void:
 	extracts = int(data.get("extracts", 0))
 	scrap_banked = int(data.get("scrap_banked", 0))
 	last_report = String(data.get("last_report", ""))
+	GadgetStock.load_from(data.get("gadgets"))  # gadgets: old saves get the starter belt
+	Progression.from_dict(data.get("progression", {}))  # progression: old saves load as level 1
 	deploy_map = String(data.get("deploy_map", ""))
+	NemesisRoster.from_dict(data.get("nemesis"))  # nemesis: old saves load an empty roster
 

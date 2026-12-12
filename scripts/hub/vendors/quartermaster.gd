@@ -1,7 +1,8 @@
 class_name Quartermaster
 extends RefCounted
 ## The Quartermaster stall on Vendor Row: Red Yard supplies for Credits
-## (spare Recall Tags, crate tools, boss components, sealed crates). Stock
+## (spare Recall Tags, crate tools, boss components, sealed crates, gadget
+## kits that go to the gadget stash). Stock
 ## comes from data/hub/vendors.json "quartermaster_stock"; each line has a
 ## daily limit tracked in HubState.flags["quartermaster"] = {date, bought}.
 
@@ -21,6 +22,11 @@ static func display_name(e: Dictionary) -> String:
 	match String(e.get("kind", "item")):
 		"crate":
 			return String(Loot.crate_info(int(e.get("tier", 1))).get("name", "Locked Crate"))
+		"attachment":
+			return Attachments.att_name(String(e["id"]))
+		"gadget":
+			var gn := int(e.get("n", 1))
+			return ("%dx " % gn if gn > 1 else "") + GadgetDB.gadget_name(String(e.get("gadget", e["id"])))
 	return Loot.item_name(String(e["id"]))
 
 
@@ -60,6 +66,8 @@ static func buy(id: String, date: String = "") -> Dictionary:
 		return {"ok": false, "msg": "The Quartermaster is closed."}
 	if String(e.get("kind", "")) == "crate" and int(lv.get("vault").size()) >= int(lv.get("vault_slots")):
 		return {"ok": false, "msg": "Your vault is full. Crack or expand it first."}
+	if String(e.get("kind", "")) == "gadget" and not GadgetDB.exists(String(e.get("gadget", id))):
+		return {"ok": false, "msg": "%s is out of stock." % nm}
 	if not HubState.change("credits", -price, "quartermaster"):
 		return {"ok": false, "msg": "Need %d Credits for %s." % [price, nm]}
 	match String(e.get("kind", "item")):
@@ -67,6 +75,12 @@ static func buy(id: String, date: String = "") -> Dictionary:
 			lv.call("add_tool", id)
 		"crate":
 			lv.call("add_crate", int(e.get("tier", 1)))
+		"attachment":
+			GameState.add_attachment(String(id))
+			GameState.save_game()
+		"gadget":
+			GameState.add_gadget(String(e.get("gadget", id)), int(e.get("n", 1)))
+			GameState.save_game()
 		_:
 			lv.call("add_item", id, 1)
 	var bought: Dictionary = _state(date, true)["bought"]

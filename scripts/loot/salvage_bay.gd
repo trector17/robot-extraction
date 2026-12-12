@@ -27,6 +27,8 @@ var status_label: Label
 var tabs: TabContainer
 var stash_box: VBoxContainer
 var valuables_box: VBoxContainer
+var collection_box: VBoxContainer
+const COLLECTION_TYPES := ["collectible", "key", "treasure_map"]
 var vault_box: VBoxContainer
 var tools_box: VBoxContainer
 var reveal_layer: Control
@@ -116,6 +118,7 @@ func _build() -> void:
 	root.add_child(tabs)
 	stash_box = _add_tab("STASH")
 	valuables_box = _add_tab("VALUABLES")
+	collection_box = _add_tab("COLLECTION")
 	vault_box = _add_tab("VAULT")
 	tools_box = _add_tab("TOOLS")
 
@@ -180,6 +183,7 @@ func refresh() -> void:
 	scrap_label.text = "%d SCRAP" % LootVault.balance("scrap")
 	_refresh_stash()
 	_refresh_valuables()
+	_refresh_collection()
 	_refresh_vault()
 	_refresh_tools()
 
@@ -230,7 +234,7 @@ func _refresh_valuables() -> void:
 	valuables_box.add_child(top)
 	var ids: Array = []
 	for id in LootVault.items:
-		if LootVault.item_count(String(id)) > 0:
+		if LootVault.item_count(String(id)) > 0 and not COLLECTION_TYPES.has(String(Loot.item_info(String(id)).get("type", ""))):
 			ids.append(String(id))
 	ids.sort_custom(func(a: String, b: String) -> bool:
 		return Loot.item_sell_value(a) > Loot.item_sell_value(b))
@@ -251,6 +255,60 @@ func _refresh_valuables() -> void:
 		h.add_child(_button("Sell 1  +%d CR" % each, _do.bind(LootVault.sell_item.bind(id, 1))))
 		if n > 1:
 			h.add_child(_button("Sell %d  +%d CR" % [n, each * n], _do.bind(LootVault.sell_item.bind(id, n))))
+
+
+## Collectibles (with set progress), keys and treasure maps.
+func _refresh_collection() -> void:
+	_clear(collection_box)
+	collection_box.add_child(_label("Collectibles sell one by one, or as a full set for a collector's bonus. Keys open locked rooms out in the yard; treasure maps mark dig sites. Both work straight from here: no need to carry them.", 14, DIM))
+	var sets: Dictionary = Loot.section("collection_sets")
+	for sid in sets:
+		var st: Dictionary = sets[sid]
+		var prog := LootVault.set_progress(String(sid))
+		var head := _row(collection_box, Color(0.16, 0.15, 0.12))
+		var done := bool(prog["complete"])
+		head.add_child(_expand(_label("%s   %d / %d" % [String(st.get("name", sid)), int(prog["have"]), int(prog["total"])], 18, ACCENT if done else Color.WHITE), 300))
+		head.add_child(_expand(_label("Set bonus +%d CR" % int(prog["bonus"]), 14, CREDIT_COL), 140))
+		head.add_child(_button("SELL FULL SET  +%d CR" % (int(prog["value"]) + int(prog["bonus"])), _do.bind(LootVault.sell_set.bind(String(sid))), done))
+		var strip := HFlowContainer.new()
+		strip.add_theme_constant_override("separation", 6)
+		collection_box.add_child(strip)
+		for pid in st.get("items", []):
+			var info := Loot.item_info(String(pid))
+			var have := LootVault.item_count(String(pid))
+			var col := Loot.tier_color(int(info.get("tier", 1)))
+			var chip := PanelContainer.new()
+			chip.add_theme_stylebox_override("panel", _box_style(col.darkened(0.6) if have > 0 else Color(0.08, 0.08, 0.09), col if have > 0 else Color(0.22, 0.22, 0.24), 2 if have > 0 else 1))
+			var l := _label(("%s%s" % [Loot.item_name(String(pid)), "  x%d" % have if have > 1 else ""]) if have > 0 else "? ? ?", 13, col if have > 0 else DIM)
+			l.tooltip_text = String(info.get("desc", ""))
+			l.mouse_filter = Control.MOUSE_FILTER_PASS
+			chip.add_child(l)
+			strip.add_child(chip)
+	var ids: Array = []
+	for id in LootVault.items:
+		if LootVault.item_count(String(id)) > 0 and COLLECTION_TYPES.has(String(Loot.item_info(String(id)).get("type", ""))):
+			ids.append(String(id))
+	ids.sort_custom(func(a: String, b: String) -> bool:
+		var ta := COLLECTION_TYPES.find(String(Loot.item_info(a).get("type", "")))
+		var tb := COLLECTION_TYPES.find(String(Loot.item_info(b).get("type", "")))
+		return ta < tb if ta != tb else Loot.item_sell_value(a) > Loot.item_sell_value(b))
+	collection_box.add_child(HSeparator.new())
+	if ids.is_empty():
+		collection_box.add_child(_label("No collectibles, keys or maps yet. Try registers, safes, couriers and locked rooms.", 16, DIM))
+	for id in ids:
+		var info := Loot.item_info(id)
+		var t := String(info.get("type", ""))
+		var col := Loot.tier_color(int(info.get("tier", 1)))
+		var n := LootVault.item_count(id)
+		var h := _row(collection_box, col.darkened(0.55))
+		var tag: String = {"collectible": String(info.get("category", "collectible")).capitalize(), "key": "Key", "treasure_map": "Treasure map"}.get(t, t)
+		h.add_child(_expand(_label("%s  x%d" % [Loot.item_name(id), n], 17, col), 280))
+		h.add_child(_expand(_label("[%s %s]  %s" % [Loot.tier_name(int(info.get("tier", 1))), tag, String(info.get("desc", ""))], 13, DIM), 380))
+		var each := Loot.item_sell_value(id)
+		if each > 0 and t == "collectible":
+			h.add_child(_button("Sell 1  +%d CR" % each, _do.bind(LootVault.sell_item.bind(id, 1))))
+		elif t != "collectible":
+			h.add_child(_label("Used in the yard", 14, ACCENT))
 
 
 func _refresh_vault() -> void:
@@ -296,7 +354,7 @@ func _vault_cell(i: int) -> Control:
 	var ccol := Color(0.5, 0.5, 0.5)
 	var c: Array = info.get("color", [0.5, 0.5, 0.5])
 	ccol = Color(float(c[0]), float(c[1]), float(c[2]))
-	var rim := Loot.tier_color(tier + 1)
+	var rim := Loot.crate_color(tier)
 	p.add_theme_stylebox_override("panel", _box_style(ccol.darkened(0.45), rim, 2))
 	v.add_child(_label(String(info.get("name", "Crate")).to_upper(), 18, rim))
 	v.add_child(_label("Tier %d  |  floor: %s+" % [tier, Loot.tier_name(int(info.get("floor", 1)))], 13, DIM))
@@ -320,11 +378,12 @@ func _refresh_tools() -> void:
 	for id in ids:
 		var t: Dictionary = all[id]
 		var info := Loot.item_info(String(id))
-		var col := Loot.tier_color(int(info.get("tier", 1)) + 1)
+		var col := Loot.crate_color(int(t.get("opens", 1)))
 		var h := _row(tools_box, col.darkened(0.55))
 		var left := VBoxContainer.new()
 		left.add_child(_label(Loot.item_name(String(id)), 17, col))
-		left.add_child(_label("%s  %d charges per tool." % [String(info.get("desc", "")), int(t.get("charges", 1))], 13, DIM))
+		var nc := int(t.get("charges", 1))
+		left.add_child(_label("%s  %d charge%s per tool." % [String(info.get("desc", "")), nc, "" if nc == 1 else "s"], 13, DIM))
 		h.add_child(_expand(left, 320))
 		var copies := (LootVault.tools.get(id, []) as Array).size()
 		var owned_txt := "Owned: %d (%d charges)" % [copies, LootVault.tool_charges(String(id))] if copies > 0 else "Not owned"
@@ -417,7 +476,7 @@ func _play_reveal(tier: int, drops: Array, credits_won: int, open_time: float) -
 	var info := Loot.crate_info(tier)
 	var c: Array = info.get("color", [0.5, 0.5, 0.5])
 	var ccol := Color(float(c[0]), float(c[1]), float(c[2]))
-	var rim := Loot.tier_color(tier + 1)
+	var rim := Loot.crate_color(tier)
 	var holder := Control.new()
 	holder.custom_minimum_size = Vector2(620, 150)
 	col.add_child(holder)
@@ -453,11 +512,17 @@ func _play_reveal(tier: int, drops: Array, credits_won: int, open_time: float) -
 				tier_of = Loot.part_tier(String(d["instance"]["id"]))
 			"item":
 				tier_of = int(Loot.item_info(String(d["id"])).get("tier", 1))
+			"gadget":
+				tier_of = GadgetDB.tier(String(d["id"]))
 			"crate":
-				tier_of = int(d["tier"]) + 1
+				tier_of = int(d["tier"])
 		tname = Loot.tier_name(tier_of).to_upper() if String(d["kind"]) != "scrap" else "SCRAP"
+		if String(d["kind"]) == "crate":
+			tname = "CRATE"
 		var row := _drop_row(Loot.describe_drop(d), Loot.drop_color(d), tname, list)
-		row.set_meta("flash", tier_of >= 3 and String(d["kind"]) != "scrap")
+		# Crates flash from Steel (tier 2) up, everything else from Refined.
+		var flash_at := 2 if String(d["kind"]) == "crate" else 3
+		row.set_meta("flash", tier_of >= flash_at and String(d["kind"]) != "scrap")
 		rows.append(row)
 
 	if instant_reveal:

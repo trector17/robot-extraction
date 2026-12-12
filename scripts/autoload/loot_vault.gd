@@ -8,7 +8,9 @@ extends Node
 signal changed
 
 const DEFAULT_SAVE_PATH := "user://scrapline_loot.json"
-const SAVE_VERSION := 1
+## 2: five crate rarities (2026-12-12). Tier 4 used to be Null, now Encrypted;
+## Null is tier 5, so version-1 saves move their tier 4 crates to 5.
+const SAVE_VERSION := 2
 
 var save_path: String = DEFAULT_SAVE_PATH
 var vault: Array = []            # [{"uid", "tier"}] locked crates at base
@@ -21,6 +23,7 @@ var ledger: Array = []           # last 200 [{t, currency, delta, reason}]
 # Current run (lost on link severed, banked on extract)
 var run_items: Dictionary = {}
 var run_crates: Array = []       # [tier, ...]
+var run_gadgets: Dictionary = {}  # {gadget id: n} found this run with no belt room
 
 
 func _ready() -> void:
@@ -68,10 +71,15 @@ func balance(currency: String) -> int:
 func run_reset() -> void:
 	run_items.clear()
 	run_crates.clear()
+	run_gadgets.clear()
 
 
 func run_add_item(id: String, n: int = 1) -> void:
 	run_items[id] = int(run_items.get(id, 0)) + n
+
+
+func run_add_gadget(id: String, n: int = 1) -> void:
+	run_gadgets[id] = int(run_gadgets.get(id, 0)) + n
 
 
 func run_add_crate(tier: int) -> void:
@@ -85,11 +93,17 @@ func bank_run(extracted: bool) -> String:
 		parts_txt.append("%dx %s" % [run_items[id], Loot.item_name(String(id))])
 	for t in run_crates:
 		parts_txt.append(String(Loot.crate_info(int(t)).get("name", "Crate")))
+	for id in run_gadgets:
+		parts_txt.append("%dx %s" % [run_gadgets[id], GadgetDB.gadget_name(String(id))])
 	var txt := ", ".join(parts_txt)
 	var report := ""
 	if extracted:
 		for id in run_items:
 			add_item(String(id), int(run_items[id]))
+		for id in run_gadgets:
+			GameState.add_gadget(String(id), int(run_gadgets[id]))
+		if not run_gadgets.is_empty():
+			GameState.save_game()
 		var stored := 0
 		for t in run_crates:
 			if add_crate(int(t)):
@@ -243,7 +257,7 @@ func _check_spare(part_id: String) -> String:
 ## Sells n of a valuable (components and tools can't be sold).
 func sell_item(id: String, n: int = 1) -> Dictionary:
 	var info := Loot.item_info(id)
-	if info.is_empty() or String(info.get("type", "")) != "valuable":
+	if info.is_empty() or not String(info.get("type", "")) in ["valuable", "collectible"]:
 		return _result(false, "%s can't be sold." % Loot.item_name(id))
 	var have := item_count(id)
 	if have <= 0 or n <= 0:
@@ -254,7 +268,7 @@ func sell_item(id: String, n: int = 1) -> Dictionary:
 	if int(items[id]) <= 0:
 		items.erase(id)
 	change("credits", value, "sell_item")
-	_bump_stat("valuables_sold", n)
+	_bump_stat("collectibles_sold" if String(info.get("type", "")) == "collectible" else "valuables_sold", n)
 	return _result(true, "Sold %dx %s for %d Credits." % [n, Loot.item_name(id), value], {"credits": value})
 
 
@@ -280,6 +294,40 @@ func sell_all_valuables() -> Dictionary:
 	change("credits", total, "sell_item")
 	_bump_stat("valuables_sold", count)
 	return _result(true, "Sold %d valuables for %d Credits." % [count, total], {"credits": total})
+
+
+# ------------------------------------------------------------ collections
+## Collection sets (data/loot/treasure.json collection_sets): owning one of
+## every piece lets you sell the full set at once for a bonus.
+func set_progress(set_id: String) -> Dictionary:
+	var st: Dictionary = Loot.section("collection_sets").get(set_id, {})
+	var pieces: Array = st.get("items", [])
+	var have := 0
+	var value := 0
+	for id in pieces:
+		if item_count(String(id)) > 0:
+			have += 1
+		value += Loot.item_sell_value(String(id))
+	return {"have": have, "total": pieces.size(), "value": value, "bonus": int(st.get("bonus", 0)), "complete": pieces.size() > 0 and have == pieces.size()}
+
+
+func sell_set(set_id: String) -> Dictionary:
+	var st: Dictionary = Loot.section("collection_sets").get(set_id, {})
+	if st.is_empty():
+		return _result(false, "Unknown collection.")
+	var prog := set_progress(set_id)
+	if not bool(prog["complete"]):
+		return _result(false, "%s: %d of %d pieces. Find the rest first." % [String(st.get("name", set_id)), int(prog["have"]), int(prog["total"])])
+	for id in st.get("items", []):
+		items[id] = item_count(String(id)) - 1
+		if int(items[id]) <= 0:
+			items.erase(id)
+	var total := int(prog["value"]) + int(prog["bonus"])
+	change("credits", total, "sell_set")
+	var hs := get_node_or_null("/root/HubState")
+	if hs:
+		hs.call("bump_stat", "sets_completed")
+	return _result(true, "Sold the full %s for %d Credits (%d collector's bonus)." % [String(st.get("name", set_id)), total, int(prog["bonus"])], {"credits": total})
 
 
 ## The weakest tool type that could open this tier, owned or not (used for
@@ -341,6 +389,8 @@ func open_crate(index: int, rng: RandomNumberGenerator = null) -> Dictionary:
 				add_item(String(d["id"]), int(d["amount"]))
 			"scrap":
 				change("scrap", int(d["amount"]), "crate_open")
+			"gadget":
+				GameState.add_gadget(String(d["id"]), int(d.get("amount", 1)))
 			"crate":
 				if not add_crate(int(d["tier"])):
 					left_behind += 1
@@ -523,6 +573,10 @@ func load_game() -> void:
 		new_game()
 		return
 	vault = d.get("vault", [])
+	if int(d.get("version", 1)) < 2:
+		for c in vault:
+			if c is Dictionary and int(c.get("tier", 1)) == 4:
+				c["tier"] = 5
 	vault_slots = int(d.get("vault_slots", 4))
 	tools = d.get("tools", {})
 	items = d.get("items", {})

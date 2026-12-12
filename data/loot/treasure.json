@@ -1,0 +1,1902 @@
+{
+  "_readme": "Collectibles, keys, locked rooms, treasure maps and buried treasure. Loot.reload() merges every data/loot/*.json into data/loot.json: dict sections (items, containers, tables, ...) merge key by key; `table_additions` appends entries to existing tables and `table_guaranteed` appends guaranteed drops. New entry kinds: {kind: collectible, tier[, category, set]}, {kind: key, tier}, {kind: treasure_map, tier} (picks a map for the current map, else any). Collectibles, keys and maps are capped by the zone cap like parts; room and dig rolls use cap = their tier. Items with random: false never roll from a tier entry (quest rewards).",
+  "items": {
+    "card_rookie_rivets": {
+      "name": "Rookie Card: Tin Rivets",
+      "type": "collectible",
+      "category": "card",
+      "tier": 1,
+      "sell": 18,
+      "scrap": 0,
+      "desc": "First-season card of a scrap brawler who lost every bout and kept the crowd anyway.",
+      "set": "arena_legends"
+    },
+    "card_gearjaw": {
+      "name": "Gearjaw, Bronze Border",
+      "type": "collectible",
+      "category": "card",
+      "tier": 2,
+      "sell": 55,
+      "scrap": 0,
+      "desc": "Bronze border, bent corner, a smudge of real arena oil.",
+      "set": "arena_legends"
+    },
+    "card_ladybolt": {
+      "name": "Lady Bolt, Silver Foil",
+      "type": "collectible",
+      "category": "card",
+      "tier": 3,
+      "sell": 160,
+      "scrap": 0,
+      "desc": "Silver foil that still catches the light. Signed in grease pencil.",
+      "set": "arena_legends"
+    },
+    "card_ironmonk": {
+      "name": "The Iron Monk, Gold Foil",
+      "type": "collectible",
+      "category": "card",
+      "tier": 4,
+      "sell": 420,
+      "scrap": 0,
+      "desc": "Only three hundred printed before the press melted.",
+      "set": "arena_legends"
+    },
+    "card_first_champion": {
+      "name": "First Champion, Holo Prism",
+      "type": "collectible",
+      "category": "card",
+      "tier": 5,
+      "sell": 1250,
+      "scrap": 0,
+      "desc": "The holo prism card of the first arena champion. Collectors whisper about it.",
+      "set": "arena_legends"
+    },
+    "card_pit_crew": {
+      "name": "Pit Crew Promo Card",
+      "type": "collectible",
+      "category": "card",
+      "tier": 1,
+      "sell": 14,
+      "scrap": 0,
+      "desc": "A free giveaway card. Someone loved it anyway."
+    },
+    "card_misprint": {
+      "name": "Misprint: Upside-Down Mech",
+      "type": "collectible",
+      "category": "card",
+      "tier": 3,
+      "sell": 190,
+      "scrap": 0,
+      "desc": "The press ran one sheet upside down. That sheet is worth more than the press."
+    },
+    "fig_drone_buddy": {
+      "name": "Drone Buddy Figurine",
+      "type": "collectible",
+      "category": "figure",
+      "tier": 1,
+      "sell": 20,
+      "scrap": 0,
+      "desc": "A palm-sized drone with googly eyes. Squeaks when pressed.",
+      "set": "pilot_figures"
+    },
+    "fig_wrench_kid": {
+      "name": "Wrench Kid Action Figure",
+      "type": "collectible",
+      "category": "figure",
+      "tier": 2,
+      "sell": 60,
+      "scrap": 0,
+      "desc": "Poseable arms, tiny wrench, missing one boot.",
+      "set": "pilot_figures"
+    },
+    "fig_visor_ace": {
+      "name": "Visor Ace, Boxed",
+      "type": "collectible",
+      "category": "figure",
+      "tier": 3,
+      "sell": 175,
+      "scrap": 0,
+      "desc": "Still in the blister pack. The visor glows faintly in the dark.",
+      "set": "pilot_figures"
+    },
+    "fig_headset_queen": {
+      "name": "Headset Queen, Die-Cast",
+      "type": "collectible",
+      "category": "figure",
+      "tier": 4,
+      "sell": 480,
+      "scrap": 0,
+      "desc": "Heavy die-cast metal. Her headset cable is a real wire.",
+      "set": "pilot_figures"
+    },
+    "fig_bobble_mech": {
+      "name": "Bobblehead Mech",
+      "type": "collectible",
+      "category": "figure",
+      "tier": 1,
+      "sell": 16,
+      "scrap": 0,
+      "desc": "Nods yes to everything. Ideal management material."
+    },
+    "fig_scale_titan": {
+      "name": "1:72 Scale Titan Kit",
+      "type": "collectible",
+      "category": "figure",
+      "tier": 3,
+      "sell": 150,
+      "scrap": 0,
+      "desc": "Unbuilt model kit. Two hundred parts, one instruction sheet, zero glue."
+    },
+    "poster_rust_rising": {
+      "name": "Poster: Rust Rising",
+      "type": "collectible",
+      "category": "poster",
+      "tier": 1,
+      "sell": 22,
+      "scrap": 0,
+      "desc": "Faded one-sheet for a film about a robot who wanted to be a gardener.",
+      "set": "cinema"
+    },
+    "poster_steel_hearts": {
+      "name": "Poster: Steel Hearts",
+      "type": "collectible",
+      "category": "poster",
+      "tier": 2,
+      "sell": 65,
+      "scrap": 0,
+      "desc": "A romance between two forklifts. Critics wept.",
+      "set": "cinema"
+    },
+    "poster_last_signal": {
+      "name": "Poster: The Last Signal",
+      "type": "collectible",
+      "category": "poster",
+      "tier": 3,
+      "sell": 185,
+      "scrap": 0,
+      "desc": "Glow-in-the-dark ink. The tagline still reads: SOMEONE IS LISTENING.",
+      "set": "cinema"
+    },
+    "poster_foundry_noir": {
+      "name": "Poster: Foundry Noir, Premiere Print",
+      "type": "collectible",
+      "category": "poster",
+      "tier": 4,
+      "sell": 460,
+      "scrap": 0,
+      "desc": "Premiere-night print with the cast's grease-thumb signatures.",
+      "set": "cinema"
+    },
+    "poster_safety_first": {
+      "name": "Poster: Safety Is Job One",
+      "type": "collectible",
+      "category": "poster",
+      "tier": 1,
+      "sell": 12,
+      "scrap": 0,
+      "desc": "Workplace safety poster. Someone added a moustache to the robot."
+    },
+    "poster_arena_night": {
+      "name": "Poster: Arena Night Fight Card",
+      "type": "collectible",
+      "category": "poster",
+      "tier": 2,
+      "sell": 48,
+      "scrap": 0,
+      "desc": "Old fight-night bill. Half the names on it are now champions."
+    },
+    "gem_slag_opal": {
+      "name": "Slag Opal",
+      "type": "collectible",
+      "category": "gem",
+      "tier": 2,
+      "sell": 70,
+      "scrap": 0,
+      "desc": "Glass from the slag pits that cooled into a swirl of every colour.",
+      "set": "crucible_gems"
+    },
+    "gem_ember_garnet": {
+      "name": "Ember Garnet",
+      "type": "collectible",
+      "category": "gem",
+      "tier": 3,
+      "sell": 210,
+      "scrap": 0,
+      "desc": "Warm to the touch, always. Nobody knows why.",
+      "set": "crucible_gems"
+    },
+    "gem_kiln_sapphire": {
+      "name": "Kiln Sapphire",
+      "type": "collectible",
+      "category": "gem",
+      "tier": 4,
+      "sell": 560,
+      "scrap": 0,
+      "desc": "Blue as the hottest part of the flame.",
+      "set": "crucible_gems"
+    },
+    "gem_furnace_heart": {
+      "name": "Heart of the Furnace",
+      "type": "collectible",
+      "category": "gem",
+      "tier": 5,
+      "sell": 1900,
+      "scrap": 0,
+      "desc": "A fist-sized ruby that glows like a coal. The Crucible Matron wore it on a chain.",
+      "set": "crucible_gems",
+      "random": false
+    },
+    "gem_rough_quartz": {
+      "name": "Rough Quartz",
+      "type": "collectible",
+      "category": "gem",
+      "tier": 1,
+      "sell": 15,
+      "scrap": 0,
+      "desc": "Pretty rock. Somebody polished one face."
+    },
+    "gem_cats_eye": {
+      "name": "Cat's Eye Chrysoberyl",
+      "type": "collectible",
+      "category": "gem",
+      "tier": 3,
+      "sell": 170,
+      "scrap": 0,
+      "desc": "A sliver of light slides across it when you turn it."
+    },
+    "watch_tin_stopwatch": {
+      "name": "Tin Stopwatch",
+      "type": "collectible",
+      "category": "watch",
+      "tier": 1,
+      "sell": 24,
+      "scrap": 0,
+      "desc": "Shift-timer stopwatch. Still clicks.",
+      "set": "timepieces"
+    },
+    "watch_brass_pocket": {
+      "name": "Brass Pocket Watch",
+      "type": "collectible",
+      "category": "watch",
+      "tier": 2,
+      "sell": 75,
+      "scrap": 0,
+      "desc": "Engraved: TEN YEARS WITHOUT AN ACCIDENT. The glass is cracked.",
+      "set": "timepieces"
+    },
+    "watch_foremans": {
+      "name": "The Foreman's Watch",
+      "type": "collectible",
+      "category": "watch",
+      "tier": 3,
+      "sell": 240,
+      "scrap": 0,
+      "desc": "The Rust Town foreman's own watch. Stopped at the minute the yard shut down.",
+      "set": "timepieces",
+      "random": false
+    },
+    "watch_chrono_pilot": {
+      "name": "Chrono Pilot Wristwatch",
+      "type": "collectible",
+      "category": "watch",
+      "tier": 4,
+      "sell": 620,
+      "scrap": 0,
+      "desc": "Pilot's chronograph with six dials, all still true.",
+      "set": "timepieces"
+    },
+    "watch_eternity": {
+      "name": "Eternity Regulator",
+      "type": "collectible",
+      "category": "watch",
+      "tier": 5,
+      "sell": 2200,
+      "scrap": 0,
+      "desc": "A pre-collapse master regulator. It has not lost a second in two hundred years.",
+      "set": "timepieces"
+    },
+    "watch_digital": {
+      "name": "Digital Wristwatch",
+      "type": "collectible",
+      "category": "watch",
+      "tier": 1,
+      "sell": 10,
+      "scrap": 0,
+      "desc": "Beeps on the hour. The hour it beeps is wrong."
+    },
+    "rust_key": {
+      "name": "Rust Key",
+      "type": "key",
+      "tier": 1,
+      "sell": 10,
+      "scrap": 0,
+      "opens_tier": 1,
+      "desc": "Opens a Padlocked Storeroom."
+    },
+    "brass_key": {
+      "name": "Brass Key",
+      "type": "key",
+      "tier": 2,
+      "sell": 30,
+      "scrap": 0,
+      "opens_tier": 2,
+      "desc": "Opens a Brass-Bolted Office."
+    },
+    "cipher_keycard": {
+      "name": "Cipher Keycard",
+      "type": "key",
+      "tier": 3,
+      "sell": 90,
+      "scrap": 0,
+      "opens_tier": 3,
+      "desc": "Opens a Cipher Vault."
+    },
+    "gilded_key": {
+      "name": "Gilded Key",
+      "type": "key",
+      "tier": 4,
+      "sell": 250,
+      "scrap": 0,
+      "opens_tier": 4,
+      "desc": "Opens a Gilded Strongroom."
+    },
+    "ember_sigil": {
+      "name": "Ember Sigil",
+      "type": "key",
+      "tier": 5,
+      "sell": 700,
+      "scrap": 0,
+      "opens_tier": 5,
+      "desc": "Opens an Ember Sanctum, the rarest locked room in any yard."
+    },
+    "foremans_key": {
+      "name": "Foreman's Key",
+      "type": "key",
+      "tier": 4,
+      "sell": 0,
+      "scrap": 0,
+      "quest_room": "foremans_office",
+      "desc": "The Scrap King kept it on a chain. Opens the Foreman's Office in Rust Town."
+    },
+    "warden_seal": {
+      "name": "Warden's Seal",
+      "type": "key",
+      "tier": 4,
+      "sell": 0,
+      "scrap": 0,
+      "quest_room": "evidence_locker",
+      "desc": "Pried off the Vault Warden. Opens the Evidence Locker in the Red Yard."
+    },
+    "kiln_masters_key": {
+      "name": "Kiln Master's Key",
+      "type": "key",
+      "tier": 4,
+      "sell": 0,
+      "scrap": 0,
+      "quest_room": "kiln_study",
+      "desc": "Still warm from the Slag Titan. Opens the Kiln Master's Study on Smelter Row."
+    },
+    "matrons_cipher": {
+      "name": "Matron's Cipher",
+      "type": "key",
+      "tier": 4,
+      "sell": 0,
+      "scrap": 0,
+      "quest_room": "reliquary",
+      "desc": "The Crucible Matron's cipher disc. Opens the Reliquary in the Crucible."
+    },
+    "tmap_rustfield_2": {
+      "name": "Rustfield: Torn Survey Map",
+      "type": "treasure_map",
+      "tier": 2,
+      "sell": 25,
+      "scrap": 0,
+      "map": "rustfield",
+      "zone": "outer",
+      "dig_table": "dig_t2",
+      "desc": "Marks a buried cache on Rustfield. Bring it on a run there and a dig site shows on your minimap. Needs a digging arm."
+    },
+    "tmap_rustfield_3": {
+      "name": "Rustfield: Prospector's Chart",
+      "type": "treasure_map",
+      "tier": 3,
+      "sell": 60,
+      "scrap": 0,
+      "map": "rustfield",
+      "zone": "outer",
+      "dig_table": "dig_t3",
+      "desc": "Marks a buried cache on Rustfield. Bring it on a run there and a dig site shows on your minimap. Needs a digging arm."
+    },
+    "tmap_rustfield_4": {
+      "name": "Rustfield: Smuggler's Route",
+      "type": "treasure_map",
+      "tier": 4,
+      "sell": 150,
+      "scrap": 0,
+      "map": "rustfield",
+      "zone": "red",
+      "dig_table": "dig_t4",
+      "desc": "Marks a buried cache on Rustfield in the Red Yard. Bring it on a run there and a dig site shows on your minimap. Needs a digging arm."
+    },
+    "tmap_rustfield_5": {
+      "name": "Rustfield: The Founder's Map",
+      "type": "treasure_map",
+      "tier": 5,
+      "sell": 400,
+      "scrap": 0,
+      "map": "rustfield",
+      "zone": "red",
+      "dig_table": "dig_t5",
+      "desc": "Marks a buried cache on Rustfield in the Red Yard. Bring it on a run there and a dig site shows on your minimap. Needs a digging arm."
+    },
+    "tmap_smelter_row_2": {
+      "name": "Smelter Row: Torn Survey Map",
+      "type": "treasure_map",
+      "tier": 2,
+      "sell": 25,
+      "scrap": 0,
+      "map": "smelter_row",
+      "zone": "outer",
+      "dig_table": "dig_t2",
+      "desc": "Marks a buried cache on Smelter Row. Bring it on a run there and a dig site shows on your minimap. Needs a digging arm."
+    },
+    "tmap_smelter_row_3": {
+      "name": "Smelter Row: Prospector's Chart",
+      "type": "treasure_map",
+      "tier": 3,
+      "sell": 60,
+      "scrap": 0,
+      "map": "smelter_row",
+      "zone": "outer",
+      "dig_table": "dig_t3",
+      "desc": "Marks a buried cache on Smelter Row. Bring it on a run there and a dig site shows on your minimap. Needs a digging arm."
+    },
+    "tmap_smelter_row_4": {
+      "name": "Smelter Row: Smuggler's Route",
+      "type": "treasure_map",
+      "tier": 4,
+      "sell": 150,
+      "scrap": 0,
+      "map": "smelter_row",
+      "zone": "red",
+      "dig_table": "dig_t4",
+      "desc": "Marks a buried cache on Smelter Row in the Red Yard. Bring it on a run there and a dig site shows on your minimap. Needs a digging arm."
+    },
+    "tmap_smelter_row_5": {
+      "name": "Smelter Row: The Founder's Map",
+      "type": "treasure_map",
+      "tier": 5,
+      "sell": 400,
+      "scrap": 0,
+      "map": "smelter_row",
+      "zone": "red",
+      "dig_table": "dig_t5",
+      "desc": "Marks a buried cache on Smelter Row in the Red Yard. Bring it on a run there and a dig site shows on your minimap. Needs a digging arm."
+    }
+  },
+  "collection_sets": {
+    "arena_legends": {
+      "name": "Arena Legends, Series One",
+      "bonus": 1200,
+      "desc": "All five Arena Legends cards.",
+      "items": [
+        "card_rookie_rivets",
+        "card_gearjaw",
+        "card_ladybolt",
+        "card_ironmonk",
+        "card_first_champion"
+      ]
+    },
+    "pilot_figures": {
+      "name": "Pilot Figurines",
+      "bonus": 450,
+      "desc": "Drone Buddy, Wrench Kid, Visor Ace and Headset Queen.",
+      "items": [
+        "fig_drone_buddy",
+        "fig_wrench_kid",
+        "fig_visor_ace",
+        "fig_headset_queen"
+      ]
+    },
+    "cinema": {
+      "name": "Pre-Collapse Cinema",
+      "bonus": 500,
+      "desc": "Four premiere posters from the old picture houses.",
+      "items": [
+        "poster_rust_rising",
+        "poster_steel_hearts",
+        "poster_last_signal",
+        "poster_foundry_noir"
+      ]
+    },
+    "crucible_gems": {
+      "name": "Crucible Gems",
+      "bonus": 1800,
+      "desc": "Four stones from Smelter Row. The last one is the Matron's.",
+      "items": [
+        "gem_slag_opal",
+        "gem_ember_garnet",
+        "gem_kiln_sapphire",
+        "gem_furnace_heart"
+      ]
+    },
+    "timepieces": {
+      "name": "Foreman's Timepieces",
+      "bonus": 2000,
+      "desc": "Five timepieces. The Foreman's own watch is locked in his office.",
+      "items": [
+        "watch_tin_stopwatch",
+        "watch_brass_pocket",
+        "watch_foremans",
+        "watch_chrono_pilot",
+        "watch_eternity"
+      ]
+    }
+  },
+  "rooms": {
+    "_readme": "Locked rooms. DeployWorld seals `count` buildings per zone (most indoor container spots first). Each sealed building gets a room tier picked from `tiers`; its indoor containers roll that tier's table with cap = room tier, and a strongroom chest spawns inside. Keys of tier >= room tier open it (the lowest fitting key is used). Quest rooms are extra sealed buildings opened only by their named key, preferring their district.",
+    "types": {
+      "1": {
+        "name": "Padlocked Storeroom",
+        "table": "room_t1",
+        "chest": "room_chest_t1"
+      },
+      "2": {
+        "name": "Brass-Bolted Office",
+        "table": "room_t2",
+        "chest": "room_chest_t2"
+      },
+      "3": {
+        "name": "Cipher Vault",
+        "table": "room_t3",
+        "chest": "room_chest_t3"
+      },
+      "4": {
+        "name": "Gilded Strongroom",
+        "table": "room_t4",
+        "chest": "room_chest_t4"
+      },
+      "5": {
+        "name": "Ember Sanctum",
+        "table": "room_t5",
+        "chest": "room_chest_t5"
+      }
+    },
+    "zones": {
+      "rustfield": {
+        "outer": {
+          "count": 3,
+          "tiers": {
+            "1": 55,
+            "2": 35,
+            "3": 10
+          }
+        },
+        "red": {
+          "count": 3,
+          "tiers": {
+            "2": 25,
+            "3": 40,
+            "4": 25,
+            "5": 10
+          }
+        }
+      },
+      "smelter_row": {
+        "outer": {
+          "count": 3,
+          "tiers": {
+            "1": 30,
+            "2": 40,
+            "3": 25,
+            "4": 5
+          }
+        },
+        "red": {
+          "count": 3,
+          "tiers": {
+            "3": 30,
+            "4": 40,
+            "5": 30
+          }
+        }
+      },
+      "*": {
+        "outer": {
+          "count": 2,
+          "tiers": {
+            "1": 60,
+            "2": 40
+          }
+        },
+        "red": {
+          "count": 2,
+          "tiers": {
+            "3": 60,
+            "4": 40
+          }
+        }
+      }
+    },
+    "quests": {
+      "foremans_office": {
+        "name": "Foreman's Office",
+        "map": "rustfield",
+        "zone": "outer",
+        "district": "Rust Town",
+        "key": "foremans_key",
+        "tier": 3,
+        "table": "room_t3",
+        "chest": "room_q_foreman",
+        "lore": "The foreman locked his office the night the yard shut. His watch is still on the desk."
+      },
+      "evidence_locker": {
+        "name": "Evidence Locker",
+        "map": "rustfield",
+        "zone": "red",
+        "district": "Vault Works",
+        "key": "warden_seal",
+        "tier": 4,
+        "table": "room_t4",
+        "chest": "room_q_evidence",
+        "lore": "Everything the Vault Warden confiscated, tagged and shelved."
+      },
+      "kiln_study": {
+        "name": "Kiln Master's Study",
+        "map": "smelter_row",
+        "zone": "outer",
+        "district": "",
+        "key": "kiln_masters_key",
+        "tier": 4,
+        "table": "room_t4",
+        "chest": "room_q_kiln",
+        "lore": "Blueprints for alloys nobody has poured since the collapse."
+      },
+      "reliquary": {
+        "name": "The Reliquary",
+        "map": "smelter_row",
+        "zone": "red",
+        "district": "",
+        "key": "matrons_cipher",
+        "tier": 5,
+        "table": "room_t5",
+        "chest": "room_q_reliquary",
+        "lore": "The Crucible Matron's hoard. The Heart of the Furnace sits on a pedestal in the middle."
+      }
+    }
+  },
+  "dig": {
+    "_readme": "Buried caches. Unmapped caches: `caches` per zone, visible within reveal_range. Mapped sites (from treasure maps) always show on the minimap. Digging needs an equipped part or mod with dig > 0 (speed multiplier).",
+    "dig_time": 6.0,
+    "noise": 0.45,
+    "reveal_range": 22.0,
+    "caches": {
+      "outer": 4,
+      "red": 2
+    },
+    "cache_table": {
+      "outer": "dig_cache",
+      "red": "dig_cache_red"
+    },
+    "max_mapped_sites": 3
+  },
+  "containers": {
+    "strongroom_chest": {
+      "name": "Strongroom Chest",
+      "search_time": 4.0,
+      "noise": 0.3,
+      "size": [
+        1.3,
+        0.9,
+        0.8
+      ],
+      "color": [
+        0.36,
+        0.3,
+        0.2
+      ],
+      "table": "room_chest_t1"
+    },
+    "buried_cache": {
+      "name": "Buried Cache",
+      "search_time": 1.0,
+      "noise": 0.1,
+      "size": [
+        1.0,
+        0.6,
+        0.7
+      ],
+      "color": [
+        0.4,
+        0.32,
+        0.2
+      ],
+      "table": "dig_cache"
+    }
+  },
+  "tables": {
+    "collectibles_low": {
+      "rolls": 1,
+      "entries": [
+        {
+          "w": 70,
+          "kind": "collectible",
+          "tier": 1
+        },
+        {
+          "w": 30,
+          "kind": "collectible",
+          "tier": 2
+        }
+      ]
+    },
+    "collectibles_mid": {
+      "rolls": 1,
+      "entries": [
+        {
+          "w": 25,
+          "kind": "collectible",
+          "tier": 1
+        },
+        {
+          "w": 50,
+          "kind": "collectible",
+          "tier": 2
+        },
+        {
+          "w": 25,
+          "kind": "collectible",
+          "tier": 3
+        }
+      ]
+    },
+    "collectibles_high": {
+      "rolls": 1,
+      "entries": [
+        {
+          "w": 30,
+          "kind": "collectible",
+          "tier": 2
+        },
+        {
+          "w": 45,
+          "kind": "collectible",
+          "tier": 3
+        },
+        {
+          "w": 20,
+          "kind": "collectible",
+          "tier": 4
+        },
+        {
+          "w": 5,
+          "kind": "collectible",
+          "tier": 5
+        }
+      ]
+    },
+    "keys_any": {
+      "rolls": 1,
+      "entries": [
+        {
+          "w": 55,
+          "kind": "key",
+          "tier": 1
+        },
+        {
+          "w": 28,
+          "kind": "key",
+          "tier": 2
+        },
+        {
+          "w": 12,
+          "kind": "key",
+          "tier": 3
+        },
+        {
+          "w": 4,
+          "kind": "key",
+          "tier": 4
+        },
+        {
+          "w": 1,
+          "kind": "key",
+          "tier": 5
+        }
+      ]
+    },
+    "maps_any": {
+      "rolls": 1,
+      "entries": [
+        {
+          "w": 50,
+          "kind": "treasure_map",
+          "tier": 2
+        },
+        {
+          "w": 30,
+          "kind": "treasure_map",
+          "tier": 3
+        },
+        {
+          "w": 15,
+          "kind": "treasure_map",
+          "tier": 4
+        },
+        {
+          "w": 5,
+          "kind": "treasure_map",
+          "tier": 5
+        }
+      ]
+    },
+    "room_t1": {
+      "scrap": [
+        5,
+        15
+      ],
+      "rolls": 2,
+      "guaranteed": [
+        {
+          "kind": "table",
+          "id": "collectibles_low"
+        }
+      ],
+      "entries": [
+        {
+          "w": 30,
+          "kind": "part",
+          "tier": 2
+        },
+        {
+          "w": 25,
+          "kind": "table",
+          "id": "valuables_mid"
+        },
+        {
+          "w": 20,
+          "kind": "table",
+          "id": "collectibles_mid"
+        },
+        {
+          "w": 15,
+          "kind": "key",
+          "tier": 2
+        },
+        {
+          "w": 10,
+          "kind": "treasure_map",
+          "tier": 2
+        }
+      ]
+    },
+    "room_t2": {
+      "scrap": [
+        10,
+        25
+      ],
+      "rolls": 2,
+      "guaranteed": [
+        {
+          "kind": "table",
+          "id": "collectibles_mid"
+        }
+      ],
+      "entries": [
+        {
+          "w": 30,
+          "kind": "part",
+          "tier": 3
+        },
+        {
+          "w": 25,
+          "kind": "table",
+          "id": "valuables_high"
+        },
+        {
+          "w": 20,
+          "kind": "table",
+          "id": "collectibles_mid"
+        },
+        {
+          "w": 12,
+          "kind": "key",
+          "tier": 2
+        },
+        {
+          "w": 8,
+          "kind": "treasure_map",
+          "tier": 3
+        },
+        {
+          "w": 5,
+          "kind": "key",
+          "tier": 3
+        }
+      ]
+    },
+    "room_t3": {
+      "scrap": [
+        15,
+        30
+      ],
+      "rolls": 3,
+      "guaranteed": [
+        {
+          "kind": "table",
+          "id": "collectibles_high"
+        }
+      ],
+      "entries": [
+        {
+          "w": 30,
+          "kind": "part",
+          "tier": 3
+        },
+        {
+          "w": 18,
+          "kind": "part",
+          "tier": 4
+        },
+        {
+          "w": 22,
+          "kind": "table",
+          "id": "valuables_high"
+        },
+        {
+          "w": 15,
+          "kind": "table",
+          "id": "collectibles_high"
+        },
+        {
+          "w": 8,
+          "kind": "treasure_map",
+          "tier": 4
+        },
+        {
+          "w": 7,
+          "kind": "key",
+          "tier": 4
+        },
+        {
+          "kind": "attachment",
+          "tier": 4,
+          "w": 8
+        }
+      ]
+    },
+    "room_t4": {
+      "scrap": [
+        20,
+        40
+      ],
+      "rolls": 3,
+      "guaranteed": [
+        {
+          "kind": "table",
+          "id": "collectibles_high"
+        },
+        {
+          "kind": "part",
+          "tier": 4
+        }
+      ],
+      "entries": [
+        {
+          "w": 30,
+          "kind": "part",
+          "tier": 4
+        },
+        {
+          "w": 12,
+          "kind": "part",
+          "tier": 5
+        },
+        {
+          "w": 20,
+          "kind": "table",
+          "id": "valuables_high"
+        },
+        {
+          "w": 18,
+          "kind": "table",
+          "id": "collectibles_high"
+        },
+        {
+          "w": 8,
+          "kind": "item",
+          "id": "golden_gear"
+        },
+        {
+          "w": 7,
+          "kind": "treasure_map",
+          "tier": 5
+        },
+        {
+          "w": 5,
+          "kind": "key",
+          "tier": 5
+        },
+        {
+          "kind": "attachment",
+          "tier": 4,
+          "w": 10
+        },
+        {
+          "kind": "attachment",
+          "tier": 5,
+          "w": 6
+        }
+      ]
+    },
+    "room_t5": {
+      "scrap": [
+        30,
+        60
+      ],
+      "rolls": 4,
+      "guaranteed": [
+        {
+          "kind": "collectible",
+          "tier": 5
+        },
+        {
+          "kind": "part",
+          "tier": 5
+        }
+      ],
+      "entries": [
+        {
+          "w": 30,
+          "kind": "part",
+          "tier": 5
+        },
+        {
+          "w": 25,
+          "kind": "part",
+          "tier": 4
+        },
+        {
+          "w": 20,
+          "kind": "collectible",
+          "tier": 4
+        },
+        {
+          "w": 12,
+          "kind": "item",
+          "id": "relic_idol"
+        },
+        {
+          "w": 8,
+          "kind": "item",
+          "id": "golden_gear"
+        },
+        {
+          "w": 5,
+          "kind": "collectible",
+          "tier": 5
+        },
+        {
+          "kind": "attachment",
+          "tier": 5,
+          "w": 14
+        }
+      ]
+    },
+    "room_chest_t1": {
+      "rolls": 1,
+      "guaranteed": [
+        {
+          "kind": "part",
+          "tier": 2
+        },
+        {
+          "kind": "table",
+          "id": "collectibles_mid"
+        }
+      ],
+      "entries": [
+        {
+          "w": 50,
+          "kind": "table",
+          "id": "valuables_mid"
+        },
+        {
+          "w": 30,
+          "kind": "crate",
+          "tier": 1
+        },
+        {
+          "w": 20,
+          "kind": "key",
+          "tier": 2
+        }
+      ]
+    },
+    "room_chest_t2": {
+      "rolls": 2,
+      "guaranteed": [
+        {
+          "kind": "part",
+          "tier": 3
+        },
+        {
+          "kind": "table",
+          "id": "collectibles_mid"
+        }
+      ],
+      "entries": [
+        {
+          "w": 45,
+          "kind": "table",
+          "id": "valuables_high"
+        },
+        {
+          "w": 30,
+          "kind": "crate",
+          "tier": 1
+        },
+        {
+          "w": 25,
+          "kind": "key",
+          "tier": 3
+        }
+      ]
+    },
+    "room_chest_t3": {
+      "rolls": 2,
+      "guaranteed": [
+        {
+          "kind": "part",
+          "tier": 4
+        },
+        {
+          "kind": "table",
+          "id": "collectibles_high"
+        }
+      ],
+      "entries": [
+        {
+          "w": 40,
+          "kind": "table",
+          "id": "valuables_high"
+        },
+        {
+          "w": 30,
+          "kind": "crate",
+          "tier": 2
+        },
+        {
+          "w": 20,
+          "kind": "key",
+          "tier": 4
+        },
+        {
+          "w": 10,
+          "kind": "item",
+          "id": "null_shard"
+        },
+        {
+          "kind": "attachment",
+          "tier": 4,
+          "w": 12
+        }
+      ]
+    },
+    "room_chest_t4": {
+      "rolls": 3,
+      "guaranteed": [
+        {
+          "kind": "part",
+          "tier": 5
+        },
+        {
+          "kind": "collectible",
+          "tier": 4
+        },
+        {
+          "kind": "attachment",
+          "tier": 4
+        }
+      ],
+      "entries": [
+        {
+          "w": 35,
+          "kind": "part",
+          "tier": 4
+        },
+        {
+          "w": 25,
+          "kind": "crate",
+          "tier": 4
+        },
+        {
+          "w": 20,
+          "kind": "item",
+          "id": "golden_gear"
+        },
+        {
+          "w": 12,
+          "kind": "key",
+          "tier": 5
+        },
+        {
+          "w": 8,
+          "kind": "item",
+          "id": "relic_idol"
+        },
+        {
+          "kind": "attachment",
+          "tier": 5,
+          "w": 12
+        }
+      ]
+    },
+    "room_chest_t5": {
+      "rolls": 3,
+      "guaranteed": [
+        {
+          "kind": "part",
+          "tier": 5
+        },
+        {
+          "kind": "part",
+          "tier": 5
+        },
+        {
+          "kind": "collectible",
+          "tier": 5
+        },
+        {
+          "kind": "attachment",
+          "tier": 5
+        }
+      ],
+      "entries": [
+        {
+          "w": 35,
+          "kind": "item",
+          "id": "relic_idol"
+        },
+        {
+          "w": 30,
+          "kind": "item",
+          "id": "matron_eye"
+        },
+        {
+          "w": 25,
+          "kind": "crate",
+          "tier": 5
+        },
+        {
+          "w": 10,
+          "kind": "collectible",
+          "tier": 5
+        }
+      ]
+    },
+    "room_q_foreman": {
+      "rolls": 2,
+      "guaranteed": [
+        {
+          "kind": "item",
+          "id": "watch_foremans"
+        },
+        {
+          "kind": "part",
+          "tier": 3
+        },
+        {
+          "kind": "table",
+          "id": "collectibles_mid"
+        }
+      ],
+      "entries": [
+        {
+          "w": 50,
+          "kind": "treasure_map",
+          "tier": 3
+        },
+        {
+          "w": 50,
+          "kind": "key",
+          "tier": 3
+        }
+      ]
+    },
+    "room_q_evidence": {
+      "rolls": 3,
+      "guaranteed": [
+        {
+          "kind": "part",
+          "tier": 4
+        },
+        {
+          "kind": "collectible",
+          "tier": 4
+        },
+        {
+          "kind": "crate",
+          "tier": 3
+        }
+      ],
+      "entries": [
+        {
+          "w": 40,
+          "kind": "table",
+          "id": "valuables_high"
+        },
+        {
+          "w": 30,
+          "kind": "key",
+          "tier": 4
+        },
+        {
+          "w": 30,
+          "kind": "treasure_map",
+          "tier": 4
+        },
+        {
+          "kind": "attachment",
+          "tier": 4,
+          "w": 20
+        }
+      ]
+    },
+    "room_q_kiln": {
+      "rolls": 2,
+      "guaranteed": [
+        {
+          "kind": "part",
+          "tier": 4
+        },
+        {
+          "kind": "item",
+          "id": "gem_kiln_sapphire"
+        },
+        {
+          "kind": "item",
+          "id": "crucible_glass",
+          "min": 2,
+          "max": 3
+        },
+        {
+          "kind": "attachment",
+          "id": "titan_plating"
+        }
+      ],
+      "entries": [
+        {
+          "w": 50,
+          "kind": "treasure_map",
+          "tier": 4
+        },
+        {
+          "w": 50,
+          "kind": "key",
+          "tier": 4
+        }
+      ]
+    },
+    "room_q_reliquary": {
+      "rolls": 3,
+      "guaranteed": [
+        {
+          "kind": "item",
+          "id": "gem_furnace_heart"
+        },
+        {
+          "kind": "part",
+          "tier": 5
+        },
+        {
+          "kind": "part",
+          "tier": 5
+        },
+        {
+          "kind": "attachment",
+          "tier": 5
+        }
+      ],
+      "entries": [
+        {
+          "w": 40,
+          "kind": "item",
+          "id": "matron_eye"
+        },
+        {
+          "w": 30,
+          "kind": "collectible",
+          "tier": 5
+        },
+        {
+          "w": 30,
+          "kind": "key",
+          "tier": 5
+        }
+      ]
+    },
+    "dig_cache": {
+      "scrap": [
+        10,
+        30
+      ],
+      "rolls": 2,
+      "entries": [
+        {
+          "w": 30,
+          "kind": "table",
+          "id": "collectibles_low"
+        },
+        {
+          "w": 25,
+          "kind": "table",
+          "id": "valuables_mid"
+        },
+        {
+          "w": 20,
+          "kind": "part",
+          "tier": 2
+        },
+        {
+          "w": 15,
+          "kind": "key",
+          "tier": 1
+        },
+        {
+          "w": 10,
+          "kind": "treasure_map",
+          "tier": 2
+        },
+        {
+          "w": 5,
+          "kind": "attachment",
+          "id": "spade_edge"
+        }
+      ]
+    },
+    "dig_cache_red": {
+      "scrap": [
+        20,
+        40
+      ],
+      "rolls": 2,
+      "entries": [
+        {
+          "w": 30,
+          "kind": "table",
+          "id": "collectibles_mid"
+        },
+        {
+          "w": 25,
+          "kind": "table",
+          "id": "valuables_high"
+        },
+        {
+          "w": 20,
+          "kind": "part",
+          "tier": 3
+        },
+        {
+          "w": 15,
+          "kind": "key",
+          "tier": 3
+        },
+        {
+          "w": 10,
+          "kind": "treasure_map",
+          "tier": 3
+        }
+      ]
+    },
+    "dig_t2": {
+      "scrap": [
+        20,
+        40
+      ],
+      "rolls": 2,
+      "guaranteed": [
+        {
+          "kind": "table",
+          "id": "collectibles_mid"
+        }
+      ],
+      "entries": [
+        {
+          "w": 40,
+          "kind": "table",
+          "id": "valuables_mid"
+        },
+        {
+          "w": 30,
+          "kind": "part",
+          "tier": 3
+        },
+        {
+          "w": 20,
+          "kind": "key",
+          "tier": 2
+        },
+        {
+          "w": 10,
+          "kind": "crate",
+          "tier": 1
+        }
+      ]
+    },
+    "dig_t3": {
+      "scrap": [
+        30,
+        60
+      ],
+      "rolls": 3,
+      "guaranteed": [
+        {
+          "kind": "table",
+          "id": "collectibles_high"
+        }
+      ],
+      "entries": [
+        {
+          "w": 35,
+          "kind": "table",
+          "id": "valuables_high"
+        },
+        {
+          "w": 30,
+          "kind": "part",
+          "tier": 3
+        },
+        {
+          "w": 15,
+          "kind": "part",
+          "tier": 4
+        },
+        {
+          "w": 12,
+          "kind": "key",
+          "tier": 3
+        },
+        {
+          "w": 8,
+          "kind": "crate",
+          "tier": 2
+        },
+        {
+          "kind": "attachment",
+          "tier": 4,
+          "w": 6
+        }
+      ]
+    },
+    "dig_t4": {
+      "scrap": [
+        40,
+        80
+      ],
+      "rolls": 3,
+      "guaranteed": [
+        {
+          "kind": "collectible",
+          "tier": 4
+        },
+        {
+          "kind": "part",
+          "tier": 4
+        }
+      ],
+      "entries": [
+        {
+          "w": 35,
+          "kind": "table",
+          "id": "valuables_high"
+        },
+        {
+          "w": 25,
+          "kind": "part",
+          "tier": 4
+        },
+        {
+          "w": 15,
+          "kind": "item",
+          "id": "golden_gear"
+        },
+        {
+          "w": 15,
+          "kind": "key",
+          "tier": 4
+        },
+        {
+          "w": 10,
+          "kind": "crate",
+          "tier": 3
+        },
+        {
+          "kind": "attachment",
+          "tier": 5,
+          "w": 8
+        }
+      ]
+    },
+    "dig_t5": {
+      "scrap": [
+        60,
+        120
+      ],
+      "rolls": 4,
+      "guaranteed": [
+        {
+          "kind": "collectible",
+          "tier": 5
+        },
+        {
+          "kind": "part",
+          "tier": 5
+        },
+        {
+          "kind": "attachment",
+          "tier": 5
+        }
+      ],
+      "entries": [
+        {
+          "w": 30,
+          "kind": "part",
+          "tier": 5
+        },
+        {
+          "w": 25,
+          "kind": "item",
+          "id": "relic_idol"
+        },
+        {
+          "w": 20,
+          "kind": "collectible",
+          "tier": 4
+        },
+        {
+          "w": 15,
+          "kind": "key",
+          "tier": 5
+        },
+        {
+          "w": 10,
+          "kind": "crate",
+          "tier": 5
+        }
+      ]
+    }
+  },
+  "table_additions": {
+    "c_bag": [
+      {
+        "w": 6,
+        "kind": "collectible",
+        "tier": 1
+      }
+    ],
+    "c_locker": [
+      {
+        "w": 5,
+        "kind": "collectible",
+        "tier": 2
+      },
+      {
+        "w": 3,
+        "kind": "key",
+        "tier": 1
+      }
+    ],
+    "c_safe": [
+      {
+        "w": 10,
+        "kind": "table",
+        "id": "collectibles_high"
+      },
+      {
+        "w": 6,
+        "kind": "table",
+        "id": "keys_any"
+      },
+      {
+        "w": 4,
+        "kind": "table",
+        "id": "maps_any"
+      }
+    ],
+    "c_server": [
+      {
+        "w": 6,
+        "kind": "key",
+        "tier": 3
+      }
+    ],
+    "c_courier": [
+      {
+        "w": 12,
+        "kind": "table",
+        "id": "collectibles_mid"
+      },
+      {
+        "w": 6,
+        "kind": "table",
+        "id": "maps_any"
+      }
+    ],
+    "c_register": [
+      {
+        "w": 10,
+        "kind": "table",
+        "id": "collectibles_low"
+      },
+      {
+        "w": 5,
+        "kind": "key",
+        "tier": 1
+      }
+    ],
+    "c_toolbox": [
+      {
+        "w": 4,
+        "kind": "key",
+        "tier": 1
+      }
+    ],
+    "c_red_cache": [
+      {
+        "w": 12,
+        "kind": "table",
+        "id": "collectibles_high"
+      },
+      {
+        "w": 8,
+        "kind": "table",
+        "id": "keys_any"
+      },
+      {
+        "w": 5,
+        "kind": "table",
+        "id": "maps_any"
+      }
+    ],
+    "c_strongbox": [
+      {
+        "w": 10,
+        "kind": "table",
+        "id": "collectibles_high"
+      },
+      {
+        "w": 6,
+        "kind": "key",
+        "tier": 3
+      },
+      {
+        "w": 4,
+        "kind": "table",
+        "id": "maps_any"
+      }
+    ],
+    "e_courier": [
+      {
+        "w": 10,
+        "kind": "table",
+        "id": "collectibles_mid"
+      },
+      {
+        "w": 6,
+        "kind": "table",
+        "id": "keys_any"
+      },
+      {
+        "w": 4,
+        "kind": "table",
+        "id": "maps_any"
+      }
+    ],
+    "e_courier_red": [
+      {
+        "w": 10,
+        "kind": "table",
+        "id": "collectibles_high"
+      },
+      {
+        "w": 8,
+        "kind": "table",
+        "id": "keys_any"
+      },
+      {
+        "w": 5,
+        "kind": "table",
+        "id": "maps_any"
+      }
+    ],
+    "e_red_elite": [
+      {
+        "w": 3,
+        "kind": "table",
+        "id": "keys_any"
+      }
+    ],
+    "e_elite": [
+      {
+        "w": 3,
+        "kind": "key",
+        "tier": 1
+      }
+    ],
+    "crate_t1": [
+      {
+        "w": 10,
+        "kind": "table",
+        "id": "collectibles_mid"
+      },
+      {
+        "w": 6,
+        "kind": "table",
+        "id": "keys_any"
+      }
+    ],
+    "crate_t2": [
+      {
+        "w": 10,
+        "kind": "table",
+        "id": "collectibles_high"
+      },
+      {
+        "w": 6,
+        "kind": "table",
+        "id": "maps_any"
+      }
+    ],
+    "crate_t3": [
+      {
+        "w": 12,
+        "kind": "table",
+        "id": "collectibles_high"
+      },
+      {
+        "w": 6,
+        "kind": "key",
+        "tier": 4
+      }
+    ],
+    "crate_t4": [
+      {
+        "w": 12,
+        "kind": "collectible",
+        "tier": 5
+      },
+      {
+        "w": 6,
+        "kind": "key",
+        "tier": 5
+      }
+    ]
+  },
+  "table_guaranteed": {
+    "b_scrap_king": [
+      {
+        "kind": "item",
+        "id": "foremans_key"
+      }
+    ],
+    "b_vault_warden": [
+      {
+        "kind": "item",
+        "id": "warden_seal"
+      }
+    ],
+    "b_slag_titan": [
+      {
+        "kind": "item",
+        "id": "kiln_masters_key"
+      }
+    ],
+    "b_crucible_matron": [
+      {
+        "kind": "item",
+        "id": "matrons_cipher"
+      }
+    ]
+  }
+}

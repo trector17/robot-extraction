@@ -16,6 +16,11 @@ extends Robot
 const ENEMY_SENSE_RANGE := 70.0
 const NEAR_RADIUS := 20.0            # for enemy_count_near
 const CATCH_UP_DIST := 14.0          # beyond this, move faster
+const TAG_PIXEL_SIZE := 0.0035       # name tag: ~0.11 m tall letters
+const TAG_HIDE_NEAR := 6.0           # tag hidden when the camera is closer
+const TAG_HIDE_FAR := 45.0           # ...or further away than this
+## Trailing words of action labels that only make sense before a number.
+const DANGLING_WORDS: Array[String] = ["at", "within", "by", "radius", "below", "above", "for"]
 const CATCH_UP_MULT := 1.45
 const AIM_ERROR_DEG := 3.0
 const HEAT_HEADROOM := 88.0
@@ -106,12 +111,17 @@ func _ready() -> void:
 	add_to_group("companions")
 	tag = Label3D.new()
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	tag.pixel_size = 0.006
-	tag.font_size = 36
-	tag.outline_size = 8
+	# Small, world-sized tag that hides when the camera is right on top of it
+	# (first-person pilot view with the companion trailing at a few metres),
+	# so it never fills the middle of the screen.
+	tag.pixel_size = TAG_PIXEL_SIZE
+	tag.font_size = 32
+	tag.outline_size = 6
 	tag.modulate = accent
-	tag.position = Vector3(0, chest_height + 1.0, 0)
+	tag.position = Vector3(0, chest_height + 0.7, 0)
 	tag.no_depth_test = false
+	tag.visibility_range_begin = TAG_HIDE_NEAR
+	tag.visibility_range_end = TAG_HIDE_FAR
 	add_child(tag)
 	# Accent glow strip so the companion reads as "ours" at a glance.
 	var strip := RobotBuilder.add_box(visual_root, Vector3(0.9, 0.08, 0.08), Vector3(0, chest_height / _scale + 0.5, 0.35), accent, true)
@@ -370,7 +380,18 @@ func _refresh_tag() -> void:
 		tag.modulate = Color(0.6, 0.6, 0.6)
 		return
 	var a: Dictionary = engine.actions.get(action, {}) if engine else {}
-	tag.text = "%s\n%s%s" % [display_name, "#%d " % (active_rule + 1) if active_rule >= 0 else "", String(a.get("label", action))]
+	tag.text = "%s\n%s" % [display_name, short_action_label(String(a.get("label", action)))]
+
+
+## Action label for the floating tag: no rule number and no dangling
+## "at"/"within" left over from the garage editor wording.
+## "Follow my player at" -> "Follow my player".
+static func short_action_label(label: String) -> String:
+	var words := label.strip_edges().trim_suffix(",").split(" ", false)
+	while words.size() > 1 and DANGLING_WORDS.has(String(words[words.size() - 1]).to_lower()):
+		words.remove_at(words.size() - 1)
+	var out := " ".join(words).trim_suffix(",")
+	return out if out.length() <= 28 else out.substr(0, 27) + "…"
 
 
 # ----------------------------------------------------------------- steering

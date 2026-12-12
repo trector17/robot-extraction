@@ -44,6 +44,11 @@ const CombatFx := preload("res://scripts/combat/combat_fx.gd")
 const GROUP := "combat_robots"
 
 var team: String = "enemy"
+## progression: weapon slot of the direct (hitscan/beam/flame/melee) hit this
+## robot is landing right now, set by WeaponSystem around take_hit() so
+## hit_landed listeners know what dealt it. Empty for projectiles, gadgets,
+## burn and everything else.
+var hit_weapon_slot: String = ""
 var display_name: String = "Bot"
 var is_junk: bool = false
 var health_mult: float = 1.0
@@ -71,6 +76,13 @@ var status: CombatStatus
 # Wreck contents (filled on death)
 var salvage: Array = []        # [{slot, id}]
 var salvage_scrap: int = 0
+## slot -> part instance an intact (cutting) detach drops instead of a fresh
+## part. Set by NemesisRun for stolen parts; consumed on detach so the same
+## instance can't also end up in the wreck.
+var detach_instances: Dictionary = {}
+## slot -> part instance the robot was built with (refine, stars, ...); {}
+## for generic AI parts.
+var part_instances: Dictionary = {}
 var _scrap_from_destroyed: int = 0
 
 
@@ -89,6 +101,7 @@ func setup(p_loadout: Dictionary, p_team: String, p_junk: bool = false, p_instan
 	is_junk = p_junk
 	var insts: Dictionary = p_instances if p_instances is Dictionary else (
 		GameState.active_instances() if p_team == "player" and not p_junk else {})
+	part_instances = insts
 	stats = GameState.compute_stats(loadout, insts)
 	collision_layer = 2
 	collision_mask = 1 | 2
@@ -142,6 +155,7 @@ func robot_tick(delta: float) -> void:
 	for slot in cooldowns:
 		cooldowns[slot] = maxf(0.0, float(cooldowns[slot]) - delta)
 	var cooling := float(stats.get("cooling", 10.0)) * status.cooling_mult()
+	cooling *= Perks.robot_mult(self, "heat_dissipation")  # progression: Heat Sinks
 	if shutdown_timer > 0.0:
 		shutdown_timer -= delta
 		heat = maxf(0.0, heat - cooling * 1.5 * delta)
@@ -167,16 +181,18 @@ func move_speed() -> float:
 		s *= LEGS_DESTROYED_SPEED
 	else:
 		s *= status.legs_speed_mult()  # progressive below 50% hp
+	s *= CoreAbility.speed_mult(self)  # abilities: Overclock speed
 	return s
 
 
 func add_heat(amount: float) -> void:
 	if shutdown_timer > 0.0:
 		return
-	heat += amount
+	amount *= CoreAbility.heat_mult(self)  # abilities: Overclock doubles heat
+	heat += amount * Perks.robot_mult(self, "heat_generation")  # progression: Thermal Baffles
 	if heat >= 100.0:
 		heat = 100.0
-		shutdown_timer = OVERHEAT_SHUTDOWN
+		shutdown_timer = OVERHEAT_SHUTDOWN * Perks.robot_mult(self, "overheat_shutdown")  # progression: Cold Start
 		_log("%s OVERHEATED and shut down!" % display_name)
 
 
@@ -285,8 +301,17 @@ func take_hit(slot: String, amount: float, dmg_type: String, attacker: Robot) ->
 	var p: Dictionary = parts[slot]
 	var mult: float = DAMAGE_MULT.get(dmg_type, {}).get(slot, 1.0)
 	mult *= status.incoming_mult(slot, attacker)  # venting, backstab
+	mult *= Perks.incoming_mult(self, attacker)  # progression: armour, vent, weapon damage, Last Stand
 	mult *= float(stats.get("armor_mult", 1.0))  # chassis/head armor tradeoffs
 	var dealt := amount * mult
+	var soaked := CoreAbility.absorb(self, dealt, attacker)  # abilities: Bulwark dome soaks hits
+	if soaked <= 0.0 and dealt > 0.0:  # abilities: fully absorbed. Still a hit (aggro, hit
+		damaged.emit(slot, attacker)    # marker), but 0 damage: no hp loss, no break, no kill.
+		_on_damaged(slot, attacker)
+		if attacker and is_instance_valid(attacker):
+			attacker.hit_landed.emit(self, slot, 0.0, false)
+		return
+	dealt = soaked  # abilities:
 	if dmg_type == "energy":
 		status.on_energy_hit(dealt)
 	p["hp"] = float(p["hp"]) - dealt
@@ -294,8 +319,10 @@ func take_hit(slot: String, amount: float, dmg_type: String, attacker: Robot) ->
 	damaged.emit(slot, attacker)
 	_on_damaged(slot, attacker)
 	var broke := float(p["hp"]) <= 0.0
+	if broke and Perks.try_last_stand(self, slot):  # progression: Last Stand
+		broke = false
 	if broke:
-		_destroy_part(slot, dmg_type)
+		_destroy_part(slot, Perks.salvage_dmg_type(self, attacker, slot, dmg_type))  # progression: Salvage Cutter
 	if attacker and is_instance_valid(attacker):
 		attacker.hit_landed.emit(self, slot, dealt, broke)
 
@@ -328,7 +355,9 @@ func _destroy_part(slot: String, dmg_type: String) -> void:
 		if team == "player":
 			pass
 		elif intact:
-			get_tree().call_group("yard", "spawn_part_pickup", String(p["id"]), pv.global_position if pv else global_position)
+			var inst: Dictionary = detach_instances.get(slot, {})
+			detach_instances.erase(slot)
+			get_tree().call_group("yard", "spawn_part_pickup", String(p["id"]), pv.global_position if pv else global_position, inst)
 		elif not junk_part:
 			_scrap_from_destroyed += 4 + 3 * int(p["data"].get("tier", 1))
 	var verb := "DETACHED intact" if intact else "destroyed"

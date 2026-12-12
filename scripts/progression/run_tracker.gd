@@ -1,0 +1,296 @@
+class_name RunTracker
+extends Node
+## Counts what the pilot does in one deployment for XP and the daily
+## challenges: kills by tier (normal, Red Yard elite, rival, boss), melee
+## elite kills, containers searched, parts stripped, time survived, time in
+## the Red Yard, venting, parts lost. At run end it builds the XP debrief,
+## banks XP into Progression (full on extract, death_fraction on a sever)
+## and pays finished challenges.
+##
+## DeployWorld hooks (marked "# progression:"):
+##   RunTracker.attach(self)            end of _ready
+##   RunTracker.run_ended(self, ok)     start of end_run (before the haul is banked)
+## Loot hooks call RunTracker.notify(node, "search", kind) / "strip".
+
+const GROUP := "run_tracker"
+const SECURE_KINDS: Array[String] = ["locker", "server_rack", "safe"]
+const KILL_LABELS := {"normal": "Rogue bots", "elite": "Red Yard elites", "rival": "Rival pilots", "boss": "Bosses"}
+
+var world: Node
+var player: PlayerRobot
+var elapsed: float = 0.0
+var red_seconds: float = 0.0
+var visited_red: bool = false
+var vented: bool = false
+var kills: Dictionary = {"normal": 0, "elite": 0, "rival": 0, "boss": 0}
+var melee_elite_kills: int = 0
+var searches: Dictionary = {}     # container kind -> count
+var strips: int = 0
+var parts_lost: int = 0
+var last_stand_used: bool = false
+var finished: bool = false
+var result: Dictionary = {}
+var _counted: Dictionary = {}
+
+
+# --------------------------------------------------------------- hooks
+## Creates the tracker for a DeployWorld (needs world.player).
+static func attach(w: Node) -> RunTracker:
+	var t := RunTracker.new()
+	t.name = "RunTracker"
+	t.world = w
+	w.add_child(t)
+	t.bind(w.get("player") as PlayerRobot)
+	return t
+
+
+static func find(n: Node) -> RunTracker:
+	if n == null or not n.is_inside_tree():
+		return null
+	return n.get_tree().get_first_node_in_group(GROUP) as RunTracker
+
+
+static func notify(n: Node, event: String, arg: String = "") -> void:
+	var t := find(n)
+	if t:
+		t.note(event, arg)
+
+
+## Banks the run. Safe to call when no tracker exists.
+static func run_ended(w: Node, extracted: bool) -> Dictionary:
+	var t := find(w)
+	return t.finish(extracted) if t else {}
+
+
+# ------------------------------------------------------------- tracking
+func _ready() -> void:
+	add_to_group(GROUP)
+
+
+func bind(p: PlayerRobot) -> void:
+	player = p
+	if player == null:
+		return
+	player.hit_landed.connect(_on_hit_landed)
+	player.part_destroyed.connect(func(_slot: String, _intact: bool) -> void: parts_lost += 1)
+
+
+func _process(delta: float) -> void:
+	if finished or player == null or not is_instance_valid(player) or player.dead:
+		return
+	elapsed += delta
+	if player.is_venting():
+		vented = true
+	if _zone() == "red":
+		visited_red = true
+		red_seconds += delta
+
+
+func _zone() -> String:
+	if world and world.get("player_zone") != null:
+		return String(world.get("player_zone"))
+	return "outer"
+
+
+func _on_hit_landed(target: Robot, _slot: String, _amount: float, _broke: bool) -> void:
+	if target == null or not target.dead or target == player:
+		return
+	var key := target.get_instance_id()
+	if _counted.has(key):
+		return
+	_counted[key] = true
+	# The killing hit's own weapon slot (set by WeaponSystem while the hit
+	# lands): projectiles, gadgets and burn carry none, so they never count
+	# as melee, and an earlier swing can't tag a later gun kill.
+	var src := player.hit_weapon_slot
+	var melee := false
+	if src != "" and player.parts.has(src):
+		melee = String(player.weapon_data(src).get("kind", "")) == "melee"
+	note_kill(kill_tier(target), melee)
+
+
+static func kill_tier(r: Node) -> String:
+	if r.has_meta("boss"):
+		return "boss"
+	if r is RivalRobot:
+		return "rival"
+	if String(r.get_meta("zone", "")) == "red":
+		return "elite"
+	return "normal"
+
+
+func note_kill(tier: String, melee: bool = false) -> void:
+	if finished:
+		return
+	kills[tier] = int(kills.get(tier, 0)) + 1
+	_challenge("kills", 1)
+	match tier:
+		"rival": _challenge("rival_kills", 1)
+		"boss": _challenge("boss_kills", 1)
+		"elite":
+			if melee:
+				melee_elite_kills += 1
+				_challenge("elite_melee_kills", 1)
+
+
+## Generic event from hooks: "search" (arg = container kind), "strip",
+## "last_stand".
+func note(event: String, arg: String = "") -> void:
+	if finished:
+		return
+	match event:
+		"search":
+			var k := arg if arg != "" else "box"
+			searches[k] = int(searches.get(k, 0)) + 1
+			_challenge("searches", total_searches(), true)
+			if SECURE_KINDS.has(k):
+				_challenge("secure_searches", 1)
+		"strip":
+			strips += 1
+			_challenge("strips", 1)
+		"last_stand":
+			last_stand_used = true
+
+
+func total_searches() -> int:
+	var n := 0
+	for k in searches:
+		n += int(searches[k])
+	return n
+
+
+func _challenge(type: String, amount: int, run_value: bool = false) -> void:
+	for def in Progression.challenge_progress(type, amount, run_value):
+		_announce(def)
+
+
+func _announce(def: Dictionary) -> void:
+	if world == null:
+		return
+	world.call("log_msg", "CHALLENGE COMPLETE: %s  (+%d XP, +%d Cr)" % [def.get("name", ""), int(def.get("xp", 0)), int(def.get("credits", 0))])
+	if world.has_method("_banner"):
+		world.call("_banner", "CHALLENGE COMPLETE\n%s" % def.get("name", ""), 2.5)
+
+
+# ------------------------------------------------------------- run end
+## Snapshot of everything XP is paid for.
+func counts(extracted: bool) -> Dictionary:
+	var part_tiers: Array = []
+	var refined := 0
+	if player:
+		for i in player.cargo_parts.size():
+			var id := String(player.cargo_parts[i])
+			var inst: Dictionary = player.cargo_instances[i] if i < player.cargo_instances.size() else {}
+			var t := mini(int(PartDB.get_part(id).get("tier", 1)) + int(inst.get("refine", 0)), PartDB.TIER_NAMES.size() - 1)
+			part_tiers.append(t)
+			if t >= 3:
+				refined += 1
+	var crates: Array = []
+	if extracted and player and player.carried_crate != null and is_instance_valid(player.carried_crate):
+		crates.append(int(player.carried_crate.tier))
+	return {
+		"kills": kills.duplicate(),
+		"searches": searches.duplicate(),
+		"crates": crates,
+		"parts": part_tiers,
+		"refined_parts": refined,
+		"seconds": elapsed,
+		"visited_red": visited_red,
+	}
+
+
+## Pure XP math for a run. Returns the debrief without challenges or levels.
+static func compute_breakdown(c: Dictionary, extracted: bool) -> Dictionary:
+	var cfg := Progression.xp_cfg()
+	var lines: Array = []
+	var kxp: Dictionary = cfg.get("kill", {})
+	var ck: Dictionary = c.get("kills", {})
+	for tier in ["normal", "elite", "rival", "boss"]:
+		var n := int(ck.get(tier, 0))
+		if n > 0:
+			lines.append({"label": String(KILL_LABELS[tier]), "count": n, "xp": n * int(kxp.get(tier, 25))})
+	var cxp: Dictionary = cfg.get("container", {})
+	var sxp := 0
+	var scount := 0
+	var cs: Dictionary = c.get("searches", {})
+	for k in cs:
+		scount += int(cs[k])
+		sxp += int(cs[k]) * int(cxp.get(String(k), cxp.get("default", 12)))
+	if scount > 0:
+		lines.append({"label": "Containers searched", "count": scount, "xp": sxp})
+	var crates: Array = c.get("crates", [])
+	if not crates.is_empty():
+		var x := 0
+		for t in crates:
+			x += int(t) * int(cfg.get("crate_extracted_per_tier", 120))
+		lines.append({"label": "Crates extracted", "count": crates.size(), "xp": x})
+	var parts: Array = c.get("parts", [])
+	if not parts.is_empty():
+		var x := 0
+		for t in parts:
+			x += int(cfg.get("part_base", 20)) + int(cfg.get("part_per_tier", 10)) * int(t)
+		lines.append({"label": "Parts salvaged", "count": parts.size(), "xp": x})
+	var secs := float(c.get("seconds", 0.0))
+	var surv := mini(int(secs / maxf(0.1, float(cfg.get("survival_seconds_per_xp", 5)))), int(cfg.get("survival_cap", 360)))
+	if surv > 0:
+		lines.append({"label": "Time linked", "count": int(secs), "xp": surv, "time": true})
+	if extracted:
+		lines.append({"label": "Extraction bonus", "count": 0, "xp": int(cfg.get("extract_bonus", 150))})
+	var subtotal := 0
+	for l in lines:
+		subtotal += int(l["xp"])
+	var red_mult := float(cfg.get("red_yard_mult", 1.5)) if bool(c.get("visited_red", false)) else 1.0
+	var frac := 1.0 if extracted else float(cfg.get("death_fraction", 0.35))
+	var run_xp := int(round(subtotal * red_mult * frac))
+	return {"extracted": extracted, "lines": lines, "subtotal": subtotal, "red_mult": red_mult,
+		"death_fraction": frac, "run_xp": run_xp}
+
+
+## Evaluates extraction challenges, banks XP and pays challenges. Returns the
+## debrief (also stored as Progression.last_debrief).
+func finish(extracted: bool) -> Dictionary:
+	if finished:
+		return result
+	finished = true
+	var c := counts(extracted)
+	if extracted and player:
+		_challenge("extract_refined", int(c["refined_parts"]), true)
+		var end_zone := String(world.call("zone_of", player.global_position)) if world and world.has_method("zone_of") else _zone()
+		if end_zone == "red" and not vented:
+			_challenge("red_extract_no_vent", 1, true)
+		if not (c["crates"] as Array).is_empty():
+			_challenge("extract_crate", 1, true)
+		if parts_lost == 0:
+			_challenge("extract_untouched", 1, true)
+		for e in Progression.active_challenges():
+			var def := Progression.challenge_def(String(e["id"]))
+			if String(def.get("type", "")) == "extract_fast":
+				var pr: Dictionary = def.get("params", {})
+				if elapsed <= float(pr.get("seconds", 360)) and (c["parts"] as Array).size() >= int(pr.get("parts", 3)):
+					_challenge("extract_fast", 1, true)
+	var b := compute_breakdown(c, extracted)
+	var paid := Progression.collect_challenge_rewards()
+	var ch_xp := 0
+	for p in paid:
+		ch_xp += int(p["xp"])
+	b["challenges"] = paid
+	b["total"] = int(b["run_xp"]) + ch_xp
+	b["junk"] = bool(world.get("junk_run")) if world and world.get("junk_run") != null else false
+	b["xp_before"] = Progression.xp
+	b["level_before"] = Progression.level()
+	Progression.award_xp(int(b["total"]))
+	b["xp_after"] = Progression.xp
+	b["level_after"] = Progression.level()
+	b["seen"] = false
+	var lt := Progression.lifetime
+	lt["runs"] = int(lt.get("runs", 0)) + 1
+	if extracted:
+		lt["extracts"] = int(lt.get("extracts", 0)) + 1
+	var nk := 0
+	for k in kills:
+		nk += int(kills[k])
+	lt["kills"] = int(lt.get("kills", 0)) + nk
+	lt["best_run"] = maxi(int(lt.get("best_run", 0)), int(b["total"]))
+	Progression.last_debrief = b
+	result = b
+	return b

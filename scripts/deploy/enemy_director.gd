@@ -120,6 +120,13 @@ func setup(p_world: Node3D, p_map_id: String, p_rng: RandomNumberGenerator) -> v
 
 
 # ============================================================== spawning
+func _world_dict() -> Dictionary:
+	if world == null:
+		return {}
+	var wi: Variant = world.get("world_info")
+	return wi if wi is Dictionary else {}
+
+
 func _info(key: String) -> Array:
 	if world == null:
 		return []
@@ -261,17 +268,27 @@ func _random_in_zone(zone_id: String) -> Vector3:
 	var pp := _player_pos()
 	for attempt in 40:
 		var p := Vector3(rng.randf_range(-half, half), 0, rng.randf_range(-half, half))
-		if MapDB.zone_at(map_id, p) == zone_id and p.distance_to(pp) >= spawn_clearance:
+		if MapDB.zone_at(map_id, p) == zone_id and p.distance_to(pp) >= spawn_clearance \
+				and TerrainFeatures.is_walkable(_world_dict(), p, 4.0):
 			return p
+	# never an unchecked random point (it could be inside a cliff): fall back
+	# to a known spawn spot or patrol point in the zone
+	var known := _zone_spots(zone_id)
+	if known.is_empty():
+		known = _zone_points(zone_id)
+	if not known.is_empty():
+		return known[rng.randi() % known.size()]
 	return Vector3(rng.randf_range(-half, half), 0, rng.randf_range(-half, half))
 
 
 func _make_route(home: Vector3, zone_id: String) -> Array:
 	var pts := _zone_points(zone_id)
+	var wd := _world_dict()
 	var near: Array = []
 	for p in pts:
 		var d := (p as Vector3).distance_to(home)
-		if d > 6.0 and d < 70.0:
+		# freeform maps: don't send a patrol straight across a river
+		if d > 6.0 and d < 70.0 and not TerrainFeatures.crosses_water(wd, home, p):
 			near.append(p)
 	near.shuffle()
 	var route: Array = [home]
@@ -287,7 +304,8 @@ func _make_route(home: Vector3, zone_id: String) -> Array:
 			break
 		var a := rng.randf_range(0, TAU)
 		var p := home + Vector3(cos(a), 0, sin(a)) * rng.randf_range(12.0, 28.0)
-		if map_id == "" or MapDB.zone_at(map_id, p) == zone_id:
+		if (map_id == "" or MapDB.zone_at(map_id, p) == zone_id) and TerrainFeatures.is_walkable(wd, p) \
+				and not TerrainFeatures.crosses_water(wd, home, p):
 			route.append(p)
 	if route.size() < 2:
 		return _guard_route(home)
@@ -656,7 +674,11 @@ func spawn_rival(profile_index: int = -1, pos: Vector3 = Vector3.INF) -> RivalRo
 	elif ea != null:
 		r.extract_after = float(ea)
 	var lo_v: Variant = prof.get("loadout", null)
-	r.setup(_profile_loadout(prof), "rival_%d" % rivals_spawned, lo_v is String and lo_v == "junkyard")
+	var nem := NemesisRun.dress_rival(world, r, rng)  # nemesis: persistent roster pilot (name, trait, rank build, stolen parts)
+	if not nem.is_empty():  # nemesis:
+		r.setup(nem["loadout"], "rival_%d" % rivals_spawned, false, nem["instances"])  # nemesis:
+	else:
+		r.setup(_profile_loadout(prof), "rival_%d" % rivals_spawned, lo_v is String and lo_v == "junkyard")
 	r.position = Vector3(pos.x, 0.3, pos.z)
 	r.rotation.y = rng.randf_range(-PI, PI)
 	r.set_meta("zone", MapDB.zone_at(map_id, pos))
@@ -718,7 +740,7 @@ func on_extract_called(point: ExtractPoint, caller: Robot) -> void:
 			var hunters := 0
 			for r in get_tree().get_nodes_in_group("rivals"):
 				var rv := r as RivalRobot
-				if rv and not rv.dead and rv.personality == "hunter" and rv.global_position.distance_to(ppos) < 150.0:
+				if rv and not rv.dead and (rv.personality == "hunter" or rv.camp_extracts) and rv.global_position.distance_to(ppos) < 150.0:  # nemesis: Ambushers camp too
 					rv.ambush(ppos, point.call_seconds + point.open_seconds)
 					hunters += 1
 			var converging := 0

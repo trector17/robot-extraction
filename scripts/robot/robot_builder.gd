@@ -290,7 +290,7 @@ static func build(root: Node3D, loadout: Dictionary, team: String) -> Dictionary
 		# Shoulder mount: a chamfered housing with a joint cap on the outside.
 		add_plate(pv, Vector3(0.34, 0.46, 0.48), Vector3.ZERO, col.darkened(0.25), "secondary")
 		add_rod(pv, 0.13, 0.08, Vector3(sx * 0.19, 0, 0), Vector3(0, 0, PI / 2), DARK)
-		var muzzle_z := _build_weapon(pv, String(w.get("model", "gun")), col)
+		var muzzle_z := _build_weapon(pv, String(w.get("model", "gun")), col, anim)
 		var muzzle := Node3D.new()
 		muzzle.position = Vector3(0, 0, muzzle_z)
 		pv.add_child(muzzle)
@@ -323,6 +323,72 @@ static func build(root: Node3D, loadout: Dictionary, team: String) -> Dictionary
 		if paint and paint.has_method("apply"):
 			paint.apply(root, loadout, team)
 	return info
+
+
+## A single part as a free-standing model (ground pickups, shop shelves,
+## loot reveals). Centered on the origin and scaled to fit `fit` metres.
+static func build_part_preview(parent: Node3D, part_id: String, fit: float = 0.9, team: String = "player") -> Node3D:
+	var p := PartDB.get_part(part_id)
+	var holder := Node3D.new()
+	holder.name = "PartPreview"
+	parent.add_child(holder)
+	var model := Node3D.new()
+	holder.add_child(model)
+	var col := part_color(p, team)
+	var anim := RobotAnim.new()
+	match String(p.get("slot", "")):
+		"chassis":
+			var cs := _v3(p.get("size", null), Vector3(1.2, 1.0, 1.0))
+			_build_chassis(model, p, cs, col, EYE_PLAYER, team)
+		"legs":
+			var cs2 := Vector3(1.2, 1.0, 1.0)
+			var lt := String(p.get("type", "wheels"))
+			var lh: float = LEG_HEIGHTS.get(lt, 0.6)
+			match lt:
+				"legs": _build_biped(model, cs2, lh, col, int(p.get("tier", 1)), anim)
+				"treads": _build_treads(model, cs2, lh, col, anim)
+				"hover", "spider", "quad", "jets": _build_locomotion(model, lt, cs2, lh, col, anim)
+				_: _build_wheels(model, cs2, lh, col, int(p.get("tier", 1)), anim)
+		"weapon":
+			add_plate(model, Vector3(0.34, 0.46, 0.48), Vector3.ZERO, col.darkened(0.25), "secondary")
+			_build_weapon(model, String(p.get("model", "gun")), col)
+			model.rotation.y = PI / 2   # show the weapon side-on
+		"core":
+			var glow := _v3(p.get("color", null), Vector3(1, 0.6, 0.2))
+			_build_core(model, int(p.get("tier", 1)), col, Color(glow.x, glow.y, glow.z), anim)
+		_:
+			# AI chips and anything else: a circuit board with a glowing die.
+			add_plate(model, Vector3(0.5, 0.05, 0.36), Vector3.ZERO, Color(0.1, 0.35, 0.18), "secondary")
+			add_plate(model, Vector3(0.18, 0.05, 0.18), Vector3(0, 0.05, 0), DARK, "trim")
+			add_glow(model, Vector3(0.1, 0.01, 0.1), Vector3(0, 0.08, 0), GLOW_LASER, 3.0)
+			for k in 6:
+				add_plate(model, Vector3(0.03, 0.02, 0.06), Vector3(-0.2 + k * 0.08, 0.0, 0.2), GOLD, "trim")
+	anim.free()
+	# Fit and centre using the combined mesh bounds.
+	var box := AABB()
+	var first := true
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		var xf := holder.global_transform.affine_inverse() * m.global_transform if m.is_inside_tree() else _rel_xform(holder, m)
+		var b := xf * m.get_aabb()
+		box = b if first else box.merge(b)
+		first = false
+	if not first:
+		var longest := maxf(box.size.x, maxf(box.size.y, box.size.z))
+		var k2 := fit / maxf(longest, 0.01)
+		holder.scale = Vector3.ONE * k2
+		model.position -= box.get_center()
+	return holder
+
+
+static func _rel_xform(top: Node3D, n: Node3D) -> Transform3D:
+	var xf := Transform3D.IDENTITY
+	var cur: Node = n
+	while cur and cur != top:
+		if cur is Node3D:
+			xf = (cur as Node3D).transform * xf
+		cur = cur.get_parent()
+	return xf
 
 
 # ====================================================================== chassis
@@ -638,189 +704,390 @@ static func _build_locomotion(pv: Node3D, leg_type: String, csize: Vector3, leg_
 ## Weapon visual by "model". Pivot is the shoulder mount; forward is -Z.
 ## Returns the muzzle (or striking end) z offset. Unknown models fall back
 ## to the generic gun.
-static func _build_weapon(pv: Node3D, model: String, col: Color) -> float:
+static func _build_weapon(pv: Node3D, model: String, col: Color, anim: RobotAnim = null) -> float:
 	var fwd := Vector3(PI / 2, 0, 0)  # cylinder axis along Z
 	match model:
 		# ---------------------------------------------------------- ranged
 		"laser":
-			add_box(pv, Vector3(0.2, 0.2, 1.3), Vector3(0, 0, -0.6), col)
-			add_box(pv, Vector3(0.24, 0.24, 0.1), Vector3(0, 0, -1.25), GLOW_LASER, true)
-			return -1.35
+			add_plate(pv, Vector3(0.24, 0.26, 0.7), Vector3(0, 0, -0.4), col, "secondary")
+			add_rod(pv, 0.07, 0.7, Vector3(0, 0, -1.0), fwd, DARK)
+			for i in 4:   # heat-sink fins
+				add_plate(pv, Vector3(0.32, 0.03, 0.08), Vector3(0, 0.0, -0.18 - i * 0.13), DARK, "trim")
+			add_glow(pv, Vector3(0.03, 0.03, 0.55), Vector3(0, 0.14, -0.4), GLOW_LASER, 2.5)
+			add_torus(pv, 0.07, 0.11, Vector3(0, 0, -1.3), Vector3(PI / 2, 0, 0), GLOW_LASER, true)
+			add_sphere(pv, 0.06, Vector3(0, 0, -1.33), GLOW_LASER.lerp(Color.WHITE, 0.4), true)
+			return -1.38
 		"cannon":
-			add_cylinder(pv, 0.17, 1.5, Vector3(0, 0, -0.7), fwd, col)
-			return -1.5
+			add_plate(pv, Vector3(0.42, 0.4, 0.55), Vector3(0, 0.02, -0.25), col, "secondary")
+			add_rod(pv, 0.13, 1.25, Vector3(0, 0.02, -0.95), fwd, Color(0.3, 0.3, 0.32))
+			add_rod(pv, 0.17, 0.25, Vector3(0, 0.02, -0.6), fwd, DARK)
+			add_plate(pv, Vector3(0.36, 0.22, 0.24), Vector3(0, 0.02, -1.6), DARK, "trim")   # muzzle brake
+			for sx in [-1.0, 1.0]:
+				add_plate(pv, Vector3(0.05, 0.12, 0.1), Vector3(sx * 0.2, 0.02, -1.6), Color(0.06, 0.06, 0.06), "none")
+			add_plate(pv, Vector3(0.18, 0.18, 0.3), Vector3(0.0, 0.26, -0.3), col.darkened(0.3), "trim")
+			return -1.72
 		"rifle":
-			add_box(pv, Vector3(0.18, 0.26, 0.55), Vector3(0, -0.02, -0.25), col.darkened(0.3))
-			add_cylinder(pv, 0.06, 1.0, Vector3(0, 0.04, -0.95), fwd, col)
-			add_cylinder(pv, 0.05, 0.3, Vector3(0, 0.2, -0.35), fwd, DARK)
-			add_box(pv, Vector3(0.1, 0.25, 0.12), Vector3(0, -0.22, -0.3), DARK)
+			add_plate(pv, Vector3(0.18, 0.26, 0.55), Vector3(0, -0.02, -0.25), col.darkened(0.3), "secondary")
+			add_rod(pv, 0.05, 1.0, Vector3(0, 0.04, -0.95), fwd, DARK)
+			add_plate(pv, Vector3(0.14, 0.14, 0.5), Vector3(0, 0.04, -0.72), col, "primary")   # handguard
+			for i in 3:   # handguard vents
+				add_plate(pv, Vector3(0.15, 0.02, 0.06), Vector3(0, 0.1, -0.58 - i * 0.12), DARK, "trim")
+			add_rod(pv, 0.07, 0.12, Vector3(0, 0.04, -1.42), fwd, DARK)   # flash hider
+			add_rod(pv, 0.04, 0.3, Vector3(0, 0.2, -0.35), fwd, DARK)   # optic
+			add_rod(pv, 0.05, 0.04, Vector3(0, 0.2, -0.51), fwd, DARK)
+			add_glow(pv, Vector3(0.04, 0.04, 0.01), Vector3(0, 0.2, -0.535), Color(1.0, 0.25, 0.2), 2.0)
+			add_plate(pv, Vector3(0.1, 0.25, 0.12), Vector3(0, -0.22, -0.3), DARK, "trim", Vector3(0.25, 0, 0))   # curved mag
+			add_plate(pv, Vector3(0.03, 0.05, 0.3), Vector3(0.1, 0.0, -0.3), STEEL, "none")   # bolt rail
 			return -1.45
 		"smg":
-			add_box(pv, Vector3(0.22, 0.26, 0.6), Vector3(0, 0, -0.3), col)
-			add_cylinder(pv, 0.05, 0.35, Vector3(0, 0.03, -0.75), fwd, DARK)
-			add_box(pv, Vector3(0.1, 0.35, 0.14), Vector3(0, -0.28, -0.35), DARK)
+			add_plate(pv, Vector3(0.22, 0.26, 0.6), Vector3(0, 0, -0.3), col, "primary")
+			add_rod(pv, 0.07, 0.3, Vector3(0, 0.03, -0.72), fwd, col.darkened(0.35))   # suppressor shroud
+			for i in 4:
+				add_torus(pv, 0.06, 0.075, Vector3(0, 0.03, -0.6 - i * 0.07), fwd, DARK)
+			add_rod(pv, 0.04, 0.08, Vector3(0, 0.03, -0.89), fwd, DARK)
+			add_plate(pv, Vector3(0.1, 0.4, 0.13), Vector3(0, -0.3, -0.38), DARK, "trim")   # stick mag
+			add_plate(pv, Vector3(0.12, 0.05, 0.14), Vector3(0, -0.5, -0.38), STEEL, "none")
+			add_plate(pv, Vector3(0.24, 0.05, 0.4), Vector3(0, 0.15, -0.3), DARK, "trim")   # top rail
+			add_plate(pv, Vector3(0.06, 0.06, 0.08), Vector3(0, 0.2, -0.48), DARK, "trim")
+			add_glow(pv, Vector3(0.02, 0.02, 0.1), Vector3(0.115, 0.05, -0.3), Color(1.0, 0.55, 0.15), 1.6)
 			return -0.92
 		"chaingun":
-			add_cylinder(pv, 0.2, 0.35, Vector3(0, 0, -0.25), fwd, col.darkened(0.3))
+			add_rod(pv, 0.2, 0.35, Vector3(0, 0, -0.25), fwd, col.darkened(0.3))
+			add_torus(pv, 0.18, 0.22, Vector3(0, 0, -0.42), fwd, DARK)
+			var barrels := _joint(pv, "barrels", Vector3(0, 0, -0.85))
 			for i in 6:
 				var a := TAU * i / 6.0
-				add_cylinder(pv, 0.04, 1.0, Vector3(cos(a) * 0.11, sin(a) * 0.11, -0.85), fwd, col)
-			add_cylinder(pv, 0.17, 0.06, Vector3(0, 0, -1.2), fwd, DARK)
-			add_box(pv, Vector3(0.3, 0.25, 0.3), Vector3(0.25, -0.15, -0.15), DARK)
+				add_rod(barrels, 0.04, 1.0, Vector3(cos(a) * 0.11, sin(a) * 0.11, 0), fwd, Color(0.24, 0.24, 0.26))
+			for bz in [-0.15, 0.3]:
+				add_rod(barrels, 0.17, 0.05, Vector3(0, 0, bz), fwd, DARK)   # barrel clamps
+			add_rod(barrels, 0.17, 0.06, Vector3(0, 0, -0.35), fwd, DARK)
+			if anim:
+				anim.spinners.append({"node": barrels, "axis": Vector3.FORWARD, "speed": 2.5})
+			add_plate(pv, Vector3(0.3, 0.3, 0.32), Vector3(0.27, -0.13, -0.15), col, "primary")   # ammo box
+			add_plate(pv, Vector3(0.31, 0.04, 0.33), Vector3(0.27, 0.0, -0.15), DARK, "trim")
+			for k in 5:   # ammo belt links
+				add_plate(pv, Vector3(0.05, 0.06, 0.04), Vector3(0.16 - k * 0.03, 0.02 + k * 0.025, -0.3 - k * 0.025), Color(0.75, 0.6, 0.25), "none")
+			add_strut(pv, Vector3(0, 0.2, -0.2), Vector3(0, 0.2, -0.5), 0.04, STEEL)   # carry handle
 			return -1.38
 		"shotgun":
-			add_box(pv, Vector3(0.3, 0.22, 0.4), Vector3(0, 0, -0.25), col.darkened(0.3))
+			add_plate(pv, Vector3(0.3, 0.22, 0.4), Vector3(0, 0, -0.25), col.darkened(0.3), "secondary")
 			for bx in [-0.08, 0.08]:
-				add_cylinder(pv, 0.075, 0.9, Vector3(bx, 0.03, -0.85), fwd, col)
-				add_cylinder(pv, 0.05, 0.02, Vector3(bx, 0.03, -1.3), fwd, DARK)
-			add_box(pv, Vector3(0.18, 0.1, 0.4), Vector3(0, -0.12, -0.7), DARK)
+				add_rod(pv, 0.075, 0.9, Vector3(bx, 0.03, -0.85), fwd, Color(0.26, 0.25, 0.25))
+				add_rod(pv, 0.085, 0.06, Vector3(bx, 0.03, -1.27), fwd, DARK)
+			add_plate(pv, Vector3(0.18, 0.1, 0.4), Vector3(0, -0.12, -0.7), Color(0.38, 0.24, 0.13), "none")   # wood pump grip
+			for i in 4:
+				add_plate(pv, Vector3(0.19, 0.02, 0.03), Vector3(0, -0.07, -0.56 - i * 0.09), Color(0.22, 0.14, 0.08), "none")
+			add_plate(pv, Vector3(0.05, 0.05, 0.75), Vector3(0, 0.13, -0.8), STEEL, "none")   # vent rib
+			add_sphere(pv, 0.025, Vector3(0, 0.16, -1.2), Color(1.0, 0.6, 0.2), true)   # bead sight
+			for k in 3:   # side shell carrier
+				add_rod(pv, 0.03, 0.1, Vector3(0.17, 0.0, -0.15 - k * 0.07), Vector3.ZERO, Color(0.85, 0.15, 0.1))
 			return -1.32
 		"sniper":
-			add_box(pv, Vector3(0.18, 0.24, 0.6), Vector3(0, -0.02, -0.25), col.darkened(0.3))
-			add_cylinder(pv, 0.045, 1.6, Vector3(0, 0.03, -1.3), fwd, col)
-			add_cylinder(pv, 0.07, 0.55, Vector3(0, 0.22, -0.4), fwd, DARK)
-			add_box(pv, Vector3(0.05, 0.04, 0.02), Vector3(0, 0.22, -0.68), GLOW_LASER, true)
-			add_box(pv, Vector3(0.14, 0.1, 0.16), Vector3(0, 0.03, -2.08), DARK)
+			add_plate(pv, Vector3(0.18, 0.24, 0.6), Vector3(0, -0.02, -0.25), col.darkened(0.3), "secondary")
+			add_rod(pv, 0.045, 1.6, Vector3(0, 0.03, -1.3), fwd, DARK)
+			add_rod(pv, 0.07, 0.5, Vector3(0, 0.03, -0.75), fwd, col)   # barrel sleeve
+			add_rod(pv, 0.07, 0.55, Vector3(0, 0.24, -0.4), fwd, DARK)   # scope
+			add_rod(pv, 0.09, 0.12, Vector3(0, 0.24, -0.7), fwd, DARK)
+			add_rod(pv, 0.085, 0.1, Vector3(0, 0.24, -0.12), fwd, DARK)
+			add_rod(pv, 0.03, 0.08, Vector3(0, 0.33, -0.4), Vector3.ZERO, STEEL)   # turret
+			add_rod(pv, 0.03, 0.08, Vector3(0.09, 0.24, -0.4), Vector3(0, 0, PI / 2), STEEL)
+			add_glow(pv, Vector3(0.1, 0.1, 0.01), Vector3(0, 0.24, -0.765), GLOW_LASER, 1.8)   # lens
+			for rz in [-0.3, -0.5]:
+				add_plate(pv, Vector3(0.08, 0.1, 0.04), Vector3(0, 0.14, rz), DARK, "trim")   # scope rings
+			add_plate(pv, Vector3(0.14, 0.12, 0.2), Vector3(0, 0.03, -2.08), DARK, "trim")   # muzzle brake
+			for sx in [-1.0, 1.0]:
+				add_plate(pv, Vector3(0.02, 0.06, 0.04), Vector3(sx * 0.075, 0.03, -2.06), Color(0.04, 0.04, 0.04), "none")
+			add_plate(pv, Vector3(0.06, 0.08, 0.04), Vector3(0.1, 0.06, -0.1), STEEL, "none")   # bolt
 			add_strut(pv, Vector3(0, -0.05, -1.0), Vector3(-0.15, -0.4, -1.05), 0.03, DARK)
 			add_strut(pv, Vector3(0, -0.05, -1.0), Vector3(0.15, -0.4, -1.05), 0.03, DARK)
 			return -2.15
 		"railgun":
-			add_box(pv, Vector3(0.28, 0.3, 0.5), Vector3(0, 0, -0.25), col.darkened(0.3))
+			add_plate(pv, Vector3(0.28, 0.3, 0.5), Vector3(0, 0, -0.25), col.darkened(0.3), "secondary")
 			for ry in [-0.12, 0.12]:
-				add_box(pv, Vector3(0.12, 0.07, 1.6), Vector3(0, ry, -1.2), col)
-			add_box(pv, Vector3(0.04, 0.12, 1.5), Vector3(0, 0, -1.2), GLOW_LASER, true)
+				add_plate(pv, Vector3(0.12, 0.07, 1.6), Vector3(0, ry, -1.2), col, "primary")
+				add_plate(pv, Vector3(0.14, 0.02, 1.5), Vector3(0, ry * 1.5, -1.2), DARK, "trim")
+			add_glow(pv, Vector3(0.04, 0.12, 1.5), Vector3(0, 0, -1.2), GLOW_LASER, 2.6)
 			for i in 4:
-				add_cylinder(pv, 0.2, 0.06, Vector3(0, 0, -0.6 - i * 0.38), fwd, DARK)
+				add_rod(pv, 0.2, 0.06, Vector3(0, 0, -0.6 - i * 0.38), fwd, DARK)
+				add_torus(pv, 0.2, 0.215, Vector3(0, 0, -0.6 - i * 0.38), fwd, GLOW_LASER, true)
+			for sx in [-1.0, 1.0]:   # capacitor banks
+				for k in 3:
+					add_rod(pv, 0.045, 0.22, Vector3(sx * 0.17, -0.06 + k * 0.06, -0.25), fwd, Color(0.2, 0.32, 0.5))
+			add_rod(pv, 0.02, 0.5, Vector3(0.12, 0.16, -0.4), fwd, Color(0.85, 0.5, 0.2))   # power cable
 			return -2.0
 		"howitzer":
-			add_box(pv, Vector3(0.45, 0.45, 0.6), Vector3(0, 0, -0.2), col.darkened(0.3))
-			add_cylinder(pv, 0.24, 1.6, Vector3(0, 0.02, -1.1), fwd, col)
-			add_cylinder(pv, 0.07, 0.8, Vector3(0, 0.3, -0.7), fwd, DARK)
-			add_box(pv, Vector3(0.62, 0.3, 0.22), Vector3(0, 0.02, -1.95), DARK)
+			add_plate(pv, Vector3(0.45, 0.45, 0.6), Vector3(0, 0, -0.2), col.darkened(0.3), "secondary")
+			add_rod(pv, 0.24, 1.6, Vector3(0, 0.02, -1.1), fwd, col)
+			add_rod(pv, 0.27, 0.3, Vector3(0, 0.02, -0.45), fwd, DARK)   # breech collar
+			for i in 3:
+				add_torus(pv, 0.24, 0.27, Vector3(0, 0.02, -0.8 - i * 0.35), fwd, DARK)
+			add_rod(pv, 0.07, 0.8, Vector3(0, 0.3, -0.7), fwd, DARK)   # recoil cylinder
+			add_rod(pv, 0.05, 0.8, Vector3(0, -0.26, -0.7), fwd, STEEL)
+			add_plate(pv, Vector3(0.62, 0.3, 0.22), Vector3(0, 0.02, -1.95), DARK, "trim")   # muzzle brake
+			for sx in [-1.0, 1.0]:
+				for k in 2:
+					add_plate(pv, Vector3(0.03, 0.2, 0.05), Vector3(sx * (0.2 + k * 0.08), 0.02, -1.95), Color(0.04, 0.04, 0.04), "none")
+			add_plate(pv, Vector3(0.2, 0.06, 0.3), Vector3(0, 0.25, -0.15), Color(0.85, 0.65, 0.1), "none")   # hazard plate
+			for k in 3:
+				add_plate(pv, Vector3(0.05, 0.065, 0.3), Vector3(-0.07 + k * 0.07, 0.25, -0.15), DARK, "none", Vector3(0, 0, 0.6))
 			return -2.07
 		"rocket_pod":
-			add_box(pv, Vector3(0.6, 0.6, 0.75), Vector3(0, 0.05, -0.45), col)
+			add_plate(pv, Vector3(0.6, 0.6, 0.75), Vector3(0, 0.05, -0.45), col, "primary")
+			add_plate(pv, Vector3(0.64, 0.08, 0.6), Vector3(0, 0.38, -0.45), DARK, "trim")
+			for sx in [-1.0, 1.0]:
+				add_plate(pv, Vector3(0.04, 0.5, 0.65), Vector3(sx * 0.31, 0.05, -0.45), col.darkened(0.3), "secondary")
 			for gx in [-0.14, 0.14]:
 				for gy in [-0.09, 0.19]:
-					add_cylinder(pv, 0.11, 0.12, Vector3(gx, gy, -0.85), fwd, DARK)
+					add_rod(pv, 0.11, 0.12, Vector3(gx, gy, -0.85), fwd, DARK)
+					add_torus(pv, 0.1, 0.12, Vector3(gx, gy, -0.9), fwd, Color(0.85, 0.65, 0.1))
 					add_cone(pv, 0.07, 0.0, 0.12, Vector3(gx, gy, -0.83), Vector3(-PI / 2, 0, 0), Color(0.9, 0.25, 0.15))
+			add_glow(pv, Vector3(0.05, 0.03, 0.01), Vector3(0.22, 0.32, -0.83), Color(0.3, 1.0, 0.4), 2.0)   # arm light
 			return -0.92
 		"missile_pod":
-			add_box(pv, Vector3(0.75, 0.62, 0.5), Vector3(0, 0.08, -0.35), col)
-			add_box(pv, Vector3(0.78, 0.08, 0.52), Vector3(0, 0.42, -0.35), col.darkened(0.35))
+			add_plate(pv, Vector3(0.75, 0.62, 0.5), Vector3(0, 0.08, -0.35), col, "primary")
+			add_plate(pv, Vector3(0.78, 0.08, 0.52), Vector3(0, 0.42, -0.35), col.darkened(0.35), "secondary")
+			add_plate(pv, Vector3(0.79, 0.66, 0.05), Vector3(0, 0.08, -0.6), DARK, "trim")   # launch face
 			for gx in [-0.22, 0.0, 0.22]:
 				for gy in [-0.1, 0.08, 0.26]:
-					add_cylinder(pv, 0.07, 0.06, Vector3(gx, gy, -0.62), fwd, DARK)
+					add_rod(pv, 0.07, 0.06, Vector3(gx, gy, -0.62), fwd, Color(0.05, 0.05, 0.05))
 					add_sphere(pv, 0.035, Vector3(gx, gy, -0.65), Color(1.0, 0.85, 0.3), true)
+			for sx in [-1.0, 1.0]:   # hinged side doors
+				add_plate(pv, Vector3(0.03, 0.5, 0.42), Vector3(sx * 0.39, 0.08, -0.35), col.darkened(0.15), "secondary")
+				add_rod(pv, 0.02, 0.5, Vector3(sx * 0.4, 0.08, -0.56), Vector3.ZERO, STEEL)
+			add_rod(pv, 0.015, 0.25, Vector3(0.3, 0.55, -0.2), Vector3.ZERO, STEEL)   # antenna
+			add_glow(pv, Vector3(0.03, 0.03, 0.03), Vector3(0.3, 0.68, -0.2), Color(1.0, 0.25, 0.2), 3.0)
 			return -0.68
 		"flamer":
-			add_cylinder(pv, 0.16, 0.5, Vector3(0, -0.28, -0.15), Vector3.ZERO, Color(0.75, 0.2, 0.1))
-			add_cylinder(pv, 0.06, 0.6, Vector3(0, 0.02, -0.5), fwd, col)
+			var tank_c := Color(0.75, 0.2, 0.1)
+			add_rod(pv, 0.16, 0.5, Vector3(0, -0.28, -0.15), Vector3.ZERO, tank_c).set_meta("paint_role", "none")
+			add_sphere(pv, 0.16, Vector3(0, -0.03, -0.15), tank_c)
+			add_sphere(pv, 0.16, Vector3(0, -0.53, -0.15), tank_c)
+			add_torus(pv, 0.15, 0.17, Vector3(0, -0.2, -0.15), Vector3.ZERO, Color(0.9, 0.85, 0.75))   # warning band
+			add_rod(pv, 0.035, 0.06, Vector3(0, 0.13, -0.15), Vector3.ZERO, STEEL)   # valve
+			add_rod(pv, 0.05, 0.02, Vector3(0, 0.17, -0.15), Vector3.ZERO, Color(0.8, 0.1, 0.1))
+			add_rod(pv, 0.06, 0.6, Vector3(0, 0.02, -0.5), fwd, col)
+			for i in 3:   # heat shield fins
+				add_torus(pv, 0.06, 0.1, Vector3(0, 0.02, -0.35 - i * 0.12), fwd, DARK)
+			add_strut(pv, Vector3(0, -0.15, -0.3), Vector3(0, -0.05, -0.65), 0.03, Color(0.25, 0.25, 0.25))   # fuel hose
 			add_cone(pv, 0.07, 0.17, 0.35, Vector3(0, 0.02, -0.95), Vector3(-PI / 2, 0, 0), col.darkened(0.3))
+			add_torus(pv, 0.15, 0.18, Vector3(0, 0.02, -1.12), fwd, Color(0.15, 0.1, 0.08))   # scorched lip
+			add_rod(pv, 0.015, 0.2, Vector3(0, -0.12, -0.95), fwd, STEEL)   # igniter
 			add_sphere(pv, 0.05, Vector3(0, -0.12, -1.0), GLOW_FIRE, true)
 			return -1.13
 		"plasma":
-			add_box(pv, Vector3(0.24, 0.24, 1.0), Vector3(0, 0, -0.55), col)
-			add_sphere(pv, 0.2, Vector3(0, 0.05, -0.25), GLOW_PLASMA, true)
+			add_plate(pv, Vector3(0.24, 0.24, 1.0), Vector3(0, 0, -0.55), col, "primary")
+			add_rod(pv, 0.21, 0.05, Vector3(0, 0.05, -0.25), Vector3.ZERO, DARK)   # containment cage
+			for k in 4:
+				var a := TAU * k / 4.0 + PI / 4
+				add_rod(pv, 0.015, 0.4, Vector3(cos(a) * 0.2, 0.05, -0.25 + sin(a) * 0.2), Vector3.ZERO, STEEL)
+			add_sphere(pv, 0.17, Vector3(0, 0.05, -0.25), GLOW_PLASMA, true)
 			for i in 3:
 				add_cone(pv, 0.17, 0.17, 0.05, Vector3(0, 0, -0.6 - i * 0.2), fwd, GLOW_PLASMA, true)
+				add_cone(pv, 0.19, 0.19, 0.02, Vector3(0, 0, -0.63 - i * 0.2), fwd, DARK)
+			for sx in [-1.0, 1.0]:   # vent slots
+				add_plate(pv, Vector3(0.02, 0.12, 0.5), Vector3(sx * 0.125, 0, -0.75), DARK, "trim")
 			add_cone(pv, 0.18, 0.1, 0.18, Vector3(0, 0, -1.12), Vector3(-PI / 2, 0, 0), DARK)
+			add_torus(pv, 0.08, 0.1, Vector3(0, 0, -1.2), fwd, GLOW_PLASMA, true)
 			return -1.22
 		"tesla":
-			add_cylinder(pv, 0.06, 0.5, Vector3(0, 0, -0.35), fwd, DARK)
-			for i in 4:
+			add_plate(pv, Vector3(0.22, 0.22, 0.3), Vector3(0, 0, -0.2), col, "primary")
+			add_rod(pv, 0.06, 0.5, Vector3(0, 0, -0.45), fwd, DARK)
+			for i in 4:   # copper coil discs with insulators between
 				add_cone(pv, 0.2 - i * 0.03, 0.2 - i * 0.03, 0.05, Vector3(0, 0, -0.45 - i * 0.14), fwd, Color(0.8, 0.5, 0.25))
-			add_cylinder(pv, 0.04, 0.35, Vector3(0, 0, -1.0), fwd, col)
-			add_sphere(pv, 0.17, Vector3(0, 0, -1.22), GLOW_ARC, true)
+				add_rod(pv, 0.07, 0.07, Vector3(0, 0, -0.52 - i * 0.14), fwd, Color(0.9, 0.88, 0.8))
+			add_rod(pv, 0.04, 0.35, Vector3(0, 0, -1.0), fwd, col)
+			add_torus(pv, 0.18, 0.22, Vector3(0, 0, -1.22), fwd, Color(0.75, 0.75, 0.8))   # halo ring
+			add_sphere(pv, 0.14, Vector3(0, 0, -1.22), GLOW_ARC, true)
+			for k in 3:   # arc spikes
+				var a := TAU * k / 3.0
+				add_glow(pv, Vector3(0.015, 0.015, 0.12), Vector3(cos(a) * 0.12, sin(a) * 0.12, -1.12), GLOW_ARC, 3.0)
 			return -1.25
 		"prism":
 			add_cone(pv, 0.14, 0.14, 1.2, Vector3(0, 0, -0.65), fwd, col, false, 6)
 			add_cone(pv, 0.17, 0.17, 0.08, Vector3(0, 0, -0.3), fwd, DARK, false, 6)
+			add_cone(pv, 0.16, 0.16, 0.05, Vector3(0, 0, -1.0), fwd, DARK, false, 6)
+			for k in 3:   # crystal prongs
+				var a := TAU * k / 3.0 + PI / 2
+				add_strut(pv, Vector3(cos(a) * 0.12, sin(a) * 0.12, -1.22), Vector3(cos(a) * 0.2, sin(a) * 0.2, -1.42), 0.03, STEEL)
+			add_glow(pv, Vector3(0.02, 0.02, 0.9), Vector3(0, 0.145, -0.65), Color(0.75, 0.55, 1.0), 2.0)
 			var crystal := add_box(pv, Vector3(0.18, 0.18, 0.18), Vector3(0, 0, -1.38), Color(0.75, 0.55, 1.0), true)
 			crystal.rotation = Vector3(PI / 4, 0, PI / 4)
 			return -1.48
 		"beam_cutter":
-			add_box(pv, Vector3(0.26, 0.22, 0.6), Vector3(0, 0, -0.35), col)
+			add_plate(pv, Vector3(0.26, 0.22, 0.6), Vector3(0, 0, -0.35), col, "primary")
+			add_plate(pv, Vector3(0.2, 0.08, 0.3), Vector3(0, 0.14, -0.3), DARK, "trim")
 			for px in [-0.12, 0.12]:
-				add_box(pv, Vector3(0.05, 0.06, 0.38), Vector3(px, 0, -0.82), col.darkened(0.3))
+				add_plate(pv, Vector3(0.05, 0.06, 0.38), Vector3(px, 0, -0.82), col.darkened(0.3), "secondary")
+				add_glow(pv, Vector3(0.02, 0.02, 0.04), Vector3(px, 0, -0.99), Color(1.0, 0.4, 0.2), 3.0)
 			add_box(pv, Vector3(0.2, 0.025, 0.025), Vector3(0, 0, -0.98), Color(1.0, 0.4, 0.2), true)
+			add_rod(pv, 0.025, 0.3, Vector3(0.14, -0.08, -0.4), fwd, Color(0.2, 0.5, 0.9))   # coolant line
+			add_glow(pv, Vector3(0.12, 0.02, 0.02), Vector3(0, 0.11, -0.12), Color(1.0, 0.55, 0.2), 1.6)
 			return -1.0
 		# ----------------------------------------------------------- melee
 		"saw":
-			add_box(pv, Vector3(0.12, 0.12, 0.6), Vector3(0, 0, -0.35), col.darkened(0.3))
-			add_cylinder(pv, 0.55, 0.05, Vector3(0, 0, -0.85), Vector3(0, 0, PI / 2), Color(0.8, 0.8, 0.85))
+			add_plate(pv, Vector3(0.18, 0.2, 0.6), Vector3(0, 0, -0.35), col.darkened(0.3), "secondary")
+			var blade := _joint(pv, "saw_blade", Vector3(0, 0, -0.85))
+			var disc := add_rod(blade, 0.5, 0.04, Vector3.ZERO, Vector3(0, 0, PI / 2), Color(0.82, 0.82, 0.86))
+			disc.set_meta("paint_role", "none")
+			for k in 12:   # teeth
+				var ang := TAU * k / 12.0
+				var tooth := add_plate(blade, Vector3(0.03, 0.1, 0.08), Vector3(0, sin(ang) * 0.53, cos(ang) * 0.53), STEEL, "none")
+				tooth.rotation = Vector3(-ang + 0.5, 0, 0)
+			add_rod(blade, 0.12, 0.08, Vector3.ZERO, Vector3(0, 0, PI / 2), DARK)
+			if anim:
+				anim.spinners.append({"node": blade, "axis": Vector3.RIGHT, "speed": 4.0})
+			add_plate(pv, Vector3(0.08, 0.36, 0.5), Vector3(0.06, 0.35, -0.75), col, "primary", Vector3(0.3, 0, 0))   # guard
 			return -0.9
 		"fist":
-			add_box(pv, Vector3(0.22, 0.22, 0.5), Vector3(0, 0, -0.3), col.darkened(0.2))
-			add_box(pv, Vector3(0.55, 0.55, 0.5), Vector3(0, 0, -0.75), col)
-			return -0.9
+			add_rod(pv, 0.09, 0.45, Vector3(0, 0, -0.3), fwd, STEEL)   # piston
+			add_rod(pv, 0.13, 0.2, Vector3(0, 0, -0.2), fwd, DARK)
+			add_plate(pv, Vector3(0.55, 0.5, 0.42), Vector3(0, 0, -0.72), col, "primary")
+			for k in 4:   # knuckles
+				add_plate(pv, Vector3(0.12, 0.14, 0.12), Vector3(-0.19 + k * 0.127, 0.12, -0.97), col.darkened(0.25), "secondary")
+			add_plate(pv, Vector3(0.14, 0.22, 0.2), Vector3(0.3, -0.05, -0.75), col.darkened(0.25), "secondary")   # thumb
+			add_plate(pv, Vector3(0.5, 0.06, 0.3), Vector3(0, 0.27, -0.7), DARK, "trim")
+			return -1.03
 		"club":
-			add_box(pv, Vector3(0.14, 0.14, 1.2), Vector3(0, 0, -0.65), Color(0.4, 0.38, 0.35))
-			return -1.2
+			add_rod(pv, 0.07, 1.2, Vector3(0, 0, -0.65), fwd, Color(0.4, 0.36, 0.32))
+			add_rod(pv, 0.1, 0.2, Vector3(0, 0, -1.15), fwd, Color(0.3, 0.27, 0.25))   # pipe fitting
+			add_rod(pv, 0.085, 0.25, Vector3(0, 0, -0.2), fwd, Color(0.15, 0.12, 0.1))   # taped grip
+			return -1.25
 		"blade":
-			add_box(pv, Vector3(0.16, 0.16, 0.35), Vector3(0, 0, -0.25), col.darkened(0.3))
-			add_box(pv, Vector3(0.4, 0.1, 0.08), Vector3(0, 0, -0.45), DARK)
-			add_box(pv, Vector3(0.05, 0.24, 1.15), Vector3(0, 0, -1.05), STEEL)
-			add_box(pv, Vector3(0.02, 0.04, 1.1), Vector3(0, 0.13, -1.05), col.lightened(0.3))
+			add_plate(pv, Vector3(0.16, 0.16, 0.35), Vector3(0, 0, -0.25), col.darkened(0.3), "secondary")
+			add_rod(pv, 0.09, 0.2, Vector3(0, 0, -0.3), fwd, Color(0.15, 0.12, 0.1))   # wrapped grip
+			for i in 3:
+				add_torus(pv, 0.08, 0.1, Vector3(0, 0, -0.24 - i * 0.06), fwd, Color(0.3, 0.22, 0.15))
+			add_plate(pv, Vector3(0.44, 0.1, 0.09), Vector3(0, 0, -0.45), col, "primary")   # crossguard
+			for sx in [-1.0, 1.0]:
+				add_plate(pv, Vector3(0.06, 0.14, 0.1), Vector3(sx * 0.23, 0.02, -0.45), DARK, "trim")
+			add_plate(pv, Vector3(0.05, 0.24, 1.1), Vector3(0, 0, -1.03), STEEL, "none")
+			add_plate(pv, Vector3(0.02, 0.04, 1.08), Vector3(0, 0.13, -1.03), Color(0.92, 0.94, 0.98), "none")   # honed edge
+			add_plate(pv, Vector3(0.055, 0.03, 0.85), Vector3(0, -0.03, -0.95), DARK, "none")   # fuller
+			var tip := add_plate(pv, Vector3(0.05, 0.17, 0.17), Vector3(0, -0.03, -1.6), STEEL, "none")
+			tip.rotation = Vector3(PI / 4, 0, 0)
+			add_glow(pv, Vector3(0.056, 0.02, 0.3), Vector3(0, 0.06, -0.7), col.lightened(0.4), 1.4)   # etched rune strip
 			return -1.6
 		"cleaver":
-			add_box(pv, Vector3(0.18, 0.18, 0.45), Vector3(0, 0, -0.3), col.darkened(0.25))
-			add_box(pv, Vector3(0.06, 0.65, 0.75), Vector3(0, -0.12, -0.85), STEEL)
-			add_box(pv, Vector3(0.07, 0.1, 0.75), Vector3(0, 0.22, -0.85), col)
+			add_plate(pv, Vector3(0.18, 0.18, 0.45), Vector3(0, 0, -0.3), col.darkened(0.25), "secondary")
+			add_plate(pv, Vector3(0.06, 0.65, 0.75), Vector3(0, -0.12, -0.85), STEEL, "none")
+			add_plate(pv, Vector3(0.025, 0.06, 0.77), Vector3(0, -0.46, -0.85), Color(0.92, 0.94, 0.98), "none")   # edge
+			add_plate(pv, Vector3(0.07, 0.1, 0.75), Vector3(0, 0.22, -0.85), col, "primary")   # spine
+			for k in 4:   # rivets
+				add_rod(pv, 0.025, 0.08, Vector3(0, 0.08, -0.6 - k * 0.17), Vector3(0, 0, PI / 2), DARK)
+			for k in 3:   # nicks in the edge
+				add_plate(pv, Vector3(0.07, 0.05, 0.04), Vector3(0, -0.44, -0.62 - k * 0.2 - 0.05 * k), Color(0.3, 0.28, 0.27), "none")
+			add_rod(pv, 0.05, 0.08, Vector3(0, 0.1, -1.12), Vector3(0, 0, PI / 2), DARK)   # hang hole
+			add_plate(pv, Vector3(0.065, 0.18, 0.22), Vector3(0, -0.08, -0.72), Color(0.42, 0.24, 0.12), "none")   # rust bloom
 			return -1.22
 		"chainsaw":
-			add_box(pv, Vector3(0.36, 0.36, 0.45), Vector3(0, 0, -0.3), col)
-			add_box(pv, Vector3(0.05, 0.24, 1.15), Vector3(0, 0, -1.05), STEEL)
+			add_plate(pv, Vector3(0.36, 0.36, 0.45), Vector3(0, 0, -0.3), col, "primary")
+			add_plate(pv, Vector3(0.38, 0.1, 0.3), Vector3(0, 0.2, -0.32), DARK, "trim")   # engine cover
+			for i in 4:
+				add_plate(pv, Vector3(0.02, 0.2, 0.3), Vector3(0.19, 0, -0.18 - i * 0.07), DARK, "trim")   # cooling fins
+			add_rod(pv, 0.04, 0.1, Vector3(-0.12, 0.25, -0.15), Vector3(0, 0, 0), Color(0.8, 0.1, 0.1))   # pull start
+			add_plate(pv, Vector3(0.05, 0.24, 1.15), Vector3(0, 0, -1.05), STEEL, "none")   # bar
 			for ey in [-0.13, 0.13]:
-				add_box(pv, Vector3(0.07, 0.04, 1.15), Vector3(0, ey, -1.05), DARK)
-			add_cylinder(pv, 0.12, 0.07, Vector3(0, 0, -1.62), Vector3(0, 0, PI / 2), DARK)
+				add_plate(pv, Vector3(0.07, 0.04, 1.15), Vector3(0, ey, -1.05), DARK, "none")
+				for k in 10:   # chain teeth
+					add_plate(pv, Vector3(0.08, 0.04, 0.04), Vector3(0, ey + signf(ey) * 0.03, -0.55 - k * 0.11), Color(0.55, 0.55, 0.58), "none")
+			add_rod(pv, 0.13, 0.07, Vector3(0, 0, -1.62), Vector3(0, 0, PI / 2), DARK)
+			add_plate(pv, Vector3(0.3, 0.04, 0.2), Vector3(0, 0.22, -0.6), col.darkened(0.3), "secondary", Vector3(0.4, 0, 0))   # hand guard
 			return -1.7
 		"drill":
-			add_cylinder(pv, 0.22, 0.4, Vector3(0, 0, -0.35), fwd, col)
-			add_cone(pv, 0.24, 0.0, 0.9, Vector3(0, 0, -1.0), Vector3(-PI / 2, 0, 0), STEEL)
-			for i in 3:
-				var ring := 0.19 - i * 0.06
-				add_cone(pv, ring, ring, 0.04, Vector3(0, 0, -0.75 - i * 0.2), fwd, DARK)
+			add_rod(pv, 0.22, 0.4, Vector3(0, 0, -0.35), fwd, col)
+			add_torus(pv, 0.21, 0.24, Vector3(0, 0, -0.52), fwd, DARK)
+			for k in 6:   # motor vents
+				var a := TAU * k / 6.0
+				add_plate(pv, Vector3(0.04, 0.04, 0.25), Vector3(cos(a) * 0.22, sin(a) * 0.22, -0.32), DARK, "trim")
+			var bit := _joint(pv, "drill_bit", Vector3(0, 0, -1.0))
+			add_cone(bit, 0.24, 0.0, 0.9, Vector3.ZERO, Vector3(-PI / 2, 0, 0), STEEL)
+			for k in 3:   # spiral flutes
+				var a := TAU * k / 3.0
+				for j in 4:
+					var r := 0.2 - j * 0.05
+					var z := 0.3 - j * 0.2
+					var fl := add_plate(bit, Vector3(0.05, 0.03, 0.14), Vector3(cos(a + j * 0.8) * r, sin(a + j * 0.8) * r, z), Color(0.5, 0.5, 0.52), "none")
+					fl.rotation = Vector3(0, 0, a + j * 0.8)
+			if anim:
+				anim.spinners.append({"node": bit, "axis": Vector3.FORWARD, "speed": 3.0})
 			return -1.45
 		"hammer":
-			add_box(pv, Vector3(0.12, 0.12, 0.9), Vector3(0, 0, -0.55), Color(0.35, 0.3, 0.25))
-			add_box(pv, Vector3(0.75, 0.42, 0.42), Vector3(0, 0, -1.15), col)
-			add_box(pv, Vector3(0.08, 0.46, 0.46), Vector3(-0.38, 0, -1.15), DARK)
-			add_box(pv, Vector3(0.08, 0.46, 0.46), Vector3(0.38, 0, -1.15), DARK)
+			add_plate(pv, Vector3(0.12, 0.12, 0.9), Vector3(0, 0, -0.55), Color(0.35, 0.3, 0.25), "none")
+			for i in 4:   # grip wraps
+				add_plate(pv, Vector3(0.14, 0.14, 0.04), Vector3(0, 0, -0.2 - i * 0.07), Color(0.15, 0.12, 0.1), "none")
+			add_plate(pv, Vector3(0.75, 0.42, 0.42), Vector3(0, 0, -1.15), col, "primary")
+			add_plate(pv, Vector3(0.08, 0.46, 0.46), Vector3(-0.38, 0, -1.15), DARK, "trim")
+			add_plate(pv, Vector3(0.08, 0.46, 0.46), Vector3(0.38, 0, -1.15), DARK, "trim")
+			add_plate(pv, Vector3(0.5, 0.06, 0.44), Vector3(0, 0.22, -1.15), col.darkened(0.3), "secondary")
+			for sx in [-1.0, 1.0]:   # piston boosters
+				add_rod(pv, 0.06, 0.3, Vector3(sx * 0.2, 0.28, -1.15), Vector3.ZERO, STEEL)
+			for sx in [-1.0, 1.0]:
+				for sy in [-1.0, 1.0]:
+					add_rod(pv, 0.03, 0.05, Vector3(sx * 0.43, sy * 0.15, -1.15 + 0.15 * sx * sy), Vector3(0, 0, PI / 2), STEEL)   # bolts
+			add_glow(pv, Vector3(0.2, 0.03, 0.02), Vector3(0, 0.08, -0.93), Color(1.0, 0.55, 0.15), 1.8)
 			return -1.36
 		"mace":
-			add_box(pv, Vector3(0.12, 0.12, 0.85), Vector3(0, 0, -0.5), Color(0.4, 0.38, 0.35))
+			add_plate(pv, Vector3(0.12, 0.12, 0.85), Vector3(0, 0, -0.5), Color(0.4, 0.38, 0.35), "none")
+			add_rod(pv, 0.1, 0.08, Vector3(0, 0, -0.84), fwd, DARK)   # collar
 			var head := Vector3(0, 0, -1.1)
 			add_sphere(pv, 0.27, head, col)
+			add_torus(pv, 0.26, 0.29, head, Vector3.ZERO, DARK)   # equator band
 			for d in [Vector3.UP, Vector3.DOWN, Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD,
-					Vector3(0.7, 0.7, 0), Vector3(-0.7, 0.7, 0), Vector3(0.7, -0.7, 0), Vector3(-0.7, -0.7, 0)]:
-				add_cone(pv, 0.07, 0.0, 0.2, head + d * 0.33, _cone_rot(d), STEEL)
+					Vector3(0.7, 0.7, 0), Vector3(-0.7, 0.7, 0), Vector3(0.7, -0.7, 0), Vector3(-0.7, -0.7, 0),
+					Vector3(0.6, 0, -0.8), Vector3(-0.6, 0, -0.8), Vector3(0, 0.6, -0.8), Vector3(0, -0.6, -0.8)]:
+				add_cone(pv, 0.07, 0.0, 0.2, head + d.normalized() * 0.33, _cone_rot(d), STEEL)
+			add_strut(pv, Vector3(0, 0, -0.15), Vector3(0, -0.12, -0.05), 0.02, STEEL)   # wrist loop
 			return -1.45
 		"ram":
-			add_cylinder(pv, 0.2, 0.6, Vector3(0, 0, -0.4), fwd, col)
-			add_cylinder(pv, 0.12, 0.6, Vector3(0, 0, -0.95), fwd, STEEL)
-			add_box(pv, Vector3(0.65, 0.65, 0.14), Vector3(0, 0, -1.3), col.darkened(0.3))
+			add_rod(pv, 0.2, 0.6, Vector3(0, 0, -0.4), fwd, col)
+			add_torus(pv, 0.19, 0.23, Vector3(0, 0, -0.68), fwd, DARK)
+			add_rod(pv, 0.12, 0.6, Vector3(0, 0, -0.95), fwd, STEEL)
+			for sx in [-1.0, 1.0]:   # guide rods
+				add_rod(pv, 0.03, 0.75, Vector3(sx * 0.22, 0.1, -0.9), fwd, STEEL)
+			add_plate(pv, Vector3(0.65, 0.65, 0.14), Vector3(0, 0, -1.3), col.darkened(0.3), "secondary")
+			add_plate(pv, Vector3(0.55, 0.55, 0.06), Vector3(0, 0, -1.39), DARK, "trim")
+			for sx in [-1.0, 1.0]:   # impact studs
+				for sy in [-1.0, 1.0]:
+					add_cone(pv, 0.07, 0.03, 0.08, Vector3(sx * 0.18, sy * 0.18, -1.45), Vector3(-PI / 2, 0, 0), STEEL)
+			for k in 5:   # hazard stripes
+				add_plate(pv, Vector3(0.06, 0.66, 0.02), Vector3(-0.24 + k * 0.12, 0, -1.225), Color(0.95, 0.75, 0.1), "none", Vector3(0, 0, 0.5))
 			return -1.37
 		"claw":
-			add_box(pv, Vector3(0.28, 0.28, 0.5), Vector3(0, 0, -0.3), col)
+			add_plate(pv, Vector3(0.28, 0.28, 0.5), Vector3(0, 0, -0.3), col, "primary")
+			add_rod(pv, 0.16, 0.08, Vector3(0, 0, -0.56), fwd, DARK)   # wrist ring
+			for k in 3:   # hydraulic lines
+				var a := TAU * k / 3.0 + PI / 2
+				add_rod(pv, 0.02, 0.4, Vector3(cos(a) * 0.15, sin(a) * 0.15, -0.3), fwd, Color(0.85, 0.5, 0.2))
 			var base := Vector3(0, 0, -0.55)
 			for a in [0.0, TAU / 3.0, TAU * 2.0 / 3.0]:
 				var out := Vector3(cos(a + PI / 2), sin(a + PI / 2), 0)
 				var mid := base + out * 0.28 + Vector3(0, 0, -0.3)
 				var tip := base + out * 0.08 + Vector3(0, 0, -0.65)
 				add_strut(pv, base, mid, 0.08, col.darkened(0.2))
+				add_sphere(pv, 0.055, mid, DARK)   # knuckle
 				add_strut(pv, mid, tip, 0.06, STEEL)
+				add_cone(pv, 0.03, 0.0, 0.1, tip, _cone_rot(tip - mid), Color(0.9, 0.92, 0.95))   # talon
 			return -1.2
 		"prod":
-			add_box(pv, Vector3(0.16, 0.16, 0.35), Vector3(0, 0, -0.25), col.darkened(0.3))
-			add_cylinder(pv, 0.04, 0.9, Vector3(0, 0, -0.85), fwd, Color(0.85, 0.75, 0.2))
+			add_plate(pv, Vector3(0.16, 0.16, 0.35), Vector3(0, 0, -0.25), col.darkened(0.3), "secondary")
+			add_plate(pv, Vector3(0.18, 0.1, 0.2), Vector3(0, 0.12, -0.25), DARK, "trim")   # battery
+			add_glow(pv, Vector3(0.12, 0.02, 0.02), Vector3(0, 0.175, -0.25), GLOW_ARC, 2.0)
+			add_rod(pv, 0.04, 0.9, Vector3(0, 0, -0.85), fwd, Color(0.85, 0.75, 0.2))
+			for i in 3:   # insulator rings
+				add_rod(pv, 0.06, 0.04, Vector3(0, 0, -0.55 - i * 0.12), fwd, Color(0.12, 0.12, 0.12))
+			add_glow(pv, Vector3(0.02, 0.02, 0.5), Vector3(0, 0.045, -0.95), Color(1.0, 0.85, 0.2), 1.2)   # charge stripe
 			for px in [-0.06, 0.06]:
 				add_box(pv, Vector3(0.03, 0.03, 0.14), Vector3(px, 0, -1.36), GLOW_ARC, true)
+			add_sphere(pv, 0.035, Vector3(0, 0, -1.43), GLOW_ARC.lerp(Color.WHITE, 0.4), true)   # arc spark
 			return -1.43
 		_:
-			add_box(pv, Vector3(0.16, 0.16, 1.1), Vector3(0, 0, -0.55), col)
-			add_box(pv, Vector3(0.2, 0.28, 0.35), Vector3(0, -0.15, -0.1), col.darkened(0.4))
-			return -1.1
+			add_plate(pv, Vector3(0.2, 0.24, 0.55), Vector3(0, 0, -0.3), col, "secondary")
+			add_rod(pv, 0.055, 0.7, Vector3(0, 0.03, -0.85), fwd, DARK)
+			add_rod(pv, 0.075, 0.3, Vector3(0, 0.03, -0.75), fwd, col.darkened(0.3))   # shroud
+			add_plate(pv, Vector3(0.12, 0.3, 0.14), Vector3(0, -0.22, -0.3), DARK, "trim")   # magazine
+			add_plate(pv, Vector3(0.06, 0.06, 0.12), Vector3(0, 0.15, -0.4), DARK, "trim")
+			add_glow(pv, Vector3(0.03, 0.025, 0.02), Vector3(0, 0.15, -0.47), Color(1.0, 0.3, 0.2), 2.0)
+			return -1.22
 
 
 ## Rotation that points a cone's top (+Y) along `dir`.

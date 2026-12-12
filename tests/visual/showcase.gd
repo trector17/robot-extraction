@@ -9,6 +9,7 @@ extends Node
 ##   --scene=robots|weapons|legs|deploy|hub|garage|fx   what to render
 ##   --out=/abs/path.png                       output file
 ##   --hour=17.5  --weather=clear              deploy look (robots/weapons/legs/fx/deploy)
+##   --seed=N                                  fixed deploy map layout (same map every run)
 ##   --frames=40                               frames to settle before capture
 ##   --cam=x,y,z  --look=x,y,z                 override the camera
 
@@ -370,6 +371,8 @@ func _crates() -> void:
 # ------------------------------------------------------------------ live scenes
 func _deploy_scene() -> void:
 	var d: Node = DeployWorldScript.new()
+	if args.has("seed"):
+		d.set_meta("seed", int(_arg("seed", "1")))
 	add_child(d)
 	await get_tree().process_frame
 	await get_tree().process_frame

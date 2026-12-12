@@ -51,6 +51,7 @@ func _run() -> void:
 	_loot_rolls()
 	_maps()
 	_map_picker()
+	_hub()
 	await _smelter_run()
 	print("== %d checks, %d failed ==" % [checks, failures])
 	get_tree().quit(1 if failures > 0 else 0)
@@ -290,6 +291,36 @@ func _map_picker() -> void:
 	check(not GameState.map_unlocked("nowhere"), "unknown maps are never unlocked")
 
 
+# -------------------------------------------------------------------- hub
+func _hub() -> void:
+	var date := "2031-01-01"
+	HubState.credits = 5000
+	var tags0 := LootVault.item_count("recall_tag")
+	var r := Quartermaster.buy("recall_tag", date)
+	check(r["ok"] and LootVault.item_count("recall_tag") == tags0 + 1 and HubState.credits == 5000 - int(Quartermaster.entry("recall_tag")["price"]), "Quartermaster sells a Recall Tag (%s)" % r["msg"])
+	var daily := int(Quartermaster.entry("recall_tag")["daily"])
+	for i in daily:
+		Quartermaster.buy("recall_tag", date)
+	check(Quartermaster.left_today("recall_tag", date) == 0 and not Quartermaster.buy("recall_tag", date)["ok"], "daily limit holds (%d per day)" % daily)
+	check(Quartermaster.left_today("recall_tag", "2031-01-02") == daily, "stock refreshes the next day")
+	var crates0 := LootVault.vault.size()
+	check(Quartermaster.buy("crate_1", date)["ok"] and LootVault.vault.size() == crates0 + 1, "a sealed crate goes straight to the vault")
+	HubState.credits = 10
+	check(not Quartermaster.buy("arc_cutter", date)["ok"], "can't buy without the Credits")
+	var ids: Array = []
+	for c in VendorLogic.data()["contract_pool"]:
+		ids.append(String(c["id"]))
+	check(ids.has("boss_1") and ids.has("red_extract") and ids.has("smelter_extract") and ids.size() >= 20, "%d contracts in the pool, raid contracts included" % ids.size())
+	var v0 := int(HubState.stats.get("valuables_sold", 0))
+	LootVault.add_item("copper_coil", 3)
+	LootVault.sell_item("copper_coil", 3)
+	check(int(HubState.stats.get("valuables_sold", 0)) == v0 + 3, "fencing valuables counts for contracts")
+	var champs := ArenaRivals.champions()
+	check(champs.size() == 5 and champs.all(func(c: Dictionary) -> bool: return bool(c["champion"]) and int(c["elo"]) >= 1300), "5 named arena champions with high Elo")
+	var pool := ArenaRivals.generate_pool(77)
+	check(pool.size() == ArenaRivals.POOL_SIZE + champs.size(), "champions join the ranked pool (%d pilots)" % pool.size())
+
+
 # -------------------------------------------------------- live deployment
 func _smelter_run() -> void:
 	GameState.deploying_junk = false
@@ -346,11 +377,15 @@ func _smelter_run() -> void:
 
 	# Spare Recall Tags on a Red Yard death.
 	var at_risk := MapDB.equipped_losses({"lose_equipped": true, "recall_tags": 0}, w.player.loadout).size()
-	LootVault.add_item("recall_tag", 3)
+	LootVault.add_item("recall_tag", 3 - LootVault.item_count("recall_tag"))
 	var lost := w._death_losses("red")
 	check(lost.size() == maxi(0, at_risk - 3), "1 free + 2 spare Recall Tags keep 3 parts (%d of %d lost)" % [lost.size(), at_risk])
 	check(LootVault.item_count("recall_tag") == 1, "only the 2 spare tags that saved parts were used (%d left)" % LootVault.item_count("recall_tag"))
 	var lost_outer := w._death_losses("outer")
 	check(lost_outer.is_empty() and LootVault.item_count("recall_tag") == 1, "Outer Yard deaths never spend tags")
+	var rx := int(HubState.stats.get("red_extracts", 0))
+	var sx := int(HubState.stats.get("extracts_smelter_row", 0))
+	w._record_extract_stats("red")
+	check(int(HubState.stats.get("red_extracts", 0)) == rx + 1 and int(HubState.stats.get("extracts_smelter_row", 0)) == sx + 1, "extractions feed the Red Yard and Smelter Row contracts")
 	w.queue_free()
 	await _frames(3)

@@ -1,0 +1,15 @@
+{
+  "_readme": "Named arena champions added to the Ranked Ring pool after the generated rivals (scripts/hub/arena/arena_rivals.gd). Fixed builds and high Elo, so they only show up as opponents once you climb. Builds must pass the build budgets; weight class is computed from the build.",
+  "champions": [
+    {"id": "c0", "name": "Duchess Overclock", "team": "Neon Foundry", "elo": 1420, "wins": 41, "losses": 9, "title": "Reigning Light champion",
+     "loadout": {"chassis": "wasp_frame", "legs": "kick_jets", "weapon_l": "rattler_smg", "weapon_r": "searing_edge", "core": "redline_core", "chip": "ghost_routine"}},
+    {"id": "c1", "name": "Old Tom Rivets", "team": "Scrapline Irregulars", "elo": 1360, "wins": 77, "losses": 31, "title": "Forty years in the ring",
+     "loadout": {"chassis": "scrapper_cage", "legs": "cartwheel_bogies", "weapon_l": "rivet_storm", "weapon_r": "anvil_hammer", "core": "scrapheap_generator", "chip": "bulwark_protocol"}},
+    {"id": "c2", "name": "The Quiet Furnace", "team": "Old Smelter Crew", "elo": 1480, "wins": 52, "losses": 6, "title": "Undefeated this season",
+     "loadout": {"chassis": "slag_bulwark", "legs": "slag_walkers", "weapon_l": "boilermaker", "weapon_r": "crucible_hammer", "core": "slag_furnace", "chip": "forge_mind"}},
+    {"id": "c3", "name": "Gallows Jen", "team": "Gutter Kings", "elo": 1390, "wins": 38, "losses": 14, "title": "Never misses twice",
+     "loadout": {"chassis": "relay_frame", "legs": "lynx_runners", "weapon_l": "hook_harpoon", "weapon_r": "widowmaker", "core": "signal_heart", "chip": "steady_eye"}},
+    {"id": "c4", "name": "Brakeline", "team": "Northgate Rollers", "elo": 1450, "wins": 60, "losses": 12, "title": "Heavyweight title holder",
+     "loadout": {"chassis": "bastion_hull", "legs": "smelter_treads", "weapon_l": "thunderclap", "weapon_r": "headsman_axe", "core": "molten_core", "chip": "warden_protocol"}}
+  ]
+}

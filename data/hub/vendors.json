@@ -1,9 +1,9 @@
 {
   "_readme": "Vendor Row tuning. tier_sell_price is indexed by part tier name. buy_markup multiplies the sell price for the daily stock. Scrap rates: scrap_to_credits = Credits per 1 Scrap sold; credits_per_scrap = Credits to buy 1 Scrap back. Cosmetic unlock costs are per kind and index (indices not listed are free/default). Contract stats: extracts/runs read GameState, scrap reads GameState.scrap_banked (lifetime Scrap banked from runs); everything else reads HubState.stats[stat].",
-  "tier_sell_price": {"Junk": 0, "Scrap": 20, "Standard": 60, "Refined": 160, "Prototype": 400, "Relic": 1000},
+  "tier_sell_price": {"Junk": 0, "Scrap": 20, "Standard": 60, "Refined": 160, "Legendary": 400, "Mystic": 1000},
   "buy_markup": 2.5,
   "daily_stock_size": 6,
-  "daily_stock_qty": {"Scrap": 3, "Standard": 2, "Refined": 1, "Prototype": 1, "Relic": 1},
+  "daily_stock_qty": {"Scrap": 3, "Standard": 2, "Refined": 1, "Legendary": 1, "Mystic": 1},
   "scrap_to_credits": 2,
   "credits_per_scrap": 4,
   "ramen_price": 12,
@@ -23,7 +23,7 @@
     "visor": {"4": {"credits": 150}, "5": {"credits": 220}, "6": {"credits": 300}, "7": {"fame": 15}},
     "jacket": {"4": {"credits": 120}, "5": {"credits": 200}, "6": {"credits": 320}, "7": {"fame": 20}}
   },
-  "contracts_per_day": 3,
+  "contracts_per_day": 4,
   "contract_pool": [
     {"id": "extract_2", "text": "Extract from 2 runs", "stat": "extracts", "target": 2, "credits": 220, "fame": 3},
     {"id": "extract_1", "text": "Extract from a run", "stat": "extracts", "target": 1, "credits": 110, "fame": 0},
@@ -36,6 +36,25 @@
     {"id": "arcade_10", "text": "Score 10 points in the arcade", "stat": "arcade_points", "target": 10, "credits": 90, "fame": 1},
     {"id": "arcade_3", "text": "Play 3 arcade games", "stat": "arcade_plays", "target": 3, "credits": 70, "fame": 0},
     {"id": "ramen_2", "text": "Eat 2 bowls of Rust Ramen", "stat": "ramen_bowls", "target": 2, "credits": 40, "fame": 1},
-    {"id": "scrap_ex", "text": "Trade 100 Scrap at the Exchange", "stat": "scrap_exchanged", "target": 100, "credits": 60, "fame": 0}
+    {"id": "scrap_ex", "text": "Trade 100 Scrap at the Exchange", "stat": "scrap_exchanged", "target": 100, "credits": 60, "fame": 0},
+    {"id": "kill_10", "text": "Destroy 10 rogue bots", "stat": "bots_destroyed", "target": 10, "credits": 200, "fame": 2},
+    {"id": "kill_25", "text": "Destroy 25 rogue bots", "stat": "bots_destroyed", "target": 25, "credits": 420, "fame": 4},
+    {"id": "boss_1", "text": "Bring down a boss", "stat": "boss_kills", "target": 1, "credits": 600, "fame": 8},
+    {"id": "rival_1", "text": "Wreck a rival pilot", "stat": "rival_kills", "target": 1, "credits": 350, "fame": 5},
+    {"id": "red_extract", "text": "Extract from a Red Yard", "stat": "red_extracts", "target": 1, "credits": 400, "fame": 6},
+    {"id": "smelter_extract", "text": "Extract from Smelter Row", "stat": "extracts_smelter_row", "target": 1, "credits": 350, "fame": 4},
+    {"id": "search_15", "text": "Search 15 containers", "stat": "containers_searched", "target": 15, "credits": 150, "fame": 1},
+    {"id": "crate_haul", "text": "Haul a locked crate home", "stat": "crates_hauled", "target": 1, "credits": 260, "fame": 3},
+    {"id": "crack_2", "text": "Crack 2 crates in the Salvage Bay", "stat": "crates_opened", "target": 2, "credits": 180, "fame": 2},
+    {"id": "fence_10", "text": "Fence 10 valuables", "stat": "valuables_sold", "target": 10, "credits": 140, "fame": 1}
+  ],
+  "_quartermaster_readme": "Quartermaster stall (scripts/hub/vendors/quartermaster.gd). kind: item (LootVault item), tool (crate tool), crate (locked crate into the vault, tier). daily = how many you can buy per day. Prices in Credits.",
+  "quartermaster_stock": [
+    {"id": "recall_tag",   "kind": "item",  "price": 300,  "daily": 3, "desc": "Keeps one more equipped part if your link is severed in a Red Yard."},
+    {"id": "arc_cutter",   "kind": "tool",  "price": 400,  "daily": 2, "desc": "Opens crates up to tier 2. 3 charges."},
+    {"id": "cipher_core",  "kind": "item",  "price": 650,  "daily": 1, "desc": "Boss component. Crafts a Cipher Spike in the Salvage Bay."},
+    {"id": "null_shard",   "kind": "item",  "price": 1400, "daily": 1, "desc": "Three craft a Null Key."},
+    {"id": "crate_1",      "kind": "crate", "tier": 1, "price": 350, "daily": 2, "desc": "A sealed Rust Crate, straight to your vault. No peeking."},
+    {"id": "crate_2",      "kind": "crate", "tier": 2, "price": 900, "daily": 1, "desc": "A sealed Steel Crate, straight to your vault."}
   ]
 }

@@ -32,7 +32,7 @@ static func run(t: Node, hub: Hub) -> void:
 	t.check(VendorLogic.sell_price("junk_frame") == 0, "junk part is worth 0")
 	t.check(VendorLogic.buy_price("brawler_hull") == 150, "buy price is 2.5x sell (150 Cr)")
 	var prices: Dictionary = VendorLogic.data()["tier_sell_price"]
-	t.check(int(prices["Prototype"]) == 400 and int(prices["Relic"]) == 1000, "Prototype/Relic prices in data")
+	t.check(int(prices["Legendary"]) == 400 and int(prices["Mystic"]) == 1000, "Legendary/Mystic prices in data")
 
 	# ---- selling rules
 	_set_stash({"light_frame": 1, "brawler_hull": 2, "junk_frame": 3, "scrap_rifle": 2, "buzz_saw": 1, "scout_wheels": 1, "battery_core": 1},
@@ -151,7 +151,8 @@ static func run(t: Node, hub: Hub) -> void:
 	HubState.flags.erase("contracts")
 	var d1 := "2031-05-05"
 	var ids := VendorLogic.daily_contract_ids(d1)
-	t.check(ids.size() == 3 and str(ids) == str(VendorLogic.daily_contract_ids(d1)), "3 deterministic daily contracts")
+	var per_day := int(VendorLogic.data().get("contracts_per_day", 3))
+	t.check(ids.size() == per_day and str(ids) == str(VendorLogic.daily_contract_ids(d1)), "%d deterministic daily contracts" % per_day)
 	var cst := VendorLogic.contracts_state(d1)
 	t.check(str(cst["offers"]) == str(ids), "board offers today's contracts")
 	# Force a known contract onto the board to test progress.
@@ -201,7 +202,7 @@ static func run(t: Node, hub: Hub) -> void:
 	t.check(int(HubState.stats.get("arcade_points", 0)) == ap0 + 12, "arcade score bumps arcade_points")
 
 	# ---- world + panels
-	t.check(m.get("interactables").size() == 5, "five vendor interactables")
+	t.check(m.get("interactables").size() == 6, "six vendor interactables")
 	var r: Rect2 = Hub.ZONES["vendors"]
 	var inside := true
 	for key in m.interactables:
@@ -213,7 +214,7 @@ static func run(t: Node, hub: Hub) -> void:
 	GameState.inventory = inv0.duplicate(true)
 	GameState.equipped = eq0.duplicate(true)
 	GameState.loadout = lo0.duplicate(true)
-	for key in ["broker", "exchange", "board", "tailor", "ramen"]:
+	for key in ["broker", "exchange", "board", "tailor", "ramen", "quartermaster"]:
 		var it2: HubInteractable = m.interactables[key]
 		it2.trigger()
 		await t.frames(2)

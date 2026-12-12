@@ -249,10 +249,25 @@ func end_run(extracted: bool) -> void:
 		hud.center_text = "LINK SEVERED\nHaul lost: %d parts, %d Scrap%s" % [parts.size(), scrap, extra]
 		hud.force_static = 0.85
 	CargoOps.on_run_end(player, extracted)  # bag attachments banked; unsecured mods lost on a sever
+	if extracted:
+		_record_extract_stats(zone)
 	LootInteract.on_run_end(player, extracted)  # carried crate: banked to the Vault or dropped
 	GameState.finish_run(extracted, LootInteract.haul_for_finish(player), scrap, junk_run, lost, zname)
 	get_tree().create_timer(END_DELAY).timeout.connect(func() -> void:
 		GameState.request_scene("garage"))
+
+
+## Contract counters (HubState.stats) for a successful extraction.
+func _record_extract_stats(zone: String) -> void:
+	var hs := get_node_or_null("/root/HubState")
+	if hs == null:
+		return
+	hs.call("bump_stat", "extracts_" + map_id)
+	if zone == "red":
+		hs.call("bump_stat", "red_extracts")
+	var crate: Variant = player.get("carried_crate")
+	if crate != null and is_instance_valid(crate):
+		hs.call("bump_stat", "crates_hauled")
 
 
 func _on_player_died(_r: Robot) -> void:

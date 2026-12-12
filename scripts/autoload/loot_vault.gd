@@ -178,6 +178,12 @@ func use_tool_charge(id: String) -> bool:
 # Every operation returns {"ok": bool, "msg": String, ...} so the Salvage
 # Bay (and later the hub shops) can show the message as-is.
 
+func _bump_stat(key: String, by: int = 1) -> void:
+	var hs := get_node_or_null("/root/HubState")
+	if hs:
+		hs.call("bump_stat", key, by)
+
+
 func _result(ok: bool, msg: String, extra: Dictionary = {}) -> Dictionary:
 	var r := {"ok": ok, "msg": msg}
 	r.merge(extra)
@@ -246,6 +252,7 @@ func sell_item(id: String, n: int = 1) -> Dictionary:
 	if int(items[id]) <= 0:
 		items.erase(id)
 	change("credits", value, "sell_item")
+	_bump_stat("valuables_sold", n)
 	return _result(true, "Sold %dx %s for %d Credits." % [n, Loot.item_name(id), value], {"credits": value})
 
 
@@ -269,6 +276,7 @@ func sell_all_valuables() -> Dictionary:
 	if count == 0:
 		return _result(false, "No valuables to sell.")
 	change("credits", total, "sell_item")
+	_bump_stat("valuables_sold", count)
 	return _result(true, "Sold %d valuables for %d Credits." % [count, total], {"credits": total})
 
 
@@ -342,6 +350,7 @@ func open_crate(index: int, rng: RandomNumberGenerator = null) -> Dictionary:
 	var msg := "Cracked the %s with a %s. +%d Credits, %d drops." % [String(info.get("name", "crate")), Loot.item_name(tool), credits_won, drops.size()]
 	if left_behind > 0:
 		msg += " Vault full: %d crate(s) lost." % left_behind
+	_bump_stat("crates_opened")
 	return _result(true, msg, {"drops": drops, "credits": credits_won, "tool": tool, "tier": tier, "open_time": float(info.get("open_time", 3.0))})
 
 

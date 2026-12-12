@@ -1,13 +1,13 @@
 {
-  "_readme": "Loot and economy data. Read by scripts/loot/loot.gd. Tables name part TIERS, never part ids, so new parts in data/parts.json join loot automatically (set loot_weight 0 on a part to keep it out). Entry kinds: none, part (tier, optional slot), scrap (min,max), item (id, min,max), crate (tier), table (id). Weights are relative. See the Loot system design doc.",
+  "_readme": "Loot and economy data. Rarity ladder (tier: name, colour): 0 Junk grey, 1 Scrap white, 2 Standard green, 3 Refined blue, 4 Legendary orange, 5 Mystic red; glow scales world/UI glow effects (Loot.tier_glow). Read by scripts/loot/loot.gd. Tables name part TIERS, never part ids, so new parts in data/parts.json join loot automatically (set loot_weight 0 on a part to keep it out). Entry kinds: none, part (tier, optional slot), scrap (min,max), item (id, min,max), crate (tier), table (id). Weights are relative. See the Loot system design doc.",
 
   "tiers": [
-    {"name": "Junk",      "color": [0.35, 0.35, 0.35], "sell": 0,   "scrap": 0,   "affixes": 0},
-    {"name": "Scrap",     "color": [0.85, 0.83, 0.78], "sell": 10,  "scrap": 6,   "affixes": 0},
-    {"name": "Standard",  "color": [0.35, 0.90, 0.35], "sell": 30,  "scrap": 15,  "affixes": 0},
-    {"name": "Refined",   "color": [0.30, 0.60, 1.00], "sell": 90,  "scrap": 35,  "affixes": 1},
-    {"name": "Prototype", "color": [0.75, 0.35, 1.00], "sell": 270, "scrap": 80,  "affixes": 2},
-    {"name": "Relic",     "color": [1.00, 0.60, 0.10], "sell": 800, "scrap": 180, "affixes": 3}
+    {"name": "Junk",      "color": [0.35, 0.35, 0.35], "sell": 0,   "scrap": 0,   "affixes": 0, "glow": 0.0},
+    {"name": "Scrap",     "color": [0.85, 0.83, 0.78], "sell": 10,  "scrap": 6,   "affixes": 0, "glow": 0.0},
+    {"name": "Standard",  "color": [0.35, 0.90, 0.35], "sell": 30,  "scrap": 15,  "affixes": 0, "glow": 0.0},
+    {"name": "Refined",   "color": [0.30, 0.60, 1.00], "sell": 90,  "scrap": 35,  "affixes": 1, "glow": 0.6},
+    {"name": "Legendary", "color": [1.00, 0.55, 0.10], "sell": 270, "scrap": 80,  "affixes": 2, "glow": 1.0},
+    {"name": "Mystic",    "color": [1.00, 0.16, 0.20], "sell": 800, "scrap": 180, "affixes": 3, "glow": 1.4}
   ],
 
   "condition": {"stripped": [0.45, 0.80], "shot_off": [0.30, 0.65], "container": [0.60, 1.00], "crate": [0.90, 1.00]},

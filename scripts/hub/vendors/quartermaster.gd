@@ -1,0 +1,72 @@
+class_name Quartermaster
+extends RefCounted
+## The Quartermaster stall on Vendor Row: Red Yard supplies for Credits
+## (spare Recall Tags, crate tools, boss components, sealed crates). Stock
+## comes from data/hub/vendors.json "quartermaster_stock"; each line has a
+## daily limit tracked in HubState.flags["quartermaster"] = {date, bought}.
+
+
+static func stock() -> Array:
+	return VendorLogic.data().get("quartermaster_stock", [])
+
+
+static func entry(id: String) -> Dictionary:
+	for e in stock():
+		if String(e["id"]) == id:
+			return e
+	return {}
+
+
+static func display_name(e: Dictionary) -> String:
+	match String(e.get("kind", "item")):
+		"crate":
+			return String(Loot.crate_info(int(e.get("tier", 1))).get("name", "Locked Crate"))
+	return Loot.item_name(String(e["id"]))
+
+
+static func _state(date: String) -> Dictionary:
+	var st: Dictionary = HubState.flags.get("quartermaster", {})
+	if String(st.get("date", "")) != date:
+		st = {"date": date, "bought": {}}
+		HubState.flags["quartermaster"] = st
+	return st
+
+
+static func left_today(id: String, date: String = "") -> int:
+	if date == "":
+		date = VendorLogic.today()
+	var e := entry(id)
+	if e.is_empty():
+		return 0
+	return maxi(0, int(e.get("daily", 1)) - int((_state(date)["bought"] as Dictionary).get(id, 0)))
+
+
+## {ok, msg}. Charges Credits and hands the goods to the LootVault.
+static func buy(id: String, date: String = "") -> Dictionary:
+	if date == "":
+		date = VendorLogic.today()
+	var e := entry(id)
+	if e.is_empty():
+		return {"ok": false, "msg": "Not on the shelf."}
+	var nm := display_name(e)
+	if left_today(id, date) <= 0:
+		return {"ok": false, "msg": "Sold out of %s for today." % nm}
+	var price := int(e.get("price", 0))
+	var lv: Node = Engine.get_main_loop().root.get_node_or_null("/root/LootVault") if Engine.get_main_loop() is SceneTree else null
+	if lv == null:
+		return {"ok": false, "msg": "The Quartermaster is closed."}
+	if String(e.get("kind", "")) == "crate" and int(lv.get("vault").size()) >= int(lv.get("vault_slots")):
+		return {"ok": false, "msg": "Your vault is full. Crack or expand it first."}
+	if not HubState.change("credits", -price, "quartermaster"):
+		return {"ok": false, "msg": "Need %d Credits for %s." % [price, nm]}
+	match String(e.get("kind", "item")):
+		"tool":
+			lv.call("add_tool", id)
+		"crate":
+			lv.call("add_crate", int(e.get("tier", 1)))
+		_:
+			lv.call("add_item", id, 1)
+	var bought: Dictionary = _state(date)["bought"]
+	bought[id] = int(bought.get(id, 0)) + 1
+	HubState.bump_stat("quartermaster_buys")
+	return {"ok": true, "msg": "Bought %s for %d Credits." % [nm, price]}

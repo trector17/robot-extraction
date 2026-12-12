@@ -70,6 +70,7 @@ func _build() -> void:
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(dim)
 
+	var frame := UiScale.frame(self)
 	var root := VBoxContainer.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.offset_left = 14
@@ -77,7 +78,7 @@ func _build() -> void:
 	root.offset_right = -14
 	root.offset_bottom = -14
 	root.add_theme_constant_override("separation", 8)
-	add_child(root)
+	frame.add_child(root)
 
 	# Top bar
 	var top := Style.panel(Style.PANEL, 8)
@@ -145,7 +146,12 @@ func _build() -> void:
 	gs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	rv.add_child(gs)
 	grid = GridView.new()
-	grid.cell_px = 78 if mode == "run" else 64
+	grid.cell_px = 104 if mode == "run" else 88
+	grid.min_cell = 80 if mode == "run" else 72
+	grid.max_cell = 150 if mode == "run" else 110
+	# Cells grow to fill the panel (the stash scrolls, so only its width counts).
+	gs.resized.connect(func() -> void: grid.fit_into(gs.size - Vector2(14, 4), is_run()))
+	grid.released.connect(_on_grid_released)
 	grid.cell_clicked.connect(_on_cell_clicked)
 	grid.cell_right_clicked.connect(_on_cell_right_clicked)
 	grid.hover_changed.connect(func(k: String) -> void:
@@ -158,7 +164,7 @@ func _build() -> void:
 	rv.add_child(dp)
 	var dv := VBoxContainer.new()
 	dp.add_child(dv)
-	details = Style.rich(14)
+	details = Style.rich(16)
 	dv.add_child(details)
 	socket_box = HFlowContainer.new()
 	socket_box.add_theme_constant_override("h_separation", 6)
@@ -167,7 +173,7 @@ func _build() -> void:
 	actions_box.add_theme_constant_override("separation", 8)
 	rv.add_child(actions_box)
 
-	var hint := Style.label("Click an item to pick it up, click a cell to put it down · R rotate · Right-click: quick mount / equip · Click a socket to mount the held mod or take a mod off · Esc cancel", 12, Style.TEXT_FAINT)
+	var hint := Style.label("Drag items to move them (or click to pick up, click to put down) · R rotate · Right-click: quick mount / equip · Click a socket to mount the held mod or take a mod off · Esc cancel", 12, Style.TEXT_FAINT)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	root.add_child(hint)
 
@@ -216,6 +222,9 @@ func refresh() -> void:
 	if selected_key != "" and not _bag.has(selected_key):
 		selected_key = ""
 	grid.set_bag(_bag, _entries)
+	var gs := grid.get_parent() as Control
+	if gs != null and gs.size.x > 0:
+		grid.fit_into(gs.size - Vector2(14, 4), is_run())
 	grid.held_key = held_key
 	grid.selected_key = selected_key
 	if held_key != "":
@@ -260,7 +269,8 @@ func _refresh_slots() -> void:
 			h.add_child(Style.label("empty", 14, Style.TEXT_FAINT))
 			continue
 		var inst: Dictionary = insts.get(slot, {})
-		var nm := Style.label(PartDB.part_name(id), 14, Style.tier_color(int(PartDB.get_part(id).get("tier", 0))))
+		h.add_child(ItemIconRect.make("part", id, Vector2(44, 34), InvItems.part_size(id)))
+		var nm := Style.label(PartDB.part_name(id), 15, Style.tier_color(int(PartDB.get_part(id).get("tier", 0))))
 		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		nm.clip_text = true
 		h.add_child(nm)
@@ -433,11 +443,28 @@ func place_held(cell: Vector2i) -> String:
 	return ""
 
 
+var _press_cell := Vector2i(-1, -1)
+
+
 func _on_cell_clicked(cell: Vector2i, key: String) -> void:
+	_press_cell = Vector2i(-1, -1)
 	if held_key != "":
 		place_held(grid.held_origin(cell))
 	elif key != "":
 		pick_up(key)
+		_press_cell = cell
+
+
+## Press-drag-release: dropping on a different cell places the item. A
+## plain click (release on the same cell) keeps holding it for click-click.
+func _on_grid_released(gpos: Vector2) -> void:
+	if held_key == "" or _press_cell == Vector2i(-1, -1):
+		return
+	var c: Vector2i = grid.cell_at_global(gpos)
+	var from := _press_cell
+	_press_cell = Vector2i(-1, -1)
+	if c != Vector2i(-1, -1) and grid.bag.key_at(c) != held_key and c != from:
+		place_held(grid.held_origin(c))
 
 
 func _on_cell_right_clicked(_cell: Vector2i, key: String) -> void:

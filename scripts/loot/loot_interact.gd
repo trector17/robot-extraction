@@ -66,9 +66,9 @@ func handle(delta: float, pickup: Node3D, wreck: Node3D) -> bool:
 func _handle_container(delta: float, c: LootContainer) -> void:
 	var need := c.current_search_time()
 	if need <= 0.0:
-		player.prompt_text = "[E] Take from %s (%d left)" % [c.display_name, c.contents.size()]
+		player.prompt_text = "[E] Open %s (%d left)" % [c.display_name, c.contents.size()]
 		if Input.is_action_just_pressed("interact"):
-			take_from(c)
+			open_or_take(c)
 		return
 	if Input.is_action_pressed("interact"):
 		if not _noise_sent:
@@ -78,7 +78,7 @@ func _handle_container(delta: float, c: LootContainer) -> void:
 		player.prompt_text = "Searching %s... %d%%" % [c.display_name, int(minf(progress / need, 1.0) * 100.0)]
 		if progress >= need:
 			_reset()
-			take_from(c)
+			open_or_take(c)
 	else:
 		progress = 0.0
 		_noise_sent = false
@@ -176,6 +176,53 @@ func _nearest_target() -> Node3D:
 
 
 # ------------------------------------------------------------ actions
+## The HUD that can show the loot window, or null (headless tests, old yard).
+static func loot_hud(p: PlayerRobot) -> Node:
+	if DisplayServer.get_name() == "headless":
+		return null
+	var yard := p.get_tree().get_first_node_in_group("yard")
+	var hud: Variant = yard.get("hud") if yard != null else null
+	if hud is Node and (hud as Node).has_method("open_loot"):
+		return hud
+	return null
+
+
+## Finishes a search and shows the loot window (container beside the cargo
+## bag). Scrap, gadgets and crates are handed over straight away; parts,
+## valuables and mods wait in the container for the player to move them.
+## Without a HUD (tests) it falls back to take_from().
+func open_or_take(c: LootContainer) -> void:
+	var hud := loot_hud(player)
+	if hud == null:
+		take_from(c)
+		return
+	open_container(c)
+	hud.call("open_loot", c)
+
+
+## Searches a container (first time: stats, noise already sent) and hands
+## over the drops that never take grid space. The rest stays inside.
+func open_container(c: LootContainer) -> void:
+	var first := not c.is_searched
+	if first:
+		RunTracker.notify(player, "search", c.kind)  # progression: search counter
+	var drops := c.complete_search()
+	var hs := get_node_or_null("/root/HubState")
+	if hs and first:
+		hs.call("bump_stat", "containers_searched")
+	var instant: Array = []
+	var keep: Array = []
+	for d in drops:
+		if ["scrap", "gadget", "crate"].has(String(d.get("kind", ""))):
+			instant.append(d)
+		else:
+			keep.append(d)
+	if drops.is_empty():
+		player._log("%s: nothing useful inside." % c.display_name)
+	keep.append_array(give_drops(player, instant, c))
+	c.keep_leftovers(keep)
+
+
 ## Searches (or empties) a container right now and gives its drops to the
 ## player. Leftovers stay in the container.
 func take_from(c: LootContainer) -> void:

@@ -392,7 +392,10 @@ func _test_supply_drop(w: DeployWorld) -> void:
 		if fz.dist_to_player(fz.site) < 45.0:
 			await _teleport(w, fz.site + Vector3(120, 0, 0))
 		fz.claim_left = 0.01
-		await _frames(3)
+		# Events tick in _process; _frames() counts physics frames, and under
+		# load several physics frames run per process frame.
+		for i in 3:
+			await get_tree().process_frame
 		check(fz.state == "failed", "an unclaimed drop far from the player fizzles out")
 
 

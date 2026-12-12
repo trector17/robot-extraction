@@ -15,6 +15,7 @@ extends Node3D
 
 const TOP := 1.02
 const SCREEN_POS := Vector3(0, 1.62, -0.12)
+const SLOT_Z := 0.39
 
 var arena: Node3D
 var hub: Hub
@@ -42,6 +43,10 @@ func setup(p_arena: Node3D) -> void:
 
 func view() -> Transform3D:
 	return Hub.view(to_global(Vector3(0, 1.78, 1.25)), to_global(Vector3(0, 1.36, -0.05)))
+
+
+func slip_view() -> Transform3D:
+	return Hub.view(to_global(Vector3(0.45, 1.5, 1.05)), to_global(Vector3(0.45, TOP - 0.2, SLOT_Z)))
 
 
 func focus() -> void:
@@ -117,12 +122,23 @@ func print_slip(summary: Dictionary) -> void:
 	var txt := "RANKED RING  -  RESULT SLIP\n%s\n" % ("VICTORY" if won else "DEFEAT")
 	for l in lines:
 		txt += String(l) + "\n"
-	slip = ArenaProps.paper(self, Vector2(0.3, 0.26), Vector3(0.42, TOP + 0.05, 0.12), txt.strip_edges(), 18,
+	# a receipt that feeds out of the slot in the console's front face
+	slip = ArenaProps.paper(self, Vector2(0.34, 0.36), Vector3(0.45, TOP - 0.02, SLOT_Z), txt.strip_edges(), 22,
 		Color(0.03, 0.3, 0.1) if won else Color(0.35, 0.05, 0.05))
-	slip.rotation.y = -0.12
+	slip.rotation.x = PI / 2
+	slip.scale = Vector3(1, 1, 0.05)
 	var tw := slip.create_tween()
-	tw.tween_property(slip, "position", Vector3(0.42, TOP + 0.012, 0.42), 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(slip, "scale", Vector3.ONE, 1.0)
+	tw.parallel().tween_property(slip, "position:y", TOP - 0.2, 1.0)
 	refresh()
+	if is_focused():
+		# look down at the slip as it prints, then back up at the screen
+		hub.move_focus(slip_view(), 0.7, 55.0)
+		var me: WeakRef = weakref(self)
+		get_tree().create_timer(4.0).timeout.connect(func() -> void:
+			var t: ArenaTerminal = me.get_ref()
+			if t and t.is_focused():
+				t.hub.move_focus(t.view(), 0.7, 62.0))
 
 
 func _press_anim(c: HubClickable) -> void:
@@ -224,16 +240,16 @@ func _build() -> void:
 	arena._neon(screen, Vector3(1.52, 0.02, 0.02), Vector3(0, 0.46, 0), cyan)
 	arena._neon(screen, Vector3(1.52, 0.02, 0.02), Vector3(0, -0.46, 0), cyan)
 	RobotBuilder.add_box(screen, Vector3(0.006, 0.52, 0.004), Vector3(0, -0.02, 0.002), cyan.darkened(0.4), true)
-	_screen["head"] = _label(screen, Vector3(0, 0.36, 0.004), 30, cyan, true)
-	_screen["you_tag"] = _label(screen, Vector3(-0.36, 0.25, 0.004), 22, HubUI.GOOD, true)
+	_screen["head"] = _label(screen, Vector3(0, 0.355, 0.004), 36, cyan, true)
+	_screen["you_tag"] = _label(screen, Vector3(-0.36, 0.25, 0.004), 26, HubUI.GOOD, true)
 	(_screen["you_tag"] as Label3D).text = "YOUR BUILD"
-	_screen["rival_tag"] = _label(screen, Vector3(0.36, 0.25, 0.004), 22, HubUI.BAD, true)
+	_screen["rival_tag"] = _label(screen, Vector3(0.36, 0.25, 0.004), 26, HubUI.BAD, true)
 	(_screen["rival_tag"] as Label3D).text = "MATCHED RIVAL"
-	_screen["you"] = _label(screen, Vector3(-0.67, 0.2, 0.004), 19, Color(0.85, 1.0, 0.95), false)
-	_screen["rival"] = _label(screen, Vector3(0.05, 0.2, 0.004), 19, Color(1.0, 0.88, 0.85), false)
+	_screen["you"] = _label(screen, Vector3(-0.66, 0.19, 0.004), 30, Color(0.85, 1.0, 0.95), false)
+	_screen["rival"] = _label(screen, Vector3(0.05, 0.19, 0.004), 30, Color(1.0, 0.88, 0.85), false)
 	_screen["vs"] = _label(screen, Vector3(0, 0.06, 0.006), 40, HubUI.ACCENT, true)
 	(_screen["vs"] as Label3D).text = "VS"
-	_screen["status"] = _label(screen, Vector3(0, -0.34, 0.004), 17, HubUI.ACCENT, true)
+	_screen["status"] = _label(screen, Vector3(0, -0.33, 0.004), 24, HubUI.ACCENT, true)
 	(_screen["status"] as Label3D).width = 1.36 / 0.0011
 	(_screen["status"] as Label3D).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var cur := _label(screen, Vector3(0.66, -0.4, 0.004), 22, cyan, true)
@@ -255,9 +271,11 @@ func _build() -> void:
 	for i in 3:
 		var kl := HubFX.text(panel, Vector3(-0.42 + i * 0.42, 0.002, 0.12), "[%d]" % (i + 1), HubUI.DIM, 22, 0.0011)
 		kl.rotation.x = -PI / 2
-	# slip printer slot
-	RobotBuilder.add_box(self, Vector3(0.34, 0.06, 0.1), Vector3(0.42, TOP + 0.08, -0.02), Color(0.06, 0.06, 0.07))
-	RobotBuilder.add_box(self, Vector3(0.05, 0.015, 0.01), Vector3(0.3, TOP + 0.1, 0.035), HubUI.GOOD, true)
+	# slip printer slot in the front face, with a little ready light
+	RobotBuilder.add_box(self, Vector3(0.4, 0.035, 0.02), Vector3(0.45, TOP - 0.02, SLOT_Z - 0.005), Color(0.02, 0.02, 0.02))
+	RobotBuilder.add_box(self, Vector3(0.03, 0.02, 0.01), Vector3(0.71, TOP - 0.02, SLOT_Z), HubUI.GOOD, true)
+	var pl := HubFX.text(self, Vector3(0.45, TOP - 0.06, SLOT_Z + 0.002), "RESULT SLIPS", HubUI.DIM, 18, 0.0011)
+	pl.outline_size = 2
 	hub.add_sign("RANKED RING", Vector3(0, 2.55, -0.2), HubUI.CYAN, 72, self)
 
 

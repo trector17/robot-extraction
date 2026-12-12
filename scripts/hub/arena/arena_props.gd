@@ -62,8 +62,9 @@ static func paper(parent: Node3D, size: Vector2, pos: Vector3, text: String, fon
 	root.position = pos
 	parent.add_child(root)
 	var sheet := RobotBuilder.add_box(root, Vector3(size.x, 0.003, size.y), Vector3(0, 0.0015, 0), Color(0.93, 0.91, 0.84))
-	(sheet.material_override as StandardMaterial3D).metallic = 0.0
-	(sheet.material_override as StandardMaterial3D).roughness = 0.95
+	# unshaded so the paper reads white under the venue's coloured neon
+	(sheet.material_override as StandardMaterial3D).shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	(sheet.material_override as StandardMaterial3D).albedo_color = Color(0.86, 0.84, 0.78)
 	sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var l := Label3D.new()
 	l.text = text

@@ -36,7 +36,7 @@ const GATE_HALF := 3.0
 const GATE_X := 10.2           # ring gates (robot tunnels) on the west / east axis
 const INTRO_TIME := 3.2        # robots rolling in from the gates
 const BAR_W := 5.0             # big-screen health bar length
-const STANDS_EYE := Vector3(-13.6, 2.75, 11.0)   # seat, relative to the ring centre
+const STANDS_EYE := Vector3(-10.6, 3.7, 10.0)   # seat, relative to the ring centre
 
 var hub: Hub
 var center: Vector3
@@ -588,7 +588,7 @@ func stands_view() -> Transform3D:
 
 
 func _ring_look() -> Vector3:
-	return Vector3(center.x, FLOOR_Y + 1.1, center.z - 1.0)
+	return Vector3(center.x - 0.8, FLOOR_Y + 1.9, center.z - 3.5)
 
 
 ## Takes a seat in the stands (in-world: the camera pans there). Cameras:
@@ -682,7 +682,7 @@ func _update_watch_camera(delta: float) -> void:
 		if live and not playback.in_intro():
 			var pa: Vector3 = (playback.bots[0]["root"] as Node3D).global_position
 			var pb: Vector3 = (playback.bots[1]["root"] as Node3D).global_position
-			target = target.lerp((pa + pb) * 0.5 + Vector3(0, 0.9, 0), 0.6)
+			target = target.lerp((pa + pb) * 0.5 + Vector3(0, 0.9, 0), 0.35)
 		_watch_look = _watch_look.lerp(target, clampf(delta * 2.0, 0.0, 1.0))
 		var eye := STANDS_EYE + Vector3(center.x, 0, center.z)
 		cam.global_transform = cam.global_transform.interpolate_with(Hub.view(eye, _watch_look), clampf(delta * 4.0, 0.0, 1.0))
@@ -830,12 +830,12 @@ func _build_live_panel(root: Node3D) -> void:
 	live_panel.position = Vector3(0, 0, -0.2)
 	live_panel.visible = false
 	root.add_child(live_panel)
-	live_ui["timer"] = _screen_label(live_panel, Vector3(0, 10.05, 0.01), 64, Color.WHITE)
+	live_ui["timer"] = _screen_label(live_panel, Vector3(0, 10.0, 0.01), 56, Color.WHITE)
 	live_ui["status"] = _screen_label(live_panel, Vector3(0, 4.45, 0.01), 44, HubUI.BAD)
 	for side in 2:
 		var x0 := -7.5 if side == 0 else 0.5
 		var col: Color = ArenaPlayback.SIDE_COLORS[side]
-		var nl := _screen_label(live_panel, Vector3(x0, 9.4, 0.01), 62, col)
+		var nl := _screen_label(live_panel, Vector3(x0, 9.4, 0.01), 54, col)
 		nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		live_ui["name%d" % side] = nl
 		var rows := {}
@@ -875,14 +875,17 @@ func _update_live_panel() -> void:
 		return
 	var pb := playback
 	var tf := float(pb.current_tick())
-	(live_ui["timer"] as Label3D).text = ("ROLLING IN..." if pb.in_intro() else "%s / 3:00" % ArenaSim.clock(tf / ArenaSim.TICK_RATE)) + "     " + pb.title
-	var st := ""
+	(live_ui["timer"] as Label3D).text = "ROLLING IN" if pb.in_intro() else "%s / 3:00" % ArenaSim.clock(tf / ArenaSim.TICK_RATE)
+	var st := pb.title
+	var st_col := HubUI.DIM
 	if pb.ending:
 		st = pb._end_text()
+		st_col = HubUI.ACCENT
 	elif ArenaSim.hazards_live(int(tf)):
 		st = "HAZARDS LIVE" + ("  -  FLAME VENTS" if ArenaSim.vent_active(int(tf)) else "")
+		st_col = HubUI.BAD
 	(live_ui["status"] as Label3D).text = st
-	(live_ui["status"] as Label3D).modulate = HubUI.ACCENT if pb.ending else HubUI.BAD
+	(live_ui["status"] as Label3D).modulate = st_col
 	for side in 2:
 		(live_ui["name%d" % side] as Label3D).text = String(pb.names[side]).to_upper()
 		var rows: Dictionary = live_ui["rows%d" % side]
@@ -1196,6 +1199,9 @@ func _build_crowd() -> void:
 		if seats.is_empty():
 			break
 		var seat: Vector3 = seats.pop_at(rng.randi_range(0, seats.size() - 1))
+		var mine := STANDS_EYE + Vector3(center.x, 0, center.z)
+		if Vector2(seat.x - mine.x, seat.z - mine.z).length() < 2.6:
+			continue  # keep your own seat (the stands camera) clear
 		var node := Node3D.new()
 		node.position = seat
 		add_child(node)
@@ -1280,11 +1286,11 @@ func _build_kiosks() -> void:
 	replay_it = shelf.interactable
 	# --- A seat at the end of the west stands.
 	var seat := Node3D.new()
-	seat.position = Vector3(center.x - 10.2, 0, center.z + 12.6)
+	seat.position = Vector3(center.x - 13.4, 0, center.z + 13.7)
 	add_child(seat)
 	var pad := HubFX.box(seat, Vector3(1.0, 0.02, 1.0), Vector3(0, 0.02, 0), HubUI.CYAN.darkened(0.3), 1.4)
 	pad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	hub.add_sign("STANDS", Vector3(0, 2.3, 0), HubUI.CYAN, 48, seat, true)
+	hub.add_sign("STANDS  -  TAKE A SEAT", Vector3(0, 1.9, 0), HubUI.CYAN, 28, seat, true)
 	stands_it = HubInteractable.make("Take a seat in the stands: watch the fights", watch_from_stands, 2.0)
 	seat.add_child(stands_it)
 

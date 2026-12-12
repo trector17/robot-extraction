@@ -23,7 +23,7 @@ const RACK: Array[int] = [5, 25, 100, 500]
 const TOP := 1.16                 # counter surface height
 const SIDE_X: Array[float] = [-0.72, 0.72]
 const TRAY_Z := 2.12
-const CHIP_SCALE := 2.0
+const CHIP_SCALE := 2.6
 const MAGENTA := Color(1.0, 0.2, 0.75)
 
 var arena: Node3D                 # the arena module (scripts/hub/modules/arena.gd)
@@ -74,7 +74,7 @@ func setup(p_arena: Node3D) -> void:
 
 # ============================================================ focus
 func view() -> Transform3D:
-	return Hub.view(to_global(Vector3(0, 2.02, 3.75)), to_global(Vector3(0, 1.78, 1.75)))
+	return Hub.view(to_global(Vector3(0, 2.15, 4.1)), to_global(Vector3(0, 1.95, 1.6)))
 
 
 func focus() -> void:
@@ -84,7 +84,16 @@ func focus() -> void:
 	_claim_paid_ticket()
 	var cf := _current()
 	if not cf.is_empty() and not bool(cf.get("live", false)):
-		HubFX.say(bookie, _greeting(cf), 3.5, 2.15)
+		_bookie_say(_greeting(cf), 3.5)
+
+
+## The bookie talks: a compact bubble beside his head (screen right), so it
+## never covers the odds board or the trays.
+func _bookie_say(text: String, seconds: float = 3.0, color: Color = Color.WHITE) -> void:
+	var l := HubFX.say(bookie, text, seconds, 1.95, color)
+	if l:
+		l.pixel_size = 0.0026
+		l.position = Vector3(-1.05, 1.62, 0.0)
 
 
 func is_focused() -> bool:
@@ -159,7 +168,7 @@ func bet(side: int) -> String:
 	var idx := int(cf["index"])
 	var err: String = arena.place_bet(0, side, amt, idx)
 	if err != "":
-		HubFX.say(bookie, err, 3.0, 2.15, HubUI.BAD)
+		_bookie_say(err, 3.0, HubUI.BAD)
 		return err
 	if not placed.has(idx):
 		placed[idx] = []
@@ -167,7 +176,7 @@ func bet(side: int) -> String:
 	_fly_chip(amt, _rack_pos(selected), _tray_top(side))
 	_refresh_trays(cf)
 	if randf() < 0.35:
-		HubFX.say(bookie, "%s on %s. Noted." % [HubUI.money(int(cf["bet"]), "chips"), names_of(cf)[side]], 2.2, 2.15)
+		_bookie_say("%s on %s. Noted." % [HubUI.money(int(cf["bet"]), "chips"), names_of(cf)[side]], 2.2)
 	return ""
 
 
@@ -178,7 +187,7 @@ func take_back(side: int) -> String:
 		return "No fight."
 	var idx := int(cf["index"])
 	if bool(cf.get("live", false)):
-		HubFX.say(bookie, "Bets are locked, friend.", 2.5, 2.15, HubUI.BAD)
+		_bookie_say("Bets are locked, friend.", 2.5, HubUI.BAD)
 		return "Bets are locked."
 	var mine := int(cf["bet"]) if int(cf["bet_side"]) == side else 0
 	if mine <= 0:
@@ -211,10 +220,10 @@ func click_tray(side: int, button: int) -> void:
 
 func ring_bell() -> void:
 	if arena.is_live():
-		HubFX.say(bookie, "Fight's already on!", 2.0, 2.15)
+		_bookie_say("Fight's already on!", 2.0)
 		return
 	if not (arena.pending as Dictionary).is_empty():
-		HubFX.say(bookie, "Ranked bout's sealed. Card waits for it.", 2.5, 2.15)
+		_bookie_say("Ranked bout's sealed. Card waits for it.", 2.5)
 		return
 	var bell_root: Node3D = bell.get_meta("root")
 	var tw := bell_root.create_tween()
@@ -236,15 +245,15 @@ func on_fight_locked(cf: Dictionary) -> void:
 	var side := int(cf["bet_side"])
 	if ticket and is_instance_valid(ticket):
 		ticket.queue_free()
-	var txt := "THE RING  -  OFFICIAL TICKET\nFIGHT #%d   %s vs %s\nBACKED: %s\nSTAKE: %d CHIPS\nODDS AT LOCK: %.2f\nSEED %s" % [
-		int(cf["index"]), names[0], names[1], names[side].to_upper(), int(cf["bet"]),
-		ArenaBetting.pool_odds(cf["pools"], side), String(cf["commit"]).substr(0, 12)]
-	ticket = ArenaProps.paper(self, Vector2(0.26, 0.17), Vector3(0.1, TOP + 0.01, 1.62), txt, 20)
-	ticket.rotation.y = 0.12
+	var txt := "THE RING  -  TICKET\nFIGHT #%d\n%s\n%d CHIPS @ %.2f\nseed %s" % [
+		int(cf["index"]), names[side].to_upper(), int(cf["bet"]),
+		ArenaBetting.pool_odds(cf["pools"], side), String(cf["commit"]).substr(0, 10)]
+	ticket = ArenaProps.paper(self, Vector2(0.4, 0.28), Vector3(0.45, TOP + 0.05, 1.75), txt, 40)
+	ticket.rotation.y = 0.1
 	ticket_info = {"index": int(cf["index"]), "side": side, "bet": int(cf["bet"]), "names": names, "paid": -1, "claimed": false}
 	var tw := ticket.create_tween()
-	tw.tween_property(ticket, "position", Vector3(0.05, TOP + 0.002, 2.33), 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	HubFX.say(bookie, "Bets are closed. Your ticket: %d on %s." % [int(cf["bet"]), names[side]], 3.5, 2.15)
+	tw.tween_property(ticket, "position", Vector3(0.0, TOP + 0.006, 2.32), 0.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_bookie_say("Bets are closed. Your ticket: %d on %s." % [int(cf["bet"]), names[side]], 3.5)
 
 
 ## A card fight was settled (summary from arena._settle_card).
@@ -276,7 +285,7 @@ func on_fight_settled(cf: Dictionary, summary: Dictionary) -> void:
 		elif payout > 0:
 			hub.toast("Winning ticket #%d: %s credited (collect the slip at the bookie)." % [idx, HubUI.money(payout, "chips")], 5.0)
 		else:
-			HubFX.say(bookie, "Better luck next fight.", 2.5, 2.15)
+			_bookie_say("Better luck next fight.", 2.5)
 			ticket_info["claimed"] = true
 			_discard_ticket(3.0)
 	get_tree().create_timer(0.9).timeout.connect(refresh)
@@ -292,7 +301,7 @@ func _claim_paid_ticket() -> void:
 	var st := HubChips.build_stack(self, payout, Vector3(-0.2, TOP, 1.5), CHIP_SCALE)
 	HubChips.slide(st, Vector3(-0.3, TOP, 2.3), 0.8)
 	HubFX.float_text(self, Vector3(-0.3, TOP + 0.25, 2.3), "+%d" % payout, HubUI.GOOD, 56, 0.35, 2.0)
-	HubFX.say(bookie, "Winner! %d Chips. Don't spend it all at once." % payout, 3.0, 2.15, HubUI.GOOD)
+	_bookie_say("Winner! %d Chips. Don't spend it all at once." % payout, 3.0, HubUI.GOOD)
 	var st_ref: WeakRef = weakref(st)
 	get_tree().create_timer(4.0).timeout.connect(func() -> void:
 		var s: Node3D = st_ref.get_ref()
@@ -382,7 +391,7 @@ func _refresh_trays(cf: Dictionary) -> void:
 			var ps: Node3D = _pool_stacks[side]
 			if ps and is_instance_valid(ps):
 				ps.queue_free()
-			_pool_stacks[side] = HubChips.build_stack(self, mini(shown_pool, 6000), Vector3(SIDE_X[side] + 0.16, TOP + 0.03, TRAY_Z - 0.1), 1.3)
+			_pool_stacks[side] = HubChips.build_stack(self, mini(shown_pool, 6000), Vector3(SIDE_X[side] + 0.2, TOP + 0.03, TRAY_Z - 0.12), 1.8)
 		var l: Label3D = _tray_labels[side]
 		var mine_txt := ("   YOU: %d" % amt) if amt > 0 else ""
 		l.text = "%s   x%.2f\nPOOL %d%s" % [names[side], ArenaBetting.pool_odds(pools, side), pool_amt, mine_txt]
@@ -466,7 +475,7 @@ func _build_shell() -> void:
 
 func _build_board() -> void:
 	var b := Node3D.new()
-	b.position = Vector3(0, 3.05, 2.45)
+	b.position = Vector3(0, 3.05, 0.62)
 	add_child(b)
 	RobotBuilder.add_box(b, Vector3(4.2, 1.28, 0.12), Vector3.ZERO, Color(0.02, 0.02, 0.035))
 	arena._neon(b, Vector3(4.24, 0.04, 0.04), Vector3(0, 0.66, 0.07), MAGENTA)
@@ -547,8 +556,9 @@ func _build_counter() -> void:
 		lab.modulate = col
 		lab.outline_size = 6
 		lab.outline_modulate = Color(0, 0, 0, 0.9)
-		lab.rotation.x = -PI / 2
-		lab.position = Vector3(x, TOP + 0.006, TRAY_Z + 0.36)
+		lab.rotation.x = -1.25
+		lab.font_size = 40
+		lab.position = Vector3(x, TOP + 0.012, TRAY_Z + 0.42)
 		add_child(lab)
 		_tray_labels.append(lab)
 		_minis.append(ArenaProps.mini_robot(self, {}, "player", Vector3(x - 0.1, TOP + 0.005, 1.74), 0.15, col))
@@ -571,8 +581,8 @@ func _build_counter() -> void:
 	_rack_label.pixel_size = 0.0011
 	_rack_label.modulate = Color(1, 0.9, 0.6)
 	_rack_label.outline_size = 6
-	_rack_label.rotation.x = -PI / 2
-	_rack_label.position = Vector3(0, 0.032, 0.2)
+	_rack_label.rotation.x = -1.25
+	_rack_label.position = Vector3(0, 0.02, 0.2)
 	_rack_root.add_child(_rack_label)
 	var sel := HubFX.marker(_rack_root, Vector3.ZERO, HubUI.ACCENT, 0.03)
 	sel.name = "Selector"

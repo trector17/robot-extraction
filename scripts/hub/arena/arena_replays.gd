@@ -29,7 +29,7 @@ func setup(p_arena: Node3D) -> void:
 
 
 func view() -> Transform3D:
-	return Hub.view(to_global(Vector3(0, 1.55, 1.55)), to_global(Vector3(0, 1.3, 0)))
+	return Hub.view(to_global(Vector3(0, 1.5, 1.25)), to_global(Vector3(0, 1.28, 0)))
 
 
 func focus() -> void:
@@ -102,7 +102,7 @@ func refresh() -> void:
 		var txt := "%s\n\n%s\nvs\n%s\n\n%s\n%s %s" % [
 			String(e["title"]).replace("  -  ", "\n"), names[0], names[1],
 			String(names[int(e["winner"])]).to_upper() + " WON", e["method"], ArenaSim.clock(float(e["duration"]))]
-		var l := HubFX.text(root, Vector3(0, -0.02, TAPE.z * 0.5 + 0.006), txt, Color(0.08, 0.08, 0.1), 15, 0.0009)
+		var l := HubFX.text(root, Vector3(0, -0.02, TAPE.z * 0.5 + 0.006), txt, Color(0.08, 0.08, 0.1), 19, 0.0009)
 		l.outline_size = 0
 		l.width = (TAPE.x - 0.04) / 0.0009
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

@@ -5,7 +5,6 @@ extends Node3D
 ## Chips only. Player protection: a session HUD (time + net Chips) while
 ## inside, a summary toast on leaving and a reality check every 30 minutes.
 
-const BlackjackPanel := preload("res://scripts/hub/casino/blackjack_panel.gd")
 const RoulettePanel := preload("res://scripts/hub/casino/roulette_panel.gd")
 const SlotsPanel := preload("res://scripts/hub/casino/slots_panel.gd")
 
@@ -295,38 +294,20 @@ func _chandelier(p: Vector3) -> void:
 
 
 func _build_blackjack(i: int, c: Vector3) -> void:
-	# Half-round table: dealer on the west, players around the east arc.
-	var body := StaticBody3D.new()
-	body.position = c
-	add_child(body)
-	var cs := CollisionShape3D.new()
-	var cyl := CylinderShape3D.new()
-	cyl.radius = 1.7
-	cyl.height = 0.9
-	cs.shape = cyl
-	cs.position = Vector3(0, 0.45, 0)
-	body.add_child(cs)
-	RobotBuilder.add_cylinder(body, 1.75, 0.08, Vector3(0, 0.86, 0), Vector3.ZERO, GOLD)
-	RobotBuilder.add_cylinder(body, 1.62, 0.06, Vector3(0, 0.9, 0), Vector3.ZERO, FELT)
-	RobotBuilder.add_cylinder(body, 1.2, 0.82, Vector3(0, 0.41, 0), Vector3.ZERO, Color(0.28, 0.14, 0.06))
-	RobotBuilder.add_box(body, Vector3(0.6, 0.12, 0.4), Vector3(-1.2, 0.98, 0), Color(0.1, 0.1, 0.12))  # shoe
-	for k in 5:
-		var a := -PI / 2.6 + k * (PI / 2.6) / 2.0
-		var sp := Vector3(cos(a) * 1.05, 0.935, sin(a) * 1.05)
-		RobotBuilder.add_box(body, Vector3(0.22, 0.01, 0.3), sp, Color(0.9, 0.85, 0.6)).rotation.y = -a
-		# Stools along the arc.
-		var st := Vector3(cos(a) * 2.25, 0, sin(a) * 2.25)
-		RobotBuilder.add_cylinder(self, 0.05, 0.7, c + st + Vector3(0, 0.35, 0), Vector3.ZERO, GOLD)
-		RobotBuilder.add_cylinder(self, 0.24, 0.08, c + st + Vector3(0, 0.72, 0), Vector3.ZERO, Color(0.6, 0.05, 0.1))
-	_npc(c + Vector3(-2.0, 0, 0), -PI / 2, 4400 + i * 10, "dealer", _staff_look())
-	_npc(c + Vector3(cos(-0.9) * 2.3, 0, sin(-0.9) * 2.3), PI / 2 + 0.9, 4401 + i * 10, "gambler")
-	_npc(c + Vector3(cos(0.9) * 2.3, 0, sin(0.9) * 2.3), PI / 2 - 0.9, 4402 + i * 10, "gambler")
+	# In-world half-moon table (CasinoBlackjackTable): dealer on the west,
+	# players around the east arc. The table's circle centre sits on c.
+	var table := CasinoBlackjackTable.new()
+	table.name = "BlackjackTable%d" % (i + 1)
+	table.rotation.y = PI / 2
+	table.position = c + Vector3(0.6, 0, 0)
+	add_child(table)
+	table.setup(hub, self, bj_tables[i], i + 1)
 	var sign := hub.add_sign("BLACKJACK %d" % (i + 1), Vector3(c.x, 3.9, c.z), Color(1.0, 0.85, 0.3), 80, self, true)
 	_pulse_signs.append(sign)
 	hub.add_sign("pays 3 to 2", Vector3(c.x, 3.35, c.z), Color(1.0, 0.95, 0.8), 36, self, true)
 	_chandelier(c + Vector3(0, 5.3, 0))
 	Hub.light(self, c + Vector3(0, 4.4, 0), Color(1.0, 0.85, 0.55), 2.2, 10)
-	_add_it("blackjack_%d" % (i + 1), "Play blackjack (table %d)" % (i + 1), open_blackjack.bind(i), c + Vector3(2.3, 0, 0), 2.2)
+	_add_it("blackjack_%d" % (i + 1), "Sit at blackjack table %d" % (i + 1), open_blackjack.bind(i), c + Vector3(2.4, 0, 0), 1.6)
 
 
 func _build_slots() -> void:
@@ -466,9 +447,9 @@ func _refresh_cashier(msg: String) -> void:
 
 
 func open_blackjack(i: int) -> void:
-	var w := HubUI.window("BLACKJACK  -  TABLE %d" % (i + 1), Vector2(1040, 720), Color(1.0, 0.85, 0.3))
-	(w["body"] as VBoxContainer).add_child(BlackjackPanel.new(bj_tables[i], self, i + 1))
-	hub.open_panel(w["root"])
+	var table := get_node_or_null("BlackjackTable%d" % (i + 1)) as CasinoBlackjackTable
+	if table:
+		table.sit()
 
 
 func open_roulette() -> void:

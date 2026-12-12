@@ -172,11 +172,14 @@ static func _weighted_pick(pool: Array, rng: RandomNumberGenerator) -> Variant:
 
 
 # --------------------------------------------------------------- rolling
-static func roll(table_id: String, rng: RandomNumberGenerator, map_id: String = "", zone: String = "") -> Array:
+## cap_override >= 0 replaces the zone's tier cap (crates opened at base
+## use the top tier, since their floor already gates what they hold).
+static func roll(table_id: String, rng: RandomNumberGenerator, map_id: String = "", zone: String = "", cap_override: int = -1) -> Array:
 	var m := map_id if map_id != "" else current_map
 	var z := zone if zone != "" else current_zone
 	var out: Array = []
-	_roll_into(out, table_id, rng, zone_cap(m, z), 0, true)
+	var cap := cap_override if cap_override >= 0 else zone_cap(m, z)
+	_roll_into(out, table_id, rng, cap, 0, true)
 	return _merge(out)
 
 

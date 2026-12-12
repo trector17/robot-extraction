@@ -1,0 +1,243 @@
+class_name LootInteract
+extends Node
+## The player's hands for world loot: searching containers, lifting and
+## dropping locked crates, and handing drops to the cargo hold. Lives as a
+## child node of the PlayerRobot, which calls handle() from its interact
+## step. Static helpers are used by the yard (run end) and wreck pockets.
+
+const SEARCH_RANGE := 3.0
+const CRATE_RANGE := 3.0
+const CARRY_HEIGHT := 1.1
+
+var player: PlayerRobot
+var progress: float = 0.0
+var _target: Node3D = null
+var _noise_sent: bool = false
+
+
+func _ready() -> void:
+	player = get_parent() as PlayerRobot
+	LockedCrate.ensure_input()
+
+
+# ------------------------------------------------------------ per frame
+## Called from PlayerRobot._handle_interact. Returns true when world loot
+## was the closest thing to interact with (the robot then skips pickups
+## and wreck stripping this frame).
+func handle(delta: float, pickup: Node3D, wreck: Node3D) -> bool:
+	if player == null or not player.can_act():
+		_reset()
+		return false
+	var crate := player.carried_crate
+	if crate != null and Input.is_action_just_pressed(LockedCrate.DROP_ACTION):
+		drop_crate()
+		return true
+
+	var target := _nearest_target()
+	if target == null:
+		_reset()
+		if player.carried_crate != null:
+			player.prompt_text = "Carrying %s  [G] Drop" % player.carried_crate.display_name
+		return false
+	var td := _flat_dist(target)
+	if pickup != null and _flat_dist(pickup) <= td:
+		_reset()
+		return false
+	if wreck != null and _flat_dist(wreck) <= td:
+		_reset()
+		return false
+	if target != _target:
+		_reset()
+		_target = target
+
+	if target is LockedCrate:
+		_handle_crate(delta, target as LockedCrate)
+	else:
+		_handle_container(delta, target as LootContainer)
+	return true
+
+
+func _handle_container(delta: float, c: LootContainer) -> void:
+	var need := c.current_search_time()
+	if need <= 0.0:
+		player.prompt_text = "[E] Take from %s (%d left)" % [c.display_name, c.contents.size()]
+		if Input.is_action_just_pressed("interact"):
+			take_from(c)
+		return
+	if Input.is_action_pressed("interact"):
+		if not _noise_sent:
+			_noise_sent = true
+			player.get_tree().call_group("yard", "on_loot_noise", c.global_position, c.noise)
+		progress += delta
+		player.prompt_text = "Searching %s... %d%%" % [c.display_name, int(minf(progress / need, 1.0) * 100.0)]
+		if progress >= need:
+			_reset()
+			take_from(c)
+	else:
+		progress = 0.0
+		_noise_sent = false
+		player.prompt_text = "Hold [E] to search %s" % c.display_name
+
+
+func _handle_crate(delta: float, crate: LockedCrate) -> void:
+	if player.carried_crate != null:
+		player.prompt_text = "Already hauling a crate. [G] Drop it first"
+		return
+	if Input.is_action_pressed("interact"):
+		progress += delta
+		player.prompt_text = "Lifting %s... %d%%" % [crate.display_name, int(minf(progress / LockedCrate.PICKUP_TIME, 1.0) * 100.0)]
+		if progress >= LockedCrate.PICKUP_TIME:
+			_reset()
+			pick_up_crate(crate)
+	else:
+		progress = 0.0
+		player.prompt_text = "Hold [E] to lift %s (tier %d, slows you)" % [crate.display_name, crate.tier]
+
+
+func _reset() -> void:
+	progress = 0.0
+	_target = null
+	_noise_sent = false
+
+
+func _flat_dist(n: Node3D) -> float:
+	var a := n.global_position
+	var b := player.global_position
+	return Vector2(a.x - b.x, a.z - b.z).length()
+
+
+func _nearest_target() -> Node3D:
+	var best: Node3D = null
+	var best_d := INF
+	for n in player.get_tree().get_nodes_in_group(LootContainer.GROUP):
+		var c := n as LootContainer
+		if c == null or not c.has_loot():
+			continue
+		var d := _flat_dist(c)
+		if d < SEARCH_RANGE + maxf(c.size.x, c.size.z) * 0.5 and d < best_d:
+			best_d = d
+			best = c
+	for n in player.get_tree().get_nodes_in_group(LockedCrate.GROUP):
+		var k := n as LockedCrate
+		if k == null or k.carried:
+			continue
+		var d := _flat_dist(k)
+		if d < CRATE_RANGE and d < best_d:
+			best_d = d
+			best = k
+	return best
+
+
+# ------------------------------------------------------------ actions
+## Searches (or empties) a container right now and gives its drops to the
+## player. Leftovers stay in the container.
+func take_from(c: LootContainer) -> void:
+	var drops := c.complete_search()
+	if drops.is_empty():
+		player._log("%s: nothing useful inside." % c.display_name)
+	var left := give_drops(player, drops, c)
+	c.keep_leftovers(left)
+
+
+func pick_up_crate(crate: LockedCrate) -> bool:
+	if player.carried_crate != null or crate.carried:
+		return false
+	if not crate.attach_to(player, player.chest_height + CARRY_HEIGHT):
+		return false
+	player.carried_crate = crate
+	player._log("Hauling %s [tier %d]. Slower, right arm busy. [G] to drop." % [crate.display_name, crate.tier])
+	return true
+
+
+func drop_crate() -> void:
+	var crate := player.carried_crate
+	if crate == null:
+		return
+	player.carried_crate = null
+	var fwd := -player.global_transform.basis.z
+	fwd.y = 0.0
+	var pos := player.global_position + (fwd.normalized() if fwd.length() > 0.01 else Vector3.FORWARD) * 1.6
+	crate.drop_at(player.get_parent(), pos)
+	player._log("Dropped %s." % crate.display_name)
+
+
+# ------------------------------------------------------------ static helpers
+## Gives drops to the player: parts to cargo (overflow becomes ground
+## pickups beside `origin`), scrap to cargo, items to the run haul, crates
+## become LockedCrates beside `origin`. Returns drops that could not be
+## placed anywhere (no yard to spawn pickups into).
+static func give_drops(p: PlayerRobot, drops: Array, origin: Node3D) -> Array:
+	var left: Array = []
+	var pos := origin.global_position if origin else p.global_position
+	var tree := p.get_tree()
+	var has_yard := not tree.get_nodes_in_group("yard").is_empty()
+	var spill := 0
+	for d in drops:
+		match String(d.get("kind", "")):
+			"part":
+				var inst: Dictionary = d["instance"]
+				var id := String(inst.get("id", ""))
+				if not p.cargo_full():
+					p.add_cargo(id, inst)
+				elif has_yard:
+					spill += 1
+					var ang := spill * 2.1
+					var off := Vector3(cos(ang), 0, sin(ang)) * (1.2 + 0.3 * spill)
+					tree.call_group("yard", "spawn_part_pickup", id, pos + off, inst)
+					p._log("Cargo full: %s [%s] left on the ground." % [PartDB.part_name(id), Loot.tier_name(Loot.part_tier(id))])
+				else:
+					left.append(d)
+			"scrap":
+				var amt := int(d.get("amount", 0))
+				p.cargo_scrap += amt
+				p._log("+ %d Scrap" % amt)
+			"item":
+				var iid := String(d["id"])
+				var n := int(d.get("amount", 1))
+				LootVault.run_add_item(iid, n)
+				p._log("+ %s [%s]" % [Loot.describe_drop(d), Loot.tier_name(int(Loot.item_info(iid).get("tier", 1)))])
+			"crate":
+				var parent := origin.get_parent() if origin and origin.get_parent() else p.get_parent()
+				if parent == null:
+					left.append(d)
+					continue
+				var crate := LockedCrate.create(int(d["tier"]))
+				parent.add_child(crate)
+				spill += 1
+				var a := spill * 2.1 + 0.7
+				crate.global_position = Vector3(pos.x + cos(a) * 1.6, 0.0, pos.z + sin(a) * 1.6)
+				p._log("Found a %s [%s]! Haul it out to keep it." % [crate.display_name, Loot.tier_name(crate.tier + 1)])
+	return left
+
+
+## A plain instance for a part with no rolled stats (stripped, starter).
+static func plain_instance(part_id: String) -> Dictionary:
+	return {"uid": Loot.new_uid(), "id": part_id, "condition": 1.0, "stars": 0, "refine": 0, "affixes": []}
+
+
+## Speed factor for a robot (1.0 unless it hauls a crate).
+static func carry_speed_mult(bot: PlayerRobot) -> float:
+	return LockedCrate.CARRY_SPEED_MULT if bot.carried_crate != null else 1.0
+
+
+## Called by the yard right before GameState.finish_run: an extracted
+## crate joins the run haul, a crate on a dead bot falls where it died.
+static func on_run_end(p: PlayerRobot, extracted: bool) -> void:
+	if p == null:
+		return
+	# Full instances of the haul, for the garage/builder to pick up.
+	GameState.set_meta("last_run_instances", p.cargo_instances.duplicate(true) if extracted else [])
+	if p.carried_crate == null:
+		return
+	var crate := p.carried_crate
+	p.carried_crate = null
+	if extracted:
+		LootVault.run_add_crate(crate.tier)
+		p._log("%s secured for the Vault." % crate.display_name)
+		crate.queue_free()
+	else:
+		var parent := p.get_parent()
+		if parent:
+			crate.drop_at(parent, p.global_position)
+		else:
+			crate.queue_free()

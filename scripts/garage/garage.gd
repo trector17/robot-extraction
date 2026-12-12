@@ -133,6 +133,12 @@ func _build_ui() -> void:
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	lv.add_child(spacer)
 
+	var bay := Button.new()  # Salvage Bay overlay (scripts/loot/salvage_bay.gd)
+	bay.text = "SALVAGE BAY"
+	bay.custom_minimum_size = Vector2(0, 36)
+	bay.pressed.connect(_open_salvage_bay)
+	lv.add_child(bay)
+
 	deploy_button = Button.new()
 	deploy_button.text = "LINK IN: Deploy to Outer Yard"
 	deploy_button.custom_minimum_size = Vector2(0, 48)
@@ -295,6 +301,17 @@ func _on_deploy() -> void:
 		message_label.text = "Build can't deploy yet. Fix the red items above."
 		return
 	GameState.deploy(false)
+
+
+func _open_salvage_bay() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 10
+	add_child(layer)
+	var bay := SalvageBay.new()
+	bay.closed.connect(func() -> void:
+		layer.queue_free()
+		_refresh_all())
+	layer.add_child(bay)
 
 
 func _on_reset() -> void:

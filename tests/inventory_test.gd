@@ -341,6 +341,33 @@ func _test_run() -> void:
 	check(player.cargo_attachments.size() == 1 and bool(player.cargo_attachments[0]["found"]), "taken-off mod is loose cargo now (lost on a sever)")
 	CargoOps.mount_from_bag(player, String(player.cargo_attachments[0]["uid"]), eq["weapon_l"], "muzzle", true)
 
+	# Cargo Lattice perk: unmounting checks the same (perk-boosted) capacity
+	# as the live bag, so a bag filled into the perk's extra rows still works.
+	var perks0: Dictionary = Progression.perks.duplicate()
+	Progression.perks = {"cargo_lattice": 2}
+	player.refresh_build_stats()
+	check(Perks.cargo_bonus() > 0 and player.cargo_capacity == int(player.stats["cargo"]) + Perks.cargo_bonus(), "Cargo Lattice grows the live bag (%d cargo)" % player.cargo_capacity)
+	var keep_parts := player.cargo_parts.duplicate()
+	var keep_insts := player.cargo_instances.duplicate(true)
+	var keep_layout := player.cargo_layout.duplicate(true)
+	player.cargo_parts.clear()
+	player.cargo_instances.clear()
+	player.cargo_layout.clear()
+	var fill := 0
+	while player.add_cargo("scrap_rifle") and fill < 60:
+		fill += 1
+	var last_key := String(player.cargo_entries()[player.cargo_entries().size() - 1]["key"])
+	CargoOps.drop(player, last_key)  # one 2x1 hole for the 1-cell baffle
+	await _frames(1)
+	check(CargoOps.unmount_to_bag(player, eq["weapon_l"], "muzzle", true) == "", "unmounting into a bag filled into the perk's extra room is allowed")
+	if not player.cargo_attachments.is_empty():
+		CargoOps.mount_from_bag(player, String(player.cargo_attachments[0]["uid"]), eq["weapon_l"], "muzzle", true)
+	player.cargo_parts = keep_parts
+	player.cargo_instances = keep_insts
+	player.cargo_layout = keep_layout
+	Progression.perks = perks0
+	player.refresh_build_stats()
+
 	# Cargo Rack mid-run grows the bag; removing it needs the room
 	var rack := Attachments.make("cargo_rack")
 	player.cargo_attachments.append(rack)

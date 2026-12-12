@@ -243,7 +243,7 @@ func _check_spare(part_id: String) -> String:
 ## Sells n of a valuable (components and tools can't be sold).
 func sell_item(id: String, n: int = 1) -> Dictionary:
 	var info := Loot.item_info(id)
-	if info.is_empty() or String(info.get("type", "")) != "valuable":
+	if info.is_empty() or not String(info.get("type", "")) in ["valuable", "collectible"]:
 		return _result(false, "%s can't be sold." % Loot.item_name(id))
 	var have := item_count(id)
 	if have <= 0 or n <= 0:
@@ -254,7 +254,7 @@ func sell_item(id: String, n: int = 1) -> Dictionary:
 	if int(items[id]) <= 0:
 		items.erase(id)
 	change("credits", value, "sell_item")
-	_bump_stat("valuables_sold", n)
+	_bump_stat("collectibles_sold" if String(info.get("type", "")) == "collectible" else "valuables_sold", n)
 	return _result(true, "Sold %dx %s for %d Credits." % [n, Loot.item_name(id), value], {"credits": value})
 
 
@@ -280,6 +280,40 @@ func sell_all_valuables() -> Dictionary:
 	change("credits", total, "sell_item")
 	_bump_stat("valuables_sold", count)
 	return _result(true, "Sold %d valuables for %d Credits." % [count, total], {"credits": total})
+
+
+# ------------------------------------------------------------ collections
+## Collection sets (data/loot/treasure.json collection_sets): owning one of
+## every piece lets you sell the full set at once for a bonus.
+func set_progress(set_id: String) -> Dictionary:
+	var st: Dictionary = Loot.section("collection_sets").get(set_id, {})
+	var pieces: Array = st.get("items", [])
+	var have := 0
+	var value := 0
+	for id in pieces:
+		if item_count(String(id)) > 0:
+			have += 1
+		value += Loot.item_sell_value(String(id))
+	return {"have": have, "total": pieces.size(), "value": value, "bonus": int(st.get("bonus", 0)), "complete": pieces.size() > 0 and have == pieces.size()}
+
+
+func sell_set(set_id: String) -> Dictionary:
+	var st: Dictionary = Loot.section("collection_sets").get(set_id, {})
+	if st.is_empty():
+		return _result(false, "Unknown collection.")
+	var prog := set_progress(set_id)
+	if not bool(prog["complete"]):
+		return _result(false, "%s: %d of %d pieces. Find the rest first." % [String(st.get("name", set_id)), int(prog["have"]), int(prog["total"])])
+	for id in st.get("items", []):
+		items[id] = item_count(String(id)) - 1
+		if int(items[id]) <= 0:
+			items.erase(id)
+	var total := int(prog["value"]) + int(prog["bonus"])
+	change("credits", total, "sell_set")
+	var hs := get_node_or_null("/root/HubState")
+	if hs:
+		hs.call("bump_stat", "sets_completed")
+	return _result(true, "Sold the full %s for %d Credits (%d collector's bonus)." % [String(st.get("name", set_id)), total, int(prog["bonus"])], {"credits": total})
 
 
 ## The weakest tool type that could open this tier, owned or not (used for

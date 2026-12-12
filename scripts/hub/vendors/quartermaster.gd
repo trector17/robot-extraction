@@ -21,6 +21,8 @@ static func display_name(e: Dictionary) -> String:
 	match String(e.get("kind", "item")):
 		"crate":
 			return String(Loot.crate_info(int(e.get("tier", 1))).get("name", "Locked Crate"))
+		"attachment":
+			return Attachments.att_name(String(e["id"]))
 	return Loot.item_name(String(e["id"]))
 
 
@@ -67,6 +69,9 @@ static func buy(id: String, date: String = "") -> Dictionary:
 			lv.call("add_tool", id)
 		"crate":
 			lv.call("add_crate", int(e.get("tier", 1)))
+		"attachment":
+			GameState.add_attachment(String(id))
+			GameState.save_game()
 		_:
 			lv.call("add_item", id, 1)
 	var bought: Dictionary = _state(date, true)["bought"]

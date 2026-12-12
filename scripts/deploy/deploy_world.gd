@@ -35,6 +35,7 @@ var hud: Hud
 var minimap: Minimap
 var weather: Weather
 var director: EnemyDirector
+var events: RaidEvents  # events: live raid events + terminals (scripts/events/)
 var world_info: Dictionary = {}
 var extract_points: Array[ExtractPoint] = []
 var rng := RandomNumberGenerator.new()
@@ -57,6 +58,7 @@ var _gate_warn_cooldown: float = 0.0
 var _gate_hold_armed: bool = false   # Interact was freshly pressed at the gate
 var crate_pings: int = 0          # Red Yard crate pings this run
 var spare_tags_used: int = 0      # spare Recall Tags spent on the last death
+var treasure: Dictionary = {}     # {rooms, dig_sites} from TreasureSpawner
 
 
 func _ready() -> void:
@@ -65,8 +67,8 @@ func _ready() -> void:
 	var requested: Variant = GameState.call("current_deploy_map") if GameState.has_method("current_deploy_map") else GameState.get("deploy_map")
 	map_id = String(requested) if requested is String and String(requested) != "" and not MapDB.get_map(String(requested)).is_empty() else MapDB.default_map()
 	junk_run = GameState.deploying_junk
-	hold_seconds = MapDB.extract_hold_seconds()
-	_gate_scan_seconds = float(MapDB.zone(map_id, "red").get("gate_scan_seconds", 30))
+	hold_seconds = MapDB.extract_hold_seconds() * Perks.mult("extract_time")  # progression: Extract Protocol
+	_gate_scan_seconds = float(MapDB.zone(map_id, "red").get("gate_scan_seconds", 30)) * Perks.mult("gate_scan")  # progression: Ghost Protocol
 	one_way_red = bool(MapDB.zone(map_id, "red").get("one_way", true))
 	var cfg := MapDB.get_map(map_id)
 
@@ -108,6 +110,11 @@ func _ready() -> void:
 	director.rival_arrived.connect(func(r: RivalRobot) -> void: _tag_robot(r))
 	for r in director.robots():
 		_tag_robot(r)
+	# events: live raid events and hackable terminals (scripts/events/raid_events.gd)
+	events = RaidEvents.new()
+	events.name = "RaidEvents"
+	add_child(events)
+	events.setup(self, map_id, rng.randi())
 
 	hud = Hud.new()
 	add_child(hud)
@@ -128,6 +135,7 @@ func _ready() -> void:
 		log_msg("Red Yard to the north: rival pilots, elite bots, better loot. Press M for the map.")
 	if junk_run:
 		log_msg("Junkyard bot deployed. Nothing to lose but the haul.")
+	RunTracker.attach(self)  # progression: XP and challenge tracking
 
 
 # ------------------------------------------------------------------ frame
@@ -297,6 +305,8 @@ func _objective_text() -> String:
 		lines.append("POSITION REVEALED: %ds" % ceili(revealed_timer))
 	if director:
 		lines.append("Alert %d%% · Rogue bots %d · Rivals %d" % [int(director.alert_percent()), director.alive_enemies(), director.alive_rivals()])
+	if events:  # events: active raid events
+		lines.append_array(events.objective_lines())
 	var best: ExtractPoint = null
 	var best_d := INF
 	for p in extract_points:
@@ -326,6 +336,7 @@ func end_run(extracted: bool) -> void:
 	if run_over:
 		return
 	run_over = true
+	RunTracker.run_ended(self, extracted)  # progression: bank pilot XP before the haul is cleared
 	player.controls_enabled = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	var parts := player.cargo_parts.duplicate()
@@ -348,6 +359,8 @@ func end_run(extracted: bool) -> void:
 		_record_extract_stats(zone)
 	LootInteract.on_run_end(player, extracted)  # carried crate: banked to the Vault or dropped
 	GameState.finish_run(extracted, LootInteract.haul_for_finish(player), scrap, junk_run, lost, zname)
+	if events:  # events: bounty payout + "Events" line on the LAST RUN report
+		events.on_run_end(extracted)
 	get_tree().create_timer(END_DELAY).timeout.connect(func() -> void:
 		GameState.request_scene("garage"))
 
@@ -383,6 +396,22 @@ func spawn_part_pickup(id: String, pos: Vector3, instance: Dictionary = {}) -> v
 func add_alert(amount: float, reason: String = "") -> void:
 	if director:
 		director.add_alert(amount, reason)
+
+
+## LootInteract.give_drops calls this for each item taken. A treasure map
+## for this map marks its dig site straight away.
+func on_item_found(item_id: String) -> void:
+	var it := Loot.item_info(item_id)
+	if String(it.get("type", "")) != "treasure_map" or String(it.get("map", "")) != map_id:
+		return
+	var mapped := get_tree().get_nodes_in_group(DigSite.GROUP).filter(func(n: Node) -> bool: return (n as DigSite).is_mapped() and not (n as DigSite).is_dug).size()
+	if mapped >= int(Digging.config().get("max_mapped_sites", 3)):
+		log_msg("%s: too many open dig sites already. Dig one up, or bring the map next run." % Loot.item_name(item_id))
+		return
+	var s := TreasureSpawner.spawn_mapped_site(self, world_info, map_id, item_id, rng)
+	if s:
+		(treasure.get_or_add("dig_sites", []) as Array).append(s)
+		log_msg("%s: a dig site is marked on your map (M). You'll need a digging arm." % Loot.item_name(item_id))
 
 
 ## Called by the Loot module (LootInteract) through call_group("yard", ...)
@@ -428,6 +457,7 @@ func _on_extract_called(point: ExtractPoint, caller: Robot) -> void:
 func _spawn_player(spawn: Vector3) -> void:
 	player = PlayerRobotScript.new()
 	player.name = "Player"
+	player.health_mult = Perks.mult("part_health")  # progression: Field Patch
 	player.setup(GameState.active_loadout(), "player", junk_run)
 	player.position = spawn + Vector3(0, 0.3, 0)
 	player.rotation.y = 0.0
@@ -493,6 +523,8 @@ func _spawn_loot() -> void:
 			if crate:
 				add_child(crate)
 				crate.global_position = c["pos"]
+	# Locked rooms and buried treasure (loot thread, scripts/loot/treasure_spawner.gd).
+	treasure = TreasureSpawner.spawn(self, world_info, map_id, rng)
 
 
 func _pick_crate_tier(weights: Dictionary) -> int:

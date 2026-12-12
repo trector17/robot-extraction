@@ -110,6 +110,8 @@ func investigate(pos: Vector3, seconds: float) -> void:
 func has_line_of_sight() -> bool:
 	if target == null or not is_instance_valid(target):
 		return false
+	if GadgetSmoke.blocks(chest_point(), target.chest_point()):  # gadgets: smoke blocks sight
+		return false
 	var q := PhysicsRayQueryParameters3D.create(chest_point(), target.chest_point(), 1, exclude_rids)
 	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 
@@ -162,6 +164,8 @@ func _select_target() -> void:
 
 
 func _can_see(r: Robot) -> bool:
+	if GadgetSmoke.blocks(chest_point(), r.chest_point()):  # gadgets: smoke blocks sight
+		return false
 	var q := PhysicsRayQueryParameters3D.create(chest_point(), r.chest_point(), 1, exclude_rids)
 	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 

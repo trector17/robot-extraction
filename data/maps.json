@@ -534,7 +534,109 @@
         "lightning_radius_hit": 5,
         "start_pattern": "clear"
       },
-      "unlock_extracts": 0
+      "unlock_extracts": 0,
+      "terrain": {
+        "road_wind": 15,
+        "outline": {
+          "style": "cliff",
+          "max_inset": 64,
+          "min_inset": 3,
+          "frequency": 0.0075
+        },
+        "water": [
+          {
+            "name": "Rust River",
+            "style": "river",
+            "width": 14,
+            "smooth": true,
+            "bridges_min": 3,
+            "bridge_width": 11,
+            "points": [
+              [
+                -262,
+                30
+              ],
+              [
+                -175,
+                26
+              ],
+              [
+                -112,
+                36
+              ],
+              [
+                -62,
+                68
+              ],
+              [
+                -10,
+                86
+              ],
+              [
+                44,
+                74
+              ],
+              [
+                84,
+                40
+              ],
+              [
+                140,
+                34
+              ],
+              [
+                200,
+                28
+              ],
+              [
+                262,
+                22
+              ]
+            ],
+            "bridge_names": [
+              "Ferry Bridge",
+              "Millrace Bridge",
+              "Rust Bridge",
+              "Ironway Bridge",
+              "Weir Bridge",
+              "Gallows Bridge"
+            ],
+            "max_gap": 130
+          }
+        ],
+        "hills": {
+          "count": 7,
+          "radius": [
+            16,
+            28
+          ],
+          "height": [
+            3.5,
+            6.5
+          ],
+          "style": "earth",
+          "names": [
+            "Lookout Hill",
+            "Bonepile Knoll",
+            "Antenna Rise",
+            "Rusty Mound",
+            "Signal Hill",
+            "Dead Man's Knoll",
+            "Tin Hill"
+          ]
+        },
+        "set_pieces": [
+          {
+            "kind": "fallen_titan",
+            "at": [
+              40,
+              140
+            ],
+            "rot": -25,
+            "name": "Fallen Titan"
+          }
+        ]
+      }
     },
     "smelter_row": {
       "name": "Smelter Row",
@@ -1125,6 +1227,120 @@
             "scanner_mult": 0.5
           }
         }
+      },
+      "terrain": {
+        "road_wind": 10,
+        "outline": {
+          "style": "slag",
+          "max_inset": 46,
+          "min_inset": 4,
+          "frequency": 0.0095
+        },
+        "water": [
+          {
+            "name": "Slag Canal",
+            "style": "slag",
+            "width": 10,
+            "smooth": false,
+            "bridges_min": 4,
+            "bridge_width": 10,
+            "points": [
+              [
+                12,
+                108
+              ],
+              [
+                12,
+                40
+              ],
+              [
+                12,
+                -28
+              ],
+              [
+                -90,
+                -28
+              ],
+              [
+                -242,
+                -28
+              ]
+            ],
+            "bridge_names": [
+              "Pour Bridge",
+              "Tap Bridge",
+              "Ingot Span",
+              "Ash Span",
+              "Furnace Span",
+              "West Span"
+            ],
+            "max_gap": 90
+          },
+          {
+            "name": "East Canal",
+            "style": "slag",
+            "width": 10,
+            "smooth": false,
+            "bridges_min": 2,
+            "bridge_width": 10,
+            "points": [
+              [
+                12,
+                -28
+              ],
+              [
+                120,
+                -28
+              ],
+              [
+                242,
+                -28
+              ]
+            ],
+            "bridge_names": [
+              "Cinder Span",
+              "Dock Span",
+              "Flue Span",
+              "Stack Span"
+            ]
+          }
+        ],
+        "hills": {
+          "count": 6,
+          "radius": [
+            12,
+            22
+          ],
+          "height": [
+            4.0,
+            7.5
+          ],
+          "style": "slag",
+          "names": [
+            "Cinder Heap",
+            "Black Knoll",
+            "Clinker Hill",
+            "Ash Mound",
+            "Dross Heap",
+            "Soot Hill"
+          ]
+        },
+        "set_pieces": [
+          {
+            "kind": "slag_falls",
+            "water": 0,
+            "name": "Slag Falls"
+          },
+          {
+            "kind": "cooling_towers",
+            "at": [
+              160,
+              -2
+            ],
+            "rot": 15,
+            "name": "Cooling Towers"
+          }
+        ]
       }
     }
   },

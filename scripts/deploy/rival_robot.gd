@@ -389,13 +389,15 @@ func _pick_goal() -> void:
 	var best_pos := Vector3.ZERO
 	var best_score := INF
 	var full := cargo_full()
+	var wi := _world_info()
 	if not full:
 		for n in get_tree().get_nodes_in_group("wrecks"):
 			var w := n as Robot
 			if w == null or w == self or not is_instance_valid(w) or w.salvage.is_empty():
 				continue
 			var d := global_position.distance_to(w.global_position)
-			if d > 160.0 or not _allowed(w.global_position):
+			if d > 160.0 or not _allowed(w.global_position) or _was_visited(w.global_position) \
+					or TerrainFeatures.crosses_water(wi, global_position, w.global_position):
 				continue
 			var s := d - (70.0 if personality == "scavenger" else 30.0) - 4.0 * w.salvage.size()
 			if s < best_score:
@@ -410,7 +412,8 @@ func _pick_goal() -> void:
 			if not (c.has_method("complete_search") or c.has_method("search_by") or c.has_method("rival_search")):
 				continue
 			var d := global_position.distance_to(c.global_position)
-			if d > 140.0 or not _allowed(c.global_position) or _was_visited(c.global_position):
+			if d > 140.0 or not _allowed(c.global_position) or _was_visited(c.global_position) \
+					or TerrainFeatures.crosses_water(wi, global_position, c.global_position):
 				continue
 			var s := d - (35.0 if personality == "looter" else 12.0)
 			if s < best_score:
@@ -418,13 +421,13 @@ func _pick_goal() -> void:
 				best_kind = "container"
 				best_node = c
 				best_pos = c.global_position
-	var wi := _world_info()
 	for key in ["crate_spots", "landmarks", "patrol_points"]:
 		for spot in wi.get(key, []):
 			if not (spot is Dictionary) or not spot.has("pos"):
 				continue
 			var pos: Vector3 = spot["pos"]
-			if _was_visited(pos) or not _allowed(pos):
+			if _was_visited(pos) or not _allowed(pos) or not TerrainFeatures.is_walkable(wi, pos, 0.5) \
+					or TerrainFeatures.crosses_water(wi, global_position, pos):
 				continue
 			var d := global_position.distance_to(pos)
 			if d < 4.0:
@@ -441,7 +444,7 @@ func _pick_goal() -> void:
 		if _visited.size() > 0:
 			_visited.clear()
 		var pos := global_position + Vector3(randf_range(-30, 30), 0, randf_range(-30, 30))
-		if not _allowed(pos):
+		if not _allowed(pos) or not TerrainFeatures.is_walkable(wi, pos) or TerrainFeatures.crosses_water(wi, global_position, pos):
 			pos = home
 		_set_goal("spot", pos, null)
 		return
@@ -658,7 +661,7 @@ func _on_stuck() -> void:
 	var side := fwd.normalized().cross(Vector3.UP) * (1.0 if randf() < 0.5 else -1.0)
 	_detour_pos = global_position + side * 7.0 - fwd.normalized() * 2.0
 	_detour_timer = 1.6
-	if goal_kind == "spot" or goal_kind == "container":
+	if goal_kind == "spot" or goal_kind == "container" or goal_kind == "wreck":
 		if goal_time > 20.0:
 			_visited.append(goal_pos)
 			_clear_goal()

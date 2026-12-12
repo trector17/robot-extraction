@@ -22,6 +22,9 @@ static func build(v: Node3D, kind: String, size: Vector3, color: Color, seed: in
 	var out := {"blinkers": [], "lid": null, "lid_open": Vector3(-1.9, 0, 0)}
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
+	# body material family: wood crates, canvas bags, cardboard, rusty scrap
+	RobotBuilder.fam_hint = {"bag": "cloth", "duffel": "cloth", "box": "card", "crate": "wood",
+		"scrap_heap": "rust", "slag_cart": "rust", "parts_bin": "rust"}.get(kind, "")
 	match kind:
 		"bag": _bag(v, size, color, rng, false)
 		"duffel": _bag(v, size, color, rng, true)
@@ -42,6 +45,7 @@ static func build(v: Node3D, kind: String, size: Vector3, color: Color, seed: in
 		"strongroom_chest": _strongroom_chest(v, size, color, rng, out)
 		"buried_cache": _buried_cache(v, size, color, rng, out)
 		_: _generic(v, size, color, rng, out)
+	RobotBuilder.fam_hint = ""
 	return out
 
 

@@ -33,6 +33,12 @@ var tp_anchor: Node3D
 var view_blend: float = 0.0          # 0 = headset, 1 = drone feed
 var head_offset := Vector3(0, 1.6, 0) # optics position in robot-local space
 var aim_transform := Transform3D()    # un-shaken view used for aiming
+## Crosshair clearance (see _fit_crosshair_clearance): the drone feed's
+## sideways offset and the headset's lowest pitch, worked out from the
+## robot's body box so the screen-centre crosshair never sits on it.
+var tp_lateral: float = 0.9
+var fp_pitch_floor: float = -1.2
+var body_size := Vector3(1.9, 2.4, 1.5)
 
 var _cam: Dictionary = {}
 var _loco: Dictionary = {}
@@ -62,6 +68,7 @@ func setup(p_robot: Robot) -> void:
 	_noise.seed = randi()
 	_compute_head_offset()
 	_cull_own_body()
+	_fit_crosshair_clearance()
 
 	tp_yaw = Node3D.new()
 	tp_yaw.top_level = true
@@ -74,7 +81,7 @@ func setup(p_robot: Robot) -> void:
 	var probe := SphereShape3D.new()
 	probe.radius = 0.3
 	spring.shape = probe
-	spring.position = Vector3(_c("tp_shoulder_offset", 0.9), 0, 0)
+	spring.position = Vector3(tp_lateral, 0, 0)
 	tp_pitch.add_child(spring)
 	tp_anchor = Node3D.new()
 	spring.add_child(tp_anchor)
@@ -104,6 +111,37 @@ func _compute_head_offset() -> void:
 	# show in the lower corners of the view, like a cockpit.
 	var head_y := robot.chest_height + csize.y * 0.5 + 0.2
 	head_offset = Vector3(0, head_y - _c("fp_eye_drop", 0.22), -csize.z * 0.15 + _c("fp_eye_back", 0.45))
+
+
+## Keeps the crosshair (screen centre) off the player's own robot.
+## Drone feed: the camera's right vector is always horizontal, so the centre
+## ray keeps the same sideways distance from the robot's centre line at every
+## pitch. Shifting the camera sideways by more than the robot's horizontal
+## radius (the body box can turn under the camera) guarantees a miss.
+## Headset: the only own parts the centre can reach are the locomotion and
+## chassis front below the optics, so pitch is floored where the centre ray
+## meets the ground just past the robot's front edge.
+func _fit_crosshair_clearance() -> void:
+	for ch in robot.get_children():
+		if ch is CollisionShape3D and (ch as CollisionShape3D).shape is BoxShape3D:
+			body_size = ((ch as CollisionShape3D).shape as BoxShape3D).size
+			break
+	var radius := 0.5 * maxf(body_size.x, body_size.z)
+	# Arms and weapons stick out past the body box: use the widest mesh too.
+	var inv := robot.global_transform.affine_inverse()
+	for vi in robot.find_children("*", "VisualInstance3D", true, false):
+		var v := vi as VisualInstance3D
+		var bb := v.get_aabb()
+		for i in 8:
+			radius = maxf(radius, absf((inv * (v.global_transform * bb.get_endpoint(i))).x))
+	tp_lateral = maxf(_c("tp_shoulder_offset", 0.9), radius + _c("tp_crosshair_clearance", 1.0))
+	var reach := 0.5 * body_size.z + _c("fp_crosshair_clearance", 0.6) + head_offset.z
+	fp_pitch_floor = -atan2(maxf(0.1, head_offset.y), maxf(0.1, reach))
+
+
+## Lowest pitch allowed in the current view (the player clamps look to it).
+func pitch_floor(config_min: float) -> float:
+	return maxf(config_min, fp_pitch_floor) if not drone_view else config_min
 
 
 ## Puts every mesh of the player's own chassis (incl. the optics head) and

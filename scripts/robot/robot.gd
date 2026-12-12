@@ -257,6 +257,24 @@ func is_burning() -> bool:
 	return status.is_burning()
 
 
+# ---------------------------------------------------- head and sensors
+## Weapon spread multiplier from the build (head/chassis tradeoffs). A
+## destroyed head blinds the robot: +50% spread.
+func aim_mult() -> float:
+	var m := float(stats.get("spread_mult", 1.0))
+	return m * 1.5 if head_destroyed() else m
+
+
+## Minimap scanner multiplier from the build; halved with the head destroyed.
+func sensor_mult() -> float:
+	var m := float(stats.get("scanner_mult", 1.0))
+	return m * 0.5 if head_destroyed() else m
+
+
+func head_destroyed() -> bool:
+	return parts.has("head") and bool(parts["head"]["destroyed"])
+
+
 # ------------------------------------------------------------------- damage
 func take_hit(slot: String, amount: float, dmg_type: String, attacker: Robot) -> void:
 	if dead:
@@ -269,6 +287,7 @@ func take_hit(slot: String, amount: float, dmg_type: String, attacker: Robot) ->
 	var mult: float = DAMAGE_MULT.get(dmg_type, {}).get(slot, 1.0)
 	mult *= status.incoming_mult(slot, attacker)  # venting, backstab
 	mult *= Perks.incoming_mult(self, attacker)  # progression: armour, vent, weapon damage, Last Stand
+	mult *= float(stats.get("armor_mult", 1.0))  # chassis/head armor tradeoffs
 	var dealt := amount * mult
 	if dmg_type == "energy":
 		status.on_energy_hit(dealt)

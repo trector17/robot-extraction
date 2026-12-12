@@ -16,7 +16,9 @@ var tiles: Dictionary = {}   # key -> value Label
 var sets_text: RichTextLabel
 var errors_text: RichTextLabel
 
-const TILES := [["dps", "DPS"], ["total_hp", "TOTAL HP"], ["speed", "SPEED m/s"], ["cargo", "CARGO"], ["rating", "RATING"], ["cooling", "COOLING/s"]]
+const TILES := [["dps", "DPS"], ["total_hp", "TOTAL HP"], ["speed", "SPEED m/s"], ["cargo", "CARGO"], ["rating", "RATING"], ["cooling", "COOLING/s"],
+	["armor", "ARMOR"], ["aim", "SPREAD"], ["scanner", "SCANNER m"]]
+const Tip := preload("res://scripts/garage/part_tooltip.gd")
 
 
 func _init() -> void:
@@ -99,9 +101,22 @@ func refresh(s: Dictionary, extra_errors: Array = []) -> void:
 	heat_note.text = ("Overheats after %.1f s of full fire on both arms" % secs) if hot else "Runs cool: you can fire both arms non-stop."
 	heat_note.add_theme_color_override("font_color", hcol if hot else Style.TEXT_DIM)
 
+	var cs := Tip.combat_stats(s)
 	for k in tiles:
-		var v := float(s.get(k, 0))
-		(tiles[k] as Label).text = Style.fmt_num(v) if k == "speed" else str(int(round(v)))
+		var v := float(cs.get(k, s.get(k, 0)))
+		var txt := Style.fmt_num(v) if k == "speed" else str(int(round(v)))
+		var col := Style.TEXT
+		match k:
+			"armor":
+				txt = "%d%%" % int(round(v))
+				col = Style.GOOD if v > 0.5 else (Style.BAD if v < -0.5 else Style.TEXT)
+			"aim":
+				txt = "x%.2f" % v
+				col = Style.GOOD if v < 0.995 else (Style.BAD if v > 1.005 else Style.TEXT)
+			"scanner":
+				col = Style.GOOD if v > Tip.SCANNER_BASE_M + 0.5 else (Style.BAD if v < Tip.SCANNER_BASE_M - 0.5 else Style.TEXT)
+		(tiles[k] as Label).text = txt
+		(tiles[k] as Label).add_theme_color_override("font_color", col)
 	(tiles["speed"] as Label).add_theme_color_override("font_color", Style.WARN if over else Style.TEXT)
 
 	# Sets: active ones in green with their bonus, partial ones as "N more for ...".

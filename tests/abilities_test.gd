@@ -130,6 +130,12 @@ func _test_data() -> void:
 	check(AbilityDB.param("bulwark", "absorb", junk) < AbilityDB.param("bulwark", "absorb", relic), "scaled params grow with core tier")
 	check(is_equal_approx(AbilityDB.param("overclock", "heat_mult", junk), AbilityDB.raw("overclock", "heat_mult")), "unscaled params stay put")
 	check(is_equal_approx(Perks.mult("ability_cooldown"), 1.0), "Perks.mult(\"ability_cooldown\") defaults to 1.0")
+	# Refine raises the effective tier one step per level (Workshop rule), capped.
+	var bt := int(PartDB.get_part("battery_core").get("tier", 1))
+	var top := PartDB.TIER_NAMES.size() - 1
+	check(is_equal_approx(AbilityDB.core_power("battery_core", {"id": "battery_core", "refine": 1}), AbilityDB.tier_power(mini(bt + 1, top))), "a refined core gets the next tier's power")
+	check(is_equal_approx(AbilityDB.core_power("battery_core", {"id": "battery_core", "refine": 0}), AbilityDB.core_power("battery_core")), "an unrefined instance keeps the base power")
+	check(is_equal_approx(AbilityDB.core_power("sunken_star", {"id": "sunken_star", "refine": 3}), AbilityDB.tier_power(mini(int(PartDB.get_part("sunken_star").get("tier", 1)) + 3, top))), "refine power caps at the top tier")
 
 
 func _test_input() -> void:
@@ -247,14 +253,32 @@ func _test_bulwark() -> void:
 	var back := _enemy("scav", Vector3(0, 0, 10))
 	var a := _fresh("bulwark")
 	check(a.ability_id == "bulwark" and is_equal_approx(a.power, AbilityDB.core_power("battery_core")), "player's ability node uses the core's power")
+	var base_power := a.power
+	var saved_insts := player.part_instances.duplicate()
+	var core_id := String(player.loadout.get("core", ""))
+	player.part_instances["core"] = {"id": core_id, "refine": 1}
+	var refined := _fresh("bulwark")
+	check(refined.power > base_power and is_equal_approx(refined.power, AbilityDB.core_power(core_id, {"id": core_id, "refine": 1})), "a refined core instance powers up the ability (%.2f -> %.2f)" % [base_power, refined.power])
+	player.part_instances = saved_insts
+	a = _fresh("bulwark")
 	check(a.try_use(), "Bulwark fires")
 	await _frames(2)
 	check(a.is_active() and player.has_meta(CoreAbility.META_SHIELD), "dome is up")
 	check(player.find_child("BulwarkDome", true, false) != null, "dome visual exists")
 	player.stats["armor_mult"] = 1.0  # isolate the dome from chassis/head armor tradeoffs
 	var hp0 := _hp(player)
+	var seen := {"damaged": 0, "landed": -1.0, "broke": true}
+	var on_dmg := func(_s: String, _a: Robot) -> void: seen["damaged"] = int(seen["damaged"]) + 1
+	var on_land := func(_t: Robot, _s: String, amt: float, broke: bool) -> void:
+		seen["landed"] = amt
+		seen["broke"] = broke
+	player.damaged.connect(on_dmg)
+	front.hit_landed.connect(on_land)
 	player.take_hit("chassis", 40.0, "kinetic", front)
+	player.damaged.disconnect(on_dmg)
+	front.hit_landed.disconnect(on_land)
 	check(is_equal_approx(_hp(player), hp0), "a hit from the front is absorbed (hp unchanged)")
+	check(int(seen["damaged"]) == 1 and is_equal_approx(float(seen["landed"]), 0.0) and not bool(seen["broke"]), "an absorbed hit still signals damaged + hit_landed (0 damage, no break)")
 	check(absf(a.shield_hp - (a.shield_max - 40.0 * 1.2)) < 0.5, "dome lost the hit's damage (%.0f / %.0f)" % [a.shield_hp, a.shield_max])
 	player.take_hit("chassis", 20.0, "energy", back)
 	check(_hp(player) < hp0, "a hit from behind gets through")
@@ -372,6 +396,14 @@ func _test_ping() -> void:
 	check(arena.alerts > alert0, "ping raises the alert level")
 	var until := float(near.get_meta(CoreAbility.META_PINGED))
 	check(absf(until - CoreAbility.now() - AbilityDB.duration("echo_ping")) < 0.5, "reveal lasts %.0f s" % AbilityDB.duration("echo_ping"))
+	# The reveal clock is game time: it stands still while paused.
+	var t0 := CoreAbility.now()
+	get_tree().paused = true
+	await get_tree().create_timer(0.4, true).timeout
+	var t_paused := CoreAbility.now()
+	get_tree().paused = false
+	await _frames(3)
+	check(is_equal_approx(t_paused, t0) and CoreAbility.now() > t0, "reveal clock stops while paused (%.2f -> %.2f), runs after" % [t0, t_paused])
 	near.set_meta(CoreAbility.META_PINGED, CoreAbility.now() - 1.0)
 	check(not CoreAbility.is_pinged(near), "reveal expires")
 
@@ -595,11 +627,21 @@ func _test_playthrough() -> void:
 	if rv:
 		for rule in AbilityDB.ai_profile("rival"):
 			(rule as Dictionary)["chance"] = 1.0
-		rv.state = "flee"
-		rv.flee_from = p.global_position
-		var rd0 := rv.global_position.distance_to(p.global_position)
-		AbilityAI.think(rv, 0.4)
-		var ra := CoreAbility.of(rv)
+		# Freeform maps put terrain around the drop; try a few spots until the
+		# rival has open ground behind it to blink into.
+		var rd0 := 0.0
+		var ra: CoreAbility = null
+		for off in [Vector3(10, 0, 10), Vector3(-10, 0, 10), Vector3(10, 0, -10), Vector3(-10, 0, -10), Vector3(14, 0, 0), Vector3(-14, 0, 0), Vector3(0, 0, 14), Vector3(0, 0, -14)]:
+			rv.global_position = p.global_position + off
+			rv.velocity = Vector3.ZERO
+			await _frames(2)
+			rv.state = "flee"
+			rv.flee_from = p.global_position
+			rd0 = rv.global_position.distance_to(p.global_position)
+			AbilityAI.think(rv, 0.4)
+			ra = CoreAbility.of(rv)
+			if ra != null and ra.uses >= 1:
+				break
 		check(ra != null and ra.uses >= 1 and rv.global_position.distance_to(p.global_position) > rd0, "rival blinks away in Rustfield (%.1f -> %.1f m)" % [rd0, rv.global_position.distance_to(p.global_position)])
 		AbilityDB.reload()
 	# Abilities add nothing to the save.

@@ -68,7 +68,7 @@ static func attach(r: Robot, id: String = "", p_power: float = -1.0) -> CoreAbil
 	a.robot = r
 	a.core_id = String(r.loadout.get("core", ""))
 	a.ability_id = id if id != "" and AbilityDB.exists(id) else AbilityDB.for_core(a.core_id)
-	a.power = p_power if p_power > 0.0 else AbilityDB.core_power(a.core_id)
+	a.power = p_power if p_power > 0.0 else AbilityDB.core_power(a.core_id, r.part_instances.get("core", {}))
 	r.add_child(a)
 	return a
 
@@ -111,8 +111,22 @@ static func is_pinged(n: Object) -> bool:
 	return n != null and n.has_meta(META_PINGED) and float(n.get_meta(META_PINGED)) > now()
 
 
+## Game clock for timed reveals: seconds of unpaused physics time, advanced
+## once per physics frame by whichever CoreAbility nodes are processing, so
+## it stops while the game is paused (wall-clock ticks would not).
 static func now() -> float:
-	return Time.get_ticks_msec() / 1000.0
+	return _clock
+
+
+static var _clock: float = 0.0
+static var _clock_frame: int = -1
+
+
+static func _advance_clock(delta: float) -> void:
+	var f := Engine.get_physics_frames()
+	if f != _clock_frame:
+		_clock_frame = f
+		_clock += delta
 
 
 # --------------------------------------------------------------- queries
@@ -156,6 +170,7 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_advance_clock(delta)
 	for id in cooldowns.keys():
 		var before := float(cooldowns[id])
 		cooldowns[id] = maxf(0.0, before - delta)

@@ -98,6 +98,13 @@ func _draw() -> void:
 	elif cd > 0.0:
 		status = "RECHARGING"
 		scol = Color(0.7, 0.74, 0.78)
+	# Dark backing so the label stays legible over long HUD log lines.
+	var tw := maxf(_w("OVERDRIVE", 12), _w(status, 15)) + 12.0
+	var back_h := 58.0 if (act and id == "bulwark") else 50.0
+	var back := StyleBoxFlat.new()
+	back.bg_color = Color(0.03, 0.05, 0.07, 0.82)
+	back.set_corner_radius_all(4)
+	draw_style_box(back, Rect2(Vector2(-6 - maxf(tw, 86.0), HEADER + 6), Vector2(maxf(tw, 86.0), back_h)))
 	_text(Vector2(-8 - _w("OVERDRIVE", 12), HEADER + 22), "OVERDRIVE", 12, Color(0.6, 1.0, 1.0, 0.85))
 	_text(Vector2(-8 - _w(status, 15), HEADER + 42), status, 15, scol)
 	if act and id == "bulwark" and ability.shield_max > 0.0:

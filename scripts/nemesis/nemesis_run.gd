@@ -29,6 +29,7 @@ var last_attacker_time: float = -100.0
 var kill: Dictionary = {}         # {pilot_id, stolen} set by before_finish
 var _last_hit_player: Dictionary = {}  # RivalRobot -> bool
 var _now: float = 0.0
+var promised_id: String = ""      # nemesis that won the early roll (_hurry_nemesis) and gets the first link-in
 
 static var force_seed: int = -1   # tests: deterministic revenge rolls
 
@@ -59,11 +60,17 @@ func _process(delta: float) -> void:
 	_now += delta
 
 
-## A nemesis on the roster links in sooner than the usual first rival.
+## A nemesis on the roster links in sooner than the usual first rival, but
+## only if one actually wins the nemesis roll: that pilot is then promised
+## the first rival link-in.
 func _hurry_nemesis() -> void:
 	var d: Variant = world.get("director")
-	if d == null or NemesisRoster.wanted(1).is_empty():
+	if d == null:
 		return
+	var p := NemesisRoster.roll_nemesis(rng, spawned.keys())
+	if p.is_empty():
+		return
+	promised_id = String(p["id"])
 	var early := float((NemesisRoster.cfg("spawn", {}) as Dictionary).get("early_arrival_seconds", 25))
 	if float(d.get("_next_arrival_time")) > early:
 		d.set("_next_arrival_time", early)
@@ -81,7 +88,14 @@ static func dress_rival(w: Node, r: RivalRobot, director_rng: RandomNumberGenera
 
 
 func _dress(r: RivalRobot, director_rng: RandomNumberGenerator) -> Dictionary:
-	var p := NemesisRoster.pick_for_spawn(director_rng if director_rng else rng, spawned.keys())
+	var p := {}
+	if promised_id != "":
+		p = NemesisRoster.get_pilot(promised_id)
+		promised_id = ""
+		if not p.is_empty() and (bool(p.get("retired", false)) or spawned.has(String(p["id"]))):
+			p = {}
+	if p.is_empty():
+		p = NemesisRoster.pick_for_spawn(director_rng if director_rng else rng, spawned.keys())
 	if p.is_empty():
 		return {}
 	var id := String(p["id"])
@@ -99,6 +113,7 @@ func _dress(r: RivalRobot, director_rng: RandomNumberGenerator) -> Dictionary:
 	var lo := NemesisRoster.loadout_for(p)
 	for inst in lo["cargo"]:
 		r._add_cargo(String(inst["id"]), inst)
+	r.detach_instances = (lo["instances"] as Dictionary).duplicate(true)  # a clean cut drops the stolen instance itself
 	r.ready.connect(func() -> void: _on_rival_ready.call_deferred(r), CONNECT_ONE_SHOT)  # after the director's link-in line
 	r.damaged.connect(_on_rival_damaged.bind(r))
 	r.died.connect(_on_rival_died)
@@ -244,14 +259,18 @@ func _on_rival_died(rr: Robot) -> void:
 	_last_hit_player.erase(r)
 
 
-## Stolen part instances always end up in the wreck: the fitted salvage
-## entry gets the instance, and a stolen part blown off in the fight is
-## added as a pocket entry so it can still be recovered.
+## Each stolen part instance is recovered exactly once. One cut off intact
+## in the fight already dropped as a pickup carrying the instance (Robot.
+## _destroy_part consumes it from detach_instances), so it is skipped here.
+## The rest go in the wreck: the fitted salvage entry gets the instance, and
+## a stolen part blown to scrap is added as a pocket entry.
 func _put_stolen_in_wreck(r: RivalRobot, p: Dictionary) -> void:
 	var lo := NemesisRoster.loadout_for(p)
 	var insts: Dictionary = lo["instances"]
 	for slot in insts:
 		var inst: Dictionary = (insts[slot] as Dictionary).duplicate(true)
+		if r.parts.has(slot) and bool(r.parts[slot].get("destroyed", false)) and not r.detach_instances.has(slot):
+			continue  # detached intact: the pickup holds this instance
 		var placed := false
 		for e in r.salvage:
 			var entry := e as Dictionary

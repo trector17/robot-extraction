@@ -120,16 +120,22 @@ static func for_core(core_id: String) -> String:
 	return String(d.get("default", "bulwark"))
 
 
-## Power scale of a core part (by its tier).
-static func core_power(core_id: String) -> float:
+## Power scale of a core part (by its tier). An owned instance's refine
+## levels raise the effective tier one step each, capped at the top tier,
+## the same rule as the Workshop (Workshop.can_refine / repair costs).
+static func core_power(core_id: String, inst: Dictionary = {}) -> float:
 	var part: Dictionary = PartDB.get_part(core_id) if core_id != "" else {}
-	return tier_power(int(part.get("tier", 1)))
+	var tier := int(part.get("tier", 1))
+	var refine := int(inst.get("refine", 0)) if String(inst.get("id", core_id)) == core_id else 0
+	if refine > 0:
+		tier = mini(tier + refine, PartDB.TIER_NAMES.size() - 1)
+	return tier_power(tier)
 
 
 ## One BBCode line for the garage tooltip of a core part.
-static func tooltip_line(core_id: String) -> String:
+static func tooltip_line(core_id: String, inst: Dictionary = {}) -> String:
 	var id := for_core(core_id)
-	var pw := core_power(core_id)
+	var pw := core_power(core_id, inst)
 	var c := color(id).lerp(Color.WHITE, 0.25)
 	return "[color=#%s]Overdrive [C]: [b]%s[/b][/color]  %s · %ds cooldown%s\n[color=#a0a8b0][i]%s[/i][/color]" % [
 		c.to_html(false), ability_name(id), short(id), int(round(cooldown(id))),

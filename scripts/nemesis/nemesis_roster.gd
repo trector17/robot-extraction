@@ -21,7 +21,9 @@ const ARM_SLOTS: Array[String] = ["weapon_l", "weapon_r"]
 
 static var pilots: Array = []
 static var next_id: int = 1
-static var salt: int = 7331          # mixes into every pilot seed
+const LEGACY_SALT := 7331
+static var salt: int = LEGACY_SALT   # mixes into every pilot seed; rolled per new game, saved
+static var force_salt: int = -1      # tests: >= 0 pins the salt new_game rolls
 static var _data: Dictionary = {}
 
 
@@ -60,20 +62,40 @@ static func reset() -> void:
 	next_id = 1
 
 
+## Fresh roster for a new game, with a new salt so each game rolls
+## different rivals (force_salt pins it for tests).
+static func new_game() -> void:
+	reset()
+	if force_salt >= 0:
+		salt = force_salt
+	else:
+		var r := RandomNumberGenerator.new()
+		r.randomize()
+		salt = r.randi() & 0x7fffffff
+
+
 static func to_dict() -> Dictionary:
-	return {"pilots": pilots.duplicate(true), "next_id": next_id}
+	return {"pilots": pilots.duplicate(true), "next_id": next_id, "salt": salt}
 
 
 static func from_dict(d: Variant) -> void:
 	reset()
 	if not (d is Dictionary):
+		salt = LEGACY_SALT
 		return  # save from before nemeses: empty roster
+	salt = int((d as Dictionary).get("salt", LEGACY_SALT))  # saves from before the salt was saved
+	# Explicit ids first so entries missing one get fresh, unused ids.
+	for p in (d as Dictionary).get("pilots", []):
+		if p is Dictionary and p.has("id"):
+			next_id = maxi(next_id, String(p["id"]).trim_prefix("n_").to_int() + 1)
+	next_id = maxi(next_id, int((d as Dictionary).get("next_id", 1)))
 	for p in (d as Dictionary).get("pilots", []):
 		if p is Dictionary and String(p.get("callsign", "")) != "":
+			var had_id: bool = p.has("id")
 			pilots.append(_normalise(p))
-	next_id = maxi(int((d as Dictionary).get("next_id", 1)), pilots.size() + 1)
-	for p in pilots:
-		next_id = maxi(next_id, String(p["id"]).trim_prefix("n_").to_int() + 1)
+			if not had_id:
+				next_id += 1
+	next_id = maxi(next_id, pilots.size() + 1)
 
 
 ## Fills missing keys so hand-edited or older entries stay usable.
@@ -323,13 +345,10 @@ static func spawn_chance(p: Dictionary) -> float:
 ## is reused (reuse_chance) or a new one is generated. exclude: pilot ids
 ## already in this run.
 static func pick_for_spawn(rng: RandomNumberGenerator, exclude: Array) -> Dictionary:
+	var nem := roll_nemesis(rng, exclude)
+	if not nem.is_empty():
+		return nem
 	var pool: Array = active().filter(func(p: Dictionary) -> bool: return not exclude.has(String(p["id"])))
-	var grudges := pool.filter(func(p: Dictionary) -> bool: return is_nemesis(p))
-	grudges.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		return int(a["grudge"]) > int(b["grudge"]) if int(a["grudge"]) != int(b["grudge"]) else String(a["id"]) < String(b["id"]))
-	for p in grudges:
-		if rng.randf() < spawn_chance(p):
-			return p
 	var calm := pool.filter(func(p: Dictionary) -> bool: return not is_nemesis(p))
 	var s: Dictionary = data().get("spawn", {})
 	var room := active().size() < int(cfg("roster_max", 10))
@@ -338,6 +357,18 @@ static func pick_for_spawn(rng: RandomNumberGenerator, exclude: Array) -> Dictio
 		return calm[rng.randi() % calm.size()]
 	if room:
 		return new_pilot(TRAITS[rng.randi() % TRAITS.size()])
+	return {}
+
+
+## The nemesis roll on its own: grudge pilots (highest grudge first) each
+## roll their spawn chance. Returns the first that passes, or {}.
+static func roll_nemesis(rng: RandomNumberGenerator, exclude: Array) -> Dictionary:
+	var grudges: Array = active().filter(func(p: Dictionary) -> bool: return is_nemesis(p) and not exclude.has(String(p["id"])))
+	grudges.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return int(a["grudge"]) > int(b["grudge"]) if int(a["grudge"]) != int(b["grudge"]) else String(a["id"]) < String(b["id"]))
+	for p in grudges:
+		if rng.randf() < spawn_chance(p):
+			return p
 	return {}
 
 

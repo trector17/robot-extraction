@@ -496,7 +496,7 @@ func _grant_late_starters() -> void:
 
 func new_game() -> void:
 	Progression.reset()  # progression: new pilot starts at level 1
-	NemesisRoster.reset()  # nemesis: new pilot, no grudges
+	NemesisRoster.new_game()  # nemesis: new pilot, no grudges, fresh rivals
 	inventory = []
 	equipped = {}
 	loadout = {}

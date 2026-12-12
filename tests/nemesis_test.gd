@@ -143,6 +143,32 @@ func _run() -> void:
 	NemesisRoster.from_dict({"pilots": [{"callsign": "Hand Edited", "trait": "bogus", "rank": 99, "stolen": [{"id": "not_a_part"}]}]})
 	var he: Dictionary = NemesisRoster.pilots[0]
 	check(String(he["trait"]) == "hunter" and int(he["rank"]) == NemesisRoster.max_rank() and (he["stolen"] as Array).is_empty(), "bad roster entries are normalised")
+	NemesisRoster.from_dict({"pilots": [{"callsign": "No Id A"}, {"id": "n_2", "callsign": "Has Id"}, {"callsign": "No Id B"}]})
+	var ids := {}
+	for hp in NemesisRoster.pilots:
+		ids[String(hp["id"])] = true
+	var nxt := String(NemesisRoster.new_pilot()["id"])
+	check(ids.size() == 3 and not ids.has(nxt), "entries without an id get distinct, unused ids (%s, then %s)" % [", ".join(ids.keys()), nxt])
+	# Salt: rolled per new game, saved, pinned by force_salt; old saves keep the legacy salt.
+	NemesisRoster.new_game()
+	var salt_a := NemesisRoster.salt
+	NemesisRoster.new_game()
+	var salt_b := NemesisRoster.salt
+	NemesisRoster.new_pilot()
+	var cs_b := String(NemesisRoster.pilots[0]["callsign"])
+	check(salt_a != salt_b, "each new game rolls a new rival salt (%d, %d)" % [salt_a, salt_b])
+	var rd := NemesisRoster.to_dict()
+	NemesisRoster.new_game()
+	NemesisRoster.from_dict(JSON.parse_string(JSON.stringify(rd)))
+	NemesisRoster.pilots.clear()
+	NemesisRoster.next_id = 1
+	check(NemesisRoster.salt == salt_b and String(NemesisRoster.new_pilot()["callsign"]) == cs_b, "the salt survives save and load, so the same save grows the same rivals")
+	NemesisRoster.from_dict({"pilots": [], "next_id": 1})
+	check(NemesisRoster.salt == NemesisRoster.LEGACY_SALT, "a roster saved before the salt was saved keeps the old salt")
+	NemesisRoster.force_salt = 555
+	NemesisRoster.new_game()
+	check(NemesisRoster.salt == 555, "tests can pin the salt (force_salt)")
+	NemesisRoster.force_salt = -1
 	NemesisRoster.reset()
 
 	# 3. Traits tune the existing rival AI parameters
@@ -296,6 +322,57 @@ func _run() -> void:
 	w.end_run(false)
 	await _frames(3)
 	check(HubState.balance("credits") == credits_before and GameState.last_report.contains("forfeited"), "dying before extract forfeits the bounty")
+	w.queue_free()
+	await _frames(5)
+
+	# 7b. The early arrival only happens when a nemesis wins the roll, and
+	# that nemesis is the one that links in.
+	var hn := NemesisRoster.new_pilot("hunter")
+	hn["grudge"] = 1
+	hn["grudge_kind"] = "nemesis"
+	hn["stolen"] = [{"uid": "p_4242", "id": "ion_laser", "condition": 0.66, "stars": 0, "refine": 0, "affixes": [], "slot": "weapon_r"}]
+	w = await _new_world()
+	_freeze(w)
+	var sp: Dictionary = NemesisRoster.data()["spawn"]
+	var sp_saved := sp.duplicate()
+	sp["nemesis_base_chance"] = 0.0
+	sp["chance_per_grudge"] = 0.0
+	w.director._next_arrival_time = 300.0
+	w.nemesis.promised_id = ""
+	w.nemesis._hurry_nemesis()
+	check(is_equal_approx(w.director._next_arrival_time, 300.0) and w.nemesis.promised_id == "", "no early arrival when the nemesis roll fails")
+	sp["nemesis_base_chance"] = 1.0
+	sp["max_chance"] = 1.0
+	w.nemesis._hurry_nemesis()
+	var early := float(sp.get("early_arrival_seconds", 25))
+	check(w.director._next_arrival_time <= early and w.nemesis.promised_id == String(hn["id"]), "a nemesis that wins the roll hurries the first arrival (%.0f s)" % w.director._next_arrival_time)
+	sp.clear()
+	sp.merge(sp_saved)
+	var hrv := w.director.spawn_rival(-1, w.player.global_position + Vector3(0, 0, -12))
+	hrv.process_mode = Node.PROCESS_MODE_DISABLED
+	await _frames(2)
+	check(hrv.nemesis_id == String(hn["id"]) and String(hrv.loadout.get("weapon_r", "")) == "ion_laser", "the hurried nemesis is the first to link in, stolen part fitted")
+
+	# 7c. A stolen part cut off intact is recovered exactly once (same uid).
+	hrv.take_hit("weapon_r", 99999.0, "cutting", w.player)
+	await _frames(2)
+	check(bool(hrv.parts["weapon_r"]["destroyed"]), "the stolen weapon is cut off")
+	hrv.take_hit("core", 99999.0, "kinetic", w.player)
+	await _frames(3)
+	check(hrv.dead, "the nemesis is destroyed")
+	var copies := 0
+	var pickup_has := false
+	for pk in get_tree().get_nodes_in_group("pickups"):
+		var pinst: Variant = pk.get("instance")
+		if pinst is Dictionary and String((pinst as Dictionary).get("uid", "")) == "p_4242":
+			copies += 1
+			pickup_has = true
+	for e in hrv.salvage:
+		if String(((e as Dictionary).get("instance", {}) as Dictionary).get("uid", "")) == "p_4242":
+			copies += 1
+	check(copies == 1 and pickup_has, "exactly one recoverable copy of the stolen part, on the detached pickup (%d found)" % copies)
+	w.end_run(false)
+	await _frames(3)
 	w.queue_free()
 	await _frames(5)
 

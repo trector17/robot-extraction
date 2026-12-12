@@ -23,6 +23,10 @@ var loot_seed: int = 0
 var search_time: float = 1.0
 var noise: float = 0.05
 var table_id: String = ""
+## Locked rooms roll with cap = room tier (-1 = the zone cap).
+var cap_override: int = -1
+## True while the container sits behind a sealed LockedRoom door.
+var sealed: bool = false
 var size: Vector3 = Vector3.ONE
 var color: Color = Color(0.5, 0.5, 0.5)
 ## True once searched. (Named is_searched because `searched` is the signal.)
@@ -85,7 +89,7 @@ func roll_contents() -> Array:
 		_rolled = true
 		var rng := RandomNumberGenerator.new()
 		rng.seed = loot_seed
-		contents = Loot.roll(table_id, rng, map_id, zone)
+		contents = Loot.roll(table_id, rng, map_id, zone, cap_override)
 		# Attachments (data/attachments.json): rolled after the table so
 		# table results don't change.
 		contents.append_array(Attachments.roll_bonus(kind, zone, rng))

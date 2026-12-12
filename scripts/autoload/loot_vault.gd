@@ -282,6 +282,40 @@ func sell_all_valuables() -> Dictionary:
 	return _result(true, "Sold %d valuables for %d Credits." % [count, total], {"credits": total})
 
 
+# ------------------------------------------------------------ collections
+## Collection sets (data/loot/treasure.json collection_sets): owning one of
+## every piece lets you sell the full set at once for a bonus.
+func set_progress(set_id: String) -> Dictionary:
+	var st: Dictionary = Loot.section("collection_sets").get(set_id, {})
+	var pieces: Array = st.get("items", [])
+	var have := 0
+	var value := 0
+	for id in pieces:
+		if item_count(String(id)) > 0:
+			have += 1
+		value += Loot.item_sell_value(String(id))
+	return {"have": have, "total": pieces.size(), "value": value, "bonus": int(st.get("bonus", 0)), "complete": pieces.size() > 0 and have == pieces.size()}
+
+
+func sell_set(set_id: String) -> Dictionary:
+	var st: Dictionary = Loot.section("collection_sets").get(set_id, {})
+	if st.is_empty():
+		return _result(false, "Unknown collection.")
+	var prog := set_progress(set_id)
+	if not bool(prog["complete"]):
+		return _result(false, "%s: %d of %d pieces. Find the rest first." % [String(st.get("name", set_id)), int(prog["have"]), int(prog["total"])])
+	for id in st.get("items", []):
+		items[id] = item_count(String(id)) - 1
+		if int(items[id]) <= 0:
+			items.erase(id)
+	var total := int(prog["value"]) + int(prog["bonus"])
+	change("credits", total, "sell_set")
+	var hs := get_node_or_null("/root/HubState")
+	if hs:
+		hs.call("bump_stat", "sets_completed")
+	return _result(true, "Sold the full %s for %d Credits (%d collector's bonus)." % [String(st.get("name", set_id)), total, int(prog["bonus"])], {"credits": total})
+
+
 ## The weakest tool type that could open this tier, owned or not (used for
 ## "Need Arc Cutter" hints).
 func tool_needed_for(tier: int) -> String:

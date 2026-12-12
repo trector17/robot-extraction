@@ -376,6 +376,10 @@ static func build_part_preview(parent: Node3D, part_id: String, fit: float = 0.9
 		"core":
 			var glow := _v3(p.get("color", null), Vector3(1, 0.6, 0.2))
 			_build_core(model, int(p.get("tier", 1)), col, Color(glow.x, glow.y, glow.z), anim)
+		"head":
+			# Head parts use the same fitted-head silhouettes as on the robot.
+			model.rotation.y = PI * 1.2   # turn the face (-Z) toward the camera, three-quarter
+			RobotStyles.head(model, String(p.get("style", "visor")), col, EYE_PLAYER, tier if tier >= 0 else int(p.get("tier", 1)))
 		_:
 			# AI chips and anything else: a circuit board with a glowing die.
 			add_plate(model, Vector3(0.5, 0.05, 0.36), Vector3.ZERO, Color(0.1, 0.35, 0.18), "secondary")

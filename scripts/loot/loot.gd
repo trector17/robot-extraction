@@ -395,6 +395,9 @@ static func describe_drop(d: Dictionary) -> String:
 			return ("%dx " % n if n > 1 else "") + item_name(String(d["id"]))
 		"crate":
 			return "%s (tier %d locked crate)" % [String(crate_info(int(d["tier"])).get("name", "Crate")), int(d["tier"])]
+		"attachment":
+			var aid := String((d.get("instance", {}) as Dictionary).get("id", ""))
+			return "%s (%s mod)" % [Attachments.att_name(aid), Attachments.socket_label(String(Attachments.info(aid).get("socket", "")))]
 	return "?"
 
 
@@ -406,6 +409,8 @@ static func drop_color(d: Dictionary) -> Color:
 			return tier_color(int(item_info(String(d["id"])).get("tier", 1)))
 		"crate":
 			return tier_color(int(d["tier"]) + 1)
+		"attachment":
+			return tier_color(Attachments.tier(String((d.get("instance", {}) as Dictionary).get("id", ""))))
 	return tier_color(1)
 
 

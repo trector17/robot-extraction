@@ -2,8 +2,9 @@ class_name BuildStats
 extends RefCounted
 ## Build math for any loadout: weight, power and heat budgets, part-family
 ## set bonuses, AI chip modifiers, and per-instance effects (condition,
-## fusion stars, refine level, loot affixes). Used by the garage UI and by
-## robots at spawn, so the numbers the player sees are the numbers they get.
+## fusion stars, refine level, loot affixes, mounted attachments). Used by
+## the garage UI and by robots at spawn, so the numbers the player sees
+## are the numbers they get.
 ##
 ## compute() returns "part_data": slot -> effective part dictionary (a copy
 ## of the base part with every bonus applied). Robots read their health and
@@ -107,6 +108,9 @@ static func effective_part(id: String, inst: Dictionary = {}) -> Dictionary:
 		p["health"] = float(p["health"]) * lerpf(MIN_CONDITION_HP, 1.0, cond)
 	if p.has("damage"):
 		p["damage"] = float(p["damage"]) * lerpf(MIN_CONDITION_DMG, 1.0, cond)
+	var mods: Variant = inst.get("mods", {})
+	if mods is Dictionary and not (mods as Dictionary).is_empty():
+		p = Attachments.apply(p, mods)  # mounted attachments (data/attachments.json)
 	p["condition"] = cond
 	p["stars"] = stars
 	p["refine"] = refine

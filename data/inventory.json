@@ -1,0 +1,23 @@
+{
+  "_readme": "Grid inventory tuning. The robot's cargo bag is a grid: `columns` wide, rows = ceil(cargo * cells_per_cargo / columns). Every carried thing has a footprint [w, h] in cells and can be rotated. Parts use the footprint of their slot type (weapons at or above heavy_weapon_weight use weapon_heavy). A part can override with its own \"grid\": [w, h] field. Valuables stack per cell. The garage stash is a grid `stash_columns` wide that grows to fit.",
+  "columns": 6,
+  "cells_per_cargo": 2,
+  "stash_columns": 10,
+  "stash_spare_rows": 2,
+  "heavy_weapon_weight": 15,
+  "footprints": {
+    "chassis": [2, 2],
+    "legs": [2, 2],
+    "core": [2, 1],
+    "chip": [1, 1],
+    "weapon": [1, 2],
+    "weapon_heavy": [2, 2],
+    "item": [1, 1],
+    "attachment": [1, 1]
+  },
+  "stack": {
+    "valuable": 5,
+    "component": 1,
+    "default": 3
+  }
+}

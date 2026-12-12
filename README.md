@@ -73,6 +73,7 @@ You see through the robot's optics (headset view) by default. Press **V** (or **
 | Pick up a part | E (tap) | A |
 | Strip a wreck, search a container, lift a crate | E (hold) | A (hold) |
 | Drop a carried crate | G | |
+| Inventory (cargo grid, mods) | Tab or I | D-pad down |
 | Tactical map | M | |
 | Free the mouse cursor | Esc (click the game to recapture) | Start |
 
@@ -143,6 +144,14 @@ The garage is a full mech bay: 89 parts across 6 slots (chassis, locomotion, two
 
 **Tune it** in `data/maps.json`: map size, districts, building and cover counts, enemy rosters per zone, rival pilots, alert waves, extracts, weather and death rules. Module interfaces are in `docs/deployment-interfaces.md`.
 
+### Grid inventory and attachments
+
+Press **Tab** in a run (or **INVENTORY** in the mech bay) for an extraction-style inventory: your robot with every equipped part and its mod sockets on the left, a grid on the right. In a run the grid is your cargo bag, sized from the chassis cargo stat; parts, valuables and mods each take cells, and you can rearrange, rotate and drop them. In the bay the grid is your stash, and you can equip parts straight from it. 18 attachments (muzzles, optics, feeds, edges, grips, plating, drives, regulators) mount on parts and change their stats. Mods found in a run are only secured when you extract. Details: [docs/inventory.md](docs/inventory.md).
+
+| In a run | In the mech bay |
+|---|---|
+| ![Run](docs/screenshots/inventory-run.png) | ![Garage](docs/screenshots/inventory-garage.png) |
+
 ### Loot
 
 - **Six rarity tiers** (Junk, Scrap, Standard, Refined, Prototype, Relic) with rarity-coloured pickups. Higher tiers roll **affixes** that modify a part's stats, and each part instance keeps its own condition and affixes.
@@ -175,6 +184,7 @@ godot --headless --path . res://tests/flow_test.tscn    # end-to-end: hub → ri
 | `builder_test`, `garage_test`, `companion_test` | Part catalog, mech bay UI, workshop, companion logic chips |
 | `deploy_test`, `world_gen_test`, `director_test`, `weather_test`, `minimap_test` | Rustfield map, zones, enemies and rivals, weather, minimap |
 | `loot_test`, `loot_world_test`, `salvage_test` | Drop tables, containers, crates, Salvage Bay |
+| `inventory_test` | Grid bag, footprints, attachments, stash saves, cargo grid in a run, both inventory screens |
 
 ## How it's built
 
@@ -186,6 +196,7 @@ scripts/hub/             Overworld: Base, Plaza, arena, casino, vendors, arcade,
 scripts/garage/, builder/, companion/   Mech bay UI, build math, workshop, companion logic chips
 scripts/deploy/          Rustfield: world gen, weather, enemy director, AI rivals, minimap, extracts
 scripts/loot/            Drop tables, containers, locked crates, Salvage Bay
+scripts/inventory/       Grid inventory (cargo bag, stash), attachments, inventory screen
 scripts/robot/           Shared robot: per-part damage, heat, weapons, wrecks, player and AI
 scripts/yard/, ui/       Classic small yard (used by smoke_test) and the in-run HUD
 data/                    All tuning numbers
@@ -198,4 +209,5 @@ Scenes are built from code, so the editor shows an empty `main.tscn`. Press **F5
 
 - Robot builder interfaces: [docs/robot-builder.md](docs/robot-builder.md)
 - Deployment interfaces: [docs/deployment-interfaces.md](docs/deployment-interfaces.md)
+- Grid inventory and attachments: [docs/inventory.md](docs/inventory.md)
 - All tuning data lives in `data/` (`parts.json`, `builder/`, `maps.json`, `loot.json`, `hub/`)

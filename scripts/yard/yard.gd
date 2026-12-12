@@ -87,6 +87,7 @@ func end_run(extracted: bool) -> void:
 	else:
 		hud.center_text = "LINK SEVERED\nHaul lost: %d parts, %d Scrap" % [parts.size(), scrap]
 		hud.force_static = 0.85
+	CargoOps.on_run_end(player, extracted)  # bag attachments banked; unsecured mods lost on a sever
 	LootInteract.on_run_end(player, extracted)  # carried crate: banked or dropped
 	GameState.finish_run(extracted, LootInteract.haul_for_finish(player), scrap, junk_run)
 	get_tree().create_timer(END_DELAY).timeout.connect(func() -> void:

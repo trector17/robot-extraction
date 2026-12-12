@@ -43,12 +43,12 @@
     {"rank": 5, "title": "Yard Tyrant", "health_mult": 1.5, "damage_mult": 1.35, "aim_mult": 0.68, "bounty": 1000}
   ],
   "builds": {
-    "_comment": "Part pools per rank (index = rank - 1). Each slot picks from its pool by the pilot's seed. Duelists use melee_weapons for both arms.",
-    "chassis": [["light_frame"], ["light_frame", "brawler_hull"], ["brawler_hull"], ["brawler_hull", "siege_body"], ["siege_body"]],
-    "legs": [["scout_wheels"], ["scout_wheels", "walker_legs"], ["walker_legs", "heavy_treads"], ["walker_legs", "heavy_treads"], ["heavy_treads"]],
-    "weapons": [["scrap_rifle", "buzz_saw"], ["scrap_rifle", "ion_laser", "buzz_saw"], ["ion_laser", "scrap_rifle", "power_fist"], ["ion_laser", "slug_cannon", "power_fist"], ["slug_cannon", "ion_laser"]],
-    "melee_weapons": [["buzz_saw"], ["buzz_saw", "power_fist"], ["power_fist", "buzz_saw"], ["power_fist"], ["power_fist"]],
-    "core": [["battery_core"], ["battery_core", "reactor_core"], ["reactor_core"], ["reactor_core", "overclock_core"], ["overclock_core"]]
+    "_comment": "Part pools per rank (index = rank - 1). Each slot picks from its pool by the pilot's seed. Duelists use melee_weapons for both arms. Ranks 3-5 also draw tier 3-5 expansion parts (Loot thread).",
+    "chassis": [["light_frame"], ["light_frame", "brawler_hull"], ["brawler_hull", "conductor_frame", "razorback_wedge"], ["brawler_hull", "siege_body", "vanguard_shell", "slag_bulwark"], ["siege_body", "bastion_hull", "hollow_monolith"]],
+    "legs": [["scout_wheels"], ["scout_wheels", "walker_legs"], ["walker_legs", "heavy_treads", "strider_legs", "lynx_runners"], ["walker_legs", "heavy_treads", "smelter_treads", "phantom_skids"], ["heavy_treads", "drift_lifter", "aurora_glide"]],
+    "weapons": [["scrap_rifle", "buzz_saw"], ["scrap_rifle", "ion_laser", "buzz_saw"], ["ion_laser", "scrap_rifle", "power_fist", "prism_lance", "widowmaker", "tempest_coil"], ["ion_laser", "slug_cannon", "power_fist", "needle_rail", "thunderclap", "molten_lance"], ["slug_cannon", "ion_laser", "last_argument", "bunkerbuster", "ninefold_halo"]],
+    "melee_weapons": [["buzz_saw"], ["buzz_saw", "power_fist"], ["power_fist", "buzz_saw", "searing_edge", "crucible_hammer"], ["power_fist", "headsman_axe", "mantle_bore"], ["power_fist", "headsman_axe", "grandmother_engine"]],
+    "core": [["battery_core"], ["battery_core", "reactor_core"], ["reactor_core", "redline_core", "glacier_core"], ["reactor_core", "overclock_core", "molten_core", "stormheart"], ["overclock_core", "stormheart", "sunken_star"]]
   },
   "spawn": {
     "nemesis_base_chance": 0.45,

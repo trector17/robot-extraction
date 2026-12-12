@@ -29,3 +29,9 @@ jobs:
 
       - name: Run robot builder test
         run: ./godot --headless --path . res://tests/builder_test.tscn
+
+      - name: Run garage test
+        run: ./godot --headless --path . res://tests/garage_test.tscn
+
+      - name: Run companion test
+        run: ./godot --headless --path . res://tests/companion_test.tscn

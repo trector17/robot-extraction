@@ -6,6 +6,7 @@ extends Node
 const AIBrainScript := preload("res://scripts/ai/ai_brain.gd")
 const DirectorScript := preload("res://scripts/ai/ai_director.gd")
 const Cover := preload("res://scripts/ai/cover_finder.gd")
+const AIConf := preload("res://scripts/ai/ai_config.gd")
 
 
 class YardStub extends Node3D:
@@ -102,6 +103,8 @@ func _run() -> void:
 	print("== AI test ==")
 	GameState.save_path = "user://ai_test_save.json"
 	GameState.new_game()
+	var cannon_speed: float = AIConf.projectile_speed(PartDB.get_part("slug_cannon"))
+	check(cannon_speed > 1.0, "AI reads the cannon's projectile speed for leading (%.0f)" % cannon_speed)
 
 	# 1. Hearing: out of sight range, facing away; a gunshot draws it in.
 	await _make_arena(false)

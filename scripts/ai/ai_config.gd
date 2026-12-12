@@ -67,7 +67,13 @@ static func _weapon_mech(w: Dictionary) -> Dictionary:
 static func projectile_speed(w: Dictionary) -> float:
 	if w.has("projectile_speed"):
 		return float(w["projectile_speed"])
-	return float(_weapon_mech(w).get("projectile_speed", 0.0))
+	var m := _weapon_mech(w)
+	if m.has("projectile_speed"):
+		return float(m["projectile_speed"])
+	# weapons.json names it "speed" on projectile behaviours (e.g. the cannon).
+	if String(m.get("behaviour", "")) == "projectile":
+		return float(m.get("speed", 0.0))
+	return 0.0
 
 
 ## True if the weapon data declares a charge-up.

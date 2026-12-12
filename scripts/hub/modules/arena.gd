@@ -102,11 +102,18 @@ func _load_state() -> void:
 			r["elo"] = int(d.get("elo", r["elo"]))
 			r["wins"] = int(d.get("w", r["wins"]))
 			r["losses"] = int(d.get("l", r["losses"]))
-	# Normalise JSON numbers and unlock a fight that was live when we left.
+	# Normalise JSON numbers. A fight that was live when we left is settled
+	# now (bets were locked and its seeded result is fixed); unlocking it
+	# would let a player bet on a fight they already watched.
 	var card: Array = s["card"]
+	var was_live: Array = []
 	for cf in card:
 		_normalise_card_fight(cf)
-		cf["live"] = false
+		if bool(cf.get("live", false)):
+			was_live.append(cf)
+	for cf in was_live:
+		var payload := _card_payload(cf)
+		_settle_card(cf, payload["result"], payload["names"])
 	_ensure_card()
 
 

@@ -1,5 +1,5 @@
 {
-  "_readme": "Vendor Row tuning. tier_sell_price is indexed by part tier name. buy_markup multiplies the sell price for the daily stock. Scrap rates: scrap_to_credits = Credits per 1 Scrap sold; credits_per_scrap = Credits to buy 1 Scrap back. Cosmetic unlock costs are per kind and index (indices not listed are free/default). Contract stats: extracts/runs/scrap read GameState; everything else reads HubState.stats[stat].",
+  "_readme": "Vendor Row tuning. tier_sell_price is indexed by part tier name. buy_markup multiplies the sell price for the daily stock. Scrap rates: scrap_to_credits = Credits per 1 Scrap sold; credits_per_scrap = Credits to buy 1 Scrap back. Cosmetic unlock costs are per kind and index (indices not listed are free/default). Contract stats: extracts/runs read GameState, scrap reads GameState.scrap_banked (lifetime Scrap banked from runs); everything else reads HubState.stats[stat].",
   "tier_sell_price": {"Junk": 0, "Scrap": 20, "Standard": 60, "Refined": 160, "Prototype": 400, "Relic": 1000},
   "buy_markup": 2.5,
   "daily_stock_size": 6,

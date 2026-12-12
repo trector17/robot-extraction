@@ -281,7 +281,11 @@ func _destroy_part(slot: String, dmg_type: String) -> void:
 			if not intact:
 				_spawn_debris(pv.global_position, (p["data"] as Dictionary))
 			pv.visible = false
-		if intact:
+		# The player's own parts never become salvage: an intact pickup of an
+		# equipped part would let the player bank a copy while keeping it.
+		if team == "player":
+			pass
+		elif intact:
 			get_tree().call_group("yard", "spawn_part_pickup", String(p["id"]), pv.global_position if pv else global_position)
 		elif not junk_part:
 			_scrap_from_destroyed += 4 + 3 * int(p["data"].get("tier", 1))

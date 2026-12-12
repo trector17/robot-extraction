@@ -3,6 +3,9 @@ extends RefCounted
 ## Exchange, ramen, cosmetics unlocks and the contract board.
 
 
+const ArcadeLogic := preload("res://scripts/hub/arcade/arcade_logic.gd")
+
+
 static func run(t: Node, hub: Hub) -> void:
 	var m: Node3D = hub.module("vendors")
 	t.check(m != null, "vendors module loaded")
@@ -179,8 +182,23 @@ static func run(t: Node, hub: Hub) -> void:
 	var nst := VendorLogic.contracts_state("2031-05-06")
 	t.check(String(nst["date"]) == "2031-05-06" and (nst["active"] as Dictionary).is_empty() and (nst["claimed"] as Array).is_empty(), "board refreshes on a new day")
 	t.check(str(nst["offers"]) == str(VendorLogic.daily_contract_ids("2031-05-06")), "new day has its own offers")
+	t.check(VendorLogic.counter("extracts") == GameState.extracts, "counters read GameState")
+	# "Bank N Scrap" tracks Scrap banked from runs, not the balance.
+	var sb0 := GameState.scrap_banked
 	GameState.scrap = 0
-	t.check(VendorLogic.counter("scrap") == 0 and VendorLogic.counter("extracts") == GameState.extracts, "counters read GameState")
+	VendorLogic.accept_contract("bank_120", d1)
+	HubState.credits = 100000
+	VendorLogic.buy_scrap(120)
+	t.check(VendorLogic.counter("scrap") == sb0, "buying Scrap does not count as banking it")
+	GameState.finish_run(true, [], 50, false)
+	t.check(VendorLogic.counter("scrap") == sb0 + 50, "extracting with Scrap bumps scrap_banked")
+	VendorLogic.sell_scrap(100)
+	t.check(VendorLogic.counter("scrap") == sb0 + 50, "selling Scrap does not undo banked progress")
+	GameState.scrap_banked = sb0
+	# Arcade score feeds the "Score N points" contracts.
+	var ap0 := int(HubState.stats.get("arcade_points", 0))
+	ArcadeLogic.record_result("stacker", 12)
+	t.check(int(HubState.stats.get("arcade_points", 0)) == ap0 + 12, "arcade score bumps arcade_points")
 
 	# ---- world + panels
 	t.check(m.get("interactables").size() == 5, "five vendor interactables")
@@ -226,6 +244,7 @@ static func run(t: Node, hub: Hub) -> void:
 	GameState.scrap = scrap0
 	GameState.runs = runs0
 	GameState.extracts = ext0
+	GameState.last_report = ""
 	GameState.save_game()
 	HubState.credits = cr0
 	HubState.fame = fame0

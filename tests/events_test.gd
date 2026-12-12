@@ -107,6 +107,11 @@ func _jack_in(w: DeployWorld, t: HackTerminal) -> bool:
 	var front := t.global_transform.basis.z
 	await _teleport(w, t.global_position + front * 1.6)
 	await _hold_interact(t.ev_hold_time() + 0.4)
+	if not w.events.overlay.active:
+		var ei := w.events.interact
+		print("  [diag] jack-in failed: target=%s need_release=%s controls=%s can_act=%s prompt='%s' dist=%.2f" % [
+			ei.target, ei._need_release, w.player.controls_enabled, w.player.can_act(), w.player.prompt_text,
+			Vector2(t.global_position.x - w.player.global_position.x, t.global_position.z - w.player.global_position.z).length()])
 	return w.events.overlay.active
 
 
@@ -453,11 +458,14 @@ func _test_hauler(w: DeployWorld) -> void:
 	for e in hv.escorts:
 		_freeze_bot(e)  # keep them from hunting the test player
 	var start := hv.hauler.global_position
+	var wp_start: int = hv.hauler.wp
 	await _secs(3.0)
 	var moved := hv.hauler.global_position.distance_to(start)
 	check(moved > 4.0, "hauler drives its route (%.1f m in 3 s)" % moved)
-	var to_wp: Vector3 = hv.route[mini(hv.hauler.wp, hv.route.size() - 1)]
-	check(hv.hauler.global_position.distance_to(to_wp) < (start as Vector3).distance_to(to_wp) + 1.0, "hauler heads for its next waypoint")
+	# Compare against the waypoint it was driving to at the start: after a
+	# sharp turn the *next* waypoint can be nearer the start than the hauler.
+	var to_wp: Vector3 = hv.route[mini(wp_start, hv.route.size() - 1)]
+	check(hv.hauler.wp > wp_start or hv.hauler.global_position.distance_to(to_wp) < (start as Vector3).distance_to(to_wp) + 1.0, "hauler heads for its next waypoint")
 	var kin := hv.hauler.global_position
 	var wp0: int = hv.hauler.wp
 	hv.hauler.drive(1.0, false)

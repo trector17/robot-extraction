@@ -275,7 +275,7 @@ static func give_drops(p: PlayerRobot, drops: Array, origin: Node3D) -> Array:
 				spill += 1
 				var a := spill * 2.1 + 0.7
 				crate.global_position = Vector3(pos.x + cos(a) * 1.6, 0.0, pos.z + sin(a) * 1.6)
-				p._log("Found a %s [%s]! Haul it out to keep it." % [crate.display_name, Loot.tier_name(crate.tier + 1)])
+				p._log("Found a %s [%s]! Haul it out to keep it." % [crate.display_name, "tier %d" % crate.tier])
 	return left
 
 

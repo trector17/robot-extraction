@@ -156,7 +156,7 @@ Press **Tab** in a run (or **INVENTORY** in the mech bay) for an extraction-styl
 
 - **Six rarity tiers** (Junk, Scrap, Standard, Refined, Prototype, Relic) with rarity-coloured pickups. Higher tiers roll **affixes** that modify a part's stats, and each part instance keeps its own condition and affixes.
 - **Searchable containers** across the map: duffel bags, field packs, cardboard boxes, supply crates, toolboxes, lockers, server racks, wall safes and scrap heaps. Searching takes time and raises the alert level.
-- **Locked crates** (Rust, Steel, Cipher and Null) sit in guarded spots. Carrying one slows you down and takes up an arm. Drop it with **G** to fight. Extract with it, then open it at base with a cracking tool of equal or higher tier (Pry Bar, Arc Cutter, Cipher Spike, Null Key).
+- **Locked crates** come in five rarities: Rust (green), Steel (blue), Cipher (purple), Encrypted (orange) and Null (red). They sit in guarded spots. Carrying one slows you down and takes up an arm. Drop it with **G** to fight. Extract with it, then open it at base with a cracking tool of equal or higher tier (Pry Bar, Arc Cutter, Cipher Spike, Codebreaker, Null Key).
 - **Wreck pockets:** destroyed bots can carry bonus parts and valuables on top of their own parts.
 - **Salvage Bay** (in the mech bay): a vault for crates, crate opening with a reveal, selling valuables and spare parts for Credits, breaking parts down for Scrap, crafting and buying cracking tools, and buying vault slots.
 

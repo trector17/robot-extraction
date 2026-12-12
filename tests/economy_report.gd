@@ -149,8 +149,8 @@ func _crates() -> void:
 	out("")
 	out("| Crate | Gross EV | Credits | Parts | Items | Scrap | Inner crates | Tool | Tool cost | Net EV | QM price |")
 	out("|---|---|---|---|---|---|---|---|---|---|---|")
-	# Inner crate drops are clamped to cap-1 (always lower tiers), so rolling 1..4 in order means each inner tier is valued already.
-	for tier in [1, 2, 3, 4]:
+	# Inner crate drops are clamped to cap-1 (always lower tiers), so rolling 1..max in order means each inner tier is valued already.
+	for tier in range(1, Loot.crate_tier_max() + 1):
 		var info := Loot.crate_info(tier)
 		var rng := _rng(900 + tier)
 		var acc := {"parts": 0.0, "items": 0.0, "scrap": 0.0, "crates": 0.0, "credits": 0.0}

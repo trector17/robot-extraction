@@ -354,7 +354,7 @@ func _vault_cell(i: int) -> Control:
 	var ccol := Color(0.5, 0.5, 0.5)
 	var c: Array = info.get("color", [0.5, 0.5, 0.5])
 	ccol = Color(float(c[0]), float(c[1]), float(c[2]))
-	var rim := Loot.tier_color(tier + 1)
+	var rim := Loot.crate_color(tier)
 	p.add_theme_stylebox_override("panel", _box_style(ccol.darkened(0.45), rim, 2))
 	v.add_child(_label(String(info.get("name", "Crate")).to_upper(), 18, rim))
 	v.add_child(_label("Tier %d  |  floor: %s+" % [tier, Loot.tier_name(int(info.get("floor", 1)))], 13, DIM))
@@ -378,7 +378,7 @@ func _refresh_tools() -> void:
 	for id in ids:
 		var t: Dictionary = all[id]
 		var info := Loot.item_info(String(id))
-		var col := Loot.tier_color(int(info.get("tier", 1)) + 1)
+		var col := Loot.crate_color(int(t.get("opens", 1)))
 		var h := _row(tools_box, col.darkened(0.55))
 		var left := VBoxContainer.new()
 		left.add_child(_label(Loot.item_name(String(id)), 17, col))
@@ -475,7 +475,7 @@ func _play_reveal(tier: int, drops: Array, credits_won: int, open_time: float) -
 	var info := Loot.crate_info(tier)
 	var c: Array = info.get("color", [0.5, 0.5, 0.5])
 	var ccol := Color(float(c[0]), float(c[1]), float(c[2]))
-	var rim := Loot.tier_color(tier + 1)
+	var rim := Loot.crate_color(tier)
 	var holder := Control.new()
 	holder.custom_minimum_size = Vector2(620, 150)
 	col.add_child(holder)

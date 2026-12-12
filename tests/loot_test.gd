@@ -106,6 +106,8 @@ func _run() -> void:
 		"bad crate table keeps the crate and the tool charge")
 	crates["1"]["table"] = real_table
 
+	_crate_ladder()
+
 	print("== %d checks, %d failed ==" % [checks, failures])
 	if Loot.warnings.size() > 0:
 		print("  warnings: ", Loot.warnings)
@@ -120,3 +122,60 @@ func _strip_uid(drops: Array) -> Array:
 			c["instance"].erase("uid")
 		out.append(c)
 	return out
+
+
+## Tyler's five crate rarities (2026-12-12): 1 green Rust, 2 blue Steel,
+## 3 purple Cipher, 4 orange Encrypted, 5 red Null, each with its own tool.
+func _crate_ladder() -> void:
+	var names := ["Rust Crate", "Steel Crate", "Cipher Crate", "Encrypted Crate", "Null Crate"]
+	check(Loot.crate_tier_max() == 5, "five crate tiers")
+	var got: Array = []
+	for t in range(1, 6):
+		got.append(Loot.crate_name(t))
+	check(got == names, "crate names by tier %s" % [got])
+	check(Loot.crate_color(1) == Loot.tier_color(2) and Loot.crate_color(2) == Loot.tier_color(3)
+		and Loot.crate_color(4) == Loot.tier_color(4) and Loot.crate_color(5) == Loot.tier_color(5),
+		"crates 1/2/4/5 are green/blue/orange/red")
+	var p := Loot.crate_color(3)
+	check(p.b > 0.8 and p.r > 0.5 and p.g < 0.5, "Cipher crate is purple %s" % p)
+	check(Loot.drop_color({"kind": "crate", "tier": 3}) == p, "crate drops use the crate colour")
+	var floors_ok := true
+	var tools_ok: Array = []
+	for t in range(1, 6):
+		var info := Loot.crate_info(t)
+		if not Loot.section("tables").has(String(info.get("table", ""))):
+			floors_ok = false
+		if t > 1 and int(info["floor"]) < int(Loot.crate_info(t - 1)["floor"]):
+			floors_ok = false
+		tools_ok.append(LootVault.tool_needed_for(t))
+	check(floors_ok, "every crate tier has a table and floors never drop")
+	check(tools_ok == ["pry_bar", "arc_cutter", "cipher_spike", "codebreaker", "null_key"], "one cracking tool per tier %s" % [tools_ok])
+	# The Codebreaker opens Encrypted crates, not Null ones.
+	LootVault.new_game()
+	LootVault.add_tool("codebreaker")
+	LootVault.add_crate(5)
+	var r := LootVault.open_crate(0)
+	check(not bool(r["ok"]) and "Null Key" in String(r["msg"]), "a Null crate needs the Null Key (%s)" % r["msg"])
+	LootVault.add_crate(4)
+	r = LootVault.open_crate(1)
+	check(bool(r["ok"]) and String(r["tool"]) == "codebreaker", "the Codebreaker cracks an Encrypted crate")
+	LootVault.add_tool("null_key")
+	LootVault.add_tool("codebreaker")
+	check(LootVault.best_tool_for(4) == "codebreaker", "Encrypted crates spend the Codebreaker before the Null Key")
+	r = LootVault.open_crate(0)
+	var best := 0
+	for d in r.get("drops", []):
+		if String(d["kind"]) == "part":
+			best = maxi(best, Loot.part_tier(String(d["instance"]["id"])))
+	check(bool(r["ok"]) and String(r["tool"]) == "null_key" and best == 5, "a Null crate holds a Mystic part (best tier %d)" % best)
+	# Inner crate drops reach Encrypted when the cap allows, never past the ladder.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var tiers := {}
+	for i in 200:
+		for d in Loot.roll("b_crucible_matron", rng, "smelter_row", "red"):
+			if String(d["kind"]) == "crate":
+				tiers[int(d["tier"])] = true
+	check(tiers.has(4) and not tiers.has(5), "the Crucible Matron drops an Encrypted crate %s" % [tiers.keys()])
+	var red: Dictionary = MapDB.zone("smelter_row", "red").get("crate_tiers", {})
+	check(red.has("4") and red.has("5"), "Smelter Row's Red Yard can hold Encrypted and Null crates %s" % [red])

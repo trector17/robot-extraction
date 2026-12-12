@@ -4,10 +4,13 @@ extends Node3D
 ## wheel, four Bolt Bandit slot machines and a bar. All play uses in-game
 ## Chips only. Player protection: a session HUD (time + net Chips) while
 ## inside, a summary toast on leaving and a reality check every 30 minutes.
+##
+## Everything is in the world: the slot machines (CasinoSlotMachine) and the
+## cashier window (CasinoCashier) pan the camera onto real 3D objects you
+## click; the bartender slides a glass down the bar.
 
 const BlackjackPanel := preload("res://scripts/hub/casino/blackjack_panel.gd")
 const RoulettePanel := preload("res://scripts/hub/casino/roulette_panel.gd")
-const SlotsPanel := preload("res://scripts/hub/casino/slots_panel.gd")
 
 const X0 := -45.6
 const X1 := -20.2
@@ -17,9 +20,8 @@ const WALL_H := 5.5
 const DOOR_Z := -12.0
 const DOOR_W := 4.0
 const REALITY_CHECK_SECS := 1800.0
-const BUY_PRESETS: Array[int] = [50, 100, 500, 1000]
-const CASHOUT_PRESETS: Array[int] = [50, 100, 500]
 const DRINK_PRICE := 10
+const NPC_SLOT_EVERY := Vector2(4.0, 9.0)     # seconds between ambient NPC spins
 const DRINK_LINES: Array[String] = [
 	"You order a Coolant Sour. It tastes like a radiator's opinion of you.",
 	"The bartender slides over a Rusty Nail. It is, legally, a beverage.",
@@ -39,7 +41,11 @@ const WALL := Color(0.2, 0.07, 0.14)
 var hub: Hub
 var bj_tables: Array[CasinoBlackjack] = []
 var roulette: CasinoRoulette
-var slot_machines: Array[CasinoSlots] = []
+var slot_machines: Array[CasinoSlots] = []   # logic of each machine (machines[i].logic)
+var machines: Array[CasinoSlotMachine] = []
+var cashier: CasinoCashier
+var bartender: Node3D
+var drinks: Array[Node3D] = []           # glasses on the bar
 var roulette_history: Array = []
 var interactables: Dictionary = {}       # key -> HubInteractable
 
@@ -60,19 +66,20 @@ var _wheel_speed: float = 0.6
 var _bulbs: Array[MeshInstance3D] = []
 var _bulb_on: StandardMaterial3D
 var _bulb_off: StandardMaterial3D
-var _slot_tops: Array[MeshInstance3D] = []
-var _slot_flash: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _pulse_signs: Array[Label3D] = []
-var _cashier_panel: Dictionary = {}
-
+var _chandelier_bulbs: Array[MeshInstance3D] = []
+var _slot_npcs: Dictionary = {}          # machine index -> {root, home, aside}
+var _npc_slot_t: float = 3.0
+var _slot_light: OmniLight3D
+var _slot_light_base: float = 2.2
+var _flash_t: float = 0.0
+var _hud_panel: PanelContainer
 
 func setup(p_hub: Hub) -> void:
 	hub = p_hub
 	for i in 2:
 		bj_tables.append(CasinoBlackjack.new())
 	roulette = CasinoRoulette.new()
-	for i in 4:
-		slot_machines.append(CasinoSlots.new())
 	_build_shell()
 	_build_cashier()
 	_build_bar()
@@ -201,13 +208,13 @@ func _build_cashier() -> void:
 	Hub.solid_box(self, Vector3(0.3, 3.2, absf(cz - Z0)), Vector3(xa, 1.6, (cz + Z0) / 2), Color(0.18, 0.12, 0.08))
 	Hub.solid_box(self, Vector3(X1 - xa - 0.2, 1.1, 0.7), Vector3((xa + X1) / 2 - 0.1, 0.55, cz), Color(0.3, 0.18, 0.08))
 	RobotBuilder.add_box(self, Vector3(X1 - xa - 0.2, 0.06, 0.8), Vector3((xa + X1) / 2 - 0.1, 1.13, cz), GOLD)
-	# Brass bars.
+	# Brass bars, leaving the glass teller window (x -24.95 .. -23.05) open.
 	var bx := xa + 0.3
 	while bx < X1 - 0.3:
-		RobotBuilder.add_cylinder(self, 0.025, 2.0, Vector3(bx, 2.15, cz - 0.15), Vector3.ZERO, GOLD)
+		if bx < -25.0 or bx > -23.0:
+			RobotBuilder.add_cylinder(self, 0.025, 2.0, Vector3(bx, 2.15, cz - 0.15), Vector3.ZERO, GOLD)
 		bx += 0.28
 	RobotBuilder.add_box(self, Vector3(X1 - xa - 0.2, 0.1, 0.1), Vector3((xa + X1) / 2 - 0.1, 3.15, cz - 0.15), GOLD)
-	RobotBuilder.add_box(self, Vector3(1.4, 0.4, 0.1), Vector3(-24.0, 1.3, cz - 0.15), Color(0.1, 0.1, 0.1))  # window slot
 	# Chip racks behind the counter.
 	for k in 6:
 		var col := [Color(0.9, 0.1, 0.1), Color(0.1, 0.4, 1.0), Color(0.1, 0.8, 0.3), Color(0.1, 0.1, 0.1), Color(0.9, 0.8, 0.2), Color(0.7, 0.2, 0.9)][k] as Color
@@ -216,7 +223,10 @@ func _build_cashier() -> void:
 	var sign := hub.add_sign("CASHIER", Vector3(-24.0, 3.7, cz - 0.1), Color(0.3, 1.0, 0.6), 80, self)
 	_pulse_signs.append(sign)
 	hub.add_sign("Chips for Credits  -  cash out (10% fee)", Vector3(-24.0, 3.3, cz - 0.1), Color(0.8, 1.0, 0.9), 26, self)
-	_npc(Vector3(-24.0, 0, -26.4), PI, 4101, "staff", _staff_look())
+	var teller := _npc(Vector3(-24.0, 0, -25.95), PI, 4101, "teller", {"jacket": Color(0.1, 0.32, 0.22), "pants": Color(0.06, 0.06, 0.08), "headset": 0, "visor": GOLD})
+	cashier = CasinoCashier.make(hub, teller)
+	cashier.position = Vector3(-24.0, 0, cz)
+	add_child(cashier)
 	Hub.light(self, Vector3(-24.0, 4.2, -24.0), Color(0.4, 1.0, 0.7), 1.8, 9)
 	_add_it("cashier", "Cashier: buy or cash out Chips", open_cashier, Vector3(-24.0, 0, -23.8), 2.2)
 
@@ -240,7 +250,7 @@ func _build_bar() -> void:
 	var sign := hub.add_sign("BOLT BAR", Vector3(-25.5, 3.7, 3.3), Color(0.3, 0.8, 1.0), 80, self)
 	sign.rotation.y = PI
 	_pulse_signs.append(sign)
-	_npc(Vector3(-25.5, 0, 2.2), 0.0, 4202, "bartender", {"jacket": Color(0.9, 0.9, 0.85), "headset": 1})
+	bartender = _npc(Vector3(-25.5, 0, 2.2), 0.0, 4202, "bartender", {"jacket": Color(0.9, 0.9, 0.85), "headset": 1})
 	_npc(Vector3(-27.0, 0, -0.5), PI, 4203, "patron")
 	Hub.light(self, Vector3(-25.5, 3.6, 0.5), Color(0.5, 0.75, 1.0), 1.8, 9)
 	_add_it("bar", "Bartender: buy a drink (%d Cr)" % DRINK_PRICE, buy_drink, Vector3(-24.6, 0, -0.3), 2.0)
@@ -291,7 +301,8 @@ func _chandelier(p: Vector3) -> void:
 	RobotBuilder.add_cylinder(self, 0.8, 0.08, p, Vector3.ZERO, GOLD)
 	for k in 8:
 		var a := k * TAU / 8.0
-		RobotBuilder.add_box(self, Vector3(0.12, 0.22, 0.12), p + Vector3(cos(a) * 0.8, -0.15, sin(a) * 0.8), Color(1.0, 0.9, 0.7), true)
+		var b := RobotBuilder.add_box(self, Vector3(0.12, 0.22, 0.12), p + Vector3(cos(a) * 0.8, -0.15, sin(a) * 0.8), Color(1.0, 0.9, 0.7), true)
+		_chandelier_bulbs.append(b)
 
 
 func _build_blackjack(i: int, c: Vector3) -> void:
@@ -332,26 +343,39 @@ func _build_blackjack(i: int, c: Vector3) -> void:
 func _build_slots() -> void:
 	for i in 4:
 		var z := -15.6 + i * 2.4
-		var mx := X0 + 0.75
-		var cab := Hub.solid_box(self, Vector3(0.9, 1.9, 1.1), Vector3(mx, 0.95, z), Color(0.5, 0.06, 0.1))
-		RobotBuilder.add_box(cab, Vector3(0.05, 0.6, 0.85), Vector3(0.46, 0.35, 0), Color(0.3, 0.9, 1.0), true)  # screen
-		for r in 3:
-			RobotBuilder.add_box(cab, Vector3(0.06, 0.45, 0.22), Vector3(0.48, 0.35, -0.27 + r * 0.27), Color(0.95, 0.93, 0.86), true)
-		RobotBuilder.add_box(cab, Vector3(0.4, 0.08, 1.0), Vector3(0.55, -0.15, 0), Color(0.15, 0.1, 0.1))  # button deck
-		RobotBuilder.add_box(cab, Vector3(0.08, 0.08, 0.08), Vector3(0.7, -0.08, 0.2), Color(1.0, 0.3, 0.2), true)
-		RobotBuilder.add_box(cab, Vector3(0.95, 0.12, 1.15), Vector3(0, 0.98, 0), GOLD)
-		RobotBuilder.add_cylinder(cab, 0.03, 0.6, Vector3(0.1, 0.3, 0.62), Vector3.ZERO, Color(0.7, 0.7, 0.75))
-		RobotBuilder.add_box(cab, Vector3(0.12, 0.12, 0.12), Vector3(0.1, 0.62, 0.62), Color(1.0, 0.2, 0.2), true)
-		var top := RobotBuilder.add_box(cab, Vector3(0.5, 0.35, 0.5), Vector3(0, 1.25, 0), Color(1.0, 0.85, 0.2), true)
-		_slot_tops.append(top)
+		var mx := X0 + 0.62
+		var m := CasinoSlotMachine.make(hub, i + 1)
+		m.position = Vector3(mx, 0, z)
+		m.rotation.y = PI / 2            # face +X, into the room
+		add_child(m)
+		machines.append(m)
+		slot_machines.append(m.logic)
+		m.settled.connect(_on_slot_settled.bind(i))
+		# Collision so the pilot can't walk through the cabinet.
+		var body := StaticBody3D.new()
+		body.position = Vector3(mx - 0.02, 1.0, z)
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = Vector3(0.78, 2.0, 0.84)
+		cs.shape = bs
+		body.add_child(cs)
+		add_child(body)
+		# Stool in front of each machine.
+		RobotBuilder.add_cylinder(self, 0.05, 0.62, Vector3(mx + 1.0, 0.31, z), Vector3.ZERO, GOLD)
+		RobotBuilder.add_cylinder(self, 0.2, 0.08, Vector3(mx + 1.0, 0.64, z), Vector3.ZERO, Color(0.6, 0.05, 0.1))
 		_add_it("slots_%d" % (i + 1), "Play Bolt Bandit #%d" % (i + 1), open_slots.bind(i), Vector3(mx + 1.3, 0, z), 1.3)
 	var sign := hub.add_sign("BOLT BANDIT", Vector3(X0 + 0.3, 4.0, -12.0), Color(1.0, 0.35, 1.0), 100, self)
 	sign.rotation.y = PI / 2
 	_pulse_signs.append(sign)
 	hub.add_sign("SLOTS", Vector3(X0 + 0.3, 3.3, -12.0), Color(1.0, 0.85, 0.3), 56, self).rotation.y = PI / 2
-	_npc(Vector3(-43.0, 0, -18.2), PI / 2 + 0.4, 4501, "gambler")
-	_npc(Vector3(-43.2, 0, -5.8), PI / 2 - 0.5, 4502, "gambler")
-	Hub.light(self, Vector3(-42.5, 3.6, -12.0), Color(0.9, 0.4, 1.0), 2.2, 10)
+	# Two regulars at machines 1 and 4. They pull now and then (no Chips
+	# change hands) and step aside when the pilot wants that machine.
+	for idx in [0, 3]:
+		var m := machines[idx]
+		var home := m.position + Vector3(0.95, 0, 0)
+		var root := _npc(home, PI / 2 + (0.15 if idx == 0 else -0.15), 4501 + idx, "slotter")
+		_slot_npcs[idx] = {"root": root, "home": home, "aside": home + Vector3(0.8, 0, (-1.3 if idx == 0 else 1.3))}
+	_slot_light = Hub.light(self, Vector3(-42.5, 3.6, -12.0), Color(0.9, 0.4, 1.0), _slot_light_base, 10)
 
 
 func _build_walkers() -> void:
@@ -370,16 +394,32 @@ func _build_walkers() -> void:
 
 
 func _build_hud() -> void:
-	hud_label = HubUI.label("", 16, Color(1.0, 0.85, 0.5))
-	hud_label.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	# A small, quiet plaque in the bottom-right corner while inside.
+	_hud_panel = PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.06, 0.02, 0.05, 0.62)
+	sb.border_color = Color(GOLD, 0.55)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(6)
+	sb.content_margin_left = 10
+	sb.content_margin_right = 10
+	sb.content_margin_top = 4
+	sb.content_margin_bottom = 4
+	_hud_panel.add_theme_stylebox_override("panel", sb)
+	_hud_panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_hud_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_hud_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_hud_panel.offset_left = -16
+	_hud_panel.offset_right = -16
+	_hud_panel.offset_top = -40
+	_hud_panel.offset_bottom = -40
+	_hud_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud_panel.visible = false
+	hud_label = HubUI.label("", 13, Color(1.0, 0.85, 0.5))
 	hud_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	hud_label.offset_left = -520
-	hud_label.offset_right = -16
-	hud_label.offset_top = -64
-	hud_label.offset_bottom = -36
 	hud_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hud_label.visible = false
-	hub.hud_root.add_child(hud_label)
+	_hud_panel.add_child(hud_label)
+	hub.hud_root.add_child(_hud_panel)
 
 
 # ================================================================== games
@@ -401,68 +441,23 @@ func kick_wheel() -> void:
 
 
 func kick_slot(i: int) -> void:
-	if i >= 0 and i < _slot_flash.size():
-		_slot_flash[i] = 2.0
+	if i >= 0 and i < machines.size():
+		machines[i].npc_spin()
 
 
+## Walk up to the cashier window: the camera settles on the counter.
 func open_cashier() -> void:
-	var w := HubUI.window("LUCKY BOLT CASHIER", Vector2(820, 600), Color(0.3, 1.0, 0.6))
-	_cashier_panel = w
-	_fill_cashier(w["body"], "")
-	hub.open_panel(w["root"])
+	cashier.begin(hub)
 
 
-func _fill_cashier(body: VBoxContainer, msg: String) -> void:
-	for c in body.get_children():
-		c.queue_free()
-	body.add_child(HubUI.label("Credits: %s        Chips: %s" % [HubUI.money(HubState.credits, "credits"), HubUI.money(HubState.chips, "chips")], 22, HubUI.CYAN))
-	body.add_child(HubUI.label("Chips you can still buy today: %s  (daily limit %s)" % [HubUI.money(HubState.chips_left_today(), "chips"), HubUI.money(HubState.DAILY_CHIP_CAP, "chips")], 17, Color(1.0, 0.9, 0.6)))
-	body.add_child(HSeparator.new())
-	body.add_child(HubUI.label("BUY CHIPS  (1 Credit = 1 Chip)", 18, HubUI.ACCENT))
-	var buy_row := HubUI.hbox(10)
-	for amt in BUY_PRESETS:
-		var b := HubUI.button("Buy %d" % amt, _cashier_buy.bind(amt), 150, 18)
-		b.disabled = HubState.chips_left_today() <= 0 or HubState.credits <= 0
-		buy_row.add_child(b)
-	body.add_child(buy_row)
-	body.add_child(HSeparator.new())
-	body.add_child(HubUI.label("CASH OUT  (10% fee: you keep 90%)", 18, HubUI.ACCENT))
-	var out_row := HubUI.hbox(10)
-	for amt in CASHOUT_PRESETS:
-		var recv := int(floor(amt * HubState.CHIP_PRICE * (1.0 - HubState.CASHOUT_FEE)))
-		var b := HubUI.button("%d Chips -> %d Cr" % [amt, recv], _cashier_out.bind(amt), 170, 16)
-		b.disabled = HubState.chips < amt
-		out_row.add_child(b)
-	var all_get := int(floor(HubState.chips * HubState.CHIP_PRICE * (1.0 - HubState.CASHOUT_FEE)))
-	var ball := HubUI.button("All %d -> %d Cr" % [HubState.chips, all_get], _cashier_out.bind(-1), 190, 16)
-	ball.disabled = HubState.chips <= 0
-	out_row.add_child(ball)
-	body.add_child(out_row)
-	body.add_child(HSeparator.new())
-	var m := HubUI.wrap_label(msg if msg != "" else "Chips are for fun on the casino floor. Set yourself a limit before you play.", 17, HubUI.GOOD if msg != "" else HubUI.DIM)
-	body.add_child(m)
-	var played := int(HubState.stats.get("casino_hands", 0))
-	body.add_child(HubUI.label("Lifetime: %d hands played, biggest win %s.   This visit: %s net." % [played, HubUI.money(int(HubState.stats.get("casino_biggest_win", 0)), "chips"), _signed(session_net)], 14, HubUI.DIM))
+## Buys Chips at the cashier (same path as clicking a bill stack).
+func _cashier_buy(amt: int) -> int:
+	return cashier.buy(amt)
 
 
-func _cashier_buy(amt: int) -> void:
-	var got := HubState.buy_chips(amt)
-	var msg := "Bought %d Chips." % got if got > 0 else "Can't buy more Chips: daily limit reached or not enough Credits."
-	if got > 0 and got < amt:
-		msg += " (capped by your Credits or today's limit)"
-	_refresh_cashier(msg)
-
-
-func _cashier_out(amt: int) -> void:
-	var n := HubState.chips if amt < 0 else amt
-	var got := HubState.cash_out_chips(n)
-	_refresh_cashier("Cashed out %d Chips for %d Credits." % [n, got] if got > 0 else "Nothing to cash out.")
-
-
-func _refresh_cashier(msg: String) -> void:
-	if _cashier_panel.is_empty() or not is_instance_valid(_cashier_panel["body"]):
-		return
-	_fill_cashier(_cashier_panel["body"], msg)
+## Cashes out Chips at the cashier (-1 = all). Returns Credits received.
+func _cashier_out(amt: int) -> int:
+	return cashier.cash_out(amt)
 
 
 func open_blackjack(i: int) -> void:
@@ -477,19 +472,110 @@ func open_roulette() -> void:
 	hub.open_panel(w["root"])
 
 
+## Sit down at Bolt Bandit #i+1: the camera pans to the machine face. A
+## regular playing it steps aside first.
 func open_slots(i: int) -> void:
-	var w := HubUI.window("BOLT BANDIT #%d" % (i + 1), Vector2(860, 520), Color(1.0, 0.35, 1.0))
-	(w["body"] as VBoxContainer).add_child(SlotsPanel.new(slot_machines[i], self, i + 1))
-	hub.open_panel(w["root"])
+	var m := machines[i]
+	if _slot_npcs.has(i):
+		var npc: Dictionary = _slot_npcs[i]
+		var root := npc["root"] as Node3D
+		root.create_tween().tween_property(root, "position", npc["aside"] as Vector3, 0.6).set_trans(Tween.TRANS_SINE)
+		HubFX.say(root, ["All yours, pilot. She's warm.", "Go on, I'll watch.", "Careful, that one bites."][i % 3], 2.5)
+	m.begin(hub)
+	if not hub.focus_changed.is_connected(_on_focus_changed):
+		hub.focus_changed.connect(_on_focus_changed)
 
 
+func _on_focus_changed(focused: bool) -> void:
+	if focused:
+		return
+	# Regulars drift back to their machines once the pilot leaves.
+	for idx in _slot_npcs:
+		var npc: Dictionary = _slot_npcs[idx]
+		var root := npc["root"] as Node3D
+		if root.position.distance_to(npc["home"] as Vector3) > 0.05 and not machines[idx].player_using:
+			root.create_tween().tween_property(root, "position", npc["home"] as Vector3, 0.9).set_delay(0.8).set_trans(Tween.TRANS_SINE)
+
+
+func _on_slot_settled(_m: CasinoSlotMachine, bet: int, payout: int, by_player: bool, i: int) -> void:
+	if by_player:
+		record_play("slots", bet, payout)
+	if payout <= 0:
+		return
+	var big := payout >= bet * CasinoSlotMachine.BIG_WIN_MULT
+	if big or by_player:
+		_flash_t = 2.5 if big else 1.0
+	if _slot_npcs.has(i) and not by_player:
+		var root := _slot_npcs[i]["root"] as Node3D
+		HubFX.say(root, ["YES! Come on!", "Ha! Told you she was due.", "Ding ding ding!", "Drinks are on... no, never mind."][randi() % 4], 2.5)
+		_cheer(root)
+	if big:
+		# The whole slot row reacts.
+		for idx in _slot_npcs:
+			if idx != i:
+				var r := _slot_npcs[idx]["root"] as Node3D
+				HubFX.say(r, ["Whoa, machine %d is hot!" % (i + 1), "Look at that payout!", "Lucky bolt strikes!"][randi() % 3], 2.5)
+				_cheer(r)
+		if by_player:
+			hub.announce("BIG WIN!  +%d Chips" % payout, 2.5, Color(1.0, 0.85, 0.3))
+
+
+func _cheer(root: Node3D) -> void:
+	for n in _npcs:
+		if n["root"] == root:
+			n["cheer"] = 1.6
+
+
+## The bartender slides a glass down the bar to you. 10 Credits.
 func buy_drink() -> bool:
 	if not HubState.change("credits", -DRINK_PRICE, "casino_bar_drink"):
-		hub.toast("The bartender eyes your empty wallet. \"Water's free, pal.\"")
+		if bartender:
+			HubFX.say(bartender, "Your wallet's dry, pal. Water's free.", 3.0)
+		else:
+			hub.toast("The bartender eyes your empty wallet. \"Water's free, pal.\"")
 		return false
 	HubState.bump_stat("casino_drinks")
-	hub.toast(DRINK_LINES[randi() % DRINK_LINES.size()], 5.0)
+	var line := DRINK_LINES[randi() % DRINK_LINES.size()]
+	if bartender:
+		HubFX.say(bartender, line, 4.5)
+		for n in _npcs:
+			if n["root"] == bartender:
+				n["pour"] = 1.0
+	else:
+		hub.toast(line, 5.0)
+	_slide_glass()
 	return true
+
+
+func _slide_glass() -> void:
+	var bar_y := 1.17
+	var px := clampf(hub.pilot.global_position.x if hub and hub.pilot else -24.6, -28.6, -22.4)
+	var glass := Node3D.new()
+	glass.position = Vector3(-27.6, bar_y, 0.85)
+	add_child(glass)
+	var hue := randf()
+	var drink_c := Color.from_hsv(hue, 0.75, 1.0)
+	var cup := RobotBuilder.add_cylinder(glass, 0.045, 0.14, Vector3(0, 0.07, 0), Vector3.ZERO, Color(0.8, 0.9, 1.0))
+	var gm := StandardMaterial3D.new()
+	gm.albedo_color = Color(0.8, 0.9, 1.0, 0.3)
+	gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	cup.material_override = gm
+	RobotBuilder.add_cylinder(glass, 0.038, 0.1, Vector3(0, 0.055, 0), Vector3.ZERO, drink_c).material_override = RobotBuilder.make_mat(drink_c, true, 1.5)
+	RobotBuilder.add_box(glass, Vector3(0.008, 0.16, 0.008), Vector3(0.02, 0.13, 0), Color(1.0, 0.3, 0.6)).rotation.z = -0.3   # straw
+	drinks.append(glass)
+	var tw := glass.create_tween()
+	tw.tween_interval(0.5)
+	tw.tween_property(glass, "position", Vector3(px, bar_y, 0.55), 0.9).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
+	tw.tween_property(glass, "rotation:y", 0.4, 0.15)
+	tw.tween_interval(6.0)
+	tw.tween_property(glass, "scale", Vector3.ONE * 0.01, 0.4)
+	tw.tween_callback(func() -> void:
+		drinks.erase(glass)
+		glass.queue_free())
+	while drinks.size() > 4:
+		var old: Node3D = drinks.pop_front()
+		if is_instance_valid(old):
+			old.queue_free()
 
 
 # ================================================================ session
@@ -512,6 +598,7 @@ func start_session() -> void:
 	_next_check = REALITY_CHECK_SECS
 	if hud_label:
 		hud_label.visible = true
+		_hud_panel.visible = true
 	_update_hud()
 
 
@@ -521,6 +608,9 @@ func end_session() -> void:
 	in_session = false
 	if hud_label:
 		hud_label.visible = false
+		_hud_panel.visible = false
+	for m in machines:
+		m.collect_tray()
 	if session_hands > 0:
 		hub.toast("Casino visit: %s, %d plays, net %s." % [format_time(session_time), session_hands, _signed(session_net)], 6.0)
 	else:
@@ -530,7 +620,7 @@ func end_session() -> void:
 func _update_hud() -> void:
 	if hud_label == null or not in_session:
 		return
-	hud_label.text = "LUCKY BOLT   session %s   plays %d   net %s" % [format_time(session_time), session_hands, _signed(session_net)]
+	hud_label.text = "LUCKY BOLT  ·  %s  ·  %d plays  ·  net %s" % [format_time(session_time), session_hands, _signed(session_net)]
 	hud_label.add_theme_color_override("font_color", HubUI.GOOD if session_net > 0 else (HubUI.BAD if session_net < 0 else Color(1.0, 0.85, 0.5)))
 
 
@@ -563,13 +653,30 @@ func _process(delta: float) -> void:
 	if _wheel_pivot:
 		_wheel_speed = lerpf(_wheel_speed, 0.6, clampf(delta * 0.35, 0.0, 1.0))
 		_wheel_pivot.rotation.y += _wheel_speed * delta
-	# Slot top lights
-	for k in _slot_tops.size():
-		_slot_flash[k] = maxf(0.0, _slot_flash[k] - delta)
-		if _slot_flash[k] > 0.0:
-			_slot_tops[k].visible = int(_t * 14.0) % 2 == 0
+	# Chandeliers twinkle: a bulb or two dims for a beat now and then.
+	for k in _chandelier_bulbs.size():
+		var tw := sin(_t * 1.7 + k * 2.39) + sin(_t * 3.1 + k * 0.77)
+		_chandelier_bulbs[k].visible = tw > -1.75
+	# Slot row light cue on wins.
+	if _slot_light:
+		_flash_t = maxf(0.0, _flash_t - delta)
+		if _flash_t > 0.0:
+			_slot_light.light_energy = _slot_light_base * (1.0 + 1.6 * absf(sin(_t * 14.0)))
+			_slot_light.light_color = Color(1.0, 0.85, 0.35) if int(_t * 7.0) % 2 == 0 else Color(1.0, 0.4, 0.9)
 		else:
-			_slot_tops[k].visible = fmod(_t + k * 0.37, 3.0) > 0.4
+			_slot_light.light_energy = _slot_light_base
+			_slot_light.light_color = Color(0.9, 0.4, 1.0)
+	# Regulars pull their machines every few seconds.
+	_npc_slot_t -= delta
+	if _npc_slot_t <= 0.0 and not _slot_npcs.is_empty():
+		_npc_slot_t = randf_range(NPC_SLOT_EVERY.x, NPC_SLOT_EVERY.y)
+		var keys := _slot_npcs.keys()
+		var idx: int = keys[randi() % keys.size()]
+		var npc_root := _slot_npcs[idx]["root"] as Node3D
+		if npc_root.position.distance_to(_slot_npcs[idx]["home"] as Vector3) < 0.1 and machines[idx].npc_spin():
+			for n in _npcs:
+				if n["root"] == npc_root:
+					n["pull"] = 0.6
 	# Staff and gamblers
 	for n in _npcs:
 		var parts: Dictionary = n["parts"]
@@ -578,7 +685,32 @@ func _process(delta: float) -> void:
 		var arm_r := parts["arm_r"] as Node3D
 		var arm_l := parts["arm_l"] as Node3D
 		var torso := parts["torso"] as Node3D
+		var cheer_t: float = float(n.get("cheer", 0.0))
+		if cheer_t > 0.0:
+			n["cheer"] = cheer_t - delta
+			var up := minf(1.0, cheer_t * 3.0)
+			arm_r.rotation.x = -2.8 * up
+			arm_l.rotation.x = -2.6 * up
+			torso.rotation.x = -0.08 * up
+			(n["root"] as Node3D).position.y = absf(sin(cheer_t * 9.0)) * 0.06 * up
+			continue
+		(n["root"] as Node3D).position.y = 0.0
 		match String(n["kind"]):
+			"slotter":
+				var pull_t: float = float(n.get("pull", 0.0))
+				if pull_t > 0.0:
+					n["pull"] = pull_t - delta
+					arm_r.rotation.x = -1.5 + 0.9 * sin((0.6 - pull_t) / 0.6 * PI)
+				else:
+					arm_r.rotation.x = -0.9 + 0.05 * sin(_t * 1.3 + ph)
+				arm_l.rotation.x = -0.25
+				head_n.rotation.x = 0.12 + 0.05 * sin(_t * 0.8 + ph)
+				head_n.rotation.y = 0.15 * sin(_t * 0.3 + ph)
+			"teller":
+				var busy := cashier != null and cashier.using
+				arm_r.rotation.x = (-0.9 - 0.2 * sin(_t * 4.0)) if busy else (-0.3 - 0.2 * sin(_t * 1.2 + ph))
+				arm_l.rotation.x = -0.7 if busy else -0.2
+				head_n.rotation.y = 0.0 if busy else 0.4 * sin(_t * 0.4 + ph)
 			"dealer":
 				arm_r.rotation.x = -0.6 - 0.5 * maxf(0.0, sin(_t * 2.4 + ph))
 				arm_l.rotation.x = -0.3
@@ -587,8 +719,14 @@ func _process(delta: float) -> void:
 				arm_r.rotation.x = -0.3 - 0.25 * sin(_t * 1.5 + ph)
 				head_n.rotation.y = 0.35 * sin(_t * 0.5 + ph)
 			"bartender":
-				arm_r.rotation.x = -0.9
-				arm_r.rotation.z = 0.3 * sin(_t * 3.0)
+				var pour_t: float = float(n.get("pour", 0.0))
+				if pour_t > 0.0:
+					n["pour"] = pour_t - delta
+					arm_r.rotation.x = -1.4
+					arm_r.rotation.z = -0.6 * (1.0 - pour_t)
+				else:
+					arm_r.rotation.x = -0.9
+					arm_r.rotation.z = 0.3 * sin(_t * 3.0)
 				head_n.rotation.y = 0.5 * sin(_t * 0.4 + ph)
 			_:
 				var cheer := maxf(0.0, sin(_t * 0.6 + ph) - 0.93) * 14.0

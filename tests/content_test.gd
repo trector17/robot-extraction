@@ -71,7 +71,7 @@ func _parts() -> void:
 			bad_research.append(id)
 		if p.has("family") and not PartDB.families.has(String(p["family"])):
 			bad_family.append(id)
-	var need_fields := {"chassis": ["capacity", "cargo", "health"], "legs": ["speed", "health"], "weapon": ["kind", "dmg_type", "damage", "fire_rate", "range", "heat", "health", "model"], "core": ["output", "cooling", "health"], "chip": ["mods"]}
+	var need_fields := {"chassis": ["capacity", "cargo", "health"], "legs": ["speed", "health"], "weapon": ["kind", "dmg_type", "damage", "fire_rate", "range", "heat", "health", "model"], "core": ["output", "cooling", "health"], "chip": ["mods"], "head": ["weight", "power", "health", "style", "mods"]}
 	var missing: Array = []
 	for id in PartDB.parts:
 		var p: Dictionary = PartDB.parts[id]

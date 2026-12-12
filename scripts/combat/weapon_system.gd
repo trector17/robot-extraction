@@ -124,7 +124,9 @@ func fire(slot: String, aim: Vector3, extra_spread: float) -> void:
 	var st := _st(slot)
 	st["hold"] = 0.0
 	st["last_aim"] = aim
-	if not robot.has_weapon(slot) or not robot.can_act() or robot.is_venting():
+	if not robot.has_weapon(slot) or not robot.can_act() or robot.is_venting() or _blocked(slot):
+		_stop_visuals(st)
+		_cancel_charge(slot)
 		return
 	var w := robot.weapon_data(slot)
 	var prof := profile(slot)
@@ -158,8 +160,15 @@ func release(slot: String, aim: Vector3) -> void:
 		_release_charge(slot, aim)
 
 
+## Cooldown done AND the robot agrees the arm may fire. Robot.weapon_ready
+## is the single gate subclasses override (e.g. an arm busy carrying a crate).
 func _ready(slot: String) -> bool:
-	return float(robot.cooldowns.get(slot, 0.0)) <= 0.0
+	return robot.weapon_ready(slot)
+
+
+## True when weapon_ready says no for a reason other than the cooldown.
+func _blocked(slot: String) -> bool:
+	return float(robot.cooldowns.get(slot, 0.0)) <= 0.0 and not robot.weapon_ready(slot)
 
 
 func _set_cooldown(slot: String, interval: float) -> void:
@@ -456,7 +465,7 @@ func _fire_charge(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3) -
 	var ct := float(prof.get("charge_time", 0.9)) / maxf(0.1, robot.status.arm_rate_mult(slot))
 	st["charge"] = minf(1.0, float(st["charge"]) + _dt() / maxf(0.05, ct))
 	_pose(slot, Vector3(0, 0, CHARGE_PULLBACK * float(st["charge"])))
-	if robot.team != "player" and float(st["charge"]) >= float(st["ai_release_at"]):
+	if _auto_release() and float(st["charge"]) >= float(st["ai_release_at"]):
 		_release_charge(slot, aim)
 
 
@@ -473,7 +482,7 @@ func _release_charge(slot: String, aim: Vector3) -> void:
 	var c := float(st["charge"])
 	st["charging"] = false
 	st["charge"] = 0.0
-	if not robot.has_weapon(slot) or not robot.can_act() or robot.is_venting():
+	if not robot.has_weapon(slot) or not robot.can_act() or robot.is_venting() or _blocked(slot):
 		_pose(slot, Vector3.ZERO)
 		return
 	var w := robot.weapon_data(slot)
@@ -576,3 +585,11 @@ func _recoil(slot: String, depth: float) -> void:
 
 func _jitter(slot: String) -> void:
 	_pose(slot, Vector3(randf_range(-0.03, 0.03), randf_range(-0.03, 0.03), -0.08))
+
+
+## Non-player robots without a brain that times its own releases swing
+## automatically. EnemyRobot's AIBrain calls release_weapon itself.
+func _auto_release() -> bool:
+	if robot.team == "player":
+		return false
+	return not ("brain" in robot and robot.get("brain") != null)

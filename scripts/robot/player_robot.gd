@@ -128,6 +128,12 @@ func _mouse_captured() -> bool:
 	return Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 
 
+## Mouse buttons fire only while the cursor is captured, so clicking UI never
+## shoots. Gamepad triggers always fire. Headless (tests) has no cursor.
+func _fire_input_allowed() -> bool:
+	return _mouse_captured() or PadInputScript.using_gamepad or DisplayServer.get_name() == "headless"
+
+
 ## True while the pilot's inputs drive the robot (not paused with Esc/Start).
 func input_active() -> bool:
 	return controls_enabled and not _input_released
@@ -184,7 +190,7 @@ func _physics_process(delta: float) -> void:
 
 	var aim := get_aim_point()
 	_aim_arms(delta, aim)
-	if active:
+	if active and _fire_input_allowed():
 		if Input.is_action_pressed("fire_left"):
 			fire_weapon("weapon_l", aim)
 		elif Input.is_action_just_released("fire_left"):
@@ -218,6 +224,8 @@ func _move(delta: float, input: Vector2, active: bool) -> void:
 	if not can_act():
 		dir = Vector3.ZERO
 	var cur := Vector3(velocity.x, 0.0, velocity.z)
+	if dash_timer > 0.0 and not can_act():
+		dash_timer = 0.0  # stagger or overheat shutdown cancels the dash
 	if dash_timer > 0.0:
 		dash_timer -= delta
 		cur = dash_velocity

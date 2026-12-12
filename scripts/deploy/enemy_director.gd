@@ -319,7 +319,11 @@ func _make_enemy(type_id: String, entry: Dictionary, zone_id: String, pos: Vecto
 	e.rotation.y = rng.randf_range(-PI, PI)
 	e.use_steering = true
 	# Pocket loot table key (Loot.enemy_table): bosses roll the boss table.
-	e.enemy_type = "boss" if boss else type_id
+	# A boss entry may name its own table ("loot": "b_vault_warden").
+	e.enemy_type = String(entry.get("loot", "boss")) if boss else type_id
+	var role := String(entry.get("role", t.get("role", "")))
+	if role != "":
+		e.role = role
 	e.set_meta("zone", zone_id)
 	e.set_meta("type", type_id)
 	e.set_meta("base_detect", e.detect_range)

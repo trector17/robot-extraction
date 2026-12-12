@@ -19,9 +19,31 @@ func _run() -> void:
 	GameState.save_path = "user://ui_shot_save.json"
 	GameState.new_game()
 	var scene := "garage"
+	Customize.save_path = "user://ui_shot_custom.json"
+	var paint := RobotPaint.default_paint()
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--scene="):
 			scene = a.trim_prefix("--scene=")
+		elif a.begins_with("--scheme="):
+			paint = RobotPaint.from_scheme(a.trim_prefix("--scheme="), paint)
+		elif a.begins_with("--finish="):
+			paint["finish"] = a.trim_prefix("--finish=")
+		elif a.begins_with("--emblem="):
+			paint["emblem"] = a.trim_prefix("--emblem=")
+		elif a.begins_with("--number="):
+			paint["number"] = a.trim_prefix("--number=")
+		elif a.begins_with("--wear="):
+			paint["wear"] = float(a.trim_prefix("--wear="))
+		elif a.begins_with("--chassis="):
+			GameState.equip_id("chassis", a.trim_prefix("--chassis="))
+		elif a.begins_with("--yaw="):
+			pass
+		elif a.begins_with("--ecol="):
+			paint["emblem_color"] = a.trim_prefix("--ecol=")
+		elif a == "--veteran":
+			GameState.runs = 20
+			GameState.extracts = 12
+	Customize.set_paint(paint)
 	var g: Node
 	match scene:
 		"deploy":
@@ -36,7 +58,21 @@ func _run() -> void:
 	if scene == "deploy" or scene == "hub":
 		for i in 90:
 			await get_tree().process_frame
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--yaw=") and g.get("bay") != null:
+			g.bay.set("_yaw", float(a.trim_prefix("--yaw=")))
+			g.bay.set("_idle", -1000.0)
+	if "--dronecam" in OS.get_cmdline_user_args():
+		var ev := InputEventKey.new()
+		ev.physical_keycode = KEY_V
+		ev.pressed = true
+		Input.parse_input_event(ev)
+		for i in 40:
+			await get_tree().process_frame
 	match shot:
+		"paint":
+			g.call("set_mode", "paint")
+			await get_tree().process_frame
 		"esc":
 			# Real key press: exercises the Esc -> pause menu path.
 			var ev := InputEventKey.new()
@@ -62,6 +98,11 @@ func _run() -> void:
 			PauseMenu.open_settings(3)
 	for i in 8:
 		await get_tree().process_frame
+	if "--dump" in OS.get_cmdline_user_args():
+		for mi in g.find_children("*", "MeshInstance3D", true, false):
+			var m := (mi as MeshInstance3D).material_override as StandardMaterial3D
+			if m and mi.get_parent() and String(mi.get_parent().name) in ["chassis", "weapon_l", "weapon_r", "legs"]:
+				print(mi.get_parent().name, " px=", (m.albedo_texture.get_image().get_pixel(5,5) if m.albedo_texture else Color.BLACK), " tex=", m.albedo_texture != null, " col=", m.albedo_color, " tri=", m.uv1_triplanar, " metal=", m.metallic, " vis=", mi.visible)
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
 	img.save_png(out)

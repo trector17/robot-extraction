@@ -103,7 +103,7 @@ static func daily_stock(date: String = "") -> Array:
 		date = today()
 	var pool: Array[String] = []
 	for id in PartDB.parts:
-		if not PartDB.is_junk(String(id)) and sell_price(String(id)) > 0:
+		if not PartDB.is_junk(String(id)) and not PartDB.is_boss_only(String(id)) and sell_price(String(id)) > 0:
 			pool.append(String(id))
 	pool.sort()
 	var rng := RandomNumberGenerator.new()

@@ -263,9 +263,9 @@ func _run() -> void:
 	looter.queue_free()
 	var warden: EnemyRobot = null
 	for r in w.director.robots():
-		if r is EnemyRobot and String((r as Node).get_meta("zone", "")) == "red" and (r as EnemyRobot).enemy_type == "boss":
+		if r is EnemyRobot and String((r as Node).get_meta("zone", "")) == "red" and r.has_meta("boss"):
 			warden = r
-	check(warden != null, "Vault Warden rolls the boss pocket table (enemy_type 'boss', zone red)")
+	check(warden != null and warden.enemy_type == "b_vault_warden", "Vault Warden rolls its own boss table (enemy_type '%s', zone red)" % (warden.enemy_type if warden else "?"))
 	var crates_before := 0
 	for n in get_tree().get_nodes_in_group("locked_crates"):
 		crates_before += 1

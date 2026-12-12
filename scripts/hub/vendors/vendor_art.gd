@@ -790,3 +790,311 @@ static func dial() -> StandardMaterial3D:
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 		m.roughness = 0.3
 		return m)
+
+
+# ============================================================ storefronts
+# Facade materials for the freestanding shops: each texture is drawn with
+# a matching height image, turned into a normal map, and both are cached.
+# All are world-triplanar so a 9 m wall and a 0.3 m pier share the scale.
+
+## Builds (once) an albedo + normal pair. `build` returns [albedo, height].
+static func _pair(key: String, build: Callable, strength: float = 3.0) -> void:
+	if _tex.has(key):
+		return
+	var imgs: Array = build.call()
+	var alb: Image = imgs[0]
+	alb.generate_mipmaps()
+	_tex[key] = ImageTexture.create_from_image(alb)
+	var hgt: Image = imgs[1]
+	hgt.convert(Image.FORMAT_RGBA8)
+	hgt.bump_map_to_normal_map(strength)
+	hgt.generate_mipmaps()
+	_tex[key + "_n"] = ImageTexture.create_from_image(hgt)
+
+
+static func _surface(key: String, tint: Color, rough: float, scale: float, metallic: float = 0.0, nscale: float = 1.0) -> StandardMaterial3D:
+	return _std("surf_%s_%s_%.2f_%.2f_%.2f" % [key, tint.to_html(), rough, scale, metallic], func() -> StandardMaterial3D:
+		var m := StandardMaterial3D.new()
+		m.albedo_color = tint
+		m.albedo_texture = _tex[key]
+		m.normal_enabled = true
+		m.normal_texture = _tex[key + "_n"]
+		m.normal_scale = nscale
+		m.roughness = rough
+		m.metallic = metallic
+		m.uv1_triplanar = true
+		m.uv1_world_triplanar = true
+		m.uv1_scale = Vector3.ONE * scale
+		return m)
+
+
+## Brick: running bond, per-brick colour drift, recessed mortar.
+static func brick(tint: Color, scale: float = 0.75) -> StandardMaterial3D:
+	_pair("brick", func() -> Array:
+		var s := 256
+		var alb := Image.create(s, s, false, Image.FORMAT_RGB8)
+		var hgt := Image.create(s, s, false, Image.FORMAT_RGB8)
+		var n := _noise(61, 0.08, 3)
+		for y in s:
+			var row := y / 32
+			var off := 32 if row % 2 == 1 else 0
+			for x in s:
+				var bx := ((x + off) % s) / 64
+				var lx := (x + off) % 64
+				var ly := y % 32
+				var mortar := lx < 3 or ly < 3
+				var r := _hash01(bx, row, 4)
+				var g := n.get_noise_2d(float(x), float(y))
+				var c := Color(0.82, 0.8, 0.76) * (0.85 + 0.1 * g)
+				var h := 0.2
+				if not mortar:
+					var v := 0.8 + 0.25 * r + 0.12 * g + 0.08 * (_hash01(x, y, 5) - 0.5)
+					c = Color(v, v, v)
+					if _hash01(bx, row, 9) > 0.86:
+						c = c.darkened(0.3)   # the odd burnt brick
+					var edge := mini(mini(lx - 3, 63 - lx), mini(ly - 3, 31 - ly))
+					h = 0.75 + 0.15 * g - (0.25 if edge < 1 else 0.0)
+				alb.set_pixel(x, y, c)
+				hgt.set_pixel(x, y, Color(h, h, h))
+		return [alb, hgt], 4.0)
+	return _surface("brick", tint, 0.85, scale, 0.0, 1.0)
+
+
+## Horizontal lap siding: boards with a shadow under each lap and grain.
+static func siding(tint: Color, scale: float = 0.6) -> StandardMaterial3D:
+	_pair("siding", func() -> Array:
+		var s := 256
+		var alb := Image.create(s, s, false, Image.FORMAT_RGB8)
+		var hgt := Image.create(s, s, false, Image.FORMAT_RGB8)
+		var n := _noise(71, 0.02, 4)
+		for y in s:
+			var board := y / 32
+			var ly := float(y % 32) / 32.0
+			for x in s:
+				var g := n.get_noise_2d(float(x) * 0.25 + board * 70.0, float(y) * 5.0)
+				var v := 0.78 + 0.14 * g + (_hash01(board, x / 128, 3) - 0.5) * 0.12
+				v *= lerpf(1.0, 0.62, pow(ly, 4.0))   # lap shadow at the bottom
+				if y % 32 == 31:
+					v *= 0.4
+				alb.set_pixel(x, y, Color(v, v, v))
+				var h := 0.3 + 0.6 * ly + 0.05 * g
+				hgt.set_pixel(x, y, Color(h, h, h))
+		return [alb, hgt], 3.0)
+	return _surface("siding", tint, 0.55, scale, 0.0, 0.9)
+
+
+## Plaster/stucco: soft blotches, fine sand grain and a few hairline cracks.
+static func stucco(tint: Color, scale: float = 0.5) -> StandardMaterial3D:
+	_pair("stucco", func() -> Array:
+		var s := 256
+		var alb := Image.create(s, s, false, Image.FORMAT_RGB8)
+		var hgt := Image.create(s, s, false, Image.FORMAT_RGB8)
+		var n := _noise(81, 0.01, 4)
+		var f := _noise(82, 0.3, 2)
+		for y in s:
+			for x in s:
+				var b := n.get_noise_2d(float(x), float(y))
+				var g := f.get_noise_2d(float(x), float(y))
+				var v := 0.9 + 0.08 * b + 0.05 * g
+				alb.set_pixel(x, y, Color(v, v, v))
+				var h := 0.5 + 0.3 * g + 0.1 * b
+				hgt.set_pixel(x, y, Color(h, h, h))
+		for k in 4:
+			var px := _hash01(k, 0, 83) * s
+			var py := _hash01(k, 1, 83) * s
+			var ang := _hash01(k, 2, 83) * TAU
+			for i in 60:
+				ang += (_hash01(k, i, 84) - 0.5) * 0.8
+				px += cos(ang)
+				py += sin(ang)
+				var ix := posmod(int(px), s)
+				var iy := posmod(int(py), s)
+				alb.set_pixel(ix, iy, alb.get_pixel(ix, iy).darkened(0.3))
+				hgt.set_pixel(ix, iy, Color(0.1, 0.1, 0.1))
+		return [alb, hgt], 2.5)
+	return _surface("stucco", tint, 0.9, scale, 0.0, 0.7)
+
+
+## Riveted steel panels: seams, rivet rows and rust tears under each rivet.
+static func plate(tint: Color, scale: float = 0.5) -> StandardMaterial3D:
+	_pair("plate", func() -> Array:
+		var s := 256
+		var alb := Image.create(s, s, false, Image.FORMAT_RGB8)
+		var hgt := Image.create(s, s, false, Image.FORMAT_RGB8)
+		var n := _noise(91, 0.02, 4)
+		for y in s:
+			for x in s:
+				var px := x / 128
+				var py := y / 128
+				var lx := x % 128
+				var ly := y % 128
+				var g := n.get_noise_2d(float(x), float(y))
+				var v := 0.82 + 0.1 * g + (_hash01(px, py, 2) - 0.5) * 0.1
+				var h := 0.6
+				if lx < 2 or ly < 2:
+					v *= 0.35
+					h = 0.1
+				# Rivets 8 px in from each seam, every 16 px.
+				for cc: Vector2 in [Vector2(8, float(ly - ly % 16) + 8.0), Vector2(float(lx - lx % 16) + 8.0, 8)]:
+					var d := Vector2(lx, ly).distance_to(cc)
+					if d < 3.0:
+						v = 0.95 - d * 0.1
+						h = 1.0 - d * 0.15
+				# Rust tears running down from the rivet line.
+				if lx > 4 and ly > 10 and ly < 60 and (lx % 16) > 6 and (lx % 16) < 10:
+					var tear := clampf(n.get_noise_2d(float(x) * 4.0, 50.0) * 2.0, 0.0, 1.0) * (1.0 - float(ly - 10) / 50.0)
+					alb.set_pixel(x, y, Color(v, v, v).lerp(Color(0.5, 0.3, 0.18), tear * 0.6))
+				else:
+					alb.set_pixel(x, y, Color(v, v, v))
+				hgt.set_pixel(x, y, Color(h, h, h))
+		return [alb, hgt], 3.0)
+	return _surface("plate", tint, 0.5, scale, 0.45, 0.9)
+
+
+## Roof shingles: staggered rows of round-bottomed tiles, darker under each lap.
+static func shingles(tint: Color, scale: float = 0.8) -> StandardMaterial3D:
+	_pair("shingle", func() -> Array:
+		var s := 256
+		var alb := Image.create(s, s, false, Image.FORMAT_RGB8)
+		var hgt := Image.create(s, s, false, Image.FORMAT_RGB8)
+		var n := _noise(101, 0.05, 3)
+		for y in s:
+			var row := y / 32
+			var off := 16 if row % 2 == 1 else 0
+			for x in s:
+				var tx := ((x + off) % s) / 32
+				var lx := float((x + off) % 32) - 15.5
+				var ly := float(y % 32)
+				# Rounded bottom edge: the tile ends lower in its middle.
+				var bottom := 31.0 - (lx * lx) / 40.0
+				var inside := ly < bottom
+				var v := 0.75 + 0.2 * _hash01(tx, row, 6) + 0.08 * n.get_noise_2d(float(x), float(y))
+				v *= lerpf(0.65, 1.0, ly / 32.0)
+				var h := ly / 32.0
+				if not inside:
+					v *= 0.45
+					h = 0.0
+				alb.set_pixel(x, y, Color(v, v, v))
+				hgt.set_pixel(x, y, Color(h, h, h))
+		return [alb, hgt], 4.0)
+	var m := _surface("shingle", tint, 0.6, scale, 0.1, 1.0)
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return m
+
+
+## Street pavers: 2:1 stones in running bond with sandy joints.
+static func pavers(tint: Color, scale: float = 0.6) -> StandardMaterial3D:
+	_pair("paver", func() -> Array:
+		var s := 256
+		var alb := Image.create(s, s, false, Image.FORMAT_RGB8)
+		var hgt := Image.create(s, s, false, Image.FORMAT_RGB8)
+		var n := _noise(111, 0.06, 3)
+		for y in s:
+			var row := y / 32
+			var off := 32 if row % 2 == 1 else 0
+			for x in s:
+				var bx := ((x + off) % s) / 64
+				var lx := (x + off) % 64
+				var ly := y % 32
+				var g := n.get_noise_2d(float(x), float(y))
+				var joint := lx < 2 or ly < 2
+				var v := 0.72 + 0.2 * _hash01(bx, row, 12) + 0.08 * g
+				var edge := mini(mini(lx - 2, 63 - lx), mini(ly - 2, 31 - ly))
+				var h := 0.8 - (0.2 if edge < 2 else 0.0) + 0.05 * g
+				if joint:
+					v = 0.4
+					h = 0.0
+				alb.set_pixel(x, y, Color(v, v * 0.98, v * 0.95))
+				hgt.set_pixel(x, y, Color(h, h, h))
+		return [alb, hgt], 3.0)
+	var m := _surface("paver", tint, 0.7, scale, 0.0, 1.0)
+	return m
+
+
+## Arched (Quonset) roof shell: half-ellipse `span` wide and `rise` high,
+## extruded `length` along X, with corrugation ripples across the arc.
+static func arch_mesh(span: float, rise: float, length: float, ridges: int = 40, amp: float = 0.03) -> ArrayMesh:
+	var key := "arch%.2f_%.2f_%.2f_%d_%.3f" % [span, rise, length, ridges, amp]
+	if _meshes.has(key):
+		return _meshes[key]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var steps := ridges * 6
+	var pts: Array[Vector3] = []
+	for i in steps + 1:
+		var u := float(i) / steps
+		var a := PI * u
+		var base := Vector3(0, sin(a) * rise, -cos(a) * span / 2)
+		var out := Vector3(0, sin(a) / rise, -cos(a) / (span / 2)).normalized()   # ellipse normal
+		pts.append(base + out * sin(u * ridges * TAU) * amp)
+	var nrm: Array[Vector3] = []
+	for i in steps + 1:
+		var t := pts[mini(i + 1, steps)] - pts[maxi(i - 1, 0)]
+		var nv := Vector3(0, t.z, -t.y).normalized()
+		if nv.dot(Vector3(0, pts[i].y, pts[i].z)) < 0.0:
+			nv = -nv
+		nrm.append(nv)
+	for i in steps:
+		var u0 := float(i) / steps
+		var u1 := float(i + 1) / steps
+		var a0 := pts[i] + Vector3(-length / 2, 0, 0)
+		var a1 := pts[i] + Vector3(length / 2, 0, 0)
+		var b0 := pts[i + 1] + Vector3(-length / 2, 0, 0)
+		var b1 := pts[i + 1] + Vector3(length / 2, 0, 0)
+		for v in [[a0, nrm[i], Vector2(u0 * 4.0, 0)], [b0, nrm[i + 1], Vector2(u1 * 4.0, 0)], [b1, nrm[i + 1], Vector2(u1 * 4.0, length / 3.0)],
+				[a0, nrm[i], Vector2(u0 * 4.0, 0)], [b1, nrm[i + 1], Vector2(u1 * 4.0, length / 3.0)], [a1, nrm[i], Vector2(u0 * 4.0, length / 3.0)]]:
+			st.set_normal(v[1])
+			st.set_uv(v[2])
+			st.add_vertex(v[0])
+	var m := st.commit()
+	_meshes[key] = m
+	return m
+
+
+## Half-ellipse end wall for arch_mesh (in the Y-Z plane, facing -X).
+static func arch_cap_mesh(span: float, rise: float, segs: int = 24) -> ArrayMesh:
+	var key := "archcap%.2f_%.2f_%d" % [span, rise, segs]
+	if _meshes.has(key):
+		return _meshes[key]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in segs:
+		var a0 := PI * float(i) / segs
+		var a1 := PI * float(i + 1) / segs
+		var p0 := Vector3(0, sin(a0) * rise, -cos(a0) * span / 2)
+		var p1 := Vector3(0, sin(a1) * rise, -cos(a1) * span / 2)
+		for p in [Vector3.ZERO, p1, p0]:
+			st.set_normal(Vector3.LEFT)
+			st.set_uv(Vector2(p.z, -p.y))
+			st.add_vertex(p)
+		for p in [Vector3.ZERO, p0, p1]:   # both sides (seen from inside too)
+			st.set_normal(Vector3.RIGHT)
+			st.set_uv(Vector2(p.z, -p.y))
+			st.add_vertex(p + Vector3(0.002, 0, 0))
+	var m := st.commit()
+	_meshes[key] = m
+	return m
+
+
+## A slab mesh instance whose local X/Z axes are given (roof planes etc.).
+static func slab(parent: Node3D, mesh: Mesh, center: Vector3, ax: Vector3, az: Vector3, mat: Material) -> MeshInstance3D:
+	var m := mi(parent, mesh, center, mat)
+	var x := ax.normalized()
+	var z := az.normalized()
+	m.basis = Basis(x, z.cross(x), z)
+	return m
+
+
+## Measures a label's text in metres (single or multi-line).
+static func text_size(l: Label3D) -> Vector2:
+	var font: Font = l.font if l.font else ThemeDB.fallback_font
+	var sz := font.get_multiline_string_size(l.text, HORIZONTAL_ALIGNMENT_CENTER, -1, l.font_size)
+	return (sz + Vector2.ONE * l.outline_size) * l.pixel_size
+
+
+## Shrinks a label's pixel_size until its text fits inside `box` (metres).
+static func fit(l: Label3D, box: Vector2) -> Label3D:
+	var sz := text_size(l)
+	var k := minf(1.0, minf(box.x / maxf(sz.x, 0.001), box.y / maxf(sz.y, 0.001)))
+	l.pixel_size *= k
+	return l

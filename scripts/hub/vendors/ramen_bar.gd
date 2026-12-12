@@ -149,10 +149,10 @@ func _build_front() -> void:
 		n.add_child(q)
 		_noren.append(n)
 	A.cyl(self, 0.02, 3.8, Vector3(31.15, 3.56, 0), A.wood(Color(0.45, 0.3, 0.2), 0.5), Vector3(PI / 2, 0, 0), 8)
-	label(self, "RUST  RAMEN", Vector3(31.12, 3.2, -0.5), Color(0.95, 0.92, 0.85), 40, 0.005).outline_size = 0
-	# Ribbed paper lanterns.
-	for k in 3:
-		var lz := -1.6 + k * 1.6
+	label(self, "RUST  RAMEN", Vector3(31.12, 3.2, 0.0), Color(0.95, 0.92, 0.85), 40, 0.005).outline_size = 0
+	# Ribbed paper lanterns either side of the name (never in front of it).
+	for k in 2:
+		var lz := -1.62 + k * 3.24
 		var lp := Vector3(30.9, 3.0, lz)
 		A.rod(self, lp + Vector3(0, 0.2, 0), lp + Vector3(0, 0.5, 0), 0.004, A.rubber())
 		var m := StandardMaterial3D.new()

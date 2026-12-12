@@ -76,6 +76,27 @@ func _run() -> void:
 	w["root"].emit_signal("close_requested")
 	await frames(2)
 	check(not hub.is_panel_open() and hub.pilot.controls_enabled, "closing a panel frees the pilot")
+	# In-world focus + clicking a 3D object through a real raycast
+	var probe := Node3D.new()
+	probe.position = Vector3(0, 1, 30)
+	hub.add_child(probe)
+	var hits: Array = []
+	var clk := HubClickable.make(probe, Vector3(0.5, 0.5, 0.5), Vector3.ZERO, "Probe", func(b: int, _p: Vector3) -> void: hits.append(b))
+	hub.focus_view(self, Hub.view(Vector3(0, 1, 32), Vector3(0, 1, 30)), "hint", func() -> void: hits.append(-1), 0.0)
+	await frames(3)
+	check(hub.is_focused() and not hub.pilot.controls_enabled, "focus_view takes the camera and freezes the pilot")
+	var centre := hub.get_viewport().get_visible_rect().size / 2
+	var pick := hub.pick_clickable(centre)
+	check(not pick.is_empty() and pick["clickable"] == clk, "raycast from the focus camera finds the clickable under the cursor")
+	clk.click(MOUSE_BUTTON_LEFT)
+	check(hits.has(MOUSE_BUTTON_LEFT), "clicking a clickable fires its callback")
+	hub.end_focus(0.0)
+	await frames(2)
+	check(not hub.is_focused() and hub.pilot.controls_enabled and hits.has(-1), "end_focus returns to the pilot and runs on_exit")
+	check(HubChips.breakdown(726) == [500, 100, 100, 25, 1], "chip breakdown uses the fewest chips")
+	var st := HubChips.build_stack(probe, 130, Vector3.ZERO)
+	check(st.get_child_count() == 3 and HubChips.stack_amount(st) == 130, "chip stack builds one chip per denomination piece")
+	probe.queue_free()
 	print("  modules loaded: ", hub.modules.keys())
 
 	# Module tests

@@ -10,6 +10,13 @@ extends Node3D
 ## HubInteractables. The hub loads every module that exists, so modules can
 ## be added or removed without touching this file.
 ##
+## Interactions happen IN the world, not in popup windows: a module calls
+## focus_view() to pan the camera onto its table / counter / machine, then
+## the player clicks HubClickables (scripts/hub/interact/clickable.gd) placed
+## on real 3D objects. Use HubChips for physical chips, HubFX for floating
+## text, speech bubbles and markers, and announce() for a dealer's call.
+## open_panel() remains for the few things that are genuinely menus.
+##
 ## Layout (metres, +X east, -Z north). The Base door is at (0, 0, 12).
 
 const ZONES := {
@@ -38,6 +45,20 @@ var modules: Dictionary = {}     # module name -> Node3D
 var _last_zone: String = ""
 var display_root: Node3D
 
+# In-world focus (camera pans to a table / counter / machine; see focus_view)
+signal focus_changed(focused: bool)
+signal focus_wheel(step: int)
+var focus_cam: Camera3D
+var focus_owner: Object
+var _focus_exit: Callable
+var _focus_tween: Tween
+var _focusing: bool = false
+var hovered_clickable: HubClickable
+var tooltip_label: Label
+var hint_label: Label
+var announce_label: Label
+var _announce_tween: Tween
+
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -49,6 +70,12 @@ func _ready() -> void:
 	pilot.name = "Pilot"
 	pilot.position = SPAWN_POS
 	add_child(pilot)
+	focus_cam = Camera3D.new()
+	focus_cam.name = "FocusCamera"
+	focus_cam.fov = 60
+	focus_cam.near = 0.02
+	focus_cam.far = 300
+	add_child(focus_cam)
 	_load_modules()
 	HubState.wallet_changed.connect(_refresh_wallet)
 	_refresh_wallet()
@@ -149,6 +176,153 @@ func zone_at(p: Vector3) -> String:
 func module(name: String) -> Node3D:
 	return modules.get(name)
 
+
+
+# ------------------------------------------------------- in-world focus
+## Pans the camera from the pilot's view to `target` (a camera transform:
+## origin = eye, looking down -Z) and frees the mouse so the player can
+## click HubClickables in the scene. `owner` is the module running the
+## interaction (check hub.focus_owner == self before handling keys).
+## `hint` shows a one-line control hint at the bottom. `on_exit` runs when
+## the player leaves (Esc) or end_focus() is called. Calling it again while
+## already focused just pans to the new view (same as move_focus).
+func focus_view(owner: Object, target: Transform3D, hint: String = "", on_exit: Callable = Callable(), duration: float = 0.8) -> void:
+	close_panel()
+	if not is_focused():
+		focus_cam.global_transform = pilot.camera.global_transform
+		focus_cam.fov = pilot.camera.fov
+		focus_cam.current = true
+		pilot.controls_enabled = false
+		pilot.model_root.visible = false
+		pilot.velocity = Vector3.ZERO
+	focus_owner = owner
+	_focus_exit = on_exit
+	set_hint(hint)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	move_focus(target, duration)
+	focus_changed.emit(true)
+
+
+## Pans the focus camera to another view (e.g. table -> wheel -> table).
+func move_focus(target: Transform3D, duration: float = 0.8, fov: float = 60.0) -> void:
+	if _focus_tween and _focus_tween.is_valid():
+		_focus_tween.kill()
+	if duration <= 0.0:
+		focus_cam.global_transform = target
+		focus_cam.fov = fov
+		_focusing = false
+		return
+	_focusing = true
+	var from := focus_cam.global_transform
+	var fov_from := focus_cam.fov
+	_focus_tween = create_tween()
+	_focus_tween.tween_method(func(t: float) -> void:
+		var e := ease(t, -2.2)  # ease in-out
+		focus_cam.global_transform = from.interpolate_with(target, e)
+		focus_cam.fov = lerpf(fov_from, fov, e), 0.0, 1.0, duration)
+	_focus_tween.tween_callback(func() -> void: _focusing = false)
+
+
+## Leaves the focused view and pans back to the pilot.
+func end_focus(duration: float = 0.6) -> void:
+	if not is_focused():
+		return
+	var cb := _focus_exit
+	_focus_exit = Callable()
+	focus_owner = null
+	_set_hover(null)
+	set_hint("")
+	if cb.is_valid():
+		cb.call()
+	if _focus_tween and _focus_tween.is_valid():
+		_focus_tween.kill()
+	var finish := func() -> void:
+		pilot.camera.current = true
+		pilot.controls_enabled = true
+		pilot.model_root.visible = true
+		_focusing = false
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		focus_changed.emit(false)
+	if duration <= 0.0:
+		finish.call()
+		return
+	_focusing = true
+	var from := focus_cam.global_transform
+	_focus_tween = create_tween()
+	_focus_tween.tween_method(func(t: float) -> void:
+		focus_cam.global_transform = from.interpolate_with(pilot.camera.global_transform, ease(t, -2.2)), 0.0, 1.0, duration)
+	_focus_tween.tween_callback(finish)
+
+
+func is_focused() -> bool:
+	return focus_cam != null and focus_cam.current
+
+
+## A transform for a camera at `eye` looking at `look_at`.
+static func view(eye: Vector3, look_at: Vector3) -> Transform3D:
+	return Transform3D(Basis(), eye).looking_at(look_at, Vector3.UP)
+
+
+## One-line control hint at the bottom of the screen ("" hides it).
+func set_hint(text: String) -> void:
+	if hint_label:
+		hint_label.text = text
+		hint_label.visible = text != ""
+
+
+## Big centred line, like a dealer's call ("No more bets!").
+func announce(text: String, seconds: float = 2.5, color: Color = HubUI.ACCENT) -> void:
+	announce_label.text = text
+	announce_label.add_theme_color_override("font_color", color)
+	announce_label.modulate.a = 1.0
+	if _announce_tween and _announce_tween.is_valid():
+		_announce_tween.kill()
+	_announce_tween = create_tween()
+	_announce_tween.tween_interval(seconds)
+	_announce_tween.tween_property(announce_label, "modulate:a", 0.0, 0.4)
+
+
+func _set_hover(c: HubClickable) -> void:
+	if c == hovered_clickable:
+		return
+	if hovered_clickable and is_instance_valid(hovered_clickable):
+		hovered_clickable.set_hovered(false)
+	hovered_clickable = c
+	if c:
+		c.set_hovered(true)
+
+
+## Clickable under a screen point while focused, and the hit position.
+func pick_clickable(screen_pos: Vector2) -> Dictionary:
+	if not is_focused():
+		return {}
+	var from := focus_cam.project_ray_origin(screen_pos)
+	var dir := focus_cam.project_ray_normal(screen_pos)
+	var q := PhysicsRayQueryParameters3D.create(from, from + dir * 30.0, HubClickable.CLICK_LAYER)
+	q.collide_with_areas = true
+	q.collide_with_bodies = false
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty():
+		return {}
+	var c := hit["collider"] as HubClickable
+	if c == null or not c.enabled or not c.is_visible_in_tree():
+		return {}
+	return {"clickable": c, "position": hit["position"]}
+
+
+func _update_hover() -> void:
+	if not is_focused() or _focusing:
+		_set_hover(null)
+		tooltip_label.visible = false
+		return
+	var mp := get_viewport().get_mouse_position()
+	var hit := pick_clickable(mp)
+	var c: HubClickable = hit.get("clickable") if not hit.is_empty() else null
+	_set_hover(c)
+	tooltip_label.visible = c != null and c.tooltip != ""
+	if tooltip_label.visible:
+		tooltip_label.text = c.tooltip
+		tooltip_label.position = mp + Vector2(18, 14)
 
 # ------------------------------------------------------------- building
 func _build_environment() -> void:
@@ -357,6 +531,29 @@ func _build_ui() -> void:
 	help.offset_top = -30
 	hud_root.add_child(help)
 
+	announce_label = HubUI.label("", 34, HubUI.ACCENT)
+	announce_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	announce_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	announce_label.offset_left = -700
+	announce_label.offset_right = 700
+	announce_label.offset_top = -210
+	announce_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud_root.add_child(announce_label)
+
+	hint_label = HubUI.label("", 16, HubUI.DIM)
+	hint_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint_label.offset_left = -700
+	hint_label.offset_right = 700
+	hint_label.offset_top = -40
+	hint_label.visible = false
+	hud_root.add_child(hint_label)
+
+	tooltip_label = HubUI.label("", 16, Color.WHITE)
+	tooltip_label.visible = false
+	tooltip_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud_root.add_child(tooltip_label)
+
 	panel_holder = Control.new()
 	panel_holder.set_anchors_preset(Control.PRESET_FULL_RECT)
 	panel_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -382,11 +579,28 @@ func _unhandled_input(event: InputEvent) -> void:
 	if is_panel_open() and event.is_action_pressed("release_mouse"):
 		close_panel()
 		get_viewport().set_input_as_handled()
+		return
+	if not is_focused():
+		return
+	if event.is_action_pressed("release_mouse"):
+		get_viewport().set_input_as_handled()
+		end_focus()
+	elif event is InputEventMouseButton and event.pressed:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			focus_wheel.emit(1 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else -1)
+			get_viewport().set_input_as_handled()
+		elif not _focusing:
+			var hit := pick_clickable(mb.position)
+			if not hit.is_empty():
+				get_viewport().set_input_as_handled()
+				(hit["clickable"] as HubClickable).click(mb.button_index, hit["position"])
 
 
 func _process(_delta: float) -> void:
 	if pilot == null:
 		return
+	_update_hover()
 	var z := zone_at(pilot.global_position)
 	if z != _last_zone:
 		_last_zone = z
@@ -394,7 +608,7 @@ func _process(_delta: float) -> void:
 		zone_label.text = String(names.get(z, z.to_upper()))
 		zone_label.modulate.a = 1.0
 		create_tween().tween_property(zone_label, "modulate:a", 0.0, 2.5).set_delay(1.5)
-	if is_panel_open() or not pilot.controls_enabled:
+	if is_panel_open() or not pilot.controls_enabled or is_focused():
 		prompt_label.text = ""
 	elif pilot.nearest:
 		var lock := pilot.nearest.lock_text()

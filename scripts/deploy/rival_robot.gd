@@ -223,6 +223,8 @@ func _think() -> void:
 		target = engage_this
 		state = "engage"
 	elif flee:
+		if state != "flee":
+			GadgetEffects.rival_smoke(self)  # gadgets: rivals pop one smoke when they break off
 		state = "flee"
 		flee_from = threat.global_position
 		flee_timer = 3.0

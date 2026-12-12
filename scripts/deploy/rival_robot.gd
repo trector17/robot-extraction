@@ -290,7 +290,7 @@ func _goal_think() -> void:
 	# Drop finished or vanished goals.
 	if goal_kind == "wreck" and (goal_node == null or not is_instance_valid(goal_node) or (goal_node as Robot).salvage.is_empty() or cargo_full()):
 		_clear_goal()
-	elif goal_kind == "container" and (goal_node == null or not is_instance_valid(goal_node) or bool(goal_node.get("searched"))):
+	elif goal_kind == "container" and (goal_node == null or not is_instance_valid(goal_node) or bool(goal_node.get("is_searched"))):
 		_clear_goal()
 	elif goal_kind == "ambush" and ambush_timer <= 0.0:
 		_clear_goal()
@@ -385,7 +385,7 @@ func _pick_goal() -> void:
 				best_pos = w.global_position
 		for n in get_tree().get_nodes_in_group("loot_containers"):
 			var c := n as Node3D
-			if c == null or not is_instance_valid(c) or bool(c.get("searched")):
+			if c == null or not is_instance_valid(c) or bool(c.get("is_searched")):
 				continue
 			if not (c.has_method("search_by") or c.has_method("rival_search")):
 				continue

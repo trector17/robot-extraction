@@ -355,7 +355,7 @@ func _blips(full: bool) -> Array:
 	for n in _group("loot_containers"):
 		var p: Variant = _node_xz(n)
 		if p != null and pp.distance_to(p) <= CONTAINER_RANGE:
-			out.append({"pos": p, "kind": "container", "searched": bool(_prop(n, "searched", false))})
+			out.append({"pos": p, "kind": "container", "searched": bool(_prop(n, "is_searched", false))})
 	for n in _group("wrecks"):
 		var p: Variant = _node_xz(n)
 		if p == null or n == me:

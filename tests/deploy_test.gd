@@ -124,29 +124,31 @@ func _run() -> void:
 	await _frames(5)
 
 	# 4. Outer Yard death keeps equipped parts
-	var stash := GameState.inventory.duplicate()
+	var stash := _uids()  # stash holds part instances; deaths add wear, so compare uids
 	w = await _new_world()
 	_freeze(w)
 	w.player.take_hit("core", 9999.0, "kinetic", null)
 	await _frames(3)
-	check(w.run_over and GameState.inventory == stash, "Outer Yard death keeps equipped parts")
+	check(w.run_over and _uids() == stash, "Outer Yard death keeps equipped parts")
 	w.queue_free()
 	await _frames(5)
 
 	# 5. Red Yard death loses equipped parts except the Recall Tag
-	GameState.loadout = PartDB.starter_loadout.duplicate()
-	stash = GameState.inventory.duplicate()
+	GameState.new_game()  # fresh starter build, every slot fitted
+	var fitted := 0
+	for slot in GameState.loadout:
+		if String(GameState.loadout[slot]) != "":
+			fitted += 1
+	stash = _uids()
 	w = await _new_world()
 	_freeze(w)
 	await _teleport(w, Vector3(float(gate[0]), 0, gz - 20))
 	check(w.player_zone == "red", "player is in the Red Yard")
 	w.player.take_hit("core", 9999.0, "kinetic", null)
 	await _frames(3)
-	var lost := 0
-	for id in stash:
-		lost += int(stash[id]) - GameState.owned(String(id))
+	var lost := stash.size() - _uids().size()
 	var tags := int(MapDB.death_rules(w.map_id, "red").get("recall_tags", 0))
-	check(lost == 5 - tags, "Red Yard death lost %d of 5 equipped parts (%d Recall Tag)" % [lost, tags])
+	check(lost == fitted - tags, "Red Yard death lost %d of %d equipped parts (%d Recall Tag)" % [lost, fitted, tags])
 	var empty_slots := 0
 	for slot in GameState.loadout:
 		if String(GameState.loadout[slot]) == "":
@@ -158,14 +160,14 @@ func _run() -> void:
 
 	# 6. Junkyard bot never loses equipped parts, even in the Red Yard
 	GameState.new_game()
-	stash = GameState.inventory.duplicate()
+	stash = _uids()
 	GameState.deploying_junk = true
 	w = await _new_world()
 	_freeze(w)
 	await _teleport(w, Vector3(float(gate[0]), 0, gz - 20))
 	w.player.take_hit("core", 9999.0, "kinetic", null)
 	await _frames(3)
-	check(GameState.inventory == stash, "junkyard bot death in the Red Yard costs nothing")
+	check(_uids() == stash, "junkyard bot death in the Red Yard costs nothing")
 	w.queue_free()
 	await _frames(5)
 	GameState.deploying_junk = false
@@ -188,3 +190,11 @@ func _run() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(GameState.save_path))
 	print("== %d checks, %d failed ==" % [checks, failures])
 	get_tree().quit(1 if failures > 0 else 0)
+
+
+func _uids() -> Array:
+	var out: Array = []
+	for inst in GameState.inventory:
+		out.append(String(inst["uid"]))
+	out.sort()
+	return out

@@ -18,6 +18,7 @@ const ArcadeLogic := preload("res://scripts/hub/arcade/arcade_logic.gd")
 const ArcadeCabinet := preload("res://scripts/hub/arcade/arcade_cabinet.gd")
 const ArcadeClaw := preload("res://scripts/hub/arcade/arcade_claw.gd")
 const ArcadePrizes := preload("res://scripts/hub/arcade/arcade_prizes.gd")
+const ArcadeArt := preload("res://scripts/hub/arcade/arcade_art.gd")
 
 const MAGENTA := Color(1.0, 0.2, 0.75)
 const NEON_CYAN := Color(0.2, 0.9, 1.0)
@@ -58,6 +59,7 @@ var _juke_record: Node3D
 var _sign: Label3D
 var _sign_flicker: float = 0.0
 var _board_mats: Array = []
+var _bubbles: Array[MeshInstance3D] = []
 
 
 func setup(p_hub: Hub) -> void:
@@ -98,41 +100,155 @@ func setup(p_hub: Hub) -> void:
 # ------------------------------------------------------------ structure
 func _build_shell() -> void:
 	var wall := Color(0.09, 0.08, 0.13)
-	# Floor: dark carpet with neon inlay strips.
-	RobotBuilder.add_box(self, Vector3(26, 0.03, 12), Vector3(33, 0.02, 2), Color(0.08, 0.06, 0.12))
-	for i in 7:
-		var z := -2.5 + i * 1.6
-		var c := MAGENTA if i % 2 == 0 else NEON_CYAN
-		RobotBuilder.add_box(self, Vector3(18, 0.01, 0.05), Vector3(32, 0.04, z), c.darkened(0.3), true)
+	# Floor: cosmic blacklight carpet (pigments glow faintly) over the slab.
+	RobotBuilder.add_box(self, Vector3(26, 0.03, 12), Vector3(33, 0.02, 2), Color(0.04, 0.03, 0.07))
+	var cp: Array = ArcadeArt.carpet()
+	var cm := StandardMaterial3D.new()
+	cm.albedo_texture = cp[0]
+	cm.emission_enabled = true
+	cm.emission_texture = cp[1]
+	cm.emission_energy_multiplier = 0.65
+	cm.roughness = 0.95
+	cm.uv1_scale = Vector3(12.8, 5.6, 1)
+	cm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(25.6, 11.2)
+	ArcadeArt.mi(self, pm, cm, Vector3(32.8, 0.037, 2))
 	# Walls: north, south, east. West side is the open front.
 	Hub.solid_box(self, Vector3(26, 5.2, 0.4), Vector3(33, 2.6, -3.8), wall)
 	Hub.solid_box(self, Vector3(26, 5.2, 0.4), Vector3(33, 2.6, 7.8), wall)
 	Hub.solid_box(self, Vector3(0.4, 5.2, 12), Vector3(45.8, 2.6, 2), wall)
+	# Wainscot: dark lacquer lower wall with a chrome cap rail.
+	for zw in [[-3.585, 0.0], [7.585, PI]]:
+		ArcadeArt.bbox(self, Vector3(25.2, 1.0, 0.03), Vector3(33, 0.5, zw[0]), ArcadeArt.gloss(Color(0.05, 0.04, 0.08), 0.3), 0.008)
+		ArcadeArt.mi(self, ArcadeArt.cyl(0.02, 0.02, 25.2, 12), ArcadeArt.chrome(), Vector3(33, 1.0, zw[0] + (0.02 if zw[0] < 0 else -0.02)), Vector3(0, 0, PI / 2))
 	RobotBuilder.add_box(self, Vector3(26.4, 0.3, 12.4), Vector3(33, 5.3, 2), Color(0.06, 0.05, 0.09))
+	# Drop ceiling: tile grid.
+	var ceil_m := StandardMaterial3D.new()
+	ceil_m.albedo_texture = ArcadeArt.ceiling_tex()
+	ceil_m.roughness = 0.9
+	ceil_m.uv1_scale = Vector3(21.3, 9.3, 1)
+	var cpm := PlaneMesh.new()
+	cpm.size = Vector2(25.6, 11.2)
+	cpm.flip_faces = true
+	ArcadeArt.mi(self, cpm, ceil_m, Vector3(32.8, 5.14, 2))
 	# Front pillars + fascia.
 	for z in [-3.8, 7.8]:
 		Hub.solid_box(self, Vector3(0.6, 5.2, 0.6), Vector3(20.3, 2.6, z), Color(0.12, 0.1, 0.16))
-		RobotBuilder.add_box(self, Vector3(0.08, 5.0, 0.08), Vector3(19.98, 2.6, z), MAGENTA, true)
+		_neon_tube(Vector3(19.96, 2.6, z), 5.0, Vector3.ZERO, MAGENTA, 0.04, Vector3(1, 0, 0))
 	RobotBuilder.add_box(self, Vector3(0.3, 1.3, 12.2), Vector3(20.2, 4.75, 2), Color(0.05, 0.04, 0.08))
-	RobotBuilder.add_box(self, Vector3(0.06, 0.06, 12.2), Vector3(20.03, 4.1, 2), NEON_CYAN, true)
-	RobotBuilder.add_box(self, Vector3(0.06, 0.06, 12.2), Vector3(20.03, 5.4, 2), NEON_CYAN, true)
-	# Ceiling neon tubes.
+	_neon_tube(Vector3(20.0, 4.1, 2), 12.2, Vector3(PI / 2, 0, 0), NEON_CYAN, 0.03, Vector3(1, 0, 0))
+	_neon_tube(Vector3(20.0, 5.4, 2), 12.2, Vector3(PI / 2, 0, 0), NEON_CYAN, 0.03, Vector3(1, 0, 0))
+	# Ceiling neon tubes hanging on rods.
 	for i in 5:
 		var c := [MAGENTA, NEON_CYAN, PURPLE, Color(1, 0.6, 0.1), MAGENTA][i] as Color
-		RobotBuilder.add_box(self, Vector3(0.08, 0.08, 10.5), Vector3(23.5 + i * 4.5, 5.05, 2), c, true)
-	# Wall neon stripes.
-	RobotBuilder.add_box(self, Vector3(25, 0.06, 0.04), Vector3(33, 3.6, -3.58), PURPLE, true)
-	RobotBuilder.add_box(self, Vector3(25, 0.06, 0.04), Vector3(33, 3.6, 7.58), NEON_CYAN, true)
-	RobotBuilder.add_box(self, Vector3(25, 0.06, 0.04), Vector3(33, 0.5, -3.58), MAGENTA.darkened(0.3), true)
-	# Wall posters (emissive panels with doodles).
-	for p in [[Vector3(26.5, 3.0, 7.57), Color(0.9, 0.3, 0.2)], [Vector3(31.8, 3.0, 7.57), Color(0.2, 0.6, 1.0)]]:
-		RobotBuilder.add_box(self, Vector3(1.4, 0.9, 0.03), p[0], (p[1] as Color).darkened(0.6), true)
+		var x := 23.5 + i * 4.5
+		_neon_tube(Vector3(x, 4.95, 2), 10.5, Vector3(PI / 2, 0, 0), c, 0.035, Vector3.ZERO)
+		for k in 4:
+			var z2 := -2.6 + k * 3.2
+			ArcadeArt.mi(self, ArcadeArt.cyl(0.006, 0.006, 0.2, 6), ArcadeArt.chrome(), Vector3(x, 5.04, z2))
+			ArcadeArt.mi(self, ArcadeArt.torus(0.036, 0.048, 12, 6), ArcadeArt.chrome(), Vector3(x, 4.95, z2), Vector3(0, 0, PI / 2))
+			ArcadeArt.mi(self, ArcadeArt.cyl(0.05, 0.05, 0.02, 12), ArcadeArt.brushed(), Vector3(x, 5.13, z2))
+	# Wall neon tubes on stand-off clips.
+	_neon_tube(Vector3(33, 3.6, -3.53), 25, Vector3(0, 0, PI / 2), PURPLE, 0.03, Vector3(0, 0, -1))
+	_neon_tube(Vector3(33, 3.6, 7.53), 25, Vector3(0, 0, PI / 2), NEON_CYAN, 0.03, Vector3(0, 0, 1))
+	_neon_tube(Vector3(33, 1.12, -3.53), 25, Vector3(0, 0, PI / 2), MAGENTA.darkened(0.2), 0.02, Vector3(0, 0, -1))
+	# Lit poster boxes with the old slogans, and framed posters.
+	for p in [[Vector3(26.5, 3.0, 7.57), 0], [Vector3(31.8, 3.0, 7.57), 1]]:
+		_poster(p[0] as Vector3, PI, int(p[1]), Vector2(1.4, 0.9), true)
+	for p2 in [[Vector3(37.0, 3.45, -3.57), 0.0, 2], [Vector3(40.6, 3.45, -3.57), 0.0, 3], [Vector3(35.5, 3.45, 7.57), PI, 1], [Vector3(39.0, 3.45, 7.57), PI, 0]]:
+		_poster(p2[0] as Vector3, float(p2[1]), int(p2[2]), Vector2(0.75, 1.1), false)
 	hub.add_sign("HIGH SCORES WIN TICKETS", Vector3(29, 4.72, -3.55), Color(1, 0.9, 0.4), 40, self)
-	var back := hub.add_sign("TRY YOUR LUCK", Vector3(26.5, 3.0, 7.5), Color(1, 0.8, 0.9), 26, self)
+	var back := hub.add_sign("TRY YOUR LUCK", Vector3(26.5, 3.0, 7.47), Color(1, 0.8, 0.9), 26, self)
 	back.rotation.y = PI
-	var back2 := hub.add_sign("PLAY FAIR\nPLAY LOUD", Vector3(31.8, 3.0, 7.5), Color(0.8, 0.95, 1.0), 26, self)
+	var back2 := hub.add_sign("PLAY FAIR\nPLAY LOUD", Vector3(31.8, 3.0, 7.47), Color(0.8, 0.95, 1.0), 26, self)
 	back2.rotation.y = PI
 	back2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_build_change_machine(Vector3(43.6, 0, -3.3))
+	for st in [Vector3(36.4, 0, -2.2), Vector3(41.2, 0, -2.25), Vector3(38.4, 0, 6.2)]:
+		_stool(st)
+
+
+## A glass neon tube with chrome end caps. `axis_rot` turns the tube's +Y
+## axis; `wall` (if non-zero) adds stand-off clips toward that direction.
+func _neon_tube(pos: Vector3, length: float, axis_rot: Vector3, col: Color, r: float, wall: Vector3) -> void:
+	var n := Node3D.new()
+	n.position = pos
+	n.rotation = axis_rot
+	add_child(n)
+	ArcadeArt.mi(n, ArcadeArt.cyl(r, r, length, 12), ArcadeArt.glow(col, 3.0), Vector3.ZERO)
+	ArcadeArt.mi(n, ArcadeArt.cyl(r * 1.7, r * 1.7, length + 0.01, 12), ArcadeArt.glass(Color(col.r, col.g, col.b, 0.12)), Vector3.ZERO)
+	for sy in [-0.5, 0.5]:
+		ArcadeArt.mi(n, ArcadeArt.cyl(r * 1.9, r * 1.9, 0.08, 12), ArcadeArt.chrome(), Vector3(0, sy * length, 0))
+	if wall != Vector3.ZERO:
+		var local_wall := n.basis.inverse() * wall
+		var clips := maxi(2, int(length / 1.6))
+		for k in clips:
+			var y := -length * 0.5 + (k + 0.5) * length / float(clips)
+			ArcadeArt.mi(n, ArcadeArt.torus(r * 1.2, r * 1.9, 12, 6), ArcadeArt.chrome(), Vector3(0, y, 0))
+			ArcadeArt.mi(n, ArcadeArt.cyl(0.005, 0.005, 0.06, 6), ArcadeArt.chrome(), Vector3(0, y, 0) + local_wall * 0.03, Basis.looking_at(local_wall, Vector3.UP if absf(local_wall.y) < 0.9 else Vector3.BACK).get_euler() + Vector3(PI / 2, 0, 0))
+
+
+func _poster(pos: Vector3, rot_y: float, idx: int, size: Vector2, lit: bool) -> void:
+	var n := Node3D.new()
+	n.position = pos
+	n.rotation.y = rot_y
+	add_child(n)
+	ArcadeArt.bbox(n, Vector3(size.x + 0.08, size.y + 0.08, 0.04), Vector3(0, 0, 0.0), ArcadeArt.chrome() if lit else ArcadeArt.gloss(Color(0.03, 0.03, 0.04), 0.2), 0.012)
+	var tex := ArcadeArt.poster_tex(idx)
+	var mat := ArcadeArt.backlit(tex, 0.9) if lit else ArcadeArt.print_mat(tex, 0.35, 0.25)
+	ArcadeArt.mi(n, ArcadeArt.quad(size), mat, Vector3(0, 0, 0.021))
+	ArcadeArt.mi(n, ArcadeArt.quad(size), ArcadeArt.glass(Color(0.8, 0.9, 1.0, 0.05)), Vector3(0, 0, 0.026))
+
+
+## Coin/change machine: brushed steel, lit header, bill slot, buttons, cup.
+func _build_change_machine(pos: Vector3) -> void:
+	var n := Node3D.new()
+	n.position = pos
+	n.name = "ChangeMachine"
+	add_child(n)
+	ArcadeArt.collider(n, Vector3(0.62, 1.7, 0.46), Vector3(0, 0.85, 0))
+	ArcadeArt.bbox(n, Vector3(0.62, 1.7, 0.46), Vector3(0, 0.85, 0), ArcadeArt.brushed(Color(0.6, 0.61, 0.65)), 0.03)
+	ArcadeArt.bbox(n, Vector3(0.56, 0.24, 0.04), Vector3(0, 1.52, 0.23), ArcadeArt.gloss(Color(0.03, 0.03, 0.05)), 0.01)
+	ArcadeArt.bbox(n, Vector3(0.5, 0.16, 0.01), Vector3(0, 1.52, 0.252), ArcadeArt.glow(Color(1, 0.75, 0.15), 1.6), 0.003)
+	var l := HubFX.text(n, Vector3(0, 1.52, 0.26), "CHANGE", Color(0.15, 0.05, 0.0), 64, 0.0019)
+	l.outline_size = 0
+	# Bill acceptor with a green lit mouth, coin return buttons.
+	ArcadeArt.bbox(n, Vector3(0.26, 0.2, 0.06), Vector3(0, 1.18, 0.24), ArcadeArt.gloss(Color(0.05, 0.05, 0.06), 0.25), 0.012)
+	ArcadeArt.bbox(n, Vector3(0.18, 0.015, 0.02), Vector3(0, 1.21, 0.272), ArcadeArt.glow(Color(0.3, 1.0, 0.4), 2.5), 0.002)
+	for k in 3:
+		ArcadeArt.mi(n, ArcadeArt.cyl(0.022, 0.022, 0.02, 16), ArcadeArt.chrome(), Vector3(-0.1 + k * 0.1, 1.0, 0.24), Vector3(PI / 2, 0, 0))
+		ArcadeArt.mi(n, ArcadeArt.cyl(0.015, 0.015, 0.012, 16), _cm_btn(k), Vector3(-0.1 + k * 0.1, 1.0, 0.252), Vector3(PI / 2, 0, 0))
+	# Coin cup.
+	ArcadeArt.bbox(n, Vector3(0.24, 0.16, 0.08), Vector3(0, 0.42, 0.24), ArcadeArt.gloss(Color(0.02, 0.02, 0.03), 0.3), 0.02)
+	ArcadeArt.bbox(n, Vector3(0.2, 0.1, 0.02), Vector3(0, 0.4, 0.275), ArcadeArt.chrome(), 0.008)
+	for k in 5:
+		ArcadeArt.mi(n, ArcadeArt.cyl(0.014, 0.014, 0.003, 14), ArcadeArt.chrome(), Vector3(-0.06 + k * 0.03, 0.36, 0.25 + (k % 2) * 0.01), Vector3(0.2, 0, 0))
+	for sx in [-0.27, 0.27]:
+		for sy in [0.1, 1.62]:
+			ArcadeArt.mi(n, ArcadeArt.cyl(0.008, 0.008, 0.005, 8), ArcadeArt.chrome(), Vector3(sx, sy, 0.232), Vector3(PI / 2, 0, 0))
+
+
+func _cm_btn(k: int) -> Material:
+	return ArcadeArt.glow([Color(1, 0.3, 0.2), Color(1, 0.85, 0.2), Color(0.3, 0.8, 1.0)][k] as Color, 1.4)
+
+
+## Bar stool: chrome pole and foot ring, padded vinyl seat with piping.
+func _stool(pos: Vector3) -> void:
+	var n := Node3D.new()
+	n.position = pos
+	add_child(n)
+	ArcadeArt.mi(n, ArcadeArt.cyl(0.2, 0.22, 0.03, 24), ArcadeArt.chrome(), Vector3(0, 0.05, 0))
+	ArcadeArt.mi(n, ArcadeArt.cyl(0.025, 0.025, 0.62, 12), ArcadeArt.chrome(), Vector3(0, 0.37, 0))
+	ArcadeArt.mi(n, ArcadeArt.torus(0.15, 0.17, 24, 6), ArcadeArt.chrome(), Vector3(0, 0.3, 0))
+	var vinyl := StandardMaterial3D.new()
+	vinyl.albedo_color = Color(0.75, 0.08, 0.2)
+	vinyl.roughness = 0.3
+	vinyl.clearcoat_enabled = true
+	vinyl.clearcoat = 0.7
+	ArcadeArt.mi(n, ArcadeArt.cyl(0.19, 0.18, 0.08, 24), vinyl, Vector3(0, 0.72, 0))
+	ArcadeArt.mi(n, ArcadeArt.torus(0.175, 0.2, 28, 6), ArcadeArt.gloss(Color(0.95, 0.95, 0.95), 0.3), Vector3(0, 0.76, 0))
+	ArcadeArt.mi(n, ArcadeArt.torus(0.165, 0.19, 28, 6), ArcadeArt.chrome(), Vector3(0, 0.68, 0))
 
 
 func _build_sign() -> void:
@@ -184,13 +300,20 @@ func _build_score_board(pos: Vector3, gid: String) -> void:
 	b.position = pos
 	b.name = "Scores_" + gid
 	add_child(b)
-	RobotBuilder.add_box(b, Vector3(2.5, 1.62, 0.06), Vector3(0, 3.48, 0.03), Color(0.03, 0.03, 0.05))
+	ArcadeArt.bbox(b, Vector3(2.5, 1.62, 0.06), Vector3(0, 3.48, 0.03), ArcadeArt.gloss(Color(0.025, 0.025, 0.04), 0.15), 0.02)
+	var tube := StandardMaterial3D.new()
+	tube.albedo_color = col
+	tube.emission_enabled = true
+	tube.emission = col
+	tube.emission_energy_multiplier = 1.5
+	_board_mats.append(tube)
 	for y in [2.67, 4.29]:
-		var bar := RobotBuilder.add_box(b, Vector3(2.56, 0.04, 0.05), Vector3(0, y, 0.07), col, true)
-		_board_mats.append(bar.material_override)
+		ArcadeArt.mi(b, ArcadeArt.cyl(0.02, 0.02, 2.5, 10), tube, Vector3(0, y, 0.08), Vector3(0, 0, PI / 2))
 	for x in [-1.26, 1.26]:
-		var bar2 := RobotBuilder.add_box(b, Vector3(0.04, 1.62, 0.05), Vector3(x, 3.48, 0.07), col, true)
-		_board_mats.append(bar2.material_override)
+		ArcadeArt.mi(b, ArcadeArt.cyl(0.02, 0.02, 1.62, 10), tube, Vector3(x, 3.48, 0.08))
+		for y2 in [2.67, 4.29]:
+			ArcadeArt.mi(b, ArcadeArt.sphere(0.04, 12), ArcadeArt.chrome(), Vector3(x, y2, 0.08))
+	ArcadeArt.bbox(b, Vector3(2.3, 0.006, 0.01), Vector3(0, 3.82, 0.065), ArcadeArt.glow(col.darkened(0.2), 1.0), 0.0)
 	var head := HubFX.text(b, Vector3(0, 4.1, 0.07), "%s  HIGH SCORES" % ArcadeLogic.game_title(gid), col.lightened(0.25), 40, 0.0042)
 	head.outline_size = 8
 	HubFX.text(b, Vector3(0, 3.92, 0.07), "%d TICKETS PER POINT" % int((ArcadeLogic.GAMES[gid] as Dictionary)["tickets_per_point"]), Color(1, 0.85, 0.4), 24, 0.0036)
@@ -234,25 +357,121 @@ func _build_jukebox(pos: Vector3) -> void:
 	root.name = "Jukebox"
 	add_child(root)
 	_juke_root = root
-	Hub.solid_box(root, Vector3(1.1, 1.5, 0.6), Vector3(0, 0.75, 0), Color(0.35, 0.12, 0.08))
-	RobotBuilder.add_cylinder(root, 0.55, 0.6, Vector3(0, 1.5, 0), Vector3(PI / 2, 0, 0), Color(0.4, 0.15, 0.1))
+	ArcadeArt.collider(root, Vector3(1.1, 1.5, 0.6), Vector3(0, 0.75, 0))
+	# Arch-topped lacquered wood body (an extruded arch, 0.6 deep).
+	var prof := PackedVector2Array([Vector2(-0.55, 0.0), Vector2(0.55, 0.0)])
+	for k in 25:
+		var a := float(k) / 24.0 * PI
+		prof.append(Vector2(cos(a) * 0.55, 1.5 + sin(a) * 0.55))
+	var body := Node3D.new()
+	body.rotation.y = PI / 2
+	root.add_child(body)
+	var bmesh := ArcadeArt.extrude_zy(prof, 0.6, Rect2(-0.55, 0.0, 1.1, 2.05))
+	var bmi := ArcadeArt.mi(body, bmesh, null, Vector3.ZERO)
+	bmi.set_surface_override_material(0, ArcadeArt.wood())
+	bmi.set_surface_override_material(1, ArcadeArt.wood())
+	ArcadeArt.bbox(root, Vector3(1.16, 0.08, 0.64), Vector3(0, 0.04, 0), ArcadeArt.chrome(), 0.015)
+	var ch := ArcadeArt.chrome()
+	# Chrome arch tube + inner neon arch (pulses with the music).
+	var neon_o := ArcadeArt.glow(Color(1, 0.6, 0.2), 2.0).duplicate() as StandardMaterial3D
+	var neon_i := ArcadeArt.glow(Color(1, 0.3, 0.5), 2.0).duplicate() as StandardMaterial3D
+	_juke_mats.append(neon_o)
+	_juke_mats.append(neon_i)
+	_arch(root, 0.52, 0.022, ch, 0.305, 0.0)
+	_arch(root, 0.46, 0.02, neon_o, 0.31, 0.0)
+	_arch(root, 0.41, 0.016, neon_i, 0.31, 0.0)
+	_arch(root, 0.36, 0.012, ch, 0.305, 0.0)
+	# Upper dome panel between the arches: backlit sunburst.
+	var dome_m := ArcadeArt.backlit(ArcadeArt.marquee_art("stacker"), 0.7)
+	var dome := ArcadeArt.mi(root, ArcadeArt.quad(Vector2(0.7, 0.24)), dome_m, Vector3(0, 1.84, 0.302))
+	dome.name = "DomeArt"
+	# Bubble tubes up both front edges.
+	var liq := StandardMaterial3D.new()
+	liq.albedo_color = Color(1, 0.5, 0.2)
+	liq.emission_enabled = true
+	liq.emission = Color(1, 0.5, 0.2)
+	liq.emission_energy_multiplier = 0.9
+	for sx in [-0.49, 0.49]:
+		ArcadeArt.mi(root, ArcadeArt.cyl(0.026, 0.026, 1.3, 14), liq, Vector3(sx, 0.85, 0.3))
+		ArcadeArt.mi(root, ArcadeArt.cyl(0.04, 0.04, 1.31, 14), ArcadeArt.glass(Color(1, 0.9, 0.8, 0.15)), Vector3(sx, 0.85, 0.3))
+		for y in [0.2, 1.5]:
+			ArcadeArt.mi(root, ArcadeArt.cyl(0.048, 0.048, 0.05, 16), ch, Vector3(sx, y, 0.3))
+			ArcadeArt.mi(root, ArcadeArt.torus(0.04, 0.05, 16, 6), ch, Vector3(sx, y + (0.03 if y > 1.0 else -0.03), 0.3))
+		for k in 7:
+			var b := ArcadeArt.mi(root, ArcadeArt.sphere(0.011, 8), ArcadeArt.glow(Color(1, 0.95, 0.85), 2.5), Vector3(sx + randf_range(-0.01, 0.01), 0.25 + k * 0.18, 0.3))
+			_bubbles.append(b)
+	# Lower speaker: chrome lattice grille with lit columns in front.
+	var lat := StandardMaterial3D.new()
+	lat.albedo_texture = ArcadeArt.lattice_tex()
+	lat.metallic = 0.8
+	lat.roughness = 0.3
+	lat.uv1_scale = Vector3(4, 3, 1)
+	ArcadeArt.mi(root, ArcadeArt.quad(Vector2(0.86, 0.5)), lat, Vector3(0, 0.37, 0.302))
 	for i in 6:
-		var bar := RobotBuilder.add_box(root, Vector3(0.07, 0.62, 0.05), Vector3(-0.42 + i * 0.168, 0.42, 0.31), Color.from_hsv(i / 6.0, 0.8, 1.0), true)
-		_juke_mats.append(bar.material_override)
-	for k in 2:
-		var arc := RobotBuilder.add_box(root, Vector3(1.0 - k * 0.12, 0.04, 0.05), Vector3(0, 1.82 + k * 0.1, 0.31), Color(1, 0.8, 0.3), true)
-		_juke_mats.append(arc.material_override)
-	# Spinning record behind a little window.
-	RobotBuilder.add_box(root, Vector3(0.44, 0.24, 0.02), Vector3(0, 1.62, 0.3), Color(0.05, 0.04, 0.05))
+		var bar := StandardMaterial3D.new()
+		var bc := Color.from_hsv(i / 6.0, 0.8, 1.0)
+		bar.albedo_color = bc
+		bar.emission_enabled = true
+		bar.emission = bc
+		bar.emission_energy_multiplier = 2.0
+		var x := -0.36 + i * 0.144
+		ArcadeArt.mi(root, ArcadeArt.cyl(0.022, 0.022, 0.46, 12), bar, Vector3(x, 0.37, 0.33))
+		ArcadeArt.mi(root, ArcadeArt.cyl(0.03, 0.03, 0.02, 12), ch, Vector3(x, 0.61, 0.33))
+		ArcadeArt.mi(root, ArcadeArt.cyl(0.03, 0.03, 0.02, 12), ch, Vector3(x, 0.13, 0.33))
+		_juke_mats.append(bar)
+	for y2 in [0.12, 0.635]:
+		ArcadeArt.mi(root, ArcadeArt.cyl(0.014, 0.014, 0.9, 12), ch, Vector3(0, y2, 0.315), Vector3(0, 0, PI / 2))
+	# Selection keys: one numbered push button per song.
+	ArcadeArt.bbox(root, Vector3(0.86, 0.085, 0.03), Vector3(0, 0.695, 0.31), ArcadeArt.gloss(Color(0.03, 0.02, 0.02), 0.2), 0.008)
+	var key_m := ArcadeArt.gloss(Color(0.95, 0.93, 0.86), 0.2)
+	for i in SONGS.size():
+		var kx := -0.33 + i * 0.11
+		ArcadeArt.mi(root, ArcadeArt.torus(0.022, 0.03, 20, 6), ch, Vector3(kx, 0.695, 0.326), Vector3(PI / 2, 0, 0))
+		var key := ArcadeArt.mi(root, ArcadeArt.cyl(0.021, 0.021, 0.022, 18), key_m, Vector3(kx, 0.695, 0.333), Vector3(PI / 2, 0, 0))
+		var kl := HubFX.text(root, Vector3(kx, 0.695, 0.345), str(i + 1), Color(0.25, 0.05, 0.05), 28, 0.0013)
+		kl.outline_size = 0
+		var kc := HubClickable.make(root, Vector3(0.06, 0.06, 0.04), Vector3(kx, 0.695, 0.335), "Select %d: \"%s\"" % [i + 1, SONGS[i]], func(_b: int, _p: Vector3) -> void: play_song(i))
+		kc.highlight = key
+		kc.highlight_color = Color(1, 0.55, 0.2)
+	# Record window: recessed bay, record rack, turntable, tone arm, glass.
+	ArcadeArt.bbox(root, Vector3(0.52, 0.3, 0.02), Vector3(0, 1.62, 0.3), ArcadeArt.gloss(Color(0.02, 0.015, 0.02), 0.4), 0.004)
+	var rack_m := ArcadeArt.gloss(Color(0.03, 0.03, 0.035), 0.2)
+	for k in 9:
+		for sx2 in [-1.0, 1.0]:
+			var rx: float = sx2 * (0.125 + k * 0.014)
+			ArcadeArt.mi(root, ArcadeArt.cyl(0.075 - k * 0.002, 0.075 - k * 0.002, 0.004, 20), rack_m, Vector3(rx, 1.6, 0.318), Vector3(0, 0, PI / 2))
+			ArcadeArt.mi(root, ArcadeArt.cyl(0.026, 0.026, 0.005, 12), ArcadeArt.glow(Color.from_hsv(fmod(k * 0.13, 1.0), 0.6, 1.0), 0.6), Vector3(rx, 1.6, 0.318), Vector3(0, 0, PI / 2))
+	ArcadeArt.mi(root, ArcadeArt.cyl(0.11, 0.11, 0.01, 28), ArcadeArt.brushed(), Vector3(0, 1.62, 0.31), Vector3(PI / 2, 0, 0))
 	_juke_record = Node3D.new()
-	_juke_record.position = Vector3(0, 1.62, 0.315)
+	_juke_record.position = Vector3(0, 1.62, 0.318)
 	root.add_child(_juke_record)
-	RobotBuilder.add_cylinder(_juke_record, 0.1, 0.006, Vector3.ZERO, Vector3(PI / 2, 0, 0), Color(0.04, 0.04, 0.05))
-	RobotBuilder.add_cylinder(_juke_record, 0.035, 0.008, Vector3.ZERO, Vector3(PI / 2, 0, 0), Color(1, 0.3, 0.3))
-	RobotBuilder.add_box(_juke_record, Vector3(0.015, 0.03, 0.01), Vector3(0, 0.02, 0.006), Color(1, 1, 1))
-	# Song list card: one clickable title per row.
+	var rec := StandardMaterial3D.new()
+	rec.albedo_texture = ArcadeArt.record_tex()
+	rec.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	rec.alpha_scissor_threshold = 0.5
+	rec.roughness = 0.25
+	rec.cull_mode = BaseMaterial3D.CULL_DISABLED
+	ArcadeArt.mi(_juke_record, ArcadeArt.quad(Vector2(0.2, 0.2)), rec, Vector3.ZERO)
+	ArcadeArt.mi(_juke_record, ArcadeArt.cyl(0.004, 0.004, 0.02, 8), ch, Vector3(0, 0, 0.005), Vector3(PI / 2, 0, 0))
+	var arm := Node3D.new()
+	arm.position = Vector3(0.11, 1.72, 0.33)
+	arm.rotation.z = -0.65
+	root.add_child(arm)
+	ArcadeArt.mi(arm, ArcadeArt.cyl(0.016, 0.016, 0.02, 12), ch, Vector3.ZERO, Vector3(PI / 2, 0, 0))
+	ArcadeArt.mi(arm, ArcadeArt.cyl(0.005, 0.005, 0.11, 8), ch, Vector3(0, -0.055, 0.004))
+	ArcadeArt.bbox(arm, Vector3(0.016, 0.026, 0.012), Vector3(0, -0.115, 0.006), ArcadeArt.gloss(Color(0.05, 0.05, 0.05)), 0.003)
+	var fw := 0.03
+	for p in [[Vector3(0.52 + fw * 2, fw, 0.04), Vector3(0, 1.62 + 0.15 + fw / 2, 0.325)], [Vector3(0.52 + fw * 2, fw, 0.04), Vector3(0, 1.62 - 0.15 - fw / 2, 0.325)],
+			[Vector3(fw, 0.3, 0.04), Vector3(-0.26 - fw / 2, 1.62, 0.325)], [Vector3(fw, 0.3, 0.04), Vector3(0.26 + fw / 2, 1.62, 0.325)]]:
+		ArcadeArt.bbox(root, p[0], p[1], ch, 0.01)
+	ArcadeArt.mi(root, ArcadeArt.quad(Vector2(0.52, 0.3)), ArcadeArt.glass(Color(0.9, 0.95, 1.0, 0.06)), Vector3(0, 1.62, 0.343))
+	# Song list card (one clickable title per row) in a chrome frame.
 	var card := RobotBuilder.add_box(root, Vector3(0.9, 0.62, 0.02), Vector3(0, 1.08, 0.305), Color(0.95, 0.9, 0.72))
 	card.material_override = RobotBuilder.make_mat(Color(0.95, 0.9, 0.72), true, 0.35)
+	for y3 in [0.765, 1.395]:
+		ArcadeArt.mi(root, ArcadeArt.cyl(0.012, 0.012, 0.93, 12), ch, Vector3(0, y3, 0.318), Vector3(0, 0, PI / 2))
+	for x3 in [-0.455, 0.455]:
+		ArcadeArt.mi(root, ArcadeArt.cyl(0.012, 0.012, 0.64, 12), ch, Vector3(x3, 1.08, 0.318))
 	_juke_now = HubFX.text(root, Vector3(0, 1.425, 0.32), "", Color(1, 0.95, 0.6), 24, 0.0016)
 	for i in SONGS.size():
 		var y := 1.33 - i * 0.075
@@ -266,12 +485,30 @@ func _build_jukebox(pos: Vector3) -> void:
 		c.highlight_color = Color(1, 0.55, 0.2)
 		c.payload = i
 		song_clicks.append(c)
+	# Crown finial.
+	ArcadeArt.mi(root, ArcadeArt.sphere(0.045, 16), ch, Vector3(0, 2.08, 0.0))
+	ArcadeArt.mi(root, ArcadeArt.cyl(0.0, 0.03, 0.1, 12), ch, Vector3(0, 2.15, 0.0))
 	var s := hub.add_sign("JUKEBOX", Vector3(0, 2.4, 0), Color(1, 0.85, 0.4), 36, root, true)
 	s.outline_size = 8
 	jukebox_it = HubInteractable.make("Jukebox (pick a song, free)", open_jukebox, 1.6)
 	jukebox_it.position = Vector3(0, 1.0, 1.0)
 	root.add_child(jukebox_it)
 	_update_juke_card()
+
+
+## Half-ring tube on the jukebox face (segments of cylinder along an arch).
+func _arch(root: Node3D, r: float, thick: float, mat: Material, z: float, _unused: float) -> void:
+	var n := 20
+	for k in n:
+		var a0 := float(k) / n * PI
+		var a1 := float(k + 1) / n * PI
+		var p0 := Vector3(cos(a0) * r, 1.5 + sin(a0) * r, z)
+		var p1 := Vector3(cos(a1) * r, 1.5 + sin(a1) * r, z)
+		var mid := (p0 + p1) * 0.5
+		var seg := ArcadeArt.mi(root, ArcadeArt.cyl(thick, thick, p0.distance_to(p1) * 1.08, 10), mat, mid)
+		seg.rotation.z = (a0 + a1) * 0.5
+	for sx in [-r, r]:
+		ArcadeArt.mi(root, ArcadeArt.cyl(thick, thick, 0.06, 10), mat, Vector3(sx, 1.47, z))
 
 
 func _update_juke_card() -> void:
@@ -352,6 +589,11 @@ func _process(delta: float) -> void:
 		_juke_light.light_color = Color.from_hsv(fmod(_juke_hue + sin(_t * 0.3) * 0.04, 1.0), 0.6, 1.0)
 	if _juke_record:
 		_juke_record.rotation.z -= delta * 3.5
+	for i in _bubbles.size():
+		var b := _bubbles[i]
+		b.position.y += delta * (0.12 + 0.05 * float(i % 3))
+		if b.position.y > 1.46:
+			b.position.y = 0.24
 	for m2 in _board_mats:
 		(m2 as StandardMaterial3D).emission_energy_multiplier = 1.2 + 0.5 * beat
 	# Neon sign flicker.

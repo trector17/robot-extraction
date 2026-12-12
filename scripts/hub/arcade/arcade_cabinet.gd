@@ -15,6 +15,7 @@ signal tickets_collected(game_id: String, amount: int)
 
 const ArcadeLogic := preload("res://scripts/hub/arcade/arcade_logic.gd")
 const ArcadeScreen := preload("res://scripts/hub/arcade/arcade_screen.gd")
+const ArcadeArt := preload("res://scripts/hub/arcade/arcade_art.gd")
 
 const SCREEN_POS := Vector3(0, 1.6, 0.215)
 const SCREEN_TILT := -0.12
@@ -86,6 +87,8 @@ var _slot_mat: StandardMaterial3D
 var _coins: Array = []            # [{node, t}]
 var _phase_seed: float = 0.0
 
+static var _btn_mats: Dictionary = {}
+
 
 func build(p_hub: Hub, gid: String, p_playable: bool, seed_value: int) -> void:
 	hub = p_hub
@@ -93,33 +96,12 @@ func build(p_hub: Hub, gid: String, p_playable: bool, seed_value: int) -> void:
 	playable = p_playable
 	_phase_seed = float(seed_value % 13)
 	var col := ArcadeLogic.game_color(gid)
-	var body := Color(0.1, 0.09, 0.14)
-	var trim := Color(0.05, 0.05, 0.07)
-	# Housing: base, upper box, marquee, side neon.
-	Hub.solid_box(self, Vector3(0.95, 1.15, 0.8), Vector3(0, 0.575, 0), body)
-	RobotBuilder.add_box(self, Vector3(0.95, 0.98, 0.55), Vector3(0, 1.62, -0.12), body)
-	RobotBuilder.add_box(self, Vector3(0.97, 0.3, 0.7), Vector3(0, 2.25, -0.05), col.darkened(0.25), true)
-	RobotBuilder.add_box(self, Vector3(0.99, 0.03, 0.72), Vector3(0, 2.41, -0.05), col, true)
-	for sx in [-0.49, 0.49]:
-		RobotBuilder.add_box(self, Vector3(0.03, 2.3, 0.06), Vector3(sx, 1.15, 0.38), col, true)
-		RobotBuilder.add_box(self, Vector3(0.012, 0.9, 0.5), Vector3(sx * 1.01, 1.62, -0.1), col.darkened(0.55), true)
-	# Bezel around the screen: black glossy plate, coloured trim, print.
-	RobotBuilder.add_box(self, Vector3(0.9, 0.84, 0.02), Vector3(0, 1.6, 0.16), trim)
-	var bz := Node3D.new()
-	bz.position = SCREEN_POS
-	bz.rotation.x = SCREEN_TILT
-	add_child(bz)
-	var hw := SCREEN_SIZE.x / 2.0 + 0.02
-	var hh := SCREEN_SIZE.y / 2.0 + 0.02
-	RobotBuilder.add_box(bz, Vector3(hw * 2 + 0.03, 0.012, 0.012), Vector3(0, hh, -0.004), col.lightened(0.1), true)
-	RobotBuilder.add_box(bz, Vector3(hw * 2 + 0.03, 0.012, 0.012), Vector3(0, -hh, -0.004), col.lightened(0.1), true)
-	RobotBuilder.add_box(bz, Vector3(0.012, hh * 2, 0.012), Vector3(-hw, 0, -0.004), col.lightened(0.1), true)
-	RobotBuilder.add_box(bz, Vector3(0.012, hh * 2, 0.012), Vector3(hw, 0, -0.004), col.lightened(0.1), true)
+	var body := Color(0.07, 0.065, 0.1)
+	ArcadeArt.collider(self, Vector3(0.95, 1.15, 0.8), Vector3(0, 0.575, 0))
+	_build_housing(gid, col, body)
+	_build_bezel(gid, col)
 	var cap := HubFX.text(self, Vector3(0, 1.235, 0.175), "1 PLAYER   -   %d CREDITS" % ArcadeLogic.PLAY_COST, col.lightened(0.3), 20, 0.0016)
 	cap.outline_size = 2
-	for sx in [-0.34, 0.34]:  # speaker grilles
-		for k in 3:
-			RobotBuilder.add_box(self, Vector3(0.1, 0.006, 0.01), Vector3(sx, 1.97 + k * 0.016, 0.175), Color(0.02, 0.02, 0.03))
 	# The live screen.
 	var scr := MeshInstance3D.new()
 	var q := QuadMesh.new()
@@ -130,31 +112,9 @@ func build(p_hub: Hub, gid: String, p_playable: bool, seed_value: int) -> void:
 	scr.material_override = _make_screen(seed_value)
 	scr.name = "Screen"
 	add_child(scr)
-	# Control deck (slightly sloped) with stick, buttons, coin acceptor.
-	var deck := RobotBuilder.add_box(self, Vector3(0.95, 0.08, 0.42), Vector3(0, DECK_Y - 0.04, 0.32), Color(0.16, 0.15, 0.21))
-	deck.rotation.x = 0.12
-	RobotBuilder.add_box(self, Vector3(0.95, 0.02, 0.02), Vector3(0, DECK_Y - 0.08, 0.53), col.darkened(0.2), true)
-	_build_stick()
-	for i in 3:
-		var bpos := Vector3(0.02 + i * 0.11, DECK_Y + 0.005, 0.34 - i * 0.015)
-		RobotBuilder.add_cylinder(self, 0.038, 0.012, bpos, Vector3.ZERO, Color(0.08, 0.08, 0.1))
-		var bc := Color.from_hsv(fmod(0.0 + i * 0.33, 1.0), 0.85, 1.0)
-		var b := RobotBuilder.add_cylinder(self, 0.03, 0.025, bpos + Vector3(0, 0.015, 0), Vector3.ZERO, bc)
-		b.material_override = RobotBuilder.make_mat(bc, true, 0.8)
-		b.set_meta("base_y", b.position.y)
-		buttons.append(b)
-	var deck_lbl := HubFX.text(self, Vector3(0.13, DECK_Y + 0.012, 0.44), "FIRE            JUMP", Color(0.8, 0.8, 0.9), 18, 0.0014)
-	deck_lbl.rotation.x = -PI / 2 + 0.12
-	# Coin door on the lower front (looks) + ticket slot with LED counter.
-	RobotBuilder.add_box(self, Vector3(0.36, 0.3, 0.02), Vector3(-0.18, 0.62, 0.41), Color(0.18, 0.17, 0.2))
-	for k in 2:
-		RobotBuilder.add_box(self, Vector3(0.012, 0.05, 0.01), Vector3(-0.24 + k * 0.12, 0.66, 0.425), Color(1, 0.35, 0.2), true)
-	RobotBuilder.add_box(self, Vector3(0.22, 0.05, 0.03), TICKET_SLOT + Vector3(0, -0.005, -0.01), Color(0.05, 0.05, 0.06))
-	RobotBuilder.add_box(self, Vector3(0.16, 0.012, 0.01), TICKET_SLOT + Vector3(0, 0, 0.006), Color(0.0, 0.0, 0.0))
-	RobotBuilder.add_box(self, Vector3(0.2, 0.07, 0.01), TICKET_SLOT + Vector3(0, 0.08, 0.0), Color(0.03, 0.02, 0.02))
-	ticket_led = HubFX.text(self, TICKET_SLOT + Vector3(0, 0.08, 0.008), "0000", Color(1, 0.25, 0.15), 40, 0.0012)
-	ticket_led.outline_size = 0
-	HubFX.text(self, TICKET_SLOT + Vector3(0, -0.045, 0.006), "TICKETS", Color(1, 0.85, 0.4), 18, 0.0013).outline_size = 2
+	_build_deck(gid, col)
+	_build_coin_door(col)
+	_build_ticket_dispenser()
 	strip = Node3D.new()
 	strip.name = "TicketStrip"
 	add_child(strip)
@@ -162,6 +122,173 @@ func build(p_hub: Hub, gid: String, p_playable: bool, seed_value: int) -> void:
 		_build_coin_acceptor()
 		screen_click = HubClickable.make(self, Vector3(SCREEN_SIZE.x, SCREEN_SIZE.y, 0.03), SCREEN_POS, "Screen  (Space)", func(_b: int, _p: Vector3) -> void: press_action())
 		screen_click.rotation.x = SCREEN_TILT
+
+
+## Side panels (extruded upright silhouette with side art and a glowing
+## T-molding rim), back, top, marquee light box, speaker panel, kick plate.
+func _build_housing(gid: String, col: Color, body: Color) -> void:
+	var prof := PackedVector2Array([
+		Vector2(-0.40, 0.0), Vector2(0.41, 0.0), Vector2(0.41, 1.02), Vector2(0.57, 1.09), Vector2(0.57, 1.19),
+		Vector2(0.26, 1.24), Vector2(0.26, 2.04), Vector2(0.345, 2.09), Vector2(0.345, 2.40), Vector2(0.31, 2.45),
+		Vector2(0.24, 2.47), Vector2(-0.30, 2.47), Vector2(-0.40, 2.38)])
+	var side_mesh := ArcadeArt.extrude_zy(prof, 0.03, Rect2(-0.40, 0.0, 0.97, 2.47))
+	for sx in [-0.46, 0.46]:
+		var sp := ArcadeArt.mi(self, side_mesh, null, Vector3(sx, 0, 0))
+		sp.material_override = null
+		sp.set_surface_override_material(0, ArcadeArt.print_mat(ArcadeArt.side_art(gid), 0.12, 0.35))
+		sp.set_surface_override_material(1, ArcadeArt.glow(col, 1.7))
+	var dark := ArcadeArt.matte(body)
+	var black := ArcadeArt.gloss(Color(0.02, 0.02, 0.03), 0.18)
+	ArcadeArt.bbox(self, Vector3(0.89, 2.44, 0.02), Vector3(0, 1.22, -0.39), dark, 0.004)
+	ArcadeArt.bbox(self, Vector3(0.89, 0.02, 0.72), Vector3(0, 2.46, -0.03), black, 0.005)
+	ArcadeArt.bbox(self, Vector3(0.89, 0.92, 0.5), Vector3(0, 1.66, -0.12), dark, 0.01)
+	# Lower front: painted panel, kick plate, under-glow.
+	ArcadeArt.bbox(self, Vector3(0.89, 0.92, 0.02), Vector3(0, 0.6, 0.395), ArcadeArt.gloss(body.lightened(0.04), 0.35), 0.006)
+	ArcadeArt.bbox(self, Vector3(0.89, 0.12, 0.03), Vector3(0, 0.07, 0.405), ArcadeArt.brushed(Color(0.32, 0.32, 0.35)), 0.006)
+	for k in 6:
+		ArcadeArt.mi(self, ArcadeArt.cyl(0.006, 0.006, 0.004, 10), ArcadeArt.chrome(), Vector3(-0.4 + k * 0.16, 0.07, 0.421), Vector3(PI / 2, 0, 0))
+	ArcadeArt.bbox(self, Vector3(0.86, 0.012, 0.012), Vector3(0, 0.008, 0.41), ArcadeArt.glow(col, 3.0), 0.002)
+	# Marquee light box: lacquered housing, backlit art, chrome retainers.
+	ArcadeArt.bbox(self, Vector3(0.89, 0.32, 0.14), Vector3(0, 2.25, 0.23), black, 0.01)
+	ArcadeArt.mi(self, ArcadeArt.quad(Vector2(0.85, 0.28)), ArcadeArt.backlit(ArcadeArt.marquee_art(gid), 1.5), Vector3(0, 2.25, 0.301))
+	for y in [2.104, 2.396]:
+		ArcadeArt.mi(self, ArcadeArt.cyl(0.009, 0.009, 0.88, 12), ArcadeArt.chrome(), Vector3(0, y, 0.302), Vector3(0, 0, PI / 2))
+	# Speaker panel under the marquee: two round perforated grilles.
+	var spk := Node3D.new()
+	spk.position = Vector3(0, 2.035, 0.215)
+	spk.rotation.x = 0.35
+	add_child(spk)
+	ArcadeArt.bbox(spk, Vector3(0.89, 0.11, 0.03), Vector3.ZERO, black, 0.006)
+	var gm := StandardMaterial3D.new()
+	gm.albedo_texture = ArcadeArt.grille_tex()
+	gm.metallic = 0.6
+	gm.roughness = 0.45
+	gm.uv1_scale = Vector3(2.0, 2.0, 1.0)
+	for sx in [-0.28, 0.28]:
+		ArcadeArt.mi(spk, ArcadeArt.cyl(0.042, 0.042, 0.006, 24), gm, Vector3(sx, 0, 0.016), Vector3(PI / 2, 0, 0))
+		ArcadeArt.mi(spk, ArcadeArt.torus(0.04, 0.048, 24, 6), ArcadeArt.chrome(), Vector3(sx, 0, 0.018), Vector3(PI / 2, 0, 0))
+	for k in 7:
+		var lc := Color.from_hsv(fmod(col.h + k * 0.04, 1.0), 0.6, 1.0)
+		ArcadeArt.mi(spk, ArcadeArt.sphere(0.006, 8), ArcadeArt.glow(lc, 2.0), Vector3(-0.09 + k * 0.03, 0, 0.017))
+
+
+## Printed bezel behind dark glass, glossy CRT surround and thin trim.
+func _build_bezel(gid: String, col: Color) -> void:
+	var bz := Node3D.new()
+	bz.position = SCREEN_POS
+	bz.rotation.x = SCREEN_TILT
+	add_child(bz)
+	ArcadeArt.mi(bz, ArcadeArt.quad(Vector2(0.86, 0.8)), ArcadeArt.backlit(ArcadeArt.bezel_art(gid), 0.6), Vector3(0, 0.01, -0.035))
+	var hw := SCREEN_SIZE.x / 2.0
+	var hh := SCREEN_SIZE.y / 2.0
+	var fw := 0.03
+	var surround := ArcadeArt.gloss(Color(0.015, 0.015, 0.02), 0.12)
+	ArcadeArt.bbox(bz, Vector3(hw * 2 + fw * 2, fw, 0.035), Vector3(0, hh + fw / 2, -0.015), surround, 0.008)
+	ArcadeArt.bbox(bz, Vector3(hw * 2 + fw * 2, fw, 0.035), Vector3(0, -hh - fw / 2, -0.015), surround, 0.008)
+	ArcadeArt.bbox(bz, Vector3(fw, hh * 2, 0.035), Vector3(-hw - fw / 2, 0, -0.015), surround, 0.008)
+	ArcadeArt.bbox(bz, Vector3(fw, hh * 2, 0.035), Vector3(hw + fw / 2, 0, -0.015), surround, 0.008)
+	var trim := ArcadeArt.glow(col.lightened(0.1), 1.6)
+	var t := 0.006
+	ArcadeArt.mi(bz, MeshKit.bevel_box(Vector3(hw * 2 + fw * 2 + t, t, t), 0.0), trim, Vector3(0, hh + fw, 0.003))
+	ArcadeArt.mi(bz, MeshKit.bevel_box(Vector3(hw * 2 + fw * 2 + t, t, t), 0.0), trim, Vector3(0, -hh - fw, 0.003))
+	ArcadeArt.mi(bz, MeshKit.bevel_box(Vector3(t, hh * 2 + fw * 2, t), 0.0), trim, Vector3(-hw - fw, 0, 0.003))
+	ArcadeArt.mi(bz, MeshKit.bevel_box(Vector3(t, hh * 2 + fw * 2, t), 0.0), trim, Vector3(hw + fw, 0, 0.003))
+	# Dark protective glass over the whole bezel (catches highlights).
+	ArcadeArt.mi(bz, ArcadeArt.quad(Vector2(0.86, 0.8)), _bezel_glass(), Vector3(0, 0.01, 0.012))
+
+
+## Sloped control panel: printed overlay, T-molding front edge, stick and
+## three concave buttons in chrome rings.
+func _build_deck(gid: String, col: Color) -> void:
+	var deck := Node3D.new()
+	deck.position = Vector3(0, DECK_Y - 0.04, 0.32)
+	deck.rotation.x = 0.12
+	add_child(deck)
+	ArcadeArt.bbox(deck, Vector3(0.89, 0.08, 0.42), Vector3.ZERO, ArcadeArt.gloss(Color(0.05, 0.05, 0.07), 0.3), 0.012)
+	ArcadeArt.mi(deck, ArcadeArt.quad(Vector2(0.86, 0.39)), ArcadeArt.print_mat(ArcadeArt.panel_art(gid), 0.18, 0.18), Vector3(0, 0.0405, 0.0), Vector3(-PI / 2, 0, 0))
+	ArcadeArt.mi(deck, MeshKit.bevel_box(Vector3(0.89, 0.03, 0.01), 0.003), ArcadeArt.glow(col, 2.6), Vector3(0, -0.005, 0.213))
+	for sx in [-0.43, 0.43]:
+		for sz in [-0.18, 0.18]:
+			ArcadeArt.mi(deck, ArcadeArt.cyl(0.006, 0.006, 0.004, 10), ArcadeArt.chrome(), Vector3(sx, 0.041, sz))
+	_build_stick()
+	for i in 3:
+		var bpos := Vector3(0.02 + i * 0.11, DECK_Y + 0.005, 0.34 - i * 0.015)
+		ArcadeArt.mi(self, ArcadeArt.cyl(0.036, 0.038, 0.012, 24), ArcadeArt.gloss(Color(0.03, 0.03, 0.035), 0.3), bpos)
+		ArcadeArt.mi(self, ArcadeArt.torus(0.031, 0.039, 28, 8), ArcadeArt.chrome(), bpos + Vector3(0, 0.006, 0))
+		var bc := Color.from_hsv(fmod(0.0 + i * 0.33, 1.0), 0.85, 1.0)
+		var b := ArcadeArt.mi(self, ArcadeArt.cyl(0.028, 0.029, 0.024, 24), _button_mat(bc), bpos + Vector3(0, 0.015, 0))
+		# Concave dish: a darker inset disc with a bright lip.
+		ArcadeArt.mi(b, ArcadeArt.cyl(0.021, 0.019, 0.004, 24), _button_mat(bc.darkened(0.35)), Vector3(0, 0.0115, 0))
+		ArcadeArt.mi(b, ArcadeArt.torus(0.021, 0.026, 24, 6), _button_mat(bc.lightened(0.35)), Vector3(0, 0.0115, 0))
+		b.set_meta("base_y", b.position.y)
+		buttons.append(b)
+	var deck_lbl := HubFX.text(self, Vector3(0.13, DECK_Y + 0.012, 0.44), "FIRE            JUMP", Color(0.8, 0.8, 0.9), 18, 0.0014)
+	deck_lbl.rotation.x = -PI / 2 + 0.12
+
+
+static func _bezel_glass() -> StandardMaterial3D:
+	if not _btn_mats.has("glass"):
+		var m := StandardMaterial3D.new()
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.albedo_color = Color(0.0, 0.0, 0.0, 0.05)
+		m.roughness = 0.05
+		m.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
+		_btn_mats["glass"] = m
+	return _btn_mats["glass"]
+
+
+static func _button_mat(c: Color) -> StandardMaterial3D:
+	var key := c.to_html()
+	if not _btn_mats.has(key):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = c
+		m.roughness = 0.12
+		m.clearcoat_enabled = true
+		m.clearcoat = 1.0
+		m.emission_enabled = true
+		m.emission = c
+		m.emission_energy_multiplier = 0.45
+		m.rim_enabled = true
+		m.rim = 0.4
+		_btn_mats[key] = m
+	return _btn_mats[key]
+
+
+## Coin door: brushed steel frame, two coin mechs with lit "25" inserts,
+## coin slits and return buttons, a lock.
+func _build_coin_door(col: Color) -> void:
+	var c := Vector3(-0.18, 0.62, 0.405)
+	ArcadeArt.bbox(self, Vector3(0.36, 0.34, 0.02), c, ArcadeArt.brushed(Color(0.55, 0.56, 0.6)), 0.008)
+	ArcadeArt.bbox(self, Vector3(0.32, 0.3, 0.012), c + Vector3(0, 0, 0.008), ArcadeArt.brushed(Color(0.3, 0.3, 0.33)), 0.004)
+	var red := ArcadeArt.glow(Color(1, 0.18, 0.12), 2.2)
+	for k in 2:
+		var mx := c.x - 0.07 + k * 0.14
+		ArcadeArt.bbox(self, Vector3(0.09, 0.15, 0.02), Vector3(mx, c.y + 0.035, c.z + 0.02), ArcadeArt.gloss(Color(0.04, 0.04, 0.05), 0.25), 0.006)
+		ArcadeArt.bbox(self, Vector3(0.06, 0.036, 0.006), Vector3(mx, c.y + 0.085, c.z + 0.031), red, 0.002)
+		var l := HubFX.text(self, Vector3(mx, c.y + 0.085, c.z + 0.0355), "25", Color(1, 0.95, 0.85), 30, 0.0011)
+		l.outline_size = 0
+		ArcadeArt.bbox(self, Vector3(0.006, 0.038, 0.004), Vector3(mx, c.y + 0.032, c.z + 0.031), ArcadeArt.gloss(Color(0, 0, 0), 0.5), 0.0)
+		ArcadeArt.bbox(self, Vector3(0.02, 0.05, 0.003), Vector3(mx, c.y + 0.032, c.z + 0.0295), ArcadeArt.chrome(), 0.001)
+		ArcadeArt.mi(self, ArcadeArt.cyl(0.012, 0.012, 0.01, 16), ArcadeArt.chrome(), Vector3(mx, c.y - 0.015, c.z + 0.032), Vector3(PI / 2, 0, 0))
+		ArcadeArt.mi(self, ArcadeArt.cyl(0.008, 0.008, 0.004, 16), red, Vector3(mx, c.y - 0.015, c.z + 0.038), Vector3(PI / 2, 0, 0))
+	ArcadeArt.mi(self, ArcadeArt.cyl(0.014, 0.014, 0.012, 16), ArcadeArt.chrome(), Vector3(c.x, c.y - 0.115, c.z + 0.016), Vector3(PI / 2, 0, 0))
+	ArcadeArt.bbox(self, Vector3(0.003, 0.012, 0.003), Vector3(c.x, c.y - 0.115, c.z + 0.023), ArcadeArt.gloss(Color(0, 0, 0)), 0.0)
+	for sx in [-1.0, 1.0]:
+		for sy in [-1.0, 1.0]:
+			ArcadeArt.mi(self, ArcadeArt.cyl(0.005, 0.005, 0.004, 8), ArcadeArt.chrome(), c + Vector3(sx * 0.165, sy * 0.155, 0.012), Vector3(PI / 2, 0, 0))
+	ArcadeArt.bbox(self, Vector3(0.24, 0.006, 0.004), c + Vector3(0, -0.07, 0.016), ArcadeArt.glow(col, 1.2), 0.0)
+
+
+func _build_ticket_dispenser() -> void:
+	ArcadeArt.bbox(self, Vector3(0.24, 0.2, 0.02), TICKET_SLOT + Vector3(0, 0.03, -0.006), ArcadeArt.brushed(Color(0.5, 0.5, 0.54)), 0.006)
+	ArcadeArt.bbox(self, Vector3(0.22, 0.05, 0.03), TICKET_SLOT + Vector3(0, -0.005, -0.01), ArcadeArt.gloss(Color(0.04, 0.04, 0.05)), 0.006)
+	RobotBuilder.add_box(self, Vector3(0.16, 0.012, 0.01), TICKET_SLOT + Vector3(0, 0, 0.006), Color(0.0, 0.0, 0.0))
+	ArcadeArt.bbox(self, Vector3(0.2, 0.07, 0.012), TICKET_SLOT + Vector3(0, 0.08, 0.0), ArcadeArt.gloss(Color(0.06, 0.01, 0.01), 0.1), 0.004)
+	ticket_led = HubFX.text(self, TICKET_SLOT + Vector3(0, 0.08, 0.008), "0000", Color(1, 0.25, 0.15), 40, 0.0012)
+	ticket_led.outline_size = 0
+	HubFX.text(self, TICKET_SLOT + Vector3(0, -0.045, 0.006), "TICKETS", Color(1, 0.85, 0.4), 18, 0.0013).outline_size = 2
+	for sx in [-0.11, 0.11]:
+		ArcadeArt.mi(self, ArcadeArt.cyl(0.005, 0.005, 0.004, 8), ArcadeArt.chrome(), TICKET_SLOT + Vector3(sx, 0.115, 0.006), Vector3(PI / 2, 0, 0))
 
 
 func _make_screen(seed_value: int) -> ShaderMaterial:
@@ -188,26 +315,45 @@ func _make_screen(seed_value: int) -> ShaderMaterial:
 
 
 func _build_stick() -> void:
-	RobotBuilder.add_cylinder(self, 0.05, 0.01, STICK_POS + Vector3(0, 0.005, 0), Vector3.ZERO, Color(0.06, 0.06, 0.08))
+	# Mounting plate with screws, then a stick that tilts: dust boot, chrome
+	# shaft and a glossy ball top.
+	ArcadeArt.bbox(self, Vector3(0.11, 0.006, 0.11), STICK_POS + Vector3(0, 0.002, 0), ArcadeArt.brushed(Color(0.45, 0.45, 0.5)), 0.003)
+	for sx in [-0.045, 0.045]:
+		for sz in [-0.045, 0.045]:
+			ArcadeArt.mi(self, ArcadeArt.cyl(0.004, 0.004, 0.003, 8), ArcadeArt.chrome(), STICK_POS + Vector3(sx, 0.006, sz))
+	ArcadeArt.mi(self, ArcadeArt.torus(0.024, 0.036, 24, 8), ArcadeArt.gloss(Color(0.02, 0.02, 0.025), 0.5), STICK_POS + Vector3(0, 0.008, 0))
 	stick = Node3D.new()
 	stick.position = STICK_POS
 	add_child(stick)
-	RobotBuilder.add_cylinder(stick, 0.011, 0.12, Vector3(0, 0.06, 0), Vector3.ZERO, Color(0.75, 0.75, 0.8))
-	var ball := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 0.034
-	sm.height = 0.068
-	ball.mesh = sm
-	ball.position = Vector3(0, 0.13, 0)
-	ball.material_override = RobotBuilder.make_mat(Color(1, 0.15, 0.2), true, 0.6)
-	stick.add_child(ball)
+	var boot := StandardMaterial3D.new()
+	boot.albedo_color = Color(0.03, 0.03, 0.035)
+	boot.roughness = 0.6
+	ArcadeArt.mi(stick, ArcadeArt.cyl(0.011, 0.026, 0.03, 16), boot, Vector3(0, 0.02, 0))
+	ArcadeArt.mi(stick, ArcadeArt.torus(0.012, 0.02, 16, 6), boot, Vector3(0, 0.022, 0))
+	ArcadeArt.mi(stick, ArcadeArt.cyl(0.0085, 0.0085, 0.11, 14), ArcadeArt.chrome(), Vector3(0, 0.07, 0))
+	var bm := StandardMaterial3D.new()
+	bm.albedo_color = Color(0.95, 0.1, 0.15)
+	bm.roughness = 0.08
+	bm.clearcoat_enabled = true
+	bm.clearcoat = 1.0
+	bm.emission_enabled = true
+	bm.emission = Color(1, 0.1, 0.15)
+	bm.emission_energy_multiplier = 0.25
+	bm.rim_enabled = true
+	bm.rim = 0.5
+	ArcadeArt.mi(stick, ArcadeArt.sphere(0.034, 24), bm, Vector3(0, 0.13, 0))
+	ArcadeArt.mi(stick, ArcadeArt.torus(0.0085, 0.014, 16, 6), ArcadeArt.chrome(), Vector3(0, 0.1, 0))
 
 
 func _build_coin_acceptor() -> void:
-	RobotBuilder.add_box(self, Vector3(0.13, 0.12, 0.11), COIN_POS, Color(0.55, 0.55, 0.6))
-	RobotBuilder.add_box(self, Vector3(0.1, 0.09, 0.005), COIN_POS + Vector3(0, 0, 0.056), Color(0.3, 0.3, 0.34))
+	ArcadeArt.bbox(self, Vector3(0.13, 0.12, 0.11), COIN_POS, ArcadeArt.brushed(Color(0.62, 0.62, 0.66)), 0.012)
+	ArcadeArt.bbox(self, Vector3(0.1, 0.09, 0.006), COIN_POS + Vector3(0, 0, 0.056), ArcadeArt.gloss(Color(0.04, 0.04, 0.05), 0.2), 0.003)
+	ArcadeArt.bbox(self, Vector3(0.03, 0.07, 0.004), COIN_POS + Vector3(0, 0.005, 0.059), ArcadeArt.chrome(), 0.0015)
 	var slot := RobotBuilder.add_box(self, Vector3(0.012, 0.055, 0.008), COIN_POS + Vector3(0, 0.005, 0.06), Color(1, 0.55, 0.1), true)
 	_slot_mat = slot.material_override as StandardMaterial3D
+	ArcadeArt.mi(self, ArcadeArt.cyl(0.008, 0.008, 0.008, 14), ArcadeArt.chrome(), COIN_POS + Vector3(0.033, -0.028, 0.06), Vector3(PI / 2, 0, 0))
+	for sx in [-0.055, 0.055]:
+		ArcadeArt.mi(self, ArcadeArt.cyl(0.004, 0.004, 0.003, 8), ArcadeArt.chrome(), COIN_POS + Vector3(sx, 0.05, 0.056), Vector3(PI / 2, 0, 0))
 	var l := HubFX.text(self, COIN_POS + Vector3(0, 0.085, 0.03), "%d Cr" % ArcadeLogic.PLAY_COST, HubUI.ACCENT, 26, 0.0016)
 	l.outline_size = 4
 	coin_click = HubClickable.make(self, Vector3(0.16, 0.16, 0.14), COIN_POS, "Coin slot: insert %d Credits  (Enter)" % ArcadeLogic.PLAY_COST, func(_b: int, _p: Vector3) -> void: insert_coin())

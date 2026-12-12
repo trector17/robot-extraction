@@ -10,8 +10,8 @@ extends Node3D
 ##   parent.add_child(c)
 ##   c.deal(from, to, yaw, true, 0.35)              # slide + flip face up
 
-const W := 0.1
-const H := 0.14
+const W := 0.12
+const H := 0.168
 const THICK := 0.0035
 const RED := Color(0.78, 0.08, 0.1)
 const BLACK := Color(0.06, 0.06, 0.08)
@@ -77,17 +77,17 @@ func _build() -> void:
 		var l := Label3D.new()
 		l.text = rank_text()
 		l.font_size = 64
-		l.pixel_size = 0.00042
+		l.pixel_size = 0.0005
 		l.modulate = col
 		l.outline_size = 0
 		l.double_sided = false
 		l.alpha_cut = Label3D.ALPHA_CUT_DISCARD
 		l.rotation = Vector3(-PI / 2, 0.0 if corner < 0 else PI, 0)
-		l.position = Vector3(sgn * (W / 2 - 0.016), top, sgn * (H / 2 - 0.018))
+		l.position = Vector3(sgn * (W / 2 - 0.019), top, sgn * (H / 2 - 0.021))
 		pivot.add_child(l)
-		var pip := _pip(suit, red, 0.018)
+		var pip := _pip(suit, red, 0.021)
 		pip.rotation = Vector3(-PI / 2, 0.0 if corner < 0 else PI, 0)
-		pip.position = Vector3(sgn * (W / 2 - 0.016), top, sgn * (H / 2 - 0.042))
+		pip.position = Vector3(sgn * (W / 2 - 0.019), top, sgn * (H / 2 - 0.05))
 		pivot.add_child(pip)
 	# Big centre pip; face cards get a framed letter instead.
 	var r := CasinoBlackjack.rank_of(card)
@@ -103,20 +103,20 @@ func _build() -> void:
 		var big := Label3D.new()
 		big.text = rank_text()
 		big.font_size = 96
-		big.pixel_size = 0.0005
+		big.pixel_size = 0.0006
 		big.modulate = col
 		big.outline_size = 0
 		big.double_sided = false
 		big.alpha_cut = Label3D.ALPHA_CUT_DISCARD
 		big.rotation.x = -PI / 2
-		big.position = Vector3(0, top, -0.012)
+		big.position = Vector3(0, top, -0.014)
 		pivot.add_child(big)
-		var small := _pip(suit, red, 0.03)
+		var small := _pip(suit, red, 0.036)
 		small.rotation.x = -PI / 2
-		small.position = Vector3(0, top, 0.026)
+		small.position = Vector3(0, top, 0.031)
 		pivot.add_child(small)
 	else:
-		var centre := _pip(suit, red, 0.05 if r == 0 else 0.04)
+		var centre := _pip(suit, red, 0.06 if r == 0 else 0.048)
 		centre.rotation.x = -PI / 2
 		centre.position = Vector3(0, top, 0)
 		pivot.add_child(centre)

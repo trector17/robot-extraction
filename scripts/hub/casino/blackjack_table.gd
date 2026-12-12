@@ -25,7 +25,7 @@ const O := Vector3(0, 0, -0.6)
 const R := 1.6
 const FELT_Y := 0.925
 const CIRCLE_R := 1.12
-const SPOT_R := 0.8
+const SPOT_R := 0.86
 const BANK_R := 1.44
 const CHIP_SCALE := 2.0
 const BET_WINDOW := 15.0
@@ -33,6 +33,7 @@ const AMBIENT_WINDOW := 2.5
 const MAX_BET := 500
 const RACK: Array[int] = [10, 25, 50, 100]
 const NEAR_DIST := 15.0
+const NPC_ARM := 0.62
 const GOLD := Color(0.95, 0.75, 0.3)
 const FELT := Color(0.04, 0.34, 0.2)
 const WOOD := Color(0.3, 0.15, 0.06)
@@ -73,6 +74,7 @@ var dealer_cards_3d: Array[CasinoCard3D] = []
 # scene parts
 var dealer_root: Node3D
 var dealer_parts: Dictionary = {}
+var dealer_voice: Node3D              # where the dealer's speech bubble floats (in front of the chest)
 var circle_clicks: Array[HubClickable] = []
 var plaques: Dictionary = {}         # name -> {root, click}
 var rack_clicks: Array[HubClickable] = []
@@ -177,8 +179,8 @@ func _spawn_npc(s: int) -> void:
 	var parts := PilotModel.build(root, PilotModel.random_look(4400 + table_no * 17 + s * 5 + _round_no))
 	(parts["leg_l"] as Node3D).rotation.x = 1.25
 	(parts["leg_r"] as Node3D).rotation.x = 1.25
-	(parts["arm_l"] as Node3D).rotation.x = 0.95
-	(parts["arm_r"] as Node3D).rotation.x = 0.95
+	(parts["arm_l"] as Node3D).rotation.x = NPC_ARM
+	(parts["arm_r"] as Node3D).rotation.x = NPC_ARM
 	seat["npc"] = true
 	seat["root"] = root
 	seat["parts"] = parts
@@ -203,9 +205,9 @@ func _build_table() -> void:
 	# Printed felt: gold arc lines, the rule text and the insurance band.
 	_mesh(_arc_prism(0.62, 0.635, FELT_Y, FELT_Y + 0.001, 0.25, PI - 0.25, 36), GOLD.darkened(0.15))
 	_mesh(_arc_prism(1.3, 1.31, FELT_Y, FELT_Y + 0.001, 0.32, PI - 0.32, 40), GOLD.darkened(0.25))
-	_felt_text("BLACKJACK PAYS 3 TO 2", O + Vector3(0, FELT_Y + 0.002, 0.5), 54, GOLD)
-	_felt_text("DEALER STANDS ON SOFT 17", O + Vector3(0, FELT_Y + 0.002, 0.58), 34, Color(0.95, 0.9, 0.7, 0.85))
-	_felt_text("LUCKY BOLT", O + Vector3(0, FELT_Y + 0.002, 0.68), 26, Color(0.8, 0.95, 0.85, 0.5))
+	_felt_text("BLACKJACK PAYS 3 TO 2", O + Vector3(0, FELT_Y + 0.002, 0.45), 54, GOLD)
+	_felt_text("DEALER STANDS ON SOFT 17", O + Vector3(0, FELT_Y + 0.002, 0.52), 34, Color(0.95, 0.9, 0.7, 0.85))
+	_felt_text("LUCKY BOLT", O + Vector3(0, FELT_Y + 0.002, 0.585), 26, Color(0.8, 0.95, 0.85, 0.5))
 	# Betting circles, card spot outlines and stools.
 	for s in SEATS:
 		var d := seat_dir(s)
@@ -261,9 +263,11 @@ func _build_table() -> void:
 			chip.position = Vector3(0, j * HubChips.THICK * 1.4 - 0.025, 0)
 			stack.add_child(chip)
 	# Placard and status sign on the dealer side.
-	var plac := HubFX.text(self, O + Vector3(-0.42, FELT_Y + 0.06, -0.05), "$10 - $500", Color(1, 0.95, 0.8), 40, 0.0022)
+	var plac := HubFX.text(self, O + Vector3(-0.42, FELT_Y + 0.13, -0.035), "MIN 10  -  MAX %d" % MAX_BET, Color(1, 0.95, 0.8), 32, 0.0012)
 	plac.billboard = BaseMaterial3D.BILLBOARD_DISABLED
-	RobotBuilder.add_box(self, Vector3(0.24, 0.07, 0.01), O + Vector3(-0.42, FELT_Y + 0.06, -0.056), Color(0.08, 0.06, 0.06))
+	plac.outline_size = 0
+	RobotBuilder.add_box(self, Vector3(0.26, 0.07, 0.012), O + Vector3(-0.42, FELT_Y + 0.13, -0.045), Color(0.08, 0.06, 0.06))
+	RobotBuilder.add_cylinder(self, 0.008, 0.08, O + Vector3(-0.42, FELT_Y + 0.07, -0.05), Vector3.ZERO, GOLD)
 	status_label = HubFX.text(self, O + Vector3(0, FELT_Y + 0.42, -0.25), "", GOLD, 56, 0.0028)
 	status_label.billboard = BaseMaterial3D.BILLBOARD_DISABLED
 	# Collision: the half disc (pilot can't walk through the table).
@@ -283,6 +287,11 @@ func _build_table() -> void:
 	shape.points = pts
 	cs.shape = shape
 	body.add_child(cs)
+
+
+## Dealer's speech bubble, low enough to read from the seat view.
+func _say(text: String, seconds: float = 2.0, color: Color = Color.WHITE) -> void:
+	HubFX.say(dealer_voice, text, seconds, 0.0, color)
 
 
 func _felt_text(s: String, pos: Vector3, size: int, col: Color) -> Label3D:
@@ -345,6 +354,11 @@ func _build_dealer() -> void:
 	RobotBuilder.add_box(torso, Vector3(0.1, 0.04, 0.03), Vector3(0, 0.55, -0.15), GOLD)
 	(dealer_parts["arm_l"] as Node3D).rotation.x = 0.7
 	(dealer_parts["arm_r"] as Node3D).rotation.x = 0.7
+	dealer_voice = Node3D.new()
+	dealer_voice.name = "DealerVoice"
+	dealer_voice.position = O + Vector3(0, 1.36, -0.12)
+	dealer_voice.scale = Vector3.ONE * 0.5
+	add_child(dealer_voice)
 	var tag := HubFX.text(dealer_root, Vector3(0, 2.05, 0), "DEALER", GOLD, 28, 0.003)
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	tag.modulate.a = 0.75
@@ -370,7 +384,7 @@ func _build_player_spot() -> void:
 		var col: Color = def[2]
 		var tile := RobotBuilder.add_box(root, Vector3(0.15, 0.012, 0.062), Vector3(0, 0.006, 0), col)
 		RobotBuilder.add_box(root, Vector3(0.158, 0.008, 0.07), Vector3(0, 0.003, 0), GOLD)
-		var l := HubFX.text(root, Vector3(0, 0.0135, 0), String(def[1]), Color(1, 0.97, 0.88), 44, 0.0011)
+		var l := HubFX.text(root, Vector3(0, 0.0135, 0), String(def[1]), Color(1, 0.97, 0.88), 34, 0.0011)
 		l.rotation.x = -PI / 2
 		l.outline_size = 4
 		var click := HubClickable.make(root, Vector3(0.16, 0.04, 0.075), Vector3(0, 0.015, 0), String(def[3]), _on_plaque.bind(String(def[0])))
@@ -385,14 +399,14 @@ func _build_player_spot() -> void:
 		var pos := rack_base + side * (-0.12 + k * 0.08) + Vector3(0, 0.018, 0)
 		var stack := HubChips.build_stack(self, RACK[k], pos, 1.6)
 		rack_stacks.append(stack)
-		var lbl := HubFX.text(self, pos + Vector3(0, 0.07, 0) - d * 0.0, str(RACK[k]), Color(1, 0.95, 0.8), 34, 0.0016)
+		var lbl := HubFX.text(self, pos + Vector3(0, 0.055, 0), str(RACK[k]), Color(1, 0.95, 0.8), 30, 0.0008)
 		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		lbl.no_depth_test = true
 		lbl.set_meta("rack_label", true)
 		var click := HubClickable.make(self, Vector3(0.075, 0.08, 0.09), pos + Vector3(0, 0.03, 0), "%d chip (wheel / %d)" % [RACK[k], k + 1], _on_rack.bind(k))
 		rack_clicks.append(click)
 	# Your chips (bank) to the left, with a counter.
-	bank_label = HubFX.text(self, O + d * BANK_R - side * 0.3 + Vector3(0, FELT_Y + 0.12, 0), "", Color(0.7, 1.0, 0.9), 34, 0.0018)
+	bank_label = HubFX.text(self, O + d * BANK_R - side * 0.3 + Vector3(0, FELT_Y + 0.1, 0), "", Color(0.7, 1.0, 0.9), 30, 0.001)
 	bank_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	bank_label.no_depth_test = true
 	# Clickable area over your circle for collecting a payout.
@@ -424,7 +438,7 @@ func sit() -> void:
 	seated = true
 	_set_player_props(true)
 	hub.focus_view(self, seat_view(), _hint(), _on_leave)
-	HubFX.say(dealer_root, "Welcome to table %d. Bets are $10 to $500." % table_no, 3.0)
+	_say("Welcome to table %d. Bets are 10 to %d chips." % [table_no, MAX_BET], 3.0)
 	if st == St.IDLE:
 		_start_betting()
 	elif st == St.BETTING:
@@ -435,8 +449,8 @@ func sit() -> void:
 
 func seat_view() -> Transform3D:
 	var d := seat_dir(PLAYER_SEAT)
-	var eye := O + d * 2.12 + Vector3(0, 1.66, 0)
-	var look := O + d * 0.5 + Vector3(0, FELT_Y - 0.08, 0)
+	var eye := O + d * 2.0 + Vector3(0, 1.6, 0)
+	var look := O + d * 0.5 + Vector3(0, FELT_Y - 0.04, 0)
 	return Hub.view(to_global(eye), to_global(look))
 
 
@@ -533,7 +547,7 @@ func _start_betting() -> void:
 			seat["bet_at"] = _bet_timer - rng.randf_range(0.3, maxf(0.4, window))
 			seat["sit_out"] = rng.randf() < 0.1
 	if seated:
-		HubFX.say(dealer_root, "Place your bets.", 2.5)
+		_say("Place your bets.", 2.5)
 	_update_ui()
 
 
@@ -586,10 +600,10 @@ func add_chip(amount: int) -> bool:
 	if st != St.BETTING or not seated:
 		return false
 	if player_bet() + amount > MAX_BET:
-		HubFX.say(dealer_root, "Table max is %d." % MAX_BET, 2.0)
+		_say("Table max is %d." % MAX_BET, 2.0)
 		return false
 	if not HubState.change("chips", -amount, "blackjack_bet"):
-		HubFX.say(dealer_root, "You're short on chips. The cashier's by the door.", 2.5)
+		_say("You're short on chips. The cashier's by the door.", 2.5)
 		return false
 	_player_bet_chips.append(amount)
 	_rebuild_player_bet(true)
@@ -615,11 +629,33 @@ func _rebuild_player_bet(drop: bool) -> void:
 	seat["stacks"] = []
 	var amt := player_bet()
 	if amt > 0:
-		var stack := HubChips.build_stack(self, amt, circle_pos(PLAYER_SEAT), CHIP_SCALE)
+		var stack := _chip_pile(_player_bet_chips, circle_pos(PLAYER_SEAT))
 		if drop:
-			HubChips.drop_in(stack, 0.08)
+			# Only the newest chip drops onto the pile.
+			var top := stack.get_child(stack.get_child_count() - 1) as Node3D
+			var y := top.position.y
+			top.position.y = y + 0.05
+			top.create_tween().tween_property(top, "position:y", y, 0.18).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
 		seat["stacks"] = [{"node": stack, "hand": 0, "kind": "bet", "amount": amt}]
 	_refresh_bank()
+
+
+## The chips you actually placed, in the order you placed them (one column),
+## so a 25 on a 50 reads as two chips rather than a single 75 breakdown.
+func _chip_pile(chips: Array[int], pos: Vector3) -> Node3D:
+	var stack := Node3D.new()
+	stack.position = pos
+	var total := 0
+	for i in chips.size():
+		var c := HubChips.make_chip(chips[i], 1.0)
+		c.position = Vector3(randf_range(-0.0012, 0.0012), i * HubChips.THICK, randf_range(-0.0012, 0.0012))
+		c.rotation.y = randf() * TAU
+		stack.add_child(c)
+		total += chips[i]
+	stack.set_meta("amount", total)
+	stack.scale = Vector3.ONE * CHIP_SCALE
+	add_child(stack)
+	return stack
 
 
 func select_chip(k: int) -> void:
@@ -673,14 +709,14 @@ func _deal() -> void:
 	st = St.DEALING
 	status_label.text = ""
 	if seated:
-		HubFX.say(dealer_root, "No more bets.", 1.5)
+		_say("No more bets.", 1.5)
 	var fresh := bj.needs_reshuffle()
 	if fresh:
 		bj.shuffle()
 		_discards = 0
 		_discard_pile.visible = false
 		if seated:
-			HubFX.say(dealer_root, "Fresh shoe, shuffled up.", 2.0)
+			_say("Fresh shoe, shuffled up.", 2.0)
 	_player_settled = false
 	_player_paid = not _player_in
 	if _player_in:
@@ -721,8 +757,8 @@ func _npc_draw() -> int:
 func card_pos(s: int, h: int, n_hands: int, k: int) -> Vector3:
 	var d := seat_dir(s)
 	var side := seat_side(s)
-	var base := O + d * SPOT_R + side * ((h - (n_hands - 1) / 2.0) * 0.14)
-	return base + side * (k * 0.024) - d * (k * 0.032) + Vector3(0, FELT_Y + 0.001 + k * 0.0012, 0)
+	var base := O + d * SPOT_R + side * ((h - (n_hands - 1) / 2.0) * 0.17)
+	return base + side * (k * 0.03) - d * (k * 0.038) + Vector3(0, FELT_Y + 0.001 + k * 0.0012, 0)
 
 
 func _deal_visual(s: int, h: int, k: int) -> void:
@@ -750,7 +786,7 @@ func _deal_visual(s: int, h: int, k: int) -> void:
 
 
 func _dealer_card_pos(k: int) -> Vector3:
-	return O + Vector3(-0.16 + k * 0.085, FELT_Y + 0.001 + k * 0.0012, 0.32)
+	return O + Vector3(-0.17 + k * 0.1, FELT_Y + 0.001 + k * 0.0012, 0.27)
 
 
 func _deal_dealer_visual(k: int) -> void:
@@ -776,19 +812,19 @@ func _after_deal() -> void:
 	var up_txt := "an ace" if CasinoBlackjack.rank_of(up) == 0 else str(CasinoBlackjack.card_points(up))
 	if CasinoBlackjack.card_points(up) >= 10:
 		if CasinoBlackjack.is_blackjack(dc):
-			HubFX.say(dealer_root, "Dealer checks... Blackjack.", 2.5)
+			_say("Dealer checks... Blackjack.", 2.5)
 			if seated:
 				hub.announce("Dealer has Blackjack", 2.0, BAD)
 			st = St.DEALER
 			_then(_reveal_hole, 0.6)
 			_then(_payout, 0.6)
 			return
-		HubFX.say(dealer_root, "Dealer shows %s. No blackjack." % up_txt, 2.2)
+		_say("Dealer shows %s. No blackjack." % up_txt, 2.2)
 	else:
-		HubFX.say(dealer_root, "Dealer shows %s." % up_txt, 2.0)
+		_say("Dealer shows %s." % up_txt, 2.0)
 	if _player_in and CasinoBlackjack.is_blackjack(bj.hands[0]["cards"]):
 		hub.announce("Blackjack!", 2.0, GOOD)
-		HubFX.say(dealer_root, "Blackjack!", 2.0)
+		_say("Blackjack!", 2.0)
 	_turn = -1
 	_next_turn()
 
@@ -799,7 +835,7 @@ func _next_turn() -> void:
 		if _turn == PLAYER_SEAT:
 			if _player_in and bj.phase == CasinoBlackjack.Phase.PLAYER and seated:
 				st = St.PLAYER
-				HubFX.say(dealer_root, "Your move.", 1.5)
+				_say("Your move.", 1.5)
 				_update_ui()
 				return
 		elif bool(seats[_turn]["npc"]) and _first_open_hand(_turn) >= 0:
@@ -961,13 +997,13 @@ func player_double() -> bool:
 		return false
 	var stake := bj.needs_stake()
 	if not HubState.change("chips", -stake, "blackjack_bet"):
-		HubFX.say(dealer_root, "Not enough chips to double.", 2.0)
+		_say("Not enough chips to double.", 2.0)
 		return false
 	var h := bj.active
 	_add_double_stack(PLAYER_SEAT, h, stake)
 	bj.double_down()
 	_sync_player_cards(h)
-	HubFX.say(dealer_root, "Doubling down. One card.", 1.6)
+	_say("Doubling down. One card.", 1.6)
 	_after_player_action()
 	return true
 
@@ -977,7 +1013,7 @@ func player_split() -> bool:
 		return false
 	var stake := bj.needs_stake()
 	if not HubState.change("chips", -stake, "blackjack_bet"):
-		HubFX.say(dealer_root, "Not enough chips to split.", 2.0)
+		_say("Not enough chips to split.", 2.0)
 		return false
 	bj.split()
 	_split_visual(PLAYER_SEAT)
@@ -987,7 +1023,7 @@ func player_split() -> bool:
 	(seats[PLAYER_SEAT]["stacks"] as Array).append({"node": stack, "hand": 1, "kind": "bet", "amount": stake})
 	_then(_deal_visual.bind(PLAYER_SEAT, 0, 1), 0.35)
 	_then(_deal_visual.bind(PLAYER_SEAT, 1, 1), 0.35)
-	HubFX.say(dealer_root, "Splitting.", 1.4)
+	_say("Splitting.", 1.4)
 	_refresh_bank()
 	_after_player_action()
 	return true
@@ -1017,7 +1053,7 @@ func _player_check() -> void:
 		if CasinoBlackjack.total_of(h["cards"]) > 21:
 			any_bust = true
 	if any_bust:
-		HubFX.say(dealer_root, "Too many." if bj.hands.size() == 1 else "One's over.", 1.5)
+		_say("Too many." if bj.hands.size() == 1 else "One's over.", 1.5)
 	st = St.NPC
 	_update_ui()
 	_then(_next_turn, 0.45)
@@ -1109,9 +1145,9 @@ func _dealer_draw_step() -> void:
 		return
 	var tot := CasinoBlackjack.total_of(dc)
 	if tot > 21:
-		HubFX.say(dealer_root, "Dealer busts!", 2.2, 2.15, GOOD)
+		_say("Dealer busts!", 2.2, GOOD)
 	else:
-		HubFX.say(dealer_root, "Dealer has %d." % tot, 2.0)
+		_say("Dealer has %d." % tot, 2.0)
 	_then(_payout, 0.6)
 
 
@@ -1147,7 +1183,10 @@ func _payout() -> void:
 	if _player_in and seated:
 		var col := GOOD if player_net > 0 else (BAD if player_net < 0 else GOLD)
 		var head := "You win %d!" % player_net if player_net > 0 else ("Dealer wins %d" % -player_net if player_net < 0 else "Push")
-		hub.announce("%s   (%s)" % [head, "  |  ".join(player_lines)], 3.5, col)
+		var detail := ("   (%s)" % "  |  ".join(player_lines)) if player_lines.size() > 1 else ""
+		if player_lines.size() == 1 and String(bj.results[0]["outcome"]) == "blackjack":
+			head = "Blackjack! You win %d" % player_net
+		hub.announce(head + detail, 3.5, col)
 	var wait := 2.4 if (_player_in and not _player_paid and bj.total_payout() > 0) else 1.4
 	_then(_collect_all, wait)
 	_then(_cleanup, 1.0)
@@ -1177,29 +1216,30 @@ func _settle_visual(s: int, h: int, r: Dictionary) -> void:
 	var stake := int(r["stake"])
 	var payout := int(r["payout"])
 	var n := hands_of(s).size()
-	var label_pos := _hand_stack_pos(s, h, n) + Vector3(0, 0.12, 0)
+	var label_pos := _hand_stack_pos(s, h, n) + seat_side(s) * 0.17 + Vector3(0, 0.08, 0)
 	var stacks: Array = seats[s]["stacks"]
 	if outcome == "win" or outcome == "blackjack":
 		var win := payout - stake
 		var stack := HubChips.build_stack(self, win, _float_pos(), CHIP_SCALE)
 		HubChips.slide(stack, _hand_stack_pos(s, h, n) + seat_dir(s) * 0.1 + seat_side(s) * 0.02, _d(0.5) + 0.01)
 		stacks.append({"node": stack, "hand": h, "kind": "win", "amount": win})
-		HubFX.float_text(self, label_pos, ("BLACKJACK +%d" if outcome == "blackjack" else "+%d") % win, GOOD, 44 if s == PLAYER_SEAT else 34)
+		HubFX.float_text(self, label_pos, ("BLACKJACK +%d" if outcome == "blackjack" else "+%d") % win, GOOD, 20 if s == PLAYER_SEAT else 15, 0.15)
 		_gesture(dealer_parts, "push")
 		if s != PLAYER_SEAT:
-			_gesture(seats[s]["parts"], "cheer")
+			# Neighbours of a seated player just throw their head back (no arm in your face).
+			_gesture(seats[s]["parts"], "nod" if seated and absi(s - PLAYER_SEAT) == 1 else "cheer")
 			if rng.randf() < 0.5:
 				HubFX.say(seats[s]["root"], NPC_WIN_LINES[rng.randi_range(0, NPC_WIN_LINES.size() - 1)], 1.8)
 		else:
 			collect_click.enabled = not _player_paid
 	elif outcome == "push":
-		HubFX.float_text(self, label_pos, "PUSH", GOLD, 40 if s == PLAYER_SEAT else 32)
+		HubFX.float_text(self, label_pos, "PUSH", GOLD, 18 if s == PLAYER_SEAT else 14, 0.15)
 	else:
 		for sd in stacks:
 			if int(sd["hand"]) == h and is_instance_valid(sd["node"]):
 				HubChips.slide(sd["node"], _float_pos(), _d(0.45) + 0.01, true)
 				sd["node"] = null
-		HubFX.float_text(self, label_pos, ("BUST -%d" if outcome == "bust" else "-%d") % stake, BAD, 40 if s == PLAYER_SEAT else 32)
+		HubFX.float_text(self, label_pos, ("BUST -%d" if outcome == "bust" else "-%d") % stake, BAD, 18 if s == PLAYER_SEAT else 14, 0.15)
 		_gesture(dealer_parts, "sweep")
 		if s != PLAYER_SEAT:
 			_gesture(seats[s]["parts"], "slump")
@@ -1223,7 +1263,7 @@ func collect_winnings() -> int:
 			sd["node"] = null
 	var net := pay - bj.total_stake()
 	if pay > 0:
-		HubFX.float_text(self, circle_pos(PLAYER_SEAT) + seat_dir(PLAYER_SEAT) * 0.2 + Vector3(0, 0.15, 0), ("+%d" % net) if net > 0 else ("%d back" % pay), GOOD if net > 0 else GOLD, 56)
+		HubFX.float_text(self, circle_pos(PLAYER_SEAT) + seat_dir(PLAYER_SEAT) * 0.2 + Vector3(0, 0.15, 0), ("+%d" % net) if net > 0 else ("%d back" % pay), GOOD if net > 0 else GOLD, 24, 0.2)
 	_refresh_bank()
 	return pay
 
@@ -1361,8 +1401,8 @@ func _update_ui() -> void:
 	var d := seat_dir(PLAYER_SEAT)
 	var side := seat_side(PLAYER_SEAT)
 	for i in vis.size():
-		var off := (i - (vis.size() - 1) / 2.0) * 0.17
-		(plaques[vis[i]]["root"] as Node3D).position = O + d * 1.33 + side * off + Vector3(0, FELT_Y, 0)
+		var off := (i - (vis.size() - 1) / 2.0) * 0.185
+		(plaques[vis[i]]["root"] as Node3D).position = O + d * 1.32 + side * off + Vector3(0, FELT_Y, 0)
 	(circle_clicks[PLAYER_SEAT] as HubClickable).tooltip = "Bet %d (left)  |  remove (right)   -   on the circle: %d" % [selected, player_bet()] if st == St.BETTING else "Your circle"
 	if seated and hub and hub.focus_owner == self:
 		if st == St.BETTING:
@@ -1423,7 +1463,7 @@ func _refresh_totals() -> void:
 			var col := Color(1, 0.95, 0.5) if active else Color(1, 1, 1)
 			if CasinoBlackjack.total_of(shown) > 21:
 				col = BAD
-			var pos := card_pos(s, h, hands.size(), 0) + seat_dir(s) * 0.13 + Vector3(0, 0.06, 0)
+			var pos := card_pos(s, h, hands.size(), 0) - seat_side(s) * 0.1 + seat_dir(s) * 0.03 + Vector3(0, 0.03, 0)
 			_total_label(pos, value_text(shown) + (" <" if active else ""), col, s == PLAYER_SEAT)
 	var dc := dealer_cards()
 	if not dealer_cards_3d.is_empty() and not dc.is_empty():
@@ -1432,7 +1472,7 @@ func _refresh_totals() -> void:
 			if k == 1 and not dealer_cards_3d[1].face_up:
 				continue
 			shown.append(dc[k])
-		_total_label(O + Vector3(-0.3, FELT_Y + 0.08, 0.32), value_text(shown), Color(1, 0.9, 0.6), true)
+		_total_label(O + Vector3(-0.31, FELT_Y + 0.08, 0.27), value_text(shown), Color(1, 0.9, 0.6), true)
 
 
 func _total_label(pos: Vector3, text: String, col: Color, big: bool) -> void:
@@ -1487,27 +1527,36 @@ func _gesture(parts: Variant, kind: String) -> void:
 			tw.tween_property(arm_r, "rotation", Vector3(1.3, 0, 0.5), dur * 1.5)
 			tw.tween_property(arm_r, "rotation", Vector3(0.7, 0, 0), dur * 1.5)
 		"tap":
-			tw.tween_property(arm_r, "rotation:x", 1.35, dur)
-			tw.tween_property(arm_r, "rotation:x", 0.95, dur)
-			tw.tween_property(arm_r, "rotation:x", 1.35, dur)
-			tw.tween_property(arm_r, "rotation:x", 0.95, dur)
+			tw.tween_property(arm_r, "rotation:x", NPC_ARM + 0.4, dur)
+			tw.tween_property(arm_r, "rotation:x", NPC_ARM, dur)
+			tw.tween_property(arm_r, "rotation:x", NPC_ARM + 0.4, dur)
+			tw.tween_property(arm_r, "rotation:x", NPC_ARM, dur)
 		"wave":
 			tw.tween_property(arm_r, "rotation", Vector3(1.2, 0, 0.5), dur)
 			tw.tween_property(arm_r, "rotation", Vector3(1.2, 0, -0.4), dur * 1.4)
-			tw.tween_property(arm_r, "rotation", Vector3(0.95, 0, 0), dur)
+			tw.tween_property(arm_r, "rotation", Vector3(NPC_ARM, 0, 0), dur)
 		"cheer":
-			var t2 := arm_l.create_tween()
-			tw.tween_property(arm_r, "rotation:x", 2.9, dur * 1.5)
-			tw.tween_interval(dur * 3)
-			tw.tween_property(arm_r, "rotation:x", 0.95, dur * 2)
-			t2.tween_property(arm_l, "rotation:x", 2.9, dur * 1.5)
-			t2.tween_interval(dur * 3)
-			t2.tween_property(arm_l, "rotation:x", 0.95, dur * 2)
+			# Fist pump with the right arm, head thrown back.
+			tw.tween_property(arm_r, "rotation", Vector3(1.5, 0, -0.5), dur)
+			tw.tween_property(arm_r, "rotation", Vector3(1.0, 0, -0.5), dur)
+			tw.tween_property(arm_r, "rotation", Vector3(1.5, 0, -0.5), dur)
+			tw.tween_property(arm_r, "rotation", Vector3(NPC_ARM, 0, 0), dur * 2)
+			var t2 := head.create_tween()
+			t2.tween_property(head, "rotation:x", -0.3, dur * 1.5)
+			t2.tween_interval(dur * 2)
+			t2.tween_property(head, "rotation:x", 0.0, dur * 2)
+		"nod":
+			var t4 := head.create_tween()
+			t4.tween_property(head, "rotation:x", -0.35, dur * 1.5)
+			t4.tween_interval(dur * 2)
+			t4.tween_property(head, "rotation:x", 0.0, dur * 2)
+			tw.kill()
 		"slump":
 			var t3 := head.create_tween()
 			t3.tween_property(head, "rotation:x", 0.45, dur * 2)
 			t3.tween_interval(dur * 4)
 			t3.tween_property(head, "rotation:x", 0.0, dur * 2)
+			tw.kill()
 
 
 func _animate(_dt: float) -> void:

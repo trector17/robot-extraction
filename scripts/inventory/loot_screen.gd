@@ -696,7 +696,9 @@ func _process(delta: float) -> void:
 	if not _still_open_ok():
 		close()
 		return
-	if not strip_job.is_empty():
+	# Cutting only progresses while the robot can work (not staggered or in
+	# thermal shutdown), same as the old hold-to-strip.
+	if not strip_job.is_empty() and player.can_act():
 		strip_job["t"] = float(strip_job["t"]) + delta
 		if float(strip_job["t"]) >= float(strip_job["need"]):
 			_finish_strip()

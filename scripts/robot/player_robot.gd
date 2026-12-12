@@ -536,6 +536,10 @@ func has_interact_target() -> bool:
 		return true
 	if _nearest_wreck_with_salvage() != null:
 		return true
+	# Raid-event interactables (supply drops, hack terminals) in reach.
+	var ei := get_node_or_null("EventInteract")
+	if ei != null and ei.has_method("nearest") and ei.call("nearest") != null:
+		return true
 	return loot_interact != null and loot_interact.has_target()
 
 

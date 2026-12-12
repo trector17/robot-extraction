@@ -254,9 +254,12 @@ static func _merge(drops: Array) -> Array:
 
 
 # ------------------------------------------------------------- instances
+## Unique id for a new instance: unix time, a session counter that never
+## wraps, and a random suffix, so ids stay unique across sessions and bulk
+## rolls. GameState.add_part still re-issues a uid if one ever clashes.
 static func new_uid() -> String:
 	_uid_counter += 1
-	return "p_%d%04d" % [int(Time.get_unix_time_from_system()) % 100000000, _uid_counter % 10000]
+	return "p_%d_%d_%04x" % [int(Time.get_unix_time_from_system()), _uid_counter, randi() % 0x10000]
 
 
 ## A fresh part instance. condition_source is a key of loot.json

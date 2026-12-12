@@ -296,6 +296,9 @@ func open_crate(index: int, rng: RandomNumberGenerator = null) -> Dictionary:
 	var info := Loot.crate_info(tier)
 	if info.is_empty():
 		return _result(false, "Unknown crate tier %d." % tier)
+	var table_id := String(info.get("table", ""))
+	if not Loot.section("tables").has(table_id):
+		return _result(false, "Crate tier %d has no loot table '%s'." % [tier, table_id])
 	var tool := best_tool_for(tier)
 	if tool == "":
 		return _result(false, "Need %s to open a %s." % [Loot.item_name(tool_needed_for(tier)), String(info.get("name", "crate"))])
@@ -305,7 +308,7 @@ func open_crate(index: int, rng: RandomNumberGenerator = null) -> Dictionary:
 	use_tool_charge(tool)
 	vault.remove_at(index)
 
-	var drops := Loot.roll(String(info.get("table", "")), rng, "", "", Loot.tier_count() - 1)
+	var drops := Loot.roll(table_id, rng, "", "", Loot.tier_count() - 1)
 	# Floor guarantee: at least one part at or above the crate's floor tier.
 	var floor_tier := int(info.get("floor", 1))
 	var has_floor := false

@@ -87,6 +87,25 @@ func _run() -> void:
 	check(ids.size() == 3, "no duplicate affixes on one part")
 	check(Loot.instance_sell_value({"id": "junk_frame", "condition": 1.0}) == 0, "junk sells for 0")
 
+	# uids never repeat, even in bulk
+	var seen := {}
+	for i in 20000:
+		seen[Loot.new_uid()] = true
+	check(seen.size() == 20000, "20000 new uids are all unique")
+
+	# a crate whose table is missing is refused without spending anything
+	LootVault.save_path = "user://loot_test_loot.json"
+	LootVault.new_game()
+	LootVault.add_crate(1)
+	var crates := Loot.section("crates")
+	var real_table := String(crates["1"]["table"])
+	crates["1"]["table"] = "no_such_table"
+	var charges := LootVault.tool_charges("pry_bar")
+	var res := LootVault.open_crate(0)
+	check(not bool(res["ok"]) and LootVault.vault.size() == 1 and LootVault.tool_charges("pry_bar") == charges,
+		"bad crate table keeps the crate and the tool charge")
+	crates["1"]["table"] = real_table
+
 	print("== %d checks, %d failed ==" % [checks, failures])
 	if Loot.warnings.size() > 0:
 		print("  warnings: ", Loot.warnings)

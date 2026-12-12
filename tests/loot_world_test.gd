@@ -112,6 +112,16 @@ func _run() -> void:
 	check(LootVault.run_items.size() > items_before, "safe valuables went to the run haul (%s)" % [LootVault.run_items])
 	check(gained > 0, "search filled cargo / run haul")
 	check(player.cargo_instances.size() == player.cargo_parts.size(), "cargo instances kept alongside cargo ids")
+	# A desynced instance list must never bank the wrong part.
+	if player.cargo_parts.size() > 0:
+		player.cargo_instances[0] = Loot.make_instance("slug_cannon", RandomNumberGenerator.new())
+		player.cargo_parts[0] = "scrap_rifle"
+	var haul := LootInteract.haul_for_finish(player)
+	var haul_ok := haul.size() == player.cargo_parts.size()
+	for i in haul.size():
+		var hid := String(haul[i]["id"]) if haul[i] is Dictionary else String(haul[i])
+		haul_ok = haul_ok and hid == String(player.cargo_parts[i])
+	check(haul_ok, "haul_for_finish matches cargo ids even when instances are out of sync")
 	safe.queue_free()
 	_clear_group("locked_crates")  # a safe may hold a crate
 	_clear_group("pickups")

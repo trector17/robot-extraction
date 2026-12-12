@@ -497,6 +497,7 @@ func _build() -> void:
 		return
 	_built = true
 	env = Environment.new()
+	PostFX.apply(env, "outdoor")
 	var sky := Sky.new()
 	sky_mat = ProceduralSkyMaterial.new()
 	sky_mat.sky_cover = _cloud_texture()
@@ -524,10 +525,7 @@ func _build() -> void:
 
 	sun = DirectionalLight3D.new()
 	sun.name = "Sun"
-	sun.shadow_enabled = true
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	sun.directional_shadow_max_distance = 140.0
-	sun.shadow_blur = 1.5
+	PostFX.tune_sun(sun, 140.0)
 	add_child(sun)
 
 	rain_particles = _make_rain()

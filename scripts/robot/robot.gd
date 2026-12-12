@@ -50,11 +50,15 @@ var _scrap_from_destroyed: int = 0
 
 
 ## Call before add_child(). Builds visuals, body collider and hitboxes.
-func setup(p_loadout: Dictionary, p_team: String, p_junk: bool = false) -> void:
+## p_instances: optional slot -> owned part instance (condition, stars, ...).
+## The player's own build uses GameState's equipped instances by default.
+func setup(p_loadout: Dictionary, p_team: String, p_junk: bool = false, p_instances: Variant = null) -> void:
 	loadout = p_loadout.duplicate()
 	team = p_team
 	is_junk = p_junk
-	stats = GameState.compute_stats(loadout)
+	var insts: Dictionary = p_instances if p_instances is Dictionary else (
+		GameState.active_instances() if p_team == "player" and not p_junk else {})
+	stats = GameState.compute_stats(loadout, insts)
 	collision_layer = 2
 	collision_mask = 1 | 2
 
@@ -78,7 +82,7 @@ func setup(p_loadout: Dictionary, p_team: String, p_junk: bool = false) -> void:
 		var id := String(loadout.get(slot, ""))
 		if id == "" or not info["slots"].has(slot):
 			continue
-		var data := PartDB.get_part(id)
+		var data: Dictionary = (stats.get("part_data", {}) as Dictionary).get(slot, PartDB.get_part(id))
 		var hp := float(data.get("health", 50)) * health_mult
 		parts[slot] = {"id": id, "data": data, "hp": hp, "max_hp": hp, "destroyed": false}
 		var s: Dictionary = info["slots"][slot]

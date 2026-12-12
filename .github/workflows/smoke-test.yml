@@ -26,3 +26,6 @@ jobs:
 
       - name: Run core loop smoke test
         run: ./godot --headless --path . res://tests/smoke_test.tscn
+
+      - name: Run robot builder test
+        run: ./godot --headless --path . res://tests/builder_test.tscn

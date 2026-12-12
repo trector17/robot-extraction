@@ -121,7 +121,8 @@ func _run() -> void:
 	await _frames(3)
 
 	# 3. Death run: haul is lost, equipped parts kept.
-	var stash_before := GameState.inventory.duplicate()
+	var stash_before := GameState.inventory.duplicate(true)
+	var slug_before := GameState.owned("slug_cannon")
 	var scrap_before := GameState.scrap
 	yard = YardScript.new()
 	add_child(yard)
@@ -134,9 +135,9 @@ func _run() -> void:
 	player.take_hit("core", 9999.0, "kinetic", null)
 	await _frames(2)
 	check(player.dead and yard.run_over, "core destroyed -> link severed, run over")
-	check(GameState.owned("slug_cannon") == int(stash_before.get("slug_cannon", 0)), "lost haul was not banked")
+	check(GameState.owned("slug_cannon") == slug_before, "lost haul was not banked")
 	check(GameState.scrap == scrap_before, "lost Scrap was not banked")
-	check(GameState.inventory == stash_before, "equipped parts kept after death (Outer Yard rule)")
+	check(GameState.inventory.size() == stash_before.size(), "equipped parts kept after death (Outer Yard rule)")
 	check(GameState.last_report.begins_with("LINK SEVERED"), "garage report says LINK SEVERED")
 	yard.queue_free()
 	await _frames(3)

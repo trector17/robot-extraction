@@ -1,0 +1,36 @@
+{
+  "_readme": "Robot builder data, merged over data/parts.json by PartDB. parts: new parts (or overrides by id). part_patches: add fields to base parts. families: 3-piece set bonuses (mods keys: capacity_pct, cooling_pct, speed_pct, hp_pct, damage_pct, output_add, cargo_add). research: projects that unlock fabricator recipes (a part with fab_research needs that project). fab_cost: Scrap to fabricate.",
+
+  "families": {
+    "hydraulic": {"name": "Hydraulic", "threshold": 3, "desc": "Heavy pistons and rams.", "mods": {"capacity_pct": 15, "hp_pct": 10}},
+    "ion": {"name": "Ion", "threshold": 3, "desc": "Charged-particle tech that runs cool.", "mods": {"cooling_pct": 25, "output_add": 4}}
+  },
+
+  "part_patches": {
+    "brawler_hull": {"family": "hydraulic"},
+    "walker_legs": {"family": "hydraulic", "fab_cost": 90, "fab_research": "servo_mechanics"},
+    "heavy_treads": {"family": "hydraulic"},
+    "power_fist": {"family": "hydraulic"},
+    "ion_laser": {"family": "ion"},
+    "reactor_core": {"family": "ion"},
+    "light_frame": {"fab_cost": 45},
+    "scout_wheels": {"fab_cost": 35},
+    "scrap_rifle": {"fab_cost": 40},
+    "buzz_saw": {"fab_cost": 45},
+    "battery_core": {"fab_cost": 40}
+  },
+
+  "parts": [
+    {"id": "junk_chip", "name": "Junk Chip", "slot": "chip", "tier": 0, "junk": true, "weight": 0, "power": 0, "mods": {}, "behaviour": "basic", "desc": "Salvaged logic board. Does nothing clever."},
+    {"id": "coolant_logic", "name": "Coolant Logic", "slot": "chip", "tier": 1, "weight": 1, "power": 1, "mods": {"cooling_pct": 20}, "behaviour": "careful", "fab_cost": 35, "desc": "Throttles fans ahead of heat spikes."},
+    {"id": "scav_logic", "name": "Scav Logic", "slot": "chip", "tier": 1, "weight": 1, "power": 1, "mods": {"cargo_add": 3}, "behaviour": "looter", "fab_cost": 50, "desc": "Packs the cargo hold tighter."}
+  ],
+
+  "research": [
+    {"id": "servo_mechanics", "name": "Servo Mechanics", "cost": 60, "requires": [], "desc": "Lets the fabricator build Walker Legs."}
+  ],
+
+  "starter_inventory": {"coolant_logic": 1},
+  "starter_loadout": {"chip": "coolant_logic"},
+  "junkyard_loadout": {"chip": "junk_chip"}
+}

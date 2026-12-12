@@ -203,12 +203,15 @@ func _populate_slot(slot: String) -> void:
 	var stype: String = PartDB.SLOT_TYPES[slot]
 	var current := String(GameState.loadout.get(slot, ""))
 	var selected := -1
-	if stype == "weapon":
+	if PartDB.OPTIONAL_SLOTS.has(slot):
 		ob.add_item("(empty)")
 		ob.set_item_metadata(0, "")
 		if current == "":
 			selected = 0
-	var ids: Array = GameState.inventory.keys()
+	var ids: Array = []
+	for inst in GameState.inventory:
+		if not ids.has(String(inst["id"])):
+			ids.append(String(inst["id"]))
 	ids.sort()
 	for id in ids:
 		var p := PartDB.get_part(String(id))
@@ -232,8 +235,8 @@ func _on_slot_selected(index: int, slot: String) -> void:
 		message_label.text = "You only own %d %s. Salvage more in the yard." % [GameState.owned(id), PartDB.part_name(id)]
 		_populate_slot(slot)
 		return
-	message_label.text = ""
-	GameState.loadout = test
+	var err := GameState.equip_id(slot, id)
+	message_label.text = err
 	GameState.save_game()
 	_refresh_stats()
 	_refresh_stash()
@@ -270,13 +273,14 @@ func _refresh_stats() -> void:
 
 func _refresh_stash() -> void:
 	var lines: Array[String] = ["Scrap: [color=yellow]%d[/color]    Runs: %d    Extracts: %d" % [GameState.scrap, GameState.runs, GameState.extracts], ""]
-	var by_slot := {"chassis": [], "legs": [], "weapon": [], "core": []}
-	for id in GameState.inventory:
-		var p := PartDB.get_part(String(id))
-		if p.is_empty() or GameState.owned(String(id)) <= 0:
+	var by_slot := {"chassis": [], "legs": [], "weapon": [], "core": [], "chip": []}
+	for inst in GameState.inventory:
+		var id := String(inst["id"])
+		var p := PartDB.get_part(id)
+		if p.is_empty() or (by_slot[String(p["slot"])] as Array).has(id):
 			continue
-		(by_slot[String(p["slot"])] as Array).append(String(id))
-	for st in ["chassis", "legs", "weapon", "core"]:
+		(by_slot[String(p["slot"])] as Array).append(id)
+	for st in PartDB.PART_TYPES:
 		var ids: Array = by_slot[st]
 		if ids.is_empty():
 			continue

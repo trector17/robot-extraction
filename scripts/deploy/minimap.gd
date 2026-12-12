@@ -209,7 +209,7 @@ func _scanner_mult() -> float:
 	var ev: Variant = _wget("events", null)  # events: magnetic storms jam the scanner
 	if ev is Object and is_instance_valid(ev) and ev.has_method("scanner_mult_at"):
 		sm = clampf(sm * float(ev.scanner_mult_at(_player_pos())), 0.05, 3.0)
-	return sm
+	return sm * Perks.mult("scanner_range")  # progression: Long Scanner
 
 
 ## Position of a node on the ground plane, or null if it cannot be used.

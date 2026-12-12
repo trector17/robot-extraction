@@ -198,6 +198,19 @@ Set the belt in the mech bay with **GADGETS** on the top bar. You can buy gadget
 - **Wreck pockets:** destroyed bots can carry bonus parts and valuables on top of their own parts.
 - **Salvage Bay** (in the mech bay): a vault for crates, crate opening with a reveal, selling valuables and spare parts for Credits, breaking parts down for Scrap, crafting and buying cracking tools, and buying vault slots.
 
+### Pilot progression
+
+Your pilot levels up across runs. Open the **Pilot screen** from the **Neural Link terminal** in your Base (east wall by the door) or the **PILOT** button in the mech bay's top bar.
+
+![Pilot screen](docs/screenshots/pilot.png)
+
+- **Pilot XP, levels 1-30.** XP comes from kills (rogue bot 25, Red Yard elite 60, rival pilot 250, Vault Warden 400), containers searched (12-35 by kind), parts in your cargo (20 + 10 per tier), locked crates extracted (120 per tier), time linked, and +150 for extracting. Visiting the Red Yard multiplies the run by 1.5. You bank the full amount on extract and 35% when the link is severed. Reaching level 30 takes roughly 140k XP.
+- **Run debrief.** Back in the mech bay a breakdown tallies every XP line, any challenges paid, and fills the XP bar. A toast pops on each level-up.
+- **Neural Link perk tree.** 1 point per level, 18 perks in 3 branches (Frame & Survival, Weapons & Heat, Scavenging & Stealth). Most have 2-3 ranks, need a parent perk, and each branch ends in a capstone that needs 6 points in the branch (Last Stand, Cold Start, Ghost Protocol). Perks change real numbers: damage taken, part health, dash cooldown, run wear, extract channel time, heat dissipation and generation, weapon damage, intact-salvage chance, strip/search/lift speed, search noise, cargo, scanner range, wreck Scrap, gate scan time. Click a node to see now/next values; double-click or **UNLOCK** to buy. **Respec** refunds every point for Credits (150 + 20 per point).
+- **Daily challenges.** 3 run challenges a day from a pool of 12, picked by date. They track live (a log line and banner when one completes) and pay XP and Credits when the run ends. They are separate from the Vendor Row contract board.
+
+Tune everything in `data/progression.json`. Details: [docs/progression.md](docs/progression.md).
+
 ### One economy
 
 Credits, Chips and Fame live in one ledger (`HubState`) shared by the Salvage Bay, vendors, arena and casino. Scrap comes from raids and pays for crafting and repairs. All gambling uses Chips bought with in-game Credits. There is no real money anywhere.
@@ -223,6 +236,7 @@ godot --headless --path . res://tests/flow_test.tscn    # end-to-end: hub → ri
 | `deploy_test`, `world_gen_test`, `director_test`, `weather_test`, `minimap_test` | Rustfield map, zones, enemies and rivals, weather, minimap |
 | `loot_test`, `loot_world_test`, `salvage_test` | Drop tables, containers, crates, Salvage Bay |
 | `events_test` | Raid events, terminals, hacking minigame, run report |
+| `progression_test` | Pilot XP curve, XP from a real Rustfield run, death fraction, perk rules and every perk's effect, daily challenges, saves, Pilot screen from hub and mech bay |
 | `inventory_test` | Grid bag, footprints, attachments, stash saves, cargo grid in a run, both inventory screens |
 | `gadgets_test` | Gadget data, belt save/load (and old saves), every gadget effect, garage panel, a scripted run with keys (lost on death, kept on extract) |
 
@@ -239,6 +253,7 @@ scripts/loot/            Drop tables, containers, locked crates, Salvage Bay
 scripts/events/          Raid events director, event types, hackable terminals, hacking overlay
 scripts/inventory/       Grid inventory (cargo bag, stash), attachments, inventory screen
 scripts/gadgets/         Gadget belt: data, belt rules, effects and VFX, HUD widget, garage panel
+scripts/progression/     Pilot XP and levels, perk tree (Perks helper), daily challenges, run tracker, Pilot screen
 scripts/robot/           Shared robot: per-part damage, heat, weapons, wrecks, player and AI
 scripts/yard/, ui/       Classic small yard (used by smoke_test) and the in-run HUD
 data/                    All tuning numbers
@@ -253,4 +268,5 @@ Scenes are built from code, so the editor shows an empty `main.tscn`. Press **F5
 - Deployment interfaces: [docs/deployment-interfaces.md](docs/deployment-interfaces.md)
 - Grid inventory and attachments: [docs/inventory.md](docs/inventory.md)
 - Raid events and terminals: [docs/events.md](docs/events.md)
-- All tuning data lives in `data/` (`parts.json`, `builder/`, `maps.json`, `loot.json`, `hub/`)
+- Pilot progression: [docs/progression.md](docs/progression.md)
+- All tuning data lives in `data/` (`parts.json`, `builder/`, `maps.json`, `loot.json`, `progression.json`, `gadgets.json`, `events.json`, `hub/`)

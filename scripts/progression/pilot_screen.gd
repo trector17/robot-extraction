@@ -1,0 +1,448 @@
+class_name PilotScreen
+extends Control
+## The Pilot screen: level, XP bar and perk points (header), the Neural Link
+## perk tree (centre), the selected perk, today's challenges and respec
+## (right). Opened from the Base's pilot terminal (hub module
+## scripts/hub/modules/pilot_terminal.gd) and the mech bay's PILOT button.
+##
+## Hub: hub.open_panel(PilotScreen.new()) (uses the close_requested user
+## signal like HubUI windows). Mech bay: PilotScreen.open_over(garage).
+
+signal closed
+
+const PilotStyle := preload("res://scripts/progression/pilot_style.gd")
+
+var tree_view: PerkTreeView
+var selected: String = ""
+var level_label: Label
+var xp_label: Label
+var xp_fill: Control
+var points_label: Label
+var callsign_label: Label
+var detail_box: VBoxContainer
+var challenge_box: VBoxContainer
+var respec_button: Button
+var buy_button: Button
+var message_label: Label
+var stats_label: Label
+
+
+## Opens the screen on a CanvasLayer over `host` (the mech bay). Calls
+## host.refresh_all() when it closes, if the host has it.
+static func open_over(host: Node) -> PilotScreen:
+	var layer := CanvasLayer.new()
+	layer.layer = 10
+	host.add_child(layer)
+	var s := PilotScreen.new()
+	s.closed.connect(func() -> void:
+		layer.queue_free()
+		if is_instance_valid(host) and host.has_method("refresh_all"):
+			host.call("refresh_all"))
+	layer.add_child(s)
+	return s
+
+
+## The PILOT button for the mech bay's top bar.
+static func bay_button(host: Node) -> Button:
+	var b := Button.new()
+	b.name = "PilotButton"
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_size_override("font_size", 15)
+	b.custom_minimum_size = Vector2(130, 34)
+	b.tooltip_text = "Pilot level, Neural Link perks and daily challenges."
+	b.text = button_text()
+	b.pressed.connect(func() -> void: open_over(host))
+	var upd := func(_a: Variant = null) -> void:
+		if is_instance_valid(b):
+			b.text = button_text()
+	Progression.events.perks_changed.connect(upd)
+	Progression.events.xp_changed.connect(upd)
+	b.tree_exiting.connect(func() -> void:
+		if Progression.events.perks_changed.is_connected(upd):
+			Progression.events.perks_changed.disconnect(upd)
+		if Progression.events.xp_changed.is_connected(upd):
+			Progression.events.xp_changed.disconnect(upd))
+	return b
+
+
+static func button_text() -> String:
+	var pts := Progression.points_available()
+	return "PILOT  LV %d%s" % [Progression.level(), ("  +%d" % pts) if pts > 0 else ""]
+
+
+func _init() -> void:
+	add_user_signal("close_requested")
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	theme = PilotStyle.theme()
+	var dim := ColorRect.new()
+	dim.color = Color(0.02, 0.025, 0.03, 0.88)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(dim)
+	var root := VBoxContainer.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.offset_left = 40
+	root.offset_right = -40
+	root.offset_top = 28
+	root.offset_bottom = -28
+	root.add_theme_constant_override("separation", 10)
+	add_child(root)
+	root.add_child(_build_header())
+	var body := HBoxContainer.new()
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 10)
+	root.add_child(body)
+	var tp := PilotStyle.panel(PilotStyle.PANEL, 8)
+	tp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tp.size_flags_stretch_ratio = 2.4
+	body.add_child(tp)
+	tree_view = PerkTreeView.new()
+	tree_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tree_view.perk_selected.connect(select_perk)
+	tree_view.perk_activated.connect(func(id: String) -> void:
+		select_perk(id)
+		buy(id))
+	tp.add_child(tree_view)
+	body.add_child(_build_side())
+	Progression.events.perks_changed.connect(refresh)
+	Progression.events.xp_changed.connect(_on_xp)
+	var first := ""
+	for d in Progression.perk_defs():
+		if Progression.can_buy(String(d["id"])) == "":
+			first = String(d["id"])
+			break
+	select_perk(first if first != "" else String(Progression.perk_defs()[0]["id"]))
+	refresh()
+
+
+func _exit_tree() -> void:
+	if Progression.events.perks_changed.is_connected(refresh):
+		Progression.events.perks_changed.disconnect(refresh)
+	if Progression.events.xp_changed.is_connected(_on_xp):
+		Progression.events.xp_changed.disconnect(_on_xp)
+
+
+func _on_xp(_v: int) -> void:
+	refresh()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel") and is_visible_in_tree():
+		close()
+		get_viewport().set_input_as_handled()
+
+
+func close() -> void:
+	closed.emit()
+	emit_signal("close_requested")
+
+
+# ------------------------------------------------------------------ header
+func _build_header() -> Control:
+	var p := PilotStyle.panel(PilotStyle.PANEL, 12)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 18)
+	p.add_child(hb)
+	var badge := PanelContainer.new()
+	badge.add_theme_stylebox_override("panel", PilotStyle.box(Color(0.16, 0.1, 0.04), PilotStyle.ACCENT, 2, 6, 10))
+	badge.custom_minimum_size = Vector2(96, 0)
+	var bv := VBoxContainer.new()
+	bv.add_theme_constant_override("separation", -4)
+	badge.add_child(bv)
+	var lvt := PilotStyle.label("LEVEL", 11, PilotStyle.ACCENT_DIM.lightened(0.3))
+	lvt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	bv.add_child(lvt)
+	level_label = PilotStyle.label("1", 38, PilotStyle.ACCENT)
+	level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	bv.add_child(level_label)
+	hb.add_child(badge)
+	var mid := VBoxContainer.new()
+	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mid.add_theme_constant_override("separation", 6)
+	hb.add_child(mid)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 12)
+	mid.add_child(top)
+	top.add_child(PilotStyle.label("NEURAL LINK", 24, PilotStyle.ACCENT))
+	callsign_label = PilotStyle.label("", 15, PilotStyle.TEXT_DIM)
+	callsign_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	callsign_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(callsign_label)
+	xp_label = PilotStyle.label("", 14, PilotStyle.TEXT)
+	xp_label.size_flags_vertical = Control.SIZE_SHRINK_END
+	top.add_child(xp_label)
+	var bar := PilotStyle.bar(14)
+	xp_fill = bar["fill"]
+	mid.add_child(bar["root"])
+	var pp := PanelContainer.new()
+	pp.add_theme_stylebox_override("panel", PilotStyle.box(Color(0.1, 0.11, 0.13), PilotStyle.BORDER, 1, 5, 12))
+	pp.custom_minimum_size = Vector2(170, 0)
+	var pv := VBoxContainer.new()
+	pv.add_theme_constant_override("separation", -2)
+	pp.add_child(pv)
+	var ptt := PilotStyle.label("PERK POINTS", 11, PilotStyle.TEXT_DIM)
+	ptt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pv.add_child(ptt)
+	points_label = PilotStyle.label("0", 30, PilotStyle.TEXT)
+	points_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pv.add_child(points_label)
+	hb.add_child(pp)
+	var close_b := PilotStyle.button("CLOSE  [Esc]", 14)
+	close_b.custom_minimum_size = Vector2(130, 0)
+	close_b.pressed.connect(close)
+	hb.add_child(close_b)
+	return p
+
+
+# -------------------------------------------------------------------- side
+func _build_side() -> Control:
+	var side := VBoxContainer.new()
+	side.custom_minimum_size = Vector2(400, 0)
+	side.add_theme_constant_override("separation", 10)
+	var dp := PilotStyle.panel(PilotStyle.PANEL, 12)
+	side.add_child(dp)
+	var dv := VBoxContainer.new()
+	dv.add_theme_constant_override("separation", 6)
+	dp.add_child(dv)
+	detail_box = VBoxContainer.new()
+	detail_box.add_theme_constant_override("separation", 4)
+	detail_box.custom_minimum_size = Vector2(0, 150)
+	dv.add_child(detail_box)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	dv.add_child(row)
+	buy_button = PilotStyle.accent_button("UNLOCK RANK", 15)
+	buy_button.custom_minimum_size = Vector2(0, 40)
+	buy_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	buy_button.pressed.connect(func() -> void: buy(selected))
+	row.add_child(buy_button)
+	respec_button = PilotStyle.button("Respec", 13)
+	respec_button.custom_minimum_size = Vector2(150, 40)
+	respec_button.pressed.connect(func() -> void: respec())
+	row.add_child(respec_button)
+	message_label = PilotStyle.label("", 13, PilotStyle.TEXT_DIM)
+	message_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	dv.add_child(message_label)
+
+	var cp := PilotStyle.panel(PilotStyle.PANEL, 12)
+	cp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	side.add_child(cp)
+	var cv := VBoxContainer.new()
+	cv.add_theme_constant_override("separation", 8)
+	cp.add_child(cv)
+	var ch := HBoxContainer.new()
+	cv.add_child(ch)
+	ch.add_child(PilotStyle.header("Daily challenges"))
+	var reset := PilotStyle.label(_reset_text(), 12, PilotStyle.TEXT_FAINT)
+	reset.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	reset.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	ch.add_child(reset)
+	challenge_box = VBoxContainer.new()
+	challenge_box.add_theme_constant_override("separation", 8)
+	cv.add_child(challenge_box)
+	var gap := Control.new()
+	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	cv.add_child(gap)
+	cv.add_child(PilotStyle.header("How you earn XP"))
+	var src := PilotStyle.label(xp_sources_text(), 13, PilotStyle.TEXT_DIM)
+	src.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	cv.add_child(src)
+	var gap2 := Control.new()
+	gap2.custom_minimum_size = Vector2(0, 6)
+	cv.add_child(gap2)
+	cv.add_child(PilotStyle.header("Service record"))
+	stats_label = PilotStyle.label("", 13, PilotStyle.TEXT_DIM)
+	stats_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	cv.add_child(stats_label)
+	return side
+
+
+static func _reset_text() -> String:
+	var t := Time.get_time_dict_from_system()
+	var left := 86400 - (int(t["hour"]) * 3600 + int(t["minute"]) * 60 + int(t["second"]))
+	return "new set in %dh %02dm" % [left / 3600, (left % 3600) / 60]
+
+
+# ----------------------------------------------------------------- actions
+func select_perk(id: String) -> void:
+	selected = id
+	if tree_view:
+		tree_view.select(id)
+	_refresh_detail()
+
+
+## Buys the next rank of a perk. Returns "" or the reason it failed.
+func buy(id: String) -> String:
+	var err := Progression.buy_perk(id)
+	if err == "":
+		_msg("%s is now rank %d." % [Progression.perk_def(id).get("name", id), Progression.rank(id)], true)
+		if tree_view and tree_view.nodes.has(id):
+			var n: Control = tree_view.nodes[id]
+			n.pivot_offset = n.size * 0.5
+			n.scale = Vector2(1.12, 1.12)
+			create_tween().tween_property(n, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK)
+	else:
+		_msg(err, false)
+	refresh()
+	return err
+
+
+func respec() -> String:
+	var cost := Progression.respec_cost()
+	var err := Progression.respec()
+	if err == "":
+		_msg("Neural Link reset for %d Credits. All points refunded." % cost, true)
+	else:
+		_msg(err, false)
+	refresh()
+	return err
+
+
+func _msg(text: String, ok: bool) -> void:
+	if message_label:
+		message_label.text = text
+		message_label.add_theme_color_override("font_color", PilotStyle.GOOD if ok else PilotStyle.BAD)
+
+
+# ----------------------------------------------------------------- refresh
+func refresh() -> void:
+	if level_label == null:
+		return
+	var lp := Progression.level_progress()
+	level_label.text = str(lp["level"])
+	callsign_label.text = "Pilot %s" % _callsign()
+	if int(lp["need"]) > 0:
+		xp_label.text = "%s / %s XP to level %d" % [_num(int(lp["into"])), _num(int(lp["need"])), int(lp["level"]) + 1]
+	else:
+		xp_label.text = "MAX LEVEL  ·  %s XP" % _num(Progression.xp)
+	PilotStyle.set_bar(xp_fill, float(lp["ratio"]))
+	var pts := Progression.points_available()
+	points_label.text = str(pts)
+	points_label.add_theme_color_override("font_color", PilotStyle.ACCENT if pts > 0 else PilotStyle.TEXT_DIM)
+	if tree_view:
+		tree_view.refresh()
+	respec_button.text = "Respec  %d Cr" % Progression.respec_cost()
+	respec_button.disabled = Progression.points_spent() == 0
+	_refresh_detail()
+	_refresh_challenges()
+	var lt := Progression.lifetime
+	stats_label.text = "Runs %d  ·  Extracts %d  ·  Kills %d\nLifetime XP %s  ·  Best run %s XP  ·  Challenges %d" % [
+		int(lt.get("runs", 0)), int(lt.get("extracts", 0)), int(lt.get("kills", 0)),
+		_num(Progression.xp), _num(int(lt.get("best_run", 0))), int(lt.get("challenges_done", 0))]
+
+
+func _refresh_detail() -> void:
+	if detail_box == null:
+		return
+	for c in detail_box.get_children():
+		c.queue_free()
+	var d := Progression.perk_def(selected)
+	if d.is_empty():
+		return
+	var r := Progression.rank(selected)
+	var mx := int(d.get("ranks", 1))
+	var col := PerkTreeView._branch_color(String(d.get("branch", "")))
+	var head := HBoxContainer.new()
+	detail_box.add_child(head)
+	var nm := PilotStyle.label(String(d.get("name", "")), 22, col)
+	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(nm)
+	head.add_child(PilotStyle.label("RANK %d / %d" % [r, mx], 13, PilotStyle.TEXT_DIM))
+	var bname := ""
+	for b in Progression.branches():
+		if String(b["id"]) == String(d.get("branch", "")):
+			bname = String(b["name"])
+	detail_box.add_child(PilotStyle.label(bname.to_upper(), 11, PilotStyle.TEXT_FAINT))
+	if r > 0:
+		_detail_line("NOW", Progression.perk_effect_text(selected, r), PilotStyle.TEXT)
+	if r < mx:
+		_detail_line("NEXT" if r > 0 else "RANK 1", Progression.perk_effect_text(selected, r + 1), PilotStyle.GOOD if Progression.can_buy(selected) == "" else PilotStyle.TEXT_DIM)
+	var miss := Progression.missing_requirements(selected)
+	if miss != "":
+		_detail_line("LOCKED", miss, PilotStyle.BAD)
+	var err := Progression.can_buy(selected)
+	buy_button.disabled = err != ""
+	buy_button.text = "MAXED" if r >= mx else ("UNLOCK RANK %d  ·  1 point" % (r + 1))
+
+
+func _detail_line(tag: String, text: String, color: Color) -> void:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	var t := PilotStyle.label(tag, 11, PilotStyle.TEXT_FAINT)
+	t.custom_minimum_size = Vector2(52, 0)
+	h.add_child(t)
+	var l := PilotStyle.label(text, 14, color)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(l)
+	detail_box.add_child(h)
+
+
+func _refresh_challenges() -> void:
+	for c in challenge_box.get_children():
+		c.queue_free()
+	for e in Progression.active_challenges():
+		var def := Progression.challenge_def(String(e["id"]))
+		var done := bool(e["done"])
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", PilotStyle.box(Color(0.07, 0.11, 0.08) if done else PilotStyle.PANEL_LIGHT, PilotStyle.GOOD.darkened(0.4) if done else PilotStyle.BORDER, 1, 5, 10))
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 4)
+		card.add_child(v)
+		var top := HBoxContainer.new()
+		v.add_child(top)
+		var nm := PilotStyle.label(String(def.get("name", "")), 14, PilotStyle.GOOD if done else PilotStyle.TEXT)
+		nm.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		top.add_child(nm)
+		var target := int(def.get("target", 1))
+		top.add_child(PilotStyle.label("DONE" if done else "%d / %d" % [int(e["progress"]), target], 13, PilotStyle.GOOD if done else PilotStyle.TEXT_DIM))
+		var bar := PilotStyle.bar(6, PilotStyle.GOOD if done else PilotStyle.ACCENT)
+		v.add_child(bar["root"])
+		PilotStyle.set_bar(bar["fill"], float(e["progress"]) / maxf(1.0, target))
+		var foot := HBoxContainer.new()
+		v.add_child(foot)
+		var scope := "one run" if String(def.get("scope", "day")) == "run" else "today"
+		var sc := PilotStyle.label(scope.to_upper(), 11, PilotStyle.TEXT_FAINT)
+		sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		foot.add_child(sc)
+		var rw := PilotStyle.label("+%d XP" % int(def.get("xp", 0)), 12, PilotStyle.XP)
+		foot.add_child(rw)
+		foot.add_child(PilotStyle.label("+%d Cr" % int(def.get("credits", 0)), 12, PilotStyle.CREDITS))
+		challenge_box.add_child(card)
+
+
+static func _callsign() -> String:
+	var tree := Engine.get_main_loop() as SceneTree
+	var hs := tree.root.get_node_or_null("HubState") if tree else null
+	if hs:
+		return String((hs.get("profile") as Dictionary).get("callsign", "Rookie"))
+	return "Rookie"
+
+
+static func _num(n: int) -> String:
+	var s := str(absi(n))
+	var out := ""
+	while s.length() > 3:
+		out = "," + s.substr(s.length() - 3) + out
+		s = s.substr(0, s.length() - 3)
+	return ("-" if n < 0 else "") + s + out
+
+
+## Short summary of the XP rules from data/progression.json.
+static func xp_sources_text() -> String:
+	var c := Progression.xp_cfg()
+	var k: Dictionary = c.get("kill", {})
+	var cont: Dictionary = c.get("container", {})
+	var lo := 9999
+	var hi := 0
+	for key in cont:
+		lo = mini(lo, int(cont[key]))
+		hi = maxi(hi, int(cont[key]))
+	return "Kills: bot %d · elite %d · rival %d · boss %d\nSearch %d-%d · salvaged part %d+ · crate %d/tier\nExtract +%d · Red Yard x%.1f · severed link keeps %d%%" % [
+		int(k.get("normal", 0)), int(k.get("elite", 0)), int(k.get("rival", 0)), int(k.get("boss", 0)),
+		lo, hi, int(c.get("part_base", 0)), int(c.get("crate_extracted_per_tier", 0)),
+		int(c.get("extract_bonus", 0)), float(c.get("red_yard_mult", 1.0)), int(round(float(c.get("death_fraction", 0.35)) * 100.0))]

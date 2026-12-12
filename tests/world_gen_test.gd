@@ -43,7 +43,9 @@ func _ray(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3) -> Dicti
 ## 9. Freeform terrain on every map: cliffs, water + bridges, hills, set
 ## pieces, and nothing important cut off from the drop zone.
 func _freeform_checks() -> void:
-	for map_id in ["rustfield", "smelter_row"]:
+	for run in [["rustfield", SEED], ["smelter_row", SEED], ["rustfield", 7], ["smelter_row", 7], ["rustfield", 4242], ["smelter_row", 4242], ["rustfield", 99991], ["smelter_row", 99991]]:
+		var map_id: String = run[0]
+		var seed_v: int = run[1]
 		var cfg := WorldGen.config(map_id)
 		var t: Dictionary = cfg.get("terrain", {})
 		check(not t.is_empty(), "%s has a terrain block" % map_id)
@@ -59,10 +61,11 @@ func _freeform_checks() -> void:
 		var world := Node3D.new()
 		add_child(world)
 		var rng := RandomNumberGenerator.new()
-		rng.seed = SEED
+		rng.seed = seed_v
 		var info := WorldGen.build(world, map_id, rng, keep)
 		await _frames(3)
 		var space := world.get_world_3d().direct_space_state
+		map_id = "%s#%d" % [map_id, seed_v]
 		check(info.has("outline"), "%s: irregular cliff outline built" % map_id)
 		# inset varies a lot along the edges (not a plain square)
 		var spread := 0.0
@@ -110,27 +113,87 @@ func _freeform_checks() -> void:
 				var own := co.shape_find_owner(int(bh["shape"]))
 				print("  INFO  %s blocked at %s by %s shape at %s size %s" % [b["name"], bh["position"], co.name, co.shape_owner_get_transform(own).origin, co.shape_owner_get_shape(own, 0)])
 		check(blocked_br == 0, "%s: all %d bridges can be driven across (%d blocked)" % [map_id, bridges.size(), blocked_br])
+		# water blocks everywhere except on bridge decks: right beside the
+		# rails and right up to the cliff face included
 		var tested := 0
 		var leaks := 0
-		for w in waters:
+		var leak_at: Array = []
+		for wi in waters.size():
+			var w: Dictionary = waters[wi]
 			var pts: Array = w["points"]
-			for i in range(4, pts.size() - 4, 9):
-				var p: Vector3 = pts[i]
-				if TerrainFeatures.in_void(info, p, 8.0):
-					continue
-				var near_bridge := false
+			for j in range(4, (pts.size() - 2) * 5):
+				var i := j / 5
+				var p: Vector3 = (pts[i] as Vector3).lerp(pts[i + 1], float(j % 5) / 5.0)
+				if TerrainFeatures.in_void(info, p, -4.0):
+					continue   # deep under the cliffs
+				var on_deck := false
 				for b in bridges:
-					if (b["pos"] as Vector3).distance_to(p) < float(b["width"]) + 6.0:
-						near_bridge = true
-				if near_bridge:
+					if int(b["water"]) == wi and (b["pos"] as Vector3).distance_to(p) < float(b["width"]) * 0.5 + 0.8:
+						on_deck = true
+				if on_deck:
 					continue
-				var tng: Vector3 = ((pts[i + 1] as Vector3) - p).normalized()
+				var tng: Vector3 = ((pts[i + 1] as Vector3) - (pts[maxi(i - 1, 0)] as Vector3)).normalized()
 				var nrm := Vector3(-tng.z, 0, tng.x)
 				var reach := float(w["width"]) * 0.5 + 3.0
 				tested += 1
 				if _ray(space, p - nrm * reach + Vector3(0, 1.0, 0), p + nrm * reach + Vector3(0, 1.0, 0)).is_empty():
 					leaks += 1
-		check(tested >= 4 and leaks == 0, "%s: water blocks robots away from bridges (%d spots, %d leaks)" % [map_id, tested, leaks])
+					leak_at.append(Vector2i(int(p.x), int(p.z)))
+		check(tested >= 20 and leaks == 0, "%s: water blocks robots everywhere but bridge decks (%d spots, %d leaks %s)" % [map_id, tested, leaks, leak_at.slice(0, 6)])
+		# every road that reaches the water has a bridge there
+		var dead_ends: Array = []
+		for rd in info["roads"]:
+			var a2 := Vector2((rd["from"] as Vector3).x, (rd["from"] as Vector3).z)
+			var b2 := Vector2((rd["to"] as Vector3).x, (rd["to"] as Vector3).z)
+			for wi in waters.size():
+				var pts: Array = waters[wi]["points"]
+				for i in pts.size() - 1:
+					var hit: Variant = Geometry2D.segment_intersects_segment(a2, b2, Vector2((pts[i] as Vector3).x, (pts[i] as Vector3).z), Vector2((pts[i + 1] as Vector3).x, (pts[i + 1] as Vector3).z))
+					if hit == null:
+						continue
+					var hp := Vector3((hit as Vector2).x, 0, (hit as Vector2).y)
+					if TerrainFeatures.in_void(info, hp, 6.0):
+						continue
+					var served := false
+					for b in bridges:
+						if int(b["water"]) == wi and (b["pos"] as Vector3).distance_to(hp) < float(b["width"]) * 0.5 + 6.0:
+							served = true
+					if not served:
+						dead_ends.append(Vector2i(int(hp.x), int(hp.z)))
+		check(dead_ends.is_empty(), "%s: no road runs into the water without a bridge %s" % [map_id, dead_ends])
+		# nothing is ever placed inside a hill
+		var in_hill := 0
+		for key in ["spawn_spots", "container_spots", "patrol_points", "crate_spots"]:
+			for s in info[key]:
+				for h in info.get("hills", []):
+					if Vector2((s["pos"] as Vector3).x - (h["pos"] as Vector3).x, (s["pos"] as Vector3).z - (h["pos"] as Vector3).z).length() < float(h["radius"]) * 0.9:
+						in_hill += 1
+		check(in_hill == 0, "%s: no spawn/loot/patrol spot inside a hill (%d)" % [map_id, in_hill])
+		# set pieces never sit on a road
+		var on_road: Array = []
+		for spc in t.get("set_pieces", []):
+			var lpos := Vector3.INF
+			for l in info["landmarks"]:
+				if String(l["name"]) == String(spc.get("name", "")):
+					lpos = l["pos"]
+			if lpos == Vector3.INF:
+				continue
+			var circles: Array = []
+			if String(spc["kind"]) == "fallen_titan":
+				for circ in TerrainFeatures._titan_footprint():
+					circles.append([TerrainFeatures._place(lpos, deg_to_rad(float(spc.get("rot", 0.0))), circ[0]), float(circ[1])])
+			elif String(spc["kind"]) == "cooling_towers":
+				var rr := deg_to_rad(float(spc.get("rot", 0.0)))
+				for sgn in [-1.0, 1.0]:
+					circles.append([TerrainFeatures._place(lpos, rr, Vector3(sgn * 11.0, 0, 0)), 8.6])
+			for circ in circles:
+				var cp: Vector3 = circ[0]
+				for rd in info["roads"]:
+					var q := Geometry2D.get_closest_point_to_segment(Vector2(cp.x, cp.z), Vector2((rd["from"] as Vector3).x, (rd["from"] as Vector3).z), Vector2((rd["to"] as Vector3).x, (rd["to"] as Vector3).z))
+					if q.distance_to(Vector2(cp.x, cp.z)) < float(circ[1]) + float(rd["width"]) * 0.5:
+						on_road.append(spc["name"])
+						break
+		check(on_road.is_empty(), "%s: set pieces stay off the roads %s" % [map_id, on_road])
 		# hills are solid ground you can climb
 		var hills: Array = info.get("hills", [])
 		var hill_bad := 0

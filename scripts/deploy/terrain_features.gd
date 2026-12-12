@@ -210,7 +210,7 @@ static func build_water(g, t: Dictionary) -> void:
 		cross.sort()
 		var bridges: Array = []
 		for par in cross:
-			if bridges.is_empty() or par - float(bridges[-1]) > 34.0:
+			if bridges.is_empty() or par - float(bridges[-1]) > float(w.get("bridge_width", 11.0)):
 				bridges.append(par)
 		var want := int(w.get("bridges_min", 2))
 		var max_gap := float(w.get("max_gap", 150.0))
@@ -244,8 +244,6 @@ static func build_water(g, t: Dictionary) -> void:
 			var a: Vector3 = pts[i]
 			var b: Vector3 = pts[i + 1]
 			var m := (a + b) * 0.5
-			if in_void(g.info, m, 1.0):
-				continue
 			var d := b - a
 			var L := d.length()
 			if L < 0.05:
@@ -253,11 +251,36 @@ static func build_water(g, t: Dictionary) -> void:
 			var dir := d / L
 			var perp := Vector3(-dir.z, 0, dir.x)
 			var ang := atan2(-dir.z, dir.x)
-			var pc: float = (arc[i] + arc[i + 1]) * 0.5
-			var in_gap := false
+			# collision: always (it runs on under the cliffs so there is no
+			# gap at the face), cut back to the inner faces of bridge rails
+			var spans: Array = [Vector2(arc[i] - 0.2, arc[i + 1] + 0.2)]
 			for bb in binfo:
-				if absf(pc - float(bb["par"])) < bw * 0.5 + L * 0.5:
-					in_gap = true
+				var g0: float = float(bb["par"]) - bw * 0.5
+				var g1: float = float(bb["par"]) + bw * 0.5
+				var nxt: Array = []
+				for sp2 in spans:
+					var v: Vector2 = sp2
+					if g1 <= v.x or g0 >= v.y:
+						nxt.append(v)
+						continue
+					if g0 > v.x:
+						nxt.append(Vector2(v.x, g0))
+					if g1 < v.y:
+						nxt.append(Vector2(g1, v.y))
+				spans = nxt
+			for sp2 in spans:
+				var v: Vector2 = sp2
+				var span_l := v.y - v.x
+				if span_l < 0.05:
+					continue
+				var cm := a + dir * ((v.x + v.y) * 0.5 - arc[i])
+				g.col_box(g.xf(cm + Vector3(0, 2.0, 0), ang), Vector3(span_l, 4.0, width + 2.8))
+			var steps := maxi(1, int(L / 2.0))
+			for k in steps + 1:
+				var sp := a.lerp(b, float(k) / float(steps))
+				g.mark_circle(sp, width * 0.5 + 1.6, WorldGen.SOLID)
+			if in_void(g.info, m, -3.0):
+				continue   # deep under the cliffs: no visuals needed
 			# surface
 			if ws["glow"]:
 				slag_geo.box(g.xf(m + Vector3(0, 0.035, 0), ang), Vector3(L + 1.2, 0.05, width), g.jit(ws["surface"], 0.1))
@@ -279,13 +302,6 @@ static func build_water(g, t: Dictionary) -> void:
 				elif g.chance(0.3):
 					var rp: Vector3 = bp + perp * sgn * g.rf(0.4, 1.4) + dir * g.rf(-L * 0.5, L * 0.5)
 					g.vbox(g.xf(rp + Vector3(0, 0.3, 0), g.rf(0, TAU), g.rf(-0.3, 0.3)), Vector3(g.rf(0.8, 1.8), g.rf(0.4, 0.9), g.rf(0.7, 1.4)), g.jit(ws["bank2"], 0.1))
-			# collision + grid
-			if not in_gap:
-				g.col_box(g.xf(m + Vector3(0, 2.0, 0), ang), Vector3(L + 0.4, 4.0, width + 2.8))
-			var steps := maxi(1, int(L / 2.0))
-			for k in steps + 1:
-				var sp := a.lerp(b, float(k) / float(steps))
-				g.mark_circle(sp, width * 0.5 + 1.6, WorldGen.SOLID)
 		# --- bridges on top
 		var out_b: Array = g.info["bridges"]
 		for bi in binfo.size():
@@ -293,7 +309,7 @@ static func build_water(g, t: Dictionary) -> void:
 			var bname := String(names[bi]) if bi < names.size() else "%s Crossing %d" % [String(w.get("name", "River")), bi + 1]
 			_bridge(g, bb["pos"], bb["tangent"], width, bw, style, bname)
 			out_b.append({"pos": bb["pos"], "dir": Vector3(-(bb["tangent"] as Vector3).z, 0, (bb["tangent"] as Vector3).x),
-				"length": width + 8.0, "width": bw, "name": bname, "water": wi})
+				"length": width + 8.0, "width": bw, "name": bname, "water": (g.info["water"] as Array).size()})
 		(g.info["water"] as Array).append({"name": String(w.get("name", "River")), "style": style, "width": width, "points": pts})
 	if any_slag:
 		var sm := StandardMaterial3D.new()
@@ -533,7 +549,7 @@ static func build_set_pieces(g, t: Dictionary) -> void:
 		var nm := String(sp.get("name", ""))
 		match kind:
 			"fallen_titan":
-				var p: Variant = _find_spot(g, at, 30.0)
+				var p: Variant = _find_titan_spot(g, at, rot)
 				if p != null:
 					_fallen_titan(g, p, rot, nm if nm != "" else "Fallen Titan")
 			"cooling_towers":
@@ -562,58 +578,105 @@ static func _place(c: Vector3, rot: float, local: Vector3) -> Vector3:
 
 
 ## A dead giant mining walker lying on its back where it fell decades ago.
-## Local frame: +x runs from the hips to the head, z is across the body.
+## Local frame (unscaled): +x runs from the hips to the head, z across.
+const TITAN_S := 1.45
+const TITAN_BLOCKS := [   # [local pos, size, colour key, tilt about x]
+	[Vector3(-7.5, 2.0, 0), Vector3(5, 4, 9), "steel", 0.0],          # pelvis
+	[Vector3(0, 3.0, 0), Vector3(10, 6, 11), "rust", 0.06],           # torso
+	[Vector3(5.2, 3.6, 0), Vector3(4, 5, 18), "rust", 0.0],           # shoulder yoke
+	[Vector3(10.2, 2.6, 0.8), Vector3(5, 4.6, 5), "steel", 0.25],     # head, turned
+]
+const TITAN_LIMBS := [    # [joint a, joint b, thickness, colour key]
+	[Vector3(5.2, 2.2, 9.5), Vector3(-0.5, 1.6, 15.5), 2.8, "steel"],     # left upper arm
+	[Vector3(-0.5, 1.4, 15.5), Vector3(-7.5, 1.1, 17.0), 2.4, "rust"],    # left forearm
+	[Vector3(5.2, 2.2, -9.5), Vector3(10.0, 1.6, -15.5), 2.8, "steel"],   # right upper arm
+	[Vector3(10.0, 1.4, -15.5), Vector3(16.5, 1.1, -13.0), 2.4, "rust"],  # right forearm
+	[Vector3(-9.0, 1.8, 3.2), Vector3(-17.5, 1.6, 5.5), 3.2, "rust"],     # left thigh
+	[Vector3(-17.5, 1.5, 5.5), Vector3(-26.0, 1.3, 4.0), 2.7, "steel"],   # left shin
+	[Vector3(-9.0, 1.8, -3.2), Vector3(-16.0, 1.6, -7.5), 3.2, "rust"],   # right thigh
+	[Vector3(-16.0, 1.5, -7.5), Vector3(-24.5, 1.3, -11.0), 2.7, "steel"],# right shin
+]
+const TITAN_HANDS := [Vector3(-9.0, 0.9, 17.4), Vector3(18.0, 0.9, -12.6)]
+const TITAN_FEET := [Vector3(-27.5, 2.6, 4.0), Vector3(-26.0, 2.6, -11.6)]
+
+
+## Circles (local, scaled) covering every solid part of the titan.
+static func _titan_footprint() -> Array:
+	var out: Array = []
+	var S := TITAN_S
+	for bl in TITAN_BLOCKS:
+		var sz: Vector3 = bl[1]
+		out.append([(bl[0] as Vector3) * S, Vector2(sz.x, sz.z).length() * 0.5 * S])
+	for lm in TITAN_LIMBS:
+		var a: Vector3 = (lm[0] as Vector3) * S
+		var b: Vector3 = (lm[1] as Vector3) * S
+		var n := maxi(2, int(a.distance_to(b) / 3.0) + 1)
+		for k in n + 1:
+			out.append([a.lerp(b, float(k) / float(n)), float(lm[2]) * S * 0.75 + 0.5])
+	for hp in TITAN_HANDS:
+		out.append([(hp as Vector3) * S, 3.0 * S])
+	for fp in TITAN_FEET:
+		out.append([(fp as Vector3) * S, 3.0 * S])
+	return out
+
+
+## Nearest spot to `at` where every part of the titan lands on free ground.
+static func _find_titan_spot(g, at: Vector3, rot: float) -> Variant:
+	var fp := _titan_footprint()
+	var rad := 0.0
+	while rad <= 90.0:
+		var n := 1 if rad == 0.0 else 16
+		for k in n:
+			var a := TAU * float(k) / float(n)
+			var c := at + Vector3(cos(a), 0, sin(a)) * rad
+			var ok := true
+			for circ in fp:
+				var wp := _place(c, rot, circ[0])
+				var r := float(circ[1]) + 1.5
+				if in_void(g.info, wp, r + 3.0) or g.in_keep(wp, r) or not _circle_free(g, wp, r):
+					ok = false
+					break
+			if ok:
+				return c
+		rad += 6.0
+	return null
+
+
 static func _fallen_titan(g, c: Vector3, rot: float, nm: String) -> void:
-	const S := 1.45
-	var rust := Color(0.47, 0.28, 0.16)
-	var steel := Color(0.34, 0.34, 0.36)
+	var S := TITAN_S
+	var cols := {"rust": Color(0.47, 0.28, 0.16), "steel": Color(0.34, 0.34, 0.36)}
+	var rust: Color = cols["rust"]
+	var steel: Color = cols["steel"]
 	var dark := Color(0.2, 0.19, 0.19)
-	# body blocks: [local pos, size, colour, tilt about x]
-	var blocks := [
-		[Vector3(-7.5, 2.0, 0), Vector3(5, 4, 9), steel, 0.0],          # pelvis
-		[Vector3(0, 3.0, 0), Vector3(10, 6, 11), rust, 0.06],           # torso
-		[Vector3(5.2, 3.6, 0), Vector3(4, 5, 18), rust, 0.0],           # shoulder yoke
-		[Vector3(10.2, 2.6, 0.8), Vector3(5, 4.6, 5), steel, 0.25],     # head, turned
-	]
-	for bl in blocks:
+	for bl in TITAN_BLOCKS:
 		var wp := _place(c, rot, (bl[0] as Vector3) * S)
 		var tr := Transform3D(Basis(Vector3.UP, rot) * Basis(Vector3.RIGHT, float(bl[3])), wp)
 		var sz: Vector3 = (bl[1] as Vector3) * S
-		g.sbox(tr, sz, g.jit(bl[2], 0.06))
-		g.mark_circle(wp, maxf(sz.x, sz.z) * 0.5, WorldGen.SOLID)
+		g.sbox(tr, sz, g.jit(cols[bl[2]], 0.06))
 		g.obstacle(wp, maxf(sz.x, sz.z) * 0.45)
-	# limbs as segments between joints (local, unscaled): [a, b, thickness, colour]
-	var limbs := [
-		[Vector3(5.2, 2.2, 9.5), Vector3(-0.5, 1.6, 15.5), 2.8, steel],     # left upper arm
-		[Vector3(-0.5, 1.4, 15.5), Vector3(-7.5, 1.1, 17.0), 2.4, rust],    # left forearm
-		[Vector3(5.2, 2.2, -9.5), Vector3(10.0, 1.6, -15.5), 2.8, steel],   # right upper arm
-		[Vector3(10.0, 1.4, -15.5), Vector3(16.5, 1.1, -13.0), 2.4, rust],  # right forearm (reaching past the head)
-		[Vector3(-9.0, 1.8, 3.2), Vector3(-17.5, 1.6, 5.5), 3.2, rust],     # left thigh
-		[Vector3(-17.5, 1.5, 5.5), Vector3(-26.0, 1.3, 4.0), 2.7, steel],   # left shin
-		[Vector3(-9.0, 1.8, -3.2), Vector3(-16.0, 1.6, -7.5), 3.2, rust],   # right thigh
-		[Vector3(-16.0, 1.5, -7.5), Vector3(-24.5, 1.3, -11.0), 2.7, steel],# right shin
-	]
-	for lm in limbs:
+	for lm in TITAN_LIMBS:
 		var a := _place(c, rot, (lm[0] as Vector3) * S)
 		var b := _place(c, rot, (lm[1] as Vector3) * S)
 		var d := b - a
 		var L := d.length()
 		var th := float(lm[2]) * S
 		var yaw := atan2(-d.z, d.x)
-		var tr := Transform3D(Basis(Vector3.UP, yaw), (a + b) * 0.5)
-		g.sbox(tr, Vector3(L + th * 0.4, th, th), g.jit(lm[3], 0.06))
+		g.sbox(Transform3D(Basis(Vector3.UP, yaw), (a + b) * 0.5), Vector3(L + th * 0.4, th, th), g.jit(cols[lm[3]], 0.06))
 		g.vbox(Transform3D(Basis(Vector3.UP, yaw), a), Vector3(th * 1.15, th * 1.1, th * 1.15), dark)  # joint
-		g.mark_circle((a + b) * 0.5, L * 0.5, WorldGen.SOLID)
 		g.obstacle((a + b) * 0.5, th)
-	# hands and feet
-	for hp in [Vector3(-9.0, 0.9, 17.4), Vector3(18.0, 0.9, -12.6)]:
-		var wp := _place(c, rot, hp * S)
+	for hp in TITAN_HANDS:
+		var wp := _place(c, rot, (hp as Vector3) * S)
 		g.sbox(g.xf(wp, rot + 0.3), Vector3(3.2, 1.8, 3.4) * S, steel.darkened(0.1))
+		g.obstacle(wp, 2.4 * S)
 		for k in 3:
 			g.vbox(g.xf(wp + Basis(Vector3.UP, rot) * Vector3(-2.6 * S, -0.4, (float(k) - 1.0) * 1.0 * S), rot + 0.3), Vector3(2.2, 0.7, 0.6) * S, dark)
-	for fp in [Vector3(-27.5, 2.6, 4.0), Vector3(-26.0, 2.6, -11.6)]:
-		var wp := _place(c, rot, fp * S)
+	for fp in TITAN_FEET:
+		var wp := _place(c, rot, (fp as Vector3) * S)
 		g.sbox(g.xf(wp, rot), Vector3(1.8, 5.2, 4.2) * S, dark)
+		g.obstacle(wp, 2.2 * S)
+	# every solid part goes on the grid so nothing else is placed inside it
+	for circ in _titan_footprint():
+		g.mark_circle(_place(c, rot, circ[0]), float(circ[1]), WorldGen.SOLID)
 	# exposed ribs on the chest, reactor core and the visor
 	for k in 4:
 		var rp := _place(c, rot, Vector3(-3.5 + float(k) * 2.2, 6.3, 0) * S)
@@ -622,9 +685,12 @@ static func _fallen_titan(g, c: Vector3, rot: float, nm: String) -> void:
 	g.gbox(g.xf(_place(c, rot, Vector3(11.0, 5.0, 0.8) * S), rot), Vector3(1.4, 0.25, 3.6) * S, Color(0.3, 0.9, 1.0))
 	# antenna snapped off the head
 	g.vbox(g.xf(_place(c, rot, Vector3(14.5, 0.6, 4.0) * S), rot + 0.8, 0.0, PI * 0.5 - 0.1), Vector3(0.4, 7.0, 0.4), dark)
-	# scattered plates
+	# scattered plates (flat, visual only), kept off roads and bridges
 	for k in 16:
 		var dp := _place(c, rot, Vector3(g.rf(-30, 20), 0.2, g.rf(-20, 22)) * S)
+		var cv: int = g.cell(dp.x, dp.z)
+		if cv == WorldGen.ROAD or cv == WorldGen.BRIDGE or in_void(g.info, dp):
+			continue
 		g.vbox(g.xf(dp, g.rf(0, TAU), g.rf(-0.3, 0.3), g.rf(-0.3, 0.3)), Vector3(g.rf(1, 3), g.rf(0.15, 0.5), g.rf(0.8, 2.4)), g.jit(rust if k % 2 == 0 else steel, 0.12))
 	var om := OmniLight3D.new()
 	om.name = "TitanCore"
@@ -662,7 +728,10 @@ static func _slag_falls(g, sp: Dictionary, nm: String) -> void:
 	var waters: Array = g.info.get("water", [])
 	if waters.is_empty():
 		return
-	var pts: Array = (waters[int(sp.get("water", 0))] as Dictionary)["points"]
+	var wi := int(sp.get("water", 0))
+	if wi < 0 or wi >= waters.size():
+		return
+	var pts: Array = (waters[wi] as Dictionary)["points"]
 	if pts.size() < 2:
 		return
 	var head: Vector3 = pts[0]
@@ -670,6 +739,13 @@ static func _slag_falls(g, sp: Dictionary, nm: String) -> void:
 	var nrm := Vector3(-tng.z, 0, tng.x)
 	var ang := atan2(-tng.z, tng.x)
 	var base := head - tng * 7.0
+	var hp := base - tng * 9.0
+	# never cut a road, a keep-clear circle (spawn, extracts) or the cliffs:
+	# without room for the gantry there is no falls; without room for the
+	# hopper house the gantry stands alone
+	if not _clear_of_roads(g, base, 9.5, head):
+		return
+	var with_hopper := _clear_of_roads(g, hp, 9.5, head)
 	var metal := Color(0.24, 0.23, 0.23)
 	var orange := Color(1.0, 0.42, 0.08)
 	for sgn in [-1.0, 1.0]:
@@ -690,13 +766,13 @@ static func _slag_falls(g, sp: Dictionary, nm: String) -> void:
 	g.geo(head).cyl(g.xf(head + Vector3(0, 0.06, 0)), 6.5, 6.5, 0.06, Color(0.15, 0.13, 0.12), 16)
 	g.glow_geo(orange).cyl(g.xf(head + Vector3(0, 0.08, 0)), 5.2, 5.2, 0.05, orange, 16)
 	# hopper house behind the gantry
-	var hp := base - tng * 9.0
-	g.sbox(g.xf(hp + Vector3(0, 5.0, 0), ang), Vector3(9.0, 10.0, 15.0), Color(0.3, 0.28, 0.27))
-	for k in 4:
-		g.gbox(g.xf(hp + tng * 4.55 + nrm * (-5.0 + float(k) * 3.3) + Vector3(0, 6.5, 0), ang), Vector3(0.1, 1.2, 1.8), orange)
-	g.mark_circle(base, 11.0, WorldGen.SOLID)
-	g.mark_circle(hp, 10.0, WorldGen.SOLID)
-	g.obstacle(hp, 8.0)
+	if with_hopper:
+		g.sbox(g.xf(hp + Vector3(0, 5.0, 0), ang), Vector3(9.0, 10.0, 15.0), Color(0.3, 0.28, 0.27))
+		for k in 4:
+			g.gbox(g.xf(hp + tng * 4.55 + nrm * (-5.0 + float(k) * 3.3) + Vector3(0, 6.5, 0), ang), Vector3(0.1, 1.2, 1.8), orange)
+		g.mark_circle(hp, 9.5, WorldGen.SOLID)
+		g.obstacle(hp, 8.0)
+	g.mark_circle(base, 9.5, WorldGen.SOLID)
 	var om := OmniLight3D.new()
 	om.name = "SlagFallsGlow"
 	om.light_color = orange
@@ -705,6 +781,26 @@ static func _slag_falls(g, sp: Dictionary, nm: String) -> void:
 	om.position = head + Vector3(0, 6.0, 0)
 	g.root.add_child(om)
 	g.landmark(nm, head)
+
+
+## No road / reserved cells, keep-clear circle or cliff within r of p. Water
+## cells (SOLID) near `water_pt` are fine: the falls stand at the canal head.
+static func _clear_of_roads(g, p: Vector3, r: float, water_pt: Vector3) -> bool:
+	if in_void(g.info, p, r + 2.0) or g.in_keep(p, r):
+		return false
+	var half: float = g.half
+	var cs: float = WorldGen.CELL
+	for iz in range(g.ci(p.z - r), g.ci(p.z + r) + 1):
+		for ix in range(g.ci(p.x - r), g.ci(p.x + r) + 1):
+			var c := Vector3(-half + (float(ix) + 0.5) * cs, 0, -half + (float(iz) + 0.5) * cs)
+			if Vector2(c.x - p.x, c.z - p.z).length() > r:
+				continue
+			var v: int = g.grid[iz * g.nc + ix]
+			if v == WorldGen.ROAD or v == WorldGen.RESERVED or v == WorldGen.BRIDGE:
+				return false
+			if v == WorldGen.SOLID and c.distance_to(water_pt) > 14.0:
+				return false
+	return true
 
 
 # =====================================================================
@@ -730,11 +826,15 @@ static func in_void(info: Dictionary, p: Vector3, margin: float = 0.0) -> bool:
 	return false
 
 
-## True when a robot can stand at p: inside the cliffs, not in water, not on
-## top of a hill footprint's steep core.
+## True when a robot can be put down at p at ground level: inside the cliffs,
+## not in water (bridge decks count as dry), not inside a hill.
 static func is_walkable(info: Dictionary, p: Vector3, margin: float = 2.0) -> bool:
 	if in_void(info, p, margin):
 		return false
+	for h in info.get("hills", []):
+		var hp: Vector3 = h["pos"]
+		if Vector2(p.x - hp.x, p.z - hp.z).length() < float(h["radius"]) * 0.9 + margin * 0.5:
+			return false
 	for w in info.get("water", []):
 		var pts: Array = w["points"]
 		var hw := float(w["width"]) * 0.5 + margin

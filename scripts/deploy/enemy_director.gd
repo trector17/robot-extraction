@@ -271,6 +271,13 @@ func _random_in_zone(zone_id: String) -> Vector3:
 		if MapDB.zone_at(map_id, p) == zone_id and p.distance_to(pp) >= spawn_clearance \
 				and TerrainFeatures.is_walkable(_world_dict(), p, 4.0):
 			return p
+	# never an unchecked random point (it could be inside a cliff): fall back
+	# to a known spawn spot or patrol point in the zone
+	var known := _zone_spots(zone_id)
+	if known.is_empty():
+		known = _zone_points(zone_id)
+	if not known.is_empty():
+		return known[rng.randi() % known.size()]
 	return Vector3(rng.randf_range(-half, half), 0, rng.randf_range(-half, half))
 
 

@@ -317,11 +317,11 @@ class _Gen:
 				grid[row + ix] = val
 
 	func area_open(p: Vector3, r: float) -> bool:
-		## true when no SOLID cell within r (roads / reserved are fine)
+		## true when no SOLID (or bridge deck) cell within r (roads / reserved are fine)
 		for iz in range(ci(p.z - r), ci(p.z + r) + 1):
 			var row := iz * nc
 			for ix in range(ci(p.x - r), ci(p.x + r) + 1):
-				if grid[row + ix] == SOLID:
+				if grid[row + ix] == SOLID or grid[row + ix] == BRIDGE:
 					return false
 		return absf(p.x) < half - 5.0 and absf(p.z) < half - 5.0
 
@@ -1590,7 +1590,7 @@ class _Gen:
 				obstacle(p, 1.4)
 
 	func _lamp(p: Vector3, zid: String) -> void:
-		if cell(p.x, p.z) == SOLID or in_keep(p, 1.0):
+		if cell(p.x, p.z) == SOLID or cell(p.x, p.z) == BRIDGE or in_keep(p, 1.0):
 			return
 		sbox(xf(p + Vector3(0, 3.0, 0)), Vector3(0.22, 6.0, 0.22), Color(0.22, 0.22, 0.24))
 		vbox(xf(p + Vector3(0, 5.9, 0)), Vector3(1.2, 0.14, 0.14), Color(0.22, 0.22, 0.24))

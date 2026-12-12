@@ -87,15 +87,39 @@ func _run() -> void:
 	check(fps > 20.0, "run keeps up (%.0f fps headless)" % fps)
 	_freeze(w)
 
-	# 2. Zones and the gate scan
+	# 2. One-way Red Yard gates (Tyler: once in, extract from the Red Yard)
 	var red_cfg := MapDB.zone(w.map_id, "red")
 	var gate: Array = (red_cfg["gates"] as Array)[1]
 	var gz := float(gate[1])
-	await _teleport(w, Vector3(float(gate[0]), 0, gz - 8))
-	check(w.player_zone == "red", "walking through a gate enters the Red Yard")
+	check(w.red_gates.size() == (red_cfg["gates"] as Array).size(), "every Red Yard gate has a one-way shutter (%d)" % w.red_gates.size())
+	check(w.player.collision_mask & RedGate.SEAL_LAYER != 0, "the player collides with gate shutters")
+	var rg: RedGate = null
+	for g in w.red_gates:
+		if absf(g.gate_x - float(gate[0])) < 0.5:
+			rg = g
 	await _teleport(w, Vector3(float(gate[0]), 0, gz + 8))
-	check(w.player_zone == "outer", "walking back out returns to the Outer Yard")
-	check(w.revealed_timer > 0.0, "leaving the Red Yard triggers a gate scan (%.0fs)" % w.revealed_timer)
+	check(w.player_zone == "outer" and rg.in_approach(w.player.global_position), "player waits at the gate on the Outer Yard side")
+	var hit := w.player.move_and_collide(Vector3(0, 0, -12), true)
+	check(hit != null and (hit.get_collider() as Node).name == "Shutter", "a sealed gate blocks the way in")
+	await get_tree().process_frame
+	check(w.player.prompt_text.find("ONE WAY") >= 0, "gate prompt warns it is one way: '%s'" % w.player.prompt_text)
+	Input.action_press("interact")
+	await _secs(rg.hold_seconds + 0.4)
+	Input.action_release("interact")
+	check(rg.is_open, "holding Interact unseals the gate")
+	hit = w.player.move_and_collide(Vector3(0, 0, -12), true)
+	check(hit == null or (hit.get_collider() as Node).name != "Shutter", "an open gate lets the player through")
+	await _teleport(w, Vector3(float(gate[0]), 0, gz - 8))
+	check(w.player_zone == "red" and w.committed_red, "driving through enters the Red Yard")
+	check(not rg.is_open, "the gate seals behind the player")
+	hit = w.player.move_and_collide(Vector3(0, 0, 14), true)
+	check(hit != null and (hit.get_collider() as Node).name == "Shutter", "no way back: the shutter blocks the way out")
+	check(not rg.in_approach(w.player.global_position), "the gate can't be unsealed from inside the Red Yard")
+	check(w.hud.objective_text.find("NO WAY BACK") >= 0, "HUD says there is no way back")
+	check(w.hud.objective_text.find("Beacon") < 0, "HUD only offers Red Yard exits once inside")
+	await _teleport(w, Vector3(float(gate[0]), 0, gz + 8))  # forced out (tests only)
+	check(w.revealed_timer == 0.0, "no gate scan in one-way mode")
+	await _teleport(w, Vector3(float(gate[0]), 0, gz - 8))
 
 	# 3. Fixed extracts are open; call-in extracts must be called
 	var fixed: ExtractPoint = null

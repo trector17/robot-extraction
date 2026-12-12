@@ -544,6 +544,7 @@ class _Gen:
 			var lab := Label3D.new()
 			lab.name = "GateSign%d" % idx
 			lab.text = "RED YARD - PVP ZONE"
+			lab.double_sided = false
 			lab.font_size = 92
 			lab.pixel_size = 0.0125
 			lab.outline_size = 14
@@ -553,7 +554,8 @@ class _Gen:
 			root.add_child(lab)
 			var lab2 := Label3D.new()
 			lab2.name = "GateSignN%d" % idx
-			lab2.text = "OUTER YARD"
+			lab2.text = "NO EXIT"
+			lab2.double_sided = false
 			lab2.font_size = 64
 			lab2.pixel_size = 0.0125
 			lab2.outline_size = 12

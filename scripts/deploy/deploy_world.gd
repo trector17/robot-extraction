@@ -8,8 +8,10 @@ extends Node3D
 ##   EnemyDirector rogue bot rosters, the boss, alert waves, AI rival pilots
 ##   Minimap       corner scanner + full map on M
 ## Zone rules (data/maps.json):
-##   - Crossing a gate out of the Red Yard triggers a gate scan that reveals
-##     the player to the Red Yard for gate_scan_seconds.
+##   - Red Yard gates are one way (zones.red.one_way, default true): hold
+##     Interact at a gate to unseal it, and it seals behind you. Once inside,
+##     you extract from the Red Yard. With one_way false, leaving through a
+##     gate triggers a gate scan instead (the old rule).
 ##   - Red Yard extracts must be called in: a flare everyone sees, opens
 ##     after call_seconds, stays open open_seconds.
 ##   - Death follows the zone's death rule. In the Red Yard you lose
@@ -46,6 +48,11 @@ var banner_timer: float = 0.0
 var _roof_timer: float = 0.0
 var _hidden_roof: Node3D = null
 var _gate_scan_seconds: float = 30.0
+## One-way Red Yard (Tyler, 2026-12-12): once in, extract from the Red Yard.
+var one_way_red: bool = true
+var red_gates: Array[RedGate] = []
+var committed_red: bool = false    # player has entered the Red Yard this run
+var _gate_warned: bool = false
 
 
 func _ready() -> void:
@@ -56,6 +63,7 @@ func _ready() -> void:
 	junk_run = GameState.deploying_junk
 	hold_seconds = MapDB.extract_hold_seconds()
 	_gate_scan_seconds = float(MapDB.zone(map_id, "red").get("gate_scan_seconds", 30))
+	one_way_red = bool(MapDB.zone(map_id, "red").get("one_way", true))
 	var cfg := MapDB.get_map(map_id)
 
 	weather = Weather.new()
@@ -72,7 +80,10 @@ func _ready() -> void:
 	world_info = WorldGen.build(self, map_id, rng, keep_clear)
 
 	_build_extracts()
+	_build_red_gates()
 	_spawn_player(spawn)
+	if one_way_red and not red_gates.is_empty():
+		player.collision_mask |= RedGate.SEAL_LAYER
 	_spawn_companion()
 	_spawn_loot()
 
@@ -101,7 +112,10 @@ func _ready() -> void:
 	_apply_cooling()
 	log_msg("Link established. %s, %s." % [MapDB.zone(map_id, "outer").get("name", "Outer Yard"), cfg.get("name", map_id)])
 	log_msg("Weather: %s. %s" % [weather.display_name, weather.description])
-	log_msg("Red Yard to the north: rival pilots, elite bots, better loot. Press M for the map.")
+	if one_way_red and not red_gates.is_empty():
+		log_msg("Red Yard to the north: rival pilots, elite bots, better loot. Its gates are ONE WAY: once in, you extract from inside. Press M for the map.")
+	else:
+		log_msg("Red Yard to the north: rival pilots, elite bots, better loot. Press M for the map.")
 	if junk_run:
 		log_msg("Junkyard bot deployed. Nothing to lose but the haul.")
 
@@ -116,6 +130,7 @@ func _process(delta: float) -> void:
 			hud.center_text = ""
 	if revealed_timer > 0.0:
 		revealed_timer -= delta
+	_update_gates(delta)
 	_update_zone()
 	_update_extracts(delta)
 	_roof_timer -= delta
@@ -138,14 +153,66 @@ func _update_zone() -> void:
 	player_zone = z
 	zone_changed.emit(player, from, z)
 	if z == "red":
-		_banner("ENTERING RED YARD\nRival pilots hostile · equipped parts at risk", 3.5)
-		log_msg("Red Yard: extracts must be called in. Death costs your equipped parts (Recall Tag keeps your best one).")
-	elif from == "red":
+		if one_way_red and not red_gates.is_empty():
+			committed_red = true
+			for g in red_gates:
+				g.seal()
+			_banner("RED YARD · NO WAY BACK\nCall in a lift to extract", 4.0)
+			log_msg("The gate sealed behind you. The only way out is a Red Yard lift: stand on one to call it in.")
+			log_msg("Death here costs your equipped parts (Recall Tag keeps your best one).")
+		else:
+			_banner("ENTERING RED YARD\nRival pilots hostile · equipped parts at risk", 3.5)
+			log_msg("Red Yard: extracts must be called in. Death costs your equipped parts (Recall Tag keeps your best one).")
+	elif from == "red" and not one_way_red:
 		revealed_timer = _gate_scan_seconds
 		_banner("GATE SCAN\nPosition revealed for %ds" % int(_gate_scan_seconds), 3.0)
 		log_msg("Gate scan! The Red Yard knows where you are for %d seconds." % int(_gate_scan_seconds))
 		if director:
 			director.reveal_player(_gate_scan_seconds)
+
+
+## One-way gates: hold Interact at a gate (Outer Yard side) to unseal it.
+func _update_gates(delta: float) -> void:
+	if red_gates.is_empty():
+		return
+	var near: RedGate = null
+	for g in red_gates:
+		g.tick(delta)
+		if player_zone == "outer" and g.in_approach(player.global_position):
+			near = g
+	if near == null:
+		for g in red_gates:
+			g.hold_progress = 0.0
+		return
+	if not _gate_warned:
+		_gate_warned = true
+		_banner("POINT OF NO RETURN\nPast this gate you can only extract from the Red Yard", 4.0)
+		log_msg("Red Yard gate: one way in. Lifts inside must be called in (60 s) and every pilot sees the flare.")
+	if near.is_open:
+		player.prompt_text = "Gate OPEN %ds · drive through (no way back)" % ceili(near.open_timer)
+		return
+	if Input.is_action_pressed("interact") and player.can_act():
+		near.hold_progress += delta
+		player.prompt_text = "Unsealing gate... %d%%  (one way: no return to the Outer Yard)" % int(near.hold_progress / near.hold_seconds * 100.0)
+		if near.hold_progress >= near.hold_seconds:
+			near.unseal()
+			log_msg("Gate unsealed for %ds. Once you're through it seals behind you." % int(near.open_seconds))
+	else:
+		near.hold_progress = 0.0
+		player.prompt_text = "Hold [E] to unseal the Red Yard gate · ONE WAY: you must extract inside"
+
+
+func _build_red_gates() -> void:
+	var red := MapDB.zone(map_id, "red")
+	if not one_way_red or red.is_empty() or not red.has("bounds"):
+		return
+	var wall_z := float((red["bounds"]["z"] as Array)[1])
+	var width := float(red.get("gate_width", 10))
+	for g in red.get("gates", []):
+		var gate := RedGate.new()
+		gate.setup(float(g[0]), wall_z, width, float(red.get("gate_unlock_hold", 1.5)), float(red.get("gate_open_seconds", 8)))
+		add_child(gate)
+		red_gates.append(gate)
 
 
 func _update_extracts(delta: float) -> void:
@@ -192,10 +259,12 @@ func _update_roofs() -> void:
 func _objective_text() -> String:
 	var lines: Array[String] = []
 	var zname := String(MapDB.zone(map_id, player_zone).get("name", player_zone))
+	if committed_red and player_zone == "red":
+		zname += " · NO WAY BACK"
 	var zline := "%s · %s %02d:%02d" % [zname.to_upper(), weather.display_name, int(weather.hour), int(fmod(weather.hour, 1.0) * 60.0)]
 	lines.append(zline)
 	if revealed_timer > 0.0:
-		lines.append("REVEALED BY GATE SCAN: %ds" % ceili(revealed_timer))
+		lines.append("POSITION REVEALED: %ds" % ceili(revealed_timer))
 	if director:
 		lines.append("Alert %d%% · Rogue bots %d · Rivals %d" % [int(director.alert_percent()), director.alive_enemies(), director.alive_rivals()])
 	var best: ExtractPoint = null

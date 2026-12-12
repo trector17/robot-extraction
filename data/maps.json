@@ -83,7 +83,6 @@
             ]
           ],
           "gate_width": 12,
-          "gate_scan_seconds": 30,
           "crate_spawns": [
             [
               0,
@@ -233,7 +232,10 @@
                 }
               }
             ]
-          }
+          },
+          "one_way": true,
+          "gate_unlock_hold": 1.5,
+          "gate_open_seconds": 8
         }
       },
       "extracts": [

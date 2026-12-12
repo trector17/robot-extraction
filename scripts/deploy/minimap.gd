@@ -623,7 +623,7 @@ func _draw_full(c: Control) -> void:
 	_text(c, Vector2(x + 22, y + 12), "Extract (open)", 13, Color(0.9, 0.95, 0.95))
 	y += 20.0
 	c.draw_line(Vector2(x, y + 7), Vector2(x + 16, y + 7), C_WALL, 3.0)
-	_text(c, Vector2(x + 22, y + 12), "Red Yard wall / gate", 13, Color(0.9, 0.95, 0.95))
+	_text(c, Vector2(x + 22, y + 12), "Red Yard wall / one-way gate", 13, Color(0.9, 0.95, 0.95))
 	y += 30.0
 
 	_text(c, Vector2(x, y + 12), "EXTRACTS", 15, C_CYAN)

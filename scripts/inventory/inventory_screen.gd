@@ -733,22 +733,11 @@ func _hold_to_main(key: String, cell: Vector2i, rot: bool) -> String:
 
 ## Run bag state, to undo a failed move exactly (same entries, same spots).
 func _main_snapshot() -> Dictionary:
-	if not is_run():
-		return {}
-	return {"parts": player.cargo_parts.duplicate(), "insts": player.cargo_instances.duplicate(),
-		"atts": player.cargo_attachments.duplicate(), "items": LootVault.run_items.duplicate(),
-		"layout": player.cargo_layout.duplicate(true)}
+	return CargoOps.snapshot(player) if is_run() else {}
 
 
 func _main_restore(snap: Dictionary) -> void:
-	if snap.is_empty():
-		return
-	player.cargo_parts = snap["parts"]
-	player.cargo_instances = snap["insts"]
-	player.cargo_attachments = snap["atts"]
-	LootVault.run_items.clear()
-	LootVault.run_items.merge(snap["items"])
-	player.cargo_layout = snap["layout"]
+	CargoOps.restore(player, snap)
 
 
 ## Takes an entry out of the bag (run) or stash (garage) as a payload.

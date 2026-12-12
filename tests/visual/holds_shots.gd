@@ -100,6 +100,39 @@ func _run() -> void:
 	await _frames(3)
 	await _shot("hold-4-details")
 	hud.close_inventory()
+	await _frames(3)
+	# Loot window: the Siege Body's hold open beside a container
+	var box := LootContainer.create("crate")
+	box.display_name = "Supply Locker"
+	box.prefill([
+		{"kind": "part", "instance": Loot.make_instance("longsight_rifle", rng)},
+		{"kind": "item", "id": "radio_valve", "amount": 1},
+		{"kind": "item", "id": "matron_eye", "amount": 1},
+		{"kind": "attachment", "instance": Attachments.make("steady_gyro")},
+	])
+	yard.add_child(box)
+	box.global_position = player.global_position + Vector3(1.5, 0, 0)
+	player.loot_interact.open_container(box)
+	hud.open_loot(box)
+	await _icons()
+	var ls: LootScreen = hud.loot_screen
+	ls._on_bag_double_clicked(Vector2i.ZERO, _key(player, "siege_body"))
+	await _icons()
+	await _frames(3)
+	await _shot("hold-6-loot-window")
+	var lr := ""
+	for e in ls.source_entries():
+		if String(e["id"]) == "longsight_rifle":
+			lr = String(e["key"])
+	ls.pick_up("loot", lr)
+	ls.hold_grid.hover_cell = Vector2i(2, 1)
+	ls.hold_grid.queue_redraw()
+	await _frames(3)
+	await _shot("hold-7-loot-drag")
+	ls.place_held("hold", Vector2i(2, 1))
+	await _frames(3)
+	await _shot("hold-8-loot-after")
+	hud.close_loot()
 	yard.queue_free()
 	await _frames(3)
 	# Garage: a stashed chassis opened next to the stash

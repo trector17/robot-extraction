@@ -1,0 +1,486 @@
+extends CanvasLayer
+## Pause menu + settings screen (autoload "PauseMenu").
+##
+## Esc (or Start on a pad) opens it anywhere a scene didn't already use the
+## key (hub panels and the arena replay keep their own Esc). The game tree is
+## paused while it is open. Pages: main (Resume / Settings / Controls / Quit)
+## and Settings with Gameplay, Graphics, Audio and Controls tabs.
+##
+## Other screens can open the settings directly with PauseMenu.open_settings().
+
+signal opened
+signal closed
+
+const Style := preload("res://scripts/garage/garage_style.gd")
+
+var is_open: bool = false
+var root: Control
+var dim: ColorRect
+var main_page: Control
+var settings_page: Control
+var tabs: TabContainer
+var _mouse_before: int = Input.MOUSE_MODE_VISIBLE
+var _mouse_at_press: int = -1
+var _press_frame: int = -1
+var _opened_direct: bool = false
+var _paused_before: bool = false
+var _capture_action: String = ""
+var _capture_button: Button = null
+var _bind_buttons: Dictionary = {}   # action -> Button
+var _status: Label
+var _controls: Dictionary = {}       # settings key -> Control (for refresh)
+var _dragging: bool = false
+
+
+func _ready() -> void:
+	layer = 90
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_build()
+	root.visible = false
+
+
+# -------------------------------------------------------------------- input
+func _input(event: InputEvent) -> void:
+	if _capture_action != "":
+		_handle_capture(event)
+		return
+	if event.is_action_pressed("release_mouse"):
+		_mouse_at_press = Input.mouse_mode
+		_press_frame = Engine.get_process_frames()
+		if is_open:
+			get_viewport().set_input_as_handled()
+			if settings_page.visible and not _opened_direct:
+				_show_main()
+			else:
+				close()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if is_open or _capture_action != "":
+		return
+	if event.is_action_pressed("release_mouse") and _can_open():
+		get_viewport().set_input_as_handled()
+		open()
+
+
+func _can_open() -> bool:
+	if DisplayServer.get_name() == "headless":
+		return false
+	return get_tree().current_scene != null
+
+
+# -------------------------------------------------------------- open/close
+func open() -> void:
+	if is_open:
+		return
+	is_open = true
+	_opened_direct = false
+	# Use the mouse mode from before this Esc press only if the press is
+	# from this frame (a scene may have consumed an earlier one).
+	var fresh := _mouse_at_press >= 0 and Engine.get_process_frames() - _press_frame <= 1
+	_mouse_before = _mouse_at_press if fresh else Input.mouse_mode
+	_mouse_at_press = -1
+	_paused_before = get_tree().paused
+	get_tree().paused = true
+	if DisplayServer.get_name() != "headless":
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	root.visible = true
+	_show_main()
+	root.modulate.a = 0.0
+	create_tween().tween_property(root, "modulate:a", 1.0, 0.12)
+	opened.emit()
+
+
+## Opens straight onto the settings tabs (from a garage / hub button).
+func open_settings(tab: int = 0) -> void:
+	open()
+	_opened_direct = true
+	_show_settings(tab)
+
+
+func close() -> void:
+	if not is_open:
+		return
+	_cancel_capture()
+	is_open = false
+	root.visible = false
+	get_tree().paused = _paused_before
+	if DisplayServer.get_name() != "headless":
+		Input.mouse_mode = _mouse_before as Input.MouseMode
+	# Let a robot whose input Esc released take the controls back.
+	if _mouse_before == Input.MOUSE_MODE_CAPTURED:
+		for n in get_tree().get_nodes_in_group("combat_robots"):
+			if n.has_method("_set_released"):
+				n.call("_set_released", false)
+	closed.emit()
+
+
+func _quit() -> void:
+	for n in [GameState, HubState]:
+		if n and n.has_method("save_game"):
+			n.call("save_game")
+	get_tree().quit()
+
+
+# -------------------------------------------------------------------- build
+func _build() -> void:
+	root = Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.theme = Style.theme()
+	root.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(root)
+	dim = ColorRect.new()
+	dim.color = Color(0.02, 0.025, 0.035, 0.72)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(dim)
+	# Scanline strip across the top for a headset-HUD feel.
+	var strip := ColorRect.new()
+	strip.color = Color(Style.ACCENT, 0.85)
+	strip.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	strip.custom_minimum_size = Vector2(0, 3)
+	root.add_child(strip)
+
+	main_page = _build_main()
+	root.add_child(main_page)
+	settings_page = _build_settings()
+	root.add_child(settings_page)
+
+
+func _center(w: float, h: float) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", Style.box(Color(0.07, 0.075, 0.09, 0.98), Style.ACCENT_DIM, 1, 8, 22))
+	p.set_anchors_preset(Control.PRESET_CENTER)
+	p.custom_minimum_size = Vector2(w, h)
+	p.offset_left = -w * 0.5
+	p.offset_right = w * 0.5
+	p.offset_top = -h * 0.5
+	p.offset_bottom = h * 0.5
+	return p
+
+
+func _build_main() -> Control:
+	var p := _center(420, 470)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	p.add_child(v)
+	var title := Style.label("SCRAPLINE", 34, Style.ACCENT)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(title)
+	var sub := Style.label("LINK PAUSED", 13, Style.TEXT_DIM)
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(sub)
+	v.add_child(Style.hsep())
+	var resume := Style.accent_button("Resume", 20)
+	resume.custom_minimum_size = Vector2(0, 52)
+	resume.pressed.connect(close)
+	v.add_child(resume)
+	for row in [["Settings", func() -> void: _show_settings(0)],
+			["Controls", func() -> void: _show_settings(3)],
+			["Audio", func() -> void: _show_settings(2)]]:
+		var b := Style.button(String(row[0]), 17)
+		b.custom_minimum_size = Vector2(0, 44)
+		b.pressed.connect(row[1])
+		v.add_child(b)
+	var spacer := Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(spacer)
+	var quit := Style.button("Save and quit to desktop", 15)
+	quit.custom_minimum_size = Vector2(0, 40)
+	quit.add_theme_color_override("font_color", Style.BAD)
+	quit.pressed.connect(_quit)
+	v.add_child(quit)
+	var hint := Style.label("Esc / Start to resume", 12, Style.TEXT_FAINT)
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(hint)
+	return p
+
+
+func _build_settings() -> Control:
+	var p := _center(860, 640)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	p.add_child(v)
+	var head := HBoxContainer.new()
+	v.add_child(head)
+	var t := Style.label("SETTINGS", 24, Style.ACCENT)
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(t)
+	_status = Style.label("", 13, Style.TEXT_DIM)
+	head.add_child(_status)
+
+	tabs = TabContainer.new()
+	tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(tabs)
+	tabs.add_child(_tab_gameplay())
+	tabs.add_child(_tab_graphics())
+	tabs.add_child(_tab_audio())
+	tabs.add_child(_tab_controls())
+
+	var foot := HBoxContainer.new()
+	v.add_child(foot)
+	var reset := Style.button("Reset this tab", 14)
+	reset.pressed.connect(_reset_tab)
+	foot.add_child(reset)
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	foot.add_child(sp)
+	var back := Style.accent_button("Done", 16)
+	back.custom_minimum_size = Vector2(140, 40)
+	back.pressed.connect(func() -> void:
+		if _opened_direct:
+			close()
+		else:
+			_show_main())
+	foot.add_child(back)
+	return p
+
+
+func _scroll_page(title: String) -> Array:
+	var sc := ScrollContainer.new()
+	sc.name = title
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 8)
+	sc.add_child(v)
+	return [sc, v]
+
+
+func _section(v: VBoxContainer, text: String) -> void:
+	var l := Style.header(text)
+	if v.get_child_count() > 0:
+		var gap := Control.new()
+		gap.custom_minimum_size = Vector2(0, 6)
+		v.add_child(gap)
+	v.add_child(l)
+
+
+func _row(v: VBoxContainer, text: String, hint: String = "") -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 12)
+	var l := Style.label(text, 15)
+	l.custom_minimum_size = Vector2(250, 0)
+	if hint != "":
+		l.tooltip_text = hint
+		l.mouse_filter = Control.MOUSE_FILTER_PASS
+	h.add_child(l)
+	v.add_child(h)
+	return h
+
+
+func _slider(v: VBoxContainer, key: String, text: String, lo: float, hi: float, step: float, fmt: Callable, hint: String = "") -> void:
+	var h := _row(v, text, hint)
+	var s := HSlider.new()
+	s.min_value = lo
+	s.max_value = hi
+	s.step = step
+	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s.custom_minimum_size = Vector2(260, 24)
+	s.focus_mode = Control.FOCUS_NONE
+	h.add_child(s)
+	var val := Style.label("", 14, Style.ACCENT)
+	val.custom_minimum_size = Vector2(70, 0)
+	val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	h.add_child(val)
+	s.value = float(Settings.get_value(key))
+	val.text = String(fmt.call(s.value))
+	s.value_changed.connect(func(x: float) -> void:
+		val.text = String(fmt.call(x))
+		Settings.set_value(key, x, not _dragging))
+	s.drag_started.connect(func() -> void: _dragging = true)
+	s.drag_ended.connect(func(_c: bool) -> void:
+		_dragging = false
+		Settings.save_settings())
+	_controls[key] = [s, val, fmt]
+
+
+func _toggle(v: VBoxContainer, key: String, text: String, hint: String = "") -> void:
+	var h := _row(v, text, hint)
+	var c := CheckButton.new()
+	c.focus_mode = Control.FOCUS_NONE
+	c.button_pressed = bool(Settings.get_value(key))
+	c.toggled.connect(func(on: bool) -> void: Settings.set_value(key, on))
+	h.add_child(c)
+	_controls[key] = [c]
+
+
+func _option(v: VBoxContainer, key: String, text: String, items: Array, hint: String = "") -> void:
+	var h := _row(v, text, hint)
+	var o := OptionButton.new()
+	o.focus_mode = Control.FOCUS_NONE
+	o.custom_minimum_size = Vector2(260, 0)
+	for it in items:
+		o.add_item(str(it))
+	o.select(clampi(int(Settings.get_value(key)), 0, items.size() - 1))
+	o.item_selected.connect(func(i: int) -> void: Settings.set_value(key, i))
+	h.add_child(o)
+	_controls[key] = [o]
+
+
+static func _pct(x: float) -> String:
+	return "%d%%" % int(round(x * 100.0))
+
+
+static func _mult(x: float) -> String:
+	return "%.2fx" % x
+
+
+static func _deg(x: float) -> String:
+	return "%d°" % int(round(x))
+
+
+func _tab_gameplay() -> Control:
+	var pv := _scroll_page("Gameplay")
+	var v: VBoxContainer = pv[1]
+	_section(v, "Aim and camera")
+	_slider(v, "mouse_sens", "Mouse sensitivity", 0.2, 3.0, 0.05, _mult)
+	_slider(v, "stick_sens", "Stick sensitivity", 0.3, 2.5, 0.05, _mult)
+	_toggle(v, "invert_y", "Invert look Y")
+	_slider(v, "fov", "Headset field of view", 60.0, 110.0, 1.0, _deg, "Field of view through your robot's optics. The drone cam keeps its own offset.")
+	_slider(v, "camera_shake", "Camera shake", 0.0, 1.5, 0.05, _pct)
+	_toggle(v, "aim_assist", "Gamepad aim assist", "Light look friction near enemies on a gamepad. Never snaps.")
+	_slider(v, "rumble", "Gamepad vibration", 0.0, 1.0, 0.05, _pct)
+	_section(v, "Interface")
+	_slider(v, "ui_scale", "UI scale", 0.75, 1.5, 0.05, _pct)
+	_slider(v, "hud_opacity", "HUD opacity", 0.3, 1.0, 0.05, _pct)
+	_toggle(v, "show_hints", "Show control hints")
+	_toggle(v, "show_fps", "Show FPS counter")
+	return pv[0]
+
+
+func _tab_graphics() -> Control:
+	var pv := _scroll_page("Graphics")
+	var v: VBoxContainer = pv[1]
+	_section(v, "Display")
+	_option(v, "window_mode", "Window mode", Settings.WINDOW_MODES)
+	_toggle(v, "vsync", "V-Sync")
+	var caps: Array = []
+	for c in Settings.FPS_CAPS:
+		caps.append("Unlimited" if c == 0 else "%d FPS" % c)
+	_option(v, "fps_cap", "Frame rate limit", caps)
+	_section(v, "Quality")
+	_slider(v, "render_scale", "3D resolution", 0.5, 1.0, 0.05, _pct, "Lower renders the 3D world at fewer pixels for more FPS. UI stays sharp.")
+	_option(v, "msaa", "Anti-aliasing (MSAA)", Settings.MSAA_LEVELS)
+	_option(v, "shadows", "Shadow quality", Settings.SHADOW_LEVELS)
+	_slider(v, "brightness", "Brightness", 0.6, 1.5, 0.02, _pct)
+	return pv[0]
+
+
+func _tab_audio() -> Control:
+	var pv := _scroll_page("Audio")
+	var v: VBoxContainer = pv[1]
+	_section(v, "Volume")
+	_slider(v, "vol_master", "Master", 0.0, 1.0, 0.01, _pct)
+	_slider(v, "vol_sfx", "Effects (weapons, impacts, world)", 0.0, 1.0, 0.01, _pct)
+	_slider(v, "vol_ui", "Interface", 0.0, 1.0, 0.01, _pct)
+	_slider(v, "vol_music", "Music", 0.0, 1.0, 0.01, _pct)
+	_toggle(v, "mute_unfocused", "Mute when the window loses focus")
+	return pv[0]
+
+
+func _tab_controls() -> Control:
+	var pv := _scroll_page("Controls")
+	var v: VBoxContainer = pv[1]
+	_section(v, "Keyboard and mouse  ·  click a binding, then press a key or mouse button")
+	for row in Settings.rebindable_actions():
+		var action := String(row[0])
+		var h := _row(v, String(row[1]))
+		var b := Style.button(Settings.binding_text(action), 14)
+		b.custom_minimum_size = Vector2(260, 34)
+		b.pressed.connect(func() -> void: _start_capture(action, b))
+		h.add_child(b)
+		_bind_buttons[action] = b
+	_section(v, "Fixed keys")
+	for line in ["Esc / Start: pause menu (also frees the mouse)", "M: map  ·  G: drop hauled crate",
+			"Gamepad: left stick move, right stick look, LT/RT fire, LB boost, X dash, A interact, B vent, Y camera"]:
+		v.add_child(Style.label(line, 13, Style.TEXT_DIM))
+	return pv[0]
+
+
+# ------------------------------------------------------------ page changes
+func _show_main() -> void:
+	main_page.visible = true
+	settings_page.visible = false
+
+
+func _show_settings(tab: int) -> void:
+	_refresh_controls()
+	main_page.visible = false
+	settings_page.visible = true
+	tabs.current_tab = clampi(tab, 0, tabs.get_tab_count() - 1)
+	_status.text = ""
+
+
+func _refresh_controls() -> void:
+	for key in _controls:
+		var arr: Array = _controls[key]
+		var c: Control = arr[0]
+		if c is HSlider:
+			(c as HSlider).set_value_no_signal(float(Settings.get_value(key)))
+			(arr[1] as Label).text = String((arr[2] as Callable).call(float(Settings.get_value(key))))
+		elif c is CheckButton:
+			(c as CheckButton).set_pressed_no_signal(bool(Settings.get_value(key)))
+		elif c is OptionButton:
+			(c as OptionButton).select(int(Settings.get_value(key)))
+	for action in _bind_buttons:
+		(_bind_buttons[action] as Button).text = Settings.binding_text(String(action))
+
+
+func _reset_tab() -> void:
+	var groups := [
+		["mouse_sens", "stick_sens", "invert_y", "fov", "camera_shake", "aim_assist", "rumble", "ui_scale", "hud_opacity", "show_hints", "show_fps"],
+		["window_mode", "vsync", "fps_cap", "render_scale", "msaa", "shadows", "brightness"],
+		["vol_master", "vol_sfx", "vol_ui", "vol_music", "mute_unfocused"],
+		["binds"],
+	]
+	Settings.reset_group(groups[tabs.current_tab])
+	_refresh_controls()
+	_status.text = "Defaults restored"
+
+
+# ------------------------------------------------------------ key capture
+func _start_capture(action: String, b: Button) -> void:
+	_cancel_capture()
+	_capture_action = action
+	_capture_button = b
+	b.text = "Press a key...  (Esc cancels)"
+	b.add_theme_color_override("font_color", Style.ACCENT)
+
+
+func _cancel_capture() -> void:
+	if _capture_button:
+		_capture_button.remove_theme_color_override("font_color")
+		_capture_button.text = Settings.binding_text(_capture_action)
+	_capture_action = ""
+	_capture_button = null
+
+
+func _handle_capture(event: InputEvent) -> void:
+	var accept := false
+	if event is InputEventKey and event.pressed and not event.echo:
+		if (event as InputEventKey).physical_keycode == KEY_ESCAPE:
+			get_viewport().set_input_as_handled()
+			_cancel_capture()
+			return
+		if (event as InputEventKey).physical_keycode in Settings.RESERVED_KEYS:
+			get_viewport().set_input_as_handled()
+			_status.text = "%s is reserved" % OS.get_keycode_string((event as InputEventKey).physical_keycode)
+			return
+		accept = true
+	elif event is InputEventMouseButton and event.pressed:
+		accept = true
+	if not accept:
+		return
+	get_viewport().set_input_as_handled()
+	var action := _capture_action
+	var swapped := Settings.rebind(action, event)
+	_cancel_capture()
+	_refresh_controls()
+	if swapped != "":
+		var nice := swapped
+		for row in Settings.REBINDABLE:
+			if String(row[0]) == swapped:
+				nice = String(row[1])
+		_status.text = "Swapped with %s" % nice
+	else:
+		_status.text = "Bound"

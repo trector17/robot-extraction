@@ -7,6 +7,7 @@ const WALK_SPEED := 4.2
 const RUN_SPEED := 7.5
 const ACCEL := 12.0
 const MOUSE_SENS := 0.0025
+const ControlsConfig := preload("res://scripts/input/controls_config.gd")
 const GRAVITY := 20.0
 
 var yaw: float = PI
@@ -72,8 +73,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not controls_enabled:
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		yaw -= event.relative.x * MOUSE_SENS
-		pitch = clampf(pitch - event.relative.y * MOUSE_SENS, -1.1, 0.4)
+		# Hub look follows the Settings mouse multiplier / invert (via ControlsConfig).
+		var sens := MOUSE_SENS * ControlsConfig.num("input", "mouse_sens", 0.0025) / 0.0025
+		var inv := -1.0 if ControlsConfig.flag("input", "invert_y", false) else 1.0
+		yaw -= event.relative.x * sens
+		pitch = clampf(pitch - event.relative.y * sens * inv, -1.1, 0.4)
 	elif event.is_action_pressed("release_mouse"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:

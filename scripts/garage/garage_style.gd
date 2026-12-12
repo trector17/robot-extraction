@@ -209,5 +209,27 @@ static func theme() -> Theme:
 	t.set_stylebox("grabber_highlight", "VScrollBar", box(ACCENT_DIM, Color(0, 0, 0, 0), 0, 3, 0))
 	t.set_stylebox("grabber_pressed", "VScrollBar", box(ACCENT, Color(0, 0, 0, 0), 0, 3, 0))
 	t.set_stylebox("scroll", "VScrollBar", box(Color(0.05, 0.05, 0.06, 0.6), Color(0, 0, 0, 0), 0, 3, 0))
+	# Sliders / toggles / dropdowns (settings menu).
+	var track := box(Color(0.16, 0.17, 0.2), Color(0, 0, 0, 0), 0, 3, 0)
+	track.content_margin_top = 3
+	track.content_margin_bottom = 3
+	t.set_stylebox("slider", "HSlider", track)
+	var fill := box(ACCENT_DIM, Color(0, 0, 0, 0), 0, 3, 0)
+	fill.content_margin_top = 3
+	fill.content_margin_bottom = 3
+	t.set_stylebox("grabber_area", "HSlider", fill)
+	var fill_hi := box(ACCENT, Color(0, 0, 0, 0), 0, 3, 0)
+	fill_hi.content_margin_top = 3
+	fill_hi.content_margin_bottom = 3
+	t.set_stylebox("grabber_area_highlight", "HSlider", fill_hi)
+	t.set_stylebox("normal", "OptionButton", box(PANEL_LIGHT, BORDER, 1, 4, 8))
+	t.set_stylebox("hover", "OptionButton", box(Color(0.17, 0.18, 0.22), ACCENT_DIM, 1, 4, 8))
+	t.set_stylebox("pressed", "OptionButton", box(Color(0.24, 0.17, 0.09), ACCENT, 1, 4, 8))
+	t.set_stylebox("focus", "OptionButton", StyleBoxEmpty.new())
+	t.set_stylebox("panel", "PopupMenu", box(Color(0.07, 0.075, 0.09, 0.98), ACCENT_DIM, 1, 4, 6))
+	t.set_stylebox("hover", "PopupMenu", box(Color(0.24, 0.17, 0.09), ACCENT, 1, 3, 4))
+	t.set_color("font_hover_color", "PopupMenu", ACCENT)
+	t.set_stylebox("normal", "LineEdit", box(Color(0.05, 0.055, 0.07), BORDER, 1, 4, 8))
+	t.set_stylebox("focus", "LineEdit", box(Color(0.05, 0.055, 0.07), ACCENT_DIM, 1, 4, 8))
 	_theme = t
 	return t

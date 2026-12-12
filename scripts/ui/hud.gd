@@ -53,7 +53,7 @@ const MAX_REAL_DELTA := 0.1
 const SPREAD_PER_SPEED := 18.0     # px of reticle spread at full move speed
 const SPREAD_BOOST := 12.0
 const SPREAD_SMOOTH := 12.0
-const HINT_TEXT := "WASD move · Mouse aim · LMB/RMB fire arms (hold heavy melee to charge) · Shift boost · Space dash · R vent · V camera · E pick up / hold to strip · Tab inventory · Esc free mouse"
+const HINT_TEXT := "WASD move · Mouse aim · LMB/RMB fire arms (hold heavy melee to charge) · Shift boost · Space dash · R vent · V camera · E pick up / hold to strip · Tab inventory · Esc menu"
 const PART_TAGS := {"chassis": "CHASSIS", "legs": "LOCOMOTION", "weapon_l": "L ARM", "weapon_r": "R ARM", "core": "CORE"}
 
 var player: PlayerRobot
@@ -246,6 +246,25 @@ func _build() -> void:
 	boot_label.custom_minimum_size = Vector2(800, 0)
 	add_child(boot_label)
 	_place(boot_label, Control.PRESET_CENTER, Vector2(-400, -110))
+
+	var settings := get_node_or_null("/root/Settings")
+	if settings:
+		settings.changed.connect(func(_k: String) -> void: _apply_settings())
+	_apply_settings()
+
+
+## Settings > HUD opacity / Show control hints.
+func _apply_settings() -> void:
+	var settings := get_node_or_null("/root/Settings")
+	if settings == null:
+		return
+	var alpha := float(settings.get_value("hud_opacity"))
+	for c in get_children():
+		if c is Control and c.material == null and c != reticle:
+			(c as Control).modulate.a = alpha
+	var hint := get_node_or_null("ControlsHint")
+	if hint:
+		hint.visible = bool(settings.get_value("show_hints"))
 
 
 # ------------------------------------------------------------ inventory

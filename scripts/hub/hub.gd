@@ -351,7 +351,7 @@ func _build_ui() -> void:
 	toast_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud_root.add_child(toast_box)
 
-	var help := HubUI.label("WASD walk   Shift run   Mouse look   E use   Esc free mouse", 13, HubUI.DIM)
+	var help := HubUI.label("WASD walk   Shift run   Mouse look   E use   Esc menu", 13, HubUI.DIM)
 	help.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	help.offset_left = 16
 	help.offset_top = -30

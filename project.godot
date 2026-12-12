@@ -16,6 +16,8 @@ PartDB="*res://scripts/autoload/part_db.gd"
 GameState="*res://scripts/autoload/game_state.gd"
 HubState="*res://scripts/autoload/hub_state.gd"
 LootVault="*res://scripts/autoload/loot_vault.gd"
+Settings="*res://scripts/autoload/settings.gd"
+PauseMenu="*res://scripts/ui/pause_menu.gd"
 
 [display]
 

@@ -5,7 +5,11 @@ extends Control
 ##   - left/right arm readiness bars and optional charge arcs
 ##   - hit markers (normal / part destroyed / kill) with part + CRIT text
 ##   - red damage-direction arcs pointing at whoever hit the player
+##   - per-weapon crosshair families, one half per arm (reticle_styles.gd)
 ## Full-rect, ignores the mouse. Hud feeds it state; it only draws.
+
+const Styles := preload("res://scripts/fx/reticle_styles.gd")
+const BASE_HEIGHT := 900.0  # reticle pixel sizes are authored at this screen height
 
 const COL_IDLE := Color(0.6, 1.0, 1.0, 0.9)
 const COL_ENEMY := Color(1.0, 0.25, 0.2, 0.95)
@@ -37,7 +41,9 @@ const TAG_TIME := 0.8
 # --- state written by Hud each frame
 var gap: float = MIN_GAP
 var over_enemy: bool = false
-var arm_state: Dictionary = {}     # slot -> {ready: 0..1, ok: bool, charge: float}
+## slot -> {ready: 0..1, ok: bool, charge: float, family: String, spread_px,
+## splash_px, cone_px, in_reach: bool, target_heat: 0..1} (see reticle_styles.gd)
+var arm_state: Dictionary = {}
 
 # --- transient cues
 var marker_kind: String = ""
@@ -100,18 +106,27 @@ func tick(delta: float) -> void:
 func _draw() -> void:
 	var c := size * 0.5
 	var col := COL_ENEMY if over_enemy else COL_IDLE
-	# Spread ticks
-	for dir in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
-		var a: Vector2 = c + dir * gap
-		draw_line(a, a + dir * TICK_LEN, Color(0, 0, 0, 0.6), TICK_WIDTH + 2.0)
-		draw_line(a, a + dir * TICK_LEN, col, TICK_WIDTH)
+	# Per-weapon crosshair, split in halves: left arm's family on the left of
+	# centre, right arm's on the right. No arms: plain dim ticks.
+	var px_k := size.y / BASE_HEIGHT if size.y > 0.0 else 1.0
+	var extents := {}
+	for slot in ["weapon_l", "weapon_r"]:
+		var side := -1.0 if slot == "weapon_l" else 1.0
+		var st: Dictionary = arm_state.get(slot, {"family": "ballistic", "ok": false})
+		var hc := col
+		if not arm_state.has(slot):
+			hc = Color(COL_IDLE, 0.35)
+		elif not bool(st.get("ok", true)):
+			hc = COL_OFF
+		extents[slot] = Styles.draw_half(self, c, side, st, gap, hc, px_k)
+	draw_circle(c, 2.2, Color(0, 0, 0, 0.6))
 	draw_circle(c, 1.6, col)
 
 	# Arm readiness bars and charge arcs
 	for slot in arm_state:
 		var st: Dictionary = arm_state[slot]
 		var side := -1.0 if slot == "weapon_l" else 1.0
-		var x := c.x + side * (gap + ARM_BAR_OFFSET) - ARM_BAR_SIZE.x * 0.5
+		var x := c.x + side * (float(extents.get(slot, gap)) + ARM_BAR_OFFSET * 0.5) - ARM_BAR_SIZE.x * 0.5
 		var rect := Rect2(Vector2(x, c.y - ARM_BAR_SIZE.y * 0.5), ARM_BAR_SIZE)
 		draw_rect(rect, Color(0, 0, 0, 0.5))
 		if not bool(st.get("ok", true)):

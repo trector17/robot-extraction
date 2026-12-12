@@ -252,6 +252,11 @@ func _test_extract_and_sever() -> void:
 	Holds.put(hull, {"kind": "part", "id": "scrap_rifle", "ref": LootInteract.plain_instance("scrap_rifle"), "size": InvItems.part_size("scrap_rifle")})
 	Holds.put(hull, {"kind": "item", "id": "copper_coil", "count": 2, "size": Vector2i.ONE})
 	var hulls0 := GameState.instances_of("brawler_hull").size()
+	var tracker := RunTracker.new()
+	tracker.player = p
+	var tiers: Array = tracker.counts(true)["parts"]
+	check(tiers.size() == 2, "run XP counts the rifle inside the chassis as salvage (%d parts)" % tiers.size())
+	tracker.free()
 	CargoOps.on_run_end(p, true)
 	GameState.finish_run(true, LootInteract.haul_for_finish(p), 0, false)
 	var banked: Dictionary = {}
@@ -259,6 +264,7 @@ func _test_extract_and_sever() -> void:
 		if not Holds.is_empty(inst):
 			banked = inst
 	check(GameState.instances_of("brawler_hull").size() == hulls0 + 1 and Holds.count(banked) == 3, "extract: the chassis comes home with 3 things inside")
+	check(GameState.last_report.contains("[holding") and GameState.last_report.contains("Copper Coil"), "extract report lists what came home inside the chassis (%s)" % GameState.last_report)
 	var att: Dictionary = (banked.get("hold", {}) as Dictionary).get("atts", [{}])[0]
 	check(not att.has("found") and GameState._att_uid_num(String(att.get("uid", ""))) > 0, "extract: the mod inside is secured with a stash uid")
 	var rif: Dictionary = (banked.get("hold", {}) as Dictionary).get("parts", [{}])[0]
@@ -285,6 +291,7 @@ func _test_extract_and_sever() -> void:
 	CargoOps.on_run_end(p2, false)
 	GameState.finish_run(false, LootInteract.haul_for_finish(p2), 0, false)
 	check(GameState.instances_of("siege_body").size() == bodies0 and LootVault.item_count("copper_coil") == coils0, "sever: chassis and everything inside are lost")
+	check(GameState.last_report.contains("[holding 5x Copper Coil]"), "sever report lists what was lost inside the chassis (%s)" % GameState.last_report)
 	yard2.queue_free()
 	await _frames(3)
 

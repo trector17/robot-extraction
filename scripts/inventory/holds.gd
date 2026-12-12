@@ -341,6 +341,7 @@ static func dump_to_stash(container: Dictionary) -> int:
 		return 0
 	var n := 0
 	var hd := data_of(container)
+	container.erase("hold")  # first: each add below may save the stash
 	for iid in (hd["items"] as Dictionary):
 		LootVault.add_item(String(iid), int(hd["items"][iid]))
 		n += 1
@@ -350,8 +351,16 @@ static func dump_to_stash(container: Dictionary) -> int:
 	for p in hd["parts"]:
 		GameState.add_part(p)
 		n += 1
-	container.erase("hold")
 	return n
+
+
+## "Ion Laser, 2x Data Shard, Drum Feeder" for run reports.
+static func contents_text(container: Dictionary) -> String:
+	var out: Array[String] = []
+	for e in entries(container):
+		var c := int(e.get("count", 1))
+		out.append(("%dx " % c if String(e["kind"]) == "item" and c > 1 else "") + InvItems.display_name(e))
+	return ", ".join(out)
 
 
 ## One-line summary for tooltips: "Hold 4x3 · 5/12 cells".

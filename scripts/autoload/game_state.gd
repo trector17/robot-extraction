@@ -321,7 +321,7 @@ func equip(slot: String, uid: String) -> String:
 	equipped[slot] = uid
 	# A worn chassis is the cargo bag, not a container: its hold empties
 	# into the stash (inventory: Holds).
-	if not Holds.is_empty(inst):
+	if not _loading and not Holds.is_empty(inst):
 		Holds.dump_to_stash(inst)
 	_sync_loadout()
 	return ""
@@ -435,7 +435,10 @@ func finish_run(extracted: bool, cargo_parts: Array, cargo_scrap: int, junk: boo
 	runs += 1
 	var names: Array[String] = []
 	for part in cargo_parts:
-		names.append(PartDB.part_name(String(part["id"]) if part is Dictionary else String(part)))
+		var pname := PartDB.part_name(String(part["id"]) if part is Dictionary else String(part))
+		if part is Dictionary and not Holds.is_empty(part):
+			pname += " [holding %s]" % Holds.contents_text(part)  # chassis hold contents
+		names.append(pname)
 	var haul := ", ".join(names) if names.size() > 0 else "no parts"
 	if extracted:
 		extracts += 1

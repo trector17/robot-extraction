@@ -15,8 +15,10 @@ extends RefCounted
 ## "secondary", "trim", "glow", "none"), else inferred from its slot pivot
 ## and base colour (see _infer_role).
 ##
-## Player robots use Customize.robot_paint; other robots only get paint if
-## their loadout carries a "paint" dictionary.
+## Paint is opt-in: the pilot's own robots call paint_pilot() (player robot
+## in the field, mech bay preview, base display). apply() only paints a
+## robot whose loadout carries a "paint" dictionary, so companions, NPC
+## arena bots and the plaza statue keep their own look.
 
 const ROLES: Array[String] = ["primary", "secondary", "trim", "glow"]
 const RUST := Color(0.42, 0.24, 0.12)
@@ -80,8 +82,9 @@ const PALETTE: Array[String] = [
 	"#1d2a44", "#13a6a0", "#3cf0ff", "#7bdc2e", "#2f6b3a",
 ]
 
-const TEX_SIZE := 128
-const EMBLEM_SIZE := 128
+const TEX_SIZE := 96
+const EMBLEM_SIZE := 96
+const TEX_CACHE_MAX := 24
 
 static var _tex_cache: Dictionary = {}
 static var _emblem_cache: Dictionary = {}
@@ -137,17 +140,36 @@ static func apply(root: Node3D, loadout: Dictionary, team: String) -> void:
 	if root == null or root.has_meta("_painted"):
 		return
 	root.set_meta("_painted", true)
-	var paint: Dictionary = {}
 	var lp: Variant = loadout.get("paint", null)
-	if lp is Dictionary:
-		paint = lp
-	elif team == "player":
-		var cz := _customize()
-		if cz:
-			paint = cz.get("robot_paint")
+	if not (lp is Dictionary) or (lp as Dictionary).is_empty():
+		return
+	paint_tree(root, lp, loadout)
+
+
+## Paints a robot with the pilot's saved paint job (Customize.robot_paint).
+static func paint_pilot(root: Node3D, loadout: Dictionary) -> void:
+	if root == null or root.has_meta("_painted"):
+		return
+	var cz := _customize()
+	if cz == null:
+		return
+	var paint: Dictionary = cz.get("robot_paint")
 	if paint == null or paint.is_empty():
 		return
-	paint_tree(root, paint, loadout)
+	root.set_meta("_painted", true)
+	paint_tree(root, sanitize(paint), loadout)
+
+
+## Drops finishes / emblems the pilot hasn't unlocked (e.g. after a reset).
+static func sanitize(paint: Dictionary) -> Dictionary:
+	var p := paint.duplicate()
+	var fin := String(p.get("finish", "satin"))
+	if not FINISHES.has(fin) or not unlocked((FINISHES[fin] as Dictionary).get("unlock", {})):
+		p["finish"] = "satin"
+	var em := String(p.get("emblem", ""))
+	if not EMBLEMS.has(em) or not unlocked((EMBLEMS[em] as Dictionary).get("unlock", {})):
+		p["emblem"] = ""
+	return p
 
 
 ## Recolours every robot mesh under `root` and adds emblem / number decals.
@@ -174,7 +196,11 @@ static func paint_tree(root: Node3D, paint: Dictionary, loadout: Dictionary = {}
 				var role := String(mi.get_meta("paint_role")) if mi.has_meta("paint_role") else _infer_role(mi, String(pivot.name), max_lum)
 				if role == "none" or role == "":
 					continue
-				mi.material_override = make_material(role, paint, fin, wear)
+				var mat := make_material(role, paint, fin, wear)
+				mi.material_override = mat
+				# Damage tinting (Robot._tint_pivot) darkens from base_color:
+				# keep it the painted colour (WHITE for textured materials).
+				mi.set_meta("base_color", mat.albedo_color)
 	_add_decals(root, paint, loadout)
 
 
@@ -255,6 +281,8 @@ static func pattern_texture(pattern: String, a: Color, b: Color, wear: float) ->
 	var key := "%s|%s|%s|%.2f" % [pattern, a.to_html(false), b.to_html(false), snappedf(wear, 0.05)]
 	if _tex_cache.has(key):
 		return _tex_cache[key]
+	if _tex_cache.size() >= TEX_CACHE_MAX:
+		_tex_cache.clear()   # colour drags make many one-off textures
 	var img := Image.create(TEX_SIZE, TEX_SIZE, false, Image.FORMAT_RGB8)
 	var n := FastNoiseLite.new()
 	n.seed = 1337
@@ -328,7 +356,7 @@ static func emblem_texture(id: String) -> ImageTexture:
 		return _emblem_cache[id]
 	var img := Image.create(EMBLEM_SIZE, EMBLEM_SIZE, false, Image.FORMAT_RGBA8)
 	var s := float(EMBLEM_SIZE)
-	var ss := 3   # supersampling per axis
+	var ss := 2   # supersampling per axis
 	for y in EMBLEM_SIZE:
 		for x in EMBLEM_SIZE:
 			var acc := 0.0
@@ -358,8 +386,7 @@ static func _emblem_alpha(id: String, p: Vector2) -> float:
 			return 1.0 if Geometry2D.is_point_in_polygon(p, pts) else 0.0
 		"star":
 			var k := fposmod(ang + PI / 2.0, TAU / 5.0) / (TAU / 5.0)
-			var edge := lerpf(0.9, 0.4, absf(k - 0.5) * 2.0)
-			edge = lerpf(0.38, 0.92, pow(1.0 - absf(k - 0.5) * 2.0, 1.6))
+			var edge := lerpf(0.38, 0.92, pow(1.0 - absf(k - 0.5) * 2.0, 1.6))
 			return 1.0 if r < edge else 0.0
 		"target":
 			if absf(p.x) < 0.06 and r < 0.98 or absf(p.y) < 0.06 and r < 0.98:

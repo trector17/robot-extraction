@@ -62,6 +62,13 @@ func _run() -> void:
 		if a.begins_with("--yaw=") and g.get("bay") != null:
 			g.bay.set("_yaw", float(a.trim_prefix("--yaw=")))
 			g.bay.set("_idle", -1000.0)
+	if "--dronecam" in OS.get_cmdline_user_args():
+		var ev := InputEventKey.new()
+		ev.physical_keycode = KEY_V
+		ev.pressed = true
+		Input.parse_input_event(ev)
+		for i in 40:
+			await get_tree().process_frame
 	match shot:
 		"paint":
 			g.call("set_mode", "paint")

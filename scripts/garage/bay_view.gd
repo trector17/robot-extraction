@@ -139,6 +139,7 @@ func rebuild(loadout: Dictionary) -> void:
 	var holder := Node3D.new()
 	robot_holder.add_child(holder)
 	_info = RobotBuilder.build(holder, loadout, "player")
+	RobotPaint.paint_pilot(holder, loadout)
 	set_highlight(highlighted_slot)
 
 

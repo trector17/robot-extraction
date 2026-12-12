@@ -377,7 +377,7 @@ func refresh_all() -> void:
 func _refresh_selection() -> void:
 	for slot in slot_rows:
 		(slot_rows[slot] as Control).call("set_selected", slot == selected_slot and mode == "build")
-	bay.call("set_highlight", selected_slot)
+	bay.call("set_highlight", selected_slot if mode != "paint" else "")
 	if selected_slot != "":
 		build_hint.text = "Fitting %s · click again to clear" % String(PartDB.SLOT_LABELS[selected_slot]).to_lower()
 	else:

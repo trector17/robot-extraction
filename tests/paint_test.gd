@@ -53,6 +53,12 @@ func _run() -> void:
 	var r1 := Node3D.new()
 	add_child(r1)
 	RobotBuilder.build(r1, lo, "player")
+	var r_np := Node3D.new()
+	add_child(r_np)
+	RobotBuilder.build(r_np, lo, "player")
+	var np_m := (_meshes(r_np, "chassis")[0] as MeshInstance3D).material_override as StandardMaterial3D
+	check(not np_m.albedo_color.is_equal_approx(Color("#c8641e")) and _decals(r_np).is_empty(), "plain 'player' builds (companions, statue, NPC fights) stay unpainted")
+	RobotPaint.paint_pilot(r1, lo)
 	var prim := Color("#c8641e")
 	var main := (_meshes(r1, "chassis")[0] as MeshInstance3D).material_override as StandardMaterial3D
 	check(main.albedo_color.is_equal_approx(prim), "chassis armour takes the primary colour")
@@ -72,8 +78,9 @@ func _run() -> void:
 	var emblems := _decals(r1)
 	check(emblems.size() == 3, "emblem on both flanks and the top deck (%d)" % emblems.size())
 	check(r1.find_children("HullNumber*", "Label3D", true, false).size() == 1, "hull number painted")
+	check((_meshes(r1, "chassis")[0] as MeshInstance3D).get_meta("base_color").is_equal_approx(Color("#c8641e")), "base_color meta follows the paint (damage tint keeps it)")
 	# Idempotent
-	RobotPaint.apply(r1, lo, "player")
+	RobotPaint.paint_pilot(r1, lo)
 	check(_decals(r1).size() == 3, "applying twice adds no extra decals")
 
 	# Explicit role meta wins over inference.
@@ -116,6 +123,13 @@ func _run() -> void:
 	# Unlocks
 	GameState.runs = 0
 	GameState.extracts = 0
+	var lockedp := RobotPaint.from_scheme("sunflare")
+	lockedp["emblem"] = "wings"
+	var sp := RobotPaint.sanitize(lockedp)
+	check(String(sp["finish"]) == "satin" and String(sp["emblem"]) == "", "locked finish / emblem dropped after a progress reset")
+	for i in 30:
+		RobotPaint.pattern_texture("camo", Color(randf(), randf(), randf()), Color.BLACK, 0.0)
+	check(RobotPaint._tex_cache.size() <= RobotPaint.TEX_CACHE_MAX, "texture cache stays bounded (%d)" % RobotPaint._tex_cache.size())
 	check(not RobotPaint.unlocked(RobotPaint.FINISHES["chrome"]["unlock"]), "chrome locked for a new pilot")
 	GameState.extracts = 8
 	check(RobotPaint.unlocked(RobotPaint.FINISHES["chrome"]["unlock"]), "chrome unlocks at 8 extracts")

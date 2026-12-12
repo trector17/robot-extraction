@@ -100,14 +100,16 @@ func _input(event: InputEvent) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and _mouse_captured():
 		var sens := ControlsConfig.num("input", "mouse_sens", MOUSE_SENS)
+		var inv := -1.0 if ControlsConfig.flag("input", "invert_y", false) else 1.0
 		yaw -= event.relative.x * sens
-		pitch = clampf(pitch - event.relative.y * sens, _pitch_min(), _pitch_max())
+		pitch = clampf(pitch - event.relative.y * sens * inv, _pitch_min(), _pitch_max())
 	elif event.is_action_pressed("release_mouse"):
 		if _input_released and event is InputEventJoypadButton:
 			_set_released(false)  # Start again resumes on a pad
+			get_viewport().set_input_as_handled()
 		else:
+			# Left unhandled so the pause menu (autoload) can open on the same press.
 			_set_released(true)
-		get_viewport().set_input_as_handled()
 	elif _input_released and event.is_pressed() and (event is InputEventMouseButton or event is InputEventJoypadButton):
 		_set_released(false)
 		get_viewport().set_input_as_handled()

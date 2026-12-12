@@ -13,7 +13,7 @@ const PITCH_JITTER := 0.08      # +- fraction
 const VOLUME_JITTER_DB := 1.5   # +- dB
 const UNIT_SIZE := 12.0         # 3D attenuation reference distance
 const MAX_DISTANCE := 140.0
-const BUS := "Master"
+const BUS := "SFX"   # created by the Settings autoload; falls back to Master if missing
 
 ## name -> AudioStreamWAV. Static so the buffers are generated once per run
 ## of the game, not every time a yard is entered.
@@ -36,7 +36,7 @@ func _ready() -> void:
 	Sfx.ensure_buffers()
 	for i in POOL_3D:
 		var p := AudioStreamPlayer3D.new()
-		p.bus = BUS
+		p.bus = BUS if AudioServer.get_bus_index(BUS) >= 0 else &"Master"
 		p.unit_size = UNIT_SIZE
 		p.max_distance = MAX_DISTANCE
 		p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
@@ -44,7 +44,7 @@ func _ready() -> void:
 		_pool3d.append(p)
 	for i in POOL_2D:
 		var p2 := AudioStreamPlayer.new()
-		p2.bus = BUS
+		p2.bus = BUS if AudioServer.get_bus_index(BUS) >= 0 else &"Master"
 		add_child(p2)
 		_pool2d.append(p2)
 

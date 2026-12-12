@@ -44,6 +44,7 @@ func _run() -> void:
 	_test_model()
 	await _test_run()
 	await _test_extract_and_sever()
+	await _test_loot_window()
 	await _test_garage()
 	print("== %d checks, %d failed ==" % [checks, failures])
 	get_tree().quit(1 if failures > 0 else 0)
@@ -207,6 +208,16 @@ func _test_run() -> void:
 	Holds.take(hi, Holds.KEY_PREFIX + "item:copper_coil:1")
 	Holds.take(hi, Holds.KEY_PREFIX + "item:copper_coil:0")
 	scr.refresh()
+	# Fast click-click on a normal item (arrives as a double-click) puts it down
+	var gk := String(player.cargo_attachments[0]["uid"]) if not player.cargo_attachments.is_empty() else ""
+	if gk == "":
+		player.add_cargo_attachment(Attachments.make("flash_baffle"))
+		scr.refresh()
+		gk = String(player.cargo_attachments[0]["uid"])
+	var gc: Vector2i = player.cargo_bag().rect_of(gk).position
+	scr._on_cell_clicked(gc, gk)
+	scr._on_cell_double_clicked(gc, gk)
+	check(scr.held_key == "" and player.cargo_bag().rect_of(gk).position == gc, "inventory: double-clicking a non-chassis item doesn't leave it held")
 	# Can't put a chassis inside itself / another chassis
 	player.add_cargo("light_frame")
 	scr.refresh()
@@ -348,3 +359,142 @@ func _test_garage() -> void:
 	await _frames(2)
 	garage.queue_free()
 	await _frames(2)
+
+
+# ------------------------------------------------------------------ loot window
+func _test_loot_window() -> void:
+	GameState.new_game()
+	LootVault.new_game()
+	LootVault.run_reset()
+	var yard: Node3D = await _yard()
+	var p: PlayerRobot = yard.player
+	p.add_cargo("siege_body")
+	var body_key := _key_of(p, "siege_body")
+	var body: Dictionary = CargoOps.entry(p, body_key)["ref"]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var box := LootContainer.create("crate")
+	box.prefill([
+		{"kind": "part", "instance": Loot.make_instance("scrap_rifle", rng)},
+		{"kind": "item", "id": "copper_coil", "amount": 3},
+		{"kind": "attachment", "instance": Attachments.make("drum_feeder")},
+		{"kind": "item", "id": "rust_key", "amount": 1},
+	])
+	yard.add_child(box)
+	box.global_position = p.global_position + Vector3(1.5, 0, 0)
+	p.loot_interact.open_container(box)
+	var ls := LootScreen.new().setup(p, box)
+	add_child(ls)
+	await _frames(2)
+	ls._on_bag_double_clicked(Vector2i.ZERO, body_key)
+	check(ls.hold_key == body_key and ls.hold_panel.visible and ls.hold_grid.bag != null, "loot window: double-click a chassis in the bag opens its hold")
+	var keys := {}
+	for e in ls.source_entries():
+		keys[String(e["id"])] = String(e["key"])
+	var parts0 := p.cargo_parts.size()
+	ls.pick_up("loot", keys["scrap_rifle"])
+	check(ls.place_held("hold", Vector2i(0, 0)) == "", "loot window: drag a rifle from the container straight into the hold")
+	check(Holds.count(body) == 1 and p.cargo_parts.size() == parts0 and box.contents.size() == 3, "it skipped the bag and left the container")
+	ls.pick_up("loot", keys["drum_feeder"])
+	check(ls.place_held("hold", Vector2i(1, 0)) == "", "loot window: a mod goes in too")
+	var att: Dictionary = body["hold"]["atts"][0]
+	check(bool(att.get("found", false)), "a mod looted into a hold is marked found this run")
+	var body_cell: Vector2i = p.cargo_bag().rect_of(body_key).position
+	ls.pick_up("loot", keys["copper_coil"])
+	check(ls.place_held("bag", body_cell, body_cell) == "" and int(body["hold"]["items"].get("copper_coil", 0)) == 3 and not LootVault.run_items.has("copper_coil"), "loot window: drop coils on the chassis tile stores them inside")
+	ls.pick_up("loot", keys["rust_key"])
+	check(ls.place_held("hold", Vector2i(2, 0)) != "" and box.contents.size() == 1, "loot window: keys are refused and stay in the container")
+	ls._clear_held()
+	# Hold -> bag (right-click) and hold -> container is refused
+	ls.refresh()
+	var hc := ""
+	for e in ls._hold_entries:
+		if String(e["kind"]) == "item":
+			hc = String(e["key"])
+	ls._on_right_clicked(Vector2i.ZERO, hc, "hold")
+	check(int(LootVault.run_items.get("copper_coil", 0)) == 3, "loot window: right-click in the hold moves it to the bag")
+	ls.pick_up("hold", String(ls._hold_entries[0]["key"]))
+	check(ls.place_held("loot", Vector2i(0, 0)) != "", "loot window: hold -> container asks you to use the bag")
+	ls._clear_held()
+	# A fast click-click on a normal bag item arrives as a double-click: it
+	# must still put the item down, not leave it on the cursor.
+	p.add_cargo("buzz_saw")
+	ls.refresh()
+	var saw := _key_of(p, "buzz_saw")
+	var saw_cell: Vector2i = p.cargo_bag().rect_of(saw).position
+	ls._on_clicked(saw_cell, saw, "bag")
+	ls._on_bag_double_clicked(saw_cell, saw)
+	check(ls.held.is_empty() and p.cargo_bag().has(saw), "loot window: double-clicking a non-chassis item doesn't leave it held")
+	# Double-click the chassis to close then reopen: it never stays on the cursor
+	var bc: Vector2i = p.cargo_bag().rect_of(body_key).position
+	ls._on_clicked(bc, body_key, "bag")
+	ls._on_bag_double_clicked(bc, body_key)
+	check(ls.hold_key == "" and ls.held.is_empty(), "loot window: double-click closes the hold and drops nothing on the cursor")
+	ls._on_clicked(bc, body_key, "bag")
+	ls._on_bag_double_clicked(bc, body_key)
+	check(ls.hold_key == body_key and ls.held.is_empty(), "loot window: double-click reopens it, chassis not held")
+	# Drop on the chassis tile wins over topping up a bag stack
+	LootVault.run_items["copper_coil"] = 1
+	box.keep_leftovers(box.contents + [{"kind": "item", "id": "copper_coil", "amount": 1}])
+	ls.refresh()
+	var lc := ""
+	for e in ls.source_entries():
+		if String(e["id"]) == "copper_coil":
+			lc = String(e["key"])
+	ls.pick_up("loot", lc)
+	var hold_coils := int((body["hold"]["items"] as Dictionary).get("copper_coil", 0))
+	check(ls.place_held("bag", bc, bc) == "" and int(body["hold"]["items"].get("copper_coil", 0)) == hold_coils + 1 and int(LootVault.run_items["copper_coil"]) == 1, "loot window: dropped on the chassis, it goes inside even with a coil stack in the bag")
+	# Full hold with a partial stack: more of the same tops it up
+	var n := 0
+	while Holds.put(body, {"kind": "part", "id": "scrap_rifle", "ref": LootInteract.plain_instance("scrap_rifle"), "size": InvItems.part_size("scrap_rifle")}) == "" and n < 20:
+		n += 1
+	while Holds.put(body, {"kind": "item", "id": "golden_gear", "count": 5, "size": Vector2i.ONE}) == "" and n < 40:
+		n += 1
+	var have := int(body["hold"]["items"]["copper_coil"])
+	check(have % InvItems.stack_size("copper_coil") != 0 and Holds.bag(body).find_spot(Vector2i.ONE).is_empty(), "hold is full with a partial coil stack (%d)" % have)
+	box.keep_leftovers(box.contents + [{"kind": "item", "id": "copper_coil", "amount": 1}])
+	ls.refresh()
+	for e in ls.source_entries():
+		if String(e["id"]) == "copper_coil":
+			lc = String(e["key"])
+	ls.pick_up("loot", lc)
+	check(ls.place_held("hold", Vector2i(0, 0)) == "" and int(body["hold"]["items"]["copper_coil"]) == have + 1, "loot window: a full hold still tops up a partial stack")
+	# Esc closes the hold first
+	var esc := InputEventAction.new()
+	esc.action = "release_mouse"
+	esc.pressed = true
+	ls._unhandled_input(esc)
+	check(ls.hold_key == "" and not ls.hold_panel.visible, "loot window: Esc closes the hold first")
+	ls.close()
+	ls.queue_free()
+	await _frames(1)
+	# Wreck: a stripped part lands in the hold when the timer ends
+	var enemy: Robot = null
+	for e in get_tree().get_nodes_in_group("enemies"):
+		enemy = e as Robot
+		break
+	enemy.global_position = p.global_position + Vector3(0, 0, -2.0)
+	enemy.global_position.y = p.global_position.y
+	enemy.die()
+	var wl := LootScreen.new().setup(p, enemy)
+	add_child(wl)
+	await _frames(2)
+	body.erase("hold")  # empty it again for the strip test
+	wl.open_hold(body_key)
+	var target := {}
+	for e in wl.source_entries():
+		if String(PartDB.get_part(String(e["id"])).get("slot", "")) != "chassis" and Holds.bag(body).fits(e["size"]):
+			target = e
+			break
+	check(not target.is_empty(), "wreck has a part that fits the hold")
+	if not target.is_empty():
+		var before := Holds.count(body)
+		var bag_parts := p.cargo_parts.size()
+		check(wl.take_into(String(target["key"]), body) == "" and not wl.strip_job.is_empty(), "wreck: moving a part into the hold starts its strip timer")
+		wl.strip_job["t"] = 999.0
+		await _frames(3)
+		check(Holds.count(body) == before + 1 and p.cargo_parts.size() == bag_parts, "wreck: the stripped part lands in the hold, not the bag")
+	wl.close()
+	wl.queue_free()
+	yard.queue_free()
+	await _frames(3)

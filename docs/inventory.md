@@ -111,6 +111,7 @@ Not all cargo space is equal. The chassis you **wear** sets your cargo bag (its 
 
 - **Double-click** a chassis tile to open its hold in a window over the robot panel. Drag things in and out, right-click an item in the hold to move it straight back to the bag / stash. Esc closes the hold window first, then the screen.
 - **Drop an item onto a chassis tile** to store it inside (first free spot).
+- **Loot window too:** double-click a chassis in your bag while looting and its hold opens as a third column. Drag loot from the container straight into it (skipping the bag), drop loot on a chassis tile to store it, or right-click in the hold to move something to the bag. Wreck parts dragged into a hold run their strip timer and land in the hold when cut free. Things go from a hold back into a container via the bag.
 - Chassis tiles show a `HOLD used/total` tag; the details panel lists both the worn bag size and the carried hold size.
 - Rules: no chassis inside a chassis (one level deep). Keys stay on the keyring, tools on the tool rack. Mods inside a hold must come out before they can be mounted.
 - Contents travel with the chassis: drop it and the ground pickup keeps them, extract and it banks whole (found mods inside are secured, stripped parts inside roll condition), sever and it's all lost.
@@ -121,6 +122,8 @@ Not all cargo space is equal. The chassis you **wear** sets your cargo bag (its 
 | Hold open (run) | Hold open (stash) |
 |---|---|
 | ![Run](screenshots/hold-run.png) | ![Stash](screenshots/hold-stash.png) |
+
+![Loot window with a hold open](screenshots/hold-loot.png)
 
 ## 5. Code and interfaces
 

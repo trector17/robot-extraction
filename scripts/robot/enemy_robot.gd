@@ -61,7 +61,7 @@ func _ready() -> void:
 	name_tag.modulate = Color(1.0, 0.5, 0.4)
 	name_tag.position = Vector3(0, chest_height + 1.6, 0)
 	add_child(name_tag)
-	died.connect(func(_r: Robot) -> void: WreckPockets.fill(self, enemy_type))
+	died.connect(func(_r: Robot) -> void: WreckPockets.fill(self, enemy_type, null, _pocket_map(), String(get_meta("zone", ""))))
 	died.connect(func(_r: Robot) -> void: _refresh_tag())
 	think_timer = randf() * 0.5
 	if _uses_brain():
@@ -230,3 +230,11 @@ func _refresh_tag() -> void:
 func _process(_delta: float) -> void:
 	if dead:
 		_refresh_tag()
+
+
+## Map id for pocket loot: the deployment's map when there is one.
+func _pocket_map() -> String:
+	var y := get_tree().get_first_node_in_group("yard") if is_inside_tree() else null
+	if y and "map_id" in y:
+		return String(y.get("map_id"))
+	return ""

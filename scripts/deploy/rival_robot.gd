@@ -21,6 +21,7 @@ const TAG_COLOR := Color(1.0, 0.3, 0.95)
 var personality: String = "looter"
 var cargo_parts: Array = []
 var cargo_scrap: int = 0
+var cargo_instances: Array = []   # part instances from containers, parallel to cargo_parts ({} = plain)
 var cargo_capacity: int = 6
 var revealed: bool = false
 var map_id: String = ""
@@ -397,7 +398,7 @@ func _pick_goal() -> void:
 			var c := n as Node3D
 			if c == null or not is_instance_valid(c) or bool(c.get("is_searched")):
 				continue
-			if not (c.has_method("search_by") or c.has_method("rival_search")):
+			if not (c.has_method("complete_search") or c.has_method("search_by") or c.has_method("rival_search")):
 				continue
 			var d := global_position.distance_to(c.global_position)
 			if d > 140.0 or not _allowed(c.global_position) or _was_visited(c.global_position):
@@ -469,7 +470,7 @@ func _act(delta: float) -> void:
 				action_timer = 0.0
 				var id := w.strip_next()
 				if id != "":
-					cargo_parts.append(id)
+					_add_cargo(id)
 		"container":
 			if goal_node == null or not is_instance_valid(goal_node):
 				_clear_goal()
@@ -495,6 +496,26 @@ func _act(delta: float) -> void:
 ## {id|part}/{"parts": [...], "scrap": n} dictionaries.
 func _search(c: Node) -> void:
 	var res: Variant = null
+	if c.has_method("complete_search"):
+		# Loot module's LootContainer: take parts and scrap, leave items and
+		# crates (rivals don't carry those) for the player to find.
+		var left: Array = []
+		for d in c.call("complete_search"):
+			match String(d.get("kind", "")):
+				"part":
+					var inst: Dictionary = d.get("instance", {})
+					var pid := String(inst.get("id", d.get("id", "")))
+					if pid != "" and not cargo_full():
+						_add_cargo(pid, inst)
+					else:
+						left.append(d)
+				"scrap":
+					cargo_scrap += int(d.get("amount", 0))
+				_:
+					left.append(d)
+		if c.has_method("keep_leftovers"):
+			c.call("keep_leftovers", left)
+		return
 	if c.has_method("rival_search"):
 		res = c.call("rival_search", self)
 	elif c.has_method("search_by"):
@@ -505,7 +526,7 @@ func _search(c: Node) -> void:
 func _take_loot(res: Variant) -> void:
 	if res is String:
 		if res != "" and not cargo_full():
-			cargo_parts.append(res)
+			_add_cargo(res)
 	elif res is Array:
 		for item in res:
 			_take_loot(item)
@@ -636,8 +657,19 @@ func die() -> void:
 	if dead:
 		return
 	super.die()
-	for id in cargo_parts:
-		salvage.append({"slot": "cargo", "id": String(id)})
+	for i in cargo_parts.size():
+		var entry := {"slot": "cargo", "id": String(cargo_parts[i])}
+		if i < cargo_instances.size() and not (cargo_instances[i] as Dictionary).is_empty():
+			entry["instance"] = cargo_instances[i]
+		salvage.append(entry)
 	salvage_scrap += cargo_scrap
 	cargo_parts.clear()
+	cargo_instances.clear()
 	cargo_scrap = 0
+
+
+func _add_cargo(id: String, instance: Dictionary = {}) -> void:
+	while cargo_instances.size() < cargo_parts.size():
+		cargo_instances.append({})
+	cargo_parts.append(id)
+	cargo_instances.append(instance)

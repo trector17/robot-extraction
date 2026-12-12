@@ -225,6 +225,34 @@ func _run() -> void:
 	hunter._goal_think()
 	check(hunter.goal_kind != "stalk", "a revealed rival does not stalk the player into the Outer Yard (goal '%s')" % hunter.goal_kind)
 
+	# Codex findings: rivals loot LootContainers; Red Yard wrecks roll red pockets.
+	var box := LootContainer.create("crate", w.map_id, "red", 12345)
+	w.add_child(box)
+	box.global_position = Vector3(float(gate[0]) - 20, 0, gz - 30)
+	var looter := w.director.spawn_rival(1, box.global_position + Vector3(1.5, 0, 0))
+	looter.process_mode = Node.PROCESS_MODE_DISABLED
+	var before_parts := looter.cargo_parts.size()
+	var before_scrap := looter.cargo_scrap
+	looter._search(box)
+	check(box.is_searched, "a rival pilot can search a Loot container")
+	check(looter.cargo_parts.size() > before_parts or looter.cargo_scrap > before_scrap or not box.contents.is_empty(), "rival took the loot (parts %d, scrap %d) or left the rest inside" % [looter.cargo_parts.size(), looter.cargo_scrap])
+	looter.queue_free()
+	var warden: EnemyRobot = null
+	for r in w.director.robots():
+		if r is EnemyRobot and String((r as Node).get_meta("zone", "")) == "red" and (r as EnemyRobot).enemy_type == "boss":
+			warden = r
+	check(warden != null, "Vault Warden rolls the boss pocket table (enemy_type 'boss', zone red)")
+	var crates_before := 0
+	for n in get_tree().get_nodes_in_group("locked_crates"):
+		crates_before += 1
+	var pocket := WreckPockets.fill(warden, warden.enemy_type, null, w.map_id, "red")
+	var has_crate := false
+	for d in pocket:
+		if String(d.get("kind", "")) == "crate":
+			has_crate = true
+	check(has_crate, "Red Yard boss pockets include the guaranteed boss crate")
+	check(Loot.enemy_table("patrol", "red") != Loot.enemy_table("patrol", "outer"), "Red Yard patrols use a richer pocket table than the Outer Yard")
+
 	var watcher := listener
 	watcher.target = hunter
 	hunter.queue_free()

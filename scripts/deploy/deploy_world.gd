@@ -65,6 +65,8 @@ var treasure: Dictionary = {}     # {rooms, dig_sites} from TreasureSpawner
 func _ready() -> void:
 	add_to_group("yard")
 	rng.randomize()
+	if has_meta("seed"):   # fixed map for screenshots / repro (showcase --seed=N)
+		rng.seed = int(get_meta("seed"))
 	var requested: Variant = GameState.call("current_deploy_map") if GameState.has_method("current_deploy_map") else GameState.get("deploy_map")
 	map_id = String(requested) if requested is String and String(requested) != "" and not MapDB.get_map(String(requested)).is_empty() else MapDB.default_map()
 	junk_run = GameState.deploying_junk

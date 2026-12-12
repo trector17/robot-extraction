@@ -530,8 +530,11 @@ static func brushed(tint: Color = Color(0.7, 0.71, 0.74)) -> StandardMaterial3D:
 		var m := StandardMaterial3D.new()
 		m.albedo_color = tint
 		m.albedo_texture = brushed_tex()
-		m.metallic = 0.9
-		m.roughness = 0.34
+		m.metallic = 0.55
+		m.roughness = 0.38
+		m.rim_enabled = true
+		m.rim = 0.3
+		m.rim_tint = 0.6
 		m.uv1_triplanar = true
 		m.uv1_scale = Vector3(6, 6, 6)
 		return m)
@@ -631,8 +634,8 @@ static func plush(c: Color) -> StandardMaterial3D:
 		m.normal_scale = 0.6
 		m.roughness = 1.0
 		m.rim_enabled = true
-		m.rim = 0.8
-		m.rim_tint = 0.7
+		m.rim = 0.5
+		m.rim_tint = 0.75
 		m.uv1_scale = Vector3(3, 3, 3)
 		return m)
 
@@ -796,3 +799,150 @@ static func extrude_zy(profile: PackedVector2Array, thickness: float, uv_rect: R
 	rim.commit(mesh)
 	_mesh[key] = mesh
 	return mesh
+
+
+# ================================================================ claw art
+static func _heart(c: Vector2, r: float) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for i in 32:
+		var t := float(i) / 32.0 * TAU
+		var x := 16.0 * pow(sin(t), 3)
+		var y := 13.0 * cos(t) - 5.0 * cos(2 * t) - 2.0 * cos(3 * t) - cos(4 * t)
+		pts.append(c + Vector2(x, -y) * r / 16.0)
+	return pts
+
+
+## Claw machine base panels: candy pink with hearts, stars and plush faces.
+static func claw_side_art() -> Texture2D:
+	return _cached("claw_side", func() -> Texture2D:
+		var w := 512
+		var h := 320
+		var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+		vgrad(img, Color(0.95, 0.35, 0.7), Color(0.45, 0.06, 0.32))
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 77
+		for k in range(-h, w, 40):   # diagonal candy stripes
+			poly(img, PackedVector2Array([Vector2(k, h), Vector2(k + h, 0), Vector2(k + h + 16, 0), Vector2(k + 16, h)]), Color(1, 1, 1, 0.08))
+		for i in 14:
+			poly(img, _heart(Vector2(rng.randf() * w, rng.randf() * h), rng.randf_range(8, 18)), Color(1, 0.85, 0.95, 0.75))
+		for i in 12:
+			poly(img, star(Vector2(rng.randf() * w, rng.randf() * h), rng.randf_range(7, 14), 3.5, 5, rng.randf()), Color(1, 0.95, 0.5, 0.9))
+		# Three big plush faces along the middle.
+		var cols: Array[Color] = [Color(0.6, 0.85, 1.0), Color(1.0, 0.85, 0.4), Color(0.75, 1.0, 0.6)]
+		for i in 3:
+			var c := Vector2(w * (0.2 + i * 0.3), h * 0.55)
+			var fc: Color = cols[i]
+			if i == 0:
+				for sx in [-1, 1]:
+					poly(img, PackedVector2Array([c + Vector2(sx * 20, -40), c + Vector2(sx * 34, -100), c + Vector2(sx * 6, -50)]), fc)
+			else:
+				for sx in [-1, 1]:
+					disc(img, c + Vector2(sx * 40, -38), 18, fc.darkened(0.2))
+			disc(img, c, 52, Color(0.25, 0.05, 0.2))
+			disc(img, c, 48, fc)
+			disc(img, c + Vector2(0, 14), 20, fc.lightened(0.5))
+			for sx in [-1, 1]:
+				disc(img, c + Vector2(sx * 18, -8), 7, Color(0.05, 0.05, 0.08))
+				disc(img, c + Vector2(sx * 18 + 2, -10), 2.5, Color(1, 1, 1))
+				disc(img, c + Vector2(sx * 30, 10), 7, Color(1, 0.5, 0.6, 0.6))
+			disc(img, c + Vector2(0, 8), 5, Color(0.3, 0.1, 0.15))
+		rect(img, Rect2(0, 0, w, 6), Color(1, 0.9, 0.97))
+		rect(img, Rect2(0, h - 6, w, 6), Color(1, 0.9, 0.97))
+		return _finish_tex(img))
+
+
+## Claw header light box art (behind the title).
+static func claw_header_art() -> Texture2D:
+	return _cached("claw_head", func() -> Texture2D:
+		var w := 512
+		var h := 96
+		var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+		vgrad(img, Color(1.0, 0.45, 0.8), Color(0.6, 0.08, 0.45))
+		var c := Vector2(w * 0.5, h * 1.1)
+		for k in 20:
+			if k % 2 == 0:
+				var a0 := PI + k * PI / 20.0
+				var a1 := PI + (k + 1) * PI / 20.0
+				poly(img, PackedVector2Array([c, c + Vector2(cos(a0), sin(a0)) * 600, c + Vector2(cos(a1), sin(a1)) * 600]), Color(1, 0.9, 1, 0.22))
+		for x in [40, w - 40]:
+			poly(img, _heart(Vector2(x, h * 0.5), 26), Color(1, 0.95, 1))
+			poly(img, _heart(Vector2(x, h * 0.5), 17), Color(1, 0.3, 0.55))
+		return _finish_tex(img))
+
+
+## Claw control deck overlay (u across 1.2 m deck, v back->front).
+static func claw_panel_art() -> Texture2D:
+	return _cached("claw_panel", func() -> Texture2D:
+		var w := 512
+		var h := 128
+		var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+		vgrad(img, Color(0.22, 0.05, 0.18), Color(0.12, 0.03, 0.1))
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 5
+		for i in 40:
+			disc(img, Vector2(rng.randf() * w, rng.randf() * h), rng.randf_range(0.6, 1.4), Color(1, 0.9, 1, 0.6))
+		# Stick at u 0.458, drop button at u 0.667 (deck spans x -0.5..0.7).
+		var sc := Vector2(w * 0.458, h * 0.5)
+		ring(img, sc, 34, 3, Color(1, 0.9, 0.4, 0.9))
+		for k in 4:
+			var a := k * TAU / 4.0
+			var tip := sc + Vector2(cos(a), sin(a)) * 52
+			var side := Vector2(-sin(a), cos(a)) * 9
+			poly(img, PackedVector2Array([tip, tip - Vector2(cos(a), sin(a)) * 14 + side, tip - Vector2(cos(a), sin(a)) * 14 - side]), Color(1, 0.95, 0.7))
+		var bc := Vector2(w * 0.667, h * 0.5)
+		ring(img, bc, 44, 5, Color(1, 0.3, 0.45))
+		ring(img, bc, 52, 2, Color(1, 0.8, 0.9, 0.7))
+		for i in 6:
+			poly(img, _heart(Vector2(w * (0.06 + i * 0.05), h * 0.25 + (i % 2) * 70), 8), Color(1, 0.6, 0.85, 0.7))
+		rect(img, Rect2(0, h - 5, w, 5), Color(1, 0.4, 0.8))
+		return _finish_tex(img))
+
+
+## Vinyl record seen face-on: grooves, coloured label, alpha-cut disc.
+static func record_tex() -> Texture2D:
+	return _cached("record", func() -> Texture2D:
+		var s := 256
+		var img := Image.create(s, s, false, Image.FORMAT_RGBA8)
+		img.fill(Color(0, 0, 0, 0))
+		var c := Vector2(s * 0.5, s * 0.5)
+		disc(img, c, 126, Color(0.03, 0.03, 0.035))
+		for r in range(40, 124, 3):
+			ring(img, c, r, 1.0, Color(0.12, 0.12, 0.14, 0.6 if r % 2 == 0 else 0.3))
+		# A light sheen wedge across the grooves.
+		poly(img, PackedVector2Array([c, c + Vector2(cos(-0.9), sin(-0.9)) * 124, c + Vector2(cos(-0.6), sin(-0.6)) * 124]), Color(0.5, 0.5, 0.55, 0.25))
+		poly(img, PackedVector2Array([c, c + Vector2(cos(2.2), sin(2.2)) * 124, c + Vector2(cos(2.5), sin(2.5)) * 124]), Color(0.5, 0.5, 0.55, 0.2))
+		disc(img, c, 38, Color(0.95, 0.3, 0.3))
+		ring(img, c, 30, 2, Color(1, 0.9, 0.7))
+		rect(img, Rect2(c.x - 22, c.y - 14, 44, 5), Color(1, 0.95, 0.85))
+		rect(img, Rect2(c.x - 16, c.y + 10, 32, 3), Color(1, 0.95, 0.85))
+		disc(img, c, 4, Color(0.0, 0.0, 0.0))
+		return _finish_tex(img))
+
+
+static func metal(c: Color, rough: float = 0.22) -> StandardMaterial3D:
+	return _m("metal%s%.2f" % [c.to_html(), rough], func() -> Material:
+		# Half-metal plus a faint self-glow so gold still reads in the dim
+		# arcade (there is no reflection probe for a full metal to mirror).
+		var m := StandardMaterial3D.new()
+		m.albedo_color = c
+		m.metallic = 0.6
+		m.roughness = rough + 0.08
+		m.emission_enabled = true
+		m.emission = c
+		m.emission_energy_multiplier = 0.12
+		m.rim_enabled = true
+		m.rim = 0.4
+		m.rim_tint = 0.8
+		return m)
+
+
+## Pegboard back panel for the prize wall.
+static func pegboard_tex() -> Texture2D:
+	return _cached("peg", func() -> Texture2D:
+		var s := 128
+		var img := Image.create(s, s, false, Image.FORMAT_RGBA8)
+		vgrad(img, Color(0.16, 0.1, 0.24), Color(0.1, 0.06, 0.16))
+		for y in range(8, s, 16):
+			for x in range(8, s, 16):
+				disc(img, Vector2(x, y), 2.4, Color(0.03, 0.02, 0.05))
+		return _finish_tex(img))

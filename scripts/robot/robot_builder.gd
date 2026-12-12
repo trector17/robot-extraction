@@ -20,8 +20,8 @@ const TIER_COLORS: Array[Color] = [
 	Color(0.52, 0.50, 0.46),  # Scrap
 	Color(0.66, 0.68, 0.72),  # Standard
 	Color(0.35, 0.52, 0.80),  # Refined
-	Color(0.62, 0.42, 0.85),  # Prototype
-	Color(0.92, 0.76, 0.30),  # Relic
+	Color(0.92, 0.52, 0.16),  # Legendary: orange
+	Color(0.82, 0.16, 0.18),  # Mystic: red
 ]
 const EYE_PLAYER := Color(0.2, 0.9, 1.0)
 const EYE_ENEMY := Color(1.0, 0.2, 0.1)

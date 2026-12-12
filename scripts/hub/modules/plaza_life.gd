@@ -46,7 +46,7 @@ const TALKERS: Array[Dictionary] = [
 		"lines": [
 			"Extra, extra! Scrap prices up, harvester swarms out by the rail yard!",
 			"Arena's got a fight tonight. Win or lose, every part walks out of the Ring in one piece.",
-			"Word is the deeper Yard spits out Relic-tier cores. Word is also that nobody comes back from there.",
+			"Word is the deeper Yard spits out Mystic-tier cores. Word is also that nobody comes back from there.",
 		],
 	},
 	{

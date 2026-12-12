@@ -1,8 +1,9 @@
 extends Node3D
-## Vendor Row: five open-fronted stalls on the east side of the plaza, all
+## Vendor Row: six open-fronted stalls on the east side of the plaza, all
 ## facing west toward it. North to south:
 ##   Gearhead's Salvage (parts broker), Scrap Exchange, Contract Board,
-##   Threadbare Tailor (pilot cosmetics), Rust Ramen (food stall).
+##   Threadbare Tailor (pilot cosmetics), Rust Ramen (food stall),
+##   Quartermaster (Red Yard supplies: Recall Tags, tools, sealed crates).
 ## Rules live in scripts/hub/vendors/vendor_logic.gd and cosmetics.gd;
 ## this file builds the storefronts, shopkeepers, ambience and panels.
 
@@ -11,7 +12,7 @@ const BACK_X := 40.0       # back wall
 const COUNTER_X := 32.3
 const KEEPER_X := 33.4
 const USE_X := 30.4        # where the pilot stands to interact
-const STALL_W := 4.8
+const STALL_W := 4.0
 const STALL_H := 4.4
 const Z0 := -30.0
 const SHOPS := [
@@ -20,6 +21,7 @@ const SHOPS := [
 	{"key": "board", "name": "CONTRACT BOARD", "color": Color(0.4, 0.95, 1.0), "awning": Color(0.15, 0.35, 0.5)},
 	{"key": "tailor", "name": "THREADBARE TAILOR", "color": Color(1.0, 0.45, 0.85), "awning": Color(0.55, 0.2, 0.5)},
 	{"key": "ramen", "name": "RUST RAMEN", "color": Color(1.0, 0.3, 0.25), "awning": Color(0.6, 0.12, 0.1)},
+	{"key": "quartermaster", "name": "QUARTERMASTER", "color": Color(0.75, 0.9, 0.35), "awning": Color(0.3, 0.38, 0.18)},
 ]
 
 var hub: Hub
@@ -133,7 +135,7 @@ func _build_stall(i: int) -> void:
 	_box(blade, Vector3(0.02, 0.35, 0.02), Vector3(0, -0.17, -0.3), Color(0.3, 0.3, 0.3))
 	_box(blade, Vector3(0.02, 0.35, 0.02), Vector3(0, -0.17, 0.3), Color(0.3, 0.3, 0.3))
 	_box(blade, Vector3(0.06, 0.45, 0.8), Vector3(0, -0.55, 0), Color(0.08, 0.08, 0.1))
-	var icon: String = {"broker": "PARTS", "exchange": "$ <> Sc", "board": "JOBS", "tailor": "STYLE", "ramen": "EAT"}[key]
+	var icon: String = {"broker": "PARTS", "exchange": "$ <> Sc", "board": "JOBS", "tailor": "STYLE", "ramen": "EAT", "quartermaster": "SUPPLY"}[key]
 	var bl := hub.add_sign(icon, Vector3(-0.04, -0.55, 0), col, 36, blade)
 	bl.rotation.y = -PI / 2
 	blades.append(blade)
@@ -165,6 +167,11 @@ func _build_stall(i: int) -> void:
 			_build_keeper(zc, 404, col)
 			_build_ramen_goods(zc)
 			prompt = "Order at Rust Ramen (%d Cr)" % VendorLogic.ramen_price()
+		"quartermaster":
+			_build_counter(zc, col)
+			_build_keeper(zc, 505, col)
+			_build_quartermaster_goods(zc)
+			prompt = "Requisition at the Quartermaster"
 	var it := HubInteractable.make(prompt, Callable(self, "open_" + key), 2.2)
 	it.position = Vector3(USE_X, 0, zc)
 	add_child(it)
@@ -209,7 +216,7 @@ func _build_broker_goods(zc: float) -> void:
 	for lvl in 3:
 		_box(self, Vector3(0.7, 0.06, STALL_W - 0.6), Vector3(BACK_X - 0.5, 0.7 + lvl * 0.9, zc), Color(0.3, 0.28, 0.25))
 		for k in 5:
-			var gz := zc - 1.7 + k * 0.85
+			var gz := zc - (STALL_W / 2 - 0.45) + k * (STALL_W - 0.9) / 4.0
 			var gy := 0.73 + lvl * 0.9
 			if (k + lvl) % 2 == 0:
 				_box(self, Vector3(0.35, 0.3, 0.4), Vector3(BACK_X - 0.5, gy + 0.15, gz), Color.from_hsv(_rng.randf(), 0.3, 0.5))
@@ -217,7 +224,7 @@ func _build_broker_goods(zc: float) -> void:
 				RobotBuilder.add_cylinder(self, 0.16, 0.3, Vector3(BACK_X - 0.5, gy + 0.15, gz), Vector3.ZERO, Color(0.45, 0.45, 0.5))
 	_crate(Vector3(FRONT_X + 0.4, 0, zc - STALL_W / 2 + 0.6), 0.7, Color(0.45, 0.33, 0.2))
 	_crate(Vector3(FRONT_X + 0.4, 0.7, zc - STALL_W / 2 + 0.6), 0.45, Color(0.5, 0.38, 0.22))
-	_crate(Vector3(36.5, 0, zc + 1.6), 0.8, Color(0.4, 0.3, 0.2))
+	_crate(Vector3(36.5, 0, zc + STALL_W / 2 - 0.6), 0.8, Color(0.4, 0.3, 0.2))
 	# Price tags for today's stock (refreshed by _refresh_broker_tags).
 	for k in 3:
 		broker_tags.append(_price_tag(Vector3(COUNTER_X - 0.42, 1.25, zc - 1.2 + k * 1.2), "", HubUI.ACCENT))
@@ -238,6 +245,18 @@ func _build_exchange_goods(zc: float) -> void:
 	# Rate ticker screen on the back wall.
 	_box(self, Vector3(0.05, 0.8, 2.6), Vector3(BACK_X - 0.2, 2.6, zc), Color(0.03, 0.06, 0.04))
 	_sign("SCRAP %d -> %d CR\nCR %d -> 1 SCRAP" % [1, VendorLogic.scrap_rate(), VendorLogic.scrap_buy_rate()], Vector3(BACK_X - 0.25, 2.6, zc), HubUI.GOOD, 34)
+
+
+func _build_quartermaster_goods(zc: float) -> void:
+	# Olive-drab ammo cans, a stack of sealed crates and a tag rack.
+	for k in 4:
+		_box(self, Vector3(0.5, 0.35, 0.3), Vector3(36.0 + (k % 2) * 0.6, 0.18 + (k / 2) * 0.36, zc - 1.2 + k * 0.15), Color(0.3, 0.36, 0.2))
+	_crate(Vector3(38.6, 0, zc + 1.0), 0.8, Color(0.55, 0.4, 0.25))
+	_crate(Vector3(38.6, 0.8, zc + 1.0), 0.6, Color(0.45, 0.5, 0.55))
+	for k in 6:
+		_box(self, Vector3(0.03, 0.18, 0.1), Vector3(BACK_X - 0.2, 2.2, zc - 1.0 + k * 0.32), Color(0.85, 0.75, 0.3), true)
+	_sign("RECALL TAGS\nSEALED CRATES\nCUTTERS", Vector3(BACK_X - 0.25, 2.9, zc), Color(0.75, 0.9, 0.35), 26)
+	_price_tag(Vector3(COUNTER_X - 0.42, 1.25, zc - 0.8), "TAGS\n%d CR" % int(Quartermaster.entry("recall_tag").get("price", 0)), Color(0.75, 0.9, 0.35))
 
 
 func _build_tailor_goods(zc: float) -> void:
@@ -303,17 +322,17 @@ func _build_ramen_goods(zc: float) -> void:
 
 func _build_board(zc: float) -> void:
 	var bx := 34.0
-	Hub.solid_box(self, Vector3(0.2, 2.6, 4.0), Vector3(bx, 2.1, zc), Color(0.25, 0.18, 0.12))
-	for s in [-2.05, 2.05]:
+	Hub.solid_box(self, Vector3(0.2, 2.6, 3.6), Vector3(bx, 2.1, zc), Color(0.25, 0.18, 0.12))
+	for s in [-1.85, 1.85]:
 		Hub.solid_box(self, Vector3(0.18, 3.4, 0.18), Vector3(bx, 1.7, zc + s), Color(0.2, 0.2, 0.22))
-	_box(self, Vector3(0.05, 0.06, 4.0), Vector3(bx - 0.13, 3.43, zc), HubUI.CYAN, true)
+	_box(self, Vector3(0.05, 0.06, 3.6), Vector3(bx - 0.13, 3.43, zc), HubUI.CYAN, true)
 	_sign("DAILY CONTRACTS", Vector3(bx - 0.14, 3.15, zc), HubUI.CYAN, 40)
-	for k in 3:
-		var nz := zc - 1.3 + k * 1.3
-		_box(self, Vector3(0.03, 1.5, 1.15), Vector3(bx - 0.12, 2.0, nz), Color(0.9, 0.86, 0.72))
+	for k in 4:
+		var nz := zc - 1.35 + k * 0.9
+		_box(self, Vector3(0.03, 1.5, 0.82), Vector3(bx - 0.12, 2.0, nz), Color(0.9, 0.86, 0.72))
 		var note := _sign("", Vector3(bx - 0.15, 2.0, nz), Color(0.1, 0.1, 0.12), 13)
 		note.outline_size = 0
-		note.width = 100
+		note.width = 74
 		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		board_notes.append(note)
 	_sign("Refreshes daily", Vector3(bx - 0.14, 1.0, zc), HubUI.DIM, 22)
@@ -615,7 +634,7 @@ func open_board() -> void:
 
 func _fill_board(body: VBoxContainer) -> void:
 	var st := VendorLogic.contracts_state()
-	body.add_child(HubUI.wrap_label("Three fresh jobs every day (%s). Accept a contract, then do the work: progress counts from the moment you accept." % String(st["date"]), 15, HubUI.DIM))
+	body.add_child(HubUI.wrap_label("%d fresh jobs every day (%s). Accept a contract, then do the work: progress counts from the moment you accept." % [(st["offers"] as Array).size(), String(st["date"])], 15, HubUI.DIM))
 	for cid in st["offers"]:
 		var c := String(cid)
 		var def := VendorLogic.contract_def(c)
@@ -700,6 +719,40 @@ func _fill_tailor(body: VBoxContainer) -> void:
 				_rerender(), 120)
 		row.add_child(b)
 		list.add_child(row)
+
+
+# --------------------------------------------------------- quartermaster
+func open_quartermaster() -> void:
+	_open("Quartermaster", Vector2(820, 520), SHOPS[5]["color"], _fill_quartermaster)
+
+
+func _fill_quartermaster(body: VBoxContainer) -> void:
+	body.add_child(HubUI.wrap_label("\"Red Yard runs? Smart pilots pack spares. Daily limits, no haggling.\"", 14, HubUI.DIM))
+	var top := HubUI.hbox()
+	var bal := HubUI.label("You have " + HubUI.money(HubState.credits), 18, HubUI.ACCENT)
+	bal.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bal.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	top.add_child(bal)
+	body.add_child(top)
+	var list := _scroll(body)
+	for e in Quartermaster.stock():
+		var id := String(e["id"])
+		var row := HubUI.hbox()
+		row.add_child(_row_label(Quartermaster.display_name(e), 170))
+		var d := _row_label(String(e.get("desc", "")), 330, HubUI.DIM, 13)
+		row.add_child(d)
+		var left := Quartermaster.left_today(id)
+		row.add_child(_row_label("%d left" % left, 70, HubUI.GOOD if left > 0 else HubUI.BAD, 14))
+		var b := HubUI.button("Buy  " + HubUI.money(int(e.get("price", 0))), func() -> void:
+			var r := Quartermaster.buy(id)
+			hub.toast(String(r["msg"]))
+			_rerender(), 150)
+		b.disabled = left <= 0 or not HubState.can_afford("credits", int(e.get("price", 0)))
+		row.add_child(b)
+		list.add_child(row)
+	var lv := get_node_or_null("/root/LootVault")
+	if lv:
+		body.add_child(HubUI.label("Spare Recall Tags: %d  ·  Vault: %d / %d crates" % [int(lv.call("item_count", "recall_tag")), (lv.get("vault") as Array).size(), int(lv.get("vault_slots"))], 14, HubUI.DIM))
 
 
 # ---------------------------------------------------------------- ramen

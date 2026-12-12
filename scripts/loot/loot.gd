@@ -76,6 +76,11 @@ static func tier_color(tier: int) -> Color:
 	return Color(float(c[0]), float(c[1]), float(c[2]))
 
 
+## Glow strength for rarity effects (0 = none; Legendary 1.0, Mystic 1.4).
+static func tier_glow(tier: int) -> float:
+	return float(tier_info(tier).get("glow", 0.0))
+
+
 static func part_tier(part_id: String) -> int:
 	return int(PartDB.get_part(part_id).get("tier", 0))
 

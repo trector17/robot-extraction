@@ -216,6 +216,28 @@ func _wainscot(c: Vector3, length: float, yaw: float) -> void:
 		CasinoArt.bbox(root, Vector3(pw - 0.3, 0.008, 0.008), Vector3(x, 0.25, 0.05), CasinoArt.brass(0.6), 0.002)
 
 
+## Back-bar light panel: a warm glow brightest just under each shelf,
+## fading down, with darker ends.
+static func _backlight_mat() -> StandardMaterial3D:
+	var w := 128
+	var h := 128
+	var img := Image.create(w, h, false, Image.FORMAT_RGB8)
+	for y in h:
+		var band := fposmod(y, 32.0) / 32.0
+		var v := 0.25 + 0.75 * pow(1.0 - band, 2.2)
+		for x in w:
+			var edge := clampf(minf(x, w - 1 - x) / 18.0, 0.0, 1.0)
+			var k := v * (0.45 + 0.55 * edge)
+			img.set_pixel(x, y, Color(1.0 * k, 0.7 * k, 0.4 * k))
+	var t := ImageTexture.create_from_image(img)
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color.BLACK
+	m.emission_enabled = true
+	m.emission_texture = t
+	m.emission_energy_multiplier = 1.4
+	return m
+
+
 func _palm(p: Vector3) -> void:
 	RobotBuilder.add_cylinder(self, 0.35, 0.6, p + Vector3(0, 0.3, 0), Vector3.ZERO, GOLD.darkened(0.3))
 	RobotBuilder.add_cylinder(self, 0.07, 2.2, p + Vector3(0, 1.6, 0), Vector3.ZERO, Color(0.35, 0.22, 0.1))
@@ -332,8 +354,9 @@ func _build_bar() -> void:
 	CasinoArt.bbox(self, Vector3(7.0, 0.03, 0.03), Vector3(-25.5, 0.04, bz - 0.38), CasinoArt.glow(Color(0.3, 0.8, 1.0), 2.5), 0.008)
 	# Back bar: lit shelves (a glowing backlight panel behind glass bottles),
 	# in a lacquered frame with mirror strips.
-	CasinoArt.bbox(self, Vector3(6.8, 2.1, 0.08), Vector3(-25.5, 2.05, 3.4), CasinoArt.wood(Color(0.2, 0.09, 0.05)), 0.02)
-	CasinoArt.bbox(self, Vector3(6.4, 1.6, 0.02), Vector3(-25.5, 2.05, 3.35), CasinoArt.glow(Color(1.0, 0.72, 0.42), 0.9), 0.004)
+	CasinoArt.bbox(self, Vector3(6.8, 2.6, 0.08), Vector3(-25.5, 2.0, 3.4), CasinoArt.wood(Color(0.2, 0.09, 0.05)), 0.02)
+	var back := CasinoArt.add(self, QuadMesh.new(), _backlight_mat(), Vector3(-25.5, 2.0, 3.35), Vector3(0, PI, 0))
+	(back.mesh as QuadMesh).size = Vector2(6.4, 2.4)
 	var bottles := [
 		CasinoArt.lathe(PackedVector2Array([Vector2(0, 0), Vector2(0.045, 0), Vector2(0.05, 0.02), Vector2(0.05, 0.2), Vector2(0.03, 0.25), Vector2(0.014, 0.28), Vector2(0.014, 0.34), Vector2(0.017, 0.35), Vector2(0, 0.35)]), 12, "bottle_a"),
 		CasinoArt.lathe(PackedVector2Array([Vector2(0, 0), Vector2(0.06, 0), Vector2(0.062, 0.02), Vector2(0.062, 0.14), Vector2(0.04, 0.17), Vector2(0.016, 0.2), Vector2(0.016, 0.26), Vector2(0, 0.26)]), 12, "bottle_b"),

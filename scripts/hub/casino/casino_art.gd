@@ -241,8 +241,8 @@ static func felt(col: Color) -> StandardMaterial3D:
 
 
 ## Glossy lacquered wood: generated grain under a clear coat.
-static func wood(col: Color, gloss: bool = true) -> StandardMaterial3D:
-	return _cached_mat("wood%s%s" % [col.to_html(), gloss], func() -> StandardMaterial3D:
+static func wood(col: Color, gloss: bool = true, scale: float = 1.6) -> StandardMaterial3D:
+	return _cached_mat("wood%s%s%.2f" % [col.to_html(), gloss, scale], func() -> StandardMaterial3D:
 		var m := StandardMaterial3D.new()
 		m.albedo_color = col
 		m.albedo_texture = wood_tex()
@@ -252,7 +252,7 @@ static func wood(col: Color, gloss: bool = true) -> StandardMaterial3D:
 			m.clearcoat = 0.8
 			m.clearcoat_roughness = 0.12
 		m.uv1_triplanar = true
-		m.uv1_scale = Vector3.ONE * 1.6
+		m.uv1_scale = Vector3.ONE * scale
 		return m)
 
 
@@ -273,7 +273,7 @@ static func wood_tex() -> Texture2D:
 		for y in h:
 			for x in w:
 				var p := torus_noise(n, x, y, w, h, 0.9)
-				var g := y / float(h) * 9.0 * TAU + p * 9.0
+				var g := y / float(h) * 9.0 * TAU + p * 4.5
 				var ring := 0.5 + 0.5 * sin(g)
 				var v := 0.72 + 0.24 * pow(ring, 2.5) + torus_noise(f, x, y * 0.15, w, h * 0.15, 1.0) * 0.05
 				img.set_pixel(x, y, Color(v * 1.04, v, v * 0.94))
@@ -473,7 +473,7 @@ static func carpet(base: Color) -> StandardMaterial3D:
 		m.metallic_specular = 0.2
 		m.uv1_triplanar = true
 		m.uv1_world_triplanar = true
-		m.uv1_scale = Vector3.ONE * 0.45
+		m.uv1_scale = Vector3.ONE * 0.8
 		return m)
 
 
@@ -485,8 +485,8 @@ static func _carpet_tex(base: Color) -> Texture2D:
 		f.noise_type = FastNoiseLite.TYPE_VALUE
 		f.frequency = 0.6
 		f.seed = 9
-		var gold := Color(0.78, 0.56, 0.2)
-		var teal := Color(0.06, 0.35, 0.38)
+		var gold := Color(0.6, 0.42, 0.16)
+		var teal := Color(0.05, 0.25, 0.28)
 		var dark := base.darkened(0.45)
 		for y in s:
 			for x in s:

@@ -362,18 +362,6 @@ func _mesh_m(m: Mesh, mat: Material) -> MeshInstance3D:
 	return mi
 
 
-func _mesh(m: Mesh, col: Color) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	mi.mesh = m
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = col
-	mat.roughness = 0.85 if col == FELT else 0.55
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mi.material_override = mat
-	add_child(mi)
-	return mi
-
-
 ## Annulus sector (r_in = 0: a pie slice) around O from angle a0 to a1,
 ## extruded from y0 to y1. Includes the straight caps.
 static func _arc_prism(r_in: float, r_out: float, y0: float, y1: float, a0: float, a1: float, segs: int) -> ArrayMesh:

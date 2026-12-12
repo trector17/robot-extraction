@@ -155,8 +155,15 @@ func _build_table() -> void:
 	# Padded leather rail with stitching, on a lacquered wood cap.
 	CasinoArt.add(self, CasinoArt.sweep(CasinoArt.rrect_path(Vector3(0.05, FELT_Y - 0.005, 0), Vector2(4.88, 2.38), 0.1, 5), 0.2, 0.05, true, 8, 4.0, 0.8), trim)
 	CasinoArt.add(self, CasinoArt.sweep(CasinoArt.rrect_path(Vector3(0.05, FELT_Y + 0.035, 0), Vector2(4.86, 2.36), 0.12, 6), 0.16, 0.07, true, 14, 8.0, 0.25), CasinoArt.leather_stitched(Color(0.24, 0.07, 0.05)))
-	# Plinth.
+	# Plinth, and raised panels with brass beading along the long sides.
 	CasinoArt.bbox(self, Vector3(4.6, 0.06, 2.2), Vector3(0.05, 0.03, 0), CasinoArt.plastic(Color(0.05, 0.04, 0.04), 0.4), 0.01)
+	var panel := CasinoArt.wood(WOOD.lightened(0.12))
+	for sz in [-1.0, 1.0]:
+		for k in 4:
+			var px := 0.05 - 1.8 + k * 1.2
+			CasinoArt.bbox(self, Vector3(1.0, 0.5, 0.03), Vector3(px, 0.46, sz * 1.255), panel, 0.015)
+			CasinoArt.bbox(self, Vector3(0.9, 0.008, 0.008), Vector3(px, 0.25, sz * 1.272), CasinoArt.brass(), 0.002)
+			CasinoArt.bbox(self, Vector3(0.9, 0.008, 0.008), Vector3(px, 0.67, sz * 1.272), CasinoArt.brass(), 0.002)
 	# Stools on the player side.
 	for sx in [-0.95, 0.5, 1.85]:
 		CasinoArt.stool(self, Vector3(sx, 0, 1.75), 0.72, Color(0.55, 0.05, 0.09), 0.24)
@@ -250,7 +257,7 @@ func _build_wheel() -> void:
 	CasinoArt.add(_wheel_root, CasinoArt.torus_mesh(0.745, 0.768, 64, 8), CasinoArt.brass(), Vector3(0, 0.2, 0))
 	CasinoArt.add(_wheel_root, CasinoArt.torus_mesh(0.755, 0.772, 64, 6), CasinoArt.brass(0.6), Vector3(0, 0.03, 0))
 	var track := CasinoArt.lathe(PackedVector2Array([Vector2(0.627, 0.16), Vector2(0.56, 0.151), Vector2(0.49, 0.147), Vector2(0.49, 0.118)]), 64, "rw_track")
-	CasinoArt.add(_wheel_root, track, CasinoArt.wood(Color(0.86, 0.72, 0.52)))
+	CasinoArt.add(_wheel_root, track, CasinoArt.plastic(Color(0.74, 0.58, 0.38), 0.22))
 	var diamond := CasinoArt.lathe(PackedVector2Array([Vector2(0, 0), Vector2(0.018, 0.006), Vector2(0, 0.013)]), 4, "rw_diamond")
 	for k in 8:
 		var a := k * TAU / 8.0 + 0.2
@@ -293,7 +300,7 @@ func _build_wheel() -> void:
 	CasinoArt.add(_rotor, CasinoArt.torus_mesh(0.484, 0.494, 64, 6), CasinoArt.brass(), Vector3(0, 0.141, 0), Vector3.ZERO, Vector3(1, 0.6, 1))
 	# Cone in lacquered wood with brass rings; chrome turret and cross arms.
 	var cone := CasinoArt.lathe(PackedVector2Array([Vector2(0.342, 0.12), Vector2(0.338, 0.135), Vector2(0.3, 0.143), Vector2(0.13, 0.198), Vector2(0.07, 0.21), Vector2(0.0, 0.212)]), 48, "rw_cone")
-	CasinoArt.add(_rotor, cone, CasinoArt.wood(Color(0.42, 0.24, 0.09)))
+	CasinoArt.add(_rotor, cone, CasinoArt.wood(Color(0.42, 0.24, 0.09), true, 4.0))
 	CasinoArt.add(_rotor, CasinoArt.torus_mesh(0.33, 0.345, 48, 6), CasinoArt.brass(), Vector3(0, 0.138, 0), Vector3.ZERO, Vector3(1, 0.6, 1))
 	CasinoArt.add(_rotor, CasinoArt.torus_mesh(0.125, 0.14, 40, 6), CasinoArt.brass(), Vector3(0, 0.199, 0), Vector3.ZERO, Vector3(1, 0.6, 1))
 	var turret := CasinoArt.lathe(PackedVector2Array([
@@ -346,22 +353,6 @@ static func _sector_mesh(indices: Array[int], r_in: float, r_out: float, y0: flo
 			CasinoArt._tri_n(st, p.call(a0, r_out, y0), p.call(a1, r_out, y0), p.call(a1, r_out, y1), out, out, out, z, z, z)
 			CasinoArt._tri_n(st, p.call(a0, r_out, y0), p.call(a1, r_out, y1), p.call(a0, r_out, y1), out, out, out, z, z, z)
 	return st.commit()
-
-
-## A flat ring (flattened torus) around the wheel axis.
-func _ring(parent: Node3D, r_in: float, r_out: float, y: float, flat: float, color: Color) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = r_in
-	tm.outer_radius = r_out
-	tm.rings = 48
-	tm.ring_segments = 10
-	mi.mesh = tm
-	mi.material_override = RobotBuilder.make_mat(color)
-	mi.position = Vector3(0, y, 0)
-	mi.scale = Vector3(1, flat, 1)
-	parent.add_child(mi)
-	return mi
 
 
 func _build_rack_and_plaques() -> void:

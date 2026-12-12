@@ -182,13 +182,15 @@ func _run() -> void:
 	out_dir.y = 0.0
 	player.global_position = Vector3(arm_pos.x, foe.global_position.y, arm_pos.z) + out_dir.normalized() * 2.4
 	await _frames(2)
-	var arm_before := float(foe.parts["weapon_l"]["hp"])
+	# The rifle volley can already have shot this arm off (hits on a lost part
+	# land on the chassis), so measure total part HP, not just the arm.
+	var arm_before := _total_hp(foe)
 	for i in 4:
 		player.cooldowns["weapon_r"] = 0.0
 		player.heat = 0.0
 		player.fire_weapon("weapon_r", (foe.pivots["weapon_l"] as Node3D).global_position)
 		await _frames(1)
-	check(float(foe.parts["weapon_l"]["hp"]) < arm_before, "player buzz saw (melee) hits the targeted arm")
+	check(_total_hp(foe) < arm_before, "player buzz saw (melee) hits the bot at close range")
 	yard.queue_free()
 	await _frames(3)
 

@@ -306,6 +306,18 @@ func _deploy_scene() -> void:
 			w.hour = float(_arg("hour", "15"))
 		if args.has("weather"):
 			w.force(_arg("weather", "clear"))
+	if args.has("bldg"):
+		# Frame building N from outside its front wall, HUD hidden.
+		var bs := get_tree().get_nodes_in_group("buildings")
+		if not bs.is_empty():
+			var b: Node3D = bs[int(_arg("bldg", "0")) % bs.size()]
+			var dist := float(_arg("dist", "16"))
+			var side := float(_arg("side", "0.45"))
+			var tr := b.global_transform
+			_camera(tr * Vector3(dist * side, 4.5, dist), tr * Vector3(0, 3.0, 0))
+			for n in get_tree().root.find_children("*", "CanvasLayer", true, false):
+				(n as CanvasLayer).visible = false
+			return
 	var p: Node3D = d.get("player")
 	if p:
 		# Chase view from behind the player (the drone camera position).

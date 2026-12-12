@@ -12,7 +12,7 @@ extends Node
 signal paint_changed
 signal loadouts_changed
 
-const LOADOUT_SLOTS := 5
+const LOADOUT_SLOTS := 6   # 6 = max Robot Storage bays in the home hangar
 
 const SAVE_PATH := "user://scrapline_custom.json"
 const PaintScript := preload("res://scripts/custom/robot_paint.gd")

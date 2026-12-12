@@ -67,18 +67,19 @@ func _run() -> void:
 	add_child(main)
 	check(await _wait_scene("Hub"), "game boots into the hub")
 
-	# 2. Link rig -> garage
+	# 2. Link pod -> garage (a new pilot has no home base yet, so they link in
+	# from a public pod in the Pilot Bay; home owners use their own link rig).
 	var rig: Node = null
 	for n in main.current.find_children("*", "", true, false):
-		if n.get("prompt") != null and String(n.get("prompt")).begins_with("Sit in the link rig"):
+		if n.get("prompt") != null and String(n.get("prompt")).begins_with("Link in at pod") and String(n.call("lock_text")) == "":
 			rig = n
 			break
-	check(rig != null, "hub has a link rig interactable")
+	check(rig != null, "hub has a free Pilot Bay link pod interactable")
 	if rig and rig.has_method("trigger"):
 		rig.call("trigger")
 	else:
 		GameState.request_scene("garage")
-	check(await _wait_scene("Garage"), "link rig opens the garage console")
+	check(await _wait_scene("Garage"), "link pod opens the garage console")
 	check(main.current.find_children("*", "Button", true, false).any(func(b: Button) -> bool: return b.text.begins_with("Unplug")), "garage has the Unplug button")
 	check(main.current.find_children("*", "Button", true, false).any(func(b: Button) -> bool: return b.text == "SALVAGE BAY"), "garage has the Salvage Bay button")
 

@@ -73,6 +73,12 @@ func _run() -> void:
 			HubState.profile["created"] = true   # skip the pilot registry popup
 			var h: Node = HubScript.new()
 			add_child(h)
+			await get_tree().process_frame
+			var pil: Node3D = h.get("pilot")
+			if pil and args.has("pilot"):
+				pil.global_position = _v3arg("pilot", Vector3.ZERO)
+				if args.has("yaw"):
+					pil.set("yaw", float(_arg("yaw", "3.14")))
 		"garage":
 			var g: Node = GarageScript.new()
 			add_child(g)

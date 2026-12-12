@@ -638,6 +638,8 @@ func _test_playthrough() -> void:
 			anchors.append(ep.global_position)
 		var tried := 0
 		for anchor in anchors:
+			if ra != null and ra.uses >= 1:
+				break  # blinked at the last anchor: don't reposition and re-measure
 			for off in [Vector3(10, 0, 10), Vector3(-10, 0, 10), Vector3(10, 0, -10), Vector3(-10, 0, -10), Vector3(14, 0, 0), Vector3(-14, 0, 0), Vector3(0, 0, 14), Vector3(0, 0, -14)]:
 				tried += 1
 				p.global_position = anchor + Vector3(0, 0.5, 0)

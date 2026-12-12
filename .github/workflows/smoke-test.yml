@@ -26,3 +26,6 @@ jobs:
 
       - name: Run core loop smoke test
         run: ./godot --headless --path . res://tests/smoke_test.tscn
+
+      - name: Run overworld hub test
+        run: timeout 600 ./godot --headless --path . res://tests/hub_test.tscn

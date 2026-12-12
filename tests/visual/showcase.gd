@@ -74,16 +74,31 @@ func _run() -> void:
 		"crates":
 			_stage()
 			_crates()
-			_camera(Vector3(0, 2.6, 6.2), Vector3(0, 0.9, 0))
+			_camera(Vector3(0, 3.0, 8.6), Vector3(0, 1.0, 0))
 		"pickups":
 			_stage()
-			var ids := ["junk_frame", "scout_wheels", "walker_legs", "ion_laser", "slug_cannon", "power_fist", "reactor_core", "last_argument"]
+			# One part per rarity tier (0 Junk .. 5 Mystic), weapons first, then
+			# the default sample for any tier with nothing defined.
+			var ids: Array = []
+			for t in 6:
+				var best := ""
+				for pid in PartDB.parts:
+					var pd: Dictionary = PartDB.parts[pid]
+					if int(pd.get("tier", 0)) != t or ids.has(pid):
+						continue
+					if best == "" or (String(pd.get("slot", "")) == "weapon" and String(PartDB.parts[best].get("slot", "")) != "weapon"):
+						best = pid
+				if best != "":
+					ids.append(best)
+			for extra in ["walker_legs", "reactor_core"]:
+				if ids.size() < 8 and not ids.has(extra):
+					ids.append(extra)
 			for i in ids.size():
 				var pk: Node3D = load("res://scripts/yard/pickup.gd").new()
 				pk.setup(ids[i])
 				add_child(pk)
-				pk.position = Vector3((i % 4 - 1.5) * 1.6, 0, -(i / 4) * 2.0)
-			_camera(Vector3(0, 2.4, 4.6), Vector3(0, 0.6, -1.0))
+				pk.position = Vector3((i % 4 - 1.5) * 2.8, 0, -(i / 4) * 3.2)
+			_camera(Vector3(0, 3.4, 7.6), Vector3(0, 0.6, -1.6))
 		"fx":
 			_stage()
 			await _fx_scene()
@@ -268,7 +283,7 @@ func _crates() -> void:
 	for t in range(1, 5):
 		var c := LockedCrate.create(t)
 		add_child(c)
-		c.position = Vector3((t - 2.5) * 1.6, 0, 0)
+		c.position = Vector3((t - 2.5) * 2.7, 0, 0)
 		c.rotation.y = 0.3
 
 

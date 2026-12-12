@@ -567,8 +567,9 @@ func _settle() -> void:
 		_payline.material_override = mat(Color(1.0, 0.85, 0.2), 4.0)
 		_status(CasinoSlots.describe(result).to_upper(), Color(1.0, 0.95, 0.4))
 		_win_label.text = "WIN %d" % last_payout
-		var ft := HubFX.float_text(self, TRAY_POS + Vector3(0, 0.12, 0.12), "+%d" % last_payout, Color(1.0, 0.9, 0.3), 64 if _win_big else 44, 0.3, 1.8)
-		ft.pixel_size = 0.0016
+		if not (by_player and _win_big):   # big player wins get the hub's announce instead
+			var ft := HubFX.float_text(self, TRAY_POS + Vector3(0, 0.12, 0.12), "+%d" % last_payout, Color(1.0, 0.9, 0.3), 44, 0.3, 1.8)
+			ft.pixel_size = 0.0016
 		if by_player:
 			add_to_tray(last_payout)
 	else:
@@ -603,7 +604,7 @@ static func build_tray_pile(parent: Node3D, amount: int, pos: Vector3) -> Node3D
 	if chips.size() > 48:
 		chips = HubChips.breakdown(amount)
 	var sc := 2.2
-	var per := 8
+	var per := 5
 	var cols := int(ceil(chips.size() / float(per)))
 	var pitch := HubChips.RADIUS * 2.15 * sc
 	var max_cols := 4
@@ -747,7 +748,7 @@ func _animate_lights(dt: float) -> void:
 		var fast := int(_t * (18.0 if _win_big else 12.0))
 		for k in _bulbs.size():
 			_bulbs[k].material_override = on if (k + fast) % 2 == 0 else off
-		_topper.material_override = mat(Color(1.0, 0.95, 0.6), 3.0) if fast % 2 == 0 else mat(Color(1.0, 0.35, 0.8), 1.0)
+		_topper.material_override = mat(Color(1.0, 0.72, 0.15), 1.6) if fast % 2 == 0 else mat(Color(1.0, 0.35, 0.8), 1.0)
 		if _win_t <= 0.0:
 			_payline.material_override = mat(Color(0.9, 0.15, 0.1), 0.6)
 	else:

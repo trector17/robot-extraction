@@ -549,19 +549,21 @@ func buy_drink() -> bool:
 
 func _slide_glass() -> void:
 	var bar_y := 1.17
-	var px := clampf(hub.pilot.global_position.x if hub and hub.pilot else -24.6, -28.6, -22.4)
+	# Stops just beside the pilot (not hidden behind their head).
+	var px := clampf((hub.pilot.global_position.x if hub and hub.pilot else -24.6) - 0.45, -28.6, -22.4)
 	var glass := Node3D.new()
 	glass.position = Vector3(-27.6, bar_y, 0.85)
 	add_child(glass)
 	var hue := randf()
 	var drink_c := Color.from_hsv(hue, 0.75, 1.0)
-	var cup := RobotBuilder.add_cylinder(glass, 0.045, 0.14, Vector3(0, 0.07, 0), Vector3.ZERO, Color(0.8, 0.9, 1.0))
+	var cup := RobotBuilder.add_cylinder(glass, 0.06, 0.18, Vector3(0, 0.09, 0), Vector3.ZERO, Color(0.8, 0.9, 1.0))
 	var gm := StandardMaterial3D.new()
 	gm.albedo_color = Color(0.8, 0.9, 1.0, 0.3)
 	gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	cup.material_override = gm
-	RobotBuilder.add_cylinder(glass, 0.038, 0.1, Vector3(0, 0.055, 0), Vector3.ZERO, drink_c).material_override = RobotBuilder.make_mat(drink_c, true, 1.5)
-	RobotBuilder.add_box(glass, Vector3(0.008, 0.16, 0.008), Vector3(0.02, 0.13, 0), Color(1.0, 0.3, 0.6)).rotation.z = -0.3   # straw
+	RobotBuilder.add_cylinder(glass, 0.052, 0.13, Vector3(0, 0.07, 0), Vector3.ZERO, drink_c).material_override = RobotBuilder.make_mat(drink_c, true, 2.2)
+	RobotBuilder.add_box(glass, Vector3(0.01, 0.2, 0.01), Vector3(0.025, 0.17, 0), Color(1.0, 0.3, 0.6)).rotation.z = -0.3   # straw
+	RobotBuilder.add_box(glass, Vector3(0.03, 0.03, 0.006), Vector3(-0.045, 0.18, 0), Color(1.0, 0.85, 0.2), true).rotation.z = 0.785   # citrus wedge
 	drinks.append(glass)
 	var tw := glass.create_tween()
 	tw.tween_interval(0.5)

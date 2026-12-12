@@ -37,6 +37,9 @@ const REBINDABLE: Array = [
 	["inventory", "Inventory"],
 ]
 
+## Fixed keys that can't be bound to an action (pause, map, drop crate).
+const RESERVED_KEYS: Array[int] = [KEY_ESCAPE, KEY_M, KEY_G]
+
 const WINDOW_MODES: Array[String] = ["Windowed", "Borderless fullscreen", "Exclusive fullscreen"]
 const SHADOW_LEVELS: Array[String] = ["Off", "Low", "Medium", "High"]
 const MSAA_LEVELS: Array[String] = ["Off", "2x", "4x", "8x"]
@@ -407,8 +410,18 @@ func apply_binds() -> void:
 		var action := String(row[0])
 		if not InputMap.has_action(action):
 			continue
-		var want: Array = binds.get(action, _default_events.get(action, []))
+		var want: Variant = binds.get(action, _default_events.get(action, []))
+		if not (want is Array) or not _valid_binds(want):
+			want = _default_events.get(action, [])
 		_replace_kbm_events(action, want)
+
+
+## A saved binding list is usable if it has at least one key / mouse event.
+static func _valid_binds(evs: Array) -> bool:
+	for d in evs:
+		if dict_to_event(d) != null:
+			return true
+	return false
 
 
 func _replace_kbm_events(action: String, evs: Array) -> void:
@@ -428,7 +441,7 @@ func _replace_kbm_events(action: String, evs: Array) -> void:
 func rebind(action: String, ev: InputEvent) -> String:
 	_capture_defaults()
 	var d := event_to_dict(ev)
-	if d.is_empty():
+	if d.is_empty() or int(d.get("key", -1)) in RESERVED_KEYS:
 		return ""
 	var binds: Dictionary = (get_value("binds") as Dictionary).duplicate(true)
 	var old: Array = binds.get(action, _default_events.get(action, []))

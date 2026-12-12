@@ -84,6 +84,14 @@ func _run() -> void:
 	m.button_index = MOUSE_BUTTON_XBUTTON1
 	Settings.rebind("dash", m)
 	check(Settings.binding_text("dash") == "Mouse 4", "mouse buttons can be bound")
+	var mk := InputEventKey.new()
+	mk.physical_keycode = KEY_M
+	Settings.rebind("dash", mk)
+	check(Settings.binding_text("dash") == "Mouse 4", "reserved key M can't be bound")
+	var bad: Dictionary = {"vent": "garbage", "dash": [{"nope": 1}]}
+	Settings.values["binds"] = bad
+	Settings.apply_binds()
+	check(Settings.binding_text("vent") == "R" and Settings.binding_text("dash") == "Space", "broken saved bindings fall back to defaults")
 	Settings.reset_binds()
 	check(Settings.binding_text("vent") == "R" and Settings.binding_text("interact") == "E" and Settings.binding_text("move_forward") == "W", "reset restores default bindings")
 
@@ -109,6 +117,13 @@ func _run() -> void:
 	check(PauseMenu._bind_buttons.has("move_forward"), "controls tab lists rebindable actions")
 	PauseMenu.close()
 	check(not get_tree().paused, "tree unpaused after settings close")
+	# A stale Esc press (consumed by a scene long ago) must not decide the
+	# mouse mode restored by a later open from code.
+	PauseMenu._mouse_at_press = Input.MOUSE_MODE_CAPTURED
+	PauseMenu._press_frame = Engine.get_process_frames() - 30
+	PauseMenu.open()
+	check(PauseMenu._mouse_before == Input.mouse_mode, "stale Esc press ignored when restoring the mouse")
+	PauseMenu.close()
 
 	Settings.reset_all()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.save_path))

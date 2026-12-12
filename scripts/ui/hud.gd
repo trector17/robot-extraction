@@ -79,6 +79,7 @@ var static_mat: ShaderMaterial
 var center_text: String = ""
 var force_static: float = 0.0
 var enemies_left: int = 0
+var _hud_alpha: float = 1.0       # Settings > HUD opacity
 var objective_text: String = ""   # set by the deployment; overrides the default line
 ## Cargo grid screen (scripts/inventory/inventory_screen.gd), open while not null.
 var inventory_screen: InventoryScreen = null
@@ -259,8 +260,9 @@ func _apply_settings() -> void:
 	if settings == null:
 		return
 	var alpha := float(settings.get_value("hud_opacity"))
+	_hud_alpha = alpha
 	for c in get_children():
-		if c is Control and c.material == null and c != reticle:
+		if c is Control and c.material == null and c != reticle and c != inventory_screen:
 			(c as Control).modulate.a = alpha
 	var hint := get_node_or_null("ControlsHint")
 	if hint:
@@ -490,7 +492,7 @@ func _process(delta: float) -> void:
 		var bk := boot_t / BOOT_TIME
 		boot_static = bk * bk * 0.95
 		boot_label.text = "ESTABLISHING LINK..." if bk > 0.45 else "LINK ESTABLISHED"
-		boot_label.modulate.a = 1.0 if bk > 0.1 else bk * 10.0
+		boot_label.modulate.a = (1.0 if bk > 0.1 else bk * 10.0) * _hud_alpha
 		boot_label.visible = int(Time.get_ticks_msec() / 70) % 5 != 0 or bk < 0.45
 	else:
 		boot_label.visible = false
@@ -506,7 +508,7 @@ func _process(delta: float) -> void:
 					integrity_critical = true
 	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.008)
 	warn_label.visible = integrity_critical
-	warn_label.modulate.a = 0.45 + 0.55 * pulse
+	warn_label.modulate.a = (0.45 + 0.55 * pulse) * _hud_alpha
 	headset_mat.set_shader_parameter("red_pulse", pulse * 0.8 if integrity_critical else 0.0)
 	headset_mat.set_shader_parameter("hurt", _hurt * 0.6)
 	headset_mat.set_shader_parameter("boot", boot_t / BOOT_TIME)

@@ -21,12 +21,15 @@ var settings_page: Control
 var tabs: TabContainer
 var _mouse_before: int = Input.MOUSE_MODE_VISIBLE
 var _mouse_at_press: int = -1
+var _press_frame: int = -1
+var _opened_direct: bool = false
 var _paused_before: bool = false
 var _capture_action: String = ""
 var _capture_button: Button = null
 var _bind_buttons: Dictionary = {}   # action -> Button
 var _status: Label
 var _controls: Dictionary = {}       # settings key -> Control (for refresh)
+var _dragging: bool = false
 
 
 func _ready() -> void:
@@ -43,6 +46,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("release_mouse"):
 		_mouse_at_press = Input.mouse_mode
+		_press_frame = Engine.get_process_frames()
 		if is_open:
 			get_viewport().set_input_as_handled()
 			if settings_page.visible and not _opened_direct:
@@ -66,15 +70,15 @@ func _can_open() -> bool:
 
 
 # -------------------------------------------------------------- open/close
-var _opened_direct: bool = false
-
-
 func open() -> void:
 	if is_open:
 		return
 	is_open = true
 	_opened_direct = false
-	_mouse_before = _mouse_at_press if _mouse_at_press >= 0 else Input.mouse_mode
+	# Use the mouse mode from before this Esc press only if the press is
+	# from this frame (a scene may have consumed an earlier one).
+	var fresh := _mouse_at_press >= 0 and Engine.get_process_frames() - _press_frame <= 1
+	_mouse_before = _mouse_at_press if fresh else Input.mouse_mode
 	_mouse_at_press = -1
 	_paused_before = get_tree().paused
 	get_tree().paused = true
@@ -282,8 +286,11 @@ func _slider(v: VBoxContainer, key: String, text: String, lo: float, hi: float, 
 	val.text = String(fmt.call(s.value))
 	s.value_changed.connect(func(x: float) -> void:
 		val.text = String(fmt.call(x))
-		Settings.set_value(key, x, false))
-	s.drag_ended.connect(func(_c: bool) -> void: Settings.save_settings())
+		Settings.set_value(key, x, not _dragging))
+	s.drag_started.connect(func() -> void: _dragging = true)
+	s.drag_ended.connect(func(_c: bool) -> void:
+		_dragging = false
+		Settings.save_settings())
 	_controls[key] = [s, val, fmt]
 
 
@@ -454,6 +461,10 @@ func _handle_capture(event: InputEvent) -> void:
 		if (event as InputEventKey).physical_keycode == KEY_ESCAPE:
 			get_viewport().set_input_as_handled()
 			_cancel_capture()
+			return
+		if (event as InputEventKey).physical_keycode in Settings.RESERVED_KEYS:
+			get_viewport().set_input_as_handled()
+			_status.text = "%s is reserved" % OS.get_keycode_string((event as InputEventKey).physical_keycode)
 			return
 		accept = true
 	elif event is InputEventMouseButton and event.pressed:

@@ -92,6 +92,11 @@ func _run() -> void:
 	var gun2 := _first_spare("weapon")
 	garage.equip_part(gun2)
 	check(String(GameState.equipped["weapon_l"]) == gun2, "with no slot selected a weapon goes to the empty arm")
+	# Review fix: a double-click (clicked then double_clicked) must not move an equipped weapon.
+	var right_gun := String(GameState.equipped["weapon_r"])
+	garage._on_card_clicked(right_gun)
+	garage._on_card_double_clicked(right_gun)
+	check(String(GameState.equipped["weapon_r"]) == right_gun and String(GameState.equipped["weapon_l"]) == gun2, "clicking an equipped weapon leaves both arms as they were")
 	check(garage.unequip_slot("chassis") != "", "required slots can't be emptied")
 	var stats := BuildStats.compute(GameState.loadout, GameState.equipped_instances())
 	check(((stats["errors"] as Array).size() > 0) == garage.deploy_button.disabled, "deploy button disabled exactly when the build has errors")
@@ -128,7 +133,7 @@ func _run() -> void:
 	ws.call("show_tab", "repair")
 	var damaged := ""
 	for inst in GameState.inventory:
-		if float(inst["condition"]) < 0.99:
+		if float(inst["condition"]) < 0.99 and Workshop.repair_cost(String(inst["uid"])) > 0:
 			damaged = String(inst["uid"])
 			break
 	var scrap0 := GameState.scrap

@@ -100,6 +100,8 @@ func add_part(part: Variant, condition: float = 1.0) -> String:
 				inst[k] = make_instance("")[k]
 	else:
 		inst = make_instance(String(part), condition)
+	if String(PartDB.get_part(String(inst.get("id", ""))).get("slot", "")) == "chip":
+		inst["condition"] = 1.0  # chips don't wear (see Workshop.is_upgradable)
 	if not PartDB.parts.has(String(inst.get("id", ""))):
 		push_warning("GameState.add_part: unknown part %s" % inst.get("id", ""))
 		return ""
@@ -194,6 +196,23 @@ func equip_id(slot: String, id: String) -> String:
 	return equip(slot, best)
 
 
+## After loading, fit the best owned part into any required slot left
+## empty (e.g. a saved part no longer exists), so deploy isn't stuck.
+func _fill_empty_required_slots() -> void:
+	for slot in PartDB.SLOTS:
+		if PartDB.OPTIONAL_SLOTS.has(slot) or String(equipped.get(slot, "")) != "":
+			continue
+		var best := ""
+		var best_tier := -1
+		for inst in inventory:
+			var p := PartDB.get_part(String(inst["id"]))
+			if String(p.get("slot", "")) == String(PartDB.SLOT_TYPES[slot]) and not is_equipped(String(inst["uid"])) and int(p.get("tier", 0)) > best_tier:
+				best = String(inst["uid"])
+				best_tier = int(p.get("tier", 0))
+		if best != "":
+			equip(slot, best)
+
+
 func _sync_loadout() -> void:
 	for slot in PartDB.SLOTS:
 		var uid := String(equipped.get(slot, ""))
@@ -247,6 +266,8 @@ const SALVAGE_CONDITION := Vector2(0.55, 0.9)
 
 func apply_wear(amount: float) -> void:
 	for inst in equipped_instances().values():
+		if String(PartDB.get_part(String(inst["id"])).get("slot", "")) == "chip":
+			continue
 		inst["condition"] = maxf(0.0, float(inst["condition"]) - amount)
 
 
@@ -371,15 +392,27 @@ func load_game() -> void:
 		var old_lo: Dictionary = data.get("loadout", {})
 		for slot in PartDB.SLOTS:
 			equip_id(slot, String(old_lo.get(slot, "")))
+		# Parts new in v2 (the starter AI chip) are granted so upgraded
+		# pilots match new ones.
+		for id in PartDB.starter_inventory:
+			var p := PartDB.get_part(String(id))
+			if String(p.get("slot", "")) == "chip" and owned(String(id)) == 0:
+				add_part(String(id))
+		if String(equipped.get("chip", "")) == "":
+			equip_id("chip", String(PartDB.starter_loadout.get("chip", "")))
 	else:
 		for inst in inv:
 			if inst is Dictionary and PartDB.parts.has(String(inst.get("id", ""))):
 				inventory.append(inst)
 				var n := String(inst.get("uid", "")).trim_prefix("p_").to_int()
 				next_uid = maxi(next_uid, n + 1)
+		# Re-fit through equip() so a bad save can't put a part in the wrong
+		# slot or fit one uid twice.
 		var eq: Dictionary = data.get("equipped", {})
 		for slot in PartDB.SLOTS:
-			equipped[slot] = String(eq.get(slot, ""))
+			if equip(slot, String(eq.get(slot, ""))) != "":
+				equipped[slot] = ""
+	_fill_empty_required_slots()
 	_sync_loadout()
 	scrap = int(data.get("scrap", 0))
 	runs = int(data.get("runs", 0))

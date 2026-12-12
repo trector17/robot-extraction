@@ -233,7 +233,7 @@ func _sorted_equipped_first(list: Array) -> Array:
 
 # ------------------------------------------------------------------ repair
 func _damaged() -> Array:
-	return GameState.inventory.filter(func(i: Dictionary) -> bool: return float(i["condition"]) < 0.999)
+	return GameState.inventory.filter(func(i: Dictionary) -> bool: return float(i["condition"]) < 0.999 and Workshop.repair_cost(String(i["uid"])) > 0)
 
 
 func _fill_repair(top: Control, list: Control) -> void:

@@ -1,0 +1,567 @@
+extends "res://scripts/hub/vendors/counter_base.gd"
+## Gearhead's Salvage, in the world. Today's stock sits on the shelves behind
+## the keeper as little part models with hanging price tags. Click one to
+## put it on the counter (the keeper quotes it), then ring the BUY bell (or
+## Enter) to pay: the part hops into the YOUR STASH crate and the parcel
+## drone takes it home. Your spares are laid out on the SELL mat; click one,
+## the keeper turns it over and makes an offer, and the cash register (or
+## Enter) accepts. Junk and equipped parts wear a red tag saying why not.
+
+const PartModels := preload("res://scripts/hub/vendors/part_models.gd")
+const A := preload("res://scripts/hub/vendors/vendor_art.gd")
+
+const COUNTER_X := 32.3
+const TOP_Y := 1.11
+const SHELF_X := 34.45
+const SHELF_Y: Array[float] = [1.2, 1.85]
+const STOCK_Z: Array[float] = [-1.7, -0.95, -0.2]
+const MAT_X: Array[float] = [32.02, 32.5]
+const MAT_Z: Array[float] = [-1.62, -1.08, -0.54]
+const MAT_Z_BACK: Array[float] = [-1.4, -0.86, -0.32]   # staggered so back-row tags show
+const PER_PAGE := 6
+const TRAY := Vector3(32.2, TOP_Y + 0.02, 0.3)
+const HANDS := Vector3(32.85, 1.42, 0.55)
+const BELL := Vector3(31.98, TOP_Y, 0.9)
+const REGISTER := Vector3(32.5, TOP_Y, 1.22)
+const CRATE := Vector3(32.15, TOP_Y, 1.68)
+
+var date: String = ""   # "" = today (tests may pin a date)
+var stock: Array = []        # VendorLogic.daily_stock entries
+var stock_nodes: Array = []  # [{id, model, tag, click, home}]
+var sell_nodes: Array = []   # [{id, model, tag, click, home}]
+var sell_page: int = 0
+var picked_buy: int = -1     # stock index sitting on the counter
+var picked_sell: String = "" # part id in the keeper's hands
+var _sell_model: Node3D
+var _spin: float = 0.0
+var bell_click: HubClickable
+var register_click: HubClickable
+var prev_click: HubClickable
+var next_click: HubClickable
+var page_label: Label3D
+var register_label: Label3D
+var crate_label: Label3D
+var _bell_dome: MeshInstance3D
+var _drawer: MeshInstance3D
+var _crate_root: Node3D
+var _mat_root: Node3D
+var _stock_root: Node3D
+
+
+func build() -> void:
+	bubble_h = 2.0
+	_build_shelves()
+	_build_counter_props()
+	_mat_root = Node3D.new()
+	add_child(_mat_root)
+	_stock_root = Node3D.new()
+	add_child(_stock_root)
+	restock()
+	refresh_mat()
+
+
+# ---------------------------------------------------------------- building
+func _build_shelves() -> void:
+	var wood := A.wood(Color(0.55, 0.4, 0.27), 0.35, 1.6)
+	var steel := A.metal(Color(0.45, 0.45, 0.48), 0.35)
+	# Upright shelf unit behind the keeper: pegboard back, plank shelves on
+	# steel brackets, a lamp strip under each shelf.
+	A.bbox(self, Vector3(0.04, 1.75, 2.4), Vector3(SHELF_X + 0.3, 1.45, -0.95), A.pegboard(), 0.01)
+	for z: float in [-2.12, 0.22]:
+		A.bbox(self, Vector3(0.62, 1.75, 0.06), Vector3(SHELF_X, 1.45, z), A.wood(Color(0.4, 0.28, 0.18), 0.35, 1.6), 0.015)
+	for lvl in SHELF_Y.size():
+		var y := SHELF_Y[lvl]
+		A.bbox(self, Vector3(0.6, 0.045, 2.3), Vector3(SHELF_X, y - 0.025, -0.95), wood, 0.012)
+		A.mi(self, A.box_mesh(Vector3(0.012, 0.035, 2.3)), Vector3(SHELF_X - 0.305, y - 0.03, -0.95), A.metal(Color(0.75, 0.6, 0.3), 0.3))
+		A.mi(self, A.box_mesh(Vector3(0.02, 0.012, 2.2)), Vector3(SHELF_X - 0.2, y - 0.055, -0.95), A.glow(Color(1.0, 0.85, 0.6), 1.6))
+		for z: float in [-1.8, -0.95, -0.1]:
+			A.rod(self, Vector3(SHELF_X + 0.28, y - 0.25, z), Vector3(SHELF_X - 0.2, y - 0.05, z), 0.01, steel)
+	A.bbox(self, Vector3(0.62, 0.05, 2.4), Vector3(SHELF_X, 2.33, -0.95), A.wood(Color(0.4, 0.28, 0.18), 0.35, 1.6), 0.015)
+	A.bbox(self, Vector3(0.04, 0.2, 1.6), Vector3(SHELF_X - 0.33, 2.47, -0.95), A.painted(Color(0.1, 0.1, 0.12), 0.4), 0.01)
+	label(self, "TODAY'S SALVAGE", Vector3(SHELF_X - 0.36, 2.47, -0.95), HubUI.ACCENT, 40, 0.0032)
+	# Clutter shelf on the right, behind the keeper: tins, a gearbox, a coil.
+	A.bbox(self, Vector3(0.6, 0.05, 1.6), Vector3(SHELF_X, 1.55, 1.25), wood, 0.012)
+	for z: float in [0.6, 1.9]:
+		A.rod(self, Vector3(SHELF_X + 0.28, 1.3, z), Vector3(SHELF_X - 0.2, 1.52, z), 0.01, steel)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	for k in 4:
+		var h := rng.randf_range(0.12, 0.26)
+		var tin := A.cyl(self, 0.07, h, Vector3(SHELF_X, 1.575 + h / 2, 0.65 + k * 0.32), A.painted(Color.from_hsv(rng.randf(), 0.45, 0.6), 0.4), Vector3.ZERO, 14)
+		A.cyl(tin, 0.072, 0.015, Vector3(0, h / 2, 0), A.metal(Color(0.7, 0.7, 0.72), 0.3), Vector3.ZERO, 14)
+	A.mi(self, A.torus_mesh(0.05, 0.08), Vector3(SHELF_X, 1.6, 1.85), A.metal(Color(0.8, 0.45, 0.25), 0.35)).rotation.x = PI / 2
+	A.crate(self, Vector3(SHELF_X + 0.05, 0, 1.6), Vector3(0.45, 0.4, 0.45), Color(0.8, 0.62, 0.42), "BOLTS", 0.0)
+	# Warm work lamp over the shelves (shadowless).
+	var lamp := Hub.light(self, Vector3(33.6, 2.6, -0.8), Color(1.0, 0.82, 0.6), 1.4, 3.2)
+	lamp.shadow_enabled = false
+
+
+func _build_counter_props() -> void:
+	# Rubber sell mat with a printed grid, sign board and page arrows.
+	A.bbox(self, Vector3(0.84, 0.014, 1.62), Vector3(32.26, TOP_Y + 0.007, -1.08), A.sell_mat(), 0.004)
+	var sign_y := TOP_Y + 0.33
+	A.bbox(self, Vector3(0.035, 0.27, 1.52), Vector3(32.72, sign_y, -1.08), A.painted(Color(0.08, 0.08, 0.09), 0.4), 0.008)
+	for z: float in [-1.7, -0.46]:
+		A.rod(self, Vector3(32.73, TOP_Y, z), Vector3(32.73, sign_y - 0.13, z), 0.008, A.metal(Color(0.5, 0.5, 0.52), 0.35))
+	label(self, "SELL YOUR SPARES", Vector3(32.70, sign_y + 0.06, -1.08), HubUI.GOOD, 30)
+	page_label = label(self, "", Vector3(32.70, sign_y - 0.06, -1.08), HubUI.DIM, 22)
+	var pv := A.bbox(self, Vector3(0.05, 0.12, 0.12), Vector3(32.70, sign_y, -1.72), A.plain(HubUI.GOOD.darkened(0.3), 0.4), 0.015)
+	prev_click = HubClickable.make(self, Vector3(0.15, 0.22, 0.2), pv.position, "Previous page  [Left]", func(_b: int, _p: Vector3) -> void: page(-1))
+	prev_click.highlight = pv
+	label(self, "<", pv.position + Vector3(-0.03, 0, 0), Color(0.9, 1, 0.9), 40)
+	var nx := A.bbox(self, Vector3(0.05, 0.12, 0.12), Vector3(32.70, sign_y, -0.44), A.plain(HubUI.GOOD.darkened(0.3), 0.4), 0.015)
+	next_click = HubClickable.make(self, Vector3(0.15, 0.22, 0.2), nx.position, "Next page  [Right]", func(_b: int, _p: Vector3) -> void: page(1))
+	next_click.highlight = nx
+	label(self, ">", nx.position + Vector3(-0.03, 0, 0), Color(0.9, 1, 0.9), 40)
+
+	# Brushed-steel inspection tray with a raised rim.
+	A.bbox(self, Vector3(0.5, 0.012, 0.5), Vector3(TRAY.x, TOP_Y + 0.006, TRAY.z), A.metal(Color(0.6, 0.6, 0.62), 0.3), 0.004)
+	for s: float in [-1.0, 1.0]:
+		A.bbox(self, Vector3(0.5, 0.025, 0.012), Vector3(TRAY.x, TOP_Y + 0.02, TRAY.z + s * 0.245), A.metal(Color(0.7, 0.7, 0.72), 0.25), 0.004)
+		A.bbox(self, Vector3(0.012, 0.025, 0.5), Vector3(TRAY.x + s * 0.245, TOP_Y + 0.02, TRAY.z), A.metal(Color(0.7, 0.7, 0.72), 0.25), 0.004)
+
+	# BUY bell: brass dome on a lacquered base, chrome plunger.
+	A.cyl(self, 0.095, 0.025, BELL + Vector3(0, 0.0125, 0), A.wood(Color(0.25, 0.12, 0.08), 0.9), Vector3.ZERO, 24)
+	A.mi(self, A.torus_mesh(0.088, 0.097), BELL + Vector3(0, 0.025, 0), A.brass())
+	_bell_dome = A.sphere(self, 0.07, BELL + Vector3(0, 0.04, 0), A.brass())
+	_bell_dome.scale = Vector3(1, 0.75, 1)
+	A.cyl(self, 0.006, 0.03, BELL + Vector3(0, 0.1, 0), A.chrome(), Vector3.ZERO, 8)
+	A.sphere(self, 0.016, BELL + Vector3(0, 0.12, 0), A.chrome())
+	label(self, "BUY", BELL + Vector3(-0.11, 0.03, 0), HubUI.ACCENT, 28)
+	bell_click = HubClickable.make(self, Vector3(0.2, 0.2, 0.2), BELL + Vector3(0, 0.06, 0), "Ring to BUY the part on the counter  [Enter]", func(_b: int, _p: Vector3) -> void: confirm_buy())
+	bell_click.highlight = _bell_dome
+
+	# Cash register: lacquered body, chrome key rows, angled readout, receipt
+	# roll and a pop-out drawer.
+	var body_m := A.painted(Color(0.42, 0.16, 0.1), 0.35)
+	var reg := A.bbox(self, Vector3(0.34, 0.16, 0.32), REGISTER + Vector3(0, 0.1, 0), body_m, 0.02)
+	var slope := A.bbox(self, Vector3(0.18, 0.05, 0.3), REGISTER + Vector3(-0.06, 0.19, 0), body_m, 0.012)
+	slope.rotation.z = 0.35
+	A.bbox(self, Vector3(0.12, 0.14, 0.28), REGISTER + Vector3(0.1, 0.25, 0), body_m, 0.015)
+	var screen := A.bbox(self, Vector3(0.02, 0.07, 0.22), REGISTER + Vector3(0.035, 0.29, 0), A.plain(Color(0.02, 0.06, 0.03), 0.15), 0.004)
+	screen.rotation.z = -0.25
+	register_label = label(self, "", REGISTER + Vector3(0.02, 0.29, 0), HubUI.GOOD, 22)
+	register_label.rotation.z = -0.25
+	var keys: Array[Vector3] = []
+	for i in 3:
+		for j in 4:
+			keys.append(REGISTER + Vector3(-0.12 + i * 0.035, 0.205 + i * 0.012, -0.09 + j * 0.06))
+	var km := MultiMesh.new()
+	km.transform_format = MultiMesh.TRANSFORM_3D
+	km.mesh = A.cyl_mesh(0.012, 0.014, 0.016, 10)
+	km.instance_count = keys.size()
+	for i in keys.size():
+		km.set_instance_transform(i, Transform3D(Basis(Vector3(0, 0, 1), 0.35), keys[i]))
+	var kmi := MultiMeshInstance3D.new()
+	kmi.multimesh = km
+	kmi.material_override = A.plain(Color(0.92, 0.9, 0.85), 0.25)
+	add_child(kmi)
+	A.cyl(self, 0.03, 0.08, REGISTER + Vector3(0.12, 0.34, 0.08), A.plain(Color(0.95, 0.94, 0.9), 0.8), Vector3(PI / 2, 0, 0), 12)
+	A.mi(self, A.box_mesh(Vector3(0.002, 0.08, 0.07)), REGISTER + Vector3(0.09, 0.36, 0.08), A.plain(Color(0.95, 0.94, 0.9), 0.8)).rotation.z = -0.4
+	_drawer = A.bbox(self, Vector3(0.32, 0.05, 0.3), REGISTER + Vector3(0, 0.03, 0), A.painted(Color(0.3, 0.12, 0.08), 0.4), 0.01)
+	A.mi(_drawer, A.box_mesh(Vector3(0.015, 0.012, 0.08)), Vector3(-0.165, 0, 0), A.chrome())
+	label(self, "SELL", REGISTER + Vector3(-0.175, 0.11, 0), HubUI.GOOD, 26)
+	register_click = HubClickable.make(self, Vector3(0.38, 0.38, 0.34), REGISTER + Vector3(0, 0.17, 0), "Cash register: accept the offer  [Enter]", func(_b: int, _p: Vector3) -> void: confirm_sell())
+	register_click.highlight = reg
+
+	# YOUR STASH crate: slatted planks, corner battens, stencil.
+	_crate_root = Node3D.new()
+	_crate_root.position = CRATE
+	add_child(_crate_root)
+	var cm := A.crate_mat(Color(0.85, 0.66, 0.45))
+	var cd := A.crate_mat(Color(0.62, 0.46, 0.3))
+	A.mi(_crate_root, A.box_mesh(Vector3(0.4, 0.02, 0.4)), Vector3(0, 0.01, 0), cd)
+	for s: float in [-1.0, 1.0]:
+		A.mi(_crate_root, A.box_mesh(Vector3(0.02, 0.24, 0.4)), Vector3(s * 0.19, 0.12, 0), cm)
+		A.mi(_crate_root, A.box_mesh(Vector3(0.4, 0.24, 0.02)), Vector3(0, 0.12, s * 0.19), cm)
+		for t2: float in [-1.0, 1.0]:
+			A.mi(_crate_root, A.box_mesh(Vector3(0.03, 0.25, 0.03)), Vector3(s * 0.195, 0.125, t2 * 0.195), cd)
+	var st := label(_crate_root, "YOUR STASH", Vector3(-0.205, 0.16, 0), Color(0.15, 0.1, 0.06, 0.9), 30)
+	st.outline_size = 0
+	crate_label = label(_crate_root, "", Vector3(-0.205, 0.07, 0), Color(0.15, 0.1, 0.06, 0.9), 22)
+	crate_label.outline_size = 0
+	_refresh_crate()
+
+
+# ------------------------------------------------------------------ stock
+## Lays today's stock out on the shelves. Sold-out slots stay empty.
+func restock() -> void:
+	for c in _stock_root.get_children():
+		c.queue_free()
+	stock_nodes.clear()
+	picked_buy = -1
+	stock = VendorLogic.daily_stock(date)
+	for k in stock.size():
+		var e: Dictionary = stock[k]
+		var id := String(e["id"])
+		var home := Vector3(SHELF_X - 0.05, SHELF_Y[k / 3], STOCK_Z[k % 3])
+		var n := {"id": id, "home": home, "model": null}
+		var tag_box := A.tag(_stock_root, Vector3(SHELF_X - 0.31, SHELF_Y[k / 3] - 0.04, home.z), Vector2(0.2, 0.12), Color(0.97, 0.93, 0.8), 0.05)
+		tag_box.rotation.x = [0.06, -0.05, 0.03][k % 3]
+		n["tag_box"] = tag_box
+		n["tag"] = label(tag_box, "", Vector3(-0.006, -0.11, 0), Color(0.1, 0.08, 0.05), 22)
+		(n["tag"] as Label3D).outline_size = 0
+		var c := HubClickable.make(_stock_root, Vector3(0.5, 0.5, 0.62), home + Vector3(0, 0.2, 0), "", _on_stock_click.bind(k))
+		n["click"] = c
+		stock_nodes.append(n)
+		if VendorLogic.stock_left(id, date) > 0:
+			_spawn_stock_model(k, false)
+		_refresh_stock_tag(k)
+
+
+func _spawn_stock_model(k: int, drop: bool) -> void:
+	var n: Dictionary = stock_nodes[k]
+	var m := PartModels.build(_stock_root, String(n["id"]), 0.48)
+	m.position = n["home"]
+	m.rotation.y = 0.5
+	n["model"] = m
+	(n["click"] as HubClickable).highlight = _first_mesh(m)
+	if drop:
+		var target: Vector3 = n["home"]
+		m.position = target + Vector3(0, 0.4, 0)
+		m.create_tween().tween_property(m, "position", target, 0.3).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+
+
+func _first_mesh(n: Node) -> MeshInstance3D:
+	for c in n.get_children():
+		if c is MeshInstance3D:
+			return c
+		var deeper := _first_mesh(c)
+		if deeper:
+			return deeper
+	return null
+
+
+func _refresh_stock_tag(k: int) -> void:
+	var n: Dictionary = stock_nodes[k]
+	var id := String(n["id"])
+	var left := VendorLogic.stock_left(id, date)
+	var price := VendorLogic.buy_price(id)
+	var tag := n["tag"] as Label3D
+	var c := n["click"] as HubClickable
+	if left <= 0:
+		tag.text = "SOLD\nOUT"
+		tag.modulate = Color(0.7, 0.1, 0.1)
+		c.enabled = false
+		c.tooltip = ""
+		return
+	tag.text = "%d CR\nx%d" % [price, left]
+	tag.modulate = Color(0.1, 0.08, 0.05)
+	c.enabled = true
+	c.tooltip = "%s\n%s\n%d Credits   %d in stock   (you own %d)\nClick to put it on the counter" % [
+		PartDB.part_name(id).to_upper(), PartDB.describe(id), price, left, GameState.owned(id)]
+
+
+func _on_stock_click(_b: int, _p: Vector3, k: int) -> void:
+	pick_stock(k)
+
+
+## Takes stock item k off the shelf onto the counter tray (or puts it back).
+func pick_stock(k: int) -> void:
+	if k < 0 or k >= stock_nodes.size():
+		return
+	var n: Dictionary = stock_nodes[k]
+	if n["model"] == null:
+		return
+	if picked_buy == k:
+		_return_buy()
+		say("Changed your mind? It'll be here. Probably.", 2.5)
+		return
+	_return_buy()
+	_return_sell()
+	picked_buy = k
+	var m := n["model"] as Node3D
+	hop(m, TRAY, 0.5, 0.35)
+	m.create_tween().tween_property(m, "rotation:y", 0.9, 0.5)
+	keeper_act("reach", 0.8)
+	var id := String(n["id"])
+	var price := VendorLogic.buy_price(id)
+	register_label.text = "-%d" % price
+	if HubState.can_afford("credits", price):
+		var lines := ["%s. %d Credits, and that's me being generous.", "Good eye. %s, %d Credits flat.", "%s? %d Credits. No haggling, I've got a stall to run."]
+		say(String(lines[k % lines.size()]) % [PartDB.part_name(id), price], 5.0)
+	else:
+		say("That %s is %d Credits, %s. You've got %d. Do the maths." % [PartDB.part_name(id), price, callsign(), HubState.credits], 5.0)
+	hub.set_hint(_hint())
+
+
+func _return_buy() -> void:
+	if picked_buy < 0:
+		return
+	var n: Dictionary = stock_nodes[picked_buy]
+	picked_buy = -1
+	register_label.text = ""
+	var m := n["model"] as Node3D
+	if m and is_instance_valid(m):
+		hop(m, n["home"], 0.4, 0.3)
+		m.create_tween().tween_property(m, "rotation:y", 0.5, 0.4)
+
+
+## Pays for the part on the counter. Returns true if bought.
+func confirm_buy() -> bool:
+	if picked_buy < 0:
+		say("Pick something off the shelf first, %s." % callsign(), 2.5)
+		return false
+	var k := picked_buy
+	var n: Dictionary = stock_nodes[k]
+	var id := String(n["id"])
+	var why := VendorLogic.buy_block_reason(id, date)
+	_ring_bell()
+	if why != "" or not VendorLogic.buy_part(id, date):
+		say("Not enough Credits, %s. Come back after a run." % callsign() if why != "Sold out" else "Sold out, sorry.", 3.0)
+		return false
+	picked_buy = -1
+	register_label.text = ""
+	HubFX.float_text(self, TRAY + Vector3(0, 0.35, 0), "-%d CR" % VendorLogic.buy_price(id), HubUI.ACCENT, 64)
+	var m := n["model"] as Node3D
+	n["model"] = null
+	(n["click"] as HubClickable).highlight = null
+	var tw := hop(m, CRATE + Vector3(0, 0.12, 0), 0.55, 0.4)
+	m.create_tween().tween_property(m, "scale", Vector3.ONE * 0.6, 0.55)
+	tw.tween_callback(func() -> void:
+		if is_instance_valid(m):
+			m.queue_free()
+		_bump_crate())
+	if VendorLogic.stock_left(id, date) > 0:
+		get_tree().create_timer(0.6).timeout.connect(func() -> void:
+			if n["model"] == null and is_instance_valid(self):
+				_spawn_stock_model(k, true))
+	_refresh_stock_tag(k)
+	_refresh_crate()
+	refresh_mat()
+	keeper_act("nod", 0.8)
+	say("Pleasure doing business, %s. The drone will run it to your base." % callsign(), 4.0)
+	if v.has_method("drone_deliver"):
+		v.drone_deliver()
+	hub.set_hint(_hint())
+	return true
+
+
+func _ring_bell() -> void:
+	if _bell_dome == null:
+		return
+	var tw := _bell_dome.create_tween()
+	tw.tween_property(_bell_dome, "scale", Vector3(1.15, 0.6, 1.15), 0.06)
+	tw.tween_property(_bell_dome, "scale", Vector3(1, 0.75, 1), 0.2).set_trans(Tween.TRANS_ELASTIC)
+	HubFX.float_text(self, BELL + Vector3(0, 0.2, 0), "DING", Color(1, 0.9, 0.5), 40, 0.15, 0.7)
+
+
+func _bump_crate() -> void:
+	if _crate_root == null:
+		return
+	var tw := _crate_root.create_tween()
+	tw.tween_property(_crate_root, "scale", Vector3(1.1, 0.9, 1.1), 0.08)
+	tw.tween_property(_crate_root, "scale", Vector3.ONE, 0.25).set_trans(Tween.TRANS_ELASTIC)
+
+
+func _refresh_crate() -> void:
+	if crate_label:
+		crate_label.text = "%d parts" % GameState.inventory.size()
+
+
+# ------------------------------------------------------------------- sell
+## Lays your stash out on the SELL mat (one entry per part id).
+func refresh_mat() -> void:
+	for c in _mat_root.get_children():
+		c.queue_free()
+	sell_nodes.clear()
+	var ids := VendorLogic.stash_ids()
+	var pages := maxi(1, int(ceil(float(ids.size()) / PER_PAGE)))
+	sell_page = clampi(sell_page, 0, pages - 1)
+	page_label.text = "page %d / %d" % [sell_page + 1, pages] if ids.size() > 0 else "(your stash is empty)"
+	prev_click.enabled = sell_page > 0
+	next_click.enabled = sell_page < pages - 1
+	for i in PER_PAGE:
+		var idx := sell_page * PER_PAGE + i
+		if idx >= ids.size():
+			break
+		var id := ids[idx]
+		var home := Vector3(MAT_X[i / 3], TOP_Y + 0.012, (MAT_Z if i / 3 == 0 else MAT_Z_BACK)[i % 3])
+		var m := PartModels.build(_mat_root, id, 0.26)
+		m.position = home
+		m.rotation.y = 0.5
+		var why := VendorLogic.sell_block_reason(id)
+		var free := VendorLogic.free_count(id)
+		var tag_col := HubUI.GOOD if why == "" else HubUI.BAD
+		var tag_txt := "%d CR" % VendorLogic.sell_price(id) if why == "" else PartModels.block_tag(why)
+		if why == "" and free > 1:
+			tag_txt += "  x%d" % free
+		var card := A.bbox(_mat_root, Vector3(0.1, 0.006, 0.24), home + Vector3(-0.17, 0.004, 0), A.plain(Color(0.96, 0.93, 0.82) if why == "" else Color(0.75, 0.12, 0.1), 0.8), 0.002)
+		card.rotation.y = 0.1
+		var tag := label(_mat_root, tag_txt, home + Vector3(-0.17, 0.009, 0), Color(0.1, 0.25, 0.1) if why == "" else Color(1, 0.95, 0.9), 26, 0.0019)
+		tag.outline_size = 0
+		tag.rotation = Vector3(-PI / 2, -PI / 2 + 0.1, 0)
+		tag.rotation_order = EULER_ORDER_YXZ
+		var tip := "%s\n%s\nOwned %d, spare %d\n" % [PartDB.part_name(id).to_upper(), PartDB.describe(id), GameState.owned(id), free]
+		tip += ("Click to offer it for %d Credits" % VendorLogic.sell_price(id)) if why == "" else ("Can't sell: " + why + ("  (swap it out at the link rig first)" if why == "Equipped" else ""))
+		var c := HubClickable.make(_mat_root, Vector3(0.4, 0.32, 0.46), home + Vector3(0, 0.12, 0), tip, _on_sell_click.bind(id))
+		c.highlight = _first_mesh(m)
+		if why != "":
+			c.highlight_color = HubUI.BAD
+		sell_nodes.append({"id": id, "model": m, "tag": tag, "click": c, "home": home, "why": why})
+
+
+func sell_node(id: String) -> Dictionary:
+	for n in sell_nodes:
+		if String(n["id"]) == id:
+			return n
+	return {}
+
+
+func page(step: int) -> void:
+	_return_sell()
+	sell_page += step
+	refresh_mat()
+
+
+func _on_sell_click(_b: int, _p: Vector3, id: String) -> void:
+	offer_sell(id)
+
+
+## Hands a spare to the keeper, who inspects it and makes an offer.
+func offer_sell(id: String) -> void:
+	var n := sell_node(id)
+	if n.is_empty():
+		return
+	var why := VendorLogic.sell_block_reason(id)
+	if why != "":
+		match why:
+			"Equipped": say("That's bolted to your bot, %s. Swap it out at your rig first." % callsign(), 3.5)
+			"Not owned": say("You don't have one of those.", 2.5)
+			_: say("Junk? I have standards. Bin it yourself.", 3.0)
+		return
+	if picked_sell == id:
+		_return_sell()
+		say("Keeping it? Fair enough.", 2.0)
+		return
+	_return_buy()
+	_return_sell()
+	picked_sell = id
+	var m := n["model"] as Node3D
+	_sell_model = m
+	_spin = 0.0
+	hop(m, HANDS, 0.5, 0.3)
+	keeper_act("inspect", 2.0)
+	var price := VendorLogic.sell_price(id)
+	register_label.text = "+%d" % price
+	var lines := ["Hm. %s... seen better, seen worse. %d Credits.", "Let's have a look. Scuffed, but it works. %d Credits for the %s.", "%s, eh? I'll give you %d. Final offer. Probably."]
+	var line := String(lines[hash(id) % lines.size()])
+	if line.begins_with("Let's"):
+		say(line % [price, PartDB.part_name(id)], 5.0)
+	else:
+		say(line % [PartDB.part_name(id), price], 5.0)
+	hub.set_hint(_hint())
+
+
+func _return_sell() -> void:
+	if picked_sell == "":
+		return
+	var n := sell_node(picked_sell)
+	picked_sell = ""
+	_sell_model = null
+	register_label.text = ""
+	if not n.is_empty() and is_instance_valid(n["model"]):
+		var m := n["model"] as Node3D
+		hop(m, n["home"], 0.4, 0.25)
+		m.create_tween().tween_property(m, "rotation", Vector3(0, 0.5, 0), 0.4)
+
+
+## Accepts the keeper's offer for the part in their hands.
+func confirm_sell() -> bool:
+	if picked_sell == "":
+		say("Put something on the mat first, %s." % callsign(), 2.5)
+		return false
+	var id := picked_sell
+	var price := VendorLogic.sell_price(id)
+	if not VendorLogic.sell_part(id):
+		say("Can't take that one.", 2.5)
+		_return_sell()
+		return false
+	picked_sell = ""
+	register_label.text = ""
+	var m := _sell_model
+	_sell_model = null
+	if m and is_instance_valid(m):
+		var tw := m.create_tween()
+		tw.tween_property(m, "position", Vector3(33.2, 0.4, 0.2), 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_callback(m.queue_free)
+	_pop_drawer()
+	HubFX.float_text(self, REGISTER + Vector3(0, 0.45, 0), "+%d CR" % price, HubUI.GOOD, 64)
+	keeper_act("nod", 0.8)
+	say(String(["Into the bin it goes. Pleasure, %s.", "Sold. Don't spend it all at the casino, %s.", "Done. Bring me more, %s."][int(HubState.stats.get("parts_sold", 0)) % 3]) % callsign(), 3.5)
+	# Rebuild the mat a moment later so the sold model can fly away first.
+	for n in sell_nodes:
+		if n["model"] == m:
+			n["model"] = null
+	refresh_mat_keep(m)
+	for k in stock_nodes.size():
+		_refresh_stock_tag(k)
+	_refresh_crate()
+	hub.set_hint(_hint())
+	return true
+
+
+## refresh_mat, but leaves `flying` (the sold model) alone until it lands.
+func refresh_mat_keep(flying: Node3D) -> void:
+	if flying and is_instance_valid(flying) and flying.get_parent() == _mat_root:
+		flying.reparent(self)
+	refresh_mat()
+
+
+func _pop_drawer() -> void:
+	if _drawer == null:
+		return
+	var home := REGISTER + Vector3(0, 0.035, 0)
+	var tw := _drawer.create_tween()
+	tw.tween_property(_drawer, "position", home + Vector3(-0.18, 0, 0), 0.12)
+	tw.tween_interval(0.5)
+	tw.tween_property(_drawer, "position", home, 0.2)
+
+
+# --------------------------------------------------------------- session
+func open() -> void:
+	_refresh_crate()
+	for k in stock_nodes.size():
+		_refresh_stock_tag(k)
+	if stock != VendorLogic.daily_stock(date):
+		restock()
+	refresh_mat()
+	focus(Hub.view(Vector3(30.45, 2.02, -0.05), Vector3(33.4, 1.3, -0.15)), _hint())
+	say(String(["Welcome to Gearhead's, %s. Shelf's buying, mat's selling.", "Back again, %s? Fresh salvage on the shelf.", "%s! Got spares? I've got Credits."][randi() % 3]) % callsign(), 4.0)
+
+
+func _hint() -> String:
+	var h := "Click a shelf part to pick it up    "
+	if picked_buy >= 0:
+		h = "[Enter] / BELL: buy it    click it again to put it back    "
+	elif picked_sell != "":
+		h = "[Enter] / REGISTER: accept the offer    click it again to keep it    "
+	return h + "Click a spare on the mat to sell    [Left/Right] page    [Esc] leave"
+
+
+func handle_key(k: int) -> bool:
+	if is_confirm(k):
+		if picked_buy >= 0:
+			confirm_buy()
+		elif picked_sell != "":
+			confirm_sell()
+		return true
+	if k == KEY_LEFT or k == KEY_A:
+		page(-1)
+		return true
+	if k == KEY_RIGHT or k == KEY_D:
+		page(1)
+		return true
+	return false
+
+
+func on_leave() -> void:
+	_return_buy()
+	_return_sell()
+
+
+func _process(delta: float) -> void:
+	if _sell_model and is_instance_valid(_sell_model) and picked_sell != "":
+		# The keeper turns the part over in their hands.
+		_spin += delta
+		_sell_model.rotation = Vector3(sin(_spin * 1.7) * 0.9, _spin * 1.4, cos(_spin * 1.1) * 0.4)

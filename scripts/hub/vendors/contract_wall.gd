@@ -1,0 +1,273 @@
+extends "res://scripts/hub/vendors/counter_base.gd"
+## The Contract Board, in the world: today's jobs are paper notes pinned to
+## a cork board. Click a note to accept it (an ACCEPTED stamp thumps onto
+## the paper), progress is written on the note, finished notes glow, and
+## clicking a glowing note tears it off and pays out.
+
+const A := preload("res://scripts/hub/vendors/vendor_art.gd")
+const BX := 34.0
+const NOTE_Z: Array[float] = [-1.3, 0.0, 1.3]
+const NOTE_Y := 2.0
+const PAPER := Color(0.93, 0.89, 0.76)
+
+var date: String = ""      # "" = today (tests may pin a date)
+var notes: Array = []      # [{cid, root, paper, mat, text, bar, fill, stamp, click, torn, busy}]
+var _offers_key: String = ""
+var _t: float = 0.0
+
+
+func build() -> void:
+	var frame_m := A.wood(Color(0.42, 0.26, 0.15), 0.6, 1.5)
+	Hub.solid_box(self, Vector3(0.2, 2.6, 4.0), Vector3(BX + 0.02, 2.1, 0), Color(0.18, 0.12, 0.08))
+	A.mi(self, A.box_mesh(Vector3(0.02, 2.4, 3.8)), Vector3(BX - 0.09, 2.1, 0), A.cork())
+	# Moulded frame: four bevelled rails with a darker inner lip.
+	for y: float in [0.85, 3.35]:
+		A.bbox(self, Vector3(0.1, 0.12, 4.04), Vector3(BX - 0.1, y, 0), frame_m, 0.025)
+		A.mi(self, A.box_mesh(Vector3(0.02, 0.03, 3.82)), Vector3(BX - 0.11, y + (0.06 if y < 2.0 else -0.06), 0), A.wood(Color(0.25, 0.15, 0.08), 0.5))
+	for z: float in [-1.96, 1.96]:
+		A.bbox(self, Vector3(0.1, 2.62, 0.12), Vector3(BX - 0.1, 2.1, z), frame_m, 0.025)
+	for s2: float in [-2.1, 2.1]:
+		Hub.solid_box(self, Vector3(0.16, 3.6, 0.16), Vector3(BX + 0.02, 1.8, s2), Color(0.2, 0.2, 0.22))
+		A.bbox(self, Vector3(0.3, 0.05, 0.3), Vector3(BX + 0.02, 0.05, s2), A.painted(Color(0.15, 0.15, 0.17), 0.5), 0.01)
+	# Header plank with the title and a little hooded lamp strip.
+	A.bbox(self, Vector3(0.08, 0.36, 3.2), Vector3(BX - 0.12, 3.62, 0), A.painted(Color(0.08, 0.1, 0.13), 0.4), 0.02)
+	var title := label(self, "DAILY CONTRACTS", Vector3(BX - 0.17, 3.62, 0), HubUI.CYAN, 40, 0.0075)
+	title.outline_size = 12
+	A.bbox(self, Vector3(0.18, 0.04, 3.6), Vector3(BX - 0.2, 3.42, 0), A.metal(Color(0.3, 0.3, 0.32), 0.4), 0.01)
+	A.mi(self, A.box_mesh(Vector3(0.03, 0.015, 3.5)), Vector3(BX - 0.24, 3.395, 0), A.glow(Color(0.85, 0.95, 1.0), 2.0))
+	label(self, "Accept a job, do the work, come back and tear it off for your pay. New jobs every day.", Vector3(BX - 0.112, 1.02, 0), Color(0.12, 0.08, 0.05), 24, 0.0028).outline_size = 0
+	A.bbox(self, Vector3(0.01, 0.14, 3.1), Vector3(BX - 0.105, 1.02, 0), A.paper(), 0.002)
+	# Old pins, torn corners and flyers for texture.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 31
+	var paper_m := A.paper()
+	paper_m.albedo_color = Color(0.85, 0.82, 0.75)
+	for i in 14:
+		var p := Vector3(BX - 0.1, rng.randf_range(1.2, 3.1), rng.randf_range(-1.85, 1.85))
+		var clear := absf(p.z - NOTE_Z[0]) > 0.62 and absf(p.z - NOTE_Z[1]) > 0.62 and absf(p.z - NOTE_Z[2]) > 0.62
+		if clear or p.y < 1.25 or p.y > 2.8:
+			var scrap := A.mi(self, A.box_mesh(Vector3(0.004, rng.randf_range(0.06, 0.18), rng.randf_range(0.06, 0.16))), p, paper_m)
+			scrap.rotation.x = rng.randf_range(-0.6, 0.6)
+			_pin(self, p + Vector3(-0.01, rng.randf_range(0.0, 0.04), 0), [Color(0.85, 0.15, 0.1), Color(0.15, 0.4, 0.85), Color(0.95, 0.75, 0.15), Color(0.2, 0.7, 0.3)][i % 4])
+	rebuild()
+
+
+## A push pin: glossy plastic head on a steel needle, pushed into the cork.
+static func _pin(parent: Node3D, pos: Vector3, c: Color) -> Node3D:
+	var root := Node3D.new()
+	root.position = pos
+	parent.add_child(root)
+	var m := A.plain(c, 0.15)
+	m.clearcoat_enabled = true
+	A.cyl(root, 0.016, 0.02, Vector3(-0.022, 0, 0), m, Vector3(0, 0, PI / 2), 12)
+	A.cyl(root, 0.026, 0.008, Vector3(-0.034, 0, 0), m, Vector3(0, 0, PI / 2), 14)
+	A.cyl(root, 0.004, 0.02, Vector3(-0.006, 0, 0), A.chrome(), Vector3(0, 0, PI / 2), 6)
+	return root
+
+
+## (Re)pins today's notes. Called on build and whenever the day changes.
+func rebuild() -> void:
+	for n in notes:
+		(n["root"] as Node3D).queue_free()
+	notes.clear()
+	var st := VendorLogic.contracts_state(date)
+	var offers: Array = st["offers"]
+	_offers_key = str(offers)
+	for k in mini(offers.size(), NOTE_Z.size()):
+		notes.append(_make_note(String(offers[k]), NOTE_Z[k], k))
+	refresh()
+
+
+func _make_note(cid: String, z: float, k: int) -> Dictionary:
+	var root := Node3D.new()
+	root.position = Vector3(BX - 0.13, NOTE_Y, z)
+	add_child(root)
+	var tilt := Node3D.new()      # the paper (tears off as one piece)
+	tilt.rotation.x = [0.04, -0.03, 0.05][k % 3]
+	root.add_child(tilt)
+	var m := A.paper()
+	var paper := A.mi(tilt, A.box_mesh(Vector3(0.008, 1.45, 1.1)), Vector3.ZERO, m)
+	# Folded/curled bottom corner and a strip of tape on some notes.
+	var curl := A.mi(tilt, A.box_mesh(Vector3(0.006, 0.12, 0.12)), Vector3(-0.012, -0.66, 0.49), m)
+	curl.rotation = Vector3(0.785, 0, 0)
+	curl.rotation.y = -0.5
+	if k % 2 == 1:
+		var tape := A.mi(tilt, A.box_mesh(Vector3(0.004, 0.06, 0.2)), Vector3(-0.008, -0.7, -0.45), A.glass(Color(0.95, 0.92, 0.75, 0.55)))
+		tape.rotation.x = 0.6
+	var text := label(tilt, "", Vector3(-0.012, 0.18, 0), Color(0.12, 0.1, 0.1), 34, 0.0028)
+	text.outline_size = 0
+	text.width = 340
+	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var status := label(tilt, "", Vector3(-0.012, -0.56, 0), Color(0.12, 0.1, 0.1), 30, 0.0024)
+	status.outline_size = 0
+	var bar := A.mi(tilt, A.box_mesh(Vector3(0.004, 0.07, 0.8)), Vector3(-0.007, -0.42, 0), A.plain(Color(0.72, 0.7, 0.64), 0.9))
+	var fill := HubFX.box(tilt, Vector3(0.005, 0.06, 0.8), Vector3(-0.0095, -0.42, 0), HubUI.GOOD, 1.2)
+	var stamp := Node3D.new()
+	stamp.position = Vector3(-0.016, -0.2, 0.08)
+	stamp.rotation.x = -0.35
+	tilt.add_child(stamp)
+	# Rubber-stamp ink: a double outline box around the word, slightly faded.
+	var ink := A.plain(Color(0.78, 0.1, 0.08, 0.85), 0.9)
+	ink.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	for d: float in [0.0, 0.018]:
+		for y: float in [-1.0, 1.0]:
+			A.mi(stamp, A.box_mesh(Vector3(0.002, 0.012, 0.62 - d * 2.0)), Vector3(0, y * (0.1 - d), 0), ink)
+		for sz: float in [-1.0, 1.0]:
+			A.mi(stamp, A.box_mesh(Vector3(0.002, 0.2 - d * 2.0, 0.012)), Vector3(0, 0, sz * (0.31 - d)), ink)
+	var stamp_l := label(stamp, "ACCEPTED", Vector3(-0.003, 0, 0), Color(0.78, 0.1, 0.08, 0.9), 48, 0.0025)
+	stamp_l.outline_size = 0
+	stamp.visible = false
+	var pin := _pin(root, Vector3(-0.01, 0.62, 0), [Color(0.85, 0.15, 0.1), Color(0.15, 0.4, 0.85), Color(0.95, 0.75, 0.15)][k % 3])
+	pin.name = "Pin"
+	var torn := A.mi(root, A.box_mesh(Vector3(0.006, 0.1, 0.3)), Vector3(0, 0.6, 0.02), A.paper())
+	torn.rotation.x = 0.3
+	torn.visible = false
+	var paid := label(root, "PAID", Vector3(-0.02, 0.1, 0), Color(0.9, 0.9, 0.85, 0.85), 60, 0.004)
+	paid.visible = false
+	var click := HubClickable.make(root, Vector3(0.08, 1.45, 1.1), Vector3.ZERO, "", _on_note.bind(cid))
+	click.highlight = paper
+	click.highlight_color = HubUI.CYAN
+	return {"cid": cid, "root": root, "tilt": tilt, "paper": paper, "mat": m, "text": text, "status": status,
+		"bar": bar, "fill": fill, "stamp": stamp, "click": click, "torn": torn, "paid": paid, "busy": false}
+
+
+func note(cid: String) -> Dictionary:
+	for n in notes:
+		if String(n["cid"]) == cid:
+			return n
+	return {}
+
+
+func _on_note(_b: int, _p: Vector3, cid: String) -> void:
+	press(cid)
+
+
+## Clicking a note: accept it, nudge about progress, or claim the pay.
+func press(cid: String) -> void:
+	var n := note(cid)
+	if n.is_empty() or bool(n["busy"]):
+		return
+	var def := VendorLogic.contract_def(cid)
+	match VendorLogic.contract_status(cid, date):
+		"offered":
+			if VendorLogic.accept_contract(cid, date):
+				_thump_stamp(n)
+				HubFX.float_text(self, (n["root"] as Node3D).position + Vector3(-0.3, 0.3, 0), "ACCEPTED", Color(1, 0.3, 0.25), 70)
+		"active":
+			var tilt := n["tilt"] as Node3D
+			var tw := tilt.create_tween()
+			tw.tween_property(tilt, "rotation:z", 0.05, 0.08)
+			tw.tween_property(tilt, "rotation:z", 0.0, 0.3).set_trans(Tween.TRANS_ELASTIC)
+			HubFX.float_text(self, (n["root"] as Node3D).position + Vector3(-0.3, 0.2, 0), "%d / %d  keep at it" % [VendorLogic.contract_progress(cid, date), int(def["target"])], HubUI.CYAN, 50)
+		"ready":
+			if VendorLogic.claim_contract(cid, date):
+				_tear_off(n)
+				HubFX.float_text(self, (n["root"] as Node3D).position + Vector3(-0.4, 0.2, 0), "+" + VendorLogic.reward_text(def), HubUI.ACCENT, 80, 0.6, 2.2)
+	refresh()
+
+
+func _thump_stamp(n: Dictionary) -> void:
+	var s := n["stamp"] as Node3D
+	s.visible = true
+	s.scale = Vector3.ONE * 2.2
+	var tw := s.create_tween()
+	tw.tween_property(s, "scale", Vector3.ONE, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(s, "scale", Vector3.ONE * 1.06, 0.05)
+	tw.tween_property(s, "scale", Vector3.ONE, 0.08)
+	var root := n["root"] as Node3D
+	var tw2 := root.create_tween()
+	tw2.tween_interval(0.16)
+	tw2.tween_property(root, "position:x", root.position.x + 0.02, 0.04)
+	tw2.tween_property(root, "position:x", root.position.x, 0.12)
+
+
+func _tear_off(n: Dictionary) -> void:
+	n["busy"] = true
+	var tilt := n["tilt"] as Node3D
+	(n["torn"] as Node3D).visible = true
+	var tw := tilt.create_tween()
+	tw.tween_property(tilt, "rotation:x", 0.5, 0.12)
+	tw.tween_property(tilt, "rotation:x", -0.15, 0.08)
+	tw.set_parallel(true)
+	tw.chain().tween_property(tilt, "position", Vector3(-0.9, -1.6, 0.4), 0.8).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(tilt, "rotation", Vector3(1.4, 0.8, 0.6), 0.8)
+	tw.tween_property(tilt, "scale", Vector3.ONE * 0.7, 0.8)
+	tw.chain().tween_callback(func() -> void:
+		tilt.visible = false
+		n["busy"] = false
+		refresh())
+
+
+## Updates every note from the contract state (progress, glow, stamps).
+func refresh() -> void:
+	var st := VendorLogic.contracts_state(date)
+	if str(st["offers"]) != _offers_key:
+		rebuild()
+		return
+	for n in notes:
+		var cid := String(n["cid"])
+		var def := VendorLogic.contract_def(cid)
+		var status := VendorLogic.contract_status(cid, date)
+		var text := n["text"] as Label3D
+		var stat_l := n["status"] as Label3D
+		var click := n["click"] as HubClickable
+		text.text = "%s\n\nREWARD\n%s" % [String(def.get("text", cid)).to_upper(), VendorLogic.reward_text(def)]
+		var target := int(def.get("target", 1))
+		var prog := VendorLogic.contract_progress(cid, date)
+		(n["stamp"] as Node3D).visible = status != "offered" and (n["stamp"] as Node3D).visible or status in ["active", "ready"]
+		(n["bar"] as Node3D).visible = status in ["active", "ready"]
+		var fill := n["fill"] as Node3D
+		fill.visible = (n["bar"] as Node3D).visible and prog > 0
+		var u := clampf(float(prog) / float(maxi(1, target)), 0.0, 1.0)
+		fill.scale = Vector3(1, 1, maxf(u, 0.001))
+		fill.position.z = -0.4 + 0.4 * u
+		var m := n["mat"] as StandardMaterial3D
+		m.emission_enabled = status == "ready"
+		if status == "ready":
+			m.emission = Color(1.0, 0.85, 0.35)
+		var claimed := status == "claimed"
+		if claimed and not bool(n["busy"]):
+			(n["tilt"] as Node3D).visible = false
+			(n["torn"] as Node3D).visible = true
+		(n["paid"] as Node3D).visible = claimed and not bool(n["busy"])
+		click.enabled = not claimed
+		match status:
+			"offered":
+				stat_l.text = "CLICK TO ACCEPT"
+				click.tooltip = "%s\nReward: %s\nClick to accept  [%d]" % [def.get("text", cid), VendorLogic.reward_text(def), notes.find(n) + 1]
+			"active":
+				stat_l.text = "%d / %d" % [prog, target]
+				click.tooltip = "%s\nProgress %d / %d (counts from when you accepted)" % [def.get("text", cid), prog, target]
+			"ready":
+				stat_l.text = "DONE!  TEAR OFF TO CLAIM"
+				click.tooltip = "Finished! Click to tear it off and collect %s  [%d]" % [VendorLogic.reward_text(def), notes.find(n) + 1]
+			_:
+				stat_l.text = ""
+				click.tooltip = ""
+
+
+func _process(delta: float) -> void:
+	_t += delta
+	for n in notes:
+		var m := n["mat"] as StandardMaterial3D
+		if m.emission_enabled:
+			m.emission_energy_multiplier = 0.8 + 0.4 * sin(_t * 4.0)
+
+
+# --------------------------------------------------------------- session
+func open() -> void:
+	refresh()
+	focus(Hub.view(Vector3(30.95, 2.25, 0.0), Vector3(34.0, 2.2, 0.0)), _hint())
+
+
+func _hint() -> String:
+	return "Click a note [1-3] to accept it    glowing notes are done: click to tear off and get paid    [Esc] leave"
+
+
+func handle_key(k: int) -> bool:
+	if k >= KEY_1 and k <= KEY_3:
+		var i := k - KEY_1
+		if i < notes.size():
+			press(String(notes[i]["cid"]))
+		return true
+	return false

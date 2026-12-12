@@ -201,7 +201,7 @@ static func run(t: Node, hub: Hub) -> void:
 	ArcadeLogic.record_result("stacker", 12)
 	t.check(int(HubState.stats.get("arcade_points", 0)) == ap0 + 12, "arcade score bumps arcade_points")
 
-	# ---- world + panels
+	# ---- world
 	t.check(m.get("interactables").size() == 6, "six vendor interactables")
 	var r: Rect2 = Hub.ZONES["vendors"]
 	var inside := true
@@ -210,29 +210,167 @@ static func run(t: Node, hub: Hub) -> void:
 		if not r.has_point(Vector2(it.global_position.x, it.global_position.z)):
 			inside = false
 	t.check(inside, "interactables are inside the vendors zone")
-	HubState.credits = 1000
-	GameState.inventory = inv0.duplicate(true)
-	GameState.equipped = eq0.duplicate(true)
-	GameState.loadout = lo0.duplicate(true)
-	for key in ["broker", "exchange", "board", "tailor", "ramen", "quartermaster"]:
-		var it2: HubInteractable = m.interactables[key]
-		it2.trigger()
+	for key in ["tailor", "quartermaster"]:
+		(m.interactables[key] as HubInteractable).trigger()
 		await t.frames(2)
-		t.check(hub.is_panel_open(), "%s interactable opens a panel" % key)
+		t.check(hub.is_panel_open(), "%s keeps its menu" % key)
 		hub.close_panel()
 		await t.frames(1)
-	m.broker_tab = "buy"
-	m.open_broker()
-	await t.frames(1)
-	t.check(hub.is_panel_open(), "broker BUY tab renders")
-	m.broker_tab = "sell"
-	m._rerender()
-	await t.frames(1)
-	t.check(hub.is_panel_open(), "broker re-renders in place")
-	var c3 := HubState.credits
+
+	# ---- Gearhead's Salvage, in-world
+	var br: Node3D = m.broker
+	_set_stash({"light_frame": 1, "brawler_hull": 2, "junk_frame": 1, "scout_wheels": 1},
+		{"chassis": "light_frame", "legs": "scout_wheels"})
+	br.date = "2030-01-01"
+	br.restock()
+	(m.interactables["broker"] as HubInteractable).trigger()
+	await t.frames(3)
+	t.check(hub.is_focused() and hub.focus_owner == br, "broker: E focuses the camera on the counter")
+	await t.frames(70)
+	t.check(absf(hub.focus_cam.global_position.z - m.stall_z(0)) < 1.0 and hub.focus_cam.global_position.x < m.COUNTER_X, "broker: camera settles in front of Gearhead's counter")
+	t.check(br.stock_nodes.size() == 6, "broker: today's six parts sit on the shelves")
+	var with_model := 0
+	for n in br.stock_nodes:
+		if n["model"] != null:
+			with_model += 1
+	t.check(with_model == 6, "broker: each stock slot shows a 3D part model")
+	t.check(String((br.stock_nodes[0]["click"] as HubClickable).tooltip).contains("Credits"), "broker: hover tooltip shows price and stats")
+	var bk := 0
+	for k in br.stock.size():
+		if int(br.stock[k]["qty"]) >= 2:
+			bk = k
+	var bid2 := String(br.stock[bk]["id"])
+	HubState.credits = 100000
+	var own2 := GameState.owned(bid2)
+	var left2 := VendorLogic.stock_left(bid2, br.date)
+	(br.stock_nodes[bk]["click"] as HubClickable).click()
+	t.check(br.picked_buy == bk, "broker: clicking a shelf part puts it on the counter")
+	t.check(String(m.keeper_by_key["broker"]["last_line"]).contains(str(VendorLogic.buy_price(bid2))), "broker: keeper quotes the price")
+	br.bell_click.click()
+	t.check(HubState.credits == 100000 - VendorLogic.buy_price(bid2), "broker: ringing the BUY bell pays Credits")
+	t.check(GameState.owned(bid2) == own2 + 1, "broker: bought part lands in your stash")
+	t.check(VendorLogic.stock_left(bid2, br.date) == left2 - 1, "broker: stock decrements")
+	t.check(br.picked_buy == -1, "broker: counter is clear after buying")
+	t.check(String(br.crate_label.text).contains(str(GameState.inventory.size())), "broker: YOUR STASH crate counts your parts")
+	# Selling via the mat.
+	br.refresh_mat()
+	var hull: Dictionary = br.sell_node("brawler_hull")
+	var junk: Dictionary = br.sell_node("junk_frame")
+	var fitted: Dictionary = br.sell_node("light_frame")
+	t.check(not hull.is_empty() and not junk.is_empty() and not fitted.is_empty(), "broker: spares laid out on the sell mat")
+	t.check(String(junk["why"]) != "" and String((junk["tag"] as Label3D).text).contains("JUNK"), "broker: junk wears a red JUNK tag")
+	t.check(String((fitted["tag"] as Label3D).text).contains("EQUIPPED"), "broker: equipped part wears an EQUIPPED tag")
+	(junk["click"] as HubClickable).click()
+	t.check(br.picked_sell == "", "broker: junk can't be offered")
+	(fitted["click"] as HubClickable).click()
+	t.check(br.picked_sell == "" and GameState.owned("light_frame") == 1, "broker: equipped part can't be sold")
+	var c4 := HubState.credits
+	(hull["click"] as HubClickable).click()
+	t.check(br.picked_sell == "brawler_hull", "broker: clicking a spare hands it to the keeper")
+	t.check(String(m.keeper_by_key["broker"]["last_line"]).contains("60"), "broker: keeper makes an offer")
+	br.register_click.click()
+	t.check(HubState.credits == c4 + 60 and GameState.owned("brawler_hull") == 1, "broker: the register accepts the offer (+60 Cr, one hull gone)")
+	br.handle_key(KEY_ENTER)
+	t.check(HubState.credits == c4 + 60, "broker: Enter with nothing picked does nothing")
+	(br.stock_nodes[bk]["click"] as HubClickable).click()
+	hub.end_focus(0.0)
+	await t.frames(2)
+	t.check(not hub.is_focused() and br.picked_buy == -1, "broker: Esc puts the part back and leaves")
+
+	# ---- Scrap Exchange scale
+	var ex: Node3D = m.exchange
+	GameState.scrap = 120
+	HubState.credits = 1000
+	(m.interactables["exchange"] as HubInteractable).trigger()
+	await t.frames(2)
+	t.check(hub.focus_owner == ex, "exchange: focuses on the scale")
+	ex.weight_clicks[0].click()
+	ex.weight_clicks[1].click()
+	t.check(ex.on_scale == 60 and String(ex.readout.text).contains("60"), "exchange: 10 + 50 weights load 60 Scrap, readout updates")
+	ex.lever_click.click()
+	t.check(GameState.scrap == 60 and HubState.credits == 1000 + 60 * VendorLogic.scrap_rate(), "exchange: lever converts Scrap to Credits")
+	ex.weight_clicks[3].click()
+	t.check(ex.on_scale == 60, "exchange: ALL loads the rest")
+	ex.pan_clicks[0].click()
+	t.check(ex.on_scale == 0, "exchange: clicking a pan clears it")
+	ex.mode_click.click()
+	t.check(ex.mode == "buy", "exchange: flip sign switches to buying")
+	var c5 := HubState.credits
+	ex.weight_clicks[0].click()
+	ex.lever_click.click()
+	t.check(GameState.scrap == 70 and HubState.credits == c5 - 10 * VendorLogic.scrap_buy_rate(), "exchange: buying Scrap back via the lever")
+	ex.mode_click.click()
+	hub.end_focus(0.0)
+	await t.frames(2)
+
+	# ---- Contract Board notes
+	var bd: Node3D = m.board
+	HubState.flags.erase("contracts")
+	bd.date = "2032-02-02"
+	var bst := VendorLogic.contracts_state(bd.date)
+	bst["offers"] = ["sell_3", "runs_3", "arena_win"]
+	bd.rebuild()
+	(m.interactables["board"] as HubInteractable).trigger()
+	await t.frames(2)
+	t.check(hub.focus_owner == bd and bd.notes.size() == 3, "board: three notes pinned")
+	var note0: Dictionary = bd.note("sell_3")
+	(note0["click"] as HubClickable).click()
+	t.check(VendorLogic.contract_status("sell_3", bd.date) == "active" and (note0["stamp"] as Node3D).visible, "board: clicking a note accepts it with an ACCEPTED stamp")
+	HubState.bump_stat("parts_sold", 1)
+	bd.refresh()
+	t.check(String((note0["status"] as Label3D).text).contains("1 / 3"), "board: progress written on the note")
+	HubState.bump_stat("parts_sold", 2)
+	bd.refresh()
+	t.check((note0["mat"] as StandardMaterial3D).emission_enabled, "board: finished note glows")
+	var c6 := HubState.credits
+	(note0["click"] as HubClickable).click()
+	t.check(HubState.credits == c6 + int(VendorLogic.contract_def("sell_3")["credits"]) and VendorLogic.contract_status("sell_3", bd.date) == "claimed", "board: clicking a glowing note tears it off and pays")
+	bd.handle_key(KEY_2)
+	t.check(VendorLogic.contract_status("runs_3", bd.date) == "active", "board: number keys accept notes too")
+	hub.end_focus(0.0)
+	await t.frames(2)
+	bd.date = ""
+	bd.rebuild()
+
+	# ---- Rust Ramen
+	var rb: Node3D = m.ramen
+	HubState.credits = 30
+	var bowls2 := int(HubState.stats.get("ramen_bowls", 0))
+	(m.interactables["ramen"] as HubInteractable).trigger()
+	await t.frames(2)
+	t.check(hub.focus_owner == rb, "ramen: sits you at the bar")
+	rb.time_scale = 30.0
+	rb.bell_click.click()
+	t.check(HubState.credits == 30 - VendorLogic.ramen_price() and rb.phase != "", "ramen: ringing the bell pays and starts cooking")
+	t.check(not rb.order() and HubState.credits == 30 - VendorLogic.ramen_price(), "ramen: can't double-order mid-bowl")
+	var saw := {}
+	for i in 240:
+		saw[rb.phase] = true
+		if rb.phase == "":
+			break
+		await t.frames(1)
+	t.check(saw.has("ladle") and saw.has("slide") and saw.has("eat"), "ramen: ladle, slide over and eat phases play")
+	t.check(rb.phase == "" and rb.bites == 3, "ramen: pilot eats it in three bites")
+	t.check(int(HubState.stats.get("ramen_bowls", 0)) == bowls2 + 1, "ramen: bowl counted")
+	t.check(String(m.keeper_by_key["ramen"]["last_line"]) == rb.last_line and rb.last_line != "", "ramen: cook says a line")
+	HubState.credits = 2
+	t.check(not rb.order() and HubState.credits == 2, "ramen: no bowl when broke")
+	HubState.credits = 100
 	m.order_ramen()
-	t.check(HubState.credits == c3 - VendorLogic.ramen_price(), "ordering ramen from the stall charges Credits")
-	hub.close_panel()
+	hub.end_focus(0.0)
+	await t.frames(2)
+	t.check(rb.phase == "" and HubState.credits == 100 - VendorLogic.ramen_price(), "ramen: Esc mid-bowl leaves cleanly, charged once")
+	rb.time_scale = 1.0
+
+	# ---- keepers greet by callsign
+	m.keeper_by_key["exchange"]["near"] = false
+	hub.pilot.global_position = Vector3(m.USE_X - 0.5, 0.1, m.stall_z(1))
+	m.check_greetings()
+	t.check(String(m.keeper_by_key["exchange"]["last_line"]).contains(String(HubState.profile["callsign"])), "keeper greets you by callsign")
+	hub.pilot.global_position = Vector3(0, 0.1, 0)
+	m.check_greetings()
+	t.check(not bool(m.keeper_by_key["exchange"]["near"]), "keeper forgets you once you walk off")
+
 	await t.frames(30)
 	var dpos: Vector3 = m.drone.position
 	await t.frames(20)

@@ -3,6 +3,11 @@ extends CanvasLayer
 ## In-run HUD drawn as the robot's sensor overlay: part damage map, heat,
 ## cargo, prompts, message log, and a static/glitch layer that grows as
 ## the chassis (and its optics) take damage.
+##
+## Feedback layer (see scripts/fx/): dynamic reticle with arm readiness and
+## charge, hit markers, damage-direction arcs, headset vignette/scanlines,
+## boot sequence, low-integrity warning. bind() also creates the FxDirector,
+## which hooks every robot for world FX, procedural audio and hit-stop.
 
 const STATIC_SHADER := """
 shader_type canvas_item;
@@ -16,7 +21,52 @@ void fragment() {
 }
 """
 
+const HEADSET_SHADER := """
+shader_type canvas_item;
+uniform float vignette = 0.35;
+uniform float scanlines = 0.05;
+uniform float red_pulse = 0.0;
+uniform float hurt = 0.0;
+uniform float boot = 0.0;
+void fragment() {
+	vec2 d = UV - vec2(0.5);
+	d.x *= 1.25;
+	float r = length(d);
+	float edge = smoothstep(0.38, 0.85, r);
+	float scan = scanlines * (0.5 + 0.5 * sin(UV.y * 900.0 + TIME * 6.0));
+	float sweep = boot * smoothstep(0.03, 0.0, abs(UV.y - fract(TIME * 0.9)));
+	vec3 tint = mix(vec3(0.0, 0.05, 0.06), vec3(0.75, 0.02, 0.0), clamp(red_pulse + hurt, 0.0, 1.0));
+	float a = edge * vignette + scan + edge * (red_pulse * 0.55 + hurt * 0.6) + boot * 0.35;
+	vec3 col = mix(tint, vec3(0.6, 1.0, 1.0), clamp(sweep, 0.0, 1.0));
+	COLOR = vec4(col, clamp(a + sweep * 0.5, 0.0, 1.0));
+}
+"""
+const FxDirectorScript := preload("res://scripts/fx/fx_director.gd")
+const ReticleScript := preload("res://scripts/fx/reticle.gd")
+
+const BOOT_TIME := 1.5
+const LOW_INTEGRITY := 0.3
+const HEAT_REDLINE := 85.0
+const ROW_FLASH_TIME := 0.5
+const AIM_RAY_LEN := 250.0
+const MAX_REAL_DELTA := 0.1
+const SPREAD_PER_SPEED := 18.0     # px of reticle spread at full move speed
+const SPREAD_BOOST := 12.0
+const SPREAD_SMOOTH := 12.0
+const HINT_TEXT := "WASD move · Mouse aim · LMB/RMB fire arms (hold heavy melee to charge) · Shift boost · Space dash · R vent · V camera · E pick up / hold to strip · Esc free mouse"
+const PART_TAGS := {"chassis": "CHASSIS", "legs": "LOCOMOTION", "weapon_l": "L ARM", "weapon_r": "R ARM", "core": "CORE"}
+
 var player: PlayerRobot
+var fx: FxDirector
+var reticle: Reticle
+var headset_mat: ShaderMaterial
+var boot_label: Label
+var warn_label: Label
+var heat_redline: ColorRect
+var boot_t: float = 0.0
+var integrity_critical: bool = false
+var _hurt: float = 0.0
+var _last_usec: int = 0
 var part_rows: Dictionary = {}   # slot -> {bar, label}
 var heat_bar: ProgressBar
 var heat_label: Label
@@ -34,6 +84,12 @@ var enemies_left: int = 0
 func bind(p: PlayerRobot) -> void:
 	player = p
 	_build()
+	boot_t = BOOT_TIME
+	fx = FxDirectorScript.new()
+	fx.name = "FxDirector"
+	fx.setup(self, p)
+	add_child(fx)
+	fx.sfx.play_2d.call_deferred("boot", -8.0)
 
 
 func _label(text: String, size: int, color: Color = Color.WHITE) -> Label:
@@ -67,14 +123,21 @@ func _build() -> void:
 	static_rect.material = static_mat
 	add_child(static_rect)
 
-	# Crosshair
-	var cross := _label("+", 30, Color(0.6, 1.0, 1.0))
-	cross.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	cross.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	cross.custom_minimum_size = Vector2(40, 40)
-	add_child(cross)
-	_place(cross, Control.PRESET_CENTER, Vector2(-20, -20))
+	# Headset overlay: vignette, scanlines, low-integrity pulse, boot sweep.
+	var headset := ColorRect.new()
+	headset.set_anchors_preset(Control.PRESET_FULL_RECT)
+	headset.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var hsh := Shader.new()
+	hsh.code = HEADSET_SHADER
+	headset_mat = ShaderMaterial.new()
+	headset_mat.shader = hsh
+	headset.material = headset_mat
+	add_child(headset)
 
+	# Dynamic reticle (replaces the old "+" crosshair).
+	reticle = ReticleScript.new()
+	reticle.name = "Reticle"
+	add_child(reticle)
 	# Part damage map (top left)
 	var panel := PanelContainer.new()
 	panel.position = Vector2(16, 16)
@@ -95,7 +158,7 @@ func _build() -> void:
 		row.add_child(name_l)
 		row.add_child(bar)
 		vb.add_child(row)
-		part_rows[slot] = {"bar": bar, "label": name_l}
+		part_rows[slot] = {"bar": bar, "label": name_l, "row": row, "flash": 0.0}
 
 	# Heat (bottom centre)
 	var heat_box := VBoxContainer.new()
@@ -109,6 +172,18 @@ func _build() -> void:
 	heat_bar.custom_minimum_size = Vector2(320, 18)
 	heat_bar.show_percentage = false
 	heat_box.add_child(heat_bar)
+	heat_redline = ColorRect.new()
+	heat_redline.color = Color(1.0, 0.15, 0.1)
+	heat_redline.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	heat_redline.anchor_left = HEAT_REDLINE / 100.0
+	heat_redline.anchor_right = HEAT_REDLINE / 100.0
+	heat_redline.anchor_top = 0.0
+	heat_redline.anchor_bottom = 1.0
+	heat_redline.offset_left = -1.5
+	heat_redline.offset_right = 1.5
+	heat_redline.offset_top = -4.0
+	heat_redline.offset_bottom = 4.0
+	heat_bar.add_child(heat_redline)
 
 	# Cargo + objective (top right)
 	var tr := VBoxContainer.new()
@@ -146,11 +221,28 @@ func _build() -> void:
 	_place(log_box, Control.PRESET_BOTTOM_LEFT, Vector2(16, -190))
 
 	# Controls hint (bottom right)
-	var hint := _label("WASD move · Mouse aim · LMB/RMB fire arms · Shift boost (heat)\nE pick up / hold to strip · Esc free mouse", 13, Color(0.8, 0.8, 0.8))
+	var hint := _label(HINT_TEXT, 13, Color(0.8, 0.8, 0.8))
+	hint.name = "ControlsHint"
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD
 	hint.custom_minimum_size = Vector2(600, 0)
 	add_child(hint)
 	_place(hint, Control.PRESET_BOTTOM_RIGHT, Vector2(-616, -56))
+
+	# Low integrity warning (above the heat bar)
+	warn_label = _label("INTEGRITY CRITICAL", 26, Color(1.0, 0.2, 0.15))
+	warn_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	warn_label.custom_minimum_size = Vector2(600, 0)
+	warn_label.visible = false
+	add_child(warn_label)
+	_place(warn_label, Control.PRESET_CENTER_BOTTOM, Vector2(-300, -130))
+
+	# Boot banner
+	boot_label = _label("", 30, Color(0.6, 1.0, 1.0))
+	boot_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	boot_label.custom_minimum_size = Vector2(800, 0)
+	add_child(boot_label)
+	_place(boot_label, Control.PRESET_CENTER, Vector2(-400, -110))
 
 
 func log_msg(text: String) -> void:
@@ -169,9 +261,128 @@ func _expire_msg(ref: WeakRef) -> void:
 		l.queue_free()
 
 
-func _process(_delta: float) -> void:
+# ------------------------------------------------------- feedback hooks
+## Called by FxDirector when one of the player's hits lands.
+## kind: "hit" | "part" | "kill".
+func on_player_hit(kind: String, slot: String, crit: bool) -> void:
+	if reticle:
+		reticle.show_hit(kind, String(PART_TAGS.get(slot, slot.to_upper())), crit)
+
+
+## Called by FxDirector when the player takes damage.
+func on_player_damaged(slot: String, attacker: Robot) -> void:
+	_hurt = 1.0
+	if part_rows.has(slot):
+		part_rows[slot]["flash"] = ROW_FLASH_TIME
+	if attacker == null or not is_instance_valid(attacker) or reticle == null:
+		return
+	reticle.add_direction(_screen_angle_to(attacker.global_position))
+
+
+func hit_marker_visible() -> bool:
+	return reticle != null and reticle.marker_visible()
+
+
+func kill_marker_visible() -> bool:
+	return hit_marker_visible() and reticle.marker_kind == "kill"
+
+
+func damage_indicator_count() -> int:
+	return reticle.dir_indicators.size() if reticle else 0
+
+
+func _camera() -> Camera3D:
+	var vp := get_viewport()
+	var cam := vp.get_camera_3d() if vp else null
+	if cam == null and player and "camera" in player:
+		cam = player.camera
+	return cam
+
+
+## Angle (radians) from the camera's facing to `world_pos` on the ground
+## plane: 0 = ahead, positive = to the right.
+func _screen_angle_to(world_pos: Vector3) -> float:
+	var cam := _camera()
+	var basis := cam.global_transform.basis if cam else player.global_transform.basis
+	var origin := cam.global_position if cam else player.global_position
+	var fwd := -basis.z
+	fwd.y = 0.0
+	var right := basis.x
+	right.y = 0.0
+	var v := world_pos - origin
+	v.y = 0.0
+	if v.length() < 0.01 or fwd.length() < 0.01:
+		return 0.0
+	return atan2(v.dot(right.normalized()), v.dot(fwd.normalized()))
+
+
+func _update_reticle(delta: float) -> void:
+	# Spread: movement + boost + weapon spread / bloom (degrees -> px).
+	var cam := _camera()
+	var vp_h := get_viewport().get_visible_rect().size.y if get_viewport() else 720.0
+	var px_per_deg := vp_h / (cam.fov if cam else 70.0)
+	var hv := Vector2(player.velocity.x, player.velocity.z).length()
+	var speed_k := clampf(hv / maxf(1.0, player.move_speed()), 0.0, 1.6)
+	var want := Reticle.MIN_GAP + speed_k * SPREAD_PER_SPEED
+	if speed_k > 1.05:
+		want += SPREAD_BOOST
+	var spread_deg := 0.0
+	reticle.arm_state.clear()
+	for slot in ["weapon_l", "weapon_r"]:
+		if not player.parts.has(slot):
+			continue
+		var w := player.weapon_data(slot)
+		var deg := float(w.get("spread", 0.0))
+		if player.has_method("get_bloom"):
+			deg += float(player.call("get_bloom", slot))
+		spread_deg = maxf(spread_deg, deg)
+		var cd_max := 1.0 / maxf(0.1, float(w.get("fire_rate", 1.0)))
+		var ready := 1.0 - clampf(float(player.cooldowns.get(slot, 0.0)) / cd_max, 0.0, 1.0)
+		var charge := 0.0
+		if player.has_method("get_charge"):
+			charge = float(player.call("get_charge", slot))
+		reticle.arm_state[slot] = {"ready": ready, "ok": player.has_weapon(slot) and player.shutdown_timer <= 0.0, "charge": charge}
+	want += spread_deg * px_per_deg
+	want = clampf(want, Reticle.MIN_GAP, Reticle.MAX_GAP)
+	reticle.gap = lerpf(reticle.gap, want, clampf(SPREAD_SMOOTH * delta, 0.0, 1.0))
+	reticle.over_enemy = _aim_over_enemy(cam)
+	reticle.tick(delta)
+
+
+func _aim_over_enemy(cam: Camera3D) -> bool:
+	if cam == null or not cam.is_inside_tree() or not player.is_inside_tree():
+		return false
+	var from := cam.global_position
+	var to := from - cam.global_transform.basis.z * AIM_RAY_LEN
+	var q := PhysicsRayQueryParameters3D.create(from, to, Robot.RAY_MASK, player.exclude_rids)
+	q.collide_with_areas = true
+	var hit := player.get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty():
+		return false
+	var col: Object = hit["collider"]
+	if col is Area3D and col.has_meta("robot"):
+		var r: Robot = col.get_meta("robot")
+		return r != null and not r.dead and r.team != player.team
+	return false
+
+
+func _process(delta: float) -> void:
 	if player == null:
 		return
+	# Wall-clock delta so hit-stop neither freezes the HUD nor (on the frame
+	# it starts) fast-forwards it.
+	var now := Time.get_ticks_usec()
+	var rdelta := delta if _last_usec == 0 else clampf(float(now - _last_usec) / 1000000.0, 0.0, MAX_REAL_DELTA)
+	_last_usec = now
+	_update_reticle(rdelta)
+	_hurt = maxf(0.0, _hurt - rdelta * 2.5)
+	for slot in part_rows:
+		var row: Dictionary = part_rows[slot]
+		var f := maxf(0.0, float(row["flash"]) - rdelta)
+		row["flash"] = f
+		var flash_k := f / ROW_FLASH_TIME
+		var blink := 1.0 if int(f * 16.0) % 2 == 0 else 0.4
+		(row["row"] as Control).modulate = Color(1, 1, 1).lerp(Color(1.0, 0.3, 0.25) * blink, flash_k) if f > 0.0 else Color(1, 1, 1)
 	for slot in part_rows:
 		var p: Dictionary = player.parts[slot]
 		var row: Dictionary = part_rows[slot]
@@ -185,9 +396,16 @@ func _process(_delta: float) -> void:
 
 	heat_bar.value = player.heat
 	heat_bar.modulate = Color(1, 1, 1).lerp(Color(1, 0.3, 0.1), player.heat / 100.0)
-	if player.shutdown_timer > 0.0:
+	var venting := player.has_method("is_venting") and bool(player.call("is_venting"))
+	if venting:
+		heat_label.text = "VENTING  %d%%" % int(player.heat)
+		heat_label.add_theme_color_override("font_color", Color(0.5, 0.9, 1.0))
+	elif player.shutdown_timer > 0.0:
 		heat_label.text = "OVERHEAT: SHUTDOWN %.1fs" % player.shutdown_timer
 		heat_label.add_theme_color_override("font_color", Color(1, 0.3, 0.2))
+	elif player.heat >= HEAT_REDLINE:
+		heat_label.text = "HEAT %d%%  REDLINE" % int(player.heat)
+		heat_label.add_theme_color_override("font_color", Color(1, 0.55, 0.2))
 	else:
 		heat_label.text = "HEAT %d%%" % int(player.heat)
 		heat_label.add_theme_color_override("font_color", Color(1, 1, 1))
@@ -203,4 +421,30 @@ func _process(_delta: float) -> void:
 		var c: Dictionary = player.parts["chassis"]
 		var dmg := 1.0 - clampf(float(c["hp"]) / maxf(1.0, float(c["max_hp"])), 0.0, 1.0)
 		glitch = dmg * 0.12 * (0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.02))
-	static_mat.set_shader_parameter("intensity", clampf(maxf(force_static, glitch + player.hit_flash * 0.25), 0.0, 1.0))
+	# Boot sequence: heavy static clearing over BOOT_TIME.
+	var boot_static := 0.0
+	if boot_t > 0.0:
+		boot_t = maxf(0.0, boot_t - rdelta)
+		var bk := boot_t / BOOT_TIME
+		boot_static = bk * bk * 0.95
+		boot_label.text = "ESTABLISHING LINK..." if bk > 0.45 else "LINK ESTABLISHED"
+		boot_label.modulate.a = 1.0 if bk > 0.1 else bk * 10.0
+		boot_label.visible = int(Time.get_ticks_msec() / 70) % 5 != 0 or bk < 0.45
+	else:
+		boot_label.visible = false
+	static_mat.set_shader_parameter("intensity", clampf(maxf(maxf(force_static, boot_static), glitch + player.hit_flash * 0.25), 0.0, 1.0))
+
+	# Low integrity: chassis or core under LOW_INTEGRITY.
+	integrity_critical = false
+	if not player.dead:
+		for slot in ["chassis", "core"]:
+			if player.parts.has(slot):
+				var pp: Dictionary = player.parts[slot]
+				if float(pp["hp"]) / maxf(1.0, float(pp["max_hp"])) < LOW_INTEGRITY:
+					integrity_critical = true
+	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.008)
+	warn_label.visible = integrity_critical
+	warn_label.modulate.a = 0.45 + 0.55 * pulse
+	headset_mat.set_shader_parameter("red_pulse", pulse * 0.8 if integrity_critical else 0.0)
+	headset_mat.set_shader_parameter("hurt", _hurt * 0.6)
+	headset_mat.set_shader_parameter("boot", boot_t / BOOT_TIME)

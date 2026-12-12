@@ -360,7 +360,7 @@ func _tool_charge_cost(id: String) -> float:
 func _economy() -> void:
 	var rng := _rng(8080)
 	var losing: Array = []
-	for tier in [1, 2, 3, 4]:
+	for tier in range(1, Loot.crate_tier_max() + 1):
 		var best := INF
 		for id in Loot.section("tools"):
 			if int(Loot.tool_info(id).get("opens", 0)) >= tier:

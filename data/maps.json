@@ -300,8 +300,9 @@
           "crate_ping_seconds": 45,
           "crate_ping_reveal": 6,
           "crate_tiers": {
-            "1": 65,
-            "2": 35
+            "1": 60,
+            "2": 32,
+            "3": 8
           },
           "one_way": true,
           "gate_unlock_hold": 1.5,
@@ -793,9 +794,11 @@
             ]
           ],
           "crate_tiers": {
-            "1": 35,
-            "2": 45,
-            "3": 20
+            "1": 25,
+            "2": 35,
+            "3": 25,
+            "4": 12,
+            "5": 3
           },
           "crate_ping_seconds": 40,
           "crate_ping_reveal": 7,

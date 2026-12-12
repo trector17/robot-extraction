@@ -419,11 +419,7 @@ class _Gen:
 		for d in cfg.get("districts", []):
 			districts.append(_norm_district(d))
 
-		mat_vc = StandardMaterial3D.new()
-		mat_vc.vertex_color_use_as_albedo = true
-		mat_vc.vertex_color_is_srgb = true
-		mat_vc.roughness = 0.88
-		mat_vc.metallic = 0.12
+		mat_vc = SurfaceMats.world_vc()
 
 		root = Node3D.new()
 		root.name = "WorldGen"

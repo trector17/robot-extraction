@@ -517,6 +517,7 @@ func _build() -> void:
 	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 1.05
+	PostFX.apply(env, "outdoor")
 	world_env = WorldEnvironment.new()
 	world_env.name = "WorldEnvironment"
 	world_env.environment = env
@@ -524,10 +525,7 @@ func _build() -> void:
 
 	sun = DirectionalLight3D.new()
 	sun.name = "Sun"
-	sun.shadow_enabled = true
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	sun.directional_shadow_max_distance = 140.0
-	sun.shadow_blur = 1.5
+	PostFX.tune_sun(sun, 140.0)
 	add_child(sun)
 
 	rain_particles = _make_rain()

@@ -150,7 +150,9 @@ static func world_vc() -> StandardMaterial3D:
 ## (with SSR on high quality the street picks up lights and sky). 0..1.
 static func set_wetness(w: float) -> void:
 	w = clampf(w, 0.0, 1.0)
-	if absf(w - wetness) < 0.01:
+	if w < 0.01:
+		w = 0.0   # snap so a drying fade always ends fully dry
+	if absf(w - wetness) < 0.005 and (w != 0.0 or wetness == 0.0):
 		return
 	wetness = w
 	for ref in _world_mats:

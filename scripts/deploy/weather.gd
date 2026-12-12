@@ -182,6 +182,12 @@ func _ready() -> void:
 
 
 # ---------------------------------------------------------------- setup
+## Wetness is global (SurfaceMats); dry out when the deployment ends so the
+## next map does not start wet.
+func _exit_tree() -> void:
+	SurfaceMats.set_wetness(0.0)
+
+
 func setup(p_map_id: String, rng: RandomNumberGenerator) -> void:
 	map_id = p_map_id
 	_rng = rng if rng != null else RandomNumberGenerator.new()

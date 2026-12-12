@@ -33,6 +33,7 @@ func _ready() -> void:
 	_build_ground()
 	_build_extracts()
 	_spawn_player()
+	_spawn_companion()
 	_spawn_enemies()
 	_build_obstacles()
 	hud = Hud.new()
@@ -117,6 +118,16 @@ func _spawn_player() -> void:
 	add_child(player)
 	player.died.connect(_on_player_died)
 	_blocked.append(SPAWN_POINT)
+
+
+## Companion hook: spawns the logic-chip companion beside the player when
+## GameState.companion is enabled (junkyard runs too, unless
+## config.on_junk_runs is false in data/builder/20_companion.json).
+## Does nothing if the companion module is absent.
+func _spawn_companion() -> void:
+	const COMPANION_DATA := "res://scripts/companion/companion_data.gd"
+	if ResourceLoader.exists(COMPANION_DATA):
+		load(COMPANION_DATA).spawn_in_yard(self, player, junk_run)
 
 
 func _spawn_enemies() -> void:

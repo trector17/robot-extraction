@@ -1,24 +1,45 @@
 extends Control
 ## Draws a GridBag as a cell grid with item tiles and reports clicks. The
-## inventory screen owns the logic; this only draws and maps the mouse to
-## cells. While an item is "held" it follows the cursor with a green / red
-## preview of where it would land.
+## screen that owns it does the logic; this only draws and maps the mouse to
+## cells. Each tile shows the item's rendered art (ItemIcons) on a rarity
+## glow, its name, and a count / condition tag.
+##
+## Held items: while something is held (by this grid or another one on the
+## same screen) the grid under the cursor previews where it would land in
+## green / red. Holding works by click-click or by press-drag-release; the
+## owner listens to cell_clicked and released.
 
 const Style := preload("res://scripts/garage/garage_style.gd")
 
 signal cell_clicked(cell: Vector2i, item_key: String)
 signal cell_right_clicked(cell: Vector2i, item_key: String)
 signal hover_changed(item_key: String)
+## Left button released anywhere after a press on this grid (global mouse
+## position). Lets the owner finish a drag onto another grid.
+signal released(global_pos: Vector2)
 
 var cell_px: int = 54
+## fit_into() keeps cells between these sizes.
+var min_cell: int = 64
+var max_cell: int = 132
 var bag: GridBag
 var entries: Dictionary = {}     # key -> entry (InvItems)
+## Key of the held item when it comes from this grid (its tile is hidden).
 var held_key: String = ""
+## Entry being held (from this grid or another). Empty = nothing held.
+var held_entry: Dictionary = {}
 var held_size: Vector2i = Vector2i.ONE
 var held_rot: bool = false
 var selected_key: String = ""
 var hover_cell: Vector2i = Vector2i(-1, -1)
+## Optional per-key progress (0..1) drawn as a bar over a tile (stripping).
+var progress: Dictionary = {}
+## Dim tint + caption over the whole grid (e.g. "BAG FULL").
+var caption: String = ""
 var _hover_key: String = ""
+var _pressed: bool = false
+
+static var _glow_tex: GradientTexture2D = null
 
 
 func _init() -> void:
@@ -26,13 +47,43 @@ func _init() -> void:
 	focus_mode = Control.FOCUS_NONE
 
 
+func _ready() -> void:
+	var n := ItemIcons.node()
+	if n != null and not n.icon_ready.is_connected(_on_icon_ready):
+		n.icon_ready.connect(_on_icon_ready)
+
+
+func _on_icon_ready(_key: String) -> void:
+	queue_redraw()
+
+
 func set_bag(p_bag: GridBag, entry_list: Array) -> void:
 	bag = p_bag
 	entries.clear()
 	for e in entry_list:
 		entries[String(e["key"])] = e
-	custom_minimum_size = Vector2(bag.width * cell_px + 1, bag.height * cell_px + 1)
+	_apply_size()
 	queue_redraw()
+
+
+func _apply_size() -> void:
+	if bag != null:
+		custom_minimum_size = Vector2(bag.width * cell_px + 1, bag.height * cell_px + 1)
+
+
+## Picks the biggest cell size (within min/max) that fits `avail` pixels.
+## Height can be ignored (scrolling stash) with fit_height = false.
+func fit_into(avail: Vector2, fit_height: bool = true) -> void:
+	if bag == null:
+		return
+	var c := avail.x / bag.width
+	if fit_height:
+		c = minf(c, avail.y / bag.height)
+	var px := clampi(int(floor(c)) - 1, min_cell, max_cell)
+	if px != cell_px:
+		cell_px = px
+		_apply_size()
+		queue_redraw()
 
 
 func cell_at(pos: Vector2) -> Vector2i:
@@ -43,29 +94,57 @@ func in_grid(cell: Vector2i) -> bool:
 	return bag != null and cell.x >= 0 and cell.y >= 0 and cell.x < bag.width and cell.y < bag.height
 
 
+## Grid cell under a global (canvas) position, or (-1, -1).
+func cell_at_global(gpos: Vector2) -> Vector2i:
+	var local := get_global_transform_with_canvas().affine_inverse() * gpos
+	var c := cell_at(local)
+	return c if in_grid(c) else Vector2i(-1, -1)
+
+
+func is_holding() -> bool:
+	return not held_entry.is_empty() or held_key != ""
+
+
 ## Top-left cell the held item would use, centred on the hovered cell.
 func held_origin(cell: Vector2i = hover_cell) -> Vector2i:
 	var d := GridBag.dims(held_size, held_rot)
 	return Vector2i(cell.x - (d.x - 1) / 2, cell.y - (d.y - 1) / 2)
 
 
+func _set_hover(c: Vector2i) -> void:
+	if c == hover_cell:
+		return
+	hover_cell = c
+	var k := bag.key_at(c) if in_grid(c) else ""
+	if k != _hover_key:
+		_hover_key = k
+		hover_changed.emit(k)
+	queue_redraw()
+
+
+func _input(event: InputEvent) -> void:
+	# Track the cursor even while another control holds the mouse (dragging
+	# from a different grid), so the drop preview follows.
+	if bag == null or not is_visible_in_tree():
+		return
+	if event is InputEventMouseMotion:
+		var local := get_local_mouse_position()
+		var c := cell_at(local)
+		_set_hover(c if Rect2(Vector2.ZERO, size).has_point(local) and in_grid(c) else Vector2i(-1, -1))
+	elif event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_LEFT and _pressed:
+		_pressed = false
+		released.emit(event.global_position)
+
+
 func _gui_input(event: InputEvent) -> void:
 	if bag == null:
 		return
-	if event is InputEventMouseMotion:
-		var c := cell_at(event.position)
-		if c != hover_cell:
-			hover_cell = c
-			var k := bag.key_at(c) if in_grid(c) else ""
-			if k != _hover_key:
-				_hover_key = k
-				hover_changed.emit(k)
-			queue_redraw()
-	elif event is InputEventMouseButton and event.pressed:
+	if event is InputEventMouseButton and event.pressed:
 		var c2 := cell_at(event.position)
 		if not in_grid(c2):
 			return
 		if event.button_index == MOUSE_BUTTON_LEFT:
+			_pressed = true
 			cell_clicked.emit(c2, bag.key_at(c2))
 			accept_event()
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
@@ -74,12 +153,28 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_MOUSE_EXIT:
+	if what == NOTIFICATION_MOUSE_EXIT and not _pressed:
 		hover_cell = Vector2i(-1, -1)
 		if _hover_key != "":
 			_hover_key = ""
 			hover_changed.emit("")
 		queue_redraw()
+
+
+# ------------------------------------------------------------------ draw
+static func glow_tex() -> GradientTexture2D:
+	if _glow_tex == null:
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 1, 0.55))
+		g.set_color(1, Color(1, 1, 1, 0.0))
+		_glow_tex = GradientTexture2D.new()
+		_glow_tex.gradient = g
+		_glow_tex.fill = GradientTexture2D.FILL_RADIAL
+		_glow_tex.fill_from = Vector2(0.5, 0.55)
+		_glow_tex.fill_to = Vector2(1.05, 1.1)
+		_glow_tex.width = 128
+		_glow_tex.height = 128
+	return _glow_tex
 
 
 func _draw() -> void:
@@ -90,61 +185,131 @@ func _draw() -> void:
 	for y in bag.height:
 		for x in bag.width:
 			var r := Rect2(x * cell_px, y * cell_px, cell_px, cell_px)
-			draw_rect(r, Color(0.07, 0.078, 0.095))
-			draw_rect(r, Color(0.17, 0.185, 0.22), false, 1.0)
+			draw_rect(r, Color(0.06, 0.066, 0.08))
+			draw_rect(r.grow(-3), Color(0.075, 0.082, 0.1))
+			draw_rect(r, Color(0.16, 0.175, 0.21), false, 1.0)
 	# Items
 	for k in bag.items:
 		var key := String(k)
 		if key == held_key:
 			continue
-		_draw_tile(key, bag.rect_of(key), font, 1.0)
-	# Held item preview
-	if held_key != "" and in_grid(hover_cell):
+		_draw_tile(entries.get(key, {}), key, bag.rect_of(key), font, 1.0)
+	# Held item preview (from this grid or another one)
+	var held := held_entry if not held_entry.is_empty() else entries.get(held_key, {})
+	if not held.is_empty() and in_grid(hover_cell):
 		var o := held_origin()
 		var d := GridBag.dims(held_size, held_rot)
 		var ok := bag.can_place(held_size, o.x, o.y, held_rot, held_key)
 		var pr := Rect2(o.x * cell_px, o.y * cell_px, d.x * cell_px, d.y * cell_px)
 		draw_rect(pr, Color(0.3, 0.9, 0.4, 0.22) if ok else Color(1.0, 0.3, 0.25, 0.25))
-		_draw_tile(held_key, Rect2i(o, d), font, 0.75)
-		draw_rect(pr, Color(0.4, 1.0, 0.5) if ok else Color(1.0, 0.35, 0.3), false, 2.0)
+		_draw_tile(held, "", Rect2i(o, d), font, 0.8, held_rot)
+		draw_rect(pr, Color(0.4, 1.0, 0.5) if ok else Color(1.0, 0.35, 0.3), false, 3.0)
+	if caption != "":
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.45))
+		var fs := clampi(cell_px / 4, 14, 26)
+		draw_string(font, Vector2(0, size.y * 0.5 + fs * 0.35), caption, HORIZONTAL_ALIGNMENT_CENTER, size.x, fs, Style.TEXT_DIM)
 
 
-func _draw_tile(key: String, cells: Rect2i, font: Font, alpha: float) -> void:
-	var e: Dictionary = entries.get(key, {})
-	var r := Rect2(cells.position.x * cell_px + 2, cells.position.y * cell_px + 2, cells.size.x * cell_px - 4, cells.size.y * cell_px - 4)
-	var col := Style.tier_color(InvItems.tier_of(e)) if not e.is_empty() else Color.GRAY
-	draw_rect(r, Color(col.r * 0.22, col.g * 0.22, col.b * 0.22, 0.95 * alpha))
+## Is this entry drawn rotated relative to its base footprint?
+func _is_rotated(e: Dictionary, cells: Rect2i) -> bool:
+	var s: Vector2i = e.get("size", Vector2i.ONE)
+	return s.x != s.y and cells.size == Vector2i(s.y, s.x)
+
+
+func _draw_tile(e: Dictionary, key: String, cells: Rect2i, font: Font, alpha: float, force_rot: Variant = null) -> void:
+	var pad := maxf(2.0, cell_px * 0.04)
+	var r := Rect2(cells.position.x * cell_px + pad, cells.position.y * cell_px + pad, cells.size.x * cell_px - pad * 2, cells.size.y * cell_px - pad * 2)
+	var tier := InvItems.tier_of(e) if not e.is_empty() else 1
+	var col := Style.tier_color(tier) if not e.is_empty() else Color.GRAY
+	# Rarity backdrop: dark base, soft tier glow behind the art.
+	draw_rect(r, Color(col.r * 0.16 + 0.03, col.g * 0.16 + 0.03, col.b * 0.16 + 0.035, 0.97 * alpha))
+	draw_texture_rect(glow_tex(), r, false, Color(col, (0.38 + 0.08 * Loot.tier_glow(tier)) * alpha))
+	var hovered := key != "" and key == _hover_key
 	var border := col
 	var bw := 1.5
-	if key == selected_key:
+	if key != "" and key == selected_key:
 		border = Style.ACCENT
 		bw = 3.0
-	elif key == _hover_key:
-		border = col.lightened(0.4)
-		bw = 2.0
-	draw_rect(r, Color(border, alpha), false, bw)
+	elif hovered:
+		border = col.lightened(0.45)
+		bw = 2.5
 	if e.is_empty():
+		draw_rect(r, Color(border, alpha), false, bw)
 		return
-	# Kind glyph strip on the left edge
-	var strip := Color(col, 0.85 * alpha)
-	draw_rect(Rect2(r.position, Vector2(4, r.size.y)), strip)
-	var max_chars := maxi(4, int(r.size.x / 7.5))
+	# Art
+	var tex := ItemIcons.for_entry(e)
+	var rot: bool = force_rot if force_rot != null else _is_rotated(e, cells)
+	if tex != null:
+		var inset := r.grow(-pad * 1.5)
+		var ts := tex.get_size()
+		var box := Vector2(inset.size.y, inset.size.x) if rot else inset.size
+		var k := minf(box.x / ts.x, box.y / ts.y)
+		var dsz := ts * k
+		if hovered:
+			dsz *= 1.05
+		var center := inset.get_center()
+		if rot:
+			draw_set_transform(center, PI / 2, Vector2.ONE)
+			draw_texture_rect(tex, Rect2(-dsz * 0.5, dsz), false, Color(1, 1, 1, alpha))
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		else:
+			draw_texture_rect(tex, Rect2(center - dsz * 0.5, dsz), false, Color(1, 1, 1, alpha))
+	else:
+		_draw_glyph(e, r, col, alpha)
+	# Rarity bar along the bottom and the border.
+	draw_rect(Rect2(r.position.x, r.end.y - 3, r.size.x, 3), Color(col, 0.9 * alpha))
+	draw_rect(r, Color(border, alpha), false, bw)
+	# Name (top-left) with a shadow so it reads over the art.
+	var fs := clampi(int(cell_px * 0.15), 11, 17)
+	var max_chars := maxi(4, int(r.size.x / (fs * 0.56)))
 	var title := InvItems.short_name(e, max_chars)
-	draw_string(font, r.position + Vector2(7, 15), title, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 9, 12, Color(Style.TEXT, alpha))
+	var tp := r.position + Vector2(5, fs + 2)
+	draw_string(font, tp + Vector2(1, 1), title, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 8, fs, Color(0, 0, 0, 0.85 * alpha))
+	draw_string(font, tp, title, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 8, fs, Color(Style.TEXT, alpha))
 	var sub := ""
+	var sub_col := Style.TEXT_DIM
 	match String(e["kind"]):
 		"part":
-			var inst: Dictionary = e.get("ref", {})
-			if not bool(inst.get("plain", false)):
-				sub = "%d%%" % int(float(inst.get("condition", 1.0)) * 100.0)
+			var inst: Dictionary = e.get("ref", {}) if e.get("ref") is Dictionary else {}
+			if not inst.is_empty() and not bool(inst.get("plain", false)):
+				var cond := float(inst.get("condition", 1.0))
+				sub = "%d%%" % int(cond * 100.0)
+				sub_col = Style.condition_color(cond)
 			var nm := Attachments.mods_of(inst).size()
 			if nm > 0:
 				sub += ("  " if sub != "" else "") + "+%d mod" % nm
 		"item":
 			sub = "x%d" % int(e.get("count", 1))
+			sub_col = Style.TEXT
 		"attachment":
 			sub = Attachments.socket_label(String(Attachments.info(String(e["id"])).get("socket", ""))).to_upper()
 			if bool((e.get("ref", {}) as Dictionary).get("found", false)):
-				draw_circle(r.position + Vector2(r.size.x - 7, 7), 3.0, Color(Style.WARN, alpha))
+				draw_circle(r.position + Vector2(r.size.x - 8, 8), 3.5, Color(Style.WARN, alpha))
 	if sub != "":
-		draw_string(font, r.position + Vector2(7, r.size.y - 6), sub, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 9, 11, Color(Style.TEXT_DIM, alpha))
+		var sfs := clampi(int(cell_px * 0.14), 11, 16)
+		var sp := Vector2(r.position.x + 4, r.end.y - 7)
+		draw_string(font, sp + Vector2(1, 1), sub, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 8, sfs, Color(0, 0, 0, 0.85 * alpha))
+		draw_string(font, sp, sub, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 8, sfs, Color(sub_col, alpha))
+	# Strip / search progress
+	if key != "" and progress.has(key):
+		var f := clampf(float(progress[key]), 0.0, 1.0)
+		draw_rect(r, Color(0, 0, 0, 0.45))
+		var bar := Rect2(r.position.x + 6, r.get_center().y - 5, r.size.x - 12, 10)
+		draw_rect(bar, Color(0.1, 0.1, 0.12))
+		draw_rect(Rect2(bar.position, Vector2(bar.size.x * f, bar.size.y)), Style.ACCENT)
+		draw_rect(bar, Style.ACCENT.darkened(0.3), false, 1.0)
+
+
+## Fallback while the art renders (or in headless runs): a simple glyph.
+func _draw_glyph(e: Dictionary, r: Rect2, col: Color, alpha: float) -> void:
+	var c := r.get_center()
+	var s := minf(r.size.x, r.size.y) * 0.22
+	var gc := Color(col.lightened(0.2), 0.55 * alpha)
+	match String(e.get("kind", "")):
+		"part":
+			draw_rect(Rect2(c - Vector2(s, s * 0.7), Vector2(s * 2, s * 1.4)), gc, false, 2.0)
+			draw_circle(c, s * 0.3, gc)
+		"attachment":
+			draw_arc(c, s, 0, TAU, 6, gc, 2.0)
+		_:
+			draw_circle(c, s * 0.8, Color(gc, gc.a * 0.6))

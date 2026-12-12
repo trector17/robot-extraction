@@ -206,12 +206,14 @@ static func stash_bag(entries: Array, saved: Dictionary) -> GridBag:
 	for e in entries:
 		var s: Vector2i = e["size"]
 		cells += s.x * s.y
+		cols = maxi(cols, mini(s.x, s.y))  # an item must fit (rotated) across
 	var rows := maxi(4, int(ceil(float(cells) / cols)) + 1)
 	for y in saved.values():
 		if y is Array and (y as Array).size() >= 2:
 			rows = maxi(rows, int(y[1]) + 2)
 	var bag := GridBag.build(cols, rows, entries, saved)
-	while not bag.overflow.is_empty():
+	var limit := rows + cells + 4  # every item fits in a column this tall
+	while not bag.overflow.is_empty() and rows < limit:
 		rows += 2
 		bag = GridBag.build(cols, rows, entries, saved)
 	var used := 0

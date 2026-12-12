@@ -418,11 +418,14 @@ func finish_run(extracted: bool, cargo_parts: Array, cargo_scrap: int, junk: boo
 				var lslot := String(e.get("slot", ""))
 				lost_names.append(PartDB.part_name(lid))
 				var uid := String(equipped.get(lslot, ""))
-				if uid == "" or String(get_instance(uid).get("id", "")) != lid:
+				var fitted := uid != "" and String(get_instance(uid).get("id", "")) == lid
+				if not fitted:
 					var copies := instances_of(lid)
 					uid = String(copies[0]["uid"]) if copies.size() > 0 else ""
 				if uid != "":
-					remove_part(uid, false)  # mounted attachments are lost with it
+					# The fitted part is lost with its mods; a fallback copy
+					# from the stash gives its mods back.
+					remove_part(uid, not fitted)
 			apply_wear(WEAR_SEVERED)
 			last_report += " %s rule: equipped parts lost: %s." % [zone_name if zone_name != "" else "Red Yard", ", ".join(lost_names)]
 			if equipped_real > lost_equipped.size():
@@ -470,7 +473,7 @@ func save_game() -> void:
 		return
 	f.store_string(JSON.stringify({
 		"version": SAVE_VERSION,
-		"inventory": inventory,
+		"inventory": _inventory_for_save(),
 		"equipped": equipped,
 		"next_uid": next_uid,
 		"research_done": research_done,
@@ -484,6 +487,29 @@ func save_game() -> void:
 		"scrap_banked": scrap_banked,
 		"last_report": last_report,
 	}, "  "))
+
+
+## Inventory without mods that were mounted mid-run and aren't secured
+## ("found"), so quitting before the run ends can't keep them.
+func _inventory_for_save() -> Array:
+	var out: Array = []
+	for inst in inventory:
+		var mods := Attachments.mods_of(inst)
+		var unsecured := false
+		for a in mods.values():
+			if bool(a.get("found", false)):
+				unsecured = true
+		if not unsecured:
+			out.append(inst)
+			continue
+		var copy: Dictionary = inst.duplicate(true)
+		var kept := {}
+		for socket in mods:
+			if not bool(mods[socket].get("found", false)):
+				kept[socket] = mods[socket]
+		copy["mods"] = kept
+		out.append(copy)
+	return out
 
 
 func load_game() -> void:

@@ -11,7 +11,7 @@ An extraction-style inventory: your robot on one side, a grid bag on the other. 
 | Place | Open with | Left side | Grid |
 |---|---|---|---|
 | In a run | **Tab** or **I** (gamepad: D-pad down) | 3D model of your robot, every equipped part with its condition, destroyed state and mod sockets | Your **cargo bag** |
-| Mech bay | **INVENTORY** button in the top bar | Same robot view, plus **Unequip** buttons | Your **stash**: spare parts, loose mods, Vault valuables |
+| Mech bay | **INVENTORY** button in the top bar | Same robot view, plus **Unequip** on optional slots (arms, chip) | Your **stash**: spare parts, loose mods, Vault valuables |
 
 While the bag is open mid-run your robot stops and can't fire. You're exposed while you sort, so find cover first. Esc or Tab closes it.
 
@@ -90,6 +90,7 @@ Every part type has named sockets. An attachment fits one socket type and change
 - Link severed: the bag is lost as before, **and** found mods mounted on equipped parts are lost. A mod you take off into the bag mid-run counts as found too. This stops "mount it to keep it" from beating the death rules.
 - Red Yard death: an equipped part that's lost takes its mods with it.
 - Selling, fusing or breaking down a part at base returns its mods to the stash.
+- Saves never store unsecured mods, so quitting mid-run doesn't keep them.
 
 Mounting a mod on an equipped part mid-run updates the robot's live stats right away (health keeps its ratio). Taking off a Cargo Rack is refused if the smaller bag couldn't hold what you carry.
 
@@ -131,7 +132,7 @@ Data shapes:
 
 Saves: `attachments`, `next_att_uid` and `stash_layout` were added to `user://scrapline_save.json`. Older saves load and get the starter mods.
 
-Tests: `tests/inventory_test.tscn` (116 checks). Screenshots: `tests/inventory_screenshot.tscn -- --mode=run|garage` (needs a real renderer, see the file header).
+Tests: `tests/inventory_test.tscn` (121 checks). Screenshots: `tests/inventory_screenshot.tscn -- --mode=run|garage` (needs a real renderer, see the file header).
 
 ## 6. Not built yet
 

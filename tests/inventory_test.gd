@@ -182,6 +182,25 @@ func _test_stash_saves() -> void:
 	var a2 := GameState.add_attachment("fin_array")
 	check(GameState.break_down_attachment(a2) == Attachments.scrap_value("fin_array") and GameState.scrap > scrap0, "scrap a spare attachment for Scrap")
 
+	# Unsecured (found) mods are never written to the save file
+	var eq_rifle := GameState.get_instance(String(GameState.equipped["weapon_l"]))
+	Attachments.mount(eq_rifle, "feed", {"uid": "a_r_found", "id": "drum_feeder", "found": true})
+	GameState.save_game()
+	var fs := FileAccess.open(GameState.save_path, FileAccess.READ)
+	var saved_txt := fs.get_as_text()
+	fs.close()
+	check(not saved_txt.contains("a_r_found") and Attachments.mods_of(eq_rifle).has("feed"), "a mid-run save skips unsecured mods (still mounted in memory)")
+	Attachments.unmount(eq_rifle, "feed")
+
+	# Red Yard fallback copy: its mods go back to the stash
+	GameState.equip("weapon_l", "")
+	var copy0: Dictionary = GameState.instances_of("scrap_rifle")[0]
+	var a3 := GameState.add_attachment("ranging_lens")
+	GameState.attach_mod(String(copy0["uid"]), "optic", a3)
+	GameState.finish_run(false, [], 0, false, [{"slot": "weapon_l", "id": "scrap_rifle"}], "Red Yard")
+	check(GameState.get_instance(String(copy0["uid"])).is_empty() and not GameState.get_attachment(a3).is_empty(), "Red Yard fallback copy is lost but its mods return to the stash")
+	GameState.new_game()
+
 	# Saves from before attachments existed get the starters
 	var f := FileAccess.open(GameState.save_path, FileAccess.READ)
 	var data: Dictionary = JSON.parse_string(f.get_as_text())
@@ -329,6 +348,10 @@ func _test_run() -> void:
 	var h0 := player.cargo_grid_dims().y
 	check(CargoOps.mount_from_bag(player, String(rack["uid"]), eq["chassis"], "plating", true) == "", "mount a Cargo Rack mid-run")
 	check(player.cargo_grid_dims().y > h0, "the bag grows (%d -> %d rows)" % [h0, player.cargo_grid_dims().y])
+	var fins := Attachments.make("fin_array")
+	player.cargo_attachments.append(fins)
+	CargoOps.mount_from_bag(player, String(fins["uid"]), eq["core"], "regulator", true)
+	check(is_equal_approx(float(player.get_meta("base_cooling", 0.0)), float(player.stats["cooling"])) and float(player.stats["cooling"]) > float(PartDB.get_part(String(eq["core"]["id"])).get("cooling", 0)), "cooling mod updates base_cooling for weather")
 
 	# The run-screen UI
 	var hud: Hud = yard.hud
@@ -444,6 +467,7 @@ func _test_garage_screen() -> void:
 	scr.pick_up(att_key)
 	check(scr.selected_key == String(light["uid"]) and scr.socket_box.get_child_count() > 0, "holding a mod keeps the selected stash part's sockets on screen")
 	check(scr.socket_clicked(light, "plating", false) == "", "mount on a stash part")
+	check(scr.unequip_slot("chassis") != "" and String(GameState.equipped["chassis"]) == hull_uid, "required slots can't be unequipped")
 	check(scr.unequip_slot("weapon_r") == "" and String(GameState.equipped["weapon_r"]) == "", "Unequip moves a part to the stash")
 	# Move in the stash grid persists
 	var k := String(scr.bag().items.keys()[0])

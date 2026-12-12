@@ -400,18 +400,34 @@ func cargo_bag() -> GridBag:
 	return bag
 
 
+var _bag_cache: GridBag = null
+var _bag_cache_sig: int = 0
+
+
+## Read-only view of the bag, rebuilt only when cargo changes (HUD and
+## prompts ask every frame). Never mutate the returned bag.
+func _cargo_bag_view() -> GridBag:
+	var att_ids: Array = cargo_attachments.map(func(a: Dictionary) -> String: return String(a.get("uid", "")))
+	var sig := hash([cargo_parts, cargo_instances.size(), att_ids, LootVault.run_items, cargo_capacity, cargo_layout])
+	if _bag_cache == null or sig != _bag_cache_sig:
+		_bag_cache = cargo_bag()
+		# cargo_bag() may auto-place entries and change the layout: sign after.
+		_bag_cache_sig = hash([cargo_parts, cargo_instances.size(), att_ids, LootVault.run_items, cargo_capacity, cargo_layout])
+	return _bag_cache
+
+
 func cargo_cells_text() -> String:
-	var bag := cargo_bag()
+	var bag := _cargo_bag_view()
 	return "%d/%d cells" % [bag.used_cells(), bag.total_cells()]
 
 
 ## Full = not even the smallest part fits any more.
 func cargo_full() -> bool:
-	return not cargo_bag().fits(InvItems.min_part_size())
+	return not _cargo_bag_view().fits(InvItems.min_part_size())
 
 
 func can_stow(size: Vector2i) -> bool:
-	return cargo_bag().fits(size)
+	return _cargo_bag_view().fits(size)
 
 
 func can_stow_part(id: String) -> bool:
@@ -467,6 +483,11 @@ func refresh_build_stats() -> void:
 		if not bool(p["destroyed"]):
 			p["hp"] = float(p["max_hp"]) * ratio
 	cargo_capacity = int(stats.get("cargo", cargo_capacity))
+	# Keep the deployment's weather cooling: new base, then re-apply weather.
+	set_meta("base_cooling", float(stats.get("cooling", 10.0)))
+	var yard := get_tree().get_first_node_in_group("yard") if is_inside_tree() else null
+	if yard != null and yard.has_method("_apply_cooling_to"):
+		yard.call("_apply_cooling_to", self)
 
 
 # ------------------------------------------------------- salvage and pickups

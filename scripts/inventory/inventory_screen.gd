@@ -269,7 +269,7 @@ func _refresh_slots() -> void:
 			h.add_child(Style.label("%d%%" % int(cond * 100.0), 13, Style.condition_color(cond)))
 		if is_run() and player.parts.has(slot) and bool(player.parts[slot]["destroyed"]):
 			h.add_child(Style.label("DESTROYED", 12, Style.BAD))
-		if not is_run():
+		if not is_run() and PartDB.OPTIONAL_SLOTS.has(slot):
 			var ub := Style.button("Unequip", 12)
 			ub.tooltip_text = "Move this part to the stash."
 			ub.pressed.connect(unequip_slot.bind(slot))
@@ -560,6 +560,10 @@ func equip_key(key: String) -> String:
 
 
 func unequip_slot(slot: String) -> String:
+	if not PartDB.OPTIONAL_SLOTS.has(slot):
+		var msg := "%s is required. Equip a replacement from the stash instead." % PartDB.SLOT_LABELS[slot]
+		_msg(msg, false)
+		return msg
 	var err := GameState.equip(slot, "")
 	if err == "":
 		GameState.save_game()

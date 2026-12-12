@@ -10,7 +10,8 @@ static func run(t: Node, hub: Hub) -> void:
 		return
 
 	# Snapshot state we mutate.
-	var inv0: Dictionary = GameState.inventory.duplicate(true)
+	var inv0: Array = GameState.inventory.duplicate(true)
+	var eq0: Dictionary = GameState.equipped.duplicate(true)
 	var lo0: Dictionary = GameState.loadout.duplicate(true)
 	var scrap0 := GameState.scrap
 	var runs0 := GameState.runs
@@ -31,8 +32,8 @@ static func run(t: Node, hub: Hub) -> void:
 	t.check(int(prices["Prototype"]) == 400 and int(prices["Relic"]) == 1000, "Prototype/Relic prices in data")
 
 	# ---- selling rules
-	GameState.inventory = {"light_frame": 1, "brawler_hull": 2, "junk_frame": 3, "scrap_rifle": 2, "buzz_saw": 1, "scout_wheels": 1, "battery_core": 1}
-	GameState.loadout = {"chassis": "light_frame", "legs": "scout_wheels", "weapon_l": "scrap_rifle", "weapon_r": "scrap_rifle", "core": "battery_core"}
+	_set_stash({"light_frame": 1, "brawler_hull": 2, "junk_frame": 3, "scrap_rifle": 2, "buzz_saw": 1, "scout_wheels": 1, "battery_core": 1},
+		{"chassis": "light_frame", "legs": "scout_wheels", "weapon_l": "scrap_rifle", "weapon_r": "scrap_rifle", "core": "battery_core"})
 	t.check(VendorLogic.free_count("scrap_rifle") == 0, "two equipped rifles leave 0 free")
 	t.check(VendorLogic.free_count("brawler_hull") == 2, "unequipped hulls are free")
 	t.check(not VendorLogic.sell_part("junk_frame") and GameState.owned("junk_frame") == 3, "cannot sell junk parts")
@@ -46,7 +47,7 @@ static func run(t: Node, hub: Hub) -> void:
 	t.check(int(HubState.stats.get("parts_sold", 0)) == sold0 + 1, "parts_sold stat bumped")
 	t.check(HubState.ledger_total("credits", "sell_part") >= 60, "sale logged as sell_part")
 	VendorLogic.sell_part("brawler_hull")
-	t.check(not GameState.inventory.has("brawler_hull"), "selling the last copy clears it from the stash")
+	t.check(GameState.owned("brawler_hull") == 0, "selling the last copy clears it from the stash")
 	t.check(not VendorLogic.sell_part("brawler_hull"), "cannot sell what you don't own")
 
 	# ---- daily stock
@@ -192,6 +193,7 @@ static func run(t: Node, hub: Hub) -> void:
 	t.check(inside, "interactables are inside the vendors zone")
 	HubState.credits = 1000
 	GameState.inventory = inv0.duplicate(true)
+	GameState.equipped = eq0.duplicate(true)
 	GameState.loadout = lo0.duplicate(true)
 	for key in ["broker", "exchange", "board", "tailor", "ramen"]:
 		var it2: HubInteractable = m.interactables[key]
@@ -219,6 +221,7 @@ static func run(t: Node, hub: Hub) -> void:
 
 	# ---- restore
 	GameState.inventory = inv0
+	GameState.equipped = eq0
 	GameState.loadout = lo0
 	GameState.scrap = scrap0
 	GameState.runs = runs0
@@ -230,3 +233,15 @@ static func run(t: Node, hub: Hub) -> void:
 	HubState.stats = stats0
 	HubState.set_profile(prof0)
 	HubState.wallet_changed.emit()
+
+
+## Rebuilds the stash as part instances (Robot Builder's model) and fits a loadout.
+static func _set_stash(counts: Dictionary, lo: Dictionary) -> void:
+	GameState.inventory = []
+	for slot in GameState.equipped:
+		GameState.equipped[slot] = ""
+	for id in counts:
+		for i in int(counts[id]):
+			GameState.add_part(String(id))
+	for slot in PartDB.SLOTS:
+		GameState.equip_id(slot, String(lo.get(slot, "")))

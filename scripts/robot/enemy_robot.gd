@@ -118,10 +118,13 @@ func has_line_of_sight() -> bool:
 ## pilots. Picks the nearest one it can see, biased toward its last
 ## attacker. With no rivals around, the target is left alone (old yard).
 func _select_target() -> void:
+	# Null out freed refs first: an extracted rival pilot has left the map.
+	if target != null and not is_instance_valid(target):
+		target = null
+	if last_attacker != null and not is_instance_valid(last_attacker):
+		last_attacker = null
 	if player_target == null and target != null and not target.is_in_group("rivals") and not target.is_in_group("enemies"):
 		player_target = target
-	if target != null and not is_instance_valid(target):
-		target = null  # an extracted rival pilot left the map
 	var rivals := get_tree().get_nodes_in_group("rivals")
 	if rivals.is_empty():
 		if (target == null or target.dead) and player_target and is_instance_valid(player_target) and not player_target.dead:

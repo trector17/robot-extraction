@@ -6,7 +6,6 @@ extends Node3D
 ## inside, a summary toast on leaving and a reality check every 30 minutes.
 
 const BlackjackPanel := preload("res://scripts/hub/casino/blackjack_panel.gd")
-const RoulettePanel := preload("res://scripts/hub/casino/roulette_panel.gd")
 const SlotsPanel := preload("res://scripts/hub/casino/slots_panel.gd")
 
 const X0 := -45.6
@@ -247,43 +246,18 @@ func _build_bar() -> void:
 
 
 func _build_roulette() -> void:
+	# In-world table (scripts/hub/casino/roulette_table.gd): runs its own rounds.
 	var c := Vector3(-31.0, 0, -12.0)
-	Hub.solid_box(self, Vector3(5.0, 0.85, 2.4), c + Vector3(0, 0.425, 0), Color(0.3, 0.15, 0.06))
-	RobotBuilder.add_box(self, Vector3(5.1, 0.06, 2.5), c + Vector3(0, 0.88, 0), GOLD)
-	RobotBuilder.add_box(self, Vector3(4.9, 0.04, 2.3), c + Vector3(0, 0.92, 0), FELT)
-	# Betting layout on the felt: 12 x 3 grid of red/black squares.
-	for col in 12:
-		for row in 3:
-			var n := col * 3 + (3 - row)
-			var sq := RobotBuilder.add_box(self, Vector3(0.24, 0.01, 0.42), c + Vector3(-0.9 + col * 0.27, 0.945, -0.6 + row * 0.45), CasinoWheelView.pocket_color(n))
-			sq.set_meta("n", n)
-	RobotBuilder.add_box(self, Vector3(0.24, 0.01, 1.32), c + Vector3(-1.2, 0.945, -0.15), CasinoWheelView.pocket_color(0))
-	# 3D wheel at the west end.
-	var bowl := c + Vector3(-1.9, 0.95, 0)
-	RobotBuilder.add_cylinder(self, 0.78, 0.18, bowl, Vector3.ZERO, Color(0.35, 0.2, 0.08))
-	_wheel_pivot = Node3D.new()
-	_wheel_pivot.position = bowl + Vector3(0, 0.1, 0)
-	add_child(_wheel_pivot)
-	RobotBuilder.add_cylinder(_wheel_pivot, 0.62, 0.04, Vector3.ZERO, Vector3.ZERO, Color(0.15, 0.1, 0.05))
-	var step := TAU / CasinoRoulette.WHEEL.size()
-	for i in CasinoRoulette.WHEEL.size():
-		var a := i * step
-		var p := RobotBuilder.add_box(_wheel_pivot, Vector3(0.09, 0.03, 0.2), Vector3(sin(a) * 0.5, 0.03, -cos(a) * 0.5), CasinoWheelView.pocket_color(CasinoRoulette.WHEEL[i]))
-		p.rotation.y = -a
-	RobotBuilder.add_cylinder(_wheel_pivot, 0.3, 0.08, Vector3(0, 0.04, 0), Vector3.ZERO, Color(0.45, 0.28, 0.1))
-	RobotBuilder.add_cylinder(_wheel_pivot, 0.04, 0.25, Vector3(0, 0.15, 0), Vector3.ZERO, GOLD)
-	for k in 4:
-		RobotBuilder.add_box(_wheel_pivot, Vector3(0.5, 0.03, 0.04), Vector3(0, 0.2, 0), GOLD).rotation.y = k * PI / 4
-	# Croupier on the north side, gamblers on the south side.
-	_npc(c + Vector3(-0.6, 0, -1.7), PI, 4301, "staff", _staff_look())
-	_npc(c + Vector3(-1.4, 0, 1.75), 0.0, 4302, "gambler")
-	_npc(c + Vector3(1.6, 0, 1.8), 0.15, 4303, "gambler")
-	_npc(c + Vector3(2.9, 0, 0.4), PI / 2 + 0.2, 4304, "gambler")
+	var table := RouletteTable.new()
+	table.name = "RouletteTable"
+	table.position = c
+	add_child(table)
+	table.setup(hub, self, roulette)
 	var sign := hub.add_sign("ROULETTE", Vector3(c.x, 3.7, c.z), Color(1.0, 0.3, 0.3), 70, self, true)
 	_pulse_signs.append(sign)
 	_chandelier(c + Vector3(0, 5.3, 0))
 	Hub.light(self, c + Vector3(0, 4.6, 0), Color(1.0, 0.8, 0.55), 2.4, 10)
-	_add_it("roulette", "Play roulette", open_roulette, c + Vector3(0.0, 0, 1.75), 2.2)
+	_add_it("roulette", "Play roulette", open_roulette, c + Vector3(0.6, 0, 1.9), 2.2)
 
 
 func _chandelier(p: Vector3) -> void:
@@ -472,9 +446,7 @@ func open_blackjack(i: int) -> void:
 
 
 func open_roulette() -> void:
-	var w := HubUI.window("ROULETTE  -  SINGLE ZERO", Vector2(1140, 640), Color(1.0, 0.35, 0.35))
-	(w["body"] as VBoxContainer).add_child(RoulettePanel.new(roulette, self))
-	hub.open_panel(w["root"])
+	(get_node("RouletteTable") as RouletteTable).sit()
 
 
 func open_slots(i: int) -> void:

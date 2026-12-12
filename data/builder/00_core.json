@@ -1,19 +1,26 @@
 {
-  "_readme": "Robot builder data, merged over data/parts.json by PartDB. parts: new parts (or overrides by id). part_patches: add fields to base parts. families: 3-piece set bonuses (mods keys: capacity_pct, cooling_pct, speed_pct, hp_pct, damage_pct, output_add, cargo_add). research: projects that unlock fabricator recipes (a part with fab_research needs that project). fab_cost: Scrap to fabricate.",
+  "_readme": "Robot builder data, merged over data/parts.json by PartDB (files load in sorted order, so 00_core.json patches only parts that already exist: base parts and parts defined here; catalog parts carry their own family/fab fields in 10_catalog.json part_patches). parts: new parts (or overrides by id). part_patches: add fields to existing parts. families: set bonuses, active when threshold parts of the family are equipped (any slot, chip included; mods keys: capacity_pct, cooling_pct, speed_pct, hp_pct, damage_pct, output_add, cargo_add). research: projects that unlock fabricator recipes (a part with fab_research needs that project; requires lists prerequisite projects). fab_cost: Scrap to fabricate.",
 
   "families": {
     "hydraulic": {"name": "Hydraulic", "threshold": 3, "desc": "Heavy pistons and rams.", "mods": {"capacity_pct": 15, "hp_pct": 10}},
-    "ion": {"name": "Ion", "threshold": 3, "desc": "Charged-particle tech that runs cool.", "mods": {"cooling_pct": 25, "output_add": 4}}
+    "ion": {"name": "Ion", "threshold": 3, "desc": "Charged-particle tech that runs cool.", "mods": {"cooling_pct": 25, "output_add": 4}},
+    "tesla": {"name": "Arc", "threshold": 3, "desc": "Coils and capacitors that overcharge every shot.", "mods": {"damage_pct": 10, "output_add": 3}},
+    "thermal": {"name": "Thermal", "threshold": 3, "desc": "Furnace-grade parts built to live in the heat.", "mods": {"cooling_pct": 30, "hp_pct": 5}},
+    "scavenger": {"name": "Junk-Rig", "threshold": 3, "desc": "Mismatched salvage that somehow fits together. Deep pockets.", "mods": {"cargo_add": 4, "capacity_pct": 10}},
+    "optics": {"name": "Precision Optics", "threshold": 3, "desc": "Ground lenses and stabilisers for surgical shots.", "mods": {"damage_pct": 12, "cooling_pct": 10}}
   },
 
   "part_patches": {
-    "brawler_hull": {"family": "hydraulic"},
+    "brawler_hull": {"family": "hydraulic", "class": "heavy"},
     "walker_legs": {"family": "hydraulic", "fab_cost": 90, "fab_research": "servo_mechanics"},
-    "heavy_treads": {"family": "hydraulic"},
-    "power_fist": {"family": "hydraulic"},
-    "ion_laser": {"family": "ion"},
-    "reactor_core": {"family": "ion"},
-    "light_frame": {"fab_cost": 45},
+    "heavy_treads": {"family": "hydraulic", "fab_cost": 110, "fab_research": "heavy_hydraulics"},
+    "power_fist": {"family": "hydraulic", "fab_cost": 100, "fab_research": "heavy_hydraulics"},
+    "ion_laser": {"family": "ion", "fab_cost": 110, "fab_research": "charged_particles"},
+    "reactor_core": {"family": "ion", "fab_cost": 120, "fab_research": "charged_particles"},
+    "overclock_core": {"family": "thermal"},
+    "light_frame": {"fab_cost": 45, "class": "scout"},
+    "junk_frame": {"class": "scout"},
+    "siege_body": {"class": "heavy"},
     "scout_wheels": {"fab_cost": 35},
     "scrap_rifle": {"fab_cost": 40},
     "buzz_saw": {"fab_cost": 45},
@@ -27,7 +34,19 @@
   ],
 
   "research": [
-    {"id": "servo_mechanics", "name": "Servo Mechanics", "cost": 60, "requires": [], "desc": "Lets the fabricator build Walker Legs."}
+    {"id": "servo_mechanics", "name": "Servo Mechanics", "cost": 60, "requires": [], "desc": "Lets the fabricator build Walker Legs."},
+    {"id": "heavy_hydraulics", "name": "Heavy Hydraulics", "cost": 140, "requires": ["servo_mechanics"], "desc": "High-pressure rams: Heavy Treads, Power Fist, Anvil Hammer, Piston Ram, Augur Drill, Ox Quad."},
+    {"id": "multi_limb_gait", "name": "Multi-Limb Gait", "cost": 200, "requires": ["heavy_hydraulics"], "desc": "Gait software for six legs: Tick Spider Rig, Strider Legs."},
+    {"id": "scrap_ballistics", "name": "Scrap Ballistics", "cost": 50, "requires": [], "desc": "Proper chambers and feeds: Mule Carbine, Brass Hornet."},
+    {"id": "breaching_charges", "name": "Breaching Charges", "cost": 110, "requires": ["scrap_ballistics"], "desc": "Bigger shells: Doublewide Breacher, Pounder Cannon."},
+    {"id": "rocketry", "name": "Rocketry", "cost": 180, "requires": ["breaching_charges"], "desc": "Solid-fuel tubes: Flock Rocket Pod."},
+    {"id": "lens_grinding", "name": "Lens Grinding", "cost": 120, "requires": ["scrap_ballistics"], "desc": "Ground optics: Longsight Rifle, Seam Cutter Beam, Steady Eye."},
+    {"id": "edge_metallurgy", "name": "Edge Metallurgy", "cost": 70, "requires": [], "desc": "Hardened edges: Butcher Cleaver, Ripsaw Bar."},
+    {"id": "thermal_dynamics", "name": "Thermal Dynamics", "cost": 90, "requires": [], "desc": "Heat-proof linings: Kiln Hull, Furnace Heart, Kiln Logic."},
+    {"id": "coil_winding", "name": "Coil Winding", "cost": 80, "requires": [], "desc": "Copper coils: Arc Caster."},
+    {"id": "charged_particles", "name": "Charged Particles", "cost": 150, "requires": ["coil_winding"], "desc": "Field emitters: Ion Laser, Reactor Core, Plasma Spitter, Skimmer Hover Skirt, Ion Whisper."},
+    {"id": "combustion_jets", "name": "Combustion Jets", "cost": 260, "requires": ["thermal_dynamics", "multi_limb_gait"], "desc": "Afterburner skids: Kick Jets, Searing Edge."},
+    {"id": "rail_theory", "name": "Rail Theory", "cost": 380, "requires": ["lens_grinding", "charged_particles"], "desc": "Magnetic accelerators and focusing prisms: Needle Rail, Prism Lance."}
   ],
 
   "starter_inventory": {"coolant_logic": 1},

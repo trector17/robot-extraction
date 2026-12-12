@@ -32,6 +32,7 @@ Every owned part is unique:
 | `stars` 0-3 | From fusion. +6% to main stats per star. |
 | `refine` 0-2 | +10% to main stats per level and +1 effective tier. |
 | `affixes` | Rolled by Loot (`Loot.apply_affixes`), applied by BuildStats if the loot script exists. |
+| `mods` | Mounted attachments `{socket: {uid, id}}`, applied by BuildStats. See [inventory.md](inventory.md). |
 
 Saves are version 2. Version 1 saves (part counts) migrate automatically.
 

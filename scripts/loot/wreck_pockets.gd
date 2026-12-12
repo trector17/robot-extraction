@@ -37,6 +37,7 @@ static func fill(wreck: Robot, enemy_type: String, rng: RandomNumberGenerator = 
 				var a := r.randf_range(0, TAU)
 				crate.global_position = wreck.global_position + Vector3(cos(a), 0, sin(a)) * (1.8 + crate_n * 0.6)
 				crate.global_position.y = 0.0
+	bag_drops.append_array(Attachments.roll_bonus("wreck", zone, r))  # after the table roll
 	if not bag_drops.is_empty() and parent != null:
 		var bag := LootContainer.create("bag")
 		bag.display_name = "Loot Bag"

@@ -15,6 +15,12 @@ var loadout: Dictionary = {}     # slot -> part id, mirror of `equipped`
 var next_uid: int = 1
 var research_done: Array = []    # completed research project ids
 var companion: Dictionary = {}   # companion bot build + logic chip rules
+## Loose attachments in the stash ({uid "a_N", id}). Mounted ones live in
+## their part instance's "mods" (see scripts/inventory/attachments.gd).
+var attachments: Array = []
+var next_att_uid: int = 1
+## Garage stash grid layout: {key: [x, y, rot]} (scripts/inventory/grid_bag.gd).
+var stash_layout: Dictionary = {}
 var scrap: int = 0
 var runs: int = 0
 var extracts: int = 0
@@ -106,16 +112,119 @@ func add_part(part: Variant, condition: float = 1.0) -> String:
 	return String(inst["uid"])
 
 
-## Removes an instance from the stash (unequipping it first).
-func remove_part(uid: String) -> Dictionary:
+## Removes an instance from the stash (unequipping it first). Attachments
+## mounted on it go back to the loose stash unless keep_mods is false (the
+## part is lost with everything on it, e.g. the Red Yard death rule).
+func remove_part(uid: String, keep_mods: bool = true) -> Dictionary:
 	for i in inventory.size():
 		if String(inventory[i]["uid"]) == uid:
 			for slot in equipped:
 				if String(equipped[slot]) == uid:
 					equipped[slot] = ""
 			_sync_loadout()
-			return inventory.pop_at(i)
+			var inst: Dictionary = inventory.pop_at(i)
+			if keep_mods:
+				for a in Attachments.mods_of(inst).values():
+					add_attachment(a)
+				inst["mods"] = {}
+			stash_layout.erase(uid)
+			return inst
 	return {}
+
+
+# ------------------------------------------------------------ attachments
+## Adds a loose attachment to the stash (an id or an instance). Returns uid.
+func add_attachment(att: Variant) -> String:
+	var a: Dictionary = (att as Dictionary).duplicate(true) if att is Dictionary else {"uid": "", "id": String(att)}
+	if not Attachments.exists(String(a.get("id", ""))):
+		push_warning("GameState.add_attachment: unknown attachment %s" % a.get("id", ""))
+		return ""
+	a.erase("found")
+	var uid := String(a.get("uid", ""))
+	if _att_uid_num(uid) <= 0 or not get_attachment(uid).is_empty() or _mounted_uid_exists(uid):
+		a["uid"] = "a_%d" % next_att_uid
+		next_att_uid += 1
+	attachments.append(a)
+	return String(a["uid"])
+
+
+func get_attachment(uid: String) -> Dictionary:
+	for a in attachments:
+		if String(a["uid"]) == uid:
+			return a
+	return {}
+
+
+func remove_attachment(uid: String) -> Dictionary:
+	for i in attachments.size():
+		if String(attachments[i]["uid"]) == uid:
+			stash_layout.erase(uid)
+			return attachments.pop_at(i)
+	return {}
+
+
+## A fresh stash uid for an attachment ("a_N").
+func claim_att_uid() -> String:
+	next_att_uid += 1
+	return "a_%d" % (next_att_uid - 1)
+
+
+## N for a stash uid "a_N", else 0 (run-made uids get a stash uid on banking).
+static func _att_uid_num(uid: String) -> int:
+	var n := uid.trim_prefix("a_")
+	return n.to_int() if uid.begins_with("a_") and n.is_valid_int() else 0
+
+
+func _mounted_uid_exists(uid: String) -> bool:
+	for inst in inventory:
+		for a in Attachments.mods_of(inst).values():
+			if String(a.get("uid", "")) == uid:
+				return true
+	return false
+
+
+## Mounts a loose stash attachment on an owned part. Returns "" or an error.
+func attach_mod(part_uid: String, socket: String, att_uid: String) -> String:
+	var inst := get_instance(part_uid)
+	if inst.is_empty():
+		return "You don't own that part."
+	var a := get_attachment(att_uid)
+	if a.is_empty():
+		return "That attachment isn't in your stash."
+	var err := Attachments.mount(inst, socket, a)
+	if err == "":
+		remove_attachment(att_uid)
+		save_game()
+	return err
+
+
+## Takes the attachment out of a part's socket and puts it in the stash.
+func detach_mod(part_uid: String, socket: String) -> String:
+	var inst := get_instance(part_uid)
+	if inst.is_empty():
+		return "You don't own that part."
+	var a := Attachments.unmount(inst, socket)
+	if a.is_empty():
+		return "Nothing in that socket."
+	add_attachment(a)
+	save_game()
+	return ""
+
+
+## Breaks a loose attachment down for Scrap. Returns the Scrap gained (0 = failed).
+func break_down_attachment(uid: String) -> int:
+	var a := remove_attachment(uid)
+	if a.is_empty():
+		return 0
+	var gain := Attachments.scrap_value(String(a["id"]))
+	scrap += gain
+	save_game()
+	return gain
+
+
+func _grant_starter_attachments() -> void:
+	for id in Attachments.data().get("starter", []):
+		add_attachment(String(id))
 
 
 func get_instance(uid: String) -> Dictionary:
@@ -313,7 +422,7 @@ func finish_run(extracted: bool, cargo_parts: Array, cargo_scrap: int, junk: boo
 					var copies := instances_of(lid)
 					uid = String(copies[0]["uid"]) if copies.size() > 0 else ""
 				if uid != "":
-					remove_part(uid)
+					remove_part(uid, false)  # mounted attachments are lost with it
 			apply_wear(WEAR_SEVERED)
 			last_report += " %s rule: equipped parts lost: %s." % [zone_name if zone_name != "" else "Red Yard", ", ".join(lost_names)]
 			if equipped_real > lost_equipped.size():
@@ -334,6 +443,10 @@ func new_game() -> void:
 	next_uid = 1
 	research_done = []
 	companion = {}
+	attachments = []
+	next_att_uid = 1
+	stash_layout = {}
+	_grant_starter_attachments()
 	var ids: Array = PartDB.starter_inventory.keys()
 	ids.sort()
 	for id in ids:
@@ -362,6 +475,9 @@ func save_game() -> void:
 		"next_uid": next_uid,
 		"research_done": research_done,
 		"companion": companion,
+		"attachments": attachments,
+		"next_att_uid": next_att_uid,
+		"stash_layout": stash_layout,
 		"scrap": scrap,
 		"runs": runs,
 		"extracts": extracts,
@@ -386,6 +502,10 @@ func load_game() -> void:
 	next_uid = int(data.get("next_uid", 1))
 	research_done = data.get("research_done", [])
 	companion = data.get("companion", {})
+	attachments = []
+	next_att_uid = int(data.get("next_att_uid", 1))
+	var sl: Variant = data.get("stash_layout", {})
+	stash_layout = sl if sl is Dictionary else {}
 	var inv: Variant = data.get("inventory", [])
 	if inv is Dictionary:
 		# Save version 1: {part_id: count} + loadout of ids. Migrate to instances.
@@ -416,6 +536,17 @@ func load_game() -> void:
 		for slot in PartDB.SLOTS:
 			if equip(slot, String(eq.get(slot, ""))) != "":
 				equipped[slot] = ""
+	# Attachments (added after save version 2): older saves get the starters.
+	for inst in inventory:
+		for a in Attachments.mods_of(inst).values():
+			next_att_uid = maxi(next_att_uid, _att_uid_num(String(a.get("uid", ""))) + 1)
+	if data.has("attachments"):
+		for a in data.get("attachments", []):
+			if a is Dictionary and Attachments.exists(String(a.get("id", ""))):
+				attachments.append(a)
+				next_att_uid = maxi(next_att_uid, _att_uid_num(String(a.get("uid", ""))) + 1)
+	else:
+		_grant_starter_attachments()
 	_fill_empty_required_slots()
 	_sync_loadout()
 	scrap = int(data.get("scrap", 0))

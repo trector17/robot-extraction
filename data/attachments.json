@@ -1,0 +1,50 @@
+{
+  "_readme": "Attachments (mods). Each part type has named sockets; an attachment fits one socket. `stats` change the part it is mounted on: <field>_pct multiplies a part field by (1 + pct/100), <field>_add adds to it. Fields are the part's own JSON fields (damage, fire_rate, heat, range, spread, health, weight, power, cargo, capacity, speed, output, cooling). Attachments are found in containers and wreck loot bags (`drops`), mounted on parts in the garage or mid-run, and carried in the cargo grid. Mods mounted during a run are only secured when you extract.",
+  "sockets": {
+    "weapon_ranged": ["muzzle", "optic", "feed"],
+    "weapon_melee": ["edge", "grip"],
+    "chassis": ["plating"],
+    "legs": ["drive"],
+    "core": ["regulator"]
+  },
+  "socket_labels": {
+    "muzzle": "Muzzle",
+    "optic": "Optic",
+    "feed": "Feed",
+    "edge": "Edge",
+    "grip": "Grip",
+    "plating": "Plating",
+    "drive": "Drive",
+    "regulator": "Regulator"
+  },
+  "attachments": {
+    "flash_baffle": {"name": "Flash Baffle", "tier": 1, "socket": "muzzle", "stats": {"spread_pct": -20, "heat_pct": -5}, "scrap": 6, "desc": "A coffee can of steel wool. Tightens the spray, hides the flash."},
+    "choke_collar": {"name": "Choke Collar", "tier": 2, "socket": "muzzle", "stats": {"damage_pct": 8, "spread_pct": 15}, "scrap": 12, "desc": "Squeezes the shot. Hits harder, wanders more."},
+    "long_bore": {"name": "Long Bore Sleeve", "tier": 3, "socket": "muzzle", "stats": {"range_pct": 30, "fire_rate_pct": -5}, "scrap": 24, "desc": "Extra barrel length welded on straight. Mostly straight."},
+    "ranging_lens": {"name": "Ranging Lens", "tier": 1, "socket": "optic", "stats": {"range_pct": 15}, "scrap": 6, "desc": "Ground from a headlamp. Sees a little further."},
+    "steady_gyro": {"name": "Steady Gyro", "tier": 2, "socket": "optic", "stats": {"spread_pct": -30}, "scrap": 14, "desc": "Spins up and holds the aim still while the arm shakes."},
+    "hunter_optic": {"name": "Hunter Optic", "tier": 4, "socket": "optic", "stats": {"damage_pct": 10, "range_pct": 20}, "scrap": 60, "desc": "Paints weak seams in the target's plating."},
+    "drum_feeder": {"name": "Drum Feeder", "tier": 2, "socket": "feed", "stats": {"fire_rate_pct": 15, "heat_pct": 12}, "scrap": 14, "desc": "Feeds faster than the arm was ever rated for."},
+    "coolant_jacket": {"name": "Coolant Jacket", "tier": 2, "socket": "feed", "stats": {"heat_pct": -25}, "scrap": 14, "desc": "A sleeve of blue gel around the chamber."},
+    "serrated_teeth": {"name": "Serrated Teeth", "tier": 1, "socket": "edge", "stats": {"damage_pct": 12}, "scrap": 6, "desc": "Bolted-on saw teeth. Ugly, effective."},
+    "arc_edge": {"name": "Arc-Honed Edge", "tier": 3, "socket": "edge", "stats": {"damage_pct": 20, "heat_pct": 10}, "scrap": 26, "desc": "A live current runs along the edge. Runs hot."},
+    "servo_wrist": {"name": "Servo Wrist", "tier": 2, "socket": "grip", "stats": {"fire_rate_pct": 15}, "scrap": 12, "desc": "Faster wrist motor. Faster swings."},
+    "shock_dampers": {"name": "Shock Dampers", "tier": 1, "socket": "grip", "stats": {"health_pct": 20}, "scrap": 6, "desc": "Rubber bushings that stop the arm shaking itself apart."},
+    "spall_liner": {"name": "Spall Liner", "tier": 1, "socket": "plating", "stats": {"health_pct": 12, "weight_add": 2}, "scrap": 6, "desc": "Old conveyor belt glued inside the hull."},
+    "cargo_rack": {"name": "Cargo Rack", "tier": 2, "socket": "plating", "stats": {"cargo_add": 2, "weight_add": 3}, "scrap": 14, "grid": [2, 1], "desc": "A welded basket on the back. Two more cargo, a bigger bag."},
+    "servo_booster": {"name": "Servo Booster", "tier": 2, "socket": "drive", "stats": {"speed_pct": 8, "power_add": 1}, "scrap": 14, "desc": "Overclocked drive motors. Draws a little more power."},
+    "reinforced_struts": {"name": "Reinforced Struts", "tier": 1, "socket": "drive", "stats": {"health_pct": 20, "speed_pct": -3}, "scrap": 6, "desc": "Pipe sleeves over the joints. Tougher, slightly slower."},
+    "fin_array": {"name": "Fin Array", "tier": 1, "socket": "regulator", "stats": {"cooling_pct": 15}, "scrap": 6, "desc": "Radiator fins from a dead truck."},
+    "overvolt_coil": {"name": "Overvolt Coil", "tier": 3, "socket": "regulator", "stats": {"output_add": 4, "cooling_pct": -10}, "scrap": 26, "desc": "Pushes the core past its rating. It does not like it."}
+  },
+  "drops": {
+    "_readme": "Chance that a searched container (by kind) holds one extra attachment, and that a rogue bot's loot bag does. Tier is picked by zone weights (index = tier 0..5).",
+    "container_chance": {"default": 0.1, "toolbox": 0.35, "server_rack": 0.25, "locker": 0.2, "safe": 0.2, "crate": 0.15, "duffel": 0.15},
+    "wreck_chance": 0.08,
+    "zone_tier_weights": {
+      "outer": [0, 55, 35, 10, 0, 0],
+      "red": [0, 15, 35, 35, 15, 0]
+    }
+  },
+  "starter": ["flash_baffle", "spall_liner"]
+}

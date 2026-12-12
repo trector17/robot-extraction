@@ -110,6 +110,11 @@ func _build_top_bar() -> Control:
 		b.pressed.connect(set_mode.bind(String(m[0])))
 		hb.add_child(b)
 		mode_buttons[m[0]] = b
+	var inv_btn := Style.button("INVENTORY", 15)  # scripts/inventory/inventory_screen.gd
+	inv_btn.custom_minimum_size = Vector2(130, 34)
+	inv_btn.tooltip_text = "Stash grid: equip parts and mount or remove attachments."
+	inv_btn.pressed.connect(open_inventory)
+	hb.add_child(inv_btn)
 	var salvage_btn := Style.button("SALVAGE BAY", 15)  # Loot: scripts/loot/salvage_bay.gd
 	salvage_btn.custom_minimum_size = Vector2(140, 34)
 	salvage_btn.tooltip_text = "Open locked crates, sell valuables and craft cracking tools."
@@ -454,6 +459,19 @@ func _on_reset() -> void:
 	focus_part("")
 	_msg("Save reset. Starter parts restored.", true)
 	refresh_all()
+
+
+## Opens the stash grid inventory over the bay. Returns the screen.
+func open_inventory() -> InventoryScreen:
+	var layer := CanvasLayer.new()
+	layer.layer = 10
+	add_child(layer)
+	var screen := InventoryScreen.new().setup_garage()
+	screen.closed.connect(func() -> void:
+		layer.queue_free()
+		refresh_all())
+	layer.add_child(screen)
+	return screen
 
 
 func _open_salvage_bay() -> void:

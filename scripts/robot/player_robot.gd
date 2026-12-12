@@ -36,7 +36,13 @@ var cargo_instances: Array = []
 var carried_crate: LockedCrate = null
 var loot_interact: LootInteract
 var cargo_scrap: int = 0
+## Cargo stat of the build. The cargo bag is a grid sized from it
+## (InvItems.cargo_dims); parts, valuables and attachments take cells.
 var cargo_capacity: int = 6
+## Attachments picked up this run ({uid, id, found}).
+var cargo_attachments: Array = []
+## Where each carried thing sits in the cargo grid: {key: [x, y, rot]}.
+var cargo_layout: Dictionary = {}
 var strip_progress: float = 0.0
 var prompt_text: String = ""
 var hit_flash: float = 0.0
@@ -355,18 +361,128 @@ func _on_damaged_feel(slot: String, _attacker: Robot) -> void:
 	PadInputScript.rumble(ControlsConfig.num("rumble", "damage_weak", 0.45) * rr, ControlsConfig.num("rumble", "damage_strong", 0.8) * rr, ControlsConfig.num("rumble", "damage_duration", 0.22))
 
 
-# ------------------------------------------------------- salvage and pickups
+# ------------------------------------------------------- cargo grid
+## Size of the cargo grid in cells.
+func cargo_grid_dims() -> Vector2i:
+	return InvItems.cargo_dims(cargo_capacity)
+
+
+## Pads cargo_instances so every cargo part has an instance (tests and old
+## code may append bare ids to cargo_parts).
+func _sync_cargo_instances() -> void:
+	while cargo_instances.size() < cargo_parts.size():
+		cargo_instances.append(LootInteract.plain_instance(String(cargo_parts[cargo_instances.size()])))
+
+
+## Everything in the bag as grid entries (see InvItems).
+func cargo_entries() -> Array:
+	_sync_cargo_instances()
+	var out: Array = []
+	var seen := {}
+	for i in cargo_parts.size():
+		var inst: Dictionary = cargo_instances[i]
+		var key := String(inst.get("uid", ""))
+		if key == "" or seen.has(key):
+			key = "cp_%d" % i
+		seen[key] = true
+		var id := String(cargo_parts[i])
+		out.append({"key": key, "kind": "part", "id": id, "size": InvItems.part_size(id), "ref": inst, "index": i})
+	out.append_array(InvItems.item_entries(LootVault.run_items))
+	out.append_array(InvItems.attachment_entries(cargo_attachments))
+	return out
+
+
+## The cargo grid as it is now (keeps saved spots, auto-places the rest).
+func cargo_bag() -> GridBag:
+	var d := cargo_grid_dims()
+	var bag := GridBag.build(d.x, d.y, cargo_entries(), cargo_layout)
+	cargo_layout = bag.layout_dict()
+	return bag
+
+
+func cargo_cells_text() -> String:
+	var bag := cargo_bag()
+	return "%d/%d cells" % [bag.used_cells(), bag.total_cells()]
+
+
+## Full = not even the smallest part fits any more.
 func cargo_full() -> bool:
-	return cargo_parts.size() >= cargo_capacity
+	return not cargo_bag().fits(InvItems.min_part_size())
 
 
+func can_stow(size: Vector2i) -> bool:
+	return cargo_bag().fits(size)
+
+
+func can_stow_part(id: String) -> bool:
+	return can_stow(InvItems.part_size(id))
+
+
+## How many of `n` valuables fit (stacks fill up before new cells).
+func stowable_items(item_id: String, n: int) -> int:
+	var bag := cargo_bag()
+	var have := int(LootVault.run_items.get(item_id, 0))
+	var per := InvItems.stack_size(item_id)
+	var room_in_stack := (per - have % per) % per
+	var fit := mini(n, room_in_stack)
+	var size := InvItems.item_size(item_id)
+	var k := 1000
+	while fit < n:
+		if not bag.add("probe_%d" % k, size):
+			break
+		k += 1
+		fit = mini(n, fit + per)
+	return fit
+
+
+func add_cargo_attachment(att: Dictionary) -> bool:
+	var a := att.duplicate(true)
+	if String(a.get("uid", "")) == "":
+		a["uid"] = Attachments.make(String(a.get("id", "")))["uid"]
+	var bag := cargo_bag()
+	var size := InvItems.attachment_size(String(a.get("id", "")))
+	if not bag.add(String(a["uid"]), size):
+		_log("No room in the bag for %s." % Attachments.att_name(String(a.get("id", ""))))
+		return false
+	a["found"] = true
+	cargo_attachments.append(a)
+	cargo_layout = bag.layout_dict()
+	_log("+ %s [%s mod] stowed" % [Attachments.att_name(String(a["id"])), Attachments.socket_label(String(Attachments.info(String(a["id"])).get("socket", "")))])
+	return true
+
+
+## Recomputes build stats from the equipped instances (after a mod was
+## mounted or removed mid-run). Keeps each part's health ratio.
+func refresh_build_stats() -> void:
+	var insts: Dictionary = {} if is_junk else GameState.equipped_instances()
+	stats = GameState.compute_stats(loadout, insts)
+	var pd: Dictionary = stats.get("part_data", {})
+	for slot in parts:
+		if not pd.has(slot):
+			continue
+		var p: Dictionary = parts[slot]
+		var ratio := clampf(float(p["hp"]) / maxf(1.0, float(p["max_hp"])), 0.0, 1.0)
+		p["data"] = pd[slot]
+		p["max_hp"] = float((pd[slot] as Dictionary).get("health", p["max_hp"])) * health_mult
+		if not bool(p["destroyed"]):
+			p["hp"] = float(p["max_hp"]) * ratio
+	cargo_capacity = int(stats.get("cargo", cargo_capacity))
+
+
+# ------------------------------------------------------- salvage and pickups
 func add_cargo(id: String, instance: Dictionary = {}) -> bool:
-	if cargo_full():
-		_log("Cargo hold full (%d parts). Extract to bank it." % cargo_capacity)
+	var bag := cargo_bag()
+	var inst := instance if not instance.is_empty() else LootInteract.plain_instance(id)
+	var key := String(inst.get("uid", ""))
+	if key == "" or bag.has(key):
+		key = "cp_%d" % cargo_parts.size()
+	if not bag.add(key, InvItems.part_size(id)):
+		_log("No room in the cargo bag for %s. Extract to bank your haul, or drop something (Tab)." % PartDB.part_name(id))
 		return false
 	cargo_parts.append(id)
-	cargo_instances.append(instance if not instance.is_empty() else LootInteract.plain_instance(id))
-	_log("+ %s [%s] stowed (%d/%d)" % [PartDB.part_name(id), PartDB.tier_name(id), cargo_parts.size(), cargo_capacity])
+	cargo_instances.append(inst)
+	cargo_layout = bag.layout_dict()
+	_log("+ %s [%s] stowed (%s)" % [PartDB.part_name(id), PartDB.tier_name(id), cargo_cells_text()])
 	if not (instance.get("affixes", []) as Array).is_empty():
 		_log("    " + Loot.describe_instance(instance))
 	return true
@@ -402,8 +518,8 @@ func _handle_interact(delta: float) -> void:
 	if pickup:
 		var pid := String(pickup.get("part_id"))
 		prompt_text = "[E] Pick up %s" % PartDB.part_name(pid)
-		if cargo_full():
-			prompt_text = "Cargo full (%d/%d)" % [cargo_parts.size(), cargo_capacity]
+		if not can_stow_part(pid):
+			prompt_text = "No room for %s (%s). [Tab] Inventory" % [PartDB.part_name(pid), cargo_cells_text()]
 		elif Input.is_action_just_pressed("interact"):
 			if add_cargo(pid, pickup.get("instance") if pickup.get("instance") is Dictionary else {}):
 				pickup.queue_free()
@@ -414,8 +530,8 @@ func _handle_interact(delta: float) -> void:
 		strip_progress = 0.0
 		return
 	var next_id := String(wreck_node.salvage[0]["id"])
-	if cargo_full():
-		prompt_text = "Cargo full (%d/%d). Extract to bank your haul." % [cargo_parts.size(), cargo_capacity]
+	if not can_stow_part(next_id):
+		prompt_text = "No room for %s (%s). Extract, or drop something [Tab]." % [PartDB.part_name(next_id), cargo_cells_text()]
 		strip_progress = 0.0
 		return
 	if Input.is_action_pressed("interact") and can_act():

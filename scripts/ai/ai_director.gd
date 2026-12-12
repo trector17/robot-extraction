@@ -199,12 +199,14 @@ func request_token(brain: Object, target: Robot) -> bool:
 	return true
 
 
-func release_token(brain: Object, target: Robot) -> void:
+## `target` is untyped: a rival pilot that extracted may already be freed.
+func release_token(brain: Object, target: Variant) -> void:
 	if target == null or not is_instance_valid(target):
 		return
-	var holders: Dictionary = _tokens.get(target.get_instance_id(), {})
+	var tid: int = (target as Object).get_instance_id()
+	var holders: Dictionary = _tokens.get(tid, {})
 	holders.erase(brain.get_instance_id())
-	var waiting: Dictionary = _waiting.get(target.get_instance_id(), {})
+	var waiting: Dictionary = _waiting.get(tid, {})
 	waiting.erase(brain.get_instance_id())
 
 

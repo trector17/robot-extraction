@@ -381,6 +381,17 @@ func _deploy_scene() -> void:
 			w.hour = float(_arg("hour", "15"))
 		if args.has("weather"):
 			w.force(_arg("weather", "clear"))
+	if args.has("obst"):
+		# Frame the Nth small cover prop (cars, barrels, tyres, pallets...).
+		var obs: Array = (d.get("world_info") as Dictionary).get("obstacles", []).filter(
+			func(o): return float(o["radius"]) >= 1.8 and float(o["radius"]) <= 2.7)
+		if not obs.is_empty():
+			var o: Dictionary = obs[int(_arg("obst", "0")) % obs.size()]
+			var op: Vector3 = o["pos"]
+			_camera(op + Vector3(4.5, 3.2, 5.5), op + Vector3(0, 0.6, 0))
+			for n in get_tree().root.find_children("*", "CanvasLayer", true, false):
+				(n as CanvasLayer).visible = false
+			return
 	if args.has("bldg"):
 		# Frame building N from outside its front wall, HUD hidden.
 		var bs := get_tree().get_nodes_in_group("buildings")

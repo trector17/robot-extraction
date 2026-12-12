@@ -1,11 +1,16 @@
 extends RefCounted
 ## Lucky Bolt Casino tests: blackjack, roulette and slot logic with seeded
-## RNGs, the cashier through HubState, session tracking and every
-## interactable opening its panel.
+## RNGs; the in-world slot machines, cashier window and bar driven through
+## their 3D clickables; session tracking; table panels.
 
 
 static func _c(rank: int, suit: int = 0) -> int:
 	return CasinoBlackjack.card(rank, suit)
+
+
+static func _syms(a: int, b: int, c: int) -> Array[int]:
+	var out: Array[int] = [a, b, c]
+	return out
 
 
 static func _cards(ranks: Array) -> Array[int]:
@@ -22,6 +27,7 @@ static func run(t: Node, hub: Hub) -> void:
 	_test_roulette(t)
 	_test_slots(t)
 	await _test_module(t, hub)
+	await _test_blackjack(t, hub)
 
 
 static func _test_blackjack_values(t: Node) -> void:
@@ -307,107 +313,12 @@ static func _test_module(t: Node, hub: Hub) -> void:
 	var save_bought := HubState.chips_bought_today
 	var save_stats := HubState.stats.duplicate()
 
-	# Cashier through HubState.
-	HubState.change("credits", 2000, "test_casino")
-	var left := HubState.chips_left_today()
-	var chips0 := HubState.chips
-	casino._cashier_buy(100)
-	t.check(HubState.chips == chips0 + 100 and HubState.chips_left_today() == left - 100, "cashier buys 100 Chips and counts against today's cap")
-	var cr0 := HubState.credits
-	casino._cashier_out(100)
-	t.check(HubState.chips == chips0 and HubState.credits == cr0 + 90, "cashier cash-out keeps 90%")
-	HubState.chips_bought_today = HubState.DAILY_CHIP_CAP
-	var before := HubState.chips
-	casino._cashier_buy(50)
-	t.check(HubState.chips == before, "daily cap blocks further purchases")
-	HubState.chips_bought_today = 0
-
-	# Interactables open panels.
-	for k in keys:
-		if k == "bar":
-			continue
-		var it: HubInteractable = casino.interactables.get(k)
-		if it == null:
-			continue
-		it.trigger()
-		await t.frames(2)
-		t.check(hub.is_panel_open(), "%s opens a panel" % k)
-		hub.close_panel()
-		await t.frames(1)
-
-	# Play through the real panels.
-	HubState.buy_chips(500)
-	var hands0 := int(HubState.stats.get("casino_hands", 0))
-	casino.open_slots(0)
-	await t.frames(2)
-	var sp: Node = (hub.current_panel.find_children("*", "HBoxContainer", true, false) as Array).filter(func(n: Node) -> bool: return n.has_method("_spin"))[0]
-	var chips_before := HubState.chips
-	sp._spin()
-	t.check(HubState.chips == chips_before - sp.bet, "slot spin takes the bet")
-	sp._finish()
-	t.check(int(HubState.stats.get("casino_hands", 0)) == hands0 + 1, "slot spin counts in casino_hands")
-	t.check(HubState.chips == chips_before - sp.bet + CasinoSlots.payout(sp.result, sp.bet), "slot win paid to Chips")
-	hub.close_panel()
-	await t.frames(1)
-
-	casino.open_roulette()
-	await t.frames(2)
-	var rp: Node = (hub.current_panel.find_children("*", "HBoxContainer", true, false) as Array).filter(func(n: Node) -> bool: return n.has_method("_place"))[0]
-	rp._place("red", 0)
-	rp._place("straight", 17)
-	chips_before = HubState.chips
-	rp._spin()
-	t.check(HubState.chips == chips_before - 20 and rp.spinning, "roulette spin takes 20 Chips and animates")
-	await t.frames(5)
-	rp._finish_spin()
-	t.check(HubState.chips == chips_before - 20 + CasinoRoulette.total_return(rp.spin_bets, rp.result), "roulette pays the right amount")
-	t.check(casino.roulette_history.size() >= 1 and int(casino.roulette_history[0]) == rp.result, "roulette history records the number")
-	hub.close_panel()
-	await t.frames(1)
-
-	casino.open_blackjack(0)
-	await t.frames(2)
-	var bp: Node = (hub.current_panel.find_children("*", "VBoxContainer", true, false) as Array).filter(func(n: Node) -> bool: return n.has_method("_deal"))[0]
-	var table: CasinoBlackjack = casino.bj_tables[0]
-	table.forced = _cards([9, 9, 8, 7])  # 19 vs 18
-	chips_before = HubState.chips
-	bp._set_bet(50)
-	bp._deal()
-	t.check(HubState.chips == chips_before - 50 and table.phase == CasinoBlackjack.Phase.PLAYER, "blackjack deal takes the bet")
-	var hands1 := int(HubState.stats.get("casino_hands", 0))
-	bp._stand()
-	t.check(HubState.chips == chips_before + 50, "blackjack 19 vs 18 pays 1:1 through the panel")
-	t.check(int(HubState.stats.get("casino_hands", 0)) == hands1 + 1, "blackjack hand counts in casino_hands")
-	t.check(int(HubState.stats.get("casino_biggest_win", 0)) >= 50, "biggest win stat tracked")
-	# Closing mid-hand settles it.
-	table.forced = _cards([9, 9, 8, 7])
-	bp._deal()
-	hub.close_panel()
-	await t.frames(2)
-	t.check(table.phase == CasinoBlackjack.Phase.DONE and HubState.chips == chips_before + 100, "closing the table mid-hand stands and settles")
-
-	# Bar drink.
-	var cr1 := HubState.credits
-	casino.interactables["bar"].trigger()
-	t.check(HubState.credits == cr1 - casino.DRINK_PRICE, "bar drink costs %d Credits" % casino.DRINK_PRICE)
-
-	# Session tracking: walk the pilot into the casino and out again.
-	var home := hub.pilot.global_position
-	hub.pilot.global_position = Vector3(-30, 0.1, -20)
-	# The casino checks the pilot's zone in _process. On a slow CI runner
-	# several physics frames can pass inside one idle frame, so wait for
-	# idle (process) frames, not physics frames.
-	for i in 3:
-		await t.get_tree().process_frame
-	t.check(casino.in_session and casino.hud_label.visible, "entering the casino starts a session and shows the HUD")
-	casino.record_play("slots", 10, 30)
-	t.check(casino.session_net == 20 and casino.session_hands == 1, "session tracks net Chips and plays")
-	t.check(casino.hud_label.text.contains("+20"), "HUD shows session net")
-	t.check(casino.format_time(75.0) == "1:15" and casino.format_time(3725.0) == "1:02:05", "session timer formatting")
-	hub.pilot.global_position = home
-	for i in 3:
-		await t.get_tree().process_frame
-	t.check(not casino.in_session and not casino.hud_label.visible, "leaving the casino ends the session and hides the HUD")
+	await _test_cashier(t, hub, casino)
+	await _test_slot_machines(t, hub, casino)
+	await _test_roulette_table(t, hub, casino)
+	await _test_exit_settlement(t, hub, casino)
+	await _test_bar(t, hub, casino)
+	await _test_session(t, hub, casino)
 
 	# Restore wallet.
 	HubState.credits = save_credits
@@ -416,3 +327,545 @@ static func _test_module(t: Node, hub: Hub) -> void:
 	HubState.stats = save_stats
 	HubState.save_game()
 	HubState.wallet_changed.emit()
+
+
+## Cashier window: buy and cash out by clicking 3D bill stacks / chip stacks.
+static func _test_cashier(t: Node, hub: Hub, casino: Node) -> void:
+	var cash: CasinoCashier = casino.cashier
+	t.check(cash != null and cash.buy_buttons.size() == 4, "cashier counter has 4 clickable bill stacks")
+	HubState.change("credits", 2000, "test_casino")
+	HubState.chips_bought_today = 0
+	casino.interactables["cashier"].trigger()
+	await t.frames(2)
+	t.check(hub.is_focused() and hub.focus_owner == cash and not hub.is_panel_open(), "cashier focuses the camera on the counter (no popup)")
+	var left := HubState.chips_left_today()
+	var chips0 := HubState.chips
+	var cr0 := HubState.credits
+	(cash.buy_buttons[100] as HubClickable).click()
+	t.check(HubState.chips == chips0 + 100 and HubState.credits == cr0 - 100 and HubState.chips_left_today() == left - 100, "clicking the 100 bills buys 100 Chips against today's cap")
+	t.check(cash.pending.size() == 1, "cashier slides a chip stack to your side")
+	var c_lbl: String = cash._cap_label.text
+	t.check(c_lbl.begins_with(str(left - 100)), "lit cap sign shows Chips left today (%s)" % c_lbl)
+	cash.collect_pending()
+	t.check(cash.pending.is_empty(), "collecting takes the stack off the counter")
+	await t.frames(1)
+	cr0 = HubState.credits
+	t.check(cash.cash_buttons.has(100), "your chip stacks are clickable for cash-out")
+	(cash.cash_buttons[100] as HubClickable).click()
+	t.check(HubState.chips == chips0 and HubState.credits == cr0 + 90, "clicking your 100-chip stack cashes out 90 Credits (10% fee)")
+	t.check(cash.last_line.contains("90") and cash.last_line.contains("10%"), "cashier says the Credits amount and fee")
+	await t.frames(1)
+	HubState.chips_bought_today = HubState.DAILY_CHIP_CAP
+	var before := HubState.chips
+	var got: int = cash.buy(50)
+	t.check(got == 0 and HubState.chips == before and cash.last_line.contains("limit"), "daily cap blocks further purchases (cashier says so)")
+	HubState.chips_bought_today = 0
+	cash.refresh()
+	HubState.buy_chips(40)
+	var all_n := HubState.chips
+	cr0 = HubState.credits
+	(cash.cash_buttons[-1] as HubClickable).click()
+	t.check(HubState.chips == 0 and HubState.credits == cr0 + int(floor(all_n * 0.9)), "ALL stack cashes out every Chip")
+	hub.end_focus(0.0)
+	await t.frames(2)
+	t.check(not hub.is_focused() and cash.pending.is_empty() and not cash.using, "Esc/leave collects anything left on the counter")
+	# Module helpers go through the same path.
+	HubState.chips_bought_today = 0
+	chips0 = HubState.chips
+	casino._cashier_buy(100)
+	t.check(HubState.chips == chips0 + 100, "casino._cashier_buy uses the counter")
+	cash.collect_pending()
+
+
+## Bolt Bandit cabinets: clickable SPIN, real reels, tray payout.
+static func _test_slot_machines(t: Node, hub: Hub, casino: Node) -> void:
+	t.check(casino.machines.size() == 4, "4 Bolt Bandit cabinets in the world")
+	var m: CasinoSlotMachine = casino.machines[1]
+	HubState.chips_bought_today = 0
+	HubState.buy_chips(500)
+	casino.interactables["slots_2"].trigger()
+	await t.frames(2)
+	t.check(hub.is_focused() and hub.focus_owner == m and m.player_using and not hub.is_panel_open(), "walking up to a machine focuses on its face (no popup)")
+	# Bet limits through the BET buttons.
+	for i in 6:
+		m.bet_down_button.click()
+	t.check(m.bet() == CasinoSlots.BETS[0] and not m.bet_down_button.enabled, "BET - stops at the minimum bet")
+	for i in 6:
+		m.bet_up_button.click()
+	t.check(m.bet() == CasinoSlots.BETS[CasinoSlots.BETS.size() - 1] and not m.bet_up_button.enabled, "BET + stops at the maximum bet")
+	m.bet_down_button.click()
+	m.bet_down_button.click()
+	var bet := m.bet()
+	t.check(bet == 5, "bet set to 5 with the buttons")
+	# Losing spin.
+	var hands0 := int(HubState.stats.get("casino_hands", 0))
+	var chips0 := HubState.chips
+	m.forced = _syms(CasinoSlots.GEAR, CasinoSlots.CHIP, CasinoSlots.SKULL)
+	m.spin_button.click()
+	t.check(m.spinning and HubState.chips == chips0 - bet, "clicking SPIN takes the bet and spins the reels")
+	t.check(not m.bet_up_button.enabled, "bet is locked while the reels spin")
+	m.spin_button.click()
+	t.check(HubState.chips == chips0 - bet, "a second SPIN click mid-spin does nothing")
+	m.step(1.0)
+	var r0_stopped := m._state[0] != CasinoSlotMachine.SPIN and m._state[2] == CasinoSlotMachine.SPIN
+	t.check(r0_stopped, "reels stop one by one (reel 1 stopping while reel 3 spins)")
+	m.finish_now()
+	var shown_ok := m.shown_symbol(0) == CasinoSlots.GEAR and m.shown_symbol(1) == CasinoSlots.CHIP and m.shown_symbol(2) == CasinoSlots.SKULL
+	t.check(not m.spinning and shown_ok, "reels come to rest on the logic's symbols")
+	t.check(m.tray_amount == 0 and HubState.chips == chips0 - bet, "a losing spin leaves the tray empty")
+	t.check(int(HubState.stats.get("casino_hands", 0)) == hands0 + 1, "slot spin counts in casino_hands")
+	# Winning spin: CORE CORE CORE pays x40 into the tray.
+	chips0 = HubState.chips
+	m.forced = _syms(CasinoSlots.CORE, CasinoSlots.CORE, CasinoSlots.CORE)
+	t.check(m.player_spin(), "Space/lever path spins too")
+	m.finish_now()
+	var want := CasinoSlots.payout(_syms(CasinoSlots.CORE, CasinoSlots.CORE, CasinoSlots.CORE), bet)
+	t.check(m.last_payout == want and m.tray_amount == want, "triple CORE drops %d Chips into the tray" % want)
+	t.check(m.shown_symbol(1) == CasinoSlots.CORE, "middle reel shows CORE")
+	t.check(HubState.chips == chips0 - bet, "winnings wait in the tray until collected")
+	t.check(int(HubState.stats.get("casino_biggest_win", 0)) >= want - bet, "biggest win stat tracked")
+	m.tray_click.click()
+	t.check(m.tray_amount == 0 and HubState.chips == chips0 - bet + want, "clicking the tray collects into Chips")
+	# Another win, then leave: auto-collect.
+	chips0 = HubState.chips
+	m.forced = _syms(CasinoSlots.BOLT, CasinoSlots.GEAR, CasinoSlots.BOLT)
+	m.player_spin()
+	m.finish_now()
+	t.check(m.tray_amount == bet * CasinoSlots.PAIR_BOLT, "two bolts pay x2 into the tray")
+	hub.end_focus(0.0)
+	await t.frames(2)
+	t.check(not m.player_using and m.tray_amount == 0 and HubState.chips == chips0 - bet + bet * CasinoSlots.PAIR_BOLT, "leaving the machine auto-collects the tray")
+	# Leaving mid-spin pays the win when the reels stop.
+	casino.open_slots(1)
+	await t.frames(1)
+	chips0 = HubState.chips
+	m.forced = _syms(CasinoSlots.SEVEN, CasinoSlots.SEVEN, CasinoSlots.GEAR)
+	m.player_spin()
+	hub.end_focus(0.0)
+	m.finish_now()
+	t.check(m.tray_amount == 0 and HubState.chips == chips0 - bet + bet * CasinoSlots.PAIR_SEVEN, "walking away mid-spin still pays the win")
+	# Not enough chips.
+	var save_chips := HubState.chips
+	HubState.chips = 0
+	casino.open_slots(1)
+	await t.frames(1)
+	t.check(not m.player_spin() and not m.spinning, "no spin without enough Chips")
+	hub.end_focus(0.0)
+	HubState.chips = save_chips
+	await t.frames(1)
+	# Regulars play machines 1 and 4 (no Chips change hands).
+	var npc_m: CasinoSlotMachine = casino.machines[0]
+	chips0 = HubState.chips
+	casino.kick_slot(0)
+	t.check(npc_m.spinning and not npc_m.by_player, "a regular spins machine 1")
+	npc_m.finish_now()
+	t.check(HubState.chips == chips0 and npc_m.tray_amount == 0, "NPC spins don't touch the pilot's Chips")
+	# Regular steps aside when the pilot takes machine 1.
+	casino.open_slots(0)
+	await t.frames(40)
+	var regular: Node3D = casino._slot_npcs[0]["root"]
+	t.check(regular.position.distance_to(casino._slot_npcs[0]["aside"]) < 0.2, "the regular steps aside for the pilot")
+	hub.end_focus(0.0)
+	await t.frames(2)
+
+
+## Roulette / blackjack (other modules replace these with in-world tables).
+static func _test_bar(t: Node, hub: Hub, casino: Node) -> void:
+	var cr1 := HubState.credits
+	var n0: int = casino.drinks.size()
+	casino.interactables["bar"].trigger()
+	t.check(HubState.credits == cr1 - casino.DRINK_PRICE, "bar drink costs %d Credits" % casino.DRINK_PRICE)
+	t.check(casino.drinks.size() == n0 + 1, "bartender slides a glass along the bar")
+	var bub: Node = casino.bartender.get_node_or_null("SpeechBubble")
+	t.check(bub != null, "bartender says a line in a speech bubble")
+	var save := HubState.credits
+	HubState.credits = 3
+	t.check(not casino.buy_drink() and HubState.credits == 3, "no drink without 10 Credits")
+	HubState.credits = save
+
+
+## Session HUD: entering starts it, plays and net tracked, leaving ends it.
+static func _test_session(t: Node, hub: Hub, casino: Node) -> void:
+	var home := hub.pilot.global_position
+	hub.pilot.global_position = Vector3(-30, 0.1, -20)
+	# The casino checks the pilot's zone in _process. On a slow CI runner
+	# several physics frames can pass inside one idle frame, so wait for
+	# idle (process) frames, not physics frames.
+	for i in 3:
+		await t.get_tree().process_frame
+	t.check(casino.in_session and casino.hud_label.is_visible_in_tree(), "entering the casino starts a session and shows the HUD")
+	casino.record_play("slots", 10, 30)
+	t.check(casino.session_net == 20 and casino.session_hands == 1, "session tracks net Chips and plays")
+	t.check(casino.hud_label.text.contains("+20"), "HUD shows session net")
+	t.check(casino.format_time(75.0) == "1:15" and casino.format_time(3725.0) == "1:02:05", "session timer formatting")
+	hub.pilot.global_position = home
+	for i in 3:
+		await t.get_tree().process_frame
+	t.check(not casino.in_session and not casino.hud_label.is_visible_in_tree(), "leaving the casino ends the session and hides the HUD")
+
+# ------------------------------------------------- in-world roulette table
+static func _test_roulette_table(t: Node, hub: Hub, casino: Node) -> void:
+	var table: RouletteTable = casino.get_node_or_null("RouletteTable")
+	t.check(table != null, "roulette table is built in the casino")
+	if table == null:
+		return
+	table.time_scale = 0.0   # drive the table only through step()/advance()
+	table.debug_fast = true
+	t.check(table.cells.size() == 37 + 3 + 3 + 6, "felt has 37 numbers + 3 columns + 3 dozens + 6 even-chance cells")
+	t.check(String(table.cells["straight:17"].tooltip).contains("Straight 17 pays 35:1"), "hover tooltip shows bet and payout")
+	t.check(table.npcs.size() >= 2 and table.npcs.size() <= 4, "2-4 NPC gamblers at the table")
+	# Wheel pockets are numbered in European order on the rotor.
+	var labels: Array[String] = []
+	for n in table._rotor.get_children():
+		if n is Label3D:
+			labels.append((n as Label3D).text)
+	t.check(labels.size() == 37 and labels[0] == "0" and labels[1] == "32" and labels[36] == "26", "rotor has 37 numbered pockets in European order")
+
+	# Get to the start of a fresh betting window.
+	while table.phase != RouletteTable.Phase.BETTING or table.phase_time > 0.5:
+		table.step(0.25)
+	HubState.change("chips", 1000 - HubState.chips, "test_roulette")
+	casino.interactables["roulette"].trigger()
+	await t.frames(2)
+	t.check(hub.is_focused() and hub.focus_owner == table and table.seated and not hub.is_panel_open(), "Play roulette sits down in a focused seat view (no panel)")
+
+	# Placing and removing chips through clicks.
+	table.select_chip(25)
+	var c0 := HubState.chips
+	(table.cells["straight:17"] as HubClickable).click(MOUSE_BUTTON_LEFT)
+	(table.cells["straight:17"] as HubClickable).click(MOUSE_BUTTON_LEFT)
+	t.check(HubState.chips == c0 - 50 and table.player_bet_amount("straight:17") == 50, "two 25-chips on 17 take 50 Chips")
+	t.check(table._pstacks.has("straight:17") and HubChips.stack_amount(table._pstacks["straight:17"]) == 50, "a physical stack of 50 sits on 17")
+	(table.cells["straight:17"] as HubClickable).click(MOUSE_BUTTON_RIGHT)
+	t.check(HubState.chips == c0 - 25 and table.player_bet_amount("straight:17") == 25, "right-click removes the last chip and refunds it")
+	(table.rack[100]["click"] as HubClickable).click(MOUSE_BUTTON_LEFT)
+	t.check(table.selected_denom == 100, "clicking the chip rack selects 100")
+	hub.focus_wheel.emit(-1)
+	t.check(table.selected_denom == 25, "mouse wheel steps chip size down")
+	table.select_chip(5)
+	(table.cells["red:0"] as HubClickable).click(MOUSE_BUTTON_LEFT)
+	(table.cells["dozen:1"] as HubClickable).click(MOUSE_BUTTON_LEFT)
+	t.check(table.player_total() == 35 and HubState.chips == c0 - 35, "bets on 17 (25), red (5), 2nd dozen (5) = 35")
+	var poor := HubState.chips
+	HubState.chips = 3
+	t.check(not table.place_bet("odd", 0, 5) and HubState.chips == 3, "can't bet more Chips than you have")
+	HubState.chips = poor
+	table.clear_bets()
+	t.check(table.player_total() == 0 and HubState.chips == c0, "clear bets refunds everything")
+	t.check(table.rebet() == false, "rebet with no previous round does nothing")
+	table.select_chip(25)
+	table.place_bet("straight", 17)
+	table.select_chip(5)
+	table.place_bet("red", 0)
+	table.place_bet("dozen", 1)
+
+	# Forced result 17 (black): straight 25 -> 900, red 5 loses, dozen 5 -> 15.
+	table.force_result(17)
+	var hands0 := int(HubState.stats.get("casino_hands", 0))
+	var c1 := HubState.chips
+	table.advance(RouletteTable.BET_TIME - table.phase_time + 0.05)
+	t.check(table.phase == RouletteTable.Phase.SPINNING and table.result == 17, "betting closes into the spin with the forced result")
+	t.check(not table.place_bet("odd", 0, 5), "no bets accepted while the ball spins")
+	table.advance(RouletteTable.LAUNCH_DELAY + RouletteTable.BALL_TIME * 0.5)
+	t.check(not table.ball_landed(), "ball still orbiting mid-spin")
+	table.advance(RouletteTable.BALL_TIME * 0.5 + 0.1)
+	t.check(table.ball_landed() and table.ball_pocket_index() == CasinoRoulette.pocket_index(17), "ball rests in the 17 pocket on the wheel")
+	table.advance(RouletteTable.SETTLE_HOLD)
+	t.check(table.phase == RouletteTable.Phase.PAYOUT, "spin -> payout")
+	t.check(HubState.chips == c1 + 900 + 15 and table.last_payout == 915 and table.last_stake == 35, "straight 35:1 and dozen 2:1 win, red loses: 915 back")
+	t.check(int(HubState.stats.get("casino_hands", 0)) == hands0 + 1, "the round counts once in casino_hands")
+	t.check(table.last_message.begins_with("17 BLACK - You won 915 Chips!"), "announce says '17 BLACK - You won 915 Chips!'")
+	t.check(table._marker != null and is_instance_valid(table._marker), "winning marker sits on 17")
+	t.check(table.history.size() >= 1 and table.history[0] == 17 and int(casino.roulette_history[0]) == 17, "history board records 17")
+	table.advance(RouletteTable.PAYOUT_TIME)
+	t.check(table.phase == RouletteTable.Phase.BETTING and table.player_total() == 0, "payout -> next betting round")
+	# NPC bets appear during a betting window.
+	table.advance(RouletteTable.BET_TIME - 2.0)
+	t.check(table.npc_bets.size() >= 1, "NPC gamblers place visible chip stacks (%d)" % table.npc_bets.size())
+
+	# Outside-bet loss + zero: rebet last round, force 0.
+	while table.phase != RouletteTable.Phase.BETTING or table.phase_time > 0.5:
+		table.step(0.25)
+	var c2 := HubState.chips
+	t.check(table.rebet() and table.player_total() == 35 and HubState.chips == c2 - 35, "rebet repeats last round's 35 Chips")
+	table.force_result(0)
+	table.advance(RouletteTable.BET_TIME + RouletteTable.SPIN_TIME + 0.1)
+	t.check(table.last_payout == 0 and HubState.chips == c2 - 35 and table.ball_pocket_index() == 0, "zero loses straight and outside bets; ball in pocket 0")
+	t.check(table.last_message.contains("No win this time"), "loss message says no win")
+
+	# Esc mid-round keeps bets and pays later.
+	while table.phase != RouletteTable.Phase.BETTING or table.phase_time > 0.5:
+		table.step(0.25)
+	casino.interactables["roulette"].trigger()
+	await t.frames(2)
+	table.place_bet("black", 0, 25)
+	var c3 := HubState.chips
+	hub.end_focus(0.0)
+	await t.frames(2)
+	t.check(not table.seated and table.player_total() == 25 and not hub.is_focused(), "Esc leaves the seat, bet stays on the felt")
+	table.force_result(2)
+	table.advance(RouletteTable.BET_TIME + RouletteTable.SPIN_TIME + 0.1)
+	t.check(HubState.chips == c3 + 50, "bet left on the table is paid after walking away (black 1:1)")
+	table.time_scale = 1.0
+	table.debug_fast = false
+
+
+# ============================================================ blackjack
+## Steps the in-world table until cond() holds (debug_fast: queued steps run
+## at once). Returns whether it held.
+static func _pump(table: CasinoBlackjackTable, cond: Callable, max_steps: int = 2000) -> bool:
+	for i in max_steps:
+		if cond.call():
+			return true
+		table.step(0.0002)   # x1000 in debug_fast: ~one queued beat per step
+	return bool(cond.call())
+
+
+static func _plaque_on(table: CasinoBlackjackTable, which: String) -> bool:
+	var p: Dictionary = table.plaques[which]
+	return (p["root"] as Node3D).visible and (p["click"] as HubClickable).enabled
+
+
+static func _click_plaque(table: CasinoBlackjackTable, which: String) -> void:
+	(table.plaques[which]["click"] as HubClickable).click()
+
+
+static func _bet(table: CasinoBlackjackTable, rack_index: int, clicks: int) -> void:
+	table.rack_clicks[rack_index].click()
+	for i in clicks:
+		table.circle_clicks[CasinoBlackjackTable.PLAYER_SEAT].click()
+
+
+static func _cards_match(table: CasinoBlackjackTable) -> bool:
+	var per_seat: Array = table.seat_cards[CasinoBlackjackTable.PLAYER_SEAT]
+	if per_seat.size() != table.bj.hands.size():
+		return false
+	for h in per_seat.size():
+		var nodes: Array = per_seat[h]
+		var cards: Array[int] = table.bj.hands[h]["cards"]
+		if nodes.size() != cards.size():
+			return false
+		for k in nodes.size():
+			var c3: CasinoCard3D = nodes[k]
+			if not is_instance_valid(c3) or c3.card != cards[k] or not c3.face_up:
+				return false
+	return true
+
+
+static func _waiting_for_bets(table: CasinoBlackjackTable) -> bool:
+	return table.st == CasinoBlackjackTable.St.BETTING and not table.is_busy()
+
+
+static func _test_blackjack(t: Node, hub: Hub) -> void:
+	var casino := hub.module("casino")
+	if casino == null:
+		return
+	var save_credits := HubState.credits
+	var save_chips := HubState.chips
+	var save_bought := HubState.chips_bought_today
+	var save_stats := HubState.stats.duplicate()
+	HubState.change("credits", 3000, "test_casino")
+	HubState.chips_bought_today = 0
+	HubState.buy_chips(1000)
+
+	var table := casino.get_node_or_null("BlackjackTable1") as CasinoBlackjackTable
+	t.check(table != null and casino.get_node_or_null("BlackjackTable2") != null, "both in-world blackjack tables built")
+	if table == null:
+		return
+	t.check(table.find_children("*", "HubClickable", true, false).size() >= 10, "table has clickable circles, plaques and chip rack")
+	t.check(table.find_children("*", "OmniLight3D", true, false).is_empty(), "blackjack table adds no omni lights")
+	table.debug_fast()
+	_pump(table, func() -> bool: return table.st == CasinoBlackjackTable.St.IDLE and not table.is_busy())
+	table.set_npcs(0)
+	var it: HubInteractable = casino.interactables["blackjack_1"]
+	t.check(it.prompt.contains("Sit at blackjack table 1"), "walk-up prompt: Sit at blackjack table 1")
+	it.trigger()
+	await t.frames(2)
+	t.check(hub.is_focused() and hub.focus_owner == table and not hub.is_panel_open(), "sitting pans to a first-person seat view (no popup panel)")
+	t.check(_pump(table, _waiting_for_bets.bind(table)), "table opens betting when you sit")
+
+	# Betting with physical chips.
+	var c0 := HubState.chips
+	_bet(table, 1, 2)   # 2 x 25
+	t.check(table.player_bet() == 50 and HubState.chips == c0 - 50, "clicking your circle stacks 25-chips (bet 50)")
+	t.check(table.seats[2]["stacks"].size() == 1 and HubChips.stack_amount(table.seats[2]["stacks"][0]["node"]) == 50, "a 50-chip stack sits on your circle")
+	table.circle_clicks[2].click(MOUSE_BUTTON_RIGHT)
+	t.check(table.player_bet() == 25 and HubState.chips == c0 - 25, "right-click takes a chip back")
+	table._on_wheel(1)
+	t.check(table.selected == 50, "mouse wheel selects the next chip size")
+	table.circle_clicks[2].click()
+	t.check(table.player_bet() == 75, "added a 50 chip (bet 75)")
+	table.circle_clicks[2].click(MOUSE_BUTTON_RIGHT)
+	table.select_chip(1)
+	table.circle_clicks[2].click()
+	t.check(table.player_bet() == 50 and _plaque_on(table, "deal") and not _plaque_on(table, "hit"), "DEAL plaque shows once a bet is down; HIT hidden")
+
+	# Round 1: 19 vs 18, stand, win 1:1.
+	var hands0 := int(HubState.stats.get("casino_hands", 0))
+	table.bj.forced = _cards([9, 9, 8, 7])
+	_click_plaque(table, "deal")
+	t.check(HubState.chips == c0 - 50, "deal keeps the 50 staked")
+	t.check(_pump(table, func() -> bool: return table.st == CasinoBlackjackTable.St.PLAYER and not table.is_busy()), "dealt round reaches your move")
+	t.check(_cards_match(table), "dealt 3D cards match the logic hand (10, 9)")
+	t.check(table.dealer_cards_3d.size() == 2 and table.dealer_cards_3d[0].face_up and not table.dealer_cards_3d[1].face_up, "dealer up card shown, hole card face down")
+	t.check(table.dealer_cards_3d[1].card == table.bj.dealer[1], "hole card node holds the dealer's second card")
+	t.check(_plaque_on(table, "hit") and _plaque_on(table, "stand") and _plaque_on(table, "double") and not _plaque_on(table, "split") and not _plaque_on(table, "deal"), "legal plaques only: hit/stand/double (no split on 10-9)")
+	_click_plaque(table, "stand")
+	var saw_reveal := [false]
+	_pump(table, func() -> bool:
+		if table.st == CasinoBlackjackTable.St.PAYOUT and table.dealer_cards_3d.size() > 1 and table.dealer_cards_3d[1].face_up:
+			saw_reveal[0] = true
+		return table.st == CasinoBlackjackTable.St.PAYOUT)
+	t.check(saw_reveal[0], "hole card flipped face up before the payout")
+	t.check(_pump(table, _waiting_for_bets.bind(table)), "round cleans up and the next betting round opens")
+	t.check(HubState.chips == c0 + 50, "19 vs 18 pays 1:1 physically through HubState (+50)")
+	t.check(HubState.ledger_total("chips", "blackjack_payout") >= 100, "payout credited with reason blackjack_payout")
+	t.check(int(HubState.stats.get("casino_hands", 0)) == hands0 + 1, "hand counts in casino_hands")
+	t.check(table.dealer_cards_3d.is_empty() and (table.seat_cards[2] as Array).is_empty(), "cards swept to the discard tray")
+
+	# Round 2: 6+5 vs 10+8, double -> 21.
+	c0 = HubState.chips
+	_bet(table, 1, 2)
+	table.bj.forced = _cards([5, 9, 4, 7, 9])
+	t.check(table.deal_now(), "Space / deal_now deals")
+	_pump(table, func() -> bool: return table.st == CasinoBlackjackTable.St.PLAYER and not table.is_busy())
+	t.check(_plaque_on(table, "double"), "DOUBLE plaque offered on 11")
+	_click_plaque(table, "double")
+	t.check(HubState.chips == c0 - 100, "double takes a second 50 stake")
+	var has_double := false
+	for sd in table.seats[2]["stacks"]:
+		if String(sd["kind"]) == "double" and int(sd["amount"]) == 50:
+			has_double = true
+	t.check(has_double, "doubled stake is a second chip stack beside the first")
+	_pump(table, func() -> bool: return table.st == CasinoBlackjackTable.St.PAYOUT)
+	t.check(_cards_match(table) and (table.seat_cards[2][0] as Array).size() == 3, "double deals exactly one more 3D card")
+	_pump(table, _waiting_for_bets.bind(table))
+	t.check(HubState.chips == c0 + 100, "doubled 21 vs 18 wins 100")
+
+	# Round 3: split 8s vs 17.
+	c0 = HubState.chips
+	hands0 = int(HubState.stats.get("casino_hands", 0))
+	_bet(table, 1, 2)
+	table.bj.forced = _cards([7, 9, 7, 6, 9, 9])
+	_click_plaque(table, "deal")
+	_pump(table, func() -> bool: return table.st == CasinoBlackjackTable.St.PLAYER and not table.is_busy())
+	t.check(_plaque_on(table, "split"), "SPLIT plaque offered on a pair of 8s")
+	_click_plaque(table, "split")
+	t.check(HubState.chips == c0 - 100 and table.seats[2]["stacks"].size() == 2, "split takes a second stake as its own stack")
+	_pump(table, func() -> bool: return not table.is_busy())
+	t.check((table.seat_cards[2] as Array).size() == 2 and _cards_match(table), "split cards slide apart into two 3D hands")
+	_click_plaque(table, "stand")
+	_pump(table, func() -> bool: return not table.is_busy())
+	t.check(table.st == CasinoBlackjackTable.St.PLAYER and table.bj.active == 1, "second split hand plays next")
+	table._unhandled_input(_key(KEY_S))
+	_pump(table, _waiting_for_bets.bind(table))
+	t.check(HubState.chips == c0 + 100, "both split 18s beat dealer 17 (+100)")
+	t.check(int(HubState.stats.get("casino_hands", 0)) == hands0 + 2, "split hands count separately in casino_hands")
+
+	# Round 4: hit 16 and bust; chips swept to the dealer.
+	c0 = HubState.chips
+	_bet(table, 1, 2)
+	table.bj.forced = _cards([9, 9, 5, 7, 9])
+	_click_plaque(table, "deal")
+	_pump(table, func() -> bool: return table.st == CasinoBlackjackTable.St.PLAYER and not table.is_busy())
+	_click_plaque(table, "hit")
+	_pump(table, func() -> bool: return table.st == CasinoBlackjackTable.St.PAYOUT)
+	t.check(String(table.bj.results[0]["outcome"]) == "bust" and table.bj.dealer.size() == 2, "hit to 26 busts; dealer does not draw")
+	_pump(table, _waiting_for_bets.bind(table))
+	t.check(HubState.chips == c0 - 50, "busted bet is lost")
+
+	# Esc mid-hand: stands and settles, then pans back.
+	c0 = HubState.chips
+	_bet(table, 1, 2)
+	table.bj.forced = _cards([9, 9, 8, 7])
+	_click_plaque(table, "deal")
+	_pump(table, func() -> bool: return table.st == CasinoBlackjackTable.St.PLAYER and not table.is_busy())
+	hub.end_focus(0.0)
+	t.check(not hub.is_focused() and not table.seated, "Esc leaves the seat and pans back")
+	t.check(table.bj.phase == CasinoBlackjack.Phase.DONE and HubState.chips == c0 + 50, "leaving mid-hand stands and settles (19 vs 18 +50)")
+	_pump(table, func() -> bool: return table.st == CasinoBlackjackTable.St.IDLE)
+	t.check(table.st == CasinoBlackjackTable.St.IDLE, "table goes idle once you leave and nobody is near")
+
+	# Esc while betting refunds the stake.
+	it.trigger()
+	await t.frames(1)
+	_pump(table, _waiting_for_bets.bind(table))
+	c0 = HubState.chips
+	_bet(table, 3, 1)
+	t.check(HubState.chips == c0 - 100, "100 chip bet placed")
+	hub.end_focus(0.0)
+	t.check(HubState.chips == c0, "leaving during betting refunds the chips")
+
+	# NPC players play basic strategy with their own chips.
+	t.check(CasinoBlackjackTable.basic_action(_cards([9, 5]), 10, true, false) == "hit", "basic strategy: hit 16 vs 10")
+	t.check(CasinoBlackjackTable.basic_action(_cards([9, 5]), 5, true, false) == "stand", "basic strategy: stand 16 vs 5")
+	t.check(CasinoBlackjackTable.basic_action(_cards([5, 3]), 6, true, false) == "double", "basic strategy: double 10 vs 6")
+	t.check(CasinoBlackjackTable.basic_action(_cards([7, 7]), 9, true, true) == "split", "basic strategy: split 8s")
+	_pump(table, func() -> bool: return table.st == CasinoBlackjackTable.St.IDLE and not table.is_busy())
+	table.set_npcs(3)
+	var npc_seats: Array[int] = []
+	for s in CasinoBlackjackTable.SEATS:
+		if bool(table.seats[s]["npc"]):
+			npc_seats.append(s)
+	t.check(npc_seats.size() == 3 and not npc_seats.has(CasinoBlackjackTable.PLAYER_SEAT), "three NPC players take other seats")
+	var banks0: Array[int] = []
+	for s in npc_seats:
+		banks0.append(int(table.seats[s]["bankroll"]))
+	it.trigger()
+	await t.frames(1)
+	_pump(table, _waiting_for_bets.bind(table))
+	var played := [false]
+	table.deal_now()   # no bet: you sit this one out
+	table._deal()
+	var ok := _pump(table, func() -> bool:
+		for s in npc_seats:
+			if not (table.seats[s]["results"] as Array).is_empty():
+				played[0] = true
+		return played[0] and _waiting_for_bets(table), 4000)
+	t.check(ok and played[0], "NPC players are dealt in, act and get settled")
+	var changed := false
+	for i in npc_seats.size():
+		if int(table.seats[npc_seats[i]]["bankroll"]) != banks0[i]:
+			changed = true
+	t.check(changed, "NPC bankrolls move with their results")
+	hub.end_focus(0.0)
+
+	HubState.credits = save_credits
+	HubState.chips = save_chips
+	HubState.chips_bought_today = save_bought
+	HubState.stats = save_stats
+	HubState.save_game()
+	HubState.wallet_changed.emit()
+
+
+static func _key(code: Key) -> InputEventKey:
+	var e := InputEventKey.new()
+	e.keycode = code
+	e.pressed = true
+	return e
+
+
+## Freeing a table or machine mid-round (hub unloaded) must not lose Chips.
+static func _test_exit_settlement(t: Node, hub: Hub, casino: Node) -> void:
+	HubState.change("chips", 1000 - HubState.chips, "test_exit")
+	var table := RouletteTable.new()
+	table.position = Vector3(-31.0, -40.0, -12.0)
+	casino.add_child(table)
+	table.setup(hub, casino, casino.roulette)
+	table.time_scale = 0.0
+	table.debug_fast = true
+	var guard := 0
+	while table.phase != RouletteTable.Phase.BETTING and guard < 400:
+		table.step(0.25)
+		guard += 1
+	var placed := table.place_bet("red", 0, 25)
+	t.check(placed and HubState.chips == 975, "exit test: roulette bet takes 25 Chips")
+	table.free()
+	t.check(HubState.chips == 1000, "roulette chips on the felt are refunded if the table is freed before the spin")
+	var m := CasinoSlotMachine.make(hub, 99)
+	m.position = Vector3(-31.0, -40.0, -12.0)
+	casino.add_child(m)
+	m.add_to_tray(40)
+	m.free()
+	t.check(HubState.chips == 1040, "slot win tray is credited if the machine is freed")
+	await t.frames(1)

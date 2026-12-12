@@ -631,15 +631,27 @@ func _test_playthrough() -> void:
 		# rival has open ground behind it to blink into.
 		var rd0 := 0.0
 		var ra: CoreAbility = null
-		for off in [Vector3(10, 0, 10), Vector3(-10, 0, 10), Vector3(10, 0, -10), Vector3(-10, 0, -10), Vector3(14, 0, 0), Vector3(-14, 0, 0), Vector3(0, 0, 14), Vector3(0, 0, -14)]:
-			rv.global_position = p.global_position + off
-			rv.velocity = Vector3.ZERO
-			await _frames(2)
-			rv.state = "flee"
-			rv.flee_from = p.global_position
-			rd0 = rv.global_position.distance_to(p.global_position)
-			AbilityAI.think(rv, 0.4)
-			ra = CoreAbility.of(rv)
+		# Anchors: where the player stands, then each extract beacon (open, flat
+		# ground on every map), so the check doesn't hinge on one random spot.
+		var anchors: Array[Vector3] = [p.global_position]
+		for ep in w.extract_points:
+			anchors.append(ep.global_position)
+		var tried := 0
+		for anchor in anchors:
+			for off in [Vector3(10, 0, 10), Vector3(-10, 0, 10), Vector3(10, 0, -10), Vector3(-10, 0, -10), Vector3(14, 0, 0), Vector3(-14, 0, 0), Vector3(0, 0, 14), Vector3(0, 0, -14)]:
+				tried += 1
+				p.global_position = anchor + Vector3(0, 0.5, 0)
+				p.velocity = Vector3.ZERO
+				rv.global_position = anchor + off + Vector3(0, 0.5, 0)
+				rv.velocity = Vector3.ZERO
+				await _frames(2)
+				rv.state = "flee"
+				rv.flee_from = p.global_position
+				rd0 = rv.global_position.distance_to(p.global_position)
+				AbilityAI.think(rv, 0.4)
+				ra = CoreAbility.of(rv)
+				if ra != null and ra.uses >= 1:
+					break
 			if ra != null and ra.uses >= 1:
 				break
 		check(ra != null and ra.uses >= 1 and rv.global_position.distance_to(p.global_position) > rd0, "rival blinks away in Rustfield (%.1f -> %.1f m)" % [rd0, rv.global_position.distance_to(p.global_position)])

@@ -224,6 +224,7 @@ class _Gen:
 	var road_geo := _Geo.new()
 	var road_count := 0
 	var building_index := 0
+	var drng := RandomNumberGenerator.new()   # visual-only detail; never the layout rng
 	var shop_name_i := 0
 	var terrain: Dictionary = {}
 	var dwarp: FastNoiseLite = null
@@ -403,6 +404,7 @@ class _Gen:
 
 	# ================================================================= run
 	func run(parent: Node3D, mid: String, r: RandomNumberGenerator, keep_clear: Array) -> Dictionary:
+		drng.seed = 9137
 		var t0 := Time.get_ticks_msec()
 		rng = r
 		map_id = mid
@@ -1779,14 +1781,47 @@ class _Gen:
 		vbox(Transform3D(bs, p + bs * Vector3(0, 0.75, 0)), Vector3(4.4, 0.9, 2.0), col)
 		vbox(Transform3D(bs, p + bs * Vector3(-0.3, 1.55, 0)), Vector3(2.3, 0.75, 1.8), col.darkened(0.12))
 		vbox(Transform3D(bs, p + bs * Vector3(0.55, 1.55, 0)), Vector3(0.1, 0.62, 1.66), Color(0.18, 0.24, 0.28))
+		_car_detail(p, bs, col, wrecked)
 		for sx in [-1.35, 1.35]:
 			for sz in [-0.95, 0.95]:
 				if wrecked and chance(0.25):
 					continue
 				vcyl(Transform3D(bs * Basis(Vector3.RIGHT, PI * 0.5), p + bs * Vector3(sx, 0.38, sz)), 0.38, 0.38, 0.3, Color(0.07, 0.07, 0.07), 8)
+				vcyl(Transform3D(bs * Basis(Vector3.RIGHT, PI * 0.5), p + bs * Vector3(sx, 0.38, sz * 1.17)), 0.22, 0.22, 0.04, Color(0.5, 0.5, 0.52) if not wrecked else Color(0.35, 0.22, 0.14), 8)
 		col_box(Transform3D(Basis(Vector3.UP, rot), p + Vector3(0, 0.95, 0)), Vector3(4.4, 1.9, 2.0))
 		mark_rect(p.x, p.z, 2.4, 2.4, SOLID)
 		obstacle(p, 2.3)
+
+	## Car body detail: bumpers, lights, side windows, door seams, mirrors,
+	## and rust or a cracked windscreen on wrecks. Visual only.
+	func _car_detail(p: Vector3, bs: Basis, col: Color, wrecked: bool) -> void:
+		var chrome := Color(0.55, 0.56, 0.58) if not wrecked else Color(0.38, 0.3, 0.24)
+		for sx in [-1.0, 1.0]:
+			vbox(Transform3D(bs, p + bs * Vector3(sx * 2.24, 0.5, 0)), Vector3(0.12, 0.22, 2.04), chrome)   # bumpers
+			for sz in [-0.7, 0.7]:
+				var lc := Color(0.9, 0.88, 0.78) if sx > 0 else Color(0.7, 0.1, 0.08)
+				if wrecked and drng.randf() < 0.4:
+					lc = Color(0.08, 0.08, 0.08)
+				vbox(Transform3D(bs, p + bs * Vector3(sx * 2.21, 0.92, sz)), Vector3(0.04, 0.16, 0.36), lc)
+		for sz in [-1.0, 1.0]:
+			vbox(Transform3D(bs, p + bs * Vector3(-0.3, 1.58, sz * 0.91)), Vector3(2.0, 0.5, 0.02), Color(0.16, 0.2, 0.24))   # side windows
+			vbox(Transform3D(bs, p + bs * Vector3(-0.15, 1.58, sz * 0.915)), Vector3(0.08, 0.52, 0.02), col.darkened(0.2))   # B pillar
+			vbox(Transform3D(bs, p + bs * Vector3(-0.15, 0.78, sz * 1.005)), Vector3(0.03, 0.75, 0.02), col.darkened(0.35))   # door seam
+			vbox(Transform3D(bs, p + bs * Vector3(0.75, 1.3, sz * 1.08)), Vector3(0.1, 0.1, 0.16), col.darkened(0.15))   # mirror
+			vbox(Transform3D(bs, p + bs * Vector3(0.2, 1.0, sz * 1.005)), Vector3(0.18, 0.04, 0.02), chrome)   # handle
+		if wrecked:
+			for i in 3:
+				vbox(Transform3D(bs, p + bs * Vector3(drng.randf_range(-1.8, 1.8), drng.randf_range(0.5, 1.1), 1.002 * (1.0 if drng.randf() < 0.5 else -1.0))), Vector3(drng.randf_range(0.3, 0.8), drng.randf_range(0.2, 0.4), 0.02), Color(0.42, 0.24, 0.13))
+			vbox(Transform3D(bs, p + bs * Vector3(0.6, 1.6, 0)), Vector3(0.02, 0.5, 1.4), Color(0.55, 0.6, 0.62))   # crazed glass
+
+	## Barrel rims, lid and a stripe band (t = barrel centre, axis local Y).
+	func _barrel_detail(t: Transform3D, bc: Color) -> void:
+		for y in [-0.6, -0.2, 0.2, 0.6]:
+			vcyl(Transform3D(t.basis, t.origin + t.basis * Vector3(0, y, 0)), 0.465, 0.465, 0.05, bc.darkened(0.3), 10)
+		vcyl(Transform3D(t.basis, t.origin + t.basis * Vector3(0, 0.63, 0)), 0.4, 0.4, 0.02, bc.darkened(0.15), 10)
+		vcyl(Transform3D(t.basis, t.origin + t.basis * Vector3(0.22, 0.65, 0)), 0.06, 0.06, 0.04, Color(0.3, 0.3, 0.3), 6)   # bung
+		if drng.randf() < 0.4:
+			vcyl(Transform3D(t.basis, t.origin), 0.458, 0.458, 0.22, Color(0.92, 0.75, 0.12) if bc.r < 0.7 else Color(0.1, 0.1, 0.1), 10)
 
 	func _bus(p: Vector3, rot: float, zid: String) -> void:
 		var col := tint(Color(0.7, 0.55, 0.15).lerp(Color(0.4, 0.25, 0.15), rf(0.2, 0.6)), zid)
@@ -2137,6 +2172,9 @@ class _Gen:
 				for i in n:
 					var sz := Vector3(rf(1.0, 2.6), rf(0.6, 1.5), rf(1.0, 2.6))
 					vbox(xf(p + Vector3(rf(-1.2, 1.2), sz.y * 0.4 + (0.6 if i > 2 else 0.0), rf(-1.2, 1.2)), rf(0, TAU), rf(-0.3, 0.3), rf(-0.3, 0.3)), sz, tint(jit(pick(RUST), 0.12), zid))
+				for i in 2:   # pipes and a bent rod sticking out of the pile
+					var pa := p + Vector3(drng.randf_range(-1.0, 1.0), 1.0, drng.randf_range(-1.0, 1.0))
+					vcyl(Transform3D(Basis(Vector3.UP, drng.randf() * TAU) * Basis(Vector3.RIGHT, drng.randf_range(0.6, 1.2)), pa), 0.08, 0.08, 2.2, Color(0.35, 0.3, 0.27), 6)
 				col_box(xf(p + Vector3(0, 0.8, 0), rot), Vector3(3.0, 1.6, 3.0))
 				col_box(xf(p + Vector3(0, 1.8, 0), rot + 0.6), Vector3(1.8, 0.8, 1.8))
 			"lowwall":
@@ -2156,9 +2194,13 @@ class _Gen:
 					var bp := p + Vector3(rf(-1.4, 1.4), 0, rf(-1.4, 1.4))
 					var tipped := chance(0.15)
 					if tipped:
-						vcyl(xf(bp + Vector3(0, 0.45, 0), rf(0, TAU), PI * 0.5), 0.45, 0.45, 1.25, jit(bc, 0.12), 10)
+						var tt := xf(bp + Vector3(0, 0.45, 0), rf(0, TAU), PI * 0.5)
+						vcyl(tt, 0.45, 0.45, 1.25, jit(bc, 0.12), 10)
+						_barrel_detail(tt, bc)
+						vcyl(Transform3D(Basis(), bp + tt.basis.y * 0.9 + Vector3(0, 0.01, 0)), 0.7, 0.7, 0.02, Color(0.06, 0.06, 0.05), 10)   # spill
 					else:
 						vcyl(xf(bp + Vector3(0, 0.63, 0)), 0.45, 0.45, 1.25, jit(bc, 0.12), 10)
+						_barrel_detail(xf(bp + Vector3(0, 0.63, 0)), bc)
 						col_cyl(xf(bp + Vector3(0, 0.63, 0)), 0.45, 1.25)
 			"barriers":
 				var n := ri(3, 5)
@@ -2169,6 +2211,10 @@ class _Gen:
 					var pp: Vector3 = p + o
 					vbox(xf(pp + Vector3(0, 0.3, 0), rot), Vector3(2.0, 0.6, 0.9), c)
 					vbox(xf(pp + Vector3(0, 0.85, 0), rot), Vector3(2.0, 0.5, 0.45), c)
+					for sd in [-1.0, 1.0]:   # reflectors + lifting slot
+						var bt2 := xf(pp, rot)
+						vbox(Transform3D(bt2.basis, pp + bt2.basis * Vector3(0, 0.9, sd * 0.235)), Vector3(1.6, 0.08, 0.02), Color(0.9, 0.85, 0.75))
+						vbox(Transform3D(bt2.basis, pp + bt2.basis * Vector3(0, 0.12, sd * 0.455)), Vector3(0.5, 0.14, 0.02), Color(0.12, 0.12, 0.12))
 					col_box(xf(pp + Vector3(0, 0.55, 0), rot), Vector3(2.0, 1.1, 0.9))
 			"sandbags":
 				for i in 5:
@@ -2183,6 +2229,8 @@ class _Gen:
 					var n := ri(2, 5)
 					for k in n:
 						vcyl(xf(tp + Vector3(rf(-0.08, 0.08), 0.18 + k * 0.36, rf(-0.08, 0.08))), 0.55, 0.55, 0.34, Color(0.07, 0.07, 0.07), 10)
+					vcyl(xf(tp + Vector3(0, 0.36 * n + 0.005, 0)), 0.3, 0.3, 0.02, Color(0.02, 0.02, 0.02), 10)   # hole
+					vcyl(xf(tp + Vector3(0, 0.36 * n - 0.02, 0)), 0.5, 0.5, 0.03, Color(0.11, 0.11, 0.11), 10)   # tread wear
 					col_cyl(xf(tp + Vector3(0, 0.18 * n, 0)), 0.55, 0.36 * n)
 			"pallets":
 				var n := ri(2, 4)
@@ -2193,6 +2241,12 @@ class _Gen:
 					var rr := rf(0, TAU)
 					vbox(xf(pp + Vector3(0, hh * 0.5, 0), rr), Vector3(1.2, hh, 1.2), c)
 					vbox(xf(pp + Vector3(0, hh * 0.5, 0), rr), Vector3(1.24, 0.12, 1.24), c.darkened(0.3))
+					var pt := xf(pp, rr)
+					for k in 3:   # pallet runners + deck slats
+						vbox(Transform3D(pt.basis, pp + pt.basis * Vector3(-0.5 + k * 0.5, 0.06, 0)), Vector3(0.12, 0.12, 1.3), Color(0.4, 0.3, 0.18))
+					for sd in [-1.0, 1.0]:   # strap over the load
+						vbox(Transform3D(pt.basis, pp + pt.basis * Vector3(sd * 0.3, hh * 0.5, 0)), Vector3(0.06, hh + 0.02, 1.23), Color(0.15, 0.2, 0.45))
+					vbox(Transform3D(pt.basis, pp + pt.basis * Vector3(0, hh * 0.6, 0.61)), Vector3(0.4, 0.28, 0.02), Color(0.86, 0.82, 0.7))   # shipping label
 					col_box(xf(pp + Vector3(0, hh * 0.5, 0), rr), Vector3(1.2, hh, 1.2))
 		var rad: float = {"junk": 2.6, "lowwall": 3.8, "barrels": 1.9, "barriers": 4.0, "sandbags": 2.8, "tires": 2.0, "pallets": 1.9}.get(kind, 2.0)
 		mark_rect(p.x, p.z, rad, rad, SOLID)

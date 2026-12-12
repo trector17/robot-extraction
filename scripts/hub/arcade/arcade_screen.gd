@@ -4,8 +4,10 @@ extends Control
 ##   attract - an autopilot demo loops behind the title (free)
 ##   play    - the player's paid game
 ##   over    - score, tickets and rank; Space plays again
-## Cabinet screens in the 3D world use interactive = false (attract only,
-## rendered into a SubViewport). Tests drive it with tick(dt) and
+## In the 3D world every screen lives in a SubViewport on a cabinet (see
+## arcade_cabinet.gd). Playable cabinets set coin_mode = true: a game starts
+## only from start_play() (the coin slot), and the cabinet forwards keys with
+## set_key() / action_pressed(). Tests drive it with tick(dt) and
 ## action_pressed() / hold_move.
 
 signal finished(score: int, result: Dictionary)
@@ -31,6 +33,8 @@ var message_t: float = 0.0
 var last_result: Dictionary = {}
 var last_score: int = 0
 var hold_move: Vector2 = Vector2.ZERO   # extra movement input (tests)
+var coin_mode: bool = false             # in-world cabinet: games start from the coin slot
+var focused: bool = false               # the player is standing at this cabinet
 var _keys: Dictionary = {}              # keycode -> pressed
 var _font: Font
 
@@ -89,11 +93,33 @@ func flash(text: String) -> void:
 	message_t = 1.6
 
 
+## Back to the attract loop (idle cabinet).
+func to_attract() -> void:
+	state = "attract"
+	_keys.clear()
+	hold_move = Vector2.ZERO
+	_new_logic()
+
+
+## Ends a running game now (the player walked away): it is booked as is.
+func force_finish() -> void:
+	if state == "play":
+		game.set("over", true)
+		_finish()
+
+
+## Forwarded key state from the cabinet (arrows / WASD held).
+func set_key(keycode: int, pressed: bool) -> void:
+	_keys[keycode] = pressed
+
+
 ## Space / Enter / click.
 func action_pressed() -> void:
 	match state:
 		"attract", "over":
-			if interactive:
+			if coin_mode:
+				flash("INSERT COIN  (%d CREDITS)" % ArcadeLogic.PLAY_COST)
+			elif interactive:
 				start_play()
 		"play":
 			_game_action()
@@ -160,6 +186,7 @@ func _tick_demo(dt: float) -> void:
 
 func _finish() -> void:
 	state = "over"
+	message_t = 0.0
 	last_score = score()
 	last_result = ArcadeLogic.record_result(game_id, last_score)
 	finished.emit(last_score, last_result)
@@ -174,7 +201,7 @@ func _process(dt: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not interactive or not is_visible_in_tree():
+	if not interactive or coin_mode or not is_visible_in_tree():
 		return
 	var k := event as InputEventKey
 	if k:
@@ -187,6 +214,8 @@ func _input(event: InputEvent) -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
+	if coin_mode:
+		return
 	var mb := event as InputEventMouseButton
 	if mb and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
 		grab_focus()
@@ -231,7 +260,11 @@ func _draw() -> void:
 		var pulse := 0.6 + 0.4 * sin(t * 4.0)
 		_text(Vector2(0, 190), ArcadeLogic.game_title(game_id), 54, accent, true)
 		_text(Vector2(0, 240), "NEON NOOK ARCADE", 20, Color(0.7, 0.9, 1.0), true)
-		if interactive:
+		if coin_mode:
+			_text(Vector2(0, 320), "INSERT COIN", 34, Color(1, 1, 0.6, pulse), true)
+			_text(Vector2(0, 360), "CLICK THE COIN SLOT OR PRESS ENTER" if focused else "%d CREDITS A PLAY" % ArcadeLogic.PLAY_COST, 18, Color(0.85, 0.9, 1.0, 0.8), true)
+			_draw_mini_scores(accent)
+		elif interactive:
 			_text(Vector2(0, 320), "PRESS SPACE  -  %d CREDITS" % ArcadeLogic.PLAY_COST, 26, Color(1, 1, 1, pulse), true)
 		else:
 			_text(Vector2(0, 320), "INSERT COIN", 30, Color(1, 1, 0.6, pulse), true)
@@ -244,7 +277,8 @@ func _draw() -> void:
 		if rank >= 0:
 			var c := Color.from_hsv(fmod(t, 1.0), 0.6, 1.0)
 			_text(Vector2(0, 306), "NEW HIGH SCORE  #%d" % (rank + 1), 26, c, true)
-		_text(Vector2(0, 380), "SPACE: PLAY AGAIN (%d Cr)    ESC: LEAVE" % ArcadeLogic.PLAY_COST, 20, Color(1, 1, 1, 0.6 + 0.4 * sin(t * 4.0)), true)
+		var again := "INSERT COIN TO PLAY AGAIN    ESC: LEAVE" if coin_mode else "SPACE: PLAY AGAIN (%d Cr)    ESC: LEAVE" % ArcadeLogic.PLAY_COST
+		_text(Vector2(0, 380), again, 20, Color(1, 1, 1, 0.6 + 0.4 * sin(t * 4.0)), true)
 
 	if message_t > 0.0 and message != "":
 		_text(Vector2(0, 110), message, 26, Color(1, 1, 0.5, minf(1.0, message_t * 2.0)), true)
@@ -253,6 +287,14 @@ func _draw() -> void:
 	for y in range(0, int(SCREEN.y), 4):
 		draw_line(Vector2(0, y), Vector2(SCREEN.x, y), Color(0, 0, 0, 0.18), 1.0)
 	draw_rect(Rect2(Vector2(2, 2), SCREEN - Vector2(4, 4)), Color(accent.r, accent.g, accent.b, 0.8), false, 3.0)
+
+
+## Top three of the cabinet's table, shown under INSERT COIN.
+func _draw_mini_scores(accent: Color) -> void:
+	var tbl := ArcadeLogic.table(game_id)
+	for i in mini(3, tbl.size()):
+		var e: Dictionary = tbl[i]
+		_text(Vector2(0, 405 + i * 22), "%d. %s  %d" % [i + 1, String(e["name"]), int(e["score"])], 17, accent.lightened(0.3) if i == 0 else Color(0.8, 0.8, 0.9, 0.85), true)
 
 
 func _draw_stacker(accent: Color) -> void:

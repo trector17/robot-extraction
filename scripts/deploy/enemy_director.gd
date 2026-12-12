@@ -318,6 +318,7 @@ func _make_enemy(type_id: String, entry: Dictionary, zone_id: String, pos: Vecto
 	e.position = Vector3(pos.x, 0.3, pos.z)
 	e.rotation.y = rng.randf_range(-PI, PI)
 	e.use_steering = true
+	e.enemy_type = type_id
 	e.set_meta("zone", zone_id)
 	e.set_meta("type", type_id)
 	e.set_meta("base_detect", e.detect_range)

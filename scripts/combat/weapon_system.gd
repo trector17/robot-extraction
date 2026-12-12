@@ -1,0 +1,578 @@
+extends RefCounted
+## Per-robot weapon behaviours. Robot.fire_weapon / release_weapon /
+## robot_tick delegate here. Behaviour is chosen per weapon part from
+## data/mechanics/weapons.json (keyed by the part's `model`, falling back by
+## kind / dmg_type), while base damage, fire_rate, heat, range and spread
+## come from the part itself.
+##
+## Behaviours:
+##   hitscan    instant ray, spread bloom grows with sustained fire, tracer
+##   beam       continuous ray while held, damage ticks at tick_rate (10 Hz),
+##              heat per second, energy hits heat the TARGET
+##   projectile physical slug with drop, direct hit + splash + knockback
+##   flame      cone DoT while held, ignites targets (burn heat + DoT)
+##   grind      continuous melee sweep while held (saw), ramps on one target
+##   charge     hold to charge (fist/club/hammer), release to swing; tap =
+##              light hit, full charge = up to max_mult, knockback, stagger
+##   combo      fast melee chain (blade); every Nth hit is a cutting finisher
+##
+## AI note: non-player robots never need to call release_weapon. While they
+## hold fire on a charge weapon, the swing auto-releases at a random charge
+## in [AI_RELEASE_MIN, AI_RELEASE_MAX] picked when the charge starts.
+## The player's charge is cancelled (no swing) if fire stops arriving for
+## hold_timeout without a release call.
+
+const Cfg := preload("res://scripts/combat/combat_config.gd")
+const Fx := preload("res://scripts/combat/combat_fx.gd")
+const ProjectileScript := preload("res://scripts/combat/projectile.gd")
+
+const AI_RELEASE_MIN := 0.4
+const AI_RELEASE_MAX := 1.0
+const VISUAL_HIDE_AFTER := 0.06     # beam/flame hidden this long after last fire call
+const MELEE_HEIGHTS := [0.0, -0.45]  # sweep ray height offsets from the chest
+const SWING_DEPTH := 0.5
+const CHARGE_PULLBACK := 0.35
+
+var robot: Robot
+var state: Dictionary = {}  # slot -> Dictionary
+var _clock: float = 0.0
+
+
+func _init(r: Robot) -> void:
+	robot = r
+
+
+func _st(slot: String) -> Dictionary:
+	if not state.has(slot):
+		state[slot] = {
+			"bloom": 0.0, "since_shot": 99.0, "hold": 99.0,
+			"charging": false, "charge": 0.0, "ai_release_at": 1.0,
+			"combo": 0, "combo_timer": 0.0,
+			"grind_time": 0.0, "grind_target": null,
+			"jitter": Vector2.ZERO, "beam": null, "flame": null,
+			"last_aim": Vector3.ZERO,
+		}
+	return state[slot]
+
+
+func profile(slot: String) -> Dictionary:
+	return Cfg.profile(robot.weapon_data(slot))
+
+
+func behaviour(slot: String) -> String:
+	return String(profile(slot).get("behaviour", "hitscan"))
+
+
+# =================================================================== tick
+func tick(delta: float) -> void:
+	_clock += delta
+	var hold_timeout := Cfg.num("global", "hold_timeout", 0.15)
+	for slot in state:
+		var st: Dictionary = state[slot]
+		st["hold"] = float(st["hold"]) + delta
+		st["since_shot"] = float(st["since_shot"]) + delta
+		st["combo_timer"] = maxf(0.0, float(st["combo_timer"]) - delta)
+		if float(st["combo_timer"]) <= 0.0:
+			st["combo"] = 0
+		var prof := profile(slot)
+		if float(st["bloom"]) > 0.0 and float(st["since_shot"]) > float(prof.get("bloom_delay", 0.12)):
+			st["bloom"] = maxf(0.0, float(st["bloom"]) - float(prof.get("bloom_recover", 9.0)) * delta)
+		if float(st["hold"]) > VISUAL_HIDE_AFTER and float(st["hold"]) - delta <= VISUAL_HIDE_AFTER:
+			_stop_visuals(st)
+			st["grind_time"] = 0.0
+			if prof.get("behaviour", "") == "grind":
+				_pose(slot, Vector3.ZERO)
+		if st["charging"]:
+			var lost := not robot.can_act() or robot.is_venting() or not robot.has_weapon(slot)
+			if lost or (robot.team == "player" and float(st["hold"]) > hold_timeout):
+				_cancel_charge(slot)
+
+
+func _stop_visuals(st: Dictionary) -> void:
+	var b: MeshInstance3D = st["beam"]
+	if b and is_instance_valid(b):
+		b.visible = false
+	var f: CPUParticles3D = st["flame"]
+	if f and is_instance_valid(f):
+		f.emitting = false
+
+
+func release_all() -> void:
+	for slot in state:
+		_cancel_charge(slot)
+		_stop_visuals(state[slot])
+
+
+# ============================================================== HUD API
+func get_charge(slot: String) -> float:
+	if not state.has(slot):
+		return 0.0
+	var st: Dictionary = state[slot]
+	return float(st["charge"]) if st["charging"] else 0.0
+
+
+## Current total spread cone in degrees (base + bloom + damaged arm).
+func get_bloom(slot: String) -> float:
+	if not robot.parts.has(slot):
+		return 0.0
+	var w := robot.weapon_data(slot)
+	return float(w.get("spread", 0.0)) + float(_st(slot)["bloom"]) + robot.status.arm_spread(slot)
+
+
+# ============================================================ fire entry
+func fire(slot: String, aim: Vector3, extra_spread: float) -> void:
+	var st := _st(slot)
+	st["hold"] = 0.0
+	st["last_aim"] = aim
+	if not robot.has_weapon(slot) or not robot.can_act() or robot.is_venting():
+		return
+	var w := robot.weapon_data(slot)
+	var prof := profile(slot)
+	match String(prof.get("behaviour", "hitscan")):
+		"beam":
+			_fire_beam(slot, w, prof, aim, extra_spread)
+		"flame":
+			_fire_flame(slot, w, prof, aim)
+		"projectile":
+			if _ready(slot):
+				_fire_projectile(slot, w, prof, aim, extra_spread)
+		"grind":
+			if _ready(slot):
+				_fire_grind(slot, w, prof, aim)
+		"charge":
+			_fire_charge(slot, w, prof, aim)
+		"combo":
+			if _ready(slot):
+				_fire_combo(slot, w, prof, aim)
+		_:
+			if _ready(slot):
+				_fire_hitscan(slot, w, prof, aim, extra_spread)
+
+
+func release(slot: String, aim: Vector3) -> void:
+	if not state.has(slot):
+		return
+	var st: Dictionary = state[slot]
+	_stop_visuals(st)
+	if st["charging"]:
+		_release_charge(slot, aim)
+
+
+func _ready(slot: String) -> bool:
+	return float(robot.cooldowns.get(slot, 0.0)) <= 0.0
+
+
+func _set_cooldown(slot: String, interval: float) -> void:
+	robot.cooldowns[slot] = interval / maxf(0.1, robot.status.arm_rate_mult(slot))
+
+
+# ============================================================== helpers
+func _dt() -> float:
+	return robot.get_physics_process_delta_time() if robot.is_inside_tree() else 1.0 / 60.0
+
+
+func _tick_interval() -> float:
+	return 1.0 / maxf(1.0, Cfg.num("global", "tick_rate", 10.0))
+
+
+func _muzzle_pos(slot: String) -> Vector3:
+	var m: Node3D = robot.muzzles.get(slot)
+	return m.global_position if m and m.is_inside_tree() else robot.chest_point()
+
+
+func _hostile(t: Robot) -> bool:
+	return t != null and t != robot and not t.dead and t.team != robot.team
+
+
+## Damage multiplier from the robot itself (enemy damage_mult, redline).
+func _out_mult() -> float:
+	var m := robot.damage_mult
+	if robot.heat >= Cfg.num("redline", "threshold", 85.0):
+		m *= Cfg.num("redline", "damage_mult", 1.15)
+	return m
+
+
+## Redline gamble: firing hot may cook your own core. `scale` lets
+## high-frequency ticks roll a proportionally smaller chance.
+func _redline_risk(scale: float) -> void:
+	var rl := Cfg.section("redline")
+	if robot.heat < float(rl.get("threshold", 85.0)):
+		return
+	if randf() < float(rl.get("self_damage_chance", 0.05)) * scale:
+		robot._log("%s: REDLINE - core scorched!" % robot.display_name)
+		robot.take_hit("core", float(rl.get("self_damage", 4.0)), "kinetic", null)
+
+
+func _spread_dir(dir: Vector3, spread_deg: float) -> Vector3:
+	var spread := deg_to_rad(spread_deg)
+	if spread <= 0.0:
+		return dir
+	var axis := dir.cross(Vector3.UP)
+	if axis.length() < 0.01:
+		axis = Vector3.RIGHT
+	dir = dir.rotated(axis.normalized(), randf_range(-spread, spread))
+	return dir.rotated(Vector3.UP, randf_range(-spread, spread))
+
+
+func _aim_dir(from: Vector3, aim: Vector3) -> Vector3:
+	var d := aim - from
+	if d.length() < 0.01:
+		d = -robot.global_transform.basis.z
+	return d.normalized()
+
+
+## Ray against world + hitboxes. Returns {end, robot, slot}.
+func _ray(from: Vector3, to: Vector3, from_inside: bool = false) -> Dictionary:
+	var res := {"end": to, "robot": null, "slot": ""}
+	if not robot.is_inside_tree():
+		return res
+	var q := PhysicsRayQueryParameters3D.create(from, to, Robot.RAY_MASK, robot.exclude_rids)
+	q.collide_with_areas = true
+	q.collide_with_bodies = true
+	q.hit_from_inside = from_inside
+	var hit := robot.get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty():
+		res["end"] = hit["position"]
+		var col: Object = hit["collider"]
+		if col is Area3D and col.has_meta("robot"):
+			res["robot"] = col.get_meta("robot")
+			res["slot"] = String(col.get_meta("slot"))
+	return res
+
+
+# =============================================================== hitscan
+func _fire_hitscan(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3, extra: float) -> void:
+	var st := _st(slot)
+	_set_cooldown(slot, 1.0 / maxf(0.1, float(w.get("fire_rate", 1.0))))
+	var mult := _out_mult()
+	robot.add_heat(float(w.get("heat", 0)))
+	var from := _muzzle_pos(slot)
+	var spread := get_bloom(slot) + extra
+	var dir := _spread_dir(_aim_dir(from, aim), spread)
+	var r := _ray(from, from + dir * float(w.get("range", 30)))
+	var t: Robot = r["robot"]
+	if _hostile(t):
+		t.take_hit(r["slot"], float(w.get("damage", 0)) * mult, String(w.get("dmg_type", "kinetic")), robot)
+	st["bloom"] = minf(float(prof.get("bloom_max", 6.0)), float(st["bloom"]) + float(prof.get("bloom_per_shot", 0.0)))
+	st["since_shot"] = 0.0
+	var dt := String(w.get("dmg_type", "kinetic"))
+	Fx.spawn_tracer(robot.get_parent(), from, r["end"], dt, float(prof.get("tracer_width", 0.07)))
+	Fx.muzzle_flash(robot.muzzles.get(slot), dt)
+	_recoil(slot, 0.12)
+	_redline_risk(1.0)
+	robot.weapon_fired.emit(slot, from, r["end"])
+
+
+# ================================================================== beam
+func _fire_beam(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3, extra: float) -> void:
+	var st := _st(slot)
+	var dt := String(w.get("dmg_type", "energy"))
+	var from := _muzzle_pos(slot)
+	var dir := _aim_dir(from, aim)
+	var ticking := _ready(slot)
+	if ticking:
+		# Aim wobble re-rolls per tick, so the beam drifts rather than strobes.
+		var s := deg_to_rad(float(w.get("spread", 0.0)) + robot.status.arm_spread(slot) + extra)
+		st["jitter"] = Vector2(randf_range(-s, s), randf_range(-s, s))
+	var j: Vector2 = st["jitter"]
+	var axis := dir.cross(Vector3.UP)
+	if axis.length() > 0.01:
+		dir = dir.rotated(axis.normalized(), j.y)
+	dir = dir.rotated(Vector3.UP, j.x)
+	var r := _ray(from, from + dir * float(w.get("range", 60)))
+	if st["beam"] == null or not is_instance_valid(st["beam"]):
+		st["beam"] = Fx.make_beam(robot, dt, float(prof.get("beam_width", 0.09)))
+	Fx.update_beam(st["beam"], from, r["end"], _clock)
+	if not ticking:
+		return
+	var iv := _tick_interval()
+	_set_cooldown(slot, iv)
+	var rate := float(w.get("fire_rate", 1.0))
+	var mult := _out_mult()
+	robot.add_heat(float(w.get("heat", 0)) * rate * iv)
+	var t: Robot = r["robot"]
+	if _hostile(t):
+		var dmg := float(w.get("damage", 0)) * rate * iv * float(prof.get("dps_mult", 1.0)) * mult
+		t.take_hit(r["slot"], dmg, dt, robot)
+	st["since_shot"] = 0.0
+	_redline_risk(rate * iv)
+	robot.weapon_fired.emit(slot, from, r["end"])
+
+
+# ================================================================= flame
+func _fire_flame(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3) -> void:
+	var st := _st(slot)
+	var cone := float(prof.get("cone_deg", 28.0))
+	var reach := float(w.get("range", prof.get("range", 8.0)))
+	reach = minf(reach, float(prof.get("range", reach)))
+	var muzzle: Node3D = robot.muzzles.get(slot)
+	if muzzle and (st["flame"] == null or not is_instance_valid(st["flame"])):
+		st["flame"] = Fx.make_flame(muzzle, cone * 0.5, reach)
+	if st["flame"]:
+		(st["flame"] as CPUParticles3D).emitting = true
+	if not _ready(slot):
+		return
+	var iv := _tick_interval()
+	_set_cooldown(slot, iv)
+	var rate := float(w.get("fire_rate", 1.0))
+	var mult := _out_mult()
+	robot.add_heat(float(w.get("heat", 0)) * rate * iv)
+	var from := _muzzle_pos(slot)
+	var dir := _aim_dir(from, aim)
+	var dt := String(w.get("dmg_type", "energy"))
+	var dmg := float(w.get("damage", 0)) * rate * iv * float(prof.get("dps_mult", 1.0)) * mult
+	for t in cone_targets(from, dir, reach, cone):
+		var r: Robot = t["robot"]
+		r.take_hit(String(t["slot"]), dmg, dt, robot)
+		r.ignite(float(prof.get("burn_time", 3.0)), float(prof.get("burn_dps", 4.0)), float(prof.get("burn_heat_per_sec", 7.0)), robot)
+	st["since_shot"] = 0.0
+	_redline_risk(rate * iv)
+	robot.weapon_fired.emit(slot, from, from + dir * reach)
+
+
+## Hostile robots inside a cone (full angle `cone_deg`) with world line of
+## sight. Each entry: {robot, slot} where slot is the intact part nearest
+## the cone origin (flames lick the facing part).
+func cone_targets(from: Vector3, dir: Vector3, reach: float, cone_deg: float) -> Array:
+	var out: Array = []
+	if not robot.is_inside_tree():
+		return out
+	var space := robot.get_world_3d().direct_space_state
+	for n in robot.get_tree().get_nodes_in_group(Robot.GROUP):
+		var r := n as Robot
+		if not _hostile(r):
+			continue
+		var to := r.chest_point() - from
+		var dist := to.length()
+		if dist > reach + 0.8 or dist < 0.01:
+			continue
+		# Allow for the target's bulk so the edge of the cone still licks it.
+		var allowance := rad_to_deg(atan2(0.6, dist))
+		if rad_to_deg(dir.angle_to(to)) > cone_deg * 0.5 + allowance:
+			continue
+		var q := PhysicsRayQueryParameters3D.create(from, r.chest_point(), 1, robot.exclude_rids)
+		if not space.intersect_ray(q).is_empty():
+			continue
+		var best := "chassis"
+		var best_d := INF
+		for s in r.parts:
+			if r.parts[s]["destroyed"]:
+				continue
+			var pv: Node3D = r.pivots.get(s)
+			if pv and pv.global_position.distance_to(from) < best_d:
+				best_d = pv.global_position.distance_to(from)
+				best = s
+		out.append({"robot": r, "slot": best})
+	return out
+
+
+# ============================================================ projectile
+func _fire_projectile(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3, extra: float) -> void:
+	_set_cooldown(slot, 1.0 / maxf(0.1, float(w.get("fire_rate", 1.0))))
+	var mult := _out_mult()
+	robot.add_heat(float(w.get("heat", 0)))
+	var from := _muzzle_pos(slot)
+	var dir := _spread_dir(_aim_dir(from, aim), float(w.get("spread", 0.0)) + robot.status.arm_spread(slot) + extra)
+	var speed := float(prof.get("speed", 65.0))
+	var dt := String(w.get("dmg_type", "kinetic"))
+	var p: Node3D = ProjectileScript.new()
+	p.setup(robot, slot, from, dir * speed, prof, float(w.get("damage", 0)) * mult, dt, float(w.get("range", 70)))
+	var parent := robot.get_parent()
+	if parent:
+		parent.add_child(p)
+	Fx.muzzle_flash(robot.muzzles.get(slot), dt)
+	_recoil(slot, 0.3)
+	# Small recoil shove on the shooter.
+	robot.apply_knockback(-Vector3(dir.x, 0, dir.z).normalized() * float(prof.get("knockback", 7.0)) * 0.15)
+	_redline_risk(1.0)
+	robot.weapon_fired.emit(slot, from, aim)
+
+
+# ================================================================= melee
+## Forgiving melee check: a fan of rays across `arc_deg` at chest and hip
+## height. Returns one entry per hostile robot hit: {robot, slot, point},
+## choosing the hit closest to the aim centre.
+func sweep(aim: Vector3, arc_deg: float, rays: int, reach: float) -> Array:
+	var from := robot.chest_point()
+	var dir := _aim_dir(from, aim)
+	var best: Dictionary = {}  # Robot -> entry
+	rays = maxi(1, rays)
+	for hi in MELEE_HEIGHTS.size():
+		var o := from + Vector3(0, float(MELEE_HEIGHTS[hi]), 0)
+		for i in rays:
+			var f := 0.5 if rays == 1 else float(i) / float(rays - 1)
+			var ang := deg_to_rad(lerpf(-arc_deg * 0.5, arc_deg * 0.5, f))
+			var d := dir.rotated(Vector3.UP, ang)
+			var r := _ray(o, o + d * reach, true)
+			var t: Robot = r["robot"]
+			if not _hostile(t):
+				continue
+			var score := absf(ang) + hi * 0.01
+			if not best.has(t) or score < float(best[t]["score"]):
+				best[t] = {"robot": t, "slot": r["slot"], "point": r["end"], "score": score}
+	return best.values()
+
+
+func _melee_reach(w: Dictionary, prof: Dictionary) -> float:
+	return float(w.get("range", 3.0)) + float(prof.get("reach_bonus", 1.5))
+
+
+func _fire_grind(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3) -> void:
+	var st := _st(slot)
+	var iv := _tick_interval()
+	_set_cooldown(slot, iv)
+	var rate := float(w.get("fire_rate", 1.0))
+	var mult := _out_mult()
+	robot.add_heat(float(w.get("heat", 0)) * rate * iv)
+	var hits := sweep(aim, float(prof.get("arc_deg", 50.0)), int(prof.get("rays", 5)), _melee_reach(w, prof))
+	var first: Robot = hits[0]["robot"] if hits.size() > 0 else null
+	if first != null and first == st["grind_target"]:
+		st["grind_time"] = float(st["grind_time"]) + iv
+	else:
+		st["grind_time"] = 0.0
+	st["grind_target"] = first
+	var ramp := lerpf(float(prof.get("ramp_min", 0.85)), float(prof.get("ramp_max", 1.25)),
+		clampf(float(st["grind_time"]) / maxf(0.01, float(prof.get("ramp_time", 1.2))), 0.0, 1.0))
+	var dmg := float(w.get("damage", 0)) * rate * iv * ramp * mult
+	var dt := String(w.get("dmg_type", "cutting"))
+	var end := robot.chest_point() + _aim_dir(robot.chest_point(), aim) * _melee_reach(w, prof)
+	for h in hits:
+		(h["robot"] as Robot).take_hit(String(h["slot"]), dmg, dt, robot)
+		end = h["point"]
+	_jitter(slot)
+	st["since_shot"] = 0.0
+	_redline_risk(rate * iv)
+	robot.weapon_fired.emit(slot, robot.chest_point(), end)
+
+
+func _fire_charge(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3) -> void:
+	var st := _st(slot)
+	if not st["charging"]:
+		if not _ready(slot):
+			return
+		st["charging"] = true
+		st["charge"] = 0.0
+		st["ai_release_at"] = randf_range(AI_RELEASE_MIN, AI_RELEASE_MAX)
+	var ct := float(prof.get("charge_time", 0.9)) / maxf(0.1, robot.status.arm_rate_mult(slot))
+	st["charge"] = minf(1.0, float(st["charge"]) + _dt() / maxf(0.05, ct))
+	_pose(slot, Vector3(0, 0, CHARGE_PULLBACK * float(st["charge"])))
+	if robot.team != "player" and float(st["charge"]) >= float(st["ai_release_at"]):
+		_release_charge(slot, aim)
+
+
+func _cancel_charge(slot: String) -> void:
+	var st := _st(slot)
+	if st["charging"]:
+		st["charging"] = false
+		st["charge"] = 0.0
+		_pose(slot, Vector3.ZERO)
+
+
+func _release_charge(slot: String, aim: Vector3) -> void:
+	var st := _st(slot)
+	var c := float(st["charge"])
+	st["charging"] = false
+	st["charge"] = 0.0
+	if not robot.has_weapon(slot) or not robot.can_act() or robot.is_venting():
+		_pose(slot, Vector3.ZERO)
+		return
+	var w := robot.weapon_data(slot)
+	var prof := profile(slot)
+	_set_cooldown(slot, 1.0 / maxf(0.1, float(w.get("fire_rate", 1.0))))
+	var full := c >= float(prof.get("full_at", 0.95))
+	var mult := lerpf(float(prof.get("tap_mult", 1.0)), float(prof.get("max_mult", 2.2)), c) * _out_mult()
+	robot.add_heat(float(w.get("heat", 0)) * (1.0 + float(prof.get("heat_charge_mult", 0.5)) * c))
+	var fwd := _aim_dir(robot.chest_point(), aim)
+	fwd.y = 0.0
+	robot.status.apply_knockback(fwd.normalized() * float(prof.get("lunge", 4.0)) * (0.3 + 0.7 * c), true)
+	var hits := sweep(aim, float(prof.get("arc_deg", 70.0)), int(prof.get("rays", 7)), _melee_reach(w, prof))
+	var dt := String(w.get("dmg_type", "kinetic"))
+	var end := robot.chest_point() + _aim_dir(robot.chest_point(), aim) * _melee_reach(w, prof)
+	for h in hits:
+		var t: Robot = h["robot"]
+		t.take_hit(String(h["slot"]), float(w.get("damage", 0)) * mult, dt, robot)
+		var push := t.global_position - robot.global_position
+		push.y = 0.0
+		t.apply_knockback(push.normalized() * float(prof.get("knockback", 8.0)) * c)
+		if full:
+			t.stagger()
+		end = h["point"]
+	_pose(slot, Vector3.ZERO)
+	_swing(slot, SWING_DEPTH * (1.0 + c))
+	_redline_risk(1.0)
+	robot.weapon_fired.emit(slot, robot.chest_point(), end)
+
+
+func _fire_combo(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3) -> void:
+	var st := _st(slot)
+	_set_cooldown(slot, 1.0 / maxf(0.1, float(w.get("fire_rate", 1.0))))
+	st["combo"] = (int(st["combo"]) + 1) if float(st["combo_timer"]) > 0.0 else 1
+	st["combo_timer"] = float(prof.get("combo_window", 0.9))
+	var finisher := int(st["combo"]) >= int(prof.get("combo_length", 3))
+	var mult := _out_mult() * (float(prof.get("finisher_mult", 1.8)) if finisher else 1.0)
+	var dt := String(prof.get("finisher_dmg_type", "cutting")) if finisher else String(w.get("dmg_type", "cutting"))
+	robot.add_heat(float(w.get("heat", 0)))
+	var fwd := _aim_dir(robot.chest_point(), aim)
+	fwd.y = 0.0
+	robot.status.apply_knockback(fwd.normalized() * float(prof.get("lunge", 2.5)), true)
+	var hits := sweep(aim, float(prof.get("arc_deg", 85.0)), int(prof.get("rays", 7)), _melee_reach(w, prof))
+	var end := robot.chest_point() + _aim_dir(robot.chest_point(), aim) * _melee_reach(w, prof)
+	for h in hits:
+		var t: Robot = h["robot"]
+		t.take_hit(String(h["slot"]), float(w.get("damage", 0)) * mult, dt, robot)
+		if finisher:
+			var push := t.global_position - robot.global_position
+			push.y = 0.0
+			t.apply_knockback(push.normalized() * float(prof.get("finisher_knockback", 4.0)))
+		end = h["point"]
+	if finisher:
+		st["combo"] = 0
+		st["combo_timer"] = 0.0
+	_swing(slot, SWING_DEPTH * (1.6 if finisher else 1.0))
+	_redline_risk(1.0)
+	robot.weapon_fired.emit(slot, robot.chest_point(), end)
+
+
+## Current blade chain position (0 = idle). For HUD / tests.
+func get_combo(slot: String) -> int:
+	return int(_st(slot)["combo"]) if state.has(slot) else 0
+
+
+# =============================================================== visuals
+func _rest(slot: String) -> Variant:
+	var pv: Node3D = robot.pivots.get(slot)
+	if pv == null:
+		return null
+	if not pv.has_meta("rest_pos"):
+		pv.set_meta("rest_pos", pv.position)
+	return pv.get_meta("rest_pos")
+
+
+func _pose(slot: String, offset: Vector3) -> void:
+	var rest: Variant = _rest(slot)
+	if rest != null:
+		(robot.pivots[slot] as Node3D).position = (rest as Vector3) + offset
+
+
+func _swing(slot: String, depth: float) -> void:
+	var rest: Variant = _rest(slot)
+	if rest == null or not robot.is_inside_tree():
+		return
+	var pv: Node3D = robot.pivots[slot]
+	var tw := robot.create_tween()
+	tw.tween_property(pv, "position", (rest as Vector3) + Vector3(0, 0, -depth), 0.06)
+	tw.tween_property(pv, "position", rest, 0.12)
+
+
+func _recoil(slot: String, depth: float) -> void:
+	var rest: Variant = _rest(slot)
+	if rest == null or not robot.is_inside_tree():
+		return
+	var pv: Node3D = robot.pivots[slot]
+	pv.position = (rest as Vector3) + Vector3(0, 0, depth)
+	var tw := robot.create_tween()
+	tw.tween_property(pv, "position", rest, 0.1)
+
+
+func _jitter(slot: String) -> void:
+	_pose(slot, Vector3(randf_range(-0.03, 0.03), randf_range(-0.03, 0.03), -0.08))

@@ -1,35 +1,50 @@
 class_name EnemyRobot
 extends Robot
-## Rogue bot AI for the Outer Yard. Simple state machine:
-##   patrol  -> wander near home until the player is seen or shoots it
-##   engage  -> hold preferred range, strafe, fire at a chosen target part
-## Uses the same parts as the player, so everything it carries is salvage.
+## Rogue bot body. Thin shell: physics, weapons and the name tag live here;
+## all decisions are made by the brain (scripts/ai/ai_brain.gd): perception,
+## roles, squads, cover, aiming. Uses the same parts as the player, so
+## everything it carries is salvage.
+##
+## Public API kept for yard.gd / tests: target, home, state ("patrol",
+## "investigate", "search", "engage", "take_cover", "flank", "retreat"),
+## detect_range, aim_error_deg, alert(spread), has_line_of_sight().
+##
+## Deployment extensions (EnemyDirector): player_target, patrol_route,
+## investigate(pos, seconds), the alerted signal and rival-pilot targeting.
+## All optional: the classic Outer Yard never sets them.
+
+const AIBrainScript := preload("res://scripts/ai/ai_brain.gd")
+
+signal alerted(robot: EnemyRobot)
 
 var target: Robot
 var home: Vector3
 var state: String = "patrol"
 var detect_range: float = 30.0
 var aim_error_deg: float = 4.0
-var wander_target: Vector3
-var think_timer: float = 0.0
-var strafe_dir: float = 1.0
-var aim_slot: String = "chassis"
-var name_tag: Label3D
-## Key of the enemies table in parts.json ("scav", "sentinel", ...); picks
-## the wreck's pocket loot table.
+## Key of the enemies table in parts.json ("scav", "sentinel", ...). Picks
+## the AI role and the wreck's pocket loot table.
 var enemy_type: String = ""
+## Optional role override: skirmisher / trooper / brawler / sentinel.
+var role: String = ""
+var brain: RefCounted
+var name_tag: Label3D
 
-# Deployment extensions (EnemyDirector). All optional: the old Outer Yard
-# never sets them, so its behaviour is unchanged.
-signal alerted(robot: EnemyRobot)
 var player_target: Robot          # the pilot this bot hunts by default
 var patrol_route: Array = []      # Vector3 waypoints, cycled while on patrol
 var route_index: int = 0
-var use_steering: bool = false    # obstacle-avoiding steering + stuck checks
+var use_steering: bool = false    # kept for the director; the brain always steers
 var investigate_pos: Vector3
 var investigate_timer: float = 0.0
 var last_attacker: Robot
 var last_attacker_time: float = -100.0
+var _retarget_timer: float = 0.0
+
+# Simple-combat state used by subclasses that skip the brain (RivalRobot).
+var wander_target: Vector3
+var think_timer: float = 0.0
+var strafe_dir: float = 1.0
+var aim_slot: String = "chassis"
 var _stuck: Steering.StuckWatch
 
 
@@ -49,6 +64,13 @@ func _ready() -> void:
 	died.connect(func(_r: Robot) -> void: WreckPockets.fill(self, enemy_type))
 	died.connect(func(_r: Robot) -> void: _refresh_tag())
 	think_timer = randf() * 0.5
+	if _uses_brain():
+		brain = AIBrainScript.new(self)
+
+
+## Subclasses with their own decision loop (RivalRobot) return false.
+func _uses_brain() -> bool:
+	return true
 
 
 func _physics_process(delta: float) -> void:
@@ -58,110 +80,38 @@ func _physics_process(delta: float) -> void:
 		velocity.z = 0.0
 		move_and_slide()
 		return
-	if target != null and not is_instance_valid(target):
-		target = null  # an extracted rival pilot left the map
-	if target == null or not is_instance_valid(target) or target.dead:
-		state = "patrol"
 	investigate_timer = maxf(0.0, investigate_timer - delta)
-	think_timer -= delta
-	if think_timer <= 0.0:
-		think_timer = 0.6
-		_think()
-
-	var move_dir := Vector3.ZERO
-	var face_dir := Vector3.ZERO
-	var speed := move_speed()
-	if state == "engage" and target:
-		var to_t := target.global_position - global_position
-		to_t.y = 0.0
-		var dist := to_t.length()
-		var fwd := to_t.normalized()
-		face_dir = fwd
-		var pref := _preferred_range()
-		if dist > pref + 1.5:
-			move_dir = fwd
-		elif dist < pref - 2.5:
-			move_dir = -fwd
-		if _is_ranged_build():
-			move_dir += fwd.cross(Vector3.UP) * strafe_dir * 0.6
-		_try_fire(dist)
-	else:
-		var to_w := wander_target - global_position
-		to_w.y = 0.0
-		if to_w.length() > 1.0:
-			move_dir = to_w.normalized()
-			if use_steering:
-				move_dir = Steering.steer(self, move_dir)
-			face_dir = move_dir
-		speed *= 0.8 if investigate_timer > 0.0 else 0.45
-	if use_steering:
-		if _stuck == null:
-			_stuck = Steering.StuckWatch.new()
-		if _stuck.update(global_position, delta, move_dir.length() > 0.1 and can_act()):
-			_on_stuck()
-
-	if not can_act():
-		move_dir = Vector3.ZERO
-	if move_dir.length() > 1.0:
-		move_dir = move_dir.normalized()
-	velocity.x = lerpf(velocity.x, move_dir.x * speed, clampf(6.0 * delta, 0.0, 1.0))
-	velocity.z = lerpf(velocity.z, move_dir.z * speed, clampf(6.0 * delta, 0.0, 1.0))
-	move_and_slide()
-	if face_dir.length() > 0.1 and can_act():
-		rotation.y = lerp_angle(rotation.y, atan2(-face_dir.x, -face_dir.z), clampf(5.0 * delta, 0.0, 1.0))
-
-
-func _think() -> void:
-	_select_target()
-	if target == null or not is_instance_valid(target) or target.dead:
-		if _route_think():
-			return
-		if global_position.distance_to(wander_target) < 1.5 or randf() < 0.1:
-			wander_target = home + Vector3(randf_range(-10, 10), 0, randf_range(-10, 10))
-		return
-	var dist := global_position.distance_to(target.global_position)
-	if state == "patrol" and dist < detect_range and has_line_of_sight():
-		alert(true)
-	elif state == "engage" and dist > detect_range * 2.2:
-		state = "patrol"
-	if state == "patrol":
-		_route_think()
-	if randf() < 0.25:
-		strafe_dir = -strafe_dir
-	# Pick which part to aim at: mostly the frame, sometimes limbs.
-	var options: Array[String] = []
-	for slot in target.parts:
-		if not target.parts[slot]["destroyed"]:
-			options.append(slot)
-	if options.size() > 0:
-		aim_slot = "chassis" if randf() < 0.5 and options.has("chassis") else options[randi() % options.size()]
+	_retarget_timer -= delta
+	if _retarget_timer <= 0.0:
+		_retarget_timer = 0.6
+		_select_target()
+	if brain:
+		brain.physics(delta)
 
 
 func alert(spread_to_allies: bool) -> void:
-	if state == "engage" or dead:
-		return
-	if target == null or not is_instance_valid(target) or target.dead:
-		target = player_target
-		if target == null or not is_instance_valid(target) or target.dead:
-			return
-	state = "engage"
-	if player_target == null or target == player_target:
-		_log("%s has spotted you!" % display_name)
-	alerted.emit(self)
-	if spread_to_allies:
-		for e in get_tree().get_nodes_in_group("enemies"):
-			var other := e as EnemyRobot
-			if other and other != self and not other.dead and other.global_position.distance_to(global_position) < 18.0:
-				if other.state != "engage":
-					other.target = target
-				other.alert(false)
+	if brain:
+		brain.alert(spread_to_allies)  # emits alerted on the first alert
+	elif not dead and state != "engage":
+		state = "engage"
+		alerted.emit(self)
 
 
-## Head for a spot (gunfire, an extract flare, a revealed pilot) for a while.
+## Send the bot to look at a spot (a noise, a flare, a reinforcement call).
 func investigate(pos: Vector3, seconds: float) -> void:
 	investigate_pos = pos
 	investigate_timer = seconds
 	wander_target = pos
+	if brain and not dead and not brain.is_aware():
+		brain.investigate_pos = pos
+		brain._start_investigate()
+
+
+func has_line_of_sight() -> bool:
+	if target == null or not is_instance_valid(target):
+		return false
+	var q := PhysicsRayQueryParameters3D.create(chest_point(), target.chest_point(), 1, exclude_rids)
+	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 
 
 ## Hostile robots this bot will fight besides its player target: AI rival
@@ -170,21 +120,24 @@ func investigate(pos: Vector3, seconds: float) -> void:
 func _select_target() -> void:
 	if player_target == null and target != null and not target.is_in_group("rivals") and not target.is_in_group("enemies"):
 		player_target = target
+	if target != null and not is_instance_valid(target):
+		target = null  # an extracted rival pilot left the map
 	var rivals := get_tree().get_nodes_in_group("rivals")
 	if rivals.is_empty():
-		if (target == null or not is_instance_valid(target) or target.dead) and player_target and not player_target.dead:
+		if (target == null or target.dead) and player_target and is_instance_valid(player_target) and not player_target.dead:
 			target = player_target
 		return
 	var now := Time.get_ticks_msec() / 1000.0
 	var recent: Robot = last_attacker if last_attacker and is_instance_valid(last_attacker) and not last_attacker.dead and now - last_attacker_time < 4.0 else null
-	if state == "engage" and target and is_instance_valid(target) and not target.dead:
+	var aware: bool = brain.is_aware() if brain else state == "engage"
+	if aware and target and not target.dead:
 		if recent and recent != target:
 			target = recent
 		return
 	var best: Robot = null
 	var best_score := INF
 	var cands: Array = rivals.duplicate()
-	if player_target and not player_target.dead:
+	if player_target and is_instance_valid(player_target) and not player_target.dead:
 		cands.append(player_target)
 	for c in cands:
 		var r := c as Robot
@@ -201,7 +154,7 @@ func _select_target() -> void:
 		target = best
 	elif recent:
 		target = recent
-	elif player_target and not player_target.dead:
+	elif player_target and is_instance_valid(player_target) and not player_target.dead:
 		target = player_target
 
 
@@ -210,37 +163,19 @@ func _can_see(r: Robot) -> bool:
 	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 
 
-## Patrol-route / investigate waypoint logic. Returns true if it set the
-## wander target (so the old wander-near-home code is skipped).
-func _route_think() -> bool:
-	if investigate_timer > 0.0:
-		wander_target = investigate_pos
-		return true
-	if patrol_route.is_empty():
-		return false
-	var flat := Vector2(global_position.x - wander_target.x, global_position.z - wander_target.z)
-	if flat.length() < 2.5 or wander_target == home and route_index == 0:
-		route_index = (route_index + 1) % patrol_route.size()
-		var p: Vector3 = patrol_route[route_index]
-		wander_target = p + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2))
-	return true
-
-
-func _on_stuck() -> void:
-	if patrol_route.size() > 0 and investigate_timer <= 0.0:
-		route_index = (route_index + 1) % patrol_route.size()
-		wander_target = patrol_route[route_index]
+func _on_damaged(_slot: String, attacker: Robot) -> void:
+	if attacker and is_instance_valid(attacker) and attacker.team != team:
+		last_attacker = attacker
+		last_attacker_time = Time.get_ticks_msec() / 1000.0
+		if target == null or not is_instance_valid(target) or target.dead:
+			target = attacker
+	if brain:
+		brain.on_damaged(_slot, attacker)
 	else:
-		wander_target = global_position + Vector3(randf_range(-8, 8), 0, randf_range(-8, 8))
+		alert(true)
 
 
-func has_line_of_sight() -> bool:
-	if target == null or not is_instance_valid(target):
-		return false
-	var q := PhysicsRayQueryParameters3D.create(chest_point(), target.chest_point(), 1, exclude_rids)
-	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
-
-
+# ------------------------------------------------ simple combat (no brain)
 func _is_ranged_build() -> bool:
 	for slot in ["weapon_l", "weapon_r"]:
 		if has_weapon(slot) and String(weapon_data(slot).get("kind", "")) == "ranged":
@@ -275,13 +210,12 @@ func _try_fire(dist: float) -> void:
 		fire_weapon(slot, aim, 0.0 if melee else aim_error_deg)
 
 
-func _on_damaged(_slot: String, attacker: Robot) -> void:
-	if attacker:
-		last_attacker = attacker
-		last_attacker_time = Time.get_ticks_msec() / 1000.0
-		if target == null or not is_instance_valid(target) or target.dead or state != "engage":
-			target = attacker
-	alert(true)
+func _on_stuck() -> void:
+	if patrol_route.size() > 0 and investigate_timer <= 0.0:
+		route_index = (route_index + 1) % patrol_route.size()
+		wander_target = patrol_route[route_index]
+	else:
+		wander_target = global_position + Vector3(randf_range(-8, 8), 0, randf_range(-8, 8))
 
 
 func _refresh_tag() -> void:

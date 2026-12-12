@@ -179,6 +179,10 @@ func _run() -> void:
 		hp_lost += float(player.parts[slot]["max_hp"]) - float(player.parts[slot]["hp"])
 	check(hp_lost > 0.0, "rogue bot engaged and damaged the player (%.0f part HP lost)" % hp_lost)
 	foe.set_physics_process(false)
+	# Face the foe toward the player so its own arm can't randomly sit in
+	# the rifle's line of fire (6 rifle hits would destroy the arm before
+	# the saw check; this made the saw check flaky even on the base commit).
+	foe.rotation.y = PI
 	# Player rifle at the foe's chassis, then saw at its arm from close range.
 	player.global_position = foe.global_position + Vector3(0, 0.2, 5)
 	await _frames(3)

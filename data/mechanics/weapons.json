@@ -1,0 +1,54 @@
+{
+  "_readme": "Combat tuning (owned by the combat systems thread). 'models' maps a weapon part's `model` field to a behaviour and its tunables; unknown models fall back via 'fallback' keyed by kind_dmgtype, then kind. Base damage / fire_rate / heat / range / spread always come from data/parts.json; numbers here shape HOW that damage is delivered. Rates are per second, angles in degrees, distances in metres.",
+
+  "global": {
+    "tick_rate": 10.0,
+    "hold_timeout": 0.15,
+    "energy_target_heat_per_damage": 0.3,
+    "coolant_disrupt_time": 0.6,
+    "coolant_disrupt_mult": 0.7,
+    "muzzle_flash_time": 0.05,
+    "muzzle_flash_energy": 3.0,
+    "muzzle_flash_range": 4.0
+  },
+
+  "vent": {"amount": 65.0, "duration": 1.0, "damage_taken_mult": 1.25, "cooldown": 1.5},
+
+  "redline": {"threshold": 85.0, "damage_mult": 1.15, "self_damage_chance": 0.05, "self_damage": 4.0},
+
+  "knockback": {"decay": 7.0, "ref_weight": 55.0, "min_mass_factor": 0.6, "max_mass_factor": 2.5, "max_speed": 16.0, "min_speed": 0.05},
+
+  "stagger": {"base": 0.5, "min": 0.3, "max": 0.6, "dr_factor": 0.6, "dr_reset": 2.5, "immune_after": 3},
+
+  "location": {
+    "backstab_dot": -0.35,
+    "backstab_core_mult": 1.35,
+    "backstab_chassis_mult": 1.15,
+    "arm_threshold": 0.5,
+    "arm_spread_max": 7.0,
+    "arm_rate_penalty_max": 0.45,
+    "legs_threshold": 0.5,
+    "legs_speed_min_mult": 0.6
+  },
+
+  "burning": {"tick_interval": 0.5, "max_time": 6.0},
+
+  "models": {
+    "gun": {"behaviour": "hitscan", "bloom_per_shot": 0.55, "bloom_max": 6.0, "bloom_recover": 9.0, "bloom_delay": 0.12, "tracer_width": 0.07},
+    "laser": {"behaviour": "beam", "beam_width": 0.09, "dps_mult": 1.0},
+    "cannon": {"behaviour": "projectile", "speed": 65.0, "gravity": 4.0, "splash_radius": 3.5, "splash_mult": 0.55, "splash_falloff": 0.7, "knockback": 7.0, "splash_knockback": 5.0, "direct_stagger": true},
+    "flamer": {"behaviour": "flame", "cone_deg": 28.0, "range": 8.0, "burn_time": 3.0, "burn_dps": 4.0, "burn_heat_per_sec": 7.0, "dps_mult": 1.0},
+    "saw": {"behaviour": "grind", "arc_deg": 50.0, "rays": 5, "ramp_time": 1.2, "ramp_min": 0.85, "ramp_max": 1.25, "reach_bonus": 1.5},
+    "fist": {"behaviour": "charge", "arc_deg": 70.0, "rays": 7, "charge_time": 0.9, "tap_mult": 1.0, "max_mult": 2.2, "full_at": 0.95, "knockback": 9.0, "lunge": 5.0, "heat_charge_mult": 0.5, "reach_bonus": 1.5},
+    "club": {"behaviour": "charge", "arc_deg": 80.0, "rays": 7, "charge_time": 0.7, "tap_mult": 1.0, "max_mult": 2.0, "full_at": 0.95, "knockback": 7.0, "lunge": 4.0, "heat_charge_mult": 0.5, "reach_bonus": 1.5},
+    "hammer": {"behaviour": "charge", "arc_deg": 90.0, "rays": 9, "charge_time": 1.1, "tap_mult": 1.0, "max_mult": 2.4, "full_at": 0.95, "knockback": 13.0, "lunge": 6.0, "heat_charge_mult": 0.6, "reach_bonus": 1.6},
+    "blade": {"behaviour": "combo", "arc_deg": 85.0, "rays": 7, "combo_window": 0.9, "combo_length": 3, "finisher_mult": 1.8, "finisher_dmg_type": "cutting", "finisher_knockback": 4.0, "lunge": 2.5, "reach_bonus": 1.5}
+  },
+
+  "fallback": {
+    "ranged_energy": "gun",
+    "ranged": "gun",
+    "melee_cutting": "saw",
+    "melee": "club"
+  }
+}

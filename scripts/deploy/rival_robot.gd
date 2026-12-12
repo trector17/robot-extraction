@@ -91,6 +91,11 @@ func cargo_full() -> bool:
 
 
 # ------------------------------------------------------------- main loop
+## Rivals run their own looting/fighting loop, not the rogue-bot brain.
+func _uses_brain() -> bool:
+	return false
+
+
 func _physics_process(delta: float) -> void:
 	robot_tick(delta)
 	if dead or _gone:

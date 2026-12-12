@@ -1,6 +1,6 @@
 extends Node
 ## Deployment test: builds the full Rustfield run (DeployWorld) and checks
-## the zone rules: world + modules load, zones, gate scan, call-in extracts,
+## the zone rules: world + modules load, zones, one-way Red Yard gates (and the gate scan when one_way is false), call-in extracts,
 ## fixed extracts, Red Yard death rule with Recall Tags, lightning, roofs.
 ## Run headless:  godot --headless --path . res://tests/deploy_test.tscn
 

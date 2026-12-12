@@ -202,10 +202,10 @@ func _update_gates(delta: float) -> void:
 		_gate_hold_armed = false
 		_gate_warned = false
 		return
-	if not _gate_warned and _gate_warn_cooldown <= 0.0:
+	if not _gate_warned and _gate_warn_cooldown <= 0.0 \
+			and _banner("POINT OF NO RETURN\nPast this gate you can only extract from the Red Yard", 4.0):
 		_gate_warned = true
 		_gate_warn_cooldown = 20.0
-		_banner("POINT OF NO RETURN\nPast this gate you can only extract from the Red Yard", 4.0)
 		log_msg("Red Yard gate: one way in. Lifts inside must be called in (60 s) and every pilot sees the flare.")
 	if near.is_open:
 		_gate_hold_armed = false
@@ -311,11 +311,14 @@ func _objective_text() -> String:
 	return "\n".join(lines)
 
 
-func _banner(text: String, seconds: float) -> void:
+## Returns false when the banner could not be shown (no HUD yet, or the
+## extract countdown owns the centre of the screen).
+func _banner(text: String, seconds: float) -> bool:
 	if hud == null or extract_timer > 0.0:
-		return
+		return false
 	hud.center_text = text
 	banner_timer = seconds
+	return true
 
 
 # ------------------------------------------------------------ run outcome

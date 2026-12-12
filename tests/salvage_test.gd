@@ -189,7 +189,10 @@ func _run() -> void:
 
 
 func _total_parts() -> int:
-	return GameState.inventory.size()  # one entry per part instance
+	var n := 0
+	for id in LootVault.stash_part_ids():
+		n += GameState.owned(String(id))
+	return n
 
 
 func _max_part_tier() -> int:

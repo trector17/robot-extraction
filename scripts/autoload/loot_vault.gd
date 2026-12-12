@@ -193,11 +193,11 @@ func spare_count(part_id: String) -> int:
 
 
 func part_sell_value(part_id: String) -> int:
-	return Loot.instance_sell_value({"id": part_id, "condition": 1.0})
+	return Loot.instance_sell_value(_next_spare(part_id))
 
 
 func part_scrap_value(part_id: String) -> int:
-	return Loot.instance_scrap_value({"id": part_id, "condition": 1.0})
+	return Loot.instance_scrap_value(_next_spare(part_id))
 
 
 func sell_part(part_id: String) -> Dictionary:
@@ -410,18 +410,64 @@ func buy_vault_slot() -> Dictionary:
 
 # Stash access lives here only, so swapping counts for part instances
 # (Builder thread) touches two functions.
+## Works with both stash formats: id -> count (prototype) and a list of
+## part instances (Builder's GameState.add_part / remove_part).
+func _instance_stash() -> bool:
+	return GameState.has_method("remove_part") and GameState.has_method("instances_of")
+
+
+## Part ids present in the stash, either format.
+func stash_part_ids() -> Array:
+	var ids: Array = []
+	var inv: Variant = GameState.get("inventory")
+	if inv is Array:
+		for inst in inv:
+			var id := String((inst as Dictionary).get("id", ""))
+			if id != "" and id not in ids:
+				ids.append(id)
+	elif inv is Dictionary:
+		for id in inv:
+			if int(inv[id]) > 0:
+				ids.append(String(id))
+	return ids
+
+
+## The copy that selling or breaking down would take: the worst-condition
+## unequipped instance, or a plain full-condition part on the old stash.
+func _next_spare(part_id: String) -> Dictionary:
+	if _instance_stash():
+		var best: Dictionary = {}
+		for inst in GameState.call("instances_of", part_id):
+			var d: Dictionary = inst
+			if GameState.has_method("is_equipped") and bool(GameState.call("is_equipped", String(d.get("uid", "")))):
+				continue
+			if best.is_empty() or float(d.get("condition", 1.0)) < float(best.get("condition", 1.0)):
+				best = d
+		if not best.is_empty():
+			return best
+	return {"id": part_id, "condition": 1.0}
+
+
 func _stash_remove(part_id: String) -> void:
-	# Stash holds part instances (Builder): remove a spare copy, never a fitted one.
-	for inst in GameState.instances_of(part_id):
-		var uid := String(inst["uid"])
-		if not GameState.is_equipped(uid):
-			GameState.remove_part(uid)
-			break
+	if _instance_stash():
+		var uid := String(_next_spare(part_id).get("uid", ""))
+		if uid != "":
+			GameState.call("remove_part", uid)
+	else:
+		var inv: Dictionary = GameState.get("inventory")
+		inv[part_id] = int(inv.get(part_id, 0)) - 1
+		if int(inv[part_id]) <= 0:
+			inv.erase(part_id)
 	GameState.save_game()
 
 
 func _stash_add(instance: Dictionary) -> void:
-	GameState.add_part(instance)
+	if GameState.has_method("add_part"):
+		GameState.call("add_part", instance)
+	else:
+		var id := String(instance.get("id", ""))
+		var inv: Dictionary = GameState.get("inventory")
+		inv[id] = int(inv.get(id, 0)) + 1
 	GameState.save_game()
 
 

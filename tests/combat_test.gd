@@ -345,7 +345,7 @@ func _test_hitscan_bloom() -> void:
 	await _frames(40)
 	check(a.get_bloom("weapon_l") < b1 * 0.5, "bloom recovers when you stop firing")
 	a.heat = 90.0
-	var t := _bot(LIGHT, "enemy", Vector3(-0.9, 0.3, -6))
+	var t := _bot(LIGHT, "enemy", Vector3(0.9, 0.3, -6), PI)
 	await _frames(3)
 	var got: Array[float] = []
 	var cb := func(_t: Robot, _s: String, amount: float, _b: bool) -> void: got.append(amount)
@@ -353,6 +353,7 @@ func _test_hitscan_bloom() -> void:
 	a.heat = 90.0
 	a.weapons.state["weapon_l"]["bloom"] = 0.0
 	a.cooldowns["weapon_l"] = 0.0
-	a.fire_weapon("weapon_l", _aim(t, "legs"))
-	check(got.size() == 1 and got[0] > 9.0 * 1.1, "redline (>85%% heat) boosts weapon damage (%s)" % [got])
+	a.fire_weapon("weapon_l", _aim(t))
+	# Rifle 9 dmg x kinetic-vs-chassis 1.2 = 10.8 normally; redline adds 15%.
+	check(got.size() == 1 and got[0] > 9.0 * 1.2 * 1.1, "redline (>85%% heat) boosts weapon damage (%s)" % [got])
 	await _clear()

@@ -98,11 +98,26 @@ func _run() -> void:
 	# 4. Extract with a haul
 	var runs0 := GameState.runs
 	var parts0 := GameState.inventory.size()
-	player.cargo_parts.append("ion_laser")
+	player.add_cargo("ion_laser")
 	player.cargo_scrap += 30
+	# A rolled loot instance (with an affix) and a carried locked crate must
+	# survive extraction from the full deployment, not just the classic yard.
+	var rolled := {"id": "scrap_rifle", "condition": 0.77, "stars": 0, "refine": 0, "affixes": [{"id": "flow_test_affix"}]}
+	player.add_cargo("scrap_rifle", rolled)
+	var vault_before := (vault.get("vault") as Array).size() if vault else 0
+	if vault:
+		var crate := LockedCrate.create(1)
+		world.add_child(crate)
+		crate.attach_to(player, player.chest_height + 1.0)
+		player.carried_crate = crate
 	world.call("end_run", true)
 	check(await _wait_scene("Garage", 10.0), "after extracting, the pilot wakes up in the garage")
-	check(GameState.runs == runs0 + 1 and GameState.inventory.size() == parts0 + 1, "extracted part is in the stash")
+	check(GameState.runs == runs0 + 1 and GameState.inventory.size() == parts0 + 2, "extracted parts are in the stash")
+	var kept_affix := GameState.inventory.any(func(inst: Dictionary) -> bool:
+		return String(inst["id"]) == "scrap_rifle" and str(inst.get("affixes", [])).find("flow_test_affix") >= 0)
+	check(kept_affix, "looted part keeps its affixes after a Rustfield extract")
+	if vault:
+		check((vault.get("vault") as Array).size() == vault_before + 1, "carried crate reaches the Vault after a Rustfield extract")
 	check(GameState.last_report.begins_with("EXTRACTED"), "garage report says EXTRACTED")
 
 	# 5. Unplug -> hub

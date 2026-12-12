@@ -1,0 +1,131 @@
+class_name BayData
+extends RefCounted
+## Tuning and small rules for the public Pilot Bay (data/home/pilot_bay.json):
+## crate counter fees, pod counts, loudspeaker lines and the home-base
+## advert board text. Static so tests can call it without the hub.
+
+const DATA_PATH := "res://data/home/pilot_bay.json"
+
+static var _data: Dictionary = {}
+
+
+static func data() -> Dictionary:
+	if _data.is_empty():
+		var f := FileAccess.open(DATA_PATH, FileAccess.READ)
+		var d: Variant = JSON.parse_string(f.get_as_text()) if f else null
+		_data = d if d is Dictionary else {}
+	return _data
+
+
+static func pods() -> int:
+	return int(data().get("pods", 8))
+
+
+static func busy_pods() -> int:
+	return int(data().get("busy_pods", 4))
+
+
+static func pod_swap_seconds() -> float:
+	return float(data().get("pod_swap_seconds", 35.0))
+
+
+static func announce_seconds() -> float:
+	return float(data().get("announce_seconds", 26.0))
+
+
+static func announcements() -> Array:
+	return data().get("announcements", [])
+
+
+static func counter_max_tier() -> int:
+	return int(data().get("counter_max_tier", 3))
+
+
+## Credits the counter charges to crack a crate of `tier` (-1: won't open it).
+static func crate_fee(tier: int) -> int:
+	if tier > counter_max_tier():
+		return -1
+	var fees: Dictionary = data().get("crate_fee", {})
+	return int(fees.get(str(tier), -1))
+
+
+## The pilot level the first home Robot Assembly needs.
+static func assembly_level() -> int:
+	return int(HomeBase.level_def("assembly", 1).get("level", HomeBase.unlock_level()))
+
+
+static func frame_plaque() -> String:
+	return "PUBLIC FRAME - fits tier 1-%d parts" % HomeBase.bay_max_tier()
+
+
+static func frame_plaque_sub() -> String:
+	return "Higher tiers: home Robot Assembly (pilot level %d)" % assembly_level()
+
+
+## Lines on the home-base advert board near the exit.
+static func board_lines() -> Dictionary:
+	var lv := Progression.level()
+	var need := HomeBase.unlock_level()
+	var out := {
+		"title": "YOUR OWN HOME BASE",
+		"level": "PILOT LEVEL %d / %d" % [mini(lv, need), need],
+		"ratio": clampf(float(lv) / maxf(1.0, float(need)), 0.0, 1.0),
+		"cost": "HOME LOT  %s" % HomeBase.cost_text(HomeBase.lot_cost()),
+		"where": "Buy at the HOME PIPE kiosk on the Plaza",
+		"status": "",
+	}
+	if HomeBase.is_unlocked():
+		out["status"] = "YOU OWN A HOME BASE - ride the HOME PIPE"
+		out["ratio"] = 1.0
+	elif lv >= need:
+		out["status"] = "READY! You can buy a lot now"
+	else:
+		out["status"] = "%d more level%s to go" % [need - lv, "" if need - lv == 1 else "s"]
+	return out
+
+
+## Perks shown on the board (from home_base.json, so numbers stay in sync).
+static func board_perks() -> Array[String]:
+	var mk1 := HomeBase.level_def("assembly", 1)
+	var out: Array[String] = []
+	out.append("Robot Assembly %s: fit tier %d parts" % [String(mk1.get("name", "Mk I")), int(mk1.get("max_tier", 3))])
+	out.append("Your own link rig and robot lineup")
+	out.append("Workbench: open crates with no counter fee")
+	out.append("Bunk, recycler, repair dock and more")
+	return out
+
+
+# ------------------------------------------------------------- crates
+## "" if the counter can crack vault crate `index` now, else the reason
+## (said by the clerk).
+static func crate_block_reason(index: int) -> String:
+	if index < 0 or index >= LootVault.vault.size():
+		return "That shelf slot is empty."
+	var tier := int(LootVault.vault[index].get("tier", 1))
+	var fee := crate_fee(tier)
+	if fee < 0:
+		return "A tier %d crate? Not with my tools. Take it to a home Workbench." % tier
+	if HubState.credits < fee:
+		return "That's %d Credits to crack, pilot. You're short." % fee
+	return ""
+
+
+## Charges the fee and cracks vault crate `index` with the clerk's own tool
+## (the pilot's tools are untouched; tools that drop from the crate are
+## yours). Returns LootVault.open_crate's result plus "fee".
+static func open_crate_for_fee(index: int, rng: RandomNumberGenerator = null) -> Dictionary:
+	var why := crate_block_reason(index)
+	if why != "":
+		return {"ok": false, "msg": why}
+	var tier := int(LootVault.vault[index].get("tier", 1))
+	var fee := crate_fee(tier)
+	var clerk_tool := LootVault.tool_needed_for(tier)
+	# The clerk cracks it with her own tool: none of the pilot's charges are spent.
+	var r := LootVault.open_crate(index, rng, clerk_tool, true)
+	if not bool(r.get("ok", false)):
+		return r
+	HubState.change("credits", -fee, "bay_crate_fee")
+	HubState.bump_stat("bay_crates_cracked")
+	r["fee"] = fee
+	r["msg"] = "Counter fee %d Cr. %s" % [fee, String(r.get("msg", ""))]
+	return r

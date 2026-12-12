@@ -108,6 +108,13 @@ func load_slot(i: int) -> void:
 		msg += ". Missing: %s (kept current part)" % ", ".join(missing)
 	if emptied.size() > 0:
 		msg += ". Missing: %s (slot left empty)" % ", ".join(emptied)
+	var blocked: Array = r.get("blocked", [])
+	if blocked.size() > 0:
+		var names: Array[String] = []
+		for b in blocked:
+			names.append(String((b as Dictionary).get("part", "?")))
+		msg += ". Too high a tier for your assembly: %s (kept current part)" % ", ".join(names)
+		missing.append_array(names)
 	if missing.is_empty() and emptied.is_empty() and (r["substituted"] as Array).size() > 0:
 		msg += " (used your best copy of %s)" % ", ".join(r["substituted"])
 	refresh()

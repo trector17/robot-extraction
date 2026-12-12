@@ -79,6 +79,10 @@ func _ready() -> void:
 	weather.name = "Weather"
 	add_child(weather)
 	weather.setup(map_id, rng)
+	# home: the Intel Table's forecast for this run sets the drop-in weather.
+	var forecast := HomeBase.forecast_weather(map_id)
+	if forecast != "" and weather.pattern_ids().has(forecast):
+		weather.force(forecast)
 	weather.weather_changed.connect(_on_weather_changed)
 	weather.lightning_strike.connect(_on_lightning)
 

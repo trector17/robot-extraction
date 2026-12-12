@@ -89,6 +89,8 @@ func _ready() -> void:
 		_row(v, "Red Yard bonus", "x%.1f" % float(debrief["red_mult"]), 0, PilotStyle.ACCENT, true)
 	if float(debrief.get("death_fraction", 1.0)) < 1.0:
 		_row(v, "Link severed: XP banked", "%d%%" % int(round(float(debrief["death_fraction"]) * 100.0)), 0, PilotStyle.BAD, true)
+	if int(debrief.get("rested_bonus", 0)) > 0:
+		_row(v, "Well rested (home bunk)", "", int(debrief["rested_bonus"]), PilotStyle.GOOD)
 	for c in debrief.get("challenges", []):
 		_row(v, "Challenge: %s" % String(c["name"]), "+%d Cr" % int(c.get("credits", 0)), int(c["xp"]), PilotStyle.GOOD)
 	if (debrief.get("lines", []) as Array).is_empty() and (debrief.get("challenges", []) as Array).is_empty():

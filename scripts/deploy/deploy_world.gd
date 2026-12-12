@@ -33,6 +33,7 @@ var hud: Hud
 var minimap: Minimap
 var weather: Weather
 var director: EnemyDirector
+var events: RaidEvents  # events: live raid events + terminals (scripts/events/)
 var world_info: Dictionary = {}
 var extract_points: Array[ExtractPoint] = []
 var rng := RandomNumberGenerator.new()
@@ -87,6 +88,11 @@ func _ready() -> void:
 	director.rival_arrived.connect(func(r: RivalRobot) -> void: _tag_robot(r))
 	for r in director.robots():
 		_tag_robot(r)
+	# events: live raid events and hackable terminals (scripts/events/raid_events.gd)
+	events = RaidEvents.new()
+	events.name = "RaidEvents"
+	add_child(events)
+	events.setup(self, map_id, rng.randi())
 
 	hud = Hud.new()
 	add_child(hud)
@@ -198,6 +204,8 @@ func _objective_text() -> String:
 		lines.append("REVEALED BY GATE SCAN: %ds" % ceili(revealed_timer))
 	if director:
 		lines.append("Alert %d%% · Rogue bots %d · Rivals %d" % [int(director.alert_percent()), director.alive_enemies(), director.alive_rivals()])
+	if events:  # events: active raid events
+		lines.append_array(events.objective_lines())
 	var best: ExtractPoint = null
 	var best_d := INF
 	for p in extract_points:
@@ -244,6 +252,8 @@ func end_run(extracted: bool) -> void:
 	CargoOps.on_run_end(player, extracted)  # bag attachments banked; unsecured mods lost on a sever
 	LootInteract.on_run_end(player, extracted)  # carried crate: banked to the Vault or dropped
 	GameState.finish_run(extracted, LootInteract.haul_for_finish(player), scrap, junk_run, lost, zname)
+	if events:  # events: bounty payout + "Events" line on the LAST RUN report
+		events.on_run_end(extracted)
 	get_tree().create_timer(END_DELAY).timeout.connect(func() -> void:
 		GameState.request_scene("garage"))
 

@@ -218,7 +218,8 @@ func _flush_pending() -> void:
 			col = Color(1.0, 0.85, 0.2)
 		if kind == "kill":
 			col = Color(1.0, 0.25, 0.15)
-		_damage_number(target, pos, amount, col, "!" if crit else "")
+		if amount > 0.0:  # a hit fully soaked by a Bulwark dome gets a marker, no "0"
+			_damage_number(target, pos, amount, col, "!" if crit else "")
 		if melee and amount >= HEAVY_MELEE_DAMAGE:
 			hit_stop(HITSTOP_HEAVY_MS)
 	_pending.clear()

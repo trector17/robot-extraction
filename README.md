@@ -69,7 +69,7 @@ You see through the robot's optics (headset view) by default. Press **V** (or **
 | Boost (hold, adds heat) | Shift | LB or L3 |
 | Boost dash (22 heat, 1.2 s cooldown) | Space | X or RB |
 | Vent heat (no firing, +25% damage taken while venting) | R | B |
-| Switch headset / drone camera | V | Y, Back, or D-pad up |
+| Switch headset / drone camera | V | Y or D-pad up |
 | Pick up a part | E (tap) | A |
 | Strip a wreck, search a container, lift a crate | E (hold) | A (hold) |
 | Drop a carried crate | G | |
@@ -78,6 +78,7 @@ You see through the robot's optics (headset view) by default. Press **V** (or **
 | Use gadget in belt slot 1-4 (hold to aim a throw, release to throw) | 1 / 2 / 3 / 4 | |
 | Select next gadget / previous | Q | D-pad right / D-pad left |
 | Use the selected gadget (hold to aim, release to throw) | F | R3 (right stick click) |
+| Core ability (Overdrive; Phase Step goes where you're moving) | C | View / Back |
 | Free the mouse cursor | Esc (click the game to recapture) | Start |
 
 Tuning for camera, sensitivity, dash and per-locomotion momentum is in `data/mechanics/controls.json`. Weapon behaviour numbers are in `data/mechanics/weapons.json`, and enemy AI numbers are in `data/mechanics/ai.json`.
@@ -163,6 +164,20 @@ Every Rustfield run schedules **2 to 4 live events** from the run seed, announce
 |---|---|
 | ![Events](docs/screenshots/events.png) | ![Hacking](docs/screenshots/hacking.png) |
 
+### Rival nemeses
+
+Red Yard rival pilots are now **persistent characters** with generated callsigns (like "Tamsin Ashollow" or "Captain Bellows"), an emblem colour, a rank (1 to 5), a build that upgrades with rank, and a trait that tunes their AI: **Ambusher** (camps extract lifts), **Scavenger** (loots, avoids fights), **Hunter** (tracks you through gate scans) and **Duelist** (closes in with melee arms).
+
+- **Get killed by a rival in the Red Yard** and they become your **nemesis**: they rank up and take your best lost part, the actual part with its condition and upgrades. You see it fitted on their robot next time.
+- **Nemeses come back** in later Red Yard runs with priority (higher chance per grudge, earlier link-in) and are announced: "Tamsin Ashollow has linked in. They're carrying your Ion Laser." Their name tag shows NEMESIS, a red ring marks them, and they taunt you in the log.
+- **Kill them** and their wreck holds your stolen parts. Strip them and extract to get them back, plus a **Credits bounty that scales with rank**, paid only if you extract. The nemesis drops a rank and loses the grudge. After 3 defeats they retire.
+- **Kill any rival** and there's a chance they come back with a **revenge** grudge (Hunters are the most likely).
+- The **Wanted board** on the back wall of your Base shows posters of your top nemeses: portrait, callsign, rank, trait, what they stole and their bounty. LAST RUN adds a "Nemesis" line when one is involved.
+
+Design and interfaces: [docs/nemesis.md](docs/nemesis.md); tuning in `data/nemesis.json`.
+
+![A nemesis links in carrying your parts](docs/screenshots/nemesis.png)
+
 ### Grid inventory and attachments
 
 Press **Tab** in a run (or **INVENTORY** in the mech bay) for an extraction-style inventory: your robot with every equipped part and its mod sockets on the left, a grid on the right. In a run the grid is your cargo bag, sized from the chassis cargo stat; parts, valuables and mods each take cells, and you can rearrange, rotate and drop them. In the bay the grid is your stash, and you can equip parts straight from it. 18 attachments (muzzles, optics, feeds, edges, grips, plating, drives, regulators) mount on parts and change their stats. Mods found in a run are only secured when you extract. Details: [docs/inventory.md](docs/inventory.md).
@@ -189,6 +204,25 @@ Take up to 4 stacks of consumable gadgets into a run. Each use spends one. If th
 Set the belt in the mech bay with **GADGETS** on the top bar. You can buy gadgets with Credits or craft them with Scrap, then load them into the 4 slots. A new pilot starts with 2 Patch Nanites, 2 Shrapnel Pucks and a Murk Canister. Rival pilots carry one smoke canister and throw it when they run. Tune everything in `data/gadgets.json`. Design and interfaces: [docs/gadgets.md](docs/gadgets.md).
 
 ![Gadgets](docs/screenshots/gadgets.png)
+
+### Core abilities (Overdrive)
+
+Every core part grants one active ability. Press **C** (gamepad: **View/Back**) in a run. The core's tooltip in the mech bay shows which one you get, and a widget left of the heat bar shows the cooldown. Cheap cores get weaker versions (60% for a Junk Cell up to 130% for a relic core).
+
+| Ability | Cores | Effect |
+|---|---|---|
+| Bulwark | Battery, Glacier | Front dome that soaks 140 damage for 5 s |
+| Overclock | Overclock, Redline | 6 s of faster fire and movement, but heat counts double |
+| Phase Step | Ion Lattice | Blink about 11 m toward where you're moving. Walls stop it |
+| Shock Pulse | Dynamo Cell, Stormheart | Knocks back and staggers robots within 9 m |
+| Echo Ping | Reactor | Shows every bot within 80 m through walls and on the minimap for 8 s, but they hear it |
+| Mend Field | The Sunken Star | Repair ring that heals you and your companion |
+| Scrap Magnet | Junk Cell, Scrapheap Generator | Pulls loose parts to you and wreck scrap into your cargo |
+| Heat Purge | Furnace Heart | Dumps all heat (even when overheated) as a burning cone |
+
+Red Yard elites put up a Bulwark when hurt, the Vault Warden pulses you when you get close, and rival pilots blink away when they run. New cores get an ability from their family, risk or tier. Tune everything in `data/abilities.json`. Details: [docs/abilities.md](docs/abilities.md).
+
+![Core abilities](docs/screenshots/abilities.png)
 
 ### Loot
 
@@ -238,7 +272,9 @@ godot --headless --path . res://tests/flow_test.tscn    # end-to-end: hub → ri
 | `events_test` | Raid events, terminals, hacking minigame, run report |
 | `progression_test` | Pilot XP curve, XP from a real Rustfield run, death fraction, perk rules and every perk's effect, daily challenges, saves, Pilot screen from hub and mech bay |
 | `inventory_test` | Grid bag, footprints, attachments, stash saves, cargo grid in a run, both inventory screens |
+| `nemesis_test` | Callsigns (deterministic, unique), roster save/load (and old saves), trait AI hooks, a real Red Yard run: rival kills you and steals the actual part, nemesis returns announced with it fitted, kill them and recover it, bounty paid only on extract, revenge, retirement, Wanted board in the Base |
 | `gadgets_test` | Gadget data, belt save/load (and old saves), every gadget effect, garage panel, a scripted run with keys (lost on death, kept on extract) |
+| `abilities_test` | Core ability data and core mapping (with fallbacks), every ability's effect on real robots, cooldowns and heat gate, AI use (elites, boss, rivals), garage tooltip, a scripted run with the C key (112 checks) |
 
 ## How it's built
 
@@ -253,6 +289,8 @@ scripts/loot/            Drop tables, containers, locked crates, Salvage Bay
 scripts/events/          Raid events director, event types, hackable terminals, hacking overlay
 scripts/inventory/       Grid inventory (cargo bag, stash), attachments, inventory screen
 scripts/gadgets/         Gadget belt: data, belt rules, effects and VFX, HUD widget, garage panel
+scripts/abilities/       Core abilities (Overdrive): data, effects and VFX, AI use, HUD widget
+scripts/nemesis/         Rival nemeses: persistent rival roster, per-run hooks (steals, bounties), Wanted board
 scripts/progression/     Pilot XP and levels, perk tree (Perks helper), daily challenges, run tracker, Pilot screen
 scripts/robot/           Shared robot: per-part damage, heat, weapons, wrecks, player and AI
 scripts/yard/, ui/       Classic small yard (used by smoke_test) and the in-run HUD
@@ -269,4 +307,7 @@ Scenes are built from code, so the editor shows an empty `main.tscn`. Press **F5
 - Grid inventory and attachments: [docs/inventory.md](docs/inventory.md)
 - Raid events and terminals: [docs/events.md](docs/events.md)
 - Pilot progression: [docs/progression.md](docs/progression.md)
-- All tuning data lives in `data/` (`parts.json`, `builder/`, `maps.json`, `loot.json`, `progression.json`, `gadgets.json`, `events.json`, `hub/`)
+- Gadget belt: [docs/gadgets.md](docs/gadgets.md)
+- Core abilities: [docs/abilities.md](docs/abilities.md)
+- Rival nemeses: [docs/nemesis.md](docs/nemesis.md)
+- All tuning data lives in `data/` (`parts.json`, `builder/`, `maps.json`, `loot.json`, `progression.json`, `gadgets.json`, `abilities.json`, `events.json`, `nemesis.json`, `hub/`)

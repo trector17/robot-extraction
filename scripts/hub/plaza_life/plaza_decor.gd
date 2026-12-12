@@ -14,6 +14,8 @@ const STATUE_LOADOUT := {
 const BRONZE := Color(0.72, 0.48, 0.24)
 const NEON_PINK := Color(1.0, 0.25, 0.7)
 const NEON_VIOLET := Color(0.6, 0.35, 1.0)
+const PLAQUE_Y := 0.72
+const PLAQUE_LORE := "A siege-walker built from a single salvage run that its pilot, Hollis \"Tusk\" Varga, dragged home through a three-day dust storm. Forty fights, forty wins, and not one part lost to the scrap pile.\n\nWhen Varga retired, the bot was cast in bronze where the old extraction beacon once stood, so every pilot leaving for the Yard walks past it.\n\n\"Bring it home. All of it.\""
 
 const ADS: Array[Dictionary] = [
 	{"title": "LUCKY BOLT CASINO", "sub": "Spin the reels. Chips at the cashier. West side.", "color": Color(1.0, 0.8, 0.2)},
@@ -55,6 +57,10 @@ var vents: Array[Dictionary] = []     # {puff, timer}
 var sparks: Array[Dictionary] = []    # {fx, box_mat, timer}
 var sky_glows: Array[Dictionary] = [] # {mat, base, phase}
 var searchlights: Array[Node3D] = []
+var plaque_lore: Label3D
+var plaque_center: Vector3
+var benches: Array[Dictionary] = []   # {pos, rot, node}
+var cook: Node3D
 var rng := RandomNumberGenerator.new()
 var _t: float = 0.0
 var _ad_t: float = 0.0
@@ -92,12 +98,38 @@ func _build_statue() -> void:
 	RobotBuilder.add_box(root, Vector3(3.8, 0.12, 3.8), Vector3(0, 1.26, 0), stone.lightened(0.15))
 	var trim := RobotBuilder.add_box(root, Vector3(4.25, 0.05, 4.25), Vector3(0, 0.27, 0), HubUI.ACCENT, true)
 	_add_neon(trim.material_override as StandardMaterial3D)
-	# Plaque on the south face (towards the Base door).
-	RobotBuilder.add_box(root, Vector3(1.6, 0.6, 0.06), Vector3(0, 0.7, 1.82), BRONZE.darkened(0.2))
-	var pl := hub.add_sign("BRASS TUSK", Vector3(0, 0.78, 1.86), Color(1.0, 0.85, 0.55), 36, root)
-	pl.outline_size = 4
-	var pl2 := hub.add_sign("ARENA CHAMPION  2ND ERA", Vector3(0, 0.58, 1.86), Color(0.9, 0.75, 0.5), 18, root)
-	pl2.outline_size = 2
+	# Bronze plaque on the south face (towards the Base door), with the lore
+	# engraved on it. Readable up close (walk up and press E).
+	RobotBuilder.add_box(root, Vector3(2.7, 0.86, 0.06), Vector3(0, PLAQUE_Y, 1.82), BRONZE.darkened(0.45))
+	var face := RobotBuilder.add_box(root, Vector3(2.56, 0.74, 0.03), Vector3(0, PLAQUE_Y, 1.85), BRONZE.darkened(0.1))
+	var fm := face.material_override as StandardMaterial3D
+	fm.metallic = 0.7
+	fm.roughness = 0.4
+	fm.emission_enabled = true
+	fm.emission = BRONZE.darkened(0.55)
+	fm.emission_energy_multiplier = 0.5
+	for sx in [-1.2, 1.2]:
+		for sy in [-0.31, 0.31]:
+			RobotBuilder.add_cylinder(root, 0.018, 0.03, Vector3(sx, PLAQUE_Y + sy, 1.87), Vector3(PI / 2, 0, 0), BRONZE.lightened(0.2))
+	# Polished raised letters with a dark engraved edge.
+	var letter := Color(1.0, 0.86, 0.56)
+	var edge := Color(0.16, 0.08, 0.02, 0.95)
+	var pl := hub.add_sign("BRASS TUSK", Vector3(0, PLAQUE_Y + 0.27, 1.875), letter, 64, root)
+	pl.pixel_size = 0.0022
+	pl.outline_size = 8
+	pl.outline_modulate = edge
+	var pl2 := hub.add_sign("ARENA CHAMPION OF THE SECOND ERA", Vector3(0, PLAQUE_Y + 0.185, 1.875), letter.darkened(0.08), 28, root)
+	pl2.pixel_size = 0.0018
+	pl2.outline_size = 6
+	pl2.outline_modulate = edge
+	plaque_lore = hub.add_sign(PLAQUE_LORE, Vector3(0, PLAQUE_Y - 0.06, 1.875), letter.darkened(0.12), 30, root)
+	plaque_lore.pixel_size = 0.00125
+	plaque_lore.width = 1900
+	plaque_lore.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	plaque_lore.outline_size = 6
+	plaque_lore.outline_modulate = edge
+	plaque_lore.line_spacing = 2
+	plaque_center = STATUE_POS + Vector3(0, PLAQUE_Y, 1.875)
 
 	statue_root = Node3D.new()
 	statue_root.name = "Robot"
@@ -256,9 +288,11 @@ func _build_furniture() -> void:
 
 func _bench(pos: Vector3, rot: float) -> void:
 	var b := Node3D.new()
+	b.name = "Bench%d" % benches.size()
 	b.position = pos
 	b.rotation.y = rot
 	add_child(b)
+	benches.append({"pos": pos, "rot": rot, "node": b})
 	var wood := Color(0.36, 0.24, 0.14)
 	var metal := Color(0.18, 0.18, 0.2)
 	Hub.solid_box(b, Vector3(2.0, 0.45, 0.6), Vector3(0, 0.22, 0), metal)
@@ -308,7 +342,7 @@ func _food_cart(pos: Vector3) -> void:
 	var l := Hub.light(c, Vector3(0, 2.2, -0.9), Color(1.0, 0.75, 0.45), 1.6, 6)
 	l.shadow_enabled = false
 	# Cook behind the cart (on the Base side), facing the plaza.
-	var cook := Node3D.new()
+	cook = Node3D.new()
 	cook.position = Vector3(0.3, 0, 1.0)
 	c.add_child(cook)
 	PilotModel.build(cook, {"body": 2, "skin": HubState.SKIN_TONES[3], "jacket": Color(0.95, 0.95, 0.92), "pants": Color(0.2, 0.2, 0.22), "headset": -1})

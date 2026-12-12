@@ -1,0 +1,44 @@
+{
+	"_readme": "Signature looks (Parts variety thread). 'look' picks a per-part silhouette drawn by scripts/robot/looks/<slot>_looks.gd; gameplay keeps reading type/model/style. Rule: no two parts of one slot and rarity share a look, and Legendary/Mystic looks are never used below their tier (tests/part_looks_test.gd).",
+	"part_patches": {
+		"cartwheel_bogies": {
+			"look": "rover_bogies"
+		},
+		"slag_walkers": {
+			"look": "stompers"
+		},
+		"lynx_runners": {
+			"look": "digitigrade"
+		},
+		"drift_lifter": {
+			"look": "drift_pods"
+		},
+		"phantom_skids": {
+			"look": "ghost_skids"
+		},
+		"aurora_glide": {
+			"look": "aurora_rings"
+		},
+		"titan_stride": {
+			"look": "titan_hooves"
+		},
+		"scrapper_cage": {
+			"look": "rollcage"
+		},
+		"slag_bulwark": {
+			"look": "carapace"
+		},
+		"bastion_hull": {
+			"look": "citadel"
+		},
+		"vanguard_shell": {
+			"look": "spearhead"
+		},
+		"wardens_aegis": {
+			"look": "vault"
+		},
+		"hollow_monolith": {
+			"look": "hollow_obelisk"
+		}
+	}
+}

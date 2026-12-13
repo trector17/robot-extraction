@@ -113,6 +113,72 @@ static func _test_rivals(t: Node, arena: Node3D) -> void:
 	t.check(String(pool[opp]["cls"]) == "Light", "rivals: matched within the weight class")
 	var e := ArenaRivals.elo_update(1000, 1000, 1.0)
 	t.check(e[0] == 1016 and e[1] == 984, "rivals: Elo update (K=32, even match)")
+	_test_economy_fix(t, arena)
+
+
+## C12-C15: full rival builds, calibrated Elo/odds, per-save exhibition
+## seeds, the Ring reading real parts, POV cameras.
+static func _test_economy_fix(t: Node, arena: Node3D) -> void:
+	var pool: Array = arena.pool
+	var full := true
+	for r in pool:
+		var lo: Dictionary = r["loadout"]
+		full = full and String(lo.get("head", "")) != "" and String(lo.get("chip", "")) != "" and not (r.get("insts", {}) as Dictionary).is_empty()
+	t.check(full, "rivals: every rival fields a head and an AI chip and owns its parts as instances")
+	# ratings: the shipped calibration matches the current part data
+	var cal := ArenaCalibration.ratings_for(pool)
+	t.check(not cal.is_empty() and not ArenaCalibration.busy(), "ratings: shipped arena_ratings.json matches the current parts (else rerun tests/arena_calibrate.tscn)")
+	if cal.is_empty():
+		ArenaCalibration.wait()
+		cal = ArenaCalibration.ratings_for(pool)
+	var elo: Dictionary = cal.get("elo", {})
+	t.check(int(elo.get(ArenaCalibration.STARTER_ID, 0)) == ArenaRivals.START_ELO, "ratings: the free starter build anchors the ladder at %d" % ArenaRivals.START_ELO)
+	var calibrated := true
+	for r in pool:
+		calibrated = calibrated and elo.has(r["id"])
+	t.check(calibrated, "ratings: every rival has a sim-calibrated rating")
+	# the matched rival for a new pilot is a real contest, not a 93% farm
+	var lo0: Dictionary = PartDB.starter_loadout
+	var opp := ArenaRivals.pick_opponent(pool, ArenaRivals.weight_class(lo0), ArenaRivals.START_ELO, 0, lo0)
+	var p := ArenaCalibration.estimate(lo0, {}, pool[opp]["loadout"], pool[opp]["insts"], 16, 3)
+	t.check(p > 0.15 and p < 0.85, "economy: starter vs its first matched rival is a contest (%d%%)" % int(p * 100))
+	var champ_wins := 0
+	for r in pool:
+		if r.get("champion", false):
+			champ_wins += int(round(ArenaCalibration.estimate(lo0, {}, r["loadout"], r["insts"], 6, 1) * 8.0 - 1.0))
+	t.check(champ_wins <= 3, "economy: the starter build can't farm champions (%d wins in %d fights)" % [champ_wins, 6 * 5])
+	# real parts: condition, stars and refines change the fight
+	var worn := {}
+	var tuned := {}
+	for slot in BRUTE:
+		worn[slot] = {"id": BRUTE[slot], "condition": 0.0, "stars": 0, "refine": 0, "affixes": []}
+		tuned[slot] = {"id": BRUTE[slot], "condition": 1.0, "stars": 3, "refine": 2, "affixes": []}
+	var hp_worn: Dictionary = ArenaSim.max_hp(BRUTE, worn)
+	var hp_tuned: Dictionary = ArenaSim.max_hp(BRUTE, tuned)
+	t.check(float(hp_worn["chassis"]) < float(ArenaSim.max_hp(BRUTE)["chassis"]) and float(hp_tuned["chassis"]) > float(ArenaSim.max_hp(BRUTE)["chassis"]), "parts: condition lowers and stars/refines raise Ring part health")
+	var w_tuned := 0
+	for s in 8:
+		var r := ArenaSim.simulate(BRUTE, BRUTE, 900 + s, {"inst_a": tuned, "inst_b": worn})
+		w_tuned += 1 if int(r["winner"]) == 0 else 0
+	t.check(w_tuned >= 7, "parts: an upgraded build beats the same build in wrecked condition (%d/8)" % w_tuned)
+	var rt := ArenaSim.simulate(BRUTE, BRUTE, 41, {"inst_a": tuned, "inst_b": worn})
+	t.check(_same(rt, ArenaSim.simulate(BRUTE, BRUTE, 41, {"inst_a": tuned, "inst_b": worn})) and (rt["max_hp"] as Array).size() == 2, "parts: fights with instances stay deterministic and carry max hp for playback")
+	# weapon behaviour profiles: a cannon splashes a second part
+	var splash := false
+	for e in ArenaSim.simulate(SNIPER, BRUTE, 5)["events"]:
+		splash = splash or String(e["k"]) == "splash"
+	t.check(splash, "parts: cannon shots splash a second part (weapon behaviour profiles)")
+	# per-save exhibition seeds
+	var f1 := ArenaBetting.make_card_fight(0, pool, 111)
+	var f2 := ArenaBetting.make_card_fight(0, pool, 222)
+	t.check(int(f1["seed"]) != int(f2["seed"]), "exhibitions: card fight #0 differs between saves (salted seed)")
+	t.check(int(arena.state()["card_salt"]) != 0, "exhibitions: this save has its own card salt")
+	var cf := ArenaBetting.make_card_fight(5, pool, 333, arena.matchup_p)
+	t.check(is_equal_approx(float(cf["p_a"]), float(arena.matchup_p(int(cf["a"]), int(cf["b"])))), "exhibitions: opening odds come from the calibrated matchup")
+	var odds: float = arena.ranked_odds()
+	t.check(odds > 0.0 and odds < 1.0 and is_equal_approx(odds, float(arena.ranked_odds())), "terminal: bookmaker line comes from sims of your build (%d%%, cached)" % int(odds * 100))
+	# POV: own body hidden from its own camera
+	t.check((ArenaPlayback.pov_cull_mask(0) & ArenaPlayback.POV_LAYERS[0]) == 0 and (ArenaPlayback.pov_cull_mask(0) & ArenaPlayback.POV_LAYERS[1]) != 0, "pov: each robot's camera culls its own body but sees the rival")
 
 
 static func _test_pool_math(t: Node) -> void:
@@ -322,9 +388,12 @@ static func _test_live(t: Node, hub: Hub, arena: Node3D) -> void:
 	t.check(arena.watch_cam == 2 and arena._cam_name().begins_with("POV"), "stands: robot POV camera")
 	var eye: Vector3 = (pb.camera_target(1) as Array)[0]
 	t.check(hub.focus_cam.global_position.distance_to(eye) < 1.5, "stands: focus camera follows the POV")
+	t.check((hub.focus_cam.cull_mask & ArenaPlayback.POV_LAYERS[0]) == 0, "stands: POV camera doesn't render its own robot's body (no visor washout)")
 	arena.cycle_watch_cam()
 	arena.cycle_watch_cam()
+	await t.frames(2)
 	t.check(arena.watch_cam == 0, "stands: back to the stands view")
+	t.check(hub.focus_cam.cull_mask == ArenaPlayback.ALL_LAYERS, "stands: the stands view renders everything again")
 	var fights0 := int(HubState.stats.get("arena_fights", 0))
 	pb.skip()
 	await t.frames(3)

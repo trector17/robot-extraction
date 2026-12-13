@@ -54,6 +54,11 @@ var _gate_scan_seconds: float = 30.0
 var one_way_red: bool = true
 var red_gates: Array[RedGate] = []
 var committed_red: bool = false    # player has entered the Red Yard this run
+# Drop-zone safe zone (MapDB.safe_zone): no spawns/patrols inside, and for the
+# first grace_seconds enemies can't spot the pilot there unless they open fire.
+var drop_pos: Vector3 = Vector3.ZERO
+var safe_radius: float = 80.0
+var safe_timer: float = 0.0
 var _gate_warned: bool = false
 var _gate_warn_cooldown: float = 0.0
 var _gate_hold_armed: bool = false   # Interact was freshly pressed at the gate
@@ -98,7 +103,12 @@ func _ready() -> void:
 
 	_build_extracts()
 	_build_red_gates()
+	drop_pos = spawn
+	var sz := MapDB.safe_zone(map_id)
+	safe_radius = float(sz["radius"])
+	safe_timer = float(sz["grace_seconds"])
 	_spawn_player(spawn)
+	player.weapon_fired.connect(_on_player_fired_in_safe_zone)
 	if one_way_red and not red_gates.is_empty():
 		player.collision_mask |= RedGate.SEAL_LAYER
 		for g in red_gates:
@@ -156,6 +166,7 @@ func _process(delta: float) -> void:
 			hud.center_text = ""
 	if revealed_timer > 0.0:
 		revealed_timer -= delta
+	_update_safe_zone(delta)
 	_update_gates(delta)
 	_update_zone()
 	_update_crate_ping(delta)
@@ -311,6 +322,8 @@ func _objective_text() -> String:
 	lines.append(zline)
 	if revealed_timer > 0.0:
 		lines.append("POSITION REVEALED: %ds" % ceili(revealed_timer))
+	if safe_timer > 0.0:
+		lines.append("DROP ZONE COVER %ds%s" % [ceili(safe_timer), "" if player_protected() else " (outside)"])
 	if director:
 		lines.append("Alert %d%% · Rogue bots %d · Rivals %d" % [int(director.alert_percent()), director.alive_enemies(), director.alive_rivals()])
 	if events:  # events: active raid events
@@ -465,6 +478,30 @@ func _on_extract_called(point: ExtractPoint, caller: Robot) -> void:
 	if caller == player:
 		log_msg("Extraction called at %s. Opens in %ds. Every pilot in the Red Yard saw the flare." % [point.display_name, int(point.call_seconds)])
 		_banner("EXTRACTION CALLED\nHold out %ds" % int(point.call_seconds), 3.0)
+
+
+## True while enemies must not spot the pilot: grace time left and inside
+## the drop-zone safe radius.
+func player_protected() -> bool:
+	return safe_timer > 0.0 and player != null and Vector2(player.global_position.x - drop_pos.x, player.global_position.z - drop_pos.z).length() < safe_radius
+
+
+func in_safe_zone(p: Vector3) -> bool:
+	return Vector2(p.x - drop_pos.x, p.z - drop_pos.z).length() < safe_radius
+
+
+func _update_safe_zone(delta: float) -> void:
+	if safe_timer > 0.0:
+		safe_timer = maxf(0.0, safe_timer - delta)
+		if safe_timer == 0.0:
+			log_msg("Drop-zone cover has expired. Bots can spot you anywhere now.")
+	player.set_meta("spawn_protected", player_protected())
+
+
+func _on_player_fired_in_safe_zone(_slot: String, _from: Vector3, _to: Vector3) -> void:
+	if safe_timer > 0.0:
+		safe_timer = 0.0
+		log_msg("You opened fire: drop-zone cover is off.")
 
 
 func _spawn_player(spawn: Vector3) -> void:

@@ -106,9 +106,9 @@ func _run() -> void:
 	var cannon_speed: float = AIConf.projectile_speed(PartDB.get_part("slug_cannon"))
 	check(cannon_speed > 1.0, "AI reads the cannon's projectile speed for leading (%.0f)" % cannon_speed)
 
-	# 1. Hearing: out of sight range, facing away; a gunshot draws it in.
+	# 1. Hearing: facing away; a gunshot draws it in.
 	await _make_arena(false)
-	var e := _enemy("scav", Vector3(0, 0, -34), 0.0)  # faces -Z, away from player
+	var e := _enemy("scav", Vector3(0, 0, -22), 0.0)  # faces -Z, away from player; inside the 26 m hearing range
 	await _frames(20)
 	check(e.state == "patrol", "unaware bot starts on patrol (%s)" % e.state)
 	e.home = e.global_position
@@ -121,6 +121,23 @@ func _run() -> void:
 	check(e.global_position.distance_to(player.global_position) < start_d - 3.0, "investigating bot moved toward the sound")
 	await _frames(180)
 	check(e.state in ["engage", "flank", "take_cover"] or _brain(e).suspicion > 0.3, "investigating bot spots the player (%s, sus %.2f)" % [e.state, _brain(e).suspicion])
+
+	# 1b. No hordes: a gunshot near six idle bots wakes at most max_responders.
+	await _make_arena(false)
+	var crowd: Array = []
+	for k in 6:
+		crowd.append(_enemy("scav", Vector3(-10.0 + float(k) * 4.0, 0, -16.0 - float(k % 2) * 3.0), 0.0))
+	await _frames(20)
+	player.heat = 0.0
+	player.cooldowns["weapon_l"] = 0.0
+	player.fire_weapon("weapon_l", player.chest_point() + Vector3(20, 0, 20))  # shoot away from the crowd
+	await _frames(3)
+	var woke := 0
+	for x in crowd:
+		if (x as EnemyRobot).state != "patrol":
+			woke += 1
+	var cap := int(AIConf.section("hearing").get("max_responders", 999))
+	check(woke >= 1 and woke <= cap, "one gunshot wakes at most %d of 6 nearby bots (%d)" % [cap, woke])
 
 	# 2. Damage alerts the squad, not bots far away; 3. exactly one flanker.
 	await _make_arena(false)

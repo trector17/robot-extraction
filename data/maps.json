@@ -27,39 +27,39 @@
           "roster": [
             {
               "type": "scav",
-              "count": 14,
+              "count": 8,
               "squad_size": 2
             },
             {
               "type": "patrol",
-              "count": 8,
+              "count": 5,
               "squad_size": 2
             },
             {
               "type": "brute",
-              "count": 6
+              "count": 4
             },
             {
               "type": "sentinel",
-              "count": 3,
+              "count": 2,
               "near_extract": true
             },
             {
               "type": "sniper",
-              "count": 3
+              "count": 2
             },
             {
               "type": "swarmer",
-              "count": 8,
+              "count": 5,
               "squad_size": 4
             },
             {
               "type": "courier",
-              "count": 3
+              "count": 2
             },
             {
               "type": "torch",
-              "count": 3
+              "count": 2
             },
             {
               "type": "brute",
@@ -146,7 +146,7 @@
             {
               "type": "patrol",
               "name": "Elite Patrol",
-              "count": 9,
+              "count": 6,
               "squad_size": 3,
               "health_mult": 1.1,
               "damage_mult": 0.75,
@@ -156,7 +156,7 @@
             {
               "type": "brute",
               "name": "Elite Brute",
-              "count": 6,
+              "count": 4,
               "squad_size": 2,
               "health_mult": 1.1,
               "damage_mult": 0.75,
@@ -166,7 +166,7 @@
             {
               "type": "scav",
               "name": "Elite Scav",
-              "count": 6,
+              "count": 4,
               "squad_size": 3,
               "health_mult": 1.0,
               "damage_mult": 0.7,
@@ -192,7 +192,7 @@
             {
               "type": "sniper",
               "name": "Elite Longshot",
-              "count": 3,
+              "count": 2,
               "health_mult": 0.8,
               "damage_mult": 0.5,
               "aim_error": 1.0,
@@ -200,14 +200,14 @@
             },
             {
               "type": "juggernaut",
-              "count": 2,
+              "count": 1,
               "health_mult": 1.1,
               "damage_mult": 0.55
             },
             {
               "type": "courier",
               "name": "Armoured Courier",
-              "count": 2,
+              "count": 1,
               "health_mult": 0.9
             }
           ],
@@ -479,8 +479,8 @@
         "max": 100,
         "decay_per_second": 0.6,
         "decay_delay": 6,
-        "gunshot": 0.5,
-        "kill": 6,
+        "gunshot": 0.25,
+        "kill": 4,
         "boss_kill": 20,
         "rival_kill": 10,
         "extract_call": 15,
@@ -493,24 +493,24 @@
         ],
         "waves": [
           {
-            "threshold": 40,
-            "count": 3,
+            "threshold": 55,
+            "count": 2,
             "types": [
               "scav",
               "patrol"
             ]
           },
           {
-            "threshold": 70,
-            "count": 4,
+            "threshold": 80,
+            "count": 2,
             "types": [
               "patrol",
               "brute"
             ]
           },
           {
-            "threshold": 95,
-            "count": 5,
+            "threshold": 98,
+            "count": 3,
             "types": [
               "patrol",
               "brute",
@@ -637,6 +637,11 @@
             "name": "Fallen Titan"
           }
         ]
+      },
+      "safe_zone": {
+        "radius": 85,
+        "grace_seconds": 60,
+        "gate_radius": 35
       }
     },
     "smelter_row": {
@@ -668,45 +673,45 @@
           "roster": [
             {
               "type": "scav",
-              "count": 8,
+              "count": 5,
               "squad_size": 2,
               "health_mult": 0.9,
               "damage_mult": 0.55
             },
             {
               "type": "swarmer",
-              "count": 12,
+              "count": 7,
               "squad_size": 4
             },
             {
               "type": "patrol",
-              "count": 6,
+              "count": 4,
               "squad_size": 2,
               "health_mult": 1.0,
               "damage_mult": 0.55
             },
             {
               "type": "slagger",
-              "count": 6,
+              "count": 4,
               "squad_size": 2
             },
             {
               "type": "furnace_guard",
-              "count": 4,
+              "count": 2,
               "near_extract": true
             },
             {
               "type": "torch",
-              "count": 4,
+              "count": 2,
               "squad_size": 2
             },
             {
               "type": "sniper",
-              "count": 3
+              "count": 2
             },
             {
               "type": "courier",
-              "count": 3
+              "count": 2
             },
             {
               "type": "slagger",
@@ -806,7 +811,7 @@
             {
               "type": "furnace_guard",
               "name": "Crucible Guard",
-              "count": 6,
+              "count": 4,
               "squad_size": 2,
               "health_mult": 1.0,
               "damage_mult": 0.55,
@@ -816,21 +821,21 @@
             {
               "type": "slagger",
               "name": "Elite Slag Crawler",
-              "count": 5,
+              "count": 3,
               "squad_size": 2,
               "health_mult": 1.0,
               "damage_mult": 0.55
             },
             {
               "type": "juggernaut",
-              "count": 3,
+              "count": 2,
               "health_mult": 1.1,
               "damage_mult": 0.55
             },
             {
               "type": "sniper",
               "name": "Elite Longshot",
-              "count": 3,
+              "count": 2,
               "health_mult": 0.8,
               "damage_mult": 0.5,
               "aim_error": 1.0,
@@ -838,14 +843,14 @@
             },
             {
               "type": "swarmer",
-              "count": 8,
+              "count": 5,
               "squad_size": 4,
               "health_mult": 0.6
             },
             {
               "type": "courier",
               "name": "Armoured Courier",
-              "count": 2,
+              "count": 1,
               "health_mult": 0.9
             },
             {
@@ -1120,8 +1125,8 @@
         "max": 100,
         "decay_per_second": 0.6,
         "decay_delay": 6,
-        "gunshot": 0.5,
-        "kill": 6,
+        "gunshot": 0.25,
+        "kill": 4,
         "boss_kill": 20,
         "rival_kill": 10,
         "extract_call": 15,
@@ -1134,16 +1139,16 @@
         ],
         "waves": [
           {
-            "threshold": 35,
-            "count": 4,
+            "threshold": 50,
+            "count": 2,
             "types": [
               "swarmer",
               "slagger"
             ]
           },
           {
-            "threshold": 65,
-            "count": 4,
+            "threshold": 78,
+            "count": 2,
             "types": [
               "furnace_guard",
               "torch",
@@ -1151,8 +1156,8 @@
             ]
           },
           {
-            "threshold": 90,
-            "count": 5,
+            "threshold": 98,
+            "count": 3,
             "types": [
               "furnace_guard",
               "juggernaut",
@@ -1344,6 +1349,11 @@
             "name": "Cooling Towers"
           }
         ]
+      },
+      "safe_zone": {
+        "radius": 75,
+        "grace_seconds": 60,
+        "gate_radius": 35
       }
     }
   },

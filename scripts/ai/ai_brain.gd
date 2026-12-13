@@ -252,14 +252,22 @@ func _spread_alert() -> void:
 		return
 	_last_spread = t
 	var r := AIConfig.num("squad", "radius", 20.0)
+	var max_spread := int(AIConfig.num("squad", "alert_spread_max", 999.0))
+	var near: Array = []
 	for n in body.get_tree().get_nodes_in_group("enemies"):
 		var o := n as EnemyRobot
-		if o == null or o == body or o.dead or o.brain == null:
+		if o == null or o == body or o.dead or o.brain == null or o.brain.is_aware():
 			continue
-		if o.global_position.distance_to(body.global_position) < r:
-			if (o.target == null or not is_instance_valid(o.target)) and _target_ok():
-				o.target = body.target
-			o.brain.alert(false)
+		var d := o.global_position.distance_to(body.global_position)
+		if d < r:
+			near.append([d, o])
+	# only the closest few join in, so alerts don't chain through a district
+	near.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
+	for i in mini(near.size(), max_spread):
+		var o: EnemyRobot = near[i][1]
+		if (o.target == null or not is_instance_valid(o.target)) and _target_ok():
+			o.target = body.target
+		o.brain.alert(false)
 
 
 func _find_default_target() -> void:

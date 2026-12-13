@@ -217,7 +217,7 @@ func _run() -> void:
 	w.player.fire_weapon("weapon_l", w.player.global_position + Vector3(0, 1, -20))
 	await _frames(2)
 	check(d.alert > 0.0, "a player gunshot raises the alert (%.2f)" % d.alert)
-	d.add_alert(45.0, "test")
+	d.add_alert(float(d.alert_cfg["waves"][0]["threshold"]) + 5.0, "test")
 	check(changes.size() > 0, "alert_changed emitted")
 	check(waves.has(0), "crossing the first threshold spawned wave 0")
 	check(d.alive_enemies() > before, "reinforcements spawned (%d -> %d)" % [before, d.alive_enemies()])

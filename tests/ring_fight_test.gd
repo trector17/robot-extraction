@@ -81,7 +81,7 @@ func _run() -> void:
 	check(ring.run_over and bool(res.get("won", false)) and String(res.get("method", "")) == "KO", "ring: destroying the rival's core is a KO win")
 	check(ring.rival.salvage.is_empty() and not ring.rival.is_in_group("wrecks"), "ring: nothing to strip in the Ring")
 	check(get_tree().get_nodes_in_group("pickups").is_empty(), "ring: no part drops")
-	check(float((res["dealt"] as Array)[0]) > 0.0 and String(res.get("line", "")).contains("KO"), "ring: result records damage and the call")
+	check(float((res["taken"] as Array)[1]) > 0.0 and String(res.get("line", "")).contains("KO"), "ring: result records damage and the call")
 	ring.queue_free()
 	await frames(2)
 
@@ -103,6 +103,8 @@ func _run() -> void:
 	await frames(3)
 	ring.clock = 1.0
 	await frames(1)
+	ring.player.take_hit("chassis", 60.0, "kinetic", null)   # hazard-style damage: credits nobody
+	check(float(ring.dealt_by()[1]) == 0.0 and float(ring.taken_by()[0]) > 0.0, "ring: unattributed damage counts for repairs, not for the judges")
 	ring.rival.take_hit("chassis", 40.0, "kinetic", ring.player)
 	ring.clock = ring.FIGHT_TIME - 0.001
 	await frames(3)

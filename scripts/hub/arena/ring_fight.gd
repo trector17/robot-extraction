@@ -53,6 +53,7 @@ var clock: float = -COUNTDOWN       # < 0: countdown
 var hazards_on: bool = false
 var result: Dictionary = {}
 var start_hp: Array = [0.0, 0.0]
+var dealt: Array = [0.0, 0.0]        # damage each side inflicted (hit_landed), hazards excluded
 var saw_nodes: Array = []
 var vent_nodes: Array = []
 var ring_ui: Dictionary = {}
@@ -119,6 +120,12 @@ func _spawn_fighters() -> void:
 	rival.player_target = player
 	rival.died.connect(func(_r: Robot) -> void: _finish("KO", 0))
 	start_hp = [_hp_total(player), _hp_total(rival)]
+	player.hit_landed.connect(func(target: Robot, _slot: String, amount: float, _broke: bool) -> void:
+		if target == rival and not run_over:
+			dealt[0] += amount)
+	rival.hit_landed.connect(func(target: Robot, _slot: String, amount: float, _broke: bool) -> void:
+		if target == player and not run_over:
+			dealt[1] += amount)
 
 
 static func _melee_build(lo: Dictionary) -> bool:
@@ -161,13 +168,21 @@ func _process(delta: float) -> void:
 	_keep_in_ring(rival)
 	_update_ring_ui()
 	if clock >= FIGHT_TIME:
-		var dealt := dealt_by()
-		_finish("Decision", 0 if dealt[0] >= dealt[1] else 1)
+		var d := dealt_by()
+		_finish("Decision", 0 if d[0] >= d[1] else 1)
 
 
-## Damage each side has dealt so far: [player, rival] (hp the other lost).
+## Damage each side has inflicted so far: [player, rival]. Counted from
+## landed hits, so hazards credit nobody and healing can't erase it (the
+## judges score this, like ArenaSim's dealt).
 func dealt_by() -> Array:
-	return [maxf(0.0, start_hp[1] - _hp_total(rival)), maxf(0.0, start_hp[0] - _hp_total(player))]
+	return [dealt[0], dealt[1]]
+
+
+## HP each side has lost so far (hazards included, net of repairs mid-bout):
+## [player, rival]. The repair bill uses this.
+func taken_by() -> Array:
+	return [maxf(0.0, start_hp[0] - _hp_total(player)), maxf(0.0, start_hp[1] - _hp_total(rival))]
 
 
 static func _hp_total(r: Robot) -> float:
@@ -222,12 +237,13 @@ func _finish(method: String, winner: int) -> void:
 		(r as Robot).remove_from_group("wrecks")
 	if rival.name_tag:
 		rival.name_tag.text = rival.display_name + ("  (KO)" if winner == 0 and method == "KO" else "")
-	var dealt := dealt_by()
+	var d := dealt_by()
+	var tk := taken_by()
 	var dur := clampf(clock, 0.0, FIGHT_TIME)
 	result = {
 		"won": winner == 0, "method": method, "duration": snappedf(dur, 0.1),
-		"taken": [snappedf(float(dealt[1]), 0.1), snappedf(float(dealt[0]), 0.1)],
-		"dealt": [snappedf(float(dealt[0]), 0.1), snappedf(float(dealt[1]), 0.1)],
+		"taken": [snappedf(float(tk[0]), 0.1), snappedf(float(tk[1]), 0.1)],
+		"dealt": [snappedf(float(d[0]), 0.1), snappedf(float(d[1]), 0.1)],
 		"rival_id": String(bout.get("rival_id", "")),
 	}
 	var names := [player.display_name, rival.display_name]

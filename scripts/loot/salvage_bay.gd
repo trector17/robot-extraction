@@ -208,6 +208,21 @@ func _refresh_stash() -> void:
 			continue
 		h.add_child(_expand(_label("Gearhead's: %d CR" % VendorLogic.instance_price(inst), 14, DIM), 150))
 		h.add_child(_button("Fence  +%d CR" % LootVault.fence_part_value(uid), _do.bind(LootVault.fence_part.bind(uid))))
+	# C37: parts stored inside a stashed chassis stay listed, so they never
+	# look lost. Take one out to fence it.
+	for hp in Holds.held_parts():
+		var part: Dictionary = hp["part"]
+		var pid := String(part.get("id", ""))
+		var holder := PartDB.part_name(String((hp["container"] as Dictionary).get("id", "")))
+		var hcol := Loot.tier_color(Loot.part_tier(pid))
+		var hr := _row(stash_box, hcol.darkened(0.7))
+		var hl := _label(_copy_text(part), 17, hcol.darkened(0.15))
+		hl.tooltip_text = PartDB.describe(pid)
+		hl.mouse_filter = Control.MOUSE_FILTER_PASS
+		hr.add_child(_expand(hl, 380))
+		hr.add_child(_expand(_label("In hold: %s" % holder, 14, DIM), 150))
+		hr.add_child(_button("Take out", _take_out_held.bind(String(part.get("uid", "")), holder),
+			true, "Move it from the %s's hold back into the stash" % holder))
 
 
 ## "Brawler Hull [Standard]  92%  **  +1  (Keen)" for one stash copy.
@@ -424,6 +439,17 @@ func _cost_text(craft: Dictionary) -> String:
 
 
 # -------------------------------------------------------------- actions
+## C37: moves a part from a stashed chassis's hold back into the stash.
+func _take_out_held(uid: String, holder: String) -> void:
+	var u := Holds.take_out_part(uid)
+	if u == "":
+		show_status("That part isn't in a hold any more.", false)
+	else:
+		GameState.save_game()
+		show_status("Took %s out of %s's hold." % [PartDB.part_name(String(GameState.get_instance(u).get("id", ""))), holder])
+	refresh()
+
+
 ## Runs a LootVault operation and shows its message.
 func _do(op: Callable) -> void:
 	var r: Dictionary = op.call()

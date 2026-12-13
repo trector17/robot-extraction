@@ -419,7 +419,7 @@ func _refresh_details() -> void:
 	var txt := "[b][color=%s]%s[/color][/b]" % [Style.hex(col), lines[0]]
 	for i in range(1, lines.size()):
 		if lines[i] != "":
-			txt += "\n[color=%s]%s[/color]" % [Style.hex(Style.TEXT_DIM), lines[i]]
+			txt += "\n[color=%s]%s[/color]" % [Style.hex(Style.BAD if lines[i].begins_with("LOCKED") else Style.TEXT_DIM), lines[i]]
 	details.text = txt
 
 

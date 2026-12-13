@@ -245,11 +245,15 @@ func _refresh_stock_tag(k: int) -> void:
 		c.enabled = false
 		c.tooltip = ""
 		return
-	tag.text = "%d CR\nx%d" % [price, left]
-	tag.modulate = Color(0.1, 0.08, 0.05)
+	# Tier lock (D4): the shelf tag says which assembly mark it needs.
+	var t := int(PartDB.get_part(id).get("tier", 0))
+	var lock := HomeBase.tier_lock_label(t)
+	tag.text = "%d CR\nx%d" % [price, left] + ("\nNEEDS %s" % HomeBase.tier_lock_badge(t) if lock != "" else "")
+	tag.modulate = Color(0.55, 0.06, 0.04) if lock != "" else Color(0.1, 0.08, 0.05)
 	c.enabled = true
-	c.tooltip = "%s\n%s\n%d Credits   %d in stock   (you own %d)\nClick to put it on the counter" % [
-		PartDB.part_name(id).to_upper(), PartDB.describe(id), price, left, GameState.owned(id)]
+	c.tooltip = "%s\n%s\n%d Credits   %d in stock   (you own %d)\n%sClick to put it on the counter" % [
+		PartDB.part_name(id).to_upper(), PartDB.describe(id), price, left, GameState.owned(id),
+		("LOCKED: %s. You can't fit it yet.\n" % lock) if lock != "" else ""]
 
 
 func _on_stock_click(_b: int, _p: Vector3, k: int) -> void:
@@ -277,12 +281,31 @@ func pick_stock(k: int) -> void:
 	var id := String(n["id"])
 	var price := VendorLogic.buy_price(id)
 	register_label.text = "-%d" % price
-	if HubState.can_afford("credits", price):
+	var lock := lock_warning(id)
+	register_label.modulate = Color(1.6, 0.35, 0.3) if lock != "" else Color.WHITE
+	if lock != "":
+		# Warn before the sale: the pilot's assembly can't fit this yet.
+		register_label.text = "LOCKED"
+		say(lock, 6.0)
+	elif HubState.can_afford("credits", price):
 		var lines := ["%s. %d Credits, and that's me being generous.", "Good eye. %s, %d Credits flat.", "%s? %d Credits. No haggling, I've got a stall to run."]
 		say(String(lines[k % lines.size()]) % [PartDB.part_name(id), price], 5.0)
 	else:
 		say("That %s is %d Credits, %s. You've got %d. Do the maths." % [PartDB.part_name(id), price, callsign(), HubState.credits], 5.0)
 	hub.set_hint(_hint())
+
+
+## Gearhead's warning when a part on the counter is above the pilot's
+## assembly tier, or "" if it fits.
+func lock_warning(id: String) -> String:
+	var t := int(PartDB.get_part(id).get("tier", 0))
+	if not HomeBase.is_tier_locked(t):
+		return ""
+	var tail := "Ring the bell if you still want it, %d Credits." % VendorLogic.buy_price(id)
+	if HomeBase.can_jury_rig(t):
+		tail = "You could jury-rig it, but the affixes won't work. " + tail
+	return "Heads up, %s: that %s needs Assembly %s (Lv%d). Your rig can't fit it yet. %s" % [
+		callsign(), PartDB.part_name(id), HomeBase.tier_lock_badge(t), int(HomeBase.tier_lock(t).get("level", 0)), tail]
 
 
 func _return_buy() -> void:

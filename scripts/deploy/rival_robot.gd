@@ -560,7 +560,7 @@ func start_extract() -> void:
 	var best_d := INF
 	for n in get_tree().get_nodes_in_group("extracts"):
 		var p := n as ExtractPoint
-		if p == null or not is_instance_valid(p):
+		if p == null or not is_instance_valid(p) or p.is_closed():  # raid clock: dark beacons
 			continue
 		if p.zone != "red" and _has_red_extracts():
 			continue
@@ -612,6 +612,8 @@ func _extract_tick(delta: float) -> void:
 					_do_extract()
 			else:
 				hold_timer = 0.0
+		"closed":  # raid clock: this beacon went dark, pick another
+			_clear_goal()
 
 
 func _do_extract() -> void:

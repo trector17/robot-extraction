@@ -141,17 +141,87 @@ static func max_part_tier() -> int:
 	return t
 
 
-## "" if the part tier fits, else why not (shown in the mech bay).
+## "" if the part tier fits, else why not (shown in the mech bay, field
+## swaps and the inventory). Starts with the short lock label.
 static func tier_block_reason(tier: int) -> String:
-	if tier <= max_part_tier():
+	var lk := tier_lock(tier)
+	if lk.is_empty():
 		return ""
+	if not bool(lk.get("known", true)):
+		return "No assembly can fit tier %d parts." % tier
+	var lbl := tier_lock_label(tier)
+	if bool(lk.get("needs_lot", false)):
+		return "%s. Buy a home lot at the Plaza pipe station (pilot level %d) to get one." % [lbl, unlock_level()]
+	return "%s. Build it in your hangar." % lbl
+
+
+# ------------------------------------------------------------ tier locks
+## Parts this far above your assembly can be fitted "jury-rigged": affixes
+## off and condition capped (JURY_CONDITION_CAP). Further above: no.
+const JURY_TIERS_ABOVE := 1
+const JURY_CONDITION_CAP := 0.6
+
+
+## {} if a part of `tier` fits now. Otherwise what unlocks it:
+## {mark: "Mk II", station_level: 2, level: 12 (pilot level), needs_lot,
+## known (false if no assembly mark can ever fit it)}.
+static func tier_lock(tier: int) -> Dictionary:
+	if tier <= max_part_tier():
+		return {}
 	for lv in range(1, max_station_level("assembly") + 1):
-		if int(level_def("assembly", lv).get("max_tier", 0)) >= tier:
-			var nm := String(level_def("assembly", lv).get("name", "Mk %d" % lv))
-			if not is_unlocked():
-				return "Tier %d parts need a home Robot Assembly %s (unlock your home base at pilot level %d)." % [tier, nm, unlock_level()]
-			return "Tier %d parts need Robot Assembly %s (build it in your hangar)." % [tier, nm]
-	return "No assembly can fit tier %d parts." % tier
+		var d := level_def("assembly", lv)
+		if int(d.get("max_tier", 0)) >= tier:
+			return {"mark": String(d.get("name", "Mk %d" % lv)), "station_level": lv,
+				"level": int(d.get("level", 1)), "needs_lot": not is_unlocked(), "known": true}
+	return {"mark": "?", "station_level": 0, "level": 0, "needs_lot": false, "known": false}
+
+
+static func is_tier_locked(tier: int) -> bool:
+	return not tier_lock(tier).is_empty()
+
+
+## "Needs Assembly Mk II (Lv12)", or "" if the tier fits.
+static func tier_lock_label(tier: int) -> String:
+	var lk := tier_lock(tier)
+	if lk.is_empty():
+		return ""
+	if not bool(lk.get("known", true)):
+		return "No assembly fits tier %d" % tier
+	return "Needs Assembly %s (Lv%d)" % [lk["mark"], int(lk["level"])]
+
+
+## Short badge text for cards and loot cells ("Mk II"), or "".
+static func tier_lock_badge(tier: int) -> String:
+	var lk := tier_lock(tier)
+	return "" if lk.is_empty() else String(lk.get("mark", "?"))
+
+
+## True if an over-tier part can be fitted jury-rigged right now.
+static func can_jury_rig(tier: int) -> bool:
+	return is_tier_locked(tier) and tier <= max_part_tier() + JURY_TIERS_ABOVE
+
+
+## Locked parts in a list of instances, grouped by the mark that unlocks
+## them: [{mark, level, count}], lowest mark first.
+static func waiting_counts(instances: Array) -> Array:
+	var by := {}
+	for inst in instances:
+		if not (inst is Dictionary):
+			continue
+		var t := int(PartDB.get_part(String(inst.get("id", ""))).get("tier", 0))
+		var lk := tier_lock(t)
+		if lk.is_empty():
+			continue
+		var key := int(lk.get("station_level", 0))
+		if not by.has(key):
+			by[key] = {"mark": String(lk["mark"]), "level": int(lk["level"]), "count": 0}
+		by[key]["count"] = int(by[key]["count"]) + 1
+	var keys := by.keys()
+	keys.sort()
+	var out: Array = []
+	for k in keys:
+		out.append(by[k])
+	return out
 
 
 # ---------------------------------------------------------------- unlock

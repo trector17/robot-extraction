@@ -103,6 +103,7 @@ static func build_text(uid: String, compare_slot: String) -> String:
 		lines.append("[i][color=%s]%s[/color][/i]" % [Style.hex(Style.TEXT_FAINT), String(base["desc"])])
 	if bool(base.get("junk", false)):
 		lines.append("[color=%s]Junk: can't be lost, sold, fused or refined.[/color]" % Style.hex(Style.TEXT_FAINT))
+	lines.append_array(lock_lines(uid))
 
 	# Comparison target: what is in that slot now (unless it is this part).
 	var cmp := {}
@@ -137,9 +138,13 @@ static func build_text(uid: String, compare_slot: String) -> String:
 		lines.append("Behaviour  %s" % String(base["behaviour"]).capitalize())
 	if ptype == "core": lines.append(AbilityDB.tooltip_line(id, inst))  # abilities: the core's Overdrive ability (refine raises power)
 	var affixes: Array = inst.get("affixes", [])
+	var jury := bool(p.get("jury", false))
 	for a in affixes:
 		if a is Dictionary:
-			lines.append("[color=%s]◆ %s[/color]" % [Style.hex(Style.COOL), Style.affix_text(a)])
+			if jury:
+				lines.append("[color=%s][s]◆ %s[/s]  (off: jury-rigged)[/color]" % [Style.hex(Style.TEXT_FAINT), Style.affix_text(a)])
+			else:
+				lines.append("[color=%s]◆ %s[/color]" % [Style.hex(Style.COOL), Style.affix_text(a)])
 	var fam := String(base.get("family", ""))
 	if fam != "":
 		var def: Dictionary = PartDB.families.get(fam, {})
@@ -186,8 +191,36 @@ static func build_text(uid: String, compare_slot: String) -> String:
 		for e in then["errors"]:
 			if not (now["errors"] as Array).has(e):
 				lines.append("[color=%s]%s[/color]" % [Style.hex(Style.BAD), e])
-		lines.append("[color=%s]Click to fit · Right-click: workshop[/color]" % Style.hex(Style.TEXT_FAINT))
+		var t := int(base.get("tier", 0))
+		if HomeBase.is_tier_locked(t) and where == "":
+			if HomeBase.can_jury_rig(t):
+				lines.append("[color=%s]%s · Click twice to jury-rig · Right-click: workshop[/color]" % [Style.hex(Style.BAD), HomeBase.tier_lock_label(t)])
+			else:
+				lines.append("[color=%s]%s · Right-click: workshop[/color]" % [Style.hex(Style.BAD), HomeBase.tier_lock_label(t)])
+		else:
+			lines.append("[color=%s]Click to fit · Right-click: workshop[/color]" % Style.hex(Style.TEXT_FAINT))
 	return "\n".join(lines)
+
+
+## Tier-lock lines for any owned part: "Needs Assembly Mk II (Lv12)" plus
+## whether it can be jury-rigged, or a note that it is jury-rigged now.
+static func lock_lines(uid: String) -> Array[String]:
+	var out: Array[String] = []
+	var inst := GameState.get_instance(uid)
+	var id := String(inst.get("id", ""))
+	var t := int(PartDB.get_part(id).get("tier", 0))
+	if not HomeBase.is_tier_locked(t):
+		return out
+	var cap := int(HomeBase.JURY_CONDITION_CAP * 100.0)
+	if GameState.is_jury_rigged(uid):
+		out.append("[color=%s][b]JURY-RIGGED[/b]: affixes off, condition counts as %d%% at most. %s to fit it properly.[/color]" % [Style.hex(Style.WARN), cap, HomeBase.tier_lock_label(t)])
+		return out
+	out.append("[color=%s][b]LOCKED[/b]  %s[/color]" % [Style.hex(Style.BAD), HomeBase.tier_lock_label(t)])
+	if HomeBase.can_jury_rig(t):
+		out.append("[color=%s]Can be jury-rigged now (affixes off, condition capped at %d%%). Or keep it for later.[/color]" % [Style.hex(Style.TEXT_DIM), cap])
+	else:
+		out.append("[color=%s]Too far over your assembly to jury-rig. Keep it for later.[/color]" % Style.hex(Style.TEXT_DIM))
+	return out
 
 
 static func _heat_word(secs: float) -> String:

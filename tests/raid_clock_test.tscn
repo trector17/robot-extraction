@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tests/raid_clock_test.gd" id="1_test"]
+
+[node name="RaidClockTest" type="Node"]
+script = ExtResource("1_test")

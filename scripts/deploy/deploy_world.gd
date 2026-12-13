@@ -37,6 +37,8 @@ var weather: Weather
 var director: EnemyDirector
 var events: RaidEvents  # events: live raid events + terminals (scripts/events/)
 var nemesis: NemesisRun  # nemesis: persistent rival pilots (scripts/nemesis/)
+var raid_clock: RaidClock  # raid clock: Outer Yard extracts close one by one (scripts/deploy/raid_clock.gd)
+var sever_reason: String = ""  # raid clock: extra line on the LINK SEVERED banner
 var world_info: Dictionary = {}
 var extract_points: Array[ExtractPoint] = []
 var rng := RandomNumberGenerator.new()
@@ -53,7 +55,9 @@ var _gate_scan_seconds: float = 30.0
 ## One-way Red Yard (Tyler, 2026-12-12): once in, extract from the Red Yard.
 var one_way_red: bool = true
 var red_gates: Array[RedGate] = []
-var committed_red: bool = false    # player has entered the Red Yard this run
+var committed_red: bool = false    # player has entered the Red Yard this run (fully past a gate)
+var quit_severed: bool = false     # the run ended because the pilot quit (pause menu / window close)
+var _red_wall_z: float = INF       # z of the Red Yard gate wall; the Red Yard is z < this
 # Drop-zone safe zone (MapDB.safe_zone): no spawns/patrols inside, and for the
 # first grace_seconds enemies can't spot the pilot there unless they open fire.
 var drop_pos: Vector3 = Vector3.ZERO
@@ -139,6 +143,7 @@ func _ready() -> void:
 	hud = Hud.new()
 	add_child(hud)
 	hud.bind(player)
+	_build_raid_clock()  # raid clock: needs the extracts and the HUD
 	var map_layer := CanvasLayer.new()
 	map_layer.layer = 2
 	add_child(map_layer)
@@ -156,6 +161,10 @@ func _ready() -> void:
 	if junk_run:
 		log_msg("Junkyard bot deployed. Nothing to lose but the haul.")
 	RunTracker.attach(self)  # progression: XP and challenge tracking
+	# run integrity: saved "in a run" record, so a crash or kill mid-run is
+	# settled as a severed link on the next boot (RunGuard, GameState.begin_run).
+	GameState.begin_run({"map": map_id, "zone": player_zone,
+		"zone_name": String(MapDB.zone(map_id, player_zone).get("name", player_zone)), "junk": junk_run})
 
 
 # ------------------------------------------------------------------ frame
@@ -186,12 +195,13 @@ func zone_of(pos: Vector3) -> String:
 
 
 func _update_zone() -> void:
-	var z := zone_of(player.global_position)
+	var z := _gated_zone(player.global_position)
 	if z == player_zone:
 		return
 	var from := player_zone
 	player_zone = z
 	zone_changed.emit(player, from, z)
+	GameState.set_run_zone(z, String(MapDB.zone(map_id, z).get("name", z)), z == "red" and one_way_red and not red_gates.is_empty())
 	if z == "red":
 		if one_way_red and not red_gates.is_empty():
 			committed_red = true
@@ -223,7 +233,7 @@ func _update_gates(delta: float) -> void:
 	var near: RedGate = null
 	for g in red_gates:
 		g.tick(delta)
-		if player_zone == "outer" and g.in_approach(player.global_position):
+		if player_zone == "outer" and not committed_red and g.in_approach(player.global_position):
 			near = g
 	if near == null:
 		for g in red_gates:
@@ -232,10 +242,10 @@ func _update_gates(delta: float) -> void:
 		_gate_warned = false
 		return
 	if not _gate_warned and _gate_warn_cooldown <= 0.0 \
-			and _banner("POINT OF NO RETURN\nPast this gate you can only extract from the Red Yard", 4.0):
+			and _banner("POINT OF NO RETURN\nPast this gate you can only extract from the Red Yard\n%s" % RunGuard.risk_line(map_id, "red"), 4.5):
 		_gate_warned = true
 		_gate_warn_cooldown = 20.0
-		log_msg("Red Yard gate: one way in. Lifts inside must be called in (60 s) and every pilot sees the flare.")
+		log_msg("Red Yard gate: one way in. Lifts inside must be called in (60 s) and every pilot sees the flare. %s." % RunGuard.risk_line(map_id, "red"))
 	if near.is_open:
 		_gate_hold_armed = false
 		if player.prompt_text == "":
@@ -250,7 +260,7 @@ func _update_gates(delta: float) -> void:
 		_gate_hold_armed = true
 	if _gate_hold_armed and Input.is_action_pressed("interact"):
 		near.hold_progress += delta
-		player.prompt_text = "Unsealing gate... %d%%  (one way: no return to the Outer Yard)" % int(near.hold_progress / near.hold_seconds * 100.0)
+		player.prompt_text = "Unsealing gate... %d%%  (one way: no return to the Outer Yard · %s)" % [int(near.hold_progress / near.hold_seconds * 100.0), RunGuard.risk_line(map_id, "red")]
 		if near.hold_progress >= near.hold_seconds:
 			near.unseal()
 			_gate_hold_armed = false
@@ -258,7 +268,7 @@ func _update_gates(delta: float) -> void:
 	else:
 		_gate_hold_armed = false
 		near.hold_progress = 0.0
-		player.prompt_text = "Hold [E] to unseal the Red Yard gate · ONE WAY: you must extract inside"
+		player.prompt_text = "Hold [E] to unseal the Red Yard gate · ONE WAY: you must extract inside\n%s" % RunGuard.risk_line(map_id, "red")
 
 
 func _build_red_gates() -> void:
@@ -266,9 +276,11 @@ func _build_red_gates() -> void:
 	if not one_way_red or red.is_empty() or not red.has("bounds"):
 		return
 	var wall_z := float((red["bounds"]["z"] as Array)[1])
+	_red_wall_z = wall_z
 	var width := float(red.get("gate_width", 10))
 	for g in red.get("gates", []):
 		var gate := RedGate.new()
+		gate.risk_text = RunGuard.risk_line(map_id, "red")
 		gate.setup(float(g[0]), wall_z, width, float(red.get("gate_unlock_hold", 1.5)), float(red.get("gate_open_seconds", 8)))
 		add_child(gate)
 		red_gates.append(gate)
@@ -279,6 +291,11 @@ func _update_extracts(delta: float) -> void:
 	for p in extract_points:
 		p.tick(delta)
 		if not p.contains(player.global_position):
+			continue
+		if committed_red and p.zone != "red":
+			# Committed to the Red Yard: Outer Yard beacons don't take you.
+			if player.prompt_text == "":
+				player.prompt_text = "Link committed to the Red Yard · extract from a Red Yard lift"
 			continue
 		if p.state == "idle":
 			p.call_in(player)
@@ -333,7 +350,7 @@ func _objective_text() -> String:
 	var best: ExtractPoint = null
 	var best_d := INF
 	for p in extract_points:
-		if p.zone != player_zone:
+		if p.zone != player_zone or p.is_closed():  # raid clock: dark beacons don't count
 			continue
 		var d := p.global_position.distance_to(player.global_position)
 		if d < best_d:
@@ -341,6 +358,8 @@ func _objective_text() -> String:
 			best = p
 	if best:
 		lines.append("Nearest exit: %s (%dm)" % [best.status_text(), int(best_d)])
+	elif raid_clock and player_zone != "red":
+		lines.append("No Outer Yard exits left: go through a Red Yard gate")
 	return "\n".join(lines)
 
 
@@ -376,7 +395,7 @@ func end_run(extracted: bool) -> void:
 		var extra := ""
 		if not lost.is_empty():
 			extra = "\n%s: %d equipped part%s lost" % [zname, lost.size(), "" if lost.size() == 1 else "s"]
-		hud.center_text = "LINK SEVERED\nHaul lost: %d parts, %d Scrap%s" % [parts.size(), scrap, extra]
+		hud.center_text = "LINK SEVERED%s\nHaul lost: %d parts, %d Scrap%s" % [sever_reason, parts.size(), scrap, extra]
 		hud.force_static = 0.85
 	CargoOps.on_run_end(player, extracted)  # bag attachments banked; unsecured mods lost on a sever
 	if extracted:
@@ -389,6 +408,9 @@ func end_run(extracted: bool) -> void:
 		events.on_run_end(extracted)
 	if nemesis:  # nemesis: rank-ups, bounty on extract, "Nemesis" line on LAST RUN
 		nemesis.after_finish(extracted)
+	if quit_severed:  # run integrity: say why on the LAST RUN board
+		GameState.last_report = "[Quit mid-run] " + GameState.last_report
+		GameState.save_game()
 	get_tree().create_timer(END_DELAY).timeout.connect(func() -> void:
 		GameState.request_scene("garage"))
 
@@ -406,6 +428,43 @@ func _record_extract_stats(zone: String) -> void:
 
 func _on_player_died(_r: Robot) -> void:
 	end_run(false)
+
+
+## Run integrity: quitting mid-run (pause menu, after its confirm) severs the
+## link under the zone's death rule, exactly like dying where you stand.
+func sever_on_quit() -> void:
+	if run_over:
+		return
+	quit_severed = true
+	log_msg("Link severed: pilot disconnected.")
+	end_run(false)
+
+
+## Closing the window (Alt-F4, the X button) mid-run counts as quitting.
+## Godot quits right after this notification reaches every node, and
+## end_run saves synchronously, so the result is on disk before exit.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and not run_over and player != null:
+		sever_on_quit()
+
+
+## The zone the run rules use for pos. With one-way gates, the Red Yard only
+## counts once the pilot is fully past the shutter (RunGuard.COMMIT_DEPTH), so
+## stepping into the gate mouth and backing out commits nothing. Once
+## committed, the pilot stays in the Red Yard (pushed back in if they ever
+## end up outside).
+func _gated_zone(pos: Vector3) -> String:
+	var z := zone_of(pos)
+	if not one_way_red or red_gates.is_empty():
+		return z
+	if committed_red:
+		if z != "red" and pos.z > _red_wall_z - 0.5:  # slipped back over the gate line
+			player.global_position.z = minf(player.global_position.z, _red_wall_z - RunGuard.COMMIT_DEPTH)
+			player.velocity = Vector3.ZERO
+		return "red"
+	if z == "red" and pos.z > _red_wall_z - RunGuard.COMMIT_DEPTH:
+		return "outer"
+	return z
 
 
 # ---------------------------------------------------- called by robots
@@ -480,6 +539,58 @@ func _on_extract_called(point: ExtractPoint, caller: Robot) -> void:
 	if caller == player:
 		log_msg("Extraction called at %s. Opens in %ds. Every pilot in the Red Yard saw the flare." % [point.display_name, int(point.call_seconds)])
 		_banner("EXTRACTION CALLED\nHold out %ds" % int(point.call_seconds), 3.0)
+
+
+# ------------------------------------------------------------- raid clock
+## Raid clock (Tyler, 2026-12-13): Outer Yard beacons go dark one by one,
+## then only Red Yard lifts are left; at 0:00 the link is severed.
+func _build_raid_clock() -> void:
+	var cfg := MapDB.raid_clock(map_id)
+	if cfg.is_empty():
+		return
+	raid_clock = RaidClock.new()
+	raid_clock.name = "RaidClock"
+	add_child(raid_clock)
+	raid_clock.setup(cfg, extract_points, rng)
+	raid_clock.attach_widget(hud)
+	raid_clock.warning.connect(_on_extract_closing)
+	raid_clock.extract_closed.connect(_on_extract_closed)
+	raid_clock.outer_offline.connect(_on_outer_offline)
+	raid_clock.final_warning.connect(func(secs: float) -> void:
+		_banner("LINK FAILING\n%s left in the raid" % RaidClock.fmt(secs), 4.0)
+		log_msg("Uplink failing: %s left. Get to an open lift or lose everything." % RaidClock.fmt(secs)))
+	raid_clock.expired.connect(_on_raid_expired)
+	var offline_at := raid_clock.outer_offline_at()
+	if offline_at > 0.0:
+		log_msg("Raid clock %s. Outer Yard beacons go dark one by one; from %s only Red Yard lifts fly." % [RaidClock.fmt(raid_clock.total), RaidClock.fmt(offline_at)])
+
+
+func _on_extract_closing(point: ExtractPoint, secs: float) -> void:
+	log_msg("%s goes dark in %s." % [point.display_name, RaidClock.fmt(secs)])
+	if player_zone != "red":
+		_banner("%s CLOSING\n%s to extract there" % [point.display_name.to_upper(), RaidClock.fmt(secs)], 3.5)
+
+
+func _on_extract_closed(point: ExtractPoint, left_open: int) -> void:
+	if left_open > 0:
+		log_msg("%s is DARK. %d Outer Yard exit%s left." % [point.display_name, left_open, "" if left_open == 1 else "s"])
+		if player_zone != "red":
+			_banner("%s CLOSED\n%d Outer Yard exit%s left" % [point.display_name.to_upper(), left_open, "" if left_open == 1 else "s"], 3.5)
+
+
+func _on_outer_offline() -> void:
+	var left := RaidClock.fmt(raid_clock.remaining)
+	log_msg("Every Outer Yard beacon is dark. Red Yard lifts only, %s left." % left)
+	if player_zone != "red":
+		_banner("OUTER YARD EXITS OFFLINE\nRed Yard lifts only · %s left" % left, 5.0)
+
+
+func _on_raid_expired() -> void:
+	if run_over:
+		return
+	sever_reason = " · RAID TIMER EXPIRED"
+	log_msg("Raid timer expired. Uplink lost.")
+	end_run(false)
 
 
 ## True while enemies must not spot the pilot: grace time left and inside
@@ -630,29 +741,15 @@ func crate_ping() -> void:
 
 
 # --------------------------------------------------------- Recall Tag items
-const MAX_SPARE_RECALL_TAGS := 2
-
-
-## Equipped parts lost to the zone's death rule. Spare Recall Tags
-## (LootVault item "recall_tag") add up to MAX_SPARE_RECALL_TAGS extra
-## protected parts on top of the zone's free tags; only the spares that
-## actually saved a part are used up.
+## Equipped parts lost to the zone's death rule (see RunGuard.death_losses:
+## spare Recall Tags protect extra parts and only the used ones are spent).
 func _death_losses(zone: String) -> Array:
-	var rules: Dictionary = MapDB.death_rules(map_id, zone).duplicate()
-	if not bool(rules.get("lose_equipped", false)):
-		return []
-	var lv := get_node_or_null("/root/LootVault")
-	var spare := mini(int(lv.call("item_count", "recall_tag")), MAX_SPARE_RECALL_TAGS) if lv else 0
-	var base := int(rules.get("recall_tags", 0))
-	rules["recall_tags"] = base + spare
-	var lost := MapDB.equipped_losses(rules, player.loadout)
-	var at_risk := MapDB.equipped_losses({"lose_equipped": true, "recall_tags": 0}, player.loadout).size()
-	var used := clampi(at_risk - lost.size() - base, 0, spare)
-	if used > 0 and lv:
-		lv.call("add_item", "recall_tag", -used)
+	var res := RunGuard.death_losses(map_id, zone, player.loadout)
+	var used := int(res["spare_used"])
+	if used > 0:
 		spare_tags_used = used
 		log_msg("%d spare Recall Tag%s kept extra parts linked." % [used, "" if used == 1 else "s"])
-	return lost
+	return res["lost"]
 
 
 # ----------------------------------------------------------------- weather

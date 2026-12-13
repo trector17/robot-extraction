@@ -174,6 +174,11 @@ static func _test_economy_fix(t: Node, arena: Node3D) -> void:
 	var f2 := ArenaBetting.make_card_fight(0, pool, 222)
 	t.check(int(f1["seed"]) != int(f2["seed"]), "exhibitions: card fight #0 differs between saves (salted seed)")
 	t.check(int(arena.state()["card_salt"]) != 0, "exhibitions: this save has its own card salt")
+	# legacy cards (indices only, old 15-rival roster) keep their fighters
+	var legacy := {"index": 9, "a": 16, "b": 3, "seed": 5, "bet_side": -1, "bet": 0, "pools": [10, 10]}
+	arena._normalise_card_fight(legacy)
+	t.check(String(pool[int(legacy["a"])]["id"]) == "c1" and String(pool[int(legacy["b"])]["id"]) == "r3", "exhibitions: legacy saved cards map old champion indices to the same champion")
+	t.check(String(f1["a_id"]) == String(pool[int(f1["a"])]["id"]), "exhibitions: card fights store stable rival ids")
 	var cf := ArenaBetting.make_card_fight(5, pool, 333, arena.matchup_p)
 	t.check(is_equal_approx(float(cf["p_a"]), float(arena.matchup_p(int(cf["a"]), int(cf["b"])))), "exhibitions: opening odds come from the calibrated matchup")
 	var odds: float = arena.ranked_odds()

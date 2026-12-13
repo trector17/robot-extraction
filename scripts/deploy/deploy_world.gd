@@ -171,6 +171,7 @@ func _ready() -> void:
 	if junk_run:
 		log_msg("Junkyard bot deployed. Nothing to lose but the haul. Junk runs earn half XP and half raid Fame, with no Red Yard XP bonus.")
 	RunTracker.attach(self)  # progression: XP and challenge tracking
+	HeatHazard.attach(self)  # C42: Smelter Row slag canals heat bots near them
 	# run integrity: saved "in a run" record, so a crash or kill mid-run is
 	# settled as a severed link on the next boot (RunGuard, GameState.begin_run).
 	GameState.begin_run({"map": map_id, "zone": player_zone,

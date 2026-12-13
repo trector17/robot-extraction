@@ -485,6 +485,10 @@ func _refresh_checklist(s: Dictionary, owned_ok: bool) -> void:
 		if not known:
 			reasons.append(String(e))
 			shorts.append(String(e).trim_suffix("."))
+	var fee_why := MapAccess.fee_block(GameState.current_deploy_map())  # C42
+	if fee_why != "":
+		reasons.append(fee_why)
+		shorts.append("entry fee %d Cr" % MapAccess.entry_fee(GameState.current_deploy_map()))
 	_refresh_recall_pill()
 	if reasons.is_empty() and not warns.is_empty():
 		deploy_reason.text = "Ready, but %s: repair before you link in (click Condition)." % ", ".join(warns)
@@ -683,7 +687,8 @@ func refresh_all() -> void:
 	if not GameState.loadout_fits_inventory(GameState.loadout):
 		extra.append("Loadout uses parts you don't own.")
 	stats_panel.call("refresh", s, extra)
-	deploy_button.disabled = (s["errors"] as Array).size() + extra.size() > 0
+	deploy_button.disabled = (s["errors"] as Array).size() + extra.size() > 0 \
+		or MapAccess.fee_block(GameState.current_deploy_map()) != ""  # C42 entry fee
 	_refresh_map_button()
 	deploy_button.tooltip_text = "Fix the red items in the BUILD panel first." if deploy_button.disabled else "Deploy this build. Equipped parts wear down; a severed link loses your haul."
 	_refresh_checklist(s, extra.is_empty())
@@ -801,7 +806,7 @@ func _on_cycle_map(dir: int = 1) -> void:
 			break
 	var m := MapDB.get_map(GameState.current_deploy_map())
 	_msg("Deploying to %s. %s" % [String(m.get("name", "")), String(m.get("blurb", ""))], true)
-	_refresh_map_button()
+	refresh_all()  # the entry fee can block or unblock LINK IN (C42)
 
 
 func _refresh_map_button() -> void:
@@ -813,11 +818,14 @@ func _refresh_map_button() -> void:
 	var lines: Array[String] = []
 	for id in MapDB.map_ids():
 		var mm := MapDB.get_map(String(id))
-		var need := int(mm.get("unlock_extracts", 0))
-		var state := "unlocked" if GameState.map_unlocked(String(id)) else "locked: %d/%d extractions" % [mini(GameState.extracts, need), need]
+		var state := MapAccess.lock_text(String(id))
+		if state == "":
+			var fee := MapAccess.entry_fee(String(id))
+			state = "rec. rating %d%s" % [MapAccess.recommended_rating(String(id)), ", entry %d Cr" % fee if fee > 0 else ", free"]
 		lines.append("%s%s (%s)" % ["> " if id == mid else "  ", String(mm.get("name", id)), state])
 	map_button.tooltip_text = "Click to pick the deployment map.\n" + "\n".join(lines)
-	deploy_button.text = "LINK IN: Deploy to %s" % String(m.get("name", mid))
+	var mfee := MapAccess.entry_fee(mid)
+	deploy_button.text = "LINK IN: Deploy to %s%s" % [String(m.get("name", mid)), "  (%d Cr)" % mfee if mfee > 0 else ""]
 	if map_card != null:
 		map_card.call("show_map", mid)
 
@@ -826,6 +834,11 @@ func _on_deploy() -> void:
 	var s := Logic.current_stats()
 	if (s["errors"] as Array).size() > 0 or not GameState.loadout_fits_inventory(GameState.loadout):
 		_msg("Build can't deploy yet: " + String(deploy_button.tooltip_text).replace("\n", " "), false)
+		return
+	var fee_err := MapAccess.charge_entry_fee(GameState.current_deploy_map())  # C42
+	if fee_err != "":
+		_msg(fee_err, false)
+		refresh_all()
 		return
 	GameState.deploy(false)
 

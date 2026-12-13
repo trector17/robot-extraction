@@ -102,7 +102,10 @@ func _ready() -> void:
 func _add_label(text: String, pos: Vector3, rot_y: float, size: int, col: Color) -> void:
 	var l := Label3D.new()
 	l.text = text
-	l.font_size = size
+	# Lettered on the shutter's middle slats; shrink to fit its width.
+	var board := Vector2(width + 1.0, SHUTTER_HEIGHT * 0.5)
+	l.font_size = SignKit.fit_size(text, board.x * SignKit.MARGIN, board.y * SignKit.MARGIN, size, 0.012)
+	l.set_meta("sign_board", board)
 	l.pixel_size = 0.012
 	l.outline_size = 12
 	l.modulate = col
@@ -125,7 +128,8 @@ func _build_warning_sign() -> void:
 	RobotBuilder.add_box(sign, Vector3(4.6, 0.18, 0.18), Vector3(0, 5.6, 0.02), Color(0.9, 0.75, 0.1), true)
 	var l := Label3D.new()
 	l.text = "POINT OF NO RETURN\nPast this gate you can only\nextract from the Red Yard"
-	l.font_size = 40
+	l.font_size = SignKit.fit_size(l.text, 4.4 * SignKit.MARGIN, 2.4 * SignKit.MARGIN, 40, 0.009)
+	l.set_meta("sign_board", Vector2(4.4, 2.4))
 	l.pixel_size = 0.009
 	l.outline_size = 10
 	l.modulate = Color(1, 0.95, 0.85)

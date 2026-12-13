@@ -91,6 +91,51 @@ func _run() -> void:
 	check(fps > 20.0, "run keeps up (%.0f fps headless)" % fps)
 	_freeze(w)
 
+	# 1b. Drop-zone safe zone (Tyler: swarmed before leaving spawn)
+	var sz := MapDB.safe_zone(w.map_id)
+	var srad := float(sz["radius"])
+	check(w.safe_radius == srad and w.player_protected(), "drop-zone cover is up at the start (%.0f m, %.0f s)" % [srad, w.safe_timer])
+	var close_bots := 0
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if Vector2((e as Node3D).global_position.x - w.drop_pos.x, (e as Node3D).global_position.z - w.drop_pos.z).length() < srad:
+			close_bots += 1
+	check(close_bots == 0, "no enemy starts inside the %.0f m safe zone (%d)" % [srad, close_bots])
+	# patrols loop point -> point -> home: no leg may cut through the ring
+	var bad_legs := 0
+	var legs := 0
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if not (e is EnemyRobot):
+			continue
+		var route: Array = (e as EnemyRobot).patrol_route
+		for i in route.size():
+			legs += 1
+			if w.director._hits_safe_zone(route[i], route[(i + 1) % route.size()]):
+				bad_legs += 1
+	check(legs > 0 and bad_legs == 0, "no patrol leg crosses the safe zone (%d of %d legs)" % [bad_legs, legs])
+	var bad_spots := 0
+	for key in ["spawn_spots", "patrol_points"]:
+		for sp in w.world_info[key]:
+			if Vector2((sp["pos"] as Vector3).x - w.drop_pos.x, (sp["pos"] as Vector3).z - w.drop_pos.z).length() < srad:
+				bad_spots += 1
+	check(bad_spots == 0, "no enemy spawn spot or patrol point inside the safe zone (%d)" % bad_spots)
+	var drop_watcher: EnemyRobot = null
+	for e in get_tree().get_nodes_in_group("enemies"):
+		drop_watcher = e as EnemyRobot
+		break
+	var wpos := drop_watcher.global_position
+	drop_watcher.global_position = w.player.global_position + Vector3(0, 0, -6)
+	drop_watcher.target = w.player
+	await get_tree().physics_frame
+	await get_tree().process_frame
+	check(not drop_watcher.has_line_of_sight(), "bots can't spot a pilot under drop-zone cover")
+	w.player.cooldowns["weapon_l"] = 0.0
+	w.player.heat = 0.0
+	w.player.fire_weapon("weapon_l", w.player.global_position + Vector3(0, 1, -20))
+	await get_tree().process_frame
+	check(w.safe_timer == 0.0 and not w.player_protected(), "opening fire drops the cover")
+	check(drop_watcher.has_line_of_sight(), "after that the bot can see the pilot")
+	drop_watcher.global_position = wpos
+
 	# 2. One-way Red Yard gates (Tyler: once in, extract from the Red Yard)
 	var red_cfg := MapDB.zone(w.map_id, "red")
 	var gate: Array = (red_cfg["gates"] as Array)[1]
@@ -271,7 +316,12 @@ func _run() -> void:
 		var en := r as EnemyRobot
 		if en and en.display_name == "Scav Drone":
 			scav_spots[Vector2i(int(en.global_position.x / 12.0), int(en.global_position.z / 12.0))] = true
-	check(scav_spots.size() >= 5, "Outer Yard scav squads spawn apart (%d separate spots)" % scav_spots.size())
+	var scav_squads := 0
+	for zid in ["outer", "red"]:
+		for entry in MapDB.zone(w.map_id, zid).get("roster", []):
+			if String(entry.get("type", "")) == "scav":
+				scav_squads += ceili(float(entry.get("count", 1)) / float(maxi(1, int(entry.get("squad_size", 1)))))
+	check(scav_spots.size() >= maxi(2, ceili(scav_squads / 2.0)), "scav squads spawn apart (%d separate spots for %d squads)" % [scav_spots.size(), scav_squads])
 
 	var listener: EnemyRobot = null
 	for r in w.director.robots():

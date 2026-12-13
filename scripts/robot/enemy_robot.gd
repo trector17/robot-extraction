@@ -110,6 +110,8 @@ func investigate(pos: Vector3, seconds: float) -> void:
 func has_line_of_sight() -> bool:
 	if target == null or not is_instance_valid(target):
 		return false
+	if target.get_meta("spawn_protected", false):  # deployment: drop-zone cover
+		return false
 	if GadgetSmoke.blocks(chest_point(), target.chest_point()):  # gadgets: smoke blocks sight
 		return false
 	var q := PhysicsRayQueryParameters3D.create(chest_point(), target.chest_point(), 1, exclude_rids)

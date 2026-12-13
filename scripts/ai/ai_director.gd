@@ -70,6 +70,10 @@ func _on_fired(slot: String, from: Vector3, to: Vector3, r: Robot) -> void:
 	if models.has(model):
 		loud = float(models[model])
 	var ally_mult := float(hear.get("ally_shot_mult", 0.7))
+	# Only the nearest few bots that aren't already fighting react to a shot,
+	# so one fight pulls a couple of neighbours instead of the whole district.
+	var max_resp := int(hear.get("max_responders", 999))
+	var heard: Array = []   # [dist, EnemyRobot, ally?]
 	for n in r.get_tree().get_nodes_in_group("enemies"):
 		var e := n as EnemyRobot
 		if e == null or e == r or e.dead or e.brain == null:
@@ -77,9 +81,22 @@ func _on_fired(slot: String, from: Vector3, to: Vector3, r: Robot) -> void:
 		var d := e.global_position.distance_to(from)
 		if e.team == r.team:
 			if d < loud * ally_mult:
-				e.brain.hear_ally(r, to)
+				heard.append([d, e, true])
 		elif d < loud:
-			e.brain.hear_enemy(r, from, d)
+			heard.append([d, e, false])
+	heard.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
+	var fresh := 0
+	for h in heard:
+		var e: EnemyRobot = h[1]
+		var already: bool = e.brain.is_aware()
+		if not already:
+			if fresh >= max_resp:
+				continue
+			fresh += 1
+		if h[2]:
+			e.brain.hear_ally(r, to)
+		else:
+			e.brain.hear_enemy(r, from, float(h[0]))
 
 
 # ------------------------------------------------------------------- squads

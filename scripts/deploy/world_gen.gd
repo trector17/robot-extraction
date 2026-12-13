@@ -17,6 +17,7 @@ extends RefCounted
 
 const CELL := 2.0          # placement grid resolution (m)
 const CHUNK := 80.0        # mesh / body chunk size (m)
+const SAFE_SPAWN_MARGIN := 6.0  # jitter (2 m/axis) + squad ring (3.5 m) must not push spawns into the drop-zone safe area
 const FREE := 0
 const SOLID := 1
 const ROAD := 2
@@ -629,28 +630,16 @@ class _Gen:
 			for k in int(gate_w / 1.5):
 				var sx := gx - gate_w * 0.5 + 0.75 + k * 1.5
 				road_geo.use("paint").box(xf(Vector3(sx, 0.07, wall_z), 0.0), Vector3(0.75, 0.04, 2.6), Color(0.85, 0.7, 0.1) if k % 2 == 0 else Color(0.1, 0.1, 0.1))
-			var lab := Label3D.new()
-			lab.name = "GateSign%d" % idx
-			lab.text = "RED YARD - PVP ZONE"
-			lab.double_sided = false
-			lab.font_size = 92
-			lab.pixel_size = 0.0125
-			lab.outline_size = 14
-			lab.modulate = Color(1.0, 0.3, 0.22)
-			lab.outline_modulate = Color(0.05, 0.0, 0.0)
-			lab.position = Vector3(gx, 9.0, wall_z + 0.82)
-			root.add_child(lab)
-			var lab2 := Label3D.new()
-			lab2.name = "GateSignN%d" % idx
-			lab2.text = "NO EXIT" if bool(MapDB.zone(map_id, "red").get("one_way", true)) else "OUTER YARD EXIT"
-			lab2.double_sided = false
-			lab2.font_size = 64
-			lab2.pixel_size = 0.0125
-			lab2.outline_size = 12
-			lab2.modulate = Color(0.95, 0.85, 0.6)
-			lab2.position = Vector3(gx, 9.0, wall_z - 0.82)
-			lab2.rotation.y = PI
-			root.add_child(lab2)
+			# Beam lettering: only the span between the pillars shows (the
+			# pillars stand 0.4 m proud of the beam), so fit to gate_w.
+			var beam := Transform3D(Basis(), Vector3(gx, 9.0, wall_z))
+			SignKit.on_board(root, beam, Vector2(gate_w, 1.2), 1.6, "RED YARD - PVP ZONE",
+				{"name": "GateSign%d" % idx, "font_size": 92, "pixel": 0.0125, "outline": 14,
+				"color": Color(1.0, 0.3, 0.22), "outline_color": Color(0.05, 0.0, 0.0)})
+			SignKit.on_board(root, beam * Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO), Vector2(gate_w, 1.2), 1.6,
+				"NO EXIT" if bool(MapDB.zone(map_id, "red").get("one_way", true)) else "OUTER YARD EXIT",
+				{"name": "GateSignN%d" % idx, "font_size": 64, "pixel": 0.0125, "outline": 12,
+				"color": Color(0.95, 0.85, 0.6)})
 			var om := OmniLight3D.new()
 			om.name = "GateLight%d" % idx
 			om.light_color = Color(1.0, 0.18, 0.1)
@@ -1212,19 +1201,34 @@ class _Gen:
 		rg.use("paint")
 		for k in ri(1, 3):
 			rg.box(Transform3D(Basis(), Vector3(rf(-w * 0.3, w * 0.3), h + 0.75, rf(-d * 0.3, d * 0.3))), Vector3(rf(1.2, 2.2), 0.9, rf(1.0, 1.8)), Color(0.55, 0.56, 0.55))
+		if sign_text != "":
+			# Shop name board standing on the front parapet (geometry goes in the
+			# shell before it commits; the lettering is added below).
+			var bw := clampf(w * 0.55, 6.0, 9.0)
+			var bx := clampf(float(spec.get("door_x", 0.0)), -w * 0.5 + bw * 0.5 + 0.3, w * 0.5 - bw * 0.5 - 0.3)
+			var by := h + 1.25
+			var bz := d * 0.5 + 0.38
+			shell.use("paint")
+			shell.box(Transform3D(Basis(), Vector3(bx, by, bz)), Vector3(bw, 1.3, 0.16), col_wall.darkened(0.55))
+			shell.use("steel")
+			shell.box(Transform3D(Basis(), Vector3(bx, by + 0.7, bz)), Vector3(bw + 0.2, 0.1, 0.22), Color(0.2, 0.2, 0.21))
+			for sx in [-0.35, 0.35]:
+				shell.box(Transform3D(Basis(), Vector3(bx + sx * bw, by - 0.2, bz - 0.25)), Vector3(0.1, 1.2, 0.4), Color(0.2, 0.2, 0.21))
+			spec["sign_board"] = [bx, by, bz, bw]
 		_dress_exterior(shell, rg, walls, type, w, d, h, t, col_wall, Transform3D(Basis(Vector3.UP, rot), center), zid)
 		shell.commit(bnode, mat_l, "Shell")
 		rg.commit(roof, mat_l, "RoofMesh")
 		if sign_text != "":
-			var lab := Label3D.new()
-			lab.name = "Sign"
-			lab.text = sign_text
-			lab.font_size = 64
-			lab.pixel_size = 0.011
-			lab.outline_size = 10
-			lab.modulate = Color(1.0, 0.82, 0.35)
-			lab.position = Vector3(float(spec.get("door_x", 0.0)), door_h + 0.45, d * 0.5 + t * 0.5 + 0.06)
-			bnode.add_child(lab)
+			# Shop name on a board standing on the front parapet, above the
+			# gutter and awning so nothing on the wall covers it.
+			var sb: Array = spec["sign_board"]
+			var bx: float = sb[0]
+			var by: float = sb[1]
+			var bz: float = sb[2]
+			var bw: float = sb[3]
+			SignKit.on_board(bnode, Transform3D(Basis(), Vector3(bx, by, bz)), Vector2(bw, 1.3), 0.16, sign_text,
+				{"name": "Sign", "font_size": 72, "pixel": 0.011, "color": Color(1.0, 0.82, 0.35),
+				"outline_color": Color(0.08, 0.05, 0.02)})
 
 		# ---------------- world data
 		var bt := Transform3D(Basis(Vector3.UP, rot), center)
@@ -1653,22 +1657,19 @@ class _Gen:
 			p = Vector3(r.get_center().x, 0, r.position.y - 3.0)
 		if not area_open(p, 2.0):
 			return
+		# Posts sit outside the board's ends and stop inside it, so they never
+		# cross the lettering; the name is painted on both faces.
 		fam = "steel"
-		sbox(xf(p + Vector3(-2.6, 2.0, 0)), Vector3(0.3, 4.0, 0.3), Color(0.25, 0.24, 0.23))
-		sbox(xf(p + Vector3(2.6, 2.0, 0)), Vector3(0.3, 4.0, 0.3), Color(0.25, 0.24, 0.23))
+		sbox(xf(p + Vector3(-3.35, 2.1, 0)), Vector3(0.24, 4.2, 0.24), Color(0.25, 0.24, 0.23))
+		sbox(xf(p + Vector3(3.35, 2.1, 0)), Vector3(0.24, 4.2, 0.24), Color(0.25, 0.24, 0.23))
 		fam = "paint"
 		var colmap := {"town": Color(0.2, 0.42, 0.3), "containers": Color(0.2, 0.32, 0.55), "scrapheap": Color(0.55, 0.32, 0.12), "factory": Color(0.42, 0.42, 0.44)}
 		vbox(xf(p + Vector3(0, 3.6, 0)), Vector3(6.4, 1.6, 0.2), tint(colmap.get(d["style"], Color(0.4, 0.4, 0.4)), d["zone"]))
-		mark_rect(p.x, p.z, 3.2, 0.8, SOLID)
-		var lab := Label3D.new()
-		lab.name = "Sign_" + String(d["name"]).replace(" ", "_")
-		lab.text = String(d["name"]).to_upper()
-		lab.font_size = 56
-		lab.pixel_size = 0.01
-		lab.outline_size = 8
-		lab.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-		lab.position = p + Vector3(0, 3.6, 0.0)
-		root.add_child(lab)
+		fam = "steel"
+		vbox(xf(p + Vector3(0, 4.45, 0)), Vector3(6.94, 0.12, 0.26), Color(0.25, 0.24, 0.23))   # top cap rail
+		mark_rect(p.x, p.z, 3.6, 0.8, SOLID)
+		SignKit.on_board(root, xf(p + Vector3(0, 3.6, 0)), Vector2(6.4, 1.6), 0.2, String(d["name"]).to_upper(),
+			{"name": "Sign_" + String(d["name"]).replace(" ", "_"), "font_size": 64, "pixel": 0.01, "outline": 8, "back": true})
 
 	func _rand_in(r: Rect2, inset: float) -> Vector3:
 		return Vector3(rf(r.position.x + inset, r.end.x - inset), 0, rf(r.position.y + inset, r.end.y - inset))
@@ -1745,16 +1746,14 @@ class _Gen:
 		fam = "paint"
 		vcyl(xf(p + Vector3(0, 16.0, 0)), 4.5, 4.5, 0.6, tank.darkened(0.3), 16)
 		gbox(xf(p + Vector3(0, 22.1, 0)), Vector3(0.4, 0.4, 0.4), Color(1.0, 0.1, 0.05))
-		var lab := Label3D.new()
-		lab.name = "TowerSign_" + String(d["name"]).replace(" ", "_")
-		lab.text = String(d["name"]).to_upper()
-		lab.font_size = 80
-		lab.pixel_size = 0.014
-		lab.outline_size = 6
-		lab.modulate = Color(0.2, 0.18, 0.16)
-		lab.outline_modulate = Color(0.85, 0.8, 0.7)
-		lab.position = p + Vector3(0, 17.5, 4.45)
-		root.add_child(lab)
+		fam = "paint"
+		vbox(xf(p + Vector3(0, 17.5, 4.62)), Vector3(5.2, 1.7, 0.12), Color(0.86, 0.82, 0.7))
+		fam = "steel"
+		for bx in [-1.8, 1.8]:
+			vbox(xf(p + Vector3(bx, 17.5, 4.3)), Vector3(0.2, 0.5, 0.6), Color(0.3, 0.3, 0.3))
+		SignKit.on_board(root, xf(p + Vector3(0, 17.5, 4.62)), Vector2(5.2, 1.7), 0.12, String(d["name"]).to_upper(),
+			{"name": "TowerSign_" + String(d["name"]).replace(" ", "_"), "font_size": 96, "pixel": 0.014, "outline": 6,
+			"color": Color(0.2, 0.18, 0.16), "outline_color": Color(0.85, 0.8, 0.7)})
 		mark_rect(p.x, p.z, 4.0, 4.0, SOLID)
 		obstacle(p, 4.0)
 		landmark(String(d["name"]) + " Water Tower", p)
@@ -2258,19 +2257,11 @@ class _Gen:
 		fam = "steel"
 		vbox(Transform3D(bs, p + bs * Vector3(0, 9.5, 0)), Vector3(11.4, 0.25, 0.5), Color(0.2, 0.2, 0.2))
 		mark_rect(p.x, p.z, 4.0, 1.2, SOLID)
-		var lab := Label3D.new()
-		lab.name = "Billboard"
-		lab.text = text
-		lab.font_size = 60
-		lab.width = 900
-		lab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		lab.pixel_size = 0.0105
-		lab.outline_size = 10
-		lab.modulate = Color(1, 1, 1) if bc.get_luminance() < 0.5 else Color(0.12, 0.1, 0.08)
-		lab.outline_modulate = Color(0, 0, 0, 0.6) if bc.get_luminance() < 0.5 else Color(1, 1, 1, 0.3)
-		lab.position = p + bs * Vector3(0, 7.2, -0.2)
-		lab.rotation.y = rot + PI
-		root.add_child(lab)
+		# The readable face looks along face_dir (the board's -Z).
+		SignKit.on_board(root, Transform3D(bs * Basis(Vector3.UP, PI), p + bs * Vector3(0, 7.2, 0)), Vector2(11.0, 4.4), 0.3, text,
+			{"name": "Billboard", "font_size": 72, "pixel": 0.0105, "outline": 10,
+			"color": Color(1, 1, 1) if bc.get_luminance() < 0.5 else Color(0.12, 0.1, 0.08),
+			"outline_color": Color(0, 0, 0, 0.6) if bc.get_luminance() < 0.5 else Color(1, 1, 1, 0.3)})
 
 	func _camp(p: Vector3, zid: String) -> void:
 		# scavenger shack (solid), tarp lean-to, burn barrel, junk
@@ -2527,7 +2518,17 @@ class _Gen:
 					vbox(xf(p + Vector3(rf(-0.7, 0.7), 0.15, rf(-0.7, 0.7)), rf(0, TAU)), Vector3(0.45, 0.3, 0.25), jit(Color(0.5, 0.3, 0.22), 0.12))
 
 	# ============================================================ AI points
+	## Red Yard side of a gate: fresh arrivals get a moment before contact.
+	func _near_inner_gate(p: Vector3, r: float) -> bool:
+		for g in gates:
+			if p.z < wall_z and Vector2(p.x - g.x, p.z - (wall_z - 6.0)).length() < r:
+				return true
+		return false
+
 	func _spawn_spots() -> void:
+		var sz := MapDB.safe_zone(map_id)
+		var safe_r := float(sz["radius"])
+		var gate_r := float(sz["gate_radius"])
 		var step := 15.0
 		var cands_o: Array = []
 		var cands_r: Array = []
@@ -2539,7 +2540,9 @@ class _Gen:
 					p = Vector3(snappedf(p.x, 0.1), 0, snappedf(p.z, 0.1))
 					if not area_open(p, 2.5) or in_keep(p, 2.0):
 						continue
-					if Vector2(p.x - spawn.x, p.z - spawn.z).length() < 42.0:
+					if Vector2(p.x - spawn.x, p.z - spawn.z).length() < safe_r + SAFE_SPAWN_MARGIN:
+						continue
+					if _near_inner_gate(p, gate_r):
 						continue
 					if absf(p.z - wall_z) < 4.0:
 						continue
@@ -2602,6 +2605,9 @@ class _Gen:
 					break
 			if far:
 				pts.append(p)
+		# patrols stay out of the drop-zone safe zone
+		var safe_r := float(MapDB.safe_zone(map_id)["radius"])
+		pts = pts.filter(func(q: Vector3) -> bool: return Vector2(q.x - spawn.x, q.z - spawn.z).length() >= safe_r)
 		var out: Array = info["patrol_points"]
 		var stride := maxf(1.0, float(pts.size()) / 64.0)
 		var f := 0.0

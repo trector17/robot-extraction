@@ -26,17 +26,17 @@ const DEFAULT_ALERT := {
 	"max": 100.0,
 	"decay_per_second": 0.6,
 	"decay_delay": 6.0,
-	"gunshot": 0.5,
-	"kill": 6.0,
+	"gunshot": 0.25,
+	"kill": 4.0,
 	"boss_kill": 20.0,
 	"rival_kill": 10.0,
 	"extract_call": 15.0,
 	"rearm_drop": 20.0,
 	"wave_distance": [50, 80],
 	"waves": [
-		{"threshold": 40, "count": 2, "types": ["scav", "patrol"]},
-		{"threshold": 70, "count": 3, "types": ["patrol", "brute"]},
-		{"threshold": 95, "count": 4, "types": ["patrol", "brute", "sentinel"]},
+		{"threshold": 55, "count": 2, "types": ["scav", "patrol"]},
+		{"threshold": 80, "count": 2, "types": ["patrol", "brute"]},
+		{"threshold": 98, "count": 3, "types": ["patrol", "brute", "sentinel"]},
 	],
 }
 
@@ -269,7 +269,7 @@ func _random_in_zone(zone_id: String) -> Vector3:
 	for attempt in 40:
 		var p := Vector3(rng.randf_range(-half, half), 0, rng.randf_range(-half, half))
 		if MapDB.zone_at(map_id, p) == zone_id and p.distance_to(pp) >= spawn_clearance \
-				and TerrainFeatures.is_walkable(_world_dict(), p, 4.0):
+				and TerrainFeatures.is_walkable(_world_dict(), p, 4.0) and not _hits_safe_zone(p, p):
 			return p
 	# never an unchecked random point (it could be inside a cliff): fall back
 	# to a known spawn spot or patrol point in the zone
@@ -281,6 +281,16 @@ func _random_in_zone(zone_id: String) -> Vector3:
 	return Vector3(rng.randf_range(-half, half), 0, rng.randf_range(-half, half))
 
 
+## Is p (or the straight walk a->p) inside the drop-zone safe zone?
+func _hits_safe_zone(a: Vector3, p: Vector3) -> bool:
+	if world == null or not world.has_method("in_safe_zone"):
+		return false
+	var c: Vector3 = world.get("drop_pos")
+	var r := float(world.get("safe_radius"))
+	var q := Geometry2D.get_closest_point_to_segment(Vector2(c.x, c.z), Vector2(a.x, a.z), Vector2(p.x, p.z))
+	return q.distance_to(Vector2(c.x, c.z)) < r
+
+
 func _make_route(home: Vector3, zone_id: String) -> Array:
 	var pts := _zone_points(zone_id)
 	var wd := _world_dict()
@@ -288,14 +298,23 @@ func _make_route(home: Vector3, zone_id: String) -> Array:
 	for p in pts:
 		var d := (p as Vector3).distance_to(home)
 		# freeform maps: don't send a patrol straight across a river
-		if d > 6.0 and d < 70.0 and not TerrainFeatures.crosses_water(wd, home, p):
+		if d > 6.0 and d < 70.0 and not TerrainFeatures.crosses_water(wd, home, p) and not _hits_safe_zone(home, p):
 			near.append(p)
 	near.shuffle()
 	var route: Array = [home]
 	if near.size() >= 2:
-		for i in mini(near.size(), rng.randi_range(2, 4)):
-			route.append(near[i])
-		return route
+		# Patrols walk point -> point and loop back home, so every leg (not
+		# just home -> point) must stay out of the drop-zone safe area.
+		var want := rng.randi_range(2, 4)
+		for p in near:
+			if route.size() > want:
+				break
+			if not _hits_safe_zone(route[route.size() - 1], p) and not TerrainFeatures.crosses_water(wd, route[route.size() - 1], p):
+				route.append(p)
+		_close_route(route, home)
+		if route.size() >= 3:
+			return route
+		route = [home]
 	# No patrol points nearby: wander around home, staying in the zone. Near a
 	# zone edge many random points fall outside, so try a few more times and
 	# fall back to a tight guard loop.
@@ -304,12 +323,22 @@ func _make_route(home: Vector3, zone_id: String) -> Array:
 			break
 		var a := rng.randf_range(0, TAU)
 		var p := home + Vector3(cos(a), 0, sin(a)) * rng.randf_range(12.0, 28.0)
+		var last: Vector3 = route[route.size() - 1]
 		if (map_id == "" or MapDB.zone_at(map_id, p) == zone_id) and TerrainFeatures.is_walkable(wd, p) \
-				and not TerrainFeatures.crosses_water(wd, home, p):
+				and not TerrainFeatures.crosses_water(wd, home, p) and not _hits_safe_zone(home, p) \
+				and not _hits_safe_zone(last, p):
 			route.append(p)
+	_close_route(route, home)
 	if route.size() < 2:
 		return _guard_route(home)
 	return route
+
+
+## Drop trailing waypoints until the closing leg back to home clears the
+## drop-zone safe area.
+func _close_route(route: Array, home: Vector3) -> void:
+	while route.size() > 1 and _hits_safe_zone(route[route.size() - 1], home):
+		route.pop_back()
 
 
 func _guard_route(home: Vector3) -> Array:

@@ -32,6 +32,18 @@ static func map_ids() -> Array:
 	return ids
 
 
+## Drop-zone safe zone: no enemy spawns or patrols within `radius` of the
+## spawn, and for `grace_seconds` enemies can't spot a pilot inside it
+## (until the pilot opens fire). Defaults apply when a map has no entry.
+static func safe_zone(map_id: String) -> Dictionary:
+	var out := {"radius": 80.0, "grace_seconds": 60.0, "gate_radius": 35.0}
+	var s: Variant = get_map(map_id).get("safe_zone", null)
+	if s is Dictionary:
+		for k in s:
+			out[k] = float(s[k])
+	return out
+
+
 static func get_map(map_id: String) -> Dictionary:
 	return (data().get("maps", {}) as Dictionary).get(map_id, {})
 

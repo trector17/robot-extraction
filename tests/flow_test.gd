@@ -148,6 +148,6 @@ func _run() -> void:
 	check(await _wait_scene("Garage", 10.0), "junkyard run returns to the garage")
 
 	for p in ["user://flow_test_save.json", "user://flow_test_hub.json", "user://flow_test_loot.json"]:
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
+		SafeSave.remove_all(p)
 	print("== %d checks, %d failed ==" % [checks, failures])
 	get_tree().quit(1 if failures > 0 else 0)

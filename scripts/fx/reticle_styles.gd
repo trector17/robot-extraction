@@ -154,22 +154,26 @@ static func _energy(ci: CanvasItem, c: Vector2, side: float, _st: Dictionary, ga
 	return rr + 2.0
 
 
-## Cannons, howitzers, rockets: chevron, shell-drop ladder, and the blast
-## area at the aim point drawn as a flat ellipse below.
+## Cannons, howitzers: chevron, shell-drop ladder, and the blast area at the
+## aim point drawn as a flat ellipse below. Rockets and missiles fly straight
+## (st.drop false, C30): no ladder, the blast ring sits on the aim point.
 static func _launcher(ci: CanvasItem, c: Vector2, side: float, st: Dictionary, gap: float, col: Color, k: float) -> float:
 	var top := c + Vector2(0, -6.0 * k - gap * 0.3)
 	_line(ci, top, c + Vector2(side * 14.0 * k, 8.0 * k + gap * 0.3), col, 2.0)
+	var drop := bool(st.get("drop", true))
 	var ladder := list("launcher_ladder_px", [28.0, 50.0, 78.0])
-	for i in ladder.size():
-		var y := float(ladder[i]) * k
-		_line(ci, c + Vector2(side * 2.0 * k, y), c + Vector2(side * (12.0 - 2.0 * i) * k, y), col, 1.5)
+	if drop:
+		for i in ladder.size():
+			var y := float(ladder[i]) * k
+			_line(ci, c + Vector2(side * 2.0 * k, y), c + Vector2(side * (12.0 - 2.0 * i) * k, y), col, 1.5)
 	var w := clampf(float(st.get("splash_px", 40.0)), num("launcher_splash_min_px", 14.0) * k, num("launcher_splash_max_px", 90.0) * k)
-	var cy := float(ladder[-1]) * k
+	var cy := float(ladder[-1]) * k if drop else 0.0
+	var squash := 0.26 if drop else 1.0
 	var pts := PackedVector2Array()
 	var a := _half(side)
 	for i in 17:
 		var t := lerpf(a.x, a.y, i / 16.0)
-		pts.append(c + Vector2(cos(t) * w, cy + sin(t) * w * 0.26))
+		pts.append(c + Vector2(cos(t) * w, cy + sin(t) * w * squash))
 	_poly(ci, pts, Color(COL_WARM, col.a), 2.0)
 	return maxf(w, 16.0 * k)
 

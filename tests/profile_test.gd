@@ -34,12 +34,10 @@ func _run() -> void:
 	SaveProfile.choice_path = "user://profile_test_choice.json"
 	SaveProfile.playtest_dir = "user://profile_test_play_"
 	SaveProfile.real_dir = "user://profile_test_real/"
-	if FileAccess.file_exists(SaveProfile.choice_path):
-		DirAccess.remove_absolute(SaveProfile.choice_path)
+	SafeSave.remove_all(SaveProfile.choice_path)
 	for f in ["scrapline_save.json", "scrapline_hub.json", "scrapline_loot.json"]:
 		for p in [SaveProfile.playtest_dir + f, SaveProfile.real_dir + f]:
-			if FileAccess.file_exists(p):
-				DirAccess.remove_absolute(p)
+			SafeSave.remove_all(p)
 	SaveProfile.reset_cache()
 	check(SaveProfile.active() == "playtest", "no choice saved: defaults to playtest")
 	SaveProfile.reload_saves()
@@ -91,9 +89,8 @@ func _run() -> void:
 	# Clean up and restore defaults.
 	for f in ["scrapline_save.json", "scrapline_hub.json", "scrapline_loot.json"]:
 		for p in [SaveProfile.playtest_dir + f, SaveProfile.real_dir + f]:
-			if FileAccess.file_exists(p):
-				DirAccess.remove_absolute(p)
-	DirAccess.remove_absolute(SaveProfile.choice_path)
+			SafeSave.remove_all(p)
+	SafeSave.remove_all(SaveProfile.choice_path)
 	DirAccess.remove_absolute(SaveProfile.real_dir)
 	print("== %d checks, %d failed ==" % [checks, failures])
 	get_tree().quit(1 if failures > 0 else 0)

@@ -207,7 +207,7 @@ func _get_drag_data(_pos: Vector2) -> Variant:
 func _can_drop_data(_pos: Vector2, data: Variant) -> bool:
 	if not (data is Dictionary and (data as Dictionary).has("uid")):
 		return false
-	var inst := GameState.get_instance(String(data["uid"]))
+	var inst := Holds.instance_anywhere(String(data["uid"]))
 	return String(PartDB.get_part(String(inst.get("id", ""))).get("slot", "")) == String(PartDB.SLOT_TYPES.get(slot, ""))
 
 

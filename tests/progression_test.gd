@@ -120,7 +120,7 @@ func _run() -> void:
 	await _test_garage_screen()
 
 	for p in ["user://progression_test_save.json", "user://progression_test_hub.json", "user://progression_test_loot.json", "user://progression_test_old.json"]:
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
+		SafeSave.remove_all(p)
 	print("== %d checks, %d failed ==" % [checks, failures])
 	get_tree().quit(1 if failures > 0 else 0)
 

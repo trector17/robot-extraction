@@ -22,6 +22,8 @@ func _save(out: String) -> void:
 	var img := get_viewport().get_texture().get_image()
 	img.save_png(out)
 	print("saved ", out, " ", img.get_size())
+	for p in ["user://c36_shots_save.json", "user://c36_shots_loot.json", "user://c36_shots_hub.json"]:
+		SafeSave.remove_all(p)
 	get_tree().quit(0)
 
 

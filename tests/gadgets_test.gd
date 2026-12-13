@@ -76,7 +76,7 @@ func _run() -> void:
 	await _test_effects()
 	await _test_playthrough()
 	for p in [GameState.save_path, HubState.save_path, LootVault.save_path, "user://gadgets_test_old.json"]:
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
+		SafeSave.remove_all(p)
 	print("== %d checks, %d failed ==" % [checks, failures])
 	get_tree().quit(1 if failures > 0 else 0)
 

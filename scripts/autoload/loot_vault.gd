@@ -302,11 +302,11 @@ func fence_part_value(uid: String) -> int:
 func fence_part(uid: String) -> Dictionary:
 	var why := VendorLogic.sell_block_reason_uid(uid)
 	if why != "":
-		return _result(false, {"Equipped": "That copy is fitted to your bot. Unequip it first.", "Not owned": "You don't own that part.", "Junk: worthless": "Junk parts are worthless to the fence."}.get(why, why))
+		return _result(false, {"Equipped": "That copy is fitted to your bot. Unequip it first.", "Not owned": "You don't own that part.", "Junk: worthless": "Junk parts are worthless to the fence.", "Locked": GameState.LOCKED_WHY}.get(why, why))
 	var inst := GameState.get_instance(uid)
 	var id := String(inst["id"])
 	var value := fence_part_value(uid)
-	GameState.remove_part(uid)
+	VendorLogic.record_sale(GameState.remove_part(uid), value)
 	GameState.save_game()
 	change("credits", value, "fence_part")
 	_bump_stat("parts_sold")
@@ -596,22 +596,14 @@ func new_game() -> void:
 
 
 func save_game() -> void:
-	var f := FileAccess.open(save_path, FileAccess.WRITE)
-	if f == null:
-		push_error("LootVault: cannot write %s" % save_path)
-		return
-	f.store_string(JSON.stringify({
+	SafeSave.write_json(save_path, {
 		"version": SAVE_VERSION, "vault": vault, "overflow": overflow, "vault_slots": vault_slots, "tools": tools,
 		"items": items, "fallback_credits": fallback_credits, "ledger": ledger,
-	}, "  "))
+	})
 
 
 func load_game() -> void:
-	if not FileAccess.file_exists(save_path):
-		new_game()
-		return
-	var f := FileAccess.open(save_path, FileAccess.READ)
-	var d: Variant = JSON.parse_string(f.get_as_text()) if f else null
+	var d: Variant = SafeSave.read_dict(save_path, "Loot vault save")
 	if typeof(d) != TYPE_DICTIONARY:
 		new_game()
 		return

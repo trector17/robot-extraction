@@ -9,7 +9,7 @@ const FILTER_LABELS := {"all": "All", "chassis": "Chassis", "head": "Head", "leg
 
 
 static func part_type_of(uid: String) -> String:
-	var inst := GameState.get_instance(uid)
+	var inst := Holds.instance_anywhere(uid)  # a part in a chassis hold still has a type (C37)
 	return String(PartDB.get_part(String(inst.get("id", ""))).get("slot", ""))
 
 
@@ -45,6 +45,25 @@ static func stash(filter: String, sort: String) -> Array:
 		if filter == "locked":
 			# "Can't fit yet": over your assembly tier and not fitted (jury-rigged ones are fitted).
 			if not HomeBase.is_tier_locked(int(p.get("tier", 0))) or GameState.is_equipped(String(inst["uid"])):
+				continue
+		elif filter != "all" and String(p.get("slot", "")) != filter:
+			continue
+		out.append(inst)
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return _less(a, b, sort))
+	return out
+
+
+## Parts inside stashed chassis holds matching a type filter, sorted (C37).
+## The stash panel lists them after the loose parts, marked "in hold".
+static func held(filter: String, sort: String) -> Array:
+	var out: Array = []
+	for h in Holds.held_parts():
+		var inst: Dictionary = h["part"]
+		var p := PartDB.get_part(String(inst.get("id", "")))
+		if p.is_empty() or String(inst.get("uid", "")) == "":
+			continue
+		if filter == "locked":
+			if not HomeBase.is_tier_locked(int(p.get("tier", 0))):
 				continue
 		elif filter != "all" and String(p.get("slot", "")) != filter:
 			continue
@@ -115,7 +134,7 @@ static func preview_stats(slot: String, uid: String) -> Dictionary:
 		elif from != "":
 			lo[from] = ""
 			insts.erase(from)
-		var inst := GameState.get_instance(uid)
+		var inst := Holds.instance_anywhere(uid)
 		lo[slot] = String(inst.get("id", ""))
 		insts[slot] = inst
 		var t := int(PartDB.get_part(lo[slot]).get("tier", 0))

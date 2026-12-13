@@ -62,7 +62,7 @@ func _run() -> void:
 		await _cleanup()
 	_composite()
 	for p in [GameState.save_path, HubState.save_path, LootVault.save_path]:
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
+		SafeSave.remove_all(p)
 	get_tree().quit(0)
 
 

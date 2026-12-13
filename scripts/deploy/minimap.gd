@@ -16,6 +16,8 @@ extends Control
 const CORNER_SIZE := 220.0
 const CORNER_TOP := 150.0
 const CORNER_RIGHT := 16.0
+const CORNER_GAP := 10.0               # C16: space between the HUD's top-right block and the map
+const CORNER_BOTTOM_MARGIN := 90.0     # C16: never slide into the controls hint
 const CORNER_RADIUS_M := 90.0          # metres from centre to the square's edge
 const METRES_PER_PIXEL := 1.5          # static texture resolution
 const SCANNER_RANGE := 70.0            # enemies, * weather.scanner_mult
@@ -160,10 +162,48 @@ func set_full_open(open: bool) -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
+	var modal := _hud_modal_open()
 	# Polled (not _input) so it works for keys, remaps and Input.action_press.
-	if Input.is_action_just_pressed("toggle_map"):
+	# M does nothing while the inventory or loot window is up (C16).
+	if Input.is_action_just_pressed("toggle_map") and not modal:
 		set_full_open(not full_open)
+	if modal and full_open:
+		set_full_open(false)
+	if _corner:
+		# C16: the corner map sits under the inventory and loot windows
+		# (they are on the HUD layer below this one, so hide it instead)...
+		_corner.visible = not full_open and not modal
+		# ...and below the HUD's objective + cargo block, so raid-event lines
+		# never push "Nearest exit" or "Cargo" under the map.
+		var top := corner_top()
+		if absf(_corner.offset_top - top) > 0.5:
+			_corner.offset_top = top
+			_corner.offset_bottom = top + CORNER_SIZE
 	queue_redraw_all()
+
+
+## The HUD (CanvasLayer 1) that owns the objective block and the
+## inventory / loot windows, or null (tests, no deployment).
+func _hud() -> Node:
+	var h: Variant = _wget("hud", null)
+	return h if h is Node and is_instance_valid(h) else null
+
+
+func _hud_modal_open() -> bool:
+	var h := _hud()
+	return h != null and h.has_method("modal_open") and bool(h.call("modal_open"))
+
+
+## Corner map top edge: CORNER_TOP, or just under the HUD's top-right block
+## when it grows past that, but never so low the map runs off the screen.
+func corner_top() -> float:
+	var top := CORNER_TOP
+	var h := _hud()
+	var box: Variant = h.get("top_right_box") if h != null else null
+	if box is Control and is_instance_valid(box) and (box as Control).is_visible_in_tree():
+		top = maxf(top, (box as Control).get_global_rect().end.y + CORNER_GAP)
+	var vh := get_viewport_rect().size.y if is_inside_tree() else 900.0
+	return minf(top, maxf(CORNER_TOP, vh - CORNER_BOTTOM_MARGIN - CORNER_SIZE))
 
 
 # ---------------------------------------------------------------- helpers

@@ -65,7 +65,15 @@ static func instance_price(inst: Dictionary) -> int:
 
 
 static func buy_price(id: String) -> int:
-	return int(round(sell_price(id) * float(data().get("buy_markup", 2.5))))
+	return int(round(sell_price(id) * buy_markup(id)))
+
+
+## Gearhead's markup for a part's tier: steeper on the top tiers so buying a
+## Mystic doesn't undercut the loot chase (C10). Falls back to buy_markup.
+static func buy_markup(id: String) -> float:
+	var d := data()
+	var by_tier: Dictionary = d.get("tier_buy_markup", {})
+	return float(by_tier.get(PartDB.tier_name(id), d.get("buy_markup", 2.5)))
 
 
 ## Copies in the stash that are not bolted onto the current loadout.
@@ -83,7 +91,67 @@ static func sell_block_reason(id: String) -> String:
 		return "Not owned"
 	if free_count(id) <= 0:
 		return "Equipped"
+	if cheapest_spare(id) == "":
+		return "Locked"
 	return ""
+
+
+# ---------------------------------------------------------------- buyback
+## C40: Gearhead's keeps the last BUYBACK_MAX parts you sold today (here or
+## through the Salvage Bay fence), and sells each back for what you got.
+const BUYBACK_MAX := 5
+
+
+static func record_sale(inst: Dictionary, price: int) -> void:
+	if inst.is_empty():
+		return
+	var keep := inst.duplicate(true)
+	keep.erase("mods")      # attachments went back to your stash on the sale
+	keep.erase("locked")
+	var st := _buyback_state()
+	var items: Array = st["items"]
+	items.append({"inst": keep, "price": price})
+	while items.size() > BUYBACK_MAX:
+		items.pop_front()
+
+
+static func _buyback_state() -> Dictionary:
+	var st: Dictionary = HubState.flags.get("vendor_buyback", {})
+	if String(st.get("date", "")) != today():
+		st = {"date": today(), "items": []}
+		HubState.flags["vendor_buyback"] = st
+	return st
+
+
+## Today's sold parts, oldest first: [{inst, price}].
+static func buyback_list() -> Array:
+	return _buyback_state()["items"]
+
+
+static func buyback_block(i: int) -> String:
+	var items := buyback_list()
+	if i < 0 or i >= items.size():
+		return "Gone"
+	if not HubState.can_afford("credits", int(items[i]["price"])):
+		return "Not enough Credits"
+	return ""
+
+
+## Buys back entry i. Returns the restored uid ("" = refused).
+static func buy_back(i: int) -> String:
+	if buyback_block(i) != "":
+		return ""
+	var items := buyback_list()
+	var e: Dictionary = items[i]
+	if not HubState.change("credits", -int(e["price"]), "buyback_part"):
+		return ""
+	items.remove_at(i)
+	# Undo the sale's count so sell-and-buy-back can't farm sell contracts.
+	HubState.stats["parts_sold"] = maxi(0, int(HubState.stats.get("parts_sold", 0)) - 1)
+	var uid := GameState.add_part(e["inst"])
+	GameState.save_game()
+	HubState.save_game()
+	return uid
 
 
 ## "" if this exact copy can be sold, otherwise why not.
@@ -98,6 +166,8 @@ static func sell_block_reason_uid(uid: String) -> String:
 		return "Junk: worthless"
 	if GameState.is_equipped(uid):
 		return "Equipped"
+	if GameState.is_locked(uid):
+		return "Locked"
 	return ""
 
 
@@ -107,7 +177,7 @@ static func sell_uid(uid: String) -> int:
 	if sell_block_reason_uid(uid) != "":
 		return 0
 	var price := instance_price(GameState.get_instance(uid))
-	GameState.remove_part(uid)
+	record_sale(GameState.remove_part(uid), price)
 	GameState.save_game()
 	HubState.change("credits", price, "sell_part")
 	HubState.bump_stat("parts_sold")
@@ -121,7 +191,7 @@ static func cheapest_spare(id: String) -> String:
 	var best_v := 1 << 30
 	for inst in GameState.instances_of(id):
 		var uid := String(inst["uid"])
-		if GameState.is_equipped(uid):
+		if GameState.is_equipped(uid) or GameState.is_locked(uid):
 			continue
 		var v := instance_price(inst)
 		if v < best_v:
@@ -187,17 +257,29 @@ static func daily_stock(date: String = "") -> Array:
 	pool.sort()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = _seed_for(date, "stock")
-	# Fisher-Yates with the seeded rng so the result is stable per date.
-	for i in range(pool.size() - 1, 0, -1):
-		var j := rng.randi_range(0, i)
-		var tmp := pool[i]
-		pool[i] = pool[j]
-		pool[j] = tmp
+	# Weighted draw without replacement, by tier (C10): common tiers most
+	# days, a Legendary now and then, a Mystic rarely. Seeded per date.
+	var weights: Dictionary = data().get("daily_stock_tier_weight", {})
 	var n := mini(int(data().get("daily_stock_size", 6)), pool.size())
+	var picked: Array[String] = []
+	for k in n:
+		var total := 0.0
+		for id in pool:
+			total += float(weights.get(PartDB.tier_name(id), 1.0))
+		if total <= 0.0:
+			break
+		var roll := rng.randf() * total
+		var pick := pool[pool.size() - 1]
+		for id in pool:
+			roll -= float(weights.get(PartDB.tier_name(id), 1.0))
+			if roll < 0.0:
+				pick = id
+				break
+		picked.append(pick)
+		pool.erase(pick)
 	var qtys: Dictionary = data().get("daily_stock_qty", {})
 	var out: Array = []
-	for i in n:
-		var id := pool[i]
+	for id in picked:
 		out.append({"id": id, "price": buy_price(id), "qty": int(qtys.get(PartDB.tier_name(id), 1))})
 	return out
 

@@ -231,6 +231,8 @@ func _run() -> void:
 	LootVault.run_add_crate(2)
 	var rep := LootVault.bank_run(true)
 	check(LootVault.overflow.size() == 1 and int(LootVault.overflow[0]["tier"]) == 2 and "overflow" in rep, "extracted crate waits in overflow: %s" % rep)
+	var saved: Variant = SafeSave.read_dict(LootVault.save_path, "salvage_test overflow")
+	check(saved is Dictionary and (saved as Dictionary).get("overflow", []).size() == 1, "overflow key written through SafeSave")
 	LootVault.load_game()
 	check(LootVault.overflow.size() == 1, "overflow survives save/load")
 	check(not LootVault.claim_overflow()["ok"] and LootVault.overflow.size() == 1, "can't claim while the vault is full")
@@ -267,6 +269,8 @@ func _run() -> void:
 	await get_tree().process_frame
 	check(closed_flag[0] and not is_instance_valid(bay), "close emits closed and frees")
 
+	for p in ["user://salvage_test_save.json", "user://salvage_test_loot.json", "user://salvage_test_hub.json"]:
+		SafeSave.remove_all(p)
 	print("== %d checks, %d failed ==" % [checks, failures])
 	get_tree().quit(1 if failures else 0)
 

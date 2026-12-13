@@ -68,7 +68,8 @@ static func candidates() -> Array:
 	var out: Array = []
 	for inst in GameState.inventory:
 		var d: Dictionary = inst
-		if not GameState.is_equipped(String(d.get("uid", ""))) and stored_in_bay(String(d.get("uid", ""))) < 0:
+		# Locked copies (C40) stay off the belt so they can't crowd out the rest.
+		if not GameState.is_equipped(String(d.get("uid", ""))) and not GameState.is_locked(String(d.get("uid", ""))) and stored_in_bay(String(d.get("uid", ""))) < 0:
 			out.append(d)
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		var ta := Loot.part_tier(String(a["id"]))
@@ -88,6 +89,8 @@ static func refuse_reason(uid: String) -> String:
 		return "You don't own that part."
 	if GameState.is_equipped(uid):
 		return "%s is fitted to your robot. The recycler never takes equipped parts." % PartDB.part_name(String(inst["id"]))
+	if GameState.is_locked(uid):
+		return GameState.LOCKED_WHY
 	var bay := stored_in_bay(uid)
 	if bay >= 0:
 		return "%s is part of the build in storage bay %d. Clear that bay first." % [PartDB.part_name(String(inst["id"])), bay + 1]

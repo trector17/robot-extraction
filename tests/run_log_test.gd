@@ -123,6 +123,24 @@ func _run() -> void:
 	await _frames(3)
 	check(not hud.log_history_panel.visible and hud.log_box.visible, "releasing L closes it")
 
+	# 2b. Six live warnings, then chatter: the new line must not be freed
+	# under log_msg (Codex P2); the warnings stay and the log stays usable.
+	for c in hud.log_box.get_children():
+		c.free()
+	for i in Hud.LOG_LINES:
+		hud.log_msg("Warning %d" % i, "warn")
+	var hist_before := hud.log_history.size()
+	hud.log_msg("Weather: a plain chatter line.", "ambient")
+	await _frames(1)
+	cats = _cats(hud)
+	check(cats.size() == Hud.LOG_LINES and not cats.has("ambient"), "six live warnings keep their spot over new chatter (%s)" % [cats])
+	check(hud.log_history.size() == hist_before + 1 and String(hud.log_history.back()["cat"]) == "ambient", "the dropped chatter line still reaches the history")
+	hud.log_msg("Warning 6", "warn")
+	await _frames(1)
+	cats = _cats(hud)
+	var last: Label = hud.log_box.get_child(hud.log_box.get_child_count() - 1)
+	check(cats.size() == Hud.LOG_LINES and last.text == "Warning 6" and (hud.log_box.get_child(0) as Label).text == "Warning 1", "a new warning over six pushes out the oldest warning")
+
 	# 5. Banners queue: a second banner waits for the first instead of replacing it.
 	w.banner_timer = 0.0
 	hud.center_text = ""

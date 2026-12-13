@@ -492,16 +492,26 @@ func log_msg(text: String, cat: String = "") -> void:
 	if log_history.size() > LOG_HISTORY:
 		log_history.pop_front()
 	var l := _log_line(text, cat, 15)
+	var ref: WeakRef = weakref(l)
 	log_box.add_child(l)
-	# Over the line cap, chatter goes first: rules and warnings keep their spot.
+	# Over the line cap, older chatter goes first: rules and warnings keep
+	# their spot. The new line is never a candidate; if every older line is a
+	# warning, a new warning pushes out the oldest one and new chatter is not
+	# shown live (it is still in the hold-L history).
 	while log_box.get_child_count() > LOG_LINES:
-		var drop: Node = log_box.get_child(0)
+		var drop: Node = null
 		for c in log_box.get_children():
-			if String(c.get_meta("cat", "")) != "warn":
+			if c != l and String(c.get_meta("cat", "")) != "warn":
 				drop = c
 				break
+		if drop == null:
+			drop = log_box.get_child(0) if cat == "warn" else l
+		if drop == l:
+			l.free()
+			break
 		drop.free()
-	get_tree().create_timer(float(info["life"])).timeout.connect(_expire_msg.bind(weakref(l)))
+	if is_instance_valid(l):
+		get_tree().create_timer(float(info["life"])).timeout.connect(_expire_msg.bind(ref))
 	if log_history_panel != null and log_history_panel.visible:
 		_fill_log_history()
 

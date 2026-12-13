@@ -9,6 +9,9 @@ extends HBoxContainer
 ## are skipped. It is loaded dynamically so this file compiles without it.
 
 signal confirmed
+## Emitted when Close / Esc is pressed once on an unregistered pilot (C24):
+## the panel stays open and warns that closing skips registration.
+signal close_warned
 
 const COSMETICS_PATH := "res://scripts/hub/vendors/cosmetics.gd"
 const KINDS: Array[String] = ["body", "skin", "hair", "hair_color", "facial", "outfit", "jacket", "pants", "accessory", "headset", "visor"]
@@ -31,6 +34,10 @@ var preview_parts: Dictionary = {}
 var _cosmetics: Script = null
 var _t: float = 0.0
 var _rng := RandomNumberGenerator.new()
+## First-run Registry: the first Close / Esc only warns (see request_close()).
+var guard_close: bool = false
+var warn_label: Label
+var _close_warned: bool = false
 
 
 ## Builds the UI. welcome: optional line shown at the top.
@@ -95,6 +102,9 @@ func setup(welcome: String = "") -> void:
 
 	error_label = HubUI.label("", 15, HubUI.BAD)
 	left.add_child(error_label)
+	warn_label = HubUI.wrap_label("", 15, HubUI.ACCENT)
+	warn_label.visible = false
+	left.add_child(warn_label)
 	var spacer := Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	left.add_child(spacer)
@@ -110,6 +120,27 @@ func setup(welcome: String = "") -> void:
 
 
 # ------------------------------------------------------------------ logic
+## Asks to close the panel. On the first-run Registry (guard_close) the first
+## call shows a warning instead and returns false; the next call returns true.
+func request_close() -> bool:
+	if not guard_close or _close_warned:
+		return true
+	_close_warned = true
+	warn_label.text = ("You're not registered yet. Close again to skip for now: you'll fly as \"%s\" with this look, " +
+		"and the Registry asks again next time. You can register or change your look any time at a MIRROR " +
+		"(Pilot Services, just outside the Pilot Bay door).") % String(HubState.profile.get("callsign", "Rookie"))
+	warn_label.visible = true
+	close_warned.emit()
+	return false
+
+
+func _input(event: InputEvent) -> void:
+	# Esc closes hub panels directly (Hub._unhandled_input); catch the first one here.
+	if guard_close and not _close_warned and is_visible_in_tree() and event.is_action_pressed("release_mouse"):
+		request_close()
+		get_viewport().set_input_as_handled()
+
+
 ## "" if the callsign is valid, otherwise the reason.
 static func callsign_error(s: String) -> String:
 	var c := s.strip_edges()

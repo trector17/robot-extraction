@@ -321,7 +321,7 @@ func _hub() -> void:
 	var champs := ArenaRivals.champions()
 	check(champs.size() == 5 and champs.all(func(c: Dictionary) -> bool: return bool(c["champion"]) and int(c["elo"]) >= 1300), "5 named arena champions with high Elo")
 	var pool := ArenaRivals.generate_pool(77)
-	check(pool.size() == ArenaRivals.POOL_SIZE + champs.size(), "champions join the ranked pool (%d pilots)" % pool.size())
+	check(pool.size() == ArenaRivals.POOL_SIZE + champs.size() + ArenaRivals.leagues().size(), "champions join the ranked pool (%d pilots)" % pool.size())
 
 
 # -------------------------------------------------------- live deployment

@@ -35,7 +35,25 @@ static func run(t: Node, hub: Hub) -> void:
 	t.check(ups == [1], "crossing a threshold emits fame_rank_up once %s" % [ups])
 	t.check(int(HubState.flags.get("pending_rank_up", -1)) == 1, "a rank-up is kept pending until the hub shows it")
 	hub._show_rank_up(1)
-	t.check(not HubState.flags.has("pending_rank_up") and String(hub.announce_label.text).begins_with("FAME RANK UP"), "the hub shows the rank-up banner and clears it")
+	t.check(not HubState.flags.has("pending_rank_up") and hub.rank_banner != null and hub.rank_banner.text().begins_with("FAME RANK UP"), "the hub shows the rank-up banner and clears it")
+	var card1: String = hub.rank_banner.text()
+	t.check(card1.contains(FameRank.rank_name(1).to_upper()) and card1.contains(String(FameRank.info(1)["perk"]).split(", ")[0].substr(1)), "the banner names the rank and what it opened: %s" % card1.replace("\n", " | "))
+	t.check(card1.contains(FameRank.division(1)), "the banner names the new Ring division")
+	hub._show_rank_up(1)
+	t.check(hub._rank_banner_shown == 1, "a second timer for the same rank-up doesn't show it twice")
+	# Two ranks in one go (a big purse): one card lists both ranks' unlocks.
+	HubState.change("fame", FameRank.threshold(3) - HubState.fame, "test_gain")
+	t.check(int(HubState.flags.get("pending_rank_from", -1)) == 1 and int(HubState.flags.get("pending_rank_up", -1)) == 3, "a multi-rank jump remembers where it started")
+	hub._show_rank_up(3)
+	var card3: String = hub.rank_banner.text()
+	var lines3 := FameRank.unlock_lines(1, 3)
+	var all_listed := lines3.size() >= 2
+	for ln in lines3:
+		if not card3.contains(ln):
+			all_listed = false
+	t.check(all_listed and card3.contains("x2"), "a two-rank jump lists every unlock: %s" % card3.replace("\n", " | "))
+	t.check(not HubState.flags.has("pending_rank_from"), "the banner clears the pending start rank")
+	HubState.fame = 10
 
 	# ---- raid Fame (playtest 2, ECON-1)
 	var plain := FameRank.raid_fame("rustfield", "outer", {})
@@ -127,6 +145,40 @@ static func run(t: Node, hub: Hub) -> void:
 				if bool((pool[i] as Dictionary).get("champion", false)):
 					champ_seen = true
 		t.check(champ_seen, "champions fight you once your rank allows")
+
+		# ---- divisions cap rival part tiers (playtest 2, ECON-3)
+		var caps_rise := true
+		for i in range(1, FameRank.count()):
+			if FameRank.rival_max_tier(i) < FameRank.rival_max_tier(i - 1):
+				caps_rise = false
+		t.check(caps_rise and FameRank.rival_max_tier(0) <= 2, "Scrap League rivals run Standard parts or lower, caps rise with rank")
+		for r in FameRank.count():
+			HubState.fame = FameRank.threshold(r)
+			var cap := FameRank.rival_max_tier()
+			var worst := 0
+			var classes_ok := true
+			for cls in ["Light", "Middle", "Heavy"]:
+				var in_class := 0
+				for salt in 12:
+					for elo in [400, 1000, 1600, 2200]:
+						var i := ArenaRivals.pick_opponent(pool, cls, elo, salt, {}, FameRank.champions_open(), cap)
+						var rv: Dictionary = pool[i]
+						worst = maxi(worst, ArenaRivals.rival_tier(rv))
+						if String(rv["cls"]) == cls:
+							in_class += 1
+				if in_class < 48:
+					classes_ok = false
+			t.check(worst <= cap, "%s: no rival above tier %d (worst %d)" % [FameRank.division(r), cap, worst])
+			t.check(classes_ok, "%s: every weight class has rivals under the cap" % FameRank.division(r))
+		HubState.fame = 0
+		var drawn: Array = []
+		for salt in 6:
+			drawn.append(arena.call("match_opponent", salt))
+		var drawn_ok := true
+		for i in drawn:
+			if ArenaRivals.rival_tier(pool[int(i)]) > FameRank.rival_max_tier(0):
+				drawn_ok = false
+		t.check(drawn_ok, "the Ring terminal's draw obeys the Scrap League cap")
 
 	HubState.fame = fame0
 	HubState.credits = cr0

@@ -211,6 +211,7 @@ func restock() -> void:
 		n["tag_box"] = tag_box
 		n["tag"] = label(tag_box, "", Vector3(-0.006, -0.11, 0), Color(0.1, 0.08, 0.05), 22)
 		(n["tag"] as Label3D).outline_size = 0
+		n["coin"] = Currency.sprite3d(n["tag"], "credits", Vector3.ZERO, 0.0011)  # C26: the price's currency
 		var c := HubClickable.make(_stock_root, Vector3(0.5, 0.5, 0.62), home + Vector3(0, 0.2, 0), "", _on_stock_click.bind(k))
 		n["click"] = c
 		stock_nodes.append(n)
@@ -255,6 +256,8 @@ func _refresh_stock_tag(k: int) -> void:
 	var price := VendorLogic.buy_price(id)
 	var tag := n["tag"] as Label3D
 	var c := n["click"] as HubClickable
+	var coin := n["coin"] as Sprite3D
+	coin.visible = false
 	if left <= 0:
 		tag.text = "SOLD\nOUT"
 		tag.modulate = Color(0.7, 0.1, 0.1)
@@ -275,12 +278,15 @@ func _refresh_stock_tag(k: int) -> void:
 	# Tier lock (D4): the shelf tag says which assembly mark it needs.
 	var t := int(PartDB.get_part(id).get("tier", 0))
 	var lock := HomeBase.tier_lock_label(t)
-	tag.text = "%d CR\nx%d" % [price, left] + ("\nNEEDS %s" % HomeBase.tier_lock_badge(t) if lock != "" else "")
+	# The coin icon stands in for "CR" right after the price (C26).
+	tag.text = "%d\nx%d" % [price, left] + ("\nNEEDS %s" % HomeBase.tier_lock_badge(t) if lock != "" else "")
 	tag.modulate = Color(0.55, 0.06, 0.04) if lock != "" else Color(0.1, 0.08, 0.05)
+	coin.visible = true
+	Currency.pin_to_label(coin, tag, str(price))
 	c.enabled = true
-	c.tooltip = "%s\n%s\n%d Credits   %d in stock   (you own %d)\n%sClick to put it on the counter" % [
+	c.tooltip = "%s\n%s\n%d Credits   %d in stock   (you own %d)\n%sClick to put it on the counter\n%s" % [
 		PartDB.part_name(id).to_upper(), PartDB.describe(id), price, left, GameState.owned(id),
-		("LOCKED: %s. You can't fit it yet.\n" % lock) if lock != "" else ""]
+		("LOCKED: %s. You can't fit it yet.\n" % lock) if lock != "" else "", Currency.tip("credits")]
 
 
 func _on_stock_click(_b: int, _p: Vector3, k: int) -> void:
@@ -536,6 +542,8 @@ func refresh_mat() -> void:
 		var tag := label(_mat_root, tag_txt, home + Vector3(-0.17, 0.009, 0), tag_col, 26, 0.0019)
 		tag.outline_size = 0
 		tag.rotation = Vector3(-PI / 2, -PI / 2 + 0.1, 0)
+		if why == "":  # C26: coin before the sale price
+			Currency.pin_to_label(Currency.sprite3d(tag, "credits", Vector3.ZERO, 0.0011), tag, "")
 		tag.rotation_order = EULER_ORDER_YXZ
 		var tip := _entry_tip(e, price, why)
 		var c := HubClickable.make(_mat_root, Vector3(0.4, 0.32, 0.46), home + Vector3(0, 0.12, 0), tip, _on_sell_click.bind(String(e["key"])))
@@ -720,6 +728,7 @@ func refresh_buyback() -> void:
 		m.rotation.y = -PI / 2 + 0.4
 		var why := VendorLogic.buyback_block(i)
 		var tag := label(_buyback_root, "%d CR" % int(e["price"]), Vector3(SHELF_X - 0.31, 1.5, home.z), HubUI.GOOD if why == "" else HubUI.BAD, 24, 0.0019)
+		Currency.pin_to_label(Currency.sprite3d(tag, "credits", Vector3.ZERO, 0.0011), tag, "")  # C26
 		var tip := "%s\n%s\nYou sold it today. Click to buy it back for %d Credits" % [PartDB.part_name(id).to_upper(), Loot.describe_instance(inst), int(e["price"])]
 		if why != "":
 			tip += "\n" + why

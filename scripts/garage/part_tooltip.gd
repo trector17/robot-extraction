@@ -202,7 +202,7 @@ static func build_text(uid: String, compare_slot: String) -> String:
 	return "\n".join(lines)
 
 
-## Tier-lock lines for any owned part: "Needs Assembly Mk II (Lv12)" plus
+## Tier-lock lines for any owned part: "Needs Assembly Mk II (pilot Lv12)" plus
 ## whether it can be jury-rigged, or a note that it is jury-rigged now.
 static func lock_lines(uid: String) -> Array[String]:
 	var out: Array[String] = []
@@ -213,11 +213,11 @@ static func lock_lines(uid: String) -> Array[String]:
 		return out
 	var cap := int(HomeBase.JURY_CONDITION_CAP * 100.0)
 	if GameState.is_jury_rigged(uid):
-		out.append("[color=%s][b]JURY-RIGGED[/b]: affixes off, condition counts as %d%% at most. %s to fit it properly.[/color]" % [Style.hex(Style.WARN), cap, HomeBase.tier_lock_label(t)])
+		out.append("[color=%s][b]JURY-RIGGED[/b]: affixes off, condition counts as %d%% at most. %s, then it fits properly.[/color]" % [Style.hex(Style.WARN), cap, HomeBase.tier_lock_label(t)])
 		return out
 	out.append("[color=%s][b]LOCKED[/b]  %s[/color]" % [Style.hex(Style.BAD), HomeBase.tier_lock_label(t)])
 	if HomeBase.can_jury_rig(t):
-		out.append("[color=%s]Can be jury-rigged now (affixes off, condition capped at %d%%). Or keep it for later.[/color]" % [Style.hex(Style.TEXT_DIM), cap])
+		out.append("[color=%s]Can be jury-rigged now: click it twice (affixes off, condition capped at %d%%). Or keep it for later.[/color]" % [Style.hex(Style.TEXT_DIM), cap])
 	else:
 		out.append("[color=%s]Too far over your assembly to jury-rig. Keep it for later.[/color]" % Style.hex(Style.TEXT_DIM))
 	return out

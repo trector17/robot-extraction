@@ -868,6 +868,29 @@ func _start_payout() -> void:
 	_settle()
 
 
+## The player's half of the result line, always in NET Chips (like blackjack):
+## a round that paid back less than was staked is a loss, not a win.
+static func player_result_text(stake: int, payout: int) -> String:
+	var net := payout - stake
+	if net > 0:
+		return "You won %d Chips!" % net
+	if payout <= 0:
+		return "You lost %d Chips" % stake
+	if net == 0:
+		return "Break even (%d back)" % payout
+	return "You lost %d Chips (%d back)" % [-net, payout]
+
+
+## Banner colour for the player's result: green only for a real (net) win.
+static func player_result_color(stake: int, payout: int, neutral: Color) -> Color:
+	var net := payout - stake
+	if net > 0:
+		return HubUI.GOOD
+	if net < 0:
+		return HubUI.BAD
+	return neutral
+
+
 ## Settles every bet on the table against `result` and queues the visuals.
 func _settle() -> void:
 	var col := CasinoRoulette.color_of(result)
@@ -908,13 +931,7 @@ func _settle() -> void:
 	# Message
 	var msg := head
 	if last_stake > 0:
-		var net := last_payout - last_stake
-		if last_payout > 0:
-			msg += " - You won %d Chips!" % last_payout
-			if net < 0:
-				msg += " (net %d)" % net
-		else:
-			msg += " - No win this time"
+		msg += " - " + player_result_text(last_stake, last_payout)
 	var names: Array[String] = []
 	for i in npc_wins:
 		names.append("%s +%d" % [NPC_NAMES[int(i)], int(npc_wins[i])])
@@ -922,13 +939,13 @@ func _settle() -> void:
 		msg += "    " + ", ".join(names)
 	last_message = msg
 	var mcol := pocket_color(result).lightened(0.35)
-	if last_stake > 0 and last_payout > 0:
-		mcol = HubUI.GOOD
+	if last_stake > 0:
+		mcol = player_result_color(last_stake, last_payout, mcol)
 	if _player_here() or seated:
 		hub.announce(msg, 4.5, mcol)
 	elif last_stake > 0 and hub:
 		if last_payout > 0:
-			hub.toast("Roulette: %s - you won %d Chips (paid to your Chips)." % [head, last_payout], 5.0)
+			hub.toast("Roulette: %s - %s (paid to your Chips)." % [head, player_result_text(last_stake, last_payout)], 5.0)
 		else:
 			hub.toast("Roulette: %s - your bets lost." % head, 4.0)
 	# Marker + glow on the winning number and the winning outside cells.

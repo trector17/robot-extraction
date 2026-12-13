@@ -151,7 +151,7 @@ static func tier_block_reason(tier: int) -> String:
 		return "No assembly can fit tier %d parts." % tier
 	var lbl := tier_lock_label(tier)
 	if bool(lk.get("needs_lot", false)):
-		return "%s. Buy the lot at the Plaza pipe station." % lbl
+		return "%s." % lbl  # the label already says how (home lot at the Plaza)
 	return "%s. Build it in your hangar." % lbl
 
 
@@ -180,7 +180,9 @@ static func is_tier_locked(tier: int) -> bool:
 	return not tier_lock(tier).is_empty()
 
 
-## "Needs Assembly Mk II (Lv12)", or "" if the tier fits.
+## "Needs Assembly Mk II (pilot Lv12)", or "" if the tier fits. Without a home
+## lot: "Needs Assembly Mk I: buy a home lot at the Plaza pipe station
+## (pilot Lv5)", so new pilots learn where an assembly comes from.
 static func tier_lock_label(tier: int) -> String:
 	var lk := tier_lock(tier)
 	if lk.is_empty():
@@ -188,8 +190,8 @@ static func tier_lock_label(tier: int) -> String:
 	if not bool(lk.get("known", true)):
 		return "No assembly fits tier %d" % tier
 	if bool(lk.get("needs_lot", false)):
-		return "Needs a home lot + Assembly %s (pilot Lv%d)" % [lk["mark"], int(lk["level"])]
-	return "Needs Assembly %s (Lv%d)" % [lk["mark"], int(lk["level"])]
+		return "Needs Assembly %s: buy a home lot at the Plaza pipe station (pilot Lv%d)" % [lk["mark"], int(lk["level"])]
+	return "Needs Assembly %s (pilot Lv%d)" % [lk["mark"], int(lk["level"])]
 
 
 ## Short badge text for cards and loot cells ("Mk II"), or "".

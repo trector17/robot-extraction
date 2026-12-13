@@ -51,6 +51,11 @@ var hold_seconds: float = 5.0
 var player_zone: String = "outer"
 var revealed_timer: float = 0.0
 var banner_timer: float = 0.0
+## Raid-clock news that came in while the extract countdown owned the centre
+## of the screen (playtest 2 RAID-2): [text, seconds]. Shown under the
+## countdown, then as a full banner if the hold is broken.
+var _held_banner: Array = []
+var _last_closed: String = ""   # raid clock: name of the beacon that went dark last
 var _roof_timer: float = 0.0
 var _hidden_roof: Node3D = null
 var _gate_scan_seconds: float = 30.0
@@ -320,11 +325,17 @@ func _update_extracts(delta: float) -> void:
 	if on_open:
 		extract_timer += delta
 		hud.center_text = "EXTRACTING... %.1f" % maxf(0.0, hold_seconds - extract_timer)
+		if not _held_banner.is_empty():
+			hud.center_text += "\n" + String(_held_banner[0]).get_slice("\n", 0)
 		if extract_timer >= hold_seconds:
 			end_run(true)
 	elif extract_timer > 0.0:
 		extract_timer = 0.0
 		hud.center_text = ""
+		if not _held_banner.is_empty():
+			var held := _held_banner
+			_held_banner = []
+			_banner(String(held[0]), float(held[1]))
 
 
 func _update_roofs() -> void:
@@ -387,6 +398,14 @@ func _banner(text: String, seconds: float) -> bool:
 	hud.center_text = text
 	banner_timer = seconds
 	return true
+
+
+## Raid-clock banners must never be lost (playtest 2 RAID-2): mid-extract,
+## the headline rides under the countdown and the full banner waits until
+## the hold ends without an extract.
+func _clock_banner(text: String, seconds: float) -> void:
+	if not _banner(text, seconds) and hud != null and extract_timer > 0.0:
+		_held_banner = [text, seconds]
 
 
 # ------------------------------------------------------------ run outcome
@@ -616,7 +635,11 @@ func _build_extracts() -> void:
 func _on_extract_called(point: ExtractPoint, caller: Robot) -> void:
 	if caller == player:
 		log_msg("Extraction called at %s. Opens in %ds. Every pilot in the Red Yard saw the flare." % [point.display_name, int(point.call_seconds)])
-		_banner("EXTRACTION CALLED\nHold out %ds" % int(point.call_seconds), 3.0)
+		var sub := "Hold out %ds" % int(point.call_seconds)
+		if raid_clock != null and raid_clock.remaining < 600.0:
+			# Playtest 2 RAID-1: the lift ETA next to the link deadline.
+			sub += " · link fails in %s" % RaidClock.fmt(raid_clock.remaining)
+		_banner("EXTRACTION CALLED\n" + sub, 3.0)
 
 
 # ------------------------------------------------------------- raid clock
@@ -639,17 +662,17 @@ func _build_raid_clock() -> void:
 	raid_clock.final_warning.connect(func(secs: float) -> void:
 		var lc := raid_clock.last_call_in()
 		if lc > 0.0:
-			_banner("LINK FAILING · %s left\nLast lift call in %s" % [RaidClock.fmt(secs), RaidClock.fmt(lc)], 4.0)
+			_clock_banner("LINK FAILING · %s left\nLast lift call in %s" % [RaidClock.fmt(secs), RaidClock.fmt(lc)], 4.0)
 			log_msg("Uplink failing: %s left. A lift needs %s to arrive and extract you: call one within %s." % [RaidClock.fmt(secs), RaidClock.fmt(raid_clock.lift_need()), RaidClock.fmt(lc)])
 		else:
-			_banner("LINK FAILING\n%s left in the raid" % RaidClock.fmt(secs), 4.0)
+			_clock_banner("LINK FAILING\n%s left in the raid" % RaidClock.fmt(secs), 4.0)
 			log_msg("Uplink failing: %s left. Get to an open lift or lose everything." % RaidClock.fmt(secs)))
 	# playtest 2 (RAID-1): a lift called too late can't arrive, so warn and refuse.
 	raid_clock.last_call_warning.connect(func(secs: float) -> void:
-		_banner("LAST LIFT CALL\n%s to call a Red Yard lift" % RaidClock.fmt(secs), 4.0)
+		_clock_banner("LAST LIFT CALL\n%s to call a Red Yard lift" % RaidClock.fmt(secs), 4.0)
 		log_msg("Last call: lifts called after %s can't arrive before the link drops." % RaidClock.fmt(raid_clock.lift_need())))
 	raid_clock.lifts_grounded.connect(func() -> void:
-		_banner("TOO LATE FOR A LIFT\nOnly a lift already called can get you out", 4.0)
+		_clock_banner("TOO LATE FOR A LIFT\nOnly a lift already called can get you out", 4.0)
 		log_msg("Too late to call a lift. Only lifts already on their way or open can extract you."))
 	raid_clock.expired.connect(_on_raid_expired)
 	var offline_at := raid_clock.outer_offline_at()
@@ -660,14 +683,15 @@ func _build_raid_clock() -> void:
 func _on_extract_closing(point: ExtractPoint, secs: float) -> void:
 	log_msg("%s goes dark in %s." % [point.display_name, RaidClock.fmt(secs)])
 	if player_zone != "red":
-		_banner("%s CLOSING\n%s to extract there" % [point.display_name.to_upper(), RaidClock.fmt(secs)], 3.5)
+		_clock_banner("%s CLOSING\n%s to extract there" % [point.display_name.to_upper(), RaidClock.fmt(secs)], 3.5)
 
 
 func _on_extract_closed(point: ExtractPoint, left_open: int) -> void:
+	_last_closed = point.display_name
 	if left_open > 0:
 		log_msg("%s is DARK. %d Outer Yard exit%s left." % [point.display_name, left_open, "" if left_open == 1 else "s"])
 		if player_zone != "red":
-			_banner("%s CLOSED\n%d Outer Yard exit%s left" % [point.display_name.to_upper(), left_open, "" if left_open == 1 else "s"], 3.5)
+			_clock_banner("%s CLOSED\n%d Outer Yard exit%s left" % [point.display_name.to_upper(), left_open, "" if left_open == 1 else "s"], 3.5)
 
 
 func _on_outer_offline() -> void:
@@ -686,7 +710,9 @@ func _on_outer_offline() -> void:
 		sub = "Too late to call a lift"
 	log_msg("Every Outer Yard beacon is dark, %s left.%s" % [left, tail])
 	if player_zone != "red":
-		_banner("OUTER YARD EXITS OFFLINE\n%s" % sub, 5.0)
+		# Name the beacon that just went dark: it gets no CLOSED banner of its own.
+		var named := "%s closed\n" % _last_closed if _last_closed != "" else ""
+		_clock_banner("OUTER YARD EXITS OFFLINE\n%s%s" % [named, sub], 5.0)
 
 
 func _on_raid_expired() -> void:

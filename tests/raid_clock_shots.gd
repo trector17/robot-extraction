@@ -93,6 +93,10 @@ func _run() -> void:
 	var rc := w.raid_clock
 	var first: ExtractPoint = rc.schedule[0]["point"]
 	var p := "%s-" % map_id
+	if "--c111" in OS.get_cmdline_user_args():
+		await _c111_shots(rc, p)
+		get_tree().quit(0)
+		return
 
 	# 1. Start of raid: HUD timer, all exits open.
 	rc.advance(14.0)
@@ -154,3 +158,42 @@ func _run() -> void:
 	await _secs(0.6)
 	await _save(p + "raid-10-expired.png")
 	get_tree().quit(0)
+
+
+## C111 (playtest 2 RAID-1/2): raid-clock news is never lost mid-extract,
+## the last beacon to go dark is named, and a lift call shows the deadline.
+func _c111_shots(rc: RaidClock, p: String) -> void:
+	var first: ExtractPoint = rc.schedule[0]["point"]
+	var second: ExtractPoint = rc.schedule[1]["point"]
+	# 1. Extracting on the second beacon while the first goes dark.
+	rc.advance(rc.remaining - float(rc.schedule[0]["at"]) - 2.0)
+	await _frame_on(second.global_position, 0.3)
+	cam.global_position = second.global_position + Vector3(0, 5.0, 10.0)
+	cam.look_at(second.global_position + Vector3(0, 2.0, 0), Vector3.UP)
+	await _secs(1.0)
+	rc.advance(2.5)
+	await _secs(0.6)
+	await _save(p + "c111-closed-during-extract.png")
+	# 2. Step off: the full CLOSED banner.
+	await _frame_on(second.global_position, 12.0)
+	await _secs(0.5)
+	await _save(p + "c111-closed-after-hold.png")
+	# 3. Last beacon dark: the offline banner names it.
+	rc.advance(rc.remaining - rc.outer_offline_at() + 0.5)
+	var last: ExtractPoint = rc.schedule[rc.schedule.size() - 1]["point"]
+	await _frame_on(last.global_position, 16.0)
+	await _secs(0.5)
+	await _save(p + "c111-offline-names-last.png")
+	# 4. A lift call late in the raid: ETA next to the link deadline.
+	var lift: ExtractPoint = null
+	for e in w.extract_points:
+		if e.mode == "call_in" and (lift == null or e.call_seconds < lift.call_seconds):
+			lift = e
+	rc.advance(rc.remaining - 150.0)
+	w.banner_timer = 0.01
+	await _frames(2)
+	await _frame_on(lift.global_position, 0.3)
+	cam.global_position = lift.global_position + Vector3(0, 5.0, 11.0)
+	cam.look_at(lift.global_position + Vector3(0, 3.0, 0), Vector3.UP)
+	await _secs(0.6)
+	await _save(p + "c111-lift-call-deadline.png")

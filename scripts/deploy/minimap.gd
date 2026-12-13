@@ -54,6 +54,8 @@ const C_PLAYER := Color(0.6, 1.0, 0.7)
 const C_EX_OPEN := Color(0.2, 1.0, 0.4)
 const C_EX_CALLING := Color(1.0, 0.65, 0.1)
 const C_EX_IDLE := Color(0.55, 0.2, 0.18)
+const C_EX_CLOSING := Color(1.0, 0.8, 0.15)   # raid clock: beacon going dark soon
+const C_EX_CLOSED := Color(0.45, 0.45, 0.48)  # raid clock: beacon dark for the rest of the raid
 
 var world: Node3D = null
 var map_id: String = ""
@@ -387,6 +389,10 @@ func _extract_color(state: String) -> Color:
 			return C_EX_OPEN
 		"calling":
 			return C_EX_CALLING.lerp(Color.WHITE, 0.5 * (0.5 + 0.5 * sin(_time * 8.0)))
+		"closing":
+			return C_EX_CLOSING.lerp(Color.WHITE, 0.45 * (0.5 + 0.5 * sin(_time * 7.0)))
+		"closed":
+			return C_EX_CLOSED
 		_:
 			return C_EX_IDLE
 
@@ -442,13 +448,22 @@ func _blips(full: bool) -> Array:
 	return out
 
 
+func _raid_clock() -> RaidClock:
+	var rc: Variant = _wget("raid_clock", null)
+	return rc as RaidClock if is_instance_valid(rc) and rc is RaidClock else null
+
+
 func _extracts() -> Array:
 	var out: Array = []
 	for n in _group("extracts"):
 		var p: Variant = _node_xz(n)
 		if p == null:
 			continue
-		out.append({"pos": p, "state": String(_prop(n, "state", "open")),
+		var st := String(_prop(n, "state", "open"))
+		var cin := float(_prop(n, "closes_in", -1.0))
+		if st == "open" and cin >= 0.0:
+			st = "closing"  # raid clock
+		out.append({"pos": p, "state": st, "closes_in": cin,
 			"name": String(_prop(n, "display_name", "Extract")),
 			"timer": float(_prop(n, "timer", 0.0)), "mode": String(_prop(n, "mode", "fixed"))})
 	return out
@@ -501,6 +516,13 @@ func _draw_extract(c: CanvasItem, at: Vector2, e: Dictionary, s: float) -> void:
 		c.draw_arc(at, r + ring * 10.0 * s, 0, TAU, 24, Color(col, 1.0 - ring), 1.5)
 	c.draw_circle(at, r + 1.5, Color(0, 0, 0, 0.6))
 	c.draw_arc(at, r, 0, TAU, 20, col, 2.0)
+	if e["state"] == "closed":  # raid clock: dark beacon, crossed out
+		c.draw_line(at + Vector2(-r * 0.6, -r * 0.6), at + Vector2(r * 0.6, r * 0.6), col, 2.0)
+		c.draw_line(at + Vector2(-r * 0.6, r * 0.6), at + Vector2(r * 0.6, -r * 0.6), col, 2.0)
+		return
+	if e["state"] == "closing":
+		var ring := fmod(_time * 1.6, 1.0)
+		c.draw_arc(at, r + (1.0 - ring) * 9.0 * s, 0, TAU, 24, Color(col, ring), 1.5)
 	c.draw_line(at + Vector2(0, -r * 0.55), at + Vector2(0, r * 0.55), col, 2.0)
 	c.draw_line(at + Vector2(-r * 0.55, 0), at + Vector2(r * 0.55, 0), col, 2.0)
 
@@ -712,11 +734,22 @@ func _draw_full(c: Control) -> void:
 	_draw_extract(c, Vector2(x + 8, y + 7), {"state": "open"}, 0.8)
 	_text(c, Vector2(x + 22, y + 12), "Extract (open)", 13, Color(0.9, 0.95, 0.95))
 	y += 20.0
+	if _raid_clock() != null:  # raid clock legend rows
+		_draw_extract(c, Vector2(x + 8, y + 7), {"state": "closing"}, 0.8)
+		_text(c, Vector2(x + 22, y + 12), "Extract closing soon", 13, Color(0.9, 0.95, 0.95))
+		y += 20.0
+		_draw_extract(c, Vector2(x + 8, y + 7), {"state": "closed"}, 0.8)
+		_text(c, Vector2(x + 22, y + 12), "Extract dark (closed)", 13, Color(0.9, 0.95, 0.95))
+		y += 20.0
 	c.draw_line(Vector2(x, y + 7), Vector2(x + 16, y + 7), C_WALL, 3.0)
 	_text(c, Vector2(x + 22, y + 12), "Red Yard wall / one-way gate" if _one_way else "Red Yard wall / gate", 13, Color(0.9, 0.95, 0.95))
 	y += 30.0
 
 	_text(c, Vector2(x, y + 12), "EXTRACTS", 15, C_CYAN)
+	var rc := _raid_clock()
+	if rc != null:  # raid clock: time left beside the header
+		var rcol := C_ENEMY if rc.remaining <= rc.final_warning_seconds or rc.outer_open_count() == 0 else C_CYAN
+		_text(c, Vector2(x, y + 12), "RAID %s" % RaidClock.fmt(rc.remaining), 15, rcol, HORIZONTAL_ALIGNMENT_RIGHT, legend_w - 10)
 	y += 24.0
 	if ex_lines.is_empty():
 		_text(c, Vector2(x, y + 12), "none detected", 13, Color(0.7, 0.7, 0.7))
@@ -730,6 +763,10 @@ func _draw_full(c: Control) -> void:
 			label = "OPEN %ds" % ceili(float(e["timer"]))
 		elif st == "idle":
 			label = "CALL IN"
+		elif st == "closing":
+			label = "CLOSES %s" % RaidClock.fmt(float(e["closes_in"]))
+		elif st == "closed":
+			label = "DARK"
 		_text(c, Vector2(x, y + 12), String(e["name"]), 13, Color(0.9, 0.95, 0.95))
 		_text(c, Vector2(x, y + 12), label, 13, _extract_color(st), HORIZONTAL_ALIGNMENT_RIGHT, legend_w - 10)
 		y += 20.0

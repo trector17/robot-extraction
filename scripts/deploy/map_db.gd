@@ -44,6 +44,21 @@ static func safe_zone(map_id: String) -> Dictionary:
 	return out
 
 
+## Raid clock (Tyler, 2026-12-13). Empty when the map has no clock.
+## Keys: total_seconds, outer_close_remaining (Array of seconds left when
+## each Outer Yard extract closes), close_order ("random" | "listed"),
+## warning_seconds, final_warning_seconds.
+static func raid_clock(map_id: String) -> Dictionary:
+	var c: Variant = get_map(map_id).get("raid_clock", null)
+	if not (c is Dictionary) or float((c as Dictionary).get("total_seconds", 0)) <= 0.0:
+		return {}
+	var out := {"total_seconds": 1800.0, "outer_close_remaining": [1200.0, 900.0, 600.0],
+		"close_order": "random", "warning_seconds": 60.0, "final_warning_seconds": 120.0}
+	for k in c:
+		out[k] = c[k]
+	return out
+
+
 static func get_map(map_id: String) -> Dictionary:
 	return (data().get("maps", {}) as Dictionary).get(map_id, {})
 

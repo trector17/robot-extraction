@@ -47,11 +47,18 @@ func _run() -> void:
 	# terminal: bookmaker line for the real build
 	arena.terminal.focus()
 	await frames(90)
-	await shot("ring-terminal-odds")
+	await shot("ring-terminal-choose")
 	hub.end_focus(0.0)
 	await frames(5)
-	# a sealed ranked fight, watched live
+	# a sealed ranked fight: the drawn rival and the sim line on screen
 	arena.submit_ranked(4242)
+	arena.terminal.focus()
+	arena.terminal.refresh()
+	await frames(90)
+	await shot("ring-terminal-sealed")
+	hub.end_focus(0.0)
+	await frames(5)
+	# ... watched live
 	var pb: ArenaPlayback = arena.watch_ranked_live()
 	await frames(5)
 	pb.intro_t = pb.intro

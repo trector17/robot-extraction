@@ -27,7 +27,8 @@ const HISTORY_MAX := 5
 const RESULTS_MAX := 5
 const CARD_SIZE := 3
 const POOL_SEED := 4242      # the rival roster (same characters on every save)
-const ODDS_FIGHTS := 12      # sims behind the bookmaker's ranked line
+const ODDS_FIGHTS := 24      # sims behind the bookmaker's line for a sealed ranked fight
+const BRACKET_FIGHTS := 12   # sims per rival behind the pre-entry bracket line
 const INTERMISSION := 75.0
 const FLOOR_Y := 0.3
 const RING_R := 7.2          # octagon circumradius
@@ -202,16 +203,43 @@ static func fight_insts(insts: Dictionary) -> Dictionary:
 	return out
 
 
-## The bookmaker's line for your next ranked fight: your real build (with
-## its instances) against the matched rival, from a batch of sims.
-func ranked_odds() -> float:
-	var opp := match_opponent()
+## The bookmaker's (sim) line for a ranked fight: your real build (with its
+## instances) against one rival, from a batch of sims. opp -1 = the sealed
+## fight's rival (-1.0 if none is sealed). The sims are seeded from the
+## build and rival, so the line only moves when one of them changes.
+func ranked_odds(opp: int = -1, fights: int = ODDS_FIGHTS) -> float:
+	if opp < 0:
+		if pending.is_empty():
+			return -1.0
+		opp = int(pending["opp"])
 	var r: Dictionary = pool[opp]
 	var mine := fight_insts(GameState.equipped_instances())
-	var key := JSON.stringify([GameState.loadout, mine, r["id"]], "", true).sha256_text()
-	if String(_odds_cache.get("key", "")) != key:
-		_odds_cache = {"key": key, "p": ArenaCalibration.estimate(GameState.loadout, mine, r["loadout"], r.get("insts", {}), ODDS_FIGHTS, int(state()["fights"]))}
-	return float(_odds_cache["p"])
+	var key := JSON.stringify([GameState.loadout, mine, r["id"], r["loadout"], fights], "", true).sha256_text()
+	if not _odds_cache.has(key):
+		if _odds_cache.size() > 16:
+			_odds_cache.clear()
+		_odds_cache[key] = ArenaCalibration.estimate(GameState.loadout, mine, r["loadout"], r.get("insts", {}), fights, key.substr(0, 7).hex_to_int())
+	return float(_odds_cache[key])
+
+
+## The rivals your next ranked entry can draw (the closest-rated in your
+## weight class). Which one you get is rolled when you pay.
+func ranked_bracket() -> Array:
+	var out: Array = []
+	for salt in 3:
+		var i := match_opponent(salt)
+		if not out.has(i):
+			out.append(i)
+	return out
+
+
+## Sim line before you enter: the average over the bracket you can draw.
+func bracket_odds() -> float:
+	var b := ranked_bracket()
+	var tot := 0.0
+	for i in b:
+		tot += ranked_odds(int(i), BRACKET_FIGHTS)
+	return tot / maxf(1.0, float(b.size()))
 
 
 ## Legacy saves stored only pool indices; the roster was 15 generated
@@ -321,13 +349,19 @@ func ranked_check() -> String:
 	return ""
 
 
-func match_opponent() -> int:
+## One of the 3 closest-rated rivals in your class, by salt. Entries roll
+## the salt when you pay, so you choose SIM or PILOT before you know which
+## rival you get (closes the pick-the-mode-per-matchup exploit, RING-3).
+func match_opponent(salt: int = -1) -> int:
+	if salt < 0:
+		salt = randi()
 	# Named champions only take on pilots of a high enough Fame rank (D6).
-	return ArenaRivals.pick_opponent(pool, ArenaRivals.weight_class(GameState.loadout), player_elo(), int(state()["fights"]), GameState.loadout, FameRank.champions_open())
+	return ArenaRivals.pick_opponent(pool, ArenaRivals.weight_class(GameState.loadout), player_elo(), salt, GameState.loadout, FameRank.champions_open())
 
 
-## Pays the entry fee and seals a fight. Returns {ok, error, opp}.
-func submit_ranked(seed_value: int = -1) -> Dictionary:
+## SIM BOUT: pays the entry fee and seals a sim fight against a rival drawn
+## from your bracket. Returns {ok, error, opp}. opp_salt fixes the draw (tests).
+func submit_ranked(seed_value: int = -1, opp_salt: int = -1) -> Dictionary:
 	if not pending.is_empty():
 		settle_ranked()
 	var err := ranked_check()
@@ -335,7 +369,7 @@ func submit_ranked(seed_value: int = -1) -> Dictionary:
 		return {"ok": false, "error": err}
 	if not HubState.change("credits", -ENTRY_FEE, "arena_entry"):
 		return {"ok": false, "error": "Not enough Credits."}
-	var opp := match_opponent()
+	var opp := match_opponent(opp_salt)
 	if seed_value < 0:
 		seed_value = randi_range(1, 0x7ffffffe)
 	var rival: Dictionary = pool[opp]
@@ -402,26 +436,39 @@ func _apply_ranked(won: bool, rival: Dictionary, taken_you: float, taken_rival: 
 	lines.append("Rating: %d (%s%d)   Record %s" % [elos[0], "+" if delta >= 0 else "", delta, player_record()])
 	lines.append("Your parts are never lost in the Ring.")
 	_save_rival(rival)
-	return {"won": won, "lines": lines, "net": HubState.credits - credits_before, "repair": paid}
+	# net counts the entry fee too (it was paid when the fight was entered)
+	return {"won": won, "lines": lines, "net": HubState.credits - credits_before - ENTRY_FEE, "repair": paid}
 
 
 # ========================================================= piloted bouts
-## PILOT IT: you fly the sealed bout yourself in real combat (RingFight
-## scene) instead of the sim. The sealed sim result is thrown away unseen;
-## the bout is saved so it settles even if the game closes mid-fight.
-func pilot_ranked() -> bool:
-	if pending.is_empty() or is_live():
-		return false
-	var rival: Dictionary = pool[int(pending["opp"])]
+## PILOT IT: pays the entry fee, draws a rival from your bracket and sends
+## you to fly the bout yourself in real combat (RingFight scene). The mode is
+## chosen before the rival is known, and a sealed sim fight can't be switched
+## to a piloted one. The bout is saved so it settles even if the game closes
+## mid-fight (as a forfeit). Returns {ok, error, opp}.
+func pilot_ranked(opp_salt: int = -1, go: bool = true) -> Dictionary:
+	if not pending.is_empty():
+		return {"ok": false, "error": "Finish the sealed sim fight first."}
+	if is_live():
+		return {"ok": false, "error": "Wait for the current fight to finish."}
+	if state().has("piloting"):
+		return {"ok": false, "error": "A piloted bout is already under way."}
+	var err := ranked_check()
+	if err != "":
+		return {"ok": false, "error": err}
+	if not HubState.change("credits", -ENTRY_FEE, "arena_entry"):
+		return {"ok": false, "error": "Not enough Credits."}
+	var opp := match_opponent(opp_salt)
+	var rival: Dictionary = pool[opp]
 	var s := state()
 	s["piloting"] = {"rival_id": String(rival["id"]), "pool_seed": POOL_SEED, "rival_elo": int(rival["elo"]),
-		"names": pending["names"], "title": pending["title"]}
+		"names": [player_name(), String(rival["name"])],
+		"title": "RANKED  -  %s CLASS" % String(rival["cls"]).to_upper()}
 	s.erase("pilot_result")
-	pending = {}
-	_clear_waiting_rival()
 	HubState.save_game()
-	GameState.request_scene("ring")
-	return true
+	if go:
+		GameState.request_scene("ring")
+	return {"ok": true, "error": "", "opp": opp}
 
 
 ## Settles a piloted bout on the way back from the RingFight scene. With no
@@ -630,6 +677,9 @@ func start_card_fight(mode: String) -> Dictionary:
 	cf["live"] = true
 	if booth:
 		booth.on_fight_locked(cf)
+	# Save the lock now: quitting mid-fight must settle it on the next boot,
+	# not hand the bet back (RING-4).
+	HubState.save_game()
 	var payload := _card_payload(cf)
 	if mode == "quick":
 		var summary := _settle_card(cf, payload["result"], payload["names"])

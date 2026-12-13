@@ -324,6 +324,10 @@ func stagger(duration: float = -1.0) -> float:
 
 ## Set on fire: heat per second plus a small DoT credited to `attacker`.
 func ignite(seconds: float, dps: float, heat_per_sec: float, attacker: Robot) -> void:
+	# Burn is the attacker's damage too: scale it like their direct hits
+	# (yard enemies' damage_mult, the Ring's RING_DMG_MULT).
+	if attacker and is_instance_valid(attacker):
+		dps *= attacker.damage_mult
 	status.ignite(seconds, dps, heat_per_sec, attacker)
 
 

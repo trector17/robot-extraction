@@ -43,6 +43,8 @@ var world_info: Dictionary = {}
 var extract_points: Array[ExtractPoint] = []
 var rng := RandomNumberGenerator.new()
 var run_over: bool = false
+var _fame_stats0: Dictionary = {}   # fame: HubState.stats when the link went in
+var raid_fame_paid: int = 0         # fame: Fame paid for this run (0 until extract)
 var junk_run: bool = false
 var extract_timer: float = 0.0
 var hold_seconds: float = 5.0
@@ -72,6 +74,9 @@ var treasure: Dictionary = {}     # {rooms, dig_sites} from TreasureSpawner
 
 
 func _ready() -> void:
+	var hs0 := get_node_or_null("/root/HubState")  # fame: kill counters at link-in
+	if hs0:
+		_fame_stats0 = (hs0.get("stats") as Dictionary).duplicate()
 	add_to_group("yard")
 	rng.randomize()
 	if has_meta("seed"):   # fixed map for screenshots / repro (showcase --seed=N)
@@ -408,11 +413,38 @@ func end_run(extracted: bool) -> void:
 		events.on_run_end(extracted)
 	if nemesis:  # nemesis: rank-ups, bounty on extract, "Nemesis" line on LAST RUN
 		nemesis.after_finish(extracted)
+	if extracted:  # fame: raids are a real Fame source (paid on extract only)
+		_pay_raid_fame(zone)
 	if quit_severed:  # run integrity: say why on the LAST RUN board
 		GameState.last_report = "[Quit mid-run] " + GameState.last_report
 		GameState.save_game()
 	get_tree().create_timer(END_DELAY).timeout.connect(func() -> void:
 		GameState.request_scene("garage"))
+
+
+## Raid Fame (FameRank.raid_fame): extract by zone + map, plus bosses,
+## rivals and bots this pilot destroyed this run (HubState.stats deltas
+## since the link went in). Adds a "Fame" line to the LAST RUN board.
+func _pay_raid_fame(zone: String) -> void:
+	var hs := get_node_or_null("/root/HubState")
+	if hs == null:
+		return
+	var st: Dictionary = hs.get("stats")
+	var kills := {
+		"boss": int(st.get("boss_kills", 0)) - int(_fame_stats0.get("boss_kills", 0)),
+		"rival": int(st.get("rival_kills", 0)) - int(_fame_stats0.get("rival_kills", 0)),
+		"bots": int(st.get("bots_destroyed", 0)) - int(_fame_stats0.get("bots_destroyed", 0)),
+	}
+	var res := FameRank.raid_fame(map_id, zone, kills)
+	raid_fame_paid = int(res["total"])
+	if raid_fame_paid <= 0:
+		return
+	hs.call("change", "fame", raid_fame_paid, "fame_raid")
+	var line := FameRank.raid_fame_line(res)
+	log_msg(line)
+	hud.center_text += "\n" + line
+	GameState.last_report += " " + line + "."
+	GameState.save_game()
 
 
 ## Contract counters (HubState.stats) for a successful extraction.

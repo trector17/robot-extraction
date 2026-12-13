@@ -203,6 +203,7 @@ func _test_wreck(_yard: Node3D, player: PlayerRobot) -> void:
 	await _frames(2)
 	check(enemy.salvage.size() == salvage0 - 1 and player.cargo_parts.has(String(first["id"])), "after the timer the part is in the bag")
 	check(ls.put_back(String(player.cargo_entries()[0]["key"])) != "", "you can't stash things in a wreck")
+	await _test_wreck_take_all_skips(ls, enemy, player)
 	# Full bag stops the strip queue instead of hanging
 	var k := 0
 	while player.cargo_bag().fits(Vector2i(1, 1)) and k < 60:
@@ -218,3 +219,52 @@ func _test_wreck(_yard: Node3D, player: PlayerRobot) -> void:
 		check(r.begins_with("No room") and ls.strip_job.is_empty(), "a full bag says no room before any strip timer (%s)" % r)
 	ls.close()
 	ls.queue_free()
+
+
+## C38 / RUST-4: a wreck's Take All skips parts that don't fit and strips the
+## smaller ones that do (like a container's), then says what was left behind.
+func _test_wreck_take_all_skips(ls: LootScreen, enemy: Robot, player: PlayerRobot) -> void:
+	var saved_salvage := enemy.salvage.duplicate(true)
+	var saved_parts := player.cargo_parts.duplicate()
+	var saved_inst := player.cargo_instances.duplicate(true)
+	var saved_lay := player.cargo_layout.duplicate(true)
+	player.cargo_parts.clear()
+	player.cargo_instances.clear()
+	player.cargo_layout.clear()
+	var big := "light_frame"
+	var small := "scrap_rifle"
+	var big_size := InvItems.part_size(big)
+	var small_size := InvItems.part_size(small)
+	check(big_size.x * big_size.y > small_size.x * small_size.y, "test parts: %s %s is bigger than %s %s" % [big, big_size, small, small_size])
+	# Pack small parts until the big one has no gap left, keeping room for a small one.
+	var k := 0
+	while player.cargo_bag().fits(big_size) and k < 80:
+		player.add_cargo(small)
+		k += 1
+	if not player.cargo_bag().fits(small_size):
+		player.cargo_instances.pop_back()
+		player.cargo_parts.pop_back()
+		player.cargo_layout.clear()
+	check(player.can_stow_part(small) and not player.can_stow_part(big), "bag has room for a %s but not a %s" % [small, big])
+	var parts0 := player.cargo_parts.size()
+	enemy.salvage = [{"slot": "chassis", "id": big}, {"slot": "legs", "id": big}, {"slot": "right_arm", "id": small}]
+	ls.refresh()
+	var queued := ls.take_all()
+	check(queued >= 1 and not ls.strip_job.is_empty(), "take all on a wreck still starts stripping what fits (%d queued)" % queued)
+	check(ls.message_label.text.contains("2 parts didn't fit"), "it says up front what won't fit (%s)" % ls.message_label.text)
+	var guard := 0
+	while not ls.strip_job.is_empty() and guard < 10:
+		ls.strip_job["t"] = 999.0
+		await _frames(2)
+		guard += 1
+	check(player.cargo_parts.size() > parts0 and player.cargo_parts.count(small) > 0, "the smaller part was stripped into the bag")
+	check(enemy.salvage.filter(func(s: Dictionary) -> bool: return String(s["id"]) == big).size() == 2, "both big parts stay on the wreck")
+	var txt := ls.message_label.text
+	check(txt.begins_with("Stripped") and txt.contains("2 parts didn't fit") and txt.contains(PartDB.part_name(big)), "the end message names what was left behind (%s)" % txt)
+	check(ls._strip_queue.is_empty() and not ls._ta_active, "the batch is finished")
+	# Restore for the rest of the wreck test.
+	enemy.salvage = saved_salvage
+	player.cargo_parts.assign(saved_parts)
+	player.cargo_instances.assign(saved_inst)
+	player.cargo_layout = saved_lay
+	ls.refresh()

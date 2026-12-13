@@ -37,6 +37,8 @@ var weather: Weather
 var director: EnemyDirector
 var events: RaidEvents  # events: live raid events + terminals (scripts/events/)
 var nemesis: NemesisRun  # nemesis: persistent rival pilots (scripts/nemesis/)
+var raid_clock: RaidClock  # raid clock: Outer Yard extracts close one by one (scripts/deploy/raid_clock.gd)
+var sever_reason: String = ""  # raid clock: extra line on the LINK SEVERED banner
 var world_info: Dictionary = {}
 var extract_points: Array[ExtractPoint] = []
 var rng := RandomNumberGenerator.new()
@@ -139,6 +141,7 @@ func _ready() -> void:
 	hud = Hud.new()
 	add_child(hud)
 	hud.bind(player)
+	_build_raid_clock()  # raid clock: needs the extracts and the HUD
 	var map_layer := CanvasLayer.new()
 	map_layer.layer = 2
 	add_child(map_layer)
@@ -333,7 +336,7 @@ func _objective_text() -> String:
 	var best: ExtractPoint = null
 	var best_d := INF
 	for p in extract_points:
-		if p.zone != player_zone:
+		if p.zone != player_zone or p.is_closed():  # raid clock: dark beacons don't count
 			continue
 		var d := p.global_position.distance_to(player.global_position)
 		if d < best_d:
@@ -341,6 +344,8 @@ func _objective_text() -> String:
 			best = p
 	if best:
 		lines.append("Nearest exit: %s (%dm)" % [best.status_text(), int(best_d)])
+	elif raid_clock and player_zone != "red":
+		lines.append("No Outer Yard exits left: go through a Red Yard gate")
 	return "\n".join(lines)
 
 
@@ -376,7 +381,7 @@ func end_run(extracted: bool) -> void:
 		var extra := ""
 		if not lost.is_empty():
 			extra = "\n%s: %d equipped part%s lost" % [zname, lost.size(), "" if lost.size() == 1 else "s"]
-		hud.center_text = "LINK SEVERED\nHaul lost: %d parts, %d Scrap%s" % [parts.size(), scrap, extra]
+		hud.center_text = "LINK SEVERED%s\nHaul lost: %d parts, %d Scrap%s" % [sever_reason, parts.size(), scrap, extra]
 		hud.force_static = 0.85
 	CargoOps.on_run_end(player, extracted)  # bag attachments banked; unsecured mods lost on a sever
 	if extracted:
@@ -480,6 +485,58 @@ func _on_extract_called(point: ExtractPoint, caller: Robot) -> void:
 	if caller == player:
 		log_msg("Extraction called at %s. Opens in %ds. Every pilot in the Red Yard saw the flare." % [point.display_name, int(point.call_seconds)])
 		_banner("EXTRACTION CALLED\nHold out %ds" % int(point.call_seconds), 3.0)
+
+
+# ------------------------------------------------------------- raid clock
+## Raid clock (Tyler, 2026-12-13): Outer Yard beacons go dark one by one,
+## then only Red Yard lifts are left; at 0:00 the link is severed.
+func _build_raid_clock() -> void:
+	var cfg := MapDB.raid_clock(map_id)
+	if cfg.is_empty():
+		return
+	raid_clock = RaidClock.new()
+	raid_clock.name = "RaidClock"
+	add_child(raid_clock)
+	raid_clock.setup(cfg, extract_points, rng)
+	raid_clock.attach_widget(hud)
+	raid_clock.warning.connect(_on_extract_closing)
+	raid_clock.extract_closed.connect(_on_extract_closed)
+	raid_clock.outer_offline.connect(_on_outer_offline)
+	raid_clock.final_warning.connect(func(secs: float) -> void:
+		_banner("LINK FAILING\n%s left in the raid" % RaidClock.fmt(secs), 4.0)
+		log_msg("Uplink failing: %s left. Get to an open lift or lose everything." % RaidClock.fmt(secs)))
+	raid_clock.expired.connect(_on_raid_expired)
+	var offline_at := raid_clock.outer_offline_at()
+	if offline_at > 0.0:
+		log_msg("Raid clock %s. Outer Yard beacons go dark one by one; from %s only Red Yard lifts fly." % [RaidClock.fmt(raid_clock.total), RaidClock.fmt(offline_at)])
+
+
+func _on_extract_closing(point: ExtractPoint, secs: float) -> void:
+	log_msg("%s goes dark in %s." % [point.display_name, RaidClock.fmt(secs)])
+	if player_zone != "red":
+		_banner("%s CLOSING\n%s to extract there" % [point.display_name.to_upper(), RaidClock.fmt(secs)], 3.5)
+
+
+func _on_extract_closed(point: ExtractPoint, left_open: int) -> void:
+	if left_open > 0:
+		log_msg("%s is DARK. %d Outer Yard exit%s left." % [point.display_name, left_open, "" if left_open == 1 else "s"])
+		if player_zone != "red":
+			_banner("%s CLOSED\n%d Outer Yard exit%s left" % [point.display_name.to_upper(), left_open, "" if left_open == 1 else "s"], 3.5)
+
+
+func _on_outer_offline() -> void:
+	var left := RaidClock.fmt(raid_clock.remaining)
+	log_msg("Every Outer Yard beacon is dark. Red Yard lifts only, %s left." % left)
+	if player_zone != "red":
+		_banner("OUTER YARD EXITS OFFLINE\nRed Yard lifts only · %s left" % left, 5.0)
+
+
+func _on_raid_expired() -> void:
+	if run_over:
+		return
+	sever_reason = " · RAID TIMER EXPIRED"
+	log_msg("Raid timer expired. Uplink lost.")
+	end_run(false)
 
 
 ## True while enemies must not spot the pilot: grace time left and inside

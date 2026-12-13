@@ -84,6 +84,17 @@ func _run() -> void:
 			cam.global_position = xf * Vector3(32.6, 1.75, -0.95)
 			cam.look_at(xf * Vector3(34.45, 1.5, -0.95))
 			hub.pilot.global_position = vend.use_point("broker")
+		"buyback":  # C40: sell two spares, then frame the SOLD TODAY shelf
+			var vend: Node3D = hub.modules["vendors"]
+			var br: Node3D = vend.broker
+			for id in ["brawler_hull", "scrap_rifle"]:
+				var uid := GameState.add_part(id)
+				VendorLogic.sell_uid(uid)
+			br.call("refresh_buyback")
+			var xf: Transform3D = vend.shop_xform(vend.shop_index("broker"))
+			cam.global_position = xf * Vector3(32.75, 1.85, 1.15)
+			cam.look_at(xf * Vector3(34.45, 1.65, 1.15))
+			hub.pilot.global_position = vend.use_point("broker")
 		"rankup":
 			cam.global_position = hub.pilot.global_position + Vector3(0, 2.2, 4.0)
 			cam.look_at(hub.pilot.global_position + Vector3(0, 1.2, 0))

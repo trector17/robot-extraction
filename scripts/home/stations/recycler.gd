@@ -88,6 +88,8 @@ static func refuse_reason(uid: String) -> String:
 		return "You don't own that part."
 	if GameState.is_equipped(uid):
 		return "%s is fitted to your robot. The recycler never takes equipped parts." % PartDB.part_name(String(inst["id"]))
+	if GameState.is_locked(uid):
+		return GameState.LOCKED_WHY
 	var bay := stored_in_bay(uid)
 	if bay >= 0:
 		return "%s is part of the build in storage bay %d. Clear that bay first." % [PartDB.part_name(String(inst["id"])), bay + 1]

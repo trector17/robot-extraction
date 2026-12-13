@@ -77,4 +77,6 @@ static func block_tag(reason: String) -> String:
 		return "JUNK\nWON'T BUY"
 	if reason == "Equipped":
 		return "EQUIPPED\nON YOUR BOT"
+	if reason == "Locked":
+		return "LOCKED\nKEEPING IT"
 	return reason.to_upper()

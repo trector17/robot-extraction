@@ -323,9 +323,10 @@ func _run() -> void:
 	check(w.has_log("Rival Magpie extracted with 2 parts"), "log: 'Rival Magpie extracted with 2 parts'")
 
 	# 10. Dead rival's wreck holds its cargo
-	var rich := d.spawn_rival(2, Vector3(40, 0, -60))
+	var rich := d.spawn_rival(2, Vector3(40, 0, -60), true)  # C33: a Jackpot carrier
 	rich.set_physics_process(false)
-	rich.cargo_parts = ["ion_laser", "slug_cannon"]
+	rich._add_cargo("ion_laser")
+	rich._add_cargo("slug_cannon")
 	rich.take_hit("core", 9999.0, "energy", w.player)
 	await _frames(2)
 	var ids: Array = []
@@ -333,7 +334,7 @@ func _run() -> void:
 		ids.append(String(s["id"]))
 	check(rich.dead and rich.is_in_group("wrecks"), "rival destroyed -> wreck")
 	check(ids.has("ion_laser") and ids.has("slug_cannon"), "rival wreck salvage includes its cargo %s" % [ids])
-	check(w.has_log("Jackpot"), "log announces the rival jackpot wreck")
+	check(w.has_log("Jackpot") and ids.has(rich.jackpot_part), "log announces the rival jackpot wreck (%s)" % rich.jackpot_part)
 
 	# 11. Player extract call: red bots converge, hunters ambush
 	var pt2 := ExtractPoint.new()

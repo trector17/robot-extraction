@@ -604,6 +604,8 @@ func _fill_research(top: Control, list: Control) -> void:
 		if state == "available" and GameState.scrap < c:
 			b.tooltip_text = "Need %d Scrap" % c
 		b.pressed.connect(research_project.bind(rid))
+		if state != "done":
+			Currency.on_button(b, "scrap", 16)  # C26: the cost is Scrap
 		row.add_child(b)
 
 

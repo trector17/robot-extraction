@@ -201,6 +201,16 @@ func _run() -> void:
 	err = ws.call("repair_part", damaged)
 	check(err == "" and GameState.scrap == scrap0 - cost and cost > 0, "Repair tab: repaired a part for %d Scrap" % cost)
 	check(garage.scrap_label.text.begins_with(str(GameState.scrap)), "Scrap label shows the new balance")
+	# C26: the header shows Credits next to Scrap, each with an icon + tooltip.
+	var ct: HBoxContainer = garage.credits_tag
+	check(ct != null and Currency.amount_label(ct).text == HubUI.money(LootVault.credits(), "credits"), "header shows Credits like the hub does (%s)" % (Currency.amount_label(ct).text if ct else "none"))
+	check(ct != null and (ct.get_node("Icon") as TextureRect).texture != null and ct.tooltip_text.contains("Gearhead"), "Credits readout has an icon and a where-from/where-to tooltip")
+	var st := garage.scrap_label.get_parent() as Control
+	check(st.tooltip_text == Currency.tip("scrap") and st.tooltip_text.contains("repairs"), "Scrap readout explains Scrap")
+	for cur in Currency.ORDER:
+		var tex := Currency.icon(cur)
+		check(tex.get_width() == Currency.ICON_PX and tex.get_image().get_pixel(16, 16).a > 0.5 or cur == "scrap", "%s icon is drawn" % cur)
+		check(Currency.tip(cur).length() > 40 and not Currency.tip(cur).contains("\n"), "%s tooltip is one line" % cur)
 
 	ws.call("show_tab", "breakdown")
 	var spare := ""

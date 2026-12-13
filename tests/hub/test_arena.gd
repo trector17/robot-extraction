@@ -22,6 +22,7 @@ static func run(t: Node, hub: Hub) -> void:
 	_test_rivals(t, arena)
 	_test_pool_math(t)
 	await _test_ranked(t, hub, arena)
+	_test_worn_terminal(t, arena)
 	await _test_piloted(t, hub, arena)
 	await _test_betting(t, hub, arena)
 	await _test_live(t, hub, arena)
@@ -458,6 +459,34 @@ static func _test_live(t: Node, hub: Hub, arena: Node3D) -> void:
 	t.check(String(arena.screen_board.text).contains("TOP BUILDS"), "screen: leaderboard on the big screen")
 	t.check((arena.leaderboard() as Array).size() == arena.pool.size() + 1, "screen: leaderboard ranks rivals and you")
 	t.check(arena.crowd.size() >= 30 and arena.crowd.size() <= 60, "venue: %d spectators" % arena.crowd.size())
+
+
+## Playtest 2 ECON-2 / RING-16: the terminal shows condition and says when
+## worn parts are why the line is bad.
+static func _test_worn_terminal(t: Node, arena: Node3D) -> void:
+	if not arena.pending.is_empty():
+		arena.settle_ranked()
+	var insts := GameState.equipped_instances()
+	var keep := {}
+	for slot in insts:
+		keep[slot] = float(insts[slot].get("condition", 1.0))
+	for slot in insts:
+		insts[slot]["condition"] = 1.0
+	arena.terminal.refresh()
+	var you := String((arena.terminal._screen["you"] as Label3D).text)
+	t.check(you.contains("CONDITION ALL 100%") and not you.contains("!"), "terminal: YOUR BUILD shows condition: %s" % you)
+	t.check(not String((arena.terminal._screen["status"] as Label3D).text).contains("WORN"), "terminal: no worn warning at full condition")
+	insts["chassis"]["condition"] = 0.0
+	insts["legs"]["condition"] = 0.4
+	arena.terminal.refresh()
+	you = String((arena.terminal._screen["you"] as Label3D).text)
+	var status := String((arena.terminal._screen["status"] as Label3D).text)
+	t.check(you.contains(" 0%!") and you.contains("40%!") and you.contains("CONDITION LOWEST 0%"), "terminal: worn parts are flagged in YOUR BUILD: %s" % you)
+	t.check(status.contains("2 WORN PARTS (LOWEST 0%)") and status.contains("REPAIR"), "terminal: status line says worn parts cut the odds: %s" % status)
+	t.check(String(arena.terminal.btn_pilot.tooltip).contains("worn"), "terminal: PILOT tooltip mentions worn parts")
+	for slot in keep:
+		insts[slot]["condition"] = keep[slot]
+	arena.terminal.refresh()
 
 
 ## PILOT IT: the sealed bout leaves for the RingFight scene and settles from

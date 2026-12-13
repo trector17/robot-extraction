@@ -223,7 +223,12 @@ func _run() -> void:
 	GameState.load_game()
 	check(GameState.settle_abandoned_run(), "Outer Yard crash settled on boot")
 	check(_uids() == stash, "Outer Yard crash keeps equipped parts")
-	check(GameState.last_report.find("badly worn") >= 0, "Outer Yard crash: parts come home worn")
+	check(GameState.last_report.find("lightly worn") >= 0, "Outer Yard crash: parts come home lightly worn: %s" % GameState.last_report)
+	var crash_low := 1.0
+	for ci in GameState.equipped_instances().values():
+		if Workshop.is_upgradable(ci):
+			crash_low = minf(crash_low, float(ci["condition"]))
+	check(crash_low > 1.0 - GameState.WEAR_SEVERED + 0.01, "Outer Yard crash wears parts less than a combat death (lowest %.2f)" % crash_low)
 	check(belt_before == 0 or GadgetStock.belt_count() == 0, "Outer Yard crash: gadget belt lost (%d before)" % belt_before)
 
 	# 8. Junk run crash in the Red Yard costs nothing but the haul

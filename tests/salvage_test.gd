@@ -204,6 +204,15 @@ func _run() -> void:
 	check(bay.vault_box.get_child_count() >= 2, "vault tab built")
 	check(_find_button(bay.vault_box, "OPEN") == null, "vault is view-only: no OPEN buttons")
 	check(_find_label(bay.vault_box, "Pilot Bay crate counter") != null, "vault says where to crack crates")
+	# C114 / SELL-3: no home base yet, so no line may send you to a Workbench,
+	# and a T4 card names its counter price instead of "home bench only".
+	if not HomeBase.is_built("workbench"):
+		check(not bay.status_label.text.contains("Workbench") and bay.status_label.text.contains("Pilot Bay crate counter"), "status line names only the counter without a Workbench")
+	LootVault.add_crate(4)
+	bay.refresh()
+	check(_find_label(bay.vault_box, "Pilot Bay counter: %d Cr" % BayData.crate_fee(4)) != null or _find_label(bay.vault_box, "Pilot Bay counter: %d Cr with your" % BayData.own_tool_fee(4)) != null, "T4 vault card shows the counter price")
+	LootVault.vault.pop_back()
+	bay.refresh()
 	check(_find_button(bay.stash_box, "Fence") != null, "stash tab lists copies with Fence buttons")
 	check(_find_button(bay.stash_box, "Break down") == null, "no break-down in the Salvage Bay")
 	check(_find_button(bay.valuables_box, "Fence 1") != null, "valuables tab fences items")

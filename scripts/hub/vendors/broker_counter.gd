@@ -64,6 +64,7 @@ func build() -> void:
 	add_child(_stock_root)
 	restock()
 	refresh_mat()
+	HubState.fame_rank_up.connect(_on_fame_rank_up)
 
 
 # ---------------------------------------------------------------- building
@@ -212,6 +213,12 @@ func restock() -> void:
 		stock_nodes.append(n)
 		if VendorLogic.stock_left(id, date) > 0:
 			_spawn_stock_model(k, false)
+		_refresh_stock_tag(k)
+
+
+## A new Fame rank can unlock shelf stock: redo the price tags in place.
+func _on_fame_rank_up(_rank: int) -> void:
+	for k in stock_nodes.size():
 		_refresh_stock_tag(k)
 
 

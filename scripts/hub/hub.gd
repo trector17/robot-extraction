@@ -52,6 +52,8 @@ var display_root: Node3D
 
 # In-world focus (camera pans to a table / counter / machine; see focus_view)
 signal focus_changed(focused: bool)
+
+const RANK_UP_DELAY := 2.0   # seconds after the Fame lands (lets "Redeemed"/purse lines read first)
 signal focus_wheel(step: int)
 var focus_cam: Camera3D
 var focus_owner: Object
@@ -84,7 +86,10 @@ func _ready() -> void:
 	_load_modules()
 	HubState.wallet_changed.connect(_refresh_wallet)
 	HubState.fame_rank_up.connect(_on_fame_rank_up)
+	HubState.profile_changed.connect(_refresh_wallet)  # callsign + rank line
 	_refresh_wallet()
+	if HubState.flags.has("pending_rank_up"):  # ranked up out in the yard
+		_on_fame_rank_up(int(HubState.flags["pending_rank_up"]))
 	if GameState.last_report != "" and GameState.runs > 0:
 		toast("Last run: " + GameState.last_report, 6.0)
 
@@ -283,9 +288,10 @@ func set_hint(text: String) -> void:
 
 
 ## Big centred line, like a dealer's call ("No more bets!").
-func announce(text: String, seconds: float = 2.5, color: Color = HubUI.ACCENT) -> void:
+func announce(text: String, seconds: float = 2.5, color: Color = HubUI.ACCENT, size: int = 34) -> void:
 	announce_label.text = text
 	announce_label.add_theme_color_override("font_color", color)
+	announce_label.add_theme_font_size_override("font_size", size)
 	announce_label.modulate.a = 1.0
 	if _announce_tween and _announce_tween.is_valid():
 		_announce_tween.kill()
@@ -513,7 +519,7 @@ func _build_ui() -> void:
 	announce_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	announce_label.offset_left = -700
 	announce_label.offset_right = 700
-	announce_label.offset_top = -210
+	announce_label.offset_top = -260
 	announce_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud_root.add_child(announce_label)
 
@@ -546,7 +552,19 @@ func _build_ui() -> void:
 
 ## Fame rank up (D6): the announcer calls it and says what it opened.
 func _on_fame_rank_up(rank: int) -> void:
-	toast("FAME RANK UP: %s!  %s" % [FameRank.rank_name(rank).to_upper(), String(FameRank.info(rank).get("perk", ""))])
+	# Shown a beat later so the reward/result line that caused it (arcade
+	# redeem, ring purse) doesn't overwrite the banner in the same frame.
+	var tm := get_tree().create_timer(RANK_UP_DELAY)
+	tm.timeout.connect(_show_rank_up.bind(rank))
+
+
+func _show_rank_up(rank: int) -> void:
+	if not is_inside_tree():
+		return
+	HubState.flags.erase("pending_rank_up")
+	HubState.save_game()
+	announce("FAME RANK UP: %s\n%s" % [FameRank.rank_name(rank).to_upper(), String(FameRank.info(rank).get("perk", ""))], 5.0, FameRank.color(rank).lerp(Color.WHITE, 0.25), 56)
+	toast("%s rank: %s" % [FameRank.rank_name(rank), String(FameRank.info(rank).get("perk", ""))], 6.0)
 
 
 func _refresh_wallet() -> void:

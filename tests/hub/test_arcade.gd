@@ -161,8 +161,16 @@ static func _test_scores_and_tickets(t: Node) -> void:
 	var fame := HubState.fame
 	var r1 := ArcadeLogic.redeem("credits")
 	t.check(bool(r1["ok"]) and HubState.credits == cr + 10 and ArcadeLogic.tickets() == 160, "prizes: 100 tickets -> 10 Credits")
+	HubState.flags.erase("arcade_fame")
+	var famt := int(ArcadeLogic.prize("fame")["amount"])
 	var r2 := ArcadeLogic.redeem("fame")
-	t.check(bool(r2["ok"]) and HubState.fame == fame + 5 and ArcadeLogic.tickets() == 10, "prizes: 150 tickets -> 5 Fame")
+	t.check(bool(r2["ok"]) and HubState.fame == fame + famt and ArcadeLogic.tickets() == 10, "prizes: 150 tickets -> %d Fame" % famt)
+	HubState.flags["arcade_tickets"] = 160
+	var r2b := ArcadeLogic.redeem("fame")
+	t.check(not bool(r2b["ok"]) and HubState.fame == fame + famt and ArcadeLogic.tickets() == 160, "prizes: Fame poster capped at one a day")
+	HubState.flags["arcade_fame"] = {"date": "2000-01-01", "n": 5}
+	t.check(FameRank.arcade_fame_left() == 1, "prizes: the poster cap resets the next day")
+	HubState.flags["arcade_tickets"] = 10
 	var r3 := ArcadeLogic.redeem("duck")
 	t.check(not bool(r3["ok"]) and ArcadeLogic.tickets() == 10, "prizes: refused without enough tickets")
 	HubState.flags["arcade_tickets"] = 40

@@ -33,6 +33,18 @@ static func run(t: Node, hub: Hub) -> void:
 	HubState.change("fame", 1, "test_gain")
 	HubState.fame_rank_up.disconnect(cb)
 	t.check(ups == [1], "crossing a threshold emits fame_rank_up once %s" % [ups])
+	t.check(int(HubState.flags.get("pending_rank_up", -1)) == 1, "a rank-up is kept pending until the hub shows it")
+	hub._show_rank_up(1)
+	t.check(not HubState.flags.has("pending_rank_up") and String(hub.announce_label.text).begins_with("FAME RANK UP"), "the hub shows the rank-up banner and clears it")
+
+	# ---- raid Fame (playtest 2, ECON-1)
+	var plain := FameRank.raid_fame("rustfield", "outer", {})
+	var red := FameRank.raid_fame("smelter_row", "red", {"boss": 1, "rival": 2, "bots": 11})
+	t.check(int(plain["total"]) > 0, "a plain extract pays Fame (%d)" % int(plain["total"]))
+	t.check(int(red["total"]) > int(plain["total"]) * 3, "a Red Yard run with kills pays far more (%d)" % int(red["total"]))
+	t.check(int(FameRank.raid_fame("the_crucible", "red", {"boss": 9, "rival": 9, "bots": 99})["total"]) == int(FameRank.data()["raid"]["max_per_run"]), "raid Fame is capped per run")
+	t.check(FameRank.raid_fame_line(red).begins_with("+%d Fame (" % int(red["total"])), "raid Fame line for LAST RUN")
+	t.check(FameRank.rank_name(0) != "Unknown", "rank 0 has a real name")
 
 	# ---- Gearhead's
 	var legend_tier_rank := FameRank.rank_for_tier(5)

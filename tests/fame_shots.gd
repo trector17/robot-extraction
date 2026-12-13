@@ -3,7 +3,8 @@ extends Node
 ##   VK_ICD_FILENAMES=/opt/lavapipe/lvp_icd.json xvfb-run -a godot --path . \
 ##     --rendering-driver vulkan --resolution 1600x900 res://tests/fame_shots.tscn -- --shot=locker --fame=80 --out=/abs/x.png
 ## Shots: locker (door: rank plate), card (door open: service card),
-## board (Sarge's rank board), broker (Gearhead's shelves), ring (terminal).
+## board (Sarge's rank board), broker (Gearhead's shelves), ring (terminal),
+## rankup (the rank-up banner), extract (raid Fame on the extract screen).
 
 
 func _frames(n: int) -> void:
@@ -34,6 +35,9 @@ func _run() -> void:
 	HubState.fame = fame
 	HubState.profile["created"] = true
 	HubState.profile["callsign"] = "Tyler"
+	if shot == "extract":
+		await _extract_shot(out)
+		return
 	var hub: Node = load("res://scripts/hub/hub.gd").new()
 	add_child(hub)
 	await _frames(10)
@@ -80,6 +84,9 @@ func _run() -> void:
 			cam.global_position = xf * Vector3(32.6, 1.75, -0.95)
 			cam.look_at(xf * Vector3(34.45, 1.5, -0.95))
 			hub.pilot.global_position = vend.use_point("broker")
+		"rankup":
+			cam.global_position = hub.pilot.global_position + Vector3(0, 2.2, 4.0)
+			cam.look_at(hub.pilot.global_position + Vector3(0, 1.2, 0))
 		"ring":
 			var arena: Node = hub.modules["arena"]
 			var term: Node3D = arena.get("terminal")
@@ -88,8 +95,39 @@ func _run() -> void:
 			hub.pilot.global_position = term.global_position + Vector3(0, 0, 4)
 	cam.current = true
 	await _frames(40)
+	if shot == "rankup":  # software rendering is slow: fire it just before the capture
+		HubState.change("fame", FameRank.threshold(FameRank.rank() + 1) - HubState.fame, "shot")
+		hub._show_rank_up(FameRank.rank())  # skip the 2 s delay
+		await _frames(3)
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
 	img.save_png(out)
 	print("saved ", out, " ", img.get_size())
+	get_tree().quit(0)
+
+
+## A Red Yard extract on Smelter Row with a rival and a boss down.
+func _extract_shot(out: String) -> void:
+	GameState.set_deploy_map("smelter_row")
+	GameState.deploying_junk = false
+	var w: DeployWorld = load("res://scripts/deploy/deploy_world.gd").new()
+	add_child(w)
+	await _frames(10)
+	w.director.process_mode = Node.PROCESS_MODE_DISABLED
+	HubState.bump_stat("rival_kills")
+	HubState.bump_stat("boss_kills")
+	for i in 7:
+		HubState.bump_stat("bots_destroyed")
+	w.player.global_position = w.player.global_position + Vector3(0, 0, -400)  # deep in the Red Yard
+	if w.run_zone(w.player.global_position) != "red":
+		for z in range(-600, 600, 40):
+			w.player.global_position.z = z
+			if w.run_zone(w.player.global_position) == "red":
+				break
+	w.end_run(true)
+	await _frames(30)
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	img.save_png(out)
+	print("saved ", out, " ", img.get_size(), " fame paid ", w.raid_fame_paid)
 	get_tree().quit(0)

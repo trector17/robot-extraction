@@ -392,6 +392,8 @@ func end_run(extracted: bool) -> void:
 	RunTracker.run_ended(self, extracted)  # progression: bank pilot XP before the haul is cleared
 	player.controls_enabled = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if extracted:
+		_beam_out()  # the bot is lifted out: no more hits, no "CHASSIS DESTROYED" after EXTRACTED
 	FieldSwap.settle(player, extracted)  # mid-run part swaps: bank worn finds, never bank your own parts twice
 	var parts := player.cargo_parts.duplicate()
 	var scrap := player.cargo_scrap
@@ -424,6 +426,18 @@ func end_run(extracted: bool) -> void:
 		GameState.save_game()
 	get_tree().create_timer(END_DELAY).timeout.connect(func() -> void:
 		GameState.request_scene("garage"))
+
+
+## Successful extract: the bot leaves the fight at once (Robot.link_out:
+## invulnerable, no hitboxes, out of sight lines), then the lift beam takes
+## it: a flash, and the bot is gone from the yard.
+func _beam_out() -> void:
+	player.link_out()
+	var pos := player.global_position
+	VfxKit.flash_quad(self, pos + Vector3(0, 1.5, 0), Color(0.4, 1.0, 0.6), 5.0, 0.5)
+	get_tree().create_timer(0.35).timeout.connect(func() -> void:
+		if is_instance_valid(player):
+			player.visible = false)
 
 
 ## Contract counters (HubState.stats) for a successful extraction.

@@ -265,6 +265,36 @@ func _run() -> void:
 		w.queue_free()
 		await _frames(5)
 
+	# 10. After EXTRACTED the bot is out of the fight (playtest 2 NEWBIE-2:
+	# it kept taking hits and showed "CHASSIS DESTROYED" under EXTRACTED).
+	GameState.new_game()
+	w = await _new_world()
+	var beacon: ExtractPoint = null
+	for ep in w.extract_points:
+		if ep.zone == "outer" and ep.mode == "fixed" and ep.is_open():
+			beacon = ep
+	await _teleport(w, beacon.global_position)
+	await _secs(w.hold_seconds + 0.6)
+	check(w.run_over and GameState.last_report.begins_with("EXTRACTED"), "(setup) extracted from %s" % beacon.display_name)
+	check(w.player.linked_out, "the extracted bot is linked out")
+	var hp_before := float(w.player.parts["chassis"]["hp"])
+	var shooter: Robot = null
+	for e in get_tree().get_nodes_in_group("enemies"):
+		shooter = e
+		break
+	w.player.take_hit("chassis", 1e6, "kinetic", shooter)
+	w.player.take_hit("core", 1e6, "energy", shooter)
+	await _frames(3)
+	check(not w.player.dead and float(w.player.parts["chassis"]["hp"]) == hp_before, "hits after EXTRACTED do nothing (no CHASSIS DESTROYED)")
+	var hit_layers := 0
+	for a in w.player.hitboxes:
+		hit_layers |= a.collision_layer
+	check(hit_layers == 0 and w.player.collision_layer == 0, "the extracted bot has no hitboxes and blocks no shots")
+	await _secs(0.5)
+	check(not w.player.visible, "the lift beam takes the bot out of the yard")
+	w.queue_free()
+	await _frames(5)
+
 	# 11. Gate-mouth limbo (playtest 2 RAID-3/RAID-5): the gate never seals
 	# an uncommitted pilot in, and the map agrees with the run rules.
 	GameState.new_game()

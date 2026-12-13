@@ -45,6 +45,10 @@ func _run() -> void:
 		if r != w.player:
 			(r as Node).process_mode = Node.PROCESS_MODE_DISABLED
 	w.safe_timer = 0.0
+	if OS.get_cmdline_user_args().has("--extract"):
+		await _extract_shot(w)
+		get_tree().quit()
+		return
 	var gate: Array = (MapDB.zone(w.map_id, "red")["gates"] as Array)[1]
 	var gz := float(gate[1])
 	var gx := float(gate[0])
@@ -85,3 +89,26 @@ func _run() -> void:
 	w.sever_on_quit()
 	print("LAST RUN: ", GameState.last_report)
 	get_tree().quit()
+
+
+## After EXTRACTED: a bot keeps shooting, but the lifted bot takes no damage.
+func _extract_shot(w: DeployWorld) -> void:
+	var beacon: ExtractPoint = null
+	for ep in w.extract_points:
+		if ep.zone == "outer" and ep.mode == "fixed":
+			beacon = ep
+	await _place(w, beacon.global_position + Vector3(0, 0, 3), PI)
+	await _place(w, beacon.global_position, 0.0)
+	var shooter: Robot = null
+	for e in get_tree().get_nodes_in_group("enemies"):
+		shooter = e
+		break
+	for i in int((w.hold_seconds + 0.5) * 60):
+		await get_tree().physics_frame
+		if w.run_over:
+			break
+	for i in 10:
+		w.player.take_hit("chassis", 500.0, "kinetic", shooter)
+		w.player.take_hit("core", 500.0, "kinetic", shooter)
+		await get_tree().physics_frame
+	await _shot("06-extracted-no-damage")

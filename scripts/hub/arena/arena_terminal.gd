@@ -214,14 +214,17 @@ func refresh() -> void:
 	var status := ""
 	var col := HubUI.ACCENT
 	if sealed:
-		status = "SIM LINE %d%%   seed hash %s...   WATCH LIVE or QUICK RESULT: the same sealed result" % [
-			int(round(arena.ranked_odds() * 100.0)), str(arena.pending["seed"]).sha256_text().substr(0, 12)]
+		status = "SIM LINE %d%%   WIN PAYS +%s   KO REPAIR UP TO %s   seed hash %s...   WATCH LIVE or QUICK RESULT: the same sealed result" % [
+			int(round(arena.ranked_odds() * 100.0)), HubUI.money(int(arena.pending.get("purse", arena.WIN_CREDITS))), HubUI.money(arena.REPAIR_FULL),
+			str(arena.pending["seed"]).sha256_text().substr(0, 12)]
 	elif err != "":
 		status = err.to_upper()
 		col = HubUI.BAD
 	else:
 		var p: float = arena.bracket_odds()  # sims of your real build vs each rival you can draw
-		status = "SIM BOUT: BOOKMAKERS GIVE YOU ~%d%%   PILOT: UP TO YOU   WIN +%s +%d FAME   PARTS ARE NEVER LOST" % [int(round(p * 100.0)), HubUI.money(arena.WIN_CREDITS), arena.WIN_FAME]
+		var pr: Array = arena.bracket_purses()  # purse scales with the line vs the rival drawn
+		var pay := HubUI.money(int(pr[0])) if int(pr[0]) == int(pr[1]) else "%s-%s" % [HubUI.money(int(pr[0])), HubUI.money(int(pr[1]))]
+		status = "SIM BOUT: BOOKMAKERS GIVE YOU ~%d%%   PILOT: UP TO YOU   WIN +%s +%d FAME (TOUGHER RIVAL PAYS MORE)   KO REPAIR UP TO %s   PARTS ARE NEVER LOST" % [int(round(p * 100.0)), pay, arena.WIN_FAME, HubUI.money(arena.REPAIR_FULL)]
 		var w := worn_info()
 		if int(w["worn"]) > 0:
 			# Playtest 2 ECON-2: say why the line is bad before you pay.

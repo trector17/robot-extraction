@@ -22,7 +22,21 @@ extends Node3D
 const ENTRY_FEE := 25
 const WIN_CREDITS := 140
 const WIN_FAME := 10
-const REPAIR_PER_HP := 0.2
+const REPAIR_PER_HP := 0.2   # legacy: exhibitions and old saves; ranked bouts use REPAIR_FULL
+## Ranked purse scales with the bookmaker's line against the drawn rival:
+## WIN_CREDITS * PURSE_SCALE * (1 - p): an even bout pays 175, a sure thing
+## PURSE_MIN, a long shot up to PURSE_MAX (playtest 2 RING-8/9). Tuned with
+## tests/arena_calibrate.tscn: the starter nets about +1 Cr a fight over 200
+## (+91 in its first 20, was +1,106) and a 72%-win heavy build +16 (was -6).
+const PURSE_SCALE := 2.5
+const PURSE_MIN := 40
+const PURSE_MAX := 400
+## A rival the line gives you less than this against leaves your bracket
+## while there are enough others.
+const LONG_SHOT := 0.08
+## Repair bill for losing every HP point, whatever the frame weighs: the bill
+## is the share of HP lost x this (RING-9: heavy builds paid per HP).
+const REPAIR_FULL := 35
 const HISTORY_MAX := 5
 const RESULTS_MAX := 5
 const CARD_SIZE := 3
@@ -224,13 +238,18 @@ func ranked_odds(opp: int = -1, fights: int = ODDS_FIGHTS) -> float:
 
 ## The rivals your next ranked entry can draw (the closest-rated in your
 ## weight class). Which one you get is rolled when you pay.
+##
+## Named champions only take on pilots of a high enough Fame rank (D6). A
+## rival the bookmakers give you under LONG_SHOT against is skipped while
+## enough closer contests remain, so a near-0% champion doesn't come round
+## every third fight (playtest 2 RING-6).
 func ranked_bracket() -> Array:
-	var out: Array = []
-	for salt in 3:
-		var i := match_opponent(salt)
-		if not out.has(i):
-			out.append(i)
-	return out
+	var cands := ArenaRivals.bracket(pool, ArenaRivals.weight_class(GameState.loadout), player_elo(), GameState.loadout, FameRank.champions_open())
+	cands = cands.slice(0, ArenaRivals.BRACKET_SIZE + 3)
+	var fair := cands.filter(func(i: int) -> bool: return ranked_odds(i, BRACKET_FIGHTS) >= LONG_SHOT)
+	if fair.size() >= ArenaRivals.BRACKET_SIZE:
+		cands = fair
+	return cands.slice(0, ArenaRivals.BRACKET_SIZE)
 
 
 ## Sim line before you enter: the average over the bracket you can draw.
@@ -322,6 +341,37 @@ static func repair_cost(damage_taken: float) -> int:
 	return int(round(damage_taken * REPAIR_PER_HP))
 
 
+## Ranked repair bill from the share of HP lost (0..1).
+static func repair_bill(share_lost: float) -> int:
+	return int(round(clampf(share_lost, 0.0, 1.0) * REPAIR_FULL))
+
+
+## Ranked win purse for a bout the bookmakers give you p of winning.
+static func purse_for(p: float) -> int:
+	return clampi(int(round(WIN_CREDITS * PURSE_SCALE * (1.0 - clampf(p, 0.0, 1.0)) / 5.0)) * 5, PURSE_MIN, PURSE_MAX)
+
+
+## [low, high] win purse over the rivals your next entry can draw.
+func bracket_purses() -> Array:
+	var lo := PURSE_MAX
+	var hi := PURSE_MIN
+	for i in ranked_bracket():
+		var pp := purse_for(ranked_odds(int(i)))
+		lo = mini(lo, pp)
+		hi = maxi(hi, pp)
+	return [lo, hi]
+
+
+static func _share(taken: float, hp: Variant) -> float:
+	var tot := 0.0
+	if hp is Dictionary:
+		for k in hp:
+			tot += float(hp[k])
+	else:
+		tot = float(hp)
+	return taken / tot if tot > 0.0 else 0.0
+
+
 ## Leaderboard rows sorted by rating: {name, elo, cls, record, build, you}.
 func leaderboard() -> Array:
 	var rows: Array = []
@@ -355,8 +405,8 @@ func ranked_check() -> String:
 func match_opponent(salt: int = -1) -> int:
 	if salt < 0:
 		salt = randi()
-	# Named champions only take on pilots of a high enough Fame rank (D6).
-	return ArenaRivals.pick_opponent(pool, ArenaRivals.weight_class(GameState.loadout), player_elo(), salt, GameState.loadout, FameRank.champions_open())
+	var b := ranked_bracket()
+	return int(b[posmod(salt, b.size())])
 
 
 ## SIM BOUT: pays the entry fee and seals a sim fight against a rival drawn
@@ -377,6 +427,7 @@ func submit_ranked(seed_value: int = -1, opp_salt: int = -1) -> Dictionary:
 	var res := ArenaSim.simulate(lo, rival["loadout"], seed_value, {"inst_a": fight_insts(GameState.equipped_instances()), "inst_b": rival.get("insts", {})})
 	pending = {
 		"kind": "ranked", "opp": opp, "seed": seed_value, "result": res,
+		"purse": purse_for(ranked_odds(opp)),
 		"names": [player_name(), String(rival["name"])],
 		"title": "RANKED  -  %s CLASS" % String(rival["cls"]).to_upper(),
 	}
@@ -392,7 +443,9 @@ func settle_ranked() -> Dictionary:
 	var res: Dictionary = p["result"]
 	var rival: Dictionary = pool[int(p["opp"])]
 	var taken: Array = res["taken"]
-	var summary := _apply_ranked(int(res["winner"]) == 0, rival, float(taken[0]), float(taken[1]), ArenaSim.describe(res, p["names"]))
+	var mhp: Array = res.get("max_hp", [{}, {}])
+	var summary := _apply_ranked(int(res["winner"]) == 0, rival, _share(float(taken[0]), mhp[0]), _share(float(taken[1]), mhp[1]),
+		ArenaSim.describe(res, p["names"]), int(p.get("purse", WIN_CREDITS)))
 	_push_history({"kind": "ranked", "title": p["title"], "seed": int(p["seed"]), "loadouts": res["loadouts"], "insts": res["insts"],
 		"names": p["names"], "winner": int(res["winner"]), "method": res["method"], "duration": res["duration"]})
 	if shelf:
@@ -407,27 +460,28 @@ func settle_ranked() -> Dictionary:
 
 ## Purse, Fame, record, repair bill and ratings for one ranked bout (sim or
 ## piloted). Returns {won, lines, net, repair}.
-func _apply_ranked(won: bool, rival: Dictionary, taken_you: float, taken_rival: float, headline: String) -> Dictionary:
+## share_you / share_rival: share of HP each side lost (0..1).
+func _apply_ranked(won: bool, rival: Dictionary, share_you: float, share_rival: float, headline: String, purse: int = WIN_CREDITS) -> Dictionary:
 	var s := state()
 	var lines: Array[String] = [headline]
 	var credits_before := HubState.credits
 	if won:
-		HubState.change("credits", WIN_CREDITS, "arena_win")
+		HubState.change("credits", purse, "arena_win")
 		HubState.change("fame", WIN_FAME, "fame_arena")
 		HubState.bump_stat("arena_wins")
 		s["wins"] = int(s["wins"]) + 1
 		rival["losses"] = int(rival["losses"]) + 1
-		lines.append("Purse: +%s   +%d Fame" % [HubUI.money(WIN_CREDITS), WIN_FAME])
+		lines.append("Purse: +%s   +%d Fame" % [HubUI.money(purse), WIN_FAME])
 	else:
 		s["losses"] = int(s["losses"]) + 1
 		rival["wins"] = int(rival["wins"]) + 1
 	HubState.bump_stat("arena_fights")
 	s["fights"] = int(s["fights"]) + 1
-	var bill := repair_cost(taken_you)
+	var bill := repair_bill(share_you)
 	var paid := mini(bill, HubState.credits)
 	if paid > 0:
 		HubState.change("credits", -paid, "arena_repair")
-	var rival_bill := repair_cost(taken_rival)
+	var rival_bill := repair_bill(share_rival)
 	lines.append("Repair bill: %s (you)   %s (%s)" % [HubUI.money(paid), HubUI.money(rival_bill), rival["name"]])
 	var elos := ArenaRivals.elo_update(player_elo(), int(rival["elo"]), 1.0 if won else 0.0)
 	var delta := elos[0] - player_elo()
@@ -462,6 +516,7 @@ func pilot_ranked(opp_salt: int = -1, go: bool = true) -> Dictionary:
 	var rival: Dictionary = pool[opp]
 	var s := state()
 	s["piloting"] = {"rival_id": String(rival["id"]), "pool_seed": POOL_SEED, "rival_elo": int(rival["elo"]),
+		"purse": purse_for(ranked_odds(opp)),
 		"names": [player_name(), String(rival["name"])],
 		"title": "RANKED  -  %s CLASS" % String(rival["cls"]).to_upper()}
 	s.erase("pilot_result")
@@ -496,7 +551,18 @@ func settle_piloted() -> Dictionary:
 		summary = _apply_ranked(false, rival, 0.0, 0.0, "%s wins by forfeit (link dropped mid-bout)" % rival["name"])
 	else:
 		var taken: Array = res.get("taken", [0, 0])
-		summary = _apply_ranked(bool(res.get("won", false)), rival, float(taken[0]), float(taken[1]), "PILOTED: " + String(res.get("line", "")))
+		# Ring bots fight on boosted HP, so the bill reads the share lost.
+		# Results saved before start_hp existed: your build's HP x the Ring's.
+		var start: Array = res.get("start_hp", [])
+		if start.size() < 2:
+			var mine := ArenaSim.max_hp(GameState.loadout, GameState.equipped_instances())
+			var tot := 0.0
+			for k in mine:
+				tot += float(mine[k])
+			var ring_mult: float = load("res://scripts/hub/arena/ring_fight.gd").RING_HP_MULT
+			start = [tot * ring_mult, tot * ring_mult]
+		summary = _apply_ranked(bool(res.get("won", false)), rival, _share(float(taken[0]), start[0]), _share(float(taken[1]), start[1]),
+			"PILOTED: " + String(res.get("line", "")), int(bout.get("purse", WIN_CREDITS)))
 	summary["piloted"] = true
 	summary["names"] = bout.get("names", [player_name(), rival["name"]])
 	summary["result"] = {"winner": 0 if bool(summary["won"]) else 1}

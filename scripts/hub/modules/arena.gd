@@ -27,7 +27,7 @@ const REPAIR_PER_HP := 0.2   # legacy: exhibitions and old saves; ranked bouts u
 ## WIN_CREDITS * PURSE_SCALE * (1 - p): an even bout pays 175, a sure thing
 ## PURSE_MIN, a long shot up to PURSE_MAX (playtest 2 RING-8/9). Tuned with
 ## tests/arena_calibrate.tscn: the starter nets about +1 Cr a fight over 200
-## (+91 in its first 20, was +1,106) and a 72%-win heavy build +16 (was -6).
+## (+141 in its first 20, was +1,106) and a 61%-win heavy build +5 (was -6).
 const PURSE_SCALE := 2.5
 const PURSE_MIN := 40
 const PURSE_MAX := 400

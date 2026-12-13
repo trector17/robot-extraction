@@ -251,6 +251,17 @@ func _refresh_stock_tag(k: int) -> void:
 		c.enabled = false
 		c.tooltip = ""
 		return
+	var tier := int(PartDB.get_part(id).get("tier", 0))
+	var rank_why := FameRank.gearhead_block(tier)
+	if rank_why != "":
+		# Fame-locked top stock (D6): on the shelf, but the tag names the rank.
+		var need := FameRank.rank_for_tier(tier)
+		tag.text = "%s\nRANK" % FameRank.rank_name(need).to_upper()
+		tag.modulate = FameRank.color(need).darkened(0.7)
+		c.enabled = true
+		c.tooltip = "%s\n%s\n%d Credits   RESERVED FOR %s RANK\nYou are %s. Earn Fame in the Ring and on contracts,\nor build a home Robot Assembly that fits tier %d." % [
+			PartDB.part_name(id).to_upper(), PartDB.describe(id), price, FameRank.rank_name(need).to_upper(), FameRank.progress_text(), tier]
+		return
 	# Tier lock (D4): the shelf tag says which assembly mark it needs.
 	var t := int(PartDB.get_part(id).get("tier", 0))
 	var lock := HomeBase.tier_lock_label(t)
@@ -289,7 +300,11 @@ func pick_stock(k: int) -> void:
 	register_label.text = "-%d" % price
 	var lock := lock_warning(id)
 	register_label.modulate = Color(1.6, 0.35, 0.3) if lock != "" else Color.WHITE
-	if lock != "":
+	var rank_why := FameRank.gearhead_block(int(PartDB.get_part(id).get("tier", 0)))
+	if rank_why != "":
+		var need := FameRank.rank_for_tier(int(PartDB.get_part(id).get("tier", 0)))
+		say("Easy, %s. The %s is for %ss and up. Make a name for yourself first." % [callsign(), PartDB.part_name(id), FameRank.rank_name(need)], 5.0)
+	elif lock != "":
 		# Warn before the sale: the pilot's assembly can't fit this yet.
 		register_label.text = "LOCKED"
 		say(lock, 6.0)
@@ -337,7 +352,10 @@ func confirm_buy() -> bool:
 	var why := VendorLogic.buy_block_reason(id, date)
 	_ring_bell()
 	if why != "" or not VendorLogic.buy_part(id, date):
-		say("Not enough Credits, %s. Come back after a run." % callsign() if why != "Sold out" else "Sold out, sorry.", 3.0)
+		if why.begins_with("Needs Fame rank"):
+			say("%s, %s. Rules are rules." % [why, callsign()], 3.0)
+		else:
+			say("Not enough Credits, %s. Come back after a run." % callsign() if why != "Sold out" else "Sold out, sorry.", 3.0)
 		return false
 	picked_buy = -1
 	register_label.text = ""

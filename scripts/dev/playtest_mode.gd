@@ -21,13 +21,14 @@ static func config() -> Dictionary:
 	return _cfg
 
 
+## Off in the "Real economy" profile (SaveProfile), whatever the JSON says.
 static func enabled() -> bool:
-	return bool(config().get("enabled", false))
+	return bool(config().get("enabled", false)) and not SaveProfile.is_real()
 
 
 ## True when this run uses the real save files (not a test harness).
 static func real_game() -> bool:
-	return force_in_tests or String(GameState.save_path) == String(GameState.DEFAULT_SAVE_PATH)
+	return force_in_tests or String(GameState.save_path) == SaveProfile.path_for(GameState.DEFAULT_SAVE_PATH)
 
 
 ## Tops balances and tools up. Returns true if anything changed.

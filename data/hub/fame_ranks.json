@@ -1,0 +1,10 @@
+{
+  "_readme": "Fame ranks (decision D6, Tyler 2026-12-13). Fame is a rank you keep, never a currency you spend: it only goes up. Each rank starts at its fame threshold and unlocks things around the city. gearhead_max_tier: highest part tier Gearhead's will sell you (a built home Robot Assembly mark also counts, whichever is higher). division: your Ranked Ring division name. champions: named Ring champions can be matched against you from this rank on. Quartermaster lines gate on a \"rank\" field (and \"rank_daily\": {rank: extra per day}) in data/hub/vendors.json quartermaster_stock; tailor cosmetics gate on {\"rank\": n} in cosmetic_costs. chevrons = stripes on your locker's rank plate. Code: scripts/hub/fame/fame_rank.gd.",
+  "ranks": [
+    {"name": "Unknown",   "fame": 0,   "division": "Scrap League", "gearhead_max_tier": 3, "chevrons": 0, "color": [0.55, 0.52, 0.48], "perk": "Gearhead sells up to Refined parts"},
+    {"name": "Regular",   "fame": 25,  "division": "Tin League",   "gearhead_max_tier": 3, "chevrons": 1, "color": [0.70, 0.74, 0.78], "perk": "Quartermaster stocks Steel Crates"},
+    {"name": "Contender", "fame": 75,  "division": "Iron League",  "gearhead_max_tier": 4, "chevrons": 2, "color": [0.45, 0.62, 0.85], "perk": "Gearhead sells Legendary parts, +1 Null Shard a day"},
+    {"name": "Headliner", "fame": 175, "division": "Steel League", "gearhead_max_tier": 4, "chevrons": 3, "color": [0.85, 0.45, 0.95], "perk": "Ring champions will fight you, Cipher Crates at the Quartermaster", "champions": true},
+    {"name": "Legend",    "fame": 350, "division": "Brass League", "gearhead_max_tier": 5, "chevrons": 4, "color": [1.00, 0.78, 0.25], "perk": "Gearhead sells Mystic parts, +1 Recall Tag a day", "champions": true}
+  ]
+}

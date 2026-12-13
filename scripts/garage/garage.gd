@@ -43,6 +43,7 @@ var center_stack: Control
 var bay_overlay: Control
 var mode_buttons: Dictionary = {}
 var scrap_label: Label
+var credits_tag: HBoxContainer   # Credits readout next to Scrap (C26)
 var record_label: Label
 var message_label: Label
 var _jury_offer: String = ""   # uid whose next click fits it jury-rigged
@@ -162,8 +163,16 @@ func _build_top_bar() -> Control:
 	hb.add_child(record_label)
 	var sp := PanelContainer.new()
 	sp.add_theme_stylebox_override("panel", Style.box(Color(0.16, 0.13, 0.06), Style.SCRAP.darkened(0.4), 1, 5, 10))
-	scrap_label = Style.label("0 SCRAP", 22, Style.SCRAP)
-	sp.add_child(scrap_label)
+	# Both wallets the bay deals in, named like the hub names them, each with
+	# its icon and a tooltip saying where it comes from and goes (C26).
+	var wallet := HBoxContainer.new()
+	wallet.add_theme_constant_override("separation", 10)
+	sp.add_child(wallet)
+	credits_tag = Currency.tag("credits", "0 Cr", 18)
+	wallet.add_child(credits_tag)
+	var scrap_tag := Currency.tag("scrap", "0 Scrap", 18, Style.SCRAP)
+	scrap_label = Currency.amount_label(scrap_tag)
+	wallet.add_child(scrap_tag)
 	hb.add_child(sp)
 	return p
 
@@ -690,7 +699,8 @@ func _refresh_selection() -> void:
 
 
 func _update_scrap() -> void:
-	scrap_label.text = "%d SCRAP" % GameState.scrap
+	scrap_label.text = "%d Scrap" % GameState.scrap
+	Currency.amount_label(credits_tag).text = HubUI.money(LootVault.credits(), "credits")
 	if _last_scrap >= 0 and _last_scrap != GameState.scrap:
 		var up := GameState.scrap > _last_scrap
 		scrap_label.modulate = Color(0.6, 1.4, 0.6) if up else Color(1.5, 0.6, 0.5)

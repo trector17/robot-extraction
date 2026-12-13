@@ -96,12 +96,15 @@ func _build() -> void:
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(spacer)
-	credits_label = _label("", 22, CREDIT_COL)
-	credits_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	header.add_child(credits_label)
-	scrap_label = _label("", 22, SCRAP_COL)
-	scrap_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	header.add_child(scrap_label)
+	# Wallet readouts with currency icon + tooltip (C26).
+	var ct := Currency.tag("credits", "", 22, CREDIT_COL)
+	ct.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	credits_label = Currency.amount_label(ct)
+	header.add_child(ct)
+	var st := Currency.tag("scrap", "", 22, SCRAP_COL)
+	st.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	scrap_label = Currency.amount_label(st)
+	header.add_child(st)
 	var close := _button("CLOSE", close_bay)
 	close.custom_minimum_size = Vector2(120, 40)
 	close.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -169,8 +172,8 @@ func _expand(c: Control, min_w: float = 0.0) -> Control:
 func refresh() -> void:
 	if not is_inside_tree():
 		return
-	credits_label.text = "%d CR" % LootVault.balance("credits")
-	scrap_label.text = "%d SCRAP" % LootVault.balance("scrap")
+	credits_label.text = "%d Cr" % LootVault.balance("credits")
+	scrap_label.text = "%d Scrap" % LootVault.balance("scrap")
 	_refresh_stash()
 	_refresh_valuables()
 	_refresh_collection()
@@ -206,8 +209,8 @@ func _refresh_stash() -> void:
 		if why != "":
 			h.add_child(_label("Junk: no value", 15, DIM))
 			continue
-		h.add_child(_expand(_label("Gearhead's: %d CR" % VendorLogic.instance_price(inst), 14, DIM), 150))
-		h.add_child(_button("Fence  +%d CR" % LootVault.fence_part_value(uid), _do.bind(LootVault.fence_part.bind(uid))))
+		h.add_child(_expand(Currency.tag("credits", "Gearhead's: %d CR" % VendorLogic.instance_price(inst), 14, DIM), 150))
+		h.add_child(Currency.on_button(_button("Fence  +%d CR" % LootVault.fence_part_value(uid), _do.bind(LootVault.fence_part.bind(uid))), "credits"))
 	# C37: parts stored inside a stashed chassis stay listed, so they never
 	# look lost. Take one out to fence it.
 	for hp in Holds.held_parts():
@@ -242,7 +245,7 @@ func _refresh_valuables() -> void:
 	var total := LootVault.fence_price(LootVault.valuables_value())
 	var top := HBoxContainer.new()
 	top.add_child(_expand(_label("The fence takes valuables at %d%% of Gearhead's price. Components are kept for crafting." % roundi(LootVault.fence_rate() * 100), 14, DIM)))
-	top.add_child(_button("FENCE ALL VALUABLES  +%d CR" % total, _do.bind(LootVault.sell_all_valuables.bind(LootVault.fence_rate())), total > 0))
+	top.add_child(Currency.on_button(_button("FENCE ALL VALUABLES  +%d CR" % total, _do.bind(LootVault.sell_all_valuables.bind(LootVault.fence_rate())), total > 0), "credits"))
 	valuables_box.add_child(top)
 	var ids: Array = []
 	for id in LootVault.items:
@@ -264,9 +267,9 @@ func _refresh_valuables() -> void:
 			h.add_child(_label("Component: keep for crafting", 14, ACCENT))
 			continue
 		var each := Loot.item_sell_value(id)
-		h.add_child(_button("Fence 1  +%d CR" % LootVault.fence_price(each), _do.bind(LootVault.fence_item.bind(id, 1))))
+		h.add_child(Currency.on_button(_button("Fence 1  +%d CR" % LootVault.fence_price(each), _do.bind(LootVault.fence_item.bind(id, 1))), "credits"))
 		if n > 1:
-			h.add_child(_button("Fence %d  +%d CR" % [n, LootVault.fence_price(each * n)], _do.bind(LootVault.fence_item.bind(id, n))))
+			h.add_child(Currency.on_button(_button("Fence %d  +%d CR" % [n, LootVault.fence_price(each * n)], _do.bind(LootVault.fence_item.bind(id, n))), "credits"))
 
 
 ## Collectibles (with set progress), keys and treasure maps.
@@ -281,7 +284,7 @@ func _refresh_collection() -> void:
 		var done := bool(prog["complete"])
 		head.add_child(_expand(_label("%s   %d / %d" % [String(st.get("name", sid)), int(prog["have"]), int(prog["total"])], 18, ACCENT if done else Color.WHITE), 300))
 		head.add_child(_expand(_label("Set bonus +%d CR" % int(prog["bonus"]), 14, CREDIT_COL), 140))
-		head.add_child(_button("FENCE FULL SET  +%d CR" % LootVault.fence_price(int(prog["value"]) + int(prog["bonus"])), _do.bind(LootVault.sell_set.bind(String(sid), LootVault.fence_rate())), done))
+		head.add_child(Currency.on_button(_button("FENCE FULL SET  +%d CR" % LootVault.fence_price(int(prog["value"]) + int(prog["bonus"])), _do.bind(LootVault.sell_set.bind(String(sid), LootVault.fence_rate())), done), "credits"))
 		var strip := HFlowContainer.new()
 		strip.add_theme_constant_override("separation", 6)
 		collection_box.add_child(strip)
@@ -318,7 +321,7 @@ func _refresh_collection() -> void:
 		h.add_child(_expand(_label("[%s %s]  %s" % [Loot.tier_name(int(info.get("tier", 1))), tag, String(info.get("desc", ""))], 13, DIM), 380))
 		var each := Loot.item_sell_value(id)
 		if each > 0 and t == "collectible":
-			h.add_child(_button("Fence 1  +%d CR" % LootVault.fence_price(each), _do.bind(LootVault.fence_item.bind(id, 1))))
+			h.add_child(Currency.on_button(_button("Fence 1  +%d CR" % LootVault.fence_price(each), _do.bind(LootVault.fence_item.bind(id, 1))), "credits"))
 		elif t != "collectible":
 			h.add_child(_label("Used in the yard", 14, ACCENT))
 
@@ -333,8 +336,8 @@ func _refresh_vault() -> void:
 	if cost < 0:
 		top.add_child(_button("Vault maxed (%d)" % max_slots, func() -> void: pass, false))
 	else:
-		top.add_child(_button("BUY SLOT  %d CR" % cost, _do.bind(LootVault.buy_vault_slot), LootVault.balance("credits") >= cost,
-			"Next slot costs %d Credits." % cost))
+		top.add_child(Currency.on_button(_button("BUY SLOT  %d CR" % cost, _do.bind(LootVault.buy_vault_slot), LootVault.balance("credits") >= cost,
+			"Next slot costs %d Credits." % cost), "credits"))
 	vault_box.add_child(top)
 
 	var grid := GridContainer.new()
@@ -446,10 +449,13 @@ func _refresh_tools() -> void:
 		var craft: Dictionary = t.get("craft", {})
 		if not craft.is_empty():
 			var can := LootVault.can_craft(String(id))
-			h.add_child(_button("Craft  %s" % _cost_text(craft), _do.bind(LootVault.craft_tool.bind(String(id))), can["ok"], String(can["msg"])))
+			var cb := _button("Craft  %s" % _cost_text(craft), _do.bind(LootVault.craft_tool.bind(String(id))), can["ok"], String(can["msg"]))
+			if int(craft.get("scrap", 0)) > 0:
+				Currency.on_button(cb, "scrap")
+			h.add_child(cb)
 		var buy := int(t.get("buy", 0))
 		if buy > 0:
-			h.add_child(_button("Buy  %d CR" % buy, _do.bind(LootVault.buy_tool.bind(String(id))), LootVault.balance("credits") >= buy))
+			h.add_child(Currency.on_button(_button("Buy  %d CR" % buy, _do.bind(LootVault.buy_tool.bind(String(id))), LootVault.balance("credits") >= buy), "credits"))
 		if craft.is_empty() and buy <= 0:
 			h.add_child(_label("Found only in the field", 14, ACCENT))
 

@@ -72,6 +72,34 @@ static func held(filter: String, sort: String) -> Array:
 	return out
 
 
+## C21: `fresh` (sorted instances) rearranged so uids already in `prev` keep
+## their old relative order. New uids go right after their predecessor in the
+## fresh sort (or first); uids no longer present just drop out.
+static func keep_order(fresh: Array, prev: Array[String]) -> Array:
+	var rank := {}
+	for i in prev.size():
+		rank[prev[i]] = i
+	var known: Array = []
+	for inst in fresh:
+		if rank.has(String(inst["uid"])):
+			known.append(inst)
+	known.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(rank[String(a["uid"])]) < int(rank[String(b["uid"])]))
+	var out: Array = known
+	var last := ""
+	for inst in fresh:
+		var uid := String(inst["uid"])
+		if not rank.has(uid):
+			var at := 0
+			if last != "":
+				for j in out.size():
+					if String(out[j]["uid"]) == last:
+						at = j + 1
+						break
+			out.insert(at, inst)
+		last = uid
+	return out
+
+
 static func _type_index(inst: Dictionary) -> int:
 	return PartDB.PART_TYPES.find(String(PartDB.get_part(String(inst["id"])).get("slot", "")))
 

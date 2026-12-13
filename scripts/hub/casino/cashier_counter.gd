@@ -33,6 +33,7 @@ var _plaques: Dictionary = {}           # amount -> Node3D
 var _your_root: Node3D
 var _cap_label: Label3D
 var _wallet_label: Label3D
+var _wallet_icons: Array = []   # Sprite3D per wallet line (C26)
 var _cap_glow: MeshInstance3D
 
 
@@ -152,6 +153,7 @@ func _build() -> void:
 	bx.call(self, Vector3(0.8, 0.012, 0.3), Vector3(0, TOP_Y + 0.003, -0.15), Color(0.05, 0.05, 0.06))  # pass slot tray
 	var plate := CasinoSlotMachine.label(self, "CHIPS  1 Cr each      CASH OUT  90%", Vector3(0, 1.395, -0.11), Color(1.0, 0.9, 0.6), 34, 0.0014)
 	plate.outline_size = 4
+	Currency.pin_to_label(Currency.sprite3d(plate, "chips", Vector3.ZERO, 0.0012), plate, "")  # C26
 
 	# Bill stacks (buy Chips): a tent card with the price behind each.
 	for k in BUY_PRESETS.size():
@@ -171,9 +173,11 @@ func _build() -> void:
 		bx.call(node, Vector3(0.03, 0.012 * layers + 0.004, 0.088), Vector3(0, 0.006 * layers + 0.004, 0), Color(0.95, 0.92, 0.8))  # paper band
 		var tent := bx.call(node, Vector3(0.17, 0.08, 0.008), Vector3(0, 0.07, -0.08), Color(0.08, 0.06, 0.05)) as MeshInstance3D
 		tent.rotation.x = -0.35
-		var l3 := CasinoSlotMachine.label(node, "%d Cr" % amt, Vector3(0, 0.072, -0.074), Color(0.6, 1.0, 0.65), 44, 0.0012)
+		# C26: the coin icon stands in for "Cr" after the price.
+		var l3 := CasinoSlotMachine.label(node, "%d" % amt, Vector3(-0.012, 0.072, -0.074), Color(0.6, 1.0, 0.65), 44, 0.0012)
 		l3.rotation.x = -0.35
-		var c := HubClickable.make(node, Vector3(0.2, 0.12, 0.2), Vector3(0, 0.05, -0.02), "Buy %d Chips for %d Credits  [%d]" % [amt, amt, k + 1], func(_b: int, _p: Vector3) -> void: buy(amt))
+		Currency.pin_to_label(Currency.sprite3d(l3, "credits", Vector3.ZERO, 0.0011), l3, str(amt))
+		var c := HubClickable.make(node, Vector3(0.2, 0.12, 0.2), Vector3(0, 0.05, -0.02), "Buy %d Chips for %d Credits  [%d]\n%s" % [amt, amt, k + 1, Currency.tip("chips")], func(_b: int, _p: Vector3) -> void: buy(amt))
 		c.highlight = top_mesh
 		buy_buttons[amt] = c
 	var buy_lbl := CasinoSlotMachine.label(self, "BUY CHIPS", Vector3(-0.645, TOP_Y + 0.005, 0.79), Color(0.6, 1.0, 0.65), 36, 0.0013)
@@ -199,7 +203,8 @@ func _build() -> void:
 	add_child(wp)
 	CasinoArt.bbox(wp, Vector3(0.44, 0.13, 0.02), Vector3(0, 0.085, 0), CasinoArt.brass(0.4), 0.005)
 	CasinoArt.bbox(wp, Vector3(0.4, 0.1, 0.006), Vector3(0, 0.085, 0.009), CasinoArt.plastic(Color(0.06, 0.04, 0.03), 0.3), 0.002)
-	_wallet_label = CasinoSlotMachine.label(wp, "", Vector3(0, 0.085, 0.012), Color(1.0, 0.92, 0.7), 28, 0.0011)
+	_wallet_label = CasinoSlotMachine.label(wp, "", Vector3(0.01, 0.085, 0.012), Color(1.0, 0.92, 0.7), 28, 0.0011)
+	_wallet_icons = [Currency.sprite3d(_wallet_label, "credits", Vector3.ZERO, 0.0007), Currency.sprite3d(_wallet_label, "chips", Vector3.ZERO, 0.0007)]  # C26
 
 
 ## Rebuilds your chip stacks and the signs from HubState.
@@ -228,6 +233,9 @@ func refresh() -> void:
 		var l := CasinoSlotMachine.label(slot, txt, Vector3(0, 0.03, 0.09), Color(1.0, 0.88, 0.5) if have else Color(0.55, 0.55, 0.55), 30, 0.0011)
 		l.rotation.x = -1.0
 		var tip := ("Cash out %d Chips for %d Credits (10%% fee)  [%d]" % [n, recv, k + 5]) if have else "You don't have %s Chips" % ("any" if amt < 0 else str(n))
+		tip += "\n" + Currency.tip("credits")
+		if have:
+			Currency.pin_to_label(Currency.sprite3d(l, "credits", Vector3.ZERO, 0.0008), l, "", 1)  # C26: the "-> N Cr" line
 		var c := HubClickable.make(slot, Vector3(0.18, 0.16, 0.18), Vector3(0, 0.06, 0), tip, func(_b: int, _p: Vector3) -> void: cash_out(amt))
 		cash_buttons[amt] = c
 	var left := HubState.chips_left_today()
@@ -235,6 +243,8 @@ func refresh() -> void:
 	_cap_label.modulate = Color(0.5, 1.0, 0.6) if left > 0 else Color(1.0, 0.35, 0.3)
 	_cap_glow.material_override = CasinoSlotMachine.mat(Color(0.05, 0.2, 0.12) if left > 0 else Color(0.25, 0.04, 0.04), 0.6)
 	_wallet_label.text = "CREDITS  %d\nCHIPS  %d" % [HubState.credits, HubState.chips]
+	for i in _wallet_icons.size():
+		Currency.pin_to_label(_wallet_icons[i], _wallet_label, "", i)
 
 
 # ================================================================ actions

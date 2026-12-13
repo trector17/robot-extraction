@@ -15,7 +15,7 @@ func setup(p_hub: Hub) -> void:
 	var t := Node3D.new()
 	t.name = "PilotTerminal"
 	t.position = TERMINAL_POS
-	t.rotation.y = PI / 2   # screen faces west, into the Base
+	t.rotation.y = -PI / 2   # screen faces west, into the Base (PI / 2 pointed it at the east wall)
 	add_child(t)
 	var dark := Color(0.1, 0.1, 0.12)
 	Hub.solid_box(t, Vector3(1.4, 1.0, 0.7), Vector3(0, 0.5, 0.15), Color(0.16, 0.16, 0.19))

@@ -160,14 +160,8 @@ func load_settings() -> void:
 	values = {}
 	for k in DEFAULTS:
 		values[k] = _copy(DEFAULTS[k])
-	if not FileAccess.file_exists(save_path):
-		return
-	var f := FileAccess.open(save_path, FileAccess.READ)
-	if f == null:
-		return
-	var data: Variant = JSON.parse_string(f.get_as_text())
+	var data: Variant = SafeSave.read_dict(save_path, "Settings")
 	if typeof(data) != TYPE_DICTIONARY:
-		push_warning("Settings: %s unreadable, using defaults" % save_path)
 		return
 	for k in data:
 		if not DEFAULTS.has(k):
@@ -184,9 +178,7 @@ func load_settings() -> void:
 
 
 func save_settings() -> void:
-	var f := FileAccess.open(save_path, FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify(values, "  "))
+	SafeSave.write_json(save_path, values)
 
 
 # ------------------------------------------------------------------- apply
@@ -315,11 +307,12 @@ func apply_to_world(root: Node) -> void:
 
 func _on_node_added(n: Node) -> void:
 	if n is Light3D or n is WorldEnvironment:
-		_apply_node_deferred.call_deferred(n)
+		_apply_node_deferred.call_deferred(n.get_instance_id())  # id: the node may be freed first
 
 
-func _apply_node_deferred(n: Node) -> void:
-	if not is_instance_valid(n):
+func _apply_node_deferred(id: int) -> void:
+	var n := instance_from_id(id) as Node
+	if n == null:
 		return
 	if n is Light3D:
 		_apply_light(n as Light3D)

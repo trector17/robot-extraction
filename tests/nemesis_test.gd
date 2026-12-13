@@ -426,7 +426,7 @@ func _run() -> void:
 
 func _finish() -> void:
 	for p in [GameState.save_path, HubState.save_path, LootVault.save_path]:
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
+		SafeSave.remove_all(p)
 	print("== Nemesis test: %d checks, %d failures ==" % [checks, failures])
 	print("RESULT: %s" % ("PASS" if failures == 0 else "FAIL"))
 	get_tree().quit(1 if failures > 0 else 0)

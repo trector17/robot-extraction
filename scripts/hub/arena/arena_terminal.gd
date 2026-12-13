@@ -209,7 +209,7 @@ func refresh() -> void:
 			int(r["elo"]), int(r["wins"]), int(r["losses"]), ArenaRivals.build_summary(r["loadout"]).replace(" / ", "\n")]
 	else:
 		var b: Array = arena.ranked_bracket()
-		(_screen["rival"] as Label3D).text = "? ? ?\n\nONE OF THE %d CLOSEST-RATED\n%s CLASS RIVALS\n\nPICK SIM OR PILOT FIRST:\nYOU CAN'T SWITCH AFTER" % [b.size(), cls]
+		(_screen["rival"] as Label3D).text = "? ? ?\n\nONE OF THE %d CLOSEST-RATED\n%s CLASS RIVALS\n%s: %s\n\nPICK SIM OR PILOT FIRST:\nYOU CAN'T SWITCH AFTER" % [b.size(), cls, FameRank.division().to_upper(), FameRank.rival_parts_text().to_upper()]
 	var err: String = arena.ranked_check()
 	var status := ""
 	var col := HubUI.ACCENT

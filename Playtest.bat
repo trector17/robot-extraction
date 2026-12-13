@@ -4,6 +4,8 @@ rem  Playtest.bat - pull the latest code and launch the game in Godot 4.8.
 rem
 rem    Double-click            -> pull, re-import, run the game
 rem    Playtest.bat edit       -> pull, re-import, open the Godot editor
+rem    Playtest.bat real       -> run on the Real economy profile (own save,
+rem                               no test bankroll). Playtest-Real.bat does this.
 rem    (Open-Editor.bat does the "edit" version with a double-click.)
 rem
 rem  Godot location: looks for Godot_v4.8-stable_win64.exe on your Desktop.
@@ -52,6 +54,9 @@ rem --- 3. Launch -------------------------------------------------------------
 if /i "%~1"=="edit" (
     echo  Opening the Godot editor...
     start "" "%GODOT%" --path "%CD%" --editor
+) else if /i "%~1"=="real" (
+    echo  Starting the game on the Real economy profile...
+    start "" "%GODOT%" --path "%CD%" -- --profile=real
 ) else (
     echo  Starting the game...
     start "" "%GODOT%" --path "%CD%"

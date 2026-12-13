@@ -40,6 +40,7 @@ var deploy_map: String = ""       # map picked in the mech bay ("" = default map
 
 func _ready() -> void:
 	_setup_input()
+	save_path = SaveProfile.path_for(DEFAULT_SAVE_PATH)  # economy profile (scripts/dev/save_profile.gd)
 	load_game()
 
 

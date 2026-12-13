@@ -49,6 +49,7 @@ var stats: Dictionary = {}       # free-form counters for hub modules
 
 
 func _ready() -> void:
+	save_path = SaveProfile.path_for(DEFAULT_SAVE_PATH)  # economy profile (scripts/dev/save_profile.gd)
 	load_game()
 
 

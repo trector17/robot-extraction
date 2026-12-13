@@ -84,7 +84,19 @@ In GitHub Desktop, click **Current branch** at the top and pick the branch (for 
 
 ## Playtest bankroll (on for now)
 
-While `data/playtest.json` has `"enabled": true`, the game tops you up every time the hub or the mech bay opens: 1,000,000 Credits and Scrap, 100,000 Chips, 500 Fame, 50 charges of every crate tool and a fully expanded vault. Spend freely; it refills. Balances above the floor are never reduced. To play with the real economy, set `"enabled": false` in that file (or change the amounts). Tests never get the bankroll.
+While `data/playtest.json` has `"enabled": true`, the game tops you up every time the hub or the mech bay opens: 1,000,000 Credits and Scrap, 100,000 Chips, 500 Fame, 50 charges of every crate tool and a fully expanded vault. Spend freely; it refills. Balances above the floor are never reduced. Tests never get the bankroll.
+
+## Real economy profile (separate save)
+
+To feel the game as a real player would, switch to the **Real economy** profile. It is a separate pilot with its own save files (`user://profiles/real/`), the normal 750 Cr start, no bankroll, maps that unlock by extractions, and the normal pilot-level gates on the home base. Your playtest pilot and its save are untouched, and you can switch back and forth.
+
+- **In game:** Esc > Settings > Gameplay > Economy profile. Pick "Real economy" (in the hub or mech bay; not mid-run). The game reloads into the hub on that profile and remembers the choice.
+- **Launcher:** double-click `Playtest-Real.bat` (or run `Playtest.bat real`). That session uses Real economy without changing your saved choice.
+- **Exported exe:** add `-- --profile=real` to the shortcut's target.
+
+The pause menu shows which profile you are on ("LINK PAUSED · REAL ECONOMY"). Settings and robot paint are shared between profiles.
+
+`tests/career_sim.tscn` plays a Real economy pilot from level 1 to 12 through the real game code and writes a report (see the file header).
 
 ## Troubleshooting
 

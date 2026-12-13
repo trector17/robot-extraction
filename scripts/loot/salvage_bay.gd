@@ -121,7 +121,7 @@ func _build() -> void:
 	var status_panel := PanelContainer.new()
 	status_panel.add_theme_stylebox_override("panel", _box_style(PANEL_BG, Color(0.25, 0.26, 0.3)))
 	root.add_child(status_panel)
-	status_label = _label("The fence takes a %d%% cut. Crack crates at the Pilot Bay crate counter or your Workbench; break parts down at the Workshop." % roundi(100 - LootVault.fence_rate() * 100), 15, DIM)
+	status_label = _label(default_status(), 15, DIM)
 	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD
 	status_panel.add_child(status_label)
 
@@ -363,6 +363,12 @@ func _vault_cell(i: int) -> Control:
 	if HomeBase.is_built("workbench"):
 		v.add_child(_label("Workbench: free with your own tool" if tool != "" else "Workbench: needs %s" % Loot.item_name(LootVault.tool_needed_for(tier)), 13, DIM))
 	return p
+
+
+## The idle status line: fence cut, where crates crack (the Workbench is
+## named only once it is built; playtest SELL-3), where parts break down.
+static func default_status() -> String:
+	return "The fence takes a %d%% cut. Crack crates at %s; break parts down at the Workshop." % [roundi(100 - LootVault.fence_rate() * 100), crack_where()]
 
 
 ## Where crates can be cracked (hub venues only).

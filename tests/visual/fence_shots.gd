@@ -4,7 +4,7 @@ extends Node
 ## with valuables, a full collection set and separate part copies.
 ##   xvfb-run -a -s "-screen 0 1600x900x24" godot --path . --rendering-driver opengl3 \
 ##     --resolution 1600x900 res://tests/visual/fence_shots.tscn -- --shot=bay_stash --out=/abs/x.png
-## Shots: bay_stash, bay_vault, broker_mat, broker_offer, counter (Pilot Bay
+## Shots: bay_stash, bay_vault, bay_tools, broker_mat, broker_offer, counter (Pilot Bay
 ## crate counter with T1-T5 crates, no Workbench), counter_crack (T5 cracked).
 
 const HubScript := preload("res://scripts/hub/hub.gd")
@@ -44,7 +44,11 @@ func _run() -> void:
 		var bay: Node = load("res://scripts/loot/salvage_bay.gd").new()
 		add_child(bay)
 		await _frames(4)
-		bay.tabs.current_tab = 3 if shot == "bay_vault" else 0
+		if shot != "bay_stash":
+			LootVault.vault_slots = maxi(LootVault.vault_slots, 6)
+			LootVault.add_crate(4)   # T4/T5 show their counter price (C114)
+			LootVault.add_crate(5)
+		bay.tabs.current_tab = {"bay_vault": 3, "bay_tools": 4}.get(shot, 0)
 		bay.refresh()
 		await _frames(20)
 		await _save(out)

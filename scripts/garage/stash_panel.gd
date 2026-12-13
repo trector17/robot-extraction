@@ -112,7 +112,9 @@ func set_type_filter(f: String) -> void:
 	if not Logic.FILTERS.has(f):
 		return
 	filter = f
-	(filter_buttons[f] as Button).set_pressed_no_signal(true)
+	# set_pressed_no_signal skips the ButtonGroup, so light only this one
+	for k in filter_buttons:
+		(filter_buttons[k] as Button).set_pressed_no_signal(k == f)
 	refresh()
 	filter_changed.emit(f)
 

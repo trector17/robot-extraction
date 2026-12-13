@@ -308,10 +308,15 @@ func is_equipped(uid: String) -> bool:
 ## Fits an owned instance into a slot (or clears it with uid ""). Returns
 ## an error message, or "" on success. Moving a part between the two arm
 ## slots is allowed.
-func equip(slot: String, uid: String) -> String:
+## The assembly tier lock is always enforced (playtest mode too). Pass
+## jury = true to fit a part one tier over your assembly "jury-rigged":
+## its affixes are off and its condition counts as at most 60%
+## (HomeBase.JURY_*, applied in BuildStats.effective_part).
+func equip(slot: String, uid: String, jury: bool = false) -> String:
 	if not PartDB.SLOT_TYPES.has(slot):
 		return "Unknown slot %s." % slot
 	if uid == "":
+		_clear_jury(String(equipped.get(slot, "")))
 		equipped[slot] = ""
 		_sync_loadout()
 		return ""
@@ -324,12 +329,22 @@ func equip(slot: String, uid: String) -> String:
 	# home: part tiers above your assembly (Pilot Bay frame / home Robot Assembly) can't be fitted.
 	# Skipped while loading a save: HubState (home progress) loads after GameState,
 	# and parts that were fitted when saved stay fitted.
-	var tier_why := "" if _loading else HomeBase.tier_block_reason(int(p.get("tier", 1)))
+	var tier := int(p.get("tier", 1))
+	var tier_why := "" if _loading else HomeBase.tier_block_reason(tier)
 	if tier_why != "" and equipped_slot(uid) == "":
-		return tier_why
+		if not jury:
+			return tier_why
+		if not HomeBase.can_jury_rig(tier):
+			return "Too far over your assembly to jury-rig. " + tier_why
+		inst["jury"] = true
+	elif tier_why == "" and not _loading:
+		inst.erase("jury")  # fits properly now (assembly upgraded)
 	var other := equipped_slot(uid)
 	if other != "" and other != slot:
 		equipped[other] = ""
+	var prev := String(equipped.get(slot, ""))
+	if prev != uid:
+		_clear_jury(prev)
 	equipped[slot] = uid
 	# A worn chassis is the cargo bag, not a container: its hold empties
 	# into the stash (inventory: Holds).
@@ -338,6 +353,20 @@ func equip(slot: String, uid: String) -> String:
 	_sync_loadout()
 	return ""
 
+
+
+## A part taken off the robot is no longer jury-rigged.
+func _clear_jury(uid: String) -> void:
+	if uid == "":
+		return
+	var inst := get_instance(uid)
+	if not inst.is_empty():
+		inst.erase("jury")
+
+
+## True if this owned part is fitted jury-rigged (over-tier, see equip()).
+func is_jury_rigged(uid: String) -> bool:
+	return bool(get_instance(uid).get("jury", false)) and is_equipped(uid)
 
 
 ## Trades the two arm weapons (either arm may be empty). Returns "" on

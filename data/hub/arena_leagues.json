@@ -1,0 +1,215 @@
+{
+  "_readme": "Ring league rivals (playtest 2 ECON-3): builds capped at a part tier so the low Fame divisions draw rivals on low-tier parts. Picked by tests/arena_leagues.tscn for a spread of matchups against the free starter build (starter_p = the starter's sim win chance). Ids are L<cap>_<n> in file order per cap.",
+  "leagues": [
+    {
+      "cap": 2,
+      "cls": "Light",
+      "loadout": {
+        "chassis": "comp_shell_tinker",
+        "chip": "steady_eye",
+        "core": "furnace_heart",
+        "head": "marksman_eye",
+        "legs": "skimmer_skirt",
+        "weapon_l": "chain_whip",
+        "weapon_r": "power_fist"
+      },
+      "starter_p": 0.68
+    },
+    {
+      "cap": 2,
+      "cls": "Light",
+      "loadout": {
+        "chassis": "comp_shell_bulwark",
+        "chip": "coolant_logic",
+        "core": "comp_micro_cell",
+        "head": "brawler_jaw",
+        "legs": "comp_mini_treads",
+        "weapon_l": "rivet_storm",
+        "weapon_r": "ripsaw_bar"
+      },
+      "starter_p": 0.5
+    },
+    {
+      "cap": 2,
+      "cls": "Light",
+      "loadout": {
+        "chassis": "comp_shell_skitter",
+        "chip": "trigger_happy",
+        "core": "reactor_core",
+        "head": "bucket_helm",
+        "legs": "cartwheel_bogies",
+        "weapon_l": "rivet_storm",
+        "weapon_r": "scrap_rifle"
+      },
+      "starter_p": 0.36
+    },
+    {
+      "cap": 2,
+      "cls": "Middle",
+      "loadout": {
+        "chassis": "comp_shell_bulwark",
+        "chip": "tripwire_logic",
+        "core": "slag_furnace",
+        "head": "lookout_dome",
+        "legs": "skimmer_skirt",
+        "weapon_l": "plasma_spitter",
+        "weapon_r": "gravedigger_claw"
+      },
+      "starter_p": 0.68
+    },
+    {
+      "cap": 2,
+      "cls": "Middle",
+      "loadout": {
+        "chassis": "comp_shell_bulwark",
+        "chip": "junk_chip",
+        "core": "furnace_heart",
+        "head": "kiln_crest",
+        "legs": "walker_legs",
+        "weapon_l": "thornball_mace",
+        "weapon_r": "grapple_claw"
+      },
+      "starter_p": 0.5
+    },
+    {
+      "cap": 2,
+      "cls": "Middle",
+      "loadout": {
+        "chassis": "ore_drum",
+        "chip": "hotfoot",
+        "core": "reactor_core",
+        "head": "brawler_jaw",
+        "legs": "cartwheel_bogies",
+        "weapon_l": "cinder_hose",
+        "weapon_r": "mule_carbine"
+      },
+      "starter_p": 0.32
+    },
+    {
+      "cap": 2,
+      "cls": "Heavy",
+      "loadout": {
+        "chassis": "brawler_hull",
+        "chip": "hotfoot",
+        "core": "reactor_core",
+        "head": "bucket_helm",
+        "legs": "ox_quad",
+        "weapon_l": "brass_hornet",
+        "weapon_r": "flare_pistol"
+      },
+      "starter_p": 0.68
+    },
+    {
+      "cap": 2,
+      "cls": "Heavy",
+      "loadout": {
+        "chassis": "kiln_hull",
+        "chip": "ion_whisper",
+        "core": "scrapheap_generator",
+        "head": "periscope_mast",
+        "legs": "ox_quad",
+        "weapon_l": "cinder_hose",
+        "weapon_r": "pounder_cannon"
+      },
+      "starter_p": 0.5
+    },
+    {
+      "cap": 2,
+      "cls": "Heavy",
+      "loadout": {
+        "chassis": "turtle_dome",
+        "chip": "junk_chip",
+        "core": "furnace_heart",
+        "head": "brawler_jaw",
+        "legs": "heavy_treads",
+        "weapon_l": "flare_pistol",
+        "weapon_r": "pounder_cannon"
+      },
+      "starter_p": 0.32
+    },
+    {
+      "cap": 3,
+      "cls": "Light",
+      "loadout": {
+        "chassis": "light_frame",
+        "chip": "kiln_logic",
+        "core": "ion_lattice",
+        "head": "bucket_helm",
+        "legs": "comp_hover_wheels",
+        "weapon_l": "gutter_scattergun",
+        "weapon_r": "searing_edge"
+      },
+      "starter_p": 0.45
+    },
+    {
+      "cap": 3,
+      "cls": "Light",
+      "loadout": {
+        "chassis": "relay_frame",
+        "chip": "red_mist",
+        "core": "ion_lattice",
+        "head": "periscope_mast",
+        "legs": "comp_skitter_legs",
+        "weapon_l": "hailstorm_pod",
+        "weapon_r": "comp_tack_driver"
+      },
+      "starter_p": 0.18
+    },
+    {
+      "cap": 3,
+      "cls": "Middle",
+      "loadout": {
+        "chassis": "conductor_frame",
+        "chip": "trigger_happy",
+        "core": "dynamo_cell",
+        "head": "marksman_eye",
+        "legs": "creeper_crawlers",
+        "weapon_l": "rivet_storm",
+        "weapon_r": "searing_edge"
+      },
+      "starter_p": 0.41
+    },
+    {
+      "cap": 3,
+      "cls": "Middle",
+      "loadout": {
+        "chassis": "razorback_wedge",
+        "chip": "magpie_logic",
+        "core": "signal_heart",
+        "head": "compound_eye",
+        "legs": "huntsman_stalker",
+        "weapon_l": "pyre_lance",
+        "weapon_r": "flare_pistol"
+      },
+      "starter_p": 0.18
+    },
+    {
+      "cap": 3,
+      "cls": "Heavy",
+      "loadout": {
+        "chassis": "kiln_hull",
+        "chip": "overvolt_daemon",
+        "core": "scrapheap_generator",
+        "head": "periscope_mast",
+        "legs": "smelter_treads",
+        "weapon_l": "gravedigger_claw",
+        "weapon_r": "gravedigger_claw"
+      },
+      "starter_p": 0.41
+    },
+    {
+      "cap": 3,
+      "cls": "Heavy",
+      "loadout": {
+        "chassis": "siege_body",
+        "chip": "junk_chip",
+        "core": "reactor_core",
+        "head": "lookout_dome",
+        "legs": "heavy_treads",
+        "weapon_l": "spade_claw",
+        "weapon_r": "magpie_rack"
+      },
+      "starter_p": 0.18
+    }
+  ]
+}

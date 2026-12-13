@@ -57,7 +57,9 @@ func _farm(pool: Array, cal: Dictionary) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 99
 	for k in FARM_FIGHTS:
-		var opp := ArenaRivals.pick_opponent(pool, cls, p_elo, rng.randi(), lo, fame >= 175)
+		# Ring wins only: the division caps and champions follow Fame
+		var rk := FameRank.rank(fame)
+		var opp := ArenaRivals.pick_opponent(pool, cls, p_elo, rng.randi(), lo, bool(FameRank.info(rk).get("champions", false)), FameRank.rival_max_tier(rk))
 		var r: Dictionary = pool[opp]
 		var p := ArenaCalibration.estimate(lo, {}, r["loadout"], r.get("insts", {}), Arena.ODDS_FIGHTS, k + 1)
 		var res := ArenaSim.simulate(lo, r["loadout"], 7000 + k * 13, {"inst_b": r.get("insts", {})})
@@ -79,8 +81,8 @@ func _farm(pool: Array, cal: Dictionary) -> void:
 		var e := ArenaRivals.elo_update(p_elo, int(r["elo"]), 1.0 if won else 0.0)
 		p_elo = e[0]
 		r["elo"] = e[1]
-	print("FARM starter x%d: win %.0f%%  net %+d Cr (%+.1f per fight, first 20 fights %+d)  final Elo %d  vs champions %d/%d  mean |p - outcome| %.2f" % [
-		FARM_FIGHTS, 100.0 * wins / FARM_FIGHTS, net, float(net) / FARM_FIGHTS, net20, p_elo, champ_w, champ_n, odds_err / FARM_FIGHTS])
+	print("FARM starter x%d: win %.0f%%  net %+d Cr (%+.1f per fight, first 20 fights %+d)  final Elo %d  vs champions %d/%d  mean |p - outcome| %.2f  Ring Fame %d (%s)" % [
+		FARM_FIGHTS, 100.0 * wins / FARM_FIGHTS, net, float(net) / FARM_FIGHTS, net20, p_elo, champ_w, champ_n, odds_err / FARM_FIGHTS, fame, FameRank.division(FameRank.rank(fame))])
 	_heavy(pool)
 
 

@@ -77,7 +77,7 @@ static func tier_blocked(i: int) -> Array[String]:
 			continue
 		var tier := int(PartDB.get_part(id).get("tier", 0))
 		if HomeBase.tier_block_reason(tier) != "" and String(GameState.loadout.get(String(s), "")) != id:
-			out.append("%s (tier %d)" % [PartDB.part_name(id), tier])
+			out.append("%s (needs %s)" % [PartDB.part_name(id), HomeBase.tier_lock_badge(tier)])
 	return out
 
 

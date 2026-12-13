@@ -305,8 +305,13 @@ func _draw_tile(e: Dictionary, key: String, cells: Rect2i, font: Font, alpha: fl
 			var nm := Attachments.mods_of(inst).size()
 			if nm > 0:
 				sub += ("  " if sub != "" else "") + "+%d mod" % nm
+			var lift := 0.0
 			if Holds.is_container(inst):
 				_draw_hold_badge(inst, r, font, alpha)
+				lift = clampi(int(cell_px * 0.13), 10, 15) + 9.0
+			var ptier := int(PartDB.get_part(String(e.get("id", ""))).get("tier", 0))
+			if HomeBase.is_tier_locked(ptier):
+				_draw_lock_badge(HomeBase.tier_lock_badge(ptier), r, font, alpha, lift)
 		"item":
 			sub = "x%d" % int(e.get("count", 1))
 			sub_col = Style.TEXT
@@ -345,6 +350,23 @@ func _draw_hold_badge(inst: Dictionary, r: Rect2, font: Font, alpha: float) -> v
 		var f := float(used) / maxf(1.0, float(total))
 		draw_rect(Rect2(box.position.x, box.end.y - 2, box.size.x * f, 2), Color(c, alpha))
 	draw_string(font, Vector2(box.position.x + 5, box.end.y - 5), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(c, alpha))
+
+
+## Tier lock: a small padlock and the assembly mark that unlocks the part
+## ("Mk II"), bottom-left (above the hold badge on a chassis).
+func _draw_lock_badge(mark: String, r: Rect2, font: Font, alpha: float, lift: float) -> void:
+	var fs := clampi(int(cell_px * 0.13), 10, 15)
+	var tw := font.get_string_size(mark, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var lw := float(fs) * 0.8
+	var box := Rect2(r.position.x + 4, r.end.y - fs - 12 - lift, tw + lw + 14, fs + 6)
+	var c := Style.BAD
+	draw_rect(box, Color(0.16, 0.03, 0.03, 0.88 * alpha))
+	draw_rect(box, Color(c, 0.95 * alpha), false, 1.0)
+	# Padlock: shackle arc over a body.
+	var body := Rect2(box.position.x + 4, box.position.y + box.size.y * 0.45, lw, box.size.y * 0.42)
+	draw_arc(Vector2(body.get_center().x, body.position.y), lw * 0.32, PI, TAU, 10, Color(c, alpha), 1.6)
+	draw_rect(body, Color(c, alpha))
+	draw_string(font, Vector2(body.end.x + 4, box.end.y - 5), mark, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(c.lightened(0.3), alpha))
 
 
 ## Fallback while the art renders (or in headless runs): a simple glyph.

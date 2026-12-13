@@ -1,0 +1,4 @@
+[gd_scene format=3]
+[ext_resource type="Script" path="res://tests/arena_calibrate.gd" id="1"]
+[node name="ArenaCalibrate" type="Node"]
+script = ExtResource("1")

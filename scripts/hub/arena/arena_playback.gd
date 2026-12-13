@@ -20,6 +20,9 @@ signal callout(text: String)
 const TracerScript := preload("res://scripts/yard/tracer.gd")
 const SLOT_SHORT := {"chassis": "Chassis", "head": "Head", "legs": "Legs", "weapon_l": "L arm", "weapon_r": "R arm", "core": "Core", "chip": "Chip"}
 const SPEEDS: Array[float] = [1.0, 2.0, 4.0]
+## Render layers 12 / 13 hold each side's own body (see pov_cull_mask).
+const POV_LAYERS: Array[int] = [1 << 11, 1 << 12]
+const ALL_LAYERS := 0xFFFFF
 const SIDE_COLORS: Array[Color] = [Color(0.4, 0.95, 1.0), Color(1.0, 0.45, 0.35)]
 
 var hub: Hub
@@ -66,6 +69,7 @@ func setup(p_hub: Hub, p_fight: Dictionary) -> void:
 		var visual := Node3D.new()
 		root.add_child(visual)
 		var lo: Dictionary = los[side]
+		var mx: Dictionary = (result["max_hp"][side] as Dictionary) if result.has("max_hp") else ArenaSim.max_hp(lo)
 		var info := RobotBuilder.build(visual, lo, "player" if side == 0 else "enemy")
 		var oh := Label3D.new()
 		oh.text = "OVERHEAT"
@@ -86,12 +90,30 @@ func setup(p_hub: Hub, p_fight: Dictionary) -> void:
 		tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		tag.position = Vector3(0, float(info["chest_height"]) + 1.2, 0)
 		root.add_child(tag)
+		# Robot POV cams: this robot's own body (chassis, head, core) lives only
+		# on its POV layer, so its camera can see past its own glowing visor.
+		for slot in ["chassis", "head", "core"]:
+			var sl: Dictionary = (info["slots"] as Dictionary).get(slot, {})
+			if sl.has("pivot"):
+				_set_layers(sl["pivot"], POV_LAYERS[side])
 		bots.append({
 			"root": root, "visual": visual, "info": info, "loadout": lo,
-			"max": ArenaSim.max_hp(lo), "hp": ArenaSim.max_hp(lo), "destroyed": {},
+			"max": mx.duplicate(), "hp": mx.duplicate(), "destroyed": {},
 			"oh_label": oh, "tag": tag, "oh_until": -1.0, "ko": false, "tw": null,
 		})
 	_apply_frame(0.0)
+
+
+## Camera cull mask for robot side's POV: everything but its own body.
+static func pov_cull_mask(side: int) -> int:
+	return ALL_LAYERS & ~int(POV_LAYERS[clampi(side, 0, 1)])
+
+
+static func _set_layers(n: Node, layers: int) -> void:
+	if n is VisualInstance3D:
+		(n as VisualInstance3D).layers = layers
+	for ch in n.get_children():
+		_set_layers(ch, layers)
 
 
 func current_tick() -> int:
@@ -322,6 +344,11 @@ func _apply_event(ev: Dictionary, visuals: bool) -> void:
 			if hit:
 				_sparks(aim, Color(1.0, 0.75, 0.3) if String(ev["dtype"]) != "energy" else Color(0.5, 0.9, 1.0), 4)
 				impact.emit(float(ev["dmg"]))
+		"splash":
+			var hit_bot: Dictionary = bots[int(ev["who"])]
+			_set_hp(hit_bot, String(ev["part"]), float(ev["hp"]))
+			if visuals:
+				_sparks(_part_pos(hit_bot, String(ev["part"])), Color(1.0, 0.55, 0.2), 5)
 		"hazard":
 			var who: Dictionary = bots[int(ev["who"])]
 			_set_hp(who, String(ev["part"]), float(ev["hp"]))

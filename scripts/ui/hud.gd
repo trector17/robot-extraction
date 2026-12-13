@@ -71,6 +71,7 @@ var integrity_critical: bool = false
 var _hurt: float = 0.0
 var _last_usec: int = 0
 var part_rows: Dictionary = {}   # slot -> {bar, label}
+var part_list_box: VBoxContainer  # PART DAMAGE MAP rows live here (rebuilt on refit)
 var heat_bar: ProgressBar
 var heat_label: Label
 var cargo_label: Label
@@ -188,28 +189,10 @@ func _build() -> void:
 	var title := _label("PART DAMAGE MAP", 13, Color(0.55, 0.95, 1.0))
 	title.add_theme_constant_override("outline_size", 3)
 	vb.add_child(title)
-	for slot in PartDB.SLOTS:
-		if not player.parts.has(slot):
-			continue
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 8)
-		var tag := _label(String(PART_TAGS.get(slot, slot.to_upper())), 11, Color(0.55, 0.75, 0.8))
-		tag.custom_minimum_size = Vector2(78, 0)
-		tag.add_theme_constant_override("outline_size", 3)
-		row.add_child(tag)
-		var name_l := _label(PartDB.part_name(String(player.parts[slot]["id"])), 14)
-		name_l.custom_minimum_size = Vector2(170, 0)
-		name_l.clip_text = true
-		var bar := ProgressBar.new()
-		bar.custom_minimum_size = Vector2(130, 10)
-		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		bar.show_percentage = false
-		bar.max_value = 100
-		_style_bar(bar)
-		row.add_child(name_l)
-		row.add_child(bar)
-		vb.add_child(row)
-		part_rows[slot] = {"bar": bar, "label": name_l, "row": row, "flash": 0.0}
+	part_list_box = vb
+	_build_part_rows()
+	if not player.refitted.is_connected(_on_player_refitted):
+		player.refitted.connect(_on_player_refitted)
 
 	# Heat (bottom centre)
 	var heat_box := VBoxContainer.new()
@@ -321,6 +304,42 @@ func _build() -> void:
 	if settings:
 		settings.changed.connect(func(_k: String) -> void: _apply_settings())
 	_apply_settings()
+
+
+## One row per fitted part: tag, part name, health bar. Rebuilt after a
+## field swap so the names follow what the robot actually wears (C20).
+func _build_part_rows() -> void:
+	for slot in part_rows:
+		var old_row: Control = part_rows[slot]["row"]
+		part_list_box.remove_child(old_row)
+		old_row.queue_free()
+	part_rows.clear()
+	for slot in PartDB.SLOTS:
+		if not player.parts.has(slot):
+			continue
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		var tag := _label(String(PART_TAGS.get(slot, slot.to_upper())), 11, Color(0.55, 0.75, 0.8))
+		tag.custom_minimum_size = Vector2(78, 0)
+		tag.add_theme_constant_override("outline_size", 3)
+		row.add_child(tag)
+		var name_l := _label(PartDB.part_name(String(player.parts[slot]["id"])), 14)
+		name_l.custom_minimum_size = Vector2(170, 0)
+		name_l.clip_text = true
+		var bar := ProgressBar.new()
+		bar.custom_minimum_size = Vector2(130, 10)
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		bar.show_percentage = false
+		bar.max_value = 100
+		_style_bar(bar)
+		row.add_child(name_l)
+		row.add_child(bar)
+		part_list_box.add_child(row)
+		part_rows[slot] = {"bar": bar, "label": name_l, "row": row, "flash": 0.0}
+
+
+func _on_player_refitted() -> void:
+	_build_part_rows()
 
 
 ## Settings > HUD opacity / Show control hints.

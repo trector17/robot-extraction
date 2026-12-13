@@ -2,7 +2,7 @@
 
 A playable demo of the robot extraction game, built in **Godot 4.8** with placeholder box art. You play a human pilot who walks a living hub city, then puts on a headset to remote-pilot a robot you built from salvaged parts into a huge, hostile scrapyard. Get back out alive and you keep everything you carried.
 
-**The loop:** walk the hub → sit in your link rig → build your bot in the mech bay → link in to Rustfield → fight, loot buildings and containers, strip wrecks, haul crates → extract (or lose the haul) → crack crates and sell loot in the Salvage Bay → spend Credits in the hub on parts, arena fights, the casino and the arcade.
+**The loop:** walk out of the public Pilot Bay → sit in a link pod → build your bot in the mech bay → link in to Rustfield → fight, loot buildings and containers, strip wrecks, haul crates → extract before the raid clock closes the exits (or lose the haul) → unplug and walk the hub: crack crates at the Pilot Bay crate counter, sell parts and valuables at Gearhead's on Vendor Row → spend Credits on parts, Ring fights, the casino and the arcade, and earn Fame, a rank you keep.
 
 | Hub plaza | Mech bay | Rustfield |
 |---|---|---|
@@ -43,7 +43,9 @@ Or, on GitHub, click **Code → Download ZIP** and unzip it.
 2. Click **Import & Edit**. The first import takes a few seconds.
 3. Press **F5** (or the ▶ Play button at the top right) to run the game.
 
-Your progress saves automatically to Godot's user folder: raid progress to `user://scrapline_save.json`. Hub progress saves separately to `user://scrapline_hub.json`, and the vault and tools to their own file. Use **Reset save** in the garage to start a new pilot.
+Your progress saves automatically to Godot's user folder: raid progress to `user://scrapline_save.json`. Hub progress saves separately to `user://scrapline_hub.json`, and the vault and tools to their own file. Use **Reset save** in the mech bay to start a new pilot.
+
+**Two economy profiles.** The default **Playtest bankroll** profile tops your Credits, Scrap, Chips and Fame back up every time you open the hub or mech bay, so testers can try everything (`data/playtest.json`). The **Real economy** profile starts a fresh pilot on 750 Credits with its own save files under `user://profiles/real/`. Switch in **Esc > Settings > Gameplay > Economy profile** (hub or mech bay only), or run `Playtest-Real.bat`. Details: [docs/PLAYTESTING.md](docs/PLAYTESTING.md).
 
 ## 4. Controls
 
@@ -53,7 +55,7 @@ Your progress saves automatically to Godot's user folder: raid progress to `user
 |---|---|
 | Walk / run | W A S D / Shift |
 | Look | Mouse |
-| Use (doors, vendors, tables, the link rig) | E |
+| Use (doors, vendors, tables, link pods) | E |
 | Close a window / free the mouse | Esc |
 
 **In a deployment (as the robot)**
@@ -83,24 +85,29 @@ You see through the robot's optics (headset view) by default. Press **V** (or **
 
 Tuning for camera, sensitivity, dash and per-locomotion momentum is in `data/mechanics/controls.json`. Weapon behaviour numbers are in `data/mechanics/weapons.json`, and enemy AI numbers are in `data/mechanics/ai.json`.
 
-## 5. Your first 20 minutes
+## 5. Your first hour
 
-1. **Hub.** The game opens in your **Base**. Use the mirror to change your pilot's look, then walk out the door into the **Plaza**. Talk to the named NPCs for tips.
-2. **Look around.** Vendor Row and the Neon Nook Arcade are to the east, the Lucky Bolt Casino to the west, and The Ring arena to the north. You start with 750 Credits.
-3. **Build.** Go back to your Base and press **E** at the **LINK RIG**. This opens the mech bay. Click a slot, pick a part from the stash, and watch the weight, power and heat budgets. The AI chip slot and your companion bot's logic chips are in here too.
-4. **Link in.** Click **LINK IN**. You drop into the south end of Rustfield. Press **M** for the map.
-5. **Raid the Outer Yard.** Drive into a town and enter a building (its roof hides). **Hold E** on bags, boxes, lockers and safes to search them. Fight rogue bot squads, and saw parts off to get them intact. Strip the wrecks.
-6. **Extract.** Stand on a green Outer Yard beacon for 5 seconds. You wake up in the mech bay, and **LAST RUN** lists what you banked.
-7. **Salvage Bay.** Open **SALVAGE BAY** from the mech bay's top bar. Crack locked crates with your Pry Bar, sell valuables, and break down or sell spare parts.
-8. **Spend it.** Click **Unplug** to walk back to the hub. Buy parts on Vendor Row, enter your build in a Ranked Ring fight, bet Chips at the casino, or play the arcade.
-9. **Go big.** Link in again and head north through a gate into the **Red Yard**. It has elite bots, AI rival pilots, a boss, and the best crates. Red Yard lifts must be called in and held for 60 seconds. If you die there, you lose your equipped parts too (one Recall Tag saves your best part).
-10. **Broke?** **Deploy free Junkyard Bot** in the mech bay always works. It costs nothing and keeps anything it extracts.
+1. **Register.** A new game opens the Pilot Registry: pick your callsign and look. You then stand in the public **Pilot Bay**, the starter hangar south-east of the Plaza. New pilots don't have a Base of their own yet.
+2. **Build.** Walk to the row of **link pods** along the south wall and press **E** on a free one (pods marked IN USE are taken by other pilots). You sit down, the visor drops, and the **mech bay** opens. Click a slot, pick a part from the stash, and watch the weight, power and heat budgets. The AI chip slot and your companion bot's logic chips are in here too. The Pilot Bay's shared frame fits parts up to **Standard** tier. A higher-tier part shows its lock: click it twice to **jury-rig** it one tier up, with its affixes off and its condition capped.
+3. **Link in.** Pick a map with the **MAP** button (Rustfield to start; Smelter Row opens after 2 extracts), check the pre-deploy strip above **LINK IN**, then click **LINK IN**. You drop into the south end of the map. Press **M** for the map.
+4. **Raid the Outer Yard.** Drive into a town and enter a building (its roof hides). **Hold E** on bags, boxes, lockers and safes to search them. Fight rogue bot squads, and saw parts off to get them intact. Strip the wrecks. You can wear parts you find straight away from the inventory (**Tab**).
+5. **Watch the raid clock.** A raid lasts **30 minutes** (timer at the top of the screen). The three Outer Yard beacons go dark one by one at 20, 15 and 10 minutes left, in a random order each run, each with a 60 s warning. After the last one closes, only Red Yard lifts can get you out. At 0:00 the link is severed.
+6. **Extract.** Stand on an open green Outer Yard beacon for 5 seconds. You wake up in the mech bay, and **LAST RUN** lists what you banked, the XP you earned and any **Fame**.
+7. **Unplug.** Click **Unplug: back to the Pilot Bay**. Take locked crates to the **crate counter** on the Pilot Bay's north wall: the clerk cracks any tier for a fee, and much less if you carry a cracking tool that fits. Then follow the coloured floor lines from the **Plaza directory** board outside the roller door.
+8. **Sell and spend.** **Gearhead's** on **Vendor Row** buys parts, valuables and collection sets at full price, one copy at a time, so you choose exactly what goes. (The **Salvage Bay** in the mech bay is a remote fence that pays 60%.) Buy parts at Gearhead's, Red Yard supplies at the Quartermaster, enter a **Ranked Ring** fight, bet Chips at the casino, or play the arcade.
+9. **Go big.** Link in again and head north through a gate into the **Red Yard**. It has elite bots, AI rival pilots, a boss and the best crates. The gates are **one way**: once you are 3 m past the shutter you are committed and must leave by a Red Yard lift, which you call in and hold for 60 seconds. If you die there, you lose your equipped parts too, except the parts you tag with **Recall Tags** (pick them in the mech bay).
+10. **Broke?** **Deploy free Junkyard Bot** in the mech bay always works. It costs nothing, never loses anything, and keeps whatever it extracts.
+11. **Move out.** At pilot level 5, buy a home lot (2,500 Credits + 200 Scrap) at the **HOME PIPE** kiosk by the Base window on the Plaza. Your own **Base** comes with a link rig, a Robot Assembly that fits Refined parts (later marks fit Legendary and Mystic), a mirror, and room to build more stations, such as a Workbench that cracks crates free with your own tools.
+
+**Quitting mid-run counts as a severed link.** Quitting to desktop, closing the window or a crash during a run applies that zone's death rule: in the Outer Yard you lose the haul, in the Red Yard you also lose your equipped parts. The pause menu warns you first.
 
 ## 6. What's in the demo
 
 ### The overworld hub
 
-The game now boots into the hub. You play a human pilot who walks a private **Base** and the shared **Plaza** outside its door. Sit in the **link rig** in your Base (press E) to open the garage console and deploy; **Unplug** in the garage walks you back out.
+The game boots into the hub. You play a human pilot who walks the shared **Plaza** and the venues around it. New pilots work out of the public **Pilot Bay**: press **E** on a free link pod to open the mech bay and deploy. **Unplug** in the mech bay takes the headset off and walks you back out: to the Pilot Bay, or to your Base once you own one. At pilot level 5 you can buy a private **Base** (a home lot) and deploy from your own link rig instead.
+
+Finding your way: the **Plaza directory** board on the Base's east wall, right outside the Pilot Bay roller door, lists every venue. Coloured lines painted on the floor run from the roller door to each entrance: red to The Ring, pink to the casino, amber to Vendor Row, green to the arcade. Cyan arrows lead back to the Pilot Bay.
 
 | Base | Plaza |
 |---|---|
@@ -110,16 +117,17 @@ The game now boots into the hub. You play a human pilot who walks a private **Ba
 
 | Place | What you can do |
 |---|---|
-| Base | Link rig (build and deploy), your robot on a display stand, run board, mirror (change your look) |
-| Plaza | Statue of the Brass Tusk, billboard and news ticker, crowd of 38 pilots, 5 named NPCs with tips |
-| The Ring (north) | Enter your build in Ranked Ring fights (25 Cr entry), watch live with 3 cameras, replay booth, bet Chips on exhibition fights at the betting window |
+| Pilot Bay (south-east) | Where new pilots spawn. 8 public link pods (build and deploy), the shared assembly frame (parts up to Standard tier), the crate counter (cracks every crate tier for a Credits fee, much less with your own tool), the home lot board |
+| Plaza | Directory board and floor guide lines, statue of the Brass Tusk, billboard and news ticker, a crowd of pilots, 5 named NPCs with tips, the HOME PIPE kiosk (home lots from level 5) |
+| The Ring (north) | Ranked Ring fights (25 Cr entry, wins pay Credits and Fame): choose SIM BOUT or PILOT (you fly it) before the rival is drawn from your rating band. Your Fame rank sets your division. Watch live with 3 cameras, replay shelf, bet Chips on exhibition fights at the bookie's booth. Parts are never lost in the Ring |
 | Lucky Bolt Casino (west) | Cashier (Credits to Chips), 2 blackjack tables, roulette, 4 slot machines, bar. Session timer and net win/loss shown inside |
-| Vendor Row (east) | Sell and buy parts, Scrap Exchange, contract board (3 daily jobs), tailor (unlock pilot cosmetics), ramen stall |
+| Vendor Row (east) | Gearhead's Salvage (buy parts; sell parts, valuables and collection sets at full price), Scrap Exchange, contract board, Quartermaster (Red Yard supplies, crates and keys by Fame rank), Threadbare Tailor (pilot cosmetics), Rust Ramen |
 | Neon Nook Arcade (east) | 3 original minigames (Scrap Stacker, Rivet Rush, Core Breach), tickets and prize counter, claw machine |
+| Base (home lot, level 5+) | Your own link rig, robot hangar with the Robot Assembly (higher marks fit higher tiers), mirror (change your look), Wanted board, Neural Link terminal, run board, and stations you build: Workbench (crack crates free with your own tools), Bunk, Recycler, Repair Dock and more |
 
 Hub controls: **WASD** walk, **Shift** run, **mouse** look, **E** use, **Esc** close a window or free the mouse.
 
-All gambling uses Chips bought with in-game Credits. A new pilot starts with 750 Credits. Hub progress (look, Credits, Chips, Fame) saves to `user://scrapline_hub.json`, separate from the raid save.
+All gambling uses Chips bought with in-game Credits. A new pilot on the Real economy profile starts with 750 Credits. Hub progress (look, Credits, Chips, Fame, home base) saves to `user://scrapline_hub.json`, separate from the raid save.
 
 ### Robot builder (the garage)
 
@@ -140,8 +148,9 @@ The garage is a full mech bay: 89 parts across 6 slots (chassis, locomotion, two
 - **53 rogue bots** in squads that patrol between districts. Red Yard bots are elites, and a **Vault Warden boss** guards Vault Works. Bots far from you sleep to save CPU.
 - **AI rival pilots** stand in for other players in the Red Yard until online play exists. They link in over time, loot wrecks and containers, call in extracts, ambush your extract, and fight rogue bots and each other. Killing one is a jackpot: its wreck holds its parts and everything it carried.
 - **Alert level.** Gunfire, kills and extract flares raise it. At 40%, 70% and 95% reinforcement waves arrive.
-- **Extraction.** Outer Yard beacons are always open (hold 5 s). Red Yard lifts must be **called in**: stand on one to fire a flare that everyone sees, it opens after 60 s, and stays open for 30 s.
-- **Death rules by zone.** In the Outer Yard you lose the haul and keep your equipped parts. In the Red Yard you also lose your equipped parts, except one **Recall Tag** (given to your highest-tier part for now). Junkyard bots never lose anything.
+- **Raid clock.** Every raid lasts 30 minutes. The three Outer Yard beacons close for good at 20, 15 and 10 minutes left, in a random order each run, each with a 60 s warning (banner, amber beam, flashing HUD pip). With all three dark, only Red Yard lifts can extract: go through a gate. At 2:00 the link starts failing, and at 0:00 it is severed (the zone's death rule applies). Tune it under `raid_clock` in `data/maps.json`.
+- **Extraction.** Open Outer Yard beacons take a 5 s hold. Red Yard lifts must be **called in**: stand on one to fire a flare that everyone sees, it opens after 60 s, and stays open for 30 s. A lift call that can't arrive before 0:00 is refused.
+- **Death rules by zone.** In the Outer Yard you lose the haul and keep your equipped parts (worn). In the Red Yard you also lose your equipped parts, except the ones carrying a **Recall Tag** (you choose them in the mech bay). Junkyard bots never lose anything. Quitting, closing the game or crashing mid-run counts as a severed link and applies the same rule.
 - **Weather and day/night.** Clear, overcast, rain (cools your bot faster), fog, dust storms (scanner degraded) and thunderstorms with lightning that damages anything it hits. Weather cuts how far bots can see you.
 - **Minimap** in the corner (rotates with you, shows bots within scanner range) and a **tactical map on M**.
 - About 220 searchable containers and guarded locked crates are spread across the map (see Loot below).
@@ -172,7 +181,7 @@ Red Yard rival pilots are now **persistent characters** with generated callsigns
 - **Nemeses come back** in later Red Yard runs with priority (higher chance per grudge, earlier link-in) and are announced: "Tamsin Ashollow has linked in. They're carrying your Ion Laser." Their name tag shows NEMESIS, a red ring marks them, and they taunt you in the log.
 - **Kill them** and their wreck holds your stolen parts. Strip them and extract to get them back, plus a **Credits bounty that scales with rank**, paid only if you extract. The nemesis drops a rank and loses the grudge. After 3 defeats they retire.
 - **Kill any rival** and there's a chance they come back with a **revenge** grudge (Hunters are the most likely).
-- The **Wanted board** on the back wall of your Base shows posters of your top nemeses: portrait, callsign, rank, trait, what they stole and their bounty. LAST RUN adds a "Nemesis" line when one is involved.
+- The **Wanted board** on the back wall of your Base (once you own a home) shows posters of your top nemeses: portrait, callsign, rank, trait, what they stole and their bounty. LAST RUN adds a "Nemesis" line when one is involved.
 
 Design and interfaces: [docs/nemesis.md](docs/nemesis.md); tuning in `data/nemesis.json`.
 
@@ -207,7 +216,7 @@ Set the belt in the mech bay with **GADGETS** on the top bar. You can buy gadget
 
 ### Core abilities (Overdrive)
 
-Every core part grants one active ability. Press **C** (gamepad: **View/Back**) in a run. The core's tooltip in the mech bay shows which one you get, and a widget left of the heat bar shows the cooldown. Cheap cores get weaker versions (60% for a Junk Cell up to 130% for a relic core).
+Every core part grants one active ability. Press **C** (gamepad: **View/Back**) in a run. The core's tooltip in the mech bay shows which one you get, and a widget left of the heat bar shows the cooldown. Cheap cores get weaker versions (60% for a Junk Cell up to 130% for a Mystic core).
 
 | Ability | Cores | Effect |
 |---|---|---|
@@ -226,15 +235,15 @@ Red Yard elites put up a Bulwark when hurt, the Vault Warden pulses you when you
 
 ### Loot
 
-- **Six rarity tiers** (Junk, Scrap, Standard, Refined, Prototype, Relic) with rarity-coloured pickups. Higher tiers roll **affixes** that modify a part's stats, and each part instance keeps its own condition and affixes.
+- **Six rarity tiers** (Junk, Scrap, Standard, Refined, Legendary, Mystic) with rarity-coloured pickups. Higher tiers roll **affixes** that modify a part's stats, and each part instance keeps its own condition and affixes.
 - **Searchable containers** across the map: duffel bags, field packs, cardboard boxes, supply crates, toolboxes, lockers, server racks, wall safes and scrap heaps. Searching takes time and raises the alert level.
-- **Locked crates** come in five rarities: Rust (green), Steel (blue), Cipher (purple), Encrypted (orange) and Null (red). They sit in guarded spots. Carrying one slows you down and takes up an arm. Drop it with **G** to fight. Extract with it, then open it at base with a cracking tool of equal or higher tier (Pry Bar, Arc Cutter, Cipher Spike, Codebreaker, Null Key).
+- **Locked crates** come in five rarities: Rust (green), Steel (blue), Cipher (purple), Encrypted (orange) and Null (red). They sit in guarded spots. Carrying one slows you down and takes up an arm. Drop it with **G** to fight. Extract with it, then have it cracked at the **Pilot Bay crate counter** (any tier, for a fee; the fee drops a lot if you carry a tool that fits) or, once you own a home, at your **Workbench** for free with your own tool of equal or higher tier (Pry Bar, Arc Cutter, Cipher Spike, Codebreaker, Null Key).
 - **Wreck pockets:** destroyed bots can carry bonus parts and valuables on top of their own parts.
-- **Salvage Bay** (in the mech bay): a vault for crates, crate opening with a reveal, selling valuables and spare parts for Credits, breaking parts down for Scrap, crafting and buying cracking tools, and buying vault slots.
+- **Selling.** **Gearhead's** on Vendor Row is the full-price buyer: parts (one copy at a time, priced by condition, refine, stars and affixes), valuables and collection sets. The **Salvage Bay** in the mech bay is a remote fence that pays 60% of that. It also shows your crate vault (and where each crate can be cracked), crafts and sells cracking tools, and sells vault slots. Break parts down for Scrap at the Workshop or Recycler (one price everywhere).
 
 ### Pilot progression
 
-Your pilot levels up across runs. Open the **Pilot screen** from the **Neural Link terminal** in your Base (east wall by the door) or the **PILOT** button in the mech bay's top bar.
+Your pilot levels up across runs. Open the **Pilot screen** with the **PILOT** button in the mech bay's top bar, or, once you own a home, from the **Neural Link terminal** in your Base (east wall by the door).
 
 ![Pilot screen](docs/screenshots/pilot.png)
 
@@ -244,6 +253,20 @@ Your pilot levels up across runs. Open the **Pilot screen** from the **Neural Li
 - **Daily challenges.** 3 run challenges a day from a pool of 12, picked by date. They track live (a log line and banner when one completes) and pay XP and Credits when the run ends. They are separate from the Vendor Row contract board.
 
 Tune everything in `data/progression.json`. Details: [docs/progression.md](docs/progression.md).
+
+### Fame rank
+
+Fame is a rank you keep, never a currency you spend. You earn it by extracting (Outer Yard 2, Red Yard 6, plus bonuses for harder maps, the boss, rivals and kills, up to 30 a run, nothing on a severed link), in the Ring, and from one signed arcade poster a day. Each rank opens more of the hub:
+
+| Rank | Fame | Ring division | Opens |
+|---|---|---|---|
+| Newcomer | 0 | Scrap League | Gearhead's sells up to Refined |
+| Regular | 25 | Tin League | Steel Crates at the Quartermaster |
+| Contender | 75 | Iron League | Legendary at Gearhead's, +1 Null Shard a day |
+| Headliner | 175 | Steel League | Ring champions will fight you, Cipher Crates, +1 Brass Key a day |
+| Legend | 350 | Brass League | Mystic at Gearhead's, +1 Recall Tag a day |
+
+Your rank shows under your callsign on the HUD, on your locker plate and on Sarge's board at the Quartermaster. Tuning: `data/hub/fame_ranks.json`.
 
 ### One economy
 
@@ -258,14 +281,14 @@ Every system has a headless test scene that prints PASS or FAIL for each check a
 tests/run_all.sh /path/to/godot
 
 # Or one suite at a time
-godot --headless --path . res://tests/flow_test.tscn    # end-to-end: hub → rig → garage → Rustfield → garage → hub
+godot --headless --path . res://tests/flow_test.tscn    # end-to-end: hub → link pod → mech bay → Rustfield → mech bay → hub
 ```
 
 | Suite | Covers |
 |---|---|
 | `flow_test` | The integrated demo loop through the real main scene |
 | `smoke_test` | Core combat, salvage, extraction and death rules (classic yard) |
-| `hub_test` | Hub city, vendors, arena, casino, arcade, contracts (405 checks) |
+| `hub_test` | Hub city, Pilot Bay, home base, vendors, Fame ranks, arena, casino, arcade, contracts, wayfinding |
 | `builder_test`, `garage_test`, `companion_test` | Part catalog, mech bay UI, workshop, companion logic chips |
 | `deploy_test`, `world_gen_test`, `director_test`, `weather_test`, `minimap_test` | Rustfield map, zones, enemies and rivals, weather, minimap |
 | `loot_test`, `loot_world_test`, `salvage_test` | Drop tables, containers, crates, Salvage Bay |
@@ -282,7 +305,8 @@ godot --headless --path . res://tests/flow_test.tscn    # end-to-end: hub → ri
 scripts/main.gd          Scene router: hub, garage (mech bay), yard (Rustfield), yard_classic
 scripts/autoload/        PartDB (parts), GameState (stash, loadout, Scrap, runs),
                          HubState (pilot, Credits/Chips/Fame ledger), LootVault (vault, tools, valuables)
-scripts/hub/             Overworld: Base, Plaza, arena, casino, vendors, arcade, NPCs
+scripts/hub/             Overworld: Plaza, Pilot Bay, Base, arena, casino, vendors, arcade, NPCs, Fame ranks, wayfinding
+scripts/home/            Home base (lot, stations, hangar) and the public Pilot Bay props
 scripts/garage/, builder/, companion/   Mech bay UI, build math, workshop, companion logic chips
 scripts/deploy/          Rustfield: world gen, weather, enemy director, AI rivals, minimap, extracts
 scripts/loot/            Drop tables, containers, locked crates, Salvage Bay

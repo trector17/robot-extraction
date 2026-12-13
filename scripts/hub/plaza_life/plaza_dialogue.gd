@@ -18,6 +18,9 @@ const TREES := {
 			"options": [["Any tips?", "tips"], ["How did I do?", "memory"], ["Bye", "bye"]]},
 		"tips": {"lines": ["Your link rig is in your Base. Sit in it to build your bot and deploy to the Yard.", "Out there nothing you carry is yours until you extract. Die with a full hold and it's all gone."],
 			"options": [["Who's the statue?", "statue"], ["What's new?", "news"], ["Bye", "bye"]]},
+		# Pilots without a home base (see node()): they link in from the public Pilot Bay.
+		"tips_starter": {"lines": ["No Base yet? Then you link in from the Pilot Bay, south-east of here. Follow the cyan arrows down the lane and sit in any free pod.", "Out there nothing you carry is yours until you extract. And mind the raid clock: the Outer Yard beacons go dark one by one."],
+			"options": [["Who's the statue?", "statue"], ["What's new?", "news"], ["Bye", "bye"]]},
 		"statue": {"lines": ["Brass Tusk. I was in the stands the night it went forty-nil.", "Never lost a part. Not one bolt. They don't build pilots like Varga anymore."],
 			"options": [["Any tips?", "tips"], ["What's new?", "news"], ["Bye", "bye"]]},
 		"news": {"lines": ["New? The rust gets in deeper every year. That's new.", "And the kids keep getting braver. Or dumber. Hard to tell from here."],
@@ -64,7 +67,7 @@ const TREES := {
 			"options": [["How do I get famous?", "fame"], ["What's new?", "news"], ["Bye", "bye"]]},
 		"back": {"lines": ["Yo, %s! Back for a rematch?"],
 			"options": [["What's my best?", "memory"], ["What's new?", "news"], ["Bye", "bye"]]},
-		"fame": {"lines": ["Fame's what gets you noticed around here.", "Win in the Ring, top the boards, extract big. Or wear a really loud jacket."],
+		"fame": {"lines": ["Fame's a rank, and nobody can take it off you. Every rank opens better shelves at Gearhead's.", "Extract from the Yard, and the Red Yard pays best. Win in the Ring. Or wear a really loud jacket."],
 			"options": [["What's new?", "news"], ["Bye", "bye"]]},
 		"news": {"lines": ["Vendor Row has new paint jobs. I'm saving up for the violet visor.", "Don't tell anyone. It's a whole look. I have a vision."],
 			"options": [["How do I get famous?", "fame"], ["Bye", "bye"]]},
@@ -77,8 +80,12 @@ static func has_npc(npc_name: String) -> bool:
 	return TREES.has(npc_name)
 
 
+## A node may have a "<id>_starter" twin for pilots who don't own a home
+## base yet (they have no Base and no link rig of their own).
 static func node(npc_name: String, id: String) -> Dictionary:
 	var tree: Dictionary = TREES.get(npc_name, {})
+	if not HomeBase.is_unlocked() and tree.has(id + "_starter"):
+		return tree[id + "_starter"]
 	return tree.get(id, {})
 
 
@@ -147,4 +154,6 @@ static func memory_line(npc_name: String) -> String:
 		return "%d fights in the Ring, %d wins. Folks are starting to say your name." % [fights, wins]
 	if GameState.runs > 0:
 		return "%d runs into the Yard and still standing." % GameState.runs
+	if not HomeBase.is_unlocked():
+		return "You haven't been out to the Yard yet, have you? Grab a free link pod in the Pilot Bay. Follow the cyan arrows."
 	return "You haven't been out to the Yard yet, have you? Your link rig is waiting in your Base."

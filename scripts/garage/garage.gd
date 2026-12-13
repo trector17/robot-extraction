@@ -328,8 +328,9 @@ func _build_center() -> Control:
 	junk_button.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	junk_button.pressed.connect(func() -> void: GameState.deploy(true))
 	side.add_child(junk_button)
-	var unplug := Style.button("Unplug: back to your Base", 13)  # Overworld hub
-	unplug.tooltip_text = "Take off the headset and walk the hub (casino, arena, vendors)."
+	# Starters have no Base: they come back to the public Pilot Bay (Hub.spawn_point).
+	var unplug := Style.button("Unplug: back to your Base" if HomeBase.is_unlocked() else "Unplug: back to the Pilot Bay", 13)
+	unplug.tooltip_text = "Take off the headset and walk the hub (Plaza, Vendor Row, the Ring, casino, arcade)."
 	unplug.clip_text = true
 	unplug.pressed.connect(func() -> void: GameState.request_scene("hub"))
 	side.add_child(unplug)

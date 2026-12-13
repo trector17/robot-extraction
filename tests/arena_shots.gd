@@ -9,10 +9,15 @@ const HubScript := preload("res://scripts/hub/hub.gd")
 var out_dir := "/tmp/arena"
 
 
+var only := ""  # --only=worn: just the terminal with worn parts (ECON-2)
+
+
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--out="):
 			out_dir = a.substr(6)
+		elif a.begins_with("--only="):
+			only = a.substr(7)
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	_run.call_deferred()
 
@@ -44,6 +49,24 @@ func _run() -> void:
 	if arena.is_live():
 		arena.playback.skip()
 	HubState.change("credits", 500, "test")
+	if only == "worn":
+		var insts := GameState.equipped_instances()
+		insts["chassis"]["condition"] = 0.73
+		insts["chassis"]["stars"] = 3
+		insts["chassis"]["refine"] = 3
+		var longest := ""
+		for id in PartDB.parts:
+			if PartDB.part_name(String(id)).length() > longest.length():
+				longest = PartDB.part_name(String(id))
+		PartDB.parts[insts["chassis"]["id"]]["name"] = longest  # widest row (Codex P2, PR 91)
+		insts["legs"]["condition"] = 0.35
+		insts["weapon_r"]["condition"] = 0.8
+		arena.terminal.focus()
+		arena.terminal.refresh()
+		await frames(90)
+		await shot("ring-terminal-worn")
+		get_tree().quit()
+		return
 	# terminal: bookmaker line for the real build
 	arena.terminal.focus()
 	await frames(90)

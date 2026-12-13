@@ -65,7 +65,15 @@ static func instance_price(inst: Dictionary) -> int:
 
 
 static func buy_price(id: String) -> int:
-	return int(round(sell_price(id) * float(data().get("buy_markup", 2.5))))
+	return int(round(sell_price(id) * buy_markup(id)))
+
+
+## Gearhead's markup for a part's tier: steeper on the top tiers so buying a
+## Mystic doesn't undercut the loot chase (C10). Falls back to buy_markup.
+static func buy_markup(id: String) -> float:
+	var d := data()
+	var by_tier: Dictionary = d.get("tier_buy_markup", {})
+	return float(by_tier.get(PartDB.tier_name(id), d.get("buy_markup", 2.5)))
 
 
 ## Copies in the stash that are not bolted onto the current loadout.
@@ -187,17 +195,29 @@ static func daily_stock(date: String = "") -> Array:
 	pool.sort()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = _seed_for(date, "stock")
-	# Fisher-Yates with the seeded rng so the result is stable per date.
-	for i in range(pool.size() - 1, 0, -1):
-		var j := rng.randi_range(0, i)
-		var tmp := pool[i]
-		pool[i] = pool[j]
-		pool[j] = tmp
+	# Weighted draw without replacement, by tier (C10): common tiers most
+	# days, a Legendary now and then, a Mystic rarely. Seeded per date.
+	var weights: Dictionary = data().get("daily_stock_tier_weight", {})
 	var n := mini(int(data().get("daily_stock_size", 6)), pool.size())
+	var picked: Array[String] = []
+	for k in n:
+		var total := 0.0
+		for id in pool:
+			total += float(weights.get(PartDB.tier_name(id), 1.0))
+		if total <= 0.0:
+			break
+		var roll := rng.randf() * total
+		var pick := pool[pool.size() - 1]
+		for id in pool:
+			roll -= float(weights.get(PartDB.tier_name(id), 1.0))
+			if roll < 0.0:
+				pick = id
+				break
+		picked.append(pick)
+		pool.erase(pick)
 	var qtys: Dictionary = data().get("daily_stock_qty", {})
 	var out: Array = []
-	for i in n:
-		var id := pool[i]
+	for id in picked:
 		out.append({"id": id, "price": buy_price(id), "qty": int(qtys.get(PartDB.tier_name(id), 1))})
 	return out
 

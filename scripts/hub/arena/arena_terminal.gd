@@ -198,9 +198,9 @@ func refresh() -> void:
 	var div := FameRank.division().to_upper()
 	var cls := ArenaRivals.weight_class(lo).to_upper()
 	(_screen["head"] as Label3D).text = "%s   -   %s CLASS" % [div, cls] if sealed else "%s   -   %s CLASS   -   CHOOSE HOW TO FIGHT" % [div, cls]
-	(_screen["you"] as Label3D).text = "%s\n%s CLASS  %d KG\nRATING %d   %s\nFAME RANK %s\n%s" % [
-		String(arena.player_name()).to_upper(), cls, int(st["weight"]),
-		int(arena.player_elo()), arena.player_record(), FameRank.rank_name().to_upper(), ArenaRivals.build_summary(lo).replace(" / ", "\n")]
+	(_screen["you"] as Label3D).text = "%s   RATING %d  %s\n%s %d KG   %s RANK\n%s" % [
+		String(arena.player_name()).to_upper().left(12), int(arena.player_elo()), arena.player_record(),
+		cls, int(st["weight"]), FameRank.rank_name().to_upper(), build_lines()]
 	(_screen["rival_tag"] as Label3D).text = "DRAWN RIVAL" if sealed else "RIVAL: DRAWN WHEN YOU PAY"
 	if sealed:
 		var r: Dictionary = arena.pool[opp]
@@ -222,6 +222,11 @@ func refresh() -> void:
 	else:
 		var p: float = arena.bracket_odds()  # sims of your real build vs each rival you can draw
 		status = "SIM BOUT: BOOKMAKERS GIVE YOU ~%d%%   PILOT: UP TO YOU   WIN +%s +%d FAME   PARTS ARE NEVER LOST" % [int(round(p * 100.0)), HubUI.money(arena.WIN_CREDITS), arena.WIN_FAME]
+		var w := worn_info()
+		if int(w["worn"]) > 0:
+			# Playtest 2 ECON-2: say why the line is bad before you pay.
+			status = "%s  -  SIM BOUT ~%d%%   REPAIR AT THE MECH BAY WORKSHOP FIRST" % [worn_warning(w), int(round(p * 100.0))]
+			col = WORN_COL
 	(_screen["status"] as Label3D).text = status
 	(_screen["status"] as Label3D).modulate = col
 	var live: bool = arena.is_live()
@@ -232,9 +237,72 @@ func refresh() -> void:
 	ArenaProps.set_button(btn_pilot, can_enter)
 	btn_enter.tooltip = ("Pay %s and seal a sim fight vs a rival drawn from your bracket" % HubUI.money(arena.ENTRY_FEE)) if err == "" else err
 	btn_pilot.tooltip = ("Pay %s, draw a rival and fly the bout yourself" % HubUI.money(arena.ENTRY_FEE)) if err == "" else err
+	var wi := worn_info()
+	if err == "" and int(wi["worn"]) > 0:
+		var tip := ". %d worn part%s (lowest %d%%) cut your odds: repair at the mech bay Workshop first" % [int(wi["worn"]), "" if int(wi["worn"]) == 1 else "s", int(floor(float(wi["lowest"]) * 100.0 + 0.001))]
+		btn_enter.tooltip += tip
+		btn_pilot.tooltip += tip
 	if live and not sealed:
 		btn_enter.tooltip = "Wait for the current fight to finish"
 		btn_pilot.tooltip = btn_enter.tooltip
+
+
+## Condition below this shows on the terminal: the sim reads condition, and a
+## part at 90% already costs a lot of win chance (playtest 2 ring.md, C14).
+const WORN_SHOW := 0.9
+const WORN_COL := Color(1.0, 0.82, 0.2)
+
+
+## Your fitted parts, one per line (long names cut to fit the column), with
+## stars and refine; a worn part shows its condition with "!", then one
+## condition line (ECON-2, RING-16).
+const NAME_MAX := 20
+
+
+static func build_lines() -> String:
+	var lo: Dictionary = GameState.loadout
+	var insts := GameState.equipped_instances()
+	var rows: Array[String] = []
+	var lowest := 1.0
+	for slot in ["chassis", "head", "legs", "weapon_l", "weapon_r", "core", "chip"]:
+		var id := String(lo.get(slot, ""))
+		if id == "":
+			continue
+		var line := PartDB.part_name(id)
+		if line.length() > NAME_MAX:
+			line = line.left(NAME_MAX - 1).strip_edges() + "."
+		var inst: Dictionary = insts.get(slot, {})
+		if int(inst.get("stars", 0)) > 0:
+			line += " " + "*".repeat(int(inst["stars"]))
+		if int(inst.get("refine", 0)) > 0:
+			line += " +%d" % int(inst["refine"])
+		if not inst.is_empty() and Workshop.is_upgradable(inst):
+			var c := float(inst.get("condition", 1.0))
+			lowest = minf(lowest, c)
+			if c < WORN_SHOW:
+				line += "  %d%%!" % int(floor(c * 100.0 + 0.001))
+		rows.append(line)
+	rows.append("CONDITION %s %d%%" % ["LOWEST" if lowest < 1.0 else "ALL", int(floor(lowest * 100.0 + 0.001))])
+	return "\n".join(rows)
+
+
+## {worn, lowest}: fitted parts below WORN_SHOW.
+static func worn_info() -> Dictionary:
+	var worn := 0
+	var lowest := 1.0
+	for inst in GameState.equipped_instances().values():
+		if not Workshop.is_upgradable(inst):
+			continue
+		var c := float(inst.get("condition", 1.0))
+		if c < WORN_SHOW:
+			worn += 1
+			lowest = minf(lowest, c)
+	return {"worn": worn, "lowest": lowest}
+
+
+static func worn_warning(w: Dictionary) -> String:
+	var n := int(w["worn"])
+	return "%d WORN PART%s (LOWEST %d%%) CUT YOUR ODDS" % [n, "" if n == 1 else "S", int(floor(float(w["lowest"]) * 100.0 + 0.001))]
 
 
 func _process(delta: float) -> void:

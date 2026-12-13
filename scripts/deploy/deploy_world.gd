@@ -395,6 +395,10 @@ func end_run(extracted: bool) -> void:
 		var extra := ""
 		if not lost.is_empty():
 			extra = "\n%s: %d equipped part%s lost" % [zname, lost.size(), "" if lost.size() == 1 else "s"]
+			var saved := RunGuard.saved_names(player.loadout, lost)
+			if not saved.is_empty():
+				extra += "\nRecall Tag saved: %s" % ", ".join(saved)
+				log_msg("Recall Tag%s saved: %s." % ["" if saved.size() == 1 else "s", ", ".join(saved)])
 		hud.center_text = "LINK SEVERED%s\nHaul lost: %d parts, %d Scrap%s" % [sever_reason, parts.size(), scrap, extra]
 		hud.force_static = 0.85
 	CargoOps.on_run_end(player, extracted)  # bag attachments banked; unsecured mods lost on a sever

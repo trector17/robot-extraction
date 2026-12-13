@@ -260,6 +260,7 @@ func _finish(method: String, winner: int) -> void:
 		"won": winner == 0, "method": method, "duration": snappedf(dur, 0.1),
 		"taken": [snappedf(float(tk[0]), 0.1), snappedf(float(tk[1]), 0.1)],
 		"dealt": [snappedf(float(d[0]), 0.1), snappedf(float(d[1]), 0.1)],
+		"start_hp": [snappedf(float(start_hp[0]), 0.1), snappedf(float(start_hp[1]), 0.1)],
 		"rival_id": String(bout.get("rival_id", "")),
 	}
 	var names := [player.display_name, rival.display_name]

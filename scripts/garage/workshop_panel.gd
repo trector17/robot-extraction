@@ -395,15 +395,30 @@ func _fill_breakdown(top: Control, list: Control) -> void:
 		total += Workshop.breakdown_value(String(inst["uid"]))
 	if not items.is_empty():
 		top.add_child(Style.label("%d spare parts worth %d Scrap in total." % [items.size(), total], 12, Style.TEXT_FAINT))
+	top.add_child(Style.label("LOCK keeps a copy safe: it can't be sold, fenced, broken down, recycled or fused away.", 12, Style.TEXT_FAINT))
 	for inst in items:
 		var uid := String(inst["uid"])
 		var v := Workshop.breakdown_value(uid)
 		var confirming := uid == _confirm_uid
-		var b := _row(list, uid, "+%d Scrap" % v, "Confirm +%d?" % v if confirming else "Break down", true,
-			breakdown_part.bind(uid, false), Style.SCRAP)
+		var locked := GameState.is_locked(uid)
+		var b := _row(list, uid, ("LOCKED  (+%d Scrap)" if locked else "+%d Scrap") % v, "Confirm +%d?" % v if confirming else "Break down", not locked,
+			breakdown_part.bind(uid, false), Style.TEXT_FAINT if locked else Style.SCRAP)
+		var lk := Style.button("Unlock" if locked else "Lock", 13)
+		lk.custom_minimum_size = Vector2(80, 34)
+		lk.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		lk.tooltip_text = "Locked copies can't be sold, fenced, broken down, recycled or fused away"
+		lk.pressed.connect(toggle_lock.bind(uid))
+		b.get_parent().add_child(lk)
 		if confirming:
 			b.add_theme_color_override("font_color", Style.BAD)
 			b.add_theme_color_override("font_hover_color", Style.BAD)
+
+
+func toggle_lock(uid: String) -> void:
+	var on := GameState.toggle_lock(uid)
+	_confirm_uid = ""
+	refresh()
+	action_done.emit(("Locked %s: it can't be sold or broken down." if on else "Unlocked %s.") % PartDB.part_name(String(GameState.get_instance(uid).get("id", ""))), true)
 
 
 ## First call arms the confirmation, the second (or confirmed=true) destroys the part.

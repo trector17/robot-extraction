@@ -5,6 +5,7 @@ extends RefCounted
 
 const ArcadeLogic := preload("res://scripts/hub/arcade/arcade_logic.gd")
 const BrokerCounter := preload("res://scripts/hub/vendors/broker_counter.gd")
+const PartModels := preload("res://scripts/hub/vendors/part_models.gd")
 
 
 static func run(t: Node, hub: Hub) -> void:
@@ -486,6 +487,8 @@ static func run(t: Node, hub: Hub) -> void:
 	await t.frames(20)
 	t.check(m.drone.position.distance_to(dpos) > 0.001, "delivery drone moves")
 
+	_test_lock_buyback(t, m)
+
 	# ---- restore
 	GameState.inventory = inv0
 	GameState.equipped = eq0
@@ -513,3 +516,46 @@ static func _set_stash(counts: Dictionary, lo: Dictionary) -> void:
 			GameState.add_part(String(id))
 	for slot in PartDB.SLOTS:
 		GameState.equip_id(slot, String(lo.get(slot, "")))
+
+
+## C40: a locked copy can't be sold, fenced, broken down or fused away;
+## Gearhead's sells back what you sold today for what you got.
+static func _test_lock_buyback(t: Node, m: Node3D) -> void:
+	_set_stash({"brawler_hull": 3, "light_frame": 1, "scout_wheels": 1}, {"chassis": "light_frame", "legs": "scout_wheels"})
+	HubState.flags.erase("vendor_buyback")
+	var hulls := GameState.instances_of("brawler_hull")
+	var keep := String(hulls[0]["uid"])
+	hulls[0]["stars"] = 1
+	t.check(GameState.toggle_lock(keep) and GameState.is_locked(keep), "lock: a copy can be locked")
+	t.check(VendorLogic.sell_block_reason_uid(keep) == "Locked" and VendorLogic.sell_uid(keep) == 0, "lock: Gearhead's won't buy a locked copy")
+	t.check(not bool(LootVault.fence_part(keep)["ok"]) and GameState.is_locked(keep), "lock: the Salvage Bay fence refuses it")
+	t.check(Workshop.breakdown(keep) != "" and not GameState.get_instance(keep).is_empty(), "lock: break down refuses it")
+	t.check(not Workshop.fuse_partners(String(hulls[1]["uid"])).has(keep), "lock: it's never used up as fusion fodder")
+	t.check(VendorLogic.cheapest_spare("brawler_hull") != keep, "lock: 'sell one' picks an unlocked copy")
+	t.check(PartModels.block_tag("Locked").begins_with("LOCKED"), "lock: the mat shows a LOCKED tag")
+	t.check(not HomeRecycler.candidates().any(func(d: Dictionary) -> bool: return String(d["uid"]) == keep), "lock: the recycler belt leaves locked copies off (Codex P2)")
+	t.check(not GameState.toggle_lock(keep) and VendorLogic.sell_block_reason_uid(keep) == "", "lock: unlocking makes it sellable again")
+	# buyback
+	HubState.credits = 1000
+	var sold_inst: Dictionary = GameState.get_instance(keep).duplicate(true)
+	var price := VendorLogic.sell_uid(keep)
+	t.check(price > 0 and GameState.get_instance(keep).is_empty(), "buyback: (setup) sold the 1-star hull for %d" % price)
+	var list := VendorLogic.buyback_list()
+	t.check(list.size() == 1 and int(list[0]["price"]) == price, "buyback: Gearhead's keeps today's sale at the price paid")
+	var br: Node3D = m.broker
+	br.refresh_buyback()
+	t.check(br.buyback_nodes.size() == 1 and String((br.buyback_nodes[0]["click"] as HubClickable).tooltip).contains("buy it back"), "buyback: the sold part sits on the SOLD TODAY shelf")
+	var cr := HubState.credits
+	var sold_n := int(HubState.stats.get("parts_sold", 0))
+	t.check(br.buy_back(0), "buyback: clicking it buys it back")
+	t.check(int(HubState.stats.get("parts_sold", 0)) == maxi(0, sold_n - 1), "buyback: the sale no longer counts toward sell contracts (Codex P2)")
+	var back := GameState.instances_of("brawler_hull").filter(func(i: Dictionary) -> bool: return int(i["stars"]) == 1)
+	t.check(back.size() == 1 and HubState.credits == cr - price, "buyback: the same copy (1 star) returns for the same price")
+	t.check(VendorLogic.buyback_list().is_empty() and br.buyback_nodes.is_empty(), "buyback: the shelf empties")
+	for i in VendorLogic.BUYBACK_MAX + 2:
+		VendorLogic.record_sale({"id": "brawler_hull", "uid": "x%d" % i, "condition": 1.0, "stars": 0, "refine": 0, "affixes": []}, 10 + i)
+	t.check(VendorLogic.buyback_list().size() == VendorLogic.BUYBACK_MAX and int(VendorLogic.buyback_list()[0]["price"]) == 12, "buyback: only the last %d sales are kept" % VendorLogic.BUYBACK_MAX)
+	HubState.flags["vendor_buyback"]["date"] = "2000-01-01"
+	t.check(VendorLogic.buyback_list().is_empty(), "buyback: a new day clears the shelf")
+	HubState.flags.erase("vendor_buyback")
+	br.refresh_buyback()

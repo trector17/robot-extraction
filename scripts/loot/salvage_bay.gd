@@ -200,6 +200,9 @@ func _refresh_stash() -> void:
 		if why == "Equipped":
 			h.add_child(_label("Fitted to your bot", 15, DIM))
 			continue
+		if why == "Locked":
+			h.add_child(_label("Locked (unlock in Workshop)", 15, DIM))
+			continue
 		if why != "":
 			h.add_child(_label("Junk: no value", 15, DIM))
 			continue

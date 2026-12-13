@@ -94,5 +94,5 @@ func _run() -> void:
 	var img := get_viewport().get_texture().get_image()
 	img.save_png(ProjectSettings.globalize_path(out))
 	print("saved ", out, " ", img.get_size())
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(GameState.save_path))
+	SafeSave.remove_all(GameState.save_path)
 	get_tree().quit(0)

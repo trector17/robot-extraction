@@ -154,6 +154,7 @@ func _ready() -> void:
 	add_child(hud)
 	hud.bind(player)
 	_build_raid_clock()  # raid clock: needs the extracts and the HUD
+	ExtractFeedback.attach(hud, self)  # C28: hold ring, INTERRUPTED warning, lift chip
 	var map_layer := CanvasLayer.new()
 	map_layer.layer = 2
 	add_child(map_layer)

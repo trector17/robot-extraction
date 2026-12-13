@@ -38,6 +38,13 @@ var _beam: MeshInstance3D
 var _beam_mat: StandardMaterial3D
 var _light: OmniLight3D
 var _label: Label3D
+## C28: hold-progress ring on the pad (0 = hidden). Set by ExtractFeedback.
+var hold_progress: float = 0.0
+var _ring: MeshInstance3D
+var _ring_mesh: ImmediateMesh
+var _ring_mat: StandardMaterial3D
+var _ring_shown: float = -1.0
+var _ring_col: Color = Color.WHITE
 
 
 func setup(cfg: Dictionary, p_radius: float) -> void:
@@ -92,7 +99,68 @@ func _ready() -> void:
 	_label.outline_size = 12
 	_label.position = Vector3(0, 6, 0)
 	add_child(_label)
+	_build_hold_ring()
 	_refresh()
+
+
+## C28: a steel track ring on the pad edge with a glowing arc that fills
+## while the player holds the extract (red when the hold is broken).
+func _build_hold_ring() -> void:
+	var track := MeshInstance3D.new()
+	track.name = "HoldTrack"
+	var tm := TorusMesh.new()
+	tm.inner_radius = radius * 0.80
+	tm.outer_radius = radius * 0.96
+	tm.rings = 48
+	track.mesh = tm
+	track.scale = Vector3(1, 0.25, 1)
+	track.position = Vector3(0, 0.12, 0)
+	track.material_override = RobotBuilder.metal_mat(Color(0.2, 0.22, 0.24))
+	track.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(track)
+	_ring_mesh = ImmediateMesh.new()
+	_ring = MeshInstance3D.new()
+	_ring.name = "HoldRing"
+	_ring.mesh = _ring_mesh
+	_ring_mat = RobotBuilder.make_mat(Color(0.85, 1.0, 0.9), true, 3.0)
+	_ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_ring_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_ring.material_override = _ring_mat
+	_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_ring.position = Vector3(0, 0.2, 0)
+	_ring.visible = false
+	add_child(_ring)
+
+
+## C28: fill the pad ring to `frac` (0..1) in `col`; 0 hides it.
+func set_hold(frac: float, col: Color = Color(0.85, 1.0, 0.9)) -> void:
+	hold_progress = clampf(frac, 0.0, 1.0)
+	if _ring == null:
+		return
+	if col != _ring_col:
+		_ring_col = col
+		_ring_mat.albedo_color = col
+		_ring_mat.emission = col
+	if absf(hold_progress - _ring_shown) < 0.004:
+		return
+	_ring_shown = hold_progress
+	_ring.visible = hold_progress > 0.0
+	_ring_mesh.clear_surfaces()
+	if hold_progress <= 0.0:
+		return
+	var segs := maxi(2, ceili(64.0 * hold_progress))
+	var r0 := radius * 0.78
+	var r1 := radius * 0.98
+	_ring_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	for i in segs + 1:
+		# Starts at the far side (-Z) and runs clockwise seen from above.
+		var a := -PI * 0.5 + TAU * hold_progress * float(i) / float(segs)
+		var d := Vector3(cos(a), 0, sin(a))
+		_ring_mesh.surface_set_normal(Vector3.UP)
+		_ring_mesh.surface_add_vertex(d * r0)
+		_ring_mesh.surface_set_normal(Vector3.UP)
+		_ring_mesh.surface_add_vertex(d * r1)
+	_ring_mesh.surface_end()
 
 
 func is_open() -> bool:

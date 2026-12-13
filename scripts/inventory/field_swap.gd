@@ -27,6 +27,9 @@ const JUNK_MARK := "junk_bot"
 
 ## Log line of the last successful wear(), for the UI.
 static var last_message: String = ""
+## True after wear() refused a found part only because it needs jury-rigging
+## (one tier over): calling again with jury = true fits it.
+static var jury_offer: bool = false
 
 
 ## Slot a bag part goes to: `want` if it fits, else (weapons) an empty arm,
@@ -50,7 +53,11 @@ static func slot_for(p: PlayerRobot, id: String, want: String = "") -> String:
 
 ## Wears the bag part `key` in `slot` ("" = pick one). The worn part goes
 ## into the bag. Returns "" or an error (bag and robot unchanged on error).
-static func wear(p: PlayerRobot, key: String, slot: String = "") -> String:
+## A found part one tier over your assembly is only worn jury-rigged when
+## `jury` is true; otherwise the tier reason comes back and `jury_offer`
+## is set, so the UI can ask for a second click (like the mech bay).
+static func wear(p: PlayerRobot, key: String, slot: String = "", jury: bool = false) -> String:
+	jury_offer = false
 	var e := CargoOps.entry(p, key)
 	if e.is_empty() or String(e["kind"]) != "part":
 		return "Pick up a part from the bag first."
@@ -74,6 +81,9 @@ static func wear(p: PlayerRobot, key: String, slot: String = "") -> String:
 			# capped; BuildStats.effective_part reads the flag). Further: no.
 			if not HomeBase.can_jury_rig(ptier):
 				return "Too far over your assembly to jury-rig. " + why
+			if not jury:
+				jury_offer = true
+				return why
 			jury_now = true
 
 	var old_id := String(p.loadout.get(slot, ""))

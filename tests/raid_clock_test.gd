@@ -139,11 +139,21 @@ func _map_pass(map_id: String) -> void:
 	rc.advance(rc.remaining - float(rc.schedule[0]["at"]) + 0.2)
 	await _frames(2)
 	check(first.is_open() and not first.is_closed() and closed.is_empty(), "%s: close waits for the extraction under way" % map_id)
+	# Raid-clock news that lands mid-extract is not lost (RAID-2): its
+	# headline rides under the countdown, and the full banner shows once the
+	# hold is broken.
+	var other: ExtractPoint = rc.schedule[1]["point"]
+	w._on_extract_closed(other, 2)
+	await _frames(2)
+	check(w.hud.center_text.begins_with("EXTRACTING") and w.hud.center_text.contains("%s CLOSED" % other.display_name.to_upper()), "%s: CLOSED shown under the extract countdown (%s)" % [map_id, w.hud.center_text.replace("\n", " / ")])
+	w._last_closed = ""
 	# Step off: the hold resets, and the beacon goes dark.
 	await _teleport(w, first.global_position + Vector3(9, 0, 0))
 	rc.advance(0.1)
 	await _frames(2)
 	await _teleport(w, first.global_position)
+	check(w.hud.center_text.contains("CLOSED") and not w.hud.center_text.begins_with("EXTRACTING"), "%s: broken hold shows the CLOSED banner (%s)" % [map_id, w.hud.center_text.replace("\n", " / ")])
+	check(w._held_banner.is_empty(), "%s: held banner shown once" % map_id)
 	check(first.is_closed() and not first.is_open(), "%s: %s CLOSED" % [map_id, first.display_name])
 	check(closed.size() == 1 and closed[0] == first, "%s: exactly one closure so far" % map_id)
 	check(not first._beam.visible and first._label.text.contains("CLOSED"), "%s: beam off, label says CLOSED" % map_id)
@@ -165,6 +175,8 @@ func _map_pass(map_id: String) -> void:
 	rc.advance(rc.remaining - rc.outer_offline_at() + 0.5)
 	await _frames(2)
 	check(offline[0] and rc.outer_open_count() == 0, "%s: all Outer Yard extracts dark" % map_id)
+	var last_out: ExtractPoint = rc.schedule[rc.schedule.size() - 1]["point"]
+	check(w.hud.center_text.begins_with("OUTER YARD EXITS OFFLINE\n%s closed" % last_out.display_name), "%s: offline banner names the last beacon (%s)" % [map_id, w.hud.center_text.replace("\n", " / ")])
 	check(closed.size() == outer.size(), "%s: closed one by one (%d signals)" % [map_id, closed.size()])
 	var order_ok := true
 	for i in closed.size():
@@ -182,6 +194,7 @@ func _map_pass(map_id: String) -> void:
 	var lift: ExtractPoint = red[0]
 	lift.call_in(w.player)
 	check(lift.state == "calling", "%s: Red Yard lift can still be called" % map_id)
+	check(w.hud.center_text.contains("link fails in"), "%s: lift call banner shows the link deadline (%s)" % [map_id, w.hud.center_text.replace("\n", " / ")])
 	lift.tick(lift.call_seconds + 0.1)
 	check(lift.is_open(), "%s: Red Yard lift opens" % map_id)
 

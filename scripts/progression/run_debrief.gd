@@ -152,13 +152,13 @@ func _ready() -> void:
 	_animate()
 
 
-## "2 parts waiting on Assembly Mk II (Lv12)", one line per mark.
+## "2 parts waiting on Assembly Mk II (pilot Lv12)", one line per mark.
 static func waiting_lines() -> Array[String]:
 	var spare: Array = GameState.inventory.filter(func(i: Dictionary) -> bool: return not GameState.is_equipped(String(i.get("uid", ""))))
 	var out: Array[String] = []
 	for w in HomeBase.waiting_counts(spare):
 		var n := int(w["count"])
-		out.append("%d part%s waiting on Assembly %s (Lv%d)" % [n, "" if n == 1 else "s", String(w["mark"]), int(w["level"])])
+		out.append("%d part%s waiting on Assembly %s (pilot Lv%d)" % [n, "" if n == 1 else "s", String(w["mark"]), int(w["level"])])
 	return out
 
 

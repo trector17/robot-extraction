@@ -217,7 +217,8 @@ func _build_table() -> void:
 	CasinoArt.bbox(self, Vector3(2 * R + 0.3, 0.012, 0.02), O + Vector3(0, FELT_Y + 0.05, 0.015), CasinoArt.brass(), 0.004)
 	for sx in [-1.0, 1.0]:
 		CasinoArt.add(self, CasinoArt.cyl_mesh(0.045, 0.045, 0.08, 20), CasinoArt.brass(), O + Vector3(sx * (R + 0.17), FELT_Y + 0.02, -0.06))
-	# Printed felt: gold arc lines, the rule text and the insurance band.
+	# Printed felt: gold arc lines and the rule text. (No insurance band: the
+	# table does not offer insurance, so the felt must not promise it.)
 	var ink := StandardMaterial3D.new()
 	ink.albedo_color = GOLD.darkened(0.1)
 	ink.metallic = 0.5
@@ -228,16 +229,6 @@ func _build_table() -> void:
 	_felt_text("BLACKJACK PAYS 3 TO 2", O + Vector3(0, FELT_Y + 0.002, 0.45), 54, GOLD)
 	_felt_text("DEALER STANDS ON SOFT 17", O + Vector3(0, FELT_Y + 0.002, 0.52), 34, Color(0.95, 0.9, 0.7, 0.85))
 	_felt_text("LUCKY BOLT", O + Vector3(0, FELT_Y + 0.002, 0.585), 26, Color(0.8, 0.95, 0.85, 0.5))
-	# Insurance band: letters set along the outer arc.
-	var ins := "INSURANCE PAYS 2 TO 1"
-	for k in ins.length():
-		var ch := ins.substr(k, 1)
-		if ch == " ":
-			continue
-		var a := PI / 2 + (float(ins.length() - 1) / 2.0 - k) * 0.034
-		var lp := O + Vector3(cos(a) * 0.705, FELT_Y + 0.002, sin(a) * 0.705)
-		var l := _felt_text(ch, lp, 20, Color(0.95, 0.85, 0.55, 0.8))
-		l.rotation = Vector3(-PI / 2, PI / 2 - a, 0)
 	# Betting circles, card spot outlines, cup holders and stools.
 	var ring_mat := RobotBuilder.make_mat(Color(0.95, 0.88, 0.6), true, 0.4)
 	for s in SEATS:

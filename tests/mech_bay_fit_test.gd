@@ -187,6 +187,17 @@ func _test_playtest2() -> void:
 	GameState.equip("core", "")
 	g.refresh_all()
 	check(String(g.check_pills["power"].text).begins_with("✓") and String(g.deploy_button.text).contains("fix 1 item"), "no core: one item to fix, power pill not double-counted (%s)" % g.deploy_button.text)
+	# SCREEN-6: switching mode or filter from code lights exactly one button.
+	g.set_mode("build")
+	g.set_mode("workshop")
+	g.set_mode("build")
+	var lit_modes: Array = g.mode_buttons.keys().filter(func(k: String) -> bool: return (g.mode_buttons[k] as Button).button_pressed)
+	check(lit_modes == ["build"], "only BUILD is lit after build > workshop > build (%s)" % str(lit_modes))
+	var sp = g.stash_panel
+	sp.set_type_filter("weapon")
+	sp.set_type_filter("core")
+	var lit_f: Array = sp.filter_buttons.keys().filter(func(k: String) -> bool: return (sp.filter_buttons[k] as Button).button_pressed)
+	check(lit_f == ["core"], "only the last stash filter is lit (%s)" % str(lit_f))
 	g.queue_free()
 	await _frames(2)
 	# TAGBJ-2: a tag on an arm follows its weapon when you swap arms.

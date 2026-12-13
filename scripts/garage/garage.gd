@@ -525,7 +525,9 @@ func _build_right() -> Control:
 # ------------------------------------------------------------ public API
 func set_mode(m: String) -> void:
 	mode = m
-	(mode_buttons[m] as Button).set_pressed_no_signal(true)
+	# set_pressed_no_signal skips the ButtonGroup, so light only this one
+	for k in mode_buttons:
+		(mode_buttons[k] as Button).set_pressed_no_signal(k == m)
 	var ws := m == "workshop"
 	workshop_panel.visible = ws
 	bay.visible = not ws

@@ -133,7 +133,10 @@ func _fit_crosshair_clearance() -> void:
 		var v := vi as VisualInstance3D
 		var bb := v.get_aabb()
 		for i in 8:
-			radius = maxf(radius, absf((inv * (v.global_transform * bb.get_endpoint(i))).x))
+			# Horizontal distance, not just local x: the body can turn under
+			# the camera, so a forward barrel can end up pointing sideways.
+			var lp := inv * (v.global_transform * bb.get_endpoint(i))
+			radius = maxf(radius, Vector2(lp.x, lp.z).length())
 	tp_lateral = maxf(_c("tp_shoulder_offset", 0.9), radius + _c("tp_crosshair_clearance", 1.0))
 	var reach := 0.5 * body_size.z + _c("fp_crosshair_clearance", 0.6) + head_offset.z
 	fp_pitch_floor = -atan2(maxf(0.1, head_offset.y), maxf(0.1, reach))

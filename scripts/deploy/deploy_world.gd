@@ -603,10 +603,21 @@ func _on_extract_closed(point: ExtractPoint, left_open: int) -> void:
 
 func _on_outer_offline() -> void:
 	var left := RaidClock.fmt(raid_clock.remaining)
-	var lc := RaidClock.fmt(raid_clock.last_call_in())
-	log_msg("Every Outer Yard beacon is dark. Red Yard lifts only, %s left. Last lift call in %s." % [left, lc])
+	var last := raid_clock.last_call_in()
+	var tail := ""
+	var sub := "%s left" % left
+	if raid_clock._lifts.is_empty():
+		tail = ""
+		sub = "%s left" % left
+	elif last > 0.0:
+		tail = " Last lift call in %s." % RaidClock.fmt(last)
+		sub = "Red Yard lifts only · last call in %s" % RaidClock.fmt(last)
+	else:
+		tail = " Too late to call a lift."
+		sub = "Too late to call a lift"
+	log_msg("Every Outer Yard beacon is dark, %s left.%s" % [left, tail])
 	if player_zone != "red":
-		_banner("OUTER YARD EXITS OFFLINE\nRed Yard lifts only · last call in %s" % lc, 5.0)
+		_banner("OUTER YARD EXITS OFFLINE\n%s" % sub, 5.0)
 
 
 func _on_raid_expired() -> void:

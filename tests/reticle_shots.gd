@@ -73,7 +73,7 @@ func _run() -> void:
 		_equip("weapon_r", pair[1])
 		await _shot("mixed_%s_%s" % [pair[0], pair[1]])
 	for path in [GameState.save_path, HubState.save_path, LootVault.save_path]:
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+		SafeSave.remove_all(path)
 	get_tree().quit(0)
 
 

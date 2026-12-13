@@ -72,8 +72,7 @@ func _use_real_profile(keep: bool) -> void:
 	SaveProfile.playtest_dir = "user://career_sim_play_"
 	SaveProfile.real_dir = "user://profiles/real/" if keep else "user://career_sim_real/"
 	for f in SAVE_FILES:
-		if FileAccess.file_exists(SaveProfile.real_dir + f):
-			DirAccess.remove_absolute(SaveProfile.real_dir + f)
+		SafeSave.remove_all(SaveProfile.real_dir + f)
 	SaveProfile.reset_cache()
 	SaveProfile._active = SaveProfile.PLAYTEST
 	SaveProfile.switch_to(SaveProfile.REAL)
@@ -497,8 +496,6 @@ func _run() -> void:
 		print("Wrote ", path)
 	if not keep:
 		for fl in SAVE_FILES:
-			if FileAccess.file_exists(SaveProfile.real_dir + fl):
-				DirAccess.remove_absolute(SaveProfile.real_dir + fl)
-	if FileAccess.file_exists(SaveProfile.choice_path):
-		DirAccess.remove_absolute(SaveProfile.choice_path)
+			SafeSave.remove_all(SaveProfile.real_dir + fl)
+	SafeSave.remove_all(SaveProfile.choice_path)
 	get_tree().quit(0)

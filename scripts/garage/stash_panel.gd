@@ -157,6 +157,12 @@ func refresh() -> void:
 	var sel_slot := String(selected_slot_getter.call())
 	var list := Logic.stash(filter, sort)
 	var total := GameState.inventory.size()
+	# C37: parts stored inside a stashed chassis stay listed, marked IN HOLD.
+	var held_uids := {}
+	for h in Logic.held(filter, sort):
+		held_uids[String(h["uid"])] = true
+		list.append(h)
+	var shown_held := 0
 	for inst in list:
 		var uid := String(inst["uid"])
 		if search != "":
@@ -171,10 +177,16 @@ func refresh() -> void:
 		card.connect("right_clicked", func(u: String) -> void: card_right_clicked.emit(u))
 		grid.add_child(card)
 		cards[uid] = card
-	title_l.text = "STASH  %d / %d" % [cards.size(), total] if cards.size() != total else "STASH  %d PARTS" % total
+		if held_uids.has(uid):
+			shown_held += 1
+	var nheld := Holds.held_parts().size()
+	var nloose := cards.size() - shown_held
+	title_l.text = "STASH  %d / %d" % [nloose, total] if nloose != total else "STASH  %d PARTS" % total
+	if nheld > 0:
+		title_l.text += "  +%d IN HOLDS" % nheld
 	empty_l.visible = cards.is_empty()
 	empty_l.text = "Nothing waiting on a bigger assembly. Every part you own fits." if filter == "locked" else "No parts match. Salvage more in the Outer Yard."
-	var nlocked := Logic.stash("locked", sort).size()
+	var nlocked := Logic.stash("locked", sort).size() + Logic.held("locked", sort).size()
 	(filter_buttons["locked"] as Button).text = "Can't fit (%d)" % nlocked if nlocked > 0 else "Can't fit"
 	if sel_slot != "":
 		hint_l.text = "Fitting: %s" % String(PartDB.SLOT_LABELS.get(sel_slot, sel_slot))

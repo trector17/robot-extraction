@@ -32,7 +32,8 @@ func _init(p_uid: String = "", p_compare_slot: String = "", compact: bool = fals
 
 
 func _build(compact: bool) -> void:
-	var inst := GameState.get_instance(uid)
+	var inst := Holds.instance_anywhere(uid)
+	var holder := Holds.holder_name(uid) if GameState.get_instance(uid).is_empty() else ""
 	var id := String(inst.get("id", ""))
 	var base := PartDB.get_part(id)
 	var tier := Style.part_tier(id, inst)
@@ -62,6 +63,8 @@ func _build(compact: bool) -> void:
 	# Tier lock, left of the name so it never clips: "NEEDS Mk II" until
 	# your assembly can fit it, or "JURY-RIG" while fitted over-tier.
 	var lock_t := int(base.get("tier", 0))
+	if holder != "":
+		top.add_child(_pill("IN HOLD", Style.COOL))
 	if GameState.is_jury_rigged(uid):
 		top.add_child(_pill("JURY-RIG", Style.WARN))
 	elif HomeBase.is_tier_locked(lock_t):
@@ -90,7 +93,9 @@ func _build(compact: bool) -> void:
 	col.add_child(mid)
 	var sub := "%s %s" % [PartDB.TIER_NAMES[tier], Style.type_label(String(base.get("slot", "")))]
 	var fam := String(base.get("family", ""))
-	if fam != "":
+	if holder != "":
+		sub = "In %s's hold  ·  %s" % [holder, sub]  # C37: say where it went
+	elif fam != "":
 		sub += "  ·  " + PartDB.family_name(fam)
 	var sub_l := Style.label(sub, 12, Style.TEXT_DIM)
 	sub_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -193,7 +198,7 @@ func _gui_input(event: InputEvent) -> void:
 
 func _get_drag_data(_pos: Vector2) -> Variant:
 	_pressed = false
-	var inst := GameState.get_instance(uid)
+	var inst := Holds.instance_anywhere(uid)
 	var l := Style.label(PartDB.part_name(String(inst.get("id", ""))), 15, _tier_col)
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", Style.box(Color(0.1, 0.1, 0.12, 0.9), Style.ACCENT, 1, 4, 8))

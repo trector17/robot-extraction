@@ -43,7 +43,7 @@ func _run() -> void:
 	var player: PlayerRobot = yard.player
 	await _test_container(yard, player)
 	await _test_wreck(yard, player)
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(GameState.save_path))
+	SafeSave.remove_all(GameState.save_path)
 	print("\n%d checks, %d failures" % [checks, failures])
 	get_tree().quit(1 if failures > 0 else 0)
 

@@ -76,7 +76,7 @@ func _run() -> void:
 	HomeBase.ignore_level = ignore0
 	for p in [GameState.save_path, HubState.save_path, LootVault.save_path, Customize.save_path]:
 		if FileAccess.file_exists(p):
-			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
+			SafeSave.remove_all(p)
 	print("== %d checks, %d failed ==" % [checks, failures])
 	get_tree().quit(1 if failures > 0 else 0)
 

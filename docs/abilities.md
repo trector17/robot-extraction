@@ -8,7 +8,7 @@ Every core part grants one active ability. Press **C** on the keyboard or **View
 
 - **One ability per core.** Swap the core in the mech bay to change the ability. The core's tooltip in the garage shows it.
 - **Cooldown** starts when the ability fires. **Heat cost** is added when it fires. An ability won't fire if that heat would overheat you ("Too hot... Vent first").
-- **Power by tier.** `tier_power` scales the strength of each ability by the core's tier: Junk 60%, Scrap 80%, Standard 95%, Refined 105%, Prototype 115%, Relic 130%. Each ability lists its `scaled` params (value x power) and `scaled_bonus` params (1 + (value - 1) x power). Cooldowns and durations are not scaled.
+- **Power by tier.** `tier_power` scales the strength of each ability by the core's tier: Junk 60%, Scrap 80%, Standard 95%, Refined 105%, Legendary 115%, Mystic 130%. Each ability lists its `scaled` params (value x power) and `scaled_bonus` params (1 + (value - 1) x power). Cooldowns and durations are not scaled.
 - You can't use an ability while staggered, overheated or dead. Heat Purge is the exception: it works during an overheat shutdown.
 - Abilities need no save data. Old saves load unchanged.
 
@@ -50,8 +50,8 @@ Lookup order (`AbilityDB.for_core`): `cores[id]`, then `families[family]`, then 
 | Ion Lattice Core | Refined | Phase Step |
 | Glacier Core | Refined | Bulwark |
 | Redline Core | Refined | Overclock |
-| Stormheart | Prototype | Shock Pulse |
-| The Sunken Star | Relic | Mend Field |
+| Stormheart | Legendary | Shock Pulse |
+| The Sunken Star | Mystic | Mend Field |
 | Micro Cell (companion) | Scrap | Mend Field |
 
 Family fallbacks: ion Phase Step, tesla (Arc) Shock Pulse, thermal Heat Purge, scavenger (Junk-Rig) Scrap Magnet, hydraulic Bulwark, optics Echo Ping. Volatile cores fall back to Overclock.

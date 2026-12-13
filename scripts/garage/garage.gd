@@ -328,8 +328,9 @@ func _build_center() -> Control:
 	junk_button.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	junk_button.pressed.connect(func() -> void: GameState.deploy(true))
 	side.add_child(junk_button)
-	var unplug := Style.button("Unplug: back to your Base", 13)  # Overworld hub
-	unplug.tooltip_text = "Take off the headset and walk the hub (casino, arena, vendors)."
+	# Starters have no Base: they come back to the public Pilot Bay (Hub.spawn_point).
+	var unplug := Style.button("Unplug: back to your Base" if HomeBase.is_unlocked() else "Unplug: back to the Pilot Bay", 13)
+	unplug.tooltip_text = "Take off the headset and walk the hub (Plaza, Vendor Row, the Ring, casino, arcade)."
 	unplug.clip_text = true
 	unplug.pressed.connect(func() -> void: GameState.request_scene("hub"))
 	side.add_child(unplug)
@@ -571,6 +572,15 @@ func select_slot(slot: String) -> void:
 ## Fits an owned part. slot "" picks the slot automatically (see
 ## garage_logic.target_slot). Returns an error message or "".
 func equip_part(uid: String, slot: String = "") -> String:
+	if Holds.is_held(uid):
+		# C37: a part stored in a stashed chassis's hold comes out first.
+		var holder := Holds.holder_name(uid)
+		var u := _unhold(uid)
+		var err := equip_part(u, slot)
+		message_label.text = "Took %s out of %s's hold. %s" % [_name(u), holder, message_label.text]
+		message_label.tooltip_text = message_label.text
+		refresh_all()
+		return err
 	if slot == "":
 		slot = Logic.target_slot(uid, selected_slot)
 	if slot == "":
@@ -700,8 +710,23 @@ func _msg(text: String, ok: bool) -> String:
 	return "" if ok else text
 
 
+## Takes a part out of a stashed chassis's hold into the stash (C37).
+## Returns its stash uid (the same uid unless it clashed).
+func _unhold(uid: String) -> String:
+	if not Holds.is_held(uid):
+		return uid
+	var u := Holds.take_out_part(uid)
+	GameState.save_game()
+	return u if u != "" else uid
+
+
 func _on_card_clicked(uid: String) -> void:
 	if mode == "workshop":
+		if Holds.is_held(uid):
+			var holder := Holds.holder_name(uid)
+			uid = _unhold(uid)
+			_msg("Took %s out of %s's hold." % [_name(uid), holder], true)
+			refresh_all()
 		focus_part(uid)
 	else:
 		equip_part(uid)
@@ -715,6 +740,11 @@ func _on_card_double_clicked(uid: String) -> void:
 
 
 func _on_card_right_clicked(uid: String) -> void:
+	if Holds.is_held(uid):
+		var holder := Holds.holder_name(uid)
+		uid = _unhold(uid)
+		_msg("Took %s out of %s's hold." % [_name(uid), holder], true)
+		refresh_all()
 	if mode != "workshop":
 		set_mode("workshop")
 	if float(GameState.get_instance(uid).get("condition", 1.0)) < 0.999:

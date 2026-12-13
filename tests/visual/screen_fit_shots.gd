@@ -89,6 +89,13 @@ func _run() -> void:
 			var lost := RunGuard.death_losses(GameState.current_deploy_map(), "red", GameState.loadout)["lost"] as Array
 			GameState.finish_run(false, [], 0, false, lost, "Red Yard")
 			g.refresh_all()
+		"lock":
+			# C40: two spare hulls, one locked, on the Break down tab.
+			var u1 := GameState.add_part("brawler_hull")
+			GameState.add_part("brawler_hull")
+			GameState.toggle_lock(u1)
+			g.set_mode("workshop")
+			g.workshop_panel.call("show_tab", "breakdown")
 		"filters":
 			# SCREEN-6: right-click to Workshop and back, then two filter jumps.
 			g.set_mode("workshop")

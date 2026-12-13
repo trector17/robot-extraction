@@ -87,7 +87,7 @@ func _run() -> void:
 	await _test_ai()
 	await _test_playthrough()
 	for p in [GameState.save_path, HubState.save_path, LootVault.save_path]:
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
+		SafeSave.remove_all(p)
 	print("== %d checks, %d failed ==" % [checks, failures])
 	print("ABILITIES TEST: ", "PASS" if failures == 0 else "FAIL")
 	get_tree().quit(1 if failures > 0 else 0)

@@ -512,7 +512,10 @@ static func watch(tree: SceneTree) -> void:
 	_watching = true
 	tree.node_added.connect(func(n: Node) -> void:
 		if n is MeshInstance3D:
-			auto_surface.call_deferred(n))
+			# Defer the instance id, not the node: a mesh freed in the same frame
+			# (shelf/rank-board rebuilds, scene swaps, quit) would make the typed
+			# deferred call fail with "Cannot convert argument 1" (C119).
+			_auto_surface_id.call_deferred(n.get_instance_id()))
 	(func() -> void: sweep(tree.root)).call_deferred()
 
 
@@ -531,6 +534,12 @@ static func _plain(m: Material) -> bool:
 	return s.albedo_texture == null and not s.emission_enabled and s.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED \
 		and s.shading_mode == BaseMaterial3D.SHADING_MODE_PER_PIXEL and not s.vertex_color_use_as_albedo \
 		and s.albedo_color.a > 0.99 and s.normal_texture == null and s.billboard_mode == BaseMaterial3D.BILLBOARD_DISABLED
+
+
+static func _auto_surface_id(id: int) -> void:
+	var mi := instance_from_id(id) as MeshInstance3D
+	if mi != null:
+		auto_surface(mi)
 
 
 static func auto_surface(mi: MeshInstance3D) -> void:

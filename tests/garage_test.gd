@@ -97,6 +97,31 @@ func _run() -> void:
 	garage._on_card_clicked(right_gun)
 	garage._on_card_double_clicked(right_gun)
 	check(String(GameState.equipped["weapon_r"]) == right_gun and String(GameState.equipped["weapon_l"]) == gun2, "clicking an equipped weapon leaves both arms as they were")
+	# Swap arms: the button trades the two weapons, nothing goes to the stash.
+	var left_gun := String(GameState.equipped["weapon_l"])
+	check(garage.swap_arms() == "" and String(GameState.equipped["weapon_l"]) == right_gun and String(GameState.equipped["weapon_r"]) == left_gun, "Swap arms trades the left and right weapons")
+	check(GameState.loadout["weapon_l"] == GameState.get_instance(right_gun)["id"], "swap keeps the loadout ids in sync")
+	# Sending the right-arm weapon to the (occupied) left arm swaps too
+	garage.select_slot("weapon_l")
+	garage.equip_part(left_gun)
+	check(String(GameState.equipped["weapon_l"]) == left_gun and String(GameState.equipped["weapon_r"]) == right_gun, "fitting the other arm's weapon swaps instead of emptying an arm")
+	# Dragging one arm row onto the other swaps (same path as a drop)
+	var lrow: Control = garage.slot_rows["weapon_l"]
+	var rrow: Control = garage.slot_rows["weapon_r"]
+	var drag: Variant = lrow.call("_get_drag_data", Vector2.ZERO)
+	check(drag is Dictionary and rrow.call("_can_drop_data", Vector2.ZERO, drag), "an arm row can be dragged onto the other arm")
+	rrow.call("_drop_data", Vector2.ZERO, drag)
+	check(String(GameState.equipped["weapon_r"]) == left_gun and String(GameState.equipped["weapon_l"]) == right_gun, "dropping an arm onto the other arm swaps them")
+	check((garage.slot_rows["core"] as Control).call("_get_drag_data", Vector2.ZERO) == null, "non-arm rows aren't draggable")
+	garage.select_slot("weapon_l")  # clear selection
+	garage.unequip_slot("weapon_r")
+	check(garage.swap_arms() == "" and String(GameState.equipped["weapon_r"]) == right_gun and String(GameState.equipped["weapon_l"]) == "", "swap works with one arm empty")
+	garage.unequip_slot("weapon_r")
+	check(garage.swap_button.disabled, "Swap arms button is disabled with both arms empty")
+	check(garage.swap_arms() != "", "swapping two empty arms reports an error")
+	garage.equip_part(right_gun, "weapon_l")
+	garage.equip_part(left_gun, "weapon_r")
+	check(not garage.swap_button.disabled, "Swap arms button enables once a weapon is fitted")
 	check(garage.unequip_slot("chassis") != "", "required slots can't be emptied")
 	var stats := BuildStats.compute(GameState.loadout, GameState.equipped_instances())
 	check(((stats["errors"] as Array).size() > 0) == garage.deploy_button.disabled, "deploy button disabled exactly when the build has errors")

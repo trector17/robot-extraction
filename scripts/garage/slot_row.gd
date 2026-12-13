@@ -1,7 +1,8 @@
 extends PanelContainer
 ## One robot slot in the BUILD panel: slot label, fitted part in tier colour,
 ## condition bar, stars, refine level and family tag. Click to select the
-## slot (filters the stash); drop a stash card here to fit it.
+## slot (filters the stash); drop a stash card here to fit it. Arm rows can
+## be dragged onto the other arm to swap the two weapons.
 
 signal selected(slot: String)
 signal unequip_requested(slot: String)
@@ -148,6 +149,21 @@ func _make_custom_tooltip(_for_text: String) -> Object:
 	if uid == "":
 		return null
 	return Tooltip.make_control(uid, "")
+
+
+## Arm rows only: drag the fitted weapon onto the other arm row to swap.
+func _get_drag_data(_pos: Vector2) -> Variant:
+	if not slot in ["weapon_l", "weapon_r"]:
+		return null
+	var uid := String(GameState.equipped.get(slot, ""))
+	if uid == "":
+		return null
+	if get_viewport() and get_viewport().gui_is_dragging():  # false when tests call this directly
+		var p := PanelContainer.new()
+		p.add_theme_stylebox_override("panel", Style.box(Color(0.1, 0.1, 0.12, 0.9), Style.ACCENT, 1, 4, 8))
+		p.add_child(Style.label("⇄ " + PartDB.part_name(String(GameState.get_instance(uid).get("id", ""))), 15, Style.ACCENT))
+		set_drag_preview(p)
+	return {"uid": uid, "from_slot": slot}
 
 
 func _can_drop_data(_pos: Vector2, data: Variant) -> bool:

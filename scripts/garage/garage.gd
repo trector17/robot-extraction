@@ -19,6 +19,7 @@ const BayView := preload("res://scripts/garage/bay_view.gd")
 const PaintPanel := preload("res://scripts/garage/paint_panel.gd")
 const LoadoutPanel := preload("res://scripts/garage/loadout_panel.gd")
 
+const ARMS: Array[String] = ["weapon_l", "weapon_r"]
 const JUNK_TOOLTIP := "Free weak loadout (junk parts can't be lost, sold or stripped). Anything you salvage is kept if you extract."
 
 var mode: String = "build"
@@ -42,6 +43,7 @@ var message_label: Label
 var report_label: Label
 var build_hint: Label
 var deploy_button: Button
+var swap_button: Button
 var junk_button: Button
 var map_button: Button
 var map_card: PanelContainer
@@ -182,6 +184,8 @@ func _build_left() -> Control:
 		row.connect("part_dropped", func(s: String, u: String) -> void: equip_part(u, s))
 		v.add_child(row)
 		slot_rows[slot] = row
+		if slot == "weapon_l":
+			v.add_child(_build_swap_row())
 	v.add_child(Style.hsep())
 	loadout_panel = LoadoutPanel.new()
 	loadout_panel.connect("applied", func(t: String, ok: bool) -> void:
@@ -192,6 +196,18 @@ func _build_left() -> Control:
 	stats_panel = StatsPanel.new()
 	v.add_child(stats_panel)
 	return p
+
+
+## Small "⇄ Swap arms" button that sits between the two arm rows.
+func _build_swap_row() -> Control:
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	swap_button = Style.button("⇄  Swap arms", 12)
+	swap_button.custom_minimum_size = Vector2(130, 24)
+	swap_button.tooltip_text = "Trade the left- and right-arm weapons.\nYou can also drag one arm onto the other."
+	swap_button.pressed.connect(swap_arms)
+	h.add_child(swap_button)
+	return h
 
 
 func _build_center() -> Control:
@@ -351,12 +367,30 @@ func equip_part(uid: String, slot: String = "") -> String:
 	if GameState.equipped_slot(uid) == slot:
 		_msg("%s is already fitted to %s." % [_name(uid), PartDB.SLOT_LABELS[slot]], true)
 		return ""
+	# A weapon already on one arm, sent to the other (occupied) arm: trade
+	# places instead of bumping the other weapon back to the stash.
+	var from := GameState.equipped_slot(uid)
+	if from in ARMS and slot in ARMS and String(GameState.equipped.get(slot, "")) != "":
+		return swap_arms()
 	var err := GameState.equip(slot, uid)
 	if err != "":
 		_msg(err, false)
 		return err
 	GameState.save_game()
 	_msg("Fitted %s to %s." % [_name(uid), PartDB.SLOT_LABELS[slot]], true)
+	refresh_all()
+	return ""
+
+
+## Trades the left- and right-arm weapons. Returns an error message or "".
+func swap_arms() -> String:
+	var err := GameState.swap_arms()
+	if err != "":
+		return _msg(err, false)
+	GameState.save_game()
+	var l := String(GameState.equipped.get("weapon_l", ""))
+	var r := String(GameState.equipped.get("weapon_r", ""))
+	_msg("Swapped arms: %s on the left, %s on the right." % [_name(l) if l != "" else "nothing", _name(r) if r != "" else "nothing"], true)
 	refresh_all()
 	return ""
 
@@ -382,6 +416,8 @@ func focus_part(uid: String) -> void:
 func refresh_all() -> void:
 	for slot in slot_rows:
 		(slot_rows[slot] as Control).call("refresh")
+	if swap_button:
+		swap_button.disabled = String(GameState.equipped.get("weapon_l", "")) == "" and String(GameState.equipped.get("weapon_r", "")) == ""
 	var s := Logic.current_stats()
 	var extra: Array = []
 	if not GameState.loadout_fits_inventory(GameState.loadout):

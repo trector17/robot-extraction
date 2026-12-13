@@ -32,6 +32,12 @@ var pad: RefCounted            # scripts/input/pad_input.gd instance
 var cargo_parts: Array = []
 ## Full part instances, parallel to cargo_parts (keeps condition/affixes).
 var cargo_instances: Array = []
+## Your own stash parts taken off mid-run (FieldSwap): uid -> true. The bag
+## holds a copy; the stash record is only updated on extract. Never banked.
+var field_owned: Dictionary = {}
+## Health ratio of parts taken off mid-run (uid -> 0..1), so swapping a
+## damaged part off and back on doesn't repair it.
+var field_hp: Dictionary = {}
 ## LockedCrate being hauled (see scripts/loot/loot_interact.gd).
 var carried_crate: LockedCrate = null
 var loot_interact: LootInteract
@@ -478,10 +484,35 @@ func add_cargo_attachment(att: Dictionary) -> bool:
 	return true
 
 
+## Rebuilds the robot after a field part swap (FieldSwap.wear): body,
+## hitboxes, stats, locomotion feel, camera head height and core ability.
+func refit(new_loadout: Dictionary, new_insts: Dictionary, hp_ratios: Dictionary = {}) -> void:
+	var old_core := String(loadout.get("core", ""))
+	super(new_loadout, new_insts, hp_ratios)
+	cargo_capacity = int(stats.get("cargo", cargo_capacity)) + Perks.cargo_bonus()  # progression: Cargo Lattice
+	if parts.has("legs"):
+		loco_type = String((parts["legs"]["data"] as Dictionary).get("type", "wheels"))
+	loco = ControlsConfig.locomotion(loco_type)
+	_last_hp.clear()
+	for slot in parts:
+		_last_hp[slot] = float(parts[slot]["hp"])
+	if pilot_cam and pilot_cam.has_method("refit"):
+		pilot_cam.call("refit")
+	if String(loadout.get("core", "")) != old_core:
+		var ab := CoreAbility.of(self)
+		if ab:
+			remove_child(ab)
+			ab.queue_free()
+		CoreAbility.attach(self)
+	var yard := get_tree().get_first_node_in_group("yard") if is_inside_tree() else null
+	if yard != null and yard.has_method("_apply_cooling_to"):
+		yard.call("_apply_cooling_to", self)
+
+
 ## Recomputes build stats from the equipped instances (after a mod was
 ## mounted or removed mid-run). Keeps each part's health ratio.
 func refresh_build_stats() -> void:
-	var insts: Dictionary = {} if is_junk else GameState.equipped_instances()
+	var insts: Dictionary = part_instances  # worn instances (field swaps included)
 	stats = GameState.compute_stats(loadout, insts)
 	var pd: Dictionary = stats.get("part_data", {})
 	for slot in parts:

@@ -3,6 +3,7 @@ extends Node
 ## Needs a real renderer (not --headless), e.g.:
 ##   xvfb-run -a godot --path . --rendering-method gl_compatibility --resolution 1600x900 res://tests/inventory_screenshot.tscn -- --mode=run
 ## User args after `--`:  --mode=run|garage  --out=/abs/path.png
+##   --swap=held|after  (run: found Heavy Treads held over the robot, or worn)
 
 const YardScript := preload("res://scripts/yard/yard.gd")
 const GarageScript := preload("res://scripts/garage/garage.gd")
@@ -15,9 +16,12 @@ func _ready() -> void:
 func _run() -> void:
 	var mode := "run"
 	var out := ""
+	var swap := ""
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--mode="):
 			mode = a.trim_prefix("--mode=")
+		elif a.begins_with("--swap="):
+			swap = a.trim_prefix("--swap=")
 		elif a.begins_with("--out="):
 			out = a.trim_prefix("--out=")
 	if out == "":
@@ -57,7 +61,8 @@ func _run() -> void:
 			await get_tree().physics_frame
 		var p: PlayerRobot = yard.player
 		p.add_cargo("ion_laser", Loot.make_instance("ion_laser", RandomNumberGenerator.new()))
-		p.add_cargo("brawler_hull")
+		if swap == "":
+			p.add_cargo("brawler_hull")
 		p.add_cargo("buzz_saw")
 		LootVault.run_add_item("copper_coil", 4)
 		LootVault.run_add_item("data_shard", 1)
@@ -68,8 +73,19 @@ func _run() -> void:
 		yard.hud.open_inventory()
 		await get_tree().process_frame
 		var scr2: InventoryScreen = yard.hud.inventory_screen
-		scr2.pick_up(String(p.cargo_attachments[0]["uid"]))
-		scr2.grid.hover_cell = Vector2i(4, 2)
+		if swap != "":
+			p.add_cargo("heavy_treads")
+			scr2.refresh()
+			var tk := ""
+			for e in p.cargo_entries():
+				if String(e["id"]) == "heavy_treads":
+					tk = String(e["key"])
+			scr2.pick_up(tk)
+			if swap == "after":
+				scr2.wear_key(tk, "legs")
+		else:
+			scr2.pick_up(String(p.cargo_attachments[0]["uid"]))
+			scr2.grid.hover_cell = Vector2i(4, 2)
 	for f in 40:
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw

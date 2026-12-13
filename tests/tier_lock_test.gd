@@ -65,6 +65,7 @@ func _run() -> void:
 	_test_equip_gate()
 	_test_filter_and_counts()
 	await _test_garage_clicks()
+	_test_field_swap_settle()
 	_test_assembly_upgrade()
 
 	HomeBase.ignore_level = ignore0
@@ -161,11 +162,33 @@ func _test_garage_clicks() -> void:
 	await _frames(2)
 
 
+## A jury-rigged left-arm weapon swapped to the right arm mid-run must come
+## home fitted (FieldSwap.settle re-equips with the jury authorisation).
+func _test_field_swap_settle() -> void:
+	GameState.swap_arms()  # jury-rigged gun (from _test_garage_clicks) to the left arm
+	var j := String(GameState.equipped["weapon_l"])
+	var l := String(GameState.equipped["weapon_r"])
+	check(GameState.is_jury_rigged(j) and l != "", "setup: jury-rigged gun on the left, normal gun on the right")
+	var p := PlayerRobot.new()
+	for slot in GameState.equipped:
+		var u := String(GameState.equipped[slot])
+		if u != "":
+			p.part_instances[slot] = GameState.get_instance(u).duplicate(true)
+	# Mid-run the arms were swapped: the jury-rigged gun is now on the right.
+	p.part_instances["weapon_r"] = GameState.get_instance(j).duplicate(true)
+	p.part_instances["weapon_l"] = GameState.get_instance(l).duplicate(true)
+	FieldSwap.settle(p, true)
+	check(String(GameState.equipped["weapon_r"]) == j and String(GameState.equipped["weapon_l"]) == l, "extract after an arm swap: both guns come home fitted (L %s, R %s)" % [GameState.equipped["weapon_l"], GameState.equipped["weapon_r"]])
+	check(GameState.is_jury_rigged(j), "the swapped part is still jury-rigged")
+	p.free()
+
+
 func _test_assembly_upgrade() -> void:
 	_set_home(true, 2)
 	check(HomeBase.max_part_tier() == 4, "home Assembly Mk II fits tier 4")
 	var u3 := String(GameState.equipped["weapon_r"])
 	var inst := GameState.get_instance(u3)
+	check(int(PartDB.get_part(String(inst.get("id", ""))).get("tier", 0)) == 3, "the jury-rigged tier 3 gun is on the right arm")
 	check(not BuildStats.is_jury(String(inst["id"]), inst), "after the upgrade the part works fully (no jury penalty)")
 	check(not GameState.is_jury_rigged(u3) or not HomeBase.is_tier_locked(3), "lock lifted")
 	check(Logic.stash("locked", "tier").all(func(i: Dictionary) -> bool: return int(PartDB.get_part(String(i["id"])).get("tier", 0)) == 5), "'Can't fit' now only holds tier 5")

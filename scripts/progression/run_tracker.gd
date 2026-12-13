@@ -205,6 +205,7 @@ func counts(extracted: bool) -> Dictionary:
 		"refined_parts": refined,
 		"seconds": elapsed,
 		"visited_red": visited_red,
+		"map": String(world.get("map_id")) if world and world.get("map_id") != null else "",
 	}
 
 
@@ -248,10 +249,16 @@ static func compute_breakdown(c: Dictionary, extracted: bool) -> Dictionary:
 	var subtotal := 0
 	for l in lines:
 		subtotal += int(l["xp"])
+	# C43: harder maps pay more (map_mult) and every boss kill raises the run
+	# multiplier (boss_mult_per_kill, capped at boss_mult_max).
+	var map_mult := float((cfg.get("map_mult", {}) as Dictionary).get(String(c.get("map", "")), 1.0))
+	var bosses := int(ck.get("boss", 0))
+	var boss_mult := minf(1.0 + bosses * float(cfg.get("boss_mult_per_kill", 0.0)), maxf(1.0, float(cfg.get("boss_mult_max", 1.0)))) if bosses > 0 else 1.0
 	var red_mult := float(cfg.get("red_yard_mult", 1.5)) if bool(c.get("visited_red", false)) else 1.0
 	var frac := 1.0 if extracted else float(cfg.get("death_fraction", 0.35))
-	var run_xp := int(round(subtotal * red_mult * frac))
+	var run_xp := int(round(subtotal * map_mult * boss_mult * red_mult * frac))
 	return {"extracted": extracted, "lines": lines, "subtotal": subtotal, "red_mult": red_mult,
+		"map_mult": map_mult, "boss_mult": boss_mult, "map": String(c.get("map", "")),
 		"death_fraction": frac, "run_xp": run_xp}
 
 

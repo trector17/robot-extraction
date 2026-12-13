@@ -393,6 +393,36 @@ static func _test_betting(t: Node, hub: Hub, arena: Node3D) -> void:
 	t.check(int(arena.card()[0]["index"]) != stale_idx, "betting: a fight live when the hub was left is not reopened")
 	var res_after: Array = arena.state()["results"]
 	t.check(res_after.size() >= mini(nres + 1, arena.RESULTS_MAX) and int(res_after[res_after.size() - 1]["index"]) == stale_idx, "betting: that fight is settled on reload")
+	await _test_quit_mid_exhibition(t, arena)
+
+
+## C110 / RING-4: back a robot, let the fight start, then "quit" (drop the
+## running fight and reload the save from disk). The bet must be settled on
+## the reboot, never handed back.
+static func _test_quit_mid_exhibition(t: Node, arena: Node3D) -> void:
+	if arena.is_live():
+		arena.playback.skip()
+	HubState.change("chips", 200, "test_arena")
+	var cf: Dictionary = arena.card()[0]
+	var idx := int(cf["index"])
+	var err: String = arena.place_bet(0, 0, 50)
+	t.check(err == "", "quit-exploit: bet placed (%s)" % err)
+	var chips_bet := HubState.chips
+	arena.start_card_fight("ambient")
+	var pb: ArenaPlayback = arena.playback
+	pb.on_done = Callable()  # the game closes before the fight ends
+	pb.done = true
+	pb.queue_free()
+	arena._live_card_index = -1
+	await t.frames(2)
+	t.check(int(arena.card()[0]["index"]) == idx and bool(arena.card()[0]["live"]) and HubState.chips == chips_bet, "quit-exploit: the fight was still unsettled when the game closed")
+	HubState.load_game()  # reboot: only what was saved survives
+	arena._load_state()
+	var results: Array = arena.state()["results"]
+	var last: Dictionary = results[results.size() - 1]
+	t.check(int(last["index"]) == idx and int(last["bet"]) == 50 and int(last["bet_side"]) == 0, "quit-exploit: on reboot the locked fight is settled with the bet still on it")
+	t.check(HubState.chips == chips_bet + int(last["payout"]), "quit-exploit: Chips change only by the ticket's payout (%d), no refund of the stake" % int(last["payout"]))
+	t.check(int(arena.card()[0]["index"]) != idx and arena.remove_bet(0, 0, 50) != "", "quit-exploit: the settled fight is off the card; nothing to take back")
 
 
 static func _test_live(t: Node, hub: Hub, arena: Node3D) -> void:

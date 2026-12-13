@@ -525,7 +525,9 @@ func _build_right() -> Control:
 # ------------------------------------------------------------ public API
 func set_mode(m: String) -> void:
 	mode = m
-	(mode_buttons[m] as Button).set_pressed_no_signal(true)
+	# set_pressed_no_signal skips the ButtonGroup, so light only this one
+	for k in mode_buttons:
+		(mode_buttons[k] as Button).set_pressed_no_signal(k == m)
 	var ws := m == "workshop"
 	workshop_panel.visible = ws
 	bay.visible = not ws
@@ -599,7 +601,7 @@ func equip_part(uid: String, slot: String = "") -> String:
 	_jury_offer = ""
 	GameState.save_game()
 	if GameState.is_jury_rigged(uid):
-		_msg("Jury-rigged %s to %s: affixes off, condition capped at %d%% until %s." % [_name(uid), PartDB.SLOT_LABELS[slot], int(HomeBase.JURY_CONDITION_CAP * 100.0), HomeBase.tier_lock_label(tier).trim_prefix("Needs ")], true)
+		_msg("Jury-rigged %s to %s: affixes off, condition capped at %d%% until you have Assembly %s." % [_name(uid), PartDB.SLOT_LABELS[slot], int(HomeBase.JURY_CONDITION_CAP * 100.0), HomeBase.tier_lock_badge(tier)], true)
 	else:
 		_msg("Fitted %s to %s." % [_name(uid), PartDB.SLOT_LABELS[slot]], true)
 	refresh_all()

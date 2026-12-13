@@ -29,6 +29,8 @@ var _quit_button: Button
 var _concede_button: Button     # Ranked Ring only
 var _confirm_go: Button
 var _confirm_head: Label
+var _confirm_back: Button
+var _confirm_forfeit := false   # confirm page is for "Forfeit bout" (no quit)
 var tabs: TabContainer
 var _mouse_before: int = Input.MOUSE_MODE_VISIBLE
 var _mouse_at_press: int = -1
@@ -138,8 +140,12 @@ func _quit() -> void:
 	_save_and_quit()
 
 
-## Confirmed: sever the run (zone death rule, saved) and quit.
+## Confirmed: sever the run (zone death rule, saved) and quit. From the
+## "Forfeit bout" confirm it gives the bout up and stays in the game instead.
 func _confirm_quit() -> void:
+	if _confirm_forfeit:
+		_concede()
+		return
 	var world := RunGuard.live_world(get_tree())
 	if world and world.has_method("concede"):
 		world.call("concede")  # Ranked Ring: the bout is forfeited and saved
@@ -148,8 +154,25 @@ func _confirm_quit() -> void:
 	_save_and_quit()
 
 
+## Ranked Ring "Forfeit bout": asks first (it costs the entry fee and rating).
+func _ask_forfeit() -> void:
+	var world := RunGuard.live_world(get_tree())
+	if world == null or not world.has_method("concede"):
+		return
+	_confirm_forfeit = true
+	_confirm_head.text = "GIVE UP THE BOUT?"
+	_confirm_title.text = "FORFEIT = LOSS"
+	_confirm_body.text = "The bout counts as a loss: the entry fee is gone and your rating drops. Your parts are safe and you go back to the Ring terminal."
+	_confirm_go.text = "Forfeit bout"
+	_confirm_back.text = "Keep fighting"
+	main_page.visible = false
+	settings_page.visible = false
+	confirm_page.visible = true
+
+
 ## Ranked Ring: give the bout up and go back to the hub.
 func _concede() -> void:
+	_confirm_forfeit = false
 	var world := RunGuard.live_world(get_tree())
 	if world and world.has_method("concede"):
 		close()
@@ -253,10 +276,10 @@ func _build_main() -> Control:
 	var spacer := Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(spacer)
-	var concede := Style.button("Concede bout", 15)
+	var concede := Style.button("Forfeit bout", 15)
 	concede.custom_minimum_size = Vector2(0, 40)
 	concede.add_theme_color_override("font_color", Style.BAD)
-	concede.pressed.connect(_concede)
+	concede.pressed.connect(_ask_forfeit)
 	concede.visible = false
 	v.add_child(concede)
 	_concede_button = concede
@@ -535,6 +558,7 @@ func _show_main() -> void:
 	main_page.visible = true
 	settings_page.visible = false
 	confirm_page.visible = false
+	_confirm_forfeit = false
 	var world := RunGuard.live_world(get_tree())
 	var ring := world != null and world.has_method("concede")
 	_concede_button.visible = ring
@@ -548,10 +572,12 @@ func _show_confirm() -> void:
 	var w := quit_warning()
 	if w.is_empty():
 		return
+	_confirm_forfeit = false
 	_confirm_title.text = String(w[0]).to_upper()
 	var ring: bool = RunGuard.live_world(get_tree()).has_method("concede")
 	_confirm_go.text = "Forfeit and quit" if ring else "Sever link and quit"
 	_confirm_head.text = "QUIT MID-BOUT?" if ring else "QUIT MID-RUN?"
+	_confirm_back.text = "Keep fighting" if ring else "Keep playing"
 	_confirm_body.text = String(w[1])
 	main_page.visible = false
 	settings_page.visible = false
@@ -584,6 +610,7 @@ func _build_confirm() -> Control:
 	back.custom_minimum_size = Vector2(0, 46)
 	back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	back.pressed.connect(_show_main)
+	_confirm_back = back
 	row.add_child(back)
 	var go := Style.button("Sever link and quit", 15)
 	go.custom_minimum_size = Vector2(0, 46)

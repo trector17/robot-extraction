@@ -574,7 +574,12 @@ static func _test_roulette_table(t: Node, hub: Hub, casino: Node) -> void:
 	t.check(table.phase == RouletteTable.Phase.PAYOUT, "spin -> payout")
 	t.check(HubState.chips == c1 + 900 + 15 and table.last_payout == 915 and table.last_stake == 35, "straight 35:1 and dozen 2:1 win, red loses: 915 back")
 	t.check(int(HubState.stats.get("casino_hands", 0)) == hands0 + 1, "the round counts once in casino_hands")
-	t.check(table.last_message.begins_with("17 BLACK - You won 915 Chips!"), "announce says '17 BLACK - You won 915 Chips!'")
+	t.check(table.last_message.begins_with("17 BLACK - You won 880 Chips!"), "announce says the NET win '17 BLACK - You won 880 Chips!' (%s)" % table.last_message)
+	# M-10 / C49: roulette always reports NET Chips, and only a net win is green.
+	t.check(RouletteTable.player_result_text(15, 10) == "You lost 5 Chips (10 back)", "net loss with a partial payout reads as a loss, not 'You won'")
+	t.check(RouletteTable.player_result_text(100, 150) == "You won 50 Chips!", "gross 150 on a 100 stake reads as 'You won 50'")
+	t.check(RouletteTable.player_result_text(10, 10) == "Break even (10 back)" and RouletteTable.player_result_text(10, 0) == "You lost 10 Chips", "break-even and total loss lines")
+	t.check(RouletteTable.player_result_color(15, 10, Color.WHITE) == HubUI.BAD and RouletteTable.player_result_color(100, 150, Color.WHITE) == HubUI.GOOD and RouletteTable.player_result_color(10, 10, Color.WHITE) == Color.WHITE, "only a net win is green; a net loss is red")
 	t.check(table._marker != null and is_instance_valid(table._marker), "winning marker sits on 17")
 	t.check(table.history.size() >= 1 and table.history[0] == 17 and int(casino.roulette_history[0]) == 17, "history board records 17")
 	table.advance(RouletteTable.PAYOUT_TIME)
@@ -591,7 +596,7 @@ static func _test_roulette_table(t: Node, hub: Hub, casino: Node) -> void:
 	table.force_result(0)
 	table.advance(RouletteTable.BET_TIME + RouletteTable.SPIN_TIME + 0.1)
 	t.check(table.last_payout == 0 and HubState.chips == c2 - 35 and table.ball_pocket_index() == 0, "zero loses straight and outside bets; ball in pocket 0")
-	t.check(table.last_message.contains("No win this time"), "loss message says no win")
+	t.check(table.last_message.contains("You lost 35 Chips"), "loss message says the net loss (You lost 35 Chips)")
 
 	# Esc mid-round keeps bets and pays later.
 	while table.phase != RouletteTable.Phase.BETTING or table.phase_time > 0.5:

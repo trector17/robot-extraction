@@ -41,6 +41,7 @@ var hover_key: String = ""
 var last_message: String = ""
 var _bag: GridBag
 var map_card: MapCard
+var _slot_rows: Dictionary = {}   # slot -> PanelContainer (drop / click target for parts)
 var _entries: Array = []
 
 # Chassis hold window (Holds): a carried / stashed chassis opened with a
@@ -199,7 +200,7 @@ func _build() -> void:
 	actions_box.add_theme_constant_override("separation", 8)
 	rv.add_child(actions_box)
 
-	var hint := Style.label("Drag items to move them (or click to pick up, click to put down) · R rotate · Right-click: quick mount / equip · Double-click a chassis to open its hold · Drop an item on a chassis to store it inside · Click a socket to mount the held mod or take a mod off · Esc cancel", 12, Style.TEXT_FAINT)
+	var hint := Style.label("Drag items to move them (or click to pick up, click to put down) · R rotate · Right-click: quick mount / %s · Drop a part on a row on the left to %s it · Double-click a chassis to open its hold · Drop an item on a chassis to store it inside · Click a socket to mount the held mod or take a mod off · Esc cancel" % (["wear", "wear"] if mode == "run" else ["equip", "equip"]), 12, Style.TEXT_FAINT)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	root.add_child(hint)
 	_build_hold_window(frame)
@@ -272,8 +273,8 @@ func current_loadout() -> Dictionary:
 
 ## slot -> instance for parts whose sockets can be used.
 func equipped_instances() -> Dictionary:
-	if is_run() and player.is_junk:
-		return {}
+	if is_run():
+		return player.part_instances  # worn instances (field swaps included; {} on a junk bot)
 	return GameState.equipped_instances()
 
 
@@ -425,11 +426,18 @@ func _refresh_slots() -> void:
 	var lo := current_loadout()
 	var insts := equipped_instances()
 	var held := entry(held_key)
+	_slot_rows.clear()
 	for slot in PartDB.SLOTS:
 		var id := String(lo.get(slot, ""))
 		var row := PanelContainer.new()
-		row.add_theme_stylebox_override("panel", Style.box(Style.PANEL_LIGHT, Style.BORDER, 1, 4, 6))
+		var target := part_fits_slot(held, slot)
+		row.add_theme_stylebox_override("panel", Style.box(Color(0.17, 0.12, 0.07) if target else Style.PANEL_LIGHT, Style.ACCENT if target else Style.BORDER, 2 if target else 1, 4, 6))
+		row.mouse_filter = Control.MOUSE_FILTER_STOP
+		row.gui_input.connect(_on_slot_row_input.bind(slot))
+		if target:
+			row.tooltip_text = "Drop here to %s %s" % ["wear" if is_run() else "equip", PartDB.part_name(String(held["id"]))]
 		slots_box.add_child(row)
+		_slot_rows[slot] = row
 		var v := VBoxContainer.new()
 		v.add_theme_constant_override("separation", 3)
 		row.add_child(v)
@@ -440,7 +448,7 @@ func _refresh_slots() -> void:
 		tag.custom_minimum_size = Vector2(86, 0)
 		h.add_child(tag)
 		if id == "":
-			h.add_child(Style.label("empty", 14, Style.TEXT_FAINT))
+			h.add_child(Style.label("drop to wear here" if target and is_run() else ("drop to equip here" if target else "empty"), 14, Style.ACCENT if target else Style.TEXT_FAINT))
 			continue
 		var inst: Dictionary = insts.get(slot, {})
 		h.add_child(ItemIconRect.make("part", id, Vector2(44, 34), InvItems.part_size(id)))
@@ -453,6 +461,8 @@ func _refresh_slots() -> void:
 			h.add_child(Style.label("%d%%" % int(cond * 100.0), 13, Style.condition_color(cond)))
 		if is_run() and player.parts.has(slot) and bool(player.parts[slot]["destroyed"]):
 			h.add_child(Style.label("DESTROYED", 12, Style.BAD))
+		if target:
+			h.add_child(Style.label("⇄ SWAP", 12, Style.ACCENT))
 		if not is_run() and PartDB.OPTIONAL_SLOTS.has(slot):
 			var ub := Style.button("Unequip", 12)
 			ub.tooltip_text = "Move this part to the stash."
@@ -553,6 +563,11 @@ func _build_actions(sel: Dictionary) -> void:
 		qb.pressed.connect(quick_mount.bind(String(sel["key"])))
 		actions_box.add_child(qb)
 	if is_run():
+		if kind == "part":
+			var wb := Style.button("Wear (swap)", 13)
+			wb.tooltip_text = "Fit it to your robot now. The part it replaces goes into the bag."
+			wb.pressed.connect(wear_key.bind(String(sel["key"])))
+			actions_box.add_child(wb)
 		var db := Style.button("Drop", 13)
 		db.tooltip_text = "Parts land on the ground. Valuables and mods are left behind."
 		db.pressed.connect(drop_selected)
@@ -862,6 +877,12 @@ func _on_grid_released(gpos: Vector2) -> void:
 			if hold_grid.bag.key_at(hc) != held_key and not (from_grid == hold_grid and hc == from):
 				place_held(hold_grid.held_origin(hc), "hold")
 			return
+	# Released over an equipped-part row: wear / equip the held part there.
+	var row_slot := slot_row_at(gpos)
+	if row_slot != "":
+		if part_fits_slot(entry(held_key), row_slot):
+			wear_key(held_key, row_slot)
+		return
 	var c: Vector2i = grid.cell_at_global(gpos)
 	if c != Vector2i(-1, -1) and grid.bag.key_at(c) != held_key and not (from_grid == grid and c == from):
 		place_held(grid.held_origin(c), "main", c)
@@ -879,10 +900,7 @@ func _on_cell_right_clicked(_cell: Vector2i, key: String) -> void:
 		"attachment":
 			quick_mount(key)
 		"part":
-			if not is_run():
-				equip_key(key)
-			else:
-				refresh()
+			wear_key(key)
 
 
 ## Socket button: mount the held attachment, or take the mounted one off.
@@ -975,8 +993,58 @@ func drop_selected() -> String:
 	return msg
 
 
-## Garage: fits a stash part into its slot (arms: the empty arm, else left).
-func equip_key(key: String) -> String:
+## Run: wears a bag part now (FieldSwap). Garage: equips a stash part.
+## slot "" picks the slot. Returns "" or an error.
+func wear_key(key: String, slot: String = "") -> String:
+	if not is_run():
+		return equip_key(key, slot)
+	var e := entry(key)
+	if side_of(key) != "main":
+		var m := "Take it out of the hold first."
+		_msg(m, false)
+		return m
+	var s2 := FieldSwap.slot_for(player, String(e.get("id", "")), slot)
+	var err := FieldSwap.wear(player, key, s2)
+	if err == "":
+		_msg(FieldSwap.last_message)
+		held_key = ""
+		selected_key = ""
+	else:
+		_msg(err, false)
+	refresh()
+	return err
+
+
+## True when the grid entry `e` is a part that fits `slot` (and can be
+## worn from where it is: bag / stash, not inside a chassis hold).
+func part_fits_slot(e: Dictionary, slot: String) -> bool:
+	if e.is_empty() or String(e.get("kind", "")) != "part" or side_of(String(e.get("key", ""))) != "main":
+		return false
+	return String(PartDB.get_part(String(e["id"])).get("slot", "")) == String(PartDB.SLOT_TYPES.get(slot, ""))
+
+
+## Slot whose equipped-part row is under a global mouse position, or "".
+func slot_row_at(gpos: Vector2) -> String:
+	for slot in _slot_rows:
+		var row: Control = _slot_rows[slot]
+		if is_instance_valid(row) and row.is_visible_in_tree() and row.get_global_rect().has_point(gpos):
+			return String(slot)
+	return ""
+
+
+## Click on an equipped-part row with a part held: wear / equip it there.
+func _on_slot_row_input(ev: InputEvent, slot: String) -> void:
+	var mb := ev as InputEventMouseButton
+	if mb == null or not mb.pressed or mb.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if part_fits_slot(entry(held_key), slot):
+		accept_event()
+		wear_key(held_key, slot)
+
+
+## Garage: fits a stash part into `slot` ("" = its slot; arms: the empty
+## arm, else left).
+func equip_key(key: String, want_slot: String = "") -> String:
 	var e := entry(key)
 	if e.is_empty() or String(e["kind"]) != "part":
 		return "Not a part."
@@ -985,7 +1053,9 @@ func equip_key(key: String) -> String:
 	var inside := Holds.count(e["ref"]) if Holds.is_container(e.get("ref")) else 0
 	var ptype := String(PartDB.get_part(String(e["id"])).get("slot", ""))
 	var slot := ptype
-	if ptype == "weapon":
+	if want_slot != "" and String(PartDB.SLOT_TYPES.get(want_slot, "")) == ptype:
+		slot = want_slot
+	elif ptype == "weapon":
 		slot = "weapon_r" if String(GameState.equipped.get("weapon_l", "")) != "" and String(GameState.equipped.get("weapon_r", "")) == "" else "weapon_l"
 	var err := GameState.equip(slot, key)
 	if err == "":

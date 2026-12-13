@@ -80,6 +80,7 @@ func end_run(extracted: bool) -> void:
 	run_over = true
 	player.controls_enabled = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	FieldSwap.settle(player, extracted)  # mid-run part swaps
 	var parts := player.cargo_parts.duplicate()
 	var scrap := player.cargo_scrap
 	if extracted:

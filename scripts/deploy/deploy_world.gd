@@ -384,7 +384,7 @@ func end_run(extracted: bool) -> void:
 	FieldSwap.settle(player, extracted)  # mid-run part swaps: bank worn finds, never bank your own parts twice
 	var parts := player.cargo_parts.duplicate()
 	var scrap := player.cargo_scrap
-	var zone := zone_of(player.global_position)
+	var zone := run_zone(player.global_position)  # gate mouth = Outer Yard (matches HUD, quit confirm, crash record)
 	var zname := String(MapDB.zone(map_id, zone).get("name", zone))
 	var lost: Array = []
 	if not extracted and not junk_run:
@@ -448,23 +448,30 @@ func _notification(what: int) -> void:
 		sever_on_quit()
 
 
-## The zone the run rules use for pos. With one-way gates, the Red Yard only
-## counts once the pilot is fully past the shutter (RunGuard.COMMIT_DEPTH), so
-## stepping into the gate mouth and backing out commits nothing. Once
-## committed, the pilot stays in the Red Yard (pushed back in if they ever
-## end up outside).
-func _gated_zone(pos: Vector3) -> String:
+## The zone the run rules use for pos (death rule, saved run record, HUD,
+## quit confirm). With one-way gates, the Red Yard only counts once the pilot
+## is fully past the shutter (RunGuard.COMMIT_DEPTH), so the gate mouth is
+## still the Outer Yard; once committed, it is always the Red Yard. No side
+## effects: safe to call from end_run.
+func run_zone(pos: Vector3) -> String:
 	var z := zone_of(pos)
 	if not one_way_red or red_gates.is_empty():
 		return z
 	if committed_red:
-		if z != "red" and pos.z > _red_wall_z - 0.5:  # slipped back over the gate line
-			player.global_position.z = minf(player.global_position.z, _red_wall_z - RunGuard.COMMIT_DEPTH)
-			player.velocity = Vector3.ZERO
 		return "red"
 	if z == "red" and pos.z > _red_wall_z - RunGuard.COMMIT_DEPTH:
 		return "outer"
 	return z
+
+
+## run_zone, plus: a committed pilot who slipped back over the gate line is
+## pushed back into the Red Yard. Called once a frame by _update_zone.
+func _gated_zone(pos: Vector3) -> String:
+	if committed_red and one_way_red and not red_gates.is_empty() \
+			and zone_of(pos) != "red" and pos.z > _red_wall_z - 0.5:
+		player.global_position.z = minf(player.global_position.z, _red_wall_z - RunGuard.COMMIT_DEPTH)
+		player.velocity = Vector3.ZERO
+	return run_zone(pos)
 
 
 # ---------------------------------------------------- called by robots

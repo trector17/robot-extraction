@@ -16,6 +16,7 @@ const WALL_Z := 2.4    # counter-local depth of the bay's north wall face
 const PAD := Vector3(0, 1.08, 0.12)
 const T_CARRY := 0.7
 const T_REVEAL := 1.6
+const OVERFLOW_Y := 2.32   # shelf-local height of the top shelf deck
 const HINT := "Click a crate to have it cracked (fee on its tag; OWN = your tool, cheaper)     Esc: leave"
 
 var module: Node3D
@@ -26,6 +27,10 @@ var clerk_parts: Dictionary = {}
 var shelf_root: Node3D
 var crate_clicks: Array[HubClickable] = []
 var crate_nodes: Array[Node3D] = []
+## Overflow row (C36): crates that came home to a full vault sit on the
+## top shelf, tagged red, until the pilot claims them into a free slot.
+var overflow_root: Node3D
+var overflow_nodes: Array[Node] = []
 var fee_board: Label3D
 var vault_label: Label3D
 var state: String = "idle"     # idle / carry / crack / reveal
@@ -103,6 +108,7 @@ func _build() -> void:
 		BayKit.bx(shelf_root, Vector3(4.6, 0.06, 0.02), Vector3(0, y - 0.03, -0.3), BayKit.hazard())
 	BayKit.blocker(self, Vector3(4.8, 2.4, 0.7), Vector3(0, 1.2, SHELF_Z))
 	vault_label = BayKit.label(shelf_root, Vector3(0, 2.72, -0.25), "YOUR VAULT CRATES", Color(1.0, 0.85, 0.5), 32, 0.005, PI)
+	_build_overflow_shelf()
 	# Fee board on the wall (right) and a tool rack (left).
 	var fb := Node3D.new()
 	# Both hang flat on the north wall (counter-local z 2.4 is the wall face).
@@ -161,6 +167,19 @@ func _build() -> void:
 	add_child(_drops_root)
 
 
+## Overflow row on the (otherwise unused) top shelf: red tags and lamps.
+## Hidden while nothing waits.
+func _build_overflow_shelf() -> void:
+	overflow_root = Node3D.new()
+	overflow_root.name = "OverflowShelf"
+	overflow_root.position = Vector3(0, OVERFLOW_Y, 0)
+	shelf_root.add_child(overflow_root)
+	# Small red warning lamp at each end of the row.
+	for x in [-2.2, 2.2]:
+		BayKit.bb(overflow_root, Vector3(0.1, 0.1, 0.06), Vector3(x, 0.08, -0.29), BayKit.steel(Color(0.2, 0.2, 0.22), 0.4), Vector3.ZERO, 0.01)
+		BayKit.bx(overflow_root, Vector3(0.07, 0.07, 0.02), Vector3(x, 0.08, -0.325), BayKit.glow(Color(1.0, 0.3, 0.2), 2.5))
+
+
 static func fee_text() -> String:
 	var lines: Array[String] = ["CRACKING FEES", "our tool / your tool", ""]
 	for t in range(1, Loot.crate_tier_max() + 1):
@@ -214,6 +233,56 @@ func refresh_shelf() -> void:
 		c.payload = i
 		crate_clicks.append(c)
 	vault_label.text = "YOUR VAULT CRATES  %d / %d" % [LootVault.vault.size(), LootVault.vault_slots] if not LootVault.vault.is_empty() else "NO CRATES IN YOUR VAULT\nhaul some back from a run"
+	_refresh_overflow()
+
+
+## Overflow crates on the top shelf; click one to have it moved to a free slot.
+func _refresh_overflow() -> void:
+	for n in overflow_nodes:
+		n.queue_free()
+	overflow_nodes.clear()
+	var n_over := LootVault.overflow.size()
+	overflow_root.visible = n_over > 0
+	vault_label.position.y = 2.98 if n_over > 0 else 2.72   # clear of the top-shelf row
+	if n_over == 0:
+		return
+	var free := LootVault.vault_slots - LootVault.vault.size()
+	vault_label.text += "\nOVERFLOW %d on the top shelf: %s" % [n_over, "click one to claim it" if free > 0 else "vault full, free a slot"]
+	for i in mini(n_over, 4):
+		var tier := int(LootVault.overflow[i].get("tier", 1))
+		var holder := Node3D.new()
+		holder.position = Vector3(slot_pos(i).x, 0.02, 0.0)
+		overflow_root.add_child(holder)
+		BayKit.crate_model(holder, tier, 0.8)
+		# Red tag hung on the crate front (the shelf lip hides anything lower from the counter).
+		BayKit.bx(holder, Vector3(0.56, 0.1, 0.008), Vector3(0, 0.07, -0.205), BayKit.painted(Color(0.85, 0.22, 0.18), 0.6))
+		BayKit.label(holder, Vector3(0, 0.07, -0.211), "OVERFLOW  %s" % ("CLAIM" if free > 0 else "WAIT"), Color(1, 0.97, 0.92), 22, 0.0028, PI, 0)
+		overflow_nodes.append(holder)
+		var tip := "%s (tier %d) waiting in overflow: %s" % [Loot.crate_name(tier), tier,
+			"click to move it into your vault" if free > 0 else "your vault is full (%d/%d). Crack one or buy a slot first" % [LootVault.vault.size(), LootVault.vault_slots]]
+		var c := HubClickable.make(overflow_root, Vector3(0.6, 0.45, 0.5), holder.position + Vector3(0, 0.18, 0), tip, _on_overflow_click.bind(i))
+		c.payload = i
+		overflow_nodes.append(c)
+	if n_over > 4:
+		var more := BayKit.label(overflow_root, Vector3(2.05, 0.2, -0.3), "+%d" % (n_over - 4), Color(1.0, 0.55, 0.45), 30, 0.004, PI, 6)
+		overflow_nodes.append(more)
+
+
+func _on_overflow_click(_b: int, _p: Vector3, index: int) -> void:
+	claim_overflow(index)
+
+
+## Moves an overflow crate onto the vault shelf (if a slot is free).
+func claim_overflow(index: int) -> Dictionary:
+	if state != "idle":
+		return {"ok": false, "msg": "The clerk is busy."}
+	var r := LootVault.claim_overflow(index)
+	if bool(r.get("ok", false)):
+		HubFX.say(clerk, "Down into your vault slot it goes.", 2.5, 2.0)
+	else:
+		HubFX.say(clerk, String(r.get("msg", "")), 3.5, 2.0, HubUI.BAD)
+	refresh_shelf()
+	return r
 
 
 # ---------------------------------------------------------------- focus
@@ -222,7 +291,10 @@ func start() -> void:
 		return
 	refresh_shelf()
 	hub.focus_view(self, focus_xform(), HINT, _on_exit, 0.8)
-	HubFX.say(clerk, "Locked crate? Pick one off the rack." if not LootVault.vault.is_empty() else "Nothing on your rack, pilot. Bring me crates.", 3.0, 2.0)
+	var line := "Locked crate? Pick one off the rack." if not LootVault.vault.is_empty() else "Nothing on your rack, pilot. Bring me crates."
+	if not LootVault.overflow.is_empty():
+		line = "Your vault's full. %d crate(s) wait up top in overflow." % LootVault.overflow.size()
+	HubFX.say(clerk, line, 3.0, 2.0)
 
 
 func focus_xform() -> Transform3D:

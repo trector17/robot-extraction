@@ -47,6 +47,11 @@ var hover_key: String = ""
 ## Active strip: {key, entry, t, need, cell, rot} (wrecks only).
 var strip_job: Dictionary = {}
 var _strip_queue: Array = []
+## Wreck Take All batch: parts cut free so far and names of the ones that
+## didn't fit (reported once the batch ends, like a container's Take All).
+var _ta_active: bool = false
+var _ta_done: int = 0
+var _ta_left: Dictionary = {}       # loot key -> part name
 var _press: Dictionary = {}       # {grid, cell} of the press that picked up
 
 # Chassis hold (Holds): double-click a chassis in your bag to open it as a
@@ -772,13 +777,7 @@ func take_all() -> int:
 		var sb: Vector2i = b["size"]
 		return sa.x * sa.y > sb.x * sb.y)
 	if is_wreck:
-		for e in entries:
-			if strip_job.is_empty() or String(strip_job["key"]) != String(e["key"]):
-				if not _queued(String(e["key"])):
-					_strip_queue.append({"key": String(e["key"]), "cell": Vector2i(-1, -1), "rot": false})
-		_next_strip()
-		refresh()
-		return _strip_queue.size()
+		return _take_all_wreck(entries)
 	var failed := 0
 	for e in entries:
 		_loot_entries = source_entries()
@@ -789,6 +788,73 @@ func take_all() -> int:
 	_msg("Took %d item%s.%s" % [n, "" if n == 1 else "s", "  %d didn't fit." % failed if failed > 0 else ""], failed == 0)
 	refresh()
 	return n
+
+
+## Wreck Take All: works out (largest first) which parts the bag can hold,
+## queues those and skips the rest instead of stopping at the first part
+## that doesn't fit. Returns how many parts were queued.
+func _take_all_wreck(entries: Array) -> int:
+	# Pack a scratch copy of the bag, counting strips already under way.
+	var sim := player.cargo_bag()
+	var pending: Array = ([strip_job] if not strip_job.is_empty() else []) + _strip_queue
+	for job in pending:
+		if not ((job as Dictionary).get("into", {}) as Dictionary).is_empty():
+			continue
+		var je := entry_of("loot", String(job["key"]))
+		if je.is_empty():
+			continue
+		# A strip dragged onto a cell lands there (see _finish_strip), so
+		# reserve that spot; otherwise it auto-places like the real one will.
+		var jsize: Vector2i = je["size"]
+		var jcell: Vector2i = job.get("cell", Vector2i(-1, -1))
+		var jrot := bool(job.get("rot", false))
+		var bk := "ta_busy_" + String(job["key"])
+		if jcell != Vector2i(-1, -1) and sim.can_place(jsize, jcell.x, jcell.y, jrot):
+			sim.place(bk, jcell.x, jcell.y, jrot, jsize)
+		else:
+			sim.add(bk, jsize)
+	if not _ta_active:
+		_ta_active = true
+		_ta_done = 0
+		_ta_left = {}
+	var queued := 0
+	for e in entries:
+		var k := String(e["key"])
+		if (not strip_job.is_empty() and String(strip_job["key"]) == k) or _queued(k):
+			continue
+		if sim.add("ta_" + k, e["size"]):
+			_strip_queue.append({"key": k, "cell": Vector2i(-1, -1), "rot": false, "all": true})
+			_ta_left.erase(k)
+			queued += 1
+		else:
+			_ta_left[k] = PartDB.part_name(String(e["id"]))
+	_next_strip()
+	if queued == 0:
+		_ta_report()
+	elif not _ta_left.is_empty():
+		_msg("Stripping %d part%s. %s" % [queued, "" if queued == 1 else "s", _ta_left_text()], false)
+	refresh()
+	return queued
+
+
+func _ta_left_text() -> String:
+	var n := _ta_left.size()
+	return "%d part%s didn't fit: %s." % [n, "" if n == 1 else "s", ", ".join(PackedStringArray(_ta_left.values()))]
+
+
+## Ends a wreck Take All batch once nothing from it is left to cut.
+func _ta_report() -> void:
+	if not _ta_active or (not strip_job.is_empty() and bool(strip_job.get("all", false))):
+		return
+	if _strip_queue.any(func(q: Dictionary) -> bool: return bool(q.get("all", false))):
+		return
+	_ta_active = false
+	if _ta_done == 0 and _ta_left.is_empty():
+		return
+	var head := "Stripped %d part%s." % [_ta_done, "" if _ta_done == 1 else "s"]
+	if _ta_done == 0:
+		head = "No room in the bag."
+	_msg(head + ("  " + _ta_left_text() if not _ta_left.is_empty() else ""), _ta_left.is_empty())
 
 
 func _bag_keys() -> Dictionary:
@@ -810,14 +876,17 @@ func strip_time() -> float:
 	return PlayerRobot.STRIP_TIME / maxf(0.05, Perks.mult("strip_speed"))  # progression: Quick Hands
 
 
-func _start_strip(e: Dictionary, cell: Vector2i, rot: bool, into: Dictionary = {}) -> String:
+func _start_strip(e: Dictionary, cell: Vector2i, rot: bool, into: Dictionary = {}, batch: bool = false) -> String:
 	if not strip_job.is_empty():
 		if not _queued(String(e["key"])) and String(strip_job["key"]) != String(e["key"]):
 			_strip_queue.append({"key": String(e["key"]), "cell": cell, "rot": rot, "into": into})
 		return ""
 	# `into`: a chassis hold the part lands in once it's cut free.
-	strip_job = {"key": String(e["key"]), "entry": e, "t": 0.0, "need": strip_time(), "cell": cell, "rot": rot, "into": into}
-	_msg("Stripping %s..." % PartDB.part_name(String(e["id"])))
+	strip_job = {"key": String(e["key"]), "entry": e, "t": 0.0, "need": strip_time(), "cell": cell, "rot": rot, "into": into, "all": batch}
+	var note := ""
+	if batch and not _ta_left.is_empty():
+		note = "  (%d didn't fit)" % _ta_left.size()
+	_msg("Stripping %s...%s" % [PartDB.part_name(String(e["id"])), note])
 	_sync_progress()
 	return ""
 
@@ -837,6 +906,10 @@ func _next_strip() -> void:
 		if e.is_empty():
 			continue
 		if (q.get("into", {}) as Dictionary).is_empty() and not player.can_stow_part(String(e["id"])):
+			if bool(q.get("all", false)):
+				# Take All: skip just this one, smaller parts may still fit.
+				_ta_left[k] = PartDB.part_name(String(e["id"]))
+				continue
 			_msg("No room in the bag for %s." % PartDB.part_name(String(e["id"])), false)
 			_drop_bag_bound_strips()
 			continue
@@ -844,7 +917,8 @@ func _next_strip() -> void:
 		var qi: Dictionary = q.get("into", {})
 		if qi.is_empty() and qc != Vector2i(-1, -1) and not player.cargo_bag().can_place(e["size"], qc.x, qc.y, bool(q["rot"])):
 			qc = Vector2i(-1, -1)
-		_start_strip(e, qc, bool(q["rot"]), qi)
+		_start_strip(e, qc, bool(q["rot"]), qi, bool(q.get("all", false)))
+	_ta_report()
 
 
 ## Bag full: drop queued strips headed for the bag, keep those headed for a
@@ -890,12 +964,19 @@ func _finish_strip() -> void:
 			RunTracker.notify(player, "strip")  # progression: strip counter
 			player._log("+ %s stowed in %s" % [PartDB.part_name(String(e["id"])), PartDB.part_name(String(into["id"]))])
 			_msg("Stripped %s into %s." % [PartDB.part_name(String(e["id"])), PartDB.part_name(String(into["id"]))])
+			if bool(job.get("all", false)):
+				_ta_done += 1
 			_next_strip()
 			refresh()
 			return
 	if cell != Vector2i(-1, -1) and not bag.can_place(size, cell.x, cell.y, bool(job["rot"])):
 		cell = Vector2i(-1, -1)
 	if not bag.fits(size):
+		if bool(job.get("all", false)):
+			_ta_left[String(job["key"])] = PartDB.part_name(String(e["id"]))
+			_next_strip()
+			refresh()
+			return
 		_msg("No room in the bag for %s. Stopped stripping." % PartDB.part_name(String(e["id"])), false)
 		_drop_bag_bound_strips()
 		_next_strip()
@@ -910,6 +991,8 @@ func _finish_strip() -> void:
 	if cell != Vector2i(-1, -1) and nk != "":
 		CargoOps.move(player, nk, cell, bool(job["rot"]))
 	_msg("Stripped %s." % PartDB.part_name(String(e["id"])))
+	if bool(job.get("all", false)):
+		_ta_done += 1
 	_next_strip()
 	refresh()
 
@@ -953,6 +1036,7 @@ func _still_open_ok() -> bool:
 func close() -> void:
 	strip_job = {}
 	_strip_queue.clear()
+	_ta_active = false
 	closed.emit()
 
 

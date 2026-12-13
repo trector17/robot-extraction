@@ -42,6 +42,8 @@ func handle(delta: float, pickup: Node3D, wreck: Node3D) -> bool:
 		_reset()
 		if player.carried_crate != null:
 			player.prompt_text = "Carrying %s  [G] Drop" % player.carried_crate.display_name
+			if LootVault.lift_would_overflow():
+				player.prompt_text += "\n" + LootVault.lift_warning()
 		return false
 	var td := _flat_dist(target)
 	if pickup != null and _flat_dist(pickup) <= td:
@@ -98,6 +100,8 @@ func _handle_crate(delta: float, crate: LockedCrate) -> void:
 	else:
 		progress = 0.0
 		player.prompt_text = "Hold [E] to lift %s (tier %d, slows you)" % [crate.display_name, crate.tier]
+		if LootVault.lift_would_overflow():
+			player.prompt_text += "\n" + LootVault.lift_warning()
 
 
 ## True when a container or crate is in reach, so other Interact users
@@ -246,6 +250,8 @@ func pick_up_crate(crate: LockedCrate) -> bool:
 		return false
 	player.carried_crate = crate
 	player._log("Hauling %s [tier %d]. Slower, right arm busy. [G] to drop." % [crate.display_name, crate.tier])
+	if LootVault.lift_would_overflow():
+		player._log(LootVault.lift_warning() + " (claim it at home when a slot frees).")
 	return true
 
 
@@ -379,8 +385,9 @@ static func on_run_end(p: PlayerRobot, extracted: bool) -> void:
 	var crate := p.carried_crate
 	p.carried_crate = null
 	if extracted:
+		var parks := LootVault.lift_would_overflow()
 		LootVault.run_add_crate(crate.tier)
-		p._log("%s secured for the Vault." % crate.display_name)
+		p._log(("%s secured. Vault full: it waits in overflow." if parks else "%s secured for the Vault.") % crate.display_name)
 		crate.queue_free()
 	else:
 		var parent := p.get_parent()

@@ -9,6 +9,8 @@ extends Node
 
 signal wallet_changed
 signal profile_changed
+## Fame crossed a rank threshold (FameRank, decision D6). rank = new index.
+signal fame_rank_up(rank: int)
 
 const DEFAULT_SAVE_PATH := "user://scrapline_hub.json"
 const SAVE_VERSION := 1
@@ -118,11 +120,17 @@ func can_afford(cur: String, amount: int) -> bool:
 
 ## Adds delta (negative to spend) to a currency. Returns false and changes
 ## nothing if it would go below zero. cur: credits | chips | fame | scrap.
+## Fame is a rank you keep (D6): it can only go up, so a negative Fame
+## change is refused.
 func change(cur: String, delta: int, reason: String) -> bool:
 	if delta == 0:
 		return true
 	if balance(cur) + delta < 0:
 		return false
+	if cur == "fame" and delta < 0:
+		push_warning("HubState: Fame is never spent (%s)" % reason)
+		return false
+	var rank_before := FameRank.rank(fame) if cur == "fame" else 0
 	match cur:
 		"credits": credits += delta
 		"chips": chips += delta
@@ -138,6 +146,8 @@ func change(cur: String, delta: int, reason: String) -> bool:
 		ledger = ledger.slice(ledger.size() - LEDGER_MAX)
 	save_game()
 	wallet_changed.emit()
+	if cur == "fame" and FameRank.rank(fame) > rank_before:
+		fame_rank_up.emit(FameRank.rank(fame))
 	return true
 
 

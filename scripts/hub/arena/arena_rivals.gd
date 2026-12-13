@@ -163,12 +163,20 @@ static func elo_update(elo_a: int, elo_b: int, score_a: float) -> Array[int]:
 
 ## Picks an opponent index in the player's weight class with an Elo close to
 ## theirs (one of the three closest, varied by salt). Falls back to any class.
-static func pick_opponent(pool: Array, cls: String, elo: int, salt: int, exclude_loadout: Dictionary = {}) -> int:
+## allow_champions false keeps the named champions out (they wait for a
+## high enough Fame rank, see FameRank.champions_open).
+static func pick_opponent(pool: Array, cls: String, elo: int, salt: int, exclude_loadout: Dictionary = {}, allow_champions: bool = true) -> int:
 	var cands: Array = []
 	for i in pool.size():
 		var r: Dictionary = pool[i]
+		if not allow_champions and bool(r.get("champion", false)):
+			continue
 		if String(r["cls"]) == cls and not same_build(r["loadout"], exclude_loadout):
 			cands.append(i)
+	if cands.is_empty():
+		for i in pool.size():
+			if allow_champions or not bool((pool[i] as Dictionary).get("champion", false)):
+				cands.append(i)
 	if cands.is_empty():
 		for i in pool.size():
 			cands.append(i)

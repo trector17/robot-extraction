@@ -110,6 +110,14 @@ static func run(t: Node, hub: Hub) -> void:
 	LootVault.vault = []
 	LootVault.vault_slots = 6
 	var counter: BayCounter = m.get("counter")
+	# C114 / SELL-4: the clerk stands clear of every shelf slot, so no crate
+	# (or its fee tag) hides behind her.
+	var clear := true
+	for si in 12:
+		var sp := counter.shelf_root.position + BayCounter.slot_pos(si)
+		if absf(sp.x - counter.clerk.position.x) < 0.75:
+			clear = false
+	t.check(clear, "the clerk stands clear of all 12 shelf slots (x %.2f)" % counter.clerk.position.x)
 	HubState.change("credits", 1000, "test")
 	LootVault.add_crate(1)
 	LootVault.tools = {}   # no tools of your own: the clerk uses hers

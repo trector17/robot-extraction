@@ -37,7 +37,9 @@ static func run(t: Node, hub: Hub) -> void:
 	hub._enter_rig()
 	await t.frames(2)
 	t.check(hub.is_focused() and hub.focus_owner == rig, "E at the rig starts a focused sit-down")
-	t.check(rig.state == "walk" and rig.clone != null, "a pilot figure walks to the chair")
+	# rig.speed is 6x and a slow CI frame can be long, so the figure may
+	# already have reached the turn or the sit: any active pre-push state counts.
+	t.check(["walk", "turn", "sit"].has(rig.state) and rig.clone != null, "a pilot figure walks to the chair")
 	t.check(requests.is_empty(), "no scene request before the link")
 	var glow0 := rig.visor_energy()
 	t.check(await _wait(t, func() -> bool: return rig.state == "push"), "pilot sits down, then the camera pushes in")

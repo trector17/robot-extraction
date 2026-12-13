@@ -9,6 +9,7 @@ const Style := preload("res://scripts/garage/garage_style.gd")
 
 var _rows: Array = []   # [{load: Button, save: Button, clear: Button}]
 var _rename_edit: LineEdit = null
+var _jury_offer: int = -1   # loadout whose next click jury-rigs its over-tier parts
 
 
 func _ready() -> void:
@@ -97,7 +98,8 @@ func _is_auto(e: Dictionary) -> bool:
 
 
 func load_slot(i: int) -> void:
-	var r := Customize.apply_loadout(i)
+	var r := Customize.apply_loadout(i, true, _jury_offer == i)
+	_jury_offer = -1
 	if not bool(r["ok"]):
 		return
 	var e := Customize.get_loadout(i)
@@ -111,9 +113,15 @@ func load_slot(i: int) -> void:
 	var blocked: Array = r.get("blocked", [])
 	if blocked.size() > 0:
 		var names: Array[String] = []
+		var can_jury := false
 		for b in blocked:
 			names.append(String((b as Dictionary).get("part", "?")))
+			can_jury = can_jury or bool((b as Dictionary).get("jury_ok", false))
 		msg += ". Too high a tier for your assembly: %s (kept current part)" % ", ".join(names)
+		if can_jury:
+			# Same rule as a stash card: a second click fits it jury-rigged.
+			_jury_offer = i
+			msg += ". Click loadout %d again to jury-rig it" % (i + 1)
 		missing.append_array(names)
 	var jury: Array = r.get("jury", [])
 	if jury.size() > 0:

@@ -65,10 +65,16 @@ static func wear(p: PlayerRobot, key: String, slot: String = "") -> String:
 		return "%s doesn't fit the %s slot." % [pname, String(PartDB.SLOT_LABELS.get(slot, slot)).to_lower()]
 	if not Holds.is_empty(inst):
 		return "Empty the %s's hold first." % pname
+	var jury_now := false
 	if not p.field_owned.has(uid) and not bool(inst.get(JUNK_MARK, false)) and not p.is_junk:
-		var why := HomeBase.tier_block_reason(int(PartDB.get_part(id).get("tier", 1)))
+		var ptier := int(PartDB.get_part(id).get("tier", 1))
+		var why := HomeBase.tier_block_reason(ptier)
 		if why != "":
-			return why
+			# One tier over: wear it jury-rigged (affixes off, condition
+			# capped; BuildStats.effective_part reads the flag). Further: no.
+			if not HomeBase.can_jury_rig(ptier):
+				return "Too far over your assembly to jury-rig. " + why
+			jury_now = true
 
 	var old_id := String(p.loadout.get(slot, ""))
 	var old_inst: Dictionary = p.part_instances.get(slot, {})
@@ -80,6 +86,9 @@ static func wear(p: PlayerRobot, key: String, slot: String = "") -> String:
 	new_lo[slot] = id
 	var new_insts := p.part_instances.duplicate()
 	new_insts[slot] = inst
+	var had_jury := inst.has("jury")
+	if jury_now:
+		inst["jury"] = true
 
 	# Bag after the swap: the new part leaves, the old one goes in, and the
 	# bag resizes to the new build's cargo (chassis, cargo chips, set
@@ -108,6 +117,8 @@ static func wear(p: PlayerRobot, key: String, slot: String = "") -> String:
 	if err == "" and not p.cargo_bag().overflow.is_empty():
 		err = "No room in the bag for that swap. Drop something first."
 	if err != "":
+		if jury_now and not had_jury:
+			inst.erase("jury")
 		CargoOps.restore(p, snap)
 		p.field_owned = owned_snap
 		p.cargo_capacity = cap_before
@@ -124,6 +135,8 @@ static func wear(p: PlayerRobot, key: String, slot: String = "") -> String:
 	p.refit(new_lo, new_insts, ratios)
 	p.cargo_layout = p.cargo_bag().layout_dict()
 	last_message = "Now wearing %s (%s)." % [pname, String(PartDB.SLOT_LABELS[slot]).to_lower()]
+	if jury_now:
+		last_message = "Jury-rigged %s (%s): affixes off, condition capped at %d%%." % [pname, String(PartDB.SLOT_LABELS[slot]).to_lower(), int(HomeBase.JURY_CONDITION_CAP * 100.0)]
 	if old_id != "":
 		last_message += " %s %s." % [PartDB.part_name(old_id), "was destroyed and is left behind" if old_destroyed else "is in the bag"]
 	p._log(last_message)
@@ -183,7 +196,7 @@ static func settle(p: PlayerRobot, extracted: bool) -> void:
 			if not is_same(rec, w):
 				_write_back(rec, w)  # your own part, worn again from a bag copy
 			if not junk and String(GameState.equipped.get(slot, "")) != uid:
-				GameState.equip(slot, uid, was_jury.has(uid))
+				GameState.equip(slot, uid, was_jury.has(uid) or bool(w.get("jury", false)))
 			continue
 		if bool(w.get("plain", false)):
 			w.erase("plain")
@@ -191,7 +204,7 @@ static func settle(p: PlayerRobot, extracted: bool) -> void:
 		_secure_mods(w)
 		uid = GameState.add_part(w)
 		if not junk and uid != "":
-			GameState.equip(slot, uid)
+			GameState.equip(slot, uid, bool(w.get("jury", false)))  # worn jury-rigged in the field
 
 
 static func _is_reserved(p: PlayerRobot, inst: Variant) -> bool:

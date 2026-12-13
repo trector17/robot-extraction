@@ -125,9 +125,7 @@ func toast(text: String, seconds: float = 3.5) -> void:
 	var l := HubUI.wrap_label(text, 16, HubUI.CYAN)
 	l.custom_minimum_size = Vector2(520, 0)
 	toast_box.add_child(l)
-	get_tree().create_timer(seconds).timeout.connect(func() -> void:
-		if is_instance_valid(l):
-			l.queue_free())
+	get_tree().create_timer(seconds).timeout.connect(l.queue_free)  # bound to l: dies with it (C119)
 
 
 ## Floating 3D text (signs, neon).

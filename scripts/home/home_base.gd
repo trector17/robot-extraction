@@ -151,7 +151,7 @@ static func tier_block_reason(tier: int) -> String:
 		return "No assembly can fit tier %d parts." % tier
 	var lbl := tier_lock_label(tier)
 	if bool(lk.get("needs_lot", false)):
-		return "%s. Buy a home lot at the Plaza pipe station (pilot level %d) to get one." % [lbl, unlock_level()]
+		return "%s. Buy the lot at the Plaza pipe station." % lbl
 	return "%s. Build it in your hangar." % lbl
 
 
@@ -187,6 +187,8 @@ static func tier_lock_label(tier: int) -> String:
 		return ""
 	if not bool(lk.get("known", true)):
 		return "No assembly fits tier %d" % tier
+	if bool(lk.get("needs_lot", false)):
+		return "Needs a home lot + Assembly %s (pilot Lv%d)" % [lk["mark"], int(lk["level"])]
 	return "Needs Assembly %s (Lv%d)" % [lk["mark"], int(lk["level"])]
 
 

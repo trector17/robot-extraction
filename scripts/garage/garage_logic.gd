@@ -118,6 +118,11 @@ static func preview_stats(slot: String, uid: String) -> Dictionary:
 		var inst := GameState.get_instance(uid)
 		lo[slot] = String(inst.get("id", ""))
 		insts[slot] = inst
+		var t := int(PartDB.get_part(lo[slot]).get("tier", 0))
+		if from == "" and HomeBase.can_jury_rig(t):
+			# A click fits it jury-rigged: preview the penalised stats.
+			insts[slot] = inst.duplicate(true)
+			insts[slot]["jury"] = true
 	else:
 		lo[slot] = ""
 		insts.erase(slot)

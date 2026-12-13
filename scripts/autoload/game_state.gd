@@ -417,7 +417,8 @@ func _clear_jury(uid: String) -> void:
 
 ## True if this owned part is fitted jury-rigged (over-tier, see equip()).
 func is_jury_rigged(uid: String) -> bool:
-	return bool(get_instance(uid).get("jury", false)) and is_equipped(uid)
+	var inst := get_instance(uid)
+	return is_equipped(uid) and BuildStats.is_jury(String(inst.get("id", "")), inst)
 
 
 ## Trades the two arm weapons (either arm may be empty). Returns "" on

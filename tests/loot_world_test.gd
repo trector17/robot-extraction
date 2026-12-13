@@ -197,6 +197,15 @@ func _run() -> void:
 	player.heat = 0.0
 	player.cooldowns["weapon_r"] = 0.0
 	check(player.weapon_ready("weapon_r"), "right arm ready before lifting")
+	# C36: with the vault full, the lift prompt warns the crate will wait in overflow.
+	var slots0 := LootVault.vault_slots
+	LootVault.vault_slots = LootVault.vault.size()
+	await _frames(2)
+	check(player.prompt_text.contains("Vault full: %d/%d, this crate will wait in overflow" % [LootVault.vault_slots, LootVault.vault_slots]), "full vault: lift prompt warns (%s)" % player.prompt_text.replace("\n", " | "))
+	LootVault.vault_slots = LootVault.vault.size() + 1
+	await _frames(2)
+	check(not player.prompt_text.contains("Vault full"), "room in the vault: no warning")
+	LootVault.vault_slots = slots0
 	Input.action_press("interact")
 	await _wait(LockedCrate.PICKUP_TIME + 0.4)
 	Input.action_release("interact")

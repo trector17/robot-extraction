@@ -15,6 +15,10 @@ const SAVE_VERSION := 2
 var save_path: String = DEFAULT_SAVE_PATH
 var vault: Array = []            # [{"uid", "tier"}] locked crates at base
 var vault_slots: int = 4
+## Crates that came home while the vault was full (playtest M-17, C36).
+## Same shape as vault entries. They wait here, never deleted, until the
+## pilot claims them into a free slot (claim_overflow).
+var overflow: Array = []
 var tools: Dictionary = {}       # tool_id -> Array of remaining charges per copy
 var items: Dictionary = {}       # item_id -> count (valuables, components)
 var fallback_credits: int = 0    # used only if HubState is missing
@@ -107,14 +111,15 @@ func bank_run(extracted: bool) -> String:
 			GameState.save_game()
 		var stored := 0
 		for t in run_crates:
-			if add_crate(int(t)):
-				stored += 1
+			if not add_crate(int(t)):
+				park_crate(int(t))
+			stored += 1
 		if txt != "":
 			report = " Also banked: %s." % txt
 		if stored > 0:
 			_bump_stat("crates_hauled", stored)
-		if stored < run_crates.size():
-			report += " Vault full: %d crate(s) left behind." % (run_crates.size() - stored)
+		if not overflow.is_empty() and not run_crates.is_empty():
+			report += " " + overflow_note()
 	elif txt != "":
 		report = " Also lost: %s." % txt
 	run_reset()
@@ -131,6 +136,63 @@ func add_crate(tier: int) -> bool:
 	save_game()
 	changed.emit()
 	return true
+
+
+func vault_full() -> bool:
+	return vault.size() >= vault_slots
+
+
+## Parks a crate in overflow (vault full). Never fails, never deletes.
+func park_crate(tier: int) -> void:
+	overflow.append({"uid": Loot.new_uid().replace("p_", "c_"), "tier": tier})
+	save_game()
+	changed.emit()
+
+
+## Moves overflow crate `index` into a free vault slot. index -1 claims as
+## many as fit, oldest first. {ok, msg, claimed}.
+func claim_overflow(index: int = -1) -> Dictionary:
+	if overflow.is_empty():
+		return _result(false, "No crates waiting in overflow.", {"claimed": 0})
+	if vault_full():
+		return _result(false, "Vault full (%d/%d). Crack or sell a crate, or buy a slot, to make room." % [vault.size(), vault_slots], {"claimed": 0})
+	if index >= overflow.size():
+		return _result(false, "That overflow crate is gone.", {"claimed": 0})
+	var claimed := 0
+	if index >= 0:
+		vault.append(overflow[index])
+		overflow.remove_at(index)
+		claimed = 1
+	else:
+		while not overflow.is_empty() and not vault_full():
+			vault.append(overflow.pop_front())
+			claimed += 1
+	save_game()
+	changed.emit()
+	var msg := "Moved %d crate(s) from overflow into the vault (%d/%d)." % [claimed, vault.size(), vault_slots]
+	if not overflow.is_empty():
+		msg += " %d still waiting." % overflow.size()
+	return _result(true, msg, {"claimed": claimed})
+
+
+## The one-line overflow notice ("" when nothing waits).
+func overflow_note() -> String:
+	if overflow.is_empty():
+		return ""
+	return "Vault full: %d crate(s) waiting in overflow. Claim them when a slot frees." % overflow.size()
+
+
+## In-run: true if a crate lifted now would not fit the vault on extract
+## (vault plus crates already secured this run fill every slot).
+func lift_would_overflow() -> bool:
+	return vault.size() + run_crates.size() >= vault_slots
+
+
+## In-run lift warning ("" when the crate will fit).
+func lift_warning() -> String:
+	if not lift_would_overflow():
+		return ""
+	return "Vault full: %d/%d, this crate will wait in overflow" % [mini(vault.size() + run_crates.size(), vault_slots), vault_slots]
 
 
 func add_item(id: String, n: int = 1) -> void:
@@ -388,7 +450,7 @@ func open_crate(index: int, rng: RandomNumberGenerator = null, tool_override: St
 
 	var cr: Array = info.get("credits", [0, 0])
 	var credits_won := rng.randi_range(int(cr[0]), int(cr[1]))
-	var left_behind := 0
+	var parked := 0
 	for d in drops:
 		match String(d["kind"]):
 			"part":
@@ -401,15 +463,16 @@ func open_crate(index: int, rng: RandomNumberGenerator = null, tool_override: St
 				GameState.add_gadget(String(d["id"]), int(d.get("amount", 1)))
 			"crate":
 				if not add_crate(int(d["tier"])):
-					left_behind += 1
+					park_crate(int(d["tier"]))
+					parked += 1
 	GameState.save_game()
 	if credits_won > 0:
 		change("credits", credits_won, "crate_open")
 	save_game()
 	changed.emit()
 	var msg := "Cracked the %s with a %s. +%d Credits, %d drops." % [String(info.get("name", "crate")), Loot.item_name(tool), credits_won, drops.size()]
-	if left_behind > 0:
-		msg += " Vault full: %d crate(s) lost." % left_behind
+	if parked > 0:
+		msg += " Vault full: %d crate(s) wait in overflow." % parked
 	_bump_stat("crates_opened")
 	return _result(true, msg, {"drops": drops, "credits": credits_won, "tool": tool, "tier": tier, "open_time": float(info.get("open_time", 3.0))})
 
@@ -517,6 +580,7 @@ func _stash_add(instance: Dictionary) -> void:
 # ------------------------------------------------------------------ saving
 func new_game() -> void:
 	vault = []
+	overflow = []
 	vault_slots = int(Loot.section("vault").get("start_slots", 4))
 	tools = {}
 	items = {}
@@ -537,7 +601,7 @@ func save_game() -> void:
 		push_error("LootVault: cannot write %s" % save_path)
 		return
 	f.store_string(JSON.stringify({
-		"version": SAVE_VERSION, "vault": vault, "vault_slots": vault_slots, "tools": tools,
+		"version": SAVE_VERSION, "vault": vault, "overflow": overflow, "vault_slots": vault_slots, "tools": tools,
 		"items": items, "fallback_credits": fallback_credits, "ledger": ledger,
 	}, "  "))
 
@@ -556,6 +620,7 @@ func load_game() -> void:
 		for c in vault:
 			if c is Dictionary and int(c.get("tier", 1)) == 4:
 				c["tier"] = 5
+	overflow = d.get("overflow", [])
 	vault_slots = int(d.get("vault_slots", 4))
 	tools = d.get("tools", {})
 	items = d.get("items", {})

@@ -2,7 +2,7 @@ extends Node3D
 ## A PILOTED ranked bout in The Ring: real combat, not the sim.
 ##
 ## The hub's Ranked Ring terminal pays the entry, matches a rival and, when
-## you choose PILOT IT, saves the bout in HubState.flags.arena.piloting and
+## you choose PILOT, saves the bout in HubState.flags.arena.piloting and
 ## swaps to this scene. You fly your own build (equipped instances, headset
 ## camera, weapons, core ability) against the rival's build, driven by the
 ## same AI brain as yard bots. Gadgets stay in the locker: they are
@@ -35,13 +35,20 @@ const VENT_R := 1.4
 const SAW_DPS := 14.0               # to locomotion
 const VENT_DPS := 8.0               # to chassis, plus heat
 const VENT_HEAT := 25.0             # per second
-## Ring bouts are a sport, not a raid: both bots get the same armour
-## multiplier on every part so a bout lasts long enough to fight (the yard's
-## lethality would end most bouts in seconds).
-const RING_HP_MULT := 3.5
+## Ring bouts are a sport, not a raid: both bots get the same armour and
+## damage multipliers so a bout lasts long enough to fight (the yard's
+## lethality ended most bouts in 3-7 s). Tuned with tests/ring_balance.tscn:
+## an aim-bot starter vs all 29 rivals runs 24-180 s, median about 54 s.
+const RING_HP_MULT := 6.0
+const RING_DMG_MULT := 0.2
 const CYAN := Color(0.3, 0.9, 1.0)
 const MAGENTA := Color(1.0, 0.2, 0.75)
 
+## Controls line for the Ring: no pickups, stripping or inventory here.
+const HUD_HINT := "WASD move · Mouse aim · LMB/RMB fire arms (hold heavy melee to charge) · Shift boost · Space dash · R vent · V camera · Esc menu (concede)"
+
+var hp_mult := RING_HP_MULT        # tools/tests may override before add_child
+var dmg_mult := RING_DMG_MULT
 var map_id := ""                    # robots read this for pocket loot (none here)
 var run_over: bool = false
 var player: PlayerRobot
@@ -76,6 +83,9 @@ func _ready() -> void:
 	_build_ring_ui()
 	if hud.cargo_label:
 		hud.cargo_label.visible = false  # nothing to carry in the Ring
+	var hint := hud.find_child("ControlsHint", true, false) as Label
+	if hint:
+		hint.text = HUD_HINT
 	log_msg("Link established. The Ring, ranked bout vs %s." % rival.display_name)
 	_set_frozen(true)
 
@@ -92,7 +102,8 @@ func _find_rival(id: String) -> Dictionary:
 func _spawn_fighters() -> void:
 	player = PlayerRobotScript.new()
 	player.name = "Player"
-	player.health_mult = RING_HP_MULT
+	player.health_mult = hp_mult
+	player.damage_mult = dmg_mult
 	player.setup(GameState.loadout.duplicate(), "player", false)
 	player.position = Vector3(-START_X, 0.3, 0)
 	player.rotation.y = -PI / 2  # face +X, toward the rival
@@ -101,7 +112,9 @@ func _spawn_fighters() -> void:
 	var belt := player.get_node_or_null("GadgetBelt")
 	if belt:
 		belt.queue_free()  # gadgets stay in the locker
-	player.died.connect(func(_r: Robot) -> void: _finish("KO", 1))
+	# Deferred: `died` fires inside take_hit before hit_landed is emitted, so
+	# finishing at once would drop the killing blow from "damage dealt".
+	player.died.connect(func(_r: Robot) -> void: _finish.call_deferred("KO", 1))
 
 	rival = EnemyRobotScript.new()
 	rival.name = "Rival"
@@ -111,14 +124,17 @@ func _spawn_fighters() -> void:
 	# better-rated rivals are sharper shots
 	rival.aim_error_deg = clampf(6.0 - (elo - 1000.0) / 220.0, 1.2, 8.0)
 	rival.detect_range = 60.0
-	rival.health_mult = RING_HP_MULT
+	rival.health_mult = hp_mult
+	rival.damage_mult = dmg_mult
 	rival.setup(rival_def.get("loadout", PartDB.starter_loadout).duplicate(), "enemy", false, rival_def.get("insts", {}))
 	rival.position = Vector3(START_X, 0.3, 0)
 	rival.rotation.y = PI / 2
 	add_child(rival)
 	rival.target = player
 	rival.player_target = player
-	rival.died.connect(func(_r: Robot) -> void: _finish("KO", 0))
+	rival.died.connect(func(_r: Robot) -> void: _finish.call_deferred("KO", 0))
+	if rival.name_tag:
+		rival.name_tag.visible = false  # the HUD names the rival; the 3D tag filled the screen up close
 	start_hp = [_hp_total(player), _hp_total(rival)]
 	player.hit_landed.connect(func(target: Robot, _slot: String, amount: float, _broke: bool) -> void:
 		if target == rival and not run_over:
@@ -261,8 +277,15 @@ func _finish(method: String, winner: int) -> void:
 		GameState.request_scene("hub"))
 
 
+## Give the bout up (pause menu "Concede bout", or "Forfeit and quit"): a
+## loss, saved at once. RunGuard.live_world finds the Ring by this method.
+func concede() -> void:
+	_finish("forfeit", 1)
+
+
 # ------------------------------------------------- yard interface (robots)
 func log_msg(text: String) -> void:
+	text = text.replace(" Wreck can be stripped.", "")  # nothing is salvaged in the Ring
 	if hud:
 		hud.log_msg(text)
 
@@ -445,8 +468,8 @@ func _build_ring_ui() -> void:
 	var box := VBoxContainer.new()
 	box.anchor_left = 0.5
 	box.anchor_right = 0.5
-	box.offset_left = -220
-	box.offset_right = 220
+	box.offset_left = -160
+	box.offset_right = 160
 	box.offset_top = 8
 	box.alignment = BoxContainer.ALIGNMENT_BEGIN
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -460,12 +483,18 @@ func _build_ring_ui() -> void:
 	box.add_child(timer)
 	var name_l := Label.new()
 	name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	name_l.text = "%s   ·   RATING %d" % [rival.display_name.to_upper(), int(bout.get("rival_elo", rival_def.get("elo", 1000)))]
+	name_l.text = "%s   ·   SIM RATING %d" % [rival.display_name.to_upper(), int(bout.get("rival_elo", rival_def.get("elo", 1000)))]
 	name_l.add_theme_font_size_override("font_size", 18)
 	name_l.add_theme_color_override("font_color", Color(1.0, 0.5, 0.4))
 	name_l.add_theme_constant_override("outline_size", 5)
 	name_l.add_theme_color_override("font_outline_color", Color.BLACK)
 	box.add_child(name_l)
+	var dmg := Label.new()
+	dmg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	dmg.add_theme_font_size_override("font_size", 14)
+	dmg.add_theme_constant_override("outline_size", 4)
+	dmg.add_theme_color_override("font_outline_color", Color.BLACK)
+	box.add_child(dmg)
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -480,18 +509,12 @@ func _build_ring_ui() -> void:
 		l.add_theme_font_size_override("font_size", 13)
 		grid.add_child(l)
 		var pb := ProgressBar.new()
-		pb.custom_minimum_size = Vector2(340, 10)
+		pb.custom_minimum_size = Vector2(240, 10)
 		pb.show_percentage = false
 		pb.max_value = 100.0
 		pb.value = 100.0
 		grid.add_child(pb)
 		bars[slot] = pb
-	var dmg := Label.new()
-	dmg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	dmg.add_theme_font_size_override("font_size", 14)
-	dmg.add_theme_constant_override("outline_size", 4)
-	dmg.add_theme_color_override("font_outline_color", Color.BLACK)
-	box.add_child(dmg)
 	ring_ui = {"timer": timer, "bars": bars, "dmg": dmg}
 
 

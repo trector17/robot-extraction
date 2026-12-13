@@ -91,12 +91,15 @@ static func spare_tags() -> int:
 	return mini(int(lv.call("item_count", "recall_tag")), MAX_SPARE_RECALL_TAGS) if lv else 0
 
 
-## The live deployment, or null outside a run (or once it has ended).
+## The live deployment (or a live Ranked Ring bout, which has concede()),
+## or null outside a run (or once it has ended).
 static func live_world(tree: SceneTree) -> Node:
 	if tree == null:
 		return null
 	for n in tree.get_nodes_in_group("yard"):
 		if n is DeployWorld and not (n as DeployWorld).run_over:
+			return n
+		if n.has_method("concede") and not bool(n.get("run_over")):
 			return n
 	return null
 

@@ -1,16 +1,18 @@
 class_name ArenaTerminal
 extends Node3D
 ## The Ranked Ring terminal: a physical console with a 3D screen (Label3D
-## layout) showing your build against the rival the matchmaker picked, two
-## spinning holo models of both robots, three lit push buttons and a slip
-## printer. Walk up and press E: the camera settles on the screen and the
-## buttons are clicked in the world (keys 1-3 too).
+## layout) showing your build against the rival you drew, two spinning holo
+## models of both robots, four lit push buttons and a slip printer. Walk up
+## and press E: the camera settles on the screen and the buttons are clicked
+## in the world (keys 1-4 too).
 ##
-##   ENTER - 25 Cr   pays the entry and seals the fight (the rival rolls in)
-##   WATCH LIVE      plays the sealed fight in the ring, watched from the stands
-##   QUICK RESULT    settles it now; the result shows on the big screen
-##   PILOT IT        fly the bout yourself in real combat (RingFight scene);
-##                   the sealed sim result is discarded unseen
+## You pick how the bout is fought BEFORE the rival is drawn (one of the 3
+## closest-rated in your class), so the mode can't be chosen per matchup:
+##   SIM BOUT  25 Cr   pays and seals a sim fight (the rival rolls in), then
+##     WATCH LIVE      plays it in the ring, watched from the stands
+##     QUICK RESULT    settles it now; the result shows on the big screen
+##   PILOT  25 Cr      pays, draws the rival and links you into real combat
+##                     (RingFight scene); your skill decides, not the sim
 ##
 ## After every ranked fight the terminal prints a result slip.
 ## Local frame: the customer stands at +Z looking -Z.
@@ -64,8 +66,8 @@ func is_focused() -> bool:
 
 func _hint() -> String:
 	if not (arena.pending as Dictionary).is_empty():
-		return "Click WATCH LIVE [2], QUICK RESULT [3] or PILOT IT [4] to fight it yourself   Esc: leave (the sealed fight waits)"
-	return "Click ENTER [1] to pay %s and seal a fight   Esc: leave" % HubUI.money(arena.ENTRY_FEE)
+		return "Sim fight sealed: WATCH LIVE [2] or QUICK RESULT [3] (same result either way)   Esc: leave (the sealed fight waits)"
+	return "Pay %s: SIM BOUT [1] (the sim decides) or PILOT [4] (you fly it). The rival is drawn after you pay   Esc: leave" % HubUI.money(arena.ENTRY_FEE)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -119,11 +121,14 @@ func press_quick() -> void:
 
 func press_pilot() -> void:
 	_press_anim(btn_pilot)
-	if (arena.pending as Dictionary).is_empty():
+	var out: Dictionary = arena.pilot_ranked(-1, false)
+	if not bool(out["ok"]):
+		_flash(String(out["error"]), HubUI.BAD)
 		return
-	_beep("LINKING UP...", HubUI.GOOD)
+	var r: Dictionary = arena.pool[int(out["opp"])]
+	_beep("DRAWN: %s   LINKING UP..." % String(r["name"]).to_upper(), HubUI.GOOD)
 	hub.end_focus(0.0)
-	arena.pilot_ranked()
+	GameState.request_scene("ring")
 
 
 ## Prints a paper result slip from the console (after a ranked fight).
@@ -180,44 +185,56 @@ func refresh() -> void:
 	if _screen.is_empty():
 		return
 	var sealed := not (arena.pending as Dictionary).is_empty()
-	var opp: int = int(arena.pending["opp"]) if sealed else arena.match_opponent()
-	var r: Dictionary = arena.pool[opp]
 	var lo: Dictionary = GameState.loadout
 	var st := GameState.compute_stats(lo)
-	var key := "%s|%d|%s|%d" % [JSON.stringify(lo), opp, str(sealed), int(arena.state()["fights"])]
+	var opp: int = int(arena.pending["opp"]) if sealed else -1
+	var key := "%s|%d|%d" % [JSON.stringify(lo), opp, int(arena.state()["fights"])]
 	if key != _shown_key:
 		_shown_key = key
 		ArenaProps.set_mini_robot(_minis[0], lo, "player")
-		ArenaProps.set_mini_robot(_minis[1], r["loadout"], "enemy")
+		if sealed:
+			ArenaProps.set_mini_robot(_minis[1], arena.pool[opp]["loadout"], "enemy")
+	_minis[1].visible = sealed  # the rival is a secret until you pay
 	var div := FameRank.division().to_upper()
-	(_screen["head"] as Label3D).text = "%s   -   %s CLASS" % [div, String(r["cls"]).to_upper()] if sealed else "%s   -   MATCHMAKING" % div
+	var cls := ArenaRivals.weight_class(lo).to_upper()
+	(_screen["head"] as Label3D).text = "%s   -   %s CLASS" % [div, cls] if sealed else "%s   -   %s CLASS   -   CHOOSE HOW TO FIGHT" % [div, cls]
 	(_screen["you"] as Label3D).text = "%s\n%s CLASS  %d KG\nRATING %d   %s\nFAME RANK %s\n%s" % [
-		String(arena.player_name()).to_upper(), ArenaRivals.weight_class(lo).to_upper(), int(st["weight"]),
+		String(arena.player_name()).to_upper(), cls, int(st["weight"]),
 		int(arena.player_elo()), arena.player_record(), FameRank.rank_name().to_upper(), ArenaRivals.build_summary(lo).replace(" / ", "\n")]
-	(_screen["rival"] as Label3D).text = "%s\n%s  -  %s\nRATING %d   %d-%d\n\n%s" % [
-		String(r["name"]).to_upper(), String(r["team"]).to_upper(), String(r["cls"]).to_upper(),
-		int(r["elo"]), int(r["wins"]), int(r["losses"]), ArenaRivals.build_summary(r["loadout"]).replace(" / ", "\n")]
+	(_screen["rival_tag"] as Label3D).text = "DRAWN RIVAL" if sealed else "RIVAL: DRAWN WHEN YOU PAY"
+	if sealed:
+		var r: Dictionary = arena.pool[opp]
+		(_screen["rival"] as Label3D).text = "%s\n%s  -  %s\nSIM RATING %d   %d-%d\n\n%s" % [
+			String(r["name"]).to_upper(), String(r["team"]).to_upper(), String(r["cls"]).to_upper(),
+			int(r["elo"]), int(r["wins"]), int(r["losses"]), ArenaRivals.build_summary(r["loadout"]).replace(" / ", "\n")]
+	else:
+		var b: Array = arena.ranked_bracket()
+		(_screen["rival"] as Label3D).text = "? ? ?\n\nONE OF THE %d CLOSEST-RATED\n%s CLASS RIVALS\n\nPICK SIM OR PILOT FIRST:\nYOU CAN'T SWITCH AFTER" % [b.size(), cls]
 	var err: String = arena.ranked_check()
 	var status := ""
 	var col := HubUI.ACCENT
 	if sealed:
-		status = "FIGHT SEALED   seed hash %s...   choose how to see it" % str(arena.pending["seed"]).sha256_text().substr(0, 12)
+		status = "SIM LINE %d%%   seed hash %s...   WATCH LIVE or QUICK RESULT: the same sealed result" % [
+			int(round(arena.ranked_odds() * 100.0)), str(arena.pending["seed"]).sha256_text().substr(0, 12)]
 	elif err != "":
 		status = err.to_upper()
 		col = HubUI.BAD
 	else:
-		var p: float = arena.ranked_odds()  # sims of your real build vs this rival
-		status = "BOOKMAKERS GIVE YOU %d%%   WIN: +%s +%d FAME   PARTS ARE NEVER LOST" % [int(round(p * 100.0)), HubUI.money(arena.WIN_CREDITS), arena.WIN_FAME]
+		var p: float = arena.bracket_odds()  # sims of your real build vs each rival you can draw
+		status = "SIM BOUT: BOOKMAKERS GIVE YOU ~%d%%   PILOT: UP TO YOU   WIN +%s +%d FAME   PARTS ARE NEVER LOST" % [int(round(p * 100.0)), HubUI.money(arena.WIN_CREDITS), arena.WIN_FAME]
 	(_screen["status"] as Label3D).text = status
 	(_screen["status"] as Label3D).modulate = col
 	var live: bool = arena.is_live()
-	ArenaProps.set_button(btn_enter, not sealed and err == "" and not live)
+	var can_enter := not sealed and err == "" and not live
+	ArenaProps.set_button(btn_enter, can_enter)
 	ArenaProps.set_button(btn_watch, sealed)
 	ArenaProps.set_button(btn_quick, sealed)
-	ArenaProps.set_button(btn_pilot, sealed and not live)
-	btn_enter.tooltip = ("Pay %s and seal a ranked fight" % HubUI.money(arena.ENTRY_FEE)) if err == "" else err
+	ArenaProps.set_button(btn_pilot, can_enter)
+	btn_enter.tooltip = ("Pay %s and seal a sim fight vs a rival drawn from your bracket" % HubUI.money(arena.ENTRY_FEE)) if err == "" else err
+	btn_pilot.tooltip = ("Pay %s, draw a rival and fly the bout yourself" % HubUI.money(arena.ENTRY_FEE)) if err == "" else err
 	if live and not sealed:
 		btn_enter.tooltip = "Wait for the current fight to finish"
+		btn_pilot.tooltip = btn_enter.tooltip
 
 
 func _process(delta: float) -> void:
@@ -281,10 +298,10 @@ func _build() -> void:
 	panel.rotation.x = 0.12
 	add_child(panel)
 	var bsz := Vector3(0.3, 0.04, 0.16)
-	btn_enter = ArenaProps.button(panel, bsz, Vector3(-0.51, 0, 0), "ENTER  %d Cr" % arena.ENTRY_FEE, HubUI.GOOD.darkened(0.2), "Pay the entry and seal a fight", func(_b: int, _p: Vector3) -> void: press_enter(), 18)
+	btn_enter = ArenaProps.button(panel, bsz, Vector3(-0.51, 0, 0), "SIM BOUT  %d Cr" % arena.ENTRY_FEE, HubUI.GOOD.darkened(0.2), "Pay the entry and seal a sim fight", func(_b: int, _p: Vector3) -> void: press_enter(), 18)
 	btn_watch = ArenaProps.button(panel, bsz, Vector3(-0.17, 0, 0), "WATCH LIVE", HubUI.CYAN.darkened(0.25), "Watch the sealed fight live from the stands", func(_b: int, _p: Vector3) -> void: press_watch(), 18)
 	btn_quick = ArenaProps.button(panel, bsz, Vector3(0.17, 0, 0), "QUICK RESULT", MAGENTA_DARK, "Get the result now", func(_b: int, _p: Vector3) -> void: press_quick(), 18)
-	btn_pilot = ArenaProps.button(panel, bsz, Vector3(0.51, 0, 0), "PILOT IT", Color(1.0, 0.6, 0.1).darkened(0.2), "Fly the bout yourself: real combat in the ring", func(_b: int, _p: Vector3) -> void: press_pilot(), 18)
+	btn_pilot = ArenaProps.button(panel, bsz, Vector3(0.51, 0, 0), "PILOT  %d Cr" % arena.ENTRY_FEE, Color(1.0, 0.6, 0.1).darkened(0.2), "Pay the entry and fly the bout yourself: real combat in the ring", func(_b: int, _p: Vector3) -> void: press_pilot(), 18)
 	for i in 4:
 		var kl := HubFX.text(panel, Vector3(-0.51 + i * 0.34, 0.002, 0.12), "[%d]" % (i + 1), HubUI.DIM, 22, 0.0011)
 		kl.rotation.x = -PI / 2

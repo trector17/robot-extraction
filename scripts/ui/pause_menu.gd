@@ -26,6 +26,9 @@ var confirm_page: Control            # mid-run quit confirm
 var _confirm_title: Label
 var _confirm_body: Label
 var _quit_button: Button
+var _concede_button: Button     # Ranked Ring only
+var _confirm_go: Button
+var _confirm_head: Label
 var tabs: TabContainer
 var _mouse_before: int = Input.MOUSE_MODE_VISIBLE
 var _mouse_at_press: int = -1
@@ -138,9 +141,19 @@ func _quit() -> void:
 ## Confirmed: sever the run (zone death rule, saved) and quit.
 func _confirm_quit() -> void:
 	var world := RunGuard.live_world(get_tree())
-	if world:
+	if world and world.has_method("concede"):
+		world.call("concede")  # Ranked Ring: the bout is forfeited and saved
+	elif world:
 		world.call("sever_on_quit")
 	_save_and_quit()
+
+
+## Ranked Ring: give the bout up and go back to the hub.
+func _concede() -> void:
+	var world := RunGuard.live_world(get_tree())
+	if world and world.has_method("concede"):
+		close()
+		world.call("concede")
 
 
 ## The confirm text for the current run: [title, body], or [] outside a run.
@@ -148,6 +161,8 @@ func quit_warning() -> Array:
 	var world := RunGuard.live_world(get_tree())
 	if world == null:
 		return []
+	if world.has_method("concede"):
+		return ["Quit = bout forfeited", "You're mid-bout in the Ranked Ring. Quitting forfeits it: it counts as a loss, the entry fee is gone and your rating drops. Your parts are safe.\n\nClosing the window or crashing counts the same."]
 	var map_id := String(world.get("map_id"))
 	var zone := String(world.get("player_zone"))
 	var junk := bool(world.get("junk_run"))
@@ -238,6 +253,13 @@ func _build_main() -> Control:
 	var spacer := Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(spacer)
+	var concede := Style.button("Concede bout", 15)
+	concede.custom_minimum_size = Vector2(0, 40)
+	concede.add_theme_color_override("font_color", Style.BAD)
+	concede.pressed.connect(_concede)
+	concede.visible = false
+	v.add_child(concede)
+	_concede_button = concede
 	var quit := Style.button("Save and quit to desktop", 15)
 	quit.custom_minimum_size = Vector2(0, 40)
 	quit.add_theme_color_override("font_color", Style.BAD)
@@ -513,8 +535,13 @@ func _show_main() -> void:
 	main_page.visible = true
 	settings_page.visible = false
 	confirm_page.visible = false
-	var in_run := RunGuard.live_world(get_tree()) != null
-	_quit_button.text = "Quit to desktop (link severed)" if in_run else "Save and quit to desktop"
+	var world := RunGuard.live_world(get_tree())
+	var ring := world != null and world.has_method("concede")
+	_concede_button.visible = ring
+	if ring:
+		_quit_button.text = "Quit to desktop (bout forfeited)"
+	else:
+		_quit_button.text = "Quit to desktop (link severed)" if world != null else "Save and quit to desktop"
 
 
 func _show_confirm() -> void:
@@ -522,6 +549,9 @@ func _show_confirm() -> void:
 	if w.is_empty():
 		return
 	_confirm_title.text = String(w[0]).to_upper()
+	var ring: bool = RunGuard.live_world(get_tree()).has_method("concede")
+	_confirm_go.text = "Forfeit and quit" if ring else "Sever link and quit"
+	_confirm_head.text = "QUIT MID-BOUT?" if ring else "QUIT MID-RUN?"
 	_confirm_body.text = String(w[1])
 	main_page.visible = false
 	settings_page.visible = false
@@ -535,6 +565,7 @@ func _build_confirm() -> Control:
 	v.add_theme_constant_override("separation", 12)
 	p.add_child(v)
 	var head := Style.label("QUIT MID-RUN?", 14, Style.TEXT_DIM)
+	_confirm_head = head
 	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(head)
 	_confirm_title = Style.label("QUIT = HAUL LOST", 26, Style.BAD)
@@ -559,6 +590,7 @@ func _build_confirm() -> Control:
 	go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	go.add_theme_color_override("font_color", Style.BAD)
 	go.pressed.connect(_confirm_quit)
+	_confirm_go = go
 	row.add_child(go)
 	p.visible = false
 	return p

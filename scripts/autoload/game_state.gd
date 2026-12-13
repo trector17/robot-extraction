@@ -50,6 +50,7 @@ var _boot_save_path: String = ""   # the save the boot-time settle belongs to
 
 func _ready() -> void:
 	_setup_input()
+	save_path = SaveProfile.path_for(DEFAULT_SAVE_PATH)  # economy profile (scripts/dev/save_profile.gd)
 	load_game()
 	_boot_save_path = save_path
 	# After every autoload (LootVault, HubState) is up: settle a run the game

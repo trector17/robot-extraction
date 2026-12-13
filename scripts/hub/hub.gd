@@ -83,6 +83,7 @@ func _ready() -> void:
 	add_child(focus_cam)
 	_load_modules()
 	HubState.wallet_changed.connect(_refresh_wallet)
+	HubState.fame_rank_up.connect(_on_fame_rank_up)
 	_refresh_wallet()
 	if GameState.last_report != "" and GameState.runs > 0:
 		toast("Last run: " + GameState.last_report, 6.0)
@@ -543,11 +544,16 @@ func _build_ui() -> void:
 	ui_layer.add_child(fade_rect)
 
 
+## Fame rank up (D6): the announcer calls it and says what it opened.
+func _on_fame_rank_up(rank: int) -> void:
+	toast("FAME RANK UP: %s!  %s" % [FameRank.rank_name(rank).to_upper(), String(FameRank.info(rank).get("perk", ""))])
+
+
 func _refresh_wallet() -> void:
 	wallet_label.text = "[right][color=#ffd27a]%s[/color]   [color=#7ff0ff]%s[/color]   [color=#d9a6ff]%s[/color]   [color=#cccccc]%s[/color]\n[color=#aaaaaa]%s[/color][/right]" % [
 		HubUI.money(HubState.credits, "credits"), HubUI.money(HubState.chips, "chips"),
 		HubUI.money(HubState.fame, "fame"), HubUI.money(GameState.scrap, "scrap"),
-		String(HubState.profile.get("callsign", "")),
+		String(HubState.profile.get("callsign", "")) + "  -  " + FameRank.rank_name() + " rank",
 	]
 
 

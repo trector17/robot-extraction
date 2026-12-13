@@ -374,3 +374,82 @@ static func summary(inst: Dictionary) -> String:
 		return ""
 	var d := dims(inst)
 	return "Hold %dx%d · %d/%d cells used" % [d.x, d.y, used_cells(inst), d.x * d.y]
+
+
+# ------------------------------------------------------------ stash view (C37)
+## Parts sitting inside the holds of stashed chassis, so the Build stash,
+## Salvage Bay and saved loadouts can still show them ("in hold") instead of
+## calling them missing. [{part, container}] in stash order.
+static func held_parts() -> Array:
+	var out: Array = []
+	for c in GameState.inventory:
+		if not (c is Dictionary) or is_empty(c):
+			continue
+		for p in (data_of(c)["parts"] as Array):
+			if p is Dictionary:
+				out.append({"part": p, "container": c})
+	return out
+
+
+## {part, container} for a part (by uid) inside a stashed chassis, else {}.
+static func find_held(uid: String) -> Dictionary:
+	if uid == "":
+		return {}
+	for h in held_parts():
+		if String((h["part"] as Dictionary).get("uid", "")) == uid:
+			return h
+	return {}
+
+
+## The first held copy of a part id (best condition first), else {}.
+static func find_held_id(part_id: String) -> Dictionary:
+	var best := {}
+	for h in held_parts():
+		var p: Dictionary = h["part"]
+		if String(p.get("id", "")) != part_id:
+			continue
+		if best.is_empty() or float(p.get("condition", 1.0)) > float((best["part"] as Dictionary).get("condition", 1.0)):
+			best = h
+	return best
+
+
+## An owned instance by uid: the stash first, then chassis holds.
+static func instance_anywhere(uid: String) -> Dictionary:
+	var inst := GameState.get_instance(uid)
+	if not inst.is_empty():
+		return inst
+	var h := find_held(uid)
+	return h["part"] if not h.is_empty() else {}
+
+
+## True if `uid` is a part inside a stashed chassis hold.
+static func is_held(uid: String) -> bool:
+	return GameState.get_instance(uid).is_empty() and not find_held(uid).is_empty()
+
+
+## Name of the chassis holding `uid`, or "".
+static func holder_name(uid: String) -> String:
+	var h := find_held(uid)
+	return "" if h.is_empty() else PartDB.part_name(String((h["container"] as Dictionary).get("id", "")))
+
+
+## Moves a held part back into the stash. Returns its stash uid ("" if it
+## wasn't in any hold). The uid is kept when it is still free.
+static func take_out_part(uid: String) -> String:
+	var h := find_held(uid)
+	if h.is_empty():
+		return ""
+	var c: Dictionary = h["container"]
+	var p: Dictionary = h["part"]
+	var parts: Array = data_of(c)["parts"]
+	var key := ""
+	for e in entries(c):
+		if String(e["kind"]) == "part" and is_same(e["ref"], p):
+			key = String(e["key"])
+			break
+	if key != "":
+		take(c, key)
+	else:
+		parts.erase(p)
+		_tidy(c)
+	return GameState.add_part(p)

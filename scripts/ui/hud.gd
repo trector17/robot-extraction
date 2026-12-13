@@ -449,9 +449,51 @@ func on_player_damaged(slot: String, attacker: Robot) -> void:
 	_hurt = 1.0
 	if part_rows.has(slot):
 		part_rows[slot]["flash"] = ROW_FLASH_TIME
+	_window_hit(slot, attacker)
 	if attacker == null or not is_instance_valid(attacker) or reticle == null:
 		return
 	reticle.add_direction(_screen_angle_to(attacker.global_position))
+
+
+## C17 (P M-7): a hit while the loot window or Tab inventory covers the
+## screen flashes red edges and "TAKING FIRE" inside it, or closes it when
+## Settings > Gameplay > "Close loot window when hit" is on.
+func _window_hit(slot: String, attacker: Robot) -> void:
+	var win: Control = loot_screen if loot_screen != null else inventory_screen
+	if win == null or not is_instance_valid(win) or player == null or player.dead:
+		return
+	var who := ""
+	if attacker != null and is_instance_valid(attacker):
+		who = attacker.display_name
+	var settings := get_node_or_null("/root/Settings")
+	if settings != null and bool(settings.get_value("close_window_on_hit")):
+		if win == loot_screen:
+			close_loot()
+		else:
+			close_inventory()
+		log_msg("Window closed: taking fire%s" % ("" if who == "" else " from " + who))
+		return
+	var fl := win.get_node_or_null("TakingFire") as TakingFireFlash
+	if fl == null:
+		fl = TakingFireFlash.new()
+		win.add_child(fl)
+	var bits: Array[String] = []
+	if who != "":
+		bits.append(who)
+	bits.append("%s hit" % String(PART_TAGS.get(slot, slot.to_upper())))
+	if player.parts.has("chassis"):
+		var c: Dictionary = player.parts["chassis"]
+		bits.append("Chassis %d%%" % int(round(100.0 * float(c["hp"]) / maxf(1.0, float(c["max_hp"])))))
+	bits.append("[Tab] close")
+	fl.ping("  ·  ".join(bits))
+
+
+## The TAKING FIRE flash inside the open window, or null (tests).
+func window_flash() -> TakingFireFlash:
+	var win: Control = loot_screen if loot_screen != null else inventory_screen
+	if win == null:
+		return null
+	return win.get_node_or_null("TakingFire") as TakingFireFlash
 
 
 func hit_marker_visible() -> bool:

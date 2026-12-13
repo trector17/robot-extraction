@@ -46,6 +46,46 @@ func _frames(n: int) -> void:
 		await get_tree().physics_frame
 
 
+## Physics frames in TIMEOUT_S seconds: the most any poll below will wait.
+const TIMEOUT_S := 5.0
+
+
+func _timeout_frames() -> int:
+	return int(ceil(TIMEOUT_S * Engine.physics_ticks_per_second))
+
+
+## Awaits physics frames until `cond` is true or the timeout runs out.
+## Returns whether it came true. Replaces fixed frame counts, which raced
+## projectile flight / physics registration on slow or loaded machines.
+func _poll(cond: Callable) -> bool:
+	for i in _timeout_frames():
+		if cond.call():
+			return true
+		await get_tree().physics_frame
+	return bool(cond.call())
+
+
+## Waits until every bot has landed on the ground and stopped moving, so the
+## aim point read before firing is where the target still is on impact.
+func _settle(bots: Array) -> void:
+	var last: Array = []
+	for b in bots:
+		last.append((b as Node3D).global_position)
+	var still := 0
+	for i in _timeout_frames():
+		await get_tree().physics_frame
+		var moved := false
+		for k in bots.size():
+			var b: Robot = bots[k]
+			if not b.is_on_floor() or b.global_position.distance_to(last[k]) > 0.001:
+				moved = true
+			last[k] = b.global_position
+		still = 0 if moved else still + 1
+		if still >= 3:
+			return
+	printerr("  WARN  bots never settled within %.0f s" % TIMEOUT_S)
+
+
 func _total_hp(r: Robot) -> float:
 	var t := 0.0
 	for slot in r.parts:
@@ -53,9 +93,17 @@ func _total_hp(r: Robot) -> float:
 	return t
 
 
-func _bot(lo: Dictionary, team: String, pos: Vector3) -> Robot:
+## `hp_mult` scales part health and only counts before setup(). Targets get
+## TARGET_HP_MULT so no single shot can break their 50 hp core and kill them:
+## a dead robot ignores specials (stagger/burn), and an aimed shot that
+## happened to reach the core used to fail the stagger check at random.
+const TARGET_HP_MULT := 10.0
+
+
+func _bot(lo: Dictionary, team: String, pos: Vector3, hp_mult: float = TARGET_HP_MULT) -> Robot:
 	var r: Robot = DummyScript.new()
 	r.display_name = "%s bot" % team
+	r.health_mult = hp_mult
 	r.setup(lo, team, false)
 	r.position = pos
 	arena.add_child(r)
@@ -65,8 +113,13 @@ func _bot(lo: Dictionary, team: String, pos: Vector3) -> Robot:
 func _shooter(weapon_id: String) -> Robot:
 	var lo := BASE.duplicate()
 	lo["weapon_r"] = weapon_id
-	var a := _bot(lo, "player", Vector3(0, 0.3, 0))
-	a.health_mult = 100.0
+	var a := _bot(lo, "player", Vector3(0, 0.3, 0), 100.0)
+	# These checks are about HOW each weapon model delivers damage, not
+	# accuracy: zero the shooter's random spread cone (aim_mult scales base
+	# spread, bloom and damaged-arm wobble) so every shot flies at its aim
+	# point. Random spread was the main source of misses (an 8 deg shotgun
+	# cone at 6 m, a 2.5 deg rocket cone at 16 m).
+	a.stats["spread_mult"] = 0.0
 	return a
 
 
@@ -150,7 +203,7 @@ func _test_rocket_splash() -> void:
 	var a := _shooter("flock_pod")
 	var t1 := _bot(TARGET, "enemy", Vector3(-0.8, 0.3, -16))
 	var t2 := _bot(TARGET, "enemy", Vector3(1.1, 0.3, -16))
-	await _frames(3)
+	await _settle([a, t1, t2])
 	var h1 := _total_hp(t1)
 	var h2 := _total_hp(t2)
 	a.fire_weapon("weapon_r", _aim(t1))
@@ -158,7 +211,7 @@ func _test_rocket_splash() -> void:
 	var proj: Array = arena.get_children().filter(func(c: Node) -> bool: return c.get_script() == ProjectileScript)
 	check(proj.size() == 1, "rocket pod launches a rocket (not hitscan)")
 	check(_total_hp(t1) == h1, "rocket has travel time")
-	await _frames(45)
+	await _poll(func() -> bool: return _total_hp(t1) < h1 and _total_hp(t2) < h2)
 	check(_total_hp(t1) < h1, "rocket hit the aimed bot (%.0f -> %.0f)" % [h1, _total_hp(t1)])
 	check(_total_hp(t2) < h2, "rocket splash hit the bot beside it (%.0f -> %.0f)" % [h2, _total_hp(t2)])
 	await _clear()
@@ -167,7 +220,7 @@ func _test_rocket_splash() -> void:
 func _test_arc_caster() -> void:
 	var a := _shooter("arc_caster")
 	var t := _bot(TARGET, "enemy", Vector3(0.4, 0.3, -10))
-	await _frames(3)
+	await _settle([a, t])
 	var hp0 := _total_hp(t)
 	var max_heat := 0.0
 	for i in 30:
@@ -184,12 +237,9 @@ func _test_arc_caster() -> void:
 func _test_plasma_burn() -> void:
 	var a := _shooter("plasma_spitter")
 	var t := _bot(TARGET, "enemy", Vector3(0.0, 0.3, -12))
-	await _frames(3)
+	await _settle([a, t])
 	a.fire_weapon("weapon_r", _aim(t))
-	var burned := false
-	for i in 40:
-		await _frames(1)
-		burned = burned or t.is_burning()
+	var burned: bool = await _poll(t.is_burning)
 	check(burned, "Plasma Spitter's `burn` special ignites what it hits")
 	await _clear()
 
@@ -197,9 +247,11 @@ func _test_plasma_burn() -> void:
 func _test_stagger_shotgun() -> void:
 	var a := _shooter("doublewide_breacher")
 	var t := _bot(TARGET, "enemy", Vector3(0.0, 0.3, -6))
-	await _frames(3)
+	await _settle([a, t])
 	a.weapons.state.erase("weapon_r")
+	var hp0 := _total_hp(t)
 	a.fire_weapon("weapon_r", _aim(t))
-	await _frames(1)
-	check(t.stagger_timer > 0.0, "Doublewide Breacher's `stagger` special staggers on hit")
+	var staggered: bool = await _poll(func() -> bool: return t.stagger_timer > 0.0)
+	check(_total_hp(t) < hp0, "Doublewide Breacher shot hits (%.0f -> %.0f)" % [hp0, _total_hp(t)])
+	check(staggered, "Doublewide Breacher's `stagger` special staggers on hit")
 	await _clear()

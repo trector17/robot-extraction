@@ -367,6 +367,8 @@ func refresh() -> void:
 		shown += 1
 	var extra := LootVault.vault.size() - shown - (1 if vice_index >= 0 and phase != "idle" else 0)
 	count_label.text = "%d / %d slots%s" % [LootVault.vault.size(), LootVault.vault_slots, ("  +%d more" % extra) if extra > 0 else ""]
+	if not LootVault.overflow.is_empty():
+		count_label.text += "  +%d in overflow" % LootVault.overflow.size()
 	_refresh_pegboard()
 	_update_status()
 

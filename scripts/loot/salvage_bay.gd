@@ -330,7 +330,8 @@ func _refresh_vault() -> void:
 	_clear(vault_box)
 	var max_slots := int(Loot.section("vault").get("max_slots", 12))
 	var top := HBoxContainer.new()
-	top.add_child(_expand(_label("Vault %d / %d slots used. View only: crack crates at %s." % [LootVault.vault.size(), LootVault.vault_slots, crack_where()], 14, DIM)))
+	var ov := ("  %d waiting in overflow." % LootVault.overflow.size()) if not LootVault.overflow.is_empty() else ""
+	top.add_child(_expand(_label("Vault %d / %d slots used.%s Crack crates at %s." % [LootVault.vault.size(), LootVault.vault_slots, ov, crack_where()], 14, DIM)))
 	var cost := LootVault.next_slot_cost()
 	if cost < 0:
 		top.add_child(_button("Vault maxed (%d)" % max_slots, func() -> void: pass, false))
@@ -346,6 +347,33 @@ func _refresh_vault() -> void:
 	vault_box.add_child(grid)
 	for i in max_slots:
 		grid.add_child(_vault_cell(i))
+	_refresh_overflow()
+
+
+## Crates that came home to a full vault wait here (C36), never deleted.
+func _refresh_overflow() -> void:
+	if LootVault.overflow.is_empty():
+		return
+	var head := HBoxContainer.new()
+	head.add_child(_expand(_label("OVERFLOW: %d crate(s) waiting. Your vault was full when they came home. Free a slot (crack, or buy a slot), then claim them." % LootVault.overflow.size(), 15, ACCENT)))
+	var free := LootVault.vault_slots - LootVault.vault.size()
+	head.add_child(_button("CLAIM ALL", _do.bind(LootVault.claim_overflow.bind(-1)), free > 0,
+		"Move waiting crates into free vault slots." if free > 0 else "No free vault slot."))
+	vault_box.add_child(head)
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 12)
+	row.add_theme_constant_override("v_separation", 12)
+	vault_box.add_child(row)
+	for i in LootVault.overflow.size():
+		var tier := int(LootVault.overflow[i].get("tier", 1))
+		var p := PanelContainer.new()
+		p.custom_minimum_size = Vector2(250, 90)
+		p.add_theme_stylebox_override("panel", _box_style(Color(0.1, 0.08, 0.06), Loot.crate_color(tier), 2))
+		var v := VBoxContainer.new()
+		p.add_child(v)
+		v.add_child(_label("%s  (tier %d)" % [String(Loot.crate_info(tier).get("name", "Crate")).to_upper(), tier], 16, Loot.crate_color(tier)))
+		v.add_child(_button("Claim into vault", _do.bind(LootVault.claim_overflow.bind(i)), free > 0, "" if free > 0 else "No free vault slot."))
+		row.add_child(p)
 
 
 func _vault_cell(i: int) -> Control:

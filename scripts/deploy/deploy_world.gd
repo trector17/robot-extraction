@@ -55,6 +55,11 @@ var banner_timer: float = 0.0
 ## of the screen (playtest 2 RAID-2): [text, seconds]. Shown under the
 ## countdown, then as a full banner if the hold is broken.
 var _held_banner: Array = []
+## C18: banners that arrive while another one (or the extract countdown)
+## holds the centre wait here instead of cutting it short or being dropped.
+var _banner_queue: Array = []  # [[text, seconds, priority], ...], next first
+var _banner_prio: int = 0       # priority of the banner on screen
+const BANNER_QUEUE_MAX := 4
 var _last_closed: String = ""   # raid clock: name of the beacon that went dark last
 var _roof_timer: float = 0.0
 var _hidden_roof: Node3D = null
@@ -185,6 +190,10 @@ func _process(delta: float) -> void:
 		banner_timer -= delta
 		if banner_timer <= 0.0 and extract_timer <= 0.0:
 			hud.center_text = ""
+			_banner_prio = 0
+	if banner_timer <= 0.0 and extract_timer <= 0.0 and not _banner_queue.is_empty():
+		var nxt: Array = _banner_queue.pop_front()
+		_banner(String(nxt[0]), float(nxt[1]), int(nxt[2]))
 	if revealed_timer > 0.0:
 		revealed_timer -= delta
 	_update_safe_zone(delta)
@@ -217,11 +226,11 @@ func _update_zone() -> void:
 			committed_red = true
 			for g in red_gates:
 				g.seal()
-			_banner("RED YARD · NO WAY BACK\nCall in a lift to extract", 4.0)
+			_banner("RED YARD · NO WAY BACK\nCall in a lift to extract", 4.0, 2)
 			log_msg("The gate sealed behind you. The only way out is a Red Yard lift: stand on one to call it in.")
 			log_msg("Death here costs your equipped parts (%s)." % _tag_line())
 		else:
-			_banner("ENTERING RED YARD\nRival pilots hostile · equipped parts at risk", 3.5)
+			_banner("ENTERING RED YARD\nRival pilots hostile · equipped parts at risk", 3.5, 2)
 			log_msg("Red Yard: extracts must be called in. Death costs your equipped parts (%s)." % _tag_line())
 	elif from == "red" and not one_way_red:
 		revealed_timer = _gate_scan_seconds
@@ -261,7 +270,7 @@ func _update_gates(delta: float) -> void:
 		_gate_warned = false
 		return
 	if not _gate_warned and _gate_warn_cooldown <= 0.0 \
-			and _banner("POINT OF NO RETURN\nPast this gate you can only extract from the Red Yard\n%s" % RunGuard.risk_line(map_id, "red"), 4.5):
+			and _banner("POINT OF NO RETURN\nPast this gate you can only extract from the Red Yard\n%s" % RunGuard.risk_line(map_id, "red"), 4.5, 2):
 		_gate_warned = true
 		_gate_warn_cooldown = 20.0
 		log_msg("Red Yard gate: one way in. Lifts inside must be called in (60 s) and every pilot sees the flare. %s." % RunGuard.risk_line(map_id, "red"))
@@ -390,22 +399,52 @@ func _objective_text() -> String:
 	return "\n".join(lines)
 
 
-## Returns false when the banner could not be shown (no HUD yet, or the
-## extract countdown owns the centre of the screen).
-func _banner(text: String, seconds: float) -> bool:
-	if hud == null or extract_timer > 0.0:
+## Shows a centre banner. C18: banners never cut each other short or get
+## dropped. One that arrives while another is up waits in a queue ordered
+## by priority (1 news, 2 rules and the raid clock, 3 the whole Outer Yard
+## going dark, 4 the answer to the player's own lift call); a higher
+## priority banner takes the centre at once and the one it displaced waits
+## again. Returns true when shown or queued, false when there is no HUD or
+## the extract countdown owns the centre: the banner is then queued for
+## after the hold (callers like _clock_banner may hold it themselves).
+func _banner(text: String, seconds: float, priority: int = 1) -> bool:
+	if hud == null:
 		return false
+	var showing := banner_timer > 0.0 and hud.center_text != ""
+	var same := showing and hud.center_text == text
+	if extract_timer > 0.0 or (showing and not same and priority <= _banner_prio):
+		_queue_banner(text, seconds, priority, false)
+		return extract_timer <= 0.0
+	if showing and not same:
+		_queue_banner(hud.center_text, maxf(banner_timer, 1.5), _banner_prio, true)
+	banner_timer = maxf(banner_timer, seconds) if same else seconds
+	_banner_prio = maxi(_banner_prio, priority) if same else priority
 	hud.center_text = text
-	banner_timer = seconds
 	return true
+
+
+func _queue_banner(text: String, seconds: float, priority: int, front: bool) -> void:
+	for q in _banner_queue:
+		if String(q[0]) == text:
+			return
+	var at := _banner_queue.size()
+	for i in _banner_queue.size():
+		var qp := int(_banner_queue[i][2])
+		if qp < priority or (front and qp == priority):
+			at = i
+			break
+	_banner_queue.insert(at, [text, seconds, priority])
+	if _banner_queue.size() > BANNER_QUEUE_MAX:
+		_banner_queue.pop_back()
 
 
 ## Raid-clock banners must never be lost (playtest 2 RAID-2): mid-extract,
 ## the headline rides under the countdown and the full banner waits until
 ## the hold ends without an extract.
-func _clock_banner(text: String, seconds: float) -> void:
-	if not _banner(text, seconds) and hud != null and extract_timer > 0.0:
+func _clock_banner(text: String, seconds: float, priority: int = 2) -> void:
+	if not _banner(text, seconds, priority) and hud != null and extract_timer > 0.0:
 		_held_banner = [text, seconds]
+		_banner_queue = _banner_queue.filter(func(q: Array) -> bool: return String(q[0]) != text)
 
 
 # ------------------------------------------------------------ run outcome
@@ -639,7 +678,7 @@ func _on_extract_called(point: ExtractPoint, caller: Robot) -> void:
 		if raid_clock != null and raid_clock.remaining < 600.0:
 			# Playtest 2 RAID-1: the lift ETA next to the link deadline.
 			sub += " · link fails in %s" % RaidClock.fmt(raid_clock.remaining)
-		_banner("EXTRACTION CALLED\n" + sub, 3.0)
+		_banner("EXTRACTION CALLED\n" + sub, 3.0, 4)
 
 
 # ------------------------------------------------------------- raid clock
@@ -712,7 +751,9 @@ func _on_outer_offline() -> void:
 	if player_zone != "red":
 		# Name the beacon that just went dark: it gets no CLOSED banner of its own.
 		var named := "%s closed\n" % _last_closed if _last_closed != "" else ""
-		_clock_banner("OUTER YARD EXITS OFFLINE\n%s%s" % [named, sub], 5.0)
+		_clock_banner("OUTER YARD EXITS OFFLINE\n%s%s" % [named, sub], 5.0, 3)
+		# The offline banner names the last closure: older CLOSING/CLOSED banners still waiting are stale (C18).
+		_banner_queue = _banner_queue.filter(func(q: Array) -> bool: return not String(q[0]).contains(" CLOS"))
 
 
 func _on_raid_expired() -> void:

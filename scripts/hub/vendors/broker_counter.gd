@@ -546,6 +546,20 @@ func sell_node(key: String) -> Dictionary:
 	return by_id
 
 
+## Flips the mat to the page holding `key` (same matching as sell_node)
+## and returns its entry, or {} if nothing on any page matches.
+func page_to(key: String) -> Dictionary:
+	var entries := mat_entries()
+	var pages := maxi(1, int(ceil(float(entries.size()) / PER_PAGE)))
+	for p in pages:
+		sell_page = p
+		refresh_mat()
+		var n := sell_node(key)
+		if not n.is_empty():
+			return n
+	return {}
+
+
 func page(step: int) -> void:
 	_return_sell()
 	sell_page += step

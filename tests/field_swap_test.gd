@@ -38,6 +38,7 @@ func _run() -> void:
 	GameState.deploying_junk = false
 	await _test_extract()
 	await _test_sever()
+	await _test_exploits()
 	await _test_garage_rows()
 	print("== %d checks, %d failed ==" % [checks, failures])
 	get_tree().quit(1 if failures > 0 else 0)
@@ -98,7 +99,7 @@ func _test_extract() -> void:
 	ev.pressed = true
 	scr._on_slot_row_input(ev, "legs")
 	check(String(player.loadout["legs"]) == new_legs and String(player.parts["legs"]["id"]) == new_legs, "the robot wears the found legs right away")
-	check(_cargo_key(player, old_legs_id) == old_legs_uid and player.field_owned.get(old_legs_uid, "") == "stash", "the old legs went into the bag, marked as yours")
+	check(_cargo_key(player, old_legs_id) == old_legs_uid and bool(player.field_owned.get(old_legs_uid, false)), "the old legs went into the bag, marked as yours")
 	check(String(GameState.equipped["legs"]) == old_legs_uid, "the stash build is untouched mid-run")
 	check(player.pivots.has("legs") and player.hitboxes.size() == player.parts.size(), "robot body rebuilt (hitboxes %d)" % player.hitboxes.size())
 	check(scr.held_key == "" and _cargo_key(player, new_legs) == "", "found legs left the bag")
@@ -167,6 +168,100 @@ func _test_sever() -> void:
 		check(GameState.get_instance(String((inst as Dictionary).get("uid", ""))).is_empty(), "sever: none of your own parts are left in the lost haul")
 	GameState.finish_run(false, LootInteract.haul_for_finish(player), 0, false)
 	check(GameState.equipped == eq_before and GameState.inventory.size() == inv_before, "sever: found parts you wore are lost, your build comes home as deployed")
+	yard.queue_free()
+	await _frames(3)
+
+
+func _test_exploits() -> void:
+	# (4) No free repair: a damaged part swapped off and back on keeps its damage
+	var yard := await _start_yard()
+	var player: PlayerRobot = yard.player
+	var own_legs := String(GameState.equipped["legs"])
+	player.parts["legs"]["hp"] = float(player.parts["legs"]["max_hp"]) * 0.4
+	var new_legs := _fittable("legs", String(GameState.loadout["legs"]))
+	player.add_cargo(new_legs)
+	FieldSwap.wear(player, _cargo_key(player, new_legs), "legs")
+	check(FieldSwap.wear(player, own_legs, "legs") == "", "swap your own damaged legs back on")
+	var ratio := float(player.parts["legs"]["hp"]) / float(player.parts["legs"]["max_hp"])
+	check(absf(ratio - 0.4) < 0.02, "no free repair: legs keep 40%% health (%.2f)" % ratio)
+
+	# (b) Bag capacity follows every swap: a cargo chip off shrinks the bag
+	var chip0 := String(GameState.loadout["chip"])
+	var cap0 := player.cargo_capacity
+	player.add_cargo("scav_logic")
+	check(FieldSwap.wear(player, _cargo_key(player, "scav_logic"), "chip") == "" and player.cargo_capacity > cap0, "wearing Scav Logic grows the bag (%d -> %d)" % [cap0, player.cargo_capacity])
+	var fill := 0
+	while player.add_cargo("scrap_rifle") and fill < 60:
+		fill += 1
+	var chip_key := _cargo_key(player, chip0)
+	if chip_key != "":
+		check(FieldSwap.wear(player, chip_key, "chip") != "" and String(player.loadout["chip"]) == "scav_logic", "taking Scav Logic off is refused while the bag would overflow")
+	check(player.cargo_bag().overflow.is_empty() and player.cargo_capacity == int(player.stats["cargo"]) + Perks.cargo_bonus(), "bag never overflows after swaps")
+	for i in fill:
+		CargoOps.drop(player, _cargo_key(player, "scrap_rifle"))
+
+	# (2) No dupe: your own part stowed in a found chassis's hold isn't banked twice
+	var box := _fittable("chassis", String(GameState.loadout["chassis"]))
+	var own_gun := String(GameState.equipped["weapon_r"])
+	var gun := _fittable("weapon", String(GameState.loadout["weapon_r"]))
+	player.add_cargo(gun)
+	FieldSwap.wear(player, _cargo_key(player, gun), "weapon_r")
+	var box_inst := LootInteract.plain_instance(box)
+	player.add_cargo(box, box_inst)
+	var hold_err := CargoOps.bag_to_hold(player, own_gun, box_inst)
+	check(hold_err == "" and Holds.count(box_inst) == 1, "your own gun stowed inside a found chassis (%s)" % hold_err)
+
+	# (3) No free junk part: a junkyard part taken off and worn again isn't banked
+	var junk := LootInteract.plain_instance(String(GameState.loadout["core"]))
+	junk[FieldSwap.JUNK_MARK] = true
+	player.add_cargo(String(junk["id"]), junk)
+	check(FieldSwap.wear(player, String(junk["uid"]), "core") == "", "wear a junkyard part")
+
+	var inv_before := GameState.inventory.size()
+	FieldSwap.settle(player, true)
+	CargoOps.on_run_end(player, true)
+	GameState.finish_run(true, LootInteract.haul_for_finish(player), 0, false)
+	var own_copies := 0
+	for inst in GameState.inventory:
+		if String(inst["uid"]) == own_gun:
+			own_copies += 1
+	check(own_copies == 1, "extract: your own gun from the hold is still one record")
+	# New records: found legs (worn->bag, banked as haul), found gun (worn), scav_logic (worn), the chassis
+	var ids_added: Array = []
+	for i in range(inv_before, GameState.inventory.size()):
+		ids_added.append(String(GameState.inventory[i]["id"]))
+	check(not ids_added.has(String(junk["id"])), "extract: the junkyard part was not banked (%s)" % [ids_added])
+	check(ids_added.size() == 4, "extract: exactly 4 found parts banked (%s)" % [ids_added])
+	yard.queue_free()
+	await _frames(3)
+
+	# (a) Loot stowed in your own swapped-off chassis is lost on a sever
+	yard = await _start_yard()
+	player = yard.player
+	var own_box := String(GameState.equipped["chassis"])
+	var big := ""
+	var ids: Array = PartDB.parts.keys()
+	ids.sort()
+	for id in ids:
+		var pd := PartDB.get_part(String(id))
+		if String(pd.get("slot", "")) == "chassis" and not bool(pd.get("junk", false)) and HomeBase.tier_block_reason(int(pd.get("tier", 1))) == "" \
+				and int(pd.get("cargo", 0)) > int(PartDB.get_part(String(GameState.loadout["chassis"])).get("cargo", 0)):
+			big = String(id)
+			break
+	if big != "":
+		player.add_cargo(big)
+		check(FieldSwap.wear(player, _cargo_key(player, big), "chassis") == "", "wear a bigger found chassis")
+		var copy := CargoOps.entry(player, own_box)
+		LootVault.run_add_item("copper_coil", 2)
+		var coil_key := ""
+		for e in player.cargo_entries():
+			if String(e["kind"]) == "item" and String(e["id"]) == "copper_coil":
+				coil_key = String(e["key"])
+		check(CargoOps.bag_to_hold(player, coil_key, copy["ref"]) == "", "stow found loot in your own swapped-off chassis")
+		var vault_before := int(LootVault.item_count("copper_coil"))
+		FieldSwap.settle(player, false)
+		LootVault.bank_run(false)
+		check(int(LootVault.item_count("copper_coil")) == vault_before and Holds.is_empty(GameState.get_instance(own_box)), "sever: loot in your own chassis is lost, the stash record is untouched")
 	yard.queue_free()
 	await _frames(3)
 

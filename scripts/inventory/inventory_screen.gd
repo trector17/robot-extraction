@@ -870,12 +870,6 @@ func _on_grid_released(gpos: Vector2) -> void:
 	var from := _press_cell
 	var from_grid := _press_grid
 	_press_cell = Vector2i(-1, -1)
-	# Released over an equipped-part row: wear / equip the held part there.
-	var row_slot := slot_row_at(gpos)
-	if row_slot != "":
-		if part_fits_slot(entry(held_key), row_slot):
-			wear_key(held_key, row_slot)
-		return
 	# The hold window floats over the robot panel: test it first.
 	if hold_key != "" and hold_panel.visible:
 		var hc: Vector2i = hold_grid.cell_at_global(gpos)
@@ -883,6 +877,12 @@ func _on_grid_released(gpos: Vector2) -> void:
 			if hold_grid.bag.key_at(hc) != held_key and not (from_grid == hold_grid and hc == from):
 				place_held(hold_grid.held_origin(hc), "hold")
 			return
+	# Released over an equipped-part row: wear / equip the held part there.
+	var row_slot := slot_row_at(gpos)
+	if row_slot != "":
+		if part_fits_slot(entry(held_key), row_slot):
+			wear_key(held_key, row_slot)
+		return
 	var c: Vector2i = grid.cell_at_global(gpos)
 	if c != Vector2i(-1, -1) and grid.bag.key_at(c) != held_key and not (from_grid == grid and c == from):
 		place_held(grid.held_origin(c), "main", c)
@@ -1006,7 +1006,7 @@ func wear_key(key: String, slot: String = "") -> String:
 	var s2 := FieldSwap.slot_for(player, String(e.get("id", "")), slot)
 	var err := FieldSwap.wear(player, key, s2)
 	if err == "":
-		_msg("Now wearing %s (%s). The old part is in the bag." % [PartDB.part_name(String(e.get("id", ""))), String(PartDB.SLOT_LABELS.get(s2, s2)).to_lower()])
+		_msg(FieldSwap.last_message)
 		held_key = ""
 		selected_key = ""
 	else:

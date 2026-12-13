@@ -4,18 +4,29 @@ extends RefCounted
 ## on a slot row and the robot wears it at once; the part it was wearing goes
 ## into the bag.
 ##
-## Ownership stays simple: GameState.equipped is never touched during a run.
+## Ownership stays simple: GameState is never touched during a run.
+##  - One of your own stash parts taken off goes into the bag as a COPY
+##    (same uid, tracked in PlayerRobot.field_owned). Whatever happens to the
+##    copy mid-run (mods moved, loot put in its hold) only reaches the stash
+##    on extract.
 ##  - Extract: found parts you are wearing join the stash and stay fitted.
-##    Your own parts you took off are already in the stash (just unfitted),
-##    so they are never banked twice.
-##  - Link severed: as if you never swapped. Found parts you were wearing are
-##    lost with the haul; your own parts come home under the map's normal
-##    rule (Outer Yard: recovered and worn; Red Yard: the fitted ones may be
-##    lost), because the deployment rules look at the build you deployed.
-## A destroyed part that gets replaced is left behind (it doesn't take bag
-## space); if it was yours it is still in the stash.
+##    Your own parts write their mods back to the stash record and are never
+##    banked twice; loot inside your own chassis's hold banks. Your own part
+##    dropped or left in the world is gone.
+##  - Link severed: as if you never swapped. Found parts you were wearing,
+##    and anything stowed in your own swapped-off chassis, are lost; your own
+##    parts come home under the map's normal rule, because the deployment
+##    rules look at the build you deployed.
+##  - Junkyard bot parts (instances marked "junk_bot") are never banked.
+## A destroyed part that gets replaced is left behind (no bag space); if it
+## was yours it is still in the stash. A damaged part taken off keeps its
+## health for when it goes back on (PlayerRobot.field_hp).
 
 const ARMS: Array[String] = ["weapon_l", "weapon_r"]
+const JUNK_MARK := "junk_bot"
+
+## Log line of the last successful wear(), for the UI.
+static var last_message: String = ""
 
 
 ## Slot a bag part goes to: `want` if it fits, else (weapons) an empty arm,
@@ -45,6 +56,7 @@ static func wear(p: PlayerRobot, key: String, slot: String = "") -> String:
 		return "Pick up a part from the bag first."
 	var id := String(e["id"])
 	var inst: Dictionary = e["ref"]
+	var uid := String(inst.get("uid", ""))
 	var pname := PartDB.part_name(id)
 	var ptype := String(PartDB.get_part(id).get("slot", ""))
 	if slot == "":
@@ -53,8 +65,7 @@ static func wear(p: PlayerRobot, key: String, slot: String = "") -> String:
 		return "%s doesn't fit the %s slot." % [pname, String(PartDB.SLOT_LABELS.get(slot, slot)).to_lower()]
 	if not Holds.is_empty(inst):
 		return "Empty the %s's hold first." % pname
-	var owned := p.field_owned.has(String(inst.get("uid", "")))
-	if not owned and not p.is_junk:
+	if not p.field_owned.has(uid) and not bool(inst.get(JUNK_MARK, false)) and not p.is_junk:
 		var why := HomeBase.tier_block_reason(int(PartDB.get_part(id).get("tier", 1)))
 		if why != "":
 			return why
@@ -62,48 +73,60 @@ static func wear(p: PlayerRobot, key: String, slot: String = "") -> String:
 	var old_id := String(p.loadout.get(slot, ""))
 	var old_inst: Dictionary = p.part_instances.get(slot, {})
 	var old_destroyed := p.parts.has(slot) and bool(p.parts[slot]["destroyed"])
+	var old_ratio := 1.0
+	if p.parts.has(slot):
+		old_ratio = clampf(float(p.parts[slot]["hp"]) / maxf(1.0, float(p.parts[slot]["max_hp"])), 0.0, 1.0)
 	var new_lo := p.loadout.duplicate()
 	new_lo[slot] = id
 	var new_insts := p.part_instances.duplicate()
 	new_insts[slot] = inst
 
-	# Bag after the swap: the new part leaves, the old one goes in, and a
-	# chassis swap changes the bag size. Everything must still fit.
+	# Bag after the swap: the new part leaves, the old one goes in, and the
+	# bag resizes to the new build's cargo (chassis, cargo chips, set
+	# bonuses). Everything must still fit.
 	var snap := CargoOps.snapshot(p)
 	var owned_snap := p.field_owned.duplicate()
 	var cap_before := p.cargo_capacity
 	CargoOps.take_out(p, key)
-	p.field_owned.erase(String(inst.get("uid", "")))
-	if slot == "chassis":
-		p.cargo_capacity = int(GameState.compute_stats(new_lo, new_insts).get("cargo", p.cargo_capacity)) + Perks.cargo_bonus()  # progression: Cargo Lattice
+	p.field_owned.erase(uid)
+	p.cargo_capacity = int(GameState.compute_stats(new_lo, new_insts).get("cargo", p.cargo_capacity)) + Perks.cargo_bonus()  # progression: Cargo Lattice
 	var err := ""
+	var out_uid := ""
 	if old_id != "" and not old_destroyed:
-		var out_inst := old_inst
-		var tag := ""
+		var out_inst: Dictionary
+		var mine := false
 		if old_inst.is_empty():
 			out_inst = LootInteract.plain_instance(old_id)  # junkyard bot part
-			tag = "junk"
-		elif not GameState.get_instance(String(old_inst.get("uid", ""))).is_empty():
-			tag = "stash"
+			out_inst[JUNK_MARK] = true
+		else:
+			mine = not GameState.get_instance(String(old_inst.get("uid", ""))).is_empty()
+			out_inst = old_inst.duplicate(true) if mine else old_inst
+		out_uid = String(out_inst["uid"])
 		err = CargoOps.put_in(p, {"kind": "part", "id": old_id, "ref": out_inst, "size": InvItems.part_size(old_id)})
-		if err == "" and tag != "":
-			p.field_owned[String(out_inst["uid"])] = tag
+		if err == "" and mine:
+			p.field_owned[out_uid] = true
 	if err == "" and not p.cargo_bag().overflow.is_empty():
-		err = "No room in the bag."
+		err = "No room in the bag for that swap. Drop something first."
 	if err != "":
 		CargoOps.restore(p, snap)
 		p.field_owned = owned_snap
 		p.cargo_capacity = cap_before
-		if err == "No room in the bag.":
-			err = "No room in the bag for your %s. Drop something first." % PartDB.part_name(old_id) if old_id != "" else err
+		if err == "No room in the bag." and old_id != "":
+			err = "No room in the bag for your %s. Drop something first." % PartDB.part_name(old_id)
 		return err
 
-	p.refit(new_lo, new_insts)
+	if out_uid != "":
+		p.field_hp[out_uid] = old_ratio
+	var ratios := {}
+	if p.field_hp.has(uid):
+		ratios[slot] = float(p.field_hp[uid])
+		p.field_hp.erase(uid)
+	p.refit(new_lo, new_insts, ratios)
 	p.cargo_layout = p.cargo_bag().layout_dict()
-	var msg := "Now wearing %s (%s)." % [pname, String(PartDB.SLOT_LABELS[slot]).to_lower()]
+	last_message = "Now wearing %s (%s)." % [pname, String(PartDB.SLOT_LABELS[slot]).to_lower()]
 	if old_id != "":
-		msg += " %s %s." % [PartDB.part_name(old_id), "left behind (destroyed)" if old_destroyed else "is in the bag"]
-	p._log(msg)
+		last_message += " %s %s." % [PartDB.part_name(old_id), "was destroyed and is left behind" if old_destroyed else "is in the bag"]
+	p._log(last_message)
 	return ""
 
 
@@ -112,38 +135,88 @@ static func wear(p: PlayerRobot, key: String, slot: String = "") -> String:
 static func settle(p: PlayerRobot, extracted: bool) -> void:
 	if p == null:
 		return
-	# Your own parts in the bag are never part of the haul.
+	var seen := {}
+	# Your own parts and junkyard parts are never part of the haul: pull them
+	# out of the bag and out of any chassis hold in the bag.
 	for i in range(p.cargo_instances.size() - 1, -1, -1):
-		var uid := String((p.cargo_instances[i] as Dictionary).get("uid", ""))
-		if p.field_owned.has(uid):
-			if extracted:
-				_secure_mods(p.cargo_instances[i])
+		var ci: Dictionary = p.cargo_instances[i]
+		if Holds.is_container(ci) and not Holds.is_empty(ci):
+			for he in Holds.entries(ci):
+				if String(he["kind"]) == "part" and _is_reserved(p, he["ref"]):
+					var taken := Holds.take(ci, String(he["key"]))
+					_settle_reserved(p, taken.get("ref", {}), extracted, seen)
+		if _is_reserved(p, ci):
 			p.cargo_parts.remove_at(i)
 			p.cargo_instances.remove_at(i)
-			p.cargo_layout.erase(uid)
+			p.cargo_layout.erase(String(ci.get("uid", "")))
+			_settle_reserved(p, ci, extracted, seen)
+	if extracted:
+		# Your own parts that are neither worn nor carried were dropped or
+		# left in a container: they stay in the yard.
+		var worn := {}
+		for inst in p.part_instances.values():
+			worn[String((inst as Dictionary).get("uid", ""))] = true
+		for uid in p.field_owned:
+			if not seen.has(uid) and not worn.has(uid) and not GameState.get_instance(String(uid)).is_empty():
+				GameState.remove_part(String(uid), false)
 	p.field_owned.clear()
+	p.field_hp.clear()
 	if not extracted:
 		if not p.is_junk:
 			p.loadout = GameState.active_loadout().duplicate()  # death rules use the deployed build
 		return
 	var junk := p.is_junk or GameState.deploying_junk
-	# Arms first-come: equip() moves a part that is already fitted elsewhere.
 	for slot in PartDB.SLOTS:
-		var worn: Dictionary = p.part_instances.get(slot, {})
-		if worn.is_empty():
+		var w: Dictionary = p.part_instances.get(slot, {})
+		if w.is_empty() or bool(w.get(JUNK_MARK, false)):
 			continue
-		var uid := String(worn.get("uid", ""))
-		var mine := not GameState.get_instance(uid).is_empty()
-		if not junk and mine and String(GameState.equipped.get(slot, "")) == uid:
+		var uid := String(w.get("uid", ""))
+		var rec := GameState.get_instance(uid)
+		if not rec.is_empty():
+			if not is_same(rec, w):
+				_write_back(rec, w)  # your own part, worn again from a bag copy
+			if not junk and String(GameState.equipped.get(slot, "")) != uid:
+				GameState.equip(slot, uid)
 			continue
-		if not mine:
-			if bool(worn.get("plain", false)):
-				worn.erase("plain")
-				worn["condition"] = randf_range(GameState.SALVAGE_CONDITION.x, GameState.SALVAGE_CONDITION.y)
-			_secure_mods(worn)
-			uid = GameState.add_part(worn)
+		if bool(w.get("plain", false)):
+			w.erase("plain")
+			w["condition"] = randf_range(GameState.SALVAGE_CONDITION.x, GameState.SALVAGE_CONDITION.y)
+		_secure_mods(w)
+		uid = GameState.add_part(w)
 		if not junk and uid != "":
 			GameState.equip(slot, uid)
+
+
+static func _is_reserved(p: PlayerRobot, inst: Variant) -> bool:
+	if not (inst is Dictionary):
+		return false
+	var d: Dictionary = inst
+	return bool(d.get(JUNK_MARK, false)) or p.field_owned.has(String(d.get("uid", "")))
+
+
+## A bag copy of your own part (or a junk part) leaving the haul.
+static func _settle_reserved(p: PlayerRobot, copy: Variant, extracted: bool, seen: Dictionary) -> void:
+	if not (copy is Dictionary):
+		return
+	var c: Dictionary = copy
+	var uid := String(c.get("uid", ""))
+	seen[uid] = true
+	if not extracted:
+		return  # severed: the copy (and anything stowed in it) is lost
+	if not Holds.is_empty(c):
+		Holds.secure(c)
+		Holds.dump_to_stash(c)  # loot carried home inside your own chassis
+	if bool(c.get(JUNK_MARK, false)):
+		return
+	var rec := GameState.get_instance(uid)
+	if not rec.is_empty():
+		_write_back(rec, c)
+
+
+## Copies the mods of a bag copy back onto your stash record (extract).
+static func _write_back(rec: Dictionary, copy: Dictionary) -> void:
+	_secure_mods(copy)
+	rec["mods"] = Attachments.mods_of(copy).duplicate(true)
 
 
 static func _secure_mods(inst: Dictionary) -> void:

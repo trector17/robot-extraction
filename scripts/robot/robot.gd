@@ -105,6 +105,7 @@ func setup(p_loadout: Dictionary, p_team: String, p_junk: bool = false, p_instan
 	stats = GameState.compute_stats(loadout, insts)
 	collision_layer = 2
 	collision_mask = 1 | 2
+	exclude_rids.append(get_rid())
 	_build_body()
 
 
@@ -126,7 +127,6 @@ func _build_body() -> void:
 	cs.shape = bs
 	cs.position = Vector3(0, body_size.y * 0.5, 0)
 	add_child(cs)
-	exclude_rids.append(get_rid())
 
 	for slot in PartDB.SLOTS:
 		var id := String(loadout.get(slot, ""))
@@ -155,8 +155,8 @@ func _build_body() -> void:
 
 ## Rebuilds the robot with a new loadout mid-run (field part swaps). Parts in
 ## slots that keep the same instance keep their health and destroyed state;
-## a newly fitted part starts healthy.
-func refit(new_loadout: Dictionary, new_insts: Dictionary) -> void:
+## a newly fitted part starts at `hp_ratios[slot]` (default healthy).
+func refit(new_loadout: Dictionary, new_insts: Dictionary, hp_ratios: Dictionary = {}) -> void:
 	var keep := {}
 	for slot in parts:
 		if String(new_loadout.get(slot, "")) == String(parts[slot]["id"]) and new_insts.get(slot, {}) == part_instances.get(slot, {}):
@@ -175,6 +175,7 @@ func refit(new_loadout: Dictionary, new_insts: Dictionary) -> void:
 		visual_root.queue_free()
 	for a in hitboxes:
 		exclude_rids.erase(a.get_rid())
+		remove_child(a)
 		a.queue_free()
 	hitboxes.clear()
 	for ch in get_children():
@@ -191,6 +192,8 @@ func refit(new_loadout: Dictionary, new_insts: Dictionary) -> void:
 		set_meta("base_cooling", float(stats.get("cooling", 10.0)))
 	_build_body()
 	for slot in parts:
+		if not keep.has(slot) and hp_ratios.has(slot):
+			parts[slot]["hp"] = float(parts[slot]["max_hp"]) * clampf(float(hp_ratios[slot]), 0.01, 1.0)
 		if keep.has(slot):
 			var p: Dictionary = parts[slot]
 			p["destroyed"] = bool(keep[slot]["destroyed"])

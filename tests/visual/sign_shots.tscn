@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tests/visual/sign_shots.gd" id="1_sign"]
+
+[node name="SignShots" type="Node"]
+script = ExtResource("1_sign")

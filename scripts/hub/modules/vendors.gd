@@ -1133,7 +1133,7 @@ func _build_end_wall() -> void:
 	A.bbox(self, Vector3(0.1, 0.25, 26.0), Vector3(wx - 0.2, 5.0, STREET_Z), A.plain(Color(0.35, 0.35, 0.37), 0.7), 0.02)
 	var steel := A.painted(Color(0.12, 0.12, 0.14), 0.45)
 	# Off the centre line, so the island lamps never stand in front of it.
-	var bz := STREET_Z - 2.3
+	var bz := STREET_Z - 1.0   # clear of the corner shop (its wall hid the left end), still off the lamps
 	var l := _board_sign(self, "SCRAPLINE MARKET\nOPEN LATE  -  NO REFUNDS", Vector3(wx - 0.3, 3.3, bz), Vector3.LEFT, Vector2(3.6, 1.4), Color(1.0, 0.75, 0.35),
 		A.painted(Color(0.1, 0.06, 0.08), 0.4), steel, 72)
 	neon.append(l)

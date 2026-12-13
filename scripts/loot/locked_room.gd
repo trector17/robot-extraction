@@ -202,8 +202,10 @@ class Door extends StaticBody3D:
 		_box(shutter, Vector3(1.6, 0.42, 0.03), Vector3(0, 2.1, 0.115), Color(0.75, 0.12, 0.1))
 		var st2 := Label3D.new()
 		st2.text = "SEALED"
-		st2.font_size = 72
 		st2.pixel_size = 0.004
+		st2.font_size = SignKit.fit_size("SEALED", 1.6 * SignKit.MARGIN, 0.42 * SignKit.MARGIN, 72, 0.004)
+		st2.double_sided = false
+		st2.set_meta("sign_board", Vector2(1.6, 0.42))
 		st2.modulate = Color(0.95, 0.92, 0.85)
 		st2.shaded = true
 		st2.position = Vector3(0, 2.1, 0.135)

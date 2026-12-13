@@ -74,8 +74,9 @@ func _build_shell() -> void:
 	# Service corner work lights (repair dock, recycler).
 	Hub.light(self, Vector3(-29.6, 3.6, 31.2), Color(0.8, 1.0, 0.85), 1.6, 6.5)
 	Hub.light(self, Vector3(-18.8, 3.4, 31.6), Color(1.0, 0.82, 0.55), 1.6, 6.0)
-	var sign := hub.add_sign("HANGAR", Vector3(-14.3, 5.6, 25), HubUI.ACCENT, 64, self)
-	sign.rotation.y = PI / 2
+	var sign := hub.add_sign("HANGAR", Vector3(-14.3, 5.5, 25), HubUI.ACCENT, 64, self)
+	sign.rotation.y = -PI / 2   # faces into the hangar (it faced the Base wall, mirrored from inside)
+	sign.double_sided = false
 
 
 ## Sealed concrete with saw cuts, bay borders, a walkway lane from the

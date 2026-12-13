@@ -107,6 +107,16 @@ static func is_done(id: String) -> bool:
 	return false
 
 
+## True once the pilot carries anything picked up this run: parts, scrap, a
+## crate, attachments, or valuables/components (which go to
+## LootVault.run_items, not the cargo arrays). The HUD marks "loot" on it.
+static func has_looted(player: PlayerRobot) -> bool:
+	if player == null:
+		return false
+	return not player.cargo_parts.is_empty() or player.cargo_scrap > 0 or player.carried_crate != null \
+			or not player.cargo_attachments.is_empty() or not LootVault.run_items.is_empty()
+
+
 ## The step to do now ("" once the chain is complete).
 static func current() -> String:
 	for id in STEPS:

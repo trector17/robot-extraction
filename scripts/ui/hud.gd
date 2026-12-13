@@ -613,7 +613,7 @@ func _update_guide(rdelta: float) -> void:
 	guide_label.visible = GameState.in_run()
 	if not guide_label.visible:
 		return
-	if not FirstRun.is_marked("loot") and (not player.cargo_parts.is_empty() or player.cargo_scrap > 0 or player.carried_crate != null or not player.cargo_attachments.is_empty()):
+	if not FirstRun.is_marked("loot") and FirstRun.has_looted(player):
 		FirstRun.mark("loot")
 	guide_label.text = FirstRun.run_text(FirstRun.current())
 

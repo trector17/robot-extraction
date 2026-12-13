@@ -71,6 +71,15 @@ static func run(t: Node, hub: Hub) -> void:
 	GameState.active_run = {"map": "rustfield"}
 	t.check(FirstRun.current() == "loot", "linking in (a run started) completes step 1")
 	t.check(FirstRun.run_text(FirstRun.current()).begins_with("FIRST SHIFT 2/6") and FirstRun.run_text("loot").contains("press E"), "in-run HUD text: loot a wreck or container")
+	var pilot := PlayerRobot.new()
+	LootVault.run_items.clear()
+	t.check(not FirstRun.has_looted(pilot), "empty cargo and no run items: not looted yet")
+	LootVault.run_items["valuable_test"] = 1
+	t.check(FirstRun.has_looted(pilot), "a valuable in LootVault.run_items alone counts as looting")
+	LootVault.run_items.clear()
+	pilot.cargo_scrap = 5
+	t.check(FirstRun.has_looted(pilot), "scrap in the cargo counts as looting")
+	pilot.free()
 	GameState.active_run = {}
 	GameState.runs = 1
 	t.check(FirstRun.mark("loot") and FirstRun.current() == "extract", "looting (marked by the HUD) moves on to extract")

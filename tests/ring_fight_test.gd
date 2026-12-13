@@ -79,9 +79,23 @@ func _run() -> void:
 	ring.player.global_position = Vector3(30, 0.3, 0)
 	await frames(2)
 	check(Vector2(ring.player.global_position.x, ring.player.global_position.z).length() < ring.RING_R, "ring: nobody leaves the octagon")
-	# KO the rival
-	ring.rival._destroy_part("core", "kinetic")
+	var hint := ring.hud.find_child("ControlsHint", true, false) as Label
+	check(hint != null and not hint.text.contains("strip") and not hint.text.contains("inventory"), "ring: the controls line has no yard-only keys")
+	check(not ring.rival.name_tag.visible, "ring: no giant 3D name tag over the rival (the HUD names it)")
+	check(RunGuard.live_world(get_tree()) == ring, "ring: the pause menu treats a live bout as a run")
+	var pw: Array = PauseMenu.quit_warning()
+	check(pw.size() == 2 and String(pw[0]).contains("forfeit"), "ring: quitting mid-bout warns that it forfeits the bout")
+	# burn and core-ability damage obey the Ring's damage multiplier too
+	ring.player.ignite(2.0, 10.0, 0.0, ring.rival)
+	check(is_equal_approx(float(ring.player.status.burn_dps), 10.0 * ring.dmg_mult), "ring: flamer burn is scaled by the attacker's damage multiplier (%.1f dps)" % float(ring.player.status.burn_dps))
+	ring.player.status.burn_timer = 0.0
+	ring.player.status.burn_dps = 0.0
+	# KO the rival with a real hit: the killing blow counts for the judges
+	var d0 := float(ring.dealt_by()[0])
+	var core_hp := float(ring.rival.parts["core"]["hp"])
+	ring.rival.take_hit("core", core_hp * 4.0 + 500.0, "kinetic", ring.player)
 	await frames(2)
+	check(core_hp > 0.0 and float(ring.dealt_by()[0]) > d0, "ring: the killing blow is counted in damage dealt")
 	var res: Dictionary = HubState.flags["arena"].get("pilot_result", {})
 	check(ring.run_over and bool(res.get("won", false)) and String(res.get("method", "")) == "KO", "ring: destroying the rival's core is a KO win")
 	check(ring.rival.salvage.is_empty() and not ring.rival.is_in_group("wrecks"), "ring: nothing to strip in the Ring")
@@ -99,6 +113,19 @@ func _run() -> void:
 	await frames(2)
 	res = HubState.flags["arena"].get("pilot_result", {})
 	check(not bool(res.get("won", true)) and String(res["method"]) == "KO", "ring: losing your core is a KO loss")
+	ring.queue_free()
+	await frames(2)
+
+	# --- concede (pause menu): a saved forfeit loss
+	_bout("r3")
+	ring = _ring()
+	await frames(3)
+	ring.clock = 5.0
+	await frames(1)
+	ring.concede()
+	res = HubState.flags["arena"].get("pilot_result", {})
+	check(ring.run_over and not bool(res.get("won", true)) and String(res.get("method", "")) == "forfeit", "ring: conceding is a saved forfeit loss")
+	check(RunGuard.live_world(get_tree()) == null, "ring: a finished bout is no longer a live run")
 	ring.queue_free()
 	await frames(2)
 

@@ -164,7 +164,7 @@ static func pulse(a: CoreAbility) -> bool:
 		t.apply_knockback(away * impulse * fall)
 		t.stagger(stag)
 		if dmg > 0.0:
-			t.take_hit("chassis", dmg * fall, "energy", r)
+			t.take_hit("chassis", dmg * fall * r.damage_mult, "energy", r)
 		hit.append(t)
 	a.last_hits = hit.size()
 	AbilityFx.pulse(r, radius, hit)
@@ -291,7 +291,7 @@ static func purge(a: CoreAbility) -> bool:
 	var targets: Array = r.weapons.cone_targets(from, fwd, reach, cone)
 	for t in targets:
 		var tr: Robot = t["robot"]
-		tr.take_hit(String(t["slot"]), dmg, "energy", r)
+		tr.take_hit(String(t["slot"]), dmg * r.damage_mult, "energy", r)
 		if not tr.dead:
 			tr.ignite(_p(a, "heat_purge", "burn_seconds", 3.0), _p(a, "heat_purge", "burn_dps", 6.0), _p(a, "heat_purge", "burn_heat", 10.0), r)
 	a.last_hits = targets.size()

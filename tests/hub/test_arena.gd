@@ -181,8 +181,18 @@ static func _test_economy_fix(t: Node, arena: Node3D) -> void:
 	t.check(String(f1["a_id"]) == String(pool[int(f1["a"])]["id"]), "exhibitions: card fights store stable rival ids")
 	var cf := ArenaBetting.make_card_fight(5, pool, 333, arena.matchup_p)
 	t.check(is_equal_approx(float(cf["p_a"]), float(arena.matchup_p(int(cf["a"]), int(cf["b"])))), "exhibitions: opening odds come from the calibrated matchup")
-	var odds: float = arena.ranked_odds()
-	t.check(odds > 0.0 and odds < 1.0 and is_equal_approx(odds, float(arena.ranked_odds())), "terminal: bookmaker line comes from sims of your build (%d%%, cached)" % int(odds * 100))
+	var opp0: int = arena.match_opponent(0)
+	var odds: float = arena.ranked_odds(opp0)
+	arena._odds_cache.clear()
+	t.check(odds > 0.0 and odds < 1.0 and is_equal_approx(odds, float(arena.ranked_odds(opp0))), "terminal: bookmaker line comes from sims of your build (%d%%) and is steady between visits" % int(odds * 100))
+	var bracket: Array = arena.ranked_bracket()
+	var bo: float = arena.bracket_odds()
+	t.check(bracket.size() >= 1 and bracket.size() <= 3 and bracket.has(opp0) and bo > 0.0 and bo < 1.0, "terminal: pre-entry line covers the %d rivals you can draw (~%d%%)" % [bracket.size(), int(bo * 100)])
+	var drawn := {}
+	for k in 40:
+		drawn[arena.match_opponent()] = true
+	t.check(drawn.size() == bracket.size() and bracket.all(func(i: int) -> bool: return drawn.has(i)), "ranked: the rival is drawn at random from the bracket (not predictable from the fight count)")
+	t.check(is_equal_approx(float(arena.ranked_odds()), -1.0) or not arena.pending.is_empty(), "terminal: no sealed line before a fight is sealed")
 	# POV: own body hidden from its own camera
 	t.check((ArenaPlayback.pov_cull_mask(0) & ArenaPlayback.POV_LAYERS[0]) == 0 and (ArenaPlayback.pov_cull_mask(0) & ArenaPlayback.POV_LAYERS[1]) != 0, "pov: each robot's camera culls its own body but sees the rival")
 
@@ -214,15 +224,18 @@ static func _test_ranked(t: Node, hub: Hub, arena: Node3D) -> void:
 	arena.kiosk_it.trigger()
 	await t.frames(2)
 	t.check(hub.is_focused() and hub.focus_owner == term and not hub.is_panel_open(), "kiosk: walking up focuses the camera on the terminal (no popup)")
-	t.check(term.btn_enter.enabled and not term.btn_watch.enabled and not term.btn_quick.enabled, "kiosk: only ENTER is lit before a fight is sealed")
-	t.check(String((term._screen["rival"] as Label3D).text).length() > 10, "kiosk: screen shows the matched rival")
+	t.check(term.btn_enter.enabled and term.btn_pilot.enabled and not term.btn_watch.enabled and not term.btn_quick.enabled, "kiosk: SIM BOUT and PILOT are lit before a fight is sealed")
+	var pre := String((term._screen["rival"] as Label3D).text)
+	t.check(pre.begins_with("? ? ?") and not term._minis[1].visible, "kiosk: the rival stays hidden until you pay (no pick-the-mode-per-matchup)")
+	for i in arena.ranked_bracket():
+		t.check(not pre.contains(String(arena.pool[int(i)]["name"]).to_upper()), "kiosk: hidden rival %s is not named before entry" % arena.pool[int(i)]["name"])
 
 	# illegal build is blocked
 	GameState.loadout = {"chassis": "light_frame", "legs": "scout_wheels", "weapon_l": "", "weapon_r": "", "core": "battery_core"}
 	var bad: Dictionary = arena.submit_ranked(1)
 	t.check(not bool(bad["ok"]) and String(bad["error"]).contains("weapon"), "ranked: build with errors is refused")
 	term.refresh()
-	t.check(not term.btn_enter.enabled, "kiosk: ENTER is dark for an illegal build")
+	t.check(not term.btn_enter.enabled and not term.btn_pilot.enabled, "kiosk: SIM BOUT and PILOT are dark for an illegal build")
 	GameState.loadout = lo_before.duplicate()
 	term.refresh()
 
@@ -233,10 +246,13 @@ static func _test_ranked(t: Node, hub: Hub, arena: Node3D) -> void:
 	var entry0 := HubState.ledger_total("credits", "arena_entry")
 	term.btn_enter.click()
 	await t.frames(2)
-	t.check(not arena.pending.is_empty(), "ranked: ENTER button seals a fight")
+	t.check(not arena.pending.is_empty(), "ranked: SIM BOUT button seals a fight")
 	t.check(HubState.credits == c0 - arena.ENTRY_FEE and HubState.ledger_total("credits", "arena_entry") == entry0 - arena.ENTRY_FEE, "ranked: 25 Cr entry fee charged with reason arena_entry")
 	t.check(arena.rival_waiting != null and is_instance_valid(arena.rival_waiting), "ranked: rival robot rolls into the ring")
-	t.check(term.btn_watch.enabled and term.btn_quick.enabled and not term.btn_enter.enabled, "kiosk: WATCH LIVE / QUICK RESULT light up once sealed")
+	t.check(term.btn_watch.enabled and term.btn_quick.enabled and not term.btn_enter.enabled and not term.btn_pilot.enabled, "kiosk: WATCH LIVE / QUICK RESULT light up once sealed; PILOT can't take over a sealed sim fight")
+	t.check(String((term._screen["rival"] as Label3D).text).contains(String(arena.pool[int(arena.pending["opp"])]["name"]).to_upper()) and term._minis[1].visible, "kiosk: the drawn rival is shown once you've paid")
+	t.check(String((term._screen["status"] as Label3D).text).contains("SIM LINE"), "kiosk: the sim line stays on screen while you choose WATCH / QUICK")
+	t.check(not bool(arena.pilot_ranked(-1, false)["ok"]), "ranked: a sealed sim fight can't be switched to a piloted one")
 	var res: Dictionary = arena.pending["result"]
 	var opp: Dictionary = arena.pool[int(arena.pending["opp"])]
 	t.check(String(opp["cls"]) == ArenaRivals.weight_class(GameState.loadout), "ranked: rival from the same weight class")
@@ -267,16 +283,17 @@ static func _test_ranked(t: Node, hub: Hub, arena: Node3D) -> void:
 	# force a known win to check the reason codes
 	var s_win := -1
 	for s in range(1, 60):
-		var opp_i: int = arena.match_opponent()
-		var r := ArenaSim.simulate(GameState.loadout, arena.pool[opp_i]["loadout"], s)
+		var opp_i: int = arena.match_opponent(0)
+		var r := ArenaSim.simulate(GameState.loadout, arena.pool[opp_i]["loadout"], s, {"inst_a": arena.fight_insts(GameState.equipped_instances()), "inst_b": arena.pool[opp_i].get("insts", {})})
 		if int(r["winner"]) == 0:
 			s_win = s
 			break
 	if s_win > 0:
 		var win_led := HubState.ledger_total("credits", "arena_win")
 		var fame_led := HubState.ledger_total("fame", "fame_arena")
-		arena.submit_ranked(s_win)
-		arena.settle_ranked()
+		arena.submit_ranked(s_win, 0)
+		var sw: Dictionary = arena.settle_ranked()
+		t.check(int(sw["net"]) == arena.WIN_CREDITS - int(sw["repair"]) - arena.ENTRY_FEE, "ranked: the result's net includes the entry fee")
 		t.check(HubState.ledger_total("credits", "arena_win") == win_led + arena.WIN_CREDITS and HubState.ledger_total("fame", "fame_arena") == fame_led + arena.WIN_FAME, "ranked: win paid with reasons arena_win and fame_arena")
 	else:
 		t.check(false, "ranked: found a winning seed for the starter build")
@@ -360,6 +377,9 @@ static func _test_betting(t: Node, hub: Hub, arena: Node3D) -> void:
 	await t.frames(2)
 	t.check(arena.is_live() and hub.pilot.camera.current and arena.playback.camera == null, "betting: ambient fight does not take the camera")
 	t.check(arena.playback.in_intro() and arena.announcer != null, "venue: robots roll in from the gates")
+	var saved_txt := FileAccess.get_file_as_string(HubState.save_path)
+	var saved_card: Array = (JSON.parse_string(saved_txt) as Dictionary).get("flags", {}).get("arena", {}).get("card", []) if saved_txt != "" else []
+	t.check(saved_card.size() > 0 and bool((saved_card[0] as Dictionary).get("live", false)), "betting: the bet lock (live flag) is saved as the fight starts, so quitting can't take a bet back")
 	arena.start_card_fight("quick")  # skip to the result
 	await t.frames(2)
 	t.check(not arena.is_live(), "betting: live exhibition can be skipped to the result")
@@ -447,12 +467,16 @@ static func _test_piloted(t: Node, hub: Hub, arena: Node3D) -> void:
 	if arena.is_live():
 		arena.playback.skip()
 	HubState.change("credits", 500, "test_arena")
-	var out: Dictionary = arena.submit_ranked(77)
+	if not arena.pending.is_empty():
+		arena.settle_ranked()
 	arena.terminal.refresh()
-	t.check(bool(out["ok"]) and arena.terminal.btn_pilot.enabled, "pilot: PILOT IT lights up once a bout is sealed")
-	var rival: Dictionary = arena.pool[int(arena.pending["opp"])]
-	t.check(arena.pilot_ranked() and arena.pending.is_empty(), "pilot: the sealed sim result is discarded unseen")
+	t.check(arena.terminal.btn_pilot.enabled, "pilot: PILOT is lit with no sealed fight")
+	var cf0 := HubState.credits
+	var out: Dictionary = arena.pilot_ranked(0, false)
+	var rival: Dictionary = arena.pool[int(out["opp"])]
+	t.check(bool(out["ok"]) and HubState.credits == cf0 - arena.ENTRY_FEE and arena.pending.is_empty(), "pilot: PILOT pays the entry and draws the rival (no sim fight sealed)")
 	var s: Dictionary = arena.state()
+	t.check(not bool(arena.pilot_ranked(0, false)["ok"]) and HubState.credits == cf0 - arena.ENTRY_FEE, "pilot: can't enter a second bout while one is under way")
 	t.check(s.has("piloting") and String(s["piloting"]["rival_id"]) == String(rival["id"]), "pilot: the bout is saved for the ring scene")
 	var c0 := HubState.credits
 	var w0 := int(s["wins"])
@@ -463,15 +487,13 @@ static func _test_piloted(t: Node, hub: Hub, arena: Node3D) -> void:
 	t.check(HubState.credits == c0 + arena.WIN_CREDITS - arena.repair_cost(100.0) and int(s["wins"]) == w0 + 1 and HubState.fame == fame0 + arena.WIN_FAME, "pilot: purse, Fame and repair bill from the real fight")
 	t.check(not s.has("piloting") and not s.has("pilot_result"), "pilot: settled bouts are cleared")
 	# closing the game mid-bout = forfeit
-	arena.submit_ranked(78)
-	arena.pilot_ranked()
+	arena.pilot_ranked(1, false)
 	var l0 := int(s["losses"])
 	var c1 := HubState.credits
 	var f: Dictionary = arena.settle_piloted()
-	t.check(not bool(f.get("won", true)) and int(s["losses"]) == l0 + 1 and HubState.credits == c1, "pilot: a bout with no result (game closed) is a forfeit loss, no purse")
+	t.check(not bool(f.get("won", true)) and int(s["losses"]) == l0 + 1 and HubState.credits == c1 and int(f["net"]) == -arena.ENTRY_FEE, "pilot: a bout with no result (game closed) is a forfeit loss, no purse (net -%d)" % arena.ENTRY_FEE)
 	# a rival that left the roster still settles (fee and result count)
-	arena.submit_ranked(79)
-	arena.pilot_ranked()
+	arena.pilot_ranked(2, false)
 	s["piloting"]["rival_id"] = "gone_rival"
 	s["pilot_result"] = {"won": true, "taken": [0.0, 50.0], "line": "Rookie wins by KO at 0:40"}
 	var c2 := HubState.credits

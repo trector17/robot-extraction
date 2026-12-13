@@ -64,6 +64,8 @@ var hovered_clickable: HubClickable
 var tooltip_label: Label
 var hint_label: Label
 var announce_label: Label
+var rank_banner: RankUpBanner  # Fame rank-up card (ECON-5)
+var _rank_banner_shown := -1
 var _announce_tween: Tween
 
 
@@ -482,7 +484,7 @@ func _build_ui() -> void:
 	wallet_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	wallet_label.add_theme_font_size_override("normal_font_size", 18)
 	wallet_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	wallet_label.offset_left = -420
+	wallet_label.offset_left = -560  # room for the currency icons (C26)
 	wallet_label.offset_right = -16
 	wallet_label.offset_top = 12
 	hud_root.add_child(wallet_label)
@@ -561,18 +563,35 @@ func _on_fame_rank_up(rank: int) -> void:
 func _show_rank_up(rank: int) -> void:
 	if not is_inside_tree():
 		return
+	# Several rank-ups before the banner shows (one big purse, or ranks
+	# crossed out in the yard) make one card listing every unlock (ECON-5).
+	var pend := int(HubState.flags.get("pending_rank_up", -1))
+	if pend < 0 and rank <= _rank_banner_shown:
+		return  # this rank-up's card is already up
+	var to_rank := maxi(rank, pend)
+	var from_rank := int(HubState.flags.get("pending_rank_from", to_rank - 1))
 	HubState.flags.erase("pending_rank_up")
+	HubState.flags.erase("pending_rank_from")
 	HubState.save_game()
-	announce("FAME RANK UP: %s\n%s" % [FameRank.rank_name(rank).to_upper(), String(FameRank.info(rank).get("perk", ""))], 5.0, FameRank.color(rank).lerp(Color.WHITE, 0.25), 56)
-	toast("%s rank: %s" % [FameRank.rank_name(rank), String(FameRank.info(rank).get("perk", ""))], 6.0)
+	_rank_banner_shown = to_rank
+	if rank_banner and is_instance_valid(rank_banner):
+		rank_banner.queue_free()
+	rank_banner = RankUpBanner.make(from_rank, to_rank)
+	add_child(rank_banner)
+	toast("%s rank: %s" % [FameRank.rank_name(to_rank), ", ".join(FameRank.unlock_lines(from_rank, to_rank))], 6.0)
 
 
 func _refresh_wallet() -> void:
-	wallet_label.text = "[right][color=#ffd27a]%s[/color]   [color=#7ff0ff]%s[/color]   [color=#d9a6ff]%s[/color]   [color=#cccccc]%s[/color]\n[color=#aaaaaa]%s[/color][/right]" % [
-		HubUI.money(HubState.credits, "credits"), HubUI.money(HubState.chips, "chips"),
-		HubUI.money(HubState.fame, "fame"), HubUI.money(GameState.scrap, "scrap"),
-		String(HubState.profile.get("callsign", "")) + "  -  " + FameRank.rank_name() + " rank",
-	]
+	# Each amount has its currency icon (C26, scripts/ui/currency.gd).
+	wallet_label.clear()
+	wallet_label.push_paragraph(HORIZONTAL_ALIGNMENT_RIGHT)
+	var amounts := {"credits": HubState.credits, "chips": HubState.chips, "fame": HubState.fame, "scrap": GameState.scrap}
+	var cols := {"credits": Color("#ffd27a"), "chips": Color("#7ff0ff"), "fame": Color("#d9a6ff"), "scrap": Color("#cccccc")}
+	for cur in ["credits", "chips", "fame", "scrap"]:
+		Currency.rich(wallet_label, cur, HubUI.money(int(amounts[cur]), cur) + ("   " if cur != "scrap" else ""), cols[cur])
+	wallet_label.push_color(Color("#aaaaaa"))
+	wallet_label.add_text("\n" + String(HubState.profile.get("callsign", "")) + "  -  " + FameRank.rank_name() + " rank")
+	wallet_label.pop_all()
 
 
 func _unhandled_input(event: InputEvent) -> void:

@@ -19,6 +19,7 @@ extends Node3D
 ##
 ## Layout (metres, +X east, -Z north). The Base door is at (0, 0, 12).
 
+const MAX_CLICK_PASSES := 8   # pick_clickable: how many disabled clickables it can look past
 const ZONES := {
 	"base": Rect2(-14, 12, 28, 24),      # x, z, width, depth (private Base interior)
 	"plaza": Rect2(-18, -22, 36, 30),    # open central square
@@ -304,6 +305,10 @@ func _set_hover(c: HubClickable) -> void:
 
 
 ## Clickable under a screen point while focused, and the hit position.
+## The clickable under `screen_pos` in the focused close-up. Disabled or
+## hidden clickables don't block: the ray looks past them to the next one,
+## so e.g. the blackjack betting circle works even though the (disabled)
+## collect-winnings box around it is hit first (C8 / playtest H-5).
 func pick_clickable(screen_pos: Vector2) -> Dictionary:
 	if not is_focused():
 		return {}
@@ -312,13 +317,18 @@ func pick_clickable(screen_pos: Vector2) -> Dictionary:
 	var q := PhysicsRayQueryParameters3D.create(from, from + dir * 30.0, HubClickable.CLICK_LAYER)
 	q.collide_with_areas = true
 	q.collide_with_bodies = false
-	var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	if hit.is_empty():
-		return {}
-	var c := hit["collider"] as HubClickable
-	if c == null or not c.enabled or not c.is_visible_in_tree():
-		return {}
-	return {"clickable": c, "position": hit["position"]}
+	var skip: Array[RID] = []
+	var space := get_world_3d().direct_space_state
+	for i in MAX_CLICK_PASSES:
+		q.exclude = skip
+		var hit := space.intersect_ray(q)
+		if hit.is_empty():
+			return {}
+		var c := hit["collider"] as HubClickable
+		if c != null and c.enabled and c.is_visible_in_tree():
+			return {"clickable": c, "position": hit["position"]}
+		skip.append(hit["rid"])
+	return {}
 
 
 func _update_hover() -> void:

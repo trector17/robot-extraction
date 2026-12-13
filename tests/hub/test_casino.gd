@@ -630,6 +630,43 @@ static func _click_plaque(table: CasinoBlackjackTable, which: String) -> void:
 	(table.plaques[which]["click"] as HubClickable).click()
 
 
+## C8 / playtest H-5: click the betting circle the way a player does (a mouse
+## event through Hub._unhandled_input and Hub.pick_clickable), not by calling
+## add_chip(). The disabled collect-winnings box encloses the circle, so the
+## ray hits it first; the pick must look past it.
+static func _test_real_circle_click(t: Node, hub: Hub, table: CasinoBlackjackTable) -> void:
+	for i in 240:
+		if not hub._focusing:
+			break
+		await t.frames(1)
+	await t.get_tree().physics_frame
+	await t.get_tree().physics_frame
+	var circle: HubClickable = table.circle_clicks[CasinoBlackjackTable.PLAYER_SEAT]
+	var screen := hub.focus_cam.unproject_position(circle.global_position)
+	# The first thing under the cursor is the disabled collect box.
+	var from := hub.focus_cam.project_ray_origin(screen)
+	var q := PhysicsRayQueryParameters3D.create(from, from + hub.focus_cam.project_ray_normal(screen) * 30.0, HubClickable.CLICK_LAYER)
+	q.collide_with_areas = true
+	q.collide_with_bodies = false
+	var first := hub.get_world_3d().direct_space_state.intersect_ray(q)
+	t.check(not first.is_empty() and first["collider"] == table.collect_click and not table.collect_click.enabled, "the disabled collect box is the first hit over your circle (the H-5 overlap)")
+	var pick := hub.pick_clickable(screen)
+	t.check(pick.get("clickable") == circle, "pick_clickable looks past the disabled box to your betting circle")
+	var bet0 := table.player_bet()
+	var ev := InputEventMouseButton.new()
+	ev.button_index = MOUSE_BUTTON_LEFT
+	ev.pressed = true
+	ev.position = screen
+	hub._unhandled_input(ev)
+	t.check(table.player_bet() == bet0 + table.selected, "a real mouse click on your circle places a chip (bet %d -> %d)" % [bet0, table.player_bet()])
+	var rev := InputEventMouseButton.new()
+	rev.button_index = MOUSE_BUTTON_RIGHT
+	rev.pressed = true
+	rev.position = screen
+	hub._unhandled_input(rev)
+	t.check(table.player_bet() == bet0, "a real right-click takes it back")
+
+
 static func _bet(table: CasinoBlackjackTable, rack_index: int, clicks: int) -> void:
 	table.rack_clicks[rack_index].click()
 	for i in clicks:
@@ -683,6 +720,8 @@ static func _test_blackjack(t: Node, hub: Hub) -> void:
 	await t.frames(2)
 	t.check(hub.is_focused() and hub.focus_owner == table and not hub.is_panel_open(), "sitting pans to a first-person seat view (no popup panel)")
 	t.check(_pump(table, _waiting_for_bets.bind(table)), "table opens betting when you sit")
+
+	await _test_real_circle_click(t, hub, table)
 
 	# Betting with physical chips.
 	var c0 := HubState.chips

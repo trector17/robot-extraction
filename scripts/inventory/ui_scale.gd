@@ -1,28 +1,22 @@
 class_name UiScale
 extends RefCounted
-## Screen-size scaling for full-screen menus. The project renders UI at
-## native pixels (no stretch mode), so a menu laid out for 1600x900 looks
-## tiny on a 1440p or 4K screen. A scaled frame fixes that per menu:
+## Screen-size scaling for full-screen menus. The project now uses
+## stretch mode canvas_items + expand (C1), so the canvas is always at least
+## 1600x900 virtual pixels and menus laid out for that size fit any window.
+## A scaled frame is kept for menus that want it:
 ##
 ##   var frame := UiScale.frame(self)   # full-screen Control, scaled
 ##   frame.add_child(my_layout)          # lay out as if the screen were ~1600x900
 ##
-## The frame tracks window resizes. Settings may add "ui_scale" (0.75..1.5)
-## as a user multiplier; it is read if present.
+## The frame tracks window resizes. The Settings "ui_scale" multiplier is
+## applied once, globally, through root.content_scale_factor, so it is not
+## applied again here.
 
 const BASE := Vector2(1600, 900)
 
 
 static func factor(vp_size: Vector2) -> float:
-	var f := minf(vp_size.x / BASE.x, vp_size.y / BASE.y)
-	f = clampf(f, 1.0, 3.0)
-	var tree := Engine.get_main_loop() as SceneTree
-	var settings := tree.root.get_node_or_null("Settings") if tree else null
-	if settings != null and settings.has_method("get_value"):
-		var v: Variant = settings.call("get_value", "ui_scale")
-		if v is float or v is int:
-			f *= clampf(float(v), 0.75, 1.5)
-	return maxf(f, 0.75)
+	return clampf(minf(vp_size.x / BASE.x, vp_size.y / BASE.y), 1.0, 3.0)
 
 
 ## Adds a full-screen Control to `owner` whose children are laid out at

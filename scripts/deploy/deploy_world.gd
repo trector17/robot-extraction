@@ -209,10 +209,10 @@ func _update_zone() -> void:
 				g.seal()
 			_banner("RED YARD · NO WAY BACK\nCall in a lift to extract", 4.0)
 			log_msg("The gate sealed behind you. The only way out is a Red Yard lift: stand on one to call it in.")
-			log_msg("Death here costs your equipped parts (Recall Tag keeps your best one).")
+			log_msg("Death here costs your equipped parts (%s)." % _tag_line())
 		else:
 			_banner("ENTERING RED YARD\nRival pilots hostile · equipped parts at risk", 3.5)
-			log_msg("Red Yard: extracts must be called in. Death costs your equipped parts (Recall Tag keeps your best one).")
+			log_msg("Red Yard: extracts must be called in. Death costs your equipped parts (%s)." % _tag_line())
 	elif from == "red" and not one_way_red:
 		revealed_timer = _gate_scan_seconds
 		_banner("GATE SCAN\nPosition revealed for %ds" % int(_gate_scan_seconds), 3.0)
@@ -748,6 +748,14 @@ func crate_ping() -> void:
 
 
 # --------------------------------------------------------- Recall Tag items
+## "1 Recall Tag keeps Left Arm" / "2 Recall Tags keep your best parts".
+func _tag_line() -> String:
+	var tags := int(MapDB.death_rules(map_id, "red").get("recall_tags", 0)) + RunGuard.spare_tags()
+	if tags <= 0:
+		return "no Recall Tags"
+	return "%d Recall Tag%s %s" % [tags, "" if tags == 1 else "s", RunGuard.tag_keeps(tags)]
+
+
 ## Equipped parts lost to the zone's death rule (see RunGuard.death_losses:
 ## spare Recall Tags protect extra parts and only the used ones are spent).
 func _death_losses(zone: String) -> Array:

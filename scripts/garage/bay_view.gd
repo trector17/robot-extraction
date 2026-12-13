@@ -133,6 +133,50 @@ func _build_bay() -> void:
 	_update_camera()
 
 
+## Physical Recall Tags (C7): a small tag model hangs off each tagged
+## slot's part on the preview robot.
+var recall_tags: Array = []
+var _tag_nodes: Array = []
+
+
+func set_recall_tags(slots: Array) -> void:
+	if slots == recall_tags and _tag_nodes.size() == slots.size():
+		return
+	recall_tags = slots.duplicate()
+	_place_tags()
+
+
+func _place_tags() -> void:
+	for n in _tag_nodes:
+		if is_instance_valid(n):
+			n.queue_free()
+	_tag_nodes.clear()
+	var slots: Dictionary = _info.get("slots", {})
+	for sl in recall_tags:
+		if not slots.has(sl):
+			continue
+		var piv := (slots[sl] as Dictionary).get("pivot") as Node3D
+		if piv == null:
+			continue
+		# Hang it on the outside face of the part, slightly forward.
+		var box := AABB()
+		var first := true
+		for mi in piv.find_children("*", "MeshInstance3D", true, false):
+			var m := mi as MeshInstance3D
+			var b := piv.global_transform.affine_inverse() * m.global_transform * m.get_aabb()
+			box = b if first else box.merge(b)
+			first = false
+		var anchor := Node3D.new()
+		anchor.name = "RecallTag_" + String(sl)
+		piv.add_child(anchor)
+		var c := box.get_center()
+		var side := 1.0 if c.x >= 0.0 else -1.0
+		anchor.position = Vector3(c.x + side * box.size.x * 0.5, c.y + box.size.y * 0.25, box.end.z) if not first else Vector3.ZERO
+		anchor.rotation = Vector3(-1.2, 0.0, 0.25 * side)
+		ItemModels.build(anchor, "item", "recall_tag", 0.42)
+		_tag_nodes.append(anchor)
+
+
 func rebuild(loadout: Dictionary) -> void:
 	for c in robot_holder.get_children():
 		robot_holder.remove_child(c)
@@ -142,6 +186,8 @@ func rebuild(loadout: Dictionary) -> void:
 	_info = RobotBuilder.build(holder, loadout, "player")
 	RobotPaint.paint_pilot(holder, loadout)
 	set_highlight(highlighted_slot)
+	_tag_nodes.clear()
+	_place_tags()
 
 
 ## Makes the selected slot's part glow on the preview ("" or "chip" clears it).

@@ -159,7 +159,7 @@ func quit_warning() -> Array:
 	elif title.contains("equipped"):
 		var tags := RunGuard.spare_tags() + int(MapDB.death_rules(map_id, zone).get("recall_tags", 0))
 		body += "your haul, your gadget belt and your equipped parts are lost"
-		body += " (%d Recall Tag%s keep%s your best part%s)." % [tags, "" if tags == 1 else "s", "s" if tags == 1 else "", "" if tags == 1 else "s"] if tags > 0 else "."
+		body += " (%d Recall Tag%s %s)." % [tags, "" if tags == 1 else "s", RunGuard.tag_keeps(tags)] if tags > 0 else "."
 	else:
 		body += "your haul and your gadget belt are lost, and your equipped parts come home worn."
 	body += "\n\nClosing the window or crashing counts the same."

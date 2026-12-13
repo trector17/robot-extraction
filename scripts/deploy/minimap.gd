@@ -465,7 +465,7 @@ func _extracts() -> Array:
 			st = "closing"  # raid clock
 		out.append({"pos": p, "state": st, "closes_in": cin,
 			"name": String(_prop(n, "display_name", "Extract")),
-			"timer": float(_prop(n, "timer", 0.0)), "mode": String(_prop(n, "mode", "fixed"))})
+			"timer": float(_prop(n, "timer", 0.0)), "late": n.has_method("too_late") and bool(n.call("too_late")), "mode": String(_prop(n, "mode", "fixed"))})
 	return out
 
 
@@ -762,7 +762,7 @@ func _draw_full(c: Control) -> void:
 		elif st == "open" and String(e["mode"]) == "call_in":
 			label = "OPEN %ds" % ceili(float(e["timer"]))
 		elif st == "idle":
-			label = "CALL IN"
+			label = "TOO LATE" if e.get("late", false) else "CALL IN"
 		elif st == "closing":
 			label = "CLOSES %s" % RaidClock.fmt(float(e["closes_in"]))
 		elif st == "closed":

@@ -19,6 +19,13 @@ signal extract_closed(point: ExtractPoint, left_open: int)  # left_open = Outer 
 signal outer_offline()                                # the last Outer Yard extract just closed
 signal final_warning(seconds: float)                  # little time left in the raid
 signal expired()                                      # 0:00, link severed
+signal last_call_warning(seconds: float)              # the last moment to call a lift is close
+signal lifts_grounded()                               # too late to call any lift that isn't already coming
+
+## A Red Yard lift called with less time left than this can't arrive and
+## be held before 0:00 (playtest 2, RAID-1). Calls are refused after that.
+const LIFT_MARGIN := 3.0
+const LAST_CALL_WARNING := 30.0
 
 var total: float = 1800.0
 var remaining: float = 1800.0
@@ -29,7 +36,12 @@ var final_warning_seconds: float = 120.0
 var schedule: Array = []
 var running: bool = true
 var is_expired: bool = false
+var hold_seconds: float = 5.0    # extract hold, set by DeployWorld (perks change it)
+var world: Node = null           # DeployWorld, to see whether the player is mid-extract
 var _final_warned: bool = false
+var _last_call_warned: bool = false
+var _grounded: bool = false
+var _lifts: Array = []           # Red Yard call-in ExtractPoints
 
 
 ## `points` are the run's ExtractPoints; only Outer Yard ones get scheduled.
@@ -42,6 +54,9 @@ func setup(cfg: Dictionary, points: Array, rng: RandomNumberGenerator) -> void:
 	for p in points:
 		if p is ExtractPoint and (p as ExtractPoint).zone != "red":
 			outer.append(p)
+		elif p is ExtractPoint and (p as ExtractPoint).mode == "call_in":
+			_lifts.append(p)
+			(p as ExtractPoint).raid_clock = self
 	if String(cfg.get("close_order", "random")) == "random":
 		# Fisher-Yates with the run's rng so a seeded run is repeatable.
 		for i in range(outer.size() - 1, 0, -1):
@@ -81,6 +96,9 @@ func advance(seconds: float) -> void:
 			e["done"] = true
 			continue
 		var left := remaining - float(e["at"])
+		if left <= 0.0 and _player_holding(p) and left > -hold_seconds - 0.5:
+			p.set_closing(0.0)  # playtest 2, RAID-2: an extraction already under way finishes
+			continue
 		if left <= 0.0:
 			e["done"] = true
 			p.close_for_good()
@@ -93,12 +111,51 @@ func advance(seconds: float) -> void:
 			if not e["warned"]:
 				e["warned"] = true
 				warning.emit(p, left)
+	if not _lifts.is_empty():
+		var to_cutoff := remaining - lift_need()
+		if not _last_call_warned and to_cutoff <= LAST_CALL_WARNING and to_cutoff > 0.0:
+			_last_call_warned = true
+			last_call_warning.emit(to_cutoff)
+		if not _grounded and to_cutoff <= 0.0 and remaining > 0.0:
+			_grounded = true
+			_last_call_warned = true
+			lifts_grounded.emit()
 	if not _final_warned and remaining <= final_warning_seconds and remaining > 0.0:
 		_final_warned = true
 		final_warning.emit(remaining)
 	if remaining <= 0.0:
 		is_expired = true
 		expired.emit()
+
+
+## Seconds the fastest lift needs from the call to a finished extract:
+## the last moment any lift can still be called. Each lift also checks its
+## own call time (can_call), so a slower one shows TOO LATE earlier.
+func lift_need() -> float:
+	var need := INF
+	for p in _lifts:
+		if is_instance_valid(p):
+			need = minf(need, (p as ExtractPoint).call_seconds)
+	if need == INF:
+		need = 0.0
+	return need + hold_seconds + LIFT_MARGIN
+
+
+## True while a lift called now still arrives and can be held before 0:00.
+func can_call(p: ExtractPoint) -> bool:
+	return remaining >= p.call_seconds + hold_seconds + LIFT_MARGIN
+
+
+## Seconds until the last moment a lift can be called (<= 0: too late).
+func last_call_in() -> float:
+	return remaining - lift_need()
+
+
+func _player_holding(p: ExtractPoint) -> bool:
+	if world == null or not is_instance_valid(world):
+		return false
+	var pl: Variant = world.get("player")
+	return float(world.get("extract_timer")) > 0.0 and pl is Node3D and is_instance_valid(pl) and p.contains((pl as Node3D).global_position)
 
 
 func outer_open_count() -> int:

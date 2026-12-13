@@ -209,15 +209,38 @@ func ranked_odds() -> float:
 	return float(_odds_cache["p"])
 
 
+## Legacy saves stored only pool indices; the roster was 15 generated
+## rivals followed by the champions back then.
+const LEGACY_POOL_SIZE := 15
+
+
 func _normalise_card_fight(cf: Dictionary) -> void:
 	for k in ["index", "a", "b", "seed", "bet_side", "bet"]:
 		cf[k] = int(cf.get(k, 0))
+	# Resolve fighters by stable rival id so a roster change can't swap the
+	# robots on a ticket that's already been bought.
+	for side in ["a", "b"]:
+		var key: String = side + "_id"
+		if not cf.has(key):
+			var old := int(cf[side])
+			cf[key] = "r%d" % old if old < LEGACY_POOL_SIZE else "c%d" % (old - LEGACY_POOL_SIZE)
+		var idx := rival_index(String(cf[key]))
+		if idx >= 0:
+			cf[side] = idx
 	var pools: Array = cf.get("pools", [0, 0])
 	cf["pools"] = [int(pools[0]), int(pools[1])]
 
 
 func _save_rival(r: Dictionary) -> void:
 	(state()["rivals"] as Dictionary)[r["id"]] = {"elo": int(r["elo"]), "w": int(r["wins"]), "l": int(r["losses"])}
+
+
+## Pool index of a rival id ("r3", "c0"), or -1.
+func rival_index(id: String) -> int:
+	for i in pool.size():
+		if String(pool[i]["id"]) == id:
+			return i
+	return -1
 
 
 func player_elo() -> int:

@@ -63,8 +63,10 @@ static func verify(seed_str: String, commit_hash: String) -> bool:
 	return seed_str.sha256_text() == commit_hash
 
 
-## A new card fight between two rivals (deterministic for index + base seed).
-static func make_card_fight(index: int, pool: Array, base_seed: int) -> Dictionary:
+## A new card fight between two rivals (deterministic for index + base seed;
+## the arena salts base_seed per save). p_func(a, b) -> chance a beats b
+## (calibrated from the sim); defaults to the Elo expectation.
+static func make_card_fight(index: int, pool: Array, base_seed: int, p_func: Callable = Callable()) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	# sha256 mixing: nearby seeds would give correlated first draws
 	rng.seed = ("card-%d-%d" % [base_seed, index]).sha256_text().substr(0, 15).hex_to_int()
@@ -81,7 +83,7 @@ static func make_card_fight(index: int, pool: Array, base_seed: int) -> Dictiona
 		b = rng.randi_range(0, pool.size() - 1)
 	var seed_value := rng.randi_range(1, 0x7ffffffe)
 	var ss := seed_string(index, seed_value)
-	var p_a := ArenaRivals.expected(float(pool[a]["elo"]), float(pool[b]["elo"]))
+	var p_a := float(p_func.call(a, b)) if p_func.is_valid() else ArenaRivals.expected(float(pool[a]["elo"]), float(pool[b]["elo"]))
 	return {
 		"index": index,
 		"a": a,

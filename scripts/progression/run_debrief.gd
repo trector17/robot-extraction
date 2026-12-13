@@ -96,6 +96,14 @@ func _ready() -> void:
 	if (debrief.get("lines", []) as Array).is_empty() and (debrief.get("challenges", []) as Array).is_empty():
 		v.add_child(PilotStyle.label("Nothing worth logging this time.", 14, PilotStyle.TEXT_DIM))
 
+	# Tier locks (D4): parts in the stash your assembly can't fit yet, so
+	# they read as goals to keep rather than junk to sell.
+	for w in waiting_lines():
+		var wl := PilotStyle.label(w, 14, PilotStyle.BAD.lightened(0.15))
+		wl.tooltip_text = "Mech bay stash: \"Can't fit\" filter. Upgrade your home Robot Assembly to fit them."
+		wl.mouse_filter = Control.MOUSE_FILTER_PASS
+		v.add_child(wl)
+
 	var sep2 := HSeparator.new()
 	sep2.add_theme_constant_override("separation", 10)
 	v.add_child(sep2)
@@ -142,6 +150,16 @@ func _ready() -> void:
 	btns.add_child(cont)
 	_set_xp(int(debrief.get("xp_before", 0)))
 	_animate()
+
+
+## "2 parts waiting on Assembly Mk II (Lv12)", one line per mark.
+static func waiting_lines() -> Array[String]:
+	var spare: Array = GameState.inventory.filter(func(i: Dictionary) -> bool: return not GameState.is_equipped(String(i.get("uid", ""))))
+	var out: Array[String] = []
+	for w in HomeBase.waiting_counts(spare):
+		var n := int(w["count"])
+		out.append("%d part%s waiting on Assembly %s (Lv%d)" % [n, "" if n == 1 else "s", String(w["mark"]), int(w["level"])])
+	return out
 
 
 func _row(parent: Control, text: String, detail: String, xp: int, color: Color, modifier: bool = false) -> void:

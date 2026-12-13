@@ -96,7 +96,11 @@ static func effective_part(id: String, inst: Dictionary = {}) -> Dictionary:
 	var p := base.duplicate(true)
 	if inst.is_empty():
 		return p
-	var affixes: Array = inst.get("affixes", [])
+	# Jury-rigged (fitted over your assembly tier, GameState.equip): affixes
+	# don't work and condition counts as at most HomeBase.JURY_CONDITION_CAP.
+	# Stops applying as soon as the assembly can fit the part.
+	var jury := is_jury(id, inst)
+	var affixes: Array = [] if jury else inst.get("affixes", [])
 	var loot := _loot_script()
 	if not affixes.is_empty() and loot != null and loot.has_method("apply_affixes"):
 		p = loot.call("apply_affixes", p, affixes)
@@ -110,6 +114,9 @@ static func effective_part(id: String, inst: Dictionary = {}) -> Dictionary:
 	if refine > 0:
 		p["tier"] = mini(int(base.get("tier", 0)) + refine, PartDB.TIER_NAMES.size() - 1)
 	var cond := clampf(float(inst.get("condition", 1.0)), 0.0, 1.0)
+	if jury:
+		cond = minf(cond, HomeBase.JURY_CONDITION_CAP)
+		p["jury"] = true
 	if p.has("health"):
 		p["health"] = float(p["health"]) * lerpf(MIN_CONDITION_HP, 1.0, cond)
 	if p.has("damage"):
@@ -121,6 +128,11 @@ static func effective_part(id: String, inst: Dictionary = {}) -> Dictionary:
 	p["stars"] = stars
 	p["refine"] = refine
 	return p
+
+
+## True if this instance is fitted jury-rigged and still over your assembly tier.
+static func is_jury(id: String, inst: Dictionary) -> bool:
+	return bool(inst.get("jury", false)) and HomeBase.is_tier_locked(int(PartDB.get_part(id).get("tier", 0)))
 
 
 ## lo: slot -> part id. instances: optional slot -> owned instance dict.

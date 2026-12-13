@@ -152,6 +152,10 @@ static func describe(e: Dictionary) -> String:
 			var p := PartDB.get_part(id)
 			var inst: Dictionary = e.get("ref", {}) if e.get("ref") is Dictionary else {}
 			lines.append("%s  [%s %s]" % [PartDB.part_name(id), tname, String(PartDB.SLOT_TYPES.get(String(p.get("slot", "")), p.get("slot", ""))).capitalize()])
+			var lock_t := int(p.get("tier", 0))
+			if HomeBase.is_tier_locked(lock_t):
+				lines.append("LOCKED: %s.%s" % [HomeBase.tier_lock_label(lock_t),
+					" Can be jury-rigged now (affixes off, condition capped at %d%%)." % int(HomeBase.JURY_CONDITION_CAP * 100.0) if HomeBase.can_jury_rig(lock_t) else " Keep it for later."])
 			if not inst.is_empty() and not bool(inst.get("plain", false)):
 				lines.append("Condition %d%%%s%s" % [int(float(inst.get("condition", 1.0)) * 100.0),
 					"  ·  %d star%s" % [int(inst.get("stars", 0)), "" if int(inst.get("stars", 0)) == 1 else "s"] if int(inst.get("stars", 0)) > 0 else "",

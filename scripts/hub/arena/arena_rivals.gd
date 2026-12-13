@@ -3,8 +3,13 @@ extends RefCounted
 ## Rival pilots for the Ranked Ring and the exhibition card: generated
 ## deterministically from a pool seed (names, looks, builds from PartDB that
 ## pass the build budgets), plus weight classes and Elo math.
+##
+## Every rival fields a full build (head and AI chip included) and owns its
+## parts as instances (condition, fusion stars, refine), so the Ring fights
+## them exactly like it fights you. Their Elo is calibrated from real sim
+## strength by ArenaCalibration (1000 = the free starter build).
 
-const POOL_SIZE := 15
+const POOL_SIZE := 24
 const START_ELO := 1000
 const ELO_K := 32.0
 const CLASSES: Array[String] = ["Light", "Middle", "Heavy"]
@@ -80,6 +85,63 @@ static func random_build(rng: RandomNumberGenerator, cls: String = "") -> Dictio
 	return fallback if not fallback.is_empty() else PartDB.starter_loadout.duplicate()
 
 
+## Adds a head and an AI chip to a base build, keeping it legal (power
+## budget). Uses its own rng so the base rosters stay what they were.
+static func dress_build(lo: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
+	var out := lo.duplicate()
+	for slot in ["head", "chip"]:
+		if String(out.get(slot, "")) != "":
+			continue
+		var ids := ids_for(slot)
+		if ids.is_empty():
+			continue
+		var start := rng.randi_range(0, ids.size() - 1)
+		var fitted := false
+		for k in ids.size():
+			var trial := out.duplicate()
+			trial[slot] = ids[(start + k) % ids.size()]
+			if build_ok(trial):
+				out = trial
+				fitted = true
+				break
+		if not fitted:
+			# Already at the weight limit: run a little overweight (slower)
+			# rather than without a head; take the lightest legal part.
+			var by_weight := ids.duplicate()
+			by_weight.sort_custom(func(x: String, y: String) -> bool: return float(PartDB.get_part(x).get("weight", 0)) < float(PartDB.get_part(y).get("weight", 0)))
+			for id in by_weight:
+				var trial := out.duplicate()
+				trial[slot] = id
+				if (GameState.compute_stats(trial)["errors"] as Array).is_empty():
+					out = trial
+					break
+	return out
+
+
+## Owned-part instances for a rival build: slot -> {id, condition, stars, refine, affixes}.
+## Generated rivals run on worn parts (condition 55-100%) with the odd
+## fusion star; champions bring upgrades from their JSON entry.
+static func rival_instances(lo: Dictionary, rng: RandomNumberGenerator, upgrade: Dictionary = {}) -> Dictionary:
+	var out := {}
+	for slot in PartDB.SLOTS:
+		var id := String(lo.get(slot, ""))
+		if id == "":
+			continue
+		var inst := {"uid": "", "id": id, "condition": 1.0, "stars": 0, "refine": 0, "affixes": []}
+		if upgrade.is_empty():
+			inst["condition"] = snappedf(rng.randf_range(0.55, 1.0), 0.01)
+			if rng.randf() < 0.12:
+				inst["stars"] = 1
+		else:
+			inst["condition"] = float(upgrade.get("condition", 1.0))
+			inst["stars"] = int(upgrade.get("stars", 0))
+			inst["refine"] = int(upgrade.get("refine", 0))
+		if String(PartDB.get_part(id).get("slot", "")) == "chip":
+			inst["condition"] = 1.0
+		out[slot] = inst
+	return out
+
+
 static func build_rating(lo: Dictionary) -> int:
 	return int(GameState.compute_stats(lo).get("rating", 0))
 
@@ -94,6 +156,9 @@ static func generate_pool(seed_value: int) -> Array:
 	for i in POOL_SIZE:
 		var cls: String = CLASSES[i % CLASSES.size()]
 		var lo := random_build(rng, cls)
+		var dress := RandomNumberGenerator.new()
+		dress.seed = ("dress-%d-%d" % [seed_value, i]).hash()
+		lo = dress_build(lo, dress)
 		var nm := ""
 		for tries in 20:
 			nm = FIRST[rng.randi_range(0, FIRST.size() - 1)] + LAST[rng.randi_range(0, LAST.size() - 1)]
@@ -113,6 +178,7 @@ static func generate_pool(seed_value: int) -> Array:
 			"team": TEAMS[rng.randi_range(0, TEAMS.size() - 1)],
 			"look": rng.randi_range(1, 1 << 30),
 			"loadout": lo,
+			"insts": rival_instances(lo, dress),
 			"cls": weight_class(lo),
 			"elo": elo,
 			"wins": wins,
@@ -143,6 +209,7 @@ static func champions() -> Array:
 		out.append({
 			"id": String(c["id"]), "name": String(c["name"]), "team": "CHAMPION · " + String(c.get("team", "")),
 			"look": hash(String(c["name"])) & 0x3fffffff, "loadout": lo, "cls": weight_class(lo),
+			"insts": rival_instances(lo, null, c.get("upgrade", {"condition": 1.0})),
 			"elo": int(c.get("elo", 1400)), "wins": int(c.get("wins", 0)), "losses": int(c.get("losses", 0)),
 			"champion": true, "title": String(c.get("title", "")),
 		})

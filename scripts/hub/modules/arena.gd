@@ -20,13 +20,14 @@ extends Node3D
 ## ArenaPlayback. Persistent state lives in HubState.flags["arena"].
 
 const ENTRY_FEE := 25
-const WIN_CREDITS := 120
+const WIN_CREDITS := 140
 const WIN_FAME := 10
 const REPAIR_PER_HP := 0.2
 const HISTORY_MAX := 5
 const RESULTS_MAX := 5
 const CARD_SIZE := 3
-const POOL_SEED := 4242
+const POOL_SEED := 4242      # the rival roster (same characters on every save)
+const ODDS_FIGHTS := 12      # sims behind the bookmaker's ranked line
 const INTERMISSION := 75.0
 const FLOOR_Y := 0.3
 const RING_R := 7.2          # octagon circumradius
@@ -83,6 +84,8 @@ var _t: float = 0.0
 var _npc_timer: float = 0.0
 var _screen_timer: float = 0.0
 var _npc_rng := RandomNumberGenerator.new()
+var ratings: Dictionary = {}          # ArenaCalibration result ({} while recalibrating)
+var _odds_cache: Dictionary = {}      # {key, p} for the ranked terminal line
 
 
 func setup(p_hub: Hub) -> void:
@@ -116,7 +119,8 @@ func state() -> Dictionary:
 		HubState.flags["arena"] = {}
 	var s: Dictionary = HubState.flags["arena"]
 	var defaults := {"elo": ArenaRivals.START_ELO, "wins": 0, "losses": 0, "fights": 0,
-		"rivals": {}, "history": [], "card": [], "card_next": 0, "results": []}
+		"rivals": {}, "history": [], "card": [], "card_next": 0, "results": [],
+		"card_salt": 0, "calib": ""}
 	for k in defaults:
 		if not s.has(k):
 			s[k] = defaults[k]
@@ -126,6 +130,11 @@ func state() -> Dictionary:
 func _load_state() -> void:
 	var s := state()
 	pool = ArenaRivals.generate_pool(POOL_SEED)
+	# Exhibition seeds are salted per save, so fight results can't be known
+	# from another save (or looked up) before betting.
+	if int(s["card_salt"]) == 0:
+		s["card_salt"] = randi_range(1, 0x7ffffffe)
+	_apply_ratings()
 	var saved: Dictionary = s["rivals"]
 	for r in pool:
 		if saved.has(r["id"]):
@@ -146,6 +155,58 @@ func _load_state() -> void:
 		var payload := _card_payload(cf)
 		_settle_card(cf, payload["result"], payload["names"])
 	_ensure_card()
+
+
+## Rival Elo comes from real sim strength (ArenaCalibration, 1000 = the free
+## starter build). Ladder drift saved in this save only applies on top of
+## the same calibration; a new one (part data changed) resets it.
+func _apply_ratings() -> void:
+	ratings = ArenaCalibration.ratings_for(pool)
+	if ratings.is_empty():
+		return  # recalibrating in the background; keep the fallback Elo for now
+	var s := state()
+	var elo: Dictionary = ratings["elo"]
+	for r in pool:
+		if elo.has(r["id"]):
+			r["elo"] = int(elo[r["id"]])
+	if String(s["calib"]) != String(ratings["fingerprint"]):
+		s["calib"] = String(ratings["fingerprint"])
+		for id in (s["rivals"] as Dictionary):
+			(s["rivals"][id] as Dictionary).erase("elo")
+	_odds_cache = {}
+
+
+## Chance that pool rival a beats pool rival b (head-to-head sim record
+## blended with Elo). Used for the exhibition opening odds.
+func matchup_p(a: int, b: int) -> float:
+	var ra: Dictionary = pool[a]
+	var rb: Dictionary = pool[b]
+	return ArenaCalibration.matchup(ratings, String(ra["id"]), String(rb["id"]), float(ra["elo"]), float(rb["elo"]))
+
+
+## Owned instances a fight reads, trimmed to what the sim needs (no cargo
+## holds or uids) so they can be kept in the replay history.
+static func fight_insts(insts: Dictionary) -> Dictionary:
+	var out := {}
+	for slot in insts:
+		var i: Dictionary = insts[slot]
+		var o := {"id": i.get("id", ""), "condition": i.get("condition", 1.0), "stars": i.get("stars", 0), "refine": i.get("refine", 0), "affixes": i.get("affixes", [])}
+		if i.get("mods", {}) is Dictionary and not (i.get("mods", {}) as Dictionary).is_empty():
+			o["mods"] = (i["mods"] as Dictionary).duplicate(true)
+		out[slot] = o
+	return out
+
+
+## The bookmaker's line for your next ranked fight: your real build (with
+## its instances) against the matched rival, from a batch of sims.
+func ranked_odds() -> float:
+	var opp := match_opponent()
+	var r: Dictionary = pool[opp]
+	var mine := fight_insts(GameState.equipped_instances())
+	var key := JSON.stringify([GameState.loadout, mine, r["id"]], "", true).sha256_text()
+	if String(_odds_cache.get("key", "")) != key:
+		_odds_cache = {"key": key, "p": ArenaCalibration.estimate(GameState.loadout, mine, r["loadout"], r.get("insts", {}), ODDS_FIGHTS, int(state()["fights"]))}
+	return float(_odds_cache["p"])
 
 
 func _normalise_card_fight(cf: Dictionary) -> void:
@@ -180,7 +241,7 @@ func _ensure_card() -> void:
 	var s := state()
 	var c: Array = s["card"]
 	while c.size() < CARD_SIZE:
-		var nf := ArenaBetting.make_card_fight(int(s["card_next"]), pool, POOL_SEED)
+		var nf := ArenaBetting.make_card_fight(int(s["card_next"]), pool, int(s["card_salt"]), matchup_p)
 		s["card_next"] = int(s["card_next"]) + 1
 		if c.size() > 0:
 			var prev: Dictionary = c[c.size() - 1]
@@ -251,7 +312,7 @@ func submit_ranked(seed_value: int = -1) -> Dictionary:
 		seed_value = randi_range(1, 0x7ffffffe)
 	var rival: Dictionary = pool[opp]
 	var lo := GameState.loadout.duplicate()
-	var res := ArenaSim.simulate(lo, rival["loadout"], seed_value)
+	var res := ArenaSim.simulate(lo, rival["loadout"], seed_value, {"inst_a": fight_insts(GameState.equipped_instances()), "inst_b": rival.get("insts", {})})
 	pending = {
 		"kind": "ranked", "opp": opp, "seed": seed_value, "result": res,
 		"names": [player_name(), String(rival["name"])],
@@ -298,7 +359,7 @@ func settle_ranked() -> Dictionary:
 	lines.append("Rating: %d (%s%d)   Record %s" % [elos[0], "+" if delta >= 0 else "", delta, player_record()])
 	lines.append("Your parts are never lost in the Ring.")
 	_save_rival(rival)
-	_push_history({"kind": "ranked", "title": p["title"], "seed": int(p["seed"]), "loadouts": res["loadouts"],
+	_push_history({"kind": "ranked", "title": p["title"], "seed": int(p["seed"]), "loadouts": res["loadouts"], "insts": res["insts"],
 		"names": p["names"], "winner": int(res["winner"]), "method": res["method"], "duration": res["duration"]})
 	HubState.save_game()
 	if shelf:
@@ -393,7 +454,7 @@ func _on_impact(strength: float) -> void:
 func _card_payload(cf: Dictionary) -> Dictionary:
 	var a: Dictionary = pool[int(cf["a"])]
 	var b: Dictionary = pool[int(cf["b"])]
-	var res := ArenaSim.simulate(a["loadout"], b["loadout"], int(cf["seed"]))
+	var res := ArenaSim.simulate(a["loadout"], b["loadout"], int(cf["seed"]), {"inst_a": a.get("insts", {}), "inst_b": b.get("insts", {})})
 	return {"result": res, "names": [String(a["name"]), String(b["name"])], "kind": "exhibition",
 		"title": "EXHIBITION #%d  -  %s vs %s" % [int(cf["index"]), a["cls"], b["cls"]]}
 
@@ -538,7 +599,7 @@ func _settle_card(cf: Dictionary, res: Dictionary, names: Array) -> Dictionary:
 	_save_rival(ra)
 	_save_rival(rb)
 	_push_history({"kind": "exhibition", "title": "EXHIBITION #%d" % int(cf["index"]), "seed": int(cf["seed"]),
-		"loadouts": res["loadouts"], "names": names, "winner": winner, "method": res["method"], "duration": res["duration"]})
+		"loadouts": res["loadouts"], "insts": res["insts"], "names": names, "winner": winner, "method": res["method"], "duration": res["duration"]})
 	var results: Array = s["results"]
 	results.append({"index": int(cf["index"]), "text": lines[0], "seed_str": cf["seed_str"], "commit": cf["commit"],
 		"verified": ok, "pools": pools.duplicate(), "bet": bet, "bet_side": int(cf["bet_side"]), "payout": payout})
@@ -568,7 +629,8 @@ func watch_replay(i: int) -> ArenaPlayback:
 		return null
 	var e: Dictionary = h[i]
 	var los: Array = e["loadouts"]
-	var res := ArenaSim.simulate(los[0], los[1], int(e["seed"]))
+	var ins: Array = e.get("insts", [{}, {}])
+	var res := ArenaSim.simulate(los[0], los[1], int(e["seed"]), {"inst_a": ins[0], "inst_b": ins[1]})
 	var pb := start_playback({"result": res, "names": e["names"], "title": "REPLAY  -  " + String(e["title"]), "kind": "replay"}, false, func(_pb: ArenaPlayback) -> void:
 		_show_screen_result("REPLAY: " + ArenaSim.describe(res, e["names"]), HubUI.ACCENT), 2.0)
 	pb.set_meta("watched", true)
@@ -623,6 +685,8 @@ func leave_stands() -> void:
 func _on_leave_stands() -> void:
 	watching = false
 	watch_cam = 0
+	if hub.focus_cam:
+		hub.focus_cam.cull_mask = ArenaPlayback.ALL_LAYERS
 
 
 func _stands_hint() -> String:
@@ -684,6 +748,7 @@ func _update_watch_camera(delta: float) -> void:
 	if not live and watch_cam != 0:
 		watch_cam = 0
 		hub.set_hint(_stands_hint())
+	cam.cull_mask = ArenaPlayback.pov_cull_mask(watch_cam - 2) if live and watch_cam >= 2 else ArenaPlayback.ALL_LAYERS
 	if watch_cam == 0:
 		var target := _ring_look()
 		if live and not playback.in_intro():
@@ -927,6 +992,9 @@ func _show_screen_result(text: String, col: Color) -> void:
 # ============================================================== per frame
 func _process(delta: float) -> void:
 	_t += delta
+	if ratings.is_empty() and ArenaCalibration.poll():
+		_apply_ratings()
+		_refresh_screens()
 	var live := is_live()
 	if auto_card and not live and pending.is_empty():
 		card_countdown -= delta

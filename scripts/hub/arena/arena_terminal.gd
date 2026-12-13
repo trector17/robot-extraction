@@ -184,7 +184,6 @@ func refresh() -> void:
 	(_screen["rival"] as Label3D).text = "%s\n%s  -  %s\nRATING %d   %d-%d\n\n%s" % [
 		String(r["name"]).to_upper(), String(r["team"]).to_upper(), String(r["cls"]).to_upper(),
 		int(r["elo"]), int(r["wins"]), int(r["losses"]), ArenaRivals.build_summary(r["loadout"]).replace(" / ", "\n")]
-	var p := ArenaRivals.expected(float(arena.player_elo()), float(r["elo"]))
 	var err: String = arena.ranked_check()
 	var status := ""
 	var col := HubUI.ACCENT
@@ -194,6 +193,7 @@ func refresh() -> void:
 		status = err.to_upper()
 		col = HubUI.BAD
 	else:
+		var p: float = arena.ranked_odds()  # sims of your real build vs this rival
 		status = "BOOKMAKERS GIVE YOU %d%%   WIN: +%s +%d FAME   PARTS ARE NEVER LOST" % [int(round(p * 100.0)), HubUI.money(arena.WIN_CREDITS), arena.WIN_FAME]
 	(_screen["status"] as Label3D).text = status
 	(_screen["status"] as Label3D).modulate = col

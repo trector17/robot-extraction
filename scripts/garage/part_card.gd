@@ -59,6 +59,13 @@ func _build(compact: bool) -> void:
 	top.add_theme_constant_override("separation", 6)
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(top)
+	# Tier lock, left of the name so it never clips: "NEEDS Mk II" until
+	# your assembly can fit it, or "JURY-RIG" while fitted over-tier.
+	var lock_t := int(base.get("tier", 0))
+	if GameState.is_jury_rigged(uid):
+		top.add_child(_pill("JURY-RIG", Style.WARN))
+	elif HomeBase.is_tier_locked(lock_t):
+		top.add_child(_pill("NEEDS " + HomeBase.tier_lock_badge(lock_t), Style.BAD))
 	var name_l := Style.label(PartDB.part_name(id), 14 if compact else 15, _tier_col)
 	name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_l.clip_text = true
@@ -108,6 +115,14 @@ func _build(compact: bool) -> void:
 		al.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		col.add_child(al)
 	_restyle()
+
+
+static func _pill(text: String, col: Color) -> PanelContainer:
+	var bp := PanelContainer.new()
+	bp.add_theme_stylebox_override("panel", Style.box(col.darkened(0.55), col, 1, 3, 4))
+	bp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bp.add_child(Style.label(text, 11, col.lightened(0.2)))
+	return bp
 
 
 static func _short_slot(slot: String) -> String:

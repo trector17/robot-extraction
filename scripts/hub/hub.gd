@@ -92,6 +92,8 @@ func _ready() -> void:
 		_on_fame_rank_up(int(HubState.flags["pending_rank_up"]))
 	if GameState.last_report != "" and GameState.runs > 0:
 		toast("Last run: " + GameState.last_report, 6.0)
+	for note in SafeSave.take_notices():  # C35: a damaged save was restored
+		toast("SAVE RESTORED: " + note, 10.0)
 
 
 # ------------------------------------------------------------ public API

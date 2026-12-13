@@ -108,7 +108,7 @@ func _run() -> void:
 	Engine.time_scale = 1.0
 	print("center ", center)
 	for path in [GameState.save_path, HubState.save_path, LootVault.save_path]:
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+		SafeSave.remove_all(path)
 	get_tree().quit(0)
 
 

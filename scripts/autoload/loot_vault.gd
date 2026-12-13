@@ -532,22 +532,14 @@ func new_game() -> void:
 
 
 func save_game() -> void:
-	var f := FileAccess.open(save_path, FileAccess.WRITE)
-	if f == null:
-		push_error("LootVault: cannot write %s" % save_path)
-		return
-	f.store_string(JSON.stringify({
+	SafeSave.write_json(save_path, {
 		"version": SAVE_VERSION, "vault": vault, "vault_slots": vault_slots, "tools": tools,
 		"items": items, "fallback_credits": fallback_credits, "ledger": ledger,
-	}, "  "))
+	})
 
 
 func load_game() -> void:
-	if not FileAccess.file_exists(save_path):
-		new_game()
-		return
-	var f := FileAccess.open(save_path, FileAccess.READ)
-	var d: Variant = JSON.parse_string(f.get_as_text()) if f else null
+	var d: Variant = SafeSave.read_dict(save_path, "Loot vault save")
 	if typeof(d) != TYPE_DICTIONARY:
 		new_game()
 		return

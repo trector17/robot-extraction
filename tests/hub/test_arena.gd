@@ -22,6 +22,7 @@ static func run(t: Node, hub: Hub) -> void:
 	_test_rivals(t, arena)
 	_test_pool_math(t)
 	await _test_ranked(t, hub, arena)
+	await _test_piloted(t, hub, arena)
 	await _test_betting(t, hub, arena)
 	await _test_live(t, hub, arena)
 
@@ -432,3 +433,40 @@ static func _test_live(t: Node, hub: Hub, arena: Node3D) -> void:
 	t.check(String(arena.screen_board.text).contains("TOP BUILDS"), "screen: leaderboard on the big screen")
 	t.check((arena.leaderboard() as Array).size() == arena.pool.size() + 1, "screen: leaderboard ranks rivals and you")
 	t.check(arena.crowd.size() >= 30 and arena.crowd.size() <= 60, "venue: %d spectators" % arena.crowd.size())
+
+
+## PILOT IT: the sealed bout leaves for the RingFight scene and settles from
+## the saved result when the hub loads again (or as a forfeit).
+static func _test_piloted(t: Node, hub: Hub, arena: Node3D) -> void:
+	# NB: awaited by run()
+	if arena.is_live():
+		arena.playback.skip()
+	HubState.change("credits", 500, "test_arena")
+	var out: Dictionary = arena.submit_ranked(77)
+	arena.terminal.refresh()
+	t.check(bool(out["ok"]) and arena.terminal.btn_pilot.enabled, "pilot: PILOT IT lights up once a bout is sealed")
+	var rival: Dictionary = arena.pool[int(arena.pending["opp"])]
+	t.check(arena.pilot_ranked() and arena.pending.is_empty(), "pilot: the sealed sim result is discarded unseen")
+	var s: Dictionary = arena.state()
+	t.check(s.has("piloting") and String(s["piloting"]["rival_id"]) == String(rival["id"]), "pilot: the bout is saved for the ring scene")
+	var c0 := HubState.credits
+	var w0 := int(s["wins"])
+	var fame0 := HubState.fame
+	s["pilot_result"] = {"won": true, "method": "KO", "duration": 71.0, "taken": [100.0, 300.0], "dealt": [300.0, 100.0], "line": "Rookie wins by KO at 1:11", "rival_id": rival["id"]}
+	var sum: Dictionary = arena.settle_piloted()
+	t.check(bool(sum.get("won", false)) and bool(sum.get("piloted", false)), "pilot: a saved win settles as a win")
+	t.check(HubState.credits == c0 + arena.WIN_CREDITS - arena.repair_cost(100.0) and int(s["wins"]) == w0 + 1 and HubState.fame == fame0 + arena.WIN_FAME, "pilot: purse, Fame and repair bill from the real fight")
+	t.check(not s.has("piloting") and not s.has("pilot_result"), "pilot: settled bouts are cleared")
+	# closing the game mid-bout = forfeit
+	arena.submit_ranked(78)
+	arena.pilot_ranked()
+	var l0 := int(s["losses"])
+	var c1 := HubState.credits
+	var f: Dictionary = arena.settle_piloted()
+	t.check(not bool(f.get("won", true)) and int(s["losses"]) == l0 + 1 and HubState.credits == c1, "pilot: a bout with no result (game closed) is a forfeit loss, no purse")
+	var back := hub.pilot.global_position
+	arena._welcome_back(f)
+	t.check(hub.pilot.global_position.distance_to(arena.terminal.global_position) < 2.5, "pilot: back from the bout you stand at the terminal with the slip")
+	hub.pilot.global_position = back
+	await t.frames(2)
+

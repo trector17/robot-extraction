@@ -125,10 +125,18 @@ func refresh() -> void:
 ## The Recall Tag clip: green "TAG" pill when a tag is clipped on, a faint
 ## outline when the slot could take one, hidden for empty / junk slots.
 func _refresh_tag(inst: Dictionary) -> void:
-	var tagged := GameState.recall_slots.has(slot)
+	var clipped := GameState.recall_slots.has(slot)
+	# Only the clips the current tag count covers protect anything (a spare
+	# used up on a death leaves the later clips without a tag).
+	var tagged := GameState.active_recall_slots().slice(0, GameState.recall_capacity()).has(slot)
 	var id := String(inst.get("id", ""))
 	var can := id != "" and not bool(PartDB.get_part(id).get("junk", false))
-	_tag.visible = can or tagged
+	_tag.visible = can or clipped
+	if clipped and not tagged:
+		_tag.add_theme_color_override("font_color", Style.WARN)
+		_tag.add_theme_stylebox_override("normal", Style.box(Color(0, 0, 0, 0), Style.WARN, 1, 4, 4))
+		_tag.tooltip_text = "No Recall Tag left for this clip: this part is NOT protected.\nBuy a spare at the Quartermaster, or click to unclip."
+		return
 	var col := Color(0.4, 1.0, 0.55) if tagged else Style.TEXT_FAINT
 	_tag.add_theme_color_override("font_color", col.darkened(0.75) if tagged else col)
 	_tag.add_theme_color_override("font_hover_color", col.darkened(0.6) if tagged else Style.TEXT)

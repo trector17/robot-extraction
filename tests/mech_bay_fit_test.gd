@@ -158,6 +158,12 @@ func _test_recall_ui() -> void:
 	check(g.bay.get("_tag_nodes").size() == 1, "a physical tag hangs on the robot in the bay")
 	(g.slot_rows["core"] as Control).get("_tag").emit_signal("pressed")
 	check(GameState.recall_slots == ["weapon_r"] and String(g.message_label.text).contains("already clipped on"), "a second clip with one tag is refused: %s" % g.message_label.text)
+	# A clip with no tag left (spare used up) must not look protected.
+	GameState.recall_slots = ["core", "weapon_r"]
+	g.refresh_all()
+	check(not String(tag.tooltip_text).contains("keeps this part") and String(tag.tooltip_text).contains("NOT protected"), "a clip beyond the tag count doesn't promise protection")
+	GameState.recall_slots = ["weapon_r"]
+	g.refresh_all()
 	tag.emit_signal("pressed")
 	check(GameState.recall_slots.is_empty() and String(g.recall_pill.text).contains("best part"), "unclip: tags go back to keeping your best part")
 	await _frames(2)

@@ -30,8 +30,13 @@ func _ready() -> void:
 
 
 func _run() -> void:
+	# Test-only save files, so the player's real profile/vault are never read or overwritten.
 	GameState.save_path = "user://sign_test_save.json"
+	HubState.save_path = "user://sign_test_hub.json"
+	LootVault.save_path = "user://sign_test_loot.json"
 	GameState.new_game()
+	HubState.new_game()
+	LootVault.new_game()
 	_unit_checks()
 	for run in [["rustfield", 3], ["smelter_row", 3], ["rustfield", 4242], ["smelter_row", 77]]:
 		GameState.extracts = 999   # unlock every map
@@ -50,7 +55,8 @@ func _run() -> void:
 	_check_world(h, "hub", false)
 	h.queue_free()
 	await _frames(2)
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(GameState.save_path))
+	for p in [GameState.save_path, HubState.save_path, LootVault.save_path]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
 	print("== %d checks, %d failed ==" % [checks, failures])
 	get_tree().quit(0 if failures == 0 else 1)
 

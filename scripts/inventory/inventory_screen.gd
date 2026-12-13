@@ -458,6 +458,13 @@ func _refresh_slots() -> void:
 		h.add_child(nm)
 		if not inst.is_empty() and String(PartDB.get_part(id).get("slot", "")) != "chip":
 			var cond := float(inst.get("condition", 1.0))
+			var jury := BuildStats.is_jury(id, inst)
+			if jury:
+				cond = minf(cond, HomeBase.JURY_CONDITION_CAP)  # what the robot actually runs at
+				var jl := Style.label("JURY-RIG", 12, Style.WARN)
+				jl.tooltip_text = "Jury-rigged: affixes off, condition capped at %d%%. %s to fit it properly." % [int(HomeBase.JURY_CONDITION_CAP * 100.0), HomeBase.tier_lock_label(int(PartDB.get_part(id).get("tier", 0)))]
+				jl.mouse_filter = Control.MOUSE_FILTER_PASS
+				h.add_child(jl)
 			h.add_child(Style.label("%d%%" % int(cond * 100.0), 13, Style.condition_color(cond)))
 		if is_run() and player.parts.has(slot) and bool(player.parts[slot]["destroyed"]):
 			h.add_child(Style.label("DESTROYED", 12, Style.BAD))
@@ -1057,11 +1064,12 @@ func equip_key(key: String, want_slot: String = "") -> String:
 		slot = want_slot
 	elif ptype == "weapon":
 		slot = "weapon_r" if String(GameState.equipped.get("weapon_l", "")) != "" and String(GameState.equipped.get("weapon_r", "")) == "" else "weapon_l"
-	var err := GameState.equip(slot, key)
+	# Over-tier by one: fit it jury-rigged, as the details panel promises.
+	var err := GameState.equip(slot, key, HomeBase.can_jury_rig(int(PartDB.get_part(String(e["id"])).get("tier", 0))))
 	if err == "":
 		GameState.save_game()
-		_msg("Equipped %s (%s).%s" % [PartDB.part_name(String(e["id"])), PartDB.SLOT_LABELS[slot],
-			" Its hold was emptied into the stash." if inside > 0 else ""])
+		_msg("%s %s (%s).%s" % ["Jury-rigged" if GameState.is_jury_rigged(key) else "Equipped", PartDB.part_name(String(e["id"])), PartDB.SLOT_LABELS[slot],
+			" Its hold was emptied into the stash." if inside > 0 else (" Affixes off, condition capped at %d%%." % int(HomeBase.JURY_CONDITION_CAP * 100.0) if GameState.is_jury_rigged(key) else "")])
 		held_key = ""
 		selected_key = ""
 	else:

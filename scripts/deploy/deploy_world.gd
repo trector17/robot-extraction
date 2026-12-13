@@ -231,10 +231,19 @@ func _update_gates(delta: float) -> void:
 		return
 	_gate_warn_cooldown = maxf(0.0, _gate_warn_cooldown - delta)
 	var near: RedGate = null
+	var in_mouth: RedGate = null
 	for g in red_gates:
+		# Gate-mouth limbo (playtest 2 RAID-3): never seal an uncommitted
+		# pilot in. While they're past the wall but short of the commit line,
+		# the gate stays open so backing out still works.
+		if g.is_open and not committed_red and _in_gate_mouth(g, player.global_position):
+			g.open_timer = maxf(g.open_timer, 0.5)
+			in_mouth = g
 		g.tick(delta)
 		if player_zone == "outer" and not committed_red and g.in_approach(player.global_position):
 			near = g
+	if in_mouth != null and player.prompt_text == "":
+		player.prompt_text = "Gate held open · drive on to enter the Red Yard (no way back), or back out"
 	if near == null:
 		for g in red_gates:
 			g.hold_progress = 0.0
@@ -297,7 +306,9 @@ func _update_extracts(delta: float) -> void:
 			if player.prompt_text == "":
 				player.prompt_text = "Link committed to the Red Yard · extract from a Red Yard lift"
 			continue
-		if p.state == "idle":
+		if p.state == "idle" and p.too_late():  # raid clock: it would arrive after 0:00
+			player.prompt_text = "Too late to call a lift: it needs %s, the raid ends in %s" % [RaidClock.fmt(p.call_seconds + hold_seconds + RaidClock.LIFT_MARGIN), RaidClock.fmt(raid_clock.remaining)]
+		elif p.state == "idle":
 			p.call_in(player)
 		elif p.is_open():
 			on_open = true
@@ -381,6 +392,8 @@ func end_run(extracted: bool) -> void:
 	RunTracker.run_ended(self, extracted)  # progression: bank pilot XP before the haul is cleared
 	player.controls_enabled = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if extracted:
+		_beam_out()  # the bot is lifted out: no more hits, no "CHASSIS DESTROYED" after EXTRACTED
 	FieldSwap.settle(player, extracted)  # mid-run part swaps: bank worn finds, never bank your own parts twice
 	var parts := player.cargo_parts.duplicate()
 	var scrap := player.cargo_scrap
@@ -395,6 +408,10 @@ func end_run(extracted: bool) -> void:
 		var extra := ""
 		if not lost.is_empty():
 			extra = "\n%s: %d equipped part%s lost" % [zname, lost.size(), "" if lost.size() == 1 else "s"]
+			var saved := RunGuard.saved_names(player.loadout, lost)
+			if not saved.is_empty():
+				extra += "\nRecall Tag saved: %s" % ", ".join(saved)
+				log_msg("Recall Tag%s saved: %s." % ["" if saved.size() == 1 else "s", ", ".join(saved)])
 		hud.center_text = "LINK SEVERED%s\nHaul lost: %d parts, %d Scrap%s" % [sever_reason, parts.size(), scrap, extra]
 		hud.force_static = 0.85
 	CargoOps.on_run_end(player, extracted)  # bag attachments banked; unsecured mods lost on a sever
@@ -413,6 +430,18 @@ func end_run(extracted: bool) -> void:
 		GameState.save_game()
 	get_tree().create_timer(END_DELAY).timeout.connect(func() -> void:
 		GameState.request_scene("garage"))
+
+
+## Successful extract: the bot leaves the fight at once (Robot.link_out:
+## invulnerable, no hitboxes, out of sight lines), then the lift beam takes
+## it: a flash, and the bot is gone from the yard.
+func _beam_out() -> void:
+	player.link_out()
+	var pos := player.global_position
+	VfxKit.flash_quad(self, pos + Vector3(0, 1.5, 0), Color(0.4, 1.0, 0.6), 5.0, 0.5)
+	get_tree().create_timer(0.35).timeout.connect(func() -> void:
+		if is_instance_valid(player):
+			player.visible = false)
 
 
 ## Contract counters (HubState.stats) for a successful extraction.
@@ -462,6 +491,13 @@ func run_zone(pos: Vector3) -> String:
 	if z == "red" and pos.z > _red_wall_z - RunGuard.COMMIT_DEPTH:
 		return "outer"
 	return z
+
+
+## True when pos is past gate g's wall line but short of the commit line
+## (RunGuard.COMMIT_DEPTH): still Outer Yard by the run rules.
+func _in_gate_mouth(g: RedGate, pos: Vector3) -> bool:
+	return absf(pos.x - g.gate_x) < g.width * 0.5 + 2.0 \
+		and pos.z <= g.wall_z and pos.z > g.wall_z - RunGuard.COMMIT_DEPTH
 
 
 ## run_zone, plus: a committed pilot who slipped back over the gate line is
@@ -558,14 +594,28 @@ func _build_raid_clock() -> void:
 	raid_clock = RaidClock.new()
 	raid_clock.name = "RaidClock"
 	add_child(raid_clock)
+	raid_clock.hold_seconds = hold_seconds
+	raid_clock.world = self
 	raid_clock.setup(cfg, extract_points, rng)
 	raid_clock.attach_widget(hud)
 	raid_clock.warning.connect(_on_extract_closing)
 	raid_clock.extract_closed.connect(_on_extract_closed)
 	raid_clock.outer_offline.connect(_on_outer_offline)
 	raid_clock.final_warning.connect(func(secs: float) -> void:
-		_banner("LINK FAILING\n%s left in the raid" % RaidClock.fmt(secs), 4.0)
-		log_msg("Uplink failing: %s left. Get to an open lift or lose everything." % RaidClock.fmt(secs)))
+		var lc := raid_clock.last_call_in()
+		if lc > 0.0:
+			_banner("LINK FAILING · %s left\nLast lift call in %s" % [RaidClock.fmt(secs), RaidClock.fmt(lc)], 4.0)
+			log_msg("Uplink failing: %s left. A lift needs %s to arrive and extract you: call one within %s." % [RaidClock.fmt(secs), RaidClock.fmt(raid_clock.lift_need()), RaidClock.fmt(lc)])
+		else:
+			_banner("LINK FAILING\n%s left in the raid" % RaidClock.fmt(secs), 4.0)
+			log_msg("Uplink failing: %s left. Get to an open lift or lose everything." % RaidClock.fmt(secs)))
+	# playtest 2 (RAID-1): a lift called too late can't arrive, so warn and refuse.
+	raid_clock.last_call_warning.connect(func(secs: float) -> void:
+		_banner("LAST LIFT CALL\n%s to call a Red Yard lift" % RaidClock.fmt(secs), 4.0)
+		log_msg("Last call: lifts called after %s can't arrive before the link drops." % RaidClock.fmt(raid_clock.lift_need())))
+	raid_clock.lifts_grounded.connect(func() -> void:
+		_banner("TOO LATE FOR A LIFT\nOnly a lift already called can get you out", 4.0)
+		log_msg("Too late to call a lift. Only lifts already on their way or open can extract you."))
 	raid_clock.expired.connect(_on_raid_expired)
 	var offline_at := raid_clock.outer_offline_at()
 	if offline_at > 0.0:
@@ -587,9 +637,21 @@ func _on_extract_closed(point: ExtractPoint, left_open: int) -> void:
 
 func _on_outer_offline() -> void:
 	var left := RaidClock.fmt(raid_clock.remaining)
-	log_msg("Every Outer Yard beacon is dark. Red Yard lifts only, %s left." % left)
+	var last := raid_clock.last_call_in()
+	var tail := ""
+	var sub := "%s left" % left
+	if raid_clock._lifts.is_empty():
+		tail = ""
+		sub = "%s left" % left
+	elif last > 0.0:
+		tail = " Last lift call in %s." % RaidClock.fmt(last)
+		sub = "Red Yard lifts only · last call in %s" % RaidClock.fmt(last)
+	else:
+		tail = " Too late to call a lift."
+		sub = "Too late to call a lift"
+	log_msg("Every Outer Yard beacon is dark, %s left.%s" % [left, tail])
 	if player_zone != "red":
-		_banner("OUTER YARD EXITS OFFLINE\nRed Yard lifts only · %s left" % left, 5.0)
+		_banner("OUTER YARD EXITS OFFLINE\n%s" % sub, 5.0)
 
 
 func _on_raid_expired() -> void:

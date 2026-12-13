@@ -118,9 +118,9 @@ func _map_pass(map_id: String) -> void:
 	rc.outer_offline.connect(func() -> void: offline[0] = true)
 	rc.expired.connect(func() -> void: expired[0] = true)
 
-	# Park on the first beacon to close, so we can see it go dark under us.
+	# Wait next to the first beacon to close.
 	var first: ExtractPoint = rc.schedule[0]["point"]
-	await _teleport(w, first.global_position)
+	await _teleport(w, first.global_position + Vector3(9, 0, 0))
 	check(first.is_open() and first.closes_in < 0.0, "%s: %s open, no close warning yet" % [map_id, first.display_name])
 
 	# Skip to 30 s before the first closure: warning raised.
@@ -131,9 +131,19 @@ func _map_pass(map_id: String) -> void:
 	check(first.status_text().contains("closes in"), "%s: status text shows the countdown" % map_id)
 	check(w._objective_text().contains("closes in"), "%s: objective panel shows the closing countdown" % map_id)
 
-	# Past the mark: dark for good, the extract hold no longer works.
-	rc.advance(31.0)
+	# Playtest 2, RAID-2: an extraction already under way when the beacon
+	# closes is allowed to finish (the close waits for it).
+	await _teleport(w, first.global_position)
+	await get_tree().create_timer(0.8).timeout
+	check(w.extract_timer > 0.0, "%s: extraction started on the closing beacon" % map_id)
+	rc.advance(rc.remaining - float(rc.schedule[0]["at"]) + 0.2)
 	await _frames(2)
+	check(first.is_open() and not first.is_closed() and closed.is_empty(), "%s: close waits for the extraction under way" % map_id)
+	# Step off: the hold resets, and the beacon goes dark.
+	await _teleport(w, first.global_position + Vector3(9, 0, 0))
+	rc.advance(0.1)
+	await _frames(2)
+	await _teleport(w, first.global_position)
 	check(first.is_closed() and not first.is_open(), "%s: %s CLOSED" % [map_id, first.display_name])
 	check(closed.size() == 1 and closed[0] == first, "%s: exactly one closure so far" % map_id)
 	check(not first._beam.visible and first._label.text.contains("CLOSED"), "%s: beam off, label says CLOSED" % map_id)
@@ -175,13 +185,45 @@ func _map_pass(map_id: String) -> void:
 	lift.tick(lift.call_seconds + 0.1)
 	check(lift.is_open(), "%s: Red Yard lift opens" % map_id)
 
+	# Playtest 2, RAID-1: a lift that can't arrive and be held before 0:00
+	# can't be called, and the player is warned before and at the cutoff.
+	var late: ExtractPoint = red[1]
+	for p in red:  # the fastest lift sets the last call
+		if p != lift and (p as ExtractPoint).call_seconds < late.call_seconds:
+			late = p
+	var last_call := [false]
+	var grounded := [false]
+	rc.last_call_warning.connect(func(_s: float) -> void: last_call[0] = true)
+	rc.lifts_grounded.connect(func() -> void: grounded[0] = true)
+	check(absf(rc.lift_need() - (late.call_seconds + w.hold_seconds + RaidClock.LIFT_MARGIN)) < 0.01, "%s: a lift needs %s from call to extract" % [map_id, RaidClock.fmt(rc.lift_need())])
+	rc.advance(rc.remaining - rc.lift_need() - 20.0)
+	await get_tree().process_frame
+	check(last_call[0] and not grounded[0], "%s: last-call warning before the cutoff" % map_id)
+	check(not late.too_late() and late.status_text().contains("call in"), "%s: lift still callable 20 s before the cutoff" % map_id)
+	check(w.hud.get_node("RaidClockWidget") != null, "%s: widget present for last call" % map_id)
+	rc.advance(25.0)
+	await get_tree().process_frame
+	check(grounded[0], "%s: lifts grounded at the cutoff (%s left)" % [map_id, RaidClock.fmt(rc.remaining)])
+	check(late.too_late(), "%s: %s is too late to call" % [map_id, late.display_name])
+	late.call_in(w.player)
+	check(late.state == "idle", "%s: a late call is refused" % map_id)
+	check(late._label.text.contains("TOO LATE") and late.status_text().contains("too late"), "%s: lift label and status say too late" % map_id)
+	await _teleport(w, late.global_position)
+	await _frames(3)
+	check(late.state == "idle" and w.player.prompt_text.begins_with("Too late to call a lift"), "%s: standing on the pad explains why (%s)" % [map_id, w.player.prompt_text])
+	var lates: Array = w.minimap._extracts().filter(func(e: Dictionary) -> bool: return e.get("late", false))
+	check(lates.size() >= 1, "%s: map lists late lifts as TOO LATE" % map_id)
+	check(lift.is_open() and not lift.too_late(), "%s: a lift already open still works" % map_id)
+	await _teleport(w, first.global_position + Vector3(10, 0, 0))
+
 	# Final warning and expiry: the link is severed (not extracted).
-	rc.advance(rc.remaining - 90.0)
+	if rc.remaining > 90.0:
+		rc.advance(rc.remaining - 90.0)
 	await get_tree().process_frame
 	check(rc._final_warned, "%s: final warning fired" % map_id)
 	var runs_before := GameState.runs
 	await _teleport(w, first.global_position + Vector3(10, 0, 0))
-	rc.advance(91.0)
+	rc.advance(rc.remaining + 1.0)
 	await _frames(2)
 	check(expired[0] and rc.is_expired, "%s: clock expired" % map_id)
 	check(w.run_over, "%s: run ended at 0:00" % map_id)

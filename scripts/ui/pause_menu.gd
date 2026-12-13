@@ -418,7 +418,7 @@ func _tab_gameplay() -> Control:
 	_toggle(v, "aim_assist", "Gamepad aim assist", "Light look friction near enemies on a gamepad. Never snaps.")
 	_slider(v, "rumble", "Gamepad vibration", 0.0, 1.0, 0.05, _pct)
 	_section(v, "Interface")
-	_slider(v, "ui_scale", "UI scale", 0.75, 1.5, 0.05, _pct)
+	_slider(v, "ui_scale", "UI scale", Settings.UI_SCALE_MIN, Settings.UI_SCALE_MAX, 0.05, _pct)
 	_slider(v, "hud_opacity", "HUD opacity", 0.3, 1.0, 0.05, _pct)
 	_toggle(v, "show_hints", "Show control hints")
 	_toggle(v, "show_fps", "Show FPS counter")

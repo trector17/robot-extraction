@@ -65,6 +65,9 @@ var heat: float = 0.0
 var shutdown_timer: float = 0.0
 var cooldowns: Dictionary = {"weapon_l": 0.0, "weapon_r": 0.0}
 var dead: bool = false
+## Extracted: the link handed off and the bot is out of the fight. It takes no
+## damage and can't be hit or seen by other bots (see link_out).
+var linked_out: bool = false
 var visual_root: Node3D
 ## Combat state (see scripts/combat/). stagger_timer > 0 blocks can_act().
 var stagger_timer: float = 0.0
@@ -348,7 +351,7 @@ func head_destroyed() -> bool:
 
 # ------------------------------------------------------------------- damage
 func take_hit(slot: String, amount: float, dmg_type: String, attacker: Robot) -> void:
-	if dead:
+	if dead or linked_out:
 		return
 	if not parts.has(slot) or parts[slot]["destroyed"]:
 		slot = "chassis"  # hits on missing parts land on the frame
@@ -423,8 +426,21 @@ func _destroy_part(slot: String, dmg_type: String) -> void:
 		die()
 
 
+## The bot leaves the fight on a successful extract: no more damage, no
+## hitboxes, and its body drops off the "bodies" layer so shots and sight
+## lines pass through. Gravity and the floor still work (mask untouched).
+func link_out() -> void:
+	if linked_out or dead:
+		return
+	linked_out = true
+	velocity = Vector3.ZERO
+	collision_layer = 0
+	for a in hitboxes:
+		a.collision_layer = 0
+
+
 func die() -> void:
-	if dead:
+	if dead or linked_out:
 		return
 	dead = true
 	velocity = Vector3.ZERO

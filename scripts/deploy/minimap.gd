@@ -465,7 +465,7 @@ func _extracts() -> Array:
 			st = "closing"  # raid clock
 		out.append({"pos": p, "state": st, "closes_in": cin,
 			"name": String(_prop(n, "display_name", "Extract")),
-			"timer": float(_prop(n, "timer", 0.0)), "mode": String(_prop(n, "mode", "fixed"))})
+			"timer": float(_prop(n, "timer", 0.0)), "late": n.has_method("too_late") and bool(n.call("too_late")), "mode": String(_prop(n, "mode", "fixed"))})
 	return out
 
 
@@ -608,7 +608,7 @@ func _draw_corner(c: Control) -> void:
 		var dy := t if corner.y == 0 else -t
 		c.draw_line(corner, corner + Vector2(dx, 0), C_CYAN, 4.0)
 		c.draw_line(corner, corner + Vector2(0, dy), C_CYAN, 4.0)
-	var zone := MapDB.zone_at(map_id, Vector3(pp.x, 0, pp.y)) if map_id != "" else "outer"
+	var zone := _player_zone(pp)
 	var zname := String(MapDB.zone(map_id, zone).get("name", zone.capitalize()))
 	_text(c, Vector2(8, sz.y - 8), zname.to_upper(), 12, C_WALL if zone == "red" else C_GREEN)
 	_text(c, Vector2(0, sz.y - 8), "%dm" % int(CORNER_RADIUS_M), 11, Color(C_CYAN, 0.8), HORIZONTAL_ALIGNMENT_RIGHT, sz.x - 8)
@@ -762,7 +762,7 @@ func _draw_full(c: Control) -> void:
 		elif st == "open" and String(e["mode"]) == "call_in":
 			label = "OPEN %ds" % ceili(float(e["timer"]))
 		elif st == "idle":
-			label = "CALL IN"
+			label = "TOO LATE" if e.get("late", false) else "CALL IN"
 		elif st == "closing":
 			label = "CLOSES %s" % RaidClock.fmt(float(e["closes_in"]))
 		elif st == "closed":
@@ -795,5 +795,17 @@ func _draw_full(c: Control) -> void:
 			var acol := C_GREEN if a < 30.0 else (C_EX_CALLING if a < 70.0 else C_ENEMY)
 			_text(c, Vector2(x, y + 12), "Alert: %d" % int(a), 13, acol)
 			y += 20.0
-	var zone := MapDB.zone_at(map_id, Vector3(pp.x, 0, pp.y)) if map_id != "" else "outer"
+	var zone := _player_zone(pp)
 	_text(c, Vector2(x, y + 12), "You: %s  (%d, %d)" % [String(MapDB.zone(map_id, zone).get("name", zone)), int(pp.x), int(pp.y)], 13, C_PLAYER)
+
+
+## The zone the run rules use (DeployWorld.run_zone: the Red Yard gate mouth
+## is still the Outer Yard until you commit), so the map agrees with the HUD,
+## the quit confirm and the death rule.
+func _player_zone(pp: Vector2) -> String:
+	if map_id == "":
+		return "outer"
+	var pos := Vector3(pp.x, 0, pp.y)
+	if world and is_instance_valid(world) and world.has_method("run_zone"):
+		return String(world.call("run_zone", pos))
+	return MapDB.zone_at(map_id, pos)

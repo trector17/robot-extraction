@@ -71,6 +71,24 @@ func _run() -> void:
 			g.equip_part(String(GameState.equipped.get("weapon_r", "")), "weapon_l")
 		"pilot":
 			PilotScreen.open_over(g)
+		"worn", "patch":
+			# A broke Real-economy pilot after four deaths: every part at 0%.
+			for inst in GameState.equipped_instances().values():
+				inst["condition"] = 0.0
+			GameState.scrap = 5
+			g.refresh_all()
+			if shot == "patch":
+				g.set_mode("workshop")
+				g.workshop_panel.call("show_tab", "repair")
+		"uiscale150":
+			Settings.set_value("ui_scale", 1.5, false)
+			Settings.call("_apply_key", "ui_scale")
+			g.refresh_all()
+		"saved":
+			GameState.toggle_recall("weapon_r")
+			var lost := RunGuard.death_losses(GameState.current_deploy_map(), "red", GameState.loadout)["lost"] as Array
+			GameState.finish_run(false, [], 0, false, lost, "Red Yard")
+			g.refresh_all()
 		"recall":
 			# Two tags: the free Red Yard one plus a spare from the Quartermaster.
 			LootVault.add_item("recall_tag", 1)

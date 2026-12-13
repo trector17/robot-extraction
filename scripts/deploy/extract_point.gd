@@ -28,6 +28,7 @@ var call_seconds: float = 60.0
 var open_seconds: float = 30.0
 var radius: float = 4.0
 var state: String = "open"       # idle | calling | open | closed
+var raid_clock: RaidClock = null  # set on Red Yard lifts: refuses calls that can't arrive before 0:00
 var closes_in: float = -1.0      # raid clock: seconds until this beacon goes dark (-1 = not scheduled soon)
 var timer: float = 0.0
 var caller: Robot = null
@@ -102,6 +103,8 @@ func is_open() -> bool:
 func call_in(by: Robot) -> void:
 	if mode != "call_in" or state != "idle":
 		return
+	if too_late():
+		return
 	state = "calling"
 	timer = call_seconds
 	caller = by
@@ -128,6 +131,11 @@ func close_for_good() -> void:
 	caller = null
 	closed.emit(self)
 	_refresh()
+
+
+## Raid clock: a lift called now would not arrive (and be held) before 0:00.
+func too_late() -> bool:
+	return mode == "call_in" and state == "idle" and raid_clock != null and is_instance_valid(raid_clock) and not raid_clock.can_call(self)
 
 
 func is_closed() -> bool:
@@ -166,6 +174,8 @@ func status_text() -> String:
 		"open":
 			return "%s: OPEN" % display_name if mode == "fixed" else "%s: OPEN, closes in %ds" % [display_name, ceili(timer)]
 		_:
+			if too_late():
+				return "%s: too late to call" % display_name
 			return "%s: call in" % display_name
 
 
@@ -173,6 +183,8 @@ func _process(_delta: float) -> void:
 	if _label == null:
 		return
 	if state != "idle" and state != "closed" and mode == "call_in":
+		_label.text = _label_text()
+	elif state == "idle" and raid_clock != null:
 		_label.text = _label_text()
 	elif closes_in >= 0.0 and state == "open":
 		_label.text = _label_text()
@@ -194,6 +206,8 @@ func _label_text() -> String:
 		"open":
 			return "EXTRACT" if mode == "fixed" else "EXTRACT\n%ds" % ceili(timer)
 		_:
+			if too_late():
+				return "%s\nTOO LATE TO CALL" % display_name.to_upper()
 			return "%s\nCALL IN" % display_name.to_upper()
 
 

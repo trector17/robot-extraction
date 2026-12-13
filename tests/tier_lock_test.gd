@@ -10,6 +10,7 @@ extends Node
 const GarageScript := preload("res://scripts/garage/garage.gd")
 const Logic := preload("res://scripts/garage/garage_logic.gd")
 const Tooltip := preload("res://scripts/garage/part_tooltip.gd")
+const YardScript := preload("res://scripts/yard/yard.gd")
 
 var failures: int = 0
 var checks: int = 0
@@ -54,6 +55,7 @@ func _run() -> void:
 	GameState.save_path = "user://tier_lock_test_save.json"
 	HubState.save_path = "user://tier_lock_test_hub.json"
 	LootVault.save_path = "user://tier_lock_test_loot.json"
+	Customize.save_path = "user://tier_lock_test_custom.json"
 	GameState.new_game()
 	LootVault.new_game()
 	GameState.deploying_junk = false
@@ -67,9 +69,10 @@ func _run() -> void:
 	await _test_garage_clicks()
 	_test_field_swap_settle()
 	_test_assembly_upgrade()
+	await _test_field_wear()
 
 	HomeBase.ignore_level = ignore0
-	for p in [GameState.save_path, HubState.save_path, LootVault.save_path]:
+	for p in [GameState.save_path, HubState.save_path, LootVault.save_path, Customize.save_path]:
 		if FileAccess.file_exists(p):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
 	print("== %d checks, %d failed ==" % [checks, failures])
@@ -79,10 +82,12 @@ func _run() -> void:
 func _test_labels() -> void:
 	check(HomeBase.max_part_tier() == HomeBase.bay_max_tier(), "no home: Pilot Bay frame sets the max tier")
 	check(HomeBase.tier_lock_label(2) == "", "tier 2 fits the Pilot Bay: no lock")
-	check(HomeBase.tier_lock_label(3) == "Needs Assembly Mk I (Lv5)", "tier 3 label: %s" % HomeBase.tier_lock_label(3))
-	check(HomeBase.tier_lock_label(4) == "Needs Assembly Mk II (Lv12)", "tier 4 label: %s" % HomeBase.tier_lock_label(4))
+	check(HomeBase.tier_lock_label(3) == "Needs a home lot + Assembly Mk I (pilot Lv5)", "no lot: tier 3 label says to buy a lot: %s" % HomeBase.tier_lock_label(3))
+	_set_home(true, 1)
+	check(HomeBase.tier_lock_label(4) == "Needs Assembly Mk II (Lv12)", "home owner: tier 4 label: %s" % HomeBase.tier_lock_label(4))
+	_set_home(false, 0)
 	check(HomeBase.tier_lock_badge(5) == "Mk III", "tier 5 badge says Mk III")
-	check(HomeBase.tier_block_reason(3).begins_with("Needs Assembly Mk I (Lv5)") and HomeBase.tier_block_reason(3).contains("home lot"), "no home: reason says to buy a lot")
+	check(HomeBase.tier_block_reason(3).begins_with("Needs a home lot + Assembly Mk I") and HomeBase.tier_block_reason(3).contains("home lot"), "no home: reason says to buy a lot")
 	check(HomeBase.can_jury_rig(3) and not HomeBase.can_jury_rig(4) and not HomeBase.can_jury_rig(2), "only one tier over can be jury-rigged")
 
 
@@ -98,7 +103,7 @@ func _test_equip_gate() -> void:
 	var u4 := GameState.add_part(t4)
 	var before := String(GameState.equipped["weapon_l"])
 	var err := GameState.equip("weapon_l", u3)
-	check(err.begins_with("Needs Assembly Mk I"), "playtest (home_any_level) still can't fit tier 3 in the bay: %s" % err)
+	check(err.begins_with("Needs a home lot"), "playtest (home_any_level) still can't fit tier 3 in the bay: %s" % err)
 	check(String(GameState.equipped["weapon_l"]) == before, "the old part stays fitted")
 	check(GameState.equip("weapon_l", u4, true).begins_with("Too far over"), "tier 4 can't be jury-rigged with the Pilot Bay frame")
 	check(GameState.equip("weapon_l", u3, true) == "", "tier 3 fits jury-rigged")
@@ -118,11 +123,21 @@ func _test_equip_gate() -> void:
 	check(same, "jury-rigged affixes are off (stats match an affix-free copy at 60%)")
 	check(not (GameState.get_instance(u3)["affixes"] as Array).is_empty(), "the affixes are kept on the part for later")
 	var tip := Tooltip.build_text(u3, "")
+	var prev_slot := GameState.equipped_slot(u3)
+	GameState.equip(prev_slot, before)
+	var pv := Logic.preview_stats("weapon_l", u3)
+	var raw := GameState.loadout.duplicate()
+	raw["weapon_l"] = t3
+	var raw_insts := GameState.equipped_instances().duplicate()
+	raw_insts["weapon_l"] = GameState.get_instance(u3)
+	var full := GameState.compute_stats(raw, raw_insts)
+	check(float(pv["dps"]) < float(full["dps"]), "'if fitted' preview shows jury-rigged stats (dps %.1f < %.1f)" % [float(pv["dps"]), float(full["dps"])])
+	check(GameState.equip("weapon_l", u3, true) == "", "re-jury-rig for the next checks")
 	check(tip.contains("JURY-RIGGED"), "tooltip says JURY-RIGGED")
 	check(GameState.equip("weapon_l", before) == "", "refit the old gun")
 	check(not bool(GameState.get_instance(u3).get("jury", false)), "taking it off clears the jury-rig flag")
 	var tip2 := Tooltip.build_text(u3, "weapon_l")
-	check(tip2.contains("Needs Assembly Mk I (Lv5)") and not tip2.contains("Click to fit"), "stash tooltip shows the lock instead of 'Click to fit'")
+	check(tip2.contains("Needs a home lot + Assembly Mk I (pilot Lv5)") and not tip2.contains("Click to fit"), "stash tooltip shows the lock instead of 'Click to fit'")
 	check(Tooltip.build_text(u4, "weapon_l").contains("Too far over"), "tier 4 tooltip says it is too far over to jury-rig")
 
 
@@ -183,6 +198,44 @@ func _test_field_swap_settle() -> void:
 	p.free()
 
 
+## Field swaps (TIERS-1): a found part one tier over can be worn
+## jury-rigged mid-run and comes home fitted that way; further over is refused.
+func _test_field_wear() -> void:
+	GameState.new_game()
+	LootVault.new_game()
+	LootVault.run_reset()
+	_set_home(false, 0)
+	var yard: Node3D = YardScript.new()
+	add_child(yard)
+	await _frames(10)
+	for e in get_tree().get_nodes_in_group("enemies"):
+		(e as Node).set_physics_process(false)
+		(e as Node3D).global_position += Vector3(0, -60, 0)
+	var player: PlayerRobot = yard.player
+	player.cargo_capacity = 12
+	var t3 := _weapon_of_tier(3)
+	var t4 := _weapon_of_tier(4)
+	player.add_cargo(t4)
+	check(FieldSwap.wear(player, _cargo_key(player, t4), "weapon_r").begins_with("Too far over"), "field: tier 4 is refused in the Pilot Bay (too far over)")
+	player.add_cargo(t3)
+	var err := FieldSwap.wear(player, _cargo_key(player, t3), "weapon_r")
+	check(err == "" and String(player.loadout["weapon_r"]) == t3, "field: a found tier 3 gun can be worn jury-rigged: %s" % err)
+	check(bool((player.part_instances["weapon_r"] as Dictionary).get("jury", false)) and FieldSwap.last_message.begins_with("Jury-rigged"), "field: it is marked jury-rigged (%s)" % FieldSwap.last_message)
+	FieldSwap.settle(player, true)
+	GameState.finish_run(true, LootInteract.haul_for_finish(player), 0, false)
+	var u := String(GameState.equipped["weapon_r"])
+	check(String(GameState.get_instance(u).get("id", "")) == t3 and GameState.is_jury_rigged(u), "field: after extract the gun is yours and still fitted jury-rigged")
+	yard.queue_free()
+	await _frames(3)
+
+
+func _cargo_key(p: PlayerRobot, id: String) -> String:
+	for e in p.cargo_entries():
+		if String(e["kind"]) == "part" and String(e["id"]) == id:
+			return String(e["key"])
+	return ""
+
+
 func _test_assembly_upgrade() -> void:
 	_set_home(true, 2)
 	check(HomeBase.max_part_tier() == 4, "home Assembly Mk II fits tier 4")
@@ -190,6 +243,6 @@ func _test_assembly_upgrade() -> void:
 	var inst := GameState.get_instance(u3)
 	check(int(PartDB.get_part(String(inst.get("id", ""))).get("tier", 0)) == 3, "the jury-rigged tier 3 gun is on the right arm")
 	check(not BuildStats.is_jury(String(inst["id"]), inst), "after the upgrade the part works fully (no jury penalty)")
-	check(not GameState.is_jury_rigged(u3) or not HomeBase.is_tier_locked(3), "lock lifted")
+	check(not GameState.is_jury_rigged(u3), "lock lifted: no JURY-RIG pill after the upgrade")
 	check(Logic.stash("locked", "tier").all(func(i: Dictionary) -> bool: return int(PartDB.get_part(String(i["id"])).get("tier", 0)) == 5), "'Can't fit' now only holds tier 5")
 	_set_home(false, 0)

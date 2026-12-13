@@ -431,6 +431,12 @@ func swap_arms() -> String:
 	equipped["weapon_l"] = r
 	equipped["weapon_r"] = l
 	_sync_loadout()
+	# A Recall Tag clipped to an arm follows its weapon (playtest 2 TAGBJ-2).
+	for i in recall_slots.size():
+		if recall_slots[i] == "weapon_l":
+			recall_slots[i] = "weapon_r"
+		elif recall_slots[i] == "weapon_r":
+			recall_slots[i] = "weapon_l"
 	return ""
 
 
@@ -591,7 +597,8 @@ func finish_run(extracted: bool, cargo_parts: Array, cargo_scrap: int, junk: boo
 			apply_wear(WEAR_SEVERED)
 			last_report += " %s rule: equipped parts lost: %s." % [zone_name if zone_name != "" else "Red Yard", ", ".join(lost_names)]
 			if equipped_real > lost_equipped.size():
-				last_report += " Recall Tags saved the rest."
+				var saved := RunGuard.saved_names(loadout, lost_equipped)
+				last_report += (" Recall Tag%s saved: %s." % ["" if saved.size() == 1 else "s", ", ".join(saved)]) if not saved.is_empty() else " Recall Tags saved the rest."
 	if junk:
 		last_report = "[Junkyard bot] " + last_report
 	var lv := get_node_or_null("/root/LootVault")  # loot: valuables and crates

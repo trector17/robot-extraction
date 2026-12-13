@@ -22,7 +22,9 @@ const LoadoutPanel := preload("res://scripts/garage/loadout_panel.gd")
 const ARMS: Array[String] = ["weapon_l", "weapon_r"]
 const IDLE_MESSAGE := "Click a build slot, then a stash part to fit it. Drag parts onto slots, or onto the other arm to swap."
 ## Pre-deploy checklist entries (C3): [key, label, slot to select on click].
-const CHECKS := [["chassis", "Chassis", "chassis"], ["legs", "Locomotion", "legs"], ["core", "Core", "core"], ["weapon", "Weapon", "weapon_l"], ["power", "Power", "core"], ["owned", "Parts owned", ""]]
+const CHECKS := [["chassis", "Chassis", "chassis"], ["legs", "Locomotion", "legs"], ["core", "Core", "core"], ["weapon", "Weapon", "weapon_l"], ["power", "Power", "core"], ["condition", "Condition", ""], ["owned", "Parts owned", ""]]
+## Below this condition a fitted part makes the checklist warn (NEWBIE-1).
+const WORN_WARN := 0.5
 const JUNK_TOOLTIP := "Free weak loadout (junk parts can't be lost, sold or stripped). Anything you salvage is kept if you extract."
 
 var mode: String = "build"
@@ -344,7 +346,10 @@ func _build_center() -> Control:
 ## a red pill selects the slot that fixes it. When anything is red, the
 ## first reason is spelled out at the end of the strip and on the button.
 func _build_checklist() -> Control:
+	var wrap := VBoxContainer.new()
+	wrap.add_theme_constant_override("separation", 2)
 	check_row = HBoxContainer.new()
+	wrap.add_child(check_row)
 	check_row.name = "DeployChecklist"
 	check_row.add_theme_constant_override("separation", 6)
 	var head := Style.label("PRE-DEPLOY", 12, Style.TEXT_FAINT)
@@ -356,8 +361,12 @@ func _build_checklist() -> Control:
 		b.add_theme_font_size_override("font_size", 12)
 		b.custom_minimum_size = Vector2(0, 24)
 		var slot := String(c[2])
+		var key := String(c[0])
 		b.pressed.connect(func() -> void:
-			if slot != "" and mode == "build":
+			if key == "condition":
+				set_mode("workshop")
+				workshop_panel.call("show_tab", "repair")
+			elif slot != "" and mode == "build":
 				select_slot(slot))
 		check_row.add_child(b)
 		check_pills[String(c[0])] = b
@@ -369,13 +378,14 @@ func _build_checklist() -> Control:
 	check_row.add_child(recall_pill)
 	deploy_reason = Style.label("", 13, Style.BAD)
 	deploy_reason.name = "DeployReason"
+	# Own full-width line so it isn't cut off at 720p, and it takes the mouse
+	# so its tooltip (every reason in full) shows (playtest 2 SCREEN-2).
 	deploy_reason.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	deploy_reason.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	deploy_reason.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	deploy_reason.mouse_filter = Control.MOUSE_FILTER_STOP
 	deploy_reason.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	deploy_reason.clip_text = true
-	check_row.add_child(deploy_reason)
-	return check_row
+	wrap.add_child(deploy_reason)
+	return wrap
 
 
 ## Status of each pre-deploy check: key -> {ok, text, why}.
@@ -389,7 +399,25 @@ static func deploy_checks(s: Dictionary, owned_ok: bool) -> Dictionary:
 	out["weapon"] = {"ok": not (empty.call("weapon_l") and empty.call("weapon_r")), "short": "fit a weapon", "why": "No weapon fitted. Fit at least one arm weapon."}
 	var draw := int(s.get("power_draw", 0))
 	var output := int(s.get("power_output", 0))
-	out["power"] = {"ok": draw <= output, "text": "Power %d/%d" % [draw, output], "short": "power over budget", "why": "Power over budget (%d / %d). Swap a part or fit a bigger core." % [draw, output]}
+	# With no core the core pill already covers it (playtest 2 SCREEN-3).
+	out["power"] = {"ok": draw <= output or empty.call("core"), "text": "Power %d/%d" % [draw, output], "short": "power over budget", "why": "Power over budget (%d / %d). Swap a part or fit a bigger core." % [draw, output]}
+	# Worn parts warn but never block (playtest 2 NEWBIE-1).
+	var worn := 0
+	var lowest := 1.0
+	for inst in GameState.equipped_instances().values():
+		if not Workshop.is_upgradable(inst):
+			continue
+		var cond := float(inst["condition"])
+		lowest = minf(lowest, cond)
+		if cond < WORN_WARN:
+			worn += 1
+	var fix := "Repair in WORKSHOP (%d Scrap)." % Workshop.equipped_repair_total()
+	if Workshop.field_patch_block() == "":
+		fix += " Short on Scrap: the FREE FIELD PATCH there lifts them to %d%%." % int(Workshop.FIELD_PATCH_LEVEL * 100.0)
+	out["condition"] = {"ok": true, "warn": worn > 0, "worn": worn, "lowest": lowest,
+		"text": "Condition %d%%" % int(floor(lowest * 100.0 + 0.001)),
+		"short": "%d worn part%s (lowest %d%%)" % [worn, "" if worn == 1 else "s", int(floor(lowest * 100.0 + 0.001))],
+		"why": "%d fitted part%s below %d%%: less health and damage. %s Click to open repairs." % [worn, "" if worn == 1 else "s", int(WORN_WARN * 100.0), fix]}
 	out["owned"] = {"ok": owned_ok, "short": "loadout uses parts you don't own", "why": "This loadout uses parts you no longer own. Fit replacements from the stash."}
 	return out
 
@@ -400,14 +428,18 @@ func _refresh_checklist(s: Dictionary, owned_ok: bool) -> void:
 	var checks := deploy_checks(s, owned_ok)
 	var reasons: Array[String] = []
 	var shorts: Array[String] = []
+	var warns: Array[String] = []
 	for c in CHECKS:
 		var key := String(c[0])
 		var st: Dictionary = checks[key]
 		var ok := bool(st["ok"])
+		var warn := bool(st.get("warn", false))
 		var b: Button = check_pills[key]
-		b.text = "%s %s" % ["✓" if ok else "✗", String(st.get("text", c[1]))]
-		b.tooltip_text = "Ready." if ok else String(st["why"])
-		var col: Color = Style.GOOD if ok else Style.BAD
+		b.text = "%s %s" % ["!" if warn else ("✓" if ok else "✗"), String(st.get("text", c[1]))]
+		b.tooltip_text = String(st["why"]) if warn or not ok else "Ready."
+		var col: Color = Style.WARN if warn else (Style.GOOD if ok else Style.BAD)
+		if warn:
+			warns.append(String(st["short"]))
 		b.add_theme_color_override("font_color", col)
 		b.add_theme_color_override("font_hover_color", col.lightened(0.2))
 		b.add_theme_stylebox_override("normal", Style.box(col.darkened(0.82), col.darkened(0.45), 1, 10, 4))
@@ -429,7 +461,11 @@ func _refresh_checklist(s: Dictionary, owned_ok: bool) -> void:
 			reasons.append(String(e))
 			shorts.append(String(e).trim_suffix("."))
 	_refresh_recall_pill()
-	if reasons.is_empty():
+	if reasons.is_empty() and not warns.is_empty():
+		deploy_reason.text = "Ready, but %s: repair before you link in (click Condition)." % ", ".join(warns)
+		deploy_reason.add_theme_color_override("font_color", Style.WARN)
+		deploy_reason.tooltip_text = String(checks["condition"]["why"])
+	elif reasons.is_empty():
 		deploy_reason.text = "Ready to link in."
 		deploy_reason.add_theme_color_override("font_color", Style.GOOD)
 		deploy_reason.tooltip_text = ""

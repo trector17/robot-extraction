@@ -44,6 +44,7 @@ func _run() -> void:
 	await _test_garage_fit()
 	_test_recall_logic()
 	await _test_recall_ui()
+	await _test_playtest2()
 	for p in [GameState.save_path, HubState.save_path, LootVault.save_path]:
 		if FileAccess.file_exists(p):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
@@ -143,6 +144,62 @@ func _test_recall_logic() -> void:
 	check(GameState.toggle_recall("weapon_l") != "", "can't clip a tag to an empty slot")
 	# Junk deploys and Outer Yard deaths ignore tags.
 	check((RunGuard.death_losses(mid, "outer", GameState.loadout)["lost"] as Array).is_empty(), "Outer Yard death loses no equipped parts, tags or not")
+
+
+func _test_playtest2() -> void:
+	print("-- playtest 2 follow-ups")
+	# SCREEN-1: UI scale can't go above 1.0 (it would shrink the 1600x900 canvas).
+	var old_scale: Variant = Settings.values.get("ui_scale", 1.0)
+	Settings.values["ui_scale"] = 1.5
+	check(is_equal_approx(float(Settings.get_value("ui_scale")), 1.0), "a saved 150% UI scale is clamped to 100%")
+	Settings.values["ui_scale"] = old_scale
+	check(Settings.UI_SCALE_MAX <= 1.0, "UI scale slider tops out at 100%")
+	# NEWBIE-1: worn parts warn on the checklist, and a broke pilot gets a free patch.
+	GameState.new_game()
+	LootVault.new_game()
+	var g := await _garage()
+	for inst in GameState.equipped_instances().values():
+		inst["condition"] = 0.0
+	GameState.scrap = 5
+	g.refresh_all()
+	var cp: Button = g.check_pills["condition"]
+	check(String(cp.text).begins_with("!") and String(cp.text).contains("0%"), "worn parts: Condition pill warns: %s" % cp.text)
+	check(not g.deploy_button.disabled, "worn parts warn but don't block LINK IN")
+	check(not String(g.deploy_reason.text).begins_with("Ready to link in") and String(g.deploy_reason.text).contains("worn"), "reason no longer says plain Ready: %s" % g.deploy_reason.text)
+	check(String(cp.tooltip_text).contains("FREE FIELD PATCH"), "tooltip points to the free field patch")
+	check(g.deploy_reason.mouse_filter == Control.MOUSE_FILTER_STOP, "reason label takes the mouse so its tooltip shows (SCREEN-2)")
+	cp.emit_signal("pressed")
+	check(g.mode == "workshop", "clicking the Condition pill opens the Workshop repairs")
+	check(Workshop.field_patch_block() == "", "broke pilot with 0% parts can use the free field patch")
+	check(Workshop.field_patch() == "", "field patch applies")
+	var all_half := true
+	for inst in GameState.equipped_instances().values():
+		if Workshop.is_upgradable(inst) and not is_equal_approx(float(inst["condition"]), Workshop.FIELD_PATCH_LEVEL):
+			all_half = false
+	check(all_half and GameState.scrap == 5, "every fitted part is at 50%, no Scrap spent")
+	check(Workshop.field_patch_block() != "", "nothing left below 50%: patch not offered again")
+	for inst in GameState.equipped_instances().values():
+		inst["condition"] = 0.1
+	GameState.scrap = 99999
+	check(Workshop.field_patch_block() != "", "a pilot who can afford repairs pays for them")
+	g.set_mode("build")
+	# SCREEN-3: no core counts once, not also as power over budget.
+	GameState.equip("core", "")
+	g.refresh_all()
+	check(String(g.check_pills["power"].text).begins_with("✓") and String(g.deploy_button.text).contains("fix 1 item"), "no core: one item to fix, power pill not double-counted (%s)" % g.deploy_button.text)
+	g.queue_free()
+	await _frames(2)
+	# TAGBJ-2: a tag on an arm follows its weapon when you swap arms.
+	GameState.new_game()
+	LootVault.new_game()
+	GameState.toggle_recall("weapon_r")
+	GameState.swap_arms()
+	check(GameState.recall_slots == ["weapon_l"], "swap arms moves the Recall Tag with the weapon")
+	# TAGBJ-1: LAST RUN names what the Recall Tag saved.
+	var saved_id := String(GameState.loadout["weapon_l"])
+	var lost := RunGuard.death_losses(GameState.current_deploy_map(), "red", GameState.loadout)["lost"] as Array
+	GameState.finish_run(false, [], 0, false, lost, "Red Yard")
+	check(String(GameState.last_report).contains("Recall Tag saved: %s (Left arm)" % PartDB.part_name(saved_id)), "LAST RUN names the saved part: %s" % GameState.last_report)
 
 
 func _test_recall_ui() -> void:

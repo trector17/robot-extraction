@@ -56,7 +56,6 @@ const MAX_REAL_DELTA := 0.1
 const SPREAD_PER_SPEED := 18.0     # px of reticle spread at full move speed
 const SPREAD_BOOST := 12.0
 const SPREAD_SMOOTH := 12.0
-const HINT_TEXT := "WASD move · Mouse aim · LMB/RMB fire arms (hold heavy melee to charge) · Shift boost · Space dash · R vent · V camera · E pick up / hold to strip · Tab inventory · Esc menu"
 const PART_TAGS := {"chassis": "CHASSIS", "legs": "LOCOMOTION", "weapon_l": "L ARM", "weapon_r": "R ARM", "core": "CORE"}
 
 var player: PlayerRobot
@@ -274,14 +273,9 @@ func _build() -> void:
 	add_child(log_box)
 	_place(log_box, Control.PRESET_BOTTOM_LEFT, Vector2(16, -190))
 
-	# Controls hint (bottom right)
-	var hint := _label(HINT_TEXT, 13, Color(0.8, 0.8, 0.8))
-	hint.name = "ControlsHint"
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD
-	hint.custom_minimum_size = Vector2(600, 0)
-	add_child(hint)
-	_place(hint, Control.PRESET_BOTTOM_RIGHT, Vector2(-616, -56))
+	# Controls hint (bottom right): built from the live bindings / pad and
+	# what you can do right now, hidden under windows (C19, control_hints.gd).
+	add_child(ControlHints.create(self))
 
 	# Low integrity warning (above the heat bar)
 	warn_label = _label("INTEGRITY CRITICAL", 26, Color(1.0, 0.2, 0.15))

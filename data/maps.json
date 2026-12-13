@@ -1,5 +1,5 @@
 {
-  "_readme": "Deployment data: maps, their zones, extraction points, enemy rosters and death rules. Tune here; no code changes needed. Coordinates are metres on the ground plane, x right, z toward the player's start (south). Enemy 'type' ids refer to the 'enemies' block in parts.json; the counts and multipliers here override the ones there. loot_tier_cap uses the parts.json tier numbers (1=Scrap 2=Standard 3=Refined 4=Legendary 5=Mystic) and is read by the loot system. crate_spawns are spots the loot system can place locked crates on. unlock_extracts: successful extractions needed before the map can be picked. crate_tiers: weights for the locked crate tier at each crate spot. crate_ping_seconds / crate_ping_reveal: a carried crate pings the carrier's position to the zone (0 = never). Boss roster entries: loot names a b_* table in data/loot.json, role an AI role, loadout overrides the type's. raid_clock (Tyler, 2026-12-13): total_seconds is the whole raid. Outer Yard extracts close one by one at the outer_close_remaining marks (seconds left on the clock; one mark per Outer Yard extract, in close_order 'random' or 'listed'), each announced warning_seconds ahead. After the last one closes only Red Yard lifts remain. At 0 the link is severed and the zone's death rule applies.",
+  "_readme": "Deployment data: maps, their zones, extraction points, enemy rosters and death rules. Tune here; no code changes needed. Coordinates are metres on the ground plane, x right, z toward the player's start (south). Enemy 'type' ids refer to the 'enemies' block in parts.json; the counts and multipliers here override the ones there. loot_tier_cap uses the parts.json tier numbers (1=Scrap 2=Standard 3=Refined 4=Legendary 5=Mystic) and is read by the loot system. crate_spawns are spots the loot system can place locked crates on. unlock_extracts: successful extractions needed before the map can be picked. crate_tiers: weights for the locked crate tier at each crate spot. crate_ping_seconds / crate_ping_reveal: a carried crate pings the carrier's position to the zone (0 = never). Boss roster entries: loot names a b_* table in data/loot.json, role an AI role, loadout overrides the type's. raid_clock (Tyler, 2026-12-13): total_seconds is the whole raid. Outer Yard extracts close one by one at the outer_close_remaining marks (seconds left on the clock; one mark per Outer Yard extract, in close_order 'random' or 'listed'), each announced warning_seconds ahead. After the last one closes only Red Yard lifts remain. At 0 the link is severed and the zone's death rule applies. Extracts (C47): only some Outer Yard exits are live each run (exit_roll: how many plain / special ones). An Outer Yard extract with a 'kind' is a special exit: 'hack' (hold Interact at the terminal for hack_seconds), 'toll' (pay toll_credits or toll_scrap at the meter), 'crate' (opens only while you carry a locked crate). Red Yard lifts are always live.",
   "default_map": "rustfield",
   "maps": {
     "rustfield": {
@@ -341,6 +341,42 @@
           "mode": "fixed"
         },
         {
+          "id": "signal_relay",
+          "name": "Signal Relay",
+          "pos": [
+            205,
+            -40
+          ],
+          "zone": "outer",
+          "mode": "fixed",
+          "kind": "hack",
+          "hack_seconds": 8
+        },
+        {
+          "id": "toll_gantry",
+          "name": "Toll Gantry",
+          "pos": [
+            -110,
+            225
+          ],
+          "zone": "outer",
+          "mode": "fixed",
+          "kind": "toll",
+          "toll_credits": 120,
+          "toll_scrap": 30
+        },
+        {
+          "id": "cargo_chute",
+          "name": "Cargo Chute",
+          "pos": [
+            80,
+            -62
+          ],
+          "zone": "outer",
+          "mode": "fixed",
+          "kind": "crate"
+        },
+        {
           "id": "vault_lift",
           "name": "Vault Lift",
           "pos": [
@@ -377,6 +413,16 @@
           "open_seconds": 30
         }
       ],
+      "exit_roll": {
+        "plain": [
+          1,
+          2
+        ],
+        "special": [
+          1,
+          2
+        ]
+      },
       "districts": [
         {
           "name": "Rust Town",
@@ -1010,6 +1056,42 @@
           "mode": "fixed"
         },
         {
+          "id": "pump_relay",
+          "name": "Pump Relay",
+          "pos": [
+            -200,
+            30
+          ],
+          "zone": "outer",
+          "mode": "fixed",
+          "kind": "hack",
+          "hack_seconds": 8
+        },
+        {
+          "id": "weigh_station",
+          "name": "Weigh Station",
+          "pos": [
+            105,
+            200
+          ],
+          "zone": "outer",
+          "mode": "fixed",
+          "kind": "toll",
+          "toll_credits": 150,
+          "toll_scrap": 40
+        },
+        {
+          "id": "slag_chute",
+          "name": "Slag Chute",
+          "pos": [
+            -55,
+            -45
+          ],
+          "zone": "outer",
+          "mode": "fixed",
+          "kind": "crate"
+        },
+        {
           "id": "ladle_lift",
           "name": "Ladle Lift",
           "pos": [
@@ -1046,6 +1128,16 @@
           "open_seconds": 30
         }
       ],
+      "exit_roll": {
+        "plain": [
+          1,
+          2
+        ],
+        "special": [
+          1,
+          2
+        ]
+      },
       "districts": [
         {
           "name": "Workers' Row",

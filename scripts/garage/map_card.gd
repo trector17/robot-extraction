@@ -102,6 +102,7 @@ static func info_text(p_map_id: String) -> String:
 	var hz := String(m.get("hazard", ""))
 	if hz != "":
 		lines.append("Hazard: [color=%s]%s[/color]" % [Style.hex(Style.WARN), hz.capitalize()])
+	lines.append("[color=%s]%s[/color]" % [Style.hex(Style.COOL), ExitPlan.briefing_line(p_map_id)])  # C47: this run's live exits
 	var wx := HomeBase.forecast_weather(p_map_id)
 	if wx != "":
 		lines.append("Intel forecast: [color=%s]%s[/color]" % [Style.hex(Style.COOL), wx.capitalize()])
@@ -148,11 +149,12 @@ func _draw_preview() -> void:
 			var gp: Vector2 = to_px.call(Vector2(float(g[0]), float(g[1])))
 			preview.draw_rect(Rect2(gp - Vector2(4, 2), Vector2(8, 4)), Color(1.0, 0.8, 0.3))
 	# Extraction beacons.
-	for e in m.get("extracts", []):
+	for e in ExitPlan.live_extracts(map_id):  # C47: only this run's live exits
 		var pos: Array = e.get("pos", [0, 0]) if e is Dictionary else e
 		var p: Vector2 = to_px.call(Vector2(float(pos[0]), float(pos[1])))
-		preview.draw_circle(p, 3.5, Style.COOL)
-		preview.draw_arc(p, 6.0, 0, TAU, 16, Color(Style.COOL, 0.5), 1.0)
+		var ecol: Color = ExtractPoint.KIND_COL.get(String(e.get("kind", "")), Style.COOL) if e is Dictionary else Style.COOL
+		preview.draw_circle(p, 3.5, ecol)
+		preview.draw_arc(p, 6.0, 0, TAU, 16, Color(ecol, 0.5), 1.0)
 	# Spawn marker.
 	var sp: Array = m.get("spawn", [0, hs * 0.9])
 	var s: Vector2 = to_px.call(Vector2(float(sp[0]), float(sp[1])))

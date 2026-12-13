@@ -164,6 +164,7 @@ func _ready() -> void:
 	_apply_cooling()
 	log_msg("Link established. %s, %s." % [MapDB.zone(map_id, "outer").get("name", "Outer Yard"), cfg.get("name", map_id)])
 	log_msg("Weather: %s. %s" % [weather.display_name, weather.description])
+	log_msg(ExitPlan.live_line(extract_points))  # C47: which Outer Yard exits are live this run
 	if one_way_red and not red_gates.is_empty():
 		log_msg("Red Yard to the north: rival pilots, elite bots, better loot. Its gates are ONE WAY: once in, you extract from inside. Press M for the map.")
 	else:
@@ -315,6 +316,9 @@ func _update_extracts(delta: float) -> void:
 			# Committed to the Red Yard: Outer Yard beacons don't take you.
 			if player.prompt_text == "":
 				player.prompt_text = "Link committed to the Red Yard · extract from a Red Yard lift"
+			continue
+		if p.kind != "":  # C47: hack / toll / crate-only exit
+			on_open = ExitPlan.on_pad(self, p, delta) or on_open
 			continue
 		if p.state == "idle" and p.too_late():  # raid clock: it would arrive after 0:00
 			player.prompt_text = "Too late to call a lift: it needs %s, the raid ends in %s" % [RaidClock.fmt(p.call_seconds + hold_seconds + RaidClock.LIFT_MARGIN), RaidClock.fmt(raid_clock.remaining)]
@@ -621,7 +625,7 @@ func on_loot_noise(pos: Vector3, noise: float) -> void:
 
 # ---------------------------------------------------------------- building
 func _build_extracts() -> void:
-	for cfg in MapDB.extracts(map_id):
+	for cfg in ExitPlan.live_extracts(map_id, get_meta("exits") if has_meta("exits") else null):  # C47: this run's live exits
 		var p := ExtractPoint.new()
 		p.setup(cfg, MapDB.extract_radius())
 		add_child(p)

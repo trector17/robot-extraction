@@ -71,7 +71,7 @@ func _run() -> void:
 	check(w.player != null, "player spawned")
 	check(w.weather != null and w.weather.current != "", "weather running (%s)" % w.weather.current)
 	check((w.world_info.get("buildings", []) as Array).size() >= 30, "map has %d buildings" % (w.world_info.get("buildings", []) as Array).size())
-	check(w.extract_points.size() == MapDB.extracts(w.map_id).size(), "%d extract points" % w.extract_points.size())
+	check(w.extract_points.size() == ExitPlan.live_extracts(w.map_id).size(), "%d extract points (this run's live exits, C47)" % w.extract_points.size())
 	var roster_total := 0
 	for z in ["outer", "red"]:
 		for e in MapDB.zone(w.map_id, z).get("roster", []):

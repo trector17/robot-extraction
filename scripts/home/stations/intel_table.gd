@@ -186,7 +186,7 @@ func _build_table() -> void:
 ## Rebuilds the holo map if the intel changed.
 func refresh() -> void:
 	intel = ensure_intel()
-	var key := "%s|%s|%s|%s" % [intel.get("map", ""), intel.get("weather", ""), str(intel.get("crate_pos", [])), intel.get("day", "")]
+	var key := "%s|%s|%s|%s|%s" % [intel.get("map", ""), intel.get("weather", ""), str(intel.get("crate_pos", [])), intel.get("day", ""), GameState.runs]
 	if key == _shown_key:
 		return
 	_shown_key = key
@@ -233,13 +233,20 @@ func refresh() -> void:
 		var edge := float(bz[1]) * k
 		HomeKit.box(holo_root, Vector3(PLATE, 0.05, 0.008), Vector3(0, 0.025, edge), HomeKit.holo(Color(1.0, 0.3, 0.25), 0.7))
 		HomeKit.label(holo_root, Vector3(-PLATE / 2 + 0.16, 0.06, edge - 0.06), "RED YARD", Color(1, 0.45, 0.35), 22, 0.0013, Vector3(-PI / 2, 0, 0))
-	# Extraction points: little pylons with names.
-	for e in MapDB.extracts(map_id):
+	# Extraction points: little pylons. C47: only this run's live exits;
+	# special exits glow in their kind's colour with a name tag.
+	for e in ExitPlan.live_extracts(map_id):
 		var ep: Array = (e as Dictionary).get("pos", [0, 0])
 		var pp := Vector3(float(ep[0]) * k, 0, float(ep[1]) * k)
+		var ekind := String((e as Dictionary).get("kind", ""))
 		var ecol := Color(0.4, 1.0, 0.55) if String((e as Dictionary).get("zone", "")) == "outer" else Color(1.0, 0.55, 0.3)
+		if ekind != "":
+			ecol = ExtractPoint.KIND_COL.get(ekind, ecol)
 		HomeKit.cyl(holo_root, 0.012, 0.12, pp + Vector3(0, 0.06, 0), HomeKit.holo(ecol, 0.9), Vector3.ZERO, 6)
 		HomeKit.torus(holo_root, 0.02, 0.03, pp + Vector3(0, 0.004, 0), HomeKit.holo(ecol, 0.8))
+		if String((e as Dictionary).get("zone", "")) != "red":
+			var tag := HomeKit.label(holo_root, pp + Vector3(0, 0.16, 0), String((e as Dictionary).get("name", "")).to_upper() + ("" if ekind == "" else "\n" + ekind.to_upper()), ecol, 18, 0.0013)
+			tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	# Spawn chevron.
 	var sp: Array = m.get("spawn", [0, 0])
 	var spp := Vector3(float(sp[0]) * k, 0.02, float(sp[1]) * k)
@@ -272,7 +279,7 @@ func refresh() -> void:
 	weather_click = HubClickable.make(weather_root, Vector3(0.36, 0.32, 0.36), Vector3(0, 0.05, 0), "Forecast: %s" % String(intel.get("weather_name", "")), func(_b: int, _p: Vector3) -> void:
 		if hub:
 			hub.announce("%s. %s" % [String(intel.get("weather_name", "")), String(intel.get("weather_desc", ""))], 3.5, Color(0.7, 0.9, 1.0)))
-	title_label.text = "NEXT DEPLOYMENT: %s" % String(m.get("name", map_id)).to_upper()
+	title_label.text = "NEXT DEPLOYMENT: %s\n%s" % [String(m.get("name", map_id)).to_upper(), ExitPlan.briefing_line(map_id)]  # C47
 	forecast_label = HomeKit.label(weather_root, Vector3(0, -0.12, 0.1), "FORECAST\n%s" % String(intel.get("weather_name", "")).to_upper(), Color(0.85, 0.95, 1.0), 26, 0.0016)
 	forecast_label.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 

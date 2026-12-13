@@ -239,5 +239,31 @@ func _run() -> void:
 	GameState.load_game()
 	check(GameState.settle_abandoned_run() and _uids() == stash, "junkyard bot crash in the Red Yard keeps the stash")
 
+	# 9. Gate mouth (inside Red Yard bounds, not yet committed): dying or
+	# quitting there follows the Outer Yard rule, same as the HUD, the quit
+	# confirm and the crash record say.
+	for how in ["death", "quit"]:
+		GameState.new_game()
+		stash = _uids()
+		w = await _new_world()
+		var mrg: RedGate = null
+		for g in w.red_gates:
+			if absf(g.gate_x - float(gate[0])) < 0.5:
+				mrg = g
+		mrg.unseal()
+		await _teleport(w, Vector3(float(gate[0]), 0, gz - 1.5))
+		check(w.zone_of(w.player.global_position) == "red" and w.player_zone == "outer" and not w.committed_red, "(setup) %s test: in the gate mouth, uncommitted" % how)
+		check(w.run_zone(w.player.global_position) == "outer", "run_zone calls the gate mouth the Outer Yard")
+		if how == "quit":
+			check(PauseMenu.quit_warning().size() == 2 and String(PauseMenu.quit_warning()[0]) == "Quit = haul lost", "gate mouth quit confirm: 'Quit = haul lost'")
+			w.sever_on_quit()
+		else:
+			w.player.take_hit("core", 9999.0, "kinetic", null)
+			await _frames(3)
+		check(w.run_over and _uids() == stash, "%s in the gate mouth keeps equipped parts (Outer Yard rule)" % how)
+		check(GameState.last_report.find("badly worn") >= 0, "%s in the gate mouth: LAST RUN says parts came home worn" % how)
+		w.queue_free()
+		await _frames(5)
+
 	print("== %d checks, %d failed ==" % [checks, failures])
 	get_tree().quit(1 if failures > 0 else 0)

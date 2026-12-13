@@ -5,7 +5,8 @@ extends Node3D
 ## locked vault crates (LootVault.vault), each tagged with the cracking fee
 ## from data/home/pilot_bay.json. Walk up, E: the camera settles on the
 ## counter. Click a crate: the clerk carries it to the crack pad, cuts it
-## open with her own tool (BayData.open_crate_for_fee: fee + LootVault),
+## open (BayData.open_crate_for_fee: your own fitting tool for a small bench
+## fee, else her tool for the full fee; every tier 1-5),
 ## the lid pops and the contents spring out as small glowing pieces with
 ## floating labels. Everything is banked the moment you click, so Esc at
 ## any time is safe.
@@ -15,7 +16,7 @@ const WALL_Z := 2.4    # counter-local depth of the bay's north wall face
 const PAD := Vector3(0, 1.08, 0.12)
 const T_CARRY := 0.7
 const T_REVEAL := 1.6
-const HINT := "Click a crate to have it cracked (fee shown on its tag)     Esc: leave"
+const HINT := "Click a crate to have it cracked (fee on its tag; OWN = your tool, cheaper)     Esc: leave"
 
 var module: Node3D
 var hub: Hub
@@ -137,7 +138,9 @@ func _build() -> void:
 	# The clerk.
 	clerk = Node3D.new()
 	clerk.name = "Clerk"
-	clerk.position = Vector3(0.4, 0, 0.95)
+	# At the end of the counter, clear of the shelf, so she never hides a
+	# crate slot (playtest SELL-4).
+	clerk.position = Vector3(2.55, 0, 0.95)
 	clerk.rotation.y = 0.0   # PilotModel faces -Z: the customer
 	add_child(clerk)
 	var look := PilotModel.random_look(4242)
@@ -159,16 +162,16 @@ func _build() -> void:
 
 
 static func fee_text() -> String:
-	var lines: Array[String] = ["CRACKING FEES", ""]
+	var lines: Array[String] = ["CRACKING FEES", "our tool / your tool", ""]
 	for t in range(1, Loot.crate_tier_max() + 1):
 		var fee := BayData.crate_fee(t)
 		var nm := String(Loot.crate_info(t).get("name", "Tier %d" % t))
 		if fee >= 0:
-			lines.append("T%d %s   %d Cr" % [t, nm, fee])
+			lines.append("T%d %s   %d / %d Cr" % [t, nm, fee, BayData.own_tool_fee(t)])
 		else:
 			lines.append("T%d %s   home bench" % [t, nm])
 	lines.append("")
-	lines.append("our tools, your loot")
+	lines.append("bring a tool, pay less")
 	return "\n".join(lines)
 
 
@@ -195,13 +198,18 @@ func refresh_shelf() -> void:
 		shelf_root.add_child(holder)
 		var cm := BayKit.crate_model(holder, tier, 1.0)
 		holder.set_meta("model", cm)
-		var fee := BayData.crate_fee(tier)
-		var tag := "%d Cr" % fee if fee >= 0 else "HOME BENCH"
+		var fee := BayData.counter_fee(tier)
+		var mine := BayData.own_tool(tier)
+		var tag := ("%d Cr" % fee + (" OWN" if mine != "" else "")) if fee >= 0 else "HOME BENCH"
 		# Price tag clipped to the shelf lip.
 		BayKit.bx(holder, Vector3(0.5, 0.1, 0.008), Vector3(0, -0.075, -0.318), BayKit.painted(Color(0.92, 0.9, 0.82) if fee >= 0 else Color(0.85, 0.25, 0.2), 0.6))
 		BayKit.label(holder, Vector3(0, -0.075, -0.324), "T%d  %s" % [tier, tag], Color(0.08, 0.08, 0.1), 22, 0.0028, PI, 0)
 		crate_nodes.append(holder)
-		var tip := "%s (tier %d): crack it for %d Cr" % [Loot.crate_name(tier), tier, fee] if fee >= 0 else "%s (tier %d): too tough for the counter" % [Loot.crate_name(tier), tier]
+		var tip := "%s (tier %d): too tough for the counter" % [Loot.crate_name(tier), tier]
+		if fee >= 0 and mine != "":
+			tip = "%s (tier %d): crack it with your %s for %d Cr (uses 1 charge, %d left)" % [Loot.crate_name(tier), tier, Loot.item_name(mine), fee, LootVault.tool_charges(mine)]
+		elif fee >= 0:
+			tip = "%s (tier %d): crack it with her tool for %d Cr" % [Loot.crate_name(tier), tier, fee]
 		var c := HubClickable.make(shelf_root, Vector3(0.75, 0.55, 0.55), slot_pos(i) + Vector3(0, 0.22, 0), tip, _on_crate_click.bind(i))
 		c.payload = i
 		crate_clicks.append(c)
@@ -241,7 +249,7 @@ func crack(index: int) -> Dictionary:
 		state = "idle"
 		HubFX.say(clerk, String(r.get("msg", "")), 3.5, 2.0, HubUI.BAD)
 		return r
-	HubFX.say(clerk, "%d Credits. Stand back." % int(r.get("fee", 0)), 2.0, 2.0)
+	HubFX.say(clerk, ("Your tool, my bench. %d Credits." if bool(r.get("own", false)) else "%d Credits. Stand back.") % int(r.get("fee", 0)), 2.0, 2.0)
 	hub.toast(String(r.get("msg", "")), 5.0)
 	# Take the crate model off the shelf and carry it to the pad.
 	if holder:

@@ -357,23 +357,24 @@ func _vault_cell(i: int) -> Control:
 	v.add_child(spacer)
 	var tool := LootVault.best_tool_for(tier)
 	if tool == "":
-		v.add_child(_label("Your tools: need %s" % Loot.item_name(LootVault.tool_needed_for(tier)), 13, BAD_COL))
+		v.add_child(_label("Pilot Bay counter: %d Cr (her %s)" % [BayData.crate_fee(tier), Loot.item_name(LootVault.tool_needed_for(tier))], 13, DIM))
 	else:
-		v.add_child(_label("Your tools: %s (%d left)" % [Loot.item_name(tool), LootVault.tool_charges(tool)], 13, GOOD_COL))
-	v.add_child(_label("Crack at the Pilot Bay crate counter", 13, DIM))
+		v.add_child(_label("Pilot Bay counter: %d Cr with your %s (%d left)" % [BayData.own_tool_fee(tier), Loot.item_name(tool), LootVault.tool_charges(tool)], 13, GOOD_COL))
+	if HomeBase.is_built("workbench"):
+		v.add_child(_label("Workbench: free with your own tool" if tool != "" else "Workbench: needs %s" % Loot.item_name(LootVault.tool_needed_for(tier)), 13, DIM))
 	return p
 
 
 ## Where crates can be cracked (hub venues only).
 static func crack_where() -> String:
 	if HomeBase.is_built("workbench"):
-		return "your Workbench (own tools) or the Pilot Bay crate counter (fee)"
-	return "the Pilot Bay crate counter (fee, her tools)"
+		return "your Workbench (own tools, free) or the Pilot Bay crate counter (fee, cheaper with your own tool)"
+	return "the Pilot Bay crate counter (fee, cheaper with your own tool)"
 
 
 func _refresh_tools() -> void:
 	_clear(tools_box)
-	tools_box.add_child(_label("Cracking tools open vault crates. Each use spends one charge.", 14, DIM))
+	tools_box.add_child(_label("Your cracking tools cut the Pilot Bay counter fee (she uses yours, one charge per crate) and work free at a home Workbench.", 14, DIM))
 	var all := Loot.section("tools")
 	var ids: Array = all.keys()
 	ids.sort_custom(func(a: String, b: String) -> bool: return int(all[a].get("opens", 0)) < int(all[b].get("opens", 0)))

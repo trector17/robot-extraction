@@ -1,7 +1,8 @@
 {
-  "_readme": "Public Pilot Bay tuning (scripts/hub/modules/pilot_bay.gd, scripts/home/bay/). crate_fee: Credits the crate counter clerk charges per crate tier (she uses her own cracking tools). counter_max_tier: highest crate tier the counter opens; higher tiers need your own tools at a home Workbench. pods: public link pods. busy_pods: how many are taken by NPC pilots at any time. pod_swap_seconds: how often an NPC pilot logs out and another logs in. announce_seconds: gap between loudspeaker lines.",
-  "crate_fee": {"1": 25, "2": 60, "3": 140},
-  "counter_max_tier": 3,
+  "_readme": "Public Pilot Bay tuning (scripts/hub/modules/pilot_bay.gd, scripts/home/bay/). crate_fee: Credits the crate counter clerk charges per crate tier when she uses her own cracking tool. own_tool_fee: the (much lower) bench fee when you own a tool that fits: she uses yours and spends one of its charges. counter_max_tier: highest crate tier the counter opens (5 = every tier, so early pilots can open Smelter Row crates before owning a Workbench; design D2 / playtest SELL-1). pods: public link pods. busy_pods: how many are taken by NPC pilots at any time. pod_swap_seconds: how often an NPC pilot logs out and another logs in. announce_seconds: gap between loudspeaker lines.",
+  "crate_fee": {"1": 25, "2": 60, "3": 140, "4": 360, "5": 900},
+  "own_tool_fee": {"1": 5, "2": 10, "3": 20, "4": 40, "5": 75},
+  "counter_max_tier": 5,
   "pods": 8,
   "busy_pods": 4,
   "pod_swap_seconds": 35,

@@ -27,6 +27,7 @@ var run_gadgets: Dictionary = {}  # {gadget id: n} found this run with no belt r
 
 
 func _ready() -> void:
+	save_path = SaveProfile.path_for(DEFAULT_SAVE_PATH)  # economy profile (scripts/dev/save_profile.gd)
 	load_game()
 
 
@@ -214,48 +215,50 @@ func spare_count(part_id: String) -> int:
 	return maxi(0, GameState.owned(part_id) - GameState.count_in_loadout(GameState.loadout, part_id))
 
 
-func part_sell_value(part_id: String) -> int:
-	return Loot.instance_sell_value(_next_spare(part_id))
+# The garage Salvage Bay is a remote fence (design D2): it pays fence_rate
+# (data/loot.json salvage_bay) of what the hub pays, for the exact copy the
+# player picked. Full price, crate cracking and break-down live in the hub
+# (Gearhead's, the Pilot Bay crate counter / Workbench, Workshop / Recycler).
+
+func fence_rate() -> float:
+	return clampf(float(Loot.section("salvage_bay").get("fence_rate", 0.6)), 0.0, 1.0)
 
 
-func part_scrap_value(part_id: String) -> int:
-	return Loot.instance_scrap_value(_next_spare(part_id))
+## What the fence pays for something the hub would buy for `full` Credits.
+func fence_price(full: int) -> int:
+	return int(floor(float(full) * fence_rate()))
 
 
-func sell_part(part_id: String) -> Dictionary:
-	var why := _check_spare(part_id)
+## Remote-fence offer for one exact stash copy (0 = can't be sold).
+func fence_part_value(uid: String) -> int:
+	if VendorLogic.sell_block_reason_uid(uid) != "":
+		return 0
+	return fence_price(VendorLogic.instance_price(GameState.get_instance(uid)))
+
+
+## Sells exactly this copy through the remote fence.
+func fence_part(uid: String) -> Dictionary:
+	var why := VendorLogic.sell_block_reason_uid(uid)
 	if why != "":
-		return _result(false, why)
-	var value := part_sell_value(part_id)
-	_stash_remove(part_id)
-	change("credits", value, "sell_part")
-	return _result(true, "Sold %s for %d Credits." % [PartDB.part_name(part_id), value], {"credits": value})
+		return _result(false, {"Equipped": "That copy is fitted to your bot. Unequip it first.", "Not owned": "You don't own that part.", "Junk: worthless": "Junk parts are worthless to the fence."}.get(why, why))
+	var inst := GameState.get_instance(uid)
+	var id := String(inst["id"])
+	var value := fence_part_value(uid)
+	GameState.remove_part(uid)
+	GameState.save_game()
+	change("credits", value, "fence_part")
+	_bump_stat("parts_sold")
+	return _result(true, "Fenced %s for %d Credits (Gearhead's pays %d in person)." % [PartDB.part_name(id), value, VendorLogic.instance_price(inst)], {"credits": value})
 
 
-func break_down_part(part_id: String) -> Dictionary:
-	var why := _check_spare(part_id)
-	if why != "":
-		return _result(false, why)
-	var value := part_scrap_value(part_id)
-	_stash_remove(part_id)
-	change("scrap", value, "breakdown")
-	return _result(true, "Broke down %s into %d Scrap." % [PartDB.part_name(part_id), value], {"scrap": value})
-
-
-func _check_spare(part_id: String) -> String:
-	if PartDB.get_part(part_id).is_empty():
-		return "Unknown part."
-	if PartDB.is_junk(part_id):
-		return "Junk parts are worthless to the brokers."
-	if GameState.owned(part_id) <= 0:
-		return "You don't own a %s." % PartDB.part_name(part_id)
-	if spare_count(part_id) <= 0:
-		return "%s is fitted to your bot. Unequip it first." % PartDB.part_name(part_id)
-	return ""
+## Remote-fence sale of n valuables / collectibles.
+func fence_item(id: String, n: int = 1) -> Dictionary:
+	return sell_item(id, n, fence_rate())
 
 
 ## Sells n of a valuable (components and tools can't be sold).
-func sell_item(id: String, n: int = 1) -> Dictionary:
+## `rate` < 1 is the remote fence's cut (fence_item); the hub pays 1.0.
+func sell_item(id: String, n: int = 1, rate: float = 1.0) -> Dictionary:
 	var info := Loot.item_info(id)
 	if info.is_empty() or not String(info.get("type", "")) in ["valuable", "collectible"]:
 		return _result(false, "%s can't be sold." % Loot.item_name(id))
@@ -263,7 +266,7 @@ func sell_item(id: String, n: int = 1) -> Dictionary:
 	if have <= 0 or n <= 0:
 		return _result(false, "You have no %s." % Loot.item_name(id))
 	n = mini(n, have)
-	var value := Loot.item_sell_value(id) * n
+	var value := int(floor(Loot.item_sell_value(id) * n * rate))
 	items[id] = have - n
 	if int(items[id]) <= 0:
 		items.erase(id)
@@ -280,7 +283,7 @@ func valuables_value() -> int:
 	return total
 
 
-func sell_all_valuables() -> Dictionary:
+func sell_all_valuables(rate: float = 1.0) -> Dictionary:
 	var total := 0
 	var count := 0
 	for id in items.keys():
@@ -291,6 +294,7 @@ func sell_all_valuables() -> Dictionary:
 		items.erase(id)
 	if count == 0:
 		return _result(false, "No valuables to sell.")
+	total = int(floor(total * rate))
 	change("credits", total, "sell_item")
 	_bump_stat("valuables_sold", count)
 	return _result(true, "Sold %d valuables for %d Credits." % [count, total], {"credits": total})
@@ -311,7 +315,7 @@ func set_progress(set_id: String) -> Dictionary:
 	return {"have": have, "total": pieces.size(), "value": value, "bonus": int(st.get("bonus", 0)), "complete": pieces.size() > 0 and have == pieces.size()}
 
 
-func sell_set(set_id: String) -> Dictionary:
+func sell_set(set_id: String, rate: float = 1.0) -> Dictionary:
 	var st: Dictionary = Loot.section("collection_sets").get(set_id, {})
 	if st.is_empty():
 		return _result(false, "Unknown collection.")
@@ -322,7 +326,7 @@ func sell_set(set_id: String) -> Dictionary:
 		items[id] = item_count(String(id)) - 1
 		if int(items[id]) <= 0:
 			items.erase(id)
-	var total := int(prog["value"]) + int(prog["bonus"])
+	var total := int(floor((int(prog["value"]) + int(prog["bonus"])) * rate))
 	change("credits", total, "sell_set")
 	var hs := get_node_or_null("/root/HubState")
 	if hs:
@@ -498,35 +502,6 @@ func stash_part_ids() -> Array:
 			if int(inv[id]) > 0:
 				ids.append(String(id))
 	return ids
-
-
-## The copy that selling or breaking down would take: the worst-condition
-## unequipped instance, or a plain full-condition part on the old stash.
-func _next_spare(part_id: String) -> Dictionary:
-	if _instance_stash():
-		var best: Dictionary = {}
-		for inst in GameState.call("instances_of", part_id):
-			var d: Dictionary = inst
-			if GameState.has_method("is_equipped") and bool(GameState.call("is_equipped", String(d.get("uid", "")))):
-				continue
-			if best.is_empty() or float(d.get("condition", 1.0)) < float(best.get("condition", 1.0)):
-				best = d
-		if not best.is_empty():
-			return best
-	return {"id": part_id, "condition": 1.0}
-
-
-func _stash_remove(part_id: String) -> void:
-	if _instance_stash():
-		var uid := String(_next_spare(part_id).get("uid", ""))
-		if uid != "":
-			GameState.call("remove_part", uid)
-	else:
-		var inv: Dictionary = GameState.get("inventory")
-		inv[part_id] = int(inv.get(part_id, 0)) - 1
-		if int(inv[part_id]) <= 0:
-			inv.erase(part_id)
-	GameState.save_game()
 
 
 func _stash_add(instance: Dictionary) -> void:

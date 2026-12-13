@@ -36,11 +36,28 @@ var deploying_junk: bool = false  # set by the garage just before deploying
 var gadgets: Dictionary = {}
 var gadget_belt: Array = []
 var deploy_map: String = ""       # map picked in the mech bay ("" = default map); DeployWorld reads it
+## Run integrity (scripts/deploy/run_guard.gd): the run in progress, saved the
+## moment a deployment starts and cleared by finish_run. If the save still has
+## one on boot, the game was closed mid-run and the link counts as severed.
+## {map, zone, zone_name, junk, committed_red}
+var active_run: Dictionary = {}
+## Recall Tags clipped onto build slots in the mech bay (C7), in the order
+## they were clipped. A Red Yard death keeps the parts in these slots first;
+## any tags left over still go to the highest-tier parts.
+var recall_slots: Array = []
+var _boot_save_path: String = ""   # the save the boot-time settle belongs to
 
 
 func _ready() -> void:
 	_setup_input()
+	save_path = SaveProfile.path_for(DEFAULT_SAVE_PATH)  # economy profile (scripts/dev/save_profile.gd)
 	load_game()
+	_boot_save_path = save_path
+	# After every autoload (LootVault, HubState) is up: settle a run the game
+	# was closed in the middle of.
+	(func() -> void:
+		if save_path == _boot_save_path:  # tests swap in their own save first
+			settle_abandoned_run()).call_deferred()
 
 
 # ---------------------------------------------------------------- input map
@@ -86,6 +103,52 @@ func map_unlocked(map_id: String) -> bool:
 
 
 ## The map the next deployment goes to (falls back to the default map).
+# ----------------------------------------------------------- Recall Tags (C7)
+## How many Recall Tags a Red Yard death on `map_id` can use: the zone's free
+## tags plus spare tags in the vault (capped, see RunGuard).
+func recall_capacity(map_id: String = "") -> int:
+	var mid := map_id if map_id != "" else current_deploy_map()
+	return int(MapDB.death_rules(mid, "red").get("recall_tags", 0)) + RunGuard.spare_tags()
+
+
+## Clips a Recall Tag onto `slot`, or unclips it if one is there.
+## Returns "" on success, or why it can't (no tags left, empty slot, junk part).
+func toggle_recall(slot: String) -> String:
+	if recall_slots.has(slot):
+		recall_slots.erase(slot)
+		save_game()
+		return ""
+	if not PartDB.SLOTS.has(slot):
+		return "That isn't a build slot."
+	var id := String(loadout.get(slot, ""))
+	if id == "":
+		return "Fit a part to %s before clipping a Recall Tag to it." % PartDB.SLOT_LABELS.get(slot, slot)
+	if bool(PartDB.get_part(id).get("junk", false)):
+		return "Junk parts are never lost, so they don't need a Recall Tag."
+	var cap := recall_capacity()
+	if cap <= 0:
+		return "You have no Recall Tags for this map. Buy spares at the Quartermaster."
+	# Dead clips (the slot is now empty or holds a junk part) free their tag.
+	recall_slots = active_recall_slots()
+	if recall_slots.size() >= cap:
+		if cap == 1:
+			return "Your Recall Tag is already clipped on. Click its TAG to unclip it first, or buy spares at the Quartermaster."
+		return "All %d Recall Tags are clipped on. Click a tagged slot's TAG to move one." % cap
+	recall_slots.append(slot)
+	save_game()
+	return ""
+
+
+## Tagged slots that actually hold a part a tag can save, in priority order.
+func active_recall_slots() -> Array:
+	var out: Array = []
+	for sl in recall_slots:
+		var id := String(loadout.get(sl, ""))
+		if id != "" and not bool(PartDB.get_part(id).get("junk", false)):
+			out.append(sl)
+	return out
+
+
 func current_deploy_map() -> String:
 	return deploy_map if deploy_map != "" and map_unlocked(deploy_map) else MapDB.default_map()
 
@@ -296,10 +359,15 @@ func is_equipped(uid: String) -> bool:
 ## Fits an owned instance into a slot (or clears it with uid ""). Returns
 ## an error message, or "" on success. Moving a part between the two arm
 ## slots is allowed.
-func equip(slot: String, uid: String) -> String:
+## The assembly tier lock is always enforced (playtest mode too). Pass
+## jury = true to fit a part one tier over your assembly "jury-rigged":
+## its affixes are off and its condition counts as at most 60%
+## (HomeBase.JURY_*, applied in BuildStats.effective_part).
+func equip(slot: String, uid: String, jury: bool = false) -> String:
 	if not PartDB.SLOT_TYPES.has(slot):
 		return "Unknown slot %s." % slot
 	if uid == "":
+		_clear_jury(String(equipped.get(slot, "")))
 		equipped[slot] = ""
 		_sync_loadout()
 		return ""
@@ -312,12 +380,22 @@ func equip(slot: String, uid: String) -> String:
 	# home: part tiers above your assembly (Pilot Bay frame / home Robot Assembly) can't be fitted.
 	# Skipped while loading a save: HubState (home progress) loads after GameState,
 	# and parts that were fitted when saved stay fitted.
-	var tier_why := "" if _loading else HomeBase.tier_block_reason(int(p.get("tier", 1)))
+	var tier := int(p.get("tier", 1))
+	var tier_why := "" if _loading else HomeBase.tier_block_reason(tier)
 	if tier_why != "" and equipped_slot(uid) == "":
-		return tier_why
+		if not jury:
+			return tier_why
+		if not HomeBase.can_jury_rig(tier):
+			return "Too far over your assembly to jury-rig. " + tier_why
+		inst["jury"] = true
+	elif tier_why == "" and not _loading:
+		inst.erase("jury")  # fits properly now (assembly upgraded)
 	var other := equipped_slot(uid)
 	if other != "" and other != slot:
 		equipped[other] = ""
+	var prev := String(equipped.get(slot, ""))
+	if prev != uid:
+		_clear_jury(prev)
 	equipped[slot] = uid
 	# A worn chassis is the cargo bag, not a container: its hold empties
 	# into the stash (inventory: Holds).
@@ -326,6 +404,20 @@ func equip(slot: String, uid: String) -> String:
 	_sync_loadout()
 	return ""
 
+
+
+## A part taken off the robot is no longer jury-rigged.
+func _clear_jury(uid: String) -> void:
+	if uid == "":
+		return
+	var inst := get_instance(uid)
+	if not inst.is_empty():
+		inst.erase("jury")
+
+
+## True if this owned part is fitted jury-rigged (over-tier, see equip()).
+func is_jury_rigged(uid: String) -> bool:
+	return bool(get_instance(uid).get("jury", false)) and is_equipped(uid)
 
 
 ## Trades the two arm weapons (either arm may be empty). Returns "" on
@@ -446,6 +538,7 @@ func apply_wear(amount: float) -> void:
 ## lost_equipped: [{slot, id}] equipped parts that leave the stash (Red Yard
 ## death rule, decided by the deployment from data/maps.json).
 func finish_run(extracted: bool, cargo_parts: Array, cargo_scrap: int, junk: bool, lost_equipped: Array = [], zone_name: String = "") -> void:
+	active_run = {}
 	runs += 1
 	var names: Array[String] = []
 	for part in cargo_parts:
@@ -507,6 +600,60 @@ func finish_run(extracted: bool, cargo_parts: Array, cargo_scrap: int, junk: boo
 	save_game()
 
 
+# ------------------------------------------------------------ run integrity
+## Called by DeployWorld once a run has started. Saves at once so a crash
+## from here on is settled as a severed link on the next boot.
+func begin_run(info: Dictionary) -> void:
+	active_run = info.duplicate()
+	active_run["committed_red"] = bool(info.get("committed_red", false))
+	save_game()
+
+
+## Called by DeployWorld when the pilot changes zone (the death rule follows
+## the zone). Once committed to the Red Yard it stays committed.
+func set_run_zone(zone: String, zone_name: String, committed_red: bool = false) -> void:
+	if active_run.is_empty():
+		return
+	active_run["zone"] = zone
+	active_run["zone_name"] = zone_name
+	if committed_red:
+		active_run["committed_red"] = true
+	save_game()
+
+
+func in_run() -> bool:
+	return not active_run.is_empty()
+
+
+## A run that never finished (crash, kill, power cut): apply the zone's death
+## rule now, as if the link was severed where the pilot was. The haul was
+## never banked, so it is simply gone; equipped parts follow the zone rule
+## (Red Yard: lost except Recall Tags), the gadget belt is lost, and LAST RUN
+## says what happened. Returns true if a run was settled.
+func settle_abandoned_run() -> bool:
+	if active_run.is_empty():
+		return false
+	var run := active_run.duplicate()
+	var map_id := String(run.get("map", MapDB.default_map()))
+	if MapDB.get_map(map_id).is_empty():
+		map_id = MapDB.default_map()
+	var zone := "red" if bool(run.get("committed_red", false)) else String(run.get("zone", "outer"))
+	var zname := String(run.get("zone_name", MapDB.zone(map_id, zone).get("name", zone)))
+	if zone == "red":
+		zname = String(MapDB.zone(map_id, "red").get("name", "Red Yard"))
+	var junk := bool(run.get("junk", false))
+	var lost: Array = []
+	if not junk:
+		lost = RunGuard.death_losses(map_id, zone, loadout)["lost"]
+	var lv := get_node_or_null("/root/LootVault")
+	if lv and lv.has_method("run_reset"):
+		lv.call("run_reset")  # nothing from that run was ever banked
+	finish_run(false, [], 0, junk, lost, zname)
+	last_report = "[Game closed mid-run] " + last_report.replace("Lost the haul: no parts and 0 Scrap.", "Lost the haul.")
+	save_game()
+	return true
+
+
 # ------------------------------------------------------------------ saving
 ## Gives an older save the starter part of each slot added since (e.g. the
 ## Scrap Visor head) if the pilot owns nothing of that type, and fits it.
@@ -556,6 +703,8 @@ func new_game() -> void:
 	extracts = 0
 	scrap_banked = 0
 	deploy_map = ""
+	active_run = {}
+	recall_slots = []
 	last_report = "New pilot registered. Starter parts are in your stash."
 	save_game()
 
@@ -584,6 +733,8 @@ func save_game() -> void:
 		"gadgets": GadgetStock.save_dict(),  # gadgets:
 		"progression": Progression.to_dict(),  # progression: pilot XP, perks, challenges
 		"deploy_map": deploy_map,
+		"active_run": active_run,  # run integrity: non-empty = closed mid-run
+		"recall_slots": recall_slots,  # C7: slots the Recall Tags are clipped to
 		"nemesis": NemesisRoster.to_dict(),  # nemesis: rival pilot roster
 	}, "  "))
 
@@ -689,5 +840,13 @@ func load_game() -> void:
 	GadgetStock.load_from(data.get("gadgets"))  # gadgets: old saves get the starter belt
 	Progression.from_dict(data.get("progression", {}))  # progression: old saves load as level 1
 	deploy_map = String(data.get("deploy_map", ""))
+	var ar: Variant = data.get("active_run", {})
+	active_run = ar if ar is Dictionary else {}
+	recall_slots = []
+	var rs: Variant = data.get("recall_slots", [])
+	if rs is Array:
+		for rslot in rs:
+			if PartDB.SLOTS.has(String(rslot)) and not recall_slots.has(String(rslot)):
+				recall_slots.append(String(rslot))
 	NemesisRoster.from_dict(data.get("nemesis"))  # nemesis: old saves load an empty roster
 

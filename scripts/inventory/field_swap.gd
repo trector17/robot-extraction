@@ -166,6 +166,13 @@ static func settle(p: PlayerRobot, extracted: bool) -> void:
 			p.loadout = GameState.active_loadout().duplicate()  # death rules use the deployed build
 		return
 	var junk := p.is_junk or GameState.deploying_junk
+	# Parts fitted jury-rigged (over-tier) before settling keep that
+	# authorisation when they are re-fitted below: moving them between
+	# slots clears the flag and the tier gate would refuse them otherwise.
+	var was_jury := {}
+	for inst in GameState.inventory:
+		if bool(inst.get("jury", false)):
+			was_jury[String(inst["uid"])] = true
 	for slot in PartDB.SLOTS:
 		var w: Dictionary = p.part_instances.get(slot, {})
 		if w.is_empty() or bool(w.get(JUNK_MARK, false)):
@@ -176,7 +183,7 @@ static func settle(p: PlayerRobot, extracted: bool) -> void:
 			if not is_same(rec, w):
 				_write_back(rec, w)  # your own part, worn again from a bag copy
 			if not junk and String(GameState.equipped.get(slot, "")) != uid:
-				GameState.equip(slot, uid)
+				GameState.equip(slot, uid, was_jury.has(uid))
 			continue
 		if bool(w.get("plain", false)):
 			w.erase("plain")

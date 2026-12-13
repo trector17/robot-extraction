@@ -19,6 +19,7 @@ extends Node3D
 ##
 ## Layout (metres, +X east, -Z north). The Base door is at (0, 0, 12).
 
+const MAX_CLICK_PASSES := 8   # pick_clickable: how many disabled clickables it can look past
 const ZONES := {
 	"base": Rect2(-14, 12, 28, 24),      # x, z, width, depth (private Base interior)
 	"plaza": Rect2(-18, -22, 36, 30),    # open central square
@@ -82,6 +83,7 @@ func _ready() -> void:
 	add_child(focus_cam)
 	_load_modules()
 	HubState.wallet_changed.connect(_refresh_wallet)
+	HubState.fame_rank_up.connect(_on_fame_rank_up)
 	_refresh_wallet()
 	if GameState.last_report != "" and GameState.runs > 0:
 		toast("Last run: " + GameState.last_report, 6.0)
@@ -303,6 +305,10 @@ func _set_hover(c: HubClickable) -> void:
 
 
 ## Clickable under a screen point while focused, and the hit position.
+## The clickable under `screen_pos` in the focused close-up. Disabled or
+## hidden clickables don't block: the ray looks past them to the next one,
+## so e.g. the blackjack betting circle works even though the (disabled)
+## collect-winnings box around it is hit first (C8 / playtest H-5).
 func pick_clickable(screen_pos: Vector2) -> Dictionary:
 	if not is_focused():
 		return {}
@@ -311,13 +317,18 @@ func pick_clickable(screen_pos: Vector2) -> Dictionary:
 	var q := PhysicsRayQueryParameters3D.create(from, from + dir * 30.0, HubClickable.CLICK_LAYER)
 	q.collide_with_areas = true
 	q.collide_with_bodies = false
-	var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	if hit.is_empty():
-		return {}
-	var c := hit["collider"] as HubClickable
-	if c == null or not c.enabled or not c.is_visible_in_tree():
-		return {}
-	return {"clickable": c, "position": hit["position"]}
+	var skip: Array[RID] = []
+	var space := get_world_3d().direct_space_state
+	for i in MAX_CLICK_PASSES:
+		q.exclude = skip
+		var hit := space.intersect_ray(q)
+		if hit.is_empty():
+			return {}
+		var c := hit["collider"] as HubClickable
+		if c != null and c.enabled and c.is_visible_in_tree():
+			return {"clickable": c, "position": hit["position"]}
+		skip.append(hit["rid"])
+	return {}
 
 
 func _update_hover() -> void:
@@ -533,11 +544,16 @@ func _build_ui() -> void:
 	ui_layer.add_child(fade_rect)
 
 
+## Fame rank up (D6): the announcer calls it and says what it opened.
+func _on_fame_rank_up(rank: int) -> void:
+	toast("FAME RANK UP: %s!  %s" % [FameRank.rank_name(rank).to_upper(), String(FameRank.info(rank).get("perk", ""))])
+
+
 func _refresh_wallet() -> void:
 	wallet_label.text = "[right][color=#ffd27a]%s[/color]   [color=#7ff0ff]%s[/color]   [color=#d9a6ff]%s[/color]   [color=#cccccc]%s[/color]\n[color=#aaaaaa]%s[/color][/right]" % [
 		HubUI.money(HubState.credits, "credits"), HubUI.money(HubState.chips, "chips"),
 		HubUI.money(HubState.fame, "fame"), HubUI.money(GameState.scrap, "scrap"),
-		String(HubState.profile.get("callsign", "")),
+		String(HubState.profile.get("callsign", "")) + "  -  " + FameRank.rank_name() + " rank",
 	]
 
 

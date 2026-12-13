@@ -1,0 +1,95 @@
+extends Node
+## Screenshots of the Fame rank (D6) in the hub. Needs a real renderer:
+##   VK_ICD_FILENAMES=/opt/lavapipe/lvp_icd.json xvfb-run -a godot --path . \
+##     --rendering-driver vulkan --resolution 1600x900 res://tests/fame_shots.tscn -- --shot=locker --fame=80 --out=/abs/x.png
+## Shots: locker (door: rank plate), card (door open: service card),
+## board (Sarge's rank board), broker (Gearhead's shelves), ring (terminal).
+
+
+func _frames(n: int) -> void:
+	for i in n:
+		await get_tree().process_frame
+
+
+func _ready() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	var shot := "locker"
+	var out := "/tmp/fame.png"
+	var fame := 80
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--shot="): shot = a.trim_prefix("--shot=")
+		elif a.begins_with("--out="): out = a.trim_prefix("--out=")
+		elif a.begins_with("--fame="): fame = int(a.trim_prefix("--fame="))
+	GameState.save_path = "user://fame_shots_save.json"
+	LootVault.save_path = "user://fame_shots_loot.json"
+	HubState.set("save_path", "user://fame_shots_hub.json")
+	GameState.new_game()
+	GameState.runs = 23
+	GameState.extracts = 14
+	HubState.new_game()
+	HubState.credits = 4200
+	HubState.fame = fame
+	HubState.profile["created"] = true
+	HubState.profile["callsign"] = "Tyler"
+	var hub: Node = load("res://scripts/hub/hub.gd").new()
+	add_child(hub)
+	await _frames(10)
+	var cam := Camera3D.new()
+	cam.fov = 55.0
+	hub.add_child(cam)
+	hub.pilot.controls_enabled = false
+	match shot:
+		"locker", "card":
+			var locker: HubBaseLocker = null
+			for n in hub.find_children("*", "Node3D", true, false):
+				if n is HubBaseLocker:
+					locker = n
+			locker.refresh()
+			if shot == "card":
+				locker.toggle()
+				cam.global_position = locker.to_global(Vector3(-0.2, 1.35, 1.4))
+				cam.look_at(locker.to_global(Vector3(-0.85, 1.2, 0.5)))
+			else:
+				cam.global_position = locker.to_global(Vector3(0.15, 1.45, 1.45))
+				cam.look_at(locker.to_global(Vector3(0.0, 1.3, 0.3)))
+			hub.pilot.global_position = locker.to_global(Vector3(0, 0, 6))
+		"board":
+			var vend: Node3D = hub.modules["vendors"]
+			var xf: Transform3D = vend.shop_xform(vend.shop_index("quartermaster"))
+			cam.global_position = xf * Vector3(35.2, 1.7, -0.6)
+			cam.look_at(xf * Vector3(40.0, 1.5, -0.6))
+			hub.pilot.global_position = vend.use_point("quartermaster")
+		"broker":
+			var vend: Node3D = hub.modules["vendors"]
+			var br: Node3D = vend.broker
+			# Pin a day whose stock shows Legendary/Mystic parts.
+			for d in 60:
+				var date := "2031-01-%02d" % (d + 1) if d < 31 else "2031-02-%02d" % (d - 30)
+				var hi := 0
+				for e in VendorLogic.daily_stock(date):
+					if int(PartDB.get_part(String(e["id"])).get("tier", 0)) >= 4:
+						hi += 1
+				if hi >= 2:
+					br.set("date", date)
+					break
+			br.call("restock")
+			var xf: Transform3D = vend.shop_xform(vend.shop_index("broker"))
+			cam.global_position = xf * Vector3(32.6, 1.75, -0.95)
+			cam.look_at(xf * Vector3(34.45, 1.5, -0.95))
+			hub.pilot.global_position = vend.use_point("broker")
+		"ring":
+			var arena: Node = hub.modules["arena"]
+			var term: Node3D = arena.get("terminal")
+			term.call("refresh")
+			cam.global_transform = term.call("view")
+			hub.pilot.global_position = term.global_position + Vector3(0, 0, 4)
+	cam.current = true
+	await _frames(40)
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	img.save_png(out)
+	print("saved ", out, " ", img.get_size())
+	get_tree().quit(0)

@@ -20,6 +20,9 @@ const PaintPanel := preload("res://scripts/garage/paint_panel.gd")
 const LoadoutPanel := preload("res://scripts/garage/loadout_panel.gd")
 
 const ARMS: Array[String] = ["weapon_l", "weapon_r"]
+const IDLE_MESSAGE := "Click a build slot, then a stash part to fit it. Drag parts onto slots, or onto the other arm to swap."
+## Pre-deploy checklist entries (C3): [key, label, slot to select on click].
+const CHECKS := [["chassis", "Chassis", "chassis"], ["legs", "Locomotion", "legs"], ["core", "Core", "core"], ["weapon", "Weapon", "weapon_l"], ["power", "Power", "core"], ["owned", "Parts owned", ""]]
 const JUNK_TOOLTIP := "Free weak loadout (junk parts can't be lost, sold or stripped). Anything you salvage is kept if you extract."
 
 var mode: String = "build"
@@ -40,9 +43,14 @@ var mode_buttons: Dictionary = {}
 var scrap_label: Label
 var record_label: Label
 var message_label: Label
+var _jury_offer: String = ""   # uid whose next click fits it jury-rigged
 var report_label: Label
 var build_hint: Label
 var deploy_button: Button
+var check_row: HBoxContainer
+var check_pills: Dictionary = {}   # key -> Button
+var deploy_reason: Label
+var recall_pill: Label
 var swap_button: Button
 var junk_button: Button
 var map_button: Button
@@ -107,8 +115,11 @@ func _build_ui() -> void:
 
 func _build_top_bar() -> Control:
 	var p := Style.panel(Style.PANEL, 8)
-	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 12)
+	# Flows onto a second row when the window (or UI scale) leaves too little
+	# width, instead of pushing the Scrap counter off screen (C1).
+	var hb := HFlowContainer.new()
+	hb.add_theme_constant_override("h_separation", 12)
+	hb.add_theme_constant_override("v_separation", 6)
 	p.add_child(hb)
 	var title := Style.label("SCRAPLINE", 24, Style.ACCENT)
 	hb.add_child(title)
@@ -123,30 +134,27 @@ func _build_top_bar() -> Control:
 		var b := Style.button(String(m[1]), 15)
 		b.toggle_mode = true
 		b.button_group = group
-		b.custom_minimum_size = Vector2(120, 34)
+		b.custom_minimum_size = Vector2(112, 34)
 		b.button_pressed = m[0] == mode
 		b.pressed.connect(set_mode.bind(String(m[0])))
 		hb.add_child(b)
 		mode_buttons[m[0]] = b
 	var inv_btn := Style.button("INVENTORY", 15)  # scripts/inventory/inventory_screen.gd
-	inv_btn.custom_minimum_size = Vector2(130, 34)
+	inv_btn.custom_minimum_size = Vector2(124, 34)
 	inv_btn.tooltip_text = "Stash grid: equip parts and mount or remove attachments."
 	inv_btn.pressed.connect(open_inventory)
 	hb.add_child(inv_btn)
 	var salvage_btn := Style.button("SALVAGE BAY", 15)  # Loot: scripts/loot/salvage_bay.gd
-	salvage_btn.custom_minimum_size = Vector2(140, 34)
-	salvage_btn.tooltip_text = "Open locked crates, sell valuables and craft cracking tools."
+	salvage_btn.custom_minimum_size = Vector2(136, 34)
+	salvage_btn.tooltip_text = "Remote fence: sell from home for 60% of hub prices, view your crate vault and craft cracking tools. Gearhead's on Vendor Row pays full price; crack crates at the Pilot Bay crate counter or your Workbench."
 	salvage_btn.pressed.connect(_open_salvage_bay)
 	hb.add_child(salvage_btn)
 	hb.add_child(GadgetBeltPanel.make_button(self))  # gadgets: opens the gadget belt panel
 	hb.add_child(PilotScreen.bay_button(self))  # progression: Pilot screen
-	message_label = Style.label("", 14, Style.TEXT_DIM)
-	message_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	message_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	message_label.clip_text = true
-	message_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	hb.add_child(message_label)
+	var fill := Control.new()
+	fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(fill)
 	record_label = Style.label("", 13, Style.TEXT_DIM)
 	record_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hb.add_child(record_label)
@@ -155,6 +163,23 @@ func _build_top_bar() -> Control:
 	scrap_label = Style.label("0 SCRAP", 22, Style.SCRAP)
 	sp.add_child(scrap_label)
 	hb.add_child(sp)
+	return p
+
+
+## Full-width message bar above the bay: every equip / lock / workshop
+## message lands here in full (C2). It used to be squeezed into the top bar
+## and cut to one word ("Fit", "Re", "Tie").
+func _build_message_bar() -> Control:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", Style.box(Color(0.07, 0.075, 0.09, 0.96), Style.BORDER, 1, 5, 6))
+	message_label = Style.label(IDLE_MESSAGE, 15, Style.TEXT_FAINT)
+	message_label.name = "MessageBar"
+	message_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	message_label.max_lines_visible = 2
+	message_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	message_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	message_label.custom_minimum_size = Vector2(0, 22)
+	p.add_child(message_label)
 	return p
 
 
@@ -182,6 +207,7 @@ func _build_left() -> Control:
 		row.connect("selected", select_slot)
 		row.connect("unequip_requested", unequip_slot)
 		row.connect("part_dropped", func(s: String, u: String) -> void: equip_part(u, s))
+		row.connect("recall_toggled", toggle_recall)
 		v.add_child(row)
 		slot_rows[slot] = row
 		if slot == "weapon_l":
@@ -215,6 +241,7 @@ func _build_center() -> Control:
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.size_flags_stretch_ratio = 1.6
 	v.add_theme_constant_override("separation", 8)
+	v.add_child(_build_message_bar())
 
 	center_stack = Control.new()
 	center_stack.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -270,9 +297,13 @@ func _build_center() -> Control:
 	# Deploy bar.
 	var dp := Style.panel(Style.PANEL, 8)
 	v.add_child(dp)
+	var dv := VBoxContainer.new()
+	dv.add_theme_constant_override("separation", 6)
+	dp.add_child(dv)
+	dv.add_child(_build_checklist())
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 8)
-	dp.add_child(hb)
+	dv.add_child(hb)
 	deploy_button = Style.accent_button("LINK IN: Deploy to Outer Yard", 19)
 	deploy_button.custom_minimum_size = Vector2(0, 56)
 	deploy_button.clip_text = true
@@ -306,6 +337,131 @@ func _build_center() -> Control:
 	reset_button.pressed.connect(_on_reset)
 	side.add_child(reset_button)
 	return v
+
+
+## Pre-deploy checklist strip right above LINK IN (C3). Each pill is green
+## when that requirement is met and red when it blocks the deploy; clicking
+## a red pill selects the slot that fixes it. When anything is red, the
+## first reason is spelled out at the end of the strip and on the button.
+func _build_checklist() -> Control:
+	check_row = HBoxContainer.new()
+	check_row.name = "DeployChecklist"
+	check_row.add_theme_constant_override("separation", 6)
+	var head := Style.label("PRE-DEPLOY", 12, Style.TEXT_FAINT)
+	head.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	check_row.add_child(head)
+	for c in CHECKS:
+		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
+		b.add_theme_font_size_override("font_size", 12)
+		b.custom_minimum_size = Vector2(0, 24)
+		var slot := String(c[2])
+		b.pressed.connect(func() -> void:
+			if slot != "" and mode == "build":
+				select_slot(slot))
+		check_row.add_child(b)
+		check_pills[String(c[0])] = b
+	recall_pill = Label.new()
+	recall_pill.name = "RecallPill"
+	recall_pill.add_theme_font_size_override("font_size", 12)
+	recall_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	recall_pill.mouse_filter = Control.MOUSE_FILTER_STOP
+	check_row.add_child(recall_pill)
+	deploy_reason = Style.label("", 13, Style.BAD)
+	deploy_reason.name = "DeployReason"
+	deploy_reason.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	deploy_reason.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	deploy_reason.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	deploy_reason.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	deploy_reason.clip_text = true
+	check_row.add_child(deploy_reason)
+	return check_row
+
+
+## Status of each pre-deploy check: key -> {ok, text, why}.
+static func deploy_checks(s: Dictionary, owned_ok: bool) -> Dictionary:
+	var lo: Dictionary = GameState.loadout
+	var out := {}
+	var empty := func(slot: String) -> bool: return String(lo.get(slot, "")) == ""
+	out["chassis"] = {"ok": not empty.call("chassis"), "short": "fit a chassis", "why": "No chassis fitted. Click CHASSIS and pick one from the stash."}
+	out["legs"] = {"ok": not empty.call("legs"), "short": "fit locomotion", "why": "No locomotion fitted. Click LOCOMOTION and pick one from the stash."}
+	out["core"] = {"ok": not empty.call("core"), "short": "fit a core", "why": "No core fitted. Click CORE and pick one from the stash."}
+	out["weapon"] = {"ok": not (empty.call("weapon_l") and empty.call("weapon_r")), "short": "fit a weapon", "why": "No weapon fitted. Fit at least one arm weapon."}
+	var draw := int(s.get("power_draw", 0))
+	var output := int(s.get("power_output", 0))
+	out["power"] = {"ok": draw <= output, "text": "Power %d/%d" % [draw, output], "short": "power over budget", "why": "Power over budget (%d / %d). Swap a part or fit a bigger core." % [draw, output]}
+	out["owned"] = {"ok": owned_ok, "short": "loadout uses parts you don't own", "why": "This loadout uses parts you no longer own. Fit replacements from the stash."}
+	return out
+
+
+func _refresh_checklist(s: Dictionary, owned_ok: bool) -> void:
+	if check_row == null:
+		return
+	var checks := deploy_checks(s, owned_ok)
+	var reasons: Array[String] = []
+	var shorts: Array[String] = []
+	for c in CHECKS:
+		var key := String(c[0])
+		var st: Dictionary = checks[key]
+		var ok := bool(st["ok"])
+		var b: Button = check_pills[key]
+		b.text = "%s %s" % ["✓" if ok else "✗", String(st.get("text", c[1]))]
+		b.tooltip_text = "Ready." if ok else String(st["why"])
+		var col: Color = Style.GOOD if ok else Style.BAD
+		b.add_theme_color_override("font_color", col)
+		b.add_theme_color_override("font_hover_color", col.lightened(0.2))
+		b.add_theme_stylebox_override("normal", Style.box(col.darkened(0.82), col.darkened(0.45), 1, 10, 4))
+		b.add_theme_stylebox_override("hover", Style.box(col.darkened(0.74), col.darkened(0.3), 1, 10, 4))
+		b.add_theme_stylebox_override("pressed", Style.box(col.darkened(0.74), col.darkened(0.3), 1, 10, 4))
+		# The "parts owned" pill only shows when it's the problem.
+		if key == "owned":
+			b.visible = not ok
+		if not ok:
+			reasons.append(String(st["why"]))
+			shorts.append(String(st["short"]))
+	# Any other error from the stats (future rules) still blocks and shows.
+	for e in s.get("errors", []):
+		var known := false
+		for k in ["chassis", "locomotion", "core", "weapon", "power"]:
+			if String(e).containsn(k):
+				known = true
+		if not known:
+			reasons.append(String(e))
+			shorts.append(String(e).trim_suffix("."))
+	_refresh_recall_pill()
+	if reasons.is_empty():
+		deploy_reason.text = "Ready to link in."
+		deploy_reason.add_theme_color_override("font_color", Style.GOOD)
+		deploy_reason.tooltip_text = ""
+	else:
+		deploy_reason.text = "Can't link in: " + ", ".join(shorts)
+		deploy_reason.add_theme_color_override("font_color", Style.BAD)
+		deploy_reason.tooltip_text = "\n".join(reasons)
+		deploy_button.text = "LINK IN blocked: fix %d item%s" % [reasons.size(), "" if reasons.size() == 1 else "s"]
+		deploy_button.tooltip_text = "\n".join(reasons)
+
+
+func _refresh_recall_pill() -> void:
+	var cap := GameState.recall_capacity()
+	var picked := GameState.active_recall_slots()
+	var names: Array = []
+	for sl in picked.slice(0, cap):
+		names.append(String(PartDB.SLOT_LABELS.get(sl, sl)))
+	var col := Color(0.4, 1.0, 0.55)
+	if cap <= 0:
+		recall_pill.text = " RECALL: none "
+		col = Style.TEXT_FAINT
+	elif names.is_empty():
+		recall_pill.text = " RECALL %d: best part%s " % [cap, "" if cap == 1 else "s"]
+		col = Style.WARN
+	else:
+		recall_pill.text = " RECALL %d/%d: %s " % [mini(names.size(), cap), cap, ", ".join(names)]
+	recall_pill.add_theme_color_override("font_color", col)
+	recall_pill.add_theme_stylebox_override("normal", Style.box(col.darkened(0.82), col.darkened(0.45), 1, 10, 4))
+	recall_pill.tooltip_text = ("Recall Tags for a Red Yard death on this map: %d (free tags + spares, max 2 spares).\n" % cap
+		+ "Click TAG on a build slot to choose which parts they keep. Untagged ones keep your best parts.")
+	if bay:
+		bay.call("set_recall_tags", picked.slice(0, cap))
 
 
 func _build_right() -> Control:
@@ -345,6 +501,23 @@ func set_mode(m: String) -> void:
 
 ## Selects a slot in the BUILD panel and filters the stash to parts that fit.
 ## Selecting the selected slot again clears the selection.
+## Clips / unclips a Recall Tag on a slot (C7). Returns "" or the error.
+func toggle_recall(slot: String) -> String:
+	var had := GameState.recall_slots.has(slot)
+	var err := GameState.toggle_recall(slot)
+	if err != "":
+		return _msg(err, false)
+	var label := String(PartDB.SLOT_LABELS.get(slot, slot))
+	var used := GameState.recall_slots.size()
+	var cap := GameState.recall_capacity()
+	if had:
+		_msg("Unclipped the Recall Tag from %s. %d of %d tag%s clipped on." % [label, used, cap, "" if cap == 1 else "s"], true)
+	else:
+		_msg("Recall Tag clipped to %s: a Red Yard death keeps this part. %d of %d tag%s clipped on." % [label, used, cap, "" if cap == 1 else "s"], true)
+	refresh_all()
+	return ""
+
+
 func select_slot(slot: String) -> void:
 	if mode != "build":
 		set_mode("build")
@@ -372,12 +545,27 @@ func equip_part(uid: String, slot: String = "") -> String:
 	var from := GameState.equipped_slot(uid)
 	if from in ARMS and slot in ARMS and String(GameState.equipped.get(slot, "")) != "":
 		return swap_arms()
-	var err := GameState.equip(slot, uid)
+	# Over-tier part: the first click explains the lock; if it can be
+	# jury-rigged, a second click on the same part fits it that way.
+	var tier := int(PartDB.get_part(String(GameState.get_instance(uid).get("id", ""))).get("tier", 0))
+	var jury := _jury_offer == uid and HomeBase.can_jury_rig(tier)
+	var err := GameState.equip(slot, uid, jury)
 	if err != "":
+		# Offer the jury-rig only for the tier-lock error itself; any other
+		# failure (wrong slot, etc.) shows its real message.
+		if not jury and err == HomeBase.tier_block_reason(tier) and HomeBase.can_jury_rig(tier) and GameState.equipped_slot(uid) == "":
+			_jury_offer = uid
+			_msg("%s. Click it again to jury-rig it: affixes off, condition capped at %d%%." % [HomeBase.tier_lock_label(tier), int(HomeBase.JURY_CONDITION_CAP * 100.0)], false)
+			return err
+		_jury_offer = ""
 		_msg(err, false)
 		return err
+	_jury_offer = ""
 	GameState.save_game()
-	_msg("Fitted %s to %s." % [_name(uid), PartDB.SLOT_LABELS[slot]], true)
+	if GameState.is_jury_rigged(uid):
+		_msg("Jury-rigged %s to %s: affixes off, condition capped at %d%% until %s." % [_name(uid), PartDB.SLOT_LABELS[slot], int(HomeBase.JURY_CONDITION_CAP * 100.0), HomeBase.tier_lock_label(tier).trim_prefix("Needs ")], true)
+	else:
+		_msg("Fitted %s to %s." % [_name(uid), PartDB.SLOT_LABELS[slot]], true)
 	refresh_all()
 	return ""
 
@@ -426,6 +614,7 @@ func refresh_all() -> void:
 	deploy_button.disabled = (s["errors"] as Array).size() + extra.size() > 0
 	_refresh_map_button()
 	deploy_button.tooltip_text = "Fix the red items in the BUILD panel first." if deploy_button.disabled else "Deploy this build. Equipped parts wear down; a severed link loses your haul."
+	_refresh_checklist(s, extra.is_empty())
 	stash_panel.call("refresh")
 	if workshop_panel.visible:
 		workshop_panel.call("refresh")
@@ -468,6 +657,7 @@ func _name(uid: String) -> String:
 
 func _msg(text: String, ok: bool) -> String:
 	message_label.text = text
+	message_label.tooltip_text = text  # in case a very long message still clips
 	message_label.add_theme_color_override("font_color", Style.GOOD if ok else Style.BAD)
 	return "" if ok else text
 
@@ -542,7 +732,7 @@ func _refresh_map_button() -> void:
 func _on_deploy() -> void:
 	var s := Logic.current_stats()
 	if (s["errors"] as Array).size() > 0 or not GameState.loadout_fits_inventory(GameState.loadout):
-		_msg("Build can't deploy yet. Fix the red items in the BUILD panel.", false)
+		_msg("Build can't deploy yet: " + String(deploy_button.tooltip_text).replace("\n", " "), false)
 		return
 	GameState.deploy(false)
 

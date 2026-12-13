@@ -7,6 +7,10 @@ extends CanvasLayer
 ## and Settings with Gameplay, Graphics, Audio and Controls tabs.
 ##
 ## Other screens can open the settings directly with PauseMenu.open_settings().
+##
+## Run integrity (RunGuard): mid-run, "quit to desktop" asks first and then
+## severs the link under the zone's death rule (Outer Yard: haul lost; Red
+## Yard: equipped parts lost too).
 
 signal opened
 signal closed
@@ -18,6 +22,10 @@ var root: Control
 var dim: ColorRect
 var main_page: Control
 var settings_page: Control
+var confirm_page: Control            # mid-run quit confirm
+var _confirm_title: Label
+var _confirm_body: Label
+var _quit_button: Button
 var tabs: TabContainer
 var _mouse_before: int = Input.MOUSE_MODE_VISIBLE
 var _mouse_at_press: int = -1
@@ -30,6 +38,9 @@ var _bind_buttons: Dictionary = {}   # action -> Button
 var _status: Label
 var _controls: Dictionary = {}       # settings key -> Control (for refresh)
 var _dragging: bool = false
+var _sub: Label                      # "LINK PAUSED" line, shows the economy profile
+var _profile_pick: OptionButton
+var _profile_note: Label
 
 
 func _ready() -> void:
@@ -49,7 +60,7 @@ func _input(event: InputEvent) -> void:
 		_press_frame = Engine.get_process_frames()
 		if is_open:
 			get_viewport().set_input_as_handled()
-			if settings_page.visible and not _opened_direct:
+			if (settings_page.visible and not _opened_direct) or confirm_page.visible:
 				_show_main()
 			else:
 				close()
@@ -85,6 +96,7 @@ func open() -> void:
 	if DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	root.visible = true
+	_refresh_profile()
 	_show_main()
 	root.modulate.a = 0.0
 	create_tween().tween_property(root, "modulate:a", 1.0, 0.12)
@@ -115,7 +127,46 @@ func close() -> void:
 	closed.emit()
 
 
+## Quit button. Mid-run it opens the confirm page instead (see _confirm_quit).
 func _quit() -> void:
+	if RunGuard.live_world(get_tree()) != null:
+		_show_confirm()
+		return
+	_save_and_quit()
+
+
+## Confirmed: sever the run (zone death rule, saved) and quit.
+func _confirm_quit() -> void:
+	var world := RunGuard.live_world(get_tree())
+	if world:
+		world.call("sever_on_quit")
+	_save_and_quit()
+
+
+## The confirm text for the current run: [title, body], or [] outside a run.
+func quit_warning() -> Array:
+	var world := RunGuard.live_world(get_tree())
+	if world == null:
+		return []
+	var map_id := String(world.get("map_id"))
+	var zone := String(world.get("player_zone"))
+	var junk := bool(world.get("junk_run"))
+	var title := RunGuard.quit_warning(map_id, zone, junk)
+	var zname := String(MapDB.zone(map_id, zone).get("name", zone))
+	var body := "You're mid-run in the %s. Quitting counts as a severed link:\n" % zname
+	if junk:
+		body += "everything you're carrying is lost. The junkyard bot costs nothing."
+	elif title.contains("equipped"):
+		var tags := RunGuard.spare_tags() + int(MapDB.death_rules(map_id, zone).get("recall_tags", 0))
+		body += "your haul, your gadget belt and your equipped parts are lost"
+		body += " (%d Recall Tag%s %s)." % [tags, "" if tags == 1 else "s", RunGuard.tag_keeps(tags)] if tags > 0 else "."
+	else:
+		body += "your haul and your gadget belt are lost, and your equipped parts come home worn."
+	body += "\n\nClosing the window or crashing counts the same."
+	return [title, body]
+
+
+func _save_and_quit() -> void:
 	for n in [GameState, HubState]:
 		if n and n.has_method("save_game"):
 			n.call("save_game")
@@ -144,6 +195,8 @@ func _build() -> void:
 	root.add_child(main_page)
 	settings_page = _build_settings()
 	root.add_child(settings_page)
+	confirm_page = _build_confirm()
+	root.add_child(confirm_page)
 
 
 func _center(w: float, h: float) -> PanelContainer:
@@ -169,6 +222,7 @@ func _build_main() -> Control:
 	var sub := Style.label("LINK PAUSED", 13, Style.TEXT_DIM)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(sub)
+	_sub = sub
 	v.add_child(Style.hsep())
 	var resume := Style.accent_button("Resume", 20)
 	resume.custom_minimum_size = Vector2(0, 52)
@@ -189,6 +243,7 @@ func _build_main() -> Control:
 	quit.add_theme_color_override("font_color", Style.BAD)
 	quit.pressed.connect(_quit)
 	v.add_child(quit)
+	_quit_button = quit
 	var hint := Style.label("Esc / Start to resume", 12, Style.TEXT_FAINT)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(hint)
@@ -345,7 +400,63 @@ func _tab_gameplay() -> Control:
 	_slider(v, "hud_opacity", "HUD opacity", 0.3, 1.0, 0.05, _pct)
 	_toggle(v, "show_hints", "Show control hints")
 	_toggle(v, "show_fps", "Show FPS counter")
+	_section(v, "Economy profile")
+	_profile_row(v)
 	return pv[0]
+
+
+# ------------------------------------------------------- economy profile
+## Playtest (bankroll) or Real economy (own save files, normal prices and
+## gates). See scripts/dev/save_profile.gd.
+func _profile_row(v: VBoxContainer) -> void:
+	var h := _row(v, "Profile", "Playtest tops your wallet up for quick feature checks. Real economy is a separate pilot and save with the normal start and no bankroll.")
+	var o := OptionButton.new()
+	o.focus_mode = Control.FOCUS_NONE
+	o.custom_minimum_size = Vector2(260, 0)
+	for id in SaveProfile.IDS:
+		o.add_item(SaveProfile.display_name(String(id)))
+	o.item_selected.connect(_on_profile_picked)
+	h.add_child(o)
+	_profile_pick = o
+	_profile_note = Style.label("", 12, Style.TEXT_FAINT)
+	_profile_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(_profile_note)
+	_refresh_profile()
+
+
+## Switching is only allowed in the hub or mech bay, never mid-run.
+func _profile_switch_allowed() -> bool:
+	var main := get_tree().current_scene
+	var cur: Variant = main.get("current") if main else null
+	return cur is Node and ["Hub", "Garage"].has(String((cur as Node).name))
+
+
+func _on_profile_picked(i: int) -> void:
+	var id := String(SaveProfile.IDS[i])
+	if id == SaveProfile.active():
+		return
+	if not _profile_switch_allowed():
+		_refresh_profile()
+		_profile_note.text = "Finish or leave the run first: profiles switch in the hub or mech bay."
+		_profile_note.add_theme_color_override("font_color", Style.BAD)
+		return
+	for n in [GameState, HubState, LootVault]:
+		n.call("save_game")
+	SaveProfile.switch_to(id)
+	close()
+	GameState.request_scene("hub")
+
+
+func _refresh_profile() -> void:
+	if _sub:
+		_sub.text = "LINK PAUSED  ·  REAL ECONOMY" if SaveProfile.is_real() else "LINK PAUSED  ·  PLAYTEST BANKROLL" if PlaytestMode.enabled() else "LINK PAUSED"
+	if _profile_pick:
+		_profile_pick.select(maxi(0, SaveProfile.IDS.find(SaveProfile.active())))
+	if _profile_note:
+		_profile_note.remove_theme_color_override("font_color")
+		var where := "user://profiles/real/" if SaveProfile.is_real() else "the original save files"
+		_profile_note.text = "Saving to %s.%s Switching reloads into the hub; each profile keeps its own pilot, parts and wallet." % [
+			where, " (Set by the command line for this session.)" if SaveProfile.from_command_line() else ""]
 
 
 func _tab_graphics() -> Control:
@@ -401,11 +512,63 @@ func _tab_controls() -> Control:
 func _show_main() -> void:
 	main_page.visible = true
 	settings_page.visible = false
+	confirm_page.visible = false
+	var in_run := RunGuard.live_world(get_tree()) != null
+	_quit_button.text = "Quit to desktop (link severed)" if in_run else "Save and quit to desktop"
+
+
+func _show_confirm() -> void:
+	var w := quit_warning()
+	if w.is_empty():
+		return
+	_confirm_title.text = String(w[0]).to_upper()
+	_confirm_body.text = String(w[1])
+	main_page.visible = false
+	settings_page.visible = false
+	confirm_page.visible = true
+
+
+func _build_confirm() -> Control:
+	var p := _center(520, 330)
+	p.add_theme_stylebox_override("panel", Style.box(Color(0.09, 0.05, 0.05, 0.98), Style.BAD, 2, 8, 22))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	p.add_child(v)
+	var head := Style.label("QUIT MID-RUN?", 14, Style.TEXT_DIM)
+	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(head)
+	_confirm_title = Style.label("QUIT = HAUL LOST", 26, Style.BAD)
+	_confirm_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_confirm_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(_confirm_title)
+	v.add_child(Style.hsep())
+	_confirm_body = Style.label("", 15, Style.TEXT)
+	_confirm_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_confirm_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(_confirm_body)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	v.add_child(row)
+	var back := Style.accent_button("Keep playing", 17)
+	back.custom_minimum_size = Vector2(0, 46)
+	back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	back.pressed.connect(_show_main)
+	row.add_child(back)
+	var go := Style.button("Sever link and quit", 15)
+	go.custom_minimum_size = Vector2(0, 46)
+	go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	go.add_theme_color_override("font_color", Style.BAD)
+	go.pressed.connect(_confirm_quit)
+	row.add_child(go)
+	p.visible = false
+	return p
 
 
 func _show_settings(tab: int) -> void:
 	_refresh_controls()
+	_refresh_profile()
 	main_page.visible = false
+	confirm_page.visible = false
 	settings_page.visible = true
 	tabs.current_tab = clampi(tab, 0, tabs.get_tab_count() - 1)
 	_status.text = ""

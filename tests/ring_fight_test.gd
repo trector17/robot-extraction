@@ -1,0 +1,119 @@
+extends Node
+## Piloted ranked bouts (scripts/hub/arena/ring_fight.gd): real combat in
+## The Ring against a calibrated rival.
+## Run headless:  godot --headless --path . res://tests/ring_fight_test.tscn
+
+const RingFightScript := preload("res://scripts/hub/arena/ring_fight.gd")
+const Arena := preload("res://scripts/hub/modules/arena.gd")
+
+var failures: int = 0
+var checks: int = 0
+
+
+func check(cond: bool, what: String) -> void:
+	checks += 1
+	if cond:
+		print("  PASS  ", what)
+	else:
+		failures += 1
+		printerr("  FAIL  ", what)
+
+
+func frames(n: int) -> void:
+	for i in n:
+		await get_tree().physics_frame
+
+
+func _ready() -> void:
+	_run.call_deferred()
+
+
+func _bout(rival_id: String) -> void:
+	HubState.flags["arena"] = {"piloting": {"rival_id": rival_id, "pool_seed": Arena.POOL_SEED, "rival_elo": 1100,
+		"names": ["Rookie", "Rival"], "title": "RANKED  -  LIGHT CLASS"}}
+
+
+func _ring() -> Node3D:
+	var r: Node3D = RingFightScript.new()
+	add_child(r)
+	return r
+
+
+func _run() -> void:
+	print("== Ring fight test ==")
+	GameState.save_path = "user://ring_test_game.json"
+	GameState.new_game()
+	HubState.save_path = "user://ring_test_hub.json"
+	HubState.new_game()
+	var inv_before := JSON.stringify(GameState.inventory)
+	var gadgets_before := JSON.stringify(GameState.gadget_belt)
+
+	# --- spawn and countdown
+	_bout("r0")
+	var ring := _ring()
+	await frames(5)
+	check(ring.player != null and ring.rival != null and ring.rival.display_name != "", "ring: your bot and the rival spawn")
+	check(ring.rival.loadout == ring.rival_def["loadout"] and not ring.rival.part_instances.is_empty(), "ring: the rival fights its real build and parts")
+	check(ring.player.get_node_or_null("GadgetBelt") == null, "ring: gadgets stay in the locker")
+	check(not ring.player.controls_enabled and not ring.rival.is_physics_processing(), "ring: both bots wait for the countdown")
+	check(ring.is_in_group("yard") and ring.hud != null, "ring: HUD bound and robots find the ring")
+	ring.clock = -0.01
+	await frames(3)
+	check(ring.player.controls_enabled and ring.rival.is_physics_processing(), "ring: FIGHT! frees both bots")
+	# the rival engages
+	var p0: Vector3 = ring.rival.global_position
+	await frames(60)
+	check(ring.rival.global_position.distance_to(p0) > 0.2 or ring.rival.state == "engage", "ring: the rival's AI is fighting")
+	# hazards after 60 s: a saw chews the legs
+	ring.clock = ring.HAZARD_AT + 0.5
+	ring.rival.global_position = Vector3(ring.SAWS[0].x, 0.3, ring.SAWS[0].y)
+	var legs0 := float(ring.rival.parts["legs"]["hp"])
+	await frames(10)
+	check(ring.hazards_on and float(ring.rival.parts["legs"]["hp"]) < legs0, "ring: floor saws switch on after 60 s and hurt locomotion")
+	# robots stay inside the ring
+	ring.player.global_position = Vector3(30, 0.3, 0)
+	await frames(2)
+	check(Vector2(ring.player.global_position.x, ring.player.global_position.z).length() < ring.RING_R, "ring: nobody leaves the octagon")
+	# KO the rival
+	ring.rival._destroy_part("core", "kinetic")
+	await frames(2)
+	var res: Dictionary = HubState.flags["arena"].get("pilot_result", {})
+	check(ring.run_over and bool(res.get("won", false)) and String(res.get("method", "")) == "KO", "ring: destroying the rival's core is a KO win")
+	check(ring.rival.salvage.is_empty() and not ring.rival.is_in_group("wrecks"), "ring: nothing to strip in the Ring")
+	check(get_tree().get_nodes_in_group("pickups").is_empty(), "ring: no part drops")
+	check(float((res["taken"] as Array)[1]) > 0.0 and String(res.get("line", "")).contains("KO"), "ring: result records damage and the call")
+	ring.queue_free()
+	await frames(2)
+
+	# --- you get KO'd
+	_bout("r1")
+	ring = _ring()
+	await frames(3)
+	ring.clock = 1.0
+	ring.player._destroy_part("core", "kinetic")
+	await frames(2)
+	res = HubState.flags["arena"].get("pilot_result", {})
+	check(not bool(res.get("won", true)) and String(res["method"]) == "KO", "ring: losing your core is a KO loss")
+	ring.queue_free()
+	await frames(2)
+
+	# --- time limit: judges on damage dealt
+	_bout("r2")
+	ring = _ring()
+	await frames(3)
+	ring.clock = 1.0
+	await frames(1)
+	ring.player.take_hit("chassis", 60.0, "kinetic", null)   # hazard-style damage: credits nobody
+	check(float(ring.dealt_by()[1]) == 0.0 and float(ring.taken_by()[0]) > 0.0, "ring: unattributed damage counts for repairs, not for the judges")
+	ring.rival.take_hit("chassis", 40.0, "kinetic", ring.player)
+	ring.clock = ring.FIGHT_TIME - 0.001
+	await frames(3)
+	res = HubState.flags["arena"].get("pilot_result", {})
+	check(String(res.get("method", "")) == "Decision" and bool(res.get("won", false)), "ring: at 3:00 the judges award it on damage dealt")
+	ring.queue_free()
+	await frames(2)
+
+	check(JSON.stringify(GameState.inventory) == inv_before, "ring: owned parts are never lost")
+	check(JSON.stringify(GameState.gadget_belt) == gadgets_before, "ring: the gadget belt is untouched")
+	print("== %d checks, %d failed ==" % [checks, failures])
+	get_tree().quit(1 if failures > 0 else 0)

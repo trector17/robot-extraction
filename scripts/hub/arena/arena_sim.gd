@@ -18,6 +18,14 @@ extends RefCounted
 ##  - floor saws and flame vents switch on after 60 s
 ##  - at the time limit the judges award the fight on damage dealt
 ## Parts are never lost in the Ring: the sim only reads the loadouts.
+##
+## The Ring fights the build you actually own: pass each side's instances
+## (slot -> owned instance, see GameState.equipped_instances()) in opts as
+## inst_a / inst_b and condition, fusion stars, refine levels, affixes, mods,
+## set bonuses and chip modifiers all count (BuildStats.compute part_data).
+## Weapon behaviour profiles (data/mechanics/weapons.json) shape delivery:
+## cannons splash a second part, flamers add heat, charge weapons hit
+## harder but slower, blades finish every third hit, saws ramp up.
 
 const TICK_RATE := 10
 const DT := 0.1
@@ -46,12 +54,17 @@ const DAMAGE_MULT := {
 }
 
 
+const CombatConfig := preload("res://scripts/combat/combat_config.gd")
+
+
 class Fighter:
 	var idx: int = 0
 	var loadout: Dictionary = {}
 	var stats: Dictionary = {}
 	var parts: Dictionary = {}      # slot -> {"id", "hp", "max", "destroyed"}
 	var weapons: Dictionary = {}    # slot -> part data
+	var profiles: Dictionary = {}   # slot -> behaviour profile (weapons.json)
+	var combo: Dictionary = {}      # slot -> hits landed (blade finishers)
 	var cooldowns: Dictionary = {}
 	var pos: Vector2 = Vector2.ZERO
 	var vel: Vector2 = Vector2.ZERO
@@ -70,13 +83,16 @@ class Fighter:
 
 
 ## Runs a whole fight. opts (all optional): max_ticks (int),
-## no_throttle (bool: both pilots fire until they overheat).
+## no_throttle (bool: both pilots fire until they overheat),
+## inst_a / inst_b (slot -> owned instance dict for each side).
 static func simulate(lo_a: Dictionary, lo_b: Dictionary, seed_value: int, opts: Dictionary = {}) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var max_ticks: int = int(opts.get("max_ticks", MAX_TICKS))
-	var a := _make_fighter(0, lo_a, Vector2(-4.2, 0), 0.0, rng, opts)
-	var b := _make_fighter(1, lo_b, Vector2(4.2, 0), PI, rng, opts)
+	var ia: Dictionary = opts.get("inst_a", {})
+	var ib: Dictionary = opts.get("inst_b", {})
+	var a := _make_fighter(0, lo_a, ia, Vector2(-4.2, 0), 0.0, rng, opts)
+	var b := _make_fighter(1, lo_b, ib, Vector2(4.2, 0), PI, rng, opts)
 	var f: Array[Fighter] = [a, b]
 	var frames := PackedFloat32Array()
 	var events: Array = []
@@ -143,6 +159,8 @@ static func simulate(lo_a: Dictionary, lo_b: Dictionary, seed_value: int, opts: 
 		"accuracy": [_accuracy(a), _accuracy(b)],
 		"parts": [_parts_copy(a), _parts_copy(b)],
 		"loadouts": [lo_a.duplicate(), lo_b.duplicate()],
+		"insts": [ia.duplicate(true), ib.duplicate(true)],
+		"max_hp": [_max_copy(a), _max_copy(b)],
 	}
 
 
@@ -163,13 +181,12 @@ static func frame_of(frames: PackedFloat32Array, i: int, side: int) -> Dictionar
 	return {"pos": Vector2(frames[o], frames[o + 1]), "facing": frames[o + 2], "heat": frames[o + 3]}
 
 
-## Starting part health for a loadout: slot -> max hp.
-static func max_hp(lo: Dictionary) -> Dictionary:
+## Starting part health for a loadout (and its instances): slot -> max hp.
+static func max_hp(lo: Dictionary, insts: Dictionary = {}) -> Dictionary:
 	var out := {}
-	for slot in PartDB.SLOTS:
-		var p := PartDB.get_part(String(lo.get(slot, "")))
-		if not p.is_empty():
-			out[slot] = float(p.get("health", 50))
+	var pd: Dictionary = GameState.compute_stats(lo, insts)["part_data"]
+	for slot in pd:
+		out[slot] = float((pd[slot] as Dictionary).get("health", 50))
 	return out
 
 
@@ -186,22 +203,25 @@ static func clock(seconds: float) -> String:
 
 
 # ----------------------------------------------------------------- internals
-static func _make_fighter(idx: int, lo: Dictionary, pos: Vector2, facing: float, rng: RandomNumberGenerator, opts: Dictionary) -> Fighter:
+static func _make_fighter(idx: int, lo: Dictionary, insts: Dictionary, pos: Vector2, facing: float, rng: RandomNumberGenerator, opts: Dictionary) -> Fighter:
 	var x := Fighter.new()
 	x.idx = idx
 	x.loadout = lo.duplicate()
-	x.stats = GameState.compute_stats(lo)
+	x.stats = GameState.compute_stats(lo, insts)
 	x.pos = pos
 	x.facing = facing
+	var pd: Dictionary = x.stats["part_data"]
 	for slot in PartDB.SLOTS:
-		var id := String(lo.get(slot, ""))
-		var p := PartDB.get_part(id)
-		if p.is_empty():
+		if not pd.has(slot):
 			continue
+		var id := String(lo.get(slot, ""))
+		var p: Dictionary = pd[slot]
 		var hp := float(p.get("health", 50))
 		x.parts[slot] = {"id": id, "hp": hp, "max": hp, "destroyed": false}
 		if WEAPON_SLOTS.has(slot):
 			x.weapons[slot] = p
+			x.profiles[slot] = CombatConfig.profile(p)
+			x.combo[slot] = 0
 			x.cooldowns[slot] = rng.randf_range(0.0, 0.6)
 	var weight := maxf(10.0, float(x.stats.get("weight", 60.0)))
 	x.turn_rate = clampf(3.5 * 70.0 / weight, 1.5, 5.0)
@@ -334,7 +354,19 @@ static func _attack(me: Fighter, op: Fighter, rng: RandomNumberGenerator, tick: 
 		var wh := float(w.get("heat", 0))
 		if me.throttle < 100.0 and me.heat + wh > me.throttle:
 			continue
-		me.cooldowns[slot] = 1.0 / maxf(0.1, float(w.get("fire_rate", 1.0)))
+		var prof: Dictionary = me.profiles.get(slot, {})
+		var beh := String(prof.get("behaviour", "hitscan"))
+		var cd := 1.0 / maxf(0.1, float(w.get("fire_rate", 1.0)))
+		var dmg_mult := 1.0
+		match beh:
+			"charge":
+				# pilots charge about half their swings: harder hits, slower rhythm
+				var charge := 0.5
+				dmg_mult = lerpf(float(prof.get("tap_mult", 1.0)), float(prof.get("max_mult", 2.0)), charge)
+				cd += float(prof.get("charge_time", 0.8)) * charge
+			"grind":
+				dmg_mult = (float(prof.get("ramp_min", 1.0)) + float(prof.get("ramp_max", 1.0))) * 0.5
+		me.cooldowns[slot] = cd
 		me.shots += 1
 		var chance := 0.0
 		if melee:
@@ -351,16 +383,30 @@ static func _attack(me: Fighter, op: Fighter, rng: RandomNumberGenerator, tick: 
 		if rng.randf() < chance:
 			me.hits += 1
 			var part := _pick_part(op, me, rng)
+			if beh == "combo":
+				me.combo[slot] = int(me.combo[slot]) + 1
+				if int(me.combo[slot]) % maxi(1, int(prof.get("combo_length", 3))) == 0:
+					dmg_mult *= float(prof.get("finisher_mult", 1.0))
 			var mult: float = float((DAMAGE_MULT.get(dtype, {}) as Dictionary).get(part, 1.0))
-			var res := _damage(op, part, float(w.get("damage", 10)) * DAMAGE_SCALE * mult, tick, events)
+			var base_dmg := float(w.get("damage", 10)) * float(w.get("pellets", 1)) * DAMAGE_SCALE * dmg_mult
+			var res := _damage(op, part, base_dmg * mult, tick, events)
 			me.dealt += float(res["dmg"])
 			ev["hit"] = true
 			ev["part"] = res["part"]
 			ev["dmg"] = snappedf(float(res["dmg"]), 0.01)
 			ev["hp"] = snappedf(float(res["hp"]), 0.01)
 			# destroyed/ko events were appended by _damage; keep the shot first
-			var insert_at := events.size() - int(res["extra"])
-			events.insert(insert_at, ev)
+			events.insert(events.size() - int(res["extra"]), ev)
+			if beh == "projectile":
+				# splash catches a second part
+				var part2 := _pick_part(op, me, rng)
+				var sres := _damage(op, part2, base_dmg * float(prof.get("splash_mult", 0.5)) * float(prof.get("splash_falloff", 1.0)), tick, events)
+				me.dealt += float(sres["dmg"])
+				if float(sres["dmg"]) > 0.0:
+					events.insert(events.size() - int(sres["extra"]), {"k": "splash", "t": tick, "who": op.idx, "part": sres["part"], "dmg": snappedf(float(sres["dmg"]), 0.01), "hp": snappedf(float(sres["hp"]), 0.01)})
+			elif beh == "flame":
+				# the target burns: extra heat (no damage spike)
+				_add_heat(op, float(prof.get("burn_heat_per_sec", 0.0)) * float(prof.get("burn_time", 0.0)) * 0.5, tick, events)
 		else:
 			events.append(ev)
 		_add_heat(me, wh, tick, events)
@@ -451,6 +497,13 @@ static func _hp_fraction(x: Fighter) -> float:
 
 static func _accuracy(x: Fighter) -> float:
 	return float(x.hits) / float(x.shots) if x.shots > 0 else 0.0
+
+
+static func _max_copy(x: Fighter) -> Dictionary:
+	var out := {}
+	for slot in x.parts:
+		out[slot] = float(x.parts[slot]["max"])
+	return out
 
 
 static func _parts_copy(x: Fighter) -> Dictionary:

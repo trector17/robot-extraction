@@ -6,8 +6,14 @@ extends "res://scripts/hub/vendors/counter_base.gd"
 ## drone takes it home. Your spares are laid out on the SELL mat; click one,
 ## the keeper turns it over and makes an offer, and the cash register (or
 ## Enter) accepts. Junk and equipped parts wear a red tag saying why not.
+## Gearhead's is the hub's one full-price buyer (design D2): the mat lays
+## out every part COPY on its own (you pick which one goes, priced by
+## VendorLogic.instance_price), plus your valuables (whole stack), finished
+## collection sets (with the collector's bonus) and single collectibles.
+## The garage Salvage Bay only fences remotely for a cut.
 
 const PartModels := preload("res://scripts/hub/vendors/part_models.gd")
+const ItemModels := preload("res://scripts/inventory/item_models.gd")
 const A := preload("res://scripts/hub/vendors/vendor_art.gd")
 
 const COUNTER_X := 32.3
@@ -28,10 +34,10 @@ const CRATE := Vector3(32.15, TOP_Y, 1.68)
 var date: String = ""   # "" = today (tests may pin a date)
 var stock: Array = []        # VendorLogic.daily_stock entries
 var stock_nodes: Array = []  # [{id, model, tag, click, home}]
-var sell_nodes: Array = []   # [{id, model, tag, click, home}]
+var sell_nodes: Array = []   # [{key, kind, id, uid, model, tag, click, home, why}]
 var sell_page: int = 0
 var picked_buy: int = -1     # stock index sitting on the counter
-var picked_sell: String = "" # part id in the keeper's hands
+var picked_sell: String = "" # mat entry key in the keeper's hands (part uid, "item:<id>" or "set:<id>")
 var _sell_model: Node3D
 var _spin: float = 0.0
 var bell_click: HubClickable
@@ -245,11 +251,26 @@ func _refresh_stock_tag(k: int) -> void:
 		c.enabled = false
 		c.tooltip = ""
 		return
-	tag.text = "%d CR\nx%d" % [price, left]
-	tag.modulate = Color(0.1, 0.08, 0.05)
+	var tier := int(PartDB.get_part(id).get("tier", 0))
+	var rank_why := FameRank.gearhead_block(tier)
+	if rank_why != "":
+		# Fame-locked top stock (D6): on the shelf, but the tag names the rank.
+		var need := FameRank.rank_for_tier(tier)
+		tag.text = "%s\nRANK" % FameRank.rank_name(need).to_upper()
+		tag.modulate = FameRank.color(need).darkened(0.7)
+		c.enabled = true
+		c.tooltip = "%s\n%s\n%d Credits   RESERVED FOR %s RANK\nYou are %s. Earn Fame in the Ring and on contracts,\nor build a home Robot Assembly that fits tier %d." % [
+			PartDB.part_name(id).to_upper(), PartDB.describe(id), price, FameRank.rank_name(need).to_upper(), FameRank.progress_text(), tier]
+		return
+	# Tier lock (D4): the shelf tag says which assembly mark it needs.
+	var t := int(PartDB.get_part(id).get("tier", 0))
+	var lock := HomeBase.tier_lock_label(t)
+	tag.text = "%d CR\nx%d" % [price, left] + ("\nNEEDS %s" % HomeBase.tier_lock_badge(t) if lock != "" else "")
+	tag.modulate = Color(0.55, 0.06, 0.04) if lock != "" else Color(0.1, 0.08, 0.05)
 	c.enabled = true
-	c.tooltip = "%s\n%s\n%d Credits   %d in stock   (you own %d)\nClick to put it on the counter" % [
-		PartDB.part_name(id).to_upper(), PartDB.describe(id), price, left, GameState.owned(id)]
+	c.tooltip = "%s\n%s\n%d Credits   %d in stock   (you own %d)\n%sClick to put it on the counter" % [
+		PartDB.part_name(id).to_upper(), PartDB.describe(id), price, left, GameState.owned(id),
+		("LOCKED: %s. You can't fit it yet.\n" % lock) if lock != "" else ""]
 
 
 func _on_stock_click(_b: int, _p: Vector3, k: int) -> void:
@@ -277,12 +298,35 @@ func pick_stock(k: int) -> void:
 	var id := String(n["id"])
 	var price := VendorLogic.buy_price(id)
 	register_label.text = "-%d" % price
-	if HubState.can_afford("credits", price):
+	var lock := lock_warning(id)
+	register_label.modulate = Color(1.6, 0.35, 0.3) if lock != "" else Color.WHITE
+	var rank_why := FameRank.gearhead_block(int(PartDB.get_part(id).get("tier", 0)))
+	if rank_why != "":
+		var need := FameRank.rank_for_tier(int(PartDB.get_part(id).get("tier", 0)))
+		say("Easy, %s. The %s is for %ss and up. Make a name for yourself first." % [callsign(), PartDB.part_name(id), FameRank.rank_name(need)], 5.0)
+	elif lock != "":
+		# Warn before the sale: the pilot's assembly can't fit this yet.
+		register_label.text = "LOCKED"
+		say(lock, 6.0)
+	elif HubState.can_afford("credits", price):
 		var lines := ["%s. %d Credits, and that's me being generous.", "Good eye. %s, %d Credits flat.", "%s? %d Credits. No haggling, I've got a stall to run."]
 		say(String(lines[k % lines.size()]) % [PartDB.part_name(id), price], 5.0)
 	else:
 		say("That %s is %d Credits, %s. You've got %d. Do the maths." % [PartDB.part_name(id), price, callsign(), HubState.credits], 5.0)
 	hub.set_hint(_hint())
+
+
+## Gearhead's warning when a part on the counter is above the pilot's
+## assembly tier, or "" if it fits.
+func lock_warning(id: String) -> String:
+	var t := int(PartDB.get_part(id).get("tier", 0))
+	if not HomeBase.is_tier_locked(t):
+		return ""
+	var tail := "Ring the bell if you still want it, %d Credits." % VendorLogic.buy_price(id)
+	if HomeBase.can_jury_rig(t):
+		tail = "You could jury-rig it, but the affixes won't work. " + tail
+	return "Heads up, %s: that %s needs Assembly %s (Lv%d). Your rig can't fit it yet. %s" % [
+		callsign(), PartDB.part_name(id), HomeBase.tier_lock_badge(t), int(HomeBase.tier_lock(t).get("level", 0)), tail]
 
 
 func _return_buy() -> void:
@@ -308,7 +352,10 @@ func confirm_buy() -> bool:
 	var why := VendorLogic.buy_block_reason(id, date)
 	_ring_bell()
 	if why != "" or not VendorLogic.buy_part(id, date):
-		say("Not enough Credits, %s. Come back after a run." % callsign() if why != "Sold out" else "Sold out, sorry.", 3.0)
+		if why.begins_with("Needs Fame rank"):
+			say("%s, %s. Rules are rules." % [why, callsign()], 3.0)
+		else:
+			say("Not enough Credits, %s. Come back after a run." % callsign() if why != "Sold out" else "Sold out, sorry.", 3.0)
 		return false
 	picked_buy = -1
 	register_label.text = ""
@@ -364,50 +411,169 @@ func _refresh_crate() -> void:
 
 
 # ------------------------------------------------------------------- sell
-## Lays your stash out on the SELL mat (one entry per part id).
+## Everything Gearhead's would buy from you, in mat order: valuables (whole
+## stack), finished collection sets, sellable part copies, single
+## collectibles, then fitted / junk copies (red tags).
+## Each entry: {key, kind: "part"|"item"|"set", id, uid, n}.
+static func mat_entries() -> Array:
+	var vals: Array = []
+	var colls: Array = []
+	for id in LootVault.items:
+		var sid := String(id)
+		var n := LootVault.item_count(sid)
+		if n <= 0 or Loot.item_sell_value(sid) <= 0:
+			continue
+		match String(Loot.item_info(sid).get("type", "")):
+			"valuable":
+				vals.append({"key": "item:" + sid, "kind": "item", "id": sid, "uid": "", "n": n})
+			"collectible":
+				colls.append({"key": "item:" + sid, "kind": "item", "id": sid, "uid": "", "n": 1})
+	vals.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return Loot.item_sell_value(String(a["id"])) * int(a["n"]) > Loot.item_sell_value(String(b["id"])) * int(b["n"]))
+	colls.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return Loot.item_sell_value(String(a["id"])) > Loot.item_sell_value(String(b["id"])))
+	var sets: Array = []
+	var all_sets: Dictionary = Loot.section("collection_sets")
+	for set_id in all_sets:
+		if bool(LootVault.set_progress(String(set_id))["complete"]):
+			var first := String((all_sets[set_id].get("items", [""]) as Array)[0])
+			sets.append({"key": "set:" + String(set_id), "kind": "set", "id": first, "uid": "", "set": String(set_id), "n": 1})
+	var parts_ok: Array = []
+	var parts_no: Array = []
+	for c in VendorLogic.stash_copies():
+		var e := {"key": String(c["uid"]), "kind": "part", "id": String(c["id"]), "uid": String(c["uid"]), "n": 1}
+		(parts_ok if VendorLogic.sell_block_reason_uid(String(c["uid"])) == "" else parts_no).append(e)
+	return vals + sets + parts_ok + colls + parts_no
+
+
+## Credits the keeper pays for a mat entry, and "" or why not.
+static func entry_price(e: Dictionary) -> int:
+	match String(e.get("kind", "")):
+		"part":
+			return VendorLogic.instance_price(GameState.get_instance(String(e["uid"])))
+		"item":
+			return Loot.item_sell_value(String(e["id"])) * int(e.get("n", 1))
+		"set":
+			var prog := LootVault.set_progress(String(e["set"]))
+			return int(prog["value"]) + int(prog["bonus"])
+	return 0
+
+
+static func entry_block(e: Dictionary) -> String:
+	if String(e.get("kind", "")) == "part":
+		return VendorLogic.sell_block_reason_uid(String(e["uid"]))
+	return ""
+
+
+static func entry_name(e: Dictionary) -> String:
+	match String(e.get("kind", "")):
+		"part":
+			return PartDB.part_name(String(e["id"]))
+		"set":
+			return "the full %s" % String(Loot.section("collection_sets").get(String(e["set"]), {}).get("name", "set"))
+	var n := int(e.get("n", 1))
+	return ("%d x %s" % [n, Loot.item_name(String(e["id"]))]) if n > 1 else Loot.item_name(String(e["id"]))
+
+
+## Lays your sellables out on the SELL mat (one entry per part copy).
 func refresh_mat() -> void:
 	for c in _mat_root.get_children():
 		c.queue_free()
 	sell_nodes.clear()
-	var ids := VendorLogic.stash_ids()
-	var pages := maxi(1, int(ceil(float(ids.size()) / PER_PAGE)))
+	var entries := mat_entries()
+	var pages := maxi(1, int(ceil(float(entries.size()) / PER_PAGE)))
 	sell_page = clampi(sell_page, 0, pages - 1)
-	page_label.text = "page %d / %d" % [sell_page + 1, pages] if ids.size() > 0 else "(your stash is empty)"
+	page_label.text = "page %d / %d" % [sell_page + 1, pages] if entries.size() > 0 else "(nothing to sell)"
 	prev_click.enabled = sell_page > 0
 	next_click.enabled = sell_page < pages - 1
 	for i in PER_PAGE:
 		var idx := sell_page * PER_PAGE + i
-		if idx >= ids.size():
+		if idx >= entries.size():
 			break
-		var id := ids[idx]
+		var e: Dictionary = entries[idx]
+		var kind := String(e["kind"])
+		var id := String(e["id"])
 		var home := Vector3(MAT_X[i / 3], TOP_Y + 0.012, (MAT_Z if i / 3 == 0 else MAT_Z_BACK)[i % 3])
-		var m := PartModels.build(_mat_root, id, 0.26)
-		m.position = home
+		var m: Node3D
+		if kind == "part":
+			m = PartModels.build(_mat_root, id, 0.26)
+		else:
+			m = ItemModels.build(_mat_root, "item", id, 0.2)
+		m.position = home + Vector3(0, 0.0 if kind == "part" else 0.07, 0)
 		m.rotation.y = 0.5
-		var why := VendorLogic.sell_block_reason(id)
-		var free := VendorLogic.free_count(id)
-		var tag_col := HubUI.GOOD if why == "" else HubUI.BAD
-		var tag_txt := "%d CR" % VendorLogic.sell_price(id) if why == "" else PartModels.block_tag(why)
-		if why == "" and free > 1:
-			tag_txt += "  x%d" % free
-		var card := A.bbox(_mat_root, Vector3(0.1, 0.006, 0.24), home + Vector3(-0.17, 0.004, 0), A.plain(Color(0.96, 0.93, 0.82) if why == "" else Color(0.75, 0.12, 0.1), 0.8), 0.002)
+		var why := entry_block(e)
+		var price := entry_price(e)
+		var tag_col := Color(0.1, 0.25, 0.1)
+		var card_col := Color(0.96, 0.93, 0.82)
+		if kind == "set":
+			card_col = Color(1.0, 0.86, 0.45)
+		elif kind == "item":
+			card_col = Color(0.86, 0.93, 0.98)
+		var tag_txt := "%d CR" % price
+		if kind == "set":
+			tag_txt = "SET\n%d CR" % price
+		elif kind == "item" and int(e["n"]) > 1:
+			tag_txt += "  x%d" % int(e["n"])
+		elif kind == "part":
+			var inst := GameState.get_instance(String(e["uid"]))
+			var marks := "*".repeat(int(inst.get("stars", 0))) + ("+%d" % int(inst["refine"]) if int(inst.get("refine", 0)) > 0 else "")
+			if marks != "":
+				tag_txt += " " + marks
+		if why != "":
+			tag_txt = PartModels.block_tag(why)
+			card_col = Color(0.75, 0.12, 0.1)
+			tag_col = Color(1, 0.95, 0.9)
+		var card := A.bbox(_mat_root, Vector3(0.1, 0.006, 0.24), home + Vector3(-0.17, 0.004, 0), A.plain(card_col, 0.8), 0.002)
 		card.rotation.y = 0.1
-		var tag := label(_mat_root, tag_txt, home + Vector3(-0.17, 0.009, 0), Color(0.1, 0.25, 0.1) if why == "" else Color(1, 0.95, 0.9), 26, 0.0019)
+		var tag := label(_mat_root, tag_txt, home + Vector3(-0.17, 0.009, 0), tag_col, 26, 0.0019)
 		tag.outline_size = 0
 		tag.rotation = Vector3(-PI / 2, -PI / 2 + 0.1, 0)
 		tag.rotation_order = EULER_ORDER_YXZ
-		var tip := "%s\n%s\nOwned %d, spare %d\n" % [PartDB.part_name(id).to_upper(), PartDB.describe(id), GameState.owned(id), free]
-		tip += ("Click to offer it for %d Credits" % VendorLogic.sell_price(id)) if why == "" else ("Can't sell: " + why + ("  (swap it out at the link rig first)" if why == "Equipped" else ""))
-		var c := HubClickable.make(_mat_root, Vector3(0.4, 0.32, 0.46), home + Vector3(0, 0.12, 0), tip, _on_sell_click.bind(id))
+		var tip := _entry_tip(e, price, why)
+		var c := HubClickable.make(_mat_root, Vector3(0.4, 0.32, 0.46), home + Vector3(0, 0.12, 0), tip, _on_sell_click.bind(String(e["key"])))
 		c.highlight = _first_mesh(m)
 		if why != "":
 			c.highlight_color = HubUI.BAD
-		sell_nodes.append({"id": id, "model": m, "tag": tag, "click": c, "home": home, "why": why})
+		var node := e.duplicate()
+		node.merge({"model": m, "tag": tag, "click": c, "home": m.position, "why": why})
+		sell_nodes.append(node)
 
 
-func sell_node(id: String) -> Dictionary:
+func _entry_tip(e: Dictionary, price: int, why: String) -> String:
+	var id := String(e["id"])
+	match String(e["kind"]):
+		"part":
+			var inst := GameState.get_instance(String(e["uid"]))
+			var tip := "%s\n%s\n%s\n" % [PartDB.part_name(id).to_upper(), Loot.describe_instance(inst), PartDB.describe(id)]
+			if why != "":
+				return tip + "Can't sell: " + why + ("  (swap it out at the link rig first)" if why == "Equipped" else "")
+			return tip + "Click to offer this copy for %d Credits" % price
+		"set":
+			var prog := LootVault.set_progress(String(e["set"]))
+			return "%s\nComplete set: %d pieces + %d collector's bonus\nClick to offer the set for %d Credits" % [entry_name(e).to_upper(), int(prog["total"]), int(prog["bonus"]), price]
+	return "%s\n%s\nClick to offer %s for %d Credits" % [Loot.item_name(id).to_upper(), String(Loot.item_info(id).get("desc", "")), "the stack" if int(e["n"]) > 1 else "it", price]
+
+
+## The mat entry for a key (uid / "item:<id>" / "set:<id>"), or for a part
+## id: its first sellable copy (else its first copy).
+func sell_node(key: String) -> Dictionary:
+	var by_id: Dictionary = {}
 	for n in sell_nodes:
-		if String(n["id"]) == id:
+		if String(n["key"]) == key:
+			return n
+		if String(n.get("kind", "")) == "part" and String(n["id"]) == key and (by_id.is_empty() or (String(by_id["why"]) != "" and String(n["why"]) == "")):
+			by_id = n
+	return by_id
+
+
+## Flips the mat to the page holding `key` (same matching as sell_node)
+## and returns its entry, or {} if nothing on any page matches.
+func page_to(key: String) -> Dictionary:
+	var entries := mat_entries()
+	var pages := maxi(1, int(ceil(float(entries.size()) / PER_PAGE)))
+	for p in pages:
+		sell_page = p
+		refresh_mat()
+		var n := sell_node(key)
+		if not n.is_empty():
 			return n
 	return {}
 
@@ -418,42 +584,50 @@ func page(step: int) -> void:
 	refresh_mat()
 
 
-func _on_sell_click(_b: int, _p: Vector3, id: String) -> void:
-	offer_sell(id)
+func _on_sell_click(_b: int, _p: Vector3, key: String) -> void:
+	offer_sell(key)
 
 
 ## Hands a spare to the keeper, who inspects it and makes an offer.
-func offer_sell(id: String) -> void:
-	var n := sell_node(id)
+func offer_sell(key: String) -> void:
+	var n := sell_node(key)
 	if n.is_empty():
 		return
-	var why := VendorLogic.sell_block_reason(id)
+	key = String(n["key"])
+	var why := entry_block(n)
 	if why != "":
 		match why:
 			"Equipped": say("That's bolted to your bot, %s. Swap it out at your rig first." % callsign(), 3.5)
 			"Not owned": say("You don't have one of those.", 2.5)
 			_: say("Junk? I have standards. Bin it yourself.", 3.0)
 		return
-	if picked_sell == id:
+	if picked_sell == key:
 		_return_sell()
 		say("Keeping it? Fair enough.", 2.0)
 		return
 	_return_buy()
 	_return_sell()
-	picked_sell = id
+	picked_sell = key
 	var m := n["model"] as Node3D
 	_sell_model = m
 	_spin = 0.0
 	hop(m, HANDS, 0.5, 0.3)
 	keeper_act("inspect", 2.0)
-	var price := VendorLogic.sell_price(id)
+	var price := entry_price(n)
 	register_label.text = "+%d" % price
-	var lines := ["Hm. %s... seen better, seen worse. %d Credits.", "Let's have a look. Scuffed, but it works. %d Credits for the %s.", "%s, eh? I'll give you %d. Final offer. Probably."]
-	var line := String(lines[hash(id) % lines.size()])
-	if line.begins_with("Let's"):
-		say(line % [price, PartDB.part_name(id)], 5.0)
-	else:
-		say(line % [PartDB.part_name(id), price], 5.0)
+	var nm := entry_name(n)
+	match String(n["kind"]):
+		"set":
+			say("Now THAT is a collection. %s, every piece. %d Credits, bonus included." % [nm.substr(4).capitalize(), price], 5.0)
+		"item":
+			say(String(["%s? Fence-grade, sure. %d Credits.", "Let me weigh %s... %d Credits, no haggling."][hash(key) % 2]) % [nm, price], 5.0)
+		_:
+			var lines := ["Hm. %s... seen better, seen worse. %d Credits.", "Let's have a look. Scuffed, but it works. %d Credits for the %s.", "%s, eh? I'll give you %d. Final offer. Probably."]
+			var line := String(lines[hash(String(n["id"])) % lines.size()])
+			if line.begins_with("Let's"):
+				say(line % [price, nm], 5.0)
+			else:
+				say(line % [nm, price], 5.0)
 	hub.set_hint(_hint())
 
 
@@ -470,14 +644,24 @@ func _return_sell() -> void:
 		m.create_tween().tween_property(m, "rotation", Vector3(0, 0.5, 0), 0.4)
 
 
-## Accepts the keeper's offer for the part in their hands.
+## Accepts the keeper's offer for what's in their hands.
 func confirm_sell() -> bool:
 	if picked_sell == "":
 		say("Put something on the mat first, %s." % callsign(), 2.5)
 		return false
-	var id := picked_sell
-	var price := VendorLogic.sell_price(id)
-	if not VendorLogic.sell_part(id):
+	var n := sell_node(picked_sell)
+	var price := 0
+	if not n.is_empty():
+		match String(n["kind"]):
+			"part":
+				price = VendorLogic.sell_uid(String(n["uid"]))
+			"item":
+				var r := LootVault.sell_item(String(n["id"]), int(n["n"]))
+				price = int(r.get("credits", 0)) if bool(r["ok"]) else 0
+			"set":
+				var r2 := LootVault.sell_set(String(n["set"]))
+				price = int(r2.get("credits", 0)) if bool(r2["ok"]) else 0
+	if price <= 0:
 		say("Can't take that one.", 2.5)
 		_return_sell()
 		return false
@@ -494,9 +678,9 @@ func confirm_sell() -> bool:
 	keeper_act("nod", 0.8)
 	say(String(["Into the bin it goes. Pleasure, %s.", "Sold. Don't spend it all at the casino, %s.", "Done. Bring me more, %s."][int(HubState.stats.get("parts_sold", 0)) % 3]) % callsign(), 3.5)
 	# Rebuild the mat a moment later so the sold model can fly away first.
-	for n in sell_nodes:
-		if n["model"] == m:
-			n["model"] = null
+	for sn in sell_nodes:
+		if sn["model"] == m:
+			sn["model"] = null
 	refresh_mat_keep(m)
 	for k in stock_nodes.size():
 		_refresh_stock_tag(k)
@@ -540,7 +724,7 @@ func _hint() -> String:
 		h = "[Enter] / BELL: buy it    click it again to put it back    "
 	elif picked_sell != "":
 		h = "[Enter] / REGISTER: accept the offer    click it again to keep it    "
-	return h + "Click a spare on the mat to sell    [Left/Right] page    [Esc] leave"
+	return h + "Click a spare, valuable or set on the mat to sell    [Left/Right] page    [Esc] leave"
 
 
 func handle_key(k: int) -> bool:

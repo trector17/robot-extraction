@@ -4,8 +4,8 @@ extends RefCounted
 
 const SORTS: Array[String] = ["tier", "condition", "name", "type"]
 const SORT_LABELS := {"tier": "Tier", "condition": "Condition", "name": "Name", "type": "Type"}
-const FILTERS: Array[String] = ["all", "chassis", "head", "legs", "weapon", "core", "chip"]
-const FILTER_LABELS := {"all": "All", "chassis": "Chassis", "head": "Head", "legs": "Legs", "weapon": "Weapon", "core": "Core", "chip": "Chip"}
+const FILTERS: Array[String] = ["all", "chassis", "head", "legs", "weapon", "core", "chip", "locked"]
+const FILTER_LABELS := {"all": "All", "chassis": "Chassis", "head": "Head", "legs": "Legs", "weapon": "Weapon", "core": "Core", "chip": "Chip", "locked": "Can't fit"}
 
 
 static func part_type_of(uid: String) -> String:
@@ -42,7 +42,11 @@ static func stash(filter: String, sort: String) -> Array:
 		var p := PartDB.get_part(String(inst["id"]))
 		if p.is_empty():
 			continue
-		if filter != "all" and String(p.get("slot", "")) != filter:
+		if filter == "locked":
+			# "Can't fit yet": over your assembly tier and not fitted (jury-rigged ones are fitted).
+			if not HomeBase.is_tier_locked(int(p.get("tier", 0))) or GameState.is_equipped(String(inst["uid"])):
+				continue
+		elif filter != "all" and String(p.get("slot", "")) != filter:
 			continue
 		out.append(inst)
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return _less(a, b, sort))

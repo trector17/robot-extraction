@@ -4,6 +4,7 @@ extends RefCounted
 
 
 const ArcadeLogic := preload("res://scripts/hub/arcade/arcade_logic.gd")
+const BrokerCounter := preload("res://scripts/hub/vendors/broker_counter.gd")
 
 
 static func run(t: Node, hub: Hub) -> void:
@@ -139,10 +140,11 @@ static func run(t: Node, hub: Hub) -> void:
 	var hc := int(VendorCosmetics.cost("headset", 2).get("credits", 0))
 	t.check(VendorCosmetics.buy("headset", 2) and HubState.credits == 1000 - hc, "buy headset with Credits")
 	HubState.fame = 0
-	t.check(not VendorCosmetics.buy("headset", 3), "Crown needs Fame")
-	HubState.fame = 100
-	var fc := int(VendorCosmetics.cost("headset", 3).get("fame", 0))
-	t.check(fc > 0 and VendorCosmetics.buy("headset", 3) and HubState.fame == 100 - fc, "unlock with Fame")
+	var crown_rank := int(VendorCosmetics.cost("headset", 3).get("rank", 0))
+	t.check(crown_rank > 0 and not VendorCosmetics.buy("headset", 3), "Crown needs a Fame rank")
+	HubState.fame = FameRank.threshold(crown_rank)
+	var cr_before := HubState.credits
+	t.check(VendorCosmetics.buy("headset", 3) and HubState.fame == FameRank.threshold(crown_rank) and HubState.credits == cr_before, "rank unlock is free and keeps your Fame")
 	t.check(not VendorCosmetics.apply("jacket", 7), "cannot wear a locked jacket")
 	t.check(VendorCosmetics.apply("headset", 3) and int(HubState.profile["headset"]) == 3, "apply merges into profile")
 	t.check(String(HubState.profile["callsign"]) == String(prof0["callsign"]), "apply keeps the rest of the profile")
@@ -293,25 +295,55 @@ static func run(t: Node, hub: Hub) -> void:
 	t.check(br.picked_buy == -1, "broker: counter is clear after buying")
 	t.check(String(br.crate_label.text).contains(str(GameState.inventory.size())), "broker: YOUR STASH crate counts your parts")
 	# Selling via the mat.
-	br.refresh_mat()
-	var hull: Dictionary = br.sell_node("brawler_hull")
-	var junk: Dictionary = br.sell_node("junk_frame")
-	var fitted: Dictionary = br.sell_node("light_frame")
-	t.check(not hull.is_empty() and not junk.is_empty() and not fitted.is_empty(), "broker: spares laid out on the sell mat")
-	t.check(String(junk["why"]) != "" and String((junk["tag"] as Label3D).text).contains("JUNK"), "broker: junk wears a red JUNK tag")
-	t.check(String((fitted["tag"] as Label3D).text).contains("EQUIPPED"), "broker: equipped part wears an EQUIPPED tag")
-	(junk["click"] as HubClickable).click()
-	t.check(br.picked_sell == "", "broker: junk can't be offered")
-	(fitted["click"] as HubClickable).click()
-	t.check(br.picked_sell == "" and GameState.owned("light_frame") == 1, "broker: equipped part can't be sold")
+	# The mat pages (one spot per copy, valuables first), so flip to each.
+	var junk: Dictionary = br.page_to("junk_frame")
+	t.check(not junk.is_empty(), "broker: junk laid out on the sell mat")
+	if not junk.is_empty():
+		t.check(String(junk["why"]) != "" and String((junk["tag"] as Label3D).text).contains("JUNK"), "broker: junk wears a red JUNK tag")
+		(junk["click"] as HubClickable).click()
+		t.check(br.picked_sell == "", "broker: junk can't be offered")
+	var fitted: Dictionary = br.page_to("light_frame")
+	t.check(not fitted.is_empty(), "broker: fitted part laid out on the sell mat")
+	if not fitted.is_empty():
+		t.check(String((fitted["tag"] as Label3D).text).contains("EQUIPPED"), "broker: equipped part wears an EQUIPPED tag")
+		(fitted["click"] as HubClickable).click()
+		t.check(br.picked_sell == "" and GameState.owned("light_frame") == 1, "broker: equipped part can't be sold")
+	var hull: Dictionary = br.page_to("brawler_hull")
+	t.check(not hull.is_empty(), "broker: spares laid out on the sell mat")
 	var c4 := HubState.credits
 	(hull["click"] as HubClickable).click()
-	t.check(br.picked_sell == "brawler_hull", "broker: clicking a spare hands it to the keeper")
+	t.check(br.picked_sell == String(hull["uid"]) and String(hull["kind"]) == "part", "broker: clicking a spare copy hands it to the keeper")
 	t.check(String(m.keeper_by_key["broker"]["last_line"]).contains("60"), "broker: keeper makes an offer")
 	br.register_click.click()
 	t.check(HubState.credits == c4 + 60 and GameState.owned("brawler_hull") == 1, "broker: the register accepts the offer (+60 Cr, one hull gone)")
 	br.handle_key(KEY_ENTER)
 	t.check(HubState.credits == c4 + 60, "broker: Enter with nothing picked does nothing")
+	# Gearhead's is the full-price buyer for valuables and copies (D2).
+	LootVault.add_item("copper_coil", 3)
+	var star_uid := GameState.add_part("brawler_hull", 1.0)
+	GameState.get_instance(star_uid)["stars"] = 1
+	br.sell_page = 0
+	br.refresh_mat()
+	var coil: Dictionary = br.page_to("item:copper_coil")
+	t.check(not coil.is_empty() and BrokerCounter.entry_price(coil) == 24, "broker: valuables stack on the mat at full price (24 Cr)")
+	var cr_coil := HubState.credits
+	(coil["click"] as HubClickable).click()
+	br.register_click.click()
+	t.check(HubState.credits == cr_coil + 24 and LootVault.item_count("copper_coil") == 0, "broker: selling the stack pays 24 Cr")
+	var keys: Array = []
+	for e in BrokerCounter.mat_entries():
+		if String(e["kind"]) == "part" and String(e["id"]) == "brawler_hull":
+			keys.append(String(e["uid"]))
+	t.check(keys.size() >= 2 and keys[0] == star_uid, "broker: each hull copy gets its own mat spot, starred first")
+	var star_n: Dictionary = br.page_to(star_uid)
+	var hulls0 := GameState.owned("brawler_hull")
+	var cr_star := HubState.credits
+	if not star_n.is_empty():
+		(star_n["click"] as HubClickable).click()
+		br.register_click.click()
+	t.check(HubState.credits == cr_star + 120 and GameState.get_instance(star_uid).is_empty() and GameState.owned("brawler_hull") == hulls0 - 1, "broker: sells exactly the starred copy picked (120 Cr)")
+	br.sell_page = 0
+	br.refresh_mat()
 	var pk := -1
 	for i in br.stock_nodes.size():
 		if br.stock_nodes[i]["model"] != null:

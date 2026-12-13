@@ -44,6 +44,21 @@ static func safe_zone(map_id: String) -> Dictionary:
 	return out
 
 
+## Raid clock (Tyler, 2026-12-13). Empty when the map has no clock.
+## Keys: total_seconds, outer_close_remaining (Array of seconds left when
+## each Outer Yard extract closes), close_order ("random" | "listed"),
+## warning_seconds, final_warning_seconds.
+static func raid_clock(map_id: String) -> Dictionary:
+	var c: Variant = get_map(map_id).get("raid_clock", null)
+	if not (c is Dictionary) or float((c as Dictionary).get("total_seconds", 0)) <= 0.0:
+		return {}
+	var out := {"total_seconds": 1800.0, "outer_close_remaining": [1200.0, 900.0, 600.0],
+		"close_order": "random", "warning_seconds": 60.0, "final_warning_seconds": 120.0}
+	for k in c:
+		out[k] = c[k]
+	return out
+
+
 static func get_map(map_id: String) -> Dictionary:
 	return (data().get("maps", {}) as Dictionary).get(map_id, {})
 
@@ -88,8 +103,10 @@ static func zone_at(map_id: String, pos: Vector3) -> String:
 
 
 ## Red Yard death rule: equipped parts are lost except the ones covered by
-## Recall Tags. Until the garage lets the player pick, tags go to the
-## highest-tier parts. Junk parts are never lost. Returns part ids lost.
+## Recall Tags. Tags go first to `recall_slots` (picked in the mech bay, C7),
+## then any left over go to the highest-tier parts. A picked slot that is
+## empty or holds a junk part doesn't use up a tag. Junk parts are never
+## lost. Returns [{slot, id, tier}] lost.
 static func equipped_losses(rules: Dictionary, lo: Dictionary, recall_slots: Array = []) -> Array:
 	if not bool(rules.get("lose_equipped", false)):
 		return []
@@ -102,8 +119,9 @@ static func equipped_losses(rules: Dictionary, lo: Dictionary, recall_slots: Arr
 		candidates.append({"slot": String(slot), "id": id, "tier": int(p.get("tier", 0))})
 	var tags := int(rules.get("recall_tags", 0))
 	var protected: Array = []
+	var cand_slots: Array = candidates.map(func(c: Dictionary) -> String: return String(c["slot"]))
 	for s in recall_slots:
-		if protected.size() < tags:
+		if protected.size() < tags and cand_slots.has(String(s)) and not protected.has(String(s)):
 			protected.append(String(s))
 	if protected.size() < tags:
 		var by_tier := candidates.duplicate()

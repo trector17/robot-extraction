@@ -579,11 +579,25 @@ static func instance_sell_value(inst: Dictionary) -> int:
 	return int(round(base * clampf(float(inst.get("condition", 1.0)), 0.1, 1.0)))
 
 
+## The tier a copy counts as: its part tier plus refine levels (capped at
+## Mystic). Refining a Standard part once makes it worth a Refined one.
+static func effective_tier(inst: Dictionary) -> int:
+	return mini(part_tier(String(inst.get("id", ""))) + int(inst.get("refine", 0)), PartDB.TIER_NAMES.size() - 1)
+
+
+## THE break-down price for one copy of a part, in Scrap. Every place that
+## turns a part into Scrap (garage Workshop, home Recycler before its bonus,
+## Salvage Bay quotes) uses this, so the same copy is always worth the same.
+## Tier Scrap (data/loot.json tiers[].scrap) at the effective tier, scaled by
+## condition (floor 25%) and x(1 + stars) because a fused part ate copies.
 static func instance_scrap_value(inst: Dictionary) -> int:
 	var id := String(inst.get("id", ""))
 	if PartDB.is_junk(id):
 		return 0
-	return int(round(float(tier_info(part_tier(id)).get("scrap", 0)) * clampf(float(inst.get("condition", 1.0)), 0.25, 1.0)))
+	var base := float(tier_info(effective_tier(inst)).get("scrap", 0))
+	base *= clampf(float(inst.get("condition", 1.0)), 0.25, 1.0)
+	base *= 1.0 + int(inst.get("stars", 0))
+	return int(round(base))
 
 
 static func item_sell_value(id: String) -> int:

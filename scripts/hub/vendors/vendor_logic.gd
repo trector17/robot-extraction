@@ -45,6 +45,25 @@ static func sell_price(id: String) -> int:
 	return int(prices.get(PartDB.tier_name(id), 0))
 
 
+## Credits Gearhead's pays for one exact copy (a stash instance). This is
+## the hub's full price; the garage Salvage Bay's remote fence pays a cut of
+## it (LootVault.fence_price). Effective tier (refine counts), +affix_bonus
+## per affix, x(1 + stars), and worn parts down to worn_floor at 0%
+## condition. A pristine plain copy pays exactly sell_price(id).
+static func instance_price(inst: Dictionary) -> int:
+	var id := String(inst.get("id", ""))
+	if sell_price(id) <= 0:
+		return 0
+	var d := data()
+	var prices: Dictionary = d.get("tier_sell_price", {})
+	var base := float(prices.get(PartDB.TIER_NAMES[Loot.effective_tier(inst)], 0))
+	base *= 1.0 + float(d.get("affix_bonus", 0.15)) * (inst.get("affixes", []) as Array).size()
+	base *= 1.0 + int(inst.get("stars", 0))
+	var floor_v := float(d.get("worn_floor", 0.5))
+	base *= lerpf(floor_v, 1.0, clampf(float(inst.get("condition", 1.0)), 0.0, 1.0))
+	return int(round(base))
+
+
 static func buy_price(id: String) -> int:
 	return int(round(sell_price(id) * float(data().get("buy_markup", 2.5))))
 
@@ -67,19 +86,79 @@ static func sell_block_reason(id: String) -> String:
 	return ""
 
 
-static func sell_part(id: String) -> bool:
-	if sell_block_reason(id) != "":
-		return false
-	var price := sell_price(id)
-	# Stash holds part instances (Robot Builder): sell a spare, never a fitted one.
-	for inst in GameState.instances_of(id):
-		if not GameState.is_equipped(String(inst["uid"])):
-			GameState.remove_part(String(inst["uid"]))
-			break
+## "" if this exact copy can be sold, otherwise why not.
+static func sell_block_reason_uid(uid: String) -> String:
+	var inst := GameState.get_instance(uid)
+	if inst.is_empty():
+		return "Not owned"
+	var id := String(inst["id"])
+	if PartDB.get_part(id).is_empty():
+		return "Unknown part"
+	if PartDB.is_junk(id):
+		return "Junk: worthless"
+	if GameState.is_equipped(uid):
+		return "Equipped"
+	return ""
+
+
+## Sells one exact copy at its instance_price. Returns the Credits paid
+## (0 = refused).
+static func sell_uid(uid: String) -> int:
+	if sell_block_reason_uid(uid) != "":
+		return 0
+	var price := instance_price(GameState.get_instance(uid))
+	GameState.remove_part(uid)
 	GameState.save_game()
 	HubState.change("credits", price, "sell_part")
 	HubState.bump_stat("parts_sold")
-	return true
+	return price
+
+
+## The spare copy of `id` that is worth the least (the one to let go of
+## when nobody picked a copy).
+static func cheapest_spare(id: String) -> String:
+	var best := ""
+	var best_v := 1 << 30
+	for inst in GameState.instances_of(id):
+		var uid := String(inst["uid"])
+		if GameState.is_equipped(uid):
+			continue
+		var v := instance_price(inst)
+		if v < best_v:
+			best_v = v
+			best = uid
+	return best
+
+
+## Sells the least valuable spare copy of `id` (never a fitted one).
+static func sell_part(id: String) -> bool:
+	if sell_block_reason(id) != "":
+		return false
+	return sell_uid(cheapest_spare(id)) > 0
+
+
+## Spare copies on the SELL mat, one entry per instance so the player picks
+## which copy goes: [{uid, id}] best first (tier, then price), then fitted
+## and junk copies (shown with a red tag).
+static func stash_copies() -> Array:
+	var out: Array = []
+	for inst in GameState.inventory:
+		var id := String(inst["id"])
+		if not PartDB.get_part(id).is_empty():
+			out.append({"uid": String(inst["uid"]), "id": id})
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var ba := sell_block_reason_uid(String(a["uid"])) == ""
+		var bb := sell_block_reason_uid(String(b["uid"])) == ""
+		if ba != bb:
+			return ba
+		var ta := int(PartDB.get_part(String(a["id"])).get("tier", 0))
+		var tb := int(PartDB.get_part(String(b["id"])).get("tier", 0))
+		if ta != tb:
+			return ta > tb
+		if String(a["id"]) != String(b["id"]):
+			return PartDB.part_name(String(a["id"])) < PartDB.part_name(String(b["id"]))
+		return instance_price(GameState.get_instance(String(a["uid"]))) > instance_price(GameState.get_instance(String(b["uid"]))))
+	return out
 
 
 ## Stash part ids worth listing on the SELL tab, sorted by tier then name.
@@ -145,6 +224,10 @@ static func stock_left(id: String, date: String = "") -> int:
 static func buy_block_reason(id: String, date: String = "") -> String:
 	if stock_left(id, date) <= 0:
 		return "Sold out"
+	# Tier 4-5 stock needs a Fame rank or your Assembly mark (D6 / C10).
+	var rank_why := FameRank.gearhead_block(int(PartDB.get_part(id).get("tier", 0)))
+	if rank_why != "":
+		return rank_why
 	if not HubState.can_afford("credits", buy_price(id)):
 		return "Not enough Credits"
 	return ""

@@ -6,6 +6,7 @@ const GarageScript := preload("res://scripts/garage/garage.gd")
 const YardScript := preload("res://scripts/yard/yard.gd")
 const DeployWorldScript := preload("res://scripts/deploy/deploy_world.gd")
 const HubScript := preload("res://scripts/hub/hub.gd")
+const RingFightScript := preload("res://scripts/hub/arena/ring_fight.gd")
 
 var current: Node
 
@@ -16,7 +17,7 @@ func _ready() -> void:
 
 
 func _swap(scene_name: String) -> void:
-	if scene_name != "yard" and scene_name != "yard_classic":
+	if scene_name != "yard" and scene_name != "yard_classic" and scene_name != "ring":
 		PlaytestMode.apply()  # test bankroll while data/playtest.json has enabled: true
 	if current:
 		current.queue_free()
@@ -28,6 +29,8 @@ func _swap(scene_name: String) -> void:
 			current = YardScript.new()          # original small Outer Yard
 		"hub":
 			current = HubScript.new()
+		"ring":
+			current = RingFightScript.new()     # piloted ranked bout (The Ring)
 		_:
 			current = GarageScript.new()
 	current.name = scene_name.capitalize()

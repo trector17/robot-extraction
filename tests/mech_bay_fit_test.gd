@@ -136,6 +136,9 @@ func _test_recall_logic() -> void:
 	GameState.equip("weapon_l", "")
 	var lost_empty := MapDB.equipped_losses({"lose_equipped": true, "recall_tags": 1}, GameState.loadout, GameState.active_recall_slots())
 	check(not lost_empty.any(func(c: Dictionary) -> bool: return c["slot"] == "chassis"), "a tag on an empty slot falls back to the best part")
+	GameState.recall_slots = ["weapon_l"]
+	check(GameState.toggle_recall("weapon_r") == "" and GameState.recall_slots == ["weapon_r"], "a dead clip (empty slot) doesn't block a new clip, and is pruned")
+	GameState.recall_slots = ["weapon_l"]
 	check(GameState.toggle_recall("weapon_l") == "", "unclipping works")
 	check(GameState.toggle_recall("weapon_l") != "", "can't clip a tag to an empty slot")
 	# Junk deploys and Outer Yard deaths ignore tags.

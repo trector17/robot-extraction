@@ -128,6 +128,8 @@ func toggle_recall(slot: String) -> String:
 	var cap := recall_capacity()
 	if cap <= 0:
 		return "You have no Recall Tags for this map. Buy spares at the Quartermaster."
+	# Dead clips (the slot is now empty or holds a junk part) free their tag.
+	recall_slots = active_recall_slots()
 	if recall_slots.size() >= cap:
 		if cap == 1:
 			return "Your Recall Tag is already clipped on. Click its TAG to unclip it first, or buy spares at the Quartermaster."

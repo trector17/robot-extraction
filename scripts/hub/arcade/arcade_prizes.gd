@@ -392,7 +392,8 @@ func refresh() -> void:
 	for pid in clickables:
 		var c: HubClickable = clickables[pid]
 		var cost := int(ArcadeLogic.prize(String(pid))["cost"])
-		c.highlight_color = HubUI.GOOD if ArcadeLogic.tickets() >= cost else HubUI.BAD
+		var open := ArcadeLogic.tickets() >= cost and (String(pid) != "fame" or FameRank.arcade_fame_left() > 0)
+		c.highlight_color = HubUI.GOOD if open else HubUI.BAD
 
 
 func view() -> Transform3D:
@@ -404,6 +405,12 @@ func redeem(pid: String) -> Dictionary:
 	var p := ArcadeLogic.prize(pid)
 	var r := ArcadeLogic.redeem(pid)
 	last_result = r
+	if not bool(r["ok"]) and bool(r.get("sold_out", false)):
+		say("Last signed poster went this morning. Fame's earned out in the yard, friend.", 3.0)
+		if hub:
+			hub.announce("Sold out today", 2.0, HubUI.BAD)
+		refresh()
+		return r
 	if not bool(r["ok"]):
 		var need := int(p.get("cost", 0))
 		say("That one's %d tickets, friend. You have %d." % [need, ArcadeLogic.tickets()], 2.5)

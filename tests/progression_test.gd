@@ -258,7 +258,9 @@ func _test_xp_run() -> void:
 	var c := tracker.counts(true)
 	var expect := RunTracker.compute_breakdown(c, true)
 	var xp0 := Progression.xp
+	var fame0 := HubState.fame
 	w.end_run(true)
+	check(w.raid_fame_paid > 0 and HubState.fame == fame0 + w.raid_fame_paid and GameState.last_report.contains("Fame"), "extract pays raid Fame (+%d) and names it on LAST RUN" % w.raid_fame_paid)
 	var d := Progression.last_debrief
 	check(not d.is_empty() and bool(d["extracted"]) and not bool(d["seen"]), "extract stores an unseen debrief")
 	var lines := {}

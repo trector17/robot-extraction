@@ -38,7 +38,7 @@ const NPC_NAMES: Array[String] = [
 ## Prize counter. kind: credits | fame | item.
 const PRIZES: Array[Dictionary] = [
 	{"id": "credits", "name": "10 Credits", "cost": 100, "kind": "credits", "amount": 10},
-	{"id": "fame", "name": "+5 Fame (signed arcade poster)", "cost": 150, "kind": "fame", "amount": 5},
+	{"id": "fame", "name": "+3 Fame (signed poster, 1 a day)", "cost": 150, "kind": "fame", "amount": 3},
 	{"id": "duck", "name": "Rubber Rivet Duck", "cost": 40, "kind": "item"},
 	{"id": "keychain", "name": "Neon Gear Keychain", "cost": 80, "kind": "item"},
 	{"id": "plush", "name": "Mini Mech Plush", "cost": 200, "kind": "item"},
@@ -100,12 +100,16 @@ static func redeem(id: String) -> Dictionary:
 	if p.is_empty():
 		return {"ok": false, "msg": "No such prize."}
 	var cost := int(p["cost"])
+	# Fame is earned, not bought (playtest 2, ECON-1): one poster a day.
+	if String(p["kind"]) == "fame" and FameRank.arcade_fame_left() <= 0:
+		return {"ok": false, "sold_out": true, "msg": "Signed posters are gone for today. Come back tomorrow."}
 	if tickets() < cost:
 		return {"ok": false, "msg": "Need %d tickets for %s (you have %d)." % [cost, String(p["name"]), tickets()]}
 	match String(p["kind"]):
 		"credits":
 			HubState.change("credits", int(p["amount"]), "arcade_prize")
 		"fame":
+			FameRank.use_arcade_fame()
 			HubState.change("fame", int(p["amount"]), "arcade_prize")
 		_:
 			owned_items().append(String(p["name"]))

@@ -64,6 +64,7 @@ const DEFAULTS := {
 	"show_fps": false,
 	"hud_opacity": 1.0,
 	"ui_scale": 1.0,
+	"close_window_on_hit": false, # C17: a hit closes the loot window / Tab inventory
 	# graphics
 	"window_mode": 0,
 	"vsync": true,

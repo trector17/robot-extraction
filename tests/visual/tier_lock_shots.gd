@@ -93,6 +93,8 @@ func _run() -> void:
 			await _garage()
 		"loot":
 			await _loot()
+		"field":
+			await _field()
 		"gearhead":
 			await _gearhead()
 		"debrief":
@@ -161,6 +163,35 @@ func _loot() -> void:
 			ls._refresh_details()
 	await _frames(3)
 	await _save("loot-locks")
+
+
+## Mid-run Tab inventory right after wearing a found Refined gun jury-rigged.
+func _field() -> void:
+	LootVault.run_reset()
+	var yard: Node3D = YardScript.new()
+	add_child(yard)
+	await _frames(10)
+	for e in get_tree().get_nodes_in_group("enemies"):
+		(e as Node).set_physics_process(false)
+	var player: PlayerRobot = yard.player
+	player.cargo_capacity = 12
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	player.add_cargo("bunkerbuster")
+	player.add_cargo("crucible_hammer")
+	var hud: Hud = yard.hud
+	hud.open_inventory()
+	await _icons()
+	var scr := hud.inventory_screen
+	var key := ""
+	for e in player.cargo_entries():
+		if String(e["kind"]) == "part" and String(e["id"]) == "crucible_hammer":
+			key = String(e["key"])
+	var err := scr.wear_key(key, "weapon_r")
+	print("wear: ", err, " / ", FieldSwap.last_message)
+	scr.refresh()
+	await _icons()
+	await _save("field-jury-rig")
 
 
 func _gearhead() -> void:

@@ -265,5 +265,64 @@ func _run() -> void:
 		w.queue_free()
 		await _frames(5)
 
+	# 10. After EXTRACTED the bot is out of the fight (playtest 2 NEWBIE-2:
+	# it kept taking hits and showed "CHASSIS DESTROYED" under EXTRACTED).
+	GameState.new_game()
+	w = await _new_world()
+	var beacon: ExtractPoint = null
+	for ep in w.extract_points:
+		if ep.zone == "outer" and ep.mode == "fixed" and ep.is_open():
+			beacon = ep
+	await _teleport(w, beacon.global_position)
+	await _secs(w.hold_seconds + 0.6)
+	check(w.run_over and GameState.last_report.begins_with("EXTRACTED"), "(setup) extracted from %s" % beacon.display_name)
+	check(w.player.linked_out, "the extracted bot is linked out")
+	var hp_before := float(w.player.parts["chassis"]["hp"])
+	var shooter: Robot = null
+	for e in get_tree().get_nodes_in_group("enemies"):
+		shooter = e
+		break
+	w.player.take_hit("chassis", 1e6, "kinetic", shooter)
+	w.player.take_hit("core", 1e6, "energy", shooter)
+	await _frames(3)
+	check(not w.player.dead and float(w.player.parts["chassis"]["hp"]) == hp_before, "hits after EXTRACTED do nothing (no CHASSIS DESTROYED)")
+	var hit_layers := 0
+	for a in w.player.hitboxes:
+		hit_layers |= a.collision_layer
+	check(hit_layers == 0 and w.player.collision_layer == 0, "the extracted bot has no hitboxes and blocks no shots")
+	await _secs(0.5)
+	check(not w.player.visible, "the lift beam takes the bot out of the yard")
+	w.queue_free()
+	await _frames(5)
+
+	# 11. Gate-mouth limbo (playtest 2 RAID-3/RAID-5): the gate never seals
+	# an uncommitted pilot in, and the map agrees with the run rules.
+	GameState.new_game()
+	w = await _new_world()
+	var lrg: RedGate = null
+	for g in w.red_gates:
+		if absf(g.gate_x - float(gate[0])) < 0.5:
+			lrg = g
+	lrg.unseal()
+	await _teleport(w, Vector3(float(gate[0]), 0, gz - 2.5))
+	check(w.player_zone == "outer" and not w.committed_red, "(setup) in the gate mouth, uncommitted")
+	lrg.open_timer = 0.05  # the gate's timer runs out while we wait here
+	await _secs(1.0)
+	check(lrg.is_open and not lrg.is_solid(), "the gate stays open while an uncommitted pilot is in its mouth")
+	var lp := await _sample_prompt(w, "Gate held open")
+	check(lp.find("Gate held open") >= 0, "the prompt says the gate is held open: '%s'" % lp)
+	var pp := Vector2(w.player.global_position.x, w.player.global_position.z)
+	check(w.minimap._player_zone(pp) == "outer", "minimap and full map call the gate mouth the Outer Yard")
+	await _teleport(w, Vector3(float(gate[0]), 0, gz + 8))
+	lrg.open_timer = 0.05
+	await _secs(0.6)
+	check(not lrg.is_open and w.player_zone == "outer" and not w.committed_red, "backing out: the gate seals in front of you, still uncommitted")
+	lrg.unseal()
+	await _teleport(w, Vector3(float(gate[0]), 0, gz - 8))
+	pp = Vector2(w.player.global_position.x, w.player.global_position.z)
+	check(w.committed_red and w.minimap._player_zone(pp) == "red", "once committed, the map says Red Yard")
+	w.queue_free()
+	await _frames(5)
+
 	print("== %d checks, %d failed ==" % [checks, failures])
 	get_tree().quit(1 if failures > 0 else 0)

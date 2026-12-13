@@ -76,11 +76,14 @@ func save_loadout(i: int, loadout_name: String = "") -> Dictionary:
 		return {}
 	var ids := {}
 	var eq := {}
+	var jury: Array = []   # uids fitted jury-rigged: re-fitted that way by apply_loadout
 	for s in PartDB.SLOTS:
 		eq[s] = String(GameState.equipped.get(s, ""))
 		ids[s] = String(GameState.loadout.get(s, ""))
+		if eq[s] != "" and GameState.is_jury_rigged(String(eq[s])):
+			jury.append(eq[s])
 	var entry := {"name": loadout_name if loadout_name.strip_edges() != "" else auto_name(ids), "equipped": eq, "ids": ids,
-		"paint": robot_paint.duplicate(true)}
+		"paint": robot_paint.duplicate(true), "jury": jury}
 	loadouts[i] = entry
 	save_custom()
 	loadouts_changed.emit()
@@ -121,7 +124,7 @@ func rename_loadout(i: int, loadout_name: String) -> void:
 ## whose slot had to be cleared because the current part moved to another slot.
 func apply_loadout(i: int, with_paint: bool = true) -> Dictionary:
 	var e := get_loadout(i)
-	var out := {"ok": false, "missing": [], "substituted": [], "emptied": [], "blocked": []}
+	var out := {"ok": false, "missing": [], "substituted": [], "emptied": [], "blocked": [], "jury": []}
 	if e.is_empty():
 		return out
 	var eq: Dictionary = e.get("equipped", {})
@@ -180,7 +183,11 @@ func apply_loadout(i: int, with_paint: bool = true) -> Dictionary:
 		var uid := String(v)
 		if uid == "" and not PartDB.OPTIONAL_SLOTS.has(s):
 			continue
-		var err := GameState.equip(s, uid)
+		# A part saved while jury-rigged fits jury-rigged again. Other
+		# over-tier parts are still refused (reported as blocked).
+		var err := GameState.equip(s, uid, (e.get("jury", []) as Array).has(uid))
+		if err == "" and GameState.is_jury_rigged(uid):
+			(out["jury"] as Array).append(PartDB.part_name(String(GameState.get_instance(uid).get("id", ""))))
 		if err != "":
 			# e.g. above the pilot's assembly tier: the slot keeps what's fitted.
 			var bid := String(GameState.get_instance(uid).get("id", ""))

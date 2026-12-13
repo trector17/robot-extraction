@@ -112,6 +112,7 @@ static func run(t: Node, hub: Hub) -> void:
 	var counter: BayCounter = m.get("counter")
 	HubState.change("credits", 1000, "test")
 	LootVault.add_crate(1)
+	LootVault.tools = {}   # no tools of your own: the clerk uses hers
 	var pry0 := LootVault.tool_charges("pry_bar")
 	hub.pilot.global_position = counter.to_global(Vector3(0, 0, -1.6))
 	await t.frames(2)
@@ -134,12 +135,30 @@ static func run(t: Node, hub: Hub) -> void:
 	t.check(await _wait(t, func() -> bool: return counter.state == "reveal"), "the crate is cracked open on the counter")
 	t.check(not counter._pieces.is_empty(), "contents pop out onto the counter")
 	t.check(await _wait(t, func() -> bool: return counter.state == "idle"), "the counter clears after the reveal")
-	# Refusals.
+	# Every tier opens at the counter (playtest SELL-1: early pilots hold
+	# Smelter Row T4/T5 crates long before a Workbench).
+	for tier in range(1, Loot.crate_tier_max() + 1):
+		t.check(BayData.crate_fee(tier) > 0 and BayData.own_tool_fee(tier) > 0 and BayData.own_tool_fee(tier) < BayData.crate_fee(tier), "tier %d: counter opens it, own tool is cheaper (%d vs %d Cr)" % [tier, BayData.own_tool_fee(tier), BayData.crate_fee(tier)])
 	LootVault.add_crate(5)
 	await t.frames(1)
-	t.check(BayData.crate_fee(5) < 0 and BayData.crate_block_reason(0).contains("Workbench"), "top-tier crates are refused (home Workbench)")
+	t.check(BayData.crate_block_reason(0) == "", "a Null crate can be cracked at the counter with no Workbench")
+	var c5 := HubState.credits
 	var rr := counter.crack(0)
-	t.check(not bool(rr.get("ok", true)) and LootVault.vault.size() == 1, "refused crate stays in the vault")
+	t.check(bool(rr.get("ok", false)) and LootVault.vault.is_empty() and not bool(rr.get("own", true)), "the clerk cracks a tier-5 crate with her tool (%s)" % String(rr.get("msg", "")))
+	t.check(HubState.credits == c5 - BayData.crate_fee(5) + int(rr.get("credits", 0)), "tier-5 counter fee charged (%d Cr)" % BayData.crate_fee(5))
+	t.check(await _wait(t, func() -> bool: return counter.state == "idle"), "the counter clears after the tier-5 crack")
+	# Your own tool: she uses it, spends one charge and charges the bench fee.
+	LootVault.add_tool("pry_bar")
+	LootVault.add_crate(1)
+	counter.refresh_shelf()
+	var own_ch := LootVault.tool_charges("pry_bar")
+	t.check(BayData.counter_fee(1) == BayData.own_tool_fee(1), "owning a Pry Bar drops the T1 fee to %d Cr" % BayData.own_tool_fee(1))
+	var c6 := HubState.credits
+	var ro := counter.crack(0)
+	t.check(bool(ro.get("ok", false)) and bool(ro.get("own", false)) and LootVault.tool_charges("pry_bar") == own_ch - 1, "with your own tool she uses it (one charge spent)")
+	t.check(HubState.credits == c6 - BayData.own_tool_fee(1) + int(ro.get("credits", 0)), "and charges only the bench fee")
+	t.check(await _wait(t, func() -> bool: return counter.state == "idle"), "the counter clears after the own-tool crack")
+	LootVault.tools = {}
 	LootVault.vault = []
 	LootVault.add_crate(2)
 	var cash := HubState.credits

@@ -236,10 +236,19 @@ func _update_gates(delta: float) -> void:
 		return
 	_gate_warn_cooldown = maxf(0.0, _gate_warn_cooldown - delta)
 	var near: RedGate = null
+	var in_mouth: RedGate = null
 	for g in red_gates:
+		# Gate-mouth limbo (playtest 2 RAID-3): never seal an uncommitted
+		# pilot in. While they're past the wall but short of the commit line,
+		# the gate stays open so backing out still works.
+		if g.is_open and not committed_red and _in_gate_mouth(g, player.global_position):
+			g.open_timer = maxf(g.open_timer, 0.5)
+			in_mouth = g
 		g.tick(delta)
 		if player_zone == "outer" and not committed_red and g.in_approach(player.global_position):
 			near = g
+	if in_mouth != null and player.prompt_text == "":
+		player.prompt_text = "Gate held open · drive on to enter the Red Yard (no way back), or back out"
 	if near == null:
 		for g in red_gates:
 			g.hold_progress = 0.0
@@ -388,6 +397,8 @@ func end_run(extracted: bool) -> void:
 	RunTracker.run_ended(self, extracted)  # progression: bank pilot XP before the haul is cleared
 	player.controls_enabled = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if extracted:
+		_beam_out()  # the bot is lifted out: no more hits, no "CHASSIS DESTROYED" after EXTRACTED
 	FieldSwap.settle(player, extracted)  # mid-run part swaps: bank worn finds, never bank your own parts twice
 	var parts := player.cargo_parts.duplicate()
 	var scrap := player.cargo_scrap
@@ -402,6 +413,10 @@ func end_run(extracted: bool) -> void:
 		var extra := ""
 		if not lost.is_empty():
 			extra = "\n%s: %d equipped part%s lost" % [zname, lost.size(), "" if lost.size() == 1 else "s"]
+			var saved := RunGuard.saved_names(player.loadout, lost)
+			if not saved.is_empty():
+				extra += "\nRecall Tag saved: %s" % ", ".join(saved)
+				log_msg("Recall Tag%s saved: %s." % ["" if saved.size() == 1 else "s", ", ".join(saved)])
 		hud.center_text = "LINK SEVERED%s\nHaul lost: %d parts, %d Scrap%s" % [sever_reason, parts.size(), scrap, extra]
 		hud.force_static = 0.85
 	CargoOps.on_run_end(player, extracted)  # bag attachments banked; unsecured mods lost on a sever
@@ -452,6 +467,18 @@ func _pay_raid_fame(zone: String) -> void:
 	GameState.save_game()
 
 
+## Successful extract: the bot leaves the fight at once (Robot.link_out:
+## invulnerable, no hitboxes, out of sight lines), then the lift beam takes
+## it: a flash, and the bot is gone from the yard.
+func _beam_out() -> void:
+	player.link_out()
+	var pos := player.global_position
+	VfxKit.flash_quad(self, pos + Vector3(0, 1.5, 0), Color(0.4, 1.0, 0.6), 5.0, 0.5)
+	get_tree().create_timer(0.35).timeout.connect(func() -> void:
+		if is_instance_valid(player):
+			player.visible = false)
+
+
 ## Contract counters (HubState.stats) for a successful extraction.
 func _record_extract_stats(zone: String) -> void:
 	var hs := get_node_or_null("/root/HubState")
@@ -499,6 +526,13 @@ func run_zone(pos: Vector3) -> String:
 	if z == "red" and pos.z > _red_wall_z - RunGuard.COMMIT_DEPTH:
 		return "outer"
 	return z
+
+
+## True when pos is past gate g's wall line but short of the commit line
+## (RunGuard.COMMIT_DEPTH): still Outer Yard by the run rules.
+func _in_gate_mouth(g: RedGate, pos: Vector3) -> bool:
+	return absf(pos.x - g.gate_x) < g.width * 0.5 + 2.0 \
+		and pos.z <= g.wall_z and pos.z > g.wall_z - RunGuard.COMMIT_DEPTH
 
 
 ## run_zone, plus: a committed pilot who slipped back over the gate line is

@@ -5,6 +5,9 @@ extends Node3D
 ##   call_in - starts closed (Red Yard). Standing on the pad calls it in:
 ##             a flare goes up that everyone can see, it opens after
 ##             call_seconds, stays open for open_seconds, then closes.
+## Raid clock (RaidClock): an Outer Yard beacon can be scheduled to close
+## (closes_in counts down, the beacon flickers amber) and then goes dark
+## for the rest of the raid (state "closed").
 ## The yard decides who is standing on it and runs the hold timer.
 
 signal called(point: ExtractPoint, caller: Robot)
@@ -14,6 +17,8 @@ signal closed(point: ExtractPoint)
 const COL_OPEN := Color(0.2, 1.0, 0.4)
 const COL_CALLING := Color(1.0, 0.65, 0.1)
 const COL_IDLE := Color(0.55, 0.2, 0.18)
+const COL_CLOSING := Color(1.0, 0.8, 0.15)
+const COL_CLOSED := Color(0.28, 0.28, 0.3)
 
 var id: String = ""
 var display_name: String = "Extract"
@@ -22,7 +27,8 @@ var mode: String = "fixed"
 var call_seconds: float = 60.0
 var open_seconds: float = 30.0
 var radius: float = 4.0
-var state: String = "open"       # idle | calling | open
+var state: String = "open"       # idle | calling | open | closed
+var closes_in: float = -1.0      # raid clock: seconds until this beacon goes dark (-1 = not scheduled soon)
 var timer: float = 0.0
 var caller: Robot = null
 
@@ -103,8 +109,33 @@ func call_in(by: Robot) -> void:
 	_refresh()
 
 
+## Raid clock: warn that this beacon closes in `seconds` (-1 clears it).
+func set_closing(seconds: float) -> void:
+	if state == "closed":
+		return
+	var was := closes_in
+	closes_in = seconds
+	if (was < 0.0) != (seconds < 0.0):
+		_refresh()
+
+
+## Raid clock: the beacon goes dark for the rest of the raid.
+func close_for_good() -> void:
+	if state == "closed":
+		return
+	state = "closed"
+	closes_in = -1.0
+	caller = null
+	closed.emit(self)
+	_refresh()
+
+
+func is_closed() -> bool:
+	return state == "closed"
+
+
 func tick(delta: float) -> void:
-	if mode != "call_in" or state == "idle":
+	if mode != "call_in" or state == "idle" or state == "closed":
 		return
 	timer -= delta
 	if timer > 0.0:
@@ -125,6 +156,10 @@ func contains(pos: Vector3) -> bool:
 
 
 func status_text() -> String:
+	if state == "closed":
+		return "%s: CLOSED" % display_name
+	if closes_in >= 0.0 and state == "open":
+		return "%s: OPEN, closes in %s" % [display_name, RaidClock.fmt(closes_in)]
 	match state:
 		"calling":
 			return "%s: opens in %ds" % [display_name, ceili(timer)]
@@ -135,11 +170,24 @@ func status_text() -> String:
 
 
 func _process(_delta: float) -> void:
-	if state != "idle" and mode == "call_in" and _label:
+	if _label == null:
+		return
+	if state != "idle" and state != "closed" and mode == "call_in":
 		_label.text = _label_text()
+	elif closes_in >= 0.0 and state == "open":
+		_label.text = _label_text()
+		# Flicker the beam faster as the close gets near.
+		var rate := 3.0 if closes_in > 20.0 else 9.0
+		var on := sin(Time.get_ticks_msec() * 0.001 * rate * TAU) > -0.3
+		_beam.visible = on
+		_light.light_energy = 2.0 if on else 0.5
 
 
 func _label_text() -> String:
+	if state == "closed":
+		return "%s\nCLOSED" % display_name.to_upper()
+	if closes_in >= 0.0 and state == "open":
+		return "EXTRACT\nCLOSES %s" % RaidClock.fmt(closes_in)
 	match state:
 		"calling":
 			return "%s\nCALLED %ds" % [display_name.to_upper(), ceili(timer)]
@@ -157,11 +205,17 @@ func _refresh() -> void:
 		c = COL_CALLING
 	elif state == "idle":
 		c = COL_IDLE
+	elif state == "closed":
+		c = COL_CLOSED
+	elif closes_in >= 0.0:
+		c = COL_CLOSING
 	_pad_mat.albedo_color = c
 	_pad_mat.emission = c
 	_beam_mat.albedo_color = Color(c, 0.35)
 	_beam_mat.emission = c
-	_beam.visible = state != "idle"
+	_beam.visible = state != "idle" and state != "closed"
+	_light.visible = state != "closed"
+	_pad_mat.emission_enabled = state != "closed"
 	_light.light_color = c
 	_label.modulate = c.lightened(0.2)
 	_label.text = _label_text()

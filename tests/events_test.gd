@@ -66,6 +66,10 @@ func _tough(w: DeployWorld) -> void:
 
 
 func _teleport(w: DeployWorld, pos: Vector3) -> void:
+	# Teleports skip the one-way Red Yard gates: going back out un-commits
+	# (a real pilot can't leave the Red Yard once committed; RunGuard).
+	if w.zone_of(pos) != "red":
+		w.committed_red = false
 	w.player.global_position = pos + Vector3(0, 0.4, 0)
 	w.player.velocity = Vector3.ZERO
 	await _frames(3)

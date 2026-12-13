@@ -31,6 +31,10 @@ var hold_progress: float = 0.0
 ## The body the shutter must never close on (the player). seal() waits until
 ## a shape query shows it clear of the shutter box before turning collision on.
 var blocker: Node3D = null
+## What dying in the Red Yard costs, set by DeployWorld before the gate is
+## added (RunGuard.risk_line), and lettered on the warning sign so the risk
+## is known before the pilot commits.
+var risk_text: String = ""
 var _seal_pending: bool = false
 
 var _body: StaticBody3D
@@ -128,6 +132,8 @@ func _build_warning_sign() -> void:
 	RobotBuilder.add_box(sign, Vector3(4.6, 0.18, 0.18), Vector3(0, 5.6, 0.02), Color(0.9, 0.75, 0.1), true)
 	var l := Label3D.new()
 	l.text = "POINT OF NO RETURN\nPast this gate you can only\nextract from the Red Yard"
+	if risk_text != "":
+		l.text += "\n" + risk_text.replace("Death here: ", "DEATH HERE:\n").to_upper()
 	l.font_size = SignKit.fit_size(l.text, 4.4 * SignKit.MARGIN, 2.4 * SignKit.MARGIN, 40, 0.009)
 	l.set_meta("sign_board", Vector2(4.4, 2.4))
 	l.pixel_size = 0.009

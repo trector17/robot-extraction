@@ -1,0 +1,37 @@
+{
+  "_readme": "Per-weapon crosshair families (mechanics). Each arm draws its family on its own half of the crosshair (left arm = left half), around one shared centre dot. 'families' maps a weapon part's model to a family; unknown models fall back by kind (melee/ranged). Pixel sizes are at 900 px screen height and scale with the screen.",
+  "families": {
+    "gun": "ballistic", "rifle": "ballistic", "smg": "ballistic", "chaingun": "ballistic",
+    "shotgun": "spread",
+    "sniper": "precision", "railgun": "precision",
+    "laser": "beam", "prism": "beam", "beam_cutter": "beam",
+    "plasma": "energy", "tesla": "energy",
+    "cannon": "launcher", "howitzer": "launcher", "rocket_pod": "launcher", "missile_pod": "launcher",
+    "flamer": "flame",
+    "saw": "melee", "fist": "melee", "club": "melee", "hammer": "melee", "blade": "melee", "drill": "melee",
+    "cleaver": "melee", "chainsaw": "melee", "mace": "melee", "claw": "melee", "ram": "melee", "prod": "melee"
+  },
+  "fallback": {"melee": "melee", "ranged": "ballistic"},
+  "tuning": {
+    "tick_len": 11.0,
+    "spread_min_px": 14.0,
+    "spread_max_px": 80.0,
+    "precision_line_px": 54.0,
+    "precision_ladder_px": [24.0, 40.0, 58.0, 80.0],
+    "beam_ring_px": 10.0,
+    "beam_heat_ring_px": 26.0,
+    "energy_diamond_px": 15.0,
+    "energy_chain_ring_px": 52.0,
+    "launcher_ladder_px": [28.0, 50.0, 78.0],
+    "launcher_splash_min_px": 14.0,
+    "launcher_splash_max_px": 90.0,
+    "launcher_default_splash_m": 3.5,
+    "flame_inner_px": 18.0,
+    "flame_cone_max_px": 170.0,
+    "flame_default_cone_deg": 28.0,
+    "flame_default_range_m": 8.0,
+    "melee_reach_px": 44.0,
+    "melee_reach_bonus_m": 1.5,
+    "aim_default_dist_m": 40.0
+  }
+}

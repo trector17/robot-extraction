@@ -43,6 +43,8 @@ void fragment() {
 """
 const FxDirectorScript := preload("res://scripts/fx/fx_director.gd")
 const ReticleScript := preload("res://scripts/fx/reticle.gd")
+const ReticleStyles := preload("res://scripts/fx/reticle_styles.gd")
+const CombatCfg := preload("res://scripts/combat/combat_config.gd")
 
 const BOOT_TIME := 1.5
 const LOW_INTEGRITY := 0.3
@@ -472,6 +474,9 @@ func _update_reticle(delta: float) -> void:
 	if speed_k > 1.05:
 		want += SPREAD_BOOST
 	var spread_deg := 0.0
+	var probe := _aim_probe(cam)
+	var aim_dist := float(probe["dist"]) if float(probe["dist"]) > 0.0 else ReticleStyles.num("aim_default_dist_m", 40.0)
+	var foe: Robot = probe["enemy"]
 	reticle.arm_state.clear()
 	for slot in ["weapon_l", "weapon_r"]:
 		if not player.parts.has(slot):
@@ -486,12 +491,59 @@ func _update_reticle(delta: float) -> void:
 		var charge := 0.0
 		if player.has_method("get_charge"):
 			charge = float(player.call("get_charge", slot))
-		reticle.arm_state[slot] = {"ready": ready, "ok": player.has_weapon(slot) and player.shutdown_timer <= 0.0, "charge": charge}
+		var st := {"ready": ready, "ok": player.has_weapon(slot) and player.shutdown_timer <= 0.0, "charge": charge}
+		_fill_family_state(st, w, deg, px_per_deg, aim_dist, foe)
+		reticle.arm_state[slot] = st
 	want += spread_deg * px_per_deg
 	want = clampf(want, Reticle.MIN_GAP, Reticle.MAX_GAP)
 	reticle.gap = lerpf(reticle.gap, want, clampf(SPREAD_SMOOTH * delta, 0.0, 1.0))
-	reticle.over_enemy = _aim_over_enemy(cam)
+	reticle.over_enemy = foe != null
 	reticle.tick(delta)
+
+
+## Adds the per-weapon crosshair fields (reticle_styles.gd) for one arm.
+func _fill_family_state(st: Dictionary, w: Dictionary, spread_deg: float, px_per_deg: float, aim_dist: float, foe: Robot) -> void:
+	var fam := ReticleStyles.family_for(w)
+	var prof: Dictionary = CombatCfg.profile(w)
+	st["family"] = fam
+	st["spread_px"] = spread_deg * px_per_deg
+	var in_sight := foe != null
+	match fam:
+		"launcher":
+			var r := float(prof.get("splash_radius", ReticleStyles.num("launcher_default_splash_m", 3.5)))
+			st["splash_px"] = rad_to_deg(atan2(r, maxf(1.0, aim_dist))) * px_per_deg
+		"flame":
+			var cone := float(prof.get("cone_deg", ReticleStyles.num("flame_default_cone_deg", 28.0)))
+			st["cone_px"] = cone * 0.5 * px_per_deg
+			var reach := float(prof.get("range", w.get("range", ReticleStyles.num("flame_default_range_m", 8.0))))
+			st["in_reach"] = in_sight and aim_dist <= reach
+		"melee":
+			var reach := float(w.get("range", 3.0)) + ReticleStyles.num("melee_reach_bonus_m", 1.5)
+			st["in_reach"] = in_sight and aim_dist <= reach
+		"beam":
+			st["target_heat"] = clampf(foe.heat / 100.0, 0.0, 1.0) if in_sight else 0.0
+
+
+## What the crosshair is on: {enemy: Robot or null, dist: metres to the hit
+## point from the robot's chest (0 = nothing hit)}.
+func _aim_probe(cam: Camera3D) -> Dictionary:
+	var out := {"enemy": null, "dist": 0.0}
+	if cam == null or not cam.is_inside_tree() or not player.is_inside_tree():
+		return out
+	var from := cam.global_position
+	var to := from - cam.global_transform.basis.z * AIM_RAY_LEN
+	var q := PhysicsRayQueryParameters3D.create(from, to, Robot.RAY_MASK, player.exclude_rids)
+	q.collide_with_areas = true
+	var hit := player.get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty():
+		return out
+	out["dist"] = (hit["position"] as Vector3).distance_to(player.chest_point())
+	var col: Object = hit["collider"]
+	if col is Area3D and col.has_meta("robot"):
+		var r: Robot = col.get_meta("robot")
+		if r != null and not r.dead and r.team != player.team:
+			out["enemy"] = r
+	return out
 
 
 func _aim_over_enemy(cam: Camera3D) -> bool:

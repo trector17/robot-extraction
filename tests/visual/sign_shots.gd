@@ -27,8 +27,13 @@ func _arg(k: String, d: String) -> String:
 
 
 func _run() -> void:
+	# Test-only save files, so the player's real profile/vault are never read or overwritten.
 	GameState.save_path = "user://sign_shots_save.json"
+	HubState.save_path = "user://sign_shots_hub.json"
+	LootVault.save_path = "user://sign_shots_loot.json"
 	GameState.new_game()
+	HubState.new_game()
+	LootVault.new_game()
 	var out := _arg("out", "/tmp/signs")
 	DirAccess.make_dir_recursive_absolute(out)
 	var world: Node
@@ -105,7 +110,8 @@ func _run() -> void:
 		_shot(c + side * dist + Vector3(0, 0.6, 0), c, "%s/%02d_side.png" % [out, i])
 		await _settle()
 		i += 1
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(GameState.save_path))
+	for p in [GameState.save_path, HubState.save_path, LootVault.save_path]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
 	get_tree().quit(0)
 
 

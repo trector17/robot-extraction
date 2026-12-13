@@ -85,6 +85,11 @@ func _run() -> void:
 	check(RunGuard.live_world(get_tree()) == ring, "ring: the pause menu treats a live bout as a run")
 	var pw: Array = PauseMenu.quit_warning()
 	check(pw.size() == 2 and String(pw[0]).contains("forfeit"), "ring: quitting mid-bout warns that it forfeits the bout")
+	# burn and core-ability damage obey the Ring's damage multiplier too
+	ring.player.ignite(2.0, 10.0, 0.0, ring.rival)
+	check(is_equal_approx(float(ring.player.status.burn_dps), 10.0 * ring.dmg_mult), "ring: flamer burn is scaled by the attacker's damage multiplier (%.1f dps)" % float(ring.player.status.burn_dps))
+	ring.player.status.burn_timer = 0.0
+	ring.player.status.burn_dps = 0.0
 	# KO the rival with a real hit: the killing blow counts for the judges
 	var d0 := float(ring.dealt_by()[0])
 	var core_hp := float(ring.rival.parts["core"]["hp"])

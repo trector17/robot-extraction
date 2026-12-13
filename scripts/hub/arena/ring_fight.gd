@@ -38,7 +38,7 @@ const VENT_HEAT := 25.0             # per second
 ## Ring bouts are a sport, not a raid: both bots get the same armour and
 ## damage multipliers so a bout lasts long enough to fight (the yard's
 ## lethality ended most bouts in 3-7 s). Tuned with tests/ring_balance.tscn:
-## an aim-bot starter vs all 29 rivals runs 24-180 s, median about 54 s.
+## an aim-bot starter vs all 29 rivals runs 27-180 s, median about 54 s.
 const RING_HP_MULT := 6.0
 const RING_DMG_MULT := 0.2
 const CYAN := Color(0.3, 0.9, 1.0)

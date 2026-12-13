@@ -126,7 +126,7 @@ func rename_loadout(i: int, loadout_name: String) -> void:
 ## fitted jury-rigged, which `jury_blocked` = true does (a second click).
 func apply_loadout(i: int, with_paint: bool = true, jury_blocked: bool = false) -> Dictionary:
 	var e := get_loadout(i)
-	var out := {"ok": false, "missing": [], "substituted": [], "emptied": [], "blocked": [], "jury": []}
+	var out := {"ok": false, "missing": [], "substituted": [], "emptied": [], "blocked": [], "jury": [], "unheld": []}
 	if e.is_empty():
 		return out
 	var eq: Dictionary = e.get("equipped", {})
@@ -137,6 +137,13 @@ func apply_loadout(i: int, with_paint: bool = true, jury_blocked: bool = false) 
 		var want_uid := String(eq.get(s, ""))
 		var want_id := String(ids.get(s, ""))
 		var inst := GameState.get_instance(want_uid)
+		if inst.is_empty() and want_id != "":
+			# C37: the saved copy sits in a stashed chassis's hold: take it out.
+			var held := Holds.find_held(want_uid)
+			if not held.is_empty() and String((held["part"] as Dictionary).get("id", "")) == want_id:
+				(out["unheld"] as Array).append(_unheld_text(held))
+				inst = GameState.get_instance(Holds.take_out_part(want_uid))
+				want_uid = String(inst.get("uid", ""))
 		if want_id == "":
 			plan[s] = ""
 		elif not inst.is_empty() and String(inst.get("id", "")) == want_id:
@@ -162,10 +169,19 @@ func apply_loadout(i: int, with_paint: bool = true, jury_blocked: bool = false) 
 				if score > best_score:
 					best_score = score
 					best = iu
+			var from_hold := false
+			if best == "":
+				# C37: no loose copy, but one may sit in a chassis hold.
+				var held := Holds.find_held_id(id)
+				if not held.is_empty():
+					(out["unheld"] as Array).append(_unheld_text(held))
+					best = Holds.take_out_part(String((held["part"] as Dictionary).get("uid", "")))
+					from_hold = best != ""
 			if best != "":
 				plan[s] = best
 				used[best] = true
-				(out["substituted"] as Array).append(PartDB.part_name(id))
+				if not from_hold:
+					(out["substituted"] as Array).append(PartDB.part_name(id))
 			else:
 				var cur := String(GameState.equipped.get(s, ""))
 				if cur != "" and not used.has(cur):
@@ -201,6 +217,11 @@ func apply_loadout(i: int, with_paint: bool = true, jury_blocked: bool = false) 
 		set_paint(e["paint"])
 	out["ok"] = true
 	return out
+
+
+static func _unheld_text(held: Dictionary) -> String:
+	return "%s (from %s's hold)" % [PartDB.part_name(String((held["part"] as Dictionary).get("id", ""))),
+		PartDB.part_name(String((held["container"] as Dictionary).get("id", "")))]
 
 
 func save_custom() -> void:

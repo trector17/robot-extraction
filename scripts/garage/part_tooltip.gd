@@ -77,7 +77,7 @@ static func _delta(d: float, higher_better: bool) -> String:
 ## BBCode text for one owned instance. compare_slot: the slot it would be
 ## fitted into ("" = no comparison).
 static func build_text(uid: String, compare_slot: String) -> String:
-	var inst := GameState.get_instance(uid)
+	var inst := Holds.instance_anywhere(uid)
 	if inst.is_empty():
 		return "(part not found)"
 	var id := String(inst["id"])
@@ -104,6 +104,9 @@ static func build_text(uid: String, compare_slot: String) -> String:
 	if bool(base.get("junk", false)):
 		lines.append("[color=%s]Junk: can't be lost, sold, fused or refined.[/color]" % Style.hex(Style.TEXT_FAINT))
 	lines.append_array(lock_lines(uid))
+	var holder := Holds.holder_name(uid) if GameState.get_instance(uid).is_empty() else ""
+	if holder != "":
+		lines.append("[color=%s][b]IN HOLD[/b]: stored inside your %s. Fitting it takes it out first.[/color]" % [Style.hex(Style.COOL), holder])
 
 	# Comparison target: what is in that slot now (unless it is this part).
 	var cmp := {}
@@ -206,7 +209,7 @@ static func build_text(uid: String, compare_slot: String) -> String:
 ## whether it can be jury-rigged, or a note that it is jury-rigged now.
 static func lock_lines(uid: String) -> Array[String]:
 	var out: Array[String] = []
-	var inst := GameState.get_instance(uid)
+	var inst := Holds.instance_anywhere(uid)
 	var id := String(inst.get("id", ""))
 	var t := int(PartDB.get_part(id).get("tier", 0))
 	if not HomeBase.is_tier_locked(t):

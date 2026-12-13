@@ -66,6 +66,11 @@ static func verify(seed_str: String, commit_hash: String) -> bool:
 ## A new card fight between two rivals (deterministic for index + base seed;
 ## the arena salts base_seed per save). p_func(a, b) -> chance a beats b
 ## (calibrated from the sim); defaults to the Elo expectation.
+## Exhibition pairings: a rating gap of CLOSE_ELO makes a same-class pairing
+## e (2.7x) times less likely.
+const CLOSE_ELO := 180.0
+
+
 static func make_card_fight(index: int, pool: Array, base_seed: int, p_func: Callable = Callable()) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	# sha256 mixing: nearby seeds would give correlated first draws
@@ -78,7 +83,21 @@ static func make_card_fight(index: int, pool: Array, base_seed: int, p_func: Cal
 		if i != a and String(pool[i]["cls"]) == String(pool[a]["cls"]):
 			same.append(i)
 	if same.size() > 0 and rng.randf() < 0.8:
-		b = same[rng.randi_range(0, same.size() - 1)]
+		# Prefer a close rating so the card isn't mostly foregone conclusions
+		# (playtest 2 RING-7: 60% of fights had a 95%+ favourite).
+		var wsum := 0.0
+		var ws: Array[float] = []
+		for i in same:
+			var w := exp(-absf(float(pool[i]["elo"]) - float(pool[a]["elo"])) / CLOSE_ELO)
+			ws.append(w)
+			wsum += w
+		var roll := rng.randf() * wsum
+		b = same[same.size() - 1]
+		for k in same.size():
+			roll -= ws[k]
+			if roll <= 0.0:
+				b = same[k]
+				break
 	while b == a:
 		b = rng.randi_range(0, pool.size() - 1)
 	var seed_value := rng.randi_range(1, 0x7ffffffe)

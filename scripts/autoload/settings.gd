@@ -314,11 +314,12 @@ func apply_to_world(root: Node) -> void:
 
 func _on_node_added(n: Node) -> void:
 	if n is Light3D or n is WorldEnvironment:
-		_apply_node_deferred.call_deferred(n)
+		_apply_node_deferred.call_deferred(n.get_instance_id())  # id: the node may be freed first
 
 
-func _apply_node_deferred(n: Node) -> void:
-	if not is_instance_valid(n):
+func _apply_node_deferred(id: int) -> void:
+	var n := instance_from_id(id) as Node
+	if n == null:
 		return
 	if n is Light3D:
 		_apply_light(n as Light3D)

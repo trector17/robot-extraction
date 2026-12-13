@@ -1,7 +1,7 @@
 extends Node
 ## Screenshots for screen fit and the mech bay status strip (C1-C3).
 ##   godot --path . --resolution 1280x720 res://tests/visual/screen_fit_shots.tscn -- --out=/tmp/fit --shot=garage
-## --shot= garage | blocked | message | pilot | hub | yard | recall
+## --shot= garage | blocked | message | pilot | hub | yard | recall | filters
 ## Uses throwaway save files, removed on exit.
 
 const GarageScript := preload("res://scripts/garage/garage.gd")
@@ -89,6 +89,12 @@ func _run() -> void:
 			var lost := RunGuard.death_losses(GameState.current_deploy_map(), "red", GameState.loadout)["lost"] as Array
 			GameState.finish_run(false, [], 0, false, lost, "Red Yard")
 			g.refresh_all()
+		"filters":
+			# SCREEN-6: right-click to Workshop and back, then two filter jumps.
+			g.set_mode("workshop")
+			g.set_mode("build")
+			g.stash_panel.set_type_filter("weapon")
+			g.stash_panel.set_type_filter("core")
 		"recall":
 			# Two tags: the free Red Yard one plus a spare from the Quartermaster.
 			LootVault.add_item("recall_tag", 1)

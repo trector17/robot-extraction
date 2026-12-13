@@ -97,6 +97,7 @@ func _run() -> void:
 	await _frames(40)
 	if shot == "rankup":  # software rendering is slow: fire it just before the capture
 		HubState.change("fame", FameRank.threshold(FameRank.rank() + 1) - HubState.fame, "shot")
+		hub._show_rank_up(FameRank.rank())  # skip the 2 s delay
 		await _frames(3)
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()

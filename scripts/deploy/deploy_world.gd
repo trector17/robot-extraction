@@ -439,8 +439,11 @@ func _pay_raid_fame(zone: String) -> void:
 	raid_fame_paid = int(res["total"])
 	if raid_fame_paid <= 0:
 		return
+	var rank0 := FameRank.rank()
 	hs.call("change", "fame", raid_fame_paid, "fame_raid")
 	var line := FameRank.raid_fame_line(res)
+	if FameRank.rank() > rank0:
+		line += ". FAME RANK UP: %s" % FameRank.rank_name().to_upper()
 	log_msg(line)
 	hud.center_text += "\n" + line
 	GameState.last_report += " " + line + "."

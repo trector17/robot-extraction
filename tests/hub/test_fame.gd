@@ -33,6 +33,9 @@ static func run(t: Node, hub: Hub) -> void:
 	HubState.change("fame", 1, "test_gain")
 	HubState.fame_rank_up.disconnect(cb)
 	t.check(ups == [1], "crossing a threshold emits fame_rank_up once %s" % [ups])
+	t.check(int(HubState.flags.get("pending_rank_up", -1)) == 1, "a rank-up is kept pending until the hub shows it")
+	hub._show_rank_up(1)
+	t.check(not HubState.flags.has("pending_rank_up") and String(hub.announce_label.text).begins_with("FAME RANK UP"), "the hub shows the rank-up banner and clears it")
 
 	# ---- raid Fame (playtest 2, ECON-1)
 	var plain := FameRank.raid_fame("rustfield", "outer", {})

@@ -148,6 +148,10 @@ func change(cur: String, delta: int, reason: String) -> bool:
 	save_game()
 	wallet_changed.emit()
 	if cur == "fame" and FameRank.rank(fame) > rank_before:
+		# Kept until the hub shows the banner: rank-ups from a raid happen
+		# while the hub is unloaded (Hub._ready picks it up).
+		flags["pending_rank_up"] = FameRank.rank(fame)
+		save_game()
 		fame_rank_up.emit(FameRank.rank(fame))
 	return true
 

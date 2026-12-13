@@ -1117,7 +1117,7 @@
           "name": "Slag Chute",
           "pos": [
             -55,
-            -45
+            -52
           ],
           "zone": "outer",
           "mode": "fixed",

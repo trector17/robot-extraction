@@ -69,14 +69,14 @@ func _run() -> void:
 		"broker":
 			var vend: Node3D = hub.modules["vendors"]
 			var br: Node3D = vend.broker
-			# Pin a day whose stock shows Legendary/Mystic parts.
+			# Pin a day whose stock shows a Legendary/Mystic part (rarer since C10).
 			for d in 60:
 				var date := "2031-01-%02d" % (d + 1) if d < 31 else "2031-02-%02d" % (d - 30)
 				var hi := 0
 				for e in VendorLogic.daily_stock(date):
 					if int(PartDB.get_part(String(e["id"])).get("tier", 0)) >= 4:
 						hi += 1
-				if hi >= 2:
+				if hi >= 1:
 					br.set("date", date)
 					break
 			br.call("restock")

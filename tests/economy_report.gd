@@ -290,7 +290,7 @@ func _sinks() -> void:
 	out("Vault slots: %s (all %d Cr)." % [str(slots), tot])
 	out("")
 	out("Vendor part buy prices (sell x markup): " + ", ".join(Array(["Scrap", "Standard", "Refined", "Legendary", "Mystic"]).map(func(n: String) -> String:
-		return "%s %d" % [n, roundi(float(VendorLogic.data()["tier_sell_price"][n]) * float(VendorLogic.data().get("buy_markup", 2.5)))])))
+		return "%s %d" % [n, roundi(float(VendorLogic.data()["tier_sell_price"][n]) * float((VendorLogic.data().get("tier_buy_markup", {}) as Dictionary).get(n, VendorLogic.data().get("buy_markup", 2.5))))])))
 	out("")
 	out("Salvage Bay vs vendor sell by tier: " + ", ".join(range(1, 6).map(func(t: int) -> String:
 		return "%s %d / %d" % [Loot.tier_name(t), int(Loot.tier_info(t).get("sell", 0)), int(VendorLogic.data()["tier_sell_price"].get(Loot.tier_name(t), 0))])))

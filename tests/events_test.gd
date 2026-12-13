@@ -105,7 +105,15 @@ func _tap_gamepad_a() -> void:
 ## hacking overlay opened.
 func _jack_in(w: DeployWorld, t: HackTerminal) -> bool:
 	var front := t.global_transform.basis.z
-	await _teleport(w, t.global_position + front * 1.6)
+	var spot := t.global_position + front * 1.6
+	# A closer wreck with parts left correctly wins E (EventInteract._loot_closer),
+	# so move any wreck near the stand spot out of the way first; otherwise a bot
+	# that died next to the terminal turns this hold into a strip.
+	for n in get_tree().get_nodes_in_group("wrecks"):
+		var r := n as Robot
+		if r != null and r != w.player and r.global_position.distance_to(spot) < PlayerRobot.STRIP_RANGE + 3.0:
+			r.global_position = spot + Vector3(40, 0, 40)
+	await _teleport(w, spot)
 	await _hold_interact(t.ev_hold_time() + 0.4)
 	if not w.events.overlay.active:
 		var ei := w.events.interact

@@ -30,6 +30,12 @@ var scroll: ScrollContainer
 var grid: GridContainer
 var empty_l: Label
 var cards: Dictionary = {}   # uid -> card
+## C21: the display order is pinned while the filter and sort stay the same,
+## so fitting a part never reshuffles the cards under the cursor. A fresh
+## sort (equipped first) happens when the filter or sort changes, or when the
+## mech bay opens again.
+var _order: Array[String] = []
+var _order_key: String = ""
 
 
 func _init() -> void:
@@ -162,6 +168,14 @@ func refresh() -> void:
 	for h in Logic.held(filter, sort):
 		held_uids[String(h["uid"])] = true
 		list.append(h)
+	var key := filter + "|" + sort
+	if key == _order_key:
+		list = Logic.keep_order(list, _order)
+	_order_key = key
+	_order.clear()
+	for inst in list:
+		_order.append(String(inst["uid"]))
+	var keep_scroll := scroll.scroll_vertical
 	var shown_held := 0
 	for inst in list:
 		var uid := String(inst["uid"])
@@ -193,3 +207,6 @@ func refresh() -> void:
 	else:
 		hint_l.text = ""
 	_update_columns()
+	# Rebuilding the grid can snap the scroll to the top: put it back (C21).
+	if keep_scroll > 0:
+		scroll.set_deferred("scroll_vertical", keep_scroll)

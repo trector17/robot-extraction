@@ -155,6 +155,36 @@ func _run() -> void:
 	check(found.size() > 0 and found.size() < GameState.inventory.size(), "search narrows the stash ('%s' -> %d)" % [first_name, found.size()])
 	stash.call("set_search", "")
 
+	# C21 (playtest M-8 / BUILDER-7): fitting a part from the stash keeps the card order,
+	# so a second click on the same spot hits the same card, not the part that slid in.
+	if garage.selected_slot != "":
+		garage.select_slot(garage.selected_slot)  # clear any selection
+	stash.call("set_type_filter", "all")
+	await _frames(1)
+	var order0: Array = stash.call("visible_uids")
+	var pick := ""
+	for u in order0:
+		var pt := String(PartDB.get_part(String(GameState.get_instance(String(u))["id"])).get("slot", ""))
+		if pt == "legs" and not GameState.is_equipped(String(u)) and garage.equip_part(String(u)) == "":
+			pick = String(u)
+			break
+	check(pick != "" and GameState.is_equipped(pick), "fitted spare legs from the stash")
+	var order1: Array = stash.call("visible_uids")
+	check(order1 == order0, "stash order stays put after equipping (%s at #%d)" % [PartDB.part_name(String(GameState.get_instance(pick)["id"])), order0.find(pick)])
+	var idx := order0.find(pick)
+	garage._on_card_clicked(String(order1[idx]))  # second click at the same spot
+	check(GameState.is_equipped(pick) and (stash.call("visible_uids") as Array) == order0, "second click on the same spot is the same part")
+	stash.call("set_search", String(PartDB.part_name(String(GameState.get_instance(pick)["id"]))))
+	stash.call("set_search", "")
+	check((stash.call("visible_uids") as Array) == order0, "search keeps the pinned order")
+	stash.call("set_sort", "name")
+	stash.call("set_sort", "tier")
+	var resorted: Array = stash.call("visible_uids")
+	check(resorted.find(pick) < idx and GameState.is_equipped(String(resorted[0])), "changing the sort re-sorts with equipped parts first")
+	GameState.add_part(String(PartDB.parts.keys()[0]), 1.0)
+	garage.refresh_all()
+	check((stash.call("visible_uids") as Array).size() == resorted.size() + 1, "a new part joins the pinned list")
+
 	# 6. Workshop actions through the UI update Scrap
 	garage.set_mode("workshop")
 	await _frames(1)

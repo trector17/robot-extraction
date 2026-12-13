@@ -297,7 +297,9 @@ func _update_extracts(delta: float) -> void:
 			if player.prompt_text == "":
 				player.prompt_text = "Link committed to the Red Yard · extract from a Red Yard lift"
 			continue
-		if p.state == "idle":
+		if p.state == "idle" and p.too_late():  # raid clock: it would arrive after 0:00
+			player.prompt_text = "Too late to call a lift: it needs %s, the raid ends in %s" % [RaidClock.fmt(p.call_seconds + hold_seconds + RaidClock.LIFT_MARGIN), RaidClock.fmt(raid_clock.remaining)]
+		elif p.state == "idle":
 			p.call_in(player)
 		elif p.is_open():
 			on_open = true
@@ -558,14 +560,28 @@ func _build_raid_clock() -> void:
 	raid_clock = RaidClock.new()
 	raid_clock.name = "RaidClock"
 	add_child(raid_clock)
+	raid_clock.hold_seconds = hold_seconds
+	raid_clock.world = self
 	raid_clock.setup(cfg, extract_points, rng)
 	raid_clock.attach_widget(hud)
 	raid_clock.warning.connect(_on_extract_closing)
 	raid_clock.extract_closed.connect(_on_extract_closed)
 	raid_clock.outer_offline.connect(_on_outer_offline)
 	raid_clock.final_warning.connect(func(secs: float) -> void:
-		_banner("LINK FAILING\n%s left in the raid" % RaidClock.fmt(secs), 4.0)
-		log_msg("Uplink failing: %s left. Get to an open lift or lose everything." % RaidClock.fmt(secs)))
+		var lc := raid_clock.last_call_in()
+		if lc > 0.0:
+			_banner("LINK FAILING · %s left\nLast lift call in %s" % [RaidClock.fmt(secs), RaidClock.fmt(lc)], 4.0)
+			log_msg("Uplink failing: %s left. A lift needs %s to arrive and extract you: call one within %s." % [RaidClock.fmt(secs), RaidClock.fmt(raid_clock.lift_need()), RaidClock.fmt(lc)])
+		else:
+			_banner("LINK FAILING\n%s left in the raid" % RaidClock.fmt(secs), 4.0)
+			log_msg("Uplink failing: %s left. Get to an open lift or lose everything." % RaidClock.fmt(secs)))
+	# playtest 2 (RAID-1): a lift called too late can't arrive, so warn and refuse.
+	raid_clock.last_call_warning.connect(func(secs: float) -> void:
+		_banner("LAST LIFT CALL\n%s to call a Red Yard lift" % RaidClock.fmt(secs), 4.0)
+		log_msg("Last call: lifts called after %s can't arrive before the link drops." % RaidClock.fmt(raid_clock.lift_need())))
+	raid_clock.lifts_grounded.connect(func() -> void:
+		_banner("TOO LATE FOR A LIFT\nOnly a lift already called can get you out", 4.0)
+		log_msg("Too late to call a lift. Only lifts already on their way or open can extract you."))
 	raid_clock.expired.connect(_on_raid_expired)
 	var offline_at := raid_clock.outer_offline_at()
 	if offline_at > 0.0:
@@ -587,9 +603,10 @@ func _on_extract_closed(point: ExtractPoint, left_open: int) -> void:
 
 func _on_outer_offline() -> void:
 	var left := RaidClock.fmt(raid_clock.remaining)
-	log_msg("Every Outer Yard beacon is dark. Red Yard lifts only, %s left." % left)
+	var lc := RaidClock.fmt(raid_clock.last_call_in())
+	log_msg("Every Outer Yard beacon is dark. Red Yard lifts only, %s left. Last lift call in %s." % [left, lc])
 	if player_zone != "red":
-		_banner("OUTER YARD EXITS OFFLINE\nRed Yard lifts only · %s left" % left, 5.0)
+		_banner("OUTER YARD EXITS OFFLINE\nRed Yard lifts only · last call in %s" % lc, 5.0)
 
 
 func _on_raid_expired() -> void:

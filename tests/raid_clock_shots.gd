@@ -131,12 +131,26 @@ func _run() -> void:
 	await _save(p + "raid-06-map-red-only.png")
 	w.minimap.set_full_open(false)
 
-	# 6. Final minutes, then 0:00: link severed.
-	rc.advance(rc.remaining - 75.0)
-	w.banner_timer = 0.0
+	# 6. Last lift call, then too late (playtest 2, RAID-1), at a Red Yard lift.
+	var lift: ExtractPoint = null
+	for e in w.extract_points:
+		if e.mode == "call_in" and (lift == null or e.call_seconds < lift.call_seconds):
+			lift = e
+	rc.advance(rc.remaining - rc.lift_need() - 22.0)
+	await _frame_on(lift.global_position, 16.0)
 	await _secs(0.5)
-	await _save(p + "raid-07-final-minutes.png")
-	rc.advance(80.0)
+	await _save(p + "raid-07-last-lift-call.png")
+	rc.advance(24.0)
+	await _frame_on(lift.global_position, 16.0)
+	await _secs(0.5)
+	await _save(p + "raid-08-too-late-banner.png")
+	w.banner_timer = 0.01
+	await _frame_on(lift.global_position, 0.5)
+	cam.global_position = lift.global_position + Vector3(0, 4.0, 9.0)
+	cam.look_at(lift.global_position + Vector3(0, 3.0, 0), Vector3.UP)
+	await _secs(0.5)
+	await _save(p + "raid-09-too-late-on-pad.png")
+	rc.advance(rc.remaining + 1.0)
 	await _secs(0.6)
-	await _save(p + "raid-08-expired.png")
+	await _save(p + "raid-10-expired.png")
 	get_tree().quit(0)

@@ -84,7 +84,13 @@ func _draw() -> void:
 	if clock.schedule.is_empty():
 		line = "Extract before the link times out"
 	elif offline:
-		line = "OUTER EXITS DARK · RED YARD LIFTS ONLY"
+		var last := clock.last_call_in()
+		if clock._lifts.is_empty():
+			line = "OUTER EXITS DARK"
+		elif last > 0.0:
+			line = "OUTER EXITS DARK · LAST LIFT CALL %s" % RaidClock.fmt(last)
+		else:
+			line = "TOO LATE TO CALL A LIFT"
 		lc = C_RED if pulse > 0.3 else Color(C_RED, 0.6)
 	elif not nxt.is_empty():
 		var p2: ExtractPoint = nxt["point"]

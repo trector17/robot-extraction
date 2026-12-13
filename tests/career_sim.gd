@@ -25,11 +25,9 @@ const PLAYER := {
 	"run_seconds": 600.0,          # ~10 minute raids
 	"outer_searches": [8, 13],     # containers searched in an Outer Yard run
 	"outer_kills": [2, 5],
-	"outer_elite_chance": 0.3,
 	"red_outer_searches": [4, 7],  # Red Yard runs: some Outer looting on the way in
 	"red_searches": [4, 7],
-	"red_kills": [3, 6],
-	"red_elites": [1, 2],
+	"red_kills": [3, 6],            # every Red Yard enemy counts as an elite (RunTracker.kill_tier)
 	"red_every": 3,                # once home is bought, every 3rd run is a Red Yard run
 	"extract_outer": [0.80, 0.03], # base + per average fitted tier
 	"extract_red": [0.50, 0.07],
@@ -83,9 +81,15 @@ func _use_real_profile(keep: bool) -> void:
 
 
 func _scan_worlds() -> void:
+	# Isolated state with every map unlocked, so DeployWorld builds the map
+	# asked for (current_deploy_map() falls back to Rustfield while locked).
+	_use_real_profile(false)
+	GameState.extracts = 999
 	for map_id in MapDB.map_ids():
 		GameState.deploying_junk = false
 		GameState.deploy_map = String(map_id)
+		if GameState.current_deploy_map() != String(map_id):
+			push_error("career_sim: could not select map %s" % map_id)
 		var w: DeployWorld = DeployWorldScript.new()
 		add_child(w)
 		await _frames(8)
@@ -107,12 +111,21 @@ func _scan_worlds() -> void:
 			var z := w.zone_of(e.global_position)
 			if not per.has(z):
 				continue
+			if not e.has_meta("zone"):
+				e.set_meta("zone", z)
+			var tier := RunTracker.kill_tier(e)  # same XP tier the real run uses
+			if tier == "boss" or tier == "rival":
+				continue  # a mid-curve player isn't modelled killing bosses/rivals
 			var et := String(e.enemy_type)
-			(per[z]["enemies"] as Array).append([et, Loot.enemy_table(et, z, String(map_id)), et.contains("elite") or et.contains("boss")])
+			(per[z]["enemies"] as Array).append([et, Loot.enemy_table(et, z, String(map_id)), tier])
 		worlds[String(map_id)] = per
 		w.queue_free()
 		await _frames(3)
 	GameState.deploy_map = ""
+	GameState.extracts = 0
+	for map_id in worlds:
+		for z in worlds[map_id]:
+			print("scanned %s/%s: %d containers, %d enemies" % [map_id, z, worlds[map_id][z]["containers"].size(), worlds[map_id][z]["enemies"].size()])
 
 
 # ----------------------------------------------------------- the pilot
@@ -303,24 +316,18 @@ func raid(rng: RandomNumberGenerator, red: bool, stats: Dictionary) -> Dictionar
 			drops.append_array(Loot.roll(String(c[1]), rng, map_id, z))
 			var xpk := String(c[0]) if ["locker", "server_rack", "safe"].has(String(c[0])) else "default"
 			searches[xpk] = int(searches.get(xpk, 0)) + 1
-		var en: Array = (w[z]["enemies"] as Array).filter(func(e: Array) -> bool: return not bool(e[2]))
-		var el: Array = (w[z]["enemies"] as Array).filter(func(e: Array) -> bool: return bool(e[2]))
+		# Kills: XP tier comes from RunTracker.kill_tier (every Red Yard enemy
+		# is an elite, Outer Yard enemies are normal; bosses/rivals skipped).
+		var pool_e: Array = w[z]["enemies"]
 		var nk := rng.randi_range(int(PLAYER["red_kills" if z == "red" else "outer_kills"][0]), int(PLAYER["red_kills" if z == "red" else "outer_kills"][1]))
 		if red and z == "outer":
 			nk = rng.randi_range(1, 3)
-		var ne := 0
-		if z == "red":
-			ne = rng.randi_range(int(PLAYER["red_elites"][0]), int(PLAYER["red_elites"][1]))
-		elif not red and rng.randf() < float(PLAYER["outer_elite_chance"]):
-			ne = 1
 		for i in nk:
-			if en.size() > 0:
-				drops.append_array(Loot.roll(String(en[rng.randi() % en.size()][1]), rng, map_id, z))
-				kills["normal"] += 1
-		for i in ne:
-			if el.size() > 0:
-				drops.append_array(Loot.roll(String(el[rng.randi() % el.size()][1]), rng, map_id, z))
-				kills["elite"] += 1
+			if pool_e.is_empty():
+				break
+			var e: Array = pool_e[rng.randi() % pool_e.size()]
+			drops.append_array(Loot.roll(String(e[1]), rng, map_id, z))
+			kills[String(e[2])] = int(kills.get(String(e[2]), 0)) + 1
 	# What the player carries out.
 	var parts: Array = []
 	var scrap := 0

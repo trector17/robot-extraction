@@ -4,6 +4,7 @@ extends Node
 ##   xvfb-run -a godot --path . --rendering-method gl_compatibility res://tests/garage_screenshot.tscn
 ## Optional: --resolution 1280x720 and user args after `--`:
 ##   --out=/abs/path.png  --mode=workshop  --tab=research  --slot=weapon_l  --tooltip
+##   --swap=before|after  (Scrap Rifle left / Buzz Saw right, then optionally Swap arms)
 
 const GarageScript := preload("res://scripts/garage/garage.gd")
 
@@ -19,6 +20,7 @@ func _run() -> void:
 	var tooltip := false
 	var tip_part := ""  # part id whose tooltip to show (default: first unequipped in the list)
 	var tab := "repair"
+	var swap := ""
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--out="):
 			out = a.trim_prefix("--out=")
@@ -30,6 +32,8 @@ func _run() -> void:
 			tooltip = true
 		elif a.begins_with("--slot="):
 			slot = a.trim_prefix("--slot=")
+		elif a.begins_with("--swap="):
+			swap = a.trim_prefix("--swap=")
 		elif a.begins_with("--tip_part="):
 			tip_part = a.trim_prefix("--tip_part=")
 	GameState.save_path = "user://garage_screenshot_save.json"
@@ -57,6 +61,13 @@ func _run() -> void:
 	var g: Node = GarageScript.new()
 	add_child(g)
 	await get_tree().process_frame
+	if swap != "":
+		GameState.equip_id("weapon_l", "scrap_rifle")
+		GameState.equip_id("weapon_r", "buzz_saw")
+		g.refresh_all()
+		slot = ""
+		if swap == "after":
+			g.swap_arms()
 	if mode == "workshop":
 		g.set_mode("workshop")
 		g.workshop_panel.show_tab(tab)

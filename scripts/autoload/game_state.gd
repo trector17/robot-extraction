@@ -327,6 +327,20 @@ func equip(slot: String, uid: String) -> String:
 	return ""
 
 
+
+## Trades the two arm weapons (either arm may be empty). Returns "" on
+## success or a message when there is nothing to swap.
+func swap_arms() -> String:
+	var l := String(equipped.get("weapon_l", ""))
+	var r := String(equipped.get("weapon_r", ""))
+	if l == "" and r == "":
+		return "No weapons fitted to swap."
+	equipped["weapon_l"] = r
+	equipped["weapon_r"] = l
+	_sync_loadout()
+	return ""
+
+
 ## Fits the best-condition owned copy of a part id (used by tests and presets).
 func equip_id(slot: String, id: String) -> String:
 	if id == "":

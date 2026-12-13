@@ -4,7 +4,8 @@ extends Node
 ## with valuables, a full collection set and separate part copies.
 ##   xvfb-run -a -s "-screen 0 1600x900x24" godot --path . --rendering-driver opengl3 \
 ##     --resolution 1600x900 res://tests/visual/fence_shots.tscn -- --shot=bay_stash --out=/abs/x.png
-## Shots: bay_stash, bay_vault, broker_mat, broker_offer.
+## Shots: bay_stash, bay_vault, broker_mat, broker_offer, counter (Pilot Bay
+## crate counter with T1-T5 crates, no Workbench), counter_crack (T5 cracked).
 
 const HubScript := preload("res://scripts/hub/hub.gd")
 
@@ -51,6 +52,25 @@ func _run() -> void:
 	var hub: Hub = HubScript.new()
 	add_child(hub)
 	await _frames(10)
+	if shot.begins_with("counter"):
+		var pb: Node3D = hub.module("pilot_bay")
+		var counter: BayCounter = pb.get("counter")
+		LootVault.vault = []
+		for t in [4, 5, 1, 2, 3]:
+			LootVault.add_crate(t)
+		LootVault.tools = {}
+		LootVault.add_tool("pry_bar")
+		HubState.change("credits", 5000, "shot")
+		counter.refresh_shelf()
+		hub.pilot.global_position = counter.to_global(Vector3(0, 0, -1.6))
+		await _frames(4)
+		counter.interact.trigger()
+		await _frames(60)
+		if shot == "counter_crack":
+			counter.crack(1)
+			await _frames(150)
+		await _save(out)
+		return
 	var m: Node3D = hub.module("vendors")
 	hub.pilot.global_position = (m.interactables["broker"] as Node3D).global_position
 	await _frames(4)

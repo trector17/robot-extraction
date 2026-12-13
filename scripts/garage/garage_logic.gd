@@ -103,7 +103,12 @@ static func preview_stats(slot: String, uid: String) -> Dictionary:
 	var insts: Dictionary = GameState.equipped_instances().duplicate()
 	if uid != "":
 		var from := GameState.equipped_slot(uid)
-		if from != "":
+		var arms := ["weapon_l", "weapon_r"]
+		if from != "" and from != slot and from in arms and slot in arms and insts.has(slot):
+			# Arm to occupied arm swaps (garage.equip_part): the displaced weapon moves over.
+			lo[from] = String(lo.get(slot, ""))
+			insts[from] = insts[slot]
+		elif from != "":
 			lo[from] = ""
 			insts.erase(from)
 		var inst := GameState.get_instance(uid)

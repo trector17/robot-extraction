@@ -440,6 +440,7 @@ func end_run(extracted: bool) -> void:
 		hud.center_text = "LINK SEVERED%s\nHaul lost: %d parts, %d Scrap%s" % [sever_reason, parts.size(), scrap, extra]
 		hud.force_static = 0.85
 	CargoOps.on_run_end(player, extracted)  # bag attachments banked; unsecured mods lost on a sever
+	SoundKit.run_end(extracted)  # C50: extracted / link severed sting
 	if extracted:
 		_record_extract_stats(zone)
 	LootInteract.on_run_end(player, extracted)  # carried crate: banked to the Vault or dropped

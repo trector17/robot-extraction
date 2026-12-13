@@ -531,6 +531,7 @@ func _tab_audio() -> Control:
 	_slider(v, "vol_sfx", "Effects (weapons, impacts, world)", 0.0, 1.0, 0.01, _pct)
 	_slider(v, "vol_ui", "Interface", 0.0, 1.0, 0.01, _pct)
 	_slider(v, "vol_music", "Music", 0.0, 1.0, 0.01, _pct)
+	_slider(v, "vol_ambient", "Ambience (wind, machinery, crowd)", 0.0, 1.0, 0.01, _pct)
 	_toggle(v, "mute_unfocused", "Mute when the window loses focus")
 	return pv[0]
 
@@ -653,7 +654,7 @@ func _reset_tab() -> void:
 	var groups := [
 		["mouse_sens", "stick_sens", "invert_y", "fov", "camera_shake", "aim_assist", "rumble", "ui_scale", "hud_opacity", "show_hints", "show_fps", "close_window_on_hit"],
 		["window_mode", "vsync", "fps_cap", "render_scale", "msaa", "shadows", "brightness"],
-		["vol_master", "vol_sfx", "vol_ui", "vol_music", "mute_unfocused"],
+		["vol_master", "vol_sfx", "vol_ui", "vol_music", "vol_ambient", "mute_unfocused"],
 		["binds"],
 	]
 	Settings.reset_group(groups[tabs.current_tab])

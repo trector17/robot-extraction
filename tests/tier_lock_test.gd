@@ -150,6 +150,8 @@ func _test_garage_clicks() -> void:
 	for inst in Logic.stash("locked", "tier"):
 		if int(PartDB.get_part(String(inst["id"])).get("tier", 0)) == 3 and String(PartDB.get_part(String(inst["id"])).get("slot", "")) == "weapon":
 			u3 = String(inst["uid"])
+	var ew: String = garage.equip_part(u3, "legs")
+	check(ew.contains("doesn't fit") and not String(garage.message_label.text).contains("jury-rig"), "wrong-slot drop shows the real error, no jury-rig offer: %s" % ew)
 	var e1: String = garage.equip_part(u3, "weapon_r")
 	check(e1 != "" and not GameState.is_equipped(u3), "first click on a locked part explains, doesn't fit")
 	check(String(garage.message_label.text).contains("Click it again to jury-rig"), "message offers the jury-rig: %s" % garage.message_label.text)

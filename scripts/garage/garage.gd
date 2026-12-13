@@ -382,7 +382,9 @@ func equip_part(uid: String, slot: String = "") -> String:
 	var jury := _jury_offer == uid and HomeBase.can_jury_rig(tier)
 	var err := GameState.equip(slot, uid, jury)
 	if err != "":
-		if HomeBase.can_jury_rig(tier) and GameState.equipped_slot(uid) == "":
+		# Offer the jury-rig only for the tier-lock error itself; any other
+		# failure (wrong slot, etc.) shows its real message.
+		if not jury and err == HomeBase.tier_block_reason(tier) and HomeBase.can_jury_rig(tier) and GameState.equipped_slot(uid) == "":
 			_jury_offer = uid
 			_msg("%s. Click it again to jury-rig it: affixes off, condition capped at %d%%." % [HomeBase.tier_lock_label(tier), int(HomeBase.JURY_CONDITION_CAP * 100.0)], false)
 			return err

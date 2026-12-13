@@ -22,6 +22,11 @@ func check(cond: bool, what: String) -> void:
 func frames(n: int) -> void:
 	for i in n:
 		await get_tree().physics_frame
+	# RingFight's clock, decision and ring walls run in _process, and
+	# process_frame fires before _process: wait two so a full _process pass
+	# ran after the physics frames (several can land in one slow frame).
+	await get_tree().process_frame
+	await get_tree().process_frame
 
 
 func _ready() -> void:

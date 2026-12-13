@@ -73,8 +73,8 @@ static func breakdown_value(uid: String) -> int:
 	var inst := GameState.get_instance(uid)
 	if inst.is_empty() or bool(_part(inst).get("junk", false)):
 		return 0
-	var base := 4.0 + 6.0 * (_tier(inst) + int(inst["refine"]))
-	return int(floor(base * (0.4 + 0.6 * float(inst["condition"])) * (1 + int(inst["stars"]))))
+	# One break-down price everywhere (playtest M-22): see Loot.instance_scrap_value.
+	return Loot.instance_scrap_value(inst)
 
 
 static func breakdown(uid: String) -> String:

@@ -1,9 +1,13 @@
 class_name SalvageBay
 extends Control
-## Salvage Bay: the base's loot desk, opened from the garage as a
-## full-screen overlay. Sell or break down spare parts, fence valuables,
-## crack vault crates with tools (with a reveal animation), and craft or
-## buy tools. All rules live in LootVault; this file is presentation only.
+## Salvage Bay: the garage's REMOTE FENCE (design decision D2). Opened from
+## the garage as a full-screen overlay. It pays LootVault.fence_rate (60%)
+## of the hub price for the exact copy you pick, so selling in person at
+## Gearhead's on Vendor Row is always better. It does NOT crack crates or
+## break parts down: the vault tab is a read-only view that says where to
+## crack them (Pilot Bay crate counter, home Workbench), and break-down
+## lives at the Workshop / Recycler. Tools can still be crafted here.
+## All rules live in LootVault / VendorLogic; this file is presentation only.
 
 signal closed
 
@@ -16,10 +20,6 @@ const SCRAP_COL := Color(0.8, 0.8, 0.65)
 const BAD_COL := Color(1.0, 0.45, 0.35)
 const GOOD_COL := Color(0.45, 1.0, 0.5)
 const REVEAL_MAX_TIME := 3.0      # longest crate shake, seconds
-const DROP_INTERVAL := 0.35
-
-## Skips the shake and pop timing (tests / impatient pilots).
-var instant_reveal: bool = false
 
 var credits_label: Label
 var scrap_label: Label
@@ -31,10 +31,6 @@ var collection_box: VBoxContainer
 const COLLECTION_TYPES := ["collectible", "key", "treasure_map"]
 var vault_box: VBoxContainer
 var tools_box: VBoxContainer
-var reveal_layer: Control
-var _crate_panel: PanelContainer
-var _crate_base_pos: Vector2
-var _reveal_tween: Tween
 
 
 func _ready() -> void:
@@ -94,8 +90,8 @@ func _build() -> void:
 	header.add_theme_constant_override("separation", 24)
 	root.add_child(header)
 	var titles := VBoxContainer.new()
-	titles.add_child(_label("SALVAGE BAY", 28, ACCENT))
-	titles.add_child(_label("Fence the haul, crack crates, keep your tools sharp.", 14, DIM))
+	titles.add_child(_label("SALVAGE BAY  -  REMOTE FENCE", 28, ACCENT))
+	titles.add_child(_label("Sell from home for %d%% of hub prices. Gearhead's on Vendor Row pays full price in person." % roundi(LootVault.fence_rate() * 100), 14, DIM))
 	header.add_child(titles)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -125,15 +121,9 @@ func _build() -> void:
 	var status_panel := PanelContainer.new()
 	status_panel.add_theme_stylebox_override("panel", _box_style(PANEL_BG, Color(0.25, 0.26, 0.3)))
 	root.add_child(status_panel)
-	status_label = _label("Welcome to the Salvage Bay.", 15, DIM)
+	status_label = _label("The fence takes a %d%% cut. Crack crates at the Pilot Bay crate counter or your Workbench; break parts down at the Workshop." % roundi(100 - LootVault.fence_rate() * 100), 15, DIM)
 	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD
 	status_panel.add_child(status_label)
-
-	reveal_layer = Control.new()
-	reveal_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
-	reveal_layer.mouse_filter = Control.MOUSE_FILTER_STOP
-	reveal_layer.visible = false
-	add_child(reveal_layer)
 
 
 func _add_tab(title: String) -> VBoxContainer:
@@ -188,49 +178,53 @@ func refresh() -> void:
 	_refresh_tools()
 
 
+## One row per copy, so you choose exactly which one goes (a starred or
+## refined copy is never sold by accident).
 func _refresh_stash() -> void:
 	_clear(stash_box)
-	stash_box.add_child(_label("Spare parts can be sold for Credits or broken down into Scrap. Parts fitted to your bot are kept.", 14, DIM))
-	var ids: Array = []
-	for id in LootVault.stash_part_ids():
-		if GameState.owned(String(id)) > 0 and not PartDB.get_part(String(id)).is_empty():
-			ids.append(String(id))
-	ids.sort_custom(func(a: String, b: String) -> bool:
-		var ta := Loot.part_tier(a)
-		var tb := Loot.part_tier(b)
-		return ta > tb if ta != tb else PartDB.part_name(a) < PartDB.part_name(b))
-	if ids.is_empty():
+	stash_box.add_child(_label("Fence a spare copy for %d%% of Gearhead's price. Parts fitted to your bot are kept. Break parts down into Scrap at the Workshop." % roundi(LootVault.fence_rate() * 100), 14, DIM))
+	var copies := VendorLogic.stash_copies()
+	if copies.is_empty():
 		stash_box.add_child(_label("Stash is empty. Go salvage something.", 16, DIM))
-	for id in ids:
-		var tier := Loot.part_tier(id)
-		var col := Loot.tier_color(tier)
-		var spare := LootVault.spare_count(id)
-		var eq := GameState.count_in_loadout(GameState.loadout, id)
+	for c in copies:
+		var uid := String(c["uid"])
+		var id := String(c["id"])
+		var inst := GameState.get_instance(uid)
+		var col := Loot.tier_color(Loot.part_tier(id))
 		var h := _row(stash_box, col.darkened(0.55))
-		var name_l := _label("%s  [%s]" % [PartDB.part_name(id), Loot.tier_name(tier)], 17, col)
+		var name_l := _label(_copy_text(inst), 17, col)
 		name_l.tooltip_text = PartDB.describe(id)
 		name_l.mouse_filter = Control.MOUSE_FILTER_PASS
-		h.add_child(_expand(name_l, 300))
-		var count_txt := "x%d" % GameState.owned(id)
-		if eq > 0:
-			count_txt += "  (%d equipped)" % eq
-		h.add_child(_expand(_label(count_txt, 15, DIM), 160))
-		if PartDB.is_junk(id):
+		h.add_child(_expand(name_l, 380))
+		var why := VendorLogic.sell_block_reason_uid(uid)
+		if why == "Equipped":
+			h.add_child(_label("Fitted to your bot", 15, DIM))
+			continue
+		if why != "":
 			h.add_child(_label("Junk: no value", 15, DIM))
 			continue
-		var sell_v := LootVault.part_sell_value(id)
-		var scrap_v := LootVault.part_scrap_value(id)
-		var tip := "" if spare > 0 else "Fitted to your bot. Unequip it in the garage first."
-		h.add_child(_button("Sell  +%d CR" % sell_v, _do.bind(LootVault.sell_part.bind(id)), spare > 0, tip))
-		h.add_child(_button("Break down  +%d Scrap" % scrap_v, _do.bind(LootVault.break_down_part.bind(id)), spare > 0, tip))
+		h.add_child(_expand(_label("Gearhead's: %d CR" % VendorLogic.instance_price(inst), 14, DIM), 150))
+		h.add_child(_button("Fence  +%d CR" % LootVault.fence_part_value(uid), _do.bind(LootVault.fence_part.bind(uid))))
+
+
+## "Brawler Hull [Standard]  92%  **  +1  (Keen)" for one stash copy.
+static func _copy_text(inst: Dictionary) -> String:
+	var s := Loot.describe_instance(inst)
+	var stars := int(inst.get("stars", 0))
+	if stars > 0:
+		s += "  " + "*".repeat(stars)
+	var ref := int(inst.get("refine", 0))
+	if ref > 0:
+		s += "  +%d refined" % ref
+	return s
 
 
 func _refresh_valuables() -> void:
 	_clear(valuables_box)
-	var total := LootVault.valuables_value()
+	var total := LootVault.fence_price(LootVault.valuables_value())
 	var top := HBoxContainer.new()
-	top.add_child(_expand(_label("Valuables fence for Credits. Components are kept for crafting.", 14, DIM)))
-	top.add_child(_button("SELL ALL VALUABLES  +%d CR" % total, _do.bind(LootVault.sell_all_valuables), total > 0))
+	top.add_child(_expand(_label("The fence takes valuables at %d%% of Gearhead's price. Components are kept for crafting." % roundi(LootVault.fence_rate() * 100), 14, DIM)))
+	top.add_child(_button("FENCE ALL VALUABLES  +%d CR" % total, _do.bind(LootVault.sell_all_valuables.bind(LootVault.fence_rate())), total > 0))
 	valuables_box.add_child(top)
 	var ids: Array = []
 	for id in LootVault.items:
@@ -252,15 +246,15 @@ func _refresh_valuables() -> void:
 			h.add_child(_label("Component: keep for crafting", 14, ACCENT))
 			continue
 		var each := Loot.item_sell_value(id)
-		h.add_child(_button("Sell 1  +%d CR" % each, _do.bind(LootVault.sell_item.bind(id, 1))))
+		h.add_child(_button("Fence 1  +%d CR" % LootVault.fence_price(each), _do.bind(LootVault.fence_item.bind(id, 1))))
 		if n > 1:
-			h.add_child(_button("Sell %d  +%d CR" % [n, each * n], _do.bind(LootVault.sell_item.bind(id, n))))
+			h.add_child(_button("Fence %d  +%d CR" % [n, LootVault.fence_price(each * n)], _do.bind(LootVault.fence_item.bind(id, n))))
 
 
 ## Collectibles (with set progress), keys and treasure maps.
 func _refresh_collection() -> void:
 	_clear(collection_box)
-	collection_box.add_child(_label("Collectibles sell one by one, or as a full set for a collector's bonus. Keys open locked rooms out in the yard; treasure maps mark dig sites. Both work straight from here: no need to carry them.", 14, DIM))
+	collection_box.add_child(_label("Collectibles sell one by one, or as a full set for a collector's bonus (full price at Gearhead's, %d%% here). Keys open locked rooms out in the yard; treasure maps mark dig sites. Both work straight from here: no need to carry them." % roundi(LootVault.fence_rate() * 100), 14, DIM))
 	var sets: Dictionary = Loot.section("collection_sets")
 	for sid in sets:
 		var st: Dictionary = sets[sid]
@@ -269,7 +263,7 @@ func _refresh_collection() -> void:
 		var done := bool(prog["complete"])
 		head.add_child(_expand(_label("%s   %d / %d" % [String(st.get("name", sid)), int(prog["have"]), int(prog["total"])], 18, ACCENT if done else Color.WHITE), 300))
 		head.add_child(_expand(_label("Set bonus +%d CR" % int(prog["bonus"]), 14, CREDIT_COL), 140))
-		head.add_child(_button("SELL FULL SET  +%d CR" % (int(prog["value"]) + int(prog["bonus"])), _do.bind(LootVault.sell_set.bind(String(sid))), done))
+		head.add_child(_button("FENCE FULL SET  +%d CR" % LootVault.fence_price(int(prog["value"]) + int(prog["bonus"])), _do.bind(LootVault.sell_set.bind(String(sid), LootVault.fence_rate())), done))
 		var strip := HFlowContainer.new()
 		strip.add_theme_constant_override("separation", 6)
 		collection_box.add_child(strip)
@@ -306,7 +300,7 @@ func _refresh_collection() -> void:
 		h.add_child(_expand(_label("[%s %s]  %s" % [Loot.tier_name(int(info.get("tier", 1))), tag, String(info.get("desc", ""))], 13, DIM), 380))
 		var each := Loot.item_sell_value(id)
 		if each > 0 and t == "collectible":
-			h.add_child(_button("Sell 1  +%d CR" % each, _do.bind(LootVault.sell_item.bind(id, 1))))
+			h.add_child(_button("Fence 1  +%d CR" % LootVault.fence_price(each), _do.bind(LootVault.fence_item.bind(id, 1))))
 		elif t != "collectible":
 			h.add_child(_label("Used in the yard", 14, ACCENT))
 
@@ -315,7 +309,7 @@ func _refresh_vault() -> void:
 	_clear(vault_box)
 	var max_slots := int(Loot.section("vault").get("max_slots", 12))
 	var top := HBoxContainer.new()
-	top.add_child(_expand(_label("Vault %d / %d slots used. Crates need a tool to crack; the weakest tool that fits is used." % [LootVault.vault.size(), LootVault.vault_slots], 14, DIM)))
+	top.add_child(_expand(_label("Vault %d / %d slots used. View only: crack crates at %s." % [LootVault.vault.size(), LootVault.vault_slots, crack_where()], 14, DIM)))
 	var cost := LootVault.next_slot_cost()
 	if cost < 0:
 		top.add_child(_button("Vault maxed (%d)" % max_slots, func() -> void: pass, false))
@@ -363,10 +357,18 @@ func _vault_cell(i: int) -> Control:
 	v.add_child(spacer)
 	var tool := LootVault.best_tool_for(tier)
 	if tool == "":
-		v.add_child(_button("Need %s" % Loot.item_name(LootVault.tool_needed_for(tier)), func() -> void: pass, false))
+		v.add_child(_label("Your tools: need %s" % Loot.item_name(LootVault.tool_needed_for(tier)), 13, BAD_COL))
 	else:
-		v.add_child(_button("OPEN  (%s, %d left)" % [Loot.item_name(tool), LootVault.tool_charges(tool)], open_crate.bind(i)))
+		v.add_child(_label("Your tools: %s (%d left)" % [Loot.item_name(tool), LootVault.tool_charges(tool)], 13, GOOD_COL))
+	v.add_child(_label("Crack at the Pilot Bay crate counter", 13, DIM))
 	return p
+
+
+## Where crates can be cracked (hub venues only).
+static func crack_where() -> String:
+	if HomeBase.is_built("workbench"):
+		return "your Workbench (own tools) or the Pilot Bay crate counter (fee)"
+	return "the Pilot Bay crate counter (fee, her tools)"
 
 
 func _refresh_tools() -> void:
@@ -424,25 +426,13 @@ func show_status(msg: String, ok: bool = true) -> void:
 	status_label.add_theme_color_override("font_color", GOOD_COL if ok else BAD_COL)
 
 
-func open_crate(index: int) -> Dictionary:
-	if reveal_layer.visible:
-		return {"ok": false, "msg": "Already cracking a crate."}
-	var tier := int(LootVault.vault[index].get("tier", 1)) if index < LootVault.vault.size() else 1
-	var r := LootVault.open_crate(index)
-	show_status(String(r["msg"]), bool(r["ok"]))
-	if r["ok"]:
-		_play_reveal(tier, r["drops"], int(r["credits"]), float(r["open_time"]))
-	return r
-
-
 func close_bay() -> void:
-	if _reveal_tween and _reveal_tween.is_valid():
-		_reveal_tween.kill()
 	closed.emit()
 	queue_free()
 
 
 # --------------------------------------------------------------- reveal
+## Crate reveal timing shared by the hub crate venues (Workbench, Pilot Bay).
 ## Shake time scales with the crate's open_time so the top tier takes
 ## REVEAL_MAX_TIME and the others proportionally less.
 static func reveal_time(open_time: float) -> float:
@@ -451,144 +441,3 @@ static func reveal_time(open_time: float) -> float:
 	for k in crates:
 		longest = maxf(longest, float(crates[k].get("open_time", 1.0)))
 	return clampf(REVEAL_MAX_TIME * open_time / longest, 0.6, REVEAL_MAX_TIME)
-
-
-func _play_reveal(tier: int, drops: Array, credits_won: int, open_time: float) -> void:
-	_clear(reveal_layer)
-	reveal_layer.visible = true
-	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.8)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	reveal_layer.add_child(dim)
-	var flash := ColorRect.new()
-	flash.color = Color(1, 1, 1, 0)
-	flash.set_anchors_preset(Control.PRESET_FULL_RECT)
-	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	reveal_layer.add_child(center)
-	var col := VBoxContainer.new()
-	col.custom_minimum_size = Vector2(620, 0)
-	col.add_theme_constant_override("separation", 8)
-	center.add_child(col)
-
-	var info := Loot.crate_info(tier)
-	var c: Array = info.get("color", [0.5, 0.5, 0.5])
-	var ccol := Color(float(c[0]), float(c[1]), float(c[2]))
-	var rim := Loot.crate_color(tier)
-	var holder := Control.new()
-	holder.custom_minimum_size = Vector2(620, 150)
-	col.add_child(holder)
-	_crate_panel = PanelContainer.new()
-	_crate_panel.add_theme_stylebox_override("panel", _box_style(ccol, rim, 4))
-	_crate_panel.size = Vector2(260, 140)
-	_crate_base_pos = Vector2(180, 5)
-	_crate_panel.position = _crate_base_pos
-	_crate_panel.pivot_offset = _crate_panel.size * 0.5
-	holder.add_child(_crate_panel)
-	var cl := _label("%s\nCRACKING..." % String(info.get("name", "Crate")).to_upper(), 20, Color.WHITE)
-	cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	cl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_crate_panel.add_child(cl)
-
-	var list := VBoxContainer.new()
-	list.add_theme_constant_override("separation", 6)
-	col.add_child(list)
-	var collect := _button("COLLECT", _end_reveal)
-	collect.custom_minimum_size = Vector2(0, 44)
-	collect.visible = false
-	col.add_child(collect)
-	reveal_layer.add_child(flash)
-
-	var rows: Array = []
-	if credits_won > 0:
-		rows.append(_drop_row("+%d Credits" % credits_won, CREDIT_COL, "CREDITS", list))
-	for d in drops:
-		var tname := ""
-		var tier_of := 1
-		match String(d["kind"]):
-			"part":
-				tier_of = Loot.part_tier(String(d["instance"]["id"]))
-			"item":
-				tier_of = int(Loot.item_info(String(d["id"])).get("tier", 1))
-			"gadget":
-				tier_of = GadgetDB.tier(String(d["id"]))
-			"crate":
-				tier_of = int(d["tier"])
-		tname = Loot.tier_name(tier_of).to_upper() if String(d["kind"]) != "scrap" else "SCRAP"
-		if String(d["kind"]) == "crate":
-			tname = "CRATE"
-		var row := _drop_row(Loot.describe_drop(d), Loot.drop_color(d), tname, list)
-		# Crates flash from Steel (tier 2) up, everything else from Refined.
-		var flash_at := 2 if String(d["kind"]) == "crate" else 3
-		row.set_meta("flash", tier_of >= flash_at and String(d["kind"]) != "scrap")
-		rows.append(row)
-
-	if instant_reveal:
-		_crate_panel.visible = false
-		for row in rows:
-			row.modulate.a = 1.0
-		collect.visible = true
-		return
-
-	var shake := reveal_time(open_time)
-	_reveal_tween = create_tween()
-	_reveal_tween.tween_method(_shake_step, 0.0, 1.0, shake)
-	_reveal_tween.tween_callback(func() -> void:
-		cl.text = "%s\nOPEN" % String(info.get("name", "Crate")).to_upper()
-		_crate_panel.position = _crate_base_pos
-		_crate_panel.rotation = 0.0)
-	_reveal_tween.tween_property(_crate_panel, "modulate:a", 0.35, 0.2)
-	for row in rows:
-		_reveal_tween.tween_callback(_pop_row.bind(row, flash))
-		_reveal_tween.tween_interval(DROP_INTERVAL)
-	_reveal_tween.tween_callback(func() -> void: collect.visible = true)
-
-
-func _drop_row(text: String, color: Color, tag: String, list: VBoxContainer) -> PanelContainer:
-	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", _box_style(color.darkened(0.8), color, 2))
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 12)
-	p.add_child(h)
-	var tag_l := _label(tag, 13, color)
-	tag_l.custom_minimum_size.x = 100
-	h.add_child(tag_l)
-	var l := _label(text, 17, color.lightened(0.2))
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD
-	h.add_child(_expand(l))
-	p.modulate.a = 0.0
-	list.add_child(p)
-	return p
-
-
-func _shake_step(t: float) -> void:
-	if not is_instance_valid(_crate_panel):
-		return
-	var amp := 2.0 + 10.0 * t * t
-	_crate_panel.position = _crate_base_pos + Vector2(randf_range(-amp, amp), randf_range(-amp * 0.5, amp * 0.5))
-	_crate_panel.rotation = randf_range(-0.03, 0.03) * (1.0 + 3.0 * t)
-
-
-func _pop_row(row: Control, flash: ColorRect) -> void:
-	if not is_instance_valid(row):
-		return
-	row.pivot_offset = row.size * 0.5
-	row.scale = Vector2(0.6, 0.6)
-	var tw := create_tween().set_parallel(true)
-	tw.tween_property(row, "modulate:a", 1.0, 0.15)
-	tw.tween_property(row, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	if bool(row.get_meta("flash", false)):
-		var sb := row.get_theme_stylebox("panel") as StyleBoxFlat
-		flash.color = Color(sb.border_color if sb else Color.WHITE, 0.55)
-		var ft := create_tween()
-		ft.tween_property(flash, "color:a", 0.0, 0.45)
-
-
-func _end_reveal() -> void:
-	if _reveal_tween and _reveal_tween.is_valid():
-		_reveal_tween.kill()
-	_clear(reveal_layer)
-	reveal_layer.visible = false
-	refresh()

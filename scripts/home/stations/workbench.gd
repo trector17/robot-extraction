@@ -11,7 +11,7 @@ extends Node3D
 ## the loot jumps out onto the bench mat with its name. The right end of
 ## the bench is the side-project corner (HubBaseBench, the pocket drone).
 ##
-## Rules: LootVault.open_crate (same banking as the Salvage Bay), but with
+## Rules: LootVault.open_crate (same banking as the Pilot Bay crate counter), but with
 ## the tool YOU pick: open_with() hides the weaker fitting tools for the
 ## call so open_crate uses yours. Reveal timing reuses SalvageBay.reveal_time.
 

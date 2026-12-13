@@ -142,8 +142,9 @@ static func short_name(e: Dictionary, max_chars: int) -> String:
 	return n.substr(0, maxi(1, max_chars - 1)) + "."
 
 
-## Multi-line description for the details panel (plain text).
-static func describe(e: Dictionary) -> String:
+## Multi-line description for the details panel (plain text). `fit_hint`
+## says how to jury-rig a locked part from this screen ("press Wear twice").
+static func describe(e: Dictionary, fit_hint: String = "") -> String:
 	var lines: Array[String] = []
 	var tname: String = PartDB.TIER_NAMES[clampi(tier_of(e), 0, 5)]
 	match String(e.get("kind", "")):
@@ -155,7 +156,7 @@ static func describe(e: Dictionary) -> String:
 			var lock_t := int(p.get("tier", 0))
 			if HomeBase.is_tier_locked(lock_t):
 				lines.append("LOCKED: %s.%s" % [HomeBase.tier_lock_label(lock_t),
-					" Can be jury-rigged now (affixes off, condition capped at %d%%)." % int(HomeBase.JURY_CONDITION_CAP * 100.0) if HomeBase.can_jury_rig(lock_t) else " Keep it for later."])
+					" Can be jury-rigged now%s (affixes off, condition capped at %d%%)." % [": " + fit_hint if fit_hint != "" else "", int(HomeBase.JURY_CONDITION_CAP * 100.0)] if HomeBase.can_jury_rig(lock_t) else " Keep it for later."])
 			if not inst.is_empty() and not bool(inst.get("plain", false)):
 				lines.append("Condition %d%%%s%s" % [int(float(inst.get("condition", 1.0)) * 100.0),
 					"  ·  %d star%s" % [int(inst.get("stars", 0)), "" if int(inst.get("stars", 0)) == 1 else "s"] if int(inst.get("stars", 0)) > 0 else "",

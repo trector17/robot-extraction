@@ -115,6 +115,9 @@ func load_slot(i: int) -> void:
 			names.append(String((b as Dictionary).get("part", "?")))
 		msg += ". Too high a tier for your assembly: %s (kept current part)" % ", ".join(names)
 		missing.append_array(names)
+	var jury: Array = r.get("jury", [])
+	if jury.size() > 0:
+		msg += ". Jury-rigged: %s" % ", ".join(jury)
 	if missing.is_empty() and emptied.is_empty() and (r["substituted"] as Array).size() > 0:
 		msg += " (used your best copy of %s)" % ", ".join(r["substituted"])
 	refresh()

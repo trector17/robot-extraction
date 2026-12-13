@@ -228,6 +228,26 @@ func remove_part(uid: String, keep_mods: bool = true) -> Dictionary:
 	return {}
 
 
+## C40 lock flag: a locked copy can't be sold, fenced, broken down, recycled
+## or used up as fusion fodder. Returns the new state.
+func toggle_lock(uid: String) -> bool:
+	var inst := get_instance(uid)
+	if inst.is_empty():
+		return false
+	inst["locked"] = not bool(inst.get("locked", false))
+	if not bool(inst["locked"]):
+		inst.erase("locked")
+	save_game()
+	return is_locked(uid)
+
+
+func is_locked(uid: String) -> bool:
+	return bool(get_instance(uid).get("locked", false))
+
+
+const LOCKED_WHY := "Locked: unlock it in the Workshop (Break down tab) first."
+
+
 # ------------------------------------------------------------ attachments
 ## Adds a loose attachment to the stash (an id or an instance). Returns uid.
 func add_attachment(att: Variant) -> String:

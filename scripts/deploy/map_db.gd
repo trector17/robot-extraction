@@ -103,8 +103,10 @@ static func zone_at(map_id: String, pos: Vector3) -> String:
 
 
 ## Red Yard death rule: equipped parts are lost except the ones covered by
-## Recall Tags. Until the garage lets the player pick, tags go to the
-## highest-tier parts. Junk parts are never lost. Returns part ids lost.
+## Recall Tags. Tags go first to `recall_slots` (picked in the mech bay, C7),
+## then any left over go to the highest-tier parts. A picked slot that is
+## empty or holds a junk part doesn't use up a tag. Junk parts are never
+## lost. Returns [{slot, id, tier}] lost.
 static func equipped_losses(rules: Dictionary, lo: Dictionary, recall_slots: Array = []) -> Array:
 	if not bool(rules.get("lose_equipped", false)):
 		return []
@@ -117,8 +119,9 @@ static func equipped_losses(rules: Dictionary, lo: Dictionary, recall_slots: Arr
 		candidates.append({"slot": String(slot), "id": id, "tier": int(p.get("tier", 0))})
 	var tags := int(rules.get("recall_tags", 0))
 	var protected: Array = []
+	var cand_slots: Array = candidates.map(func(c: Dictionary) -> String: return String(c["slot"]))
 	for s in recall_slots:
-		if protected.size() < tags:
+		if protected.size() < tags and cand_slots.has(String(s)) and not protected.has(String(s)):
 			protected.append(String(s))
 	if protected.size() < tags:
 		var by_tier := candidates.duplicate()

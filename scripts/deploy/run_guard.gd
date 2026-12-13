@@ -32,7 +32,8 @@ static func death_losses(map_id: String, zone: String, loadout: Dictionary) -> D
 	var spare := mini(int(lv.call("item_count", "recall_tag")), MAX_SPARE_RECALL_TAGS) if lv else 0
 	var base := int(rules.get("recall_tags", 0))
 	rules["recall_tags"] = base + spare
-	var lost := MapDB.equipped_losses(rules, loadout)
+	var picked := _picked_slots()
+	var lost := MapDB.equipped_losses(rules, loadout, picked)
 	var at_risk := MapDB.equipped_losses({"lose_equipped": true, "recall_tags": 0}, loadout).size()
 	var used := clampi(at_risk - lost.size() - base, 0, spare)
 	if used > 0 and lv:
@@ -50,7 +51,31 @@ static func risk_line(map_id: String, zone: String) -> String:
 	var tags := int(rules.get("recall_tags", 0)) + spare_tags()
 	if tags <= 0:
 		return "Death here: lose equipped parts"
-	return "Death here: lose equipped parts · %d Recall Tag%s" % [tags, "" if tags == 1 else "s"]
+	return "Death here: lose equipped parts · %d Recall Tag%s%s" % [tags, "" if tags == 1 else "s", tag_note(tags)]
+
+
+## " (Left Arm, Core)" naming the slots the player's tags are clipped to,
+## or "" when none are picked (tags then keep the best parts).
+static func tag_note(tags: int) -> String:
+	var names: Array = []
+	for sl in _picked_slots():
+		if names.size() < tags:
+			names.append(String(PartDB.SLOT_LABELS.get(sl, sl)))
+	return " (%s)" % ", ".join(names) if not names.is_empty() else ""
+
+
+## What the Recall Tags keep, for log lines: "keeps Left Arm" / "keeps your best part".
+static func tag_keeps(tags: int) -> String:
+	var note := tag_note(tags)
+	if note != "":
+		return "keep%s %s" % ["s" if tags == 1 else "", note.strip_edges().trim_prefix("(").trim_suffix(")")]
+	return "keep%s your best part%s" % ["s" if tags == 1 else "", "" if tags == 1 else "s"]
+
+
+static func _picked_slots() -> Array:
+	var tree := Engine.get_main_loop() as SceneTree
+	var gs := tree.root.get_node_or_null("GameState") if tree else null
+	return gs.call("active_recall_slots") if gs else []
 
 
 ## Text for the pause menu's quit confirm, by zone. Junk runs only risk the haul.

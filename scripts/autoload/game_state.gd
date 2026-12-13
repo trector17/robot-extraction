@@ -41,6 +41,10 @@ var deploy_map: String = ""       # map picked in the mech bay ("" = default map
 ## one on boot, the game was closed mid-run and the link counts as severed.
 ## {map, zone, zone_name, junk, committed_red}
 var active_run: Dictionary = {}
+## Recall Tags clipped onto build slots in the mech bay (C7), in the order
+## they were clipped. A Red Yard death keeps the parts in these slots first;
+## any tags left over still go to the highest-tier parts.
+var recall_slots: Array = []
 var _boot_save_path: String = ""   # the save the boot-time settle belongs to
 
 
@@ -98,6 +102,50 @@ func map_unlocked(map_id: String) -> bool:
 
 
 ## The map the next deployment goes to (falls back to the default map).
+# ----------------------------------------------------------- Recall Tags (C7)
+## How many Recall Tags a Red Yard death on `map_id` can use: the zone's free
+## tags plus spare tags in the vault (capped, see RunGuard).
+func recall_capacity(map_id: String = "") -> int:
+	var mid := map_id if map_id != "" else current_deploy_map()
+	return int(MapDB.death_rules(mid, "red").get("recall_tags", 0)) + RunGuard.spare_tags()
+
+
+## Clips a Recall Tag onto `slot`, or unclips it if one is there.
+## Returns "" on success, or why it can't (no tags left, empty slot, junk part).
+func toggle_recall(slot: String) -> String:
+	if recall_slots.has(slot):
+		recall_slots.erase(slot)
+		save_game()
+		return ""
+	if not PartDB.SLOTS.has(slot):
+		return "That isn't a build slot."
+	var id := String(loadout.get(slot, ""))
+	if id == "":
+		return "Fit a part to %s before clipping a Recall Tag to it." % PartDB.SLOT_LABELS.get(slot, slot)
+	if bool(PartDB.get_part(id).get("junk", false)):
+		return "Junk parts are never lost, so they don't need a Recall Tag."
+	var cap := recall_capacity()
+	if cap <= 0:
+		return "You have no Recall Tags for this map. Buy spares at the Quartermaster."
+	if recall_slots.size() >= cap:
+		if cap == 1:
+			return "Your Recall Tag is already clipped on. Click its TAG to unclip it first, or buy spares at the Quartermaster."
+		return "All %d Recall Tags are clipped on. Click a tagged slot's TAG to move one." % cap
+	recall_slots.append(slot)
+	save_game()
+	return ""
+
+
+## Tagged slots that actually hold a part a tag can save, in priority order.
+func active_recall_slots() -> Array:
+	var out: Array = []
+	for sl in recall_slots:
+		var id := String(loadout.get(sl, ""))
+		if id != "" and not bool(PartDB.get_part(id).get("junk", false)):
+			out.append(sl)
+	return out
+
+
 func current_deploy_map() -> String:
 	return deploy_map if deploy_map != "" and map_unlocked(deploy_map) else MapDB.default_map()
 
@@ -653,6 +701,7 @@ func new_game() -> void:
 	scrap_banked = 0
 	deploy_map = ""
 	active_run = {}
+	recall_slots = []
 	last_report = "New pilot registered. Starter parts are in your stash."
 	save_game()
 
@@ -682,6 +731,7 @@ func save_game() -> void:
 		"progression": Progression.to_dict(),  # progression: pilot XP, perks, challenges
 		"deploy_map": deploy_map,
 		"active_run": active_run,  # run integrity: non-empty = closed mid-run
+		"recall_slots": recall_slots,  # C7: slots the Recall Tags are clipped to
 		"nemesis": NemesisRoster.to_dict(),  # nemesis: rival pilot roster
 	}, "  "))
 
@@ -789,5 +839,11 @@ func load_game() -> void:
 	deploy_map = String(data.get("deploy_map", ""))
 	var ar: Variant = data.get("active_run", {})
 	active_run = ar if ar is Dictionary else {}
+	recall_slots = []
+	var rs: Variant = data.get("recall_slots", [])
+	if rs is Array:
+		for rslot in rs:
+			if PartDB.SLOTS.has(String(rslot)) and not recall_slots.has(String(rslot)):
+				recall_slots.append(String(rslot))
 	NemesisRoster.from_dict(data.get("nemesis"))  # nemesis: old saves load an empty roster
 

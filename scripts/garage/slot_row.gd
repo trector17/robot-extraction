@@ -7,6 +7,7 @@ extends PanelContainer
 signal selected(slot: String)
 signal unequip_requested(slot: String)
 signal part_dropped(slot: String, uid: String)
+signal recall_toggled(slot: String)
 
 const Style := preload("res://scripts/garage/garage_style.gd")
 const Tooltip := preload("res://scripts/garage/part_tooltip.gd")
@@ -23,6 +24,7 @@ var _refine_l: Label
 var _cond_l: Label
 var _bar: Control
 var _unequip: Button
+var _tag: Button   # Recall Tag clip (C7)
 
 
 func _init(p_slot: String = "") -> void:
@@ -70,6 +72,15 @@ func _init(p_slot: String = "") -> void:
 	_bar = MeterBar.new(4)
 	col.add_child(_bar)
 
+	_tag = Button.new()
+	_tag.name = "RecallTag"
+	_tag.text = "TAG"
+	_tag.focus_mode = Control.FOCUS_NONE
+	_tag.add_theme_font_size_override("font_size", 11)
+	_tag.custom_minimum_size = Vector2(40, 28)
+	_tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_tag.pressed.connect(func() -> void: recall_toggled.emit(slot))
+	row.add_child(_tag)
 	if PartDB.OPTIONAL_SLOTS.has(slot):
 		_unequip = Style.button("✕", 13)
 		_unequip.tooltip_text = "Unequip"
@@ -107,7 +118,26 @@ func refresh() -> void:
 		_fam_l.text = PartDB.family_name(fam).to_upper() if fam != "" else ""
 		if _unequip:
 			_unequip.visible = true
+	_refresh_tag(inst)
 	_restyle()
+
+
+## The Recall Tag clip: green "TAG" pill when a tag is clipped on, a faint
+## outline when the slot could take one, hidden for empty / junk slots.
+func _refresh_tag(inst: Dictionary) -> void:
+	var tagged := GameState.recall_slots.has(slot)
+	var id := String(inst.get("id", ""))
+	var can := id != "" and not bool(PartDB.get_part(id).get("junk", false))
+	_tag.visible = can or tagged
+	var col := Color(0.4, 1.0, 0.55) if tagged else Style.TEXT_FAINT
+	_tag.add_theme_color_override("font_color", col.darkened(0.75) if tagged else col)
+	_tag.add_theme_color_override("font_hover_color", col.darkened(0.6) if tagged else Style.TEXT)
+	var bg := col if tagged else Color(0, 0, 0, 0)
+	_tag.add_theme_stylebox_override("normal", Style.box(bg, col.darkened(0.2), 1, 4, 4))
+	_tag.add_theme_stylebox_override("hover", Style.box(bg.lightened(0.15) if tagged else Color(1, 1, 1, 0.06), col, 1, 4, 4))
+	_tag.add_theme_stylebox_override("pressed", Style.box(bg, col, 1, 4, 4))
+	_tag.tooltip_text = ("Recall Tag clipped on: a Red Yard death keeps this part.\nClick to unclip." if tagged
+		else "Clip a Recall Tag here: a Red Yard death keeps this part.\nUntagged Recall Tags keep your best parts.")
 
 
 func set_selected(v: bool) -> void:

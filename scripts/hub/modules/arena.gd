@@ -86,6 +86,7 @@ var _screen_timer: float = 0.0
 var _npc_rng := RandomNumberGenerator.new()
 var ratings: Dictionary = {}          # ArenaCalibration result ({} while recalibrating)
 var _odds_cache: Dictionary = {}      # {key, p} for the ranked terminal line
+var _piloted_summary: Dictionary = {}  # a piloted bout settled on load
 
 
 func setup(p_hub: Hub) -> void:
@@ -104,6 +105,9 @@ func setup(p_hub: Hub) -> void:
 	_build_announcer()
 	_build_lights()
 	_refresh_screens()
+	if not _piloted_summary.is_empty():
+		_welcome_back.call_deferred(_piloted_summary)
+		_piloted_summary = {}
 
 
 func _exit_tree() -> void:
@@ -155,6 +159,7 @@ func _load_state() -> void:
 		var payload := _card_payload(cf)
 		_settle_card(cf, payload["result"], payload["names"])
 	_ensure_card()
+	_piloted_summary = settle_piloted()
 
 
 ## Rival Elo comes from real sim strength (ArenaCalibration, 1000 = the free
@@ -209,15 +214,38 @@ func ranked_odds() -> float:
 	return float(_odds_cache["p"])
 
 
+## Legacy saves stored only pool indices; the roster was 15 generated
+## rivals followed by the champions back then.
+const LEGACY_POOL_SIZE := 15
+
+
 func _normalise_card_fight(cf: Dictionary) -> void:
 	for k in ["index", "a", "b", "seed", "bet_side", "bet"]:
 		cf[k] = int(cf.get(k, 0))
+	# Resolve fighters by stable rival id so a roster change can't swap the
+	# robots on a ticket that's already been bought.
+	for side in ["a", "b"]:
+		var key: String = side + "_id"
+		if not cf.has(key):
+			var old := int(cf[side])
+			cf[key] = "r%d" % old if old < LEGACY_POOL_SIZE else "c%d" % (old - LEGACY_POOL_SIZE)
+		var idx := rival_index(String(cf[key]))
+		if idx >= 0:
+			cf[side] = idx
 	var pools: Array = cf.get("pools", [0, 0])
 	cf["pools"] = [int(pools[0]), int(pools[1])]
 
 
 func _save_rival(r: Dictionary) -> void:
 	(state()["rivals"] as Dictionary)[r["id"]] = {"elo": int(r["elo"]), "w": int(r["wins"]), "l": int(r["losses"])}
+
+
+## Pool index of a rival id ("r3", "c0"), or -1.
+func rival_index(id: String) -> int:
+	for i in pool.size():
+		if String(pool[i]["id"]) == id:
+			return i
+	return -1
 
 
 func player_elo() -> int:
@@ -328,10 +356,26 @@ func settle_ranked() -> Dictionary:
 	var p := pending
 	pending = {}
 	var res: Dictionary = p["result"]
-	var s := state()
 	var rival: Dictionary = pool[int(p["opp"])]
-	var won := int(res["winner"]) == 0
-	var lines: Array[String] = [ArenaSim.describe(res, p["names"])]
+	var taken: Array = res["taken"]
+	var summary := _apply_ranked(int(res["winner"]) == 0, rival, float(taken[0]), float(taken[1]), ArenaSim.describe(res, p["names"]))
+	_push_history({"kind": "ranked", "title": p["title"], "seed": int(p["seed"]), "loadouts": res["loadouts"], "insts": res["insts"],
+		"names": p["names"], "winner": int(res["winner"]), "method": res["method"], "duration": res["duration"]})
+	if shelf:
+		shelf.refresh()
+	summary["result"] = res
+	summary["names"] = p["names"]
+	last_summary = summary
+	HubState.save_game()
+	_refresh_screens()
+	return summary
+
+
+## Purse, Fame, record, repair bill and ratings for one ranked bout (sim or
+## piloted). Returns {won, lines, net, repair}.
+func _apply_ranked(won: bool, rival: Dictionary, taken_you: float, taken_rival: float, headline: String) -> Dictionary:
+	var s := state()
+	var lines: Array[String] = [headline]
 	var credits_before := HubState.credits
 	if won:
 		HubState.change("credits", WIN_CREDITS, "arena_win")
@@ -345,12 +389,11 @@ func settle_ranked() -> Dictionary:
 		rival["wins"] = int(rival["wins"]) + 1
 	HubState.bump_stat("arena_fights")
 	s["fights"] = int(s["fights"]) + 1
-	var taken: Array = res["taken"]
-	var bill := repair_cost(float(taken[0]))
+	var bill := repair_cost(taken_you)
 	var paid := mini(bill, HubState.credits)
 	if paid > 0:
 		HubState.change("credits", -paid, "arena_repair")
-	var rival_bill := repair_cost(float(taken[1]))
+	var rival_bill := repair_cost(taken_rival)
 	lines.append("Repair bill: %s (you)   %s (%s)" % [HubUI.money(paid), HubUI.money(rival_bill), rival["name"]])
 	var elos := ArenaRivals.elo_update(player_elo(), int(rival["elo"]), 1.0 if won else 0.0)
 	var delta := elos[0] - player_elo()
@@ -359,14 +402,69 @@ func settle_ranked() -> Dictionary:
 	lines.append("Rating: %d (%s%d)   Record %s" % [elos[0], "+" if delta >= 0 else "", delta, player_record()])
 	lines.append("Your parts are never lost in the Ring.")
 	_save_rival(rival)
-	_push_history({"kind": "ranked", "title": p["title"], "seed": int(p["seed"]), "loadouts": res["loadouts"], "insts": res["insts"],
-		"names": p["names"], "winner": int(res["winner"]), "method": res["method"], "duration": res["duration"]})
+	return {"won": won, "lines": lines, "net": HubState.credits - credits_before, "repair": paid}
+
+
+# ========================================================= piloted bouts
+## PILOT IT: you fly the sealed bout yourself in real combat (RingFight
+## scene) instead of the sim. The sealed sim result is thrown away unseen;
+## the bout is saved so it settles even if the game closes mid-fight.
+func pilot_ranked() -> bool:
+	if pending.is_empty() or is_live():
+		return false
+	var rival: Dictionary = pool[int(pending["opp"])]
+	var s := state()
+	s["piloting"] = {"rival_id": String(rival["id"]), "pool_seed": POOL_SEED, "rival_elo": int(rival["elo"]),
+		"names": pending["names"], "title": pending["title"]}
+	s.erase("pilot_result")
+	pending = {}
+	_clear_waiting_rival()
 	HubState.save_game()
-	if shelf:
-		shelf.refresh()
-	last_summary = {"won": won, "lines": lines, "result": res, "names": p["names"], "net": HubState.credits - credits_before, "repair": paid}
+	GameState.request_scene("ring")
+	return true
+
+
+## Settles a piloted bout on the way back from the RingFight scene. With no
+## result saved (the game closed mid-bout) it is a forfeit: a loss.
+func settle_piloted() -> Dictionary:
+	var s := state()
+	if not s.has("piloting"):
+		return {}
+	var bout: Dictionary = s["piloting"]
+	var res: Dictionary = s.get("pilot_result", {})
+	var rival: Dictionary = {}
+	var idx := rival_index(String(bout.get("rival_id", "")))
+	if idx >= 0:
+		rival = pool[idx]
+	else:
+		# The rival left the roster (data change): settle against a stand-in
+		# built from the saved bout so the fee and the result still count.
+		var nm: Array = bout.get("names", ["", "Rival"])
+		rival = {"id": String(bout.get("rival_id", "gone")), "name": String(nm[1]) if nm.size() > 1 else "Rival",
+			"elo": int(bout.get("rival_elo", ArenaRivals.START_ELO)), "wins": 0, "losses": 0}
+	s.erase("piloting")
+	s.erase("pilot_result")
+	var summary: Dictionary
+	if res.is_empty():
+		summary = _apply_ranked(false, rival, 0.0, 0.0, "%s wins by forfeit (link dropped mid-bout)" % rival["name"])
+	else:
+		var taken: Array = res.get("taken", [0, 0])
+		summary = _apply_ranked(bool(res.get("won", false)), rival, float(taken[0]), float(taken[1]), "PILOTED: " + String(res.get("line", "")))
+	summary["piloted"] = true
+	summary["names"] = bout.get("names", [player_name(), rival["name"]])
+	summary["result"] = {"winner": 0 if bool(summary["won"]) else 1}
+	last_summary = summary
+	HubState.save_game()
+	return summary
+
+
+## Back from a piloted bout: stand at the terminal, slip printed, result on
+## the big screen.
+func _welcome_back(summary: Dictionary) -> void:
+	if hub.pilot and terminal:
+		hub.pilot.global_position = terminal.to_global(Vector3(0, 0.1, 1.3))
+	_ranked_result(summary)
 	_refresh_screens()
-	return last_summary
 
 
 func reveal_ranked_quick() -> Dictionary:

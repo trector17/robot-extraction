@@ -9,6 +9,8 @@ extends Node3D
 ##   ENTER - 25 Cr   pays the entry and seals the fight (the rival rolls in)
 ##   WATCH LIVE      plays the sealed fight in the ring, watched from the stands
 ##   QUICK RESULT    settles it now; the result shows on the big screen
+##   PILOT IT        fly the bout yourself in real combat (RingFight scene);
+##                   the sealed sim result is discarded unseen
 ##
 ## After every ranked fight the terminal prints a result slip.
 ## Local frame: the customer stands at +Z looking -Z.
@@ -23,6 +25,7 @@ var interactable: HubInteractable
 var btn_enter: HubClickable
 var btn_watch: HubClickable
 var btn_quick: HubClickable
+var btn_pilot: HubClickable
 var slip: Node3D
 var _screen: Dictionary = {}
 var _minis: Array = []
@@ -61,7 +64,7 @@ func is_focused() -> bool:
 
 func _hint() -> String:
 	if not (arena.pending as Dictionary).is_empty():
-		return "Click WATCH LIVE [2] or QUICK RESULT [3]   Esc: leave (the sealed fight waits)"
+		return "Click WATCH LIVE [2], QUICK RESULT [3] or PILOT IT [4] to fight it yourself   Esc: leave (the sealed fight waits)"
 	return "Click ENTER [1] to pay %s and seal a fight   Esc: leave" % HubUI.money(arena.ENTRY_FEE)
 
 
@@ -75,6 +78,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_1: c = btn_enter
 			KEY_2: c = btn_watch
 			KEY_3: c = btn_quick
+			KEY_4: c = btn_pilot
 		if c:
 			get_viewport().set_input_as_handled()
 			if c.enabled:
@@ -111,6 +115,15 @@ func press_quick() -> void:
 	refresh()
 	if is_focused():
 		hub.set_hint(_hint())
+
+
+func press_pilot() -> void:
+	_press_anim(btn_pilot)
+	if (arena.pending as Dictionary).is_empty():
+		return
+	_beep("LINKING UP...", HubUI.GOOD)
+	hub.end_focus(0.0)
+	arena.pilot_ranked()
 
 
 ## Prints a paper result slip from the console (after a ranked fight).
@@ -201,6 +214,7 @@ func refresh() -> void:
 	ArenaProps.set_button(btn_enter, not sealed and err == "" and not live)
 	ArenaProps.set_button(btn_watch, sealed)
 	ArenaProps.set_button(btn_quick, sealed)
+	ArenaProps.set_button(btn_pilot, sealed and not live)
 	btn_enter.tooltip = ("Pay %s and seal a ranked fight" % HubUI.money(arena.ENTRY_FEE)) if err == "" else err
 	if live and not sealed:
 		btn_enter.tooltip = "Wait for the current fight to finish"
@@ -266,11 +280,13 @@ func _build() -> void:
 	panel.position = Vector3(0, TOP + 0.075, 0.16)
 	panel.rotation.x = 0.12
 	add_child(panel)
-	btn_enter = ArenaProps.button(panel, Vector3(0.36, 0.04, 0.16), Vector3(-0.42, 0, 0), "ENTER  %d Cr" % arena.ENTRY_FEE, HubUI.GOOD.darkened(0.2), "Pay the entry and seal a fight", func(_b: int, _p: Vector3) -> void: press_enter(), 20)
-	btn_watch = ArenaProps.button(panel, Vector3(0.36, 0.04, 0.16), Vector3(0.0, 0, 0), "WATCH LIVE", HubUI.CYAN.darkened(0.25), "Watch the sealed fight live from the stands", func(_b: int, _p: Vector3) -> void: press_watch(), 20)
-	btn_quick = ArenaProps.button(panel, Vector3(0.36, 0.04, 0.16), Vector3(0.42, 0, 0), "QUICK RESULT", MAGENTA_DARK, "Get the result now", func(_b: int, _p: Vector3) -> void: press_quick(), 20)
-	for i in 3:
-		var kl := HubFX.text(panel, Vector3(-0.42 + i * 0.42, 0.002, 0.12), "[%d]" % (i + 1), HubUI.DIM, 22, 0.0011)
+	var bsz := Vector3(0.3, 0.04, 0.16)
+	btn_enter = ArenaProps.button(panel, bsz, Vector3(-0.51, 0, 0), "ENTER  %d Cr" % arena.ENTRY_FEE, HubUI.GOOD.darkened(0.2), "Pay the entry and seal a fight", func(_b: int, _p: Vector3) -> void: press_enter(), 18)
+	btn_watch = ArenaProps.button(panel, bsz, Vector3(-0.17, 0, 0), "WATCH LIVE", HubUI.CYAN.darkened(0.25), "Watch the sealed fight live from the stands", func(_b: int, _p: Vector3) -> void: press_watch(), 18)
+	btn_quick = ArenaProps.button(panel, bsz, Vector3(0.17, 0, 0), "QUICK RESULT", MAGENTA_DARK, "Get the result now", func(_b: int, _p: Vector3) -> void: press_quick(), 18)
+	btn_pilot = ArenaProps.button(panel, bsz, Vector3(0.51, 0, 0), "PILOT IT", Color(1.0, 0.6, 0.1).darkened(0.2), "Fly the bout yourself: real combat in the ring", func(_b: int, _p: Vector3) -> void: press_pilot(), 18)
+	for i in 4:
+		var kl := HubFX.text(panel, Vector3(-0.51 + i * 0.34, 0.002, 0.12), "[%d]" % (i + 1), HubUI.DIM, 22, 0.0011)
 		kl.rotation.x = -PI / 2
 	# slip printer slot in the front face, with a little ready light
 	RobotBuilder.add_box(self, Vector3(0.4, 0.035, 0.02), Vector3(0.45, TOP - 0.02, SLOT_Z - 0.005), Color(0.02, 0.02, 0.02))

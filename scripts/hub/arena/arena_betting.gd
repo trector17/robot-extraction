@@ -88,6 +88,8 @@ static func make_card_fight(index: int, pool: Array, base_seed: int, p_func: Cal
 		"index": index,
 		"a": a,
 		"b": b,
+		"a_id": String(pool[a]["id"]),   # stable ids: indices move when the roster grows
+		"b_id": String(pool[b]["id"]),
 		"seed": seed_value,
 		"seed_str": ss,
 		"commit": commit(ss),

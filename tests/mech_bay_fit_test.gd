@@ -73,6 +73,8 @@ func _test_garage_fit() -> void:
 	check(bar.get_parent() is PanelContainer and bar.get_parent().get_parent() != g.mode_buttons["build"].get_parent(), "message bar is its own strip, not squeezed into the top bar")
 	check(g.mode_buttons["build"].get_parent() is HFlowContainer, "top bar wraps onto a second row when space runs out")
 	check(g.check_row != null and g.check_pills.size() == g.CHECKS.size(), "checklist strip sits above LINK IN with one pill per requirement")
+	var jn := g.find_child("JunkNote", true, false) as Label
+	check(jn != null and jn.text.contains("Junkyard bot: half XP") and String(g.junk_button.tooltip_text).contains("half XP"), "C41: checklist and the junk button say the Junkyard bot earns half XP")
 	check(not g.deploy_button.disabled and String(g.deploy_reason.text).contains("Ready"), "starter build: checklist all green, Ready to link in")
 	var all_ok := true
 	for k in g.check_pills:

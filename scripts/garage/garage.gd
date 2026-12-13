@@ -25,7 +25,9 @@ const IDLE_MESSAGE := "Click a build slot, then a stash part to fit it. Drag par
 const CHECKS := [["chassis", "Chassis", "chassis"], ["legs", "Locomotion", "legs"], ["core", "Core", "core"], ["weapon", "Weapon", "weapon_l"], ["power", "Power", "core"], ["condition", "Condition", ""], ["owned", "Parts owned", ""]]
 ## Below this condition a fitted part makes the checklist warn (NEWBIE-1).
 const WORN_WARN := 0.5
-const JUNK_TOOLTIP := "Free weak loadout (junk parts can't be lost, sold or stripped). Anything you salvage is kept if you extract."
+const JUNK_TOOLTIP := "Free weak loadout (junk parts can't be lost, sold or stripped). Anything you salvage is kept if you extract.\nZero risk, so it earns half XP and half raid Fame, and never gets the Red Yard XP bonus."
+## Pre-deploy checklist note for the free bot (C41).
+const JUNK_NOTE := "Junkyard bot: half XP"
 
 var mode: String = "build"
 var selected_slot: String = ""
@@ -394,7 +396,20 @@ func _build_checklist() -> Control:
 	deploy_reason.mouse_filter = Control.MOUSE_FILTER_STOP
 	deploy_reason.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	deploy_reason.clip_text = true
-	wrap.add_child(deploy_reason)
+	# The reason line shares its row with the junk bot note (C41).
+	var reason_row := HBoxContainer.new()
+	reason_row.add_theme_constant_override("separation", 10)
+	wrap.add_child(reason_row)
+	reason_row.add_child(deploy_reason)
+	var junk_note := Label.new()
+	junk_note.name = "JunkNote"
+	junk_note.text = JUNK_NOTE
+	junk_note.add_theme_font_size_override("font_size", 12)
+	junk_note.add_theme_color_override("font_color", Style.TEXT_FAINT)
+	junk_note.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	junk_note.mouse_filter = Control.MOUSE_FILTER_STOP
+	junk_note.tooltip_text = "The free Junkyard Bot risks nothing: half XP and half raid Fame, no Red Yard XP bonus, and its junk parts are never lost."
+	reason_row.add_child(junk_note)
 	return wrap
 
 

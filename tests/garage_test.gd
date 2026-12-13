@@ -101,6 +101,11 @@ func _run() -> void:
 	var left_gun := String(GameState.equipped["weapon_l"])
 	check(garage.swap_arms() == "" and String(GameState.equipped["weapon_l"]) == right_gun and String(GameState.equipped["weapon_r"]) == left_gun, "Swap arms trades the left and right weapons")
 	check(GameState.loadout["weapon_l"] == GameState.get_instance(right_gun)["id"], "swap keeps the loadout ids in sync")
+	# The hover preview for the other arm's weapon models the swap (same stats, nothing lost)
+	var GLogic := preload("res://scripts/garage/garage_logic.gd")
+	var now_stats: Dictionary = GLogic.current_stats()
+	var swap_prev: Dictionary = GLogic.preview_stats("weapon_l", left_gun)
+	check(is_equal_approx(float(swap_prev["dps"]), float(now_stats["dps"])) and is_equal_approx(float(swap_prev["weight"]), float(now_stats["weight"])) and is_equal_approx(float(swap_prev["power_draw"]), float(now_stats["power_draw"])), "preview of an arm swap keeps both weapons' stats")
 	# Sending the right-arm weapon to the (occupied) left arm swaps too
 	garage.select_slot("weapon_l")
 	garage.equip_part(left_gun)

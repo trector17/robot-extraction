@@ -473,13 +473,16 @@ func _smelter_run() -> void:
 	var slots0 := LootVault.vault_slots
 	LootVault.vault_slots = LootVault.vault.size()  # vault full
 	LootVault.run_reset()
+	var ov0 := LootVault.overflow.size()
 	LootVault.run_add_crate(1)
-	LootVault.bank_run(true)
-	check(int(HubState.stats.get("crates_hauled", 0)) == ch, "a crate left behind by a full vault doesn't count as hauled")
+	var rep := LootVault.bank_run(true)
+	check(LootVault.overflow.size() == ov0 + 1 and "overflow" in rep, "a crate hauled to a full vault waits in overflow (C36): %s" % rep)
+	check(int(HubState.stats.get("crates_hauled", 0)) == ch + 1, "a crate parked in overflow still counts as hauled")
+	LootVault.overflow.resize(ov0)
 	LootVault.vault_slots = LootVault.vault.size() + 1
 	LootVault.run_add_crate(1)
 	LootVault.bank_run(true)
-	check(int(HubState.stats.get("crates_hauled", 0)) == ch + 1, "a crate that reaches the vault counts as hauled")
+	check(int(HubState.stats.get("crates_hauled", 0)) == ch + 2, "a crate that reaches the vault counts as hauled")
 	LootVault.vault_slots = maxi(slots0, LootVault.vault.size())
 	w.queue_free()
 	await _frames(3)

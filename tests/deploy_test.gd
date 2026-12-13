@@ -134,6 +134,14 @@ func _run() -> void:
 	await get_tree().process_frame
 	check(w.safe_timer == 0.0 and not w.player_protected(), "opening fire drops the cover")
 	check(drop_watcher.has_line_of_sight(), "after that the bot can see the pilot")
+	# melee / gadget hits (no weapon_fired) end the cover as well
+	w.safe_timer = 30.0
+	w.player.global_position = w.drop_pos + Vector3(0, 0.3, 0)
+	await get_tree().process_frame
+	check(w.player_protected(), "cover restored for the hit check")
+	drop_watcher.take_hit("chassis", 2.0, "kinetic", w.player)  # a fist/saw hit: no weapon_fired
+	await get_tree().process_frame
+	check(w.safe_timer == 0.0 and not w.player_protected(), "landing a hit without firing drops the cover")
 	drop_watcher.global_position = wpos
 
 	# 2. One-way Red Yard gates (Tyler: once in, extract from the Red Yard)

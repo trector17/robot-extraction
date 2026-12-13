@@ -109,6 +109,8 @@ func _ready() -> void:
 	safe_timer = float(sz["grace_seconds"])
 	_spawn_player(spawn)
 	player.weapon_fired.connect(_on_player_fired_in_safe_zone)
+	# melee, gadgets and anything else that damages a bot ends the cover too
+	player.hit_landed.connect(_on_player_hit_in_safe_zone)
 	if one_way_red and not red_gates.is_empty():
 		player.collision_mask |= RedGate.SEAL_LAYER
 		for g in red_gates:
@@ -502,6 +504,12 @@ func _on_player_fired_in_safe_zone(_slot: String, _from: Vector3, _to: Vector3) 
 	if safe_timer > 0.0:
 		safe_timer = 0.0
 		log_msg("You opened fire: drop-zone cover is off.")
+
+
+func _on_player_hit_in_safe_zone(_target: Robot, _slot: String, _amount: float, _broke: bool) -> void:
+	if safe_timer > 0.0:
+		safe_timer = 0.0
+		log_msg("You struck first: drop-zone cover is off.")
 
 
 func _spawn_player(spawn: Vector3) -> void:

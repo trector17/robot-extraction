@@ -17,7 +17,7 @@ extends RefCounted
 
 const CELL := 2.0          # placement grid resolution (m)
 const CHUNK := 80.0        # mesh / body chunk size (m)
-const SAFE_SPAWN_MARGIN := 6.0  # jitter (2 m/axis) + squad ring (3.5 m) must not push spawns into the drop-zone safe area
+const SAFE_SPAWN_MARGIN := 7.0  # diagonal jitter (2.83 m) + squad ring (3.5 m) must not push spawns into the drop-zone safe area
 const FREE := 0
 const SOLID := 1
 const ROAD := 2

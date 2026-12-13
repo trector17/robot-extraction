@@ -76,6 +76,7 @@
     "5": {"name": "Null Crate",    "color": [0.10, 0.10, 0.12], "weight": 45, "open_time": 12.0, "table": "crate_t5", "floor": 5, "credits": [900, 2200]}
   },
 
+  "salvage_bay": {"_readme": "The garage Salvage Bay is a remote fence: it pays fence_rate of the hub price (Gearhead's for parts, valuables and collectibles). Crates are cracked only at the Pilot Bay crate counter or the home Workbench; break-down is only at the Workshop / Recycler.", "fence_rate": 0.6},
   "vault": {"start_slots": 4, "max_slots": 12, "slot_cost": [200, 300, 450, 650, 900, 1200, 1600, 2000]},
   "repair": {"credits_per_tier_point": 4, "scrap_per_tier_point": 2},
 

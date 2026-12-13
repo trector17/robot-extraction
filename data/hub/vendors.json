@@ -1,7 +1,9 @@
 {
-  "_readme": "Vendor Row tuning. tier_sell_price is indexed by part tier name. buy_markup multiplies the sell price for the daily stock. Scrap rates: scrap_to_credits = Credits per 1 Scrap sold; credits_per_scrap = Credits to buy 1 Scrap back. Cosmetic unlock costs are per kind and index (indices not listed are free/default); {\"rank\": n} means free once you reach Fame rank n (Fame is never spent). Contract stats: extracts/runs read GameState, scrap reads GameState.scrap_banked (lifetime Scrap banked from runs); everything else reads HubState.stats[stat].",
+  "_readme": "Vendor Row tuning. tier_sell_price is indexed by part tier name and is what Gearhead's pays for a pristine plain copy; VendorLogic.instance_price adds +affix_bonus per affix, x(1+stars), counts refine as tiers, and scales worn copies down to worn_floor at 0% condition. The garage Salvage Bay fence pays loot.json salvage_bay.fence_rate of that. buy_markup multiplies the sell price for the daily stock. Scrap rates: scrap_to_credits = Credits per 1 Scrap sold; credits_per_scrap = Credits to buy 1 Scrap back. Cosmetic unlock costs are per kind and index (indices not listed are free/default); {\"rank\": n} means free once you reach Fame rank n (Fame is never spent). Contract stats: extracts/runs read GameState, scrap reads GameState.scrap_banked (lifetime Scrap banked from runs); everything else reads HubState.stats[stat].",
   "tier_sell_price": {"Junk": 0, "Scrap": 20, "Standard": 60, "Refined": 160, "Legendary": 400, "Mystic": 1000},
   "buy_markup": 2.5,
+  "affix_bonus": 0.15,
+  "worn_floor": 0.5,
   "daily_stock_size": 6,
   "daily_stock_qty": {"Scrap": 3, "Standard": 2, "Refined": 1, "Legendary": 1, "Mystic": 1},
   "scrap_to_credits": 2,
@@ -45,7 +47,7 @@
     {"id": "smelter_extract", "text": "Extract from Smelter Row", "stat": "extracts_smelter_row", "target": 1, "credits": 350, "fame": 4},
     {"id": "search_15", "text": "Search 15 containers", "stat": "containers_searched", "target": 15, "credits": 150, "fame": 1},
     {"id": "crate_haul", "text": "Haul a locked crate home", "stat": "crates_hauled", "target": 1, "credits": 260, "fame": 3},
-    {"id": "crack_2", "text": "Crack 2 crates in the Salvage Bay", "stat": "crates_opened", "target": 2, "credits": 180, "fame": 2},
+    {"id": "crack_2", "text": "Crack 2 crates (Pilot Bay counter or Workbench)", "stat": "crates_opened", "target": 2, "credits": 180, "fame": 2},
     {"id": "fence_10", "text": "Fence 10 valuables", "stat": "valuables_sold", "target": 10, "credits": 140, "fame": 1}
   ],
   "_quartermaster_readme": "Quartermaster stall (scripts/hub/vendors/quartermaster.gd). kind: item (LootVault item), tool (crate tool), crate (locked crate into the vault, tier), attachment (a mod), gadget (gadget = data/gadgets.json id, n = how many, into the gadget stash; kits are cheaper than the belt shop). daily = how many you can buy per day. rank = Fame rank index (data/hub/fame_ranks.json) needed to buy the line; rank_daily = {rank: extra per day} once you reach that rank. Prices in Credits.",

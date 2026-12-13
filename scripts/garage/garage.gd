@@ -146,7 +146,7 @@ func _build_top_bar() -> Control:
 	hb.add_child(inv_btn)
 	var salvage_btn := Style.button("SALVAGE BAY", 15)  # Loot: scripts/loot/salvage_bay.gd
 	salvage_btn.custom_minimum_size = Vector2(136, 34)
-	salvage_btn.tooltip_text = "Open locked crates, sell valuables and craft cracking tools."
+	salvage_btn.tooltip_text = "Remote fence: sell from home for 60% of hub prices, view your crate vault and craft cracking tools. Gearhead's on Vendor Row pays full price; crack crates at the Pilot Bay crate counter or your Workbench."
 	salvage_btn.pressed.connect(_open_salvage_bay)
 	hb.add_child(salvage_btn)
 	hb.add_child(GadgetBeltPanel.make_button(self))  # gadgets: opens the gadget belt panel

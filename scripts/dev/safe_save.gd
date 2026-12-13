@@ -76,6 +76,8 @@ static func read_dict(path: String, label: String = "") -> Variant:
 			if main_exists:
 				_bad_main[path] = true
 				_keep_corrupt(path)
+			elif suffix == TMP:
+				_promote_tmp(path)
 			_notice("%s was %s: restored from the last good backup." % [name, "damaged" if main_exists else "missing"])
 			return d
 	if main_exists:
@@ -110,6 +112,17 @@ static func _parse(path: String) -> Variant:
 	if j.parse(text) != OK:
 		return null
 	return j.data
+
+
+## A recovered .tmp is the only copy of the save: move it into place now,
+## so the next write (which reuses .tmp) can't truncate it, and so it gets
+## rotated into .bak like any other main file.
+static func _promote_tmp(path: String) -> void:
+	var tmp := path + TMP
+	if DirAccess.rename_absolute(tmp, path) == OK:
+		return
+	if DirAccess.copy_absolute(tmp, path) != OK:
+		push_warning("SafeSave: could not move recovered %s into place" % tmp)
 
 
 static func _keep_corrupt(path: String) -> void:

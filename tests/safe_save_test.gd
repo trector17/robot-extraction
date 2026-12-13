@@ -81,7 +81,16 @@ func _test_helper() -> void:
 	f.store_string(JSON.stringify({"n": 6}))
 	f.close()
 	check(int(SafeSave.read_dict(p).get("n", 0)) == 6, "missing main save with a finished .tmp: the .tmp wins")
-	DirAccess.remove_absolute(p + ".tmp")
+	check(FileAccess.file_exists(p) and not FileAccess.file_exists(p + ".tmp"), "the recovered .tmp is promoted to the main save")
+	# The next write crashes partway: a truncated .tmp that never got swapped in.
+	f = FileAccess.open(p + ".tmp", FileAccess.WRITE)
+	f.store_string("{\"n\": 7, \"inv")
+	f.close()
+	check(int(SafeSave.read_dict(p).get("n", 0)) == 6, "a crash in the write after a .tmp recovery keeps the recovered save")
+	SafeSave.remove_all(p)
+	SafeSave.write_json(p, {"n": 4})
+	SafeSave.write_json(p, {"n": 5})
+	DirAccess.remove_absolute(p)
 	check(int(SafeSave.read_dict(p).get("n", 0)) == 4, "missing main save, no .tmp: restored from .bak")
 	SafeSave.take_notices()
 

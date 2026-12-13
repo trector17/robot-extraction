@@ -64,7 +64,7 @@ static func unlock(kind: String, index: int) -> void:
 	HubState.save_game()
 
 
-## {"credits": n} or {"fame": n}; empty if free/default.
+## {"credits": n} or {"rank": n} (Fame rank); empty if free/default.
 static func cost(kind: String, index: int) -> Dictionary:
 	if index < default_count(kind):
 		return {}
@@ -80,18 +80,28 @@ static func cost_text(kind: String, index: int) -> String:
 	var c := cost(kind, index)
 	if c.is_empty():
 		return "Free"
-	var cur: String = "fame" if c.has("fame") else "credits"
-	return HubUI.money(int(c[cur]), cur)
+	if c.has("rank"):
+		return "%s rank" % FameRank.rank_name(int(c["rank"]))
+	return HubUI.money(int(c.get("credits", 0)))
+
+
+## "" if the pilot's Fame rank allows this cosmetic, else the rank it needs.
+static func rank_lock(kind: String, index: int) -> String:
+	var c := cost(kind, index)
+	if c.has("rank") and FameRank.rank() < int(c["rank"]):
+		return "%s rank" % FameRank.rank_name(int(c["rank"]))
+	return ""
 
 
 ## Pays for and unlocks a cosmetic. Returns true on success.
 static func buy(kind: String, index: int) -> bool:
 	if is_unlocked(kind, index) or not KINDS.has(kind) or index >= option_count(kind):
 		return false
-	var c := cost(kind, index)
-	var cur: String = "fame" if c.has("fame") else "credits"
-	var price := int(c.get(cur, 0))
-	if price > 0 and not HubState.change(cur, -price, "tailor_unlock"):
+	# Fame is a rank you keep (D6): rank cosmetics are free once you reach it.
+	if rank_lock(kind, index) != "":
+		return false
+	var price := int(cost(kind, index).get("credits", 0))
+	if price > 0 and not HubState.change("credits", -price, "tailor_unlock"):
 		return false
 	unlock(kind, index)
 	HubState.bump_stat("tailor_unlocks")

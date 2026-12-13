@@ -4,6 +4,7 @@ extends Node3D
 ## Press E to step up to it; click the door to swing it open: inside hang
 ## your jacket (in your jacket colour) and a spare headset (your visor
 ## colour), with a photo of your robot and a service card of your career.
+## Under the callsign plate sits your Fame rank plate with its chevrons (D6).
 
 const POS := Vector3(13.35, 0, 17.0)
 const OPEN_ANGLE := -1.95
@@ -17,6 +18,9 @@ var card: Label3D
 var jacket_mat: StandardMaterial3D
 var visor_mat: StandardMaterial3D
 var inside_mat: StandardMaterial3D
+var rank_root: Node3D        # Fame rank plate + chevrons on the door
+var rank_label: Label3D
+var _rank_shown: int = -1
 
 
 func setup(p_hub: Hub, _room: Node3D) -> void:
@@ -73,8 +77,12 @@ func setup(p_hub: Hub, _room: Node3D) -> void:
 	RobotBuilder.add_box(door, Vector3(0.52, 0.14, 0.01), Vector3(w / 2, 1.5, 0.035), Color(0.75, 0.7, 0.45))
 	plate = HubBaseKit.label(door, Vector3(w / 2, 1.5, 0.042), "", Color(0.15, 0.12, 0.08), 44, 0.0022)
 	plate.outline_size = 0
+	rank_root = Node3D.new()
+	rank_root.name = "FameRank"
+	rank_root.position = Vector3(w / 2, 1.27, 0.034)
+	door.add_child(rank_root)
 	# Stickers.
-	RobotBuilder.add_box(door, Vector3(0.14, 0.14, 0.006), Vector3(0.3, 0.9, 0.034), HubUI.ACCENT, true).rotation.z = 0.2
+	RobotBuilder.add_box(door, Vector3(0.14, 0.14, 0.006), Vector3(0.22, 0.75, 0.034), HubUI.ACCENT, true).rotation.z = 0.2
 	RobotBuilder.add_box(door, Vector3(0.16, 0.08, 0.006), Vector3(0.62, 0.7, 0.034), HubUI.CYAN.darkened(0.2), true).rotation.z = -0.15
 	HubBaseKit.label(door, Vector3(0.62, 0.7, 0.04), "LINK OR\nBUST", Color(0.05, 0.1, 0.12), 18, 0.0016).outline_size = 0
 	# Inside of the door: a photo of your robot and your service card.
@@ -97,6 +105,7 @@ func setup(p_hub: Hub, _room: Node3D) -> void:
 	it.position = Vector3(0, 0, 1.0)
 	add_child(it)
 	HubState.profile_changed.connect(refresh)
+	HubState.fame_rank_up.connect(_on_fame_rank_up)
 
 
 func refresh() -> void:
@@ -106,9 +115,40 @@ func refresh() -> void:
 	if visor_mat:
 		visor_mat.albedo_color = HubState.visor_color()
 		visor_mat.emission = HubState.visor_color()
-	card.text = "SERVICE CARD\n%s\nruns %d  extracts %d\nfame %d  links %d" % [
+	var r := FameRank.rank()
+	var next := "top rank" if FameRank.to_next() == 0 else "%d to %s" % [FameRank.to_next(), FameRank.rank_name(r + 1)]
+	card.text = "SERVICE CARD\n%s\nruns %d  extracts %d  links %d\nFAME RANK: %s\nfame %d  (%s)\n%s" % [
 		String(HubState.profile.get("callsign", "")), GameState.runs, GameState.extracts,
-		HubState.fame, int(HubState.stats.get("rig_links", 0))]
+		int(HubState.stats.get("rig_links", 0)), FameRank.rank_name(r).to_upper(), HubState.fame, next,
+		FameRank.division(r)]
+	card.font_size = SignKit.fit_size(card.text, 0.42, 0.3, 26, card.pixel_size)
+	_build_rank_plate(r)
+
+
+## Enamel rank plate under the callsign: rank colour, rank name and one
+## stamped chevron per rank step (Unknown has a bare plate).
+func _build_rank_plate(r: int) -> void:
+	if rank_root == null or r == _rank_shown:
+		return
+	_rank_shown = r
+	for c in rank_root.get_children():
+		rank_root.remove_child(c)
+		c.queue_free()
+	var col := FameRank.color(r)
+	RobotBuilder.add_box(rank_root, Vector3(0.44, 0.1, 0.006), Vector3(0, 0, 0), col.darkened(0.45))
+	RobotBuilder.add_box(rank_root, Vector3(0.4, 0.075, 0.004), Vector3(0, 0, 0.004), col, true)
+	rank_label = HubBaseKit.label(rank_root, Vector3(0, 0, 0.008), FameRank.rank_name(r).to_upper(), Color(0.08, 0.06, 0.04), 30, 0.0016)
+	rank_label.outline_size = 0
+	var n := FameRank.chevrons(r)
+	for i in n:
+		var y := -0.085 - i * 0.045
+		for sx in [-1, 1]:
+			var bar := RobotBuilder.add_box(rank_root, Vector3(0.12, 0.022, 0.006), Vector3(sx * 0.05, y, 0.002), col, true)
+			bar.rotation.z = sx * 0.55
+
+
+func _on_fame_rank_up(_rank: int) -> void:
+	refresh()
 
 
 func start() -> void:

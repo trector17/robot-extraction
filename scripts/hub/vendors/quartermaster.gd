@@ -5,6 +5,8 @@ extends RefCounted
 ## kits that go to the gadget stash). Stock
 ## comes from data/hub/vendors.json "quartermaster_stock"; each line has a
 ## daily limit tracked in HubState.flags["quartermaster"] = {date, bought}.
+## Fame rank (D6): a line with "rank" stays locked until you reach it, and
+## "rank_daily" {rank: extra} raises its daily limit (FameRank.line_daily).
 
 
 static func stock() -> Array:
@@ -47,7 +49,17 @@ static func left_today(id: String, date: String = "") -> int:
 	var e := entry(id)
 	if e.is_empty():
 		return 0
-	return maxi(0, int(e.get("daily", 1)) - int((_state(date)["bought"] as Dictionary).get(id, 0)))
+	if not FameRank.line_open(e):
+		return 0
+	return maxi(0, FameRank.line_daily(e) - int((_state(date)["bought"] as Dictionary).get(id, 0)))
+
+
+## "" if the pilot's Fame rank opens this line, else e.g. "Headliner rank".
+static func rank_lock(id: String) -> String:
+	var e := entry(id)
+	if e.is_empty() or FameRank.line_open(e):
+		return ""
+	return "%s rank" % FameRank.rank_name(FameRank.line_rank(e))
 
 
 ## {ok, msg}. Charges Credits and hands the goods to the LootVault.
@@ -58,6 +70,8 @@ static func buy(id: String, date: String = "") -> Dictionary:
 	if e.is_empty():
 		return {"ok": false, "msg": "Not on the shelf."}
 	var nm := display_name(e)
+	if rank_lock(id) != "":
+		return {"ok": false, "msg": "Sarge only sells %s to pilots of %s." % [nm, rank_lock(id)]}
 	if left_today(id, date) <= 0:
 		return {"ok": false, "msg": "Sold out of %s for today." % nm}
 	var price := int(e.get("price", 0))

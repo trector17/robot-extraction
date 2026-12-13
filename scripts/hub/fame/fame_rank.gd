@@ -200,8 +200,10 @@ static func unlock_lines(from_rank: int, to_rank: int) -> Array[String]:
 # ------------------------------------------------------------------ raids
 ## Fame for one extracted run (playtest 2, ECON-1: raids must be a real
 ## Fame source). kills: {boss, rival, bots} landed by the pilot this run.
-## Returns {total, parts: [[label, n]]}. A severed link pays nothing.
-static func raid_fame(map_id: String, zone: String, kills: Dictionary) -> Dictionary:
+## Returns {total, parts: [[label, n]], junk}. A severed link pays nothing.
+## junk: a free junkyard bot run pays raid.junk_mult (half) of the capped
+## total, rounded down (C41: a zero-risk bot can't farm Fame at full rate).
+static func raid_fame(map_id: String, zone: String, kills: Dictionary, junk: bool = false) -> Dictionary:
 	var cfg: Dictionary = data().get("raid", {})
 	var parts: Array = []
 	var ex := int((cfg.get("extract", {}) as Dictionary).get(zone, 0))
@@ -224,7 +226,9 @@ static func raid_fame(map_id: String, zone: String, kills: Dictionary) -> Dictio
 	for p in parts:
 		total += int(p[1])
 	total = mini(total, int(cfg.get("max_per_run", 9999)))
-	return {"total": total, "parts": parts}
+	if junk:
+		total = int(floor(total * float(cfg.get("junk_mult", 0.5))))
+	return {"total": total, "parts": parts, "junk": junk}
 
 
 ## "+11 Fame (Red Yard extract 6, rival 3, map 2)" for the LAST RUN board.
@@ -234,6 +238,8 @@ static func raid_fame_line(res: Dictionary) -> String:
 	var bits: Array[String] = []
 	for p in res["parts"]:
 		bits.append("%s %d" % [String(p[0]), int(p[1])])
+	if bool(res.get("junk", false)):
+		bits.append("junkyard bot: half")
 	return "+%d Fame (%s)" % [int(res["total"]), ", ".join(bits)]
 
 

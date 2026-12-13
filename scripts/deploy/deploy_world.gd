@@ -169,7 +169,7 @@ func _ready() -> void:
 	else:
 		log_msg("Red Yard to the north: rival pilots, elite bots, better loot. Press M for the map.")
 	if junk_run:
-		log_msg("Junkyard bot deployed. Nothing to lose but the haul.")
+		log_msg("Junkyard bot deployed. Nothing to lose but the haul. Junk runs earn half XP and half raid Fame, with no Red Yard XP bonus.")
 	RunTracker.attach(self)  # progression: XP and challenge tracking
 	# run integrity: saved "in a run" record, so a crash or kill mid-run is
 	# settled as a severed link on the next boot (RunGuard, GameState.begin_run).
@@ -219,10 +219,10 @@ func _update_zone() -> void:
 				g.seal()
 			_banner("RED YARD · NO WAY BACK\nCall in a lift to extract", 4.0)
 			log_msg("The gate sealed behind you. The only way out is a Red Yard lift: stand on one to call it in.")
-			log_msg("Death here costs your equipped parts (%s)." % _tag_line())
+			log_msg("Death here costs only the haul: junkyard bot parts are never lost." if junk_run else "Death here costs your equipped parts (%s)." % _tag_line())
 		else:
-			_banner("ENTERING RED YARD\nRival pilots hostile · equipped parts at risk", 3.5)
-			log_msg("Red Yard: extracts must be called in. Death costs your equipped parts (%s)." % _tag_line())
+			_banner("ENTERING RED YARD\nRival pilots hostile · %s" % ("haul at risk" if junk_run else "equipped parts at risk"), 3.5)
+			log_msg("Red Yard: extracts must be called in. %s" % ("Death costs only the haul (junkyard bot)." if junk_run else "Death costs your equipped parts (%s)." % _tag_line()))
 	elif from == "red" and not one_way_red:
 		revealed_timer = _gate_scan_seconds
 		_banner("GATE SCAN\nPosition revealed for %ds" % int(_gate_scan_seconds), 3.0)
@@ -261,10 +261,10 @@ func _update_gates(delta: float) -> void:
 		_gate_warned = false
 		return
 	if not _gate_warned and _gate_warn_cooldown <= 0.0 \
-			and _banner("POINT OF NO RETURN\nPast this gate you can only extract from the Red Yard\n%s" % RunGuard.risk_line(map_id, "red"), 4.5):
+			and _banner("POINT OF NO RETURN\nPast this gate you can only extract from the Red Yard\n%s" % RunGuard.risk_line(map_id, "red", junk_run), 4.5):
 		_gate_warned = true
 		_gate_warn_cooldown = 20.0
-		log_msg("Red Yard gate: one way in. Lifts inside must be called in (60 s) and every pilot sees the flare. %s." % RunGuard.risk_line(map_id, "red"))
+		log_msg("Red Yard gate: one way in. Lifts inside must be called in (60 s) and every pilot sees the flare. %s." % RunGuard.risk_line(map_id, "red", junk_run))
 	if near.is_open:
 		_gate_hold_armed = false
 		if player.prompt_text == "":
@@ -279,7 +279,7 @@ func _update_gates(delta: float) -> void:
 		_gate_hold_armed = true
 	if _gate_hold_armed and Input.is_action_pressed("interact"):
 		near.hold_progress += delta
-		player.prompt_text = "Unsealing gate... %d%%  (one way: no return to the Outer Yard · %s)" % [int(near.hold_progress / near.hold_seconds * 100.0), RunGuard.risk_line(map_id, "red")]
+		player.prompt_text = "Unsealing gate... %d%%  (one way: no return to the Outer Yard · %s)" % [int(near.hold_progress / near.hold_seconds * 100.0), RunGuard.risk_line(map_id, "red", junk_run)]
 		if near.hold_progress >= near.hold_seconds:
 			near.unseal()
 			_gate_hold_armed = false
@@ -287,7 +287,7 @@ func _update_gates(delta: float) -> void:
 	else:
 		_gate_hold_armed = false
 		near.hold_progress = 0.0
-		player.prompt_text = "Hold [E] to unseal the Red Yard gate · ONE WAY: you must extract inside\n%s" % RunGuard.risk_line(map_id, "red")
+		player.prompt_text = "Hold [E] to unseal the Red Yard gate · ONE WAY: you must extract inside\n%s" % RunGuard.risk_line(map_id, "red", junk_run)
 
 
 func _build_red_gates() -> void:
@@ -299,7 +299,7 @@ func _build_red_gates() -> void:
 	var width := float(red.get("gate_width", 10))
 	for g in red.get("gates", []):
 		var gate := RedGate.new()
-		gate.risk_text = RunGuard.risk_line(map_id, "red")
+		gate.risk_text = RunGuard.risk_line(map_id, "red", junk_run)
 		gate.setup(float(g[0]), wall_z, width, float(red.get("gate_unlock_hold", 1.5)), float(red.get("gate_open_seconds", 8)))
 		add_child(gate)
 		red_gates.append(gate)
@@ -471,7 +471,7 @@ func _pay_raid_fame(zone: String) -> void:
 		"rival": int(st.get("rival_kills", 0)) - int(_fame_stats0.get("rival_kills", 0)),
 		"bots": int(st.get("bots_destroyed", 0)) - int(_fame_stats0.get("bots_destroyed", 0)),
 	}
-	var res := FameRank.raid_fame(map_id, zone, kills)
+	var res := FameRank.raid_fame(map_id, zone, kills, junk_run)
 	raid_fame_paid = int(res["total"])
 	if raid_fame_paid <= 0:
 		return

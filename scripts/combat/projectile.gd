@@ -6,6 +6,7 @@ extends Node3D
 ## attacker. Spawned by WeaponSystem; parented to the shooter's parent.
 
 const Fx := preload("res://scripts/combat/combat_fx.gd")
+const Cfg := preload("res://scripts/combat/combat_config.gd")
 
 var shooter: Robot
 var slot: String = ""
@@ -19,6 +20,7 @@ var splash_falloff: float = 0.7
 var knockback: float = 7.0
 var splash_knockback: float = 5.0
 var direct_stagger: bool = true
+var special: String = ""
 var life: float = 2.0
 var exclude: Array[RID] = []
 var exploded: bool = false
@@ -40,6 +42,7 @@ func setup(p_shooter: Robot, p_slot: String, from: Vector3, vel: Vector3, prof: 
 	knockback = float(prof.get("knockback", 7.0))
 	splash_knockback = float(prof.get("splash_knockback", 5.0))
 	direct_stagger = bool(prof.get("direct_stagger", true))
+	special = String(prof.get("special", ""))
 	life = max_range / maxf(1.0, vel.length()) * 1.4
 	exclude = p_shooter.exclude_rids.duplicate()
 	var mi := MeshInstance3D.new()
@@ -92,6 +95,7 @@ func _impact(point: Vector3, col: Object) -> void:
 			t.apply_knockback(velocity.normalized() * knockback)
 			if direct_stagger:
 				t.stagger()
+			apply_special(t, special, att, not direct_stagger)
 			hit_robots.append(t)
 	# Splash: nearest intact part of every other hostile robot in radius.
 	for n in get_tree().get_nodes_in_group(Robot.GROUP):
@@ -150,3 +154,18 @@ func _flash(point: Vector3) -> void:
 	tw.tween_property(mi, "scale", Vector3.ONE * 1.6, 0.18)
 	tw.parallel().tween_property(m, "albedo_color:a", 0.0, 0.18)
 	tw.tween_callback(mi.queue_free)
+
+
+## On-hit effect from the weapon part's `special` (C30 step 1). Shared by
+## WeaponSystem's direct hits and the projectile's direct hit; splash is the
+## projectile's own blast, and shred / emp / pierce / chain are step 2.
+static func apply_special(t: Robot, special: String, att: Robot, allow_stagger: bool = true) -> void:
+	if t == null or t.dead or special == "":
+		return
+	match special:
+		"burn":
+			var b := Cfg.special("burn")
+			t.ignite(float(b.get("burn_time", 2.5)), float(b.get("burn_dps", 3.0)), float(b.get("burn_heat_per_sec", 6.0)), att)
+		"stagger":
+			if allow_stagger:
+				t.stagger()

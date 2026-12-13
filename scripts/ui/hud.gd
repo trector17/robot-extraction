@@ -50,6 +50,7 @@ const BOOT_TIME := 1.5
 const LOW_INTEGRITY := 0.3
 const HEAT_REDLINE := 85.0
 const ROW_FLASH_TIME := 0.5
+const BANNER_MARGIN := 260.0  # C16: centre banner keeps clear of the screen edges and the corner minimap
 const AIM_RAY_LEN := 250.0
 const MAX_REAL_DELTA := 0.1
 const SPREAD_PER_SPEED := 18.0     # px of reticle spread at full move speed
@@ -76,6 +77,8 @@ var cargo_label: Label
 var objective_label: Label
 var prompt_label: Label
 var center_label: Label
+var center_sub_label: Label       # banner detail lines (smaller, wraps): C16
+var top_right_box: VBoxContainer  # objective + cargo block; the corner minimap sits under it (C16)
 var log_box: VBoxContainer
 var static_mat: ShaderMaterial
 var center_text: String = ""
@@ -236,7 +239,9 @@ func _build() -> void:
 
 	# Cargo + objective (top right)
 	var tr := VBoxContainer.new()
+	tr.name = "TopRight"
 	tr.custom_minimum_size = Vector2(414, 0)
+	top_right_box = tr
 	add_child(tr)
 	_place(tr, Control.PRESET_TOP_RIGHT, Vector2(-430, 16))
 	objective_label = _label("", 16, Color(0.5, 1.0, 0.5))
@@ -255,12 +260,29 @@ func _build() -> void:
 	add_child(prompt_label)
 	_place(prompt_label, Control.PRESET_CENTER, Vector2(-400, 60))
 
-	# Big centre banner
+	# Big centre banner (C16: headline + smaller detail lines, both wrap
+	# inside the screen width so long gate warnings never run off the edges).
+	var banner := VBoxContainer.new()
+	banner.name = "CenterBanner"
+	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	banner.add_theme_constant_override("separation", 2)
+	add_child(banner)
+	banner.anchor_left = 0.0
+	banner.anchor_right = 1.0
+	banner.anchor_top = 0.5
+	banner.anchor_bottom = 0.5
+	banner.offset_left = BANNER_MARGIN
+	banner.offset_right = -BANNER_MARGIN
+	banner.offset_top = -170.0
+	banner.offset_bottom = -170.0
 	center_label = _label("", 44, Color(1, 1, 1))
 	center_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	center_label.custom_minimum_size = Vector2(1000, 0)
-	add_child(center_label)
-	_place(center_label, Control.PRESET_CENTER, Vector2(-500, -170))
+	center_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	banner.add_child(center_label)
+	center_sub_label = _label("", 26, Color(1, 1, 1))
+	center_sub_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	center_sub_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	banner.add_child(center_sub_label)
 
 	# Message log (bottom left)
 	log_box = VBoxContainer.new()
@@ -331,6 +353,12 @@ func _run_over() -> bool:
 
 
 ## Opens the cargo grid. The robot stops (you're exposed while you sort).
+## True while a full-screen HUD window (Tab inventory, loot window with its
+## chassis holds) is up. The corner minimap hides under it (C16).
+func modal_open() -> bool:
+	return inventory_screen != null or loot_screen != null
+
+
 func open_inventory() -> bool:
 	if inventory_screen != null or player == null or player.dead or _run_over():
 		return false
@@ -512,6 +540,8 @@ func _fill_family_state(st: Dictionary, w: Dictionary, spread_deg: float, px_per
 		"launcher":
 			var r := float(prof.get("splash_radius", ReticleStyles.num("launcher_default_splash_m", 3.5)))
 			st["splash_px"] = rad_to_deg(atan2(r, maxf(1.0, aim_dist))) * px_per_deg
+			# Straight-flying rockets get no shell-drop ladder (C30).
+			st["drop"] = float(prof.get("gravity", 4.0)) > 0.5
 		"flame":
 			var cone := float(prof.get("cone_deg", ReticleStyles.num("flame_default_cone_deg", 28.0)))
 			st["cone_px"] = cone * 0.5 * px_per_deg
@@ -612,7 +642,10 @@ func _process(delta: float) -> void:
 		close_inventory()
 	objective_label.text = objective_text if objective_text != "" else "Rogue bots active: %d\nReach a green EXTRACT beacon and hold for 5s to bank your haul." % enemies_left
 	prompt_label.text = player.prompt_text
-	center_label.text = center_text
+	var nl := center_text.find("\n")
+	center_label.text = center_text if nl < 0 else center_text.left(nl)
+	center_sub_label.text = "" if nl < 0 else center_text.substr(nl + 1)
+	center_sub_label.visible = nl >= 0
 
 	# Optics damage -> sensor static. Flicker scales with chassis damage.
 	var glitch := 0.0
@@ -628,7 +661,7 @@ func _process(delta: float) -> void:
 		boot_static = bk * bk * 0.95
 		boot_label.text = "ESTABLISHING LINK..." if bk > 0.45 else "LINK ESTABLISHED"
 		boot_label.modulate.a = (1.0 if bk > 0.1 else bk * 10.0) * _hud_alpha
-		boot_label.visible = int(Time.get_ticks_msec() / 70) % 5 != 0 or bk < 0.45
+		boot_label.visible = (int(Time.get_ticks_msec() / 70) % 5 != 0 or bk < 0.45) and center_text == ""  # C16: never under a banner
 	else:
 		boot_label.visible = false
 	static_mat.set_shader_parameter("intensity", clampf(maxf(maxf(force_static, boot_static), glitch + player.hit_flash * 0.25), 0.0, 1.0))

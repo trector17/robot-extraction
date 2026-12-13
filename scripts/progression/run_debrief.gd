@@ -21,6 +21,10 @@ var xp_fill: Control
 var levelup_label: Label
 var _tw: Tween
 var done: bool = false
+## C27: true when the tally sits inside the in-run debrief (RunEndScreen):
+## no dim, no own buttons, no big EXTRACTED header (the host shows those).
+var embedded: bool = false
+var _panel: PanelContainer
 
 
 ## Opens the debrief over `host` if the last run has one not yet seen.
@@ -46,34 +50,44 @@ static func open_over(p_host: Node, d: Dictionary) -> RunDebrief:
 
 
 func _ready() -> void:
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	mouse_filter = Control.MOUSE_FILTER_STOP
 	theme = PilotStyle.theme()
-	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.55)
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(dim)
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(center)
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", PilotStyle.box(Color(0.075, 0.08, 0.095, 0.98), PilotStyle.ACCENT_DIM, 1, 8, 22))
-	p.custom_minimum_size = Vector2(560, 0)
-	center.add_child(p)
+	_panel = p
+	if embedded:
+		mouse_filter = Control.MOUSE_FILTER_PASS
+		p.add_theme_stylebox_override("panel", PilotStyle.box(Color(0.06, 0.065, 0.08, 0.9), PilotStyle.BORDER, 1, 6, 14))
+		p.custom_minimum_size = Vector2(440, 0)
+		p.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		p.minimum_size_changed.connect(update_minimum_size)
+		add_child(p)
+	else:
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		var dim := ColorRect.new()
+		dim.color = Color(0, 0, 0, 0.55)
+		dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(dim)
+		var center := CenterContainer.new()
+		center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(center)
+		p.add_theme_stylebox_override("panel", PilotStyle.box(Color(0.075, 0.08, 0.095, 0.98), PilotStyle.ACCENT_DIM, 1, 8, 22))
+		p.custom_minimum_size = Vector2(560, 0)
+		center.add_child(p)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 6)
 	p.add_child(v)
 	var ok := bool(debrief.get("extracted", false))
 	var head := HBoxContainer.new()
 	v.add_child(head)
-	var t := PilotStyle.label("RUN DEBRIEF", 13, PilotStyle.ACCENT)
+	var t := PilotStyle.label("PILOT XP" if embedded else "RUN DEBRIEF", 13, PilotStyle.ACCENT)
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(t)
 	if bool(debrief.get("junk", false)):
 		head.add_child(PilotStyle.label("JUNKYARD BOT", 12, PilotStyle.TEXT_FAINT))
-	v.add_child(PilotStyle.label("EXTRACTED" if ok else "LINK SEVERED", 30, PilotStyle.GOOD if ok else PilotStyle.BAD))
+	if not embedded:
+		v.add_child(PilotStyle.label("EXTRACTED" if ok else "LINK SEVERED", 30, PilotStyle.GOOD if ok else PilotStyle.BAD))
 	var sep := HSeparator.new()
 	sep.add_theme_constant_override("separation", 8)
 	v.add_child(sep)
@@ -135,6 +149,7 @@ func _ready() -> void:
 
 	var btns := HBoxContainer.new()
 	btns.add_theme_constant_override("separation", 8)
+	btns.visible = not embedded  # C27: the run-end screen continues on any key
 	v.add_child(btns)
 	var pilot := PilotStyle.button("OPEN PILOT", 15)
 	pilot.custom_minimum_size = Vector2(160, 40)
@@ -150,6 +165,10 @@ func _ready() -> void:
 	btns.add_child(cont)
 	_set_xp(int(debrief.get("xp_before", 0)))
 	_animate()
+
+
+func _get_minimum_size() -> Vector2:
+	return _panel.get_combined_minimum_size() if embedded and _panel else Vector2.ZERO
 
 
 ## "2 parts waiting on Assembly Mk II (pilot Lv12)", one line per mark.

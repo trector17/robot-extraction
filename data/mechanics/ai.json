@@ -24,19 +24,21 @@
     "alert_flash_time": 2.0
   },
   "hearing": {
-    "ranged": 45.0,
-    "melee": 12.0,
-    "models": {"cannon": 70.0, "laser": 38.0, "saw": 16.0, "flamer": 25.0},
-    "ally_shot_mult": 0.7,
+    "ranged": 26.0,
+    "melee": 8.0,
+    "models": {"cannon": 40.0, "laser": 22.0, "saw": 10.0, "flamer": 16.0},
+    "ally_shot_mult": 0.35,
+    "max_responders": 2,
     "close_alert_range": 8.0,
     "emitter_cooldown": 0.3,
     "position_error_per_m": 0.08,
     "investigate_speed": 0.75
   },
   "squad": {
-    "radius": 20.0,
+    "radius": 12.0,
     "update_interval": 0.4,
     "alert_cooldown": 1.0,
+    "alert_spread_max": 2,
     "max_shooters": 2,
     "token_heartbeat": 0.6,
     "token_max_hold": 4.0,

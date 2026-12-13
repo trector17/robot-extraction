@@ -2527,7 +2527,17 @@ class _Gen:
 					vbox(xf(p + Vector3(rf(-0.7, 0.7), 0.15, rf(-0.7, 0.7)), rf(0, TAU)), Vector3(0.45, 0.3, 0.25), jit(Color(0.5, 0.3, 0.22), 0.12))
 
 	# ============================================================ AI points
+	## Red Yard side of a gate: fresh arrivals get a moment before contact.
+	func _near_inner_gate(p: Vector3, r: float) -> bool:
+		for g in gates:
+			if p.z < wall_z and Vector2(p.x - g.x, p.z - (wall_z - 6.0)).length() < r:
+				return true
+		return false
+
 	func _spawn_spots() -> void:
+		var sz := MapDB.safe_zone(map_id)
+		var safe_r := float(sz["radius"])
+		var gate_r := float(sz["gate_radius"])
 		var step := 15.0
 		var cands_o: Array = []
 		var cands_r: Array = []
@@ -2539,7 +2549,9 @@ class _Gen:
 					p = Vector3(snappedf(p.x, 0.1), 0, snappedf(p.z, 0.1))
 					if not area_open(p, 2.5) or in_keep(p, 2.0):
 						continue
-					if Vector2(p.x - spawn.x, p.z - spawn.z).length() < 42.0:
+					if Vector2(p.x - spawn.x, p.z - spawn.z).length() < safe_r:
+						continue
+					if _near_inner_gate(p, gate_r):
 						continue
 					if absf(p.z - wall_z) < 4.0:
 						continue
@@ -2602,6 +2614,9 @@ class _Gen:
 					break
 			if far:
 				pts.append(p)
+		# patrols stay out of the drop-zone safe zone
+		var safe_r := float(MapDB.safe_zone(map_id)["radius"])
+		pts = pts.filter(func(q: Vector3) -> bool: return Vector2(q.x - spawn.x, q.z - spawn.z).length() >= safe_r)
 		var out: Array = info["patrol_points"]
 		var stride := maxf(1.0, float(pts.size()) / 64.0)
 		var f := 0.0

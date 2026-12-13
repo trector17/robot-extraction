@@ -355,8 +355,9 @@ func ranked_check() -> String:
 func match_opponent(salt: int = -1) -> int:
 	if salt < 0:
 		salt = randi()
-	# Named champions only take on pilots of a high enough Fame rank (D6).
-	return ArenaRivals.pick_opponent(pool, ArenaRivals.weight_class(GameState.loadout), player_elo(), salt, GameState.loadout, FameRank.champions_open())
+	# Named champions only take on pilots of a high enough Fame rank (D6),
+	# and your division caps the rivals' part tiers (ECON-3).
+	return ArenaRivals.pick_opponent(pool, ArenaRivals.weight_class(GameState.loadout), player_elo(), salt, GameState.loadout, FameRank.champions_open(), FameRank.rival_max_tier())
 
 
 ## SIM BOUT: pays the entry fee and seals a sim fight against a rival drawn

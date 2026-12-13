@@ -151,6 +151,8 @@ func change(cur: String, delta: int, reason: String) -> bool:
 		# Kept until the hub shows the banner: rank-ups from a raid happen
 		# while the hub is unloaded (Hub._ready picks it up).
 		flags["pending_rank_up"] = FameRank.rank(fame)
+		# lowest rank since the last banner, so it lists every unlock
+		flags["pending_rank_from"] = mini(int(flags.get("pending_rank_from", rank_before)), rank_before)
 		save_game()
 		fame_rank_up.emit(FameRank.rank(fame))
 	return true

@@ -50,8 +50,10 @@ func _farm(pool: Array, cal: Dictionary) -> void:
 	var champ_w := 0
 	var champ_n := 0
 	var odds_err := 0.0
+	var fame := 0  # Ring wins only: the division caps and champions follow it
 	for k in FARM_FIGHTS:
-		var opp := ArenaRivals.pick_opponent(pool, cls, p_elo, k, lo)
+		var rk := FameRank.rank(fame)
+		var opp := ArenaRivals.pick_opponent(pool, cls, p_elo, k, lo, bool(FameRank.info(rk).get("champions", false)), FameRank.rival_max_tier(rk))
 		var r: Dictionary = pool[opp]
 		var res := ArenaSim.simulate(lo, r["loadout"], 7000 + k * 13, {"inst_b": r.get("insts", {})})
 		var won := int(res["winner"]) == 0
@@ -62,11 +64,12 @@ func _farm(pool: Array, cal: Dictionary) -> void:
 		if won:
 			wins += 1
 			net += Arena.WIN_CREDITS
+			fame += Arena.WIN_FAME
 		if r.get("champion", false):
 			champ_n += 1
 			champ_w += 1 if won else 0
 		var e := ArenaRivals.elo_update(p_elo, int(r["elo"]), 1.0 if won else 0.0)
 		p_elo = e[0]
 		r["elo"] = e[1]
-	print("FARM starter x%d: win %.0f%%  net %+d Cr (%+.1f per fight)  final Elo %d  vs champions %d/%d  mean |p - outcome| %.2f" % [
-		FARM_FIGHTS, 100.0 * wins / FARM_FIGHTS, net, float(net) / FARM_FIGHTS, p_elo, champ_w, champ_n, odds_err / FARM_FIGHTS])
+	print("FARM starter x%d: win %.0f%%  net %+d Cr (%+.1f per fight)  final Elo %d  vs champions %d/%d  mean |p - outcome| %.2f  Ring Fame %d (%s)" % [
+		FARM_FIGHTS, 100.0 * wins / FARM_FIGHTS, net, float(net) / FARM_FIGHTS, p_elo, champ_w, champ_n, odds_err / FARM_FIGHTS, fame, FameRank.division(FameRank.rank(fame))])

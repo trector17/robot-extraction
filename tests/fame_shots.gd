@@ -4,7 +4,7 @@ extends Node
 ##     --rendering-driver vulkan --resolution 1600x900 res://tests/fame_shots.tscn -- --shot=locker --fame=80 --out=/abs/x.png
 ## Shots: locker (door: rank plate), card (door open: service card),
 ## board (Sarge's rank board), broker (Gearhead's shelves), ring (terminal),
-## rankup (the rank-up banner), extract (raid Fame on the extract screen).
+## rankup (the rank-up banner; --jump=2 crosses two ranks), extract (raid Fame on the extract screen).
 
 
 func _frames(n: int) -> void:
@@ -20,10 +20,12 @@ func _run() -> void:
 	var shot := "locker"
 	var out := "/tmp/fame.png"
 	var fame := 80
+	var jump := 1  # rankup: ranks crossed at once
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--shot="): shot = a.trim_prefix("--shot=")
 		elif a.begins_with("--out="): out = a.trim_prefix("--out=")
 		elif a.begins_with("--fame="): fame = int(a.trim_prefix("--fame="))
+		elif a.begins_with("--jump="): jump = int(a.trim_prefix("--jump="))
 	GameState.save_path = "user://fame_shots_save.json"
 	LootVault.save_path = "user://fame_shots_loot.json"
 	HubState.set("save_path", "user://fame_shots_hub.json")
@@ -96,7 +98,7 @@ func _run() -> void:
 	cam.current = true
 	await _frames(40)
 	if shot == "rankup":  # software rendering is slow: fire it just before the capture
-		HubState.change("fame", FameRank.threshold(FameRank.rank() + 1) - HubState.fame, "shot")
+		HubState.change("fame", FameRank.threshold(mini(FameRank.rank() + jump, FameRank.count() - 1)) - HubState.fame, "shot")
 		hub._show_rank_up(FameRank.rank())  # skip the 2 s delay
 		await _frames(3)
 	await RenderingServer.frame_post_draw

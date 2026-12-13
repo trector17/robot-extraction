@@ -223,7 +223,7 @@ func refresh() -> void:
 	else:
 		var p: float = arena.bracket_odds()  # sims of your real build vs each rival you can draw
 		var pr: Array = arena.bracket_purses()  # purse scales with the line vs the rival drawn
-		var pay := HubUI.money(int(pr[0])) if int(pr[0]) == int(pr[1]) else "%s-%s" % [HubUI.money(int(pr[0])), HubUI.money(int(pr[1]))]
+		var pay := HubUI.money(int(pr[0])) if int(pr[0]) == int(pr[1]) else "%d TO %s" % [int(pr[0]), HubUI.money(int(pr[1]))]
 		status = "SIM BOUT: BOOKMAKERS GIVE YOU ~%d%%   PILOT: UP TO YOU   WIN +%s +%d FAME (TOUGHER RIVAL PAYS MORE)   KO REPAIR UP TO %s   PARTS ARE NEVER LOST" % [int(round(p * 100.0)), pay, arena.WIN_FAME, HubUI.money(arena.REPAIR_FULL)]
 		var w := worn_info()
 		if int(w["worn"]) > 0:

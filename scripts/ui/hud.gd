@@ -512,6 +512,8 @@ func _fill_family_state(st: Dictionary, w: Dictionary, spread_deg: float, px_per
 		"launcher":
 			var r := float(prof.get("splash_radius", ReticleStyles.num("launcher_default_splash_m", 3.5)))
 			st["splash_px"] = rad_to_deg(atan2(r, maxf(1.0, aim_dist))) * px_per_deg
+			# Straight-flying rockets get no shell-drop ladder (C30).
+			st["drop"] = float(prof.get("gravity", 4.0)) > 0.5
 		"flame":
 			var cone := float(prof.get("cone_deg", ReticleStyles.num("flame_default_cone_deg", 28.0)))
 			st["cone_px"] = cone * 0.5 * px_per_deg

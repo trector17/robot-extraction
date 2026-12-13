@@ -482,7 +482,7 @@ func _build_ui() -> void:
 	wallet_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	wallet_label.add_theme_font_size_override("normal_font_size", 18)
 	wallet_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	wallet_label.offset_left = -420
+	wallet_label.offset_left = -560  # room for the currency icons (C26)
 	wallet_label.offset_right = -16
 	wallet_label.offset_top = 12
 	hud_root.add_child(wallet_label)
@@ -568,11 +568,16 @@ func _show_rank_up(rank: int) -> void:
 
 
 func _refresh_wallet() -> void:
-	wallet_label.text = "[right][color=#ffd27a]%s[/color]   [color=#7ff0ff]%s[/color]   [color=#d9a6ff]%s[/color]   [color=#cccccc]%s[/color]\n[color=#aaaaaa]%s[/color][/right]" % [
-		HubUI.money(HubState.credits, "credits"), HubUI.money(HubState.chips, "chips"),
-		HubUI.money(HubState.fame, "fame"), HubUI.money(GameState.scrap, "scrap"),
-		String(HubState.profile.get("callsign", "")) + "  -  " + FameRank.rank_name() + " rank",
-	]
+	# Each amount has its currency icon (C26, scripts/ui/currency.gd).
+	wallet_label.clear()
+	wallet_label.push_paragraph(HORIZONTAL_ALIGNMENT_RIGHT)
+	var amounts := {"credits": HubState.credits, "chips": HubState.chips, "fame": HubState.fame, "scrap": GameState.scrap}
+	var cols := {"credits": Color("#ffd27a"), "chips": Color("#7ff0ff"), "fame": Color("#d9a6ff"), "scrap": Color("#cccccc")}
+	for cur in ["credits", "chips", "fame", "scrap"]:
+		Currency.rich(wallet_label, cur, HubUI.money(int(amounts[cur]), cur) + ("   " if cur != "scrap" else ""), cols[cur])
+	wallet_label.push_color(Color("#aaaaaa"))
+	wallet_label.add_text("\n" + String(HubState.profile.get("callsign", "")) + "  -  " + FameRank.rank_name() + " rank")
+	wallet_label.pop_all()
 
 
 func _unhandled_input(event: InputEvent) -> void:

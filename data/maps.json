@@ -221,6 +221,21 @@
             ],
             "then_every": 150,
             "max_alive": 4,
+            "_comment": "health_mult / damage_mult multiply every rival profile (C33: rank-1 rivals must outlast the starter rifle). jackpot: chance a rival carries a rich part (tiers, capped by the zone loot cap) plus bonus scrap; its wreck raises a gold beacon.",
+            "health_mult": 2.5,
+            "damage_mult": 1.25,
+            "jackpot": {
+              "chance": 0.3,
+              "tiers": [
+                3,
+                4
+              ],
+              "condition": [
+                0.8,
+                1.0
+              ],
+              "scrap": 60
+            },
             "extract_after": [
               200,
               320
@@ -249,11 +264,11 @@
                 "aim_error": 3.5,
                 "detect": 44,
                 "loadout": {
-                  "chassis": "light_frame",
-                  "legs": "scout_wheels",
+                  "chassis": "brawler_hull",
+                  "legs": "walker_legs",
                   "weapon_l": "scrap_rifle",
                   "weapon_r": "buzz_saw",
-                  "core": "battery_core"
+                  "core": "reactor_core"
                 }
               },
               {
@@ -897,6 +912,21 @@
             ],
             "then_every": 140,
             "max_alive": 4,
+            "_comment": "health_mult / damage_mult multiply every rival profile (C33: rank-1 rivals must outlast the starter rifle). jackpot: chance a rival carries a rich part (tiers, capped by the zone loot cap) plus bonus scrap; its wreck raises a gold beacon.",
+            "health_mult": 2.5,
+            "damage_mult": 1.25,
+            "jackpot": {
+              "chance": 0.3,
+              "tiers": [
+                3,
+                4
+              ],
+              "condition": [
+                0.8,
+                1.0
+              ],
+              "scrap": 60
+            },
             "extract_after": [
               200,
               320

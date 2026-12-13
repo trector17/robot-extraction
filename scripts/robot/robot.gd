@@ -18,6 +18,9 @@ extends CharacterBody3D
 signal part_destroyed(slot: String, intact: bool)
 signal damaged(slot: String, attacker: Robot)
 signal died(robot: Robot)
+## Emitted after refit() rebuilt the body with a new loadout (field swaps),
+## so the HUD part list can show the new part names (C20).
+signal refitted
 ## Combat event hooks (mechanics). Emitted on the ATTACKER when one of its
 ## hits lands, so the HUD, sound and camera can react without polling.
 signal hit_landed(target: Robot, slot: String, amount: float, part_destroyed: bool)
@@ -206,6 +209,7 @@ func refit(new_loadout: Dictionary, new_insts: Dictionary, hp_ratios: Dictionary
 					_tint_pivot(pivots[slot], 0.75)
 				else:
 					(pivots[slot] as Node3D).visible = false
+	refitted.emit()
 
 
 # ------------------------------------------------------------ per-frame core

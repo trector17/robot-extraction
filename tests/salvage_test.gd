@@ -39,25 +39,55 @@ func _run() -> void:
 	var cr0 := LootVault.credits()
 	check(cr0 >= 0, "credits readable (%d at start)" % cr0)
 
-	# 2. Sell a spare part (starter owns 2 scrap_rifle, 1 equipped)
+	# 2. Remote fence: sells the exact copy you pick, at fence_rate of
+	# Gearhead's price (design D2, playtest M-22).
+	var rate := LootVault.fence_rate()
+	check(absf(rate - 0.6) < 0.001, "fence pays 60%% of hub prices (%.2f)" % rate)
 	var rifles := GameState.owned("scrap_rifle")
-	var expect := Loot.instance_sell_value({"id": "scrap_rifle", "condition": 1.0})
-	var r := LootVault.sell_part("scrap_rifle")
-	check(r["ok"] and LootVault.credits() == cr0 + expect and expect > 0, "sell spare scrap_rifle gives %d credits (%s)" % [expect, r["msg"]])
-	check(GameState.owned("scrap_rifle") == rifles - 1, "sold part removed from stash")
-	r = LootVault.sell_part("scrap_rifle")
-	check(not r["ok"] and GameState.owned("scrap_rifle") == 1, "cannot sell the last (equipped) scrap_rifle")
-	r = LootVault.sell_part("light_frame")
-	check(not r["ok"] and GameState.owned("light_frame") == 1, "cannot sell equipped-only light_frame")
-	r = LootVault.sell_part("junk_frame")
-	check(not r["ok"], "cannot sell junk parts")
+	var spare_rifle := ""
+	var fitted_rifle := ""
+	for inst in GameState.instances_of("scrap_rifle"):
+		if GameState.is_equipped(String(inst["uid"])):
+			fitted_rifle = String(inst["uid"])
+		else:
+			spare_rifle = String(inst["uid"])
+	var full := VendorLogic.instance_price(GameState.get_instance(spare_rifle))
+	var expect := int(floor(full * rate))
+	check(LootVault.fence_part_value(spare_rifle) == expect and expect > 0 and expect < full, "fence offers %d for a spare rifle Gearhead's buys for %d" % [expect, full])
+	var r := LootVault.fence_part(spare_rifle)
+	check(r["ok"] and LootVault.credits() == cr0 + expect, "fence a spare scrap_rifle for %d credits (%s)" % [expect, r["msg"]])
+	check(GameState.owned("scrap_rifle") == rifles - 1 and GameState.get_instance(spare_rifle).is_empty(), "exactly that copy left the stash")
+	r = LootVault.fence_part(fitted_rifle)
+	check(not r["ok"] and GameState.owned("scrap_rifle") == 1, "cannot fence the fitted scrap_rifle")
+	r = LootVault.fence_part("no_such_uid")
+	check(not r["ok"], "cannot fence a part you don't own")
+	var junk_uid := GameState.add_part("junk_frame", 1.0)
+	check(not LootVault.fence_part(junk_uid)["ok"], "cannot fence junk parts")
+	GameState.remove_part(junk_uid)
 
-	# 3. Break down
-	var scrap0 := GameState.scrap
-	var sv := Loot.instance_scrap_value({"id": "brawler_hull", "condition": 1.0})
-	r = LootVault.break_down_part("brawler_hull")
-	check(r["ok"] and GameState.scrap == scrap0 + sv and sv > 0, "break down brawler_hull gives %d scrap" % sv)
-	check(GameState.owned("brawler_hull") == 0, "broken-down part removed from stash")
+	# 2b. The fence sells the copy you picked, not the cheapest or best one.
+	var plain := GameState.add_part("brawler_hull", 1.0)
+	var starred := GameState.add_part("brawler_hull", 1.0)
+	GameState.get_instance(starred)["stars"] = 1
+	var star_v := VendorLogic.instance_price(GameState.get_instance(starred))
+	check(star_v == 2 * VendorLogic.instance_price(GameState.get_instance(plain)), "a 1-star copy is worth double at Gearhead's (%d)" % star_v)
+	var c1 := LootVault.credits()
+	LootVault.fence_part(plain)
+	check(GameState.get_instance(plain).is_empty() and not GameState.get_instance(starred).is_empty(), "fencing the plain copy keeps the starred one")
+	check(LootVault.credits() == c1 + int(floor(60 * rate)), "plain Standard copy fences for 60% of 60")
+
+	# 3. One break-down price everywhere (playtest M-22): the Workshop quote
+	# equals Loot.instance_scrap_value for the same copy, worn and starred.
+	GameState.get_instance(starred)["condition"] = 0.5
+	var sv := Loot.instance_scrap_value(GameState.get_instance(starred))
+	check(Workshop.breakdown_value(starred) == sv and sv > 0, "Workshop break-down matches the shared price (%d)" % sv)
+	check(not LootVault.has_method("break_down_part"), "Salvage Bay no longer breaks parts down")
+	var refined := GameState.add_part("brawler_hull", 1.0)
+	GameState.get_instance(refined)["refine"] = 1
+	check(Loot.instance_scrap_value(GameState.get_instance(refined)) == int(Loot.tier_info(3).get("scrap", 0)), "a refined Standard part breaks down like a Refined one")
+	check(VendorLogic.instance_price(GameState.get_instance(refined)) == VendorLogic.sell_price("siege_body"), "and sells like a Refined one")
+	GameState.remove_part(refined)
+	GameState.remove_part(starred)
 
 	# 4. Valuables
 	LootVault.add_item("copper_coil", 3)
@@ -73,6 +103,10 @@ func _run() -> void:
 	check(LootVault.item_count("copper_coil") == 0 and LootVault.item_count("data_shard") == 0, "valuables gone after sell all")
 	check(LootVault.item_count("cipher_core") == 1, "sell all keeps components")
 	check(not LootVault.sell_all_valuables()["ok"], "sell all with nothing fails")
+	LootVault.add_item("data_shard", 1)
+	c0 = LootVault.credits()
+	r = LootVault.fence_item("data_shard", 1)
+	check(r["ok"] and LootVault.credits() == c0 + int(floor(75 * rate)), "fence a data shard for 60%% (%s)" % r["msg"])
 
 	# 5. Open a tier-1 crate with the Pry Bar
 	LootVault.add_crate(1)
@@ -153,13 +187,13 @@ func _run() -> void:
 	LootVault.load_game()
 	check(LootVault.vault_slots == slots + 1 and LootVault.credits() == credits_now, "vault state survives save/load")
 
-	# 9. UI
+	# 9. UI: remote fence + read-only vault
 	LootVault.change("credits", 500, "test")
 	LootVault.add_crate(1)
 	LootVault.add_crate(3)
 	LootVault.add_item("gold_contacts", 2)
+	GameState.add_part("brawler_hull", 0.8)
 	var bay := SalvageBay.new()
-	bay.instant_reveal = true
 	var closed_flag := [false]
 	bay.closed.connect(func() -> void: closed_flag[0] = true)
 	add_child(bay)
@@ -168,26 +202,18 @@ func _run() -> void:
 	check(bay.tabs.get_tab_count() == 5, "Salvage Bay has 5 tabs (stash, valuables, collection, vault, tools)")
 	check(bay.credits_label.text.begins_with(str(LootVault.credits())), "header shows credits")
 	check(bay.vault_box.get_child_count() >= 2, "vault tab built")
-	check(_find_button(bay.vault_box, "Need Cipher Spike") != null, "tier-3 crate shows 'Need Cipher Spike'")
-	check(_find_button(bay.stash_box, "Sell") != null, "stash tab lists parts with Sell buttons")
-	check(_find_button(bay.valuables_box, "Sell 1") != null, "valuables tab lists items")
+	check(_find_button(bay.vault_box, "OPEN") == null, "vault is view-only: no OPEN buttons")
+	check(_find_label(bay.vault_box, "Pilot Bay crate counter") != null, "vault says where to crack crates")
+	check(_find_button(bay.stash_box, "Fence") != null, "stash tab lists copies with Fence buttons")
+	check(_find_button(bay.stash_box, "Break down") == null, "no break-down in the Salvage Bay")
+	check(_find_button(bay.valuables_box, "Fence 1") != null, "valuables tab fences items")
 	check(_find_button(bay.tools_box, "Craft") != null and _find_button(bay.tools_box, "Buy") != null, "tools tab has Craft and Buy")
-	var pry := LootVault.tool_charges("pry_bar")
-	var ur := bay.open_crate(0)
-	await get_tree().process_frame
-	check(ur["ok"] and LootVault.tool_charges("pry_bar") == pry - 1 and bay.reveal_layer.visible, "UI opens crate and shows reveal")
-	bay._end_reveal()
-	check(not bay.reveal_layer.visible, "reveal dismissed")
-	bay._do(LootVault.sell_all_valuables)
-	check(bay.status_label.text.begins_with("Sold"), "status line shows result")
-	bay.instant_reveal = false
-	LootVault.add_crate(1)
-	await get_tree().process_frame
-	bay.open_crate(LootVault.vault.size() - 1)
-	await get_tree().create_timer(0.3).timeout
+	var v0 := LootVault.vault.size()
+	bay._do(LootVault.sell_all_valuables.bind(LootVault.fence_rate()))
+	check(bay.status_label.text.begins_with("Sold") and LootVault.vault.size() == v0, "status line shows result; crates untouched")
 	bay.close_bay()
 	await get_tree().process_frame
-	check(closed_flag[0] and not is_instance_valid(bay), "close emits closed and frees mid-reveal")
+	check(closed_flag[0] and not is_instance_valid(bay), "close emits closed and frees")
 
 	print("== %d checks, %d failed ==" % [checks, failures])
 	get_tree().quit(1 if failures else 0)
@@ -205,6 +231,16 @@ func _max_part_tier() -> int:
 	for id in PartDB.parts:
 		m = maxi(m, int(PartDB.parts[id].get("tier", 0)))
 	return m
+
+
+func _find_label(n: Node, needle: String) -> Label:
+	for c in n.get_children():
+		if c is Label and (c as Label).text.contains(needle):
+			return c
+		var l := _find_label(c, needle)
+		if l:
+			return l
+	return null
 
 
 func _find_button(n: Node, prefix: String) -> Button:

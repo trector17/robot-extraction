@@ -469,6 +469,14 @@ static func _test_piloted(t: Node, hub: Hub, arena: Node3D) -> void:
 	var c1 := HubState.credits
 	var f: Dictionary = arena.settle_piloted()
 	t.check(not bool(f.get("won", true)) and int(s["losses"]) == l0 + 1 and HubState.credits == c1, "pilot: a bout with no result (game closed) is a forfeit loss, no purse")
+	# a rival that left the roster still settles (fee and result count)
+	arena.submit_ranked(79)
+	arena.pilot_ranked()
+	s["piloting"]["rival_id"] = "gone_rival"
+	s["pilot_result"] = {"won": true, "taken": [0.0, 50.0], "line": "Rookie wins by KO at 0:40"}
+	var c2 := HubState.credits
+	var g: Dictionary = arena.settle_piloted()
+	t.check(bool(g.get("won", false)) and HubState.credits == c2 + arena.WIN_CREDITS and not s.has("piloting"), "pilot: a bout whose rival left the roster still pays out")
 	var back := hub.pilot.global_position
 	arena._welcome_back(f)
 	t.check(hub.pilot.global_position.distance_to(arena.terminal.global_position) < 2.5, "pilot: back from the bout you stand at the terminal with the slip")

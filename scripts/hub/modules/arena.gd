@@ -431,14 +431,18 @@ func settle_piloted() -> Dictionary:
 		return {}
 	var bout: Dictionary = s["piloting"]
 	var res: Dictionary = s.get("pilot_result", {})
+	var rival: Dictionary = {}
+	var idx := rival_index(String(bout.get("rival_id", "")))
+	if idx >= 0:
+		rival = pool[idx]
+	else:
+		# The rival left the roster (data change): settle against a stand-in
+		# built from the saved bout so the fee and the result still count.
+		var nm: Array = bout.get("names", ["", "Rival"])
+		rival = {"id": String(bout.get("rival_id", "gone")), "name": String(nm[1]) if nm.size() > 1 else "Rival",
+			"elo": int(bout.get("rival_elo", ArenaRivals.START_ELO)), "wins": 0, "losses": 0}
 	s.erase("piloting")
 	s.erase("pilot_result")
-	var rival: Dictionary = {}
-	for r in pool:
-		if String(r["id"]) == String(bout.get("rival_id", "")):
-			rival = r
-	if rival.is_empty():
-		return {}
 	var summary: Dictionary
 	if res.is_empty():
 		summary = _apply_ranked(false, rival, 0.0, 0.0, "%s wins by forfeit (link dropped mid-bout)" % rival["name"])

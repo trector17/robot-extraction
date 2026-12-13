@@ -51,7 +51,14 @@ func _run() -> void:
 	HubState.change("credits", 500, "test")
 	if only == "worn":
 		var insts := GameState.equipped_instances()
-		insts["chassis"]["condition"] = 0.0
+		insts["chassis"]["condition"] = 0.73
+		insts["chassis"]["stars"] = 3
+		insts["chassis"]["refine"] = 3
+		var longest := ""
+		for id in PartDB.parts:
+			if PartDB.part_name(String(id)).length() > longest.length():
+				longest = PartDB.part_name(String(id))
+		PartDB.parts[insts["chassis"]["id"]]["name"] = longest  # widest row (Codex P2, PR 91)
 		insts["legs"]["condition"] = 0.35
 		insts["weapon_r"]["condition"] = 0.8
 		arena.terminal.focus()

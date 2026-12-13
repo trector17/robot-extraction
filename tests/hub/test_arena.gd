@@ -481,9 +481,28 @@ static func _test_worn_terminal(t: Node, arena: Node3D) -> void:
 	arena.terminal.refresh()
 	you = String((arena.terminal._screen["you"] as Label3D).text)
 	var status := String((arena.terminal._screen["status"] as Label3D).text)
-	t.check(you.contains(" 0%!") and you.contains("40%!") and you.contains("CONDITION LOWEST 0%"), "terminal: worn parts are flagged in YOUR BUILD: %s" % you)
+	t.check(you.contains("  0%!") and you.contains("40%!") and you.contains("CONDITION LOWEST 0%"), "terminal: worn parts are flagged in YOUR BUILD: %s" % you)
 	t.check(status.contains("2 WORN PARTS (LOWEST 0%)") and status.contains("REPAIR"), "terminal: status line says worn parts cut the odds: %s" % status)
 	t.check(String(arena.terminal.btn_pilot.tooltip).contains("worn"), "terminal: PILOT tooltip mentions worn parts")
+	# Codex P2 on PR 91: the widest row (longest name, 3 stars, +3, worn)
+	# must stay inside the left column (about 34 characters at this size).
+	var longest := ""
+	for id in PartDB.parts:
+		if PartDB.part_name(String(id)).length() > longest.length():
+			longest = PartDB.part_name(String(id))
+	var save_ch: Dictionary = insts["chassis"].duplicate()
+	var save_name: String = PartDB.parts[insts["chassis"]["id"]].get("name", "")
+	PartDB.parts[insts["chassis"]["id"]]["name"] = longest
+	insts["chassis"]["stars"] = 3
+	insts["chassis"]["refine"] = 3
+	insts["chassis"]["condition"] = 0.73
+	var widest := 0
+	for row in ArenaTerminal.build_lines().split("\n"):
+		widest = maxi(widest, row.length())
+	t.check(widest <= 34, "terminal: widest build row fits the column (%d chars, longest name '%s')" % [widest, longest])
+	PartDB.parts[insts["chassis"]["id"]]["name"] = save_name
+	for k in save_ch:
+		insts["chassis"][k] = save_ch[k]
 	for slot in keep:
 		insts[slot]["condition"] = keep[slot]
 	arena.terminal.refresh()

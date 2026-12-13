@@ -198,9 +198,9 @@ func refresh() -> void:
 	var div := FameRank.division().to_upper()
 	var cls := ArenaRivals.weight_class(lo).to_upper()
 	(_screen["head"] as Label3D).text = "%s   -   %s CLASS" % [div, cls] if sealed else "%s   -   %s CLASS   -   CHOOSE HOW TO FIGHT" % [div, cls]
-	(_screen["you"] as Label3D).text = "%s\n%s CLASS  %d KG\nRATING %d   %s\nFAME RANK %s\n%s" % [
-		String(arena.player_name()).to_upper(), cls, int(st["weight"]),
-		int(arena.player_elo()), arena.player_record(), FameRank.rank_name().to_upper(), build_lines()]
+	(_screen["you"] as Label3D).text = "%s   RATING %d  %s\n%s %d KG   %s RANK\n%s" % [
+		String(arena.player_name()).to_upper().left(12), int(arena.player_elo()), arena.player_record(),
+		cls, int(st["weight"]), FameRank.rank_name().to_upper(), build_lines()]
 	(_screen["rival_tag"] as Label3D).text = "DRAWN RIVAL" if sealed else "RIVAL: DRAWN WHEN YOU PAY"
 	if sealed:
 		var r: Dictionary = arena.pool[opp]
@@ -253,18 +253,24 @@ const WORN_SHOW := 0.9
 const WORN_COL := Color(1.0, 0.82, 0.2)
 
 
-## Your fitted parts, two per line, with stars and refine; a worn part shows
-## its condition with "!", then one condition line (ECON-2, RING-16).
+## Your fitted parts, one per line (long names cut to fit the column), with
+## stars and refine; a worn part shows its condition with "!", then one
+## condition line (ECON-2, RING-16).
+const NAME_MAX := 20
+
+
 static func build_lines() -> String:
 	var lo: Dictionary = GameState.loadout
 	var insts := GameState.equipped_instances()
-	var parts: Array[String] = []
+	var rows: Array[String] = []
 	var lowest := 1.0
 	for slot in ["chassis", "head", "legs", "weapon_l", "weapon_r", "core", "chip"]:
 		var id := String(lo.get(slot, ""))
 		if id == "":
 			continue
 		var line := PartDB.part_name(id)
+		if line.length() > NAME_MAX:
+			line = line.left(NAME_MAX - 1).strip_edges() + "."
 		var inst: Dictionary = insts.get(slot, {})
 		if int(inst.get("stars", 0)) > 0:
 			line += " " + "*".repeat(int(inst["stars"]))
@@ -274,11 +280,8 @@ static func build_lines() -> String:
 			var c := float(inst.get("condition", 1.0))
 			lowest = minf(lowest, c)
 			if c < WORN_SHOW:
-				line += " %d%%!" % int(floor(c * 100.0 + 0.001))
-		parts.append(line)
-	var rows: Array[String] = []
-	for i in range(0, parts.size(), 2):
-		rows.append("  -  ".join(parts.slice(i, i + 2)))
+				line += "  %d%%!" % int(floor(c * 100.0 + 0.001))
+		rows.append(line)
 	rows.append("CONDITION %s %d%%" % ["LOWEST" if lowest < 1.0 else "ALL", int(floor(lowest * 100.0 + 0.001))])
 	return "\n".join(rows)
 

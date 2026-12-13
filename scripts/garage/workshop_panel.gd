@@ -248,6 +248,14 @@ func _fill_repair(top: Control, list: Control) -> void:
 	hb.add_child(b)
 	if total > GameState.scrap:
 		hb.add_child(Style.label("Not enough for everything: cheapest repairs first.", 12, Style.WARN))
+	# Free field patch (NEWBIE-1): only when you can't pay and parts are below 50%.
+	if Workshop.field_patch_block() == "":
+		var fp := Style.button("FREE FIELD PATCH: %d part%s → %d%%" % [Workshop.field_patch_targets().size(), "" if Workshop.field_patch_targets().size() == 1 else "s", int(Workshop.FIELD_PATCH_LEVEL * 100.0)], 15)
+		fp.name = "FieldPatch"
+		fp.tooltip_text = "Short on Scrap? The bay crew patches every fitted part below %d%% back up to %d%% for free.\nA full repair to 100%% still costs Scrap. Sell Scrap-worthy loot or run the free Junkyard Bot to earn it." % [int(Workshop.FIELD_PATCH_LEVEL * 100.0), int(Workshop.FIELD_PATCH_LEVEL * 100.0)]
+		fp.add_theme_color_override("font_color", Style.GOOD)
+		fp.pressed.connect(field_patch)
+		hb.add_child(fp)
 	var items := _sorted_equipped_first(_damaged())
 	for inst in items:
 		var uid := String(inst["uid"])
@@ -261,6 +269,13 @@ func repair_part(uid: String) -> String:
 	var c := Workshop.repair_cost(uid)
 	var err := Workshop.repair(uid)
 	_done(err, "Repaired %s for %d Scrap." % [name, c])
+	return err
+
+
+func field_patch() -> String:
+	var n := Workshop.field_patch_targets().size()
+	var err := Workshop.field_patch()
+	_done(err, "Field patch: %d part%s brought up to %d%% for free. A full repair still costs Scrap." % [n, "" if n == 1 else "s", int(Workshop.FIELD_PATCH_LEVEL * 100.0)])
 	return err
 
 

@@ -231,10 +231,19 @@ func _update_gates(delta: float) -> void:
 		return
 	_gate_warn_cooldown = maxf(0.0, _gate_warn_cooldown - delta)
 	var near: RedGate = null
+	var in_mouth: RedGate = null
 	for g in red_gates:
+		# Gate-mouth limbo (playtest 2 RAID-3): never seal an uncommitted
+		# pilot in. While they're past the wall but short of the commit line,
+		# the gate stays open so backing out still works.
+		if g.is_open and not committed_red and _in_gate_mouth(g, player.global_position):
+			g.open_timer = maxf(g.open_timer, 0.5)
+			in_mouth = g
 		g.tick(delta)
 		if player_zone == "outer" and not committed_red and g.in_approach(player.global_position):
 			near = g
+	if in_mouth != null and player.prompt_text == "":
+		player.prompt_text = "Gate held open · drive on to enter the Red Yard (no way back), or back out"
 	if near == null:
 		for g in red_gates:
 			g.hold_progress = 0.0
@@ -399,6 +408,10 @@ func end_run(extracted: bool) -> void:
 		var extra := ""
 		if not lost.is_empty():
 			extra = "\n%s: %d equipped part%s lost" % [zname, lost.size(), "" if lost.size() == 1 else "s"]
+			var saved := RunGuard.saved_names(player.loadout, lost)
+			if not saved.is_empty():
+				extra += "\nRecall Tag saved: %s" % ", ".join(saved)
+				log_msg("Recall Tag%s saved: %s." % ["" if saved.size() == 1 else "s", ", ".join(saved)])
 		hud.center_text = "LINK SEVERED%s\nHaul lost: %d parts, %d Scrap%s" % [sever_reason, parts.size(), scrap, extra]
 		hud.force_static = 0.85
 	CargoOps.on_run_end(player, extracted)  # bag attachments banked; unsecured mods lost on a sever
@@ -478,6 +491,13 @@ func run_zone(pos: Vector3) -> String:
 	if z == "red" and pos.z > _red_wall_z - RunGuard.COMMIT_DEPTH:
 		return "outer"
 	return z
+
+
+## True when pos is past gate g's wall line but short of the commit line
+## (RunGuard.COMMIT_DEPTH): still Outer Yard by the run rules.
+func _in_gate_mouth(g: RedGate, pos: Vector3) -> bool:
+	return absf(pos.x - g.gate_x) < g.width * 0.5 + 2.0 \
+		and pos.z <= g.wall_z and pos.z > g.wall_z - RunGuard.COMMIT_DEPTH
 
 
 ## run_zone, plus: a committed pilot who slipped back over the gate line is

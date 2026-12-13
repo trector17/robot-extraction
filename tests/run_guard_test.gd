@@ -295,5 +295,34 @@ func _run() -> void:
 	w.queue_free()
 	await _frames(5)
 
+	# 11. Gate-mouth limbo (playtest 2 RAID-3/RAID-5): the gate never seals
+	# an uncommitted pilot in, and the map agrees with the run rules.
+	GameState.new_game()
+	w = await _new_world()
+	var lrg: RedGate = null
+	for g in w.red_gates:
+		if absf(g.gate_x - float(gate[0])) < 0.5:
+			lrg = g
+	lrg.unseal()
+	await _teleport(w, Vector3(float(gate[0]), 0, gz - 2.5))
+	check(w.player_zone == "outer" and not w.committed_red, "(setup) in the gate mouth, uncommitted")
+	lrg.open_timer = 0.05  # the gate's timer runs out while we wait here
+	await _secs(1.0)
+	check(lrg.is_open and not lrg.is_solid(), "the gate stays open while an uncommitted pilot is in its mouth")
+	var lp := await _sample_prompt(w, "Gate held open")
+	check(lp.find("Gate held open") >= 0, "the prompt says the gate is held open: '%s'" % lp)
+	var pp := Vector2(w.player.global_position.x, w.player.global_position.z)
+	check(w.minimap._player_zone(pp) == "outer", "minimap and full map call the gate mouth the Outer Yard")
+	await _teleport(w, Vector3(float(gate[0]), 0, gz + 8))
+	lrg.open_timer = 0.05
+	await _secs(0.6)
+	check(not lrg.is_open and w.player_zone == "outer" and not w.committed_red, "backing out: the gate seals in front of you, still uncommitted")
+	lrg.unseal()
+	await _teleport(w, Vector3(float(gate[0]), 0, gz - 8))
+	pp = Vector2(w.player.global_position.x, w.player.global_position.z)
+	check(w.committed_red and w.minimap._player_zone(pp) == "red", "once committed, the map says Red Yard")
+	w.queue_free()
+	await _frames(5)
+
 	print("== %d checks, %d failed ==" % [checks, failures])
 	get_tree().quit(1 if failures > 0 else 0)

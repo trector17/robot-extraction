@@ -68,6 +68,50 @@ static func repair_all_equipped() -> int:
 	return spent
 
 
+# -------------------------------------------------------------- field patch
+## Free basic repair so a broke pilot can't get stuck with worn-out parts
+## (playtest 2 NEWBIE-1). It lifts every fitted part below FIELD_PATCH_LEVEL
+## back up to it, at no cost, but only while you can't afford the full
+## repair of your fitted parts. Above 50% you still pay Scrap as usual.
+const FIELD_PATCH_LEVEL := 0.5
+
+
+## Fitted parts the patch would lift: [uid].
+static func field_patch_targets() -> Array:
+	var out: Array = []
+	for inst in GameState.equipped_instances().values():
+		if is_upgradable(inst) and float(inst["condition"]) < FIELD_PATCH_LEVEL - 0.001:
+			out.append(String(inst["uid"]))
+	return out
+
+
+static func equipped_repair_total() -> int:
+	var c := 0
+	for inst in GameState.equipped_instances().values():
+		c += repair_cost(String(inst["uid"]))
+	return c
+
+
+## "" when the free patch can be used now, else why not.
+static func field_patch_block() -> String:
+	if field_patch_targets().is_empty():
+		return "No fitted part is below %d%%." % int(FIELD_PATCH_LEVEL * 100.0)
+	if GameState.scrap >= equipped_repair_total():
+		return "You can afford a full repair (%d Scrap), so the free field patch isn't needed." % equipped_repair_total()
+	return ""
+
+
+## Applies the free patch. Returns "" or the reason it can't.
+static func field_patch() -> String:
+	var why := field_patch_block()
+	if why != "":
+		return why
+	for uid in field_patch_targets():
+		GameState.get_instance(String(uid))["condition"] = FIELD_PATCH_LEVEL
+	GameState.save_game()
+	return ""
+
+
 # --------------------------------------------------------------- breakdown
 static func breakdown_value(uid: String) -> int:
 	var inst := GameState.get_instance(uid)

@@ -16,6 +16,12 @@ extends Node
 
 signal changed(key: String)
 
+## UI scale range. The canvas already stretches with the window (C1), laid
+## out for 1600x900; any factor above 1.0 shrinks that space and clips the
+## mech bay again (playtest 2 SCREEN-1), so 1.0 is the cap. Older saves with
+## a bigger value are clamped when applied.
+const UI_SCALE_MIN := 0.75
+const UI_SCALE_MAX := 1.0
 const SAVE_PATH := "user://scrapline_settings.json"
 const ControlsConfig := preload("res://scripts/input/controls_config.gd")
 
@@ -110,6 +116,8 @@ func get_value(key: String) -> Variant:
 	var v: Variant = values.get(key, DEFAULTS.get(key))
 	if key == "fov" and float(v) <= 0.0:
 		return _base_cfg("camera", "fp_fov", 80.0)
+	if key == "ui_scale":
+		return clampf(float(v), UI_SCALE_MIN, UI_SCALE_MAX)
 	return v
 
 
@@ -215,7 +223,7 @@ func _apply_key(key: String) -> void:
 			_update_fps_label()
 		"ui_scale":
 			if not _headless():
-				get_tree().root.content_scale_factor = clampf(float(get_value(key)), 0.75, 1.5)
+				get_tree().root.content_scale_factor = clampf(float(get_value(key)), UI_SCALE_MIN, UI_SCALE_MAX)
 		"window_mode":
 			_apply_window_mode()
 		"vsync":

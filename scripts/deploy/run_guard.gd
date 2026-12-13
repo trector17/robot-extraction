@@ -41,6 +41,19 @@ static func death_losses(map_id: String, zone: String, loadout: Dictionary) -> D
 	return {"lost": lost, "spare_used": used}
 
 
+## Equipped parts a Red Yard death did NOT take (the Recall Tags' saves),
+## as "Buzz Saw (Right arm)" (playtest 2 TAGBJ-1). Junk parts aren't listed.
+static func saved_names(loadout: Dictionary, lost: Array) -> Array:
+	var lost_slots: Array = lost.map(func(e: Dictionary) -> String: return String(e.get("slot", "")))
+	var out: Array = []
+	for sl in PartDB.SLOTS:
+		var id := String(loadout.get(sl, ""))
+		if id == "" or lost_slots.has(sl) or bool(PartDB.get_part(id).get("junk", false)):
+			continue
+		out.append("%s (%s)" % [PartDB.part_name(id), PartDB.SLOT_LABELS.get(sl, sl)])
+	return out
+
+
 ## One-line risk summary for a zone, shown before the pilot commits to it
 ## (gate sign, gate banner, hold prompt) and on the pause menu quit confirm.
 ## e.g. "Death here: lose equipped parts · 1 Recall Tag"

@@ -100,6 +100,18 @@ func _run() -> void:
 		if Vector2((e as Node3D).global_position.x - w.drop_pos.x, (e as Node3D).global_position.z - w.drop_pos.z).length() < srad:
 			close_bots += 1
 	check(close_bots == 0, "no enemy starts inside the %.0f m safe zone (%d)" % [srad, close_bots])
+	# patrols loop point -> point -> home: no leg may cut through the ring
+	var bad_legs := 0
+	var legs := 0
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if not (e is EnemyRobot):
+			continue
+		var route: Array = (e as EnemyRobot).patrol_route
+		for i in route.size():
+			legs += 1
+			if w.director._hits_safe_zone(route[i], route[(i + 1) % route.size()]):
+				bad_legs += 1
+	check(legs > 0 and bad_legs == 0, "no patrol leg crosses the safe zone (%d of %d legs)" % [bad_legs, legs])
 	var bad_spots := 0
 	for key in ["spawn_spots", "patrol_points"]:
 		for sp in w.world_info[key]:

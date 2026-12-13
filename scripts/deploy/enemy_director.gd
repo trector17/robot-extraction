@@ -303,9 +303,18 @@ func _make_route(home: Vector3, zone_id: String) -> Array:
 	near.shuffle()
 	var route: Array = [home]
 	if near.size() >= 2:
-		for i in mini(near.size(), rng.randi_range(2, 4)):
-			route.append(near[i])
-		return route
+		# Patrols walk point -> point and loop back home, so every leg (not
+		# just home -> point) must stay out of the drop-zone safe area.
+		var want := rng.randi_range(2, 4)
+		for p in near:
+			if route.size() > want:
+				break
+			if not _hits_safe_zone(route[route.size() - 1], p) and not TerrainFeatures.crosses_water(wd, route[route.size() - 1], p):
+				route.append(p)
+		_close_route(route, home)
+		if route.size() >= 3:
+			return route
+		route = [home]
 	# No patrol points nearby: wander around home, staying in the zone. Near a
 	# zone edge many random points fall outside, so try a few more times and
 	# fall back to a tight guard loop.
@@ -314,12 +323,22 @@ func _make_route(home: Vector3, zone_id: String) -> Array:
 			break
 		var a := rng.randf_range(0, TAU)
 		var p := home + Vector3(cos(a), 0, sin(a)) * rng.randf_range(12.0, 28.0)
+		var last: Vector3 = route[route.size() - 1]
 		if (map_id == "" or MapDB.zone_at(map_id, p) == zone_id) and TerrainFeatures.is_walkable(wd, p) \
-				and not TerrainFeatures.crosses_water(wd, home, p) and not _hits_safe_zone(home, p):
+				and not TerrainFeatures.crosses_water(wd, home, p) and not _hits_safe_zone(home, p) \
+				and not _hits_safe_zone(last, p):
 			route.append(p)
+	_close_route(route, home)
 	if route.size() < 2:
 		return _guard_route(home)
 	return route
+
+
+## Drop trailing waypoints until the closing leg back to home clears the
+## drop-zone safe area.
+func _close_route(route: Array, home: Vector3) -> void:
+	while route.size() > 1 and _hits_safe_zone(route[route.size() - 1], home):
+		route.pop_back()
 
 
 func _guard_route(home: Vector3) -> Array:

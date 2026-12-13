@@ -17,6 +17,7 @@ extends RefCounted
 
 const CELL := 2.0          # placement grid resolution (m)
 const CHUNK := 80.0        # mesh / body chunk size (m)
+const SAFE_SPAWN_MARGIN := 6.0  # jitter (2 m/axis) + squad ring (3.5 m) must not push spawns into the drop-zone safe area
 const FREE := 0
 const SOLID := 1
 const ROAD := 2
@@ -2549,7 +2550,7 @@ class _Gen:
 					p = Vector3(snappedf(p.x, 0.1), 0, snappedf(p.z, 0.1))
 					if not area_open(p, 2.5) or in_keep(p, 2.0):
 						continue
-					if Vector2(p.x - spawn.x, p.z - spawn.z).length() < safe_r:
+					if Vector2(p.x - spawn.x, p.z - spawn.z).length() < safe_r + SAFE_SPAWN_MARGIN:
 						continue
 					if _near_inner_gate(p, gate_r):
 						continue

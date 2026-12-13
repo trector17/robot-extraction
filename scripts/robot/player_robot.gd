@@ -151,7 +151,8 @@ func input_active() -> bool:
 
 
 func _pitch_min() -> float:
-	return ControlsConfig.num("input", "pitch_min", -1.2)
+	var m := ControlsConfig.num("input", "pitch_min", -1.2)
+	return pilot_cam.pitch_floor(m) if pilot_cam else m
 
 
 func _pitch_max() -> float:
@@ -289,6 +290,11 @@ func _update_camera_rig(delta: float) -> void:
 	if pilot_cam == null:
 		return
 	var h_speed := Vector2(velocity.x, velocity.z).length()
+	# Switching into the headset while looking steeply down eases the view up
+	# to the headset's pitch floor instead of snapping.
+	var floor_p := _pitch_min()
+	if pitch < floor_p:
+		pitch = move_toward(pitch, floor_p, 3.0 * delta)
 	pilot_cam.update_view(delta, yaw, pitch, h_speed, boosting or is_dashing())
 
 

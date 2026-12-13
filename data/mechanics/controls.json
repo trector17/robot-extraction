@@ -41,6 +41,8 @@
     "fp_eye_drop": 0.22,
     "tp_spring_length": 6.5,
     "tp_shoulder_offset": 0.9,
+    "tp_crosshair_clearance": 1.0,
+    "fp_crosshair_clearance": 0.6,
     "tp_height": 0.9,
     "transition_time": 0.35,
     "boost_fov": 8.0,

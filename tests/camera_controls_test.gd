@@ -188,6 +188,20 @@ func _run() -> void:
 	var t := ControlsConfig.locomotion("treads")
 	check(float(t["accel"]) < float(w["accel"]) and float(t["strafe_mult"]) < float(w["strafe_mult"]) and float(w["grip"]) < 1.0,
 		"locomotion momentum is data-driven (treads slow, wheels drift)")
+
+	# 8. Crosshair never sits on the player's own robot (drone feed and headset)
+	for drone in [true, false]:
+		player.pilot_cam.set_drone_view(drone)
+		await _seconds(0.5)
+		var worst := ""
+		for want in [0.5, 0.0, -0.4, -0.9, -1.2]:
+			player.pitch = clampf(want, player._pitch_min(), player._pitch_max())
+			await _frames(3)
+			var hit_mesh := _centre_on_own_mesh(player)
+			if hit_mesh != "":
+				worst = "%s at pitch %.2f" % [hit_mesh, want]
+		check(worst == "", "%s: crosshair clear of own robot at every pitch %s" % ["drone feed" if drone else "headset", worst])
+	PilotCamera.drone_view = false
 	yard.queue_free()
 	await _frames(3)
 
@@ -195,3 +209,19 @@ func _run() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(GameState.save_path))
 	print("== %d checks, %d failed ==" % [checks, failures])
 	get_tree().quit(1 if failures > 0 else 0)
+
+
+## Name of the first own visible mesh the camera's centre ray passes through,
+## or "" if none. Headset ignores meshes culled from its view.
+func _centre_on_own_mesh(p: PlayerRobot) -> String:
+	var cam := p.camera
+	var from := cam.global_position
+	var to := from - cam.global_transform.basis.z * 80.0
+	for vi in p.find_children("*", "VisualInstance3D", true, false):
+		var v := vi as VisualInstance3D
+		if not v.is_visible_in_tree() or (v.layers & cam.cull_mask) == 0:
+			continue
+		var inv := v.global_transform.affine_inverse()
+		if v.get_aabb().intersects_segment(inv * from, inv * to):
+			return String(v.get_path()).get_file()
+	return ""

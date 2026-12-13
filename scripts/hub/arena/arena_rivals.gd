@@ -297,7 +297,23 @@ static func elo_update(elo_a: int, elo_b: int, score_a: float) -> Array[int]:
 ## tier_cap > 0 keeps rivals with parts above that tier out (the Fame
 ## division's cap); only if a class has none under the cap does it fall
 ## back to any class under the cap, then to the old rules.
+## Ranked draws come from the BRACKET_SIZE closest-rated rivals in your class,
+## leaving out any rated more than BRACKET_REACH above you.
+const BRACKET_SIZE := 3
+const BRACKET_REACH := 350
+
+
 static func pick_opponent(pool: Array, cls: String, elo: int, salt: int, exclude_loadout: Dictionary = {}, allow_champions: bool = true, tier_cap: int = 0) -> int:
+	var cands := bracket(pool, cls, elo, exclude_loadout, allow_champions, tier_cap)
+	var n := mini(BRACKET_SIZE, cands.size())
+	return int(cands[posmod(salt, n)])
+
+
+## Every rival you could be matched with, closest rating first: your weight
+## class (else anyone), champions only if allowed, parts no higher than
+## tier_cap (the division cap) when set, and none rated more than
+## BRACKET_REACH above you while enough others remain (playtest 2 RING-6).
+static func bracket(pool: Array, cls: String, elo: int, exclude_loadout: Dictionary = {}, allow_champions: bool = true, tier_cap: int = 0) -> Array:
 	var cands: Array = []
 	for pass_n in (2 if tier_cap > 0 else 0):
 		for i in pool.size():
@@ -324,12 +340,14 @@ static func pick_opponent(pool: Array, cls: String, elo: int, salt: int, exclude
 	if cands.is_empty():
 		for i in pool.size():
 			cands.append(i)
+	var reachable := cands.filter(func(i: int) -> bool: return int(pool[i]["elo"]) <= elo + BRACKET_REACH)
+	if reachable.size() >= BRACKET_SIZE:
+		cands = reachable
 	cands.sort_custom(func(x: int, y: int) -> bool:
 		var dx: int = absi(int(pool[x]["elo"]) - elo)
 		var dy: int = absi(int(pool[y]["elo"]) - elo)
 		return dx < dy if dx != dy else x < y)
-	var n := mini(3, cands.size())
-	return int(cands[posmod(salt, n)])
+	return cands
 
 
 static func same_build(a: Dictionary, b: Dictionary) -> bool:

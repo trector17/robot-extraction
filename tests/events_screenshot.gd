@@ -186,7 +186,7 @@ func _run() -> void:
 	comp.save_png(out)
 	print("saved ", out, " ", comp.get_size())
 	RaidEvents.force_seed = 0
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(GameState.save_path))
+	SafeSave.remove_all(GameState.save_path)
 	get_tree().quit(0)
 
 

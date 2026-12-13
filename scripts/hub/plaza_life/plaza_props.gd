@@ -263,9 +263,7 @@ func buy(i: int) -> bool:
 			break
 	var shelf_can := row[slot] as Node3D
 	shelf_can.visible = false
-	get_tree().create_timer(12.0).timeout.connect(func() -> void:
-		if is_instance_valid(shelf_can):
-			shelf_can.visible = true)
+	get_tree().create_timer(12.0).timeout.connect(shelf_can.set.bind("visible", true))  # dies with the can
 	var can := _make_can(vend_root, Vector3(can_x(slot), y, -0.47), col)
 	var land := Vector3(-0.1 + randf_range(-0.18, 0.18), 0.3, -0.45)
 	var done := func() -> void:

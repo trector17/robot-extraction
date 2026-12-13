@@ -304,6 +304,4 @@ func _fade_to(a: float, secs: float) -> void:
 	if a <= 0.0:
 		var f := _fade
 		_fade = null
-		get_tree().create_timer(maxf(secs, 0.0) + 0.05).timeout.connect(func() -> void:
-			if is_instance_valid(f):
-				f.queue_free())
+		get_tree().create_timer(maxf(secs, 0.0) + 0.05).timeout.connect(f.queue_free)

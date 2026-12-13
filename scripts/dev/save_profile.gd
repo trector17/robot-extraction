@@ -117,15 +117,11 @@ static func _resolve() -> String:
 			if IDS.has(id):
 				_from_cmdline = true
 				return id
-	if FileAccess.file_exists(choice_path):
-		var f := FileAccess.open(choice_path, FileAccess.READ)
-		var d: Variant = JSON.parse_string(f.get_as_text()) if f else null
-		if d is Dictionary and IDS.has(String(d.get("profile", ""))):
-			return String(d["profile"])
+	var d: Variant = SafeSave.read_dict(choice_path, "Economy profile choice")
+	if d is Dictionary and IDS.has(String(d.get("profile", ""))):
+		return String(d["profile"])
 	return PLAYTEST
 
 
 static func _store_choice(id: String) -> void:
-	var f := FileAccess.open(choice_path, FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify({"profile": id}, "  "))
+	SafeSave.write_json(choice_path, {"profile": id})

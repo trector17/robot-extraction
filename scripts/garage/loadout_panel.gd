@@ -74,7 +74,12 @@ func _summary(e: Dictionary) -> String:
 	for s in PartDB.SLOTS:
 		var id := String(ids.get(s, ""))
 		var owned := id == "" or GameState.owned(id) > 0
-		lines.append("%s: %s%s" % [PartDB.SLOT_LABELS[s], PartDB.part_name(id) if id != "" else "(empty)", "" if owned else "  [MISSING]"])
+		var tag := ""
+		if not owned:
+			# C37: a copy inside a stashed chassis still counts; say where it is.
+			var held := Holds.find_held_id(id)
+			tag = "  [MISSING]" if held.is_empty() else "  [in %s's hold]" % PartDB.part_name(String((held["container"] as Dictionary).get("id", "")))
+		lines.append("%s: %s%s" % [PartDB.SLOT_LABELS[s], PartDB.part_name(id) if id != "" else "(empty)", tag])
 	return "\n".join(lines)
 
 
@@ -105,6 +110,9 @@ func load_slot(i: int) -> void:
 	var e := Customize.get_loadout(i)
 	var missing: Array = r["missing"]
 	var msg := "Fitted loadout %d: %s" % [i + 1, String(e.get("name", ""))]
+	var unheld: Array = r.get("unheld", [])
+	if unheld.size() > 0:
+		msg += ". Took out %s" % ", ".join(unheld)
 	var emptied: Array = r.get("emptied", [])
 	if missing.size() > 0:
 		msg += ". Missing: %s (kept current part)" % ", ".join(missing)

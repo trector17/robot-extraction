@@ -450,9 +450,11 @@ static func signature(parent: Node, pos: Vector3, id: String, radius: float = 3.
 	if t >= 4:
 		flash(parent, pos + Vector3(0, 1.5, 0), c, 8.0, radius * 2.5, 0.7)
 		var tw := (parent as Node).get_tree().create_timer(0.18)
+		var pref: WeakRef = weakref(parent)  # a captured freed node errors on call
 		tw.timeout.connect(func() -> void:
-			if is_instance_valid(parent) and parent.is_inside_tree():
-				ring(parent, pos, Color(hi.r, hi.g, hi.b, 1.0), radius * 1.6, 0.7, 0.05))
+			var par: Node = pref.get_ref()
+			if par and par.is_inside_tree():
+				ring(par, pos, Color(hi.r, hi.g, hi.b, 1.0), radius * 1.6, 0.7, 0.05))
 	if t >= 5:
 		_pillar(parent, pos, c, 1.6)
 		var em := emitter(parent, pos + Vector3(0, 0.3, 0), Color(hi.r, hi.g, hi.b, 1.0), Color(c.r, c.g, c.b, 0.0), 40, 2.2, 0.1, true)

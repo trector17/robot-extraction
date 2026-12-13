@@ -10,6 +10,8 @@ extends Node
 
 const YardScript := preload("res://scripts/yard/yard.gd")
 const GarageScript := preload("res://scripts/garage/garage.gd")
+const PartTooltipScript := preload("res://scripts/garage/part_tooltip.gd")
+const LoadoutPanelScript := preload("res://scripts/garage/loadout_panel.gd")
 
 var failures: int = 0
 var checks: int = 0
@@ -46,6 +48,7 @@ func _run() -> void:
 	await _test_extract_and_sever()
 	await _test_loot_window()
 	await _test_garage()
+	await _test_stash_view()
 	print("== %d checks, %d failed ==" % [checks, failures])
 	get_tree().quit(1 if failures > 0 else 0)
 
@@ -357,6 +360,63 @@ func _test_garage() -> void:
 	check(LootVault.item_count("copper_coil") == coils + 2, "garage: removing a chassis gives its contents back")
 	scr.close()
 	await _frames(2)
+	garage.queue_free()
+	await _frames(2)
+
+
+# ------------------------------------------------------------------ C37
+## Parts inside a stashed chassis stay visible: Build stash card marked IN
+## HOLD, loadout tooltip says where, loading a loadout takes them out, and a
+## click on the card fits it (taking it out first).
+func _test_stash_view() -> void:
+	Customize.save_path = "user://holds_test_custom.json"
+	GameState.new_game()
+	LootVault.new_game()
+	Customize.save_loadout(0)
+	var frame_uid := String(GameState.equipped["chassis"])
+	var saw_uid := String(GameState.equipped["weapon_r"])
+	check(GameState.get_instance(saw_uid)["id"] == "buzz_saw" and GameState.get_instance(frame_uid)["id"] == "light_frame", "c37: starter build is Light Frame + Buzz Saw")
+	check(GameState.equip("chassis", GameState.instances_of("brawler_hull")[0]["uid"]) == "", "c37: swap to the Brawler Hull")
+	check(GameState.equip("weapon_r", "") == "", "c37: take the Buzz Saw off")
+	var saw := GameState.remove_part(saw_uid)
+	var frame := GameState.get_instance(frame_uid)
+	check(Holds.put(frame, {"kind": "part", "id": "buzz_saw", "ref": saw, "size": InvItems.part_size("buzz_saw")}) == "", "c37: store the Buzz Saw in the Light Frame")
+	check(GameState.owned("buzz_saw") == 0 and Holds.is_held(saw_uid), "c37: the saw is out of the stash list, inside the hold")
+	check(Holds.holder_name(saw_uid) == "Light Frame" and Holds.instance_anywhere(saw_uid)["id"] == "buzz_saw", "c37: we can say which chassis holds it")
+	# Build stash shows it, marked in hold.
+	var garage: Node = GarageScript.new()
+	add_child(garage)
+	await _frames(3)
+	var sp: Node = garage.get("stash_panel")
+	sp.call("set_type_filter", "all")
+	var cards: Dictionary = sp.get("cards")
+	check(cards.has(saw_uid), "c37: Build stash still lists the held Buzz Saw")
+	check(String(sp.get("title_l").text).contains("IN HOLDS"), "c37: stash title counts parts in holds (%s)" % sp.get("title_l").text)
+	var tip := PartTooltipScript.build_text(saw_uid, "weapon_r")
+	check(tip.contains("IN HOLD") and tip.contains("Light Frame"), "c37: card tooltip says it is in the Light Frame's hold")
+	# Loadout tooltip: no MISSING, says where it is.
+	var lp: Node = LoadoutPanelScript.new()
+	add_child(lp)
+	var summ := String(lp.call("_summary", Customize.get_loadout(0)))
+	check(not summ.contains("MISSING") and summ.contains("in Light Frame's hold"), "c37: loadout tooltip says 'in Light Frame's hold', not MISSING")
+	lp.queue_free()
+	# Clicking the card fits it, taking it out first.
+	garage.call("equip_part", saw_uid, "weapon_r")
+	check(String(GameState.equipped["weapon_r"]) == saw_uid and not Holds.is_held(saw_uid) and Holds.is_empty(frame), "c37: clicking the held card takes it out and fits it")
+	check(String(garage.get("message_label").text).contains("out of Light Frame's hold"), "c37: garage message says where it came from (%s)" % garage.get("message_label").text)
+	# Put it back, then load the saved loadout: it comes out, nothing missing.
+	check(GameState.equip("weapon_r", "") == "", "c37: unfit the saw again")
+	saw = GameState.remove_part(saw_uid)
+	Holds.put(frame, {"kind": "part", "id": "buzz_saw", "ref": saw, "size": InvItems.part_size("buzz_saw")})
+	var r := Customize.apply_loadout(0, false)
+	check((r["missing"] as Array).is_empty() and (r["unheld"] as Array).size() == 1, "c37: loadout finds the saw in the hold (%s)" % [r])
+	check(String(GameState.equipped["weapon_r"]) == saw_uid and String(GameState.equipped["chassis"]) == frame_uid, "c37: loadout fits the same Buzz Saw and Light Frame")
+	# Salvage Bay path: take_out_part moves it back to the stash.
+	check(GameState.equip("weapon_r", "") == "", "c37: unfit for the take-out check")
+	var hull := GameState.instances_of("brawler_hull")[0] as Dictionary
+	saw = GameState.remove_part(saw_uid)
+	Holds.put(hull, {"kind": "part", "id": "buzz_saw", "ref": saw, "size": InvItems.part_size("buzz_saw")})
+	check(Holds.take_out_part(saw_uid) == saw_uid and GameState.owned("buzz_saw") == 1 and Holds.is_empty(hull), "c37: Take out returns the part to the stash")
 	garage.queue_free()
 	await _frames(2)
 

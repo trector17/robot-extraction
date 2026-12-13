@@ -139,6 +139,6 @@ func _run() -> void:
 
 	# Let the audio server release playbacks of freed players before quitting.
 	await get_tree().create_timer(0.3).timeout
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(GameState.save_path))
+	SafeSave.remove_all(GameState.save_path)
 	print("== %d checks, %d failed ==" % [checks, failures])
 	get_tree().quit(1 if failures > 0 else 0)

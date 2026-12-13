@@ -94,6 +94,8 @@ func _ready() -> void:
 		_on_fame_rank_up(int(HubState.flags["pending_rank_up"]))
 	if GameState.last_report != "" and GameState.runs > 0:
 		toast("Last run: " + GameState.last_report, 6.0)
+	for note in SafeSave.take_notices():  # C35: a damaged save was restored
+		toast("SAVE RESTORED: " + note, 10.0)
 
 
 # ------------------------------------------------------------ public API
@@ -127,9 +129,7 @@ func toast(text: String, seconds: float = 3.5) -> void:
 	var l := HubUI.wrap_label(text, 16, HubUI.CYAN)
 	l.custom_minimum_size = Vector2(520, 0)
 	toast_box.add_child(l)
-	get_tree().create_timer(seconds).timeout.connect(func() -> void:
-		if is_instance_valid(l):
-			l.queue_free())
+	get_tree().create_timer(seconds).timeout.connect(l.queue_free)  # bound to l: dies with it (C119)
 
 
 ## Floating 3D text (signs, neon).

@@ -71,20 +71,31 @@ func _run() -> void:
 		"broker":
 			var vend: Node3D = hub.modules["vendors"]
 			var br: Node3D = vend.broker
-			# Pin a day whose stock shows Legendary/Mystic parts.
+			# Pin a day whose stock shows a Legendary/Mystic part (rarer since C10).
 			for d in 60:
 				var date := "2031-01-%02d" % (d + 1) if d < 31 else "2031-02-%02d" % (d - 30)
 				var hi := 0
 				for e in VendorLogic.daily_stock(date):
 					if int(PartDB.get_part(String(e["id"])).get("tier", 0)) >= 4:
 						hi += 1
-				if hi >= 2:
+				if hi >= 1:
 					br.set("date", date)
 					break
 			br.call("restock")
 			var xf: Transform3D = vend.shop_xform(vend.shop_index("broker"))
 			cam.global_position = xf * Vector3(32.6, 1.75, -0.95)
 			cam.look_at(xf * Vector3(34.45, 1.5, -0.95))
+			hub.pilot.global_position = vend.use_point("broker")
+		"buyback":  # C40: sell two spares, then frame the SOLD TODAY shelf
+			var vend: Node3D = hub.modules["vendors"]
+			var br: Node3D = vend.broker
+			for id in ["brawler_hull", "scrap_rifle"]:
+				var uid := GameState.add_part(id)
+				VendorLogic.sell_uid(uid)
+			br.call("refresh_buyback")
+			var xf: Transform3D = vend.shop_xform(vend.shop_index("broker"))
+			cam.global_position = xf * Vector3(32.75, 1.85, 1.15)
+			cam.look_at(xf * Vector3(34.45, 1.65, 1.15))
 			hub.pilot.global_position = vend.use_point("broker")
 		"rankup":
 			cam.global_position = hub.pilot.global_position + Vector3(0, 2.2, 4.0)

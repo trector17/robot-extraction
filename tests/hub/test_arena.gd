@@ -194,6 +194,7 @@ static func _test_economy_fix(t: Node, arena: Node3D) -> void:
 		drawn[arena.match_opponent()] = true
 	t.check(drawn.size() == bracket.size() and bracket.all(func(i: int) -> bool: return drawn.has(i)), "ranked: the rival is drawn at random from the bracket (not predictable from the fight count)")
 	t.check(is_equal_approx(float(arena.ranked_odds()), -1.0) or not arena.pending.is_empty(), "terminal: no sealed line before a fight is sealed")
+	_test_ring_economy(t, arena)
 	# POV: own body hidden from its own camera
 	t.check((ArenaPlayback.pov_cull_mask(0) & ArenaPlayback.POV_LAYERS[0]) == 0 and (ArenaPlayback.pov_cull_mask(0) & ArenaPlayback.POV_LAYERS[1]) != 0, "pov: each robot's camera culls its own body but sees the rival")
 
@@ -256,6 +257,9 @@ static func _test_ranked(t: Node, hub: Hub, arena: Node3D) -> void:
 	t.check(not bool(arena.pilot_ranked(-1, false)["ok"]), "ranked: a sealed sim fight can't be switched to a piloted one")
 	var res: Dictionary = arena.pending["result"]
 	var opp: Dictionary = arena.pool[int(arena.pending["opp"])]
+	var purse: int = int(arena.pending["purse"])
+	t.check(purse == arena.purse_for(arena.ranked_odds()), "ranked: the purse is fixed at the draw from the sim line (+%d)" % purse)
+	t.check(String((term._screen["status"] as Label3D).text).contains("WIN PAYS +%s" % HubUI.money(purse)), "kiosk: the sealed screen shows the purse")
 	t.check(String(opp["cls"]) == ArenaRivals.weight_class(GameState.loadout), "ranked: rival from the same weight class")
 	var won := int(res["winner"]) == 0
 	var c1 := HubState.credits
@@ -266,10 +270,10 @@ static func _test_ranked(t: Node, hub: Hub, arena: Node3D) -> void:
 	t.check(arena.screen_result.visible and arena.screen_result.text != "", "ranked: result on the big screen")
 	t.check(arena.rival_waiting == null, "ranked: waiting rival cleared")
 	t.check(int(HubState.stats.get("arena_fights", 0)) == fights0 + 1, "ranked: arena_fights bumped")
-	var repair: int = mini(arena.repair_cost(float((res["taken"] as Array)[0])), c1 + (arena.WIN_CREDITS if won else 0))
+	var repair: int = mini(arena.repair_bill(arena._share(float((res["taken"] as Array)[0]), res["max_hp"][0])), c1 + (purse if won else 0))
 	if won:
 		t.check(int(HubState.stats.get("arena_wins", 0)) == wins0 + 1 and HubState.fame == fame0 + arena.WIN_FAME, "ranked: win bumps arena_wins and pays Fame")
-		t.check(HubState.credits == c1 + arena.WIN_CREDITS - repair, "ranked: win purse minus repair bill")
+		t.check(HubState.credits == c1 + purse - repair, "ranked: win purse minus repair bill")
 	else:
 		t.check(int(HubState.stats.get("arena_wins", 0)) == wins0 and HubState.fame == fame0, "ranked: loss pays no purse")
 		t.check(HubState.credits == c1 - repair, "ranked: loss pays the repair bill")
@@ -293,9 +297,10 @@ static func _test_ranked(t: Node, hub: Hub, arena: Node3D) -> void:
 		var win_led := HubState.ledger_total("credits", "arena_win")
 		var fame_led := HubState.ledger_total("fame", "fame_arena")
 		arena.submit_ranked(s_win, 0)
+		var pw := int(arena.pending["purse"])
 		var sw: Dictionary = arena.settle_ranked()
-		t.check(int(sw["net"]) == arena.WIN_CREDITS - int(sw["repair"]) - arena.ENTRY_FEE, "ranked: the result's net includes the entry fee")
-		t.check(HubState.ledger_total("credits", "arena_win") == win_led + arena.WIN_CREDITS and HubState.ledger_total("fame", "fame_arena") == fame_led + arena.WIN_FAME, "ranked: win paid with reasons arena_win and fame_arena")
+		t.check(int(sw["net"]) == pw - int(sw["repair"]) - arena.ENTRY_FEE, "ranked: the result's net includes the entry fee")
+		t.check(HubState.ledger_total("credits", "arena_win") == win_led + pw and HubState.ledger_total("fame", "fame_arena") == fame_led + arena.WIN_FAME, "ranked: win paid with reasons arena_win and fame_arena")
 	else:
 		t.check(false, "ranked: found a winning seed for the starter build")
 
@@ -491,6 +496,34 @@ static func _test_live(t: Node, hub: Hub, arena: Node3D) -> void:
 	t.check(arena.crowd.size() >= 30 and arena.crowd.size() <= 60, "venue: %d spectators" % arena.crowd.size())
 
 
+## Playtest 2 RING-6/7/8/9: purse follows the line, repair follows the share
+## of HP lost, no near-0% rival in the bracket, close exhibition matchups.
+static func _test_ring_economy(t: Node, arena: Node3D) -> void:
+	t.check(arena.purse_for(0.5) == 175 and arena.purse_for(0.99) == arena.PURSE_MIN and arena.purse_for(0.0) <= arena.PURSE_MAX, "economy: purse 175 at even odds, the minimum for a sure thing")
+	t.check(arena.purse_for(0.2) > arena.purse_for(0.8), "economy: a tougher rival pays more")
+	t.check(arena.repair_bill(1.0) == arena.REPAIR_FULL and arena.repair_bill(0.5) == int(round(arena.REPAIR_FULL * 0.5)), "economy: repair is the share of HP lost x REPAIR_FULL")
+	var heavy := {"chassis": 600.0}
+	var light := {"chassis": 200.0}
+	t.check(arena.repair_bill(arena._share(300.0, heavy)) < arena.repair_bill(arena._share(150.0, light)), "economy: a heavy frame losing more HP but a smaller share pays less (RING-9)")
+	# bracket: a rival far above you is left out while enough others remain
+	var pool: Array = arena.pool
+	var b := ArenaRivals.bracket(pool, "Light", 1000, {}, true)
+	var top := b.slice(0, ArenaRivals.BRACKET_SIZE)
+	t.check(top.all(func(i: int) -> bool: return int(pool[i]["elo"]) <= 1000 + ArenaRivals.BRACKET_REACH), "bracket: no rival more than %d above you (RING-6)" % ArenaRivals.BRACKET_REACH)
+	var fair := true
+	for i in arena.ranked_bracket():
+		fair = fair and float(arena.ranked_odds(int(i), arena.BRACKET_FIGHTS)) >= arena.LONG_SHOT
+	t.check(fair, "bracket: no near-0%% long shot in your draw (line >= %d%%)" % int(arena.LONG_SHOT * 100))
+	# exhibitions: most card fights are a real contest
+	var lop := 0
+	var n := 120
+	for k in n:
+		var cf := ArenaBetting.make_card_fight(k, pool, 777, arena.matchup_p)
+		if maxf(float(cf["p_a"]), 1.0 - float(cf["p_a"])) >= 0.95:
+			lop += 1
+	t.check(lop * 100 / n <= 35, "exhibitions: %d%% of card fights have a 95%%+ favourite (was 60%%, RING-7)" % (lop * 100 / n))
+
+
 ## Playtest 2 ECON-2 / RING-16: the terminal shows condition and says when
 ## worn parts are why the line is bad.
 static func _test_worn_terminal(t: Node, arena: Node3D) -> void:
@@ -559,10 +592,12 @@ static func _test_piloted(t: Node, hub: Hub, arena: Node3D) -> void:
 	var c0 := HubState.credits
 	var w0 := int(s["wins"])
 	var fame0 := HubState.fame
-	s["pilot_result"] = {"won": true, "method": "KO", "duration": 71.0, "taken": [100.0, 300.0], "dealt": [300.0, 100.0], "line": "Rookie wins by KO at 1:11", "rival_id": rival["id"]}
+	var pp := int(s["piloting"]["purse"])
+	t.check(pp == arena.purse_for(arena.ranked_odds(int(out["opp"]))), "pilot: the purse is fixed at the draw (+%d)" % pp)
+	s["pilot_result"] = {"won": true, "method": "KO", "duration": 71.0, "taken": [1000.0, 3000.0], "dealt": [3000.0, 1000.0], "start_hp": [2000.0, 3000.0], "line": "Rookie wins by KO at 1:11", "rival_id": rival["id"]}
 	var sum: Dictionary = arena.settle_piloted()
 	t.check(bool(sum.get("won", false)) and bool(sum.get("piloted", false)), "pilot: a saved win settles as a win")
-	t.check(HubState.credits == c0 + arena.WIN_CREDITS - arena.repair_cost(100.0) and int(s["wins"]) == w0 + 1 and HubState.fame == fame0 + arena.WIN_FAME, "pilot: purse, Fame and repair bill from the real fight")
+	t.check(HubState.credits == c0 + pp - arena.repair_bill(0.5) and int(s["wins"]) == w0 + 1 and HubState.fame == fame0 + arena.WIN_FAME, "pilot: purse, Fame and repair bill from the real fight")
 	t.check(not s.has("piloting") and not s.has("pilot_result"), "pilot: settled bouts are cleared")
 	# closing the game mid-bout = forfeit
 	arena.pilot_ranked(1, false)
@@ -573,10 +608,11 @@ static func _test_piloted(t: Node, hub: Hub, arena: Node3D) -> void:
 	# a rival that left the roster still settles (fee and result count)
 	arena.pilot_ranked(2, false)
 	s["piloting"]["rival_id"] = "gone_rival"
+	s["_gone_purse"] = int(s["piloting"]["purse"])
 	s["pilot_result"] = {"won": true, "taken": [0.0, 50.0], "line": "Rookie wins by KO at 0:40"}
 	var c2 := HubState.credits
 	var g: Dictionary = arena.settle_piloted()
-	t.check(bool(g.get("won", false)) and HubState.credits == c2 + arena.WIN_CREDITS and not s.has("piloting"), "pilot: a bout whose rival left the roster still pays out")
+	t.check(bool(g.get("won", false)) and HubState.credits == c2 + int(s.get("_gone_purse", 0)) and not s.has("piloting"), "pilot: a bout whose rival left the roster still pays out")
 	var back := hub.pilot.global_position
 	arena._welcome_back(f)
 	t.check(hub.pilot.global_position.distance_to(arena.terminal.global_position) < 2.5, "pilot: back from the bout you stand at the terminal with the slip")

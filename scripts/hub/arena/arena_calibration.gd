@@ -229,6 +229,9 @@ static func _load(path: String) -> Dictionary:
 
 
 static func _save(path: String, d: Dictionary) -> void:
+	if path.begins_with("user://"):
+		SafeSave.write_json(path, d, "\t")  # C35: crash-safe cache write
+		return
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(d, "\t", true))

@@ -62,7 +62,7 @@ func _run() -> void:
 			img.save_png("%s/%s.png" % [out_dir, name])
 			print("SHOT %s own_body_under_crosshair=%s" % [name, _centre_hits_self(p)])
 	for path in [GameState.save_path, HubState.save_path, LootVault.save_path]:
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+		SafeSave.remove_all(path)
 	get_tree().quit(0)
 
 

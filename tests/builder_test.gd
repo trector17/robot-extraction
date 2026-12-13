@@ -171,7 +171,7 @@ func _run() -> void:
 
 	_test_bodies_and_heads()
 
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(GameState.save_path))
+	SafeSave.remove_all(GameState.save_path)
 	print("== %d checks, %d failed ==" % [checks, failures])
 	get_tree().quit(1 if failures > 0 else 0)
 

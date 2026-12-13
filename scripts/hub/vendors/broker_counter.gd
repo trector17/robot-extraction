@@ -52,6 +52,9 @@ var _drawer: MeshInstance3D
 var _crate_root: Node3D
 var _mat_root: Node3D
 var _stock_root: Node3D
+var _buyback_root: Node3D
+var buyback_nodes: Array = []  # [{index, model, tag, click}]
+const BUYBACK_Z: Array[float] = [0.62, 0.88, 1.14, 1.4, 1.66]
 
 
 func build() -> void:
@@ -64,6 +67,7 @@ func build() -> void:
 	add_child(_stock_root)
 	restock()
 	refresh_mat()
+	refresh_buyback()
 	HubState.fame_rank_up.connect(_on_fame_rank_up)
 
 
@@ -90,12 +94,11 @@ func _build_shelves() -> void:
 	A.bbox(self, Vector3(0.6, 0.05, 1.6), Vector3(SHELF_X, 1.55, 1.25), wood, 0.012)
 	for z: float in [0.6, 1.9]:
 		A.rod(self, Vector3(SHELF_X + 0.28, 1.3, z), Vector3(SHELF_X - 0.2, 1.52, z), 0.01, steel)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 77
-	for k in 4:
-		var h := rng.randf_range(0.12, 0.26)
-		var tin := A.cyl(self, 0.07, h, Vector3(SHELF_X, 1.575 + h / 2, 0.65 + k * 0.32), A.painted(Color.from_hsv(rng.randf(), 0.45, 0.6), 0.4), Vector3.ZERO, 14)
-		A.cyl(tin, 0.072, 0.015, Vector3(0, h / 2, 0), A.metal(Color(0.7, 0.7, 0.72), 0.3), Vector3.ZERO, 14)
+	# C40: the right-hand shelf holds what you sold today, ready to buy back.
+	A.bbox(self, Vector3(0.04, 0.16, 1.3), Vector3(SHELF_X - 0.33, 1.93, 1.2), A.painted(Color(0.1, 0.1, 0.12), 0.4), 0.01)
+	label(self, "SOLD TODAY: BUY BACK", Vector3(SHELF_X - 0.36, 1.93, 1.2), HubUI.CYAN, 30, 0.0026)
+	_buyback_root = Node3D.new()
+	add_child(_buyback_root)
 	A.mi(self, A.torus_mesh(0.05, 0.08), Vector3(SHELF_X, 1.6, 1.85), A.metal(Color(0.8, 0.45, 0.25), 0.35)).rotation.x = PI / 2
 	A.crate(self, Vector3(SHELF_X + 0.05, 0, 1.6), Vector3(0.45, 0.4, 0.45), Color(0.8, 0.62, 0.42), "BOLTS", 0.0)
 	# Warm work lamp over the shelves (shadowless).
@@ -692,7 +695,61 @@ func confirm_sell() -> bool:
 	for k in stock_nodes.size():
 		_refresh_stock_tag(k)
 	_refresh_crate()
+	refresh_buyback()
 	hub.set_hint(_hint())
+	return true
+
+
+# ---------------------------------------------------------------- buyback
+## Lays today's sold parts on the right-hand shelf (C40). Click one to buy
+## it back for what you got.
+func refresh_buyback() -> void:
+	if _buyback_root == null:
+		return
+	for c in _buyback_root.get_children():
+		c.queue_free()
+	buyback_nodes.clear()
+	var items := VendorLogic.buyback_list()
+	for i in items.size():
+		var e: Dictionary = items[i]
+		var inst: Dictionary = e["inst"]
+		var id := String(inst.get("id", ""))
+		var home := Vector3(SHELF_X - 0.05, 1.58, BUYBACK_Z[i % BUYBACK_Z.size()])
+		var m := PartModels.build(_buyback_root, id, 0.2)
+		m.position = home
+		m.rotation.y = -PI / 2 + 0.4
+		var why := VendorLogic.buyback_block(i)
+		var tag := label(_buyback_root, "%d CR" % int(e["price"]), Vector3(SHELF_X - 0.31, 1.5, home.z), HubUI.GOOD if why == "" else HubUI.BAD, 24, 0.0019)
+		var tip := "%s\n%s\nYou sold it today. Click to buy it back for %d Credits" % [PartDB.part_name(id).to_upper(), Loot.describe_instance(inst), int(e["price"])]
+		if why != "":
+			tip += "\n" + why
+		var c := HubClickable.make(_buyback_root, Vector3(0.3, 0.3, 0.24), home + Vector3(0, 0.1, 0), tip, _on_buyback_click.bind(i))
+		c.highlight = _first_mesh(m)
+		buyback_nodes.append({"index": i, "model": m, "tag": tag, "click": c})
+
+
+func _on_buyback_click(_b: int, _p: Vector3, i: int) -> void:
+	buy_back(i)
+
+
+func buy_back(i: int) -> bool:
+	var items := VendorLogic.buyback_list()
+	if i < 0 or i >= items.size():
+		return false
+	var why := VendorLogic.buyback_block(i)
+	var price := int(items[i]["price"])
+	var nm := PartDB.part_name(String((items[i]["inst"] as Dictionary).get("id", "")))
+	if why != "":
+		say("%s back is %d Credits, %s. %s." % [nm, price, callsign(), why], 3.0)
+		return false
+	if VendorLogic.buy_back(i) == "":
+		return false
+	HubFX.float_text(self, Vector3(SHELF_X - 0.3, 1.9, 1.1), "-%d CR" % price, HubUI.ACCENT, 64)
+	keeper_act("nod", 0.8)
+	say("Changed your mind? %s's yours again, same price." % nm, 3.0)
+	refresh_mat()
+	refresh_buyback()
+	_refresh_crate()
 	return true
 
 
@@ -716,6 +773,7 @@ func _pop_drawer() -> void:
 # --------------------------------------------------------------- session
 func open() -> void:
 	_refresh_crate()
+	refresh_buyback()
 	for k in stock_nodes.size():
 		_refresh_stock_tag(k)
 	if stock != VendorLogic.daily_stock(date):

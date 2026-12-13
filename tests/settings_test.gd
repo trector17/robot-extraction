@@ -23,7 +23,7 @@ func _ready() -> void:
 
 func _run() -> void:
 	Settings.save_path = "user://settings_test.json"
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.save_path))
+	SafeSave.remove_all(Settings.save_path)
 	Settings.reset_all()
 
 	# Defaults
@@ -126,6 +126,6 @@ func _run() -> void:
 	PauseMenu.close()
 
 	Settings.reset_all()
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.save_path))
+	SafeSave.remove_all(Settings.save_path)
 	print("== %d checks, %d failed ==" % [checks, failed])
 	get_tree().quit(1 if failed > 0 else 0)

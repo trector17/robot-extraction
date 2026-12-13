@@ -48,6 +48,20 @@ func _run() -> void:
 	var gate: Array = (MapDB.zone(w.map_id, "red")["gates"] as Array)[1]
 	var gz := float(gate[1])
 	var gx := float(gate[0])
+	if OS.get_cmdline_user_args().has("--mouth"):
+		# Gate mouth: past the wall, short of the commit line, gate timer out.
+		var mg: RedGate = null
+		for g in w.red_gates:
+			if absf(g.gate_x - gx) < 0.5:
+				mg = g
+		mg.unseal()
+		await _place(w, Vector3(gx, 0, gz - 2.5), PI)
+		mg.open_timer = 0.05
+		for i in 60:
+			await get_tree().physics_frame
+		await _shot("07-gate-mouth-held-open")
+		get_tree().quit()
+		return
 	# 1. Walking up to the gate: the warning sign names the part loss.
 	await _place(w, Vector3(gx + 2, 0, gz + 34), 0.0)
 	await _shot("01-gate-warning-sign")

@@ -139,10 +139,11 @@ static func run(t: Node, hub: Hub) -> void:
 	var hc := int(VendorCosmetics.cost("headset", 2).get("credits", 0))
 	t.check(VendorCosmetics.buy("headset", 2) and HubState.credits == 1000 - hc, "buy headset with Credits")
 	HubState.fame = 0
-	t.check(not VendorCosmetics.buy("headset", 3), "Crown needs Fame")
-	HubState.fame = 100
-	var fc := int(VendorCosmetics.cost("headset", 3).get("fame", 0))
-	t.check(fc > 0 and VendorCosmetics.buy("headset", 3) and HubState.fame == 100 - fc, "unlock with Fame")
+	var crown_rank := int(VendorCosmetics.cost("headset", 3).get("rank", 0))
+	t.check(crown_rank > 0 and not VendorCosmetics.buy("headset", 3), "Crown needs a Fame rank")
+	HubState.fame = FameRank.threshold(crown_rank)
+	var cr_before := HubState.credits
+	t.check(VendorCosmetics.buy("headset", 3) and HubState.fame == FameRank.threshold(crown_rank) and HubState.credits == cr_before, "rank unlock is free and keeps your Fame")
 	t.check(not VendorCosmetics.apply("jacket", 7), "cannot wear a locked jacket")
 	t.check(VendorCosmetics.apply("headset", 3) and int(HubState.profile["headset"]) == 3, "apply merges into profile")
 	t.check(String(HubState.profile["callsign"]) == String(prof0["callsign"]), "apply keeps the rest of the profile")

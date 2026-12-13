@@ -27,6 +27,7 @@ var run_gadgets: Dictionary = {}  # {gadget id: n} found this run with no belt r
 
 
 func _ready() -> void:
+	save_path = SaveProfile.path_for(DEFAULT_SAVE_PATH)  # economy profile (scripts/dev/save_profile.gd)
 	load_game()
 
 

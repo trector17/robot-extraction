@@ -38,6 +38,9 @@ var _bind_buttons: Dictionary = {}   # action -> Button
 var _status: Label
 var _controls: Dictionary = {}       # settings key -> Control (for refresh)
 var _dragging: bool = false
+var _sub: Label                      # "LINK PAUSED" line, shows the economy profile
+var _profile_pick: OptionButton
+var _profile_note: Label
 
 
 func _ready() -> void:
@@ -93,6 +96,7 @@ func open() -> void:
 	if DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	root.visible = true
+	_refresh_profile()
 	_show_main()
 	root.modulate.a = 0.0
 	create_tween().tween_property(root, "modulate:a", 1.0, 0.12)
@@ -218,6 +222,7 @@ func _build_main() -> Control:
 	var sub := Style.label("LINK PAUSED", 13, Style.TEXT_DIM)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(sub)
+	_sub = sub
 	v.add_child(Style.hsep())
 	var resume := Style.accent_button("Resume", 20)
 	resume.custom_minimum_size = Vector2(0, 52)
@@ -395,7 +400,63 @@ func _tab_gameplay() -> Control:
 	_slider(v, "hud_opacity", "HUD opacity", 0.3, 1.0, 0.05, _pct)
 	_toggle(v, "show_hints", "Show control hints")
 	_toggle(v, "show_fps", "Show FPS counter")
+	_section(v, "Economy profile")
+	_profile_row(v)
 	return pv[0]
+
+
+# ------------------------------------------------------- economy profile
+## Playtest (bankroll) or Real economy (own save files, normal prices and
+## gates). See scripts/dev/save_profile.gd.
+func _profile_row(v: VBoxContainer) -> void:
+	var h := _row(v, "Profile", "Playtest tops your wallet up for quick feature checks. Real economy is a separate pilot and save with the normal start and no bankroll.")
+	var o := OptionButton.new()
+	o.focus_mode = Control.FOCUS_NONE
+	o.custom_minimum_size = Vector2(260, 0)
+	for id in SaveProfile.IDS:
+		o.add_item(SaveProfile.display_name(String(id)))
+	o.item_selected.connect(_on_profile_picked)
+	h.add_child(o)
+	_profile_pick = o
+	_profile_note = Style.label("", 12, Style.TEXT_FAINT)
+	_profile_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(_profile_note)
+	_refresh_profile()
+
+
+## Switching is only allowed in the hub or mech bay, never mid-run.
+func _profile_switch_allowed() -> bool:
+	var main := get_tree().current_scene
+	var cur: Variant = main.get("current") if main else null
+	return cur is Node and ["Hub", "Garage"].has(String((cur as Node).name))
+
+
+func _on_profile_picked(i: int) -> void:
+	var id := String(SaveProfile.IDS[i])
+	if id == SaveProfile.active():
+		return
+	if not _profile_switch_allowed():
+		_refresh_profile()
+		_profile_note.text = "Finish or leave the run first: profiles switch in the hub or mech bay."
+		_profile_note.add_theme_color_override("font_color", Style.BAD)
+		return
+	for n in [GameState, HubState, LootVault]:
+		n.call("save_game")
+	SaveProfile.switch_to(id)
+	close()
+	GameState.request_scene("hub")
+
+
+func _refresh_profile() -> void:
+	if _sub:
+		_sub.text = "LINK PAUSED  ·  REAL ECONOMY" if SaveProfile.is_real() else "LINK PAUSED  ·  PLAYTEST BANKROLL" if PlaytestMode.enabled() else "LINK PAUSED"
+	if _profile_pick:
+		_profile_pick.select(maxi(0, SaveProfile.IDS.find(SaveProfile.active())))
+	if _profile_note:
+		_profile_note.remove_theme_color_override("font_color")
+		var where := "user://profiles/real/" if SaveProfile.is_real() else "the original save files"
+		_profile_note.text = "Saving to %s.%s Switching reloads into the hub; each profile keeps its own pilot, parts and wallet." % [
+			where, " (Set by the command line for this session.)" if SaveProfile.from_command_line() else ""]
 
 
 func _tab_graphics() -> Control:
@@ -505,6 +566,7 @@ func _build_confirm() -> Control:
 
 func _show_settings(tab: int) -> void:
 	_refresh_controls()
+	_refresh_profile()
 	main_page.visible = false
 	confirm_page.visible = false
 	settings_page.visible = true

@@ -107,6 +107,7 @@ var _rng := RandomNumberGenerator.new()
 # Panel state (tailor + quartermaster menus)
 var tailor_kind: String = "headset"
 var _panel_body: VBoxContainer
+var rank_board: Node3D               # Sarge's Fame rank list (Quartermaster)
 var _panel_fill: Callable
 
 
@@ -931,6 +932,7 @@ func _build_quartermaster_goods() -> void:
 	var l := _sign("RECALL TAGS\nSEALED CRATES\nCUTTERS", Vector3(BACK_X - 0.35, 3.1, 0), Color(0.75, 0.9, 0.35), 26)
 	A.fit(l, Vector2(2.6, 0.9))
 	_price_tag(Vector3(COUNTER_X - 0.42, 1.25, -0.8), "TAGS\n%d CR" % int(Quartermaster.entry("recall_tag").get("price", 0)), Color(0.75, 0.9, 0.35))
+	_build_rank_board()
 
 
 func _build_tailor_goods() -> void:
@@ -947,7 +949,7 @@ func _build_tailor_goods() -> void:
 	for k in 4:
 		A.cyl(_cur, 0.14, 1.2, Vector3(BACK_X - 0.5, 0.6, -1.8 + k * 0.4), A.awning(Color.from_hsv(float(k) / 4.0, 0.6, 0.8), Color.from_hsv(float(k) / 4.0, 0.5, 0.6), 12))
 	_price_tag(Vector3(COUNTER_X - 0.42, 1.25, -1.0), "NEW\nVISORS", Color(1.0, 0.45, 0.85))
-	_price_tag(Vector3(COUNTER_X - 0.42, 1.25, 0.3), "CROWN RIG\n30 FAME", Color(1.0, 0.8, 0.2))
+	_price_tag(Vector3(COUNTER_X - 0.42, 1.25, 0.3), "CROWN RIG\n%s RANK" % VendorCosmetics.cost_text("headset", 3).trim_suffix(" rank").to_upper(), Color(1.0, 0.8, 0.2))
 
 
 ## A card tag on a string hanging off the counter edge, with a label above.
@@ -1441,7 +1443,7 @@ func _fill_tailor(body: VBoxContainer) -> void:
 			tailor_kind = kind
 			_rerender()))
 	body.add_child(tabs)
-	body.add_child(HubUI.label("You have %s    %s" % [HubUI.money(HubState.credits), HubUI.money(HubState.fame, "fame")], 16, HubUI.ACCENT))
+	body.add_child(HubUI.label("You have %s    Fame rank: %s" % [HubUI.money(HubState.credits), FameRank.progress_text().capitalize()], 16, HubUI.ACCENT))
 	var list := _scroll(body)
 	var worn := int(HubState.profile.get(tailor_kind, 0))
 	for i in VendorCosmetics.option_count(tailor_kind):
@@ -1458,7 +1460,8 @@ func _fill_tailor(body: VBoxContainer) -> void:
 		elif unlocked:
 			row.add_child(_row_label("Owned", 150, HubUI.DIM))
 		else:
-			row.add_child(_row_label(VendorCosmetics.cost_text(tailor_kind, idx), 150, HubUI.ACCENT))
+			var locked := VendorCosmetics.rank_lock(tailor_kind, idx) != ""
+			row.add_child(_row_label(VendorCosmetics.cost_text(tailor_kind, idx), 150, HubUI.BAD if locked else HubUI.ACCENT))
 		var b: Button
 		if unlocked:
 			b = HubUI.button("Wear", func() -> void:
@@ -1467,13 +1470,83 @@ func _fill_tailor(body: VBoxContainer) -> void:
 			b.disabled = idx == worn
 		else:
 			b = HubUI.button("Unlock", func() -> void:
+				var lock := VendorCosmetics.rank_lock(tailor_kind, idx)
 				if VendorCosmetics.buy(tailor_kind, idx):
 					hub.toast("Unlocked %s." % VendorCosmetics.option_name(tailor_kind, idx))
+				elif lock != "":
+					hub.toast("Bobbin saves that one for pilots of %s. You are %s." % [lock, FameRank.rank_name()])
 				else:
 					hub.toast("You can't afford that yet.")
 				_rerender(), 120)
 		row.add_child(b)
 		list.add_child(row)
+
+
+# ------------------------------------------------------- fame rank board
+const RANK_BOARD_POS := Vector3(BACK_X - 0.32, 1.5, -0.6)
+const RANK_BOARD_SIZE := Vector2(2.3, 1.2)
+
+
+## Sarge's chalkboard on the Quartermaster's back wall: every Fame rank
+## and what it adds to his shelf, with your rank lit and ticked (D6).
+func _build_rank_board() -> void:
+	rank_board = Node3D.new()
+	rank_board.name = "RankBoard"
+	rank_board.position = RANK_BOARD_POS
+	rank_board.rotation.y = -PI / 2   # faces the street (-X)
+	_cur.add_child(rank_board)
+	A.bbox(rank_board, Vector3(RANK_BOARD_SIZE.x + 0.1, RANK_BOARD_SIZE.y + 0.1, 0.05), Vector3(0, 0, -0.03), A.painted(Color(0.32, 0.22, 0.12), 0.7), 0.01)
+	A.mi(rank_board, A.box_mesh(Vector3(RANK_BOARD_SIZE.x, RANK_BOARD_SIZE.y, 0.02)), Vector3(0, 0, 0.0), A.painted(Color(0.1, 0.14, 0.11), 0.95))
+	refresh_rank_board()
+	if not HubState.fame_rank_up.is_connected(_on_fame_rank_up):
+		HubState.fame_rank_up.connect(_on_fame_rank_up)
+
+
+func _on_fame_rank_up(_rank: int) -> void:
+	refresh_rank_board()
+
+
+## What reaching rank r adds at the Quartermaster, e.g. "Steel Crate".
+static func rank_board_line(r: int) -> String:
+	var bits: Array[String] = []
+	for e in Quartermaster.stock():
+		if FameRank.line_rank(e) == r and r > 0:
+			bits.append(Quartermaster.display_name(e) + "s")
+		var extra: Dictionary = e.get("rank_daily", {})
+		if extra.has(str(r)):
+			bits.append("+%d %s a day" % [int(extra[str(r)]), Quartermaster.display_name(e)])
+	if r == 0:
+		return "Standard Red Yard supplies"
+	return ", ".join(bits) if bits.size() > 0 else "Sarge nods at you"
+
+
+func refresh_rank_board() -> void:
+	if rank_board == null or not is_instance_valid(rank_board):
+		return
+	for c in rank_board.get_children():
+		if c is Label3D:
+			rank_board.remove_child(c)
+			c.queue_free()
+	var mine := FameRank.rank()
+	var n := FameRank.count()
+	var rows: Array = []
+	var row_h := RANK_BOARD_SIZE.y / float(n + 1)
+	var top := RANK_BOARD_SIZE.y / 2.0 - row_h / 2.0
+	SignKit.on_board(rank_board, Transform3D(Basis(), Vector3(0, top, 0.012)), Vector2(RANK_BOARD_SIZE.x * 0.96, row_h * 0.9), 0.0,
+		"SARGE'S LIST  -  FAME RANK", {"font_size": 72, "pixel": 0.003, "color": Color(0.95, 0.92, 0.8), "outline": 0, "name": "RankHead"})
+	for r in n:
+		var reached := r <= mine
+		var mark := ">" if r == mine else ("+" if reached else " ")
+		var txt := "%s %s (%d)  %s" % [mark, FameRank.rank_name(r).to_upper(), FameRank.threshold(r), rank_board_line(r)]
+		var col := FameRank.color(r).lerp(Color.WHITE, 0.3) if reached else Color(0.55, 0.58, 0.55)
+		rows.append(SignKit.on_board(rank_board, Transform3D(Basis(), Vector3(0, top - row_h * (r + 1), 0.012)), Vector2(RANK_BOARD_SIZE.x * 0.96, row_h * 0.85), 0.0,
+			txt, {"font_size": 56, "pixel": 0.003, "color": col, "outline": 0, "name": "Rank%d" % r}))
+	# One letter size for every row (the longest row sets it).
+	var fs := 56
+	for l in rows:
+		fs = mini(fs, (l as Label3D).font_size)
+	for l in rows:
+		(l as Label3D).font_size = fs
 
 
 # --------------------------------------------------------- quartermaster
@@ -1483,6 +1556,7 @@ func open_quartermaster() -> void:
 
 func _fill_quartermaster(body: VBoxContainer) -> void:
 	body.add_child(HubUI.wrap_label("\"Red Yard runs? Smart pilots pack spares. Daily limits, no haggling.\"", 14, HubUI.DIM))
+	body.add_child(HubUI.label("Fame rank: %s" % FameRank.progress_text(), 14, FameRank.color()))
 	var top := HubUI.hbox()
 	var bal := HubUI.label("You have " + HubUI.money(HubState.credits), 18, HubUI.ACCENT)
 	bal.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1497,7 +1571,11 @@ func _fill_quartermaster(body: VBoxContainer) -> void:
 		var d := _row_label(String(e.get("desc", "")), 330, HubUI.DIM, 13)
 		row.add_child(d)
 		var left := Quartermaster.left_today(id)
-		row.add_child(_row_label("%d left" % left, 70, HubUI.GOOD if left > 0 else HubUI.BAD, 14))
+		var lock := Quartermaster.rank_lock(id)
+		if lock != "":
+			d.text = "Fame rank %s needed.  %s" % [lock.trim_suffix(" rank"), d.text]
+			d.modulate = HubUI.BAD
+		row.add_child(_row_label("%d left" % left if lock == "" else "LOCKED", 70, HubUI.GOOD if left > 0 else HubUI.BAD, 14))
 		var b := HubUI.button("Buy  " + HubUI.money(int(e.get("price", 0))), func() -> void:
 			var r := Quartermaster.buy(id)
 			hub.toast(String(r["msg"]))

@@ -189,10 +189,11 @@ func refresh() -> void:
 		_shown_key = key
 		ArenaProps.set_mini_robot(_minis[0], lo, "player")
 		ArenaProps.set_mini_robot(_minis[1], r["loadout"], "enemy")
-	(_screen["head"] as Label3D).text = "RANKED RING   -   %s CLASS" % String(r["cls"]).to_upper() if sealed else "RANKED RING   -   MATCHMAKING"
-	(_screen["you"] as Label3D).text = "%s\n%s CLASS  %d KG\nRATING %d   %s\n\n%s" % [
+	var div := FameRank.division().to_upper()
+	(_screen["head"] as Label3D).text = "%s   -   %s CLASS" % [div, String(r["cls"]).to_upper()] if sealed else "%s   -   MATCHMAKING" % div
+	(_screen["you"] as Label3D).text = "%s\n%s CLASS  %d KG\nRATING %d   %s\nFAME RANK %s\n%s" % [
 		String(arena.player_name()).to_upper(), ArenaRivals.weight_class(lo).to_upper(), int(st["weight"]),
-		int(arena.player_elo()), arena.player_record(), ArenaRivals.build_summary(lo).replace(" / ", "\n")]
+		int(arena.player_elo()), arena.player_record(), FameRank.rank_name().to_upper(), ArenaRivals.build_summary(lo).replace(" / ", "\n")]
 	(_screen["rival"] as Label3D).text = "%s\n%s  -  %s\nRATING %d   %d-%d\n\n%s" % [
 		String(r["name"]).to_upper(), String(r["team"]).to_upper(), String(r["cls"]).to_upper(),
 		int(r["elo"]), int(r["wins"]), int(r["losses"]), ArenaRivals.build_summary(r["loadout"]).replace(" / ", "\n")]

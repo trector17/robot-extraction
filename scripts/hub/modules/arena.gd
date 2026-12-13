@@ -322,7 +322,8 @@ func ranked_check() -> String:
 
 
 func match_opponent() -> int:
-	return ArenaRivals.pick_opponent(pool, ArenaRivals.weight_class(GameState.loadout), player_elo(), int(state()["fights"]), GameState.loadout)
+	# Named champions only take on pilots of a high enough Fame rank (D6).
+	return ArenaRivals.pick_opponent(pool, ArenaRivals.weight_class(GameState.loadout), player_elo(), int(state()["fights"]), GameState.loadout, FameRank.champions_open())
 
 
 ## Pays the entry fee and seals a fight. Returns {ok, error, opp}.

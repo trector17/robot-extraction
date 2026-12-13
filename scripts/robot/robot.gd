@@ -105,7 +105,11 @@ func setup(p_loadout: Dictionary, p_team: String, p_junk: bool = false, p_instan
 	stats = GameState.compute_stats(loadout, insts)
 	collision_layer = 2
 	collision_mask = 1 | 2
+	_build_body()
 
+
+## Visuals, body collider, part records and hitboxes for `loadout`.
+func _build_body() -> void:
 	visual_root = Node3D.new()
 	visual_root.name = "Visual"
 	add_child(visual_root)
@@ -147,6 +151,55 @@ func setup(p_loadout: Dictionary, p_team: String, p_junk: bool = false, p_instan
 		add_child(area)
 		hitboxes.append(area)
 		exclude_rids.append(area.get_rid())
+
+
+## Rebuilds the robot with a new loadout mid-run (field part swaps). Parts in
+## slots that keep the same instance keep their health and destroyed state;
+## a newly fitted part starts healthy.
+func refit(new_loadout: Dictionary, new_insts: Dictionary) -> void:
+	var keep := {}
+	for slot in parts:
+		if String(new_loadout.get(slot, "")) == String(parts[slot]["id"]) and new_insts.get(slot, {}) == part_instances.get(slot, {}):
+			var p: Dictionary = parts[slot]
+			keep[slot] = {"ratio": clampf(float(p["hp"]) / maxf(1.0, float(p["max_hp"])), 0.0, 1.0), "destroyed": bool(p["destroyed"])}
+	# Weapon state can hold beam / flame nodes parented to old muzzles.
+	for ws in weapons.state.values():
+		for k in ["beam", "flame"]:
+			var n: Variant = (ws as Dictionary).get(k)
+			if n is Node and is_instance_valid(n):
+				(n as Node).queue_free()
+	weapons.state.clear()
+	# Tear down the old body.
+	if visual_root:
+		remove_child(visual_root)
+		visual_root.queue_free()
+	for a in hitboxes:
+		exclude_rids.erase(a.get_rid())
+		a.queue_free()
+	hitboxes.clear()
+	for ch in get_children():
+		if ch is CollisionShape3D:
+			remove_child(ch)
+			ch.queue_free()
+	parts.clear()
+	pivots.clear()
+	muzzles.clear()
+	loadout = new_loadout.duplicate()
+	part_instances = new_insts
+	stats = GameState.compute_stats(loadout, new_insts)
+	if has_meta("base_cooling"):
+		set_meta("base_cooling", float(stats.get("cooling", 10.0)))
+	_build_body()
+	for slot in parts:
+		if keep.has(slot):
+			var p: Dictionary = parts[slot]
+			p["destroyed"] = bool(keep[slot]["destroyed"])
+			p["hp"] = 0.0 if p["destroyed"] else float(p["max_hp"]) * float(keep[slot]["ratio"])
+			if p["destroyed"] and pivots.has(slot):
+				if slot == "chassis":
+					_tint_pivot(pivots[slot], 0.75)
+				else:
+					(pivots[slot] as Node3D).visible = false
 
 
 # ------------------------------------------------------------ per-frame core

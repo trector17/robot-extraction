@@ -95,6 +95,18 @@ func setup(p_robot: Robot) -> void:
 	_apply_lens(view_blend)
 
 
+## Field part swap: the body changed, so re-measure head height, own-body
+## culling, crosshair clearance and locomotion feel.
+func refit() -> void:
+	var leg_type := "wheels"
+	if robot.parts.has("legs"):
+		leg_type = String((robot.parts["legs"]["data"] as Dictionary).get("type", "wheels"))
+	_loco = ControlsConfig.locomotion(leg_type)
+	_compute_head_offset()
+	_cull_own_body.call_deferred()  # new meshes are in the tree next frame
+	_fit_crosshair_clearance.call_deferred()
+
+
 func _c(key: String, fallback: float) -> float:
 	return float(_cam.get(key, fallback))
 

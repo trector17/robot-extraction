@@ -191,7 +191,7 @@ static func drop(p: PlayerRobot, key: String) -> String:
 static func moddable_parts(p: PlayerRobot) -> Dictionary:
 	var out := {}
 	if not p.is_junk:
-		var eq := GameState.equipped_instances()
+		var eq := p.part_instances  # worn instances (field swaps included)
 		for slot in PartDB.SLOTS:
 			if eq.has(slot) and not Attachments.sockets_for(String(eq[slot]["id"])).is_empty():
 				out[slot] = eq[slot]
@@ -235,7 +235,7 @@ static func unmount_to_bag(p: PlayerRobot, part_inst: Dictionary, socket: String
 	if equipped:
 		var probe := part_inst.duplicate(true)
 		Attachments.unmount(probe, socket)
-		var insts := GameState.equipped_instances().duplicate()
+		var insts := p.part_instances.duplicate()
 		for s in insts:
 			if insts[s] == part_inst:
 				insts[s] = probe

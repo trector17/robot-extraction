@@ -233,6 +233,8 @@ static func next_unlock() -> String:
 	for m in maps:
 		if not GameState.map_unlocked(String(m)):
 			var left := int(MapDB.get_map(String(m)).get("unlock_extracts", 0)) - GameState.extracts
+			if left <= 0:  # extractions done; a Fame rank still gates it (C42)
+				return "%s map: %s" % [String(MapDB.get_map(String(m)).get("name", m)), MapAccess.lock_text(String(m)).trim_prefix("Locked: ")]
 			return "%s map: %d more extraction%s" % [String(MapDB.get_map(String(m)).get("name", m)), left, "" if left == 1 else "s"]
 	var lv := Progression.level()
 	if not HomeBase.is_unlocked():

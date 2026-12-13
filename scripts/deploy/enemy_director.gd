@@ -45,6 +45,9 @@ const DEFAULT_RIVALS := {
 	"then_every": 180,
 	"max_alive": 3,
 	"extract_after": [200, 320],
+	"health_mult": 2.5,   # C33: on top of each profile; rank-1 rivals outlast the starter rifle
+	"damage_mult": 1.25,
+	"jackpot": {"chance": 0.3, "tiers": [3, 4], "condition": [0.8, 1.0], "scrap": 60},
 	"profiles": [
 		{"name": "Kestrel", "personality": "hunter", "health_mult": 1.0, "damage_mult": 0.6, "aim_error": 2.5, "detect": 50,
 			"loadout": {"chassis": "brawler_hull", "legs": "walker_legs", "weapon_l": "scrap_rifle", "weapon_r": "ion_laser", "core": "reactor_core"}},
@@ -656,8 +659,15 @@ func _bump_stat(key: String) -> void:
 
 
 func _announce_rival_wreck(r: Robot) -> void:
-	if is_instance_valid(r):
-		_log("Rival %s is down! Jackpot wreck: %d parts to strip." % [r.display_name, r.salvage.size()])
+	if not is_instance_valid(r):
+		return
+	var rv := r as RivalRobot
+	if rv and rv.jackpot and rv.jackpot_left():
+		var jp := PartDB.get_part(rv.jackpot_part)
+		_log("Rival %s is down! Jackpot wreck: %s (tier %d) and %d more parts to strip. Follow the gold beacon." % [
+			r.display_name, PartDB.part_name(rv.jackpot_part), int(jp.get("tier", 1)), r.salvage.size() - 1])
+	else:
+		_log("Rival %s is down! Wreck: %d parts to strip." % [r.display_name, r.salvage.size()])
 
 
 # ================================================================ rivals
@@ -680,7 +690,8 @@ func _profile_loadout(prof: Dictionary) -> Dictionary:
 
 ## Spawns the next rival profile (cycling). pos defaults to a Red Yard spot
 ## far from the player, or a gate if the player is in the Red Yard.
-func spawn_rival(profile_index: int = -1, pos: Vector3 = Vector3.INF) -> RivalRobot:
+## jackpot: true/false forces a Jackpot carrier; null rolls jackpot.chance.
+func spawn_rival(profile_index: int = -1, pos: Vector3 = Vector3.INF, jackpot: Variant = null) -> RivalRobot:
 	var profs := _rival_profiles()
 	var idx := profile_index if profile_index >= 0 else rivals_spawned % profs.size()
 	var prof: Dictionary = profs[idx % profs.size()]
@@ -694,6 +705,8 @@ func spawn_rival(profile_index: int = -1, pos: Vector3 = Vector3.INF) -> RivalRo
 	r.damage_mult = float(prof.get("damage_mult", 0.6))
 	r.aim_error_deg = float(prof.get("aim_error", 3.0))
 	r.detect_range = float(prof.get("detect", 45.0))
+	r.health_mult *= float(rival_cfg.get("health_mult", 1.0))  # C33: Red Yard rivals outlast the starter rifle
+	r.damage_mult *= float(rival_cfg.get("damage_mult", 1.0))
 	r.map_id = map_id
 	r.director = self
 	r.world = world
@@ -708,6 +721,7 @@ func spawn_rival(profile_index: int = -1, pos: Vector3 = Vector3.INF) -> RivalRo
 		r.setup(nem["loadout"], "rival_%d" % rivals_spawned, false, nem["instances"])  # nemesis:
 	else:
 		r.setup(_profile_loadout(prof), "rival_%d" % rivals_spawned, lo_v is String and lo_v == "junkyard")
+	_maybe_jackpot(r, jackpot)
 	r.position = Vector3(pos.x, 0.3, pos.z)
 	r.rotation.y = rng.randf_range(-PI, PI)
 	r.set_meta("zone", MapDB.zone_at(map_id, pos))
@@ -721,6 +735,35 @@ func spawn_rival(profile_index: int = -1, pos: Vector3 = Vector3.INF) -> RivalRo
 		_log("Rival pilot %s linked in" % r.display_name)
 	rival_arrived.emit(r)
 	return r
+
+
+## C33: some rivals are Jackpot carriers with a rich part (tier from
+## rival_cfg.jackpot.tiers, good condition) plus bonus scrap in their cargo.
+func _maybe_jackpot(r: RivalRobot, force: Variant) -> void:
+	var jc: Dictionary = rival_cfg.get("jackpot", {})
+	var on: bool = bool(force) if force != null else rng.randf() < float(jc.get("chance", 0.0))
+	if not on:
+		return
+	var id := jackpot_part_pick(jc.get("tiers", [3, 4]) as Array, rng)
+	if id == "":
+		return
+	var cond: Array = jc.get("condition", [0.8, 1.0])
+	var inst := Loot.make_instance(id, rng, rng.randf_range(float(cond[0]), float(cond[1])))
+	r.make_jackpot(id, inst, int(jc.get("scrap", 0)))
+
+
+## A loot-weighted part of one of `tiers` (capped at the Red Yard's loot
+## tier cap) for a Jackpot wreck. Boss vault parts stay with the bosses.
+func jackpot_part_pick(tiers: Array, p_rng: RandomNumberGenerator) -> String:
+	if tiers.is_empty():
+		return ""
+	var cap := Loot.zone_cap(map_id, "red") if map_id != "" else 99
+	var tier := mini(int(tiers[p_rng.randi() % tiers.size()]), maxi(cap, 1))
+	for i in 8:
+		var id := Loot.pick_part(tier, p_rng)
+		if id != "" and not PartDB.is_boss_only(id):
+			return id
+	return ""
 
 
 func _rival_spawn_pos() -> Vector3:

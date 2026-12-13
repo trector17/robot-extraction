@@ -92,6 +92,8 @@ func _ready() -> void:
 		_row(v, "Boss takedown bonus", "x%.1f" % float(debrief["boss_mult"]), 0, PilotStyle.ACCENT, true)
 	if float(debrief.get("red_mult", 1.0)) > 1.0:
 		_row(v, "Red Yard bonus", "x%.1f" % float(debrief["red_mult"]), 0, PilotStyle.ACCENT, true)
+	if float(debrief.get("junk_mult", 1.0)) < 1.0:
+		_row(v, "Junkyard bot: half XP, no Red Yard bonus", "x%.1f" % float(debrief["junk_mult"]), 0, PilotStyle.TEXT_DIM, true)
 	if float(debrief.get("death_fraction", 1.0)) < 1.0:
 		_row(v, "Link severed: XP banked", "%d%%" % int(round(float(debrief["death_fraction"]) * 100.0)), 0, PilotStyle.BAD, true)
 	if int(debrief.get("rested_bonus", 0)) > 0:

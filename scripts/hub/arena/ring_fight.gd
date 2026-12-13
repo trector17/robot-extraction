@@ -45,7 +45,7 @@ const CYAN := Color(0.3, 0.9, 1.0)
 const MAGENTA := Color(1.0, 0.2, 0.75)
 
 ## Controls line for the Ring: no pickups, stripping or inventory here.
-const HUD_HINT := "WASD move · Mouse aim · LMB/RMB fire arms (hold heavy melee to charge) · Shift boost · Space dash · R vent · V camera · Esc menu (concede)"
+const HUD_HINT := "WASD move · Mouse aim · LMB/RMB fire arms (hold heavy melee to charge) · Shift boost · Space dash · R vent · V camera · Esc menu (forfeit)"
 
 var hp_mult := RING_HP_MULT        # tools/tests may override before add_child
 var dmg_mult := RING_DMG_MULT
@@ -277,7 +277,7 @@ func _finish(method: String, winner: int) -> void:
 		GameState.request_scene("hub"))
 
 
-## Give the bout up (pause menu "Concede bout", or "Forfeit and quit"): a
+## Give the bout up (pause menu "Forfeit bout", or "Forfeit and quit"): a
 ## loss, saved at once. RunGuard.live_world finds the Ring by this method.
 func concede() -> void:
 	_finish("forfeit", 1)

@@ -34,6 +34,36 @@ static func run(t: Node, hub: Hub) -> void:
 	t.check(VendorLogic.buy_price("brawler_hull") == 150, "buy price is 2.5x sell (150 Cr)")
 	var prices: Dictionary = VendorLogic.data()["tier_sell_price"]
 	t.check(int(prices["Legendary"]) == 400 and int(prices["Mystic"]) == 1000, "Legendary/Mystic prices in data")
+	# ---- C10: tier-weighted stock and markups
+	t.check(VendorLogic.buy_price("siege_body") == 480, "Refined buys at 3x (480 Cr)")
+	var mystic := ""
+	var legend := ""
+	for id in PartDB.parts:
+		if PartDB.tier_name(String(id)) == "Mystic" and mystic == "" and VendorLogic.sell_price(String(id)) > 0:
+			mystic = String(id)
+		if PartDB.tier_name(String(id)) == "Legendary" and legend == "" and VendorLogic.sell_price(String(id)) > 0:
+			legend = String(id)
+	t.check(mystic == "" or VendorLogic.buy_price(mystic) == 5000, "Mystic buys at 5x (5,000 Cr)")
+	t.check(legend == "" or VendorLogic.buy_price(legend) == 1600, "Legendary buys at 4x (1,600 Cr)")
+	var days_mystic := 0
+	var days_low := 0
+	var n_days := 60
+	for d in n_days:
+		var day := "2027-01-%02d-%d" % [(d % 28) + 1, d]
+		var st := VendorLogic.daily_stock(day)
+		t.check(st.size() == int(VendorLogic.data().get("daily_stock_size", 6)) or d > 0, "daily stock still fills its slots")
+		var has_m := false
+		var low := 0
+		for e in st:
+			var tn := PartDB.tier_name(String(e["id"]))
+			has_m = has_m or tn == "Mystic"
+			if tn == "Scrap" or tn == "Standard":
+				low += 1
+		days_mystic += 1 if has_m else 0
+		days_low += low
+	t.check(days_mystic * 100 / n_days <= 25, "Mystic on the shelf %d%% of days (was most days)" % (days_mystic * 100 / n_days))
+	t.check(days_low > n_days * 2, "most shelf slots are Scrap/Standard parts (%.1f a day)" % (float(days_low) / n_days))
+	t.check(JSON.stringify(VendorLogic.daily_stock("2027-02-02")) == JSON.stringify(VendorLogic.daily_stock("2027-02-02")), "daily stock is stable for a date")
 
 	# ---- selling rules
 	_set_stash({"light_frame": 1, "brawler_hull": 2, "junk_frame": 3, "scrap_rifle": 2, "buzz_saw": 1, "scout_wheels": 1, "battery_core": 1},

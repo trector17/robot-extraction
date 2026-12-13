@@ -16,6 +16,12 @@ extends RefCounted
 ##              light hit, full charge = up to max_mult, knockback, stagger
 ##   combo      fast melee chain (blade); every Nth hit is a cutting finisher
 ##
+## Every model the parts catalog uses has its own entry (C30 step 1): rockets,
+## missiles, howitzers and plasma are projectiles, tesla / prism / beam cutter
+## beams, chainsaws and drills grind, claws and prods combo, cleavers, maces
+## and rams charge. A part's `special` adds an on-hit effect (burn, stagger;
+## see Projectile.apply_special); a part's `splash_radius` sizes the blast.
+##
 ## AI note: non-player robots never need to call release_weapon. While they
 ## hold fire on a charge weapon, the swing auto-releases at a random charge
 ## in [AI_RELEASE_MIN, AI_RELEASE_MAX] picked when the charge starts.
@@ -264,6 +270,7 @@ func _fire_hitscan(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3, 
 		robot.hit_weapon_slot = slot  # progression: the hit knows which weapon landed it
 		t.take_hit(r["slot"], float(w.get("damage", 0)) * mult, String(w.get("dmg_type", "kinetic")), robot)
 		robot.hit_weapon_slot = ""
+		ProjectileScript.apply_special(t, String(prof.get("special", "")), robot)
 	st["bloom"] = minf(float(prof.get("bloom_max", 6.0)), float(st["bloom"]) + float(prof.get("bloom_per_shot", 0.0)))
 	st["since_shot"] = 0.0
 	var dt := String(w.get("dmg_type", "kinetic"))
@@ -293,7 +300,12 @@ func _fire_beam(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3, ext
 	var r := _ray(from, from + dir * float(w.get("range", 60)))
 	if st["beam"] == null or not is_instance_valid(st["beam"]):
 		st["beam"] = Fx.make_beam(robot, dt, float(prof.get("beam_width", 0.09)))
-	Fx.update_beam(st["beam"], from, r["end"], _clock)
+	var shown: Vector3 = r["end"]
+	var arc := float(prof.get("arc_jitter_deg", 0.0))
+	if arc > 0.0:
+		# Tesla: the bolt crackles around the true line every frame (visual only).
+		shown = from + _spread_dir(shown - from, arc)
+	Fx.update_beam(st["beam"], from, shown, _clock)
 	if not ticking:
 		return
 	var iv := _tick_interval()
@@ -307,6 +319,7 @@ func _fire_beam(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3, ext
 		robot.hit_weapon_slot = slot  # progression: the hit knows which weapon landed it
 		t.take_hit(r["slot"], dmg, dt, robot)
 		robot.hit_weapon_slot = ""
+		ProjectileScript.apply_special(t, String(prof.get("special", "")), robot, false)
 	st["since_shot"] = 0.0
 	_redline_risk(rate * iv)
 	robot.weapon_fired.emit(slot, from, r["end"])
@@ -455,6 +468,7 @@ func _fire_grind(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3) ->
 		robot.hit_weapon_slot = slot  # progression: the hit knows which weapon landed it
 		(h["robot"] as Robot).take_hit(String(h["slot"]), dmg, dt, robot)
 		robot.hit_weapon_slot = ""
+		ProjectileScript.apply_special(h["robot"], String(prof.get("special", "")), robot, false)
 		end = h["point"]
 	_jitter(slot)
 	st["since_shot"] = 0.0
@@ -541,6 +555,7 @@ func _fire_combo(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3) ->
 		robot.hit_weapon_slot = slot  # progression: the hit knows which weapon landed it
 		t.take_hit(String(h["slot"]), float(w.get("damage", 0)) * mult, dt, robot)
 		robot.hit_weapon_slot = ""
+		ProjectileScript.apply_special(t, String(prof.get("special", "")), robot)
 		if finisher:
 			var push := t.global_position - robot.global_position
 			push.y = 0.0

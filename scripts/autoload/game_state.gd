@@ -526,6 +526,11 @@ func loadout_fits_inventory(lo: Dictionary) -> bool:
 ## Condition lost by each equipped part after a run.
 const WEAR_EXTRACTED := 0.06
 const WEAR_SEVERED := 0.25
+## A game that closed mid-run (crash, power cut, kill) in the Outer Yard: the
+## haul is still lost, but the parts take less wear than a combat death, so a
+## crash-prone PC can't spiral a new pilot's kit to 0% (playtest 2 NEWBIE-1).
+## The Red Yard rule (parts lost) is unchanged.
+const WEAR_LINK_DROP := 0.10
 ## Salvage comes home damaged (design doc: stripped parts need repairs).
 const SALVAGE_CONDITION := Vector2(0.55, 0.9)
 
@@ -544,7 +549,7 @@ func apply_wear(amount: float) -> void:
 ## ("link severed"); equipped parts come home damaged (Outer Yard rule).
 ## lost_equipped: [{slot, id}] equipped parts that leave the stash (Red Yard
 ## death rule, decided by the deployment from data/maps.json).
-func finish_run(extracted: bool, cargo_parts: Array, cargo_scrap: int, junk: bool, lost_equipped: Array = [], zone_name: String = "") -> void:
+func finish_run(extracted: bool, cargo_parts: Array, cargo_scrap: int, junk: bool, lost_equipped: Array = [], zone_name: String = "", sever_wear: float = WEAR_SEVERED) -> void:
 	active_run = {}
 	runs += 1
 	var names: Array[String] = []
@@ -571,8 +576,9 @@ func finish_run(extracted: bool, cargo_parts: Array, cargo_scrap: int, junk: boo
 		if junk:
 			last_report += " The junkyard bot cost nothing."
 		elif lost_equipped.is_empty():
-			last_report += " Your equipped parts were recovered but badly worn (%s rule)." % (zone_name if zone_name != "" else "Outer Yard")
-			apply_wear(WEAR_SEVERED)
+			var how := "badly worn" if sever_wear >= WEAR_SEVERED else "lightly worn"
+			last_report += " Your equipped parts were recovered but %s (-%d%%, %s rule)." % [how, int(round(sever_wear * Perks.mult("wear") * 100.0)), zone_name if zone_name != "" else "Outer Yard"]
+			apply_wear(sever_wear)
 		else:
 			# Red Yard rule: the fitted instance in each lost slot leaves the stash.
 			var equipped_real := 0
@@ -656,7 +662,7 @@ func settle_abandoned_run() -> bool:
 	var lv := get_node_or_null("/root/LootVault")
 	if lv and lv.has_method("run_reset"):
 		lv.call("run_reset")  # nothing from that run was ever banked
-	finish_run(false, [], 0, junk, lost, zname)
+	finish_run(false, [], 0, junk, lost, zname, WEAR_LINK_DROP)
 	last_report = "[Game closed mid-run] " + last_report.replace("Lost the haul: no parts and 0 Scrap.", "Lost the haul.")
 	save_game()
 	return true

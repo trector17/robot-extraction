@@ -22,6 +22,7 @@ static func run(t: Node, hub: Hub) -> void:
 	_test_rivals(t, arena)
 	_test_pool_math(t)
 	await _test_ranked(t, hub, arena)
+	_test_worn_terminal(t, arena)
 	await _test_piloted(t, hub, arena)
 	await _test_betting(t, hub, arena)
 	await _test_live(t, hub, arena)
@@ -392,6 +393,36 @@ static func _test_betting(t: Node, hub: Hub, arena: Node3D) -> void:
 	t.check(int(arena.card()[0]["index"]) != stale_idx, "betting: a fight live when the hub was left is not reopened")
 	var res_after: Array = arena.state()["results"]
 	t.check(res_after.size() >= mini(nres + 1, arena.RESULTS_MAX) and int(res_after[res_after.size() - 1]["index"]) == stale_idx, "betting: that fight is settled on reload")
+	await _test_quit_mid_exhibition(t, arena)
+
+
+## C110 / RING-4: back a robot, let the fight start, then "quit" (drop the
+## running fight and reload the save from disk). The bet must be settled on
+## the reboot, never handed back.
+static func _test_quit_mid_exhibition(t: Node, arena: Node3D) -> void:
+	if arena.is_live():
+		arena.playback.skip()
+	HubState.change("chips", 200, "test_arena")
+	var cf: Dictionary = arena.card()[0]
+	var idx := int(cf["index"])
+	var err: String = arena.place_bet(0, 0, 50)
+	t.check(err == "", "quit-exploit: bet placed (%s)" % err)
+	var chips_bet := HubState.chips
+	arena.start_card_fight("ambient")
+	var pb: ArenaPlayback = arena.playback
+	pb.on_done = Callable()  # the game closes before the fight ends
+	pb.done = true
+	pb.queue_free()
+	arena._live_card_index = -1
+	await t.frames(2)
+	t.check(int(arena.card()[0]["index"]) == idx and bool(arena.card()[0]["live"]) and HubState.chips == chips_bet, "quit-exploit: the fight was still unsettled when the game closed")
+	HubState.load_game()  # reboot: only what was saved survives
+	arena._load_state()
+	var results: Array = arena.state()["results"]
+	var last: Dictionary = results[results.size() - 1]
+	t.check(int(last["index"]) == idx and int(last["bet"]) == 50 and int(last["bet_side"]) == 0, "quit-exploit: on reboot the locked fight is settled with the bet still on it")
+	t.check(HubState.chips == chips_bet + int(last["payout"]), "quit-exploit: Chips change only by the ticket's payout (%d), no refund of the stake" % int(last["payout"]))
+	t.check(int(arena.card()[0]["index"]) != idx and arena.remove_bet(0, 0, 50) != "", "quit-exploit: the settled fight is off the card; nothing to take back")
 
 
 static func _test_live(t: Node, hub: Hub, arena: Node3D) -> void:
@@ -458,6 +489,53 @@ static func _test_live(t: Node, hub: Hub, arena: Node3D) -> void:
 	t.check(String(arena.screen_board.text).contains("TOP BUILDS"), "screen: leaderboard on the big screen")
 	t.check((arena.leaderboard() as Array).size() == arena.pool.size() + 1, "screen: leaderboard ranks rivals and you")
 	t.check(arena.crowd.size() >= 30 and arena.crowd.size() <= 60, "venue: %d spectators" % arena.crowd.size())
+
+
+## Playtest 2 ECON-2 / RING-16: the terminal shows condition and says when
+## worn parts are why the line is bad.
+static func _test_worn_terminal(t: Node, arena: Node3D) -> void:
+	if not arena.pending.is_empty():
+		arena.settle_ranked()
+	var insts := GameState.equipped_instances()
+	var keep := {}
+	for slot in insts:
+		keep[slot] = float(insts[slot].get("condition", 1.0))
+	for slot in insts:
+		insts[slot]["condition"] = 1.0
+	arena.terminal.refresh()
+	var you := String((arena.terminal._screen["you"] as Label3D).text)
+	t.check(you.contains("CONDITION ALL 100%") and not you.contains("!"), "terminal: YOUR BUILD shows condition: %s" % you)
+	t.check(not String((arena.terminal._screen["status"] as Label3D).text).contains("WORN"), "terminal: no worn warning at full condition")
+	insts["chassis"]["condition"] = 0.0
+	insts["legs"]["condition"] = 0.4
+	arena.terminal.refresh()
+	you = String((arena.terminal._screen["you"] as Label3D).text)
+	var status := String((arena.terminal._screen["status"] as Label3D).text)
+	t.check(you.contains("  0%!") and you.contains("40%!") and you.contains("CONDITION LOWEST 0%"), "terminal: worn parts are flagged in YOUR BUILD: %s" % you)
+	t.check(status.contains("2 WORN PARTS (LOWEST 0%)") and status.contains("REPAIR"), "terminal: status line says worn parts cut the odds: %s" % status)
+	t.check(String(arena.terminal.btn_pilot.tooltip).contains("worn"), "terminal: PILOT tooltip mentions worn parts")
+	# Codex P2 on PR 91: the widest row (longest name, 3 stars, +3, worn)
+	# must stay inside the left column (about 34 characters at this size).
+	var longest := ""
+	for id in PartDB.parts:
+		if PartDB.part_name(String(id)).length() > longest.length():
+			longest = PartDB.part_name(String(id))
+	var save_ch: Dictionary = insts["chassis"].duplicate()
+	var save_name: String = PartDB.parts[insts["chassis"]["id"]].get("name", "")
+	PartDB.parts[insts["chassis"]["id"]]["name"] = longest
+	insts["chassis"]["stars"] = 3
+	insts["chassis"]["refine"] = 3
+	insts["chassis"]["condition"] = 0.73
+	var widest := 0
+	for row in ArenaTerminal.build_lines().split("\n"):
+		widest = maxi(widest, row.length())
+	t.check(widest <= 34, "terminal: widest build row fits the column (%d chars, longest name '%s')" % [widest, longest])
+	PartDB.parts[insts["chassis"]["id"]]["name"] = save_name
+	for k in save_ch:
+		insts["chassis"][k] = save_ch[k]
+	for slot in keep:
+		insts[slot]["condition"] = keep[slot]
+	arena.terminal.refresh()
 
 
 ## PILOT IT: the sealed bout leaves for the RingFight scene and settles from

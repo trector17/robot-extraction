@@ -332,7 +332,7 @@ func lock_warning(id: String) -> String:
 	var tail := "Ring the bell if you still want it, %d Credits." % VendorLogic.buy_price(id)
 	if HomeBase.can_jury_rig(t):
 		tail = "You could jury-rig it, but the affixes won't work. " + tail
-	return "Heads up, %s: that %s needs Assembly %s (Lv%d). Your rig can't fit it yet. %s" % [
+	return "Heads up, %s: that %s needs Assembly %s (pilot Lv%d). Your rig can't fit it yet. %s" % [
 		callsign(), PartDB.part_name(id), HomeBase.tier_lock_badge(t), int(HomeBase.tier_lock(t).get("level", 0)), tail]
 
 

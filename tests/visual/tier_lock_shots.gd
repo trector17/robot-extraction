@@ -1,7 +1,7 @@
 extends Node
 ## Screenshots for tier locks and jury-rigged fitting (D4).
 ##   godot --path . --resolution 1600x900 res://tests/visual/tier_lock_shots.tscn -- --out=/tmp/tl --shot=garage
-## --shot= garage | filter | jury | loot | gearhead | debrief
+## --shot= garage | filter | jury | loot | field | invtab | loadout | gearhead | debrief
 ## A fresh pilot in the Pilot Bay (no home: tier 3+ is locked).
 
 const GarageScript := preload("res://scripts/garage/garage.gd")
@@ -89,8 +89,10 @@ func _run() -> void:
 	var st := HomeBase.state()
 	st["unlocked"] = false
 	match shot:
-		"garage", "filter", "jury":
+		"garage", "filter", "jury", "loadout":
 			await _garage()
+		"invtab":
+			await _invtab()
 		"loot":
 			await _loot()
 		"field":
@@ -115,6 +117,17 @@ func _garage() -> void:
 		g.select_slot("weapon_l")
 		g.equip_part(String(uids["bunkerbuster"]), "weapon_l")
 		_tip(String(uids["crucible_hammer"]), "weapon_l", Vector2(vw.x - 780, 150))
+	elif shot == "loadout":
+		# C115 / TIERS-4: a saved loadout whose gun is now over-tier offers a jury-rig.
+		var lp: Node = g.loadout_panel
+		var before := String(GameState.equipped["weapon_l"])
+		GameState.equip("weapon_l", String(uids["crucible_hammer"]), true)
+		Customize.save_loadout(0, "Hammer build")
+		(Customize.get_loadout(0)["jury"] as Array).clear()
+		GameState.equip("weapon_l", before)
+		g.refresh_all()
+		lp.load_slot(0)
+		await _frames(3)
 	elif shot == "filter":
 		g.stash_panel.set_type_filter("locked")
 		_tip(String(uids["mystic"]), "", Vector2(vw.x - 1180, 150))
@@ -165,7 +178,25 @@ func _loot() -> void:
 	await _save("loot-locks")
 
 
-## Mid-run Tab inventory right after wearing a found Refined gun jury-rigged.
+## C115 / TIERS-2: the mech bay INVENTORY tab, Equip pressed once on a
+## one-tier-over gun: the lock is explained and the button reads Jury-rig.
+func _invtab() -> void:
+	var uids := _stash()
+	var g: Node = GarageScript.new()
+	add_child(g)
+	await _frames(3)
+	var scr: InventoryScreen = g.open_inventory()
+	await _icons()
+	var key := String(uids["crucible_hammer"])
+	scr.equip_key(key, "weapon_l")
+	scr.hover_key = ""
+	scr.refresh()
+	await _icons()
+	await _save("invtab-jury-offer")
+
+
+## Mid-run Tab inventory: Wear once on a found Refined gun (the jury-rig
+## offer, C115), then again (worn jury-rigged).
 func _field() -> void:
 	LootVault.run_reset()
 	var yard: Node3D = YardScript.new()
@@ -188,7 +219,13 @@ func _field() -> void:
 		if String(e["kind"]) == "part" and String(e["id"]) == "crucible_hammer":
 			key = String(e["key"])
 	var err := scr.wear_key(key, "weapon_r")
-	print("wear: ", err, " / ", FieldSwap.last_message)
+	print("wear 1: ", err)
+	scr.hover_key = ""
+	scr.refresh()
+	await _icons()
+	await _save("field-jury-offer")
+	err = scr.wear_key(key, "weapon_r")
+	print("wear 2: ", err, " / ", FieldSwap.last_message)
 	scr.refresh()
 	await _icons()
 	await _save("field-jury-rig")

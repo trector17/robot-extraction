@@ -122,7 +122,9 @@ func rename_loadout(i: int, loadout_name: String) -> void:
 ## "substituted": [part names], "emptied": [part names]}. A slot whose saved
 ## part is gone keeps its current part; "emptied" lists missing optional parts
 ## whose slot had to be cleared because the current part moved to another slot.
-func apply_loadout(i: int, with_paint: bool = true) -> Dictionary:
+## "blocked" entries are {part, reason, jury_ok}; jury_ok means it could be
+## fitted jury-rigged, which `jury_blocked` = true does (a second click).
+func apply_loadout(i: int, with_paint: bool = true, jury_blocked: bool = false) -> Dictionary:
 	var e := get_loadout(i)
 	var out := {"ok": false, "missing": [], "substituted": [], "emptied": [], "blocked": [], "jury": []}
 	if e.is_empty():
@@ -185,13 +187,15 @@ func apply_loadout(i: int, with_paint: bool = true) -> Dictionary:
 			continue
 		# A part saved while jury-rigged fits jury-rigged again. Other
 		# over-tier parts are still refused (reported as blocked).
-		var err := GameState.equip(s, uid, (e.get("jury", []) as Array).has(uid))
+		var bt := int(PartDB.get_part(String(GameState.get_instance(uid).get("id", ""))).get("tier", 0))
+		var err := GameState.equip(s, uid, (e.get("jury", []) as Array).has(uid) or (jury_blocked and HomeBase.can_jury_rig(bt)))
 		if err == "" and GameState.is_jury_rigged(uid):
 			(out["jury"] as Array).append(PartDB.part_name(String(GameState.get_instance(uid).get("id", ""))))
 		if err != "":
 			# e.g. above the pilot's assembly tier: the slot keeps what's fitted.
 			var bid := String(GameState.get_instance(uid).get("id", ""))
-			(out["blocked"] as Array).append({"part": PartDB.part_name(bid), "reason": err})
+			(out["blocked"] as Array).append({"part": PartDB.part_name(bid), "reason": err,
+				"jury_ok": uid != "" and HomeBase.can_jury_rig(bt) and err == HomeBase.tier_block_reason(bt)})
 	GameState.save_game()
 	if with_paint and e.get("paint", null) is Dictionary and not (e["paint"] as Dictionary).is_empty():
 		set_paint(e["paint"])

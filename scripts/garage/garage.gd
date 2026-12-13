@@ -40,6 +40,7 @@ var mode_buttons: Dictionary = {}
 var scrap_label: Label
 var record_label: Label
 var message_label: Label
+var _jury_offer: String = ""   # uid whose next click fits it jury-rigged
 var report_label: Label
 var build_hint: Label
 var deploy_button: Button
@@ -144,7 +145,10 @@ func _build_top_bar() -> Control:
 	message_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	message_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	message_label.clip_text = true
+	# Wraps to two lines so lock / equip messages aren't cut to one word.
+	message_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	message_label.max_lines_visible = 2
+	message_label.custom_minimum_size = Vector2(160, 0)
 	message_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	hb.add_child(message_label)
 	record_label = Style.label("", 13, Style.TEXT_DIM)
@@ -372,12 +376,25 @@ func equip_part(uid: String, slot: String = "") -> String:
 	var from := GameState.equipped_slot(uid)
 	if from in ARMS and slot in ARMS and String(GameState.equipped.get(slot, "")) != "":
 		return swap_arms()
-	var err := GameState.equip(slot, uid)
+	# Over-tier part: the first click explains the lock; if it can be
+	# jury-rigged, a second click on the same part fits it that way.
+	var tier := int(PartDB.get_part(String(GameState.get_instance(uid).get("id", ""))).get("tier", 0))
+	var jury := _jury_offer == uid and HomeBase.can_jury_rig(tier)
+	var err := GameState.equip(slot, uid, jury)
 	if err != "":
+		if HomeBase.can_jury_rig(tier) and GameState.equipped_slot(uid) == "":
+			_jury_offer = uid
+			_msg("%s. Click it again to jury-rig it: affixes off, condition capped at %d%%." % [HomeBase.tier_lock_label(tier), int(HomeBase.JURY_CONDITION_CAP * 100.0)], false)
+			return err
+		_jury_offer = ""
 		_msg(err, false)
 		return err
+	_jury_offer = ""
 	GameState.save_game()
-	_msg("Fitted %s to %s." % [_name(uid), PartDB.SLOT_LABELS[slot]], true)
+	if GameState.is_jury_rigged(uid):
+		_msg("Jury-rigged %s to %s: affixes off, condition capped at %d%% until %s." % [_name(uid), PartDB.SLOT_LABELS[slot], int(HomeBase.JURY_CONDITION_CAP * 100.0), HomeBase.tier_lock_label(tier).trim_prefix("Needs ")], true)
+	else:
+		_msg("Fitted %s to %s." % [_name(uid), PartDB.SLOT_LABELS[slot]], true)
 	refresh_all()
 	return ""
 
@@ -468,6 +485,7 @@ func _name(uid: String) -> String:
 
 func _msg(text: String, ok: bool) -> String:
 	message_label.text = text
+	message_label.tooltip_text = text  # the bar can clip long messages
 	message_label.add_theme_color_override("font_color", Style.GOOD if ok else Style.BAD)
 	return "" if ok else text
 

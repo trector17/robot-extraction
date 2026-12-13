@@ -56,6 +56,9 @@ func _init() -> void:
 		b.custom_minimum_size = Vector2(0, 28)
 		b.button_pressed = f == filter
 		b.pressed.connect(set_type_filter.bind(f))
+		if f == "locked":
+			b.tooltip_text = "Can't fit yet: parts above your assembly tier. Keep them for when you build the next mark."
+			b.add_theme_color_override("font_color", Style.BAD.lightened(0.2))
 		frow.add_child(b)
 		filter_buttons[f] = b
 
@@ -168,6 +171,9 @@ func refresh() -> void:
 		cards[uid] = card
 	title_l.text = "STASH  %d / %d" % [cards.size(), total] if cards.size() != total else "STASH  %d PARTS" % total
 	empty_l.visible = cards.is_empty()
+	empty_l.text = "Nothing waiting on a bigger assembly. Every part you own fits." if filter == "locked" else "No parts match. Salvage more in the Outer Yard."
+	var nlocked := Logic.stash("locked", sort).size()
+	(filter_buttons["locked"] as Button).text = "Can't fit (%d)" % nlocked if nlocked > 0 else "Can't fit"
 	if sel_slot != "":
 		hint_l.text = "Fitting: %s" % String(PartDB.SLOT_LABELS.get(sel_slot, sel_slot))
 	else:

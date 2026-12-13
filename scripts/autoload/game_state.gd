@@ -718,11 +718,7 @@ func new_game() -> void:
 
 
 func save_game() -> void:
-	var f := FileAccess.open(save_path, FileAccess.WRITE)
-	if f == null:
-		push_error("GameState: cannot write save to %s" % save_path)
-		return
-	f.store_string(JSON.stringify({
+	SafeSave.write_json(save_path, {
 		"version": SAVE_VERSION,
 		"inventory": _inventory_for_save(),
 		"equipped": equipped,
@@ -744,7 +740,7 @@ func save_game() -> void:
 		"active_run": active_run,  # run integrity: non-empty = closed mid-run
 		"recall_slots": recall_slots,  # C7: slots the Recall Tags are clipped to
 		"nemesis": NemesisRoster.to_dict(),  # nemesis: rival pilot roster
-	}, "  "))
+	})
 
 
 ## Inventory without mods that were mounted mid-run and aren't secured
@@ -771,13 +767,9 @@ func _inventory_for_save() -> Array:
 
 
 func load_game() -> void:
-	if not FileAccess.file_exists(save_path):
-		new_game()
-		return
-	var f := FileAccess.open(save_path, FileAccess.READ)
-	var data: Variant = JSON.parse_string(f.get_as_text()) if f else null
+	# C35: falls back to the .bak (and tells the player) if the save is damaged.
+	var data: Variant = SafeSave.read_dict(save_path, "Pilot save")
 	if typeof(data) != TYPE_DICTIONARY:
-		push_warning("GameState: save unreadable, starting a new game")
 		new_game()
 		return
 	inventory = []

@@ -77,5 +77,5 @@ func _run() -> void:
 		await _save(out)
 	for p in [GameState.save_path, HubState.save_path, LootVault.save_path]:
 		if FileAccess.file_exists(p):
-			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
+			SafeSave.remove_all(p)
 	get_tree().quit(0)

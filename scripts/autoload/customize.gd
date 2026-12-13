@@ -204,19 +204,14 @@ func apply_loadout(i: int, with_paint: bool = true, jury_blocked: bool = false) 
 
 
 func save_custom() -> void:
-	var f := FileAccess.open(save_path, FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify(to_dict(), "  "))
+	SafeSave.write_json(save_path, to_dict())
 
 
 func load_custom() -> void:
 	robot_paint = PaintScript.default_paint()
 	loadouts = []
 	_ensure_loadouts()
-	if not FileAccess.file_exists(save_path):
-		return
-	var f := FileAccess.open(save_path, FileAccess.READ)
-	var data: Variant = JSON.parse_string(f.get_as_text()) if f else null
+	var data: Variant = SafeSave.read_dict(save_path, "Paint and loadouts save")
 	if typeof(data) != TYPE_DICTIONARY:
 		return
 	var rp: Variant = data.get("robot_paint", {})

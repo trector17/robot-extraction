@@ -5,8 +5,8 @@ extends RefCounted
 ##   core_ability   C   | View / Back (gamepad)
 ## Every face button, shoulder, stick click and D-pad direction is taken by
 ## core controls or the gadget belt, so the ability takes the View/Back
-## button, which was only a third duplicate of camera_toggle (camera stays
-## on Y and D-pad up).
+## button (camera stays on Y). C34: View is also the modifier for the gadget
+## slot chords (PadChords), so on a pad the ability fires on a View tap.
 
 const ACTION := "core_ability"
 

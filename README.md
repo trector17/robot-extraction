@@ -68,20 +68,22 @@ You see through the robot's optics (headset view) by default. Press **V** (or **
 | Aim / look | Mouse | Right stick (light aim friction near enemies) |
 | Fire left / right arm | Left / right mouse | LT / RT |
 | Heavy melee (fist, club, hammer) | Hold fire to charge, release to swing | Same |
-| Boost (hold, adds heat) | Shift | LB or L3 |
-| Boost dash (22 heat, 1.2 s cooldown) | Space | X or RB |
+| Boost (hold, adds heat) | Shift | LB |
+| Boost dash (22 heat, 1.2 s cooldown) | Space | X |
 | Vent heat (no firing, +25% damage taken while venting) | R | B |
-| Switch headset / drone camera | V | Y or D-pad up |
+| Switch headset / drone camera | V | Y |
 | Pick up a part | E (tap) | A |
 | Strip a wreck, search a container, lift a crate | E (hold) | A (hold) |
-| Drop a carried crate | G | |
+| Drop a carried crate | G | R3 (right stick click) |
 | Inventory (cargo grid, mods) | Tab or I | D-pad down |
-| Tactical map | M | |
-| Use gadget in belt slot 1-4 (hold to aim a throw, release to throw) | 1 / 2 / 3 / 4 | |
+| Tactical map | M | D-pad up |
+| Use gadget in belt slot 1-4 (hold to aim a throw, release to throw) | 1 / 2 / 3 / 4 | Hold View + D-pad up / right / down / left |
 | Select next gadget / previous | Q | D-pad right / D-pad left |
-| Use the selected gadget (hold to aim, release to throw) | F | R3 (right stick click) |
-| Core ability (Overdrive; Phase Step goes where you're moving) | C | View / Back |
+| Use the selected gadget (hold to aim, release to throw) | F | RB |
+| Core ability (Overdrive; Phase Step goes where you're moving) | C | View / Back (tap) |
 | Free the mouse cursor | Esc (click the game to recapture) | Start |
+
+**Gamepad.** Every pad button has one job. View is also a modifier: hold it and press a D-pad direction to use gadget slot 1-4 (up, right, down, left), or tap it for the core ability (on a pad the ability fires when you let go of View). Inside the inventory and the loot window the pad drives a grid cursor: D-pad or left stick moves it, **A** picks up and puts down, **X** quick-moves (send across, wear a part, mount a mod), **Y** rotates the held item or opens a chassis hold, **LB / RB** jump between grids, **View** takes all (loot window) or drops the item (inventory), and **B** cancels, then closes. The mech bay and the pause menu follow the D-pad / left stick too (A select, B back, X on a stash part opens the workshop, LB / RB switch settings tabs). Pad buttons can be rebound under Settings > Controls > Gamepad. The full pad layout is in `data/mechanics/controls.json` (`pad_layout`).
 
 Tuning for camera, sensitivity, dash and per-locomotion momentum is in `data/mechanics/controls.json`. Weapon behaviour numbers are in `data/mechanics/weapons.json`, and enemy AI numbers are in `data/mechanics/ai.json`.
 
@@ -216,7 +218,7 @@ Set the belt in the mech bay with **GADGETS** on the top bar. You can buy gadget
 
 ### Core abilities (Overdrive)
 
-Every core part grants one active ability. Press **C** (gamepad: **View/Back**) in a run. The core's tooltip in the mech bay shows which one you get, and a widget left of the heat bar shows the cooldown. Cheap cores get weaker versions (60% for a Junk Cell up to 130% for a Mystic core).
+Every core part grants one active ability. Press **C** (gamepad: tap **View/Back**) in a run. The core's tooltip in the mech bay shows which one you get, and a widget left of the heat bar shows the cooldown. Cheap cores get weaker versions (60% for a Junk Cell up to 130% for a Mystic core).
 
 | Ability | Cores | Effect |
 |---|---|---|

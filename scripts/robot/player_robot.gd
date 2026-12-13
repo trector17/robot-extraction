@@ -92,6 +92,7 @@ func _ready() -> void:
 	if not GameState.deploying_junk:  # gadgets: junk runs cost nothing, so they carry no belt
 		GadgetBelt.attach(self)  # gadgets: belt slots 1-4 (scripts/gadgets/gadget_belt.gd)
 	CoreAbility.attach(self)  # abilities: core Overdrive ability on C (scripts/abilities/core_ability.gd)
+	PadChords.attach(self)  # C34: pad View layer (tap = ability, View + D-pad = gadget slots)
 
 	damaged.connect(_on_damaged_feel)
 	weapon_fired.connect(_on_weapon_fired_feel)

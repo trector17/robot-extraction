@@ -801,8 +801,18 @@ func _take_all_wreck(entries: Array) -> int:
 		if not ((job as Dictionary).get("into", {}) as Dictionary).is_empty():
 			continue
 		var je := entry_of("loot", String(job["key"]))
-		if not je.is_empty():
-			sim.add("ta_busy_" + String(job["key"]), je["size"])
+		if je.is_empty():
+			continue
+		# A strip dragged onto a cell lands there (see _finish_strip), so
+		# reserve that spot; otherwise it auto-places like the real one will.
+		var jsize: Vector2i = je["size"]
+		var jcell: Vector2i = job.get("cell", Vector2i(-1, -1))
+		var jrot := bool(job.get("rot", false))
+		var bk := "ta_busy_" + String(job["key"])
+		if jcell != Vector2i(-1, -1) and sim.can_place(jsize, jcell.x, jcell.y, jrot):
+			sim.place(bk, jcell.x, jcell.y, jrot, jsize)
+		else:
+			sim.add(bk, jsize)
 	if not _ta_active:
 		_ta_active = true
 		_ta_done = 0

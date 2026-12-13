@@ -204,6 +204,7 @@ func _test_wreck(_yard: Node3D, player: PlayerRobot) -> void:
 	check(enemy.salvage.size() == salvage0 - 1 and player.cargo_parts.has(String(first["id"])), "after the timer the part is in the bag")
 	check(ls.put_back(String(player.cargo_entries()[0]["key"])) != "", "you can't stash things in a wreck")
 	await _test_wreck_take_all_skips(ls, enemy, player)
+	await _test_wreck_take_all_after_drag(ls, enemy, player)
 	# Full bag stops the strip queue instead of hanging
 	var k := 0
 	while player.cargo_bag().fits(Vector2i(1, 1)) and k < 60:
@@ -264,6 +265,65 @@ func _test_wreck_take_all_skips(ls: LootScreen, enemy: Robot, player: PlayerRobo
 	check(ls._strip_queue.is_empty() and not ls._ta_active, "the batch is finished")
 	# Restore for the rest of the wreck test.
 	enemy.salvage = saved_salvage
+	player.cargo_parts.assign(saved_parts)
+	player.cargo_instances.assign(saved_inst)
+	player.cargo_layout = saved_lay
+	ls.refresh()
+
+
+## C38 (Codex P2): Take All on a wreck counts a strip you dragged onto a cell
+## as landing on that cell, so a part that only fits around it is accepted.
+func _test_wreck_take_all_after_drag(ls: LootScreen, enemy: Robot, player: PlayerRobot) -> void:
+	var saved_salvage := enemy.salvage.duplicate(true)
+	var saved_parts := player.cargo_parts.duplicate()
+	var saved_inst := player.cargo_instances.duplicate(true)
+	var saved_lay := player.cargo_layout.duplicate(true)
+	var saved_cap := player.cargo_capacity
+	var saved_atts := player.cargo_attachments.duplicate()
+	var saved_items := LootVault.run_items.duplicate()
+	player.cargo_parts.clear()
+	player.cargo_instances.clear()
+	player.cargo_attachments.clear()
+	LootVault.run_items.clear()
+	player.cargo_layout.clear()
+	player.cargo_capacity = 6
+	var gun := "scrap_rifle"
+	var big := "light_frame"
+	check(player.cargo_grid_dims() == Vector2i(6, 2) and InvItems.part_size(gun) == Vector2i(1, 2) and InvItems.part_size(big) == Vector2i(2, 2), "test layout: 6x2 bag, 1x2 gun, 2x2 frame")
+	# A gun in column 2 leaves cols 0-1 and 3-5 free.
+	var before := ls._bag_keys()
+	player.add_cargo(gun)
+	var fk := ls._new_key(before)
+	var mv := CargoOps.move(player, fk, Vector2i(2, 0), false)
+	check(mv == "" and player.cargo_entries().size() == 1, "filler gun sits in column 2 (%s, %d entries)" % [mv, player.cargo_entries().size()])
+	enemy.salvage = [{"slot": "right_arm", "id": gun}, {"slot": "chassis", "id": big}, {"slot": "legs", "id": big}]
+	ls.refresh()
+	var gk := ""
+	for e in ls.source_entries():
+		if String(e["id"]) == gun:
+			gk = String(e["key"])
+	# Drag the wreck's gun to column 3: cols 0-1 and 4-5 stay free for two
+	# frames. Auto-placed (column 0) it would leave room for only one.
+	check(ls.take(gk, Vector2i(3, 0), false) == "" and not ls.strip_job.is_empty(), "dragging the gun to a cell starts its strip")
+	var queued := ls.take_all()
+	check(queued == 2 and ls._ta_left.is_empty(), "take all counts the dragged strip's cell, so both frames are queued (%d queued, left %s)" % [queued, ls._ta_left.values()])
+	var guard := 0
+	while not ls.strip_job.is_empty() and guard < 10:
+		ls.strip_job["t"] = 999.0
+		await _frames(2)
+		guard += 1
+	check(enemy.salvage.is_empty() and player.cargo_parts.count(big) == 2 and player.cargo_parts.count(gun) == 2, "the gun and both frames end up in the bag")
+	var gun_at := false
+	var bag := player.cargo_bag()
+	var k2 := bag.key_at(Vector2i(3, 0))
+	for e in player.cargo_entries():
+		if String(e["key"]) == k2 and String(e["id"]) == gun:
+			gun_at = true
+	check(gun_at, "the dragged gun landed on its chosen cell")
+	enemy.salvage = saved_salvage
+	player.cargo_capacity = saved_cap
+	player.cargo_attachments.assign(saved_atts)
+	LootVault.run_items.merge(saved_items)
 	player.cargo_parts.assign(saved_parts)
 	player.cargo_instances.assign(saved_inst)
 	player.cargo_layout = saved_lay

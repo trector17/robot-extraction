@@ -503,6 +503,7 @@ static func _test_lock_buyback(t: Node, m: Node3D) -> void:
 	t.check(not Workshop.fuse_partners(String(hulls[1]["uid"])).has(keep), "lock: it's never used up as fusion fodder")
 	t.check(VendorLogic.cheapest_spare("brawler_hull") != keep, "lock: 'sell one' picks an unlocked copy")
 	t.check(PartModels.block_tag("Locked").begins_with("LOCKED"), "lock: the mat shows a LOCKED tag")
+	t.check(not HomeRecycler.candidates().any(func(d: Dictionary) -> bool: return String(d["uid"]) == keep), "lock: the recycler belt leaves locked copies off (Codex P2)")
 	t.check(not GameState.toggle_lock(keep) and VendorLogic.sell_block_reason_uid(keep) == "", "lock: unlocking makes it sellable again")
 	# buyback
 	HubState.credits = 1000
@@ -515,7 +516,9 @@ static func _test_lock_buyback(t: Node, m: Node3D) -> void:
 	br.refresh_buyback()
 	t.check(br.buyback_nodes.size() == 1 and String((br.buyback_nodes[0]["click"] as HubClickable).tooltip).contains("buy it back"), "buyback: the sold part sits on the SOLD TODAY shelf")
 	var cr := HubState.credits
+	var sold_n := int(HubState.stats.get("parts_sold", 0))
 	t.check(br.buy_back(0), "buyback: clicking it buys it back")
+	t.check(int(HubState.stats.get("parts_sold", 0)) == maxi(0, sold_n - 1), "buyback: the sale no longer counts toward sell contracts (Codex P2)")
 	var back := GameState.instances_of("brawler_hull").filter(func(i: Dictionary) -> bool: return int(i["stars"]) == 1)
 	t.check(back.size() == 1 and HubState.credits == cr - price, "buyback: the same copy (1 star) returns for the same price")
 	t.check(VendorLogic.buyback_list().is_empty() and br.buyback_nodes.is_empty(), "buyback: the shelf empties")

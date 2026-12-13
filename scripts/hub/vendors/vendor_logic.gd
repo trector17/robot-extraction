@@ -138,6 +138,8 @@ static func buy_back(i: int) -> String:
 	if not HubState.change("credits", -int(e["price"]), "buyback_part"):
 		return ""
 	items.remove_at(i)
+	# Undo the sale's count so sell-and-buy-back can't farm sell contracts.
+	HubState.stats["parts_sold"] = maxi(0, int(HubState.stats.get("parts_sold", 0)) - 1)
 	var uid := GameState.add_part(e["inst"])
 	GameState.save_game()
 	HubState.save_game()

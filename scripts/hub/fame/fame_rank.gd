@@ -162,6 +162,41 @@ static func champions_rank() -> int:
 	return _first_rank(func(d: Dictionary) -> bool: return bool(d.get("champions", false)))
 
 
+## Highest part tier a Ranked Ring rival in this rank's division carries
+## (playtest 2 ECON-3: the Scrap League no longer draws Mystic builds).
+static func rival_max_tier(r: int = -1) -> int:
+	return int(info(r).get("rival_max_tier", 5))
+
+
+## "Standard parts or lower" (or "any parts"): what division rivals carry.
+static func rival_parts_text(r: int = -1) -> String:
+	var t := rival_max_tier(r)
+	if t >= PartDB.TIER_NAMES.size() - 1:
+		return "any parts"
+	return "%s parts or lower" % PartDB.TIER_NAMES[clampi(t, 0, PartDB.TIER_NAMES.size() - 1)]
+
+
+## "Scrap League: rivals on Standard parts or lower" style line.
+static func division_line(r: int = -1, sep: String = ": ") -> String:
+	return "%s%srivals on %s" % [division(r), sep, rival_parts_text(r)]
+
+
+## Everything that opened going from rank `from_rank` up to `to_rank`
+## (several ranks at once list them all), for the rank-up banner (ECON-5).
+static func unlock_lines(from_rank: int, to_rank: int) -> Array[String]:
+	var out: Array[String] = []
+	from_rank = maxi(0, from_rank)
+	to_rank = mini(to_rank, count() - 1)
+	for r in range(from_rank + 1, to_rank + 1):
+		var perk := String(info(r).get("perk", ""))
+		for bit in perk.split(", ", false):
+			out.append(bit.substr(0, 1).to_upper() + bit.substr(1))
+	# Only the division you land in matters, even after a multi-rank jump.
+	if to_rank > from_rank and (division(to_rank) != division(from_rank) or rival_max_tier(to_rank) != rival_max_tier(from_rank)):
+		out.append("Ring: " + division_line(to_rank, ", "))
+	return out
+
+
 # ------------------------------------------------------------------ raids
 ## Fame for one extracted run (playtest 2, ECON-1: raids must be a real
 ## Fame source). kills: {boss, rival, bots} landed by the pilot this run.

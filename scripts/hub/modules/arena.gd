@@ -239,12 +239,13 @@ func ranked_odds(opp: int = -1, fights: int = ODDS_FIGHTS) -> float:
 ## The rivals your next ranked entry can draw (the closest-rated in your
 ## weight class). Which one you get is rolled when you pay.
 ##
-## Named champions only take on pilots of a high enough Fame rank (D6). A
+## Named champions only take on pilots of a high enough Fame rank (D6), and
+## your division caps the rivals' part tiers (ECON-3). A
 ## rival the bookmakers give you under LONG_SHOT against is skipped while
 ## enough closer contests remain, so a near-0% champion doesn't come round
 ## every third fight (playtest 2 RING-6).
 func ranked_bracket() -> Array:
-	var cands := ArenaRivals.bracket(pool, ArenaRivals.weight_class(GameState.loadout), player_elo(), GameState.loadout, FameRank.champions_open())
+	var cands := ArenaRivals.bracket(pool, ArenaRivals.weight_class(GameState.loadout), player_elo(), GameState.loadout, FameRank.champions_open(), FameRank.rival_max_tier())
 	cands = cands.slice(0, ArenaRivals.BRACKET_SIZE + 3)
 	var fair := cands.filter(func(i: int) -> bool: return ranked_odds(i, BRACKET_FIGHTS) >= LONG_SHOT)
 	if fair.size() >= ArenaRivals.BRACKET_SIZE:

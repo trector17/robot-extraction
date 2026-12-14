@@ -248,7 +248,7 @@ func _map_pass(map_id: String) -> void:
 	await _frames(2)
 	check(expired[0] and rc.is_expired, "%s: clock expired" % map_id)
 	check(w.run_over, "%s: run ended at 0:00" % map_id)
-	check(GameState.runs == runs_before + 1 and GameState.last_report.begins_with("LINK SEVERED"), "%s: counted as a sever, not an extract" % map_id)
+	check(GameState.runs == runs_before + 1 and GameState.last_report.begins_with("[Raid timer expired] LINK SEVERED"), "%s: counted as a sever, not an extract (LAST RUN says the timer expired)" % map_id)
 	check(w.hud.center_text.begins_with("LINK SEVERED · RAID TIMER EXPIRED"), "%s: banner says the raid timer expired" % map_id)
 	w.queue_free()
 	await _frames(5)

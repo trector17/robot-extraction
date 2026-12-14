@@ -12,7 +12,9 @@ extends Node
 ## World contract (all optional except player/world_info): player, map_id,
 ## world_info, director, run_over, log_msg(), _banner(), add_alert().
 ##
-## Events: supply_drop, hauler_convoy, mag_storm, bounty_mark, lockdown_vault
+## Events: supply_drop, hauler_convoy, mag_storm, bounty_mark, lockdown_vault,
+## last_lift (C63: late-run only). C63 also adds late-run slots
+## (RaidEventDB.late_schedule) and event exits (open_event_exit).
 ## (scripts/events/*.gd, base class RaidEvent).
 
 signal event_started(event: RaidEvent)
@@ -25,6 +27,7 @@ const EVENT_SCRIPTS := {
 	"mag_storm": preload("res://scripts/events/mag_storm.gd"),
 	"bounty_mark": preload("res://scripts/events/bounty_mark.gd"),
 	"lockdown_vault": preload("res://scripts/events/lockdown_vault.gd"),
+	"last_lift": preload("res://scripts/events/last_lift.gd"),  # C63
 }
 const TERMINAL_MAP_RANGE := 70.0
 
@@ -38,6 +41,8 @@ var elapsed: float = 0.0
 var time_scale: float = 1.0
 var auto_schedule: bool = true
 var schedule: Array = []        # [{id, zone, start, index, started}]
+var late_schedule: Array = []   # C63: late-run slots [{id, zone, start, index, late, started}]
+var event_exits: Array = []     # C63: ExtractPoints opened by events (Last Lift, Wreck Lift)
 var events: Array = []          # every RaidEvent started this run
 var terminals: Array = []       # HackTerminal
 var revealed: Array = []        # [{pos: Vector3, until: float}]
@@ -56,6 +61,9 @@ func setup(p_world: Node3D, p_map_id: String, p_seed: int) -> void:
 	run_seed = force_seed if force_seed != 0 else p_seed
 	schedule = RaidEventDB.schedule(run_seed, map_id)
 	for s in schedule:
+		s["started"] = false
+	late_schedule = RaidEventDB.late_schedule(run_seed, map_id, schedule)  # C63
+	for s in late_schedule:
 		s["started"] = false
 	var plan := TerminalPlacer.plan(_world_info(), map_id, run_seed ^ 0x5eed, avoid_list())
 	for t in TerminalPlacer.spawn(world, plan, self):
@@ -93,6 +101,7 @@ func _process(delta: float) -> void:
 			if not bool(s["started"]) and elapsed >= float(s["start"]):
 				s["started"] = true
 				start_event(String(s["id"]), String(s["zone"]), int(s["index"]))
+		_tick_late_schedule()  # C63
 	for e in events:
 		if is_instance_valid(e) and (e as RaidEvent).is_active():
 			(e as RaidEvent).tick(delta)
@@ -102,7 +111,7 @@ func _process(delta: float) -> void:
 
 ## Starts an event right now. zone "" picks one from the event's weights.
 ## Returns null if the event cannot run on this map.
-func start_event(id: String, zone: String = "", index: int = -1) -> RaidEvent:
+func start_event(id: String, zone: String = "", index: int = -1, late: bool = false) -> RaidEvent:
 	if not EVENT_SCRIPTS.has(id):
 		push_warning("RaidEvents: unknown event '%s'" % id)
 		return null
@@ -116,6 +125,7 @@ func start_event(id: String, zone: String = "", index: int = -1) -> RaidEvent:
 			zone = "outer"
 	var ev: RaidEvent = EVENT_SCRIPTS[id].new()
 	ev.setup(id, cfg, zone, self, world, hash([run_seed, id, idx, "ev"]))
+	ev.late_run = late  # C63
 	world.add_child(ev)
 	if not ev.begin():
 		ev.queue_free()
@@ -421,3 +431,57 @@ func _player_pos() -> Vector2:
 func _world_info() -> Dictionary:
 	var wi: Variant = world.get("world_info") if world else null
 	return wi if wi is Dictionary else {}
+
+
+# ------------------------------------------------------------ late run (C63)
+## Starts due late-run slots. A slot whose event can't fit before the raid
+## clock runs out is dropped quietly.
+func _tick_late_schedule() -> void:
+	for s in late_schedule:
+		if bool(s["started"]) or elapsed < float(s["start"]):
+			continue
+		s["started"] = true
+		start_event(String(s["id"]), String(s["zone"]), int(s["index"]), true)
+
+
+## Seconds left on the raid clock (INF when the world has none, e.g. tests).
+func clock_remaining() -> float:
+	var rc: Variant = world.get("raid_clock") if world else null
+	if rc is RaidClock and is_instance_valid(rc):
+		return (rc as RaidClock).remaining
+	return INF
+
+
+## True when an exit that needs `seconds` before it opens can still be
+## reached and held before the raid clock hits 0:00.
+func exit_fits(seconds: float) -> bool:
+	var hold := float(world.get("hold_seconds")) if world and world.get("hold_seconds") != null else MapDB.extract_hold_seconds()
+	return clock_remaining() >= seconds + hold + RaidClock.LIFT_MARGIN
+
+
+## Opens an event exit at `pos`: a lift that is inbound for `inbound`
+## seconds (state "calling", flare on the map), holds open for `open_secs`
+## and then goes dark for good. Registered with DeployWorld so the pad,
+## minimap and extract hold work like any other exit. Returns null when the
+## raid clock can't fit it.
+func open_event_exit(pos: Vector3, exit_id: String, exit_name: String, inbound: float, open_secs: float) -> ExtractPoint:
+	if world == null or not exit_fits(inbound):
+		return null
+	var p := ExtractPoint.new()
+	p.setup({"id": exit_id, "name": exit_name, "zone": MapDB.zone_at(map_id, pos), "mode": "call_in",
+		"call_seconds": inbound, "open_seconds": open_secs, "pos": [pos.x, pos.z]}, MapDB.extract_radius())
+	p.set_meta("event_exit", true)
+	world.add_child(p)
+	p.state = "calling"
+	p.timer = maxf(0.1, inbound)
+	p._refresh()
+	# A spent event lift never comes back (a plain call_in pad would idle
+	# and take a new call).
+	p.closed.connect(func(pt: ExtractPoint) -> void:
+		if pt.state == "idle":
+			pt.close_for_good())
+	var eps: Variant = world.get("extract_points")
+	if eps is Array:
+		(eps as Array).append(p)
+	event_exits.append(p)
+	return p

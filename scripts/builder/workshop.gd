@@ -235,6 +235,87 @@ static func fuse_partners(uid: String) -> Array[String]:
 	return out
 
 
+## C78 (H22): fodder points one fuse needs (an exact copy is worth 1).
+static func fuse_points_needed() -> float:
+	return float(FUSE_COUNT - 1)
+
+
+static func _fodder_cfg() -> Dictionary:
+	return data().get("fuse_fodder", {})
+
+
+## Fodder points `fodder_uid` is worth when fused into `uid`: 1 for an exact
+## copy, slot_value_by_stars / family_value (data/workshop.json) for another
+## part of the same slot, same stars and same-or-higher base tier, else 0.
+static func fodder_value(uid: String, fodder_uid: String) -> float:
+	var inst := GameState.get_instance(uid)
+	var other := GameState.get_instance(fodder_uid)
+	if inst.is_empty() or other.is_empty() or uid == fodder_uid:
+		return 0.0
+	if int(other["stars"]) != int(inst["stars"]) or not is_upgradable(other):
+		return 0.0
+	if GameState.is_equipped(fodder_uid) or GameState.is_locked(fodder_uid):
+		return 0.0
+	var cfg := _fodder_cfg()
+	if String(other["id"]) == String(inst["id"]):
+		return float(cfg.get("exact_value", 1.0))
+	var p := _part(inst)
+	var q := _part(other)
+	if String(q.get("slot", "")) != String(p.get("slot", "")) or int(q.get("tier", 0)) < int(p.get("tier", 0)):
+		return 0.0
+	var fam := String(p.get("family", ""))
+	if fam != "" and fam == String(q.get("family", "")):
+		return float(cfg.get("family_value", 1.0))
+	var by_star: Array = cfg.get("slot_value_by_stars", [1.0, 0.5, 0.5])
+	if by_star.is_empty():
+		return 0.0
+	return float(by_star[clampi(int(inst["stars"]), 0, by_star.size() - 1)])
+
+
+## Every part that could feed a fuse of `uid`, best pick first: exact copies
+## (unrefined, cheapest first), then other same-slot fodder, cheapest
+## (break-down value per point) first; unrefined, affix-free, lower-tier
+## parts preferred.
+static func fuse_fodder(uid: String) -> Array[String]:
+	var out: Array[String] = fuse_partners(uid)
+	var inst := GameState.get_instance(uid)
+	if inst.is_empty():
+		return out
+	var slot_out: Array[String] = []
+	for other in GameState.inventory:
+		var ou := String(other["uid"])
+		if String(other["id"]) != String(inst["id"]) and fodder_value(uid, ou) > 0.0:
+			slot_out.append(ou)
+	slot_out.sort_custom(func(a: String, b: String) -> bool:
+		var ia := GameState.get_instance(a)
+		var ib := GameState.get_instance(b)
+		# Spare refined/affixed and higher-tier parts first, then go by value.
+		var ka := int(ia["refine"]) + (ia.get("affixes", []) as Array).size() + 10 * _tier(ia)
+		var kb := int(ib["refine"]) + (ib.get("affixes", []) as Array).size() + 10 * _tier(ib)
+		if ka != kb:
+			return ka < kb
+		var va := float(breakdown_value(a)) / fodder_value(uid, a)
+		var vb := float(breakdown_value(b)) / fodder_value(uid, b)
+		return va < vb if va != vb else a < b)
+	out.append_array(slot_out)
+	return out
+
+
+## What fusing `uid` would use up: {"uids": [...], "points": float,
+## "need": float, "ready": bool}. Takes fodder in fuse_fodder order until
+## the points are met.
+static func fuse_plan(uid: String) -> Dictionary:
+	var need := fuse_points_needed()
+	var picked: Array[String] = []
+	var pts := 0.0
+	for f in fuse_fodder(uid):
+		if pts >= need - 0.001:
+			break
+		picked.append(f)
+		pts += fodder_value(uid, f)
+	return {"uids": picked, "points": pts, "need": need, "ready": pts >= need - 0.001}
+
+
 static func fuse_cost(uid: String) -> int:
 	var inst := GameState.get_instance(uid)
 	return 0 if inst.is_empty() else 20 * (_tier(inst) + 1) * (int(inst["stars"]) + 1)
@@ -245,8 +326,9 @@ static func fuse_credits(uid: String) -> int:
 	return 0 if inst.is_empty() else _cr_table("fuse", _tier(inst)) * (int(inst["stars"]) + 1)
 
 
-## Fuses `uid` with the two cheapest matching copies: the result keeps
-## `uid`, gains a star and is fully repaired. The other two are destroyed.
+## Fuses `uid` with the fodder fuse_plan picks (two exact copies, or other
+## same-slot parts per C78): the result keeps `uid`, gains a star and is
+## fully repaired. The fodder is destroyed.
 static func fuse(uid: String) -> String:
 	var inst := GameState.get_instance(uid)
 	if inst.is_empty():
@@ -255,27 +337,39 @@ static func fuse(uid: String) -> String:
 		return "Junk parts and AI chips can't be fused."
 	if int(inst["stars"]) >= MAX_STARS:
 		return "Already at %d stars." % MAX_STARS
-	var partners := fuse_partners(uid)
-	if partners.size() < FUSE_COUNT - 1:
-		return "Need %d more unequipped %s at %d stars." % [FUSE_COUNT - 1 - partners.size(), PartDB.part_name(String(inst["id"])), int(inst["stars"])]
+	var plan := fuse_plan(uid)
+	if not bool(plan["ready"]):
+		return "Need %s more fodder: unequipped %s or other %s parts (%s or better) at %d stars." % [
+			points_text(float(plan["need"]) - float(plan["points"])), PartDB.part_name(String(inst["id"])),
+			String(_part(inst).get("slot", "")), PartDB.tier_name(String(inst["id"])), int(inst["stars"])]
 	var c := fuse_cost(uid)
 	var cr := fuse_credits(uid)
 	var why := short_message("fuse", c, cr)
 	if why != "":
 		return why
 	_pay(c, cr, "workshop_fuse")
-	for i in FUSE_COUNT - 1:
-		var other := GameState.get_instance(partners[i])
-		# Keep the best affixes: if a partner has more, the result inherits them.
-		if (other.get("affixes", []) as Array).size() > (inst.get("affixes", []) as Array).size():
-			inst["affixes"] = (other["affixes"] as Array).duplicate(true)
-		# Keep the highest refine level among the fused copies.
-		inst["refine"] = maxi(int(inst["refine"]), int(other["refine"]))
-		GameState.remove_part(partners[i])
+	for f in plan["uids"]:
+		var other := GameState.get_instance(String(f))
+		# Exact copies pass on their best affixes and highest refine;
+		# other-part fodder (C78) is just material.
+		if String(other["id"]) == String(inst["id"]):
+			if (other.get("affixes", []) as Array).size() > (inst.get("affixes", []) as Array).size():
+				inst["affixes"] = (other["affixes"] as Array).duplicate(true)
+			inst["refine"] = maxi(int(inst["refine"]), int(other["refine"]))
+		GameState.remove_part(String(f))
 	inst["stars"] = int(inst["stars"]) + 1
 	inst["condition"] = 1.0
 	GameState.save_game()
 	return ""
+
+
+## "1", "½", "1½" for fodder points.
+static func points_text(p: float) -> String:
+	var whole := int(floor(p + 0.001))
+	var half := p - whole > 0.25
+	if whole == 0 and half:
+		return "½"
+	return "%d%s" % [whole, "½" if half else ""]
 
 
 # ------------------------------------------------------------------ refine

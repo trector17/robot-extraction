@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tests/c78_fusion_fodder_test.gd" id="1_c78"]
+
+[node name="C78FusionFodderTest" type="Node"]
+script = ExtResource("1_c78")

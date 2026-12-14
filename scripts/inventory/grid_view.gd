@@ -38,6 +38,10 @@ var hover_cell: Vector2i = Vector2i(-1, -1)
 var progress: Dictionary = {}
 ## Dim tint + caption over the whole grid (e.g. "BAG FULL").
 var caption: String = ""
+## Optional (C29): e -> {"per_cell": Cr, "cmp": 1 better / -1 worse / 0}.
+## When set, each tile shows its value per cell and a better/worse arrow
+## (vs the part fitted in that slot) under its name.
+var value_marks: Callable = Callable()
 var _hover_key: String = ""
 var _pressed: bool = false
 
@@ -293,6 +297,8 @@ func _draw_tile(e: Dictionary, key: String, cells: Rect2i, font: Font, alpha: fl
 	var tp := r.position + Vector2(5, fs + 2)
 	draw_string(font, tp + Vector2(1, 1), title, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 8, fs, Color(0, 0, 0, 0.85 * alpha))
 	draw_string(font, tp, title, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 8, fs, Color(Style.TEXT, alpha))
+	if value_marks.is_valid():
+		_draw_value_mark(value_marks.call(e), r, tp, font, alpha)
 	var sub := ""
 	var sub_col := Style.TEXT_DIM
 	match String(e["kind"]):
@@ -332,6 +338,30 @@ func _draw_tile(e: Dictionary, key: String, cells: Rect2i, font: Font, alpha: fl
 		draw_rect(bar, Color(0.1, 0.1, 0.12))
 		draw_rect(Rect2(bar.position, Vector2(bar.size.x * f, bar.size.y)), Style.ACCENT)
 		draw_rect(bar, Style.ACCENT.darkened(0.3), false, 1.0)
+
+
+## C29: an arrow and "60/c" under the name: green up = better than the fitted part,
+## red down = worse; then Credits per cell in gold.
+func _draw_value_mark(m: Dictionary, r: Rect2, tp: Vector2, font: Font, alpha: float) -> void:
+	var per := int(m.get("per_cell", 0))
+	var cmp := int(m.get("cmp", 0))
+	if per <= 0 and cmp == 0:
+		return
+	var vfs := clampi(int(cell_px * 0.13), 10, 15)
+	var y := tp.y + vfs + 4
+	var x := tp.x
+	if cmp != 0:
+		var h := vfs * 0.8
+		var c := Style.GOOD if cmp > 0 else Style.BAD
+		var top := y - vfs * 0.85
+		var pts := PackedVector2Array([Vector2(x, top + h), Vector2(x + h, top + h), Vector2(x + h * 0.5, top)]) if cmp > 0 \
+			else PackedVector2Array([Vector2(x, top), Vector2(x + h, top), Vector2(x + h * 0.5, top + h)])
+		draw_colored_polygon(pts, Color(c, alpha))
+		x += h + 4
+	if per > 0:
+		var txt := "%d/c" % per
+		draw_string(font, Vector2(x + 1, y + 1), txt, HORIZONTAL_ALIGNMENT_LEFT, r.end.x - x - 4, vfs, Color(0, 0, 0, 0.85 * alpha))
+		draw_string(font, Vector2(x, y), txt, HORIZONTAL_ALIGNMENT_LEFT, r.end.x - x - 4, vfs, Color(Style.SCRAP, alpha))
 
 
 ## Chassis tiles: a small "HOLD used/total" tag (bottom-left) so you can

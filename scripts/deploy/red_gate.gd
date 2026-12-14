@@ -35,6 +35,11 @@ var blocker: Node3D = null
 ## added (RunGuard.risk_line), and lettered on the warning sign so the risk
 ## is known before the pilot commits.
 var risk_text: String = ""
+## "At stake: ~N Cr (haul + fitted)" lettered under the risk (C29). Set
+## before the gate is added; set_stake() re-letters it as the haul grows.
+var stake_text: String = ""
+var _sign_label: Label3D
+var _sign_base: String = ""
 var _seal_pending: bool = false
 
 var _body: StaticBody3D
@@ -134,7 +139,9 @@ func _build_warning_sign() -> void:
 	l.text = "POINT OF NO RETURN\nPast this gate you can only\nextract from the Red Yard"
 	if risk_text != "":
 		l.text += "\n" + risk_text.replace("Death here: ", "DEATH HERE:\n").to_upper()
-	l.font_size = SignKit.fit_size(l.text, 4.4 * SignKit.MARGIN, 2.4 * SignKit.MARGIN, 40, 0.009)
+	_sign_label = l
+	_sign_base = l.text
+	_letter_stake()
 	l.set_meta("sign_board", Vector2(4.4, 2.4))
 	l.pixel_size = 0.009
 	l.outline_size = 10
@@ -143,6 +150,21 @@ func _build_warning_sign() -> void:
 	l.double_sided = false
 	l.position = Vector3(0, 4.3, 0.1)
 	sign.add_child(l)
+
+
+## Re-letters the sign's "At stake" line (only when it changed).
+func set_stake(text: String) -> void:
+	if text == stake_text:
+		return
+	stake_text = text
+	_letter_stake()
+
+
+func _letter_stake() -> void:
+	if _sign_label == null:
+		return
+	_sign_label.text = _sign_base + ("\n" + stake_text.replace(" (", "\n(").to_upper() if stake_text != "" else "")
+	_sign_label.font_size = SignKit.fit_size(_sign_label.text, 4.4 * SignKit.MARGIN, 2.4 * SignKit.MARGIN, 40, 0.009)
 
 
 ## True when pos is on the Outer Yard side, close enough to use the gate.

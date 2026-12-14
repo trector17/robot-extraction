@@ -115,6 +115,8 @@ func strike(pos: Vector3) -> void:
 			continue
 		var d := Vector2(robot.global_position.x - pos.x, robot.global_position.z - pos.z).length()
 		if d < sr:
+			if robot is PlayerRobot:
+				robot.set_meta(RunEndScreen.CAUSE_META, "Mag storm strike")  # C27: named on the debrief
 			robot.take_hit("chassis", dmg * (1.0 - d / sr * 0.5), "energy", null)
 			if robot == player():
 				log_msg("Storm strike! Chassis fried.")

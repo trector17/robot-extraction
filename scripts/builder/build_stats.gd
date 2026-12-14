@@ -1,7 +1,7 @@
 class_name BuildStats
 extends RefCounted
 ## Build math for any loadout: weight, power and heat budgets, part-family
-## set bonuses, AI chip modifiers, and per-instance effects (condition,
+## set bonuses (2/3/4-piece tiers, C79), AI chip modifiers, and per-instance effects (condition,
 ## fusion stars, refine level, loot affixes, mounted attachments). Used by
 ## the garage UI and by robots at spawn, so the numbers the player sees
 ## are the numbers they get.
@@ -62,14 +62,76 @@ static func family_counts(lo: Dictionary) -> Dictionary:
 	return counts
 
 
-## Families whose threshold is met. Returns an array of family ids.
-static func active_sets(lo: Dictionary) -> Array[String]:
-	var out: Array[String] = []
+## A family's set tiers, fewest pieces first: [{pieces, mods, weapon_special?,
+## mechanic?}] (data/builder families, C79). Tiers stack. A family without
+## "tiers" falls back to the old single {threshold, mods} bonus.
+static func family_tiers(fam: String) -> Array:
+	var def: Dictionary = PartDB.families.get(fam, {})
+	if def.is_empty():
+		return []
+	var raw: Variant = def.get("tiers", null)
+	if not (raw is Array) or (raw as Array).is_empty():
+		return [{"pieces": int(def.get("threshold", 3)), "mods": def.get("mods", {})}]
+	var out: Array = (raw as Array).duplicate()
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.get("pieces", 0)) < int(b.get("pieces", 0)))
+	return out
+
+
+## Number of tiers of `fam` reached with `count` pieces equipped (0 = none).
+static func set_level(fam: String, count: int) -> int:
+	var lv := 0
+	for t in family_tiers(fam):
+		if count >= int((t as Dictionary).get("pieces", 99)):
+			lv += 1
+	return lv
+
+
+## Pieces needed for the first tier of `fam` (2 by default data).
+static func first_tier_pieces(fam: String) -> int:
+	var tiers := family_tiers(fam)
+	return int((tiers[0] as Dictionary).get("pieces", 3)) if not tiers.is_empty() else 3
+
+
+## Summed mods of every tier of `fam` reached with `count` pieces.
+static func set_mods(fam: String, count: int) -> Dictionary:
+	var out := {}
+	for t in family_tiers(fam):
+		if count >= int((t as Dictionary).get("pieces", 99)):
+			_merge(out, (t as Dictionary).get("mods", {}))
+	return out
+
+
+## One tier as text: its mods, then its mechanic ("+8% weight capacity").
+static func tier_text(t: Dictionary) -> String:
+	var bits: Array[String] = []
+	var md := describe_mods(t.get("mods", {}))
+	if md != "":
+		bits.append(md)
+	if String(t.get("mechanic", "")) != "":
+		bits.append(String(t["mechanic"]))
+	return ", ".join(bits)
+
+
+## Highest tier reached per family: {family_id: pieces of that tier}.
+static func set_tiers(lo: Dictionary) -> Dictionary:
+	var out := {}
 	var counts := family_counts(lo)
 	for fam in counts:
-		var def: Dictionary = PartDB.families.get(fam, {})
-		if not def.is_empty() and int(counts[fam]) >= int(def.get("threshold", 3)):
-			out.append(String(fam))
+		var best := 0
+		for t in family_tiers(String(fam)):
+			var need := int((t as Dictionary).get("pieces", 99))
+			if int(counts[fam]) >= need:
+				best = maxi(best, need)
+		if best > 0:
+			out[String(fam)] = best
+	return out
+
+
+## Families with at least their first tier active. Returns family ids.
+static func active_sets(lo: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	for fam in set_tiers(lo):
+		out.append(String(fam))
 	out.sort()
 	return out
 
@@ -147,8 +209,21 @@ static func compute(lo: Dictionary, instances: Dictionary = {}) -> Dictionary:
 	# (AI chip, head and chassis tradeoffs).
 	var mods := {}
 	var sets := active_sets(lo)
+	var counts := family_counts(lo)
+	var set_specials: Array[String] = []
 	for fam in sets:
-		_merge(mods, PartDB.families[fam].get("mods", {}))
+		_merge(mods, set_mods(fam, int(counts[fam])))
+		for t in family_tiers(fam):
+			var ws := String((t as Dictionary).get("weapon_special", ""))
+			if ws != "" and int(counts[fam]) >= int((t as Dictionary).get("pieces", 99)) and not set_specials.has(ws):
+				set_specials.append(ws)
+	# Set mechanics (C79): weapons with no on-hit special of their own get the
+	# set's (first one wins when two 4-piece sets both grant one).
+	if not set_specials.is_empty():
+		for slot in ["weapon_l", "weapon_r"]:
+			if part_data.has(slot) and String((part_data[slot] as Dictionary).get("special", "")) == "":
+				part_data[slot]["special"] = set_specials[0]
+				part_data[slot]["set_special"] = set_specials[0]
 	for slot in PartDB.SLOTS:
 		var pm: Variant = (part_data.get(slot, {}) as Dictionary).get("mods", {})
 		if pm is Dictionary:
@@ -225,7 +300,9 @@ static func compute(lo: Dictionary, instances: Dictionary = {}) -> Dictionary:
 		"cargo": cargo,
 		"rating": rating,
 		"sets": sets,
-		"family_counts": family_counts(lo),
+		"set_tiers": set_tiers(lo),
+		"set_specials": set_specials,
+		"family_counts": counts,
 		"mods": mods,
 		# Combat hooks: incoming damage multiplier, weapon spread multiplier,
 		# minimap scanner multiplier (a destroyed head worsens the last two in-run).

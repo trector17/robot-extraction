@@ -48,6 +48,7 @@ var _dragging: bool = false
 var _sub: Label                      # "LINK PAUSED" line, shows the economy profile
 var _profile_pick: OptionButton
 var _profile_note: Label
+var _gfx_note: Label
 var _rarity_key: HBoxContainer       # C55: tier pips + colours preview
 
 
@@ -551,17 +552,27 @@ func _refresh_rarity_key() -> void:
 		(l as Label).add_theme_color_override("font_color", Style.tier_color(int(l.get_meta("a11y_tier", 0))))
 
 
-## Text size changed: re-scale this menu (the HUD listens on its own).
-func _on_setting_changed(key: String) -> void:
-	if key == "text_scale" or key == "*":
-		A11y.scale_text(root)
-	if key == "rarity_palette" or key == "*":
-		_refresh_rarity_key()
-
-
 func _tab_graphics() -> Control:
 	var pv := _scroll_page("Graphics")
 	var v: VBoxContainer = pv[1]
+	_section(v, "Quality preset")
+	_option(v, "gfx_preset", "Preset", Settings.GFX_PRESETS,
+		"Sets every option under Quality at once. Changing one of them afterwards shows Custom.")
+	(_controls["gfx_preset"][0] as OptionButton).set_item_disabled(Settings.GFX_CUSTOM, true)
+	_gfx_note = Style.label("", 13, Style.TEXT_DIM)
+	_gfx_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(_gfx_note)
+	_section(v, "Quality")
+	_option(v, "postfx", "Post-processing", Settings.QUALITY_LEVELS,
+		"Ambient occlusion, screen-space reflections, bounce light and bloom. The biggest FPS saver on weak GPUs.")
+	_option(v, "vfx", "Particles / effects", Settings.QUALITY_LEVELS,
+		"How many particles sparks, smoke, rain and dust use.")
+	_option(v, "draw_distance", "Draw distance", Settings.DRAW_LEVELS,
+		"How far the 3D world is drawn (Near %d m, Medium %d m, Far %d m)." % Settings.DRAW_METERS)
+	_option(v, "shadows", "Shadow quality", Settings.SHADOW_LEVELS)
+	_option(v, "msaa", "Anti-aliasing (MSAA)", Settings.MSAA_LEVELS)
+	_toggle(v, "fxaa", "Smoothing (FXAA)", "Cheap edge smoothing, a little blurry. Good with MSAA off.")
+	_slider(v, "render_scale", "3D resolution", 0.5, 1.0, 0.05, _pct, "Lower renders the 3D world at fewer pixels for more FPS. UI stays sharp.")
 	_section(v, "Display")
 	_option(v, "window_mode", "Window mode", Settings.WINDOW_MODES)
 	_toggle(v, "vsync", "V-Sync")
@@ -569,12 +580,29 @@ func _tab_graphics() -> Control:
 	for c in Settings.FPS_CAPS:
 		caps.append("Unlimited" if c == 0 else "%d FPS" % c)
 	_option(v, "fps_cap", "Frame rate limit", caps)
-	_section(v, "Quality")
-	_slider(v, "render_scale", "3D resolution", 0.5, 1.0, 0.05, _pct, "Lower renders the 3D world at fewer pixels for more FPS. UI stays sharp.")
-	_option(v, "msaa", "Anti-aliasing (MSAA)", Settings.MSAA_LEVELS)
-	_option(v, "shadows", "Shadow quality", Settings.SHADOW_LEVELS)
 	_slider(v, "brightness", "Brightness", 0.6, 1.5, 0.02, _pct)
 	return pv[0]
+
+
+## Preset follows individual changes (and the other way round) while the
+## menu is open.
+func _on_setting_changed(key: String) -> void:
+	if key == "gfx_preset" or key == "*":
+		_refresh_controls()
+	# C55: text size re-scales this menu (the HUD listens on its own).
+	if key == "text_scale" or key == "*":
+		A11y.scale_text(root)
+	if key == "rarity_palette" or key == "*":
+		_refresh_rarity_key()
+
+
+func _refresh_gfx_note() -> void:
+	if _gfx_note == null:
+		return
+	var lines: Array[String] = ["Changes apply right away. Detail textures follow on the next area load."]
+	if Settings.gfx_from_command_line():
+		lines.append("%s preset set by --gfx for this session; pick a preset to save your own." % Settings.GFX_PRESETS[int(Settings.get_value("gfx_preset"))])
+	_gfx_note.text = " ".join(lines)
 
 
 func _tab_audio() -> Control:
@@ -718,12 +746,13 @@ func _refresh_controls() -> void:
 			(c as OptionButton).select(int(Settings.get_value(key)))
 	for action in _bind_buttons:
 		(_bind_buttons[action] as Button).text = Settings.binding_text(String(action))
+	_refresh_gfx_note()
 
 
 func _reset_tab() -> void:
 	var groups := [
 		["mouse_sens", "stick_sens", "invert_y", "fov", "camera_shake", "aim_assist", "rumble", "ui_scale", "hud_opacity", "show_hints", "show_fps", "close_window_on_hit"],
-		["window_mode", "vsync", "fps_cap", "render_scale", "msaa", "shadows", "brightness"],
+		["gfx_preset", "postfx", "vfx", "draw_distance", "fxaa", "window_mode", "vsync", "fps_cap", "render_scale", "msaa", "shadows", "brightness"],
 		["vol_master", "vol_sfx", "vol_ui", "vol_music", "mute_unfocused"],
 		["binds"],
 		["text_scale", "reduce_flashing", "captions", "rarity_palette"],

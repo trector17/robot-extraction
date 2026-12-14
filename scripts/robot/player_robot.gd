@@ -580,6 +580,26 @@ func has_interact_target() -> bool:
 	return loot_interact != null and loot_interact.has_target()
 
 
+## What one press of Interact drives right now, in the order
+## _handle_interact uses: world loot (container, crate, door, dig site) when
+## it is strictly closer than the nearest pickup and salvageable wreck, else
+## the loose pickup, else the wreck. {"kind": "world" | "pickup" | "wreck",
+## "node": Node3D}, or {} when none of those is in reach. The HUD control
+## hint reads this so it names what E will actually do.
+func interact_target() -> Dictionary:
+	var pickup := _nearest_in_group("pickups", PICKUP_RANGE)
+	var wreck := _nearest_wreck_with_salvage()
+	if loot_interact and can_act():
+		var t := loot_interact.world_target(pickup, wreck)
+		if t != null:
+			return {"kind": "world", "node": t}
+	if pickup:
+		return {"kind": "pickup", "node": pickup}
+	if wreck:
+		return {"kind": "wreck", "node": wreck}
+	return {}
+
+
 func _handle_interact(delta: float) -> void:
 	prompt_text = ""
 	# Auto-collect loose scrap from any nearby wreck.

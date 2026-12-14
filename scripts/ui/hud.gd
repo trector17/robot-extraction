@@ -56,7 +56,6 @@ const MAX_REAL_DELTA := 0.1
 const SPREAD_PER_SPEED := 18.0     # px of reticle spread at full move speed
 const SPREAD_BOOST := 12.0
 const SPREAD_SMOOTH := 12.0
-const HINT_TEXT := "WASD move · Mouse aim · LMB/RMB fire arms (hold heavy melee to charge) · Shift boost · Space dash · R vent · V camera · E pick up / hold to strip · Tab inventory · hold L run log · Esc menu"
 # C18 run log: every line gets a category with its own colour, glyph and
 # lifetime, so rules and warnings outlast weather chatter. The log column
 # stops short of the ability widget and its OVERDRIVE status label (drawn
@@ -330,15 +329,11 @@ func _build() -> void:
 	_log_t0 = Time.get_ticks_msec()
 	_ensure_log_action()
 
-	# Controls hint (bottom right)
-	var hint := _label(HINT_TEXT, 13, Color(0.8, 0.8, 0.8))
-	hint.name = "ControlsHint"
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD
-	hint.custom_minimum_size = Vector2(600, 0)
-	add_child(hint)
-	_place(hint, Control.PRESET_BOTTOM_RIGHT, Vector2(-616, -56))
-	A11y.cap_scale(hint, 1.0)  # C55: bigger text would push the hint strip off-screen / into the gadget belt
+	# Controls hint (bottom right): built from the live bindings / pad and
+	# what you can do right now, hidden under windows (C19, control_hints.gd).
+	var hints := ControlHints.create(self)
+	add_child(hints)
+	A11y.cap_scale(hints, 1.0)  # C55: bigger text would push the hint strip into the gadget belt
 
 	# Low integrity warning (above the heat bar)
 	warn_label = _label("INTEGRITY CRITICAL", 26, Color(1.0, 0.2, 0.15))
@@ -923,7 +918,7 @@ func _process(delta: float) -> void:
 		heat_label.text = "HEAT %d%%" % int(player.heat)
 		heat_label.add_theme_color_override("font_color", Color(1, 1, 1))
 
-	cargo_label.text = "Cargo %s · %d Scrap  [Tab] bag" % [player.cargo_cells_text(), player.cargo_scrap]
+	cargo_label.text = "Cargo %s · %d Scrap · %s  [Tab] bag" % [player.cargo_cells_text(), player.cargo_scrap, HaulValue.haul_text(player)]  # C29
 	if inventory_screen != null and (player.dead or _run_over()):
 		close_inventory()
 	objective_label.text = objective_text if objective_text != "" else "Rogue bots active: %d\nReach a green EXTRACT beacon and hold for 5s to bank your haul." % enemies_left

@@ -16,6 +16,10 @@ extends Node3D
 ##   TITLE SHOT        once you've earned it (RingTitles), arms the next
 ##                     SIM / PILOT entry as a title bout vs the champion. A
 ##                     due title defense is your next entry, no button needed.
+##   BACK YOURSELF     (C97) a Chips stake on your own bout, armed BEFORE you
+##                     pay (key 6 steps it); it is taken when the bout is
+##                     sealed, at odds fixed from the line vs the drawn rival.
+##                     The armed chips sit on the felt pad by the screen.
 ##
 ## After every ranked fight the terminal prints a result slip.
 ## Local frame: the customer stands at +Z looking -Z.
@@ -32,6 +36,10 @@ var btn_watch: HubClickable
 var btn_quick: HubClickable
 var btn_pilot: HubClickable
 var btn_title: HubClickable
+var btn_stake: HubClickable
+var _stake_pad: Node3D
+var _stake_stack: Node3D
+var _stake_shown: int = -1
 var slip: Node3D
 var _screen: Dictionary = {}
 var _minis: Array = []
@@ -92,6 +100,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_3: c = btn_quick
 			KEY_4: c = btn_pilot
 			KEY_5: c = btn_title
+			KEY_6: c = btn_stake
 		if c:
 			get_viewport().set_input_as_handled()
 			if c.enabled:
@@ -152,6 +161,17 @@ func press_title() -> void:
 	refresh()
 	if is_focused():
 		hub.set_hint(_hint())
+
+
+func press_stake() -> void:
+	_press_anim(btn_stake)
+	var err: String = arena.cycle_self_stake()
+	if err != "":
+		_flash(err, HubUI.BAD)
+		return
+	var st := int(arena.self_stake)
+	_beep("SIDE BET: %s ON YOURSELF" % HubUI.money(st, "chips") if st > 0 else "SIDE BET OFF", HubUI.GOOD if st > 0 else HubUI.DIM)
+	refresh()
 
 
 ## Prints a paper result slip from the console (after a ranked fight).
@@ -277,8 +297,10 @@ func refresh() -> void:
 			# Playtest 2 ECON-2: say why the line is bad before you pay.
 			status = "%s  -  SIM BOUT ~%d%%   REPAIR AT THE MECH BAY WORKSHOP FIRST" % [worn_warning(w), int(round(p * 100.0))]
 			col = WORN_COL
+	(_screen["side_bet"] as Label3D).text = side_bet_text(sealed, kind, opp) if err == "" else ""
 	(_screen["status"] as Label3D).text = status
 	(_screen["status"] as Label3D).modulate = col
+	_refresh_stake(sealed)
 	var live: bool = arena.is_live()
 	var can_enter := not sealed and err == "" and not live
 	ArenaProps.set_button(btn_enter, can_enter)
@@ -305,6 +327,43 @@ func refresh() -> void:
 	if live and not sealed:
 		btn_enter.tooltip = "Wait for the current fight to finish"
 		btn_pilot.tooltip = btn_enter.tooltip
+
+
+## The side-bet line on the screen (C97): the armed stake and its odds
+## before you pay, the locked bet once the bout is sealed.
+func side_bet_text(sealed: bool, kind: String, opp: int) -> String:
+	var bet: Dictionary = arena.state().get("self_bet", {})
+	if sealed and not bet.is_empty():
+		return "SIDE BET LOCKED: %s ON YOU AT x%.2f  -  A WIN PAYS %s" % [HubUI.money(int(bet["stake"]), "chips"), float(bet["odds"]),
+			HubUI.money(RingBets.self_payout(int(bet["stake"]), float(bet["odds"]), true), "chips")]
+	if sealed:
+		return ""
+	var st := int(arena.self_stake)
+	if st <= 0:
+		return "BACK YOURSELF [6]: CHIPS ON YOUR OWN BOUT BEFORE YOU PAY, ODDS FROM THE LINE"
+	var p: float = arena.ranked_odds(opp) if kind != "" and opp >= 0 else arena.bracket_odds()
+	var o := RingBets.self_odds(p)
+	var o_pilot := RingBets.self_odds(p, "pilot")
+	return "SIDE BET ARMED: %s ON YOU  ~x%.2f SIM / x%.2f PILOT  -  LOCKED VS THE RIVAL YOU DRAW" % [HubUI.money(st, "chips"), o, o_pilot]
+
+
+## The armed / locked stake as real chips on the felt pad, and the button.
+func _refresh_stake(sealed: bool) -> void:
+	if btn_stake == null:
+		return
+	var bet: Dictionary = arena.state().get("self_bet", {})
+	var amt := int(bet.get("stake", 0)) if sealed else int(arena.self_stake)
+	if amt != _stake_shown:
+		_stake_shown = amt
+		if _stake_stack and is_instance_valid(_stake_stack):
+			_stake_stack.queue_free()
+		_stake_stack = HubChips.build_stack(_stake_pad, amt, Vector3(-0.06, 0.012, -0.01), 2.0) if amt > 0 else null
+	(_stake_pad.get_meta("label") as Label3D).text = ("LOCKED  %d" % amt) if sealed and amt > 0 else ("ON YOU  %d" % amt if amt > 0 else "SIDE BET")
+	var txt := "BACK ME: " + ("%d" % int(arena.self_stake) if int(arena.self_stake) > 0 else "OFF")
+	if sealed:
+		txt = "BET LOCKED" if not bet.is_empty() else "BACK ME"
+	ArenaProps.set_button(btn_stake, not sealed and not (arena.is_live() and int(arena._live_card_index) < 0), txt)
+	btn_stake.tooltip = "Step your side bet on yourself (Chips): %s. Taken when you pay and the bout is sealed; odds fixed from the line vs the rival you draw" % " / ".join(RingBets.stake_steps().map(func(v: int) -> String: return str(v)))
 
 
 ## Condition below this shows on the terminal: the sim reads condition, and a
@@ -409,7 +468,10 @@ func _build() -> void:
 	_screen["rival"] = _label(screen, Vector3(0.09, 0.19, 0.004), 30, Color(1.0, 0.88, 0.85), false)
 	_screen["vs"] = _label(screen, Vector3(0, 0.06, 0.006), 40, HubUI.ACCENT, true)
 	(_screen["vs"] as Label3D).text = "VS"
-	_screen["status"] = _label(screen, Vector3(0, -0.33, 0.004), 24, HubUI.ACCENT, true)
+	_screen["status"] = _label(screen, Vector3(0, -0.31, 0.004), 24, HubUI.ACCENT, true)
+	_screen["side_bet"] = _label(screen, Vector3(0, -0.375, 0.004), 22, HubChips.color_of(25).lightened(0.35), true)
+	(_screen["side_bet"] as Label3D).width = 1.36 / 0.0011
+	(_screen["side_bet"] as Label3D).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	(_screen["status"] as Label3D).width = 1.36 / 0.0011
 	(_screen["status"] as Label3D).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var cur := _label(screen, Vector3(0.66, -0.4, 0.004), 22, cyan, true)
@@ -434,6 +496,19 @@ func _build() -> void:
 	for i in 5:
 		var kl := HubFX.text(panel, Vector3(-0.6 + i * 0.3, 0.002, 0.12), "[%d]" % (i + 1), HubUI.DIM, 22, 0.0011)
 		kl.rotation.x = -PI / 2
+	# side bet (C97): a chip-coloured button and a green felt pad where the
+	# armed stake sits, either side of the screen neck
+	btn_stake = ArenaProps.button(panel, Vector3(0.36, 0.035, 0.11), Vector3(-0.38, 0, -0.17), "BACK ME: OFF", HubChips.color_of(25).darkened(0.15), "Side bet on yourself", func(_b: int, _p: Vector3) -> void: press_stake(), 14)
+	var k6 := HubFX.text(panel, Vector3(-0.62, 0.002, -0.17), "[6]", HubUI.DIM, 22, 0.0011)
+	k6.rotation.x = -PI / 2
+	_stake_pad = Node3D.new()
+	_stake_pad.position = Vector3(0.36, 0.0, -0.17)
+	panel.add_child(_stake_pad)
+	RobotBuilder.add_box(_stake_pad, Vector3(0.3, 0.012, 0.14), Vector3(0, 0.006, 0), Color(0.05, 0.3, 0.14))
+	RobotBuilder.add_box(_stake_pad, Vector3(0.32, 0.008, 0.16), Vector3(0, 0.002, 0), Color(0.55, 0.42, 0.18))
+	var pl6 := HubFX.text(_stake_pad, Vector3(0.0, 0.016, 0.055), "SIDE BET", Color(0.9, 0.85, 0.6), 18, 0.0011)
+	pl6.rotation.x = -PI / 2
+	_stake_pad.set_meta("label", pl6)
 	# slip printer slot in the front face, with a little ready light
 	RobotBuilder.add_box(self, Vector3(0.4, 0.035, 0.02), Vector3(0.45, TOP - 0.02, SLOT_Z - 0.005), Color(0.02, 0.02, 0.02))
 	RobotBuilder.add_box(self, Vector3(0.03, 0.02, 0.01), Vector3(0.71, TOP - 0.02, SLOT_Z), HubUI.GOOD, true)

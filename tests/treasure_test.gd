@@ -347,6 +347,18 @@ func _rustfield_run() -> void:
 	check(not drops.is_empty() and mapped.is_dug and Keyring.count("tmap_rustfield_3") == 0, "digging up the site pays out and spends the map (%d drops)" % drops.size())
 	check(drops.any(func(d: Dictionary) -> bool: return String(d["kind"]) == "item" and String(Loot.item_info(String(d["id"])).get("type", "")) == "collectible"), "a Prospector's Chart cache always holds a collectible")
 	w.player.parts[spare_slot]["id"] = old_id
+	# A terminal or Courier Uplink beside a sealed door stole Interact from it
+	# (reviewer full run, 12/14). The placer keeps them clear of locked doors.
+	var near_door := 0
+	var door_n := 0
+	for r in rooms:
+		for dp in (r as LockedRoom).building.get("doors", []):
+			door_n += 1
+			for t in w.events.terminals:
+				if is_instance_valid(t) and (t as Node3D).global_position.distance_to(dp as Vector3) < RaidEvents.LOCKED_DOOR_CLEARANCE - 0.5:
+					near_door += 1
+	var avoid_doors := w.events.avoid_list().filter(func(a: Dictionary) -> bool: return is_equal_approx(float(a["radius"]), RaidEvents.LOCKED_DOOR_CLEARANCE)).size()
+	check(near_door == 0 and avoid_doors == door_n and door_n > 0, "no terminal sits within Interact reach of a locked-room door (%d doors, %d too close)" % [door_n, near_door])
 	# Playtest through the real controls: walk up, hold Interact. Enemies
 	# are paused so a patrol can't interrupt the hold.
 	for e in get_tree().get_nodes_in_group("enemies"):

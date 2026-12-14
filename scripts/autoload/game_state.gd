@@ -14,6 +14,7 @@ var equipped: Dictionary = {}    # slot -> instance uid ("" = empty)
 var loadout: Dictionary = {}     # slot -> part id, mirror of `equipped`
 var next_uid: int = 1
 var research_done: Array = []    # completed research project ids
+var blueprints: Array = []       # C83: part ids learned by tearing parts down (scripts/builder/blueprints.gd)
 ## Starter parts for slots added after launch (AI chip, head) already given
 ## to this pilot, so older saves get them exactly once.
 var starters_granted: Array = []
@@ -208,6 +209,7 @@ func add_part(part: Variant, condition: float = 1.0) -> String:
 		push_warning("GameState.add_part: unknown part %s" % inst.get("id", ""))
 		return ""
 	inst.erase("jury")  # C123: a part entering the stash isn't fitted (equip() sets it again)
+	PartCodex.note_owned(String(inst["id"]), _loading)  # C92: owning a part discovers it
 	if String(inst.get("uid", "")) == "" or get_instance(String(inst["uid"])).size() > 0:
 		inst["uid"] = "p_%d" % next_uid
 		next_uid += 1
@@ -706,6 +708,7 @@ func settle_abandoned_run() -> bool:
 	var lv := get_node_or_null("/root/LootVault")
 	if lv and lv.has_method("run_reset"):
 		lv.call("run_reset")  # nothing from that run was ever banked
+	ExtractStreak.settle(false, junk)  # C58: a crash mid-run counts as a severed link
 	# C57 / D7: a crash leaves a wreck like any severed link, at the last
 	# known spot (the haul was never saved, so only the lost parts are in it).
 	var wreck := {}
@@ -739,6 +742,7 @@ func _grant_late_starters() -> void:
 
 
 func new_game() -> void:
+	PartCodex.reset()  # C92: a new pilot starts with an empty codex
 	Progression.reset()  # progression: new pilot starts at level 1
 	NemesisRoster.new_game()  # nemesis: new pilot, no grudges, fresh rivals
 	inventory = []
@@ -746,6 +750,7 @@ func new_game() -> void:
 	loadout = {}
 	next_uid = 1
 	research_done = []
+	blueprints = []
 	starters_granted = []
 	for slot in LATE_STARTER_SLOTS:
 		if String(PartDB.starter_loadout.get(slot, "")) != "":
@@ -765,6 +770,7 @@ func new_game() -> void:
 	for slot in PartDB.SLOTS:
 		equip_id(slot, String(PartDB.starter_loadout.get(slot, "")))
 	_sync_loadout()
+	PartCodex.unseen = {}  # C92: starter parts are known, not NEW
 	scrap = 0
 	runs = 0
 	extracts = 0
@@ -775,16 +781,22 @@ func new_game() -> void:
 	lost_wrecks = []
 	last_report = "New pilot registered. Starter parts are in your stash."
 	FieldTips.reset()  # C25: a new pilot sees the first-time tips again
-	save_game()
+	# C89: no milestone check yet: HubState may still hold the old pilot's
+	# stats and Fame (the Garage reset runs HubState.new_game() after this).
+	# The next save after both are reset picks up whatever is really earned.
+	save_game(false)
 
 
-func save_game() -> void:
+func save_game(check_milestones: bool = true) -> void:
+	if check_milestones:
+		Milestones.check(false)  # C89: lifetime milestones (saved below with the progression)
 	SafeSave.write_json(save_path, {
 		"version": SAVE_VERSION,
 		"inventory": _inventory_for_save(),
 		"equipped": equipped,
 		"next_uid": next_uid,
 		"research_done": research_done,
+		"blueprints": blueprints,  # C83
 		"starters_granted": starters_granted,
 		"companion": companion,
 		"attachments": attachments,
@@ -804,6 +816,7 @@ func save_game() -> void:
 		"lost_wrecks": lost_wrecks,  # C57: wrecks waiting to be recovered
 		"nemesis": NemesisRoster.to_dict(),  # nemesis: rival pilot roster
 		"tips_seen": FieldTips.to_list(),  # C25: first-time tips already shown
+		"codex": PartCodex.to_dict(),  # C92: parts discovered / times found
 	})
 
 
@@ -836,11 +849,14 @@ func load_game() -> void:
 	if typeof(data) != TYPE_DICTIONARY:
 		new_game()
 		return
+	PartCodex.load_from(data.get("codex"))  # C92: before any add_part below
 	inventory = []
 	equipped = {}
 	loadout = {}
 	next_uid = int(data.get("next_uid", 1))
 	research_done = data.get("research_done", [])
+	var bp: Variant = data.get("blueprints", [])
+	blueprints = bp if bp is Array else []
 	companion = data.get("companion", {})
 	attachments = []
 	next_att_uid = int(data.get("next_att_uid", 1))
@@ -899,6 +915,7 @@ func load_game() -> void:
 		_grant_starter_attachments()
 	_fill_empty_required_slots()
 	_sync_loadout()
+	PartCodex.seed_from(inventory)  # C92: everything owned counts as discovered (old saves)
 	scrap = int(data.get("scrap", 0))
 	runs = int(data.get("runs", 0))
 	extracts = int(data.get("extracts", 0))

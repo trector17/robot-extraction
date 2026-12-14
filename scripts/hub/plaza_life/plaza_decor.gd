@@ -50,6 +50,9 @@ var ad_index: int = 0
 var ticker: Label3D
 var ticker_text: String = ""
 var ticker_pos: float = 0.0
+var ticker_spans: Array = []   # C96: [{start, end, kind}] headline spans in ticker_text
+var ticker_kind: String = ""   # kind of the headline under the board's centre
+var ticker_live: Label3D
 var neon_sign: Label3D
 var drones: Array[Dictionary] = []    # {node, blink, center, radius, height, angle, speed}
 var neons: Array[Dictionary] = []     # {mat, energy, off}
@@ -241,8 +244,13 @@ func _build_facade() -> void:
 	ticker = hub.add_sign("", Vector3(0, 6.65, z - 0.1), Color(1.0, 0.85, 0.35), 48, self)
 	ticker.rotation.y = PI
 	ticker.outline_size = 0
-	ticker_text = "   +++   ".join(NEWS) + "   +++   "
-	_update_ticker()
+	# C96: "LIVE" tag on the left end of the board.
+	var tag_x := 6.85
+	RobotBuilder.add_box(self, Vector3(1.1, 0.62, 0.06), Vector3(tag_x, 6.65, z - 0.08), Color(0.55, 0.06, 0.05), true)
+	ticker_live = hub.add_sign("LIVE", Vector3(tag_x, 6.65, z - 0.13), Color(1.0, 0.92, 0.85), 40, self)
+	ticker_live.rotation.y = PI
+	ticker_live.outline_size = 0
+	refresh_ticker()
 	# Big neon city name above.
 	neon_sign = hub.add_sign("SCRAPLINE", Vector3(0, 8.3, z), NEON_PINK, 220, self)
 	neon_sign.rotation.y = PI
@@ -257,6 +265,20 @@ func _build_facade() -> void:
 		_add_neon(e.material_override as StandardMaterial3D)
 
 
+## C96: rebuilds the scroll from real events (NewsWire). Called on build and
+## each time the scroll wraps, so a Ring result or casino win made this
+## visit shows up on the next pass.
+func refresh_ticker() -> void:
+	var t := NewsWire.ticker()
+	ticker_text = String(t["text"])
+	ticker_spans = t["spans"]
+	if ticker_text == "":
+		ticker_text = "   +++   ".join(NEWS) + "   +++   "
+		ticker_spans = []
+	ticker_pos = 0.0
+	_update_ticker()
+
+
 func _update_ticker() -> void:
 	var n := ticker_text.length()
 	var start := int(ticker_pos) % n
@@ -264,6 +286,11 @@ func _update_ticker() -> void:
 	if s.length() < TICKER_WIDTH:
 		s += ticker_text.substr(0, TICKER_WIDTH - s.length())
 	ticker.text = s
+	# The LEDs take the colour of the headline crossing the middle.
+	var kind := NewsWire.kind_at(ticker_spans, (start + TICKER_WIDTH / 2) % n)
+	if kind != ticker_kind:
+		ticker_kind = kind
+		ticker.modulate = NewsWire.color(kind)
 
 
 # ------------------------------------------------------------- furniture
@@ -564,7 +591,9 @@ func _process(delta: float) -> void:
 	if ticker:
 		var before := int(ticker_pos)
 		ticker_pos += delta * TICKER_SPEED
-		if int(ticker_pos) != before:
+		if int(ticker_pos) >= ticker_text.length():
+			refresh_ticker()  # C96: one full pass done, pick up fresh news
+		elif int(ticker_pos) != before:
 			_update_ticker()
 	if neon_sign:
 		neon_sign.modulate.a = 0.15 if fmod(_t, 9.0) > 8.6 and sin(_t * 60.0) > 0.0 else 1.0

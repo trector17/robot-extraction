@@ -158,10 +158,13 @@ static func build_text(uid: String, compare_slot: String) -> String:
 				lines.append("[color=%s]◆ %s[/color]" % [Style.hex(Style.COOL), Style.affix_text(a)])
 	var fam := String(base.get("family", ""))
 	if fam != "":
-		var def: Dictionary = PartDB.families.get(fam, {})
-		var counts := BuildStats.family_counts(GameState.loadout)
-		lines.append("[color=%s]%s set[/color] (%d/%d equipped): %s" % [Style.hex(Style.ACCENT), PartDB.family_name(fam),
-			int(counts.get(fam, 0)), int(def.get("threshold", 3)), BuildStats.describe_mods(def.get("mods", {}))])
+		# Set tiers (C79): 2/3/4-piece bonuses, reached ones in green.
+		var n := int(BuildStats.family_counts(GameState.loadout).get(fam, 0))
+		lines.append("[color=%s]%s set[/color] (%d equipped)" % [Style.hex(Style.ACCENT), PartDB.family_name(fam), n])
+		for t in BuildStats.family_tiers(fam):
+			var need := int((t as Dictionary).get("pieces", 3))
+			var col := Style.GOOD if n >= need else (Style.TEXT_DIM if n + 1 >= need else Style.TEXT_FAINT)
+			lines.append("[color=%s]  %s %dpc  %s[/color]" % [Style.hex(col), "■" if n >= need else "□", need, BuildStats.tier_text(t)])
 
 	var where := GameState.equipped_slot(uid)
 	if where != "":
@@ -197,12 +200,8 @@ static func build_text(uid: String, compare_slot: String) -> String:
 		var oh_b := float(then["overheat_secs"])
 		if not is_equal_approx(oh_a, oh_b):
 			lines.append("Heat  %s → %s" % [_heat_word(oh_a), _heat_word(oh_b)])
-		var new_sets: Array = (then["sets"] as Array).filter(func(f: String) -> bool: return not (now["sets"] as Array).has(f))
-		for f in new_sets:
-			lines.append("[color=%s]Completes the %s set![/color]" % [Style.hex(Style.GOOD), PartDB.family_name(String(f))])
-		var lost_sets: Array = (now["sets"] as Array).filter(func(f: String) -> bool: return not (then["sets"] as Array).has(f))
-		for f in lost_sets:
-			lines.append("[color=%s]Breaks the %s set[/color]" % [Style.hex(Style.BAD), PartDB.family_name(String(f))])
+		for l in set_change_lines(now.get("set_tiers", {}), then.get("set_tiers", {})):
+			lines.append(l)
 		for e in then["errors"]:
 			if not (now["errors"] as Array).has(e):
 				lines.append("[color=%s]%s[/color]" % [Style.hex(Style.BAD), e])
@@ -269,3 +268,25 @@ static func make_control(uid: String, compare_slot: String) -> Control:
 	r.custom_minimum_size.x = 340.0 * A11y.text_scale  # C55: text size
 	A11y.scale_text(r)
 	return r
+
+
+## Set-tier changes between two builds' "set_tiers" (C79): "Hydraulic
+## 3-piece bonus!" when a tier is reached, "Drops the Arc set to 2-piece" /
+## "Breaks the Arc set" when one is lost.
+static func set_change_lines(now_t: Dictionary, then_t: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	var fams: Array = now_t.keys()
+	for f in then_t:
+		if not fams.has(f):
+			fams.append(f)
+	fams.sort()
+	for f in fams:
+		var a := int(now_t.get(f, 0))
+		var b := int(then_t.get(f, 0))
+		if b > a:
+			out.append("[color=%s]%s %d-piece bonus![/color]" % [Style.hex(Style.GOOD), PartDB.family_name(String(f)), b])
+		elif b < a and b > 0:
+			out.append("[color=%s]Drops the %s set to %d-piece[/color]" % [Style.hex(Style.BAD), PartDB.family_name(String(f)), b])
+		elif b < a:
+			out.append("[color=%s]Breaks the %s set[/color]" % [Style.hex(Style.BAD), PartDB.family_name(String(f))])
+	return out

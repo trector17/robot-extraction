@@ -147,6 +147,8 @@ static func put_in(p: PlayerRobot, e: Dictionary, cell: Vector2i = Vector2i(-1, 
 		undo.call()
 		p.cargo_layout = lay_before
 		return "It doesn't fit there." if cell != Vector2i(-1, -1) else "No room in the bag."
+	if String(e.get("kind", "")) == "part":
+		p.note_codex_find(String(e["id"]), p.cargo_instances[-1])  # C92: e.g. a find carried out of a looted hold
 	return ""
 
 
@@ -167,8 +169,9 @@ static func drop(p: PlayerRobot, key: String) -> String:
 			var fwd := -p.global_transform.basis.z
 			fwd.y = 0.0
 			var pos := p.global_position + (fwd.normalized() if fwd.length() > 0.01 else Vector3.FORWARD) * 1.8
-			var drop_inst := {} if bool(inst.get("plain", false)) and Attachments.mods_of(inst).is_empty() and Holds.is_empty(inst) else inst
-			p.get_tree().call_group("yard", "spawn_part_pickup", id, pos, drop_inst)
+			# The pickup keeps the instance (plain ones too): its uid stops the
+			# codex counting a re-pickup as a new find (C92).
+			p.get_tree().call_group("yard", "spawn_part_pickup", id, pos, inst)
 			msg = "Dropped %s." % PartDB.part_name(id)
 		"item":
 			var iid := String(e["id"])

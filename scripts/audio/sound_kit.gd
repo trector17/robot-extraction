@@ -261,8 +261,10 @@ func footstep(robot: Node3D, kind: String, stride: float) -> void:
 	var sound := "step_" + (kind if kind in ["biped", "quad", "spider"] else "biped")
 	var pitch := 1.0 if kind != "spider" else _rng.randf_range(0.9, 1.15)
 	if robot == null or _gname(robot) == &"PlayerRobot":
+		_count("footfall_headset")
 		play(sound, SFX_BUS, -13.0 + 4.0 * clampf(stride, 0.0, 1.0), pitch)
 	elif _near_camera(robot.global_position, STEP_RANGE):
+		_count("footfall_positional")
 		play_at(sound, robot.global_position, -6.0, pitch)
 
 

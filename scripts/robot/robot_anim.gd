@@ -23,6 +23,7 @@ var _gait := 0.0
 var _speed := 0.0
 var _t := 0.0
 var _step := 0   # footfall counter (C50 footstep sounds)
+var _owner_bot: Node3D = null   # the Robot this rig belongs to (root is its Visual child)
 
 
 func bind(r: Node3D) -> void:
@@ -102,4 +103,19 @@ func _footfall(stride: float) -> void:
 		return
 	_step = step
 	if stride > 0.2:
-		SoundKit.footstep(root, kind, stride)
+		SoundKit.footstep(owner_robot(), kind, stride)
+
+
+## The Robot whose body this rig animates. RobotBuilder builds under the
+## robot's `Visual` node, so walk up from root to the first Robot; previews
+## with no Robot above them (garage bay, shop shelves) fall back to root.
+func owner_robot() -> Node3D:
+	if is_instance_valid(_owner_bot):
+		return _owner_bot
+	var n: Node = root
+	while n != null:
+		if n is Robot:
+			_owner_bot = n as Node3D
+			return _owner_bot
+		n = n.get_parent()
+	return root

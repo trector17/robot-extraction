@@ -177,6 +177,37 @@ func _run() -> void:
 	check(_p("footfall") == f1, "standing still makes no footfalls")
 	root.queue_free()
 
+	# --- whose feet: RobotAnim's root is the robot's Visual node, so the
+	# owning Robot must be resolved (player = headset mix, bots = positional)
+	var pr := PlayerRobot.new()
+	pr.setup(PartDB.starter_loadout, "player")
+	var p_anim := pr.get_node("Visual/Anim") as RobotAnim
+	check(p_anim != null and p_anim.owner_robot() == pr, "player rig resolves its owning PlayerRobot")
+	var h0 := _p("footfall_headset")
+	var q0 := _p("footfall_positional")
+	_stomp(p_anim)
+	check(_p("footfall_headset") == h0 + 1 and _p("footfall_positional") == q0, "player footstep plays in the headset, not positional")
+	pr.free()
+	var et: Dictionary = PartDB.enemy_types["scav"]
+	var er := EnemyRobot.new()
+	er.setup(et["loadout"], "enemy", false)
+	er.position = Vector3(500, 0.3, 500)
+	add_child(er)
+	er.set_physics_process(false)
+	er.set_process(false)
+	var cam := Camera3D.new()
+	add_child(cam)
+	cam.global_position = er.global_position + Vector3(0, 2, 4)
+	cam.make_current()
+	var e_anim := er.get_node("Visual/Anim") as RobotAnim
+	check(e_anim != null and e_anim.owner_robot() == er, "enemy rig resolves its owning EnemyRobot")
+	h0 = _p("footfall_headset")
+	q0 = _p("footfall_positional")
+	_stomp(e_anim)
+	check(_p("footfall_positional") == q0 + 1 and _p("footfall_headset") == h0, "enemy footstep nearby plays positionally")
+	cam.free()
+	er.free()
+
 	# --- adaptive context (a stand-in world with DeployWorld's fields)
 	var gs := GDScript.new()
 	gs.source_code = "extends Node\nvar player_zone := \"outer\"\nvar weather = null\nvar run_over := false\n"
@@ -210,3 +241,14 @@ func _run() -> void:
 
 func _p(n: String) -> int:
 	return int(SoundKit.plays.get(n, 0))
+
+
+## One footfall from `anim`, whatever legs the loadout has (wheeled rigs
+## get a stand-in biped hip so _footfall has a kind to report).
+func _stomp(anim: RobotAnim) -> void:
+	if anim.hips.is_empty():
+		var hip := Node3D.new()
+		anim.add_child(hip)   # freed with the robot
+		anim.hips = [{"hip": hip, "phase": 0.0, "kind": "biped"}]
+	anim._gait += PI
+	anim._footfall(1.0)

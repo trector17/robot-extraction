@@ -1,13 +1,19 @@
 {
-  "_readme": "Robot builder data, merged over data/parts.json by PartDB (files load in sorted order, so 00_core.json patches only parts that already exist: base parts and parts defined here; catalog parts carry their own family/fab fields in 10_catalog.json part_patches). parts: new parts (or overrides by id). part_patches: add fields to existing parts. families: set bonuses, active when threshold parts of the family are equipped (any slot, chip included; mods keys: capacity_pct, cooling_pct, speed_pct, hp_pct, damage_pct, output_add, cargo_add). research: projects that unlock fabricator recipes (a part with fab_research needs that project; requires lists prerequisite projects). fab_cost: Scrap to fabricate.",
+  "_readme": "Robot builder data, merged over data/parts.json by PartDB (files load in sorted order, so 00_core.json patches only parts that already exist: base parts and parts defined here; catalog parts carry their own family/fab fields in 10_catalog.json part_patches). parts: new parts (or overrides by id). part_patches: add fields to existing parts. families: set bonuses (C79). tiers: [{pieces, mods, weapon_special?, mechanic?}], each tier is active once that many parts of the family are equipped (any slot, head and chip included) and tiers stack, so a 4-piece set has the 2-, 3- and 4-piece mods. mods keys: capacity_pct, cooling_pct, speed_pct, hp_pct, damage_pct, armor_pct, spread_pct, scanner_pct, output_add, cargo_add. weapon_special gives every fitted weapon that has no special of its own that on-hit special (data/mechanics/weapons.json specials: burn, stagger); mechanic is its tooltip text. A family with no tiers falls back to the old {threshold, mods}. research: projects that unlock fabricator recipes (a part with fab_research needs that project; requires lists prerequisite projects). fab_cost: Scrap to fabricate.",
 
   "families": {
-    "hydraulic": {"name": "Hydraulic", "threshold": 3, "desc": "Heavy pistons and rams.", "mods": {"capacity_pct": 15, "hp_pct": 10}},
-    "ion": {"name": "Ion", "threshold": 3, "desc": "Charged-particle tech that runs cool.", "mods": {"cooling_pct": 25, "output_add": 4}},
-    "tesla": {"name": "Arc", "threshold": 3, "desc": "Coils and capacitors that overcharge every shot.", "mods": {"damage_pct": 10, "output_add": 3}},
-    "thermal": {"name": "Thermal", "threshold": 3, "desc": "Furnace-grade parts built to live in the heat.", "mods": {"cooling_pct": 30, "hp_pct": 5}},
-    "scavenger": {"name": "Junk-Rig", "threshold": 3, "desc": "Mismatched salvage that somehow fits together. Deep pockets.", "mods": {"cargo_add": 4, "capacity_pct": 10}},
-    "optics": {"name": "Precision Optics", "threshold": 3, "desc": "Ground lenses and stabilisers for surgical shots.", "mods": {"damage_pct": 12, "cooling_pct": 10}}
+    "hydraulic": {"name": "Hydraulic", "desc": "Heavy pistons and rams.",
+      "tiers": [{"pieces": 2, "mods": {"capacity_pct": 8}}, {"pieces": 3, "mods": {"capacity_pct": 7, "hp_pct": 10}}, {"pieces": 4, "mods": {"hp_pct": 5}, "weapon_special": "stagger", "mechanic": "Ram hits: every weapon hit staggers the target"}]},
+    "ion": {"name": "Ion", "desc": "Charged-particle tech that runs cool.",
+      "tiers": [{"pieces": 2, "mods": {"cooling_pct": 10}}, {"pieces": 3, "mods": {"cooling_pct": 15, "output_add": 4}}, {"pieces": 4, "mods": {"cooling_pct": 15, "output_add": 2}}]},
+    "tesla": {"name": "Arc", "desc": "Coils and capacitors that overcharge every shot.",
+      "tiers": [{"pieces": 2, "mods": {"output_add": 2}}, {"pieces": 3, "mods": {"damage_pct": 10, "output_add": 1}}, {"pieces": 4, "mods": {"damage_pct": 6, "spread_pct": -10}}]},
+    "thermal": {"name": "Thermal", "desc": "Furnace-grade parts built to live in the heat.",
+      "tiers": [{"pieces": 2, "mods": {"cooling_pct": 12}}, {"pieces": 3, "mods": {"cooling_pct": 18, "hp_pct": 5}}, {"pieces": 4, "mods": {"cooling_pct": 10}, "weapon_special": "burn", "mechanic": "Furnace rounds: every weapon hit sets the target on fire"}]},
+    "scavenger": {"name": "Junk-Rig", "desc": "Mismatched salvage that somehow fits together. Deep pockets.",
+      "tiers": [{"pieces": 2, "mods": {"cargo_add": 2}}, {"pieces": 3, "mods": {"cargo_add": 2, "capacity_pct": 10}}, {"pieces": 4, "mods": {"cargo_add": 3, "scanner_pct": 25}}]},
+    "optics": {"name": "Precision Optics", "desc": "Ground lenses and stabilisers for surgical shots.",
+      "tiers": [{"pieces": 2, "mods": {"cooling_pct": 10}}, {"pieces": 3, "mods": {"damage_pct": 12}}, {"pieces": 4, "mods": {"spread_pct": -20, "scanner_pct": 30}}]}
   },
 
   "part_patches": {

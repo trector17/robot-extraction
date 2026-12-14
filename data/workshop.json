@@ -17,5 +17,11 @@
   "refine_affix": {
     "_readme": "C77: refining a part to Refined or higher adds affixes until it has its tier's count (data/loot.json tiers[].affixes). If it already has enough, the weakest affix is upgraded: re-rolled between its current quality and the best roll, at least upgrade_min_q of the way.",
     "upgrade_min_q": 0.5
+  },
+  "fuse_fodder": {
+    "_readme": "C78 (H22): what can be fed into a fuse. A fuse needs (copies - 1) = 2 fodder points. An exact copy (same part, same stars) is worth 1 point. A different, unequipped, unlocked part of the SAME SLOT, same star level and the same or higher base tier is 'slot fodder', worth slot_value_by_stars[target stars] points (index 0 = the first star). If both parts share a family it is worth family_value instead. Exact copies are always used first, then the cheapest fodder.",
+    "exact_value": 1.0,
+    "slot_value_by_stars": [1.0, 0.5, 0.5],
+    "family_value": 1.0
   }
 }

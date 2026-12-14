@@ -110,6 +110,9 @@ func _ready() -> void:
 		_row(v, "Junkyard bot: half XP, no Red Yard bonus", "x%.1f" % float(debrief["junk_mult"]), 0, PilotStyle.TEXT_DIM, true)
 	if float(debrief.get("death_fraction", 1.0)) < 1.0:
 		_row(v, "Link severed: XP banked", "%d%%" % int(round(float(debrief["death_fraction"]) * 100.0)), 0, PilotStyle.BAD, true)
+	if int(debrief.get("streak_bonus", 0)) > 0:  # C58
+		var sd: Dictionary = debrief.get("streak", {})
+		_row(v, "Extract streak %d" % int(sd.get("before", 0)), "+%d%%" % int(round(float(sd.get("xp_bonus", 0.0)) * 100.0)), int(debrief["streak_bonus"]), PilotStyle.GOOD)
 	if int(debrief.get("rested_bonus", 0)) > 0:
 		_row(v, "Well rested (home bunk)", "", int(debrief["rested_bonus"]), PilotStyle.GOOD)
 	for c in debrief.get("challenges", []):  # debriefs saved before C44

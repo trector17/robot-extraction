@@ -684,6 +684,7 @@ func settle_abandoned_run() -> bool:
 	var lv := get_node_or_null("/root/LootVault")
 	if lv and lv.has_method("run_reset"):
 		lv.call("run_reset")  # nothing from that run was ever banked
+	ExtractStreak.settle(false, junk)  # C58: a crash mid-run counts as a severed link
 	finish_run(false, [], 0, junk, lost, zname, WEAR_LINK_DROP)
 	last_report = "[Game closed mid-run] " + last_report.replace("Lost the haul: no parts and 0 Scrap.", "Lost the haul.")
 	save_game()

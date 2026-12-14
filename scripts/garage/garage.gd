@@ -56,6 +56,7 @@ var check_row: HBoxContainer
 var check_pills: Dictionary = {}   # key -> Button
 var deploy_reason: Label
 var recall_pill: Label
+var streak_pill: Label  # C58: extract streak and the next extract's bonus
 var stake_label: Label  # C29: "At stake: N Cr fitted in the Red Yard" beside LINK IN
 var swap_button: Button
 var junk_button: Button
@@ -393,6 +394,12 @@ func _build_checklist() -> Control:
 	recall_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	recall_pill.mouse_filter = Control.MOUSE_FILTER_STOP
 	check_row.add_child(recall_pill)
+	streak_pill = Label.new()
+	streak_pill.name = "StreakPill"
+	streak_pill.add_theme_font_size_override("font_size", 12)
+	streak_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	streak_pill.mouse_filter = Control.MOUSE_FILTER_STOP
+	check_row.add_child(streak_pill)
 	stake_label = Style.label("", 12, Currency.color("credits"))
 	stake_label.name = "StakeLabel"
 	stake_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -418,7 +425,7 @@ func _build_checklist() -> Control:
 	junk_note.add_theme_color_override("font_color", Style.TEXT_FAINT)
 	junk_note.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	junk_note.mouse_filter = Control.MOUSE_FILTER_STOP
-	junk_note.tooltip_text = "The free Junkyard Bot risks nothing: half XP and half raid Fame, no Red Yard XP bonus, and its junk parts are never lost."
+	junk_note.tooltip_text = "The free Junkyard Bot risks nothing: half XP and half raid Fame, no Red Yard XP bonus, no extract streak (it neither builds nor breaks one), and its junk parts are never lost."
 	reason_row.add_child(junk_note)
 	return wrap
 
@@ -500,6 +507,7 @@ func _refresh_checklist(s: Dictionary, owned_ok: bool) -> void:
 		reasons.append(fee_why)
 		shorts.append("entry fee %d Cr" % MapAccess.entry_fee(GameState.current_deploy_map()))
 	_refresh_recall_pill()
+	_refresh_streak_pill()
 	if reasons.is_empty() and not warns.is_empty():
 		deploy_reason.text = "Ready, but %s: repair before you link in (click Condition)." % ", ".join(warns)
 		deploy_reason.add_theme_color_override("font_color", Style.WARN)
@@ -514,6 +522,18 @@ func _refresh_checklist(s: Dictionary, owned_ok: bool) -> void:
 		deploy_reason.tooltip_text = "\n".join(reasons)
 		deploy_button.text = "LINK IN blocked: fix %d item%s" % [reasons.size(), "" if reasons.size() == 1 else "s"]
 		deploy_button.tooltip_text = "\n".join(reasons)
+
+
+## C58: streak pill beside RECALL. Gold once the streak pays, faint at 0.
+func _refresh_streak_pill() -> void:
+	if streak_pill == null:
+		return
+	var n := ExtractStreak.current()
+	streak_pill.text = " %s " % ExtractStreak.status_text()
+	streak_pill.tooltip_text = ExtractStreak.tooltip()
+	var col: Color = Style.TEXT_FAINT if n <= 0 else Color(1.0, 0.78, 0.3)
+	streak_pill.add_theme_color_override("font_color", col)
+	streak_pill.add_theme_stylebox_override("normal", Style.box(col.darkened(0.85), col.darkened(0.5), 1, 10, 4))
 
 
 func _refresh_recall_pill() -> void:

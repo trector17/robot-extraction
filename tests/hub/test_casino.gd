@@ -365,6 +365,8 @@ static func _test_cashier(t: Node, hub: Hub, casino: Node) -> void:
 	var all_n := HubState.chips
 	cr0 = HubState.credits
 	(cash.cash_buttons[-1] as HubClickable).click()
+	t.check(HubState.chips == all_n and HubState.credits == cr0 and cash.last_line.contains("again"), "ALL asks to confirm first (no chips taken yet)")
+	(cash.cash_buttons[-1] as HubClickable).click()
 	t.check(HubState.chips == 0 and HubState.credits == cr0 + int(floor(all_n * 0.9)), "ALL stack cashes out every Chip")
 	hub.end_focus(0.0)
 	await t.frames(2)

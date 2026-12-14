@@ -13,6 +13,7 @@ const SR_PAD := 11025      # the soft pad needs no highs: half the work
 ## One-shot sounds, rendered once at startup (in a worker thread).
 const ONE_SHOTS: Array[String] = [
 	"ui_hover", "ui_click", "ui_confirm", "ui_back", "ui_deny",
+	"ui_open", "ui_close", "ui_tab",
 	"loot_0", "loot_1", "loot_2", "loot_3", "loot_4", "loot_5",
 	"extract_start", "extract_done", "link_severed",
 	"gate_seal", "gate_unseal", "ability", "gadget",
@@ -46,6 +47,9 @@ static func render(sound: String) -> PackedFloat32Array:
 		"ui_confirm": return _ui_confirm()
 		"ui_back": return _ui_back()
 		"ui_deny": return _ui_deny()
+		"ui_open": return _ui_swish(rng, true)
+		"ui_close": return _ui_swish(rng, false)
+		"ui_tab": return _ui_tab()
 		"extract_start": return _extract_start()
 		"extract_done": return _extract_done(rng)
 		"link_severed": return _link_severed(rng)
@@ -200,6 +204,38 @@ static func _ui_deny() -> PackedFloat32Array:
 		var sq := 1.0 if sin(TAU * 196.0 * t) > 0.0 else -1.0
 		var x := sq * (1.0 if on else 0.0)
 		a[i] = _svf(st, x, _f(900.0, SR), 0.6) * 0.35
+	return a
+
+
+## C106 window open / close: a short band-passed air swish whose filter
+## sweeps up (open) or down (close), under a soft servo tick.
+static func _ui_swish(rng: RandomNumberGenerator, opening: bool) -> PackedFloat32Array:
+	var dur := 0.16 if opening else 0.12
+	var a := _buf(dur)
+	var st := PackedFloat32Array([0.0, 0.0])
+	var ph := 0.0
+	for i in a.size():
+		var t := float(i) / SR
+		var k := t / dur
+		var fc := lerpf(700.0, 2600.0, k) if opening else lerpf(2200.0, 600.0, k)
+		var env := sin(PI * minf(k, 1.0)) * (1.0 - 0.3 * k)
+		var air := _svf(st, rng.randf_range(-1, 1), _f(fc, SR), 0.5) * env
+		ph += TAU * (fc * 0.5) / SR
+		var tick := sin(ph) * _env(t if opening else maxf(t - dur * 0.6, 0.0), 0.002, 90.0) * (1.0 if opening or t > dur * 0.6 else 0.0)
+		a[i] = air * 0.5 + tick * 0.12
+	return _normalize(a, 0.4)
+
+
+## C106 tab switch: two very short detents, like a rotary selector.
+static func _ui_tab() -> PackedFloat32Array:
+	var a := _buf(0.06)
+	for i in a.size():
+		var t := float(i) / SR
+		var v := sin(TAU * 1900.0 * t) * _env(t, 0.001, 220.0)
+		if t > 0.025:
+			var u := t - 0.025
+			v += sin(TAU * 2400.0 * u) * _env(u, 0.001, 200.0) * 0.8
+		a[i] = v * 0.3
 	return a
 
 

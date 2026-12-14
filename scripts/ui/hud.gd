@@ -466,6 +466,7 @@ func open_inventory() -> bool:
 	inventory_screen = InventoryScreen.new().setup_run(player)
 	inventory_screen.closed.connect(close_inventory)
 	add_child(inventory_screen)
+	UiMotion.open(inventory_screen)  # C106
 	player.controls_enabled = false
 	player.release_all_weapons()
 	if DisplayServer.get_name() != "headless":
@@ -484,6 +485,7 @@ func open_loot(source: Node3D) -> bool:
 	loot_screen = LootScreen.new().setup(player, source)
 	loot_screen.closed.connect(close_loot)
 	add_child(loot_screen)
+	UiMotion.open(loot_screen)  # C106
 	player.controls_enabled = false
 	player.release_all_weapons()
 	if DisplayServer.get_name() != "headless":
@@ -496,7 +498,7 @@ func close_loot() -> void:
 		return
 	var s := loot_screen
 	loot_screen = null
-	s.queue_free()
+	UiMotion.close(s, s.queue_free)  # C106: fades out (instant with Reduce motion)
 	if DisplayServer.get_name() != "headless" and player != null and is_instance_valid(player) and not player.dead and not _run_over():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	# Closing with E: keep the robot's hands off Interact until E is
@@ -514,7 +516,7 @@ func close_inventory() -> void:
 		return
 	var s := inventory_screen
 	inventory_screen = null
-	s.queue_free()
+	UiMotion.close(s, s.queue_free)  # C106
 	if player != null and not player.dead and not _run_over():
 		player.controls_enabled = true
 		if DisplayServer.get_name() != "headless":

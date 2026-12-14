@@ -35,6 +35,8 @@ var _cap_label: Label3D
 var _wallet_label: Label3D
 var _wallet_icons: Array = []   # Sprite3D per wallet line (C26)
 var _cap_glow: MeshInstance3D
+var all_armed_until: int = 0   # msec: a second ALL within this confirms (playtest 1, VENUES-10)
+const ALL_CONFIRM_MS := 4000
 
 
 static func make(p_hub: Hub, p_teller: Node3D) -> CasinoCashier:
@@ -226,7 +228,7 @@ func refresh() -> void:
 		felt.rotation.x = 0.0
 		if have:
 			HubChips.build_stack(slot, n, Vector3(0, 0.004, 0), 2.0)
-		var recv := int(floor(n * HubState.CHIP_PRICE * (1.0 - HubState.CASHOUT_FEE)))
+		var recv := payout_for(n)
 		var txt := ("ALL %d" % n if amt < 0 else "%d" % n) + ("\n-> %d Cr" % recv if have else "\n(not enough)")
 		if amt < 0 and n <= 0:
 			txt = "ALL\n(no chips)"
@@ -285,6 +287,17 @@ func cash_out(amt: int) -> int:
 	if n <= 0 or HubState.chips < n:
 		_say("You'll need %s Chips on the counter first." % ("some" if amt < 0 else str(n)))
 		return 0
+	# Playtest 1 (VENUES-10): a stack worth 0 Credits after the fee used to
+	# vanish without a word; ALL now asks once before it cashes everything.
+	var worth := payout_for(n)
+	if worth <= 0:
+		_say("%d Chip%s is worth nothing after the 10%% fee. Bring at least %d." % [n, "" if n == 1 else "s", min_cashout()])
+		return 0
+	if amt < 0 and Time.get_ticks_msec() > all_armed_until:
+		all_armed_until = Time.get_ticks_msec() + ALL_CONFIRM_MS
+		_say("All %d Chips for %d Credits? Click ALL again to confirm." % [n, worth])
+		return 0
+	all_armed_until = 0
 	var from := Vector3(0.27 + CASHOUT_PRESETS.find(amt) * 0.25, TOP_Y + 0.004, 0.62)
 	var got := HubState.cash_out_chips(n)
 	if got <= 0:
@@ -309,6 +322,19 @@ func cash_out(amt: int) -> int:
 	_say("%d Chips... that's %d Credits after the 10%% house fee (%d). Come back soon!" % [n, got, fee])
 	refresh()
 	return got
+
+
+## Credits paid for n Chips after the house fee (same maths as HubState).
+static func payout_for(n: int) -> int:
+	return int(floor(n * HubState.CHIP_PRICE * (1.0 - HubState.CASHOUT_FEE)))
+
+
+## The smallest stack that pays at least 1 Credit.
+static func min_cashout() -> int:
+	var n := 1
+	while payout_for(n) <= 0 and n < 1000:
+		n += 1
+	return n
 
 
 ## Slides a stack/slip from the cashier side to your pickup spot. Click it

@@ -87,6 +87,15 @@ func _run() -> void:
 	hub.pilot.global_position = Vector3(behind.x, 0.0, behind.z)
 	cam.current = true
 	await _frames(40)
+	# Keep passers-by from standing between the camera and the prop.
+	for n in hub.find_children("*", "Node", true, false):
+		if n is PlazaCrowd:
+			for w in (n as PlazaCrowd).walkers:
+				var wn: Node3D = w.node
+				var to := wn.global_position - cam.global_position
+				if to.length() < 9.0 and to.normalized().dot(-cam.global_transform.basis.z) > 0.5:
+					wn.visible = false
+	await _frames(2)
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
 	img.save_png(out)

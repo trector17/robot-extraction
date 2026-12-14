@@ -26,13 +26,26 @@ func _ready() -> void:
 	_run.call_deferred()
 
 
+## n physics ticks, then at least one full _process pass: most event state
+## (RaidEvents ticks, HackOverlay, HackTerminal) moves in _process.
 func _frames(n: int) -> void:
 	for i in n:
 		await get_tree().physics_frame
+	await _process_tick()
 
 
 func _secs(s: float) -> void:
 	await get_tree().create_timer(s).timeout
+
+
+## Waits until every node's _process has run at least once more. A
+## process_frame await resumes *before* that frame's _process calls, and
+## physics_frame awaits can all land in one slow frame (physics catches up
+## in several steps before any _process), so state ticked in _process needs
+## two process_frame awaits.
+func _process_tick() -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
 
 
 func _new_world(seed: int) -> DeployWorld:
@@ -78,9 +91,20 @@ func _teleport(w: DeployWorld, pos: Vector3) -> void:
 
 func _hold_interact(seconds: float) -> void:
 	Input.action_press("interact")
-	await _secs(seconds)
+	# EventInteract fills the hold in _physics_process, and physics time lags
+	# process time when a frame is slower than max_physics_steps_per_frame
+	# steps (a loaded machine), so time the hold on physics ticks too.
+	await get_tree().create_timer(seconds, true, true).timeout
 	Input.action_release("interact")
 	await _frames(2)
+
+
+## Where the hack marker will be when a press made now is read: the press
+## lands this frame, and HackOverlay._process moves the marker by this
+## frame's delta before reading it. On a slow frame that move is a big part
+## of a cell, so aim with it rather than with the marker's last spot.
+func _angle_at_press(ov: HackOverlay) -> float:
+	return fposmod(ov.angle + ov.direction * ov.speed * get_process_delta_time(), TAU)
 
 
 func _tap_interact() -> void:
@@ -137,11 +161,12 @@ func _win_hack(w: DeployWorld, use_pad: bool = false) -> void:
 	while ov.active and guard < 2000:
 		guard += 1
 		await get_tree().process_frame
-		if not ov.marker_on_lit():
+		var a := _angle_at_press(ov)
+		if not ov.lit.has(ov.segment_at(a)):
 			continue
-		# Press only when the marker is well inside the cell.
+		# Press only when the marker will be well inside the cell.
 		var seg := TAU / ov.segments
-		var into := fposmod(ov.angle, seg) / seg
+		var into := fposmod(a, seg) / seg
 		if into < 0.3 or into > 0.7:
 			continue
 		if use_pad and not pad_used:
@@ -157,6 +182,10 @@ func _nearest_terminal(w: DeployWorld, type: String, exclude: Array = []) -> Hac
 	for t in w.events.terminals:
 		var term := t as HackTerminal
 		if term == null or term.state != "ready" or exclude.has(term) or (type != "" and term.terminal_type != type):
+			continue
+		# Any type: not the C59 Courier Uplink (rare, map-seed dependent); it
+		# won't jack in with nothing in the bag to ship.
+		if type == "" and term.terminal_type == "courier":
 			continue
 		var d := term.global_position.distance_to(w.player.global_position)
 		if d < bd:
@@ -709,11 +738,12 @@ func _test_hacks(w: DeployWorld) -> void:
 		guard += 1
 		await get_tree().process_frame
 		var seg := TAU / ov.segments
-		var into := fposmod(ov.angle, seg) / seg
-		var s := ov.current_segment()
+		var a := _angle_at_press(ov)
+		var into := fposmod(a, seg) / seg
+		var s := ov.segment_at(a)
 		var nxt := (s + 1) % ov.segments
 		var prv := (s - 1 + ov.segments) % ov.segments
-		if ov.marker_on_lit() or ov.lit.has(nxt) or ov.lit.has(prv) or into < 0.3 or into > 0.7:
+		if ov.lit.has(s) or ov.lit.has(nxt) or ov.lit.has(prv) or into < 0.3 or into > 0.7:
 			continue
 		await _tap_interact()
 	check(not ov.active and ov.misses == ov.max_misses and ov.hits == 0, "three misses fail the hack")

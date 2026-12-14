@@ -354,6 +354,12 @@ func _on_bot_died(_r: Robot) -> void:
 	if _topple_t >= 0.0:
 		return
 	_capture_rest()
+	# Robot.die() (and CompanionRobot's) gives the visual root a random
+	# pitch/roll death tilt for bodies nobody animates. The topple is this
+	# body's death pose, so keep only the rest scale: baked into the rest, that
+	# tilt (up to 12-20 deg) could cancel a 5-8 deg slump and leave a wreck
+	# standing upright.
+	_root_rest.basis = Basis.from_scale(_root_rest.basis.get_scale())
 	_topple_t = 0.0
 	# Fall away from the last attacker, else to a random side.
 	var fd := -_hit_dir if _hit_age < 2.0 and _hit_dir != Vector3.ZERO else Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU)

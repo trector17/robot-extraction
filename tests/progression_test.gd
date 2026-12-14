@@ -601,7 +601,9 @@ func _test_perk_effects() -> void:
 			if Perks.salvage_dmg_type(foe, p, "legs", "kinetic") == "cutting":
 				n += 1
 		return n)
-	check(int(r[0]) == 0 and int(r[1]) > 90 and int(r[1]) < 210, "Salvage Cutter: intact detaches in 600 breaks %d -> %d" % [r[0], r[1]])
+	var sc: Dictionary = Progression.perk_def("salvage_cutter")
+	var sc_want := 600.0 * float(sc["effects"]["intact_salvage"]) * int(sc["ranks"])
+	check(int(r[0]) == 0 and absf(float(r[1]) - sc_want) < 70.0, "Salvage Cutter: intact detaches in 600 breaks %d -> %d (expect ~%d)" % [r[0], r[1], int(sc_want)])
 	var def := Progression.perk_def("salvage_cutter")
 	def["effects"]["intact_salvage"] = 1.0
 	var pickups0 := get_tree().get_nodes_in_group("pickups").size()

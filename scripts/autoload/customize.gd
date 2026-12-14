@@ -14,6 +14,7 @@ signal paint_changed
 signal loadouts_changed
 
 const LOADOUT_SLOTS := 6   # 6 = max Robot Storage bays in the home hangar
+const NAME_MAX := 48       # loadout name cap (auto names like "Brawler Hull · Scrap Rifle + Buzz Saw" run past 32)
 
 const SAVE_PATH := "user://scrapline_custom.json"
 const PaintScript := preload("res://scripts/custom/robot_paint.gd")
@@ -102,6 +103,18 @@ func forget_part_uids() -> void:
 	loadouts_changed.emit()
 
 
+## A reset save starts a new pilot clean: factory paint and no saved loadouts
+## (playtest 1, BUILDER-12: they used to survive and point at parts the new
+## pilot doesn't own).
+func new_game() -> void:
+	robot_paint = PaintScript.default_paint()
+	loadouts = []
+	_ensure_loadouts()
+	save_custom()
+	paint_changed.emit()
+	loadouts_changed.emit()
+
+
 func clear_loadout(i: int) -> void:
 	_ensure_loadouts()
 	if i >= 0 and i < LOADOUT_SLOTS:
@@ -114,7 +127,7 @@ func rename_loadout(i: int, loadout_name: String) -> void:
 	var e := get_loadout(i)
 	if e.is_empty() or loadout_name.strip_edges() == "":
 		return
-	e["name"] = loadout_name.strip_edges().left(32)
+	e["name"] = loadout_name.strip_edges().left(NAME_MAX)
 	save_custom()
 	loadouts_changed.emit()
 

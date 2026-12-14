@@ -19,6 +19,11 @@ var errors_text: RichTextLabel
 const TILES := [["dps", "DPS"], ["total_hp", "TOTAL HP"], ["speed", "SPEED m/s"], ["cargo", "CARGO"], ["rating", "RATING"], ["cooling", "COOLING/s"],
 	["armor", "ARMOR"], ["aim", "SPREAD"], ["scanner", "SCANNER m"]]
 const Tip := preload("res://scripts/garage/part_tooltip.gd")
+## Hover text for the stat tiles (playtest 1, BUILDER-17: RATING had none).
+const TILE_TIPS := {
+	"rating": "Build rating: each fitted part adds its tier plus its fusion stars.\nMap cards and the Intel Table compare it with each map's recommended rating.",
+	"aim": "Spread: how far shots stray from the crosshair. Lower is more accurate.",
+}
 
 
 func _init() -> void:
@@ -44,6 +49,7 @@ func _init() -> void:
 		v.add_theme_constant_override("separation", 0)
 		p.add_child(v)
 		v.add_child(Style.label(String(t[1]), 10, Style.TEXT_FAINT))
+		p.tooltip_text = String(TILE_TIPS.get(t[0], ""))
 		var val := Style.label("-", 18, Style.TEXT)
 		v.add_child(val)
 		tiles[t[0]] = val

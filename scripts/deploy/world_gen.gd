@@ -313,6 +313,8 @@ class _Gen:
 	func xf(pos: Vector3, rot_y: float = 0.0, tilt_x: float = 0.0, tilt_z: float = 0.0) -> Transform3D:
 		return Transform3D(Basis.from_euler(Vector3(tilt_x, rot_y, tilt_z)), pos)
 
+	const CRATE_WALL_MARGIN := 6.0   # m: locked crates sit at least this far inside the Red Yard
+
 	func zone_at(p: Vector3) -> String:
 		return "red" if red_rect.has_point(Vector2(p.x, p.z)) else "outer"
 
@@ -1322,9 +1324,10 @@ class _Gen:
 				for ch in chosen:
 					if (ch as Vector2).distance_to(c) < 2.2:
 						free = false
-				if free:
-					var cv: Vector2 = c
-					(info["crate_spots"] as Array).append({"pos": bt * Vector3(cv.x, 0, cv.y), "zone": zid, "indoor": true})
+				var cpos: Vector3 = bt * Vector3((c as Vector2).x, 0, (c as Vector2).y)
+				# Playtest 1 (RUST-14): keep crates off the Red Yard wall line.
+				if free and red_rect.grow(-CRATE_WALL_MARGIN).has_point(Vector2(cpos.x, cpos.z)):
+					(info["crate_spots"] as Array).append({"pos": cpos, "zone": zid, "indoor": true})
 					break
 
 	## Wall material per building type; houses alternate plaster and brick by

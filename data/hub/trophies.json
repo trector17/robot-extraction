@@ -1,0 +1,25 @@
+{
+  "_readme": "Trophy wall (home Base, north wall) and Hall of Fame (Plaza, east of the Brass Tusk statue). C88 / H32. Code: scripts/progression/trophies.gd (rules), scripts/home/trophy_wall.gd (the wall), scripts/hub/modules/hall_of_fame.gd (the Plaza boards). Trophies are read from stats the game already keeps; nothing here is a second ledger. SOURCES: stat = HubState.stats[stat]; map_extract = one trophy per map in data/maps.json from HubState.stats['extracts_<map>']; nemesis_kills = sum of NemesisRoster defeats; rare_extract = the first part of that tier you brought home (noted on extract in HubState.flags.trophies.rare; old saves back-fill from parts you own). TIERS: [bronze, silver, gold] thresholds; the metal and the ornaments change with the tier. Ring belts come straight from the Ring save (flags.arena.belts, C94) and retired nemeses from NemesisRoster (3 defeats); the wall shows the newest belts / posters up to belt_max / poster_max. HALL OF FAME: rows per board; rivals have no Fame ledger, so their Fame is derived: Ring rivals max(0, (elo - base_elo) * per_elo) + wins * per_win; nemesis pilots rank * per_rank + kills * per_kill (+ retired_bonus).",
+  "trophies": [
+    {"id": "boss", "name": "Warden's Head", "kind": "boss_head", "source": "stat", "stat": "boss_kills", "tiers": [1, 5, 20], "goal": "Destroy a vault boss"},
+    {"id": "rivals", "name": "Rival Cup", "kind": "cup", "source": "stat", "stat": "rival_kills", "tiers": [1, 10, 40], "goal": "Wreck a rival pilot in the Yard"},
+    {"id": "nemesis", "name": "Nemesis Tags", "kind": "tags", "source": "nemesis_kills", "tiers": [1, 5, 15], "goal": "Defeat a nemesis"},
+    {"id": "red", "name": "Red Yard Beacon", "kind": "beacon", "color": [1.0, 0.18, 0.12], "source": "stat", "stat": "red_extracts", "tiers": [1, 5, 25], "goal": "Extract from the Red Yard"},
+    {"id": "maps", "name": "First Extract", "kind": "beacon", "color": [0.25, 0.85, 1.0], "source": "map_extract", "tiers": [1, 10, 50], "goal": "Extract from %s"},
+    {"id": "rare3", "name": "First Refined", "kind": "pedestal", "source": "rare_extract", "tier": 3, "goal": "Bring home a Refined part"},
+    {"id": "rare4", "name": "First Legendary", "kind": "pedestal", "source": "rare_extract", "tier": 4, "goal": "Bring home a Legendary part"},
+    {"id": "rare5", "name": "First Mystic", "kind": "pedestal", "source": "rare_extract", "tier": 5, "goal": "Bring home a Mystic part"}
+  ],
+  "metals": [
+    {"name": "Bronze", "color": [0.62, 0.38, 0.18], "family": "rust"},
+    {"name": "Silver", "color": [0.78, 0.8, 0.84], "family": "steel"},
+    {"name": "Gold", "color": [0.95, 0.66, 0.18], "family": "paint"}
+  ],
+  "belt_max": 4,
+  "poster_max": 4,
+  "hall": {
+    "rows": 8,
+    "rival_fame": {"base_elo": 800, "per_elo": 0.2, "per_win": 2},
+    "nemesis_fame": {"per_rank": 40, "per_kill": 8, "retired_bonus": 20}
+  }
+}

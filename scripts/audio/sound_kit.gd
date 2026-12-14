@@ -1,7 +1,10 @@
 extends Node
 ## SoundKit (autoload, C50): everything you hear outside weapon fire.
 ## - UI: every BaseButton gets hover / click / confirm / back sounds, and a
-##   deny buzz when a disabled button is clicked (UI bus).
+##   deny buzz when a disabled button is clicked (UI bus). C106: buttons also
+##   get UiMotion's hover / press tweens, windows opened through UiMotion
+##   whoosh in and out ("ui_open" / "ui_close") and tab switches tick
+##   ("ui_tab") and fade the new page in.
 ## - Gameplay stings: loot pickup by tier, extract call / extracted / link
 ##   severed, Red Yard gate seal / unseal, ability and gadget use, robot
 ##   footsteps by leg type, thunder after lightning (SFX bus).
@@ -200,7 +203,7 @@ func play_at(sound: String, pos: Vector3, volume_db: float = 0.0, pitch: float =
 
 
 # ----------------------------------------------------------- public API
-## kind: hover, click, confirm, back, deny.
+## kind: hover, click, confirm, back, deny, open, close, tab.
 func ui(kind: String) -> void:
 	match kind:
 		"hover":
@@ -214,6 +217,12 @@ func ui(kind: String) -> void:
 			play("ui_back", UI_BUS, -7.0)
 		"deny":
 			play("ui_deny", UI_BUS, -6.0)
+		"open":
+			play("ui_open", UI_BUS, -9.0)
+		"close":
+			play("ui_close", UI_BUS, -10.0)
+		"tab":
+			play("ui_tab", UI_BUS, -9.0)
 		_:
 			play("ui_click", UI_BUS, -8.0)
 
@@ -300,6 +309,9 @@ func _on_node_added(n: Node) -> void:
 	if n is BaseButton:
 		_hook_button(n as BaseButton)
 		return
+	if n is TabContainer:
+		_hook_tabs(n as TabContainer)
+		return
 	var s: Variant = n.get_script()
 	if not s is Script:
 		return
@@ -330,6 +342,15 @@ func _hook_button(b: BaseButton) -> void:
 	b.pressed.connect(_on_button_pressed.bind(b))
 	b.mouse_entered.connect(_on_button_hover.bind(b))
 	b.gui_input.connect(_on_button_input.bind(b))
+	UiMotion.hook_button(b)
+
+
+## C106: a clicked tab ticks; whichever way the tab changes, its page fades in.
+func _hook_tabs(tc: TabContainer) -> void:
+	tc.tab_clicked.connect(func(_i: int) -> void: ui("tab"))
+	tc.tab_changed.connect(func(i: int) -> void:
+		if is_instance_valid(tc):
+			UiMotion.reveal(tc.get_tab_control(i)))
 
 
 func _on_button_pressed(b: BaseButton) -> void:

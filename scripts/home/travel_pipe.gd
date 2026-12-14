@@ -296,6 +296,7 @@ func _construction() -> void:
 	if not hub.is_focused():
 		hub.focus_view(self, kiosk_view(), "")
 	hub.move_focus(Hub.view(Vector3(-14, 5.5, -2), Vector3(-6, 3, 12)), 1.4)
+	hub.set_hint("")  # playtest 1 (HUB-10): the "Click BUY LOT" hint is done
 	for i in 4:
 		var d := _make_drone()
 		d.position = Vector3(-30 + i * 4, 12, -6)

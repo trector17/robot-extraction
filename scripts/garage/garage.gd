@@ -56,6 +56,7 @@ var check_row: HBoxContainer
 var check_pills: Dictionary = {}   # key -> Button
 var deploy_reason: Label
 var recall_pill: Label
+var bag_pill: Button  # C84: pre-run loadout bag on the checklist (opens LoadoutBagPanel)
 var streak_pill: Label  # C58: extract streak and the next extract's bonus
 var stake_label: Label  # C29: "At stake: N Cr fitted in the Red Yard" beside LINK IN
 var swap_button: Button
@@ -324,7 +325,7 @@ func _build_center() -> Control:
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 8)
 	dv.add_child(hb)
-	deploy_button = Style.accent_button("LINK IN: Deploy to Outer Yard", 19)
+	deploy_button = Style.accent_button("LINK IN: Deploy to %s" % String(MapDB.get_map(GameState.current_deploy_map()).get("name", "the yard")), 19)
 	deploy_button.custom_minimum_size = Vector2(0, 56)
 	deploy_button.clip_text = true
 	deploy_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -398,6 +399,12 @@ func _build_checklist() -> Control:
 	recall_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	recall_pill.mouse_filter = Control.MOUSE_FILTER_STOP
 	check_row.add_child(recall_pill)
+	bag_pill = Button.new()
+	bag_pill.name = "BagPill"
+	bag_pill.focus_mode = Control.FOCUS_NONE
+	bag_pill.add_theme_font_size_override("font_size", UiFont.MIN_SIZE)  # C125
+	bag_pill.custom_minimum_size = Vector2(0, 24)
+	bag_pill.pressed.connect(open_loadout_bag)
 	stake_label = Style.label("", 12, Currency.color("credits"))
 	stake_label.name = "StakeLabel"
 	stake_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -417,6 +424,9 @@ func _build_checklist() -> Control:
 	reason_row.add_child(deploy_reason)
 	# The stake sits on the reason line, so the pill strip stays inside the
 	# fitted bay now that the pills use the 13 px text floor (C125).
+	# C84: the loadout bag pill sits with the stake it adds to (the pill
+	# strip above has no room left inside the fitted bay).
+	reason_row.add_child(bag_pill)
 	reason_row.add_child(stake_label)
 	# C58: compact streak pill on the reason line beside the stake, so the
 	# pill strip doesn't widen the bay; the full rules are in its tooltip.
@@ -515,6 +525,7 @@ func _refresh_checklist(s: Dictionary, owned_ok: bool) -> void:
 		reasons.append(fee_why)
 		shorts.append("entry fee %d Cr" % MapAccess.entry_fee(GameState.current_deploy_map()))
 	_refresh_recall_pill()
+	_refresh_bag_pill()
 	_refresh_streak_pill()
 	if reasons.is_empty() and not warns.is_empty():
 		deploy_reason.text = "Ready, but %s: repair before you link in (click Condition)." % ", ".join(warns)
@@ -530,6 +541,27 @@ func _refresh_checklist(s: Dictionary, owned_ok: bool) -> void:
 		deploy_reason.tooltip_text = "\n".join(reasons)
 		deploy_button.text = "LINK IN blocked: fix %d item%s" % [reasons.size(), "" if reasons.size() == 1 else "s"]
 		deploy_button.tooltip_text = "\n".join(reasons)
+
+
+## C84: "BAG 2: ~340 Cr" when spares are packed (amber: they are at risk),
+## "BAG: empty" otherwise. Click opens the loadout bag.
+func _refresh_bag_pill() -> void:
+	if bag_pill == null:
+		return
+	var st := LoadoutBag.pill()
+	bag_pill.text = String(st[0])
+	bag_pill.tooltip_text = String(st[1])
+	var col: Color = Style.WARN if bool(st[2]) else Style.TEXT_FAINT
+	bag_pill.add_theme_color_override("font_color", col)
+	bag_pill.add_theme_color_override("font_hover_color", col.lightened(0.2))
+	bag_pill.add_theme_stylebox_override("normal", Style.box(col.darkened(0.82), col.darkened(0.45), 1, 10, 4))
+	bag_pill.add_theme_stylebox_override("hover", Style.box(col.darkened(0.74), col.darkened(0.3), 1, 10, 4))
+	bag_pill.add_theme_stylebox_override("pressed", Style.box(col.darkened(0.74), col.darkened(0.3), 1, 10, 4))
+
+
+## Opens the pre-run loadout bag over the bay (C84). Returns the panel.
+func open_loadout_bag() -> Control:
+	return LoadoutBagPanel.open(self)
 
 
 ## C58: streak pill beside the stake. Gold once the streak pays, faint at 0.
@@ -591,6 +623,7 @@ func _build_right() -> Control:
 
 # ------------------------------------------------------------ public API
 func set_mode(m: String) -> void:
+	var was := mode
 	mode = m
 	# set_pressed_no_signal skips the ButtonGroup, so light only this one
 	for k in mode_buttons:
@@ -601,6 +634,9 @@ func set_mode(m: String) -> void:
 	bay_overlay.visible = not ws
 	left_column.visible = not ws and m != "paint"
 	paint_panel.visible = m == "paint"
+	if was != m:   # C106: the new mode's panels fade in
+		for c: Control in [workshop_panel if ws else bay_overlay, paint_panel if m == "paint" else left_column]:
+			UiMotion.reveal(c)
 	refresh_all()
 
 
@@ -826,6 +862,7 @@ func _on_filter_changed(f: String) -> void:
 	if selected_slot != "" and f != String(PartDB.SLOT_TYPES.get(selected_slot, "")):
 		selected_slot = ""
 		_refresh_selection()
+		stash_panel.call("refresh")  # playtest 1 (BUILDER-6): drop the stale "Fitting:" header and IF FITTED compares
 
 
 func _on_workshop_action(message: String, ok: bool) -> void:
@@ -946,7 +983,7 @@ func _on_reset() -> void:
 	GameState.new_game()
 	HubState.new_game()
 	LootVault.new_game()
-	Customize.forget_part_uids()
+	Customize.new_game()  # playtest 1 (BUILDER-12): paint and saved loadouts reset too
 	selected_slot = ""
 	focus_part("")
 	_msg("Save reset. Starter parts restored.", true)
@@ -960,9 +997,10 @@ func open_inventory() -> InventoryScreen:
 	add_child(layer)
 	var screen := InventoryScreen.new().setup_garage()
 	screen.closed.connect(func() -> void:
-		layer.queue_free()
-		refresh_all())
+		refresh_all()
+		UiMotion.close(screen, layer.queue_free))  # C106: fade out, then go
 	layer.add_child(screen)
+	UiMotion.open(screen)
 	return screen
 
 
@@ -972,6 +1010,7 @@ func _open_salvage_bay() -> void:
 	add_child(layer)
 	var salvage := SalvageBay.new()
 	salvage.closed.connect(func() -> void:
-		layer.queue_free()
-		refresh_all())
+		refresh_all()
+		UiMotion.close(salvage, layer.queue_free))  # C106
 	layer.add_child(salvage)
+	UiMotion.open(salvage)

@@ -151,8 +151,7 @@ func open() -> void:
 	if PadInputScript.using_gamepad and pad_focus != null:
 		pad_focus.set_active(true)
 		_pad_refocus()
-	root.modulate.a = 0.0
-	create_tween().tween_property(root, "modulate:a", 1.0, 0.12)
+	UiMotion.open(root)  # C106: whoosh + fade/settle (instant with Reduce motion)
 	opened.emit()
 
 
@@ -168,7 +167,9 @@ func close() -> void:
 		return
 	_cancel_capture()
 	is_open = false
-	root.visible = false
+	UiMotion.close(root, func() -> void:
+		if not is_open:
+			root.visible = false)
 	get_tree().paused = _paused_before
 	if DisplayServer.get_name() != "headless":
 		Input.mouse_mode = _mouse_before as Input.MouseMode
@@ -239,7 +240,7 @@ func quit_warning() -> Array:
 	var junk := bool(world.get("junk_run"))
 	var title := RunGuard.quit_warning(map_id, zone, junk)
 	var zname := String(MapDB.zone(map_id, zone).get("name", zone))
-	var body := "You're mid-run in the %s. Quitting counts as a severed link:\n" % zname
+	var body := "You're mid-run in %s. Quitting counts as a severed link:\n" % Grammar.the_(zname)
 	if junk:
 		body += "everything you're carrying is lost. The junkyard bot costs nothing: its parts and your gadget belt are safe."
 		body += "\n\nClosing the window or crashing counts the same."
@@ -261,6 +262,9 @@ func quit_warning() -> Array:
 	else:
 		body += "• Wear: your equipped parts come home -%d%% condition.\n" % wear
 	var belt := belt_line()
+	var packed: Array = GameState.active_run.get("packed", [])  # C84: loadout bag spares
+	if not packed.is_empty():
+		body += "• Packed bag lost: %d spare%s (~%s Cr).\n" % [packed.size(), "" if packed.size() == 1 else "s", HaulValue.cr(LoadoutBag.value(packed))]
 	body += ("• Gadget belt lost: %s." % belt) if belt != "" else "• Gadget belt: empty, nothing to lose."
 	body += "\n\nClosing the window counts the same (a crash too, with lighter wear)."
 	return [title, body]
@@ -593,7 +597,9 @@ func _refresh_profile() -> void:
 	if _build_stamp:
 		_build_stamp.text = BuildInfo.stamp() + "  ·  F8: bug report"
 	if _sub:
-		_sub.text = "LINK PAUSED  ·  REAL ECONOMY" if SaveProfile.is_real() else "LINK PAUSED  ·  PLAYTEST BANKROLL" if PlaytestMode.enabled() else "LINK PAUSED"
+		# Playtest 1 (HUB-13): only a deployed bot has a link to pause.
+		var head := "LINK PAUSED" if is_inside_tree() and RunGuard.live_world(get_tree()) != null else "PAUSED"
+		_sub.text = head + ("  ·  REAL ECONOMY" if SaveProfile.is_real() else "  ·  PLAYTEST BANKROLL" if PlaytestMode.enabled() else "")
 	if _profile_pick:
 		_profile_pick.select(maxi(0, SaveProfile.IDS.find(SaveProfile.active())))
 	if _profile_note:
@@ -614,6 +620,8 @@ func _tab_accessibility() -> Control:
 	_section(v, "Flashing and motion")
 	_toggle(v, "reduce_flashing", "Reduce flashing",
 		"Tames screen shake, the headset static and red hit tint, the TAKING FIRE flash, lightning and muzzle flashes. Warnings hold steady instead of blinking.")
+	_toggle(v, "reduce_motion", "Reduce motion",
+		"Menus and windows appear and vanish at once instead of fading and settling, and buttons stop growing on hover. Their sounds still play.")
 	_section(v, "Sound")
 	_toggle(v, "captions", "Sound captions",
 		"Shows a caption with a direction for key sounds: a lift coming in, a gate sealing, a boss slam winding up, thunder and footsteps nearby.")
@@ -746,6 +754,7 @@ func show_manual(topic: String = "") -> void:
 	settings_page.visible = false
 	confirm_page.visible = false
 	manual_page.visible = true
+	UiMotion.open(manual_page, false)  # C106: pages settle in
 	manual_page.on_shown()
 	if topic != "":
 		var i := FieldManual.find(topic)
@@ -759,6 +768,7 @@ func _show_main() -> void:
 	settings_page.visible = false
 	confirm_page.visible = false
 	manual_page.visible = false
+	UiMotion.open(main_page, false)
 	_confirm_forfeit = false
 	var world := RunGuard.live_world(get_tree())
 	var ring := world != null and world.has_method("concede")
@@ -785,6 +795,7 @@ func _show_confirm() -> void:
 	settings_page.visible = false
 	manual_page.visible = false
 	confirm_page.visible = true
+	UiMotion.open(confirm_page, false)
 
 
 func _build_confirm() -> Control:
@@ -844,6 +855,7 @@ func _show_settings(tab: int) -> void:
 	confirm_page.visible = false
 	manual_page.visible = false
 	settings_page.visible = true
+	UiMotion.open(settings_page, false)
 	tabs.current_tab = clampi(tab, 0, tabs.get_tab_count() - 1)
 	_status.text = ""
 
@@ -872,7 +884,7 @@ func _reset_tab() -> void:
 		["gfx_preset", "postfx", "vfx", "draw_distance", "fxaa", "window_mode", "vsync", "fps_cap", "render_scale", "msaa", "shadows", "brightness"],
 		["vol_master", "vol_sfx", "vol_ui", "vol_music", "vol_ambient", "mute_unfocused"],
 		["binds", "pad_binds"],
-		["text_scale", "reduce_flashing", "captions", "rarity_palette"],
+		["text_scale", "reduce_flashing", "reduce_motion", "captions", "rarity_palette"],
 	]
 	Settings.reset_group(groups[tabs.current_tab])
 	_refresh_controls()

@@ -199,8 +199,13 @@ func _ready() -> void:
 	HotZone.attach(self)  # C62: high alert pays out (HUD tag, banner)
 	# run integrity: saved "in a run" record, so a crash or kill mid-run is
 	# settled as a severed link on the next boot (RunGuard, GameState.begin_run).
+	var packed := LoadoutBag.load_into(player, junk_run)  # C84: pre-run loadout bag rides in the cargo
+	if not packed.is_empty():
+		log_msg("Loadout bag: %d packed spare%s in the cargo. Lost if the link is severed." % [packed.size(), "" if packed.size() == 1 else "s"])
+	if LoadoutBag.left_home_text() != "":
+		log_msg(LoadoutBag.left_home_text())
 	GameState.begin_run({"map": map_id, "zone": player_zone,
-		"zone_name": String(MapDB.zone(map_id, player_zone).get("name", player_zone)), "junk": junk_run})
+		"zone_name": String(MapDB.zone(map_id, player_zone).get("name", player_zone)), "junk": junk_run, "packed": packed})
 	DeployBriefing.then_drop(self)  # C99 visor briefing, then the C60 drop-in (real game only)
 
 
@@ -414,7 +419,7 @@ func _objective_text() -> String:
 	lines.append(zline)
 	if revealed_timer > 0.0:
 		lines.append("POSITION REVEALED: %ds" % ceili(revealed_timer))
-	if safe_timer > 0.0:
+	if safe_timer > 0.0 and player_zone != "red":  # playtest 1 LOW: meaningless past the wall
 		lines.append("DROP ZONE COVER %ds%s" % [ceili(safe_timer), "" if player_protected() else " (outside)"])
 	if director:
 		lines.append("Alert %d%%%s · Rogue bots %d · Rivals %d" % [int(director.alert_percent()), " · HOT ZONE" if director.hot_zone else "", director.alive_enemies(), director.alive_rivals()])
@@ -1031,7 +1036,7 @@ func _update_crate_ping(delta: float) -> void:
 		return
 	if _crate_ping_timer < 0.0:
 		_crate_ping_timer = minf(interval, 10.0)  # first ping comes quickly
-		log_msg("This crate broadcasts a locator ping every %ds in the %s. Move fast." % [int(interval), String(zcfg.get("name", "Red Yard"))])
+		log_msg("This crate broadcasts a locator ping every %ds in %s. Move fast." % [int(interval), Grammar.the_(String(zcfg.get("name", "Red Yard")))])
 	_crate_ping_timer -= delta
 	if _crate_ping_timer <= 0.0:
 		_crate_ping_timer = interval

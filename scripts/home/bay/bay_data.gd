@@ -78,8 +78,16 @@ static func frame_plaque() -> String:
 	return "PUBLIC FRAME - fits tier 1-%d parts" % HomeBase.bay_max_tier()
 
 
+## Playtest 1 (HUB-8): Mk I only adds one tier; say so instead of "higher
+## tiers", e.g. "Tier 3: home Assembly Mk I (Lv 5) · 4+: upgrade it".
 static func frame_plaque_sub() -> String:
-	return "Higher tiers: home Robot Assembly (pilot level %d)" % assembly_level()
+	var first := HomeBase.level_def("assembly", 1)
+	var t := int(first.get("max_tier", HomeBase.bay_max_tier() + 1))
+	var mark := String(first.get("name", "Mk I"))
+	var line := "Tier %d: home Assembly %s (Lv %d)" % [t, mark, assembly_level()]
+	if HomeBase.max_station_level("assembly") > 1 and t < PartDB.TIER_NAMES.size() - 1:
+		line += " · %d+: upgrade it" % (t + 1)
+	return line
 
 
 ## Lines on the home-base advert board near the exit.

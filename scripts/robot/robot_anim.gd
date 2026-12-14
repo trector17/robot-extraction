@@ -165,7 +165,7 @@ func _bind_combat() -> void:
 		return   # garage turntable, shop shelf, arena playback dummy
 	_bot = n as Robot
 	_pilot = _bot.has_method("input_active")
-	_root_rest = root.transform
+	_root_rest = root.transform   # provisional: re-read at the first flinch/topple
 	_pv_chassis = root.get_node_or_null("chassis") as Node3D
 	_pv_head = root.get_node_or_null("chassis/head") as Node3D
 	_pv_head_part = root.get_node_or_null("head_part") as Node3D
@@ -290,8 +290,16 @@ func _pose(pv: Node3D, offset: Vector3) -> void:
 	pv.rotation = r
 
 
+## The root's rest pose is read whenever it is not being posed, so scaling
+## applied after setup (CompanionRobot._shrink, the convoy hauler) is kept.
+func _capture_rest() -> void:
+	if not _body_live and _topple_t < 0.0:
+		_root_rest = root.transform
+
+
 ## Body kick away from the last hit. `strength` 0..1; `big` = stagger.
 func _kick(strength: float, big: bool) -> void:
+	_capture_rest()
 	var away := -_hit_dir if _hit_age < 0.6 and _hit_dir != Vector3.ZERO else Vector3(0, 0, 1)
 	var v := (6.0 if big else 0.6 + 1.6 * strength)
 	# +pitch leans the top toward +Z, +roll toward -X (see Basis.from_euler).
@@ -337,6 +345,7 @@ func _on_bot_damaged(slot: String, attacker: Robot) -> void:
 func _on_bot_died(_r: Robot) -> void:
 	if _topple_t >= 0.0:
 		return
+	_capture_rest()
 	_topple_t = 0.0
 	# Fall away from the last attacker, else to a random side.
 	var fd := -_hit_dir if _hit_age < 2.0 and _hit_dir != Vector3.ZERO else Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU)

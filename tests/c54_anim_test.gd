@@ -77,6 +77,7 @@ func _run() -> void:
 	_stage()
 	await _test_aim()
 	await _test_flinch()
+	await _test_post_setup_scale()
 	await _test_topple_all()
 	print("c54_anim_test: %d checks, %d failures" % [checks, failures])
 	get_tree().quit(1 if failures > 0 else 0)
@@ -212,6 +213,55 @@ func _test_flinch() -> void:
 		await _grab("stagger-mid")
 		Engine.time_scale = 1.0
 	a.queue_free()
+	att.queue_free()
+	await _secs(0.1)
+
+
+# ----------------------------------------------- scale set after setup
+## CompanionRobot.configure shrinks its visual root after setup and the convoy
+## hauler scales its visuals after setup: a flinch or topple must keep it.
+func _test_post_setup_scale() -> void:
+	print("post-setup scale")
+	var comp := CompanionRobot.new()
+	comp.configure(CompanionData.default_companion())
+	arena.add_child(comp)
+	comp.global_position = Vector3(-4, 0, 4)
+	comp.set_physics_process(false)
+	var want_c := comp.visual_root.scale.x
+	var hauler: Robot = (preload("res://scripts/events/hauler_bot.gd") as GDScript).new()
+	hauler.setup(BIPED, "enemy", false)
+	for c in hauler.get_children():
+		if c is Node3D and not (c is Label3D):
+			(c as Node3D).scale = Vector3.ONE * 1.7
+	arena.add_child(hauler)
+	hauler.global_position = Vector3(4, 0, 4)
+	hauler.set_physics_process(false)
+	var att := _bot(BIPED, Vector3(0, 0, -8), PI)
+	att.visible = false
+	await _secs(0.2)
+	check(absf(want_c - 0.6) < 0.01, "companion visual root shrunk to 0.6 (%.2f)" % want_c)
+	for pair in [[comp, want_c, "companion"], [hauler, 1.7, "hauler"]]:
+		var r: Robot = pair[0]
+		var want: float = pair[1]
+		var what: String = pair[2]
+		for s in r.parts:
+			r.parts[s]["hp"] = 5000.0
+			r.parts[s]["max_hp"] = 5000.0
+		r.take_hit("chassis", 30.0, "kinetic", att)
+		var worst := 0.0
+		for i in 20:
+			await get_tree().process_frame
+			worst = maxf(worst, absf(r.visual_root.transform.basis.get_scale().x - want))
+		check(worst < 0.01, "%s keeps its %.1f scale during a flinch (off by %.3f)" % [what, want, worst])
+		await _secs(1.2)
+		check(absf(r.visual_root.scale.x - want) < 0.01, "%s keeps its scale after the flinch settles (%.2f)" % [what, r.visual_root.scale.x])
+		r.take_hit("chassis", 99999.0, "kinetic", att)
+		await _secs(1.4)
+		check(r.dead and _anim(r)._topple_done, "%s toppled" % what)
+		var sc := r.visual_root.transform.basis.get_scale()
+		check(absf(sc.x - want) < 0.01 and absf(sc.y - want) < 0.01, "%s keeps its %.1f scale after the topple (%.2f)" % [what, want, sc.y])
+	comp.queue_free()
+	hauler.queue_free()
 	att.queue_free()
 	await _secs(0.1)
 

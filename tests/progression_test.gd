@@ -118,6 +118,7 @@ func _run() -> void:
 	await _test_death_run()
 	await _test_junk_run()
 	await _test_perk_effects()
+	_test_level_rewards()
 	_test_save_load()
 	await _test_hub_screen()
 	await _test_garage_screen()
@@ -126,6 +127,47 @@ func _run() -> void:
 		SafeSave.remove_all(p)
 	print("== %d checks, %d failed ==" % [checks, failures])
 	get_tree().quit(1 if failures > 0 else 0)
+
+
+# ---------------------------------------------------------- C43 rewards
+func _test_level_rewards() -> void:
+	print("-- Lv13-30 unlocks, softer top, map and boss XP multipliers (C43)")
+	var empty: Array[int] = []
+	for L in range(13, 31):
+		if LevelRewards.at(L).is_empty():
+			empty.append(L)
+	check(empty.is_empty(), "every level 13-30 unlocks something (empty: %s)" % str(empty))
+	var names := LevelRewards.at(18).map(func(r: Dictionary) -> String: return String(r["name"]))
+	check(names.has("Repair Dock Mk II"), "Lv18 opens Repair Dock Mk II: %s" % str(names))
+	check(LevelRewards.at(22).any(func(r: Dictionary) -> bool: return String(r["name"]) == "Supply Fabricator Mk II"), "Lv22 opens Fabricator Mk II")
+	check(LevelRewards.at(30).any(func(r: Dictionary) -> bool: return String(r["kind"]) == "title") and LevelRewards.at(30).any(func(r: Dictionary) -> bool: return String(r["kind"]) == "emblem"), "Lv30 gives a title and a decal")
+	check(LevelRewards.title(7) == "" and LevelRewards.title(25) == "Red Yard Legend" and LevelRewards.title(30) == "Scrapline Ace", "titles follow the level (Lv25 %s)" % LevelRewards.title(25))
+	check(LevelRewards.bonus_points(30) == 4 and LevelRewards.points_at(15) == 2 and LevelRewards.points_at(16) == 1, "4 bonus perk points by Lv30 (Lv15 grants 2)")
+	var up := LevelRewards.upcoming(12, 3)
+	check(up.size() == 3 and int(up[0]["level"]) == 13, "upcoming after Lv12 starts at Lv13: %s" % str(up.map(func(r: Dictionary) -> String: return LevelRewards.line(r))))
+	check(Progression.xp_for_level(30) < 125000, "softer top: Lv30 needs %d XP (was 143,420)" % Progression.xp_for_level(30))
+	# Paint: level-locked finishes and emblems.
+	var Paint := preload("res://scripts/custom/robot_paint.gd")
+	var keep_xp := Progression.xp
+	Progression.xp = Progression.xp_for_level(20)
+	check(Paint.unlocked(Paint.FINISHES["anodized"]["unlock"]) and not Paint.unlocked(Paint.FINISHES["gold_leaf"]["unlock"]), "Lv20 has the Anodized finish, not Gold leaf yet")
+	check(Paint.unlock_text(Paint.EMBLEMS["ace"]["unlock"]) == "Unlocks at pilot level 30", "level-locked emblem says the level")
+	check(Progression.points_total() == 19 + 1, "Lv20 perk points include the Lv15 bonus (%d)" % Progression.points_total())
+	Progression.xp = keep_xp
+	# XP multipliers.
+	var c := {"kills": {"normal": 4}, "searches": {"default": 5}, "crates": [], "parts": [2, 2], "seconds": 300.0, "visited_red": false, "map": "rustfield"}
+	var rust := RunTracker.compute_breakdown(c, true)
+	var cs := c.duplicate(true)
+	cs["map"] = "smelter_row"
+	var smelt := RunTracker.compute_breakdown(cs, true)
+	check(int(smelt["run_xp"]) > int(rust["run_xp"]) and is_equal_approx(float(smelt["map_mult"]), 1.25), "Smelter Row pays more XP than Rustfield (%d vs %d)" % [int(smelt["run_xp"]), int(rust["run_xp"])])
+	var cb := c.duplicate(true)
+	cb["kills"] = {"normal": 4, "boss": 1}
+	var boss1 := RunTracker.compute_breakdown(cb, true)
+	cb["kills"] = {"normal": 4, "boss": 5}
+	var boss5 := RunTracker.compute_breakdown(cb, true)
+	check(is_equal_approx(float(boss1["boss_mult"]), 1.2) and int(boss1["run_xp"]) == int(round(int(boss1["subtotal"]) * 1.2)), "a boss kill multiplies the run XP (x%.1f)" % float(boss1["boss_mult"]))
+	check(is_equal_approx(float(boss5["boss_mult"]), 1.4), "boss multiplier caps at x1.4")
 
 
 # ------------------------------------------------------------------ curve

@@ -144,8 +144,15 @@ static func rank(id: String) -> int:
 	return int(perks.get(id, 0))
 
 
+## One point per level after the first, plus bonus points from
+## level_rewards (C43).
 static func points_total() -> int:
-	return level() - 1
+	return level() - 1 + LevelRewards.bonus_points(level())
+
+
+## Pilot title earned so far ("" before Lv8). See LevelRewards.
+static func title() -> String:
+	return LevelRewards.title(level())
 
 
 static func points_spent() -> int:

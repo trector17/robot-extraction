@@ -106,6 +106,75 @@ func _run() -> void:
 	Settings.set_value("shadows", 2)
 	check(light.shadow_enabled, "shadows back on restores the light's own shadow flag")
 
+	# C51: graphics preset, PostFX quality, particles, draw distance
+	Settings.reset_all()
+	check(int(Settings.get_value("gfx_preset")) == 2 and Settings.matching_preset() == 2, "defaults are the High preset")
+	check(PostFX.quality() == "high", "PostFX quality comes from Settings (high)")
+	var dd_heard: Array = []
+	var dd_cb := func(m: float) -> void: dd_heard.append(m)
+	Settings.draw_distance_changed.connect(dd_cb)
+	var env := Environment.new()
+	PostFX.apply(env, "night_city")
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	var sun := DirectionalLight3D.new()
+	PostFX.tune_sun(sun, 140.0)
+	add_child(sun)
+	var cpu := CPUParticles3D.new()
+	cpu.amount = 40
+	add_child(cpu)
+	var gpu := GPUParticles3D.new()
+	add_child(gpu)
+	check(env.ssao_enabled and env.ssr_enabled, "High: SSAO and SSR on")
+	Settings.set_value("gfx_preset", 0)
+	check(PostFX.quality() == "low" and int(Settings.get_value("msaa")) == 0 and bool(Settings.get_value("fxaa")) and is_equal_approx(float(Settings.get_value("render_scale")), 0.75), "Low preset sets PostFX, MSAA, FXAA and render scale")
+	check(get_viewport().screen_space_aa == Viewport.SCREEN_SPACE_AA_FXAA, "FXAA reaches the viewport")
+	check(not env.ssao_enabled and not env.ssr_enabled, "PostFX Low turns SSAO / SSR off live on an open scene")
+	check(sun.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, "PostFX Low retunes the sun live")
+	check(cpu.amount == int(round(40 * Settings.VFX_SCALE[0])) and is_equal_approx(gpu.amount_ratio, Settings.VFX_SCALE[0]), "Low particles scale CPU amount and GPU ratio (%d)" % cpu.amount)
+	check(dd_heard.size() > 0 and is_equal_approx(float(dd_heard[-1]), Settings.DRAW_METERS[0]) and is_equal_approx(Settings.draw_distance_m(), Settings.DRAW_METERS[0]), "draw_distance_changed fires with metres")
+	var late := CPUParticles3D.new()
+	late.amount = 20
+	add_child(late)
+	await get_tree().process_frame
+	check(late.amount == int(round(20 * Settings.VFX_SCALE[0])), "particles spawned later follow the density (%d)" % late.amount)
+	Settings.set_value("vfx", 2)
+	check(cpu.amount == 40 and is_equal_approx(gpu.amount_ratio, 1.0), "particles High restores the authored amount")
+	check(int(Settings.get_value("gfx_preset")) == Settings.GFX_CUSTOM, "changing one option shows Custom")
+	Settings.set_value("vfx", 0)
+	check(int(Settings.get_value("gfx_preset")) == 0, "matching values snap back to the preset")
+	Settings.load_settings()
+	check(int(Settings.get_value("gfx_preset")) == 0 and int(Settings.get_value("postfx")) == 0, "preset persists")
+	Settings.set_value("gfx_preset", 2)
+	check(env.ssao_enabled and env.ssr_enabled and sun.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS, "High preset restores PostFX live")
+	PostFX.set_quality("medium", false)
+	check(int(Settings.get_value("postfx")) == 1 and PostFX.quality() == "medium", "PostFX.set_quality goes through Settings")
+	# Legacy user://graphics.cfg migrates into a settings file without "postfx"
+	var cf := ConfigFile.new()
+	cf.set_value("graphics", "quality", "low")
+	cf.save(Settings.LEGACY_GFX_CFG)
+	SafeSave.write_json(Settings.save_path, {"fov": 90.0})
+	Settings.load_settings()
+	check(PostFX.quality() == "low" and int(Settings.get_value("gfx_preset")) == Settings.GFX_CUSTOM, "graphics.cfg quality=low migrates into Settings")
+	SafeSave.write_json(Settings.save_path, {"postfx": 2})
+	Settings.load_settings()
+	check(PostFX.quality() == "high", "once migrated, Settings wins over graphics.cfg")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.LEGACY_GFX_CFG))
+	# --gfx=low: session-only preset
+	Settings.reset_all()
+	Settings._session = {"postfx": 0, "gfx_preset": 0}
+	check(PostFX.quality() == "low" and Settings.gfx_from_command_line(), "--gfx session override wins")
+	Settings.save_settings()
+	Settings.load_settings()
+	check(int(Settings.values["postfx"]) == 2, "--gfx override is not saved")
+	Settings.set_value("postfx", 1)
+	check(PostFX.quality() == "medium", "menu choice replaces the session override")
+	Settings.draw_distance_changed.disconnect(dd_cb)
+	Settings.reset_all()
+	for n in [we, sun, cpu, gpu, late]:
+		n.queue_free()
+
 	# Pause menu
 	PauseMenu.open()
 	check(PauseMenu.is_open and get_tree().paused, "pause menu opens and pauses the tree")
@@ -115,6 +184,13 @@ func _run() -> void:
 	PauseMenu.open_settings(3)
 	check(PauseMenu.settings_page.visible and PauseMenu.tabs.current_tab == 3, "open_settings jumps to the Controls tab")
 	check(PauseMenu._bind_buttons.has("move_forward"), "controls tab lists rebindable actions")
+	PauseMenu.tabs.current_tab = 1
+	var pick: OptionButton = PauseMenu._controls["gfx_preset"][0]
+	pick.item_selected.emit(1)
+	check(PostFX.quality() == "medium" and (PauseMenu._controls["postfx"][0] as OptionButton).selected == 1, "Graphics tab preset sets PostFX and refreshes the rows")
+	(PauseMenu._controls["vfx"][0] as OptionButton).item_selected.emit(2)
+	check(pick.selected == Settings.GFX_CUSTOM, "Graphics tab preset shows Custom after a single change")
+	Settings.reset_all()
 	PauseMenu.close()
 	check(not get_tree().paused, "tree unpaused after settings close")
 	# A stale Esc press (consumed by a scene long ago) must not decide the

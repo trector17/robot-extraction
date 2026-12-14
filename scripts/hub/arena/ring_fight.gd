@@ -44,9 +44,6 @@ const RING_DMG_MULT := 0.2
 const CYAN := Color(0.3, 0.9, 1.0)
 const MAGENTA := Color(1.0, 0.2, 0.75)
 
-## Controls line for the Ring: no pickups, stripping or inventory here.
-const HUD_HINT := "WASD move · Mouse aim · LMB/RMB fire arms (hold heavy melee to charge) · Shift boost · Space dash · R vent · V camera · Esc menu (forfeit)"
-
 var hp_mult := RING_HP_MULT        # tools/tests may override before add_child
 var dmg_mult := RING_DMG_MULT
 var map_id := ""                    # robots read this for pocket loot (none here)
@@ -83,9 +80,9 @@ func _ready() -> void:
 	_build_ring_ui()
 	if hud.cargo_label:
 		hud.cargo_label.visible = false  # nothing to carry in the Ring
-	var hint := hud.find_child("ControlsHint", true, false) as Label
+	var hint := hud.find_child("ControlsHint", true, false) as ControlHints
 	if hint:
-		hint.text = HUD_HINT
+		hint.context = "ring"  # C19: no yard-only keys, Esc forfeits
 	log_msg("Link established. The Ring, ranked bout vs %s." % rival.display_name)
 	_set_frozen(true)
 

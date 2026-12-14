@@ -140,6 +140,8 @@ static func run(t: Node, hub: Hub) -> void:
 
 	# ---------------------------------------------------------- fabricator
 	var fab := q.station("fabricator") as HomeFabricator
+	var fab_lv := HomeBase.station_level("fabricator")
+	(HomeBase.state()["stations"] as Dictionary)["fabricator"] = 1  # Mk I: one print a day
 	HomeBase.state()["fab_day"] = ""
 	HomeBase.state()["fab_tray"] = ""
 	fab.refresh()
@@ -156,6 +158,12 @@ static func run(t: Node, hub: Hub) -> void:
 	t.check(GadgetStock.owned("patch_nanites") == owned0 + 1 and HomeFabricator.tray() == "", "clicking the tray item collects it into the gadget stash")
 	t.check(HomeFabricator.print_block_reason(day) != "" and HomeFabricator.print_block_reason("2099-01-01") == "", "next print unlocks the next day")
 	t.check(HomeFabricator.start_print("cryo_flask", "2099-01-01") == "" and HomeFabricator.collect() == "cryo_flask", "a new day prints again")
+	# C43: Fabricator Mk II prints twice a day.
+	(HomeBase.state()["stations"] as Dictionary)["fabricator"] = 2
+	var two := HomeFabricator.start_print("cryo_flask", "2099-01-02") == "" and HomeFabricator.collect() == "cryo_flask"
+	two = two and HomeFabricator.print_block_reason("2099-01-02") == "" and HomeFabricator.start_print("patch_nanites", "2099-01-02") == "" and HomeFabricator.collect() == "patch_nanites"
+	t.check(HomeFabricator.prints_per_day() == 2 and two and HomeFabricator.print_block_reason("2099-01-02") != "", "Fabricator Mk II prints twice a day, then waits for tomorrow")
+	(HomeBase.state()["stations"] as Dictionary)["fabricator"] = fab_lv
 	hub.end_focus(0.0)
 
 	# ------------------------------------------------------------- planner

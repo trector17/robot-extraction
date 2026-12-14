@@ -42,8 +42,8 @@ func _ready() -> void:
 	p.anchor_right = 0.5
 	p.offset_left = -210
 	p.offset_right = 210
-	p.offset_top = 70 + stack * 96
-	p.offset_bottom = p.offset_top + 90
+	p.offset_top = 70 + stack * 150
+	p.offset_bottom = p.offset_top + 90  # grows with the unlock lines
 	add_child(p)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 2)
@@ -54,12 +54,30 @@ func _ready() -> void:
 	var big := PilotStyle.label("PILOT LEVEL %d" % level, 30, PilotStyle.ACCENT)
 	big.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(big)
-	var sub := PilotStyle.label("+1 perk point  ·  open PILOT to spend it", 14, PilotStyle.TEXT)
+	var pts := LevelRewards.points_at(level)
+	var sub := PilotStyle.label("+%d perk point%s  ·  open PILOT to spend it" % [pts, "" if pts == 1 else "s"], 14, PilotStyle.TEXT)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(sub)
+	# C43: what this level opened, and what the next one brings.
+	var got: Array[String] = []
+	for r in LevelRewards.at(level):
+		if String(r["kind"]) != "perk_point":
+			got.append(String(r["name"]))
+	if not got.is_empty():
+		var ul := PilotStyle.label("UNLOCKED  " + "  ·  ".join(got), 14, PilotStyle.GOOD)
+		ul.name = "Unlocked"
+		ul.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		ul.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		v.add_child(ul)
+	var nxt := LevelRewards.upcoming(level, 1)
+	if not nxt.is_empty():
+		var nl := PilotStyle.label("NEXT  " + LevelRewards.line(nxt[0]), 12, PilotStyle.TEXT_DIM)
+		nl.name = "Next"
+		nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(nl)
 	p.modulate.a = 0.0
 	p.scale = Vector2(0.9, 0.9)
-	p.pivot_offset = Vector2(210, 40)
+	p.pivot_offset = Vector2(210, 50)
 	var tw := create_tween()
 	tw.tween_property(p, "modulate:a", 1.0, 0.25)
 	tw.parallel().tween_property(p, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)

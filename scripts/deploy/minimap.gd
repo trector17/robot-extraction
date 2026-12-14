@@ -58,6 +58,7 @@ const C_EX_CALLING := Color(1.0, 0.65, 0.1)
 const C_EX_IDLE := Color(0.55, 0.2, 0.18)
 const C_EX_CLOSING := Color(1.0, 0.8, 0.15)   # raid clock: beacon going dark soon
 const C_EX_CLOSED := Color(0.45, 0.45, 0.48)  # raid clock: beacon dark for the rest of the raid
+const C_EX_LOCKED := Color(0.3, 0.75, 1.0)    # C47: hack / toll / crate-only exit still locked
 
 var world: Node3D = null
 var map_id: String = ""
@@ -433,6 +434,8 @@ func _extract_color(state: String) -> Color:
 			return C_EX_CLOSING.lerp(Color.WHITE, 0.45 * (0.5 + 0.5 * sin(_time * 7.0)))
 		"closed":
 			return C_EX_CLOSED
+		"locked":
+			return C_EX_LOCKED
 		_:
 			return C_EX_IDLE
 
@@ -505,7 +508,8 @@ func _extracts() -> Array:
 			st = "closing"  # raid clock
 		out.append({"pos": p, "state": st, "closes_in": cin,
 			"name": String(_prop(n, "display_name", "Extract")),
-			"timer": float(_prop(n, "timer", 0.0)), "late": n.has_method("too_late") and bool(n.call("too_late")), "mode": String(_prop(n, "mode", "fixed"))})
+			"timer": float(_prop(n, "timer", 0.0)), "late": n.has_method("too_late") and bool(n.call("too_late")), "mode": String(_prop(n, "mode", "fixed")),
+			"lock": String(n.call("lock_label")) if st == "locked" and n.has_method("lock_label") else ""})
 	return out
 
 
@@ -781,6 +785,9 @@ func _draw_full(c: Control) -> void:
 		_draw_extract(c, Vector2(x + 8, y + 7), {"state": "closed"}, 0.8)
 		_text(c, Vector2(x + 22, y + 12), "Extract dark (closed)", 13, Color(0.9, 0.95, 0.95))
 		y += 20.0
+	_draw_extract(c, Vector2(x + 8, y + 7), {"state": "locked"}, 0.8)  # C47
+	_text(c, Vector2(x + 22, y + 12), "Exit: hack / toll / crate only", 13, Color(0.9, 0.95, 0.95))
+	y += 20.0
 	c.draw_line(Vector2(x, y + 7), Vector2(x + 16, y + 7), C_WALL, 3.0)
 	_text(c, Vector2(x + 22, y + 12), "Red Yard wall / one-way gate" if _one_way else "Red Yard wall / gate", 13, Color(0.9, 0.95, 0.95))
 	y += 30.0
@@ -807,6 +814,8 @@ func _draw_full(c: Control) -> void:
 			label = "CLOSES %s" % RaidClock.fmt(float(e["closes_in"]))
 		elif st == "closed":
 			label = "DARK"
+		elif st == "locked":  # C47: special exit
+			label = String(e.get("lock", "LOCKED")) + ("" if float(e["closes_in"]) < 0.0 else " · CLOSES %s" % RaidClock.fmt(float(e["closes_in"])))
 		_text(c, Vector2(x, y + 12), String(e["name"]), 13, Color(0.9, 0.95, 0.95))
 		_text(c, Vector2(x, y + 12), label, 13, _extract_color(st), HORIZONTAL_ALIGNMENT_RIGHT, legend_w - 10)
 		y += 20.0

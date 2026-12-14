@@ -380,6 +380,7 @@ func _make_enemy(type_id: String, entry: Dictionary, zone_id: String, pos: Vecto
 	e.set_meta("base_detect", e.detect_range)
 	if boss:
 		e.set_meta("boss", true)
+		BossFight.attach(e, String(entry.get("signature", "")))  # C32: boss bar, phases, signature move
 	world.add_child(e)
 	e.add_to_group("robots")
 	e.target = _player()

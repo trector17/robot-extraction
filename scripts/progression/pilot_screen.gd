@@ -25,6 +25,7 @@ var respec_button: Button
 var buy_button: Button
 var message_label: Label
 var stats_label: Label
+var unlock_box: VBoxContainer
 
 
 ## Opens the screen on a CanvasLayer over `host` (the mech bay). Calls
@@ -246,6 +247,15 @@ func _build_side() -> Control:
 	var gap := Control.new()
 	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	cv.add_child(gap)
+	# C43: what the next levels bring.
+	cv.add_child(PilotStyle.header("Next unlocks"))
+	unlock_box = VBoxContainer.new()
+	unlock_box.name = "UnlockBox"
+	unlock_box.add_theme_constant_override("separation", 2)
+	cv.add_child(unlock_box)
+	var gap1 := Control.new()
+	gap1.custom_minimum_size = Vector2(0, 6)
+	cv.add_child(gap1)
 	cv.add_child(PilotStyle.header("How you earn XP"))
 	var src := PilotStyle.label(xp_sources_text(), 13, PilotStyle.TEXT_DIM)
 	src.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -307,7 +317,8 @@ func refresh() -> void:
 		return
 	var lp := Progression.level_progress()
 	level_label.text = str(lp["level"])
-	callsign_label.text = "Pilot %s" % _callsign()
+	var ttl := Progression.title()
+	callsign_label.text = "Pilot %s%s" % [_callsign(), ("  ·  " + ttl) if ttl != "" else ""]
 	if int(lp["need"]) > 0:
 		xp_label.text = "%s / %s XP to level %d" % [_num(int(lp["into"])), _num(int(lp["need"])), int(lp["level"]) + 1]
 	else:
@@ -322,6 +333,7 @@ func refresh() -> void:
 	respec_button.disabled = Progression.points_spent() == 0
 	_refresh_detail()
 	_refresh_challenges()
+	_refresh_unlocks()
 	var lt := Progression.lifetime
 	stats_label.text = "Runs %d  ·  Extracts %d  ·  Kills %d\nLifetime XP %s  ·  Best run %s XP  ·  Jobs %d" % [
 		int(lt.get("runs", 0)), int(lt.get("extracts", 0)), int(lt.get("kills", 0)),
@@ -417,6 +429,38 @@ func _refresh_challenges() -> void:
 		challenge_box.add_child(card)
 
 
+## The next few level rewards: "Lv 18  STATION  Repair Dock Mk II" rows
+## with the reward's one-line effect as a tooltip.
+func _refresh_unlocks() -> void:
+	if unlock_box == null:
+		return
+	for c in unlock_box.get_children():
+		c.queue_free()
+	var lv := Progression.level()
+	var list := LevelRewards.upcoming(lv, 4)
+	if list.is_empty():
+		unlock_box.add_child(PilotStyle.label("Every pilot unlock is yours.", 13, PilotStyle.TEXT_DIM))
+		return
+	for r in list:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		row.tooltip_text = String(r.get("desc", ""))
+		row.mouse_filter = Control.MOUSE_FILTER_PASS
+		unlock_box.add_child(row)
+		var lvl := PilotStyle.label("Lv %d" % int(r["level"]), 13, PilotStyle.ACCENT)
+		lvl.custom_minimum_size = Vector2(44, 0)
+		row.add_child(lvl)
+		var tg := PilotStyle.label(LevelRewards.tag(r), 10, PilotStyle.TEXT_FAINT)
+		tg.custom_minimum_size = Vector2(58, 0)
+		tg.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(tg)
+		var nm := PilotStyle.label(String(r["name"]), 13, PilotStyle.TEXT)
+		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		nm.clip_text = true
+		row.add_child(nm)
+
+
 static func _callsign() -> String:
 	var tree := Engine.get_main_loop() as SceneTree
 	var hs := tree.root.get_node_or_null("HubState") if tree else null
@@ -444,7 +488,15 @@ static func xp_sources_text() -> String:
 	for key in cont:
 		lo = mini(lo, int(cont[key]))
 		hi = maxi(hi, int(cont[key]))
+	var maps: Array[String] = []
+	var mm: Dictionary = c.get("map_mult", {})
+	for m in mm:
+		if float(mm[m]) > 1.0:
+			maps.append("%s x%.2f" % [String(MapDB.get_map(String(m)).get("name", m)), float(mm[m])])
+	var extra := ""
+	if not maps.is_empty() or float(c.get("boss_mult_per_kill", 0.0)) > 0.0:
+		extra = "\n%s%sboss kill +%d%% run XP" % [" · ".join(maps), " · " if not maps.is_empty() else "", int(round(float(c.get("boss_mult_per_kill", 0.0)) * 100.0))]
 	return "Kills: bot %d · elite %d · rival %d · boss %d\nSearch %d-%d · salvaged part %d+ · crate %d/tier\nExtract +%d · Red Yard x%.1f · severed link keeps %d%%" % [
 		int(k.get("normal", 0)), int(k.get("elite", 0)), int(k.get("rival", 0)), int(k.get("boss", 0)),
 		lo, hi, int(c.get("part_base", 0)), int(c.get("crate_extracted_per_tier", 0)),
-		int(c.get("extract_bonus", 0)), float(c.get("red_yard_mult", 1.0)), int(round(float(c.get("death_fraction", 0.35)) * 100.0))]
+		int(c.get("extract_bonus", 0)), float(c.get("red_yard_mult", 1.0)), int(round(float(c.get("death_fraction", 0.35)) * 100.0))] + extra

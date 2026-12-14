@@ -215,6 +215,8 @@ func _redline_risk(scale: float) -> void:
 		return
 	if randf() < float(rl.get("self_damage_chance", 0.05)) * scale:
 		robot._log("%s: REDLINE - core scorched!" % robot.display_name)
+		if robot is PlayerRobot:
+			robot.set_meta(RunEndScreen.CAUSE_META, "Redline: your own core cooked")  # C27
 		robot.take_hit("core", float(rl.get("self_damage", 4.0)), "kinetic", null)
 
 

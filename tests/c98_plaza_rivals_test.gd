@@ -153,6 +153,25 @@ func _run() -> void:
 	await frames(3)
 	check(rivals.card == null, "card closes when you walk off")
 
+	# a ranked bout refreshes the Plaza rivals (Codex P2: built only once)
+	var arena: Node = hub.module("arena")
+	HubState.credits = 100000
+	var sub: Dictionary = arena.submit_ranked(77, 0)
+	check(bool(sub.get("ok", false)), "ranked: bout sealed (%s)" % String(sub.get("error", "")))
+	var opp_id := String(arena.pool[int(sub.get("opp", 0))]["id"])
+	arena.settle_ranked()
+	await frames(2)
+	var fresh := rivals.rival(opp_id)
+	check(not fresh.is_empty(), "ranked: the rival you just fought walks the Plaza (%s)" % opp_id)
+	check(rivals.count() == PlazaRivals.pick().size(), "ranked: Plaza rivals match the new picks (%d)" % rivals.count())
+	check(not fresh.is_empty() and int((fresh["entry"] as Dictionary).get("last", -1)) == int(arena.state()["fights"]), "ranked: the refreshed rival knows the latest bout")
+	check(crowd.walkers.size() == m.WALKERS, "ranked: the Plaza keeps its figure budget (walkers %d)" % crowd.walkers.size())
+	var live := 0
+	for r in rivals.rivals:
+		if is_instance_valid(r["node"]) and crowd.is_walker(r["node"]):
+			live += 1
+	check(live == rivals.count(), "ranked: every refreshed rival is a live crowd walker")
+
 	hub.queue_free()
 	await frames(2)
 	NemesisRoster.force_salt = -1

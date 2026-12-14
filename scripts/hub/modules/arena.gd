@@ -591,6 +591,10 @@ func _apply_ranked(won: bool, rival: Dictionary, share_you: float, share_rival: 
 			lines.append(String(l))
 	if title_case:
 		title_case.refresh()
+	# C98: the Plaza's walking rivals pick up the new records / opponent.
+	var plaza: Node = hub.module("plaza_life") if hub else null
+	if plaza and plaza.has_method("refresh_rivals"):
+		plaza.refresh_rivals()
 	return out
 
 

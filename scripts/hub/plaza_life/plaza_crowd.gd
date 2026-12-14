@@ -161,6 +161,17 @@ func add_walker(node: Node3D, parts: Dictionary, speed_mul: float = 1.0) -> void
 	walkers.append(w)
 
 
+## Drops a walker (and frees its figure). Returns false if node wasn't one.
+func remove_walker(node: Node3D) -> bool:
+	for i in walkers.size():
+		if walkers[i].node == node:
+			walkers.remove_at(i)
+			if is_instance_valid(node):
+				node.queue_free()
+			return true
+	return false
+
+
 ## Gives a walker a ramen bowl or a cup of casino chips to carry.
 func _attach_carry(w: Walker, kind: String) -> void:
 	var arm := w.parts.get("arm_r") as Node3D

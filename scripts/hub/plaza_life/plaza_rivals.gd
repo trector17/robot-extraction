@@ -121,6 +121,24 @@ func build(p_hub: Hub, p_crowd: PlazaCrowd, picks: Array) -> void:
 		i += 1
 
 
+## Rebuilds the figures from fresh picks (after a ranked bout changed the
+## records): a rival who stays keeps its spot in the Plaza.
+func rebuild(picks: Array) -> void:
+	close_card()
+	var spots := {}
+	for r in rivals:
+		var node := r["node"] as Node3D
+		if is_instance_valid(node):
+			spots[String(r["id"])] = node.position
+			if not crowd.remove_walker(node):
+				node.queue_free()
+	rivals.clear()
+	build(hub, crowd, picks)
+	for r in rivals:
+		if spots.has(String(r["id"])):
+			(r["node"] as Node3D).position = spots[String(r["id"])]
+
+
 func count() -> int:
 	return rivals.size()
 

@@ -86,6 +86,20 @@ func setup(p_hub: Hub) -> void:
 		open_creator.call_deferred(WELCOME)
 
 
+## C98: re-picks the nemeses / Ring rivals walking the Plaza (the Ring calls
+## this after every ranked bout settles). Plain walkers make room for new
+## rivals so the Plaza keeps the same figure budget (C52).
+func refresh_rivals() -> void:
+	if rivals == null or crowd == null:
+		return
+	var picks := PlazaRivals.pick()
+	rivals.rebuild(picks)
+	var plain: Array = crowd.walkers.filter(func(w: PlazaCrowd.Walker) -> bool: return not w.quiet)
+	var extra := plain.size() - maxi(0, WALKERS - picks.size())
+	for i in maxi(0, extra):
+		crowd.remove_walker((plain[plain.size() - 1 - i] as PlazaCrowd.Walker).node)
+
+
 # --------------------------------------------------------------- creator
 ## Opens the pilot creator panel. Returns the creator so callers can drive it.
 func open_creator(welcome: String = "") -> PlazaPilotCreator:

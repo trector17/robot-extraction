@@ -25,6 +25,9 @@ const EXT_DIR := "res://data/loot"
 static var current_map: String = "rustfield"
 static var _tier_up: float = 0.0  # set for the duration of one roll()
 static var current_zone: String = "outer"
+## C61 yard conditions (Scrap Rush): Scrap in every roll is scaled by this.
+## DeployWorld sets it at link-in and resets it to 1.0 when the yard closes.
+static var scrap_mult: float = 1.0
 
 static var _data: Dictionary = {}
 static var _by_tier: Dictionary = {}   # "tier:slot" -> Array of [part_id, weight]
@@ -336,7 +339,22 @@ static func roll(table_id: String, rng: RandomNumberGenerator, map_id: String = 
 	_tier_up = tier_up_chance(m, z) if cap_override < 0 else 0.0
 	_roll_into(out, table_id, rng, cap, 0, true)
 	_tier_up = 0.0
-	return _merge(out)
+	var merged := _merge(out)
+	if not is_equal_approx(scrap_mult, 1.0):  # C61: Scrap Rush
+		for d in merged:
+			if String((d as Dictionary).get("kind", "")) == "scrap":
+				d["amount"] = rush_scrap(int(d["amount"]))
+	return merged
+
+
+## C61 Scrap Rush: `amount` Scrap under the live scrap_mult (at least 1 when
+## amount > 0). Used by roll() and by a wreck's loose scrap (Robot.die), so
+## every source of yard Scrap scales once. Other multipliers (Perks, HOT ZONE)
+## apply on top at pickup time.
+static func rush_scrap(amount: int) -> int:
+	if amount <= 0 or is_equal_approx(scrap_mult, 1.0):
+		return amount
+	return maxi(1, roundi(amount * scrap_mult))
 
 
 static func _roll_into(out: Array, table_id: String, rng: RandomNumberGenerator, cap: int, depth: int, top: bool) -> void:

@@ -152,6 +152,7 @@ static func _item(p: Node3D, id: String) -> void:
 		"matron_eye": _eye(p)
 		"recall_tag": _recall_tag(p)
 		"cipher_core": _cipher_core(p)
+		"kings_cog", "warden_lockplate", "titan_piston": _boss_component(p, id)  # C83
 		"pry_bar": _pry_bar(p)
 		"arc_cutter": _arc_cutter(p)
 		"cipher_spike": _spike(p, Color(0.65, 0.3, 1.0))
@@ -481,6 +482,38 @@ static func _cipher_core(p: Node3D) -> void:
 	for k in 4:
 		var a2 := k * PI / 2
 		B.add_rod(p, 0.02, 0.12, Vector3(cos(a2) * 0.1, 0.26, sin(a2) * 0.1), Vector3(0, 0, 0), CHROME)
+
+
+## C83 boss components: each built from its boss's look so it reads at a glance.
+static func _boss_component(p: Node3D, id: String) -> void:
+	match id:
+		"kings_cog":  # a crown-tooth cog: tarnished brass gear, gold crown points, ruby
+			_gear(p, BRASS.darkened(0.15), false)
+			for k in 5:
+				var a := -0.9 + k * 0.45
+				var pt := B.add_cone(p, 0.06, 0.0, 0.2, Vector3(sin(a) * 0.5, cos(a) * 0.5, 0), Vector3(0, 0, -a), B.GOLD, false, 4)
+				_mat(pt, shiny(B.GOLD, 0.15))
+				_gem(p, 0.035, Vector3(sin(a) * 0.62, cos(a) * 0.62, 0.02), Color(0.9, 0.1, 0.2), 1.0)
+			_gem(p, 0.07, Vector3(0, 0, 0.09), Color(0.95, 0.15, 0.2), 1.4)
+		"warden_lockplate":  # a vault lock plate: gunmetal slab, chrome bolts, blue keyhole glow
+			_mat(B.add_plate(p, Vector3(0.62, 0.62, 0.1), Vector3.ZERO, GUNMETAL, "none", Vector3.ZERO, 0.04), shiny(GUNMETAL, 0.45))
+			B.add_plate(p, Vector3(0.5, 0.5, 0.02), Vector3(0, 0, 0.055), Color(0.14, 0.15, 0.18), "none", Vector3.ZERO)
+			for k in 4:
+				var a := k * PI / 2 + PI / 4
+				_mat(B.add_sphere(p, 0.045, Vector3(cos(a) * 0.3, sin(a) * 0.3, 0.06), CHROME), shiny(CHROME, 0.1))
+			B.add_torus(p, 0.1, 0.15, Vector3(0, 0.04, 0.07), Vector3(PI / 2, 0, 0), BRASS)
+			B.add_glow(p, Vector3(0.05, 0.05, 0.01), Vector3(0, 0.04, 0.08), Color(0.3, 0.7, 1.0), 4.0)
+			B.add_glow(p, Vector3(0.025, 0.12, 0.01), Vector3(0, -0.06, 0.08), Color(0.3, 0.7, 1.0), 4.0)
+			B.add_plate(p, Vector3(0.62, 0.06, 0.04), Vector3(0, -0.26, 0.06), B.HAZARD, "none", Vector3.ZERO)
+		"titan_piston":  # a hydraulic piston: scorched steel cylinder, chrome rod, glowing slag seam
+			var steel := Color(0.36, 0.34, 0.32)
+			_mat(B.add_cylinder(p, 0.17, 0.5, Vector3(0, -0.12, 0), Vector3.ZERO, steel), shiny(steel, 0.55))
+			_mat(B.add_rod(p, 0.07, 0.42, Vector3(0, 0.3, 0), Vector3.ZERO, CHROME), shiny(CHROME, 0.08))
+			for i in 3:
+				B.add_torus(p, 0.17, 0.2, Vector3(0, -0.32 + i * 0.2, 0), Vector3.ZERO, steel.darkened(0.3))
+			B.add_cylinder(p, 0.1, 0.08, Vector3(0, 0.52, 0), Vector3(PI / 2, 0, 0), steel.darkened(0.2))
+			B.add_glow(p, Vector3(0.35, 0.02, 0.35), Vector3(0, 0.0, 0), Color(1.0, 0.45, 0.1), 3.0)
+			B.add_strut(p, Vector3(0.17, -0.3, 0), Vector3(0.3, -0.45, 0.05), 0.03, B.RUBBER)
 
 
 static func _pry_bar(p: Node3D) -> void:

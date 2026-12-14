@@ -14,6 +14,7 @@ var equipped: Dictionary = {}    # slot -> instance uid ("" = empty)
 var loadout: Dictionary = {}     # slot -> part id, mirror of `equipped`
 var next_uid: int = 1
 var research_done: Array = []    # completed research project ids
+var blueprints: Array = []       # C83: part ids learned by tearing parts down (scripts/builder/blueprints.gd)
 ## Starter parts for slots added after launch (AI chip, head) already given
 ## to this pilot, so older saves get them exactly once.
 var starters_granted: Array = []
@@ -741,6 +742,7 @@ func new_game() -> void:
 	loadout = {}
 	next_uid = 1
 	research_done = []
+	blueprints = []
 	starters_granted = []
 	for slot in LATE_STARTER_SLOTS:
 		if String(PartDB.starter_loadout.get(slot, "")) != "":
@@ -779,6 +781,7 @@ func save_game() -> void:
 		"equipped": equipped,
 		"next_uid": next_uid,
 		"research_done": research_done,
+		"blueprints": blueprints,  # C83
 		"starters_granted": starters_granted,
 		"companion": companion,
 		"attachments": attachments,
@@ -834,6 +837,8 @@ func load_game() -> void:
 	loadout = {}
 	next_uid = int(data.get("next_uid", 1))
 	research_done = data.get("research_done", [])
+	var bp: Variant = data.get("blueprints", [])
+	blueprints = bp if bp is Array else []
 	companion = data.get("companion", {})
 	attachments = []
 	next_att_uid = int(data.get("next_att_uid", 1))

@@ -29,6 +29,7 @@ func _run() -> void:
 	_test_tolerance()
 	_test_size_mismatch()
 	_test_cli_report()
+	_test_script_guards()
 	_test_cases_file()
 	print("== %d checks, %d failed ==" % [checks, failed])
 	get_tree().quit(1 if failed > 0 else 0)
@@ -129,6 +130,45 @@ func _rm(dir: String) -> void:
 	for f in DirAccess.get_files_at(dir):
 		DirAccess.remove_absolute(dir.path_join(f))
 	DirAccess.remove_absolute(dir)
+
+
+## snapshot.sh itself, with a fake Godot that records what it was given:
+## unknown case names stop the script (no render, non-zero exit), and every
+## render gets its own freshly wiped XDG_DATA_HOME, not the developer's saves.
+func _test_script_guards() -> void:
+	print("-- snapshot.sh guards")
+	var root := OS.get_cache_dir().path_join("c108_snapshot_sh_%d" % OS.get_process_id())
+	var shots := root.path_join("shots")
+	DirAccess.make_dir_recursive_absolute(shots.path_join(".xdg-data/godot"))
+	FileAccess.open(shots.path_join(".xdg-data/godot/stale_save.json"), FileAccess.WRITE).store_string("{}")
+	var fake := root.path_join("fake_godot.sh")
+	var rec := root.path_join("calls.txt")
+	var f := FileAccess.open(fake, FileAccess.WRITE)
+	f.store_string("#!/usr/bin/env bash\n" +
+		"for a in \"$@\"; do case \"$a\" in --out=*) o=\"${a#--out=}\";; esac; done\n" +
+		"echo \"xdg=$XDG_DATA_HOME files=$(ls -A \"$XDG_DATA_HOME\" | tr '\\n' ' ')\" >> '%s'\n" % rec +
+		"[ -n \"${o:-}\" ] && : > \"$o\"\nexit 0\n")
+	f.close()
+	OS.execute("chmod", ["+x", fake])
+	var sh := ProjectSettings.globalize_path("res://tests/visual/snapshot.sh")
+	var env := ["GODOT=" + fake, "DISPLAY=:fake", "SNAP_OUT=" + root.path_join("snap")]
+	var out := []
+	var code := OS.execute("env", env + ["bash", sh, "shoot", shots, "robots", "no_such_case"], out, true)
+	check(code == 2, "shoot with a mistyped case exits 2 (%d)" % code)
+	check(str(out).contains("unknown case: no_such_case"), "and names the bad case (%s)" % str(out).strip_edges())
+	check(not FileAccess.file_exists(rec), "nothing is rendered when a case name is wrong")
+	out.clear()
+	code = OS.execute("env", env + ["bash", sh, "compare", "no_such_case"], out, true)
+	check(code == 2 and not FileAccess.file_exists(root.path_join("snap/report.json")), "compare with a mistyped case exits 2 without comparing (%d)" % code)
+	out.clear()
+	code = OS.execute("env", env + ["bash", sh, "shoot", shots, "robots"], out, true)
+	check(code == 0 and FileAccess.file_exists(shots.path_join("robots.png")), "a valid case renders (%d)" % code)
+	var log := FileAccess.get_file_as_string(rec).strip_edges()
+	var xdg := shots.path_join(".xdg-data")
+	check(log.begins_with("xdg=" + xdg + " "), "render runs with its own XDG_DATA_HOME (%s)" % log)
+	check(not log.contains("stale_save"), "the render's user data starts empty (%s)" % log)
+	check(not DirAccess.dir_exists_absolute(xdg), "the scratch user data is removed afterwards")
+	_rm(root)
 
 
 func _test_cases_file() -> void:

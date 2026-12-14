@@ -37,17 +37,23 @@ SNAP_TOLERANCE="${SNAP_TOLERANCE:-16}"
 CASES_FILE="$ROOT/tests/visual/snapshots.cfg"
 BASELINE="$ROOT/tests/visual/baseline"
 
-# All case names, or the ones asked for (unknown names are an error).
+# All case names, or the ones asked for. pick_cases runs inside $(...), where
+# an exit only leaves the subshell, so callers run check_cases first: it exits
+# the script itself (status 2) on an unknown name, before anything renders.
 case_args() { awk -v n="$1" '$1 == n { $1 = ""; sub(/^ +/, ""); print; exit }' "$CASES_FILE"; }
 all_cases() { grep -vE '^[[:space:]]*(#|$)' "$CASES_FILE" | awk '{print $1}'; }
+check_cases() {
+	local c bad=0
+	for c in "$@"; do
+		if ! all_cases | grep -Fxq -- "$c"; then
+			echo "unknown case: $c (see tests/visual/snapshots.cfg)" >&2; bad=1
+		fi
+	done
+	[ $bad -eq 0 ] || exit 2
+}
 pick_cases() {
 	if [ $# -eq 0 ]; then all_cases; return; fi
-	for c in "$@"; do
-		if [ -z "$(all_cases | grep -Fx "$c")" ]; then
-			echo "unknown case: $c (see tests/visual/snapshots.cfg)" >&2; exit 2
-		fi
-		echo "$c"
-	done
+	printf '%s\n' "$@"
 }
 
 # Renders one case to <out_dir>/<case>.png. Returns non-zero if no PNG appeared.
@@ -60,11 +66,17 @@ shoot_one() {
 	if [ -z "${DISPLAY:-}" ] && command -v xvfb-run >/dev/null; then
 		wrap=(xvfb-run -a -s "-screen 0 1600x900x24")
 	fi
+	# Isolated, freshly wiped user data (Linux user:// lives under
+	# $XDG_DATA_HOME): the developer's real HubState, Settings and Customize
+	# saves must not leak into the render.
+	local xdg; xdg="$(realpath -m "$out/.xdg-data")"
+	rm -rf "$xdg"; mkdir -p "$xdg"
 	# shellcheck disable=SC2086
-	timeout 400 "${wrap[@]}" "$GODOT" --path . --rendering-driver "$SNAP_DRIVER" --audio-driver Dummy \
+	XDG_DATA_HOME="$xdg" timeout 400 "${wrap[@]}" "$GODOT" --path . --rendering-driver "$SNAP_DRIVER" --audio-driver Dummy \
 		--fixed-fps "$SNAP_FPS" --disable-vsync --resolution "$SNAP_RES" \
 		res://tests/visual/showcase.tscn -- $args --rng="$SNAP_RNG" --frames="$SNAP_FRAMES" \
 		--out="$out/$name.png" >"$out/$name.log" 2>&1
+	rm -rf "$xdg"
 	if [ -f "$out/$name.png" ]; then
 		echo "  shot  $name"
 		rm -f "$out/$name.log"
@@ -98,11 +110,14 @@ cmd="${1:-}"; shift || true
 case "$cmd" in
 	shoot)
 		[ $# -ge 1 ] || { echo "usage: $0 shoot <out_dir> [case...]" >&2; exit 2; }
+		check_cases "${@:2}"
 		shoot "$@" ;;
 	baseline)
+		check_cases "$@"
 		echo "Rendering baseline into tests/visual/baseline/ ($SNAP_RES, $SNAP_DRIVER)"
 		shoot "$BASELINE" "$@" ;;
 	compare)
+		check_cases "$@"
 		cur="$SNAP_OUT/current"
 		rm -rf "$SNAP_OUT/diff"
 		echo "Rendering current snapshots into $cur ($SNAP_RES, $SNAP_DRIVER)"
@@ -112,6 +127,7 @@ case "$cmd" in
 		[ $# -ge 2 ] || { echo "usage: $0 diff <baseline_dir> <current_dir> [out_dir]" >&2; exit 2; }
 		run_diff "$(realpath "$1")" "$(realpath "$2")" "$(realpath -m "${3:-$SNAP_OUT}")" ;;
 	accept)
+		check_cases "$@"
 		for c in $(pick_cases "$@"); do
 			if [ -f "$SNAP_OUT/current/$c.png" ]; then
 				cp "$SNAP_OUT/current/$c.png" "$BASELINE/$c.png" && echo "  accepted $c"

@@ -55,6 +55,9 @@ for the existing showcase harness (`tests/visual/showcase.tscn`, the same one
   default (15:00, clear) unless the case sets `--hour` / `--weather`.
 - **Fixed output**: `--resolution 800x450`, `--rendering-driver opengl3`
   (the Compatibility renderer: low memory, and it runs under xvfb with Mesa).
+- **Clean saves**: each render runs with its own freshly wiped
+  `XDG_DATA_HOME` (`<out_dir>/.xdg-data`, deleted afterwards), so your real
+  hub progress, settings and customisation never leak into a snapshot.
 
 With these, two runs on the same machine give identical pixels (checked for
 the robots case: 0 changed pixels). A few effects still read the wall clock

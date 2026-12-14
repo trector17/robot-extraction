@@ -932,7 +932,8 @@ func _role_ability_ready() -> bool:
 	return a != null and a.is_ready(_role_ability_id()) and not a.active.has(_role_ability_id())
 
 
-## Medic: the most hurt aware ally (or itself) in assist range, else null.
+## Medic: the most hurt aware ally (or itself) in assist range that Mend
+## Field can still repair, else null.
 func _hurt_ally() -> Robot:
 	var reach := float(rc.get("assist_range", 26.0))
 	var below := float(rc.get("heal_below", 0.8))
@@ -945,6 +946,10 @@ func _hurt_ally() -> Robot:
 		if o != body and (o.brain == null or not o.brain.is_aware()):
 			continue
 		if o.global_position.distance_to(body.global_position) > reach:
+			continue
+		# Mend Field only repairs intact parts (most_damaged_slot skips
+		# destroyed ones), so a bot whose only damage is lost parts is skipped.
+		if GadgetEffects.most_damaged_slot(o) == "":
 			continue
 		var r := AbilityAI.hp_ratio(o)
 		if r < best_r:

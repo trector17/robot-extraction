@@ -190,6 +190,25 @@ func _run() -> void:
 	var heal_left := float(CoreAbility.of(medic).cooldown_left("mend_field"))
 	check(heal_left > 0.0 and heal_left < AbilityDB.cooldown("mend_field"), "medic's Mend Field is on its own (shorter) cooldown (%.1f s)" % heal_left)
 
+	# 5b. An ally whose only damage is destroyed parts can't be mended
+	# (Mend Field skips destroyed parts), so the medic keeps its cooldown.
+	await _make_arena()
+	var wreck := _enemy("patrol", Vector3(4, 0, -30))
+	var medic2 := _enemy("mender", Vector3(-2, 0, -32))
+	await _frames(3)
+	for s in wreck.parts:
+		if s == "core" or AbilityAI.hp_ratio(wreck) < 0.6:
+			continue
+		wreck.parts[s]["hp"] = 0.0
+		wreck.parts[s]["destroyed"] = true
+	wreck.alert(false)
+	medic2.alert(false)
+	check(AbilityAI.hp_ratio(wreck) < float(medic2.brain.rc.get("heal_below", 0.8)) and GadgetEffects.most_damaged_slot(wreck) == "", "setup: ally hurt only by destroyed parts")
+	check(medic2.brain._hurt_ally() == null, "medic ignores an ally with nothing Mend Field can repair")
+	for f in 120:
+		await get_tree().physics_frame
+	check(medic2.brain.mends_cast == 0 and CoreAbility.of(medic2).is_ready("mend_field"), "medic doesn't burn Mend Field on destroyed-only damage (%d casts)" % medic2.brain.mends_cast)
+
 	# 6. Shieldbearer stands between its squadmate and the target, dome up.
 	await _make_arena()
 	var ward := _enemy("sniper", Vector3(0, 0, -30))

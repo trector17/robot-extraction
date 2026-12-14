@@ -124,7 +124,7 @@ func _draw() -> void:
 	for s in boss.parts:
 		hp += maxf(0.0, float(boss.parts[s]["hp"]))
 		mx += float(boss.parts[s]["max_hp"])
-	_text(Vector2(14, 24), "BOSS", 12, Color(C_GOLD, 0.75))
+	_text(Vector2(14, 24), "BOSS", 13, Color(C_GOLD, 0.75))
 	_text(Vector2(54, 26), boss.display_name.to_upper(), 20, C_GOLD)
 	var right := "DOWN" if down else "%d / %d" % [int(ceil(hp)), int(mx)]
 	_text(Vector2(W - 14 - _w(right, 16), 25), right, 16, C_RED if down else Color(1, 1, 1, 0.9))
@@ -176,7 +176,7 @@ func _draw() -> void:
 			draw_rect(Rect2(r.position + Vector2(0, r.size.y - 4), Vector2(r.size.x * pr2, 4)), pc2)
 		draw_rect(r, Color(pc2, 0.8), false, 1.0)
 		var tag := String(TAGS.get(s, s.to_upper()))
-		_text(Vector2(r.position.x + (r.size.x - _w(tag, 12)) * 0.5, r.position.y + 15), tag, 12, pc2)
+		_text(Vector2(r.position.x + (r.size.x - _w(tag, 13)) * 0.5, r.position.y + 15), tag, 13, pc2)
 		if dead_part:
 			draw_line(r.position + Vector2(4, 4), r.end - Vector2(4, 4), Color(C_RED, 0.8), 2.0)
 			draw_line(Vector2(r.position.x + 4, r.end.y - 4), Vector2(r.end.x - 4, r.position.y + 4), Color(C_RED, 0.8), 2.0)

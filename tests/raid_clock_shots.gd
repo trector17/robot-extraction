@@ -93,6 +93,10 @@ func _run() -> void:
 	var rc := w.raid_clock
 	var first: ExtractPoint = rc.schedule[0]["point"]
 	var p := "%s-" % map_id
+	if "--c121" in OS.get_cmdline_user_args():
+		await _c121_shots(rc)
+		get_tree().quit(0)
+		return
 	if "--c111" in OS.get_cmdline_user_args():
 		await _c111_shots(rc, p)
 		get_tree().quit(0)
@@ -197,3 +201,27 @@ func _c111_shots(rc: RaidClock, p: String) -> void:
 	cam.look_at(lift.global_position + Vector3(0, 3.0, 0), Vector3.UP)
 	await _secs(0.6)
 	await _save(p + "c111-lift-call-deadline.png")
+
+
+## C121 (playtest 2 RAID-4/8/13): labelled pips + time of day in the HUD,
+## beacon close times on the full map, the timeout reason on the debrief.
+func _c121_shots(rc: RaidClock) -> void:
+	var first: ExtractPoint = rc.schedule[0]["point"]
+	# 1. HUD: labelled pips, the first beacon in its 60 s warning, "local" time of day.
+	rc.advance(rc.remaining - float(rc.schedule[0]["at"]) - 44.0)
+	await _frame_on(first.global_position, 16.0)
+	await _secs(0.5)
+	await _save("c121-hud-pips-warning.png")
+	# 2. Full map after the first beacon went dark: close time per beacon.
+	rc.advance(48.0)
+	w.banner_timer = 0.01
+	await _frames(2)
+	w.minimap.set_full_open(true)
+	await _secs(0.4)
+	await _save("c121-map-close-times.png")
+	w.minimap.set_full_open(false)
+	# 3. Timeout: the debrief says why the link was severed.
+	rc.advance(rc.remaining + 1.0)
+	await _secs(RunEndScreen.OPEN_DELAY + 1.2)
+	await _save("c121-debrief-timer-expired.png")
+	print("LAST RUN: ", GameState.last_report)

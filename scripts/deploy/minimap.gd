@@ -498,6 +498,7 @@ func _raid_clock() -> RaidClock:
 
 func _extracts() -> Array:
 	var out: Array = []
+	var rc := _raid_clock()
 	for n in _group("extracts"):
 		var p: Variant = _node_xz(n)
 		if p == null:
@@ -506,7 +507,7 @@ func _extracts() -> Array:
 		var cin := float(_prop(n, "closes_in", -1.0))
 		if st == "open" and cin >= 0.0:
 			st = "closing"  # raid clock
-		out.append({"pos": p, "state": st, "closes_in": cin,
+		out.append({"pos": p, "state": st, "closes_in": cin, "dark_at": rc.close_at(n) if rc != null else -1.0,  # C121
 			"name": String(_prop(n, "display_name", "Extract")),
 			"timer": float(_prop(n, "timer", 0.0)), "late": n.has_method("too_late") and bool(n.call("too_late")), "mode": String(_prop(n, "mode", "fixed")),
 			"lock": String(n.call("lock_label")) if st == "locked" and n.has_method("lock_label") else ""})
@@ -583,6 +584,7 @@ func _draw_player_arrow(c: CanvasItem, at: Vector2, angle: float, s: float) -> v
 func _text(c: CanvasItem, pos: Vector2, s: String, size: int, col: Color, align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT, width: float = -1.0) -> void:
 	if _font == null:
 		return
+	size = UiFont.size(size)  # C125: "90m" / zone name were 11-12 px
 	c.draw_string_outline(_font, pos, s, align, width, size, 4, Color(0, 0, 0, 0.9))
 	c.draw_string(_font, pos, s, align, width, size, col)
 
@@ -753,6 +755,8 @@ func _draw_full(c: Control) -> void:
 		var at: Vector2 = to_screen.call(e["pos"])
 		_draw_extract(c, at, e, 1.0)
 		var ename := String(e["name"])
+		if float(e.get("dark_at", -1.0)) >= 0.0 and String(e["state"]) != "closed":  # C121: close time on the marker
+			ename += " · dark at %s" % RaidClock.fmt(float(e["dark_at"]))
 		if at.x > map_rect.end.x - 90.0:
 			_text(c, at + Vector2(-210, -8), ename, 13, _extract_color(String(e["state"])), HORIZONTAL_ALIGNMENT_RIGHT, 200)
 		else:
@@ -819,6 +823,10 @@ func _draw_full(c: Control) -> void:
 		_text(c, Vector2(x, y + 12), String(e["name"]), 13, Color(0.9, 0.95, 0.95))
 		_text(c, Vector2(x, y + 12), label, 13, _extract_color(st), HORIZONTAL_ALIGNMENT_RIGHT, legend_w - 10)
 		y += 20.0
+		var dl := dark_line(e, rc)  # C121 (playtest 2, RAID-4): when each beacon goes dark
+		if dl != "":
+			_text(c, Vector2(x + 10, y + 9), dl, 11, Color(C_EX_CALLING, 0.9) if st == "closing" else Color(0.7, 0.78, 0.8))
+			y += 15.0
 	y += 10.0
 
 	_text(c, Vector2(x, y + 12), "CONDITIONS", 15, C_CYAN)
@@ -831,7 +839,7 @@ func _draw_full(c: Control) -> void:
 		var hr: Variant = w.get("hour")
 		if hr != null:
 			var h := fposmod(float(hr), 24.0)
-			_text(c, Vector2(x, y + 12), "Time: %02d:%02d" % [int(h), int(fmod(h, 1.0) * 60.0)], 13, Color(0.9, 0.95, 0.95))
+			_text(c, Vector2(x, y + 12), "Time of day: %02d:%02d" % [int(h), int(fmod(h, 1.0) * 60.0)], 13, Color(0.9, 0.95, 0.95))
 			y += 20.0
 	_text(c, Vector2(x, y + 12), "Scanner: %d m (%d%%)" % [int(SCANNER_RANGE * sm), int(round(sm * 100.0))], 13,
 		Color(1.0, 0.6, 0.3) if sm < 0.7 else Color(0.9, 0.95, 0.95))
@@ -846,6 +854,15 @@ func _draw_full(c: Control) -> void:
 			y += 20.0
 	var zone := _player_zone(pp)
 	_text(c, Vector2(x, y + 12), "You: %s  (%d, %d)" % [String(MapDB.zone(map_id, zone).get("name", zone)), int(pp.x), int(pp.y)], 13, C_PLAYER)
+
+
+## C121: the line under a beacon in the EXTRACTS list: "dark at RAID 15:00
+## (in 5:12)", "" for exits the raid clock doesn't close or once it is dark.
+static func dark_line(e: Dictionary, rc: RaidClock) -> String:
+	var at := float(e.get("dark_at", -1.0))
+	if rc == null or at < 0.0 or String(e.get("state", "")) == "closed":
+		return ""
+	return "dark at RAID %s (in %s)" % [RaidClock.fmt(at), RaidClock.fmt(maxf(0.0, rc.remaining - at))]
 
 
 ## The zone the run rules use (DeployWorld.run_zone: the Red Yard gate mouth

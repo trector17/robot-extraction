@@ -106,11 +106,18 @@ static func _picked_slots() -> Array:
 	return gs.call("active_recall_slots") if gs else []
 
 
-## Text for the pause menu's quit confirm, by zone. Junk runs only risk the haul.
+## Text for the pause menu's quit confirm, by zone. Junk runs only risk the
+## haul; an own bot in the Outer Yard also brings its parts home worn
+## (playtest 2 RAID-12: the title shouldn't undersell that).
+const QUIT_OUTER := "Quit = haul lost, parts worn"
+
+
 static func quit_warning(map_id: String, zone: String, junk: bool) -> String:
 	var rules := MapDB.death_rules(map_id, zone)
-	if junk or not bool(rules.get("lose_equipped", false)):
+	if junk:
 		return "Quit = haul lost"
+	if not bool(rules.get("lose_equipped", false)):
+		return QUIT_OUTER
 	return "Quit = link severed: lose equipped parts"
 
 

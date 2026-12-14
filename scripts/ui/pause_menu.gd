@@ -239,7 +239,7 @@ func quit_warning() -> Array:
 	var junk := bool(world.get("junk_run"))
 	var title := RunGuard.quit_warning(map_id, zone, junk)
 	var zname := String(MapDB.zone(map_id, zone).get("name", zone))
-	var body := "You're mid-run in the %s. Quitting counts as a severed link:\n" % zname
+	var body := "You're mid-run in %s. Quitting counts as a severed link:\n" % MapDB.zone_phrase(zname)
 	if junk:
 		body += "everything you're carrying is lost. The junkyard bot costs nothing: its parts and your gadget belt are safe."
 		body += "\n\nClosing the window or crashing counts the same."

@@ -73,6 +73,7 @@ var red_gates: Array[RedGate] = []
 var _manifest_timer: float = 0.0  # C64: next gate manifest re-letter
 var committed_red: bool = false    # player has entered the Red Yard this run (fully past a gate)
 var quit_severed: bool = false     # the run ended because the pilot quit (pause menu / window close)
+var quit_window_closed: bool = false  # ...by closing the window (Alt-F4 / X), not the pause menu (RAID-10)
 var _red_wall_z: float = INF       # z of the Red Yard gate wall; the Red Yard is z < this
 # Drop-zone safe zone (MapDB.safe_zone): no spawns/patrols inside, and for the
 # first grace_seconds enemies can't spot the pilot there unless they open fire.
@@ -356,6 +357,10 @@ func _update_extracts(delta: float) -> void:
 			if player.prompt_text == "":
 				player.prompt_text = "Link committed to the Red Yard · extract from a Red Yard lift"
 			continue
+		if p.is_closed():  # playtest 2 RAID-11: a dark beacon says so
+			if player.prompt_text == "":
+				player.prompt_text = dark_beacon_prompt(p)
+			continue
 		if p.kind != "":  # C47: hack / toll / crate-only exit
 			on_open = ExitPlan.on_pad(self, p, delta) or on_open
 			continue
@@ -379,6 +384,43 @@ func _update_extracts(delta: float) -> void:
 			var held := _held_banner
 			_held_banner = []
 			_banner(String(held[0]), float(held[1]))
+
+
+## The death banner's ", 1x Old Battery, 1x Brass Fittings": valuables,
+## crates and gadgets picked up this run (playtest 2 NEWBIE-11), at most
+## EXTRAS_SHOWN names, then "+N more".
+const EXTRAS_SHOWN := 3
+
+
+static func lost_extras_text() -> String:
+	var names: Array[String] = LootVault.run_haul_names()
+	if names.is_empty():
+		return ""
+	var shown := names.slice(0, EXTRAS_SHOWN)
+	var more := names.size() - shown.size()
+	return ", " + ", ".join(shown) + ((" +%d more" % more) if more > 0 else "")
+
+
+## Prompt for a pilot standing on a beacon the raid clock closed
+## (playtest 2 RAID-11): it won't lift anyone, so point at what still flies.
+func dark_beacon_prompt(p: ExtractPoint) -> String:
+	var open_outer := 0
+	for q in extract_points:
+		if q.zone != "red" and not q.is_closed():
+			open_outer += 1
+	var tail := "find another exit (M: map)"
+	if open_outer > 0:
+		tail = "%d Outer Yard exit%s still open (M: map)" % [open_outer, "" if open_outer == 1 else "s"]
+	elif p.zone != "red" and _has_red_lifts():
+		tail = "only Red Yard lifts fly now"
+	return "%s is dark for this raid · %s" % [p.display_name, tail]
+
+
+func _has_red_lifts() -> bool:
+	for q in extract_points:
+		if q.zone == "red" and q.mode == "call_in" and not q.is_closed():
+			return true
+	return false
 
 
 func _update_roofs() -> void:
@@ -521,7 +563,7 @@ func end_run(extracted: bool) -> void:
 			if not saved.is_empty():
 				extra += "\nRecall Tag saved: %s" % ", ".join(saved)
 				log_msg("Recall Tag%s saved: %s." % ["" if saved.size() == 1 else "s", ", ".join(saved)])
-		hud.center_text = "LINK SEVERED%s\nHaul lost: %d parts, %d Scrap%s" % [sever_reason, parts.size(), scrap, extra]
+		hud.center_text = "LINK SEVERED%s\nHaul lost: %d parts, %d Scrap%s%s" % [sever_reason, parts.size(), scrap, lost_extras_text(), extra]
 		hud.force_static = 0.85
 	CargoOps.on_run_end(player, extracted)  # bag attachments banked; unsecured mods lost on a sever
 	SoundKit.run_end(extracted)  # C50: extracted / link severed sting
@@ -556,7 +598,7 @@ func end_run(extracted: bool) -> void:
 		GameState.last_report += " " + sline + ("" if streak_scrap <= 0 else " (+%d Scrap)" % streak_scrap) + "."
 		GameState.save_game()
 	if quit_severed:  # run integrity: say why on the LAST RUN board
-		GameState.last_report = "[Quit mid-run] " + GameState.last_report
+		GameState.last_report = ("[Game closed mid-run] " if quit_window_closed else "[Quit mid-run] ") + GameState.last_report
 		GameState.save_game()
 	elif not extracted and timer_expired():  # C121 (playtest 2, RAID-8): and for a timeout
 		GameState.last_report = "[Raid timer expired] " + GameState.last_report
@@ -662,11 +704,14 @@ func _on_player_died(_r: Robot) -> void:
 
 ## Run integrity: quitting mid-run (pause menu, after its confirm) severs the
 ## link under the zone's death rule, exactly like dying where you stand.
-func sever_on_quit() -> void:
+## window_closed: the window was closed (Alt-F4, the X button) rather than
+## quit from the pause menu; same rule, the LAST RUN board says which.
+func sever_on_quit(window_closed: bool = false) -> void:
 	if run_over:
 		return
 	quit_severed = true
-	log_msg("Link severed: pilot disconnected.")
+	quit_window_closed = window_closed
+	log_msg("Link severed: %s." % ("game window closed" if window_closed else "pilot disconnected"))
 	end_run(false)
 
 
@@ -675,7 +720,7 @@ func sever_on_quit() -> void:
 ## end_run saves synchronously, so the result is on disk before exit.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST and not run_over and player != null:
-		sever_on_quit()
+		sever_on_quit(true)
 
 
 ## The zone the run rules use for pos (death rule, saved run record, HUD,
@@ -1030,7 +1075,7 @@ func _update_crate_ping(delta: float) -> void:
 		return
 	if _crate_ping_timer < 0.0:
 		_crate_ping_timer = minf(interval, 10.0)  # first ping comes quickly
-		log_msg("This crate broadcasts a locator ping every %ds in the %s. Move fast." % [int(interval), String(zcfg.get("name", "Red Yard"))])
+		log_msg("This crate broadcasts a locator ping every %ds in %s. Move fast." % [int(interval), MapDB.zone_phrase(String(zcfg.get("name", "Red Yard")))])
 	_crate_ping_timer -= delta
 	if _crate_ping_timer <= 0.0:
 		_crate_ping_timer = interval

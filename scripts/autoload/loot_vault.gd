@@ -91,15 +91,22 @@ func run_add_crate(tier: int) -> void:
 	run_crates.append(tier)
 
 
+## What the run is carrying besides parts and Scrap: "1x Old Battery",
+## crate names, "2x Flare". Read by bank_run and the death banner.
+func run_haul_names() -> Array[String]:
+	var out: Array[String] = []
+	for id in run_items:
+		out.append("%dx %s" % [run_items[id], Loot.item_name(String(id))])
+	for t in run_crates:
+		out.append(String(Loot.crate_info(int(t)).get("name", "Crate")))
+	for id in run_gadgets:
+		out.append("%dx %s" % [run_gadgets[id], GadgetDB.gadget_name(String(id))])
+	return out
+
+
 ## Called from GameState.finish_run. Returns a short report line.
 func bank_run(extracted: bool) -> String:
-	var parts_txt: Array[String] = []
-	for id in run_items:
-		parts_txt.append("%dx %s" % [run_items[id], Loot.item_name(String(id))])
-	for t in run_crates:
-		parts_txt.append(String(Loot.crate_info(int(t)).get("name", "Crate")))
-	for id in run_gadgets:
-		parts_txt.append("%dx %s" % [run_gadgets[id], GadgetDB.gadget_name(String(id))])
+	var parts_txt := run_haul_names()
 	var txt := ", ".join(parts_txt)
 	var report := ""
 	if extracted:

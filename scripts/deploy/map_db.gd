@@ -67,6 +67,12 @@ static func zone(map_id: String, zone_id: String) -> Dictionary:
 	return (get_map(map_id).get("zones", {}) as Dictionary).get(zone_id, {})
 
 
+## A zone name for mid-sentence use: "the Red Yard", but "The Crucible"
+## for names that already carry the article (playtest 2 RAID-9).
+static func zone_phrase(zone_name: String) -> String:
+	return zone_name if zone_name.begins_with("The ") else "the " + zone_name
+
+
 static func death_rules(map_id: String, zone_id: String) -> Dictionary:
 	return zone(map_id, zone_id).get("death", {"lose_cargo": true, "lose_equipped": false})
 

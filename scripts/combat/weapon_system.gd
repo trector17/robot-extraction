@@ -57,7 +57,7 @@ func _st(slot: String) -> Dictionary:
 			"combo": 0, "combo_timer": 0.0,
 			"grind_time": 0.0, "grind_target": null,
 			"jitter": Vector2.ZERO, "beam": null, "flame": null,
-			"last_aim": Vector3.ZERO,
+			"last_aim": Vector3.ZERO, "set_stagger_at": {},
 		}
 	return state[slot]
 
@@ -322,7 +322,7 @@ func _fire_beam(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3, ext
 		robot.hit_weapon_slot = slot  # progression: the hit knows which weapon landed it
 		t.take_hit(r["slot"], dmg, dt, robot)
 		robot.hit_weapon_slot = ""
-		ProjectileScript.apply_special(t, String(prof.get("special", "")), robot, false)
+		_tick_special(st, w, prof, t)
 	st["since_shot"] = 0.0
 	_redline_risk(rate * iv)
 	robot.weapon_fired.emit(slot, from, r["end"])
@@ -506,12 +506,29 @@ func _fire_grind(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3) ->
 		robot.hit_weapon_slot = slot  # progression: the hit knows which weapon landed it
 		(h["robot"] as Robot).take_hit(String(h["slot"]), dmg, dt, robot)
 		robot.hit_weapon_slot = ""
-		ProjectileScript.apply_special(h["robot"], String(prof.get("special", "")), robot, false)
+		_tick_special(st, w, prof, h["robot"])
 		end = h["point"]
 	_jitter(slot)
 	st["since_shot"] = 0.0
 	_redline_risk(rate * iv)
 	robot.weapon_fired.emit(slot, robot.chest_point(), end)
+
+
+## On-hit special for one beam / grind tick. A weapon's own stagger stays
+## off for ticks (it would land every frame), but a set-granted stagger
+## (C79 4-piece Hydraulic) lands at most once per specials.stagger
+## tick_interval on each target.
+func _tick_special(st: Dictionary, w: Dictionary, prof: Dictionary, t: Robot) -> void:
+	var sp := String(prof.get("special", ""))
+	var allow := false
+	if sp == "stagger" and String(w.get("set_special", "")) == "stagger" and t != null:
+		var last: Dictionary = st["set_stagger_at"]
+		var key := t.get_instance_id()
+		var iv := float(Cfg.special("stagger").get("tick_interval", 1.0))
+		if not last.has(key) or _clock - float(last[key]) >= iv:
+			last[key] = _clock
+			allow = true
+	ProjectileScript.apply_special(t, sp, robot, allow)
 
 
 func _fire_charge(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3) -> void:
@@ -568,6 +585,10 @@ func _release_charge(slot: String, aim: Vector3) -> void:
 		t.apply_knockback(push.normalized() * float(prof.get("knockback", 8.0)) * c)
 		if full:
 			t.stagger()
+		# On-hit special (burn; C79 set burn on a fist or club). A full swing
+		# already staggered; a set-granted stagger also lands on a tap.
+		ProjectileScript.apply_special(t, String(prof.get("special", "")), robot,
+			not full and String(w.get("set_special", "")) == "stagger")
 		end = h["point"]
 	_pose(slot, Vector3.ZERO)
 	_swing(slot, SWING_DEPTH * (1.0 + c))

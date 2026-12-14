@@ -77,6 +77,7 @@ func _ready() -> void:
 	PadFocus.attach(ui, func() -> Control: return slot_rows.get(selected_slot if selected_slot != "" else "chassis") as Control)
 	refresh_all()
 	RunDebrief.show_if_pending(self)  # progression: end-of-run XP breakdown
+	LinkSequence.wake_in_garage(self)  # C60: the pilot wakes in the pod; the haul cart rolls in
 
 
 # ---------------------------------------------------------------------- UI

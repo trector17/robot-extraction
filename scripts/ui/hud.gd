@@ -147,6 +147,7 @@ func _label(text: String, size: int, color: Color = Color.WHITE) -> Label:
 	l.add_theme_color_override("font_color", color)
 	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
 	l.add_theme_constant_override("outline_size", 6)
+	A11y.scale_text(l)  # C55: text size (log lines are made after the HUD is built)
 	return l
 
 
@@ -337,6 +338,7 @@ func _build() -> void:
 	hint.custom_minimum_size = Vector2(600, 0)
 	add_child(hint)
 	_place(hint, Control.PRESET_BOTTOM_RIGHT, Vector2(-616, -56))
+	A11y.cap_scale(hint, 1.0)  # C55: bigger text would push the hint strip off-screen / into the gadget belt
 
 	# Low integrity warning (above the heat bar)
 	warn_label = _label("INTEGRITY CRITICAL", 26, Color(1.0, 0.2, 0.15))
@@ -355,11 +357,16 @@ func _build() -> void:
 	add_child(GadgetBeltWidget.create(player))  # gadgets: belt widget (scripts/gadgets/belt_widget.gd)
 	add_child(AbilityWidget.create(player))  # abilities: core ability widget (scripts/abilities/ability_widget.gd)
 	add_child(BossBar.create(player))  # C32: boss bar while a boss is engaged (scripts/ui/boss_bar.gd)
+	add_child(SoundCaptions.create())  # C55: captions for key sounds (scripts/ui/sound_captions.gd)
 
 	var settings := get_node_or_null("/root/Settings")
 	if settings:
-		settings.changed.connect(func(_k: String) -> void: _apply_settings())
+		settings.changed.connect(func(k: String) -> void:
+			_apply_settings()
+			if k == "text_scale" or k == "*":
+				A11y.scale_text(self))
 	_apply_settings()
+	A11y.scale_text(self)  # C55: Settings > Accessibility > Text size
 
 
 ## One row per fitted part: tag, part name, health bar. Rebuilt after a
@@ -887,7 +894,7 @@ func _process(delta: float) -> void:
 		var f := maxf(0.0, float(row["flash"]) - rdelta)
 		row["flash"] = f
 		var flash_k := f / ROW_FLASH_TIME
-		var blink := 1.0 if int(f * 16.0) % 2 == 0 else 0.4
+		var blink := 1.0 if A11y.steady() or int(f * 16.0) % 2 == 0 else 0.4
 		(row["row"] as Control).modulate = Color(1, 1, 1).lerp(Color(1.0, 0.3, 0.25) * blink, flash_k) if f > 0.0 else Color(1, 1, 1)
 	for slot in part_rows:
 		var p: Dictionary = player.parts[slot]
@@ -942,10 +949,10 @@ func _process(delta: float) -> void:
 		boot_static = bk * bk * 0.95
 		boot_label.text = "ESTABLISHING LINK..." if bk > 0.45 else "LINK ESTABLISHED"
 		boot_label.modulate.a = (1.0 if bk > 0.1 else bk * 10.0) * _hud_alpha
-		boot_label.visible = (int(Time.get_ticks_msec() / 70) % 5 != 0 or bk < 0.45) and center_text == ""  # C16: never under a banner
+		boot_label.visible = (A11y.steady() or int(Time.get_ticks_msec() / 70) % 5 != 0 or bk < 0.45) and center_text == ""  # C16: never under a banner
 	else:
 		boot_label.visible = false
-	static_mat.set_shader_parameter("intensity", clampf(maxf(maxf(force_static, boot_static), glitch + player.hit_flash * 0.25), 0.0, 1.0))
+	static_mat.set_shader_parameter("intensity", clampf(maxf(maxf(force_static, boot_static), glitch + player.hit_flash * 0.25) * A11y.flash_scale(), 0.0, 1.0))  # C55
 
 	# Low integrity: chassis or core under LOW_INTEGRITY.
 	integrity_critical = false
@@ -955,9 +962,9 @@ func _process(delta: float) -> void:
 				var pp: Dictionary = player.parts[slot]
 				if float(pp["hp"]) / maxf(1.0, float(pp["max_hp"])) < LOW_INTEGRITY:
 					integrity_critical = true
-	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.008)
+	var pulse := 0.6 if A11y.steady() else 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.008)  # C55: steady with Reduce flashing
 	warn_label.visible = integrity_critical
 	warn_label.modulate.a = (0.45 + 0.55 * pulse) * _hud_alpha
 	headset_mat.set_shader_parameter("red_pulse", pulse * 0.8 if integrity_critical else 0.0)
-	headset_mat.set_shader_parameter("hurt", _hurt * 0.6)
+	headset_mat.set_shader_parameter("hurt", _hurt * 0.6 * A11y.flash_scale())
 	headset_mat.set_shader_parameter("boot", boot_t / BOOT_TIME)

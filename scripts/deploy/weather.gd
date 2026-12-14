@@ -321,8 +321,8 @@ func _process(delta: float) -> void:
 	if _flash > 0.0:
 		_flash_time += delta
 		# Double flicker then decay.
-		var f := exp(-_flash_time * 7.0)
-		if _flash_time > 0.08 and _flash_time < 0.16:
+		var f := exp(-_flash_time * 7.0) * A11y.flash_scale()
+		if _flash_time > 0.08 and _flash_time < 0.16 and not A11y.steady():
 			f *= 0.25
 		_flash = f if f > 0.01 else 0.0
 	_follow_camera()
@@ -352,7 +352,7 @@ func strike() -> Vector3:
 ## Strike a specific spot (y is snapped to the ground). Emits lightning_strike.
 func strike_at(pos: Vector3) -> Vector3:
 	pos.y = _ground_y(pos)
-	_flash = 1.0
+	_flash = A11y.flash_scale()  # C55: Reduce flashing dims the sky flash
 	_flash_time = 0.0
 	_spawn_bolt(pos)
 	lightning_strike.emit(pos)
@@ -780,9 +780,13 @@ func _spawn_bolt(pos: Vector3) -> void:
 	light.omni_range = 45.0
 	light.shadow_enabled = false
 	root.add_child(light)
+	var k := A11y.flash_scale()  # C55: no strobe with Reduce flashing
+	light.light_energy *= k
+	mat.emission_energy_multiplier *= k
 	var tw := root.create_tween()
-	tw.tween_property(light, "light_energy", 2.0, 0.08)
-	tw.tween_property(light, "light_energy", 10.0, 0.05)
+	if not A11y.steady():
+		tw.tween_property(light, "light_energy", 2.0, 0.08)
+		tw.tween_property(light, "light_energy", 10.0, 0.05)
 	tw.tween_property(light, "light_energy", 0.0, 0.2)
 	tw.tween_callback(root.queue_free)
 

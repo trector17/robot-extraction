@@ -97,6 +97,9 @@ func _build(compact: bool) -> void:
 		sub = "In %s's hold  ·  %s" % [holder, sub]  # C37: say where it went
 	elif fam != "":
 		sub += "  ·  " + PartDB.family_name(fam)
+	var pip_l := Style.label(A11y.pips(tier), 10, _tier_col)  # C55: rarity without colour
+	pip_l.name = "TierPips"
+	mid.add_child(pip_l)
 	var sub_l := Style.label(sub, 12, Style.TEXT_DIM)
 	sub_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sub_l.clip_text = true

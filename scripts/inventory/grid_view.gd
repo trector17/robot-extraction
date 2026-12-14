@@ -280,6 +280,8 @@ func _draw_tile(e: Dictionary, key: String, cells: Rect2i, font: Font, alpha: fl
 	# Rarity bar along the bottom and the border.
 	draw_rect(Rect2(r.position.x, r.end.y - 3, r.size.x, 3), Color(col, 0.9 * alpha))
 	draw_rect(r, Color(border, alpha), false, bw)
+	# C55: tier pips on the bar, so rarity never relies on colour alone.
+	A11y.draw_pips(self, Vector2(r.get_center().x, r.end.y - 2.0), tier, col, clampf(cell_px * 0.085, 6.0, 9.0), alpha)
 	# Name (top-left) with a shadow so it reads over the art.
 	var fs := clampi(int(cell_px * 0.15), 11, 17)
 	var title := InvItems.display_name(e)

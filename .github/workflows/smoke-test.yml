@@ -1,39 +1,19 @@
 name: Smoke test
 
-# CI budget (2026-12-14): the repo is private and must fit GitHub Pro's
-# 3,000 included Actions minutes a month with a $0 spending limit. The full
-# suite takes ~10-13 min, and running it on every PR push and every merge
-# used ~1,900 min a DAY. So it now runs:
-#   - once a night on main, only if main changed in the last 24 h (~13 min)
-#   - on a PR only when it carries the "run-ci" label (opt-in)
-#   - by hand: Actions tab -> Smoke test -> Run workflow (any branch)
-# Merges are verified by running tests/run_all.sh locally before merging.
+# Manual only (2026-12-14): Tyler keeps a $0 Actions budget, and every merge
+# is already verified by running tests/run_all.sh locally before merging, so
+# automatic runs were wasted minutes. Nothing runs on push, PR or schedule.
+# To run it anyway: Actions tab -> Smoke test -> Run workflow (any branch).
 
 on:
-  schedule:
-    - cron: "0 8 * * *"   # 08:00 UTC = 3 AM Indianapolis
   workflow_dispatch:
-  pull_request:
-    types: [labeled, synchronize]
-    paths-ignore:
-      - "**.md"
-      - "docs/**"
-      - "reports/**"
-      - "screenshots/**"
-      - "**.png"
 
 concurrency:
-  # One run per PR (or branch); a newer push cancels the older run.
-  group: smoke-${{ github.event.pull_request.number || github.ref }}
+  group: smoke-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   smoke-test:
-    # PRs run only when labelled "run-ci" (the label stays, so later pushes
-    # to that PR also run; remove it to stop).
-    if: >-
-      github.event_name != 'pull_request' ||
-      contains(github.event.pull_request.labels.*.name, 'run-ci')
     runs-on: ubuntu-latest
     # The full suite (60+ scenes) takes ~10-13 min on a hosted runner.
     timeout-minutes: 25
@@ -41,19 +21,8 @@ jobs:
       GODOT_VERSION: "4.8"
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 50
-
-      - name: Skip the nightly run if main has not changed
-        id: gate
-        run: |
-          if [ "${{ github.event_name }}" = "schedule" ] && [ -z "$(git log --since='24 hours ago' --format=%H -1)" ]; then
-            echo "No commits in the last 24 h; skipping."
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-          fi
 
       - name: Download Godot
-        if: steps.gate.outputs.skip != 'true'
         run: |
           curl -sSL -o godot.zip "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
           unzip -q godot.zip
@@ -61,5 +30,4 @@ jobs:
           ./godot --version
 
       - name: Run all test scenes
-        if: steps.gate.outputs.skip != 'true'
         run: tests/run_all.sh ./godot

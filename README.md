@@ -282,7 +282,7 @@ Credits, Chips and Fame live in one ledger (`HubState`) shared by the Salvage Ba
 
 ## 7. Tests
 
-Every system has a headless test scene that prints PASS or FAIL for each check and exits with a non-zero code on any failure. CI runs all of them nightly on `main`, on pull requests labelled `run-ci`, and on demand (Actions → Smoke test → Run workflow); merges are also checked by running `tests/run_all.sh` locally. This keeps the private repo inside its free Actions minutes.
+Every system has a headless test scene that prints PASS or FAIL for each check and exits with a non-zero code on any failure. Every merge is checked by running `tests/run_all.sh` locally before it lands. The GitHub "Smoke test" workflow runs only on demand (Actions → Smoke test → Run workflow), so the private repo stays inside its free Actions minutes.
 
 ```bash
 # Run everything (about 5 minutes)

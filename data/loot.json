@@ -75,6 +75,8 @@
     "4": {"name": "Encrypted Crate", "color": [0.22, 0.20, 0.18], "weight": 36, "open_time": 9.0,  "table": "crate_t4", "floor": 4, "credits": [400, 1000]},
     "5": {"name": "Null Crate",    "color": [0.10, 0.10, 0.12], "weight": 45, "open_time": 12.0, "table": "crate_t5", "floor": 5, "credits": [900, 2200]}
   },
+  "_crate_carry_readme": "C75: hauling a locked crate slows the bot by its tier weight against the chassis weight capacity (stats.capacity, so capacity mods count): speed x (1 - slow_per_capacity * crate weight / capacity), clamped to [min_mult, max_mult]. Read by LootInteract.crate_speed_mult.",
+  "crate_carry": {"slow_per_capacity": 0.8, "min_mult": 0.45, "max_mult": 0.9, "fallback_capacity": 58},
 
   "salvage_bay": {"_readme": "The garage Salvage Bay is a remote fence: it pays fence_rate of the hub price (Gearhead's for parts, valuables and collectibles). Crates are cracked only at the Pilot Bay crate counter or the home Workbench; break-down is only at the Workshop / Recycler.", "fence_rate": 0.6},
   "vault": {"start_slots": 4, "max_slots": 12, "slot_cost": [200, 300, 450, 650, 900, 1200, 1600, 2000]},

@@ -97,6 +97,14 @@ func _best_part() -> String:
 	return best
 
 
+func _held_count(part_id: String) -> int:
+	var n := 0
+	for h in Holds.held_parts():
+		if String((h["part"] as Dictionary).get("id", "")) == part_id:
+			n += 1
+	return n
+
+
 func _test_world() -> void:
 	print("-- placement")
 	var w := await _new_world(5151)
@@ -158,6 +166,12 @@ func _test_world() -> void:
 		var rem := w.raid_clock.remaining
 		w.raid_clock.remaining = 20.0
 		check(CourierUplink.block_reason(ev, p).contains("too late"), "raid clock: won't start a shipment it can't finish")
+		# The link drops when the Outer Yard goes dark, long before raid end.
+		var off := w.raid_clock.outer_offline_at()
+		w.raid_clock.remaining = off + 20.0
+		check(off > 100.0 and CourierUplink.block_reason(ev, p).contains("too late"), "raid clock: won't start a shipment the Outer Yard shutdown would cut off (%s)" % CourierUplink.block_reason(ev, p))
+		w.raid_clock.remaining = off + 120.0
+		check(CourierUplink.block_reason(ev, p) == "", "with time before the Outer Yard goes dark it can start")
 		w.raid_clock.remaining = rem
 	var mk := ev.markers(false)
 	var on_map := mk.filter(func(m: Dictionary) -> bool: return String(m.get("kind", "")) == "uplink")
@@ -211,6 +225,34 @@ func _test_world() -> void:
 	var tp := Vector2(t.global_position.x, t.global_position.z)
 	var mk2 := ev.markers(false).filter(func(m: Dictionary) -> bool: return String(m.get("kind", "")) == "uplink" and (m["pos"] as Vector2).distance_to(tp) < 0.5)
 	check(mk2.is_empty(), "a used uplink leaves the map")
+
+	print("-- shipped chassis holding your own part")
+	var box := ""
+	var cids: Array = PartDB.parts.keys()
+	cids.sort()
+	for id in cids:
+		if Holds.is_container_id(String(id)) and String(id) != pid:
+			box = String(id)
+			break
+	var own_uid := String(GameState.equipped.get("weapon_r", ""))
+	var own_rec := GameState.get_instance(own_uid)
+	check(box != "" and not own_rec.is_empty(), "a found chassis with a hold (%s) and your own gun (%s)" % [box, own_uid])
+	if box != "" and not own_rec.is_empty():
+		var own_id := String(own_rec["id"])
+		var copy := own_rec.duplicate(true)
+		p.field_owned[own_uid] = true
+		var box_inst := LootInteract.plain_instance(box)
+		p.cargo_parts.append(box)
+		p.cargo_instances.append(box_inst)
+		var herr := Holds.put(box_inst, {"kind": "part", "id": own_id, "ref": copy, "size": InvItems.part_size(own_id)})
+		check(herr == "" and Holds.count(box_inst) == 1, "your own gun stowed in the found chassis's hold (%s)" % herr)
+		var own_n := GameState.instances_of(own_id).size() + _held_count(own_id)
+		var inv_n := GameState.inventory.size()
+		var nm := CourierUplink.ship(p, String(box_inst["uid"]))
+		check(nm != "" and GameState.inventory.size() == inv_n + 1, "only the chassis joins the stash (%d -> %d)" % [inv_n, GameState.inventory.size()])
+		var own_after := GameState.instances_of(own_id).size() + _held_count(own_id)
+		check(own_after == own_n and not GameState.get_instance(own_uid).is_empty(), "your own gun keeps its identity, no duplicate in the stash or the shipped hold (%d -> %d)" % [own_n, own_after])
+		check(not p.field_owned.has(own_uid), "the gun is no longer tracked as a field copy")
 
 	print("-- run fails")
 	w.end_run(false)

@@ -217,6 +217,24 @@ static func settle(p: PlayerRobot, extracted: bool) -> void:
 			GameState.equip(slot, uid, bool(w.get("jury", false)))  # worn jury-rigged in the field
 
 
+## C59 Courier Uplink: a found chassis is shipped home mid-run. Your own
+## (and junkyard) parts in its hold are pulled out and settled as on
+## extract: an owned part keeps its stash record (mods written back, its
+## own hold banked) and is no longer tracked as a field copy, so it is
+## neither duplicated with a fresh uid nor removed at extract.
+static func settle_hold(p: PlayerRobot, container: Dictionary) -> void:
+	if p == null or not Holds.is_container(container) or Holds.is_empty(container):
+		return
+	var seen := {}
+	for he in Holds.entries(container):
+		if String(he["kind"]) == "part" and _is_reserved(p, he["ref"]):
+			var taken := Holds.take(container, String(he["key"]))
+			_settle_reserved(p, taken.get("ref", {}), true, seen)
+	for uid in seen:
+		p.field_owned.erase(uid)
+		p.field_hp.erase(uid)
+
+
 static func _is_reserved(p: PlayerRobot, inst: Variant) -> bool:
 	if not (inst is Dictionary):
 		return false

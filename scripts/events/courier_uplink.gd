@@ -90,9 +90,11 @@ static func block_reason(dir: Node, p: PlayerRobot) -> String:
 		var clock := rc as RaidClock
 		if clock.outer_open_count() <= 0:
 			return "Courier Uplink dark: the Outer Yard is offline"
+		# The channel drops when the Outer Yard goes dark, not at raid end.
 		var need := float(c.get("channel_seconds", 14.0)) + float(c.get("min_clock_seconds", 30.0))
-		if clock.remaining < need:
-			return "Courier Uplink: too late, a shipment needs %s and the raid ends in %s" % [RaidClock.fmt(need), RaidClock.fmt(clock.remaining)]
+		var left := clock.remaining - clock.outer_offline_at()
+		if left < need:
+			return "Courier Uplink: too late, a shipment needs %s and the Outer Yard goes dark in %s" % [RaidClock.fmt(need), RaidClock.fmt(maxf(0.0, left))]
 	if p == null:
 		return "Courier Uplink"
 	if pick(p).is_empty():
@@ -114,6 +116,8 @@ static func ship(p: PlayerRobot, key: String) -> String:
 	match String(got.get("kind", "")):
 		"part":
 			var inst: Dictionary = got["ref"] if got.get("ref") is Dictionary else {}
+			if Holds.is_container(inst):
+				FieldSwap.settle_hold(p, inst)  # your own parts in its hold keep their identity
 			if not inst.is_empty() and String(inst.get("id", "")) == String(got["id"]) \
 					and (not bool(inst.get("plain", false)) or not Holds.is_empty(inst)):
 				Holds.secure(inst)  # a shipped chassis goes home with its hold

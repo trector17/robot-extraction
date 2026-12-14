@@ -143,7 +143,7 @@ func _build() -> void:
 	dp.custom_minimum_size = Vector2(0, 118)
 	dp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bottom.add_child(dp)
-	details = Style.rich(16)
+	details = Style.rich(A11y.fs(16))  # C55: text size
 	dp.add_child(details)
 	_hint_kbm = "Drag items across (or click, then click a cell) · Right-click: send it straight across · Double-click a chassis in your bag to open its hold · Drop loot on a chassis to store it inside · R rotate · F take all · Tab / Esc close"
 	var hint := Style.label(_hint_kbm, 13, Style.TEXT_FAINT)
@@ -458,7 +458,7 @@ func _refresh_details() -> void:
 		return
 	var lines := InvItems.describe(e).split("\n")
 	var col := Style.tier_color(InvItems.tier_of(e))
-	var txt := "[b][color=%s]%s[/color][/b]" % [Style.hex(col), lines[0]]
+	var txt := "[b][color=%s]%s  %s[/color][/b]" % [Style.hex(col), A11y.pips(InvItems.tier_of(e)), lines[0]]  # C55 pips
 	for i in range(1, lines.size()):
 		if lines[i] != "":
 			txt += "\n[color=%s]%s[/color]" % [Style.hex(Style.BAD if lines[i].begins_with("LOCKED") else Style.TEXT_DIM), lines[i]]

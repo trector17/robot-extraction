@@ -110,7 +110,7 @@ func refresh() -> void:
 			_unequip.visible = false
 	else:
 		var id := String(inst["id"])
-		_name_l.text = PartDB.part_name(id)
+		_name_l.text = "%s %s" % [A11y.pips(Style.part_tier(id, inst)), PartDB.part_name(id)]  # C55 pips
 		_name_l.add_theme_color_override("font_color", Style.tier_color(Style.part_tier(id, inst)))
 		_stars_l.text = Style.stars_text(int(inst["stars"]))
 		_refine_l.text = Style.refine_text(int(inst["refine"]))

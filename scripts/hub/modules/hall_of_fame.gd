@@ -149,7 +149,7 @@ func _fill(board: String, top: Array, value_of: Callable) -> void:
 			mat.emission_enabled = false
 			mat.albedo_color = mat.albedo_color.darkened(0.35)
 		else:
-			mat = RobotBuilder.make_mat(Color(0.12, 0.12, 0.14), false, 2.0, "steel")
+			mat = RobotBuilder.make_mat(Color(0.05, 0.16, 0.2) if you else Color(0.12, 0.12, 0.14), false, 2.0, "steel")
 		(row["plate"] as MeshInstance3D).material_override = mat
 		(row["glow"] as Node3D).visible = you
 
@@ -198,18 +198,19 @@ func _build() -> void:
 		RobotBuilder.add_glow(self, Vector3(4.9, 0.025, 0.025), Vector3(0, y, -0.08), GOLD, 2.5)
 	for sx in [-2.42, 2.42]:
 		RobotBuilder.add_rod(self, 0.05, beam_y + 0.2, Vector3(sx, (beam_y + 0.2) / 2, -0.15), Vector3.ZERO, steel)
-	SignKit.on_board(self, Transform3D(Basis(), Vector3(-0.9, beam_y, -0.15)), Vector2(2.4, 0.38), 0.12, "HALL OF FAME",
+	SignKit.on_board(self, Transform3D(Basis(), Vector3(-1.3, beam_y, -0.15)), Vector2(1.9, 0.36), 0.12, "HALL OF FAME",
 		{"font_size": 96, "pixel": 0.004, "color": GOLD, "outline": 8, "name": "Title", "back": true})
-	SignKit.on_board(self, Transform3D(Basis(), Vector3(1.35, beam_y, -0.15)), Vector2(1.6, 0.3), 0.12, "SCRAPLINE'S FINEST",
+	SignKit.on_board(self, Transform3D(Basis(), Vector3(1.35, beam_y, -0.15)), Vector2(1.7, 0.28), 0.12, "SCRAPLINE'S FINEST",
 		{"font_size": 48, "pixel": 0.003, "color": Color(0.95, 0.9, 0.8), "outline": 5, "name": "Sub"})
 	var l := Hub.light(self, Vector3(0, beam_y - 0.4, 1.6), Color(1.0, 0.85, 0.6), 1.6, 6)
 	l.name = "HallLight"
 	# your records plate under the boards, on the platform front
-	var rp := RobotBuilder.add_plate(self, Vector3(4.2, 0.16, 0.03), Vector3(0, 0.36, 0.77), TrophyModels.BRASS, "none")
-	rp.material_override = RobotBuilder.make_mat(TrophyModels.BRASS.darkened(0.2), false, 2.0, "steel")
-	RobotBuilder.add_plate(self, Vector3(4.2, 0.26, 0.2), Vector3(0, 0.36, 0.67), Color(0.14, 0.14, 0.15), "none")
-	records = SignKit.on_board(self, Transform3D(Basis(), Vector3(0, 0.36, 0.77)), Vector2(4.1, 0.14), 0.03, "YOUR RECORDS",
-		{"font_size": 40, "pixel": 0.0016, "color": Color(0.12, 0.08, 0.03), "outline": 0, "name": "Records"})
+	RobotBuilder.add_plate(self, Vector3(4.3, 0.3, 0.24), Vector3(0, 0.37, 0.62), Color(0.14, 0.14, 0.15), "none")
+	var rp := RobotBuilder.add_plate(self, Vector3(4.2, 0.2, 0.02), Vector3(0, 0.4, 0.75), Color(0.07, 0.07, 0.08), "none")
+	rp.material_override = RobotBuilder.make_mat(Color(0.07, 0.07, 0.08), false, 2.0, "steel")
+	RobotBuilder.add_plate(self, Vector3(4.24, 0.012, 0.025), Vector3(0, 0.505, 0.75), TrophyModels.BRASS, "none")
+	records = SignKit.on_board(self, Transform3D(Basis(), Vector3(0, 0.4, 0.75)), Vector2(4.1, 0.18), 0.02, "YOUR RECORDS",
+		{"font_size": 44, "pixel": 0.0016, "color": GOLD, "outline": 3, "name": "Records"})
 
 
 func _board(id: String, pos: Vector3, yaw: float, title: String) -> void:
@@ -245,7 +246,7 @@ func _board(id: String, pos: Vector3, yaw: float, title: String) -> void:
 		rr.position = Vector3(0, y, 0.075)
 		root.add_child(rr)
 		var plate := RobotBuilder.add_plate(rr, Vector3(BOARD.x - 0.18, ROW_H, 0.015), Vector3(0, 0, 0.0), Color(0.12, 0.12, 0.14), "none")
-		var glow := RobotBuilder.add_glow(rr, Vector3(BOARD.x - 0.12, ROW_H + 0.04, 0.005), Vector3(0, 0, -0.008), HubUI.CYAN, 1.6)
+		var glow := RobotBuilder.add_glow(rr, Vector3(BOARD.x - 0.08, ROW_H + 0.05, 0.005), Vector3(0, 0, -0.006), HubUI.CYAN, 2.2)
 		glow.visible = false
 		var opts := {"font_size": 40, "pixel": 0.0018, "color": Color.WHITE, "outline": 4}
 		var pl := SignKit.on_board(rr, Transform3D(Basis(), Vector3(-0.72, 0, 0)), Vector2(0.22, ROW_H * 0.8), 0.015, "#1", opts.merged({"name": "Place"}))

@@ -7,7 +7,7 @@ extends RefCounted
 ## glow). Locked trophies are built at bronze and turned into a dark shadow
 ## with shade() so the wall doubles as a chase list.
 
-const SHADOW := Color(0.045, 0.047, 0.055)
+const SHADOW := Color(0.075, 0.078, 0.09)
 const WOOD := Color(0.3, 0.17, 0.09)
 const STONE := Color(0.13, 0.13, 0.15)
 const BRASS := Color(0.62, 0.48, 0.24)

@@ -71,10 +71,13 @@ func _run() -> void:
 	wall.focus()
 	await frames(45)
 	await shot("c88-trophy-wall")
-	hub.move_focus(Hub.view(wall.to_global(Vector3(-0.9, 1.5, 1.7)), wall.to_global(Vector3(-0.2, 1.25, 0.3))), 0.0, 55.0)
+	hub.move_focus(Hub.view(wall.to_global(Vector3(-1.05, 1.75, 2.1)), wall.to_global(Vector3(-1.05, 1.6, 0.2))), 0.0, 55.0)
 	await frames(20)
 	await shot("c88-trophy-wall-close")
 	var hall: Node3D = hub.module("hall_of_fame")
+	var pl: Node = hub.module("plaza_life")
+	if pl and pl.get("crowd"):
+		(pl.get("crowd") as Node3D).visible = false   # keep walkers out of the frame
 	hall.call("refresh", true)
 	hub.end_focus(0.0)
 	await frames(3)

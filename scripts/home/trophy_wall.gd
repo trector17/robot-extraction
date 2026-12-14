@@ -112,17 +112,19 @@ func _place(e: Dictionary, pos: Vector3, plate: bool) -> void:
 	var text := String(e["label"]) if earned else "???\n" + String(e["goal"]).to_upper()
 	if earned and String(e["kind"]) != "pedestal":
 		text += "\n%s  x%d" % [Trophies.metal_name(int(e["metal"])).to_upper(), int(e["value"])]
-	var pw := 0.5
-	var ph := 0.11
-	var py := -0.07 if plate else -0.1
+	var pw := 0.6
+	var ph := 0.13
+	var py := -0.08
 	var pz := 0.17 if plate else 0.08
 	if String(e["kind"]) == "boss_head":
 		py = 0.0
 		pz = 0.075
-	var brass := RobotBuilder.add_plate(holder, Vector3(pw, ph, 0.012), Vector3(0, py, pz), TrophyModels.BRASS, "none")
-	brass.material_override = RobotBuilder.make_mat(TrophyModels.BRASS if earned else Color(0.16, 0.16, 0.18), false, 2.0, "steel")
+	# a dark steel plate with the name engraved in gold (dim grey when locked)
+	var pm := RobotBuilder.add_plate(holder, Vector3(pw, ph, 0.012), Vector3(0, py, pz), Color(0.08, 0.08, 0.09), "none")
+	pm.material_override = RobotBuilder.make_mat(Color(0.08, 0.08, 0.09), false, 2.0, "steel")
+	RobotBuilder.add_plate(holder, Vector3(pw + 0.02, 0.01, 0.014), Vector3(0, py + ph / 2, pz), Trophies.metal_color(int(e["metal"])) if earned else Color(0.2, 0.2, 0.22), "none")
 	SignKit.on_board(holder, Transform3D(Basis(), Vector3(0, py, pz)), Vector2(pw, ph), 0.012, text,
-		{"font_size": 40, "pixel": 0.0011, "color": Color(0.12, 0.08, 0.03) if earned else Color(0.55, 0.6, 0.65), "outline": 0, "name": "Plate"})
+		{"font_size": 44, "pixel": 0.0011, "color": GOLD if earned else Color(0.55, 0.6, 0.65), "outline": 2, "name": "Plate"})
 
 
 func _hang_belts() -> void:
@@ -216,6 +218,13 @@ func _build_shell() -> void:
 		{"font_size": 64, "pixel": 0.003, "color": GOLD, "outline": 6, "name": "Header"})
 	_count_sign = SignKit.on_board(self, Transform3D(Basis(), Vector3(0.72, H + 0.3, 0.07)), Vector2(0.4, 0.2), 0.05, "0 / 0",
 		{"font_size": 48, "pixel": 0.0026, "color": HubUI.CYAN, "outline": 4, "name": "Count"})
+	var fill := OmniLight3D.new()
+	fill.name = "Fill"
+	fill.position = Vector3(0, 1.6, 1.6)
+	fill.light_color = Color(1.0, 0.92, 0.8)
+	fill.light_energy = 1.1
+	fill.omni_range = 3.6
+	add_child(fill)
 	# two warm picture lights on arms
 	for x in [-1.2, 1.2]:
 		RobotBuilder.add_rod(self, 0.012, 0.35, Vector3(x, H - 0.05, 0.22), Vector3(PI / 2, 0, 0), steel)

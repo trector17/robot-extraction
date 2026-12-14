@@ -261,8 +261,14 @@ func _set_xp(total: int) -> void:
 			level_label.pivot_offset = level_label.size * 0.5
 			level_label.scale = Vector2(1.4, 1.4)
 			create_tween().tween_property(level_label, "scale", Vector2.ONE, 0.3)
+	if int(lp["need"]) <= 0:
+		# C91: past the cap the bar tracks the next Link Sync rank.
+		var sp := LinkSync.progress(total)
+		PilotStyle.set_bar(xp_fill, float(sp["ratio"]))
+		xp_text.text = ("SYNC %d  %s / %s" % [int(sp["rank"]), PilotScreen._num(int(sp["into"])), PilotScreen._num(int(sp["need"]))]) if int(sp["need"]) > 0 else "SYNC %d" % int(sp["rank"])
+		return
 	PilotStyle.set_bar(xp_fill, float(lp["ratio"]))
-	xp_text.text = "%s / %s" % [PilotScreen._num(int(lp["into"])), PilotScreen._num(int(lp["need"]))] if int(lp["need"]) > 0 else "MAX"
+	xp_text.text = "%s / %s" % [PilotScreen._num(int(lp["into"])), PilotScreen._num(int(lp["need"]))]
 
 
 func _gui_input(event: InputEvent) -> void:

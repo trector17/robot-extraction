@@ -30,6 +30,29 @@
     {"level": 30, "kind": "title", "name": "Scrapline Ace"}
   ],
   "respec": {"base": 150, "per_point": 20},
+  "_readme_c91": "C91 (H35). link_sync: post-Lv30 'Link Sync' ranks (scripts/progression/link_sync.gd). XP keeps counting past max_level; every xp_per_rank XP past the Lv30 threshold is one Sync rank (up to max_rank). Every perk_point_every ranks gives +1 Neural Link point, at most max_perk_points in total. rewards: Sync titles (the highest one replaces the level title on the Pilot screen). Paint finishes locked by {\"sync\": n} live in scripts/custom/robot_paint.gd. badge_tiers: the Sync badge on the Pilot screen; from = first rank of the tier, pips = chevrons under the badge (the shape grows with the tier, not only the colour). No paid track: everything is earned. season: data hook only (later seasons wait on the monetization decision); id \"\" = lifetime track.",
+  "link_sync": {
+    "xp_per_rank": 6000,
+    "max_rank": 99,
+    "perk_point_every": 3,
+    "max_perk_points": 5,
+    "rewards": [
+      {"rank": 1, "kind": "title", "name": "Synced"},
+      {"rank": 5, "kind": "title", "name": "Deep Link"},
+      {"rank": 10, "kind": "title", "name": "Hardwired"},
+      {"rank": 20, "kind": "title", "name": "Ghost in the Yard"},
+      {"rank": 30, "kind": "title", "name": "Scrapline Immortal"},
+      {"rank": 40, "kind": "title", "name": "Neural Phantom"},
+      {"rank": 50, "kind": "title", "name": "Link Eternal"}
+    ],
+    "badge_tiers": [
+      {"from": 1, "name": "Copper", "color": "#c9824a", "pips": 1},
+      {"from": 5, "name": "Steel", "color": "#a9c1d6", "pips": 2},
+      {"from": 10, "name": "Gold", "color": "#ffcf4a", "pips": 3},
+      {"from": 20, "name": "Prism", "color": "#b98cff", "pips": 4}
+    ],
+    "season": {"id": "", "_readme": "Hook for later seasons. Not read by gameplay yet: LinkSync.season_id() only. A season would rank Sync XP earned since its start and could add season-only cosmetics; any season pass or paid slot waits on the monetization decision."}
+  },
   "_readme_c86": "C86. Keystones (keystone true) sit at the foot of a branch (pos row 4): they need the branch capstone plus branch_points, and bay_perks.keystone_limit caps how many you can link at once. Their effects mix a bonus (desc) with a drawback (drawback); a positive damage-taken / heat / cooldown value is a penalty. bay_perks: every Robot Storage bay (Customize loadout slot) remembers the perk set it was stored with, and making that bay active re-links it for relink_cost Credits (0 = free).",
   "bay_perks": {"relink_cost": 0, "keystone_limit": 1},
   "branches": [

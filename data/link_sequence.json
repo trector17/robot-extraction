@@ -2,5 +2,7 @@
 	"_doc": "C60: physical drop-in / extraction / wake-up beats (scripts/deploy/link_sequence.gd). Seconds and metres. Any key, click or pad button skips a beat. Never plays headless or outside the real game (tests stay instant).",
 	"drop_in": {"enabled": true, "height": 24.0, "descend": 1.9, "release": 0.35, "climb": 1.5},
 	"hoist": {"enabled": true, "descend": 0.6, "clamp": 0.25, "lift": 1.3, "height": 34.0},
-	"wake": {"enabled": true, "seconds": 2.6, "cart_roll": 1.8}
+	"wake": {"enabled": true, "seconds": 2.6, "cart_roll": 1.8},
+	"_briefing_doc": "C99: pre-deploy briefing on the pod visor before the drop-in (scripts/deploy/deploy_briefing.gd). seconds = auto-drop timer, reveal = rows typing in, max_jobs = tracked jobs listed.",
+	"briefing": {"enabled": true, "seconds": 12.0, "reveal": 1.1, "max_jobs": 3}
 }

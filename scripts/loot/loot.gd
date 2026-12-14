@@ -25,6 +25,9 @@ const EXT_DIR := "res://data/loot"
 static var current_map: String = "rustfield"
 static var _tier_up: float = 0.0  # set for the duration of one roll()
 static var current_zone: String = "outer"
+## C61 yard conditions (Scrap Rush): Scrap in every roll is scaled by this.
+## DeployWorld sets it at link-in and resets it to 1.0 when the yard closes.
+static var scrap_mult: float = 1.0
 
 static var _data: Dictionary = {}
 static var _by_tier: Dictionary = {}   # "tier:slot" -> Array of [part_id, weight]
@@ -336,7 +339,22 @@ static func roll(table_id: String, rng: RandomNumberGenerator, map_id: String = 
 	_tier_up = tier_up_chance(m, z) if cap_override < 0 else 0.0
 	_roll_into(out, table_id, rng, cap, 0, true)
 	_tier_up = 0.0
-	return _merge(out)
+	var merged := _merge(out)
+	if not is_equal_approx(scrap_mult, 1.0):  # C61: Scrap Rush
+		for d in merged:
+			if String((d as Dictionary).get("kind", "")) == "scrap":
+				d["amount"] = rush_scrap(int(d["amount"]))
+	return merged
+
+
+## C61 Scrap Rush: `amount` Scrap under the live scrap_mult (at least 1 when
+## amount > 0). Used by roll() and by a wreck's loose scrap (Robot.die), so
+## every source of yard Scrap scales once. Other multipliers (Perks, HOT ZONE)
+## apply on top at pickup time.
+static func rush_scrap(amount: int) -> int:
+	if amount <= 0 or is_equal_approx(scrap_mult, 1.0):
+		return amount
+	return maxi(1, roundi(amount * scrap_mult))
 
 
 static func _roll_into(out: Array, table_id: String, rng: RandomNumberGenerator, cap: int, depth: int, top: bool) -> void:
@@ -496,32 +514,93 @@ static func roll_affixes(part_id: String, rng: RandomNumberGenerator, count: int
 	if p.is_empty() or bool(p.get("junk", false)):
 		return []
 	var n := count if count >= 0 else int(tier_info(int(p.get("tier", 0))).get("affixes", 0))
-	if n <= 0:
-		return []
-	var pool: Array = []
-	for aid in section("affixes"):
-		if affix_fits(String(aid), p):
-			pool.append([String(aid), 1.0])
 	var out: Array = []
-	while out.size() < n and not pool.is_empty():
-		var aid := String(_weighted_pick(pool, rng))
-		for i in pool.size():
-			if pool[i][0] == aid:
-				pool.remove_at(i)
-				break
-		var a: Dictionary = section("affixes")[aid]
-		var v: float = rng.randf_range(float(a["min"]), float(a["max"]))
-		if bool(a.get("integer", false)):
-			v = float(rng.randi_range(int(a["min"]), int(a["max"])))
-		else:
-			v = snappedf(v, 0.01)
-		out.append({"id": aid, "value": v})
+	while out.size() < n:
+		var af := roll_one_affix(part_id, rng, out)
+		if af.is_empty():
+			break
+		out.append(af)
 	return out
+
+
+## Ids of affixes that can roll on this part, minus those already in `existing`
+## (an affix array). Every affix appears at most once per part.
+static func affix_pool(part_id: String, existing: Array = []) -> Array[String]:
+	var p := PartDB.get_part(part_id)
+	var taken := {}
+	for af in existing:
+		taken[String((af as Dictionary).get("id", ""))] = true
+	var out: Array[String] = []
+	if p.is_empty() or bool(p.get("junk", false)):
+		return out
+	for aid in section("affixes"):
+		if not taken.has(String(aid)) and affix_fits(String(aid), p):
+			out.append(String(aid))
+	return out
+
+
+## One fresh affix {id, value} for this part, not repeating any in `existing`.
+## {} when nothing more fits.
+static func roll_one_affix(part_id: String, rng: RandomNumberGenerator, existing: Array = []) -> Dictionary:
+	var pool := affix_pool(part_id, existing)
+	if pool.is_empty():
+		return {}
+	var weighted: Array = []
+	for aid in pool:
+		weighted.append([aid, 1.0])
+	var pick := String(_weighted_pick(weighted, rng))
+	# Same draws as the pre-C77 roller so seeded loot stays the same.
+	var a: Dictionary = section("affixes")[pick]
+	var v: float = rng.randf_range(float(a["min"]), float(a["max"]))
+	if bool(a.get("integer", false)):
+		v = float(rng.randi_range(int(a["min"]), int(a["max"])))
+	else:
+		v = snappedf(v, 0.01)
+	return {"id": pick, "value": v}
+
+
+## A value for affix `aid`, between `lo_q` and 1.0 of the way from its worst
+## to its best roll (0.0 = anywhere in the range).
+static func roll_affix_value(aid: String, rng: RandomNumberGenerator, lo_q: float = 0.0) -> float:
+	var a: Dictionary = section("affixes").get(aid, {})
+	if a.is_empty():
+		return 0.0
+	var worst := _affix_worst(a)
+	var best := _affix_best(a)
+	var from := lerpf(worst, best, clampf(lo_q, 0.0, 1.0))
+	if bool(a.get("integer", false)):
+		return float(rng.randi_range(int(round(minf(from, best))), int(round(maxf(from, best)))))
+	return snappedf(rng.randf_range(minf(from, best), maxf(from, best)), 0.01)
+
+
+## The better end of an affix range is the one further from zero
+## (Lightened -20% weight beats -8%).
+static func _affix_best(a: Dictionary) -> float:
+	return float(a["max"]) if absf(float(a["max"])) >= absf(float(a["min"])) else float(a["min"])
+
+
+static func _affix_worst(a: Dictionary) -> float:
+	return float(a["min"]) if absf(float(a["max"])) >= absf(float(a["min"])) else float(a["max"])
+
+
+## How good a roll is: 0.0 = worst possible, 1.0 = best possible.
+static func affix_quality(af: Dictionary) -> float:
+	var a: Dictionary = section("affixes").get(String(af.get("id", "")), {})
+	if a.is_empty():
+		return 0.0
+	var worst := _affix_worst(a)
+	var best := _affix_best(a)
+	if is_equal_approx(worst, best):
+		return 1.0
+	return clampf((float(af.get("value", 0.0)) - worst) / (best - worst), 0.0, 1.0)
 
 
 static func affix_fits(affix_id: String, part: Dictionary) -> bool:
 	var a: Dictionary = section("affixes").get(affix_id, {})
-	if a.is_empty() or not part.has(String(a["stat"])):
+	if a.is_empty():
+		return false
+	# "mod" affixes (C77) feed the build modifiers, so the part needn't carry the stat.
+	if String(a.get("mode", "mult")) != "mod" and not part.has(String(a["stat"])):
 		return false
 	var slots: Array = a.get("slots", ["any"])
 	if not ("any" in slots or String(part.get("slot", "")) in slots):
@@ -540,9 +619,14 @@ static func apply_affixes(part_data: Dictionary, affixes: Array) -> Dictionary:
 		if a.is_empty():
 			continue
 		var stat := String(a["stat"])
+		var v := float(af.get("value", 0.0))
+		if String(a.get("mode", "")) == "mod":
+			var m: Dictionary = (out.get("mods", {}) as Dictionary).duplicate() if out.get("mods") is Dictionary else {}
+			m[stat] = float(m.get(stat, 0.0)) + v
+			out["mods"] = m
+			continue
 		if not out.has(stat):
 			continue
-		var v := float(af.get("value", 0.0))
 		var base := float(out[stat])
 		var nv := base * (1.0 + v) if String(a.get("mode", "mult")) == "mult" else base + v
 		if stat in ["power", "cargo", "output"]:
@@ -556,6 +640,9 @@ static func describe_affix(af: Dictionary) -> String:
 	if a.is_empty():
 		return String(af.get("id", "?"))
 	var v := float(af.get("value", 0.0))
+	if String(a.get("mode", "")) == "mod":
+		var lab := String(BuildStats.MOD_LABELS.get(String(a["stat"]), "%+d " + String(a["stat"])))
+		return "%s %s" % [a["name"], lab % int(v)]
 	var txt := ("%+d%%" % int(round(v * 100.0))) if String(a.get("mode", "mult")) == "mult" else ("%+d" % int(v))
 	return "%s %s %s" % [a["name"], txt, String(a["stat"]).replace("_", " ")]
 

@@ -48,6 +48,8 @@ var active_run: Dictionary = {}
 ## they were clipped. A Red Yard death keeps the parts in these slots first;
 ## any tags left over still go to the highest-tier parts.
 var recall_slots: Array = []
+## C57: wrecks of lost bots still lying in a map (scripts/deploy/wreck_recovery.gd).
+var lost_wrecks: Array = []
 var _boot_save_path: String = ""   # the save the boot-time settle belongs to
 
 
@@ -665,9 +667,11 @@ func begin_run(info: Dictionary) -> void:
 
 ## Called by DeployWorld when the pilot changes zone (the death rule follows
 ## the zone). Once committed to the Red Yard it stays committed.
-func set_run_zone(zone: String, zone_name: String, committed_red: bool = false) -> void:
+func set_run_zone(zone: String, zone_name: String, committed_red: bool = false, pos: Variant = null) -> void:
 	if active_run.is_empty():
 		return
+	if pos is Vector3:  # C57: last known spot, for a crash wreck
+		active_run["pos"] = [(pos as Vector3).x, (pos as Vector3).z]
 	active_run["zone"] = zone
 	active_run["zone_name"] = zone_name
 	if committed_red:
@@ -702,8 +706,16 @@ func settle_abandoned_run() -> bool:
 	var lv := get_node_or_null("/root/LootVault")
 	if lv and lv.has_method("run_reset"):
 		lv.call("run_reset")  # nothing from that run was ever banked
+	# C57 / D7: a crash leaves a wreck like any severed link, at the last
+	# known spot (the haul was never saved, so only the lost parts are in it).
+	var wreck := {}
+	if not junk:
+		var last_pos: Array = run.get("pos", MapDB.get_map(map_id).get("spawn", [0, 0]))
+		var wpos := Vector3(float(last_pos[0]), 0.0, float(last_pos[last_pos.size() - 1]))
+		wreck = WreckRecovery.build_record(map_id, zone, zname, wpos, 0.0, loadout, WreckRecovery.lost_instances(lost), [], 0)
 	finish_run(false, [], 0, junk, lost, zname, WEAR_LINK_DROP)
 	last_report = "[Game closed mid-run] " + last_report.replace("Lost the haul: no parts and 0 Scrap.", "Lost the haul.")
+	last_report += WreckRecovery.after_run(wreck)
 	save_game()
 	return true
 
@@ -760,6 +772,7 @@ func new_game() -> void:
 	deploy_map = ""
 	active_run = {}
 	recall_slots = []
+	lost_wrecks = []
 	last_report = "New pilot registered. Starter parts are in your stash."
 	FieldTips.reset()  # C25: a new pilot sees the first-time tips again
 	save_game()
@@ -788,6 +801,7 @@ func save_game() -> void:
 		"deploy_map": deploy_map,
 		"active_run": active_run,  # run integrity: non-empty = closed mid-run
 		"recall_slots": recall_slots,  # C7: slots the Recall Tags are clipped to
+		"lost_wrecks": lost_wrecks,  # C57: wrecks waiting to be recovered
 		"nemesis": NemesisRoster.to_dict(),  # nemesis: rival pilot roster
 		"tips_seen": FieldTips.to_list(),  # C25: first-time tips already shown
 	})
@@ -903,6 +917,8 @@ func load_game() -> void:
 		for rslot in rs:
 			if PartDB.SLOTS.has(String(rslot)) and not recall_slots.has(String(rslot)):
 				recall_slots.append(String(rslot))
+	var lw: Variant = data.get("lost_wrecks", [])  # C57: old saves have none
+	lost_wrecks = (lw as Array).filter(func(w: Variant) -> bool: return w is Dictionary) if lw is Array else []
 	NemesisRoster.from_dict(data.get("nemesis"))  # nemesis: old saves load an empty roster
 	FieldTips.load_from(data.get("tips_seen", []))  # C25: old saves show every tip once
 

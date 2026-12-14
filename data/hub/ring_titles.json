@@ -1,0 +1,14 @@
+{
+  "_readme": "Ring title bouts and seasons (C94 / H38). Code: scripts/hub/arena/ring_titles.gd, wired into scripts/hub/modules/arena.gd and the Ranked Ring terminal; the belt case by the terminal shows it all in the world. TITLE SHOTS: every division (data/hub/fame_ranks.json) has a champion. title_shot_wins ranked wins in your current division earn a shot; press TITLE SHOT [5] on the terminal and your next SIM or PILOT entry fights the champion. The champion starts as the best-rated rival in the division (same part-tier cap as your bracket, named champions only from the rank that opens them) rated no higher than champion_max_elo for that division. A title win pays purse_for(line) x title_purse_mult + title_bonus and title_fame; a lost shot resets your contender wins. DEFENSES: while you hold the belt, a defense against the top-rated rival of your bracket is due after defense_every ranked bouts; it is your next entry, pays x defense_purse_mult + defense_bonus and defense_fame, and losing it hands the belt to the challenger. Ranking up to a new division vacates the old belt (it stays in your trophy list). SEASONS: a season ends after season.bouts ranked bouts or season.days real days (checked when you enter the Ring), whichever comes first. Season-end payout: per_win x wins, + belt_stipend and belt_fame if you hold a belt, + the standing bonus for your place among the rated rivals of your division (standing: [[place or better, Credits], ...]).",
+  "title_shot_wins": 2,
+  "defense_every": 3,
+  "title_purse_mult": 2.0,
+  "title_bonus": 150,
+  "title_fame": 15,
+  "defense_purse_mult": 1.5,
+  "defense_bonus": 75,
+  "defense_fame": 5,
+  "champion_max_elo": {"Scrap League": 1200, "Tin League": 1300, "Iron League": 1500, "Steel League": 1750, "Brass League": 2200},
+  "season": {"bouts": 12, "days": 7, "per_win": 15, "belt_stipend": 150, "belt_fame": 5, "standing": [[1, 200], [3, 100], [8, 40]]},
+  "history_max": 5
+}

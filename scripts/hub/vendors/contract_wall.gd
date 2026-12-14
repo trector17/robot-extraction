@@ -8,12 +8,15 @@ extends "res://scripts/hub/vendors/counter_base.gd"
 ## A torn-off note frees its spot. The cork holds MAX_NOTES at a time; when a
 ## board has more (old saves can migrate 6+), a paper flip tab pinned top
 ## right pages through them.
+## C122: notes that pay Fame carry a violet FAME tab (the board always pins at
+## least one), and a Real economy pilot's one-off STARTER note sits first,
+## already stamped, on a mustard card that can't be dropped.
 
 const A := preload("res://scripts/hub/vendors/vendor_art.gd")
 const BX := 34.0
 const NOTE_Y := 2.0
 const SPAN := 3.64          # cork width the notes share
-const MAX_NOTES := 4          # notes per page (the daily board pins 4; more stay readable via the flip tab)
+const MAX_NOTES := 5          # notes per page (the daily board pins 4, plus a Real economy starter; more stay readable via the flip tab)
 const DROP_WINDOW := 3.0    # seconds to click a tracked note again to drop it
 const PAPER := Color(0.93, 0.89, 0.76)
 
@@ -160,10 +163,16 @@ func _make_note(cid: String, z: float, k: int, w: float = 1.1) -> Dictionary:
 	if k % 2 == 1:
 		var tape := A.mi(tilt, A.box_mesh(Vector3(0.004, 0.06, 0.2)), Vector3(-0.008, -0.7, -0.45 * f), A.glass(Color(0.95, 0.92, 0.75, 0.55)))
 		tape.rotation.x = 0.6
-	var text := label(tilt, "", Vector3(-0.012, 0.24, 0), Color(0.12, 0.1, 0.1), 30 if f < 0.9 else 34, 0.0028)
+	var narrow := f < 0.7   # five notes share the cork (a Real economy starter is up)
+	var px := 0.0022 if narrow else 0.0028
+	var text := label(tilt, "", Vector3(-0.012, 0.24, 0), Color(0.12, 0.1, 0.1), 30 if f < 0.9 else 34, px)
 	text.outline_size = 0
-	text.width = (w - 0.14) / 0.0028
+	text.width = (w - 0.1) / px
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if narrow:
+		# Smaller type hung from the top so long jobs stay on the paper.
+		text.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+		text.position.y = 0.54
 	var status := label(tilt, "", Vector3(-0.012, -0.56, 0), Color(0.12, 0.1, 0.1), 26 if f < 0.9 else 30, 0.0024)
 	status.outline_size = 0
 	var bar := A.mi(tilt, A.box_mesh(Vector3(0.004, 0.07, 0.8 * f)), Vector3(-0.007, -0.42, 0), A.plain(Color(0.72, 0.7, 0.64), 0.9))
@@ -186,6 +195,24 @@ func _make_note(cid: String, z: float, k: int, w: float = 1.1) -> Dictionary:
 	stamp.visible = false
 	var pin := _pin(root, Vector3(-0.01, 0.62, 0), [Color(0.85, 0.15, 0.1), Color(0.15, 0.4, 0.85), Color(0.95, 0.75, 0.15)][k % 3])
 	pin.name = "Pin"
+	var jd := JobBoard.def(cid)
+	if JobBoard.is_starter(cid):
+		m.albedo_color = Color(0.98, 0.84, 0.5)   # mustard index card: the one-off starter
+		var band := A.mi(tilt, A.box_mesh(Vector3(0.004, 0.05, w)), Vector3(-0.007, -0.68, 0), A.plain(Color(0.85, 0.35, 0.12), 0.8))
+		band.name = "StarterBand"
+	if int(jd.get("fame", 0)) > 0:
+		# Violet tab clipped to the top corner: this note feeds your Fame rank.
+		var tab := Node3D.new()
+		tab.name = "FameTab"
+		tab.position = Vector3(-0.012, 0.69, -0.3 * f)
+		tab.rotation.x = 0.12
+		tilt.add_child(tab)
+		var vio := A.plain(Color(0.55, 0.3, 0.78), 0.55)
+		var tw := 0.4 * maxf(f, 0.75)
+		A.mi(tab, A.box_mesh(Vector3(0.004, 0.11, tw)), Vector3.ZERO, vio)
+		A.mi(tab, A.box_mesh(Vector3(0.003, 0.018, tw)), Vector3(-0.002, -0.046, 0), A.plain(Color(0.85, 0.7, 1.0), 0.4))
+		var fl := label(tab, "+%d FAME" % int(jd["fame"]), Vector3(-0.004, 0.006, 0), Color(1, 0.95, 1), 26, 0.002)
+		fl.outline_size = 4
 	var torn := A.mi(root, A.box_mesh(Vector3(0.006, 0.1, 0.3)), Vector3(0, 0.6, 0.02), A.paper())
 	torn.rotation.x = 0.3
 	torn.visible = false
@@ -222,13 +249,16 @@ func press(cid: String) -> void:
 			var why := JobBoard.take_block(cid)
 			if why != "":
 				_wiggle(n)
-				HubFX.float_text(self, at + Vector3(-0.3, 0.3, 0), "%d/%d TRACKED" % [JobBoard.tracked().size(), JobBoard.max_tracked()], Color(1, 0.6, 0.2), 60)
+				HubFX.float_text(self, at + Vector3(-0.3, 0.3, 0), "%d/%d TRACKED" % [JobBoard.tracked_count(), JobBoard.max_tracked()], Color(1, 0.6, 0.2), 60)
 				say(why)
 			elif JobBoard.take(cid):
 				_thump_stamp(n)
 				HubFX.float_text(self, at + Vector3(-0.3, 0.3, 0), "TRACKED", Color(1, 0.3, 0.25), 70)
 		"active":
-			if float(_drop_armed.get(cid, 0.0)) > 0.0:
+			if JobBoard.is_starter(cid):
+				_wiggle(n)
+				HubFX.float_text(self, at + Vector3(-0.3, 0.2, 0), "%d / %d  starter job\n(stays pinned until done)" % [JobBoard.progress(cid), JobBoard.target(cid)], HubUI.CYAN, 50)
+			elif float(_drop_armed.get(cid, 0.0)) > 0.0:
 				_drop_armed.erase(cid)
 				if JobBoard.drop(cid):
 					(n["stamp"] as Node3D).visible = false
@@ -289,7 +319,7 @@ func refresh() -> void:
 	if str(pinned()) != _offers_key and not notes.any(func(x: Dictionary) -> bool: return bool(x["busy"])):
 		rebuild()
 		return
-	var full := JobBoard.tracked().size() >= JobBoard.max_tracked()
+	var full := JobBoard.tracked_count() >= JobBoard.max_tracked()
 	for n in notes:
 		var cid := String(n["cid"])
 		var def := JobBoard.def(cid)
@@ -297,8 +327,8 @@ func refresh() -> void:
 		var text := n["text"] as Label3D
 		var stat_l := n["status"] as Label3D
 		var click := n["click"] as HubClickable
-		var kind := "HUB JOB" if String(def.get("kind", "run")) == "hub" else "RUN JOB"
-		text.text = "%s\n\n%s\n\nREWARD\n%s" % [kind, String(def.get("text", cid)).to_upper(), JobBoard.reward_text(def)]
+		var kind := String({"hub": "HUB JOB", "starter": "STARTER JOB"}.get(String(def.get("kind", "run")), "RUN JOB"))
+		text.text = "%s\n\n%s\n\nREWARD\n%s" % [kind, String(def.get("text", cid)).trim_prefix("Starter: ").to_upper(), JobBoard.reward_text(def)]
 		var target := JobBoard.target(cid)
 		var prog := JobBoard.progress(cid)
 		(n["stamp"] as Node3D).visible = status in ["active", "ready"]
@@ -322,11 +352,14 @@ func refresh() -> void:
 		var key := notes.find(n) + 1
 		match status:
 			"offered":
-				stat_l.text = "%d/%d TRACKED" % [JobBoard.tracked().size(), JobBoard.max_tracked()] if full else "CLICK TO TRACK"
+				stat_l.text = "%d/%d TRACKED" % [JobBoard.tracked_count(), JobBoard.max_tracked()] if full else "CLICK TO TRACK"
 				click.tooltip = "%s\nReward: %s\n%s  [%d]" % [def.get("text", cid), JobBoard.reward_text(def), "Drop a tracked job first" if full else "Click to track it (shows on your HUD in a run)", key]
 			"active":
 				stat_l.text = "%d / %d" % [prog, target]
-				click.tooltip = "%s\nProgress %d / %d (counts from when you took it)\nClick twice to drop it  [%d]" % [def.get("text", cid), prog, target, key]
+				if JobBoard.is_starter(cid):
+					click.tooltip = "%s\nProgress %d / %d\nOne-off starter job for a new pilot: already tracked, free slot, pays %s  [%d]" % [def.get("text", cid), prog, target, JobBoard.reward_text(def), key]
+				else:
+					click.tooltip = "%s\nProgress %d / %d (counts from when you took it)\nClick twice to drop it  [%d]" % [def.get("text", cid), prog, target, key]
 			"ready":
 				stat_l.text = "DONE!  TEAR OFF TO CLAIM"
 				click.tooltip = "Finished! Click to tear it off and collect %s  [%d]" % [JobBoard.reward_text(def), key]

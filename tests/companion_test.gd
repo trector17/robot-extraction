@@ -249,7 +249,12 @@ func _test_yard() -> void:
 	var wreck_scrap := foe.salvage_scrap
 	var cargo_before := player.cargo_scrap
 	bot.rules = [RuleEngine.make_rule("wreck_within", 25, false, "collect_scrap", 25)]
-	await _secs(3.0)
+	# Up to 5 s: the companion may have to walk around the player, and the
+	# toppled wreck's origin moves to where its body lies (C54).
+	for _i in 25:
+		await _secs(0.2)
+		if bot.scrap_collected > 0:
+			break
 	check(wreck_scrap > 0 and bot.scrap_collected == wreck_scrap and player.cargo_scrap == cargo_before + wreck_scrap,
 		"companion fetched wreck Scrap into the player's hold (+%d)" % (player.cargo_scrap - cargo_before))
 

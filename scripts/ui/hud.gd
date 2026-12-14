@@ -137,6 +137,7 @@ func bind(p: PlayerRobot) -> void:
 	fx.setup(self, p)
 	add_child(fx)
 	fx.sfx.play_2d.call_deferred("boot", -8.0)
+	FieldTips.attach(self)  # C25: first-time tips (scripts/ui/tips.gd)
 
 
 func _label(text: String, size: int, color: Color = Color.WHITE) -> Label:

@@ -742,6 +742,7 @@ func new_game() -> void:
 	active_run = {}
 	recall_slots = []
 	last_report = "New pilot registered. Starter parts are in your stash."
+	FieldTips.reset()  # C25: a new pilot sees the first-time tips again
 	save_game()
 
 
@@ -768,6 +769,7 @@ func save_game() -> void:
 		"active_run": active_run,  # run integrity: non-empty = closed mid-run
 		"recall_slots": recall_slots,  # C7: slots the Recall Tags are clipped to
 		"nemesis": NemesisRoster.to_dict(),  # nemesis: rival pilot roster
+		"tips_seen": FieldTips.to_list(),  # C25: first-time tips already shown
 	})
 
 
@@ -877,4 +879,5 @@ func load_game() -> void:
 			if PartDB.SLOTS.has(String(rslot)) and not recall_slots.has(String(rslot)):
 				recall_slots.append(String(rslot))
 	NemesisRoster.from_dict(data.get("nemesis"))  # nemesis: old saves load an empty roster
+	FieldTips.load_from(data.get("tips_seen", []))  # C25: old saves show every tip once
 

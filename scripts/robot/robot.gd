@@ -114,6 +114,7 @@ func setup(p_loadout: Dictionary, p_team: String, p_junk: bool = false, p_instan
 	collision_mask = 1 | 2
 	exclude_rids.append(get_rid())
 	_build_body()
+	add_child(DamageLook.new())   # C66: sparks, arm droop, limp on damaged parts
 
 
 ## Visuals, body collider, part records and hitboxes for `loadout`.
@@ -466,7 +467,7 @@ func die() -> void:
 		var p: Dictionary = parts[slot]
 		if not p["destroyed"] and not bool(p["data"].get("junk", false)):
 			salvage.append({"slot": slot, "id": String(p["id"])})
-	salvage_scrap = 8 + _scrap_from_destroyed
+	salvage_scrap = Loot.rush_scrap(8 + _scrap_from_destroyed)  # C61: Scrap Rush (HOT ZONE / perks scale at strip time)
 	for slot in pivots:
 		_tint_pivot(pivots[slot], 0.6)
 	if visual_root:

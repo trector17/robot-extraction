@@ -23,6 +23,8 @@ const COL_COOL := Color(0.6, 0.6, 0.6, 0.7)
 const COL_OFF := Color(0.9, 0.2, 0.2, 0.6)
 const COL_CHARGE := Color(1.0, 0.85, 0.3, 0.95)
 const COL_MAGNET := Color(1.0, 0.72, 0.2, 0.95)
+## C66: the crosshair half of a damaged arm (past location.arm_threshold).
+const COL_DAMAGED := Color(1.0, 0.68, 0.12, 0.95)
 
 const TICK_LEN := 11.0
 const TICK_WIDTH := 2.5
@@ -44,7 +46,8 @@ const TAG_TIME := 0.8
 var gap: float = MIN_GAP
 var over_enemy: bool = false
 ## slot -> {ready: 0..1, ok: bool, charge: float, family: String, spread_px,
-## splash_px, cone_px, in_reach: bool, target_heat: 0..1} (see reticle_styles.gd)
+## splash_px, cone_px, in_reach: bool, target_heat: 0..1, damaged: 0..1}
+## (see reticle_styles.gd; damaged = DamageLook.severity of that arm)
 var arm_state: Dictionary = {}
 
 # --- transient cues
@@ -63,6 +66,7 @@ var magnet_half := 40.0
 var magnet_a: float = 0.0
 
 var _font: Font
+var _pulse_t := 0.0
 
 
 func _ready() -> void:
@@ -99,7 +103,16 @@ func add_direction(angle: float) -> void:
 	dir_indicators.append({"angle": angle, "t": DIR_FADE})
 
 
+## C66: colour of a damaged arm's half. Amber, pulsing faster as the arm
+## gets worse; over an enemy it stays half red so the target still reads.
+func half_color(base: Color, damaged: float) -> Color:
+	var c := COL_DAMAGED.lerp(COL_ENEMY, 0.4) if over_enemy else COL_DAMAGED
+	c.a *= 0.75 + 0.25 * absf(sin(_pulse_t * (3.0 + 4.0 * damaged)))
+	return c if damaged > 0.0 else base
+
+
 func tick(delta: float) -> void:
+	_pulse_t += delta
 	marker_t = maxf(0.0, marker_t - delta)
 	tag_t = maxf(0.0, tag_t - delta)
 	crit_t = maxf(0.0, crit_t - delta)
@@ -125,6 +138,8 @@ func _draw() -> void:
 			hc = Color(COL_IDLE, 0.35)
 		elif not bool(st.get("ok", true)):
 			hc = COL_OFF
+		elif float(st.get("damaged", 0.0)) > 0.0:
+			hc = half_color(col, float(st["damaged"]))
 		extents[slot] = Styles.draw_half(self, c, side, st, gap, hc, px_k)
 	draw_circle(c, 2.2, Color(0, 0, 0, 0.6))
 	draw_circle(c, 1.6, col)

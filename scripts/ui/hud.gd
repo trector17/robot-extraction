@@ -44,6 +44,7 @@ void fragment() {
 const FxDirectorScript := preload("res://scripts/fx/fx_director.gd")
 const ReticleScript := preload("res://scripts/fx/reticle.gd")
 const ReticleStyles := preload("res://scripts/fx/reticle_styles.gd")
+const MeleeMagnetCfg := preload("res://scripts/combat/melee_magnet.gd")
 const CombatCfg := preload("res://scripts/combat/combat_config.gd")
 
 const BOOT_TIME := 1.5
@@ -798,8 +799,26 @@ func _update_reticle(delta: float) -> void:
 	want = clampf(want, Reticle.MIN_GAP, Reticle.MAX_GAP)
 	reticle.gap = lerpf(reticle.gap, want, clampf(SPREAD_SMOOTH * delta, 0.0, 1.0))
 	reticle.over_enemy = foe != null
+	_update_magnet_bracket(cam)
 	reticle.tick(delta)
 	scan_card.track(player, foe, String(probe["slot"]), delta, modal_open() or player.dead or _run_over())
+
+
+## C69: bracket on the robot the last melee swing bent toward.
+func _update_magnet_bracket(cam: Camera3D) -> void:
+	reticle.magnet_a = 0.0
+	var t: Robot = player.magnet_target
+	if t == null or not is_instance_valid(t) or t.dead or cam == null:
+		return
+	var p := t.chest_point()
+	if cam.is_position_behind(p):
+		return
+	var dur := maxf(0.01, MeleeMagnetCfg.num("bracket_time", 0.45))
+	reticle.magnet_a = clampf(player.magnet_time / dur, 0.0, 1.0)
+	reticle.magnet_pos = cam.unproject_position(p)
+	# Half-size from a ~1.2 m box at the target's distance.
+	var edge := cam.unproject_position(p + cam.global_transform.basis.x * 1.2)
+	reticle.magnet_half = clampf(reticle.magnet_pos.distance_to(edge), 18.0, 220.0)
 
 
 ## Adds the per-weapon crosshair fields (reticle_styles.gd) for one arm.

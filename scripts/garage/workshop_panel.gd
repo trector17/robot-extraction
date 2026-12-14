@@ -396,6 +396,7 @@ func _fill_breakdown(top: Control, list: Control) -> void:
 	if not items.is_empty():
 		top.add_child(Style.label("%d spare parts worth %d Scrap in total." % [items.size(), total], 12, Style.TEXT_FAINT))
 	top.add_child(Style.label("LOCK keeps a copy safe: it can't be sold, fenced, broken down, recycled or fused away.", 12, Style.TEXT_FAINT))
+	_bulk_breakdown_row(top)
 	for inst in items:
 		var uid := String(inst["uid"])
 		var v := Workshop.breakdown_value(uid)
@@ -412,6 +413,63 @@ func _fill_breakdown(top: Control, list: Control) -> void:
 		if confirming:
 			b.add_theme_color_override("font_color", Style.BAD)
 			b.add_theme_color_override("font_hover_color", Style.BAD)
+
+
+## C81: one button breaks down every extra copy (your best copy of each
+## part stays, and so does anything fitted, locked or in a stored build).
+## First press shows the total and any warning, the second does it.
+const BULK_KEY := "bulk:extras"
+
+
+static func bulk_extras() -> Array[String]:
+	return BulkPick.extras(func(uid: String) -> bool: return Workshop.breakdown_value(uid) > 0)
+
+
+func _bulk_breakdown_row(top: Control) -> void:
+	var u := bulk_extras()
+	if u.is_empty():
+		return
+	var v := BulkPick.total(u, func(inst: Dictionary) -> int: return Workshop.breakdown_value(String(inst["uid"])))
+	var confirming := _confirm_uid == BULK_KEY
+	var w := BulkPick.warnings(u)
+	var txt := "Break down %d extra copies for +%d Scrap" % [u.size(), v]
+	if confirming:
+		txt = "Confirm: break down %d parts for +%d Scrap?" % [u.size(), v]
+	var b := Style.button(txt, 13)
+	b.tooltip_text = "Keeps your best copy of each part, and anything fitted, locked or in a stored build"
+	b.pressed.connect(func() -> void: breakdown_extras())
+	if confirming:
+		b.add_theme_color_override("font_color", Style.BAD)
+	top.add_child(b)
+	if confirming and not w.is_empty():
+		var l := Style.label("Careful: " + BulkPick.warning_line(w, 3) + ".", 12, Style.WARN)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		top.add_child(l)
+
+
+## First call arms, the second breaks every extra copy down. Returns the
+## Scrap gained (0 = armed or nothing to do).
+func breakdown_extras() -> int:
+	var u := bulk_extras()
+	if u.is_empty():
+		return 0
+	if _confirm_uid != BULK_KEY:
+		_confirm_uid = BULK_KEY
+		refresh()
+		action_done.emit("Click again to break down %d extra copies." % u.size(), true)
+		return 0
+	_confirm_uid = ""
+	var n := 0
+	var total := 0
+	for uid in u:
+		var v := Workshop.breakdown_value(uid)
+		if Workshop.breakdown(uid) == "":
+			n += 1
+			total += v
+	if focus_uid != "" and GameState.get_instance(focus_uid).is_empty():
+		focus_uid = ""
+	_done("", "Broke down %d extra copies for %d Scrap." % [n, total])
+	return total
 
 
 func toggle_lock(uid: String) -> void:

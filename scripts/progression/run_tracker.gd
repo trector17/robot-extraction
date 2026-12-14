@@ -323,6 +323,7 @@ func finish(extracted: bool) -> Dictionary:
 		return result
 	finished = true
 	var c := counts(extracted)
+	NewsWire.note_tracker(self, extracted, c)  # C96: the hub ticker reports this run
 	if extracted and player:
 		_challenge("extract_refined", int(c["refined_parts"]), true)
 		var end_zone := String(world.call("zone_of", player.global_position)) if world and world.has_method("zone_of") else _zone()

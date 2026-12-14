@@ -12,6 +12,8 @@ extends Node
 ##   --seed=N                                  fixed deploy map layout (same map every run)
 ##   --frames=40                               frames to settle before capture
 ##   --cam=x,y,z  --look=x,y,z                 override the camera
+##   --rng=N                                   seed the global RNG (randf/randi) so
+##                                             snapshots repeat (tests/visual/snapshot.sh)
 
 const DeployWorldScript := preload("res://scripts/deploy/deploy_world.gd")
 const HubScript := preload("res://scripts/hub/hub.gd")
@@ -42,6 +44,8 @@ func _v3arg(k: String, d: Vector3) -> Vector3:
 
 
 func _run() -> void:
+	if args.has("rng"):
+		seed(int(_arg("rng", "1")))
 	GameState.save_path = "user://showcase_save.json"
 	GameState.new_game()
 	var scene := _arg("scene", "robots")

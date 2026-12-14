@@ -309,6 +309,9 @@ godot --headless --path . res://tests/flow_test.tscn    # end-to-end: hub → li
 | `nemesis_test` | Callsigns (deterministic, unique), roster save/load (and old saves), trait AI hooks, a real Red Yard run: rival kills you and steals the actual part, nemesis returns announced with it fitted, kill them and recover it, bounty paid only on extract, revenge, retirement, Wanted board in the Base |
 | `gadgets_test` | Gadget data, belt save/load (and old saves), every gadget effect, garage panel, a scripted run with keys (lost on death, kept on extract) |
 | `abilities_test` | Core ability data and core mapping (with fallbacks), every ability's effect on real robots, cooldowns and heat gate, AI use (elites, boss, rivals), garage tooltip, a scripted run with the C key (112 checks) |
+| `snapshot_diff_test` | The visual snapshot pixel diff, thresholds and report |
+
+**Visual regression snapshots** (local only, needs a renderer): `tests/visual/snapshot.sh compare` renders 13 fixed scenes (fixed seeds and cameras) and compares them with `tests/visual/baseline/`, writing a report with per-image pixel differences and diff images. See [docs/visual-snapshots.md](docs/visual-snapshots.md).
 
 ## How it's built
 
@@ -345,4 +348,5 @@ Scenes are built from code, so the editor shows an empty `main.tscn`. Press **F5
 - Gadget belt: [docs/gadgets.md](docs/gadgets.md)
 - Core abilities: [docs/abilities.md](docs/abilities.md)
 - Rival nemeses: [docs/nemesis.md](docs/nemesis.md)
+- Visual regression snapshots: [docs/visual-snapshots.md](docs/visual-snapshots.md)
 - All tuning data lives in `data/` (`parts.json`, `builder/`, `maps.json`, `loot.json`, `progression.json`, `gadgets.json`, `abilities.json`, `events.json`, `nemesis.json`, `hub/`)

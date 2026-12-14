@@ -932,7 +932,48 @@ func _build_quartermaster_goods() -> void:
 	var l := _sign("RECALL TAGS\nSEALED CRATES\nCUTTERS", Vector3(BACK_X - 0.35, 3.1, 0), Color(0.75, 0.9, 0.35), 26)
 	A.fit(l, Vector2(2.6, 0.9))
 	_price_tag(Vector3(COUNTER_X - 0.42, 1.25, -0.8), "TAGS\n%d CR" % int(Quartermaster.entry("recall_tag").get("price", 0)), Color(0.75, 0.9, 0.35))
+	_build_mod_tray()
 	_build_rank_board()
+
+
+## C82: today's rotating mods laid out in a felt-lined steel tray on the
+## Quartermaster counter, each with its price card, under a "MOD SHELF" card.
+var mod_tray: Node3D
+
+
+func _build_mod_tray() -> void:
+	mod_tray = Node3D.new()
+	mod_tray.name = "ModTray"
+	mod_tray.position = Vector3(COUNTER_X - 0.05, 1.11, 1.05)
+	_cur.add_child(mod_tray)
+	var lines := Quartermaster.mod_lines()
+	var n := maxi(1, lines.size())
+	var pitch := 0.36
+	var w := pitch * n + 0.06
+	A.bbox(mod_tray, Vector3(0.42, 0.05, w), Vector3(0, 0.025, 0), A.metal(Color(0.32, 0.34, 0.36), 0.35), 0.012)
+	A.mi(mod_tray, A.box_mesh(Vector3(0.36, 0.012, w - 0.06)), Vector3(0, 0.052, 0), A.painted(Color(0.12, 0.24, 0.16), 0.95))
+	var brass := A.metal(Color(0.72, 0.58, 0.3), 0.3)
+	for k in n + 1:
+		A.mi(mod_tray, A.box_mesh(Vector3(0.36, 0.035, 0.012)), Vector3(0, 0.065, -w / 2.0 + 0.03 + k * pitch), brass)
+	# Back card on a little easel: the shelf's name.
+	var card := Transform3D(Basis(Vector3.UP, -PI / 2) * Basis(Vector3.RIGHT, -0.25), Vector3(0.24, 0.2, 0))
+	A.mi(mod_tray, A.box_mesh(Vector3(w - 0.04, 0.16, 0.01)), Vector3.ZERO, A.painted(Color(0.9, 0.86, 0.72), 0.8)).transform = card
+	SignKit.on_board(mod_tray, card, Vector2(w - 0.08, 0.13), 0.01, "SARGE'S MOD SHELF - NEW EACH DAY",
+		{"font_size": 64, "pixel": 0.002, "color": Color(0.2, 0.14, 0.08), "outline": 0, "name": "ModShelfHead"})
+	for k in lines.size():
+		var e: Dictionary = lines[k]
+		var id := String(e["id"])
+		var z := -w / 2.0 + 0.03 + pitch * (k + 0.5)
+		var holder := Node3D.new()
+		holder.name = "Mod_" + id
+		holder.position = Vector3(0.02, 0.13, z)
+		holder.rotation = Vector3(0, -PI / 2 + 0.4, 0.15)
+		mod_tray.add_child(holder)
+		ItemModels.build(holder, "attachment", id, 0.22)
+		var tag := Transform3D(Basis(Vector3.UP, -PI / 2) * Basis(Vector3.RIGHT, -1.1), Vector3(-0.15, 0.07, z))
+		A.mi(mod_tray, A.box_mesh(Vector3(pitch - 0.04, 0.09, 0.006)), Vector3.ZERO, A.painted(Loot.tier_color(Attachments.tier(id)).lerp(Color.WHITE, 0.6), 0.8)).transform = tag
+		SignKit.on_board(mod_tray, tag, Vector2(pitch - 0.07, 0.075), 0.006, "%s\n%d CR" % [Attachments.att_name(id).to_upper(), int(e.get("price", 0))],
+			{"font_size": 48, "pixel": 0.0015, "color": Color(0.1, 0.08, 0.06), "outline": 0, "name": "ModTag_" + id})
 
 
 func _build_tailor_goods() -> void:
@@ -1564,10 +1605,17 @@ func _fill_quartermaster(body: VBoxContainer) -> void:
 	top.add_child(bal)
 	body.add_child(top)
 	var list := _scroll(body)
-	for e in Quartermaster.stock():
+	var mod_head := false
+	for e in Quartermaster.shelf():
 		var id := String(e["id"])
+		if bool(e.get("rotating", false)) and not mod_head:
+			mod_head = true
+			list.add_child(HubUI.label("MOD SHELF  ·  new mods every day", 15, HubUI.ACCENT))
 		var row := HubUI.hbox()
-		row.add_child(_row_label(Quartermaster.display_name(e), 170))
+		var nm := _row_label(Quartermaster.display_name(e), 170)
+		if String(e.get("kind", "")) == "attachment":
+			nm.modulate = Loot.tier_color(Attachments.tier(id)).lerp(Color.WHITE, 0.25)
+		row.add_child(nm)
 		var d := _row_label(String(e.get("desc", "")), 330, HubUI.DIM, 13)
 		row.add_child(d)
 		var left := Quartermaster.left_today(id)

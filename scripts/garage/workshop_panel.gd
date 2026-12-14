@@ -23,12 +23,13 @@ const TAB_HELP := {
 	"refine": "Refining raises a part one tier (+10% stats). Up to +2. The part must be above 50% condition. Reaching Refined or higher rolls a new affix (or upgrades the weakest one). Costs Scrap and Credits, priced by the tier it becomes.",
 	"affixes": "Reroll one affix of a part into a fresh one; the others stay locked in. Costs Scrap and Credits by tier, and each reroll of the same copy costs 50% more.",
 	"breakdown": "Break unequipped parts down into Scrap. Value depends on tier, refine, stars and condition. Junk parts are worthless.",
-	"fabricate": "Build fresh, perfect-condition parts from Scrap. Some recipes need research first.",
+	"fabricate": "Build fresh, perfect-condition parts from Scrap, or mods (attachments) for their sockets. Some recipes need research first.",
 	"research": "Research projects unlock fabricator recipes. Finish prerequisites to open new branches.",
 }
 
 var focus_uid: String = ""
 var _confirm_uid: String = ""
+var fab_mode: String = "parts"   # Fabricate tab view: "parts" | "mods" (C82)
 var _lists: Dictionary = {}    # key -> VBoxContainer holding rows
 var _tops: Dictionary = {}     # key -> VBoxContainer above the list
 var companion_panel: Control = null
@@ -593,7 +594,25 @@ func breakdown_part(uid: String, confirmed: bool = false) -> String:
 
 
 # --------------------------------------------------------------- fabricate
-func _fill_fabricate(_top: Control, list: Control) -> void:
+func show_fab_mode(mode: String) -> void:
+	fab_mode = mode
+	refresh()
+
+
+func _fill_fabricate(top: Control, list: Control) -> void:
+	var bar := HBoxContainer.new()
+	bar.add_theme_constant_override("separation", 6)
+	top.add_child(bar)
+	for m: Array in [["parts", "Parts"], ["mods", "Mods (%d)" % Workshop.mod_recipes().size()]]:
+		var tb := Style.button(String(m[1]), 13)
+		tb.toggle_mode = true
+		tb.button_pressed = fab_mode == String(m[0])
+		tb.custom_minimum_size = Vector2(110, 30)
+		tb.pressed.connect(show_fab_mode.bind(String(m[0])))
+		bar.add_child(tb)
+	if fab_mode == "mods":
+		_fill_fabricate_mods(list)
+		return
 	for id in Workshop.recipes(true):
 		var p := PartDB.get_part(id)
 		var row := HBoxContainer.new()
@@ -633,6 +652,59 @@ func _fill_fabricate(_top: Control, list: Control) -> void:
 		b.disabled = not unlocked or GameState.scrap < c
 		b.pressed.connect(fabricate_part.bind(id))
 		row.add_child(b)
+
+
+## C82: attachment recipes (Workshop.mod_recipes). Built into the stash.
+func _fill_fabricate_mods(list: Control) -> void:
+	for id in Workshop.mod_recipes():
+		var a := Attachments.info(id)
+		var t := Attachments.tier(id)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		list.add_child(row)
+		var pc := PanelContainer.new()
+		pc.add_theme_stylebox_override("panel", Style.box(Style.PANEL_LIGHT, Style.tier_color(t).darkened(0.35), 1, 5, 7))
+		pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pc.custom_minimum_size = Vector2(230, 0)
+		pc.tooltip_text = String(a.get("desc", ""))
+		row.add_child(pc)
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 0)
+		pc.add_child(v)
+		v.add_child(Style.label(Attachments.att_name(id), 15, Style.tier_color(t)))
+		v.add_child(Style.label("%s %s mod  ·  owned %d" % [Loot.tier_name(t), Attachments.socket_label(String(a.get("socket", ""))), Workshop.mods_owned(id)], 12, Style.TEXT_DIM))
+		v.add_child(Style.label(Attachments.describe(id), 12, Style.COOL))
+		var unlocked := Workshop.is_mod_unlocked(id)
+		var sc := Workshop.mod_fab_scrap(id)
+		var cr := Workshop.mod_fab_credits(id)
+		var info := "Built straight into your mod stash."
+		var col := Style.TEXT_DIM
+		if not unlocked:
+			var req := Workshop.mod_research(id)
+			info = "LOCKED: needs research\n%s" % String((PartDB.research.get(req, {}) as Dictionary).get("name", req))
+			col = Style.TEXT_FAINT
+		var il := Style.label(info, 13, col)
+		il.custom_minimum_size = Vector2(170, 0)
+		il.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		il.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		il.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		row.add_child(il)
+		var b := Style.button("Fabricate" if unlocked else "Locked", 13)
+		b.custom_minimum_size = Vector2(150, 34)
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		b.disabled = not unlocked
+		if unlocked:
+			_price_button(b, "fabricate", sc, cr)
+		b.pressed.connect(fabricate_mod.bind(id))
+		row.add_child(b)
+
+
+func fabricate_mod(id: String) -> String:
+	var sc := Workshop.mod_fab_scrap(id)
+	var cr := Workshop.mod_fab_credits(id)
+	var err := Workshop.fabricate_mod(id)
+	_done(err, "Fabricated a %s for %s." % [Attachments.att_name(id), Workshop.cost_text(sc, cr)])
+	return err
 
 
 func fabricate_part(id: String) -> String:
@@ -743,6 +815,14 @@ func _fill_research(top: Control, list: Control) -> void:
 			var ul := Style.label("Unlocks: " + ", ".join(names), 12, Style.COOL)
 			ul.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			v.add_child(ul)
+		var mod_names: Array[String] = []
+		for mid in Workshop.mod_recipes():
+			if Workshop.mod_research(mid) == rid:
+				mod_names.append(Attachments.att_name(mid))
+		if not mod_names.is_empty():
+			var ml := Style.label("Mod recipes: " + ", ".join(mod_names), 12, Style.COOL)
+			ml.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			v.add_child(ml)
 		if state == "locked":
 			var reqs: Array[String] = []
 			for q in r.get("requires", []):

@@ -300,7 +300,7 @@ static func _scar(pv: Node3D, slot: String, kind: String, seed: int, idx: int) -
 	match slot:
 		"weapon_l", "weapon_r":
 			pos = Vector3(b.get_center().x, b.end.y + 0.02, b.get_center().z + rng.randf_range(-0.2, 0.2) * b.size.z)
-			rot = Vector3(-PI / 2, 0, 0)
+			rot = Vector3(PI / 2, 0, 0)  # face -Z turned to +Y: up, away from the arm
 		"core":
 			pos = Vector3(b.get_center().x, b.get_center().y, b.end.z + 0.02)
 			rot = Vector3(0, PI, 0)

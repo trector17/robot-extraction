@@ -212,6 +212,9 @@ func _run() -> void:
 	check(r2.name_tag.text.contains("KEEPS DISTANCE") and r2.name_tag.text.contains("HEAT-SHIELDED"), "name tag lists both adaptations")
 	var wr: Node3D = r2.pivots.get("weapon_r")
 	check(wr != null and wr.get_node_or_null("NemesisScar_0") != null and ch2.get_node_or_null("NemesisScar_1") != null, "scars on the right arm and the hull")
+	var arm_face: Node3D = wr.get_node_or_null("NemesisScar_0/Face") if wr else null
+	var arm_n := (wr.global_transform.basis.inverse() * arm_face.global_transform.basis * Vector3(0, 0, -1)).normalized() if arm_face else Vector3.ZERO
+	check(arm_n.y > 0.9, "the arm scar's detailed face points up, out of the arm (normal %s)" % arm_n)
 	w.queue_free()
 	await _frames(5)
 	_finish()

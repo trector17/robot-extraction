@@ -63,6 +63,20 @@
 
   "burning": {"tick_interval": 0.5, "max_time": 6.0},
 
+  "shoulder_ram": {
+    "_readme": "C73: with both arms destroyed, either fire button makes the bot charge forward shoulder-first (scripts/combat/shoulder_ram.gd). The first hostile it reaches takes kinetic damage to the chassis and is shoved and staggered, then the charge stops. damage and knockback scale with the rammer's weight factor (knockback.ref_weight); the target's own weight still resists the shove. speed (m/s) is held for duration (s), then the charge slides out like any knockback; hit_range = centre-to-centre metres that count as contact; hit_cone_dot = how far off dead-ahead a target may be (1 = dead ahead).",
+    "damage": 22.0,
+    "knockback": 11.0,
+    "stagger": 0.5,
+    "speed": 13.0,
+    "duration": 0.3,
+    "cooldown": 1.4,
+    "heat": 12.0,
+    "hit_range": 2.1,
+    "hit_cone_dot": 0.45,
+    "recoil": 2.5
+  },
+
   "models": {
     "gun": {"behaviour": "hitscan", "bloom_per_shot": 0.55, "bloom_max": 6.0, "bloom_recover": 9.0, "bloom_delay": 0.12, "tracer_width": 0.07},
     "laser": {"behaviour": "beam", "beam_width": 0.09, "dps_mult": 1.0},

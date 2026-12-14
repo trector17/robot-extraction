@@ -715,3 +715,24 @@ func _nearest_wreck_with_salvage() -> Robot:
 
 func _on_damaged(_slot: String, _attacker: Robot) -> void:
 	hit_flash = 0.6
+
+
+# ------------------------------------------------------- C73 shoulder ram
+const ShoulderRamScript := preload("res://scripts/combat/shoulder_ram.gd")
+var _shoulder_ram: Node = null
+
+
+## The limbless fallback (scripts/combat/shoulder_ram.gd), made on first use.
+func shoulder_ram() -> Node:
+	if _shoulder_ram == null or not is_instance_valid(_shoulder_ram):
+		_shoulder_ram = ShoulderRamScript.new(self)
+		add_child(_shoulder_ram)
+	return _shoulder_ram
+
+
+## With both arms gone, either fire button charges a shoulder ram instead.
+func fire_weapon(slot: String, aim_point: Vector3, extra_spread_deg: float = 0.0) -> void:
+	if ShoulderRamScript.arms_gone(self):
+		shoulder_ram().try_ram(aim_point)
+		return
+	super(slot, aim_point, extra_spread_deg)

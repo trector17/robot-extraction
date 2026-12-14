@@ -106,6 +106,7 @@ func _dress(r: RivalRobot, director_rng: RandomNumberGenerator) -> Dictionary:
 	r.set_meta("nemesis_id", id)
 	r.display_name = String(p["callsign"])
 	apply_trait(r, p)
+	NemesisAdapt.apply(r, p)  # C68: resists and range habit from how you killed them
 	var rk := NemesisRoster.rank_cfg(int(p["rank"]))
 	r.health_mult *= float(rk.get("health_mult", 1.0))
 	r.damage_mult *= float(rk.get("damage_mult", 1.0))
@@ -174,6 +175,7 @@ func _on_rival_ready(r: RivalRobot) -> void:
 		_log(NemesisRoster.taunt(kind if kind != "" else "nemesis", p, stolen[0] if not stolen.is_empty() else ""))
 		if world.has_method("_banner"):
 			world.call("_banner", "NEMESIS LINKED IN\n%s · rank %d · %d Cr bounty" % [String(p["callsign"]).to_upper(), int(p["rank"]), NemesisRoster.bounty_for(p)], 3.5)
+	_bark_adapt(r, p)  # C68: after the link-in lines
 
 
 ## Name tag, emblem banner and (for nemeses) a ground ring.
@@ -186,6 +188,7 @@ static func decorate(r: RivalRobot, p: Dictionary) -> void:
 		if nem:
 			sub = ("NEMESIS" if String(p["grudge_kind"]) != "revenge" else "REVENGE") + " · " + sub
 		var lines := [head, sub]
+		lines.append_array(NemesisAdapt.labels_for(p))  # C68
 		var stolen := NemesisRoster.stolen_names(p)
 		if not stolen.is_empty():
 			lines.append("has your " + _join_and(stolen))
@@ -201,8 +204,28 @@ static func decorate(r: RivalRobot, p: Dictionary) -> void:
 	r.add_child(root)
 	RobotBuilder.add_box(root, Vector3(0.05, mast_h, 0.05), Vector3(0, mast_h * 0.5 + 0.3, 0), Color(0.15, 0.15, 0.17))
 	RobotBuilder.add_box(root, Vector3(0.04, 0.32, 0.5), Vector3(0, mast_h + 0.1, 0.25), col, true)
+	NemesisAdapt.dress(r, p)  # C68: counter-mods and welded scars
 	if nem:
 		EventFx.ground_ring(r, 1.7, NEMESIS_COL if String(p["grudge_kind"]) != "revenge" else REVENGE_COL, 0.22)
+
+
+## C68: a pilot you killed before radios in about how you did it.
+func _bark_adapt(r: RivalRobot, p: Dictionary) -> void:
+	var line := NemesisAdapt.bark(p)
+	if line == "":
+		return
+	_log("[RADIO] " + line)
+	NemesisAdapt.say(r, line, 6.0)
+
+
+## C68: first hit each encounter that the adaptation soaks gets a bark.
+func on_resisted(r: RivalRobot, kind: String) -> void:
+	var p := NemesisRoster.get_pilot(r.nemesis_id)
+	var line := NemesisAdapt.resist_bark(p, kind) if not p.is_empty() else ""
+	if line == "":
+		return
+	_log("[RADIO] " + line)
+	NemesisAdapt.say(r, line, 3.0)
 
 
 static func _stars(n: int) -> String:
@@ -240,7 +263,7 @@ func _on_rival_died(rr: Robot) -> void:
 		return
 	_put_stolen_in_wreck(r, p)
 	if bool(_last_hit_player.get(r, false)):
-		var res := NemesisRoster.on_killed_by_player(p, rng)
+		var res := NemesisRoster.on_killed_by_player(p, rng, {"kind": r.last_hit_kind, "slot": r.last_hit_slot})
 		var cs := String(p["callsign"])
 		if bool(res["was_nemesis"]):
 			pending_bounty += int(res["bounty"])

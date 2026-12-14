@@ -194,6 +194,9 @@ static func _item_generic(p: Node3D, id: String, info: Dictionary, t: int, tc: C
 	if type == "component":
 		_cipher_core(p)
 		return
+	if type == "salvage":
+		SalvageModels.build(p, id)  # C80 typed salvage
+		return
 	if type == "collectible":
 		_gem_item(p, id, t)
 		return

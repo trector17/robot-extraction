@@ -19,6 +19,7 @@ static func run(t: Node, hub: Hub) -> void:
 	var extracts0 := GameState.extracts
 	var vault0: Array = LootVault.vault.duplicate(true)
 	var xp0: Dictionary = Progression.to_dict()
+	var fame0 := int(HubState.fame)
 
 	# ------------------------------------------------------ fresh pilot
 	HomeBase.debug_reset()
@@ -131,8 +132,23 @@ static func run(t: Node, hub: Hub) -> void:
 	t.check(FirstRun.run_text("").begins_with("NEXT UNLOCK"), "in-run HUD shows NEXT UNLOCK once done")
 	m.call("_place_markers")
 	t.check(not mk.visible, "no holo-marker once the chain is done")
+	# C65 ladder: Smelter Row is open at 5 extractions, Static Docks is not.
 	GameState.extracts = 5
-	t.check(not FirstRun.next_unlock().contains("map"), "next unlock moves past maps once they are open: %s" % FirstRun.next_unlock())
+	t.check(GameState.map_unlocked("smelter_row") and not GameState.map_unlocked("static_docks"), "5 extractions open Smelter Row but not the Docks")
+	t.check(FirstRun.next_unlock().begins_with("Static Docks map:") and not FirstRun.next_unlock().contains("Smelter Row"), "next unlock names the next locked rung, not an open map: %s" % FirstRun.next_unlock())
+	# Meet every rung's rules (data/maps.json map ladder).
+	GameState.extracts = 12
+	HubState.fame = FameRank.threshold(2)
+	Progression.xp = Progression.xp_for_level(10)
+	HubState.stats["extracts_smelter_row"] = 3
+	HubState.stats["extracts_static_docks"] = 3
+	HubState.stats["boss_kills_static_docks"] = 1
+	var all_open := true
+	for mid in MapDB.map_ids():
+		all_open = all_open and GameState.map_unlocked(String(mid))
+	t.check(all_open, "every ladder rung open once its rules are met")
+	t.check(not FirstRun.next_unlock().contains(" map:"), "next unlock moves past maps once they are open: %s" % FirstRun.next_unlock())
+	HubState.fame = fame0
 
 	# ------------------------------------------------ older saves
 	HomeBase.debug_reset()

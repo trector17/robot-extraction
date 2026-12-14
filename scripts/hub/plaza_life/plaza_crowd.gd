@@ -42,6 +42,7 @@ class Walker:
 	var glance := 0.0        # seconds left looking at something
 	var glance_at := Vector3.ZERO
 	var dodge := 0.0
+	var quiet := false       # C98: a nemesis / Ring rival (PlazaRivals does its talking)
 
 
 class Chatter:
@@ -77,10 +78,13 @@ func npc_count() -> int:
 	return walkers.size() + chatters.size()
 
 
+## Crowd members the ambient chatter may speak through (not the quiet
+## C98 rivals, who have their own lines).
 func npc_nodes() -> Array[Node3D]:
 	var out: Array[Node3D] = []
 	for w in walkers:
-		out.append(w.node)
+		if not w.quiet:
+			out.append(w.node)
 	for c in chatters:
 		out.append(c.node)
 	return out
@@ -139,6 +143,22 @@ func spawn(walker_count: int, centers: Array[Vector3], seed_base: int = 4100) ->
 			ch.phase = rng.randf() * TAU
 			ch.group = gi
 			chatters.append(ch)
+
+
+## C98: adds an already built figure (a nemesis or Ring rival) as a quiet
+## walker: it roams the waypoints with the crowd but never says crowd lines.
+func add_walker(node: Node3D, parts: Dictionary, speed_mul: float = 1.0) -> void:
+	var w := Walker.new()
+	w.node = node
+	w.parts = parts
+	w.quiet = true
+	if node.get_parent() == null:
+		add_child(node)
+	w.speed = WALK_SPEED * speed_mul
+	w.phase = rng.randf() * TAU
+	w.anim_t = rng.randf() * 10.0
+	w.target = _pick_target(node.position)
+	walkers.append(w)
 
 
 ## Gives a walker a ramen bowl or a cup of casino chips to carry.
@@ -287,7 +307,8 @@ func _update_walker(w: Walker, delta: float, pilot_pos: Vector3) -> void:
 			push += side * 3.5
 			if w.dodge <= 0.0:
 				w.dodge = 4.0
-				bumped.emit(w.node)
+				if not w.quiet:
+					bumped.emit(w.node)
 	w.dodge = maxf(0.0, w.dodge - delta)
 	var goal := desired + push
 	w.vel = w.vel.lerp(goal, clampf(5.0 * delta, 0.0, 1.0))

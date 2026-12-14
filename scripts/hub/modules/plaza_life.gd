@@ -3,7 +3,8 @@ extends Node3D
 ## centrepiece and set dressing (PlazaDecor), the walking crowd
 ## (PlazaCrowd), in-world conversations with named NPCs (PlazaTalk), props
 ## you use in place (PlazaProps: plaque, vending machine, benches) and the
-## ambient chatter / scrap pigeons (PlazaAmbient).
+## ambient chatter / scrap pigeons (PlazaAmbient). Your nemeses and Ring
+## rivals walk with the crowd and taunt you (PlazaRivals, C98).
 
 const WELCOME := "New pilot registered at Scrapline. Who are you?"
 const MIRROR_POS := Vector3(13.65, 0, 30)
@@ -41,6 +42,7 @@ var creator: PlazaPilotCreator
 var talk: PlazaTalk
 var props: PlazaProps
 var ambient: PlazaAmbient
+var rivals: PlazaRivals
 var statue: Node3D
 var mirror_light: OmniLight3D
 var talkers: Array[Dictionary] = []   # {name, node, fig, parts, signs, phase}
@@ -69,7 +71,13 @@ func setup(p_hub: Hub) -> void:
 	props.build(hub, decor, crowd)
 	_build_mirror()
 	_build_talkers()
-	crowd.spawn(WALKERS, GROUP_CENTERS)
+	# C98: each nemesis / Ring rival takes a crowd walker's place (same crowd cost).
+	var picks := PlazaRivals.pick()
+	crowd.spawn(maxi(0, WALKERS - picks.size()), GROUP_CENTERS)
+	rivals = PlazaRivals.new()
+	rivals.name = "Rivals"
+	add_child(rivals)
+	rivals.build(hub, crowd, picks)
 	ambient = PlazaAmbient.new()
 	ambient.name = "Ambient"
 	add_child(ambient)

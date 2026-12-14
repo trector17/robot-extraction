@@ -27,6 +27,8 @@ var crate_label: Label3D
 var crate_click: HubClickable
 var weather_click: HubClickable
 var interact: HubInteractable
+var cond_board: Node3D           # C61: per-map yard conditions board (right of the plate)
+var cond_rows: Array = []        # C61: [{map, label: Label3D, click: HubClickable, cond}]
 var intel: Dictionary = {}
 var _holo_mat: StandardMaterial3D
 var _t: float = 0.0
@@ -72,9 +74,11 @@ static func _weighted(pats: Dictionary, rng: RandomNumberGenerator) -> String:
 
 
 ## Makes fresh intel for a map (weather forecast + one marked crate).
-static func generate(map_id: String, rng: RandomNumberGenerator) -> Dictionary:
+## C61: the weather is the per-run forecast (YardConditions.weather_for), so
+## it matches the conditions board and the yard; `runs` defaults to the next run.
+static func generate(map_id: String, rng: RandomNumberGenerator, runs: int = -1) -> Dictionary:
 	var pats := patterns_for(map_id)
-	var wid := _weighted(pats, rng)
+	var wid := YardConditions.weather_for(map_id, runs)
 	var p: Dictionary = pats.get(wid, {})
 	var m := MapDB.get_map(map_id)
 	var half := float(m.get("half_size", 200))
@@ -114,18 +118,31 @@ static func ensure_intel(day: String = "", runs: int = -1, rng: RandomNumberGene
 	var cur: Variant = st.get("intel", {})
 	if cur is Dictionary and String((cur as Dictionary).get("day", "")) == day and int((cur as Dictionary).get("run", -1)) == runs \
 			and String((cur as Dictionary).get("map", "")) == map_id:
+		# C61: intel cached before the seeded forecast keeps its old random
+		# weather; correct it in place (the marked crate stays).
+		var wid := YardConditions.weather_for(map_id, runs)
+		if String((cur as Dictionary).get("weather", "")) != wid:
+			var p: Dictionary = patterns_for(map_id).get(wid, {})
+			(cur as Dictionary)["weather"] = wid
+			(cur as Dictionary)["weather_name"] = String(p.get("name", wid.capitalize()))
+			(cur as Dictionary)["weather_desc"] = String(p.get("description", ""))
+			_save_hub()
 		return cur
 	if rng == null:
 		rng = RandomNumberGenerator.new()
 		rng.randomize()
-	var fresh := generate(map_id, rng)
+	var fresh := generate(map_id, rng, runs)
 	fresh["day"] = day
 	fresh["run"] = runs
 	st["intel"] = fresh
+	_save_hub()
+	return fresh
+
+
+static func _save_hub() -> void:
 	var hs := (Engine.get_main_loop() as SceneTree).root.get_node_or_null("/root/HubState")
 	if hs:
 		hs.call("save_game")
-	return fresh
 
 
 static func grid_ref(map_id: String, pos: Vector2) -> String:
@@ -189,7 +206,7 @@ func _build_table() -> void:
 func refresh() -> void:
 	intel = ensure_intel()
 	_refresh_rating()
-	var key := "%s|%s|%s|%s|%s" % [intel.get("map", ""), intel.get("weather", ""), str(intel.get("crate_pos", [])), intel.get("day", ""), GameState.runs]
+	var key := "%s|%s|%s|%s|%s|%s" % [intel.get("map", ""), intel.get("weather", ""), str(intel.get("crate_pos", [])), intel.get("day", ""), GameState.runs, GameState.current_deploy_map()]
 	if key == _shown_key:
 		return
 	_shown_key = key
@@ -285,6 +302,115 @@ func refresh() -> void:
 	title_label.text = "NEXT DEPLOYMENT: %s\n%s" % [String(m.get("name", map_id)).to_upper(), ExitPlan.briefing_line(map_id)]  # C47
 	forecast_label = HomeKit.label(weather_root, Vector3(0, -0.12, 0.1), "FORECAST\n%s" % String(intel.get("weather_name", "")).to_upper(), Color(0.85, 0.95, 1.0), 26, 0.0016)
 	forecast_label.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	_build_conditions_board(map_id)
+
+
+# ------------------------------------------------------- C61 conditions
+const BOARD_W := 0.66
+const ROW_H := 0.19
+
+
+static func cond_color(c: Dictionary) -> Color:
+	return Color.from_string(String(c.get("color", "#8fb8c8")), Color(0.56, 0.72, 0.78))
+
+
+## Holo board projected from a small emitter at the right end of the table:
+## one row per map with this run's forecast and yard condition (C61). The
+## next deployment's row is marked. Click a row for the full description.
+func _build_conditions_board(cur_map: String) -> void:
+	cond_rows.clear()
+	var rows := YardConditions.board()
+	cond_board = Node3D.new()
+	cond_board.name = "ConditionsBoard"
+	cond_board.position = Vector3(1.08, 0.22, 0.12)
+	cond_board.rotation = Vector3(-0.22, -0.62, 0)
+	holo_root.add_child(cond_board)
+	var h := 0.16 + ROW_H * rows.size()
+	var cyan := Color(0.35, 0.85, 1.0)
+	# Emitter on the table top + faint beam up to the board.
+	var em_pos := Vector3(0.93, 0.965 - PLATE_Y, 0.3)
+	HomeKit.cyl(holo_root, 0.045, 0.03, em_pos, HomeKit.metal("gun"), Vector3.ZERO, 8)
+	HomeKit.cyl(holo_root, 0.03, 0.012, em_pos + Vector3(0, 0.02, 0), HomeKit.glass(Color(0.4, 0.9, 1.0, 0.6)), Vector3.ZERO, 12)
+	var bottom := cond_board.position + Vector3(0, -h + 0.08, 0)
+	var beam := HomeKit.cone(holo_root, 0.025, 0.2, bottom.y - em_pos.y, (em_pos + Vector3(bottom.x, bottom.y, em_pos.z)) / 2, HomeKit.holo(cyan, 0.05), Vector3.ZERO, 4)
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Backing glass with a bright frame and corner ticks.
+	HomeKit.box(cond_board, Vector3(BOARD_W, h, 0.006), Vector3(0, -h / 2 + 0.08, 0), HomeKit.holo(Color(0.1, 0.3, 0.45), 0.35))
+	var frame := HomeKit.holo(cyan, 0.85)
+	for y in [0.08, 0.08 - h]:
+		HomeKit.box(cond_board, Vector3(BOARD_W + 0.02, 0.008, 0.01), Vector3(0, y, 0.004), frame)
+	for x in [-BOARD_W / 2 - 0.006, BOARD_W / 2 + 0.006]:
+		HomeKit.box(cond_board, Vector3(0.008, h, 0.01), Vector3(x, 0.08 - h / 2, 0.004), frame)
+	HomeKit.box(cond_board, Vector3(BOARD_W - 0.04, 0.004, 0.008), Vector3(0, 0.0, 0.006), HomeKit.holo(cyan, 0.5))
+	HomeKit.label(cond_board, Vector3(0, 0.04, 0.01), "YARD CONDITIONS  ·  RUN %d" % (GameState.runs + 1), Color(0.6, 0.95, 1.0), 26, 0.0015)
+	for i in rows.size():
+		var r: Dictionary = rows[i]
+		var c: Dictionary = r["cond"]
+		var col := cond_color(c)
+		var mine := String(r["map"]) == cur_map
+		var y := -0.045 - ROW_H * i - ROW_H / 2 + 0.03
+		var row := Node3D.new()
+		row.name = "Row_%s" % String(r["map"])
+		row.position = Vector3(0, y, 0.01)
+		cond_board.add_child(row)
+		if mine:  # next deployment: lit strip + arrow
+			HomeKit.box(row, Vector3(BOARD_W - 0.03, ROW_H - 0.02, 0.003), Vector3(0, 0, -0.002), HomeKit.holo(col, 0.16))
+			HomeKit.cone(row, 0.018, 0.0, 0.03, Vector3(-BOARD_W / 2 - 0.035, 0, 0), HomeKit.holo(col, 0.95), Vector3(0, 0, -PI / 2), 3)
+		var emblem := Node3D.new()
+		emblem.position = Vector3(-BOARD_W / 2 + 0.07, 0, 0.02)
+		row.add_child(emblem)
+		_build_cond_emblem(emblem, String(c.get("id", "quiet")), col)
+		var locked := not GameState.map_unlocked(String(r["map"]))
+		var head := "%s%s  ·  %s" % [String(r["name"]).to_upper(), "  (LOCKED)" if locked else "", String(r["weather_name"]).to_upper()]
+		var lab := HomeKit.label(row, Vector3(-BOARD_W / 2 + 0.14, 0.045, 0.01), head, Color(0.85, 0.95, 1.0) if not locked else Color(0.6, 0.68, 0.75), 22, 0.0014)
+		lab.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var sub := HomeKit.label(row, Vector3(-BOARD_W / 2 + 0.14, -0.025, 0.01), "%s\n%s" % [String(c.get("name", "")).to_upper(), String(c.get("short", ""))], col.lightened(0.2), 20, 0.0014)
+		sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		sub.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+		sub.position.y += 0.03
+		var text := "%s: %s forecast. %s - %s" % [String(r["name"]), String(r["weather_name"]), String(c.get("name", "")), String(c.get("description", ""))]
+		var click := HubClickable.make(row, Vector3(BOARD_W, ROW_H - 0.01, 0.04), Vector3.ZERO, "%s: %s" % [String(r["name"]), String(c.get("name", ""))], func(_b: int, _p: Vector3) -> void:
+			if hub:
+				hub.announce(text, 4.0, col.lightened(0.3)))
+		cond_rows.append({"map": String(r["map"]), "label": sub, "click": click, "cond": c, "text": text})
+
+
+## Small holo emblem per condition (about 8 cm): gives each one a shape,
+## not just a colour.
+func _build_cond_emblem(r: Node3D, id: String, col: Color) -> void:
+	var m := HomeKit.holo(col, 0.85)
+	var faint := HomeKit.holo(col, 0.4)
+	HomeKit.torus(r, 0.046, 0.052, Vector3.ZERO, faint, Vector3(PI / 2, 0, 0))
+	match id:
+		"scrap_rush":  # a cog over a heap of plates
+			HomeKit.torus(r, 0.016, 0.03, Vector3(0, 0.008, 0), m, Vector3(PI / 2, 0, 0))
+			for i in 6:
+				var a := float(i) / 6.0 * TAU
+				HomeKit.box(r, Vector3(0.01, 0.012, 0.008), Vector3(cos(a) * 0.034, 0.008 + sin(a) * 0.034, 0), m, Vector3(0, 0, a))
+			HomeKit.box(r, Vector3(0.06, 0.008, 0.008), Vector3(0, -0.032, 0), faint, Vector3(0, 0, 0.12))
+		"heavy_patrols":  # stacked chevrons
+			for i in 3:
+				var yy := -0.022 + i * 0.02
+				HomeKit.box(r, Vector3(0.032, 0.008, 0.006), Vector3(-0.012, yy, 0), m, Vector3(0, 0, 0.6))
+				HomeKit.box(r, Vector3(0.032, 0.008, 0.006), Vector3(0.012, yy, 0), m, Vector3(0, 0, -0.6))
+		"blackout":  # crescent moon + a dead bulb
+			HomeKit.sphere(r, 0.026, Vector3(-0.004, 0.004, 0), m)
+			HomeKit.sphere(r, 0.024, Vector3(0.01, 0.012, 0.012), HomeKit.holo(Color(0.04, 0.05, 0.1), 0.95))
+			HomeKit.box(r, Vector3(0.05, 0.005, 0.005), Vector3(0, -0.03, 0), faint, Vector3(0, 0, 0.7))
+		"lift_strike":  # lift platform crossed out
+			HomeKit.box(r, Vector3(0.05, 0.008, 0.008), Vector3(0, -0.02, 0), m)
+			HomeKit.box(r, Vector3(0.006, 0.04, 0.006), Vector3(-0.02, 0.0, 0), faint)
+			HomeKit.box(r, Vector3(0.006, 0.04, 0.006), Vector3(0.02, 0.0, 0), faint)
+			HomeKit.box(r, Vector3(0.07, 0.008, 0.008), Vector3.ZERO, HomeKit.holo(Color(1.0, 0.3, 0.2), 0.95), Vector3(0, 0, 0.78))
+			HomeKit.box(r, Vector3(0.07, 0.008, 0.008), Vector3.ZERO, HomeKit.holo(Color(1.0, 0.3, 0.2), 0.95), Vector3(0, 0, -0.78))
+		"bounty_season":  # crosshair with a centre pip
+			HomeKit.torus(r, 0.02, 0.026, Vector3.ZERO, m, Vector3(PI / 2, 0, 0))
+			for a in [0.0, PI / 2, PI, PI * 1.5]:
+				HomeKit.box(r, Vector3(0.016, 0.005, 0.005), Vector3(cos(a) * 0.034, sin(a) * 0.034, 0), m, Vector3(0, 0, a))
+			HomeKit.sphere(r, 0.006, Vector3.ZERO, m)
+		_:  # quiet: a level line
+			HomeKit.box(r, Vector3(0.05, 0.006, 0.006), Vector3.ZERO, m)
+			HomeKit.sphere(r, 0.008, Vector3.ZERO, m)
 
 
 ## Build rating vs the map's recommendation, coloured like the mech bay map

@@ -124,7 +124,10 @@ static func info_text(p_map_id: String) -> String:
 		lines.append("[color=%s]%s[/color]" % [Style.hex(WreckRecovery.COL), WreckRecovery.status_line(wreck)])
 	var wx := HomeBase.forecast_weather(p_map_id)
 	if wx != "":
-		lines.append("Intel forecast: [color=%s]%s[/color]" % [Style.hex(Style.COOL), wx.capitalize()])
+		lines.append("Intel forecast: [color=%s]%s[/color]" % [Style.hex(Style.COOL), YardConditions.weather_name(p_map_id, wx)])
+	var cond := YardConditions.condition(p_map_id)  # C61: this run's yard condition
+	if not YardConditions.is_quiet(cond):
+		lines.append("Yard condition: [color=%s]%s[/color] - %s" % [Style.hex(Style.WARN), String(cond.get("name", "")), String(cond.get("short", ""))])
 	var blurb := String(m.get("blurb", ""))
 	if blurb != "":
 		lines.append("[color=%s]%s[/color]" % [Style.hex(Style.TEXT_FAINT), blurb])

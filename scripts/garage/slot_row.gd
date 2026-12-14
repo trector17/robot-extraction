@@ -12,6 +12,7 @@ signal recall_toggled(slot: String)
 const Style := preload("res://scripts/garage/garage_style.gd")
 const Tooltip := preload("res://scripts/garage/part_tooltip.gd")
 const MeterBar := preload("res://scripts/garage/meter_bar.gd")
+const EMPTY_CLIP_TIP := "Empty slot: this Recall Tag clip is waiting for a part and uses no tag.\nWhatever you fit here is protected while a tag is free. Click to unclip."
 
 var slot: String = ""
 var is_selected: bool = false
@@ -136,6 +137,17 @@ func _refresh_tag(inst: Dictionary) -> void:
 	var id := String(inst.get("id", ""))
 	var can := id != "" and not bool(PartDB.get_part(id).get("junk", false))
 	_tag.visible = can or clipped
+	if clipped and id == "":
+		# A clip left on an emptied slot is waiting for a part, not out of tags
+		# (playtest 2 TAGBJ-4): dashed-looking faint outline, its own tooltip.
+		var faint := Style.TEXT_FAINT
+		_tag.add_theme_color_override("font_color", faint)
+		_tag.add_theme_color_override("font_hover_color", Style.TEXT)
+		_tag.add_theme_stylebox_override("normal", Style.box(Color(0, 0, 0, 0), faint, 1, 4, 4))
+		_tag.add_theme_stylebox_override("hover", Style.box(Color(1, 1, 1, 0.06), faint, 1, 4, 4))
+		_tag.add_theme_stylebox_override("pressed", Style.box(Color(0, 0, 0, 0), faint, 1, 4, 4))
+		_tag.tooltip_text = EMPTY_CLIP_TIP
+		return
 	if clipped and not tagged:
 		_tag.add_theme_color_override("font_color", Style.WARN)
 		_tag.add_theme_stylebox_override("normal", Style.box(Color(0, 0, 0, 0), Style.WARN, 1, 4, 4))

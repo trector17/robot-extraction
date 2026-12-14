@@ -103,6 +103,7 @@ const DEFAULTS := {
 	"reduce_flashing": false,   # tames shake, hit static, TAKING FIRE, lightning, muzzle flash
 	"captions": false,          # sound captions for key cues (SoundCaptions)
 	"rarity_palette": 0,        # index into A11y.PALETTE_NAMES
+	"show_build_stamp": false,  # C56: faint version/commit stamp in the corner in-game
 	# graphics
 	"gfx_preset": 2,            # index into GFX_PRESETS; defaults below match High
 	"postfx": 2,                # PostFX quality: index into POSTFX_IDS

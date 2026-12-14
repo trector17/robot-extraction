@@ -1,11 +1,11 @@
 class_name RunTracker
 extends Node
-## Counts what the pilot does in one deployment for XP and the daily
-## challenges: kills by tier (normal, Red Yard elite, rival, boss), melee
+## Counts what the pilot does in one deployment for XP and the tracked
+## Job Board jobs (JobBoard, C44): kills by tier (normal, Red Yard elite, rival, boss), melee
 ## elite kills, containers searched, parts stripped, time survived, time in
 ## the Red Yard, venting, parts lost. At run end it builds the XP debrief,
 ## banks XP into Progression (full on extract, death_fraction on a sever)
-## and pays finished challenges.
+## and announces jobs that finished (they pay at the Job Board).
 ##
 ## DeployWorld hooks (marked "# progression:"):
 ##   RunTracker.attach(self)            end of _ready
@@ -31,6 +31,7 @@ var last_stand_used: bool = false
 var finished: bool = false
 var result: Dictionary = {}
 var _counted: Dictionary = {}
+var _job_t: float = 0.0
 
 
 # --------------------------------------------------------------- hooks
@@ -68,6 +69,7 @@ func _ready() -> void:
 
 
 func bind(p: PlayerRobot) -> void:
+	JobBoard.newly_done()  # jobs finished back in the hub were already shown there
 	player = p
 	if player == null:
 		return
@@ -84,6 +86,10 @@ func _process(delta: float) -> void:
 	if _zone() == "red":
 		visited_red = true
 		red_seconds += delta
+	_job_t -= delta
+	if _job_t <= 0.0:
+		_job_t = 0.5
+		_announce_jobs()  # stat jobs (kills, searches, boss) count through HubState.stats
 
 
 func _zone() -> String:
@@ -107,6 +113,8 @@ func _on_hit_landed(target: Robot, _slot: String, _amount: float, _broke: bool) 
 	if src != "" and player.parts.has(src):
 		melee = String(player.weapon_data(src).get("kind", "")) == "melee"
 	note_kill(kill_tier(target), melee)
+	if target.has_meta("boss"):
+		_challenge("red_boss_kills" if String(target.get_meta("zone", "")) == "red" else "outer_boss_kills", 1)
 
 
 static func kill_tier(r: Node) -> String:
@@ -124,6 +132,8 @@ func note_kill(tier: String, melee: bool = false) -> void:
 		return
 	kills[tier] = int(kills.get(tier, 0)) + 1
 	_challenge("kills", 1)
+	if world and world.get("map_id") != null:
+		_challenge("kills_" + String(world.get("map_id")), 1)
 	match tier:
 		"rival": _challenge("rival_kills", 1)
 		"boss": _challenge("boss_kills", 1)
@@ -160,16 +170,21 @@ func total_searches() -> int:
 
 
 func _challenge(type: String, amount: int, run_value: bool = false) -> void:
-	for def in Progression.challenge_progress(type, amount, run_value):
+	JobBoard.bump(type, amount, run_value)
+	_announce_jobs()
+
+
+func _announce_jobs() -> void:
+	for def in JobBoard.newly_done():
 		_announce(def)
 
 
 func _announce(def: Dictionary) -> void:
 	if world == null:
 		return
-	world.call("log_msg", "CHALLENGE COMPLETE: %s  (+%d XP, +%d Cr)" % [def.get("name", ""), int(def.get("xp", 0)), int(def.get("credits", 0))])
+	world.call("log_msg", "JOB DONE: %s  (tear it off at the Job Board: %s)" % [def.get("text", ""), JobBoard.reward_text(def)])
 	if world.has_method("_banner"):
-		world.call("_banner", "CHALLENGE COMPLETE\n%s" % def.get("name", ""), 2.5)
+		world.call("_banner", "JOB DONE\n%s" % def.get("text", ""), 2.5)
 
 
 # ------------------------------------------------------------- run end
@@ -267,7 +282,7 @@ static func compute_breakdown(c: Dictionary, extracted: bool) -> Dictionary:
 		"junk_mult": junk_mult, "death_fraction": frac, "run_xp": run_xp, "junk": junk}
 
 
-## Evaluates extraction challenges, banks XP and pays challenges. Returns the
+## Evaluates extraction jobs and banks XP. Returns the
 ## debrief (also stored as Progression.last_debrief).
 func finish(extracted: bool) -> Dictionary:
 	if finished:
@@ -283,18 +298,15 @@ func finish(extracted: bool) -> Dictionary:
 			_challenge("extract_crate", 1, true)
 		if parts_lost == 0:
 			_challenge("extract_untouched", 1, true)
-		for e in Progression.active_challenges():
-			var def := Progression.challenge_def(String(e["id"]))
+		for id in JobBoard.tracked():
+			var def := JobBoard.def(String(id))
 			if String(def.get("type", "")) == "extract_fast":
 				var pr: Dictionary = def.get("params", {})
 				if elapsed <= float(pr.get("seconds", 360)) and (c["parts"] as Array).size() >= int(pr.get("parts", 3)):
 					_challenge("extract_fast", 1, true)
 	var b := compute_breakdown(c, extracted)
-	var paid := Progression.collect_challenge_rewards()
-	var ch_xp := 0
-	for p in paid:
-		ch_xp += int(p["xp"])
-	b["challenges"] = paid
+	# Finished jobs pay at the Job Board (the debrief names them, live).
+	JobBoard._save()  # job progress from this run
 	# home: a night in the base bunk boosts this run's XP once (applied after the
 	# Red Yard / death multipliers; a 0-XP run doesn't use the rest up).
 	if int(b["run_xp"]) > 0 and HomeBase.is_rested():
@@ -303,7 +315,7 @@ func finish(extracted: bool) -> Dictionary:
 		b["rested_bonus"] = bonus
 		b["run_xp"] = int(b["run_xp"]) + bonus
 		b["rested"] = true
-	b["total"] = int(b["run_xp"]) + ch_xp
+	b["total"] = int(b["run_xp"])
 	b["xp_before"] = Progression.xp
 	b["level_before"] = Progression.level()
 	Progression.award_xp(int(b["total"]))

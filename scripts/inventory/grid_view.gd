@@ -44,6 +44,9 @@ var caption: String = ""
 var value_marks: Callable = Callable()
 var _hover_key: String = ""
 var _pressed: bool = false
+## C34: gamepad cursor cell (PadGridNav), or (-1, -1) when the pad isn't
+## steering this grid. It drives hover (details, drop preview) like the mouse.
+var pad_cursor: Vector2i = Vector2i(-1, -1)
 
 static var _glow_tex: GradientTexture2D = null
 
@@ -149,6 +152,10 @@ func _input(event: InputEvent) -> void:
 	if bag == null or not is_visible_in_tree():
 		return
 	if event is InputEventMouseMotion:
+		if pad_cursor != Vector2i(-1, -1):
+			if (event as InputEventMouseMotion).relative.length() <= 2.0:
+				return
+			pad_cursor = Vector2i(-1, -1)  # the mouse takes over again
 		var local := get_local_mouse_position()
 		var c := cell_at(local)
 		var vis := visible_at_global(get_global_transform_with_canvas() * local)
@@ -177,8 +184,15 @@ func _gui_input(event: InputEvent) -> void:
 			accept_event()
 
 
+## C34: puts the gamepad cursor on `cell` (or clears it with (-1, -1)).
+func set_pad_cursor(cell: Vector2i) -> void:
+	pad_cursor = cell if in_grid(cell) else Vector2i(-1, -1)
+	_set_hover(pad_cursor)
+	queue_redraw()
+
+
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_MOUSE_EXIT and not _pressed:
+	if what == NOTIFICATION_MOUSE_EXIT and not _pressed and pad_cursor == Vector2i(-1, -1):
 		hover_cell = Vector2i(-1, -1)
 		if _hover_key != "":
 			_hover_key = ""
@@ -229,10 +243,32 @@ func _draw() -> void:
 		draw_rect(pr, Color(0.3, 0.9, 0.4, 0.22) if ok else Color(1.0, 0.3, 0.25, 0.25))
 		_draw_tile(held, "", Rect2i(o, d), font, 0.8, held_rot)
 		draw_rect(pr, Color(0.4, 1.0, 0.5) if ok else Color(1.0, 0.35, 0.3), false, 3.0)
+	_draw_pad_cursor()
 	if caption != "":
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.45))
 		var fs := clampi(cell_px / 4, 14, 26)
 		draw_string(font, Vector2(0, size.y * 0.5 + fs * 0.35), caption, HORIZONTAL_ALIGNMENT_CENTER, size.x, fs, Style.TEXT_DIM)
+
+
+## C34: the pad cursor, a bright bracket around the cell (or the whole
+## item under it), so you always see where A will act.
+func _draw_pad_cursor() -> void:
+	if not in_grid(pad_cursor):
+		return
+	var cells := Rect2i(pad_cursor, Vector2i.ONE)
+	var k := bag.key_at(pad_cursor)
+	if k != "" and k != held_key and not is_holding():
+		cells = bag.rect_of(k)
+	var r := Rect2(cells.position * cell_px, cells.size * cell_px).grow(-1.0)
+	draw_rect(r, Color(Style.ACCENT, 0.12))
+	draw_rect(r, Style.ACCENT, false, 3.0)
+	var arm := minf(18.0, cell_px * 0.28)
+	var cw := Color(1, 0.95, 0.8)
+	for c in [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]:
+		var sx := 1.0 if c.x == r.position.x else -1.0
+		var sy := 1.0 if c.y == r.position.y else -1.0
+		draw_line(c, c + Vector2(arm * sx, 0), cw, 4.0)
+		draw_line(c, c + Vector2(0, arm * sy), cw, 4.0)
 
 
 ## Is this entry drawn rotated relative to its base footprint?

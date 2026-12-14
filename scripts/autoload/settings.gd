@@ -21,7 +21,9 @@ extends Node
 ##   draw_distance_m() and announced with draw_distance_changed (the pilot
 ##   camera's far plane uses it; chunk LOD can hook the same signal).
 ## - Key bindings: keyboard + mouse events of rebindable actions are replaced
-##   in the InputMap; gamepad events are never touched.
+##   in the InputMap. Gamepad buttons have their own list (PAD_REBINDABLE,
+##   "pad_binds", C34): only joypad button events are replaced there, so
+##   sticks and triggers stay put.
 
 signal changed(key: String)
 ## Emitted with the new distance in metres whenever "draw_distance" changes
@@ -114,6 +116,7 @@ const DEFAULTS := {
 	"mute_unfocused": false,
 	# key bindings: action -> Array of event dicts ({"key": physical_keycode} or {"mouse": button})
 	"binds": {},
+	"pad_binds": {},            # C34: action -> [joypad button index]
 }
 
 var values: Dictionary = {}
@@ -318,10 +321,11 @@ func save_settings() -> void:
 # ------------------------------------------------------------------- apply
 func apply_all() -> void:
 	for k in DEFAULTS:
-		if k == "binds":
+		if k == "binds" or k == "pad_binds":
 			continue
 		_apply_key(k)
 	apply_binds()
+	apply_pad_binds()
 
 
 func _apply_key(key: String) -> void:
@@ -394,6 +398,8 @@ func _apply_key(key: String) -> void:
 			_set_bus_volume("Music", float(get_value(key)))
 		"binds":
 			apply_binds()
+		"pad_binds":
+			apply_pad_binds()
 
 
 func _headless() -> bool:
@@ -694,3 +700,141 @@ static func event_label(d: Dictionary) -> String:
 			MOUSE_BUTTON_WHEEL_DOWN: return "Wheel Down"
 		return "Mouse %d" % int(d["mouse"])
 	return "?"
+
+
+# ------------------------------------------------------- gamepad bindings (C34)
+## Pad actions you can move to another button, in display order. Sticks,
+## triggers, Start (pause) and View (core ability + the gadget-slot layer,
+## see PadChords) stay fixed.
+const PAD_REBINDABLE: Array = [
+	["interact", "Interact / loot"],
+	["dash", "Dash"],
+	["vent", "Vent heat"],
+	["camera_toggle", "Toggle camera"],
+	["boost", "Boost (hold)"],
+	["gadget_use", "Use gadget"],
+	["gadget_cycle", "Next gadget"],
+	["gadget_cycle_back", "Previous gadget"],
+	["inventory", "Inventory"],
+	["toggle_map", "Tactical map"],
+	["drop_crate", "Drop crate"],
+	["log_history", "Run log (hold)"],
+]
+const PAD_RESERVED: Array[int] = [JOY_BUTTON_START, JOY_BUTTON_BACK, JOY_BUTTON_GUIDE]
+const PAD_NAMES := {
+	JOY_BUTTON_A: "A", JOY_BUTTON_B: "B", JOY_BUTTON_X: "X", JOY_BUTTON_Y: "Y",
+	JOY_BUTTON_LEFT_SHOULDER: "LB", JOY_BUTTON_RIGHT_SHOULDER: "RB",
+	JOY_BUTTON_LEFT_STICK: "L3", JOY_BUTTON_RIGHT_STICK: "R3",
+	JOY_BUTTON_BACK: "View", JOY_BUTTON_START: "Menu", JOY_BUTTON_GUIDE: "Guide",
+	JOY_BUTTON_DPAD_UP: "D-pad up", JOY_BUTTON_DPAD_DOWN: "D-pad down",
+	JOY_BUTTON_DPAD_LEFT: "D-pad left", JOY_BUTTON_DPAD_RIGHT: "D-pad right",
+}
+
+var _pad_defaults: Dictionary = {}   # action -> [button index]
+
+
+func _capture_pad_defaults() -> void:
+	for row in PAD_REBINDABLE:
+		var action := String(row[0])
+		if _pad_defaults.has(action) or not InputMap.has_action(action):
+			continue
+		_pad_defaults[action] = pad_buttons(action)
+
+
+## Joypad buttons currently bound to `action`.
+static func pad_buttons(action: String) -> Array:
+	var out: Array = []
+	if InputMap.has_action(action):
+		for ev in InputMap.action_get_events(action):
+			if ev is InputEventJoypadButton:
+				out.append(int((ev as InputEventJoypadButton).button_index))
+	return out
+
+
+func pad_rebindable_actions() -> Array:
+	var out: Array = []
+	for row in PAD_REBINDABLE:
+		if InputMap.has_action(String(row[0])):
+			out.append(row)
+	return out
+
+
+func _pad_want(action: String, binds: Dictionary) -> Array:
+	var want: Variant = binds.get(action, null)
+	if want is Array and not (want as Array).is_empty():
+		var ok: Array = []
+		for b in want:
+			if int(b) >= 0 and int(b) < JOY_BUTTON_SDL_MAX and not int(b) in PAD_RESERVED:
+				ok.append(int(b))
+		if not ok.is_empty():
+			return ok
+	return _pad_defaults.get(action, [])
+
+
+func apply_pad_binds() -> void:
+	_capture_pad_defaults()
+	var binds: Dictionary = get_value("pad_binds")
+	for row in PAD_REBINDABLE:
+		var action := String(row[0])
+		if not InputMap.has_action(action):
+			continue
+		for ev in InputMap.action_get_events(action):
+			if ev is InputEventJoypadButton:
+				InputMap.action_erase_event(action, ev)
+		for b in _pad_want(action, binds):
+			var ev := InputEventJoypadButton.new()
+			ev.device = -1
+			ev.button_index = int(b) as JoyButton
+			InputMap.action_add_event(action, ev)
+
+
+## Binds `action` to one pad button. Another rebindable action on that
+## button swaps to this action's old button(s), so nothing is left without
+## a pad button. Returns the swapped action ("" if none), or "reserved".
+func rebind_pad(action: String, button: int) -> String:
+	_capture_pad_defaults()
+	if button in PAD_RESERVED:
+		return "reserved"
+	var binds: Dictionary = (get_value("pad_binds") as Dictionary).duplicate(true)
+	var old: Array = _pad_want(action, binds)
+	var swapped := ""
+	for row in PAD_REBINDABLE:
+		var other := String(row[0])
+		if other == action or not InputMap.has_action(other):
+			continue
+		var cur: Array = _pad_want(other, binds)
+		if cur.has(button):
+			var keep: Array = cur.filter(func(x: Variant) -> bool: return int(x) != button)
+			for b in old:
+				if not keep.has(b):
+					keep.append(b)
+			binds[other] = keep
+			swapped = other
+			break
+	binds[action] = [button]
+	set_value("pad_binds", binds)
+	return swapped
+
+
+func reset_pad_binds() -> void:
+	set_value("pad_binds", {})
+
+
+static func pad_button_name(b: int) -> String:
+	return String(PAD_NAMES.get(b, "Button %d" % b))
+
+
+## "A", "D-pad up / R3", or "Unbound".
+func pad_binding_text(action: String) -> String:
+	var names: Array[String] = []
+	for b in pad_buttons(action):
+		names.append(pad_button_name(int(b)))
+	return " / ".join(names) if not names.is_empty() else "Unbound"
+
+
+## Short "[G]" / "[R3]" prompt tag for an action on the device in use.
+func prompt_tag(action: String, pad: bool) -> String:
+	var t := pad_binding_text(action) if pad else binding_text(action)
+	if t == "Unbound" or t == "-":
+		t = binding_text(action) if pad else pad_binding_text(action)
+	return "[%s]" % t.get_slice(" / ", 0)

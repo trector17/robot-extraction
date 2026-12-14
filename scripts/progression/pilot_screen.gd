@@ -1,7 +1,7 @@
 class_name PilotScreen
 extends Control
 ## The Pilot screen: level, XP bar and perk points (header), the Neural Link
-## perk tree (centre), the selected perk, today's challenges and respec
+## perk tree (centre), the selected perk, your tracked jobs and respec
 ## (right). Opened from the Base's pilot terminal (hub module
 ## scripts/hub/modules/pilot_terminal.gd) and the mech bay's PILOT button.
 ##
@@ -50,7 +50,7 @@ static func bay_button(host: Node) -> Button:
 	b.focus_mode = Control.FOCUS_NONE
 	b.add_theme_font_size_override("font_size", 15)
 	b.custom_minimum_size = Vector2(130, 34)
-	b.tooltip_text = "Pilot level, Neural Link perks and daily challenges."
+	b.tooltip_text = "Pilot level, Neural Link perks and tracked jobs."
 	b.text = button_text()
 	b.pressed.connect(func() -> void: open_over(host))
 	var upd := func(_a: Variant = null) -> void:
@@ -236,8 +236,8 @@ func _build_side() -> Control:
 	cp.add_child(cv)
 	var ch := HBoxContainer.new()
 	cv.add_child(ch)
-	ch.add_child(PilotStyle.header("Daily challenges"))
-	var reset := PilotStyle.label(_reset_text(), 12, PilotStyle.TEXT_FAINT)
+	ch.add_child(PilotStyle.header("Tracked jobs"))
+	var reset := PilotStyle.label("Job Board, Vendor Row", 12, PilotStyle.TEXT_FAINT)
 	reset.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	reset.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	ch.add_child(reset)
@@ -268,12 +268,6 @@ func _build_side() -> Control:
 	stats_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	cv.add_child(stats_label)
 	return side
-
-
-static func _reset_text() -> String:
-	var t := Time.get_time_dict_from_system()
-	var left := 86400 - (int(t["hour"]) * 3600 + int(t["minute"]) * 60 + int(t["second"]))
-	return "new set in %dh %02dm" % [left / 3600, (left % 3600) / 60]
 
 
 # ----------------------------------------------------------------- actions
@@ -341,7 +335,7 @@ func refresh() -> void:
 	_refresh_challenges()
 	_refresh_unlocks()
 	var lt := Progression.lifetime
-	stats_label.text = "Runs %d  ·  Extracts %d  ·  Kills %d\nLifetime XP %s  ·  Best run %s XP  ·  Challenges %d" % [
+	stats_label.text = "Runs %d  ·  Extracts %d  ·  Kills %d\nLifetime XP %s  ·  Best run %s XP  ·  Jobs %d" % [
 		int(lt.get("runs", 0)), int(lt.get("extracts", 0)), int(lt.get("kills", 0)),
 		_num(Progression.xp), _num(int(lt.get("best_run", 0))), int(lt.get("challenges_done", 0))]
 
@@ -393,12 +387,20 @@ func _detail_line(tag: String, text: String, color: Color) -> void:
 	detail_box.add_child(h)
 
 
+## Tracked jobs (C44): read-only here; jobs are taken, dropped and paid at
+## the Job Board on Vendor Row.
 func _refresh_challenges() -> void:
 	for c in challenge_box.get_children():
 		c.queue_free()
-	for e in Progression.active_challenges():
-		var def := Progression.challenge_def(String(e["id"]))
-		var done := bool(e["done"])
+	if JobBoard.tracked().is_empty():
+		var none := PilotStyle.label("No jobs tracked. Take up to %d at the Job Board on Vendor Row: they show on your HUD in a run." % JobBoard.max_tracked(), 13, PilotStyle.TEXT_DIM)
+		none.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		challenge_box.add_child(none)
+		return
+	for id in JobBoard.tracked():
+		var def := JobBoard.def(String(id))
+		var done := JobBoard.status(String(id)) == "ready"
+		var prog := JobBoard.progress(String(id))
 		var card := PanelContainer.new()
 		card.add_theme_stylebox_override("panel", PilotStyle.box(Color(0.07, 0.11, 0.08) if done else PilotStyle.PANEL_LIGHT, PilotStyle.GOOD.darkened(0.4) if done else PilotStyle.BORDER, 1, 5, 10))
 		var v := VBoxContainer.new()
@@ -406,23 +408,23 @@ func _refresh_challenges() -> void:
 		card.add_child(v)
 		var top := HBoxContainer.new()
 		v.add_child(top)
-		var nm := PilotStyle.label(String(def.get("name", "")), 14, PilotStyle.GOOD if done else PilotStyle.TEXT)
+		var nm := PilotStyle.label(String(def.get("text", id)), 14, PilotStyle.GOOD if done else PilotStyle.TEXT)
 		nm.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		top.add_child(nm)
-		var target := int(def.get("target", 1))
-		top.add_child(PilotStyle.label("DONE" if done else "%d / %d" % [int(e["progress"]), target], 13, PilotStyle.GOOD if done else PilotStyle.TEXT_DIM))
+		var target := JobBoard.target(String(id))
+		top.add_child(PilotStyle.label("DONE" if done else "%d / %d" % [prog, target], 13, PilotStyle.GOOD if done else PilotStyle.TEXT_DIM))
 		var bar := PilotStyle.bar(6, PilotStyle.GOOD if done else PilotStyle.ACCENT)
 		v.add_child(bar["root"])
-		PilotStyle.set_bar(bar["fill"], float(e["progress"]) / maxf(1.0, target))
+		PilotStyle.set_bar(bar["fill"], float(prog) / maxf(1.0, target))
 		var foot := HBoxContainer.new()
 		v.add_child(foot)
-		var scope := "one run" if String(def.get("scope", "day")) == "run" else "today"
+		var scope := "collect at the Job Board" if done else ("one run" if String(def.get("scope", "")) == "run" else ("hub job" if String(def.get("kind", "run")) == "hub" else "over your runs"))
 		var sc := PilotStyle.label(scope.to_upper(), 11, PilotStyle.TEXT_FAINT)
 		sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		foot.add_child(sc)
-		var rw := PilotStyle.label("+%d XP" % int(def.get("xp", 0)), 12, PilotStyle.XP)
-		foot.add_child(rw)
+		if int(def.get("xp", 0)) > 0:
+			foot.add_child(PilotStyle.label("+%d XP" % int(def.get("xp", 0)), 12, PilotStyle.XP))
 		foot.add_child(PilotStyle.label("+%d Cr" % int(def.get("credits", 0)), 12, PilotStyle.CREDITS))
 		challenge_box.add_child(card)
 

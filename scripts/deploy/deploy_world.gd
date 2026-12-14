@@ -120,6 +120,7 @@ func _ready() -> void:
 			if entry.get("at") is Array:
 				keep_clear.append({"pos": MapDB.v3(entry["at"]), "radius": 9.0})
 	world_info = WorldGen.build(self, map_id, rng, keep_clear)
+	DrawDistance.attach(self)  # C52: chunks, buildings, props and containers fade at the draw distance
 
 	_build_extracts()
 	_build_red_gates()

@@ -90,6 +90,8 @@ func open_creator(welcome: String = "") -> PlazaPilotCreator:
 		hub.close_panel()
 		hub.toast(("Welcome to Scrapline, %s." if first else "Looking sharp, %s.") % String(HubState.profile.get("callsign", "pilot"))))
 	var root: Control = w["root"]
+	if first:
+		root.add_child(BuildInfo.corner_label())  # C56: which build the new pilot is on
 	hub.open_panel(root)
 	if first:
 		# C24: the first Close only warns that it skips registration.

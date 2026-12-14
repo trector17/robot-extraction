@@ -186,6 +186,7 @@ func _ready() -> void:
 	# settled as a severed link on the next boot (RunGuard, GameState.begin_run).
 	GameState.begin_run({"map": map_id, "zone": player_zone,
 		"zone_name": String(MapDB.zone(map_id, player_zone).get("name", player_zone)), "junk": junk_run})
+	LinkSequence.drop_in(self)  # C60: a lift drone lowers the bot into the drop zone (real game only)
 
 
 # ------------------------------------------------------------------ frame
@@ -475,7 +476,8 @@ func end_run(extracted: bool) -> void:
 	RunTracker.run_ended(self, extracted)  # progression: bank pilot XP before the haul is cleared
 	player.controls_enabled = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	if extracted:
+	var hoist: LinkSequence = LinkSequence.hoist_out(self) if extracted else null  # C60: the lift hauls it away
+	if extracted and hoist == null:
 		_beam_out()  # the bot is lifted out: no more hits, no "CHASSIS DESTROYED" after EXTRACTED
 	FieldSwap.settle(player, extracted)  # mid-run part swaps: bank worn finds, never bank your own parts twice
 	var parts := player.cargo_parts.duplicate()
@@ -526,13 +528,19 @@ func end_run(extracted: bool) -> void:
 		if kline != "":
 			GameState.last_report += " " + kline
 			GameState.save_game()
+	if not quit_severed:  # C60: the mech bay wake-up and haul cart
+		LinkSequence.note_run_end(extracted, haul, scrap, carried_crate)
 	# C27: one debrief screen over the yard; it holds until a key press.
-	get_tree().create_timer(RunEndScreen.OPEN_DELAY).timeout.connect(func() -> void:
+	var open_debrief := func() -> void:
 		if hud:
 			hud.visible = false  # the debrief replaces the HUD and its banner
 		if minimap:
 			minimap.visible = false
-		RunEndScreen.open_over(self, debrief))
+		RunEndScreen.open_over(self, debrief)
+	if hoist:  # C60: the debrief opens once the lift has the bot out of sight (or on skip)
+		hoist.finished.connect(open_debrief, CONNECT_DEFERRED)
+	else:
+		get_tree().create_timer(RunEndScreen.OPEN_DELAY).timeout.connect(open_debrief)
 
 
 ## Raid Fame (FameRank.raid_fame): extract by zone + map, plus bosses,

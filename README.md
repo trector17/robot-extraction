@@ -107,6 +107,8 @@ Tuning for camera, sensitivity, dash and per-locomotion momentum is in `data/mec
 10. **Broke?** **Deploy free Junkyard Bot** in the mech bay always works. It costs nothing, never loses anything, and keeps whatever it extracts.
 11. **Move out.** At pilot level 5, buy a home lot (2,500 Credits + 200 Scrap) at the **HOME PIPE** kiosk by the Base window on the Plaza. Your own **Base** comes with a link rig, a Robot Assembly that fits Refined parts (later marks fit Legendary and Mystic), a mirror, and room to build more stations, such as a Workbench that cracks crates free with your own tools.
 
+**Go back for your wreck.** When the link is severed (death, the raid clock, quitting or a crash), your bot's wreck stays where it fell, with most of the parts the zone rule took and about half the haul and Scrap. It's marked on the mech bay map card and on the in-run map (M), with a recovery beacon beside it. Link into that map within 2 runs to strip it again; scavengers take a part each run you leave it. Recall-tagged parts came home, so they aren't in it, and junkyard bot runs leave no wreck. Tuning: `data/mechanics/wreck_recovery.json`.
+
 **Quitting mid-run counts as a severed link.** Quitting to desktop, closing the window or a crash during a run applies that zone's death rule: in the Outer Yard you lose the haul, in the Red Yard you also lose your equipped parts. The pause menu warns you first.
 
 ## 6. What's in the demo

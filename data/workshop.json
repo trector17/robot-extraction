@@ -7,5 +7,21 @@
     "refine_to": {"Scrap": 20, "Standard": 60, "Refined": 150, "Legendary": 400, "Mystic": 900},
     "_fuse_readme": "Credits per fuse by the kept part's base tier, multiplied by (stars + 1) like the Scrap cost.",
     "fuse": {"Junk": 0, "Scrap": 10, "Standard": 30, "Refined": 75, "Legendary": 180, "Mystic": 450}
+  },
+  "reroll": {
+    "_readme": "C77 (H21): Workshop Affixes tab rerolls ONE affix of a part (the others stay locked in). Price by the part's effective tier (tier + refine), times (1 + growth x rerolls already done on that copy), so chasing a perfect roll gets dearer. Heads and AI chips can be rerolled too.",
+    "scrap":   {"Refined": 40, "Legendary": 90, "Mystic": 200},
+    "credits": {"Refined": 80, "Legendary": 220, "Mystic": 550},
+    "growth": 0.5
+  },
+  "refine_affix": {
+    "_readme": "C77: refining a part to Refined or higher adds affixes until it has its tier's count (data/loot.json tiers[].affixes). If it already has enough, the weakest affix is upgraded: re-rolled between its current quality and the best roll, at least upgrade_min_q of the way.",
+    "upgrade_min_q": 0.5
+  },
+  "fuse_fodder": {
+    "_readme": "C78 (H22): what can be fed into a fuse. A fuse needs (copies - 1) = 2 fodder points. An exact copy (same part, same stars) is worth 1 point. A different, unequipped, unlocked part of the SAME SLOT, same star level and the same or higher base tier is 'slot fodder', worth slot_value_by_stars[target stars] points (index 0 = the first star). If both parts share a family it is worth family_value instead. Exact copies are always used first, then the cheapest fodder.",
+    "exact_value": 1.0,
+    "slot_value_by_stars": [1.0, 0.5, 0.5],
+    "family_value": 1.0
   }
 }

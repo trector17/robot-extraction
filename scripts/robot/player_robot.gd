@@ -65,6 +65,9 @@ var aim_friction: float = 1.0
 var last_aim_point := Vector3.ZERO
 
 var _input_released: bool = false   # Esc / Start freed the cursor; input paused
+## Ignore fire_* until every fire button is up (a press that skipped a cutscene
+## must not also shoot once control comes back).
+var hold_fire_until_release: bool = false
 var _last_hp: Dictionary = {}
 
 
@@ -209,7 +212,9 @@ func _physics_process(delta: float) -> void:
 
 	var aim := get_aim_point()
 	_aim_arms(delta, aim)
-	if active and _fire_input_allowed():
+	if hold_fire_until_release and not Input.is_action_pressed("fire_left") and not Input.is_action_pressed("fire_right"):
+		hold_fire_until_release = false
+	elif active and _fire_input_allowed() and not hold_fire_until_release:
 		if Input.is_action_pressed("fire_left"):
 			fire_weapon("weapon_l", aim)
 		elif Input.is_action_just_released("fire_left"):
@@ -607,9 +612,10 @@ func _handle_interact(delta: float) -> void:
 	for w in get_tree().get_nodes_in_group("wrecks"):
 		var wreck := w as Robot
 		if wreck and wreck != self and wreck.salvage_scrap > 0 and wreck.global_position.distance_to(global_position) < STRIP_RANGE:
-			var s := int(round(wreck.take_wreck_scrap() * Perks.mult("wreck_scrap")))  # progression: Scrap Sense
+			var hot := EnemyDirector.hot_mult(self, "scrap_mult")  # C62: HOT ZONE pays more
+			var s := int(round(wreck.take_wreck_scrap() * Perks.mult("wreck_scrap") * hot))  # progression: Scrap Sense
 			cargo_scrap += s
-			_log("+ %d Scrap salvaged from %s" % [s, wreck.display_name])
+			_log("+ %d Scrap salvaged from %s%s" % [s, wreck.display_name, " (HOT ZONE)" if hot != 1.0 else ""])
 
 	var pickup := _nearest_in_group("pickups", PICKUP_RANGE)
 	if loot_interact and loot_interact.handle(delta, pickup, _nearest_wreck_with_salvage()):

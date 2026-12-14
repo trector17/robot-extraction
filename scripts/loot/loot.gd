@@ -123,6 +123,9 @@ static func tier_name(tier: int) -> String:
 
 
 static func tier_color(tier: int) -> Color:
+	var cb: Variant = A11y.palette_color(tier)  # C55: colour-blind palette
+	if cb != null:
+		return cb
 	var c: Array = tier_info(tier).get("color", [1, 1, 1])
 	return Color(float(c[0]), float(c[1]), float(c[2]))
 

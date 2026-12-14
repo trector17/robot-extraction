@@ -9,7 +9,7 @@ var color: Color = Color(0.4, 0.9, 0.5)
 var back_color: Color = Color(0.13, 0.14, 0.17)
 var left_text: String = ""
 var right_text: String = ""
-var font_size: int = 12
+var font_size: int = UiFont.MIN_SIZE  # C125 readable floor
 ## Values above max_value are drawn as an overflow stripe up to this many times max.
 var overflow_scale: float = 1.5
 var ticks: int = 0

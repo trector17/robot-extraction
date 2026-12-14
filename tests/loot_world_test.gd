@@ -212,7 +212,19 @@ func _run() -> void:
 	await _frames(2)
 	check(player.carried_crate == crate and crate.carried, "crate lifted after holding [E]")
 	check(crate.get_parent() == player, "crate is attached to the robot")
-	check(is_equal_approx(player.move_speed(), base_speed * LockedCrate.CARRY_SPEED_MULT), "carrying slows the bot to x0.7 (%.2f -> %.2f)" % [base_speed, player.move_speed()])
+	var want_mult := LootInteract.crate_speed_mult(1, float(player.stats.get("capacity", 0.0)))
+	check(want_mult < 1.0 and is_equal_approx(player.move_speed(), base_speed * want_mult), "C75: carrying a Rust crate slows the bot by its weight (x%.2f: %.2f -> %.2f)" % [want_mult, base_speed, player.move_speed()])
+	check(player.prompt_text.contains(LootInteract.slow_text(player, 1)) and player.prompt_text.contains("%d wt" % crate.carry_weight()), "C75: carry prompt shows weight and slow (%s)" % player.prompt_text.replace("\n", " | "))
+	# C75: heavier tiers slow more; a stronger chassis (more capacity) slows less.
+	var cap := 58.0
+	var prev := 2.0
+	for t in range(1, 6):
+		var m := LootInteract.crate_speed_mult(t, cap)
+		check(m <= prev and m >= 0.45 and m <= 0.9, "C75: tier %d on cap %d -> x%.2f (monotonic, clamped)" % [t, int(cap), m])
+		prev = m
+	check(LootInteract.crate_speed_mult(3, 120.0) > LootInteract.crate_speed_mult(3, 58.0), "C75: Siege Body (cap 120) hauls a Cipher crate faster than Light Frame (cap 58)")
+	check(LootInteract.crate_speed_mult(1, 58.0) > LootInteract.crate_speed_mult(4, 58.0), "C75: Rust crate is lighter than Encrypted")
+	check(is_equal_approx(LootInteract.crate_speed_mult(2, 0.0), LootInteract.crate_speed_mult(2, 58.0)), "C75: missing capacity falls back to 58")
 	player.cooldowns["weapon_r"] = 0.0
 	check(not player.weapon_ready("weapon_r"), "right arm disabled while carrying")
 	var crate2 := LockedCrate.create(2)

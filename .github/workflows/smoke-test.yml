@@ -1,15 +1,21 @@
 name: Smoke test
 
+# Manual only (2026-12-14): Tyler keeps a $0 Actions budget, and every merge
+# is already verified by running tests/run_all.sh locally before merging, so
+# automatic runs were wasted minutes. Nothing runs on push, PR or schedule.
+# To run it anyway: Actions tab -> Smoke test -> Run workflow (any branch).
+
 on:
-  push:
-    branches: [main, demo]
-  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: smoke-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   smoke-test:
     runs-on: ubuntu-latest
-    # The full suite (42+ scenes) takes ~10 min on a hosted runner and grows
-    # with every feature PR; 10 min started cancelling green runs (PR 89).
+    # The full suite (60+ scenes) takes ~10-13 min on a hosted runner.
     timeout-minutes: 25
     env:
       GODOT_VERSION: "4.8"

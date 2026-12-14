@@ -80,7 +80,7 @@ func _init(p_slot: String = "") -> void:
 	_tag.name = "RecallTag"
 	_tag.text = "TAG"
 	_tag.focus_mode = Control.FOCUS_NONE
-	_tag.add_theme_font_size_override("font_size", 11)
+	_tag.add_theme_font_size_override("font_size", UiFont.MIN_SIZE)  # C125
 	_tag.custom_minimum_size = Vector2(40, 28)
 	_tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_tag.pressed.connect(func() -> void: recall_toggled.emit(slot))
@@ -110,7 +110,7 @@ func refresh() -> void:
 			_unequip.visible = false
 	else:
 		var id := String(inst["id"])
-		_name_l.text = PartDB.part_name(id)
+		_name_l.text = "%s %s" % [A11y.pips(Style.part_tier(id, inst)), PartDB.part_name(id)]  # C55 pips
 		_name_l.add_theme_color_override("font_color", Style.tier_color(Style.part_tier(id, inst)))
 		_stars_l.text = Style.stars_text(int(inst["stars"]))
 		_refine_l.text = Style.refine_text(int(inst["refine"]))

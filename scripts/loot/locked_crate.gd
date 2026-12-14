@@ -2,13 +2,13 @@ class_name LockedCrate
 extends Node3D
 ## A heavy locked crate lying in the world. The player hauls it out to put
 ## it in the Vault (opened later at base with a cracking tool). Hold [E]
-## for PICKUP_TIME to lift it; while carried the bot moves at
-## CARRY_SPEED_MULT, its right arm is busy, and [G] drops it. Only one
+## for PICKUP_TIME to lift it; while carried the bot is slowed by the tier's
+## weight against its chassis capacity (C75, LootInteract.crate_speed_mult),
+## its right arm is busy, and [G] drops it. Only one
 ## crate can be carried at a time. Carry logic lives in LootInteract.
 
 const GROUP := "locked_crates"
 const PICKUP_TIME := 1.0
-const CARRY_SPEED_MULT := 0.7
 const DROP_ACTION := "drop_crate"
 const BOX_SIZE := Vector3(1.0, 0.7, 0.75)
 
@@ -54,6 +54,11 @@ const CRATE_PURPLE := Color(0.72, 0.36, 1.0)
 const CRATE_NAMES: Array[String] = ["Rust Crate", "Steel Crate", "Cipher Crate", "Encrypted Crate", "Null Crate"]
 const CRATE_BASE: Array[Color] = [Color(0.55, 0.4, 0.25), Color(0.45, 0.5, 0.55), Color(0.22, 0.2, 0.38),
 	Color(0.2, 0.17, 0.14), Color(0.07, 0.07, 0.08)]
+
+
+## Haul weight of this tier (data/loot.json crates[tier].weight).
+func carry_weight() -> int:
+	return int(Loot.crate_info(tier).get("weight", 20))
 
 
 func rarity_color() -> Color:
@@ -106,7 +111,7 @@ func _ready() -> void:
 	_label.outline_size = 8
 	_label.modulate = rc
 	_label.position = Vector3(0, h + 0.7, 0)
-	_label.text = "%s\nTier %d locked crate" % [display_name, tier]
+	_label.text = "%s\n%s Tier %d locked crate" % [display_name, A11y.PIP.repeat(tier), tier]  # C55: pips per crate tier
 	add_child(_label)
 
 

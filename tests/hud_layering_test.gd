@@ -31,8 +31,16 @@ func _frames(n: int) -> void:
 
 func _run() -> void:
 	print("== HUD layering test ==")
+	# Own save files for every persisted autoload: a leftover hub save (e.g. a
+	# tracked Job Board job from an earlier suite) adds HUD lines to the
+	# top-right block and moves the corner map. Restored at the end.
+	var old_paths := [GameState.save_path, HubState.save_path, LootVault.save_path]
 	GameState.save_path = "user://hud_layering_test_save.json"
+	HubState.save_path = "user://hud_layering_test_hub.json"
+	LootVault.save_path = "user://hud_layering_test_loot.json"
 	GameState.new_game()
+	HubState.new_game()
+	LootVault.new_game()
 	GameState.deploying_junk = false
 	var w: DeployWorld = DeployWorldScript.new()
 	add_child(w)
@@ -124,6 +132,10 @@ func _run() -> void:
 
 	w.queue_free()
 	await _frames(5)
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(GameState.save_path))
+	for p in [GameState.save_path, HubState.save_path, LootVault.save_path]:
+		SafeSave.remove_all(p)
+	GameState.save_path = old_paths[0]
+	HubState.save_path = old_paths[1]
+	LootVault.save_path = old_paths[2]
 	print("== %d checks, %d failed ==" % [checks, failures])
 	get_tree().quit(1 if failures > 0 else 0)

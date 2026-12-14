@@ -13,11 +13,11 @@ There are two ways to playtest. Pick whichever fits the moment.
 
 ## Option A: Download the ready-made build (no setup)
 
-Every time code lands on `main` or `demo`, GitHub Actions builds a Windows `.exe` and posts it as a release. The link never changes.
+Once a day (09:00 UTC, 4 AM Indianapolis time) GitHub Actions builds a Windows `.exe` from `main` and posts it as a release, if `main` changed since the last build. The link never changes. To get a build sooner, run it by hand (see **Build now** below). Builds are daily, not per push, so the private repo stays inside GitHub Pro's 3,000 free Actions minutes a month.
 
 1. Open the release page (you need to be signed in to GitHub, because the repo is private):
    - **Stable build (`main`):** <https://github.com/trector17/robot-extraction/releases/tag/playtest-latest>
-   - **Newest features (`demo`):** <https://github.com/trector17/robot-extraction/releases/tag/playtest-demo>
+   - **Newest features (`demo`, manual builds only):** <https://github.com/trector17/robot-extraction/releases/tag/playtest-demo>
 2. Under **Assets**, click **`Scrapline.exe`** to download it.
 3. Double-click `Scrapline.exe`.
    - If Windows shows **"Windows protected your PC"**, click **More info → Run anyway**. This appears because the build is not code-signed. It is expected.
@@ -25,7 +25,7 @@ Every time code lands on `main` or `demo`, GitHub Actions builds a Windows `.exe
 
 Saves live in `%APPDATA%\Godot\app_userdata\Scrapline Prototype\`, so downloading a new build keeps your progress.
 
-**Build a different branch:** on GitHub go to **Actions → Playtest build (Windows) → Run workflow**, choose the branch, and click **Run workflow**. In about 3 minutes a release named `playtest-branch-<branch>-<hash>` appears on the Releases page.
+**Build now / build a different branch:** on GitHub go to **Actions → Playtest build (Windows) → Run workflow**, choose the branch, and click **Run workflow**. In about 3 minutes the release updates: `main` → `playtest-latest`, `demo` → `playtest-demo`, any other branch → `playtest-branch-<branch>-<hash>`.
 
 ---
 
@@ -84,7 +84,7 @@ In GitHub Desktop, click **Current branch** at the top and pick the branch (for 
 
 ## Playtest bankroll (on for now)
 
-While `data/playtest.json` has `"enabled": true`, the game tops you up every time the hub or the mech bay opens: 1,000,000 Credits and Scrap, 100,000 Chips, 500 Fame, 50 charges of every crate tool and a fully expanded vault. Spend freely; it refills. Balances above the floor are never reduced. Tests never get the bankroll.
+While `data/playtest.json` has `"enabled": true`, the game tops you up every time the hub or the mech bay opens: 1,000,000 Credits and Scrap, 100,000 Chips, 500 Fame, 50 charges of every crate tool and a fully expanded vault. Spend Credits, Scrap and Chips freely; they refill. Fame is never spent: 500 Fame is Legend rank, so every Fame-rank gate (Gearhead's Legendary/Mystic stock, Quartermaster lines, Ring champions, rank cosmetics) is already open. To see the rank gating, play the Real economy profile below. Balances above the floor are never reduced. Tests never get the bankroll.
 
 ## Real economy profile (separate save)
 
@@ -111,5 +111,5 @@ The pause menu shows which profile you are on ("LINK PAUSED · REAL ECONOMY"). S
 ## How it works (for maintainers)
 
 - `export_presets.cfg` defines a **Windows Desktop** preset: x86_64, `.pck` embedded in the exe, `tests/` and `docs/` excluded, `data/**/*.json` included (non-resource files are not exported by default).
-- `.github/workflows/playtest-build.yml` downloads Godot 4.8 and only the Windows export templates from `github.com/godotengine/godot-builds` (cached between runs), exports `Scrapline.exe`, moves the tag (`playtest-latest` for `main`, `playtest-demo` for `demo`, `playtest-branch-<branch>-<hash>` for manual runs) and replaces the release asset.
+- `.github/workflows/playtest-build.yml` downloads Godot 4.8 and only the Windows export templates from `github.com/godotengine/godot-builds` (cached between runs), runs daily on `main` (skipped when `playtest-latest` is already at main's head) and on manual dispatch, exports `Scrapline.exe`, moves the tag (`playtest-latest` for `main`, `playtest-demo` for `demo`, `playtest-branch-<branch>-<hash>` for manual runs) and replaces the release asset.
 - To export locally: install the 4.8 export templates in Godot (**Editor → Manage Export Templates**), then **Project → Export → Windows Desktop → Export Project**.

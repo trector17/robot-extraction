@@ -91,15 +91,29 @@ func run_add_crate(tier: int) -> void:
 	run_crates.append(tier)
 
 
-## Called from GameState.finish_run. Returns a short report line.
-func bank_run(extracted: bool) -> String:
-	var parts_txt: Array[String] = []
+## What the run is carrying besides parts and Scrap: "1x Old Battery",
+## crate names, "2x Flare". Read by bank_run and the death banner.
+func run_haul_names() -> Array[String]:
+	var out: Array[String] = []
 	for id in run_items:
-		parts_txt.append("%dx %s" % [run_items[id], Loot.item_name(String(id))])
+		out.append("%dx %s" % [run_items[id], Loot.item_name(String(id))])
 	for t in run_crates:
-		parts_txt.append(String(Loot.crate_info(int(t)).get("name", "Crate")))
+		out.append(String(Loot.crate_info(int(t)).get("name", "Crate")))
 	for id in run_gadgets:
-		parts_txt.append("%dx %s" % [run_gadgets[id], GadgetDB.gadget_name(String(id))])
+		out.append("%dx %s" % [run_gadgets[id], GadgetDB.gadget_name(String(id))])
+	return out
+
+
+## Called from GameState.finish_run. Returns a short report line.
+## Debrief line for banked crates (playtest 2 SELL-10): where to open them.
+static func crack_hint() -> String:
+	if HomeBase.is_built("workbench"):
+		return "Crack crates at your Workbench or the Pilot Bay crate counter."
+	return "Crack crates at the Pilot Bay crate counter."
+
+
+func bank_run(extracted: bool) -> String:
+	var parts_txt := run_haul_names()
 	var txt := ", ".join(parts_txt)
 	var report := ""
 	if extracted:
@@ -116,6 +130,9 @@ func bank_run(extracted: bool) -> String:
 			stored += 1
 		if txt != "":
 			report = " Also banked: %s." % txt
+		if not run_crates.is_empty():
+			# SELL-10: say where banked crates get opened.
+			report += " " + crack_hint()
 		if stored > 0:
 			_bump_stat("crates_hauled", stored)
 		if not overflow.is_empty() and not run_crates.is_empty():
@@ -291,6 +308,24 @@ func fence_price(full: int) -> int:
 	return int(floor(float(full) * fence_rate()))
 
 
+## Credits a sale of n of a valuable / collectible pays at `rate` (1.0 =
+## Gearhead's, fence_rate() = Salvage Bay), the Collector's Case sale perk
+## included. The one formula for both the quoted price and the payout.
+func item_sale_price(id: String, n: int = 1, rate: float = 1.0) -> int:
+	return int(floor(Loot.item_sell_value(id) * n * rate * CollectorCase.perk_mult("sell")))
+
+
+## Credits selling a complete set pays at `rate`, bonus and sale perk included.
+func set_sale_price(set_id: String, rate: float = 1.0) -> int:
+	var prog := set_progress(set_id)
+	return int(floor((int(prog["value"]) + int(prog["bonus"])) * rate * CollectorCase.perk_mult("sell")))
+
+
+## Credits sell_all_valuables(rate) pays, sale perk included.
+func valuables_sale_price(rate: float = 1.0) -> int:
+	return int(floor(valuables_value() * rate * CollectorCase.perk_mult("sell")))
+
+
 ## Remote-fence offer for one exact stash copy (0 = can't be sold).
 func fence_part_value(uid: String) -> int:
 	if VendorLogic.sell_block_reason_uid(uid) != "":
@@ -328,7 +363,7 @@ func sell_item(id: String, n: int = 1, rate: float = 1.0) -> Dictionary:
 	if have <= 0 or n <= 0:
 		return _result(false, "You have no %s." % Loot.item_name(id))
 	n = mini(n, have)
-	var value := int(floor(Loot.item_sell_value(id) * n * rate))
+	var value := item_sale_price(id, n, rate)  # C87: Collector's Case perk included
 	items[id] = have - n
 	if int(items[id]) <= 0:
 		items.erase(id)
@@ -346,17 +381,15 @@ func valuables_value() -> int:
 
 
 func sell_all_valuables(rate: float = 1.0) -> Dictionary:
-	var total := 0
+	var total := valuables_sale_price(rate)  # C87: Collector's Case perk included
 	var count := 0
 	for id in items.keys():
 		if String(Loot.item_info(String(id)).get("type", "")) != "valuable":
 			continue
-		total += Loot.item_sell_value(String(id)) * int(items[id])
 		count += int(items[id])
 		items.erase(id)
 	if count == 0:
 		return _result(false, "No valuables to sell.")
-	total = int(floor(total * rate))
 	change("credits", total, "sell_item")
 	_bump_stat("valuables_sold", count)
 	return _result(true, "Sold %d valuables for %d Credits." % [count, total], {"credits": total})
@@ -384,11 +417,11 @@ func sell_set(set_id: String, rate: float = 1.0) -> Dictionary:
 	var prog := set_progress(set_id)
 	if not bool(prog["complete"]):
 		return _result(false, "%s: %d of %d pieces. Find the rest first." % [String(st.get("name", set_id)), int(prog["have"]), int(prog["total"])])
+	var total := set_sale_price(set_id, rate)  # C87: Collector's Case perk included
 	for id in st.get("items", []):
 		items[id] = item_count(String(id)) - 1
 		if int(items[id]) <= 0:
 			items.erase(id)
-	var total := int(floor((int(prog["value"]) + int(prog["bonus"])) * rate))
 	change("credits", total, "sell_set")
 	var hs := get_node_or_null("/root/HubState")
 	if hs:
@@ -428,7 +461,7 @@ func open_crate(index: int, rng: RandomNumberGenerator = null, tool_override: St
 		return _result(false, "Crate tier %d has no loot table '%s'." % [tier, table_id])
 	var tool := tool_override if tool_override != "" else best_tool_for(tier)
 	if tool == "":
-		return _result(false, "Need %s to open a %s." % [Loot.item_name(tool_needed_for(tier)), String(info.get("name", "crate"))])
+		return _result(false, "Need %s to open %s." % [Grammar.a_(Loot.item_name(tool_needed_for(tier))), Grammar.a_(String(info.get("name", "crate")))])
 	if rng == null:
 		rng = RandomNumberGenerator.new()
 		rng.randomize()
@@ -470,7 +503,7 @@ func open_crate(index: int, rng: RandomNumberGenerator = null, tool_override: St
 		change("credits", credits_won, "crate_open")
 	save_game()
 	changed.emit()
-	var msg := "Cracked the %s with a %s. +%d Credits, %d drops." % [String(info.get("name", "crate")), Loot.item_name(tool), credits_won, drops.size()]
+	var msg := "Cracked %s with %s. +%d Credits, %d drops." % [Grammar.the_(String(info.get("name", "crate"))), Grammar.a_(Loot.item_name(tool)), credits_won, drops.size()]
 	if parked > 0:
 		msg += " Vault full: %d crate(s) wait in overflow." % parked
 	_bump_stat("crates_opened")
@@ -506,17 +539,17 @@ func craft_tool(id: String) -> Dictionary:
 	for item_id in need:
 		add_item(String(item_id), -int(need[item_id]))
 	add_tool(id)
-	return _result(true, "Crafted a %s (%d charges)." % [Loot.item_name(id), int(Loot.tool_info(id).get("charges", 1))])
+	return _result(true, "Crafted %s (%d charges)." % [Grammar.a_(Loot.item_name(id)), int(Loot.tool_info(id).get("charges", 1))])
 
 
 func buy_tool(id: String) -> Dictionary:
 	var cost := int(Loot.tool_info(id).get("buy", 0))
 	if cost <= 0:
-		return _result(false, "Nobody sells a %s." % Loot.item_name(id))
+		return _result(false, "Nobody sells %s." % Grammar.a_(Loot.item_name(id)))
 	if not change("credits", -cost, "buy_tool"):
-		return _result(false, "Need %d Credits for a %s." % [cost, Loot.item_name(id)])
+		return _result(false, "Need %d Credits for %s." % [cost, Grammar.a_(Loot.item_name(id))])
 	add_tool(id)
-	return _result(true, "Bought a %s for %d Credits." % [Loot.item_name(id), cost], {"credits": -cost})
+	return _result(true, "Bought %s for %d Credits." % [Grammar.a_(Loot.item_name(id)), cost], {"credits": -cost})
 
 
 ## Credits for the next vault slot, or -1 when the vault is maxed.

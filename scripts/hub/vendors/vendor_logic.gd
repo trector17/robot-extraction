@@ -67,6 +67,12 @@ static func buy_price(id: String) -> int:
 	return int(round(sell_price(id) * buy_markup(id)))
 
 
+## What Gearhead's charges for one copy right now: buy_price, less a C101
+## flash sale discount while one is on for this part (HubEvents).
+static func shelf_price(id: String) -> int:
+	return HubEvents.gearhead_price(id, buy_price(id))
+
+
 ## Gearhead's markup for a part's tier: steeper on the top tiers so buying a
 ## Mystic doesn't undercut the loot chase (C10). Falls back to buy_markup.
 static func buy_markup(id: String) -> float:
@@ -181,6 +187,25 @@ static func sell_uid(uid: String) -> int:
 	HubState.change("credits", price, "sell_part")
 	HubState.bump_stat("parts_sold")
 	return price
+
+
+## C81: sells a bundle of exact copies in one go (each one still goes
+## through sell_uid, so equipped / locked / junk copies are skipped).
+## Returns {credits, sold: [uid...]}.
+static func sell_many(uids: Array) -> Dictionary:
+	var credits := 0
+	var sold: Array = []
+	for uid in uids:
+		var p := sell_uid(String(uid))
+		if p > 0:
+			credits += p
+			sold.append(String(uid))
+	return {"credits": credits, "sold": sold}
+
+
+## C81: a copy Gearhead's would pay for (bulk rules use this filter).
+static func bulk_ok(uid: String) -> bool:
+	return sell_block_reason_uid(uid) == "" and instance_price(GameState.get_instance(uid)) > 0
 
 
 ## The spare copy of `id` that is worth the least (the one to let go of
@@ -309,7 +334,7 @@ static func buy_block_reason(id: String, date: String = "") -> String:
 	var rank_why := FameRank.gearhead_block(int(PartDB.get_part(id).get("tier", 0)))
 	if rank_why != "":
 		return rank_why
-	if not HubState.can_afford("credits", buy_price(id)):
+	if not HubState.can_afford("credits", shelf_price(id)):
 		return "Not enough Credits"
 	return ""
 
@@ -319,7 +344,7 @@ static func buy_part(id: String, date: String = "") -> bool:
 		date = today()
 	if buy_block_reason(id, date) != "":
 		return false
-	if not HubState.change("credits", -buy_price(id), "buy_part"):
+	if not HubState.change("credits", -shelf_price(id), "buy_part"):
 		return false
 	var bought: Dictionary = _stock_state(date)["bought"]
 	bought[id] = int(bought.get(id, 0)) + 1
@@ -380,3 +405,25 @@ static func buy_ramen() -> String:
 ## Current value of a counter a stat job watches.
 static func counter(stat: String) -> int:
 	return JobBoard.counter(stat)
+
+
+## C124: why a single sale deserves a second look, or "" (Gearhead's and
+## the Salvage Bay fence both ask twice):
+## a part copy that a build saved in a Robot Storage bay uses (SELL-12), or
+## the last copy of a collectible whose set is complete (SELL-7).
+static func sale_warning(e: Dictionary) -> String:
+	match String(e.get("kind", "")):
+		"part":
+			var bay := HomeRecycler.stored_in_bay(String(e.get("uid", "")))
+			if bay >= 0:
+				return "that %s is in the build stored in bay %d. Sell it and that build is missing a part" % [PartDB.part_name(String(e["id"])), bay + 1]
+		"item":
+			var id := String(e["id"])
+			if LootVault.item_count(id) - int(e.get("n", 1)) > 0:
+				return ""
+			var all_sets: Dictionary = Loot.section("collection_sets")
+			for set_id in all_sets:
+				var st: Dictionary = all_sets[set_id]
+				if (st.get("items", []) as Array).has(id) and bool(LootVault.set_progress(String(set_id))["complete"]):
+					return "that breaks your complete %s, and the +%d collector's bonus goes with it" % [String(st.get("name", set_id)), int(st.get("bonus", 0))]
+	return ""

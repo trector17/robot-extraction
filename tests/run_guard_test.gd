@@ -108,7 +108,7 @@ func _run() -> void:
 	var w := await _new_world()
 	check(GameState.in_run() and String(GameState.active_run.get("map", "")) == w.map_id, "starting a run saves an in-run record")
 	check(not _saved_active_run().is_empty(), "the record is on disk right away")
-	check(PauseMenu.quit_warning().size() == 2 and String(PauseMenu.quit_warning()[0]) == "Quit = haul lost", "Outer Yard quit confirm: 'Quit = haul lost'")
+	check(PauseMenu.quit_warning().size() == 2 and String(PauseMenu.quit_warning()[0]) == RunGuard.QUIT_OUTER, "Outer Yard quit confirm: '%s' (RAID-12: wear in the title)" % RunGuard.QUIT_OUTER)
 
 	# 2. C6: the gate warns about part loss before you commit
 	var red_cfg := MapDB.zone(w.map_id, "red")
@@ -186,7 +186,7 @@ func _run() -> void:
 	w.notification(NOTIFICATION_WM_CLOSE_REQUEST)
 	check(w.run_over and w.quit_severed, "closing the window mid-run severs the link")
 	check(_uids() == stash and GameState.scrap == scrap_before, "Outer Yard: equipped parts kept, haul not banked")
-	check(GameState.last_report.find("Quit mid-run") >= 0, "LAST RUN notes the quit")
+	check(GameState.last_report.find("[Game closed mid-run]") >= 0 and GameState.last_report.find("[Quit mid-run]") < 0, "LAST RUN says the game window was closed (playtest 2 RAID-10)")
 	w.queue_free()
 	await _frames(5)
 
@@ -260,7 +260,7 @@ func _run() -> void:
 		check(w.zone_of(w.player.global_position) == "red" and w.player_zone == "outer" and not w.committed_red, "(setup) %s test: in the gate mouth, uncommitted" % how)
 		check(w.run_zone(w.player.global_position) == "outer", "run_zone calls the gate mouth the Outer Yard")
 		if how == "quit":
-			check(PauseMenu.quit_warning().size() == 2 and String(PauseMenu.quit_warning()[0]) == "Quit = haul lost", "gate mouth quit confirm: 'Quit = haul lost'")
+			check(PauseMenu.quit_warning().size() == 2 and String(PauseMenu.quit_warning()[0]) == RunGuard.QUIT_OUTER, "gate mouth quit confirm: Outer Yard title")
 			w.sever_on_quit()
 		else:
 			w.player.take_hit("core", 9999.0, "kinetic", null)

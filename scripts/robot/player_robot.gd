@@ -10,6 +10,7 @@ extends Robot
 const ControlsConfig := preload("res://scripts/input/controls_config.gd")
 const PilotCameraScript := preload("res://scripts/input/pilot_camera.gd")
 const PadInputScript := preload("res://scripts/input/pad_input.gd")
+const MeleeMagnet := preload("res://scripts/combat/melee_magnet.gd")
 
 const MOUSE_SENS := 0.0025    # fallback; real value in controls.json input.mouse_sens
 const BOOST_MULT := 1.6       # fallback; controls.json boost.mult
@@ -35,6 +36,9 @@ var cargo_instances: Array = []
 ## Your own stash parts taken off mid-run (FieldSwap): uid -> true. The bag
 ## holds a copy; the stash record is only updated on extract. Never banked.
 var field_owned: Dictionary = {}
+## C84: packed spares from the loadout bag (uid -> true), a subset of
+## field_owned. Never fitted, so FieldSwap.wear still applies the tier lock.
+var field_packed: Dictionary = {}
 ## Health ratio of parts taken off mid-run (uid -> 0..1), so swapping a
 ## damaged part off and back on doesn't repair it.
 var field_hp: Dictionary = {}
@@ -63,8 +67,16 @@ var dash_cooldown_left: float = 0.0
 var dash_velocity := Vector3.ZERO
 var aim_friction: float = 1.0
 var last_aim_point := Vector3.ZERO
+## C69 melee magnetism: the hostile the last swing bent toward (reticle
+## bracket while magnet_time > 0) and the view turn still to apply.
+var magnet_target: Robot = null
+var magnet_time: float = 0.0
+var _magnet_yaw_left: float = 0.0
 
 var _input_released: bool = false   # Esc / Start freed the cursor; input paused
+## Ignore fire_* until every fire button is up (a press that skipped a cutscene
+## must not also shoot once control comes back).
+var hold_fire_until_release: bool = false
 var _last_hp: Dictionary = {}
 
 
@@ -93,6 +105,7 @@ func _ready() -> void:
 		GadgetBelt.attach(self)  # gadgets: belt slots 1-4 (scripts/gadgets/gadget_belt.gd)
 	CoreAbility.attach(self)  # abilities: core Overdrive ability on C (scripts/abilities/core_ability.gd)
 	PadChords.attach(self)  # C34: pad View layer (tap = ability, View + D-pad = gadget slots)
+	DashGuard.attach(self)  # C72: dash graze + melee guard (scripts/combat/dash_guard.gd)
 
 	damaged.connect(_on_damaged_feel)
 	weapon_fired.connect(_on_weapon_fired_feel)
@@ -101,7 +114,7 @@ func _ready() -> void:
 
 ## Hauling a crate slows the bot and keeps the right arm busy.
 func move_speed() -> float:
-	return super() * LootInteract.carry_speed_mult(self)
+	return super() * LootInteract.carry_speed_mult(self) * DashGuard.speed_mult(self)  # C72: guard slows
 
 
 func weapon_ready(slot: String) -> bool:
@@ -149,6 +162,8 @@ func _mouse_captured() -> bool:
 ## Mouse buttons fire only while the cursor is captured, so clicking UI never
 ## shoots. Gamepad triggers always fire. Headless (tests) has no cursor.
 func _fire_input_allowed() -> bool:
+	if DashGuard.blocks_fire(self):  # C72: no firing with the guard up
+		return false
 	return _mouse_captured() or PadInputScript.using_gamepad or DisplayServer.get_name() == "headless"
 
 
@@ -203,13 +218,16 @@ func _physics_process(delta: float) -> void:
 		try_dash(input)
 	_move(delta, input, active)
 
+	_tick_melee_magnet(delta)
 	if can_act():
 		rotation.y = lerp_angle(rotation.y, yaw, clampf(float(loco.get("turn_rate", 12.0)) * delta, 0.0, 1.0))
 	_update_camera_rig(delta)
 
 	var aim := get_aim_point()
 	_aim_arms(delta, aim)
-	if active and _fire_input_allowed():
+	if hold_fire_until_release and not Input.is_action_pressed("fire_left") and not Input.is_action_pressed("fire_right"):
+		hold_fire_until_release = false
+	elif active and _fire_input_allowed() and not hold_fire_until_release:
 		if Input.is_action_pressed("fire_left"):
 			fire_weapon("weapon_l", aim)
 		elif Input.is_action_just_released("fire_left"):
@@ -346,6 +364,37 @@ func _relax_arms(delta: float) -> void:
 		var pv: Node3D = pivots.get(slot)
 		if pv and not dead:
 			pv.rotation = pv.rotation.lerp(Vector3.ZERO, clampf(delta * 6.0, 0.0, 1.0))
+
+
+# ------------------------------------------------------- C69 melee magnet
+## WeaponSystem asks before bending a swing: headset view only by default
+## (weapons.json melee_magnet.first_person_only).
+func melee_magnet_active() -> bool:
+	if dead or not controls_enabled:
+		return false
+	if bool(MeleeMagnet.cfg().get("first_person_only", true)) and not is_first_person():
+		return false
+	return true
+
+
+## A swing bent toward `target`, which sits `angle` radians off the aim
+## (+ = left). Soft-snaps the view part of the way and shows the bracket.
+func on_melee_magnet(_slot: String, target: Robot, angle: float) -> void:
+	magnet_target = target
+	magnet_time = MeleeMagnet.num("bracket_time", 0.45)
+	_magnet_yaw_left = angle * clampf(MeleeMagnet.num("aim_snap", 0.5), 0.0, 1.0)
+
+
+func _tick_melee_magnet(delta: float) -> void:
+	magnet_time = maxf(0.0, magnet_time - delta)
+	if magnet_time <= 0.0 or (magnet_target != null and not is_instance_valid(magnet_target)):
+		magnet_target = null
+	if absf(_magnet_yaw_left) < 0.0005:
+		_magnet_yaw_left = 0.0
+		return
+	var step := _magnet_yaw_left * clampf(1.0 - exp(-MeleeMagnet.num("aim_snap_rate", 16.0) * delta), 0.0, 1.0)
+	yaw += step
+	_magnet_yaw_left -= step
 
 
 # ---------------------------------------------------------------- camera feel
@@ -547,9 +596,22 @@ func add_cargo(id: String, instance: Dictionary = {}) -> bool:
 	cargo_instances.append(inst)
 	cargo_layout = bag.layout_dict()
 	_log("+ %s [%s] stowed (%s)" % [PartDB.part_name(id), PartDB.tier_name(id), cargo_cells_text()])
+	note_codex_find(id, inst)  # C92: first find logs to the codex
 	if not (instance.get("affixes", []) as Array).is_empty():
 		_log("    " + Loot.describe_instance(instance))
 	return true
+
+
+## C92: records a part picked up this run in the parts codex (bag, or
+## straight into a chassis hold). Your own stash parts swapped off mid-run
+## and junkyard bot parts aren't finds. The instance uid stops one copy
+## counting twice.
+func note_codex_find(id: String, inst: Dictionary) -> void:
+	var uid := String(inst.get("uid", ""))
+	if bool(inst.get(FieldSwap.JUNK_MARK, false)) or field_owned.has(uid) or not GameState.get_instance(uid).is_empty():
+		return
+	if PartCodex.note_looted(id, uid):
+		_log("    New codex entry: %s (see the Intel Table codex)" % PartDB.part_name(id))
 
 
 func _nearest_in_group(group: String, max_dist: float) -> Node3D:
@@ -607,9 +669,10 @@ func _handle_interact(delta: float) -> void:
 	for w in get_tree().get_nodes_in_group("wrecks"):
 		var wreck := w as Robot
 		if wreck and wreck != self and wreck.salvage_scrap > 0 and wreck.global_position.distance_to(global_position) < STRIP_RANGE:
-			var s := int(round(wreck.take_wreck_scrap() * Perks.mult("wreck_scrap")))  # progression: Scrap Sense
+			var hot := EnemyDirector.hot_mult(self, "scrap_mult")  # C62: HOT ZONE pays more
+			var s := int(round(wreck.take_wreck_scrap() * Perks.mult("wreck_scrap") * hot))  # progression: Scrap Sense
 			cargo_scrap += s
-			_log("+ %d Scrap salvaged from %s" % [s, wreck.display_name])
+			_log("+ %d Scrap salvaged from %s%s" % [s, wreck.display_name, " (HOT ZONE)" if hot != 1.0 else ""])
 
 	var pickup := _nearest_in_group("pickups", PICKUP_RANGE)
 	if loot_interact and loot_interact.handle(delta, pickup, _nearest_wreck_with_salvage()):
@@ -671,3 +734,24 @@ func _nearest_wreck_with_salvage() -> Robot:
 
 func _on_damaged(_slot: String, _attacker: Robot) -> void:
 	hit_flash = 0.6
+
+
+# ------------------------------------------------------- C73 shoulder ram
+const ShoulderRamScript := preload("res://scripts/combat/shoulder_ram.gd")
+var _shoulder_ram: Node = null
+
+
+## The limbless fallback (scripts/combat/shoulder_ram.gd), made on first use.
+func shoulder_ram() -> Node:
+	if _shoulder_ram == null or not is_instance_valid(_shoulder_ram):
+		_shoulder_ram = ShoulderRamScript.new(self)
+		add_child(_shoulder_ram)
+	return _shoulder_ram
+
+
+## With both arms gone, either fire button charges a shoulder ram instead.
+func fire_weapon(slot: String, aim_point: Vector3, extra_spread_deg: float = 0.0) -> void:
+	if ShoulderRamScript.arms_gone(self):
+		shoulder_ram().try_ram(aim_point)
+		return
+	super(slot, aim_point, extra_spread_deg)

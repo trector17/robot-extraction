@@ -31,6 +31,7 @@ var home_it: HubInteractable
 var kiosk_it: HubInteractable
 var buy_click: HubClickable
 var kiosk_screen: Label3D
+var _plate_mat: StandardMaterial3D   # BUY LOT plate: green when you can buy, grey when not
 var _hatch := {}                         # "plaza"/"home" -> Node3D (sliding hatch)
 var _glow := {}                          # "plaza"/"home" -> StandardMaterial3D (ring glow)
 var _fade: ColorRect
@@ -239,6 +240,7 @@ func _build_kiosk() -> void:
 	plate.emission_enabled = true
 	plate.emission = Color(0.1, 0.5, 0.2)
 	_mi(k, BoxMesh.new(), Vector3(0, 1.12, 0.22), plate, Vector3(-0.5, 0, 0)).scale = Vector3(0.7, 0.16, 0.05)
+	_plate_mat = plate
 	var bl := HubFX.text(k, Vector3(0, 1.13, 0.255), "BUY LOT", Color(0.9, 1, 0.9), 34, 0.0025)
 	bl.rotation.x = -0.5
 	buy_click = HubClickable.make(k, Vector3(0.75, 0.22, 0.12), Vector3(0, 1.12, 0.22), "Buy a home lot", func(_b: int, _p: Vector3) -> void: buy_lot())
@@ -255,13 +257,28 @@ func _refresh() -> void:
 		kiosk_screen.text = "LOT OWNED\n%s\n\nRide the pipe home." % String(HubState.profile.get("callsign", "pilot")).to_upper()
 		buy_click.tooltip = "You own a home lot"
 		buy_click.enabled = false
+		_set_plate(false)
 	else:
 		var why := HomeBase.unlock_block_reason()
+		# ECON-10: don't repeat the price; say how short you are instead.
+		var status := "READY TO BUY"
+		if why != "":
+			var level_ok := HomeBase.ignore_level or HomeBase.pilot_level() >= HomeBase.unlock_level()
+			status = why if not level_ok else HomeBase.have_text(HomeBase.lot_cost()) + "."
 		kiosk_screen.text = "Private hangar + quarters\nRobot Assembly Mk I (tier %d parts)\nLink rig, planner\n\n%s\n%s" % [
-			int(HomeBase.level_def("assembly", 1).get("max_tier", 3)), HomeBase.cost_text(HomeBase.lot_cost()),
-			"READY TO BUY" if why == "" else why]
+			int(HomeBase.level_def("assembly", 1).get("max_tier", 3)), HomeBase.cost_text(HomeBase.lot_cost()), status]
 		buy_click.tooltip = "Buy a home lot: %s" % HomeBase.cost_text(HomeBase.lot_cost()) if why == "" else why
 		buy_click.enabled = true
+		_set_plate(why == "")
+
+
+## Lit green when the lot can be bought now, dull grey otherwise (ECON-10).
+## The plate stays clickable so a click still says why not.
+func _set_plate(ready: bool) -> void:
+	if _plate_mat == null:
+		return
+	_plate_mat.albedo_color = Color(0.2, 0.5, 0.25) if ready else Color(0.28, 0.29, 0.3)
+	_plate_mat.emission = Color(0.1, 0.5, 0.2) if ready else Color(0.05, 0.05, 0.06)
 
 
 func kiosk_view() -> Transform3D:
@@ -296,6 +313,7 @@ func _construction() -> void:
 	if not hub.is_focused():
 		hub.focus_view(self, kiosk_view(), "")
 	hub.move_focus(Hub.view(Vector3(-14, 5.5, -2), Vector3(-6, 3, 12)), 1.4)
+	hub.set_hint("")  # playtest 1 (HUB-10): the "Click BUY LOT" hint is done
 	for i in 4:
 		var d := _make_drone()
 		d.position = Vector3(-30 + i * 4, 12, -6)

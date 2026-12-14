@@ -12,6 +12,7 @@
 
   "condition": {"stripped": [0.45, 0.80], "shot_off": [0.30, 0.65], "container": [0.60, 1.00], "crate": [0.90, 1.00]},
 
+  "_affixes_readme": "Affix pool. mode mult/add change a part stat; mode mod (C77) adds to the part's build modifiers (BuildStats.MOD_LABELS keys, whole percent or flat), so heads and AI chips get affixes too. Refining to Refined or higher rolls one (Workshop.refine); the Workshop Affixes tab rerolls one (data/workshop.json reroll).",
   "affixes": {
     "reinforced":  {"name": "Reinforced",   "slots": ["any"],    "stat": "health",    "mode": "mult", "min": 0.10,  "max": 0.25},
     "lightened":   {"name": "Lightened",    "slots": ["any"],    "stat": "weight",    "mode": "mult", "min": -0.20, "max": -0.08},
@@ -23,7 +24,13 @@
     "roomy":       {"name": "Roomy",        "slots": ["chassis"], "stat": "cargo",    "mode": "add",  "min": 1,     "max": 2, "integer": true},
     "overdriven":  {"name": "Overdriven",   "slots": ["core"],   "stat": "output",    "mode": "add",  "min": 2,     "max": 5, "integer": true},
     "chilled":     {"name": "Chilled",      "slots": ["core"],   "stat": "cooling",   "mode": "mult", "min": 0.10,  "max": 0.25},
-    "sprinter":    {"name": "Sprinter",     "slots": ["legs"],   "stat": "speed",     "mode": "mult", "min": 0.05,  "max": 0.12}
+    "sprinter":    {"name": "Sprinter",     "slots": ["legs"],   "stat": "speed",     "mode": "mult", "min": 0.05,  "max": 0.12},
+    "keen_eyed":   {"name": "Keen-eyed",    "slots": ["head"],   "stat": "scanner_pct", "mode": "mod", "min": 10,  "max": 25, "integer": true},
+    "steady":      {"name": "Steady",       "slots": ["head"],   "stat": "spread_pct",  "mode": "mod", "min": -15, "max": -5, "integer": true},
+    "plated":      {"name": "Plated",       "slots": ["head", "chassis"], "stat": "armor_pct", "mode": "mod", "min": 2, "max": 6, "integer": true},
+    "tuned":       {"name": "Tuned",        "slots": ["chip"],   "stat": "damage_pct",  "mode": "mod", "min": 3,   "max": 8, "integer": true},
+    "insulated":   {"name": "Insulated",    "slots": ["chip"],   "stat": "cooling_pct", "mode": "mod", "min": 5,   "max": 15, "integer": true},
+    "bulwark":     {"name": "Bulwark",      "slots": ["chip"],   "stat": "hp_pct",      "mode": "mod", "min": 3,   "max": 8, "integer": true}
   },
 
   "items": {
@@ -49,7 +56,7 @@
     "titan_bolt":     {"name": "Titan Bolt",      "type": "valuable", "tier": 4, "sell": 280, "scrap": 90, "desc": "One bolt from the Slag Titan's hip. It weighs as much as a scout bot."},
     "golden_gear":    {"name": "Golden Gear",     "type": "valuable", "tier": 5, "sell": 720, "scrap": 0,  "desc": "A solid-gold gear. Someone was showing off."},
     "matron_eye":     {"name": "Matron's Eye",    "type": "valuable", "tier": 5, "sell": 900, "scrap": 0,  "desc": "The Crucible Matron's sensor lens. Still tracks movement."},
-    "recall_tag":     {"name": "Recall Tag",      "type": "component", "tier": 3, "sell": 0, "scrap": 0, "desc": "Spare Recall Tag. If your link is severed in a Red Yard it keeps one more equipped part. Used automatically, up to 2 per death."},
+    "recall_tag":     {"name": "Recall Tag",      "type": "component", "tier": 3, "sell": 0, "scrap": 0, "desc": "Spare Recall Tag. Adds one more TAG clip in the mech bay (up to 2 spares): a Red Yard death keeps the part you clipped it to. Used up only when it saves something."},
     "null_shard":     {"name": "Null Shard",      "type": "component", "tier": 4, "sell": 0, "scrap": 0, "desc": "A fragment of a Null Key. Two, plus Scrap and Credits, craft a whole one."},
     "cipher_core":    {"name": "Cipher Core",     "type": "component", "tier": 3, "sell": 0, "scrap": 0, "desc": "Boss component. Crafts a Cipher Spike or a Codebreaker in the Salvage Bay."},
     "pry_bar":        {"name": "Pry Bar",         "type": "tool", "tier": 1, "sell": 0, "scrap": 0, "desc": "Opens tier 1 crates."},
@@ -75,10 +82,14 @@
     "4": {"name": "Encrypted Crate", "color": [0.22, 0.20, 0.18], "weight": 36, "open_time": 9.0,  "table": "crate_t4", "floor": 4, "credits": [400, 1000]},
     "5": {"name": "Null Crate",    "color": [0.10, 0.10, 0.12], "weight": 45, "open_time": 12.0, "table": "crate_t5", "floor": 5, "credits": [900, 2200]}
   },
+  "_crate_carry_readme": "C75: hauling a locked crate slows the bot by its tier weight against the chassis weight capacity (stats.capacity, so capacity mods count): speed x (1 - slow_per_capacity * crate weight / capacity), clamped to [min_mult, max_mult]. Read by LootInteract.crate_speed_mult.",
+  "crate_carry": {"slow_per_capacity": 0.8, "min_mult": 0.45, "max_mult": 0.9, "fallback_capacity": 58},
 
   "salvage_bay": {"_readme": "The garage Salvage Bay is a remote fence: it pays fence_rate of the hub price (Gearhead's for parts, valuables and collectibles). Crates are cracked only at the Pilot Bay crate counter or the home Workbench; break-down is only at the Workshop / Recycler.", "fence_rate": 0.6},
   "vault": {"start_slots": 4, "max_slots": 12, "slot_cost": [200, 300, 450, 650, 900, 1200, 1600, 2000]},
   "repair": {"credits_per_tier_point": 4, "scrap_per_tier_point": 2},
+  "_fanfare_readme": "C104 rare-drop fanfare (scripts/fx/rare_fanfare.gd): when a search, wreck, dig or crate crack turns up a drop of min_tier or better (4 Legendary, 5 Mystic; a locked crate counts as its crate tier), a light pillar in the tier colour rises at the spot with a burst, a sound sting plays, a banner names the find and the camera gets a small nudge. Reduce flashing (C55) dims the burst, holds the pillar steady and skips the nudge. Times in seconds; cooldown stops back-to-back finds from stacking.",
+  "fanfare": {"min_tier": 4, "pillar_height": 16.0, "pillar_time": 4.0, "banner_time": 3.2, "cooldown": 1.2, "trauma": 0.14, "sting_db": -2.0},
 
   "containers": {
     "bag":         {"name": "Duffel Bag",   "search_time": 1.5, "noise": 0.05, "size": [0.8, 0.35, 0.45], "color": [0.25, 0.30, 0.20], "table": "c_bag"},
@@ -104,22 +115,26 @@
     "*":             {"locker": {"locker": 75, "weapon_locker": 25}, "box": {"box": 80, "parts_bin": 20}, "toolbox": {"toolbox": 85, "cash_register": 15}, "bag": {"bag": 88, "courier_case": 12}},
     "red":           {"locker": {"locker": 55, "weapon_locker": 33, "red_cache": 12}, "safe": {"safe": 60, "red_cache": 40}, "bag": {"bag": 75, "courier_case": 25}, "crate": {"crate": 85, "red_cache": 15}},
     "smelter_row":   {"crate": {"crate": 60, "slag_cart": 40}, "safe": {"safe": 50, "foundry_strongbox": 50}, "box": {"box": 60, "parts_bin": 20, "slag_cart": 20}},
-    "smelter_row:red": {"safe": {"safe": 30, "foundry_strongbox": 40, "red_cache": 30}, "crate": {"crate": 50, "slag_cart": 30, "red_cache": 20}, "locker": {"locker": 40, "weapon_locker": 35, "red_cache": 25}, "box": {"box": 45, "parts_bin": 30, "slag_cart": 25}, "bag": {"bag": 65, "courier_case": 35}, "toolbox": {"toolbox": 70, "cash_register": 30}}
+    "smelter_row:red": {"safe": {"safe": 30, "foundry_strongbox": 40, "red_cache": 30}, "crate": {"crate": 50, "slag_cart": 30, "red_cache": 20}, "locker": {"locker": 40, "weapon_locker": 35, "red_cache": 25}, "box": {"box": 45, "parts_bin": 30, "slag_cart": 25}, "bag": {"bag": 65, "courier_case": 35}, "toolbox": {"toolbox": 70, "cash_register": 30}},
+    "the_crucible":   {"crate": {"crate": 60, "slag_cart": 40}, "safe": {"safe": 50, "foundry_strongbox": 50}, "box": {"box": 60, "parts_bin": 20, "slag_cart": 20}},
+    "the_crucible:red": {"safe": {"safe": 30, "foundry_strongbox": 40, "red_cache": 30}, "crate": {"crate": 50, "slag_cart": 30, "red_cache": 20}, "locker": {"locker": 40, "weapon_locker": 35, "red_cache": 25}, "box": {"box": 45, "parts_bin": 30, "slag_cart": 25}, "bag": {"bag": 65, "courier_case": 35}, "toolbox": {"toolbox": 70, "cash_register": 30}}
   },
 
   "zones": {
     "rustfield":     {"outer": {"max_tier": 2}, "red": {"max_tier": 3, "tier_up": 0.15}},
     "smelter_row":   {"outer": {"max_tier": 3, "tier_up": 0.25}, "red": {"max_tier": 4, "tier_up": 0.3}},
-    "static_docks":  {"outer": {"max_tier": 4}, "red": {"max_tier": 5}},
-    "the_crucible":  {"outer": {"max_tier": 4}, "red": {"max_tier": 5}}
+    "static_docks":  {"outer": {"max_tier": 3, "tier_up": 0.3}, "red": {"max_tier": 4, "tier_up": 0.35}},
+    "the_crucible":  {"outer": {"max_tier": 4, "tier_up": 0.2}, "red": {"max_tier": 5, "tier_up": 0.25}}
   },
 
   "_enemy_tables_readme": "Pocket table per enemy type, by zone. A map:zone key (e.g. smelter_row:red) wins over the plain zone. A boss whose roster entry names a loot table (b_*) rolls that table directly. Table cap_bonus raises the zone tier cap for that table. A named part entry (id) above the cap becomes a random part at the cap unless it sets ignore_cap.",
   "enemy_tables": {
-    "outer": {"scav": "e_light", "patrol": "e_medium", "brute": "e_heavy", "sentinel": "e_elite", "sniper": "e_medium", "swarmer": "e_swarm", "torch": "e_medium", "juggernaut": "e_elite", "courier": "e_courier", "slagger": "e_heavy", "furnace_guard": "e_elite", "_default": "e_light"},
-    "red":   {"scav": "e_medium", "patrol": "e_heavy", "brute": "e_heavy", "sentinel": "e_red_elite", "boss": "e_red_boss", "sniper": "e_red_elite", "swarmer": "e_swarm", "torch": "e_heavy", "juggernaut": "e_red_elite", "courier": "e_courier_red", "slagger": "e_red_elite", "furnace_guard": "e_red_elite", "_default": "e_red_elite"},
-    "smelter_row:outer": {"scav": "e_medium", "patrol": "e_heavy", "brute": "e_heavy", "sentinel": "e_elite", "sniper": "e_elite", "swarmer": "e_swarm", "torch": "e_heavy", "juggernaut": "e_elite", "courier": "e_courier", "slagger": "e_slag", "furnace_guard": "e_slag_elite", "_default": "e_medium"},
-    "smelter_row:red":   {"scav": "e_heavy", "patrol": "e_red_elite", "brute": "e_red_elite", "sentinel": "e_slag_elite", "boss": "e_red_boss", "sniper": "e_slag_elite", "swarmer": "e_swarm", "torch": "e_red_elite", "juggernaut": "e_slag_elite", "courier": "e_courier_red", "slagger": "e_slag_elite", "furnace_guard": "e_slag_elite", "_default": "e_red_elite"}
+    "outer": {"scav": "e_light", "patrol": "e_medium", "brute": "e_heavy", "sentinel": "e_elite", "sniper": "e_medium", "swarmer": "e_swarm", "torch": "e_medium", "juggernaut": "e_elite", "courier": "e_courier", "slagger": "e_heavy", "furnace_guard": "e_elite", "mender": "e_medium", "shieldbearer": "e_medium", "_default": "e_light"},
+    "red":   {"scav": "e_medium", "patrol": "e_heavy", "brute": "e_heavy", "sentinel": "e_red_elite", "boss": "e_red_boss", "sniper": "e_red_elite", "swarmer": "e_swarm", "torch": "e_heavy", "juggernaut": "e_red_elite", "courier": "e_courier_red", "slagger": "e_red_elite", "furnace_guard": "e_red_elite", "mender": "e_heavy", "shieldbearer": "e_heavy", "_default": "e_red_elite"},
+    "smelter_row:outer": {"scav": "e_medium", "patrol": "e_heavy", "brute": "e_heavy", "sentinel": "e_elite", "sniper": "e_elite", "swarmer": "e_swarm", "torch": "e_heavy", "juggernaut": "e_elite", "courier": "e_courier", "slagger": "e_slag", "furnace_guard": "e_slag_elite", "mender": "e_heavy", "shieldbearer": "e_heavy", "_default": "e_medium"},
+    "smelter_row:red":   {"scav": "e_heavy", "patrol": "e_red_elite", "brute": "e_red_elite", "sentinel": "e_slag_elite", "boss": "e_red_boss", "sniper": "e_slag_elite", "swarmer": "e_swarm", "torch": "e_red_elite", "juggernaut": "e_slag_elite", "courier": "e_courier_red", "slagger": "e_slag_elite", "furnace_guard": "e_slag_elite", "mender": "e_red_elite", "shieldbearer": "e_red_elite", "_default": "e_red_elite"},
+    "the_crucible:outer": {"scav": "e_medium", "patrol": "e_heavy", "brute": "e_heavy", "sentinel": "e_elite", "sniper": "e_elite", "swarmer": "e_swarm", "torch": "e_heavy", "juggernaut": "e_elite", "courier": "e_courier", "slagger": "e_slag", "furnace_guard": "e_slag_elite", "mender": "e_heavy", "shieldbearer": "e_heavy", "_default": "e_medium"},
+    "the_crucible:red":   {"scav": "e_heavy", "patrol": "e_red_elite", "brute": "e_red_elite", "sentinel": "e_slag_elite", "boss": "e_red_boss", "sniper": "e_slag_elite", "swarmer": "e_swarm", "torch": "e_red_elite", "juggernaut": "e_slag_elite", "courier": "e_courier_red", "slagger": "e_slag_elite", "furnace_guard": "e_slag_elite", "mender": "e_red_elite", "shieldbearer": "e_red_elite", "_default": "e_red_elite"}
   },
 
   "tables": {

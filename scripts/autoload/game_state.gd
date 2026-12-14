@@ -14,6 +14,7 @@ var equipped: Dictionary = {}    # slot -> instance uid ("" = empty)
 var loadout: Dictionary = {}     # slot -> part id, mirror of `equipped`
 var next_uid: int = 1
 var research_done: Array = []    # completed research project ids
+var blueprints: Array = []       # C83: part ids learned by tearing parts down (scripts/builder/blueprints.gd)
 ## Starter parts for slots added after launch (AI chip, head) already given
 ## to this pilot, so older saves get them exactly once.
 var starters_granted: Array = []
@@ -35,6 +36,9 @@ var deploying_junk: bool = false  # set by the garage just before deploying
 # gadgets: spare gadgets {id: count} and the 4-slot belt [{id, count}] (scripts/gadgets/gadget_stock.gd)
 var gadgets: Dictionary = {}
 var gadget_belt: Array = []
+## C84 loadout bag: stash uids packed into the cargo bag for the next run
+## (scripts/garage/loadout_bag.gd). Lost on a sever, kept on extract.
+var packed_bag: Array = []
 var deploy_map: String = ""       # map picked in the mech bay ("" = default map); DeployWorld reads it
 ## Run integrity (scripts/deploy/run_guard.gd): the run in progress, saved the
 ## moment a deployment starts and cleared by finish_run. If the save still has
@@ -45,6 +49,8 @@ var active_run: Dictionary = {}
 ## they were clipped. A Red Yard death keeps the parts in these slots first;
 ## any tags left over still go to the highest-tier parts.
 var recall_slots: Array = []
+## C57: wrecks of lost bots still lying in a map (scripts/deploy/wreck_recovery.gd).
+var lost_wrecks: Array = []
 var _boot_save_path: String = ""   # the save the boot-time settle belongs to
 
 
@@ -92,16 +98,16 @@ func deploy(junk: bool) -> void:
 	request_scene("yard")
 
 
-## Maps unlock after unlock_extracts successful extractions and at Fame rank
-## unlock_rank (data/maps.json; C42, lock text in MapAccess.lock_text).
+## Maps unlock when every ladder rule in data/maps.json is met: lifetime
+## extractions, Fame rank, pilot level, extractions on the previous map and
+## its boss key (C42 + C65, rules and lock text in MapAccess).
 ## Everything is open while the playtest bankroll is on.
 func map_unlocked(map_id: String) -> bool:
 	if MapDB.get_map(map_id).is_empty():
 		return false
 	if PlaytestMode.enabled() and PlaytestMode.real_game():
 		return true
-	return extracts >= int(MapDB.get_map(map_id).get("unlock_extracts", 0)) \
-		and FameRank.rank() >= int(MapDB.get_map(map_id).get("unlock_rank", 0))
+	return MapAccess.requirements_met(map_id)
 
 
 ## The map the next deployment goes to (falls back to the default map).
@@ -202,6 +208,8 @@ func add_part(part: Variant, condition: float = 1.0) -> String:
 	if not PartDB.parts.has(String(inst.get("id", ""))):
 		push_warning("GameState.add_part: unknown part %s" % inst.get("id", ""))
 		return ""
+	inst.erase("jury")  # C123: a part entering the stash isn't fitted (equip() sets it again)
+	PartCodex.note_owned(String(inst["id"]), _loading)  # C92: owning a part discovers it
 	if String(inst.get("uid", "")) == "" or get_instance(String(inst["uid"])).size() > 0:
 		inst["uid"] = "p_%d" % next_uid
 		next_uid += 1
@@ -385,7 +393,9 @@ func is_equipped(uid: String) -> bool:
 ## jury = true to fit a part one tier over your assembly "jury-rigged":
 ## its affixes are off and its condition counts as at most 60%
 ## (HomeBase.JURY_*, applied in BuildStats.effective_part).
-func equip(slot: String, uid: String, jury: bool = false) -> String:
+## C123: a fresh jury-rig costs Scrap (HomeBase.jury_cost, data/home);
+## pay = false re-fits one already paid for (field settle).
+func equip(slot: String, uid: String, jury: bool = false, pay: bool = true) -> String:
 	if not PartDB.SLOT_TYPES.has(slot):
 		return "Unknown slot %s." % slot
 	if uid == "":
@@ -409,6 +419,13 @@ func equip(slot: String, uid: String, jury: bool = false) -> String:
 			return tier_why
 		if not HomeBase.can_jury_rig(tier):
 			return "Too far over your assembly to jury-rig. " + tier_why
+		# Not fitted, so this is a fresh fit: a "jury" flag left on a stashed
+		# part (jury-rigged in the field, bagged, extracted) is no receipt.
+		if pay:
+			var short := HomeBase.jury_pay_block(tier)
+			if short != "":
+				return short
+			HomeBase.pay_jury(tier, String(p.get("name", "")))
 		inst["jury"] = true
 	elif tier_why == "" and not _loading:
 		inst.erase("jury")  # fits properly now (assembly upgraded)
@@ -562,7 +579,10 @@ func apply_wear(amount: float) -> void:
 	for inst in equipped_instances().values():
 		if String(PartDB.get_part(String(inst["id"])).get("slot", "")) == "chip":
 			continue
-		inst["condition"] = maxf(0.0, float(inst["condition"]) - amount)
+		var a := amount
+		if BuildStats.is_jury(String(inst["id"]), inst):
+			a *= HomeBase.jury_wear_mult()  # C123: jury-rigged parts strain harder
+		inst["condition"] = maxf(0.0, float(inst["condition"]) - a)
 
 
 # ------------------------------------------------------------- run results
@@ -572,6 +592,7 @@ func apply_wear(amount: float) -> void:
 ## lost_equipped: [{slot, id}] equipped parts that leave the stash (Red Yard
 ## death rule, decided by the deployment from data/maps.json).
 func finish_run(extracted: bool, cargo_parts: Array, cargo_scrap: int, junk: bool, lost_equipped: Array = [], zone_name: String = "", sever_wear: float = WEAR_SEVERED) -> void:
+	var packed_run: Array = active_run.get("packed", [])  # C84: loadout bag parts that rode along
 	active_run = {}
 	runs += 1
 	var names: Array[String] = []
@@ -590,6 +611,7 @@ func finish_run(extracted: bool, cargo_parts: Array, cargo_scrap: int, junk: boo
 				add_part(String(part), randf_range(SALVAGE_CONDITION.x, SALVAGE_CONDITION.y))
 		scrap += cargo_scrap
 		scrap_banked += cargo_scrap
+		Trophies.note_extract(cargo_parts)  # C88: first Refined / Legendary / Mystic for the trophy wall
 		if not junk:
 			apply_wear(WEAR_EXTRACTED)
 		last_report = "EXTRACTED. Banked %s and %d Scrap." % [haul, cargo_scrap]
@@ -633,6 +655,7 @@ func finish_run(extracted: bool, cargo_parts: Array, cargo_scrap: int, junk: boo
 	if lv:
 		last_report += String(lv.call("bank_run", extracted))
 	last_report += GadgetStock.on_run_end(extracted, junk)  # gadgets: belt lost on a sever, kept on extract; junk runs never touch it
+	last_report += LoadoutBag.on_run_end(extracted, junk, packed_run)  # C84: packed spares lost on a sever
 	save_game()
 
 
@@ -647,9 +670,11 @@ func begin_run(info: Dictionary) -> void:
 
 ## Called by DeployWorld when the pilot changes zone (the death rule follows
 ## the zone). Once committed to the Red Yard it stays committed.
-func set_run_zone(zone: String, zone_name: String, committed_red: bool = false) -> void:
+func set_run_zone(zone: String, zone_name: String, committed_red: bool = false, pos: Variant = null) -> void:
 	if active_run.is_empty():
 		return
+	if pos is Vector3:  # C57: last known spot, for a crash wreck
+		active_run["pos"] = [(pos as Vector3).x, (pos as Vector3).z]
 	active_run["zone"] = zone
 	active_run["zone_name"] = zone_name
 	if committed_red:
@@ -684,8 +709,17 @@ func settle_abandoned_run() -> bool:
 	var lv := get_node_or_null("/root/LootVault")
 	if lv and lv.has_method("run_reset"):
 		lv.call("run_reset")  # nothing from that run was ever banked
+	ExtractStreak.settle(false, junk)  # C58: a crash mid-run counts as a severed link
+	# C57 / D7: a crash leaves a wreck like any severed link, at the last
+	# known spot (the haul was never saved, so only the lost parts are in it).
+	var wreck := {}
+	if not junk:
+		var last_pos: Array = run.get("pos", MapDB.get_map(map_id).get("spawn", [0, 0]))
+		var wpos := Vector3(float(last_pos[0]), 0.0, float(last_pos[last_pos.size() - 1]))
+		wreck = WreckRecovery.build_record(map_id, zone, zname, wpos, 0.0, loadout, WreckRecovery.lost_instances(lost), [], 0)
 	finish_run(false, [], 0, junk, lost, zname, WEAR_LINK_DROP)
 	last_report = "[Game closed mid-run] " + last_report.replace("Lost the haul: no parts and 0 Scrap.", "Lost the haul.")
+	last_report += WreckRecovery.after_run(wreck)
 	save_game()
 	return true
 
@@ -709,6 +743,7 @@ func _grant_late_starters() -> void:
 
 
 func new_game() -> void:
+	PartCodex.reset()  # C92: a new pilot starts with an empty codex
 	Progression.reset()  # progression: new pilot starts at level 1
 	NemesisRoster.new_game()  # nemesis: new pilot, no grudges, fresh rivals
 	inventory = []
@@ -716,6 +751,7 @@ func new_game() -> void:
 	loadout = {}
 	next_uid = 1
 	research_done = []
+	blueprints = []
 	starters_granted = []
 	for slot in LATE_STARTER_SLOTS:
 		if String(PartDB.starter_loadout.get(slot, "")) != "":
@@ -726,6 +762,7 @@ func new_game() -> void:
 	stash_layout = {}
 	_grant_starter_attachments()
 	GadgetStock.new_game()  # gadgets: starter belt
+	packed_bag = []  # C84
 	var ids: Array = PartDB.starter_inventory.keys()
 	ids.sort()
 	for id in ids:
@@ -734,6 +771,7 @@ func new_game() -> void:
 	for slot in PartDB.SLOTS:
 		equip_id(slot, String(PartDB.starter_loadout.get(slot, "")))
 	_sync_loadout()
+	PartCodex.unseen = {}  # C92: starter parts are known, not NEW
 	scrap = 0
 	runs = 0
 	extracts = 0
@@ -741,18 +779,25 @@ func new_game() -> void:
 	deploy_map = ""
 	active_run = {}
 	recall_slots = []
+	lost_wrecks = []
 	last_report = "New pilot registered. Starter parts are in your stash."
 	FieldTips.reset()  # C25: a new pilot sees the first-time tips again
-	save_game()
+	# C89: no milestone check yet: HubState may still hold the old pilot's
+	# stats and Fame (the Garage reset runs HubState.new_game() after this).
+	# The next save after both are reset picks up whatever is really earned.
+	save_game(false)
 
 
-func save_game() -> void:
+func save_game(check_milestones: bool = true) -> void:
+	if check_milestones:
+		Milestones.check(false)  # C89: lifetime milestones (saved below with the progression)
 	SafeSave.write_json(save_path, {
 		"version": SAVE_VERSION,
 		"inventory": _inventory_for_save(),
 		"equipped": equipped,
 		"next_uid": next_uid,
 		"research_done": research_done,
+		"blueprints": blueprints,  # C83
 		"starters_granted": starters_granted,
 		"companion": companion,
 		"attachments": attachments,
@@ -764,12 +809,15 @@ func save_game() -> void:
 		"scrap_banked": scrap_banked,
 		"last_report": last_report,
 		"gadgets": GadgetStock.save_dict(),  # gadgets:
+		"packed_bag": packed_bag,  # C84: loadout bag
 		"progression": Progression.to_dict(),  # progression: pilot XP, perks, challenges
 		"deploy_map": deploy_map,
 		"active_run": active_run,  # run integrity: non-empty = closed mid-run
 		"recall_slots": recall_slots,  # C7: slots the Recall Tags are clipped to
+		"lost_wrecks": lost_wrecks,  # C57: wrecks waiting to be recovered
 		"nemesis": NemesisRoster.to_dict(),  # nemesis: rival pilot roster
 		"tips_seen": FieldTips.to_list(),  # C25: first-time tips already shown
+		"codex": PartCodex.to_dict(),  # C92: parts discovered / times found
 	})
 
 
@@ -802,11 +850,14 @@ func load_game() -> void:
 	if typeof(data) != TYPE_DICTIONARY:
 		new_game()
 		return
+	PartCodex.load_from(data.get("codex"))  # C92: before any add_part below
 	inventory = []
 	equipped = {}
 	loadout = {}
 	next_uid = int(data.get("next_uid", 1))
 	research_done = data.get("research_done", [])
+	var bp: Variant = data.get("blueprints", [])
+	blueprints = bp if bp is Array else []
 	companion = data.get("companion", {})
 	attachments = []
 	next_att_uid = int(data.get("next_att_uid", 1))
@@ -836,6 +887,9 @@ func load_game() -> void:
 			if equip(slot, String(eq.get(slot, ""))) != "":
 				equipped[slot] = ""
 		_loading = false
+		for inst in inventory:
+			if not is_equipped(String(inst.get("uid", ""))):
+				inst.erase("jury")  # stale flag from an older save (C123)
 	# Slots added after a save was made (AI chip, head): grant their starter part once.
 	var sg: Variant = data.get("starters_granted", [])
 	starters_granted = sg if sg is Array else []
@@ -862,12 +916,15 @@ func load_game() -> void:
 		_grant_starter_attachments()
 	_fill_empty_required_slots()
 	_sync_loadout()
+	PartCodex.seed_from(inventory)  # C92: everything owned counts as discovered (old saves)
 	scrap = int(data.get("scrap", 0))
 	runs = int(data.get("runs", 0))
 	extracts = int(data.get("extracts", 0))
 	scrap_banked = int(data.get("scrap_banked", 0))
 	last_report = String(data.get("last_report", ""))
 	GadgetStock.load_from(data.get("gadgets"))  # gadgets: old saves get the starter belt
+	var pb: Variant = data.get("packed_bag", [])  # C84: old saves pack nothing
+	packed_bag = (pb as Array).map(func(u: Variant) -> String: return String(u)) if pb is Array else []
 	Progression.from_dict(data.get("progression", {}))  # progression: old saves load as level 1
 	deploy_map = String(data.get("deploy_map", ""))
 	var ar: Variant = data.get("active_run", {})
@@ -878,6 +935,8 @@ func load_game() -> void:
 		for rslot in rs:
 			if PartDB.SLOTS.has(String(rslot)) and not recall_slots.has(String(rslot)):
 				recall_slots.append(String(rslot))
+	var lw: Variant = data.get("lost_wrecks", [])  # C57: old saves have none
+	lost_wrecks = (lw as Array).filter(func(w: Variant) -> bool: return w is Dictionary) if lw is Array else []
 	NemesisRoster.from_dict(data.get("nemesis"))  # nemesis: old saves load an empty roster
 	FieldTips.load_from(data.get("tips_seen", []))  # C25: old saves show every tip once
 

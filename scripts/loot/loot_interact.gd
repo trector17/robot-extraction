@@ -42,7 +42,7 @@ func handle(delta: float, pickup: Node3D, wreck: Node3D) -> bool:
 	if target == null:
 		_reset()
 		if player.carried_crate != null:
-			player.prompt_text = "Carrying %s  %s Drop" % [player.carried_crate.display_name, _drop_tag()]
+			player.prompt_text = "Carrying %s (%d wt, %s)  %s Drop" % [player.carried_crate.display_name, player.carried_crate.carry_weight(), slow_text(player, player.carried_crate.tier), _drop_tag()]
 			if LootVault.lift_would_overflow():
 				player.prompt_text += "\n" + LootVault.lift_warning()
 		return false
@@ -96,7 +96,7 @@ func _handle_crate(delta: float, crate: LockedCrate) -> void:
 			pick_up_crate(crate)
 	else:
 		progress = 0.0
-		player.prompt_text = "Hold [E] to lift %s (tier %d, slows you)" % [crate.display_name, crate.tier]
+		player.prompt_text = "Hold [E] to lift %s (tier %d, %d wt: %s)" % [crate.display_name, crate.tier, crate.carry_weight(), slow_text(player, crate.tier)]
 		if LootVault.lift_would_overflow():
 			player.prompt_text += "\n" + LootVault.lift_warning()
 
@@ -265,7 +265,7 @@ func pick_up_crate(crate: LockedCrate) -> bool:
 	if not crate.attach_to(player, player.chest_height + CARRY_HEIGHT):
 		return false
 	player.carried_crate = crate
-	player._log("Hauling %s [tier %d]. Slower, right arm busy. %s to drop." % [crate.display_name, crate.tier, _drop_tag()])
+	player._log("Hauling %s [tier %d, %d wt]: %s, right arm busy. %s to drop." % [crate.display_name, crate.tier, crate.carry_weight(), slow_text(player, crate.tier), _drop_tag()])
 	if LootVault.lift_would_overflow():
 		player._log(LootVault.lift_warning() + " (claim it at home when a slot frees).")
 	return true
@@ -317,8 +317,14 @@ static func give_drops(p: PlayerRobot, drops: Array, origin: Node3D) -> Array:
 					left.append(d)
 			"scrap":
 				var amt := int(d.get("amount", 0))
+				var hot := EnemyDirector.hot_mult(p, "scrap_mult")  # C62: HOT ZONE pays more
+				if hot != 1.0 and amt > 0:
+					var base := amt
+					amt = int(round(amt * hot))
+					p._log("+ %d Scrap (HOT ZONE +%d)" % [amt, amt - base])
+				else:
+					p._log("+ %d Scrap" % amt)
 				p.cargo_scrap += amt
-				p._log("+ %d Scrap" % amt)
 			"item":
 				# Valuables take cargo grid cells (stacking per cell). What
 				# doesn't fit stays behind in the container.
@@ -393,7 +399,26 @@ static func haul_for_finish(p: PlayerRobot) -> Array:
 
 ## Speed factor for a robot (1.0 unless it hauls a crate).
 static func carry_speed_mult(bot: PlayerRobot) -> float:
-	return LockedCrate.CARRY_SPEED_MULT if bot.carried_crate != null else 1.0
+	if bot.carried_crate == null:
+		return 1.0
+	return crate_speed_mult(bot.carried_crate.tier, float(bot.stats.get("capacity", 0.0)))
+
+
+## C75: speed factor for hauling a crate of this tier on a chassis with this
+## weight capacity. Heavier tiers and weaker frames slow you more; tuning in
+## data/loot.json "crate_carry", crate weights in "crates".
+static func crate_speed_mult(tier: int, capacity: float) -> float:
+	var cfg := Loot.section("crate_carry")
+	var w := float(Loot.crate_info(tier).get("weight", 20.0))
+	var cap := capacity if capacity > 0.0 else float(cfg.get("fallback_capacity", 58.0))
+	var m := 1.0 - float(cfg.get("slow_per_capacity", 0.8)) * w / cap
+	return clampf(m, float(cfg.get("min_mult", 0.45)), float(cfg.get("max_mult", 0.9)))
+
+
+## "-23% speed" for a crate of this tier on this bot (HUD / prompts).
+static func slow_text(bot: PlayerRobot, tier: int) -> String:
+	var m := crate_speed_mult(tier, float(bot.stats.get("capacity", 0.0)))
+	return "-%d%% speed" % roundi((1.0 - m) * 100.0)
 
 
 ## Called by the yard right before GameState.finish_run: an extracted

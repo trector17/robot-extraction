@@ -237,6 +237,7 @@ func save_game() -> void:
 		"flags": flags,
 		"stats": stats,
 	})
+	Milestones.check()  # C89: stats / Fame may have crossed a milestone
 
 
 func load_game() -> void:

@@ -27,7 +27,8 @@ extends Node
 ##   sticks and triggers stay put.
 ## - Accessibility (C55): text size, reduce flashing, sound captions and the
 ##   rarity palette are written into A11y's static state (scripts/ui/a11y.gd),
-##   which the HUD, menus, effects and Loot.tier_color read.
+##   which the HUD, menus, effects and Loot.tier_color read. "Reduce motion"
+##   (C106) sets UiMotion.reduced (scripts/ui/ui_motion.gd).
 
 signal changed(key: String)
 ## Emitted with the new distance in metres whenever "draw_distance" changes
@@ -99,9 +100,12 @@ const DEFAULTS := {
 	"hud_opacity": 1.0,
 	"ui_scale": 1.0,
 	"close_window_on_hit": false, # C17: a hit closes the loot window / Tab inventory
+	"show_compass": true,       # C105: compass strip under the raid clock
+	"edge_chevrons": true,      # C105: off-screen chevrons for exits, your wreck, objectives
 	# accessibility (C55, scripts/ui/a11y.gd)
 	"text_scale": 1.0,          # HUD / menu / tooltip text, A11y.TEXT_SCALE_MIN..MAX
 	"reduce_flashing": false,   # tames shake, hit static, TAKING FIRE, lightning, muzzle flash
+	"reduce_motion": false,     # C106: menus don't scale / slide / fade (UiMotion.reduced)
 	"captions": false,          # sound captions for key cues (SoundCaptions)
 	"rarity_palette": 0,        # index into A11y.PALETTE_NAMES
 	"show_build_stamp": false,  # C56: faint version/commit stamp in the corner in-game
@@ -364,6 +368,8 @@ func _apply_key(key: String) -> void:
 		"reduce_flashing":
 			A11y.reduce_flashing = bool(get_value(key))
 			_apply_key("camera_shake")
+		"reduce_motion":
+			UiMotion.reduced = bool(get_value(key))
 		"captions":
 			A11y.captions = bool(get_value(key))
 		"rarity_palette":

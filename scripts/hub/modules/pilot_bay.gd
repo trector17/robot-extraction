@@ -412,7 +412,7 @@ func _build_decor() -> void:
 		[Vector3(22.36, 2.6, Z0 + 0.24), 0.0, "VISORS ON\nBEFORE YOU LINK", HubUI.CYAN],
 		[Vector3(41.76, 2.6, Z0 + 0.24), 0.0, "BUILD.  LINK.\nEXTRACT.", HubUI.ACCENT],
 		[Vector3(X1 - 0.44, 2.6, 29.27), -PI / 2, "MIND THE\nCRANE", Color(1.0, 0.85, 0.2)],
-		[Vector3(X1 - 0.44, 2.6, 14.9), -PI / 2, "TIER 3+ PARTS?\nGET A HOME BASE", Color(0.6, 1.0, 0.6)],
+		[Vector3(X1 - 0.44, 2.6, 14.9), -PI / 2, "TIER 3 PARTS?\nGET A HOME BASE", Color(0.6, 1.0, 0.6)],
 	]
 	for ps in posters:
 		var n := Node3D.new()

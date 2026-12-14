@@ -82,7 +82,11 @@ static func build_text(uid: String, compare_slot: String) -> String:
 		return "(part not found)"
 	var id := String(inst["id"])
 	var base := PartDB.get_part(id)
-	var p := BuildStats.effective_part(id, inst)
+	# C123 (playtest 2 TIERS-5): an unfitted part that can only go on
+	# jury-rigged shows the jury-rigged numbers (affixes off, condition cap).
+	var lock_t := int(base.get("tier", 0))
+	var jury_preview := GameState.equipped_slot(uid) == "" and HomeBase.can_jury_rig(lock_t)
+	var p := BuildStats.effective_part(id, _as_jury(inst) if jury_preview else inst)
 	var ptype := String(base.get("slot", ""))
 	var lines: Array[String] = []
 	var tcol := Style.hex(Style.tier_color(Style.part_tier(id, inst)))
@@ -120,7 +124,11 @@ static func build_text(uid: String, compare_slot: String) -> String:
 			cmp_name = "(empty)"
 
 	var cond := float(inst["condition"])
-	lines.append("Condition  [color=%s]%d%%[/color]" % [Style.hex(Style.condition_color(cond)), int(floor(cond * 100.0 + 0.001))])
+	var cond_line := "Condition  [color=%s]%d%%[/color]" % [Style.hex(Style.condition_color(cond)), int(floor(cond * 100.0 + 0.001))]
+	if bool(p.get("jury", false)) and cond > HomeBase.JURY_CONDITION_CAP:
+		cond_line += "  [color=%s]→ works as %d%% %s[/color]" % [Style.hex(Style.WARN), int(HomeBase.JURY_CONDITION_CAP * 100.0),
+			"if jury-rigged" if jury_preview else "(jury-rigged)"]
+	lines.append(cond_line)
 	for row in STAT_ROWS.get(ptype, []):
 		var key := String(row[0])
 		if key == "pellets" and not base.has("pellets"):
@@ -150,10 +158,13 @@ static func build_text(uid: String, compare_slot: String) -> String:
 				lines.append("[color=%s]◆ %s[/color]" % [Style.hex(Style.COOL), Style.affix_text(a)])
 	var fam := String(base.get("family", ""))
 	if fam != "":
-		var def: Dictionary = PartDB.families.get(fam, {})
-		var counts := BuildStats.family_counts(GameState.loadout)
-		lines.append("[color=%s]%s set[/color] (%d/%d equipped): %s" % [Style.hex(Style.ACCENT), PartDB.family_name(fam),
-			int(counts.get(fam, 0)), int(def.get("threshold", 3)), BuildStats.describe_mods(def.get("mods", {}))])
+		# Set tiers (C79): 2/3/4-piece bonuses, reached ones in green.
+		var n := int(BuildStats.family_counts(GameState.loadout).get(fam, 0))
+		lines.append("[color=%s]%s set[/color] (%d equipped)" % [Style.hex(Style.ACCENT), PartDB.family_name(fam), n])
+		for t in BuildStats.family_tiers(fam):
+			var need := int((t as Dictionary).get("pieces", 3))
+			var col := Style.GOOD if n >= need else (Style.TEXT_DIM if n + 1 >= need else Style.TEXT_FAINT)
+			lines.append("[color=%s]  %s %dpc  %s[/color]" % [Style.hex(col), "■" if n >= need else "□", need, BuildStats.tier_text(t)])
 
 	var where := GameState.equipped_slot(uid)
 	if where != "":
@@ -161,8 +172,12 @@ static func build_text(uid: String, compare_slot: String) -> String:
 
 	if compare_slot != "" and where != compare_slot:
 		lines.append("")
-		lines.append("[color=%s]IF FITTED TO %s[/color] [color=%s](replaces %s)[/color]" % [Style.hex(Style.ACCENT),
-			String(PartDB.SLOT_LABELS[compare_slot]).to_upper(), Style.hex(Style.TEXT_FAINT), cmp_name if cmp_name != "" else "nothing"])
+		if jury_preview:
+			lines.append("[color=%s]IF FITTED JURY-RIGGED TO %s[/color] [color=%s](replaces %s)[/color]" % [Style.hex(Style.WARN),
+				String(PartDB.SLOT_LABELS[compare_slot]).to_upper(), Style.hex(Style.TEXT_FAINT), cmp_name if cmp_name != "" else "nothing"])
+		else:
+			lines.append("[color=%s]IF FITTED TO %s[/color] [color=%s](replaces %s)[/color]" % [Style.hex(Style.ACCENT),
+				String(PartDB.SLOT_LABELS[compare_slot]).to_upper(), Style.hex(Style.TEXT_FAINT), cmp_name if cmp_name != "" else "nothing"])
 		var now := Logic.current_stats()
 		var then := Logic.preview_stats(compare_slot, uid)
 		for row in [["dps", "DPS", true], ["total_hp", "Total HP", true], ["speed", "Speed", true], ["weight", "Weight", false], ["power_draw", "Power draw", false], ["cargo", "Cargo", true], ["rating", "Rating", true]]:
@@ -185,18 +200,18 @@ static func build_text(uid: String, compare_slot: String) -> String:
 		var oh_b := float(then["overheat_secs"])
 		if not is_equal_approx(oh_a, oh_b):
 			lines.append("Heat  %s → %s" % [_heat_word(oh_a), _heat_word(oh_b)])
-		var new_sets: Array = (then["sets"] as Array).filter(func(f: String) -> bool: return not (now["sets"] as Array).has(f))
-		for f in new_sets:
-			lines.append("[color=%s]Completes the %s set![/color]" % [Style.hex(Style.GOOD), PartDB.family_name(String(f))])
-		var lost_sets: Array = (now["sets"] as Array).filter(func(f: String) -> bool: return not (then["sets"] as Array).has(f))
-		for f in lost_sets:
-			lines.append("[color=%s]Breaks the %s set[/color]" % [Style.hex(Style.BAD), PartDB.family_name(String(f))])
+		for l in set_change_lines(now.get("set_tiers", {}), then.get("set_tiers", {})):
+			lines.append(l)
 		for e in then["errors"]:
 			if not (now["errors"] as Array).has(e):
 				lines.append("[color=%s]%s[/color]" % [Style.hex(Style.BAD), e])
 		var t := int(base.get("tier", 0))
 		if HomeBase.is_tier_locked(t) and where == "":
 			if HomeBase.can_jury_rig(t):
+				lines.append("[color=%s]Jury-rig: %s[/color]" % [Style.hex(Style.WARN), HomeBase.jury_cost_text(t)])
+				var short := HomeBase.jury_pay_block(t)
+				if short != "":
+					lines.append("[color=%s]%s[/color]" % [Style.hex(Style.BAD), short])
 				lines.append("[color=%s]%s · Click twice to jury-rig · Right-click: workshop[/color]" % [Style.hex(Style.BAD), HomeBase.tier_lock_label(t)])
 			else:
 				lines.append("[color=%s]%s · Right-click: workshop[/color]" % [Style.hex(Style.BAD), HomeBase.tier_lock_label(t)])
@@ -215,15 +230,24 @@ static func lock_lines(uid: String) -> Array[String]:
 	if not HomeBase.is_tier_locked(t):
 		return out
 	var cap := int(HomeBase.JURY_CONDITION_CAP * 100.0)
+	var wm := HomeBase.jury_wear_mult()
 	if GameState.is_jury_rigged(uid):
-		out.append("[color=%s][b]JURY-RIGGED[/b]: affixes off, condition counts as %d%% at most. %s, then it fits properly.[/color]" % [Style.hex(Style.WARN), cap, HomeBase.tier_lock_label(t)])
+		out.append("[color=%s][b]JURY-RIGGED[/b]: affixes off, condition counts as %d%% at most%s. %s, then it fits properly.[/color]" % [Style.hex(Style.WARN), cap,
+			", wears %sx faster" % str(snappedf(wm, 0.1)).trim_suffix(".0") if wm > 1.0 else "", HomeBase.tier_lock_label(t)])
 		return out
 	out.append("[color=%s][b]LOCKED[/b]  %s[/color]" % [Style.hex(Style.BAD), HomeBase.tier_lock_label(t)])
 	if HomeBase.can_jury_rig(t):
-		out.append("[color=%s]Can be jury-rigged now: click it twice (affixes off, condition capped at %d%%). Or keep it for later.[/color]" % [Style.hex(Style.TEXT_DIM), cap])
+		out.append("[color=%s]Can be jury-rigged now: click it twice (%s; affixes off, condition capped at %d%%). Or keep it for later.[/color]" % [Style.hex(Style.TEXT_DIM), HomeBase.jury_cost_text(t), cap])
 	else:
 		out.append("[color=%s]Too far over your assembly to jury-rig. Keep it for later.[/color]" % Style.hex(Style.TEXT_DIM))
 	return out
+
+
+## A copy of `inst` flagged jury-rigged (for previews; the real one is untouched).
+static func _as_jury(inst: Dictionary) -> Dictionary:
+	var c := inst.duplicate(true)
+	c["jury"] = true
+	return c
 
 
 static func _heat_word(secs: float) -> String:
@@ -244,3 +268,25 @@ static func make_control(uid: String, compare_slot: String) -> Control:
 	r.custom_minimum_size.x = 340.0 * A11y.text_scale  # C55: text size
 	A11y.scale_text(r)
 	return r
+
+
+## Set-tier changes between two builds' "set_tiers" (C79): "Hydraulic
+## 3-piece bonus!" when a tier is reached, "Drops the Arc set to 2-piece" /
+## "Breaks the Arc set" when one is lost.
+static func set_change_lines(now_t: Dictionary, then_t: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	var fams: Array = now_t.keys()
+	for f in then_t:
+		if not fams.has(f):
+			fams.append(f)
+	fams.sort()
+	for f in fams:
+		var a := int(now_t.get(f, 0))
+		var b := int(then_t.get(f, 0))
+		if b > a:
+			out.append("[color=%s]%s %d-piece bonus![/color]" % [Style.hex(Style.GOOD), PartDB.family_name(String(f)), b])
+		elif b < a and b > 0:
+			out.append("[color=%s]Drops the %s set to %d-piece[/color]" % [Style.hex(Style.BAD), PartDB.family_name(String(f)), b])
+		elif b < a:
+			out.append("[color=%s]Breaks the %s set[/color]" % [Style.hex(Style.BAD), PartDB.family_name(String(f))])
+	return out

@@ -12,6 +12,8 @@ extends Node3D
 ##   HubBaseBench    side-project corner of the home Workbench station (pocket drone)
 ##   HubBaseLocker   personal locker with your callsign
 ##   HubBaseBot      a cat-like maintenance bot that follows the pilot
+##   HomeTrophyWall  trophy wall on the north wall (scripts/home/trophy_wall.gd, C88)
+##   HubBaseCollectorCase  glass display cabinet for collection sets (C87)
 ## The mirror on the east wall (13.65, 0, 30) belongs to the plaza_life module.
 
 const WALL := Color(0.18, 0.19, 0.22)
@@ -28,6 +30,8 @@ const OBSTACLES: Array[Vector3] = [
 	Vector3(0.0, 20.6, 1.4),                       # intel table
 	Vector3(8.4, 12.9, 1.1),                       # supply fabricator
 	Vector3(13.3, 17, 0.9),                        # locker
+	Vector3(10.9, 12.5, 1.35),                     # collector's case (north wall, east of the fabricator)
+	Vector3(3.3, 12.6, 1.2), Vector3(5.5, 12.6, 1.2),   # trophy wall (north wall, C88)
 	Vector3(13.3, 30, 1.0),                        # mirror
 	Vector3(-13.3, 18, 0.7),                       # run board
 	Vector3(-10.3, 34.9, 0.9), Vector3(-8.7, 34.9, 0.9),   # couch
@@ -43,10 +47,12 @@ var board: HubBaseBoard
 var pipe: HomePipe        # travel pipe capsule (home side)
 var hangar: HomeHangar    # west wing: assembly, robot storage, repair dock, recycler
 var quarters: HomeQuarters  # quarters stations: workbench, bunk, intel table, fabricator, planner
+var trophies: HomeTrophyWall  # C88: trophy wall on the north wall
 var coffee: HubBaseCoffee
 var bench: HubBaseBench
 var locker: HubBaseLocker
 var bot: HubBaseBot
+var collector_case: HubBaseCollectorCase
 
 
 func build(p_hub: Hub) -> void:
@@ -56,12 +62,14 @@ func build(p_hub: Hub) -> void:
 	pipe = _add(HomePipe.new(), "HomePipe") as HomePipe
 	hangar = _add(HomeHangar.new(), "Hangar") as HomeHangar
 	quarters = _add(HomeQuarters.new(), "Quarters") as HomeQuarters
+	trophies = _add(HomeTrophyWall.new(), "TrophyWall") as HomeTrophyWall
 	rig = _add(HubBaseRig.new(), "LinkRig") as HubBaseRig
 	display = _add(HubBaseDisplay.new(), "DisplayStand") as HubBaseDisplay
 	board = _add(HubBaseBoard.new(), "RunBoard") as HubBaseBoard
 	coffee = _add(HubBaseCoffee.new(), "Coffee") as HubBaseCoffee
 	bench = _add(HubBaseBench.new(), "Workbench") as HubBaseBench
 	locker = _add(HubBaseLocker.new(), "Locker") as HubBaseLocker
+	collector_case = _add(HubBaseCollectorCase.new(), "CollectorCase") as HubBaseCollectorCase
 	bot = _add(HubBaseBot.new(), "MaintBot") as HubBaseBot
 
 

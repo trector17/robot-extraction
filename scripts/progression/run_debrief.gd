@@ -111,8 +111,13 @@ func _ready() -> void:
 	if float(debrief.get("death_fraction", 1.0)) < 1.0:
 		var why := String(debrief.get("reason", ""))  # C121: "Raid timer expired"
 		_row(v, "Link severed%s: XP banked" % ((" (%s)" % why.to_lower()) if why != "" else ""), "%d%%" % int(round(float(debrief["death_fraction"]) * 100.0)), 0, PilotStyle.BAD, true)
+	if int(debrief.get("streak_bonus", 0)) > 0:  # C58
+		var sd: Dictionary = debrief.get("streak", {})
+		_row(v, "Extract streak %d" % int(sd.get("before", 0)), "+%d%%" % int(round(float(sd.get("xp_bonus", 0.0)) * 100.0)), int(debrief["streak_bonus"]), PilotStyle.GOOD)
 	if int(debrief.get("rested_bonus", 0)) > 0:
 		_row(v, "Well rested (home bunk)", "", int(debrief["rested_bonus"]), PilotStyle.GOOD)
+	if int(debrief.get("case_bonus", 0)) > 0:
+		_row(v, "Collector's Case perks", "", int(debrief["case_bonus"]), PilotStyle.GOOD)
 	for c in debrief.get("challenges", []):  # debriefs saved before C44
 		_row(v, "Challenge: %s" % String(c["name"]), "+%d Cr" % int(c.get("credits", 0)), int(c["xp"]), PilotStyle.GOOD)
 	var jobs_done := JobBoard.ready_jobs()  # C44: they pay when torn off the board
@@ -261,8 +266,14 @@ func _set_xp(total: int) -> void:
 			level_label.pivot_offset = level_label.size * 0.5
 			level_label.scale = Vector2(1.4, 1.4)
 			create_tween().tween_property(level_label, "scale", Vector2.ONE, 0.3)
+	if int(lp["need"]) <= 0:
+		# C91: past the cap the bar tracks the next Link Sync rank.
+		var sp := LinkSync.progress(total)
+		PilotStyle.set_bar(xp_fill, float(sp["ratio"]))
+		xp_text.text = ("SYNC %d  %s / %s" % [int(sp["rank"]), PilotScreen._num(int(sp["into"])), PilotScreen._num(int(sp["need"]))]) if int(sp["need"]) > 0 else "SYNC %d" % int(sp["rank"])
+		return
 	PilotStyle.set_bar(xp_fill, float(lp["ratio"]))
-	xp_text.text = "%s / %s" % [PilotScreen._num(int(lp["into"])), PilotScreen._num(int(lp["need"]))] if int(lp["need"]) > 0 else "MAX"
+	xp_text.text = "%s / %s" % [PilotScreen._num(int(lp["into"])), PilotScreen._num(int(lp["need"]))]
 
 
 func _gui_input(event: InputEvent) -> void:

@@ -10,7 +10,7 @@ A playable demo of the robot extraction game, built in **Godot 4.8** with placeh
 
 ## Quick playtest
 
-- **Just play:** download `Scrapline.exe` from the [playtest-latest release](https://github.com/trector17/robot-extraction/releases/tag/playtest-latest) (or [playtest-demo](https://github.com/trector17/robot-extraction/releases/tag/playtest-demo) for the newest features) and double-click it. No Godot needed. A new build is published on every push to `main` and `demo`.
+- **Just play:** download `Scrapline.exe` from the [playtest-latest release](https://github.com/trector17/robot-extraction/releases/tag/playtest-latest) (or [playtest-demo](https://github.com/trector17/robot-extraction/releases/tag/playtest-demo) for the newest features) and double-click it. No Godot needed. A new build of `main` is published once a day (when it changed), or on demand from Actions → Playtest build (Windows) → Run workflow.
 - **Run from source on Windows:** clone with GitHub Desktop once, then click **Pull** and double-click `Playtest.bat` (or `Open-Editor.bat`).
 
 Full steps: [docs/PLAYTESTING.md](docs/PLAYTESTING.md).
@@ -69,7 +69,8 @@ You see through the robot's optics (headset view) by default. Press **V** (or **
 | Fire left / right arm | Left / right mouse | LT / RT |
 | Heavy melee (fist, club, hammer) | Hold fire to charge, release to swing | Same |
 | Boost (hold, adds heat) | Shift | LB |
-| Boost dash (22 heat, 1.2 s cooldown) | Space | X |
+| Boost dash (22 heat, 1.2 s cooldown). The first 0.12 s grazes: hits pass through, refund heat and charge Overdrive | Space | X |
+| Guard with a melee arm (blocks 60% melee, 25% kinetic from the front; a hit right after raising it is parried and staggers the attacker) | Ctrl (hold) | LT + RT (hold both) |
 | Vent heat (no firing, +25% damage taken while venting) | R | B |
 | Switch headset / drone camera | V | Y |
 | Pick up a part | E (tap) | A |
@@ -107,6 +108,8 @@ Tuning for camera, sensitivity, dash and per-locomotion momentum is in `data/mec
 10. **Broke?** **Deploy free Junkyard Bot** in the mech bay always works. It costs nothing, never loses anything, and keeps whatever it extracts.
 11. **Move out.** At pilot level 5, buy a home lot (2,500 Credits + 200 Scrap) at the **HOME PIPE** kiosk by the Base window on the Plaza. Your own **Base** comes with a link rig, a Robot Assembly that fits Refined parts (later marks fit Legendary and Mystic), a mirror, and room to build more stations, such as a Workbench that cracks crates free with your own tools.
 
+**Go back for your wreck.** When the link is severed (death, the raid clock, quitting or a crash), your bot's wreck stays where it fell, with most of the parts the zone rule took and about half the haul and Scrap. It's marked on the mech bay map card and on the in-run map (M), with a recovery beacon beside it. Link into that map within 2 runs to strip it again; scavengers take a part each run you leave it. Recall-tagged parts came home, so they aren't in it, and junkyard bot runs leave no wreck. Tuning: `data/mechanics/wreck_recovery.json`.
+
 **Quitting mid-run counts as a severed link.** Quitting to desktop, closing the window or a crash during a run applies that zone's death rule: in the Outer Yard you lose the haul, in the Red Yard you also lose your equipped parts. The pause menu warns you first.
 
 ## 6. What's in the demo
@@ -129,7 +132,7 @@ Finding your way: the **Plaza directory** board on the Base's east wall, right o
 | Plaza | Directory board and floor guide lines, statue of the Brass Tusk, billboard and news ticker, a crowd of pilots, 5 named NPCs with tips, the HOME PIPE kiosk (home lots from level 5) |
 | The Ring (north) | Ranked Ring fights (25 Cr entry, wins pay Credits and Fame): choose SIM BOUT or PILOT (you fly it) before the rival is drawn from your rating band. Your Fame rank sets your division. Watch live with 3 cameras, replay shelf, bet Chips on exhibition fights at the bookie's booth. Parts are never lost in the Ring |
 | Lucky Bolt Casino (west) | Cashier (Credits to Chips), 2 blackjack tables, roulette, 4 slot machines, bar. Session timer and net win/loss shown inside |
-| Vendor Row (east) | Gearhead's Salvage (buy parts; sell parts, valuables and collection sets at full price), Scrap Exchange, Job Board, Quartermaster (Red Yard supplies, crates and keys by Fame rank), Threadbare Tailor (pilot cosmetics), Rust Ramen |
+| Vendor Row (east) | Gearhead's Salvage (buy parts; sell parts, valuables and collection sets at full price), Scrap Exchange, Job Board, Quartermaster (Red Yard supplies, crates and keys by Fame rank), Threadbare Tailor (fitting room: try cosmetics on a copy of your pilot on a turntable, then buy and wear), Rust Ramen |
 | Neon Nook Arcade (east) | 3 original minigames (Scrap Stacker, Rivet Rush, Core Breach), tickets and prize counter, claw machine |
 | Base (home lot, level 5+) | Your own link rig, robot hangar with the Robot Assembly (higher marks fit higher tiers), mirror (change your look), Wanted board, Neural Link terminal, run board, and stations you build: Workbench (crack crates free with your own tools), Bunk, Recycler, Repair Dock and more |
 
@@ -139,7 +142,7 @@ All gambling uses Chips bought with in-game Credits. A new pilot on the Real eco
 
 ### Robot builder (the garage)
 
-The garage is a full mech bay: 89 parts across 6 slots (chassis, locomotion, two arms, core and an AI chip), unique parts with condition, fusion stars and refine levels, 6 part families with 3-piece set bonuses, a workshop (repair, fuse, refine, break down, fabricate, research) and a companion bot you program with IF/THEN logic chips. Design and interfaces: [docs/robot-builder.md](docs/robot-builder.md).
+The garage is a full mech bay: 89 parts across 6 slots (chassis, locomotion, two arms, core and an AI chip), unique parts with condition, fusion stars and refine levels, 8 part families with 2, 3 and 4-piece set bonuses, a workshop (repair, fuse, refine, break down, fabricate, research) and a companion bot you program with IF/THEN logic chips. Design and interfaces: [docs/robot-builder.md](docs/robot-builder.md).
 
 ### Deployment: Rustfield
 
@@ -282,7 +285,7 @@ Credits, Chips and Fame live in one ledger (`HubState`) shared by the Salvage Ba
 
 ## 7. Tests
 
-Every system has a headless test scene that prints PASS or FAIL for each check and exits with a non-zero code on any failure. CI runs all of them on every push to `demo` and on every pull request.
+Every system has a headless test scene that prints PASS or FAIL for each check and exits with a non-zero code on any failure. Every merge is checked by running `tests/run_all.sh` locally before it lands. The GitHub "Smoke test" workflow runs only on demand (Actions → Smoke test → Run workflow), so the private repo stays inside its free Actions minutes.
 
 ```bash
 # Run everything (about 5 minutes)
@@ -306,6 +309,9 @@ godot --headless --path . res://tests/flow_test.tscn    # end-to-end: hub → li
 | `nemesis_test` | Callsigns (deterministic, unique), roster save/load (and old saves), trait AI hooks, a real Red Yard run: rival kills you and steals the actual part, nemesis returns announced with it fitted, kill them and recover it, bounty paid only on extract, revenge, retirement, Wanted board in the Base |
 | `gadgets_test` | Gadget data, belt save/load (and old saves), every gadget effect, garage panel, a scripted run with keys (lost on death, kept on extract) |
 | `abilities_test` | Core ability data and core mapping (with fallbacks), every ability's effect on real robots, cooldowns and heat gate, AI use (elites, boss, rivals), garage tooltip, a scripted run with the C key (112 checks) |
+| `snapshot_diff_test` | The visual snapshot pixel diff, thresholds and report |
+
+**Visual regression snapshots** (local only, needs a renderer): `tests/visual/snapshot.sh compare` renders 13 fixed scenes (fixed seeds and cameras) and compares them with `tests/visual/baseline/`, writing a report with per-image pixel differences and diff images. See [docs/visual-snapshots.md](docs/visual-snapshots.md).
 
 ## How it's built
 
@@ -342,4 +348,5 @@ Scenes are built from code, so the editor shows an empty `main.tscn`. Press **F5
 - Gadget belt: [docs/gadgets.md](docs/gadgets.md)
 - Core abilities: [docs/abilities.md](docs/abilities.md)
 - Rival nemeses: [docs/nemesis.md](docs/nemesis.md)
+- Visual regression snapshots: [docs/visual-snapshots.md](docs/visual-snapshots.md)
 - All tuning data lives in `data/` (`parts.json`, `builder/`, `maps.json`, `loot.json`, `progression.json`, `gadgets.json`, `abilities.json`, `events.json`, `nemesis.json`, `hub/`)

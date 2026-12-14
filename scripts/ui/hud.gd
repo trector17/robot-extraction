@@ -44,6 +44,7 @@ void fragment() {
 const FxDirectorScript := preload("res://scripts/fx/fx_director.gd")
 const ReticleScript := preload("res://scripts/fx/reticle.gd")
 const ReticleStyles := preload("res://scripts/fx/reticle_styles.gd")
+const MeleeMagnetCfg := preload("res://scripts/combat/melee_magnet.gd")
 const CombatCfg := preload("res://scripts/combat/combat_config.gd")
 
 const BOOT_TIME := 1.5
@@ -99,7 +100,9 @@ var integrity_critical: bool = false
 var _hurt: float = 0.0
 var _last_usec: int = 0
 var part_rows: Dictionary = {}   # slot -> {bar, label}
+var _damage_pulse_t := 0.0  # C66: PART DAMAGE MAP amber pulse clock
 var part_list_box: VBoxContainer  # PART DAMAGE MAP rows live here (rebuilt on refit)
+var silhouette: DamageSilhouette  # C103: robot outline beside the rows, parts tinted by damage
 var heat_bar: ProgressBar
 var heat_label: Label
 var cargo_label: Label
@@ -138,6 +141,8 @@ func bind(p: PlayerRobot) -> void:
 	add_child(fx)
 	fx.sfx.play_2d.call_deferred("boot", -8.0)
 	FieldTips.attach(self)  # C25: first-time tips (scripts/ui/tips.gd)
+	_bind_guard(p)  # C72: GRAZE / BLOCK / PARRY reticle tags
+	preload("res://scripts/ui/ram_hint.gd").attach(self)  # C73: shoulder-ram hint once both arms are gone
 
 
 func _label(text: String, size: int, color: Color = Color.WHITE) -> Label:
@@ -224,9 +229,16 @@ func _build() -> void:
 	panel.position = Vector2(16, 16)
 	panel.add_theme_stylebox_override("panel", _hud_box(Color(0.02, 0.05, 0.07, 0.62), Color(0.35, 0.95, 1.0, 0.35)))
 	add_child(panel)
+	# C103 (H47): robot silhouette beside the rows; the rows keep exact numbers.
+	var dmg_hb := HBoxContainer.new()
+	dmg_hb.add_theme_constant_override("separation", 10)
+	panel.add_child(dmg_hb)
+	silhouette = DamageSilhouette.create(player)
+	silhouette.critical_ratio = LOW_INTEGRITY
+	dmg_hb.add_child(silhouette)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 3)
-	panel.add_child(vb)
+	dmg_hb.add_child(vb)
 	var title := _label("PART DAMAGE MAP", 13, Color(0.55, 0.95, 1.0))
 	title.add_theme_constant_override("outline_size", 3)
 	vb.add_child(title)
@@ -384,23 +396,28 @@ func _build_part_rows() -> void:
 			continue
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
-		var tag := _label(String(PART_TAGS.get(slot, slot.to_upper())), 11, Color(0.55, 0.75, 0.8))
+		var tag := _label(String(PART_TAGS.get(slot, slot.to_upper())), UiFont.size(11), Color(0.55, 0.75, 0.8))  # C103: C125 floor
 		tag.custom_minimum_size = Vector2(78, 0)
 		tag.add_theme_constant_override("outline_size", 3)
 		row.add_child(tag)
 		var name_l := _label(PartDB.part_name(String(player.parts[slot]["id"])), 14)
-		name_l.custom_minimum_size = Vector2(170, 0)
+		name_l.custom_minimum_size = Vector2(160, 0)
 		name_l.clip_text = true
 		var bar := ProgressBar.new()
-		bar.custom_minimum_size = Vector2(130, 10)
+		bar.custom_minimum_size = Vector2(120, 10)
 		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		bar.show_percentage = false
 		bar.max_value = 100
 		_style_bar(bar)
+		var pct := _label("100%", 13, Color(0.85, 0.92, 0.95))  # C103: exact number beside the bar
+		pct.custom_minimum_size = Vector2(46, 0)
+		pct.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		pct.add_theme_constant_override("outline_size", 3)
 		row.add_child(name_l)
 		row.add_child(bar)
+		row.add_child(pct)
 		part_list_box.add_child(row)
-		part_rows[slot] = {"bar": bar, "label": name_l, "row": row, "flash": 0.0}
+		part_rows[slot] = {"bar": bar, "label": name_l, "row": row, "flash": 0.0, "tag": tag, "pct": pct}
 
 
 func _on_player_refitted() -> void:
@@ -449,6 +466,7 @@ func open_inventory() -> bool:
 	inventory_screen = InventoryScreen.new().setup_run(player)
 	inventory_screen.closed.connect(close_inventory)
 	add_child(inventory_screen)
+	UiMotion.open(inventory_screen)  # C106
 	player.controls_enabled = false
 	player.release_all_weapons()
 	if DisplayServer.get_name() != "headless":
@@ -467,6 +485,7 @@ func open_loot(source: Node3D) -> bool:
 	loot_screen = LootScreen.new().setup(player, source)
 	loot_screen.closed.connect(close_loot)
 	add_child(loot_screen)
+	UiMotion.open(loot_screen)  # C106
 	player.controls_enabled = false
 	player.release_all_weapons()
 	if DisplayServer.get_name() != "headless":
@@ -479,7 +498,7 @@ func close_loot() -> void:
 		return
 	var s := loot_screen
 	loot_screen = null
-	s.queue_free()
+	UiMotion.close(s, s.queue_free)  # C106: fades out (instant with Reduce motion)
 	if DisplayServer.get_name() != "headless" and player != null and is_instance_valid(player) and not player.dead and not _run_over():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	# Closing with E: keep the robot's hands off Interact until E is
@@ -497,7 +516,7 @@ func close_inventory() -> void:
 		return
 	var s := inventory_screen
 	inventory_screen = null
-	s.queue_free()
+	UiMotion.close(s, s.queue_free)  # C106
 	if player != null and not player.dead and not _run_over():
 		player.controls_enabled = true
 		if DisplayServer.get_name() != "headless":
@@ -672,11 +691,40 @@ func on_player_hit(kind: String, slot: String, crit: bool) -> void:
 		reticle.show_hit(kind, String(PART_TAGS.get(slot, slot.to_upper())), crit)
 
 
+## C72: dash graze and melee guard flash a tag beside the reticle.
+func _bind_guard(p: PlayerRobot) -> void:
+	var g := DashGuard.of(p)
+	if g != null and not g.defended.is_connected(on_player_defended):
+		g.defended.connect(on_player_defended)
+
+
+func on_player_defended(kind: String, _amount: float) -> void:
+	if reticle == null:
+		return
+	match kind:
+		"graze":
+			reticle.tag_text = "GRAZE"
+			reticle.tag_color = DashGuard.COL_GRAZE
+		"parry":
+			reticle.tag_text = "PARRY"
+			reticle.tag_color = DashGuard.COL_PARRY
+		_:
+			reticle.tag_text = "BLOCK"
+			reticle.tag_color = DashGuard.COL_GUARD
+	reticle.tag_t = reticle.TAG_TIME
+	if kind == "graze":
+		log_msg("GRAZE: the hit slipped past your dash. Heat vented, Overdrive charged.", "combat")
+	elif kind == "parry":
+		log_msg("PARRY: attacker staggered, Overdrive charged.", "combat")
+
+
 ## Called by FxDirector when the player takes damage.
 func on_player_damaged(slot: String, attacker: Robot) -> void:
 	_hurt = 1.0
 	if part_rows.has(slot):
 		part_rows[slot]["flash"] = ROW_FLASH_TIME
+	if silhouette:
+		silhouette.flash(slot)
 	_window_hit(slot, attacker)
 	if attacker == null or not is_instance_valid(attacker) or reticle == null:
 		return
@@ -790,14 +838,33 @@ func _update_reticle(delta: float) -> void:
 		if player.has_method("get_charge"):
 			charge = float(player.call("get_charge", slot))
 		var st := {"ready": ready, "ok": player.has_weapon(slot) and player.shutdown_timer <= 0.0, "charge": charge}
+		st["damaged"] = DamageLook.severity(player, slot)  # C66: amber half for a damaged arm
 		_fill_family_state(st, w, deg, px_per_deg, aim_dist, foe)
 		reticle.arm_state[slot] = st
 	want += spread_deg * px_per_deg
 	want = clampf(want, Reticle.MIN_GAP, Reticle.MAX_GAP)
 	reticle.gap = lerpf(reticle.gap, want, clampf(SPREAD_SMOOTH * delta, 0.0, 1.0))
 	reticle.over_enemy = foe != null
+	_update_magnet_bracket(cam)
 	reticle.tick(delta)
 	scan_card.track(player, foe, String(probe["slot"]), delta, modal_open() or player.dead or _run_over())
+
+
+## C69: bracket on the robot the last melee swing bent toward.
+func _update_magnet_bracket(cam: Camera3D) -> void:
+	reticle.magnet_a = 0.0
+	var t: Robot = player.magnet_target
+	if t == null or not is_instance_valid(t) or t.dead or cam == null:
+		return
+	var p := t.chest_point()
+	if cam.is_position_behind(p):
+		return
+	var dur := maxf(0.01, MeleeMagnetCfg.num("bracket_time", 0.45))
+	reticle.magnet_a = clampf(player.magnet_time / dur, 0.0, 1.0)
+	reticle.magnet_pos = cam.unproject_position(p)
+	# Half-size from a ~1.2 m box at the target's distance.
+	var edge := cam.unproject_position(p + cam.global_transform.basis.x * 1.2)
+	reticle.magnet_half = clampf(reticle.magnet_pos.distance_to(edge), 18.0, 220.0)
 
 
 ## Adds the per-weapon crosshair fields (reticle_styles.gd) for one arm.
@@ -896,6 +963,7 @@ func _process(delta: float) -> void:
 	_last_usec = now
 	_update_reticle(rdelta)
 	_hurt = maxf(0.0, _hurt - rdelta * 2.5)
+	_damage_pulse_t += rdelta
 	for slot in part_rows:
 		var row: Dictionary = part_rows[slot]
 		var f := maxf(0.0, float(row["flash"]) - rdelta)
@@ -909,7 +977,14 @@ func _process(delta: float) -> void:
 		var bar: ProgressBar = row["bar"]
 		var ratio := clampf(float(p["hp"]) / maxf(1.0, float(p["max_hp"])), 0.0, 1.0)
 		bar.value = ratio * 100.0
-		bar.modulate = Color(1.0, 0.25, 0.2).lerp(Color(0.3, 1.0, 0.4), ratio)
+		bar.modulate = DamageSilhouette.health_color(ratio)  # C103: same ramp as the silhouette (colour-blind aware)
+		(row["pct"] as Label).text = "%d%%" % int(round(ratio * 100.0)) if not p["destroyed"] else "0%"
+		# C66: a part past its damage threshold pulses its tag amber.
+		var sev := DamageLook.severity(player, slot)
+		var tag_col := Color(0.55, 0.75, 0.8)
+		if sev > 0.0:
+			tag_col = tag_col.lerp(Reticle.COL_DAMAGED, 0.55 + 0.45 * absf(sin(_damage_pulse_t * (3.0 + 4.0 * sev))))
+		(row["tag"] as Label).add_theme_color_override("font_color", tag_col)
 		if p["destroyed"]:
 			(row["label"] as Label).add_theme_color_override("font_color", Color(1, 0.3, 0.3))
 			(row["label"] as Label).text = "DESTROYED"

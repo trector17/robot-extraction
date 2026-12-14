@@ -3,6 +3,7 @@
   "unlock_level": 5,
   "lot_cost": {"credits": 2500, "scrap": 200},
   "bay_max_tier": 2,
+  "jury_rig": {"_readme": "C123: fitting a part one tier over your assembly (jury-rig) costs Scrap per fit (by part tier) and the part wears faster while jury-rigged (wear_mult x the normal end-of-run wear). Its condition already counts as at most HomeBase.JURY_CONDITION_CAP (60%).", "scrap_by_tier": {"3": 40, "4": 120, "5": 300}, "wear_mult": 2.0},
   "built_with_lot": ["pilot_station", "assembly", "planner"],
   "stations": [
     {"id": "pilot_station", "name": "Pilot Station", "room": "base",
@@ -32,7 +33,7 @@
        {"name": "Mk II", "level": 26, "cost": {"credits": 9000, "scrap": 900}, "xp_bonus": 0.15, "desc": "Rested runs earn +15% pilot XP"}
      ]},
     {"id": "recycler", "name": "Recycler", "room": "hangar",
-     "desc": "Breaks junk-tier parts into Scrap at a better rate than the vendors.",
+     "desc": "Breaks parts into Scrap for more than the Workshop pays, and pays Scrap for junk the Workshop calls worthless.",
      "levels": [
        {"name": "Mk I", "level": 7, "cost": {"credits": 1200, "scrap": 150}, "scrap_bonus": 0.15},
        {"name": "Mk II", "level": 24, "cost": {"credits": 8000, "scrap": 1000}, "scrap_bonus": 0.30, "desc": "+30% Scrap from recycled junk"}
@@ -51,6 +52,12 @@
      "levels": [
        {"name": "Mk I", "level": 11, "cost": {"credits": 3500, "scrap": 400}, "prints": 1},
        {"name": "Mk II", "level": 22, "cost": {"credits": 9000, "scrap": 1000}, "prints": 2, "desc": "Prints two free supplies a day"}
+     ]},
+    {"id": "firing_range", "name": "Firing Range", "room": "hangar",
+     "desc": "Test booth: link in and fire your current build at target dummies. Shows DPS, per-arm damage, heat and shots. No wear, no loot.",
+     "levels": [
+       {"name": "Mk I", "level": 6, "cost": {"credits": 1500, "scrap": 150}, "targets": ["post", "sled"]},
+       {"name": "Mk II", "level": 14, "cost": {"credits": 5000, "scrap": 600}, "targets": ["post", "sled", "drone"], "desc": "Range adds hover drones (moving air targets)"}
      ]},
     {"id": "planner", "name": "Base Planner", "room": "base",
      "desc": "Wall tablet: decorate the base from an overhead view.",

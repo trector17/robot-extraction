@@ -116,9 +116,9 @@
     {"id": "featherweight", "name": "Featherweight", "slot": "chip", "tier": 2, "weight": 0, "power": 2, "mods": {"speed_pct": 12, "capacity_pct": -10}, "behaviour": "kiter", "desc": "Strips every servo limiter for raw pace."},
     {"id": "ion_whisper", "name": "Ion Whisper", "slot": "chip", "tier": 2, "family": "ion", "weight": 0, "power": 1, "mods": {"cooling_pct": 10, "output_add": 2}, "behaviour": "careful", "desc": "Tunes the core's field to a calm hum."},
     {"id": "kiln_logic", "name": "Kiln Logic", "slot": "chip", "tier": 2, "family": "thermal", "weight": 1, "power": 1, "mods": {"cooling_pct": 25, "damage_pct": -3}, "behaviour": "suppressor", "desc": "Vents heat on a schedule. Lays down steady fire."},
-    {"id": "red_mist", "name": "Red Mist", "slot": "chip", "tier": 3, "weight": 0, "power": 2, "mods": {"damage_pct": 20, "hp_pct": -10, "cooling_pct": -15}, "behaviour": "berserker", "desc": "Disables the fear subroutine. And several safety ones."},
+    {"id": "red_mist", "name": "Red Mist", "slot": "chip", "tier": 3, "family": "thermal", "weight": 0, "power": 2, "mods": {"damage_pct": 20, "hp_pct": -10, "cooling_pct": -15}, "behaviour": "berserker", "desc": "Disables the fear subroutine. And several safety ones."},
     {"id": "overvolt_daemon", "name": "Overvolt Daemon", "slot": "chip", "tier": 3, "family": "tesla", "weight": 0, "power": 0, "mods": {"output_add": 6, "cooling_pct": -10}, "behaviour": "aggressive", "desc": "Overrides the core governor. Smells faintly of ozone."},
-    {"id": "ghost_routine", "name": "Ghost Routine", "slot": "chip", "tier": 4, "weight": 0, "power": 3, "mods": {"speed_pct": 15, "cooling_pct": 10, "hp_pct": -5}, "behaviour": "skirmisher", "desc": "Hit, fade, circle, hit again."},
-    {"id": "oracle_shard", "name": "Oracle Shard", "slot": "chip", "tier": 5, "weight": 0, "power": 3, "mods": {"damage_pct": 12, "cooling_pct": 15, "output_add": 4}, "behaviour": "tactician", "desc": "Mystic mind-fragment. It seems to know what you'll do next."}
+    {"id": "ghost_routine", "name": "Ghost Routine", "slot": "chip", "tier": 4, "family": "signal", "weight": 0, "power": 3, "mods": {"speed_pct": 15, "cooling_pct": 10, "hp_pct": -5}, "behaviour": "skirmisher", "desc": "Hit, fade, circle, hit again."},
+    {"id": "oracle_shard", "name": "Oracle Shard", "slot": "chip", "tier": 5, "family": "optics", "weight": 0, "power": 3, "mods": {"damage_pct": 12, "cooling_pct": 15, "output_add": 4}, "behaviour": "tactician", "desc": "Mystic mind-fragment. It seems to know what you'll do next."}
   ]
 }

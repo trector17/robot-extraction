@@ -106,6 +106,10 @@ func _hint() -> String:
 
 func _greeting(cf: Dictionary) -> String:
 	var names := names_of(cf)
+	if RingBets.is_grudge(cf):
+		var g: Dictionary = cf["grudge"]
+		return ["Grudge card! Your old friend %s is on it. Back 'em or bury 'em?" % names[0],
+			"%s, %s, against %s. I hear it's personal." % [names[0], String(g.get("title", "")), names[1]]][randi() % 2]
 	var lines := [
 		"Fight %d: %s or %s. What'll it be?" % [int(cf["index"]), names[0], names[1]],
 		"Chips on the trays, friend. Bell's in %s." % ArenaSim.clock(maxf(0.0, float(arena.card_countdown))),
@@ -149,7 +153,7 @@ func _current() -> Dictionary:
 
 
 func names_of(cf: Dictionary) -> Array:
-	return [String(arena.pool[int(cf["a"])]["name"]), String(arena.pool[int(cf["b"])]["name"])]
+	return [String(arena.card_fighter(cf, 0)["name"]), String(arena.card_fighter(cf, 1)["name"])]
 
 
 func select(i: int) -> void:
@@ -247,7 +251,7 @@ func on_fight_locked(cf: Dictionary) -> void:
 		ticket.queue_free()
 	var txt := "THE RING  -  TICKET\nFIGHT #%d\n%s\n%d CHIPS @ %.2f\nseed %s" % [
 		int(cf["index"]), names[side].to_upper(), int(cf["bet"]),
-		ArenaBetting.pool_odds(cf["pools"], side), String(cf["commit"]).substr(0, 10)]
+		ArenaBetting.pool_odds(cf["pools"], side, ArenaBetting.card_fee(cf)), String(cf["commit"]).substr(0, 10)]
 	ticket = ArenaProps.paper(self, Vector2(0.4, 0.28), Vector3(0.45, TOP + 0.05, 1.75), txt, 40)
 	ticket.rotation.y = 0.1
 	ticket_info = {"index": int(cf["index"]), "side": side, "bet": int(cf["bet"]), "names": names, "paid": -1, "claimed": false}
@@ -357,7 +361,8 @@ func refresh() -> void:
 		shown_index = int(cf["index"])
 		var los: Array = arena.card_loadouts(cf)
 		for side in 2:
-			ArenaProps.set_mini_robot(_minis[side], los[side], "player" if side == 0 else "enemy")
+			# a grudge card's nemesis rolls out in enemy colours (C97)
+			ArenaProps.set_mini_robot(_minis[side], los[side], "player" if side == 0 and not RingBets.is_grudge(cf) else "enemy")
 	_refresh_trays(cf)
 	_refresh_board()
 	_layout_rack()
@@ -394,7 +399,7 @@ func _refresh_trays(cf: Dictionary) -> void:
 			_pool_stacks[side] = HubChips.build_stack(self, mini(shown_pool, 6000), Vector3(SIDE_X[side] + 0.2, TOP + 0.03, TRAY_Z - 0.12), 1.8)
 		var l: Label3D = _tray_labels[side]
 		var mine_txt := ("   YOU: %d" % amt) if amt > 0 else ""
-		l.text = "%s   x%.2f\nPOOL %d%s" % [names[side], ArenaBetting.pool_odds(pools, side), pool_amt, mine_txt]
+		l.text = "%s   x%.2f\nPOOL %d%s" % [names[side], ArenaBetting.pool_odds(pools, side, ArenaBetting.card_fee(cf)), pool_amt, mine_txt]
 		var tr: HubClickable = trays[side]
 		tr.tooltip = ("Bets locked" if bool(cf.get("live", false)) else "Back %s: stack %s (right-click takes one back)" % [names[side], HubUI.money(RACK[selected], "chips")])
 	_rack_label.text = "YOUR CHIPS  %d" % HubState.chips
@@ -407,7 +412,7 @@ func _refresh_board() -> void:
 	var names := names_of(cf)
 	var pools: Array = cf["pools"]
 	var live := bool(cf.get("live", false))
-	var head := "FIGHT #%d   " % int(cf["index"])
+	var head := ("GRUDGE CARD #%d   " if RingBets.is_grudge(cf) else "FIGHT #%d   ") % int(cf["index"])
 	if live:
 		head += "LIVE NOW  -  BETS LOCKED"
 	elif not (arena.pending as Dictionary).is_empty():
@@ -419,7 +424,7 @@ func _refresh_board() -> void:
 	(_board["head"] as Label3D).text = head
 	for side in 2:
 		(_board["name%d" % side] as Label3D).text = String(names[side]).to_upper()
-		(_board["odds%d" % side] as Label3D).text = "%.2f" % ArenaBetting.pool_odds(pools, side)
+		(_board["odds%d" % side] as Label3D).text = "%.2f" % ArenaBetting.pool_odds(pools, side, ArenaBetting.card_fee(cf))
 		(_board["pool%d" % side] as Label3D).text = "POOL %d CHIPS" % int(pools[side])
 	var tick := "SEED COMMIT  sha256 %s   ///   " % String(cf["commit"])
 	if last_reveal != "":

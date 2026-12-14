@@ -3,7 +3,9 @@
   "schedule": {
     "count": [2, 4],
     "min_gap": 60,
-    "spread": 150
+    "spread": 150,
+    "late": {"count": [1, 2], "min_gap": 150,
+      "_note": "C63: late-run slots on top of the early schedule above (RaidEventDB.late_schedule). Events with a late_start window (seconds after link-in; on the 30-minute raid clock the Outer Yard goes dark at 1200) are candidates, weighted by late_weight. Each id runs at most once late and keeps its cooldown after an early start."}
   },
   "events": {
     "supply_drop": {
@@ -21,6 +23,8 @@
       "tier_bump": 1,
       "crate_chance": 0.4,
       "crate_tier": [1, 2],
+      "late_start": [660, 1260],
+      "late_weight": 2,
       "converge_radius": 110,
       "rival_claim_seconds": 9.0
     },
@@ -37,6 +41,9 @@
       "escorts": [2, 3],
       "escort_types": ["patrol", "scav"],
       "min_route": 140,
+      "late_start": [600, 1080],
+      "late_weight": 3,
+      "bonus_exit": {"inbound_seconds": 15, "open_seconds": 75, "_note": "C63: a hauler started in a late-run slot carries a salvage transponder: kill it and a Wreck Lift homes in on the wreck (inbound_seconds), then holds open for open_seconds. Not offered if the raid clock can't fit inbound + hold."},
       "spill_containers": ["crate", "toolbox", "box"],
       "crate_tier": [1, 2]
     },
@@ -52,7 +59,9 @@
       "scanner_mult": 0.12,
       "strike_interval": [2.5, 6.0],
       "strike_damage": 28,
-      "strike_radius": 5.0
+      "strike_radius": 5.0,
+      "late_start": [720, 1200],
+      "late_weight": 1
     },
     "bounty_mark": {
       "name": "Bounty Mark",
@@ -65,7 +74,9 @@
       "health_mult": 1.6,
       "condition": [0.88, 1.0],
       "types": ["brute", "sentinel", "patrol"],
-      "names": ["Rustmaw", "Gearjack Vell", "The Tallyman", "Sootfang", "Brass Widow", "Ninebolt", "Old Grindle"]
+      "names": ["Rustmaw", "Gearjack Vell", "The Tallyman", "Sootfang", "Brass Widow", "Ninebolt", "Old Grindle"],
+      "late_start": [600, 960],
+      "late_weight": 1
     },
     "lockdown_vault": {
       "name": "Lockdown Vault",
@@ -79,6 +90,25 @@
       "guard_types": ["patrol", "brute"],
       "containers": ["safe", "server_rack"],
       "crate_tier": [2, 3]
+    },
+    "last_lift": {
+      "name": "Last Lift",
+      "weight": {"outer": 1},
+      "start": [1140, 1320],
+      "late_only": true,
+      "late_start": [1140, 1320],
+      "late_weight": 6,
+      "cooldown": 0,
+      "max_per_run": 1,
+      "inbound_seconds": 30,
+      "open_seconds": 80,
+      "wall_band": [12, 70],
+      "alert_on_land": 25,
+      "noise": 1.0,
+      "guards": 2,
+      "guard_types": ["patrol", "brute"],
+      "min_clock_seconds": 45,
+      "_note": "C63: late-run only. Around the time the raid clock closes the last Outer Yard beacon, an emergency lift drops on an open spot in the Outer Yard just south of the Red Yard wall (wall_band: metres south of the wall). It is inbound for inbound_seconds (flare and map pin), then holds open for open_seconds and leaves for good. High risk: landing adds alert_on_land alert, a loot-noise pull (noise 0..1) and guards rogue bots. Skipped if the raid clock has under inbound + min_clock_seconds left."
     }
   },
   "terminals": {
@@ -90,7 +120,12 @@
       "override": {"name": "Override Terminal", "w": 2, "radius": 45, "disable_seconds": 10, "color": [1.0, 0.85, 0.25]},
       "beacon": {"name": "Lift Beacon", "w": 2, "zones": ["red"], "call_seconds": 20, "color": [0.35, 1.0, 0.45]},
       "cache": {"name": "Cache Lock", "w": 2, "container": "safe", "color": [1.0, 0.45, 0.9]},
-      "vault": {"name": "Vault Terminal", "w": 0, "color": [1.0, 0.35, 0.25]}
+      "vault": {"name": "Vault Terminal", "w": 0, "color": [1.0, 0.35, 0.25]},
+      "courier": {"name": "Courier Uplink", "w": 0, "zones": ["outer"], "chance": 0.35, "per_run": 1,
+        "channel_seconds": 14.0, "radius": 9.0, "abandon_seconds": 8.0, "scrap_cost": 15, "min_clock_seconds": 30.0,
+        "start_alert": 20.0, "alert_per_second": 1.0, "noise": 0.7, "noise_every": 4.0,
+        "color": [0.4, 0.75, 1.0],
+        "_note": "C59: rare uplink (rolled once per run with 'chance', Outer Yard only: the Red Yard is one-way and has no uplink). Hack it, then hold the uplink for channel_seconds within radius metres to ship ONE bag entry (the most valuable find) home at once, safe even if the run fails. Costs scrap_cost Scrap from cargo. Loud: start_alert plus alert_per_second while channelling, and a loot-noise ping (noise 0..1) every noise_every seconds draws bots to the dish. Out of radius the channel pauses; out for abandon_seconds it drops and the uplink locks out. Goes dark with the Outer Yard on the raid clock, and won't start with under min_clock_seconds + channel_seconds left."}
     }
   },
   "hack": {

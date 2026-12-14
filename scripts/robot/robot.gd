@@ -114,6 +114,7 @@ func setup(p_loadout: Dictionary, p_team: String, p_junk: bool = false, p_instan
 	collision_mask = 1 | 2
 	exclude_rids.append(get_rid())
 	_build_body()
+	add_child(DamageLook.new())   # C66: sparks, arm droop, limp on damaged parts
 
 
 ## Visuals, body collider, part records and hitboxes for `loadout`.
@@ -369,6 +370,9 @@ func take_hit(slot: String, amount: float, dmg_type: String, attacker: Robot) ->
 		slot = "chassis"  # hits on missing parts land on the frame
 	if not parts.has(slot):
 		return
+	amount = DashGuard.intercept(self, slot, amount, dmg_type, attacker)  # C72: dash graze / melee guard
+	if amount <= 0.0:
+		return
 	var p: Dictionary = parts[slot]
 	var mult: float = DAMAGE_MULT.get(dmg_type, {}).get(slot, 1.0)
 	mult *= status.incoming_mult(slot, attacker)  # venting, backstab
@@ -383,6 +387,7 @@ func take_hit(slot: String, amount: float, dmg_type: String, attacker: Robot) ->
 			attacker.hit_landed.emit(self, slot, 0.0, false)
 		return
 	dealt = soaked  # abilities:
+	CoreAbility.on_hit(self, attacker, dealt)  # abilities: combat charges Overdrive
 	if dmg_type == "energy":
 		status.on_energy_hit(dealt)
 	p["hp"] = float(p["hp"]) - dealt
@@ -465,7 +470,7 @@ func die() -> void:
 		var p: Dictionary = parts[slot]
 		if not p["destroyed"] and not bool(p["data"].get("junk", false)):
 			salvage.append({"slot": slot, "id": String(p["id"])})
-	salvage_scrap = 8 + _scrap_from_destroyed
+	salvage_scrap = Loot.rush_scrap(8 + _scrap_from_destroyed)  # C61: Scrap Rush (HOT ZONE / perks scale at strip time)
 	for slot in pivots:
 		_tint_pivot(pivots[slot], 0.6)
 	if visual_root:

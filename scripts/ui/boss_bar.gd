@@ -75,6 +75,10 @@ func _process(delta: float) -> void:
 	visible = boss != null and (boss.dead or (fight != null and fight.engaged()))
 	if not visible:
 		return
+	var top := TOP + CompassStrip.stack_offset(get_parent())  # C105: under the compass strip
+	if absf(offset_top - top) > 0.5:
+		offset_top = top
+		offset_bottom = top + H
 	var ratio := fight.hp_ratio() if fight else 0.0
 	shown_ratio = ratio if ratio > shown_ratio else move_toward(shown_ratio, ratio, delta * 0.35)
 	queue_redraw()

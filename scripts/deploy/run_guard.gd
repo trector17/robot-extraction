@@ -43,6 +43,16 @@ static func death_losses(map_id: String, zone: String, loadout: Dictionary) -> D
 	return {"lost": lost, "spare_used": used}
 
 
+## What death_losses would take right now, without spending anything: for
+## the pause menu's quit confirm (C126). [{slot, id, tier}].
+static func preview_losses(map_id: String, zone: String, loadout: Dictionary) -> Array:
+	var rules: Dictionary = MapDB.death_rules(map_id, zone).duplicate()
+	if not bool(rules.get("lose_equipped", false)):
+		return []
+	rules["recall_tags"] = int(rules.get("recall_tags", 0)) + spare_tags()
+	return MapDB.equipped_losses(rules, loadout, _picked_slots())
+
+
 ## Equipped parts a Red Yard death did NOT take (the Recall Tags' saves),
 ## as "Buzz Saw (Right arm)" (playtest 2 TAGBJ-1). Junk parts aren't listed.
 static func saved_names(loadout: Dictionary, lost: Array) -> Array:
@@ -96,11 +106,18 @@ static func _picked_slots() -> Array:
 	return gs.call("active_recall_slots") if gs else []
 
 
-## Text for the pause menu's quit confirm, by zone. Junk runs only risk the haul.
+## Text for the pause menu's quit confirm, by zone. Junk runs only risk the
+## haul; an own bot in the Outer Yard also brings its parts home worn
+## (playtest 2 RAID-12: the title shouldn't undersell that).
+const QUIT_OUTER := "Quit = haul lost, parts worn"
+
+
 static func quit_warning(map_id: String, zone: String, junk: bool) -> String:
 	var rules := MapDB.death_rules(map_id, zone)
-	if junk or not bool(rules.get("lose_equipped", false)):
+	if junk:
 		return "Quit = haul lost"
+	if not bool(rules.get("lose_equipped", false)):
+		return QUIT_OUTER
 	return "Quit = link severed: lose equipped parts"
 
 

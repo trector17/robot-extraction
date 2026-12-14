@@ -5,6 +5,8 @@
   "_tier_buy_markup_readme": "C10: Gearhead's markup by tier (overrides buy_markup). daily_stock_tier_weight: how likely each tier is to fill one of the daily stock slots, per part of that tier.",
   "tier_buy_markup": {"Scrap": 2.5, "Standard": 2.5, "Refined": 3.0, "Legendary": 4.0, "Mystic": 5.0},
   "daily_stock_tier_weight": {"Scrap": 1.0, "Standard": 1.0, "Refined": 0.6, "Legendary": 0.2, "Mystic": 0.06},
+  "_bulk_sell_readme": "C81 bulk sell / recycle (scripts/hub/vendors/bulk_pick.gd). tier_caps: what the TIER button at Gearhead's cycles through (sell every spare copy at or below that effective tier). Rules never pick equipped, locked or stored-build copies. A bundle asks for a second confirm when it holds a stored-build part, a warn_tier-or-better copy, or your last copy of a warn_last_copy_tier-or-better part.",
+  "bulk_sell": {"tier_caps": ["Scrap", "Standard", "Refined"], "warn_tier": "Legendary", "warn_last_copy_tier": "Refined"},
   "affix_bonus": 0.15,
   "worn_floor": 0.5,
   "daily_stock_size": 6,
@@ -29,6 +31,8 @@
     "jacket": {"4": {"credits": 120}, "5": {"credits": 200}, "6": {"credits": 320}, "7": {"rank": 2}}
   },
   "_quartermaster_readme": "Quartermaster stall (scripts/hub/vendors/quartermaster.gd). kind: item (LootVault item), tool (crate tool), crate (locked crate into the vault, tier), attachment (a mod), gadget (gadget = data/gadgets.json id, n = how many, into the gadget stash; kits are cheaper than the belt shop). daily = how many you can buy per day. rank = Fame rank index (data/hub/fame_ranks.json) needed to buy the line; rank_daily = {rank: extra per day} once you reach that rank. Prices in Credits.",
+  "_quartermaster_mods_readme": "C82 (H26): Sarge's rotating mod shelf. Each day `slots` attachments are drawn (seeded by the date, so everyone sees the same shelf that day) from tiers listed in tier_weight (weight per mod of that tier), skipping vault_only mods and any id already a fixed quartermaster_stock line. They are added to the Quartermaster list as kind attachment lines with price by tier and `daily` copies each.",
+  "quartermaster_mods": {"slots": 3, "daily": 1, "tier_weight": {"1": 1.0, "2": 1.2, "3": 0.5}, "price": {"1": 140, "2": 300, "3": 650}},
   "quartermaster_stock": [
     {"id": "recall_tag",   "kind": "item",  "price": 300,  "daily": 3, "rank_daily": {"4": 1}, "desc": "Keeps one more equipped part if your link is severed in a Red Yard."},
     {"id": "arc_cutter",   "kind": "tool",  "price": 400,  "daily": 2, "desc": "Opens crates up to tier 2. 3 charges."},

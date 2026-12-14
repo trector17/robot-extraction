@@ -13,6 +13,13 @@ extends Node3D
 ##     QUICK RESULT    settles it now; the result shows on the big screen
 ##   PILOT  25 Cr      pays, draws the rival and links you into real combat
 ##                     (RingFight scene); your skill decides, not the sim
+##   TITLE SHOT        once you've earned it (RingTitles), arms the next
+##                     SIM / PILOT entry as a title bout vs the champion. A
+##                     due title defense is your next entry, no button needed.
+##   BACK YOURSELF     (C97) a Chips stake on your own bout, armed BEFORE you
+##                     pay (key 6 steps it); it is taken when the bout is
+##                     sealed, at odds fixed from the line vs the drawn rival.
+##                     The armed chips sit on the felt pad by the screen.
 ##
 ## After every ranked fight the terminal prints a result slip.
 ## Local frame: the customer stands at +Z looking -Z.
@@ -28,6 +35,11 @@ var btn_enter: HubClickable
 var btn_watch: HubClickable
 var btn_quick: HubClickable
 var btn_pilot: HubClickable
+var btn_title: HubClickable
+var btn_stake: HubClickable
+var _stake_pad: Node3D
+var _stake_stack: Node3D
+var _stake_shown: int = -1
 var slip: Node3D
 var _screen: Dictionary = {}
 var _minis: Array = []
@@ -67,7 +79,13 @@ func is_focused() -> bool:
 func _hint() -> String:
 	if not (arena.pending as Dictionary).is_empty():
 		return "Sim fight sealed: WATCH LIVE [2] or QUICK RESULT [3] (same result either way)   Esc: leave (the sealed fight waits)"
-	return "Pay %s: SIM BOUT [1] (the sim decides) or PILOT [4] (you fly it). The rival is drawn after you pay   Esc: leave" % HubUI.money(arena.ENTRY_FEE)
+	match String(arena.title_kind()):
+		"title":
+			return "TITLE SHOT armed: pay %s and SIM BOUT [1] or PILOT [4] against the champion. [5] stands it down   Esc: leave" % HubUI.money(arena.ENTRY_FEE)
+		"defense":
+			return "Title defense due: pay %s and SIM BOUT [1] or PILOT [4] against the top contender   Esc: leave" % HubUI.money(arena.ENTRY_FEE)
+	var extra := "   TITLE SHOT [5]" if RingTitles.shot_ready(arena.state()) else ""
+	return "Pay %s: SIM BOUT [1] (the sim decides) or PILOT [4] (you fly it). The rival is drawn after you pay%s   Esc: leave" % [HubUI.money(arena.ENTRY_FEE), extra]
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -81,6 +99,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_2: c = btn_watch
 			KEY_3: c = btn_quick
 			KEY_4: c = btn_pilot
+			KEY_5: c = btn_title
+			KEY_6: c = btn_stake
 		if c:
 			get_viewport().set_input_as_handled()
 			if c.enabled:
@@ -131,6 +151,29 @@ func press_pilot() -> void:
 	GameState.request_scene("ring")
 
 
+func press_title() -> void:
+	_press_anim(btn_title)
+	var err: String = arena.toggle_title_shot()
+	if err != "":
+		_flash(err, HubUI.BAD)
+		return
+	_beep("TITLE SHOT ARMED" if arena.title_armed else "TITLE SHOT STOOD DOWN", RingTitleCase.GOLD)
+	refresh()
+	if is_focused():
+		hub.set_hint(_hint())
+
+
+func press_stake() -> void:
+	_press_anim(btn_stake)
+	var err: String = arena.cycle_self_stake()
+	if err != "":
+		_flash(err, HubUI.BAD)
+		return
+	var st := int(arena.self_stake)
+	_beep("SIDE BET: %s ON YOURSELF" % HubUI.money(st, "chips") if st > 0 else "SIDE BET OFF", HubUI.GOOD if st > 0 else HubUI.DIM)
+	refresh()
+
+
 ## Prints a paper result slip from the console (after a ranked fight).
 func print_slip(summary: Dictionary) -> void:
 	if slip and is_instance_valid(slip):
@@ -138,10 +181,14 @@ func print_slip(summary: Dictionary) -> void:
 	var won := bool(summary.get("won", false))
 	var lines: Array = summary.get("lines", [])
 	var txt := "RANKED RING  -  RESULT SLIP\n%s\n" % ("VICTORY" if won else "DEFEAT")
+	if summary.has("season_end") and not summary.has("names"):
+		txt = "RANKED RING  -  SEASON REPORT\n"
 	for l in lines:
 		txt += String(l) + "\n"
-	# a receipt that feeds out of the slot in the console's front face
-	slip = ArenaProps.paper(self, Vector2(0.34, 0.36), Vector3(0.45, TOP - 0.02, SLOT_Z), txt.strip_edges(), 22,
+	# a receipt that feeds out of the slot in the console's front face; a
+	# title or season line makes it a longer slip
+	var extra := maxi(0, lines.size() - 5)
+	slip = ArenaProps.paper(self, Vector2(0.34, 0.36 + extra * 0.05), Vector3(0.45, TOP - 0.02, SLOT_Z), txt.strip_edges(), 22,
 		Color(0.03, 0.3, 0.1) if won else Color(0.35, 0.05, 0.05))
 	slip.rotation.x = PI / 2
 	slip.scale = Vector3(1, 1, 0.05)
@@ -187,26 +234,40 @@ func refresh() -> void:
 	var sealed := not (arena.pending as Dictionary).is_empty()
 	var lo: Dictionary = GameState.loadout
 	var st := GameState.compute_stats(lo)
-	var opp: int = int(arena.pending["opp"]) if sealed else -1
+	# a title bout's opponent is known before you pay (the champion, or the
+	# top contender for your belt)
+	var kind: String = String(arena.pending.get("bout", "")) if sealed else String(arena.title_kind())
+	var opp: int = int(arena.pending["opp"]) if sealed else int(arena.title_opponent(kind))
+	var known := sealed or opp >= 0
 	var key := "%s|%d|%d" % [JSON.stringify(lo), opp, int(arena.state()["fights"])]
 	if key != _shown_key:
 		_shown_key = key
 		ArenaProps.set_mini_robot(_minis[0], lo, "player")
-		if sealed:
+		if known:
 			ArenaProps.set_mini_robot(_minis[1], arena.pool[opp]["loadout"], "enemy")
-	_minis[1].visible = sealed  # the rival is a secret until you pay
+	_minis[1].visible = known  # the rival is a secret until you pay
 	var div := FameRank.division().to_upper()
 	var cls := ArenaRivals.weight_class(lo).to_upper()
-	(_screen["head"] as Label3D).text = "%s   -   %s CLASS" % [div, cls] if sealed else "%s   -   %s CLASS   -   CHOOSE HOW TO FIGHT" % [div, cls]
+	var bout_tag := RingTitles.bout_title(kind, FameRank.division())
+	if bout_tag != "":
+		(_screen["head"] as Label3D).text = bout_tag
+	else:
+		(_screen["head"] as Label3D).text = "%s   -   %s CLASS" % [div, cls] if sealed else "%s   -   %s CLASS   -   CHOOSE HOW TO FIGHT" % [div, cls]
 	(_screen["you"] as Label3D).text = "%s   RATING %d  %s\n%s %d KG   %s RANK\n%s" % [
 		String(arena.player_name()).to_upper().left(12), int(arena.player_elo()), arena.player_record(),
 		cls, int(st["weight"]), FameRank.rank_name().to_upper(), build_lines()]
 	(_screen["rival_tag"] as Label3D).text = "DRAWN RIVAL" if sealed else "RIVAL: DRAWN WHEN YOU PAY"
-	if sealed:
+	if kind == "title":
+		(_screen["rival_tag"] as Label3D).text = "CHAMPION"
+	elif kind == "defense":
+		(_screen["rival_tag"] as Label3D).text = "CHALLENGER"
+	if known:
 		var r: Dictionary = arena.pool[opp]
-		(_screen["rival"] as Label3D).text = "%s\n%s  -  %s\nSIM RATING %d   %d-%d\n\n%s" % [
-			String(r["name"]).to_upper(), String(r["team"]).to_upper(), String(r["cls"]).to_upper(),
-			int(r["elo"]), int(r["wins"]), int(r["losses"]), ArenaRivals.build_summary(r["loadout"]).replace(" / ", "\n")]
+		# Two header lines like YOUR BUILD (the class is on the head line), so
+		# the full build (head and chip too, RING-16) fits above the status.
+		(_screen["rival"] as Label3D).text = "%s  SIM %d  %d-%d\n%s\n%s" % [
+			String(r["name"]).to_upper(), int(r["elo"]), int(r["wins"]), int(r["losses"]),
+			String(r["team"]).to_upper(), rival_lines(r)]
 	else:
 		var b: Array = arena.ranked_bracket()
 		(_screen["rival"] as Label3D).text = "? ? ?\n\nONE OF THE %d CLOSEST-RATED\n%s CLASS RIVALS\n%s: %s\n\nPICK SIM OR PILOT FIRST:\nYOU CAN'T SWITCH AFTER" % [b.size(), cls, FameRank.division().to_upper(), FameRank.rival_parts_text().to_upper()]
@@ -220,6 +281,14 @@ func refresh() -> void:
 	elif err != "":
 		status = err.to_upper()
 		col = HubUI.BAD
+	elif kind != "":
+		var tp: float = arena.ranked_odds(opp)
+		var terms := RingTitles.bout_terms(kind)
+		status = "%s: BOOKMAKERS GIVE YOU ~%d%%   WIN +%s PURSE +%s BONUS +%d FAME%s   KO REPAIR UP TO %s" % [
+			"TITLE SHOT" if kind == "title" else "TITLE DEFENSE", int(round(tp * 100.0)), HubUI.money(int(arena.bout_purse(opp, kind))),
+			HubUI.money(int(terms["bonus"])), arena.WIN_FAME + int(terms["fame"]),
+			" AND THE BELT" if kind == "title" else "   LOSE AND THE BELT GOES", HubUI.money(arena.REPAIR_FULL)]
+		col = RingTitleCase.GOLD
 	else:
 		var p: float = arena.bracket_odds()  # sims of your real build vs each rival you can draw
 		var pr: Array = arena.bracket_purses()  # purse scales with the line vs the rival drawn
@@ -230,14 +299,26 @@ func refresh() -> void:
 			# Playtest 2 ECON-2: say why the line is bad before you pay.
 			status = "%s  -  SIM BOUT ~%d%%   REPAIR AT THE MECH BAY WORKSHOP FIRST" % [worn_warning(w), int(round(p * 100.0))]
 			col = WORN_COL
+	(_screen["side_bet"] as Label3D).text = side_bet_text(sealed, kind, opp) if err == "" else ""
 	(_screen["status"] as Label3D).text = status
 	(_screen["status"] as Label3D).modulate = col
+	_refresh_stake(sealed)
 	var live: bool = arena.is_live()
 	var can_enter := not sealed and err == "" and not live
 	ArenaProps.set_button(btn_enter, can_enter)
 	ArenaProps.set_button(btn_watch, sealed)
 	ArenaProps.set_button(btn_quick, sealed)
 	ArenaProps.set_button(btn_pilot, can_enter)
+	var ts: Dictionary = arena.state()
+	var title_txt := "TITLE SHOT"
+	if RingTitles.holds_belt(ts):
+		title_txt = "DEFENSE DUE" if RingTitles.defense_due(ts) else "CHAMPION"
+	elif arena.title_armed:
+		title_txt = "TITLE: ARMED"
+	elif not RingTitles.shot_ready(ts):
+		title_txt = "TITLE %d/%d" % [RingTitles.contender_wins(ts), RingTitles.shot_wins_needed()]
+	ArenaProps.set_button(btn_title, not sealed and not live and RingTitles.shot_ready(ts), title_txt)
+	btn_title.tooltip = RingTitles.title_line(ts).capitalize() if not RingTitles.shot_ready(ts) else ("Stand the title shot down" if arena.title_armed else "Arm a title shot: your next SIM or PILOT entry fights the %s champion" % FameRank.division())
 	btn_enter.tooltip = ("Pay %s and seal a sim fight vs a rival drawn from your bracket" % HubUI.money(arena.ENTRY_FEE)) if err == "" else err
 	btn_pilot.tooltip = ("Pay %s, draw a rival and fly the bout yourself" % HubUI.money(arena.ENTRY_FEE)) if err == "" else err
 	var wi := worn_info()
@@ -248,6 +329,43 @@ func refresh() -> void:
 	if live and not sealed:
 		btn_enter.tooltip = "Wait for the current fight to finish"
 		btn_pilot.tooltip = btn_enter.tooltip
+
+
+## The side-bet line on the screen (C97): the armed stake and its odds
+## before you pay, the locked bet once the bout is sealed.
+func side_bet_text(sealed: bool, kind: String, opp: int) -> String:
+	var bet: Dictionary = arena.state().get("self_bet", {})
+	if sealed and not bet.is_empty():
+		return "SIDE BET LOCKED: %s ON YOU AT x%.2f  -  A WIN PAYS %s" % [HubUI.money(int(bet["stake"]), "chips"), float(bet["odds"]),
+			HubUI.money(RingBets.self_payout(int(bet["stake"]), float(bet["odds"]), true), "chips")]
+	if sealed:
+		return ""
+	var st := int(arena.self_stake)
+	if st <= 0:
+		return "BACK YOURSELF [6]: CHIPS ON YOUR OWN BOUT BEFORE YOU PAY, ODDS FROM THE LINE"
+	var p: float = arena.ranked_odds(opp) if kind != "" and opp >= 0 else arena.bracket_odds()
+	var o := RingBets.self_odds(p)
+	var o_pilot := RingBets.self_odds(p, "pilot")
+	return "SIDE BET ARMED: %s ON YOU  ~x%.2f SIM / x%.2f PILOT  -  LOCKED VS THE RIVAL YOU DRAW" % [HubUI.money(st, "chips"), o, o_pilot]
+
+
+## The armed / locked stake as real chips on the felt pad, and the button.
+func _refresh_stake(sealed: bool) -> void:
+	if btn_stake == null:
+		return
+	var bet: Dictionary = arena.state().get("self_bet", {})
+	var amt := int(bet.get("stake", 0)) if sealed else int(arena.self_stake)
+	if amt != _stake_shown:
+		_stake_shown = amt
+		if _stake_stack and is_instance_valid(_stake_stack):
+			_stake_stack.queue_free()
+		_stake_stack = HubChips.build_stack(_stake_pad, amt, Vector3(-0.06, 0.012, -0.01), 2.0) if amt > 0 else null
+	(_stake_pad.get_meta("label") as Label3D).text = ("LOCKED  %d" % amt) if sealed and amt > 0 else ("ON YOU  %d" % amt if amt > 0 else "SIDE BET")
+	var txt := "BACK ME: " + ("%d" % int(arena.self_stake) if int(arena.self_stake) > 0 else "OFF")
+	if sealed:
+		txt = "BET LOCKED" if not bet.is_empty() else "BACK ME"
+	ArenaProps.set_button(btn_stake, not sealed and not (arena.is_live() and int(arena._live_card_index) < 0), txt)
+	btn_stake.tooltip = "Step your side bet on yourself (Chips): %s. Taken when you pay and the bout is sealed; odds fixed from the line vs the rival you draw" % " / ".join(RingBets.stake_steps().map(func(v: int) -> String: return str(v)))
 
 
 ## Condition below this shows on the terminal: the sim reads condition, and a
@@ -263,8 +381,16 @@ const NAME_MAX := 20
 
 
 static func build_lines() -> String:
-	var lo: Dictionary = GameState.loadout
-	var insts := GameState.equipped_instances()
+	return part_lines(GameState.loadout, GameState.equipped_instances())
+
+
+## The drawn rival's parts in the same format, head and AI chip included,
+## from its own instances (playtest 2 RING-16: the sim reads all of them).
+static func rival_lines(r: Dictionary) -> String:
+	return part_lines(r.get("loadout", {}), r.get("insts", {}))
+
+
+static func part_lines(lo: Dictionary, insts: Dictionary) -> String:
 	var rows: Array[String] = []
 	var lowest := 1.0
 	for slot in ["chassis", "head", "legs", "weapon_l", "weapon_r", "core", "chip"]:
@@ -352,7 +478,10 @@ func _build() -> void:
 	_screen["rival"] = _label(screen, Vector3(0.09, 0.19, 0.004), 30, Color(1.0, 0.88, 0.85), false)
 	_screen["vs"] = _label(screen, Vector3(0, 0.06, 0.006), 40, HubUI.ACCENT, true)
 	(_screen["vs"] as Label3D).text = "VS"
-	_screen["status"] = _label(screen, Vector3(0, -0.33, 0.004), 24, HubUI.ACCENT, true)
+	_screen["status"] = _label(screen, Vector3(0, -0.31, 0.004), 24, HubUI.ACCENT, true)
+	_screen["side_bet"] = _label(screen, Vector3(0, -0.375, 0.004), 22, HubChips.color_of(25).lightened(0.35), true)
+	(_screen["side_bet"] as Label3D).width = 1.36 / 0.0011
+	(_screen["side_bet"] as Label3D).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	(_screen["status"] as Label3D).width = 1.36 / 0.0011
 	(_screen["status"] as Label3D).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var cur := _label(screen, Vector3(0.66, -0.4, 0.004), 22, cyan, true)
@@ -368,14 +497,28 @@ func _build() -> void:
 	panel.position = Vector3(0, TOP + 0.075, 0.16)
 	panel.rotation.x = 0.12
 	add_child(panel)
-	var bsz := Vector3(0.3, 0.04, 0.16)
-	btn_enter = ArenaProps.button(panel, bsz, Vector3(-0.51, 0, 0), "SIM BOUT  %d Cr" % arena.ENTRY_FEE, HubUI.GOOD.darkened(0.2), "Pay the entry and seal a sim fight", func(_b: int, _p: Vector3) -> void: press_enter(), 18)
-	btn_watch = ArenaProps.button(panel, bsz, Vector3(-0.17, 0, 0), "WATCH LIVE", HubUI.CYAN.darkened(0.25), "Watch the sealed fight live from the stands", func(_b: int, _p: Vector3) -> void: press_watch(), 18)
-	btn_quick = ArenaProps.button(panel, bsz, Vector3(0.17, 0, 0), "QUICK RESULT", MAGENTA_DARK, "Get the result now", func(_b: int, _p: Vector3) -> void: press_quick(), 18)
-	btn_pilot = ArenaProps.button(panel, bsz, Vector3(0.51, 0, 0), "PILOT  %d Cr" % arena.ENTRY_FEE, Color(1.0, 0.6, 0.1).darkened(0.2), "Pay the entry and fly the bout yourself: real combat in the ring", func(_b: int, _p: Vector3) -> void: press_pilot(), 18)
-	for i in 4:
-		var kl := HubFX.text(panel, Vector3(-0.51 + i * 0.34, 0.002, 0.12), "[%d]" % (i + 1), HubUI.DIM, 22, 0.0011)
+	var bsz := Vector3(0.26, 0.04, 0.16)
+	btn_enter = ArenaProps.button(panel, bsz, Vector3(-0.6, 0, 0), "SIM BOUT  %d Cr" % arena.ENTRY_FEE, HubUI.GOOD.darkened(0.2), "Pay the entry and seal a sim fight", func(_b: int, _p: Vector3) -> void: press_enter(), 15)
+	btn_watch = ArenaProps.button(panel, bsz, Vector3(-0.3, 0, 0), "WATCH LIVE", HubUI.CYAN.darkened(0.25), "Watch the sealed fight live from the stands", func(_b: int, _p: Vector3) -> void: press_watch(), 15)
+	btn_quick = ArenaProps.button(panel, bsz, Vector3(0.0, 0, 0), "QUICK RESULT", MAGENTA_DARK, "Get the result now", func(_b: int, _p: Vector3) -> void: press_quick(), 15)
+	btn_pilot = ArenaProps.button(panel, bsz, Vector3(0.3, 0, 0), "PILOT  %d Cr" % arena.ENTRY_FEE, Color(1.0, 0.6, 0.1).darkened(0.2), "Pay the entry and fly the bout yourself: real combat in the ring", func(_b: int, _p: Vector3) -> void: press_pilot(), 15)
+	btn_title = ArenaProps.button(panel, bsz, Vector3(0.6, 0, 0), "TITLE SHOT", RingTitleCase.GOLD.darkened(0.25), "Challenge your division's champion once you've earned it", func(_b: int, _p: Vector3) -> void: press_title(), 15)
+	for i in 5:
+		var kl := HubFX.text(panel, Vector3(-0.6 + i * 0.3, 0.002, 0.12), "[%d]" % (i + 1), HubUI.DIM, 22, 0.0011)
 		kl.rotation.x = -PI / 2
+	# side bet (C97): a chip-coloured button and a green felt pad where the
+	# armed stake sits, either side of the screen neck
+	btn_stake = ArenaProps.button(panel, Vector3(0.36, 0.035, 0.11), Vector3(-0.38, 0, -0.17), "BACK ME: OFF", HubChips.color_of(25).darkened(0.15), "Side bet on yourself", func(_b: int, _p: Vector3) -> void: press_stake(), 14)
+	var k6 := HubFX.text(panel, Vector3(-0.62, 0.002, -0.17), "[6]", HubUI.DIM, 22, 0.0011)
+	k6.rotation.x = -PI / 2
+	_stake_pad = Node3D.new()
+	_stake_pad.position = Vector3(0.36, 0.0, -0.17)
+	panel.add_child(_stake_pad)
+	RobotBuilder.add_box(_stake_pad, Vector3(0.3, 0.012, 0.14), Vector3(0, 0.006, 0), Color(0.05, 0.3, 0.14))
+	RobotBuilder.add_box(_stake_pad, Vector3(0.32, 0.008, 0.16), Vector3(0, 0.002, 0), Color(0.55, 0.42, 0.18))
+	var pl6 := HubFX.text(_stake_pad, Vector3(0.0, 0.016, 0.055), "SIDE BET", Color(0.9, 0.85, 0.6), 18, 0.0011)
+	pl6.rotation.x = -PI / 2
+	_stake_pad.set_meta("label", pl6)
 	# slip printer slot in the front face, with a little ready light
 	RobotBuilder.add_box(self, Vector3(0.4, 0.035, 0.02), Vector3(0.45, TOP - 0.02, SLOT_Z - 0.005), Color(0.02, 0.02, 0.02))
 	RobotBuilder.add_box(self, Vector3(0.03, 0.02, 0.01), Vector3(0.71, TOP - 0.02, SLOT_Z), HubUI.GOOD, true)

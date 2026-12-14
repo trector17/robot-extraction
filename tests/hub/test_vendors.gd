@@ -269,7 +269,15 @@ static func run(t: Node, hub: Hub) -> void:
 		if sz.x <= box.x + 0.001 and sz.y <= box.y + 0.001:
 			fits += 1
 	t.check(m.signs.size() >= 12 and fits == m.signs.size(), "sign text fits its board (%d / %d)" % [fits, m.signs.size()])
-	for key in ["tailor", "quartermaster"]:
+	# C82: today's rotating mods sit in a tray on the Quartermaster counter.
+	var tray: Node3D = m.get("mod_tray")
+	var shown := 0
+	if tray:
+		for e in Quartermaster.mod_lines():
+			if tray.get_node_or_null("Mod_" + String(e["id"])) != null and tray.get_node_or_null("ModTag_" + String(e["id"])) != null:
+				shown += 1
+	t.check(tray != null and shown == Quartermaster.mod_lines().size() and shown > 0, "quartermaster: today's %d shelf mods sit in the counter tray with price cards" % shown)
+	for key in ["quartermaster"]:
 		(m.interactables[key] as HubInteractable).trigger()
 		await t.frames(2)
 		t.check(hub.is_panel_open(), "%s keeps its menu" % key)

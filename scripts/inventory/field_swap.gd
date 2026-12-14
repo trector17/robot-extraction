@@ -73,7 +73,10 @@ static func wear(p: PlayerRobot, key: String, slot: String = "", jury: bool = fa
 	if not Holds.is_empty(inst):
 		return "Empty the %s's hold first." % pname
 	var jury_now := false
-	if not p.field_owned.has(uid) and not bool(inst.get(JUNK_MARK, false)) and not p.is_junk:
+	# Your own parts taken off mid-run were fitted at deploy: no new tier
+	# check. Packed spares (C84) never were, so they are checked like loot.
+	var fitted_before := p.field_owned.has(uid) and not p.field_packed.has(uid)
+	if not fitted_before and not bool(inst.get(JUNK_MARK, false)) and not p.is_junk:
 		var ptier := int(PartDB.get_part(id).get("tier", 1))
 		var why := HomeBase.tier_block_reason(ptier)
 		if why != "":
@@ -84,6 +87,10 @@ static func wear(p: PlayerRobot, key: String, slot: String = "", jury: bool = fa
 			if not jury:
 				jury_offer = true
 				return why
+			if not bool(inst.get("jury", false)):
+				var short := HomeBase.jury_pay_block(ptier)
+				if short != "":
+					return short
 			jury_now = true
 
 	var old_id := String(p.loadout.get(slot, ""))
@@ -136,6 +143,8 @@ static func wear(p: PlayerRobot, key: String, slot: String = "", jury: bool = fa
 			err = "No room in the bag for your %s. Drop something first." % PartDB.part_name(old_id)
 		return err
 
+	if jury_now and not had_jury:
+		HomeBase.pay_jury(int(PartDB.get_part(id).get("tier", 1)), pname)  # C123: paid once the swap holds
 	if out_uid != "":
 		p.field_hp[out_uid] = old_ratio
 	var ratios := {}
@@ -146,7 +155,9 @@ static func wear(p: PlayerRobot, key: String, slot: String = "", jury: bool = fa
 	p.cargo_layout = p.cargo_bag().layout_dict()
 	last_message = "Now wearing %s (%s)." % [pname, String(PartDB.SLOT_LABELS[slot]).to_lower()]
 	if jury_now:
-		last_message = "Jury-rigged %s (%s): affixes off, condition capped at %d%%." % [pname, String(PartDB.SLOT_LABELS[slot]).to_lower(), int(HomeBase.JURY_CONDITION_CAP * 100.0)]
+		var paid := HomeBase.jury_cost(int(PartDB.get_part(id).get("tier", 1))) if not had_jury else {}
+		last_message = "Jury-rigged %s (%s)%s: affixes off, condition capped at %d%%." % [pname, String(PartDB.SLOT_LABELS[slot]).to_lower(),
+			" for %s" % HomeBase.cost_text(paid) if not paid.is_empty() else "", int(HomeBase.JURY_CONDITION_CAP * 100.0)]
 	if old_id != "":
 		last_message += " %s %s." % [PartDB.part_name(old_id), "was destroyed and is left behind" if old_destroyed else "is in the bag"]
 	p._log(last_message)
@@ -183,6 +194,7 @@ static func settle(p: PlayerRobot, extracted: bool) -> void:
 			if not seen.has(uid) and not worn.has(uid) and not GameState.get_instance(String(uid)).is_empty():
 				GameState.remove_part(String(uid), false)
 	p.field_owned.clear()
+	p.field_packed.clear()
 	p.field_hp.clear()
 	if not extracted:
 		if not p.is_junk:
@@ -206,7 +218,7 @@ static func settle(p: PlayerRobot, extracted: bool) -> void:
 			if not is_same(rec, w):
 				_write_back(rec, w)  # your own part, worn again from a bag copy
 			if not junk and String(GameState.equipped.get(slot, "")) != uid:
-				GameState.equip(slot, uid, was_jury.has(uid) or bool(w.get("jury", false)))
+				GameState.equip(slot, uid, was_jury.has(uid) or bool(w.get("jury", false)), false)
 			continue
 		if bool(w.get("plain", false)):
 			w.erase("plain")
@@ -214,7 +226,25 @@ static func settle(p: PlayerRobot, extracted: bool) -> void:
 		_secure_mods(w)
 		uid = GameState.add_part(w)
 		if not junk and uid != "":
-			GameState.equip(slot, uid, bool(w.get("jury", false)))  # worn jury-rigged in the field
+			GameState.equip(slot, uid, bool(w.get("jury", false)), false)  # worn jury-rigged in the field (paid then)
+
+
+## C59 Courier Uplink: a found chassis is shipped home mid-run. Your own
+## (and junkyard) parts in its hold are pulled out and settled as on
+## extract: an owned part keeps its stash record (mods written back, its
+## own hold banked) and is no longer tracked as a field copy, so it is
+## neither duplicated with a fresh uid nor removed at extract.
+static func settle_hold(p: PlayerRobot, container: Dictionary) -> void:
+	if p == null or not Holds.is_container(container) or Holds.is_empty(container):
+		return
+	var seen := {}
+	for he in Holds.entries(container):
+		if String(he["kind"]) == "part" and _is_reserved(p, he["ref"]):
+			var taken := Holds.take(container, String(he["key"]))
+			_settle_reserved(p, taken.get("ref", {}), true, seen)
+	for uid in seen:
+		p.field_owned.erase(uid)
+		p.field_hp.erase(uid)
 
 
 static func _is_reserved(p: PlayerRobot, inst: Variant) -> bool:

@@ -4,7 +4,10 @@
   "cells_per_cargo": 2,
   "stash_columns": 10,
   "stash_spare_rows": 2,
+  "sort_modes": ["value", "tier", "size", "type"],
   "heavy_weapon_weight": 15,
+  "loadout_bag_share": 0.5,
+  "_loadout_bag_readme": "C84 pre-run loadout bag: stash parts packed in the mech bay ride in the cargo bag. They may fill at most loadout_bag_share of the bag's cells (the rest stays free for loot). Lost if the link is severed, back in the stash on extract.",
   "footprints": {
     "chassis": [2, 2],
     "legs": [2, 2],
@@ -24,6 +27,7 @@
   "stack": {
     "valuable": 5,
     "component": 1,
+    "salvage": 10,
     "collectible": 3,
     "key": 5,
     "treasure_map": 1,

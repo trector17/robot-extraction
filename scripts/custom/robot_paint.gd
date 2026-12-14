@@ -37,8 +37,12 @@ const FINISHES := {
 	"anodized": {"name": "Anodized",    "rough": 0.3,  "metal": 0.7,  "pattern": "brushed", "unlock": {"level": 14}},
 	"gold_leaf": {"name": "Gold leaf",  "rough": 0.2,  "metal": 0.9,  "pattern": "",        "unlock": {"level": 21}},
 	"mirror":  {"name": "Mirror polish", "rough": 0.04, "metal": 0.95, "pattern": "",       "unlock": {"level": 28}},
+	# Link Sync finishes (C91): goals past Lv30 (scripts/progression/link_sync.gd).
+	"sync_pearl": {"name": "Sync pearl", "rough": 0.12, "metal": 0.5, "pattern": "",       "unlock": {"sync": 2}},
+	"ghost_weave": {"name": "Ghost weave", "rough": 0.18, "metal": 0.85, "pattern": "carbon", "unlock": {"sync": 7}},
+	"prism_grid": {"name": "Prism grid", "rough": 0.08, "metal": 0.9, "pattern": "digital", "unlock": {"sync": 15}},
 }
-const FINISH_ORDER: Array[String] = ["satin", "matte", "metal", "camo", "hazard", "digital", "carbon", "chrome", "anodized", "gold_leaf", "mirror"]
+const FINISH_ORDER: Array[String] = ["satin", "matte", "metal", "camo", "hazard", "digital", "carbon", "chrome", "anodized", "gold_leaf", "mirror", "sync_pearl", "ghost_weave", "prism_grid"]
 
 ## Preset schemes (original names and palettes).
 const SCHEMES := {
@@ -120,7 +124,8 @@ static func is_factory(paint: Dictionary) -> bool:
 
 
 ## Unlock check: {"runs": n} / {"extracts": n} against the pilot's record,
-## {"level": n} against the pilot level (C43).
+## {"level": n} against the pilot level (C43), {"sync": n} against the
+## post-Lv30 Link Sync rank (C91).
 static func unlocked(req: Dictionary) -> bool:
 	if req.has("runs") and GameState.runs < int(req["runs"]):
 		return false
@@ -128,10 +133,14 @@ static func unlocked(req: Dictionary) -> bool:
 		return false
 	if req.has("level") and Progression.level() < int(req["level"]):
 		return false
+	if req.has("sync") and LinkSync.rank() < int(req["sync"]):
+		return false
 	return true
 
 
 static func unlock_text(req: Dictionary) -> String:
+	if req.has("sync"):
+		return "Unlocks at Link Sync rank %d (past pilot level %d)" % [int(req["sync"]), Progression.max_level()]
 	if req.has("level"):
 		return "Unlocks at pilot level %d" % int(req["level"])
 	if req.has("extracts"):

@@ -5,7 +5,8 @@ extends Node
 ## reads robot_paint for every player robot.
 ##
 ## Loadout entry: {name, equipped: {slot: uid}, ids: {slot: part id},
-## paint: paint dict}. Applying one re-fits the same part instances when you
+## paint: paint dict, perks: {perk id: rank}}. C86: each bay remembers the
+## Neural Link perk set it was stored with and re-links it when fitted. Applying one re-fits the same part instances when you
 ## still own them, else your best copy of the same part, and reports what's
 ## missing.
 
@@ -13,6 +14,7 @@ signal paint_changed
 signal loadouts_changed
 
 const LOADOUT_SLOTS := 6   # 6 = max Robot Storage bays in the home hangar
+const NAME_MAX := 48       # loadout name cap (auto names like "Brawler Hull · Scrap Rifle + Buzz Saw" run past 32)
 
 const SAVE_PATH := "user://scrapline_custom.json"
 const PaintScript := preload("res://scripts/custom/robot_paint.gd")
@@ -83,7 +85,7 @@ func save_loadout(i: int, loadout_name: String = "") -> Dictionary:
 		if eq[s] != "" and GameState.is_jury_rigged(String(eq[s])):
 			jury.append(eq[s])
 	var entry := {"name": loadout_name if loadout_name.strip_edges() != "" else auto_name(ids), "equipped": eq, "ids": ids,
-		"paint": robot_paint.duplicate(true), "jury": jury}
+		"paint": robot_paint.duplicate(true), "jury": jury, "perks": Progression.perk_snapshot()}
 	loadouts[i] = entry
 	save_custom()
 	loadouts_changed.emit()
@@ -101,6 +103,18 @@ func forget_part_uids() -> void:
 	loadouts_changed.emit()
 
 
+## A reset save starts a new pilot clean: factory paint and no saved loadouts
+## (playtest 1, BUILDER-12: they used to survive and point at parts the new
+## pilot doesn't own).
+func new_game() -> void:
+	robot_paint = PaintScript.default_paint()
+	loadouts = []
+	_ensure_loadouts()
+	save_custom()
+	paint_changed.emit()
+	loadouts_changed.emit()
+
+
 func clear_loadout(i: int) -> void:
 	_ensure_loadouts()
 	if i >= 0 and i < LOADOUT_SLOTS:
@@ -113,7 +127,7 @@ func rename_loadout(i: int, loadout_name: String) -> void:
 	var e := get_loadout(i)
 	if e.is_empty() or loadout_name.strip_edges() == "":
 		return
-	e["name"] = loadout_name.strip_edges().left(32)
+	e["name"] = loadout_name.strip_edges().left(NAME_MAX)
 	save_custom()
 	loadouts_changed.emit()
 
@@ -124,9 +138,11 @@ func rename_loadout(i: int, loadout_name: String) -> void:
 ## whose slot had to be cleared because the current part moved to another slot.
 ## "blocked" entries are {part, reason, jury_ok}; jury_ok means it could be
 ## fitted jury-rigged, which `jury_blocked` = true does (a second click).
-func apply_loadout(i: int, with_paint: bool = true, jury_blocked: bool = false) -> Dictionary:
+## "perks" is Progression.apply_perk_set's result ({} when the entry has no
+## saved perk set or with_perks is false).
+func apply_loadout(i: int, with_paint: bool = true, jury_blocked: bool = false, with_perks: bool = true) -> Dictionary:
 	var e := get_loadout(i)
-	var out := {"ok": false, "missing": [], "substituted": [], "emptied": [], "blocked": [], "jury": [], "unheld": []}
+	var out := {"ok": false, "missing": [], "substituted": [], "emptied": [], "blocked": [], "jury": [], "unheld": [], "perks": {}}
 	if e.is_empty():
 		return out
 	var eq: Dictionary = e.get("equipped", {})
@@ -215,6 +231,9 @@ func apply_loadout(i: int, with_paint: bool = true, jury_blocked: bool = false) 
 	GameState.save_game()
 	if with_paint and e.get("paint", null) is Dictionary and not (e["paint"] as Dictionary).is_empty():
 		set_paint(e["paint"])
+	# An empty set (stored before any perk was bought) leaves the link alone.
+	if with_perks and e.get("perks", null) is Dictionary and not (e["perks"] as Dictionary).is_empty():
+		out["perks"] = Progression.apply_perk_set(e["perks"])
 	out["ok"] = true
 	return out
 

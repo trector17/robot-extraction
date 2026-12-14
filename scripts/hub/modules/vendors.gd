@@ -9,10 +9,11 @@ extends Node3D
 ## fenced off at the back. A gateway, pavers, kerbs, planters with lamps
 ## and benches, and a billboard wall at the far end make up the street.
 ## Rules live in scripts/hub/vendors/vendor_logic.gd and cosmetics.gd.
-## The broker, exchange, job board and ramen bar are in-world: walk up,
-## press E and the camera settles on the counter (scripts/hub/vendors/
-## broker_counter.gd, scrap_scale.gd, contract_wall.gd, ramen_bar.gd). The
-## tailor and quartermaster keep their menus. Art comes from vendor_art.gd.
+## The broker, exchange, job board, ramen bar and tailor are in-world: walk
+## up, press E and the camera settles on the counter (scripts/hub/vendors/
+## broker_counter.gd, scrap_scale.gd, contract_wall.gd, ramen_bar.gd,
+## fitting_room.gd). The quartermaster keeps its menu. Art comes from
+## vendor_art.gd.
 ##
 ## Every shop is built in its own "shop space" (the node in shop_roots):
 ## +X runs from the street (facade at FRONT_X) into the shop (back wall at
@@ -23,6 +24,7 @@ const BrokerCounter := preload("res://scripts/hub/vendors/broker_counter.gd")
 const ScrapScale := preload("res://scripts/hub/vendors/scrap_scale.gd")
 const ContractWall := preload("res://scripts/hub/vendors/contract_wall.gd")
 const RamenBar := preload("res://scripts/hub/vendors/ramen_bar.gd")
+const FittingRoom := preload("res://scripts/hub/vendors/fitting_room.gd")
 const A := preload("res://scripts/hub/vendors/vendor_art.gd")
 const PartModels := preload("res://scripts/hub/vendors/part_models.gd")
 
@@ -88,6 +90,7 @@ var broker: Node3D                   # in-world counters (see preloads)
 var exchange: Node3D
 var board: Node3D
 var ramen: Node3D
+var tailor: Node3D                   # fitting room (C93)
 var neon: Array[Label3D] = []        # shop name signs first, in SHOPS order
 var signs: Array = []                # [{label, box}] every sign board, for the fit test
 var tags: Array = []                 # pulsing emissive materials
@@ -104,8 +107,7 @@ var _drone_stop: int = 0
 var _greet_timer: float = 0.0
 var _rng := RandomNumberGenerator.new()
 
-# Panel state (tailor + quartermaster menus)
-var tailor_kind: String = "headset"
+# Panel state (quartermaster menu)
 var _panel_body: VBoxContainer
 var rank_board: Node3D               # Sarge's Fame rank list (Quartermaster)
 var _panel_fill: Callable
@@ -277,7 +279,7 @@ func _build_stall(i: int) -> void:
 			_build_back_shelves()
 			counter.set_script(BrokerCounter)
 			broker = counter
-			prompt = "Trade parts at Gearhead's Salvage"
+			prompt = "Buy parts; sell parts, valuables & sets at Gearhead's"
 		"exchange":
 			_build_counter(col)
 			_build_keeper(key, 202, col, "wipe")
@@ -294,7 +296,9 @@ func _build_stall(i: int) -> void:
 			_build_counter(col)
 			_build_keeper(key, 303, col, "wipe")
 			_build_tailor_goods()
-			prompt = "Browse the Threadbare Tailor"
+			counter.set_script(FittingRoom)
+			tailor = counter
+			prompt = "Try things on at the Threadbare Tailor"
 		"ramen":
 			_build_counter(col, true)
 			_build_keeper(key, 404, col, "stir")
@@ -932,14 +936,56 @@ func _build_quartermaster_goods() -> void:
 	var l := _sign("RECALL TAGS\nSEALED CRATES\nCUTTERS", Vector3(BACK_X - 0.35, 3.1, 0), Color(0.75, 0.9, 0.35), 26)
 	A.fit(l, Vector2(2.6, 0.9))
 	_price_tag(Vector3(COUNTER_X - 0.42, 1.25, -0.8), "TAGS\n%d CR" % int(Quartermaster.entry("recall_tag").get("price", 0)), Color(0.75, 0.9, 0.35))
+	_build_mod_tray()
 	_build_rank_board()
 
 
+## C82: today's rotating mods laid out in a felt-lined steel tray on the
+## Quartermaster counter, each with its price card, under a "MOD SHELF" card.
+var mod_tray: Node3D
+
+
+func _build_mod_tray() -> void:
+	mod_tray = Node3D.new()
+	mod_tray.name = "ModTray"
+	mod_tray.position = Vector3(COUNTER_X - 0.05, 1.11, 1.05)
+	_cur.add_child(mod_tray)
+	var lines := Quartermaster.mod_lines()
+	var n := maxi(1, lines.size())
+	var pitch := 0.36
+	var w := pitch * n + 0.06
+	A.bbox(mod_tray, Vector3(0.42, 0.05, w), Vector3(0, 0.025, 0), A.metal(Color(0.32, 0.34, 0.36), 0.35), 0.012)
+	A.mi(mod_tray, A.box_mesh(Vector3(0.36, 0.012, w - 0.06)), Vector3(0, 0.052, 0), A.painted(Color(0.12, 0.24, 0.16), 0.95))
+	var brass := A.metal(Color(0.72, 0.58, 0.3), 0.3)
+	for k in n + 1:
+		A.mi(mod_tray, A.box_mesh(Vector3(0.36, 0.035, 0.012)), Vector3(0, 0.065, -w / 2.0 + 0.03 + k * pitch), brass)
+	# Back card on a little easel: the shelf's name.
+	var card := Transform3D(Basis(Vector3.UP, -PI / 2) * Basis(Vector3.RIGHT, -0.25), Vector3(0.24, 0.2, 0))
+	A.mi(mod_tray, A.box_mesh(Vector3(w - 0.04, 0.16, 0.01)), Vector3.ZERO, A.painted(Color(0.9, 0.86, 0.72), 0.8)).transform = card
+	SignKit.on_board(mod_tray, card, Vector2(w - 0.08, 0.13), 0.01, "SARGE'S MOD SHELF - NEW EACH DAY",
+		{"font_size": 64, "pixel": 0.002, "color": Color(0.2, 0.14, 0.08), "outline": 0, "name": "ModShelfHead"})
+	for k in lines.size():
+		var e: Dictionary = lines[k]
+		var id := String(e["id"])
+		var z := -w / 2.0 + 0.03 + pitch * (k + 0.5)
+		var holder := Node3D.new()
+		holder.name = "Mod_" + id
+		holder.position = Vector3(0.02, 0.13, z)
+		holder.rotation = Vector3(0, -PI / 2 + 0.4, 0.15)
+		mod_tray.add_child(holder)
+		ItemModels.build(holder, "attachment", id, 0.22)
+		var tag := Transform3D(Basis(Vector3.UP, -PI / 2) * Basis(Vector3.RIGHT, -1.1), Vector3(-0.15, 0.07, z))
+		A.mi(mod_tray, A.box_mesh(Vector3(pitch - 0.04, 0.09, 0.006)), Vector3.ZERO, A.painted(Loot.tier_color(Attachments.tier(id)).lerp(Color.WHITE, 0.6), 0.8)).transform = tag
+		SignKit.on_board(mod_tray, tag, Vector2(pitch - 0.07, 0.075), 0.006, "%s\n%d CR" % [Attachments.att_name(id).to_upper(), int(e.get("price", 0))],
+			{"font_size": 48, "pixel": 0.0015, "color": Color(0.1, 0.08, 0.06), "outline": 0, "name": "ModTag_" + id})
+
+
 func _build_tailor_goods() -> void:
-	var shows := [[4, 2, 6], [6, 3, 4], [7, 2, 7]]
+	# One display pilot in the back corner (the fitting room has the rest).
+	var shows := [[6, 3, 4]]
 	for k in shows.size():
 		var m := Node3D.new()
-		m.position = Vector3(36.5 + (k % 2) * 1.6, 0.1, -1.5 + k * 1.5)
+		m.position = Vector3(38.7, 0.1, 2.15)
 		m.rotation.y = PI / 2
 		_cur.add_child(m)
 		A.cyl(m, 0.3, 0.08, Vector3(0, -0.05, 0), A.chrome(), Vector3.ZERO, 24)
@@ -1430,56 +1476,9 @@ func _tab_button(text: String, active: bool, cb: Callable) -> Button:
 
 
 # --------------------------------------------------------------- tailor
+## The fitting room at the back of the Threadbare Tailor (fitting_room.gd).
 func open_tailor() -> void:
-	_open("Threadbare Tailor", Vector2(760, 560), SHOPS[3]["color"], _fill_tailor)
-
-
-func _fill_tailor(body: VBoxContainer) -> void:
-	var tabs := HubUI.hbox()
-	for k in VendorCosmetics.KINDS:
-		var kind: String = k
-		var lbl: String = {"headset": "HEADSETS", "visor": "VISOR COLOURS", "jacket": "JACKETS"}[kind]
-		tabs.add_child(_tab_button(lbl, tailor_kind == kind, func() -> void:
-			tailor_kind = kind
-			_rerender()))
-	body.add_child(tabs)
-	body.add_child(HubUI.label("You have %s    Fame rank: %s" % [HubUI.money(HubState.credits), FameRank.progress_text().capitalize()], 16, HubUI.ACCENT))
-	var list := _scroll(body)
-	var worn := int(HubState.profile.get(tailor_kind, 0))
-	for i in VendorCosmetics.option_count(tailor_kind):
-		var idx: int = i
-		var row := HubUI.hbox()
-		var sw := ColorRect.new()
-		sw.color = VendorCosmetics.option_color(tailor_kind, idx)
-		sw.custom_minimum_size = Vector2(36, 28)
-		row.add_child(sw)
-		row.add_child(_row_label(VendorCosmetics.option_name(tailor_kind, idx), 200))
-		var unlocked := VendorCosmetics.is_unlocked(tailor_kind, idx)
-		if idx == worn:
-			row.add_child(_row_label("Wearing", 150, HubUI.GOOD))
-		elif unlocked:
-			row.add_child(_row_label("Owned", 150, HubUI.DIM))
-		else:
-			var locked := VendorCosmetics.rank_lock(tailor_kind, idx) != ""
-			row.add_child(_row_label(VendorCosmetics.cost_text(tailor_kind, idx), 150, HubUI.BAD if locked else HubUI.ACCENT))
-		var b: Button
-		if unlocked:
-			b = HubUI.button("Wear", func() -> void:
-				VendorCosmetics.apply(tailor_kind, idx)
-				_rerender(), 120)
-			b.disabled = idx == worn
-		else:
-			b = HubUI.button("Unlock", func() -> void:
-				var lock := VendorCosmetics.rank_lock(tailor_kind, idx)
-				if VendorCosmetics.buy(tailor_kind, idx):
-					hub.toast("Unlocked %s." % VendorCosmetics.option_name(tailor_kind, idx))
-				elif lock != "":
-					hub.toast("Bobbin saves that one for pilots of %s. You are %s." % [lock, FameRank.rank_name()])
-				else:
-					hub.toast("You can't afford that yet.")
-				_rerender(), 120)
-		row.add_child(b)
-		list.add_child(row)
+	tailor.call("open")
 
 
 # ------------------------------------------------------- fame rank board
@@ -1554,6 +1553,13 @@ func open_quartermaster() -> void:
 	_open("Quartermaster", Vector2(820, 520), SHOPS[5]["color"], _fill_quartermaster)
 
 
+## C101: a supply sale started or ended. An open Quartermaster menu shows
+## stale prices (and stale affordability), so draw it again.
+func on_qm_sale_changed() -> void:
+	if _panel_fill == _fill_quartermaster:
+		_rerender()
+
+
 func _fill_quartermaster(body: VBoxContainer) -> void:
 	body.add_child(HubUI.wrap_label("\"Red Yard runs? Smart pilots pack spares. Daily limits, no haggling.\"", 14, HubUI.DIM))
 	body.add_child(HubUI.label("Fame rank: %s" % FameRank.progress_text(), 14, FameRank.color()))
@@ -1564,10 +1570,17 @@ func _fill_quartermaster(body: VBoxContainer) -> void:
 	top.add_child(bal)
 	body.add_child(top)
 	var list := _scroll(body)
-	for e in Quartermaster.stock():
+	var mod_head := false
+	for e in Quartermaster.shelf():
 		var id := String(e["id"])
+		if bool(e.get("rotating", false)) and not mod_head:
+			mod_head = true
+			list.add_child(HubUI.label("MOD SHELF  ·  new mods every day", 15, HubUI.ACCENT))
 		var row := HubUI.hbox()
-		row.add_child(_row_label(Quartermaster.display_name(e), 170))
+		var nm := _row_label(Quartermaster.display_name(e), 170)
+		if String(e.get("kind", "")) == "attachment":
+			nm.modulate = Loot.tier_color(Attachments.tier(id)).lerp(Color.WHITE, 0.25)
+		row.add_child(nm)
 		var d := _row_label(String(e.get("desc", "")), 330, HubUI.DIM, 13)
 		row.add_child(d)
 		var left := Quartermaster.left_today(id)
@@ -1576,11 +1589,16 @@ func _fill_quartermaster(body: VBoxContainer) -> void:
 			d.text = "Fame rank %s needed.  %s" % [lock.trim_suffix(" rank"), d.text]
 			d.modulate = HubUI.BAD
 		row.add_child(_row_label("%d left" % left if lock == "" else "LOCKED", 70, HubUI.GOOD if left > 0 else HubUI.BAD, 14))
-		var b := HubUI.button("Buy  " + HubUI.money(int(e.get("price", 0))), func() -> void:
-			var r := Quartermaster.buy(id)
+		var qp := Quartermaster.price(id)
+		var off := HubEvents.qm_off(id)
+		if off > 0.0:  # C101 supply sale
+			d.text = "SALE -%d%% (was %d).  %s" % [int(round(off * 100.0)), int(e.get("price", 0)), d.text]
+			d.modulate = HubEvents.color("qm_sale")
+		var b := HubUI.button("Buy  " + HubUI.money(qp), func() -> void:
+			var r := Quartermaster.buy(id, "", qp)
 			hub.toast(String(r["msg"]))
 			_rerender(), 150)
-		b.disabled = left <= 0 or not HubState.can_afford("credits", int(e.get("price", 0)))
+		b.disabled = left <= 0 or not HubState.can_afford("credits", qp)
 		row.add_child(b)
 		list.add_child(row)
 	var lv := get_node_or_null("/root/LootVault")

@@ -24,6 +24,7 @@ const REVEAL_MAX_TIME := 3.0      # longest crate shake, seconds
 var credits_label: Label
 var scrap_label: Label
 var status_label: Label
+var _confirm_key: String = ""   # fence button armed by a first click (sale warning)
 var tabs: TabContainer
 var stash_box: VBoxContainer
 var valuables_box: VBoxContainer
@@ -195,7 +196,8 @@ func _refresh_stash() -> void:
 		var inst := GameState.get_instance(uid)
 		var col := Loot.tier_color(Loot.part_tier(id))
 		var h := _row(stash_box, col.darkened(0.55))
-		var name_l := _label(_copy_text(inst), 17, col)
+		var in_bay := HomeRecycler.stored_in_bay(uid)
+		var name_l := _label(_copy_text(inst) + ("   [in bay %d build]" % (in_bay + 1) if in_bay >= 0 else ""), 17, col)
 		name_l.tooltip_text = PartDB.describe(id)
 		name_l.mouse_filter = Control.MOUSE_FILTER_PASS
 		h.add_child(_expand(name_l, 380))
@@ -210,7 +212,10 @@ func _refresh_stash() -> void:
 			h.add_child(_label("Junk: no value", 15, DIM))
 			continue
 		h.add_child(_expand(Currency.tag("credits", "Gearhead's: %d CR" % VendorLogic.instance_price(inst), 14, DIM), 150))
-		h.add_child(Currency.on_button(_button("Fence  +%d CR" % LootVault.fence_part_value(uid), _do.bind(LootVault.fence_part.bind(uid))), "credits"))
+		var pwarn := VendorLogic.sale_warning({"kind": "part", "id": id, "uid": uid, "n": 1})
+		var pb := _button(("Fence  +%d CR" if _confirm_key != uid else "Sure? Fence  +%d CR") % LootVault.fence_part_value(uid),
+			_do_warned.bind(uid, pwarn, LootVault.fence_part.bind(uid)), true, "" if pwarn == "" else _warn_tip(pwarn))
+		h.add_child(Currency.on_button(pb, "credits"))
 	# C37: parts stored inside a stashed chassis stay listed, so they never
 	# look lost. Take one out to fence it.
 	for hp in Holds.held_parts():
@@ -242,7 +247,7 @@ static func _copy_text(inst: Dictionary) -> String:
 
 func _refresh_valuables() -> void:
 	_clear(valuables_box)
-	var total := LootVault.fence_price(LootVault.valuables_value())
+	var total := LootVault.valuables_sale_price(LootVault.fence_rate())
 	var top := HBoxContainer.new()
 	top.add_child(_expand(_label("The fence takes valuables at %d%% of Gearhead's price. Components are kept for crafting." % roundi(LootVault.fence_rate() * 100), 14, DIM)))
 	top.add_child(Currency.on_button(_button("FENCE ALL VALUABLES  +%d CR" % total, _do.bind(LootVault.sell_all_valuables.bind(LootVault.fence_rate())), total > 0), "credits"))
@@ -266,16 +271,15 @@ func _refresh_valuables() -> void:
 		if String(info.get("type", "")) != "valuable":
 			h.add_child(_label("Component: keep for crafting", 14, ACCENT))
 			continue
-		var each := Loot.item_sell_value(id)
-		h.add_child(Currency.on_button(_button("Fence 1  +%d CR" % LootVault.fence_price(each), _do.bind(LootVault.fence_item.bind(id, 1))), "credits"))
+		h.add_child(Currency.on_button(_button("Fence 1  +%d CR" % LootVault.item_sale_price(id, 1, LootVault.fence_rate()), _do.bind(LootVault.fence_item.bind(id, 1))), "credits"))
 		if n > 1:
-			h.add_child(Currency.on_button(_button("Fence %d  +%d CR" % [n, LootVault.fence_price(each * n)], _do.bind(LootVault.fence_item.bind(id, n))), "credits"))
+			h.add_child(Currency.on_button(_button("Fence %d  +%d CR" % [n, LootVault.item_sale_price(id, n, LootVault.fence_rate())], _do.bind(LootVault.fence_item.bind(id, n))), "credits"))
 
 
 ## Collectibles (with set progress), keys and treasure maps.
 func _refresh_collection() -> void:
 	_clear(collection_box)
-	collection_box.add_child(_label("Collectibles sell one by one, or as a full set for a collector's bonus (full price at Gearhead's, %d%% here). Keys open locked rooms out in the yard; treasure maps mark dig sites. Both work straight from here: no need to carry them." % roundi(LootVault.fence_rate() * 100), 14, DIM))
+	collection_box.add_child(_label("Collectibles sell one by one, or as a full set for a collector's bonus (full price at Gearhead's, %d%% here), or go into the Collector's Case in your Base for a title and a permanent perk. Keys open locked rooms out in the yard; treasure maps mark dig sites. Both work straight from here: no need to carry them." % roundi(LootVault.fence_rate() * 100), 14, DIM))
 	var sets: Dictionary = Loot.section("collection_sets")
 	for sid in sets:
 		var st: Dictionary = sets[sid]
@@ -284,7 +288,7 @@ func _refresh_collection() -> void:
 		var done := bool(prog["complete"])
 		head.add_child(_expand(_label("%s   %d / %d" % [String(st.get("name", sid)), int(prog["have"]), int(prog["total"])], 18, ACCENT if done else Color.WHITE), 300))
 		head.add_child(_expand(_label("Set bonus +%d CR" % int(prog["bonus"]), 14, CREDIT_COL), 140))
-		head.add_child(Currency.on_button(_button("FENCE FULL SET  +%d CR" % LootVault.fence_price(int(prog["value"]) + int(prog["bonus"])), _do.bind(LootVault.sell_set.bind(String(sid), LootVault.fence_rate())), done), "credits"))
+		head.add_child(Currency.on_button(_button("FENCE FULL SET  +%d CR" % LootVault.set_sale_price(String(sid), LootVault.fence_rate()), _do.bind(LootVault.sell_set.bind(String(sid), LootVault.fence_rate())), done), "credits"))
 		var strip := HFlowContainer.new()
 		strip.add_theme_constant_override("separation", 6)
 		collection_box.add_child(strip)
@@ -321,7 +325,11 @@ func _refresh_collection() -> void:
 		h.add_child(_expand(_label("[%s %s]  %s" % [Loot.tier_name(int(info.get("tier", 1))), tag, String(info.get("desc", ""))], 13, DIM), 380))
 		var each := Loot.item_sell_value(id)
 		if each > 0 and t == "collectible":
-			h.add_child(Currency.on_button(_button("Fence 1  +%d CR" % LootVault.fence_price(each), _do.bind(LootVault.fence_item.bind(id, 1))), "credits"))
+			var iwarn := VendorLogic.sale_warning({"kind": "item", "id": id, "n": 1})
+			var ck: String = "item:" + str(id)
+			var ib := _button(("Fence 1  +%d CR" if _confirm_key != ck else "Sure? Fence 1  +%d CR") % LootVault.item_sale_price(id, 1, LootVault.fence_rate()),
+				_do_warned.bind(ck, iwarn, LootVault.fence_item.bind(id, 1)), true, "" if iwarn == "" else _warn_tip(iwarn))
+			h.add_child(Currency.on_button(ib, "credits"))
 		elif t != "collectible":
 			h.add_child(_label("Used in the yard", 14, ACCENT))
 
@@ -390,7 +398,7 @@ func _vault_cell(i: int) -> Control:
 	if i >= LootVault.vault.size():
 		p.add_theme_stylebox_override("panel", _box_style(Color(0.09, 0.095, 0.11), Color(0.25, 0.26, 0.3)))
 		v.add_child(_label("EMPTY SLOT", 15, DIM))
-		v.add_child(_label("Bring crates home from the red zone.", 13, Color(0.5, 0.5, 0.55)))
+		v.add_child(_label("Bring locked crates home from a raid.", 13, Color(0.5, 0.5, 0.55)))
 		return p
 	var tier := int(LootVault.vault[i].get("tier", 1))
 	var info := Loot.crate_info(tier)
@@ -420,6 +428,14 @@ static func default_status() -> String:
 	return "The fence takes a %d%% cut. Crack crates at %s; break parts down at the Workshop." % [roundi(100 - LootVault.fence_rate() * 100), crack_where()]
 
 
+## Tools tab "owned" line. Players count charges (one per crack), so charges
+## lead: "51 charges (17 tools)" rather than "Owned: 17 (51 charges)" (SMELTER-10).
+static func owned_tools_text(copies: int, charges: int) -> String:
+	if copies <= 0:
+		return "Not owned"
+	return "%d charge%s (%d tool%s)" % [charges, "" if charges == 1 else "s", copies, "" if copies == 1 else "s"]
+
+
 ## Where crates can be cracked (hub venues only).
 static func crack_where() -> String:
 	if HomeBase.is_built("workbench"):
@@ -444,7 +460,7 @@ func _refresh_tools() -> void:
 		left.add_child(_label("%s  %d charge%s per tool." % [String(info.get("desc", "")), nc, "" if nc == 1 else "s"], 13, DIM))
 		h.add_child(_expand(left, 320))
 		var copies := (LootVault.tools.get(id, []) as Array).size()
-		var owned_txt := "Owned: %d (%d charges)" % [copies, LootVault.tool_charges(String(id))] if copies > 0 else "Not owned"
+		var owned_txt := owned_tools_text(copies, LootVault.tool_charges(String(id)))
 		h.add_child(_expand(_label(owned_txt, 15, GOOD_COL if copies > 0 else DIM), 200))
 		var craft: Dictionary = t.get("craft", {})
 		if not craft.is_empty():
@@ -486,9 +502,26 @@ func _take_out_held(uid: String, holder: String) -> void:
 
 ## Runs a LootVault operation and shows its message.
 func _do(op: Callable) -> void:
+	_confirm_key = ""
 	var r: Dictionary = op.call()
 	show_status(String(r.get("msg", "")), bool(r.get("ok", false)))
 	refresh()
+
+
+## Fences straight away, or, when `warn` says the sale costs you something
+## (a part a stored build uses, the last piece of a complete set), only on a
+## second click of the same button (playtest 2 SELL-7, SELL-12).
+func _do_warned(key: String, warn: String, op: Callable) -> void:
+	if warn != "" and _confirm_key != key:
+		_confirm_key = key
+		show_status("Careful: %s. Click again to fence it anyway." % warn, false)
+		refresh()
+		return
+	_do(op)
+
+
+static func _warn_tip(warn: String) -> String:
+	return "Careful: %s.\nFencing asks for a second click." % warn
 
 
 func show_status(msg: String, ok: bool = true) -> void:

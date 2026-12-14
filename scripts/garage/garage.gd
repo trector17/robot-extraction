@@ -51,11 +51,15 @@ var message_label: Label
 var _jury_offer: String = ""   # uid whose next click fits it jury-rigged
 var report_label: Label
 var build_hint: Label
+var build_more: Button  # "▼ Budgets & stats below" cue on a clipped Build column (TAGBJ-12)
+var build_scroll: ScrollContainer
 var deploy_button: Button
 var check_row: HBoxContainer
 var check_pills: Dictionary = {}   # key -> Button
 var deploy_reason: Label
 var recall_pill: Label
+var bag_pill: Button  # C84: pre-run loadout bag on the checklist (opens LoadoutBagPanel)
+var streak_pill: Label  # C58: extract streak and the next extract's bonus
 var stake_label: Label  # C29: "At stake: N Cr fitted in the Red Yard" beside LINK IN
 var swap_button: Button
 var junk_button: Button
@@ -76,6 +80,7 @@ func _ready() -> void:
 	PadFocus.attach(ui, func() -> Control: return slot_rows.get(selected_slot if selected_slot != "" else "chassis") as Control)
 	refresh_all()
 	RunDebrief.show_if_pending(self)  # progression: end-of-run XP breakdown
+	LinkSequence.wake_in_garage(self)  # C60: the pilot wakes in the pod; the haul cart rolls in
 
 
 # ---------------------------------------------------------------------- UI
@@ -239,7 +244,31 @@ func _build_left() -> Control:
 	v.add_child(Style.hsep())
 	stats_panel = StatsPanel.new()
 	v.add_child(stats_panel)
+	# At 16:9 the Budgets bars and stats sit below the fold and the thin
+	# scrollbar only shows on hover (playtest 2 TAGBJ-12): a small pill at the
+	# bottom edge says there is more and scrolls to it.
+	build_scroll = sc
+	build_more = Style.button("▼ Budgets & stats below", 13)
+	build_more.name = "BuildMore"
+	build_more.focus_mode = Control.FOCUS_NONE
+	build_more.size_flags_vertical = Control.SIZE_SHRINK_END
+	build_more.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	build_more.tooltip_text = "Scroll the Build column to the weight / power budgets and build stats."
+	build_more.pressed.connect(func() -> void: sc.scroll_vertical = int(sc.get_v_scroll_bar().max_value))
+	p.add_child(build_more)
+	sc.get_v_scroll_bar().changed.connect(_update_build_more)
+	sc.get_v_scroll_bar().value_changed.connect(func(_v: float) -> void: _update_build_more())
+	_update_build_more.call_deferred()
 	return p
+
+
+## Shows the "more below" pill while the Build column hides content under
+## its bottom edge.
+func _update_build_more() -> void:
+	if build_more == null or build_scroll == null:
+		return
+	var bar := build_scroll.get_v_scroll_bar()
+	build_more.visible = bar.max_value - bar.page - bar.value > 24.0
 
 
 ## Small "⇄ Swap arms" button that sits between the two arm rows.
@@ -322,7 +351,7 @@ func _build_center() -> Control:
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 8)
 	dv.add_child(hb)
-	deploy_button = Style.accent_button("LINK IN: Deploy to Outer Yard", 19)
+	deploy_button = Style.accent_button("LINK IN: Deploy to %s" % String(MapDB.get_map(GameState.current_deploy_map()).get("name", "the yard")), 19)
 	deploy_button.custom_minimum_size = Vector2(0, 56)
 	deploy_button.clip_text = true
 	deploy_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -386,6 +415,8 @@ func _build_checklist() -> Control:
 			if key == "condition":
 				set_mode("workshop")
 				workshop_panel.call("show_tab", "repair")
+			elif key == "power" and mode == "build":
+				on_power_pill()
 			elif slot != "" and mode == "build":
 				select_slot(slot))
 		check_row.add_child(b)
@@ -396,6 +427,12 @@ func _build_checklist() -> Control:
 	recall_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	recall_pill.mouse_filter = Control.MOUSE_FILTER_STOP
 	check_row.add_child(recall_pill)
+	bag_pill = Button.new()
+	bag_pill.name = "BagPill"
+	bag_pill.focus_mode = Control.FOCUS_NONE
+	bag_pill.add_theme_font_size_override("font_size", UiFont.MIN_SIZE)  # C125
+	bag_pill.custom_minimum_size = Vector2(0, 24)
+	bag_pill.pressed.connect(open_loadout_bag)
 	stake_label = Style.label("", 12, Currency.color("credits"))
 	stake_label.name = "StakeLabel"
 	stake_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -415,7 +452,18 @@ func _build_checklist() -> Control:
 	reason_row.add_child(deploy_reason)
 	# The stake sits on the reason line, so the pill strip stays inside the
 	# fitted bay now that the pills use the 13 px text floor (C125).
+	# C84: the loadout bag pill sits with the stake it adds to (the pill
+	# strip above has no room left inside the fitted bay).
+	reason_row.add_child(bag_pill)
 	reason_row.add_child(stake_label)
+	# C58: compact streak pill on the reason line beside the stake, so the
+	# pill strip doesn't widen the bay; the full rules are in its tooltip.
+	streak_pill = Label.new()
+	streak_pill.name = "StreakPill"
+	streak_pill.add_theme_font_size_override("font_size", UiFont.MIN_SIZE)  # C125
+	streak_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	streak_pill.mouse_filter = Control.MOUSE_FILTER_STOP
+	reason_row.add_child(streak_pill)
 	var junk_note := Label.new()
 	junk_note.name = "JunkNote"
 	junk_note.text = JUNK_NOTE
@@ -423,7 +471,7 @@ func _build_checklist() -> Control:
 	junk_note.add_theme_color_override("font_color", Style.TEXT_FAINT)
 	junk_note.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	junk_note.mouse_filter = Control.MOUSE_FILTER_STOP
-	junk_note.tooltip_text = "The free Junkyard Bot risks nothing: half XP and half raid Fame, no Red Yard XP bonus, and its junk parts are never lost."
+	junk_note.tooltip_text = "The free Junkyard Bot risks nothing: half XP and half raid Fame, no Red Yard XP bonus, no extract streak (it neither builds nor breaks one), and its junk parts are never lost."
 	reason_row.add_child(junk_note)
 	return wrap
 
@@ -451,7 +499,7 @@ static func deploy_checks(s: Dictionary, owned_ok: bool) -> Dictionary:
 		lowest = minf(lowest, cond)
 		if cond < WORN_WARN:
 			worn += 1
-	var fix := "Repair in WORKSHOP (%d Scrap)." % Workshop.equipped_repair_total()
+	var fix := "Repair in WORKSHOP (%s)." % Workshop.cost_text(Workshop.equipped_repair_total(), Workshop.equipped_repair_credits())
 	if Workshop.field_patch_block() == "":
 		fix += " Short on Scrap: the FREE FIELD PATCH there lifts them to %d%%." % int(Workshop.FIELD_PATCH_LEVEL * 100.0)
 	out["condition"] = {"ok": true, "warn": worn > 0, "worn": worn, "lowest": lowest,
@@ -505,6 +553,8 @@ func _refresh_checklist(s: Dictionary, owned_ok: bool) -> void:
 		reasons.append(fee_why)
 		shorts.append("entry fee %d Cr" % MapAccess.entry_fee(GameState.current_deploy_map()))
 	_refresh_recall_pill()
+	_refresh_bag_pill()
+	_refresh_streak_pill()
 	if reasons.is_empty() and not warns.is_empty():
 		deploy_reason.text = "Ready, but %s: repair before you link in (click Condition)." % ", ".join(warns)
 		deploy_reason.add_theme_color_override("font_color", Style.WARN)
@@ -519,6 +569,39 @@ func _refresh_checklist(s: Dictionary, owned_ok: bool) -> void:
 		deploy_reason.tooltip_text = "\n".join(reasons)
 		deploy_button.text = "LINK IN blocked: fix %d item%s" % [reasons.size(), "" if reasons.size() == 1 else "s"]
 		deploy_button.tooltip_text = "\n".join(reasons)
+
+
+## C84: "BAG 2: ~340 Cr" when spares are packed (amber: they are at risk),
+## "BAG: empty" otherwise. Click opens the loadout bag.
+func _refresh_bag_pill() -> void:
+	if bag_pill == null:
+		return
+	var st := LoadoutBag.pill()
+	bag_pill.text = String(st[0])
+	bag_pill.tooltip_text = String(st[1])
+	var col: Color = Style.WARN if bool(st[2]) else Style.TEXT_FAINT
+	bag_pill.add_theme_color_override("font_color", col)
+	bag_pill.add_theme_color_override("font_hover_color", col.lightened(0.2))
+	bag_pill.add_theme_stylebox_override("normal", Style.box(col.darkened(0.82), col.darkened(0.45), 1, 10, 4))
+	bag_pill.add_theme_stylebox_override("hover", Style.box(col.darkened(0.74), col.darkened(0.3), 1, 10, 4))
+	bag_pill.add_theme_stylebox_override("pressed", Style.box(col.darkened(0.74), col.darkened(0.3), 1, 10, 4))
+
+
+## Opens the pre-run loadout bag over the bay (C84). Returns the panel.
+func open_loadout_bag() -> Control:
+	return LoadoutBagPanel.open(self)
+
+
+## C58: streak pill beside the stake. Gold once the streak pays, faint at 0.
+func _refresh_streak_pill() -> void:
+	if streak_pill == null:
+		return
+	var n := ExtractStreak.current()
+	streak_pill.text = " %s " % ExtractStreak.short_text()
+	streak_pill.tooltip_text = "%s\n%s" % [ExtractStreak.status_text(), ExtractStreak.tooltip()]
+	var col: Color = Style.TEXT_FAINT if n <= 0 else Color(1.0, 0.78, 0.3)
+	streak_pill.add_theme_color_override("font_color", col)
+	streak_pill.add_theme_stylebox_override("normal", Style.box(col.darkened(0.85), col.darkened(0.5), 1, 10, 4))
 
 
 func _refresh_recall_pill() -> void:
@@ -568,6 +651,7 @@ func _build_right() -> Control:
 
 # ------------------------------------------------------------ public API
 func set_mode(m: String) -> void:
+	var was := mode
 	mode = m
 	# set_pressed_no_signal skips the ButtonGroup, so light only this one
 	for k in mode_buttons:
@@ -578,6 +662,9 @@ func set_mode(m: String) -> void:
 	bay_overlay.visible = not ws
 	left_column.visible = not ws and m != "paint"
 	paint_panel.visible = m == "paint"
+	if was != m:   # C106: the new mode's panels fade in
+		for c: Control in [workshop_panel if ws else bay_overlay, paint_panel if m == "paint" else left_column]:
+			UiMotion.reveal(c)
 	refresh_all()
 
 
@@ -598,6 +685,20 @@ func toggle_recall(slot: String) -> String:
 		_msg("Recall Tag clipped to %s: a Red Yard death keeps this part. %d of %d tag%s clipped on." % [label, used, cap, "" if cap == 1 else "s"], true)
 	refresh_all()
 	return ""
+
+
+## Red Power pill: show the cores when one in the stash covers the draw,
+## otherwise select the hungriest fitted part and say to swap it
+## (playtest 2 SCREEN-5). Returns the slot it selected.
+func on_power_pill() -> String:
+	var fix := Logic.power_fix()
+	var slot := String(fix["slot"])
+	if selected_slot == slot:
+		selected_slot = ""  # re-clicking the pill keeps the slot selected
+	select_slot(slot)
+	if fix.has("name"):
+		_msg("No core in your stash covers this build's power draw. Swap %s (draws %d power) for a lighter part, or find a bigger core." % [fix["name"], int(fix["power"])], false)
+	return slot
 
 
 func select_slot(slot: String) -> void:
@@ -646,7 +747,7 @@ func equip_part(uid: String, slot: String = "") -> String:
 		# failure (wrong slot, etc.) shows its real message.
 		if not jury and err == HomeBase.tier_block_reason(tier) and HomeBase.can_jury_rig(tier) and GameState.equipped_slot(uid) == "":
 			_jury_offer = uid
-			_msg("%s. Click it again to jury-rig it: affixes off, condition capped at %d%%." % [HomeBase.tier_lock_label(tier), int(HomeBase.JURY_CONDITION_CAP * 100.0)], false)
+			_msg("%s. Click it again to jury-rig it (%s): affixes off, condition capped at %d%%." % [HomeBase.tier_lock_label(tier), HomeBase.jury_cost_text(tier), int(HomeBase.JURY_CONDITION_CAP * 100.0)], false)
 			return err
 		_jury_offer = ""
 		_msg(err, false)
@@ -654,7 +755,9 @@ func equip_part(uid: String, slot: String = "") -> String:
 	_jury_offer = ""
 	GameState.save_game()
 	if GameState.is_jury_rigged(uid):
-		_msg("Jury-rigged %s to %s: affixes off, condition capped at %d%% until you have Assembly %s." % [_name(uid), PartDB.SLOT_LABELS[slot], int(HomeBase.JURY_CONDITION_CAP * 100.0), HomeBase.tier_lock_badge(tier)], true)
+		var paid := HomeBase.jury_cost(tier)
+		_msg("Jury-rigged %s to %s%s: affixes off, condition max %d%% until Assembly %s." % [_name(uid), PartDB.SLOT_LABELS[slot],
+			" (-%s)" % HomeBase.cost_text(paid) if not paid.is_empty() else "", int(HomeBase.JURY_CONDITION_CAP * 100.0), HomeBase.tier_lock_badge(tier)], true)
 	else:
 		_msg("Fitted %s to %s." % [_name(uid), PartDB.SLOT_LABELS[slot]], true)
 	refresh_all()
@@ -682,7 +785,10 @@ func unequip_slot(slot: String) -> String:
 	if err == "":
 		GameState.save_game()
 		if uid != "":
-			_msg("Removed %s from %s." % [_name(uid), PartDB.SLOT_LABELS[slot]], true)
+			# The clip stays on the slot (TAGBJ-4): say so, so the TAG left on
+			# the empty row isn't a surprise.
+			var clip := " Its Recall Tag clip stays on the slot for the next part." if GameState.recall_slots.has(slot) else ""
+			_msg("Removed %s from %s.%s" % [_name(uid), PartDB.SLOT_LABELS[slot], clip], true)
 	refresh_all()
 	return err
 
@@ -801,6 +907,7 @@ func _on_filter_changed(f: String) -> void:
 	if selected_slot != "" and f != String(PartDB.SLOT_TYPES.get(selected_slot, "")):
 		selected_slot = ""
 		_refresh_selection()
+		stash_panel.call("refresh")  # playtest 1 (BUILDER-6): drop the stale "Fitting:" header and IF FITTED compares
 
 
 func _on_workshop_action(message: String, ok: bool) -> void:
@@ -921,7 +1028,7 @@ func _on_reset() -> void:
 	GameState.new_game()
 	HubState.new_game()
 	LootVault.new_game()
-	Customize.forget_part_uids()
+	Customize.new_game()  # playtest 1 (BUILDER-12): paint and saved loadouts reset too
 	selected_slot = ""
 	focus_part("")
 	_msg("Save reset. Starter parts restored.", true)
@@ -935,9 +1042,10 @@ func open_inventory() -> InventoryScreen:
 	add_child(layer)
 	var screen := InventoryScreen.new().setup_garage()
 	screen.closed.connect(func() -> void:
-		layer.queue_free()
-		refresh_all())
+		refresh_all()
+		UiMotion.close(screen, layer.queue_free))  # C106: fade out, then go
 	layer.add_child(screen)
+	UiMotion.open(screen)
 	return screen
 
 
@@ -947,6 +1055,7 @@ func _open_salvage_bay() -> void:
 	add_child(layer)
 	var salvage := SalvageBay.new()
 	salvage.closed.connect(func() -> void:
-		layer.queue_free()
-		refresh_all())
+		refresh_all()
+		UiMotion.close(salvage, layer.queue_free))  # C106
 	layer.add_child(salvage)
+	UiMotion.open(salvage)

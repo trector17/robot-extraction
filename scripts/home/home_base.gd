@@ -205,6 +205,46 @@ static func can_jury_rig(tier: int) -> bool:
 	return is_tier_locked(tier) and tier <= max_part_tier() + JURY_TIERS_ABOVE
 
 
+## C123: what one jury-rig fit costs ({scrap: N}, data jury_rig.scrap_by_tier;
+## {} = free). Paid each time a part is newly fitted jury-rigged.
+static func jury_cost(tier: int) -> Dictionary:
+	var by: Dictionary = (data().get("jury_rig", {}) as Dictionary).get("scrap_by_tier", {})
+	var n := int(by.get(str(tier), 0))
+	return {"scrap": n} if n > 0 else {}
+
+
+## C123: end-of-run wear on a jury-rigged part is this many times the normal.
+static func jury_wear_mult() -> float:
+	return float((data().get("jury_rig", {}) as Dictionary).get("wear_mult", 1.0))
+
+
+## "" if you can pay for jury-rigging a part of `tier`, else why not.
+static func jury_pay_block(tier: int) -> String:
+	var cost := jury_cost(tier)
+	if cost.is_empty() or can_afford(cost):
+		return ""
+	var hs := _hub_state()
+	var have := int(hs.call("balance", "scrap")) if hs != null else 0
+	return "Jury-rigging it takes %s (you have %s Scrap)." % [cost_text(cost), _num(have)]
+
+
+## Pays the jury-rig cost for a part of `tier`. False (nothing paid) if short.
+static func pay_jury(tier: int, part_name: String = "") -> bool:
+	var cost := jury_cost(tier)
+	return cost.is_empty() or _pay(cost, "Jury-rig %s" % part_name if part_name != "" else "Jury-rig")
+
+
+## One line for previews: "Jury-rig: 40 Scrap per fit, wears 2x faster".
+static func jury_cost_text(tier: int) -> String:
+	var bits: Array[String] = []
+	var cost := jury_cost(tier)
+	bits.append("%s per fit" % cost_text(cost) if not cost.is_empty() else "free to fit")
+	var wm := jury_wear_mult()
+	if wm > 1.0:
+		bits.append("wears %sx faster" % (str(snappedf(wm, 0.1)).trim_suffix(".0")))
+	return ", ".join(bits)
+
+
 ## Locked parts in a list of instances, grouped by the mark that unlocks
 ## them: [{mark, level, count}], lowest mark first.
 static func waiting_counts(instances: Array) -> Array:
@@ -265,8 +305,22 @@ static func unlock_block_reason() -> String:
 	if not ignore_level and pilot_level() < unlock_level():
 		return "Reach pilot level %d to buy a home lot (you're level %d)." % [unlock_level(), pilot_level()]
 	if not can_afford(lot_cost()):
-		return "A home lot costs %s." % cost_text(lot_cost())
+		return "A home lot costs %s. %s." % [cost_text(lot_cost()), have_text(lot_cost())]
 	return ""
+
+
+## "You have 1,110 / 2,500 Cr, 389 / 200 Scrap": what you hold against each
+## part of a cost (playtest 2 ECON-10: say how short you are).
+static func have_text(cost: Dictionary) -> String:
+	var hs := _hub_state()
+	var bits: Array[String] = []
+	for cur in ["credits", "scrap"]:
+		var need := int(cost.get(cur, 0))
+		if need <= 0:
+			continue
+		var have := int(hs.call("balance", cur)) if hs else 0
+		bits.append("%s / %s %s" % [_num(have), _num(need), "Cr" if cur == "credits" else "Scrap"])
+	return "You have " + ", ".join(bits) if not bits.is_empty() else ""
 
 
 ## Buys the lot and builds the starter stations. Returns "" or an error.
@@ -368,17 +422,12 @@ static func take_rested_bonus() -> float:
 
 # ----------------------------------------------------------- intel table
 ## The Intel Table's forecast weather for the next run on map_id, or "" when
-## the pilot has no table or hasn't pulled intel for this run.
+## the pilot has no table. C61: the forecast is rolled per map + run number
+## (YardConditions.weather_for), so every map has one and it never drifts.
 static func forecast_weather(map_id: String) -> String:
 	if not is_built("intel_table"):
 		return ""
-	var intel: Variant = state().get("intel", {})
-	if not (intel is Dictionary):
-		return ""
-	var d: Dictionary = intel
-	if String(d.get("map", "")) != map_id or int(d.get("run", -1)) != GameState.runs:
-		return ""
-	return String(d.get("weather", ""))
+	return YardConditions.weather_for(map_id)
 
 
 # ---------------------------------------------------------------- spawn

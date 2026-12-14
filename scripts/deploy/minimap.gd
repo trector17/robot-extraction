@@ -23,6 +23,7 @@ const METRES_PER_PIXEL := 1.5          # static texture resolution
 const SCANNER_RANGE := 70.0            # enemies, * weather.scanner_mult
 const RIVAL_RANGE := 45.0              # rivals, * weather.scanner_mult
 const CONTAINER_RANGE := 50.0
+const LEGEND_ROW_H := 20.0             # C103: tactical-map legend row height
 const SWEEP_PERIOD := 2.4              # seconds per scanner revolution
 
 const C_CYAN := Color(0.6, 1.0, 1.0)
@@ -47,6 +48,7 @@ const C_GATE := Color(1.0, 0.75, 0.25)
 const C_ENEMY := Color(1.0, 0.25, 0.2)
 const C_RIVAL := Color(1.0, 0.3, 1.0)
 const C_WRECK := Color(1.0, 0.9, 0.25)
+const C_MY_WRECK := Color(0.3, 0.95, 1.0)   # C57: your lost bot from an earlier run
 const C_CONTAINER := Color(0.95, 0.95, 0.95)
 const C_SEARCHED := Color(0.5, 0.5, 0.5)
 const C_PICKUP := Color(0.3, 1.0, 1.0)
@@ -474,7 +476,9 @@ func _blips(full: bool) -> Array:
 			continue
 		var sal: Variant = _prop(n, "salvage", [])
 		var has_loot := (sal is Array and not (sal as Array).is_empty()) or int(_prop(n, "salvage_scrap", 0)) > 0
-		if has_loot:
+		if has_loot and (n as Node).is_in_group(WreckRecovery.GROUP):
+			out.append({"pos": p, "kind": "my_wreck"})  # C57: always on the map, any range
+		elif has_loot:
 			out.append({"pos": p, "kind": "wreck"})
 	for n in _group("enemies"):
 		var p: Variant = _node_xz(n)
@@ -514,14 +518,18 @@ func _extracts() -> Array:
 	return out
 
 
+## C103 (H49): one shape per marker class, so the map reads without colour:
+## enemy = dot, rival = triangle, wreck = X, your wreck = ringed X,
+## container = small square, loose part = small diamond, dig site = star,
+## locked room = keyhole box, locked crate = hexagon with a lock bar.
 func _draw_blip(c: CanvasItem, at: Vector2, b: Dictionary, s: float) -> void:
 	match String(b["kind"]):
 		"enemy":
 			c.draw_circle(at, 3.6 * s, Color(0, 0, 0, 0.6))
 			c.draw_circle(at, 2.8 * s, C_ENEMY)
 		"rival":
-			var r := 4.5 * s
-			var pts := PackedVector2Array([at + Vector2(0, -r), at + Vector2(r, 0), at + Vector2(0, r), at + Vector2(-r, 0)])
+			var r := 5.0 * s
+			var pts := PackedVector2Array([at + Vector2(0, -r), at + Vector2(r * 0.9, r * 0.7), at + Vector2(-r * 0.9, r * 0.7)])
 			c.draw_colored_polygon(pts, C_RIVAL)
 			pts.append(pts[0])
 			c.draw_polyline(pts, Color(0, 0, 0, 0.7), 1.0)
@@ -529,18 +537,27 @@ func _draw_blip(c: CanvasItem, at: Vector2, b: Dictionary, s: float) -> void:
 			var r := 3.2 * s
 			c.draw_line(at + Vector2(-r, -r), at + Vector2(r, r), C_WRECK, 2.0)
 			c.draw_line(at + Vector2(-r, r), at + Vector2(r, -r), C_WRECK, 2.0)
+		"my_wreck":  # C57: cyan ring with a cross
+			var r := 5.0 * s
+			c.draw_circle(at, r + 1.5, Color(0, 0, 0, 0.7))
+			c.draw_arc(at, r, 0, TAU, 20, C_MY_WRECK, 2.0)
+			c.draw_line(at + Vector2(-r, -r) * 0.55, at + Vector2(r, r) * 0.55, C_MY_WRECK, 2.2)
+			c.draw_line(at + Vector2(-r, r) * 0.55, at + Vector2(r, -r) * 0.55, C_MY_WRECK, 2.2)
+			var pulse := fmod(_time * 0.8, 1.0)
+			c.draw_arc(at, r + pulse * 8.0 * s, 0, TAU, 24, Color(C_MY_WRECK, 1.0 - pulse), 1.2)
 		"container":
 			var r := 2.2 * s
 			c.draw_rect(Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), C_SEARCHED if b.get("searched", false) else C_CONTAINER)
 		"pickup":
-			c.draw_circle(at, 2.0 * s, C_PICKUP)
+			var r := 3.0 * s
+			var pts := PackedVector2Array([at + Vector2(0, -r), at + Vector2(r, 0), at + Vector2(0, r), at + Vector2(-r, 0)])
+			c.draw_colored_polygon(pts, C_PICKUP)
 		"dig":
-			var r := 4.0 * s
 			var col: Color = b.get("col", Color.RED)
-			c.draw_line(at + Vector2(-r, -r), at + Vector2(r, r), Color(0, 0, 0, 0.8), 4.0)
-			c.draw_line(at + Vector2(-r, r), at + Vector2(r, -r), Color(0, 0, 0, 0.8), 4.0)
-			c.draw_line(at + Vector2(-r, -r), at + Vector2(r, r), col, 2.2)
-			c.draw_line(at + Vector2(-r, r), at + Vector2(r, -r), col, 2.2)
+			var pts := _star(at, 5.0 * s, 2.0 * s)
+			c.draw_colored_polygon(pts, col)
+			pts.append(pts[0])
+			c.draw_polyline(pts, Color(0, 0, 0, 0.8), 1.0)
 		"room":
 			var r := 3.6 * s
 			var col: Color = b.get("col", Color.WHITE)
@@ -548,9 +565,24 @@ func _draw_blip(c: CanvasItem, at: Vector2, b: Dictionary, s: float) -> void:
 			c.draw_rect(Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), col, false, 2.0)
 			c.draw_circle(at + Vector2(0, -r * 0.2), r * 0.35, col)
 		"crate":
-			var r := 3.4 * s
-			c.draw_rect(Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), Color(0, 0, 0, 0.7))
-			c.draw_rect(Rect2(at - Vector2(r, r) * 0.7, Vector2(r, r) * 1.4), C_CRATE)
+			var r := 4.6 * s
+			var hex := PackedVector2Array()
+			for k in 6:
+				hex.append(at + Vector2.from_angle(PI / 6.0 + k * PI / 3.0) * r)
+			c.draw_colored_polygon(hex, Color(0, 0, 0, 0.75))
+			var inner := PackedVector2Array()
+			for k in 6:
+				inner.append(at + Vector2.from_angle(PI / 6.0 + k * PI / 3.0) * r * 0.72)
+			c.draw_colored_polygon(inner, C_CRATE)
+			c.draw_line(at + Vector2(-r * 0.4, 0), at + Vector2(r * 0.4, 0), Color(0, 0, 0, 0.85), 1.5)
+
+
+static func _star(at: Vector2, outer: float, inner: float) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for k in 8:
+		var rr := outer if k % 2 == 0 else inner
+		pts.append(at + Vector2.from_angle(-PI * 0.5 + k * PI / 4.0) * rr)
+	return pts
 
 
 func _draw_extract(c: CanvasItem, at: Vector2, e: Dictionary, s: float) -> void:
@@ -568,8 +600,18 @@ func _draw_extract(c: CanvasItem, at: Vector2, e: Dictionary, s: float) -> void:
 	if e["state"] == "closing":
 		var ring := fmod(_time * 1.6, 1.0)
 		c.draw_arc(at, r + (1.0 - ring) * 9.0 * s, 0, TAU, 24, Color(col, ring), 1.5)
-	c.draw_line(at + Vector2(0, -r * 0.55), at + Vector2(0, r * 0.55), col, 2.0)
-	c.draw_line(at + Vector2(-r * 0.55, 0), at + Vector2(r * 0.55, 0), col, 2.0)
+	# C103: the glyph inside the ring says the state, not just the colour.
+	match String(e["state"]):
+		"idle":  # Red Yard call-in lift: an up chevron
+			c.draw_polyline(PackedVector2Array([at + Vector2(-r * 0.5, r * 0.25), at + Vector2(0, -r * 0.35), at + Vector2(r * 0.5, r * 0.25)]), col, 2.0)
+		"locked":  # hack / toll / crate-only: a padlock
+			c.draw_arc(at + Vector2(0, -r * 0.1), r * 0.3, PI, TAU, 8, col, 1.5)
+			c.draw_rect(Rect2(at + Vector2(-r * 0.42, -r * 0.1), Vector2(r * 0.84, r * 0.6)), col)
+		"calling":  # flare up: a filled dot
+			c.draw_circle(at, r * 0.4, col)
+		_:
+			c.draw_line(at + Vector2(0, -r * 0.55), at + Vector2(0, r * 0.55), col, 2.0)
+			c.draw_line(at + Vector2(-r * 0.55, 0), at + Vector2(r * 0.55, 0), col, 2.0)
 
 
 func _draw_player_arrow(c: CanvasItem, at: Vector2, angle: float, s: float) -> void:
@@ -633,6 +675,8 @@ func _draw_corner(c: Control) -> void:
 		if flicker and (hash(rng_seed + int(b["pos"].x * 7.0)) % 5 == 0):
 			continue  # storm interference drops blips
 		var at := centre + world_to_minimap(b["pos"] - pp, yaw, ppm)
+		if b["kind"] == "my_wreck":  # C57: pinned to the rim like an exit
+			at = _clamp_to_rect(centre, at, Rect2(Vector2(6, 6), sz - Vector2(12, 12)))
 		_draw_blip(c, at, b, 1.0)
 
 	_draw_player_arrow(c, centre, 0.0, 1.15)
@@ -749,6 +793,8 @@ func _draw_full(c: Control) -> void:
 	c.draw_arc(me, SCANNER_RANGE * sm * ppm, 0, TAU, 48, Color(C_CYAN, 0.35), 1.0)
 	for b in _blips(true):
 		_draw_blip(c, to_screen.call(b["pos"]), b, 0.9)
+		if b["kind"] == "my_wreck":  # C57
+			_text(c, to_screen.call(b["pos"]) + Vector2(10, -6), "YOUR WRECK", 13, C_MY_WRECK)
 
 	var ex_lines: Array = []
 	for e in _extracts():
@@ -771,36 +817,15 @@ func _draw_full(c: Control) -> void:
 	# Side panel: legend, extracts, conditions.
 	var x := map_rect.end.x + 60.0
 	var y := map_rect.position.y + 4.0
-	_text(c, Vector2(x, y + 12), "LEGEND", 15, C_CYAN)
-	y += 26.0
-	var rows := [["enemy", "Rogue bot (scanner)"], ["rival", "Rival pilot"], ["wreck", "Wreck with salvage"],
-		["container", "Container"], ["pickup", "Loose part"], ["room", "Locked room (key)"], ["dig", "Dig site (treasure map)"]]
-	for row in rows:
-		_draw_blip(c, Vector2(x + 8, y + 7), {"kind": row[0], "searched": false, "col": Color(1.0, 0.55, 0.1)}, 1.1)
-		_text(c, Vector2(x + 22, y + 12), row[1], 13, Color(0.9, 0.95, 0.95))
-		y += 20.0
-	_draw_extract(c, Vector2(x + 8, y + 7), {"state": "open"}, 0.8)
-	_text(c, Vector2(x + 22, y + 12), "Extract (open)", 13, Color(0.9, 0.95, 0.95))
-	y += 20.0
-	if _raid_clock() != null:  # raid clock legend rows
-		_draw_extract(c, Vector2(x + 8, y + 7), {"state": "closing"}, 0.8)
-		_text(c, Vector2(x + 22, y + 12), "Extract closing soon", 13, Color(0.9, 0.95, 0.95))
-		y += 20.0
-		_draw_extract(c, Vector2(x + 8, y + 7), {"state": "closed"}, 0.8)
-		_text(c, Vector2(x + 22, y + 12), "Extract dark (closed)", 13, Color(0.9, 0.95, 0.95))
-		y += 20.0
-	_draw_extract(c, Vector2(x + 8, y + 7), {"state": "locked"}, 0.8)  # C47
-	_text(c, Vector2(x + 22, y + 12), "Exit: hack / toll / crate only", 13, Color(0.9, 0.95, 0.95))
-	y += 20.0
-	c.draw_line(Vector2(x, y + 7), Vector2(x + 16, y + 7), C_WALL, 3.0)
-	_text(c, Vector2(x + 22, y + 12), "Red Yard wall / one-way gate" if _one_way else "Red Yard wall / gate", 13, Color(0.9, 0.95, 0.95))
-	y += 30.0
+	var side_w := panel.end.x - x - 24.0
+	y = _draw_legend(c, Vector2(x, y), side_w)
+	y += 10.0
 
 	_text(c, Vector2(x, y + 12), "EXTRACTS", 15, C_CYAN)
 	var rc := _raid_clock()
 	if rc != null:  # raid clock: time left beside the header
 		var rcol := C_ENEMY if rc.remaining <= rc.final_warning_seconds or rc.outer_open_count() == 0 else C_CYAN
-		_text(c, Vector2(x, y + 12), "RAID %s" % RaidClock.fmt(rc.remaining), 15, rcol, HORIZONTAL_ALIGNMENT_RIGHT, legend_w - 10)
+		_text(c, Vector2(x, y + 12), "RAID %s" % RaidClock.fmt(rc.remaining), 15, rcol, HORIZONTAL_ALIGNMENT_RIGHT, minf(side_w, 300.0))
 	y += 24.0
 	if ex_lines.is_empty():
 		_text(c, Vector2(x, y + 12), "none detected", 13, Color(0.7, 0.7, 0.7))
@@ -821,7 +846,7 @@ func _draw_full(c: Control) -> void:
 		elif st == "locked":  # C47: special exit
 			label = String(e.get("lock", "LOCKED")) + ("" if float(e["closes_in"]) < 0.0 else " · CLOSES %s" % RaidClock.fmt(float(e["closes_in"])))
 		_text(c, Vector2(x, y + 12), String(e["name"]), 13, Color(0.9, 0.95, 0.95))
-		_text(c, Vector2(x, y + 12), label, 13, _extract_color(st), HORIZONTAL_ALIGNMENT_RIGHT, legend_w - 10)
+		_text(c, Vector2(x, y + 12), label, 13, _extract_color(st), HORIZONTAL_ALIGNMENT_RIGHT, minf(side_w, 300.0))
 		y += 20.0
 		var dl := dark_line(e, rc)  # C121 (playtest 2, RAID-4): when each beacon goes dark
 		if dl != "":
@@ -854,6 +879,72 @@ func _draw_full(c: Control) -> void:
 			y += 20.0
 	var zone := _player_zone(pp)
 	_text(c, Vector2(x, y + 12), "You: %s  (%d, %d)" % [String(MapDB.zone(map_id, zone).get("name", zone)), int(pp.x), int(pp.y)], 13, C_PLAYER)
+
+
+## C103 (H49 + playtest SMELTER-5 / REDYARD-12): every marker the maps can
+## show, as [group, kind, label]. group "blip" draws with _draw_blip,
+## "extract" with _draw_extract (kind = state), "event" with
+## EventMarkers.draw_icon, "wall" is the Red Yard wall line.
+func legend_rows() -> Array:
+	var rows: Array = [
+		["blip", "enemy", "Rogue bot (scanner)"], ["blip", "rival", "Rival pilot"],
+		["blip", "wreck", "Wreck with salvage"], ["blip", "my_wreck", "Your lost bot (recover it)"],
+		["blip", "container", "Container"], ["blip", "pickup", "Loose part"],
+		["blip", "crate", "Locked crate (carry out)"], ["blip", "room", "Locked room (key)"],
+		["blip", "dig", "Dig site (treasure map)"],
+		["event", "terminal", "Hack terminal"], ["event", "uplink", "Courier Uplink (ship home)"],
+		["event", "drop", "Last Lift / supply drop"],
+		["extract", "open", "Extract (open)"], ["extract", "idle", "Red Yard lift (call in)"],
+		["extract", "calling", "Extract called (hold out)"]]
+	if _raid_clock() != null:
+		rows.append(["extract", "closing", "Extract closing soon"])
+		rows.append(["extract", "closed", "Extract dark (closed)"])
+	rows.append(["extract", "locked", "Exit: hack / toll / crate"])
+	rows.append(["wall", "wall", "Red Yard wall / one-way gate" if _one_way else "Red Yard wall / gate"])
+	return rows
+
+
+## Two legend columns when the side panel is wide enough (it is at 16:9).
+static func legend_columns(width: float) -> int:
+	return 2 if width >= 420.0 else 1
+
+
+## Height of the LEGEND block (header + rows) for a side panel `width` wide.
+func legend_height(width: float) -> float:
+	return 26.0 + ceili(legend_rows().size() / float(legend_columns(width))) * LEGEND_ROW_H
+
+
+## Draws the LEGEND block at `at` in two columns when there is room; returns
+## the y under it.
+func _draw_legend(c: CanvasItem, at: Vector2, width: float) -> float:
+	_text(c, at + Vector2(0, 12), "LEGEND", 15, C_CYAN)
+	var rows := legend_rows()
+	var cols := legend_columns(width)
+	var col_w := width / cols
+	var per_col := ceili(rows.size() / float(cols))
+	var row_h := LEGEND_ROW_H
+	var y0 := at.y + 26.0
+	var txt := Color(0.9, 0.95, 0.95)
+	for i in rows.size():
+		var row: Array = rows[i]
+		var p := Vector2(at.x + (i / per_col) * col_w, y0 + (i % per_col) * row_h)
+		var ic := p + Vector2(8, 7)
+		match String(row[0]):
+			"blip":
+				_draw_blip(c, ic, {"kind": row[1], "searched": false, "col": Color(1.0, 0.55, 0.1)}, 1.1)
+			"extract":
+				_draw_extract(c, ic, {"state": row[1]}, 0.8)
+			"event":
+				var ecol := Color(0.35, 0.9, 1.0)  # terminals take their type colour; the shape says "terminal"
+				if row[1] == "uplink":
+					ecol = Color(0.4, 0.85, 1.0)
+				elif row[1] == "drop":
+					ecol = Color(0.35, 1.0, 0.75)
+				EventMarkers.draw_icon(c, ic, String(row[1]), ecol, _time, 0.9)
+			"wall":
+				c.draw_line(p + Vector2(0, 7), p + Vector2(16, 7), C_WALL, 3.0)
+		_text(c, p + Vector2(22, 12), String(row[2]), 13, txt)
+	return y0 + per_col * row_h
 
 
 ## C121: the line under a beacon in the EXTRACTS list: "dark at RAID 15:00

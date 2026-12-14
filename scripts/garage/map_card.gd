@@ -15,6 +15,7 @@ var map_id: String = ""
 var title_label: Label
 var count_label: Label
 var info: RichTextLabel
+var ladder: RichTextLabel   # C65: the whole map ladder with each map's unlock rules
 var preview: Control
 var prev_button: Button
 var next_button: Button
@@ -68,6 +69,10 @@ func _init() -> void:
 	info = Style.rich(12)
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col.add_child(info)
+	ladder = Style.rich(12)
+	ladder.name = "Ladder"
+	ladder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_child(ladder)
 
 
 ## Redraws the card for `p_map_id` (normally GameState.current_deploy_map()).
@@ -84,11 +89,12 @@ func show_map(p_map_id: String) -> void:
 	prev_button.disabled = unlocked < 2
 	next_button.disabled = unlocked < 2
 	info.text = info_text(map_id)
+	ladder.text = ladder_text(map_id)
 	preview.queue_redraw()
 
 
 ## BBCode body: zones with loot caps, rating vs recommended, entry fee,
-## hazard, forecast, blurb, next unlock (and what still locks it).
+## hazard, forecast and blurb. The ladder below lists every map (C65).
 static func info_text(p_map_id: String) -> String:
 	var m := MapDB.get_map(p_map_id)
 	var lines: Array[String] = []
@@ -113,17 +119,39 @@ static func info_text(p_map_id: String) -> String:
 		var hz_desc := String(m.get("hazard_desc", ""))
 		lines.append("Hazard: [color=%s]%s[/color]%s" % [Style.hex(Style.WARN), hz.capitalize(), (" - " + hz_desc) if hz_desc != "" else ""])
 	lines.append("[color=%s]%s[/color]" % [Style.hex(Style.COOL), ExitPlan.briefing_line(p_map_id)])  # C47: this run's live exits
+	var wreck := WreckRecovery.for_map(p_map_id)  # C57: your lost bot is still out there
+	if not wreck.is_empty():
+		lines.append("[color=%s]%s[/color]" % [Style.hex(WreckRecovery.COL), WreckRecovery.status_line(wreck)])
 	var wx := HomeBase.forecast_weather(p_map_id)
 	if wx != "":
-		lines.append("Intel forecast: [color=%s]%s[/color]" % [Style.hex(Style.COOL), wx.capitalize()])
+		lines.append("Intel forecast: [color=%s]%s[/color]" % [Style.hex(Style.COOL), YardConditions.weather_name(p_map_id, wx)])
+	var cond := YardConditions.condition(p_map_id)  # C61: this run's yard condition
+	if not YardConditions.is_quiet(cond):
+		lines.append("Yard condition: [color=%s]%s[/color] - %s" % [Style.hex(Style.WARN), String(cond.get("name", "")), String(cond.get("short", ""))])
 	var blurb := String(m.get("blurb", ""))
 	if blurb != "":
 		lines.append("[color=%s]%s[/color]" % [Style.hex(Style.TEXT_FAINT), blurb])
-	for id in MapDB.map_ids():
-		if not GameState.map_unlocked(String(id)):
-			var mm := MapDB.get_map(String(id))
-			lines.append("[color=%s]Next: %s. %s[/color]" % [Style.hex(Style.TEXT_FAINT), String(mm.get("name", id)), MapAccess.lock_text(String(id))])
-			break
+	return "\n".join(lines)
+
+
+## BBCode map ladder (C65): every map in order, the selected one marked,
+## OPEN or LOCKED with each unlock rule green (met) or red (still to do),
+## plus the rating and fee waiting at the next rung.
+static func ladder_text(selected: String) -> String:
+	var lines: Array[String] = ["[color=%s]MAP LADDER[/color]" % Style.hex(Style.TEXT_DIM)]
+	for rung in MapAccess.ladder():
+		var mid := String(rung["id"])
+		var mark := "[color=%s]▸[/color] " % Style.hex(Style.ACCENT) if mid == selected else "   "
+		var head := "%s%d. [b]%s[/b]" % [mark, int(rung["order"]), String(rung["name"])]
+		if bool(rung["unlocked"]):
+			lines.append("%s · [color=%s]OPEN[/color]" % [head, Style.hex(Style.GOOD)])
+			continue
+		var rules: Array[String] = []
+		for r in rung["requirements"]:
+			rules.append("[color=%s]%s[/color]" % [Style.hex(Style.GOOD if bool(r["met"]) else Style.BAD), String(r["text"])])
+		var fee := MapAccess.entry_fee(mid)
+		lines.append("%s · [color=%s]LOCKED[/color] [color=%s](rec. rating %d%s)[/color]\n      %s" % [head, Style.hex(Style.BAD), Style.hex(Style.TEXT_FAINT),
+			MapAccess.recommended_rating(mid), ", %d Cr entry" % fee if fee > 0 else "", ", ".join(rules)])
 	return "\n".join(lines)
 
 
@@ -164,6 +192,15 @@ func _draw_preview() -> void:
 		var ecol: Color = ExtractPoint.KIND_COL.get(String(e.get("kind", "")), Style.COOL) if e is Dictionary else Style.COOL
 		preview.draw_circle(p, 3.5, ecol)
 		preview.draw_arc(p, 6.0, 0, TAU, 16, Color(ecol, 0.5), 1.0)
+	# C57: your wreck from an earlier run.
+	var wreck := WreckRecovery.for_map(map_id)
+	if not wreck.is_empty():
+		var wp3 := WreckRecovery.pos_of(wreck)
+		var wp: Vector2 = to_px.call(Vector2(wp3.x, wp3.z))
+		preview.draw_circle(wp, 6.5, Color(0, 0, 0, 0.7))
+		preview.draw_arc(wp, 6.0, 0, TAU, 16, WreckRecovery.COL, 1.5)
+		preview.draw_line(wp + Vector2(-3.5, -3.5), wp + Vector2(3.5, 3.5), WreckRecovery.COL, 2.0)
+		preview.draw_line(wp + Vector2(-3.5, 3.5), wp + Vector2(3.5, -3.5), WreckRecovery.COL, 2.0)
 	# Spawn marker.
 	var sp: Array = m.get("spawn", [0, hs * 0.9])
 	var s: Vector2 = to_px.call(Vector2(float(sp[0]), float(sp[1])))

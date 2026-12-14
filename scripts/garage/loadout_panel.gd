@@ -62,7 +62,7 @@ func refresh() -> void:
 		var empty := e.is_empty()
 		lb.text = "Empty" if empty else String(e.get("name", "Build %d" % (i + 1)))
 		lb.disabled = empty
-		lb.tooltip_text = "" if empty else _summary(e) + "\n\nClick to fit · right-click to rename"
+		lb.tooltip_text = "" if empty else _summary(e) + "\n\nClick to fit this build and its paint · right-click to rename"
 		(r["clear"] as Button).disabled = empty
 		var cur := not empty and _matches_current(e)
 		lb.add_theme_color_override("font_color", Style.ACCENT if cur else Style.TEXT)
@@ -80,6 +80,9 @@ func _summary(e: Dictionary) -> String:
 			var held := Holds.find_held_id(id)
 			tag = "  [MISSING]" if held.is_empty() else "  [in %s's hold]" % PartDB.part_name(String((held["container"] as Dictionary).get("id", "")))
 		lines.append("%s: %s%s" % [PartDB.SLOT_LABELS[s], PartDB.part_name(id) if id != "" else "(empty)", tag])
+	var pk: Variant = e.get("perks", null)
+	if pk is Dictionary and not (pk as Dictionary).is_empty():
+		lines.append("Perks: %s" % Progression.perk_set_summary(pk))  # C86: bay perk loadout
 	return "\n".join(lines)
 
 
@@ -103,6 +106,7 @@ func _is_auto(e: Dictionary) -> bool:
 
 
 func load_slot(i: int) -> void:
+	var paint0: Dictionary = Customize.robot_paint.duplicate(true)
 	var r := Customize.apply_loadout(i, true, _jury_offer == i)
 	_jury_offer = -1
 	if not bool(r["ok"]):
@@ -110,6 +114,8 @@ func load_slot(i: int) -> void:
 	var e := Customize.get_loadout(i)
 	var missing: Array = r["missing"]
 	var msg := "Fitted loadout %d: %s" % [i + 1, String(e.get("name", ""))]
+	if Customize.robot_paint != paint0:
+		msg += ". Paint switched to the loadout's"  # playtest 1 (BUILDER-13): say so
 	var unheld: Array = r.get("unheld", [])
 	if unheld.size() > 0:
 		msg += ". Took out %s" % ", ".join(unheld)
@@ -131,6 +137,9 @@ func load_slot(i: int) -> void:
 			_jury_offer = i
 			msg += ". Click loadout %d again to jury-rig it" % (i + 1)
 		missing.append_array(names)
+	var pr: Dictionary = r.get("perks", {})
+	if bool(pr.get("changed", false)) or not bool(pr.get("ok", true)):
+		msg += ". " + String(pr.get("msg", ""))  # C86: the slot's perk set
 	var jury: Array = r.get("jury", [])
 	if jury.size() > 0:
 		msg += ". Jury-rigged: %s" % ", ".join(jury)
@@ -155,21 +164,30 @@ func _start_rename(i: int) -> void:
 	var lb: Button = _rows[i]["load"]
 	var edit := LineEdit.new()
 	_rename_edit = edit
-	edit.text = String(Customize.get_loadout(i).get("name", ""))
-	edit.max_length = 32
+	var original := String(Customize.get_loadout(i).get("name", ""))
+	edit.text = original
+	# Playtest 1 (BUILDER-11): auto names can run past 32 chars; a cap below
+	# the current name cut it on open, and cancelling then saved the cut.
+	edit.max_length = maxi(Customize.NAME_MAX, original.length())
 	edit.set_anchors_preset(Control.PRESET_FULL_RECT)
 	lb.add_child(edit)
-	var state := {"done": false}
+	var state := {"done": false, "cancel": false}
 	var done := func(_t: String = "") -> void:
 		if state["done"] or not is_instance_valid(edit):
 			return
 		state["done"] = true
-		Customize.rename_loadout(i, edit.text)
+		if not state["cancel"] and edit.text != original:
+			Customize.rename_loadout(i, edit.text)
 		edit.queue_free()
 		if _rename_edit == edit:
 			_rename_edit = null
 		refresh()
 	edit.text_submitted.connect(done)
 	edit.focus_exited.connect(done)
+	edit.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev.is_action_pressed("ui_cancel") and is_instance_valid(edit):
+			state["cancel"] = true  # Esc: keep the old name
+			edit.accept_event()
+			done.call())
 	edit.grab_focus()
 	edit.select_all()

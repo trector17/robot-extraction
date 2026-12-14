@@ -31,6 +31,7 @@ extends RefCounted
 const Cfg := preload("res://scripts/combat/combat_config.gd")
 const Fx := preload("res://scripts/combat/combat_fx.gd")
 const ProjectileScript := preload("res://scripts/combat/projectile.gd")
+const Magnet := preload("res://scripts/combat/melee_magnet.gd")
 
 const AI_RELEASE_MIN := 0.4
 const AI_RELEASE_MAX := 1.0
@@ -56,7 +57,7 @@ func _st(slot: String) -> Dictionary:
 			"combo": 0, "combo_timer": 0.0,
 			"grind_time": 0.0, "grind_target": null,
 			"jitter": Vector2.ZERO, "beam": null, "flame": null,
-			"last_aim": Vector3.ZERO,
+			"last_aim": Vector3.ZERO, "set_stagger_at": {},
 		}
 	return state[slot]
 
@@ -321,7 +322,7 @@ func _fire_beam(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3, ext
 		robot.hit_weapon_slot = slot  # progression: the hit knows which weapon landed it
 		t.take_hit(r["slot"], dmg, dt, robot)
 		robot.hit_weapon_slot = ""
-		ProjectileScript.apply_special(t, String(prof.get("special", "")), robot, false)
+		_tick_special(st, w, prof, t)
 	st["since_shot"] = 0.0
 	_redline_risk(rate * iv)
 	robot.weapon_fired.emit(slot, from, r["end"])
@@ -447,6 +448,41 @@ func _melee_reach(w: Dictionary, prof: Dictionary) -> float:
 	return float(w.get("range", 3.0)) + float(prof.get("reach_bonus", 1.5))
 
 
+## C69 melee magnetism (scripts/combat/melee_magnet.gd). For robots that opt
+## in (the player in the headset), bends a lunging swing up to max_bend_deg
+## toward the best hostile in a short cone, adds a pull that closes the gap
+## and stretches the sweep's reach by the same distance. Returns {aim, fwd
+## (flat unit lunge direction), pull_v (extra lunge speed), reach, target}.
+## Without a target (or for AI) it is the plain swing.
+func _magnetize(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3, arc_deg: float) -> Dictionary:
+	var from := robot.chest_point()
+	var fwd := _aim_dir(from, aim)
+	fwd.y = 0.0
+	fwd = fwd.normalized() if fwd.length() > 0.01 else Vector3.FORWARD
+	var reach := _melee_reach(w, prof)
+	var out := {"aim": aim, "fwd": fwd, "pull_v": 0.0, "reach": reach, "target": null}
+	if not Magnet.active_for(robot):
+		return out
+	var tgt := Magnet.find_target(robot, fwd, reach, arc_deg)
+	if tgt.is_empty():
+		return out
+	var t: Robot = tgt["robot"]
+	var b := Magnet.bend(tgt)
+	var bent := fwd.rotated(Vector3.UP, b).normalized()
+	var pull := Magnet.pull(tgt)
+	# Knockback speed decays exponentially, so distance = speed / decay.
+	out["pull_v"] = pull * Cfg.num("knockback", "decay", 7.0)
+	out["fwd"] = bent
+	out["reach"] = reach + pull
+	out["target"] = t
+	# Sweep centre: along the bent heading, at the target's chest height.
+	var d := maxf(1.0, from.distance_to(t.chest_point()))
+	out["aim"] = from + bent * d + Vector3(0, t.chest_point().y - from.y, 0)
+	if robot.has_method("on_melee_magnet"):
+		robot.call("on_melee_magnet", slot, t, float(tgt["angle"]))
+	return out
+
+
 func _fire_grind(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3) -> void:
 	var st := _st(slot)
 	var iv := _tick_interval()
@@ -470,12 +506,29 @@ func _fire_grind(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3) ->
 		robot.hit_weapon_slot = slot  # progression: the hit knows which weapon landed it
 		(h["robot"] as Robot).take_hit(String(h["slot"]), dmg, dt, robot)
 		robot.hit_weapon_slot = ""
-		ProjectileScript.apply_special(h["robot"], String(prof.get("special", "")), robot, false)
+		_tick_special(st, w, prof, h["robot"])
 		end = h["point"]
 	_jitter(slot)
 	st["since_shot"] = 0.0
 	_redline_risk(rate * iv)
 	robot.weapon_fired.emit(slot, robot.chest_point(), end)
+
+
+## On-hit special for one beam / grind tick. A weapon's own stagger stays
+## off for ticks (it would land every frame), but a set-granted stagger
+## (C79 4-piece Hydraulic) lands at most once per specials.stagger
+## tick_interval on each target.
+func _tick_special(st: Dictionary, w: Dictionary, prof: Dictionary, t: Robot) -> void:
+	var sp := String(prof.get("special", ""))
+	var allow := false
+	if sp == "stagger" and String(w.get("set_special", "")) == "stagger" and t != null:
+		var last: Dictionary = st["set_stagger_at"]
+		var key := t.get_instance_id()
+		var iv := float(Cfg.special("stagger").get("tick_interval", 1.0))
+		if not last.has(key) or _clock - float(last[key]) >= iv:
+			last[key] = _clock
+			allow = true
+	ProjectileScript.apply_special(t, sp, robot, allow)
 
 
 func _fire_charge(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3) -> void:
@@ -515,10 +568,11 @@ func _release_charge(slot: String, aim: Vector3) -> void:
 	var full := c >= float(prof.get("full_at", 0.95))
 	var mult := lerpf(float(prof.get("tap_mult", 1.0)), float(prof.get("max_mult", 2.2)), c) * _out_mult()
 	robot.add_heat(float(w.get("heat", 0)) * (1.0 + float(prof.get("heat_charge_mult", 0.5)) * c))
-	var fwd := _aim_dir(robot.chest_point(), aim)
-	fwd.y = 0.0
-	robot.status.apply_knockback(fwd.normalized() * float(prof.get("lunge", 4.0)) * (0.3 + 0.7 * c), true)
-	var hits := sweep(aim, float(prof.get("arc_deg", 70.0)), int(prof.get("rays", 7)), _melee_reach(w, prof))
+	var mag := _magnetize(slot, w, prof, aim, float(prof.get("arc_deg", 70.0)))
+	aim = mag["aim"]
+	var fwd: Vector3 = mag["fwd"]
+	robot.status.apply_knockback(fwd * (float(prof.get("lunge", 4.0)) * (0.3 + 0.7 * c) + float(mag["pull_v"])), true)
+	var hits := sweep(aim, float(prof.get("arc_deg", 70.0)), int(prof.get("rays", 7)), float(mag["reach"]))
 	var dt := String(w.get("dmg_type", "kinetic"))
 	var end := robot.chest_point() + _aim_dir(robot.chest_point(), aim) * _melee_reach(w, prof)
 	for h in hits:
@@ -531,6 +585,10 @@ func _release_charge(slot: String, aim: Vector3) -> void:
 		t.apply_knockback(push.normalized() * float(prof.get("knockback", 8.0)) * c)
 		if full:
 			t.stagger()
+		# On-hit special (burn; C79 set burn on a fist or club). A full swing
+		# already staggered; a set-granted stagger also lands on a tap.
+		ProjectileScript.apply_special(t, String(prof.get("special", "")), robot,
+			not full and String(w.get("set_special", "")) == "stagger")
 		end = h["point"]
 	_pose(slot, Vector3.ZERO)
 	_swing(slot, SWING_DEPTH * (1.0 + c))
@@ -547,10 +605,11 @@ func _fire_combo(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3) ->
 	var mult := _out_mult() * (float(prof.get("finisher_mult", 1.8)) if finisher else 1.0)
 	var dt := String(prof.get("finisher_dmg_type", "cutting")) if finisher else String(w.get("dmg_type", "cutting"))
 	robot.add_heat(float(w.get("heat", 0)))
-	var fwd := _aim_dir(robot.chest_point(), aim)
-	fwd.y = 0.0
-	robot.status.apply_knockback(fwd.normalized() * float(prof.get("lunge", 2.5)), true)
-	var hits := sweep(aim, float(prof.get("arc_deg", 85.0)), int(prof.get("rays", 7)), _melee_reach(w, prof))
+	var mag := _magnetize(slot, w, prof, aim, float(prof.get("arc_deg", 85.0)))
+	aim = mag["aim"]
+	var fwd: Vector3 = mag["fwd"]
+	robot.status.apply_knockback(fwd * (float(prof.get("lunge", 2.5)) + float(mag["pull_v"])), true)
+	var hits := sweep(aim, float(prof.get("arc_deg", 85.0)), int(prof.get("rays", 7)), float(mag["reach"]))
 	var end := robot.chest_point() + _aim_dir(robot.chest_point(), aim) * _melee_reach(w, prof)
 	for h in hits:
 		var t: Robot = h["robot"]

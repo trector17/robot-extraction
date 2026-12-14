@@ -199,6 +199,7 @@ func interact_complete(player: Node) -> void:
 	if drops.is_empty():
 		p._log("Just rocks and an old boot.")
 		return
+	RareFanfare.celebrate(drops, self)  # C104
 	var left := LootInteract.give_drops(p, drops, self)
 	if not left.is_empty():
 		# What doesn't fit stays in the hole as a cache to come back to.
@@ -206,6 +207,7 @@ func interact_complete(player: Node) -> void:
 		get_parent().add_child(c)
 		c.global_position = global_position + Vector3(1.4, 0, 0)
 		c.prefill(left)
+		c.set_meta(RareFanfare.DONE_META, true)
 
 
 func _blob(parent: Node3D, pos: Vector3, size: Vector3, col: Color) -> MeshInstance3D:

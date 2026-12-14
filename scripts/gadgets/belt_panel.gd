@@ -24,9 +24,25 @@ static func make_button(garage: Node) -> Button:
 	var b := Style.button("GADGETS", 15)
 	b.name = "GadgetsButton"
 	b.custom_minimum_size = Vector2(110, 34)
-	b.tooltip_text = "Gadget belt: pick 4 slots of consumables for the next run, buy with Credits, craft with Scrap."
+	refresh_button(b)
 	b.pressed.connect(func() -> void: open(garage))
 	return b
+
+
+## Playtest 1 (RUST-10): a death empties the belt and the next run used to
+## start with nothing loaded and no reminder. The GADGETS button now says so.
+static func refresh_button(b: Button) -> void:
+	if b == null or not is_instance_valid(b):
+		return
+	var empty := GadgetStock.belt_count() <= 0
+	b.text = "GADGETS: EMPTY" if empty else "GADGETS"
+	b.custom_minimum_size.x = 160.0 if empty else 110.0
+	if empty:
+		b.add_theme_color_override("font_color", Style.WARN)
+	else:
+		b.remove_theme_color_override("font_color")
+	b.tooltip_text = ("Your gadget belt is empty (a severed link loses it). Buy, craft or load gadgets here before you link in.\n\n" if empty else "") \
+		+ "Gadget belt: pick 4 slots of consumables for the next run, buy with Credits, craft with Scrap."
 
 
 ## Opens the panel over the garage on its own CanvasLayer. Returns it.
@@ -39,6 +55,8 @@ static func open(garage: Node) -> GadgetBeltPanel:
 	p._garage = garage
 	p.closed.connect(func() -> void:
 		layer.queue_free()
+		if is_instance_valid(garage):
+			refresh_button(garage.find_child("GadgetsButton", true, false) as Button)
 		if is_instance_valid(garage) and garage.has_method("refresh_all"):
 			garage.call("refresh_all"))
 	layer.add_child(p)

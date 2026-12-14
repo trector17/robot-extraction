@@ -6,6 +6,7 @@ extends Control
 ##   - hit markers (normal / part destroyed / kill) with part + CRIT text
 ##   - red damage-direction arcs pointing at whoever hit the player
 ##   - per-weapon crosshair families, one half per arm (reticle_styles.gd)
+##   - C69 melee-magnet bracket on the robot a swing bent toward
 ## Full-rect, ignores the mouse. Hud feeds it state; it only draws.
 
 const Styles := preload("res://scripts/fx/reticle_styles.gd")
@@ -21,6 +22,9 @@ const COL_READY := Color(0.4, 1.0, 0.6, 0.9)
 const COL_COOL := Color(0.6, 0.6, 0.6, 0.7)
 const COL_OFF := Color(0.9, 0.2, 0.2, 0.6)
 const COL_CHARGE := Color(1.0, 0.85, 0.3, 0.95)
+const COL_MAGNET := Color(1.0, 0.72, 0.2, 0.95)
+## C66: the crosshair half of a damaged arm (past location.arm_threshold).
+const COL_DAMAGED := Color(1.0, 0.68, 0.12, 0.95)
 
 const TICK_LEN := 11.0
 const TICK_WIDTH := 2.5
@@ -42,7 +46,8 @@ const TAG_TIME := 0.8
 var gap: float = MIN_GAP
 var over_enemy: bool = false
 ## slot -> {ready: 0..1, ok: bool, charge: float, family: String, spread_px,
-## splash_px, cone_px, in_reach: bool, target_heat: 0..1} (see reticle_styles.gd)
+## splash_px, cone_px, in_reach: bool, target_heat: 0..1, damaged: 0..1}
+## (see reticle_styles.gd; damaged = DamageLook.severity of that arm)
 var arm_state: Dictionary = {}
 
 # --- transient cues
@@ -54,8 +59,14 @@ var tag_t: float = 0.0
 var crit_t: float = 0.0
 ## Damage direction indicators: [{angle: float (radians, 0 = ahead, +cw), t: float}]
 var dir_indicators: Array[Dictionary] = []
+## C69 melee magnetism: screen position and half-size (px) of the bracket
+## drawn round the swing's target; magnet_a 0 hides it. Hud writes these.
+var magnet_pos := Vector2.ZERO
+var magnet_half := 40.0
+var magnet_a: float = 0.0
 
 var _font: Font
+var _pulse_t := 0.0
 
 
 func _ready() -> void:
@@ -92,7 +103,16 @@ func add_direction(angle: float) -> void:
 	dir_indicators.append({"angle": angle, "t": DIR_FADE})
 
 
+## C66: colour of a damaged arm's half. Amber, pulsing faster as the arm
+## gets worse; over an enemy it stays half red so the target still reads.
+func half_color(base: Color, damaged: float) -> Color:
+	var c := COL_DAMAGED.lerp(COL_ENEMY, 0.4) if over_enemy else COL_DAMAGED
+	c.a *= 0.75 + 0.25 * absf(sin(_pulse_t * (3.0 + 4.0 * damaged)))
+	return c if damaged > 0.0 else base
+
+
 func tick(delta: float) -> void:
+	_pulse_t += delta
 	marker_t = maxf(0.0, marker_t - delta)
 	tag_t = maxf(0.0, tag_t - delta)
 	crit_t = maxf(0.0, crit_t - delta)
@@ -118,6 +138,8 @@ func _draw() -> void:
 			hc = Color(COL_IDLE, 0.35)
 		elif not bool(st.get("ok", true)):
 			hc = COL_OFF
+		elif float(st.get("damaged", 0.0)) > 0.0:
+			hc = half_color(col, float(st["damaged"]))
 		extents[slot] = Styles.draw_half(self, c, side, st, gap, hc, px_k)
 	draw_circle(c, 2.2, Color(0, 0, 0, 0.6))
 	draw_circle(c, 1.6, col)
@@ -169,6 +191,9 @@ func _draw() -> void:
 		var a3 := clampf(crit_t / TAG_TIME * 2.0, 0.0, 1.0)
 		_text_centered("CRIT", c + Vector2(64, 2), 18, Color(1.0, 0.85, 0.2, a3), HORIZONTAL_ALIGNMENT_LEFT)
 
+	if magnet_a > 0.0:
+		_draw_magnet_bracket()
+
 	# Damage direction arcs (angle 0 = straight ahead = up on screen).
 	for d in dir_indicators:
 		var ang := float(d["angle"]) - PI * 0.5
@@ -178,6 +203,19 @@ func _draw() -> void:
 		draw_arc(c, DIR_RADIUS, ang - half, ang + half, 16, Color(COL_DIR, alpha), DIR_WIDTH, true)
 		var tip := c + Vector2(cos(ang), sin(ang)) * (DIR_RADIUS + 10.0)
 		draw_circle(tip, 3.0, Color(COL_DIR, alpha))
+
+
+## Four corner brackets round the magnet target; they close in as they fade.
+func _draw_magnet_bracket() -> void:
+	var a := clampf(magnet_a, 0.0, 1.0)
+	var h := magnet_half * (0.85 + 0.25 * a)
+	var arm := clampf(h * 0.38, 6.0, 28.0)
+	for sx in [-1.0, 1.0]:
+		for sy in [-1.0, 1.0]:
+			var corner := magnet_pos + Vector2(sx * h, sy * h)
+			var pts := PackedVector2Array([corner - Vector2(sx * arm, 0), corner, corner - Vector2(0, sy * arm)])
+			draw_polyline(pts, Color(0, 0, 0, a * 0.6), 5.0, true)
+			draw_polyline(pts, Color(COL_MAGNET, a), 2.5, true)
 
 
 func _text_centered(t: String, pos: Vector2, fsize: int, col: Color, align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_CENTER) -> void:

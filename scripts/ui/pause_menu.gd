@@ -151,8 +151,7 @@ func open() -> void:
 	if PadInputScript.using_gamepad and pad_focus != null:
 		pad_focus.set_active(true)
 		_pad_refocus()
-	root.modulate.a = 0.0
-	create_tween().tween_property(root, "modulate:a", 1.0, 0.12)
+	UiMotion.open(root)  # C106: whoosh + fade/settle (instant with Reduce motion)
 	opened.emit()
 
 
@@ -168,7 +167,9 @@ func close() -> void:
 		return
 	_cancel_capture()
 	is_open = false
-	root.visible = false
+	UiMotion.close(root, func() -> void:
+		if not is_open:
+			root.visible = false)
 	get_tree().paused = _paused_before
 	if DisplayServer.get_name() != "headless":
 		Input.mouse_mode = _mouse_before as Input.MouseMode
@@ -239,17 +240,48 @@ func quit_warning() -> Array:
 	var junk := bool(world.get("junk_run"))
 	var title := RunGuard.quit_warning(map_id, zone, junk)
 	var zname := String(MapDB.zone(map_id, zone).get("name", zone))
-	var body := "You're mid-run in the %s. Quitting counts as a severed link:\n" % zname
+	var body := "You're mid-run in %s. Quitting counts as a severed link:\n" % Grammar.the_(zname)
 	if junk:
-		body += "everything you're carrying is lost. The junkyard bot costs nothing."
-	elif title.contains("equipped"):
+		body += "everything you're carrying is lost. The junkyard bot costs nothing: its parts and your gadget belt are safe."
+		body += "\n\nClosing the window or crashing counts the same."
+		return [title, body]
+	# C126 (D7): say exactly what the quit costs: the parts, the wear, the belt.
+	body += "• Haul: everything you're carrying is lost.\n"
+	# Preview from the deployed build, not what is worn now: a quit runs
+	# FieldSwap.settle(player, false) first, which restores
+	# GameState.active_loadout() before the death rules pick the losses.
+	var lo: Dictionary = GameState.active_loadout()
+	var wear := wear_pct()
+	if title.contains("equipped"):
+		var lost: Array = RunGuard.preview_losses(map_id, zone, lo)
+		var names: Array = lost.map(func(e: Dictionary) -> String: return "%s (%s)" % [PartDB.part_name(String(e["id"])), PartDB.SLOT_LABELS.get(String(e["slot"]), String(e["slot"]))])
 		var tags := RunGuard.spare_tags() + int(MapDB.death_rules(map_id, zone).get("recall_tags", 0))
-		body += "your haul, your gadget belt and your equipped parts are lost"
-		body += " (%d Recall Tag%s %s)." % [tags, "" if tags == 1 else "s", RunGuard.tag_keeps(tags)] if tags > 0 else "."
+		body += "• Equipped parts lost: %s" % (", ".join(names) if not names.is_empty() else "none")
+		body += " (%d Recall Tag%s %s).\n" % [tags, "" if tags == 1 else "s", RunGuard.tag_keeps(tags)] if tags > 0 else ".\n"
+		body += "• Wear: the parts you keep come home -%d%% condition.\n" % wear
 	else:
-		body += "your haul and your gadget belt are lost, and your equipped parts come home worn."
-	body += "\n\nClosing the window or crashing counts the same."
+		body += "• Wear: your equipped parts come home -%d%% condition.\n" % wear
+	var belt := belt_line()
+	var packed: Array = GameState.active_run.get("packed", [])  # C84: loadout bag spares
+	if not packed.is_empty():
+		body += "• Packed bag lost: %d spare%s (~%s Cr).\n" % [packed.size(), "" if packed.size() == 1 else "s", HaulValue.cr(LoadoutBag.value(packed))]
+	body += ("• Gadget belt lost: %s." % belt) if belt != "" else "• Gadget belt: empty, nothing to lose."
+	body += "\n\nClosing the window counts the same (a crash too, with lighter wear)."
 	return [title, body]
+
+
+## Condition each equipped part loses on a quit (GameState.WEAR_SEVERED, Wear Guard perk applied).
+static func wear_pct() -> int:
+	return int(round(GameState.WEAR_SEVERED * Perks.mult("wear") * 100.0))
+
+
+## "2x Smoke Bomb, 1x EMP Mine": what is on the gadget belt now ("" if empty).
+static func belt_line() -> String:
+	var out: Array = []
+	for s in GadgetStock.belt():
+		if int(s.get("count", 0)) > 0:
+			out.append("%dx %s" % [int(s["count"]), GadgetDB.gadget_name(String(s["id"]))])
+	return ", ".join(out)
 
 
 func _save_and_quit() -> void:
@@ -497,6 +529,10 @@ static func _deg(x: float) -> String:
 func _tab_gameplay() -> Control:
 	var pv := _scroll_page("Gameplay")
 	var v: VBoxContainer = pv[1]
+	# ECON-6: the profile picker leads the page, so it's visible without
+	# scrolling at 720p.
+	_section(v, "Economy profile")
+	_profile_row(v)
 	_section(v, "Aim and camera")
 	_slider(v, "mouse_sens", "Mouse sensitivity", 0.2, 3.0, 0.05, _mult)
 	_slider(v, "stick_sens", "Stick sensitivity", 0.3, 2.5, 0.05, _mult)
@@ -509,11 +545,11 @@ func _tab_gameplay() -> Control:
 	_slider(v, "ui_scale", "UI scale", Settings.UI_SCALE_MIN, Settings.UI_SCALE_MAX, 0.05, _pct)
 	_slider(v, "hud_opacity", "HUD opacity", 0.3, 1.0, 0.05, _pct)
 	_toggle(v, "show_hints", "Show control hints")
+	_toggle(v, "show_compass", "Show compass strip", "Heading tape under the raid clock with live exits, tracked objectives, pinged loot and your wreck.")
+	_toggle(v, "edge_chevrons", "Off-screen target chevrons", "Chevrons around the reticle point to the nearest exit, your wreck and tracked objectives when they are off screen.")
 	_toggle(v, "show_fps", "Show FPS counter")
 	_toggle(v, "show_build_stamp", "Show build stamp", "Faint version, commit and profile in the bottom-right corner, so screenshots say which build they came from. F8 saves a bug report on any screen.")
 	_toggle(v, "close_window_on_hit", "Close loot window when hit", "Off: the loot window and Tab inventory flash red and show TAKING FIRE. On: a hit closes them so you can fight back.")
-	_section(v, "Economy profile")
-	_profile_row(v)
 	return pv[0]
 
 
@@ -563,7 +599,9 @@ func _refresh_profile() -> void:
 	if _build_stamp:
 		_build_stamp.text = BuildInfo.stamp() + "  ·  F8: bug report"
 	if _sub:
-		_sub.text = "LINK PAUSED  ·  REAL ECONOMY" if SaveProfile.is_real() else "LINK PAUSED  ·  PLAYTEST BANKROLL" if PlaytestMode.enabled() else "LINK PAUSED"
+		# Playtest 1 (HUB-13): only a deployed bot has a link to pause.
+		var head := "LINK PAUSED" if is_inside_tree() and RunGuard.live_world(get_tree()) != null else "PAUSED"
+		_sub.text = head + ("  ·  REAL ECONOMY" if SaveProfile.is_real() else "  ·  PLAYTEST BANKROLL" if PlaytestMode.enabled() else "")
 	if _profile_pick:
 		_profile_pick.select(maxi(0, SaveProfile.IDS.find(SaveProfile.active())))
 	if _profile_note:
@@ -584,6 +622,8 @@ func _tab_accessibility() -> Control:
 	_section(v, "Flashing and motion")
 	_toggle(v, "reduce_flashing", "Reduce flashing",
 		"Tames screen shake, the headset static and red hit tint, the TAKING FIRE flash, lightning and muzzle flashes. Warnings hold steady instead of blinking.")
+	_toggle(v, "reduce_motion", "Reduce motion",
+		"Menus and windows appear and vanish at once instead of fading and settling, and buttons stop growing on hover. Their sounds still play.")
 	_section(v, "Sound")
 	_toggle(v, "captions", "Sound captions",
 		"Shows a caption with a direction for key sounds: a lift coming in, a gate sealing, a boss slam winding up, thunder and footsteps nearby.")
@@ -716,6 +756,7 @@ func show_manual(topic: String = "") -> void:
 	settings_page.visible = false
 	confirm_page.visible = false
 	manual_page.visible = true
+	UiMotion.open(manual_page, false)  # C106: pages settle in
 	manual_page.on_shown()
 	if topic != "":
 		var i := FieldManual.find(topic)
@@ -729,6 +770,7 @@ func _show_main() -> void:
 	settings_page.visible = false
 	confirm_page.visible = false
 	manual_page.visible = false
+	UiMotion.open(main_page, false)
 	_confirm_forfeit = false
 	var world := RunGuard.live_world(get_tree())
 	var ring := world != null and world.has_method("concede")
@@ -755,10 +797,11 @@ func _show_confirm() -> void:
 	settings_page.visible = false
 	manual_page.visible = false
 	confirm_page.visible = true
+	UiMotion.open(confirm_page, false)
 
 
 func _build_confirm() -> Control:
-	var p := _center(520, 330)
+	var p := _center(600, 420)
 	p.add_theme_stylebox_override("panel", Style.box(Color(0.09, 0.05, 0.05, 0.98), Style.BAD, 2, 8, 22))
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
@@ -782,7 +825,7 @@ func _build_confirm() -> Control:
 	var back := Style.accent_button("Keep playing", 17)
 	back.custom_minimum_size = Vector2(0, 46)
 	back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	back.pressed.connect(_show_main)
+	back.pressed.connect(_confirm_keep)
 	_confirm_back = back
 	row.add_child(back)
 	var go := Style.button("Sever link and quit", 15)
@@ -796,6 +839,16 @@ func _build_confirm() -> Control:
 	return p
 
 
+## "Keep playing" / "Keep fighting" on the quit confirm goes straight back to
+## the game (playtest 2 RAID-7); Esc / B still steps back to the menu. The
+## Ring's "Forfeit bout?" confirm, opened from the menu, steps back to it.
+func _confirm_keep() -> void:
+	if _confirm_forfeit:
+		_show_main()
+	else:
+		close()
+
+
 func _show_settings(tab: int) -> void:
 	_pad_refocus()
 	_refresh_controls()
@@ -804,6 +857,7 @@ func _show_settings(tab: int) -> void:
 	confirm_page.visible = false
 	manual_page.visible = false
 	settings_page.visible = true
+	UiMotion.open(settings_page, false)
 	tabs.current_tab = clampi(tab, 0, tabs.get_tab_count() - 1)
 	_status.text = ""
 
@@ -828,11 +882,11 @@ func _refresh_controls() -> void:
 
 func _reset_tab() -> void:
 	var groups := [
-		["mouse_sens", "stick_sens", "invert_y", "fov", "camera_shake", "aim_assist", "rumble", "ui_scale", "hud_opacity", "show_hints", "show_fps", "show_build_stamp", "close_window_on_hit"],
+		["mouse_sens", "stick_sens", "invert_y", "fov", "camera_shake", "aim_assist", "rumble", "ui_scale", "hud_opacity", "show_hints", "show_compass", "edge_chevrons", "show_fps", "show_build_stamp", "close_window_on_hit"],
 		["gfx_preset", "postfx", "vfx", "draw_distance", "fxaa", "window_mode", "vsync", "fps_cap", "render_scale", "msaa", "shadows", "brightness"],
 		["vol_master", "vol_sfx", "vol_ui", "vol_music", "vol_ambient", "mute_unfocused"],
 		["binds", "pad_binds"],
-		["text_scale", "reduce_flashing", "captions", "rarity_palette"],
+		["text_scale", "reduce_flashing", "reduce_motion", "captions", "rarity_palette"],
 	]
 	Settings.reset_group(groups[tabs.current_tab])
 	_refresh_controls()

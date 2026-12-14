@@ -59,6 +59,11 @@ func shape_stick(raw: Vector2, delta: float) -> Vector2:
 	return out
 
 
+## Extra group of aim-friction targets that are not real "enemies" (C71
+## firing range dummies).
+const AIM_GROUP := "aim_targets"
+
+
 ## Look-speed multiplier (min_friction..1) when the crosshair is close to an
 ## enemy part hitbox. 1.0 means no assist. Gamepad only; never moves aim.
 static func aim_friction(view: Transform3D, self_robot: Node) -> float:
@@ -72,7 +77,7 @@ static func aim_friction(view: Transform3D, self_robot: Node) -> float:
 	var tree := self_robot.get_tree()
 	if tree == null:
 		return 1.0
-	for e in tree.get_nodes_in_group("enemies"):
+	for e in tree.get_nodes_in_group("enemies") + tree.get_nodes_in_group(AIM_GROUP):
 		var r := e as Robot
 		if r == null or r == self_robot or r.dead:
 			continue

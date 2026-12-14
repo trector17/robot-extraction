@@ -343,9 +343,9 @@ func _draw_tile(e: Dictionary, key: String, cells: Rect2i, font: Font, alpha: fl
 		"part":
 			var inst: Dictionary = e.get("ref", {}) if e.get("ref") is Dictionary else {}
 			if not inst.is_empty() and not bool(inst.get("plain", false)):
-				var cond := float(inst.get("condition", 1.0))
-				sub = "%d%%" % int(cond * 100.0)
-				sub_col = Style.condition_color(cond)
+				var cd := Style.cond_display(String(e.get("id", "")), inst)  # C123: jury-rigged reads "95→60%"
+				sub = String(cd["text"])
+				sub_col = cd["color"]
 			var nm := Attachments.mods_of(inst).size()
 			if nm > 0:
 				sub += ("  " if sub != "" else "") + "+%d mod" % nm
@@ -355,7 +355,17 @@ func _draw_tile(e: Dictionary, key: String, cells: Rect2i, font: Font, alpha: fl
 				lift = clampi(int(cell_px * 0.13), 10, 15) + 9.0
 			var ptier := int(PartDB.get_part(String(e.get("id", ""))).get("tier", 0))
 			if HomeBase.is_tier_locked(ptier):
-				_draw_lock_badge(HomeBase.tier_lock_badge(ptier), r, font, alpha, lift)
+				var mark := HomeBase.tier_lock_badge(ptier)
+				# TIERS-11: on a narrow (1-cell) item the badge would run into the
+				# right-aligned condition text; lift it above that line instead.
+				if sub != "":
+					var sfs := clampi(int(cell_px * 0.14), 11, 16)
+					var bfs := clampi(int(cell_px * 0.13), 10, 15)
+					var badge_w := font.get_string_size(mark, HORIZONTAL_ALIGNMENT_LEFT, -1, bfs).x + bfs * 0.8 + 14.0
+					var sub_w := font.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, sfs).x
+					if 4.0 + badge_w + 4.0 + sub_w > r.size.x - 4.0:
+						lift += sfs + 2.0
+				_draw_lock_badge(mark, r, font, alpha, lift)
 		"item":
 			sub = "x%d" % int(e.get("count", 1))
 			sub_col = Style.TEXT

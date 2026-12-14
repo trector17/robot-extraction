@@ -28,6 +28,9 @@ var stats_label: Label
 var unlock_box: VBoxContainer
 var fame_label: Label
 var fame_fill: Control
+var milestones_button: Button
+var milestones_page: MilestonesPage
+var sync_badge: SyncBadge  # C91: post-Lv30 Link Sync rank
 
 
 ## Opens the screen on a CanvasLayer over `host` (the mech bay). Calls
@@ -70,7 +73,8 @@ static func bay_button(host: Node) -> Button:
 
 static func button_text() -> String:
 	var pts := Progression.points_available()
-	return "PILOT  LV %d%s" % [Progression.level(), ("  +%d" % pts) if pts > 0 else ""]
+	var sync := ("  S%d" % LinkSync.rank()) if LinkSync.rank() > 0 else ""
+	return "PILOT  LV %d%s%s" % [Progression.level(), sync, ("  +%d" % pts) if pts > 0 else ""]
 
 
 func _init() -> void:
@@ -162,6 +166,10 @@ func _build_header() -> Control:
 	level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	bv.add_child(level_label)
 	hb.add_child(badge)
+	sync_badge = SyncBadge.new()
+	sync_badge.name = "SyncBadge"
+	sync_badge.visible = false
+	hb.add_child(sync_badge)
 	var mid := VBoxContainer.new()
 	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mid.add_theme_constant_override("separation", 6)
@@ -208,6 +216,13 @@ func _build_header() -> Control:
 	points_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pv.add_child(points_label)
 	hb.add_child(pp)
+	# C89: lifetime milestones and titles.
+	milestones_button = PilotStyle.button("", 14)
+	milestones_button.name = "MilestonesButton"
+	milestones_button.custom_minimum_size = Vector2(170, 0)
+	milestones_button.tooltip_text = "Lifetime milestones: reach a tier to earn a pilot title."
+	milestones_button.pressed.connect(open_milestones)
+	hb.add_child(milestones_button)
 	var close_b := PilotStyle.button("CLOSE  [Esc]", 14)
 	close_b.custom_minimum_size = Vector2(130, 0)
 	close_b.pressed.connect(close)
@@ -288,6 +303,16 @@ func _build_side() -> Control:
 
 
 # ----------------------------------------------------------------- actions
+## Opens the Milestones page over the Neural Link (C89).
+func open_milestones() -> MilestonesPage:
+	if is_instance_valid(milestones_page):
+		return milestones_page
+	milestones_page = MilestonesPage.new()
+	milestones_page.closed.connect(refresh)
+	add_child(milestones_page)
+	return milestones_page
+
+
 func select_perk(id: String) -> void:
 	selected = id
 	if tree_view:
@@ -339,7 +364,16 @@ func refresh() -> void:
 	if int(lp["need"]) > 0:
 		xp_label.text = "%s / %s XP to level %d" % [_num(int(lp["into"])), _num(int(lp["need"])), int(lp["level"]) + 1]
 	else:
-		xp_label.text = "MAX LEVEL  ·  %s XP" % _num(Progression.xp)
+		# C91: past the cap the bar fills toward the next Link Sync rank.
+		var sp := LinkSync.progress()
+		lp["ratio"] = sp["ratio"]
+		if int(sp["need"]) > 0:
+			xp_label.text = "LINK SYNC %d  ·  %s / %s XP to Sync %d" % [int(sp["rank"]), _num(int(sp["into"])), _num(int(sp["need"])), int(sp["rank"]) + 1]
+		else:
+			xp_label.text = "LINK SYNC %d (MAX)  ·  %s XP" % [int(sp["rank"]), _num(Progression.xp)]
+	sync_badge.visible = LinkSync.active()
+	if sync_badge.visible:
+		sync_badge.set_rank(LinkSync.rank())
 	PilotStyle.set_bar(xp_fill, float(lp["ratio"]))
 	var fb := FameRank.bar()
 	fame_label.text = FameRank.bar_text()
@@ -356,10 +390,16 @@ func refresh() -> void:
 	_refresh_detail()
 	_refresh_challenges()
 	_refresh_unlocks()
+	if milestones_button:
+		var fresh := Milestones.unseen.size()
+		milestones_button.text = "MILESTONES  %d/%d%s" % [Milestones.earned_count(), Milestones.total_count(), ("  +%d" % fresh) if fresh > 0 else ""]
 	var lt := Progression.lifetime
 	stats_label.text = "Runs %d  ·  Extracts %d  ·  Kills %d\nLifetime XP %s  ·  Best run %s XP  ·  Jobs %d" % [
 		int(lt.get("runs", 0)), int(lt.get("extracts", 0)), int(lt.get("kills", 0)),
 		_num(Progression.xp), _num(int(lt.get("best_run", 0))), int(lt.get("challenges_done", 0))]
+	if LinkSync.active():
+		stats_label.text += "\nLink Sync %d (%s)  ·  Sync perk points %d / %d" % [LinkSync.rank(),
+			String(LinkSync.tier().get("name", "")), LinkSync.bonus_points(), LinkSync.max_perk_points()]
 
 
 func _refresh_detail() -> void:
@@ -383,11 +423,15 @@ func _refresh_detail() -> void:
 	for b in Progression.branches():
 		if String(b["id"]) == String(d.get("branch", "")):
 			bname = String(b["name"])
-	detail_box.add_child(PilotStyle.label(bname.to_upper(), 11, PilotStyle.TEXT_FAINT))
+	var ks := Progression.is_keystone(selected)
+	detail_box.add_child(PilotStyle.label(bname.to_upper() + ("  ·  KEYSTONE (one at a time)" if ks else ""), 11, Color(1, 0.9, 0.55) if ks else PilotStyle.TEXT_FAINT))
 	if r > 0:
 		_detail_line("NOW", Progression.perk_effect_text(selected, r), PilotStyle.TEXT)
 	if r < mx:
 		_detail_line("NEXT" if r > 0 else "RANK 1", Progression.perk_effect_text(selected, r + 1), PilotStyle.GOOD if Progression.can_buy(selected) == "" else PilotStyle.TEXT_DIM)
+	var dt := Progression.perk_drawback_text(selected)
+	if dt != "":
+		_detail_line("COST", dt, PilotStyle.BAD.lightened(0.15))  # C86: keystone drawback
 	var miss := Progression.missing_requirements(selected)
 	if miss != "":
 		_detail_line("LOCKED", miss, PilotStyle.BAD)
@@ -462,19 +506,24 @@ func _refresh_unlocks() -> void:
 		c.queue_free()
 	var lv := Progression.level()
 	var list := LevelRewards.upcoming(lv, 4)
+	# C91: once the level track runs out, the Link Sync track fills the list.
+	if list.size() < 4:
+		list.append_array(LinkSync.upcoming(LinkSync.rank() if LinkSync.active() else 0, 4 - list.size()))
 	if list.is_empty():
 		unlock_box.add_child(PilotStyle.label("Every pilot unlock is yours.", 13, PilotStyle.TEXT_DIM))
 		return
 	for r in list:
+		var is_sync: bool = (r as Dictionary).has("sync")
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
 		row.tooltip_text = String(r.get("desc", ""))
 		row.mouse_filter = Control.MOUSE_FILTER_PASS
 		unlock_box.add_child(row)
-		var lvl := PilotStyle.label("Lv %d" % int(r["level"]), 13, PilotStyle.ACCENT)
-		lvl.custom_minimum_size = Vector2(44, 0)
+		var lvl := PilotStyle.label(("Sync %d" % int(r["sync"])) if is_sync else ("Lv %d" % int(r["level"])), 13,
+			LinkSync.tier_color(int(r["sync"])) if is_sync else PilotStyle.ACCENT)
+		lvl.custom_minimum_size = Vector2(62 if is_sync else 44, 0)
 		row.add_child(lvl)
-		var tg := PilotStyle.label(LevelRewards.tag(r), 10, PilotStyle.TEXT_FAINT)
+		var tg := PilotStyle.label(LinkSync.tag(r) if is_sync else LevelRewards.tag(r), 10, PilotStyle.TEXT_FAINT)
 		tg.custom_minimum_size = Vector2(58, 0)
 		tg.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(tg)

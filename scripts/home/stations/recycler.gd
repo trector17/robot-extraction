@@ -31,6 +31,8 @@ var busy: bool = false
 var armed_uid: String = ""
 var armed_t: float = 0.0
 var debug_fast: bool = false    # tests: skip the belt ride
+var bulk_keys: Dictionary = {}  # C81: "junk"/"extras" -> {plate, label, click}
+var bulk_armed: String = ""     # rule armed by a first key press ("" = none)
 var _t: float = 0.0
 
 
@@ -48,8 +50,8 @@ static func scrap_bonus() -> float:
 	return HomeBase.station_value("recycler", "scrap_bonus", 0.0)
 
 
-## Breakdown value before the bonus (what the brokers would pay; junk gets
-## half a tier-1 part's scrap value since brokers pay nothing for it).
+## Breakdown value before the bonus (the Workshop's one break-down price;
+## junk gets half a tier-1 part's scrap value, where the Workshop pays 0).
 static func base_value(inst: Dictionary) -> int:
 	var id := String(inst.get("id", ""))
 	if PartDB.is_junk(id) or Loot.part_tier(id) == 0:
@@ -115,10 +117,42 @@ static func recycle(uid: String) -> Dictionary:
 	var inst := GameState.get_instance(uid)
 	var nm := PartDB.part_name(String(inst["id"]))
 	var v := scrap_for(inst)
+	var sv := Salvage.yield_for(inst)  # C80: family parts also drop typed salvage
 	GameState.remove_part(uid)
 	LootVault.change("scrap", v, "recycler")
+	Salvage.grant(sv)
 	HubState.bump_stat("parts_recycled")
-	return {"ok": true, "msg": "Recycled %s into %d Scrap" % [nm, v], "scrap": v}
+	var msg := "Recycled %s into %d Scrap" % [nm, v]
+	if not sv.is_empty():
+		msg += " and %s" % Salvage.yield_text(sv).replace("+", "")
+	return {"ok": true, "msg": msg, "scrap": v, "salvage": sv}
+
+
+## C81: the copies a bulk key feeds. "junk": every spare tier-0 part;
+## "extras": every copy but your best of each part. Never equipped, locked
+## or stored-build parts (BulkPick rules).
+static func bulk_uids(rule: String) -> Array[String]:
+	var ok := func(uid: String) -> bool: return refuse_reason(uid) == ""
+	if rule == "junk":
+		return BulkPick.at_or_below(0, ok)
+	return BulkPick.extras(ok)
+
+
+## Recycles a bundle in one go. Returns {ok, n, scrap, msg}.
+static func recycle_many(uids: Array) -> Dictionary:
+	var n := 0
+	var total := 0
+	var sv := {}
+	for uid in uids:
+		var r := recycle(String(uid))
+		if bool(r["ok"]):
+			n += 1
+			total += int(r["scrap"])
+			Salvage.add_into(sv, r.get("salvage", {}))
+	var msg := "Recycled %d parts into %d Scrap" % [n, total] if n > 0 else "Nothing to recycle."
+	if not sv.is_empty():
+		msg += " and %s" % Salvage.yield_text(sv).replace("+", "")
+	return {"ok": n > 0, "n": n, "scrap": total, "salvage": sv, "msg": msg}
 
 
 # ------------------------------------------------------------------ build
@@ -226,11 +260,84 @@ func _build() -> void:
 	for sx in [-1.55, 0.05]:
 		HangarKit.box(self, Vector3(0.06, 1.0, 0.06), Vector3(sx, 1.3, 0.42), "gunmetal")
 	HangarKit.plate(self, Vector2(1.5, 0.3), Vector3(-0.75, 1.72, 0.42), "FEED  -  CLICK A PART", HangarKit.AMBER, 40, PI)
+	_build_bulk_keys()
 	plaque = HangarKit.upgrade_plaque(slot, self, Vector3(-1.9, 0, 0.85), PI - 0.35, func(nd: Dictionary) -> String: return "+%d%% scrap" % roundi(float(nd.get("scrap_bonus", 0)) * 100))
 	var it := HubInteractable.make("Use the Recycler", start, 2.3)
 	it.position = Vector3(-0.6, 0, -1.6)
 	add_child(it)
 	refresh()
+
+
+## C81: two big hazard-striped push keys on a crossbar above the FEED sign.
+## First press quotes the load (parts and Scrap) on the key; a second press
+## within CONFIRM_SECONDS sends the whole load down the belt.
+func _build_bulk_keys() -> void:
+	for sx in [-1.55, 0.05]:
+		HangarKit.box(self, Vector3(0.06, 0.42, 0.06), Vector3(sx, 2.0, 0.42), "gunmetal")
+	HangarKit.box(self, Vector3(1.7, 0.06, 0.08), Vector3(-0.75, 2.2, 0.42), "gunmetal")
+	var keys := [["junk", "FEED ALL JUNK", -1.15, "Recycle every spare junk-tier part in one go"],
+		["extras", "FEED EXTRAS", -0.35, "Recycle every extra copy: keeps your best copy of each part, and anything fitted, locked or in a stored build"]]
+	for k in keys:
+		var root := Node3D.new()
+		root.position = Vector3(float(k[2]), 1.99, 0.4)
+		add_child(root)
+		var plate := HangarKit.box(root, Vector3(0.72, 0.3, 0.05), Vector3.ZERO, "yellow")
+		HangarKit.flat(root, Vector3(0.72, 0.04, 0.052), Vector3(0, -0.13, 0), "hazard")
+		HangarKit.rivets(root, [Vector3(-0.32, 0.11, -0.027), Vector3(0.32, 0.11, -0.027), Vector3(-0.32, -0.11, -0.027), Vector3(0.32, -0.11, -0.027)], Vector3.FORWARD, 0.016, "chrome")
+		var l := HangarKit.label(root, Vector3(0, 0.02, -0.03), String(k[1]), Color(0.08, 0.08, 0.09), 34, 0.0026)
+		l.rotation.y = PI
+		var rule := String(k[0])
+		var c := HubClickable.make(root, Vector3(0.74, 0.32, 0.14), Vector3.ZERO, String(k[3]), func(_b: int, _p: Vector3) -> void: bulk_feed(rule))
+		c.highlight = plate
+		bulk_keys[rule] = {"plate": plate, "label": l, "click": c, "text": String(k[1])}
+
+
+func _refresh_bulk_keys() -> void:
+	for rule in bulk_keys:
+		var k: Dictionary = bulk_keys[rule]
+		var l := k["label"] as Label3D
+		if String(rule) == bulk_armed:
+			var u := bulk_uids(String(rule))
+			l.text = "%d PARTS  +%d\nPRESS AGAIN" % [u.size(), BulkPick.total(u, scrap_for)]
+			l.modulate = Color(0.55, 0.05, 0.02)
+		else:
+			l.text = String(k["text"])
+			l.modulate = Color(0.08, 0.08, 0.09)
+
+
+## Presses a bulk key. First press quotes, second press within
+## CONFIRM_SECONDS recycles everything the rule picks.
+func bulk_feed(rule: String) -> Dictionary:
+	if busy:
+		return {"ok": false, "msg": "The crusher is busy."}
+	if not HomeBase.is_built("recycler"):
+		return {"ok": false, "msg": "Build the recycler first."}
+	var u := bulk_uids(rule)
+	if u.is_empty():
+		var none := "No junk on the shelf." if rule == "junk" else "No extra copies: you only own one of each spare."
+		if hub:
+			hub.announce(none, 2.5, HubUI.DIM)
+		return {"ok": false, "msg": none}
+	var v := BulkPick.total(u, scrap_for)
+	if bulk_armed != rule:
+		bulk_armed = rule
+		armed_uid = ""
+		armed_t = CONFIRM_SECONDS
+		_refresh_bulk_keys()
+		var w := BulkPick.warnings(u)
+		var msg := "%d parts for %d Scrap: press again to feed them all" % [u.size(), v]
+		if not w.is_empty():
+			msg += ". Careful: " + BulkPick.warning_line(w)
+		if hub:
+			hub.announce(msg, CONFIRM_SECONDS, HubUI.ACCENT if w.is_empty() else HubUI.BAD)
+		return {"ok": false, "msg": "armed", "armed": true, "n": u.size(), "scrap": v}
+	bulk_armed = ""
+	var r := recycle_many(u)
+	_refresh_bulk_keys()
+	if bool(r["ok"]):
+		busy = true
+		_crushed(r)
+	return r
 
 
 func _add_chunk() -> void:
@@ -297,6 +404,8 @@ func focus_xform() -> Transform3D:
 func _on_exit() -> void:
 	focused = false
 	armed_uid = ""
+	bulk_armed = ""
+	_refresh_bulk_keys()
 
 
 ## Click on a part: junk goes straight in; anything better asks for a
@@ -381,6 +490,9 @@ func _process(delta: float) -> void:
 		armed_t -= delta
 		if armed_t <= 0.0:
 			armed_uid = ""
+			if bulk_armed != "":
+				bulk_armed = ""
+				_refresh_bulk_keys()
 	for it in items:
 		var tag: Variant = it.get("tag")
 		if tag is Label3D and is_instance_valid(tag):

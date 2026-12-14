@@ -88,6 +88,8 @@
   "salvage_bay": {"_readme": "The garage Salvage Bay is a remote fence: it pays fence_rate of the hub price (Gearhead's for parts, valuables and collectibles). Crates are cracked only at the Pilot Bay crate counter or the home Workbench; break-down is only at the Workshop / Recycler.", "fence_rate": 0.6},
   "vault": {"start_slots": 4, "max_slots": 12, "slot_cost": [200, 300, 450, 650, 900, 1200, 1600, 2000]},
   "repair": {"credits_per_tier_point": 4, "scrap_per_tier_point": 2},
+  "_fanfare_readme": "C104 rare-drop fanfare (scripts/fx/rare_fanfare.gd): when a search, wreck, dig or crate crack turns up a drop of min_tier or better (4 Legendary, 5 Mystic; a locked crate counts as its crate tier), a light pillar in the tier colour rises at the spot with a burst, a sound sting plays, a banner names the find and the camera gets a small nudge. Reduce flashing (C55) dims the burst, holds the pillar steady and skips the nudge. Times in seconds; cooldown stops back-to-back finds from stacking.",
+  "fanfare": {"min_tier": 4, "pillar_height": 16.0, "pillar_time": 4.0, "banner_time": 3.2, "cooldown": 1.2, "trauma": 0.14, "sting_db": -2.0},
 
   "containers": {
     "bag":         {"name": "Duffel Bag",   "search_time": 1.5, "noise": 0.05, "size": [0.8, 0.35, 0.45], "color": [0.25, 0.30, 0.20], "table": "c_bag"},

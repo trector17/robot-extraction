@@ -112,6 +112,7 @@ static func ensure_buffers() -> void:
 	buffers["alarm"] = _make(_alarm())
 	buffers["boot"] = _make(_boot(rng))
 	buffers["clock_sting"] = _make(_clock_sting())
+	buffers["rare_sting"] = _make(_rare_sting())
 
 
 ## Which firing sound a weapon uses. Keys off the part's `model`, falls back
@@ -329,4 +330,26 @@ static func _clock_sting() -> PackedFloat32Array:
 		var tone := sin(TAU * f * lt) + 0.35 * sin(TAU * f * 2.0 * lt) + 0.15 * (1.0 if sin(TAU * f * 0.5 * lt) > 0.0 else -1.0)
 		var env := minf(1.0, lt * 400.0) * exp(-lt * (9.0 if second else 14.0))
 		a[i] = tone * env * 0.32
+	return a
+
+
+## C104: rare-drop fanfare. A quick rising bell arpeggio (G5 B5 D6 G6)
+## that rings out over a soft shimmer, ~1.3 s. Mystic finds play it lower.
+static func _rare_sting() -> PackedFloat32Array:
+	var a := _buf(1.3)
+	var notes := [783.99, 987.77, 1174.66, 1567.98]
+	var step := 0.075
+	for i in a.size():
+		var t := float(i) / MIX_RATE
+		var v := 0.0
+		for n in notes.size():
+			var lt := t - n * step
+			if lt < 0.0:
+				continue
+			var f: float = notes[n]
+			var ring := 2.6 if n == notes.size() - 1 else 6.0
+			var bell := sin(TAU * f * lt) + 0.4 * sin(TAU * f * 2.0 * lt) + 0.18 * sin(TAU * f * 3.01 * lt)
+			v += bell * minf(1.0, lt * 500.0) * exp(-lt * ring)
+		var shimmer := sin(TAU * 3135.96 * t + 2.0 * sin(TAU * 7.0 * t)) * 0.08 * minf(1.0, t * 3.0) * exp(-t * 2.2)
+		a[i] = (v * 0.16 + shimmer) * minf(1.0, (1.3 - t) * 12.0)
 	return a

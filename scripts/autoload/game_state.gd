@@ -202,6 +202,7 @@ func add_part(part: Variant, condition: float = 1.0) -> String:
 	if not PartDB.parts.has(String(inst.get("id", ""))):
 		push_warning("GameState.add_part: unknown part %s" % inst.get("id", ""))
 		return ""
+	inst.erase("jury")  # C123: a part entering the stash isn't fitted (equip() sets it again)
 	if String(inst.get("uid", "")) == "" or get_instance(String(inst["uid"])).size() > 0:
 		inst["uid"] = "p_%d" % next_uid
 		next_uid += 1
@@ -411,7 +412,9 @@ func equip(slot: String, uid: String, jury: bool = false, pay: bool = true) -> S
 			return tier_why
 		if not HomeBase.can_jury_rig(tier):
 			return "Too far over your assembly to jury-rig. " + tier_why
-		if pay and not bool(inst.get("jury", false)):
+		# Not fitted, so this is a fresh fit: a "jury" flag left on a stashed
+		# part (jury-rigged in the field, bagged, extracted) is no receipt.
+		if pay:
 			var short := HomeBase.jury_pay_block(tier)
 			if short != "":
 				return short
@@ -846,6 +849,9 @@ func load_game() -> void:
 			if equip(slot, String(eq.get(slot, ""))) != "":
 				equipped[slot] = ""
 		_loading = false
+		for inst in inventory:
+			if not is_equipped(String(inst.get("uid", ""))):
+				inst.erase("jury")  # stale flag from an older save (C123)
 	# Slots added after a save was made (AI chip, head): grant their starter part once.
 	var sg: Variant = data.get("starters_granted", [])
 	starters_granted = sg if sg is Array else []

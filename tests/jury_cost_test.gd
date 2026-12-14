@@ -114,6 +114,20 @@ func _run() -> void:
 	check(GameState.equip("weapon_l", u3, true) == "" and GameState.scrap == 0, "a fresh jury-rig after removal costs again")
 	GameState.equip("weapon_l", before)
 
+	# Stale flag: a part jury-rigged in the field, bagged and extracted
+	# unequipped must not skip the charge (or the funds check) on its next fit.
+	var found := GameState.make_instance(t3, 0.9)
+	found["jury"] = true
+	var uf := GameState.add_part(found)
+	check(not bool(GameState.get_instance(uf).get("jury", false)), "a part entering the stash drops its field jury flag")
+	GameState.get_instance(uf)["jury"] = true  # stale flag as an older save could hold it
+	GameState.scrap = n - 1
+	err = GameState.equip("weapon_l", uf, true)
+	check(err.contains("Scrap") and not GameState.is_equipped(uf) and GameState.scrap == n - 1, "stale jury flag: short on Scrap is still refused (%s)" % err)
+	GameState.scrap = n
+	check(GameState.equip("weapon_l", uf, true) == "" and GameState.is_jury_rigged(uf) and GameState.scrap == 0, "stale jury flag: a fresh fit still costs Scrap")
+	GameState.equip("weapon_l", before)
+
 	HomeBase.ignore_level = ignore0
 	for p in [GameState.save_path, HubState.save_path, LootVault.save_path, Customize.save_path]:
 		if FileAccess.file_exists(p):

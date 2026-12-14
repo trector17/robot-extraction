@@ -4,6 +4,8 @@ extends RefCounted
 ## data/progression.json lists per-rank effects by key:
 ##   Perks.mult("heat_dissipation")  -> 1 + sum(rank * value)   (multipliers)
 ##   Perks.add("cargo")              -> sum(rank * value)       (flat bonuses)
+## C86 keystones add positive values to "lower is better" keys (damage taken,
+## heat, cooldowns, noise): those are their drawbacks, summed like any rank.
 ## Robot-side helpers only apply to the pilot's own robot (PlayerRobot), so
 ## rogue bots, rivals and the arena never get perk bonuses.
 ##

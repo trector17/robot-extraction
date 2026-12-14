@@ -22,6 +22,7 @@ const SAVE_VERSION := 1
 class Events extends RefCounted:
 	signal xp_changed(total_xp: int)
 	signal leveled_up(new_level: int)
+	signal sync_ranked(new_rank: int)  # C91: post-Lv30 Link Sync rank
 	signal perks_changed
 
 
@@ -128,6 +129,7 @@ static func award_xp(amount: int) -> int:
 	if amount <= 0:
 		return 0
 	var before := level()
+	var sync_before := LinkSync.rank()
 	xp += amount
 	lifetime["xp_banked"] = int(lifetime.get("xp_banked", 0)) + amount
 	events.xp_changed.emit(xp)
@@ -136,6 +138,13 @@ static func award_xp(amount: int) -> int:
 		events.leveled_up.emit(lv)
 		if toasts_enabled:
 			LevelToast.show_level(lv)
+	# C91: past Lv30 the same XP climbs Link Sync ranks. Several ranks from one
+	# award get one toast (the last), so a huge award can't flood the screen.
+	var sync_after := LinkSync.rank()
+	for r in range(sync_before + 1, sync_after + 1):
+		events.sync_ranked.emit(r)
+	if sync_after > sync_before and toasts_enabled:
+		LevelToast.show_sync(sync_after, sync_after - sync_before)
 	return after - before
 
 
@@ -145,14 +154,16 @@ static func rank(id: String) -> int:
 
 
 ## One point per level after the first, plus bonus points from
-## level_rewards (C43).
+## level_rewards (C43) and capped Link Sync points past Lv30 (C91).
 static func points_total() -> int:
-	return level() - 1 + LevelRewards.bonus_points(level())
+	return level() - 1 + LevelRewards.bonus_points(level()) + LinkSync.bonus_points()
 
 
-## Pilot title earned so far ("" before Lv8). See LevelRewards.
+## Pilot title earned so far ("" before Lv8). See LevelRewards. Past Lv30 a
+## Link Sync title replaces it (C91).
 static func title() -> String:
-	return LevelRewards.title(level())
+	var st := LinkSync.title()
+	return st if st != "" else LevelRewards.title(level())
 
 
 static func points_spent() -> int:

@@ -452,7 +452,7 @@ static func deploy_checks(s: Dictionary, owned_ok: bool) -> Dictionary:
 		lowest = minf(lowest, cond)
 		if cond < WORN_WARN:
 			worn += 1
-	var fix := "Repair in WORKSHOP (%d Scrap)." % Workshop.equipped_repair_total()
+	var fix := "Repair in WORKSHOP (%s)." % Workshop.cost_text(Workshop.equipped_repair_total(), Workshop.equipped_repair_credits())
 	if Workshop.field_patch_block() == "":
 		fix += " Short on Scrap: the FREE FIELD PATCH there lifts them to %d%%." % int(Workshop.FIELD_PATCH_LEVEL * 100.0)
 	out["condition"] = {"ok": true, "warn": worn > 0, "worn": worn, "lowest": lowest,
@@ -647,7 +647,7 @@ func equip_part(uid: String, slot: String = "") -> String:
 		# failure (wrong slot, etc.) shows its real message.
 		if not jury and err == HomeBase.tier_block_reason(tier) and HomeBase.can_jury_rig(tier) and GameState.equipped_slot(uid) == "":
 			_jury_offer = uid
-			_msg("%s. Click it again to jury-rig it: affixes off, condition capped at %d%%." % [HomeBase.tier_lock_label(tier), int(HomeBase.JURY_CONDITION_CAP * 100.0)], false)
+			_msg("%s. Click it again to jury-rig it (%s): affixes off, condition capped at %d%%." % [HomeBase.tier_lock_label(tier), HomeBase.jury_cost_text(tier), int(HomeBase.JURY_CONDITION_CAP * 100.0)], false)
 			return err
 		_jury_offer = ""
 		_msg(err, false)
@@ -655,7 +655,9 @@ func equip_part(uid: String, slot: String = "") -> String:
 	_jury_offer = ""
 	GameState.save_game()
 	if GameState.is_jury_rigged(uid):
-		_msg("Jury-rigged %s to %s: affixes off, condition capped at %d%% until you have Assembly %s." % [_name(uid), PartDB.SLOT_LABELS[slot], int(HomeBase.JURY_CONDITION_CAP * 100.0), HomeBase.tier_lock_badge(tier)], true)
+		var paid := HomeBase.jury_cost(tier)
+		_msg("Jury-rigged %s to %s%s: affixes off, condition max %d%% until Assembly %s." % [_name(uid), PartDB.SLOT_LABELS[slot],
+			" (-%s)" % HomeBase.cost_text(paid) if not paid.is_empty() else "", int(HomeBase.JURY_CONDITION_CAP * 100.0), HomeBase.tier_lock_badge(tier)], true)
 	else:
 		_msg("Fitted %s to %s." % [_name(uid), PartDB.SLOT_LABELS[slot]], true)
 	refresh_all()

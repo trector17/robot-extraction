@@ -84,6 +84,10 @@ static func wear(p: PlayerRobot, key: String, slot: String = "", jury: bool = fa
 			if not jury:
 				jury_offer = true
 				return why
+			if not bool(inst.get("jury", false)):
+				var short := HomeBase.jury_pay_block(ptier)
+				if short != "":
+					return short
 			jury_now = true
 
 	var old_id := String(p.loadout.get(slot, ""))
@@ -136,6 +140,8 @@ static func wear(p: PlayerRobot, key: String, slot: String = "", jury: bool = fa
 			err = "No room in the bag for your %s. Drop something first." % PartDB.part_name(old_id)
 		return err
 
+	if jury_now and not had_jury:
+		HomeBase.pay_jury(int(PartDB.get_part(id).get("tier", 1)), pname)  # C123: paid once the swap holds
 	if out_uid != "":
 		p.field_hp[out_uid] = old_ratio
 	var ratios := {}
@@ -146,7 +152,9 @@ static func wear(p: PlayerRobot, key: String, slot: String = "", jury: bool = fa
 	p.cargo_layout = p.cargo_bag().layout_dict()
 	last_message = "Now wearing %s (%s)." % [pname, String(PartDB.SLOT_LABELS[slot]).to_lower()]
 	if jury_now:
-		last_message = "Jury-rigged %s (%s): affixes off, condition capped at %d%%." % [pname, String(PartDB.SLOT_LABELS[slot]).to_lower(), int(HomeBase.JURY_CONDITION_CAP * 100.0)]
+		var paid := HomeBase.jury_cost(int(PartDB.get_part(id).get("tier", 1))) if not had_jury else {}
+		last_message = "Jury-rigged %s (%s)%s: affixes off, condition capped at %d%%." % [pname, String(PartDB.SLOT_LABELS[slot]).to_lower(),
+			" for %s" % HomeBase.cost_text(paid) if not paid.is_empty() else "", int(HomeBase.JURY_CONDITION_CAP * 100.0)]
 	if old_id != "":
 		last_message += " %s %s." % [PartDB.part_name(old_id), "was destroyed and is left behind" if old_destroyed else "is in the bag"]
 	p._log(last_message)
@@ -206,7 +214,7 @@ static func settle(p: PlayerRobot, extracted: bool) -> void:
 			if not is_same(rec, w):
 				_write_back(rec, w)  # your own part, worn again from a bag copy
 			if not junk and String(GameState.equipped.get(slot, "")) != uid:
-				GameState.equip(slot, uid, was_jury.has(uid) or bool(w.get("jury", false)))
+				GameState.equip(slot, uid, was_jury.has(uid) or bool(w.get("jury", false)), false)
 			continue
 		if bool(w.get("plain", false)):
 			w.erase("plain")
@@ -214,7 +222,7 @@ static func settle(p: PlayerRobot, extracted: bool) -> void:
 		_secure_mods(w)
 		uid = GameState.add_part(w)
 		if not junk and uid != "":
-			GameState.equip(slot, uid, bool(w.get("jury", false)))  # worn jury-rigged in the field
+			GameState.equip(slot, uid, bool(w.get("jury", false)), false)  # worn jury-rigged in the field (paid then)
 
 
 static func _is_reserved(p: PlayerRobot, inst: Variant) -> bool:

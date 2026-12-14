@@ -92,10 +92,10 @@ The garage tooltip lists each part's strengths (green) and drawbacks (red) and h
 
 | Action | Rule |
 |---|---|
-| Repair | `ceil((1 - condition) * (10 + 15 * effective tier))` Scrap to 100%. "Repair all equipped" button. |
+| Repair | `ceil((1 - condition) * (10 + 15 * effective tier))` Scrap to 100%, plus Credits above Scrap tier (C76: `data/workshop.json` `repair_full` by effective tier, times the missing condition). "Repair all equipped" button. |
 | Break down | `(4 + 6 * tier) * (0.4 + 0.6 * condition) * (1 + stars)` Scrap. Not for equipped or junk parts. |
-| Fuse | 3 copies of the same part at the same star level make one with +1 star (max 3), fully repaired. Keeps the best affixes. Costs `20 * (tier + 1) * (stars + 1)`. |
-| Refine | +1 refine level (max 2, never above Mystic). Needs 50% condition. Costs `50 * (tier + refine + 1)`. |
+| Fuse | 3 copies of the same part at the same star level make one with +1 star (max 3), fully repaired. Keeps the best affixes. Costs `20 * (tier + 1) * (stars + 1)` Scrap plus `fuse[tier] * (stars + 1)` Credits (`data/workshop.json`). |
+| Refine | +1 refine level (max 2, never above Mystic). Needs 50% condition. Costs `50 * (tier + refine + 1)` Scrap plus `refine_to[new tier]` Credits (`data/workshop.json`). |
 | Fabricate | Parts with `fab_cost`. Tier 1 needs no research; tier 2-3 recipes need a research project (`fab_research`). |
 | Research | 13 projects, 50-380 Scrap, in chains (e.g. Scrap Ballistics → Breaching Charges → Rocketry; Rail Theory needs Lens Grinding and Charged Particles). |
 

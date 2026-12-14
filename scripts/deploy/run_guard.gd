@@ -43,6 +43,16 @@ static func death_losses(map_id: String, zone: String, loadout: Dictionary) -> D
 	return {"lost": lost, "spare_used": used}
 
 
+## What death_losses would take right now, without spending anything: for
+## the pause menu's quit confirm (C126). [{slot, id, tier}].
+static func preview_losses(map_id: String, zone: String, loadout: Dictionary) -> Array:
+	var rules: Dictionary = MapDB.death_rules(map_id, zone).duplicate()
+	if not bool(rules.get("lose_equipped", false)):
+		return []
+	rules["recall_tags"] = int(rules.get("recall_tags", 0)) + spare_tags()
+	return MapDB.equipped_losses(rules, loadout, _picked_slots())
+
+
 ## Equipped parts a Red Yard death did NOT take (the Recall Tags' saves),
 ## as "Buzz Saw (Right arm)" (playtest 2 TAGBJ-1). Junk parts aren't listed.
 static func saved_names(loadout: Dictionary, lost: Array) -> Array:

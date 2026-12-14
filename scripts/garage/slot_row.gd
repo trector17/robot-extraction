@@ -114,10 +114,10 @@ func refresh() -> void:
 		_name_l.add_theme_color_override("font_color", Style.tier_color(Style.part_tier(id, inst)))
 		_stars_l.text = Style.stars_text(int(inst["stars"]))
 		_refine_l.text = Style.refine_text(int(inst["refine"]))
-		var cond := float(inst["condition"])
-		_cond_l.text = "%d%%" % int(floor(cond * 100.0 + 0.001))
-		_cond_l.add_theme_color_override("font_color", Style.condition_color(cond))
-		_bar.set_values(cond, 1.0, Style.condition_color(cond))
+		var cd := Style.cond_display(id, inst)  # C123: "95→60%" while jury-rigged
+		_cond_l.text = String(cd["text"])
+		_cond_l.add_theme_color_override("font_color", cd["color"])
+		_bar.set_values(float(cd["value"]), 1.0, cd["color"])
 		var fam := String(PartDB.get_part(id).get("family", ""))
 		_fam_l.text = PartDB.family_name(fam).to_upper() if fam != "" else ""
 		if _unequip:

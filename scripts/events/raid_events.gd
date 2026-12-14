@@ -48,6 +48,8 @@ var hacking: HackTerminal = null
 var report_line: String = ""
 var _layer: CanvasLayer
 var _hack_player: PlayerRobot = null
+var courier: CourierUplink = null   # C59: the live Courier Uplink channel
+var courier_shipped: Array = []     # C59: names shipped home this run
 
 
 func setup(p_world: Node3D, p_map_id: String, p_seed: int) -> void:
@@ -294,6 +296,45 @@ func _reward(t: HackTerminal) -> void:
 			log_msg("Cache lock released: a %s popped open beside the terminal." % kind.replace("_", " "))
 		"vault":
 			log_msg("Vault lock released.")
+		"courier":
+			_start_courier(t)
+
+
+# ------------------------------------------------------------ courier (C59)
+## A won hack on a Courier Uplink starts the shipping channel.
+func _start_courier(t: HackTerminal) -> void:
+	var p := _player() as PlayerRobot
+	var why := CourierUplink.block_reason(self, p)
+	var cu := CourierUplink.new()
+	cu.name = "CourierUplink"
+	if why != "" or not cu.begin(self, t, p):
+		cu.free()
+		t.set_state("ready")
+		t.add_to_group("event_interactables")
+		log_msg(why if why != "" else "Courier Uplink: nothing in the bag to ship.")
+		return
+	# A won hack marks terminals done: the uplink stays live until it ships.
+	t.state = "ready"
+	t.add_to_group("event_interactables")
+	add_child(cu)
+	courier = cu
+	cu.finished.connect(_on_courier_finished)
+	var c := CourierUplink.cfg()
+	banner("COURIER UPLINK ONLINE\nShipping %s home · hold within %dm for %ds" % [cu.pick_name, int(cu.radius()), int(cu.seconds())], 3.5)
+	log_msg("Courier Uplink: paid %d Scrap. Shipping %s home. The dish is loud: every bot nearby heard it. Stay within %dm for %ds." % [int(c.get("scrap_cost", 15)), cu.pick_name, int(cu.radius()), int(cu.seconds())])
+
+
+func _on_courier_finished(ok: bool, what: String) -> void:
+	if ok:
+		courier_shipped.append(what)
+		banner("SHIPPED HOME\n%s is safe in your stash" % what, 3.0)
+		log_msg("Courier Uplink: %s shipped home. It's in your stash even if the link is severed." % what)
+	else:
+		log_msg("Courier Uplink dropped (%s). Nothing was shipped; the fee is gone." % what)
+		banner("UPLINK DROPPED\n%s" % what.capitalize(), 2.5)
+	if courier and is_instance_valid(courier):
+		courier.queue_free()
+	courier = null
 
 
 # ------------------------------------------------------------ map hooks
@@ -314,9 +355,16 @@ func markers(full: bool = true) -> Array:
 			continue
 		var term := t as HackTerminal
 		var p := Vector2(term.global_position.x, term.global_position.z)
+		if term.terminal_type == "courier":
+			# C59: always on both maps (pinned to the corner map's rim) until it ships.
+			if term.state != "done" and (courier == null or courier.terminal != term):
+				out.append({"pos": p, "kind": "uplink", "color": term.color, "label": "COURIER UPLINK", "pin": true})
+			continue
 		if term.state == "done" or (not full and p.distance_to(pp) > TERMINAL_MAP_RANGE and term.terminal_type != "vault"):
 			continue
 		out.append({"pos": p, "kind": "terminal", "color": term.color, "label": term.display_name, "pin": term.terminal_type == "vault"})
+	if courier and is_instance_valid(courier):
+		out.append_array(courier.markers())
 	for e in events:
 		if is_instance_valid(e):
 			out.append_array((e as RaidEvent).markers())
@@ -341,6 +389,10 @@ func objective_lines() -> Array:
 			out.append(s)
 		if out.size() >= 2:
 			break
+	if courier and is_instance_valid(courier):
+		var cl := courier.objective()
+		if cl != "":
+			out.push_front(cl)
 	if hacking:
 		out.append("HACKING %s" % hacking.display_name.to_upper())
 	return out
@@ -352,6 +404,8 @@ func objective_lines() -> Array:
 func on_run_end(extracted: bool) -> String:
 	if hacking and overlay:
 		overlay.interrupt("run over")
+	if courier and is_instance_valid(courier):
+		courier._drop("run over")
 	var started := events.size()
 	var done: Array[String] = []
 	var bounty := 0
@@ -371,6 +425,8 @@ func on_run_end(extracted: bool) -> String:
 		line += "."
 		if terminals_hacked > 0:
 			line += " Terminals hacked: %d." % terminals_hacked
+	if not courier_shipped.is_empty():
+		line += " Courier Uplink shipped home: %s (safe whatever happened)." % ", ".join(courier_shipped)
 	if bounty > 0:
 		if extracted:
 			var hub := get_node_or_null("/root/HubState")

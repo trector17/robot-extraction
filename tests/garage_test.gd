@@ -275,7 +275,7 @@ func _run() -> void:
 
 	ws.call("show_tab", "companion")
 	await _frames(1)
-	check((ws as TabContainer).get_tab_count() == 7, "workshop has 7 tabs including Companion")
+	check((ws as TabContainer).get_tab_count() == 8, "workshop has 8 tabs including Affixes and Companion")
 
 	# Every tab renders without errors.
 	for key in ["repair", "fuse", "refine", "breakdown", "fabricate", "research"]:

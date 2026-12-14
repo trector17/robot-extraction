@@ -39,6 +39,11 @@ var risk_text: String = ""
 ## before the gate is added; set_stake() re-letters it as the haul grows.
 var stake_text: String = ""
 var _sign_label: Label3D
+## C64: the manifest board's lettering (rivals inside, events, at stake);
+## DeployWorld re-letters it through set_manifest().
+var manifest_text: String = ""
+var _manifest_label: Label3D
+const MANIFEST_SCREEN := Vector2(4.2, 3.4)
 var _sign_base: String = ""
 var _seal_pending: bool = false
 
@@ -104,6 +109,7 @@ func _ready() -> void:
 
 	_add_label("ONE WAY · NO RETURN\nHold [E] to unseal", Vector3(0, 4.0, 0.45), 0.0, 54, Color(1.0, 0.85, 0.3))
 	_build_warning_sign()
+	_build_manifest_board()
 	_add_label("SEALED\nNo exit to the Outer Yard\nExtract by call-in lift", Vector3(0, 4.0, -0.45), PI, 46, Color(1.0, 0.4, 0.3))
 	_refresh()
 
@@ -150,6 +156,53 @@ func _build_warning_sign() -> void:
 	l.double_sided = false
 	l.position = Vector3(0, 4.3, 0.1)
 	sign.add_child(l)
+
+
+## C64: manifest board on the other side of the approach from the warning
+## sign. A steel-framed terminal screen on two posts, with a status strip and
+## a cable box; its lettering is GateManifest.text, re-lettered live.
+func _build_manifest_board() -> void:
+	var b := Node3D.new()
+	b.name = "ManifestBoard"
+	b.position = Vector3(-(width * 0.5 + 4.5), 0, 16.0)
+	add_child(b)
+	var steel := Color(0.42, 0.43, 0.46)
+	var cy := 4.4   # screen centre height
+	for sx in [-2.05, 2.05]:
+		var post := RobotBuilder.add_cylinder(b, 0.14, cy + 1.9, Vector3(sx, (cy + 1.9) * 0.5, -0.25), Vector3.ZERO, steel)
+		post.material_override = RobotBuilder.metal_mat(steel)
+		RobotBuilder.add_box(b, Vector3(0.7, 0.18, 0.7), Vector3(sx, 0.09, -0.25), Color(0.36, 0.22, 0.14))  # rusty foot plate
+	# Housing (painted), screen (dark glass) and a steel bezel.
+	RobotBuilder.add_plate(b, Vector3(MANIFEST_SCREEN.x + 0.5, MANIFEST_SCREEN.y + 0.9, 0.3), Vector3(0, cy + 0.15, -0.1), Color(0.16, 0.2, 0.22), "primary")
+	var glass := RobotBuilder.add_box(b, Vector3(MANIFEST_SCREEN.x, MANIFEST_SCREEN.y, 0.06), Vector3(0, cy, 0.06), Color(0.02, 0.07, 0.06), true)
+	(glass.material_override as StandardMaterial3D).emission_energy_multiplier = 0.6
+	for side in [-1.0, 1.0]:
+		RobotBuilder.add_box(b, Vector3(0.12, MANIFEST_SCREEN.y + 0.2, 0.12), Vector3(side * (MANIFEST_SCREEN.x * 0.5 + 0.06), cy, 0.08), steel)
+		RobotBuilder.add_box(b, Vector3(MANIFEST_SCREEN.x + 0.24, 0.12, 0.12), Vector3(0, cy + side * (MANIFEST_SCREEN.y * 0.5 + 0.06), 0.08), steel)
+	# Hazard-striped header with a red status strip (the Red Yard is live).
+	for i in 6:
+		var c := Color(0.85, 0.68, 0.08) if i % 2 == 0 else Color(0.1, 0.1, 0.11)
+		RobotBuilder.add_box(b, Vector3((MANIFEST_SCREEN.x + 0.5) / 6.0, 0.22, 0.2), Vector3(-(MANIFEST_SCREEN.x + 0.5) * 0.5 + (i + 0.5) * (MANIFEST_SCREEN.x + 0.5) / 6.0, cy + MANIFEST_SCREEN.y * 0.5 + 0.4, 0.0), c)
+	RobotBuilder.add_glow(b, Vector3(MANIFEST_SCREEN.x * 0.7, 0.1, 0.08), Vector3(0, cy + MANIFEST_SCREEN.y * 0.5 + 0.62, 0.02), COL_SEALED, 2.5)
+	# Cable box on the left post, conduit down into the ground.
+	RobotBuilder.add_box(b, Vector3(0.45, 0.6, 0.3), Vector3(-2.05, 1.6, 0.05), Color(0.5, 0.48, 0.4))
+	var cable := RobotBuilder.add_cylinder(b, 0.05, 1.3, Vector3(-2.05, 0.65, 0.12), Vector3.ZERO, Color(0.08, 0.08, 0.08))
+	cable.material_override = RobotBuilder.make_mat(Color(0.08, 0.08, 0.08), false, 2.0, "rubber")
+	_manifest_label = SignKit.on_board(b, Transform3D(Basis(), Vector3(0, cy, 0.06)), MANIFEST_SCREEN, 0.06,
+		manifest_text if manifest_text != "" else "RED YARD MANIFEST",
+		{"font_size": 44, "pixel": 0.008, "color": Color(0.75, 1.0, 0.8), "outline_color": Color(0, 0.08, 0.04), "outline": 6, "name": "ManifestText"})
+
+
+## C64: re-letters the manifest board (only when the text changed).
+func set_manifest(text: String) -> void:
+	if text == manifest_text and _manifest_label != null and _manifest_label.text == text:
+		return
+	manifest_text = text
+	if _manifest_label == null:
+		return
+	_manifest_label.text = text
+	_manifest_label.font_size = SignKit.fit_size(text, MANIFEST_SCREEN.x * SignKit.MARGIN, MANIFEST_SCREEN.y * SignKit.MARGIN, 44, 0.008)
+	_manifest_label.outline_size = mini(6, maxi(2, _manifest_label.font_size / 6))
 
 
 ## Re-letters the sign's "At stake" line (only when it changed).

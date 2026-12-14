@@ -183,6 +183,25 @@ static func sell_uid(uid: String) -> int:
 	return price
 
 
+## C81: sells a bundle of exact copies in one go (each one still goes
+## through sell_uid, so equipped / locked / junk copies are skipped).
+## Returns {credits, sold: [uid...]}.
+static func sell_many(uids: Array) -> Dictionary:
+	var credits := 0
+	var sold: Array = []
+	for uid in uids:
+		var p := sell_uid(String(uid))
+		if p > 0:
+			credits += p
+			sold.append(String(uid))
+	return {"credits": credits, "sold": sold}
+
+
+## C81: a copy Gearhead's would pay for (bulk rules use this filter).
+static func bulk_ok(uid: String) -> bool:
+	return sell_block_reason_uid(uid) == "" and instance_price(GameState.get_instance(uid)) > 0
+
+
 ## The spare copy of `id` that is worth the least (the one to let go of
 ## when nobody picked a copy).
 static func cheapest_spare(id: String) -> String:

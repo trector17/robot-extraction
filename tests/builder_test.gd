@@ -25,6 +25,9 @@ func _ready() -> void:
 func _run() -> void:
 	print("== Robot builder test ==")
 	GameState.save_path = "user://builder_test_save.json"
+	# C76: repair/refine/fuse spend hub Credits, so keep the hub save throwaway too.
+	HubState.save_path = "user://builder_test_hub.json"
+	HubState.new_game()
 	GameState.new_game()
 
 	# 1. Data

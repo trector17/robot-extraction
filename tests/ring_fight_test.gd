@@ -132,6 +132,8 @@ func _run() -> void:
 	PauseMenu._quit_button.pressed.emit()
 	check(PauseMenu.confirm_page.visible and PauseMenu._confirm_go.text == "Forfeit and quit" and String(PauseMenu._confirm_title.text).contains("FORFEIT") and not ring.run_over, "ring: Quit opens the 'Quit = bout forfeited' confirm")
 	PauseMenu._confirm_back.pressed.emit()
+	check(not PauseMenu.is_open and not get_tree().paused and not ring.run_over, "ring: Keep fighting on the quit confirm resumes the bout (RAID-7)")
+	PauseMenu.open()
 	PauseMenu._concede_button.pressed.emit()
 	PauseMenu._confirm_go.pressed.emit()
 	check(not PauseMenu.is_open and not get_tree().paused, "ring: confirming the forfeit closes the pause menu")

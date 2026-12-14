@@ -583,6 +583,7 @@ func _draw_player_arrow(c: CanvasItem, at: Vector2, angle: float, s: float) -> v
 func _text(c: CanvasItem, pos: Vector2, s: String, size: int, col: Color, align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT, width: float = -1.0) -> void:
 	if _font == null:
 		return
+	size = UiFont.size(size)  # C125: "90m" / zone name were 11-12 px
 	c.draw_string_outline(_font, pos, s, align, width, size, 4, Color(0, 0, 0, 0.9))
 	c.draw_string(_font, pos, s, align, width, size, col)
 

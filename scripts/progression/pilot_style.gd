@@ -23,7 +23,7 @@ static var _theme: Theme = null
 static func label(text: String, size: int = 14, color: Color = TEXT) -> Label:
 	var l := Label.new()
 	l.text = text
-	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_font_size_override("font_size", UiFont.size(size))  # C125 readable floor
 	l.add_theme_color_override("font_color", color)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return l
@@ -57,7 +57,7 @@ static func panel(bg: Color = PANEL, pad: int = 10) -> PanelContainer:
 static func button(text: String, size: int = 14) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.add_theme_font_size_override("font_size", size)
+	b.add_theme_font_size_override("font_size", UiFont.size(size))  # C125 readable floor
 	b.focus_mode = Control.FOCUS_NONE
 	return b
 

@@ -328,6 +328,9 @@ func _build_center() -> Control:
 	deploy_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	deploy_button.size_flags_stretch_ratio = 1.8
 	deploy_button.pressed.connect(_on_deploy)
+	# A disabled Button never emits pressed, so catch the click here and point
+	# at what blocks it (playtest 2 SCREEN-7).
+	deploy_button.gui_input.connect(_on_deploy_gui_input)
 	hb.add_child(deploy_button)
 	var side := VBoxContainer.new()
 	side.add_theme_constant_override("separation", 4)
@@ -375,7 +378,7 @@ func _build_checklist() -> Control:
 	for c in CHECKS:
 		var b := Button.new()
 		b.focus_mode = Control.FOCUS_NONE
-		b.add_theme_font_size_override("font_size", 12)
+		b.add_theme_font_size_override("font_size", UiFont.MIN_SIZE)  # C125
 		b.custom_minimum_size = Vector2(0, 24)
 		var slot := String(c[2])
 		var key := String(c[0])
@@ -389,7 +392,7 @@ func _build_checklist() -> Control:
 		check_pills[String(c[0])] = b
 	recall_pill = Label.new()
 	recall_pill.name = "RecallPill"
-	recall_pill.add_theme_font_size_override("font_size", 12)
+	recall_pill.add_theme_font_size_override("font_size", UiFont.MIN_SIZE)  # C125
 	recall_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	recall_pill.mouse_filter = Control.MOUSE_FILTER_STOP
 	check_row.add_child(recall_pill)
@@ -397,7 +400,6 @@ func _build_checklist() -> Control:
 	stake_label.name = "StakeLabel"
 	stake_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	stake_label.mouse_filter = Control.MOUSE_FILTER_STOP
-	check_row.add_child(stake_label)
 	deploy_reason = Style.label("", 13, Style.BAD)
 	deploy_reason.name = "DeployReason"
 	# Own full-width line so it isn't cut off at 720p, and it takes the mouse
@@ -411,10 +413,13 @@ func _build_checklist() -> Control:
 	reason_row.add_theme_constant_override("separation", 10)
 	wrap.add_child(reason_row)
 	reason_row.add_child(deploy_reason)
+	# The stake sits on the reason line, so the pill strip stays inside the
+	# fitted bay now that the pills use the 13 px text floor (C125).
+	reason_row.add_child(stake_label)
 	var junk_note := Label.new()
 	junk_note.name = "JunkNote"
 	junk_note.text = JUNK_NOTE
-	junk_note.add_theme_font_size_override("font_size", 12)
+	junk_note.add_theme_font_size_override("font_size", UiFont.MIN_SIZE)  # C125
 	junk_note.add_theme_color_override("font_color", Style.TEXT_FAINT)
 	junk_note.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	junk_note.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -838,10 +843,50 @@ func _refresh_map_button() -> void:
 	deploy_button.text = "LINK IN: Deploy to %s%s" % [String(m.get("name", mid)), "  (%d Cr)" % mfee if mfee > 0 else ""]
 	if stake_label != null:
 		var st := HaulValue.link_in_line(mid)
-		stake_label.text = "· " + String(st[0])
+		stake_label.text = String(st[0])
 		stake_label.tooltip_text = String(st[1])
 	if map_card != null:
 		map_card.call("show_map", mid)
+
+
+func _on_deploy_gui_input(event: InputEvent) -> void:
+	var mb := event as InputEventMouseButton
+	if mb and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT and deploy_button.disabled:
+		flash_blocked()
+
+
+## A click on a blocked LINK IN: the red checklist pills (and the reason line)
+## flash, and the message bar says what to fix. Returns the pills it flashed.
+func flash_blocked() -> Array[Button]:
+	var red: Array[Button] = []
+	for key in check_pills:
+		var b: Button = check_pills[key]
+		if b.visible and b.text.begins_with("✗"):
+			red.append(b)
+	var targets: Array[Control] = []
+	targets.assign(red)
+	if deploy_reason and deploy_reason.text != "":
+		targets.append(deploy_reason)
+	for c in targets:
+		if c.has_meta("_flash_tw"):
+			var old: Tween = c.get_meta("_flash_tw")
+			if old and old.is_valid():
+				old.kill()
+		c.modulate = Color.WHITE
+		c.scale = Vector2.ONE
+		c.pivot_offset = c.size * 0.5
+		var tw := c.create_tween()
+		for i in 3:
+			tw.tween_property(c, "modulate", Color(2.6, 1.5, 1.5), 0.09)
+			if c is Button:  # pills pop; the wide reason line only brightens
+				tw.parallel().tween_property(c, "scale", Vector2(1.12, 1.12), 0.09)
+			tw.tween_property(c, "modulate", Color.WHITE, 0.15)
+			if c is Button:
+				tw.parallel().tween_property(c, "scale", Vector2.ONE, 0.15)
+		c.set_meta("_flash_tw", tw)
+	var why := deploy_reason.text.trim_prefix("Can't link in: ") if deploy_reason else ""
+	_msg("Build can't deploy yet: %s. Click a red item above to fix it." % (why if why != "" else "fix the red items"), false)
+	return red
 
 
 func _on_deploy() -> void:

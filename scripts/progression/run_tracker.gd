@@ -341,6 +341,14 @@ func finish(extracted: bool) -> Dictionary:
 	var b := compute_breakdown(c, extracted)
 	# Finished jobs pay at the Job Board (the debrief names them, live).
 	JobBoard._save()  # job progress from this run
+	# C58: extract streak. Settled here (start of end_run) so DeployWorld can
+	# read b["streak"] for the Scrap bonus before the haul is banked.
+	var st := ExtractStreak.settle(extracted, bool(c.get("junk", false)))
+	b["streak"] = st
+	if float(st["xp_bonus"]) > 0.0 and int(b["run_xp"]) > 0:
+		var sb := int(round(int(b["run_xp"]) * float(st["xp_bonus"])))
+		b["streak_bonus"] = sb
+		b["run_xp"] = int(b["run_xp"]) + sb
 	# home: a night in the base bunk boosts this run's XP once (applied after the
 	# Red Yard / death multipliers; a 0-XP run doesn't use the rest up).
 	if int(b["run_xp"]) > 0 and HomeBase.is_rested():

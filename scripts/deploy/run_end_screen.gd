@@ -256,6 +256,15 @@ func _ready() -> void:
 		d["seen"] = true  # one debrief: the mech bay won't show the XP tally again
 		Progression._save()
 
+	var sline := ExtractStreak.result_line(info.get("streak", {}))  # C58
+	if sline != "":
+		var sd: Dictionary = info.get("streak", {})
+		var scol := PilotStyle.BAD if int(sd.get("lost", 0)) > 0 else (PilotStyle.TEXT_DIM if bool(sd.get("junk", false)) else PilotStyle.GOOD)
+		if int(info.get("streak_scrap", 0)) > 0:
+			sline += "  ·  +%d Scrap streak bonus" % int(info["streak_scrap"])
+		var sl := PilotStyle.label(sline, 15, scol)
+		sl.name = "StreakLine"
+		v.add_child(sl)
 	var fame := int(world.get("raid_fame_paid")) if world else 0
 	if fame > 0:
 		v.add_child(PilotStyle.label("Fame +%d" % fame, 15, PilotStyle.CREDITS))

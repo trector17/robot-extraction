@@ -701,6 +701,7 @@ func settle_abandoned_run() -> bool:
 	var lv := get_node_or_null("/root/LootVault")
 	if lv and lv.has_method("run_reset"):
 		lv.call("run_reset")  # nothing from that run was ever banked
+	ExtractStreak.settle(false, junk)  # C58: a crash mid-run counts as a severed link
 	# C57 / D7: a crash leaves a wreck like any severed link, at the last
 	# known spot (the haul was never saved, so only the lost parts are in it).
 	var wreck := {}

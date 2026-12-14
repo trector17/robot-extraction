@@ -100,8 +100,8 @@ func _physics_process(delta: float) -> void:
 		return
 	cooldown_left = maxf(0.0, cooldown_left - delta)
 	if charge_left > 0.0:
-		if not robot.can_act() or robot.dead:
-			charge_left = 0.0  # stagger / overheat / death cancels the charge
+		if not robot.can_act() or robot.dead or robot.is_venting():
+			charge_left = 0.0  # stagger / overheat / vent / death cancels the charge
 		else:
 			charge_left = maxf(0.0, charge_left - delta)
 			robot.knock_velocity = dir * _speed()
@@ -118,6 +118,7 @@ func _check_contact() -> void:
 	var cone := num("hit_cone_dot", 0.45)
 	var best: Robot = null
 	var best_d := reach
+	var space := robot.get_world_3d().direct_space_state
 	for n in robot.get_tree().get_nodes_in_group(Robot.GROUP):
 		var t := n as Robot
 		if t == null or t == robot or t.dead or t.linked_out or t.team == robot.team:
@@ -128,6 +129,10 @@ func _check_contact() -> void:
 		if dist > best_d:
 			continue
 		if dist > 0.01 and dir.dot(to / dist) < cone:
+			continue
+		# No ramming through walls or doors (same check as WeaponSystem.cone_targets).
+		var q := PhysicsRayQueryParameters3D.create(robot.chest_point(), t.chest_point(), 1, robot.exclude_rids)
+		if not space.intersect_ray(q).is_empty():
 			continue
 		best = t
 		best_d = dist

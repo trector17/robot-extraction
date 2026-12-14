@@ -103,6 +103,8 @@ func _run() -> void:
 	await _test_with_arms()
 	await _test_ram_hits()
 	await _test_whiff_and_team()
+	await _test_wall_blocks()
+	await _test_vent_cancels()
 	await _test_hint()
 
 	for p in [GameState.save_path, HubState.save_path]:
@@ -212,6 +214,55 @@ func _test_whiff_and_team() -> void:
 	player.stagger_timer = 0.5
 	check(not ram.call("try_ram", player.global_position + Vector3(0, 1, -5)), "no ram while staggered")
 	player.stagger_timer = 0.0
+
+
+## Review fix: a wall between rammer and target blocks the hit (line of sight).
+func _test_wall_blocks() -> void:
+	player.heat = 0.0
+	player.global_position = Vector3(20, 0.3, 0)
+	var foe := _enemy(Vector3(20, 0.3, -1.9))
+	var wall := StaticBody3D.new()
+	wall.collision_layer = 1
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(4, 4, 0.2)
+	cs.shape = bs
+	wall.add_child(cs)
+	wall.position = Vector3(20, 2.0, -0.95)
+	arena.add_child(wall)
+	await _frames(3)
+	var hp0 := _hp(foe)
+	var ram: Node = player.shoulder_ram()
+	var hits: Array = []
+	ram.connect("rammed", func(t: Robot, _a: float) -> void: hits.append(t))
+	check(ram.call("try_ram", foe.chest_point()), "ram starts toward a foe behind a wall")
+	await _frames(int(ShoulderRam.num("duration", 0.3) * Engine.physics_ticks_per_second) + 3)
+	check(hits.is_empty() and is_equal_approx(_hp(foe), hp0), "a wall blocks the ram (%d hits)" % hits.size())
+	foe.queue_free()
+	wall.queue_free()
+	await _frames(int(ShoulderRam.num("cooldown", 1.4) * Engine.physics_ticks_per_second) + 4)
+
+
+## Review fix: venting mid-charge cancels the ram.
+func _test_vent_cancels() -> void:
+	player.heat = 0.0
+	player.stagger_timer = 0.0
+	player.global_position = Vector3(30, 0.3, 0)
+	var foe := _enemy(Vector3(30, 0.3, -3.2))
+	await _frames(3)
+	var hp0 := _hp(foe)
+	var ram: Node = player.shoulder_ram()
+	var hits: Array = []
+	ram.connect("rammed", func(t: Robot, _a: float) -> void: hits.append(t))
+	check(ram.call("try_ram", foe.chest_point()), "ram starts before venting")
+	check(player.vent(), "vent starts during the charge")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	check(not ram.is_charging(), "venting cancels the charge")
+	await _frames(int(ShoulderRam.num("duration", 0.3) * Engine.physics_ticks_per_second) + 3)
+	check(hits.is_empty() and is_equal_approx(_hp(foe), hp0), "a vented charge never hits (%d hits)" % hits.size())
+	foe.queue_free()
+	await _frames(int(ShoulderRam.num("cooldown", 1.4) * Engine.physics_ticks_per_second) + 4)
 
 
 func _test_hint() -> void:

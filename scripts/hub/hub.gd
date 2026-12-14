@@ -63,6 +63,8 @@ var _focusing: bool = false
 var hovered_clickable: HubClickable
 var tooltip_label: Label
 var hint_label: Label
+## Bottom-left "WASD walk ..." line; hidden during close-ups (SCREEN-8).
+var walk_hint: Label
 var announce_label: Label
 var rank_banner: RankUpBanner  # Fame rank-up card (ECON-5)
 var _rank_banner_shown := -1
@@ -218,6 +220,8 @@ func focus_view(owner: Object, target: Transform3D, hint: String = "", on_exit: 
 	focus_owner = owner
 	_focus_exit = on_exit
 	set_hint(hint)
+	if walk_hint:
+		walk_hint.visible = false  # you can't walk in a close-up; the venue hint owns the bottom
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	move_focus(target, duration)
 	focus_changed.emit(true)
@@ -261,6 +265,8 @@ func end_focus(duration: float = 0.6) -> void:
 		pilot.controls_enabled = true
 		pilot.model_root.visible = true
 		_focusing = false
+		if walk_hint:
+			walk_hint.visible = true
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		focus_changed.emit(false)
 	if duration <= 0.0:
@@ -512,10 +518,12 @@ func _build_ui() -> void:
 	hud_root.add_child(toast_box)
 
 	var help := HubUI.label("WASD walk   Shift run   Mouse look   E use   Esc menu", 13, HubUI.DIM)
+	help.name = "WalkHint"
 	help.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	help.offset_left = 16
 	help.offset_top = -30
 	hud_root.add_child(help)
+	walk_hint = help
 
 	announce_label = HubUI.label("", 34, HubUI.ACCENT)
 	announce_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)

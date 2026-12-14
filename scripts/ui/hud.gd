@@ -583,7 +583,7 @@ func _log_line(text: String, cat: String, size: int) -> Label:
 	sb.content_margin_top = 1
 	sb.content_margin_bottom = 1
 	l.add_theme_stylebox_override("normal", sb)
-	var chip := _label(String(info["glyph"]), 12, Color(0.03, 0.05, 0.07))
+	var chip := _label(String(info["glyph"]), UiFont.MIN_SIZE, Color(0.03, 0.05, 0.07))
 	chip.name = "Glyph"
 	chip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	chip.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -631,7 +631,7 @@ func _fill_log_history() -> void:
 	var legend := HBoxContainer.new()
 	legend.add_theme_constant_override("separation", 10)
 	for cat in LOG_CATS:
-		var tag := _label("%s %s" % [LOG_CATS[cat]["glyph"], LOG_CATS[cat]["name"]], 11, LOG_CATS[cat]["color"])
+		var tag := _label("%s %s" % [LOG_CATS[cat]["glyph"], LOG_CATS[cat]["name"]], UiFont.MIN_SIZE, LOG_CATS[cat]["color"])
 		tag.add_theme_constant_override("outline_size", 3)
 		legend.add_child(tag)
 	_log_history_box.add_child(legend)

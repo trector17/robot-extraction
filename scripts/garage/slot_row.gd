@@ -80,7 +80,7 @@ func _init(p_slot: String = "") -> void:
 	_tag.name = "RecallTag"
 	_tag.text = "TAG"
 	_tag.focus_mode = Control.FOCUS_NONE
-	_tag.add_theme_font_size_override("font_size", 11)
+	_tag.add_theme_font_size_override("font_size", UiFont.MIN_SIZE)  # C125
 	_tag.custom_minimum_size = Vector2(40, 28)
 	_tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_tag.pressed.connect(func() -> void: recall_toggled.emit(slot))

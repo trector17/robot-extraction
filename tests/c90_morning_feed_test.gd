@@ -46,6 +46,7 @@ func _run() -> void:
 	_test_rules()
 	_test_sections()
 	await _test_hub()
+	_test_heavy_day()
 	MorningFeed.today_override = ""
 	JobBoard.today_override = ""
 	FeedModule.show_delay = 1.2
@@ -156,3 +157,88 @@ func _test_hub() -> void:
 	check(hub4.modules["morning_feed"].get("showing"), "next day: a new edition")
 	hub4.queue_free()
 	await _frames(3)
+
+
+## Everything printed on the sheet's face (ink, rules, photo frames) lies
+## inside the sheet, and section ink stops above the footer rule.
+func _check_on_sheet(paper: Node3D, what: String) -> void:
+	var half: Vector2 = FeedModule.PAPER * 0.5
+	var eps := 0.002
+	var bad: Array[String] = []
+	var lowest := 1.0
+	for n in paper.get_children():
+		if n is Label3D:
+			var l := n as Label3D
+			var sz := SignKit.text_size(l)
+			var x0 := l.position.x if l.horizontal_alignment == HORIZONTAL_ALIGNMENT_LEFT else l.position.x - sz.x * 0.5
+			var bottom := l.position.y - sz.y
+			if x0 < -half.x - eps or x0 + sz.x > half.x + eps or l.position.y > half.y + eps or bottom < -half.y - eps:
+				bad.append(l.name)
+			if l.name.begins_with("Head_") or l.name.begins_with("Body_"):
+				lowest = minf(lowest, bottom)
+				if bottom < FeedModule.COL_BOTTOM - eps:
+					bad.append("%s runs into the footer (%.3f)" % [l.name, bottom])
+		elif n is MeshInstance3D and (n as MeshInstance3D).mesh is BoxMesh and n.position.z > 0.001:
+			var b := ((n as MeshInstance3D).mesh as BoxMesh).size
+			if absf(n.position.x) + b.x * 0.5 > half.x + eps or absf(n.position.y) + b.y * 0.5 > half.y + eps:
+				bad.append("box at %s" % n.position)
+		elif n.name == "Photo":
+			if absf(n.position.x) > half.x or n.position.y < FeedModule.COL_BOTTOM:
+				bad.append("photo at %s" % n.position)
+	var foot := paper.get_node("Footer") as Label3D
+	check(bad.is_empty() and lowest > foot.position.y, "%s: every section stays on the sheet, above the footer %s" % [what, bad])
+
+
+func _test_heavy_day() -> void:
+	print("-- a heavy day still fits the sheet")
+	var feed: Node3D = FeedModule.new()
+	add_child(feed)
+	# Real data, as busy as it gets: every map open, a pile of fresh notes,
+	# a gang of nemeses, Sarge restocked, the Ring on, the Fabricator built.
+	GameState.extracts = 999
+	HubState.fame = 99999
+	HomeBase.debug_unlock_all()
+	var offers: Array = JobBoard.offers()
+	var saved_offers := offers.duplicate()
+	for i in 3:
+		offers.append_array(saved_offers)
+	NemesisRoster.reset()
+	for k in ["hunter", "ambusher", "hunter", "ambusher", "hunter"]:
+		var p := NemesisRoster.new_pilot(k)
+		p["grudge"] = 3
+		p["rank"] = 3
+		p["stolen"] = [{"id": "slug_cannon", "slot": "weapon_r"}]
+	var ring := {}
+	RingTitles.ensure(ring, 1000)
+	var paper: Node3D = feed.build_paper(MorningFeed.sections(ring), "2028-03-06")
+	feed.add_child(paper)
+	_check_on_sheet(paper, "busy real day (%s)" % [feed.get("section_ids")])
+	paper.free()
+	offers.clear()
+	offers.append_array(saved_offers)
+	NemesisRoster.reset()
+	# An overstuffed edition: every section long enough to fill a column.
+	var secs: Array = []
+	for i in 7:
+		var lines: Array[String] = []
+		for j in 9:
+			lines.append("Line %d of section %d, long enough to wrap across the narrow newspaper column twice." % [j, i])
+		var sec := {"id": "s%d" % i, "title": "SECTION %d" % i, "lines": lines}
+		if i == 1:
+			sec["part"] = "slug_cannon"
+			sec["tier"] = 3
+		secs.append(sec)
+	paper = feed.build_paper(secs, "2028-03-06")
+	feed.add_child(paper)
+	_check_on_sheet(paper, "overstuffed edition")
+	var cut_body := false
+	for n in paper.get_children():
+		if n is Label3D and n.name.begins_with("Body_") and (n as Label3D).text.contains(" more"):
+			cut_body = true
+	check(cut_body, "a section that doesn't fit is cut with \"+N more\"")
+	var cut: Array = feed.get("cut_titles")
+	var ids: Array = feed.get("section_ids")
+	check(ids.size() + cut.size() == secs.size(), "every section is printed or named as left out (%s printed, %s left out)" % [ids, cut])
+	if not cut.is_empty():
+		check((paper.get_node("Footer") as Label3D).text.contains(String(cut[0])), "left-out sections are named in the footer")
+	feed.free()

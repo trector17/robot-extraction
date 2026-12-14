@@ -41,6 +41,7 @@ var paper: Node3D
 var showing: bool = false
 var shown_today: bool = false     # this visit put the paper up (tests)
 var section_ids: Array[String] = []
+var cut_titles: Array[String] = []   # sections with no room left on the sheet
 var due_at_load: bool = false     # decided once, when you walk in
 var _wait: float = 0.0
 
@@ -143,23 +144,37 @@ func build_paper(sections: Array, day: String) -> Node3D:
 		PAPER.x - 2 * MARGIN, HORIZONTAL_ALIGNMENT_CENTER, INK_SOFT, "Dateline")
 	_rule(root, top - 0.262, 0.004)
 	# Columns: sections flow top to bottom, then into the next column.
+	# A section that won't fit what's left of the last column is cut to fit
+	# ("+N more"); one that can't fit even cut is left out and named in the
+	# footer, so nothing ever runs off the sheet.
 	var col_w := (PAPER.x - 2 * MARGIN - GUTTER * (COLS - 1)) / COLS
 	var col := 0
 	var y := COL_TOP
+	var left_out: Array[String] = []
 	for s in sections:
 		var sec: Dictionary = s
-		var h := _section_height(sec, col_w)
-		if y - h < COL_BOTTOM and y < COL_TOP and col < COLS - 1:
+		if not left_out.is_empty():
+			left_out.append(String(sec.get("title", "")))
+			continue
+		if y - _section_height(sec, col_w) < COL_BOTTOM and y < COL_TOP and col < COLS - 1:
 			col += 1
 			y = COL_TOP
+		sec = _fit_section(sec, col_w, y - COL_BOTTOM)
+		if sec.is_empty():
+			left_out.append(String((s as Dictionary).get("title", "")))
+			continue
 		var x := -PAPER.x * 0.5 + MARGIN + col_w * 0.5 + col * (col_w + GUTTER)   # column centre
 		y = _section(root, sec, x, y, col_w)
 		section_ids.append(String(sec.get("id", "")))
+	cut_titles = left_out
 	for c in range(1, COLS):   # column rules
 		var cx := -PAPER.x * 0.5 + MARGIN + c * (col_w + GUTTER) - GUTTER * 0.5
 		_box(root, Vector3(0.003, COL_TOP - COL_BOTTOM, 0.001), Vector3(cx, (COL_TOP + COL_BOTTOM) * 0.5, 0.003), _flat(INK_SOFT))
 	_rule(root, COL_BOTTOM - 0.02, 0.003)
-	_text(root, "Printed at dawn by the Plaza PA office. One edition a day, and this is it.", Vector3(0, COL_BOTTOM - 0.03, 0.004), 22,
+	var foot := "Printed at dawn by the Plaza PA office. One edition a day, and this is it."
+	if not left_out.is_empty():
+		foot = "No room for %s today: see the boards. %s" % [", ".join(left_out), foot]
+	_text(root, foot, Vector3(0, COL_BOTTOM - 0.03, 0.004), 22,
 		PAPER.x - 2 * MARGIN, HORIZONTAL_ALIGNMENT_CENTER, INK_SOFT, "Footer")
 	# A warm reading light so the sheet reads in any hub light.
 	var lamp := OmniLight3D.new()
@@ -170,6 +185,27 @@ func build_paper(sections: Array, day: String) -> Node3D:
 	lamp.shadow_enabled = false
 	root.add_child(lamp)
 	return root
+
+
+## `sec` cut down to fit `room` metres of column: trailing lines give way
+## to a "+N more" line, then the photo goes; {} if even the head won't fit.
+func _fit_section(sec: Dictionary, w: float, room: float) -> Dictionary:
+	if _section_height(sec, w) <= room:
+		return sec
+	var all: Array = sec.get("lines", [])
+	var cut := sec.duplicate()
+	for drop_photo in [false, true]:
+		if drop_photo:
+			cut.erase("part")
+		for keep in range(all.size() - 1, -1, -1):
+			var lines: Array[String] = []
+			for i in keep:
+				lines.append(String(all[i]))
+			lines.append("+%d more" % (all.size() - keep))
+			cut["lines"] = lines
+			if _section_height(cut, w) <= room:
+				return cut
+	return {}
 
 
 func _section_height(sec: Dictionary, w: float) -> float:

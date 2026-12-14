@@ -47,6 +47,7 @@ const C_GATE := Color(1.0, 0.75, 0.25)
 const C_ENEMY := Color(1.0, 0.25, 0.2)
 const C_RIVAL := Color(1.0, 0.3, 1.0)
 const C_WRECK := Color(1.0, 0.9, 0.25)
+const C_MY_WRECK := Color(0.3, 0.95, 1.0)   # C57: your lost bot from an earlier run
 const C_CONTAINER := Color(0.95, 0.95, 0.95)
 const C_SEARCHED := Color(0.5, 0.5, 0.5)
 const C_PICKUP := Color(0.3, 1.0, 1.0)
@@ -474,7 +475,9 @@ func _blips(full: bool) -> Array:
 			continue
 		var sal: Variant = _prop(n, "salvage", [])
 		var has_loot := (sal is Array and not (sal as Array).is_empty()) or int(_prop(n, "salvage_scrap", 0)) > 0
-		if has_loot:
+		if has_loot and (n as Node).is_in_group(WreckRecovery.GROUP):
+			out.append({"pos": p, "kind": "my_wreck"})  # C57: always on the map, any range
+		elif has_loot:
 			out.append({"pos": p, "kind": "wreck"})
 	for n in _group("enemies"):
 		var p: Variant = _node_xz(n)
@@ -528,6 +531,14 @@ func _draw_blip(c: CanvasItem, at: Vector2, b: Dictionary, s: float) -> void:
 			var r := 3.2 * s
 			c.draw_line(at + Vector2(-r, -r), at + Vector2(r, r), C_WRECK, 2.0)
 			c.draw_line(at + Vector2(-r, r), at + Vector2(r, -r), C_WRECK, 2.0)
+		"my_wreck":  # C57: cyan ring with a cross
+			var r := 5.0 * s
+			c.draw_circle(at, r + 1.5, Color(0, 0, 0, 0.7))
+			c.draw_arc(at, r, 0, TAU, 20, C_MY_WRECK, 2.0)
+			c.draw_line(at + Vector2(-r, -r) * 0.55, at + Vector2(r, r) * 0.55, C_MY_WRECK, 2.2)
+			c.draw_line(at + Vector2(-r, r) * 0.55, at + Vector2(r, -r) * 0.55, C_MY_WRECK, 2.2)
+			var pulse := fmod(_time * 0.8, 1.0)
+			c.draw_arc(at, r + pulse * 8.0 * s, 0, TAU, 24, Color(C_MY_WRECK, 1.0 - pulse), 1.2)
 		"container":
 			var r := 2.2 * s
 			c.draw_rect(Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), C_SEARCHED if b.get("searched", false) else C_CONTAINER)
@@ -631,6 +642,8 @@ func _draw_corner(c: Control) -> void:
 		if flicker and (hash(rng_seed + int(b["pos"].x * 7.0)) % 5 == 0):
 			continue  # storm interference drops blips
 		var at := centre + world_to_minimap(b["pos"] - pp, yaw, ppm)
+		if b["kind"] == "my_wreck":  # C57: pinned to the rim like an exit
+			at = _clamp_to_rect(centre, at, Rect2(Vector2(6, 6), sz - Vector2(12, 12)))
 		_draw_blip(c, at, b, 1.0)
 
 	_draw_player_arrow(c, centre, 0.0, 1.15)
@@ -747,6 +760,8 @@ func _draw_full(c: Control) -> void:
 	c.draw_arc(me, SCANNER_RANGE * sm * ppm, 0, TAU, 48, Color(C_CYAN, 0.35), 1.0)
 	for b in _blips(true):
 		_draw_blip(c, to_screen.call(b["pos"]), b, 0.9)
+		if b["kind"] == "my_wreck":  # C57
+			_text(c, to_screen.call(b["pos"]) + Vector2(10, -6), "YOUR WRECK", 13, C_MY_WRECK)
 
 	var ex_lines: Array = []
 	for e in _extracts():
@@ -770,6 +785,7 @@ func _draw_full(c: Control) -> void:
 	_text(c, Vector2(x, y + 12), "LEGEND", 15, C_CYAN)
 	y += 26.0
 	var rows := [["enemy", "Rogue bot (scanner)"], ["rival", "Rival pilot"], ["wreck", "Wreck with salvage"],
+		["my_wreck", "Your lost bot (recover it)"],
 		["container", "Container"], ["pickup", "Loose part"], ["room", "Locked room (key)"], ["dig", "Dig site (treasure map)"]]
 	for row in rows:
 		_draw_blip(c, Vector2(x + 8, y + 7), {"kind": row[0], "searched": false, "col": Color(1.0, 0.55, 0.1)}, 1.1)

@@ -100,9 +100,8 @@ static func requirements(map_id: String) -> Array:
 		var bmid := String(bk.get("map", ""))
 		var bhave := map_stat("boss_kills_" + bmid)
 		var bcnt := int(bk["count"])
-		var what := String(bk.get("what", "a boss"))
-		out.append({"key": "boss_key", "met": bhave >= bcnt,
-			"text": "boss key: down %s on %s (%d/%d)" % [what, map_name(bmid), mini(bhave, bcnt), bcnt]})
+		out.append({"key": "boss_key", "met": bhave >= bcnt, "what": String(bk.get("what", "")),
+			"text": "boss key: %d/%d boss kills on %s" % [mini(bhave, bcnt), bcnt, map_name(bmid)]})
 	return out
 
 

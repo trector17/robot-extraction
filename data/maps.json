@@ -2164,7 +2164,7 @@
         "road_wind": 8,
         "outline": {
           "style": "seawall",
-          "max_inset": 40,
+          "max_inset": 52,
           "min_inset": 3,
           "frequency": 0.011
         },
@@ -2955,7 +2955,7 @@
             "name": "Pour Canal",
             "style": "slag",
             "width": 10,
-            "smooth": false,
+            "smooth": true,
             "bridges_min": 3,
             "bridge_width": 10,
             "points": [
@@ -2994,23 +2994,23 @@
             "style": "slag",
             "width": 10,
             "smooth": false,
-            "bridges_min": 2,
+            "bridges_min": 1,
             "bridge_width": 10,
             "points": [
-              [
-                -60,
-                -20
+                [
+                  -242,
+                  -30
+                ],
+                [
+                  -170,
+                  -30
+                ],
+                [
+                  -105,
+                  -30
+                ]
               ],
-              [
-                -150,
-                -20
-              ],
-              [
-                -242,
-                -20
-              ]
-            ],
-            "bridge_names": [
+              "bridge_names": [
               "Kiln Span",
               "Bellows Span",
               "Ash Span"

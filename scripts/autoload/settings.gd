@@ -7,8 +7,9 @@ extends Node
 ## - Controls / camera tuning: written into ControlsConfig's loaded data, so
 ##   player_robot, pilot_camera and pad_input pick them up through the calls
 ##   they already make (ControlsConfig.num("input", "mouse_sens"), ...).
-## - Audio: three buses (SFX, UI, Music) are created under Master at startup;
-##   volumes are set on the buses.
+## - Audio: four buses (SFX, UI, Music, Ambient) are created under Master at
+##   startup; volumes are set on the buses. SoundKit (scripts/audio) plays the
+##   UI, ambience and music on them.
 ## - Graphics: window mode, vsync, FPS cap, 3D resolution scale, MSAA, FXAA,
 ##   shadow quality and UI scale are applied to the root viewport /
 ##   DisplayServer. A Low / Medium / High preset (C51) sets the quality keys
@@ -39,7 +40,7 @@ const UI_SCALE_MAX := 1.0
 const SAVE_PATH := "user://scrapline_settings.json"
 const ControlsConfig := preload("res://scripts/input/controls_config.gd")
 
-const BUSES: Array[String] = ["SFX", "UI", "Music"]
+const BUSES: Array[String] = ["SFX", "UI", "Music", "Ambient"]
 
 ## Actions shown in the key-binding list, in display order, with labels.
 const REBINDABLE: Array = [
@@ -114,6 +115,7 @@ const DEFAULTS := {
 	"vol_sfx": 1.0,
 	"vol_ui": 0.9,
 	"vol_music": 0.7,
+	"vol_ambient": 0.8,
 	"mute_unfocused": false,
 	# key bindings: action -> Array of event dicts ({"key": physical_keycode} or {"mouse": button})
 	"binds": {},
@@ -397,6 +399,8 @@ func _apply_key(key: String) -> void:
 			_set_bus_volume("UI", float(get_value(key)))
 		"vol_music":
 			_set_bus_volume("Music", float(get_value(key)))
+		"vol_ambient":
+			_set_bus_volume("Ambient", float(get_value(key)))
 		"binds":
 			apply_binds()
 		"pad_binds":

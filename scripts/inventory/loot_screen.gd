@@ -442,6 +442,8 @@ func _on_bag_double_clicked(cell: Vector2i, key: String) -> void:
 func _msg(text: String, ok: bool = true) -> void:
 	message_label.text = text
 	message_label.add_theme_color_override("font_color", Style.GOOD if ok else Style.BAD)
+	if not ok:
+		SoundKit.ui("deny")  # C50
 
 
 func _refresh_details() -> void:
@@ -683,6 +685,7 @@ func take(key: String, cell: Vector2i = Vector2i(-1, -1), rot: bool = false) -> 
 			else:
 				src["amount"] = n - fit
 				_msg("Took %d of %d %s. The bag is full." % [fit, n, Loot.item_name(iid)], false)
+	SoundKit.loot(InvItems.tier_of(e))  # C50: pickup chime by tier
 	(source as LootContainer).keep_leftovers(contents)
 	if at_cell and new_key != "":
 		CargoOps.move(player, new_key, cell, rot)
@@ -745,6 +748,7 @@ func take_into(key: String, container: Dictionary, cell: Vector2i = Vector2i(-1,
 		return err
 	contents.erase(src)
 	(source as LootContainer).keep_leftovers(contents)
+	SoundKit.loot(InvItems.tier_of(e))  # C50
 	player._log("+ %s stowed in %s" % [InvItems.display_name(e), cname])
 	return ""
 
@@ -1003,6 +1007,7 @@ func _finish_strip() -> void:
 			RunTracker.notify(player, "strip")  # progression: strip counter
 			player._log("+ %s stowed in %s" % [PartDB.part_name(String(e["id"])), PartDB.part_name(String(into["id"]))])
 			_msg("Stripped %s into %s." % [PartDB.part_name(String(e["id"])), PartDB.part_name(String(into["id"]))])
+			SoundKit.loot(InvItems.tier_of(payload))  # C50
 			if bool(job.get("all", false)):
 				_ta_done += 1
 			_next_strip()
@@ -1030,6 +1035,7 @@ func _finish_strip() -> void:
 	if cell != Vector2i(-1, -1) and nk != "":
 		CargoOps.move(player, nk, cell, bool(job["rot"]))
 	_msg("Stripped %s." % PartDB.part_name(String(e["id"])))
+	SoundKit.loot(InvItems.tier_of({"kind": "part", "id": String(e["id"]), "ref": src.get("instance", {})}))  # C50
 	if bool(job.get("all", false)):
 		_ta_done += 1
 	_next_strip()

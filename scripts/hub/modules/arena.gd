@@ -63,6 +63,7 @@ var auto_card: bool = true            # exhibition fights start by themselves
 var card_countdown: float = INTERMISSION
 var excitement: float = 0.2
 var crowd: Array = []
+var fight_night_fans: Array = []      # C101: hidden until Fight Night (set_packed)
 var saws: Array = []
 var vent_flames: Array = []
 var neon_mats: Array = []
@@ -413,7 +414,7 @@ func bracket_purses() -> Array:
 	var lo := PURSE_MAX
 	var hi := PURSE_MIN
 	for i in ranked_bracket():
-		var pp := purse_for(ranked_odds(int(i)))
+		var pp := _fight_night(purse_for(ranked_odds(int(i))))
 		lo = mini(lo, pp)
 		hi = maxi(hi, pp)
 	return [lo, hi]
@@ -690,7 +691,13 @@ func title_opponent(kind: String) -> int:
 ## times the title multiplier for title bouts and defenses.
 func bout_purse(opp: int, kind: String = "") -> int:
 	var base := purse_for(ranked_odds(opp))
-	return int(round(base * float(RingTitles.bout_terms(kind)["mult"]) / 5.0)) * 5
+	return _fight_night(int(round(base * float(RingTitles.bout_terms(kind)["mult"]) / 5.0)) * 5)
+
+
+## C101: Fight Night (HubEvents) boosts a purse fixed while it runs.
+static func _fight_night(purse: int) -> int:
+	var m := HubEvents.purse_mult()
+	return purse if m == 1.0 else int(round(purse * m / 5.0)) * 5
 
 
 func _bout_title(kind: String, rival: Dictionary) -> String:
@@ -1018,6 +1025,7 @@ func start_card_fight(mode: String) -> Dictionary:
 		return {}
 	var cf: Dictionary = card()[0]
 	cf["live"] = true
+	cf["fee"] = ArenaBetting.live_fee()   # the cut is fixed when bets lock (C101)
 	if booth:
 		booth.on_fight_locked(cf)
 	# Save the lock now: quitting mid-fight must settle it on the next boot,
@@ -1068,13 +1076,13 @@ func _settle_card(cf: Dictionary, res: Dictionary, names: Array) -> Dictionary:
 	var payout := 0
 	var bet := int(cf["bet"])
 	if bet > 0:
-		payout = ArenaBetting.payout(bet, int(cf["bet_side"]), pools, winner)
+		payout = ArenaBetting.payout(bet, int(cf["bet_side"]), pools, winner, ArenaBetting.card_fee(cf))
 		if payout > 0:
 			HubState.change("chips", payout, "bet_payout")
 		if payout > bet:
 			HubState.bump_stat("arena_bets_won")
 		lines.append("Your bet: %s on %s  ->  paid %s" % [HubUI.money(bet, "chips"), names[int(cf["bet_side"])], HubUI.money(payout, "chips")])
-	var st := ArenaBetting.settle(pools, winner)
+	var st := ArenaBetting.settle(pools, winner, ArenaBetting.card_fee(cf))
 	lines.append("Pools: %s / %s Chips   house fee %s" % [pools[0], pools[1], HubUI.money(int(st["fee"]), "chips")] + ("   (refunded: one side had no bets)" if bool(st["refund"]) else ""))
 	var ok := ArenaBetting.verify(String(cf["seed_str"]), String(cf["commit"]))
 	lines.append("Seed revealed: %s   sha256 matches the commit: %s" % [cf["seed_str"], "YES" if ok else "NO"])
@@ -1596,7 +1604,7 @@ func _refresh_screens() -> void:
 			var a := card_fighter(cf, 0)
 			var b := card_fighter(cf, 1)
 			lines.append("#%d  %s%s vs %s" % [int(cf["index"]), "GRUDGE  " if RingBets.is_grudge(cf) else "", a["name"], b["name"]])
-			lines.append("    odds %.2f / %.2f" % [ArenaBetting.pool_odds(cf["pools"], 0), ArenaBetting.pool_odds(cf["pools"], 1)])
+			lines.append("    odds %.2f / %.2f" % [ArenaBetting.pool_odds(cf["pools"], 0, ArenaBetting.card_fee(cf)), ArenaBetting.pool_odds(cf["pools"], 1, ArenaBetting.card_fee(cf))])
 		if c.size() > 1:
 			var cf2: Dictionary = c[1]
 			lines.append("THEN  %s%s vs %s" % ["GRUDGE  " if RingBets.is_grudge(cf2) else "", card_fighter(cf2, 0)["name"], card_fighter(cf2, 1)["name"]])
@@ -1613,7 +1621,7 @@ func _refresh_screens() -> void:
 	screen_board.text = "\n".join(board)
 	if odds_board and c.size() > 0:
 		var cf: Dictionary = c[0]
-		odds_board.text = "%s  #%d\n%s  %.2f\n%s  %.2f" % ["GRUDGE" if RingBets.is_grudge(cf) else "NEXT", int(cf["index"]), card_fighter(cf, 0)["name"], ArenaBetting.pool_odds(cf["pools"], 0), card_fighter(cf, 1)["name"], ArenaBetting.pool_odds(cf["pools"], 1)]
+		odds_board.text = "%s  #%d\n%s  %.2f\n%s  %.2f" % ["GRUDGE" if RingBets.is_grudge(cf) else "NEXT", int(cf["index"]), card_fighter(cf, 0)["name"], ArenaBetting.pool_odds(cf["pools"], 0, ArenaBetting.card_fee(cf)), card_fighter(cf, 1)["name"], ArenaBetting.pool_odds(cf["pools"], 1, ArenaBetting.card_fee(cf))]
 
 
 # ============================================================== building
@@ -1771,7 +1779,10 @@ func _build_crowd() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 77
 	var seats := _seats()
-	for i in CROWD_SIZE:
+	# C101: the Fight Night fans sit in seats the regulars leave empty and
+	# stay hidden until the event (set_packed).
+	var extra := int(HubEvents.def("fight_night").get("extra_crowd", 0))
+	for i in CROWD_SIZE + extra:
 		if seats.is_empty():
 			break
 		var seat: Vector3 = seats.pop_at(rng.randi_range(0, seats.size() - 1))
@@ -1784,7 +1795,24 @@ func _build_crowd() -> void:
 		var d := center - seat
 		node.rotation.y = atan2(-d.x, -d.z)
 		var parts := PilotModel.build(node, PilotModel.random_look(9000 + i))
-		crowd.append({"node": node, "parts": parts, "phase": rng.randf() * TAU, "rate": rng.randf_range(4.0, 8.0), "base_y": seat.y})
+		var fan := {"node": node, "parts": parts, "phase": rng.randf() * TAU, "rate": rng.randf_range(4.0, 8.0), "base_y": seat.y}
+		if i < CROWD_SIZE:
+			crowd.append(fan)
+		else:
+			node.visible = false
+			fight_night_fans.append(fan)
+
+
+## C101 Fight Night: the extra fans take their seats (and join the crowd's
+## cheering) or go home. Returns the crowd size.
+func set_packed(on: bool) -> int:
+	for f in fight_night_fans:
+		(f["node"] as Node3D).visible = on
+		if on and not crowd.has(f):
+			crowd.append(f)
+		elif not on:
+			crowd.erase(f)
+	return crowd.size()
 
 
 func _build_screen() -> void:

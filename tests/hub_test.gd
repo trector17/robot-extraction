@@ -35,6 +35,7 @@ func _ready() -> void:
 
 func _run() -> void:
 	print("== Scrapline hub test ==")
+	HubEvents.enabled = false   # C101: base prices / purses / fees (tests/c101_hub_events_test covers events)
 	GameState.save_path = "user://hub_test_game.json"
 	GameState.new_game()
 	HubState.save_path = "user://hub_test_hub.json"

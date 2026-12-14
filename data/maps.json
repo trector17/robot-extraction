@@ -222,6 +222,7 @@
             ],
             "then_every": 150,
             "max_alive": 4,
+            "gate_clearance": 40,
             "_comment": "health_mult / damage_mult multiply every rival profile (C33: rank-1 rivals must outlast the starter rifle). jackpot: chance a rival carries a rich part (tiers, capped by the zone loot cap) plus bonus scrap; its wreck raises a gold beacon.",
             "health_mult": 2.5,
             "damage_mult": 1.25,
@@ -961,6 +962,7 @@
             ],
             "then_every": 140,
             "max_alive": 4,
+            "gate_clearance": 40,
             "_comment": "health_mult / damage_mult multiply every rival profile (C33: rank-1 rivals must outlast the starter rifle). jackpot: chance a rival carries a rich part (tiers, capped by the zone loot cap) plus bonus scrap; its wreck raises a gold beacon.",
             "health_mult": 2.5,
             "damage_mult": 1.25,
@@ -3072,5 +3074,6 @@
     }
   },
   "extract_hold_seconds": 5,
-  "extract_radius": 4
+  "extract_radius": 4,
+  "hot_zone": {"_readme": "C62: at enter_pct alert the yard is a HOT ZONE until the alert decays below exit_pct. While hot, Scrap from containers and wrecks pays scrap_mult and kills/searches pay xp_mult XP. A map may override with its own hot_zone.", "enter_pct": 55, "exit_pct": 35, "scrap_mult": 1.25, "xp_mult": 1.2}
 }

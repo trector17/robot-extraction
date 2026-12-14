@@ -102,6 +102,9 @@ var _npc_rng := RandomNumberGenerator.new()
 var ratings: Dictionary = {}          # ArenaCalibration result ({} while recalibrating)
 var _odds_cache: Dictionary = {}      # {key, p} for the ranked terminal line
 var _piloted_summary: Dictionary = {}  # a piloted bout settled on load
+var title_armed: bool = false          # TITLE SHOT pressed: the next entry fights the champion (C94)
+var title_case: RingTitleCase
+var _season_report: Dictionary = {}    # a season that ran out of days while you were away
 
 
 func setup(p_hub: Hub) -> void:
@@ -116,13 +119,20 @@ func setup(p_hub: Hub) -> void:
 	_build_screen()
 	_build_gate()
 	_build_kiosks()
+	_build_title_case()
 	_build_ring_gates()
 	_build_announcer()
 	_build_lights()
 	_refresh_screens()
 	if not _piloted_summary.is_empty():
+		if not _season_report.is_empty():
+			_piloted_summary["season_end"] = _season_report
+			(_piloted_summary["lines"] as Array).append_array(_season_report["lines"])
 		_welcome_back.call_deferred(_piloted_summary)
 		_piloted_summary = {}
+	elif not _season_report.is_empty():
+		_season_result.call_deferred(_season_report)
+	_season_report = {}
 
 
 func _exit_tree() -> void:
@@ -143,6 +153,7 @@ func state() -> Dictionary:
 	for k in defaults:
 		if not s.has(k):
 			s[k] = defaults[k]
+	RingTitles.ensure(s, int(s["elo"]))
 	return s
 
 
@@ -175,6 +186,8 @@ func _load_state() -> void:
 		_settle_card(cf, payload["result"], payload["names"])
 	_ensure_card()
 	_piloted_summary = settle_piloted()
+	# A season can run out of days while you are away: close it on the way in.
+	_season_report = _roll_season()
 
 
 ## Rival Elo comes from real sim strength (ArenaCalibration, 1000 = the free
@@ -418,9 +431,15 @@ func submit_ranked(seed_value: int = -1, opp_salt: int = -1) -> Dictionary:
 	var err := ranked_check()
 	if err != "":
 		return {"ok": false, "error": err}
+	var kind := title_kind()
+	var opp := title_opponent(kind) if kind != "" else -1
+	if kind != "" and opp < 0:
+		kind = ""
 	if not HubState.change("credits", -ENTRY_FEE, "arena_entry"):
 		return {"ok": false, "error": "Not enough Credits."}
-	var opp := match_opponent(opp_salt)
+	if opp < 0:
+		opp = match_opponent(opp_salt)
+	title_armed = false
 	if seed_value < 0:
 		seed_value = randi_range(1, 0x7ffffffe)
 	var rival: Dictionary = pool[opp]
@@ -428,11 +447,11 @@ func submit_ranked(seed_value: int = -1, opp_salt: int = -1) -> Dictionary:
 	var res := ArenaSim.simulate(lo, rival["loadout"], seed_value, {"inst_a": fight_insts(GameState.equipped_instances()), "inst_b": rival.get("insts", {})})
 	pending = {
 		"kind": "ranked", "opp": opp, "seed": seed_value, "result": res,
-		"purse": purse_for(ranked_odds(opp)),
+		"purse": bout_purse(opp, kind), "bout": kind, "div": FameRank.division(),
 		"names": [player_name(), String(rival["name"])],
-		"title": "RANKED  -  %s CLASS" % String(rival["cls"]).to_upper(),
+		"title": _bout_title(kind, rival),
 	}
-	return {"ok": true, "error": "", "opp": opp}
+	return {"ok": true, "error": "", "opp": opp, "bout": kind}
 
 
 ## Applies the sealed fight's outcome. Returns a summary {won, lines, ...}.
@@ -446,7 +465,7 @@ func settle_ranked() -> Dictionary:
 	var taken: Array = res["taken"]
 	var mhp: Array = res.get("max_hp", [{}, {}])
 	var summary := _apply_ranked(int(res["winner"]) == 0, rival, _share(float(taken[0]), mhp[0]), _share(float(taken[1]), mhp[1]),
-		ArenaSim.describe(res, p["names"]), int(p.get("purse", WIN_CREDITS)))
+		ArenaSim.describe(res, p["names"]), int(p.get("purse", WIN_CREDITS)), String(p.get("bout", "")), String(p.get("div", "")))
 	_push_history({"kind": "ranked", "title": p["title"], "seed": int(p["seed"]), "loadouts": res["loadouts"], "insts": res["insts"],
 		"names": p["names"], "winner": int(res["winner"]), "method": res["method"], "duration": res["duration"]})
 	if shelf:
@@ -462,10 +481,15 @@ func settle_ranked() -> Dictionary:
 ## Purse, Fame, record, repair bill and ratings for one ranked bout (sim or
 ## piloted). Returns {won, lines, net, repair}.
 ## share_you / share_rival: share of HP each side lost (0..1).
-func _apply_ranked(won: bool, rival: Dictionary, share_you: float, share_rival: float, headline: String, purse: int = WIN_CREDITS) -> Dictionary:
+## div: the division the bout was sealed in ("" = the current one).
+func _apply_ranked(won: bool, rival: Dictionary, share_you: float, share_rival: float, headline: String, purse: int = WIN_CREDITS, kind: String = "", div: String = "") -> Dictionary:
 	var s := state()
 	var lines: Array[String] = [headline]
 	var credits_before := HubState.credits
+	# The division the bout was sealed in: Fame earned before the reveal (or
+	# this bout's own) may have promoted you since.
+	if div == "":
+		div = FameRank.division()
 	if won:
 		HubState.change("credits", purse, "arena_win")
 		HubState.change("fame", WIN_FAME, "fame_arena")
@@ -489,10 +513,130 @@ func _apply_ranked(won: bool, rival: Dictionary, share_you: float, share_rival: 
 	s["elo"] = elos[0]
 	rival["elo"] = elos[1]
 	lines.append("Rating: %d (%s%d)   Record %s" % [elos[0], "+" if delta >= 0 else "", delta, player_record()])
-	lines.append("Your parts are never lost in the Ring.")
 	_save_rival(rival)
+	# Title shots, defenses and the season (C94).
+	var n_lines := lines.size()
+	var t := RingTitles.after_bout(s, kind, won, String(rival["id"]), div)
+	if int(t["credits"]) > 0:
+		HubState.change("credits", int(t["credits"]), "arena_title")
+	if int(t["fame"]) > 0:
+		HubState.change("fame", int(t["fame"]), "fame_arena")
+	for l in (t["lines"] as Array):
+		lines.append(String(l))
+	# This bout's Fame moved you up a division: the old belt is vacated.
+	var held := String((s["belt"] as Dictionary).get("div", ""))
+	RingTitles.sync(s)
+	if held != "" and not RingTitles.holds_belt(s):
+		lines.append("Moving up to the %s: the %s belt is vacated (it stays on your trophy rail)." % [FameRank.division(), held])
+	if lines.size() == n_lines:
+		lines.append("Your parts are never lost in the Ring.")
 	# net counts the entry fee too (it was paid when the fight was entered)
-	return {"won": won, "lines": lines, "net": HubState.credits - credits_before - ENTRY_FEE, "repair": paid}
+	var net := HubState.credits - credits_before - ENTRY_FEE
+	RingTitles.add_net(s, net)
+	var out := {"won": won, "lines": lines, "net": net, "repair": paid, "bout": kind, "title_event": String(t["event"]), "div": div}
+	var rep := _roll_season()
+	if not rep.is_empty():
+		out["season_end"] = rep
+		for l in (rep["lines"] as Array):
+			lines.append(String(l))
+	if title_case:
+		title_case.refresh()
+	return out
+
+
+# ========================================================== titles (C94)
+## What your next ranked entry is: "" (a ranked bout from your bracket),
+## "title" (TITLE SHOT armed and earned) or "defense" (you hold the belt and
+## a defense is due: it can't be put off).
+func title_kind() -> String:
+	var s := state()
+	RingTitles.sync(s)
+	if RingTitles.defense_due(s):
+		return "defense"
+	if not RingTitles.shot_ready(s):
+		title_armed = false
+	return "title" if title_armed else ""
+
+
+## Pool index of your division's champion (-1 if you hold the belt).
+func champion_index() -> int:
+	var id := RingTitles.champion_id(state(), pool)
+	return rival_index(id) if id != RingTitles.YOU else -1
+
+
+## The top contender who challenges for your belt: the best-rated rival in
+## your bracket.
+func challenger_index() -> int:
+	var best := -1
+	for i in ranked_bracket():
+		if best < 0 or int(pool[int(i)]["elo"]) > int(pool[best]["elo"]):
+			best = int(i)
+	return best
+
+
+func title_opponent(kind: String) -> int:
+	match kind:
+		"title":
+			return champion_index()
+		"defense":
+			return challenger_index()
+	return -1
+
+
+## Win purse for a bout against pool rival opp: the bookmaker-line purse,
+## times the title multiplier for title bouts and defenses.
+func bout_purse(opp: int, kind: String = "") -> int:
+	var base := purse_for(ranked_odds(opp))
+	return int(round(base * float(RingTitles.bout_terms(kind)["mult"]) / 5.0)) * 5
+
+
+func _bout_title(kind: String, rival: Dictionary) -> String:
+	var t := RingTitles.bout_title(kind, FameRank.division())
+	return t if t != "" else "RANKED  -  %s CLASS" % String(rival["cls"]).to_upper()
+
+
+## TITLE SHOT on the terminal: arms (or disarms) a title shot for the next
+## entry. Returns "" or why it can't.
+func toggle_title_shot() -> String:
+	var s := state()
+	RingTitles.sync(s)
+	if RingTitles.holds_belt(s):
+		return "You hold the %s belt." % FameRank.division()
+	if not RingTitles.shot_ready(s):
+		var need := RingTitles.shot_wins_needed() - RingTitles.contender_wins(s)
+		return "Win %d more ranked bout%s in the %s to earn a title shot." % [need, "" if need == 1 else "s", FameRank.division()]
+	if not pending.is_empty() or state().has("piloting"):
+		return "Finish the sealed fight first."
+	if champion_index() < 0:
+		return "The %s has no champion to challenge." % FameRank.division()
+	title_armed = not title_armed
+	return ""
+
+
+## Closes the season if it is over (bouts or days) and pays the season-end
+## bonus. Returns the report ({} if the season goes on).
+func _roll_season() -> Dictionary:
+	var s := state()
+	RingTitles.sync(s)  # a belt you were promoted out of earns no stipend
+	var rep := RingTitles.roll_season(s, pool, player_elo())
+	if rep.is_empty():
+		return rep
+	if int(rep["payout"]) > 0:
+		HubState.change("credits", int(rep["payout"]), "arena_season")
+	if int(rep["fame"]) > 0:
+		HubState.change("fame", int(rep["fame"]), "fame_arena")
+	HubState.save_game()
+	return rep
+
+
+## A season closed while you were away: the slip, the PA and the big screen.
+func _season_result(rep: Dictionary) -> void:
+	var lines: Array = rep["lines"]
+	if terminal:
+		terminal.print_slip({"won": true, "lines": lines, "season_end": rep})
+	_show_screen_result(String(lines[0]), HubUI.ACCENT)
+	hub.announce(String(lines[0]), 5.0, HubUI.ACCENT)
+	hub.toast(String(lines[1]), 6.0)
 
 
 # ========================================================= piloted bouts
@@ -511,20 +655,26 @@ func pilot_ranked(opp_salt: int = -1, go: bool = true) -> Dictionary:
 	var err := ranked_check()
 	if err != "":
 		return {"ok": false, "error": err}
+	var kind := title_kind()
+	var opp := title_opponent(kind) if kind != "" else -1
+	if kind != "" and opp < 0:
+		kind = ""
 	if not HubState.change("credits", -ENTRY_FEE, "arena_entry"):
 		return {"ok": false, "error": "Not enough Credits."}
-	var opp := match_opponent(opp_salt)
+	if opp < 0:
+		opp = match_opponent(opp_salt)
+	title_armed = false
 	var rival: Dictionary = pool[opp]
 	var s := state()
 	s["piloting"] = {"rival_id": String(rival["id"]), "pool_seed": POOL_SEED, "rival_elo": int(rival["elo"]),
-		"purse": purse_for(ranked_odds(opp)),
+		"purse": bout_purse(opp, kind), "bout": kind, "div": FameRank.division(),
 		"names": [player_name(), String(rival["name"])],
-		"title": "RANKED  -  %s CLASS" % String(rival["cls"]).to_upper()}
+		"title": _bout_title(kind, rival)}
 	s.erase("pilot_result")
 	HubState.save_game()
 	if go:
 		GameState.request_scene("ring")
-	return {"ok": true, "error": "", "opp": opp}
+	return {"ok": true, "error": "", "opp": opp, "bout": kind}
 
 
 ## Settles a piloted bout on the way back from the RingFight scene. With no
@@ -549,7 +699,7 @@ func settle_piloted() -> Dictionary:
 	s.erase("pilot_result")
 	var summary: Dictionary
 	if res.is_empty():
-		summary = _apply_ranked(false, rival, 0.0, 0.0, "%s wins by forfeit (link dropped mid-bout)" % rival["name"])
+		summary = _apply_ranked(false, rival, 0.0, 0.0, "%s wins by forfeit (link dropped mid-bout)" % rival["name"], WIN_CREDITS, String(bout.get("bout", "")), String(bout.get("div", "")))
 	else:
 		var taken: Array = res.get("taken", [0, 0])
 		# Ring bots fight on boosted HP, so the bill reads the share lost.
@@ -563,7 +713,7 @@ func settle_piloted() -> Dictionary:
 			var ring_mult: float = load("res://scripts/hub/arena/ring_fight.gd").RING_HP_MULT
 			start = [tot * ring_mult, tot * ring_mult]
 		summary = _apply_ranked(bool(res.get("won", false)), rival, _share(float(taken[0]), start[0]), _share(float(taken[1]), start[1]),
-			"PILOTED: " + String(res.get("line", "")), int(bout.get("purse", WIN_CREDITS)))
+			"PILOTED: " + String(res.get("line", "")), int(bout.get("purse", WIN_CREDITS)), String(bout.get("bout", "")), String(bout.get("div", "")))
 	summary["piloted"] = true
 	summary["names"] = bout.get("names", [player_name(), rival["name"]])
 	summary["result"] = {"winner": 0 if bool(summary["won"]) else 1}
@@ -619,6 +769,23 @@ func _ranked_result(summary: Dictionary) -> void:
 	if not watching and not (terminal and terminal.is_focused()):
 		hub.toast("RANKED: %s   (%s%s Cr net)" % [String(lines[0]), "+" if int(summary["net"]) >= 0 else "", int(summary["net"])], 6.0)
 	_announcer_say("%s! What a bout!" % String(summary["names"][int((summary["result"] as Dictionary)["winner"])]))
+	# Title bouts and season ends get their own call on the big screen (C94).
+	var div := String(summary.get("div", FameRank.division()))
+	match String(summary.get("title_event", "")):
+		"won":
+			_show_screen_result("NEW %s CHAMPION:  %s" % [div.to_upper(), player_name()], RingTitleCase.GOLD)
+			_announcer_say("And NEW %s champion... %s!" % [div, player_name()])
+			ArenaProps.confetti(self, Vector3(center.x, FLOOR_Y, center.z), 90)
+		"defended":
+			_show_screen_result("%s KEEPS THE %s BELT" % [player_name().to_upper(), div.to_upper()], RingTitleCase.GOLD)
+			_announcer_say("%s defends the belt!" % player_name())
+		"lost_belt":
+			_show_screen_result("NEW %s CHAMPION:  %s" % [div.to_upper(), String(summary["names"][1])], HubUI.BAD)
+	if summary.has("season_end"):
+		var rep: Dictionary = summary["season_end"]
+		hub.announce(String((rep["lines"] as Array)[0]), 5.0, HubUI.ACCENT)
+	if title_case:
+		title_case.refresh()
 
 
 # ============================================================== playback
@@ -1319,7 +1486,7 @@ func _refresh_screens() -> void:
 		lines.append("LAST: " + String((results[results.size() - 1] as Dictionary)["text"]))
 	screen_now.text = "\n".join(lines)
 
-	var board: Array[String] = ["TOP BUILDS BY RATING"]
+	var board: Array[String] = ["SEASON %d  -  TOP BUILDS BY RATING" % int((state()["season"] as Dictionary)["n"])]
 	var rows := leaderboard()
 	for k in mini(8, rows.size()):
 		var r: Dictionary = rows[k]
@@ -1583,6 +1750,17 @@ func _build_kiosks() -> void:
 	hub.add_sign("STANDS  -  TAKE A SEAT", Vector3(0, 1.9, 0), HubUI.CYAN, 28, seat, true)
 	stands_it = HubInteractable.make("Take a seat in the stands: watch the fights", watch_from_stands, 2.0)
 	seat.add_child(stands_it)
+
+
+## The title belt case (C94): between the Ranked terminal and the replay
+## shelf, facing the gate side like them.
+func _build_title_case() -> void:
+	title_case = RingTitleCase.new()
+	title_case.name = "TitleCase"
+	title_case.position = Vector3(10.25, 0, _south() - 0.9)
+	title_case.rotation.y = PI
+	add_child(title_case)
+	title_case.setup(self)
 
 
 ## Robot tunnels at the west and east ends of the ring: a lit arch over a

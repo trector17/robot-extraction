@@ -5,7 +5,8 @@ extends RefCounted
 ## building doors (outside, offset from the doorway so they never block it).
 ## Types are weighted from data/events.json "terminals.types"; a type with a
 ## "zones" list only appears in those zones, and beacon terminals only on
-## maps that have call-in lifts. Deterministic for a given seed.
+## maps that have call-in lifts. Deterministic for a given seed. A rare
+## Courier Uplink (C59) is rolled on top of these (see _add_courier).
 
 
 ## Returns [{pos: Vector3, rot: float, type: String, zone, district, seed}].
@@ -65,7 +66,53 @@ static func plan(world_info: Dictionary, map_id: String, seed: int, avoid: Array
 				continue
 			out.append({"pos": p, "rot": float(spot["rot"]), "type": t, "zone": z, "district": dn, "seed": rng.randi() | 1})
 			placed += 1
+	_add_courier(out, by_district, names, map_id, seed, world_info, avoid)
 	return out
+
+
+## C59 Courier Uplink: a rare extra terminal, rolled once per run on its own
+## RNG (so the other terminals don't move), beside a door in one of its
+## zones (Outer Yard: the Red Yard is one-way and has no uplink).
+static func _add_courier(out: Array, by_district: Dictionary, names: Array, map_id: String, seed: int, world_info: Dictionary, avoid: Array) -> void:
+	var info := RaidEventDB.terminal_type("courier")
+	if info.is_empty():
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([seed, "courier"])
+	if rng.randf() >= float(info.get("chance", 0.0)):
+		return
+	var zs: Variant = info.get("zones", null)
+	var cands: Array = []
+	for dn in names:
+		for b in by_district[dn]:
+			var z := MapDB.zone_at(map_id, b["center"])
+			if zs is Array and not (zs as Array).has(z):
+				continue
+			cands.append([dn, b])
+	for i in mini(cands.size() * 2, 40):
+		if cands.is_empty():
+			return
+		var pick: Array = cands[rng.randi() % cands.size()]
+		var spot := _door_spot(pick[1], rng)
+		if spot.is_empty():
+			continue
+		var p: Vector3 = spot["pos"]
+		if not RaidEventDB.is_open(world_info, p, 1.3):  # the dish and footing are wider than a console
+			continue
+		var z := MapDB.zone_at(map_id, p)
+		if zs is Array and not (zs as Array).has(z):
+			continue
+		var clash := false
+		for o in out:
+			if (o["pos"] as Vector3).distance_to(p) < 25.0:
+				clash = true
+		for a in avoid:
+			if (a["pos"] as Vector3).distance_to(p) < float(a["radius"]):
+				clash = true
+		if clash:
+			continue
+		out.append({"pos": p, "rot": float(spot["rot"]), "type": "courier", "zone": z, "district": String(pick[0]), "seed": rng.randi() | 1})
+		return
 
 
 ## A spot just outside a door, shifted sideways, facing away from the wall.

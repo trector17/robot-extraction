@@ -119,6 +119,9 @@ static func info_text(p_map_id: String) -> String:
 		var hz_desc := String(m.get("hazard_desc", ""))
 		lines.append("Hazard: [color=%s]%s[/color]%s" % [Style.hex(Style.WARN), hz.capitalize(), (" - " + hz_desc) if hz_desc != "" else ""])
 	lines.append("[color=%s]%s[/color]" % [Style.hex(Style.COOL), ExitPlan.briefing_line(p_map_id)])  # C47: this run's live exits
+	var wreck := WreckRecovery.for_map(p_map_id)  # C57: your lost bot is still out there
+	if not wreck.is_empty():
+		lines.append("[color=%s]%s[/color]" % [Style.hex(WreckRecovery.COL), WreckRecovery.status_line(wreck)])
 	var wx := HomeBase.forecast_weather(p_map_id)
 	if wx != "":
 		lines.append("Intel forecast: [color=%s]%s[/color]" % [Style.hex(Style.COOL), wx.capitalize()])
@@ -186,6 +189,15 @@ func _draw_preview() -> void:
 		var ecol: Color = ExtractPoint.KIND_COL.get(String(e.get("kind", "")), Style.COOL) if e is Dictionary else Style.COOL
 		preview.draw_circle(p, 3.5, ecol)
 		preview.draw_arc(p, 6.0, 0, TAU, 16, Color(ecol, 0.5), 1.0)
+	# C57: your wreck from an earlier run.
+	var wreck := WreckRecovery.for_map(map_id)
+	if not wreck.is_empty():
+		var wp3 := WreckRecovery.pos_of(wreck)
+		var wp: Vector2 = to_px.call(Vector2(wp3.x, wp3.z))
+		preview.draw_circle(wp, 6.5, Color(0, 0, 0, 0.7))
+		preview.draw_arc(wp, 6.0, 0, TAU, 16, WreckRecovery.COL, 1.5)
+		preview.draw_line(wp + Vector2(-3.5, -3.5), wp + Vector2(3.5, 3.5), WreckRecovery.COL, 2.0)
+		preview.draw_line(wp + Vector2(-3.5, 3.5), wp + Vector2(3.5, -3.5), WreckRecovery.COL, 2.0)
 	# Spawn marker.
 	var sp: Array = m.get("spawn", [0, hs * 0.9])
 	var s: Vector2 = to_px.call(Vector2(float(sp[0]), float(sp[1])))

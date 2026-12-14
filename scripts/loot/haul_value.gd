@@ -137,6 +137,9 @@ static func gate_line(map_id: String, p: PlayerRobot, junk: bool) -> String:
 	if junk:
 		return "At stake: ~%s Cr (haul only: junk parts are safe)" % cr(h)
 	var f := fitted_at_stake(map_id, "red")
+	var k := LoadoutBag.at_stake(false)  # C84: packed spares go with a sever too
+	if k > 0:
+		return "At stake: ~%s Cr (haul ~%s + packed %s + fitted %s)" % [cr(h + k + f), cr(h), cr(k), cr(f)]
 	return "At stake: ~%s Cr (haul ~%s + fitted %s)" % [cr(h + f), cr(h), cr(f)]
 
 
@@ -145,10 +148,16 @@ static func gate_line(map_id: String, p: PlayerRobot, junk: bool) -> String:
 static func link_in_line(map_id: String) -> Array:
 	var has_red := not MapDB.zone(map_id, "red").is_empty()
 	var f := fitted_at_stake(map_id, "red") if has_red else 0
-	if f <= 0:
+	var k := LoadoutBag.at_stake(false)  # C84: the packed loadout bag is lost on any death
+	var bag_tip := "\nPacked bag: %s Cr of spares (%s), lost on any death." % [cr(k), LoadoutBag.names_text()] if k > 0 else ""
+	if f <= 0 and k <= 0:
 		return ["At stake: only the haul", "Dying loses what you loot this run; your fitted parts come home worn."]
-	return ["At stake: %s Cr fitted in the Red Yard" % cr(f),
-		"Outer Yard death: you lose only the haul, fitted parts come home worn.\nRed Yard death: you also lose %s Cr of fitted parts (Gearhead's prices), after Recall Tags." % cr(f)]
+	if f <= 0:
+		return ["At stake: %s Cr packed + the haul" % cr(k),
+			"Dying loses what you loot this run and your packed bag; fitted parts come home worn." + bag_tip]
+	var head := "At stake: %s Cr packed + %s Cr fitted in the Red Yard" % [cr(k), cr(f)] if k > 0 else "At stake: %s Cr fitted in the Red Yard" % cr(f)
+	return [head,
+		"Outer Yard death: you lose the haul%s, fitted parts come home worn.\nRed Yard death: you also lose %s Cr of fitted parts (Gearhead's prices), after Recall Tags." % [" and the packed bag" if k > 0 else " only", cr(f)] + bag_tip]
 
 
 ## Loot vs the part fitted in its slot: 1 better, -1 worse, 0 level or not

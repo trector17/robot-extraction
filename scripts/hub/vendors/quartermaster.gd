@@ -32,6 +32,12 @@ static func display_name(e: Dictionary) -> String:
 	return Loot.item_name(String(e["id"]))
 
 
+## Credits for one of line id right now: its list price, less a C101
+## supply sale discount while one is on for it (HubEvents).
+static func price(id: String) -> int:
+	return HubEvents.qm_price(id, int(entry(id).get("price", 0)))
+
+
 ## Today's purchase record. Reads never write: only buy() starts a new day,
 ## so peeking at another date can't wipe today's limits.
 static func _state(date: String, create: bool = false) -> Dictionary:
@@ -63,7 +69,9 @@ static func rank_lock(id: String) -> String:
 
 
 ## {ok, msg}. Charges Credits and hands the goods to the LootVault.
-static func buy(id: String, date: String = "") -> Dictionary:
+## expect_price: the price the player was shown (-1: any). If a supply sale
+## started or ended since, nothing is charged and the menu should refresh.
+static func buy(id: String, date: String = "", expect_price: int = -1) -> Dictionary:
 	if date == "":
 		date = VendorLogic.today()
 	var e := entry(id)
@@ -74,7 +82,9 @@ static func buy(id: String, date: String = "") -> Dictionary:
 		return {"ok": false, "msg": "Sarge only sells %s to pilots of %s." % [nm, rank_lock(id)]}
 	if left_today(id, date) <= 0:
 		return {"ok": false, "msg": "Sold out of %s for today." % nm}
-	var price := int(e.get("price", 0))
+	var cost := price(id)
+	if expect_price >= 0 and cost != expect_price:
+		return {"ok": false, "changed": true, "msg": "Sarge changed the tag: %s is %d Credits now." % [nm, cost]}
 	var lv: Node = Engine.get_main_loop().root.get_node_or_null("/root/LootVault") if Engine.get_main_loop() is SceneTree else null
 	if lv == null:
 		return {"ok": false, "msg": "The Quartermaster is closed."}
@@ -82,8 +92,8 @@ static func buy(id: String, date: String = "") -> Dictionary:
 		return {"ok": false, "msg": "Your vault is full. Crack or expand it first."}
 	if String(e.get("kind", "")) == "gadget" and not GadgetDB.exists(String(e.get("gadget", id))):
 		return {"ok": false, "msg": "%s is out of stock." % nm}
-	if not HubState.change("credits", -price, "quartermaster"):
-		return {"ok": false, "msg": "Need %d Credits for %s." % [price, nm]}
+	if not HubState.change("credits", -cost, "quartermaster"):
+		return {"ok": false, "msg": "Need %d Credits for %s." % [cost, nm]}
 	match String(e.get("kind", "item")):
 		"tool":
 			lv.call("add_tool", id)
@@ -100,4 +110,4 @@ static func buy(id: String, date: String = "") -> Dictionary:
 	var bought: Dictionary = _state(date, true)["bought"]
 	bought[id] = int(bought.get(id, 0)) + 1
 	HubState.bump_stat("quartermaster_buys")
-	return {"ok": true, "msg": "Bought %s for %d Credits." % [nm, price]}
+	return {"ok": true, "msg": "Bought %s for %d Credits." % [nm, cost]}

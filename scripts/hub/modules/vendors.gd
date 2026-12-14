@@ -1512,6 +1512,13 @@ func open_quartermaster() -> void:
 	_open("Quartermaster", Vector2(820, 520), SHOPS[5]["color"], _fill_quartermaster)
 
 
+## C101: a supply sale started or ended. An open Quartermaster menu shows
+## stale prices (and stale affordability), so draw it again.
+func on_qm_sale_changed() -> void:
+	if _panel_fill == _fill_quartermaster:
+		_rerender()
+
+
 func _fill_quartermaster(body: VBoxContainer) -> void:
 	body.add_child(HubUI.wrap_label("\"Red Yard runs? Smart pilots pack spares. Daily limits, no haggling.\"", 14, HubUI.DIM))
 	body.add_child(HubUI.label("Fame rank: %s" % FameRank.progress_text(), 14, FameRank.color()))
@@ -1534,11 +1541,16 @@ func _fill_quartermaster(body: VBoxContainer) -> void:
 			d.text = "Fame rank %s needed.  %s" % [lock.trim_suffix(" rank"), d.text]
 			d.modulate = HubUI.BAD
 		row.add_child(_row_label("%d left" % left if lock == "" else "LOCKED", 70, HubUI.GOOD if left > 0 else HubUI.BAD, 14))
-		var b := HubUI.button("Buy  " + HubUI.money(int(e.get("price", 0))), func() -> void:
-			var r := Quartermaster.buy(id)
+		var qp := Quartermaster.price(id)
+		var off := HubEvents.qm_off(id)
+		if off > 0.0:  # C101 supply sale
+			d.text = "SALE -%d%% (was %d).  %s" % [int(round(off * 100.0)), int(e.get("price", 0)), d.text]
+			d.modulate = HubEvents.color("qm_sale")
+		var b := HubUI.button("Buy  " + HubUI.money(qp), func() -> void:
+			var r := Quartermaster.buy(id, "", qp)
 			hub.toast(String(r["msg"]))
 			_rerender(), 150)
-		b.disabled = left <= 0 or not HubState.can_afford("credits", int(e.get("price", 0)))
+		b.disabled = left <= 0 or not HubState.can_afford("credits", qp)
 		row.add_child(b)
 		list.add_child(row)
 	var lv := get_node_or_null("/root/LootVault")

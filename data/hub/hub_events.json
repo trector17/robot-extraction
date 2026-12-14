@@ -1,0 +1,18 @@
+{
+  "_readme": "C101 scheduled hub events (scripts/hub/hub_events.gd). The hub runs its own clock: one hub day lasts cycle_minutes real minutes (60 = a new hub day every real hour, one hub hour = 2.5 real minutes). Each hub day rolls its schedule from a seed of the day number, so every pilot sees the same lineup at the same time. Per event: chance (0-1) it runs that day, start_hours [earliest, latest] hub hour it can open (whole hours), hours it lasts. Effects: fight_night purse_mult (ranked win purses fixed while it runs), house_fee (exhibition pool cut, normally 0.07), extra_crowd (more fans in the stands); gearhead_sale discount on the highest-tier part(s) of Gearhead's daily shelf (items = how many); qm_sale discount on items Quartermaster lines without a Fame rank lock; happy_hour chip_bonus = bonus Chips per Chip bought at the Lucky Bolt cage (keep it at or under 0.11 so buying + cashing out can never make Credits: the cage keeps 10%). color is the board/banner colour.",
+  "cycle_minutes": 60,
+  "events": [
+    {"id": "fight_night", "title": "FIGHT NIGHT", "venue": "THE RING", "chance": 0.75, "start_hours": [19, 20], "hours": 4,
+      "purse_mult": 1.5, "house_fee": 0.0, "extra_crowd": 30, "color": [1.0, 0.3, 0.24],
+      "blurb": "Ranked purses x1.5, no house cut on exhibition pools"},
+    {"id": "gearhead_sale", "title": "FLASH SALE", "venue": "GEARHEAD'S", "chance": 1.0, "start_hours": [9, 14], "hours": 3,
+      "discount": 0.3, "items": 1, "color": [1.0, 0.66, 0.16],
+      "blurb": "%d%% off %s"},
+    {"id": "qm_sale", "title": "SUPPLY SALE", "venue": "QUARTERMASTER", "chance": 0.7, "start_hours": [10, 16], "hours": 3,
+      "discount": 0.25, "items": 2, "color": [0.75, 0.9, 0.35],
+      "blurb": "%d%% off %s"},
+    {"id": "happy_hour", "title": "HAPPY HOUR", "venue": "LUCKY BOLT", "chance": 1.0, "start_hours": [16, 18], "hours": 2,
+      "chip_bonus": 0.1, "color": [1.0, 0.32, 0.78],
+      "blurb": "+%d%% bonus Chips at the cage"}
+  ]
+}

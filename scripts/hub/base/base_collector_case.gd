@@ -1,7 +1,8 @@
 class_name HubBaseCollectorCase
 extends Node3D
 ## The Collector's Case (C87 / H31): a walnut-and-glass display cabinet on
-## the north wall of your Base. One shelf per collection set (treasure.json
+## the north wall of your Base, east of the Fabricator bay (the span between
+## the travel pipe and the Fabricator holds the C88 trophy wall). One shelf per collection set (treasure.json
 ## collection_sets), one velvet plinth per piece. A slotted piece stands on
 ## its plinth as its real model (ItemModels, so rarity shows); a missing
 ## piece is a faint hologram of itself, and one you own but haven't slotted
@@ -15,7 +16,7 @@ extends Node3D
 ## button on the cabinet. Rules: CollectorCase (scripts/loot/collector_case.gd).
 ## Local frame: the cabinet's back is against the wall (-Z); you stand at +Z.
 
-const POS := Vector3(4.4, 0, 12.45)
+const POS := Vector3(10.9, 0, 12.45)
 const W := 2.5
 const D := 0.42
 const ROW_H := 0.33

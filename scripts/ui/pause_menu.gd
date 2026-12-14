@@ -53,6 +53,8 @@ var _sub: Label                      # "LINK PAUSED" line, shows the economy pro
 var _profile_pick: OptionButton
 var _profile_note: Label
 var _gfx_note: Label
+var _build_stamp: Label              # C56: version · commit · date · profile, bottom-right
+var bug_report: BugReport            # C56: F8 bug-report bundles
 
 
 func _ready() -> void:
@@ -61,6 +63,9 @@ func _ready() -> void:
 	_build()
 	root.visible = false
 	Settings.changed.connect(_on_setting_changed)
+	bug_report = BugReport.new()
+	bug_report.name = "BugReport"
+	add_child(bug_report)
 
 
 # -------------------------------------------------------------------- input
@@ -280,6 +285,8 @@ func _build() -> void:
 	manual_page.visible = false
 	manual_page.back_requested.connect(_show_main)
 	root.add_child(manual_page)
+	_build_stamp = BuildInfo.corner_label(12, 0.6)
+	root.add_child(_build_stamp)
 	# C34: D-pad / stick focus on a pad; the first control of the open page.
 	pad_focus = PadFocus.attach(root, _pad_first)
 
@@ -500,6 +507,7 @@ func _tab_gameplay() -> Control:
 	_slider(v, "hud_opacity", "HUD opacity", 0.3, 1.0, 0.05, _pct)
 	_toggle(v, "show_hints", "Show control hints")
 	_toggle(v, "show_fps", "Show FPS counter")
+	_toggle(v, "show_build_stamp", "Show build stamp", "Faint version, commit and profile in the bottom-right corner, so screenshots say which build they came from. F8 saves a bug report on any screen.")
 	_toggle(v, "close_window_on_hit", "Close loot window when hit", "Off: the loot window and Tab inventory flash red and show TAKING FIRE. On: a hit closes them so you can fight back.")
 	_section(v, "Economy profile")
 	_profile_row(v)
@@ -549,6 +557,8 @@ func _on_profile_picked(i: int) -> void:
 
 
 func _refresh_profile() -> void:
+	if _build_stamp:
+		_build_stamp.text = BuildInfo.stamp() + "  ·  F8: bug report"
 	if _sub:
 		_sub.text = "LINK PAUSED  ·  REAL ECONOMY" if SaveProfile.is_real() else "LINK PAUSED  ·  PLAYTEST BANKROLL" if PlaytestMode.enabled() else "LINK PAUSED"
 	if _profile_pick:
@@ -774,7 +784,7 @@ func _refresh_controls() -> void:
 
 func _reset_tab() -> void:
 	var groups := [
-		["mouse_sens", "stick_sens", "invert_y", "fov", "camera_shake", "aim_assist", "rumble", "ui_scale", "hud_opacity", "show_hints", "show_fps", "close_window_on_hit"],
+		["mouse_sens", "stick_sens", "invert_y", "fov", "camera_shake", "aim_assist", "rumble", "ui_scale", "hud_opacity", "show_hints", "show_fps", "show_build_stamp", "close_window_on_hit"],
 		["gfx_preset", "postfx", "vfx", "draw_distance", "fxaa", "window_mode", "vsync", "fps_cap", "render_scale", "msaa", "shadows", "brightness"],
 		["vol_master", "vol_sfx", "vol_ui", "vol_music", "mute_unfocused"],
 		["binds", "pad_binds"],

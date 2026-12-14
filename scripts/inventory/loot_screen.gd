@@ -35,6 +35,9 @@ var bag_title: Label
 var capacity_label: Label
 var message_label: Label
 var take_all_btn: Button
+## C85: take the most valuable loot that fits; pack the cargo bag.
+var best_btn: Button
+var pack_btn: Button
 
 var _loot_bag: GridBag
 var _loot_entries: Array = []
@@ -145,7 +148,7 @@ func _build() -> void:
 	bottom.add_child(dp)
 	details = Style.rich(A11y.fs(16))  # C55: text size
 	dp.add_child(details)
-	_hint_kbm = "Drag items across (or click, then click a cell) · Right-click: send it straight across · Double-click a chassis in your bag to open its hold · Drop loot on a chassis to store it inside · R rotate · F take all · Tab / Esc close"
+	_hint_kbm = "Drag items across (or click, then click a cell) · Right-click: send it straight across · Double-click a chassis in your bag to open its hold · Drop loot on a chassis to store it inside · R rotate · F take all · G best value that fits · P pack the bag · Tab / Esc close"
 	var hint := Style.label(_hint_kbm, 13, Style.TEXT_FAINT)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	root.add_child(hint)
@@ -166,6 +169,8 @@ func _build_pad_nav() -> void:
 		else:
 			close()
 	pad_nav.on_extra = func(_g: Control, _c: Vector2i, _k: String) -> void: take_all()
+	pad_nav.on_sort = func() -> void: take_best()
+	pad_nav.on_pack = func() -> void: pack_bag()
 
 
 func _input(event: InputEvent) -> void:
@@ -193,6 +198,11 @@ func _grid_panel(parent: Control, side: String) -> Control:
 		take_all_btn.custom_minimum_size = Vector2(150, 34)
 		take_all_btn.pressed.connect(take_all)
 		head.add_child(take_all_btn)
+		best_btn = Style.button("BEST VALUE  [G]", 15)
+		best_btn.custom_minimum_size = Vector2(160, 34)
+		best_btn.tooltip_text = "Take the loot worth the most Credits that still fits (repacks your bag if that makes room)."
+		best_btn.pressed.connect(take_best)
+		head.add_child(best_btn)
 	elif side == "hold":
 		hold_title = t
 		t.add_theme_color_override("font_color", Style.ACCENT)
@@ -202,6 +212,11 @@ func _grid_panel(parent: Control, side: String) -> Control:
 		panel.add_theme_stylebox_override("panel", Style.box(Style.PANEL, Style.ACCENT, 2, 6, 10))
 	else:
 		bag_title = t
+		pack_btn = Style.button("PACK  [P]", 14)
+		pack_btn.custom_minimum_size = Vector2(110, 34)
+		pack_btn.tooltip_text = "Rearrange the bag to leave the biggest free space."
+		pack_btn.pressed.connect(pack_bag)
+		head.add_child(pack_btn)
 	var area := ScrollContainer.new()
 	area.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	area.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -383,6 +398,7 @@ func refresh() -> void:
 	capacity_label.text = "%d / %d cells · %d Scrap · %s" % [_bag.used_cells(), _bag.total_cells(), player.cargo_scrap, HaulValue.haul_text(player)]
 	loot_grid.caption = "EMPTY" if _loot_entries.is_empty() else ""
 	take_all_btn.disabled = _loot_entries.is_empty()
+	best_btn.disabled = _loot_entries.is_empty()
 	_sync_held_view()
 	_sync_progress()
 	_refresh_details()
@@ -880,6 +896,68 @@ func _take_all_wreck(entries: Array) -> int:
 	return queued
 
 
+# ----------------------------------------------------------------- C85
+## Rearranges the cargo bag to leave the biggest free space. Strips under
+## way land wherever there's room when they finish. Returns true if moved.
+func pack_bag() -> bool:
+	if not held.is_empty() and String(held["side"]) == "bag":
+		_clear_held()
+	var bag := player.cargo_bag()
+	var res := GridSort.auto_pack(bag.width, bag.height, player.cargo_entries(), player.cargo_layout)
+	if not bool(res["changed"]):
+		_msg("Bag already packed tight.")
+		refresh()
+		return false
+	player.cargo_layout = (res["layout"] as Dictionary).duplicate(true)
+	_msg("Packed the bag. Biggest free space: %d cells." % int(res["free"]))
+	SoundKit.ui("confirm")
+	refresh()
+	return true
+
+
+## "Best value that fits": takes the loot worth the most Credits that the bag
+## can hold (repacking it first when that makes room for more), leaving junk
+## and whatever doesn't fit. Wreck parts queue strips like Take All. Returns
+## how many entries were taken / queued.
+func take_best() -> int:
+	if not held.is_empty():
+		_clear_held()
+	if not strip_job.is_empty() or not _strip_queue.is_empty():
+		_msg("Finish stripping first.", false)
+		return 0
+	var loot := source_entries()
+	if loot.is_empty():
+		return 0
+	var bag := player.cargo_bag()
+	var pick := GridSort.best_fit(bag, player.cargo_entries(), loot, LootVault.run_items)
+	var keys: Array = pick["keys"]
+	if keys.is_empty():
+		_msg("Nothing worth taking fits." if not (pick["skipped"] as Array).is_empty() else "Nothing here is worth any Credits.", false)
+		return 0
+	if not (pick["layout"] as Dictionary).is_empty():
+		player.cargo_layout = (pick["layout"] as Dictionary).duplicate(true)
+	var chosen: Array = []
+	for k in keys:
+		for e in loot:
+			if String(e["key"]) == String(k):
+				chosen.append(e)
+	var left := (pick["skipped"] as Array).size()
+	var tail := ("  Left %d that didn't fit." % left) if left > 0 else ""
+	var repacked := "  Repacked the bag." if not (pick["layout"] as Dictionary).is_empty() else ""
+	if is_wreck:
+		var q := _take_all_wreck(chosen)
+		_msg("Stripping the best %d part%s (~%s Cr).%s%s" % [q, "" if q == 1 else "s", HaulValue.cr(int(pick["value"])), repacked, tail])
+		return q
+	var n := 0
+	for e in chosen:
+		_loot_entries = source_entries()
+		if take(String(e["key"])) == "":
+			n += 1
+	_msg("Took the best %d (~%s Cr).%s%s" % [n, HaulValue.cr(int(pick["value"])), repacked, tail], true)
+	refresh()
+	return n
+
+
 func _ta_left_text() -> String:
 	var n := _ta_left.size()
 	return "%d part%s didn't fit: %s." % [n, "" if n == 1 else "s", ", ".join(PackedStringArray(_ta_left.values()))]
@@ -1059,7 +1137,7 @@ func _process(delta: float) -> void:
 		pad_nav.process(delta)
 	if _hint_label != null and PadInputScript.using_gamepad != _hint_pad:
 		_hint_pad = PadInputScript.using_gamepad
-		_hint_label.text = PadGridNav.hint("View take all") if _hint_pad else _hint_kbm
+		_hint_label.text = PadGridNav.hint("View take all · R3 best value · L3 pack bag") if _hint_pad else _hint_kbm
 	# Cutting only progresses while the robot can work (not staggered or in
 	# thermal shutdown), same as the old hold-to-strip.
 	if not strip_job.is_empty() and player.can_act():
@@ -1100,6 +1178,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if event.physical_keycode == KEY_F:
 			take_all()
+			get_viewport().set_input_as_handled()
+			return
+		if event.physical_keycode == KEY_G:  # C85
+			take_best()
+			get_viewport().set_input_as_handled()
+			return
+		if event.physical_keycode == KEY_P:
+			pack_bag()
 			get_viewport().set_input_as_handled()
 			return
 	if event.is_action_pressed("release_mouse"):

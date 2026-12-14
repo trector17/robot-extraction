@@ -68,6 +68,10 @@ var pad_nav: PadGridNav
 var _hint_label: Label
 var _hint_kbm: String = ""
 var _hint_pad: bool = false
+## C85: Sort button (next mode to sort by) and Auto-pack.
+var sort_btn: Button
+var pack_btn: Button
+var sort_mode: String = "value"
 
 
 # ----------------------------------------------------------------- setup
@@ -169,8 +173,25 @@ func _build() -> void:
 	var rv := VBoxContainer.new()
 	rv.add_theme_constant_override("separation", 6)
 	right.add_child(rv)
+	var gh := HBoxContainer.new()
+	gh.add_theme_constant_override("separation", 8)
+	rv.add_child(gh)
 	grid_title = Style.header("Cargo bag")
-	rv.add_child(grid_title)
+	grid_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid_title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	gh.add_child(grid_title)
+	# C85: Sort (cycles value / tier / size / type) and Auto-pack.
+	sort_btn = Style.button("", 13)
+	sort_btn.custom_minimum_size = Vector2(150, 30)
+	sort_btn.tooltip_text = "Sort the grid. Each press sorts by the mode shown, then moves on to the next mode."
+	sort_btn.pressed.connect(func() -> void: sort_grid())
+	gh.add_child(sort_btn)
+	pack_btn = Style.button("AUTO-PACK  [P]", 13)
+	pack_btn.custom_minimum_size = Vector2(140, 30)
+	pack_btn.tooltip_text = "Rearrange everything to leave the biggest free space."
+	pack_btn.pressed.connect(func() -> void: auto_pack())
+	gh.add_child(pack_btn)
+	_update_sort_btn()
 	var gs := ScrollContainer.new()
 	gs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	rv.add_child(gs)
@@ -209,7 +230,7 @@ func _build() -> void:
 	actions_box.add_theme_constant_override("separation", 8)
 	rv.add_child(actions_box)
 
-	_hint_kbm = ("Drag items to move them (or click to pick up, click to put down) · R rotate · Right-click: quick mount / %s · Drop a part on a row on the left to %s it · Double-click a chassis to open its hold · Drop an item on a chassis to store it inside · Click a socket to mount the held mod or take a mod off · Esc cancel" % (["wear", "wear"] if mode == "run" else ["equip", "equip"]))
+	_hint_kbm = ("Drag items to move them (or click to pick up, click to put down) · R rotate · T sort · P auto-pack · Right-click: quick mount / %s · Drop a part on a row on the left to %s it · Double-click a chassis to open its hold · Drop an item on a chassis to store it inside · Click a socket to mount the held mod or take a mod off · Esc cancel" % (["wear", "wear"] if mode == "run" else ["equip", "equip"]))
 	var hint := Style.label(_hint_kbm, 12, Style.TEXT_FAINT)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	root.add_child(hint)
@@ -235,6 +256,8 @@ func _build_pad_nav() -> void:
 		if is_run() and k != "" and held_key == "":
 			selected_key = k
 			drop_selected()
+	pad_nav.on_sort = func() -> void: sort_grid()
+	pad_nav.on_pack = func() -> void: auto_pack()
 
 
 func _input(event: InputEvent) -> void:
@@ -248,7 +271,7 @@ func _process(delta: float) -> void:
 	var pad := PadInputScript.using_gamepad
 	if _hint_label != null and pad != _hint_pad:
 		_hint_pad = pad
-		_hint_label.text = PadGridNav.hint("View drop" if is_run() else "") if pad else _hint_kbm
+		_hint_label.text = PadGridNav.hint(("View drop · " if is_run() else "") + "R3 sort · L3 auto-pack") if pad else _hint_kbm
 
 
 ## Floating window for a chassis hold, laid over the robot panel.
@@ -1183,6 +1206,83 @@ func close() -> void:
 	closed.emit()
 
 
+# ----------------------------------------------------------------- C85 sort / pack
+## Grid size to pack into: the bag as it is, or the stash with room to grow
+## (InvItems.stash_bag trims the spare rows again on refresh).
+func _pack_dims() -> Vector2i:
+	if is_run():
+		return Vector2i(_bag.width, _bag.height)
+	var cells := 0
+	for e in _entries:
+		cells += GridSort.area_of(e)
+	return Vector2i(_bag.width, _bag.height + cells)
+
+
+func _current_layout() -> Dictionary:
+	return player.cargo_layout if is_run() else GameState.stash_layout
+
+
+func _apply_layout(layout: Dictionary) -> void:
+	if is_run():
+		player.cargo_layout = layout.duplicate(true)
+	else:
+		GameState.stash_layout = layout.duplicate(true)
+		_save_after_move()
+	refresh()
+
+
+func _update_sort_btn() -> void:
+	if sort_btn != null:
+		sort_btn.text = "SORT: %s  [T]" % GridSort.mode_name(sort_mode).to_upper()
+
+
+## Sorts the bag / stash by `mode` (default: the mode on the button), then
+## moves the button on to the next mode. Returns the mode used.
+func sort_grid(mode: String = "") -> String:
+	if held_key != "":
+		cancel_hold()
+	var m := mode if mode != "" else sort_mode
+	if _entries.is_empty():
+		_msg("Nothing to sort.")
+		return m
+	var d := _pack_dims()
+	var res := GridSort.sort_layout(d.x, d.y, _entries, m, _current_layout())
+	sort_mode = GridSort.next_mode(m)
+	_update_sort_btn()
+	if not bool(res["fits"]):
+		_msg("Too full to rearrange.", false)
+		return m
+	_apply_layout(res["layout"])
+	if bool(res["packed"]):
+		_msg("Too full to sort by %s, so it was packed tight instead." % GridSort.mode_name(m).to_lower())
+	else:
+		_msg("Sorted by %s. Next press: %s." % [GridSort.mode_name(m).to_lower(), GridSort.mode_name(sort_mode).to_lower()])
+	SoundKit.ui("confirm")
+	return m
+
+
+## Rearranges everything to leave the biggest free space. Returns true if
+## the layout changed.
+func auto_pack() -> bool:
+	if held_key != "":
+		cancel_hold()
+	if _entries.is_empty():
+		_msg("Nothing to pack.")
+		return false
+	var d := _pack_dims()
+	var res := GridSort.auto_pack(d.x, d.y, _entries, _current_layout())
+	if not bool(res["changed"]):
+		_msg("Already packed tight.")
+		return false
+	_apply_layout(res["layout"])
+	if is_run():
+		_msg("Packed. Biggest free space: %d cells." % int(res["free"]))
+	else:
+		_msg("Packed the stash.")
+	SoundKit.ui("confirm")
+	return true
+
+
 # ----------------------------------------------------------------- keys
 func _unhandled_input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
@@ -1190,6 +1290,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode == KEY_R and held_key != "":
 			rotate_held()
+			get_viewport().set_input_as_handled()
+			return
+		if event.physical_keycode == KEY_T:  # C85
+			sort_grid()
+			get_viewport().set_input_as_handled()
+			return
+		if event.physical_keycode == KEY_P:
+			auto_pack()
 			get_viewport().set_input_as_handled()
 			return
 	if event.is_action_pressed("release_mouse"):

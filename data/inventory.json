@@ -4,6 +4,7 @@
   "cells_per_cargo": 2,
   "stash_columns": 10,
   "stash_spare_rows": 2,
+  "sort_modes": ["value", "tier", "size", "type"],
   "heavy_weapon_weight": 15,
   "footprints": {
     "chassis": [2, 2],

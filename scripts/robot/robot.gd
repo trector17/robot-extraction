@@ -114,6 +114,7 @@ func setup(p_loadout: Dictionary, p_team: String, p_junk: bool = false, p_instan
 	collision_mask = 1 | 2
 	exclude_rids.append(get_rid())
 	_build_body()
+	add_child(DamageLook.new())   # C66: sparks, arm droop, limp on damaged parts
 
 
 ## Visuals, body collider, part records and hitboxes for `loadout`.

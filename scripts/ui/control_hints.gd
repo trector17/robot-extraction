@@ -176,6 +176,8 @@ func gather_state() -> Dictionary:
 		for slot in ["weapon_l", "weapon_r"]:
 			if parts.has(slot) and not bool(parts[slot].get("destroyed", false)) and String(ws.call("behaviour", slot)) == "charge":
 				st["charge"] = true
+			if parts.has(slot) and not bool(parts[slot].get("destroyed", false)) and String(ws.call("behaviour", slot)) in DashGuard.MELEE_BEHAVIOURS:
+				st["guard"] = true  # C72
 	return st
 
 
@@ -223,6 +225,8 @@ static func build_text(st: Dictionary, pad: bool, ctx: String = "yard") -> Strin
 	base.append(fire)
 	base.append("%s boost" % key_for("boost", pad))
 	base.append("%s dash" % key_for("dash", pad))
+	if bool(st.get("guard", false)):
+		base.append("hold %s guard" % ("LT+RT" if pad else key_for(DashGuard.ACTION, false)))  # C72
 	base.append("%s vent" % key_for("vent", pad))
 	base.append("%s camera" % key_for("camera_toggle", pad))
 	if ctx == "yard":

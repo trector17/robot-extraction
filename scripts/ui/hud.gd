@@ -140,6 +140,7 @@ func bind(p: PlayerRobot) -> void:
 	add_child(fx)
 	fx.sfx.play_2d.call_deferred("boot", -8.0)
 	FieldTips.attach(self)  # C25: first-time tips (scripts/ui/tips.gd)
+	_bind_guard(p)  # C72: GRAZE / BLOCK / PARRY reticle tags
 	preload("res://scripts/ui/ram_hint.gd").attach(self)  # C73: shoulder-ram hint once both arms are gone
 
 
@@ -673,6 +674,33 @@ static func _ensure_log_action() -> void:
 func on_player_hit(kind: String, slot: String, crit: bool) -> void:
 	if reticle:
 		reticle.show_hit(kind, String(PART_TAGS.get(slot, slot.to_upper())), crit)
+
+
+## C72: dash graze and melee guard flash a tag beside the reticle.
+func _bind_guard(p: PlayerRobot) -> void:
+	var g := DashGuard.of(p)
+	if g != null and not g.defended.is_connected(on_player_defended):
+		g.defended.connect(on_player_defended)
+
+
+func on_player_defended(kind: String, _amount: float) -> void:
+	if reticle == null:
+		return
+	match kind:
+		"graze":
+			reticle.tag_text = "GRAZE"
+			reticle.tag_color = DashGuard.COL_GRAZE
+		"parry":
+			reticle.tag_text = "PARRY"
+			reticle.tag_color = DashGuard.COL_PARRY
+		_:
+			reticle.tag_text = "BLOCK"
+			reticle.tag_color = DashGuard.COL_GUARD
+	reticle.tag_t = reticle.TAG_TIME
+	if kind == "graze":
+		log_msg("GRAZE: the hit slipped past your dash. Heat vented, Overdrive charged.", "combat")
+	elif kind == "parry":
+		log_msg("PARRY: attacker staggered, Overdrive charged.", "combat")
 
 
 ## Called by FxDirector when the player takes damage.

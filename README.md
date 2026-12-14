@@ -69,7 +69,8 @@ You see through the robot's optics (headset view) by default. Press **V** (or **
 | Fire left / right arm | Left / right mouse | LT / RT |
 | Heavy melee (fist, club, hammer) | Hold fire to charge, release to swing | Same |
 | Boost (hold, adds heat) | Shift | LB |
-| Boost dash (22 heat, 1.2 s cooldown) | Space | X |
+| Boost dash (22 heat, 1.2 s cooldown). The first 0.12 s grazes: hits pass through, refund heat and charge Overdrive | Space | X |
+| Guard with a melee arm (blocks 60% melee, 25% kinetic from the front; a hit right after raising it is parried and staggers the attacker) | Ctrl (hold) | LT + RT (hold both) |
 | Vent heat (no firing, +25% damage taken while venting) | R | B |
 | Switch headset / drone camera | V | Y |
 | Pick up a part | E (tap) | A |

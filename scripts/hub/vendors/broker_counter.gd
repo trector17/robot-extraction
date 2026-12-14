@@ -60,6 +60,7 @@ var pick_mode: bool = false   # mat clicks tick copies into the bundle
 var bundle: Array = []        # part uids ticked for one sale
 var tier_cap_i: int = -1      # last TIER key press (index into BulkPick.tier_caps)
 var bulk_armed: bool = false  # a warning was shown; the next register press sells
+var sell_armed: bool = false  # C124: single-sale warning shown; the next register press sells
 var bulk_keys: Dictionary = {}   # "pick"/"extras"/"tier"/"clear" -> {plate, label, click}
 
 
@@ -318,6 +319,10 @@ func _refresh_register() -> void:
 ## Legendary-or-better copy or your last good copy of a part asks first:
 ## the keeper names it and the next register press sells.
 func confirm_bulk() -> bool:
+	if picked_buy >= 0:
+		# A shelf part is on the counter: the register shows its price, not
+		# the bundle's, so it must not sell the bundle.
+		return false
 	bundle = bundle.filter(func(u: Variant) -> bool: return VendorLogic.sell_block_reason_uid(String(u)) == "")
 	if bundle.is_empty():
 		_refresh_register()
@@ -473,6 +478,12 @@ func pick_stock(k: int) -> void:
 		return
 	_return_buy()
 	_return_sell()
+	if not bundle.is_empty():
+		# Buying drops any armed bundle, so the register can't sell it.
+		bundle.clear()
+		bulk_armed = false
+		refresh_mat()
+		_refresh_bulk_keys()
 	picked_buy = k
 	var m := n["model"] as Node3D
 	hop(m, TRAY, 0.5, 0.35)
@@ -627,6 +638,88 @@ static func mat_entries() -> Array:
 	return vals + sets + parts_ok + colls + parts_no
 
 
+## C124: the mat split into pages. Everything Gearhead's buys comes first,
+## PER_PAGE to a page; fitted / locked / junk copies (red tags) never share
+## a page with sellable stock, they start their own page(s) at the back.
+## Returns [{entries: [...], held: bool}].
+static func mat_pages() -> Array:
+	var ok: Array = []
+	var held: Array = []
+	for e in mat_entries():
+		(held if entry_block(e) != "" else ok).append(e)
+	var pages: Array = []
+	for h in 2:
+		var list: Array = held if h == 1 else ok
+		for i in range(0, list.size(), PER_PAGE):
+			pages.append({"entries": list.slice(i, i + PER_PAGE), "held": h == 1})
+	if pages.is_empty():
+		pages.append({"entries": [], "held": false})
+	return pages
+
+
+## C124: the small marks under a part copy's price on its mat tag:
+## "A2" = two affixes, "40%" = condition (worn copies only), "BAY 2" = it's
+## bolted into the build saved in Robot Storage bay 2.
+static func part_marks(inst: Dictionary) -> String:
+	var out: Array[String] = []
+	var afx := (inst.get("affixes", []) as Array).size()
+	if afx > 0:
+		out.append("A%d" % afx)
+	var cond := clampf(float(inst.get("condition", 1.0)), 0.0, 1.0)
+	if cond < 0.995:
+		out.append("%d%%" % int(round(cond * 100.0)))
+	var bay := HomeRecycler.stored_in_bay(String(inst.get("uid", "")))
+	if bay >= 0:
+		out.append("BAY %d" % (bay + 1))
+	return " ".join(out)
+
+
+## C124: why the keeper should double-check a single sale, or "":
+## a part copy that a build saved in a Robot Storage bay uses (SELL-12), or
+## the last copy of a collectible whose set is complete (SELL-7).
+static func sale_warning(e: Dictionary) -> String:
+	match String(e.get("kind", "")):
+		"part":
+			var bay := HomeRecycler.stored_in_bay(String(e.get("uid", "")))
+			if bay >= 0:
+				return "that %s is in the build stored in bay %d. Sell it and that build is missing a part" % [PartDB.part_name(String(e["id"])), bay + 1]
+		"item":
+			var id := String(e["id"])
+			if LootVault.item_count(id) - int(e.get("n", 1)) > 0:
+				return ""
+			var all_sets: Dictionary = Loot.section("collection_sets")
+			for set_id in all_sets:
+				var st: Dictionary = all_sets[set_id]
+				if (st.get("items", []) as Array).has(id) and bool(LootVault.set_progress(String(set_id))["complete"]):
+					return "that breaks your complete %s, and the +%d collector's bonus goes with it" % [String(st.get("name", set_id)), int(st.get("bonus", 0))]
+	return ""
+
+
+## C124 (SELL-13): the keeper's offer for one part copy names what sets its
+## price: stars, refine, affixes and wear.
+static func part_offer_line(inst: Dictionary, price: int) -> String:
+	var id := String(inst.get("id", ""))
+	var bits: Array[String] = []
+	var stars := int(inst.get("stars", 0))
+	if stars > 0:
+		bits.append("%d-star copy, that's x%d" % [stars, stars + 1])
+	var refine := int(inst.get("refine", 0))
+	if refine > 0:
+		bits.append("+%d refine, so it counts as %s" % [refine, PartDB.TIER_NAMES[Loot.effective_tier(inst)]])
+	var afx := (inst.get("affixes", []) as Array).size()
+	if afx > 0:
+		var bonus := int(round(float(VendorLogic.data().get("affix_bonus", 0.15)) * 100.0 * afx))
+		bits.append("%d affix%s on it, +%d%%" % [afx, "" if afx == 1 else "es", bonus])
+	var cond := clampf(float(inst.get("condition", 1.0)), 0.0, 1.0)
+	if cond < 0.995:
+		bits.append("worn to %d%%, so I knock some off" % int(round(cond * 100.0)))
+	elif bits.is_empty():
+		return "%s, pristine and plain. %d Credits, straight off the board." % [PartDB.part_name(id), price]
+	else:
+		bits.append("not a scratch on it")
+	return "%s: %s. %d Credits." % [PartDB.part_name(id), ", ".join(bits), price]
+
+
 ## Credits the keeper pays for a mat entry, and "" or why not.
 static func entry_price(e: Dictionary) -> int:
 	match String(e.get("kind", "")):
@@ -661,19 +754,19 @@ func refresh_mat() -> void:
 	for c in _mat_root.get_children():
 		c.queue_free()
 	sell_nodes.clear()
-	var entries := mat_entries()
-	var pages := maxi(1, int(ceil(float(entries.size()) / PER_PAGE)))
-	sell_page = clampi(sell_page, 0, pages - 1)
-	page_label.text = "page %d / %d" % [sell_page + 1, pages] if entries.size() > 0 else "(nothing to sell)"
+	var pages := mat_pages()
+	sell_page = clampi(sell_page, 0, pages.size() - 1)
+	var pg: Dictionary = pages[sell_page]
+	var entries: Array = pg["entries"]
+	page_label.text = "page %d / %d" % [sell_page + 1, pages.size()] if entries.size() > 0 else "(nothing to sell)"
+	if bool(pg["held"]):
+		page_label.text += "   KEPT: FITTED, LOCKED, JUNK"  # C124: red tags get their own page
 	if not bundle.is_empty():
 		page_label.text += "   %d picked" % bundle.size()
 	prev_click.enabled = sell_page > 0
-	next_click.enabled = sell_page < pages - 1
-	for i in PER_PAGE:
-		var idx := sell_page * PER_PAGE + i
-		if idx >= entries.size():
-			break
-		var e: Dictionary = entries[idx]
+	next_click.enabled = sell_page < pages.size() - 1
+	for i in entries.size():
+		var e: Dictionary = entries[i]
 		var kind := String(e["kind"])
 		var id := String(e["id"])
 		var home := Vector3(MAT_X[i / 3], TOP_Y + 0.012, (MAT_Z if i / 3 == 0 else MAT_Z_BACK)[i % 3])
@@ -693,15 +786,21 @@ func refresh_mat() -> void:
 		elif kind == "item":
 			card_col = Color(0.86, 0.93, 0.98)
 		var tag_txt := "%d CR" % price
+		var price_line := 0
+		var inst: Dictionary = GameState.get_instance(String(e["uid"])) if kind == "part" else {}
 		if kind == "set":
 			tag_txt = "SET\n%d CR" % price
+			price_line = 1
 		elif kind == "item" and int(e["n"]) > 1:
 			tag_txt += "  x%d" % int(e["n"])
 		elif kind == "part":
-			var inst := GameState.get_instance(String(e["uid"]))
 			var marks := "*".repeat(int(inst.get("stars", 0))) + ("+%d" % int(inst["refine"]) if int(inst.get("refine", 0)) > 0 else "")
 			if marks != "":
 				tag_txt += " " + marks
+			var marks2 := part_marks(inst)  # C124: affixes, wear, stored-build bay
+			if marks2 != "":
+				tag_txt += "\n" + marks2
+		var warn := sale_warning(e) if why == "" else ""
 		if why != "":
 			tag_txt = PartModels.block_tag(why)
 			card_col = Color(0.75, 0.12, 0.1)
@@ -709,16 +808,25 @@ func refresh_mat() -> void:
 		elif kind == "part" and bundle.has(String(e["uid"])):
 			# C81: ticked for the bulk sale: amber card, raised on a glowing puck.
 			tag_txt = "PICKED\n" + tag_txt
+			price_line += 1
 			card_col = Color(1.0, 0.72, 0.2)
 			m.position.y += 0.03
 			A.cyl(_mat_root, 0.1, 0.008, home + Vector3(0.02, 0.006, 0), A.glow(Color(1.0, 0.66, 0.18), 0.35), Vector3.ZERO, 20)
-		var card := A.bbox(_mat_root, Vector3(0.1, 0.006, 0.24), home + Vector3(-0.17, 0.004, 0), A.plain(card_col, 0.8), 0.002)
+		elif warn != "":
+			# C124: a stored-build part or the piece that breaks a set wears a
+			# pale-blue "think twice" card.
+			card_col = Color(0.72, 0.86, 1.0)
+		var lines := tag_txt.count("\n") + 1
+		var card_d := maxf(0.1, 0.046 * lines + 0.012)
+		var card := A.bbox(_mat_root, Vector3(card_d, 0.006, 0.24), home + Vector3(-0.17, 0.004, 0), A.plain(card_col, 0.8), 0.002)
 		card.rotation.y = 0.1
+		if kind == "part" and why == "":
+			_tag_studs(card, inst, card_d)
 		var tag := label(_mat_root, tag_txt, home + Vector3(-0.17, 0.009, 0), tag_col, 26, 0.0019)
 		tag.outline_size = 0
 		tag.rotation = Vector3(-PI / 2, -PI / 2 + 0.1, 0)
 		if why == "":  # C26: coin before the sale price
-			Currency.pin_to_label(Currency.sprite3d(tag, "credits", Vector3.ZERO, 0.0011), tag, "")
+			Currency.pin_to_label(Currency.sprite3d(tag, "credits", Vector3.ZERO, 0.0011), tag, "", price_line)
 		tag.rotation_order = EULER_ORDER_YXZ
 		var tip := _entry_tip(e, price, why)
 		var c := HubClickable.make(_mat_root, Vector3(0.4, 0.32, 0.46), home + Vector3(0, 0.12, 0), tip, _on_sell_click.bind(String(e["key"])))
@@ -730,6 +838,18 @@ func refresh_mat() -> void:
 		sell_nodes.append(node)
 
 
+## C124: little hardware on a part copy's tag card: one glowing bead per
+## affix along the edge and a rust smear when the copy is worn below 60%.
+func _tag_studs(card: Node3D, inst: Dictionary, card_d: float) -> void:
+	var afx := (inst.get("affixes", []) as Array).size()
+	for k in mini(afx, 4):
+		A.sphere(card, 0.009, Vector3(card_d * 0.5 - 0.012, 0.006, -0.1 + k * 0.022), A.glow(Color(0.35, 0.85, 1.0), 1.2))
+	var cond := clampf(float(inst.get("condition", 1.0)), 0.0, 1.0)
+	if cond < 0.6:
+		var smear := A.mi(card, A.box_mesh(Vector3(card_d * 0.6, 0.002, 0.05)), Vector3(-card_d * 0.15, 0.004, 0.09), A.plain(Color(0.5, 0.27, 0.12), 0.95))
+		smear.rotation.y = 0.5
+
+
 func _entry_tip(e: Dictionary, price: int, why: String) -> String:
 	var id := String(e["id"])
 	match String(e["kind"]):
@@ -738,11 +858,17 @@ func _entry_tip(e: Dictionary, price: int, why: String) -> String:
 			var tip := "%s\n%s\n%s\n" % [PartDB.part_name(id).to_upper(), Loot.describe_instance(inst), PartDB.describe(id)]
 			if why != "":
 				return tip + "Can't sell: " + why + ("  (swap it out at the link rig first)" if why == "Equipped" else "")
+			var bay := HomeRecycler.stored_in_bay(String(e["uid"]))
+			if bay >= 0:
+				tip += "In the build saved in Robot Storage bay %d\n" % (bay + 1)
 			return tip + "Click to offer this copy for %d Credits" % price
 		"set":
 			var prog := LootVault.set_progress(String(e["set"]))
 			return "%s\nComplete set: %d pieces + %d collector's bonus\nClick to offer the set for %d Credits" % [entry_name(e).to_upper(), int(prog["total"]), int(prog["bonus"]), price]
-	return "%s\n%s\nClick to offer %s for %d Credits" % [Loot.item_name(id).to_upper(), String(Loot.item_info(id).get("desc", "")), "the stack" if int(e["n"]) > 1 else "it", price]
+	var tip2 := "%s\n%s\n" % [Loot.item_name(id).to_upper(), String(Loot.item_info(id).get("desc", ""))]
+	if sale_warning(e) != "":
+		tip2 += "Selling it breaks your complete set (sell the SET tag for the bonus)\n"
+	return tip2 + "Click to offer %s for %d Credits" % ["the stack" if int(e["n"]) > 1 else "it", price]
 
 
 ## The mat entry for a key (uid / "item:<id>" / "set:<id>"), or for a part
@@ -760,9 +886,7 @@ func sell_node(key: String) -> Dictionary:
 ## Flips the mat to the page holding `key` (same matching as sell_node)
 ## and returns its entry, or {} if nothing on any page matches.
 func page_to(key: String) -> Dictionary:
-	var entries := mat_entries()
-	var pages := maxi(1, int(ceil(float(entries.size()) / PER_PAGE)))
-	for p in pages:
+	for p in mat_pages().size():
 		sell_page = p
 		refresh_mat()
 		var n := sell_node(key)
@@ -808,6 +932,7 @@ func offer_sell(key: String) -> void:
 	_return_buy()
 	_return_sell()
 	picked_sell = key
+	sell_armed = false
 	var m := n["model"] as Node3D
 	_sell_model = m
 	_spin = 0.0
@@ -822,12 +947,12 @@ func offer_sell(key: String) -> void:
 		"item":
 			say(String(["%s? Fence-grade, sure. %d Credits.", "Let me weigh %s... %d Credits, no haggling."][hash(key) % 2]) % [nm, price], 5.0)
 		_:
-			var lines := ["Hm. %s... seen better, seen worse. %d Credits.", "Let's have a look. Scuffed, but it works. %d Credits for the %s.", "%s, eh? I'll give you %d. Final offer. Probably."]
-			var line := String(lines[hash(String(n["id"])) % lines.size()])
-			if line.begins_with("Let's"):
-				say(line % [price, nm], 5.0)
-			else:
-				say(line % [nm, price], 5.0)
+			say(part_offer_line(GameState.get_instance(String(n["uid"])), price), 5.0)
+	var warn := sale_warning(n)
+	if warn != "":
+		# C124: warn up front; the register then wants two presses.
+		register_label.text = "SURE?"
+		say("Hold on, %s: %s. %d Credits if you still want to, hit the register twice." % [callsign(), warn, price], 7.0)
 	hub.set_hint(_hint())
 
 
@@ -836,6 +961,7 @@ func _return_sell() -> void:
 		return
 	var n := sell_node(picked_sell)
 	picked_sell = ""
+	sell_armed = false
 	_sell_model = null
 	register_label.text = ""
 	if not n.is_empty() and is_instance_valid(n["model"]):
@@ -852,6 +978,16 @@ func confirm_sell() -> bool:
 		say("Put something on the mat first, %s." % callsign(), 2.5)
 		return false
 	var n := sell_node(picked_sell)
+	var warn := sale_warning(n) if not n.is_empty() else ""
+	if warn != "" and not sell_armed:
+		# C124: a stored-build part or a set-breaking collectible: the first
+		# press only asks.
+		sell_armed = true
+		keeper_act("inspect", 1.2)
+		register_label.text = "SURE?"
+		say("Sure, %s? %s. Hit the register again if you mean it." % [callsign(), warn[0].to_upper() + warn.substr(1)], 6.0)
+		return false
+	sell_armed = false
 	var price := 0
 	if not n.is_empty():
 		match String(n["kind"]):
@@ -982,6 +1118,8 @@ func _hint() -> String:
 		h = "[Enter] / BELL: buy it    click it again to put it back    "
 	elif pick_mode:
 		return "PICKING: click copies on the mat to tick them    [Enter] / REGISTER: sell %d for %d Cr    PICK key: back to one at a time    [Esc] leave" % [bundle.size(), bundle_total()]
+	elif picked_sell != "" and sale_warning(sell_node(picked_sell)) != "":
+		h = "[Enter] / REGISTER twice: sell it anyway    click it again to keep it    "
 	elif picked_sell != "":
 		h = "[Enter] / REGISTER: accept the offer    click it again to keep it    "
 	return h + "Click a spare, valuable or set on the mat to sell    [Left/Right] page    [Esc] leave"

@@ -46,6 +46,8 @@ var rng := RandomNumberGenerator.new()
 var run_over: bool = false
 var _fame_stats0: Dictionary = {}   # fame: HubState.stats when the link went in
 var raid_fame_paid: int = 0         # fame: Fame paid for this run (0 until extract)
+var condition: Dictionary = {}      # C61: this run's yard condition (YardConditions)
+var bounty_paid: int = 0            # C61: Bounty Season Credits paid on extract
 var junk_run: bool = false
 var extract_timer: float = 0.0
 var hold_seconds: float = 5.0
@@ -110,6 +112,7 @@ func _ready() -> void:
 		weather.force(forecast)
 	weather.weather_changed.connect(_on_weather_changed)
 	weather.lightning_strike.connect(_on_lightning)
+	condition = YardConditions.apply(self, map_id)  # C61: per-run yard condition (before loot/bots spawn)
 
 	var spawn := MapDB.v3(cfg.get("spawn", [0, 72]))
 	var keep_clear: Array = [{"pos": spawn, "radius": 18.0}]
@@ -141,6 +144,7 @@ func _ready() -> void:
 
 	director = EnemyDirector.new()
 	director.name = "EnemyDirector"
+	director.condition = condition  # C61: Heavy Patrols / Bounty Season
 	add_child(director)
 	director.setup(self, map_id, rng)
 	director.wave_spawned.connect(func(_i: int) -> void:
@@ -173,6 +177,8 @@ func _ready() -> void:
 	log_msg("Link established. %s, %s." % [MapDB.zone(map_id, "outer").get("name", "Outer Yard"), cfg.get("name", map_id)])
 	log_msg("Weather: %s. %s" % [weather.display_name, weather.description])
 	log_msg(ExitPlan.live_line(extract_points))  # C47: which Outer Yard exits are live this run
+	if not YardConditions.is_quiet(condition):  # C61
+		log_msg("Yard condition: %s. %s" % [String(condition.get("name", "")), String(condition.get("description", ""))])
 	if one_way_red and not red_gates.is_empty():
 		log_msg("Red Yard to the north: rival pilots, elite bots, better loot. Its gates are ONE WAY: once in, you extract from inside. Press M for the map.")
 	else:
@@ -514,6 +520,7 @@ func end_run(extracted: bool) -> void:
 		nemesis.after_finish(extracted)
 	if extracted:  # fame: raids are a real Fame source (paid on extract only)
 		_pay_raid_fame(zone)
+		_pay_bounty()  # C61: Bounty Season
 	if quit_severed:  # run integrity: say why on the LAST RUN board
 		GameState.last_report = "[Quit mid-run] " + GameState.last_report
 		GameState.save_game()
@@ -538,6 +545,29 @@ func end_run(extracted: bool) -> void:
 ## Raid Fame (FameRank.raid_fame): extract by zone + map, plus bosses,
 ## rivals and bots this pilot destroyed this run (HubState.stats deltas
 ## since the link went in). Adds a "Fame" line to the LAST RUN board.
+## C61: Bounty Season pays Credits per rogue bot / rival destroyed this run.
+func _pay_bounty() -> void:
+	var hs := get_node_or_null("/root/HubState")
+	if hs == null or not (condition.has("bounty_bot") or condition.has("bounty_rival")):
+		return
+	var st: Dictionary = hs.get("stats")
+	var bots := int(st.get("bots_destroyed", 0)) - int(_fame_stats0.get("bots_destroyed", 0))
+	var rivals := int(st.get("rival_kills", 0)) - int(_fame_stats0.get("rival_kills", 0))
+	bounty_paid = YardConditions.bounty(condition, bots, rivals)
+	if bounty_paid <= 0:
+		return
+	hs.call("change", "credits", bounty_paid, "bounty_season")
+	var line := "Bounty Season: +%d Credits (%d bots, %d rivals)" % [bounty_paid, bots, rivals]
+	log_msg(line)
+	hud.center_text += "\n" + line
+	GameState.last_report += " " + line + "."
+	GameState.save_game()
+
+
+func _exit_tree() -> void:
+	Loot.scrap_mult = 1.0  # C61: Scrap Rush ends with the yard
+
+
 func _pay_raid_fame(zone: String) -> void:
 	var hs := get_node_or_null("/root/HubState")
 	if hs == null:
@@ -701,6 +731,8 @@ func _build_extracts() -> void:
 	for cfg in ExitPlan.live_extracts(map_id, get_meta("exits") if has_meta("exits") else null):  # C47: this run's live exits
 		var p := ExtractPoint.new()
 		p.setup(cfg, MapDB.extract_radius())
+		if p.mode == "call_in":  # C61: Lift Strike
+			p.call_seconds = YardConditions.call_seconds(condition, p.call_seconds)
 		add_child(p)
 		extract_points.append(p)
 		p.called.connect(_on_extract_called)

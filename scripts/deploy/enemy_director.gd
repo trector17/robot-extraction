@@ -66,6 +66,7 @@ var sleep_distance: float = 140.0     # robots farther than this from the player
 var wake_margin: float = 10.0         # hysteresis: wake again at sleep_distance - margin
 var rival_wake_radius: float = 60.0   # robots near a rival stay awake (rival fights)
 var lod_interval: float = 0.5
+var condition: Dictionary = {}       # C61: the run's yard condition (set before setup)
 var spawn_clearance: float = 35.0     # roster robots never spawn this close to the player
 var rivals_enabled: bool = true
 
@@ -112,6 +113,8 @@ func setup(p_world: Node3D, p_map_id: String, p_rng: RandomNumberGenerator) -> v
 		rival_cfg.merge(rc, true)
 	if MapDB.zone(map_id, "red").is_empty():
 		rivals_enabled = false
+	if condition.has("rival_max_bonus"):  # C61: Bounty Season
+		rival_cfg["max_alive"] = int(rival_cfg.get("max_alive", 3)) + int(condition["rival_max_bonus"])
 	wave_armed.clear()
 	for w in alert_cfg["waves"]:
 		wave_armed.append(true)
@@ -168,6 +171,8 @@ func _spawn_entry(zone_id: String, entry: Dictionary, legacy_squads: Dictionary)
 		push_warning("EnemyDirector: unknown enemy type '%s'" % type_id)
 		return
 	var count := int(entry.get("count", 1))
+	if not entry.has("at"):  # C61: Heavy Patrols (fixed-spot bosses stay single)
+		count = YardConditions.roster_count(condition, count)
 	var squad_size := int(entry.get("squad_size", 1))
 	var spots := _zone_spots(zone_id)
 	var anchor := Vector3.INF          # current squad_size anchor

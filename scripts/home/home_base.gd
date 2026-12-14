@@ -368,17 +368,12 @@ static func take_rested_bonus() -> float:
 
 # ----------------------------------------------------------- intel table
 ## The Intel Table's forecast weather for the next run on map_id, or "" when
-## the pilot has no table or hasn't pulled intel for this run.
+## the pilot has no table. C61: the forecast is rolled per map + run number
+## (YardConditions.weather_for), so every map has one and it never drifts.
 static func forecast_weather(map_id: String) -> String:
 	if not is_built("intel_table"):
 		return ""
-	var intel: Variant = state().get("intel", {})
-	if not (intel is Dictionary):
-		return ""
-	var d: Dictionary = intel
-	if String(d.get("map", "")) != map_id or int(d.get("run", -1)) != GameState.runs:
-		return ""
-	return String(d.get("weather", ""))
+	return YardConditions.weather_for(map_id)
 
 
 # ---------------------------------------------------------------- spawn

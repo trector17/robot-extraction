@@ -110,11 +110,11 @@ func _build(compact: bool) -> void:
 	sub_l.clip_text = true
 	sub_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	mid.add_child(sub_l)
-	var cond := float(inst.get("condition", 1.0))
-	mid.add_child(Style.label("%d%%" % int(floor(cond * 100.0 + 0.001)), 12, Style.condition_color(cond)))
+	var cd := Style.cond_display(id, inst)  # C123: "95→60%" while jury-rigged
+	mid.add_child(Style.label(String(cd["text"]), 12, cd["color"]))
 
 	var bar := MeterBar.new(4)
-	bar.set_values(cond, 1.0, Style.condition_color(cond))
+	bar.set_values(float(cd["value"]), 1.0, cd["color"])
 	col.add_child(bar)
 
 	var affixes: Array = inst.get("affixes", [])

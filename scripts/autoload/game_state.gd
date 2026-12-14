@@ -202,6 +202,7 @@ func add_part(part: Variant, condition: float = 1.0) -> String:
 	if not PartDB.parts.has(String(inst.get("id", ""))):
 		push_warning("GameState.add_part: unknown part %s" % inst.get("id", ""))
 		return ""
+	inst.erase("jury")  # C123: a part entering the stash isn't fitted (equip() sets it again)
 	if String(inst.get("uid", "")) == "" or get_instance(String(inst["uid"])).size() > 0:
 		inst["uid"] = "p_%d" % next_uid
 		next_uid += 1
@@ -385,7 +386,9 @@ func is_equipped(uid: String) -> bool:
 ## jury = true to fit a part one tier over your assembly "jury-rigged":
 ## its affixes are off and its condition counts as at most 60%
 ## (HomeBase.JURY_*, applied in BuildStats.effective_part).
-func equip(slot: String, uid: String, jury: bool = false) -> String:
+## C123: a fresh jury-rig costs Scrap (HomeBase.jury_cost, data/home);
+## pay = false re-fits one already paid for (field settle).
+func equip(slot: String, uid: String, jury: bool = false, pay: bool = true) -> String:
 	if not PartDB.SLOT_TYPES.has(slot):
 		return "Unknown slot %s." % slot
 	if uid == "":
@@ -409,6 +412,13 @@ func equip(slot: String, uid: String, jury: bool = false) -> String:
 			return tier_why
 		if not HomeBase.can_jury_rig(tier):
 			return "Too far over your assembly to jury-rig. " + tier_why
+		# Not fitted, so this is a fresh fit: a "jury" flag left on a stashed
+		# part (jury-rigged in the field, bagged, extracted) is no receipt.
+		if pay:
+			var short := HomeBase.jury_pay_block(tier)
+			if short != "":
+				return short
+			HomeBase.pay_jury(tier, String(p.get("name", "")))
 		inst["jury"] = true
 	elif tier_why == "" and not _loading:
 		inst.erase("jury")  # fits properly now (assembly upgraded)
@@ -562,7 +572,10 @@ func apply_wear(amount: float) -> void:
 	for inst in equipped_instances().values():
 		if String(PartDB.get_part(String(inst["id"])).get("slot", "")) == "chip":
 			continue
-		inst["condition"] = maxf(0.0, float(inst["condition"]) - amount)
+		var a := amount
+		if BuildStats.is_jury(String(inst["id"]), inst):
+			a *= HomeBase.jury_wear_mult()  # C123: jury-rigged parts strain harder
+		inst["condition"] = maxf(0.0, float(inst["condition"]) - a)
 
 
 # ------------------------------------------------------------- run results
@@ -836,6 +849,9 @@ func load_game() -> void:
 			if equip(slot, String(eq.get(slot, ""))) != "":
 				equipped[slot] = ""
 		_loading = false
+		for inst in inventory:
+			if not is_equipped(String(inst.get("uid", ""))):
+				inst.erase("jury")  # stale flag from an older save (C123)
 	# Slots added after a save was made (AI chip, head): grant their starter part once.
 	var sg: Variant = data.get("starters_granted", [])
 	starters_granted = sg if sg is Array else []

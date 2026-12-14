@@ -62,6 +62,7 @@ func _run() -> void:
 	_test_data()
 	await _test_slam()
 	await _test_phases()
+	await _test_anchor_midwindup()
 	await _test_plain_boss()
 	await _test_bar()
 	for p in [GameState.save_path, HubState.save_path, LootVault.save_path]:
@@ -211,6 +212,37 @@ func _test_phases() -> void:
 	e.take_hit("core", 99999.0, "energy", player)
 	await _frames(2)
 	check(e.dead and not f.winding_up(), "boss dies cleanly")
+
+
+## Codex P2: breaking the legs mid-wind-up widens slam_radius (ANCHORED),
+## but the slam already in flight must resolve with the radius its marker
+## telegraphed; the wider radius applies from the next slam.
+func _test_anchor_midwindup() -> void:
+	await _make_arena()
+	var e := _boss(Vector3(0, 0, -20))
+	var f := BossFight.of(e)
+	e.take_hit("weapon_r", 1.0, "kinetic", player)
+	var gap := (BossFight.SLAM_RADIUS + BossFight.SLAM_RADIUS * 1.3) * 0.5  # ~5.2 m
+	var aim := player.global_position + Vector3(gap, 0, 0)
+	var hp0 := _chassis_hp(player)
+	f.start_slam(aim)
+	await _frames(20)
+	check(f.winding_up(), "anchor test: slam winding up")
+	e.take_hit("legs", 99999.0, "kinetic", player)
+	f.slam_cd = 999.0
+	check(f.phase == "anchored" and f.slam_radius > gap, "legs broke mid-wind-up -> ANCHORED, wider radius queued")
+	var marker := arena.find_child("BossSlamMarker", true, false) as Node3D
+	check(marker != null and is_equal_approx(marker.scale.x, BossFight.SLAM_RADIUS), "marker keeps the telegraphed size")
+	await _frames(int(BossFight.SLAM_WINDUP * 60.0) + 10)
+	check(f.slams == 1 and f.last_slam_hits == 0 and is_equal_approx(_chassis_hp(player), hp0), "standing %.2f m out (outside the telegraphed circle) is not hit" % gap)
+	# The next slam uses the wider anchored radius, and its marker shows it.
+	player.stagger_timer = 0.0
+	f.start_slam(player.global_position + Vector3(gap, 0, 0))
+	await _frames(5)
+	marker = arena.find_child("BossSlamMarker", true, false) as Node3D
+	check(marker != null and is_equal_approx(marker.scale.x, f.slam_radius), "next slam's marker shows the wider radius")
+	await _frames(int(BossFight.SLAM_WINDUP * 60.0) + 10)
+	check(f.slams == 2 and f.last_slam_hits == 1 and _chassis_hp(player) < hp0, "next slam hits at %.2f m" % gap)
 
 
 func _test_plain_boss() -> void:

@@ -52,7 +52,8 @@ var phases_seen: Array[String] = ["guard"]
 var slam_cd: float = SLAM_FIRST
 var windup: float = 0.0          # > 0 while the slam is winding up
 var slam_target: Vector3 = Vector3.ZERO
-var slam_radius: float = SLAM_RADIUS
+var slam_radius: float = SLAM_RADIUS   # current phase's radius (next slam)
+var active_radius: float = SLAM_RADIUS # radius the in-flight slam telegraphed
 var slams: int = 0
 var last_slam_hits: int = 0
 var vents: int = 0
@@ -251,6 +252,9 @@ func start_slam(pos: Vector3) -> void:
 	if not hit.is_empty():
 		slam_target.y = (hit["position"] as Vector3).y
 	windup = SLAM_WINDUP
+	# Snapshot: the slam resolves with the radius its marker shows, even if a
+	# phase change (ANCHORED) widens slam_radius mid-wind-up.
+	active_radius = slam_radius
 	slam_cd = float(COOLDOWN.get(phase, 8.0))
 	_build_marker()
 	_build_glow()
@@ -279,9 +283,9 @@ func _land() -> void:
 		var to := t.global_position - c
 		to.y = 0.0
 		var d := to.length()
-		if d > slam_radius:
+		if d > active_radius:
 			continue
-		var fall := 1.0 - 0.4 * clampf(d / slam_radius, 0.0, 1.0)
+		var fall := 1.0 - 0.4 * clampf(d / active_radius, 0.0, 1.0)
 		var away := to.normalized() if d > 0.2 else (c - robot.global_position).normalized()
 		away.y = 0.0
 		t.apply_knockback(away.normalized() * SLAM_IMPULSE * fall + Vector3.UP * 4.0)
@@ -317,7 +321,7 @@ func _build_marker() -> void:
 	root.name = "BossSlamMarker"
 	parent.add_child(root)
 	root.global_position = slam_target + Vector3(0, 0.06, 0)
-	root.scale = Vector3(slam_radius, 1.0, slam_radius)
+	root.scale = Vector3(active_radius, 1.0, active_radius)
 	var base := MeshInstance3D.new()
 	var cm := CylinderMesh.new()
 	cm.top_radius = 1.0
@@ -434,14 +438,14 @@ func _impact_fx(parent: Node, c: Vector3) -> void:
 	var top := robot.chest_point() + Vector3(0, 0.8, 0)
 	GadgetFx.bolt(parent, top, c + Vector3(0, 0.3, 0), Color(1.0, 0.6, 0.3), 0.35, 0.3, 0.16)
 	GadgetFx.bolt(parent, c + Vector3(0, 14, 0), c + Vector3(0, 0.2, 0), Color(1.0, 0.85, 0.5), 0.3, 0.5, 0.2)
-	AbilityFx.shock_wall(parent, c, C_SLAM, slam_radius * 1.15, 0.45)
-	GadgetFx.ring(parent, c, C_SLAM.lerp(Color.WHITE, 0.4), slam_radius * 1.2, 0.45, 0.08)
-	GadgetFx.ring(parent, c + Vector3(0, 0.2, 0), C_CORE, slam_radius * 0.8, 0.6, 0.16)
-	GadgetFx.flash(parent, c + Vector3(0, 1.5, 0), C_SLAM, 6.0, slam_radius * 3.0, 0.4)
+	AbilityFx.shock_wall(parent, c, C_SLAM, active_radius * 1.15, 0.45)
+	GadgetFx.ring(parent, c, C_SLAM.lerp(Color.WHITE, 0.4), active_radius * 1.2, 0.45, 0.08)
+	GadgetFx.ring(parent, c + Vector3(0, 0.2, 0), C_CORE, active_radius * 0.8, 0.6, 0.16)
+	GadgetFx.flash(parent, c + Vector3(0, 1.5, 0), C_SLAM, 6.0, active_radius * 3.0, 0.4)
 	VfxKit.flash_quad(parent, c + Vector3(0, 1.0, 0), Color(1.0, 0.7, 0.4), 5.0, 0.35)
-	VfxKit.puffs(parent, c + Vector3(0, 0.2, 0), 16, 1.3, VfxKit.dust_ramp(Color(0.6, 0.55, 0.48)), slam_radius * 0.9, 1.6, 0.3)
+	VfxKit.puffs(parent, c + Vector3(0, 0.2, 0), 16, 1.3, VfxKit.dust_ramp(Color(0.6, 0.55, 0.48)), active_radius * 0.9, 1.6, 0.3)
 	VfxKit.debris(parent, c + Vector3(0, 0.3, 0), 14, Color(0.25, 0.22, 0.2), 9.0)
-	VfxKit.scorch_mark(parent, c + Vector3(0, 0.5, 0), slam_radius * 0.8)
+	VfxKit.scorch_mark(parent, c + Vector3(0, 0.5, 0), active_radius * 0.8)
 	AbilityFx.sound(robot, "explosion", 2.0, 0.6)
 	GadgetFx.sound(get_tree(), "thud", c + Vector3(0, 1, 0), 3.0, 0.55)
 	var y := get_tree().get_first_node_in_group("yard")

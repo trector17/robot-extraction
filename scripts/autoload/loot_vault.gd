@@ -92,6 +92,13 @@ func run_add_crate(tier: int) -> void:
 
 
 ## Called from GameState.finish_run. Returns a short report line.
+## Debrief line for banked crates (playtest 2 SELL-10): where to open them.
+static func crack_hint() -> String:
+	if HomeBase.is_built("workbench"):
+		return "Crack crates at your Workbench or the Pilot Bay crate counter."
+	return "Crack crates at the Pilot Bay crate counter."
+
+
 func bank_run(extracted: bool) -> String:
 	var parts_txt: Array[String] = []
 	for id in run_items:
@@ -116,6 +123,9 @@ func bank_run(extracted: bool) -> String:
 			stored += 1
 		if txt != "":
 			report = " Also banked: %s." % txt
+		if not run_crates.is_empty():
+			# SELL-10: say where banked crates get opened.
+			report += " " + crack_hint()
 		if stored > 0:
 			_bump_stat("crates_hauled", stored)
 		if not overflow.is_empty() and not run_crates.is_empty():

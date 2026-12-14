@@ -525,6 +525,10 @@ static func _deg(x: float) -> String:
 func _tab_gameplay() -> Control:
 	var pv := _scroll_page("Gameplay")
 	var v: VBoxContainer = pv[1]
+	# ECON-6: the profile picker leads the page, so it's visible without
+	# scrolling at 720p.
+	_section(v, "Economy profile")
+	_profile_row(v)
 	_section(v, "Aim and camera")
 	_slider(v, "mouse_sens", "Mouse sensitivity", 0.2, 3.0, 0.05, _mult)
 	_slider(v, "stick_sens", "Stick sensitivity", 0.3, 2.5, 0.05, _mult)
@@ -542,8 +546,6 @@ func _tab_gameplay() -> Control:
 	_toggle(v, "show_fps", "Show FPS counter")
 	_toggle(v, "show_build_stamp", "Show build stamp", "Faint version, commit and profile in the bottom-right corner, so screenshots say which build they came from. F8 saves a bug report on any screen.")
 	_toggle(v, "close_window_on_hit", "Close loot window when hit", "Off: the loot window and Tab inventory flash red and show TAKING FIRE. On: a hit closes them so you can fight back.")
-	_section(v, "Economy profile")
-	_profile_row(v)
 	return pv[0]
 
 

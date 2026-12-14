@@ -305,8 +305,22 @@ static func unlock_block_reason() -> String:
 	if not ignore_level and pilot_level() < unlock_level():
 		return "Reach pilot level %d to buy a home lot (you're level %d)." % [unlock_level(), pilot_level()]
 	if not can_afford(lot_cost()):
-		return "A home lot costs %s." % cost_text(lot_cost())
+		return "A home lot costs %s. %s." % [cost_text(lot_cost()), have_text(lot_cost())]
 	return ""
+
+
+## "You have 1,110 / 2,500 Cr, 389 / 200 Scrap": what you hold against each
+## part of a cost (playtest 2 ECON-10: say how short you are).
+static func have_text(cost: Dictionary) -> String:
+	var hs := _hub_state()
+	var bits: Array[String] = []
+	for cur in ["credits", "scrap"]:
+		var need := int(cost.get(cur, 0))
+		if need <= 0:
+			continue
+		var have := int(hs.call("balance", cur)) if hs else 0
+		bits.append("%s / %s %s" % [_num(have), _num(need), "Cr" if cur == "credits" else "Scrap"])
+	return "You have " + ", ".join(bits) if not bits.is_empty() else ""
 
 
 ## Buys the lot and builds the starter stations. Returns "" or an error.

@@ -50,8 +50,8 @@ static func scrap_bonus() -> float:
 	return HomeBase.station_value("recycler", "scrap_bonus", 0.0)
 
 
-## Breakdown value before the bonus (what the brokers would pay; junk gets
-## half a tier-1 part's scrap value since brokers pay nothing for it).
+## Breakdown value before the bonus (the Workshop's one break-down price;
+## junk gets half a tier-1 part's scrap value, where the Workshop pays 0).
 static func base_value(inst: Dictionary) -> int:
 	var id := String(inst.get("id", ""))
 	if PartDB.is_junk(id) or Loot.part_tier(id) == 0:

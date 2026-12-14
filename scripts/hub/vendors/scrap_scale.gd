@@ -38,6 +38,20 @@ var _brass := Color(0.78, 0.62, 0.28)
 var _scrap_mats: Array[StandardMaterial3D] = [A.painted(Color(0.5, 0.33, 0.2), 0.7), A.metal(Color(0.55, 0.55, 0.58), 0.45), A.painted(Color(0.35, 0.3, 0.26), 0.6), A.metal(Color(0.7, 0.5, 0.3), 0.4), A.painted(Color(0.3, 0.4, 0.45), 0.5)]
 
 
+## SELL-14: Tally's bubble sits above and to the right of the LED readout
+## board (which stands between her and the counter camera), and draws on top.
+func say(text: String, seconds: float = 3.5) -> void:
+	bubble_h = 2.45
+	super.say(text, seconds)
+	if keeper.is_empty():
+		return
+	var l := (keeper["root"] as Node3D).get_node_or_null("SpeechBubble") as Label3D
+	if l:
+		l.global_position += global_transform.basis * Vector3(0, 0, 0.3)   # counter +z is screen right
+		l.no_depth_test = true
+		l.render_priority = 10
+
+
 func build() -> void:
 	var brass := A.brass()
 	var dark_brass := A.metal(Color(0.55, 0.4, 0.2), 0.35)

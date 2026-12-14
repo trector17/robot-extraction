@@ -24,6 +24,7 @@ const REVEAL_MAX_TIME := 3.0      # longest crate shake, seconds
 var credits_label: Label
 var scrap_label: Label
 var status_label: Label
+var _confirm_key: String = ""   # fence button armed by a first click (sale warning)
 var tabs: TabContainer
 var stash_box: VBoxContainer
 var valuables_box: VBoxContainer
@@ -195,7 +196,8 @@ func _refresh_stash() -> void:
 		var inst := GameState.get_instance(uid)
 		var col := Loot.tier_color(Loot.part_tier(id))
 		var h := _row(stash_box, col.darkened(0.55))
-		var name_l := _label(_copy_text(inst), 17, col)
+		var in_bay := HomeRecycler.stored_in_bay(uid)
+		var name_l := _label(_copy_text(inst) + ("   [in bay %d build]" % (in_bay + 1) if in_bay >= 0 else ""), 17, col)
 		name_l.tooltip_text = PartDB.describe(id)
 		name_l.mouse_filter = Control.MOUSE_FILTER_PASS
 		h.add_child(_expand(name_l, 380))
@@ -210,7 +212,10 @@ func _refresh_stash() -> void:
 			h.add_child(_label("Junk: no value", 15, DIM))
 			continue
 		h.add_child(_expand(Currency.tag("credits", "Gearhead's: %d CR" % VendorLogic.instance_price(inst), 14, DIM), 150))
-		h.add_child(Currency.on_button(_button("Fence  +%d CR" % LootVault.fence_part_value(uid), _do.bind(LootVault.fence_part.bind(uid))), "credits"))
+		var pwarn := VendorLogic.sale_warning({"kind": "part", "id": id, "uid": uid, "n": 1})
+		var pb := _button(("Fence  +%d CR" if _confirm_key != uid else "Sure? Fence  +%d CR") % LootVault.fence_part_value(uid),
+			_do_warned.bind(uid, pwarn, LootVault.fence_part.bind(uid)), true, "" if pwarn == "" else _warn_tip(pwarn))
+		h.add_child(Currency.on_button(pb, "credits"))
 	# C37: parts stored inside a stashed chassis stay listed, so they never
 	# look lost. Take one out to fence it.
 	for hp in Holds.held_parts():
@@ -320,7 +325,11 @@ func _refresh_collection() -> void:
 		h.add_child(_expand(_label("[%s %s]  %s" % [Loot.tier_name(int(info.get("tier", 1))), tag, String(info.get("desc", ""))], 13, DIM), 380))
 		var each := Loot.item_sell_value(id)
 		if each > 0 and t == "collectible":
-			h.add_child(Currency.on_button(_button("Fence 1  +%d CR" % LootVault.item_sale_price(id, 1, LootVault.fence_rate()), _do.bind(LootVault.fence_item.bind(id, 1))), "credits"))
+			var iwarn := VendorLogic.sale_warning({"kind": "item", "id": id, "n": 1})
+			var ck: String = "item:" + str(id)
+			var ib := _button(("Fence 1  +%d CR" if _confirm_key != ck else "Sure? Fence 1  +%d CR") % LootVault.item_sale_price(id, 1, LootVault.fence_rate()),
+				_do_warned.bind(ck, iwarn, LootVault.fence_item.bind(id, 1)), true, "" if iwarn == "" else _warn_tip(iwarn))
+			h.add_child(Currency.on_button(ib, "credits"))
 		elif t != "collectible":
 			h.add_child(_label("Used in the yard", 14, ACCENT))
 
@@ -485,9 +494,26 @@ func _take_out_held(uid: String, holder: String) -> void:
 
 ## Runs a LootVault operation and shows its message.
 func _do(op: Callable) -> void:
+	_confirm_key = ""
 	var r: Dictionary = op.call()
 	show_status(String(r.get("msg", "")), bool(r.get("ok", false)))
 	refresh()
+
+
+## Fences straight away, or, when `warn` says the sale costs you something
+## (a part a stored build uses, the last piece of a complete set), only on a
+## second click of the same button (playtest 2 SELL-7, SELL-12).
+func _do_warned(key: String, warn: String, op: Callable) -> void:
+	if warn != "" and _confirm_key != key:
+		_confirm_key = key
+		show_status("Careful: %s. Click again to fence it anyway." % warn, false)
+		refresh()
+		return
+	_do(op)
+
+
+static func _warn_tip(warn: String) -> String:
+	return "Careful: %s.\nFencing asks for a second click." % warn
 
 
 func show_status(msg: String, ok: bool = true) -> void:

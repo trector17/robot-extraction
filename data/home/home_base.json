@@ -33,7 +33,7 @@
        {"name": "Mk II", "level": 26, "cost": {"credits": 9000, "scrap": 900}, "xp_bonus": 0.15, "desc": "Rested runs earn +15% pilot XP"}
      ]},
     {"id": "recycler", "name": "Recycler", "room": "hangar",
-     "desc": "Breaks junk-tier parts into Scrap at a better rate than the vendors.",
+     "desc": "Breaks parts into Scrap for more than the Workshop pays, and pays Scrap for junk the Workshop calls worthless.",
      "levels": [
        {"name": "Mk I", "level": 7, "cost": {"credits": 1200, "scrap": 150}, "scrap_bonus": 0.15},
        {"name": "Mk II", "level": 24, "cost": {"credits": 8000, "scrap": 1000}, "scrap_bonus": 0.30, "desc": "+30% Scrap from recycled junk"}

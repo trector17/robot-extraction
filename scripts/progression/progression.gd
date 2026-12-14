@@ -181,6 +181,8 @@ static func can_buy(id: String) -> String:
 		return "Unknown perk."
 	if rank(id) >= int(d.get("ranks", 1)):
 		return "Max rank."
+	if is_keystone(id) and rank(id) <= 0 and keystones_linked().size() >= keystone_limit():
+		return "Only %d keystone can be linked at a time (%s). Respec to swap." % [keystone_limit(), String(perk_def(keystones_linked()[0]).get("name", ""))]
 	var missing := missing_requirements(id)
 	if missing != "":
 		return missing
@@ -246,6 +248,107 @@ static func respec() -> String:
 	events.perks_changed.emit()
 	_save()
 	return ""
+
+
+# -------------------------------------------------------------- keystones
+## C86: keystone perks sit at the foot of a branch and trade a big bonus for
+## a drawback (data: "keystone": true, "drawback": text).
+static func is_keystone(id: String) -> bool:
+	return bool(perk_def(id).get("keystone", false))
+
+
+static func keystone_limit() -> int:
+	return int(data().get("bay_perks", {}).get("keystone_limit", 1))
+
+
+## Keystones currently linked (rank > 0), in data order.
+static func keystones_linked(pset: Variant = null) -> Array[String]:
+	var ps: Dictionary = pset if pset is Dictionary else perks
+	var out: Array[String] = []
+	for d in perk_defs():
+		var id := String(d["id"])
+		if bool(d.get("keystone", false)) and int(ps.get(id, 0)) > 0:
+			out.append(id)
+	return out
+
+
+## The drawback line of a keystone ("" for normal perks).
+static func perk_drawback_text(id: String) -> String:
+	return String(perk_def(id).get("drawback", ""))
+
+
+# --------------------------------------------------------- bay perk sets
+## C86: each Robot Storage bay remembers the perk set it was stored with.
+## A copy of the current ranks, for saving into a bay.
+static func perk_snapshot() -> Dictionary:
+	return perks.duplicate()
+
+
+static func relink_cost() -> int:
+	return int(data().get("bay_perks", {}).get("relink_cost", 0))
+
+
+static func same_perk_set(a: Dictionary, b: Dictionary) -> bool:
+	for id in a:
+		if int(a[id]) != int(b.get(id, 0)):
+			return false
+	for id in b:
+		if int(b[id]) != int(a.get(id, 0)):
+			return false
+	return true
+
+
+## Short summary of a perk set: "12 pts  ·  KEYSTONE Bulwark Core".
+static func perk_set_summary(pset: Dictionary) -> String:
+	var n := 0
+	for id in pset:
+		if not perk_def(String(id)).is_empty():
+			n += int(pset[id])
+	var ks := keystones_linked(pset)
+	var txt := "%d perk pt%s" % [n, "" if n == 1 else "s"]
+	if not ks.is_empty():
+		txt += "  ·  KEYSTONE %s" % String(perk_def(ks[0]).get("name", ks[0]))
+	return txt
+
+
+## Re-links the Neural Link to `target` (perk id -> rank). Ranks are bought
+## again in tree order under the normal rules, so a set saved at a higher
+## level, or from older data, keeps what still fits and lists the rest.
+## Returns {ok, changed, msg, dropped: [names], cost}.
+static func apply_perk_set(target: Dictionary) -> Dictionary:
+	var out := {"ok": true, "changed": false, "msg": "", "dropped": [], "cost": 0}
+	if same_perk_set(target, perks):
+		return out
+	var cost := relink_cost()
+	if cost > 0:
+		var hs := _hub_state()
+		if hs == null or not bool(hs.call("change", "credits", -cost, "pilot_relink")):
+			out["ok"] = false
+			out["msg"] = "Re-linking that bay's perks costs %d Credits." % cost
+			return out
+		out["cost"] = cost
+	perks = {}
+	var progress := true
+	while progress:
+		progress = false
+		for d in perk_defs():
+			var id := String(d["id"])
+			if rank(id) < int(target.get(id, 0)) and can_buy(id) == "":
+				perks[id] = rank(id) + 1
+				progress = true
+	var dropped: Array = []
+	for id in target:
+		var want := int(target[id])
+		if want > rank(String(id)) and not perk_def(String(id)).is_empty():
+			dropped.append("%s %d/%d" % [String(perk_def(String(id)).get("name", id)), rank(String(id)), want])
+	out["dropped"] = dropped
+	out["changed"] = true
+	out["msg"] = "Neural Link re-linked: %s" % perk_set_summary(perks)
+	if not dropped.is_empty():
+		out["msg"] += ". Couldn't fit: %s" % ", ".join(dropped)
+	events.perks_changed.emit()
+	_save()
+	return out
 
 
 ## Short text for a perk's effect at a rank (current rank if -1).

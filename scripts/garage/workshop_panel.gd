@@ -21,7 +21,7 @@ const TAB_TITLES := {
 }
 const TAB_HELP := {
 	"repair": "Worn parts lose health and damage. Repairs restore them to 100%. Scrap-tier parts cost only Scrap; better parts also cost Credits.",
-	"fuse": "Fuse 3 copies of the same part at the same star level: the kept part gains a star (+6% stats) and is fully repaired. The other two are destroyed. Costs Scrap and Credits, more for higher tiers and stars.",
+	"fuse": "Fuse a part with 2 fodder points at the same star level: the kept part gains a star (+6% stats) and is fully repaired; the fodder is destroyed. An exact copy is worth 1 point. Any other part of the same slot and the same or higher tier also works: 1 point for the first star, ½ after that (1 if it shares the part's family). Costs Scrap and Credits, more for higher tiers and stars.",
 	"refine": "Refining raises a part one tier (+10% stats). Up to +2. The part must be above 50% condition. Reaching Refined or higher rolls a new affix (or upgrades the weakest one). Costs Scrap and Credits, priced by the tier it becomes.",
 	"affixes": "Reroll one affix of a part into a fresh one; the others stay locked in. Costs Scrap and Credits by tier, and each reroll of the same copy costs 50% more.",
 	"breakdown": "Break unequipped parts down into Scrap. Value depends on tier, refine, stars and condition. Junk parts are worthless. Family parts also give their family's salvage (Ion Coils, Piston Rods...) for Salvage recipes.",
@@ -174,7 +174,7 @@ func _update_titles() -> void:
 	var damaged := _damaged().size()
 	var fusable := 0
 	for g in _fuse_groups():
-		if int(g["partners"]) >= Workshop.FUSE_COUNT - 1:
+		if bool(g["ready"]):
 			fusable += 1
 	var avail := 0
 	for rid in PartDB.research_order:
@@ -324,12 +324,14 @@ func repair_all() -> int:
 
 
 # -------------------------------------------------------------------- fuse
-## One entry per (part id, stars) group with 2+ copies.
+## One entry per (part id, stars) group that can be fused now, has a spare
+## exact copy, or holds the focused part. C78: fodder may be other parts of
+## the same slot (Workshop.fuse_plan), so a lone part can be ready too.
 func _fuse_groups() -> Array:
 	var groups := {}
 	for inst in GameState.inventory:
 		var id := String(inst["id"])
-		if PartDB.is_junk(id) or int(inst["stars"]) >= Workshop.MAX_STARS:
+		if not Workshop.is_upgradable(inst) or int(inst["stars"]) >= Workshop.MAX_STARS:
 			continue
 		var key := "%s|%d" % [id, int(inst["stars"])]
 		if not groups.has(key):
@@ -338,8 +340,6 @@ func _fuse_groups() -> Array:
 	var out: Array = []
 	for key in groups:
 		var members: Array = groups[key]
-		if members.size() < 2:
-			continue
 		# Target: the focused part, else the equipped copy, else the best copy.
 		var target: Dictionary = {}
 		for m in members:
@@ -353,42 +353,102 @@ func _fuse_groups() -> Array:
 			members.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 				return (a["affixes"] as Array).size() + float(a["condition"]) + int(a["refine"]) > (b["affixes"] as Array).size() + float(b["condition"]) + int(b["refine"]))
 			target = members[0]
-		out.append({"uid": String(target["uid"]), "partners": Workshop.fuse_partners(String(target["uid"])).size(), "id": String(target["id"])})
+		var tu := String(target["uid"])
+		var plan := Workshop.fuse_plan(tu)
+		if members.size() < 2 and not bool(plan["ready"]) and tu != focus_uid:
+			continue
+		out.append({"uid": tu, "partners": Workshop.fuse_partners(tu).size(), "id": String(target["id"]),
+			"ready": bool(plan["ready"]), "plan": plan, "equipped": GameState.is_equipped(tu)})
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if (String(a["uid"]) == focus_uid) != (String(b["uid"]) == focus_uid):
+			return String(a["uid"]) == focus_uid
+		if bool(a["ready"]) != bool(b["ready"]):
+			return bool(a["ready"])
+		if bool(a["equipped"]) != bool(b["equipped"]):
+			return bool(a["equipped"])
 		if int(a["partners"]) != int(b["partners"]):
 			return int(a["partners"]) > int(b["partners"])
 		return PartDB.part_name(String(a["id"])) < PartDB.part_name(String(b["id"])))
 	return out
 
 
+## "uses: 2 copies" / "uses: 1 copy + Rust Rifle (½)" for a fuse plan.
+func _fodder_text(uid: String, plan: Dictionary) -> String:
+	var inst := GameState.get_instance(uid)
+	var copies := 0
+	var others: Array[String] = []
+	for f in plan["uids"]:
+		var o := GameState.get_instance(String(f))
+		if String(o["id"]) == String(inst["id"]):
+			copies += 1
+		else:
+			var v := Workshop.fodder_value(uid, String(f))
+			others.append("%s (%s)" % [PartDB.part_name(String(o["id"])), Workshop.points_text(v)])
+	var bits: Array[String] = []
+	if copies > 0:
+		bits.append("%d cop%s" % [copies, "y" if copies == 1 else "ies"])
+	bits.append_array(others)
+	return "none yet" if bits.is_empty() else " + ".join(bits)
+
+
+## True when the plan would burn a part of a higher base tier than `uid`.
+func _uses_better_tier(uid: String, plan: Dictionary) -> bool:
+	var t := int(PartDB.get_part(String(GameState.get_instance(uid)["id"])).get("tier", 0))
+	for f in plan["uids"]:
+		if int(PartDB.get_part(String(GameState.get_instance(String(f))["id"])).get("tier", 0)) > t:
+			return true
+	return false
+
+
 func _fill_fuse(top: Control, list: Control) -> void:
 	if focus_uid != "" and not GameState.get_instance(focus_uid).is_empty():
 		var fi := GameState.get_instance(focus_uid)
 		var n := Workshop.fuse_partners(focus_uid).size()
-		_focus_note(top, "Selected: %s %s  —  %d matching spare cop%s." % [PartDB.part_name(String(fi["id"])), Style.stars_text(int(fi["stars"])), n, "y" if n == 1 else "ies"])
+		var fp := Workshop.fuse_plan(focus_uid)
+		_focus_note(top, "Selected: %s %s  —  %d spare cop%s, %s fodder point%s ready of %s." % [
+			PartDB.part_name(String(fi["id"])), Style.stars_text(int(fi["stars"])), n, "y" if n == 1 else "ies",
+			Workshop.points_text(float(fp["points"])), "" if absf(float(fp["points"]) - 1.0) < 0.01 else "s", Workshop.points_text(float(fp["need"]))])
+	var rule := Style.label("Fodder: exact copy = 1 point  ·  same slot, same or higher tier = 1 point for the first star, ½ after  ·  same family = 1. Equipped and locked parts are never used.", 12, Style.TEXT_FAINT)
+	rule.name = "FodderRule"
+	rule.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	top.add_child(rule)
 	for g in _fuse_groups():
 		var uid := String(g["uid"])
 		var inst := GameState.get_instance(uid)
 		var stars := int(inst["stars"])
-		var partners := int(g["partners"])
+		var plan: Dictionary = g["plan"]
+		var ready := bool(g["ready"])
 		var c := Workshop.fuse_cost(uid)
 		var cr := Workshop.fuse_credits(uid)
-		var need := Workshop.FUSE_COUNT - 1 - partners
 		var from_s := Style.stars_text(stars) if stars > 0 else "0★"
-		var info := "%s → %s" % [from_s, Style.stars_text(stars + 1)]
-		if need > 0:
-			info = "%s → %s   ·   need %d more spare cop%s" % [from_s, Style.stars_text(stars + 1), need, "y" if need == 1 else "ies"]
-		var fb := _row(list, uid, info, "Fuse", need <= 0, fuse_part.bind(uid),
-			_cost_color(c, cr) if need <= 0 else Style.TEXT_FAINT)
+		var info := "%s → %s   ·   uses %s" % [from_s, Style.stars_text(stars + 1), _fodder_text(uid, plan)]
+		if not ready:
+			info += "   ·   need %s more point%s" % [Workshop.points_text(float(plan["need"]) - float(plan["points"])),
+				"" if float(plan["need"]) - float(plan["points"]) <= 1.0 else "s"]
+		var better := _uses_better_tier(uid, plan)
+		if better:
+			info += "   ·   uses a higher-tier part!"
+		var col := Style.TEXT_FAINT
+		if ready:
+			col = Style.WARN if better and Workshop.can_pay(c, cr) else _cost_color(c, cr)
+		var fb := _row(list, uid, info, "Fuse", ready, fuse_part.bind(uid), col)
+		var tip: Array[String] = []
+		for f in plan["uids"]:
+			var o := GameState.get_instance(String(f))
+			tip.append("• %s %s  (%s pt)" % [PartDB.part_name(String(o["id"])), PartDB.tier_name(String(o["id"])), Workshop.points_text(Workshop.fodder_value(uid, String(f)))])
 		_price_button(fb, "fuse", c, cr)
+		if not tip.is_empty():
+			var t := "Destroys:\n" + "\n".join(tip)
+			fb.tooltip_text = t if fb.tooltip_text == "" else fb.tooltip_text + "\n\n" + t
 
 
 func fuse_part(uid: String) -> String:
 	var inst := GameState.get_instance(uid)
 	var name := PartDB.part_name(String(inst.get("id", "")))
 	var cost := Workshop.cost_text(Workshop.fuse_cost(uid), Workshop.fuse_credits(uid))
+	var used := _fodder_text(uid, Workshop.fuse_plan(uid))
 	var err := Workshop.fuse(uid)
-	_done(err, "Fused %s: now %s, for %s." % [name, Style.stars_text(int(GameState.get_instance(uid).get("stars", 0))), cost])
+	_done(err, "Fused %s: now %s, for %s (used %s)." % [name, Style.stars_text(int(GameState.get_instance(uid).get("stars", 0))), cost, used])
 	return err
 
 

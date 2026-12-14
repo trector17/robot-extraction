@@ -87,9 +87,10 @@ static func display_name(e: Dictionary) -> String:
 
 
 ## Credits for one of line id right now: its list price, less a C101
-## supply sale discount while one is on for it (HubEvents).
-static func price(id: String) -> int:
-	return HubEvents.qm_price(id, int(entry(id).get("price", 0)))
+## supply sale discount while one is on for it (HubEvents). `date` picks the
+## shelf, so a rotating mod (C82) is priced from the same day buy() sells it.
+static func price(id: String, date: String = "") -> int:
+	return HubEvents.qm_price(id, int(entry(id, date).get("price", 0)))
 
 
 ## Today's purchase record. Reads never write: only buy() starts a new day,
@@ -136,7 +137,7 @@ static func buy(id: String, date: String = "", expect_price: int = -1) -> Dictio
 		return {"ok": false, "msg": "Sarge only sells %s to pilots of %s." % [nm, rank_lock(id, date)]}
 	if left_today(id, date) <= 0:
 		return {"ok": false, "msg": "Sold out of %s for today." % nm}
-	var cost := price(id)
+	var cost := price(id, date)
 	if expect_price >= 0 and cost != expect_price:
 		return {"ok": false, "changed": true, "msg": "Sarge changed the tag: %s is %d Credits now." % [nm, cost]}
 	var lv: Node = Engine.get_main_loop().root.get_node_or_null("/root/LootVault") if Engine.get_main_loop() is SceneTree else null

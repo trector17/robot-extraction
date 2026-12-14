@@ -62,6 +62,7 @@ const PART_TAGS := {"chassis": "CHASSIS", "legs": "LOCOMOTION", "weapon_l": "L A
 var player: PlayerRobot
 var fx: FxDirector
 var reticle: Reticle
+var scan_card: ScanCard  # C31: enemy part card beside the crosshair (scripts/ui/scan_card.gd)
 var headset_mat: ShaderMaterial
 var boot_label: Label
 var warn_label: Label
@@ -182,6 +183,8 @@ func _build() -> void:
 	reticle = ReticleScript.new()
 	reticle.name = "Reticle"
 	add_child(reticle)
+	scan_card = ScanCard.new()
+	add_child(scan_card)
 	# Part damage map (top left)
 	var panel := PanelContainer.new()
 	panel.position = Vector2(16, 16)
@@ -599,6 +602,7 @@ func _update_reticle(delta: float) -> void:
 	reticle.gap = lerpf(reticle.gap, want, clampf(SPREAD_SMOOTH * delta, 0.0, 1.0))
 	reticle.over_enemy = foe != null
 	reticle.tick(delta)
+	scan_card.track(player, foe, String(probe["slot"]), delta, modal_open() or player.dead or _run_over())
 
 
 ## Adds the per-weapon crosshair fields (reticle_styles.gd) for one arm.
@@ -626,10 +630,11 @@ func _fill_family_state(st: Dictionary, w: Dictionary, spread_deg: float, px_per
 			st["target_heat"] = clampf(foe.heat / 100.0, 0.0, 1.0) if in_sight else 0.0
 
 
-## What the crosshair is on: {enemy: Robot or null, dist: metres to the hit
-## point from the robot's chest (0 = nothing hit)}.
+## What the crosshair is on: {enemy: Robot or null, slot: the enemy part
+## under it, dist: metres to the hit point from the robot's chest (0 =
+## nothing hit)}.
 func _aim_probe(cam: Camera3D) -> Dictionary:
-	var out := {"enemy": null, "dist": 0.0}
+	var out := {"enemy": null, "slot": "", "dist": 0.0}
 	if cam == null or not cam.is_inside_tree() or not player.is_inside_tree():
 		return out
 	var from := cam.global_position
@@ -645,6 +650,7 @@ func _aim_probe(cam: Camera3D) -> Dictionary:
 		var r: Robot = col.get_meta("robot")
 		if r != null and not r.dead and r.team != player.team:
 			out["enemy"] = r
+			out["slot"] = String(col.get_meta("slot", ""))
 	return out
 
 

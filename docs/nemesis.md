@@ -16,7 +16,9 @@ is saved with the raid save, so the same pilots keep turning up.
 | callsign | Generated from syllable tables: "First Lastname" (`first_a` + `last_pre` + `last_post`) or "Title Noun" (`titles` + `nouns`). Deterministic per seed, unique in the roster. |
 | color, emblem | Portrait colour and emblem, rolled from the pilot seed. Shown on their pennant, name tag and Wanted poster. |
 | rank 1-5 | `ranks[]`: health, damage and aim multipliers on top of the map profile, and the bounty. |
-| build | Picked per slot from `builds.<slot>[rank-1]` by the pilot seed, so it is stable at a rank and upgrades on rank-up. Duelists use `melee_weapons` for both arms. |
+| build | Picked per slot from `builds.<slot>[rank-1]` by the pilot seed, so it is stable at a rank and upgrades on rank-up. Duelists use `melee_weapons` for both arms. Rank 1 is already a Standard (tier 2) frame (C33). Bump `builds.build_version` when the pools change: saved pilots with an older `build_v` re-roll their build on their next link-in. |
+| toughness | `maps.json` `zones.red.rivals.health_mult` / `damage_mult` multiply every Red Yard rival (C33; `tests/rival_ttk_test` measures starter-rifle time-to-kill). |
+| Jackpot | `zones.red.rivals.jackpot`: `chance` a rival carries a rich part (`tiers`, capped by the zone loot cap, `condition` range) plus bonus `scrap`. It wears a gold strongbox glint; its wreck raises a gold beacon until the rich part is stripped. |
 | trait | `ambusher`, `scavenger`, `hunter`, `duelist` (see below). |
 | stolen | Player part instances they took (uid, condition, stars, refine, affixes, mods, and the slot it came from). Fitted on their robot; up to `max_stolen`, the oldest is fenced (gone) past that. |
 | grudge, grudge_kind | `nemesis` (they killed you) or `revenge` (you killed them). Grudge > 0 makes them a nemesis. |

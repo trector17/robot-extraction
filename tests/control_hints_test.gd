@@ -112,6 +112,45 @@ func _run() -> void:
 	await _frames(2)
 	check(not hint.text.contains("drop crate"), "drop key gone once you're not carrying")
 
+	# The interact hint names what E would actually do: the same target
+	# PlayerRobot._handle_interact / LootInteract.handle pick (Codex P2).
+	var pp := w.player.global_position
+	await _frames(2)
+	check(not hint.text.split("\n")[0].contains("E "), "no interact entry with nothing in reach")
+	var wreck: Robot = null
+	for r in get_tree().get_nodes_in_group("robots"):
+		if r != w.player and r is Robot:
+			wreck = r
+			break
+	check(wreck != null, "found a bot to stand in as a wreck")
+	if wreck != null:
+		wreck.add_to_group("wrecks")
+		wreck.salvage = [{"id": "ion_laser", "slot": "arm_l"}]
+		wreck.global_position = pp + Vector3(1.0, 0, 0)
+		w.spawn_part_pickup("ion_laser", pp + Vector3(0, 0, 2.2))
+		await _frames(2)
+		var it: Dictionary = w.player.interact_target()
+		check(String(it.get("kind", "")) == "pickup", "pickup + closer wreck: E takes the pickup (got %s)" % it.get("kind", "none"))
+		check(hint.text.contains("E pick up") and not hint.text.contains("loot wreck"), "pickup + wreck in range: hint says pick up, not loot wreck")
+		for pk in get_tree().get_nodes_in_group("pickups"):
+			(pk as Node).remove_from_group("pickups")
+			(pk as Node).queue_free()
+		await _frames(2)
+		check(hint.text.contains("E loot wreck"), "wreck alone: hint says loot wreck")
+		# A container closer than the wreck: LootInteract wins, so does the hint.
+		wreck.global_position = pp + Vector3(3.0, 0, 0)
+		var box := LootContainer.create("crate", w.map_id, "outer", 777)
+		w.add_child(box)
+		box.global_position = pp + Vector3(-1.0, 0, 0)
+		await _frames(2)
+		it = w.player.interact_target()
+		check(String(it.get("kind", "")) == "world" and it.get("node") == box, "closer container: E drives the container (got %s)" % it.get("kind", "none"))
+		check(hint.text.contains("container") and not hint.text.contains("loot wreck"), "closer container than wreck: hint names the container: %s" % hint.text.split("\n")[0])
+		box.queue_free()
+		wreck.remove_from_group("wrecks")
+		wreck.salvage = []
+		await _frames(2)
+
 	# windows / map / pause hide it
 	w.hud.open_inventory()
 	await _frames(2)

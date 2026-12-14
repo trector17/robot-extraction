@@ -159,12 +159,11 @@ func gather_state() -> Dictionary:
 		return st
 	if p.get("carried_crate") != null:
 		st["carrying"] = true
-	if p.has_method("_nearest_wreck_with_salvage") and p.call("_nearest_wreck_with_salvage") != null:
-		st["interact"] = "loot wreck"
-	elif p.has_method("_nearest_in_group") and p.call("_nearest_in_group", "pickups", float(p.get("PICKUP_RANGE"))) != null:
-		st["interact"] = "pick up"
+	var verb := interact_verb(p.call("interact_target") if p.has_method("interact_target") else {}, p.get("carried_crate") != null)
+	if verb != "":
+		st["interact"] = verb
 	elif p.has_method("has_interact_target") and bool(p.call("has_interact_target")):
-		st["interact"] = "interact"
+		st["interact"] = "interact"  # raid events (supply drop, hack terminal)
 	var belt := p.get_node_or_null("GadgetBelt")
 	if belt != null and belt.has_method("total") and int(belt.call("total")) > 0:
 		st["gadgets"] = true
@@ -178,6 +177,26 @@ func gather_state() -> Dictionary:
 			if parts.has(slot) and not bool(parts[slot].get("destroyed", false)) and String(ws.call("behaviour", slot)) == "charge":
 				st["charge"] = true
 	return st
+
+
+## The hint verb for PlayerRobot.interact_target() (the same target the
+## Interact key drives), or "" when there is none.
+static func interact_verb(t: Dictionary, carrying: bool) -> String:
+	var n: Variant = t.get("node")
+	if not (n is Node and is_instance_valid(n)):
+		return ""
+	match String(t.get("kind", "")):
+		"pickup":
+			return "pick up"
+		"wreck":
+			return "loot wreck"
+		"world":
+			if n is LockedCrate:
+				return "" if carrying else "lift crate"
+			if n is LootContainer:
+				return "open container" if (n as LootContainer).current_search_time() <= 0.0 else "search container"
+			return "interact"
+	return ""
 
 
 # ---------------------------------------------------------------- builders

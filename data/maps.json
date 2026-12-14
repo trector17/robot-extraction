@@ -187,7 +187,8 @@
               "aim_error": 1.5,
               "detect": 50,
               "loot": "b_vault_warden",
-              "role": "sentinel"
+              "role": "sentinel",
+              "signature": "lockdown_slam"
             },
             {
               "type": "sniper",

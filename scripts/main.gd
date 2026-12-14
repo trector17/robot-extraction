@@ -13,6 +13,7 @@ var current: Node
 
 
 func _ready() -> void:
+	LinkSequence.enabled = true  # C60: drop-in / hoist / wake beats play in the real game only
 	GameState.scene_change_requested.connect(func(n: String) -> void: _swap.call_deferred(n))
 	_swap("hub")
 

@@ -75,6 +75,7 @@ You see through the robot's optics (headset view) by default. Press **V** (or **
 | Pick up a part | E (tap) | A |
 | Strip a wreck, search a container, lift a crate | E (hold) | A (hold) |
 | Drop a carried crate | G | R3 (right stick click) |
+| Run log history (hold) | L | L3 (left stick click) |
 | Inventory (cargo grid, mods) | Tab or I | D-pad down |
 | Tactical map | M | D-pad up |
 | Use gadget in belt slot 1-4 (hold to aim a throw, release to throw) | 1 / 2 / 3 / 4 | Hold View + D-pad up / right / down / left |

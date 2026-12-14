@@ -237,7 +237,10 @@ func _scroll_into_view() -> void:
 	if sc == null:
 		return
 	var px: int = grid.cell_px
-	var top := grid.position.y + cell.y * px
+	# Content-space top of the cell. Not grid.position.y: the ScrollContainer
+	# already moves its child up by the scroll offset, so adding that would
+	# count the scroll twice (and it is stale until the next sort anyway).
+	var top := cell.y * px
 	if top < sc.scroll_vertical:
 		sc.scroll_vertical = int(top)
 	elif top + px > sc.scroll_vertical + sc.size.y:

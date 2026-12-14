@@ -94,7 +94,7 @@
     "B": "vent heat - rebindable",
     "X": "dash - rebindable",
     "Y": "headset / drone camera - rebindable",
-    "L3": "free (reserved for the run log history once C18 lands)",
+    "L3": "run log history (hold) - rebindable",
     "R3": "drop a carried crate - rebindable",
     "dpad_up": "tactical map - rebindable",
     "dpad_down": "inventory - rebindable",

@@ -547,6 +547,7 @@ const PAD_REBINDABLE: Array = [
 	["inventory", "Inventory"],
 	["toggle_map", "Tactical map"],
 	["drop_crate", "Drop crate"],
+	["log_history", "Run log (hold)"],
 ]
 const PAD_RESERVED: Array[int] = [JOY_BUTTON_START, JOY_BUTTON_BACK, JOY_BUTTON_GUIDE]
 const PAD_NAMES := {

@@ -8,6 +8,7 @@ extends Node
 const YardScript := preload("res://scripts/yard/yard.gd")
 const GarageScript := preload("res://scripts/garage/garage.gd")
 const InputSetup := preload("res://scripts/input/input_setup.gd")
+const GridView := preload("res://scripts/inventory/grid_view.gd")
 
 var failures: int = 0
 var checks: int = 0
@@ -56,6 +57,7 @@ func _run() -> void:
 	await _test_chords()
 	_test_pad_rebind()
 	await _test_inventory_grid()
+	await _test_grid_scroll()
 	await _test_garage_focus()
 	await _test_loot_grid()
 	SafeSave.remove_all(GameState.save_path)
@@ -98,6 +100,10 @@ func _test_bindings() -> void:
 	check(InputSetup.has_gamepad_event("toggle_map") and InputSetup.has_gamepad_event("drop_crate"), "map and crate drop are gamepad actions")
 	check(InputMap.event_is_action(_btn(JOY_BUTTON_A), "ui_accept") and InputMap.event_is_action(_btn(JOY_BUTTON_B), "ui_cancel"), "pad A / B drive menus (ui_accept / ui_cancel)")
 	check(Settings.prompt_tag("drop_crate", true) == "[R3]" and Settings.prompt_tag("drop_crate", false) == "[G]", "crate prompt names R3 on a pad, G on keys")
+	check(Settings.pad_buttons("log_history") == [JOY_BUTTON_LEFT_STICK], "run log history on L3")
+	var l_key := InputEventKey.new()
+	l_key.physical_keycode = KEY_L
+	check(InputMap.event_is_action(l_key, "log_history"), "run log history still on L")
 
 
 # --------------------------------------------------------------- chords
@@ -134,6 +140,21 @@ func _test_chords() -> void:
 	ch.view_time = 1.0
 	ch._input(_btn(JOY_BUTTON_BACK, false))
 	check(not Input.is_action_pressed("core_ability"), "a long View hold is not a tap")
+	# Releases missed under the pause menu: the physical pad state wins.
+	var down := {JOY_BUTTON_BACK: true, JOY_BUTTON_DPAD_RIGHT: true}
+	ch.button_down = func(_dev: int, b: int) -> bool: return bool(down.get(b, false))
+	ch._input(_btn(JOY_BUTTON_BACK, true))
+	ch._input(_btn(JOY_BUTTON_DPAD_RIGHT, true))
+	check(Input.is_action_pressed("gadget_2"), "View + D-pad right holds slot 2")
+	get_tree().paused = true
+	down.clear()                         # both let go while paused; no events
+	await _frames(2)
+	check(Input.is_action_pressed("gadget_2"), "(paused: nothing reconciles yet)")
+	get_tree().paused = false
+	await _frames(1)
+	check(not Input.is_action_pressed("gadget_2"), "a slot released during pause is let go on resume")
+	check(not ch.view_down, "a View released during pause leaves chord mode")
+	check(ch._held_slots.is_empty(), "no chord slot is left tracked")
 	bot.queue_free()
 	await _frames(1)
 
@@ -154,9 +175,10 @@ func _test_pad_rebind() -> void:
 			keys_ok = true
 	check(keys_ok, "a pad rebind leaves the keyboard binding alone")
 	GadgetInput.ensure_actions()
-	Settings.rebind_pad("gadget_use", JOY_BUTTON_LEFT_STICK)
+	var sw2 := Settings.rebind_pad("gadget_use", JOY_BUTTON_LEFT_STICK)
 	GadgetInput.ensure_actions()   # a belt spawning must not undo it
 	check(Settings.pad_buttons("gadget_use") == [JOY_BUTTON_LEFT_STICK], "gadget rebind survives a belt spawning")
+	check(sw2 == "log_history" and Settings.pad_buttons("log_history") == [JOY_BUTTON_RIGHT_SHOULDER], "taking L3 swaps the run log onto the gadget's old RB")
 	Settings.reset_pad_binds()
 	check(Settings.pad_buttons("dash") == [JOY_BUTTON_X] and Settings.pad_buttons("camera_toggle") == [JOY_BUTTON_Y]
 		and Settings.pad_buttons("gadget_use") == [JOY_BUTTON_RIGHT_SHOULDER], "reset restores the default pad layout")
@@ -233,6 +255,34 @@ func _test_inventory_grid() -> void:
 	scr.grid._input(mm)
 	check(scr.grid.pad_cursor == Vector2i(-1, -1), "moving the mouse hides the pad cursor")
 	scr.queue_free()
+	await _frames(1)
+
+
+# ------------------------------------------------------ scrolled grid
+## The cursor scrolls a tall grid inside a ScrollContainer by the cell's
+## content position (grid.position.y already includes the scroll offset).
+func _test_grid_scroll() -> void:
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.size = Vector2(300, 200)
+	add_child(sc)
+	var gv := GridView.new()
+	gv.cell_px = 40
+	gv.set_bag(GridBag.new(5, 20), [])
+	sc.add_child(gv)
+	var nav := PadGridNav.new()
+	nav.grids_fn = func() -> Array: return [gv]
+	await _frames(2)
+	sc.scroll_vertical = 400
+	await _frames(2)
+	check(is_equal_approx(gv.position.y, -400.0), "grid scrolled (%s)" % gv.position.y)
+	nav._set_grid(gv, Vector2i(0, 12))          # rows 10-14 are on screen
+	check(sc.scroll_vertical == 400, "a visible cell does not scroll (%d)" % sc.scroll_vertical)
+	nav._set_grid(gv, Vector2i(0, 15))          # one row below the view
+	check(sc.scroll_vertical == 440, "a cell below scrolls just enough (%d)" % sc.scroll_vertical)
+	nav._set_grid(gv, Vector2i(0, 9))           # above the view
+	check(sc.scroll_vertical == 360, "a cell above scrolls up to it (%d)" % sc.scroll_vertical)
+	sc.queue_free()
 	await _frames(1)
 
 

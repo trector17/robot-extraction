@@ -614,7 +614,7 @@ func _build_log_history() -> void:
 func _fill_log_history() -> void:
 	for c in _log_history_box.get_children():
 		c.free()
-	var head := _label("RUN LOG · last %d lines · release L to close" % mini(log_history.size(), LOG_HISTORY_SHOWN), 13, Color(0.55, 0.95, 1.0))
+	var head := _label("RUN LOG · last %d lines · release L / L3 to close" % mini(log_history.size(), LOG_HISTORY_SHOWN), 13, Color(0.55, 0.95, 1.0))
 	head.add_theme_constant_override("outline_size", 3)
 	_log_history_box.add_child(head)
 	var legend := HBoxContainer.new()

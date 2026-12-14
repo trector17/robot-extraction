@@ -4,7 +4,8 @@ extends RefCounted
 ##
 ## Actions (keyboard / mouse | gamepad). One pad button per action (C34
 ## removed the old duplicates L3 boost, RB dash and D-pad up camera, which
-## freed D-pad up for the map, RB for gadgets and R3 for the crate drop):
+## freed D-pad up for the map, RB for gadgets, R3 for the crate drop and L3
+## for the run log):
 ##   move_forward/back/left/right  W S A D        | left stick
 ##   look_left/right/up/down       mouse          | right stick
 ##   fire_left / fire_right        LMB / RMB      | LT / RT
@@ -17,6 +18,7 @@ extends RefCounted
 ##   inventory (cargo grid screen) Tab, I         | D-pad down
 ##   toggle_map (tactical map)     M              | D-pad up
 ##   drop_crate (carried crate)    G              | R3
+##   log_history (hold: run log)   L              | L3
 ## Registered elsewhere: gadget_use RB, gadget_cycle D-pad right / left
 ## (GadgetInput), core_ability View tap (AbilityInput), and the View-hold
 ## layer for gadget slots 1-4 (PadChords). The full table with notes lives in
@@ -31,6 +33,7 @@ const ALL_ACTIONS: Array[String] = [
 	"look_left", "look_right", "look_up", "look_down",
 	"fire_left", "fire_right", "boost", "dash", "interact", "vent",
 	"camera_toggle", "release_mouse", "inventory", "toggle_map", "drop_crate",
+	"log_history",
 ]
 ## Actions that must work on a gamepad (the test checks each has a joypad event).
 const GAMEPAD_ACTIONS: Array[String] = ALL_ACTIONS
@@ -63,6 +66,7 @@ static func register_actions() -> void:
 	_key("inventory", KEY_I)
 	_key("toggle_map", KEY_M)
 	_key("drop_crate", KEY_G)
+	_key("log_history", KEY_L)
 	_mouse("fire_left", MOUSE_BUTTON_LEFT)
 	_mouse("fire_right", MOUSE_BUTTON_RIGHT)
 
@@ -86,6 +90,7 @@ static func register_actions() -> void:
 	_button("inventory", JOY_BUTTON_DPAD_DOWN)
 	_button("toggle_map", JOY_BUTTON_DPAD_UP)
 	_button("drop_crate", JOY_BUTTON_RIGHT_STICK)
+	_button("log_history", JOY_BUTTON_LEFT_STICK)
 
 	# Menus on a pad: A accepts / B backs out of focused buttons.
 	_button("ui_accept", JOY_BUTTON_A)

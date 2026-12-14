@@ -37,8 +37,12 @@ var view_down: bool = false
 var view_time: float = 0.0
 ## True once a chord was used during this View hold (no ability on release).
 var chorded: bool = false
-## D-pad button -> gadget action pressed through a chord (released with it).
+## D-pad button -> {action, device} pressed through a chord (released with it).
 var _held_slots: Dictionary = {}
+## Physical button check, (device, button) -> bool. Swappable in tests (no
+## real pad there); the reconcile below trusts it over the event stream.
+var button_down: Callable = func(device: int, button: int) -> bool:
+	return Input.is_joy_button_pressed(device, button)
 ## Frames left before a tap-fired ability press is released again.
 var _ability_frames: int = 0
 var _view_device: int = 0
@@ -70,10 +74,25 @@ func _active() -> bool:
 func _process(delta: float) -> void:
 	if view_down:
 		view_time += delta
-		# A release we never saw (paused under the pause menu, pad unplugged)
-		# must not leave the D-pad stuck in chord mode.
-		if not Input.is_joy_button_pressed(_view_device, MODIFIER):
-			view_down = false
+	reconcile()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_UNPAUSED:
+		reconcile()
+
+
+## Drop anything we think is held but the pad says is not: a release we
+## never saw (paused under the pause menu, pad unplugged) must neither leave
+## the D-pad stuck in chord mode nor a gadget slot action held down.
+func reconcile() -> void:
+	if view_down and not bool(button_down.call(_view_device, MODIFIER)):
+		view_down = false
+	for btn in _held_slots.keys():
+		var h: Dictionary = _held_slots[btn]
+		if not bool(button_down.call(int(h.device), int(btn))):
+			Input.action_release(String(h.action))
+			_held_slots.erase(btn)
 
 
 func _physics_process(_delta: float) -> void:
@@ -102,9 +121,9 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		if InputMap.has_action(action):
 			Input.action_press(action)
-			_held_slots[b.button_index] = action
+			_held_slots[b.button_index] = {"action": action, "device": b.device}
 	elif not b.pressed and _held_slots.has(b.button_index):
-		Input.action_release(String(_held_slots[b.button_index]))
+		Input.action_release(String(_held_slots[b.button_index].action))
 		_held_slots.erase(b.button_index)
 		get_viewport().set_input_as_handled()
 

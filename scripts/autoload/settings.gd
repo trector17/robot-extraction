@@ -9,14 +9,26 @@ extends Node
 ##   they already make (ControlsConfig.num("input", "mouse_sens"), ...).
 ## - Audio: three buses (SFX, UI, Music) are created under Master at startup;
 ##   volumes are set on the buses.
-## - Graphics: window mode, vsync, FPS cap, 3D resolution scale, MSAA, shadow
-##   quality and UI scale are applied to the root viewport / DisplayServer.
+## - Graphics: window mode, vsync, FPS cap, 3D resolution scale, MSAA, FXAA,
+##   shadow quality and UI scale are applied to the root viewport /
+##   DisplayServer. A Low / Medium / High preset (C51) sets the quality keys
+##   in one go; touching one of them afterwards shows "Custom". PostFX
+##   quality ("postfx") is the single source for PostFX.quality(): the old
+##   user://graphics.cfg is migrated into it once, and `--gfx=low|medium|high`
+##   on the command line applies that preset for the session only (not saved).
+##   "vfx" scales particle counts of every CPU/GPUParticles3D as it enters the
+##   tree; "draw_distance" is an index into DRAW_METERS, read through
+##   draw_distance_m() and announced with draw_distance_changed (the pilot
+##   camera's far plane uses it; chunk LOD can hook the same signal).
 ## - Key bindings: keyboard + mouse events of rebindable actions are replaced
 ##   in the InputMap. Gamepad buttons have their own list (PAD_REBINDABLE,
 ##   "pad_binds", C34): only joypad button events are replaced there, so
 ##   sticks and triggers stay put.
 
 signal changed(key: String)
+## Emitted with the new distance in metres whenever "draw_distance" changes
+## (menu, preset, reset). Systems that cull or LOD by distance hook this.
+signal draw_distance_changed(meters: float)
 
 ## UI scale range. The canvas already stretches with the window (C1), laid
 ## out for 1600x900; any factor above 1.0 shrinks that space and clips the
@@ -52,6 +64,22 @@ const WINDOW_MODES: Array[String] = ["Windowed", "Borderless fullscreen", "Exclu
 const SHADOW_LEVELS: Array[String] = ["Off", "Low", "Medium", "High"]
 const MSAA_LEVELS: Array[String] = ["Off", "2x", "4x", "8x"]
 const FPS_CAPS: Array[int] = [0, 30, 60, 120, 144, 240]
+const GFX_PRESETS: Array[String] = ["Low", "Medium", "High", "Custom"]
+const GFX_CUSTOM := 3
+const QUALITY_LEVELS: Array[String] = ["Low", "Medium", "High"]   # postfx / vfx
+const POSTFX_IDS: Array[String] = ["low", "medium", "high"]       # PostFX.QUALITIES
+const VFX_SCALE: Array[float] = [0.35, 0.65, 1.0]
+const DRAW_LEVELS: Array[String] = ["Near", "Medium", "Far"]
+const DRAW_METERS: Array[float] = [220.0, 300.0, 400.0]
+const LEGACY_GFX_CFG := "user://graphics.cfg"
+## Keys a preset sets. Display options (window, vsync, FPS cap) and
+## brightness are personal and stay as they are.
+const PRESET_KEYS: Array[String] = ["postfx", "vfx", "draw_distance", "shadows", "msaa", "fxaa", "render_scale"]
+const PRESETS: Array[Dictionary] = [
+	{"postfx": 0, "vfx": 0, "draw_distance": 0, "shadows": 1, "msaa": 0, "fxaa": true, "render_scale": 0.75},
+	{"postfx": 1, "vfx": 1, "draw_distance": 1, "shadows": 2, "msaa": 0, "fxaa": true, "render_scale": 1.0},
+	{"postfx": 2, "vfx": 2, "draw_distance": 2, "shadows": 2, "msaa": 1, "fxaa": false, "render_scale": 1.0},
+]
 
 const DEFAULTS := {
 	# gameplay
@@ -68,6 +96,11 @@ const DEFAULTS := {
 	"ui_scale": 1.0,
 	"close_window_on_hit": false, # C17: a hit closes the loot window / Tab inventory
 	# graphics
+	"gfx_preset": 2,            # index into GFX_PRESETS; defaults below match High
+	"postfx": 2,                # PostFX quality: index into POSTFX_IDS
+	"vfx": 2,                   # particle density: index into VFX_SCALE
+	"draw_distance": 2,         # index into DRAW_METERS
+	"fxaa": false,
 	"window_mode": 0,
 	"vsync": true,
 	"fps_cap": 0,               # index into FPS_CAPS
@@ -93,12 +126,16 @@ var _default_events: Dictionary = {}
 ## Base tuning values from controls.json, captured before multipliers.
 var _base: Dictionary = {}
 var _fps_label: Label = null
+## Values that hold for this session only (--gfx=...). Never saved; a key is
+## dropped from here as soon as the player sets it in the menu.
+var _session: Dictionary = {}
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_ensure_buses()
 	load_settings()
+	_read_cmdline()
 	apply_all()
 	get_tree().node_added.connect(_on_node_added)
 
@@ -117,7 +154,7 @@ func _notification(what: int) -> void:
 
 # ------------------------------------------------------------------- values
 func get_value(key: String) -> Variant:
-	var v: Variant = values.get(key, DEFAULTS.get(key))
+	var v: Variant = _session[key] if _session.has(key) else values.get(key, DEFAULTS.get(key))
 	if key == "fov" and float(v) <= 0.0:
 		return _base_cfg("camera", "fp_fov", 80.0)
 	if key == "ui_scale":
@@ -126,16 +163,99 @@ func get_value(key: String) -> Variant:
 
 
 func set_value(key: String, v: Variant, persist: bool = true) -> void:
+	if key == "gfx_preset":
+		apply_preset(int(v), persist)
+		return
+	_session.erase(key)
 	values[key] = v
 	_apply_key(key)
+	if key in PRESET_KEYS:
+		_sync_preset()
 	if persist:
 		save_settings()
 	changed.emit(key)
 
 
+## Sets every quality key to preset `i` (0 Low, 1 Medium, 2 High) and
+## applies them live. GFX_CUSTOM just marks the current mix as custom.
+func apply_preset(i: int, persist: bool = true) -> void:
+	if i < 0 or i >= PRESETS.size():
+		values["gfx_preset"] = GFX_CUSTOM
+	else:
+		var p: Dictionary = PRESETS[i]
+		for k in p:
+			_session.erase(k)
+			values[k] = p[k]
+			_apply_key(k)
+		values["gfx_preset"] = i
+	_session.erase("gfx_preset")
+	if persist:
+		save_settings()
+	changed.emit("gfx_preset")
+
+
+## Which preset the current quality keys match, or GFX_CUSTOM.
+func matching_preset() -> int:
+	for i in PRESETS.size():
+		var p: Dictionary = PRESETS[i]
+		var same := true
+		for k in p:
+			var cur: Variant = get_value(k)
+			if typeof(p[k]) == TYPE_FLOAT:
+				same = same and absf(float(cur) - float(p[k])) < 0.01
+			else:
+				same = same and cur == p[k]
+		if same:
+			return i
+	return GFX_CUSTOM
+
+
+func _sync_preset() -> void:
+	var m := matching_preset()
+	if int(get_value("gfx_preset")) != m:
+		_session.erase("gfx_preset")
+		values["gfx_preset"] = m
+		changed.emit("gfx_preset")
+
+
+## PostFX quality id ("low" / "medium" / "high"); PostFX.quality() reads it.
+func postfx_quality() -> String:
+	return POSTFX_IDS[clampi(int(get_value("postfx")), 0, POSTFX_IDS.size() - 1)]
+
+
+## Particle count multiplier for the "vfx" setting (1.0 on High).
+func vfx_scale() -> float:
+	return VFX_SCALE[clampi(int(get_value("vfx")), 0, VFX_SCALE.size() - 1)]
+
+
+## Draw distance in metres for the "draw_distance" setting.
+func draw_distance_m() -> float:
+	return DRAW_METERS[clampi(int(get_value("draw_distance")), 0, DRAW_METERS.size() - 1)]
+
+
+## True when this session's graphics came from --gfx on the command line.
+func gfx_from_command_line() -> bool:
+	return _session.has("gfx_preset")
+
+
+## `--gfx=low|medium|high` (after `--`): that preset for this session only.
+func _read_cmdline() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--gfx="):
+			var i := POSTFX_IDS.find(a.trim_prefix("--gfx="))
+			if i >= 0:
+				var p: Dictionary = PRESETS[i]
+				for k in p:
+					_session[k] = p[k]
+				_session["gfx_preset"] = i
+
+
 func reset_group(keys: Array) -> void:
 	for k in keys:
 		values[k] = _copy(DEFAULTS.get(k))
+		_session.erase(k)
+	if "gfx_preset" in keys:
+		_sync_preset()
 	apply_all()
 	save_settings()
 	changed.emit("*")
@@ -145,6 +265,7 @@ func reset_all() -> void:
 	values = {}
 	for k in DEFAULTS:
 		values[k] = _copy(DEFAULTS[k])
+	_session = {}
 	apply_all()
 	save_settings()
 	changed.emit("*")
@@ -165,7 +286,7 @@ func load_settings() -> void:
 		values[k] = _copy(DEFAULTS[k])
 	var data: Variant = SafeSave.read_dict(save_path, "Settings")
 	if typeof(data) != TYPE_DICTIONARY:
-		return
+		data = {}
 	for k in data:
 		if not DEFAULTS.has(k):
 			continue
@@ -178,6 +299,19 @@ func load_settings() -> void:
 			TYPE_FLOAT: values[k] = float(v)
 			TYPE_DICTIONARY: values[k] = v if typeof(v) == TYPE_DICTIONARY else {}
 			_: values[k] = v
+	# C51: the old PostFX switch lived in user://graphics.cfg. Carry it over
+	# once (settings saved before C51 have no "postfx" key).
+	if not data.has("postfx"):
+		var cf := ConfigFile.new()
+		if cf.load(LEGACY_GFX_CFG) == OK:
+			var i := POSTFX_IDS.find(String(cf.get_value("graphics", "quality", "")))
+			if i >= 0:
+				values["postfx"] = i
+	if not data.has("gfx_preset"):
+		var keep := _session
+		_session = {}
+		values["gfx_preset"] = matching_preset()
+		_session = keep
 
 
 func save_settings() -> void:
@@ -234,6 +368,19 @@ func _apply_key(key: String) -> void:
 		"msaa":
 			var m := [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_8X]
 			get_tree().root.msaa_3d = m[clampi(int(get_value(key)), 0, 3)]
+		"fxaa":
+			get_tree().root.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if bool(get_value(key)) else Viewport.SCREEN_SPACE_AA_DISABLED
+		"postfx":
+			if is_inside_tree():
+				PostFX.refresh(get_tree().root)
+		"vfx":
+			if is_inside_tree():
+				for n in get_tree().root.find_children("*", "GPUParticles3D", true, false):
+					_apply_particles(n)
+				for n in get_tree().root.find_children("*", "CPUParticles3D", true, false):
+					_apply_particles(n)
+		"draw_distance":
+			draw_distance_changed.emit(draw_distance_m())
 		"shadows":
 			_apply_shadows()
 			if is_inside_tree():
@@ -314,6 +461,8 @@ func apply_to_world(root: Node) -> void:
 func _on_node_added(n: Node) -> void:
 	if n is Light3D or n is WorldEnvironment:
 		_apply_node_deferred.call_deferred(n.get_instance_id())  # id: the node may be freed first
+	elif (n is CPUParticles3D or n is GPUParticles3D) and vfx_scale() < 0.999:
+		_apply_node_deferred.call_deferred(n.get_instance_id())
 
 
 func _apply_node_deferred(id: int) -> void:
@@ -324,6 +473,28 @@ func _apply_node_deferred(id: int) -> void:
 		_apply_light(n as Light3D)
 	elif n is WorldEnvironment:
 		_apply_env(n as WorldEnvironment)
+	else:
+		_apply_particles(n, true)
+
+
+## Scales a particle system to the "vfx" density. The authored amount is
+## kept in metadata so moving the setting back up restores it.
+func _apply_particles(n: Node, fresh: bool = false) -> void:
+	var f := vfx_scale()
+	if n is GPUParticles3D:
+		(n as GPUParticles3D).amount_ratio = f
+	elif n is CPUParticles3D:
+		var p := n as CPUParticles3D
+		if not p.has_meta("_settings_amount"):
+			if f >= 0.999:
+				return
+			p.set_meta("_settings_amount", p.amount)
+		var want := maxi(1, int(round(int(p.get_meta("_settings_amount")) * f)))
+		if p.amount != want:
+			var burst := fresh and p.one_shot and p.emitting
+			p.amount = want
+			if burst:
+				p.restart()   # a just-spawned burst plays in full at the new count
 
 
 func _apply_light(light: Light3D) -> void:

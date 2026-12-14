@@ -46,11 +46,7 @@ func handle(delta: float, pickup: Node3D, wreck: Node3D) -> bool:
 			if LootVault.lift_would_overflow():
 				player.prompt_text += "\n" + LootVault.lift_warning()
 		return false
-	var td := _flat_dist(target)
-	if pickup != null and _flat_dist(pickup) <= td:
-		_reset()
-		return false
-	if wreck != null and _flat_dist(wreck) <= td:
+	if not _beats(target, pickup, wreck):
 		_reset()
 		return false
 	if target != _target:
@@ -103,6 +99,25 @@ func _handle_crate(delta: float, crate: LockedCrate) -> void:
 		player.prompt_text = "Hold [E] to lift %s (tier %d, slows you)" % [crate.display_name, crate.tier]
 		if LootVault.lift_would_overflow():
 			player.prompt_text += "\n" + LootVault.lift_warning()
+
+
+## The container / crate / door / dig site that Interact would drive this
+## frame, given the nearest pickup and salvageable wreck (either may be
+## null), or null when one of those is at least as close (they win ties) or
+## nothing is in reach. The same rule handle() applies; PlayerRobot's
+## interact_target() (and so the HUD hint) reads it from here.
+func world_target(pickup: Node3D, wreck: Node3D) -> Node3D:
+	var target := _nearest_target()
+	return target if target != null and _beats(target, pickup, wreck) else null
+
+
+func _beats(target: Node3D, pickup: Node3D, wreck: Node3D) -> bool:
+	var td := _flat_dist(target)
+	if pickup != null and _flat_dist(pickup) <= td:
+		return false
+	if wreck != null and _flat_dist(wreck) <= td:
+		return false
+	return true
 
 
 ## True when a container or crate is in reach, so other Interact users

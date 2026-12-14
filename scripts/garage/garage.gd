@@ -56,6 +56,7 @@ var check_row: HBoxContainer
 var check_pills: Dictionary = {}   # key -> Button
 var deploy_reason: Label
 var recall_pill: Label
+var stake_label: Label  # C29: "At stake: N Cr fitted in the Red Yard" beside LINK IN
 var swap_button: Button
 var junk_button: Button
 var map_button: Button
@@ -392,6 +393,11 @@ func _build_checklist() -> Control:
 	recall_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	recall_pill.mouse_filter = Control.MOUSE_FILTER_STOP
 	check_row.add_child(recall_pill)
+	stake_label = Style.label("", 12, Currency.color("credits"))
+	stake_label.name = "StakeLabel"
+	stake_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	stake_label.mouse_filter = Control.MOUSE_FILTER_STOP
+	check_row.add_child(stake_label)
 	deploy_reason = Style.label("", 13, Style.BAD)
 	deploy_reason.name = "DeployReason"
 	# Own full-width line so it isn't cut off at 720p, and it takes the mouse
@@ -830,6 +836,10 @@ func _refresh_map_button() -> void:
 	map_button.tooltip_text = "Click to pick the deployment map.\n" + "\n".join(lines)
 	var mfee := MapAccess.entry_fee(mid)
 	deploy_button.text = "LINK IN: Deploy to %s%s" % [String(m.get("name", mid)), "  (%d Cr)" % mfee if mfee > 0 else ""]
+	if stake_label != null:
+		var st := HaulValue.link_in_line(mid)
+		stake_label.text = "· " + String(st[0])
+		stake_label.tooltip_text = String(st[1])
 	if map_card != null:
 		map_card.call("show_map", mid)
 

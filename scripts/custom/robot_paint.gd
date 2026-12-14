@@ -33,8 +33,12 @@ const FINISHES := {
 	"digital": {"name": "Digital camo", "rough": 0.75, "metal": 0.15, "pattern": "digital", "unlock": {"extracts": 3}},
 	"carbon":  {"name": "Carbon weave", "rough": 0.4,  "metal": 0.45, "pattern": "carbon",  "unlock": {"extracts": 5}},
 	"chrome":  {"name": "Chrome",       "rough": 0.14, "metal": 0.72,  "pattern": "",        "unlock": {"extracts": 8}},
+	# Pilot-level finishes (C43): goals for the Lv13-30 stretch.
+	"anodized": {"name": "Anodized",    "rough": 0.3,  "metal": 0.7,  "pattern": "brushed", "unlock": {"level": 14}},
+	"gold_leaf": {"name": "Gold leaf",  "rough": 0.2,  "metal": 0.9,  "pattern": "",        "unlock": {"level": 21}},
+	"mirror":  {"name": "Mirror polish", "rough": 0.04, "metal": 0.95, "pattern": "",       "unlock": {"level": 28}},
 }
-const FINISH_ORDER: Array[String] = ["satin", "matte", "metal", "camo", "hazard", "digital", "carbon", "chrome"]
+const FINISH_ORDER: Array[String] = ["satin", "matte", "metal", "camo", "hazard", "digital", "carbon", "chrome", "anodized", "gold_leaf", "mirror"]
 
 ## Preset schemes (original names and palettes).
 const SCHEMES := {
@@ -71,8 +75,11 @@ const EMBLEMS := {
 	"crown":    {"name": "Crown", "unlock": {"extracts": 4}},
 	"skullbot": {"name": "Scrap Skull", "unlock": {"extracts": 6}},
 	"wings":    {"name": "Wings", "unlock": {"extracts": 10}},
+	"laurel":   {"name": "Laurel", "unlock": {"level": 17}},
+	"shield":   {"name": "Legend Shield", "unlock": {"level": 25}},
+	"ace":      {"name": "Ace of Spades", "unlock": {"level": 30}},
 }
-const EMBLEM_ORDER: Array[String] = ["", "cog", "bolt", "star", "target", "chevrons", "hex", "eye", "fang", "flame", "crown", "skullbot", "wings"]
+const EMBLEM_ORDER: Array[String] = ["", "cog", "bolt", "star", "target", "chevrons", "hex", "eye", "fang", "flame", "crown", "skullbot", "wings", "laurel", "shield", "ace"]
 
 ## Swatch palette used by the paint shop.
 const PALETTE: Array[String] = [
@@ -112,16 +119,21 @@ static func is_factory(paint: Dictionary) -> bool:
 	return paint.is_empty() or String(paint.get("scheme", "")) == "factory"
 
 
-## Unlock check: {"runs": n} / {"extracts": n} against the pilot's record.
+## Unlock check: {"runs": n} / {"extracts": n} against the pilot's record,
+## {"level": n} against the pilot level (C43).
 static func unlocked(req: Dictionary) -> bool:
 	if req.has("runs") and GameState.runs < int(req["runs"]):
 		return false
 	if req.has("extracts") and GameState.extracts < int(req["extracts"]):
 		return false
+	if req.has("level") and Progression.level() < int(req["level"]):
+		return false
 	return true
 
 
 static func unlock_text(req: Dictionary) -> String:
+	if req.has("level"):
+		return "Unlocks at pilot level %d" % int(req["level"])
 	if req.has("extracts"):
 		return "Unlocks after %d extracts" % int(req["extracts"])
 	if req.has("runs"):
@@ -446,6 +458,22 @@ static func _emblem_alpha(id: String, p: Vector2) -> float:
 				if p.y > y0 and p.y < y0 + 0.14 and ax > 0.18 and ax < 0.95 - i * 0.16 - (p.y - y0) * 0.5:
 					feather = true
 			return 1.0 if body or feather else 0.0
+		"laurel":
+			# Two leafy arcs open at the top, tied at the bottom.
+			if r < 0.55 or r > 0.92 or absf(p.x) < 0.14 and p.y < 0.0:
+				return 0.0
+			var leaf := fposmod(ang * 14.0 / TAU, 1.0)
+			return 1.0 if r < 0.62 + 0.3 * sin(leaf * PI) else 0.0
+		"shield":
+			var outline := PackedVector2Array([Vector2(-0.75, -0.85), Vector2(0.75, -0.85), Vector2(0.75, 0.1), Vector2(0.0, 0.95), Vector2(-0.75, 0.1)])
+			if not Geometry2D.is_point_in_polygon(p, outline):
+				return 0.0
+			return 0.0 if absf(p.x) < 0.1 and p.y > -0.7 and p.y < 0.6 else 1.0
+		"ace":
+			var lobe := (p - Vector2(-0.33, 0.12)).length() < 0.38 or (p - Vector2(0.33, 0.12)).length() < 0.38
+			var top := Geometry2D.is_point_in_polygon(p, PackedVector2Array([Vector2(0.0, -0.92), Vector2(0.7, 0.05), Vector2(-0.7, 0.05)]))
+			var stem := Geometry2D.is_point_in_polygon(p, PackedVector2Array([Vector2(0.0, 0.3), Vector2(0.32, 0.92), Vector2(-0.32, 0.92)]))
+			return 1.0 if lobe or top or stem else 0.0
 	return 0.0
 
 

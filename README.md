@@ -73,7 +73,8 @@ You see through the robot's optics (headset view) by default. Press **V** (or **
 | Vent heat (no firing, +25% damage taken while venting) | R | B |
 | Switch headset / drone camera | V | Y |
 | Pick up a part | E (tap) | A |
-| Strip a wreck, search a container, lift a crate | E (hold) | A (hold) |
+| Loot a wreck (opens the loot window) | E (tap) | A |
+| Search a container, lift a crate | E (hold) | A (hold) |
 | Drop a carried crate | G | R3 (right stick click) |
 | Run log history (hold) | L | L3 (left stick click) |
 | Inventory (cargo grid, mods) | Tab or I | D-pad down |
@@ -85,6 +86,8 @@ You see through the robot's optics (headset view) by default. Press **V** (or **
 | Free the mouse cursor | Esc (click the game to recapture) | Start |
 
 **Gamepad.** Every pad button has one job. View is also a modifier: hold it and press a D-pad direction to use gadget slot 1-4 (up, right, down, left), or tap it for the core ability (on a pad the ability fires when you let go of View). Inside the inventory and the loot window the pad drives a grid cursor: D-pad or left stick moves it, **A** picks up and puts down, **X** quick-moves (send across, wear a part, mount a mod), **Y** rotates the held item or opens a chassis hold, **LB / RB** jump between grids, **View** takes all (loot window) or drops the item (inventory), and **B** cancels, then closes. The mech bay and the pause menu follow the D-pad / left stick too (A select, B back, X on a stash part opens the workshop, LB / RB switch settings tabs). Pad buttons can be rebound under Settings > Controls > Gamepad. The full pad layout is in `data/mechanics/controls.json` (`pad_layout`).
+
+The controls line at the bottom right of the raid HUD is built from your current bindings (Settings > Controls) and switches to pad button names when you use a gamepad. It lists what you can do right now (loot a wreck, drop a crate, use a gadget, fire your ready core ability) and hides while a window, the map or the pause menu is open.
 
 Tuning for camera, sensitivity, dash and per-locomotion momentum is in `data/mechanics/controls.json`. Weapon behaviour numbers are in `data/mechanics/weapons.json`, and enemy AI numbers are in `data/mechanics/ai.json`.
 

@@ -69,9 +69,12 @@ func setup(cfg: Dictionary, points: Array, rng: RandomNumberGenerator) -> void:
 	marks.reverse()
 	if marks.is_empty():
 		return
+	# C47: only some Outer Yard exits are live. Fewer exits than marks use
+	# the latest marks, so the Outer Yard still goes dark at the lowest one.
+	var skip := maxi(0, marks.size() - outer.size())
 	for i in outer.size():
 		# More extracts than marks: the extras share the last mark.
-		var at := float(marks[mini(i, marks.size() - 1)])
+		var at := float(marks[mini(i + skip, marks.size() - 1)])
 		schedule.append({"point": outer[i], "at": clampf(at, 0.0, total), "warned": false, "done": false})
 
 

@@ -226,7 +226,13 @@ func _grid_panel(parent: Control, side: String) -> Control:
 			hover_key = ""
 		_refresh_details())
 	g.released.connect(_on_released.bind(side))
+	g.value_marks = _value_mark  # C29: value per cell + better/worse than fitted
 	return g
+
+
+## C29: per-cell Credits and the compare arrow for one tile (HaulValue).
+func _value_mark(e: Dictionary) -> Dictionary:
+	return {"per_cell": HaulValue.per_cell(e), "cmp": HaulValue.compare(e, player.part_instances) if player != null else 0}
 
 
 ## Big grids shrink to min_cell, then the area scrolls.
@@ -374,7 +380,7 @@ func refresh() -> void:
 			_center(g, area)
 	title_label.text = source_name().to_upper()
 	bag_title.text = "CARGO BAG  %d x %d" % [_bag.width, _bag.height]
-	capacity_label.text = "%d / %d cells · %d Scrap" % [_bag.used_cells(), _bag.total_cells(), player.cargo_scrap]
+	capacity_label.text = "%d / %d cells · %d Scrap · %s" % [_bag.used_cells(), _bag.total_cells(), player.cargo_scrap, HaulValue.haul_text(player)]
 	loot_grid.caption = "EMPTY" if _loot_entries.is_empty() else ""
 	take_all_btn.disabled = _loot_entries.is_empty()
 	_sync_held_view()
@@ -454,6 +460,10 @@ func _refresh_details() -> void:
 	for i in range(1, lines.size()):
 		if lines[i] != "":
 			txt += "\n[color=%s]%s[/color]" % [Style.hex(Style.BAD if lines[i].begins_with("LOCKED") else Style.TEXT_DIM), lines[i]]
+	var worth := HaulValue.detail_line(e, player.part_instances)  # C29
+	if worth != "":
+		var wc := HaulValue.compare(e, player.part_instances)
+		txt += "\n[color=%s]%s[/color]" % [Style.hex(Style.GOOD if wc > 0 else (Style.BAD if wc < 0 else Style.SCRAP)), worth]
 	details.text = txt
 
 

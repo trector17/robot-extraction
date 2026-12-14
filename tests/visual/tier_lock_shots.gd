@@ -52,6 +52,7 @@ func _stash() -> Dictionary:
 	for id in picks:
 		if PartDB.parts.has(id):
 			uids[id] = GameState.add_part(Loot.make_instance(id, rng, "crate"))
+			GameState.get_instance(uids[id])["condition"] = 0.92  # C123: shows "92→60%" when jury-rigged
 	for id in ["scrap_rifle", "buzz_saw", "walker_legs", "brawler_hull"]:
 		if PartDB.parts.has(id):
 			GameState.add_part(id, 0.8)
@@ -86,6 +87,7 @@ func _run() -> void:
 	LootVault.new_game()
 	HubState.profile["created"] = true
 	HubState.profile["callsign"] = "Sparks"
+	GameState.scrap = 260  # C123: jury-rigging costs Scrap
 	var st := HomeBase.state()
 	st["unlocked"] = false
 	match shot:

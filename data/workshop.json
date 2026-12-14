@@ -1,0 +1,11 @@
+{
+  "_readme": "C76 (H20): recurring Credit sinks. Repair, refine and fuse cost Credits on top of their Scrap cost, scaled by tier (keys are PartDB.TIER_NAMES). Both profiles pay them; the Playtest profile's bankroll (data/playtest.json) just tops Credits back up. Scrap-tier parts repair for no Credits so a new pilot on starter gear never needs Credits to stay running, and the free field patch stays free.",
+  "credits": {
+    "_repair_readme": "Credits for a full 0% -> 100% repair, by effective tier (tier + refine). Scaled by the missing condition, rounded up.",
+    "repair_full": {"Junk": 0, "Scrap": 0, "Standard": 25, "Refined": 60, "Legendary": 150, "Mystic": 350},
+    "_refine_readme": "Credits to refine a part up to this tier (the tier it becomes).",
+    "refine_to": {"Scrap": 20, "Standard": 60, "Refined": 150, "Legendary": 400, "Mystic": 900},
+    "_fuse_readme": "Credits per fuse by the kept part's base tier, multiplied by (stars + 1) like the Scrap cost.",
+    "fuse": {"Junk": 0, "Scrap": 10, "Standard": 30, "Refined": 75, "Legendary": 180, "Mystic": 450}
+  }
+}

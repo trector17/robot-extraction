@@ -525,15 +525,14 @@ func _refresh_slots() -> void:
 		nm.clip_text = true
 		h.add_child(nm)
 		if not inst.is_empty() and String(PartDB.get_part(id).get("slot", "")) != "chip":
-			var cond := float(inst.get("condition", 1.0))
 			var jury := BuildStats.is_jury(id, inst)
 			if jury:
-				cond = minf(cond, HomeBase.JURY_CONDITION_CAP)  # what the robot actually runs at
 				var jl := Style.label("JURY-RIG", 12, Style.WARN)
 				jl.tooltip_text = "Jury-rigged: affixes off, condition capped at %d%%. %s, then it fits properly." % [int(HomeBase.JURY_CONDITION_CAP * 100.0), HomeBase.tier_lock_label(int(PartDB.get_part(id).get("tier", 0)))]
 				jl.mouse_filter = Control.MOUSE_FILTER_PASS
 				h.add_child(jl)
-			h.add_child(Style.label("%d%%" % int(cond * 100.0), 13, Style.condition_color(cond)))
+			var cd := Style.cond_display(id, inst)  # C123: "95→60%" = real → what the robot runs at
+			h.add_child(Style.label(String(cd["text"]), 13, cd["color"]))
 		if is_run() and player.parts.has(slot) and bool(player.parts[slot]["destroyed"]):
 			h.add_child(Style.label("DESTROYED", 12, Style.BAD))
 		if target:
@@ -643,7 +642,7 @@ func _build_actions(sel: Dictionary) -> void:
 			var wb := Style.button("Jury-rig (swap)" if offered else "Wear (swap)", 13)
 			wb.tooltip_text = "Fit it to your robot now. The part it replaces goes into the bag."
 			if offered:
-				wb.tooltip_text = "Wear it jury-rigged: affixes off, condition capped at %d%%. The part it replaces goes into the bag." % int(HomeBase.JURY_CONDITION_CAP * 100.0)
+				wb.tooltip_text = "Wear it jury-rigged (%s): affixes off, condition capped at %d%%. The part it replaces goes into the bag." % [HomeBase.jury_cost_text(int(PartDB.get_part(String(sel["id"])).get("tier", 0))), int(HomeBase.JURY_CONDITION_CAP * 100.0)]
 			wb.pressed.connect(wear_key.bind(String(sel["key"])))
 			actions_box.add_child(wb)
 		var db := Style.button("Drop", 13)
@@ -653,6 +652,8 @@ func _build_actions(sel: Dictionary) -> void:
 	else:
 		if kind == "part":
 			var eb := Style.button("Jury-rig" if jury_offer_key == String(sel["key"]) else "Equip", 13)
+			if jury_offer_key == String(sel["key"]):
+				eb.tooltip_text = "Fit it jury-rigged: %s." % HomeBase.jury_cost_text(int(PartDB.get_part(String(sel["id"])).get("tier", 0)))
 			eb.pressed.connect(equip_key.bind(String(sel["key"])))
 			actions_box.add_child(eb)
 		elif kind == "attachment":
@@ -1076,8 +1077,9 @@ func drop_selected() -> String:
 ## One-line offer for the message bar (the details panel has the full
 ## lock text, including how to get the assembly).
 func _jury_offer_msg(id: String, verb: String) -> void:
-	_msg("%s needs Assembly %s. %s it again to jury-rig it (affixes off, condition max %d%%)." % [PartDB.part_name(id),
-		HomeBase.tier_lock_badge(int(PartDB.get_part(id).get("tier", 0))), verb, int(HomeBase.JURY_CONDITION_CAP * 100.0)], false)
+	var t := int(PartDB.get_part(id).get("tier", 0))
+	_msg("%s needs Assembly %s. %s it again to jury-rig it (%s; affixes off, condition max %d%%)." % [PartDB.part_name(id),
+		HomeBase.tier_lock_badge(t), verb, HomeBase.jury_cost_text(t), int(HomeBase.JURY_CONDITION_CAP * 100.0)], false)
 
 
 ## Run: wears a bag part now (FieldSwap). Garage: equips a stash part.

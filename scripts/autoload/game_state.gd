@@ -605,6 +605,7 @@ func finish_run(extracted: bool, cargo_parts: Array, cargo_scrap: int, junk: boo
 				add_part(String(part), randf_range(SALVAGE_CONDITION.x, SALVAGE_CONDITION.y))
 		scrap += cargo_scrap
 		scrap_banked += cargo_scrap
+		Trophies.note_extract(cargo_parts)  # C88: first Refined / Legendary / Mystic for the trophy wall
 		if not junk:
 			apply_wear(WEAR_EXTRACTED)
 		last_report = "EXTRACTED. Banked %s and %d Scrap." % [haul, cargo_scrap]

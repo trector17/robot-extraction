@@ -732,6 +732,8 @@ func take_into(key: String, container: Dictionary, cell: Vector2i = Vector2i(-1,
 			var inst: Dictionary = e["ref"] if e.get("ref") is Dictionary and not (e["ref"] as Dictionary).is_empty() else LootInteract.plain_instance(String(e["id"]))
 			payload["ref"] = inst
 			err = Holds.put(container, payload, cell, rot)
+			if err == "":
+				player.note_codex_find(String(e["id"]), inst)  # C92
 		"attachment":
 			var a: Dictionary = (e["ref"] as Dictionary).duplicate(true)
 			if String(a.get("uid", "")) == "":
@@ -1002,6 +1004,7 @@ func _finish_strip() -> void:
 		if herr != "":
 			herr = Holds.put(into, payload)
 		if herr == "":
+			player.note_codex_find(String(e["id"]), sinst)  # C92
 			wreck.salvage.remove_at(i)
 			_hide_stripped_slot(wreck, src)
 			RunTracker.notify(player, "strip")  # progression: strip counter

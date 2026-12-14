@@ -83,6 +83,7 @@ func _run() -> void:
 	check(PartCodex.times_found(leg) == 2, "a second copy counts again (found 2)")
 	GameState.add_part(leg)
 	check(PartCodex.times_found(leg) == 2, "banking it in the stash doesn't add to the found count")
+	await _test_holds_and_drops(player)
 	player.queue_free()
 
 	# 3. Owning a part (vendor / fabricator / crate) discovers it.
@@ -183,6 +184,87 @@ func _run() -> void:
 	check(hub.is_focused() and hub.focus_owner == c, "E at the codex focuses the camera on the holo panel")
 	hub.end_focus(0.0)
 	_finish()
+
+
+## Review fixes: loot that skips the bag (straight into a chassis hold) is
+## still recorded, and dropping a plain part then picking it up again isn't a
+## new find.
+func _test_holds_and_drops(player: PlayerRobot) -> void:
+	var undiscovered := func(tier: int) -> String:
+		return _first(func(id: String) -> bool: return not PartCodex.is_discovered(id) and Loot.part_tier(id) == tier \
+			and not (String(PartDB.get_part(id).get("slot", "")) in ["chassis", "legs"]) and InvItems.part_size(id) == Vector2i.ONE)
+	player.cargo_parts.clear()
+	player.cargo_instances.clear()
+	player.cargo_layout.clear()
+	check(player.add_cargo("siege_body"), "a chassis with a hold in the bag")
+	var body: Dictionary = player.cargo_instances[-1]
+	# Container -> hold (take_into).
+	var a: String = undiscovered.call(2)
+	var box := LootContainer.create("crate")
+	box.prefill([{"kind": "part", "instance": LootInteract.plain_instance(a)}])
+	add_child(box)
+	box.global_position = player.global_position
+	box.is_searched = true
+	var ls := LootScreen.new().setup(player, box)
+	add_child(ls)
+	await _frames(2)
+	var key := String(ls.source_entries()[0]["key"])
+	check(ls.take_into(key, body) == "" and Holds.count(body) == 1, "a container part goes straight into the chassis hold (%s)" % a)
+	check(PartCodex.is_discovered(a) and PartCodex.times_found(a) == 1, "looting straight into a hold discovers it")
+	ls.close()
+	ls.queue_free()
+	box.queue_free()
+	# Hold -> bag (hold_to_bag) doesn't count the same copy again.
+	var hk := String(Holds.entries(body)[0]["key"])
+	check(CargoOps.hold_to_bag(player, body, hk) == "" and PartCodex.times_found(a) == 1, "moving it from the hold to the bag doesn't count it twice")
+	# A part already inside a looted chassis's hold counts when taken out.
+	var b: String = undiscovered.call(3)
+	Holds.put(body, {"kind": "part", "id": b, "ref": LootInteract.plain_instance(b), "size": InvItems.part_size(b)})
+	check(CargoOps.hold_to_bag(player, body, String(Holds.entries(body)[0]["key"])) == "" and PartCodex.times_found(b) == 1, "a part carried out of a looted chassis's hold is discovered (%s)" % b)
+	# Wreck strip -> hold (_finish_strip).
+	var c: String = undiscovered.call(1)
+	var wreck := Robot.new()
+	wreck.setup(PartDB.starter_loadout, "enemy")
+	add_child(wreck)
+	wreck.global_position = player.global_position
+	wreck.set_physics_process(false)
+	wreck.salvage = [{"slot": String(PartDB.get_part(c).get("slot", "")), "id": c}]
+	var wl := LootScreen.new().setup(player, wreck)
+	add_child(wl)
+	await _frames(2)
+	check(wl.take_into(String(wl.source_entries()[0]["key"]), body) == "" and not wl.strip_job.is_empty(), "stripping a wreck part into the hold starts the timer")
+	wl.strip_job["t"] = 999.0
+	await _frames(3)
+	check(wreck.salvage.is_empty() and PartCodex.is_discovered(c) and PartCodex.times_found(c) == 1, "a part stripped straight into a hold is discovered (%s)" % c)
+	wl.close()
+	wl.queue_free()
+	wreck.queue_free()
+	# Drop a plain part and pick it up again: still found once.
+	var spawned: Array = []
+	var gs := GDScript.new()
+	gs.source_code = "extends Node\nvar run_over := false\nvar got: Array = []\nfunc spawn_part_pickup(id: String, _pos: Vector3, inst: Dictionary = {}) -> void:\n\tgot.append([id, inst])\n"
+	gs.reload()
+	var yard := Node.new()
+	yard.set_script(gs)
+	add_child(yard)
+	yard.add_to_group("yard")
+	var d: String = undiscovered.call(2)
+	player.add_cargo(d)
+	check(PartCodex.times_found(d) == 1, "a plain part found once (%s)" % d)
+	var dk := ""
+	for e in player.cargo_entries():
+		if String(e["id"]) == d:
+			dk = String(e["key"])
+	CargoOps.drop(player, dk)
+	spawned = yard.get("got")
+	check(spawned.size() == 1, "dropping it leaves a pickup")
+	if spawned.size() == 1:
+		player.add_cargo(d, spawned[0][1])
+		check(PartCodex.times_found(d) == 1, "picking the dropped plain part up again doesn't count a new find")
+		var hi: int = player.cargo_instances.size() - 1
+		check(bool((player.cargo_instances[hi] as Dictionary).get("plain", false)), "the re-picked part is still plain (stash rolls its condition)")
+	yard.queue_free()
+	await _frames(1)
 
 
 func _finish() -> void:

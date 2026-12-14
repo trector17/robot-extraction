@@ -45,6 +45,7 @@ const DEFAULT_RIVALS := {
 	"then_every": 180,
 	"max_alive": 3,
 	"extract_after": [200, 320],
+	"gate_clearance": 40.0,  # C64: rivals never link in this close to a Red Yard gate mouth
 	"health_mult": 2.5,   # C33: on top of each profile; rank-1 rivals outlast the starter rifle
 	"damage_mult": 1.25,
 	"jackpot": {"chance": 0.3, "tiers": [3, 4], "condition": [0.8, 1.0], "scrap": 60},
@@ -690,7 +691,7 @@ func _profile_loadout(prof: Dictionary) -> Dictionary:
 
 
 ## Spawns the next rival profile (cycling). pos defaults to a Red Yard spot
-## far from the player, or a gate if the player is in the Red Yard.
+## far from the player and clear of the gates (C64).
 ## jackpot: true/false forces a Jackpot carrier; null rolls jackpot.chance.
 func spawn_rival(profile_index: int = -1, pos: Vector3 = Vector3.INF, jackpot: Variant = null) -> RivalRobot:
 	var profs := _rival_profiles()
@@ -767,24 +768,34 @@ func jackpot_part_pick(tiers: Array, p_rng: RandomNumberGenerator) -> String:
 	return ""
 
 
+## C64 (playtest: rivals appeared just inside the gate farthest from you):
+## rivals link in at a Red Yard spawn spot far from the player and at least
+## rival_cfg.gate_clearance metres from every gate mouth, so a pilot coming
+## through a gate never finds one parked right behind the shutter.
 func _rival_spawn_pos() -> Vector3:
 	var pp := _player_pos()
-	var red := MapDB.zone(map_id, "red")
-	if MapDB.zone_at(map_id, pp) == "red":
-		var gates: Array = red.get("gates", [])
-		if gates.size() > 0:
-			var best: Vector3 = MapDB.v3(gates[0])
-			for g in gates:
-				var gv := MapDB.v3(g)
-				if gv.distance_to(pp) > best.distance_to(pp):
-					best = gv
-			return best + Vector3(rng.randf_range(-2, 2), 0, -5.0)  # just inside
-	var spots := _zone_spots("red")
+	var spots := _zone_spots("red").filter(func(v: Vector3) -> bool: return clear_of_gates(v))
+	if spots.is_empty():
+		for i in 40:
+			var p := _random_in_zone("red")
+			if clear_of_gates(p):
+				return p
+		spots = _zone_spots("red")
 	if spots.is_empty():
 		return _random_in_zone("red")
 	spots.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.distance_to(pp) > b.distance_to(pp))
 	var pick: Vector3 = spots[rng.randi() % mini(3, spots.size())]
 	return pick + Vector3(rng.randf_range(-2, 2), 0, rng.randf_range(-2, 2))
+
+
+## True when pos is at least gate_clearance (XZ) from every Red Yard gate.
+func clear_of_gates(pos: Vector3) -> bool:
+	var clear := float(rival_cfg.get("gate_clearance", 40.0))
+	for g in MapDB.zone(map_id, "red").get("gates", []):
+		var gv := MapDB.v3(g)
+		if Vector2(pos.x - gv.x, pos.z - gv.z).length() < clear:
+			return false
+	return true
 
 
 # ============================================================== extracts

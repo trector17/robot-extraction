@@ -451,7 +451,7 @@ func open_crate(index: int, rng: RandomNumberGenerator = null, tool_override: St
 		return _result(false, "Crate tier %d has no loot table '%s'." % [tier, table_id])
 	var tool := tool_override if tool_override != "" else best_tool_for(tier)
 	if tool == "":
-		return _result(false, "Need %s to open a %s." % [Loot.item_name(tool_needed_for(tier)), String(info.get("name", "crate"))])
+		return _result(false, "Need %s to open %s." % [Grammar.a_(Loot.item_name(tool_needed_for(tier))), Grammar.a_(String(info.get("name", "crate")))])
 	if rng == null:
 		rng = RandomNumberGenerator.new()
 		rng.randomize()
@@ -493,7 +493,7 @@ func open_crate(index: int, rng: RandomNumberGenerator = null, tool_override: St
 		change("credits", credits_won, "crate_open")
 	save_game()
 	changed.emit()
-	var msg := "Cracked the %s with a %s. +%d Credits, %d drops." % [String(info.get("name", "crate")), Loot.item_name(tool), credits_won, drops.size()]
+	var msg := "Cracked %s with %s. +%d Credits, %d drops." % [Grammar.the_(String(info.get("name", "crate"))), Grammar.a_(Loot.item_name(tool)), credits_won, drops.size()]
 	if parked > 0:
 		msg += " Vault full: %d crate(s) wait in overflow." % parked
 	_bump_stat("crates_opened")
@@ -529,17 +529,17 @@ func craft_tool(id: String) -> Dictionary:
 	for item_id in need:
 		add_item(String(item_id), -int(need[item_id]))
 	add_tool(id)
-	return _result(true, "Crafted a %s (%d charges)." % [Loot.item_name(id), int(Loot.tool_info(id).get("charges", 1))])
+	return _result(true, "Crafted %s (%d charges)." % [Grammar.a_(Loot.item_name(id)), int(Loot.tool_info(id).get("charges", 1))])
 
 
 func buy_tool(id: String) -> Dictionary:
 	var cost := int(Loot.tool_info(id).get("buy", 0))
 	if cost <= 0:
-		return _result(false, "Nobody sells a %s." % Loot.item_name(id))
+		return _result(false, "Nobody sells %s." % Grammar.a_(Loot.item_name(id)))
 	if not change("credits", -cost, "buy_tool"):
-		return _result(false, "Need %d Credits for a %s." % [cost, Loot.item_name(id)])
+		return _result(false, "Need %d Credits for %s." % [cost, Grammar.a_(Loot.item_name(id))])
 	add_tool(id)
-	return _result(true, "Bought a %s for %d Credits." % [Loot.item_name(id), cost], {"credits": -cost})
+	return _result(true, "Bought %s for %d Credits." % [Grammar.a_(Loot.item_name(id)), cost], {"credits": -cost})
 
 
 ## Credits for the next vault slot, or -1 when the vault is maxed.

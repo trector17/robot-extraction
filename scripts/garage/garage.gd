@@ -324,7 +324,7 @@ func _build_center() -> Control:
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 8)
 	dv.add_child(hb)
-	deploy_button = Style.accent_button("LINK IN: Deploy to Outer Yard", 19)
+	deploy_button = Style.accent_button("LINK IN: Deploy to %s" % String(MapDB.get_map(GameState.current_deploy_map()).get("name", "the yard")), 19)
 	deploy_button.custom_minimum_size = Vector2(0, 56)
 	deploy_button.clip_text = true
 	deploy_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -591,6 +591,7 @@ func _build_right() -> Control:
 
 # ------------------------------------------------------------ public API
 func set_mode(m: String) -> void:
+	var was := mode
 	mode = m
 	# set_pressed_no_signal skips the ButtonGroup, so light only this one
 	for k in mode_buttons:
@@ -601,6 +602,9 @@ func set_mode(m: String) -> void:
 	bay_overlay.visible = not ws
 	left_column.visible = not ws and m != "paint"
 	paint_panel.visible = m == "paint"
+	if was != m:   # C106: the new mode's panels fade in
+		for c: Control in [workshop_panel if ws else bay_overlay, paint_panel if m == "paint" else left_column]:
+			UiMotion.reveal(c)
 	refresh_all()
 
 
@@ -826,6 +830,7 @@ func _on_filter_changed(f: String) -> void:
 	if selected_slot != "" and f != String(PartDB.SLOT_TYPES.get(selected_slot, "")):
 		selected_slot = ""
 		_refresh_selection()
+		stash_panel.call("refresh")  # playtest 1 (BUILDER-6): drop the stale "Fitting:" header and IF FITTED compares
 
 
 func _on_workshop_action(message: String, ok: bool) -> void:
@@ -946,7 +951,7 @@ func _on_reset() -> void:
 	GameState.new_game()
 	HubState.new_game()
 	LootVault.new_game()
-	Customize.forget_part_uids()
+	Customize.new_game()  # playtest 1 (BUILDER-12): paint and saved loadouts reset too
 	selected_slot = ""
 	focus_part("")
 	_msg("Save reset. Starter parts restored.", true)
@@ -960,9 +965,10 @@ func open_inventory() -> InventoryScreen:
 	add_child(layer)
 	var screen := InventoryScreen.new().setup_garage()
 	screen.closed.connect(func() -> void:
-		layer.queue_free()
-		refresh_all())
+		refresh_all()
+		UiMotion.close(screen, layer.queue_free))  # C106: fade out, then go
 	layer.add_child(screen)
+	UiMotion.open(screen)
 	return screen
 
 
@@ -972,6 +978,7 @@ func _open_salvage_bay() -> void:
 	add_child(layer)
 	var salvage := SalvageBay.new()
 	salvage.closed.connect(func() -> void:
-		layer.queue_free()
-		refresh_all())
+		refresh_all()
+		UiMotion.close(salvage, layer.queue_free))  # C106
 	layer.add_child(salvage)
+	UiMotion.open(salvage)

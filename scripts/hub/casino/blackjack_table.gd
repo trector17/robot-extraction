@@ -441,11 +441,13 @@ func _build_player_spot() -> void:
 		var pos := rack_base + side * (-0.12 + k * 0.08) + Vector3(0, 0.018, 0)
 		var stack := HubChips.build_stack(self, RACK[k], pos, 1.6)
 		rack_stacks.append(stack)
-		var lbl := HubFX.text(self, pos + Vector3(0, 0.055, 0), str(RACK[k]), Color(1, 0.95, 0.8), 30, 0.0008)
+		# Playtest 1 (VENUES-13): the 10 and 50 stacks are built from 5s and 25s
+		# (HubChips has no 10/50 chip), so the label names the bet, not a chip.
+		var lbl := HubFX.text(self, pos + Vector3(0, 0.055, 0), "+%d" % RACK[k], Color(1, 0.95, 0.8), 30, 0.0008)
 		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		lbl.no_depth_test = true
 		lbl.set_meta("rack_label", true)
-		var click := HubClickable.make(self, Vector3(0.075, 0.08, 0.09), pos + Vector3(0, 0.03, 0), "%d chip (wheel / %d)" % [RACK[k], k + 1], _on_rack.bind(k))
+		var click := HubClickable.make(self, Vector3(0.075, 0.08, 0.09), pos + Vector3(0, 0.03, 0), "Pick +%d: each click on your circle adds %d Chips (wheel / %d)" % [RACK[k], RACK[k], k + 1], _on_rack.bind(k))
 		rack_clicks.append(click)
 	# Your chips (bank) to the left, with a counter.
 	bank_label = HubFX.text(self, O + d * BANK_R - side * 0.3 + Vector3(0, FELT_Y + 0.1, 0), "", Color(0.7, 1.0, 0.9), 30, 0.001)

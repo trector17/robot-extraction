@@ -69,7 +69,7 @@ func _run() -> void:
 	GameState.deploying_junk = false
 
 	# RAID-9: "the The Crucible"
-	check(MapDB.zone_phrase("The Crucible") == "The Crucible", "zone_phrase keeps a name's own article")
+	check(MapDB.zone_phrase("The Crucible") == "the Crucible", "zone_phrase never doubles a name's own article")
 	check(MapDB.zone_phrase("Red Yard") == "the Red Yard", "zone_phrase adds 'the' otherwise")
 
 	# RAID-12: quit confirm titles.

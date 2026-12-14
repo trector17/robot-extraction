@@ -456,7 +456,7 @@ func _objective_text() -> String:
 	lines.append(zline)
 	if revealed_timer > 0.0:
 		lines.append("POSITION REVEALED: %ds" % ceili(revealed_timer))
-	if safe_timer > 0.0:
+	if safe_timer > 0.0 and player_zone != "red":  # playtest 1 LOW: meaningless past the wall
 		lines.append("DROP ZONE COVER %ds%s" % [ceili(safe_timer), "" if player_protected() else " (outside)"])
 	if director:
 		lines.append("Alert %d%%%s · Rogue bots %d · Rivals %d" % [int(director.alert_percent()), " · HOT ZONE" if director.hot_zone else "", director.alive_enemies(), director.alive_rivals()])
@@ -1076,7 +1076,7 @@ func _update_crate_ping(delta: float) -> void:
 		return
 	if _crate_ping_timer < 0.0:
 		_crate_ping_timer = minf(interval, 10.0)  # first ping comes quickly
-		log_msg("This crate broadcasts a locator ping every %ds in %s. Move fast." % [int(interval), MapDB.zone_phrase(String(zcfg.get("name", "Red Yard")))])
+		log_msg("This crate broadcasts a locator ping every %ds in %s. Move fast." % [int(interval), Grammar.the_(String(zcfg.get("name", "Red Yard")))])
 	_crate_ping_timer -= delta
 	if _crate_ping_timer <= 0.0:
 		_crate_ping_timer = interval

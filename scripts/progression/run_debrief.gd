@@ -21,6 +21,10 @@ var xp_fill: Control
 var levelup_label: Label
 var _tw: Tween
 var done: bool = false
+## C27: true when the tally sits inside the in-run debrief (RunEndScreen):
+## no dim, no own buttons, no big EXTRACTED header (the host shows those).
+var embedded: bool = false
+var _panel: PanelContainer
 
 
 ## Opens the debrief over `host` if the last run has one not yet seen.
@@ -46,34 +50,44 @@ static func open_over(p_host: Node, d: Dictionary) -> RunDebrief:
 
 
 func _ready() -> void:
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	mouse_filter = Control.MOUSE_FILTER_STOP
 	theme = PilotStyle.theme()
-	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.55)
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(dim)
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(center)
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", PilotStyle.box(Color(0.075, 0.08, 0.095, 0.98), PilotStyle.ACCENT_DIM, 1, 8, 22))
-	p.custom_minimum_size = Vector2(560, 0)
-	center.add_child(p)
+	_panel = p
+	if embedded:
+		mouse_filter = Control.MOUSE_FILTER_PASS
+		p.add_theme_stylebox_override("panel", PilotStyle.box(Color(0.06, 0.065, 0.08, 0.9), PilotStyle.BORDER, 1, 6, 14))
+		p.custom_minimum_size = Vector2(440, 0)
+		p.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		p.minimum_size_changed.connect(update_minimum_size)
+		add_child(p)
+	else:
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		var dim := ColorRect.new()
+		dim.color = Color(0, 0, 0, 0.55)
+		dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(dim)
+		var center := CenterContainer.new()
+		center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(center)
+		p.add_theme_stylebox_override("panel", PilotStyle.box(Color(0.075, 0.08, 0.095, 0.98), PilotStyle.ACCENT_DIM, 1, 8, 22))
+		p.custom_minimum_size = Vector2(560, 0)
+		center.add_child(p)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 6)
 	p.add_child(v)
 	var ok := bool(debrief.get("extracted", false))
 	var head := HBoxContainer.new()
 	v.add_child(head)
-	var t := PilotStyle.label("RUN DEBRIEF", 13, PilotStyle.ACCENT)
+	var t := PilotStyle.label("PILOT XP" if embedded else "RUN DEBRIEF", 13, PilotStyle.ACCENT)
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(t)
 	if bool(debrief.get("junk", false)):
 		head.add_child(PilotStyle.label("JUNKYARD BOT", 12, PilotStyle.TEXT_FAINT))
-	v.add_child(PilotStyle.label("EXTRACTED" if ok else "LINK SEVERED", 30, PilotStyle.GOOD if ok else PilotStyle.BAD))
+	if not embedded:
+		v.add_child(PilotStyle.label("EXTRACTED" if ok else "LINK SEVERED", 30, PilotStyle.GOOD if ok else PilotStyle.BAD))
 	var sep := HSeparator.new()
 	sep.add_theme_constant_override("separation", 8)
 	v.add_child(sep)
@@ -85,6 +99,11 @@ func _ready() -> void:
 		elif int(l.get("count", 0)) > 0:
 			detail = "x%d" % int(l["count"])
 		_row(v, String(l["label"]), detail, int(l["xp"]), PilotStyle.TEXT)
+	# C43: per-map and per-boss multipliers.
+	if float(debrief.get("map_mult", 1.0)) > 1.0:
+		_row(v, "%s bonus" % String(MapDB.get_map(String(debrief.get("map", ""))).get("name", "Map")), "x%.2f" % float(debrief["map_mult"]), 0, PilotStyle.ACCENT, true)
+	if float(debrief.get("boss_mult", 1.0)) > 1.0:
+		_row(v, "Boss takedown bonus", "x%.1f" % float(debrief["boss_mult"]), 0, PilotStyle.ACCENT, true)
 	if float(debrief.get("red_mult", 1.0)) > 1.0:
 		_row(v, "Red Yard bonus", "x%.1f" % float(debrief["red_mult"]), 0, PilotStyle.ACCENT, true)
 	if float(debrief.get("junk_mult", 1.0)) < 1.0:
@@ -133,10 +152,12 @@ func _ready() -> void:
 	lvrow.add_child(xp_text)
 	levelup_label = PilotStyle.label("", 18, PilotStyle.ACCENT)
 	levelup_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	levelup_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(levelup_label)
 
 	var btns := HBoxContainer.new()
 	btns.add_theme_constant_override("separation", 8)
+	btns.visible = not embedded  # C27: the run-end screen continues on any key
 	v.add_child(btns)
 	var pilot := PilotStyle.button("OPEN PILOT", 15)
 	pilot.custom_minimum_size = Vector2(160, 40)
@@ -152,6 +173,10 @@ func _ready() -> void:
 	btns.add_child(cont)
 	_set_xp(int(debrief.get("xp_before", 0)))
 	_animate()
+
+
+func _get_minimum_size() -> Vector2:
+	return _panel.get_combined_minimum_size() if embedded and _panel else Vector2.ZERO
 
 
 ## "2 parts waiting on Assembly Mk II (pilot Lv12)", one line per mark.
@@ -218,7 +243,17 @@ func _set_xp(total: int) -> void:
 	if level_label.text != "LV %d" % lv:
 		level_label.text = "LV %d" % lv
 		if lv > int(debrief.get("level_before", 1)):
-			levelup_label.text = "LEVEL UP!  Pilot level %d  ·  +%d perk point%s" % [lv, lv - int(debrief.get("level_before", 1)), "" if lv - int(debrief.get("level_before", 1)) == 1 else "s"]
+			var lv0 := int(debrief.get("level_before", 1))
+			var pts := 0
+			var got: Array[String] = []
+			for L in range(lv0 + 1, lv + 1):
+				pts += LevelRewards.points_at(L)
+				for r in LevelRewards.at(L):
+					if String(r["kind"]) != "perk_point":
+						got.append(String(r["name"]))
+			levelup_label.text = "LEVEL UP!  Pilot level %d  ·  +%d perk point%s" % [lv, pts, "" if pts == 1 else "s"]
+			if not got.is_empty():
+				levelup_label.text += "\nUnlocked: " + ", ".join(got)
 			level_label.pivot_offset = level_label.size * 0.5
 			level_label.scale = Vector2(1.4, 1.4)
 			create_tween().tween_property(level_label, "scale", Vector2.ONE, 0.3)

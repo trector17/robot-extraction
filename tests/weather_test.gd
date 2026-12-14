@@ -99,6 +99,17 @@ func _run() -> void:
 	w.force("rain")
 	await _frames(1)
 	check(w.rain_particles.emitting and w.env.fog_density > clear_fog, "rain: rain particles on, fog thicker")
+	# C51: the Low particle density survives weather's per-frame update.
+	var vfx_was := int(Settings.get_value("vfx"))
+	Settings.set_value("vfx", 2)
+	await _frames(1)
+	var rain_high := w.rain_particles.amount_ratio
+	Settings.set_value("vfx", 0)
+	await _frames(3)
+	check(w.rain_particles.amount_ratio <= rain_high * Settings.VFX_SCALE[0] + 0.001 and w.rain_particles.amount_ratio > 0.0, "particles 35%%: rain ratio %.3f <= 0.35 x %.3f" % [w.rain_particles.amount_ratio, rain_high])
+	Settings.set_value("vfx", vfx_was)
+	await _frames(1)
+	check(is_equal_approx(w.rain_particles.amount_ratio, rain_high), "particles back to High restores rain ratio")
 	w.force("dust_storm")
 	await _frames(1)
 	check(w.dust_particles.emitting and not w.rain_particles.emitting and w.env.fog_density > 0.03, "dust storm: dust on, heavy fog")

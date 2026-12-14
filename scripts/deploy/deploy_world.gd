@@ -159,6 +159,7 @@ func _ready() -> void:
 	add_child(hud)
 	hud.bind(player)
 	_build_raid_clock()  # raid clock: needs the extracts and the HUD
+	ExtractFeedback.attach(hud, self)  # C28: hold ring, INTERRUPTED warning, lift chip
 	var map_layer := CanvasLayer.new()
 	map_layer.layer = 2
 	add_child(map_layer)
@@ -169,6 +170,7 @@ func _ready() -> void:
 	_apply_cooling()
 	log_msg("Link established. %s, %s." % [MapDB.zone(map_id, "outer").get("name", "Outer Yard"), cfg.get("name", map_id)])
 	log_msg("Weather: %s. %s" % [weather.display_name, weather.description])
+	log_msg(ExitPlan.live_line(extract_points))  # C47: which Outer Yard exits are live this run
 	if one_way_red and not red_gates.is_empty():
 		log_msg("Red Yard to the north: rival pilots, elite bots, better loot. Its gates are ONE WAY: once in, you extract from inside. Press M for the map.")
 	else:
@@ -176,6 +178,7 @@ func _ready() -> void:
 	if junk_run:
 		log_msg("Junkyard bot deployed. Nothing to lose but the haul. Junk runs earn half XP and half raid Fame, with no Red Yard XP bonus.")
 	RunTracker.attach(self)  # progression: XP and challenge tracking
+	RunEndScreen.track(player)  # C27: who hit you last, for the debrief
 	HeatHazard.attach(self)  # C42: Smelter Row slag canals heat bots near them
 	# run integrity: saved "in a run" record, so a crash or kill mid-run is
 	# settled as a severed link on the next boot (RunGuard, GameState.begin_run).
@@ -270,8 +273,10 @@ func _update_gates(delta: float) -> void:
 		_gate_hold_armed = false
 		_gate_warned = false
 		return
+	var stake := HaulValue.gate_line(map_id, player, junk_run)  # C29: what a Red Yard death costs now
+	near.set_stake(stake)
 	if not _gate_warned and _gate_warn_cooldown <= 0.0 \
-			and _banner("POINT OF NO RETURN\nPast this gate you can only extract from the Red Yard\n%s" % RunGuard.risk_line(map_id, "red", junk_run), 4.5, 2):
+			and _banner("POINT OF NO RETURN\nPast this gate you can only extract from the Red Yard\n%s\n%s" % [RunGuard.risk_line(map_id, "red", junk_run), stake], 4.5, 2):
 		_gate_warned = true
 		_gate_warn_cooldown = 20.0
 		log_msg("Red Yard gate: one way in. Lifts inside must be called in (60 s) and every pilot sees the flare. %s." % RunGuard.risk_line(map_id, "red", junk_run))
@@ -297,7 +302,7 @@ func _update_gates(delta: float) -> void:
 	else:
 		_gate_hold_armed = false
 		near.hold_progress = 0.0
-		player.prompt_text = "Hold [E] to unseal the Red Yard gate · ONE WAY: you must extract inside\n%s" % RunGuard.risk_line(map_id, "red", junk_run)
+		player.prompt_text = "Hold [E] to unseal the Red Yard gate · ONE WAY: you must extract inside\n%s · %s" % [RunGuard.risk_line(map_id, "red", junk_run), stake]
 
 
 func _build_red_gates() -> void:
@@ -310,6 +315,7 @@ func _build_red_gates() -> void:
 	for g in red.get("gates", []):
 		var gate := RedGate.new()
 		gate.risk_text = RunGuard.risk_line(map_id, "red", junk_run)
+		gate.stake_text = HaulValue.gate_line(map_id, null, junk_run)  # C29: fitted at stake; haul joins as it grows
 		gate.setup(float(g[0]), wall_z, width, float(red.get("gate_unlock_hold", 1.5)), float(red.get("gate_open_seconds", 8)))
 		add_child(gate)
 		red_gates.append(gate)
@@ -325,6 +331,9 @@ func _update_extracts(delta: float) -> void:
 			# Committed to the Red Yard: Outer Yard beacons don't take you.
 			if player.prompt_text == "":
 				player.prompt_text = "Link committed to the Red Yard · extract from a Red Yard lift"
+			continue
+		if p.kind != "":  # C47: hack / toll / crate-only exit
+			on_open = ExitPlan.on_pad(self, p, delta) or on_open
 			continue
 		if p.state == "idle" and p.too_late():  # raid clock: it would arrive after 0:00
 			player.prompt_text = "Too late to call a lift: it needs %s, the raid ends in %s" % [RaidClock.fmt(p.call_seconds + hold_seconds + RaidClock.LIFT_MARGIN), RaidClock.fmt(raid_clock.remaining)]
@@ -481,10 +490,13 @@ func end_run(extracted: bool) -> void:
 	CargoOps.on_run_end(player, extracted)  # bag attachments banked; unsecured mods lost on a sever
 	if extracted:
 		_record_extract_stats(zone)
+	var carried_crate := RunEndScreen.carried_crate_name(player)  # C27: snapshot before it is dropped
 	LootInteract.on_run_end(player, extracted)  # carried crate: banked to the Vault or dropped
 	if nemesis:  # nemesis: a rival kill steals the best lost part (before finish_run removes it)
 		nemesis.before_finish(extracted, lost, zone)
-	GameState.finish_run(extracted, LootInteract.haul_for_finish(player), scrap, junk_run, lost, zname)
+	var haul := LootInteract.haul_for_finish(player)
+	var debrief := RunEndScreen.collect(self, extracted, haul, scrap, lost, zone, zname, carried_crate)  # C27: read before it is banked
+	GameState.finish_run(extracted, haul, scrap, junk_run, lost, zname)
 	if events:  # events: bounty payout + "Events" line on the LAST RUN report
 		events.on_run_end(extracted)
 	if nemesis:  # nemesis: rank-ups, bounty on extract, "Nemesis" line on LAST RUN
@@ -494,8 +506,18 @@ func end_run(extracted: bool) -> void:
 	if quit_severed:  # run integrity: say why on the LAST RUN board
 		GameState.last_report = "[Quit mid-run] " + GameState.last_report
 		GameState.save_game()
-	get_tree().create_timer(END_DELAY).timeout.connect(func() -> void:
-		GameState.request_scene("garage"))
+	if not extracted and not quit_severed:  # C27: LAST RUN names the killer too
+		var kline := RunEndScreen.report_line(debrief)
+		if kline != "":
+			GameState.last_report += " " + kline
+			GameState.save_game()
+	# C27: one debrief screen over the yard; it holds until a key press.
+	get_tree().create_timer(RunEndScreen.OPEN_DELAY).timeout.connect(func() -> void:
+		if hud:
+			hud.visible = false  # the debrief replaces the HUD and its banner
+		if minimap:
+			minimap.visible = false
+		RunEndScreen.open_over(self, debrief))
 
 
 ## Raid Fame (FameRank.raid_fame): extract by zone + map, plus bosses,
@@ -661,7 +683,7 @@ func on_loot_noise(pos: Vector3, noise: float) -> void:
 
 # ---------------------------------------------------------------- building
 func _build_extracts() -> void:
-	for cfg in MapDB.extracts(map_id):
+	for cfg in ExitPlan.live_extracts(map_id, get_meta("exits") if has_meta("exits") else null):  # C47: this run's live exits
 		var p := ExtractPoint.new()
 		p.setup(cfg, MapDB.extract_radius())
 		add_child(p)
@@ -963,6 +985,8 @@ func _on_lightning(pos: Vector3) -> void:
 			continue
 		var d := Vector2(robot.global_position.x - pos.x, robot.global_position.z - pos.z).length()
 		if d < radius:
+			if robot == player:
+				player.set_meta(RunEndScreen.CAUSE_META, "Lightning strike")  # C27: named on the debrief
 			robot.take_hit("chassis", dmg * (1.0 - d / radius * 0.5), "energy", null)
 			if robot == player:
 				log_msg("Lightning strike! Chassis fried.")

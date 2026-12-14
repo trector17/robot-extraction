@@ -1,6 +1,7 @@
 {
   "_readme": "Pilot progression tuning (scripts/progression/). xp_curve: XP needed to go from level L to L+1 = round_to(base + per_level * (L-1)^exponent). xp: points per run event; red_yard_mult multiplies the run total when the run entered the Red Yard; death_fraction is the share banked when the link is severed (challenge XP is always paid in full); junk_xp_mult scales a free junkyard bot run's XP, and junk runs never get red_yard_mult (C41). perks: effects are per rank; Perks.mult(key) = 1 + sum(rank * value), Perks.add(key) = sum(rank * value). requires = every listed perk at that rank; requires_any = at least one of them; branch_points = points already spent in the branch. challenges: 3 are picked per day from the pool with a date seed. scope run = must happen in one run (best run is kept), day = adds up over the day.",
-  "xp_curve": {"base": 300, "per_level": 90, "exponent": 1.45, "round_to": 10, "max_level": 30},
+  "_readme_c43": "map_mult multiplies the run total by map (harder maps pay more); each boss kill adds boss_mult_per_kill to the run multiplier, up to boss_mult_max (C43). level_rewards: pilot titles (shown on the Neural Link) and bonus perk points (on top of the 1 per level); LevelRewards (scripts/progression/level_rewards.gd) merges them with home station levels (data/home/home_base.json) and level-locked paint finishes/emblems (scripts/custom/robot_paint.gd) into one unlock track.",
+  "xp_curve": {"base": 300, "per_level": 90, "exponent": 1.35, "round_to": 10, "max_level": 30},
   "xp": {
     "kill": {"normal": 25, "elite": 60, "rival": 250, "boss": 400},
     "container": {"default": 12, "locker": 20, "server_rack": 25, "safe": 35},
@@ -10,10 +11,24 @@
     "extract_bonus": 150,
     "survival_seconds_per_xp": 5,
     "survival_cap": 360,
+    "map_mult": {"rustfield": 1.0, "smelter_row": 1.25},
+    "boss_mult_per_kill": 0.2,
+    "boss_mult_max": 1.4,
     "red_yard_mult": 1.5,
     "death_fraction": 0.35,
     "junk_xp_mult": 0.5
   },
+  "level_rewards": [
+    {"level": 8, "kind": "title", "name": "Scrapper"},
+    {"level": 13, "kind": "title", "name": "Yard Regular"},
+    {"level": 15, "kind": "perk_point", "name": "Bonus perk point"},
+    {"level": 19, "kind": "title", "name": "Salvage Chief"},
+    {"level": 23, "kind": "perk_point", "name": "Bonus perk point"},
+    {"level": 25, "kind": "title", "name": "Red Yard Legend"},
+    {"level": 27, "kind": "perk_point", "name": "Bonus perk point"},
+    {"level": 29, "kind": "perk_point", "name": "Bonus perk point"},
+    {"level": 30, "kind": "title", "name": "Scrapline Ace"}
+  ],
   "respec": {"base": 150, "per_point": 20},
   "branches": [
     {"id": "frame", "name": "Frame & Survival", "color": [1.0, 0.62, 0.18]},

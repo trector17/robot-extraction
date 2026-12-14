@@ -10,6 +10,7 @@ extends Node3D
 ## print on the side screen's buttons: the head sweeps, the item grows on
 ## the bed, the bed tips and it drops into the tray; click it to collect.
 ## State: HomeBase.state()["fab_day"] = day of the last print ("YYYY-MM-DD"),
+## ["fab_count"] = prints made that day (Mk II prints two a day, C43),
 ## ["fab_tray"] = gadget id waiting in the tray (survives leaving).
 
 signal collected(id: String)
@@ -58,14 +59,27 @@ static func tray() -> String:
 	return String(HomeBase.state().get("fab_tray", ""))
 
 
+## Prints a day at the current mark (levels[].prints, Mk II = 2).
+static func prints_per_day() -> int:
+	return maxi(1, int(HomeBase.station_value("fabricator", "prints", 1)))
+
+
+## Prints already made on `day` (a save from before fab_count counts as 1).
+static func prints_today(day: String) -> int:
+	var st := HomeBase.state()
+	if String(st.get("fab_day", "")) != day:
+		return 0
+	return maxi(1, int(st.get("fab_count", 1)))
+
+
 ## "" if a print can start today, else why not.
 static func print_block_reason(day: String = "") -> String:
 	if day == "":
 		day = HomeKit.today()
 	if tray() != "":
 		return "Collect the %s from the tray first." % GadgetDB.gadget_name(tray())
-	if String(HomeBase.state().get("fab_day", "")) == day:
-		return "Already printed today. Next print tomorrow."
+	if String(HomeBase.state().get("fab_day", "")) == day and prints_today(day) >= prints_per_day():
+		return "Already printed today. Next print tomorrow." if prints_per_day() <= 1 else "Printed %d today. Next print tomorrow." % prints_per_day()
 	return ""
 
 
@@ -86,7 +100,9 @@ static func start_print(id: String, day: String = "") -> String:
 	if why != "":
 		return why
 	var st := HomeBase.state()
-	st["fab_day"] = day if day != "" else HomeKit.today()
+	var d := day if day != "" else HomeKit.today()
+	st["fab_count"] = (prints_today(d) if String(st.get("fab_day", "")) == d else 0) + 1
+	st["fab_day"] = d
 	st["fab_tray"] = id
 	HomeBase.save()
 	return ""
@@ -272,7 +288,8 @@ func refresh() -> void:
 	elif print_block_reason() != "":
 		screen_label.text = "NEXT PRINT IN\n%s" % _until_midnight()
 	else:
-		screen_label.text = "1 FREE PRINT TODAY\nPICK BELOW"
+		var left := prints_per_day() - prints_today(HomeKit.today())
+		screen_label.text = "%d FREE PRINT%s TODAY\nPICK BELOW" % [left, "" if left == 1 else "S"]
 	var can := print_block_reason() == "" and not printing
 	for c in button_clicks:
 		c.enabled = can

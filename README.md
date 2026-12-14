@@ -73,7 +73,8 @@ You see through the robot's optics (headset view) by default. Press **V** (or **
 | Vent heat (no firing, +25% damage taken while venting) | R | B |
 | Switch headset / drone camera | V | Y or D-pad up |
 | Pick up a part | E (tap) | A |
-| Strip a wreck, search a container, lift a crate | E (hold) | A (hold) |
+| Loot a wreck (opens the loot window) | E (tap) | A |
+| Search a container, lift a crate | E (hold) | A (hold) |
 | Drop a carried crate | G | |
 | Inventory (cargo grid, mods) | Tab or I | D-pad down |
 | Tactical map | M | |
@@ -82,6 +83,8 @@ You see through the robot's optics (headset view) by default. Press **V** (or **
 | Use the selected gadget (hold to aim, release to throw) | F | R3 (right stick click) |
 | Core ability (Overdrive; Phase Step goes where you're moving) | C | View / Back |
 | Free the mouse cursor | Esc (click the game to recapture) | Start |
+
+The controls line at the bottom right of the raid HUD is built from your current bindings (Settings > Controls) and switches to pad button names when you use a gamepad. It lists what you can do right now (loot a wreck, drop a crate, use a gadget, fire your ready core ability) and hides while a window, the map or the pause menu is open.
 
 **Found a bug?** Press **F8** on any screen (gamepad: hold View/Back and press Start). The game saves a bug report folder to `user://bug_reports/<date_time>/` with a screenshot, the build stamp, where you were, the last 200 log lines, recent errors, your settings and a copy of your saves, and shows the folder path. **Shift+F8** opens the folder. Nothing is uploaded: zip the folder and attach it. The build stamp (version, commit, build date, economy profile) is in the bottom-right of the pause menu; Esc > Settings > Gameplay > Show build stamp also puts it faintly in the corner in-game.
 

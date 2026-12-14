@@ -20,7 +20,7 @@ var checks: int = 0
 var map_id := "rustfield"
 var player_zone := "outer"
 var player: Node3D
-var hud: FakeHud
+var hud: Object   # FakeHud, then a real Hud (C18 log_history)
 
 
 class FakeHud extends RefCounted:
@@ -168,8 +168,30 @@ func _test_bundle() -> void:
 		check(rep.get("map_id") == "rustfield" and rep.get("player_zone") == "outer", "report names map and zone")
 		check(rep.get("player_pos") == [12.5, 0.0, -3.25], "report has the player position (%s)" % str(rep.get("player_pos")))
 		check(String(rep.get("profile", "")) == SaveProfile.active(), "report names the economy profile")
+	if rep is Dictionary:
+		var g: Variant = rep.get("graphics")
+		check(g is Dictionary and String(g.get("preset", "")) == Settings.GFX_PRESETS[int(Settings.get_value("gfx_preset"))]
+			and g.has("postfx") and g.has("vfx") and g.has("draw_distance"), "report.json names the graphics preset and quality levels (%s)" % str(g))
+	var sj: Variant = JSON.parse_string(FileAccess.get_file_as_string(dir.path_join("settings.json")))
+	check(sj is Dictionary and sj.has("gfx_preset") and sj.has("postfx") and sj.has("draw_distance"), "settings.json includes the graphics settings")
 	var txt := FileAccess.get_file_as_string(dir.path_join("report.txt"))
+	check(txt.contains("Graphics: preset ") and txt.contains("Display: "), "report.txt summarises graphics and display settings")
 	check(txt.contains(BuildInfo.stamp()) and txt.contains("Zone: outer") and txt.contains("C56 marker warning"), "report.txt summary: stamp, zone, errors")
+
+	# The real raid HUD's run log (C18 hold-L history) lands in run_log.txt with its category.
+	var real_hud := Hud.new()
+	add_child(real_hud)
+	real_hud.log_box = VBoxContainer.new()  # the log column, without binding a whole robot
+	real_hud.add_child(real_hud.log_box)
+	real_hud.log_msg("Red Yard gate: one way in. C56 real hud line")
+	real_hud.log_msg("+ 12 Scrap salvaged from C56 Scrapper")
+	hud = real_hud
+	var dir2 := br.write_report(null)
+	var rl2 := FileAccess.get_file_as_string(dir2.path_join("run_log.txt"))
+	check(rl2.contains("[warn] Red Yard gate: one way in. C56 real hud line") and rl2.contains("[loot] + 12 Scrap salvaged from C56 Scrapper"),
+		"run_log.txt carries the real HUD's categorised run log history (%s)" % rl2.strip_edges())
+	hud = null
+	real_hud.queue_free()
 
 	# Hotkey: F8 writes another bundle and shows the toast with the path.
 	var ev := InputEventKey.new()

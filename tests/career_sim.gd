@@ -13,7 +13,9 @@ extends Node
 ## Uses SaveProfile's "real" profile pointed at throwaway files, so the
 ## playtest bankroll is off exactly as for a player on Real economy.
 ##
-## Run:  godot --headless --path . res://tests/career_sim.tscn -- --out=/tmp/career.md [--seeds=3] [--keep-save]
+## Run:  godot --headless --path . res://tests/career_sim.tscn -- --out=/tmp/career.md [--seeds=3] [--keep-save] [--target=30] [--max-runs=400]
+## --target sets the level each career plays to (default 12); C43 uses 30 to
+## report runs-to-Lv30. The XP per run includes the per-map multiplier.
 ## --keep-save leaves the seed-1 pilot (at Lv12) in user://profiles/real/
 ## so the real game opens on it with --profile=real.
 
@@ -35,7 +37,7 @@ const PLAYER := {
 	"runs_per_day": 6,             # vendor stock / contracts roll by day
 	"max_runs": 160,
 }
-const TARGET_LEVEL := 12
+var TARGET_LEVEL := 12
 const SAVE_FILES := ["scrapline_save.json", "scrapline_hub.json", "scrapline_loot.json"]
 
 var lines: PackedStringArray = []
@@ -361,7 +363,7 @@ func raid(rng: RandomNumberGenerator, red: bool, stats: Dictionary) -> Dictionar
 	for p in parts:
 		part_tiers.append(Loot.part_tier(String(p["id"])))
 	var c := {"kills": kills, "searches": searches, "crates": [1] if crate_taken and extracted else [],
-		"parts": part_tiers if extracted else [], "seconds": float(PLAYER["run_seconds"]), "visited_red": red}
+		"parts": part_tiers if extracted else [], "seconds": float(PLAYER["run_seconds"]), "visited_red": red, "map": map_id}
 	var b := RunTracker.compute_breakdown(c, extracted)
 	var xp := int(b["run_xp"])
 	if xp > 0 and HomeBase.is_rested():
@@ -401,7 +403,7 @@ func career(seed_i: int, keep: bool) -> Dictionary:
 	var last_level := Progression.level()
 	run_i = 0
 	var log_ev := func(t: String) -> void: events.append("run %d (Lv%d): %s" % [run_i, Progression.level(), t])
-	while Progression.level() < TARGET_LEVEL and run_i < int(PLAYER["max_runs"]):
+	while Progression.level() < TARGET_LEVEL and run_i < int(_arg("max-runs", str(PLAYER["max_runs"]))):
 		run_i += 1
 		var day := "2027-01-%02d" % (1 + (run_i - 1) / int(PLAYER["runs_per_day"]))
 		var red := HomeBase.is_unlocked() and run_i % int(PLAYER["red_every"]) == 0
@@ -431,6 +433,7 @@ func check_real() -> void:
 # ------------------------------------------------------------------ report
 func _run() -> void:
 	var seeds := int(_arg("seeds", "3"))
+	TARGET_LEVEL = int(_arg("target", "12"))
 	var keep := _arg("keep-save", "") != ""
 	await _scan_worlds()
 	var results: Array = []
@@ -442,16 +445,17 @@ func _run() -> void:
 	out("")
 	out("## Milestones per career")
 	out("")
-	var head := "| Seed | Runs to Lv5 | Home lot bought | Runs to Lv12 | Mk II built | Extract rate | Red runs (deaths) | Parts lost in Red | Final Cr | Final Scrap | Avg fitted tier |"
+	var head := "| Seed | Runs to Lv5 | Home lot bought | Runs to Lv12 | Mk II built | Runs to Lv20 | Runs to Lv%d | Extract rate | Red runs (deaths) | Parts lost in Red | Final Cr | Final Scrap | Avg fitted tier |" % TARGET_LEVEL
 	out(head)
-	out("|---|---|---|---|---|---|---|---|---|---|---|")
+	out("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
 	for i in results.size():
 		var r: Dictionary = results[i]
 		var st: Dictionary = r["stats"]
 		var m: Dictionary = r["milestones"]
-		out("| %d | %s | %s | %s | %s | %d%% | %d (%d) | %d (%d Cr) | %d | %d | %.2f |" % [i + 1,
+		out("| %d | %s | %s | %s | %s | %s | %s | %d%% | %d (%d) | %d (%d Cr) | %d | %d | %.2f |" % [i + 1,
 			str(m[5]["run"]) if m.has(5) else "-", ("run %d" % m["lot"]) if m.has("lot") else "never",
 			str(m[12]["run"]) if m.has(12) else "not reached (%d runs)" % st["runs"], ("run %d" % m["mk2"]) if m.has("mk2") else "never",
+			str(m[20]["run"]) if m.has(20) else "-", str(m[TARGET_LEVEL]["run"]) if m.has(TARGET_LEVEL) else "not reached (%d runs)" % st["runs"],
 			roundi(100.0 * st["extracts"] / maxf(1, st["runs"])), st["red_runs"], st["red_deaths"], st["parts_lost"], st["lost_value"],
 			r["credits"], r["scrap"], r["tier"]])
 	out("")

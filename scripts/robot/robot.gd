@@ -53,6 +53,7 @@ var team: String = "enemy"
 ## burn and everything else.
 var hit_weapon_slot: String = ""
 var display_name: String = "Bot"
+var last_fired_slot: String = ""  # C27: weapon named on the run-end debrief ("killed by X with Y")
 var is_junk: bool = false
 var health_mult: float = 1.0
 var damage_mult: float = 1.0
@@ -121,6 +122,7 @@ func _build_body() -> void:
 	visual_root.name = "Visual"
 	add_child(visual_root)
 	var info := RobotBuilder.build(visual_root, loadout, team)
+	FactionMarks.apply_to(self, visual_root, loadout)   # C53: friend/foe lights readable at range
 	if has_method("input_active"):   # the pilot's own robot (PlayerRobot)
 		RobotPaint.paint_pilot(visual_root, loadout)
 	chest_height = float(info["chest_height"])
@@ -281,12 +283,14 @@ func chest_point() -> Vector3:
 ## tick at 10 Hz while held, charge weapons build charge (fire on release;
 ## non-player robots auto-release at a random 0.4..1.0 charge).
 func fire_weapon(slot: String, aim_point: Vector3, extra_spread_deg: float = 0.0) -> void:
+	last_fired_slot = slot
 	weapons.fire(slot, aim_point, extra_spread_deg)
 
 
 ## Called by controllers when the fire input for `slot` is released.
 ## Charge-up weapons swing here; continuous weapons stop.
 func release_weapon(slot: String, aim_point: Vector3) -> void:
+	last_fired_slot = slot
 	weapons.release(slot, aim_point)
 
 
@@ -467,7 +471,8 @@ func die() -> void:
 	if visual_root:
 		visual_root.rotation = Vector3(deg_to_rad(randf_range(-8, 8)), 0, deg_to_rad(randf_range(-12, 12)))
 	add_to_group("wrecks")
-	_log("%s is down. Wreck can be stripped." % display_name)
+	# C27 / RUST-8: the pilot's own bot is not a wreck to strip.
+	_log("%s is down." % display_name if team == "player" else "%s is down. Wreck can be stripped." % display_name)
 	died.emit(self)
 
 

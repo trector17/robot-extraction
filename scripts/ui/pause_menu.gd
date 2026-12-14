@@ -4,7 +4,8 @@ extends CanvasLayer
 ## Esc (or Start on a pad) opens it anywhere a scene didn't already use the
 ## key (hub panels and the arena replay keep their own Esc). The game tree is
 ## paused while it is open. Pages: main (Resume / Settings / Controls / Quit)
-## and Settings with Gameplay, Graphics, Audio and Controls tabs.
+## and Settings with Gameplay, Graphics, Audio and Controls tabs, plus the
+## Field Manual (C25, scripts/ui/field_manual.gd): "How do I...?" answers.
 ##
 ## Other screens can open the settings directly with PauseMenu.open_settings().
 ##
@@ -23,6 +24,7 @@ var dim: ColorRect
 var main_page: Control
 var settings_page: Control
 var confirm_page: Control            # mid-run quit confirm
+var manual_page: FieldManual         # C25: Field Manual
 var _confirm_title: Label
 var _confirm_body: Label
 var _quit_button: Button
@@ -46,6 +48,7 @@ var _dragging: bool = false
 var _sub: Label                      # "LINK PAUSED" line, shows the economy profile
 var _profile_pick: OptionButton
 var _profile_note: Label
+var _gfx_note: Label
 var _build_stamp: Label              # C56: version · commit · date · profile, bottom-right
 var bug_report: BugReport            # C56: F8 bug-report bundles
 
@@ -55,6 +58,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build()
 	root.visible = false
+	Settings.changed.connect(_on_setting_changed)
 	bug_report = BugReport.new()
 	bug_report.name = "BugReport"
 	add_child(bug_report)
@@ -70,7 +74,7 @@ func _input(event: InputEvent) -> void:
 		_press_frame = Engine.get_process_frames()
 		if is_open:
 			get_viewport().set_input_as_handled()
-			if (settings_page.visible and not _opened_direct) or confirm_page.visible:
+			if (settings_page.visible and not _opened_direct) or confirm_page.visible or manual_page.visible:
 				_show_main()
 			else:
 				close()
@@ -240,6 +244,10 @@ func _build() -> void:
 	root.add_child(settings_page)
 	confirm_page = _build_confirm()
 	root.add_child(confirm_page)
+	manual_page = FieldManual.new()
+	manual_page.visible = false
+	manual_page.back_requested.connect(_show_main)
+	root.add_child(manual_page)
 	_build_stamp = BuildInfo.corner_label(12, 0.6)
 	root.add_child(_build_stamp)
 
@@ -257,7 +265,7 @@ func _center(w: float, h: float) -> PanelContainer:
 
 
 func _build_main() -> Control:
-	var p := _center(420, 470)
+	var p := _center(420, 520)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	p.add_child(v)
@@ -273,7 +281,8 @@ func _build_main() -> Control:
 	resume.custom_minimum_size = Vector2(0, 52)
 	resume.pressed.connect(close)
 	v.add_child(resume)
-	for row in [["Settings", func() -> void: _show_settings(0)],
+	for row in [["Field Manual", show_manual],
+			["Settings", func() -> void: _show_settings(0)],
 			["Controls", func() -> void: _show_settings(3)],
 			["Audio", func() -> void: _show_settings(2)]]:
 		var b := Style.button(String(row[0]), 17)
@@ -518,6 +527,24 @@ func _refresh_profile() -> void:
 func _tab_graphics() -> Control:
 	var pv := _scroll_page("Graphics")
 	var v: VBoxContainer = pv[1]
+	_section(v, "Quality preset")
+	_option(v, "gfx_preset", "Preset", Settings.GFX_PRESETS,
+		"Sets every option under Quality at once. Changing one of them afterwards shows Custom.")
+	(_controls["gfx_preset"][0] as OptionButton).set_item_disabled(Settings.GFX_CUSTOM, true)
+	_gfx_note = Style.label("", 13, Style.TEXT_DIM)
+	_gfx_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(_gfx_note)
+	_section(v, "Quality")
+	_option(v, "postfx", "Post-processing", Settings.QUALITY_LEVELS,
+		"Ambient occlusion, screen-space reflections, bounce light and bloom. The biggest FPS saver on weak GPUs.")
+	_option(v, "vfx", "Particles / effects", Settings.QUALITY_LEVELS,
+		"How many particles sparks, smoke, rain and dust use.")
+	_option(v, "draw_distance", "Draw distance", Settings.DRAW_LEVELS,
+		"How far the 3D world is drawn (Near %d m, Medium %d m, Far %d m)." % Settings.DRAW_METERS)
+	_option(v, "shadows", "Shadow quality", Settings.SHADOW_LEVELS)
+	_option(v, "msaa", "Anti-aliasing (MSAA)", Settings.MSAA_LEVELS)
+	_toggle(v, "fxaa", "Smoothing (FXAA)", "Cheap edge smoothing, a little blurry. Good with MSAA off.")
+	_slider(v, "render_scale", "3D resolution", 0.5, 1.0, 0.05, _pct, "Lower renders the 3D world at fewer pixels for more FPS. UI stays sharp.")
 	_section(v, "Display")
 	_option(v, "window_mode", "Window mode", Settings.WINDOW_MODES)
 	_toggle(v, "vsync", "V-Sync")
@@ -525,12 +552,24 @@ func _tab_graphics() -> Control:
 	for c in Settings.FPS_CAPS:
 		caps.append("Unlimited" if c == 0 else "%d FPS" % c)
 	_option(v, "fps_cap", "Frame rate limit", caps)
-	_section(v, "Quality")
-	_slider(v, "render_scale", "3D resolution", 0.5, 1.0, 0.05, _pct, "Lower renders the 3D world at fewer pixels for more FPS. UI stays sharp.")
-	_option(v, "msaa", "Anti-aliasing (MSAA)", Settings.MSAA_LEVELS)
-	_option(v, "shadows", "Shadow quality", Settings.SHADOW_LEVELS)
 	_slider(v, "brightness", "Brightness", 0.6, 1.5, 0.02, _pct)
 	return pv[0]
+
+
+## Preset follows individual changes (and the other way round) while the
+## menu is open.
+func _on_setting_changed(key: String) -> void:
+	if key == "gfx_preset" or key == "*":
+		_refresh_controls()
+
+
+func _refresh_gfx_note() -> void:
+	if _gfx_note == null:
+		return
+	var lines: Array[String] = ["Changes apply right away. Detail textures follow on the next area load."]
+	if Settings.gfx_from_command_line():
+		lines.append("%s preset set by --gfx for this session; pick a preset to save your own." % Settings.GFX_PRESETS[int(Settings.get_value("gfx_preset"))])
+	_gfx_note.text = " ".join(lines)
 
 
 func _tab_audio() -> Control:
@@ -565,10 +604,25 @@ func _tab_controls() -> Control:
 
 
 # ------------------------------------------------------------ page changes
+## C25: the Field Manual page ("How do I...?"). `topic` picks a question by
+## part of its text ("" keeps the last one).
+func show_manual(topic: String = "") -> void:
+	main_page.visible = false
+	settings_page.visible = false
+	confirm_page.visible = false
+	manual_page.visible = true
+	manual_page.on_shown()
+	if topic != "":
+		var i := FieldManual.find(topic)
+		if i >= 0:
+			manual_page.select(i)
+
+
 func _show_main() -> void:
 	main_page.visible = true
 	settings_page.visible = false
 	confirm_page.visible = false
+	manual_page.visible = false
 	_confirm_forfeit = false
 	var world := RunGuard.live_world(get_tree())
 	var ring := world != null and world.has_method("concede")
@@ -592,6 +646,7 @@ func _show_confirm() -> void:
 	_confirm_body.text = String(w[1])
 	main_page.visible = false
 	settings_page.visible = false
+	manual_page.visible = false
 	confirm_page.visible = true
 
 
@@ -639,6 +694,7 @@ func _show_settings(tab: int) -> void:
 	_refresh_profile()
 	main_page.visible = false
 	confirm_page.visible = false
+	manual_page.visible = false
 	settings_page.visible = true
 	tabs.current_tab = clampi(tab, 0, tabs.get_tab_count() - 1)
 	_status.text = ""
@@ -657,12 +713,13 @@ func _refresh_controls() -> void:
 			(c as OptionButton).select(int(Settings.get_value(key)))
 	for action in _bind_buttons:
 		(_bind_buttons[action] as Button).text = Settings.binding_text(String(action))
+	_refresh_gfx_note()
 
 
 func _reset_tab() -> void:
 	var groups := [
 		["mouse_sens", "stick_sens", "invert_y", "fov", "camera_shake", "aim_assist", "rumble", "ui_scale", "hud_opacity", "show_hints", "show_fps", "show_build_stamp", "close_window_on_hit"],
-		["window_mode", "vsync", "fps_cap", "render_scale", "msaa", "shadows", "brightness"],
+		["gfx_preset", "postfx", "vfx", "draw_distance", "fxaa", "window_mode", "vsync", "fps_cap", "render_scale", "msaa", "shadows", "brightness"],
 		["vol_master", "vol_sfx", "vol_ui", "vol_music", "mute_unfocused"],
 		["binds"],
 	]

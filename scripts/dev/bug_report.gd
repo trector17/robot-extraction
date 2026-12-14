@@ -9,8 +9,9 @@ extends Node
 ##
 ## A bundle holds: screenshot.png, report.txt (build stamp, scene, player
 ## position and zone, recent errors, file list), report.json (the same as
-## data), log.txt (last 200 engine log lines), run_log.txt (the C18 run log
-## history when a HUD is up), errors.txt, settings.json, godot.log (the
+## data, including the graphics settings in words), log.txt (last 200 engine
+## log lines), run_log.txt (the C18 run log history when a HUD is up),
+## errors.txt, settings.json (every setting, graphics included), godot.log (the
 ## engine's session log file, when file logging is on) and saves/ (copies of
 ## every progress save, with its .bak, at the paths SafeSave writes). Nothing
 ## is uploaded: the tester attaches the folder to their report.
@@ -251,6 +252,7 @@ func collect() -> Dictionary:
 		"os": "%s (%s)" % [OS.get_name(), OS.get_version()],
 		"window": str(DisplayServer.window_get_size()) if DisplayServer.get_name() != "headless" else "headless",
 		"pilot_level": HomeBase.pilot_level(),
+		"graphics": graphics_summary(),
 		"errors": recent_errors(),
 	}
 	var tree := get_tree()
@@ -280,6 +282,30 @@ func collect() -> Dictionary:
 	return d
 
 
+## The graphics settings in words (preset, quality levels, display), so a
+## report says what the tester saw without reading settings.json.
+static func graphics_summary() -> Dictionary:
+	var v := func(k: String) -> Variant: return Settings.get_value(k)
+	var pick := func(names: Array, k: String) -> String:
+		var i := int(v.call(k))
+		return String(names[i]) if i >= 0 and i < names.size() else str(i)
+	var cap := int(v.call("fps_cap"))
+	var fps: int = Settings.FPS_CAPS[cap] if cap >= 0 and cap < Settings.FPS_CAPS.size() else 0
+	return {
+		"preset": pick.call(Settings.GFX_PRESETS, "gfx_preset"),
+		"postfx": pick.call(Settings.QUALITY_LEVELS, "postfx"),
+		"vfx": pick.call(Settings.QUALITY_LEVELS, "vfx"),
+		"draw_distance": pick.call(Settings.DRAW_LEVELS, "draw_distance"),
+		"shadows": pick.call(Settings.SHADOW_LEVELS, "shadows"),
+		"msaa": pick.call(Settings.MSAA_LEVELS, "msaa"),
+		"fxaa": bool(v.call("fxaa")),
+		"render_scale": float(v.call("render_scale")),
+		"window_mode": pick.call(Settings.WINDOW_MODES, "window_mode"),
+		"vsync": bool(v.call("vsync")),
+		"fps_cap": "Off" if fps == 0 else str(fps),
+	}
+
+
 static func summary_text(d: Dictionary) -> String:
 	var b: Dictionary = d.get("build", {})
 	var s := "SCRAPLINE BUG REPORT\n====================\n"
@@ -294,6 +320,12 @@ static func summary_text(d: Dictionary) -> String:
 	if d.has("player_pos"):
 		s += "Player:  %s\n" % str(d["player_pos"])
 	s += "Pilot level: %s\n" % str(d.get("pilot_level", "?"))
+	var g: Dictionary = d.get("graphics", {})
+	if not g.is_empty():
+		s += "Graphics: preset %s, post-FX %s, VFX %s, draw %s, shadows %s, MSAA %s, FXAA %s, render scale %s\n" % [
+			g.get("preset", ""), g.get("postfx", ""), g.get("vfx", ""), g.get("draw_distance", ""),
+			g.get("shadows", ""), g.get("msaa", ""), "on" if g.get("fxaa", false) else "off", str(g.get("render_scale", ""))]
+		s += "Display:  %s, vsync %s, FPS cap %s\n" % [g.get("window_mode", ""), "on" if g.get("vsync", false) else "off", g.get("fps_cap", "")]
 	var errs: Array = d.get("errors", [])
 	s += "\nRecent errors (%d):\n" % errs.size()
 	for e in errs.slice(maxi(0, errs.size() - 10)):

@@ -239,18 +239,10 @@ static func next_unlock() -> String:
 	var lv := Progression.level()
 	if not HomeBase.is_unlocked():
 		return "Home lot at pilot Lv %d (Lv %d now)" % [HomeBase.unlock_level(), lv]
-	var best_lv := 0
-	var best := ""
-	for id in HomeBase.station_ids():
-		var levels: Array = HomeBase.station_def(id).get("levels", [])
-		for i in levels.size():
-			var need := int((levels[i] as Dictionary).get("level", 0))
-			if need > lv and (best_lv == 0 or need < best_lv):
-				best_lv = need
-				var nm := String(HomeBase.station_def(id).get("name", id))
-				best = nm if levels.size() == 1 else "%s Mk %s" % [nm, ["I", "II", "III", "IV", "V"][mini(i, 4)]]
-	if best != "":
-		return "%s at pilot Lv %d (Lv %d now)" % [best, best_lv, lv]
+	# C43: stations, paint, titles and bonus perk points share one track.
+	var nxt := LevelRewards.upcoming(lv, 1)
+	if not nxt.is_empty():
+		return "%s at pilot Lv %d (Lv %d now)" % [String(nxt[0]["name"]), int(nxt[0]["level"]), lv]
 	if FameRank.to_next() > 0:
 		var r := FameRank.rank() + 1
 		return "%s rank in %d Fame: %s" % [FameRank.rank_name(r), FameRank.to_next(), String(FameRank.info(r).get("perk", ""))]

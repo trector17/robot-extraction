@@ -30,8 +30,10 @@ func _frames(n: int) -> void:
 		await get_tree().physics_frame
 
 
-func _new_world() -> DeployWorld:
+func _new_world(exits: Variant = null) -> DeployWorld:
 	var w: DeployWorld = DeployWorldScript.new()
+	if exits is Array:
+		w.set_meta("exits", exits)  # C47: pin the live Outer Yard exits
 	add_child(w)
 	await _frames(10)
 	return w
@@ -85,7 +87,13 @@ func _map_pass(map_id: String) -> void:
 	print("-- %s" % map_id)
 	GameState.extracts = 99  # unlock every map
 	GameState.deploy_map = map_id
-	var w := await _new_world()
+	# C47: this pass walks the clock with plain beacons only (all of them);
+	# exit_choice_test covers the rolled subsets and special exits.
+	var plain: Array = []
+	for e in MapDB.extracts(map_id):
+		if String(e.get("zone", "")) != "red" and not ExitPlan.is_special(e):
+			plain.append(String(e["id"]))
+	var w := await _new_world(plain)
 	_freeze(w)
 	check(w.map_id == map_id, "%s: deployed" % map_id)
 	var rc := w.raid_clock

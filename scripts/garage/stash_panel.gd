@@ -87,6 +87,7 @@ func _init() -> void:
 	srow.add_child(sort_button)
 
 	scroll = ScrollContainer.new()
+	scroll.follow_focus = true  # C34: the pad-focused card scrolls into view
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	add_child(scroll)
@@ -156,6 +157,9 @@ func visible_uids() -> Array[String]:
 
 
 func refresh() -> void:
+	# C34: a pad-focused card keeps focus across the rebuild.
+	var fo := get_viewport().gui_get_focus_owner() if is_inside_tree() else null
+	var refocus := String(fo.get("uid")) if fo != null and fo.get_parent() == grid else ""
 	for c in grid.get_children():
 		grid.remove_child(c)
 		c.queue_free()
@@ -210,3 +214,5 @@ func refresh() -> void:
 	# Rebuilding the grid can snap the scroll to the top: put it back (C21).
 	if keep_scroll > 0:
 		scroll.set_deferred("scroll_vertical", keep_scroll)
+	if refocus != "" and cards.has(refocus) and (cards[refocus] as Control).focus_mode != Control.FOCUS_NONE:
+		(cards[refocus] as Control).call_deferred("grab_focus")

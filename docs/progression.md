@@ -1,6 +1,6 @@
 # Pilot progression
 
-Pilot XP and levels, the Neural Link perk tree, daily run challenges, and the
+Pilot XP and levels, the Neural Link perk tree, the Job Board, and the
 UI that shows them. Everything lives in `scripts/progression/` and
 `data/progression.json`; other systems reach it through a few one-line hooks
 marked `# progression:`.
@@ -11,11 +11,11 @@ marked `# progression:`.
 
 | File | What it does |
 |---|---|
-| `data/progression.json` | All tuning: XP curve, XP per event, respec cost, branches, 18 perks, 12 challenges |
-| `scripts/progression/progression.gd` | `Progression` (static): XP, level, perk ranks, challenges, last debrief, save/load |
+| `data/progression.json` | All tuning: XP curve, XP per event, respec cost, branches, 18 perks (jobs: `data/jobs.json`) |
+| `scripts/progression/progression.gd` | `Progression` (static): XP, level, perk ranks, last debrief, save/load |
 | `scripts/progression/perks.gd` | `Perks` (static): the one query game systems use for perk numbers |
 | `scripts/progression/run_tracker.gd` | `RunTracker` (Node in DeployWorld): counts kills, searches, strips, time, Red Yard; banks XP at run end |
-| `scripts/progression/pilot_screen.gd` | `PilotScreen`: header (level, XP bar, points), perk tree, selected perk, challenges, service record |
+| `scripts/progression/pilot_screen.gd` | `PilotScreen`: header (level, XP bar, points), perk tree, selected perk, tracked jobs, service record |
 | `scripts/progression/perk_tree_view.gd` | `PerkTreeView`: 3 branch columns, perk nodes, prerequisite lines |
 | `scripts/progression/run_debrief.gd` | `RunDebrief`: end-of-run XP breakdown in the mech bay |
 | `scripts/progression/level_toast.gd` | `LevelToast`: level-up toast (CanvasLayer on the root) |
@@ -40,14 +40,14 @@ XP to go from level L to L+1 is `round_to(base + per_level * (L-1)^exponent)`:
 | Extraction | +150 |
 | Run entered the Red Yard | whole run x1.5 |
 | Link severed | 35% of the run is banked |
-| Daily challenge completed | its XP, always in full |
+| Job Board job torn off | its XP, in full (paid at the board, not in the run) |
 
 A kill counts when the pilot's hit leaves the target dead (once per robot).
 Tier comes from the robot: `boss` meta, `RivalRobot`, or `zone` meta `red`.
 Melee kills are detected from the weapon that fired last.
 
 `RunTracker.compute_breakdown(counts, extracted)` is the pure XP math; the
-debrief stores each line, the subtotal, multipliers, challenges paid, XP
+debrief stores each line, the subtotal, multipliers, XP
 before/after and levels before/after in `Progression.last_debrief`. The mech
 bay shows it once (`seen` flag).
 
@@ -92,14 +92,28 @@ Rogue bots, rivals and arena fighters never get perk bonuses. Respec refunds
 all points for `150 + 20 * points spent` Credits, paid through
 `HubState.change("credits", ...)`.
 
-## Daily challenges
+## Job Board (C44)
 
-3 challenges a day, picked from the pool with a seed from the local date
-(`Progression.today()`). `scope: run` keeps the best single run, `scope: day`
-adds up across runs. Progress updates live through `RunTracker` (log line and
-banner on completion); rewards (XP + Credits via the HubState ledger) are paid
-when the run ends, once. These are separate from the Vendor Row contract board
-(`data/hub/vendors.json` is untouched).
+The old daily challenges and Vendor Row contracts are one system now:
+`JobBoard` (`scripts/progression/job_board.gd`, tuning in `data/jobs.json`),
+shown on the in-world Job Board on Vendor Row (`contract_wall.gd`).
+
+- Each day the board pins `per_day` notes (3 run jobs, 1 hub job), rolled with
+  a date seed from jobs whose `min_level` the pilot has reached and whose
+  `maps` (if any) are unlocked. `retired` jobs never roll but still finish and
+  pay on old saves.
+- A job counts either a `stat` (HubState.stats or GameState extracts / runs /
+  scrap_banked, from the moment it was taken) or a RunTracker event `type`
+  (`scope: run` = best single run, otherwise adds up over runs).
+- The pilot tracks up to `max_tracked` (2). Tracked jobs show on the in-run HUD
+  (`JobBoard.hud_lines()`), on the Pilot screen, survive day rollover, and can
+  be dropped by clicking the note twice. RunTracker banners `JOB DONE` once.
+- Pay (XP via `Progression.award_xp`, Credits and Fame via the HubState
+  ledger, reason `job`) happens when the glowing note is torn off; the run
+  debrief only names finished jobs.
+- State lives in `HubState.flags["jobs"]`. The first read migrates old saves:
+  accepted contracts keep their baseline, unpaid finished challenges become
+  ready jobs, challenges in progress are tracked while slots last.
 
 ## Hooks in shared files
 

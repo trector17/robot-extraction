@@ -45,7 +45,7 @@ func _ready() -> void:
 func _label(text: String, size: int, color: Color = Color.WHITE) -> Label:
 	var l := Label.new()
 	l.text = text
-	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_font_size_override("font_size", UiFont.size(size))  # C125 readable floor
 	l.add_theme_color_override("font_color", color)
 	return l
 
@@ -494,6 +494,14 @@ func _do(op: Callable) -> void:
 func show_status(msg: String, ok: bool = true) -> void:
 	status_label.text = msg
 	status_label.add_theme_color_override("font_color", GOOD_COL if ok else BAD_COL)
+
+
+## Esc closes the bay like the Pilot screen, Inventory and Gadget Belt do,
+## instead of opening the pause menu on top of it (playtest 2 SCREEN-9).
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel") and is_visible_in_tree():
+		get_viewport().set_input_as_handled()
+		close_bay()
 
 
 func close_bay() -> void:

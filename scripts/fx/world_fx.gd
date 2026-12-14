@@ -248,11 +248,12 @@ static func hit_flash(pivot: Node3D, strength: float = 1.0) -> int:
 	_meshes(pivot, meshes)
 	if meshes.is_empty():
 		return 0
+	strength *= A11y.flash_scale()  # C55: Reduce flashing
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	m.albedo_color = Color(HIT_FLASH_COLOR, HIT_FLASH_COLOR.a * clampf(strength, 0.2, 1.0))
+	m.albedo_color = Color(HIT_FLASH_COLOR, HIT_FLASH_COLOR.a * clampf(strength, 0.2 * A11y.flash_scale(), 1.0))
 	m.emission_enabled = true
 	m.emission = HIT_FLASH_COLOR
 	m.emission_energy_multiplier = 2.5 * strength

@@ -22,6 +22,8 @@ var _has_last := false
 var _gait := 0.0
 var _speed := 0.0
 var _t := 0.0
+var _step := 0   # footfall counter (C50 footstep sounds)
+var _owner_bot: Node3D = null   # the Robot this rig belongs to (root is its Visual child)
 
 
 func bind(r: Node3D) -> void:
@@ -56,6 +58,8 @@ func _process(delta: float) -> void:
 		(w["node"] as Node3D).rotate_x(-_speed * delta / maxf(0.05, float(w["radius"])))
 	var stride := clampf(abs_speed / 5.0, 0.0, 1.0)
 	_gait += delta * (1.5 + abs_speed * 1.1) * (1.0 if _speed >= 0.0 else -1.0)
+	if not hips.is_empty():
+		_footfall(stride)
 	for h in hips:
 		if not is_instance_valid(h["hip"]):
 			continue
@@ -88,3 +92,30 @@ func _process(delta: float) -> void:
 		if m and m.emission_enabled:
 			var dim := float((p as Node).get_meta("dim", 0.0))   # set by RobotBuilder.tint_pivot
 			m.emission_energy_multiplier = (2.6 + sin(_t * 3.0) * 0.6) * (1.0 - dim)
+
+
+## A foot lands every half gait cycle (every quarter for spider legs):
+## tells SoundKit, which plays the player's own steps and nearby bots'.
+func _footfall(stride: float) -> void:
+	var kind := String(hips[0]["kind"])
+	var step := int(floor(_gait / (PI * (0.5 if kind == "spider" else 1.0))))
+	if step == _step:
+		return
+	_step = step
+	if stride > 0.2:
+		SoundKit.footstep(owner_robot(), kind, stride)
+
+
+## The Robot whose body this rig animates. RobotBuilder builds under the
+## robot's `Visual` node, so walk up from root to the first Robot; previews
+## with no Robot above them (garage bay, shop shelves) fall back to root.
+func owner_robot() -> Node3D:
+	if is_instance_valid(_owner_bot):
+		return _owner_bot
+	var n: Node = root
+	while n != null:
+		if n is Robot:
+			_owner_bot = n as Node3D
+			return _owner_bot
+		n = n.get_parent()
+	return root

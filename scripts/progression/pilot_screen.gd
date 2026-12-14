@@ -26,6 +26,8 @@ var buy_button: Button
 var message_label: Label
 var stats_label: Label
 var unlock_box: VBoxContainer
+var fame_label: Label
+var fame_fill: Control
 
 
 ## Opens the screen on a CanvasLayer over `host` (the mech bay). Calls
@@ -178,6 +180,21 @@ func _build_header() -> Control:
 	var bar := PilotStyle.bar(14)
 	xp_fill = bar["fill"]
 	mid.add_child(bar["root"])
+	# Fame rank progress (C122): "FAME RANK  REGULAR 32/75" over a thin bar
+	# in the rank's colour (ranks gate Gearhead's, the Quartermaster, Ring).
+	var fr := HBoxContainer.new()
+	fr.add_theme_constant_override("separation", 10)
+	mid.add_child(fr)
+	fr.add_child(PilotStyle.label("FAME RANK", 11, PilotStyle.TEXT_DIM))
+	fame_label = PilotStyle.label("", 13, PilotStyle.TEXT)
+	fame_label.custom_minimum_size = Vector2(170, 0)
+	fr.add_child(fame_label)
+	var fcol := FameRank.color(FameRank.rank())
+	var fbar := PilotStyle.bar(8, fcol)
+	fame_fill = fbar["fill"]
+	(fbar["root"] as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	(fbar["root"] as Control).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	fr.add_child(fbar["root"])
 	var pp := PanelContainer.new()
 	pp.add_theme_stylebox_override("panel", PilotStyle.box(Color(0.1, 0.11, 0.13), PilotStyle.BORDER, 1, 5, 12))
 	pp.custom_minimum_size = Vector2(170, 0)
@@ -324,6 +341,11 @@ func refresh() -> void:
 	else:
 		xp_label.text = "MAX LEVEL  ·  %s XP" % _num(Progression.xp)
 	PilotStyle.set_bar(xp_fill, float(lp["ratio"]))
+	var fb := FameRank.bar()
+	fame_label.text = FameRank.bar_text()
+	fame_label.add_theme_color_override("font_color", FameRank.color(int(fb["rank"])).lightened(0.3))
+	fame_label.tooltip_text = FameRank.progress_text()
+	PilotStyle.set_bar(fame_fill, float(fb["ratio"]))
 	var pts := Progression.points_available()
 	points_label.text = str(pts)
 	points_label.add_theme_color_override("font_color", PilotStyle.ACCENT if pts > 0 else PilotStyle.TEXT_DIM)
@@ -419,13 +441,15 @@ func _refresh_challenges() -> void:
 		PilotStyle.set_bar(bar["fill"], float(prog) / maxf(1.0, target))
 		var foot := HBoxContainer.new()
 		v.add_child(foot)
-		var scope := "collect at the Job Board" if done else ("one run" if String(def.get("scope", "")) == "run" else ("hub job" if String(def.get("kind", "run")) == "hub" else "over your runs"))
+		var scope := "collect at the Job Board" if done else ("starter job (one-off)" if JobBoard.is_starter(String(id)) else ("one run" if String(def.get("scope", "")) == "run" else ("hub job" if String(def.get("kind", "run")) == "hub" else "over your runs")))
 		var sc := PilotStyle.label(scope.to_upper(), 11, PilotStyle.TEXT_FAINT)
 		sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		foot.add_child(sc)
 		if int(def.get("xp", 0)) > 0:
 			foot.add_child(PilotStyle.label("+%d XP" % int(def.get("xp", 0)), 12, PilotStyle.XP))
 		foot.add_child(PilotStyle.label("+%d Cr" % int(def.get("credits", 0)), 12, PilotStyle.CREDITS))
+		if int(def.get("fame", 0)) > 0:
+			foot.add_child(PilotStyle.label("+%d Fame" % int(def["fame"]), 12, Color("#d9a6ff")))
 		challenge_box.add_child(card)
 
 

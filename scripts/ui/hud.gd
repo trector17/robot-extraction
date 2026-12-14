@@ -694,8 +694,10 @@ func on_player_defended(kind: String, _amount: float) -> void:
 			reticle.tag_text = "BLOCK"
 			reticle.tag_color = DashGuard.COL_GUARD
 	reticle.tag_t = reticle.TAG_TIME
-	if kind != "block":
-		log_msg("%s: Overdrive charged" % ("Grazed a hit" if kind == "graze" else "Parried"), "combat")
+	if kind == "graze":
+		log_msg("GRAZE: the hit slipped past your dash. Heat vented, Overdrive charged.", "combat")
+	elif kind == "parry":
+		log_msg("PARRY: attacker staggered, Overdrive charged.", "combat")
 
 
 ## Called by FxDirector when the player takes damage.

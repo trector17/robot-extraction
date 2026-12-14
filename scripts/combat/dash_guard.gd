@@ -287,6 +287,7 @@ func _graze(amount: float) -> void:
 	graze_rewarded = true
 	robot.heat = maxf(0.0, robot.heat - num("graze", "heat_refund", 10.0))
 	_charge(num("graze", "charge_damage", 30.0))
+	_graze_fx()
 	_emit("graze", amount)
 
 
@@ -353,6 +354,38 @@ func _pose_arm(delta: float) -> void:
 		elif _posed.has(s):
 			_posed.erase(s)
 			pv.position = rest
+
+
+## Graze cue: two thin cyan slip rings that flare out and fade around the
+## bot, the second one tilted so the read survives either camera.
+func _graze_fx() -> void:
+	if not robot.is_inside_tree():
+		return
+	for i in 2:
+		var ring := MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.92
+		tm.outer_radius = 1.0
+		tm.rings = 32
+		ring.mesh = tm
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		m.albedo_color = Color(COL_GRAZE, 0.9)
+		m.emission_enabled = true
+		m.emission = COL_GRAZE
+		m.emission_energy_multiplier = 3.0
+		ring.material_override = m
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		robot.add_child(ring)
+		ring.position = Vector3(0, robot.chest_height * (0.7 + 0.35 * i), 0)
+		ring.rotation = Vector3(0.35 * i, 0, 0.25 * i)
+		ring.scale = Vector3.ONE * 0.8
+		var tw := ring.create_tween().set_parallel(true)
+		tw.tween_property(ring, "scale", Vector3.ONE * (2.0 + 0.4 * i), 0.35).set_ease(Tween.EASE_OUT)
+		tw.tween_property(m, "albedo_color:a", 0.0, 0.35)
+		tw.chain().tween_callback(ring.queue_free)
 
 
 func _build_field() -> void:

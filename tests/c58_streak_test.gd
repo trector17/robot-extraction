@@ -161,7 +161,12 @@ func _test_garage_pill() -> void:
 	add_child(g)
 	await frames(4)
 	var pill := g.find_child("StreakPill", true, false) as Label
-	check(pill != null and pill.text.contains("STREAK 2") and pill.text.contains("+10%"), "pill above LINK IN: '%s'" % (pill.text if pill else "-"))
+	check(pill != null and pill.text.contains("STREAK 2") and pill.text.contains("+10%"), "streak pill: '%s'" % (pill.text if pill else "-"))
 	check(pill != null and pill.tooltip_text.contains("Junkyard"), "pill tooltip explains the rules")
+	# Review fix: 13 px floor, and the pill sits on the reason line, not the
+	# pre-deploy strip, so the strip still fits the centre column (C125).
+	check(pill != null and pill.get_theme_font_size("font_size") >= UiFont.MIN_SIZE, "pill uses the %d px text floor" % UiFont.MIN_SIZE)
+	check(pill != null and pill.get_parent() != g.check_row and pill.tooltip_text.contains("next extract"), "pill is off the pre-deploy strip; full status in its tooltip")
+	check((g.check_row as Control).get_combined_minimum_size().x <= 800.0, "pre-deploy strip still fits the centre column (min %d)" % int(g.check_row.get_combined_minimum_size().x))
 	g.queue_free()
 	await frames(2)

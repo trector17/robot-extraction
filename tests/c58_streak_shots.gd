@@ -1,5 +1,5 @@
 extends Node
-## C58 screenshots: the mech bay's extract streak pill above LINK IN, and the
+## C58 screenshots: the mech bay's extract streak pill on the reason line beside the stake, and the
 ## run-end screen after an extract on a streak (XP row, Scrap bonus, streak line).
 ##   VK_ICD_FILENAMES=/opt/lavapipe/lvp_icd.json xvfb-run -a -s "-screen 0 1600x900x24" \
 ##     godot --path . --rendering-driver opengl3 res://tests/c58_streak_shots.tscn -- --dir=/tmp/c58

@@ -79,6 +79,14 @@ static func status_text() -> String:
 	return "STREAK %d: next extract +%d%% XP & Scrap%s" % [n, int(round(xp_bonus(n) * 100.0)), cap]
 
 
+## Compact pill label for the mech bay's reason line, e.g. "STREAK 2 +10%".
+static func short_text() -> String:
+	var n := current()
+	if n <= 0:
+		return "STREAK 0"
+	return "STREAK %d +%d%%" % [n, int(round(xp_bonus(n) * 100.0))]
+
+
 static func tooltip() -> String:
 	var step := int(round(float(cfg().get("xp_step", 0.05)) * 100.0))
 	return "Extract streak: each extract in a row adds +%d%% XP and Scrap to the next one, up to +%d%%.\nA severed link resets it. Junkyard bot runs don't count either way.\nBest streak: %d." % [step, int(round(xp_bonus(max_steps()) * 100.0)), best()]

@@ -398,12 +398,6 @@ func _build_checklist() -> Control:
 	recall_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	recall_pill.mouse_filter = Control.MOUSE_FILTER_STOP
 	check_row.add_child(recall_pill)
-	streak_pill = Label.new()
-	streak_pill.name = "StreakPill"
-	streak_pill.add_theme_font_size_override("font_size", 12)
-	streak_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	streak_pill.mouse_filter = Control.MOUSE_FILTER_STOP
-	check_row.add_child(streak_pill)
 	stake_label = Style.label("", 12, Currency.color("credits"))
 	stake_label.name = "StakeLabel"
 	stake_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -424,6 +418,14 @@ func _build_checklist() -> Control:
 	# The stake sits on the reason line, so the pill strip stays inside the
 	# fitted bay now that the pills use the 13 px text floor (C125).
 	reason_row.add_child(stake_label)
+	# C58: compact streak pill on the reason line beside the stake, so the
+	# pill strip doesn't widen the bay; the full rules are in its tooltip.
+	streak_pill = Label.new()
+	streak_pill.name = "StreakPill"
+	streak_pill.add_theme_font_size_override("font_size", UiFont.MIN_SIZE)  # C125
+	streak_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	streak_pill.mouse_filter = Control.MOUSE_FILTER_STOP
+	reason_row.add_child(streak_pill)
 	var junk_note := Label.new()
 	junk_note.name = "JunkNote"
 	junk_note.text = JUNK_NOTE
@@ -530,13 +532,13 @@ func _refresh_checklist(s: Dictionary, owned_ok: bool) -> void:
 		deploy_button.tooltip_text = "\n".join(reasons)
 
 
-## C58: streak pill beside RECALL. Gold once the streak pays, faint at 0.
+## C58: streak pill beside the stake. Gold once the streak pays, faint at 0.
 func _refresh_streak_pill() -> void:
 	if streak_pill == null:
 		return
 	var n := ExtractStreak.current()
-	streak_pill.text = " %s " % ExtractStreak.status_text()
-	streak_pill.tooltip_text = ExtractStreak.tooltip()
+	streak_pill.text = " %s " % ExtractStreak.short_text()
+	streak_pill.tooltip_text = "%s\n%s" % [ExtractStreak.status_text(), ExtractStreak.tooltip()]
 	var col: Color = Style.TEXT_FAINT if n <= 0 else Color(1.0, 0.78, 0.3)
 	streak_pill.add_theme_color_override("font_color", col)
 	streak_pill.add_theme_stylebox_override("normal", Style.box(col.darkened(0.85), col.darkened(0.5), 1, 10, 4))

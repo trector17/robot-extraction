@@ -5,6 +5,8 @@
   "_tier_buy_markup_readme": "C10: Gearhead's markup by tier (overrides buy_markup). daily_stock_tier_weight: how likely each tier is to fill one of the daily stock slots, per part of that tier.",
   "tier_buy_markup": {"Scrap": 2.5, "Standard": 2.5, "Refined": 3.0, "Legendary": 4.0, "Mystic": 5.0},
   "daily_stock_tier_weight": {"Scrap": 1.0, "Standard": 1.0, "Refined": 0.6, "Legendary": 0.2, "Mystic": 0.06},
+  "_bulk_sell_readme": "C81 bulk sell / recycle (scripts/hub/vendors/bulk_pick.gd). tier_caps: what the TIER button at Gearhead's cycles through (sell every spare copy at or below that effective tier). Rules never pick equipped, locked or stored-build copies. A bundle asks for a second confirm when it holds a stored-build part, a warn_tier-or-better copy, or your last copy of a warn_last_copy_tier-or-better part.",
+  "bulk_sell": {"tier_caps": ["Scrap", "Standard", "Refined"], "warn_tier": "Legendary", "warn_last_copy_tier": "Refined"},
   "affix_bonus": 0.15,
   "worn_floor": 0.5,
   "daily_stock_size": 6,

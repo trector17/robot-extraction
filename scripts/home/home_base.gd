@@ -205,6 +205,46 @@ static func can_jury_rig(tier: int) -> bool:
 	return is_tier_locked(tier) and tier <= max_part_tier() + JURY_TIERS_ABOVE
 
 
+## C123: what one jury-rig fit costs ({scrap: N}, data jury_rig.scrap_by_tier;
+## {} = free). Paid each time a part is newly fitted jury-rigged.
+static func jury_cost(tier: int) -> Dictionary:
+	var by: Dictionary = (data().get("jury_rig", {}) as Dictionary).get("scrap_by_tier", {})
+	var n := int(by.get(str(tier), 0))
+	return {"scrap": n} if n > 0 else {}
+
+
+## C123: end-of-run wear on a jury-rigged part is this many times the normal.
+static func jury_wear_mult() -> float:
+	return float((data().get("jury_rig", {}) as Dictionary).get("wear_mult", 1.0))
+
+
+## "" if you can pay for jury-rigging a part of `tier`, else why not.
+static func jury_pay_block(tier: int) -> String:
+	var cost := jury_cost(tier)
+	if cost.is_empty() or can_afford(cost):
+		return ""
+	var hs := _hub_state()
+	var have := int(hs.call("balance", "scrap")) if hs != null else 0
+	return "Jury-rigging it takes %s (you have %s Scrap)." % [cost_text(cost), _num(have)]
+
+
+## Pays the jury-rig cost for a part of `tier`. False (nothing paid) if short.
+static func pay_jury(tier: int, part_name: String = "") -> bool:
+	var cost := jury_cost(tier)
+	return cost.is_empty() or _pay(cost, "Jury-rig %s" % part_name if part_name != "" else "Jury-rig")
+
+
+## One line for previews: "Jury-rig: 40 Scrap per fit, wears 2x faster".
+static func jury_cost_text(tier: int) -> String:
+	var bits: Array[String] = []
+	var cost := jury_cost(tier)
+	bits.append("%s per fit" % cost_text(cost) if not cost.is_empty() else "free to fit")
+	var wm := jury_wear_mult()
+	if wm > 1.0:
+		bits.append("wears %sx faster" % (str(snappedf(wm, 0.1)).trim_suffix(".0")))
+	return ", ".join(bits)
+
+
 ## Locked parts in a list of instances, grouped by the mark that unlocks
 ## them: [{mark, level, count}], lowest mark first.
 static func waiting_counts(instances: Array) -> Array:

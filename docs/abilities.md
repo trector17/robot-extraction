@@ -7,7 +7,7 @@ Every core part grants one active ability. Press **C** on the keyboard or **View
 ## Rules
 
 - **One ability per core.** Swap the core in the mech bay to change the ability. The core's tooltip in the garage shows it.
-- **Cooldown** starts when the ability fires. **Heat cost** is added when it fires. An ability won't fire if that heat would overheat you ("Too hot... Vent first").
+- **Cooldown** starts when the ability fires. **Combat charges it**: while it is recharging, every point of damage you deal to an enemy shaves `charge_per_damage` seconds off (set per ability, 0.03-0.07), and damage you take counts 1.5x (`charge.taken_mult`). One hit shaves at most 15% of the full cooldown (`charge.max_hit_frac`); nothing banks while it is ready or running. The widget flares the charged part of the sweep and shows "CHARGE +N.Ns", and the bloom ring fires when combat fills it. Rogue bots and rivals stay on time-only cooldowns (`charge.ai: false`). **Heat cost** is added when it fires. An ability won't fire if that heat would overheat you ("Too hot... Vent first").
 - **Power by tier.** `tier_power` scales the strength of each ability by the core's tier: Junk 60%, Scrap 80%, Standard 95%, Refined 105%, Legendary 115%, Mystic 130%. Each ability lists its `scaled` params (value x power) and `scaled_bonus` params (1 + (value - 1) x power). Cooldowns and durations are not scaled.
 - You can't use an ability while staggered, overheated or dead. Heat Purge is the exception: it works during an overheat shutdown.
 - Abilities need no save data. Old saves load unchanged.
@@ -40,7 +40,7 @@ Lookup order (`AbilityDB.for_core`): `cores[id]`, then `families[family]`, then 
 
 | Core | Tier | Ability |
 |---|---|---|
-| Junk Cell | Junk | Scrap Magnet |
+| Junk Cell | Junk | Shock Pulse (60%) |
 | Battery Core | Scrap | Bulwark |
 | Dynamo Cell | Scrap | Shock Pulse |
 | Scrapheap Generator | Scrap | Scrap Magnet |
@@ -54,7 +54,7 @@ Lookup order (`AbilityDB.for_core`): `cores[id]`, then `families[family]`, then 
 | The Sunken Star | Mystic | Mend Field |
 | Micro Cell (companion) | Scrap | Mend Field |
 
-Family fallbacks: ion Phase Step, tesla (Arc) Shock Pulse, thermal Heat Purge, scavenger (Junk-Rig) Scrap Magnet, hydraulic Bulwark, optics Echo Ping. Volatile cores fall back to Overclock.
+Tier fallbacks (`by_tier`) start with Shock Pulse at tier 0, so no starter core is left with a non-combat ability. Family fallbacks: ion Phase Step, tesla (Arc) Shock Pulse, thermal Heat Purge, scavenger (Junk-Rig) Scrap Magnet, hydraulic Bulwark, optics Echo Ping. Volatile cores fall back to Overclock.
 
 ## AI use
 

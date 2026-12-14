@@ -114,6 +114,37 @@ func _run() -> void:
 	check(drop == null or not is_instance_valid(drop) or drop.done, "a key press skips the drop-in")
 	check(w.player.controls_enabled and absf(w.player.global_position.y - w.drop_pos.y) < 1.0, "skip: bot on the ground, controls live")
 
+	# 3b. Skipping with a held fire button does not fire: the click is
+	#     swallowed until it is released, then fire works again.
+	w.queue_free()
+	await _frames(3)
+	w = await _world()
+	drop = w.get_node_or_null("LinkDropIn") as LinkSequence
+	await _frames(3)
+	w.player.last_fired_slot = ""
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	Input.parse_input_event(click)
+	await get_tree().physics_frame
+	await _frames(1)
+	check(drop == null or not is_instance_valid(drop) or drop.done, "a fire click skips the drop-in")
+	for i in 6:
+		await get_tree().physics_frame
+	check(Input.is_action_pressed("fire_left") and w.player.last_fired_slot == "", "held skip click does not fire the weapon")
+	var unclick := click.duplicate() as InputEventMouseButton
+	unclick.pressed = false
+	Input.parse_input_event(unclick)
+	for i in 3:
+		await get_tree().physics_frame
+	check(w.player.last_fired_slot == "", "releasing the swallowed click does not release-fire either")
+	Input.parse_input_event(click)
+	for i in 3:
+		await get_tree().physics_frame
+	check(w.player.last_fired_slot == "weapon_l", "a fresh click after release fires again")
+	Input.parse_input_event(unclick)
+	await _frames(2)
+
 	# 4. Extract: the lift hoists the bot, then the debrief opens.
 	w.player.cargo_scrap = 25
 	w.end_run(true)

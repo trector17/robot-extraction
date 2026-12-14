@@ -65,6 +65,9 @@ var aim_friction: float = 1.0
 var last_aim_point := Vector3.ZERO
 
 var _input_released: bool = false   # Esc / Start freed the cursor; input paused
+## Ignore fire_* until every fire button is up (a press that skipped a cutscene
+## must not also shoot once control comes back).
+var hold_fire_until_release: bool = false
 var _last_hp: Dictionary = {}
 
 
@@ -209,7 +212,9 @@ func _physics_process(delta: float) -> void:
 
 	var aim := get_aim_point()
 	_aim_arms(delta, aim)
-	if active and _fire_input_allowed():
+	if hold_fire_until_release and not Input.is_action_pressed("fire_left") and not Input.is_action_pressed("fire_right"):
+		hold_fire_until_release = false
+	elif active and _fire_input_allowed() and not hold_fire_until_release:
 		if Input.is_action_pressed("fire_left"):
 			fire_weapon("weapon_l", aim)
 		elif Input.is_action_just_released("fire_left"):

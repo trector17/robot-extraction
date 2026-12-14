@@ -161,6 +161,7 @@ func _land() -> void:
 	player.process_mode = Node.PROCESS_MODE_INHERIT
 	player.set("velocity", Vector3.ZERO)
 	player.set("controls_enabled", true)
+	player.set("hold_fire_until_release", true)   # a fire press that skipped the drop must not shoot
 	var pc: Variant = player.get("camera")
 	if pc is Camera3D:
 		(pc as Camera3D).current = true

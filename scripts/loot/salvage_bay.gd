@@ -242,7 +242,7 @@ static func _copy_text(inst: Dictionary) -> String:
 
 func _refresh_valuables() -> void:
 	_clear(valuables_box)
-	var total := LootVault.fence_price(LootVault.valuables_value())
+	var total := LootVault.valuables_sale_price(LootVault.fence_rate())
 	var top := HBoxContainer.new()
 	top.add_child(_expand(_label("The fence takes valuables at %d%% of Gearhead's price. Components are kept for crafting." % roundi(LootVault.fence_rate() * 100), 14, DIM)))
 	top.add_child(Currency.on_button(_button("FENCE ALL VALUABLES  +%d CR" % total, _do.bind(LootVault.sell_all_valuables.bind(LootVault.fence_rate())), total > 0), "credits"))
@@ -266,10 +266,9 @@ func _refresh_valuables() -> void:
 		if String(info.get("type", "")) != "valuable":
 			h.add_child(_label("Component: keep for crafting", 14, ACCENT))
 			continue
-		var each := Loot.item_sell_value(id)
-		h.add_child(Currency.on_button(_button("Fence 1  +%d CR" % LootVault.fence_price(each), _do.bind(LootVault.fence_item.bind(id, 1))), "credits"))
+		h.add_child(Currency.on_button(_button("Fence 1  +%d CR" % LootVault.item_sale_price(id, 1, LootVault.fence_rate()), _do.bind(LootVault.fence_item.bind(id, 1))), "credits"))
 		if n > 1:
-			h.add_child(Currency.on_button(_button("Fence %d  +%d CR" % [n, LootVault.fence_price(each * n)], _do.bind(LootVault.fence_item.bind(id, n))), "credits"))
+			h.add_child(Currency.on_button(_button("Fence %d  +%d CR" % [n, LootVault.item_sale_price(id, n, LootVault.fence_rate())], _do.bind(LootVault.fence_item.bind(id, n))), "credits"))
 
 
 ## Collectibles (with set progress), keys and treasure maps.
@@ -284,7 +283,7 @@ func _refresh_collection() -> void:
 		var done := bool(prog["complete"])
 		head.add_child(_expand(_label("%s   %d / %d" % [String(st.get("name", sid)), int(prog["have"]), int(prog["total"])], 18, ACCENT if done else Color.WHITE), 300))
 		head.add_child(_expand(_label("Set bonus +%d CR" % int(prog["bonus"]), 14, CREDIT_COL), 140))
-		head.add_child(Currency.on_button(_button("FENCE FULL SET  +%d CR" % LootVault.fence_price(int(prog["value"]) + int(prog["bonus"])), _do.bind(LootVault.sell_set.bind(String(sid), LootVault.fence_rate())), done), "credits"))
+		head.add_child(Currency.on_button(_button("FENCE FULL SET  +%d CR" % LootVault.set_sale_price(String(sid), LootVault.fence_rate()), _do.bind(LootVault.sell_set.bind(String(sid), LootVault.fence_rate())), done), "credits"))
 		var strip := HFlowContainer.new()
 		strip.add_theme_constant_override("separation", 6)
 		collection_box.add_child(strip)
@@ -321,7 +320,7 @@ func _refresh_collection() -> void:
 		h.add_child(_expand(_label("[%s %s]  %s" % [Loot.tier_name(int(info.get("tier", 1))), tag, String(info.get("desc", ""))], 13, DIM), 380))
 		var each := Loot.item_sell_value(id)
 		if each > 0 and t == "collectible":
-			h.add_child(Currency.on_button(_button("Fence 1  +%d CR" % LootVault.fence_price(each), _do.bind(LootVault.fence_item.bind(id, 1))), "credits"))
+			h.add_child(Currency.on_button(_button("Fence 1  +%d CR" % LootVault.item_sale_price(id, 1, LootVault.fence_rate()), _do.bind(LootVault.fence_item.bind(id, 1))), "credits"))
 		elif t != "collectible":
 			h.add_child(_label("Used in the yard", 14, ACCENT))
 

@@ -7,6 +7,7 @@ extends Node
 ## Run headless:  godot --headless --path . res://tests/collector_case_test.tscn
 
 const HubScript := preload("res://scripts/hub/hub.gd")
+const BrokerCounter := preload("res://scripts/hub/vendors/broker_counter.gd")
 
 var failures: int = 0
 var checks: int = 0
@@ -84,6 +85,27 @@ func _test_logic() -> void:
 	var base := Loot.item_sell_value(String(figs[0])) * 10
 	var expect := int(floor(base * CollectorCase.perk_mult("sell")))
 	check(bool(sold["ok"]) and LootVault.credits() - cr0 == expect and expect > base, "logic: selling 10 spares pays %d with the perk (base %d)" % [expect, base])
+	# The quotes carry the perk too: Gearhead's tag and the Salvage Bay's
+	# fence button show exactly what the sale then pays.
+	var fid := String(figs[0])
+	LootVault.add_item(fid, 3)
+	var quote := BrokerCounter.entry_price({"kind": "item", "id": fid, "n": 3})
+	cr0 = LootVault.credits()
+	LootVault.sell_item(fid, 3)
+	check(quote == LootVault.credits() - cr0 and quote > Loot.item_sell_value(fid) * 3, "logic: Gearhead's quotes %d for 3 spares and pays it" % quote)
+	LootVault.add_item(fid, 30)
+	var fquote := LootVault.item_sale_price(fid, 30, LootVault.fence_rate())
+	cr0 = LootVault.credits()
+	LootVault.fence_item(fid, 30)
+	check(fquote == LootVault.credits() - cr0 and fquote > LootVault.fence_price(Loot.item_sell_value(fid) * 30), "logic: the fence quotes %d for 30 spares and pays it" % fquote)
+	var csid := String(Loot.section("collection_sets").keys()[0])
+	for id in Loot.section("collection_sets")[csid]["items"]:
+		LootVault.add_item(String(id))
+	var squote := BrokerCounter.entry_price({"kind": "set", "set": csid})
+	var sprog := LootVault.set_progress(csid)
+	cr0 = LootVault.credits()
+	LootVault.sell_set(csid)
+	check(squote == LootVault.credits() - cr0 and squote > int(sprog["value"]) + int(sprog["bonus"]), "logic: Gearhead's quotes %d for the full %s and pays it" % [squote, csid])
 	# Saved with the hub profile.
 	HubState.save_game()
 	HubState.load_game()

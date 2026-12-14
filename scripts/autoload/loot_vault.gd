@@ -291,6 +291,24 @@ func fence_price(full: int) -> int:
 	return int(floor(float(full) * fence_rate()))
 
 
+## Credits a sale of n of a valuable / collectible pays at `rate` (1.0 =
+## Gearhead's, fence_rate() = Salvage Bay), the Collector's Case sale perk
+## included. The one formula for both the quoted price and the payout.
+func item_sale_price(id: String, n: int = 1, rate: float = 1.0) -> int:
+	return int(floor(Loot.item_sell_value(id) * n * rate * CollectorCase.perk_mult("sell")))
+
+
+## Credits selling a complete set pays at `rate`, bonus and sale perk included.
+func set_sale_price(set_id: String, rate: float = 1.0) -> int:
+	var prog := set_progress(set_id)
+	return int(floor((int(prog["value"]) + int(prog["bonus"])) * rate * CollectorCase.perk_mult("sell")))
+
+
+## Credits sell_all_valuables(rate) pays, sale perk included.
+func valuables_sale_price(rate: float = 1.0) -> int:
+	return int(floor(valuables_value() * rate * CollectorCase.perk_mult("sell")))
+
+
 ## Remote-fence offer for one exact stash copy (0 = can't be sold).
 func fence_part_value(uid: String) -> int:
 	if VendorLogic.sell_block_reason_uid(uid) != "":
@@ -328,8 +346,7 @@ func sell_item(id: String, n: int = 1, rate: float = 1.0) -> Dictionary:
 	if have <= 0 or n <= 0:
 		return _result(false, "You have no %s." % Loot.item_name(id))
 	n = mini(n, have)
-	rate *= CollectorCase.perk_mult("sell")  # C87: finished Collector's Case sets
-	var value := int(floor(Loot.item_sell_value(id) * n * rate))
+	var value := item_sale_price(id, n, rate)  # C87: Collector's Case perk included
 	items[id] = have - n
 	if int(items[id]) <= 0:
 		items.erase(id)
@@ -347,17 +364,15 @@ func valuables_value() -> int:
 
 
 func sell_all_valuables(rate: float = 1.0) -> Dictionary:
-	var total := 0
+	var total := valuables_sale_price(rate)  # C87: Collector's Case perk included
 	var count := 0
 	for id in items.keys():
 		if String(Loot.item_info(String(id)).get("type", "")) != "valuable":
 			continue
-		total += Loot.item_sell_value(String(id)) * int(items[id])
 		count += int(items[id])
 		items.erase(id)
 	if count == 0:
 		return _result(false, "No valuables to sell.")
-	total = int(floor(total * rate * CollectorCase.perk_mult("sell")))
 	change("credits", total, "sell_item")
 	_bump_stat("valuables_sold", count)
 	return _result(true, "Sold %d valuables for %d Credits." % [count, total], {"credits": total})
@@ -385,11 +400,11 @@ func sell_set(set_id: String, rate: float = 1.0) -> Dictionary:
 	var prog := set_progress(set_id)
 	if not bool(prog["complete"]):
 		return _result(false, "%s: %d of %d pieces. Find the rest first." % [String(st.get("name", set_id)), int(prog["have"]), int(prog["total"])])
+	var total := set_sale_price(set_id, rate)  # C87: Collector's Case perk included
 	for id in st.get("items", []):
 		items[id] = item_count(String(id)) - 1
 		if int(items[id]) <= 0:
 			items.erase(id)
-	var total := int(floor((int(prog["value"]) + int(prog["bonus"])) * rate * CollectorCase.perk_mult("sell")))
 	change("credits", total, "sell_set")
 	var hs := get_node_or_null("/root/HubState")
 	if hs:

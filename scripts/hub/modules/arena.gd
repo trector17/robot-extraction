@@ -447,7 +447,7 @@ func submit_ranked(seed_value: int = -1, opp_salt: int = -1) -> Dictionary:
 	var res := ArenaSim.simulate(lo, rival["loadout"], seed_value, {"inst_a": fight_insts(GameState.equipped_instances()), "inst_b": rival.get("insts", {})})
 	pending = {
 		"kind": "ranked", "opp": opp, "seed": seed_value, "result": res,
-		"purse": bout_purse(opp, kind), "bout": kind,
+		"purse": bout_purse(opp, kind), "bout": kind, "div": FameRank.division(),
 		"names": [player_name(), String(rival["name"])],
 		"title": _bout_title(kind, rival),
 	}
@@ -465,7 +465,7 @@ func settle_ranked() -> Dictionary:
 	var taken: Array = res["taken"]
 	var mhp: Array = res.get("max_hp", [{}, {}])
 	var summary := _apply_ranked(int(res["winner"]) == 0, rival, _share(float(taken[0]), mhp[0]), _share(float(taken[1]), mhp[1]),
-		ArenaSim.describe(res, p["names"]), int(p.get("purse", WIN_CREDITS)), String(p.get("bout", "")))
+		ArenaSim.describe(res, p["names"]), int(p.get("purse", WIN_CREDITS)), String(p.get("bout", "")), String(p.get("div", "")))
 	_push_history({"kind": "ranked", "title": p["title"], "seed": int(p["seed"]), "loadouts": res["loadouts"], "insts": res["insts"],
 		"names": p["names"], "winner": int(res["winner"]), "method": res["method"], "duration": res["duration"]})
 	if shelf:
@@ -481,11 +481,15 @@ func settle_ranked() -> Dictionary:
 ## Purse, Fame, record, repair bill and ratings for one ranked bout (sim or
 ## piloted). Returns {won, lines, net, repair}.
 ## share_you / share_rival: share of HP each side lost (0..1).
-func _apply_ranked(won: bool, rival: Dictionary, share_you: float, share_rival: float, headline: String, purse: int = WIN_CREDITS, kind: String = "") -> Dictionary:
+## div: the division the bout was sealed in ("" = the current one).
+func _apply_ranked(won: bool, rival: Dictionary, share_you: float, share_rival: float, headline: String, purse: int = WIN_CREDITS, kind: String = "", div: String = "") -> Dictionary:
 	var s := state()
 	var lines: Array[String] = [headline]
 	var credits_before := HubState.credits
-	var div := FameRank.division()  # the division the bout was fought in (its Fame may promote you)
+	# The division the bout was sealed in: Fame earned before the reveal (or
+	# this bout's own) may have promoted you since.
+	if div == "":
+		div = FameRank.division()
 	if won:
 		HubState.change("credits", purse, "arena_win")
 		HubState.change("fame", WIN_FAME, "fame_arena")
@@ -613,6 +617,7 @@ func toggle_title_shot() -> String:
 ## bonus. Returns the report ({} if the season goes on).
 func _roll_season() -> Dictionary:
 	var s := state()
+	RingTitles.sync(s)  # a belt you were promoted out of earns no stipend
 	var rep := RingTitles.roll_season(s, pool, player_elo())
 	if rep.is_empty():
 		return rep
@@ -662,7 +667,7 @@ func pilot_ranked(opp_salt: int = -1, go: bool = true) -> Dictionary:
 	var rival: Dictionary = pool[opp]
 	var s := state()
 	s["piloting"] = {"rival_id": String(rival["id"]), "pool_seed": POOL_SEED, "rival_elo": int(rival["elo"]),
-		"purse": bout_purse(opp, kind), "bout": kind,
+		"purse": bout_purse(opp, kind), "bout": kind, "div": FameRank.division(),
 		"names": [player_name(), String(rival["name"])],
 		"title": _bout_title(kind, rival)}
 	s.erase("pilot_result")
@@ -694,7 +699,7 @@ func settle_piloted() -> Dictionary:
 	s.erase("pilot_result")
 	var summary: Dictionary
 	if res.is_empty():
-		summary = _apply_ranked(false, rival, 0.0, 0.0, "%s wins by forfeit (link dropped mid-bout)" % rival["name"], WIN_CREDITS, String(bout.get("bout", "")))
+		summary = _apply_ranked(false, rival, 0.0, 0.0, "%s wins by forfeit (link dropped mid-bout)" % rival["name"], WIN_CREDITS, String(bout.get("bout", "")), String(bout.get("div", "")))
 	else:
 		var taken: Array = res.get("taken", [0, 0])
 		# Ring bots fight on boosted HP, so the bill reads the share lost.
@@ -708,7 +713,7 @@ func settle_piloted() -> Dictionary:
 			var ring_mult: float = load("res://scripts/hub/arena/ring_fight.gd").RING_HP_MULT
 			start = [tot * ring_mult, tot * ring_mult]
 		summary = _apply_ranked(bool(res.get("won", false)), rival, _share(float(taken[0]), start[0]), _share(float(taken[1]), start[1]),
-			"PILOTED: " + String(res.get("line", "")), int(bout.get("purse", WIN_CREDITS)), String(bout.get("bout", "")))
+			"PILOTED: " + String(res.get("line", "")), int(bout.get("purse", WIN_CREDITS)), String(bout.get("bout", "")), String(bout.get("div", "")))
 	summary["piloted"] = true
 	summary["names"] = bout.get("names", [player_name(), rival["name"]])
 	summary["result"] = {"winner": 0 if bool(summary["won"]) else 1}

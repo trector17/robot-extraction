@@ -239,5 +239,32 @@ func _test_hub() -> void:
 	HubState.load_game()
 	var s2: Dictionary = HubState.flags["arena"]
 	check(int((s2["season"] as Dictionary)["n"]) == n0 + 2 and (s2["belts"] as Array).size() == 2, "hub: season and belts survive save and load")
+	# A sealed title bout is fought for the belt of the division it was sealed
+	# in, even when Fame earned before the reveal promotes you.
+	s = arena.state()
+	var div1 := FameRank.division()
+	s["contender"]["wins"] = RingTitles.shot_wins_needed()
+	check(arena.toggle_title_shot() == "" and arena.title_armed, "hub: armed a title shot in the %s" % div1)
+	out = arena.submit_ranked(7)
+	check(String(out["bout"]) == "title" and String(arena.pending.get("div", "")) == div1, "hub: the sealed title bout keeps its division")
+	(arena.pending["result"] as Dictionary)["winner"] = 0
+	while FameRank.division() == div1 and FameRank.to_next() > 0:
+		HubState.change("fame", FameRank.to_next(), "test")
+	HubState.flags.erase("pending_rank_up")
+	var div2 := FameRank.division()
+	var nbelts := (s["belts"] as Array).size()
+	sum = arena.reveal_ranked_quick()
+	var got: Dictionary = (s["belts"] as Array).back()
+	check(div2 != div1 and String(sum["title_event"]) == "won" and String(sum["div"]) == div1 and (s["belts"] as Array).size() == nbelts + 1 and String(got["div"]) == div1
+		and String((s["champions"] as Dictionary).get(div2, "")) != RingTitles.YOU,
+		"hub: a Fame jump before the reveal still awards the %s belt, not the %s's" % [div1, div2])
+	# A belt holder promoted before the season closes gets no stale stipend.
+	RingTitles.after_bout(s, "", true, "r0", div1)
+	s["belt"] = {"div": div1, "season": int(s["season"]["n"]), "defenses": 0, "since": 0}
+	s["champions"][div1] = RingTitles.YOU
+	s["season"]["start"] = "2000-01-01"
+	var rep3: Dictionary = arena._roll_season()
+	check(not rep3.is_empty() and String(rep3["belt"]) == "" and not RingTitles.holds_belt(s) and int(rep3["fame"]) == 0,
+		"hub: a belt you were promoted out of earns no season stipend")
 	hub.queue_free()
 	await frames(2)

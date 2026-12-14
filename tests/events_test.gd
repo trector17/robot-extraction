@@ -138,6 +138,14 @@ func _jack_in(w: DeployWorld, t: HackTerminal) -> bool:
 		var r := n as Robot
 		if r != null and r != w.player and r.global_position.distance_to(spot) < PlayerRobot.STRIP_RANGE + 3.0:
 			r.global_position = spot + Vector3(40, 0, 40)
+	# Same for loot: a closer container, crate or pickup also wins E
+	# (EventInteract._loot_closer), e.g. a Loot Bag a dead bot dropped by a
+	# vault terminal (reviewer full run, 12/14: prompt 'Hold [E] to search Loot Bag').
+	for g in ["loot_containers", "locked_crates", "pickups"]:
+		for n in get_tree().get_nodes_in_group(g):
+			var n3 := n as Node3D
+			if n3 != null and n3.global_position.distance_to(spot) < 6.0:
+				n3.global_position = spot + Vector3(-40, 0, 40)
 	await _teleport(w, spot)
 	await _hold_interact(t.ev_hold_time() + 0.4)
 	if not w.events.overlay.active:

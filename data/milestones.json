@@ -1,0 +1,45 @@
+{
+  "_readme": "Lifetime milestones and titles (C89 / H33). Each milestone is a track with 4 tiers (I bronze, II silver, III gold, IV platinum); reaching a tier's goal grants that tier's pilot title and a toast. Equip any earned title (milestone or level title from progression.json level_rewards) on the Milestones page of the Pilot screen; Progression.title() shows the equipped one, else the highest level title. source says where the lifetime count lives: lifetime:<key> = Progression.lifetime (scripts/progression/run_tracker.gd adds runs, extracts, kills, kills_<tier>, searches, best_run; job_board.gd adds challenges_done), stat:<key> = HubState.stats (bump_stat: bots_destroyed / rival_kills / boss_kills from the raid director, arena_wins, crates_opened, parts_sold, casino_hands...), game:scrap_banked = GameState.scrap_banked, hub:fame = HubState.fame, level = pilot level. Milestones are checked whenever GameState or HubState saves. Code: scripts/progression/milestones.gd, milestones_page.gd, milestone_toast.gd. Save: GameState save, progression.milestones.",
+  "tiers": [
+    {"name": "I",   "metal": "Bronze",   "color": [0.80, 0.50, 0.28]},
+    {"name": "II",  "metal": "Silver",   "color": [0.78, 0.82, 0.88]},
+    {"name": "III", "metal": "Gold",     "color": [1.00, 0.80, 0.25]},
+    {"name": "IV",  "metal": "Platinum", "color": [0.62, 0.95, 1.00]}
+  ],
+  "categories": ["Raids", "Combat", "Salvage", "City"],
+  "milestones": [
+    {"id": "extracts", "cat": "Raids", "name": "Lift Rider", "desc": "Extract %s times", "source": "lifetime:extracts",
+     "goals": [5, 25, 100, 250], "titles": ["Lift Rider", "Haul Runner", "Extraction Specialist", "Lift Legend"]},
+    {"id": "runs", "cat": "Raids", "name": "Yard Veteran", "desc": "Deploy %s times", "source": "lifetime:runs",
+     "goals": [10, 50, 150, 400], "titles": ["Gate Regular", "Yard Hand", "Yard Veteran", "Lifer"]},
+    {"id": "best_run", "cat": "Raids", "name": "Big Score", "desc": "Bank %s XP in a run", "source": "lifetime:best_run",
+     "goals": [400, 1000, 2000, 3500], "titles": ["Lucky Run", "Big Score", "Heist Pilot", "Jackpot Pilot"]},
+    {"id": "jobs", "cat": "Raids", "name": "Contractor", "desc": "Finish %s Job Board jobs", "source": "lifetime:challenges_done",
+     "goals": [5, 25, 75, 200], "titles": ["Odd-Jobber", "Contractor", "Fixer", "Job Board Royalty"]},
+
+    {"id": "bots", "cat": "Combat", "name": "Scrapper", "desc": "Destroy %s bots", "source": "stat:bots_destroyed",
+     "goals": [50, 250, 1000, 3000], "titles": ["Bot Breaker", "Wrecker", "Scrap Maker", "Yard Reaper"]},
+    {"id": "elites", "cat": "Combat", "name": "Elite Hunter", "desc": "Kill %s elite bots", "source": "lifetime:kills_elite",
+     "goals": [10, 50, 200, 500], "titles": ["Elite Hunter", "Plate Cracker", "Elite Bane", "Apex Hunter"]},
+    {"id": "rivals", "cat": "Combat", "name": "Rival Breaker", "desc": "Wreck %s rival pilots", "source": "stat:rival_kills",
+     "goals": [3, 15, 50, 150], "titles": ["Rival Breaker", "Pilot Killer", "Grudge Holder", "Nemesis"]},
+    {"id": "bosses", "cat": "Combat", "name": "Boss Slayer", "desc": "Bring down %s bosses", "source": "stat:boss_kills",
+     "goals": [1, 5, 20, 50], "titles": ["Giant Killer", "Boss Slayer", "Titan Breaker", "Vault Breaker"]},
+
+    {"id": "scrap", "cat": "Salvage", "name": "Scrap Baron", "desc": "Bank %s Scrap", "source": "game:scrap_banked",
+     "goals": [250, 2000, 10000, 40000], "titles": ["Penny Picker", "Scrap Hoarder", "Scrap Baron", "Scrap Tycoon"]},
+    {"id": "searches", "cat": "Salvage", "name": "Rummager", "desc": "Search %s caches", "source": "lifetime:searches",
+     "goals": [25, 150, 600, 2000], "titles": ["Rummager", "Locker Diver", "Safe Cracker", "Treasure Sense"]},
+    {"id": "crates", "cat": "Salvage", "name": "Crate Opener", "desc": "Open %s Vault crates", "source": "stat:crates_opened",
+     "goals": [5, 25, 100, 300], "titles": ["Crate Popper", "Lid Lifter", "Crate Connoisseur", "Box Whisperer"]},
+    {"id": "parts_sold", "cat": "Salvage", "name": "Dealer", "desc": "Sell %s parts", "source": "stat:parts_sold",
+     "goals": [10, 100, 400, 1000], "titles": ["Street Seller", "Dealer", "Parts Broker", "Market Maker"]},
+
+    {"id": "ring", "cat": "City", "name": "Ring Fighter", "desc": "Win %s Ranked Ring bouts", "source": "stat:arena_wins",
+     "goals": [1, 10, 40, 100], "titles": ["Ring Rookie", "Brawler", "Ring Fighter", "Ring Icon"]},
+    {"id": "fame", "cat": "City", "name": "Known Name", "desc": "Earn %s Fame", "source": "hub:fame",
+     "goals": [25, 175, 500, 1200], "titles": ["Familiar Face", "Known Name", "Crowd Favourite", "Scrapline Star"]},
+    {"id": "casino", "cat": "City", "name": "High Roller", "desc": "Play %s casino hands", "source": "stat:casino_hands",
+     "goals": [10, 100, 500, 2000], "titles": ["Table Tourist", "Regular Punter", "High Roller", "House Legend"]}
+  ]
+}

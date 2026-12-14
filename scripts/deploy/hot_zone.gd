@@ -100,7 +100,7 @@ class Badge:
 		if not visible:
 			return
 		var boss := get_parent().get_node_or_null("BossBar") as Control if get_parent() else null
-		_place(BOSS_TOP if boss != null and boss.visible else TOP)
+		_place((BOSS_TOP if boss != null and boss.visible else TOP) + CompassStrip.stack_offset(get_parent()))  # C105
 		queue_redraw()
 
 	func _draw() -> void:

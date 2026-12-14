@@ -561,6 +561,7 @@ func _apply_ranked(won: bool, rival: Dictionary, share_you: float, share_rival: 
 	rival["elo"] = elos[1]
 	lines.append("Rating: %d (%s%d)   Record %s" % [elos[0], "+" if delta >= 0 else "", delta, player_record()])
 	_save_rival(rival)
+	PlazaRivals.note_ring_bout(s, rival, won)  # C98: they walk the Plaza now
 	# Title shots, defenses and the season (C94).
 	var n_lines := lines.size()
 	var t := RingTitles.after_bout(s, kind, won, String(rival["id"]), div)
@@ -591,6 +592,10 @@ func _apply_ranked(won: bool, rival: Dictionary, share_you: float, share_rival: 
 			lines.append(String(l))
 	if title_case:
 		title_case.refresh()
+	# C98: the Plaza's walking rivals pick up the new records / opponent.
+	var plaza: Node = hub.module("plaza_life") if hub else null
+	if plaza and plaza.has_method("refresh_rivals"):
+		plaza.refresh_rivals()
 	return out
 
 

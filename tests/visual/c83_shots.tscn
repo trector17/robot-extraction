@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tests/visual/c83_shots.gd" id="1_c83s"]
+
+[node name="C83Shots" type="Node"]
+script = ExtResource("1_c83s")

@@ -136,17 +136,21 @@ func _spawn_companion() -> void:
 
 func _spawn_enemies() -> void:
 	for type_id in PartDB.enemy_types:
-		var t: Dictionary = PartDB.enemy_types[type_id]
-		for i in int(t.get("count", 1)):
+		var base: Dictionary = PartDB.enemy_types[type_id]
+		var count := int(base.get("count", 1))
+		for i in count:
+			# C70: the last bot of some types is a support role (one for one).
+			var spawn_id := EnemyRoles.yard_swap(String(type_id), i, count)
+			var t: Dictionary = PartDB.enemy_types[spawn_id]
 			var pos: Vector3
-			if bool(t.get("near_extract", false)):
+			if bool(base.get("near_extract", false)):
 				var ex: Vector3 = EXTRACT_POINTS[i % EXTRACT_POINTS.size()]
 				pos = ex.lerp(Vector3(0, 0, 0), 0.25) + Vector3(rng.randf_range(-4, 4), 0, rng.randf_range(4, 8))
 			else:
 				pos = _random_open_point(Vector2(-70, 70), Vector2(-55, 40), 26.0)
 			var e: EnemyRobot = EnemyRobotScript.new()
 			e.display_name = String(t.get("name", type_id))
-			e.enemy_type = String(type_id)
+			e.enemy_type = spawn_id
 			e.health_mult = float(t.get("health_mult", 1.0))
 			e.damage_mult = float(t.get("damage_mult", 1.0))
 			e.aim_error_deg = float(t.get("aim_error", 4.0))

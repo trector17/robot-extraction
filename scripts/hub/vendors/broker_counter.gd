@@ -740,10 +740,9 @@ static func entry_price(e: Dictionary) -> int:
 		"part":
 			return VendorLogic.instance_price(GameState.get_instance(String(e["uid"])))
 		"item":
-			return Loot.item_sell_value(String(e["id"])) * int(e.get("n", 1))
+			return LootVault.item_sale_price(String(e["id"]), int(e.get("n", 1)))
 		"set":
-			var prog := LootVault.set_progress(String(e["set"]))
-			return int(prog["value"]) + int(prog["bonus"])
+			return LootVault.set_sale_price(String(e["set"]))
 	return 0
 
 

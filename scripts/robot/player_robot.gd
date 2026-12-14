@@ -36,6 +36,9 @@ var cargo_instances: Array = []
 ## Your own stash parts taken off mid-run (FieldSwap): uid -> true. The bag
 ## holds a copy; the stash record is only updated on extract. Never banked.
 var field_owned: Dictionary = {}
+## C84: packed spares from the loadout bag (uid -> true), a subset of
+## field_owned. Never fitted, so FieldSwap.wear still applies the tier lock.
+var field_packed: Dictionary = {}
 ## Health ratio of parts taken off mid-run (uid -> 0..1), so swapping a
 ## damaged part off and back on doesn't repair it.
 var field_hp: Dictionary = {}

@@ -89,7 +89,16 @@ func open_creator(welcome: String = "") -> PlazaPilotCreator:
 	creator.confirmed.connect(func() -> void:
 		hub.close_panel()
 		hub.toast(("Welcome to Scrapline, %s." if first else "Looking sharp, %s.") % String(HubState.profile.get("callsign", "pilot"))))
-	hub.open_panel(w["root"])
+	var root: Control = w["root"]
+	hub.open_panel(root)
+	if first:
+		# C24: the first Close only warns that it skips registration.
+		var c := creator
+		creator.guard_close = true
+		root.disconnect("close_requested", hub.close_panel)
+		root.connect("close_requested", func() -> void:
+			if c.request_close():
+				hub.close_panel())
 	return creator
 
 

@@ -138,12 +138,18 @@ func tick(delta: float) -> void:
 		var k := clampf(1.0 - pad.timer / maxf(0.1, inbound), 0.0, 1.0)
 		lander.position.y = DROP_HEIGHT * pow(1.0 - k, 2.0)
 		lander.rotation.y += delta * 0.25 * (1.0 - k)
-	elif pad.is_open():
-		var p := player()
-		var et: Variant = world.get("extract_timer")
-		if p and pad.contains(p.global_position) and et != null and float(et) > 0.0 and not boarded:
-			boarded = true
-			complete("Boarded the Last Lift at %s." % place_name(site))
+
+
+## The run ended on a successful extraction (RaidEvents.on_run_end). It
+## completes only if the player went out through this pad: stepping on and
+## leaving before the hold finishes doesn't count.
+func on_extracted() -> void:
+	var p := player()
+	if state != "active" or pad == null or not is_instance_valid(pad) or p == null:
+		return
+	if pad.is_open() and pad.contains(p.global_position):
+		boarded = true
+		complete("Boarded the Last Lift at %s." % place_name(site))
 
 
 func _on_landed(_pt: ExtractPoint) -> void:

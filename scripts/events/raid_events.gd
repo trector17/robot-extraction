@@ -362,6 +362,10 @@ func objective_lines() -> Array:
 func on_run_end(extracted: bool) -> String:
 	if hacking and overlay:
 		overlay.interrupt("run over")
+	if extracted:  # C63: an event that resolves on extracting (Last Lift) settles first
+		for e in events:
+			if is_instance_valid(e) and (e as RaidEvent).state == "active" and e.has_method("on_extracted"):
+				e.call("on_extracted")
 	var started := events.size()
 	var done: Array[String] = []
 	var bounty := 0

@@ -125,23 +125,15 @@ func refresh(s: Dictionary, extra_errors: Array = []) -> void:
 		(tiles[k] as Label).add_theme_color_override("font_color", col)
 	(tiles["speed"] as Label).add_theme_color_override("font_color", Style.WARN if over else Style.TEXT)
 
-	# Sets: active ones in green with their bonus, partial ones as "N more for ...".
+	# Sets (C79): every family you wear, with its 2/3/4-piece tiers. Reached
+	# tiers in green, the next one highlighted, the rest faint. A lone piece
+	# shows one line: how many more for the first tier.
 	var lines: Array[String] = []
 	var counts: Dictionary = s.get("family_counts", {})
-	var active: Array = s.get("sets", [])
 	var fams: Array = counts.keys()
 	fams.sort_custom(func(a: String, b: String) -> bool: return int(counts[a]) > int(counts[b]) if int(counts[a]) != int(counts[b]) else a < b)
 	for fam in fams:
-		var def: Dictionary = PartDB.families.get(fam, {})
-		var th := int(def.get("threshold", 3))
-		var n := int(counts[fam])
-		var bonus := BuildStats.describe_mods(def.get("mods", {}))
-		if active.has(fam):
-			lines.append("[color=%s]■ %s SET %d/%d[/color]  %s" % [Style.hex(Style.GOOD), PartDB.family_name(fam).to_upper(), n, th, bonus])
-		else:
-			var need := th - n
-			lines.append("[color=%s]□ %s %d/%d[/color]  [color=%s]%d more for %s[/color]" % [Style.hex(Style.ACCENT if need == 1 else Style.TEXT_DIM),
-				PartDB.family_name(fam), n, th, Style.hex(Style.TEXT_FAINT), need, bonus])
+		lines.append_array(set_lines(String(fam), int(counts[fam])))
 	var mods: Dictionary = s.get("mods", {})
 	if not mods.is_empty():
 		var md := BuildStats.describe_mods(mods)
@@ -159,3 +151,30 @@ func refresh(s: Dictionary, extra_errors: Array = []) -> void:
 		el.append("[color=%s]✖ %s[/color]" % [Style.hex(Style.BAD), String(e)])
 	errors_text.text = "\n".join(el)
 	errors_text.visible = not el.is_empty()
+
+
+## The set-bonus lines for one family with `n` pieces equipped (C79).
+static func set_lines(fam: String, n: int) -> Array[String]:
+	var out: Array[String] = []
+	var tiers := BuildStats.family_tiers(fam)
+	if tiers.is_empty():
+		return out
+	var top := int((tiers[tiers.size() - 1] as Dictionary).get("pieces", 3))
+	var first := int((tiers[0] as Dictionary).get("pieces", 3))
+	if n < first:
+		out.append("[color=%s]□ %s %d/%d[/color]  [color=%s]%d more for %s[/color]" % [Style.hex(Style.ACCENT if first - n == 1 else Style.TEXT_DIM),
+			PartDB.family_name(fam), n, first, Style.hex(Style.TEXT_FAINT), first - n, BuildStats.tier_text(tiers[0])])
+		return out
+	out.append("[color=%s]■ %s SET %d/%d[/color]" % [Style.hex(Style.GOOD), PartDB.family_name(fam).to_upper(), mini(n, top), top])
+	var next_shown := false
+	for t in tiers:
+		var need := int((t as Dictionary).get("pieces", 3))
+		var txt := BuildStats.tier_text(t)
+		if n >= need:
+			out.append("   [color=%s]■ %dpc  %s[/color]" % [Style.hex(Style.GOOD), need, txt])
+		elif not next_shown:
+			next_shown = true
+			out.append("   [color=%s]□ %dpc  %s[/color]  [color=%s](%d more)[/color]" % [Style.hex(Style.ACCENT), need, txt, Style.hex(Style.TEXT_FAINT), need - n])
+		else:
+			out.append("   [color=%s]□ %dpc  %s[/color]" % [Style.hex(Style.TEXT_FAINT), need, txt])
+	return out

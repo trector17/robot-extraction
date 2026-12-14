@@ -412,6 +412,7 @@ func _pop_drops() -> void:
 	if cr > 0:
 		HubFX.float_text(self, PAD + Vector3(0, 0.62 + drops.size() * 0.11, -0.35), "+%d Cr" % cr, Color(1, 0.85, 0.3), 30, 0.12, 3.5)
 	HubBaseKit.sparks(self, PAD + Vector3(0, 0.3, 0), Loot.crate_color(1).lightened(0.4))
+	RareFanfare.celebrate(drops, self, PAD, 3.2)  # C104
 
 
 ## A drop's name without the affix details, for the float text.

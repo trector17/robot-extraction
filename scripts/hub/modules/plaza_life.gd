@@ -3,7 +3,8 @@ extends Node3D
 ## centrepiece and set dressing (PlazaDecor), the walking crowd
 ## (PlazaCrowd), in-world conversations with named NPCs (PlazaTalk), props
 ## you use in place (PlazaProps: plaque, vending machine, benches) and the
-## ambient chatter / scrap pigeons (PlazaAmbient).
+## ambient chatter / scrap pigeons (PlazaAmbient). Your nemeses and Ring
+## rivals walk with the crowd and taunt you (PlazaRivals, C98).
 
 const WELCOME := "New pilot registered at Scrapline. Who are you?"
 const MIRROR_POS := Vector3(13.65, 0, 30)
@@ -41,6 +42,7 @@ var creator: PlazaPilotCreator
 var talk: PlazaTalk
 var props: PlazaProps
 var ambient: PlazaAmbient
+var rivals: PlazaRivals
 var statue: Node3D
 var mirror_light: OmniLight3D
 var talkers: Array[Dictionary] = []   # {name, node, fig, parts, signs, phase}
@@ -69,13 +71,33 @@ func setup(p_hub: Hub) -> void:
 	props.build(hub, decor, crowd)
 	_build_mirror()
 	_build_talkers()
-	crowd.spawn(WALKERS, GROUP_CENTERS)
+	# C98: each nemesis / Ring rival takes a crowd walker's place (same crowd cost).
+	var picks := PlazaRivals.pick()
+	crowd.spawn(maxi(0, WALKERS - picks.size()), GROUP_CENTERS)
+	rivals = PlazaRivals.new()
+	rivals.name = "Rivals"
+	add_child(rivals)
+	rivals.build(hub, crowd, picks)
 	ambient = PlazaAmbient.new()
 	ambient.name = "Ambient"
 	add_child(ambient)
 	ambient.build(hub, crowd, decor, talkers, talk)
 	if not bool(HubState.profile.get("created", false)):
 		open_creator.call_deferred(WELCOME)
+
+
+## C98: re-picks the nemeses / Ring rivals walking the Plaza (the Ring calls
+## this after every ranked bout settles). Plain walkers make room for new
+## rivals so the Plaza keeps the same figure budget (C52).
+func refresh_rivals() -> void:
+	if rivals == null or crowd == null:
+		return
+	var picks := PlazaRivals.pick()
+	rivals.rebuild(picks)
+	var plain: Array = crowd.walkers.filter(func(w: PlazaCrowd.Walker) -> bool: return not w.quiet)
+	var extra := plain.size() - maxi(0, WALKERS - picks.size())
+	for i in maxi(0, extra):
+		crowd.remove_walker((plain[plain.size() - 1 - i] as PlazaCrowd.Walker).node)
 
 
 # --------------------------------------------------------------- creator

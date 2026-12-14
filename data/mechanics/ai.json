@@ -1,12 +1,20 @@
 {
-  "_readme": "Enemy AI tuning (scripts/ai/). Distances in metres, times in seconds, angles in degrees. type_roles maps data/parts.json enemy keys to roles; unknown types fall back by loadout (melee-only -> brawler, else trooper).",
+  "_readme": "Enemy AI tuning (scripts/ai/). Roles: skirmisher, trooper, brawler, sentinel, plus C70 marksman (keeps range, backs off), medic (Mend Field on hurt allies) and shieldbearer (stands in front of a squadmate with a Bulwark). Distances in metres, times in seconds, angles in degrees. type_roles maps data/parts.json enemy keys to roles; unknown types fall back by loadout (melee-only -> brawler, else trooper).",
   "think_hz": 5.0,
   "far_think_hz": 1.5,
   "far_distance": 90.0,
   "turn_rate": 6.0,
   "accel": 6.0,
   "stuck_time": 1.2,
-  "type_roles": {"scav": "skirmisher", "patrol": "trooper", "brute": "brawler", "sentinel": "sentinel", "sniper": "sentinel", "swarmer": "brawler", "torch": "brawler", "juggernaut": "trooper", "courier": "skirmisher", "slagger": "brawler", "furnace_guard": "trooper"},
+  "type_roles": {"scav": "skirmisher", "patrol": "trooper", "brute": "brawler", "sentinel": "sentinel", "sniper": "marksman", "swarmer": "brawler", "torch": "brawler", "juggernaut": "trooper", "courier": "skirmisher", "slagger": "brawler", "furnace_guard": "trooper", "mender": "medic", "shieldbearer": "shieldbearer"},
+  "role_swaps": {
+    "_readme": "C70: support roles replace part of the existing roster one for one, so density stays the same. In a deployment, the last member of every Nth squad (squad_size >= min_squad, counted per roster type and map) becomes by_type[type]. The classic Outer Yard swaps the last bot of each type listed in yard.",
+    "min_squad": 2,
+    "every_nth_squad": 2,
+    "by_type": {"scav": "mender", "patrol": "shieldbearer", "brute": "mender", "slagger": "mender", "furnace_guard": "shieldbearer", "torch": "shieldbearer"},
+    "yard": {"patrol": "shieldbearer", "scav": "mender"}
+  },
+  "role_glyph": {"_readme": "C70: role glyph over each rogue bot head, faction coloured (C53). height = metres above the chest to the glyph bottom; size_px = on-screen height at any range (fixed size).", "height": 1.85, "size_px": 32.0, "alpha": 0.95},
   "perception": {
     "fov_deg": 110.0,
     "suspicion_rate": 0.55,
@@ -84,6 +92,9 @@
     "skirmisher": {"pref_range": 14.0, "range_band": 3.0, "strafe": 0.9, "strafe_flip": 0.45, "uses_cover": true, "hurt_cover_damage": 12.0, "peek_time": 1.6, "hide_time": 1.0, "peek_cycles": 2, "speed_mult": 1.0},
     "trooper": {"pref_range": 18.0, "range_band": 4.0, "strafe": 0.35, "strafe_flip": 0.25, "uses_cover": true, "cover_on_engage": true, "cover_retry": 6.0, "hurt_cover_damage": 25.0, "peek_time": 2.2, "hide_time": 1.4, "peek_cycles": 3, "burst_time": 1.4, "burst_pause": 0.9, "suppress_time": 1.5, "speed_mult": 1.0},
     "brawler": {"pref_range": 2.0, "range_band": 0.8, "strafe": 0.0, "zigzag": 0.8, "zigzag_period": 1.3, "zigzag_min_dist": 6.0, "speed_mult": 1.0},
-    "sentinel": {"pref_range": 30.0, "range_band": 6.0, "strafe": 0.25, "strafe_flip": 0.2, "leash": 9.0, "patrol_radius": 4.0, "speed_mult": 1.0}
+    "sentinel": {"pref_range": 30.0, "range_band": 6.0, "strafe": 0.25, "strafe_flip": 0.2, "leash": 9.0, "patrol_radius": 4.0, "speed_mult": 1.0},
+    "marksman": {"pref_range": 36.0, "range_band": 6.0, "strafe": 0.15, "strafe_flip": 0.15, "uses_cover": true, "cover_on_engage": true, "cover_retry": 9.0, "hurt_cover_damage": 10.0, "peek_time": 2.8, "hide_time": 1.2, "peek_cycles": 2, "kite_range": 16.0, "kite_step": 7.0, "kite_speed": 1.2, "speed_mult": 1.0},
+    "medic": {"pref_range": 22.0, "range_band": 5.0, "strafe": 0.3, "strafe_flip": 0.3, "uses_cover": true, "hurt_cover_damage": 14.0, "peek_time": 1.6, "hide_time": 1.2, "peek_cycles": 2, "speed_mult": 1.05, "ability": "mend_field", "ability_power": 0.8, "ability_cooldown_mult": 0.55, "assist_range": 26.0, "heal_below": 0.8, "cast_dist": 3.0, "kite_range": 10.0, "kite_step": 6.0, "kite_speed": 1.1},
+    "shieldbearer": {"pref_range": 12.0, "range_band": 4.0, "strafe": 0.0, "speed_mult": 1.0, "ability": "bulwark", "ability_power": 1.0, "ability_cooldown_mult": 0.7, "guard_range": 16.0, "guard_dist": 2.8, "shield_range": 45.0}
   }
 }

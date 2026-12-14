@@ -590,7 +590,8 @@ func _play_open(tool: String, tool_node: Node3D, r: Dictionary, open_time: float
 			var lid := crate.get_node_or_null("Lid") as Node3D
 			if lid:
 				lid.create_tween().tween_property(lid, "rotation:x", -1.9, 0.25 * time_scale).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-			HubFX.float_text(self, VICE_POS + Vector3(0, 0.5, 0.1), "OPEN!", Color(1, 0.9, 0.5), 40, 0.25, 1.0))
+			HubFX.float_text(self, VICE_POS + Vector3(0, 0.5, 0.1), "OPEN!", Color(1, 0.9, 0.5), 40, 0.25, 1.0)
+		RareFanfare.celebrate(r.get("drops", []), self, VICE_POS, 2.6))  # C104
 	_tw.tween_interval(0.3 * time_scale)
 	# Loot pops out, one at a time, onto the mat.
 	var drops: Array = r.get("drops", [])

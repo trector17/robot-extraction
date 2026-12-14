@@ -75,6 +75,11 @@ func _run() -> void:
 func _test_data() -> void:
 	var warden := {}
 	var others := 0
+	# C65: the Static Docks Pylon Warden is a Vault Warden variant (same
+	# b_vault_warden loot) and carries Lockdown Slam on purpose. Any other
+	# boss gaining a signature move is still a regression.
+	var intended := {"The Pylon Warden": "lockdown_slam"}
+	var intended_seen := {}
 	var text := FileAccess.get_file_as_string("res://data/maps.json")
 	var d: Variant = JSON.parse_string(text)
 	var stack: Array = [d]
@@ -85,6 +90,8 @@ func _test_data() -> void:
 			if bool(dv.get("boss", false)):
 				if String(dv.get("name", "")) == "Vault Warden":
 					warden = dv
+				elif intended.has(String(dv.get("name", ""))):
+					intended_seen[String(dv["name"])] = String(dv.get("signature", ""))
 				elif dv.has("signature"):
 					others += 1
 			for k in dv:
@@ -94,6 +101,8 @@ func _test_data() -> void:
 	check(String(warden.get("signature", "")) == "lockdown_slam", "Vault Warden roster entry names its signature move")
 	check(int(warden.get("count", 0)) == 1, "still exactly one Vault Warden (density unchanged)")
 	check(others == 0, "other bosses keep their old kit")
+	for n in intended:
+		check(String(intended_seen.get(n, "")) == String(intended[n]), "%s carries its intended signature (%s)" % [n, intended[n]])
 
 
 # ----------------------------------------------------------------- arena

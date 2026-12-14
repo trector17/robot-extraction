@@ -730,6 +730,8 @@ func _on_robot_died(r: Robot) -> void:
 			amt = float(alert_cfg["rival_kill"])
 		add_alert(amt * _zone_alert_mult(r.global_position), "")
 		_bump_stat("boss_kills" if r.has_meta("boss") else ("rival_kills" if r is RivalRobot else "bots_destroyed"))
+		if r.has_meta("boss"):
+			_bump_stat("boss_kills_" + map_id)  # C65: the map ladder's boss key
 	if r.has_meta("boss"):
 		_log("BOSS DOWN: %s. Its vault parts are up for grabs." % r.display_name)
 	if r is RivalRobot:

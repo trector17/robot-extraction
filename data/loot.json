@@ -113,14 +113,16 @@
     "*":             {"locker": {"locker": 75, "weapon_locker": 25}, "box": {"box": 80, "parts_bin": 20}, "toolbox": {"toolbox": 85, "cash_register": 15}, "bag": {"bag": 88, "courier_case": 12}},
     "red":           {"locker": {"locker": 55, "weapon_locker": 33, "red_cache": 12}, "safe": {"safe": 60, "red_cache": 40}, "bag": {"bag": 75, "courier_case": 25}, "crate": {"crate": 85, "red_cache": 15}},
     "smelter_row":   {"crate": {"crate": 60, "slag_cart": 40}, "safe": {"safe": 50, "foundry_strongbox": 50}, "box": {"box": 60, "parts_bin": 20, "slag_cart": 20}},
-    "smelter_row:red": {"safe": {"safe": 30, "foundry_strongbox": 40, "red_cache": 30}, "crate": {"crate": 50, "slag_cart": 30, "red_cache": 20}, "locker": {"locker": 40, "weapon_locker": 35, "red_cache": 25}, "box": {"box": 45, "parts_bin": 30, "slag_cart": 25}, "bag": {"bag": 65, "courier_case": 35}, "toolbox": {"toolbox": 70, "cash_register": 30}}
+    "smelter_row:red": {"safe": {"safe": 30, "foundry_strongbox": 40, "red_cache": 30}, "crate": {"crate": 50, "slag_cart": 30, "red_cache": 20}, "locker": {"locker": 40, "weapon_locker": 35, "red_cache": 25}, "box": {"box": 45, "parts_bin": 30, "slag_cart": 25}, "bag": {"bag": 65, "courier_case": 35}, "toolbox": {"toolbox": 70, "cash_register": 30}},
+    "the_crucible":   {"crate": {"crate": 60, "slag_cart": 40}, "safe": {"safe": 50, "foundry_strongbox": 50}, "box": {"box": 60, "parts_bin": 20, "slag_cart": 20}},
+    "the_crucible:red": {"safe": {"safe": 30, "foundry_strongbox": 40, "red_cache": 30}, "crate": {"crate": 50, "slag_cart": 30, "red_cache": 20}, "locker": {"locker": 40, "weapon_locker": 35, "red_cache": 25}, "box": {"box": 45, "parts_bin": 30, "slag_cart": 25}, "bag": {"bag": 65, "courier_case": 35}, "toolbox": {"toolbox": 70, "cash_register": 30}}
   },
 
   "zones": {
     "rustfield":     {"outer": {"max_tier": 2}, "red": {"max_tier": 3, "tier_up": 0.15}},
     "smelter_row":   {"outer": {"max_tier": 3, "tier_up": 0.25}, "red": {"max_tier": 4, "tier_up": 0.3}},
-    "static_docks":  {"outer": {"max_tier": 4}, "red": {"max_tier": 5}},
-    "the_crucible":  {"outer": {"max_tier": 4}, "red": {"max_tier": 5}}
+    "static_docks":  {"outer": {"max_tier": 3, "tier_up": 0.3}, "red": {"max_tier": 4, "tier_up": 0.35}},
+    "the_crucible":  {"outer": {"max_tier": 4, "tier_up": 0.2}, "red": {"max_tier": 5, "tier_up": 0.25}}
   },
 
   "_enemy_tables_readme": "Pocket table per enemy type, by zone. A map:zone key (e.g. smelter_row:red) wins over the plain zone. A boss whose roster entry names a loot table (b_*) rolls that table directly. Table cap_bonus raises the zone tier cap for that table. A named part entry (id) above the cap becomes a random part at the cap unless it sets ignore_cap.",
@@ -128,7 +130,9 @@
     "outer": {"scav": "e_light", "patrol": "e_medium", "brute": "e_heavy", "sentinel": "e_elite", "sniper": "e_medium", "swarmer": "e_swarm", "torch": "e_medium", "juggernaut": "e_elite", "courier": "e_courier", "slagger": "e_heavy", "furnace_guard": "e_elite", "mender": "e_medium", "shieldbearer": "e_medium", "_default": "e_light"},
     "red":   {"scav": "e_medium", "patrol": "e_heavy", "brute": "e_heavy", "sentinel": "e_red_elite", "boss": "e_red_boss", "sniper": "e_red_elite", "swarmer": "e_swarm", "torch": "e_heavy", "juggernaut": "e_red_elite", "courier": "e_courier_red", "slagger": "e_red_elite", "furnace_guard": "e_red_elite", "mender": "e_heavy", "shieldbearer": "e_heavy", "_default": "e_red_elite"},
     "smelter_row:outer": {"scav": "e_medium", "patrol": "e_heavy", "brute": "e_heavy", "sentinel": "e_elite", "sniper": "e_elite", "swarmer": "e_swarm", "torch": "e_heavy", "juggernaut": "e_elite", "courier": "e_courier", "slagger": "e_slag", "furnace_guard": "e_slag_elite", "mender": "e_heavy", "shieldbearer": "e_heavy", "_default": "e_medium"},
-    "smelter_row:red":   {"scav": "e_heavy", "patrol": "e_red_elite", "brute": "e_red_elite", "sentinel": "e_slag_elite", "boss": "e_red_boss", "sniper": "e_slag_elite", "swarmer": "e_swarm", "torch": "e_red_elite", "juggernaut": "e_slag_elite", "courier": "e_courier_red", "slagger": "e_slag_elite", "furnace_guard": "e_slag_elite", "mender": "e_red_elite", "shieldbearer": "e_red_elite", "_default": "e_red_elite"}
+    "smelter_row:red":   {"scav": "e_heavy", "patrol": "e_red_elite", "brute": "e_red_elite", "sentinel": "e_slag_elite", "boss": "e_red_boss", "sniper": "e_slag_elite", "swarmer": "e_swarm", "torch": "e_red_elite", "juggernaut": "e_slag_elite", "courier": "e_courier_red", "slagger": "e_slag_elite", "furnace_guard": "e_slag_elite", "mender": "e_red_elite", "shieldbearer": "e_red_elite", "_default": "e_red_elite"},
+    "the_crucible:outer": {"scav": "e_medium", "patrol": "e_heavy", "brute": "e_heavy", "sentinel": "e_elite", "sniper": "e_elite", "swarmer": "e_swarm", "torch": "e_heavy", "juggernaut": "e_elite", "courier": "e_courier", "slagger": "e_slag", "furnace_guard": "e_slag_elite", "mender": "e_heavy", "shieldbearer": "e_heavy", "_default": "e_medium"},
+    "the_crucible:red":   {"scav": "e_heavy", "patrol": "e_red_elite", "brute": "e_red_elite", "sentinel": "e_slag_elite", "boss": "e_red_boss", "sniper": "e_slag_elite", "swarmer": "e_swarm", "torch": "e_red_elite", "juggernaut": "e_slag_elite", "courier": "e_courier_red", "slagger": "e_slag_elite", "furnace_guard": "e_slag_elite", "mender": "e_red_elite", "shieldbearer": "e_red_elite", "_default": "e_red_elite"}
   },
 
   "tables": {

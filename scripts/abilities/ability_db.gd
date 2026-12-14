@@ -72,6 +72,16 @@ static func heat_cost(id: String) -> float:
 	return float(info(id).get("heat", 0.0))
 
 
+## Combat charge config (data/abilities.json "charge").
+static func charge_cfg() -> Dictionary:
+	return data().get("charge", {})
+
+
+## Seconds of cooldown one point of combat damage shaves off `id`.
+static func charge_per_damage(id: String) -> float:
+	return float(info(id).get("charge_per_damage", charge_cfg().get("default_per_damage", 0.0)))
+
+
 ## Raw param (unscaled).
 static func raw(id: String, key: String, fallback: float = 0.0) -> float:
 	return float((info(id).get("params", {}) as Dictionary).get(key, fallback))

@@ -383,6 +383,7 @@ func take_hit(slot: String, amount: float, dmg_type: String, attacker: Robot) ->
 			attacker.hit_landed.emit(self, slot, 0.0, false)
 		return
 	dealt = soaked  # abilities:
+	CoreAbility.on_hit(self, attacker, dealt)  # abilities: combat charges Overdrive
 	if dmg_type == "energy":
 		status.on_energy_hit(dealt)
 	p["hp"] = float(p["hp"]) - dealt

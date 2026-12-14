@@ -119,7 +119,7 @@ func _test_haul(player: PlayerRobot) -> void:
 	var gate := HaulValue.gate_line(MapDB.default_map(), player, false)
 	var f := HaulValue.fitted_at_stake(MapDB.default_map(), "red")
 	check(gate == "At stake: ~%s Cr (haul ~%s + fitted %s)" % [HaulValue.cr(expect + f), HaulValue.cr(expect), HaulValue.cr(f)], "gate line: %s" % gate)
-	check(HaulValue.gate_line(MapDB.default_map(), player, true).ends_with("+ fitted 0)"), "junk bot risks no fitted parts")
+	check(HaulValue.gate_line(MapDB.default_map(), player, true) == "At stake: ~%s Cr (haul only: junk parts are safe)" % HaulValue.cr(expect), "junk bot risks no fitted parts")
 
 
 func _test_holds(player: PlayerRobot) -> void:

@@ -56,6 +56,18 @@ static func condition_color(c: float) -> Color:
 	return GOOD
 
 
+## C123 (playtest 2 TIERS-8): condition as the robot uses it. A jury-rigged
+## part whose real condition is over the cap reads "95→60%" in WARN, so the
+## penalty is visible on cards, slots and bag cells. {text, color, value}.
+static func cond_display(id: String, inst: Dictionary) -> Dictionary:
+	var c := float(inst.get("condition", 1.0))
+	var pct := int(floor(c * 100.0 + 0.001))
+	if BuildStats.is_jury(id, inst) and c > HomeBase.JURY_CONDITION_CAP:
+		var cap := HomeBase.JURY_CONDITION_CAP
+		return {"text": "%d→%d%%" % [pct, int(cap * 100.0)], "color": WARN, "value": cap}
+	return {"text": "%d%%" % pct, "color": condition_color(c), "value": c}
+
+
 static func hex(c: Color) -> String:
 	return "#" + c.to_html(false)
 

@@ -42,6 +42,9 @@ func _first_spare(part_type: String) -> String:
 func _run() -> void:
 	print("== Garage UI test ==")
 	GameState.save_path = "user://garage_test_save.json"
+	# C76: repair/refine/fuse spend hub Credits, so keep the hub save throwaway too.
+	HubState.save_path = "user://garage_test_hub.json"
+	HubState.new_game()
 	GameState.new_game()
 	# Give the pilot one of every part so the UI is tested at full catalog size.
 	for id in PartDB.parts:

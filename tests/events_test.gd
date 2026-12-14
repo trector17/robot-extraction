@@ -795,7 +795,7 @@ func _test_run_end(w: DeployWorld) -> void:
 			bounty += int(e.call("payout"))
 	var fixed: ExtractPoint = null
 	for p in w.extract_points:
-		if p.mode == "fixed":
+		if p.mode == "fixed" and p.is_open():  # C47: not a locked special exit
 			fixed = p
 			break
 	await _teleport(w, fixed.global_position)
@@ -827,7 +827,7 @@ func _test_playthrough() -> void:
 	var fixed: ExtractPoint = null
 	var bd := INF
 	for p in w.extract_points:
-		if p.mode == "fixed" and p.global_position.distance_to(w.player.global_position) < bd:
+		if p.mode == "fixed" and p.is_open() and p.global_position.distance_to(w.player.global_position) < bd:
 			bd = p.global_position.distance_to(w.player.global_position)
 			fixed = p
 	await _teleport(w, fixed.global_position)

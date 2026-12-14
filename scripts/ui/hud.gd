@@ -137,6 +137,7 @@ func bind(p: PlayerRobot) -> void:
 	fx.setup(self, p)
 	add_child(fx)
 	fx.sfx.play_2d.call_deferred("boot", -8.0)
+	FieldTips.attach(self)  # C25: first-time tips (scripts/ui/tips.gd)
 
 
 func _label(text: String, size: int, color: Color = Color.WHITE) -> Label:
@@ -353,6 +354,7 @@ func _build() -> void:
 	_place(boot_label, Control.PRESET_CENTER, Vector2(-400, -110))
 	add_child(GadgetBeltWidget.create(player))  # gadgets: belt widget (scripts/gadgets/belt_widget.gd)
 	add_child(AbilityWidget.create(player))  # abilities: core ability widget (scripts/abilities/ability_widget.gd)
+	add_child(BossBar.create(player))  # C32: boss bar while a boss is engaged (scripts/ui/boss_bar.gd)
 
 	var settings := get_node_or_null("/root/Settings")
 	if settings:

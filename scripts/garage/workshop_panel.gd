@@ -660,7 +660,12 @@ func breakdown_part(uid: String, confirmed: bool = false) -> String:
 		refresh()
 		var n := PartDB.part_name(String(GameState.get_instance(uid).get("id", "")))
 		var bp := Blueprints.learn_chance(GameState.get_instance(uid))  # C83
-		action_done.emit("Click again to break down %s for %d Scrap%s." % [n, Workshop.breakdown_value(uid), " (%d%% blueprint chance)" % roundi(bp * 100.0) if bp > 0.0 else ""], true)
+		var msg := "Click again to break down %s for %d Scrap%s." % [n, Workshop.breakdown_value(uid), " (%d%% blueprint chance)" % roundi(bp * 100.0) if bp > 0.0 else ""]
+		var bay := HomeRecycler.stored_in_bay(uid)
+		if bay >= 0:
+			# SELL-12: the build saved in that Robot Storage bay loses this copy.
+			msg += " Careful: it's in the build stored in bay %d." % (bay + 1)
+		action_done.emit(msg, bay < 0)
 		return "confirm"
 	_confirm_uid = ""
 	var name := PartDB.part_name(String(GameState.get_instance(uid).get("id", "")))

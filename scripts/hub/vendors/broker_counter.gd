@@ -436,6 +436,8 @@ func _refresh_stock_tag(k: int) -> void:
 	var c := n["click"] as HubClickable
 	var coin := n["coin"] as Sprite3D
 	coin.visible = false
+	tag.outline_size = 0
+	_tint_tag_card(n, null)
 	if left <= 0:
 		tag.text = "SOLD\nOUT"
 		tag.modulate = Color(0.7, 0.1, 0.1)
@@ -458,7 +460,11 @@ func _refresh_stock_tag(k: int) -> void:
 	var lock := HomeBase.tier_lock_label(t)
 	# The coin icon stands in for "CR" right after the price (C26).
 	tag.text = "%d\n%s x%d" % [price, A11y.pips(t), left] + ("\nNEEDS %s" % HomeBase.tier_lock_badge(t) if lock != "" else "")
-	tag.modulate = Color(0.55, 0.06, 0.04) if lock != "" else Color(0.1, 0.08, 0.05)
+	# TIERS-10: a locked part's tag turns red with white text, so "NEEDS Mk II"
+	# reads from the shop door instead of dark red on cream.
+	tag.modulate = Color(1.0, 0.97, 0.92) if lock != "" else Color(0.1, 0.08, 0.05)
+	tag.outline_size = 6 if lock != "" else 0
+	_tint_tag_card(n, Color(0.62, 0.08, 0.06) if lock != "" else null)
 	if off > 0.0:  # C101 flash sale: red sale line under the price
 		tag.text += "\nSALE -%d%%" % int(round(off * 100.0))
 		if lock == "":
@@ -470,6 +476,29 @@ func _refresh_stock_tag(k: int) -> void:
 		PartDB.part_name(id).to_upper() + "   " + A11y.tier_tag(t), PartDB.describe(id), price, left, GameState.owned(id),
 		("FLASH SALE: %d%% off (was %d), %s left\n" % [int(round(off * 100.0)), VendorLogic.buy_price(id), HubEvents.mmss(HubEvents.secs_left(HubEvents.live("gearhead_sale")))]) if off > 0.0 else "",
 		("LOCKED: %s. You can't fit it yet.\n" % lock) if lock != "" else "", Currency.tip("credits")]
+
+
+## Paints a shelf tag's card (`col` null = back to plain cream).
+func _tint_tag_card(n: Dictionary, col: Variant) -> void:
+	var card := (n.get("tag_box") as Node3D).get_node_or_null("Card") as MeshInstance3D if n.get("tag_box") is Node3D else null
+	if card == null:
+		return
+	if not card.has_meta("base_y"):
+		card.set_meta("base_y", card.position.y)
+	var base_y := float(card.get_meta("base_y"))
+	if col == null:
+		card.material_override = null
+		card.scale = Vector3.ONE
+		card.position.y = base_y
+		return
+	# Taller and a little wider, reaching down to hold the third (NEEDS) line.
+	card.scale = Vector3(1.0, 1.9, 1.35)
+	card.position.y = base_y - 0.018
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.roughness = 0.8
+	m.set_meta("no_auto_surface", true)
+	card.material_override = m
 
 
 func _on_stock_click(_b: int, _p: Vector3, k: int) -> void:
@@ -688,25 +717,10 @@ static func part_marks(inst: Dictionary) -> String:
 	return " ".join(out)
 
 
-## C124: why the keeper should double-check a single sale, or "":
-## a part copy that a build saved in a Robot Storage bay uses (SELL-12), or
-## the last copy of a collectible whose set is complete (SELL-7).
+## C124: why the keeper should double-check a single sale, or "".
+## Shared with the Salvage Bay fence: see VendorLogic.sale_warning.
 static func sale_warning(e: Dictionary) -> String:
-	match String(e.get("kind", "")):
-		"part":
-			var bay := HomeRecycler.stored_in_bay(String(e.get("uid", "")))
-			if bay >= 0:
-				return "that %s is in the build stored in bay %d. Sell it and that build is missing a part" % [PartDB.part_name(String(e["id"])), bay + 1]
-		"item":
-			var id := String(e["id"])
-			if LootVault.item_count(id) - int(e.get("n", 1)) > 0:
-				return ""
-			var all_sets: Dictionary = Loot.section("collection_sets")
-			for set_id in all_sets:
-				var st: Dictionary = all_sets[set_id]
-				if (st.get("items", []) as Array).has(id) and bool(LootVault.set_progress(String(set_id))["complete"]):
-					return "that breaks your complete %s, and the +%d collector's bonus goes with it" % [String(st.get("name", set_id)), int(st.get("bonus", 0))]
-	return ""
+	return VendorLogic.sale_warning(e)
 
 
 ## C124 (SELL-13): the keeper's offer for one part copy names what sets its

@@ -84,7 +84,7 @@ In GitHub Desktop, click **Current branch** at the top and pick the branch (for 
 
 ## Playtest bankroll (on for now)
 
-While `data/playtest.json` has `"enabled": true`, the game tops you up every time the hub or the mech bay opens: 1,000,000 Credits and Scrap, 100,000 Chips, 500 Fame, 50 charges of every crate tool and a fully expanded vault. Spend freely; it refills. Balances above the floor are never reduced. Tests never get the bankroll.
+While `data/playtest.json` has `"enabled": true`, the game tops you up every time the hub or the mech bay opens: 1,000,000 Credits and Scrap, 100,000 Chips, 500 Fame, 50 charges of every crate tool and a fully expanded vault. Spend Credits, Scrap and Chips freely; they refill. Fame is never spent: 500 Fame is Legend rank, so every Fame-rank gate (Gearhead's Legendary/Mystic stock, Quartermaster lines, Ring champions, rank cosmetics) is already open. To see the rank gating, play the Real economy profile below. Balances above the floor are never reduced. Tests never get the bankroll.
 
 ## Real economy profile (separate save)
 

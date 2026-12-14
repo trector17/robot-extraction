@@ -279,7 +279,7 @@ func _build_stall(i: int) -> void:
 			_build_back_shelves()
 			counter.set_script(BrokerCounter)
 			broker = counter
-			prompt = "Trade parts at Gearhead's Salvage"
+			prompt = "Buy parts; sell parts, valuables & sets at Gearhead's"
 		"exchange":
 			_build_counter(col)
 			_build_keeper(key, 202, col, "wipe")

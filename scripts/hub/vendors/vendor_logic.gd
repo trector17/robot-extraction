@@ -405,3 +405,25 @@ static func buy_ramen() -> String:
 ## Current value of a counter a stat job watches.
 static func counter(stat: String) -> int:
 	return JobBoard.counter(stat)
+
+
+## C124: why a single sale deserves a second look, or "" (Gearhead's and
+## the Salvage Bay fence both ask twice):
+## a part copy that a build saved in a Robot Storage bay uses (SELL-12), or
+## the last copy of a collectible whose set is complete (SELL-7).
+static func sale_warning(e: Dictionary) -> String:
+	match String(e.get("kind", "")):
+		"part":
+			var bay := HomeRecycler.stored_in_bay(String(e.get("uid", "")))
+			if bay >= 0:
+				return "that %s is in the build stored in bay %d. Sell it and that build is missing a part" % [PartDB.part_name(String(e["id"])), bay + 1]
+		"item":
+			var id := String(e["id"])
+			if LootVault.item_count(id) - int(e.get("n", 1)) > 0:
+				return ""
+			var all_sets: Dictionary = Loot.section("collection_sets")
+			for set_id in all_sets:
+				var st: Dictionary = all_sets[set_id]
+				if (st.get("items", []) as Array).has(id) and bool(LootVault.set_progress(String(set_id))["complete"]):
+					return "that breaks your complete %s, and the +%d collector's bonus goes with it" % [String(st.get("name", set_id)), int(st.get("bonus", 0))]
+	return ""

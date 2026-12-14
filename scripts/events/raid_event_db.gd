@@ -104,8 +104,8 @@ static func schedule(seed: int, map_id: String) -> Array:
 		for id in event_ids():
 			var cfg := event_cfg(id)
 			var zw := zone_weights(id, map_id)
-			if zw.is_empty() or int(used.get(id, 0)) >= int(cfg.get("max_per_run", 1)):
-				continue
+			if zw.is_empty() or int(used.get(id, 0)) >= int(cfg.get("max_per_run", 1)) or bool(cfg.get("late_only", false)):
+				continue  # C63: late_only events (Last Lift) only come from late_schedule()
 			var win := range2(cfg.get("start", [60, 600]), Vector2(60, 600))
 			var low := maxf(win.x, last + min_gap)
 			if last_of.has(id):
@@ -130,6 +130,77 @@ static func schedule(seed: int, map_id: String) -> Array:
 	out.sort_custom(func(a, b) -> bool: return float(a["start"]) < float(b["start"]))
 	for i in out.size():
 		out[i]["index"] = i
+	return out
+
+
+## C63: late-run slots, on top of the early schedule (which clusters in the
+## first ~10 minutes). Events with a `late_start` window (seconds after
+## link-in) are candidates, weighted by `late_weight` (default: the sum of
+## their zone weights). schedule.late.count picks how many; each id runs at
+## most once late, keeps its cooldown after an early start of the same id
+## and starts at least schedule.late.min_gap after the previous late pick.
+## Returns [{id, zone, start, index, late: true}] sorted by start; the
+## index continues after the early schedule so event seeds never collide.
+static func late_schedule(seed: int, map_id: String, early: Array = []) -> Array:
+	var lc: Dictionary = (data().get("schedule", {}) as Dictionary).get("late", {})
+	if lc.is_empty():
+		return []
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([seed, "late"])
+	var cnt := range2(lc.get("count", [1, 2]), Vector2(1, 2))
+	var n := rng.randi_range(int(cnt.x), int(cnt.y))
+	var min_gap := float(lc.get("min_gap", 150))
+	var early_at: Dictionary = {}
+	for e in early:
+		early_at[String(e["id"])] = maxf(float(early_at.get(String(e["id"]), -INF)), float(e["start"]))
+	var out: Array = []
+	var picked: Dictionary = {}
+	for i in n:
+		var cands: Dictionary = {}
+		var wins: Dictionary = {}
+		for id in event_ids():
+			var cfg := event_cfg(id)
+			if picked.has(id) or not cfg.has("late_start"):
+				continue
+			var zw := zone_weights(id, map_id)
+			if zw.is_empty():
+				continue
+			var win := range2(cfg["late_start"], Vector2(900, 1300))
+			var low := win.x
+			if early_at.has(id):
+				low = maxf(low, float(early_at[id]) + float(cfg.get("cooldown", 0)))
+			var w := float(cfg.get("late_weight", -1.0))
+			if w < 0.0:
+				w = 0.0
+				for z in zw:
+					w += float(zw[z])
+			if low > win.y or w <= 0.0:
+				continue
+			cands[id] = w
+			wins[id] = Vector2(low, win.y)
+		if cands.is_empty():
+			break
+		var pick := weighted_key(cands, rng)
+		var span: Vector2 = wins[pick]
+		# Keep min_gap from every late pick so far (picks are not in time order).
+		var start := -1.0
+		for attempt in 8:
+			var t := snappedf(rng.randf_range(span.x, span.y), 0.1)
+			var clear := true
+			for o in out:
+				if absf(float(o["start"]) - t) < min_gap:
+					clear = false
+					break
+			if clear:
+				start = t
+				break
+		picked[pick] = true
+		if start < 0.0:
+			continue
+		out.append({"id": pick, "zone": weighted_key(zone_weights(pick, map_id), rng), "start": start, "late": true})
+	out.sort_custom(func(a, b) -> bool: return float(a["start"]) < float(b["start"]))
+	for i in out.size():
+		out[i]["index"] = early.size() + i
 	return out
 
 

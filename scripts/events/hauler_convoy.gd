@@ -17,6 +17,7 @@ var to_name: String = ""
 var _formation_t: float = 0.0
 var _alerted: bool = false
 var _gone: bool = false
+var wreck_exit: ExtractPoint = null  # C63: late-run haulers open a Wreck Lift when killed
 
 
 func begin() -> bool:
@@ -29,7 +30,31 @@ func begin() -> bool:
 	_spawn()
 	banner("SCRAP HAULER CONVOY\n%s to %s" % [from_name, to_name], 3.5)
 	log_msg("Scrap Hauler convoy rolling from %s to %s. Destroy it before it leaves to spill its cargo." % [from_name, to_name])
+	if has_bonus_exit():
+		log_msg("Its salvage transponder is live: kill the hauler and a Wreck Lift homes in on the wreck. A way out, late in the raid.")
 	return true
+
+
+## C63: a hauler from a late-run slot carries a salvage transponder.
+func has_bonus_exit() -> bool:
+	return late_run and cfg.has("bonus_exit")
+
+
+## C63: the hauler's death calls a Wreck Lift to the wreck (an extra exit),
+## if the raid clock can still fit it.
+func _open_wreck_exit(at: Vector3) -> void:
+	if not has_bonus_exit() or director == null or not director.has_method("open_event_exit"):
+		return
+	var bx: Dictionary = cfg["bonus_exit"]
+	var inbound := float(bx.get("inbound_seconds", 15))
+	var open_for := float(bx.get("open_seconds", 75))
+	# Beside the wreck, clear of the spilled containers.
+	var side := Vector3(1, 0, -1).normalized().rotated(Vector3.UP, rng.randf_range(0, TAU))
+	wreck_exit = director.call("open_event_exit", Vector3(at.x, 0, at.z) + side * 8.0, "wreck_lift", "Wreck Lift", inbound, open_for)
+	if wreck_exit:
+		log_msg("Hauler transponder pinged home: a Wreck Lift lands by the wreck in %ds and holds %ds." % [int(inbound), int(open_for)])
+	else:
+		log_msg("Hauler transponder pinged, but there's no time left on the raid clock for a lift.")
 
 
 # ------------------------------------------------------------ route
@@ -250,9 +275,10 @@ func _on_hauler_died(_r: Robot) -> void:
 	site = at
 	_spill(at)
 	EventFx.burst(world, at + Vector3(0, 1.5, 0), Color(1.0, 0.6, 0.2), 60, 12.0, 1.2, 1.4, 0.3)
+	_open_wreck_exit(at)  # C63
 	if hauler.last_hit_player:
 		complete("Scrap Hauler destroyed near %s. Cargo spilled." % place_name(at))
-		banner("HAULER DOWN\nCargo spilled", 3.0)
+		banner("HAULER DOWN\nCargo spilled%s" % ("\nWreck Lift inbound" if wreck_exit else ""), 3.0)
 	else:
 		fail("The Scrap Hauler was destroyed near %s by someone else. Cargo spilled." % place_name(at))
 	log_msg(result_text)
@@ -300,4 +326,4 @@ func markers() -> Array:
 func objective() -> String:
 	if hauler == null or not is_instance_valid(hauler):
 		return ""
-	return "HAULER to %s: %d%% of route (%dm)" % [to_name, int(hauler.progress() * 100.0), int(dist_to_player(hauler.global_position))]
+	return "HAULER to %s: %d%% of route (%dm)%s" % [to_name, int(hauler.progress() * 100.0), int(dist_to_player(hauler.global_position)), " · kill it for a lift" if has_bonus_exit() else ""]

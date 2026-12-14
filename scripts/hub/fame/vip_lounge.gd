@@ -98,7 +98,7 @@ func build(p_hub: Hub) -> void:
 	_build_bouncer()
 	lamp = Hub.light(self, Vector3(0.2, 2.6, 0), Color(1.0, 0.78, 0.45), 1.4, 6)
 	lamp.shadow_enabled = false
-	gate_it = HubInteractable.make("Talk to the VIP bouncer", _on_gate, 1.9)
+	gate_it = HubInteractable.make("VIP bouncer: say hello", _on_gate, 1.9)
 	gate_it.name = "GateUse"
 	gate_it.position = Vector3(HALF.x + 0.7, 0, 0)
 	gate_it.locked_reason = func() -> String: return "" if is_open else closed_text()
@@ -130,18 +130,19 @@ func _build_floor() -> void:
 
 func _build_wall() -> void:
 	# Damask panel on the casino's wall, a lit VIP board with a neon frame.
-	var wx := -HALF.x - 0.3
+	# Just in front of the casino facade (x -19.95) and its neon stripe.
+	var wx := -HALF.x
 	CasinoArt.bbox(self, Vector3(0.08, 3.2, HALF.y * 2), Vector3(wx, 1.6, 0), CasinoArt.wall_panel(Color(0.22, 0.05, 0.12)), 0.01)
 	CasinoArt.bbox(self, Vector3(0.1, 0.1, HALF.y * 2), Vector3(wx + 0.05, 3.2, 0), CasinoArt.brass(0.8), 0.01)
 	CasinoArt.bbox(self, Vector3(0.1, 0.08, HALF.y * 2), Vector3(wx + 0.05, 0.95, 0), CasinoArt.wood(Color(0.3, 0.12, 0.06)), 0.01)
-	var board_c := Vector3(wx + 0.09, 2.55, 0)
+	var board_c := Vector3(wx + 0.08, 2.55, 0)
 	CasinoArt.bbox(self, Vector3(0.06, 0.8, 2.2), board_c, CasinoArt.wood(Color(0.08, 0.03, 0.05)), 0.015)
 	for e in [[Vector3(0.04, 0.05, 2.3), Vector3(0, 0.43, 0)], [Vector3(0.04, 0.05, 2.3), Vector3(0, -0.43, 0)],
 			[Vector3(0.04, 0.9, 0.05), Vector3(0, 0, 1.13)], [Vector3(0.04, 0.9, 0.05), Vector3(0, 0, -1.13)]]:
 		CasinoArt.bbox(self, e[0], board_c + Vector3(0.02, 0, 0) + e[1], CasinoArt.glow(GOLD, 3.0), 0.01)
 	var xf := Transform3D(Basis(Vector3.UP, PI / 2), board_c)
 	sign_text = SignKit.on_board(self, xf, Vector2(2.0, 0.7), 0.06, "VIP", {"font_size": 110, "color": Color(1.0, 0.85, 0.45), "name": "VipSign"})
-	var sub := Transform3D(Basis(Vector3.UP, PI / 2), Vector3(wx + 0.09, 1.95, 0))
+	var sub := Transform3D(Basis(Vector3.UP, PI / 2), Vector3(wx + 0.07, 1.95, 0))
 	CasinoArt.bbox(self, Vector3(0.04, 0.26, 1.7), sub.origin, CasinoArt.wood(Color(0.1, 0.04, 0.06)), 0.008)
 	SignKit.on_board(self, sub, Vector2(1.7, 0.26), 0.04, "LUCKY BOLT  -  FAME LOUNGE", {"font_size": 40, "color": Color(1.0, 0.55, 0.8), "name": "VipSub"})
 	for z in [-1.9, 1.9]:   # wall sconces
@@ -200,11 +201,11 @@ func _build_fence() -> void:
 	var x := HALF.x
 	var z0 := -HALF.y
 	var z1 := HALF.y
-	var wall := -HALF.x - 0.25
+	var wall := -HALF.x - 0.25   # posts start just off the panel
 	var east_n := [Vector3(x, 0, z0), Vector3(x, 0, -1.7), Vector3(x, 0, -GATE_HALF)]
 	var east_s := [Vector3(x, 0, GATE_HALF), Vector3(x, 0, 1.7), Vector3(x, 0, z1)]
-	var north := [Vector3(wall + 0.15, 0, z0), Vector3(-0.5, 0, z0), Vector3(0.55, 0, z0), Vector3(x, 0, z0)]
-	var south := [Vector3(wall + 0.15, 0, z1), Vector3(-0.5, 0, z1), Vector3(0.55, 0, z1), Vector3(x, 0, z1)]
+	var north := [Vector3(wall + 0.35, 0, z0), Vector3(-0.5, 0, z0), Vector3(0.55, 0, z0), Vector3(x, 0, z0)]
+	var south := [Vector3(wall + 0.35, 0, z1), Vector3(-0.5, 0, z1), Vector3(0.55, 0, z1), Vector3(x, 0, z1)]
 	var posts: Dictionary = {}
 	for run in [east_n, east_s, north, south]:
 		for p in run:

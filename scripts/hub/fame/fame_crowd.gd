@@ -36,6 +36,7 @@ var _fan_it: HubInteractable
 var _check_t := 0.0
 var _auto_cd := 12.0          # first fan comes a little after you arrive
 var _time := 0.0
+var _last_line := ""
 var _last: Dictionary = {}       # node instance id -> time of its last reaction
 
 
@@ -207,7 +208,11 @@ func react(kind: String = "", node: Node3D = null, force: bool = false) -> Strin
 		"look":
 			pass   # just a long stare
 		_:
-			_bubble(node, line_for(r, rng), 2.4, FameRank.color(r).lerp(Color.WHITE, 0.55))
+			var line := line_for(r, rng)
+			if line == _last_line:   # two fans side by side don't say the same thing
+				line = line_for(r, rng)
+			_last_line = line
+			_bubble(node, line, 2.4, FameRank.color(r).lerp(Color.WHITE, 0.55))
 	return kind
 
 

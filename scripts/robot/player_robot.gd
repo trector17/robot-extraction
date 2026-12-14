@@ -593,9 +593,22 @@ func add_cargo(id: String, instance: Dictionary = {}) -> bool:
 	cargo_instances.append(inst)
 	cargo_layout = bag.layout_dict()
 	_log("+ %s [%s] stowed (%s)" % [PartDB.part_name(id), PartDB.tier_name(id), cargo_cells_text()])
+	note_codex_find(id, inst)  # C92: first find logs to the codex
 	if not (instance.get("affixes", []) as Array).is_empty():
 		_log("    " + Loot.describe_instance(instance))
 	return true
+
+
+## C92: records a part picked up this run in the parts codex (bag, or
+## straight into a chassis hold). Your own stash parts swapped off mid-run
+## and junkyard bot parts aren't finds. The instance uid stops one copy
+## counting twice.
+func note_codex_find(id: String, inst: Dictionary) -> void:
+	var uid := String(inst.get("uid", ""))
+	if bool(inst.get(FieldSwap.JUNK_MARK, false)) or field_owned.has(uid) or not GameState.get_instance(uid).is_empty():
+		return
+	if PartCodex.note_looted(id, uid):
+		_log("    New codex entry: %s (see the Intel Table codex)" % PartDB.part_name(id))
 
 
 func _nearest_in_group(group: String, max_dist: float) -> Node3D:

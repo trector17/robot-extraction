@@ -1507,5 +1507,6 @@
     }
   },
   "extract_hold_seconds": 5,
-  "extract_radius": 4
+  "extract_radius": 4,
+  "hot_zone": {"_readme": "C62: at enter_pct alert the yard is a HOT ZONE until the alert decays below exit_pct. While hot, Scrap from containers and wrecks pays scrap_mult and kills/searches pay xp_mult XP. A map may override with its own hot_zone.", "enter_pct": 55, "exit_pct": 35, "scrap_mult": 1.25, "xp_mult": 1.2}
 }

@@ -18,6 +18,7 @@ extends Node
 signal alert_changed(value: float)
 signal wave_spawned(index: int)
 signal rival_arrived(rival: RivalRobot)
+signal hot_zone_changed(on: bool)   # C62: high alert turns the yard into a HOT ZONE
 
 const EnemyRobotScript := preload("res://scripts/robot/enemy_robot.gd")
 const RivalRobotScript := preload("res://scripts/deploy/rival_robot.gd")
@@ -525,6 +526,7 @@ func _set_alert(v: float) -> void:
 	if is_equal_approx(old, alert):
 		return
 	alert_changed.emit(alert)
+	_update_hot_zone()  # C62
 	var waves: Array = alert_cfg["waves"]
 	var pct := alert / mx * 100.0
 	for i in waves.size():
@@ -538,6 +540,70 @@ func _set_alert(v: float) -> void:
 
 func alert_percent() -> float:
 	return alert / float(alert_cfg["max"]) * 100.0
+
+
+# ============================================================ C62 hot zone
+## High alert pays out: at enter_pct the yard becomes a HOT ZONE (Scrap from
+## containers and wrecks x scrap_mult, XP for kills and searches x xp_mult)
+## until the alert decays below exit_pct. Tuning: data/maps.json "hot_zone"
+## (top level, a map may override with its own "hot_zone").
+const GROUP := "enemy_director"
+const DEFAULT_HOT_ZONE := {"enter_pct": 55.0, "exit_pct": 35.0, "scrap_mult": 1.25, "xp_mult": 1.2}
+
+var hot_zone: bool = false
+var hot_zone_count: int = 0           # times the yard went hot this run
+var _hot_cfg: Dictionary = {}
+
+
+func _enter_tree() -> void:
+	add_to_group(GROUP)
+
+
+func hot_cfg() -> Dictionary:
+	if _hot_cfg.is_empty():
+		_hot_cfg = DEFAULT_HOT_ZONE.duplicate()
+		var top: Variant = MapDB.data().get("hot_zone", {})
+		if top is Dictionary:
+			_hot_cfg.merge(top, true)
+		var own: Variant = MapDB.get_map(map_id).get("hot_zone", {}) if map_id != "" else {}
+		if own is Dictionary:
+			_hot_cfg.merge(own, true)
+	return _hot_cfg
+
+
+## The live multiplier for `key` ("scrap_mult" / "xp_mult"): 1.0 when cold.
+func hot_value(key: String) -> float:
+	return float(hot_cfg().get(key, 1.0)) if hot_zone else 1.0
+
+
+func _update_hot_zone() -> void:
+	if alert_cfg.is_empty():
+		return
+	var pct := alert_percent()
+	var cfg := hot_cfg()
+	var on := hot_zone
+	if not hot_zone and pct >= float(cfg["enter_pct"]):
+		on = true
+	elif hot_zone and pct < float(cfg["exit_pct"]):
+		on = false
+	if on == hot_zone:
+		return
+	hot_zone = on
+	if on:
+		hot_zone_count += 1
+	hot_zone_changed.emit(on)
+
+
+static func find(n: Node) -> EnemyDirector:
+	if n == null or not n.is_inside_tree():
+		return null
+	return n.get_tree().get_first_node_in_group(GROUP) as EnemyDirector
+
+
+## The yard's live HOT ZONE multiplier for `key`, 1.0 outside a deployment.
+static func hot_mult(n: Node, key: String) -> float:
+	var d := find(n)
+	return d.hot_value(key) if d else 1.0
 
 
 func _poll_gunshots() -> void:

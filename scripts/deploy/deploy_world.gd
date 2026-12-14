@@ -187,6 +187,7 @@ func _ready() -> void:
 	RunTracker.attach(self)  # progression: XP and challenge tracking
 	RunEndScreen.track(player)  # C27: who hit you last, for the debrief
 	HeatHazard.attach(self)  # C42: Smelter Row slag canals heat bots near them
+	HotZone.attach(self)  # C62: high alert pays out (HUD tag, banner)
 	# run integrity: saved "in a run" record, so a crash or kill mid-run is
 	# settled as a severed link on the next boot (RunGuard, GameState.begin_run).
 	GameState.begin_run({"map": map_id, "zone": player_zone,
@@ -406,7 +407,7 @@ func _objective_text() -> String:
 	if safe_timer > 0.0:
 		lines.append("DROP ZONE COVER %ds%s" % [ceili(safe_timer), "" if player_protected() else " (outside)"])
 	if director:
-		lines.append("Alert %d%% · Rogue bots %d · Rivals %d" % [int(director.alert_percent()), director.alive_enemies(), director.alive_rivals()])
+		lines.append("Alert %d%%%s · Rogue bots %d · Rivals %d" % [int(director.alert_percent()), " · HOT ZONE" if director.hot_zone else "", director.alive_enemies(), director.alive_rivals()])
 	if events:  # events: active raid events
 		lines.append_array(events.objective_lines())
 	var best: ExtractPoint = null

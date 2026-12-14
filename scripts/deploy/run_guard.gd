@@ -18,6 +18,8 @@ const MAX_SPARE_RECALL_TAGS := 2
 ## counts as entered (shutter depth + robot radius + a margin). Until then you
 ## can still back out and nothing is committed.
 const COMMIT_DEPTH := 3.0
+## Risk line for a junkyard bot run (C41): junk parts are never lost.
+const JUNK_RISK := "Death here: haul lost · junkyard bot parts are never lost"
 
 
 ## Equipped parts lost to the zone's death rule. Spare Recall Tags
@@ -57,7 +59,10 @@ static func saved_names(loadout: Dictionary, lost: Array) -> Array:
 ## One-line risk summary for a zone, shown before the pilot commits to it
 ## (gate sign, gate banner, hold prompt) and on the pause menu quit confirm.
 ## e.g. "Death here: lose equipped parts · 1 Recall Tag"
-static func risk_line(map_id: String, zone: String) -> String:
+## A junkyard bot never loses its (junk) parts, so it only risks the haul (C41).
+static func risk_line(map_id: String, zone: String, junk: bool = false) -> String:
+	if junk:
+		return JUNK_RISK
 	var rules := MapDB.death_rules(map_id, zone)
 	if not bool(rules.get("lose_equipped", false)):
 		return "Death here: haul lost, parts come home worn"

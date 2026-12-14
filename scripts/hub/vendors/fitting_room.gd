@@ -105,6 +105,17 @@ func status_color(i: int) -> Color:
 	return Color(1.0, 0.82, 0.3)
 
 
+## Bobbin's bubble draws over the curtain folds next to the lectern.
+func say(text: String, seconds: float = 3.5) -> void:
+	super.say(text, seconds)
+	if keeper.is_empty():
+		return
+	var l := (keeper["root"] as Node3D).get_node_or_null("SpeechBubble") as Label3D
+	if l:
+		l.no_depth_test = true
+		l.render_priority = 10
+
+
 # --------------------------------------------------------------- building
 func _build_platform() -> void:
 	# Fixed plinth: dark lacquer drum with a brass rim and a step.

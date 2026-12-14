@@ -349,6 +349,12 @@ func finish(extracted: bool) -> Dictionary:
 		b["rested_bonus"] = bonus
 		b["run_xp"] = int(b["run_xp"]) + bonus
 		b["rested"] = true
+	# C87: finished sets in the Collector's Case add a permanent XP perk.
+	var case_pct := CollectorCase.perk_pct("xp")
+	if int(b["run_xp"]) > 0 and case_pct > 0.0:
+		var case_bonus := int(round(int(b["run_xp"]) * case_pct / 100.0))
+		b["case_bonus"] = case_bonus
+		b["run_xp"] = int(b["run_xp"]) + case_bonus
 	b["total"] = int(b["run_xp"])
 	b["xp_before"] = Progression.xp
 	b["level_before"] = Progression.level()

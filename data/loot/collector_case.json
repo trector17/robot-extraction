@@ -1,0 +1,14 @@
+{
+  "_readme": "Collector's Case (C87 / H31): the glass cabinet on the north wall of your Base. Click a piece you own into its slot (it leaves your stash for good: slotted pieces can't be sold). When every piece of a collection set (collection_sets in treasure.json) is in the case, its shelf lights up and pays its reward once: fame (Fame), a title (shown on the case's name plate; the newest one is worn) and a permanent perk. Perk kinds: xp = +pct% pilot XP on every run (debrief line), sell = +pct% Credits whenever you sell valuables or collectibles (Gearhead's, Salvage Bay, the fence). Perks of the same kind add up, capped by perk_caps. A set without an entry here still lights up but pays only default_fame. Code: scripts/loot/collector_case.gd (rules), scripts/hub/base/base_collector_case.gd (the cabinet).",
+  "collector_case": {
+    "default_fame": 5,
+    "perk_caps": {"xp": 8, "sell": 6},
+    "rewards": {
+      "pilot_figures": {"fame": 8, "title": "Toy Curator", "perk": "sell", "pct": 2},
+      "cinema": {"fame": 8, "title": "Film Buff", "perk": "xp", "pct": 2},
+      "arena_legends": {"fame": 12, "title": "Ring Historian", "perk": "xp", "pct": 3},
+      "crucible_gems": {"fame": 15, "title": "Gem Cutter", "perk": "sell", "pct": 4},
+      "timepieces": {"fame": 18, "title": "Keeper of Time", "perk": "xp", "pct": 3}
+    }
+  }
+}

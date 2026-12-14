@@ -275,7 +275,7 @@ func _refresh_valuables() -> void:
 ## Collectibles (with set progress), keys and treasure maps.
 func _refresh_collection() -> void:
 	_clear(collection_box)
-	collection_box.add_child(_label("Collectibles sell one by one, or as a full set for a collector's bonus (full price at Gearhead's, %d%% here). Keys open locked rooms out in the yard; treasure maps mark dig sites. Both work straight from here: no need to carry them." % roundi(LootVault.fence_rate() * 100), 14, DIM))
+	collection_box.add_child(_label("Collectibles sell one by one, or as a full set for a collector's bonus (full price at Gearhead's, %d%% here), or go into the Collector's Case in your Base for a title and a permanent perk. Keys open locked rooms out in the yard; treasure maps mark dig sites. Both work straight from here: no need to carry them." % roundi(LootVault.fence_rate() * 100), 14, DIM))
 	var sets: Dictionary = Loot.section("collection_sets")
 	for sid in sets:
 		var st: Dictionary = sets[sid]

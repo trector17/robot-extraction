@@ -146,8 +146,9 @@ func _run() -> void:
 	check(rv.goal_node != wr, "a rival never picks your lost bot as a wreck to strip")
 	rv.goal_kind = "wreck"
 	rv.goal_node = wr
+	var cargo_before := rv.cargo_parts.size()  # may spawn with a jackpot part
 	rv._act(rv.strip_time + 0.1)
-	check(wr.salvage.size() == n_parts and wr.salvage_scrap == 20 and rv.cargo_parts.is_empty(), "a rival already on it strips nothing")
+	check(wr.salvage.size() == n_parts and wr.salvage_scrap == 20 and rv.cargo_parts.size() == cargo_before, "a rival already on it strips nothing")
 	rv.queue_free()
 	# Strip one part the way the loot window does, then extract.
 	var first: Dictionary = wr.salvage[0]

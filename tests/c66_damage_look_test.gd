@@ -122,6 +122,17 @@ func _run() -> void:
 	check(hip_amp_bad < hip_amp_good * 0.8, "bad leg strides shorter (%.2f vs %.2f rad)" % [hip_amp_bad, hip_amp_good])
 	check(vr.position.y < base_y + 0.001 and vr.position.y > base_y - 0.2, "limp stays small and does not drift")
 
+	# --- hits while limping: RobotAnim's flinch must not bake the limp into
+	# its rest pose, or every hit stacks another dip and lean for good.
+	await get_tree().create_timer(1.0).timeout   # stand still, flinch-free
+	var still_y := vr.position.y
+	var still_roll := vr.rotation.z
+	for i in 4:
+		r.take_hit("chassis", 1.0, "kinetic", null)
+		await get_tree().create_timer(1.2).timeout   # the flinch settles
+	check(absf(vr.position.y - still_y) < 0.003 and absf(vr.rotation.z - still_roll) < 0.003,
+		"hits while limping do not accumulate offset (dy %.4f, droll %.4f)" % [vr.position.y - still_y, vr.rotation.z - still_roll])
+
 	# --- repaired legs: limp fades out and the body returns to rest
 	_set_hp(r, "legs", 1.0)
 	await get_tree().create_timer(2.5).timeout   # the limp fades over ~1.5 s of game time

@@ -235,6 +235,12 @@ func _write_body(vr: Node3D, offset: Transform3D) -> void:
 	_vr_written = vr.transform
 
 
+## `t` (the visual root's transform) without the limp we last wrote, so
+## RobotAnim's flinch/topple rest pose never includes it.
+func unlimped(t: Transform3D) -> Transform3D:
+	return _vr_base if _vr_live and t.is_equal_approx(_vr_written) else t
+
+
 ## How far the body is currently dipped by the limp (m), for tests.
 func limp_dip() -> float:
 	return (_vr_base.origin.y - _vr_written.origin.y) if _vr_live else 0.0

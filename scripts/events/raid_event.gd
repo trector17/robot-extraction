@@ -19,6 +19,7 @@ var state: String = "active"  # active | completed | failed
 var age: float = 0.0
 var result_text: String = ""
 var site: Vector3 = Vector3.ZERO   # where the event is marked on the map
+var late_run: bool = false         # C63: started from a late-run slot (RaidEventDB.late_schedule)
 
 
 func setup(p_id: String, p_cfg: Dictionary, p_zone: String, p_director: Node, p_world: Node3D, seed: int) -> void:

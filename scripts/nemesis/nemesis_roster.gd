@@ -13,7 +13,8 @@ extends RefCounted
 ##   id, callsign, seed, color [r,g,b], emblem, rank, trait, build {slot: id},
 ##   stolen [part instance + "slot"], grudge, grudge_kind ("" | nemesis | revenge),
 ##   kills (times they killed the player), defeats (times the player killed
-##   them), encounters, retired, last_run
+##   them), encounters, retired, last_run, killed_by/learned/scars (C68,
+##   how the player killed them: see NemesisAdapt)
 
 const DATA_PATH := "res://data/nemesis.json"
 const TRAITS: Array[String] = ["ambusher", "scavenger", "hunter", "duelist"]
@@ -103,7 +104,8 @@ static func _normalise(p: Dictionary) -> Dictionary:
 	var out := p.duplicate(true)
 	var defaults := {"id": "n_%d" % next_id, "seed": 0, "color": [1, 0.3, 0.3], "emblem": "skull", "rank": 1,
 		"trait": "hunter", "build": {}, "stolen": [], "grudge": 0, "grudge_kind": "", "kills": 0,
-		"defeats": 0, "encounters": 0, "retired": false, "last_run": 0}
+		"defeats": 0, "encounters": 0, "retired": false, "last_run": 0,
+		"killed_by": "", "learned": [], "scars": []}
 	for k in defaults:
 		if not out.has(k):
 			out[k] = defaults[k]
@@ -116,6 +118,7 @@ static func _normalise(p: Dictionary) -> Dictionary:
 		if s is Dictionary and PartDB.parts.has(String(s.get("id", ""))):
 			clean.append(s)
 	out["stolen"] = clean
+	NemesisAdapt.normalise(out)  # C68
 	return out
 
 
@@ -177,7 +180,8 @@ static func new_pilot(trait_id: String = "") -> Dictionary:
 	var t := trait_id if TRAITS.has(trait_id) else TRAITS[rng.randi() % TRAITS.size()]
 	var p := {"id": "n_%d" % idx, "callsign": cs, "seed": seed, "color": pal[rng.randi() % pal.size()],
 		"emblem": emb[rng.randi() % emb.size()], "rank": 1, "trait": t, "build": {}, "stolen": [],
-		"grudge": 0, "grudge_kind": "", "kills": 0, "defeats": 0, "encounters": 0, "retired": false, "last_run": 0}
+		"grudge": 0, "grudge_kind": "", "kills": 0, "defeats": 0, "encounters": 0, "retired": false, "last_run": 0,
+		"killed_by": "", "learned": [], "scars": []}
 	p["build"] = build_for(p)
 	p["build_v"] = build_version()
 	pilots.append(p)
@@ -311,7 +315,8 @@ static func on_killed_player(p: Dictionary, stolen: Dictionary, run_no: int = 0)
 
 ## The player destroyed the pilot. Returns {bounty, retired, revenge,
 ## was_nemesis, rank}. bounty is only owed for nemeses (grudge > 0).
-static func on_killed_by_player(p: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
+## how = {kind, slot} of the killing blow (C68: the pilot adapts to it).
+static func on_killed_by_player(p: Dictionary, rng: RandomNumberGenerator, how: Dictionary = {}) -> Dictionary:
 	var res := {"bounty": 0, "retired": false, "revenge": false, "was_nemesis": false, "rank": int(p.get("rank", 1))}
 	if p.is_empty():
 		return res
@@ -319,6 +324,7 @@ static func on_killed_by_player(p: Dictionary, rng: RandomNumberGenerator) -> Di
 	if res["was_nemesis"]:
 		res["bounty"] = bounty_for(p)
 	p["defeats"] = int(p["defeats"]) + 1
+	NemesisAdapt.record(p, how)
 	p["stolen"] = []
 	p["grudge"] = 0
 	p["grudge_kind"] = ""

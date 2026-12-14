@@ -89,10 +89,25 @@ you) and the bounty. Press E at it for a one-line summary.
 | `scripts/autoload/game_state.gd` | save/load the roster under `"nemesis"`; reset on new game |
 | `scripts/deploy/deploy_world.gd` | attach `NemesisRun`; call it before and after `GameState.finish_run` |
 | `scripts/deploy/enemy_director.gd` | `spawn_rival` asks `NemesisRun.dress_rival` for the loadout; Ambushers join extract ambushes |
-| `scripts/deploy/rival_robot.gd` | `nemesis_id`, `reveal_mult`, `camp_extracts`, `camp_seconds` vars; reveal scales by `reveal_mult`; Ambusher camp hook in `_goal_think` |
+| `scripts/deploy/rival_robot.gd` | `nemesis_id`, `reveal_mult`, `camp_extracts`, `camp_seconds` vars; reveal scales by `reveal_mult`; Ambusher camp hook in `_goal_think`; C68 `take_hit` / `_preferred_range` overrides (adaptation) |
 
 Without a `NemesisRun` in the world (e.g. a bare EnemyDirector in
 `director_test`) rivals use the map profiles exactly as before.
+
+## Adaptation (C68)
+
+`scripts/nemesis/nemesis_adapt.gd`. When the player kills a pilot, the
+killing blow's weapon class is recorded (`killed_by`, `learned`, `scars`):
+melee (melee arms, cutting), ballistic (gun hits), energy (energy, burn) or
+explosive (kinetic hits with no weapon slot: shells, splash, grenades). When
+the pilot links in again it soaks each learned class
+(`adapt.kinds.<kind>.resist`, at most `max_learned` classes), a melee-killed
+gunner holds `keep_distance` metres, a counter-mod is bolted on the hull
+(armour plating, heat tiles, blast skirts, spike collar), every old killing
+blow is a welded scar patch on the part it hit (at most `max_scars`), the
+name tag lists the adaptation, and the pilot radios a bark about it (log
+line + speech bubble). The first soaked hit each encounter gets a short
+bark (`resist_barks`). Test: `tests/nemesis_adapt_test.tscn`.
 
 ## Determinism
 

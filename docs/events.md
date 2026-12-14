@@ -21,6 +21,17 @@ and no enemy types.
 | **Magnetic Storm** | A swirling dome over part of a zone for `duration` seconds. Inside: wrecks salvage `salvage_mult` (x2), the minimap scanner is jammed (`scanner_mult`), and lightning strikes near robots every `strike_interval`. | Stripping a surged wreck inside the storm, or being inside it when it ends. | Storm passes without you. |
 | **Bounty Mark** | A named elite (from `names`, roster `types`) is marked on the map with a timer. | Player kills it: its parts drop at `condition` (near-mint) and `credits` are paid into HubState **on extract** (forfeited if you die). | Someone else kills it, or the timer runs out. |
 | **Lockdown Vault** | A sealed vault building surfaces (Red Yard preferred) with `terminals` vault terminals within `terminal_distance`. Hack them all to lift the blast door; `guards` roster bots deploy. | Inside: `containers` and a locked crate. | Stays active (unresolved) if never opened. |
+| **Last Lift** (C63, late run only) | Around the time the raid clock closes the last Outer Yard beacon, an emergency lander drops on an open Outer Yard spot `wall_band` metres south of the Red Yard wall. Inbound `inbound_seconds` (flare smoke, pinned map marker, lift chip), then open `open_seconds`, then gone for good. Landing adds `alert_on_land`, a loot-noise pull and `guards` raiders. | Extracting from it. | It leaves without you. |
+
+**Late run (C63).** On top of the 2-4 early events, `schedule.late` adds
+`count` late-run slots (`RaidEventDB.late_schedule`). Events with a
+`late_start` window are candidates, weighted by `late_weight`; each runs at
+most once late and keeps its cooldown after an early start. A **Scrap Hauler**
+started in a late slot carries a salvage transponder: kill it and a
+**Wreck Lift** (`bonus_exit`) homes in on the wreck, then holds open. Event
+exits (`RaidEvents.open_event_exit`) are ordinary call-in ExtractPoints that
+go dark for good when they leave, and are only opened if the raid clock can
+still fit the inbound time plus the extract hold.
 
 **Hackable terminals** are placed beside building doors, `per_district` per
 district (up to `max`). Hold E (`hold_seconds`, keyboard or gamepad A) to jack

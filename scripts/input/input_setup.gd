@@ -2,17 +2,29 @@ extends RefCounted
 ## Builds the whole InputMap in code: keyboard/mouse plus gamepad for every
 ## action. Called from GameState._setup_input() at startup.
 ##
-## Actions (keyboard / mouse | gamepad):
+## Actions (keyboard / mouse | gamepad). One pad button per action (C34
+## removed the old duplicates L3 boost, RB dash and D-pad up camera, which
+## freed D-pad up for the map, RB for gadgets, R3 for the crate drop and L3
+## for the run log):
 ##   move_forward/back/left/right  W S A D        | left stick
 ##   look_left/right/up/down       mouse          | right stick
 ##   fire_left / fire_right        LMB / RMB      | LT / RT
-##   boost (hold sprint)           Shift          | LB, L3
-##   dash  (burst)                 Space          | X, RB
+##   boost (hold sprint)           Shift          | LB
+##   dash  (burst)                 Space          | X
 ##   interact (tap / hold strip)   E              | A
 ##   vent  (manual heat dump)      R              | B
-##   camera_toggle                 V              | Y, Back/Select, D-pad up
-##   release_mouse                 Esc            | Start
+##   camera_toggle                 V              | Y
+##   release_mouse                 Esc            | Start / Menu
 ##   inventory (cargo grid screen) Tab, I         | D-pad down
+##   toggle_map (tactical map)     M              | D-pad up
+##   drop_crate (carried crate)    G              | R3
+##   log_history (hold: run log)   L              | L3
+## Registered elsewhere: gadget_use RB, gadget_cycle D-pad right / left
+## (GadgetInput), core_ability View tap (AbilityInput), and the View-hold
+## layer for gadget slots 1-4 (PadChords). The full table with notes lives in
+## data/mechanics/controls.json "pad_layout" and the README controls table.
+## Pad A / B also drive ui_accept / ui_cancel, so focused menu buttons (mech
+## bay, pause menu) work on a pad.
 
 const ControlsConfig := preload("res://scripts/input/controls_config.gd")
 
@@ -20,7 +32,8 @@ const ALL_ACTIONS: Array[String] = [
 	"move_forward", "move_back", "move_left", "move_right",
 	"look_left", "look_right", "look_up", "look_down",
 	"fire_left", "fire_right", "boost", "dash", "interact", "vent",
-	"camera_toggle", "release_mouse", "inventory",
+	"camera_toggle", "release_mouse", "inventory", "toggle_map", "drop_crate",
+	"log_history",
 ]
 ## Actions that must work on a gamepad (the test checks each has a joypad event).
 const GAMEPAD_ACTIONS: Array[String] = ALL_ACTIONS
@@ -51,6 +64,9 @@ static func register_actions() -> void:
 	_key("release_mouse", KEY_ESCAPE)
 	_key("inventory", KEY_TAB)
 	_key("inventory", KEY_I)
+	_key("toggle_map", KEY_M)
+	_key("drop_crate", KEY_G)
+	_key("log_history", KEY_L)
 	_mouse("fire_left", MOUSE_BUTTON_LEFT)
 	_mouse("fire_right", MOUSE_BUTTON_RIGHT)
 
@@ -66,16 +82,24 @@ static func register_actions() -> void:
 	_axis("fire_left", JOY_AXIS_TRIGGER_LEFT, 1.0)
 	_axis("fire_right", JOY_AXIS_TRIGGER_RIGHT, 1.0)
 	_button("boost", JOY_BUTTON_LEFT_SHOULDER)
-	_button("boost", JOY_BUTTON_LEFT_STICK)
 	_button("dash", JOY_BUTTON_X)
-	_button("dash", JOY_BUTTON_RIGHT_SHOULDER)
 	_button("interact", JOY_BUTTON_A)
 	_button("vent", JOY_BUTTON_B)
 	_button("camera_toggle", JOY_BUTTON_Y)
-	_button("camera_toggle", JOY_BUTTON_BACK)
-	_button("camera_toggle", JOY_BUTTON_DPAD_UP)
 	_button("release_mouse", JOY_BUTTON_START)
 	_button("inventory", JOY_BUTTON_DPAD_DOWN)
+	_button("toggle_map", JOY_BUTTON_DPAD_UP)
+	_button("drop_crate", JOY_BUTTON_RIGHT_STICK)
+	_button("log_history", JOY_BUTTON_LEFT_STICK)
+
+	# Menus on a pad: A accepts / B backs out of focused buttons.
+	_button("ui_accept", JOY_BUTTON_A)
+	_button("ui_cancel", JOY_BUTTON_B)
+
+	# The gadget belt and core ability register their own actions; doing it
+	# here too means they exist before Settings applies saved pad rebinds.
+	GadgetInput.ensure_actions()
+	AbilityInput.ensure_actions()
 
 
 ## True if `action` has at least one gamepad (button or axis) event.

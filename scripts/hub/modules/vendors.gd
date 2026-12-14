@@ -2,14 +2,14 @@ extends Node3D
 ## Vendor Row: a short pedestrian street running east from the Plaza, lined
 ## with six freestanding storefronts, three on each side, all facing the
 ## street. North side (west to east): Gearhead's Salvage (parts broker),
-## Scrap Exchange, Contract Board. South side: Rust Ramen, Threadbare
+## Scrap Exchange, Job Board. South side: Rust Ramen, Threadbare
 ## Tailor (pilot cosmetics), Quartermaster (Red Yard supplies).
 ## Each shop is its own building (walls, roof shape, facade with sign,
 ## display windows and an open shop front) with 2 m alleys between them,
 ## fenced off at the back. A gateway, pavers, kerbs, planters with lamps
 ## and benches, and a billboard wall at the far end make up the street.
 ## Rules live in scripts/hub/vendors/vendor_logic.gd and cosmetics.gd.
-## The broker, exchange, contract board and ramen bar are in-world: walk up,
+## The broker, exchange, job board and ramen bar are in-world: walk up,
 ## press E and the camera settles on the counter (scripts/hub/vendors/
 ## broker_counter.gd, scrap_scale.gd, contract_wall.gd, ramen_bar.gd). The
 ## tailor and quartermaster keep their menus. Art comes from vendor_art.gd.
@@ -57,7 +57,7 @@ const SHOPS := [
 	{"key": "exchange", "name": "SCRAP EXCHANGE", "color": Color(0.45, 1.0, 0.55), "awning": Color(0.2, 0.5, 0.3),
 		"side": -1, "x": 32.7, "w": 6.2, "h": 4.6, "set": 0.35, "open": 3.4, "roof": "barrel", "wall": "plate",
 		"wall_col": Color(0.42, 0.56, 0.46), "trim": Color(0.8, 0.8, 0.74), "front": "canvas", "blade": "SCRAP"},
-	{"key": "board", "name": "CONTRACT BOARD", "color": Color(0.4, 0.95, 1.0), "awning": Color(0.15, 0.35, 0.5),
+	{"key": "board", "name": "JOB BOARD", "color": Color(0.4, 0.95, 1.0), "awning": Color(0.15, 0.35, 0.5),
 		"side": -1, "x": 41.3, "w": 7.0, "h": 5.0, "set": 0.0, "open": 4.0, "roof": "false_front", "wall": "brick",
 		"wall_col": Color(0.55, 0.6, 0.72), "trim": Color(0.88, 0.85, 0.76), "front": "hood", "blade": "JOBS"},
 	{"key": "tailor", "name": "THREADBARE TAILOR", "color": Color(1.0, 0.45, 0.85), "awning": Color(0.55, 0.2, 0.5),
@@ -289,7 +289,7 @@ func _build_stall(i: int) -> void:
 			_build_board_office()
 			counter.set_script(ContractWall)
 			board = counter
-			prompt = "Check the Contract Board"
+			prompt = "Check the Job Board (take up to 2 jobs)"
 		"tailor":
 			_build_counter(col)
 			_build_keeper(key, 303, col, "wipe")

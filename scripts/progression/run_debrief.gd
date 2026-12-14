@@ -112,9 +112,12 @@ func _ready() -> void:
 		_row(v, "Link severed: XP banked", "%d%%" % int(round(float(debrief["death_fraction"]) * 100.0)), 0, PilotStyle.BAD, true)
 	if int(debrief.get("rested_bonus", 0)) > 0:
 		_row(v, "Well rested (home bunk)", "", int(debrief["rested_bonus"]), PilotStyle.GOOD)
-	for c in debrief.get("challenges", []):
+	for c in debrief.get("challenges", []):  # debriefs saved before C44
 		_row(v, "Challenge: %s" % String(c["name"]), "+%d Cr" % int(c.get("credits", 0)), int(c["xp"]), PilotStyle.GOOD)
-	if (debrief.get("lines", []) as Array).is_empty() and (debrief.get("challenges", []) as Array).is_empty():
+	var jobs_done := JobBoard.ready_jobs()  # C44: they pay when torn off the board
+	for id in jobs_done:
+		_row(v, "Job done: %s" % String(JobBoard.def(String(id)).get("text", id)), "collect at the Job Board", 0, PilotStyle.GOOD, true)
+	if (debrief.get("lines", []) as Array).is_empty() and (debrief.get("challenges", []) as Array).is_empty() and jobs_done.is_empty():
 		v.add_child(PilotStyle.label("Nothing worth logging this time.", 14, PilotStyle.TEXT_DIM))
 
 	# Tier locks (D4): parts in the stash your assembly can't fit yet, so

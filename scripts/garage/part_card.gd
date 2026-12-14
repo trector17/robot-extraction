@@ -29,6 +29,11 @@ func _init(p_uid: String = "", p_compare_slot: String = "", compact: bool = fals
 	_build(compact)
 	mouse_entered.connect(_set_hover.bind(true))
 	mouse_exited.connect(_set_hover.bind(false))
+	# C34: D-pad reachable while a pad drives the mech bay (PadFocus):
+	# A = click (equip / select), X = right-click (workshop / repair).
+	set_meta("pad_focus", true)
+	focus_entered.connect(_restyle)
+	focus_exited.connect(_restyle)
 
 
 func _build(compact: bool) -> void:
@@ -170,6 +175,10 @@ func _restyle() -> void:
 	if selected:
 		border = Style.ACCENT
 		bw = 2
+	if has_focus():
+		bg = bg.lightened(0.07)
+		border = Color(1.0, 0.86, 0.55)
+		bw = 2
 	add_theme_stylebox_override("panel", Style.box(bg, border, bw, 5, 7))
 
 
@@ -179,6 +188,12 @@ var _pressed := false
 func _gui_input(event: InputEvent) -> void:
 	var mb := event as InputEventMouseButton
 	if mb == null:
+		if event.is_action_pressed("ui_accept"):
+			clicked.emit(uid)
+			accept_event()
+		elif event is InputEventJoypadButton and event.pressed and (event as InputEventJoypadButton).button_index == JOY_BUTTON_X:
+			right_clicked.emit(uid)
+			accept_event()
 		return
 	if mb.button_index == MOUSE_BUTTON_LEFT:
 		if mb.pressed and mb.double_click:

@@ -71,6 +71,9 @@ var _shown_paint: Dictionary = {}
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_build_ui()
+	# C34: D-pad / stick focus over the slot rows, stash cards and buttons
+	# while a gamepad is in use (A press, X workshop on a card, B back).
+	PadFocus.attach(ui, func() -> Control: return slot_rows.get(selected_slot if selected_slot != "" else "chassis") as Control)
 	refresh_all()
 	RunDebrief.show_if_pending(self)  # progression: end-of-run XP breakdown
 
@@ -204,6 +207,7 @@ func _build_left() -> Control:
 	p.size_flags_stretch_ratio = 0.9
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.follow_focus = true  # C34
 	p.add_child(sc)
 	var v := VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL

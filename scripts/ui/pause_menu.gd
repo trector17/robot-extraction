@@ -17,6 +17,7 @@ signal opened
 signal closed
 
 const Style := preload("res://scripts/garage/garage_style.gd")
+const PadInputScript := preload("res://scripts/input/pad_input.gd")
 
 var is_open: bool = false
 var root: Control
@@ -42,6 +43,9 @@ var _paused_before: bool = false
 var _capture_action: String = ""
 var _capture_button: Button = null
 var _bind_buttons: Dictionary = {}   # action -> Button
+var _pad_bind_buttons: Dictionary = {}   # action -> Button (C34 gamepad rebinding)
+var _capture_pad: bool = false       # the running capture wants a pad button
+var pad_focus: PadFocus
 var _status: Label
 var _controls: Dictionary = {}       # settings key -> Control (for refresh)
 var _dragging: bool = false
@@ -69,6 +73,9 @@ func _input(event: InputEvent) -> void:
 	if _capture_action != "":
 		_handle_capture(event)
 		return
+	if is_open and _pad_nav(event):
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed("release_mouse"):
 		_mouse_at_press = Input.mouse_mode
 		_press_frame = Engine.get_process_frames()
@@ -78,6 +85,33 @@ func _input(event: InputEvent) -> void:
 				_show_main()
 			else:
 				close()
+
+
+## C34: B backs out like Esc; LB / RB switch settings tabs.
+func _pad_nav(event: InputEvent) -> bool:
+	var b := event as InputEventJoypadButton
+	if b == null or not b.pressed:
+		return false
+	match b.button_index:
+		JOY_BUTTON_B:
+			if (settings_page.visible and not _opened_direct) or confirm_page.visible:
+				_show_main()
+			else:
+				close()
+			return true
+		JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER:
+			if settings_page.visible:
+				var step := 1 if b.button_index == JOY_BUTTON_RIGHT_SHOULDER else -1
+				tabs.current_tab = posmod(tabs.current_tab + step, tabs.get_tab_count())
+				_pad_refocus()
+				return true
+	return false
+
+
+## After a page / tab change on a pad, put focus on the new page.
+func _pad_refocus() -> void:
+	if pad_focus != null and pad_focus.active:
+		pad_focus.call_deferred("focus_first")
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -112,6 +146,9 @@ func open() -> void:
 	root.visible = true
 	_refresh_profile()
 	_show_main()
+	if PadInputScript.using_gamepad and pad_focus != null:
+		pad_focus.set_active(true)
+		_pad_refocus()
 	root.modulate.a = 0.0
 	create_tween().tween_property(root, "modulate:a", 1.0, 0.12)
 	opened.emit()
@@ -250,6 +287,14 @@ func _build() -> void:
 	root.add_child(manual_page)
 	_build_stamp = BuildInfo.corner_label(12, 0.6)
 	root.add_child(_build_stamp)
+	# C34: D-pad / stick focus on a pad; the first control of the open page.
+	pad_focus = PadFocus.attach(root, _pad_first)
+
+
+func _pad_first() -> Control:
+	if settings_page.visible and pad_focus != null:
+		return pad_focus._first_focusable(tabs.get_current_tab_control())
+	return null
 
 
 func _center(w: float, h: float) -> PanelContainer:
@@ -355,6 +400,7 @@ func _scroll_page(title: String) -> Array:
 	var sc := ScrollContainer.new()
 	sc.name = title
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.follow_focus = true  # C34: pad focus scrolls the page
 	var v := VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.add_theme_constant_override("separation", 8)
@@ -596,10 +642,24 @@ func _tab_controls() -> Control:
 		b.pressed.connect(func() -> void: _start_capture(action, b))
 		h.add_child(b)
 		_bind_buttons[action] = b
-	_section(v, "Fixed keys")
-	for line in ["Esc / Start: pause menu (also frees the mouse)", "M: map  ·  G: drop hauled crate",
-			"Gamepad: left stick move, right stick look, LT/RT fire, LB boost, X dash, A interact, B vent, Y camera"]:
-		v.add_child(Style.label(line, 13, Style.TEXT_DIM))
+	_section(v, "Gamepad  ·  select a binding (A), then press a pad button  ·  Start cancels")
+	for row in Settings.pad_rebindable_actions():
+		var action := String(row[0])
+		var h := _row(v, String(row[1]))
+		var b := Style.button(Settings.pad_binding_text(action), 14)
+		b.custom_minimum_size = Vector2(260, 34)
+		b.pressed.connect(func() -> void: _start_capture(action, b, true))
+		h.add_child(b)
+		_pad_bind_buttons[action] = b
+	_section(v, "Fixed")
+	for line in ["Esc / Start (Menu): pause menu (also frees the mouse)  ·  M: map  ·  G: drop hauled crate",
+			"Gamepad: left stick move, right stick look, LT / RT fire",
+			"View (tap): core ability  ·  hold View + D-pad up / right / down / left: gadget slot 1 / 2 / 3 / 4",
+			"Menus on a pad: D-pad / left stick move, A select, B back, LB / RB switch tabs",
+			"Bag and loot grids: D-pad move, A pick up / put down, X quick move, Y rotate, LB / RB switch grid"]:
+		var l := Style.label(line, 13, Style.TEXT_DIM)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		v.add_child(l)
 	return pv[0]
 
 
@@ -607,6 +667,7 @@ func _tab_controls() -> Control:
 ## C25: the Field Manual page ("How do I...?"). `topic` picks a question by
 ## part of its text ("" keeps the last one).
 func show_manual(topic: String = "") -> void:
+	_pad_refocus()
 	main_page.visible = false
 	settings_page.visible = false
 	confirm_page.visible = false
@@ -619,6 +680,7 @@ func show_manual(topic: String = "") -> void:
 
 
 func _show_main() -> void:
+	_pad_refocus()
 	main_page.visible = true
 	settings_page.visible = false
 	confirm_page.visible = false
@@ -634,6 +696,7 @@ func _show_main() -> void:
 
 
 func _show_confirm() -> void:
+	_pad_refocus()
 	var w := quit_warning()
 	if w.is_empty():
 		return
@@ -690,6 +753,7 @@ func _build_confirm() -> Control:
 
 
 func _show_settings(tab: int) -> void:
+	_pad_refocus()
 	_refresh_controls()
 	_refresh_profile()
 	main_page.visible = false
@@ -713,6 +777,8 @@ func _refresh_controls() -> void:
 			(c as OptionButton).select(int(Settings.get_value(key)))
 	for action in _bind_buttons:
 		(_bind_buttons[action] as Button).text = Settings.binding_text(String(action))
+	for action in _pad_bind_buttons:
+		(_pad_bind_buttons[action] as Button).text = Settings.pad_binding_text(String(action))
 	_refresh_gfx_note()
 
 
@@ -721,7 +787,7 @@ func _reset_tab() -> void:
 		["mouse_sens", "stick_sens", "invert_y", "fov", "camera_shake", "aim_assist", "rumble", "ui_scale", "hud_opacity", "show_hints", "show_fps", "show_build_stamp", "close_window_on_hit"],
 		["gfx_preset", "postfx", "vfx", "draw_distance", "fxaa", "window_mode", "vsync", "fps_cap", "render_scale", "msaa", "shadows", "brightness"],
 		["vol_master", "vol_sfx", "vol_ui", "vol_music", "mute_unfocused"],
-		["binds"],
+		["binds", "pad_binds"],
 	]
 	Settings.reset_group(groups[tabs.current_tab])
 	_refresh_controls()
@@ -729,23 +795,28 @@ func _reset_tab() -> void:
 
 
 # ------------------------------------------------------------ key capture
-func _start_capture(action: String, b: Button) -> void:
+func _start_capture(action: String, b: Button, pad: bool = false) -> void:
 	_cancel_capture()
 	_capture_action = action
 	_capture_button = b
-	b.text = "Press a key...  (Esc cancels)"
+	_capture_pad = pad
+	b.text = "Press a pad button...  (Start cancels)" if pad else "Press a key...  (Esc cancels)"
 	b.add_theme_color_override("font_color", Style.ACCENT)
 
 
 func _cancel_capture() -> void:
 	if _capture_button:
 		_capture_button.remove_theme_color_override("font_color")
-		_capture_button.text = Settings.binding_text(_capture_action)
+		_capture_button.text = Settings.pad_binding_text(_capture_action) if _capture_pad else Settings.binding_text(_capture_action)
 	_capture_action = ""
 	_capture_button = null
+	_capture_pad = false
 
 
 func _handle_capture(event: InputEvent) -> void:
+	if _capture_pad:
+		_handle_pad_capture(event)
+		return
 	var accept := false
 	if event is InputEventKey and event.pressed and not event.echo:
 		if (event as InputEventKey).physical_keycode == KEY_ESCAPE:
@@ -774,3 +845,41 @@ func _handle_capture(event: InputEvent) -> void:
 		_status.text = "Swapped with %s" % nice
 	else:
 		_status.text = "Bound"
+
+
+## C34: pad rebinding. Takes the next pad button press; Start or Esc
+## cancels, View / Guide are reserved. Keys and sticks are ignored.
+func _handle_pad_capture(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and (event as InputEventKey).physical_keycode == KEY_ESCAPE:
+		get_viewport().set_input_as_handled()
+		_cancel_capture()
+		return
+	var b := event as InputEventJoypadButton
+	if b == null:
+		if event is InputEventJoypadMotion:
+			get_viewport().set_input_as_handled()  # don't let the stick move focus mid-capture
+		return
+	get_viewport().set_input_as_handled()
+	if not b.pressed:
+		return
+	if b.button_index == JOY_BUTTON_START:
+		_cancel_capture()
+		return
+	var action := _capture_action
+	var swapped := Settings.rebind_pad(action, b.button_index)
+	if swapped == "reserved":
+		_status.text = "%s is reserved" % Settings.pad_button_name(b.button_index)
+		return
+	var btn := _capture_button
+	_cancel_capture()
+	_refresh_controls()
+	if btn != null and pad_focus != null and pad_focus.active:
+		btn.grab_focus()
+	if swapped != "":
+		var nice := swapped
+		for row in Settings.PAD_REBINDABLE:
+			if String(row[0]) == swapped:
+				nice = String(row[1])
+		_status.text = "Swapped with %s" % nice
+	else:
+		_status.text = "Bound to %s" % Settings.pad_button_name(b.button_index)

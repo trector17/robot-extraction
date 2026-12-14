@@ -58,7 +58,13 @@ func _run() -> void:
 	var pad := ControlHints.build_text({"interact": "pick up", "gadgets": true, "ability": "Bulwark"}, true)
 	check(pad.contains("LS move") and pad.contains("RS aim") and pad.contains("LT/RT fire arms"), "pad: sticks and triggers")
 	check(pad.contains("A pick up") and pad.contains("B vent") and pad.contains("D-pad down inventory") and pad.contains("Menu pause"), "pad: face buttons, D-pad, Menu")
-	check(pad.contains("View Bulwark") and pad.contains("R3 gadget") and pad.contains("D-pad right next gadget"), "pad: ability and gadget buttons")
+	check(pad.contains("View Bulwark") and pad.contains("RB gadget") and pad.contains("D-pad right next gadget"), "pad: ability and gadget buttons (C34: RB uses the gadget)")
+	# C34 one-job pad layout: map on D-pad up, crate drop on R3, run log on L3.
+	var pad_carry := ControlHints.build_text({"carrying": true}, true)
+	check(pad_carry.contains("R3 drop crate"), "pad: R3 drops a carried crate")
+	check(pad_carry.contains("D-pad up map"), "pad: D-pad up opens the map")
+	check(pad_carry.contains("hold L3 log history"), "pad: hold L3 for the run log")
+	check(not pad_carry.contains("LB/") and not pad_carry.contains("RB boost"), "pad: LB alone boosts (RB is the gadget)")
 
 	# --- rebinds through Settings show at once
 	var ev := InputEventKey.new()

@@ -102,6 +102,7 @@ var _last_usec: int = 0
 var part_rows: Dictionary = {}   # slot -> {bar, label}
 var _damage_pulse_t := 0.0  # C66: PART DAMAGE MAP amber pulse clock
 var part_list_box: VBoxContainer  # PART DAMAGE MAP rows live here (rebuilt on refit)
+var silhouette: DamageSilhouette  # C103: robot outline beside the rows, parts tinted by damage
 var heat_bar: ProgressBar
 var heat_label: Label
 var cargo_label: Label
@@ -227,9 +228,16 @@ func _build() -> void:
 	panel.position = Vector2(16, 16)
 	panel.add_theme_stylebox_override("panel", _hud_box(Color(0.02, 0.05, 0.07, 0.62), Color(0.35, 0.95, 1.0, 0.35)))
 	add_child(panel)
+	# C103 (H47): robot silhouette beside the rows; the rows keep exact numbers.
+	var dmg_hb := HBoxContainer.new()
+	dmg_hb.add_theme_constant_override("separation", 10)
+	panel.add_child(dmg_hb)
+	silhouette = DamageSilhouette.create(player)
+	silhouette.critical_ratio = LOW_INTEGRITY
+	dmg_hb.add_child(silhouette)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 3)
-	panel.add_child(vb)
+	dmg_hb.add_child(vb)
 	var title := _label("PART DAMAGE MAP", 13, Color(0.55, 0.95, 1.0))
 	title.add_theme_constant_override("outline_size", 3)
 	vb.add_child(title)
@@ -387,23 +395,28 @@ func _build_part_rows() -> void:
 			continue
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
-		var tag := _label(String(PART_TAGS.get(slot, slot.to_upper())), 11, Color(0.55, 0.75, 0.8))
+		var tag := _label(String(PART_TAGS.get(slot, slot.to_upper())), UiFont.size(11), Color(0.55, 0.75, 0.8))  # C103: C125 floor
 		tag.custom_minimum_size = Vector2(78, 0)
 		tag.add_theme_constant_override("outline_size", 3)
 		row.add_child(tag)
 		var name_l := _label(PartDB.part_name(String(player.parts[slot]["id"])), 14)
-		name_l.custom_minimum_size = Vector2(170, 0)
+		name_l.custom_minimum_size = Vector2(160, 0)
 		name_l.clip_text = true
 		var bar := ProgressBar.new()
-		bar.custom_minimum_size = Vector2(130, 10)
+		bar.custom_minimum_size = Vector2(120, 10)
 		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		bar.show_percentage = false
 		bar.max_value = 100
 		_style_bar(bar)
+		var pct := _label("100%", 13, Color(0.85, 0.92, 0.95))  # C103: exact number beside the bar
+		pct.custom_minimum_size = Vector2(46, 0)
+		pct.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		pct.add_theme_constant_override("outline_size", 3)
 		row.add_child(name_l)
 		row.add_child(bar)
+		row.add_child(pct)
 		part_list_box.add_child(row)
-		part_rows[slot] = {"bar": bar, "label": name_l, "row": row, "flash": 0.0, "tag": tag}
+		part_rows[slot] = {"bar": bar, "label": name_l, "row": row, "flash": 0.0, "tag": tag, "pct": pct}
 
 
 func _on_player_refitted() -> void:
@@ -680,6 +693,8 @@ func on_player_damaged(slot: String, attacker: Robot) -> void:
 	_hurt = 1.0
 	if part_rows.has(slot):
 		part_rows[slot]["flash"] = ROW_FLASH_TIME
+	if silhouette:
+		silhouette.flash(slot)
 	_window_hit(slot, attacker)
 	if attacker == null or not is_instance_valid(attacker) or reticle == null:
 		return
@@ -932,7 +947,8 @@ func _process(delta: float) -> void:
 		var bar: ProgressBar = row["bar"]
 		var ratio := clampf(float(p["hp"]) / maxf(1.0, float(p["max_hp"])), 0.0, 1.0)
 		bar.value = ratio * 100.0
-		bar.modulate = Color(1.0, 0.25, 0.2).lerp(Color(0.3, 1.0, 0.4), ratio)
+		bar.modulate = DamageSilhouette.health_color(ratio)  # C103: same ramp as the silhouette (colour-blind aware)
+		(row["pct"] as Label).text = "%d%%" % int(round(ratio * 100.0)) if not p["destroyed"] else "0%"
 		# C66: a part past its damage threshold pulses its tag amber.
 		var sev := DamageLook.severity(player, slot)
 		var tag_col := Color(0.55, 0.75, 0.8)

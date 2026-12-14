@@ -42,6 +42,11 @@ static func draw(c: CanvasItem, markers: Array, to_screen: Callable, ppm: float,
 			c.draw_string(font, at + Vector2(-80, -12), label, HORIZONTAL_ALIGNMENT_CENTER, 160, fs, col)
 
 
+## C103: the same icon, for the tactical map's legend.
+static func draw_icon(c: CanvasItem, at: Vector2, kind: String, col: Color, time: float, s: float = 1.0) -> void:
+	_icon(c, at, kind, col, time, s)
+
+
 static func _icon(c: CanvasItem, at: Vector2, kind: String, col: Color, time: float, s: float) -> void:
 	var pulse := 0.5 + 0.5 * sin(time * 6.0)
 	match kind:
@@ -84,10 +89,14 @@ static func _icon(c: CanvasItem, at: Vector2, kind: String, col: Color, time: fl
 			c.draw_polyline(pts, col, 2.0)
 			c.draw_rect(Rect2(at - Vector2(2.5, 1.5) * s, Vector2(5, 4) * s), col)
 		"terminal":
-			var r := 3.6 * s
-			c.draw_rect(Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), Color(0, 0, 0, 0.7))
-			c.draw_rect(Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), col, false, 1.5)
-			c.draw_line(at + Vector2(-r * 0.5, 0), at + Vector2(r * 0.5, 0), col, 1.5)
+			# C103: a monitor on a stand (wide screen + foot), apart from the square crates / rooms.
+			var r := 4.2 * s
+			var scr := Rect2(at + Vector2(-r, -r * 0.85), Vector2(r * 2.0, r * 1.25))
+			c.draw_rect(scr.grow(1.0), Color(0, 0, 0, 0.75))
+			c.draw_rect(scr, col, false, 1.5)
+			c.draw_line(at + Vector2(-r * 0.5, -r * 0.25), at + Vector2(r * 0.3, -r * 0.25), col, 1.5)
+			c.draw_line(at + Vector2(0, r * 0.4), at + Vector2(0, r * 0.85), col, 1.5)
+			c.draw_line(at + Vector2(-r * 0.55, r * 0.9), at + Vector2(r * 0.55, r * 0.9), col, 1.5)
 		"uplink":
 			# C59 Courier Uplink: a dish with signal arcs.
 			var r := 6.5 * s

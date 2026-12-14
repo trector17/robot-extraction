@@ -1,0 +1,23 @@
+{
+	"_readme": "C61 (improvements H5): per-run yard conditions. Each map rolls ONE condition per run, seeded by map + GameState.runs (like the C47 exit roll), so the Intel Table, the mech bay map card and the yard agree. 'weight' is the roll weight; 'quiet' is the no-modifier result. 'calm_runs': the first N runs (GameState.runs < N) are always quiet. Effect keys (all optional): scrap_mult (Scrap from containers, wrecks and pockets), roster_mult (rogue bot counts per roster entry; fixed-spot bosses untouched), start_hour (drop-in time of day, 0-24), call_mult (Red Yard lift call-in time), bounty_bot / bounty_rival (Credits per rogue bot / rival pilot destroyed, paid on extract), rival_max_bonus (extra rival pilots alive at once). 'short' is the one-line effect on the Intel Table; 'description' is the full text (Intel Table click, yard log); 'color' tints its Intel Table row and emblem.",
+	"calm_runs": 1,
+	"conditions": {
+		"quiet": {"color": "#8fb8c8", "weight": 4, "name": "Quiet Yard", "short": "No special conditions",
+			"description": "Nothing unusual on the wire. Standard yard."},
+		"scrap_rush": {"color": "#ffc94a", "weight": 2, "name": "Scrap Rush", "short": "+50% Scrap in every haul",
+			"description": "A barge dumped fresh wrecks overnight. Containers and wrecks give 50% more Scrap.",
+			"scrap_mult": 1.5},
+		"heavy_patrols": {"color": "#ff5a4a", "weight": 2, "name": "Heavy Patrols", "short": "+40% rogue bots",
+			"description": "Rogue bots are swarming the yard. Every patrol roster is 40% bigger.",
+			"roster_mult": 1.4},
+		"blackout": {"color": "#9a8cff", "weight": 1.5, "name": "Blackout", "short": "Drop in at midnight",
+			"description": "The yard grid is down. You drop in at midnight with only your own lights.",
+			"start_hour": 0.0},
+		"lift_strike": {"color": "#ff9a3a", "weight": 1.5, "name": "Lift Strike", "short": "Red Yard lifts 60% slower",
+			"description": "Lift crews are on a go-slow. Red Yard lifts take 60% longer to arrive after you call them.",
+			"call_mult": 1.6},
+		"bounty_season": {"color": "#5cff8a", "weight": 1.5, "name": "Bounty Season", "short": "Kill bounties · +1 rival",
+			"description": "The Exchange is paying bounties: 15 Credits per rogue bot and 120 per rival pilot, paid on extract. One more rival hunts the Red Yard.",
+			"bounty_bot": 15, "bounty_rival": 120, "rival_max_bonus": 1}
+	}
+}

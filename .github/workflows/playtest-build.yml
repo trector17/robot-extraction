@@ -40,12 +40,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Nightly: nothing to do if playtest-latest is already this commit.
+      # Nightly: nothing to do if this commit's exe was already published.
+      # playtest-latest-published moves only after a successful upload (the
+      # playtest-latest tag itself moves before the upload, so it can't tell).
       - name: Skip if already built
         id: gate
         if: github.event_name == 'schedule'
         run: |
-          built=$(git ls-remote origin refs/tags/playtest-latest | cut -f1)
+          built=$(git ls-remote origin refs/tags/playtest-latest-published | cut -f1)
           if [ "$built" = "$GITHUB_SHA" ]; then
             echo "playtest-latest is already at ${GITHUB_SHA::7}; skipping."
             echo "skip=true" >> "$GITHUB_OUTPUT"
@@ -141,7 +143,7 @@ jobs:
           **How to play:** download \`Scrapline.exe\` below and double-click it. No Godot install needed.
           Windows may show "Windows protected your PC" because the build is unsigned: click **More info → Run anyway**.
 
-          This release is replaced on every push to \`${GITHUB_REF_NAME}\`, so the link always points to the newest build.
+          This release is replaced on every build of \`${GITHUB_REF_NAME}\`, so the link always points to the newest build.
           NOTES
 
           # Move the tag to this commit.
@@ -157,4 +159,9 @@ jobs:
             gh release create "$TAG" --title "$title" --notes-file notes.md "${flags[@]}"
           fi
           gh release upload "$TAG" build/windows/Scrapline.exe --clobber
+          # Mark this commit as published (read by the nightly skip check).
+          if [ "$TAG" = "playtest-latest" ]; then
+            git tag -f playtest-latest-published "$GITHUB_SHA"
+            git push -f origin refs/tags/playtest-latest-published
+          fi
           echo "Published: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${TAG}" >> "$GITHUB_STEP_SUMMARY"

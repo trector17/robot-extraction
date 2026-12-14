@@ -478,13 +478,15 @@ func _apply() -> void:
 	env.glow_hdr_threshold = lerpf(1.0, 0.75, g)
 	env.tonemap_exposure = lerpf(1.0, 1.15, g)
 
-	# Particles.
+	# Particles. The Settings particle density (Low/Medium) scales the ratio
+	# here, since this runs every frame and would otherwise undo it.
+	var vfx := Settings.vfx_scale()
 	var rain: float = v["rain"]
-	rain_particles.amount_ratio = clampf(rain, 0.0, 1.0)
+	rain_particles.amount_ratio = clampf(rain, 0.0, 1.0) * vfx
 	rain_particles.emitting = rain > 0.01
 	SurfaceMats.set_wetness(clampf(rain * 1.2, 0.0, 1.0))
 	if splash_particles:
-		splash_particles.amount_ratio = clampf(rain, 0.0, 1.0)
+		splash_particles.amount_ratio = clampf(rain, 0.0, 1.0) * vfx
 		splash_particles.emitting = rain > 0.05
 	var rm := rain_particles.draw_pass_1.surface_get_material(0) as StandardMaterial3D
 	if rm:
@@ -492,9 +494,9 @@ func _apply() -> void:
 		rc.a = lerpf(0.28, 0.45, 1.0 - light) + _flash * 0.3
 		rm.albedo_color = rc
 	var dust: float = v["dust"]
-	dust_particles.amount_ratio = clampf(dust, 0.0, 1.0)
+	dust_particles.amount_ratio = clampf(dust, 0.0, 1.0) * vfx
 	dust_particles.emitting = dust > 0.01
-	debris_particles.amount_ratio = clampf(dust, 0.0, 1.0)
+	debris_particles.amount_ratio = clampf(dust, 0.0, 1.0) * vfx
 	debris_particles.emitting = dust > 0.01
 	var dm := dust_particles.draw_pass_1.surface_get_material(0) as StandardMaterial3D
 	if dm:

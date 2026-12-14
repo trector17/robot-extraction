@@ -89,7 +89,8 @@ func setup(p_robot: Robot) -> void:
 	camera = Camera3D.new()
 	camera.name = "PilotCamera"
 	camera.top_level = true
-	camera.far = 400
+	camera.far = Settings.draw_distance_m()   # C51 graphics option (400 m on Far)
+	Settings.draw_distance_changed.connect(_on_draw_distance)
 	add_child(camera)
 	view_blend = 1.0 if drone_view else 0.0
 	_apply_lens(view_blend)
@@ -293,3 +294,8 @@ func _bob(delta: float, h_speed: float) -> Vector3:
 	else:
 		y = amp * sin(_bob_phase * 2.0)
 	return Vector3(y, roll, 0.0)
+
+
+func _on_draw_distance(meters: float) -> void:
+	if is_instance_valid(camera):
+		camera.far = meters

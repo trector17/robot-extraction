@@ -3,10 +3,30 @@
   "_raid_readme": "Fame from raids, paid only when you extract (a severed link earns none). extract: base by zone; map_bonus: extra per map; boss_kill / rival_kill: per kill you landed; bot_kills_per_fame: 1 Fame per this many ordinary bots; max_per_run caps one run; junk_mult: share a free junkyard bot run earns (rounded down, C41). arcade_fame_daily: signed posters the arcade prize counter will hand over per day (Fame is earned, not bought).",
   "raid": {"extract": {"outer": 2, "red": 6}, "map_bonus": {"rustfield": 0, "smelter_row": 1, "static_docks": 2, "the_crucible": 3}, "boss_kill": 6, "rival_kill": 3, "bot_kills_per_fame": 5, "max_per_run": 30, "junk_mult": 0.5},
   "arcade_fame_daily": 1,
+  "_hub_readme": "C95 (H39): Fame changes the hub. Indexed by rank (0 Newcomer .. 4 Legend). react_dist: metres within which plaza NPCs notice you (0 = nobody does); react_chance: odds per check (every react_every s) that one more NPC reacts; gesture_rank: lowest rank for each reaction (look = turn to stare, wave, point, whisper = a chat group leans in and murmurs, cheer = both arms up). autograph_rank/autograph_every: from this rank a fan walks up for an autograph at most every N seconds; autograph_tip: Credits the fan tips when you sign. lines: what fans say, by rank. vip: the velvet rope by the Lucky Bolt (plaza side) unhooks at vip.rank; the lounge host comps comp_chips[rank] Chips once a day. Code: scripts/hub/fame/fame_crowd.gd, scripts/hub/fame/vip_lounge.gd, scripts/hub/modules/fame_hub.gd.",
+  "hub": {
+    "react_every": 0.6,
+    "react_dist": [0, 4.0, 6.0, 8.0, 11.0],
+    "react_chance": [0, 0.22, 0.35, 0.5, 0.65],
+    "react_cooldown": 14.0,
+    "gesture_rank": {"look": 1, "wave": 1, "point": 2, "whisper": 2, "cheer": 3},
+    "autograph_rank": 3,
+    "autograph_every": 45.0,
+    "autograph_tip": 15,
+    "lines": {
+      "1": ["Hey, I've seen you around.", "Regular at the Yard, right?", "Evening, pilot!"],
+      "2": ["That's the one from the Iron League!", "Saw your last extract. Clean.", "Good luck out there, Contender!"],
+      "3": ["No way. It's %s!", "%s! Over here!", "Headliner coming through!", "I've got Chips on you next bout!"],
+      "4": ["LEGEND! %s!", "It's really %s!", "My kid has your poster!", "Scrapline's finest, right there!"]
+    },
+    "whispers": ["psst... that's %s", "...the %s, in person", "...heard they pulled a Mystic", "...don't stare, it's %s"],
+    "autograph_lines": ["Can I get an autograph?!", "Sign my visor? Please?", "Would you sign this, %s?"],
+    "vip": {"rank": 2, "comp_chips": {"2": 15, "3": 30, "4": 50}}
+  },
   "ranks": [
     {"name": "Newcomer",   "fame": 0,   "division": "Scrap League", "gearhead_max_tier": 3, "rival_max_tier": 2, "chevrons": 0, "color": [0.55, 0.52, 0.48], "perk": "Gearhead sells up to Refined parts"},
     {"name": "Regular",   "fame": 25,  "division": "Tin League",   "gearhead_max_tier": 3, "rival_max_tier": 3, "chevrons": 1, "color": [0.70, 0.74, 0.78], "perk": "Quartermaster stocks Steel Crates"},
-    {"name": "Contender", "fame": 75,  "division": "Iron League",  "gearhead_max_tier": 4, "rival_max_tier": 4, "chevrons": 2, "color": [0.45, 0.62, 0.85], "perk": "Gearhead sells Legendary parts, +1 Null Shard a day"},
+    {"name": "Contender", "fame": 75,  "division": "Iron League",  "gearhead_max_tier": 4, "rival_max_tier": 4, "chevrons": 2, "color": [0.45, 0.62, 0.85], "perk": "Gearhead sells Legendary parts, +1 Null Shard a day, VIP rope at the Lucky Bolt opens"},
     {"name": "Headliner", "fame": 175, "division": "Steel League", "gearhead_max_tier": 4, "rival_max_tier": 5, "chevrons": 3, "color": [0.85, 0.45, 0.95], "perk": "Ring champions will fight you, Cipher Crates at the Quartermaster", "champions": true},
     {"name": "Legend",    "fame": 350, "division": "Brass League", "gearhead_max_tier": 5, "rival_max_tier": 5, "chevrons": 4, "color": [1.00, 0.78, 0.25], "perk": "Gearhead sells Mystic parts, +1 Recall Tag a day", "champions": true}
   ]

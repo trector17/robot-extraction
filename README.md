@@ -10,7 +10,7 @@ A playable demo of the robot extraction game, built in **Godot 4.8** with placeh
 
 ## Quick playtest
 
-- **Just play:** download `Scrapline.exe` from the [playtest-latest release](https://github.com/trector17/robot-extraction/releases/tag/playtest-latest) (or [playtest-demo](https://github.com/trector17/robot-extraction/releases/tag/playtest-demo) for the newest features) and double-click it. No Godot needed. A new build is published on every push to `main` and `demo`.
+- **Just play:** download `Scrapline.exe` from the [playtest-latest release](https://github.com/trector17/robot-extraction/releases/tag/playtest-latest) (or [playtest-demo](https://github.com/trector17/robot-extraction/releases/tag/playtest-demo) for the newest features) and double-click it. No Godot needed. A new build of `main` is published once a day (when it changed), or on demand from Actions → Playtest build (Windows) → Run workflow.
 - **Run from source on Windows:** clone with GitHub Desktop once, then click **Pull** and double-click `Playtest.bat` (or `Open-Editor.bat`).
 
 Full steps: [docs/PLAYTESTING.md](docs/PLAYTESTING.md).
@@ -282,7 +282,7 @@ Credits, Chips and Fame live in one ledger (`HubState`) shared by the Salvage Ba
 
 ## 7. Tests
 
-Every system has a headless test scene that prints PASS or FAIL for each check and exits with a non-zero code on any failure. CI runs all of them on every push to `demo` and on every pull request.
+Every system has a headless test scene that prints PASS or FAIL for each check and exits with a non-zero code on any failure. CI runs all of them nightly on `main`, on pull requests labelled `run-ci`, and on demand (Actions → Smoke test → Run workflow); merges are also checked by running `tests/run_all.sh` locally. This keeps the private repo inside its free Actions minutes.
 
 ```bash
 # Run everything (about 5 minutes)

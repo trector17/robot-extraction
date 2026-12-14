@@ -101,6 +101,15 @@ func _test_power_pill() -> void:
 	else:
 		check(String(Logic.power_fix()["slot"]) != "core", "a tier-locked Reactor Core can't be fitted, so it isn't offered")
 	GameState.remove_part(reactor)
+	# A spare Reactor Core stored inside a stashed chassis hold counts too.
+	if usable:
+		check(String(Logic.power_fix()["slot"]) != "core", "with the Reactor Core gone the pill points at an arm again")
+		var hull_uid := GameState.add_part("light_frame")
+		var spare := GameState.remove_part(GameState.add_part("reactor_core"))
+		var perr := Holds.put(GameState.get_instance(hull_uid), {"kind": "part", "id": "reactor_core", "ref": spare, "size": InvItems.part_size("reactor_core")})
+		check(perr == "", "Reactor Core stored in a stashed chassis hold (%s)" % perr)
+		check(String(Logic.power_fix()["slot"]) == "core", "a Reactor Core inside a chassis hold covers the draw: the pill goes to the cores")
+		GameState.remove_part(hull_uid)
 	g.queue_free()
 	await _frames(2)
 	# Back to the starter arms for the next tests.

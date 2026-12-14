@@ -148,7 +148,7 @@ static func current_stats() -> Dictionary:
 
 
 ## Where the red Power pill should send the player (playtest 2 SCREEN-5).
-## {"slot": "core"} when a stash core would cover the draw (or power is fine).
+## {"slot": "core"} when a stash or held core would cover the draw (or power is fine).
 ## Otherwise {"slot": <hungriest fitted part's slot>, "name", "power"}, so the
 ## click points at the part to swap instead of a core list with no fix in it.
 static func power_fix() -> Dictionary:
@@ -156,9 +156,14 @@ static func power_fix() -> Dictionary:
 	var draw := float(s.get("power_draw", 0))
 	if draw <= float(s.get("power_output", 0)) or String(GameState.loadout.get("core", "")) == "":
 		return {"slot": "core"}
-	for inst in GameState.inventory:
-		var uid := String(inst["uid"])
-		var p := PartDB.get_part(String(inst["id"]))
+	# Spare cores in the stash or inside a stashed chassis hold (the stash
+	# panel lists and fits both).
+	var spares: Array = GameState.inventory.duplicate()
+	for h in Holds.held_parts():
+		spares.append(h["part"])
+	for inst in spares:
+		var uid := String(inst.get("uid", ""))
+		var p := PartDB.get_part(String(inst.get("id", "")))
 		if String(p.get("slot", "")) != "core" or GameState.is_equipped(uid):
 			continue
 		var t := int(p.get("tier", 0))

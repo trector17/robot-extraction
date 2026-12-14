@@ -192,7 +192,7 @@ func _run() -> void:
 # ------------------------------------------------------------ 1. data
 func _test_data() -> void:
 	var ids := RaidEventDB.event_ids()
-	check(ids.size() == 5, "events.json has 5 events (%s)" % ", ".join(ids))
+	check(ids.size() == 6, "events.json has 6 events (%s)" % ", ".join(ids))  # C63: + last_lift (late run only)
 	for id in ["supply_drop", "hauler_convoy", "mag_storm", "bounty_mark", "lockdown_vault"]:
 		var c := RaidEventDB.event_cfg(id)
 		check(not c.is_empty() and c.has("weight") and c.has("start"), "%s has weights and a start window" % id)

@@ -16,6 +16,8 @@ extends Node
 ## Run:  godot --headless --path . res://tests/career_sim.tscn -- --out=/tmp/career.md [--seeds=3] [--keep-save] [--target=30] [--max-runs=400]
 ## --target sets the level each career plays to (default 12); C43 uses 30 to
 ## report runs-to-Lv30. The XP per run includes the per-map multiplier.
+## --refine (C76) lets the pilot refine fitted parts with Credits and Scrap
+## left over the next home goal, to show how much the refine sink can take.
 ## --keep-save leaves the seed-1 pilot (at Lv12) in user://profiles/real/
 ## so the real game opens on it with --profile=real.
 
@@ -253,8 +255,9 @@ func hub_phase(day: String, stats: Dictionary, log_ev: Callable) -> void:
 	crack_crates(stats)
 	equip_best()
 	stats["parts_sold_cr"] += sell_spares()
-	# Repairs (paid in Scrap): keep the fitted robot healthy.
+	# Repairs (Scrap, plus Credits above Scrap tier since C76): keep the fitted robot healthy.
 	stats["repairs_scrap"] += Workshop.repair_all_equipped()
+	stats["repairs_cr"] += Workshop.last_repair_all_credits
 	# Home goals.
 	if not HomeBase.is_unlocked() and HomeBase.unlock_block_reason() == "":
 		HomeBase.unlock()
@@ -267,6 +270,8 @@ func hub_phase(day: String, stats: Dictionary, log_ev: Callable) -> void:
 		HomeBase.build("assembly")
 		log_ev.call("Built Assembly Mk II (tier 4)")
 		equip_best()
+	if _arg("refine", "") != "":
+		refine_spare(stats)
 	# Scrap: keep what the next goal needs (+300 for repairs/tools), sell the rest.
 	var keep_scrap := int(goal_reserve().get("scrap", 0)) + 300
 	if GameState.scrap > keep_scrap + 200:
@@ -294,6 +299,32 @@ func hub_phase(day: String, stats: Dictionary, log_ev: Callable) -> void:
 		HomeBase.rest()
 	GameState.save_game()
 	HubState.save_game()
+
+
+## C76 --refine: one refine per hub visit on the best fitted part that can
+## take it, only with money left over the next goal and a repair buffer, and
+## never past what the Assembly can fit.
+func refine_spare(stats: Dictionary) -> void:
+	var goal := goal_reserve()
+	var best := ""
+	for inst in GameState.equipped_instances().values():
+		var uid := String(inst["uid"])
+		if not Workshop.can_refine(uid) or float(inst["condition"]) < 0.5:
+			continue
+		if HomeBase.tier_block_reason(Loot.effective_tier(inst) + 1) != "":
+			continue
+		if best == "" or Loot.effective_tier(inst) > Loot.effective_tier(GameState.get_instance(best)):
+			best = uid
+	if best == "":
+		return
+	var c := Workshop.refine_cost(best)
+	var cr := Workshop.refine_credits(best)
+	if HubState.balance("credits") - cr < int(goal.get("credits", 0)) + 300 or GameState.scrap - c < int(goal.get("scrap", 0)) + 100:
+		return
+	if Workshop.refine(best) == "":
+		stats["refines"] += 1
+		stats["refine_cr"] += cr
+		stats["refine_scrap"] += c
 
 
 # -------------------------------------------------------------- one raid
@@ -396,7 +427,7 @@ func career(seed_i: int, keep: bool) -> Dictionary:
 	seed(9000 + seed_i)
 	var stats := {"runs": 0, "extracts": 0, "red_runs": 0, "red_deaths": 0, "parts_lost": 0, "lost_value": 0,
 		"valuables_cr": 0, "parts_sold_cr": 0, "scrap_sold_cr": 0, "crate_credits": 0, "crates_opened": 0,
-		"tools_crafted": 0, "repairs_scrap": 0, "bought_cr": 0, "overtier_offers": 0}
+		"tools_crafted": 0, "repairs_scrap": 0, "repairs_cr": 0, "refines": 0, "refine_cr": 0, "refine_scrap": 0, "bought_cr": 0, "overtier_offers": 0}
 	var events: Array = []
 	var rows: Array = []
 	var milestones := {}
@@ -478,7 +509,9 @@ func _run() -> void:
 	out("|---|---|")
 	for k in [["parts_sold_cr", "Parts sold at Gearhead's"], ["valuables_cr", "Valuables sold"], ["crate_credits", "Credits found in opened crates"], ["scrap_sold_cr", "Scrap sold at the exchange"], ["bought_cr", "Spent on parts at Gearhead's"]]:
 		out("| %s | %d Cr |" % [k[1], tot.get(k[0], 0)])
-	out("| Repairs | %d Scrap |" % tot.get("repairs_scrap", 0))
+	out("| Repairs | %d Scrap + %d Cr |" % [tot.get("repairs_scrap", 0), tot.get("repairs_cr", 0)])
+	if _arg("refine", "") != "":
+		out("| Refines (--refine) | %d refines: %d Scrap + %d Cr |" % [tot.get("refines", 0), tot.get("refine_scrap", 0), tot.get("refine_cr", 0)])
 	out("| crates opened / tools crafted | %d / %d |" % [tot.get("crates_opened", 0), tot.get("tools_crafted", 0)])
 	out("| over-tier Gearhead offers the pilot could afford (can't fit) | %d |" % tot.get("overtier_offers", 0))
 	out("")

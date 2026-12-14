@@ -451,7 +451,7 @@ static func deploy_checks(s: Dictionary, owned_ok: bool) -> Dictionary:
 		lowest = minf(lowest, cond)
 		if cond < WORN_WARN:
 			worn += 1
-	var fix := "Repair in WORKSHOP (%d Scrap)." % Workshop.equipped_repair_total()
+	var fix := "Repair in WORKSHOP (%s)." % Workshop.cost_text(Workshop.equipped_repair_total(), Workshop.equipped_repair_credits())
 	if Workshop.field_patch_block() == "":
 		fix += " Short on Scrap: the FREE FIELD PATCH there lifts them to %d%%." % int(Workshop.FIELD_PATCH_LEVEL * 100.0)
 	out["condition"] = {"ok": true, "warn": worn > 0, "worn": worn, "lowest": lowest,

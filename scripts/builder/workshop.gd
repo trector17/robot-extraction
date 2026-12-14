@@ -5,10 +5,13 @@ extends RefCounted
 ## Every action returns "" on success or a player-facing error message, and
 ## saves the game when it succeeds.
 ##
-## Costs are Scrap for now. When the economy adds Credits, repair and
-## research should take both (design doc: Economy).
+## Repair, refine and fuse cost Scrap plus Credits (C76: recurring Credit
+## sinks, tuned in data/workshop.json by tier). Fabricate, research and
+## break down stay Scrap only.
 
 const MAX_STARS := 3
+const DATA_PATH := "res://data/workshop.json"
+static var _data: Dictionary = {}
 const MAX_REFINE := 2
 const FUSE_COUNT := 3
 
@@ -28,6 +31,56 @@ static func is_upgradable(inst: Dictionary) -> bool:
 	return not p.is_empty() and String(p.get("slot", "")) != "chip" and not bool(p.get("junk", false))
 
 
+static func data() -> Dictionary:
+	if _data.is_empty():
+		var f := FileAccess.open(DATA_PATH, FileAccess.READ)
+		if f == null:
+			push_error("Workshop: cannot open %s" % DATA_PATH)
+			return {}
+		var d: Variant = JSON.parse_string(f.get_as_text())
+		if typeof(d) == TYPE_DICTIONARY:
+			_data = d
+	return _data
+
+
+## Credits for `table` (repair_full | refine_to | fuse) at tier index `t`.
+static func _cr_table(table: String, t: int) -> int:
+	var tab: Dictionary = (data().get("credits", {}) as Dictionary).get(table, {})
+	return int(tab.get(PartDB.TIER_NAMES[clampi(t, 0, PartDB.TIER_NAMES.size() - 1)], 0))
+
+
+static func credits() -> int:
+	return HubState.balance("credits")
+
+
+## "" when the pilot has `scrap` Scrap and `cr` Credits, else a clear
+## message naming what is short ("Need 40 Scrap + 25 Cr to refine: short 12 Cr.").
+static func short_message(verb: String, scrap: int, cr: int) -> String:
+	var short: Array[String] = []
+	if GameState.scrap < scrap:
+		short.append("%d Scrap" % (scrap - GameState.scrap))
+	if credits() < cr:
+		short.append("%d Cr" % (cr - credits()))
+	if short.is_empty():
+		return ""
+	return "Need %s to %s: short %s." % [cost_text(scrap, cr), verb, " and ".join(short)]
+
+
+static func can_pay(scrap: int, cr: int) -> bool:
+	return GameState.scrap >= scrap and credits() >= cr
+
+
+## "40 Scrap + 25 Cr" (Credits left out when they're 0).
+static func cost_text(scrap: int, cr: int) -> String:
+	return "%d Scrap" % scrap if cr <= 0 else "%d Scrap + %d Cr" % [scrap, cr]
+
+
+static func _pay(scrap: int, cr: int, reason: String) -> void:
+	GameState.scrap -= scrap
+	if cr > 0:
+		HubState.change("credits", -cr, reason)
+
+
 # ------------------------------------------------------------------ repair
 static func repair_cost(uid: String) -> int:
 	var inst := GameState.get_instance(uid)
@@ -39,6 +92,15 @@ static func repair_cost(uid: String) -> int:
 	return int(ceil(missing * (10.0 + 15.0 * (_tier(inst) + int(inst["refine"])))))
 
 
+## Credit part of a repair (C76): a share of the tier's full-repair price.
+static func repair_credits(uid: String) -> int:
+	var inst := GameState.get_instance(uid)
+	if inst.is_empty() or not is_upgradable(inst):
+		return 0
+	var missing := clampf(1.0 - float(inst["condition"]), 0.0, 1.0)
+	return int(ceil(missing * _cr_table("repair_full", _tier(inst) + int(inst["refine"])) - 0.0001))
+
+
 static func repair(uid: String) -> String:
 	var inst := GameState.get_instance(uid)
 	if inst.is_empty():
@@ -46,25 +108,35 @@ static func repair(uid: String) -> String:
 	if float(inst["condition"]) >= 0.999 or not is_upgradable(inst):
 		return "Already in perfect condition."
 	var c := repair_cost(uid)
-	if GameState.scrap < c:
-		return "Need %d Scrap to repair (you have %d)." % [c, GameState.scrap]
-	GameState.scrap -= c
+	var cr := repair_credits(uid)
+	var why := short_message("repair", c, cr)
+	if why != "":
+		return why
+	_pay(c, cr, "workshop_repair")
 	inst["condition"] = 1.0
 	GameState.save_game()
 	return ""
 
 
-## Repairs every equipped part you can afford, cheapest first. Returns Scrap spent.
+## Credits spent by the last repair_all_equipped call (C76).
+static var last_repair_all_credits: int = 0
+
+
+## Repairs every equipped part you can afford, cheapest first. Returns Scrap
+## spent; the Credits spent are in last_repair_all_credits.
 static func repair_all_equipped() -> int:
 	var spent := 0
+	last_repair_all_credits = 0
 	var uids: Array = []
 	for inst in GameState.equipped_instances().values():
 		uids.append(String(inst["uid"]))
 	uids.sort_custom(func(a: String, b: String) -> bool: return repair_cost(a) < repair_cost(b))
 	for uid in uids:
 		var c := repair_cost(uid)
+		var cr := repair_credits(uid)
 		if c > 0 and repair(uid) == "":
 			spent += c
+			last_repair_all_credits += cr
 	return spent
 
 
@@ -92,12 +164,19 @@ static func equipped_repair_total() -> int:
 	return c
 
 
+static func equipped_repair_credits() -> int:
+	var c := 0
+	for inst in GameState.equipped_instances().values():
+		c += repair_credits(String(inst["uid"]))
+	return c
+
+
 ## "" when the free patch can be used now, else why not.
 static func field_patch_block() -> String:
 	if field_patch_targets().is_empty():
 		return "No fitted part is below %d%%." % int(FIELD_PATCH_LEVEL * 100.0)
-	if GameState.scrap >= equipped_repair_total():
-		return "You can afford a full repair (%d Scrap), so the free field patch isn't needed." % equipped_repair_total()
+	if can_pay(equipped_repair_total(), equipped_repair_credits()):
+		return "You can afford a full repair (%s), so the free field patch isn't needed." % cost_text(equipped_repair_total(), equipped_repair_credits())
 	return ""
 
 
@@ -160,6 +239,11 @@ static func fuse_cost(uid: String) -> int:
 	return 0 if inst.is_empty() else 20 * (_tier(inst) + 1) * (int(inst["stars"]) + 1)
 
 
+static func fuse_credits(uid: String) -> int:
+	var inst := GameState.get_instance(uid)
+	return 0 if inst.is_empty() else _cr_table("fuse", _tier(inst)) * (int(inst["stars"]) + 1)
+
+
 ## Fuses `uid` with the two cheapest matching copies: the result keeps
 ## `uid`, gains a star and is fully repaired. The other two are destroyed.
 static func fuse(uid: String) -> String:
@@ -174,9 +258,11 @@ static func fuse(uid: String) -> String:
 	if partners.size() < FUSE_COUNT - 1:
 		return "Need %d more unequipped %s at %d stars." % [FUSE_COUNT - 1 - partners.size(), PartDB.part_name(String(inst["id"])), int(inst["stars"])]
 	var c := fuse_cost(uid)
-	if GameState.scrap < c:
-		return "Need %d Scrap to fuse (you have %d)." % [c, GameState.scrap]
-	GameState.scrap -= c
+	var cr := fuse_credits(uid)
+	var why := short_message("fuse", c, cr)
+	if why != "":
+		return why
+	_pay(c, cr, "workshop_fuse")
 	for i in FUSE_COUNT - 1:
 		var other := GameState.get_instance(partners[i])
 		# Keep the best affixes: if a partner has more, the result inherits them.
@@ -197,6 +283,12 @@ static func refine_cost(uid: String) -> int:
 	return 0 if inst.is_empty() else 50 * (_tier(inst) + int(inst["refine"]) + 1)
 
 
+## Credits to refine `uid` one step: priced by the tier it becomes.
+static func refine_credits(uid: String) -> int:
+	var inst := GameState.get_instance(uid)
+	return 0 if inst.is_empty() else _cr_table("refine_to", _tier(inst) + int(inst["refine"]) + 1)
+
+
 static func can_refine(uid: String) -> bool:
 	var inst := GameState.get_instance(uid)
 	if inst.is_empty() or not is_upgradable(inst):
@@ -213,9 +305,11 @@ static func refine(uid: String) -> String:
 	if float(inst["condition"]) < 0.5:
 		return "Repair it above 50% before refining."
 	var c := refine_cost(uid)
-	if GameState.scrap < c:
-		return "Need %d Scrap to refine (you have %d)." % [c, GameState.scrap]
-	GameState.scrap -= c
+	var cr := refine_credits(uid)
+	var why := short_message("refine", c, cr)
+	if why != "":
+		return why
+	_pay(c, cr, "workshop_refine")
 	inst["refine"] = int(inst["refine"]) + 1
 	GameState.save_game()
 	return ""

@@ -16,7 +16,7 @@ const ICON_PX := 32
 
 const INFO := {
 	"credits": {"name": "Credits", "color": Color(1.0, 0.82, 0.48),
-		"tip": "Credits (Cr): hub money. Earned selling parts and valuables, Ring purses and contracts; spent at Gearhead's, the crate counter, gadgets and Chips."},
+		"tip": "Credits (Cr): hub money. Earned selling parts and valuables, Ring purses and contracts; spent at Gearhead's, the crate counter, gadgets, Chips and workshop repairs, refines and fuses."},
 	"scrap": {"name": "Scrap", "color": Color(1.0, 0.86, 0.35),
 		"tip": "Scrap: mech bay material. Hauled out of raids and from breaking down parts (or Tally's exchange); spent on repairs, upgrades, fabrication and research."},
 	"chips": {"name": "Chips", "color": Color(0.5, 0.94, 1.0),

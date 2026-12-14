@@ -26,7 +26,7 @@ const TIER := [{"x": 0.0, "y": 0.8}, {"x": 0.45, "y": 1.5}]
 const BUST_SCALE := 0.46
 const LECTERN := Vector3(35.35, 0.0, -2.05)
 const PLAQUE_Y := 2.2
-const KEEPER_SPOT := Vector3(35.4, 0.0, -1.55)
+const KEEPER_SPOT := Vector3(35.85, 0.0, -2.4)   # behind the lectern
 const KIND_LABELS := {"headset": "HEADSETS", "visor": "VISORS", "jacket": "JACKETS"}
 const PINK := Color(1.0, 0.45, 0.85)
 
@@ -78,6 +78,12 @@ static func preview_look(k: String, index: int) -> Dictionary:
 		"jacket":
 			look["jacket"] = HubState.JACKET_COLORS[clampi(index, 0, HubState.JACKET_COLORS.size() - 1)]
 	return look
+
+
+## "Halo", "Amber visor", "Bone jacket" (what Bobbin calls it).
+static func item_name(k: String, i: int) -> String:
+	var nm := VendorCosmetics.option_name(k, i)
+	return nm if k == "headset" else "%s %s" % [nm, k]
 
 
 ## "Wearing", "Owned", "450 Cr" or "Ace rank" for option i of the current kind.
@@ -367,7 +373,7 @@ func try_on(i: int) -> void:
 	_spin = 0.0
 	_dress()
 	keeper_act("nod", 0.6)
-	var nm := VendorCosmetics.option_name(kind, i)
+	var nm := item_name(kind, i)
 	if i == worn(kind):
 		say("That's what you've got on, %s." % callsign(), 2.0)
 	elif VendorCosmetics.rank_lock(kind, i) != "":
@@ -390,7 +396,7 @@ func step_kind(d: int) -> void:
 ## needed. Returns true if the pilot's look changed.
 func confirm() -> bool:
 	_ring()
-	var nm := VendorCosmetics.option_name(kind, sel)
+	var nm := item_name(kind, sel)
 	if sel == worn(kind):
 		say("You're already wearing it, %s." % callsign(), 2.0)
 		return false
@@ -440,8 +446,8 @@ func _process(delta: float) -> void:
 
 
 # --------------------------------------------------------------- session
-const CAM_FROM := Vector3(32.8, 1.78, -0.25)
-const CAM_AT := Vector3(36.3, 1.1, -0.1)
+const CAM_FROM := Vector3(32.8, 1.78, -0.65)
+const CAM_AT := Vector3(36.3, 1.1, -0.5)
 
 
 func open() -> void:
@@ -491,7 +497,7 @@ func _walk_keeper(to_room: bool) -> void:
 	_keeper_moved = to_room
 	var tw := root.create_tween().set_parallel()
 	tw.tween_property(root, "position", KEEPER_SPOT if to_room else home, 0.6).set_trans(Tween.TRANS_SINE)
-	tw.tween_property(root, "rotation:y", PI / 2 + (0.35 if to_room else 0.0), 0.6)
+	tw.tween_property(root, "rotation:y", PI / 2 + (0.6 if to_room else 0.0), 0.6)
 
 
 func on_leave() -> void:

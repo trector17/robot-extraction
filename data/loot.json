@@ -12,6 +12,7 @@
 
   "condition": {"stripped": [0.45, 0.80], "shot_off": [0.30, 0.65], "container": [0.60, 1.00], "crate": [0.90, 1.00]},
 
+  "_affixes_readme": "Affix pool. mode mult/add change a part stat; mode mod (C77) adds to the part's build modifiers (BuildStats.MOD_LABELS keys, whole percent or flat), so heads and AI chips get affixes too. Refining to Refined or higher rolls one (Workshop.refine); the Workshop Affixes tab rerolls one (data/workshop.json reroll).",
   "affixes": {
     "reinforced":  {"name": "Reinforced",   "slots": ["any"],    "stat": "health",    "mode": "mult", "min": 0.10,  "max": 0.25},
     "lightened":   {"name": "Lightened",    "slots": ["any"],    "stat": "weight",    "mode": "mult", "min": -0.20, "max": -0.08},
@@ -23,7 +24,13 @@
     "roomy":       {"name": "Roomy",        "slots": ["chassis"], "stat": "cargo",    "mode": "add",  "min": 1,     "max": 2, "integer": true},
     "overdriven":  {"name": "Overdriven",   "slots": ["core"],   "stat": "output",    "mode": "add",  "min": 2,     "max": 5, "integer": true},
     "chilled":     {"name": "Chilled",      "slots": ["core"],   "stat": "cooling",   "mode": "mult", "min": 0.10,  "max": 0.25},
-    "sprinter":    {"name": "Sprinter",     "slots": ["legs"],   "stat": "speed",     "mode": "mult", "min": 0.05,  "max": 0.12}
+    "sprinter":    {"name": "Sprinter",     "slots": ["legs"],   "stat": "speed",     "mode": "mult", "min": 0.05,  "max": 0.12},
+    "keen_eyed":   {"name": "Keen-eyed",    "slots": ["head"],   "stat": "scanner_pct", "mode": "mod", "min": 10,  "max": 25, "integer": true},
+    "steady":      {"name": "Steady",       "slots": ["head"],   "stat": "spread_pct",  "mode": "mod", "min": -15, "max": -5, "integer": true},
+    "plated":      {"name": "Plated",       "slots": ["head", "chassis"], "stat": "armor_pct", "mode": "mod", "min": 2, "max": 6, "integer": true},
+    "tuned":       {"name": "Tuned",        "slots": ["chip"],   "stat": "damage_pct",  "mode": "mod", "min": 3,   "max": 8, "integer": true},
+    "insulated":   {"name": "Insulated",    "slots": ["chip"],   "stat": "cooling_pct", "mode": "mod", "min": 5,   "max": 15, "integer": true},
+    "bulwark":     {"name": "Bulwark",      "slots": ["chip"],   "stat": "hp_pct",      "mode": "mod", "min": 3,   "max": 8, "integer": true}
   },
 
   "items": {

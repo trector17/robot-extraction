@@ -1,5 +1,5 @@
 extends TabContainer
-## Workshop tabs: Repair, Fuse, Refine, Break down, Fabricate, Research and
+## Workshop tabs: Repair, Fuse, Refine, Affixes (C77 reroll), Break down, Fabricate, Research and
 ## the Companion bay. All rules live in Workshop (scripts/builder/workshop.gd);
 ## this panel lists what is possible, shows costs and calls the actions.
 ## Emits action_done(message, ok) after every action so the garage can
@@ -12,15 +12,16 @@ const Style := preload("res://scripts/garage/garage_style.gd")
 const PartCard := preload("res://scripts/garage/part_card.gd")
 const COMPANION_PANEL := "res://scripts/companion/companion_panel.gd"
 
-const TAB_KEYS: Array[String] = ["repair", "fuse", "refine", "breakdown", "fabricate", "research", "companion"]
+const TAB_KEYS: Array[String] = ["repair", "fuse", "refine", "affixes", "breakdown", "fabricate", "research", "companion"]
 const TAB_TITLES := {
-	"repair": "Repair", "fuse": "Fuse", "refine": "Refine", "breakdown": "Break down",
+	"repair": "Repair", "fuse": "Fuse", "refine": "Refine", "affixes": "Affixes", "breakdown": "Break down",
 	"fabricate": "Fabricate", "research": "Research", "companion": "Companion",
 }
 const TAB_HELP := {
 	"repair": "Worn parts lose health and damage. Repairs restore them to 100%. Scrap-tier parts cost only Scrap; better parts also cost Credits.",
 	"fuse": "Fuse 3 copies of the same part at the same star level: the kept part gains a star (+6% stats) and is fully repaired. The other two are destroyed. Costs Scrap and Credits, more for higher tiers and stars.",
-	"refine": "Refining raises a part one tier (+10% stats). Up to +2. The part must be above 50% condition. Costs Scrap and Credits, priced by the tier it becomes.",
+	"refine": "Refining raises a part one tier (+10% stats). Up to +2. The part must be above 50% condition. Reaching Refined or higher rolls a new affix (or upgrades the weakest one). Costs Scrap and Credits, priced by the tier it becomes.",
+	"affixes": "Reroll one affix of a part into a fresh one; the others stay locked in. Costs Scrap and Credits by tier, and each reroll of the same copy costs 50% more.",
 	"breakdown": "Break unequipped parts down into Scrap. Value depends on tier, refine, stars and condition. Junk parts are worthless.",
 	"fabricate": "Build fresh, perfect-condition parts from Scrap. Some recipes need research first.",
 	"research": "Research projects unlock fabricator recipes. Finish prerequisites to open new branches.",
@@ -129,6 +130,8 @@ func refresh() -> void:
 			_fill_fuse(top, list)
 		"refine":
 			_fill_refine(top, list)
+		"affixes":
+			_fill_affixes(top, list)
 		"breakdown":
 			_fill_breakdown(top, list)
 		"fabricate":
@@ -149,6 +152,8 @@ func _empty_text(key: String) -> String:
 			return "No duplicates yet. Collect 3 copies of a part at the same star level."
 		"refine":
 			return "No refinable parts. Junk and Mystic parts can't be refined."
+		"affixes":
+			return "No parts with affixes yet. Refined, Legendary and Mystic parts carry them, and refining a part to Refined adds one."
 		"breakdown":
 			return "No spare parts to break down (equipped and junk parts are kept)."
 		"fabricate":
@@ -387,6 +392,13 @@ func _fill_refine(top: Control, list: Control) -> void:
 		var cr := Workshop.refine_credits(uid)
 		var t := Style.part_tier(String(inst["id"]), inst)
 		var info := "+%d → +%d  (%s → %s)" % [int(inst["refine"]), int(inst["refine"]) + 1, PartDB.TIER_NAMES[t], PartDB.TIER_NAMES[mini(t + 1, PartDB.TIER_NAMES.size() - 1)]]
+		var next: Dictionary = inst.duplicate()
+		next["refine"] = int(inst["refine"]) + 1
+		var tgt := Workshop.affix_target(next)
+		if tgt > (inst.get("affixes", []) as Array).size():
+			info += "\n+ rolls a new affix"
+		elif tgt > 0:
+			info += "\n+ upgrades its weakest affix"
 		var ok := true
 		var col := _cost_color(c, cr)
 		if float(inst["condition"]) < 0.5:
@@ -401,7 +413,65 @@ func refine_part(uid: String) -> String:
 	var name := PartDB.part_name(String(GameState.get_instance(uid).get("id", "")))
 	var cost := Workshop.cost_text(Workshop.refine_cost(uid), Workshop.refine_credits(uid))
 	var err := Workshop.refine(uid)
-	_done(err, "Refined %s to +%d for %s." % [name, int(GameState.get_instance(uid).get("refine", 0)), cost])
+	var note := (" " + Workshop.last_affix_note) if Workshop.last_affix_note != "" else ""
+	_done(err, "Refined %s to +%d for %s.%s" % [name, int(GameState.get_instance(uid).get("refine", 0)), cost, note])
+	return err
+
+
+# ----------------------------------------------------------------- affixes
+## C77: one row per part with affixes; one priced Reroll button per affix.
+func _fill_affixes(top: Control, list: Control) -> void:
+	var items := _sorted_equipped_first(GameState.inventory.filter(func(i: Dictionary) -> bool: return Workshop.can_reroll(String(i["uid"]))))
+	if focus_uid != "" and not GameState.get_instance(focus_uid).is_empty() and not Workshop.can_reroll(focus_uid):
+		_focus_note(top, "%s has no affixes to reroll." % PartDB.part_name(String(GameState.get_instance(focus_uid)["id"])))
+	for inst in items:
+		var uid := String(inst["uid"])
+		var c := Workshop.reroll_cost(uid)
+		var cr := Workshop.reroll_credits(uid)
+		var afx: Array = inst["affixes"]
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		list.add_child(row)
+		var card: Control = PartCard.new(uid, "", true)
+		card.custom_minimum_size = Vector2(230, 0)
+		card.call("set_selected", uid == focus_uid)
+		card.connect("clicked", func(u: String) -> void: set_focus(u); part_focused.emit(u))
+		row.add_child(card)
+		var col := VBoxContainer.new()
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_child(col)
+		var n := int(inst.get("rerolls", 0))
+		if n > 0:
+			col.add_child(Style.label("Rerolled %d×" % n, 11, Style.TEXT_FAINT))
+		for i in afx.size():
+			var line := HBoxContainer.new()
+			line.add_theme_constant_override("separation", 8)
+			col.add_child(line)
+			var q := Loot.affix_quality(afx[i])
+			var l := Style.label("%s  %s" % [Loot.describe_affix(afx[i]), _quality_pips(q)], 13, Style.GOOD if q >= 0.8 else Style.TEXT_DIM)
+			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			l.tooltip_text = "Roll quality %d%% of the best possible." % int(round(q * 100.0))
+			line.add_child(l)
+			var b := Style.button("Reroll", 13)
+			b.name = "Reroll%d" % i
+			b.custom_minimum_size = Vector2(150, 30)
+			b.pressed.connect(reroll_affix.bind(uid, i))
+			line.add_child(b)
+			_price_button(b, "reroll", c, cr)
+
+
+## Five pips showing how close a roll is to its best.
+func _quality_pips(q: float) -> String:
+	var n := clampi(int(round(q * 5.0)), 0, 5)
+	return "●".repeat(n) + "○".repeat(5 - n)
+
+
+func reroll_affix(uid: String, index: int) -> String:
+	var name := PartDB.part_name(String(GameState.get_instance(uid).get("id", "")))
+	var cost := Workshop.cost_text(Workshop.reroll_cost(uid), Workshop.reroll_credits(uid))
+	var err := Workshop.reroll_affix(uid, index)
+	_done(err, "Rerolled %s for %s: %s" % [name, cost, Workshop.last_affix_note])
 	return err
 
 

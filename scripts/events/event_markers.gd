@@ -88,6 +88,16 @@ static func _icon(c: CanvasItem, at: Vector2, kind: String, col: Color, time: fl
 			c.draw_rect(Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), Color(0, 0, 0, 0.7))
 			c.draw_rect(Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), col, false, 1.5)
 			c.draw_line(at + Vector2(-r * 0.5, 0), at + Vector2(r * 0.5, 0), col, 1.5)
+		"uplink":
+			# C59 Courier Uplink: a dish with signal arcs.
+			var r := 6.5 * s
+			c.draw_circle(at, r + 2.0, Color(0, 0, 0, 0.7))
+			c.draw_arc(at + Vector2(0, r * 0.2), r * 0.75, PI * 0.15, PI * 0.85, 10, col, 2.5)
+			c.draw_line(at + Vector2(0, r * 0.2), at + Vector2(0, -r * 0.3), col, 2.0)
+			c.draw_line(at + Vector2(0, r * 0.95), at + Vector2(0, r * 0.2), col, 2.0)
+			for k in 2:
+				var rr := r * (0.55 + 0.35 * k) + pulse * 2.0
+				c.draw_arc(at + Vector2(0, -r * 0.3), rr, -PI * 0.75, -PI * 0.25, 8, Color(col, 0.9 - 0.3 * k), 1.5)
 		"reveal":
 			var r := 2.6 * s
 			c.draw_rect(Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), col, false, 1.5)

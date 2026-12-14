@@ -68,6 +68,7 @@ var _gate_scan_seconds: float = 30.0
 ## One-way Red Yard (Tyler, 2026-12-12): once in, extract from the Red Yard.
 var one_way_red: bool = true
 var red_gates: Array[RedGate] = []
+var _manifest_timer: float = 0.0  # C64: next gate manifest re-letter
 var committed_red: bool = false    # player has entered the Red Yard this run (fully past a gate)
 var quit_severed: bool = false     # the run ended because the pilot quit (pause menu / window close)
 var _red_wall_z: float = INF       # z of the Red Yard gate wall; the Red Yard is z < this
@@ -82,6 +83,7 @@ var _gate_hold_armed: bool = false   # Interact was freshly pressed at the gate
 var crate_pings: int = 0          # Red Yard crate pings this run
 var spare_tags_used: int = 0      # spare Recall Tags spent on the last death
 var treasure: Dictionary = {}     # {rooms, dig_sites} from TreasureSpawner
+var lost_wreck: Robot = null      # C57: your wreck from an earlier run, if it is still here
 
 
 func _ready() -> void:
@@ -138,6 +140,7 @@ func _ready() -> void:
 			g.blocker = player
 	_spawn_companion()
 	_spawn_loot()
+	lost_wreck = WreckRecovery.spawn(self, map_id)  # C57: your lost bot from an earlier run
 
 	director = EnemyDirector.new()
 	director.name = "EnemyDirector"
@@ -177,11 +180,14 @@ func _ready() -> void:
 		log_msg("Red Yard to the north: rival pilots, elite bots, better loot. Its gates are ONE WAY: once in, you extract from inside. Press M for the map.")
 	else:
 		log_msg("Red Yard to the north: rival pilots, elite bots, better loot. Press M for the map.")
+	if lost_wreck != null:  # C57
+		log_msg(WreckRecovery.arrival_line(map_id))
 	if junk_run:
 		log_msg("Junkyard bot deployed. Nothing to lose but the haul. Junk runs earn half XP and half raid Fame, with no Red Yard XP bonus.")
 	RunTracker.attach(self)  # progression: XP and challenge tracking
 	RunEndScreen.track(player)  # C27: who hit you last, for the debrief
 	HeatHazard.attach(self)  # C42: Smelter Row slag canals heat bots near them
+	HotZone.attach(self)  # C62: high alert pays out (HUD tag, banner)
 	# run integrity: saved "in a run" record, so a crash or kill mid-run is
 	# settled as a severed link on the next boot (RunGuard, GameState.begin_run).
 	GameState.begin_run({"map": map_id, "zone": player_zone,
@@ -226,7 +232,7 @@ func _update_zone() -> void:
 	var from := player_zone
 	player_zone = z
 	zone_changed.emit(player, from, z)
-	GameState.set_run_zone(z, String(MapDB.zone(map_id, z).get("name", z)), z == "red" and one_way_red and not red_gates.is_empty())
+	GameState.set_run_zone(z, String(MapDB.zone(map_id, z).get("name", z)), z == "red" and one_way_red and not red_gates.is_empty(), player.global_position)
 	if z == "red":
 		if one_way_red and not red_gates.is_empty():
 			committed_red = true
@@ -254,6 +260,12 @@ func _update_zone() -> void:
 func _update_gates(delta: float) -> void:
 	if red_gates.is_empty():
 		return
+	_manifest_timer -= delta  # C64: gate manifest boards (rivals inside, events, at stake)
+	if _manifest_timer <= 0.0:
+		_manifest_timer = GateManifest.REFRESH
+		var mt := GateManifest.for_world(self)
+		for g in red_gates:
+			g.set_manifest(mt)
 	_gate_warn_cooldown = maxf(0.0, _gate_warn_cooldown - delta)
 	var near: RedGate = null
 	var in_mouth: RedGate = null
@@ -318,6 +330,7 @@ func _build_red_gates() -> void:
 		var gate := RedGate.new()
 		gate.risk_text = RunGuard.risk_line(map_id, "red", junk_run)
 		gate.stake_text = HaulValue.gate_line(map_id, null, junk_run)  # C29: fitted at stake; haul joins as it grows
+		gate.manifest_text = GateManifest.text([], [], gate.stake_text)  # C64: live from the first tick
 		gate.setup(float(g[0]), wall_z, width, float(red.get("gate_unlock_hold", 1.5)), float(red.get("gate_open_seconds", 8)))
 		add_child(gate)
 		red_gates.append(gate)
@@ -394,7 +407,7 @@ func _objective_text() -> String:
 	if safe_timer > 0.0:
 		lines.append("DROP ZONE COVER %ds%s" % [ceili(safe_timer), "" if player_protected() else " (outside)"])
 	if director:
-		lines.append("Alert %d%% · Rogue bots %d · Rivals %d" % [int(director.alert_percent()), director.alive_enemies(), director.alive_rivals()])
+		lines.append("Alert %d%%%s · Rogue bots %d · Rivals %d" % [int(director.alert_percent()), " · HOT ZONE" if director.hot_zone else "", director.alive_enemies(), director.alive_rivals()])
 	if events:  # events: active raid events
 		lines.append_array(events.objective_lines())
 	var best: ExtractPoint = null
@@ -507,7 +520,15 @@ func end_run(extracted: bool) -> void:
 		nemesis.before_finish(extracted, lost, zone)
 	var haul := LootInteract.haul_for_finish(player)
 	var debrief := RunEndScreen.collect(self, extracted, haul, scrap, lost, zone, zname, carried_crate)  # C27: read before it is banked
+	var wreck := _capture_wreck(extracted, lost, haul, scrap, zone, zname)  # C57: before finish_run removes the lost parts
 	GameState.finish_run(extracted, haul, scrap, junk_run, lost, zname)
+	var wreck_line := WreckRecovery.after_run(wreck, rng)  # C57: age other wrecks, store this one
+	if wreck_line != "":
+		GameState.last_report += wreck_line
+		GameState.save_game()
+	if not wreck.is_empty():
+		hud.center_text += "\nWreck marked in %s: %s. Go back within %d runs." % [
+			String(MapDB.get_map(map_id).get("name", map_id)), WreckRecovery.contents_text(wreck), WreckRecovery.runs_left(wreck)]
 	if events:  # events: bounty payout + "Events" line on the LAST RUN report
 		events.on_run_end(extracted)
 	if nemesis:  # nemesis: rank-ups, bounty on extract, "Nemesis" line on LAST RUN
@@ -972,6 +993,23 @@ func crate_ping() -> void:
 	_banner("CRATE PING\nPosition revealed for %ds" % int(reveal), 2.0)
 	if director:
 		director.reveal_player(reveal)
+
+
+# ------------------------------------------------------- C57 wreck recovery
+## Syncs the recovered wreck from an earlier run (what's left stays for
+## later), then, on a severed link, builds this run's wreck record: lost
+## equipped parts (Recall-tagged ones came home, a nemesis keeps what it
+## stole) and some of the haul. Junkyard bot runs leave no wreck.
+func _capture_wreck(extracted: bool, lost: Array, haul: Array, scrap: int, zone: String, zname: String) -> Dictionary:
+	WreckRecovery.sync_live(get_tree(), map_id)
+	if extracted or junk_run or player == null:
+		return {}
+	var stolen_uid := ""
+	if nemesis and nemesis.kill is Dictionary and not (nemesis.kill as Dictionary).is_empty():
+		stolen_uid = String(((nemesis.kill as Dictionary).get("stolen", {}) as Dictionary).get("uid", ""))
+	var insts := WreckRecovery.lost_instances(lost, player.part_instances, stolen_uid)
+	return WreckRecovery.build_record(map_id, zone, zname, player.global_position, player.rotation.y,
+		player.loadout, insts, haul, scrap, rng)
 
 
 # --------------------------------------------------------- Recall Tag items

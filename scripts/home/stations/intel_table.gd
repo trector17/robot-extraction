@@ -21,6 +21,7 @@ var holo_root: Node3D
 var crate_marker: Node3D
 var weather_root: Node3D
 var title_label: Label3D
+var rating_label: Label3D   # C42: "RATING 6 / REC 10 · ENTRY 120 Cr" under the title
 var forecast_label: Label3D
 var crate_label: Label3D
 var crate_click: HubClickable
@@ -144,6 +145,7 @@ func _ready() -> void:
 	add_child(holo_root)
 	_holo_mat = HomeKit.holo(Color(0.3, 0.85, 1.0), 0.5)
 	title_label = HomeKit.label(self, Vector3(0, PLATE_Y + 0.62, -0.72), "", Color(0.6, 0.95, 1.0), 40, 0.0022)
+	rating_label = HomeKit.label(self, Vector3(0, PLATE_Y + 0.5, -0.72), "", Color(0.6, 0.95, 1.0), 30, 0.0019)
 	HomeKit.plaque(self, slot, Vector3(0.7, 0.62, 0.72), Vector3(-0.35, 0, 0))
 	interact = HubInteractable.make("Study the intel table", start, 2.0)
 	interact.position = Vector3(0, 1.0, 1.1)
@@ -186,6 +188,7 @@ func _build_table() -> void:
 ## Rebuilds the holo map if the intel changed.
 func refresh() -> void:
 	intel = ensure_intel()
+	_refresh_rating()
 	var key := "%s|%s|%s|%s" % [intel.get("map", ""), intel.get("weather", ""), str(intel.get("crate_pos", [])), intel.get("day", "")]
 	if key == _shown_key:
 		return
@@ -275,6 +278,19 @@ func refresh() -> void:
 	title_label.text = "NEXT DEPLOYMENT: %s" % String(m.get("name", map_id)).to_upper()
 	forecast_label = HomeKit.label(weather_root, Vector3(0, -0.12, 0.1), "FORECAST\n%s" % String(intel.get("weather_name", "")).to_upper(), Color(0.85, 0.95, 1.0), 26, 0.0016)
 	forecast_label.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+
+
+## Build rating vs the map's recommendation, coloured like the mech bay map
+## card, plus the entry fee (C42). Cheap, so it runs on every refresh.
+func _refresh_rating() -> void:
+	if rating_label == null:
+		return
+	var map_id := String(intel.get("map", MapDB.default_map()))
+	var rating := MapAccess.build_rating()
+	var rec := MapAccess.recommended_rating(map_id)
+	var fee := MapAccess.entry_fee(map_id)
+	rating_label.text = "RATING %d / REC %d%s" % [rating, rec, "  ·  ENTRY %d Cr" % fee if fee > 0 else ""]
+	rating_label.modulate = MapAccess.band_color(MapAccess.rating_band(rating, rec)).lightened(0.15)
 
 
 func _crate_text() -> String:

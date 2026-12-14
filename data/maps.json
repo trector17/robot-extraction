@@ -1,5 +1,5 @@
 {
-  "_readme": "Deployment data: maps, their zones, extraction points, enemy rosters and death rules. Tune here; no code changes needed. Coordinates are metres on the ground plane, x right, z toward the player's start (south). Enemy 'type' ids refer to the 'enemies' block in parts.json; the counts and multipliers here override the ones there. loot_tier_cap uses the parts.json tier numbers (1=Scrap 2=Standard 3=Refined 4=Legendary 5=Mystic) and is read by the loot system. crate_spawns are spots the loot system can place locked crates on. unlock_extracts: successful extractions needed before the map can be picked. crate_tiers: weights for the locked crate tier at each crate spot. crate_ping_seconds / crate_ping_reveal: a carried crate pings the carrier's position to the zone (0 = never). Boss roster entries: loot names a b_* table in data/loot.json, role an AI role, loadout overrides the type's. raid_clock (Tyler, 2026-12-13): total_seconds is the whole raid. Outer Yard extracts close one by one at the outer_close_remaining marks (seconds left on the clock; one mark per Outer Yard extract, in close_order 'random' or 'listed'), each announced warning_seconds ahead. After the last one closes only Red Yard lifts remain. At 0 the link is severed and the zone's death rule applies.",
+  "_readme": "Deployment data: maps, their zones, extraction points, enemy rosters and death rules. Tune here; no code changes needed. Coordinates are metres on the ground plane, x right, z toward the player's start (south). Enemy 'type' ids refer to the 'enemies' block in parts.json; the counts and multipliers here override the ones there. loot_tier_cap uses the parts.json tier numbers (1=Scrap 2=Standard 3=Refined 4=Legendary 5=Mystic) and is read by the loot system. crate_spawns are spots the loot system can place locked crates on. unlock_extracts: successful extractions needed before the map can be picked. crate_tiers: weights for the locked crate tier at each crate spot. crate_ping_seconds / crate_ping_reveal: a carried crate pings the carrier's position to the zone (0 = never). Boss roster entries: loot names a b_* table in data/loot.json, role an AI role, loadout overrides the type's. raid_clock (Tyler, 2026-12-13): total_seconds is the whole raid. Outer Yard extracts close one by one at the outer_close_remaining marks (seconds left on the clock; one mark per Outer Yard extract, in close_order 'random' or 'listed'), each announced warning_seconds ahead. After the last one closes only Red Yard lifts remain. At 0 the link is severed and the zone's death rule applies. Map difficulty (C42, scripts/deploy/map_access.gd): recommended_rating is compared with the build rating (part tier + fusion stars per slot) on the map card and Intel Table; entry_fee is Credits paid at link-in (junk-bot runs are free); unlock_rank is the Fame rank index (data/hub/fame_ranks.json) needed on top of unlock_extracts. hazard_desc explains the hazard on the map card. heat_hazard (scripts/deploy/heat_hazard.gd): bots within radius metres of a slag canal's edge, or on its bridges, gain up to heat_per_second heat and can't cool below heat_floor there; falls_* is the hotter spot under the Slag Falls ladle.",
   "default_map": "rustfield",
   "maps": {
     "rustfield": {
@@ -221,6 +221,21 @@
             ],
             "then_every": 150,
             "max_alive": 4,
+            "_comment": "health_mult / damage_mult multiply every rival profile (C33: rank-1 rivals must outlast the starter rifle). jackpot: chance a rival carries a rich part (tiers, capped by the zone loot cap) plus bonus scrap; its wreck raises a gold beacon.",
+            "health_mult": 2.5,
+            "damage_mult": 1.25,
+            "jackpot": {
+              "chance": 0.3,
+              "tiers": [
+                3,
+                4
+              ],
+              "condition": [
+                0.8,
+                1.0
+              ],
+              "scrap": 60
+            },
             "extract_after": [
               200,
               320
@@ -249,11 +264,11 @@
                 "aim_error": 3.5,
                 "detect": 44,
                 "loadout": {
-                  "chassis": "light_frame",
-                  "legs": "scout_wheels",
+                  "chassis": "brawler_hull",
+                  "legs": "walker_legs",
                   "weapon_l": "scrap_rifle",
                   "weapon_r": "buzz_saw",
-                  "core": "battery_core"
+                  "core": "reactor_core"
                 }
               },
               {
@@ -665,9 +680,11 @@
       ],
       "unlock_rank": 0,
       "unlock_extracts": 2,
-      "entry_fee": 0,
+      "entry_fee": 120,
       "recommended_rating": 10,
       "hazard": "heat",
+      "hazard_desc": "slag canals and their bridges heat your bot; stay clear to cool",
+      "heat_hazard": {"radius": 8, "heat_per_second": 14, "heat_floor": 40, "falls_radius": 18, "falls_heat_per_second": 20, "falls_heat_floor": 55},
       "blurb": "A dead foundry district. Hotter, meaner, richer. Slagborn parts, the Slag Titan and the Crucible Matron.",
       "zones": {
         "outer": {
@@ -897,6 +914,21 @@
             ],
             "then_every": 140,
             "max_alive": 4,
+            "_comment": "health_mult / damage_mult multiply every rival profile (C33: rank-1 rivals must outlast the starter rifle). jackpot: chance a rival carries a rich part (tiers, capped by the zone loot cap) plus bonus scrap; its wreck raises a gold beacon.",
+            "health_mult": 2.5,
+            "damage_mult": 1.25,
+            "jackpot": {
+              "chance": 0.3,
+              "tiers": [
+                3,
+                4
+              ],
+              "condition": [
+                0.8,
+                1.0
+              ],
+              "scrap": 60
+            },
             "extract_after": [
               200,
               320

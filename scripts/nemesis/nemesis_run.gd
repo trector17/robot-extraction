@@ -110,6 +110,7 @@ func _dress(r: RivalRobot, director_rng: RandomNumberGenerator) -> Dictionary:
 	r.health_mult *= float(rk.get("health_mult", 1.0))
 	r.damage_mult *= float(rk.get("damage_mult", 1.0))
 	r.aim_error_deg *= float(rk.get("aim_mult", 1.0))
+	NemesisRoster.refresh_build(p)  # C33: old saves re-roll rank builds from the current pools
 	var lo := NemesisRoster.loadout_for(p)
 	for inst in lo["cargo"]:
 		r._add_cargo(String(inst["id"]), inst)

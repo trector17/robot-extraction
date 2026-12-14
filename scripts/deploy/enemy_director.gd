@@ -208,7 +208,20 @@ func _spawn_entry(zone_id: String, entry: Dictionary, legacy_squads: Dictionary)
 				anchor = Vector3.INF
 		else:
 			pos = _pick_spot(spots, zone_id)
-		var e := _make_enemy(type_id, entry, zone_id, pos)
+		# C70: some squads trade their last member for a support role (one
+		# for one, so density is unchanged). See ai.json role_swaps.
+		var spawn_type := type_id
+		if squad_size > 1 and not entry.has("loadout") and not bool(entry.get("boss", false)):
+			spawn_type = EnemyRoles.swap_type(type_id, i / squad_size, squad_size, i % squad_size == squad_size - 1)
+		var e: EnemyRobot
+		if spawn_type != type_id:
+			var sub := entry.duplicate()
+			for k in ["name", "role", "loot"]:
+				sub.erase(k)
+			e = _make_enemy(spawn_type, sub, zone_id, pos)
+			e.set_meta("role_swap_of", type_id)
+		else:
+			e = _make_enemy(type_id, entry, zone_id, pos)
 		if bool(entry.get("near_extract", false)) or bool(entry.get("boss", false)):
 			e.patrol_route = _guard_route(pos)
 		else:

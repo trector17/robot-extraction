@@ -1,7 +1,8 @@
 extends RefCounted
 ## Enemy brain: perception (sight cone, hearing, suspicion), a state machine
 ## (patrol / investigate / engage / take_cover / flank / retreat / search),
-## role behaviours (skirmisher, trooper, brawler, sentinel), squad tactics
+## role behaviours (skirmisher, trooper, brawler, sentinel; C70 adds
+## marksman, medic and shieldbearer, see EnemyRoles), squad tactics
 ## via AIDirector, aiming (lead, steadiness, part choice) and telegraphs.
 ##
 ## The body (EnemyRobot) owns physics and weapons; this brain decides at
@@ -80,6 +81,13 @@ var telegraphs_started: int = 0
 var charging: Dictionary = {}      # slot -> bool
 var charge_known: Dictionary = {}  # slot -> bool (declared or learned)
 
+# C70 support roles
+var ward: EnemyRobot               # shieldbearer: the squadmate it covers
+var _ward_t: float = 0.0
+var mends_cast: int = 0            # medic: Mend Fields dropped (tests)
+var shields_raised: int = 0        # shieldbearer: Bulwarks raised (tests)
+var glyph: Sprite3D
+
 # cached per-frame tuning (read once from ai.json)
 var _k_spike_decay: float = 5.0
 var _k_accel: float = 6.0
@@ -143,7 +151,7 @@ func _pick_role() -> void:
 					key = String(k)
 					break
 		r = String(type_roles.get(key, ""))
-	if r == "" or AIConfig.role_cfg(r).is_empty() and not ["skirmisher", "trooper", "brawler", "sentinel"].has(r):
+	if r == "" or AIConfig.role_cfg(r).is_empty() and not EnemyRoles.SHAPES.has(r):
 		r = "brawler" if _melee_only() else "trooper"
 	base_role = r
 	_apply_role(r)
@@ -153,6 +161,13 @@ func _apply_role(r: String) -> void:
 	role = r
 	rc = AIConfig.role_cfg(r)
 	_k_zig_period = maxf(0.2, float(rc.get("zigzag_period", 1.3)))
+	if body.is_inside_tree() or glyph != null:
+		_refresh_glyph()
+
+
+## C70: role glyph over the head, in the bot's faction colour (C53).
+func _refresh_glyph() -> void:
+	glyph = EnemyRoles.apply_glyph(body, role, FactionMarks.color_for(FactionMarks.faction_of(body), body))
 
 
 func _melee_only() -> bool:
@@ -192,6 +207,8 @@ func _on_died(_r: Robot) -> void:
 	_cancel_telegraph()
 	if indicator:
 		indicator.visible = false
+	if glyph:
+		glyph.visible = false
 	if debug_label:
 		debug_label.visible = false
 
@@ -597,6 +614,9 @@ func _think_combat(dt: float) -> void:
 	elif body.state == "flank" and not is_flanker:
 		_set_state("engage")
 
+	# A medic with a Mend Field ready breaks cover to reach a hurt ally.
+	if role == "medic" and body.state == "take_cover" and _role_ability_ready() and _hurt_ally() != null:
+		_set_state("engage")
 	match body.state:
 		"engage": _think_engage(dist)
 		"take_cover": _think_cover(dt, dist)
@@ -606,6 +626,10 @@ func _think_combat(dt: float) -> void:
 
 
 func _think_engage(dist: float) -> void:
+	if role == "medic" and _think_medic():
+		return
+	if role == "shieldbearer" and _think_guard(dist):
+		return
 	var tgt := body.target
 	var pref := float(rc.get("pref_range", 14.0))
 	if not _has_ranged():
@@ -647,6 +671,14 @@ func _think_engage(dist: float) -> void:
 			zigzag = float(rc.get("zigzag", 0.8))
 		return
 
+	# Marksman / medic: back off when the target closes in (C70).
+	var kite := float(rc.get("kite_range", 0.0))
+	if kite > 0.0 and seen and dist < kite and not legs_out() and to_t.length() > 0.1:
+		goal = body.global_position - to_t.normalized() * float(rc.get("kite_step", 6.0))
+		has_goal = true
+		speed_mult *= float(rc.get("kite_speed", 1.2))
+		lateral = float(rc.get("strafe", 0.3)) * strafe_dir
+		return
 	# Ranged roles: troopers dig in first.
 	if bool(rc.get("cover_on_engage", false)) and clock >= next_cover_try and dist > 8.0 and not legs_out():
 		next_cover_try = clock + float(rc.get("cover_retry", 6.0))
@@ -877,6 +909,119 @@ func _think_flank(dist: float) -> void:
 	if not Cover.clear_path(body, body.global_position, goal):
 		# Swing wider around obstacles.
 		goal = tgt.global_position + Vector3(sin(wp_ang), 0, cos(wp_ang)) * (radius + 5.0)
+
+
+# ------------------------------------------------------- C70 support roles
+func _role_ability_id() -> String:
+	return String(rc.get("ability", ""))
+
+
+func _role_ability() -> CoreAbility:
+	var id := _role_ability_id()
+	if id == "" or not AbilityDB.exists(id):
+		return null
+	var a := CoreAbility.of(body)
+	if a == null:
+		a = CoreAbility.attach(body, id, float(rc.get("ability_power", 1.0)))
+	a.cooldown_mult = float(rc.get("ability_cooldown_mult", 1.0))
+	return a
+
+
+func _role_ability_ready() -> bool:
+	var a := _role_ability()
+	return a != null and a.is_ready(_role_ability_id()) and not a.active.has(_role_ability_id())
+
+
+## Medic: the most hurt aware ally (or itself) in assist range, else null.
+func _hurt_ally() -> Robot:
+	var reach := float(rc.get("assist_range", 26.0))
+	var below := float(rc.get("heal_below", 0.8))
+	var best: Robot = null
+	var best_r := below
+	for n in body.get_tree().get_nodes_in_group("enemies"):
+		var o := n as EnemyRobot
+		if o == null or o.dead or o.team != body.team or not o.is_inside_tree():
+			continue
+		if o != body and (o.brain == null or not o.brain.is_aware()):
+			continue
+		if o.global_position.distance_to(body.global_position) > reach:
+			continue
+		var r := AbilityAI.hp_ratio(o)
+		if r < best_r:
+			best_r = r
+			best = o
+	return best
+
+
+## Medic: walk to the most hurt ally and drop a Mend Field on it. Returns
+## true while it is busy doing that (the normal engage logic is skipped).
+func _think_medic() -> bool:
+	if not _role_ability_ready():
+		return false
+	var ally := _hurt_ally()
+	if ally == null:
+		return false
+	lateral = 0.0
+	zigzag = 0.0
+	var d := Vector2(ally.global_position.x - body.global_position.x, ally.global_position.z - body.global_position.z).length()
+	if ally == body or d <= float(rc.get("cast_dist", 3.0)):
+		has_goal = false
+		if _role_ability().try_use(_role_ability_id()):
+			mends_cast += 1
+		return true
+	goal = ally.global_position
+	has_goal = true
+	speed_mult = float(rc.get("speed_mult", 1.0)) * 1.15
+	return true
+
+
+## Shieldbearer: the aware squadmate to stand in front of (ranged first,
+## then nearest). Re-picked about once a second.
+func _pick_ward() -> EnemyRobot:
+	_ward_t -= think_dt
+	if ward != null and is_instance_valid(ward) and not ward.dead and _ward_t > 0.0:
+		return ward
+	_ward_t = 1.0
+	ward = null
+	var reach := float(rc.get("guard_range", 16.0))
+	var best_score := INF
+	for n in body.get_tree().get_nodes_in_group("enemies"):
+		var o := n as EnemyRobot
+		if o == null or o == body or o.dead or o.team != body.team or o.brain == null:
+			continue
+		if o.brain.role == "shieldbearer" or not o.brain.is_aware():
+			continue
+		var d := o.global_position.distance_to(body.global_position)
+		if d > reach:
+			continue
+		var score: float = d - (8.0 if o.brain._has_ranged() else 0.0)
+		if score < best_score:
+			best_score = score
+			ward = o
+	return ward
+
+
+## Shieldbearer: hold a spot between the ward and the target, facing the
+## target, and raise the Bulwark when the target has a line on us.
+func _think_guard(dist: float) -> bool:
+	if los and seen and dist < float(rc.get("shield_range", 45.0)) and _role_ability_ready():
+		if _role_ability().try_use(_role_ability_id()):
+			shields_raised += 1
+	var w := _pick_ward()
+	if w == null:
+		return false
+	var tpos := body.target.global_position if seen else last_known
+	var dir := tpos - w.global_position
+	dir.y = 0.0
+	if dir.length() < 0.1:
+		return false
+	goal = w.global_position + dir.normalized() * float(rc.get("guard_dist", 2.8))
+	goal.y = body.global_position.y
+	has_goal = Vector2(goal.x - body.global_position.x, goal.z - body.global_position.z).length() > 0.7
+	speed_mult = float(rc.get("speed_mult", 1.0)) * 1.15
+	lateral = 0.0
+	zigzag = 0.0
+	return true
 
 
 # ------------------------------------------------------------- aim targeting
@@ -1219,9 +1364,10 @@ func _build_visuals() -> void:
 	indicator.pixel_size = 0.012
 	indicator.font_size = 64
 	indicator.outline_size = 12
-	indicator.position = Vector3(0, body.chest_height + 2.3, 0)
+	indicator.position = Vector3(0, body.chest_height + 2.5, 0)  # C70: role glyph sits below it
 	indicator.visible = false
 	body.add_child(indicator)
+	_refresh_glyph()
 	if DEBUG_AI:
 		debug_label = Label3D.new()
 		debug_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED

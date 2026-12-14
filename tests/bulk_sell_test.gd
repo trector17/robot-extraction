@@ -85,6 +85,12 @@ func _run() -> void:
 	check(w.size() == 2 and String(w[0]).contains("bay 2") and String(w[1]).contains("last Siege Body"), "warnings name the stored build and the last Refined copy: %s" % [w])
 	check(BulkPick.warnings([String(u["lf_spare"])]).is_empty(), "no warning for a spare Scrap copy")
 	Customize.loadouts[1] = {}
+	var walker := GameState.add_part("walker_legs")
+	check(BulkPick.warnings([walker]).is_empty(), "no last-copy warning for a plain Standard copy")
+	GameState.get_instance(walker)["refine"] = 1
+	var ww := BulkPick.warnings([walker])
+	check(ww.size() == 1 and String(ww[0]).contains("last Walker Legs"), "last-copy warning uses the refined (effective) tier: %s" % [ww])
+	GameState.remove_part(walker)
 	check(BulkPick.total(want, VendorLogic.instance_price) == 80, "bundle total: 20 + 60 = 80 Cr")
 
 	# ----------------------------------------------------------- hub scene
@@ -130,6 +136,18 @@ func _run() -> void:
 	check(br.tier_cap_i == 0 and br.bundle.is_empty(), "UP TO SCRAP finds nothing left to sell")
 	br.bulk_key("tier")
 	check(br.tier_cap_i == 1 and br.bundle == [String(u["hull_star"])], "UP TO STANDARD ticks the unlocked hull (the locked one stays)")
+	# A shelf part on the counter goes back when a mat copy is ticked.
+	br.offer_sell(String(u["hull_star"]))
+	check(br.bundle.is_empty(), "clicking a ticked copy unticks it")
+	var sk := -1
+	for i in br.stock_nodes.size():
+		if br.stock_nodes[i]["model"] != null:
+			sk = i
+			break
+	br.pick_stock(sk)
+	check(sk >= 0 and br.picked_buy == sk, "a shelf part can be picked in PICK mode")
+	br.offer_sell(String(u["hull_star"]))
+	check(br.picked_buy < 0 and br.bundle == [String(u["hull_star"])] and String(br.register_label.text).begins_with("+"), "ticking a mat copy puts the shelf part back; the register shows the sale (%s)" % br.register_label.text)
 	br.bulk_key("pick")
 	check(not br.pick_mode and br.bundle.is_empty(), "PICK again returns to one-at-a-time")
 	hub.end_focus(0.0)

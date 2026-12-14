@@ -910,6 +910,7 @@ func offer_sell(key: String) -> void:
 		return
 	if pick_mode:
 		if String(n["kind"]) == "part":
+			_return_buy()
 			toggle_pick(String(n["uid"]))
 		else:
 			say("Valuables and sets go one at a time. Switch PICK off for those.", 3.0)

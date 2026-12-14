@@ -111,19 +111,21 @@ static func warnings(uids: Array) -> Array[String]:
 	var warn_t := _tier_cfg("warn_tier", "Legendary")
 	var last_t := _tier_cfg("warn_last_copy_tier", "Refined")
 	var going: Dictionary = {}   # id -> copies in the bundle
+	var top: Dictionary = {}     # id -> best effective tier among those copies
 	for uid in uids:
 		var inst := GameState.get_instance(String(uid))
 		if inst.is_empty():
 			continue
 		var id := String(inst["id"])
 		going[id] = int(going.get(id, 0)) + 1
+		top[id] = maxi(int(top.get(id, -1)), Loot.effective_tier(inst))
 		var bay := HomeRecycler.stored_in_bay(String(uid))
 		if bay >= 0:
 			out.append("%s is in the build stored in bay %d" % [PartDB.part_name(id), bay + 1])
 		elif Loot.effective_tier(inst) >= warn_t:
 			out.append("%s is %s" % [PartDB.part_name(id), PartDB.TIER_NAMES[Loot.effective_tier(inst)]])
 	for id in going:
-		if int(going[id]) >= GameState.owned(String(id)) and Loot.part_tier(String(id)) >= last_t:
+		if int(going[id]) >= GameState.owned(String(id)) and int(top[id]) >= last_t:
 			out.append("it's your last %s" % PartDB.part_name(String(id)))
 	return out
 

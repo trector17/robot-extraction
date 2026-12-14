@@ -83,6 +83,11 @@ func _ready() -> void:
 		_lift_panel.add_theme_stylebox_override("panel", sb)
 		_lift_label = Label.new()
 		_lift_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		# Wrap inside the top-right box: a lift line ("LIFT OPEN 0:30 · Vault
+		# Lift (433m) · get on the pad") is wider than its 414 px, and an
+		# unwrapped label would widen the whole stack and push the objective
+		# and cargo lines off the right edge (Codex P2 on PR 113).
+		_lift_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_lift_label.add_theme_font_size_override("font_size", 18)
 		_lift_label.add_theme_color_override("font_outline_color", Color.BLACK)
 		_lift_label.add_theme_constant_override("outline_size", 4)
@@ -203,9 +208,25 @@ func _update_lift_chip(player: Node3D) -> void:
 	if lines.is_empty():
 		return
 	_lift_label.text = lift_text
+	_fit_lift_label()
 	var col := C_HOLD if any_open else C_AMBER
 	_lift_label.add_theme_color_override("font_color", col)
 	(_lift_panel.get_theme_stylebox("panel") as StyleBoxFlat).border_color = col
+
+
+## The chip hugs its text (right-aligned under the objective) but never gets
+## wider than the top-right box; longer lines wrap. An autowrapped label has
+## no width of its own, so give it the text width, capped to the box.
+func _fit_lift_label() -> void:
+	var box := _lift_panel.get_parent() as Control
+	var sb := _lift_panel.get_theme_stylebox("panel")
+	var cap := (box.custom_minimum_size.x if box.custom_minimum_size.x > 0.0 else box.size.x) - sb.get_minimum_size().x
+	var font := _lift_label.get_theme_font("font")
+	var fs := _lift_label.get_theme_font_size("font_size")
+	var want := 0.0
+	for line in lift_text.split("\n"):
+		want = maxf(want, font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
+	_lift_label.custom_minimum_size.x = ceilf(minf(want + 2.0, cap))
 
 
 func _draw() -> void:

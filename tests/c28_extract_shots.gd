@@ -86,6 +86,15 @@ func _run() -> void:
 	await _frames(8)
 	w.hud.center_text = ""
 	await _frames(2)
+	await _save("lift-chip-inbound")
+	# 4. The same lift once open, at 1280x720: the long LIFT OPEN line wraps
+	# inside the top-right box instead of pushing objective/cargo off-screen.
+	lift.tick(lift.call_seconds + 0.1)
+	lift.timer = 18.0
+	DisplayServer.window_set_size(Vector2i(1280, 720))
+	await _frames(8)
+	w.hud.center_text = ""
+	await _frames(2)
 	await _save("lift-chip")
 	SafeSave.remove_all(GameState.save_path)
 	get_tree().quit()

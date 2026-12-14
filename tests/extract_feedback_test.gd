@@ -98,12 +98,14 @@ func _run() -> void:
 	check(fb.lift_text.begins_with("LIFT INBOUND") and fb.lift_text.contains(lift.display_name), "lift chip while inbound (%s)" % fb.lift_text)
 	var chip := w.hud.top_right_box.get_node_or_null("LiftChip") as Control
 	check(chip != null and chip.visible, "chip sits in the top-right stack")
+	await _check_chip_fits(w, chip, "inbound")
 	await get_tree().create_timer(8.0).timeout  # longer than a log line lives
 	check(chip.visible and fb.lift_text.begins_with("LIFT INBOUND"), "chip stays on screen")
 	lift.tick(lift.call_seconds + 0.1)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	check(fb.lift_text.begins_with("LIFT OPEN"), "chip turns to LIFT OPEN (%s)" % fb.lift_text)
+	await _check_chip_fits(w, chip, "open")
 	lift.tick(lift.open_seconds + 0.1)
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -116,6 +118,33 @@ func _run() -> void:
 	await get_tree().process_frame
 	check(fb.progress == 0.0 and not (fb.get_node("InterruptLabel") as Label).visible and fb.interrupts == 1, "no ring and no INTERRUPTED after the run ends")
 	_finish()
+
+
+## Codex P2: a normal lift line is wider than the 414 px top-right box. The
+## chip must wrap inside the box, not widen it and shove the objective and
+## cargo lines off the right edge. Checked at 1280x720 (no stretch).
+func _check_chip_fits(w: DeployWorld, chip: Control, what: String) -> void:
+	var root := get_tree().root
+	var old_mode := root.content_scale_mode
+	var old_size := root.size
+	root.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
+	root.size = Vector2i(1280, 720)
+	w.player.cargo_scrap = 999
+	for i in 4:
+		await get_tree().process_frame
+	var box: Control = w.hud.top_right_box
+	var vp: Rect2 = box.get_viewport_rect()
+	check(vp.size.x <= 1281.0, "%s: viewport is 1280 wide (%.0f)" % [what, vp.size.x])
+	check(chip.size.x <= box.custom_minimum_size.x + 0.5 and box.size.x <= box.custom_minimum_size.x + 0.5,
+		"%s: chip %.0f px fits the %.0f px box (box %.0f)" % [what, chip.size.x, box.custom_minimum_size.x, box.size.x])
+	var parts := {"objective": w.hud.objective_label, "cargo": w.hud.cargo_label, "lift chip": chip}
+	for key: String in parts:
+		var r: Rect2 = (parts[key] as Control).get_global_rect()
+		check(r.position.x >= -0.5 and r.end.x <= vp.size.x + 0.5,
+			"%s: %s on screen (%.0f..%.0f of %.0f)" % [what, key, r.position.x, r.end.x, vp.size.x])
+	root.size = old_size
+	root.content_scale_mode = old_mode
+	await get_tree().process_frame
 
 
 func _finish() -> void:

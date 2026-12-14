@@ -84,7 +84,8 @@ func _wait_tip(t: FieldTips, id: String, max_frames: int = 400) -> bool:
 		if t.showing == id:
 			return true
 		if t.showing != "":
-			t._hide()   # skip the card on screen
+			FieldTips.mark(t.showing)   # skip the card on screen (as if read)
+			t._hide()
 		t._gap_t = minf(t._gap_t, 0.0)
 		t._poll_t = 0.0
 		await get_tree().process_frame
@@ -103,7 +104,17 @@ func _run_tips() -> void:
 	check(t.card_visible(), "tip card is on screen")
 	check(t._title.text == "RAID CLOCK" and t._body.text.contains("20, 15 and 10"), "raid clock card names the beacon times")
 	check(t._card.mouse_filter == Control.MOUSE_FILTER_IGNORE, "tip card never eats clicks")
-	check(FieldTips.is_seen("raid_clock"), "a shown tip is marked seen")
+	# Covered by Tab: the card's clock freezes and it is not yet "seen".
+	check(not FieldTips.is_seen("raid_clock"), "a tip that just appeared is not marked seen yet")
+	var show_left := t._show_t
+	check(w.hud.open_inventory() and w.hud.modal_open(), "Tab inventory opens over the tip")
+	t._process(FieldTips.SHOW_SECONDS + 5.0)
+	check(t.showing == "raid_clock" and is_equal_approx(t._show_t, show_left), "tip timer is paused while the inventory covers it")
+	check(not FieldTips.is_seen("raid_clock"), "a covered tip is not marked seen")
+	w.hud.close_inventory()
+	await frames(1)
+	t._process(FieldTips.MIN_SEEN + 0.1)
+	check(t.showing == "raid_clock" and FieldTips.is_seen("raid_clock"), "after %.0f s uncovered the tip is marked seen and still on screen" % FieldTips.MIN_SEEN)
 	check(await _wait_tip(t, "gadgets"), "gadget belt tip follows (starter belt)")
 	check(not t._due("heat", w.player, w), "no heat tip while cool")
 	w.player.heat = 70.0
@@ -188,6 +199,14 @@ func _manual() -> void:
 	check(m.answer_text().contains("never a currency"), "Fame answer: a rank, never spent")
 	for q in ["open a locked crate", "keys", "heat", "holds", "digging", "raid clock", "Red Yard rule", "Recall Tag", "jury-rig", "Credits"]:
 		check(FieldManual.find(q) >= 0, "Field Manual answers '%s'" % q)
+	PauseMenu.show_manual("Which map")
+	check(m.answer_text().contains("entry fee") and m.answer_text().contains("120 Cr") and m.answer_text().contains("rating"), "map answer: rating vs recommended + Smelter Row entry fee (C42)")
+	PauseMenu.show_manual("Red Yard rule")
+	check(m.answer_text().contains("Jackpot"), "Red Yard answer mentions Jackpot wrecks (C33)")
+	PauseMenu.show_manual("first")
+	check(m.answer_text().contains("half XP"), "Junkyard bot answer: half XP (C41)")
+	PauseMenu.show_manual("heat")
+	check(m.answer_text().contains("Smelter Row"), "heat answer covers Smelter Row slag heat (C42)")
 	PauseMenu.show_manual("open a locked crate")
 	check(m.answer_text().contains("crate counter"), "crate answer names the Pilot Bay crate counter")
 	var ev := InputEventAction.new()

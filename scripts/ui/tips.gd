@@ -20,6 +20,7 @@ const GAP_SECONDS := 3.0
 const NEAR := 9.0            # m: how close a crate / dig site / room counts as "met"
 const HEAT_AT := 55.0        # heat that triggers the heat tip (overheat is 100)
 const START_DELAY := 2.5     # after the HUD boot sweep
+const MIN_SEEN := 3.0        # s a card must be on screen, uncovered, before it counts as seen
 
 ## id -> [title, body]. Kept short: the Field Manual has the long answers.
 const RUN_TIPS := {
@@ -53,6 +54,7 @@ var _card: PanelContainer
 var _title: Label
 var _body: Label
 var _show_t: float = 0.0
+var _seen_t: float = 0.0               # uncovered on-screen time of the current card
 var showing: String = ""               # tip id on screen now ("" = none)
 var shown: Array[String] = []          # tips shown this run, in order (tests)
 
@@ -135,8 +137,13 @@ func _build_card() -> void:
 func _process(delta: float) -> void:
 	if hud == null or hud.player == null:
 		return
-	if _show_t > 0.0:
+	# Tab / the loot window cover the card: freeze its clock so the pilot
+	# still gets the full read once they close it.
+	if _show_t > 0.0 and not hud.modal_open():
 		_show_t -= delta
+		_seen_t += delta
+		if showing != "" and _seen_t >= MIN_SEEN:
+			mark(showing)
 		if _show_t <= 0.0:
 			_hide()
 	_poll_t -= delta
@@ -154,11 +161,13 @@ func _can_show() -> bool:
 	return not p.dead and not hud.modal_open() and hud.boot_t <= 0.0
 
 
-## Puts a run tip on the card now (marks it seen). False if unknown.
+## Puts a run tip on the card now. False if unknown. The tip is marked seen
+## only after MIN_SEEN s on screen with no inventory / loot window over it;
+## one cut short (run ends first) comes back later.
 func show_tip(id: String) -> bool:
 	if not RUN_TIPS.has(id):
 		return false
-	mark(id)
+	_seen_t = 0.0
 	var t: Array = RUN_TIPS[id]
 	_title.text = String(t[0])
 	_body.text = String(t[1])

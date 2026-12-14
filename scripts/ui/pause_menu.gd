@@ -261,6 +261,9 @@ func quit_warning() -> Array:
 	else:
 		body += "• Wear: your equipped parts come home -%d%% condition.\n" % wear
 	var belt := belt_line()
+	var packed: Array = GameState.active_run.get("packed", [])  # C84: loadout bag spares
+	if not packed.is_empty():
+		body += "• Packed bag lost: %d spare%s (~%s Cr).\n" % [packed.size(), "" if packed.size() == 1 else "s", HaulValue.cr(LoadoutBag.value(packed))]
 	body += ("• Gadget belt lost: %s." % belt) if belt != "" else "• Gadget belt: empty, nothing to lose."
 	body += "\n\nClosing the window counts the same (a crash too, with lighter wear)."
 	return [title, body]

@@ -184,8 +184,11 @@ func _ready() -> void:
 	HeatHazard.attach(self)  # C42: Smelter Row slag canals heat bots near them
 	# run integrity: saved "in a run" record, so a crash or kill mid-run is
 	# settled as a severed link on the next boot (RunGuard, GameState.begin_run).
+	var packed := LoadoutBag.load_into(player, junk_run)  # C84: pre-run loadout bag rides in the cargo
+	if not packed.is_empty():
+		log_msg("Loadout bag: %d packed spare%s in the cargo. Lost if the link is severed." % [packed.size(), "" if packed.size() == 1 else "s"])
 	GameState.begin_run({"map": map_id, "zone": player_zone,
-		"zone_name": String(MapDB.zone(map_id, player_zone).get("name", player_zone)), "junk": junk_run})
+		"zone_name": String(MapDB.zone(map_id, player_zone).get("name", player_zone)), "junk": junk_run, "packed": packed})
 
 
 # ------------------------------------------------------------------ frame

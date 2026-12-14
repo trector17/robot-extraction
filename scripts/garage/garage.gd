@@ -56,6 +56,7 @@ var check_row: HBoxContainer
 var check_pills: Dictionary = {}   # key -> Button
 var deploy_reason: Label
 var recall_pill: Label
+var bag_pill: Button  # C84: pre-run loadout bag on the checklist (opens LoadoutBagPanel)
 var stake_label: Label  # C29: "At stake: N Cr fitted in the Red Yard" beside LINK IN
 var swap_button: Button
 var junk_button: Button
@@ -396,6 +397,12 @@ func _build_checklist() -> Control:
 	recall_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	recall_pill.mouse_filter = Control.MOUSE_FILTER_STOP
 	check_row.add_child(recall_pill)
+	bag_pill = Button.new()
+	bag_pill.name = "BagPill"
+	bag_pill.focus_mode = Control.FOCUS_NONE
+	bag_pill.add_theme_font_size_override("font_size", UiFont.MIN_SIZE)  # C125
+	bag_pill.custom_minimum_size = Vector2(0, 24)
+	bag_pill.pressed.connect(open_loadout_bag)
 	stake_label = Style.label("", 12, Currency.color("credits"))
 	stake_label.name = "StakeLabel"
 	stake_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -415,6 +422,9 @@ func _build_checklist() -> Control:
 	reason_row.add_child(deploy_reason)
 	# The stake sits on the reason line, so the pill strip stays inside the
 	# fitted bay now that the pills use the 13 px text floor (C125).
+	# C84: the loadout bag pill sits with the stake it adds to (the pill
+	# strip above has no room left inside the fitted bay).
+	reason_row.add_child(bag_pill)
 	reason_row.add_child(stake_label)
 	var junk_note := Label.new()
 	junk_note.name = "JunkNote"
@@ -505,6 +515,7 @@ func _refresh_checklist(s: Dictionary, owned_ok: bool) -> void:
 		reasons.append(fee_why)
 		shorts.append("entry fee %d Cr" % MapAccess.entry_fee(GameState.current_deploy_map()))
 	_refresh_recall_pill()
+	_refresh_bag_pill()
 	if reasons.is_empty() and not warns.is_empty():
 		deploy_reason.text = "Ready, but %s: repair before you link in (click Condition)." % ", ".join(warns)
 		deploy_reason.add_theme_color_override("font_color", Style.WARN)
@@ -519,6 +530,27 @@ func _refresh_checklist(s: Dictionary, owned_ok: bool) -> void:
 		deploy_reason.tooltip_text = "\n".join(reasons)
 		deploy_button.text = "LINK IN blocked: fix %d item%s" % [reasons.size(), "" if reasons.size() == 1 else "s"]
 		deploy_button.tooltip_text = "\n".join(reasons)
+
+
+## C84: "BAG 2: ~340 Cr" when spares are packed (amber: they are at risk),
+## "BAG: empty" otherwise. Click opens the loadout bag.
+func _refresh_bag_pill() -> void:
+	if bag_pill == null:
+		return
+	var st := LoadoutBag.pill()
+	bag_pill.text = String(st[0])
+	bag_pill.tooltip_text = String(st[1])
+	var col: Color = Style.WARN if bool(st[2]) else Style.TEXT_FAINT
+	bag_pill.add_theme_color_override("font_color", col)
+	bag_pill.add_theme_color_override("font_hover_color", col.lightened(0.2))
+	bag_pill.add_theme_stylebox_override("normal", Style.box(col.darkened(0.82), col.darkened(0.45), 1, 10, 4))
+	bag_pill.add_theme_stylebox_override("hover", Style.box(col.darkened(0.74), col.darkened(0.3), 1, 10, 4))
+	bag_pill.add_theme_stylebox_override("pressed", Style.box(col.darkened(0.74), col.darkened(0.3), 1, 10, 4))
+
+
+## Opens the pre-run loadout bag over the bay (C84). Returns the panel.
+func open_loadout_bag() -> Control:
+	return LoadoutBagPanel.open(self)
 
 
 func _refresh_recall_pill() -> void:

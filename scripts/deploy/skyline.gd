@@ -9,10 +9,12 @@ extends Node3D
 ## Cheap by design: one MeshInstance3D, one merged ArrayMesh (MeshKit
 ## bevelled boxes and wedges, vertex coloured), at most two surfaces (body:
 ## SurfaceMats "concrete" family in object space; aviation lamps: unshaded
-## red, High / Medium only), no shadows, no collision. It is a backdrop: it
-## follows the camera in X/Z at just inside the camera's far plane, so it is
-## always on the horizon (no parallax, like any distant skyline) and the
-## weather's fog tints it with the sky.
+## red, High / Medium only), no shadows, no collision. It is a backdrop that
+## stays put around the map: every piece stands outside the playable square
+## (map half_size from the map data, plus MARGIN), on a rounded square that
+## hugs the perimeter wall, so it never hides real buildings inside the yard.
+## The weather's fog tints it with the sky; past the camera's far plane it is
+## clipped like any other distant geometry.
 ##
 ## Graphics quality (PostFX.quality()): Low has fewer, plainer pieces and no
 ## lamps; Medium has fewer lamps; High has everything plus a second, nearer
@@ -20,8 +22,9 @@ extends Node3D
 ##
 ## DeployWorld hook: `Skyline.attach(self)` after WorldGen.build.
 
-const BASE_R := 300.0         # mesh is built for this ring radius
-const FAR_SHARE := 0.92       # ring sits at this share of the camera far plane
+const BASE_R := 300.0         # nominal ring radius (for the default map size)
+const DEFAULT_HALF := 240.0   # map half_size when the map data has none
+const MARGIN := 65.0          # ring sits this far past the map edge (x 0.88..1.06 jitter)
 const FLOOR_Y := -45.0        # pieces start below the ground line
 const PIECES := {"low": 64, "medium": 100, "high": 140}
 const BODY := [Color(0.19, 0.19, 0.2), Color(0.23, 0.21, 0.19), Color(0.26, 0.19, 0.14), Color(0.17, 0.18, 0.19), Color(0.21, 0.22, 0.24)]
@@ -31,6 +34,8 @@ var mesh_instance: MeshInstance3D = null
 ## Counts per archetype after build (tests and the debug overlay read it).
 var stats: Dictionary = {}
 var _seed: int = 0
+## Half the playable map's side (MapDB / WorldGen "half_size").
+var half: float = DEFAULT_HALF
 
 
 static func attach(w: Node3D, map_seed: int = -1) -> Skyline:
@@ -39,6 +44,8 @@ static func attach(w: Node3D, map_seed: int = -1) -> Skyline:
 	var mid: Variant = w.get("map_id")
 	s._seed = map_seed if map_seed >= 0 else hash(String(mid) if mid is String else "yard")
 	s.quality = PostFX.quality()
+	if mid is String and String(mid) != "":
+		s.half = float(WorldGen.config(String(mid)).get("half_size", DEFAULT_HALF))
 	w.add_child(s)
 	return s
 
@@ -65,27 +72,22 @@ func rebuild() -> void:
 	mesh_instance.set_meta("no_auto_surface", true)
 	mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mesh_instance.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-	mesh_instance.mesh = build_mesh(_seed, quality, stats)
+	mesh_instance.mesh = build_mesh(_seed, quality, stats, half)
 	add_child(mesh_instance)
-	_follow()
+	# Centred on the map (maps span -half..half on X and Z), never moved.
+	transform = Transform3D.IDENTITY
 
 
-func _process(_delta: float) -> void:
-	_follow()
+## Ring radius at angle `a`: a rounded square MARGIN past a map of
+## half-side `h`, so pieces at the diagonals clear the corners too.
+static func ring_r(a: float, h: float) -> float:
+	return (h + MARGIN) / maxf(absf(sin(a)), absf(cos(a)))
 
 
-func _follow() -> void:
-	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
-	if cam == null:
-		return
-	var p := cam.global_position
-	global_position = Vector3(p.x, 0.0, p.z)
-	scale = Vector3.ONE * (maxf(cam.far, 60.0) * FAR_SHARE / BASE_R)
-
-
-## The whole skyline as one mesh. Surface 0 is the body, surface 1 (when
-## present) the aviation lamps. `out_stats` gets piece counts.
-static func build_mesh(seed_v: int, q: String, out_stats: Dictionary = {}) -> ArrayMesh:
+## The whole skyline as one mesh, in map space around the map of half-side
+## `h`. Surface 0 is the body, surface 1 (when present) the aviation lamps.
+## `out_stats` gets piece counts.
+static func build_mesh(seed_v: int, q: String, out_stats: Dictionary = {}, h_map: float = DEFAULT_HALF) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_v
 	var body := SurfaceTool.new()
@@ -100,7 +102,7 @@ static func build_mesh(seed_v: int, q: String, out_stats: Dictionary = {}) -> Ar
 	var band := 72 if q == "low" else 120
 	for i in band:
 		var a := TAU * (float(i) + rng.randf_range(-0.3, 0.3)) / band
-		var r := BASE_R * rng.randf_range(0.96, 0.99)
+		var r := ring_r(a, h_map) * rng.randf_range(0.96, 0.99)
 		var w := TAU * r / band * rng.randf_range(1.05, 1.35)
 		var h := rng.randf_range(3.0, 9.0)
 		_put(body, MeshKit.bevel_box(Vector3(w, h - FLOOR_Y, rng.randf_range(8, 16))), _frame(a, r, (h + FLOOR_Y) * 0.5), _col(rng, 0.85))
@@ -110,7 +112,7 @@ static func build_mesh(seed_v: int, q: String, out_stats: Dictionary = {}) -> Ar
 		slots.append(TAU * (float(i) + rng.randf_range(-0.35, 0.35)) / want)
 	for a in slots:
 		var roll := rng.randf()
-		var r := BASE_R * rng.randf_range(0.99, 1.06)
+		var r := ring_r(a, h_map) * rng.randf_range(0.99, 1.06)
 		if roll < 0.46:
 			_block(body, lamps, lamp_n, rng, a, r, lamp_chance, q)
 			counts["block"] += 1
@@ -126,7 +128,7 @@ static func build_mesh(seed_v: int, q: String, out_stats: Dictionary = {}) -> Ar
 	if q == "high":   # nearer, lower layer for depth
 		for i in 36:
 			var a := TAU * (float(i) + rng.randf_range(0.0, 0.8)) / 36.0
-			var r := BASE_R * rng.randf_range(0.88, 0.93)
+			var r := ring_r(a, h_map) * rng.randf_range(0.88, 0.93)
 			var h := rng.randf_range(10.0, 22.0)
 			_put(body, MeshKit.bevel_box(Vector3(rng.randf_range(14, 30), h - FLOOR_Y, rng.randf_range(10, 18))), _frame(a, r, (h + FLOOR_Y) * 0.5), _col(rng, 0.8))
 			counts["block"] += 1

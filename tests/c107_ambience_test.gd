@@ -110,9 +110,9 @@ func _skyline_unit() -> void:
 	var near := INF
 	var top := 0.0
 	for p in v:
-		near = minf(near, Vector2(p.x, p.z).length())
+		near = minf(near, maxf(absf(p.x), absf(p.z)))
 		top = maxf(top, p.y)
-	check(near > Skyline.BASE_R * 0.8, "every piece sits out on the ring (nearest %.0f of %.0f)" % [near, Skyline.BASE_R])
+	check(near > Skyline.DEFAULT_HALF + 4.0, "every piece stands outside the %.0f m map square (nearest %.1f m from the centre lines)" % [Skyline.DEFAULT_HALF * 2.0, near])
 	check(top > 50.0 and top < 110.0, "tallest piece %.0f m at a %.0f m ring (a low horizon line)" % [top, Skyline.BASE_R])
 	var a := Skyline.build_mesh(77, "medium")
 	var b := Skyline.build_mesh(77, "medium")
@@ -139,10 +139,19 @@ func _world() -> void:
 	var cam := get_viewport().get_camera_3d()
 	if sky and cam:
 		await _frames(2)
-		var d := Vector2(sky.global_position.x - cam.global_position.x, sky.global_position.z - cam.global_position.z).length()
-		check(d < 0.01, "skyline follows the camera in X/Z")
-		var ring := Skyline.BASE_R * sky.scale.x
-		check(absf(ring - cam.far * Skyline.FAR_SHARE) < 0.5, "skyline ring sits just inside the far plane (%.0f of %.0f m)" % [ring, cam.far])
+		var half := float(MapDB.get_map("rustfield").get("half_size", 0))
+		check(is_equal_approx(sky.half, half), "skyline uses the map's half_size from the map data (%.0f)" % sky.half)
+		check(sky.global_transform.is_equal_approx(w.global_transform), "skyline is centred on the map and does not follow the camera")
+		# Codex P2 (PR 195): the camera-centred ring used to sit inside Rustfield
+		# (near z = -153) and hide real buildings. No skyline vertex may be
+		# inside the playable square or its perimeter wall.
+		var sv: PackedVector3Array = sky.mesh_instance.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var inside := 0
+		for p in sv:
+			var g := sky.mesh_instance.global_transform * p
+			if absf(g.x) < half + 3.0 and absf(g.z) < half + 3.0:
+				inside += 1
+		check(inside == 0, "no skyline vertex inside Rustfield's %.0f m square (%d inside)" % [half * 2.0, inside])
 		check(sky.mesh_instance.visibility_range_end <= 0.0 and sky.mesh_instance.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "skyline is never faded by DrawDistance and casts no shadow")
 
 	# --- engine hum on the player

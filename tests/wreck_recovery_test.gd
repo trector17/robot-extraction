@@ -138,6 +138,17 @@ func _run() -> void:
 	check(beacon != null and String(beacon.plate.text).begins_with("YOUR WRECK"), "a recovery beacon with a sign stands by it")
 	var blips: Array = w.minimap._blips(false)
 	check(blips.any(func(b: Dictionary) -> bool: return String(b["kind"]) == "my_wreck"), "marked on the scanner even from the drop zone")
+	# Rivals don't strip your lost bot mid-run (it would drop the saved
+	# part instances); scavenging happens between runs.
+	var rv := w.director.spawn_rival(0, wr.global_position + Vector3(3, 0, 0))
+	rv.process_mode = Node.PROCESS_MODE_DISABLED
+	rv._pick_goal()
+	check(rv.goal_node != wr, "a rival never picks your lost bot as a wreck to strip")
+	rv.goal_kind = "wreck"
+	rv.goal_node = wr
+	rv._act(rv.strip_time + 0.1)
+	check(wr.salvage.size() == n_parts and wr.salvage_scrap == 20 and rv.cargo_parts.is_empty(), "a rival already on it strips nothing")
+	rv.queue_free()
 	# Strip one part the way the loot window does, then extract.
 	var first: Dictionary = wr.salvage[0]
 	await _teleport(w, wr.global_position + Vector3(1.5, 0, 0))

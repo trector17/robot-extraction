@@ -187,6 +187,8 @@ func _ready() -> void:
 	var packed := LoadoutBag.load_into(player, junk_run)  # C84: pre-run loadout bag rides in the cargo
 	if not packed.is_empty():
 		log_msg("Loadout bag: %d packed spare%s in the cargo. Lost if the link is severed." % [packed.size(), "" if packed.size() == 1 else "s"])
+	if LoadoutBag.left_home_text() != "":
+		log_msg(LoadoutBag.left_home_text())
 	GameState.begin_run({"map": map_id, "zone": player_zone,
 		"zone_name": String(MapDB.zone(map_id, player_zone).get("name", player_zone)), "junk": junk_run, "packed": packed})
 

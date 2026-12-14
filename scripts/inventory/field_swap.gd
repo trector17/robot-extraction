@@ -73,7 +73,10 @@ static func wear(p: PlayerRobot, key: String, slot: String = "", jury: bool = fa
 	if not Holds.is_empty(inst):
 		return "Empty the %s's hold first." % pname
 	var jury_now := false
-	if not p.field_owned.has(uid) and not bool(inst.get(JUNK_MARK, false)) and not p.is_junk:
+	# Your own parts taken off mid-run were fitted at deploy: no new tier
+	# check. Packed spares (C84) never were, so they are checked like loot.
+	var fitted_before := p.field_owned.has(uid) and not p.field_packed.has(uid)
+	if not fitted_before and not bool(inst.get(JUNK_MARK, false)) and not p.is_junk:
 		var ptier := int(PartDB.get_part(id).get("tier", 1))
 		var why := HomeBase.tier_block_reason(ptier)
 		if why != "":
@@ -191,6 +194,7 @@ static func settle(p: PlayerRobot, extracted: bool) -> void:
 			if not seen.has(uid) and not worn.has(uid) and not GameState.get_instance(String(uid)).is_empty():
 				GameState.remove_part(String(uid), false)
 	p.field_owned.clear()
+	p.field_packed.clear()
 	p.field_hp.clear()
 	if not extracted:
 		if not p.is_junk:

@@ -33,6 +33,8 @@ func _frames(n: int) -> void:
 
 func _run() -> void:
 	GameState.save_path = "user://c84_loadout_bag_test_save.json"
+	HubState.save_path = "user://c84_loadout_bag_test_hub.json"
+	LootVault.save_path = "user://c84_loadout_bag_test_loot.json"
 	GameState.new_game()
 	LootVault.new_game()
 	LootVault.run_reset()
@@ -41,7 +43,11 @@ func _run() -> void:
 	await _test_sever()
 	await _test_extract()
 	_test_crash()
-	SafeSave.remove_all(GameState.save_path)
+	await _test_tier_lock()
+	await _test_cap_at_deploy()
+	for path in [GameState.save_path, HubState.save_path, LootVault.save_path]:
+		if FileAccess.file_exists(path):
+			SafeSave.remove_all(path)
 	print("\n%d checks, %d failures" % [checks, failures])
 	get_tree().quit(1 if failures > 0 else 0)
 
@@ -205,3 +211,90 @@ func _test_crash() -> void:
 	GameState.begin_run({"map": MapDB.default_map(), "zone": "outer", "zone_name": "Outer Yard", "junk": false, "packed": [rifle]})
 	check(GameState.settle_abandoned_run(), "the abandoned run settles")
 	check(GameState.get_instance(rifle).is_empty() and GameState.last_report.contains("Packed bag lost"), "a crash mid-run loses the packed spares too")
+
+
+
+func _weapon_of_tier(t: int) -> String:
+	var ids: Array = PartDB.parts.keys()
+	ids.sort()
+	for id in ids:
+		var p := PartDB.get_part(String(id))
+		if String(p.get("slot", "")) == "weapon" and int(p.get("tier", 0)) == t and not bool(p.get("companion_only", false)) and not PartDB.is_junk(String(id)):
+			return String(id)
+	return ""
+
+
+func _test_tier_lock() -> void:
+	print("-- packed spares over your assembly tier: tier lock and jury-rig cost")
+	LoadoutBag.clear()
+	var top := HomeBase.max_part_tier()
+	var t1 := _weapon_of_tier(top + 1)
+	var t2 := _weapon_of_tier(top + 2)
+	check(t1 != "" and t2 != "", "weapons one and two tiers over the assembly exist (%s, %s)" % [t1, t2])
+	var u1 := GameState.add_part(t1)
+	var u2 := GameState.add_part(t2)
+	GameState.get_instance(u1)["jury"] = true  # stale stash flag: no receipt
+	check(LoadoutBag.pack(u1) == "" and LoadoutBag.pack(u2) == "", "over-tier spares can be packed")
+	var w := await _world()
+	var p := w.player
+	check(p.field_owned.has(u1) and p.field_packed.has(u1), "packed spares are marked packed, not just owned")
+	var err := FieldSwap.wear(p, u2, "weapon_l")
+	check(err.contains("jury-rig") and String(p.loadout["weapon_l"]) != t2, "two tiers over: a packed spare can't be worn (%s)" % err)
+	var cost := int(HomeBase.jury_cost(top + 1).get("scrap", 0))
+	GameState.scrap = cost + 5
+	err = FieldSwap.wear(p, u1, "weapon_l")
+	check(err != "" and FieldSwap.jury_offer and String(p.loadout["weapon_l"]) != t1, "one tier over: wearing it asks for a jury-rig first (%s)" % err)
+	err = FieldSwap.wear(p, u1, "weapon_l", true)
+	check(err == "" and String(p.loadout["weapon_l"]) == t1 and bool(p.part_instances["weapon_l"].get("jury", false)), "with jury = true it is worn jury-rigged (%s)" % err)
+	check(GameState.scrap == 5, "the jury-rig cost was paid (%d of %d left)" % [GameState.scrap, cost + 5])
+	w.end_run(true)
+	await _frames(3)
+	check(GameState.is_equipped(u1) and GameState.is_jury_rigged(u1), "extract: the worn spare stays fitted, jury-rigged")
+	for slot in ["weapon_l", "weapon_r"]:
+		if String(GameState.equipped.get(slot, "")) == u1:
+			GameState.equip(slot, "")
+	GameState.remove_part(u1)
+	GameState.remove_part(u2)
+	w.queue_free()
+	await _frames(3)
+
+
+func _test_cap_at_deploy() -> void:
+	print("-- cell cap rechecked at deploy")
+	LoadoutBag.clear()
+	var chassis_uid := String(GameState.equipped["chassis"])
+	var chassis_id := String(GameState.loadout["chassis"])
+	# Big chassis in the bay: pack up to its cap.
+	var big := GameState.add_part("siege_body")
+	GameState.equipped["chassis"] = big
+	GameState.loadout["chassis"] = "siege_body"
+	var big_cap := LoadoutBag.cell_cap()
+	for i in 20:
+		var u := GameState.add_part("scrap_rifle")
+		if LoadoutBag.pack(u) != "":
+			GameState.remove_part(u)
+			break
+	var packed_n := LoadoutBag.packed().size()
+	# Switch to a small chassis: the packed list stays, the cap shrinks.
+	GameState.equipped["chassis"] = chassis_uid
+	GameState.loadout["chassis"] = chassis_id
+	var small_cap := LoadoutBag.cell_cap()
+	check(small_cap < big_cap and LoadoutBag.used_cells() > small_cap, "packed %d spares (%d cells) on a Siege Body, cap now %d on a %s" % [packed_n, LoadoutBag.used_cells(), small_cap, PartDB.part_name(chassis_id)])
+	var w := await _world()
+	var carried: Array = GameState.active_run.get("packed", [])
+	check(carried.size() < packed_n and LoadoutBag.used_cells(carried) <= small_cap, "deploy only takes what fits the cap (%d of %d, %d cells)" % [carried.size(), packed_n, LoadoutBag.used_cells(carried)])
+	var stayed := 0
+	for uid in LoadoutBag.packed():
+		if not carried.has(uid):
+			stayed += 1
+			check(not w.player.field_owned.has(uid) and not _in_bag(w.player, String(uid)), "an over-cap spare is not in the cargo")
+			break
+	check(stayed > 0 and LoadoutBag.left_home.size() == packed_n - carried.size(), "the excess stays in the stash, still packed")
+	check(LoadoutBag.left_home_text().contains("stayed in the stash"), "deploy says so: %s" % LoadoutBag.left_home_text())
+	w.end_run(false)
+	await _frames(3)
+	check(LoadoutBag.packed().size() == packed_n - carried.size(), "a sever only costs the spares that rode along")
+	GameState.loadout["chassis"] = chassis_id
+	LoadoutBag.clear()
+	w.queue_free()
+	await _frames(3)

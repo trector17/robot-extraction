@@ -150,23 +150,51 @@ static func candidates() -> Array:
 
 
 # ------------------------------------------------------------ the run
+## Names of packed spares the last load_into() left at home (over the cell
+## cap of the deployed build, or no room for the shape).
+static var left_home: Array[String] = []
+
+
 ## Deployment: puts a copy of every packed part into the player's bag as
 ## your own part. Returns the uids that went along (what a sever costs).
+## The cell cap is checked again against the deployed build (the chassis may
+## have changed since packing): spares past it stay in the stash.
+## Packed spares are also marked in PlayerRobot.field_packed: they were never
+## fitted, so wearing one mid-run still goes through the assembly tier lock
+## and the jury-rig cost (FieldSwap.wear).
 static func load_into(p: PlayerRobot, junk: bool) -> Array:
 	var carried: Array = []
+	left_home = []
 	if p == null or junk:
 		return carried
+	var cap := cell_cap()
+	var used := 0
 	for uid in packed():
 		var inst := GameState.get_instance(String(uid))
+		var size := InvItems.part_size(String(inst["id"]))
+		if used + size.x * size.y > cap:
+			left_home.append(PartDB.part_name(String(inst["id"])))
+			continue
 		var copy: Dictionary = inst.duplicate(true)
-		var err := CargoOps.put_in(p, {"kind": "part", "id": String(inst["id"]), "ref": copy, "size": InvItems.part_size(String(inst["id"]))})
+		copy.erase("jury")  # a stale stash flag is no receipt: a jury fit is paid in the field
+		var err := CargoOps.put_in(p, {"kind": "part", "id": String(inst["id"]), "ref": copy, "size": size})
 		if err != "":
+			left_home.append(PartDB.part_name(String(inst["id"])))
 			continue  # build changed shape since packing: it stays home
+		used += size.x * size.y
 		p.field_owned[String(uid)] = true
+		p.field_packed[String(uid)] = true
 		carried.append(String(uid))
 	if not carried.is_empty():
 		p.cargo_layout = p.cargo_bag().layout_dict()
 	return carried
+
+
+## Deploy log line for spares load_into() left at home ("" if none).
+static func left_home_text() -> String:
+	if left_home.is_empty():
+		return ""
+	return "Loadout bag over this build's limit (%d cells): %s stayed in the stash." % [cell_cap(), ", ".join(left_home)]
 
 
 ## End of a run (GameState.finish_run, after FieldSwap.settle). `carried` is

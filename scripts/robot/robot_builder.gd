@@ -333,6 +333,7 @@ static func build(root: Node3D, loadout: Dictionary, team: String) -> Dictionary
 		var paint: Variant = load(PAINT_PATH)
 		if paint and paint.has_method("apply"):
 			paint.apply(root, loadout, team)
+	RobotLOD.apply(root)  # C52: small details stop drawing past ~50 m
 	return info
 
 
@@ -571,6 +572,8 @@ static func _build_core(pv: Node3D, tier: int, col: Color, gc: Color, anim: Robo
 	var sm := SphereMesh.new()
 	sm.radius = 0.24
 	sm.height = 0.48
+	sm.radial_segments = 24   # C52: Godot's default 64 x 32 is 4k triangles per core
+	sm.rings = 12
 	sphere.mesh = sm
 	sphere.material_override = make_mat(gc, true, 3.0)
 	_finish(sphere, pv, Vector3(0, 0, 0.08), gc, "none")

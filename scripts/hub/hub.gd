@@ -88,6 +88,7 @@ func _ready() -> void:
 	focus_cam.far = 300
 	add_child(focus_cam)
 	_load_modules()
+	DrawDistance.attach(self, 0.4)  # C52: small props fade past ~30-55 m, big ones at the draw distance
 	HubState.wallet_changed.connect(_refresh_wallet)
 	HubState.fame_rank_up.connect(_on_fame_rank_up)
 	HubState.profile_changed.connect(_refresh_wallet)  # callsign + rank line

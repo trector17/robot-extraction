@@ -156,9 +156,12 @@ static func describe(e: Dictionary, fit_hint: String = "") -> String:
 			var lock_t := int(p.get("tier", 0))
 			if HomeBase.is_tier_locked(lock_t):
 				lines.append("LOCKED: %s.%s" % [HomeBase.tier_lock_label(lock_t),
-					" Can be jury-rigged now%s (affixes off, condition capped at %d%%)." % [": " + fit_hint if fit_hint != "" else "", int(HomeBase.JURY_CONDITION_CAP * 100.0)] if HomeBase.can_jury_rig(lock_t) else " Keep it for later."])
+					" Can be jury-rigged now%s (affixes off, condition capped at %d%%; %s)." % [": " + fit_hint if fit_hint != "" else "", int(HomeBase.JURY_CONDITION_CAP * 100.0), HomeBase.jury_cost_text(lock_t)] if HomeBase.can_jury_rig(lock_t) else " Keep it for later."])
 			if not inst.is_empty() and not bool(inst.get("plain", false)):
-				lines.append("Condition %d%%%s%s" % [int(float(inst.get("condition", 1.0)) * 100.0),
+				var cond_s := "%d%%" % int(float(inst.get("condition", 1.0)) * 100.0)
+				if BuildStats.is_jury(id, inst) and float(inst.get("condition", 1.0)) > HomeBase.JURY_CONDITION_CAP:
+					cond_s += " (works as %d%%: jury-rigged)" % int(HomeBase.JURY_CONDITION_CAP * 100.0)  # C123
+				lines.append("Condition %s%s%s" % [cond_s,
 					"  ·  %d star%s" % [int(inst.get("stars", 0)), "" if int(inst.get("stars", 0)) == 1 else "s"] if int(inst.get("stars", 0)) > 0 else "",
 					"  ·  refine +%d" % int(inst.get("refine", 0)) if int(inst.get("refine", 0)) > 0 else ""])
 			elif bool(inst.get("plain", false)):

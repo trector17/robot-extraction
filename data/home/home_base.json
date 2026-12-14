@@ -3,6 +3,7 @@
   "unlock_level": 5,
   "lot_cost": {"credits": 2500, "scrap": 200},
   "bay_max_tier": 2,
+  "jury_rig": {"_readme": "C123: fitting a part one tier over your assembly (jury-rig) costs Scrap per fit (by part tier) and the part wears faster while jury-rigged (wear_mult x the normal end-of-run wear). Its condition already counts as at most HomeBase.JURY_CONDITION_CAP (60%).", "scrap_by_tier": {"3": 40, "4": 120, "5": 300}, "wear_mult": 2.0},
   "built_with_lot": ["pilot_station", "assembly", "planner"],
   "stations": [
     {"id": "pilot_station", "name": "Pilot Station", "room": "base",

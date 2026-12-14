@@ -1,0 +1,13 @@
+{
+  "_readme": "C57 persistent wreck recovery (scripts/deploy/wreck_recovery.gd). When a run ends in a severed link (death, raid clock, quit, crash), the bot's wreck stays in that map with some of what it lost. Junkyard bot runs leave no wreck. Recall-tagged parts came home, so they are never in the wreck. A nemesis kill keeps the part it stole.",
+  "enabled": true,
+  "expires_after_runs": 2,
+  "equipped_keep_chance": 0.75,
+  "haul_keep_chance": 0.5,
+  "scrap_keep": 0.5,
+  "condition_mult": 0.85,
+  "max_parts": 8,
+  "scavenged_per_run": 1,
+  "scrap_decay": 0.5,
+  "beacon_offset": 2.6
+}

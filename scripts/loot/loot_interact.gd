@@ -317,8 +317,14 @@ static func give_drops(p: PlayerRobot, drops: Array, origin: Node3D) -> Array:
 					left.append(d)
 			"scrap":
 				var amt := int(d.get("amount", 0))
+				var hot := EnemyDirector.hot_mult(p, "scrap_mult")  # C62: HOT ZONE pays more
+				if hot != 1.0 and amt > 0:
+					var base := amt
+					amt = int(round(amt * hot))
+					p._log("+ %d Scrap (HOT ZONE +%d)" % [amt, amt - base])
+				else:
+					p._log("+ %d Scrap" % amt)
 				p.cargo_scrap += amt
-				p._log("+ %d Scrap" % amt)
 			"item":
 				# Valuables take cargo grid cells (stacking per cell). What
 				# doesn't fit stays behind in the container.

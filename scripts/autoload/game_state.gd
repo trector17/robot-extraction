@@ -45,6 +45,8 @@ var active_run: Dictionary = {}
 ## they were clipped. A Red Yard death keeps the parts in these slots first;
 ## any tags left over still go to the highest-tier parts.
 var recall_slots: Array = []
+## C57: wrecks of lost bots still lying in a map (scripts/deploy/wreck_recovery.gd).
+var lost_wrecks: Array = []
 var _boot_save_path: String = ""   # the save the boot-time settle belongs to
 
 
@@ -202,6 +204,7 @@ func add_part(part: Variant, condition: float = 1.0) -> String:
 	if not PartDB.parts.has(String(inst.get("id", ""))):
 		push_warning("GameState.add_part: unknown part %s" % inst.get("id", ""))
 		return ""
+	inst.erase("jury")  # C123: a part entering the stash isn't fitted (equip() sets it again)
 	if String(inst.get("uid", "")) == "" or get_instance(String(inst["uid"])).size() > 0:
 		inst["uid"] = "p_%d" % next_uid
 		next_uid += 1
@@ -385,7 +388,9 @@ func is_equipped(uid: String) -> bool:
 ## jury = true to fit a part one tier over your assembly "jury-rigged":
 ## its affixes are off and its condition counts as at most 60%
 ## (HomeBase.JURY_*, applied in BuildStats.effective_part).
-func equip(slot: String, uid: String, jury: bool = false) -> String:
+## C123: a fresh jury-rig costs Scrap (HomeBase.jury_cost, data/home);
+## pay = false re-fits one already paid for (field settle).
+func equip(slot: String, uid: String, jury: bool = false, pay: bool = true) -> String:
 	if not PartDB.SLOT_TYPES.has(slot):
 		return "Unknown slot %s." % slot
 	if uid == "":
@@ -409,6 +414,13 @@ func equip(slot: String, uid: String, jury: bool = false) -> String:
 			return tier_why
 		if not HomeBase.can_jury_rig(tier):
 			return "Too far over your assembly to jury-rig. " + tier_why
+		# Not fitted, so this is a fresh fit: a "jury" flag left on a stashed
+		# part (jury-rigged in the field, bagged, extracted) is no receipt.
+		if pay:
+			var short := HomeBase.jury_pay_block(tier)
+			if short != "":
+				return short
+			HomeBase.pay_jury(tier, String(p.get("name", "")))
 		inst["jury"] = true
 	elif tier_why == "" and not _loading:
 		inst.erase("jury")  # fits properly now (assembly upgraded)
@@ -562,7 +574,10 @@ func apply_wear(amount: float) -> void:
 	for inst in equipped_instances().values():
 		if String(PartDB.get_part(String(inst["id"])).get("slot", "")) == "chip":
 			continue
-		inst["condition"] = maxf(0.0, float(inst["condition"]) - amount)
+		var a := amount
+		if BuildStats.is_jury(String(inst["id"]), inst):
+			a *= HomeBase.jury_wear_mult()  # C123: jury-rigged parts strain harder
+		inst["condition"] = maxf(0.0, float(inst["condition"]) - a)
 
 
 # ------------------------------------------------------------- run results
@@ -647,9 +662,11 @@ func begin_run(info: Dictionary) -> void:
 
 ## Called by DeployWorld when the pilot changes zone (the death rule follows
 ## the zone). Once committed to the Red Yard it stays committed.
-func set_run_zone(zone: String, zone_name: String, committed_red: bool = false) -> void:
+func set_run_zone(zone: String, zone_name: String, committed_red: bool = false, pos: Variant = null) -> void:
 	if active_run.is_empty():
 		return
+	if pos is Vector3:  # C57: last known spot, for a crash wreck
+		active_run["pos"] = [(pos as Vector3).x, (pos as Vector3).z]
 	active_run["zone"] = zone
 	active_run["zone_name"] = zone_name
 	if committed_red:
@@ -685,8 +702,16 @@ func settle_abandoned_run() -> bool:
 	if lv and lv.has_method("run_reset"):
 		lv.call("run_reset")  # nothing from that run was ever banked
 	ExtractStreak.settle(false, junk)  # C58: a crash mid-run counts as a severed link
+	# C57 / D7: a crash leaves a wreck like any severed link, at the last
+	# known spot (the haul was never saved, so only the lost parts are in it).
+	var wreck := {}
+	if not junk:
+		var last_pos: Array = run.get("pos", MapDB.get_map(map_id).get("spawn", [0, 0]))
+		var wpos := Vector3(float(last_pos[0]), 0.0, float(last_pos[last_pos.size() - 1]))
+		wreck = WreckRecovery.build_record(map_id, zone, zname, wpos, 0.0, loadout, WreckRecovery.lost_instances(lost), [], 0)
 	finish_run(false, [], 0, junk, lost, zname, WEAR_LINK_DROP)
 	last_report = "[Game closed mid-run] " + last_report.replace("Lost the haul: no parts and 0 Scrap.", "Lost the haul.")
+	last_report += WreckRecovery.after_run(wreck)
 	save_game()
 	return true
 
@@ -742,6 +767,7 @@ func new_game() -> void:
 	deploy_map = ""
 	active_run = {}
 	recall_slots = []
+	lost_wrecks = []
 	last_report = "New pilot registered. Starter parts are in your stash."
 	FieldTips.reset()  # C25: a new pilot sees the first-time tips again
 	save_game()
@@ -769,6 +795,7 @@ func save_game() -> void:
 		"deploy_map": deploy_map,
 		"active_run": active_run,  # run integrity: non-empty = closed mid-run
 		"recall_slots": recall_slots,  # C7: slots the Recall Tags are clipped to
+		"lost_wrecks": lost_wrecks,  # C57: wrecks waiting to be recovered
 		"nemesis": NemesisRoster.to_dict(),  # nemesis: rival pilot roster
 		"tips_seen": FieldTips.to_list(),  # C25: first-time tips already shown
 	})
@@ -837,6 +864,9 @@ func load_game() -> void:
 			if equip(slot, String(eq.get(slot, ""))) != "":
 				equipped[slot] = ""
 		_loading = false
+		for inst in inventory:
+			if not is_equipped(String(inst.get("uid", ""))):
+				inst.erase("jury")  # stale flag from an older save (C123)
 	# Slots added after a save was made (AI chip, head): grant their starter part once.
 	var sg: Variant = data.get("starters_granted", [])
 	starters_granted = sg if sg is Array else []
@@ -879,6 +909,8 @@ func load_game() -> void:
 		for rslot in rs:
 			if PartDB.SLOTS.has(String(rslot)) and not recall_slots.has(String(rslot)):
 				recall_slots.append(String(rslot))
+	var lw: Variant = data.get("lost_wrecks", [])  # C57: old saves have none
+	lost_wrecks = (lw as Array).filter(func(w: Variant) -> bool: return w is Dictionary) if lw is Array else []
 	NemesisRoster.from_dict(data.get("nemesis"))  # nemesis: old saves load an empty roster
 	FieldTips.load_from(data.get("tips_seen", []))  # C25: old saves show every tip once
 

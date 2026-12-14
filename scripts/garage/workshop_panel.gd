@@ -1,5 +1,5 @@
 extends TabContainer
-## Workshop tabs: Repair, Fuse, Refine, Break down, Fabricate, Research and
+## Workshop tabs: Repair, Fuse, Refine, Affixes (C77 reroll), Break down, Fabricate, Research and
 ## the Companion bay. All rules live in Workshop (scripts/builder/workshop.gd);
 ## this panel lists what is possible, shows costs and calls the actions.
 ## Emits action_done(message, ok) after every action so the garage can
@@ -12,15 +12,16 @@ const Style := preload("res://scripts/garage/garage_style.gd")
 const PartCard := preload("res://scripts/garage/part_card.gd")
 const COMPANION_PANEL := "res://scripts/companion/companion_panel.gd"
 
-const TAB_KEYS: Array[String] = ["repair", "fuse", "refine", "breakdown", "fabricate", "research", "companion"]
+const TAB_KEYS: Array[String] = ["repair", "fuse", "refine", "affixes", "breakdown", "fabricate", "research", "companion"]
 const TAB_TITLES := {
-	"repair": "Repair", "fuse": "Fuse", "refine": "Refine", "breakdown": "Break down",
+	"repair": "Repair", "fuse": "Fuse", "refine": "Refine", "affixes": "Affixes", "breakdown": "Break down",
 	"fabricate": "Fabricate", "research": "Research", "companion": "Companion",
 }
 const TAB_HELP := {
-	"repair": "Worn parts lose health and damage. Repairs restore them to 100%.",
-	"fuse": "Fuse 3 copies of the same part at the same star level: the kept part gains a star (+6% stats) and is fully repaired. The other two are destroyed.",
-	"refine": "Refining raises a part one tier (+10% stats). Up to +2. The part must be above 50% condition.",
+	"repair": "Worn parts lose health and damage. Repairs restore them to 100%. Scrap-tier parts cost only Scrap; better parts also cost Credits.",
+	"fuse": "Fuse 3 copies of the same part at the same star level: the kept part gains a star (+6% stats) and is fully repaired. The other two are destroyed. Costs Scrap and Credits, more for higher tiers and stars.",
+	"refine": "Refining raises a part one tier (+10% stats). Up to +2. The part must be above 50% condition. Reaching Refined or higher rolls a new affix (or upgrades the weakest one). Costs Scrap and Credits, priced by the tier it becomes.",
+	"affixes": "Reroll one affix of a part into a fresh one; the others stay locked in. Costs Scrap and Credits by tier, and each reroll of the same copy costs 50% more.",
 	"breakdown": "Break unequipped parts down into Scrap. Value depends on tier, refine, stars and condition. Junk parts are worthless.",
 	"fabricate": "Build fresh, perfect-condition parts from Scrap. Some recipes need research first.",
 	"research": "Research projects unlock fabricator recipes. Finish prerequisites to open new branches.",
@@ -129,6 +130,8 @@ func refresh() -> void:
 			_fill_fuse(top, list)
 		"refine":
 			_fill_refine(top, list)
+		"affixes":
+			_fill_affixes(top, list)
 		"breakdown":
 			_fill_breakdown(top, list)
 		"fabricate":
@@ -149,6 +152,8 @@ func _empty_text(key: String) -> String:
 			return "No duplicates yet. Collect 3 copies of a part at the same star level."
 		"refine":
 			return "No refinable parts. Junk and Mystic parts can't be refined."
+		"affixes":
+			return "No parts with affixes yet. Refined, Legendary and Mystic parts carry them, and refining a part to Refined adds one."
 		"breakdown":
 			return "No spare parts to break down (equipped and junk parts are kept)."
 		"fabricate":
@@ -202,8 +207,22 @@ func _row(list: Control, uid: String, info: String, btn_text: String, enabled: b
 	return b
 
 
-func _cost_color(cost: int) -> Color:
-	return Style.SCRAP if GameState.scrap >= cost else Style.BAD
+func _cost_color(cost: int, cr: int = 0) -> Color:
+	return Style.SCRAP if Workshop.can_pay(cost, cr) else Style.BAD
+
+
+## C76: put the Scrap + Credits price on an action button. When the pilot is
+## short the button stays pressable (the press explains what's missing), but
+## turns red and its tooltip says how much is short.
+func _price_button(b: Button, verb: String, scrap: int, cr: int) -> void:
+	b.text = "%s  ·  %s" % [b.text, Workshop.cost_text(scrap, cr)]
+	b.custom_minimum_size.x = maxf(b.custom_minimum_size.x, 200.0 if cr > 0 else 150.0)
+	var why := Workshop.short_message(verb, scrap, cr)
+	if why != "":
+		b.add_theme_color_override("font_color", Style.BAD)
+		b.add_theme_color_override("font_hover_color", Style.BAD)
+		b.tooltip_text = why
+	Currency.on_button(b, "credits" if cr > 0 else "scrap", 16)
 
 
 func _focus_note(top: Control, text: String) -> void:
@@ -237,22 +256,24 @@ func _damaged() -> Array:
 
 
 func _fill_repair(top: Control, list: Control) -> void:
-	var total := 0
-	for inst in GameState.equipped_instances().values():
-		total += Workshop.repair_cost(String(inst["uid"]))
+	var total := Workshop.equipped_repair_total()
+	var total_cr := Workshop.equipped_repair_credits()
 	var hb := HBoxContainer.new()
 	top.add_child(hb)
-	var b := Style.accent_button("Repair all equipped  (%d Scrap)" % total if total > 0 else "Equipped parts are pristine", 15)
+	var b := Style.accent_button("Repair all equipped  (%s)" % Workshop.cost_text(total, total_cr) if total > 0 else "Equipped parts are pristine", 15)
+	b.name = "RepairAll"
 	b.disabled = total <= 0 or GameState.scrap <= 0
 	b.pressed.connect(repair_all)
+	if total_cr > 0:
+		Currency.on_button(b, "credits", 16)
 	hb.add_child(b)
-	if total > GameState.scrap:
+	if not Workshop.can_pay(total, total_cr):
 		hb.add_child(Style.label("Not enough for everything: cheapest repairs first.", 12, Style.WARN))
 	# Free field patch (NEWBIE-1): only when you can't pay and parts are below 50%.
 	if Workshop.field_patch_block() == "":
 		var fp := Style.button("FREE FIELD PATCH: %d part%s → %d%%" % [Workshop.field_patch_targets().size(), "" if Workshop.field_patch_targets().size() == 1 else "s", int(Workshop.FIELD_PATCH_LEVEL * 100.0)], 15)
 		fp.name = "FieldPatch"
-		fp.tooltip_text = "Short on Scrap? The bay crew patches every fitted part below %d%% back up to %d%% for free.\nA full repair to 100%% still costs Scrap. Sell Scrap-worthy loot or run the free Junkyard Bot to earn it." % [int(Workshop.FIELD_PATCH_LEVEL * 100.0), int(Workshop.FIELD_PATCH_LEVEL * 100.0)]
+		fp.tooltip_text = "Short on Scrap? The bay crew patches every fitted part below %d%% back up to %d%% for free.\nA full repair to 100%% still costs Scrap (and Credits above Scrap tier). Sell Scrap-worthy loot or run the free Junkyard Bot to earn it." % [int(Workshop.FIELD_PATCH_LEVEL * 100.0), int(Workshop.FIELD_PATCH_LEVEL * 100.0)]
 		fp.add_theme_color_override("font_color", Style.GOOD)
 		fp.pressed.connect(field_patch)
 		hb.add_child(fp)
@@ -260,15 +281,18 @@ func _fill_repair(top: Control, list: Control) -> void:
 	for inst in items:
 		var uid := String(inst["uid"])
 		var c := Workshop.repair_cost(uid)
-		_row(list, uid, "%d%% → 100%%   ·   %d Scrap" % [int(floor(float(inst["condition"]) * 100.0 + 0.001)), c],
-			"Repair", GameState.scrap >= c, repair_part.bind(uid), _cost_color(c))
+		var cr := Workshop.repair_credits(uid)
+		var rb := _row(list, uid, "%d%% → 100%%" % int(floor(float(inst["condition"]) * 100.0 + 0.001)),
+			"Repair", true, repair_part.bind(uid), _cost_color(c, cr))
+		_price_button(rb, "repair", c, cr)
 
 
 func repair_part(uid: String) -> String:
 	var name := PartDB.part_name(String(GameState.get_instance(uid).get("id", "")))
 	var c := Workshop.repair_cost(uid)
+	var cr := Workshop.repair_credits(uid)
 	var err := Workshop.repair(uid)
-	_done(err, "Repaired %s for %d Scrap." % [name, c])
+	_done(err, "Repaired %s for %s." % [name, Workshop.cost_text(c, cr)])
 	return err
 
 
@@ -282,9 +306,9 @@ func field_patch() -> String:
 func repair_all() -> int:
 	var spent := Workshop.repair_all_equipped()
 	if spent > 0:
-		_done("", "Repaired equipped parts for %d Scrap." % spent)
+		_done("", "Repaired equipped parts for %s." % Workshop.cost_text(spent, Workshop.last_repair_all_credits))
 	else:
-		_done("Nothing repaired (not enough Scrap, or nothing damaged).", "")
+		_done("Nothing repaired (not enough Scrap or Credits, or nothing damaged).", "")
 	return spent
 
 
@@ -337,20 +361,23 @@ func _fill_fuse(top: Control, list: Control) -> void:
 		var stars := int(inst["stars"])
 		var partners := int(g["partners"])
 		var c := Workshop.fuse_cost(uid)
+		var cr := Workshop.fuse_credits(uid)
 		var need := Workshop.FUSE_COUNT - 1 - partners
 		var from_s := Style.stars_text(stars) if stars > 0 else "0★"
-		var info := "%s → %s   ·   %d Scrap" % [from_s, Style.stars_text(stars + 1), c]
+		var info := "%s → %s" % [from_s, Style.stars_text(stars + 1)]
 		if need > 0:
 			info = "%s → %s   ·   need %d more spare cop%s" % [from_s, Style.stars_text(stars + 1), need, "y" if need == 1 else "ies"]
-		_row(list, uid, info, "Fuse", need <= 0 and GameState.scrap >= c, fuse_part.bind(uid),
-			_cost_color(c) if need <= 0 else Style.TEXT_FAINT)
+		var fb := _row(list, uid, info, "Fuse", need <= 0, fuse_part.bind(uid),
+			_cost_color(c, cr) if need <= 0 else Style.TEXT_FAINT)
+		_price_button(fb, "fuse", c, cr)
 
 
 func fuse_part(uid: String) -> String:
 	var inst := GameState.get_instance(uid)
 	var name := PartDB.part_name(String(inst.get("id", "")))
+	var cost := Workshop.cost_text(Workshop.fuse_cost(uid), Workshop.fuse_credits(uid))
 	var err := Workshop.fuse(uid)
-	_done(err, "Fused %s: now %s" % [name, Style.stars_text(int(GameState.get_instance(uid).get("stars", 0)))])
+	_done(err, "Fused %s: now %s, for %s." % [name, Style.stars_text(int(GameState.get_instance(uid).get("stars", 0))), cost])
 	return err
 
 
@@ -362,21 +389,89 @@ func _fill_refine(top: Control, list: Control) -> void:
 	for inst in items:
 		var uid := String(inst["uid"])
 		var c := Workshop.refine_cost(uid)
+		var cr := Workshop.refine_credits(uid)
 		var t := Style.part_tier(String(inst["id"]), inst)
-		var info := "+%d → +%d  (%s → %s)   ·   %d Scrap" % [int(inst["refine"]), int(inst["refine"]) + 1, PartDB.TIER_NAMES[t], PartDB.TIER_NAMES[mini(t + 1, PartDB.TIER_NAMES.size() - 1)], c]
-		var ok := GameState.scrap >= c
-		var col := _cost_color(c)
+		var info := "+%d → +%d  (%s → %s)" % [int(inst["refine"]), int(inst["refine"]) + 1, PartDB.TIER_NAMES[t], PartDB.TIER_NAMES[mini(t + 1, PartDB.TIER_NAMES.size() - 1)]]
+		var next: Dictionary = inst.duplicate()
+		next["refine"] = int(inst["refine"]) + 1
+		var tgt := Workshop.affix_target(next)
+		if tgt > (inst.get("affixes", []) as Array).size():
+			info += "\n+ rolls a new affix"
+		elif tgt > 0:
+			info += "\n+ upgrades its weakest affix"
+		var ok := true
+		var col := _cost_color(c, cr)
 		if float(inst["condition"]) < 0.5:
 			info += "\nRepair above 50% first"
 			ok = false
 			col = Style.WARN
-		_row(list, uid, info, "Refine", ok, refine_part.bind(uid), col)
+		var b := _row(list, uid, info, "Refine", ok, refine_part.bind(uid), col)
+		_price_button(b, "refine", c, cr)
 
 
 func refine_part(uid: String) -> String:
 	var name := PartDB.part_name(String(GameState.get_instance(uid).get("id", "")))
+	var cost := Workshop.cost_text(Workshop.refine_cost(uid), Workshop.refine_credits(uid))
 	var err := Workshop.refine(uid)
-	_done(err, "Refined %s to +%d." % [name, int(GameState.get_instance(uid).get("refine", 0))])
+	var note := (" " + Workshop.last_affix_note) if Workshop.last_affix_note != "" else ""
+	_done(err, "Refined %s to +%d for %s.%s" % [name, int(GameState.get_instance(uid).get("refine", 0)), cost, note])
+	return err
+
+
+# ----------------------------------------------------------------- affixes
+## C77: one row per part with affixes; one priced Reroll button per affix.
+func _fill_affixes(top: Control, list: Control) -> void:
+	var items := _sorted_equipped_first(GameState.inventory.filter(func(i: Dictionary) -> bool: return Workshop.can_reroll(String(i["uid"]))))
+	if focus_uid != "" and not GameState.get_instance(focus_uid).is_empty() and not Workshop.can_reroll(focus_uid):
+		_focus_note(top, "%s has no affixes to reroll." % PartDB.part_name(String(GameState.get_instance(focus_uid)["id"])))
+	for inst in items:
+		var uid := String(inst["uid"])
+		var c := Workshop.reroll_cost(uid)
+		var cr := Workshop.reroll_credits(uid)
+		var afx: Array = inst["affixes"]
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		list.add_child(row)
+		var card: Control = PartCard.new(uid, "", true)
+		card.custom_minimum_size = Vector2(230, 0)
+		card.call("set_selected", uid == focus_uid)
+		card.connect("clicked", func(u: String) -> void: set_focus(u); part_focused.emit(u))
+		row.add_child(card)
+		var col := VBoxContainer.new()
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_child(col)
+		var n := int(inst.get("rerolls", 0))
+		if n > 0:
+			col.add_child(Style.label("Rerolled %d×" % n, 11, Style.TEXT_FAINT))
+		for i in afx.size():
+			var line := HBoxContainer.new()
+			line.add_theme_constant_override("separation", 8)
+			col.add_child(line)
+			var q := Loot.affix_quality(afx[i])
+			var l := Style.label("%s  %s" % [Loot.describe_affix(afx[i]), _quality_pips(q)], 13, Style.GOOD if q >= 0.8 else Style.TEXT_DIM)
+			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			l.tooltip_text = "Roll quality %d%% of the best possible." % int(round(q * 100.0))
+			line.add_child(l)
+			var b := Style.button("Reroll", 13)
+			b.name = "Reroll%d" % i
+			b.custom_minimum_size = Vector2(150, 30)
+			b.pressed.connect(reroll_affix.bind(uid, i))
+			line.add_child(b)
+			_price_button(b, "reroll", c, cr)
+
+
+## Five pips showing how close a roll is to its best.
+func _quality_pips(q: float) -> String:
+	var n := clampi(int(round(q * 5.0)), 0, 5)
+	return "●".repeat(n) + "○".repeat(5 - n)
+
+
+func reroll_affix(uid: String, index: int) -> String:
+	var name := PartDB.part_name(String(GameState.get_instance(uid).get("id", "")))
+	var cost := Workshop.cost_text(Workshop.reroll_cost(uid), Workshop.reroll_credits(uid))
+	var err := Workshop.reroll_affix(uid, index)
+	_done(err, "Rerolled %s for %s: %s" % [name, cost, Workshop.last_affix_note])
 	return err
 
 
@@ -396,6 +491,7 @@ func _fill_breakdown(top: Control, list: Control) -> void:
 	if not items.is_empty():
 		top.add_child(Style.label("%d spare parts worth %d Scrap in total." % [items.size(), total], 12, Style.TEXT_FAINT))
 	top.add_child(Style.label("LOCK keeps a copy safe: it can't be sold, fenced, broken down, recycled or fused away.", 12, Style.TEXT_FAINT))
+	_bulk_breakdown_row(top)
 	for inst in items:
 		var uid := String(inst["uid"])
 		var v := Workshop.breakdown_value(uid)
@@ -412,6 +508,63 @@ func _fill_breakdown(top: Control, list: Control) -> void:
 		if confirming:
 			b.add_theme_color_override("font_color", Style.BAD)
 			b.add_theme_color_override("font_hover_color", Style.BAD)
+
+
+## C81: one button breaks down every extra copy (your best copy of each
+## part stays, and so does anything fitted, locked or in a stored build).
+## First press shows the total and any warning, the second does it.
+const BULK_KEY := "bulk:extras"
+
+
+static func bulk_extras() -> Array[String]:
+	return BulkPick.extras(func(uid: String) -> bool: return Workshop.breakdown_value(uid) > 0)
+
+
+func _bulk_breakdown_row(top: Control) -> void:
+	var u := bulk_extras()
+	if u.is_empty():
+		return
+	var v := BulkPick.total(u, func(inst: Dictionary) -> int: return Workshop.breakdown_value(String(inst["uid"])))
+	var confirming := _confirm_uid == BULK_KEY
+	var w := BulkPick.warnings(u)
+	var txt := "Break down %d extra copies for +%d Scrap" % [u.size(), v]
+	if confirming:
+		txt = "Confirm: break down %d parts for +%d Scrap?" % [u.size(), v]
+	var b := Style.button(txt, 13)
+	b.tooltip_text = "Keeps your best copy of each part, and anything fitted, locked or in a stored build"
+	b.pressed.connect(func() -> void: breakdown_extras())
+	if confirming:
+		b.add_theme_color_override("font_color", Style.BAD)
+	top.add_child(b)
+	if confirming and not w.is_empty():
+		var l := Style.label("Careful: " + BulkPick.warning_line(w, 3) + ".", 12, Style.WARN)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		top.add_child(l)
+
+
+## First call arms, the second breaks every extra copy down. Returns the
+## Scrap gained (0 = armed or nothing to do).
+func breakdown_extras() -> int:
+	var u := bulk_extras()
+	if u.is_empty():
+		return 0
+	if _confirm_uid != BULK_KEY:
+		_confirm_uid = BULK_KEY
+		refresh()
+		action_done.emit("Click again to break down %d extra copies." % u.size(), true)
+		return 0
+	_confirm_uid = ""
+	var n := 0
+	var total := 0
+	for uid in u:
+		var v := Workshop.breakdown_value(uid)
+		if Workshop.breakdown(uid) == "":
+			n += 1
+			total += v
+	if focus_uid != "" and GameState.get_instance(focus_uid).is_empty():
+		focus_uid = ""
+	_done("", "Broke down %d extra copies for %d Scrap." % [n, total])
+	return total
 
 
 func toggle_lock(uid: String) -> void:

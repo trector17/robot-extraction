@@ -42,6 +42,9 @@ func _first_spare(part_type: String) -> String:
 func _run() -> void:
 	print("== Garage UI test ==")
 	GameState.save_path = "user://garage_test_save.json"
+	# C76: repair/refine/fuse spend hub Credits, so keep the hub save throwaway too.
+	HubState.save_path = "user://garage_test_hub.json"
+	HubState.new_game()
 	GameState.new_game()
 	# Give the pilot one of every part so the UI is tested at full catalog size.
 	for id in PartDB.parts:
@@ -272,7 +275,7 @@ func _run() -> void:
 
 	ws.call("show_tab", "companion")
 	await _frames(1)
-	check((ws as TabContainer).get_tab_count() == 7, "workshop has 7 tabs including Companion")
+	check((ws as TabContainer).get_tab_count() == 8, "workshop has 8 tabs including Affixes and Companion")
 
 	# Every tab renders without errors.
 	for key in ["repair", "fuse", "refine", "breakdown", "fabricate", "research"]:

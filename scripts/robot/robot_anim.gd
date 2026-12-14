@@ -295,9 +295,14 @@ func _pose(pv: Node3D, offset: Vector3) -> void:
 
 ## The root's rest pose is read whenever it is not being posed, so scaling
 ## applied after setup (CompanionRobot._shrink, the convoy hauler) is kept.
+## C66's limp (DamageLook) is left out, or each hit would bake it in for good.
 func _capture_rest() -> void:
 	if not _body_live and _topple_t < 0.0:
-		_root_rest = root.transform
+		var t := root.transform
+		var dl := _bot.get_node_or_null("DamageLook") if _bot else null
+		if dl and dl.has_method("unlimped"):
+			t = dl.unlimped(t)
+		_root_rest = t
 
 
 ## Body kick away from the last hit. `strength` 0..1; `big` = stagger.

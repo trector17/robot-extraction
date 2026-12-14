@@ -31,6 +31,22 @@
     "legs_speed_min_mult": 0.6
   },
 
+  "damage_looks": {
+    "_readme": "C66 visible damage states (scripts/robot/damage_look.gd). Severity 0..1 past the location thresholds above.",
+    "threshold": 0.5,
+    "spark_at": 0.5,
+    "spark_interval_min": 0.2,
+    "spark_interval_max": 0.9,
+    "smoke_thickness": 0.5,
+    "fx_range": 60.0,
+    "droop_max_deg": 26.0,
+    "droop_roll_deg": 6.0,
+    "droop_twitch_deg": 6.0,
+    "limp_dip": 0.08,
+    "limp_lean_deg": 2.5,
+    "limp_roll_deg": 5.0
+  },
+
   "burning": {"tick_interval": 0.5, "max_time": 6.0},
 
   "shoulder_ram": {

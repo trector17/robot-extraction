@@ -607,9 +607,10 @@ func _handle_interact(delta: float) -> void:
 	for w in get_tree().get_nodes_in_group("wrecks"):
 		var wreck := w as Robot
 		if wreck and wreck != self and wreck.salvage_scrap > 0 and wreck.global_position.distance_to(global_position) < STRIP_RANGE:
-			var s := int(round(wreck.take_wreck_scrap() * Perks.mult("wreck_scrap")))  # progression: Scrap Sense
+			var hot := EnemyDirector.hot_mult(self, "scrap_mult")  # C62: HOT ZONE pays more
+			var s := int(round(wreck.take_wreck_scrap() * Perks.mult("wreck_scrap") * hot))  # progression: Scrap Sense
 			cargo_scrap += s
-			_log("+ %d Scrap salvaged from %s" % [s, wreck.display_name])
+			_log("+ %d Scrap salvaged from %s%s" % [s, wreck.display_name, " (HOT ZONE)" if hot != 1.0 else ""])
 
 	var pickup := _nearest_in_group("pickups", PICKUP_RANGE)
 	if loot_interact and loot_interact.handle(delta, pickup, _nearest_wreck_with_salvage()):

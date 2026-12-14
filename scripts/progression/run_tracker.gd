@@ -25,6 +25,9 @@ var vented: bool = false
 var kills: Dictionary = {"normal": 0, "elite": 0, "rival": 0, "boss": 0}
 var melee_elite_kills: int = 0
 var searches: Dictionary = {}     # container kind -> count
+var hot_kills: Dictionary = {}    # C62: kills by tier made while the yard was a HOT ZONE
+var hot_searches: Dictionary = {} # C62: searches by kind made in a HOT ZONE
+var hot_xp_mult: float = 1.0      # C62: the yard's xp_mult (from the director)
 var strips: int = 0
 var parts_lost: int = 0
 var last_stand_used: bool = false
@@ -131,6 +134,8 @@ func note_kill(tier: String, melee: bool = false) -> void:
 	if finished:
 		return
 	kills[tier] = int(kills.get(tier, 0)) + 1
+	if _hot():
+		hot_kills[tier] = int(hot_kills.get(tier, 0)) + 1
 	_challenge("kills", 1)
 	if world and world.get("map_id") != null:
 		_challenge("kills_" + String(world.get("map_id")), 1)
@@ -152,6 +157,8 @@ func note(event: String, arg: String = "") -> void:
 		"search":
 			var k := arg if arg != "" else "box"
 			searches[k] = int(searches.get(k, 0)) + 1
+			if _hot():
+				hot_searches[k] = int(hot_searches.get(k, 0)) + 1
 			_challenge("searches", total_searches(), true)
 			if SECURE_KINDS.has(k):
 				_challenge("secure_searches", 1)
@@ -160,6 +167,15 @@ func note(event: String, arg: String = "") -> void:
 			_challenge("strips", 1)
 		"last_stand":
 			last_stand_used = true
+
+
+## C62: true while the yard is a HOT ZONE (and remembers its XP multiplier).
+func _hot() -> bool:
+	var m := EnemyDirector.hot_mult(self, "xp_mult")
+	if m == 1.0:
+		return false
+	hot_xp_mult = m
+	return true
 
 
 func total_searches() -> int:
@@ -215,6 +231,9 @@ func counts(extracted: bool) -> Dictionary:
 	return {
 		"kills": kills.duplicate(),
 		"searches": searches.duplicate(),
+		"hot_kills": hot_kills.duplicate(),
+		"hot_searches": hot_searches.duplicate(),
+		"hot_xp_mult": hot_xp_mult,
 		"crates": crates,
 		"parts": part_tiers,
 		"refined_parts": refined,
@@ -256,6 +275,21 @@ static func compute_breakdown(c: Dictionary, extracted: bool) -> Dictionary:
 		for t in parts:
 			x += int(cfg.get("part_base", 20)) + int(cfg.get("part_per_tier", 10)) * int(t)
 		lines.append({"label": "Parts salvaged", "count": parts.size(), "xp": x})
+	# C62: kills and searches made while the yard was a HOT ZONE pay
+	# (xp_mult - 1) extra, as its own debrief line.
+	var hot_base := 0
+	var hot_n := 0
+	var hk: Dictionary = c.get("hot_kills", {})
+	for tier in hk:
+		hot_n += int(hk[tier])
+		hot_base += int(hk[tier]) * int(kxp.get(String(tier), 25))
+	var hs: Dictionary = c.get("hot_searches", {})
+	for k in hs:
+		hot_n += int(hs[k])
+		hot_base += int(hs[k]) * int(cxp.get(String(k), cxp.get("default", 12)))
+	var hot_xp := int(round(hot_base * (float(c.get("hot_xp_mult", 1.0)) - 1.0)))
+	if hot_xp > 0:
+		lines.append({"label": "HOT ZONE bonus", "count": hot_n, "xp": hot_xp})
 	var secs := float(c.get("seconds", 0.0))
 	var surv := mini(int(secs / maxf(0.1, float(cfg.get("survival_seconds_per_xp", 5)))), int(cfg.get("survival_cap", 360)))
 	if surv > 0:

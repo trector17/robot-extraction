@@ -73,7 +73,8 @@ You see through the robot's optics (headset view) by default. Press **V** (or **
 | Vent heat (no firing, +25% damage taken while venting) | R | B |
 | Switch headset / drone camera | V | Y or D-pad up |
 | Pick up a part | E (tap) | A |
-| Strip a wreck, search a container, lift a crate | E (hold) | A (hold) |
+| Loot a wreck (opens the loot window) | E (tap) | A |
+| Search a container, lift a crate | E (hold) | A (hold) |
 | Drop a carried crate | G | |
 | Inventory (cargo grid, mods) | Tab or I | D-pad down |
 | Tactical map | M | |
@@ -82,6 +83,8 @@ You see through the robot's optics (headset view) by default. Press **V** (or **
 | Use the selected gadget (hold to aim, release to throw) | F | R3 (right stick click) |
 | Core ability (Overdrive; Phase Step goes where you're moving) | C | View / Back |
 | Free the mouse cursor | Esc (click the game to recapture) | Start |
+
+The controls line at the bottom right of the raid HUD is built from your current bindings (Settings > Controls) and switches to pad button names when you use a gamepad. It lists what you can do right now (loot a wreck, drop a crate, use a gadget, fire your ready core ability) and hides while a window, the map or the pause menu is open.
 
 Tuning for camera, sensitivity, dash and per-locomotion momentum is in `data/mechanics/controls.json`. Weapon behaviour numbers are in `data/mechanics/weapons.json`, and enemy AI numbers are in `data/mechanics/ai.json`.
 

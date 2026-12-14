@@ -87,7 +87,8 @@ func show_map(p_map_id: String) -> void:
 	preview.queue_redraw()
 
 
-## BBCode body: zones with loot caps, hazard, forecast, blurb, next unlock.
+## BBCode body: zones with loot caps, rating vs recommended, entry fee,
+## hazard, forecast, blurb, next unlock (and what still locks it).
 static func info_text(p_map_id: String) -> String:
 	var m := MapDB.get_map(p_map_id)
 	var lines: Array[String] = []
@@ -99,9 +100,18 @@ static func info_text(p_map_id: String) -> String:
 		var cap := int(z.get("loot_tier_cap", 1))
 		var tag := "[color=%s]PvP%s[/color]" % [Style.hex(Style.BAD), ", one-way" if bool(z.get("one_way", false)) else ""] if bool(z.get("pvp", false)) else "[color=%s]PvE[/color]" % Style.hex(Style.GOOD)
 		lines.append("%s · %s · [color=%s]%s[/color] loot" % [String(z.get("name", zid)), tag, Style.hex(Style.tier_color(cap)), PartDB.TIER_NAMES[clampi(cap, 0, PartDB.TIER_NAMES.size() - 1)]])
+	# C42: build rating vs the map's recommendation, entry fee, real hazard.
+	var rating := MapAccess.build_rating()
+	var band := MapAccess.rating_band(rating, MapAccess.recommended_rating(p_map_id))
+	lines.append("[color=%s]%s[/color]" % [Style.hex(MapAccess.band_color(band)), MapAccess.rating_text(p_map_id, rating)])
+	var fee := MapAccess.entry_fee(p_map_id)
+	if fee > 0:
+		var short := MapAccess.fee_block(p_map_id) != ""
+		lines.append("Entry fee: [color=%s]%d Cr[/color]%s" % [Style.hex(Style.BAD if short else Style.WARN), fee, " (you have %d Cr)" % HubState.credits if short else ", paid at link-in"])
 	var hz := String(m.get("hazard", ""))
 	if hz != "":
-		lines.append("Hazard: [color=%s]%s[/color]" % [Style.hex(Style.WARN), hz.capitalize()])
+		var hz_desc := String(m.get("hazard_desc", ""))
+		lines.append("Hazard: [color=%s]%s[/color]%s" % [Style.hex(Style.WARN), hz.capitalize(), (" - " + hz_desc) if hz_desc != "" else ""])
 	var wx := HomeBase.forecast_weather(p_map_id)
 	if wx != "":
 		lines.append("Intel forecast: [color=%s]%s[/color]" % [Style.hex(Style.COOL), wx.capitalize()])
@@ -111,8 +121,7 @@ static func info_text(p_map_id: String) -> String:
 	for id in MapDB.map_ids():
 		if not GameState.map_unlocked(String(id)):
 			var mm := MapDB.get_map(String(id))
-			var need := int(mm.get("unlock_extracts", 0))
-			lines.append("[color=%s]Next: %s after %d/%d extractions[/color]" % [Style.hex(Style.TEXT_FAINT), String(mm.get("name", id)), mini(GameState.extracts, need), need])
+			lines.append("[color=%s]Next: %s. %s[/color]" % [Style.hex(Style.TEXT_FAINT), String(mm.get("name", id)), MapAccess.lock_text(String(id))])
 			break
 	return "\n".join(lines)
 

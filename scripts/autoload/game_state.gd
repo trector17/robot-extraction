@@ -92,16 +92,16 @@ func deploy(junk: bool) -> void:
 	request_scene("yard")
 
 
-## Maps unlock after unlock_extracts successful extractions and at Fame rank
-## unlock_rank (data/maps.json; C42, lock text in MapAccess.lock_text).
+## Maps unlock when every ladder rule in data/maps.json is met: lifetime
+## extractions, Fame rank, pilot level, extractions on the previous map and
+## its boss key (C42 + C65, rules and lock text in MapAccess).
 ## Everything is open while the playtest bankroll is on.
 func map_unlocked(map_id: String) -> bool:
 	if MapDB.get_map(map_id).is_empty():
 		return false
 	if PlaytestMode.enabled() and PlaytestMode.real_game():
 		return true
-	return extracts >= int(MapDB.get_map(map_id).get("unlock_extracts", 0)) \
-		and FameRank.rank() >= int(MapDB.get_map(map_id).get("unlock_rank", 0))
+	return MapAccess.requirements_met(map_id)
 
 
 ## The map the next deployment goes to (falls back to the default map).

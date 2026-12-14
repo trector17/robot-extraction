@@ -1,5 +1,5 @@
 {
-  "_readme": "Deployment data: maps, their zones, extraction points, enemy rosters and death rules. Tune here; no code changes needed. Coordinates are metres on the ground plane, x right, z toward the player's start (south). Enemy 'type' ids refer to the 'enemies' block in parts.json; the counts and multipliers here override the ones there. loot_tier_cap uses the parts.json tier numbers (1=Scrap 2=Standard 3=Refined 4=Legendary 5=Mystic) and is read by the loot system. crate_spawns are spots the loot system can place locked crates on. unlock_extracts: successful extractions needed before the map can be picked. crate_tiers: weights for the locked crate tier at each crate spot. crate_ping_seconds / crate_ping_reveal: a carried crate pings the carrier's position to the zone (0 = never). Boss roster entries: loot names a b_* table in data/loot.json, role an AI role, loadout overrides the type's. raid_clock (Tyler, 2026-12-13): total_seconds is the whole raid. Outer Yard extracts close one by one at the outer_close_remaining marks (seconds left on the clock; one mark per Outer Yard extract, in close_order 'random' or 'listed'), each announced warning_seconds ahead. After the last one closes only Red Yard lifts remain. At 0 the link is severed and the zone's death rule applies. Map difficulty (C42, scripts/deploy/map_access.gd): recommended_rating is compared with the build rating (part tier + fusion stars per slot) on the map card and Intel Table; entry_fee is Credits paid at link-in (junk-bot runs are free); unlock_rank is the Fame rank index (data/hub/fame_ranks.json) needed on top of unlock_extracts. hazard_desc explains the hazard on the map card. heat_hazard (scripts/deploy/heat_hazard.gd): bots within radius metres of a slag canal's edge, or on its bridges, gain up to heat_per_second heat and can't cool below heat_floor there; falls_* is the hotter spot under the Slag Falls ladle. Extracts (C47): only some Outer Yard exits are live each run (exit_roll: how many plain / special ones). An Outer Yard extract with a 'kind' is a special exit: 'hack' (hold Interact at the terminal for hack_seconds), 'toll' (pay toll_credits or toll_scrap at the meter), 'crate' (opens only while you carry a locked crate). Red Yard lifts are always live.",
+  "_readme": "Deployment data: maps, their zones, extraction points, enemy rosters and death rules. Tune here; no code changes needed. Coordinates are metres on the ground plane, x right, z toward the player's start (south). Enemy 'type' ids refer to the 'enemies' block in parts.json; the counts and multipliers here override the ones there. loot_tier_cap uses the parts.json tier numbers (1=Scrap 2=Standard 3=Refined 4=Legendary 5=Mystic) and is read by the loot system. crate_spawns are spots the loot system can place locked crates on. unlock_extracts: successful extractions needed before the map can be picked. crate_tiers: weights for the locked crate tier at each crate spot. crate_ping_seconds / crate_ping_reveal: a carried crate pings the carrier's position to the zone (0 = never). Boss roster entries: loot names a b_* table in data/loot.json, role an AI role, loadout overrides the type's. raid_clock (Tyler, 2026-12-13): total_seconds is the whole raid. Outer Yard extracts close one by one at the outer_close_remaining marks (seconds left on the clock; one mark per Outer Yard extract, in close_order 'random' or 'listed'), each announced warning_seconds ahead. After the last one closes only Red Yard lifts remain. At 0 the link is severed and the zone's death rule applies. Map difficulty (C42, scripts/deploy/map_access.gd): recommended_rating is compared with the build rating (part tier + fusion stars per slot) on the map card and Intel Table; entry_fee is Credits paid at link-in (junk-bot runs are free); unlock_rank is the Fame rank index (data/hub/fame_ranks.json) needed on top of unlock_extracts. Map ladder (C65, MapAccess.requirements): Rustfield -> Smelter Row -> Static Docks -> The Crucible, in 'order'. Every unlock rule a map sets must be met: unlock_extracts (lifetime extractions), unlock_rank, unlock_level (pilot level), unlock_map_extracts {map, count} (extractions on that map, HubState stat extracts_<map>) and unlock_boss_kills {map, count, what} (the boss key: bosses you downed on that map, HubState stat boss_kills_<map>). Static Docks' hazard 'static' is its storm weather: lightning_interval / lightning_damage in its weather block. Its terrain uses the seawall outline, harbour water and coal hill styles (scripts/deploy/terrain_features.gd). hazard_desc explains the hazard on the map card. heat_hazard (scripts/deploy/heat_hazard.gd): bots within radius metres of a slag canal's edge, or on its bridges, gain up to heat_per_second heat and can't cool below heat_floor there; falls_* is the hotter spot under the Slag Falls ladle. Extracts (C47): only some Outer Yard exits are live each run (exit_roll: how many plain / special ones). An Outer Yard extract with a 'kind' is a special exit: 'hack' (hold Interact at the terminal for hack_seconds), 'toll' (pay toll_credits or toll_scrap at the meter), 'crate' (opens only while you carry a locked crate). Red Yard lifts are always live.",
   "default_map": "rustfield",
   "maps": {
     "rustfield": {
@@ -1489,6 +1489,1573 @@
       "safe_zone": {
         "radius": 75,
         "grace_seconds": 60,
+        "gate_radius": 35
+      },
+      "raid_clock": {
+        "total_seconds": 1800,
+        "outer_close_remaining": [
+          1200,
+          900,
+          600
+        ],
+        "close_order": "random",
+        "warning_seconds": 60,
+        "final_warning_seconds": 120
+      }
+    },
+    "static_docks": {
+      "name": "Static Docks",
+      "order": 3,
+      "half_size": 230,
+      "spawn": [
+        0,
+        205
+      ],
+      "unlock_extracts": 6,
+      "unlock_rank": 1,
+      "unlock_level": 6,
+      "unlock_map_extracts": {
+        "map": "smelter_row",
+        "count": 3
+      },
+      "entry_fee": 250,
+      "recommended_rating": 15,
+      "hazard": "static",
+      "hazard_desc": "storms roll in off the harbour; lightning hits anything caught in the open",
+      "blurb": "A drowned container port under a permanent storm. Crane snipers, the Harbourmaster and the Pylon Warden.",
+      "zones": {
+        "outer": {
+          "name": "Quayside",
+          "pvp": false,
+          "loot_tier_cap": 3,
+          "death": {
+            "lose_cargo": true,
+            "lose_equipped": false
+          },
+          "obstacles": 160,
+          "roster": [
+            {
+              "type": "scav",
+              "count": 6,
+              "squad_size": 2,
+              "health_mult": 1.0,
+              "damage_mult": 0.6
+            },
+            {
+              "type": "patrol",
+              "count": 5,
+              "squad_size": 2,
+              "health_mult": 1.05,
+              "damage_mult": 0.6
+            },
+            {
+              "type": "brute",
+              "count": 3,
+              "health_mult": 1.05
+            },
+            {
+              "type": "sentinel",
+              "count": 2,
+              "near_extract": true
+            },
+            {
+              "type": "sniper",
+              "name": "Crane Sniper",
+              "count": 3,
+              "aim_error": 1.5,
+              "detect": 62
+            },
+            {
+              "type": "swarmer",
+              "count": 6,
+              "squad_size": 3
+            },
+            {
+              "type": "courier",
+              "count": 2
+            },
+            {
+              "type": "torch",
+              "count": 2
+            },
+            {
+              "type": "juggernaut",
+              "count": 1,
+              "health_mult": 0.9,
+              "damage_mult": 0.5
+            },
+            {
+              "type": "brute",
+              "name": "The Harbourmaster",
+              "count": 1,
+              "at": [
+                120,
+                0
+              ],
+              "boss": true,
+              "loot": "b_scrap_king",
+              "role": "brawler",
+              "scale": 1.45,
+              "health_mult": 2.6,
+              "damage_mult": 0.6,
+              "aim_error": 2.0,
+              "detect": 44,
+              "loadout": {
+                "chassis": "siege_body",
+                "legs": "heavy_treads",
+                "weapon_l": "slug_cannon",
+                "weapon_r": "power_fist",
+                "core": "overclock_core"
+              }
+            }
+          ],
+          "buildings": 26,
+          "containers_outdoor": 58
+        },
+        "red": {
+          "name": "Pylon Yard",
+          "pvp": true,
+          "loot_tier_cap": 4,
+          "death": {
+            "lose_cargo": true,
+            "lose_equipped": true,
+            "recall_tags": 1
+          },
+          "obstacles": 90,
+          "bounds": {
+            "x": [
+              -230,
+              230
+            ],
+            "z": [
+              -230,
+              -80
+            ]
+          },
+          "gates": [
+            [
+              -140,
+              -80
+            ],
+            [
+              10,
+              -80
+            ],
+            [
+              150,
+              -80
+            ]
+          ],
+          "gate_width": 12,
+          "crate_spawns": [
+            [
+              0,
+              -205
+            ],
+            [
+              -150,
+              -115
+            ],
+            [
+              150,
+              -118
+            ],
+            [
+              65,
+              -150
+            ],
+            [
+              -80,
+              -175
+            ]
+          ],
+          "roster": [
+            {
+              "type": "patrol",
+              "name": "Elite Patrol",
+              "count": 6,
+              "squad_size": 3,
+              "health_mult": 1.21,
+              "damage_mult": 0.75,
+              "aim_error": 2.0,
+              "detect": 42
+            },
+            {
+              "type": "brute",
+              "name": "Elite Brute",
+              "count": 4,
+              "squad_size": 2,
+              "health_mult": 1.21,
+              "damage_mult": 0.75,
+              "aim_error": 0.0,
+              "detect": 34
+            },
+            {
+              "type": "scav",
+              "name": "Elite Scav",
+              "count": 4,
+              "squad_size": 3,
+              "health_mult": 1.1,
+              "damage_mult": 0.7,
+              "aim_error": 2.5,
+              "detect": 40
+            },
+            {
+              "type": "sentinel",
+              "name": "The Pylon Warden",
+              "count": 1,
+              "at": [
+                0,
+                -190
+              ],
+              "boss": true,
+              "health_mult": 2.8,
+              "damage_mult": 0.8,
+              "aim_error": 1.5,
+              "detect": 50,
+              "loot": "b_vault_warden",
+              "role": "sentinel",
+              "signature": "lockdown_slam",
+              "scale": 1.4
+            },
+            {
+              "type": "sniper",
+              "name": "Elite Longshot",
+              "count": 2,
+              "health_mult": 0.88,
+              "damage_mult": 0.5,
+              "aim_error": 1.0,
+              "detect": 60
+            },
+            {
+              "type": "juggernaut",
+              "count": 1,
+              "health_mult": 1.21,
+              "damage_mult": 0.55
+            },
+            {
+              "type": "courier",
+              "name": "Armoured Courier",
+              "count": 1,
+              "health_mult": 0.99
+            }
+          ],
+          "buildings": 14,
+          "containers_outdoor": 34,
+          "rivals": {
+            "arrive_seconds": [
+              30,
+              120,
+              240
+            ],
+            "then_every": 150,
+            "max_alive": 4,
+            "_comment": "health_mult / damage_mult multiply every rival profile (C33: rank-1 rivals must outlast the starter rifle). jackpot: chance a rival carries a rich part (tiers, capped by the zone loot cap) plus bonus scrap; its wreck raises a gold beacon.",
+            "health_mult": 2.5,
+            "damage_mult": 1.25,
+            "jackpot": {
+              "chance": 0.3,
+              "tiers": [
+                3,
+                4
+              ],
+              "condition": [
+                0.8,
+                1.0
+              ],
+              "scrap": 60
+            },
+            "extract_after": [
+              200,
+              320
+            ],
+            "profiles": [
+              {
+                "name": "Gaff",
+                "personality": "hunter",
+                "health_mult": 1.0,
+                "damage_mult": 0.6,
+                "aim_error": 2.5,
+                "detect": 50,
+                "loadout": {
+                  "chassis": "brawler_hull",
+                  "legs": "walker_legs",
+                  "weapon_l": "scrap_rifle",
+                  "weapon_r": "ion_laser",
+                  "core": "reactor_core"
+                }
+              },
+              {
+                "name": "Bosun",
+                "personality": "looter",
+                "health_mult": 1.0,
+                "damage_mult": 0.55,
+                "aim_error": 3.5,
+                "detect": 44,
+                "loadout": {
+                  "chassis": "brawler_hull",
+                  "legs": "walker_legs",
+                  "weapon_l": "scrap_rifle",
+                  "weapon_r": "buzz_saw",
+                  "core": "reactor_core"
+                }
+              },
+              {
+                "name": "Barnacle",
+                "personality": "scavenger",
+                "health_mult": 1.0,
+                "damage_mult": 0.6,
+                "aim_error": 4.0,
+                "detect": 40,
+                "loadout": "junkyard"
+              },
+              {
+                "name": "Ballast",
+                "personality": "hunter",
+                "health_mult": 0.9,
+                "damage_mult": 0.55,
+                "aim_error": 2.0,
+                "detect": 52,
+                "loadout": {
+                  "chassis": "siege_body",
+                  "legs": "heavy_treads",
+                  "weapon_l": "slug_cannon",
+                  "weapon_r": "power_fist",
+                  "core": "overclock_core"
+                }
+              },
+              {
+                "name": "Spark",
+                "personality": "looter",
+                "health_mult": 1.0,
+                "damage_mult": 0.6,
+                "aim_error": 3.0,
+                "detect": 46,
+                "loadout": {
+                  "chassis": "relay_frame",
+                  "legs": "walker_legs",
+                  "weapon_l": "ion_laser",
+                  "weapon_r": "buzz_saw",
+                  "core": "reactor_core"
+                }
+              }
+            ]
+          },
+          "crate_ping_seconds": 45,
+          "crate_ping_reveal": 6,
+          "crate_tiers": {
+            "1": 30,
+            "2": 35,
+            "3": 22,
+            "4": 10,
+            "5": 3
+          },
+          "one_way": true,
+          "gate_unlock_hold": 1.5,
+          "gate_open_seconds": 8
+        }
+      },
+      "extracts": [
+        {
+          "id": "ferry_slip",
+          "name": "Ferry Slip",
+          "pos": [
+            -190,
+            170
+          ],
+          "zone": "outer",
+          "mode": "fixed"
+        },
+        {
+          "id": "crane_nine",
+          "name": "Crane Nine",
+          "pos": [
+            195,
+            150
+          ],
+          "zone": "outer",
+          "mode": "fixed"
+        },
+        {
+          "id": "breakwater_stair",
+          "name": "Breakwater Stair",
+          "pos": [
+            195,
+            -30
+          ],
+          "zone": "outer",
+          "mode": "fixed"
+        },
+        {
+          "id": "customs_relay",
+          "name": "Customs Relay",
+          "pos": [
+            -195,
+            -10
+          ],
+          "zone": "outer",
+          "mode": "fixed",
+          "kind": "hack",
+          "hack_seconds": 8
+        },
+        {
+          "id": "dock_toll",
+          "name": "Dock Toll",
+          "pos": [
+            -90,
+            200
+          ],
+          "zone": "outer",
+          "mode": "fixed",
+          "kind": "toll",
+          "toll_credits": 180,
+          "toll_scrap": 50
+        },
+        {
+          "id": "cargo_hook",
+          "name": "Cargo Hook",
+          "pos": [
+            70,
+            -50
+          ],
+          "zone": "outer",
+          "mode": "fixed",
+          "kind": "crate"
+        },
+        {
+          "id": "pylon_lift",
+          "name": "Pylon Lift",
+          "pos": [
+            -190,
+            -195
+          ],
+          "zone": "red",
+          "mode": "call_in",
+          "call_seconds": 60,
+          "open_seconds": 30
+        },
+        {
+          "id": "tide_gate",
+          "name": "Tide Gate",
+          "pos": [
+            190,
+            -190
+          ],
+          "zone": "red",
+          "mode": "call_in",
+          "call_seconds": 60,
+          "open_seconds": 30
+        },
+        {
+          "id": "storm_mast",
+          "name": "Storm Mast",
+          "pos": [
+            40,
+            -205
+          ],
+          "zone": "red",
+          "mode": "call_in",
+          "call_seconds": 75,
+          "open_seconds": 30
+        }
+      ],
+      "exit_roll": {
+        "plain": [
+          1,
+          2
+        ],
+        "special": [
+          1,
+          2
+        ]
+      },
+      "districts": [
+        {
+          "name": "Ferry Terminal",
+          "style": "town",
+          "center": [
+            -140,
+            135
+          ],
+          "size": [
+            140,
+            110
+          ]
+        },
+        {
+          "name": "Stack Yard",
+          "style": "containers",
+          "center": [
+            120,
+            135
+          ],
+          "size": [
+            160,
+            110
+          ]
+        },
+        {
+          "name": "Dry Dock",
+          "style": "factory",
+          "center": [
+            -120,
+            -10
+          ],
+          "size": [
+            150,
+            90
+          ]
+        },
+        {
+          "name": "Reefer Rows",
+          "style": "containers",
+          "center": [
+            125,
+            -10
+          ],
+          "size": [
+            150,
+            90
+          ]
+        },
+        {
+          "name": "Pylon Pier",
+          "style": "containers",
+          "center": [
+            0,
+            -158
+          ],
+          "size": [
+            170,
+            110
+          ]
+        },
+        {
+          "name": "Customs House",
+          "style": "town",
+          "center": [
+            -160,
+            -158
+          ],
+          "size": [
+            110,
+            120
+          ]
+        },
+        {
+          "name": "Breaker Yard",
+          "style": "scrapheap",
+          "center": [
+            160,
+            -158
+          ],
+          "size": [
+            110,
+            120
+          ]
+        }
+      ],
+      "alert": {
+        "max": 100,
+        "decay_per_second": 0.6,
+        "decay_delay": 6,
+        "gunshot": 0.25,
+        "kill": 4,
+        "boss_kill": 20,
+        "rival_kill": 10,
+        "extract_call": 15,
+        "search": 2,
+        "strip": 3,
+        "rearm_drop": 20,
+        "wave_distance": [
+          50,
+          80
+        ],
+        "waves": [
+          {
+            "threshold": 52,
+            "count": 2,
+            "types": [
+              "scav",
+              "sniper"
+            ]
+          },
+          {
+            "threshold": 78,
+            "count": 2,
+            "types": [
+              "patrol",
+              "brute",
+              "torch"
+            ]
+          },
+          {
+            "threshold": 98,
+            "count": 3,
+            "types": [
+              "patrol",
+              "juggernaut",
+              "sniper"
+            ]
+          }
+        ]
+      },
+      "weather": {
+        "day_length_seconds": 1200,
+        "start_hour": 18.5,
+        "cycle_seconds": [
+          80,
+          160
+        ],
+        "lightning_interval": [
+          5,
+          12
+        ],
+        "lightning_radius": 55,
+        "lightning_damage": 50,
+        "lightning_radius_hit": 6,
+        "start_pattern": "static_squall",
+        "patterns": {
+          "static_squall": {
+            "weight": 4,
+            "name": "Static Squall",
+            "description": "A charged squall sits on the harbour. Lightning every few seconds; stay under cover.",
+            "visibility_mult": 0.65,
+            "cooling_mult": 1.3,
+            "scanner_mult": 0.5,
+            "look": "thunderstorm"
+          },
+          "sea_fog": {
+            "weight": 3,
+            "name": "Sea Fog",
+            "description": "Fog rolls off the water. Crane snipers can't see you either.",
+            "visibility_mult": 0.5,
+            "cooling_mult": 1.15,
+            "scanner_mult": 0.85,
+            "look": "fog"
+          },
+          "rain": {
+            "weight": 2,
+            "name": "Harbour Rain",
+            "description": "Cold rain off the sea. Cooling up, visibility down.",
+            "visibility_mult": 0.8,
+            "cooling_mult": 1.3,
+            "scanner_mult": 0.9
+          },
+          "overcast": {
+            "weight": 2,
+            "name": "Overcast",
+            "description": "Low cloud over the cranes. The next squall is close.",
+            "visibility_mult": 0.9,
+            "cooling_mult": 1.05,
+            "scanner_mult": 1.0
+          },
+          "clear": {
+            "weight": 1,
+            "name": "Break in the Storm",
+            "description": "A rare clear spell. Full sensor range while it lasts.",
+            "visibility_mult": 1.0,
+            "cooling_mult": 1.0,
+            "scanner_mult": 1.0
+          }
+        }
+      },
+      "terrain": {
+        "road_wind": 8,
+        "outline": {
+          "style": "seawall",
+          "max_inset": 40,
+          "min_inset": 3,
+          "frequency": 0.011
+        },
+        "water": [
+          {
+            "name": "Harbour Channel",
+            "style": "harbour",
+            "width": 18,
+            "smooth": true,
+            "bridges_min": 3,
+            "bridge_width": 12,
+            "points": [
+              [
+                -252,
+                62
+              ],
+              [
+                -160,
+                58
+              ],
+              [
+                -70,
+                46
+              ],
+              [
+                10,
+                52
+              ],
+              [
+                100,
+                42
+              ],
+              [
+                180,
+                48
+              ],
+              [
+                252,
+                44
+              ]
+            ],
+            "bridge_names": [
+              "Swing Bridge",
+              "Ferry Span",
+              "Customs Bridge",
+              "Reefer Span",
+              "Crane Bridge",
+              "Tide Bridge"
+            ],
+            "max_gap": 120
+          }
+        ],
+        "hills": {
+          "count": 4,
+          "radius": [
+            12,
+            20
+          ],
+          "height": [
+            3.0,
+            5.5
+          ],
+          "style": "coal",
+          "names": [
+            "Coal Stack",
+            "Ballast Heap",
+            "Ore Pile",
+            "Clinker Mound"
+          ]
+        },
+        "set_pieces": [
+          {
+            "kind": "fallen_titan",
+            "at": [
+              -60,
+              110
+            ],
+            "rot": 35,
+            "name": "Beached Titan"
+          }
+        ]
+      },
+      "safe_zone": {
+        "radius": 80,
+        "grace_seconds": 60,
+        "gate_radius": 35
+      },
+      "raid_clock": {
+        "total_seconds": 1800,
+        "outer_close_remaining": [
+          1200,
+          900,
+          600
+        ],
+        "close_order": "random",
+        "warning_seconds": 60,
+        "final_warning_seconds": 120
+      }
+    },
+    "the_crucible": {
+      "name": "The Crucible",
+      "order": 4,
+      "half_size": 220,
+      "spawn": [
+        0,
+        195
+      ],
+      "unlock_extracts": 12,
+      "unlock_rank": 2,
+      "unlock_level": 10,
+      "unlock_map_extracts": {
+        "map": "static_docks",
+        "count": 3
+      },
+      "unlock_boss_kills": {
+        "map": "static_docks",
+        "count": 1,
+        "what": "the Harbourmaster or the Pylon Warden"
+      },
+      "entry_fee": 400,
+      "recommended_rating": 19,
+      "hazard": "heat",
+      "hazard_desc": "a ring of slag canals; their banks and bridges cook your bot harder than Smelter Row",
+      "heat_hazard": {
+        "radius": 10,
+        "heat_per_second": 18,
+        "heat_floor": 50,
+        "falls_radius": 20,
+        "falls_heat_per_second": 24,
+        "falls_heat_floor": 62
+      },
+      "blurb": "The furnace heart under Smelter Row. Everything runs hot here: the Forge Saint, the Kiln Abbess and Mystic loot.",
+      "zones": {
+        "outer": {
+          "name": "Furnace Ring",
+          "pvp": false,
+          "loot_tier_cap": 4,
+          "death": {
+            "lose_cargo": true,
+            "lose_equipped": false
+          },
+          "obstacles": 160,
+          "buildings": 26,
+          "containers_outdoor": 56,
+          "roster": [
+            {
+              "type": "scav",
+              "count": 5,
+              "squad_size": 2,
+              "health_mult": 1.03,
+              "damage_mult": 0.55
+            },
+            {
+              "type": "swarmer",
+              "count": 7,
+              "squad_size": 4,
+              "health_mult": 1.15
+            },
+            {
+              "type": "patrol",
+              "count": 4,
+              "squad_size": 2,
+              "health_mult": 1.15,
+              "damage_mult": 0.55
+            },
+            {
+              "type": "slagger",
+              "count": 4,
+              "squad_size": 2,
+              "health_mult": 1.15
+            },
+            {
+              "type": "furnace_guard",
+              "count": 2,
+              "near_extract": true,
+              "health_mult": 1.15
+            },
+            {
+              "type": "torch",
+              "count": 2,
+              "squad_size": 2,
+              "health_mult": 1.15
+            },
+            {
+              "type": "sniper",
+              "count": 2,
+              "health_mult": 1.15
+            },
+            {
+              "type": "courier",
+              "count": 2,
+              "health_mult": 1.15
+            },
+            {
+              "type": "slagger",
+              "name": "The Forge Saint",
+              "count": 1,
+              "at": [
+                110,
+                60
+              ],
+              "boss": true,
+              "loot": "b_slag_titan",
+              "role": "brawler",
+              "scale": 1.7,
+              "health_mult": 3.0,
+              "damage_mult": 0.6,
+              "aim_error": 2.0,
+              "detect": 42,
+              "loadout": {
+                "chassis": "bastion_hull",
+                "legs": "smelter_treads",
+                "weapon_l": "slag_mortar",
+                "weapon_r": "crucible_hammer",
+                "core": "slag_furnace"
+              }
+            }
+          ]
+        },
+        "red": {
+          "name": "The Heart",
+          "pvp": true,
+          "loot_tier_cap": 5,
+          "death": {
+            "lose_cargo": true,
+            "lose_equipped": true,
+            "recall_tags": 1
+          },
+          "obstacles": 90,
+          "buildings": 14,
+          "containers_outdoor": 34,
+          "bounds": {
+            "x": [
+              -220,
+              220
+            ],
+            "z": [
+              -220,
+              -70
+            ]
+          },
+          "gates": [
+            [
+              -120,
+              -70
+            ],
+            [
+              20,
+              -70
+            ],
+            [
+              140,
+              -70
+            ]
+          ],
+          "gate_width": 12,
+          "crate_spawns": [
+            [
+              0,
+              -195
+            ],
+            [
+              -150,
+              -110
+            ],
+            [
+              150,
+              -115
+            ],
+            [
+              60,
+              -150
+            ],
+            [
+              -70,
+              -170
+            ]
+          ],
+          "crate_tiers": {
+            "1": 15,
+            "2": 30,
+            "3": 30,
+            "4": 18,
+            "5": 7
+          },
+          "crate_ping_seconds": 40,
+          "crate_ping_reveal": 7,
+          "roster": [
+            {
+              "type": "furnace_guard",
+              "name": "Crucible Guard",
+              "count": 4,
+              "squad_size": 2,
+              "health_mult": 1.15,
+              "damage_mult": 0.55,
+              "aim_error": 1.8,
+              "detect": 42
+            },
+            {
+              "type": "slagger",
+              "name": "Elite Slag Crawler",
+              "count": 3,
+              "squad_size": 2,
+              "health_mult": 1.15,
+              "damage_mult": 0.55
+            },
+            {
+              "type": "juggernaut",
+              "count": 2,
+              "health_mult": 1.26,
+              "damage_mult": 0.55
+            },
+            {
+              "type": "sniper",
+              "name": "Elite Longshot",
+              "count": 2,
+              "health_mult": 0.92,
+              "damage_mult": 0.5,
+              "aim_error": 1.0,
+              "detect": 60
+            },
+            {
+              "type": "swarmer",
+              "count": 5,
+              "squad_size": 4,
+              "health_mult": 0.69
+            },
+            {
+              "type": "courier",
+              "name": "Armoured Courier",
+              "count": 1,
+              "health_mult": 1.03
+            },
+            {
+              "type": "sentinel",
+              "name": "The Kiln Abbess",
+              "count": 1,
+              "at": [
+                0,
+                -175
+              ],
+              "boss": true,
+              "loot": "b_crucible_matron",
+              "role": "sentinel",
+              "scale": 1.7,
+              "health_mult": 3.3,
+              "damage_mult": 0.65,
+              "aim_error": 1.5,
+              "detect": 55,
+              "loadout": {
+                "chassis": "hollow_monolith",
+                "legs": "ox_quad",
+                "weapon_l": "pyre_lance",
+                "weapon_r": "molten_lance",
+                "core": "stormheart"
+              }
+            }
+          ],
+          "rivals": {
+            "arrive_seconds": [
+              40,
+              130,
+              250
+            ],
+            "then_every": 140,
+            "max_alive": 4,
+            "_comment": "health_mult / damage_mult multiply every rival profile (C33: rank-1 rivals must outlast the starter rifle). jackpot: chance a rival carries a rich part (tiers, capped by the zone loot cap) plus bonus scrap; its wreck raises a gold beacon.",
+            "health_mult": 2.5,
+            "damage_mult": 1.25,
+            "jackpot": {
+              "chance": 0.3,
+              "tiers": [
+                3,
+                4
+              ],
+              "condition": [
+                0.8,
+                1.0
+              ],
+              "scrap": 60
+            },
+            "extract_after": [
+              200,
+              320
+            ],
+            "profiles": [
+              {
+                "name": "Ember",
+                "personality": "hunter",
+                "health_mult": 1.0,
+                "damage_mult": 0.6,
+                "aim_error": 2.2,
+                "detect": 52,
+                "loadout": {
+                  "chassis": "kiln_hull",
+                  "legs": "slag_walkers",
+                  "weapon_l": "boilermaker",
+                  "weapon_r": "chain_whip",
+                  "core": "slag_furnace"
+                }
+              },
+              {
+                "name": "Tally",
+                "personality": "looter",
+                "health_mult": 1.0,
+                "damage_mult": 0.55,
+                "aim_error": 3.0,
+                "detect": 46,
+                "loadout": {
+                  "chassis": "relay_frame",
+                  "legs": "lynx_runners",
+                  "weapon_l": "rattler_smg",
+                  "weapon_r": "chain_whip",
+                  "core": "signal_heart"
+                }
+              },
+              {
+                "name": "Clinker",
+                "personality": "scavenger",
+                "health_mult": 1.0,
+                "damage_mult": 0.6,
+                "aim_error": 4.0,
+                "detect": 40,
+                "loadout": "junkyard"
+              },
+              {
+                "name": "Overseer",
+                "personality": "hunter",
+                "health_mult": 1.0,
+                "damage_mult": 0.6,
+                "aim_error": 2.0,
+                "detect": 54,
+                "loadout": {
+                  "chassis": "slag_bulwark",
+                  "legs": "slag_walkers",
+                  "weapon_l": "widowmaker",
+                  "weapon_r": "crucible_hammer",
+                  "core": "furnace_heart"
+                }
+              },
+              {
+                "name": "Spindle",
+                "personality": "looter",
+                "health_mult": 0.9,
+                "damage_mult": 0.6,
+                "aim_error": 1.5,
+                "detect": 58,
+                "loadout": {
+                  "chassis": "wasp_frame",
+                  "legs": "walker_legs",
+                  "weapon_l": "hook_harpoon",
+                  "weapon_r": "",
+                  "core": "dynamo_cell"
+                }
+              }
+            ]
+          },
+          "one_way": true,
+          "gate_unlock_hold": 1.5,
+          "gate_open_seconds": 8
+        }
+      },
+      "extracts": [
+        {
+          "id": "ash_gate",
+          "name": "Ash Gate",
+          "pos": [
+            -190,
+            165
+          ],
+          "zone": "outer",
+          "mode": "fixed"
+        },
+        {
+          "id": "ingot_stair",
+          "name": "Ingot Stair",
+          "pos": [
+            190,
+            150
+          ],
+          "zone": "outer",
+          "mode": "fixed"
+        },
+        {
+          "id": "kiln_door",
+          "name": "Kiln Door",
+          "pos": [
+            195,
+            -45
+          ],
+          "zone": "outer",
+          "mode": "fixed"
+        },
+        {
+          "id": "bellows_relay",
+          "name": "Bellows Relay",
+          "pos": [
+            -195,
+            40
+          ],
+          "zone": "outer",
+          "mode": "fixed",
+          "kind": "hack",
+          "hack_seconds": 9
+        },
+        {
+          "id": "foundry_toll",
+          "name": "Foundry Toll",
+          "pos": [
+            80,
+            200
+          ],
+          "zone": "outer",
+          "mode": "fixed",
+          "kind": "toll",
+          "toll_credits": 220,
+          "toll_scrap": 60
+        },
+        {
+          "id": "dross_chute",
+          "name": "Dross Chute",
+          "pos": [
+            20,
+            -48
+          ],
+          "zone": "outer",
+          "mode": "fixed",
+          "kind": "crate"
+        },
+        {
+          "id": "furnace_lift",
+          "name": "Furnace Lift",
+          "pos": [
+            -190,
+            -190
+          ],
+          "zone": "red",
+          "mode": "call_in",
+          "call_seconds": 60,
+          "open_seconds": 30
+        },
+        {
+          "id": "heart_stair",
+          "name": "Heart Stair",
+          "pos": [
+            190,
+            -190
+          ],
+          "zone": "red",
+          "mode": "call_in",
+          "call_seconds": 60,
+          "open_seconds": 30
+        },
+        {
+          "id": "pour_rim",
+          "name": "Pour Rim",
+          "pos": [
+            -30,
+            -198
+          ],
+          "zone": "red",
+          "mode": "call_in",
+          "call_seconds": 75,
+          "open_seconds": 30
+        }
+      ],
+      "exit_roll": {
+        "plain": [
+          1,
+          2
+        ],
+        "special": [
+          1,
+          2
+        ]
+      },
+      "districts": [
+        {
+          "name": "Bellows Row",
+          "style": "town",
+          "center": [
+            -140,
+            140
+          ],
+          "size": [
+            120,
+            100
+          ]
+        },
+        {
+          "name": "Casting Floor",
+          "style": "factory",
+          "center": [
+            100,
+            135
+          ],
+          "size": [
+            170,
+            100
+          ]
+        },
+        {
+          "name": "Ladle Cut",
+          "style": "factory",
+          "center": [
+            -140,
+            35
+          ],
+          "size": [
+            140,
+            100
+          ]
+        },
+        {
+          "name": "Clinker Fields",
+          "style": "scrapheap",
+          "center": [
+            110,
+            30
+          ],
+          "size": [
+            160,
+            90
+          ]
+        },
+        {
+          "name": "The Pourhouse",
+          "style": "factory",
+          "center": [
+            0,
+            -150
+          ],
+          "size": [
+            170,
+            110
+          ]
+        },
+        {
+          "name": "Kiln Rows",
+          "style": "factory",
+          "center": [
+            -160,
+            -148
+          ],
+          "size": [
+            110,
+            130
+          ]
+        },
+        {
+          "name": "Dross Heap",
+          "style": "scrapheap",
+          "center": [
+            160,
+            -148
+          ],
+          "size": [
+            110,
+            130
+          ]
+        }
+      ],
+      "alert": {
+        "max": 100,
+        "decay_per_second": 0.6,
+        "decay_delay": 6,
+        "gunshot": 0.25,
+        "kill": 4,
+        "boss_kill": 20,
+        "rival_kill": 10,
+        "extract_call": 15,
+        "search": 2,
+        "strip": 3,
+        "rearm_drop": 20,
+        "wave_distance": [
+          50,
+          80
+        ],
+        "waves": [
+          {
+            "threshold": 50,
+            "count": 2,
+            "types": [
+              "swarmer",
+              "slagger"
+            ]
+          },
+          {
+            "threshold": 78,
+            "count": 2,
+            "types": [
+              "furnace_guard",
+              "torch",
+              "patrol"
+            ]
+          },
+          {
+            "threshold": 98,
+            "count": 3,
+            "types": [
+              "furnace_guard",
+              "juggernaut",
+              "sniper"
+            ]
+          }
+        ]
+      },
+      "weather": {
+        "day_length_seconds": 1200,
+        "start_hour": 21.0,
+        "cycle_seconds": [
+          90,
+          180
+        ],
+        "lightning_interval": [
+          8,
+          20
+        ],
+        "lightning_radius": 60,
+        "lightning_damage": 45,
+        "lightning_radius_hit": 5,
+        "start_pattern": "heat_haze",
+        "patterns": {
+          "heat_haze": {
+            "weight": 3,
+            "name": "Heat Haze",
+            "description": "Furnace heat shimmers off every surface. Cooling reduced.",
+            "visibility_mult": 0.9,
+            "cooling_mult": 0.7,
+            "scanner_mult": 1.0,
+            "look": "clear"
+          },
+          "ash_fall": {
+            "weight": 4,
+            "name": "Ash Fall",
+            "description": "Ash drifts down from the stacks. Visibility and cooling cut.",
+            "visibility_mult": 0.6,
+            "cooling_mult": 0.75,
+            "scanner_mult": 0.85,
+            "look": "dust_storm"
+          },
+          "smog": {
+            "weight": 2,
+            "name": "Smog",
+            "description": "Yellow smog settles over the row. Visual range badly cut.",
+            "visibility_mult": 0.5,
+            "cooling_mult": 0.95,
+            "scanner_mult": 0.85,
+            "look": "fog"
+          },
+          "overcast": {
+            "weight": 2,
+            "name": "Overcast",
+            "description": "Low cloud traps the heat in.",
+            "visibility_mult": 0.9,
+            "cooling_mult": 0.9,
+            "scanner_mult": 1.0
+          },
+          "acid_rain": {
+            "weight": 1.5,
+            "name": "Acid Rain",
+            "description": "Sour rain off the stacks. Great cooling, poor visibility.",
+            "visibility_mult": 0.75,
+            "cooling_mult": 1.25,
+            "scanner_mult": 0.9,
+            "look": "rain"
+          },
+          "thunderstorm": {
+            "weight": 1,
+            "name": "Thunderstorm",
+            "description": "Thunderstorm over the stacks. Lightning strikes likely.",
+            "visibility_mult": 0.65,
+            "cooling_mult": 1.2,
+            "scanner_mult": 0.5
+          }
+        }
+      },
+      "terrain": {
+        "road_wind": 8,
+        "outline": {
+          "style": "slag",
+          "max_inset": 40,
+          "min_inset": 4,
+          "frequency": 0.01
+        },
+        "water": [
+          {
+            "name": "Pour Canal",
+            "style": "slag",
+            "width": 10,
+            "smooth": false,
+            "bridges_min": 3,
+            "bridge_width": 10,
+            "points": [
+              [
+                -60,
+                112
+              ],
+              [
+                -60,
+                40
+              ],
+              [
+                -60,
+                -20
+              ],
+              [
+                60,
+                -20
+              ],
+              [
+                242,
+                -20
+              ]
+            ],
+            "bridge_names": [
+              "Saint's Span",
+              "Ladle Bridge",
+              "Ring Span",
+              "Tapper's Bridge",
+              "Ember Span"
+            ],
+            "max_gap": 90
+          },
+          {
+            "name": "West Run",
+            "style": "slag",
+            "width": 10,
+            "smooth": false,
+            "bridges_min": 2,
+            "bridge_width": 10,
+            "points": [
+              [
+                -60,
+                -20
+              ],
+              [
+                -150,
+                -20
+              ],
+              [
+                -242,
+                -20
+              ]
+            ],
+            "bridge_names": [
+              "Kiln Span",
+              "Bellows Span",
+              "Ash Span"
+            ]
+          }
+        ],
+        "hills": {
+          "count": 5,
+          "radius": [
+            12,
+            20
+          ],
+          "height": [
+            4.0,
+            8.0
+          ],
+          "style": "slag",
+          "names": [
+            "Cinder Crown",
+            "Dross Knoll",
+            "Black Heap",
+            "Ember Mound",
+            "Soot Hill"
+          ]
+        },
+        "set_pieces": [
+          {
+            "kind": "slag_falls",
+            "water": 0,
+            "name": "Pour Falls"
+          },
+          {
+            "kind": "cooling_towers",
+            "at": [
+              150,
+              70
+            ],
+            "rot": -20,
+            "name": "Quench Towers"
+          }
+        ]
+      },
+      "safe_zone": {
+        "radius": 72,
+        "grace_seconds": 55,
         "gate_radius": 35
       },
       "raid_clock": {

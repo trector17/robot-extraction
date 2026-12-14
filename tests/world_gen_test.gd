@@ -43,7 +43,7 @@ func _ray(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3) -> Dicti
 ## 9. Freeform terrain on every map: cliffs, water + bridges, hills, set
 ## pieces, and nothing important cut off from the drop zone.
 func _freeform_checks() -> void:
-	for run in [["rustfield", SEED], ["smelter_row", SEED], ["rustfield", 7], ["smelter_row", 7], ["rustfield", 4242], ["smelter_row", 4242], ["rustfield", 99991], ["smelter_row", 99991]]:
+	for run in [["rustfield", SEED], ["smelter_row", SEED], ["rustfield", 7], ["smelter_row", 7], ["rustfield", 4242], ["smelter_row", 4242], ["rustfield", 99991], ["smelter_row", 99991], ["static_docks", SEED], ["the_crucible", SEED], ["static_docks", 4242], ["the_crucible", 4242]]:
 		var map_id: String = run[0]
 		var seed_v: int = run[1]
 		var cfg := WorldGen.config(map_id)

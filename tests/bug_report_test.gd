@@ -213,6 +213,37 @@ func _test_bundle() -> void:
 	check(st != null and not st.visible, "in-game stamp hidden by default")
 	Settings.set_value("show_build_stamp", true, false)
 	check(st != null and st.visible and st.text == BuildInfo.stamp(), "Show build stamp turns the faint in-game stamp on")
+	# Switching the economy profile (pause menu -> SaveProfile.switch_to) must
+	# refresh the in-game stamp, which names the profile.
+	var cp := SaveProfile.choice_path
+	var pd := SaveProfile.playtest_dir
+	var rd := SaveProfile.real_dir
+	var saves := {}
+	for n in [GameState, HubState, LootVault]:
+		saves[n] = n.get("save_path")
+	SaveProfile.choice_path = DIR + "profile_choice.json"
+	SaveProfile.playtest_dir = DIR + "play_"
+	SaveProfile.real_dir = DIR + "real/"
+	SaveProfile.reset_cache()
+	var other := SaveProfile.PLAYTEST if SaveProfile.is_real() else SaveProfile.REAL
+	var before := st.text if st else ""
+	check(SaveProfile.switch_to(other), "switch_to(%s) changes the profile" % other)
+	check(st != null and st.text == BuildInfo.stamp() and st.text != before and st.text.ends_with(BuildInfo.profile_label()),
+		"in-game stamp follows the switched profile (%s)" % (st.text if st else "none"))
+	var back := SaveProfile.PLAYTEST if other == SaveProfile.REAL else SaveProfile.REAL
+	SaveProfile.switch_to(back)
+	check(st != null and st.text == BuildInfo.stamp(), "in-game stamp follows the switch back")
+	for f in ["scrapline_save.json", "scrapline_hub.json", "scrapline_loot.json"]:
+		for p in [SaveProfile.playtest_dir + f, SaveProfile.real_dir + f]:
+			SafeSave.remove_all(p)
+	SafeSave.remove_all(SaveProfile.choice_path)
+	DirAccess.remove_absolute(SaveProfile.real_dir)
+	SaveProfile.choice_path = cp
+	SaveProfile.playtest_dir = pd
+	SaveProfile.real_dir = rd
+	SaveProfile.reset_cache()
+	for n in saves:
+		n.set("save_path", saves[n])
 	Settings.set_value("show_build_stamp", was, false)
 
 	SafeSave.remove_all(GameState.save_path)

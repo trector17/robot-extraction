@@ -119,6 +119,11 @@ func _ready() -> void:
 	Settings.changed.connect(func(k: String) -> void:
 		if k == "show_build_stamp":
 			_refresh_stamp())
+	# The stamp names the economy profile: SaveProfile.switch_to() (pause menu
+	# profile picker) reloads the saves and fires HubState.profile_changed.
+	var hub := get_node_or_null("/root/HubState")
+	if hub and hub.has_signal("profile_changed"):
+		hub.connect("profile_changed", _refresh_stamp)
 	_refresh_stamp()
 
 

@@ -383,11 +383,15 @@ func _refresh_detail() -> void:
 	for b in Progression.branches():
 		if String(b["id"]) == String(d.get("branch", "")):
 			bname = String(b["name"])
-	detail_box.add_child(PilotStyle.label(bname.to_upper(), 11, PilotStyle.TEXT_FAINT))
+	var ks := Progression.is_keystone(selected)
+	detail_box.add_child(PilotStyle.label(bname.to_upper() + ("  ·  KEYSTONE (one at a time)" if ks else ""), 11, Color(1, 0.9, 0.55) if ks else PilotStyle.TEXT_FAINT))
 	if r > 0:
 		_detail_line("NOW", Progression.perk_effect_text(selected, r), PilotStyle.TEXT)
 	if r < mx:
 		_detail_line("NEXT" if r > 0 else "RANK 1", Progression.perk_effect_text(selected, r + 1), PilotStyle.GOOD if Progression.can_buy(selected) == "" else PilotStyle.TEXT_DIM)
+	var dt := Progression.perk_drawback_text(selected)
+	if dt != "":
+		_detail_line("COST", dt, PilotStyle.BAD.lightened(0.15))  # C86: keystone drawback
 	var miss := Progression.missing_requirements(selected)
 	if miss != "":
 		_detail_line("LOCKED", miss, PilotStyle.BAD)

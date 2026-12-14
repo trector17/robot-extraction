@@ -14,6 +14,8 @@ extends Node3D
 ## STORE CURRENT (save your current robot into it), MAKE ACTIVE (fit that
 ## saved build; parts you no longer own or whose tier is above your
 ## assembly are skipped and listed) and CLEAR.
+## C86: each bay also remembers the Neural Link perk set it was stored with
+## (shown on the pod's perk chip); MAKE ACTIVE re-links it.
 ##
 ## Logic (static, tested): bay_count(), store(i), activate(i), clear(i).
 
@@ -96,6 +98,9 @@ static func activate(i: int) -> Dictionary:
 	skipped.append_array(r.get("emptied", []))
 	var e := Customize.get_loadout(i)
 	var msg := "%s is now your active robot" % String(e.get("name", "Bay %d" % (i + 1)))
+	var pr: Dictionary = r.get("perks", {})
+	if bool(pr.get("changed", false)) or not bool(pr.get("ok", true)):
+		msg += ". " + String(pr.get("msg", ""))  # C86: the bay's perk set
 	if not skipped.is_empty():
 		msg += ". Not owned: %s" % ", ".join(skipped)
 	if not blocked.is_empty():
@@ -190,6 +195,20 @@ func _build_pod(i: int, state: String) -> Dictionary:
 	d["status_label"] = status
 	var empty_label := HangarKit.label(root, Vector3(0, 1.9, 1.06), "EMPTY\nSTORE CURRENT BUILD", HangarKit.CYAN, 40, 0.004)
 	d["empty_label"] = empty_label
+	# C86: perk chip under the glass: the bay's saved Neural Link set. A
+	# steel-rimmed slate with a lamp that takes the keystone's branch colour.
+	var chip := Node3D.new()
+	chip.name = "PerkChip"
+	chip.position = Vector3(0, 0.46, 1.1)
+	root.add_child(chip)
+	HangarKit.box(chip, Vector3(1.86, 0.27, 0.04), Vector3(0, 0, -0.012), "steel")
+	HangarKit.box(chip, Vector3(1.8, 0.21, 0.04), Vector3.ZERO, "dark")
+	var lamp := HangarKit.box(chip, Vector3(0.1, 0.1, 0.03), Vector3(-0.78, 0, 0.025), HangarKit.glow(HangarKit.CYAN, 1.6))
+	HangarKit.torus(chip, 0.06, 0.075, Vector3(-0.78, 0, 0.03), "chrome", Vector3(PI / 2.0, 0, 0))
+	var chip_label := HangarKit.label(chip, Vector3(0.08, 0, 0.03), "", Color(0.85, 0.9, 1.0), 28, 0.0024)
+	d["perk_chip"] = chip
+	d["perk_lamp"] = lamp
+	d["perk_label"] = chip_label
 	var click := HubClickable.make(root, Vector3(POD_W - 0.2, POD_H - 0.4, 0.3), Vector3(0, POD_H / 2.0, 1.0), "Open bay %d" % (i + 1), func(_b: int, _p: Vector3) -> void: select(i))
 	d["click"] = click
 	# Buttons (shown while the pod is open).
@@ -251,6 +270,7 @@ func refresh_pod(i: int) -> void:
 	(buttons["activate"]["label"] as Node3D).visible = not empty
 	(buttons["clear"]["label"] as Node3D).visible = not empty
 	(d["click"] as HubClickable).tooltip = "Open bay %d (empty)" % (i + 1) if empty else "Open bay %d: %s" % [i + 1, String(e.get("name", ""))]
+	_refresh_perk_chip(d, e)
 	if empty:
 		name_label.text = "BAY %02d" % (i + 1)
 		status.text = ""
@@ -273,6 +293,37 @@ func refresh_pod(i: int) -> void:
 	var stats := GameState.compute_stats(ids)
 	status.text = ("ACTIVE BUILD" if active else "rating %d" % int(stats.get("rating", 0))) + ("\n%d part(s) above your assembly tier" % blocked.size() if not blocked.is_empty() else "")
 	status.modulate = HangarKit.GREEN if active else (HangarKit.AMBER if not blocked.is_empty() else Color(0.85, 0.9, 1.0))
+
+
+## C86: the pod's perk chip: hidden for an empty bay, "NO PERK SET" for a
+## build stored before any perk was bought, else the set's summary with the
+## lamp in the keystone's branch colour (cyan without one, green when it
+## matches your current link).
+func _refresh_perk_chip(d: Dictionary, e: Dictionary) -> void:
+	if not d.has("perk_chip"):
+		return
+	var chip: Node3D = d["perk_chip"]
+	chip.visible = not e.is_empty()
+	if e.is_empty():
+		return
+	var lbl: Label3D = d["perk_label"]
+	var lamp: MeshInstance3D = d["perk_lamp"]
+	var pk: Variant = e.get("perks", null)
+	var col := HangarKit.CYAN
+	if not (pk is Dictionary) or (pk as Dictionary).is_empty():
+		lbl.text = "NO PERK SET  ·  keeps your link"
+		col = Color(0.45, 0.48, 0.55)
+	else:
+		var set_d: Dictionary = pk
+		lbl.text = "PERKS  " + Progression.perk_set_summary(set_d).to_upper()
+		var ks := Progression.keystones_linked(set_d)
+		if not ks.is_empty():
+			col = PerkTreeView._branch_color(String(Progression.perk_def(ks[0]).get("branch", "")))
+		if Progression.same_perk_set(set_d, Progression.perks):
+			lbl.text += "  ·  LINKED"
+	lbl.font_size = 28 if lbl.text.length() < 44 else 22
+	lbl.modulate = col.lightened(0.35)
+	lamp.material_override = HangarKit.glow(col, 1.6)
 
 
 static func _is_active(e: Dictionary) -> bool:

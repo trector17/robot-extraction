@@ -12,7 +12,16 @@ const PilotStyle := preload("res://scripts/progression/pilot_style.gd")
 const NODE_SIZE := Vector2(156, 64)
 const HEADER_H := 54.0
 const COLS := 3
-const ROWS := 4
+const ROWS := 4                   # minimum rows; keystones (C86) add a fifth
+
+
+## Rows in the tree: the deepest pos row in the data, at least ROWS.
+static func rows() -> int:
+	var n := ROWS
+	for d in Progression.perk_defs():
+		var pos: Array = d.get("pos", [1, 0])
+		n = maxi(n, int(pos[1]) + 1)
+	return n
 
 var selected: String = ""
 var nodes: Dictionary = {}        # perk id -> PerkNode
@@ -37,6 +46,7 @@ func _ready() -> void:
 	for d in Progression.perk_defs():
 		var n := PerkNode.new()
 		n.perk_id = String(d["id"])
+		n.keystone = bool(d.get("keystone", false))
 		n.branch_color = _branch_color(String(d["branch"]))
 		n.custom_minimum_size = Vector2(60, NODE_SIZE.y)
 		n.size = NODE_SIZE
@@ -79,10 +89,13 @@ func node_rect(id: String) -> Rect2:
 	# into the neighbouring branch; column 1 is centred between them.
 	var pad := 12.0
 	var w := clampf((bw - pad * 2.0 - 14.0) * 0.5, 60.0, NODE_SIZE.x)
-	var row_h := (size.y - HEADER_H - 8.0) / ROWS
+	var row_h := (size.y - HEADER_H - 8.0) / rows()
 	var cx := bi * bw + pad + w * 0.5 + (bw - pad * 2.0 - w) * float(pos[0]) / float(COLS - 1)
 	var cy := HEADER_H + row_h * (float(pos[1]) + 0.5)
-	return Rect2(Vector2(cx - w * 0.5, cy - NODE_SIZE.y * 0.5), Vector2(w, NODE_SIZE.y))
+	var h := minf(NODE_SIZE.y, maxf(46.0, row_h - 14.0))
+	if bool(d.get("keystone", false)):
+		w = minf(bw - pad * 2.0, w * 1.35)   # keystones are wider slabs
+	return Rect2(Vector2(cx - w * 0.5, cy - h * 0.5), Vector2(w, h))
 
 
 func _layout() -> void:
@@ -177,6 +190,7 @@ class PerkNode extends Button:
 	var perk_id: String = ""
 	var branch_color: Color = Color(1, 0.62, 0.18)
 	var selected: bool = false
+	var keystone: bool = false     # C86: big trade-off perk at a branch's foot
 	var state: String = "locked"   # locked | available | owned | maxed
 
 	func _init() -> void:
@@ -198,8 +212,9 @@ class PerkNode extends Button:
 			state = "available"
 		else:
 			state = "locked"
-		text = String(d.get("name", perk_id))
-		tooltip_text = "%s\n%s\n%s" % [d.get("name", ""), Progression.perk_effect_text(perk_id, maxi(r, 1)), Progression.missing_requirements(perk_id)]
+		text = ("KEYSTONE  " if keystone else "") + String(d.get("name", perk_id))
+		var dt := Progression.perk_drawback_text(perk_id)
+		tooltip_text = "%s\n%s%s\n%s" % [d.get("name", ""), Progression.perk_effect_text(perk_id, maxi(r, 1)), ("\nDrawback: " + dt) if dt != "" else "", Progression.missing_requirements(perk_id)]
 		var bg := PS.PANEL_LIGHT
 		var border := PS.BORDER
 		var bw := 1
@@ -225,7 +240,12 @@ class PerkNode extends Button:
 		if selected:
 			border = Color(1, 1, 1)
 			bw = 2
-		var sb := PS.box(bg, border, bw, 6, 6)
+		if keystone and state != "locked":
+			border = border.lerp(Color(1, 0.9, 0.55), 0.35)
+			bw += 1
+		if selected:
+			border = Color(1, 1, 1)
+		var sb := PS.box(bg, border, bw, 2 if keystone else 6, 6)
 		sb.content_margin_bottom = 20
 		add_theme_stylebox_override("normal", sb)
 		var hv := sb.duplicate() as StyleBoxFlat
@@ -242,6 +262,26 @@ class PerkNode extends Button:
 
 	func _draw() -> void:
 		var d := Progression.perk_def(perk_id)
+		if keystone:
+			# Keystone: a diamond socket in place of rank pips, plus corner brackets.
+			var c := Vector2(size.x * 0.5, size.y - 11.0)
+			var on := Progression.rank(perk_id) > 0
+			var dc: Color = branch_color if on else (Color(0.24, 0.25, 0.3) if state != "locked" else Color(0.14, 0.15, 0.17))
+			var dia := PackedVector2Array([c + Vector2(0, -6), c + Vector2(7, 0), c + Vector2(0, 6), c + Vector2(-7, 0)])
+			draw_colored_polygon(dia, dc)
+			dia.append(dia[0])
+			draw_polyline(dia, Color(1, 0.9, 0.55, 0.8 if state != "locked" else 0.25), 1.0)
+			var bc := Color(1, 0.9, 0.55, 0.7 if state != "locked" else 0.2)
+			for corner in [Vector2(4, 4), Vector2(size.x - 4, 4), Vector2(4, size.y - 4), Vector2(size.x - 4, size.y - 4)]:
+				var sx := 1.0 if corner.x < size.x * 0.5 else -1.0
+				var sy := 1.0 if corner.y < size.y * 0.5 else -1.0
+				draw_line(corner, corner + Vector2(10 * sx, 0), bc, 2.0)
+				draw_line(corner, corner + Vector2(0, 10 * sy), bc, 2.0)
+			if state == "locked":
+				var lc := Vector2(size.x - 18, 14)
+				draw_rect(Rect2(lc + Vector2(-5, -1), Vector2(10, 8)), PS.TEXT_FAINT)
+				draw_arc(lc + Vector2(0, -1), 3.5, PI, TAU, 8, PS.TEXT_FAINT, 1.5)
+			return
 		var mx := int(d.get("ranks", 1))
 		var r := Progression.rank(perk_id)
 		var pip := Vector2(16, 5)

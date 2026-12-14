@@ -95,7 +95,8 @@ func _entry(id: String) -> Dictionary:
 func _all_perks_maxed() -> Dictionary:
 	var d := {}
 	for p in Progression.perk_defs():
-		d[String(p["id"])] = int(p["ranks"])
+		if not bool(p.get("keystone", false)):  # C86: keystones carry drawbacks
+			d[String(p["id"])] = int(p["ranks"])
 	return d
 
 

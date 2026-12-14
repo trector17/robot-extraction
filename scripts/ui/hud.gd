@@ -99,6 +99,7 @@ var integrity_critical: bool = false
 var _hurt: float = 0.0
 var _last_usec: int = 0
 var part_rows: Dictionary = {}   # slot -> {bar, label}
+var _damage_pulse_t := 0.0  # C66: PART DAMAGE MAP amber pulse clock
 var part_list_box: VBoxContainer  # PART DAMAGE MAP rows live here (rebuilt on refit)
 var heat_bar: ProgressBar
 var heat_label: Label
@@ -400,7 +401,7 @@ func _build_part_rows() -> void:
 		row.add_child(name_l)
 		row.add_child(bar)
 		part_list_box.add_child(row)
-		part_rows[slot] = {"bar": bar, "label": name_l, "row": row, "flash": 0.0}
+		part_rows[slot] = {"bar": bar, "label": name_l, "row": row, "flash": 0.0, "tag": tag}
 
 
 func _on_player_refitted() -> void:
@@ -790,6 +791,7 @@ func _update_reticle(delta: float) -> void:
 		if player.has_method("get_charge"):
 			charge = float(player.call("get_charge", slot))
 		var st := {"ready": ready, "ok": player.has_weapon(slot) and player.shutdown_timer <= 0.0, "charge": charge}
+		st["damaged"] = DamageLook.severity(player, slot)  # C66: amber half for a damaged arm
 		_fill_family_state(st, w, deg, px_per_deg, aim_dist, foe)
 		reticle.arm_state[slot] = st
 	want += spread_deg * px_per_deg
@@ -896,6 +898,7 @@ func _process(delta: float) -> void:
 	_last_usec = now
 	_update_reticle(rdelta)
 	_hurt = maxf(0.0, _hurt - rdelta * 2.5)
+	_damage_pulse_t += rdelta
 	for slot in part_rows:
 		var row: Dictionary = part_rows[slot]
 		var f := maxf(0.0, float(row["flash"]) - rdelta)
@@ -910,6 +913,12 @@ func _process(delta: float) -> void:
 		var ratio := clampf(float(p["hp"]) / maxf(1.0, float(p["max_hp"])), 0.0, 1.0)
 		bar.value = ratio * 100.0
 		bar.modulate = Color(1.0, 0.25, 0.2).lerp(Color(0.3, 1.0, 0.4), ratio)
+		# C66: a part past its damage threshold pulses its tag amber.
+		var sev := DamageLook.severity(player, slot)
+		var tag_col := Color(0.55, 0.75, 0.8)
+		if sev > 0.0:
+			tag_col = tag_col.lerp(Reticle.COL_DAMAGED, 0.55 + 0.45 * absf(sin(_damage_pulse_t * (3.0 + 4.0 * sev))))
+		(row["tag"] as Label).add_theme_color_override("font_color", tag_col)
 		if p["destroyed"]:
 			(row["label"] as Label).add_theme_color_override("font_color", Color(1, 0.3, 0.3))
 			(row["label"] as Label).text = "DESTROYED"

@@ -49,6 +49,7 @@ func _run() -> void:
 	await _test_loot_best(yard, player)
 	await _test_loot_repack(yard, player)
 	await _test_loot_big_first(yard, player)
+	await _test_loot_partial_stack(yard, player)
 	await _test_wreck_best(player)
 	await _test_stash()
 	SafeSave.remove_all(GameState.save_path)
@@ -122,6 +123,13 @@ func _test_model() -> void:
 	var tight: Array = [{"key": "a", "size": Vector2i(1, 1)}, {"key": "b", "size": Vector2i(1, 1)}, {"key": "c", "size": Vector2i(2, 2)}]
 	var ts := GridSort.sort_layout(3, 2, tight, "type")
 	check(GridBag.build(3, 2, tight, ts["layout"]).overflow.is_empty() and (ts["layout"] as Dictionary).size() == 3, "a full bag still keeps every item when sorted")
+	# Best value takes the part of a valuable stack that fits, not nothing.
+	var per := InvItems.stack_size("golden_gear")
+	var one_free := GridBag.build(2, 1, [{"key": "x", "size": Vector2i.ONE}], {"x": [0, 0, false]})
+	var big_stack := {"key": "item:golden_gear:9", "kind": "item", "id": "golden_gear", "size": Vector2i.ONE, "ref": "golden_gear", "count": per * 2}
+	var bf := GridSort.best_fit(one_free, [{"key": "x", "size": Vector2i.ONE}], [big_stack])
+	check((bf["keys"] as Array).has("item:golden_gear:9") and int(bf["counts"]["item:golden_gear:9"]) == per and int(bf["value"]) == GridSort.value_of(big_stack) / 2, "best value takes the %d of %d gears that fit (%s)" % [per, per * 2, bf])
+	check((bf["skipped"] as Array).has("item:golden_gear:9"), "a stack taken in part still counts as left behind")
 
 
 func _test_pad() -> void:
@@ -315,6 +323,31 @@ func _test_loot_big_first(yard: Node3D, player: PlayerRobot) -> void:
 	await _frames(2)
 	ls.take_best()
 	check(box.contents.is_empty() and player.cargo_parts.has("kiln_hull") and int(LootVault.run_items.get("golden_gear", 0)) == 1, "best value fits both the gear and the hull (%s)" % ls.message_label.text)
+	ls.close()
+	ls.queue_free()
+	await _frames(1)
+
+
+## Only part of a valuable stack fits: best value takes that much (as Take
+## does) instead of leaving the whole stack behind.
+func _test_loot_partial_stack(yard: Node3D, player: PlayerRobot) -> void:
+	_clear_bag(player, 6)
+	var dims := player.cargo_grid_dims()
+	var cells := dims.x * dims.y
+	# 1x2 guns, then one-cell stacks, until a single cell is left.
+	while player.cargo_bag().used_cells() < cells - 2 and player.can_stow_part("scrap_rifle"):
+		player.add_cargo("scrap_rifle")
+	while player.cargo_bag().used_cells() < cells - 1:
+		LootVault.run_add_item("copper_coil", InvItems.stack_size("copper_coil"))
+	check(player.cargo_bag().used_cells() == cells - 1, "the bag has one cell left (%d of %d used)" % [player.cargo_bag().used_cells(), cells])
+	var per := InvItems.stack_size("golden_gear")
+	var box := _box(yard, player, [{"kind": "item", "id": "golden_gear", "amount": per * 2}])
+	var ls := LootScreen.new().setup(player, box)
+	add_child(ls)
+	await _frames(2)
+	var n := ls.take_best()
+	var left := int(box.contents[0].get("amount", 0)) if box.contents.size() == 1 else -1
+	check(n == 1 and int(LootVault.run_items.get("golden_gear", 0)) == per and left == per, "best value takes the %d gears that fit and leaves %d (%s)" % [per, left, ls.message_label.text])
 	ls.close()
 	ls.queue_free()
 	await _frames(1)

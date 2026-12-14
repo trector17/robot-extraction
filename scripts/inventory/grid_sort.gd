@@ -267,7 +267,9 @@ static func worth_taking(e: Dictionary) -> bool:
 ## it is and on an auto-packed copy. `bag_entries` are the bag's own entries
 ## (needed to repack). `have_items` ({item_id: count} already carried) lets
 ## a valuable that tops up a stack in the bag take no new cell. Returns
-## {keys (in take order), value, cells, layout (a bag layout to apply first,
+## {keys (in take order), value, cells, counts ({key: how many go in}; a
+## valuable stack may only part fit, as take() allows), layout (a bag
+## layout to apply first,
 ## or {}), skipped (worth-taking keys left behind)}.
 static func best_fit(bag: GridBag, bag_entries: Array, loot: Array, have_items: Dictionary = {}) -> Dictionary:
 	var pool := loot.filter(worth_taking)
@@ -294,48 +296,77 @@ static func best_fit(bag: GridBag, bag_entries: Array, loot: Array, have_items: 
 			# pick biggest first, the order it is then taken in (small items
 			# first would chop up the free space a big part needs).
 			var chosen: Array = []
+			var sim := _sim_set(st["bag"], chosen, have_items)
 			for e in order:
 				var trial := chosen.duplicate()
 				trial.append(e)
-				if _fits_set(st["bag"], trial, have_items):
+				# A valuable stack counts for the part of it that fits, as
+				# take() then moves; a pick that lowers the total is refused.
+				var ts := _sim_set(st["bag"], trial, have_items)
+				if bool(ts["ok"]) and int(ts["value"]) >= int(sim["value"]):
 					chosen = trial
+					sim = ts
 			chosen = _big_first(chosen)
 			var keys: Array = []
-			var v := 0
-			var cells := 0
+			var counts: Dictionary = sim["counts"]
 			for e in chosen:
-				keys.append(String(e["key"]))
-				v += value_of(e)
-				cells += area_of(e)
+				if int(counts.get(String(e["key"]), 0)) > 0:
+					keys.append(String(e["key"]))
+			var v := int(sim["value"])
+			var cells := int(sim["cells"])
 			# More Credits wins; then fewer cells used; then no repack.
 			if best.is_empty() or v > int(best["value"]) or (v == int(best["value"]) and cells < int(best["cells"])):
-				best = {"keys": keys, "value": v, "cells": cells, "layout": st["layout"]}
+				best = {"keys": keys, "value": v, "cells": cells, "layout": st["layout"], "counts": counts}
 	var skipped: Array = []
 	for e in pool:
-		if not (best["keys"] as Array).has(String(e["key"])):
+		# Left behind: not taken, or only part of a stack taken.
+		var got := int((best["counts"] as Dictionary).get(String(e["key"]), 0))
+		if got < int(e.get("count", 1)) or not (best["keys"] as Array).has(String(e["key"])):
 			skipped.append(String(e["key"]))
 	best["skipped"] = skipped
 	return best
 
 
-## Adds a loot entry to a scratch bag; item stacks top up what's carried
-## first and only take the extra cells they need.
-static func _sim_add(sim: GridBag, e: Dictionary, have: Dictionary) -> bool:
+## Adds a loot entry to a scratch bag. Returns how many of it went in:
+## 0 when it doesn't fit, 1 for a part or mod. Item stacks top up what's
+## carried first and then take as many units as there are cells for, like
+## PlayerRobot.stowable_items() (take() moves that many and leaves the rest).
+static func _sim_add(sim: GridBag, e: Dictionary, have: Dictionary) -> int:
 	var k := "bf_" + String(e["key"])
 	if String(e.get("kind", "")) != "item":
-		return sim.add(k, e["size"])
+		return 1 if sim.add(k, e["size"]) else 0
 	var iid := String(e["id"])
 	var n := int(e.get("count", 1))
-	var need := InvItems.item_cells_needed(iid, int(have.get(iid, 0)), n)
-	var placed: Array = []
-	for i in need:
+	var held := int(have.get(iid, 0))
+	var per := InvItems.stack_size(iid)
+	var fit := mini(n, (per - held % per) % per)
+	var i := 0
+	while fit < n:
 		if not sim.add("%s_%d" % [k, i], e["size"]):
-			for pk in placed:
-				sim.remove(pk)
-			return false
-		placed.append("%s_%d" % [k, i])
-	have[iid] = int(have.get(iid, 0)) + n
-	return true
+			break
+		i += 1
+		fit = mini(n, fit + per)
+	have[iid] = held + fit
+	return fit
+
+
+## Places `list` on a copy of `start` biggest first, the way the real bag
+## auto-places them one by one. ok is false if a part or mod doesn't fit;
+## item stacks may go in short (counts says how many of each key went in).
+## Returns {ok, value, cells, counts}.
+static func _sim_set(start: GridBag, list: Array, have_items: Dictionary) -> Dictionary:
+	var sim := clone(start)
+	var have := have_items.duplicate()
+	var counts := {}
+	var value := 0
+	for e in _big_first(list):
+		var got := _sim_add(sim, e, have)
+		if got <= 0 and String(e.get("kind", "")) != "item":
+			return {"ok": false, "value": 0, "cells": 0, "counts": {}}
+		counts[String(e["key"])] = got
+		var n := maxi(1, int(e.get("count", 1)))
+		value += value_of(e) if got >= n else int(value_of(e) * got / n)
+	return {"ok": true, "value": value, "cells": sim.used_cells() - start.used_cells(), "counts": counts}
 
 
 static func _big_first(list: Array) -> Array:
@@ -349,14 +380,3 @@ static func _big_first(list: Array) -> Array:
 			return area_of(a) > area_of(b)
 		return String(a["key"]) < String(b["key"]))
 	return out
-
-
-## True if every entry fits a copy of `start`, placed biggest first the way
-## the real bag auto-places them one by one.
-static func _fits_set(start: GridBag, list: Array, have_items: Dictionary) -> bool:
-	var sim := clone(start)
-	var have := have_items.duplicate()
-	for e in _big_first(list):
-		if not _sim_add(sim, e, have):
-			return false
-	return true

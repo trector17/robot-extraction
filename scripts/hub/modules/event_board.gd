@@ -248,6 +248,14 @@ func _update_board(t: float) -> void:
 		(r["swatch"] as Node3D).visible = true
 		(r["swatch"] as MeshInstance3D).material_override = BayKit.glow(col, 1.6 if live else 0.5)
 		(r["lamp"] as MeshInstance3D).material_override = BayKit.glow(col if live else Color(0.18, 0.18, 0.18), 3.0 if live else 0.3)
+	# One type size for every row (the smallest fit), so the list reads evenly.
+	var fs := 999
+	for r in rows:
+		var l: Label3D = r["label"]
+		if l.text.strip_edges() != "":
+			fs = mini(fs, l.font_size)
+	for r in rows:
+		(r["label"] as Label3D).font_size = mini(fs, (r["label"] as Label3D).font_size)
 
 
 # ---------------------------------------------------------------- stands
@@ -343,8 +351,6 @@ func _text(parent: Node3D, t: String, pos: Vector3, size: Vector2, col: Color, f
 
 ## New text on a SignKit label, shrunk again to fit its board.
 static func _set_text(l: Label3D, t: String) -> void:
-	if l.text == t:
-		return
 	l.text = t
 	var b: Vector2 = l.get_meta("sign_board", Vector2(1, 1))
 	var mx := int(l.get_meta("max_font", 48))

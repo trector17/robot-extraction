@@ -73,8 +73,8 @@ func _run() -> void:
 			cam.look_at(b.to_global(Vector3(-0.25, 1.85, 0)))
 		"ring":
 			var st: Node3D = (eb.get("stands") as Dictionary)["fight_night"]["root"]
-			cam.global_position = st.to_global(Vector3(2.2, 2.3, 4.2))
-			cam.look_at(st.to_global(Vector3(3.2, 3.0, -8.0)))
+			cam.global_position = st.to_global(Vector3(1.9, 1.6, 3.4))
+			cam.look_at(st.to_global(Vector3(1.6, 2.4, -6.0)))
 			cam.fov = 70.0
 		"sale":
 			var st: Node3D = (eb.get("stands") as Dictionary)["gearhead_sale"]["root"]
@@ -83,7 +83,8 @@ func _run() -> void:
 		_:
 			cam.global_position = cam_pos
 			cam.look_at(look)
-	hub.pilot.global_position = cam.global_position + Vector3(0, -1.5, 0) - cam.global_transform.basis.z * -1.5
+	var behind := cam.global_position + cam.global_transform.basis.z * 2.5
+	hub.pilot.global_position = Vector3(behind.x, 0.0, behind.z)
 	cam.current = true
 	await _frames(40)
 	await RenderingServer.frame_post_draw

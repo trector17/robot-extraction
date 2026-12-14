@@ -17,6 +17,7 @@ extends Control
 const Style := preload("res://scripts/garage/garage_style.gd")
 const BayView := preload("res://scripts/garage/bay_view.gd")
 const GridView := preload("res://scripts/inventory/grid_view.gd")
+const PadInputScript := preload("res://scripts/input/pad_input.gd")
 
 signal closed
 
@@ -62,6 +63,11 @@ var hold_inst: Dictionary = {}
 var held_src: String = "main"
 var _hold_entries: Array = []
 var _hold_bag: GridBag
+## C34: gamepad cursor over the bag / stash and the hold grid.
+var pad_nav: PadGridNav
+var _hint_label: Label
+var _hint_kbm: String = ""
+var _hint_pad: bool = false
 
 
 # ----------------------------------------------------------------- setup
@@ -203,10 +209,46 @@ func _build() -> void:
 	actions_box.add_theme_constant_override("separation", 8)
 	rv.add_child(actions_box)
 
-	var hint := Style.label("Drag items to move them (or click to pick up, click to put down) · R rotate · Right-click: quick mount / %s · Drop a part on a row on the left to %s it · Double-click a chassis to open its hold · Drop an item on a chassis to store it inside · Click a socket to mount the held mod or take a mod off · Esc cancel" % (["wear", "wear"] if mode == "run" else ["equip", "equip"]), 12, Style.TEXT_FAINT)
+	_hint_kbm = ("Drag items to move them (or click to pick up, click to put down) · R rotate · Right-click: quick mount / %s · Drop a part on a row on the left to %s it · Double-click a chassis to open its hold · Drop an item on a chassis to store it inside · Click a socket to mount the held mod or take a mod off · Esc cancel" % (["wear", "wear"] if mode == "run" else ["equip", "equip"]))
+	var hint := Style.label(_hint_kbm, 12, Style.TEXT_FAINT)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	root.add_child(hint)
+	_hint_label = hint
 	_build_hold_window(frame)
+	_build_pad_nav()
+
+
+## C34: D-pad / stick cursor, A pick / place, X quick action, Y rotate or
+## open a hold, View drop (in a run), B back. See PadGridNav.
+func _build_pad_nav() -> void:
+	grid.set_meta("pad_default", true)
+	pad_nav = PadGridNav.new()
+	pad_nav.grids_fn = func() -> Array: return [grid, hold_grid]
+	pad_nav.is_holding_fn = func() -> bool: return held_key != ""
+	pad_nav.on_rotate = rotate_held
+	pad_nav.on_back = func() -> void:
+		if hold_key != "":
+			close_hold()
+		else:
+			close()
+	pad_nav.on_extra = func(_g: Control, _c: Vector2i, k: String) -> void:
+		if is_run() and k != "" and held_key == "":
+			selected_key = k
+			drop_selected()
+
+
+func _input(event: InputEvent) -> void:
+	if pad_nav != null and is_visible_in_tree() and pad_nav.handle(event):
+		get_viewport().set_input_as_handled()
+
+
+func _process(delta: float) -> void:
+	if pad_nav != null:
+		pad_nav.process(delta)
+	var pad := PadInputScript.using_gamepad
+	if _hint_label != null and pad != _hint_pad:
+		_hint_pad = pad
+		_hint_label.text = PadGridNav.hint("View drop" if is_run() else "") if pad else _hint_kbm
 
 
 ## Floating window for a chassis hold, laid over the robot panel.

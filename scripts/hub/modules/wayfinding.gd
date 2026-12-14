@@ -28,7 +28,7 @@ const ROUTES: Array[Dictionary] = [
 		"pts": [Vector2(20.0, 19.3), Vector2(14.65, 19.3), Vector2(14.65, 0.5), Vector2(-15.0, 0.5), Vector2(-15.0, -12.0), Vector2(-19.4, -12.0)]},
 	{"id": "ring", "name": "THE RING", "what": "ranked fights, betting", "line": "red", "color": RING,
 		"pts": [Vector2(20.0, 19.0), Vector2(15.0, 19.0), Vector2(15.0, -21.2), Vector2(0.0, -21.2), Vector2(0.0, -23.2)]},
-	{"id": "vendors", "name": "VENDOR ROW", "what": "parts, gear, contracts", "line": "amber", "color": VENDORS,
+	{"id": "vendors", "name": "VENDOR ROW", "what": "parts, gear, job board", "line": "amber", "color": VENDORS,
 		"pts": [Vector2(20.0, 18.7), Vector2(15.35, 18.7), Vector2(15.35, -18.0), Vector2(19.6, -18.0)]},
 	{"id": "arcade", "name": "NEON NOOK ARCADE", "what": "cabinets, prizes", "line": "green", "color": ARCADE,
 		"pts": [Vector2(20.0, 18.4), Vector2(15.7, 18.4), Vector2(15.7, 2.0), Vector2(19.6, 2.0)]},

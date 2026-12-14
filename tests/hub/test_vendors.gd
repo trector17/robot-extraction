@@ -1,6 +1,6 @@
 extends RefCounted
 ## Vendor Row tests: part pricing, selling rules, daily stock, Scrap
-## Exchange, ramen, cosmetics unlocks and the contract board.
+## Exchange, ramen, cosmetics unlocks and the Job Board.
 
 
 const ArcadeLogic := preload("res://scripts/hub/arcade/arcade_logic.gd")
@@ -180,47 +180,36 @@ static func run(t: Node, hub: Hub) -> void:
 	t.check(VendorCosmetics.apply("headset", 3) and int(HubState.profile["headset"]) == 3, "apply merges into profile")
 	t.check(String(HubState.profile["callsign"]) == String(prof0["callsign"]), "apply keeps the rest of the profile")
 
-	# ---- contracts
-	HubState.flags.erase("contracts")
+	# ---- Job Board stat jobs (C44: the old contracts)
 	var d1 := "2031-05-05"
-	var ids := VendorLogic.daily_contract_ids(d1)
-	var per_day := int(VendorLogic.data().get("contracts_per_day", 3))
-	t.check(ids.size() == per_day and str(ids) == str(VendorLogic.daily_contract_ids(d1)), "%d deterministic daily contracts" % per_day)
-	var cst := VendorLogic.contracts_state(d1)
-	t.check(str(cst["offers"]) == str(ids), "board offers today's contracts")
-	# Force a known contract onto the board to test progress.
-	cst["offers"] = ["sell_3", "runs_3", "arena_win"]
-	t.check(VendorLogic.contract_status("sell_3", d1) == "offered", "contract starts offered")
-	t.check(VendorLogic.contract_progress("sell_3", d1) == 0, "no progress before accepting")
-	HubState.bump_stat("parts_sold", 5)  # done before accepting: must not count
-	t.check(VendorLogic.accept_contract("sell_3", d1), "accept contract")
-	t.check(not VendorLogic.accept_contract("sell_3", d1), "cannot accept twice")
-	t.check(VendorLogic.contract_status("sell_3", d1) == "active" and VendorLogic.contract_progress("sell_3", d1) == 0, "progress counts from accept time")
+	JobBoard.today_override = d1
+	HubState.flags["jobs"] = {"date": d1, "offers": ["sell_3", "runs_2", "arena_win"], "taken": {}, "claimed": []}
+	t.check(JobBoard.status("sell_3") == "offered" and JobBoard.progress("sell_3") == 0, "job starts offered, no progress before taking it")
+	HubState.bump_stat("parts_sold", 5)  # done before taking: must not count
+	t.check(JobBoard.take("sell_3"), "take a job")
+	t.check(not JobBoard.take("sell_3"), "cannot take twice")
+	t.check(JobBoard.status("sell_3") == "active" and JobBoard.progress("sell_3") == 0, "progress counts from when it was taken")
 	HubState.bump_stat("parts_sold", 2)
-	t.check(VendorLogic.contract_progress("sell_3", d1) == 2, "progress follows the counter")
-	t.check(not VendorLogic.claim_contract("sell_3", d1), "cannot claim unfinished contract")
+	t.check(JobBoard.progress("sell_3") == 2, "progress follows the counter")
+	t.check(not JobBoard.claim("sell_3"), "cannot claim an unfinished job")
 	HubState.bump_stat("parts_sold", 4)
-	t.check(VendorLogic.contract_progress("sell_3", d1) == 3 and VendorLogic.contract_status("sell_3", d1) == "ready", "progress caps at target and is ready")
+	t.check(JobBoard.progress("sell_3") == 3 and JobBoard.status("sell_3") == "ready", "progress caps at target and is ready")
 	var crc := HubState.credits
-	t.check(VendorLogic.claim_contract("sell_3", d1), "claim finished contract")
-	t.check(HubState.credits == crc + int(VendorLogic.contract_def("sell_3")["credits"]), "claim pays Credits")
-	t.check(not VendorLogic.claim_contract("sell_3", d1) and VendorLogic.contract_status("sell_3", d1) == "claimed", "cannot claim twice")
-	VendorLogic.accept_contract("runs_3", d1)
-	GameState.runs += 3
-	t.check(VendorLogic.contract_status("runs_3", d1) == "ready", "runs contract tracks GameState.runs")
-	VendorLogic.accept_contract("arena_win", d1)
+	t.check(JobBoard.claim("sell_3"), "claim finished job")
+	t.check(HubState.credits == crc + int(JobBoard.def("sell_3")["credits"]), "claim pays Credits")
+	t.check(not JobBoard.claim("sell_3") and JobBoard.status("sell_3") == "claimed", "cannot claim twice")
+	JobBoard.take("runs_2")
+	GameState.runs += 2
+	t.check(JobBoard.status("runs_2") == "ready", "runs job tracks GameState.runs")
+	JobBoard.take("arena_win")
 	HubState.bump_stat("arena_wins")
 	var fm := HubState.fame
-	t.check(VendorLogic.claim_contract("arena_win", d1) and HubState.fame == fm + int(VendorLogic.contract_def("arena_win")["fame"]), "arena contract pays Fame")
-	t.check(VendorLogic.contract_status("extract_2", d1) == "" or (cst["offers"] as Array).has("extract_2"), "contracts not on the board have no status")
-	var nst := VendorLogic.contracts_state("2031-05-06")
-	t.check(String(nst["date"]) == "2031-05-06" and (nst["active"] as Dictionary).is_empty() and (nst["claimed"] as Array).is_empty(), "board refreshes on a new day")
-	t.check(str(nst["offers"]) == str(VendorLogic.daily_contract_ids("2031-05-06")), "new day has its own offers")
+	t.check(JobBoard.claim("arena_win") and HubState.fame == fm + int(JobBoard.def("arena_win")["fame"]), "Ring job pays Fame")
+	JobBoard.claim("runs_2")
 	t.check(VendorLogic.counter("extracts") == GameState.extracts, "counters read GameState")
 	# "Bank N Scrap" tracks Scrap banked from runs, not the balance.
 	var sb0 := GameState.scrap_banked
 	GameState.scrap = 0
-	VendorLogic.accept_contract("bank_120", d1)
 	HubState.credits = 100000
 	VendorLogic.buy_scrap(120)
 	t.check(VendorLogic.counter("scrap") == sb0, "buying Scrap does not count as banking it")
@@ -414,19 +403,17 @@ static func run(t: Node, hub: Hub) -> void:
 	hub.end_focus(0.0)
 	await t.frames(2)
 
-	# ---- Contract Board notes
+	# ---- Job Board notes (C44)
 	var bd: Node3D = m.board
-	HubState.flags.erase("contracts")
-	bd.date = "2032-02-02"
-	var bst := VendorLogic.contracts_state(bd.date)
-	bst["offers"] = ["sell_3", "runs_3", "arena_win"]
+	JobBoard.today_override = "2032-02-02"
+	HubState.flags["jobs"] = {"date": "2032-02-02", "offers": ["sell_3", "runs_2", "arena_win", "casino_5"], "taken": {}, "claimed": []}
 	bd.rebuild()
 	(m.interactables["board"] as HubInteractable).trigger()
 	await t.frames(2)
-	t.check(hub.focus_owner == bd and bd.notes.size() == 3, "board: three notes pinned")
+	t.check(hub.focus_owner == bd and bd.notes.size() == 4, "board: four notes pinned")
 	var note0: Dictionary = bd.note("sell_3")
 	(note0["click"] as HubClickable).click()
-	t.check(VendorLogic.contract_status("sell_3", bd.date) == "active" and (note0["stamp"] as Node3D).visible, "board: clicking a note accepts it with an ACCEPTED stamp")
+	t.check(JobBoard.status("sell_3") == "active" and (note0["stamp"] as Node3D).visible, "board: clicking a note tracks it with a TRACKED stamp")
 	HubState.bump_stat("parts_sold", 1)
 	bd.refresh()
 	t.check(String((note0["status"] as Label3D).text).contains("1 / 3"), "board: progress written on the note")
@@ -435,12 +422,21 @@ static func run(t: Node, hub: Hub) -> void:
 	t.check((note0["mat"] as StandardMaterial3D).emission_enabled, "board: finished note glows")
 	var c6 := HubState.credits
 	(note0["click"] as HubClickable).click()
-	t.check(HubState.credits == c6 + int(VendorLogic.contract_def("sell_3")["credits"]) and VendorLogic.contract_status("sell_3", bd.date) == "claimed", "board: clicking a glowing note tears it off and pays")
+	t.check(HubState.credits == c6 + int(JobBoard.def("sell_3")["credits"]) and JobBoard.status("sell_3") == "claimed", "board: clicking a glowing note tears it off and pays")
 	bd.handle_key(KEY_2)
-	t.check(VendorLogic.contract_status("runs_3", bd.date) == "active", "board: number keys accept notes too")
+	t.check(JobBoard.status("runs_2") == "active", "board: number keys track notes too")
+	bd.handle_key(KEY_3)
+	bd.handle_key(KEY_4)
+	t.check(JobBoard.status("arena_win") == "active" and JobBoard.status("casino_5") == "offered" and JobBoard.tracked().size() == 2, "board: a third job can't be tracked while 2 are")
+	bd.refresh()
+	t.check(String((bd.note("casino_5")["status"] as Label3D).text).contains("2/2"), "board: untracked notes say the tracker is full")
+	bd.handle_key(KEY_2)
+	bd.handle_key(KEY_2)
+	t.check(JobBoard.status("runs_2") == "offered" and JobBoard.tracked().size() == 1, "board: clicking a tracked note twice drops it")
 	hub.end_focus(0.0)
 	await t.frames(2)
-	bd.date = ""
+	JobBoard.today_override = ""
+	HubState.flags.erase("jobs")
 	bd.rebuild()
 
 	# ---- Rust Ramen

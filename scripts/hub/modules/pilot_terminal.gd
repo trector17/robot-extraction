@@ -1,7 +1,7 @@
 extends Node3D
 ## Hub module (progression): the Neural Link terminal in your Base, on the
 ## east wall by the door. Press E to open the Pilot screen (level, perks,
-## daily challenges). All logic lives in scripts/progression/.
+## tracked jobs). All logic lives in scripts/progression/.
 
 const TERMINAL_POS := Vector3(12.9, 0, 18.5)
 
@@ -32,7 +32,7 @@ func setup(p_hub: Hub) -> void:
 	t.add_child(screen_label)
 	hub.add_sign("NEURAL LINK", Vector3(0, 2.6, -0.1), HubUI.ACCENT, 44, t)
 	Hub.light(t, Vector3(0, 2.0, 0.8), HubUI.ACCENT, 1.2, 4.0)
-	interactable = HubInteractable.make("Use the Neural Link terminal (pilot level, perks, challenges)", open_screen, 2.2)
+	interactable = HubInteractable.make("Use the Neural Link terminal (pilot level, perks, tracked jobs)", open_screen, 2.2)
 	interactable.position = Vector3(0, 0, 0.9)
 	t.add_child(interactable)
 	_refresh_label()

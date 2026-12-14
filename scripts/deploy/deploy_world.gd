@@ -176,6 +176,7 @@ func _ready() -> void:
 	if junk_run:
 		log_msg("Junkyard bot deployed. Nothing to lose but the haul. Junk runs earn half XP and half raid Fame, with no Red Yard XP bonus.")
 	RunTracker.attach(self)  # progression: XP and challenge tracking
+	RunEndScreen.track(player)  # C27: who hit you last, for the debrief
 	HeatHazard.attach(self)  # C42: Smelter Row slag canals heat bots near them
 	# run integrity: saved "in a run" record, so a crash or kill mid-run is
 	# settled as a severed link on the next boot (RunGuard, GameState.begin_run).
@@ -481,10 +482,13 @@ func end_run(extracted: bool) -> void:
 	CargoOps.on_run_end(player, extracted)  # bag attachments banked; unsecured mods lost on a sever
 	if extracted:
 		_record_extract_stats(zone)
+	var carried_crate := RunEndScreen.carried_crate_name(player)  # C27: snapshot before it is dropped
 	LootInteract.on_run_end(player, extracted)  # carried crate: banked to the Vault or dropped
 	if nemesis:  # nemesis: a rival kill steals the best lost part (before finish_run removes it)
 		nemesis.before_finish(extracted, lost, zone)
-	GameState.finish_run(extracted, LootInteract.haul_for_finish(player), scrap, junk_run, lost, zname)
+	var haul := LootInteract.haul_for_finish(player)
+	var debrief := RunEndScreen.collect(self, extracted, haul, scrap, lost, zone, zname, carried_crate)  # C27: read before it is banked
+	GameState.finish_run(extracted, haul, scrap, junk_run, lost, zname)
 	if events:  # events: bounty payout + "Events" line on the LAST RUN report
 		events.on_run_end(extracted)
 	if nemesis:  # nemesis: rank-ups, bounty on extract, "Nemesis" line on LAST RUN
@@ -494,8 +498,18 @@ func end_run(extracted: bool) -> void:
 	if quit_severed:  # run integrity: say why on the LAST RUN board
 		GameState.last_report = "[Quit mid-run] " + GameState.last_report
 		GameState.save_game()
-	get_tree().create_timer(END_DELAY).timeout.connect(func() -> void:
-		GameState.request_scene("garage"))
+	if not extracted and not quit_severed:  # C27: LAST RUN names the killer too
+		var kline := RunEndScreen.report_line(debrief)
+		if kline != "":
+			GameState.last_report += " " + kline
+			GameState.save_game()
+	# C27: one debrief screen over the yard; it holds until a key press.
+	get_tree().create_timer(RunEndScreen.OPEN_DELAY).timeout.connect(func() -> void:
+		if hud:
+			hud.visible = false  # the debrief replaces the HUD and its banner
+		if minimap:
+			minimap.visible = false
+		RunEndScreen.open_over(self, debrief))
 
 
 ## Raid Fame (FameRank.raid_fame): extract by zone + map, plus bosses,
@@ -963,6 +977,8 @@ func _on_lightning(pos: Vector3) -> void:
 			continue
 		var d := Vector2(robot.global_position.x - pos.x, robot.global_position.z - pos.z).length()
 		if d < radius:
+			if robot == player:
+				player.set_meta(RunEndScreen.CAUSE_META, "Lightning strike")  # C27: named on the debrief
 			robot.take_hit("chassis", dmg * (1.0 - d / radius * 0.5), "energy", null)
 			if robot == player:
 				log_msg("Lightning strike! Chassis fried.")

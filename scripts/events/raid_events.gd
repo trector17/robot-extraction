@@ -162,6 +162,9 @@ func find_event(id: String) -> RaidEvent:
 
 
 ## Spots events should keep away from: spawn, extracts, other event sites.
+const LOCKED_DOOR_CLEARANCE := 8.0
+
+
 func avoid_list() -> Array:
 	var out: Array = []
 	var cfg := MapDB.get_map(map_id)
@@ -172,6 +175,13 @@ func avoid_list() -> Array:
 	for e in events:
 		if is_instance_valid(e):
 			out.append({"pos": (e as RaidEvent).site, "radius": 40.0})
+	# Keep terminals (and the Courier Uplink) clear of locked-room doors, so a
+	# console never steals Interact from a sealed door: door range 3.6 m plus
+	# terminal range 2.8 m, with margin. Rooms spawn before terminals.
+	if is_inside_tree():
+		for r in get_tree().get_nodes_in_group(LockedRoom.GROUP):
+			for dp in (r as LockedRoom).building.get("doors", []):
+				out.append({"pos": dp as Vector3, "radius": LOCKED_DOOR_CLEARANCE})
 	return out
 
 

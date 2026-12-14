@@ -138,6 +138,7 @@ func bind(p: PlayerRobot) -> void:
 	add_child(fx)
 	fx.sfx.play_2d.call_deferred("boot", -8.0)
 	FieldTips.attach(self)  # C25: first-time tips (scripts/ui/tips.gd)
+	preload("res://scripts/ui/ram_hint.gd").attach(self)  # C73: shoulder-ram hint once both arms are gone
 
 
 func _label(text: String, size: int, color: Color = Color.WHITE) -> Label:

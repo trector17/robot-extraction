@@ -138,6 +138,17 @@ static func box(bg: Color, border: Color = BORDER, border_w: int = 1, radius: in
 	return sb
 
 
+## Gamepad focus ring (outline only, drawn over the control).
+static func focus_box() -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.draw_center = false
+	sb.border_color = Color(1.0, 0.86, 0.55)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(4)
+	sb.set_expand_margin_all(2)
+	return sb
+
+
 static func panel(bg: Color = PANEL, pad: int = 10) -> PanelContainer:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", box(bg, BORDER, 1, 6, pad))
@@ -193,7 +204,9 @@ static func theme() -> Theme:
 	t.set_stylebox("pressed", "Button", box(Color(0.24, 0.17, 0.09), ACCENT, 1, 4, 8))
 	t.set_stylebox("hover_pressed", "Button", box(Color(0.28, 0.2, 0.1), ACCENT, 1, 4, 8))
 	t.set_stylebox("disabled", "Button", box(Color(0.08, 0.085, 0.1), Color(0.16, 0.17, 0.2), 1, 4, 8))
-	t.set_stylebox("focus", "Button", StyleBoxEmpty.new())
+	# C34: focus only turns on while a gamepad drives a menu (PadFocus), so
+	# the focus ring can be loud: an accent outline over the button.
+	t.set_stylebox("focus", "Button", focus_box())
 	t.set_color("font_color", "Button", TEXT)
 	t.set_color("font_pressed_color", "Button", ACCENT)
 	t.set_color("font_hover_pressed_color", "Button", ACCENT)
@@ -232,7 +245,8 @@ static func theme() -> Theme:
 	t.set_stylebox("normal", "OptionButton", box(PANEL_LIGHT, BORDER, 1, 4, 8))
 	t.set_stylebox("hover", "OptionButton", box(Color(0.17, 0.18, 0.22), ACCENT_DIM, 1, 4, 8))
 	t.set_stylebox("pressed", "OptionButton", box(Color(0.24, 0.17, 0.09), ACCENT, 1, 4, 8))
-	t.set_stylebox("focus", "OptionButton", StyleBoxEmpty.new())
+	t.set_stylebox("focus", "OptionButton", focus_box())
+	t.set_stylebox("focus", "HSlider", focus_box())
 	t.set_stylebox("panel", "PopupMenu", box(Color(0.07, 0.075, 0.09, 0.98), ACCENT_DIM, 1, 4, 6))
 	t.set_stylebox("hover", "PopupMenu", box(Color(0.24, 0.17, 0.09), ACCENT, 1, 3, 4))
 	t.set_color("font_hover_color", "PopupMenu", ACCENT)

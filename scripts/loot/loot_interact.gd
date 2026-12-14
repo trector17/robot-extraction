@@ -12,6 +12,7 @@ const CARRY_HEIGHT := 1.1
 ## interact_time(player) (<0 = blocked, 0 = instant), interact_prompt(player),
 ## interact_noise() and interact_complete(player): LockedRoom, DigSite.
 const INTERACT_GROUP := "loot_interactables"
+const PadInputScript := preload("res://scripts/input/pad_input.gd")
 
 var player: PlayerRobot
 var progress: float = 0.0
@@ -41,7 +42,7 @@ func handle(delta: float, pickup: Node3D, wreck: Node3D) -> bool:
 	if target == null:
 		_reset()
 		if player.carried_crate != null:
-			player.prompt_text = "Carrying %s  [G] Drop" % player.carried_crate.display_name
+			player.prompt_text = "Carrying %s  %s Drop" % [player.carried_crate.display_name, _drop_tag()]
 			if LootVault.lift_would_overflow():
 				player.prompt_text += "\n" + LootVault.lift_warning()
 		return false
@@ -85,7 +86,7 @@ func _handle_container(delta: float, c: LootContainer) -> void:
 
 func _handle_crate(delta: float, crate: LockedCrate) -> void:
 	if player.carried_crate != null:
-		player.prompt_text = "Already hauling a crate. [G] Drop it first"
+		player.prompt_text = "Already hauling a crate. %s Drop it first" % _drop_tag()
 		return
 	if Input.is_action_pressed("interact"):
 		progress += delta * Perks.mult("search_speed")  # progression: Quick Hands
@@ -264,10 +265,15 @@ func pick_up_crate(crate: LockedCrate) -> bool:
 	if not crate.attach_to(player, player.chest_height + CARRY_HEIGHT):
 		return false
 	player.carried_crate = crate
-	player._log("Hauling %s [tier %d]. Slower, right arm busy. [G] to drop." % [crate.display_name, crate.tier])
+	player._log("Hauling %s [tier %d]. Slower, right arm busy. %s to drop." % [crate.display_name, crate.tier, _drop_tag()])
 	if LootVault.lift_would_overflow():
 		player._log(LootVault.lift_warning() + " (claim it at home when a slot frees).")
 	return true
+
+
+## "[G]" on keyboard, "[R3]" on a pad (from the live bindings, C34).
+static func _drop_tag() -> String:
+	return Settings.prompt_tag(LockedCrate.DROP_ACTION, PadInputScript.using_gamepad)
 
 
 func drop_crate() -> void:

@@ -78,6 +78,34 @@
     "mult": 1.6,
     "heat_per_sec": 18.0
   },
+  "pad_chords": {
+    "_readme": "C34: View is the pad's modifier (scripts/input/pad_chords.gd). A View press shorter than tap_max seconds with no D-pad press fires the core ability on release; View + D-pad up/right/down/left uses gadget slot 1/2/3/4.",
+    "tap_max": 0.35
+  },
+  "pad_layout": {
+    "_readme": "C34: the default gamepad layout, one button per action (documentation; the bindings are built in scripts/input/input_setup.gd, gadget_input.gd, ability_input.gd and pad_chords.gd). Buttons marked rebindable can be moved under Settings > Controls > Gamepad.",
+    "left_stick": "move",
+    "right_stick": "look / aim",
+    "LT": "fire left arm",
+    "RT": "fire right arm",
+    "LB": "boost (hold) - rebindable",
+    "RB": "use selected gadget (hold to aim a throwable) - rebindable",
+    "A": "interact / loot / pick up (hold: search, lift a crate) - rebindable",
+    "B": "vent heat - rebindable",
+    "X": "dash - rebindable",
+    "Y": "headset / drone camera - rebindable",
+    "L3": "run log history (hold) - rebindable",
+    "R3": "drop a carried crate - rebindable",
+    "dpad_up": "tactical map - rebindable",
+    "dpad_down": "inventory - rebindable",
+    "dpad_right": "next gadget - rebindable",
+    "dpad_left": "previous gadget - rebindable",
+    "view_tap": "core ability (fires on release)",
+    "view_hold_dpad": "gadget slot 1 up, 2 right, 3 down, 4 left",
+    "start": "pause menu",
+    "grids": "inventory / loot window: D-pad or left stick move the cursor, A pick up / put down, X quick move, Y rotate (or open a chassis hold), LB / RB switch grid, View take all (loot) / drop (inventory), B cancel then close",
+    "menus": "mech bay and pause menu: D-pad or left stick move focus, A select, B back, X on a stash part opens the workshop, LB / RB switch settings tabs"
+  },
   "locomotion": {
     "wheels": {"accel": 12.0, "decel": 6.0, "grip": 0.4, "strafe_mult": 0.95, "reverse_mult": 0.85, "turn_rate": 13.0, "dash_mult": 1.1,
                "bob_style": "smooth", "bob_freq": 0.6, "bob_amp": 0.012, "bob_roll": 0.004},

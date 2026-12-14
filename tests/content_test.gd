@@ -239,7 +239,7 @@ func _loot_rolls() -> void:
 
 # ------------------------------------------------------------------- maps
 func _maps() -> void:
-	check(MapDB.map_ids() == ["rustfield", "smelter_row"], "maps in order: %s" % [MapDB.map_ids()])
+	check(MapDB.map_ids() == ["rustfield", "smelter_row", "static_docks", "the_crucible"], "maps in order: %s" % [MapDB.map_ids()])
 	var bad: Array = []
 	var over: Array = []
 	for mid in MapDB.map_ids():

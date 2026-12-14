@@ -1,0 +1,9 @@
+{
+  "_readme": "Ring side bets (C97 / H41). Code: scripts/hub/arena/ring_bets.gd, wired into scripts/hub/modules/arena.gd, the Ranked Ring terminal (BACK YOURSELF chip button, key 6) and the bookie's booth. Chips only (in-game currency, never Credits or real money). BACK YOURSELF: pick a stake from self_stake_steps on the terminal BEFORE you pay the entry; it is taken and locked when the bout is sealed (SIM BOUT or PILOT), at fixed odds from the bookmakers' line against the rival you drew: 1 + (1 - p) / p x (1 - house_fee). You can only back yourself, never your rival. Piloted bouts pay pilot_profit_mult of the winnings (your skill isn't in the sim line). A forfeit (quitting or the link dropping mid-bout) loses the bet, and a bet whose sealed sim bout never settled (the game was killed) is lost too. GRUDGE CARDS: when a new exhibition card fight is drawn and you have an active nemesis, grudge_chance of the time it is a grudge card instead: your nemesis (their current Red Yard build, stolen parts fitted) against a Ring rival of the same weight class, sim-fought like any exhibition and bet on at the bookie with the usual pools. At most one grudge card is on the card at a time. grudge_sims: sims per candidate rival behind the opening line; grudge_candidates: same-class rivals tried, the closest contest is booked.",
+  "self_stake_steps": [0, 25, 50, 100, 200],
+  "house_fee": 0.07,
+  "pilot_profit_mult": 0.75,
+  "grudge_chance": 0.3,
+  "grudge_sims": 8,
+  "grudge_candidates": 3
+}

@@ -201,6 +201,10 @@ static func breakdown_value(uid: String) -> int:
 	return Loot.instance_scrap_value(inst)
 
 
+## Typed salvage paid by the last successful breakdown ({item id: n}, C80).
+static var last_salvage: Dictionary = {}
+
+
 static func breakdown(uid: String) -> String:
 	var inst := GameState.get_instance(uid)
 	if inst.is_empty():
@@ -210,6 +214,9 @@ static func breakdown(uid: String) -> String:
 	if GameState.is_locked(uid):
 		return GameState.LOCKED_WHY
 	GameState.scrap += breakdown_value(uid)
+	# C80: family parts also pay their typed salvage (Ion Coils, Piston Rods...).
+	last_salvage = Salvage.yield_for(inst)
+	Salvage.grant(last_salvage)
 	GameState.remove_part(uid)
 	GameState.save_game()
 	return ""

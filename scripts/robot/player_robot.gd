@@ -10,6 +10,7 @@ extends Robot
 const ControlsConfig := preload("res://scripts/input/controls_config.gd")
 const PilotCameraScript := preload("res://scripts/input/pilot_camera.gd")
 const PadInputScript := preload("res://scripts/input/pad_input.gd")
+const MeleeMagnet := preload("res://scripts/combat/melee_magnet.gd")
 
 const MOUSE_SENS := 0.0025    # fallback; real value in controls.json input.mouse_sens
 const BOOST_MULT := 1.6       # fallback; controls.json boost.mult
@@ -63,6 +64,11 @@ var dash_cooldown_left: float = 0.0
 var dash_velocity := Vector3.ZERO
 var aim_friction: float = 1.0
 var last_aim_point := Vector3.ZERO
+## C69 melee magnetism: the hostile the last swing bent toward (reticle
+## bracket while magnet_time > 0) and the view turn still to apply.
+var magnet_target: Robot = null
+var magnet_time: float = 0.0
+var _magnet_yaw_left: float = 0.0
 
 var _input_released: bool = false   # Esc / Start freed the cursor; input paused
 var _last_hp: Dictionary = {}
@@ -203,6 +209,7 @@ func _physics_process(delta: float) -> void:
 		try_dash(input)
 	_move(delta, input, active)
 
+	_tick_melee_magnet(delta)
 	if can_act():
 		rotation.y = lerp_angle(rotation.y, yaw, clampf(float(loco.get("turn_rate", 12.0)) * delta, 0.0, 1.0))
 	_update_camera_rig(delta)
@@ -346,6 +353,37 @@ func _relax_arms(delta: float) -> void:
 		var pv: Node3D = pivots.get(slot)
 		if pv and not dead:
 			pv.rotation = pv.rotation.lerp(Vector3.ZERO, clampf(delta * 6.0, 0.0, 1.0))
+
+
+# ------------------------------------------------------- C69 melee magnet
+## WeaponSystem asks before bending a swing: headset view only by default
+## (weapons.json melee_magnet.first_person_only).
+func melee_magnet_active() -> bool:
+	if dead or not controls_enabled:
+		return false
+	if bool(MeleeMagnet.cfg().get("first_person_only", true)) and not is_first_person():
+		return false
+	return true
+
+
+## A swing bent toward `target`, which sits `angle` radians off the aim
+## (+ = left). Soft-snaps the view part of the way and shows the bracket.
+func on_melee_magnet(_slot: String, target: Robot, angle: float) -> void:
+	magnet_target = target
+	magnet_time = MeleeMagnet.num("bracket_time", 0.45)
+	_magnet_yaw_left = angle * clampf(MeleeMagnet.num("aim_snap", 0.5), 0.0, 1.0)
+
+
+func _tick_melee_magnet(delta: float) -> void:
+	magnet_time = maxf(0.0, magnet_time - delta)
+	if magnet_time <= 0.0 or (magnet_target != null and not is_instance_valid(magnet_target)):
+		magnet_target = null
+	if absf(_magnet_yaw_left) < 0.0005:
+		_magnet_yaw_left = 0.0
+		return
+	var step := _magnet_yaw_left * clampf(1.0 - exp(-MeleeMagnet.num("aim_snap_rate", 16.0) * delta), 0.0, 1.0)
+	yaw += step
+	_magnet_yaw_left -= step
 
 
 # ---------------------------------------------------------------- camera feel

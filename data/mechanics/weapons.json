@@ -18,6 +18,20 @@
 
   "knockback": {"decay": 7.0, "ref_weight": 55.0, "min_mass_factor": 0.6, "max_mass_factor": 2.5, "max_speed": 16.0, "min_speed": 0.05},
 
+  "melee_magnet": {
+    "_readme": "C69: melee swings (charge release, combo hits) bend toward the best hostile in a short cone and lunge to close the gap. enabled = master switch; first_person_only = headset view only (the drone cam sees the whole fight, so it gets the plain swing). cone_deg = full search cone (capped by the weapon's arc_deg); range_bonus = metres past the weapon's reach that still count; max_bend_deg = most the lunge/swing turns; stop_dist_m = centre-to-centre distance the pull stops at; max_pull_m = most extra lunge distance; aim_snap = share of the angle the view turns toward the target; aim_snap_rate = how fast that turn happens (1/s); bracket_time = seconds the reticle bracket stays on the target.",
+    "enabled": true,
+    "first_person_only": true,
+    "cone_deg": 60.0,
+    "range_bonus": 2.0,
+    "max_bend_deg": 25.0,
+    "stop_dist_m": 1.8,
+    "max_pull_m": 2.0,
+    "aim_snap": 0.5,
+    "aim_snap_rate": 16.0,
+    "bracket_time": 0.45
+  },
+
   "stagger": {"base": 0.5, "min": 0.3, "max": 0.6, "dr_factor": 0.6, "dr_reset": 2.5, "immune_after": 3},
 
   "location": {

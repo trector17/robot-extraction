@@ -49,6 +49,14 @@ func _run() -> void:
 	w.weather.force("clear")
 	w.hud.boot_t = 0.0
 	var radio := w.get_node("HandlerRadio") as HandlerRadio
+	var only := ""
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--only="):
+			only = a.trim_prefix("--only=")
+	if only == "dust":
+		await _dust()
+		get_tree().quit()
+		return
 
 	# 1. Skyline: from the player's drop spot, looking out over the south wall.
 	var cam := Camera3D.new()
@@ -86,6 +94,11 @@ func _run() -> void:
 	await _save("radio-intercept")
 	radio._on_air_until = -1.0
 
+	await _dust()
+	get_tree().quit()
+
+
+func _dust() -> void:
 	# 3. Footfall dust at a legged bot's feet.
 	var bot: Robot = null
 	for r in get_tree().get_nodes_in_group("robots"):
@@ -99,10 +112,11 @@ func _run() -> void:
 	w.add_child(cam2)
 	var target: Node3D = bot if bot else w.player
 	target.global_position = w.player.global_position + Vector3(5, 0, 8)
-	cam2.global_position = target.global_position + Vector3(-3.6, 1.6, -3.4)
+	cam2.global_position = target.global_position + Vector3(-2.6, 1.1, 3.6)
 	cam2.look_at(target.global_position + Vector3(0, 0.8, 0), Vector3.UP)
 	cam2.make_current()
 	w.hud.visible = false
+	(w.get_node("HandlerRadio") as CanvasLayer).visible = false
 	await _frames(3)
 	Engine.time_scale = 0.04   # software rendering is slow: keep the puffs young
 	var anim: RobotAnim = null
@@ -119,4 +133,3 @@ func _run() -> void:
 		await _frames(2)
 	await _save("footfall-dust")
 	Engine.time_scale = 1.0
-	get_tree().quit()

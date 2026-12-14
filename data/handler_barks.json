@@ -1,5 +1,5 @@
 {
-	"_readme": "C107 handler radio barks. HandlerRadio (scripts/deploy/handler_radio.gd) shows one line as a radio subtitle with a procedural blip on key raid events. Per event: lines (one is picked, never the same twice in a row), priority (a higher one cuts off a lower one on air), cooldown (s before this event may bark again), speaker (optional, overrides the default). {name}, {event}, {weather} and {seconds} are filled in. gap_seconds: quiet time after any bark before a lower-or-equal priority bark may play.",
+	"_readme": "C107 handler radio barks. HandlerRadio (scripts/deploy/handler_radio.gd) shows one line as a radio subtitle with a procedural blip on key raid events. Per event: lines (one is picked, never the same twice in a row), priority (a higher one cuts off a lower one on air), cooldown (s before this event may bark again), speaker (optional, overrides the default). {name}, {event}, {weather}, {description} and {seconds} are filled in. gap_seconds: quiet time after any bark before a lower-or-equal priority bark may play.",
 	"speaker": "HANDLER",
 	"hold_seconds": 4.5,
 	"gap_seconds": 6.0,
@@ -97,8 +97,8 @@
 			"priority": 1,
 			"cooldown": 60,
 			"lines": [
-				"Weather's turning: {weather}. Sensors will suffer.",
-				"{weather} rolling over the yard. Stay sharp."
+				"Weather's turning: {weather}. {description}",
+				"New weather on my board: {weather}. {description}"
 			]
 		}
 	}

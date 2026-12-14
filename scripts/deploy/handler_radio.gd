@@ -149,8 +149,8 @@ func _hook() -> void:
 			bark("event_started", {"event": String(ev.get("display_name")) if ev else "Something"}))
 	var wx: Variant = world.get("weather")
 	if wx is Node:
-		(wx as Node).connect("weather_changed", func(_id: String, display_name: String, _d: String) -> void:
-			bark("weather", {"weather": display_name}))
+		(wx as Node).connect("weather_changed", func(_id: String, display_name: String, desc: String) -> void:
+			bark("weather", {"weather": display_name, "description": desc}))
 
 
 func _process(delta: float) -> void:

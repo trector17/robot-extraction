@@ -151,8 +151,7 @@ func open() -> void:
 	if PadInputScript.using_gamepad and pad_focus != null:
 		pad_focus.set_active(true)
 		_pad_refocus()
-	root.modulate.a = 0.0
-	create_tween().tween_property(root, "modulate:a", 1.0, 0.12)
+	UiMotion.open(root)  # C106: whoosh + fade/settle (instant with Reduce motion)
 	opened.emit()
 
 
@@ -168,7 +167,9 @@ func close() -> void:
 		return
 	_cancel_capture()
 	is_open = false
-	root.visible = false
+	UiMotion.close(root, func() -> void:
+		if not is_open:
+			root.visible = false)
 	get_tree().paused = _paused_before
 	if DisplayServer.get_name() != "headless":
 		Input.mouse_mode = _mouse_before as Input.MouseMode
@@ -612,6 +613,8 @@ func _tab_accessibility() -> Control:
 	_section(v, "Flashing and motion")
 	_toggle(v, "reduce_flashing", "Reduce flashing",
 		"Tames screen shake, the headset static and red hit tint, the TAKING FIRE flash, lightning and muzzle flashes. Warnings hold steady instead of blinking.")
+	_toggle(v, "reduce_motion", "Reduce motion",
+		"Menus and windows appear and vanish at once instead of fading and settling, and buttons stop growing on hover. Their sounds still play.")
 	_section(v, "Sound")
 	_toggle(v, "captions", "Sound captions",
 		"Shows a caption with a direction for key sounds: a lift coming in, a gate sealing, a boss slam winding up, thunder and footsteps nearby.")
@@ -744,6 +747,7 @@ func show_manual(topic: String = "") -> void:
 	settings_page.visible = false
 	confirm_page.visible = false
 	manual_page.visible = true
+	UiMotion.open(manual_page, false)  # C106: pages settle in
 	manual_page.on_shown()
 	if topic != "":
 		var i := FieldManual.find(topic)
@@ -757,6 +761,7 @@ func _show_main() -> void:
 	settings_page.visible = false
 	confirm_page.visible = false
 	manual_page.visible = false
+	UiMotion.open(main_page, false)
 	_confirm_forfeit = false
 	var world := RunGuard.live_world(get_tree())
 	var ring := world != null and world.has_method("concede")
@@ -783,6 +788,7 @@ func _show_confirm() -> void:
 	settings_page.visible = false
 	manual_page.visible = false
 	confirm_page.visible = true
+	UiMotion.open(confirm_page, false)
 
 
 func _build_confirm() -> Control:
@@ -842,6 +848,7 @@ func _show_settings(tab: int) -> void:
 	confirm_page.visible = false
 	manual_page.visible = false
 	settings_page.visible = true
+	UiMotion.open(settings_page, false)
 	tabs.current_tab = clampi(tab, 0, tabs.get_tab_count() - 1)
 	_status.text = ""
 
@@ -870,7 +877,7 @@ func _reset_tab() -> void:
 		["gfx_preset", "postfx", "vfx", "draw_distance", "fxaa", "window_mode", "vsync", "fps_cap", "render_scale", "msaa", "shadows", "brightness"],
 		["vol_master", "vol_sfx", "vol_ui", "vol_music", "vol_ambient", "mute_unfocused"],
 		["binds", "pad_binds"],
-		["text_scale", "reduce_flashing", "captions", "rarity_palette"],
+		["text_scale", "reduce_flashing", "reduce_motion", "captions", "rarity_palette"],
 	]
 	Settings.reset_group(groups[tabs.current_tab])
 	_refresh_controls()

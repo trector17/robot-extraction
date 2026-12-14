@@ -105,18 +105,21 @@ func _ready() -> void:
 ## Opens a modal panel (from HubUI.window or any Control). Frees the mouse
 ## and stops the pilot until it closes.
 func open_panel(root: Control) -> void:
-	close_panel()
+	close_panel(true)
 	current_panel = root
 	panel_holder.add_child(root)
 	if root.has_user_signal("close_requested"):
 		root.connect("close_requested", close_panel)
 	pilot.controls_enabled = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	UiMotion.open(root)  # C106: whoosh + fade/settle in
 
 
-func close_panel() -> void:
+## `quiet`: no close sound (a panel swapping straight to another one).
+func close_panel(quiet: bool = false) -> void:
 	if current_panel and is_instance_valid(current_panel):
-		current_panel.queue_free()
+		var p := current_panel
+		UiMotion.close(p, p.queue_free, not quiet)  # C106: the panel fades out, then goes
 	current_panel = null
 	if pilot:
 		pilot.controls_enabled = true

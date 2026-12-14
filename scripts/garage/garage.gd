@@ -591,6 +591,7 @@ func _build_right() -> Control:
 
 # ------------------------------------------------------------ public API
 func set_mode(m: String) -> void:
+	var was := mode
 	mode = m
 	# set_pressed_no_signal skips the ButtonGroup, so light only this one
 	for k in mode_buttons:
@@ -601,6 +602,9 @@ func set_mode(m: String) -> void:
 	bay_overlay.visible = not ws
 	left_column.visible = not ws and m != "paint"
 	paint_panel.visible = m == "paint"
+	if was != m:   # C106: the new mode's panels fade in
+		for c: Control in [workshop_panel if ws else bay_overlay, paint_panel if m == "paint" else left_column]:
+			UiMotion.reveal(c)
 	refresh_all()
 
 
@@ -960,9 +964,10 @@ func open_inventory() -> InventoryScreen:
 	add_child(layer)
 	var screen := InventoryScreen.new().setup_garage()
 	screen.closed.connect(func() -> void:
-		layer.queue_free()
-		refresh_all())
+		refresh_all()
+		UiMotion.close(screen, layer.queue_free))  # C106: fade out, then go
 	layer.add_child(screen)
+	UiMotion.open(screen)
 	return screen
 
 
@@ -972,6 +977,7 @@ func _open_salvage_bay() -> void:
 	add_child(layer)
 	var salvage := SalvageBay.new()
 	salvage.closed.connect(func() -> void:
-		layer.queue_free()
-		refresh_all())
+		refresh_all()
+		UiMotion.close(salvage, layer.queue_free))  # C106
 	layer.add_child(salvage)
+	UiMotion.open(salvage)

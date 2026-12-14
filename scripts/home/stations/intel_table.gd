@@ -118,6 +118,15 @@ static func ensure_intel(day: String = "", runs: int = -1, rng: RandomNumberGene
 	var cur: Variant = st.get("intel", {})
 	if cur is Dictionary and String((cur as Dictionary).get("day", "")) == day and int((cur as Dictionary).get("run", -1)) == runs \
 			and String((cur as Dictionary).get("map", "")) == map_id:
+		# C61: intel cached before the seeded forecast keeps its old random
+		# weather; correct it in place (the marked crate stays).
+		var wid := YardConditions.weather_for(map_id, runs)
+		if String((cur as Dictionary).get("weather", "")) != wid:
+			var p: Dictionary = patterns_for(map_id).get(wid, {})
+			(cur as Dictionary)["weather"] = wid
+			(cur as Dictionary)["weather_name"] = String(p.get("name", wid.capitalize()))
+			(cur as Dictionary)["weather_desc"] = String(p.get("description", ""))
+			_save_hub()
 		return cur
 	if rng == null:
 		rng = RandomNumberGenerator.new()
@@ -126,10 +135,14 @@ static func ensure_intel(day: String = "", runs: int = -1, rng: RandomNumberGene
 	fresh["day"] = day
 	fresh["run"] = runs
 	st["intel"] = fresh
+	_save_hub()
+	return fresh
+
+
+static func _save_hub() -> void:
 	var hs := (Engine.get_main_loop() as SceneTree).root.get_node_or_null("/root/HubState")
 	if hs:
 		hs.call("save_game")
-	return fresh
 
 
 static func grid_ref(map_id: String, pos: Vector2) -> String:

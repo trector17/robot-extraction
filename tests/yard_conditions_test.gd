@@ -95,6 +95,17 @@ func _run() -> void:
 	HomeBase.state().erase("intel")
 	var intel := HomeIntelTable.ensure_intel("2026-01-01", 3)
 	check(String(intel["weather"]) == YardConditions.weather_for("rustfield", 3), "the intel holo forecast is the per-run forecast")
+	# Intel cached today by an older build kept a random weather: it is corrected, crate kept.
+	var stale_wx := ""
+	for pid in HomeIntelTable.patterns_for("rustfield"):
+		if String(pid) != String(intel["weather"]):
+			stale_wx = String(pid)
+	(HomeBase.state()["intel"] as Dictionary)["weather"] = stale_wx
+	(HomeBase.state()["intel"] as Dictionary)["weather_name"] = "Stale"
+	var crate0: Array = (intel["crate_pos"] as Array).duplicate()
+	var fixed := HomeIntelTable.ensure_intel("2026-01-01", 3)
+	check(stale_wx != "" and String(fixed["weather"]) == YardConditions.weather_for("rustfield", 3) and String(fixed["weather_name"]) != "Stale" \
+			and fixed["crate_pos"] == crate0, "intel cached before the seeded forecast is corrected to it (crate kept)")
 	var run_cond := -1
 	for r in range(1, 40):
 		if not YardConditions.is_quiet(YardConditions.condition("rustfield", r)):
@@ -143,6 +154,19 @@ func _run() -> void:
 
 	w = await _new_world("scrap_rush")
 	check(is_equal_approx(Loot.scrap_mult, 1.5), "Scrap Rush is live in the yard")
+	var bot: Robot = null
+	for r in w.director._robots:
+		if is_instance_valid(r) and not (r as Robot).dead:
+			bot = r
+			break
+	if bot:
+		for c in bot.died.get_connections():  # loose wreck scrap only (no pocket roll)
+			bot.died.disconnect(c["callable"])
+		bot._scrap_from_destroyed = 2
+		bot.die()
+		check(bot.salvage_scrap == 15, "Scrap Rush: a wreck's loose Scrap is 1.5x too (10 -> %d)" % bot.salvage_scrap)
+	else:
+		check(false, "Scrap Rush yard has a rogue bot to wreck")
 	w.queue_free()
 	await _frames(4)
 	check(Loot.scrap_mult == 1.0, "Scrap Rush ends when the yard closes")

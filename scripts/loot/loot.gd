@@ -343,8 +343,18 @@ static func roll(table_id: String, rng: RandomNumberGenerator, map_id: String = 
 	if not is_equal_approx(scrap_mult, 1.0):  # C61: Scrap Rush
 		for d in merged:
 			if String((d as Dictionary).get("kind", "")) == "scrap":
-				d["amount"] = maxi(1, roundi(int(d["amount"]) * scrap_mult))
+				d["amount"] = rush_scrap(int(d["amount"]))
 	return merged
+
+
+## C61 Scrap Rush: `amount` Scrap under the live scrap_mult (at least 1 when
+## amount > 0). Used by roll() and by a wreck's loose scrap (Robot.die), so
+## every source of yard Scrap scales once. Other multipliers (Perks, HOT ZONE)
+## apply on top at pickup time.
+static func rush_scrap(amount: int) -> int:
+	if amount <= 0 or is_equal_approx(scrap_mult, 1.0):
+		return amount
+	return maxi(1, roundi(amount * scrap_mult))
 
 
 static func _roll_into(out: Array, table_id: String, rng: RandomNumberGenerator, cap: int, depth: int, top: bool) -> void:

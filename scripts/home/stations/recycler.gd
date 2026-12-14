@@ -117,10 +117,15 @@ static func recycle(uid: String) -> Dictionary:
 	var inst := GameState.get_instance(uid)
 	var nm := PartDB.part_name(String(inst["id"]))
 	var v := scrap_for(inst)
+	var sv := Salvage.yield_for(inst)  # C80: family parts also drop typed salvage
 	GameState.remove_part(uid)
 	LootVault.change("scrap", v, "recycler")
+	Salvage.grant(sv)
 	HubState.bump_stat("parts_recycled")
-	return {"ok": true, "msg": "Recycled %s into %d Scrap" % [nm, v], "scrap": v}
+	var msg := "Recycled %s into %d Scrap" % [nm, v]
+	if not sv.is_empty():
+		msg += " and %s" % Salvage.yield_text(sv).replace("+", "")
+	return {"ok": true, "msg": msg, "scrap": v, "salvage": sv}
 
 
 ## C81: the copies a bulk key feeds. "junk": every spare tier-0 part;
@@ -137,12 +142,17 @@ static func bulk_uids(rule: String) -> Array[String]:
 static func recycle_many(uids: Array) -> Dictionary:
 	var n := 0
 	var total := 0
+	var sv := {}
 	for uid in uids:
 		var r := recycle(String(uid))
 		if bool(r["ok"]):
 			n += 1
 			total += int(r["scrap"])
-	return {"ok": n > 0, "n": n, "scrap": total, "msg": "Recycled %d parts into %d Scrap" % [n, total] if n > 0 else "Nothing to recycle."}
+			Salvage.add_into(sv, r.get("salvage", {}))
+	var msg := "Recycled %d parts into %d Scrap" % [n, total] if n > 0 else "Nothing to recycle."
+	if not sv.is_empty():
+		msg += " and %s" % Salvage.yield_text(sv).replace("+", "")
+	return {"ok": n > 0, "n": n, "scrap": total, "salvage": sv, "msg": msg}
 
 
 # ------------------------------------------------------------------ build

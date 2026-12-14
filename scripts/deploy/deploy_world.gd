@@ -199,7 +199,7 @@ func _ready() -> void:
 	# settled as a severed link on the next boot (RunGuard, GameState.begin_run).
 	GameState.begin_run({"map": map_id, "zone": player_zone,
 		"zone_name": String(MapDB.zone(map_id, player_zone).get("name", player_zone)), "junk": junk_run})
-	LinkSequence.drop_in(self)  # C60: a lift drone lowers the bot into the drop zone (real game only)
+	DeployBriefing.then_drop(self)  # C99 visor briefing, then the C60 drop-in (real game only)
 
 
 # ------------------------------------------------------------------ frame

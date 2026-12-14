@@ -1,0 +1,29 @@
+{
+  "_readme": "C80 (H24): typed salvage. Breaking down a part that belongs to a family (Workshop Break down, home Recycler) pays its usual Scrap AND that family's salvage (items below, type \"salvage\", kept in LootVault.items, shown in the stash grid and the Workshop Salvage tab). Parts with no family pay Scrap only. Count = yield_by_tier[effective tier name (tier + refine)] + per_star x stars. Salvage recipes (Workshop > Salvage) spend one family's salvage plus Scrap to build a family part that the fabricator can't make (or a research-gated one, with no research needed). Salvage can't be sold. Merged into data/loot.json by Loot (items merge key by key; the salvage section is read by scripts/builder/salvage.gd).",
+  "items": {
+    "piston_rods":   {"name": "Piston Rods",    "type": "salvage", "family": "hydraulic", "tier": 2, "sell": 0, "scrap": 0, "random": false, "color": [0.78, 0.6, 0.3],  "desc": "Chromed rods pulled from Hydraulic rams. Heavy, true and still oily."},
+    "ion_coil":      {"name": "Ion Coil",       "type": "salvage", "family": "ion",       "tier": 2, "sell": 0, "scrap": 0, "random": false, "color": [0.3, 0.85, 1.0],  "desc": "A cold-running Ion coil. The windings still hum faintly."},
+    "arc_capacitor": {"name": "Arc Capacitor",  "type": "salvage", "family": "tesla",     "tier": 2, "sell": 0, "scrap": 0, "random": false, "color": [0.6, 0.45, 1.0],  "desc": "A charged Arc capacitor can. Discharge before handling. Probably."},
+    "heat_fins":     {"name": "Heat-Sink Fins", "type": "salvage", "family": "thermal",   "tier": 2, "sell": 0, "scrap": 0, "random": false, "color": [1.0, 0.5, 0.15], "desc": "Blued fin stacks off Thermal parts, scorched straw-gold at the root."},
+    "rig_wire":      {"name": "Rig Wire",       "type": "salvage", "family": "scavenger", "tier": 2, "sell": 0, "scrap": 0, "random": false, "color": [0.85, 0.75, 0.2], "desc": "A hank of mismatched wire, tape and zip ties. Junk-Rig parts are held together with it."},
+    "optic_glass":   {"name": "Optic Glass",    "type": "salvage", "family": "optics",    "tier": 2, "sell": 0, "scrap": 0, "random": false, "color": [0.55, 1.0, 0.75], "desc": "Ground lens elements from Precision Optics. Keep the cloth on them."},
+    "slag_billet":   {"name": "Slag Billet",    "type": "salvage", "family": "slagborn",  "tier": 2, "sell": 0, "scrap": 0, "random": false, "color": [1.0, 0.35, 0.08], "desc": "A cast Slagborn billet with a molten seam that never quite cools."},
+    "signal_board":  {"name": "Signal Board",   "type": "salvage", "family": "signal",    "tier": 2, "sell": 0, "scrap": 0, "random": false, "color": [0.3, 1.0, 0.45], "desc": "A Signal Corps relay board, antenna stub and all."}
+  },
+  "salvage": {
+    "_yield_readme": "Salvage from one copy: yield_by_tier[effective tier] + per_star x stars. Junk pays none.",
+    "yield_by_tier": {"Junk": 0, "Scrap": 1, "Standard": 2, "Refined": 3, "Legendary": 5, "Mystic": 8},
+    "per_star": 1,
+    "_recipes_readme": "One recipe per family for the first slice. part: the part built (perfect condition, no affixes). salvage: {item id: count}. scrap: Scrap on top. Order is the list order in the Workshop.",
+    "recipes": [
+      {"id": "sr_brawler_hull",    "part": "brawler_hull",    "salvage": {"piston_rods": 5},    "scrap": 60},
+      {"id": "sr_wasp_frame",      "part": "wasp_frame",      "salvage": {"optic_glass": 5},    "scrap": 60},
+      {"id": "sr_ion_lattice",     "part": "ion_lattice",     "salvage": {"ion_coil": 8},       "scrap": 120},
+      {"id": "sr_conductor_frame", "part": "conductor_frame", "salvage": {"arc_capacitor": 8},  "scrap": 120},
+      {"id": "sr_pyre_lance",      "part": "pyre_lance",      "salvage": {"heat_fins": 8},      "scrap": 120},
+      {"id": "sr_salvage_savant",  "part": "salvage_savant",  "salvage": {"rig_wire": 8},       "scrap": 100},
+      {"id": "sr_molten_core",     "part": "molten_core",     "salvage": {"slag_billet": 12},   "scrap": 200},
+      {"id": "sr_signal_ghost",    "part": "signal_ghost",    "salvage": {"signal_board": 12},  "scrap": 200}
+    ]
+  }
+}

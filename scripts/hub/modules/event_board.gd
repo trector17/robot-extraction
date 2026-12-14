@@ -9,7 +9,8 @@ extends Node3D
 ##     Bolt door)
 ##   - PA calls when an event is about to start and when it opens
 ##   - Fight Night packs the Ring stands (arena.set_packed); a flash sale
-##     re-prices Gearhead's shelf tags (broker.refresh_prices)
+##     re-prices Gearhead's shelf tags (broker.refresh_prices) and an open
+##     Quartermaster menu (vendors.on_qm_sale_changed)
 ## The schedule and effects are HubEvents (scripts/hub/hub_events.gd).
 
 const BOARD_POS := Vector3(3.4, 0, 6.6)
@@ -86,6 +87,8 @@ func _apply_effects(now_live: Array) -> void:
 	var broker: Variant = vend.get("broker") if vend else null
 	if broker is Node and (broker as Node).has_method("refresh_prices") and now_live.has("gearhead_sale") != live_ids.has("gearhead_sale"):
 		(broker as Node).call("refresh_prices")
+	if vend and vend.has_method("on_qm_sale_changed") and now_live.has("qm_sale") != live_ids.has("qm_sale"):
+		vend.call("on_qm_sale_changed")
 
 
 # --------------------------------------------------------------------- PA

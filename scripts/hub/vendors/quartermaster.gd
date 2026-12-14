@@ -69,7 +69,9 @@ static func rank_lock(id: String) -> String:
 
 
 ## {ok, msg}. Charges Credits and hands the goods to the LootVault.
-static func buy(id: String, date: String = "") -> Dictionary:
+## expect_price: the price the player was shown (-1: any). If a supply sale
+## started or ended since, nothing is charged and the menu should refresh.
+static func buy(id: String, date: String = "", expect_price: int = -1) -> Dictionary:
 	if date == "":
 		date = VendorLogic.today()
 	var e := entry(id)
@@ -81,6 +83,8 @@ static func buy(id: String, date: String = "") -> Dictionary:
 	if left_today(id, date) <= 0:
 		return {"ok": false, "msg": "Sold out of %s for today." % nm}
 	var cost := price(id)
+	if expect_price >= 0 and cost != expect_price:
+		return {"ok": false, "changed": true, "msg": "Sarge changed the tag: %s is %d Credits now." % [nm, cost]}
 	var lv: Node = Engine.get_main_loop().root.get_node_or_null("/root/LootVault") if Engine.get_main_loop() is SceneTree else null
 	if lv == null:
 		return {"ok": false, "msg": "The Quartermaster is closed."}

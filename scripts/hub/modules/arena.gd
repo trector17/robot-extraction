@@ -1025,6 +1025,7 @@ func start_card_fight(mode: String) -> Dictionary:
 		return {}
 	var cf: Dictionary = card()[0]
 	cf["live"] = true
+	cf["fee"] = ArenaBetting.live_fee()   # the cut is fixed when bets lock (C101)
 	if booth:
 		booth.on_fight_locked(cf)
 	# Save the lock now: quitting mid-fight must settle it on the next boot,
@@ -1075,13 +1076,13 @@ func _settle_card(cf: Dictionary, res: Dictionary, names: Array) -> Dictionary:
 	var payout := 0
 	var bet := int(cf["bet"])
 	if bet > 0:
-		payout = ArenaBetting.payout(bet, int(cf["bet_side"]), pools, winner, ArenaBetting.live_fee())
+		payout = ArenaBetting.payout(bet, int(cf["bet_side"]), pools, winner, ArenaBetting.card_fee(cf))
 		if payout > 0:
 			HubState.change("chips", payout, "bet_payout")
 		if payout > bet:
 			HubState.bump_stat("arena_bets_won")
 		lines.append("Your bet: %s on %s  ->  paid %s" % [HubUI.money(bet, "chips"), names[int(cf["bet_side"])], HubUI.money(payout, "chips")])
-	var st := ArenaBetting.settle(pools, winner, ArenaBetting.live_fee())
+	var st := ArenaBetting.settle(pools, winner, ArenaBetting.card_fee(cf))
 	lines.append("Pools: %s / %s Chips   house fee %s" % [pools[0], pools[1], HubUI.money(int(st["fee"]), "chips")] + ("   (refunded: one side had no bets)" if bool(st["refund"]) else ""))
 	var ok := ArenaBetting.verify(String(cf["seed_str"]), String(cf["commit"]))
 	lines.append("Seed revealed: %s   sha256 matches the commit: %s" % [cf["seed_str"], "YES" if ok else "NO"])
@@ -1603,7 +1604,7 @@ func _refresh_screens() -> void:
 			var a := card_fighter(cf, 0)
 			var b := card_fighter(cf, 1)
 			lines.append("#%d  %s%s vs %s" % [int(cf["index"]), "GRUDGE  " if RingBets.is_grudge(cf) else "", a["name"], b["name"]])
-			lines.append("    odds %.2f / %.2f" % [ArenaBetting.pool_odds(cf["pools"], 0, ArenaBetting.live_fee()), ArenaBetting.pool_odds(cf["pools"], 1, ArenaBetting.live_fee())])
+			lines.append("    odds %.2f / %.2f" % [ArenaBetting.pool_odds(cf["pools"], 0, ArenaBetting.card_fee(cf)), ArenaBetting.pool_odds(cf["pools"], 1, ArenaBetting.card_fee(cf))])
 		if c.size() > 1:
 			var cf2: Dictionary = c[1]
 			lines.append("THEN  %s%s vs %s" % ["GRUDGE  " if RingBets.is_grudge(cf2) else "", card_fighter(cf2, 0)["name"], card_fighter(cf2, 1)["name"]])
@@ -1620,7 +1621,7 @@ func _refresh_screens() -> void:
 	screen_board.text = "\n".join(board)
 	if odds_board and c.size() > 0:
 		var cf: Dictionary = c[0]
-		odds_board.text = "%s  #%d\n%s  %.2f\n%s  %.2f" % ["GRUDGE" if RingBets.is_grudge(cf) else "NEXT", int(cf["index"]), card_fighter(cf, 0)["name"], ArenaBetting.pool_odds(cf["pools"], 0, ArenaBetting.live_fee()), card_fighter(cf, 1)["name"], ArenaBetting.pool_odds(cf["pools"], 1, ArenaBetting.live_fee())]
+		odds_board.text = "%s  #%d\n%s  %.2f\n%s  %.2f" % ["GRUDGE" if RingBets.is_grudge(cf) else "NEXT", int(cf["index"]), card_fighter(cf, 0)["name"], ArenaBetting.pool_odds(cf["pools"], 0, ArenaBetting.card_fee(cf)), card_fighter(cf, 1)["name"], ArenaBetting.pool_odds(cf["pools"], 1, ArenaBetting.card_fee(cf))]
 
 
 # ============================================================== building

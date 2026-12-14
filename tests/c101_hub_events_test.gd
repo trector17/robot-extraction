@@ -189,6 +189,83 @@ func _test_text() -> void:
 	check(HubEvents.blurb(gs).begins_with("30% off "), "sale blurb names the deal (%s)" % HubEvents.blurb(gs))
 
 
+## A fight locked in Fight Night keeps its 0% cut when it settles after the
+## window, also when the game was closed mid-fight and it settles on boot.
+func _test_locked_fee(arena: Node, d: int, ev: Dictionary) -> void:
+	HubEvents.now_override = HubEvents.at(d, float(ev["start"]) + 60.0)
+	var cf: Dictionary = (arena.call("card") as Array)[0]
+	var idx := int(cf["index"])
+	var winner := int((arena.call("_card_payload", cf)["result"] as Dictionary)["winner"])
+	HubState.chips = 5000
+	var why: String = arena.call("place_bet", 0, winner, 200, idx)
+	check(why == "", "bet placed on the card fight (%s)" % why)
+	arena.call("start_card_fight", "ambient")
+	check(cf.has("fee") and is_equal_approx(float(cf["fee"]), 0.0), "bets lock in Fight Night: the 0%% cut is stored on the fight (%s)" % cf.get("fee"))
+	# Quit mid-fight: drop the playback, save, then reboot after Fight Night.
+	var pb: Node = arena.get("playback")
+	pb.set("on_done", Callable())
+	pb.queue_free()
+	arena.set("_live_card_index", -1)
+	await _frames(1)
+	HubState.save_game()
+	HubEvents.now_override = HubEvents.at(d, float(ev["end"]) + 60.0)
+	check(is_equal_approx(ArenaBetting.live_fee(), ArenaBetting.HOUSE_FEE), "Fight Night over: the live cut is back to 7%")
+	HubState.load_game()
+	var saved: Dictionary = {}
+	for c in arena.call("card"):
+		if int(c["index"]) == idx:
+			saved = c
+	check(not saved.is_empty() and is_equal_approx(float(saved.get("fee", -1.0)), 0.0), "the locked fee survives a save and load")
+	var pools: Array = saved["pools"]
+	var no_fee := ArenaBetting.payout(200, winner, pools, winner, 0.0)
+	var with_fee := ArenaBetting.payout(200, winner, pools, winner, ArenaBetting.HOUSE_FEE)
+	var chips0 := HubState.chips
+	arena.call("_load_state")
+	check(HubState.chips - chips0 == no_fee and no_fee > with_fee, "settled on the next boot after Fight Night: paid with the locked 0%% cut (%d, not %d)" % [HubState.chips - chips0, with_fee])
+
+
+func _qm_button(body: Node, qid: String) -> Button:
+	var nm := Quartermaster.display_name(Quartermaster.entry(qid))
+	var stack: Array = [body]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n is HBoxContainer and n.get_child_count() > 0 and n.get_child(0) is Label and (n.get_child(0) as Label).text == nm and n.get_child(-1) is Button:
+			return n.get_child(-1)
+		stack.append_array(n.get_children())
+	return null
+
+
+## An open Quartermaster menu re-prices when a supply sale starts or ends,
+## and buy() won't charge a price the player wasn't shown.
+func _test_qm_menu(hub: Node, eb: Node) -> void:
+	var dq := _day_with("qm_sale")
+	var qid := String(HubEvents.qm_items(dq)[1])
+	var list := int(Quartermaster.entry(qid)["price"])
+	_pin(dq, "qm_sale")
+	var sale := Quartermaster.price(qid)
+	_pin(dq, "qm_sale", true)
+	eb.call("refresh")
+	HubState.credits = sale
+	var vend: Node = hub.module("vendors")
+	vend.call("open_quartermaster")
+	var body: Node = vend.get("_panel_body")
+	var b := _qm_button(body, qid)
+	check(b != null and b.disabled and b.text == "Buy  " + HubUI.money(list), "before the sale: list price, can't afford it (%s)" % (b.text if b else "no button"))
+	_pin(dq, "qm_sale")
+	eb.call("refresh")
+	b = _qm_button(body, qid)
+	check(b != null and not b.disabled and b.text == "Buy  " + HubUI.money(sale), "sale starts: the open menu shows the sale price and enables Buy (%s)" % (b.text if b else "no button"))
+	HubEvents.now_override = HubEvents.at(dq, float(_ev(dq, "qm_sale")["end"]) + 5.0)
+	eb.call("refresh")
+	b = _qm_button(body, qid)
+	check(b != null and b.disabled and b.text == "Buy  " + HubUI.money(list), "sale ends: the open menu goes back to list price (%s)" % (b.text if b else "no button"))
+	HubState.credits = 100000
+	var c0 := HubState.credits
+	var r := Quartermaster.buy(qid, "", sale)
+	check(not bool(r["ok"]) and bool(r.get("changed", false)) and HubState.credits == c0, "buying at a stale sale price charges nothing (%s)" % r["msg"])
+	hub.call("close_panel")
+
+
 func _test_world() -> void:
 	var d := _day_with("fight_night")
 	var ev := _pin(d, "fight_night", true)
@@ -253,6 +330,8 @@ func _test_world() -> void:
 	var got: int = cashier.call("buy", 100)
 	check(got == 100 and HubState.chips == chips0 + 110, "happy hour: 100 Chips bought, 110 in hand")
 	check(HubState.chips_left_today() == HubState.DAILY_CHIP_CAP - 100, "bonus Chips don't count toward the daily cap")
+	await _test_locked_fee(arena, d, ev)
+	_test_qm_menu(hub, eb)
 	# Events off: board and stands hide.
 	HubEvents.enabled = false
 	eb.call("refresh")

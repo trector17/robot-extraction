@@ -16,6 +16,13 @@ static func live_fee() -> float:
 	return HubEvents.house_fee(HOUSE_FEE)
 
 
+## The cut for one card fight: the rate stored when its bets locked (so a
+## fight locked in Fight Night still pays no fee after it ends, also when it
+## settles on the next launch), else the live cut while bets are open.
+static func card_fee(cf: Dictionary) -> float:
+	return float(cf["fee"]) if cf.has("fee") else live_fee()
+
+
 ## Chips returned to one bettor (stake included). pools = [pool_a, pool_b]
 ## including every stake (player and NPC). side/winner: 0 or 1.
 static func payout(stake: int, side: int, pools: Array, winner: int, fee: float = HOUSE_FEE) -> int:

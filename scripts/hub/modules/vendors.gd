@@ -1512,6 +1512,13 @@ func open_quartermaster() -> void:
 	_open("Quartermaster", Vector2(820, 520), SHOPS[5]["color"], _fill_quartermaster)
 
 
+## C101: a supply sale started or ended. An open Quartermaster menu shows
+## stale prices (and stale affordability), so draw it again.
+func on_qm_sale_changed() -> void:
+	if _panel_fill == _fill_quartermaster:
+		_rerender()
+
+
 func _fill_quartermaster(body: VBoxContainer) -> void:
 	body.add_child(HubUI.wrap_label("\"Red Yard runs? Smart pilots pack spares. Daily limits, no haggling.\"", 14, HubUI.DIM))
 	body.add_child(HubUI.label("Fame rank: %s" % FameRank.progress_text(), 14, FameRank.color()))
@@ -1540,7 +1547,7 @@ func _fill_quartermaster(body: VBoxContainer) -> void:
 			d.text = "SALE -%d%% (was %d).  %s" % [int(round(off * 100.0)), int(e.get("price", 0)), d.text]
 			d.modulate = HubEvents.color("qm_sale")
 		var b := HubUI.button("Buy  " + HubUI.money(qp), func() -> void:
-			var r := Quartermaster.buy(id)
+			var r := Quartermaster.buy(id, "", qp)
 			hub.toast(String(r["msg"]))
 			_rerender(), 150)
 		b.disabled = left <= 0 or not HubState.can_afford("credits", qp)

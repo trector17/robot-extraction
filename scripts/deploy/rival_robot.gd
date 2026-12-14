@@ -60,6 +60,11 @@ var nemesis_id: String = ""      # nemesis: roster pilot id (scripts/nemesis/)
 var reveal_mult: float = 1.0     # nemesis: trait (Hunters track gate scans longer)
 var camp_extracts: bool = false  # nemesis: trait (Ambushers camp extract lifts)
 var camp_seconds: float = 60.0   # nemesis:
+var adapt_resist: Dictionary = {}  # C68: weapon class -> damage mult (NemesisAdapt)
+var keep_distance: float = 0.0     # C68: melee-killed gunners hold this range
+var last_hit_kind: String = ""     # C68: weapon class of the latest hit taken
+var last_hit_slot: String = ""     # C68: part it landed on
+var _resist_barked: bool = false
 var jackpot: bool = false        # C33: carries a rich part; gold glint alive, gold beacon on the wreck
 var jackpot_part: String = ""    # C33: the rich part's id (also in cargo_parts)
 
@@ -654,6 +659,31 @@ func ambush(pos: Vector3, seconds: float, min_d: float = 12.0, max_d: float = 18
 
 
 # ---------------------------------------------------------- overrides
+## C68: remembers the weapon class of each hit (the killing blow is what
+## the pilot adapts to) and soaks the classes it has already learned.
+func take_hit(slot: String, amount: float, dmg_type: String, attacker: Robot) -> void:
+	if dead or linked_out:
+		return
+	var kind := NemesisAdapt.classify(attacker, dmg_type)
+	if attacker != null and attacker != self:
+		last_hit_kind = kind
+		last_hit_slot = slot if parts.has(slot) and not bool(parts[slot]["destroyed"]) else "chassis"
+	var m := float(adapt_resist.get(kind, 1.0))
+	if m < 1.0 and not _resist_barked and attacker != null and is_instance_valid(attacker) and attacker.team == "player":
+		_resist_barked = true
+		var run := NemesisRun.of(world if world else get_parent())
+		if run:
+			run.on_resisted(self, kind)
+	super.take_hit(slot, amount * m, dmg_type, attacker)
+
+
+func _preferred_range() -> float:
+	var pr := super._preferred_range()
+	if keep_distance > 0.0 and _is_ranged_build():
+		pr = maxf(pr, keep_distance)
+	return pr
+
+
 func _on_damaged(_slot: String, attacker: Robot) -> void:
 	if attacker and attacker != self:
 		last_attacker = attacker

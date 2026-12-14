@@ -12,18 +12,21 @@ const Style := preload("res://scripts/garage/garage_style.gd")
 const PartCard := preload("res://scripts/garage/part_card.gd")
 const COMPANION_PANEL := "res://scripts/companion/companion_panel.gd"
 
-const TAB_KEYS: Array[String] = ["repair", "fuse", "refine", "affixes", "breakdown", "fabricate", "research", "companion"]
+const SalvageIcon := preload("res://scripts/garage/salvage_icon.gd")
+
+const TAB_KEYS: Array[String] = ["repair", "fuse", "refine", "affixes", "breakdown", "fabricate", "salvage", "research", "companion"]
 const TAB_TITLES := {
 	"repair": "Repair", "fuse": "Fuse", "refine": "Refine", "affixes": "Affixes", "breakdown": "Break down",
-	"fabricate": "Fabricate", "research": "Research", "companion": "Companion",
+	"fabricate": "Fabricate", "salvage": "Salvage", "research": "Research", "companion": "Companion",
 }
 const TAB_HELP := {
 	"repair": "Worn parts lose health and damage. Repairs restore them to 100%. Scrap-tier parts cost only Scrap; better parts also cost Credits.",
 	"fuse": "Fuse 3 copies of the same part at the same star level: the kept part gains a star (+6% stats) and is fully repaired. The other two are destroyed. Costs Scrap and Credits, more for higher tiers and stars.",
 	"refine": "Refining raises a part one tier (+10% stats). Up to +2. The part must be above 50% condition. Reaching Refined or higher rolls a new affix (or upgrades the weakest one). Costs Scrap and Credits, priced by the tier it becomes.",
 	"affixes": "Reroll one affix of a part into a fresh one; the others stay locked in. Costs Scrap and Credits by tier, and each reroll of the same copy costs 50% more.",
-	"breakdown": "Break unequipped parts down into Scrap. Value depends on tier, refine, stars and condition. Junk parts are worthless.",
+	"breakdown": "Break unequipped parts down into Scrap. Value depends on tier, refine, stars and condition. Junk parts are worthless. Family parts also give their family's salvage (Ion Coils, Piston Rods...) for Salvage recipes.",
 	"fabricate": "Build fresh, perfect-condition parts from Scrap. Some recipes need research first.",
+	"salvage": "Typed salvage comes from breaking down family parts: more for higher tiers, refines and stars. Spend a family's salvage plus Scrap to build one of its parts here. No research needed.",
 	"research": "Research projects unlock fabricator recipes. Finish prerequisites to open new branches.",
 }
 
@@ -136,6 +139,8 @@ func refresh() -> void:
 			_fill_breakdown(top, list)
 		"fabricate":
 			_fill_fabricate(top, list)
+		"salvage":
+			_fill_salvage(top, list)
 		"research":
 			_fill_research(top, list)
 	if list.get_child_count() == 0:
@@ -158,6 +163,8 @@ func _empty_text(key: String) -> String:
 			return "No spare parts to break down (equipped and junk parts are kept)."
 		"fabricate":
 			return "No fabricator recipes known."
+		"salvage":
+			return "No salvage recipes known."
 		"research":
 			return "No research projects available."
 	return ""
@@ -173,7 +180,11 @@ func _update_titles() -> void:
 	for rid in PartDB.research_order:
 		if Workshop.research_state(rid) == "available":
 			avail += 1
-	var counts := {"repair": damaged, "fuse": fusable, "research": avail}
+	var craftable := 0
+	for r in Salvage.recipes():
+		if Salvage.craft_block(String(r["id"])) == "":
+			craftable += 1
+	var counts := {"repair": damaged, "fuse": fusable, "salvage": craftable, "research": avail}
 	for i in TAB_KEYS.size():
 		var key := TAB_KEYS[i]
 		var t := String(TAB_TITLES[key])
@@ -497,7 +508,11 @@ func _fill_breakdown(top: Control, list: Control) -> void:
 		var v := Workshop.breakdown_value(uid)
 		var confirming := uid == _confirm_uid
 		var locked := GameState.is_locked(uid)
-		var b := _row(list, uid, ("LOCKED  (+%d Scrap)" if locked else "+%d Scrap") % v, "Confirm +%d?" % v if confirming else "Break down", not locked,
+		var info := ("LOCKED  (+%d Scrap)" if locked else "+%d Scrap") % v
+		var sv := Salvage.yield_for(inst)
+		if not sv.is_empty():
+			info += "\n" + Salvage.yield_text(sv)
+		var b := _row(list, uid, info, "Confirm +%d?" % v if confirming else "Break down", not locked,
 			breakdown_part.bind(uid, false), Style.TEXT_FAINT if locked else Style.SCRAP)
 		var lk := Style.button("Unlock" if locked else "Lock", 13)
 		lk.custom_minimum_size = Vector2(80, 34)
@@ -556,14 +571,16 @@ func breakdown_extras() -> int:
 	_confirm_uid = ""
 	var n := 0
 	var total := 0
+	var sv := {}
 	for uid in u:
 		var v := Workshop.breakdown_value(uid)
 		if Workshop.breakdown(uid) == "":
 			n += 1
 			total += v
+			Salvage.add_into(sv, Workshop.last_salvage)
 	if focus_uid != "" and GameState.get_instance(focus_uid).is_empty():
 		focus_uid = ""
-	_done("", "Broke down %d extra copies for %d Scrap." % [n, total])
+	_done("", "Broke down %d extra copies for %d Scrap%s." % [n, total, _salvage_suffix(sv)])
 	return total
 
 
@@ -588,8 +605,13 @@ func breakdown_part(uid: String, confirmed: bool = false) -> String:
 	var err := Workshop.breakdown(uid)
 	if err == "" and uid == focus_uid:
 		focus_uid = ""
-	_done(err, "Broke down %s for %d Scrap." % [name, v])
+	_done(err, "Broke down %s for %d Scrap%s." % [name, v, _salvage_suffix(Workshop.last_salvage if err == "" else {})])
 	return err
+
+
+## " and 2 Ion Coil" for a break-down message ("" when no salvage).
+static func _salvage_suffix(sv: Dictionary) -> String:
+	return "" if sv.is_empty() else " and " + Salvage.yield_text(sv).replace("+", "")
 
 
 # --------------------------------------------------------------- fabricate
@@ -639,6 +661,87 @@ func fabricate_part(id: String) -> String:
 	var c := Workshop.fab_cost(id)
 	var err := Workshop.fabricate(id)
 	_done(err, "Fabricated a new %s for %d Scrap." % [PartDB.part_name(id), c])
+	return err
+
+
+# ----------------------------------------------------------------- salvage
+## C80: your typed salvage (one chip per family) and the salvage recipes.
+func _fill_salvage(top: Control, list: Control) -> void:
+	top.add_child(Style.header("Salvage on hand"))
+	var flow := HFlowContainer.new()
+	flow.add_theme_constant_override("h_separation", 8)
+	flow.add_theme_constant_override("v_separation", 6)
+	top.add_child(flow)
+	for sid in Salvage.ids():
+		var n := Salvage.count(sid)
+		var chip := PanelContainer.new()
+		chip.add_theme_stylebox_override("panel", Style.box(Style.PANEL_LIGHT, Salvage.item_color(sid).darkened(0.5) if n > 0 else Style.BORDER, 1, 5, 4))
+		chip.tooltip_text = "%s (%s family)\n%s" % [Salvage.item_name(sid), PartDB.family_name(String(Loot.item_info(sid).get("family", ""))), String(Loot.item_info(sid).get("desc", ""))]
+		chip.name = "Salvage_" + sid
+		flow.add_child(chip)
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 6)
+		chip.add_child(h)
+		h.add_child(SalvageIcon.new(sid, n <= 0, 30.0))
+		var col := Style.TEXT if n > 0 else Style.TEXT_FAINT
+		var l := Style.label("%s  ×%d" % [Salvage.item_name(sid), n], 13, col)
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		h.add_child(l)
+	top.add_child(Style.header("Salvage recipes"))
+	for r in Salvage.recipes():
+		var rid := String(r["id"])
+		var id := String(r["part"])
+		var p := PartDB.get_part(id)
+		var row := HBoxContainer.new()
+		row.name = "Recipe_" + rid
+		row.add_theme_constant_override("separation", 10)
+		list.add_child(row)
+		var pc := PanelContainer.new()
+		pc.add_theme_stylebox_override("panel", Style.box(Style.PANEL_LIGHT, Style.BORDER, 1, 5, 7))
+		pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pc.custom_minimum_size = Vector2(230, 0)
+		pc.tooltip_text = PartDB.describe(id) + ("\n" + String(p["desc"]) if p.has("desc") else "")
+		row.add_child(pc)
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 0)
+		pc.add_child(v)
+		v.add_child(Style.label(PartDB.part_name(id), 15, Style.tier_color(int(p.get("tier", 0)))))
+		var sub := "%s %s  ·  %s  ·  owned %d" % [PartDB.tier_name(id), Style.type_label(String(p.get("slot", ""))), PartDB.family_name(Salvage.recipe_family(r)), GameState.owned(id)]
+		v.add_child(Style.label(sub, 12, Style.TEXT_DIM))
+		var cost := HBoxContainer.new()
+		cost.add_theme_constant_override("separation", 6)
+		cost.custom_minimum_size = Vector2(200, 0)
+		cost.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(cost)
+		var why := Salvage.craft_block(rid)
+		var sv: Dictionary = r.get("salvage", {})
+		for sid in sv:
+			var have := Salvage.count(String(sid))
+			var need := int(sv[sid])
+			var ic: Control = SalvageIcon.new(String(sid), have < need, 26.0)
+			ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			cost.add_child(ic)
+			var sl := Style.label("%d/%d %s" % [have, need, Salvage.item_name(String(sid))], 13, Style.GOOD if have >= need else Style.BAD)
+			sl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			cost.add_child(sl)
+		var sc := int(r.get("scrap", 0))
+		if sc > 0:
+			var scl := Style.label("+ %d Scrap" % sc, 13, _cost_color(sc))
+			scl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			cost.add_child(scl)
+		var b := Style.button("Build", 13)
+		b.custom_minimum_size = Vector2(110, 34)
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		b.disabled = why != ""
+		b.tooltip_text = why if why != "" else "Build %s for %s" % [PartDB.part_name(id), Salvage.cost_text(r)]
+		b.pressed.connect(craft_salvage.bind(rid))
+		row.add_child(b)
+
+
+func craft_salvage(rid: String) -> String:
+	var r := Salvage.recipe(rid)
+	var err := Salvage.craft(rid)
+	_done(err, "Built a new %s from %s." % [PartDB.part_name(String(r.get("part", ""))), Salvage.cost_text(r)])
 	return err
 
 

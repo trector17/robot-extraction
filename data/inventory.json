@@ -24,6 +24,7 @@
   "stack": {
     "valuable": 5,
     "component": 1,
+    "salvage": 10,
     "collectible": 3,
     "key": 5,
     "treasure_map": 1,

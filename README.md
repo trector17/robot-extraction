@@ -83,6 +83,8 @@ You see through the robot's optics (headset view) by default. Press **V** (or **
 | Core ability (Overdrive; Phase Step goes where you're moving) | C | View / Back |
 | Free the mouse cursor | Esc (click the game to recapture) | Start |
 
+**Found a bug?** Press **F8** on any screen (gamepad: hold View/Back and press Start). The game saves a bug report folder to `user://bug_reports/<date_time>/` with a screenshot, the build stamp, where you were, the last 200 log lines, recent errors, your settings and a copy of your saves, and shows the folder path. **Shift+F8** opens the folder. Nothing is uploaded: zip the folder and attach it. The build stamp (version, commit, build date, economy profile) is in the bottom-right of the pause menu; Esc > Settings > Gameplay > Show build stamp also puts it faintly in the corner in-game.
+
 Tuning for camera, sensitivity, dash and per-locomotion momentum is in `data/mechanics/controls.json`. Weapon behaviour numbers are in `data/mechanics/weapons.json`, and enemy AI numbers are in `data/mechanics/ai.json`.
 
 ## 5. Your first hour

@@ -65,6 +65,7 @@ const DEFAULTS := {
 	"hud_opacity": 1.0,
 	"ui_scale": 1.0,
 	"close_window_on_hit": false, # C17: a hit closes the loot window / Tab inventory
+	"show_build_stamp": false,  # C56: faint version/commit stamp in the corner in-game
 	# graphics
 	"window_mode": 0,
 	"vsync": true,

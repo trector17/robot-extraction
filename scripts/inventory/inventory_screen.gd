@@ -200,7 +200,7 @@ func _build() -> void:
 	rv.add_child(dp)
 	var dv := VBoxContainer.new()
 	dp.add_child(dv)
-	details = Style.rich(16)
+	details = Style.rich(A11y.fs(16))  # C55: text size
 	dv.add_child(details)
 	socket_box = HFlowContainer.new()
 	socket_box.add_theme_constant_override("h_separation", 6)
@@ -573,7 +573,7 @@ func _refresh_details() -> void:
 		return
 	var lines := InvItems.describe(e, "press %s twice" % ("Wear (swap)" if is_run() else "Equip")).split("\n")
 	var col := Style.tier_color(InvItems.tier_of(e))
-	var txt := "[b][color=%s]%s[/color][/b]" % [Style.hex(col), lines[0]]
+	var txt := "[b][color=%s]%s  %s[/color][/b]" % [Style.hex(col), A11y.pips(InvItems.tier_of(e)), lines[0]]  # C55 pips
 	for i in range(1, lines.size()):
 		if lines[i] != "":
 			txt += "\n[color=%s]%s[/color]" % [Style.hex(Style.TEXT_DIM), lines[i]]

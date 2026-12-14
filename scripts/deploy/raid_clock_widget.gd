@@ -6,7 +6,7 @@ extends Control
 ## lifts are left. Turns red and pulses in the last minutes.
 
 const W := 420.0
-const H := 74.0
+const H := 82.0  # C121: taller for the pip labels (boss bar sits at y 96)
 const C_CYAN := Color(0.55, 0.95, 1.0)
 const C_OPEN := Color(0.2, 1.0, 0.4)
 const C_AMBER := Color(1.0, 0.8, 0.15)
@@ -55,15 +55,22 @@ func _draw() -> void:
 	bg.set_corner_radius_all(6)
 	draw_style_box(bg, Rect2(Vector2.ZERO, Vector2(W, H)))
 
-	# Line 1: RAID  23:41   [pips]
+	# Line 1: RAID  23:41   [pips]. C121 (playtest 2, RAID-4): every pip is
+	# labelled with its beacon (first word) and when it goes dark, so the
+	# player can tell which pip is which and plan the route.
 	_text(Vector2(14, 30), "RAID", 15, Color(col, 0.8))
 	_text(Vector2(62, 33), RaidClock.fmt(rem), 30, col)
 	var n := clock.schedule.size()
+	var step := pip_step(n)
 	if n > 0:
-		_text(Vector2(W - 34 - n * 22.0 - 110, 30), "OUTER EXITS", 13, Color(0.8, 0.85, 0.88), HORIZONTAL_ALIGNMENT_RIGHT, 100)
+		# The heading sits left of the pip labels and must clear the timer (ends near x 150).
+		var right := W - 30 - (n - 1) * step - step * 0.5 - 4.0
+		var head := "OUTER EXITS" if right - 150.0 >= 88.0 else ("EXITS" if right - 150.0 >= 40.0 else "")
+		if head != "":
+			_text(Vector2(right - 100.0, 25), head, 13, Color(0.8, 0.85, 0.88), HORIZONTAL_ALIGNMENT_RIGHT, 100)
 	for i in n:
 		var e: Dictionary = clock.schedule[i]
-		var at := Vector2(W - 24 - (n - 1 - i) * 22.0, 24)
+		var at := Vector2(W - 30 - (n - 1 - i) * step, 20)
 		var p: ExtractPoint = e["point"] if is_instance_valid(e["point"]) else null
 		var pc := C_OPEN
 		if e["done"] or p == null:
@@ -77,6 +84,10 @@ func _draw() -> void:
 			draw_line(at + Vector2(-4.5, 4.5), at + Vector2(4.5, -4.5), pc, 2.0)
 		else:
 			draw_circle(at, 7.0, pc)
+		var tag := pip_label(e)
+		var tcol := C_GREY if (e["done"] or p == null) else (C_AMBER if p.closes_in >= 0.0 else Color(0.85, 0.92, 0.92))
+		_text(at + Vector2(-step * 0.5, 21), String(tag["name"]), 11, tcol, HORIZONTAL_ALIGNMENT_CENTER, step)
+		_text(at + Vector2(-step * 0.5, 33), String(tag["when"]), 11, Color(tcol, 0.8), HORIZONTAL_ALIGNMENT_CENTER, step)
 
 	# Line 2: what happens next
 	var line := ""
@@ -97,7 +108,27 @@ func _draw() -> void:
 		line = "%s goes dark in %s" % [p2.display_name, RaidClock.fmt(float(nxt["in"]))]
 		if float(nxt["in"]) <= clock.warning_seconds:
 			lc = C_AMBER
-	_text(Vector2(0, 60), line, 15, lc, HORIZONTAL_ALIGNMENT_CENTER, W)
+	_text(Vector2(0, H - 10), line, 15, lc, HORIZONTAL_ALIGNMENT_CENTER, W)
+
+
+## C121: horizontal distance between pip centres (wide enough for a label).
+static func pip_step(n: int) -> float:
+	if n <= 1:
+		return 56.0
+	return clampf((W - 200.0) / float(n - 1), 34.0, 56.0)
+
+
+## C121: {name, when} under a pip: "RUST" / "at 20:00" while open,
+## the countdown while it is closing, "DARK" once closed.
+static func pip_label(e: Dictionary) -> Dictionary:
+	var p: Variant = e.get("point")
+	var nm := RaidClock.short_name(String((p as ExtractPoint).display_name)) if is_instance_valid(p) and p is ExtractPoint else "?"
+	var when := "at " + RaidClock.fmt(float(e.get("at", 0.0)))
+	if bool(e.get("done", false)) or not is_instance_valid(p):
+		when = "DARK"
+	elif (p as ExtractPoint).closes_in >= 0.0:
+		when = RaidClock.fmt((p as ExtractPoint).closes_in)
+	return {"name": nm, "when": when}
 
 
 func _text(pos: Vector2, s: String, size: int, col: Color, align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT, width: float = -1.0) -> void:

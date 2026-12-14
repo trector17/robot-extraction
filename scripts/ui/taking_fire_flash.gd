@@ -94,7 +94,7 @@ func _process(delta: float) -> void:
 		visible = false
 		return
 	# The banner blinks hard for the first half second, then holds.
-	var blink := 1.0 if t > 0.5 else (0.55 + 0.45 * absf(cos(t * 14.0)))
+	var blink := 1.0 if t > 0.5 or A11y.steady() else (0.55 + 0.45 * absf(cos(t * 14.0)))  # C55
 	banner.modulate.a = s * blink
 	queue_redraw()
 
@@ -103,7 +103,8 @@ func _draw() -> void:
 	var s := strength()
 	if s <= 0.0:
 		return
-	var pulse := 0.75 + 0.25 * absf(cos(t * 9.0)) if t < 0.6 else 0.85
+	var pulse := 0.75 + 0.25 * absf(cos(t * 9.0)) if t < 0.6 and not A11y.steady() else 0.85
+	pulse *= 1.0 if not A11y.steady() else 0.5  # C55: a softer, steady edge
 	var r := Rect2(Vector2.ZERO, size)
 	var w := EDGE / BANDS
 	for i in BANDS:

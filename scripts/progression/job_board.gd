@@ -13,11 +13,19 @@ extends RefCounted
 ## "base" is the stat counter when a stat job was taken; "progress" counts
 ## RunTracker events for type jobs. Older saves (Progression.challenges and
 ## HubState.flags["contracts"]) are migrated the first time the board is read.
+##
+## C122 (playtest 2 ECON ideas): every daily roll holds at least fame_per_day
+## notes that pay Fame, and a Real economy pilot gets one-off "starter" jobs
+## (kind "starter", jobs.json "starters") pinned one at a time, already
+## tracked, outside the max_tracked cap, each paid once
+## (state "starters_done": [ids]).
 
 const DATA_PATH := "res://data/jobs.json"
 
 ## Tests pin the day here.
 static var today_override: String = ""
+## Tests force starter jobs on (1) or off (0); -1 = by economy profile.
+static var starters_override: int = -1
 static var _data: Dictionary = {}
 
 
@@ -96,7 +104,101 @@ static func roll(day: String, level: int, unlocked: Callable, skip: Array = [], 
 			out.append(cand[i])
 			cand.remove_at(i)
 			want -= 1
+	_guarantee_fame(out, skip, level, unlocked, per, rng)
 	return out
+
+
+static func _pays_fame(id: String) -> bool:
+	return int(def(id).get("fame", 0)) > 0 and String(def(id).get("kind", "run")) != "starter"
+
+
+## C122: if fewer than fame_per_day notes (pinned carry-overs included) pay
+## Fame, swaps a rolled no-Fame note for an eligible Fame job of the same
+## kind, so the daily board always feeds your rank. Deterministic (same rng).
+static func _guarantee_fame(out: Array, skip: Array, level: int, unlocked: Callable, per: Dictionary, rng: RandomNumberGenerator) -> void:
+	var have := 0
+	for id in skip + out:
+		if _pays_fame(String(id)):
+			have += 1
+	while have < int(data().get("fame_per_day", 0)):
+		var cand: Array = []
+		for j in pool():
+			var id := String(j["id"])
+			var kind := String(j.get("kind", "run"))
+			if not per.has(kind) or out.has(id) or skip.has(id) or not _pays_fame(id) or not eligible(j, level, unlocked):
+				continue
+			if _swap_slot(out, kind) >= 0:
+				cand.append(id)
+		if cand.is_empty():
+			return
+		var pick := String(cand[rng.randi_range(0, cand.size() - 1)])
+		out[_swap_slot(out, String(def(pick).get("kind", "run")))] = pick
+		have += 1
+
+
+## Last rolled note of `kind` that pays no Fame (-1 if none).
+static func _swap_slot(out: Array, kind: String) -> int:
+	for i in range(out.size() - 1, -1, -1):
+		if String(def(String(out[i])).get("kind", "run")) == kind and not _pays_fame(String(out[i])):
+			return i
+	return -1
+
+
+## Notes on today's board that pay Fame (C122; starters don't count).
+static func fame_offers() -> Array:
+	return offers().filter(func(id: Variant) -> bool: return _pays_fame(String(id)))
+
+
+# --------------------------------------------------------------- starters
+## C122: one-off starter jobs for a new pilot on a Real economy save.
+static func starters_on() -> bool:
+	if starters_override >= 0:
+		return starters_override == 1
+	var cfg: Dictionary = data().get("starters", {})
+	return (cfg.get("profiles", []) as Array).has(SaveProfile.active())
+
+
+static func is_starter(id: String) -> bool:
+	return String(def(id).get("kind", "")) == "starter"
+
+
+static func starter_order() -> Array:
+	return (data().get("starters", {}) as Dictionary).get("order", [])
+
+
+## The starter job on the board now ("" if none).
+static func current_starter() -> String:
+	for id in (state()["taken"] as Dictionary):
+		if is_starter(String(id)):
+			return String(id)
+	return ""
+
+
+## Pins the next unpaid starter (already tracked, first on the board) when
+## none is up. Returns true if one was pinned.
+static func _pin_starter(st: Dictionary) -> bool:
+	if not starters_on():
+		return false
+	var taken: Dictionary = st["taken"]
+	for id in taken:
+		if is_starter(String(id)):
+			return false
+	var cfg: Dictionary = data().get("starters", {})
+	if _level() >= int(cfg.get("max_level", 999)):
+		return false
+	var done: Array = st["starters_done"]
+	for id in starter_order():
+		var sid := String(id)
+		if done.has(sid) or def(sid).is_empty():
+			continue
+		var e := {"progress": 0, "told": false}
+		if def(sid).has("stat"):
+			e["base"] = counter(String(def(sid)["stat"]))
+		taken[sid] = e
+		if not (st["offers"] as Array).has(sid):
+			(st["offers"] as Array).push_front(sid)
+		return true
+	return false
 
 
 # ----------------------------------------------------------------- state
@@ -110,7 +212,7 @@ static func state() -> Dictionary:
 	if not (flags.get("jobs") is Dictionary):
 		flags["jobs"] = _migrate(flags)
 	var st: Dictionary = flags["jobs"]
-	for k: String in ["offers", "claimed"]:
+	for k: String in ["offers", "claimed", "starters_done"]:
 		if not (st.get(k) is Array):
 			st[k] = []
 	if not (st.get("taken") is Dictionary):
@@ -127,6 +229,9 @@ static func state() -> Dictionary:
 		st["offers"] = carried + roll(d, lv, _unlocked_fn(), carried)
 		st["claimed"] = []
 		st["date"] = d
+		_pin_starter(st)
+		_save()
+	elif _pin_starter(st):
 		_save()
 	return st
 
@@ -138,6 +243,11 @@ static func offers() -> Array:
 ## Taken, unpaid job ids (active or ready), oldest first.
 static func tracked() -> Array:
 	return (state()["taken"] as Dictionary).keys()
+
+
+## Tracked jobs that use a tracking slot (starters ride free, C122).
+static func tracked_count() -> int:
+	return tracked().filter(func(id: Variant) -> bool: return not is_starter(String(id))).size()
 
 
 ## "offered" | "active" | "ready" | "claimed" | "" (not on the board).
@@ -178,7 +288,7 @@ static func counter(stat: String) -> int:
 static func take_block(id: String) -> String:
 	if status(id) != "offered":
 		return "not on offer"
-	if tracked().size() >= max_tracked():
+	if tracked_count() >= max_tracked():
 		return "You already track %d jobs. Finish or drop one first." % max_tracked()
 	return ""
 
@@ -198,7 +308,7 @@ static func take(id: String) -> bool:
 ## Stops tracking an unfinished job: progress is lost, the note goes back on
 ## offer if it's still on today's board.
 static func drop(id: String) -> bool:
-	if status(id) != "active":
+	if status(id) != "active" or is_starter(id):
 		return false
 	(state()["taken"] as Dictionary).erase(id)
 	_save()
@@ -215,6 +325,8 @@ static func claim(id: String) -> bool:
 	if not (st["offers"] as Array).has(id):
 		(st["offers"] as Array).append(id)
 	(st["claimed"] as Array).append(id)
+	if is_starter(id) and not (st["starters_done"] as Array).has(id):
+		(st["starters_done"] as Array).append(id)
 	var j := def(id)
 	var hs := _hs()
 	if hs:

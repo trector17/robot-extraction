@@ -114,7 +114,7 @@ static func fmt_num(v: float) -> String:
 static func label(text: String, size: int = 14, color: Color = TEXT) -> Label:
 	var l := Label.new()
 	l.text = text
-	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_font_size_override("font_size", UiFont.size(size))  # C125 readable floor
 	l.add_theme_color_override("font_color", color)
 	return l
 
@@ -125,8 +125,8 @@ static func rich(size: int = 14) -> RichTextLabel:
 	r.fit_content = true
 	r.scroll_active = false
 	r.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	r.add_theme_font_size_override("normal_font_size", size)
-	r.add_theme_font_size_override("bold_font_size", size)
+	r.add_theme_font_size_override("normal_font_size", UiFont.size(size))  # C125 readable floor
+	r.add_theme_font_size_override("bold_font_size", UiFont.size(size))
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return r
 
@@ -170,7 +170,7 @@ static func panel(bg: Color = PANEL, pad: int = 10) -> PanelContainer:
 static func button(text: String, size: int = 14) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.add_theme_font_size_override("font_size", size)
+	b.add_theme_font_size_override("font_size", UiFont.size(size))  # C125 readable floor
 	b.focus_mode = Control.FOCUS_NONE
 	return b
 

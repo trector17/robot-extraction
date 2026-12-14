@@ -111,6 +111,7 @@ static func ensure_buffers() -> void:
 	buffers["thud"] = _make(_thud(rng))
 	buffers["alarm"] = _make(_alarm())
 	buffers["boot"] = _make(_boot(rng))
+	buffers["clock_sting"] = _make(_clock_sting())
 
 
 ## Which firing sound a weapon uses. Keys off the part's `model`, falls back
@@ -313,4 +314,19 @@ static func _boot(rng: RandomNumberGenerator) -> PackedFloat32Array:
 		phase += TAU * (300.0 + 700.0 * minf(t / 0.9, 1.0)) / MIX_RATE
 		var sweep := sin(phase) * 0.25 * minf(1.0, t * 4.0) * minf(1.0, (1.2 - t) * 6.0)
 		a[i] = hiss + sweep
+	return a
+
+
+## C121: raid clock 60 s warning. Two falling bell tones (E6 -> B5) with a
+## soft square edge, ~0.6 s: distinct from the low-integrity alarm.
+static func _clock_sting() -> PackedFloat32Array:
+	var a := _buf(0.62)
+	for i in a.size():
+		var t := float(i) / MIX_RATE
+		var second := t >= 0.22
+		var f := 987.8 if second else 1318.5
+		var lt := t - (0.22 if second else 0.0)
+		var tone := sin(TAU * f * lt) + 0.35 * sin(TAU * f * 2.0 * lt) + 0.15 * (1.0 if sin(TAU * f * 0.5 * lt) > 0.0 else -1.0)
+		var env := minf(1.0, lt * 400.0) * exp(-lt * (9.0 if second else 14.0))
+		a[i] = tone * env * 0.32
 	return a

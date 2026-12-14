@@ -1,0 +1,13 @@
+{
+	"_doc": "C105 compass strip + off-screen chevrons (scripts/ui/compass_strip.gd). Settings > Interface toggles each part.",
+	"strip_width": 520,
+	"span_deg": 180,
+	"focus_deg": 8,
+	"crate_range": 160,
+	"loot_max": 5,
+	"threat_max": 6,
+	"chevron_max": 4,
+	"chevron_rx": 0.32,
+	"chevron_ry": 0.34,
+	"chevron_fov_margin": 0.9
+}

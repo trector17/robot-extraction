@@ -216,7 +216,14 @@ func _poll_footsteps() -> void:
 	var fwd := -cam.global_transform.basis.z
 	fwd.y = 0.0
 	fwd = fwd.normalized()
-	for r in get_tree().get_nodes_in_group("robots"):
+	# Robot.GROUP holds every Robot (each adds itself in _ready); the older
+	# "robots" group is only joined by deploy spawns, so ring fights and the
+	# classic yard would stay silent. Dedupe in case a robot is in both.
+	var seen := {}
+	for r in get_tree().get_nodes_in_group(Robot.GROUP) + get_tree().get_nodes_in_group("robots"):
+		if seen.has(r):
+			continue
+		seen[r] = true
 		if not r is Robot or r is PlayerRobot or bool(r.get("dead")) or not (r as Node3D).is_inside_tree():
 			continue
 		var rb := r as Robot

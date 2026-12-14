@@ -188,7 +188,20 @@ func _test_captions() -> void:
 	cam.look_at(Vector3(0, 0, -10))
 	check(cap.direction_text(Vector3(0, 0, -20)) == "ahead" and cap.direction_text(Vector3(0, 0, 20)) == "behind", "direction ahead / behind")
 	check(cap.direction_text(Vector3(-20, 0, 0)) == "left" and cap.direction_text(Vector3(20, 0, 0)) == "right", "direction left / right")
-	for n in [ep, gate, cam, cap]:
+	# Footsteps: an EnemyRobot that is only in Robot.GROUP (ring fight /
+	# classic yard; never joined "robots") walking unseen behind you.
+	var t: Dictionary = PartDB.enemy_types[PartDB.enemy_types.keys()[0]]
+	var e := EnemyRobot.new()
+	e.setup(t["loadout"], "enemy", false)
+	add_child(e)
+	await _frames(1)
+	e.set_physics_process(false)
+	e.global_position = Vector3(0, 0, 8)
+	e.velocity = Vector3(3, 0, 0)
+	check(e.is_in_group(Robot.GROUP) and not e.is_in_group("robots"), "test robot is only in Robot.GROUP")
+	cap._poll_footsteps()
+	check(_has_caption(cap, "ootstep"), "an unseen walking enemy in Robot.GROUP within 14 m is captioned")
+	for n in [ep, gate, cam, cap, e]:
 		n.queue_free()
 	Settings.set_value("captions", false)
 	await _frames(1)

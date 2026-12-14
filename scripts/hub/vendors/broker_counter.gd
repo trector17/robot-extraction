@@ -394,6 +394,11 @@ func restock() -> void:
 
 ## A new Fame rank can unlock shelf stock: redo the price tags in place.
 func _on_fame_rank_up(_rank: int) -> void:
+	refresh_prices()
+
+
+## C101: a flash sale started or ended (HubEvents): redo the price tags.
+func refresh_prices() -> void:
 	for k in stock_nodes.size():
 		_refresh_stock_tag(k)
 
@@ -425,7 +430,8 @@ func _refresh_stock_tag(k: int) -> void:
 	var n: Dictionary = stock_nodes[k]
 	var id := String(n["id"])
 	var left := VendorLogic.stock_left(id, date)
-	var price := VendorLogic.buy_price(id)
+	var price := VendorLogic.shelf_price(id)
+	var off := HubEvents.gearhead_off(id)
 	var tag := n["tag"] as Label3D
 	var c := n["click"] as HubClickable
 	var coin := n["coin"] as Sprite3D
@@ -453,11 +459,16 @@ func _refresh_stock_tag(k: int) -> void:
 	# The coin icon stands in for "CR" right after the price (C26).
 	tag.text = "%d\n%s x%d" % [price, A11y.pips(t), left] + ("\nNEEDS %s" % HomeBase.tier_lock_badge(t) if lock != "" else "")
 	tag.modulate = Color(0.55, 0.06, 0.04) if lock != "" else Color(0.1, 0.08, 0.05)
+	if off > 0.0:  # C101 flash sale: red sale line under the price
+		tag.text += "\nSALE -%d%%" % int(round(off * 100.0))
+		if lock == "":
+			tag.modulate = Color(0.75, 0.12, 0.05)
 	coin.visible = true
 	Currency.pin_to_label(coin, tag, str(price))
 	c.enabled = true
-	c.tooltip = "%s\n%s\n%d Credits   %d in stock   (you own %d)\n%sClick to put it on the counter\n%s" % [
+	c.tooltip = "%s\n%s\n%d Credits   %d in stock   (you own %d)\n%s%sClick to put it on the counter\n%s" % [
 		PartDB.part_name(id).to_upper() + "   " + A11y.tier_tag(t), PartDB.describe(id), price, left, GameState.owned(id),
+		("FLASH SALE: %d%% off (was %d), %s left\n" % [int(round(off * 100.0)), VendorLogic.buy_price(id), HubEvents.mmss(HubEvents.secs_left(HubEvents.live("gearhead_sale")))]) if off > 0.0 else "",
 		("LOCKED: %s. You can't fit it yet.\n" % lock) if lock != "" else "", Currency.tip("credits")]
 
 
@@ -490,7 +501,7 @@ func pick_stock(k: int) -> void:
 	m.create_tween().tween_property(m, "rotation:y", 0.9, 0.5)
 	keeper_act("reach", 0.8)
 	var id := String(n["id"])
-	var price := VendorLogic.buy_price(id)
+	var price := VendorLogic.shelf_price(id)
 	register_label.text = "-%d" % price
 	var lock := lock_warning(id)
 	register_label.modulate = Color(1.6, 0.35, 0.3) if lock != "" else Color.WHITE
@@ -502,6 +513,8 @@ func pick_stock(k: int) -> void:
 		# Warn before the sale: the pilot's assembly can't fit this yet.
 		register_label.text = "LOCKED"
 		say(lock, 6.0)
+	elif HubState.can_afford("credits", price) and HubEvents.gearhead_off(id) > 0.0:
+		say("Flash sale, %s! %s for %d Credits, %d%% off while the clock runs." % [callsign(), PartDB.part_name(id), price, int(round(HubEvents.gearhead_off(id) * 100.0))], 5.0)
 	elif HubState.can_afford("credits", price):
 		var lines := ["%s. %d Credits, and that's me being generous.", "Good eye. %s, %d Credits flat.", "%s? %d Credits. No haggling, I've got a stall to run."]
 		say(String(lines[k % lines.size()]) % [PartDB.part_name(id), price], 5.0)
@@ -516,7 +529,7 @@ func lock_warning(id: String) -> String:
 	var t := int(PartDB.get_part(id).get("tier", 0))
 	if not HomeBase.is_tier_locked(t):
 		return ""
-	var tail := "Ring the bell if you still want it, %d Credits." % VendorLogic.buy_price(id)
+	var tail := "Ring the bell if you still want it, %d Credits." % VendorLogic.shelf_price(id)
 	if HomeBase.can_jury_rig(t):
 		tail = "You could jury-rig it, but the affixes won't work. " + tail
 	return "Heads up, %s: that %s needs Assembly %s (pilot Lv%d). Your rig can't fit it yet. %s" % [
@@ -544,6 +557,7 @@ func confirm_buy() -> bool:
 	var n: Dictionary = stock_nodes[k]
 	var id := String(n["id"])
 	var why := VendorLogic.buy_block_reason(id, date)
+	var paid := VendorLogic.shelf_price(id)
 	_ring_bell()
 	if why != "" or not VendorLogic.buy_part(id, date):
 		if why.begins_with("Needs Fame rank"):
@@ -553,7 +567,7 @@ func confirm_buy() -> bool:
 		return false
 	picked_buy = -1
 	register_label.text = ""
-	HubFX.float_text(self, TRAY + Vector3(0, 0.35, 0), "-%d CR" % VendorLogic.buy_price(id), HubUI.ACCENT, 64)
+	HubFX.float_text(self, TRAY + Vector3(0, 0.35, 0), "-%d CR" % paid, HubUI.ACCENT, 64)
 	var m := n["model"] as Node3D
 	n["model"] = null
 	(n["click"] as HubClickable).highlight = null

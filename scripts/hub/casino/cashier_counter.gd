@@ -268,12 +268,18 @@ func buy(amt: int) -> int:
 		tw.tween_property(bills, "position", Vector3(plaque.position.x * 0.3, TOP_Y, -0.15), 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		tw.tween_property(bills, "position", TELLER + Vector3(-0.3, 0, 0), 0.25)
 		tw.tween_callback(bills.queue_free)
-	var stack := CasinoSlotMachine.build_tray_pile(self, got, TELLER)
+	# C101 Happy Hour: bonus Chips on top (outside the daily cap).
+	var bonus := HubEvents.chip_bonus(got)
+	if bonus > 0:
+		HubState.change("chips", bonus, "happy_hour_bonus")
+	var stack := CasinoSlotMachine.build_tray_pile(self, got + bonus, TELLER)
 	stack.visible = false
-	_send_to_player(stack, "Collect %d Chips" % got, 0.45)
+	_send_to_player(stack, "Collect %d Chips" % (got + bonus), 0.45)
 	var line := "Here's %d Chips. Good luck out there!" % got
 	if got < amt:
 		line = "I can only do %d Chips today. Here you go." % got
+	if bonus > 0:
+		line += " Happy Hour: %d on the house!" % bonus
 	_say(line)
 	refresh()
 	return got

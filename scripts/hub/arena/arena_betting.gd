@@ -11,6 +11,11 @@ const HOUSE_FEE := 0.07
 const MIN_BET := 5
 
 
+## The house cut right now: HOUSE_FEE, or the Fight Night cut (C101).
+static func live_fee() -> float:
+	return HubEvents.house_fee(HOUSE_FEE)
+
+
 ## Chips returned to one bettor (stake included). pools = [pool_a, pool_b]
 ## including every stake (player and NPC). side/winner: 0 or 1.
 static func payout(stake: int, side: int, pools: Array, winner: int, fee: float = HOUSE_FEE) -> int:

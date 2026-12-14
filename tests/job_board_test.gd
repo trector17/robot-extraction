@@ -29,6 +29,7 @@ func _run() -> void:
 	HubState.new_game()
 	LootVault.new_game()
 	GameState.new_game()
+	JobBoard.starters_override = 0   # Real economy starters: tests/c122_econ_test.gd
 	_test_pool()
 	_test_roll_filters()
 	_test_tracking()
@@ -49,7 +50,7 @@ func _test_pool() -> void:
 	for j in JobBoard.pool():
 		ids[String(j["id"])] = true
 		check(j.has("stat") != j.has("type"), "%s tracks a stat or an event, not both" % j["id"])
-		if bool(j.get("retired", false)):
+		if bool(j.get("retired", false)) or String(j.get("kind", "")) == "starter":
 			continue
 		kinds[String(j.get("kind", ""))] = true
 		var key := String(j.get("stat", j.get("type", "")))

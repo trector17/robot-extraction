@@ -324,7 +324,7 @@ func _build_center() -> Control:
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 8)
 	dv.add_child(hb)
-	deploy_button = Style.accent_button("LINK IN: Deploy to Outer Yard", 19)
+	deploy_button = Style.accent_button("LINK IN: Deploy to %s" % String(MapDB.get_map(GameState.current_deploy_map()).get("name", "the yard")), 19)
 	deploy_button.custom_minimum_size = Vector2(0, 56)
 	deploy_button.clip_text = true
 	deploy_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -826,6 +826,7 @@ func _on_filter_changed(f: String) -> void:
 	if selected_slot != "" and f != String(PartDB.SLOT_TYPES.get(selected_slot, "")):
 		selected_slot = ""
 		_refresh_selection()
+		stash_panel.call("refresh")  # playtest 1 (BUILDER-6): drop the stale "Fitting:" header and IF FITTED compares
 
 
 func _on_workshop_action(message: String, ok: bool) -> void:
@@ -946,7 +947,7 @@ func _on_reset() -> void:
 	GameState.new_game()
 	HubState.new_game()
 	LootVault.new_game()
-	Customize.forget_part_uids()
+	Customize.new_game()  # playtest 1 (BUILDER-12): paint and saved loadouts reset too
 	selected_slot = ""
 	focus_part("")
 	_msg("Save reset. Starter parts restored.", true)

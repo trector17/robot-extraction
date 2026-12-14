@@ -62,7 +62,7 @@ func refresh() -> void:
 		var empty := e.is_empty()
 		lb.text = "Empty" if empty else String(e.get("name", "Build %d" % (i + 1)))
 		lb.disabled = empty
-		lb.tooltip_text = "" if empty else _summary(e) + "\n\nClick to fit · right-click to rename"
+		lb.tooltip_text = "" if empty else _summary(e) + "\n\nClick to fit this build and its paint · right-click to rename"
 		(r["clear"] as Button).disabled = empty
 		var cur := not empty and _matches_current(e)
 		lb.add_theme_color_override("font_color", Style.ACCENT if cur else Style.TEXT)
@@ -106,6 +106,7 @@ func _is_auto(e: Dictionary) -> bool:
 
 
 func load_slot(i: int) -> void:
+	var paint0: Dictionary = Customize.robot_paint.duplicate(true)
 	var r := Customize.apply_loadout(i, true, _jury_offer == i)
 	_jury_offer = -1
 	if not bool(r["ok"]):
@@ -113,6 +114,8 @@ func load_slot(i: int) -> void:
 	var e := Customize.get_loadout(i)
 	var missing: Array = r["missing"]
 	var msg := "Fitted loadout %d: %s" % [i + 1, String(e.get("name", ""))]
+	if Customize.robot_paint != paint0:
+		msg += ". Paint switched to the loadout's"  # playtest 1 (BUILDER-13): say so
 	var unheld: Array = r.get("unheld", [])
 	if unheld.size() > 0:
 		msg += ". Took out %s" % ", ".join(unheld)
@@ -161,21 +164,30 @@ func _start_rename(i: int) -> void:
 	var lb: Button = _rows[i]["load"]
 	var edit := LineEdit.new()
 	_rename_edit = edit
-	edit.text = String(Customize.get_loadout(i).get("name", ""))
-	edit.max_length = 32
+	var original := String(Customize.get_loadout(i).get("name", ""))
+	edit.text = original
+	# Playtest 1 (BUILDER-11): auto names can run past 32 chars; a cap below
+	# the current name cut it on open, and cancelling then saved the cut.
+	edit.max_length = maxi(Customize.NAME_MAX, original.length())
 	edit.set_anchors_preset(Control.PRESET_FULL_RECT)
 	lb.add_child(edit)
-	var state := {"done": false}
+	var state := {"done": false, "cancel": false}
 	var done := func(_t: String = "") -> void:
 		if state["done"] or not is_instance_valid(edit):
 			return
 		state["done"] = true
-		Customize.rename_loadout(i, edit.text)
+		if not state["cancel"] and edit.text != original:
+			Customize.rename_loadout(i, edit.text)
 		edit.queue_free()
 		if _rename_edit == edit:
 			_rename_edit = null
 		refresh()
 	edit.text_submitted.connect(done)
 	edit.focus_exited.connect(done)
+	edit.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev.is_action_pressed("ui_cancel") and is_instance_valid(edit):
+			state["cancel"] = true  # Esc: keep the old name
+			edit.accept_event()
+			done.call())
 	edit.grab_focus()
 	edit.select_all()

@@ -56,6 +56,7 @@ var stops: Dictionary = {}      # id -> {node, def, hatch, glow, board, plates {
 var interactables: Dictionary = {}   # id -> HubInteractable
 var runs: Node3D
 var _fade: ColorRect
+var _ride_tw: Tween
 var _t: float = 0.0
 static var _cfg: Dictionary = {}
 
@@ -462,11 +463,26 @@ func ride(from_id: String, to_id: String) -> String:
 		hub.announce(String(dst["name"]), 1.8, dst["color"])
 		return ""
 	var ride_t := float(cfg().get("ride_time", 1.6))
-	hub.focus_view(self, Hub.view(spos + sf * 2.6 + Vector3(0, 1.7, 0), spos + Vector3(0, 1.4, 0)), "", Callable(), 0.45)
+	# Leaving focus mid-ride (Esc) stops the ride tween, so its move_focus
+	# calls can't kill end_focus's return pan, and drops you at the
+	# destination (the fare is paid).
+	var abort := func() -> void:
+		if not riding:
+			return
+		if _ride_tw and _ride_tw.is_valid():
+			_ride_tw.kill()
+		_set_fade(0.0)
+		_glow_boost(from_id, 1.6)
+		_set_hatch(from_id, false, true)
+		_set_hatch(to_id, false, true)
+		_land(arrive, df)
+		riding = false
+	hub.focus_view(self, Hub.view(spos + sf * 2.6 + Vector3(0, 1.7, 0), spos + Vector3(0, 1.4, 0)), "", abort, 0.45)
 	hub.pilot.global_position = spos + Vector3(0, 0.1, 0)
 	hub.pilot.velocity = Vector3.ZERO
 	_set_hatch(from_id, true)
 	var tw := create_tween()
+	_ride_tw = tw
 	tw.tween_interval(0.5)
 	tw.tween_callback(func() -> void:
 		hub.move_focus(Hub.view(spos + Vector3(0, 1.6, 0) + sf * 0.01, spos + Vector3(0, 6.0, 0) + sf * 0.4), 0.35))

@@ -90,6 +90,17 @@ static func run(t: Node, hub: Hub) -> void:
 	for pair in [["ring", "casino"], ["casino", "vendors"], ["vendors", "plaza"], ["plaza", "bay"]]:
 		t.check(String(net.call("ride", pair[0], pair[1])) == "" and String(net.call("stop_near", hub.pilot.global_position)) == pair[1], "ride %s -> %s" % pair)
 	t.check(String(net.call("ride", "bay", "bay")) != "", "can't ride to the stop you're at")
+	# Regression: Esc early in a real (animated) ride must not leave the
+	# pilot stuck with controls off when the ride's camera moves fire.
+	net.set("debug_fast", false)
+	t.check(String(net.call("ride", "bay", "ring")) == "" and hub.is_focused(), "an animated ride focuses the camera")
+	await t.frames(2)
+	hub.end_focus()  # what Esc does
+	await hub.get_tree().create_timer(3.5).timeout
+	t.check(not hub.is_focused() and hub.pilot.controls_enabled, "Esc mid-ride hands the pilot back (controls on)")
+	t.check(not bool(net.get("riding")) and String(net.call("stop_near", hub.pilot.global_position)) == "ring", "Esc mid-ride still drops you at the destination")
+	net.set("debug_fast", true)
+	net.call("ride", "ring", "bay")
 	# A home lot opens the network and the HOME plate.
 	HubState.fame = 0
 	st["unlocked"] = true

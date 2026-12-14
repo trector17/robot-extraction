@@ -62,6 +62,41 @@
     "base_chance": 0.25,
     "per_rank": 0.05
   },
+  "adapt": {
+    "_comment": "C68: how the player killed a pilot (the killing blow's weapon class) is remembered. When the pilot returns it has adapted: incoming damage of each learned class x resist, a visible counter-mod on the hull, a welded scar where the killing blow landed, and a radio bark about it. melee also makes ranged pilots hold keep_distance metres.",
+    "max_learned": 2,
+    "max_scars": 4,
+    "kinds": {
+      "ballistic": {"label": "PLATED vs GUNS", "mod": "armour plating", "resist": 0.7},
+      "energy": {"label": "HEAT-SHIELDED vs ENERGY", "mod": "heat tiles", "resist": 0.7},
+      "explosive": {"label": "BLAST SKIRTS vs EXPLOSIVES", "mod": "blast skirts", "resist": 0.65},
+      "melee": {"label": "KEEPS DISTANCE vs MELEE", "mod": "spike collar", "resist": 0.8, "keep_distance": 24.0}
+    },
+    "barks": {
+      "ballistic": [
+        "{name}: \"You shot me to pieces last time. Bolted on two inches of plate since. Try again.\"",
+        "{name}: \"Slugs, wasn't it? I've got armour for that now.\""
+      ],
+      "energy": [
+        "{name}: \"Your laser cooked my {slot}. Lined the hull with heat tiles. Burn me now.\"",
+        "{name}: \"Remember the beam? I'm insulated, pilot.\""
+      ],
+      "explosive": [
+        "{name}: \"You blew my {slot} off. Blast skirts, pilot. Your shells won't flip me twice.\"",
+        "{name}: \"I still smell your powder. Spaced plates on now. Go on, fire.\""
+      ],
+      "melee": [
+        "{name}: \"You got close and opened my {slot}. Not this time. I'm keeping my distance.\"",
+        "{name}: \"Spikes on the collar now. Come hug me again, I dare you.\""
+      ]
+    },
+    "resist_barks": {
+      "ballistic": ["{name}: \"Ha! Plating holds!\"", "{name}: \"Pinging off. Told you.\""],
+      "energy": ["{name}: \"Tiles are soaking it. Keep trying.\"", "{name}: \"That tickles.\""],
+      "explosive": ["{name}: \"Skirts took it. Still standing.\"", "{name}: \"Is that all your shells have?\""],
+      "melee": ["{name}: \"Back off! Not again!\"", "{name}: \"Collar bit you, didn't it?\""]
+    }
+  },
   "taunts": {
     "nemesis": [
       "{name}: \"Still wearing my old part? No wait, that's mine now.\"",

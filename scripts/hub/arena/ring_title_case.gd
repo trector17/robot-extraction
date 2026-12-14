@@ -112,6 +112,11 @@ func refresh() -> void:
 		var m := RobotBuilder.make_mat(BELT_GOLD if mine else Color(metal[0]), false, 2.0, "paint" if mine else String(metal[1]))
 		m.metallic = 0.3 if mine else 0.5
 		m.roughness = 0.35 if mine else 0.5
+		if mine:
+			# a faint warm glow keeps the gold reading gold under the venue's cyan
+			m.emission_enabled = true
+			m.emission = BELT_GOLD
+			m.emission_energy_multiplier = 0.35
 		(p as MeshInstance3D).material_override = m
 	var gm := RobotBuilder.make_mat(FameRank.color(rank).darkened(0.25), true, 0.6 if mine else 0.35)
 	_gem.material_override = gm

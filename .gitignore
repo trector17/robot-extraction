@@ -11,3 +11,6 @@ export_credentials.cfg
 
 # Local Godot path override for Playtest.bat
 /godot-path.txt
+
+# Written by the CI export (C56 build stamp); dev runs read .git/HEAD instead
+/data/build_info.json

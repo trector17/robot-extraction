@@ -82,6 +82,16 @@ jobs:
         # Builds .godot/ (class cache, imported assets). Required before exporting.
         run: timeout 300 ./godot --headless --path . --import || true
 
+      # C56 build stamp: the game reads this (scripts/dev/build_info.gd) and shows
+      # version + commit + date in the pause menu, the Registry and bug reports.
+      # export_presets.cfg ships data/*.json, so it lands in the .pck.
+      - name: Write build info
+        run: |
+          cat > data/build_info.json <<JSON
+          {"commit": "${GITHUB_SHA}", "date": "$(date -u +%Y-%m-%d)", "branch": "${GITHUB_REF_NAME}", "run": ${GITHUB_RUN_NUMBER}}
+          JSON
+          cat data/build_info.json
+
       - name: Export Scrapline.exe
         run: |
           mkdir -p build/windows

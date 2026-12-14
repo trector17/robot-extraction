@@ -122,6 +122,7 @@ func _run() -> void:
 	await _test_drone_cam()
 	await _test_cone_and_wall()
 	await _test_ai_untouched()
+	await _test_rival_target()
 
 	print("== %d checks, %d failed ==" % [checks, failures])
 	get_tree().quit(1 if failures > 0 else 0)
@@ -198,3 +199,22 @@ func _test_ai_untouched() -> void:
 	await _frames(2)
 	check(not Magnet.active_for(ai), "robots without the opt-in (AI, dummies) never get the assist")
 	ai.queue_free()
+
+
+## Red Yard rivals leave "enemies" for "rivals"; the magnet still finds them.
+func _test_rival_target() -> void:
+	await _setup()
+	var p := _player()
+	var r := _enemy(5.0, 10.0)
+	r.remove_from_group("enemies")
+	r.add_to_group("rivals")
+	r.team = "rival_test"
+	await _frames(3)
+	var found := Magnet.find_target(p, Vector3.FORWARD, 4.5, 85.0)
+	check(not found.is_empty() and found["robot"] == r, "a rival (in \"rivals\", not \"enemies\") is a magnet target")
+	var mate := _enemy(4.0, -5.0)
+	mate.team = "player"
+	await _frames(2)
+	found = Magnet.find_target(p, Vector3.FORWARD, 4.5, 85.0)
+	check(not found.is_empty() and found["robot"] == r, "a same-team robot is never a magnet target")
+	p.queue_free()

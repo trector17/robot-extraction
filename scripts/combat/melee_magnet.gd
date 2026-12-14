@@ -46,7 +46,9 @@ static func find_target(robot: Robot, fwd: Vector3, reach: float, arc_deg: float
 	var from := robot.chest_point()
 	var best: Dictionary = {}
 	var best_score := INF
-	for n in robot.get_tree().get_nodes_in_group("enemies"):
+	for n in robot.get_tree().get_nodes_in_group(Robot.GROUP):
+		# Every combat robot, not just "enemies": Red Yard rivals leave that
+		# group for "rivals". Hostility is the team check below.
 		var t := n as Robot
 		if t == null or t == robot or t.dead or t.team == robot.team:
 			continue

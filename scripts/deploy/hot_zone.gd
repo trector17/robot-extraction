@@ -7,7 +7,7 @@ extends Node
 ## (LootInteract.give_drops, PlayerRobot wreck salvage) and kills and
 ## searches earn xp_mult XP (RunTracker "HOT ZONE bonus" debrief line).
 ##
-## This node is the deployment side: the HUD tag beside the raid clock
+## This node is the deployment side: the HUD strip under the raid clock
 ## (alert meter, the payout while hot), the banner and the log lines.
 ## DeployWorld: HotZone.attach(self) once the director and HUD exist.
 
@@ -58,16 +58,17 @@ static func _mult(v: float) -> String:
 	return s.trim_suffix(".")
 
 
-## HUD tag left of the raid clock. Cold: a small alert meter once the alert
-## climbs (so the player learns where HOT starts). Hot: a hazard-striped
-## HOT ZONE plate with the payout, pulsing (steady with Reduce flashing).
+## HUD strip under the raid clock (below the boss bar while one shows).
+## Cold: a small alert meter once the alert climbs, so the player learns
+## where HOT starts and what it pays. Hot: a hazard-striped HOT ZONE plate
+## with the payout, pulsing (steady with Reduce flashing).
 class Badge:
 	extends Control
 
-	const W := 230.0
-	const H := 82.0
-	const GAP := 12.0
-	const CLOCK_HALF := 210.0  # RaidClockWidget.W / 2
+	const W := 420.0           # RaidClockWidget.W
+	const H := 36.0
+	const TOP := 100.0         # under the raid clock (12 + 82 + 6)
+	const BOSS_TOP := 194.0    # under the boss bar (BossBar.TOP + H + 6)
 	const SHOW_PCT := 20.0     # cold meter appears at this alert
 	const C_HOT := Color(1.0, 0.38, 0.12)
 	const C_EMBER := Color(1.0, 0.78, 0.2)
@@ -82,10 +83,13 @@ class Badge:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_font = ThemeDB.fallback_font
 		set_anchors_preset(Control.PRESET_CENTER_TOP)
-		offset_right = -CLOCK_HALF - GAP
-		offset_left = offset_right - W
-		offset_top = 12.0
-		offset_bottom = 12.0 + H
+		offset_left = -W * 0.5
+		offset_right = W * 0.5
+		_place(TOP)
+
+	func _place(top: float) -> void:
+		offset_top = top
+		offset_bottom = top + H
 
 	func showing() -> bool:
 		return director != null and is_instance_valid(director) and (director.hot_zone or director.alert_percent() >= SHOW_PCT)
@@ -93,8 +97,11 @@ class Badge:
 	func _process(delta: float) -> void:
 		_t += delta
 		visible = showing()
-		if visible:
-			queue_redraw()
+		if not visible:
+			return
+		var boss := get_parent().get_node_or_null("BossBar") as Control if get_parent() else null
+		_place(BOSS_TOP if boss != null and boss.visible else TOP)
+		queue_redraw()
 
 	func _draw() -> void:
 		if not showing() or _font == null:
@@ -106,39 +113,41 @@ class Badge:
 		var pulse := 0.6 if steady else 0.5 + 0.5 * sin(_t * 5.0)
 		var col := C_HOT.lerp(C_EMBER, 0.35 * pulse) if hot else C_COLD.lerp(C_EMBER, clampf(pct / float(cfg["enter_pct"]), 0.0, 1.0))
 		var bg := StyleBoxFlat.new()
-		bg.bg_color = Color(0.16, 0.04, 0.02, 0.8) if hot else Color(0.02, 0.05, 0.07, 0.72)
+		bg.bg_color = Color(0.16, 0.04, 0.02, 0.82) if hot else Color(0.02, 0.05, 0.07, 0.72)
 		bg.border_color = Color(col, 0.9)
-		bg.set_border_width_all(3 if hot else 2)
-		bg.set_corner_radius_all(6)
+		bg.set_border_width_all(2)
+		bg.set_corner_radius_all(5)
 		draw_style_box(bg, Rect2(Vector2.ZERO, Vector2(W, H)))
+		var pay := HotZone.payout_text(cfg)
 		if hot:
-			# Hazard stripes along the top edge (they crawl unless steady).
-			var y0 := 4.0
-			var sh := 9.0
-			draw_rect(Rect2(4, y0, W - 8, sh), C_EMBER)
-			var off := 0.0 if steady else fmod(_t * 14.0, 18.0)
-			var x := -18.0 + off
-			while x < W:
-				var pts := PackedVector2Array([Vector2(x, y0 + sh), Vector2(x + 9, y0), Vector2(x + 18, y0), Vector2(x + 9, y0 + sh)])
-				for i in pts.size():
-					pts[i].x = clampf(pts[i].x, 4.0, W - 4.0)
-				draw_colored_polygon(pts, C_STRIPE)
-				x += 18.0
-			_text(Vector2(12, 44), "HOT ZONE", 26, col)
-			_text(Vector2(W - 12 - 60, 42), "%d%%" % int(pct), 16, Color(1, 0.9, 0.8, 0.9), HORIZONTAL_ALIGNMENT_RIGHT, 60)
-			_text(Vector2(12, 66), HotZone.payout_text(cfg), 15, C_EMBER)
+			# Hazard-striped end caps (the stripes crawl unless steady).
+			var off := 0.0 if steady else fmod(_t * 12.0, 12.0)
+			for x0 in [4.0, W - 4.0 - 26.0]:
+				_stripes(Rect2(x0, 4, 26, H - 11), off)
+			_text(Vector2(40, 25), "HOT ZONE", 21, col)
+			_text(Vector2(160, 24), pay, 15, C_EMBER)
+			_text(Vector2(W - 38 - 50, 24), "%d%%" % int(pct), 14, Color(1, 0.9, 0.8, 0.9), HORIZONTAL_ALIGNMENT_RIGHT, 50)
 		else:
-			_text(Vector2(12, 30), "ALERT %d%%" % int(pct), 18, col)
-			_text(Vector2(12, 52), "HOT ZONE at %d%%" % int(cfg["enter_pct"]), 13, Color(0.8, 0.85, 0.88))
-			_text(Vector2(12, 70), "pays " + HotZone.payout_text(cfg), 12, Color(0.75, 0.75, 0.7))
-		# Alert meter on the bottom edge, with the HOT mark (and the cool-off
+			_text(Vector2(12, 23), "ALERT %d%%" % int(pct), 16, col)
+			_text(Vector2(112, 22), "HOT ZONE at %d%% pays %s" % [int(cfg["enter_pct"]), pay], 13, Color(0.8, 0.85, 0.88))
+		# Alert meter on the bottom edge, with the HOT mark (the cool-off
 		# mark while hot).
-		var bar := Rect2(10, H - 8, W - 20, 4)
+		var bar := Rect2(8, H - 6, W - 16, 3)
 		draw_rect(bar, Color(0, 0, 0, 0.6))
 		draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(pct / 100.0, 0.0, 1.0), bar.size.y)), col)
 		var mark: float = float(cfg["exit_pct"]) if hot else float(cfg["enter_pct"])
 		var mx := bar.position.x + bar.size.x * mark / 100.0
-		draw_line(Vector2(mx, bar.position.y - 3), Vector2(mx, bar.end.y + 2), Color(1, 1, 1, 0.85), 2.0)
+		draw_line(Vector2(mx, bar.position.y - 3), Vector2(mx, bar.end.y + 1), Color(1, 1, 1, 0.85), 2.0)
+
+	func _stripes(r: Rect2, off: float) -> void:
+		draw_rect(r, C_EMBER)
+		var x := r.position.x - r.size.y - 12.0 + off
+		while x < r.end.x:
+			var pts := PackedVector2Array([Vector2(x, r.end.y), Vector2(x + r.size.y, r.position.y), Vector2(x + r.size.y + 6.0, r.position.y), Vector2(x + 6.0, r.end.y)])
+			for i in pts.size():
+				pts[i].x = clampf(pts[i].x, r.position.x, r.end.x)
+			draw_colored_polygon(pts, C_STRIPE)
+			x += 12.0
 
 	func _text(at: Vector2, s: String, size: int, c: Color, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0) -> void:
 		draw_string_outline(_font, at, s, align, width, size, 4, Color(0, 0, 0, 0.85))

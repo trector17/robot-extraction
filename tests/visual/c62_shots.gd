@@ -64,8 +64,12 @@ func _run() -> void:
 		rt.note_kill("normal")
 		rt.note("search", "locker")
 	LootInteract.give_drops(w.player, [{"kind": "scrap", "amount": 24}], null)
-	await _frames(30)
+	await _frames(3)
 	await _shot(dir + "c62-hot-zone-banner.png")
+	await get_tree().create_timer(4.0).timeout  # banner fades
+	LootInteract.give_drops(w.player, [{"kind": "scrap", "amount": 40}], null)
+	await _frames(6)
+	await _shot(dir + "c62-hot-zone-tag.png")
 
 	print("debrief: ", RunTracker.compute_breakdown(rt.counts(true), true) if rt else {})
 	for p in [GameState.save_path, HubState.save_path, LootVault.save_path]:

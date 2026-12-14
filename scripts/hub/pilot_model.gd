@@ -45,12 +45,27 @@ static func _box(parent: Node3D, size: Vector3, pos: Vector3, c: Color, emissive
 	return mi
 
 
+## C52: pilot / crowd limbs and heads use low segment counts (the Godot
+## defaults, 64 x 32 per sphere, made the plaza crowd ~3.8M triangles) and
+## share one mesh per size. Materials stay per mesh (outfits recolour them).
+const CAPSULE_SEGMENTS := 16
+const CAPSULE_RINGS := 4
+const SPHERE_SEGMENTS := 16
+const SPHERE_RINGS := 8
+static var _mesh_cache := {}
+
+
 static func _capsule(parent: Node3D, r: float, h: float, pos: Vector3, c: Color) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	var cm := CapsuleMesh.new()
-	cm.radius = r
-	cm.height = h
-	mi.mesh = cm
+	var key := "c%.3f/%.3f" % [r, h]
+	if not _mesh_cache.has(key):
+		var cm := CapsuleMesh.new()
+		cm.radius = r
+		cm.height = h
+		cm.radial_segments = CAPSULE_SEGMENTS
+		cm.rings = CAPSULE_RINGS
+		_mesh_cache[key] = cm
+	mi.mesh = _mesh_cache[key]
 	mi.position = pos
 	mi.material_override = _mat(c)
 	parent.add_child(mi)
@@ -59,10 +74,15 @@ static func _capsule(parent: Node3D, r: float, h: float, pos: Vector3, c: Color)
 
 static func _sphere(parent: Node3D, r: float, pos: Vector3, c: Color) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = r
-	sm.height = r * 2
-	mi.mesh = sm
+	var key := "s%.3f" % r
+	if not _mesh_cache.has(key):
+		var sm := SphereMesh.new()
+		sm.radius = r
+		sm.height = r * 2
+		sm.radial_segments = SPHERE_SEGMENTS
+		sm.rings = SPHERE_RINGS
+		_mesh_cache[key] = sm
+	mi.mesh = _mesh_cache[key]
 	mi.position = pos
 	mi.material_override = _mat(c)
 	parent.add_child(mi)

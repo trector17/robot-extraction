@@ -145,6 +145,19 @@ func _in_run() -> void:
 	cs.refresh()
 	ms = cs.markers()
 	check(_kinds(ms, "loot").any(func(m: Dictionary) -> bool: return String(m["label"]) == "PINGED"), "survey-pinged loot shows on the strip")
+	# Regression: a revealed rival (group "rivals" only, not "enemies") shows.
+	var rs := GDScript.new()
+	rs.source_code = "extends Node3D\nvar revealed := true\nvar dead := false\n"
+	rs.reload()
+	var rival := Node3D.new()
+	rival.set_script(rs)
+	rival.add_to_group("rivals")
+	w.add_child(rival)
+	rival.global_position = w.player.global_position + Vector3(0, 0, -25)
+	cs.refresh()
+	var threats := _kinds(cs.markers(), "threat")
+	check(threats.any(func(m: Dictionary) -> bool: return String(m["label"]) == "RIVAL"), "a revealed rival (rivals group only) shows on the strip")
+	rival.queue_free()
 	if bounty != null:
 		check(_kinds(ms, "objective").size() >= 1, "a pinned raid event shows as a tracked objective")
 	else:

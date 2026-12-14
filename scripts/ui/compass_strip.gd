@@ -334,7 +334,12 @@ func collect_markers() -> Array:
 			loot.append({"pos": p, "kind": "loot", "color": Loot.tier_color(int(_prop(n, "tier", 2))), "label": "DIG SITE", "prio": false, "dist": pp.distance_to(p)})
 	# Threats: bots your Echo Ping tagged, revealed rivals.
 	var me := _player()
-	for n in _group("enemies"):
+	# Rivals leave "enemies" for "rivals" (rival_robot.gd), so check both.
+	var foes := _group("enemies")
+	for n in _group("rivals"):
+		if not foes.has(n):
+			foes.append(n)
+	for n in foes:
 		var p: Variant = _node_xz(n)
 		if p == null or n == me or bool(_prop(n, "dead", false)):
 			continue

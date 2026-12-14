@@ -71,6 +71,8 @@ func _physics_process(delta: float) -> void:
 	q.collide_with_areas = true
 	q.collide_with_bodies = true
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty() and _grazed(hit["collider"]):
+		hit = {}  # C72: slipped past a dashing bot; keep flying
 	if not hit.is_empty():
 		_impact(hit["position"], hit["collider"])
 		return
@@ -78,6 +80,21 @@ func _physics_process(delta: float) -> void:
 	global_position = to
 	if life <= 0.0:
 		queue_free()
+
+
+## C72: a slug that meets a bot inside its dash graze window passes through
+## (the graze is scored once) and ignores that bot from then on.
+func _grazed(col: Object) -> bool:
+	if not (col is Area3D and col.has_meta("robot")):
+		return false
+	var t: Robot = col.get_meta("robot")
+	var att: Robot = shooter if is_instance_valid(shooter) else null
+	if t == null or t == att or t.dead or not DashGuard.is_grazing(t) or (att != null and t.team == att.team):
+		return false
+	DashGuard.intercept(t, String(col.get_meta("slot")), damage, dmg_type, att)
+	exclude.append_array(t.exclude_rids)
+	exclude.append((col as Area3D).get_rid())
+	return true
 
 
 func _impact(point: Vector3, col: Object) -> void:

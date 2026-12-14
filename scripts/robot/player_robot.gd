@@ -93,6 +93,7 @@ func _ready() -> void:
 		GadgetBelt.attach(self)  # gadgets: belt slots 1-4 (scripts/gadgets/gadget_belt.gd)
 	CoreAbility.attach(self)  # abilities: core Overdrive ability on C (scripts/abilities/core_ability.gd)
 	PadChords.attach(self)  # C34: pad View layer (tap = ability, View + D-pad = gadget slots)
+	DashGuard.attach(self)  # C72: dash graze + melee guard (scripts/combat/dash_guard.gd)
 
 	damaged.connect(_on_damaged_feel)
 	weapon_fired.connect(_on_weapon_fired_feel)
@@ -101,7 +102,7 @@ func _ready() -> void:
 
 ## Hauling a crate slows the bot and keeps the right arm busy.
 func move_speed() -> float:
-	return super() * LootInteract.carry_speed_mult(self)
+	return super() * LootInteract.carry_speed_mult(self) * DashGuard.speed_mult(self)  # C72: guard slows
 
 
 func weapon_ready(slot: String) -> bool:
@@ -149,6 +150,8 @@ func _mouse_captured() -> bool:
 ## Mouse buttons fire only while the cursor is captured, so clicking UI never
 ## shoots. Gamepad triggers always fire. Headless (tests) has no cursor.
 func _fire_input_allowed() -> bool:
+	if DashGuard.blocks_fire(self):  # C72: no firing with the guard up
+		return false
 	return _mouse_captured() or PadInputScript.using_gamepad or DisplayServer.get_name() == "headless"
 
 

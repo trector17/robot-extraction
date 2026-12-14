@@ -369,6 +369,9 @@ func take_hit(slot: String, amount: float, dmg_type: String, attacker: Robot) ->
 		slot = "chassis"  # hits on missing parts land on the frame
 	if not parts.has(slot):
 		return
+	amount = DashGuard.intercept(self, slot, amount, dmg_type, attacker)  # C72: dash graze / melee guard
+	if amount <= 0.0:
+		return
 	var p: Dictionary = parts[slot]
 	var mult: float = DAMAGE_MULT.get(dmg_type, {}).get(slot, 1.0)
 	mult *= status.incoming_mult(slot, attacker)  # venting, backstab

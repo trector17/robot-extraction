@@ -269,8 +269,8 @@ static func worth_taking(e: Dictionary) -> bool:
 ## a valuable that tops up a stack in the bag take no new cell. Returns
 ## {keys (in take order), value, cells, counts ({key: how many go in}; a
 ## valuable stack may only part fit, as take() allows), layout (a bag
-## layout to apply first,
-## or {}), skipped (worth-taking keys left behind)}.
+## layout to apply first, or {}), skipped (worth-taking keys not wholly
+## taken)}.
 static func best_fit(bag: GridBag, bag_entries: Array, loot: Array, have_items: Dictionary = {}) -> Dictionary:
 	var pool := loot.filter(worth_taking)
 	var by_density := pool.duplicate()

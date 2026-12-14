@@ -143,6 +143,27 @@ func _run() -> void:
 	check(not br.confirm_sell() and LootVault.item_count(poster) == 1, "first press keeps the set intact")
 	br._return_sell()
 	check(not br.sell_armed and br.picked_sell == "", "putting it back clears the warning")
+	# A shelf part picked after arming a bulk bundle: the register must not
+	# sell the bundle while the purchase quote shows.
+	br.bulk_key("extras")
+	var armed: Array = br.bundle.duplicate()
+	check(not armed.is_empty(), "SELL EXTRAS arms a bundle (%d)" % armed.size())
+	var sk := -1
+	for i in br.stock_nodes.size():
+		if br.stock_nodes[i]["model"] != null:
+			sk = i
+			break
+	br.pick_stock(sk)
+	check(sk >= 0 and br.picked_buy == sk and br.bundle.is_empty(), "picking a shelf part clears the armed bundle")
+	cr = HubState.credits
+	br.confirm_sell()
+	var kept := armed.all(func(x: Variant) -> bool: return not GameState.get_instance(String(x)).is_empty())
+	check(kept and HubState.credits == cr, "the register doesn't sell the bundle while a shelf part is on the counter")
+	br.bundle = armed.duplicate()
+	check(not br.confirm_bulk() and HubState.credits == cr, "confirm_bulk refuses while a shelf part is on the counter")
+	br.bundle.clear()
+	br._return_buy()
+	br.bulk_key("pick")
 	hub.end_focus(0.0)
 	await frames(2)
 

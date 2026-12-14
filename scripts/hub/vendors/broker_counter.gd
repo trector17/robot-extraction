@@ -319,6 +319,10 @@ func _refresh_register() -> void:
 ## Legendary-or-better copy or your last good copy of a part asks first:
 ## the keeper names it and the next register press sells.
 func confirm_bulk() -> bool:
+	if picked_buy >= 0:
+		# A shelf part is on the counter: the register shows its price, not
+		# the bundle's, so it must not sell the bundle.
+		return false
 	bundle = bundle.filter(func(u: Variant) -> bool: return VendorLogic.sell_block_reason_uid(String(u)) == "")
 	if bundle.is_empty():
 		_refresh_register()
@@ -474,6 +478,12 @@ func pick_stock(k: int) -> void:
 		return
 	_return_buy()
 	_return_sell()
+	if not bundle.is_empty():
+		# Buying drops any armed bundle, so the register can't sell it.
+		bundle.clear()
+		bulk_armed = false
+		refresh_mat()
+		_refresh_bulk_keys()
 	picked_buy = k
 	var m := n["model"] as Node3D
 	hop(m, TRAY, 0.5, 0.35)

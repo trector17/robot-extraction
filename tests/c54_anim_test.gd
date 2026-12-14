@@ -296,6 +296,9 @@ func _test_topple_all() -> void:
 		var up := r.visual_root.global_transform.basis.y.normalized()
 		var tilt := rad_to_deg(acos(clampf(up.dot(Vector3.UP), -1.0, 1.0)))
 		check(anim._topple_done, "%s: topple finished" % kind)
+		# Robot.die()'s random death tilt must not be baked into the rest pose:
+		# it could cancel a slump and leave the wreck upright.
+		check(absf(tilt - rad_to_deg(anim._topple_angle)) < 1.0, "%s: lies at its topple angle alone (%.1f vs %.1f deg)" % [kind, tilt, rad_to_deg(anim._topple_angle)])
 		check(tilt > (3.0 if kind in ["wheels", "treads", "spider"] else 60.0), "%s: body tipped over (%.0f deg)" % [kind, tilt])
 		# Hit from the front (-Z): falls backward (+Z).
 		var moved: Vector3 = r.global_position - (starts[i] as Vector3)

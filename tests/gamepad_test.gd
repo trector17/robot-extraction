@@ -135,6 +135,20 @@ func _test_chords() -> void:
 	ch._input(_btn(JOY_BUTTON_DPAD_LEFT, false))
 	ch._input(_btn(JOY_BUTTON_BACK, false))
 	check(not Input.is_action_pressed("core_ability"), "a chord never fires the ability on View release")
+	# View + Start (bug-report capture) or any other button: no ability on release.
+	for other in [JOY_BUTTON_START, JOY_BUTTON_A, JOY_BUTTON_RIGHT_SHOULDER]:
+		ch._input(_btn(JOY_BUTTON_BACK, true))
+		ch._input(_btn(other, true))
+		ch._input(_btn(other, false))
+		ch._input(_btn(JOY_BUTTON_BACK, false))
+		check(not Input.is_action_pressed("core_ability"), "View + button %d during the hold never fires the ability on View release" % other)
+	# The next plain tap still works.
+	ch._input(_btn(JOY_BUTTON_BACK, true))
+	ch._input(_btn(JOY_BUTTON_BACK, false))
+	check(Input.is_action_pressed("core_ability"), "a plain View tap after a View+Start chord still fires the ability")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	await get_tree().physics_frame
 	# A long View hold with no chord does nothing.
 	ch._input(_btn(JOY_BUTTON_BACK, true))
 	ch.view_time = 1.0

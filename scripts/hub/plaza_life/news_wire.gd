@@ -52,7 +52,8 @@ static func pilot() -> String:
 
 
 # ------------------------------------------------------------------ log
-## The run log, newest last: [{run, ok, value, map, boss, rivals, junk, best, lost}].
+## The run log, newest last: [{run, ok, value, map, boss, rivals, junk, best,
+## nemesis (id of the roster pilot who severed the link)}].
 static func log_entries() -> Array:
 	var l: Variant = HubState.flags.get(LOG_FLAG, [])
 	return l if l is Array else []
@@ -73,23 +74,55 @@ static func note_run(info: Dictionary) -> void:
 	HubState.save_game()
 
 
-## Builds note_run's info from a RunTracker at run end (before the haul is banked).
+## Builds note_run's info from a RunTracker at run end (before the haul is
+## banked and before FieldSwap.settle): the best find is the best part found
+## this run, in the bag or worn after a field swap; your own field-swapped
+## parts and junkyard parts are not finds.
 static func note_tracker(t: RunTracker, extracted: bool, c: Dictionary) -> void:
 	var best := ""
-	var best_t := -1
 	var value := 0
 	if t.player:
 		value = HaulValue.haul(t.player)
-		for i in t.player.cargo_parts.size():
-			var id := String(t.player.cargo_parts[i])
-			var inst: Dictionary = t.player.cargo_instances[i] if i < t.player.cargo_instances.size() else {}
-			var tier := int(PartDB.get_part(id).get("tier", 0)) + int(inst.get("refine", 0))
-			if not PartDB.is_junk(id) and tier > best_t:
-				best_t = tier
-				best = id
+		best = best_find(t.player)
 	var k: Dictionary = c.get("kills", {})
 	note_run({"ok": extracted, "value": value, "map": String(c.get("map", "")), "boss": int(k.get("boss", 0)),
 		"rivals": int(k.get("rival", 0)), "junk": bool(c.get("junk", false)), "best": best})
+
+
+## The id of the best part found this run (highest tier + refine), "" if none.
+static func best_find(p: PlayerRobot) -> String:
+	var found: Array = []
+	for i in p.cargo_parts.size():
+		found.append([String(p.cargo_parts[i]), p.cargo_instances[i] if i < p.cargo_instances.size() else {}])
+	for slot in p.part_instances:
+		var inst: Dictionary = p.part_instances[slot]
+		if GameState.get_instance(String(inst.get("uid", ""))).is_empty():  # worn loot, not your stash part
+			found.append([String(p.loadout.get(slot, inst.get("id", ""))), inst])
+	var best := ""
+	var best_t := -1
+	for f in found:
+		var id := String(f[0])
+		var inst: Dictionary = f[1]
+		if id == "" or HaulValue._own(p, inst) or PartDB.is_junk(id):
+			continue
+		var tier := int(PartDB.get_part(id).get("tier", 0)) + int(inst.get("refine", 0))
+		if tier > best_t:
+			best_t = tier
+			best = id
+	return best
+
+
+## NemesisRun.after_finish: `p` severed your link on the run just logged.
+## Stamped on that log entry so the ticker leads with it.
+static func note_nemesis_kill(p: Dictionary) -> void:
+	var l := log_entries()
+	if p.is_empty() or l.is_empty():
+		return
+	var e: Dictionary = l.back()
+	if int(e.get("run", -1)) != GameState.runs:  # finish_run has already counted this run
+		return
+	e["nemesis"] = String(p.get("id", ""))
+	HubState.save_game()
 
 
 # ------------------------------------------------------------ headlines
@@ -155,8 +188,10 @@ static func _nemesis(out: Array) -> void:
 	var hunted: Array = NemesisRoster.active().filter(func(p: Dictionary) -> bool: return NemesisRoster.is_nemesis(p))
 	hunted.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.get("rank", 1)) > int(b.get("rank", 1)))
 	# Whoever severed your link on the last run leads.
+	var l := log_entries()
+	var killer := String((l.back() as Dictionary).get("nemesis", "")) if not l.is_empty() else ""
 	for p in hunted:
-		if int(p.get("kills", 0)) > 0 and int(p.get("last_run", -1)) == GameState.runs - 1:
+		if killer != "" and String(p.get("id", "")) == killer:
 			var line := "NEMESIS: %s claims %s's bot and climbs to %s" % [String(p["callsign"]), pilot(), NemesisRoster.rank_title(p)]
 			var stolen := NemesisRoster.stolen_names(p)
 			if not stolen.is_empty():

@@ -317,6 +317,7 @@ func after_finish(extracted: bool) -> String:
 		var p := NemesisRoster.get_pilot(String(kill["pilot_id"]))
 		var stolen: Dictionary = kill["stolen"]
 		NemesisRoster.on_killed_player(p, stolen, GameState.runs)
+		NewsWire.note_nemesis_kill(p)  # C96: the hub ticker leads with this kill
 		var pname := PartDB.part_name(String(stolen.get("id", ""))) if not stolen.is_empty() else ""
 		var bit := "%s killed you and is now your nemesis (rank %d)" % [p["callsign"], int(p["rank"])]
 		if pname != "":

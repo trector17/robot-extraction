@@ -57,6 +57,7 @@ func _run() -> void:
 	HubState.profile["callsign"] = "Sparks"
 	_test_fresh()
 	_test_runs()
+	_test_best_find()
 	_test_nemesis()
 	_test_ring()
 	_test_casino()
@@ -102,16 +103,62 @@ func _test_runs() -> void:
 	check(_texts("extract").size() <= int(NewsWire.num("max_runs", 3)), "only the last max_runs runs are shown")
 
 
+## Best find: field-owned parts in the bag (your own, swapped off) are not
+## finds; found parts worn after a swap are.
+func _test_best_find() -> void:
+	var ids: Array = []
+	for id in PartDB.parts:
+		var d: Dictionary = PartDB.get_part(String(id))
+		if not PartDB.is_junk(String(id)) and String(d.get("slot", "")) == "core" and int(d.get("tier", 0)) >= 1:
+			ids.append(String(id))
+	ids.sort_custom(func(x: String, y: String) -> bool: return int(PartDB.get_part(x).get("tier", 0)) < int(PartDB.get_part(y).get("tier", 0)))
+	var lo := String(ids[0])
+	var hi := String(ids[ids.size() - 1])
+	check(int(PartDB.get_part(hi).get("tier", 0)) > int(PartDB.get_part(lo).get("tier", 0)), "test setup: two core tiers (%s < %s)" % [lo, hi])
+	var own_uid := GameState.add_part(hi)
+	var p := PlayerRobot.new()
+	var own := GameState.get_instance(own_uid).duplicate(true)
+	p.field_owned[own_uid] = true
+	p.cargo_parts = [hi]
+	p.cargo_instances = [own]
+	var worn := GameState.make_instance(lo)
+	worn["uid"] = "found_c96"
+	p.loadout = {"core": lo}
+	p.part_instances = {"core": worn}
+	check(NewsWire.best_find(p) == lo, "a field-swapped own part in the bag is not a find; the worn loot is (%s)" % NewsWire.best_find(p))
+	p.field_owned.clear()
+	p.cargo_parts = []
+	p.cargo_instances = []
+	p.part_instances = {"core": GameState.get_instance(own_uid)}
+	check(NewsWire.best_find(p) == "", "your own worn part is not a find")
+	p.free()
+	GameState.remove_part(own_uid, false)
+
+
 func _test_nemesis() -> void:
 	check(_texts("nemesis").is_empty(), "no nemesis, no nemesis news")
 	var a := NemesisRoster.new_pilot()
 	var b := NemesisRoster.new_pilot()
-	NemesisRoster.on_killed_player(a, {"id": "", "slot": ""}, GameState.runs - 1)
+	var c := NemesisRoster.new_pilot()
+	# The real run-end order: RunTracker logs the run, GameState.finish_run
+	# counts it, then NemesisRun.after_finish commits the kill.
+	NewsWire.note_run({"ok": false, "value": 0, "map": "rustfield"})
+	GameState.runs += 1
+	NemesisRoster.on_killed_player(a, {"id": "", "slot": ""}, GameState.runs)
+	NewsWire.note_nemesis_kill(a)
+	check(String((NewsWire.log_entries().back() as Dictionary).get("nemesis", "")) == String(a["id"]), "the nemesis kill is stamped on the run it happened in")
+	# An older killer whose last_run happens to read runs - 1 (or who was
+	# only met on a spawn) is not the latest kill.
+	NemesisRoster.on_killed_player(c, {"id": "", "slot": ""}, GameState.runs - 1)
 	b["grudge"] = 1
 	var n := _texts("nemesis")
 	check(_any(n, "NEMESIS: %s claims SPARKS's bot" % String(a["callsign"])), "last run's killer gets a NEMESIS headline")
+	check(not _any(n, "NEMESIS: %s" % String(c["callsign"])), "an earlier killer does not lead the nemesis news")
 	check(_any(n, "SIGHTED: %s" % String(b["callsign"])), "other grudges are SIGHTED with their bounty")
 	check(not _any(n, "SIGHTED: %s" % String(a["callsign"])), "the killer is not listed twice")
+	NewsWire.note_run({"ok": true, "value": 10, "map": "rustfield"})
+	GameState.runs += 1
+	check(not _any(_texts("nemesis"), "NEMESIS: "), "a kill is news only for the run it happened in")
 
 
 func _test_ring() -> void:

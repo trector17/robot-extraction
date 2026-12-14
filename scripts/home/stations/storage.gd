@@ -199,13 +199,14 @@ func _build_pod(i: int, state: String) -> Dictionary:
 	# steel-rimmed slate with a lamp that takes the keystone's branch colour.
 	var chip := Node3D.new()
 	chip.name = "PerkChip"
-	chip.position = Vector3(0, 0.46, 1.1)
+	chip.position = Vector3(0, 0.5, 1.1)
 	root.add_child(chip)
-	HangarKit.box(chip, Vector3(1.86, 0.27, 0.04), Vector3(0, 0, -0.012), "steel")
-	HangarKit.box(chip, Vector3(1.8, 0.21, 0.04), Vector3.ZERO, "dark")
-	var lamp := HangarKit.box(chip, Vector3(0.1, 0.1, 0.03), Vector3(-0.78, 0, 0.025), HangarKit.glow(HangarKit.CYAN, 1.6))
-	HangarKit.torus(chip, 0.06, 0.075, Vector3(-0.78, 0, 0.03), "chrome", Vector3(PI / 2.0, 0, 0))
-	var chip_label := HangarKit.label(chip, Vector3(0.08, 0, 0.03), "", Color(0.85, 0.9, 1.0), 28, 0.0024)
+	HangarKit.box(chip, Vector3(1.96, 0.4, 0.04), Vector3(0, 0, -0.012), "steel")
+	HangarKit.box(chip, Vector3(1.9, 0.34, 0.04), Vector3.ZERO, "dark")
+	var lamp := HangarKit.box(chip, Vector3(0.12, 0.12, 0.03), Vector3(-0.82, 0, 0.025), HangarKit.glow(HangarKit.CYAN, 1.6))
+	HangarKit.torus(chip, 0.07, 0.088, Vector3(-0.82, 0, 0.03), "chrome", Vector3(PI / 2.0, 0, 0))
+	HangarKit.rivets(chip, [Vector3(-0.94, 0.16, 0.012), Vector3(0.94, 0.16, 0.012), Vector3(-0.94, -0.16, 0.012), Vector3(0.94, -0.16, 0.012)], Vector3.BACK, 0.012)
+	var chip_label := HangarKit.label(chip, Vector3(0.08, 0, 0.03), "", Color(0.85, 0.9, 1.0), 40, 0.0027)
 	d["perk_chip"] = chip
 	d["perk_lamp"] = lamp
 	d["perk_label"] = chip_label
@@ -311,17 +312,18 @@ func _refresh_perk_chip(d: Dictionary, e: Dictionary) -> void:
 	var pk: Variant = e.get("perks", null)
 	var col := HangarKit.CYAN
 	if not (pk is Dictionary) or (pk as Dictionary).is_empty():
-		lbl.text = "NO PERK SET  ·  keeps your link"
+		lbl.text = "NO PERK SET\nkeeps your link"
 		col = Color(0.45, 0.48, 0.55)
 	else:
 		var set_d: Dictionary = pk
-		lbl.text = "PERKS  " + Progression.perk_set_summary(set_d).to_upper()
+		var n := 0
+		for id in set_d:
+			n += int(set_d[id])
 		var ks := Progression.keystones_linked(set_d)
+		lbl.text = "PERKS  %d PTS%s\n%s" % [n, "  ·  LINKED" if Progression.same_perk_set(set_d, Progression.perks) else "",
+			("KEYSTONE " + String(Progression.perk_def(ks[0]).get("name", ks[0])).to_upper()) if not ks.is_empty() else "no keystone"]
 		if not ks.is_empty():
 			col = PerkTreeView._branch_color(String(Progression.perk_def(ks[0]).get("branch", "")))
-		if Progression.same_perk_set(set_d, Progression.perks):
-			lbl.text += "  ·  LINKED"
-	lbl.font_size = 28 if lbl.text.length() < 44 else 22
 	lbl.modulate = col.lightened(0.35)
 	lamp.material_override = HangarKit.glow(col, 1.6)
 

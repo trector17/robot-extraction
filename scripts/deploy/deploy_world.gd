@@ -68,6 +68,7 @@ var _gate_scan_seconds: float = 30.0
 ## One-way Red Yard (Tyler, 2026-12-12): once in, extract from the Red Yard.
 var one_way_red: bool = true
 var red_gates: Array[RedGate] = []
+var _manifest_timer: float = 0.0  # C64: next gate manifest re-letter
 var committed_red: bool = false    # player has entered the Red Yard this run (fully past a gate)
 var quit_severed: bool = false     # the run ended because the pilot quit (pause menu / window close)
 var _red_wall_z: float = INF       # z of the Red Yard gate wall; the Red Yard is z < this
@@ -254,6 +255,12 @@ func _update_zone() -> void:
 func _update_gates(delta: float) -> void:
 	if red_gates.is_empty():
 		return
+	_manifest_timer -= delta  # C64: gate manifest boards (rivals inside, events, at stake)
+	if _manifest_timer <= 0.0:
+		_manifest_timer = GateManifest.REFRESH
+		var mt := GateManifest.for_world(self)
+		for g in red_gates:
+			g.set_manifest(mt)
 	_gate_warn_cooldown = maxf(0.0, _gate_warn_cooldown - delta)
 	var near: RedGate = null
 	var in_mouth: RedGate = null
@@ -318,6 +325,7 @@ func _build_red_gates() -> void:
 		var gate := RedGate.new()
 		gate.risk_text = RunGuard.risk_line(map_id, "red", junk_run)
 		gate.stake_text = HaulValue.gate_line(map_id, null, junk_run)  # C29: fitted at stake; haul joins as it grows
+		gate.manifest_text = GateManifest.text([], [], gate.stake_text)  # C64: live from the first tick
 		gate.setup(float(g[0]), wall_z, width, float(red.get("gate_unlock_hold", 1.5)), float(red.get("gate_open_seconds", 8)))
 		add_child(gate)
 		red_gates.append(gate)

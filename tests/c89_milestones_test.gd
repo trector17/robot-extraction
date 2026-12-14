@@ -157,6 +157,21 @@ func _run() -> void:
 	ps.queue_free()
 	await frames(1)
 
+	print("-- garage reset")
+	# The Garage resets GameState before HubState: the old pilot's hub stats
+	# and Fame must not award milestones to the fresh pilot in between.
+	HubState.stats["boss_kills"] = 5
+	HubState.fame = 600
+	HubState.save_game()
+	check(Milestones.tier("bosses") >= 1 and Milestones.tier("fame") >= 1, "old pilot has hub milestones before the reset")
+	GameState.new_game()
+	check(Milestones.earned_count() == 0, "GameState.new_game doesn't award the old pilot's hub stats (%d tiers)" % Milestones.earned_count())
+	HubState.new_game()
+	LootVault.new_game()
+	check(Milestones.earned_count() == 0 and Progression.title() == "", "after a full reset the new pilot has no milestones or title (%d)" % Milestones.earned_count())
+	GameState.load_game()
+	check(Milestones.earned_count() == 0, "the reset save holds no milestones")
+
 	for p in [GameState.save_path, HubState.save_path, LootVault.save_path]:
 		SafeSave.remove_all(p)
 	print("c89 milestones: %d checks, %d failures" % [checks, failures])

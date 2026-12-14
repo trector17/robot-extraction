@@ -769,11 +769,15 @@ func new_game() -> void:
 	lost_wrecks = []
 	last_report = "New pilot registered. Starter parts are in your stash."
 	FieldTips.reset()  # C25: a new pilot sees the first-time tips again
-	save_game()
+	# C89: no milestone check yet: HubState may still hold the old pilot's
+	# stats and Fame (the Garage reset runs HubState.new_game() after this).
+	# The next save after both are reset picks up whatever is really earned.
+	save_game(false)
 
 
-func save_game() -> void:
-	Milestones.check(false)  # C89: lifetime milestones (saved below with the progression)
+func save_game(check_milestones: bool = true) -> void:
+	if check_milestones:
+		Milestones.check(false)  # C89: lifetime milestones (saved below with the progression)
 	SafeSave.write_json(save_path, {
 		"version": SAVE_VERSION,
 		"inventory": _inventory_for_save(),

@@ -99,6 +99,8 @@ const DEFAULTS := {
 	"hud_opacity": 1.0,
 	"ui_scale": 1.0,
 	"close_window_on_hit": false, # C17: a hit closes the loot window / Tab inventory
+	"show_compass": true,       # C105: compass strip under the raid clock
+	"edge_chevrons": true,      # C105: off-screen chevrons for exits, your wreck, objectives
 	# accessibility (C55, scripts/ui/a11y.gd)
 	"text_scale": 1.0,          # HUD / menu / tooltip text, A11y.TEXT_SCALE_MIN..MAX
 	"reduce_flashing": false,   # tames shake, hit static, TAKING FIRE, lightning, muzzle flash

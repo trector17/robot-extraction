@@ -277,7 +277,7 @@ static func run(t: Node, hub: Hub) -> void:
 			if tray.get_node_or_null("Mod_" + String(e["id"])) != null and tray.get_node_or_null("ModTag_" + String(e["id"])) != null:
 				shown += 1
 	t.check(tray != null and shown == Quartermaster.mod_lines().size() and shown > 0, "quartermaster: today's %d shelf mods sit in the counter tray with price cards" % shown)
-	for key in ["tailor", "quartermaster"]:
+	for key in ["quartermaster"]:
 		(m.interactables[key] as HubInteractable).trigger()
 		await t.frames(2)
 		t.check(hub.is_panel_open(), "%s keeps its menu" % key)

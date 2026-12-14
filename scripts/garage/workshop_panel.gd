@@ -139,6 +139,7 @@ func refresh() -> void:
 		"breakdown":
 			_fill_breakdown(top, list)
 		"fabricate":
+			_fill_fab_extras(list)  # C83: boss recipes + blueprints first
 			_fill_fabricate(top, list)
 		"salvage":
 			_fill_salvage(top, list)
@@ -245,7 +246,7 @@ func _focus_note(top: Control, text: String) -> void:
 
 func _done(err: String, ok_text: String) -> void:
 	if err == "":
-		action_done.emit(ok_text, true)
+		action_done.emit(ok_text + Blueprints.learned_note(Blueprints.take_pending()), true)  # C83
 	else:
 		action_done.emit(err, false)
 
@@ -658,7 +659,8 @@ func breakdown_part(uid: String, confirmed: bool = false) -> String:
 		_confirm_uid = uid
 		refresh()
 		var n := PartDB.part_name(String(GameState.get_instance(uid).get("id", "")))
-		action_done.emit("Click again to break down %s for %d Scrap." % [n, Workshop.breakdown_value(uid)], true)
+		var bp := Blueprints.learn_chance(GameState.get_instance(uid))  # C83
+		action_done.emit("Click again to break down %s for %d Scrap%s." % [n, Workshop.breakdown_value(uid), " (%d%% blueprint chance)" % roundi(bp * 100.0) if bp > 0.0 else ""], true)
 		return "confirm"
 	_confirm_uid = ""
 	var name := PartDB.part_name(String(GameState.get_instance(uid).get("id", "")))
@@ -793,6 +795,98 @@ func fabricate_part(id: String) -> String:
 	var c := Workshop.fab_cost(id)
 	var err := Workshop.fabricate(id)
 	_done(err, "Fabricated a new %s for %d Scrap." % [PartDB.part_name(id), c])
+	return err
+
+
+# ------------------------------------------------- C83 blueprints + boss
+## Boss recipes and known blueprints, above the regular part recipes.
+func _fill_fab_extras(list: Control) -> void:
+	if str(get("fab_mode")) == "mods":  # C82's Mods view has its own list
+		return
+	var recipes := Blueprints.boss_recipes()
+	if not recipes.is_empty():
+		list.add_child(Style.header("Boss recipes"))
+		for r: Dictionary in recipes:
+			var id := String(r["id"])
+			var block := Blueprints.boss_block(id)
+			var have_comps := block == "" or not block.contains("Bosses drop")
+			var b := _fab_extra_row(list, id, "boss part", Blueprints.components_text(r),
+				Style.GOOD if have_comps else Style.TEXT_FAINT, "Build", have_comps, build_boss_part.bind(id))
+			if have_comps:
+				_price_button(b, "build", int(r.get("scrap", 0)), int(r.get("credits", 0)))
+			else:
+				b.tooltip_text = block
+	var known := Blueprints.list()
+	list.add_child(Style.header("Blueprints (%d)" % known.size()))
+	var hint := Style.label(_blueprint_hint(), 12, Style.TEXT_FAINT if not known.is_empty() else Style.TEXT_DIM)
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	list.add_child(hint)
+	for id in known:
+		var sc := Blueprints.fab_scrap(id)
+		var cr := Blueprints.fab_credits(id)
+		var b := _fab_extra_row(list, id, "blueprint", "Fresh copy, perfect condition.", Style.TEXT_DIM, "Fabricate", true, fabricate_blueprint.bind(id))
+		_price_button(b, "fabricate", sc, cr)
+	list.add_child(Style.header("Part recipes"))
+
+
+## "Break a part down for a chance at its blueprint: Scrap 20%, ..."
+func _blueprint_hint() -> String:
+	var bits: Array[String] = []
+	var tab: Dictionary = Blueprints.data().get("learn_chance", {})
+	for t in range(1, PartDB.TIER_NAMES.size()):
+		var c := float(tab.get(PartDB.TIER_NAMES[t], 0.0))
+		if c > 0.0:
+			bits.append("%s %d%%" % [PartDB.TIER_NAMES[t], roundi(c * 100.0)])
+	var s := "Breaking a part down can teach its blueprint (%s). Known blueprints build fresh copies here." % ", ".join(bits)
+	if Blueprints.list().is_empty():
+		s = "None yet. " + s
+	return s
+
+
+func _fab_extra_row(list: Control, id: String, kind: String, info: String, info_col: Color, btn_text: String, enabled: bool, action: Callable) -> Button:
+	var p := PartDB.get_part(id)
+	var t := int(p.get("tier", 0))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	list.add_child(row)
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", Style.box(Style.PANEL_LIGHT, Style.tier_color(t).darkened(0.35), 2 if kind == "boss part" else 1, 5, 7))
+	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pc.custom_minimum_size = Vector2(230, 0)
+	pc.tooltip_text = PartDB.describe(id) + ("\n" + String(p["desc"]) if p.has("desc") else "")
+	row.add_child(pc)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 0)
+	pc.add_child(v)
+	v.add_child(Style.label(PartDB.part_name(id), 15, Style.tier_color(t)))
+	v.add_child(Style.label("%s %s  ·  %s  ·  owned %d" % [PartDB.tier_name(id), Style.type_label(String(p.get("slot", ""))), kind, GameState.owned(id)], 12, Style.TEXT_DIM))
+	var il := Style.label(info, 13, info_col)
+	il.custom_minimum_size = Vector2(170, 0)
+	il.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	il.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	il.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(il)
+	var b := Style.button(btn_text, 13)
+	b.custom_minimum_size = Vector2(150, 34)
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	b.disabled = not enabled
+	b.pressed.connect(action)
+	row.add_child(b)
+	return b
+
+
+func fabricate_blueprint(id: String) -> String:
+	var cost := Workshop.cost_text(Blueprints.fab_scrap(id), Blueprints.fab_credits(id))
+	var err := Blueprints.fabricate(id)
+	_done(err, "Fabricated a new %s from its blueprint for %s." % [PartDB.part_name(id), cost])
+	return err
+
+
+func build_boss_part(id: String) -> String:
+	var r := Blueprints.boss_recipe(id)
+	var cost := Workshop.cost_text(int(r.get("scrap", 0)), int(r.get("credits", 0)))
+	var err := Blueprints.build_boss(id)
+	_done(err, "Built %s from boss components and %s." % [PartDB.part_name(id), cost])
 	return err
 
 

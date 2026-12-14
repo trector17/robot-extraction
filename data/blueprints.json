@@ -1,0 +1,13 @@
+{
+  "_readme": "C83 (H27): teardown blueprints and boss-component recipes. Breaking a part down in the Workshop has a chance (learn_chance by the part's BASE tier, keys are PartDB.TIER_NAMES, + star_bonus per star) to learn its blueprint, unless you can already fabricate it. A known blueprint shows in the Workshop Fabricate tab and builds a fresh, perfect-condition copy for fab_scrap + fab_credits by base tier (a part with its own fab_cost uses that Scrap price instead). Junk parts and boss-only parts never teach a blueprint: boss parts come from boss_recipes, which also cost boss components (data/loot/boss_components.json, one guaranteed per boss kill).",
+  "learn_chance": {"Junk": 0.0, "Scrap": 0.2, "Standard": 0.12, "Refined": 0.08, "Legendary": 0.05, "Mystic": 0.03},
+  "star_bonus": 0.02,
+  "fab_scrap": {"Junk": 0, "Scrap": 40, "Standard": 90, "Refined": 160, "Legendary": 320, "Mystic": 650},
+  "fab_credits": {"Junk": 0, "Scrap": 0, "Standard": 0, "Refined": 60, "Legendary": 200, "Mystic": 500},
+  "_boss_recipes_readme": "Boss recipes: build a boss's signature part from its components (item id: count) plus Scrap and Credits. The part rolls fresh affixes like a boss drop and comes out at full condition.",
+  "boss_recipes": [
+    {"id": "scrap_kings_scepter", "components": {"kings_cog": 3}, "scrap": 150, "credits": 120},
+    {"id": "wardens_gavel", "components": {"warden_lockplate": 3}, "scrap": 400, "credits": 600},
+    {"id": "titan_stride", "components": {"titan_piston": 3}, "scrap": 400, "credits": 600}
+  ]
+}

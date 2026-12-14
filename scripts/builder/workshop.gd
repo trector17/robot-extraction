@@ -220,6 +220,7 @@ static func breakdown(uid: String) -> String:
 	last_salvage = Salvage.yield_for(inst)
 	Salvage.grant(last_salvage)
 	GameState.remove_part(uid)
+	Blueprints.roll_teardown(inst)  # C83: may learn its blueprint (Blueprints.last_learned)
 	GameState.save_game()
 	return ""
 

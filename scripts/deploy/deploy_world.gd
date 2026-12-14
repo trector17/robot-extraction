@@ -169,6 +169,7 @@ func _ready() -> void:
 	hud.bind(player)
 	_build_raid_clock()  # raid clock: needs the extracts and the HUD
 	ExtractFeedback.attach(hud, self)  # C28: hold ring, INTERRUPTED warning, lift chip
+	CompassStrip.attach(self)  # C105: compass strip + off-screen chevrons (scripts/ui/compass_strip.gd)
 	var map_layer := CanvasLayer.new()
 	map_layer.layer = 2
 	add_child(map_layer)
@@ -190,6 +191,8 @@ func _ready() -> void:
 		log_msg(WreckRecovery.arrival_line(map_id))
 	if junk_run:
 		log_msg("Junkyard bot deployed. Nothing to lose but the haul. Junk runs earn half XP and half raid Fame, with no Red Yard XP bonus.")
+	if not ExtractStreak.ignores(junk_run) and ExtractStreak.current() > 0:  # C58
+		log_msg("Extract streak %d: extract for +%d%% XP and Scrap. A severed link resets it." % [ExtractStreak.current(), int(round(ExtractStreak.xp_bonus() * 100.0))])
 	RunTracker.attach(self)  # progression: XP and challenge tracking
 	RunEndScreen.track(player)  # C27: who hit you last, for the debrief
 	HeatHazard.attach(self)  # C42: Smelter Row slag canals heat bots near them
@@ -492,7 +495,8 @@ func end_run(extracted: bool) -> void:
 	if run_over:
 		return
 	run_over = true
-	RunTracker.run_ended(self, extracted)  # progression: bank pilot XP before the haul is cleared
+	var xpd := RunTracker.run_ended(self, extracted)  # progression: bank pilot XP before the haul is cleared
+	var streak: Dictionary = xpd.get("streak", {})  # C58: extract streak result
 	player.controls_enabled = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	var hoist: LinkSequence = LinkSequence.hoist_out(self) if extracted else null  # C60: the lift hauls it away
@@ -501,6 +505,8 @@ func end_run(extracted: bool) -> void:
 	FieldSwap.settle(player, extracted)  # mid-run part swaps: bank worn finds, never bank your own parts twice
 	var parts := player.cargo_parts.duplicate()
 	var scrap := player.cargo_scrap
+	var streak_scrap := ExtractStreak.scrap_extra(scrap, streak) if extracted else 0  # C58
+	scrap += streak_scrap
 	var zone := run_zone(player.global_position)  # gate mouth = Outer Yard (matches HUD, quit confirm, crash record)
 	var zname := String(MapDB.zone(map_id, zone).get("name", zone))
 	var lost: Array = []
@@ -528,6 +534,8 @@ func end_run(extracted: bool) -> void:
 		nemesis.before_finish(extracted, lost, zone)
 	var haul := LootInteract.haul_for_finish(player)
 	var debrief := RunEndScreen.collect(self, extracted, haul, scrap, lost, zone, zname, carried_crate)  # C27: read before it is banked
+	debrief["streak"] = streak  # C58
+	debrief["streak_scrap"] = streak_scrap
 	var wreck := _capture_wreck(extracted, lost, haul, scrap, zone, zname)  # C57: before finish_run removes the lost parts
 	GameState.finish_run(extracted, haul, scrap, junk_run, lost, zname)
 	var wreck_line := WreckRecovery.after_run(wreck, rng)  # C57: age other wrecks, store this one
@@ -544,6 +552,10 @@ func end_run(extracted: bool) -> void:
 	if extracted:  # fame: raids are a real Fame source (paid on extract only)
 		_pay_raid_fame(zone)
 		_pay_bounty()  # C61: Bounty Season
+	var sline := ExtractStreak.result_line(streak)  # C58: streak on the LAST RUN board
+	if sline != "":
+		GameState.last_report += " " + sline + ("" if streak_scrap <= 0 else " (+%d Scrap)" % streak_scrap) + "."
+		GameState.save_game()
 	if quit_severed:  # run integrity: say why on the LAST RUN board
 		GameState.last_report = "[Quit mid-run] " + GameState.last_report
 		GameState.save_game()

@@ -146,7 +146,7 @@ func shout() -> Label3D:
 			continue
 		if talk and talk.npc_name == "Wire":
 			return null
-		var h := PlazaDecor.NEWS[rng.randi_range(0, PlazaDecor.NEWS.size() - 1)]
+		var h := NewsWire.shout_line(rng)  # C96: real headlines first
 		tk["shout"] = 1.6
 		shouts += 1
 		var l := _bubble(tk["node"] as Node3D, "EXTRA! " + h + "!", 3.4, 2.6)

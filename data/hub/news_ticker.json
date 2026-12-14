@@ -1,0 +1,20 @@
+{
+	"_doc": "C96 news ticker (scripts/hub/plaza_life/news_wire.gd): headlines built from real events for the Base facade LED ticker and Wire the news vendor.",
+	"log_max": 6,
+	"max_runs": 3,
+	"max_sightings": 2,
+	"casino_min_chips": 150,
+	"casino_hours": 24,
+	"filler": 3,
+	"colors": {
+		"extract": [0.45, 1.0, 0.55],
+		"lost": [1.0, 0.38, 0.3],
+		"boss": [1.0, 0.55, 0.15],
+		"ring": [1.0, 0.85, 0.35],
+		"nemesis": [1.0, 0.3, 0.55],
+		"shop": [0.45, 0.9, 1.0],
+		"yard": [0.85, 0.8, 0.6],
+		"casino": [1.0, 0.95, 0.3],
+		"filler": [0.75, 0.72, 0.65]
+	}
+}

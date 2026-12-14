@@ -42,8 +42,11 @@ static func fill(wreck: Robot, enemy_type: String, rng: RandomNumberGenerator = 
 		var bag := LootContainer.create("bag")
 		bag.display_name = "Loot Bag"
 		bag.prefill(bag_drops)
+		bag.set_meta(RareFanfare.DONE_META, true)  # the wreck's fanfare covers it
 		parent.add_child(bag)
 		var a2 := r.randf_range(0, TAU)
 		bag.global_position = wreck.global_position + Vector3(cos(a2), 0, sin(a2)) * 1.5
 		bag.global_position.y = 0.0
+	if wreck.is_inside_tree():
+		RareFanfare.celebrate(drops + bag_drops, wreck)  # C104
 	return drops

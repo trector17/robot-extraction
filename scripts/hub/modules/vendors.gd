@@ -9,10 +9,11 @@ extends Node3D
 ## fenced off at the back. A gateway, pavers, kerbs, planters with lamps
 ## and benches, and a billboard wall at the far end make up the street.
 ## Rules live in scripts/hub/vendors/vendor_logic.gd and cosmetics.gd.
-## The broker, exchange, job board and ramen bar are in-world: walk up,
-## press E and the camera settles on the counter (scripts/hub/vendors/
-## broker_counter.gd, scrap_scale.gd, contract_wall.gd, ramen_bar.gd). The
-## tailor and quartermaster keep their menus. Art comes from vendor_art.gd.
+## The broker, exchange, job board, ramen bar and tailor are in-world: walk
+## up, press E and the camera settles on the counter (scripts/hub/vendors/
+## broker_counter.gd, scrap_scale.gd, contract_wall.gd, ramen_bar.gd,
+## fitting_room.gd). The quartermaster keeps its menu. Art comes from
+## vendor_art.gd.
 ##
 ## Every shop is built in its own "shop space" (the node in shop_roots):
 ## +X runs from the street (facade at FRONT_X) into the shop (back wall at
@@ -23,6 +24,7 @@ const BrokerCounter := preload("res://scripts/hub/vendors/broker_counter.gd")
 const ScrapScale := preload("res://scripts/hub/vendors/scrap_scale.gd")
 const ContractWall := preload("res://scripts/hub/vendors/contract_wall.gd")
 const RamenBar := preload("res://scripts/hub/vendors/ramen_bar.gd")
+const FittingRoom := preload("res://scripts/hub/vendors/fitting_room.gd")
 const A := preload("res://scripts/hub/vendors/vendor_art.gd")
 const PartModels := preload("res://scripts/hub/vendors/part_models.gd")
 
@@ -88,6 +90,7 @@ var broker: Node3D                   # in-world counters (see preloads)
 var exchange: Node3D
 var board: Node3D
 var ramen: Node3D
+var tailor: Node3D                   # fitting room (C93)
 var neon: Array[Label3D] = []        # shop name signs first, in SHOPS order
 var signs: Array = []                # [{label, box}] every sign board, for the fit test
 var tags: Array = []                 # pulsing emissive materials
@@ -104,8 +107,7 @@ var _drone_stop: int = 0
 var _greet_timer: float = 0.0
 var _rng := RandomNumberGenerator.new()
 
-# Panel state (tailor + quartermaster menus)
-var tailor_kind: String = "headset"
+# Panel state (quartermaster menu)
 var _panel_body: VBoxContainer
 var rank_board: Node3D               # Sarge's Fame rank list (Quartermaster)
 var _panel_fill: Callable
@@ -294,7 +296,9 @@ func _build_stall(i: int) -> void:
 			_build_counter(col)
 			_build_keeper(key, 303, col, "wipe")
 			_build_tailor_goods()
-			prompt = "Browse the Threadbare Tailor"
+			counter.set_script(FittingRoom)
+			tailor = counter
+			prompt = "Try things on at the Threadbare Tailor"
 		"ramen":
 			_build_counter(col, true)
 			_build_keeper(key, 404, col, "stir")
@@ -977,10 +981,11 @@ func _build_mod_tray() -> void:
 
 
 func _build_tailor_goods() -> void:
-	var shows := [[4, 2, 6], [6, 3, 4], [7, 2, 7]]
+	# One display pilot in the back corner (the fitting room has the rest).
+	var shows := [[6, 3, 4]]
 	for k in shows.size():
 		var m := Node3D.new()
-		m.position = Vector3(36.5 + (k % 2) * 1.6, 0.1, -1.5 + k * 1.5)
+		m.position = Vector3(38.7, 0.1, 2.15)
 		m.rotation.y = PI / 2
 		_cur.add_child(m)
 		A.cyl(m, 0.3, 0.08, Vector3(0, -0.05, 0), A.chrome(), Vector3.ZERO, 24)
@@ -1471,56 +1476,9 @@ func _tab_button(text: String, active: bool, cb: Callable) -> Button:
 
 
 # --------------------------------------------------------------- tailor
+## The fitting room at the back of the Threadbare Tailor (fitting_room.gd).
 func open_tailor() -> void:
-	_open("Threadbare Tailor", Vector2(760, 560), SHOPS[3]["color"], _fill_tailor)
-
-
-func _fill_tailor(body: VBoxContainer) -> void:
-	var tabs := HubUI.hbox()
-	for k in VendorCosmetics.KINDS:
-		var kind: String = k
-		var lbl: String = {"headset": "HEADSETS", "visor": "VISOR COLOURS", "jacket": "JACKETS"}[kind]
-		tabs.add_child(_tab_button(lbl, tailor_kind == kind, func() -> void:
-			tailor_kind = kind
-			_rerender()))
-	body.add_child(tabs)
-	body.add_child(HubUI.label("You have %s    Fame rank: %s" % [HubUI.money(HubState.credits), FameRank.progress_text().capitalize()], 16, HubUI.ACCENT))
-	var list := _scroll(body)
-	var worn := int(HubState.profile.get(tailor_kind, 0))
-	for i in VendorCosmetics.option_count(tailor_kind):
-		var idx: int = i
-		var row := HubUI.hbox()
-		var sw := ColorRect.new()
-		sw.color = VendorCosmetics.option_color(tailor_kind, idx)
-		sw.custom_minimum_size = Vector2(36, 28)
-		row.add_child(sw)
-		row.add_child(_row_label(VendorCosmetics.option_name(tailor_kind, idx), 200))
-		var unlocked := VendorCosmetics.is_unlocked(tailor_kind, idx)
-		if idx == worn:
-			row.add_child(_row_label("Wearing", 150, HubUI.GOOD))
-		elif unlocked:
-			row.add_child(_row_label("Owned", 150, HubUI.DIM))
-		else:
-			var locked := VendorCosmetics.rank_lock(tailor_kind, idx) != ""
-			row.add_child(_row_label(VendorCosmetics.cost_text(tailor_kind, idx), 150, HubUI.BAD if locked else HubUI.ACCENT))
-		var b: Button
-		if unlocked:
-			b = HubUI.button("Wear", func() -> void:
-				VendorCosmetics.apply(tailor_kind, idx)
-				_rerender(), 120)
-			b.disabled = idx == worn
-		else:
-			b = HubUI.button("Unlock", func() -> void:
-				var lock := VendorCosmetics.rank_lock(tailor_kind, idx)
-				if VendorCosmetics.buy(tailor_kind, idx):
-					hub.toast("Unlocked %s." % VendorCosmetics.option_name(tailor_kind, idx))
-				elif lock != "":
-					hub.toast("Bobbin saves that one for pilots of %s. You are %s." % [lock, FameRank.rank_name()])
-				else:
-					hub.toast("You can't afford that yet.")
-				_rerender(), 120)
-		row.add_child(b)
-		list.add_child(row)
+	tailor.call("open")
 
 
 # ------------------------------------------------------- fame rank board

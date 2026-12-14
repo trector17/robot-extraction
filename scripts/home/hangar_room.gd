@@ -19,6 +19,8 @@ const BAYS := {
 	"storage": {"pos": Vector3(-24, 0, 14.2), "size": Vector3(18.0, 4.2, 2.6)},
 	"repair_dock": {"pos": Vector3(-30.2, 0, 33.0), "size": Vector3(4.6, 3.0, 4.0)},
 	"recycler": {"pos": Vector3(-18.5, 0, 33.4), "size": Vector3(3.4, 2.8, 3.0)},
+	# C71: test booth in the west corner by the storage line, mouth facing east.
+	"firing_range": {"pos": Vector3(-31.3, 0, 18.3), "size": Vector3(3.0, 2.9, 3.0), "rot": PI / 2},
 }
 
 var hub: Hub
@@ -47,6 +49,7 @@ func _add_slot(id: String) -> HomeStationSlot:
 		cb = func(s: HomeStationSlot, lv: int) -> void: scr.call("build", s, lv)
 	var slot := HomeStationSlot.make(hub, id, bay["size"], cb)
 	slot.position = bay["pos"]
+	slot.rotation.y = float(bay.get("rot", 0.0))   # stations face local +Z; square footprints only
 	add_child(slot)
 	slots[id] = slot
 	return slot
@@ -108,7 +111,7 @@ func _build_floor(x0: float, x1: float, z0: float, z1: float) -> void:
 			HangarKit.flat(c, Vector3(0.9, 0.006, 0.18), Vector3(0, 0, sgn * 0.3), line, Vector3(0, sgn * 0.6, 0))
 	# Stencils.
 	for st in [["ASSEMBLY", Vector3(-24, 0.04, 28.6), 0.0], ["STORAGE", Vector3(-24, 0.04, 17.4), 0.0],
-			["REPAIR", Vector3(-30.2, 0.04, 30.4), 0.0], ["RECYCLE", Vector3(-18.5, 0.04, 31.0), 0.0], ["H-01", Vector3(-15.6, 0.04, 33.5), PI / 2]]:
+			["REPAIR", Vector3(-30.2, 0.04, 30.4), 0.0], ["RECYCLE", Vector3(-18.5, 0.04, 31.0), 0.0], ["RANGE", Vector3(-28.9, 0.04, 18.3), PI / 2], ["H-01", Vector3(-15.6, 0.04, 33.5), PI / 2]]:
 		var l := HangarKit.label(self, st[1], String(st[0]), Color(0.9, 0.75, 0.2, 0.55), 160, 0.006)
 		l.rotation = Vector3(-PI / 2, float(st[2]), 0)
 		l.outline_size = 0

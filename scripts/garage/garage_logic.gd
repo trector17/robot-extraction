@@ -147,6 +147,40 @@ static func current_stats() -> Dictionary:
 	return GameState.compute_stats(GameState.loadout, GameState.equipped_instances())
 
 
+## Where the red Power pill should send the player (playtest 2 SCREEN-5).
+## {"slot": "core"} when a stash core would cover the draw (or power is fine).
+## Otherwise {"slot": <hungriest fitted part's slot>, "name", "power"}, so the
+## click points at the part to swap instead of a core list with no fix in it.
+static func power_fix() -> Dictionary:
+	var s := current_stats()
+	var draw := float(s.get("power_draw", 0))
+	if draw <= float(s.get("power_output", 0)) or String(GameState.loadout.get("core", "")) == "":
+		return {"slot": "core"}
+	for inst in GameState.inventory:
+		var uid := String(inst["uid"])
+		var p := PartDB.get_part(String(inst["id"]))
+		if String(p.get("slot", "")) != "core" or GameState.is_equipped(uid):
+			continue
+		var t := int(p.get("tier", 0))
+		if HomeBase.is_tier_locked(t) and not HomeBase.can_jury_rig(t):
+			continue
+		if float(preview_stats("core", uid).get("power_output", 0)) >= draw:
+			return {"slot": "core"}
+	var parts: Dictionary = s.get("part_data", {})
+	var best := ""
+	var best_pw := 0.0
+	for slot in PartDB.SLOTS:
+		if slot == "core" or not parts.has(slot):
+			continue
+		var pw := float((parts[slot] as Dictionary).get("power", 0))
+		if pw > best_pw:
+			best = slot
+			best_pw = pw
+	if best == "":
+		return {"slot": "core"}
+	return {"slot": best, "name": String((parts[best] as Dictionary).get("name", "")), "power": int(best_pw)}
+
+
 ## Stats of the build with `uid` fitted into `slot` (moving it if it is
 ## already fitted elsewhere). uid "" previews clearing the slot.
 static func preview_stats(slot: String, uid: String) -> Dictionary:

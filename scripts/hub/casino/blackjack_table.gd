@@ -448,9 +448,12 @@ func _build_player_spot() -> void:
 		var click := HubClickable.make(self, Vector3(0.075, 0.08, 0.09), pos + Vector3(0, 0.03, 0), "%d chip (wheel / %d)" % [RACK[k], k + 1], _on_rack.bind(k))
 		rack_clicks.append(click)
 	# Your chips (bank) to the left, with a counter.
-	bank_label = HubFX.text(self, O + d * BANK_R - side * 0.3 + Vector3(0, FELT_Y + 0.1, 0), "", Color(0.7, 1.0, 0.9), 30, 0.001)
+	# Right-aligned at the stack's outer edge so a long count ("100075 chips")
+	# grows away from the HIT plaque instead of over it (playtest 2 TAGBJ-7).
+	bank_label = HubFX.text(self, O + d * BANK_R - side * 0.255 + Vector3(0, FELT_Y + 0.1, 0), "", Color(0.7, 1.0, 0.9), 30, 0.001)
 	bank_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	bank_label.no_depth_test = true
+	bank_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	# Clickable area over your circle for collecting a payout.
 	collect_click = HubClickable.make(self, Vector3(0.36, 0.1, 0.36), circle_pos(s) + Vector3(0, 0.05, 0.0), "Collect your winnings", func(_b: int, _p: Vector3) -> void: collect_winnings())
 	collect_click.enabled = false
@@ -1482,6 +1485,10 @@ func _update_ui() -> void:
 			if bool(show["split"]):
 				keys.append("P split")
 			hub.set_hint("Your move: click a plaque or  %s   |  Esc: stand and leave" % "   ".join(keys))
+		elif _player_in and bj.phase == CasinoBlackjack.Phase.PLAYER:
+			# Cards still coming (or NPCs before you): the plaques appear on
+			# your move, so say so instead of leaving clicks unanswered (TAGBJ-8).
+			hub.set_hint("Dealing: your HIT / STAND plaques appear when it's your move   |  Esc: stand and leave")
 		elif st != St.IDLE:
 			hub.set_hint("Esc: leave the table")
 	_refresh_totals()

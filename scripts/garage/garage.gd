@@ -51,6 +51,8 @@ var message_label: Label
 var _jury_offer: String = ""   # uid whose next click fits it jury-rigged
 var report_label: Label
 var build_hint: Label
+var build_more: Button  # "▼ Budgets & stats below" cue on a clipped Build column (TAGBJ-12)
+var build_scroll: ScrollContainer
 var deploy_button: Button
 var check_row: HBoxContainer
 var check_pills: Dictionary = {}   # key -> Button
@@ -241,7 +243,31 @@ func _build_left() -> Control:
 	v.add_child(Style.hsep())
 	stats_panel = StatsPanel.new()
 	v.add_child(stats_panel)
+	# At 16:9 the Budgets bars and stats sit below the fold and the thin
+	# scrollbar only shows on hover (playtest 2 TAGBJ-12): a small pill at the
+	# bottom edge says there is more and scrolls to it.
+	build_scroll = sc
+	build_more = Style.button("▼ Budgets & stats below", 13)
+	build_more.name = "BuildMore"
+	build_more.focus_mode = Control.FOCUS_NONE
+	build_more.size_flags_vertical = Control.SIZE_SHRINK_END
+	build_more.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	build_more.tooltip_text = "Scroll the Build column to the weight / power budgets and build stats."
+	build_more.pressed.connect(func() -> void: sc.scroll_vertical = int(sc.get_v_scroll_bar().max_value))
+	p.add_child(build_more)
+	sc.get_v_scroll_bar().changed.connect(_update_build_more)
+	sc.get_v_scroll_bar().value_changed.connect(func(_v: float) -> void: _update_build_more())
+	_update_build_more.call_deferred()
 	return p
+
+
+## Shows the "more below" pill while the Build column hides content under
+## its bottom edge.
+func _update_build_more() -> void:
+	if build_more == null or build_scroll == null:
+		return
+	var bar := build_scroll.get_v_scroll_bar()
+	build_more.visible = bar.max_value - bar.page - bar.value > 24.0
 
 
 ## Small "⇄ Swap arms" button that sits between the two arm rows.
@@ -388,6 +414,8 @@ func _build_checklist() -> Control:
 			if key == "condition":
 				set_mode("workshop")
 				workshop_panel.call("show_tab", "repair")
+			elif key == "power" and mode == "build":
+				on_power_pill()
 			elif slot != "" and mode == "build":
 				select_slot(slot))
 		check_row.add_child(b)
@@ -623,6 +651,20 @@ func toggle_recall(slot: String) -> String:
 	return ""
 
 
+## Red Power pill: show the cores when one in the stash covers the draw,
+## otherwise select the hungriest fitted part and say to swap it
+## (playtest 2 SCREEN-5). Returns the slot it selected.
+func on_power_pill() -> String:
+	var fix := Logic.power_fix()
+	var slot := String(fix["slot"])
+	if selected_slot == slot:
+		selected_slot = ""  # re-clicking the pill keeps the slot selected
+	select_slot(slot)
+	if fix.has("name"):
+		_msg("No core in your stash covers this build's power draw. Swap %s (draws %d power) for a lighter part, or find a bigger core." % [fix["name"], int(fix["power"])], false)
+	return slot
+
+
 func select_slot(slot: String) -> void:
 	if mode != "build":
 		set_mode("build")
@@ -707,7 +749,10 @@ func unequip_slot(slot: String) -> String:
 	if err == "":
 		GameState.save_game()
 		if uid != "":
-			_msg("Removed %s from %s." % [_name(uid), PartDB.SLOT_LABELS[slot]], true)
+			# The clip stays on the slot (TAGBJ-4): say so, so the TAG left on
+			# the empty row isn't a surprise.
+			var clip := " Its Recall Tag clip stays on the slot for the next part." if GameState.recall_slots.has(slot) else ""
+			_msg("Removed %s from %s.%s" % [_name(uid), PartDB.SLOT_LABELS[slot], clip], true)
 	refresh_all()
 	return err
 

@@ -56,7 +56,7 @@
     "titan_bolt":     {"name": "Titan Bolt",      "type": "valuable", "tier": 4, "sell": 280, "scrap": 90, "desc": "One bolt from the Slag Titan's hip. It weighs as much as a scout bot."},
     "golden_gear":    {"name": "Golden Gear",     "type": "valuable", "tier": 5, "sell": 720, "scrap": 0,  "desc": "A solid-gold gear. Someone was showing off."},
     "matron_eye":     {"name": "Matron's Eye",    "type": "valuable", "tier": 5, "sell": 900, "scrap": 0,  "desc": "The Crucible Matron's sensor lens. Still tracks movement."},
-    "recall_tag":     {"name": "Recall Tag",      "type": "component", "tier": 3, "sell": 0, "scrap": 0, "desc": "Spare Recall Tag. If your link is severed in a Red Yard it keeps one more equipped part. Used automatically, up to 2 per death."},
+    "recall_tag":     {"name": "Recall Tag",      "type": "component", "tier": 3, "sell": 0, "scrap": 0, "desc": "Spare Recall Tag. Adds one more TAG clip in the mech bay (up to 2 spares): a Red Yard death keeps the part you clipped it to. Used up only when it saves something."},
     "null_shard":     {"name": "Null Shard",      "type": "component", "tier": 4, "sell": 0, "scrap": 0, "desc": "A fragment of a Null Key. Two, plus Scrap and Credits, craft a whole one."},
     "cipher_core":    {"name": "Cipher Core",     "type": "component", "tier": 3, "sell": 0, "scrap": 0, "desc": "Boss component. Crafts a Cipher Spike or a Codebreaker in the Salvage Bay."},
     "pry_bar":        {"name": "Pry Bar",         "type": "tool", "tier": 1, "sell": 0, "scrap": 0, "desc": "Opens tier 1 crates."},

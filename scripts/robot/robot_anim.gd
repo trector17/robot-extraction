@@ -494,6 +494,9 @@ func _footfall(stride: float) -> void:
 	_step = step
 	if stride > 0.2:
 		SoundKit.footstep(owner_robot(), kind, stride)
+		var foot: Variant = hips[posmod(step, hips.size())].get("foot")  # C107: dust where that foot landed
+		var bot := owner_robot()
+		FootfallDust.spawn(bot, (foot as Node3D).global_position if foot is Node3D and (foot as Node3D).is_inside_tree() else bot.global_position, kind, stride)
 
 
 ## The Robot whose body this rig animates (C54's `_bot`, found at bind).

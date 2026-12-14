@@ -1,0 +1,105 @@
+{
+	"_readme": "C107 handler radio barks. HandlerRadio (scripts/deploy/handler_radio.gd) shows one line as a radio subtitle with a procedural blip on key raid events. Per event: lines (one is picked, never the same twice in a row), priority (a higher one cuts off a lower one on air), cooldown (s before this event may bark again), speaker (optional, overrides the default). {name}, {event}, {weather} and {seconds} are filled in. gap_seconds: quiet time after any bark before a lower-or-equal priority bark may play.",
+	"speaker": "HANDLER",
+	"hold_seconds": 4.5,
+	"gap_seconds": 6.0,
+	"drop_in_delay": 4.0,
+	"events": {
+		"drop_in": {
+			"priority": 1,
+			"cooldown": 999,
+			"lines": [
+				"Link's solid. Grab what you can and get out alive.",
+				"You're on the ground. Keep your head down and your bag full.",
+				"Feed's clean. Lifts are marked, scrap is everywhere. Go.",
+				"Boots down. I'll keep the channel open."
+			]
+		},
+		"enter_red": {
+			"priority": 3,
+			"cooldown": 60,
+			"lines": [
+				"Red Yard. Rivals in there play for keeps. So do I.",
+				"You're past the wall. Only a Red Yard lift gets you out now.",
+				"Red Yard feed is patchy. Don't make me lose you."
+			]
+		},
+		"extract_called": {
+			"priority": 3,
+			"cooldown": 20,
+			"lines": [
+				"Lift's on its way. Hold that pad.",
+				"Ride inbound. Stay on the beacon and stay breathing.",
+				"I see your flare. Lift is spooling up."
+			]
+		},
+		"extract_closing": {
+			"priority": 2,
+			"cooldown": 45,
+			"lines": [
+				"{name} goes dark in {seconds} seconds. Move if that's your ride.",
+				"Heads up: {name} closes soon."
+			]
+		},
+		"outer_offline": {
+			"priority": 3,
+			"cooldown": 999,
+			"lines": [
+				"Every Outer Yard lift is dark. Red Yard or nothing now.",
+				"Outer exits are gone. Find another way out."
+			]
+		},
+		"final_warning": {
+			"priority": 4,
+			"cooldown": 999,
+			"lines": [
+				"Clock's nearly out. I can't hold this link much longer!",
+				"Signal's failing. Get to a lift. Now."
+			]
+		},
+		"reinforcements": {
+			"priority": 2,
+			"cooldown": 40,
+			"lines": [
+				"More bots on scope. Someone heard you.",
+				"Reinforcements rolling in. Don't get pinned.",
+				"Patrol wave inbound. Pick your fights."
+			]
+		},
+		"rival_arrived": {
+			"priority": 2,
+			"cooldown": 50,
+			"speaker": "INTERCEPT",
+			"lines": [
+				"...this is {name}. Your scrap's mine, rookie. Over.",
+				"...{name} on channel. Heard there's fresh meat in the yard.",
+				"...{name} here. Leave the good parts, I'll make it quick."
+			]
+		},
+		"part_lost": {
+			"priority": 2,
+			"cooldown": 20,
+			"lines": [
+				"You just lost a part! Watch your armour.",
+				"That one came clean off. Get out of their sights.",
+				"Hull breach on my board. Back off and regroup."
+			]
+		},
+		"event_started": {
+			"priority": 1,
+			"cooldown": 30,
+			"lines": [
+				"Picking up something new: {event}. Could be worth it.",
+				"{event} on the map. Your call."
+			]
+		},
+		"weather": {
+			"priority": 1,
+			"cooldown": 60,
+			"lines": [
+				"Weather's turning: {weather}. Sensors will suffer.",
+				"{weather} rolling over the yard. Stay sharp."
+			]
+		}
+	}
+}

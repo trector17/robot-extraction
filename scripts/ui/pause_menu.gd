@@ -244,8 +244,10 @@ func quit_warning() -> Array:
 		return [title, body]
 	# C126 (D7): say exactly what the quit costs: the parts, the wear, the belt.
 	body += "• Haul: everything you're carrying is lost.\n"
-	var player: Variant = world.get("player")
-	var lo: Dictionary = player.get("loadout") if player is Object and player.get("loadout") is Dictionary else GameState.loadout
+	# Preview from the deployed build, not what is worn now: a quit runs
+	# FieldSwap.settle(player, false) first, which restores
+	# GameState.active_loadout() before the death rules pick the losses.
+	var lo: Dictionary = GameState.active_loadout()
 	var wear := wear_pct()
 	if title.contains("equipped"):
 		var lost: Array = RunGuard.preview_losses(map_id, zone, lo)

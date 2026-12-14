@@ -145,6 +145,16 @@ func _run() -> void:
 	var first := "%s (%s)" % [PartDB.part_name(String(lost[0]["id"])), PartDB.SLOT_LABELS.get(String(lost[0]["slot"]))] if not lost.is_empty() else ""
 	check(not lost.is_empty() and body.find("Equipped parts lost: ") >= 0 and body.find(first) >= 0, "Red Yard confirm names the lost parts (%s)" % first)
 	check(body.find("the parts you keep come home " + wear) >= 0 and body.find("Gadget belt lost") >= 0, "Red Yard confirm names wear and belt")
+	# A mid-run field swap changes what is worn, but a quit settles back to
+	# the deployed build first: the preview must name the deployed parts.
+	var deployed: Dictionary = w.player.loadout.duplicate()
+	var worn := {}
+	for sl in PartDB.SLOTS:
+		worn[sl] = ""
+	w.player.loadout = worn
+	var swapped := String(PauseMenu.quit_warning()[1])
+	check(swapped.find(first) >= 0 and swapped.find("Equipped parts lost: none") < 0, "field-swapped bot: the confirm previews the deployed build (%s)" % first)
+	w.player.loadout = deployed
 	var stash := GameState.inventory.size()
 	w.sever_on_quit()
 	check(stash - GameState.inventory.size() == lost.size(), "the preview matched the real quit: %d parts lost" % lost.size())

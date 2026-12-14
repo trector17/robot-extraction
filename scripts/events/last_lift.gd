@@ -27,7 +27,6 @@ var guards: Array = []
 var lander: Node3D
 var _flames: Array = []
 var _smoke: CPUParticles3D
-var _label: Label3D
 
 
 func begin() -> bool:
@@ -77,7 +76,8 @@ static func pick_spot(wi: Dictionary, p_map_id: String, r: RandomNumberGenerator
 # ------------------------------------------------------------ visuals
 ## A boxy emergency lander: hull with hazard trim, cockpit glass, four legs
 ## with foot pads, four thruster bells, a cargo ramp; plus landing-light
-## posts and flare smoke on the ground while it is inbound.
+## posts and flare smoke on the ground while it is inbound. The pad's own
+## ExtractPoint label shows the name and the countdown.
 func _build() -> void:
 	for i in 4:
 		var a := TAU * i / 4.0 + PI / 4.0
@@ -118,7 +118,6 @@ func _build() -> void:
 			flame.material_override = EventFx.unshaded(Color(0.55, 1.0, 0.85), 0.8, 4.0)
 			_flames.append(flame)
 	EventFx.light(lander, COL, 18.0, 3.0, Vector3(0, -0.5, 0))
-	_label = EventFx.label(self, "LAST LIFT", COL, 7.5, 60, 260.0)
 
 
 func _set_flames(on: bool) -> void:
@@ -140,8 +139,6 @@ func tick(delta: float) -> void:
 		lander.position.y = DROP_HEIGHT * pow(1.0 - k, 2.0)
 		lander.rotation.y += delta * 0.25 * (1.0 - k)
 	elif pad.is_open():
-		if _label:
-			_label.text = "LAST LIFT\n%s" % time_left_text(pad.timer)
 		var p := player()
 		var et: Variant = world.get("extract_timer")
 		if p and pad.contains(p.global_position) and et != null and float(et) > 0.0 and not boarded:
@@ -185,8 +182,6 @@ func _on_left(pt: ExtractPoint) -> void:
 		var tw := lander.create_tween()
 		tw.tween_property(lander, "position:y", DROP_HEIGHT, 6.0).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 		tw.tween_callback(lander.hide)
-	if _label:
-		_label.visible = false
 	if state == "active":
 		fail("The Last Lift left %s without you." % place_name(site))
 		log_msg(result_text)
@@ -195,7 +190,9 @@ func _on_left(pt: ExtractPoint) -> void:
 func markers() -> Array:
 	if state != "active":
 		return []
-	return [{"pos": Vector2(site.x, site.z), "kind": "drop", "color": COL, "label": "LAST LIFT", "pin": true}]
+	# No label: the exit itself is drawn and named on both maps; this pulse
+	# just keeps it pinned to the corner map's rim while it is live.
+	return [{"pos": Vector2(site.x, site.z), "kind": "drop", "color": COL, "label": "", "pin": true}]
 
 
 func objective() -> String:

@@ -87,6 +87,9 @@ func _run() -> void:
 	if only == 0 or only == 1:
 		await _save("c63-last-lift-inbound.png")
 	# 2. Landed and open, raiders closing on the pad.
+	w._banner_queue.clear()
+	w.banner_timer = 0.0
+	w.hud.center_text = ""
 	ll.pad.timer = 0.05
 	await _frames(8)
 	for g in ll.guards:

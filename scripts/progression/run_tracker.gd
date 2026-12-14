@@ -220,6 +220,7 @@ func counts(extracted: bool) -> Dictionary:
 		"refined_parts": refined,
 		"seconds": elapsed,
 		"visited_red": visited_red,
+		"junk": bool(world.get("junk_run")) if world and world.get("junk_run") != null else false,
 	}
 
 
@@ -263,11 +264,15 @@ static func compute_breakdown(c: Dictionary, extracted: bool) -> Dictionary:
 	var subtotal := 0
 	for l in lines:
 		subtotal += int(l["xp"])
-	var red_mult := float(cfg.get("red_yard_mult", 1.5)) if bool(c.get("visited_red", false)) else 1.0
+	# C41: a free junkyard bot risks nothing, so it earns junk_xp_mult (half)
+	# and never gets the Red Yard multiplier.
+	var junk := bool(c.get("junk", false))
+	var red_mult := float(cfg.get("red_yard_mult", 1.5)) if bool(c.get("visited_red", false)) and not junk else 1.0
+	var junk_mult := float(cfg.get("junk_xp_mult", 0.5)) if junk else 1.0
 	var frac := 1.0 if extracted else float(cfg.get("death_fraction", 0.35))
-	var run_xp := int(round(subtotal * red_mult * frac))
+	var run_xp := int(round(subtotal * red_mult * junk_mult * frac))
 	return {"extracted": extracted, "lines": lines, "subtotal": subtotal, "red_mult": red_mult,
-		"death_fraction": frac, "run_xp": run_xp}
+		"junk_mult": junk_mult, "death_fraction": frac, "run_xp": run_xp, "junk": junk}
 
 
 ## Evaluates extraction jobs and banks XP. Returns the
@@ -304,7 +309,6 @@ func finish(extracted: bool) -> Dictionary:
 		b["run_xp"] = int(b["run_xp"]) + bonus
 		b["rested"] = true
 	b["total"] = int(b["run_xp"])
-	b["junk"] = bool(world.get("junk_run")) if world and world.get("junk_run") != null else false
 	b["xp_before"] = Progression.xp
 	b["level_before"] = Progression.level()
 	Progression.award_xp(int(b["total"]))

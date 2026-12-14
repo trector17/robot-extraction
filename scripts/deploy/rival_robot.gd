@@ -401,6 +401,8 @@ func _pick_goal() -> void:
 			var w := n as Robot
 			if w == null or w == self or not is_instance_valid(w) or w.salvage.is_empty():
 				continue
+			if w.is_in_group(WreckRecovery.GROUP):
+				continue  # C57: the pilot's lost bot is only scavenged between runs
 			var d := global_position.distance_to(w.global_position)
 			if d > 160.0 or not _allowed(w.global_position) or _was_visited(w.global_position) \
 					or TerrainFeatures.crosses_water(wi, global_position, w.global_position):
@@ -478,7 +480,8 @@ func _act(delta: float) -> void:
 	match goal_kind:
 		"wreck":
 			var w := goal_node as Robot
-			if w == null or not is_instance_valid(w) or w.salvage.is_empty() or cargo_full():
+			if w == null or not is_instance_valid(w) or w.salvage.is_empty() or cargo_full() \
+					or w.is_in_group(WreckRecovery.GROUP):
 				_clear_goal()
 				return
 			if w.salvage_scrap > 0:

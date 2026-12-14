@@ -15,10 +15,13 @@ extends Node
 ##   Robot.move_speed    CoreAbility.speed_mult()      Overclock speed
 ##   CombatStatus.arm_rate_mult  CoreAbility.fire_rate_mult()  Overclock fire rate
 ##   Minimap._blips      CoreAbility.is_pinged()       Echo Ping reveal
+##   Robot.take_hit      CoreAbility.on_hit()          combat charge
 
 signal used(id: String)
 signal ended(id: String)
 signal ready_again(id: String)
+## Combat damage shaved `seconds` off the cooldown (HUD tick).
+signal charged(seconds: float)
 
 const NODE_NAME := "CoreAbility"
 const META_SHIELD := "abl_shield"
@@ -42,6 +45,11 @@ var uses: int = 0
 var last_message: String = ""
 ## Seconds of "ready" flash for the HUD after the cooldown ends.
 var ready_flash: float = 0.0
+## Combat charge: seconds shaved off by the last hit, a short HUD flash
+## for it, and the total shaved this run (tests, tuning).
+var last_charge: float = 0.0
+var charge_flash: float = 0.0
+var charge_total: float = 0.0
 ## Robots hit / pickups pulled / bots revealed by the last use (tests, HUD).
 var last_hits: int = 0
 
@@ -104,6 +112,20 @@ static func absorb(r: Robot, dmg: float, attacker: Robot) -> float:
 		return dmg
 	var a := of(r)
 	return a._absorb(dmg, attacker) if a != null else dmg
+
+
+## Combat charge: every hit that lands real damage charges the victim's and
+## the attacker's Overdrive (see add_charge). Called from Robot.take_hit.
+static func on_hit(victim: Robot, attacker: Robot, dmg: float) -> void:
+	if dmg <= 0.0 or victim == null:
+		return
+	var v := of(victim)
+	if v != null:
+		v.add_charge(dmg, true)
+	if attacker != null and attacker != victim and is_instance_valid(attacker) and attacker.team != victim.team:
+		var a := of(attacker)
+		if a != null:
+			a.add_charge(dmg, false)
 
 
 ## Echo Ping: true while a robot is revealed.
@@ -178,6 +200,7 @@ func _physics_process(delta: float) -> void:
 			ready_flash = 0.9
 			ready_again.emit(String(id))
 	ready_flash = maxf(0.0, ready_flash - delta)
+	charge_flash = maxf(0.0, charge_flash - delta)
 	for id in active.keys():
 		active[id] = float(active[id]) - delta
 		AbilityEffects.tick(self, String(id), delta)
@@ -242,6 +265,39 @@ func try_use(id: String = "", dir: Vector3 = Vector3.ZERO) -> bool:
 	_say("OVERDRIVE: %s" % nm, true)
 	used.emit(k)
 	return true
+
+
+## Shaves combat charge off the core ability's cooldown: `dmg` points dealt
+## (taken = false) or taken (taken = true). Only while it is recharging and
+## not running; capped per hit. AI bots only charge when data says so.
+## Returns the seconds shaved.
+func add_charge(dmg: float, taken: bool) -> float:
+	var cfg := AbilityDB.charge_cfg()
+	if robot == null or robot.dead or dmg <= 0.0:
+		return 0.0
+	if not (robot is PlayerRobot) and not bool(cfg.get("ai", false)):
+		return 0.0
+	var k := ability_id
+	var left := cooldown_left(k)
+	if left <= 0.0 or active.has(k):
+		return 0.0
+	var secs := dmg * AbilityDB.charge_per_damage(k) * (float(cfg.get("taken_mult", 1.0)) if taken else 1.0)
+	var full := float(cooldown_total.get(k, AbilityDB.cooldown(k)))
+	secs = minf(secs, full * float(cfg.get("max_hit_frac", 1.0)))
+	secs = minf(secs, left)
+	if secs <= 0.0:
+		return 0.0
+	cooldowns[k] = left - secs
+	last_charge = secs
+	charge_total += secs
+	charge_flash = float(cfg.get("flash_seconds", 0.6))
+	charged.emit(secs)
+	if float(cooldowns[k]) <= 0.0:
+		cooldowns[k] = 0.0
+		ready_flash = 0.9
+		_say("%s charged in combat. Ready." % AbilityDB.ability_name(k))
+		ready_again.emit(k)
+	return secs
 
 
 func end_effect(id: String) -> void:

@@ -4,9 +4,14 @@ extends RefCounted
 ## hub, garage, deployment and arena all get the same look and a single
 ## switch can turn the expensive parts off on weak PCs.
 ##
-## Quality is "low", "medium" or "high" (default high). It is read from
-## user://graphics.cfg ([graphics] quality="medium") or the command line
-## (--gfx=low after `--`), and can be set at runtime with set_quality().
+## Quality is "low", "medium" or "high" (default high). Since C51 it is the
+## "PostFX quality" option of Settings (pause menu > Settings > Graphics),
+## which also migrates the old user://graphics.cfg ([graphics]
+## quality="medium") once and honours --gfx=low after `--` for the session.
+## Without the Settings autoload (bare tool scripts) the old file / flag are
+## still read directly. set_quality() and the menu apply it live: SSAO, SSIL,
+## SSR and sun shadow splits on screen update at once; detail textures and
+## the glow shape follow on the next scene load.
 ##
 ##   apply(env, preset)   preset: "outdoor" | "night_city" | "interior"
 
@@ -17,6 +22,9 @@ static var _quality: String = ""
 
 
 static func quality() -> String:
+	var s := _settings()
+	if s:
+		return String(s.call("postfx_quality"))
 	if _quality == "":
 		_quality = "high"
 		var cf := ConfigFile.new()
@@ -32,12 +40,24 @@ static func quality() -> String:
 	return _quality
 
 
-## Takes effect for environments and materials built after the call
-## (the next scene load); scenes already on screen keep their settings.
+static func _settings() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null or tree.root == null:
+		return null
+	var s := tree.root.get_node_or_null("Settings")
+	return s if s and s.has_method("postfx_quality") else null
+
+
+## Sets the quality (through Settings when it is loaded, so it is saved with
+## the other options and the menu shows it).
 static func set_quality(q: String, save: bool = true) -> void:
 	if not q in QUALITIES:
 		return
 	_quality = q
+	var s := _settings()
+	if s:
+		s.call("set_value", "postfx", QUALITIES.find(q), save)
+		return
 	if save:
 		var cf := ConfigFile.new()
 		cf.load(CFG_PATH)
@@ -54,10 +74,11 @@ static func detail_textures() -> bool:
 static func apply(env: Environment, preset: String = "outdoor") -> void:
 	SurfaceMats.watch(Engine.get_main_loop() as SceneTree)   # material families for every scene
 	var q := quality()
+	env.set_meta("_postfx_preset", preset)
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_white = 6.0
+	_apply_quality(env, preset, q)
 	# Ambient occlusion: grounds robots, props and building corners.
-	env.ssao_enabled = q != "low"
 	env.ssao_radius = 1.2 if preset != "interior" else 0.8
 	env.ssao_intensity = 2.2
 	env.ssao_power = 1.6
@@ -65,12 +86,10 @@ static func apply(env: Environment, preset: String = "outdoor") -> void:
 	env.ssao_horizon = 0.06
 	env.ssao_light_affect = 0.15
 	# Indirect bounce light is expensive; only on high.
-	env.ssil_enabled = q == "high" and preset != "outdoor"
 	env.ssil_radius = 4.0
 	env.ssil_intensity = 0.8
 	# Screen-space reflections: wet streets (rain) and the hub's glossy
 	# plaza. High quality only.
-	env.ssr_enabled = q == "high"
 	env.ssr_max_steps = 48
 	env.ssr_fade_in = 0.15
 	env.ssr_fade_out = 2.0
@@ -81,7 +100,6 @@ static func apply(env: Environment, preset: String = "outdoor") -> void:
 	env.set_glow_level(2, 1.0)
 	env.set_glow_level(3, 0.7)
 	env.set_glow_level(4, 0.6 if q != "low" else 0.0)
-	env.set_glow_level(5, 0.4 if q == "high" else 0.0)
 	env.adjustment_enabled = true
 	match preset:
 		"night_city":
@@ -102,11 +120,39 @@ static func apply(env: Environment, preset: String = "outdoor") -> void:
 
 ## Sun shadow settings by quality (deployment sun, hub moon).
 static func tune_sun(sun: DirectionalLight3D, max_distance: float = 140.0) -> void:
-	var q := quality()
 	sun.shadow_enabled = true
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if q != "low" else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = max_distance if q != "low" else max_distance * 0.6
+	sun.set_meta("_postfx_sun", max_distance)
+	_tune_sun_quality(sun, max_distance, quality())
 	sun.shadow_blur = 1.5
-	sun.light_angular_distance = 0.5 if q == "high" else 0.0
 	sun.shadow_bias = 0.03
 	sun.shadow_normal_bias = 1.2
+
+
+## The quality-dependent switches of the post stack (the expensive ones).
+static func _apply_quality(env: Environment, preset: String, q: String) -> void:
+	env.ssao_enabled = q != "low"
+	env.ssil_enabled = q == "high" and preset != "outdoor"
+	env.ssr_enabled = q == "high"
+	env.set_glow_level(5, 0.4 if q == "high" else 0.0)
+
+
+static func _tune_sun_quality(sun: DirectionalLight3D, max_distance: float, q: String) -> void:
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if q != "low" else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = max_distance if q != "low" else max_distance * 0.6
+	sun.light_angular_distance = 0.5 if q == "high" else 0.0
+
+
+## Re-applies the current quality to every environment and sun under `root`
+## that went through apply() / tune_sun(). Settings calls this when the
+## PostFX quality option changes, so the change shows without a reload.
+static func refresh(root: Node) -> void:
+	if root == null:
+		return
+	var q := quality()
+	for n in root.find_children("*", "WorldEnvironment", true, false):
+		var env := (n as WorldEnvironment).environment
+		if env and env.has_meta("_postfx_preset"):
+			_apply_quality(env, String(env.get_meta("_postfx_preset")), q)
+	for n in root.find_children("*", "DirectionalLight3D", true, false):
+		if n.has_meta("_postfx_sun"):
+			_tune_sun_quality(n as DirectionalLight3D, float(n.get_meta("_postfx_sun")), q)

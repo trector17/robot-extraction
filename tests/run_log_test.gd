@@ -110,7 +110,7 @@ func _run() -> void:
 			check(not r.intersects(ar), "log line clear of the ability widget and its label (%s vs %s)" % [r, ar])
 		check(not r.intersects(hint.get_global_rect()), "log line clear of the controls hint")
 		check(r.end.y <= hud.get_viewport().get_visible_rect().end.y, "log line on screen")
-	check(_hint_has_l(), "controls hint mentions hold L")
+	check(_hint_has_l(hud), "controls hint mentions hold L")
 
 	# 4. Hold L: the history panel shows earlier lines, the live column hides.
 	check(hud.log_history.size() >= 11, "history keeps every line (%d)" % hud.log_history.size())
@@ -185,5 +185,11 @@ func _run() -> void:
 	get_tree().quit(1 if failures > 0 else 0)
 
 
-func _hint_has_l() -> bool:
-	return Hud.HINT_TEXT.contains("hold L run log")
+func _hint_has_l(hud: Hud) -> bool:
+	# C19: the hint is the live ControlHints line (PR 110's log_history action).
+	var h := hud.get_node("ControlsHint") as ControlHints
+	h.force_pad = false
+	h.refresh()
+	var ok := h.text.contains("hold L log history")
+	h.force_pad = null
+	return ok

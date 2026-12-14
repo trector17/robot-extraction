@@ -274,8 +274,10 @@ func _update_gates(delta: float) -> void:
 		_gate_hold_armed = false
 		_gate_warned = false
 		return
+	var stake := HaulValue.gate_line(map_id, player, junk_run)  # C29: what a Red Yard death costs now
+	near.set_stake(stake)
 	if not _gate_warned and _gate_warn_cooldown <= 0.0 \
-			and _banner("POINT OF NO RETURN\nPast this gate you can only extract from the Red Yard\n%s" % RunGuard.risk_line(map_id, "red", junk_run), 4.5, 2):
+			and _banner("POINT OF NO RETURN\nPast this gate you can only extract from the Red Yard\n%s\n%s" % [RunGuard.risk_line(map_id, "red", junk_run), stake], 4.5, 2):
 		_gate_warned = true
 		_gate_warn_cooldown = 20.0
 		log_msg("Red Yard gate: one way in. Lifts inside must be called in (60 s) and every pilot sees the flare. %s." % RunGuard.risk_line(map_id, "red", junk_run))
@@ -301,7 +303,7 @@ func _update_gates(delta: float) -> void:
 	else:
 		_gate_hold_armed = false
 		near.hold_progress = 0.0
-		player.prompt_text = "Hold [E] to unseal the Red Yard gate · ONE WAY: you must extract inside\n%s" % RunGuard.risk_line(map_id, "red", junk_run)
+		player.prompt_text = "Hold [E] to unseal the Red Yard gate · ONE WAY: you must extract inside\n%s · %s" % [RunGuard.risk_line(map_id, "red", junk_run), stake]
 
 
 func _build_red_gates() -> void:
@@ -314,6 +316,7 @@ func _build_red_gates() -> void:
 	for g in red.get("gates", []):
 		var gate := RedGate.new()
 		gate.risk_text = RunGuard.risk_line(map_id, "red", junk_run)
+		gate.stake_text = HaulValue.gate_line(map_id, null, junk_run)  # C29: fitted at stake; haul joins as it grows
 		gate.setup(float(g[0]), wall_z, width, float(red.get("gate_unlock_hold", 1.5)), float(red.get("gate_open_seconds", 8)))
 		add_child(gate)
 		red_gates.append(gate)

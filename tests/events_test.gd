@@ -26,12 +26,9 @@ func _ready() -> void:
 	_run.call_deferred()
 
 
-## n physics ticks, then at least one full _process pass: most event state
-## (RaidEvents ticks, HackOverlay, HackTerminal) moves in _process.
 func _frames(n: int) -> void:
 	for i in n:
 		await get_tree().physics_frame
-	await _process_tick()
 
 
 func _secs(s: float) -> void:
@@ -589,6 +586,7 @@ func _test_storm(w: DeployWorld) -> void:
 	check(st.markers().size() == 1 and float(st.markers()[0].get("radius", 0)) > 10.0, "storm area is marked on the map")
 	st.left = 0.01
 	await _frames(3)
+	await _process_tick()   # RaidEvents ticks the storm in _process
 	check(st.state == "completed", "riding out the storm inside completes it")
 	check(w.events.scanner_mult_at(pp) == 1.0, "scanner restored after the storm")
 

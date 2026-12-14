@@ -131,9 +131,12 @@ static var _text: String = ""
 
 
 ## Gate prompt / banner line: "At stake: ~1,450 Cr (haul ~320 + fitted 1,130)".
+## A junkyard bot only risks its haul: "At stake: ~320 Cr (haul only: junk parts are safe)" (C126).
 static func gate_line(map_id: String, p: PlayerRobot, junk: bool) -> String:
 	var h := haul(p)
-	var f := 0 if junk else fitted_at_stake(map_id, "red")
+	if junk:
+		return "At stake: ~%s Cr (haul only: junk parts are safe)" % cr(h)
+	var f := fitted_at_stake(map_id, "red")
 	return "At stake: ~%s Cr (haul ~%s + fitted %s)" % [cr(h + f), cr(h), cr(f)]
 
 

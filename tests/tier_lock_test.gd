@@ -58,6 +58,7 @@ func _run() -> void:
 	LootVault.save_path = "user://tier_lock_test_loot.json"
 	Customize.save_path = "user://tier_lock_test_custom.json"
 	GameState.new_game()
+	GameState.scrap = 5000  # C123: jury-rigging costs Scrap (covered in jury_cost_test)
 	LootVault.new_game()
 	GameState.deploying_junk = false
 	var ignore0 := HomeBase.ignore_level
@@ -204,6 +205,7 @@ func _test_field_swap_settle() -> void:
 ## jury-rigged mid-run and comes home fitted that way; further over is refused.
 func _test_field_wear() -> void:
 	GameState.new_game()
+	GameState.scrap = 5000
 	LootVault.new_game()
 	LootVault.run_reset()
 	_set_home(false, 0)
@@ -237,8 +239,11 @@ func _test_field_wear() -> void:
 	check(err == "" and String(player.loadout["weapon_r"]) == t3, "field: Wear again wears the found tier 3 gun jury-rigged: %s" % err)
 	hud.close_inventory()
 	check(bool((player.part_instances["weapon_r"] as Dictionary).get("jury", false)) and FieldSwap.last_message.begins_with("Jury-rigged"), "field: it is marked jury-rigged (%s)" % FieldSwap.last_message)
+	var paid := 5000 - GameState.scrap
+	check(paid == int(HomeBase.jury_cost(3).get("scrap", 0)) and FieldSwap.last_message.contains("for %d Scrap" % paid), "field: the jury-rig cost was paid once (%d Scrap)" % paid)
 	FieldSwap.settle(player, true)
 	GameState.finish_run(true, LootInteract.haul_for_finish(player), 0, false)
+	check(GameState.scrap == 5000 - paid, "field: settling after extract doesn't charge the jury-rig again")
 	var u := String(GameState.equipped["weapon_r"])
 	check(String(GameState.get_instance(u).get("id", "")) == t3 and GameState.is_jury_rigged(u), "field: after extract the gun is yours and still fitted jury-rigged")
 	yard.queue_free()
@@ -257,6 +262,7 @@ func _has_button(scr: InventoryScreen, text: String) -> bool:
 ## that is now blocked gets a "click again" offer that jury-rigs it.
 func _test_inventory_equip_and_loadout() -> void:
 	GameState.new_game()
+	GameState.scrap = 5000
 	_set_home(false, 0)
 	var t3 := _weapon_of_tier(3)
 	var u3 := GameState.add_part(GameState.make_instance(t3))

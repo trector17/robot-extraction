@@ -4,7 +4,9 @@ extends Control
 ## sweep with seconds, an effect-time ring while active (plus the dome's
 ## strength for Bulwark), and a flash when it is ready again. Self-contained:
 ## the HUD adds it with one line ("# abilities:" in scripts/ui/hud.gd) and it
-## finds the player's CoreAbility on its own. Sits left of the heat bar,
+## finds the player's CoreAbility on its own. Combat charge (hits dealt or
+## taken shave the cooldown) flashes the slot rim and shows "+N.Ns" under
+## RECHARGING. Sits left of the heat bar,
 ## mirroring the gadget belt on the right.
 
 const PadInput := preload("res://scripts/input/pad_input.gd")
@@ -83,6 +85,11 @@ func _draw() -> void:
 		_pie(center, SLOT * 0.5 - 3.0, cd, Color(0, 0, 0, 0.66))
 		var secs := "%d" % int(ceilf(ability.cooldown_left()))
 		_text(center + Vector2(-_w(secs, 20) * 0.5, 8), secs, 20, Color(1, 1, 1, 0.95))
+		if ability.charge_flash > 0.0:
+			# Combat charge: the leading edge of the sweep flares.
+			var ck := ability.charge_flash / maxf(0.01, float(AbilityDB.charge_cfg().get("flash_seconds", 0.6)))
+			var edge := -PI / 2.0 + TAU * (1.0 - cd)
+			draw_arc(center, SLOT * 0.5 - 2.0, -PI / 2.0, edge, 40, Color(c.r, c.g, c.b, 0.9 * ck), 4.0, true)
 
 	# Key hint in the corner.
 	var key := AbilityInput.key_label(PadInput.using_gamepad)
@@ -98,6 +105,9 @@ func _draw() -> void:
 	elif cd > 0.0:
 		status = "RECHARGING"
 		scol = Color(0.7, 0.74, 0.78)
+		if ability.charge_flash > 0.0:
+			status = "CHARGE +%.1fs" % ability.last_charge
+			scol = c.lerp(Color.WHITE, 0.5)
 	# Dark backing so the label stays legible over long HUD log lines.
 	var tw := maxf(_w("OVERDRIVE", 13), _w(status, 15)) + 12.0
 	var back_h := 58.0 if (act and id == "bulwark") else 50.0

@@ -591,8 +591,33 @@ func _refresh_wallet() -> void:
 	for cur in ["credits", "chips", "fame", "scrap"]:
 		Currency.rich(wallet_label, cur, HubUI.money(int(amounts[cur]), cur) + ("   " if cur != "scrap" else ""), cols[cur])
 	wallet_label.push_color(Color("#aaaaaa"))
-	wallet_label.add_text("\n" + String(HubState.profile.get("callsign", "")) + "  -  " + FameRank.rank_name() + " rank")
+	wallet_label.add_text("\n" + String(HubState.profile.get("callsign", "")) + "  -  ")
+	wallet_label.pop()
+	# Fame progress (C122): "REGULAR [bar] 32/75" in the rank's colour.
+	var fb := FameRank.bar()
+	var rc := FameRank.color(int(fb["rank"]))
+	wallet_label.push_color(rc.lightened(0.25))
+	wallet_label.add_text(String(fb["name"]).to_upper() + " ")
+	wallet_label.pop()
+	wallet_label.add_image(fame_bar_texture(float(fb["ratio"]), rc), 120, 10, Color.WHITE, INLINE_ALIGNMENT_CENTER)
+	wallet_label.push_color(Color("#aaaaaa"))
+	var tail := ("%d FAME (TOP)" % int(fb["fame"])) if bool(fb["top"]) else ("%d/%d FAME" % [int(fb["fame"]), int(fb["next"])])
+	wallet_label.add_text(" " + tail)
 	wallet_label.pop_all()
+	wallet_label.tooltip_text = FameRank.progress_text()
+
+
+## A small progress-bar image for the wallet's Fame line (C122): dark
+## trough, rank-coloured fill, light rim.
+static func fame_bar_texture(ratio: float, col: Color, w: int = 120, h: int = 10) -> ImageTexture:
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.4, 0.4, 0.44, 0.9))
+	img.fill_rect(Rect2i(1, 1, w - 2, h - 2), Color(0.06, 0.06, 0.08, 0.95))
+	var fw := int(round((w - 2) * clampf(ratio, 0.0, 1.0)))
+	if fw > 0:
+		img.fill_rect(Rect2i(1, 1, fw, h - 2), col)
+		img.fill_rect(Rect2i(1, 1, fw, 2), col.lightened(0.4))
+	return ImageTexture.create_from_image(img)
 
 
 func _unhandled_input(event: InputEvent) -> void:

@@ -80,6 +80,9 @@ func _summary(e: Dictionary) -> String:
 			var held := Holds.find_held_id(id)
 			tag = "  [MISSING]" if held.is_empty() else "  [in %s's hold]" % PartDB.part_name(String((held["container"] as Dictionary).get("id", "")))
 		lines.append("%s: %s%s" % [PartDB.SLOT_LABELS[s], PartDB.part_name(id) if id != "" else "(empty)", tag])
+	var pk: Variant = e.get("perks", null)
+	if pk is Dictionary and not (pk as Dictionary).is_empty():
+		lines.append("Perks: %s" % Progression.perk_set_summary(pk))  # C86: bay perk loadout
 	return "\n".join(lines)
 
 
@@ -131,6 +134,9 @@ func load_slot(i: int) -> void:
 			_jury_offer = i
 			msg += ". Click loadout %d again to jury-rig it" % (i + 1)
 		missing.append_array(names)
+	var pr: Dictionary = r.get("perks", {})
+	if bool(pr.get("changed", false)) or not bool(pr.get("ok", true)):
+		msg += ". " + String(pr.get("msg", ""))  # C86: the slot's perk set
 	var jury: Array = r.get("jury", [])
 	if jury.size() > 0:
 		msg += ". Jury-rigged: %s" % ", ".join(jury)

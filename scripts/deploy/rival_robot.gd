@@ -60,6 +60,10 @@ var nemesis_id: String = ""      # nemesis: roster pilot id (scripts/nemesis/)
 var reveal_mult: float = 1.0     # nemesis: trait (Hunters track gate scans longer)
 var camp_extracts: bool = false  # nemesis: trait (Ambushers camp extract lifts)
 var camp_seconds: float = 60.0   # nemesis:
+var jackpot: bool = false        # C33: carries a rich part; gold glint alive, gold beacon on the wreck
+var jackpot_part: String = ""    # C33: the rich part's id (also in cargo_parts)
+
+const JACKPOT_GOLD := Color(1.0, 0.78, 0.22)
 
 
 func _ready() -> void:
@@ -73,6 +77,8 @@ func _ready() -> void:
 	if name_tag:
 		name_tag.modulate = TAG_COLOR
 		name_tag.text = "%s\n[%s]" % [display_name.to_upper(), personality]
+	if jackpot:
+		_add_jackpot_glint()
 
 
 func _now() -> float:
@@ -682,6 +688,8 @@ func die() -> void:
 	cargo_parts.clear()
 	cargo_instances.clear()
 	cargo_scrap = 0
+	if jackpot:
+		_raise_jackpot_beacon()
 
 
 func _add_cargo(id: String, instance: Dictionary = {}) -> void:
@@ -689,3 +697,123 @@ func _add_cargo(id: String, instance: Dictionary = {}) -> void:
 		cargo_instances.append({})
 	cargo_parts.append(id)
 	cargo_instances.append(instance)
+
+
+# ------------------------------------------------------------- jackpot (C33)
+## Makes this rival a Jackpot carrier: the rich part rides in its cargo (so
+## its wreck holds it, or it leaves with it on extract). Call before
+## add_child so _ready adds the glint.
+func make_jackpot(part_id: String, instance: Dictionary = {}, scrap: int = 0) -> void:
+	jackpot = true
+	jackpot_part = part_id
+	_add_cargo(part_id, instance)
+	cargo_scrap += scrap
+	if is_inside_tree():
+		_add_jackpot_glint()
+
+
+## A small gold strongbox strapped to the rival's back with a pulsing glint,
+## so a rich rival reads as rich before the fight.
+func _add_jackpot_glint() -> void:
+	if get_node_or_null("JackpotGlint") != null:
+		return
+	var g := Node3D.new()
+	g.name = "JackpotGlint"
+	g.position = Vector3(0, chest_height + 0.35, 0.45)
+	add_child(g)
+	var box := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.42, 0.28, 0.3)
+	box.mesh = bm
+	box.material_override = RobotBuilder.make_mat(Color(0.62, 0.45, 0.14), false, 2.0, "steel")
+	g.add_child(box)
+	var strap := MeshInstance3D.new()
+	var sm := BoxMesh.new()
+	sm.size = Vector3(0.46, 0.06, 0.34)
+	strap.mesh = sm
+	strap.material_override = RobotBuilder.make_mat(Color(0.18, 0.16, 0.14), false, 2.0, "rubber")
+	g.add_child(strap)
+	var gem := MeshInstance3D.new()
+	var gm := SphereMesh.new()
+	gm.radius = 0.12
+	gm.height = 0.24
+	gem.mesh = gm
+	gem.position = Vector3(0, 0.26, 0)
+	gem.material_override = RobotBuilder.make_mat(JACKPOT_GOLD, true, 3.5)
+	g.add_child(gem)
+	var tw := gem.create_tween().set_loops()
+	tw.tween_property(gem, "scale", Vector3.ONE * 1.5, 0.5)
+	tw.tween_property(gem, "scale", Vector3.ONE, 0.5)
+
+
+## A tall gold light column over the wreck (visible across the Red Yard)
+## on a brass collar, so the player can find and fight over the Jackpot.
+func _raise_jackpot_beacon() -> void:
+	if get_node_or_null("JackpotBeacon") != null:
+		return
+	var glint := get_node_or_null("JackpotGlint")
+	var b := Node3D.new()
+	b.name = "JackpotBeacon"
+	add_child(b)
+	var collar := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.55
+	cm.bottom_radius = 0.65
+	cm.height = 0.25
+	collar.mesh = cm
+	collar.position = Vector3(0, chest_height + 0.2, 0)
+	collar.material_override = RobotBuilder.make_mat(Color(0.55, 0.4, 0.16), false, 2.0, "steel")
+	b.add_child(collar)
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.6
+	tm.outer_radius = 0.72
+	ring.mesh = tm
+	ring.position = collar.position + Vector3(0, 0.15, 0)
+	ring.material_override = RobotBuilder.make_mat(JACKPOT_GOLD, true, 2.5)
+	b.add_child(ring)
+	var beam := MeshInstance3D.new()
+	var bm := CylinderMesh.new()
+	bm.top_radius = 0.12
+	bm.bottom_radius = 0.35
+	bm.height = 26.0
+	beam.mesh = bm
+	beam.position = collar.position + Vector3(0, 13.0, 0)
+	var mat := RobotBuilder.make_mat(JACKPOT_GOLD, true, 4.0)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color.a = 0.45
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	beam.material_override = mat
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	b.add_child(beam)
+	var light := OmniLight3D.new()
+	light.light_color = JACKPOT_GOLD
+	light.light_energy = 2.5
+	light.omni_range = 7.0
+	light.position = collar.position + Vector3(0, 1.0, 0)
+	b.add_child(light)
+	if glint:
+		glint.queue_free()
+
+
+## Wreck tag: a Jackpot wreck says so in gold until its rich part is taken;
+## then the beacon goes out and it reads like any other wreck.
+func _refresh_tag() -> void:
+	super._refresh_tag()
+	if not (jackpot and dead and name_tag):
+		return
+	var beacon := get_node_or_null("JackpotBeacon")
+	if jackpot_left():
+		name_tag.modulate = JACKPOT_GOLD
+		name_tag.text = "JACKPOT WRECK: %s\n%s inside" % [display_name, PartDB.part_name(jackpot_part)]
+	elif beacon:
+		beacon.queue_free()
+
+
+## The wreck still holds the Jackpot part (nothing stripped it yet).
+func jackpot_left() -> bool:
+	for e in salvage:
+		if String((e as Dictionary).get("id", "")) == jackpot_part:
+			return true
+	return false

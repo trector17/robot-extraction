@@ -61,6 +61,7 @@ const PART_TAGS := {"chassis": "CHASSIS", "legs": "LOCOMOTION", "weapon_l": "L A
 var player: PlayerRobot
 var fx: FxDirector
 var reticle: Reticle
+var scan_card: ScanCard  # C31: enemy part card beside the crosshair (scripts/ui/scan_card.gd)
 var headset_mat: ShaderMaterial
 var boot_label: Label
 var warn_label: Label
@@ -86,6 +87,10 @@ var force_static: float = 0.0
 var enemies_left: int = 0
 var _hud_alpha: float = 1.0       # Settings > HUD opacity
 var objective_text: String = ""   # set by the deployment; overrides the default line
+## Guided first run (C22): the FIRST SHIFT step, then the NEXT UNLOCK line.
+## Only shown in a real run (GameState.in_run()), not in Ring bouts.
+var guide_label: Label
+var _guide_t: float = 0.0
 ## Cargo grid screen (scripts/inventory/inventory_screen.gd), open while not null.
 var inventory_screen: InventoryScreen = null
 
@@ -177,6 +182,8 @@ func _build() -> void:
 	reticle = ReticleScript.new()
 	reticle.name = "Reticle"
 	add_child(reticle)
+	scan_card = ScanCard.new()
+	add_child(scan_card)
 	# Part damage map (top left)
 	var panel := PanelContainer.new()
 	panel.position = Vector2(16, 16)
@@ -230,6 +237,12 @@ func _build() -> void:
 	objective_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	objective_label.autowrap_mode = TextServer.AUTOWRAP_WORD
 	tr.add_child(objective_label)
+	guide_label = _label("", 15, Color(0.45, 0.92, 1.0))
+	guide_label.name = "GuideLine"
+	guide_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	guide_label.autowrap_mode = TextServer.AUTOWRAP_WORD
+	guide_label.visible = false
+	tr.add_child(guide_label)
 	cargo_label = _label("", 18, Color(1.0, 0.85, 0.4))
 	cargo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	cargo_label.autowrap_mode = TextServer.AUTOWRAP_WORD
@@ -582,6 +595,7 @@ func _update_reticle(delta: float) -> void:
 	reticle.gap = lerpf(reticle.gap, want, clampf(SPREAD_SMOOTH * delta, 0.0, 1.0))
 	reticle.over_enemy = foe != null
 	reticle.tick(delta)
+	scan_card.track(player, foe, String(probe["slot"]), delta, modal_open() or player.dead or _run_over())
 
 
 ## Adds the per-weapon crosshair fields (reticle_styles.gd) for one arm.
@@ -609,10 +623,11 @@ func _fill_family_state(st: Dictionary, w: Dictionary, spread_deg: float, px_per
 			st["target_heat"] = clampf(foe.heat / 100.0, 0.0, 1.0) if in_sight else 0.0
 
 
-## What the crosshair is on: {enemy: Robot or null, dist: metres to the hit
-## point from the robot's chest (0 = nothing hit)}.
+## What the crosshair is on: {enemy: Robot or null, slot: the enemy part
+## under it, dist: metres to the hit point from the robot's chest (0 =
+## nothing hit)}.
 func _aim_probe(cam: Camera3D) -> Dictionary:
-	var out := {"enemy": null, "dist": 0.0}
+	var out := {"enemy": null, "slot": "", "dist": 0.0}
 	if cam == null or not cam.is_inside_tree() or not player.is_inside_tree():
 		return out
 	var from := cam.global_position
@@ -628,6 +643,7 @@ func _aim_probe(cam: Camera3D) -> Dictionary:
 		var r: Robot = col.get_meta("robot")
 		if r != null and not r.dead and r.team != player.team:
 			out["enemy"] = r
+			out["slot"] = String(col.get_meta("slot", ""))
 	return out
 
 
@@ -646,6 +662,21 @@ func _aim_over_enemy(cam: Camera3D) -> bool:
 		var r: Robot = col.get_meta("robot")
 		return r != null and not r.dead and r.team != player.team
 	return false
+
+
+## FIRST SHIFT line (C22): marks "loot" the first time the cargo holds
+## anything, and shows the current step (or NEXT UNLOCK) twice a second.
+func _update_guide(rdelta: float) -> void:
+	_guide_t -= rdelta
+	if _guide_t > 0.0:
+		return
+	_guide_t = 0.5
+	guide_label.visible = GameState.in_run()
+	if not guide_label.visible:
+		return
+	if not FirstRun.is_marked("loot") and FirstRun.has_looted(player):
+		FirstRun.mark("loot")
+	guide_label.text = FirstRun.run_text(FirstRun.current())
 
 
 func _process(delta: float) -> void:
@@ -696,6 +727,7 @@ func _process(delta: float) -> void:
 	if inventory_screen != null and (player.dead or _run_over()):
 		close_inventory()
 	objective_label.text = objective_text if objective_text != "" else "Rogue bots active: %d\nReach a green EXTRACT beacon and hold for 5s to bank your haul." % enemies_left
+	_update_guide(rdelta)
 	prompt_label.text = player.prompt_text
 	var nl := center_text.find("\n")
 	center_label.text = center_text if nl < 0 else center_text.left(nl)

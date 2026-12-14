@@ -18,6 +18,20 @@
 
   "knockback": {"decay": 7.0, "ref_weight": 55.0, "min_mass_factor": 0.6, "max_mass_factor": 2.5, "max_speed": 16.0, "min_speed": 0.05},
 
+  "melee_magnet": {
+    "_readme": "C69: melee swings (charge release, combo hits) bend toward the best hostile in a short cone and lunge to close the gap. enabled = master switch; first_person_only = headset view only (the drone cam sees the whole fight, so it gets the plain swing). cone_deg = full search cone (capped by the weapon's arc_deg); range_bonus = metres past the weapon's reach that still count; max_bend_deg = most the lunge/swing turns; stop_dist_m = centre-to-centre distance the pull stops at; max_pull_m = most extra lunge distance; aim_snap = share of the angle the view turns toward the target; aim_snap_rate = how fast that turn happens (1/s); bracket_time = seconds the reticle bracket stays on the target.",
+    "enabled": true,
+    "first_person_only": true,
+    "cone_deg": 60.0,
+    "range_bonus": 2.0,
+    "max_bend_deg": 25.0,
+    "stop_dist_m": 1.8,
+    "max_pull_m": 2.0,
+    "aim_snap": 0.5,
+    "aim_snap_rate": 16.0,
+    "bracket_time": 0.45
+  },
+
   "stagger": {"base": 0.5, "min": 0.3, "max": 0.6, "dr_factor": 0.6, "dr_reset": 2.5, "immune_after": 3},
 
   "location": {
@@ -48,6 +62,20 @@
   },
 
   "burning": {"tick_interval": 0.5, "max_time": 6.0},
+
+  "shoulder_ram": {
+    "_readme": "C73: with both arms destroyed, either fire button makes the bot charge forward shoulder-first (scripts/combat/shoulder_ram.gd). The first hostile it reaches takes kinetic damage to the chassis and is shoved and staggered, then the charge stops. damage and knockback scale with the rammer's weight factor (knockback.ref_weight); the target's own weight still resists the shove. speed (m/s) is held for duration (s), then the charge slides out like any knockback; hit_range = centre-to-centre metres that count as contact; hit_cone_dot = how far off dead-ahead a target may be (1 = dead ahead).",
+    "damage": 22.0,
+    "knockback": 11.0,
+    "stagger": 0.5,
+    "speed": 13.0,
+    "duration": 0.3,
+    "cooldown": 1.4,
+    "heat": 12.0,
+    "hit_range": 2.1,
+    "hit_cone_dot": 0.45,
+    "recoil": 2.5
+  },
 
   "models": {
     "gun": {"behaviour": "hitscan", "bloom_per_shot": 0.55, "bloom_max": 6.0, "bloom_recover": 9.0, "bloom_delay": 0.12, "tracer_width": 0.07},

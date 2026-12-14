@@ -13,6 +13,8 @@ extends RefCounted
 ##   Y                   rotate the held item; with nothing held, open or
 ##                       close a chassis hold (same as a double-click)
 ##   View                the screen's extra action (take all / drop)
+##   R3 / L3             C85: sort / auto-pack (inventory); best value /
+##                       pack the bag (loot window)
 ##   B                   cancel the held item, then close the hold, then
 ##                       close the window
 ## Menu / Start is left alone (pause menu).
@@ -39,6 +41,10 @@ var is_holding_fn: Callable
 var on_rotate: Callable
 ## (grid, cell, key) -> void : View. Optional.
 var on_extra: Callable
+## () -> void : R3 (right stick click). Optional (C85 sort / best value).
+var on_sort: Callable
+## () -> void : L3 (left stick click). Optional (C85 auto-pack).
+var on_pack: Callable
 
 var grid: Control = null
 var cell: Vector2i = Vector2i.ZERO
@@ -98,6 +104,12 @@ func handle(event: InputEvent) -> bool:
 		JOY_BUTTON_BACK:
 			if on_extra.is_valid() and _ensure():
 				on_extra.call(grid, cell, key())
+		JOY_BUTTON_RIGHT_STICK:
+			if on_sort.is_valid():
+				on_sort.call()
+		JOY_BUTTON_LEFT_STICK:
+			if on_pack.is_valid():
+				on_pack.call()
 		_:
 			return true
 	return true

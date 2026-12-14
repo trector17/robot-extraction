@@ -39,6 +39,7 @@ var events: RaidEvents  # events: live raid events + terminals (scripts/events/)
 var nemesis: NemesisRun  # nemesis: persistent rival pilots (scripts/nemesis/)
 var raid_clock: RaidClock  # raid clock: Outer Yard extracts close one by one (scripts/deploy/raid_clock.gd)
 var sever_reason: String = ""  # raid clock: extra line on the LINK SEVERED banner
+var clock_stings: int = 0  # C121: 60 s warning stings played this run
 var world_info: Dictionary = {}
 var extract_points: Array[ExtractPoint] = []
 var rng := RandomNumberGenerator.new()
@@ -384,7 +385,9 @@ func _objective_text() -> String:
 	var zname := String(MapDB.zone(map_id, player_zone).get("name", player_zone))
 	if committed_red and player_zone == "red":
 		zname += " · NO WAY BACK"
-	var zline := "%s · %s %02d:%02d" % [zname.to_upper(), weather.display_name, int(weather.hour), int(fmod(weather.hour, 1.0) * 60.0)]
+	# C121 (playtest 2, RAID-13): the weather clock is labelled as the time of
+	# day so it isn't read as a second countdown beside the RAID timer.
+	var zline := "%s · %s · %s" % [zname.to_upper(), weather.display_name, time_of_day_label(weather.hour)]
 	lines.append(zline)
 	if revealed_timer > 0.0:
 		lines.append("POSITION REVEALED: %ds" % ceili(revealed_timer))
@@ -408,6 +411,12 @@ func _objective_text() -> String:
 	elif raid_clock and player_zone != "red":
 		lines.append("No Outer Yard exits left: go through a Red Yard gate")
 	return "\n".join(lines)
+
+
+## C121: "17:30 local" (in-world time of day, not the raid timer).
+static func time_of_day_label(hour: float) -> String:
+	var h := fposmod(hour, 24.0)
+	return "%02d:%02d local" % [int(h), int(fmod(h, 1.0) * 60.0)]
 
 
 ## Shows a centre banner. C18: banners never cut each other short or get
@@ -507,6 +516,10 @@ func end_run(extracted: bool) -> void:
 		_pay_raid_fame(zone)
 	if quit_severed:  # run integrity: say why on the LAST RUN board
 		GameState.last_report = "[Quit mid-run] " + GameState.last_report
+		GameState.save_game()
+	elif not extracted and timer_expired():  # C121 (playtest 2, RAID-8): and for a timeout
+		GameState.last_report = "[Raid timer expired] " + GameState.last_report
+		_mark_debrief_timeout()
 		GameState.save_game()
 	if not extracted and not quit_severed:  # C27: LAST RUN names the killer too
 		var kline := RunEndScreen.report_line(debrief)
@@ -744,9 +757,34 @@ func _build_raid_clock() -> void:
 		log_msg("Raid clock %s. Outer Yard beacons go dark one by one; from %s only Red Yard lifts fly." % [RaidClock.fmt(raid_clock.total), RaidClock.fmt(offline_at)])
 
 
+## C121: true when this run was severed by the raid clock running out.
+func timer_expired() -> bool:
+	return sever_reason.contains("RAID TIMER")
+
+
+## C121: the XP debrief (Progression.last_debrief) names the timeout too, so
+## the mech bay's RUN DEBRIEF says why the link was severed.
+func _mark_debrief_timeout() -> void:
+	if not Progression.last_debrief.is_empty():
+		Progression.last_debrief["reason"] = "Raid timer expired"
+		Progression._save()
+
+
+## C121: short audio sting for the 60 s beacon warnings (banners are easy to
+## miss mid-fight). Plays through the HUD's procedural Sfx when present.
+func _play_clock_sting() -> void:
+	clock_stings += 1
+	var fx: Variant = hud.get("fx") if hud else null
+	if fx is Node and is_instance_valid(fx):
+		var sfx: Variant = (fx as Node).get("sfx")
+		if sfx is Node and is_instance_valid(sfx) and (sfx as Node).has_method("play_2d"):
+			(sfx as Node).call("play_2d", "clock_sting", -4.0)
+
+
 func _on_extract_closing(point: ExtractPoint, secs: float) -> void:
 	log_msg("%s goes dark in %s." % [point.display_name, RaidClock.fmt(secs)])
 	if player_zone != "red":
+		_play_clock_sting()
 		_clock_banner("%s CLOSING\n%s to extract there" % [point.display_name.to_upper(), RaidClock.fmt(secs)], 3.5)
 
 

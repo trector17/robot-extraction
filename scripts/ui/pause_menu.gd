@@ -240,7 +240,7 @@ func quit_warning() -> Array:
 	var junk := bool(world.get("junk_run"))
 	var title := RunGuard.quit_warning(map_id, zone, junk)
 	var zname := String(MapDB.zone(map_id, zone).get("name", zone))
-	var body := "You're mid-run in the %s. Quitting counts as a severed link:\n" % zname
+	var body := "You're mid-run in %s. Quitting counts as a severed link:\n" % Grammar.the_(zname)
 	if junk:
 		body += "everything you're carrying is lost. The junkyard bot costs nothing: its parts and your gadget belt are safe."
 		body += "\n\nClosing the window or crashing counts the same."
@@ -594,7 +594,9 @@ func _refresh_profile() -> void:
 	if _build_stamp:
 		_build_stamp.text = BuildInfo.stamp() + "  ·  F8: bug report"
 	if _sub:
-		_sub.text = "LINK PAUSED  ·  REAL ECONOMY" if SaveProfile.is_real() else "LINK PAUSED  ·  PLAYTEST BANKROLL" if PlaytestMode.enabled() else "LINK PAUSED"
+		# Playtest 1 (HUB-13): only a deployed bot has a link to pause.
+		var head := "LINK PAUSED" if is_inside_tree() and RunGuard.live_world(get_tree()) != null else "PAUSED"
+		_sub.text = head + ("  ·  REAL ECONOMY" if SaveProfile.is_real() else "  ·  PLAYTEST BANKROLL" if PlaytestMode.enabled() else "")
 	if _profile_pick:
 		_profile_pick.select(maxi(0, SaveProfile.IDS.find(SaveProfile.active())))
 	if _profile_note:

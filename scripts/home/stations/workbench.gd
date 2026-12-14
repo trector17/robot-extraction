@@ -81,7 +81,7 @@ static func tool_block_reason(tool: String, tier: int) -> String:
 	if LootVault.tool_charges(tool) <= 0:
 		return "You have no %s charges." % Loot.item_name(tool)
 	if tool_opens(tool) < tier:
-		return "A %s can't open a %s (needs %s)." % [Loot.item_name(tool), Loot.crate_name(tier), Loot.item_name(LootVault.tool_needed_for(tier))]
+		return "%s can't open %s (needs %s)." % [Grammar.a_(Loot.item_name(tool), true), Grammar.a_(Loot.crate_name(tier)), Grammar.a_(Loot.item_name(LootVault.tool_needed_for(tier)))]
 	return ""
 
 
@@ -429,7 +429,7 @@ func _update_status() -> void:
 		"done":
 			status_label.text = "OPEN: +%d Cr and %d drop%s banked" % [int(last_result.get("credits", 0)), (last_result.get("drops", []) as Array).size(), "" if (last_result.get("drops", []) as Array).size() == 1 else "s"]
 		_:
-			status_label.text = "Click a crate on the rack." if not LootVault.vault.is_empty() else "No crates in your vault. Bring some home from the red zone."
+			status_label.text = "Click a crate on the rack." if not LootVault.vault.is_empty() else "No crates in your vault. Bring some home from a raid."
 
 
 # ---------------------------------------------------------------- focus

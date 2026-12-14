@@ -74,6 +74,7 @@ func _run() -> void:
 	_test_attach()
 	await _test_graze()
 	await _test_projectile_graze()
+	await _test_graze_recast()
 	await _test_guard()
 	await _test_parry()
 	await _test_no_melee()
@@ -231,6 +232,47 @@ func _test_projectile_graze() -> void:
 	await _physics(2)
 
 
+## A slug that grazes past the bot still hits a wall right behind it in
+## the same physics step (the segment is re-cast without the grazer).
+func _test_graze_recast() -> void:
+	_reset_player()
+	var g := DashGuard.of(player)
+	g.graze_left = 5.0
+	var wall := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(0.4, 6, 6)
+	cs.shape = bs
+	wall.add_child(cs)
+	arena.add_child(wall)
+	wall.global_position = Vector3(-2.5, 1.5, 0)
+	var shooter := _bot(SAW_BOT, Vector3(6, 0.3, 0), -PI / 2.0)
+	await _physics(2)
+	var proj: Node3D = ProjectileScript.new()
+	arena.add_child(proj)
+	var from := shooter.chest_point() + Vector3(-1.0, 0, 0)
+	var vel := Vector3(-600.0, 0, 0)  # one step spans the bot and the wall
+	from.z = player.chest_point().z
+	proj.call("setup", shooter, "weapon_l", from, vel,
+		{"gravity": 0.0, "splash_radius": 0.5, "direct_stagger": true}, 40.0, "kinetic", 40.0)
+	var grazes0 := g.grazes
+	var seen := {"exploded": false, "x": 99.0}
+	proj.tree_exiting.connect(func() -> void:
+		seen["exploded"] = bool(proj.get("exploded"))
+		seen["x"] = proj.global_position.x)
+	await _physics(2)
+	var exploded: bool = seen["exploded"]
+	var px: float = seen["x"]
+	check(g.grazes > grazes0, "fast slug grazed the bot")
+	check(exploded and absf(px - (-2.3)) < 0.15, "slug still hit the wall just behind the grazer (x %.2f)" % px)
+	if is_instance_valid(proj):
+		proj.queue_free()
+	shooter.queue_free()
+	wall.queue_free()
+	g.graze_left = 0.0
+	await _physics(2)
+
+
 func _test_guard() -> void:
 	_reset_player()
 	var g := DashGuard.of(player)
@@ -240,6 +282,9 @@ func _test_guard() -> void:
 	var open_energy := _weapon_hit("weapon_l", 20.0, "energy")
 	var speed0 := player.move_speed()
 	g.force_guard = true
+	# The fire check runs before the DashGuard child's physics tick: a fresh
+	# guard press must block it in the same frame.
+	check(not player._fire_input_allowed() and g.guarding, "fresh guard press blocks fire in the same frame")
 	await _physics(2)
 	check(g.guarding, "holding Guard raises the guard")
 	check(DashGuard.blocks_fire(player) and not player._fire_input_allowed(), "arms don't fire with the guard up")

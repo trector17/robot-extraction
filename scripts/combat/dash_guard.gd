@@ -164,9 +164,15 @@ static func speed_mult(r: Object) -> float:
 	return num("guard", "move_mult", 0.65) if g != null and g.guarding else 1.0
 
 
+## Syncs the guard with this frame's input first: PlayerRobot checks this
+## before the DashGuard child's _physics_process runs, so a fresh LT+RT
+## chord must lift the guard (and latch) here or both arms fire once.
 static func blocks_fire(r: Object) -> bool:
 	var g := of(r)
-	return g != null and (g.guarding or g._chord_latch)
+	if g == null:
+		return false
+	g._sync_guard()
+	return g.guarding or g._chord_latch
 
 
 # ------------------------------------------------------------------ state
@@ -197,15 +203,23 @@ func _physics_process(delta: float) -> void:
 	graze_left = maxf(0.0, graze_left - delta)
 	immune_left = maxf(0.0, immune_left - delta)
 	_flash = maxf(0.0, _flash - delta * 3.0)
+	_sync_guard()
+	if guarding:
+		guard_time += delta
+		robot.add_heat(num("guard", "heat_per_sec", 6.0) * delta)
+	_update_visuals(delta)
+
+
+## Reads the guard input and raises / drops the guard (idempotent within a
+## frame; guard_time and heat advance in _physics_process).
+func _sync_guard() -> void:
+	if robot == null or not is_instance_valid(robot):
+		return
 	_read_input()
 	var want := (guard_held or force_guard) and can_guard() and not robot.dead
 	if want and not guarding:
 		guard_time = 0.0
 	guarding = want
-	if guarding:
-		guard_time += delta
-		robot.add_heat(num("guard", "heat_per_sec", 6.0) * delta)
-	_update_visuals(delta)
 
 
 func _read_input() -> void:

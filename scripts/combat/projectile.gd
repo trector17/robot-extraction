@@ -70,9 +70,14 @@ func _physics_process(delta: float) -> void:
 	var q := PhysicsRayQueryParameters3D.create(from, to, Robot.RAY_MASK, exclude)
 	q.collide_with_areas = true
 	q.collide_with_bodies = true
-	var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	if not hit.is_empty() and _grazed(hit["collider"]):
-		hit = {}  # C72: slipped past a dashing bot; keep flying
+	var space := get_world_3d().direct_space_state
+	var hit := space.intersect_ray(q)
+	# C72: slipped past a dashing bot; re-cast the segment without it so a
+	# wall or bot just behind the grazer is still hit.
+	# Each graze adds that bot to `exclude`, so this ends.
+	while not hit.is_empty() and _grazed(hit["collider"]):
+		q.exclude = exclude
+		hit = space.intersect_ray(q)
 	if not hit.is_empty():
 		_impact(hit["position"], hit["collider"])
 		return

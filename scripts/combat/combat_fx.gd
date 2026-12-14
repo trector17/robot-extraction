@@ -32,7 +32,7 @@ static func muzzle_flash(muzzle: Node3D, dmg_type: String) -> void:
 	var g := Cfg.section("global")
 	var l := OmniLight3D.new()
 	l.light_color = color_for(dmg_type)
-	l.light_energy = float(g.get("muzzle_flash_energy", 3.0))
+	l.light_energy = float(g.get("muzzle_flash_energy", 3.0)) * A11y.flash_scale()  # C55
 	l.omni_range = float(g.get("muzzle_flash_range", 4.0))
 	l.shadow_enabled = false
 	muzzle.add_child(l)

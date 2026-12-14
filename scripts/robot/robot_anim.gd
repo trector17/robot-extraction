@@ -80,6 +80,7 @@ var _has_last := false
 var _gait := 0.0
 var _speed := 0.0
 var _t := 0.0
+var _step := 0   # footfall counter (C50 footstep sounds)
 
 
 func bind(r: Node3D) -> void:
@@ -118,6 +119,8 @@ func _process(delta: float) -> void:
 		(w["node"] as Node3D).rotate_x(-_speed * delta / maxf(0.05, float(w["radius"])))
 	var stride := clampf(abs_speed / 5.0, 0.0, 1.0)
 	_gait += delta * (1.5 + abs_speed * 1.1) * (1.0 if _speed >= 0.0 else -1.0)
+	if not hips.is_empty():
+		_footfall(stride)
 	for h in hips:
 		if not is_instance_valid(h["hip"]):
 			continue
@@ -468,3 +471,29 @@ func _land() -> void:
 func _topple_body(t: Transform3D) -> Transform3D:
 	var fall := Transform3D(Basis(_topple_axis, _topple_angle), Vector3.ZERO)
 	return Transform3D(Basis(), _topple_edge + Vector3(0, 0.02, 0)) * fall * Transform3D(Basis(), -_topple_edge) * t
+
+
+## A foot lands every half gait cycle (every quarter for spider legs):
+## tells SoundKit, which plays the player's own steps and nearby bots'.
+func _footfall(stride: float) -> void:
+	var kind := String(hips[0]["kind"])
+	var step := int(floor(_gait / (PI * (0.5 if kind == "spider" else 1.0))))
+	if step == _step:
+		return
+	_step = step
+	if stride > 0.2:
+		SoundKit.footstep(owner_robot(), kind, stride)
+
+
+## The Robot whose body this rig animates (C54's `_bot`, found at bind).
+## Previews with no Robot above them (garage bay, shop shelves) fall back
+## to root; a rig bound before its Robot was in place looks up once more.
+func owner_robot() -> Node3D:
+	if is_instance_valid(_bot):
+		return _bot
+	var n: Node = root
+	while n != null:
+		if n is Robot:
+			return n as Node3D
+		n = n.get_parent()
+	return root

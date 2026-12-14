@@ -13,6 +13,9 @@ extends Node3D
 ##     QUICK RESULT    settles it now; the result shows on the big screen
 ##   PILOT  25 Cr      pays, draws the rival and links you into real combat
 ##                     (RingFight scene); your skill decides, not the sim
+##   TITLE SHOT        once you've earned it (RingTitles), arms the next
+##                     SIM / PILOT entry as a title bout vs the champion. A
+##                     due title defense is your next entry, no button needed.
 ##
 ## After every ranked fight the terminal prints a result slip.
 ## Local frame: the customer stands at +Z looking -Z.
@@ -28,6 +31,7 @@ var btn_enter: HubClickable
 var btn_watch: HubClickable
 var btn_quick: HubClickable
 var btn_pilot: HubClickable
+var btn_title: HubClickable
 var slip: Node3D
 var _screen: Dictionary = {}
 var _minis: Array = []
@@ -67,7 +71,13 @@ func is_focused() -> bool:
 func _hint() -> String:
 	if not (arena.pending as Dictionary).is_empty():
 		return "Sim fight sealed: WATCH LIVE [2] or QUICK RESULT [3] (same result either way)   Esc: leave (the sealed fight waits)"
-	return "Pay %s: SIM BOUT [1] (the sim decides) or PILOT [4] (you fly it). The rival is drawn after you pay   Esc: leave" % HubUI.money(arena.ENTRY_FEE)
+	match String(arena.title_kind()):
+		"title":
+			return "TITLE SHOT armed: pay %s and SIM BOUT [1] or PILOT [4] against the champion. [5] stands it down   Esc: leave" % HubUI.money(arena.ENTRY_FEE)
+		"defense":
+			return "Title defense due: pay %s and SIM BOUT [1] or PILOT [4] against the top contender   Esc: leave" % HubUI.money(arena.ENTRY_FEE)
+	var extra := "   TITLE SHOT [5]" if RingTitles.shot_ready(arena.state()) else ""
+	return "Pay %s: SIM BOUT [1] (the sim decides) or PILOT [4] (you fly it). The rival is drawn after you pay%s   Esc: leave" % [HubUI.money(arena.ENTRY_FEE), extra]
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -81,6 +91,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_2: c = btn_watch
 			KEY_3: c = btn_quick
 			KEY_4: c = btn_pilot
+			KEY_5: c = btn_title
 		if c:
 			get_viewport().set_input_as_handled()
 			if c.enabled:
@@ -131,6 +142,18 @@ func press_pilot() -> void:
 	GameState.request_scene("ring")
 
 
+func press_title() -> void:
+	_press_anim(btn_title)
+	var err: String = arena.toggle_title_shot()
+	if err != "":
+		_flash(err, HubUI.BAD)
+		return
+	_beep("TITLE SHOT ARMED" if arena.title_armed else "TITLE SHOT STOOD DOWN", RingTitleCase.GOLD)
+	refresh()
+	if is_focused():
+		hub.set_hint(_hint())
+
+
 ## Prints a paper result slip from the console (after a ranked fight).
 func print_slip(summary: Dictionary) -> void:
 	if slip and is_instance_valid(slip):
@@ -138,10 +161,14 @@ func print_slip(summary: Dictionary) -> void:
 	var won := bool(summary.get("won", false))
 	var lines: Array = summary.get("lines", [])
 	var txt := "RANKED RING  -  RESULT SLIP\n%s\n" % ("VICTORY" if won else "DEFEAT")
+	if summary.has("season_end") and not summary.has("names"):
+		txt = "RANKED RING  -  SEASON REPORT\n"
 	for l in lines:
 		txt += String(l) + "\n"
-	# a receipt that feeds out of the slot in the console's front face
-	slip = ArenaProps.paper(self, Vector2(0.34, 0.36), Vector3(0.45, TOP - 0.02, SLOT_Z), txt.strip_edges(), 22,
+	# a receipt that feeds out of the slot in the console's front face; a
+	# title or season line makes it a longer slip
+	var extra := maxi(0, lines.size() - 5)
+	slip = ArenaProps.paper(self, Vector2(0.34, 0.36 + extra * 0.05), Vector3(0.45, TOP - 0.02, SLOT_Z), txt.strip_edges(), 22,
 		Color(0.03, 0.3, 0.1) if won else Color(0.35, 0.05, 0.05))
 	slip.rotation.x = PI / 2
 	slip.scale = Vector3(1, 1, 0.05)
@@ -187,22 +214,34 @@ func refresh() -> void:
 	var sealed := not (arena.pending as Dictionary).is_empty()
 	var lo: Dictionary = GameState.loadout
 	var st := GameState.compute_stats(lo)
-	var opp: int = int(arena.pending["opp"]) if sealed else -1
+	# a title bout's opponent is known before you pay (the champion, or the
+	# top contender for your belt)
+	var kind: String = String(arena.pending.get("bout", "")) if sealed else String(arena.title_kind())
+	var opp: int = int(arena.pending["opp"]) if sealed else int(arena.title_opponent(kind))
+	var known := sealed or opp >= 0
 	var key := "%s|%d|%d" % [JSON.stringify(lo), opp, int(arena.state()["fights"])]
 	if key != _shown_key:
 		_shown_key = key
 		ArenaProps.set_mini_robot(_minis[0], lo, "player")
-		if sealed:
+		if known:
 			ArenaProps.set_mini_robot(_minis[1], arena.pool[opp]["loadout"], "enemy")
-	_minis[1].visible = sealed  # the rival is a secret until you pay
+	_minis[1].visible = known  # the rival is a secret until you pay
 	var div := FameRank.division().to_upper()
 	var cls := ArenaRivals.weight_class(lo).to_upper()
-	(_screen["head"] as Label3D).text = "%s   -   %s CLASS" % [div, cls] if sealed else "%s   -   %s CLASS   -   CHOOSE HOW TO FIGHT" % [div, cls]
+	var bout_tag := RingTitles.bout_title(kind, FameRank.division())
+	if bout_tag != "":
+		(_screen["head"] as Label3D).text = bout_tag
+	else:
+		(_screen["head"] as Label3D).text = "%s   -   %s CLASS" % [div, cls] if sealed else "%s   -   %s CLASS   -   CHOOSE HOW TO FIGHT" % [div, cls]
 	(_screen["you"] as Label3D).text = "%s   RATING %d  %s\n%s %d KG   %s RANK\n%s" % [
 		String(arena.player_name()).to_upper().left(12), int(arena.player_elo()), arena.player_record(),
 		cls, int(st["weight"]), FameRank.rank_name().to_upper(), build_lines()]
 	(_screen["rival_tag"] as Label3D).text = "DRAWN RIVAL" if sealed else "RIVAL: DRAWN WHEN YOU PAY"
-	if sealed:
+	if kind == "title":
+		(_screen["rival_tag"] as Label3D).text = "CHAMPION"
+	elif kind == "defense":
+		(_screen["rival_tag"] as Label3D).text = "CHALLENGER"
+	if known:
 		var r: Dictionary = arena.pool[opp]
 		(_screen["rival"] as Label3D).text = "%s\n%s  -  %s\nSIM RATING %d   %d-%d\n\n%s" % [
 			String(r["name"]).to_upper(), String(r["team"]).to_upper(), String(r["cls"]).to_upper(),
@@ -220,6 +259,14 @@ func refresh() -> void:
 	elif err != "":
 		status = err.to_upper()
 		col = HubUI.BAD
+	elif kind != "":
+		var tp: float = arena.ranked_odds(opp)
+		var terms := RingTitles.bout_terms(kind)
+		status = "%s: BOOKMAKERS GIVE YOU ~%d%%   WIN +%s PURSE +%s BONUS +%d FAME%s   KO REPAIR UP TO %s" % [
+			"TITLE SHOT" if kind == "title" else "TITLE DEFENSE", int(round(tp * 100.0)), HubUI.money(int(arena.bout_purse(opp, kind))),
+			HubUI.money(int(terms["bonus"])), arena.WIN_FAME + int(terms["fame"]),
+			" AND THE BELT" if kind == "title" else "   LOSE AND THE BELT GOES", HubUI.money(arena.REPAIR_FULL)]
+		col = RingTitleCase.GOLD
 	else:
 		var p: float = arena.bracket_odds()  # sims of your real build vs each rival you can draw
 		var pr: Array = arena.bracket_purses()  # purse scales with the line vs the rival drawn
@@ -238,6 +285,16 @@ func refresh() -> void:
 	ArenaProps.set_button(btn_watch, sealed)
 	ArenaProps.set_button(btn_quick, sealed)
 	ArenaProps.set_button(btn_pilot, can_enter)
+	var ts: Dictionary = arena.state()
+	var title_txt := "TITLE SHOT"
+	if RingTitles.holds_belt(ts):
+		title_txt = "DEFENSE DUE" if RingTitles.defense_due(ts) else "CHAMPION"
+	elif arena.title_armed:
+		title_txt = "TITLE: ARMED"
+	elif not RingTitles.shot_ready(ts):
+		title_txt = "TITLE %d/%d" % [RingTitles.contender_wins(ts), RingTitles.shot_wins_needed()]
+	ArenaProps.set_button(btn_title, not sealed and not live and RingTitles.shot_ready(ts), title_txt)
+	btn_title.tooltip = RingTitles.title_line(ts).capitalize() if not RingTitles.shot_ready(ts) else ("Stand the title shot down" if arena.title_armed else "Arm a title shot: your next SIM or PILOT entry fights the %s champion" % FameRank.division())
 	btn_enter.tooltip = ("Pay %s and seal a sim fight vs a rival drawn from your bracket" % HubUI.money(arena.ENTRY_FEE)) if err == "" else err
 	btn_pilot.tooltip = ("Pay %s, draw a rival and fly the bout yourself" % HubUI.money(arena.ENTRY_FEE)) if err == "" else err
 	var wi := worn_info()
@@ -368,13 +425,14 @@ func _build() -> void:
 	panel.position = Vector3(0, TOP + 0.075, 0.16)
 	panel.rotation.x = 0.12
 	add_child(panel)
-	var bsz := Vector3(0.3, 0.04, 0.16)
-	btn_enter = ArenaProps.button(panel, bsz, Vector3(-0.51, 0, 0), "SIM BOUT  %d Cr" % arena.ENTRY_FEE, HubUI.GOOD.darkened(0.2), "Pay the entry and seal a sim fight", func(_b: int, _p: Vector3) -> void: press_enter(), 18)
-	btn_watch = ArenaProps.button(panel, bsz, Vector3(-0.17, 0, 0), "WATCH LIVE", HubUI.CYAN.darkened(0.25), "Watch the sealed fight live from the stands", func(_b: int, _p: Vector3) -> void: press_watch(), 18)
-	btn_quick = ArenaProps.button(panel, bsz, Vector3(0.17, 0, 0), "QUICK RESULT", MAGENTA_DARK, "Get the result now", func(_b: int, _p: Vector3) -> void: press_quick(), 18)
-	btn_pilot = ArenaProps.button(panel, bsz, Vector3(0.51, 0, 0), "PILOT  %d Cr" % arena.ENTRY_FEE, Color(1.0, 0.6, 0.1).darkened(0.2), "Pay the entry and fly the bout yourself: real combat in the ring", func(_b: int, _p: Vector3) -> void: press_pilot(), 18)
-	for i in 4:
-		var kl := HubFX.text(panel, Vector3(-0.51 + i * 0.34, 0.002, 0.12), "[%d]" % (i + 1), HubUI.DIM, 22, 0.0011)
+	var bsz := Vector3(0.26, 0.04, 0.16)
+	btn_enter = ArenaProps.button(panel, bsz, Vector3(-0.6, 0, 0), "SIM BOUT  %d Cr" % arena.ENTRY_FEE, HubUI.GOOD.darkened(0.2), "Pay the entry and seal a sim fight", func(_b: int, _p: Vector3) -> void: press_enter(), 15)
+	btn_watch = ArenaProps.button(panel, bsz, Vector3(-0.3, 0, 0), "WATCH LIVE", HubUI.CYAN.darkened(0.25), "Watch the sealed fight live from the stands", func(_b: int, _p: Vector3) -> void: press_watch(), 15)
+	btn_quick = ArenaProps.button(panel, bsz, Vector3(0.0, 0, 0), "QUICK RESULT", MAGENTA_DARK, "Get the result now", func(_b: int, _p: Vector3) -> void: press_quick(), 15)
+	btn_pilot = ArenaProps.button(panel, bsz, Vector3(0.3, 0, 0), "PILOT  %d Cr" % arena.ENTRY_FEE, Color(1.0, 0.6, 0.1).darkened(0.2), "Pay the entry and fly the bout yourself: real combat in the ring", func(_b: int, _p: Vector3) -> void: press_pilot(), 15)
+	btn_title = ArenaProps.button(panel, bsz, Vector3(0.6, 0, 0), "TITLE SHOT", RingTitleCase.GOLD.darkened(0.25), "Challenge your division's champion once you've earned it", func(_b: int, _p: Vector3) -> void: press_title(), 15)
+	for i in 5:
+		var kl := HubFX.text(panel, Vector3(-0.6 + i * 0.3, 0.002, 0.12), "[%d]" % (i + 1), HubUI.DIM, 22, 0.0011)
 		kl.rotation.x = -PI / 2
 	# slip printer slot in the front face, with a little ready light
 	RobotBuilder.add_box(self, Vector3(0.4, 0.035, 0.02), Vector3(0.45, TOP - 0.02, SLOT_Z - 0.005), Color(0.02, 0.02, 0.02))

@@ -7,7 +7,8 @@ extends RefCounted
 ##
 ## Repair, refine and fuse cost Scrap plus Credits (C76: recurring Credit
 ## sinks, tuned in data/workshop.json by tier). Fabricate, research and
-## break down stay Scrap only.
+## break down stay Scrap only. Refining to Refined+ rolls affixes and the
+## affix reroll costs Scrap plus Credits too (C77, data/workshop.json reroll).
 
 const MAX_STARS := 3
 const DATA_PATH := "res://data/workshop.json"
@@ -405,6 +406,120 @@ static func refine(uid: String) -> String:
 		return why
 	_pay(c, cr, "workshop_refine")
 	inst["refine"] = int(inst["refine"]) + 1
+	last_affix_note = _refine_affix(inst)
+	GameState.save_game()
+	return ""
+
+
+# ----------------------------------------------------------------- affixes
+## C77 (H21): refining rolls affixes, and the Affixes tab rerolls one.
+## Player-facing note from the last refine or reroll ("New affix: Cooled -18% heat").
+static var last_affix_note: String = ""
+static var _rng: RandomNumberGenerator = null
+
+
+## The RNG for affix rolls. Tests may seed it.
+static func rng() -> RandomNumberGenerator:
+	if _rng == null:
+		_rng = RandomNumberGenerator.new()
+		_rng.randomize()
+	return _rng
+
+
+## Affix count a copy should have at its effective tier (loot.json tiers[].affixes).
+static func affix_target(inst: Dictionary) -> int:
+	return int(Loot.tier_info(Loot.effective_tier(inst)).get("affixes", 0))
+
+
+## After a refine: add affixes up to the new tier's count; if the part
+## already has that many, upgrade its weakest roll instead. Returns a note.
+static func _refine_affix(inst: Dictionary) -> String:
+	var target := affix_target(inst)
+	if target <= 0:
+		return ""
+	var id := String(inst["id"])
+	var afx: Array = (inst.get("affixes", []) as Array).duplicate(true)
+	var added: Array[String] = []
+	while afx.size() < target:
+		var af := Loot.roll_one_affix(id, rng(), afx)
+		if af.is_empty():
+			break
+		afx.append(af)
+		added.append(Loot.describe_affix(af))
+	inst["affixes"] = afx
+	if not added.is_empty():
+		return "New affix: %s." % ", ".join(added)
+	var wi := -1
+	for i in afx.size():
+		var q := Loot.affix_quality(afx[i])
+		if q < 0.999 and (wi < 0 or q < Loot.affix_quality(afx[wi])):
+			wi = i
+	if wi < 0:
+		return ""
+	var before := Loot.describe_affix(afx[wi])
+	var min_q := float((data().get("refine_affix", {}) as Dictionary).get("upgrade_min_q", 0.5))
+	var q0 := maxf(Loot.affix_quality(afx[wi]), min_q)
+	afx[wi] = {"id": String(afx[wi]["id"]), "value": Loot.roll_affix_value(String(afx[wi]["id"]), rng(), q0)}
+	inst["affixes"] = afx
+	return "Affix upgraded: %s → %s." % [before, Loot.describe_affix(afx[wi])]
+
+
+## Any non-junk part with at least one affix can be rerolled (heads and AI
+## chips included: rerolling doesn't touch condition).
+static func can_reroll(uid: String) -> bool:
+	var inst := GameState.get_instance(uid)
+	if inst.is_empty() or _part(inst).is_empty() or bool(_part(inst).get("junk", false)):
+		return false
+	return not (inst.get("affixes", []) as Array).is_empty()
+
+
+static func _reroll_price(uid: String, table: String) -> int:
+	var inst := GameState.get_instance(uid)
+	if inst.is_empty():
+		return 0
+	var rr: Dictionary = data().get("reroll", {})
+	var tab: Dictionary = rr.get(table, {})
+	var tname := PartDB.TIER_NAMES[clampi(Loot.effective_tier(inst), 0, PartDB.TIER_NAMES.size() - 1)]
+	var base := float(tab.get(tname, tab.get("Refined", 0)))
+	return int(round(base * (1.0 + float(rr.get("growth", 0.5)) * int(inst.get("rerolls", 0)))))
+
+
+static func reroll_cost(uid: String) -> int:
+	return _reroll_price(uid, "scrap")
+
+
+static func reroll_credits(uid: String) -> int:
+	return _reroll_price(uid, "credits")
+
+
+## Rerolls affix number `index` of `uid` into a fresh affix (any type that
+## fits and isn't already on the part, its own type included). The other
+## affixes stay as they are.
+static func reroll_affix(uid: String, index: int) -> String:
+	var inst := GameState.get_instance(uid)
+	if inst.is_empty():
+		return "Part not found."
+	if not can_reroll(uid):
+		return "This part has no affixes to reroll."
+	var afx: Array = (inst["affixes"] as Array).duplicate(true)
+	if index < 0 or index >= afx.size():
+		return "No such affix."
+	var c := reroll_cost(uid)
+	var cr := reroll_credits(uid)
+	var why := short_message("reroll", c, cr)
+	if why != "":
+		return why
+	var others := afx.duplicate()
+	others.remove_at(index)
+	var af := Loot.roll_one_affix(String(inst["id"]), rng(), others)
+	if af.is_empty():
+		return "No affix fits this part."
+	_pay(c, cr, "workshop_reroll")
+	var before := Loot.describe_affix(afx[index])
+	afx[index] = af
+	inst["affixes"] = afx
+	inst["rerolls"] = int(inst.get("rerolls", 0)) + 1
+	last_affix_note = "%s → %s." % [before, Loot.describe_affix(af)]
 	GameState.save_game()
 	return ""
 

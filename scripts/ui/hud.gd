@@ -910,7 +910,7 @@ func _process(delta: float) -> void:
 		heat_label.text = "HEAT %d%%" % int(player.heat)
 		heat_label.add_theme_color_override("font_color", Color(1, 1, 1))
 
-	cargo_label.text = "Cargo %s · %d Scrap  [Tab] bag" % [player.cargo_cells_text(), player.cargo_scrap]
+	cargo_label.text = "Cargo %s · %d Scrap · %s  [Tab] bag" % [player.cargo_cells_text(), player.cargo_scrap, HaulValue.haul_text(player)]  # C29
 	if inventory_screen != null and (player.dead or _run_over()):
 		close_inventory()
 	objective_label.text = objective_text if objective_text != "" else "Rogue bots active: %d\nReach a green EXTRACT beacon and hold for 5s to bank your haul." % enemies_left

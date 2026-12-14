@@ -2,7 +2,7 @@ extends Node
 ## Pilot progression test: XP curve and level-ups, XP counted from real
 ## DeployWorld runs (kills, searches, salvage, extract) and the death
 ## fraction, perk buying / prerequisites / respec, every perk changing its
-## number in the real system, daily challenges (tracking + payout), save and
+## number in the real system, Job Board jobs (tracking + payout at the board), save and
 ## load (including saves from before progression), and the Pilot screen and
 ## run debrief opening from the hub terminal and the mech bay.
 ## Uses separate save files, so your real saves are untouched.
@@ -75,18 +75,21 @@ func _enemy(zone: String, exclude: Array = []) -> EnemyRobot:
 	return null
 
 
+## Pins these Job Board jobs as tracked (C44; the test may track more than
+## the board's cap).
 func _set_challenges(ids: Array) -> void:
-	var list: Array = []
+	var taken := {}
 	for id in ids:
-		list.append({"id": id, "progress": 0, "done": false, "paid": false})
-	Progression.challenges = {"day": DAY, "list": list}
+		var e := {"progress": 0, "told": false}
+		if JobBoard.def(String(id)).has("stat"):
+			e["base"] = JobBoard.counter(String(JobBoard.def(String(id))["stat"]))
+		taken[String(id)] = e
+	HubState.flags["jobs"] = {"date": DAY, "offers": ids.duplicate(), "taken": taken, "claimed": []}
 
 
 func _entry(id: String) -> Dictionary:
-	for e in Progression.active_challenges():
-		if String(e["id"]) == id:
-			return e
-	return {}
+	var st := JobBoard.status(id)
+	return {"progress": JobBoard.progress(id), "done": st in ["ready", "claimed"], "paid": st == "claimed"}
 
 
 func _all_perks_maxed() -> Dictionary:
@@ -114,7 +117,6 @@ func _run() -> void:
 	await _test_melee_source()
 	await _test_death_run()
 	await _test_perk_effects()
-	_test_challenge_roll()
 	_test_save_load()
 	await _test_hub_screen()
 	await _test_garage_screen()
@@ -231,7 +233,7 @@ func _test_xp_run() -> void:
 	# Melee elite kills feed the challenge.
 	tracker.note_kill("elite", true)
 	tracker.note_kill("elite", true)
-	check(bool(_entry("elite_melee")["done"]), "challenge 'Kill 2 elites with melee' tracked live")
+	check(bool(_entry("elite_melee")["done"]), "job 'Kill 2 elites with melee' tracked live")
 	# Real container searches through LootInteract.
 	var searched := 0
 	for c in get_tree().get_nodes_in_group(LootContainer.GROUP):
@@ -242,7 +244,7 @@ func _test_xp_run() -> void:
 			if searched >= 3:
 				break
 	check(tracker.total_searches() == 3, "3 container searches counted")
-	check(int(_entry("rummager")["progress"]) == 3 and not bool(_entry("rummager")["done"]), "run challenge progress tracked (3 / 10)")
+	check(int(_entry("rummager")["progress"]) == 3 and not bool(_entry("rummager")["done"]), "one-run job progress tracked (3 / 10)")
 	# Leftover pickup on a searched container doesn't count again.
 	for c in get_tree().get_nodes_in_group(LootContainer.GROUP):
 		if (c as LootContainer).is_searched:
@@ -274,12 +276,12 @@ func _test_xp_run() -> void:
 	check(lines.get("Extraction bonus", 0) == 150, "extract bonus")
 	check(lines.get("Time linked", 0) == 24, "survival XP: 120 s = 24 XP")
 	check(int(d["run_xp"]) == int(expect["run_xp"]) and float(d["death_fraction"]) == 1.0, "full run XP banked on extract (%d)" % int(d["run_xp"]))
-	var ch: Array = d["challenges"]
-	check(ch.size() == 1 and String(ch[0]["id"]) == "elite_melee", "finished challenge paid at run end")
-	check(Progression.xp - xp0 == int(d["total"]) and int(d["total"]) == int(d["run_xp"]) + 350, "XP banked = run XP + challenge XP (%d)" % int(d["total"]))
-	check(HubState.credits == cr0 + 150 and HubState.ledger_total("credits", "pilot_challenge") >= 150, "challenge Credits paid through the ledger")
-	check(bool(_entry("elite_melee")["paid"]), "challenge marked paid (no double payout)")
-	check(int(_entry("scrapper")["progress"]) == 5, "day challenge counts kills across the run (5)")
+	check(Progression.xp - xp0 == int(d["total"]) and int(d["total"]) == int(d["run_xp"]), "XP banked = run XP; job pay waits at the Job Board (%d)" % int(d["total"]))
+	check(JobBoard.status("elite_melee") == "ready" and HubState.credits == cr0, "finished job is ready to tear off, not paid yet")
+	var xp1 := Progression.xp
+	check(JobBoard.claim("elite_melee") and Progression.xp == xp1 + 350 and HubState.credits == cr0 + 150 and HubState.ledger_total("credits", "job") >= 150, "tearing the job off pays its XP and Credits through the ledger")
+	check(bool(_entry("elite_melee")["paid"]) and not JobBoard.claim("elite_melee"), "job marked paid (no double payout)")
+	check(int(_entry("scrapper")["progress"]) == 5, "kill job counts kills across the run (5)")
 	check(int(Progression.lifetime.get("runs", 0)) == 1 and int(Progression.lifetime.get("kills", 0)) == 5, "lifetime record updated")
 	check(Progression.level() >= 2, "a solid run levels a new pilot (level %d)" % Progression.level())
 	await _free_world(w)
@@ -543,54 +545,10 @@ func _test_perk_effects() -> void:
 	var cr0 := HubState.credits
 	w.end_run(true)
 	var d := Progression.last_debrief
-	check(bool(_entry("cold_red_extract")["done"]) and HubState.credits == cr0 + 175, "challenge 'Extract from the Red Yard without venting' completes and pays")
+	check(bool(_entry("cold_red_extract")["done"]) and JobBoard.claim("cold_red_extract") and HubState.credits == cr0 + 175, "job 'Extract from the Red Yard without venting' completes and pays at the board")
 	check(float(d["red_mult"]) == float(Progression.xp_cfg()["red_yard_mult"]), "Red Yard XP multiplier applied (x%.1f)" % float(d["red_mult"]))
 	await _free_world(w)
 	Progression.perks = {}
-
-
-# -------------------------------------------------------------- challenges
-func _test_challenge_roll() -> void:
-	print("-- daily challenge roll")
-	Progression.challenges = {}
-	Progression.today_override = DAY
-	var a := Progression.active_challenges().map(func(e: Dictionary) -> String: return String(e["id"]))
-	Progression.challenges = {}
-	var b := Progression.active_challenges().map(func(e: Dictionary) -> String: return String(e["id"]))
-	check(a.size() == 3 and a == b, "3 challenges, same picks for the same day (%s)" % str(a))
-	var uniq := {}
-	for id in a:
-		uniq[id] = true
-	check(uniq.size() == 3, "today's challenges are all different")
-	var differs := false
-	for i in 8:
-		Progression.today_override = "2027-01-%02d" % (i + 1)
-		Progression.challenges = {}
-		if Progression.active_challenges().map(func(e: Dictionary) -> String: return String(e["id"])) != a:
-			differs = true
-	check(differs, "challenges rotate on other days")
-	Progression.today_override = "2026-12-13"
-	Progression.challenges = {"day": DAY, "list": [{"id": "scrapper", "progress": 9, "done": false, "paid": false}]}
-	check(int(Progression.active_challenges()[0]["progress"]) == 0 and String(Progression.challenges["day"]) == "2026-12-13", "a new day rolls a fresh set")
-	Progression.today_override = DAY
-	_set_challenges(["scrapper", "rummager", "stripper"])
-	Progression.challenge_progress("kills", 10)
-	Progression.challenge_progress("kills", 10)
-	check(int(_entry("scrapper")["progress"]) == 15 and bool(_entry("scrapper")["done"]), "day challenge adds up and caps at its target")
-	Progression.challenge_progress("searches", 4, true)
-	Progression.challenge_progress("searches", 2, true)
-	check(int(_entry("rummager")["progress"]) == 4, "run challenge keeps the best run (4)")
-	# A run that crosses midnight: yesterday's finished challenge still pays.
-	var sdef := Progression.challenge_def("scrapper")
-	var hs0 := HubState.credits
-	Progression.today_override = "2026-12-13"
-	Progression.challenge_progress("kills", 1)  # a kill after midnight rolls the day mid-run
-	var paid := Progression.collect_challenge_rewards()
-	var got_scrapper := paid.any(func(e: Dictionary) -> bool: return String(e["id"]) == "scrapper")
-	check(got_scrapper and HubState.credits == hs0 + int(sdef.get("credits", 0)), "a challenge finished before midnight is paid after the day rolls over")
-	check(Progression.unpaid_carry().is_empty() and String(Progression.challenges["day"]) == "2026-12-13", "carried challenge paid once, new day active")
-	check(Progression.collect_challenge_rewards().filter(func(e: Dictionary) -> bool: return String(e["id"]) == "scrapper").is_empty(), "carried challenge is not paid twice")
-	Progression.today_override = DAY
 
 
 # ------------------------------------------------------------- save / load
@@ -602,15 +560,18 @@ func _test_save_load() -> void:
 	Progression.buy_perk("heat_sinks")
 	Progression.buy_perk("quick_hands")
 	_set_challenges(["scrapper", "rummager", "stripper"])
-	Progression.challenge_progress("strips", 3)
+	JobBoard.bump("strips", 3)
 	Progression.last_debrief = {"total": 123, "seen": true}
 	GameState.save_game()
+	HubState.save_game()
+	HubState.flags = {}
+	HubState.load_game()
 	var xp := Progression.xp
 	Progression.reset()
 	GameState.load_game()
 	check(Progression.xp == xp and Progression.level() == 7, "XP and level survive save/load (level %d)" % Progression.level())
 	check(Progression.rank("heat_sinks") == 2 and Progression.rank("quick_hands") == 1, "perk ranks survive save/load")
-	check(int(_entry("stripper")["progress"]) == 3, "challenge progress survives save/load")
+	check(int(_entry("stripper")["progress"]) == 3, "job progress survives save/load")
 	check(int(Progression.last_debrief.get("total", 0)) == 123, "last debrief survives save/load")
 	# A save from before progression existed.
 	var f := FileAccess.open(GameState.save_path, FileAccess.READ)
@@ -641,6 +602,7 @@ func _test_hub_screen() -> void:
 	HubState.profile["created"] = true
 	var hub: Hub = HubScript.new()
 	add_child(hub)
+	_set_challenges(["scrapper", "rummager"])
 	await frames(10)
 	check(hub.module("pilot_terminal") != null, "pilot_terminal hub module loaded")
 	var term: HubInteractable = null
@@ -656,7 +618,7 @@ func _test_hub_screen() -> void:
 	check(screen != null and screen.is_inside_tree(), "terminal opens the Pilot screen as a hub panel")
 	if screen:
 		check(screen.tree_view.nodes.size() == Progression.perk_defs().size(), "perk tree shows every perk node")
-		check(screen.challenge_box.get_child_count() == 3, "screen lists 3 daily challenges")
+		check(screen.challenge_box.get_child_count() == 2, "screen lists the 2 tracked jobs")
 		check(screen.level_label.text == "5" and screen.points_label.text == "4", "header shows level 5 and 4 points")
 		check(screen.buy("soft_touch") == "" and Progression.rank("soft_touch") == 1, "buying a perk from the screen works")
 		await frames(2)

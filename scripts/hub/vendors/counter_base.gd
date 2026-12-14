@@ -1,6 +1,6 @@
 extends Node3D
 ## Shared bits for the in-world Vendor Row counters (broker, scrap scale,
-## contract board, ramen bar). Each counter is a Node3D placed at its stall
+## job board, ramen bar). Each counter is a Node3D placed at its stall
 ## centre (local +X runs from the plaza into the shop, local Z along the
 ## row), owns the camera focus while the player uses it, and talks through
 ## its shopkeeper's speech bubble.

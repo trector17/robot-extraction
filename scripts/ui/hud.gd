@@ -90,6 +90,7 @@ var objective_text: String = ""   # set by the deployment; overrides the default
 ## Guided first run (C22): the FIRST SHIFT step, then the NEXT UNLOCK line.
 ## Only shown in a real run (GameState.in_run()), not in Ring bouts.
 var guide_label: Label
+var jobs_label: Label   # tracked Job Board jobs (C44)
 var _guide_t: float = 0.0
 ## Cargo grid screen (scripts/inventory/inventory_screen.gd), open while not null.
 var inventory_screen: InventoryScreen = null
@@ -241,6 +242,12 @@ func _build() -> void:
 	guide_label.autowrap_mode = TextServer.AUTOWRAP_WORD
 	guide_label.visible = false
 	tr.add_child(guide_label)
+	jobs_label = _label("", 15, Color(1.0, 0.78, 0.45))
+	jobs_label.name = "JobsLine"
+	jobs_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	jobs_label.autowrap_mode = TextServer.AUTOWRAP_WORD
+	jobs_label.visible = false
+	tr.add_child(jobs_label)
 	cargo_label = _label("", 18, Color(1.0, 0.85, 0.4))
 	cargo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	cargo_label.autowrap_mode = TextServer.AUTOWRAP_WORD
@@ -672,11 +679,16 @@ func _update_guide(rdelta: float) -> void:
 		return
 	_guide_t = 0.5
 	guide_label.visible = GameState.in_run()
+	jobs_label.visible = false
 	if not guide_label.visible:
 		return
 	if not FirstRun.is_marked("loot") and FirstRun.has_looted(player):
 		FirstRun.mark("loot")
 	guide_label.text = FirstRun.run_text(FirstRun.current())
+	# Tracked Job Board jobs with live progress (C44).
+	var jl := JobBoard.hud_lines()
+	jobs_label.visible = not jl.is_empty()
+	jobs_label.text = "\n".join(jl)
 
 
 func _process(delta: float) -> void:

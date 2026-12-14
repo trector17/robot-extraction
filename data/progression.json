@@ -1,5 +1,5 @@
 {
-  "_readme": "Pilot progression tuning (scripts/progression/). xp_curve: XP needed to go from level L to L+1 = round_to(base + per_level * (L-1)^exponent). xp: points per run event; red_yard_mult multiplies the run total when the run entered the Red Yard; death_fraction is the share banked when the link is severed (challenge XP is always paid in full). perks: effects are per rank; Perks.mult(key) = 1 + sum(rank * value), Perks.add(key) = sum(rank * value). requires = every listed perk at that rank; requires_any = at least one of them; branch_points = points already spent in the branch. challenges: 3 are picked per day from the pool with a date seed. scope run = must happen in one run (best run is kept), day = adds up over the day.",
+  "_readme": "Pilot progression tuning (scripts/progression/). xp_curve: XP needed to go from level L to L+1 = round_to(base + per_level * (L-1)^exponent). xp: points per run event; red_yard_mult multiplies the run total when the run entered the Red Yard; death_fraction is the share banked when the link is severed. perks: effects are per rank; Perks.mult(key) = 1 + sum(rank * value), Perks.add(key) = sum(rank * value). requires = every listed perk at that rank; requires_any = at least one of them; branch_points = points already spent in the branch. Daily jobs (old challenges) live in data/jobs.json.",
   "xp_curve": {"base": 300, "per_level": 90, "exponent": 1.45, "round_to": 10, "max_level": 30},
   "xp": {
     "kill": {"normal": 25, "elite": 60, "rival": 250, "boss": 400},
@@ -58,20 +58,5 @@
      "desc": "%d%% more Scrap from wrecks.", "effects": {"wreck_scrap": 0.2}, "requires_any": ["cargo_lattice", "long_scanner"]},
     {"id": "ghost_protocol", "branch": "scav", "name": "Ghost Protocol", "ranks": 1, "pos": [1, 3],
      "desc": "Red Yard gate scans reveal you for %d%% less time.", "effects": {"gate_scan": -0.6}, "requires": {"scrap_sense": 1}, "branch_points": 6}
-  ],
-  "challenges_per_day": 3,
-  "challenges": [
-    {"id": "refined_haul", "type": "extract_refined", "target": 3, "scope": "run", "name": "Extract with 3 Refined+ parts in your cargo", "xp": 300, "credits": 120},
-    {"id": "elite_melee", "type": "elite_melee_kills", "target": 2, "scope": "day", "name": "Kill 2 Red Yard elites with melee", "xp": 350, "credits": 150},
-    {"id": "cold_red_extract", "type": "red_extract_no_vent", "target": 1, "scope": "run", "name": "Extract from the Red Yard without venting", "xp": 400, "credits": 175},
-    {"id": "scrapper", "type": "kills", "target": 15, "scope": "day", "name": "Take down 15 bots", "xp": 250, "credits": 90},
-    {"id": "rummager", "type": "searches", "target": 10, "scope": "run", "name": "Search 10 containers in one run", "xp": 220, "credits": 80},
-    {"id": "safecracker", "type": "secure_searches", "target": 4, "scope": "day", "name": "Search 4 lockers, server racks or safes", "xp": 200, "credits": 80},
-    {"id": "stripper", "type": "strips", "target": 6, "scope": "day", "name": "Strip 6 parts from wrecks", "xp": 200, "credits": 70},
-    {"id": "crate_runner", "type": "extract_crate", "target": 1, "scope": "run", "name": "Extract while hauling a locked crate", "xp": 260, "credits": 110},
-    {"id": "untouched", "type": "extract_untouched", "target": 1, "scope": "run", "name": "Extract without losing a single part", "xp": 240, "credits": 90},
-    {"id": "rival_hunter", "type": "rival_kills", "target": 1, "scope": "day", "name": "Down a rival pilot", "xp": 400, "credits": 200},
-    {"id": "warden", "type": "boss_kills", "target": 1, "scope": "day", "name": "Take down the Vault Warden", "xp": 600, "credits": 300},
-    {"id": "speed_run", "type": "extract_fast", "target": 1, "scope": "run", "params": {"seconds": 360, "parts": 3}, "name": "Extract within 6 minutes with 3+ parts", "xp": 260, "credits": 100}
   ]
 }

@@ -121,7 +121,7 @@ Finding your way: the **Plaza directory** board on the Base's east wall, right o
 | Plaza | Directory board and floor guide lines, statue of the Brass Tusk, billboard and news ticker, a crowd of pilots, 5 named NPCs with tips, the HOME PIPE kiosk (home lots from level 5) |
 | The Ring (north) | Ranked Ring fights (25 Cr entry, wins pay Credits and Fame): choose SIM BOUT or PILOT (you fly it) before the rival is drawn from your rating band. Your Fame rank sets your division. Watch live with 3 cameras, replay shelf, bet Chips on exhibition fights at the bookie's booth. Parts are never lost in the Ring |
 | Lucky Bolt Casino (west) | Cashier (Credits to Chips), 2 blackjack tables, roulette, 4 slot machines, bar. Session timer and net win/loss shown inside |
-| Vendor Row (east) | Gearhead's Salvage (buy parts; sell parts, valuables and collection sets at full price), Scrap Exchange, contract board, Quartermaster (Red Yard supplies, crates and keys by Fame rank), Threadbare Tailor (pilot cosmetics), Rust Ramen |
+| Vendor Row (east) | Gearhead's Salvage (buy parts; sell parts, valuables and collection sets at full price), Scrap Exchange, Job Board, Quartermaster (Red Yard supplies, crates and keys by Fame rank), Threadbare Tailor (pilot cosmetics), Rust Ramen |
 | Neon Nook Arcade (east) | 3 original minigames (Scrap Stacker, Rivet Rush, Core Breach), tickets and prize counter, claw machine |
 | Base (home lot, level 5+) | Your own link rig, robot hangar with the Robot Assembly (higher marks fit higher tiers), mirror (change your look), Wanted board, Neural Link terminal, run board, and stations you build: Workbench (crack crates free with your own tools), Bunk, Recycler, Repair Dock and more |
 
@@ -248,9 +248,9 @@ Your pilot levels up across runs. Open the **Pilot screen** with the **PILOT** b
 ![Pilot screen](docs/screenshots/pilot.png)
 
 - **Pilot XP, levels 1-30.** XP comes from kills (rogue bot 25, Red Yard elite 60, rival pilot 250, Vault Warden 400), containers searched (12-35 by kind), parts in your cargo (20 + 10 per tier), locked crates extracted (120 per tier), time linked, and +150 for extracting. Visiting the Red Yard multiplies the run by 1.5. You bank the full amount on extract and 35% when the link is severed. Reaching level 30 takes roughly 140k XP.
-- **Run debrief.** Back in the mech bay a breakdown tallies every XP line, any challenges paid, and fills the XP bar. A toast pops on each level-up.
+- **Run debrief.** Back in the mech bay a breakdown tallies every XP line, names any finished jobs, and fills the XP bar. A toast pops on each level-up.
 - **Neural Link perk tree.** 1 point per level, 18 perks in 3 branches (Frame & Survival, Weapons & Heat, Scavenging & Stealth). Most have 2-3 ranks, need a parent perk, and each branch ends in a capstone that needs 6 points in the branch (Last Stand, Cold Start, Ghost Protocol). Perks change real numbers: damage taken, part health, dash cooldown, run wear, extract channel time, heat dissipation and generation, weapon damage, intact-salvage chance, strip/search/lift speed, search noise, cargo, scanner range, wreck Scrap, gate scan time. Click a node to see now/next values; double-click or **UNLOCK** to buy. **Respec** refunds every point for Credits (150 + 20 per point).
-- **Daily challenges.** 3 run challenges a day from a pool of 12, picked by date. They track live (a log line and banner when one completes) and pay XP and Credits when the run ends. They are separate from the Vendor Row contract board.
+- **Job Board.** One board on Vendor Row pins 4 jobs a day (3 run jobs, 1 hub job) from one pool (`data/jobs.json`, the old challenges and contracts merged). It only rolls jobs your pilot level and unlocked maps allow, so a new pilot never gets a Red Yard boss. Click a note to track it (2 at most): tracked jobs show with progress on the in-run HUD and the Pilot screen, keep their progress across days, and can be dropped by clicking the note twice. Targets fit one or two runs. A finished note glows: tear it off for its XP, Credits and Fame. Old saves migrate (accepted contracts and unpaid challenges carry over).
 
 Tune everything in `data/progression.json`. Details: [docs/progression.md](docs/progression.md).
 
@@ -288,12 +288,12 @@ godot --headless --path . res://tests/flow_test.tscn    # end-to-end: hub → li
 |---|---|
 | `flow_test` | The integrated demo loop through the real main scene |
 | `smoke_test` | Core combat, salvage, extraction and death rules (classic yard) |
-| `hub_test` | Hub city, Pilot Bay, home base, vendors, Fame ranks, arena, casino, arcade, contracts, wayfinding |
+| `hub_test` | Hub city, Pilot Bay, home base, vendors, Fame ranks, arena, casino, arcade, Job Board notes, wayfinding |
 | `builder_test`, `garage_test`, `companion_test` | Part catalog, mech bay UI, workshop, companion logic chips |
 | `deploy_test`, `world_gen_test`, `director_test`, `weather_test`, `minimap_test` | Rustfield map, zones, enemies and rivals, weather, minimap |
 | `loot_test`, `loot_world_test`, `salvage_test` | Drop tables, containers, crates, Salvage Bay |
 | `events_test` | Raid events, terminals, hacking minigame, run report |
-| `progression_test` | Pilot XP curve, XP from a real Rustfield run, death fraction, perk rules and every perk's effect, daily challenges, saves, Pilot screen from hub and mech bay |
+| `progression_test` | Pilot XP curve, XP from a real Rustfield run, death fraction, perk rules and every perk's effect, Job Board tracking in a run, saves, Pilot screen from hub and mech bay |
 | `inventory_test` | Grid bag, footprints, attachments, stash saves, cargo grid in a run, both inventory screens |
 | `nemesis_test` | Callsigns (deterministic, unique), roster save/load (and old saves), trait AI hooks, a real Red Yard run: rival kills you and steals the actual part, nemesis returns announced with it fitted, kill them and recover it, bounty paid only on extract, revenge, retirement, Wanted board in the Base |
 | `gadgets_test` | Gadget data, belt save/load (and old saves), every gadget effect, garage panel, a scripted run with keys (lost on death, kept on extract) |
@@ -315,7 +315,7 @@ scripts/inventory/       Grid inventory (cargo bag, stash), attachments, invento
 scripts/gadgets/         Gadget belt: data, belt rules, effects and VFX, HUD widget, garage panel
 scripts/abilities/       Core abilities (Overdrive): data, effects and VFX, AI use, HUD widget
 scripts/nemesis/         Rival nemeses: persistent rival roster, per-run hooks (steals, bounties), Wanted board
-scripts/progression/     Pilot XP and levels, perk tree (Perks helper), daily challenges, run tracker, Pilot screen
+scripts/progression/     Pilot XP and levels, perk tree (Perks helper), Job Board, run tracker, Pilot screen
 scripts/robot/           Shared robot: per-part damage, heat, weapons, wrecks, player and AI
 scripts/yard/, ui/       Classic small yard (used by smoke_test) and the in-run HUD
 data/                    All tuning numbers

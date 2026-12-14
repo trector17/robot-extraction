@@ -2,12 +2,11 @@ class_name VendorLogic
 extends RefCounted
 ## Rules for Vendor Row (pure logic, no nodes) so they can be tested
 ## without the 3D storefronts: part prices, the daily rotating stock, the
-## Scrap Exchange, Rust Ramen and the daily contract board.
+## Scrap Exchange and Rust Ramen (daily jobs: JobBoard).
 ## Tuning lives in data/hub/vendors.json.
 ##
 ## Persistent state lives in HubState.flags:
 ##   "vendor_stock": {"date": "YYYY-MM-DD", "bought": {part_id: n}}
-##   "contracts":    {"date": d, "offers": [ids], "active": {id: baseline}, "claimed": [ids]}
 
 const DATA_PATH := "res://data/hub/vendors.json"
 
@@ -376,102 +375,8 @@ static func buy_ramen() -> String:
 	return String(lines[(n * 7 + hash(today())) % lines.size()])
 
 
-# ------------------------------------------------------------- contracts
-static func contract_def(cid: String) -> Dictionary:
-	for c in data().get("contract_pool", []):
-		if String(c["id"]) == cid:
-			return c
-	return {}
-
-
-## Current value of the counter a contract watches.
+# ------------------------------------------------------------- jobs
+## Daily contracts merged into the Job Board (C44, scripts/progression/job_board.gd).
+## Current value of a counter a stat job watches.
 static func counter(stat: String) -> int:
-	match stat:
-		"extracts": return GameState.extracts
-		"runs": return GameState.runs
-		"scrap": return GameState.scrap_banked  # banked from runs, not the balance
-	return int(HubState.stats.get(stat, 0))
-
-
-## Today's 3 contract ids (deterministic per date, no duplicates).
-static func daily_contract_ids(date: String) -> Array[String]:
-	var ids: Array[String] = []
-	for c in data().get("contract_pool", []):
-		ids.append(String(c["id"]))
-	var rng := RandomNumberGenerator.new()
-	rng.seed = _seed_for(date, "contracts")
-	for i in range(ids.size() - 1, 0, -1):
-		var j := rng.randi_range(0, i)
-		var tmp := ids[i]
-		ids[i] = ids[j]
-		ids[j] = tmp
-	return ids.slice(0, mini(int(data().get("contracts_per_day", 3)), ids.size()))
-
-
-## The contracts state for date, re-rolled when the day changes.
-static func contracts_state(date: String = "") -> Dictionary:
-	if date == "":
-		date = today()
-	var st: Dictionary = HubState.flags.get("contracts", {})
-	if String(st.get("date", "")) != date:
-		var offers: Array = []
-		for cid in daily_contract_ids(date):
-			offers.append(cid)
-		st = {"date": date, "offers": offers, "active": {}, "claimed": []}
-		HubState.flags["contracts"] = st
-		HubState.save_game()
-	return st
-
-
-## "offered" | "active" | "ready" | "claimed" | "" (not on today's board).
-static func contract_status(cid: String, date: String = "") -> String:
-	var st := contracts_state(date)
-	if not (st["offers"] as Array).has(cid):
-		return ""
-	if (st["claimed"] as Array).has(cid):
-		return "claimed"
-	if not (st["active"] as Dictionary).has(cid):
-		return "offered"
-	return "ready" if contract_progress(cid, date) >= int(contract_def(cid).get("target", 1)) else "active"
-
-
-static func contract_progress(cid: String, date: String = "") -> int:
-	var st := contracts_state(date)
-	var active: Dictionary = st["active"]
-	if not active.has(cid):
-		return 0
-	var def := contract_def(cid)
-	var p := counter(String(def.get("stat", ""))) - int(active[cid])
-	return clampi(p, 0, int(def.get("target", 1)))
-
-
-static func accept_contract(cid: String, date: String = "") -> bool:
-	if contract_status(cid, date) != "offered":
-		return false
-	var st := contracts_state(date)
-	(st["active"] as Dictionary)[cid] = counter(String(contract_def(cid).get("stat", "")))
-	HubState.save_game()
-	return true
-
-
-## Pays out a finished contract. Returns true if paid.
-static func claim_contract(cid: String, date: String = "") -> bool:
-	if contract_status(cid, date) != "ready":
-		return false
-	var st := contracts_state(date)
-	(st["claimed"] as Array).append(cid)
-	var def := contract_def(cid)
-	if int(def.get("credits", 0)) > 0:
-		HubState.change("credits", int(def["credits"]), "contract")
-	if int(def.get("fame", 0)) > 0:
-		HubState.change("fame", int(def["fame"]), "contract")
-	HubState.bump_stat("contracts_done")
-	HubState.save_game()
-	return true
-
-
-static func reward_text(def: Dictionary) -> String:
-	var s := HubUI.money(int(def.get("credits", 0)), "credits")
-	if int(def.get("fame", 0)) > 0:
-		s += " + " + HubUI.money(int(def["fame"]), "fame")
-	return s
+	return JobBoard.counter(stat)

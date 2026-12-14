@@ -113,8 +113,10 @@ func _run() -> void:
 	await _test_xp_run()
 	await _test_melee_source()
 	await _test_death_run()
+	await _test_junk_run()
 	await _test_perk_effects()
 	_test_challenge_roll()
+	_test_level_rewards()
 	_test_save_load()
 	await _test_hub_screen()
 	await _test_garage_screen()
@@ -123,6 +125,47 @@ func _run() -> void:
 		SafeSave.remove_all(p)
 	print("== %d checks, %d failed ==" % [checks, failures])
 	get_tree().quit(1 if failures > 0 else 0)
+
+
+# ---------------------------------------------------------- C43 rewards
+func _test_level_rewards() -> void:
+	print("-- Lv13-30 unlocks, softer top, map and boss XP multipliers (C43)")
+	var empty: Array[int] = []
+	for L in range(13, 31):
+		if LevelRewards.at(L).is_empty():
+			empty.append(L)
+	check(empty.is_empty(), "every level 13-30 unlocks something (empty: %s)" % str(empty))
+	var names := LevelRewards.at(18).map(func(r: Dictionary) -> String: return String(r["name"]))
+	check(names.has("Repair Dock Mk II"), "Lv18 opens Repair Dock Mk II: %s" % str(names))
+	check(LevelRewards.at(22).any(func(r: Dictionary) -> bool: return String(r["name"]) == "Supply Fabricator Mk II"), "Lv22 opens Fabricator Mk II")
+	check(LevelRewards.at(30).any(func(r: Dictionary) -> bool: return String(r["kind"]) == "title") and LevelRewards.at(30).any(func(r: Dictionary) -> bool: return String(r["kind"]) == "emblem"), "Lv30 gives a title and a decal")
+	check(LevelRewards.title(7) == "" and LevelRewards.title(25) == "Red Yard Legend" and LevelRewards.title(30) == "Scrapline Ace", "titles follow the level (Lv25 %s)" % LevelRewards.title(25))
+	check(LevelRewards.bonus_points(30) == 4 and LevelRewards.points_at(15) == 2 and LevelRewards.points_at(16) == 1, "4 bonus perk points by Lv30 (Lv15 grants 2)")
+	var up := LevelRewards.upcoming(12, 3)
+	check(up.size() == 3 and int(up[0]["level"]) == 13, "upcoming after Lv12 starts at Lv13: %s" % str(up.map(func(r: Dictionary) -> String: return LevelRewards.line(r))))
+	check(Progression.xp_for_level(30) < 125000, "softer top: Lv30 needs %d XP (was 143,420)" % Progression.xp_for_level(30))
+	# Paint: level-locked finishes and emblems.
+	var Paint := preload("res://scripts/custom/robot_paint.gd")
+	var keep_xp := Progression.xp
+	Progression.xp = Progression.xp_for_level(20)
+	check(Paint.unlocked(Paint.FINISHES["anodized"]["unlock"]) and not Paint.unlocked(Paint.FINISHES["gold_leaf"]["unlock"]), "Lv20 has the Anodized finish, not Gold leaf yet")
+	check(Paint.unlock_text(Paint.EMBLEMS["ace"]["unlock"]) == "Unlocks at pilot level 30", "level-locked emblem says the level")
+	check(Progression.points_total() == 19 + 1, "Lv20 perk points include the Lv15 bonus (%d)" % Progression.points_total())
+	Progression.xp = keep_xp
+	# XP multipliers.
+	var c := {"kills": {"normal": 4}, "searches": {"default": 5}, "crates": [], "parts": [2, 2], "seconds": 300.0, "visited_red": false, "map": "rustfield"}
+	var rust := RunTracker.compute_breakdown(c, true)
+	var cs := c.duplicate(true)
+	cs["map"] = "smelter_row"
+	var smelt := RunTracker.compute_breakdown(cs, true)
+	check(int(smelt["run_xp"]) > int(rust["run_xp"]) and is_equal_approx(float(smelt["map_mult"]), 1.25), "Smelter Row pays more XP than Rustfield (%d vs %d)" % [int(smelt["run_xp"]), int(rust["run_xp"])])
+	var cb := c.duplicate(true)
+	cb["kills"] = {"normal": 4, "boss": 1}
+	var boss1 := RunTracker.compute_breakdown(cb, true)
+	cb["kills"] = {"normal": 4, "boss": 5}
+	var boss5 := RunTracker.compute_breakdown(cb, true)
+	check(is_equal_approx(float(boss1["boss_mult"]), 1.2) and int(boss1["run_xp"]) == int(round(int(boss1["subtotal"]) * 1.2)), "a boss kill multiplies the run XP (x%.1f)" % float(boss1["boss_mult"]))
+	check(is_equal_approx(float(boss5["boss_mult"]), 1.4), "boss multiplier caps at x1.4")
 
 
 # ------------------------------------------------------------------ curve
@@ -324,6 +367,55 @@ func _test_melee_source() -> void:
 		check(false, "found three more Red Yard elites for the melee-source check")
 	p.parts["weapon_l"]["data"] = saved_l
 	p.parts["weapon_r"]["data"] = saved_r
+	await _free_world(w)
+
+
+## C41: the free junkyard bot risks nothing, so it earns half XP, never the
+## Red Yard multiplier, and half raid Fame; its texts never threaten its parts.
+func _test_junk_run() -> void:
+	print("-- Junkyard bot: half XP, no Red Yard bonus, half raid Fame")
+	var cfg := Progression.xp_cfg()
+	var c := {"kills": {"normal": 2, "elite": 1}, "searches": {}, "crates": [], "parts": [2, 3], "seconds": 120.0, "visited_red": true}
+	var full := RunTracker.compute_breakdown(c, true)
+	var cj := c.duplicate(true)
+	cj["junk"] = true
+	var junk := RunTracker.compute_breakdown(cj, true)
+	check(is_equal_approx(float(full["red_mult"]), float(cfg["red_yard_mult"])) and is_equal_approx(float(junk["red_mult"]), 1.0), "junk run gets no Red Yard multiplier (x%.1f vs x%.1f)" % [float(junk["red_mult"]), float(full["red_mult"])])
+	check(is_equal_approx(float(junk["junk_mult"]), 0.5) and int(junk["run_xp"]) == int(round(int(junk["subtotal"]) * 0.5)), "junk run banks half its XP (%d of %d)" % [int(junk["run_xp"]), int(junk["subtotal"])])
+	var dj := RunTracker.compute_breakdown(cj, false)
+	check(int(dj["run_xp"]) == int(round(int(dj["subtotal"]) * 0.5 * float(cfg["death_fraction"]))), "severed junk run: half XP times the death fraction (%d)" % int(dj["run_xp"]))
+	check(is_equal_approx(float(full.get("junk_mult", 1.0)), 1.0) and not bool(full.get("junk", false)), "a normal run is untouched")
+	# Raid Fame follows the same half rule, rounded down.
+	var fr := FameRank.raid_fame("smelter_row", "red", {"boss": 1, "rival": 1, "bots": 5})
+	var fj := FameRank.raid_fame("smelter_row", "red", {"boss": 1, "rival": 1, "bots": 5}, true)
+	check(int(fj["total"]) == int(floor(int(fr["total"]) * 0.5)) and FameRank.raid_fame_line(fj).contains("junkyard bot: half"), "junk raid Fame is half: %s" % FameRank.raid_fame_line(fj))
+	# Texts: the junk bot is never told it loses equipped parts.
+	var mid := GameState.current_deploy_map()
+	var jr := RunGuard.risk_line(mid, "red", true)
+	check(not jr.contains("lose equipped") and jr.contains("haul lost"), "junk gate risk line: '%s'" % jr)
+	# Live junk run: debrief and Fame.
+	GameState.deploying_junk = true
+	var w: DeployWorld = DeployWorldScript.new()
+	add_child(w)
+	await frames(10)
+	w.director.process_mode = Node.PROCESS_MODE_DISABLED
+	for r in get_tree().get_nodes_in_group("robots"):
+		if r != w.player:
+			(r as Node).process_mode = Node.PROCESS_MODE_DISABLED
+	check(w.junk_run and bool(RunTracker.find(w).counts(true)["junk"]), "a junkyard deploy is counted as a junk run")
+	var gate_ok := true
+	for g in w.red_gates:
+		if String(g.risk_text).contains("lose equipped"):
+			gate_ok = false
+	check(gate_ok, "Red Yard gate sign doesn't threaten a junk bot's parts")
+	RunTracker.find(w).elapsed = 60.0
+	var fame0 := HubState.fame
+	var plain := int(FameRank.raid_fame(w.map_id, "outer", {})["total"])
+	w.end_run(true)
+	var d := Progression.last_debrief
+	check(bool(d.get("junk", false)) and is_equal_approx(float(d["junk_mult"]), 0.5) and int(d["run_xp"]) == int(round(int(d["subtotal"]) * 0.5)), "junk debrief: half XP (%d of %d)" % [int(d["run_xp"]), int(d["subtotal"])])
+	check(w.raid_fame_paid == int(floor(plain * 0.5)) and HubState.fame == fame0 + w.raid_fame_paid, "junk extract pays half raid Fame (%d of %d)" % [w.raid_fame_paid, plain])
+	GameState.deploying_junk = false
 	await _free_world(w)
 
 

@@ -205,6 +205,8 @@ func counts(extracted: bool) -> Dictionary:
 		"refined_parts": refined,
 		"seconds": elapsed,
 		"visited_red": visited_red,
+		"map": String(world.get("map_id")) if world and world.get("map_id") != null else "",
+		"junk": bool(world.get("junk_run")) if world and world.get("junk_run") != null else false,
 	}
 
 
@@ -248,11 +250,21 @@ static func compute_breakdown(c: Dictionary, extracted: bool) -> Dictionary:
 	var subtotal := 0
 	for l in lines:
 		subtotal += int(l["xp"])
-	var red_mult := float(cfg.get("red_yard_mult", 1.5)) if bool(c.get("visited_red", false)) else 1.0
+	# C41: a free junkyard bot risks nothing, so it earns junk_xp_mult (half)
+	# and never gets the Red Yard multiplier.
+	var junk := bool(c.get("junk", false))
+	# C43: harder maps pay more (map_mult) and every boss kill raises the run
+	# multiplier (boss_mult_per_kill, capped at boss_mult_max).
+	var map_mult := float((cfg.get("map_mult", {}) as Dictionary).get(String(c.get("map", "")), 1.0))
+	var bosses := int(ck.get("boss", 0))
+	var boss_mult := minf(1.0 + bosses * float(cfg.get("boss_mult_per_kill", 0.0)), maxf(1.0, float(cfg.get("boss_mult_max", 1.0)))) if bosses > 0 else 1.0
+	var red_mult := float(cfg.get("red_yard_mult", 1.5)) if bool(c.get("visited_red", false)) and not junk else 1.0
+	var junk_mult := float(cfg.get("junk_xp_mult", 0.5)) if junk else 1.0
 	var frac := 1.0 if extracted else float(cfg.get("death_fraction", 0.35))
-	var run_xp := int(round(subtotal * red_mult * frac))
+	var run_xp := int(round(subtotal * map_mult * boss_mult * red_mult * junk_mult * frac))
 	return {"extracted": extracted, "lines": lines, "subtotal": subtotal, "red_mult": red_mult,
-		"death_fraction": frac, "run_xp": run_xp}
+		"map_mult": map_mult, "boss_mult": boss_mult, "map": String(c.get("map", "")),
+		"junk_mult": junk_mult, "death_fraction": frac, "run_xp": run_xp, "junk": junk}
 
 
 ## Evaluates extraction challenges, banks XP and pays challenges. Returns the
@@ -292,7 +304,6 @@ func finish(extracted: bool) -> Dictionary:
 		b["run_xp"] = int(b["run_xp"]) + bonus
 		b["rested"] = true
 	b["total"] = int(b["run_xp"]) + ch_xp
-	b["junk"] = bool(world.get("junk_run")) if world and world.get("junk_run") != null else false
 	b["xp_before"] = Progression.xp
 	b["level_before"] = Progression.level()
 	Progression.award_xp(int(b["total"]))

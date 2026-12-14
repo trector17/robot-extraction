@@ -55,6 +55,11 @@ var banner_timer: float = 0.0
 ## of the screen (playtest 2 RAID-2): [text, seconds]. Shown under the
 ## countdown, then as a full banner if the hold is broken.
 var _held_banner: Array = []
+## C18: banners that arrive while another one (or the extract countdown)
+## holds the centre wait here instead of cutting it short or being dropped.
+var _banner_queue: Array = []  # [[text, seconds, priority], ...], next first
+var _banner_prio: int = 0       # priority of the banner on screen
+const BANNER_QUEUE_MAX := 4
 var _last_closed: String = ""   # raid clock: name of the beacon that went dark last
 var _roof_timer: float = 0.0
 var _hidden_roof: Node3D = null
@@ -154,6 +159,7 @@ func _ready() -> void:
 	add_child(hud)
 	hud.bind(player)
 	_build_raid_clock()  # raid clock: needs the extracts and the HUD
+	ExtractFeedback.attach(hud, self)  # C28: hold ring, INTERRUPTED warning, lift chip
 	var map_layer := CanvasLayer.new()
 	map_layer.layer = 2
 	add_child(map_layer)
@@ -164,13 +170,16 @@ func _ready() -> void:
 	_apply_cooling()
 	log_msg("Link established. %s, %s." % [MapDB.zone(map_id, "outer").get("name", "Outer Yard"), cfg.get("name", map_id)])
 	log_msg("Weather: %s. %s" % [weather.display_name, weather.description])
+	log_msg(ExitPlan.live_line(extract_points))  # C47: which Outer Yard exits are live this run
 	if one_way_red and not red_gates.is_empty():
 		log_msg("Red Yard to the north: rival pilots, elite bots, better loot. Its gates are ONE WAY: once in, you extract from inside. Press M for the map.")
 	else:
 		log_msg("Red Yard to the north: rival pilots, elite bots, better loot. Press M for the map.")
 	if junk_run:
-		log_msg("Junkyard bot deployed. Nothing to lose but the haul.")
+		log_msg("Junkyard bot deployed. Nothing to lose but the haul. Junk runs earn half XP and half raid Fame, with no Red Yard XP bonus.")
 	RunTracker.attach(self)  # progression: XP and challenge tracking
+	RunEndScreen.track(player)  # C27: who hit you last, for the debrief
+	HeatHazard.attach(self)  # C42: Smelter Row slag canals heat bots near them
 	# run integrity: saved "in a run" record, so a crash or kill mid-run is
 	# settled as a severed link on the next boot (RunGuard, GameState.begin_run).
 	GameState.begin_run({"map": map_id, "zone": player_zone,
@@ -185,6 +194,10 @@ func _process(delta: float) -> void:
 		banner_timer -= delta
 		if banner_timer <= 0.0 and extract_timer <= 0.0:
 			hud.center_text = ""
+			_banner_prio = 0
+	if banner_timer <= 0.0 and extract_timer <= 0.0 and not _banner_queue.is_empty():
+		var nxt: Array = _banner_queue.pop_front()
+		_banner(String(nxt[0]), float(nxt[1]), int(nxt[2]))
 	if revealed_timer > 0.0:
 		revealed_timer -= delta
 	_update_safe_zone(delta)
@@ -217,12 +230,12 @@ func _update_zone() -> void:
 			committed_red = true
 			for g in red_gates:
 				g.seal()
-			_banner("RED YARD · NO WAY BACK\nCall in a lift to extract", 4.0)
+			_banner("RED YARD · NO WAY BACK\nCall in a lift to extract", 4.0, 2)
 			log_msg("The gate sealed behind you. The only way out is a Red Yard lift: stand on one to call it in.")
-			log_msg("Death here costs your equipped parts (%s)." % _tag_line())
+			log_msg("Death here costs only the haul: junkyard bot parts are never lost." if junk_run else "Death here costs your equipped parts (%s)." % _tag_line())
 		else:
-			_banner("ENTERING RED YARD\nRival pilots hostile · equipped parts at risk", 3.5)
-			log_msg("Red Yard: extracts must be called in. Death costs your equipped parts (%s)." % _tag_line())
+			_banner("ENTERING RED YARD\nRival pilots hostile · %s" % ("haul at risk" if junk_run else "equipped parts at risk"), 3.5, 2)
+			log_msg("Red Yard: extracts must be called in. %s" % ("Death costs only the haul (junkyard bot)." if junk_run else "Death costs your equipped parts (%s)." % _tag_line()))
 	elif from == "red" and not one_way_red:
 		revealed_timer = _gate_scan_seconds
 		_banner("GATE SCAN\nPosition revealed for %ds" % int(_gate_scan_seconds), 3.0)
@@ -261,10 +274,10 @@ func _update_gates(delta: float) -> void:
 		_gate_warned = false
 		return
 	if not _gate_warned and _gate_warn_cooldown <= 0.0 \
-			and _banner("POINT OF NO RETURN\nPast this gate you can only extract from the Red Yard\n%s" % RunGuard.risk_line(map_id, "red"), 4.5):
+			and _banner("POINT OF NO RETURN\nPast this gate you can only extract from the Red Yard\n%s" % RunGuard.risk_line(map_id, "red", junk_run), 4.5, 2):
 		_gate_warned = true
 		_gate_warn_cooldown = 20.0
-		log_msg("Red Yard gate: one way in. Lifts inside must be called in (60 s) and every pilot sees the flare. %s." % RunGuard.risk_line(map_id, "red"))
+		log_msg("Red Yard gate: one way in. Lifts inside must be called in (60 s) and every pilot sees the flare. %s." % RunGuard.risk_line(map_id, "red", junk_run))
 	if near.is_open:
 		_gate_hold_armed = false
 		if player.prompt_text == "":
@@ -279,7 +292,7 @@ func _update_gates(delta: float) -> void:
 		_gate_hold_armed = true
 	if _gate_hold_armed and Input.is_action_pressed("interact"):
 		near.hold_progress += delta
-		player.prompt_text = "Unsealing gate... %d%%  (one way: no return to the Outer Yard · %s)" % [int(near.hold_progress / near.hold_seconds * 100.0), RunGuard.risk_line(map_id, "red")]
+		player.prompt_text = "Unsealing gate... %d%%  (one way: no return to the Outer Yard · %s)" % [int(near.hold_progress / near.hold_seconds * 100.0), RunGuard.risk_line(map_id, "red", junk_run)]
 		if near.hold_progress >= near.hold_seconds:
 			near.unseal()
 			_gate_hold_armed = false
@@ -287,7 +300,7 @@ func _update_gates(delta: float) -> void:
 	else:
 		_gate_hold_armed = false
 		near.hold_progress = 0.0
-		player.prompt_text = "Hold [E] to unseal the Red Yard gate · ONE WAY: you must extract inside\n%s" % RunGuard.risk_line(map_id, "red")
+		player.prompt_text = "Hold [E] to unseal the Red Yard gate · ONE WAY: you must extract inside\n%s" % RunGuard.risk_line(map_id, "red", junk_run)
 
 
 func _build_red_gates() -> void:
@@ -299,7 +312,7 @@ func _build_red_gates() -> void:
 	var width := float(red.get("gate_width", 10))
 	for g in red.get("gates", []):
 		var gate := RedGate.new()
-		gate.risk_text = RunGuard.risk_line(map_id, "red")
+		gate.risk_text = RunGuard.risk_line(map_id, "red", junk_run)
 		gate.setup(float(g[0]), wall_z, width, float(red.get("gate_unlock_hold", 1.5)), float(red.get("gate_open_seconds", 8)))
 		add_child(gate)
 		red_gates.append(gate)
@@ -315,6 +328,9 @@ func _update_extracts(delta: float) -> void:
 			# Committed to the Red Yard: Outer Yard beacons don't take you.
 			if player.prompt_text == "":
 				player.prompt_text = "Link committed to the Red Yard · extract from a Red Yard lift"
+			continue
+		if p.kind != "":  # C47: hack / toll / crate-only exit
+			on_open = ExitPlan.on_pad(self, p, delta) or on_open
 			continue
 		if p.state == "idle" and p.too_late():  # raid clock: it would arrive after 0:00
 			player.prompt_text = "Too late to call a lift: it needs %s, the raid ends in %s" % [RaidClock.fmt(p.call_seconds + hold_seconds + RaidClock.LIFT_MARGIN), RaidClock.fmt(raid_clock.remaining)]
@@ -390,22 +406,52 @@ func _objective_text() -> String:
 	return "\n".join(lines)
 
 
-## Returns false when the banner could not be shown (no HUD yet, or the
-## extract countdown owns the centre of the screen).
-func _banner(text: String, seconds: float) -> bool:
-	if hud == null or extract_timer > 0.0:
+## Shows a centre banner. C18: banners never cut each other short or get
+## dropped. One that arrives while another is up waits in a queue ordered
+## by priority (1 news, 2 rules and the raid clock, 3 the whole Outer Yard
+## going dark, 4 the answer to the player's own lift call); a higher
+## priority banner takes the centre at once and the one it displaced waits
+## again. Returns true when shown or queued, false when there is no HUD or
+## the extract countdown owns the centre: the banner is then queued for
+## after the hold (callers like _clock_banner may hold it themselves).
+func _banner(text: String, seconds: float, priority: int = 1) -> bool:
+	if hud == null:
 		return false
+	var showing := banner_timer > 0.0 and hud.center_text != ""
+	var same := showing and hud.center_text == text
+	if extract_timer > 0.0 or (showing and not same and priority <= _banner_prio):
+		_queue_banner(text, seconds, priority, false)
+		return extract_timer <= 0.0
+	if showing and not same:
+		_queue_banner(hud.center_text, maxf(banner_timer, 1.5), _banner_prio, true)
+	banner_timer = maxf(banner_timer, seconds) if same else seconds
+	_banner_prio = maxi(_banner_prio, priority) if same else priority
 	hud.center_text = text
-	banner_timer = seconds
 	return true
+
+
+func _queue_banner(text: String, seconds: float, priority: int, front: bool) -> void:
+	for q in _banner_queue:
+		if String(q[0]) == text:
+			return
+	var at := _banner_queue.size()
+	for i in _banner_queue.size():
+		var qp := int(_banner_queue[i][2])
+		if qp < priority or (front and qp == priority):
+			at = i
+			break
+	_banner_queue.insert(at, [text, seconds, priority])
+	if _banner_queue.size() > BANNER_QUEUE_MAX:
+		_banner_queue.pop_back()
 
 
 ## Raid-clock banners must never be lost (playtest 2 RAID-2): mid-extract,
 ## the headline rides under the countdown and the full banner waits until
 ## the hold ends without an extract.
-func _clock_banner(text: String, seconds: float) -> void:
-	if not _banner(text, seconds) and hud != null and extract_timer > 0.0:
+func _clock_banner(text: String, seconds: float, priority: int = 2) -> void:
+	if not _banner(text, seconds, priority) and hud != null and extract_timer > 0.0:
 		_held_banner = [text, seconds]
+		_banner_queue = _banner_queue.filter(func(q: Array) -> bool: return String(q[0]) != text)
 
 
 # ------------------------------------------------------------ run outcome
@@ -441,10 +487,13 @@ func end_run(extracted: bool) -> void:
 	CargoOps.on_run_end(player, extracted)  # bag attachments banked; unsecured mods lost on a sever
 	if extracted:
 		_record_extract_stats(zone)
+	var carried_crate := RunEndScreen.carried_crate_name(player)  # C27: snapshot before it is dropped
 	LootInteract.on_run_end(player, extracted)  # carried crate: banked to the Vault or dropped
 	if nemesis:  # nemesis: a rival kill steals the best lost part (before finish_run removes it)
 		nemesis.before_finish(extracted, lost, zone)
-	GameState.finish_run(extracted, LootInteract.haul_for_finish(player), scrap, junk_run, lost, zname)
+	var haul := LootInteract.haul_for_finish(player)
+	var debrief := RunEndScreen.collect(self, extracted, haul, scrap, lost, zone, zname, carried_crate)  # C27: read before it is banked
+	GameState.finish_run(extracted, haul, scrap, junk_run, lost, zname)
 	if events:  # events: bounty payout + "Events" line on the LAST RUN report
 		events.on_run_end(extracted)
 	if nemesis:  # nemesis: rank-ups, bounty on extract, "Nemesis" line on LAST RUN
@@ -454,8 +503,18 @@ func end_run(extracted: bool) -> void:
 	if quit_severed:  # run integrity: say why on the LAST RUN board
 		GameState.last_report = "[Quit mid-run] " + GameState.last_report
 		GameState.save_game()
-	get_tree().create_timer(END_DELAY).timeout.connect(func() -> void:
-		GameState.request_scene("garage"))
+	if not extracted and not quit_severed:  # C27: LAST RUN names the killer too
+		var kline := RunEndScreen.report_line(debrief)
+		if kline != "":
+			GameState.last_report += " " + kline
+			GameState.save_game()
+	# C27: one debrief screen over the yard; it holds until a key press.
+	get_tree().create_timer(RunEndScreen.OPEN_DELAY).timeout.connect(func() -> void:
+		if hud:
+			hud.visible = false  # the debrief replaces the HUD and its banner
+		if minimap:
+			minimap.visible = false
+		RunEndScreen.open_over(self, debrief))
 
 
 ## Raid Fame (FameRank.raid_fame): extract by zone + map, plus bosses,
@@ -471,7 +530,7 @@ func _pay_raid_fame(zone: String) -> void:
 		"rival": int(st.get("rival_kills", 0)) - int(_fame_stats0.get("rival_kills", 0)),
 		"bots": int(st.get("bots_destroyed", 0)) - int(_fame_stats0.get("bots_destroyed", 0)),
 	}
-	var res := FameRank.raid_fame(map_id, zone, kills)
+	var res := FameRank.raid_fame(map_id, zone, kills, junk_run)
 	raid_fame_paid = int(res["total"])
 	if raid_fame_paid <= 0:
 		return
@@ -621,7 +680,7 @@ func on_loot_noise(pos: Vector3, noise: float) -> void:
 
 # ---------------------------------------------------------------- building
 func _build_extracts() -> void:
-	for cfg in MapDB.extracts(map_id):
+	for cfg in ExitPlan.live_extracts(map_id, get_meta("exits") if has_meta("exits") else null):  # C47: this run's live exits
 		var p := ExtractPoint.new()
 		p.setup(cfg, MapDB.extract_radius())
 		add_child(p)
@@ -639,7 +698,7 @@ func _on_extract_called(point: ExtractPoint, caller: Robot) -> void:
 		if raid_clock != null and raid_clock.remaining < 600.0:
 			# Playtest 2 RAID-1: the lift ETA next to the link deadline.
 			sub += " · link fails in %s" % RaidClock.fmt(raid_clock.remaining)
-		_banner("EXTRACTION CALLED\n" + sub, 3.0)
+		_banner("EXTRACTION CALLED\n" + sub, 3.0, 4)
 
 
 # ------------------------------------------------------------- raid clock
@@ -712,7 +771,9 @@ func _on_outer_offline() -> void:
 	if player_zone != "red":
 		# Name the beacon that just went dark: it gets no CLOSED banner of its own.
 		var named := "%s closed\n" % _last_closed if _last_closed != "" else ""
-		_clock_banner("OUTER YARD EXITS OFFLINE\n%s%s" % [named, sub], 5.0)
+		_clock_banner("OUTER YARD EXITS OFFLINE\n%s%s" % [named, sub], 5.0, 3)
+		# The offline banner names the last closure: older CLOSING/CLOSED banners still waiting are stale (C18).
+		_banner_queue = _banner_queue.filter(func(q: Array) -> bool: return not String(q[0]).contains(" CLOS"))
 
 
 func _on_raid_expired() -> void:
@@ -921,6 +982,8 @@ func _on_lightning(pos: Vector3) -> void:
 			continue
 		var d := Vector2(robot.global_position.x - pos.x, robot.global_position.z - pos.z).length()
 		if d < radius:
+			if robot == player:
+				player.set_meta(RunEndScreen.CAUSE_META, "Lightning strike")  # C27: named on the debrief
 			robot.take_hit("chassis", dmg * (1.0 - d / radius * 0.5), "energy", null)
 			if robot == player:
 				log_msg("Lightning strike! Chassis fried.")

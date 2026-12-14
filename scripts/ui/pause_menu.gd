@@ -4,7 +4,8 @@ extends CanvasLayer
 ## Esc (or Start on a pad) opens it anywhere a scene didn't already use the
 ## key (hub panels and the arena replay keep their own Esc). The game tree is
 ## paused while it is open. Pages: main (Resume / Settings / Controls / Quit)
-## and Settings with Gameplay, Graphics, Audio and Controls tabs.
+## and Settings with Gameplay, Graphics, Audio and Controls tabs, plus the
+## Field Manual (C25, scripts/ui/field_manual.gd): "How do I...?" answers.
 ##
 ## Other screens can open the settings directly with PauseMenu.open_settings().
 ##
@@ -23,6 +24,7 @@ var dim: ColorRect
 var main_page: Control
 var settings_page: Control
 var confirm_page: Control            # mid-run quit confirm
+var manual_page: FieldManual         # C25: Field Manual
 var _confirm_title: Label
 var _confirm_body: Label
 var _quit_button: Button
@@ -65,7 +67,7 @@ func _input(event: InputEvent) -> void:
 		_press_frame = Engine.get_process_frames()
 		if is_open:
 			get_viewport().set_input_as_handled()
-			if (settings_page.visible and not _opened_direct) or confirm_page.visible:
+			if (settings_page.visible and not _opened_direct) or confirm_page.visible or manual_page.visible:
 				_show_main()
 			else:
 				close()
@@ -235,6 +237,10 @@ func _build() -> void:
 	root.add_child(settings_page)
 	confirm_page = _build_confirm()
 	root.add_child(confirm_page)
+	manual_page = FieldManual.new()
+	manual_page.visible = false
+	manual_page.back_requested.connect(_show_main)
+	root.add_child(manual_page)
 
 
 func _center(w: float, h: float) -> PanelContainer:
@@ -250,7 +256,7 @@ func _center(w: float, h: float) -> PanelContainer:
 
 
 func _build_main() -> Control:
-	var p := _center(420, 470)
+	var p := _center(420, 520)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	p.add_child(v)
@@ -266,7 +272,8 @@ func _build_main() -> Control:
 	resume.custom_minimum_size = Vector2(0, 52)
 	resume.pressed.connect(close)
 	v.add_child(resume)
-	for row in [["Settings", func() -> void: _show_settings(0)],
+	for row in [["Field Manual", show_manual],
+			["Settings", func() -> void: _show_settings(0)],
 			["Controls", func() -> void: _show_settings(3)],
 			["Audio", func() -> void: _show_settings(2)]]:
 		var b := Style.button(String(row[0]), 17)
@@ -555,10 +562,25 @@ func _tab_controls() -> Control:
 
 
 # ------------------------------------------------------------ page changes
+## C25: the Field Manual page ("How do I...?"). `topic` picks a question by
+## part of its text ("" keeps the last one).
+func show_manual(topic: String = "") -> void:
+	main_page.visible = false
+	settings_page.visible = false
+	confirm_page.visible = false
+	manual_page.visible = true
+	manual_page.on_shown()
+	if topic != "":
+		var i := FieldManual.find(topic)
+		if i >= 0:
+			manual_page.select(i)
+
+
 func _show_main() -> void:
 	main_page.visible = true
 	settings_page.visible = false
 	confirm_page.visible = false
+	manual_page.visible = false
 	_confirm_forfeit = false
 	var world := RunGuard.live_world(get_tree())
 	var ring := world != null and world.has_method("concede")
@@ -582,6 +604,7 @@ func _show_confirm() -> void:
 	_confirm_body.text = String(w[1])
 	main_page.visible = false
 	settings_page.visible = false
+	manual_page.visible = false
 	confirm_page.visible = true
 
 
@@ -629,6 +652,7 @@ func _show_settings(tab: int) -> void:
 	_refresh_profile()
 	main_page.visible = false
 	confirm_page.visible = false
+	manual_page.visible = false
 	settings_page.visible = true
 	tabs.current_tab = clampi(tab, 0, tabs.get_tab_count() - 1)
 	_status.text = ""

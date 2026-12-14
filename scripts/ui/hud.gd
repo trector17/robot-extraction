@@ -56,12 +56,41 @@ const MAX_REAL_DELTA := 0.1
 const SPREAD_PER_SPEED := 18.0     # px of reticle spread at full move speed
 const SPREAD_BOOST := 12.0
 const SPREAD_SMOOTH := 12.0
-const HINT_TEXT := "WASD move · Mouse aim · LMB/RMB fire arms (hold heavy melee to charge) · Shift boost · Space dash · R vent · V camera · E pick up / hold to strip · Tab inventory · Esc menu"
+const HINT_TEXT := "WASD move · Mouse aim · LMB/RMB fire arms (hold heavy melee to charge) · Shift boost · Space dash · R vent · V camera · E pick up / hold to strip · Tab inventory · hold L run log · Esc menu"
+# C18 run log: every line gets a category with its own colour, glyph and
+# lifetime, so rules and warnings outlast weather chatter. The log column
+# stops short of the ability widget and its OVERDRIVE status label (drawn
+# up to ~125 px left of the slot) at the narrowest (1600 px) canvas.
+const LOG_WIDTH := 410.0
+const LOG_LINES := 6          # live lines on screen
+const LOG_HISTORY := 60       # lines kept for the hold-L scroll-back
+const LOG_HISTORY_SHOWN := 18
+const LOG_ACTION := "log_history"
+const LOG_CATS := {
+	"warn": {"glyph": "!", "color": Color(1.0, 0.66, 0.28), "life": 15.0, "name": "RULE / WARNING"},
+	"combat": {"glyph": "x", "color": Color(1.0, 0.45, 0.42), "life": 6.0, "name": "COMBAT"},
+	"loot": {"glyph": "+", "color": Color(0.55, 1.0, 0.6), "life": 8.0, "name": "LOOT"},
+	"ambient": {"glyph": "~", "color": Color(0.62, 0.76, 0.95), "life": 5.0, "name": "WEATHER"},
+	"event": {"glyph": "i", "color": Color(0.93, 0.93, 0.93), "life": 8.0, "name": "EVENT"},
+}
+const LOG_WARN_WORDS := ["one way", "no way back", "death", "costs your", "lost", "lose ", "can't", "cannot",
+	"too late", "last call", "failing", "is dark", "goes dark", "beacon is dark", "sealed", "extraction called",
+	"must be called", "only way out", "knows where you are", "cover is off", "cover has expired", "spotted you",
+	"redline", "overheated", "no room", "cargo full", "left it behind", "left on the ground", "link severed",
+	"link broken", "locked you out", "trace spike", "alert", "last stand", "get out", "locator ping", "flare",
+	"recall tag", "red yard", "warning", "timer expired", "nemesis", "carrying your", "furnace heat", "cooking your bot"]
+const LOG_AMBIENT_WORDS := ["weather", "storm", "lightning", "rain", "fog", "dust", "wind", "old boot"]
+const LOG_EVENT_WORDS := ["supply drop inbound", "bounty posted", "convoy rolling", "vault surfaced", "link established"]
+const LOG_COMBAT_WORDS := ["destroyed", "is down", " down", "boss", "rival", "hostile", "attack", "strike",
+	"fried", "scorched", "kill", "guards", "engaging", "shut down", "reinforcements", "damaged", "hit "]
+const LOG_LOOT_WORDS := ["scrap", "stowed", "salvage", "loot", "cache", "crate", "found a", "secured", "dug up",
+	"mounted", "took ", "parts", "bounty", "credits", "supply drop cracked"]
 const PART_TAGS := {"chassis": "CHASSIS", "legs": "LOCOMOTION", "weapon_l": "L ARM", "weapon_r": "R ARM", "core": "CORE"}
 
 var player: PlayerRobot
 var fx: FxDirector
 var reticle: Reticle
+var scan_card: ScanCard  # C31: enemy part card beside the crosshair (scripts/ui/scan_card.gd)
 var headset_mat: ShaderMaterial
 var boot_label: Label
 var warn_label: Label
@@ -81,6 +110,10 @@ var center_label: Label
 var center_sub_label: Label       # banner detail lines (smaller, wraps): C16
 var top_right_box: VBoxContainer  # objective + cargo block; the corner minimap sits under it (C16)
 var log_box: VBoxContainer
+var log_history: Array = []       # C18: [{text, cat, t}] newest last, for the hold-L scroll-back
+var log_history_panel: PanelContainer
+var _log_history_box: VBoxContainer
+var _log_t0: int = 0
 var static_mat: ShaderMaterial
 var center_text: String = ""
 var force_static: float = 0.0
@@ -104,6 +137,7 @@ func bind(p: PlayerRobot) -> void:
 	fx.setup(self, p)
 	add_child(fx)
 	fx.sfx.play_2d.call_deferred("boot", -8.0)
+	FieldTips.attach(self)  # C25: first-time tips (scripts/ui/tips.gd)
 
 
 func _label(text: String, size: int, color: Color = Color.WHITE) -> Label:
@@ -182,6 +216,8 @@ func _build() -> void:
 	reticle = ReticleScript.new()
 	reticle.name = "Reticle"
 	add_child(reticle)
+	scan_card = ScanCard.new()
+	add_child(scan_card)
 	# Part damage map (top left)
 	var panel := PanelContainer.new()
 	panel.position = Vector2(16, 16)
@@ -277,12 +313,21 @@ func _build() -> void:
 	center_sub_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	banner.add_child(center_sub_label)
 
-	# Message log (bottom left)
+	# Message log (bottom left). C18: fixed width with wrapping lines, so it
+	# never runs behind the ability widget or into the controls hint (RUST-7);
+	# it grows upward from a fixed bottom edge.
 	log_box = VBoxContainer.new()
-	log_box.custom_minimum_size = Vector2(560, 170)
+	log_box.name = "RunLog"
+	log_box.custom_minimum_size = Vector2(LOG_WIDTH, 0)
 	log_box.alignment = BoxContainer.ALIGNMENT_END
+	log_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	log_box.add_theme_constant_override("separation", 2)
 	add_child(log_box)
-	_place(log_box, Control.PRESET_BOTTOM_LEFT, Vector2(16, -190))
+	_place(log_box, Control.PRESET_BOTTOM_LEFT, Vector2(16, -24))
+	log_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_build_log_history()
+	_log_t0 = Time.get_ticks_msec()
+	_ensure_log_action()
 
 	# Controls hint (bottom right)
 	var hint := _label(HINT_TEXT, 13, Color(0.8, 0.8, 0.8))
@@ -309,6 +354,7 @@ func _build() -> void:
 	_place(boot_label, Control.PRESET_CENTER, Vector2(-400, -110))
 	add_child(GadgetBeltWidget.create(player))  # gadgets: belt widget (scripts/gadgets/belt_widget.gd)
 	add_child(AbilityWidget.create(player))  # abilities: core ability widget (scripts/abilities/ability_widget.gd)
+	add_child(BossBar.create(player))  # C32: boss bar while a boss is engaged (scripts/ui/boss_bar.gd)
 
 	var settings := get_node_or_null("/root/Settings")
 	if settings:
@@ -449,20 +495,164 @@ func close_inventory() -> void:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
-func log_msg(text: String) -> void:
+## Adds a line to the run log. `cat` is one of LOG_CATS; left empty, the
+## line is sorted by its wording (log_category).
+func log_msg(text: String, cat: String = "") -> void:
 	if log_box == null:
 		return
-	var l := _label(text, 15)
+	if not LOG_CATS.has(cat):
+		cat = log_category(text)
+	var info: Dictionary = LOG_CATS[cat]
+	log_history.append({"text": text, "cat": cat, "t": Time.get_ticks_msec() - _log_t0})
+	if log_history.size() > LOG_HISTORY:
+		log_history.pop_front()
+	var l := _log_line(text, cat, 15)
+	var ref: WeakRef = weakref(l)
 	log_box.add_child(l)
-	while log_box.get_child_count() > 7:
-		log_box.get_child(0).free()
-	get_tree().create_timer(7.0).timeout.connect(_expire_msg.bind(weakref(l)))
+	# Over the line cap, older chatter goes first: rules and warnings keep
+	# their spot. The new line is never a candidate; if every older line is a
+	# warning, a new warning pushes out the oldest one and new chatter is not
+	# shown live (it is still in the hold-L history).
+	while log_box.get_child_count() > LOG_LINES:
+		var drop: Node = null
+		for c in log_box.get_children():
+			if c != l and String(c.get_meta("cat", "")) != "warn":
+				drop = c
+				break
+		if drop == null:
+			drop = log_box.get_child(0) if cat == "warn" else l
+		if drop == l:
+			l.free()
+			break
+		drop.free()
+	if is_instance_valid(l):
+		get_tree().create_timer(float(info["life"])).timeout.connect(_expire_msg.bind(ref))
+	if log_history_panel != null and log_history_panel.visible:
+		_fill_log_history()
+
+
+## Category for a log line from its wording: rules/warnings, combat, loot,
+## weather/ambient, or a plain event (C18).
+static func log_category(text: String) -> String:
+	var t := text.strip_edges().to_lower()
+	if t.begins_with("+ "):
+		return "loot"
+	for w in LOG_WARN_WORDS:
+		if t.contains(w):
+			return "warn"
+	for w in LOG_AMBIENT_WORDS:
+		if t.contains(w):
+			return "ambient"
+	for w in LOG_EVENT_WORDS:
+		if t.contains(w):
+			return "event"
+	for w in LOG_COMBAT_WORDS:
+		if t.contains(w):
+			return "combat"
+	for w in LOG_LOOT_WORDS:
+		if t.contains(w):
+			return "loot"
+	return "event"
+
+
+## One log line: the Label holds the message (wrapping inside the column);
+## a coloured bar and a glyph chip on its left mark the category.
+func _log_line(text: String, cat: String, size: int) -> Label:
+	var info: Dictionary = LOG_CATS[cat]
+	var col: Color = info["color"]
+	var l := _label(text, size if cat != "ambient" else size - 1, col)
+	l.set_meta("cat", cat)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(LOG_WIDTH, 0)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.02, 0.04, 0.06, 0.55 if cat == "warn" else 0.32)
+	sb.border_color = col
+	sb.border_width_left = 3
+	sb.content_margin_left = 26
+	sb.content_margin_right = 6
+	sb.content_margin_top = 1
+	sb.content_margin_bottom = 1
+	l.add_theme_stylebox_override("normal", sb)
+	var chip := _label(String(info["glyph"]), 12, Color(0.03, 0.05, 0.07))
+	chip.name = "Glyph"
+	chip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	chip.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	chip.add_theme_constant_override("outline_size", 0)
+	var csb := StyleBoxFlat.new()
+	csb.bg_color = col
+	csb.set_corner_radius_all(3)
+	chip.add_theme_stylebox_override("normal", csb)
+	chip.position = Vector2(7, 3)
+	chip.size = Vector2(14, 15)
+	chip.custom_minimum_size = Vector2(14, 15)
+	l.add_child(chip)
+	return l
 
 
 func _expire_msg(ref: WeakRef) -> void:
 	var l: Node = ref.get_ref()
 	if l:
 		l.queue_free()
+
+
+## Hold L (C18): the log column swaps for a taller panel with the last
+## LOG_HISTORY_SHOWN lines of this run, time-stamped and colour-coded.
+func _build_log_history() -> void:
+	log_history_panel = PanelContainer.new()
+	log_history_panel.name = "RunLogHistory"
+	log_history_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	log_history_panel.add_theme_stylebox_override("panel", _hud_box(Color(0.02, 0.05, 0.07, 0.82), Color(0.35, 0.95, 1.0, 0.45)))
+	log_history_panel.custom_minimum_size = Vector2(LOG_WIDTH, 0)
+	log_history_panel.visible = false
+	add_child(log_history_panel)
+	_place(log_history_panel, Control.PRESET_BOTTOM_LEFT, Vector2(16, -24))
+	log_history_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_log_history_box = VBoxContainer.new()
+	_log_history_box.add_theme_constant_override("separation", 2)
+	log_history_panel.add_child(_log_history_box)
+
+
+func _fill_log_history() -> void:
+	for c in _log_history_box.get_children():
+		c.free()
+	var head := _label("RUN LOG · last %d lines · release L to close" % mini(log_history.size(), LOG_HISTORY_SHOWN), 13, Color(0.55, 0.95, 1.0))
+	head.add_theme_constant_override("outline_size", 3)
+	_log_history_box.add_child(head)
+	var legend := HBoxContainer.new()
+	legend.add_theme_constant_override("separation", 10)
+	for cat in LOG_CATS:
+		var tag := _label("%s %s" % [LOG_CATS[cat]["glyph"], LOG_CATS[cat]["name"]], 11, LOG_CATS[cat]["color"])
+		tag.add_theme_constant_override("outline_size", 3)
+		legend.add_child(tag)
+	_log_history_box.add_child(legend)
+	if log_history.is_empty():
+		_log_history_box.add_child(_label("Nothing logged yet.", 14, Color(0.7, 0.7, 0.7)))
+		return
+	for i in range(maxi(0, log_history.size() - LOG_HISTORY_SHOWN), log_history.size()):
+		var e: Dictionary = log_history[i]
+		var secs := int(e["t"]) / 1000
+		var l := _log_line("%d:%02d  %s" % [secs / 60, secs % 60, e["text"]], String(e["cat"]), 14)
+		l.custom_minimum_size.x = LOG_WIDTH - 24.0
+		_log_history_box.add_child(l)
+
+
+func show_log_history(on: bool) -> void:
+	if log_history_panel == null or log_history_panel.visible == on:
+		return
+	if on:
+		_fill_log_history()
+	log_history_panel.visible = on
+	log_box.visible = not on
+
+
+static func _ensure_log_action() -> void:
+	if not InputMap.has_action(LOG_ACTION):
+		InputMap.add_action(LOG_ACTION)
+	var key := InputEventKey.new()
+	key.physical_keycode = KEY_L
+	if not InputMap.action_has_event(LOG_ACTION, key):
+		InputMap.action_add_event(LOG_ACTION, key)
 
 
 # ------------------------------------------------------- feedback hooks
@@ -598,6 +788,7 @@ func _update_reticle(delta: float) -> void:
 	reticle.gap = lerpf(reticle.gap, want, clampf(SPREAD_SMOOTH * delta, 0.0, 1.0))
 	reticle.over_enemy = foe != null
 	reticle.tick(delta)
+	scan_card.track(player, foe, String(probe["slot"]), delta, modal_open() or player.dead or _run_over())
 
 
 ## Adds the per-weapon crosshair fields (reticle_styles.gd) for one arm.
@@ -625,10 +816,11 @@ func _fill_family_state(st: Dictionary, w: Dictionary, spread_deg: float, px_per
 			st["target_heat"] = clampf(foe.heat / 100.0, 0.0, 1.0) if in_sight else 0.0
 
 
-## What the crosshair is on: {enemy: Robot or null, dist: metres to the hit
-## point from the robot's chest (0 = nothing hit)}.
+## What the crosshair is on: {enemy: Robot or null, slot: the enemy part
+## under it, dist: metres to the hit point from the robot's chest (0 =
+## nothing hit)}.
 func _aim_probe(cam: Camera3D) -> Dictionary:
-	var out := {"enemy": null, "dist": 0.0}
+	var out := {"enemy": null, "slot": "", "dist": 0.0}
 	if cam == null or not cam.is_inside_tree() or not player.is_inside_tree():
 		return out
 	var from := cam.global_position
@@ -644,6 +836,7 @@ func _aim_probe(cam: Camera3D) -> Dictionary:
 		var r: Robot = col.get_meta("robot")
 		if r != null and not r.dead and r.team != player.team:
 			out["enemy"] = r
+			out["slot"] = String(col.get_meta("slot", ""))
 	return out
 
 
@@ -729,6 +922,7 @@ func _process(delta: float) -> void:
 	objective_label.text = objective_text if objective_text != "" else "Rogue bots active: %d\nReach a green EXTRACT beacon and hold for 5s to bank your haul." % enemies_left
 	_update_guide(rdelta)
 	prompt_label.text = player.prompt_text
+	show_log_history(InputMap.has_action(LOG_ACTION) and Input.is_action_pressed(LOG_ACTION) and not modal_open())
 	var nl := center_text.find("\n")
 	center_label.text = center_text if nl < 0 else center_text.left(nl)
 	center_sub_label.text = "" if nl < 0 else center_text.substr(nl + 1)

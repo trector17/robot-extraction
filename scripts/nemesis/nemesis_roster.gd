@@ -179,6 +179,7 @@ static func new_pilot(trait_id: String = "") -> Dictionary:
 		"emblem": emb[rng.randi() % emb.size()], "rank": 1, "trait": t, "build": {}, "stolen": [],
 		"grudge": 0, "grudge_kind": "", "kills": 0, "defeats": 0, "encounters": 0, "retired": false, "last_run": 0}
 	p["build"] = build_for(p)
+	p["build_v"] = build_version()
 	pilots.append(p)
 	return p
 
@@ -219,6 +220,21 @@ static func stolen_names(p: Dictionary) -> Array[String]:
 
 
 # -------------------------------------------------------------- builds
+## data/nemesis.json builds.build_version: bumped when the rank pools change.
+static func build_version() -> int:
+	return int((data().get("builds", {}) as Dictionary).get("build_version", 1))
+
+
+## C33: a saved pilot whose build was rolled from older rank pools re-rolls
+## it at its current rank (e.g. rank 1 starter kits from before the pools
+## went up a tier). Stolen parts are kept: loadout_for fits them on top.
+static func refresh_build(p: Dictionary) -> void:
+	if p.is_empty() or int(p.get("build_v", 1)) >= build_version():
+		return
+	p["build"] = build_for(p)
+	p["build_v"] = build_version()
+
+
 ## Loadout for the pilot's rank and trait, picked from data/nemesis.json
 ## pools by the pilot's seed (stable between runs at the same rank).
 static func build_for(p: Dictionary) -> Dictionary:
@@ -284,6 +300,7 @@ static func on_killed_player(p: Dictionary, stolen: Dictionary, run_no: int = 0)
 	p["kills"] = int(p["kills"]) + 1
 	p["last_run"] = run_no
 	p["build"] = build_for(p)
+	p["build_v"] = build_version()
 	if not stolen.is_empty():
 		var st: Array = p["stolen"]
 		st.append(stolen.duplicate(true))
@@ -308,6 +325,7 @@ static func on_killed_by_player(p: Dictionary, rng: RandomNumberGenerator) -> Di
 	if bool(res["was_nemesis"]):
 		p["rank"] = maxi(1, int(p["rank"]) - 1)
 		p["build"] = build_for(p)
+		p["build_v"] = build_version()
 	if int(p["defeats"]) >= int(cfg("retire_after_defeats", 3)):
 		p["retired"] = true
 		res["retired"] = true

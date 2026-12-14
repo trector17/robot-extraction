@@ -4,7 +4,7 @@ extends CanvasLayer
 ## Esc (or Start on a pad) opens it anywhere a scene didn't already use the
 ## key (hub panels and the arena replay keep their own Esc). The game tree is
 ## paused while it is open. Pages: main (Resume / Settings / Controls / Quit)
-## and Settings with Gameplay, Graphics, Audio and Controls tabs, plus the
+## and Settings with Gameplay, Graphics, Audio, Controls and Accessibility (C55) tabs, plus the
 ## Field Manual (C25, scripts/ui/field_manual.gd): "How do I...?" answers.
 ##
 ## Other screens can open the settings directly with PauseMenu.open_settings().
@@ -53,6 +53,7 @@ var _sub: Label                      # "LINK PAUSED" line, shows the economy pro
 var _profile_pick: OptionButton
 var _profile_note: Label
 var _gfx_note: Label
+var _rarity_key: HBoxContainer       # C55: tier pips + colours preview
 var _build_stamp: Label              # C56: version · commit · date · profile, bottom-right
 var bug_report: BugReport            # C56: F8 bug-report bundles
 
@@ -62,6 +63,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build()
 	root.visible = false
+	A11y.scale_text(root)  # C55: Settings > Accessibility > Text size
 	Settings.changed.connect(_on_setting_changed)
 	bug_report = BugReport.new()
 	bug_report.name = "BugReport"
@@ -376,6 +378,7 @@ func _build_settings() -> Control:
 	tabs.add_child(_tab_graphics())
 	tabs.add_child(_tab_audio())
 	tabs.add_child(_tab_controls())
+	tabs.add_child(_tab_accessibility())
 
 	var foot := HBoxContainer.new()
 	v.add_child(foot)
@@ -570,6 +573,41 @@ func _refresh_profile() -> void:
 			where, " (Set by the command line for this session.)" if SaveProfile.from_command_line() else ""]
 
 
+## C55: Accessibility. Rarity always shows pips (●) next to its colour;
+## these options cover text size, flashing, captions and the palette.
+func _tab_accessibility() -> Control:
+	var pv := _scroll_page("Accessibility")
+	var v: VBoxContainer = pv[1]
+	_section(v, "Text")
+	_slider(v, "text_scale", "Text size", A11y.TEXT_SCALE_MIN, A11y.TEXT_SCALE_MAX, 0.05, _pct,
+		"Text in the HUD, this menu, tooltips and item details. The mech bay keeps its fitted layout so nothing clips; use UI scale there.")
+	_section(v, "Flashing and motion")
+	_toggle(v, "reduce_flashing", "Reduce flashing",
+		"Tames screen shake, the headset static and red hit tint, the TAKING FIRE flash, lightning and muzzle flashes. Warnings hold steady instead of blinking.")
+	_section(v, "Sound")
+	_toggle(v, "captions", "Sound captions",
+		"Shows a caption with a direction for key sounds: a lift coming in, a gate sealing, a boss slam winding up, thunder and footsteps nearby.")
+	_section(v, "Colour")
+	_option(v, "rarity_palette", "Rarity colours", A11y.PALETTE_NAMES,
+		"Colour-blind safe turns Standard green into cyan (and Refined a deeper blue), so it never reads like Mystic red with red-green colour blindness. Every rarity also shows pips: ● Junk up to ●●●●●● Mystic.")
+	var key := HBoxContainer.new()
+	key.add_theme_constant_override("separation", 14)
+	v.add_child(key)
+	for t in PartDB.TIER_NAMES.size():
+		var l := Style.label(A11y.tier_tag(t), 14, Style.tier_color(t))
+		l.set_meta("a11y_tier", t)
+		key.add_child(l)
+	_rarity_key = key
+	return pv[0]
+
+
+func _refresh_rarity_key() -> void:
+	if _rarity_key == null:
+		return
+	for l in _rarity_key.get_children():
+		(l as Label).add_theme_color_override("font_color", Style.tier_color(int(l.get_meta("a11y_tier", 0))))
+
+
 func _tab_graphics() -> Control:
 	var pv := _scroll_page("Graphics")
 	var v: VBoxContainer = pv[1]
@@ -607,6 +645,11 @@ func _tab_graphics() -> Control:
 func _on_setting_changed(key: String) -> void:
 	if key == "gfx_preset" or key == "*":
 		_refresh_controls()
+	# C55: text size re-scales this menu (the HUD listens on its own).
+	if key == "text_scale" or key == "*":
+		A11y.scale_text(root)
+	if key == "rarity_palette" or key == "*":
+		_refresh_rarity_key()
 
 
 func _refresh_gfx_note() -> void:
@@ -626,6 +669,7 @@ func _tab_audio() -> Control:
 	_slider(v, "vol_sfx", "Effects (weapons, impacts, world)", 0.0, 1.0, 0.01, _pct)
 	_slider(v, "vol_ui", "Interface", 0.0, 1.0, 0.01, _pct)
 	_slider(v, "vol_music", "Music", 0.0, 1.0, 0.01, _pct)
+	_slider(v, "vol_ambient", "Ambience (wind, machinery, crowd)", 0.0, 1.0, 0.01, _pct)
 	_toggle(v, "mute_unfocused", "Mute when the window loses focus")
 	return pv[0]
 
@@ -786,8 +830,9 @@ func _reset_tab() -> void:
 	var groups := [
 		["mouse_sens", "stick_sens", "invert_y", "fov", "camera_shake", "aim_assist", "rumble", "ui_scale", "hud_opacity", "show_hints", "show_fps", "show_build_stamp", "close_window_on_hit"],
 		["gfx_preset", "postfx", "vfx", "draw_distance", "fxaa", "window_mode", "vsync", "fps_cap", "render_scale", "msaa", "shadows", "brightness"],
-		["vol_master", "vol_sfx", "vol_ui", "vol_music", "mute_unfocused"],
+		["vol_master", "vol_sfx", "vol_ui", "vol_music", "vol_ambient", "mute_unfocused"],
 		["binds", "pad_binds"],
+		["text_scale", "reduce_flashing", "captions", "rarity_palette"],
 	]
 	Settings.reset_group(groups[tabs.current_tab])
 	_refresh_controls()

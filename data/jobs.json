@@ -1,6 +1,9 @@
 {
   "_readme": "The Job Board (C44): one pool for the old daily challenges and Vendor Row contracts. kind 'run' = done inside a deployment, 'hub' = done around the hub. A job tracks either a 'stat' counter (HubState.stats, or extracts/runs/scrap from GameState; progress counts from when it was taken) or a RunTracker event 'type' (scope 'run' = in one run, else adds up over runs). min_level and maps (any one unlocked) gate what the board can roll, so a fresh pilot never gets a Red Yard boss. retired jobs never roll again but still finish and pay on old saves. Targets are sized for one or two runs. per_day: how many notes of each kind the board pins each day; max_tracked: jobs a pilot can carry at once (shown on the in-run HUD).",
+  "_fame_readme": "C122 (playtest 2 ECON ideas). fame_per_day: the board always pins at least this many notes that pay Fame (if the roll had none, one rolled note is swapped for a Fame job of the same kind), so the daily board always feeds your rank. starters: one-off kind 'starter' jobs for a new pilot on the profiles listed (Real economy), pinned one at a time in this order, already tracked (they don't use a tracking slot and can't be dropped), each paid once ever. A pilot at max_level or above gets no new starter notes (old saves).",
   "per_day": {"run": 3, "hub": 1},
+  "fame_per_day": 1,
+  "starters": {"profiles": ["real"], "max_level": 10, "order": ["starter_extract_3", "starter_fence_6", "starter_bank_400", "starter_extract_5"]},
   "max_tracked": 2,
   "jobs": [
     {"id": "extract_1", "kind": "run", "text": "Extract from a run", "stat": "extracts", "target": 1, "xp": 120, "credits": 110, "fame": 0, "min_level": 1},
@@ -33,6 +36,10 @@
     {"id": "scrap_ex", "kind": "hub", "text": "Trade 100 Scrap at the Exchange", "stat": "scrap_exchanged", "target": 100, "xp": 0, "credits": 60, "fame": 0, "min_level": 1},
     {"id": "crack_2", "kind": "hub", "text": "Crack 2 crates (Pilot Bay counter or Workbench)", "stat": "crates_opened", "target": 2, "xp": 0, "credits": 180, "fame": 2, "min_level": 2},
     {"id": "fence_10", "kind": "hub", "text": "Fence 10 valuables", "stat": "valuables_sold", "target": 10, "xp": 0, "credits": 140, "fame": 1, "min_level": 2},
+    {"id": "starter_extract_3", "kind": "starter", "text": "Starter: extract from 3 runs", "stat": "extracts", "target": 3, "xp": 150, "credits": 300, "fame": 5},
+    {"id": "starter_fence_6", "kind": "starter", "text": "Starter: fence 6 valuables (mech bay > Salvage Bay > Valuables)", "stat": "valuables_sold", "target": 6, "xp": 100, "credits": 150, "fame": 2},
+    {"id": "starter_bank_400", "kind": "starter", "text": "Starter: bank 400 Scrap from runs", "stat": "scrap", "target": 400, "xp": 200, "credits": 250, "fame": 3},
+    {"id": "starter_extract_5", "kind": "starter", "text": "Starter: extract from 5 more runs", "stat": "extracts", "target": 5, "xp": 300, "credits": 400, "fame": 5},
     {"id": "runs_3", "kind": "run", "retired": true, "text": "Complete 3 runs", "stat": "runs", "target": 3, "xp": 0, "credits": 180, "fame": 0},
     {"id": "kill_10", "kind": "run", "retired": true, "text": "Destroy 10 rogue bots", "stat": "bots_destroyed", "target": 10, "xp": 0, "credits": 200, "fame": 2},
     {"id": "kill_25", "kind": "run", "retired": true, "text": "Destroy 25 rogue bots", "stat": "bots_destroyed", "target": 25, "xp": 0, "credits": 420, "fame": 4},

@@ -143,7 +143,7 @@ func _build() -> void:
 	dp.custom_minimum_size = Vector2(0, 118)
 	dp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bottom.add_child(dp)
-	details = Style.rich(16)
+	details = Style.rich(A11y.fs(16))  # C55: text size
 	dp.add_child(details)
 	_hint_kbm = "Drag items across (or click, then click a cell) · Right-click: send it straight across · Double-click a chassis in your bag to open its hold · Drop loot on a chassis to store it inside · R rotate · F take all · Tab / Esc close"
 	var hint := Style.label(_hint_kbm, 13, Style.TEXT_FAINT)
@@ -442,6 +442,8 @@ func _on_bag_double_clicked(cell: Vector2i, key: String) -> void:
 func _msg(text: String, ok: bool = true) -> void:
 	message_label.text = text
 	message_label.add_theme_color_override("font_color", Style.GOOD if ok else Style.BAD)
+	if not ok:
+		SoundKit.ui("deny")  # C50
 
 
 func _refresh_details() -> void:
@@ -456,7 +458,7 @@ func _refresh_details() -> void:
 		return
 	var lines := InvItems.describe(e).split("\n")
 	var col := Style.tier_color(InvItems.tier_of(e))
-	var txt := "[b][color=%s]%s[/color][/b]" % [Style.hex(col), lines[0]]
+	var txt := "[b][color=%s]%s  %s[/color][/b]" % [Style.hex(col), A11y.pips(InvItems.tier_of(e)), lines[0]]  # C55 pips
 	for i in range(1, lines.size()):
 		if lines[i] != "":
 			txt += "\n[color=%s]%s[/color]" % [Style.hex(Style.BAD if lines[i].begins_with("LOCKED") else Style.TEXT_DIM), lines[i]]
@@ -683,6 +685,7 @@ func take(key: String, cell: Vector2i = Vector2i(-1, -1), rot: bool = false) -> 
 			else:
 				src["amount"] = n - fit
 				_msg("Took %d of %d %s. The bag is full." % [fit, n, Loot.item_name(iid)], false)
+	SoundKit.loot(InvItems.tier_of(e))  # C50: pickup chime by tier
 	(source as LootContainer).keep_leftovers(contents)
 	if at_cell and new_key != "":
 		CargoOps.move(player, new_key, cell, rot)
@@ -745,6 +748,7 @@ func take_into(key: String, container: Dictionary, cell: Vector2i = Vector2i(-1,
 		return err
 	contents.erase(src)
 	(source as LootContainer).keep_leftovers(contents)
+	SoundKit.loot(InvItems.tier_of(e))  # C50
 	player._log("+ %s stowed in %s" % [InvItems.display_name(e), cname])
 	return ""
 
@@ -1003,6 +1007,7 @@ func _finish_strip() -> void:
 			RunTracker.notify(player, "strip")  # progression: strip counter
 			player._log("+ %s stowed in %s" % [PartDB.part_name(String(e["id"])), PartDB.part_name(String(into["id"]))])
 			_msg("Stripped %s into %s." % [PartDB.part_name(String(e["id"])), PartDB.part_name(String(into["id"]))])
+			SoundKit.loot(InvItems.tier_of(payload))  # C50
 			if bool(job.get("all", false)):
 				_ta_done += 1
 			_next_strip()
@@ -1030,6 +1035,7 @@ func _finish_strip() -> void:
 	if cell != Vector2i(-1, -1) and nk != "":
 		CargoOps.move(player, nk, cell, bool(job["rot"]))
 	_msg("Stripped %s." % PartDB.part_name(String(e["id"])))
+	SoundKit.loot(InvItems.tier_of({"kind": "part", "id": String(e["id"]), "ref": src.get("instance", {})}))  # C50
 	if bool(job.get("all", false)):
 		_ta_done += 1
 	_next_strip()

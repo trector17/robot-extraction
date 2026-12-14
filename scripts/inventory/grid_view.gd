@@ -341,9 +341,9 @@ func _draw_tile(e: Dictionary, key: String, cells: Rect2i, font: Font, alpha: fl
 		"part":
 			var inst: Dictionary = e.get("ref", {}) if e.get("ref") is Dictionary else {}
 			if not inst.is_empty() and not bool(inst.get("plain", false)):
-				var cond := float(inst.get("condition", 1.0))
-				sub = "%d%%" % int(cond * 100.0)
-				sub_col = Style.condition_color(cond)
+				var cd := Style.cond_display(String(e.get("id", "")), inst)  # C123: jury-rigged reads "95→60%"
+				sub = String(cd["text"])
+				sub_col = cd["color"]
 			var nm := Attachments.mods_of(inst).size()
 			if nm > 0:
 				sub += ("  " if sub != "" else "") + "+%d mod" % nm

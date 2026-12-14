@@ -112,6 +112,27 @@ func _test_legendary() -> void:
 	await _frames(6)
 	check(not is_instance_valid(f), "pillar frees itself when its time is up")
 	spot.queue_free()
+	# Regression: the burst spawned in _ready() must sit at the loot, not at
+	# the parent's origin (position used to be set after add_child).
+	_reset_cooldown()
+	var room := Node3D.new()
+	add_child(room)
+	room.position = Vector3(10, 0, 0)
+	var spot2 := Node3D.new()
+	room.add_child(spot2)
+	spot2.position = Vector3(3, 0, 2)
+	var g := RareFanfare.celebrate([_part_drop(4)], spot2)
+	check(g != null and g.global_position.is_equal_approx(Vector3(13, 0, 2)), "pillar stands at the loot under an offset parent")
+	var burst_ok := true
+	var bursts := 0
+	for c in room.get_children():
+		if c == g or c == spot2 or not (c is Node3D):
+			continue
+		bursts += 1
+		if absf((c as Node3D).global_position.x - 13.0) > 0.01 or absf((c as Node3D).global_position.z - 2.0) > 0.01:
+			burst_ok = false
+	check(bursts > 0 and burst_ok, "flash and puffs spawn at the loot, not the parent origin (%d bursts)" % bursts)
+	room.queue_free()
 
 
 func _test_mystic() -> void:

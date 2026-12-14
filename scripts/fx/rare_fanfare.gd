@@ -131,8 +131,10 @@ static func play(parent: Node, pos: Vector3, p_tier: int, p_title: String, p_hei
 	f.height = p_height if p_height > 0.0 else float(c.get("pillar_height", 16.0))
 	f.life = float(c.get("pillar_time", 4.0))
 	f.steady = A11y.steady()
+	# Place it before add_child: _ready() spawns the flash and puffs at
+	# global_position, which must already be the loot spot.
+	f.position = (parent as Node3D).global_transform.affine_inverse() * pos if parent is Node3D else pos
 	parent.add_child(f)
-	f.global_position = pos
 	shown += 1
 	last = {"tier": p_tier, "title": p_title, "pos": pos, "steady": f.steady}
 	f._sting(float(c.get("sting_db", -2.0)))

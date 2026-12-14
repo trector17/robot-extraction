@@ -234,15 +234,41 @@ func quit_warning() -> Array:
 	var zname := String(MapDB.zone(map_id, zone).get("name", zone))
 	var body := "You're mid-run in the %s. Quitting counts as a severed link:\n" % zname
 	if junk:
-		body += "everything you're carrying is lost. The junkyard bot costs nothing."
-	elif title.contains("equipped"):
+		body += "everything you're carrying is lost. The junkyard bot costs nothing: its parts and your gadget belt are safe."
+		body += "\n\nClosing the window or crashing counts the same."
+		return [title, body]
+	# C126 (D7): say exactly what the quit costs: the parts, the wear, the belt.
+	body += "• Haul: everything you're carrying is lost.\n"
+	var player: Variant = world.get("player")
+	var lo: Dictionary = player.get("loadout") if player is Object and player.get("loadout") is Dictionary else GameState.loadout
+	var wear := wear_pct()
+	if title.contains("equipped"):
+		var lost: Array = RunGuard.preview_losses(map_id, zone, lo)
+		var names: Array = lost.map(func(e: Dictionary) -> String: return "%s (%s)" % [PartDB.part_name(String(e["id"])), PartDB.SLOT_LABELS.get(String(e["slot"]), String(e["slot"]))])
 		var tags := RunGuard.spare_tags() + int(MapDB.death_rules(map_id, zone).get("recall_tags", 0))
-		body += "your haul, your gadget belt and your equipped parts are lost"
-		body += " (%d Recall Tag%s %s)." % [tags, "" if tags == 1 else "s", RunGuard.tag_keeps(tags)] if tags > 0 else "."
+		body += "• Equipped parts lost: %s" % (", ".join(names) if not names.is_empty() else "none")
+		body += " (%d Recall Tag%s %s).\n" % [tags, "" if tags == 1 else "s", RunGuard.tag_keeps(tags)] if tags > 0 else ".\n"
+		body += "• Wear: the parts you keep come home -%d%% condition.\n" % wear
 	else:
-		body += "your haul and your gadget belt are lost, and your equipped parts come home worn."
-	body += "\n\nClosing the window or crashing counts the same."
+		body += "• Wear: your equipped parts come home -%d%% condition.\n" % wear
+	var belt := belt_line()
+	body += ("• Gadget belt lost: %s." % belt) if belt != "" else "• Gadget belt: empty, nothing to lose."
+	body += "\n\nClosing the window counts the same (a crash too, with lighter wear)."
 	return [title, body]
+
+
+## Condition each equipped part loses on a quit (GameState.WEAR_SEVERED, Wear Guard perk applied).
+static func wear_pct() -> int:
+	return int(round(GameState.WEAR_SEVERED * Perks.mult("wear") * 100.0))
+
+
+## "2x Smoke Bomb, 1x EMP Mine": what is on the gadget belt now ("" if empty).
+static func belt_line() -> String:
+	var out: Array = []
+	for s in GadgetStock.belt():
+		if int(s.get("count", 0)) > 0:
+			out.append("%dx %s" % [int(s["count"]), GadgetDB.gadget_name(String(s["id"]))])
+	return ", ".join(out)
 
 
 func _save_and_quit() -> void:
@@ -704,7 +730,7 @@ func _show_confirm() -> void:
 
 
 func _build_confirm() -> Control:
-	var p := _center(520, 330)
+	var p := _center(600, 420)
 	p.add_theme_stylebox_override("panel", Style.box(Color(0.09, 0.05, 0.05, 0.98), Style.BAD, 2, 8, 22))
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
@@ -728,7 +754,7 @@ func _build_confirm() -> Control:
 	var back := Style.accent_button("Keep playing", 17)
 	back.custom_minimum_size = Vector2(0, 46)
 	back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	back.pressed.connect(_show_main)
+	back.pressed.connect(_confirm_keep)
 	_confirm_back = back
 	row.add_child(back)
 	var go := Style.button("Sever link and quit", 15)
@@ -740,6 +766,16 @@ func _build_confirm() -> Control:
 	row.add_child(go)
 	p.visible = false
 	return p
+
+
+## "Keep playing" / "Keep fighting" on the quit confirm goes straight back to
+## the game (playtest 2 RAID-7); Esc / B still steps back to the menu. The
+## Ring's "Forfeit bout?" confirm, opened from the menu, steps back to it.
+func _confirm_keep() -> void:
+	if _confirm_forfeit:
+		_show_main()
+	else:
+		close()
 
 
 func _show_settings(tab: int) -> void:

@@ -44,6 +44,7 @@ func _run() -> void:
 		(e as Node).set_physics_process(false)
 	var player: PlayerRobot = yard.player
 	await _test_haul(player)
+	_test_holds(player)
 	_test_compare(player)
 	await _test_loot_window(yard, player)
 	await _test_gate_sign(player)
@@ -119,6 +120,38 @@ func _test_haul(player: PlayerRobot) -> void:
 	var f := HaulValue.fitted_at_stake(MapDB.default_map(), "red")
 	check(gate == "At stake: ~%s Cr (haul ~%s + fitted %s)" % [HaulValue.cr(expect + f), HaulValue.cr(expect), HaulValue.cr(f)], "gate line: %s" % gate)
 	check(HaulValue.gate_line(MapDB.default_map(), player, true).ends_with("+ fitted 0)"), "junk bot risks no fitted parts")
+
+
+func _test_holds(player: PlayerRobot) -> void:
+	player.cargo_parts.clear()
+	player.cargo_instances.clear()
+	player.field_owned.clear()
+	LootVault.run_items.clear()
+	# (a) Stripping into a carried chassis hold refreshes the cached HUD line.
+	var frame := _inst("brawler_hull")
+	player.add_cargo("brawler_hull", frame)
+	var base := HaulValue.haul(player)
+	check(HaulValue.haul_text(player) == "Haul ~%s Cr" % HaulValue.cr(base), "haul text before stripping into a hold")
+	var saw := _inst("buzz_saw")
+	check(Holds.put(frame, {"kind": "part", "id": "buzz_saw", "ref": saw, "size": InvItems.part_size("buzz_saw")}) == "", "strip a part into the carried hull's hold")
+	var with_saw := base + VendorLogic.instance_price(saw)
+	check(HaulValue.haul_text(player) == "Haul ~%s Cr" % HaulValue.cr(with_saw), "HUD haul updates when a hold fills: %s" % HaulValue.haul_text(player))
+	check(Holds.put(frame, {"kind": "item", "id": "data_shard", "count": 1, "size": Vector2i.ONE}) == "", "valuable into the hold")
+	var with_shard := with_saw + Loot.item_sell_value("data_shard")
+	check(HaulValue.haul_text(player) == "Haul ~%s Cr" % HaulValue.cr(with_shard), "HUD haul updates when a valuable goes into a hold")
+	# (b) Your own (field-swapped) chassis still carries found loot.
+	player.field_owned[String(frame["uid"])] = true
+	var own_frame := Loot.item_sell_value("data_shard") + VendorLogic.instance_price(saw)
+	check(HaulValue.haul(player) == own_frame, "own chassis isn't haul, but what was found inside it is (%d = %d)" % [HaulValue.haul(player), own_frame])
+	check(HaulValue.haul_text(player) == "Haul ~%s Cr" % HaulValue.cr(own_frame), "HUD haul follows the owned chassis")
+	# ... and your own part inside a found chassis isn't haul.
+	player.field_owned.clear()
+	player.field_owned[String(saw["uid"])] = true
+	var found_frame := VendorLogic.instance_price(frame) + Loot.item_sell_value("data_shard")
+	check(HaulValue.haul(player) == found_frame, "own part inside a found chassis isn't haul (%d = %d)" % [HaulValue.haul(player), found_frame])
+	player.field_owned.clear()
+	player.cargo_parts.clear()
+	player.cargo_instances.clear()
 
 
 func _test_compare(player: PlayerRobot) -> void:

@@ -60,14 +60,27 @@ static func haul(p: PlayerRobot) -> int:
 		return 0
 	var total := 0
 	for e in p.cargo_entries():
-		if String(e.get("kind", "")) == "part" and _own(p, e.get("ref")):
-			continue
-		total += entry_value(e, true)
+		total += _found_value(p, e)
 	for slot in p.part_instances:
 		var inst: Dictionary = p.part_instances[slot]
 		if not _own(p, inst) and GameState.get_instance(String(inst.get("uid", ""))).is_empty():
 			total += part_value(inst)
 	return total
+
+
+## A bag entry's haul value: a part counts only if it was found this run,
+## but a chassis hold is always searched, whoever owns the chassis (your own
+## field-swapped frame can carry found loot; a found frame can carry your
+## own field-swapped parts), and each part inside is judged on its own.
+static func _found_value(p: PlayerRobot, e: Dictionary) -> int:
+	if String(e.get("kind", "")) != "part":
+		return entry_value(e)
+	var inst: Variant = e.get("ref")
+	var v := 0 if _own(p, inst) else entry_value(e)
+	if Holds.is_container(inst):
+		for he in Holds.entries(inst):
+			v += _found_value(p, he)
+	return v
 
 
 static func _own(p: PlayerRobot, inst: Variant) -> bool:
@@ -98,10 +111,15 @@ static func red_stake(map_id: String, p: PlayerRobot, junk: bool) -> int:
 
 
 ## HUD cargo block: "Haul ~320 Cr".
-## Cached on what the bot carries and wears: the HUD asks every frame.
+## Cached on what the bot carries and wears (holds' contents included):
+## the HUD asks every frame.
 static func haul_text(p: PlayerRobot) -> String:
 	var worn: Array = p.part_instances.values().map(func(i: Dictionary) -> String: return String(i.get("uid", "")))
-	var sig := hash([p.get_instance_id(), p.cargo_parts, p.cargo_instances.size(), p.cargo_layout.size(), LootVault.run_items, p.field_owned.keys(), worn])
+	var holds: Array = []  # carried chassis holds: stripping into one must refresh the line
+	for inst in p.cargo_instances:
+		if inst is Dictionary and (inst as Dictionary).get("hold") is Dictionary:
+			holds.append((inst as Dictionary)["hold"])
+	var sig := hash([p.get_instance_id(), p.cargo_parts, p.cargo_instances.size(), p.cargo_layout.size(), LootVault.run_items, p.field_owned.keys(), worn, holds])
 	if sig != _sig:
 		_sig = sig
 		_text = "Haul ~%s Cr" % cr(haul(p))

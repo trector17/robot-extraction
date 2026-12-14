@@ -111,7 +111,21 @@ static func _rare_save() -> Dictionary:
 	var t: Dictionary = f["trophies"]
 	if not (t.get("rare") is Dictionary):
 		t["rare"] = {}
-	return t["rare"]
+	var rare: Dictionary = t["rare"]
+	if not bool(t.get("rare_backfilled", false)):
+		# One-time migration: saves from before C88 back-fill each rare tier
+		# from the best such part you own. After this only real extracts
+		# (note_extract) fill a pedestal, so buying a part never awards it.
+		t["rare_backfilled"] = true
+		for tier in _rare_tiers():
+			if rare.has(str(tier)):
+				continue
+			for inst in GameState.inventory:
+				var id := String((inst as Dictionary).get("id", ""))
+				if part_tier(id) == tier and not PartDB.get_part(id).is_empty():
+					rare[str(tier)] = id
+					break
+	return rare
 
 
 static func part_tier(id: String) -> int:
@@ -139,17 +153,9 @@ static func _rare_tiers() -> Array:
 
 
 ## The first part of a rare tier you brought home ("" = none yet). Saves
-## from before C88 back-fill from the best such part you own.
+## from before C88 back-fill once, in _rare_save().
 static func rare_part(tier: int) -> String:
-	var rare := _rare_save()
-	if rare.has(str(tier)):
-		return String(rare[str(tier)])
-	for inst in GameState.inventory:
-		var id := String((inst as Dictionary).get("id", ""))
-		if part_tier(id) == tier and not PartDB.get_part(id).is_empty():
-			rare[str(tier)] = id
-			return id
-	return ""
+	return String(_rare_save().get(str(tier), ""))
 
 
 # ================================================================== list

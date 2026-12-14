@@ -97,9 +97,18 @@ func _test_logic() -> void:
 	check(String(_row("rare4")["part"]) == p4, "rare: a later Legendary does not replace the first")
 	GameState.finish_run(false, [_part_of_tier(5)], 0, true)
 	check(String(_row("rare5")["part"]) == "", "rare: a severed link brings nothing home")
-	# old saves back-fill from parts you own
+	# a part you own but never extracted does not fill a pedestal after the
+	# one-time migration (Codex P2: back-fill ran on every read)
+	var p5 := _part_of_tier(5)
+	if p5 != "":
+		GameState.add_part(p5)
+		check(String(Trophies.rare_part(5)) == "", "rare: owning a %s you never extracted does not award its pedestal" % p5)
 	(HubState.flags["trophies"]["rare"] as Dictionary).erase("4")
+	check(String(Trophies.rare_part(4)) == "", "rare: no re-back-fill once the migration has run")
+	# old saves (no migration flag yet) back-fill once from parts you own
+	(HubState.flags["trophies"] as Dictionary).erase("rare_backfilled")
 	check(String(Trophies.rare_part(4)) != "", "rare: an old save back-fills from a Legendary part you own")
+	check(bool(HubState.flags["trophies"].get("rare_backfilled", false)), "rare: the back-fill is marked done in the save")
 	# nemeses
 	var n1 := NemesisRoster.new_pilot()
 	var n2 := NemesisRoster.new_pilot()

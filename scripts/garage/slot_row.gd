@@ -34,6 +34,10 @@ func _init(p_slot: String = "") -> void:
 	custom_minimum_size = Vector2(0, 58)
 	mouse_entered.connect(_set_hover.bind(true))
 	mouse_exited.connect(_set_hover.bind(false))
+	# C34: reachable with the D-pad while a pad drives the mech bay (PadFocus).
+	set_meta("pad_focus", true)
+	focus_entered.connect(_restyle)
+	focus_exited.connect(_restyle)
 
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -169,6 +173,10 @@ func _restyle() -> void:
 		bg = Color(0.17, 0.12, 0.07)
 		border = Style.ACCENT
 		bw = 2
+	if has_focus():
+		bg = bg.lightened(0.07)
+		border = Color(1.0, 0.86, 0.55)
+		bw = 2
 	var sb := Style.box(bg, border, bw, 5, 8)
 	sb.border_width_left = 4
 	add_theme_stylebox_override("panel", sb)
@@ -179,6 +187,9 @@ func _gui_input(event: InputEvent) -> void:
 	var mb := event as InputEventMouseButton
 	if mb and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
 		selected.emit(slot)
+		accept_event()
+	elif event.is_action_pressed("ui_accept"):
+		selected.emit(slot)  # pad A / Enter on the focused row (C34)
 		accept_event()
 
 

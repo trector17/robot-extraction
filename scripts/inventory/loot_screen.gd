@@ -16,6 +16,7 @@ extends Control
 
 const Style := preload("res://scripts/garage/garage_style.gd")
 const GridView := preload("res://scripts/inventory/grid_view.gd")
+const PadInputScript := preload("res://scripts/input/pad_input.gd")
 
 signal closed
 
@@ -58,6 +59,11 @@ var _press: Dictionary = {}       # {grid, cell} of the press that picked up
 # third grid, then drag loot straight into it.
 var hold_grid: Control            # GridView
 var hold_panel: Control
+## C34: gamepad cursor over the loot, bag and hold grids.
+var pad_nav: PadGridNav
+var _hint_label: Label
+var _hint_kbm: String = ""
+var _hint_pad: bool = false
 var hold_title: Label
 var hold_key: String = ""         # bag key of the open chassis
 var hold_inst: Dictionary = {}
@@ -139,9 +145,32 @@ func _build() -> void:
 	bottom.add_child(dp)
 	details = Style.rich(A11y.fs(16))  # C55: text size
 	dp.add_child(details)
-	var hint := Style.label("Drag items across (or click, then click a cell) · Right-click: send it straight across · Double-click a chassis in your bag to open its hold · Drop loot on a chassis to store it inside · R rotate · F take all · Tab / Esc close", 13, Style.TEXT_FAINT)
+	_hint_kbm = "Drag items across (or click, then click a cell) · Right-click: send it straight across · Double-click a chassis in your bag to open its hold · Drop loot on a chassis to store it inside · R rotate · F take all · Tab / Esc close"
+	var hint := Style.label(_hint_kbm, 13, Style.TEXT_FAINT)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	root.add_child(hint)
+	_hint_label = hint
+	_build_pad_nav()
+
+
+## C34: D-pad / stick cursor, A pick / place, X send across, Y rotate or
+## open a hold, View take all, B back. See PadGridNav.
+func _build_pad_nav() -> void:
+	pad_nav = PadGridNav.new()
+	pad_nav.grids_fn = func() -> Array: return [loot_grid, bag_grid, hold_grid]
+	pad_nav.is_holding_fn = func() -> bool: return not held.is_empty()
+	pad_nav.on_rotate = rotate_held
+	pad_nav.on_back = func() -> void:
+		if hold_key != "":
+			close_hold()
+		else:
+			close()
+	pad_nav.on_extra = func(_g: Control, _c: Vector2i, _k: String) -> void: take_all()
+
+
+func _input(event: InputEvent) -> void:
+	if pad_nav != null and is_visible_in_tree() and pad_nav.handle(event):
+		get_viewport().set_input_as_handled()
 
 
 func _grid_panel(parent: Control, side: String) -> Control:
@@ -1020,6 +1049,11 @@ func _process(delta: float) -> void:
 	if not _still_open_ok():
 		close()
 		return
+	if pad_nav != null:
+		pad_nav.process(delta)
+	if _hint_label != null and PadInputScript.using_gamepad != _hint_pad:
+		_hint_pad = PadInputScript.using_gamepad
+		_hint_label.text = PadGridNav.hint("View take all") if _hint_pad else _hint_kbm
 	# Cutting only progresses while the robot can work (not staggered or in
 	# thermal shutdown), same as the old hold-to-strip.
 	if not strip_job.is_empty() and player.can_act():

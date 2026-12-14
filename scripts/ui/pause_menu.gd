@@ -537,6 +537,8 @@ func _tab_gameplay() -> Control:
 	_slider(v, "ui_scale", "UI scale", Settings.UI_SCALE_MIN, Settings.UI_SCALE_MAX, 0.05, _pct)
 	_slider(v, "hud_opacity", "HUD opacity", 0.3, 1.0, 0.05, _pct)
 	_toggle(v, "show_hints", "Show control hints")
+	_toggle(v, "show_compass", "Show compass strip", "Heading tape under the raid clock with live exits, tracked objectives, pinged loot and your wreck.")
+	_toggle(v, "edge_chevrons", "Off-screen target chevrons", "Chevrons around the reticle point to the nearest exit, your wreck and tracked objectives when they are off screen.")
 	_toggle(v, "show_fps", "Show FPS counter")
 	_toggle(v, "show_build_stamp", "Show build stamp", "Faint version, commit and profile in the bottom-right corner, so screenshots say which build they came from. F8 saves a bug report on any screen.")
 	_toggle(v, "close_window_on_hit", "Close loot window when hit", "Off: the loot window and Tab inventory flash red and show TAKING FIRE. On: a hit closes them so you can fight back.")
@@ -866,7 +868,7 @@ func _refresh_controls() -> void:
 
 func _reset_tab() -> void:
 	var groups := [
-		["mouse_sens", "stick_sens", "invert_y", "fov", "camera_shake", "aim_assist", "rumble", "ui_scale", "hud_opacity", "show_hints", "show_fps", "show_build_stamp", "close_window_on_hit"],
+		["mouse_sens", "stick_sens", "invert_y", "fov", "camera_shake", "aim_assist", "rumble", "ui_scale", "hud_opacity", "show_hints", "show_compass", "edge_chevrons", "show_fps", "show_build_stamp", "close_window_on_hit"],
 		["gfx_preset", "postfx", "vfx", "draw_distance", "fxaa", "window_mode", "vsync", "fps_cap", "render_scale", "msaa", "shadows", "brightness"],
 		["vol_master", "vol_sfx", "vol_ui", "vol_music", "vol_ambient", "mute_unfocused"],
 		["binds", "pad_binds"],

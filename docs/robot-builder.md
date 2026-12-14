@@ -39,16 +39,20 @@ Saves are version 2. Version 1 saves (part counts) migrate automatically.
 
 ## 4. Families and set bonuses
 
-Equip 3 parts of one family (chips count) to activate its bonus.
+Wear 2, 3 or 4 parts of one family (any slot; head and chip count) for its tiered bonus (C79). Tiers stack, so the 4-piece set also has the 2- and 3-piece bonuses. Two families have a mechanic at 4 pieces: every fitted weapon without its own on-hit special gets the set's (data/mechanics/weapons.json specials). Every Refined-and-up head and chip belongs to a family. Data: `families.<id>.tiers` in data/builder/00_core.json and 30_expansion.json.
 
-| Family | Bonus |
-|---|---|
-| Hydraulic | +15% weight capacity, +10% part health |
-| Ion | +25% cooling, +4 power output |
-| Arc | +10% weapon damage, +3 power output |
-| Thermal | +30% cooling, +5% part health |
-| Junk-Rig | +4 cargo, +10% weight capacity |
-| Precision Optics | +12% weapon damage, +10% cooling |
+| Family | 2 pieces | 3 pieces | 4 pieces |
+|---|---|---|---|
+| Hydraulic | +8% weight capacity | +7% weight capacity, +10% part health | +5% part health; weapon hits stagger |
+| Ion | +10% cooling | +15% cooling, +4 power output | +15% cooling, +2 power output |
+| Arc | +2 power output | +10% weapon damage, +1 power output | +6% weapon damage, -10% weapon spread |
+| Thermal | +12% cooling | +18% cooling, +5% part health | +10% cooling; weapon hits set targets on fire |
+| Junk-Rig | +2 cargo | +2 cargo, +10% weight capacity | +3 cargo, +25% scanner range |
+| Precision Optics | +10% cooling | +12% weapon damage | -20% weapon spread, +30% scanner range |
+| Slagborn | +10% cooling | +10% cooling, +12% part health | +6% armor, +5% part health |
+| Signal Corps | +4% speed | +4% speed, +8% weapon damage | +4% speed, +40% scanner range |
+
+The 3-piece totals match the old single 3-piece bonus, so existing 3-piece builds keep their numbers.
 
 ## 5. Catalog
 

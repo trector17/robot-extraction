@@ -1,0 +1,36 @@
+{
+	"_readme": "C98: your nemeses (Red Yard grudges) and the Ring rivals you have fought walk the hub Plaza. Each one takes the place of one crowd walker, so the crowd size and cost stay the same (C52). Lines: {you} = your callsign, {part} = the newest part they stole from you, {when} = when you last met, {slot} = where your killing blow landed.",
+	"max_nemeses": 3,
+	"max_ring_rivals": 2,
+	"walk_speed_mul": 0.85,
+	"bark_dist": 4.5,
+	"bark_check": 0.4,
+	"bark_cooldown": 25.0,
+	"bark_global_cooldown": 6.0,
+	"bark_seconds": 3.6,
+	"card_seconds": 10.0,
+	"card_close_dist": 7.0,
+	"lines": {
+		"nemesis": [
+			"Your {part} handles nicely, {you}. Thanks for that, {when}.",
+			"Back from the dead already? I'd have stayed down after {when}.",
+			"Still looking for your {part}? It's in my garage. Come and get it.",
+			"The Red Yard's mine, {you}. You learned that {when}."
+		],
+		"revenge": [
+			"You scrapped me {when}. I've been rebuilding ever since.",
+			"Enjoy the Plaza, {you}. The Yard is where we settle this.",
+			"I still have the dent from {when}. I look at it every morning."
+		],
+		"ring_won": [
+			"Good bout in the Ring, {you}. Good for me, anyway.",
+			"Want a rematch? Bring better parts this time.",
+			"Saw you limp out of the Ring {when}. Feeling better?"
+		],
+		"ring_lost": [
+			"Lucky cut in the Ring {when}. It won't happen twice.",
+			"I've watched that replay forty times, {you}.",
+			"Enjoy the purse. I'm coming for it back."
+		]
+	}
+}

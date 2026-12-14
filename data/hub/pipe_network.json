@@ -1,0 +1,8 @@
+{
+  "_readme": "C102 pipe network (overworld B7 / H46): capsule stops at the Plaza, Vendor Row, the Ring, the Lucky Bolt and the Pilot Bay lane, plus HOME for lot owners. Stop positions live in scripts/hub/modules/pipe_network.gd (layout); the rules live here. The network opens when the pilot owns a home lot (home_lot_unlocks) OR reaches Fame rank unlock_rank (index into data/hub/fame_ranks.json ranks: 1 = Regular, 25 Fame). fare: Credits per ride (0 = free; home owners never pay when home_owner_free). ride_time: seconds of the capsule launch before the fade.",
+  "unlock_rank": 1,
+  "home_lot_unlocks": true,
+  "fare": 0,
+  "home_owner_free": true,
+  "ride_time": 1.6
+}

@@ -14,6 +14,7 @@ var equipped: Dictionary = {}    # slot -> instance uid ("" = empty)
 var loadout: Dictionary = {}     # slot -> part id, mirror of `equipped`
 var next_uid: int = 1
 var research_done: Array = []    # completed research project ids
+var blueprints: Array = []       # C83: part ids learned by tearing parts down (scripts/builder/blueprints.gd)
 ## Starter parts for slots added after launch (AI chip, head) already given
 ## to this pilot, so older saves get them exactly once.
 var starters_granted: Array = []
@@ -744,6 +745,7 @@ func new_game() -> void:
 	loadout = {}
 	next_uid = 1
 	research_done = []
+	blueprints = []
 	starters_granted = []
 	for slot in LATE_STARTER_SLOTS:
 		if String(PartDB.starter_loadout.get(slot, "")) != "":
@@ -773,16 +775,22 @@ func new_game() -> void:
 	lost_wrecks = []
 	last_report = "New pilot registered. Starter parts are in your stash."
 	FieldTips.reset()  # C25: a new pilot sees the first-time tips again
-	save_game()
+	# C89: no milestone check yet: HubState may still hold the old pilot's
+	# stats and Fame (the Garage reset runs HubState.new_game() after this).
+	# The next save after both are reset picks up whatever is really earned.
+	save_game(false)
 
 
-func save_game() -> void:
+func save_game(check_milestones: bool = true) -> void:
+	if check_milestones:
+		Milestones.check(false)  # C89: lifetime milestones (saved below with the progression)
 	SafeSave.write_json(save_path, {
 		"version": SAVE_VERSION,
 		"inventory": _inventory_for_save(),
 		"equipped": equipped,
 		"next_uid": next_uid,
 		"research_done": research_done,
+		"blueprints": blueprints,  # C83
 		"starters_granted": starters_granted,
 		"companion": companion,
 		"attachments": attachments,
@@ -840,6 +848,8 @@ func load_game() -> void:
 	loadout = {}
 	next_uid = int(data.get("next_uid", 1))
 	research_done = data.get("research_done", [])
+	var bp: Variant = data.get("blueprints", [])
+	blueprints = bp if bp is Array else []
 	companion = data.get("companion", {})
 	attachments = []
 	next_att_uid = int(data.get("next_att_uid", 1))

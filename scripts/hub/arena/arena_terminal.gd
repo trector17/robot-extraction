@@ -263,9 +263,11 @@ func refresh() -> void:
 		(_screen["rival_tag"] as Label3D).text = "CHALLENGER"
 	if known:
 		var r: Dictionary = arena.pool[opp]
-		(_screen["rival"] as Label3D).text = "%s\n%s  -  %s\nSIM RATING %d   %d-%d\n\n%s" % [
-			String(r["name"]).to_upper(), String(r["team"]).to_upper(), String(r["cls"]).to_upper(),
-			int(r["elo"]), int(r["wins"]), int(r["losses"]), ArenaRivals.build_summary(r["loadout"]).replace(" / ", "\n")]
+		# Two header lines like YOUR BUILD (the class is on the head line), so
+		# the full build (head and chip too, RING-16) fits above the status.
+		(_screen["rival"] as Label3D).text = "%s  SIM %d  %d-%d\n%s\n%s" % [
+			String(r["name"]).to_upper(), int(r["elo"]), int(r["wins"]), int(r["losses"]),
+			String(r["team"]).to_upper(), rival_lines(r)]
 	else:
 		var b: Array = arena.ranked_bracket()
 		(_screen["rival"] as Label3D).text = "? ? ?\n\nONE OF THE %d CLOSEST-RATED\n%s CLASS RIVALS\n%s: %s\n\nPICK SIM OR PILOT FIRST:\nYOU CAN'T SWITCH AFTER" % [b.size(), cls, FameRank.division().to_upper(), FameRank.rival_parts_text().to_upper()]
@@ -379,8 +381,16 @@ const NAME_MAX := 20
 
 
 static func build_lines() -> String:
-	var lo: Dictionary = GameState.loadout
-	var insts := GameState.equipped_instances()
+	return part_lines(GameState.loadout, GameState.equipped_instances())
+
+
+## The drawn rival's parts in the same format, head and AI chip included,
+## from its own instances (playtest 2 RING-16: the sim reads all of them).
+static func rival_lines(r: Dictionary) -> String:
+	return part_lines(r.get("loadout", {}), r.get("insts", {}))
+
+
+static func part_lines(lo: Dictionary, insts: Dictionary) -> String:
 	var rows: Array[String] = []
 	var lowest := 1.0
 	for slot in ["chassis", "head", "legs", "weapon_l", "weapon_r", "core", "chip"]:

@@ -91,6 +91,19 @@ func run_add_crate(tier: int) -> void:
 	run_crates.append(tier)
 
 
+## What the run is carrying besides parts and Scrap: "1x Old Battery",
+## crate names, "2x Flare". Read by bank_run and the death banner.
+func run_haul_names() -> Array[String]:
+	var out: Array[String] = []
+	for id in run_items:
+		out.append("%dx %s" % [run_items[id], Loot.item_name(String(id))])
+	for t in run_crates:
+		out.append(String(Loot.crate_info(int(t)).get("name", "Crate")))
+	for id in run_gadgets:
+		out.append("%dx %s" % [run_gadgets[id], GadgetDB.gadget_name(String(id))])
+	return out
+
+
 ## Called from GameState.finish_run. Returns a short report line.
 ## Debrief line for banked crates (playtest 2 SELL-10): where to open them.
 static func crack_hint() -> String:
@@ -100,13 +113,7 @@ static func crack_hint() -> String:
 
 
 func bank_run(extracted: bool) -> String:
-	var parts_txt: Array[String] = []
-	for id in run_items:
-		parts_txt.append("%dx %s" % [run_items[id], Loot.item_name(String(id))])
-	for t in run_crates:
-		parts_txt.append(String(Loot.crate_info(int(t)).get("name", "Crate")))
-	for id in run_gadgets:
-		parts_txt.append("%dx %s" % [run_gadgets[id], GadgetDB.gadget_name(String(id))])
+	var parts_txt := run_haul_names()
 	var txt := ", ".join(parts_txt)
 	var report := ""
 	if extracted:
@@ -454,7 +461,7 @@ func open_crate(index: int, rng: RandomNumberGenerator = null, tool_override: St
 		return _result(false, "Crate tier %d has no loot table '%s'." % [tier, table_id])
 	var tool := tool_override if tool_override != "" else best_tool_for(tier)
 	if tool == "":
-		return _result(false, "Need %s to open a %s." % [Loot.item_name(tool_needed_for(tier)), String(info.get("name", "crate"))])
+		return _result(false, "Need %s to open %s." % [Grammar.a_(Loot.item_name(tool_needed_for(tier))), Grammar.a_(String(info.get("name", "crate")))])
 	if rng == null:
 		rng = RandomNumberGenerator.new()
 		rng.randomize()
@@ -496,7 +503,7 @@ func open_crate(index: int, rng: RandomNumberGenerator = null, tool_override: St
 		change("credits", credits_won, "crate_open")
 	save_game()
 	changed.emit()
-	var msg := "Cracked the %s with a %s. +%d Credits, %d drops." % [String(info.get("name", "crate")), Loot.item_name(tool), credits_won, drops.size()]
+	var msg := "Cracked %s with %s. +%d Credits, %d drops." % [Grammar.the_(String(info.get("name", "crate"))), Grammar.a_(Loot.item_name(tool)), credits_won, drops.size()]
 	if parked > 0:
 		msg += " Vault full: %d crate(s) wait in overflow." % parked
 	_bump_stat("crates_opened")
@@ -532,17 +539,17 @@ func craft_tool(id: String) -> Dictionary:
 	for item_id in need:
 		add_item(String(item_id), -int(need[item_id]))
 	add_tool(id)
-	return _result(true, "Crafted a %s (%d charges)." % [Loot.item_name(id), int(Loot.tool_info(id).get("charges", 1))])
+	return _result(true, "Crafted %s (%d charges)." % [Grammar.a_(Loot.item_name(id)), int(Loot.tool_info(id).get("charges", 1))])
 
 
 func buy_tool(id: String) -> Dictionary:
 	var cost := int(Loot.tool_info(id).get("buy", 0))
 	if cost <= 0:
-		return _result(false, "Nobody sells a %s." % Loot.item_name(id))
+		return _result(false, "Nobody sells %s." % Grammar.a_(Loot.item_name(id)))
 	if not change("credits", -cost, "buy_tool"):
-		return _result(false, "Need %d Credits for a %s." % [cost, Loot.item_name(id)])
+		return _result(false, "Need %d Credits for %s." % [cost, Grammar.a_(Loot.item_name(id))])
 	add_tool(id)
-	return _result(true, "Bought a %s for %d Credits." % [Loot.item_name(id), cost], {"credits": -cost})
+	return _result(true, "Bought %s for %d Credits." % [Grammar.a_(Loot.item_name(id)), cost], {"credits": -cost})
 
 
 ## Credits for the next vault slot, or -1 when the vault is maxed.

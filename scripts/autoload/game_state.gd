@@ -36,6 +36,9 @@ var deploying_junk: bool = false  # set by the garage just before deploying
 # gadgets: spare gadgets {id: count} and the 4-slot belt [{id, count}] (scripts/gadgets/gadget_stock.gd)
 var gadgets: Dictionary = {}
 var gadget_belt: Array = []
+## C84 loadout bag: stash uids packed into the cargo bag for the next run
+## (scripts/garage/loadout_bag.gd). Lost on a sever, kept on extract.
+var packed_bag: Array = []
 var deploy_map: String = ""       # map picked in the mech bay ("" = default map); DeployWorld reads it
 ## Run integrity (scripts/deploy/run_guard.gd): the run in progress, saved the
 ## moment a deployment starts and cleared by finish_run. If the save still has
@@ -589,6 +592,7 @@ func apply_wear(amount: float) -> void:
 ## lost_equipped: [{slot, id}] equipped parts that leave the stash (Red Yard
 ## death rule, decided by the deployment from data/maps.json).
 func finish_run(extracted: bool, cargo_parts: Array, cargo_scrap: int, junk: bool, lost_equipped: Array = [], zone_name: String = "", sever_wear: float = WEAR_SEVERED) -> void:
+	var packed_run: Array = active_run.get("packed", [])  # C84: loadout bag parts that rode along
 	active_run = {}
 	runs += 1
 	var names: Array[String] = []
@@ -607,6 +611,7 @@ func finish_run(extracted: bool, cargo_parts: Array, cargo_scrap: int, junk: boo
 				add_part(String(part), randf_range(SALVAGE_CONDITION.x, SALVAGE_CONDITION.y))
 		scrap += cargo_scrap
 		scrap_banked += cargo_scrap
+		Trophies.note_extract(cargo_parts)  # C88: first Refined / Legendary / Mystic for the trophy wall
 		if not junk:
 			apply_wear(WEAR_EXTRACTED)
 		last_report = "EXTRACTED. Banked %s and %d Scrap." % [haul, cargo_scrap]
@@ -650,6 +655,7 @@ func finish_run(extracted: bool, cargo_parts: Array, cargo_scrap: int, junk: boo
 	if lv:
 		last_report += String(lv.call("bank_run", extracted))
 	last_report += GadgetStock.on_run_end(extracted, junk)  # gadgets: belt lost on a sever, kept on extract; junk runs never touch it
+	last_report += LoadoutBag.on_run_end(extracted, junk, packed_run)  # C84: packed spares lost on a sever
 	save_game()
 
 
@@ -756,6 +762,7 @@ func new_game() -> void:
 	stash_layout = {}
 	_grant_starter_attachments()
 	GadgetStock.new_game()  # gadgets: starter belt
+	packed_bag = []  # C84
 	var ids: Array = PartDB.starter_inventory.keys()
 	ids.sort()
 	for id in ids:
@@ -802,6 +809,7 @@ func save_game(check_milestones: bool = true) -> void:
 		"scrap_banked": scrap_banked,
 		"last_report": last_report,
 		"gadgets": GadgetStock.save_dict(),  # gadgets:
+		"packed_bag": packed_bag,  # C84: loadout bag
 		"progression": Progression.to_dict(),  # progression: pilot XP, perks, challenges
 		"deploy_map": deploy_map,
 		"active_run": active_run,  # run integrity: non-empty = closed mid-run
@@ -915,6 +923,8 @@ func load_game() -> void:
 	scrap_banked = int(data.get("scrap_banked", 0))
 	last_report = String(data.get("last_report", ""))
 	GadgetStock.load_from(data.get("gadgets"))  # gadgets: old saves get the starter belt
+	var pb: Variant = data.get("packed_bag", [])  # C84: old saves pack nothing
+	packed_bag = (pb as Array).map(func(u: Variant) -> String: return String(u)) if pb is Array else []
 	Progression.from_dict(data.get("progression", {}))  # progression: old saves load as level 1
 	deploy_map = String(data.get("deploy_map", ""))
 	var ar: Variant = data.get("active_run", {})

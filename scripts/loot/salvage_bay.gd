@@ -398,7 +398,7 @@ func _vault_cell(i: int) -> Control:
 	if i >= LootVault.vault.size():
 		p.add_theme_stylebox_override("panel", _box_style(Color(0.09, 0.095, 0.11), Color(0.25, 0.26, 0.3)))
 		v.add_child(_label("EMPTY SLOT", 15, DIM))
-		v.add_child(_label("Bring crates home from the red zone.", 13, Color(0.5, 0.5, 0.55)))
+		v.add_child(_label("Bring locked crates home from a raid.", 13, Color(0.5, 0.5, 0.55)))
 		return p
 	var tier := int(LootVault.vault[i].get("tier", 1))
 	var info := Loot.crate_info(tier)
@@ -428,6 +428,14 @@ static func default_status() -> String:
 	return "The fence takes a %d%% cut. Crack crates at %s; break parts down at the Workshop." % [roundi(100 - LootVault.fence_rate() * 100), crack_where()]
 
 
+## Tools tab "owned" line. Players count charges (one per crack), so charges
+## lead: "51 charges (17 tools)" rather than "Owned: 17 (51 charges)" (SMELTER-10).
+static func owned_tools_text(copies: int, charges: int) -> String:
+	if copies <= 0:
+		return "Not owned"
+	return "%d charge%s (%d tool%s)" % [charges, "" if charges == 1 else "s", copies, "" if copies == 1 else "s"]
+
+
 ## Where crates can be cracked (hub venues only).
 static func crack_where() -> String:
 	if HomeBase.is_built("workbench"):
@@ -452,7 +460,7 @@ func _refresh_tools() -> void:
 		left.add_child(_label("%s  %d charge%s per tool." % [String(info.get("desc", "")), nc, "" if nc == 1 else "s"], 13, DIM))
 		h.add_child(_expand(left, 320))
 		var copies := (LootVault.tools.get(id, []) as Array).size()
-		var owned_txt := "Owned: %d (%d charges)" % [copies, LootVault.tool_charges(String(id))] if copies > 0 else "Not owned"
+		var owned_txt := owned_tools_text(copies, LootVault.tool_charges(String(id)))
 		h.add_child(_expand(_label(owned_txt, 15, GOOD_COL if copies > 0 else DIM), 200))
 		var craft: Dictionary = t.get("craft", {})
 		if not craft.is_empty():

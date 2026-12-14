@@ -67,6 +67,12 @@ static func buy_price(id: String) -> int:
 	return int(round(sell_price(id) * buy_markup(id)))
 
 
+## What Gearhead's charges for one copy right now: buy_price, less a C101
+## flash sale discount while one is on for this part (HubEvents).
+static func shelf_price(id: String) -> int:
+	return HubEvents.gearhead_price(id, buy_price(id))
+
+
 ## Gearhead's markup for a part's tier: steeper on the top tiers so buying a
 ## Mystic doesn't undercut the loot chase (C10). Falls back to buy_markup.
 static func buy_markup(id: String) -> float:
@@ -328,7 +334,7 @@ static func buy_block_reason(id: String, date: String = "") -> String:
 	var rank_why := FameRank.gearhead_block(int(PartDB.get_part(id).get("tier", 0)))
 	if rank_why != "":
 		return rank_why
-	if not HubState.can_afford("credits", buy_price(id)):
+	if not HubState.can_afford("credits", shelf_price(id)):
 		return "Not enough Credits"
 	return ""
 
@@ -338,7 +344,7 @@ static func buy_part(id: String, date: String = "") -> bool:
 		date = today()
 	if buy_block_reason(id, date) != "":
 		return false
-	if not HubState.change("credits", -buy_price(id), "buy_part"):
+	if not HubState.change("credits", -shelf_price(id), "buy_part"):
 		return false
 	var bought: Dictionary = _stock_state(date)["bought"]
 	bought[id] = int(bought.get(id, 0)) + 1

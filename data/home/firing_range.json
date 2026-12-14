@@ -1,0 +1,25 @@
+{
+  "_readme": "C71 Firing Range (scripts/home/range/). The booth in the hangar links you into a test lane with your current build. Targets never shoot back; nothing wears, nothing drops. Positions are lane metres: x across (+ right), z downrange (negative = away from the spawn). kinds: post (static dummy on a pole), sled (rides a rail across the lane, speed m/s, span = half width), drone (hovers and circles, radius/height/speed rad/s). Which kinds appear comes from the station level's targets list in home_base.json. hp_mult scales the dummies' part health; respawn is seconds after a dummy is destroyed; reset_after is seconds without a hit before a dummy repairs itself. dps_window is the rolling window (s) for the live DPS readout.",
+  "lane_length": 60.0,
+  "lane_half_width": 9.0,
+  "hp_mult": 3.0,
+  "respawn": 2.5,
+  "reset_after": 4.0,
+  "dps_window": 5.0,
+  "unlink_hold": 1.2,
+  "loadouts": {
+    "post": {"chassis": "brawler_hull", "core": "reactor_core", "legs": "walker_legs"},
+    "sled": {"chassis": "light_frame", "core": "battery_core", "legs": "scout_wheels"},
+    "drone": {"chassis": "light_frame", "core": "battery_core"}
+  },
+  "targets": [
+    {"kind": "post", "label": "MELEE", "pos": [0.0, -6.0]},
+    {"kind": "post", "label": "15 M", "pos": [-4.5, -15.0]},
+    {"kind": "post", "label": "30 M", "pos": [4.5, -30.0]},
+    {"kind": "post", "label": "45 M", "pos": [0.0, -45.0]},
+    {"kind": "sled", "label": "SLED", "pos": [0.0, -22.0], "span": 6.0, "speed": 3.0},
+    {"kind": "sled", "label": "FAST SLED", "pos": [0.0, -38.0], "span": 7.0, "speed": 5.5},
+    {"kind": "drone", "label": "DRONE", "pos": [0.0, -26.0], "radius": 5.0, "height": 4.0, "speed": 0.6},
+    {"kind": "drone", "label": "DRONE", "pos": [0.0, -40.0], "radius": 6.0, "height": 6.0, "speed": -0.45}
+  ]
+}

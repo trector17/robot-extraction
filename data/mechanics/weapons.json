@@ -83,8 +83,9 @@
   },
 
   "specials": {
-    "_readme": "C30: on-hit effects read from a weapon part's own `special` field. splash = the projectile behaviour's blast (the part's own `splash_radius` overrides the model's). burn ignites, stagger staggers (charge weapons already stagger on a full swing, so only they skip it). shred, emp, pierce and chain are step 2 and do nothing yet.",
-    "burn": {"burn_time": 2.5, "burn_dps": 3.0, "burn_heat_per_sec": 6.0}
+    "_readme": "C30: on-hit effects read from a weapon part's own `special` field. splash = the projectile behaviour's blast (the part's own `splash_radius` overrides the model's). burn ignites, stagger staggers (charge weapons already stagger on a full swing, so only they skip it; beam and grind ticks skip a weapon's own stagger too). A C79 set-granted stagger lands on every charge hit and on beam / grind ticks at most once per stagger.tick_interval seconds per target. shred, emp, pierce and chain are step 2 and do nothing yet.",
+    "burn": {"burn_time": 2.5, "burn_dps": 3.0, "burn_heat_per_sec": 6.0},
+    "stagger": {"tick_interval": 1.0}
   },
 
   "fallback": {

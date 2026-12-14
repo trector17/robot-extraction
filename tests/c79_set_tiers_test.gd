@@ -8,9 +8,26 @@ extends Node
 const StatsPanel := preload("res://scripts/garage/stats_panel.gd")
 const Tooltip := preload("res://scripts/garage/part_tooltip.gd")
 const CombatCfg := preload("res://scripts/combat/combat_config.gd")
+const DummyScript := preload("res://tests/combat_dummy.gd")
+
+# 4-piece Thermal (chassis, head, core, chip) and 4-piece Hydraulic (chassis,
+# head, legs, chip) builds whose weapons have no special of their own.
+const THERMAL_MELEE := {"chassis": "kiln_hull", "head": "kiln_crest", "legs": "scout_wheels", "weapon_l": "pipe_club", "weapon_r": "power_fist", "core": "furnace_heart", "chip": "red_mist"}
+const HYDRAULIC_CONT := {"chassis": "brawler_hull", "head": "bucket_helm", "legs": "heavy_treads", "weapon_l": "buzz_saw", "weapon_r": "ion_laser", "core": "battery_core", "chip": "bulwark_protocol"}
+const PLAIN_CONT := {"chassis": "light_frame", "legs": "scout_wheels", "weapon_l": "buzz_saw", "weapon_r": "ion_laser", "core": "battery_core"}
+const TARGET := {"chassis": "siege_body", "legs": "heavy_treads", "weapon_l": "slug_cannon", "weapon_r": "ion_laser", "core": "overclock_core"}
 
 var failures: int = 0
 var checks: int = 0
+var arena: Node3D
+
+
+class Arena extends Node3D:
+	func log_msg(_t: String) -> void:
+		pass
+
+	func spawn_part_pickup(_id: String, _pos: Vector3) -> void:
+		pass
 
 
 func check(cond: bool, what: String) -> void:
@@ -85,9 +102,121 @@ func _run() -> void:
 	ch = Tooltip.set_change_lines({"tesla": 2}, {})
 	check(ch.size() == 1 and ch[0].contains("Breaks the Arc set"), "tooltip: breaking a set is called out")
 
+	await _test_set_specials_in_combat()
+
 	print("== %d checks, %d failures ==" % [checks, failures])
 	get_tree().quit(1 if failures > 0 else 0)
 
 
 func Cfg_profile_special(w: Dictionary) -> String:
 	return String(CombatCfg.profile(w).get("special", ""))
+
+
+# ------------------------------------------------- 4-piece specials in combat
+# Charge (fist, club), beam (laser) and grind (saw) weapons all land the set's
+# on-hit special; beam / grind stagger is rate limited per target.
+func _frames(n: int) -> void:
+	for i in n:
+		await get_tree().physics_frame
+
+
+func _bot(lo: Dictionary, team: String, pos: Vector3, rot_y: float = 0.0) -> Robot:
+	var r: Robot = DummyScript.new()
+	r.setup(lo, team, false, {})
+	r.position = pos
+	r.rotation.y = rot_y
+	arena.add_child(r)
+	return r
+
+
+func _clear() -> void:
+	for c in arena.get_children():
+		if c is Robot:
+			c.queue_free()
+	await _frames(3)
+
+
+func _aim(r: Robot) -> Vector3:
+	return (r.pivots["chassis"] as Node3D).global_position
+
+
+## Taps (1 frame) or holds `slot` against a facing target 3 m away.
+func _melee(lo: Dictionary, slot: String, hold: int) -> Robot:
+	var a := _bot(lo, "player", Vector3(0, 0.3, 0))
+	var t := _bot(TARGET, "enemy", Vector3(0.9, 0.3, -3.0), PI)
+	await _frames(3)
+	for i in hold:
+		a.fire_weapon(slot, _aim(t))
+		await _frames(1)
+	a.release_weapon(slot, _aim(t))
+	return t
+
+
+func _test_set_specials_in_combat() -> void:
+	GameState.save_path = "user://c79_set_tiers_test_save.json"
+	GameState.new_game()
+	arena = Arena.new()
+	arena.add_to_group("yard")
+	add_child(arena)
+	var ground := StaticBody3D.new()
+	ground.collision_layer = 1
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(120, 1, 120)
+	cs.shape = bs
+	cs.position = Vector3(0, -0.5, 0)
+	ground.add_child(cs)
+	arena.add_child(ground)
+
+	# Thermal 4-piece: charge weapons burn.
+	var t := await _melee(THERMAL_MELEE, "weapon_r", 1)
+	check(t.is_burning(), "4-piece Thermal: a Power Fist tap sets the target burning")
+	await _clear()
+	t = await _melee(THERMAL_MELEE, "weapon_l", 65)
+	check(t.is_burning(), "4-piece Thermal: a charged Pipe Club swing sets the target burning")
+	await _clear()
+
+	# Hydraulic 4-piece: the saw (grind) and laser (beam) stagger.
+	t = await _melee(HYDRAULIC_CONT, "weapon_l", 3)
+	check(t.stagger_timer > 0.0, "4-piece Hydraulic: the Buzz Saw staggers")
+	await _clear()
+	t = await _melee(PLAIN_CONT, "weapon_l", 3)
+	check(t.stagger_timer <= 0.0, "a plain Buzz Saw (no set) does not stagger")
+	await _clear()
+
+	var a := _bot(HYDRAULIC_CONT, "player", Vector3(0, 0.3, 0))
+	t = _bot(TARGET, "enemy", Vector3(0.9, 0.3, -12), PI)
+	await _frames(3)
+	var first_at := -1.0
+	var staggers := 0
+	var last_seen := -1.0
+	var gaps_ok := true
+	for i in 150:  # ~2.5 s at 60 Hz
+		a.fire_weapon("weapon_r", _aim(t))
+		await _frames(1)
+		var log: Dictionary = a.weapons.state["weapon_r"]["set_stagger_at"]
+		if log.has(t.get_instance_id()):
+			var at := float(log[t.get_instance_id()])
+			if at != last_seen:
+				if last_seen >= 0.0 and at - last_seen < 0.99:
+					gaps_ok = false
+				if first_at < 0.0:
+					first_at = at
+					check(t.stagger_timer > 0.0, "4-piece Hydraulic: the Ion Laser beam staggers")
+				last_seen = at
+				staggers += 1
+	a.release_weapon("weapon_r", _aim(t))
+	check(staggers >= 2 and staggers <= 3, "beam set stagger is rate limited (%d in ~2.5 s)" % staggers)
+	check(gaps_ok, "beam set staggers are at least a second apart")
+	await _clear()
+
+	a = _bot(PLAIN_CONT, "player", Vector3(0, 0.3, 0))
+	t = _bot(TARGET, "enemy", Vector3(0.9, 0.3, -12), PI)
+	await _frames(3)
+	var hp0 := t.parts["chassis"]["hp"] as float
+	for i in 30:
+		a.fire_weapon("weapon_r", _aim(t))
+		await _frames(1)
+	check(float(t.parts["chassis"]["hp"]) < hp0 and t.stagger_timer <= 0.0, "a plain Ion Laser hits but does not stagger")
+	a.release_weapon("weapon_r", _aim(t))
+	await _clear()

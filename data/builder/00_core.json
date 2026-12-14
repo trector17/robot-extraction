@@ -3,7 +3,7 @@
 
   "families": {
     "hydraulic": {"name": "Hydraulic", "desc": "Heavy pistons and rams.",
-      "tiers": [{"pieces": 2, "mods": {"capacity_pct": 8}}, {"pieces": 3, "mods": {"capacity_pct": 7, "hp_pct": 10}}, {"pieces": 4, "mods": {"hp_pct": 5}, "weapon_special": "stagger", "mechanic": "Ram hits: every weapon hit staggers the target"}]},
+      "tiers": [{"pieces": 2, "mods": {"capacity_pct": 8}}, {"pieces": 3, "mods": {"capacity_pct": 7, "hp_pct": 10}}, {"pieces": 4, "mods": {"hp_pct": 5}, "weapon_special": "stagger", "mechanic": "Ram hits: every weapon hit staggers the target (beams and saws at most once a second)"}]},
     "ion": {"name": "Ion", "desc": "Charged-particle tech that runs cool.",
       "tiers": [{"pieces": 2, "mods": {"cooling_pct": 10}}, {"pieces": 3, "mods": {"cooling_pct": 15, "output_add": 4}}, {"pieces": 4, "mods": {"cooling_pct": 15, "output_add": 2}}]},
     "tesla": {"name": "Arc", "desc": "Coils and capacitors that overcharge every shot.",

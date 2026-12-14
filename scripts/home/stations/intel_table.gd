@@ -14,6 +14,8 @@ extends Node3D
 
 const PLATE := 1.5            # holo map edge length (m)
 const PLATE_Y := 1.12         # holo map height above the floor
+const CODEX_POS := Vector3(-2.2, 0, -0.15)   # C92 parts codex pillar (table space)
+const CODEX_YAW := 0.42
 
 var slot: HomeStationSlot
 var hub: Hub
@@ -29,6 +31,7 @@ var weather_click: HubClickable
 var interact: HubInteractable
 var cond_board: Node3D           # C61: per-map yard conditions board (right of the plate)
 var cond_rows: Array = []        # C61: [{map, label: Label3D, click: HubClickable, cond}]
+var codex: HomePartsCodex       # C92: parts codex projector beside the table
 var intel: Dictionary = {}
 var _holo_mat: StandardMaterial3D
 var _t: float = 0.0
@@ -167,6 +170,12 @@ func _ready() -> void:
 	interact = HubInteractable.make("Study the intel table", start, 2.0)
 	interact.position = Vector3(0, 1.0, 1.1)
 	add_child(interact)
+	# C92: the parts codex stands at the table's left end, turned toward the room.
+	codex = HomePartsCodex.new()
+	codex.hub = hub
+	codex.position = CODEX_POS
+	codex.rotation.y = CODEX_YAW
+	add_child(codex)
 	refresh()
 
 

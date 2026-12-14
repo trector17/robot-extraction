@@ -552,6 +552,8 @@ func add_cargo(id: String, instance: Dictionary = {}) -> bool:
 	cargo_instances.append(inst)
 	cargo_layout = bag.layout_dict()
 	_log("+ %s [%s] stowed (%s)" % [PartDB.part_name(id), PartDB.tier_name(id), cargo_cells_text()])
+	if PartCodex.note_looted(id, String(inst.get("uid", ""))):  # C92: first find logs to the codex
+		_log("    New codex entry: %s (see the Intel Table codex)" % PartDB.part_name(id))
 	if not (instance.get("affixes", []) as Array).is_empty():
 		_log("    " + Loot.describe_instance(instance))
 	return true

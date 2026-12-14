@@ -205,6 +205,7 @@ func add_part(part: Variant, condition: float = 1.0) -> String:
 		push_warning("GameState.add_part: unknown part %s" % inst.get("id", ""))
 		return ""
 	inst.erase("jury")  # C123: a part entering the stash isn't fitted (equip() sets it again)
+	PartCodex.note_owned(String(inst["id"]), _loading)  # C92: owning a part discovers it
 	if String(inst.get("uid", "")) == "" or get_instance(String(inst["uid"])).size() > 0:
 		inst["uid"] = "p_%d" % next_uid
 		next_uid += 1
@@ -734,6 +735,7 @@ func _grant_late_starters() -> void:
 
 
 func new_game() -> void:
+	PartCodex.reset()  # C92: a new pilot starts with an empty codex
 	Progression.reset()  # progression: new pilot starts at level 1
 	NemesisRoster.new_game()  # nemesis: new pilot, no grudges, fresh rivals
 	inventory = []
@@ -759,6 +761,7 @@ func new_game() -> void:
 	for slot in PartDB.SLOTS:
 		equip_id(slot, String(PartDB.starter_loadout.get(slot, "")))
 	_sync_loadout()
+	PartCodex.unseen = {}  # C92: starter parts are known, not NEW
 	scrap = 0
 	runs = 0
 	extracts = 0
@@ -797,6 +800,7 @@ func save_game() -> void:
 		"lost_wrecks": lost_wrecks,  # C57: wrecks waiting to be recovered
 		"nemesis": NemesisRoster.to_dict(),  # nemesis: rival pilot roster
 		"tips_seen": FieldTips.to_list(),  # C25: first-time tips already shown
+		"codex": PartCodex.to_dict(),  # C92: parts discovered / times found
 	})
 
 
@@ -829,6 +833,7 @@ func load_game() -> void:
 	if typeof(data) != TYPE_DICTIONARY:
 		new_game()
 		return
+	PartCodex.load_from(data.get("codex"))  # C92: before any add_part below
 	inventory = []
 	equipped = {}
 	loadout = {}
@@ -892,6 +897,7 @@ func load_game() -> void:
 		_grant_starter_attachments()
 	_fill_empty_required_slots()
 	_sync_loadout()
+	PartCodex.seed_from(inventory)  # C92: everything owned counts as discovered (old saves)
 	scrap = int(data.get("scrap", 0))
 	runs = int(data.get("runs", 0))
 	extracts = int(data.get("extracts", 0))

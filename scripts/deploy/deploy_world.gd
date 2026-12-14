@@ -443,11 +443,12 @@ func end_run(extracted: bool) -> void:
 	CargoOps.on_run_end(player, extracted)  # bag attachments banked; unsecured mods lost on a sever
 	if extracted:
 		_record_extract_stats(zone)
+	var carried_crate := RunEndScreen.carried_crate_name(player)  # C27: snapshot before it is dropped
 	LootInteract.on_run_end(player, extracted)  # carried crate: banked to the Vault or dropped
 	if nemesis:  # nemesis: a rival kill steals the best lost part (before finish_run removes it)
 		nemesis.before_finish(extracted, lost, zone)
 	var haul := LootInteract.haul_for_finish(player)
-	var debrief := RunEndScreen.collect(self, extracted, haul, scrap, lost, zone, zname)  # C27: read before it is banked
+	var debrief := RunEndScreen.collect(self, extracted, haul, scrap, lost, zone, zname, carried_crate)  # C27: read before it is banked
 	GameState.finish_run(extracted, haul, scrap, junk_run, lost, zname)
 	if events:  # events: bounty payout + "Events" line on the LAST RUN report
 		events.on_run_end(extracted)

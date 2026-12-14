@@ -108,9 +108,22 @@ static func killer_of(p: Robot, quit: bool, sever_reason: String) -> Dictionary:
 
 
 # ------------------------------------------------------------- collect
+## Name of the locked crate the bot is hauling, "" if none. Read it before
+## LootInteract.on_run_end clears player.carried_crate (a death drops it).
+static func carried_crate_name(p: Node) -> String:
+	if p == null:
+		return ""
+	var c: Variant = p.get("carried_crate")
+	if not is_instance_valid(c):
+		return ""
+	return String((c as Node).get("display_name"))
+
+
 ## Everything the screen shows, read before GameState.finish_run banks or
 ## clears it. parts: haul (part ids or instances, LootInteract.haul_for_finish).
-static func collect(w: Node, extracted: bool, parts: Array, scrap: int, lost: Array, zone: String, zname: String) -> Dictionary:
+## `carried`: carried_crate_name() snapshot. On extract the crate is already in
+## LootVault.run_crates; on a death it was dropped, so it is listed from here.
+static func collect(w: Node, extracted: bool, parts: Array, scrap: int, lost: Array, zone: String, zname: String, carried: String = "") -> Dictionary:
 	var p: Robot = w.get("player")
 	var d := {
 		"extracted": extracted, "junk": bool(w.get("junk_run")), "zone": zone, "zone_name": zname,
@@ -137,6 +150,8 @@ static func collect(w: Node, extracted: bool, parts: Array, scrap: int, lost: Ar
 		var rg: Dictionary = lv.get("run_gadgets")
 		for id in rg:
 			d["items"].append({"name": GadgetDB.gadget_name(String(id)), "n": int(rg[id]), "value": 0})
+	if not extracted and carried != "":
+		d["crates"].append(carried)  # C27: the crate on a dead bot is part of the haul lost
 	d["value"] = total
 	var wi: Variant = w.get("world_info")
 	var district := RaidEventDB.district_name_at(wi, d["pos"]) if wi is Dictionary else ""

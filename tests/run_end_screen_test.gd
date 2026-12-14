@@ -92,6 +92,11 @@ func _run() -> void:
 	var belt_n := GadgetStock.belt_count()
 	w.player.add_cargo("ion_laser")
 	w.player.cargo_scrap = 12
+	var crate := LockedCrate.create(2)  # dying with a crate on the back: it is part of the haul lost
+	w.add_child(crate)
+	crate.attach_to(w.player, w.player.chest_height + 1.0)
+	w.player.carried_crate = crate
+	var crate_name := crate.display_name
 	var killer: EnemyRobot = null
 	for e in get_tree().get_nodes_in_group("enemies"):
 		if e is EnemyRobot and not (e is RivalRobot) and not e.has_meta("boss") and (e as Robot).parts.has("weapon_r"):
@@ -118,6 +123,8 @@ func _run() -> void:
 	check(String(k.get("sub", "")).contains(wname) and String(k.get("sub", "")).contains("Right arm"), "killer's weapon named: %s" % String(k.get("sub", "")))
 	check(String(s.info.get("place", "")) != "" and String(s.info.get("zone_name", "")) != "", "where it happened: %s, %s" % [s.info.get("place", ""), s.info.get("zone_name", "")])
 	check((s.info["parts"] as Array).size() == 1 and int(s.info["scrap"]) == 12, "haul lost listed (1 part, 12 Scrap)")
+	check((s.info["crates"] as Array).has(crate_name), "carried crate listed in Haul lost: %s" % str(s.info["crates"]))
+	check(s.tiles.size() == 2, "haul lost shows the part and the carried crate (%d tiles)" % s.tiles.size())
 	var belt_sum := 0
 	for b in s.info["belt"]:
 		belt_sum += int(String(b).get_slice("x", 0))
@@ -156,6 +163,25 @@ func _run() -> void:
 	s.finish_now()
 	check(s.value_label.text == "%s Cr" % PilotScreen._num(int(s.info["value"])) and s.scrap_label.text == "30 Scrap", "value counts up to the total (%s -> %s)" % [early, s.value_label.text])
 	w.queue_free()
+	await _frames(3)
+
+	# 2b. Junk run death: the embedded XP tally keeps the junkyard bot row.
+	scenes.clear()
+	GameState.deploying_junk = true
+	var wj: DeployWorld = DeployWorldScript.new()
+	add_child(wj)
+	await _frames(10)
+	wj.director.process_mode = Node.PROCESS_MODE_DISABLED
+	check(wj.junk_run, "junk run deployed")
+	wj.end_run(false)
+	await _secs(RunEndScreen.OPEN_DELAY + 0.3)
+	s = _screen(wj)
+	check(s != null and s.xp != null, "junk death: debrief with the XP tally")
+	if s and s.xp:
+		var junk_row := s.xp.find_children("*", "Label", true, false).any(func(l: Node) -> bool: return (l as Label).text.begins_with("Junkyard bot"))
+		check(junk_row, "embedded XP tally shows the junkyard bot row")
+	GameState.deploying_junk = false
+	wj.queue_free()
 	await _frames(3)
 
 	# 3. Red Yard loss: lost parts and the Recall Tag save.

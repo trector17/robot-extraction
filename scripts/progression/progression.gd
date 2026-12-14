@@ -1,7 +1,7 @@
 class_name Progression
 extends RefCounted
 ## Pilot progression state: lifetime XP and level (1-30), perk ranks in the
-## Neural Link tree, the three daily run challenges, and the last run's XP
+## Neural Link tree and the last run's XP (daily jobs: JobBoard)
 ## debrief. Everything is static so any system can read it without an
 ## autoload. Tuning lives in data/progression.json.
 ##
@@ -23,13 +23,13 @@ class Events extends RefCounted:
 	signal xp_changed(total_xp: int)
 	signal leveled_up(new_level: int)
 	signal perks_changed
-	signal challenge_completed(def: Dictionary)
 
 
 static var events: Events = Events.new()
 static var xp: int = 0
 static var perks: Dictionary = {}           # perk id -> rank
-## {"day": "YYYY-MM-DD", "list": [{"id", "progress", "done", "paid"}]}
+## Pre-C44 daily challenges from an old save ({"day", "list", "carry"}),
+## read once by JobBoard._migrate and then cleared.
 static var challenges: Dictionary = {}
 ## Lifetime counters (runs, kills, xp_banked, best_run, challenges_done...).
 static var lifetime: Dictionary = {}
@@ -74,17 +74,6 @@ static func perk_def(id: String) -> Dictionary:
 
 static func branches() -> Array:
 	return data().get("branches", [])
-
-
-static func challenge_pool() -> Array:
-	return data().get("challenges", [])
-
-
-static func challenge_def(id: String) -> Dictionary:
-	for c in challenge_pool():
-		if String(c["id"]) == id:
-			return c
-	return {}
 
 
 # ------------------------------------------------------------- XP curve
@@ -277,89 +266,10 @@ static func perk_effect_text(id: String, at_rank: int = -1) -> String:
 	return desc % int(round(shown))
 
 
-# ------------------------------------------------------------- challenges
+# ------------------------------------------------------------------- jobs
+## Day string for anything that rolls daily (the Job Board has its own).
 static func today() -> String:
 	return today_override if today_override != "" else Time.get_date_string_from_system()
-
-
-## Picks today's challenges from the pool (same day -> same picks).
-static func roll_challenges(day: String) -> Array:
-	var pool := challenge_pool().duplicate()
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash("neural_link_" + day)
-	var out: Array = []
-	var n := mini(int(data().get("challenges_per_day", 3)), pool.size())
-	for i in n:
-		var j := rng.randi_range(0, pool.size() - 1)
-		out.append({"id": String(pool[j]["id"]), "progress": 0, "done": false, "paid": false})
-		pool.remove_at(j)
-	return out
-
-
-## Today's challenge entries (rolls over at midnight). Entries finished but
-## not yet paid (a run that crosses midnight) move to challenges["carry"] on
-## rollover, and collect_challenge_rewards() still pays them.
-static func active_challenges() -> Array:
-	var d := today()
-	if String(challenges.get("day", "")) != d or not (challenges.get("list") is Array):
-		var carry: Array = unpaid_carry().duplicate()
-		var old: Variant = challenges.get("list")
-		if old is Array:
-			for e in old:
-				if e is Dictionary and bool(e.get("done", false)) and not bool(e.get("paid", false)):
-					carry.append(e)
-		challenges = {"day": d, "list": roll_challenges(d)}
-		if not carry.is_empty():
-			challenges["carry"] = carry
-	return challenges["list"]
-
-
-## Completed, unpaid entries from an earlier day (see active_challenges()).
-static func unpaid_carry() -> Array:
-	var c: Variant = challenges.get("carry")
-	return c if c is Array else []
-
-
-## Adds `amount` to day-scope challenges of `type`, or raises run-scope ones
-## to `amount` when `run_value` is true. Returns newly completed defs.
-static func challenge_progress(type: String, amount: int, run_value: bool = false) -> Array:
-	var done: Array = []
-	for e in active_challenges():
-		var def := challenge_def(String(e["id"]))
-		if def.is_empty() or bool(e["done"]) or String(def.get("type", "")) != type:
-			continue
-		var target := int(def.get("target", 1))
-		if run_value or String(def.get("scope", "day")) == "run":
-			e["progress"] = maxi(int(e["progress"]), mini(amount, target))
-		else:
-			e["progress"] = mini(int(e["progress"]) + amount, target)
-		if int(e["progress"]) >= target:
-			e["done"] = true
-			lifetime["challenges_done"] = int(lifetime.get("challenges_done", 0)) + 1
-			done.append(def)
-			events.challenge_completed.emit(def)
-	return done
-
-
-## Pays every completed but unpaid challenge: Credits now (HubState ledger,
-## reason pilot_challenge), XP is returned for the run breakdown.
-## Returns [{id, name, xp, credits}].
-static func collect_challenge_rewards() -> Array:
-	var out: Array = []
-	var hs := _hub_state()
-	var todo: Array = active_challenges().duplicate()  # rolls the day first: yesterday's finished entries land in carry
-	todo = unpaid_carry() + todo
-	challenges.erase("carry")
-	for e in todo:
-		if not bool(e["done"]) or bool(e["paid"]):
-			continue
-		var def := challenge_def(String(e["id"]))
-		e["paid"] = true
-		var cr := int(def.get("credits", 0))
-		if hs and cr > 0:
-			hs.call("change", "credits", cr, "pilot_challenge")
-		out.append({"id": String(e["id"]), "name": String(def.get("name", "")), "xp": int(def.get("xp", 0)), "credits": cr})
-	return out
 
 
 # ------------------------------------------------------------------ saving
@@ -378,7 +288,7 @@ static func to_dict() -> Dictionary:
 		"version": SAVE_VERSION,
 		"xp": xp,
 		"perks": perks,
-		"challenges": challenges,
+		"challenges": challenges,  # pre-C44 saves only; {} once JobBoard migrated it
 		"lifetime": lifetime,
 		"last_debrief": last_debrief,
 	}
@@ -403,21 +313,9 @@ static func from_dict(d: Variant) -> void:
 		perks[last] = int(perks[last]) - 1
 		if int(perks[last]) <= 0:
 			perks.erase(last)
+	# Pre-C44 daily challenges: kept as-is until JobBoard migrates them.
 	var c: Variant = d.get("challenges", {})
-	if c is Dictionary and c.get("list") is Array:
-		var list: Array = []
-		for e in c["list"]:
-			if e is Dictionary and not challenge_def(String(e.get("id", ""))).is_empty():
-				list.append({"id": String(e["id"]), "progress": int(e.get("progress", 0)), "done": bool(e.get("done", false)), "paid": bool(e.get("paid", false))})
-		challenges = {"day": String(c.get("day", "")), "list": list}
-		var carry: Array = []
-		var cv: Variant = c.get("carry")
-		if cv is Array:
-			for e in cv:
-				if e is Dictionary and not challenge_def(String(e.get("id", ""))).is_empty() and bool(e.get("done", false)) and not bool(e.get("paid", false)):
-					carry.append({"id": String(e["id"]), "progress": int(e.get("progress", 0)), "done": true, "paid": false})
-		if not carry.is_empty():
-			challenges["carry"] = carry
+	challenges = c if c is Dictionary else {}
 	var lt: Variant = d.get("lifetime", {})
 	lifetime = lt if lt is Dictionary else {}
 	var ld: Variant = d.get("last_debrief", {})

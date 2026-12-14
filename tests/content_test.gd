@@ -311,9 +311,10 @@ func _hub() -> void:
 	HubState.credits = 10
 	check(not Quartermaster.buy("arc_cutter", date)["ok"], "can't buy without the Credits")
 	var ids: Array = []
-	for c in VendorLogic.data()["contract_pool"]:
-		ids.append(String(c["id"]))
-	check(ids.has("boss_1") and ids.has("red_extract") and ids.has("smelter_extract") and ids.size() >= 20, "%d contracts in the pool, raid contracts included" % ids.size())
+	for c in JobBoard.pool():
+		if not bool(c.get("retired", false)):
+			ids.append(String(c["id"]))
+	check(ids.has("outer_boss") and ids.has("red_extract") and ids.has("smelter_extract") and ids.size() >= 20, "%d jobs on the Job Board pool, raid jobs included" % ids.size())
 	var v0 := int(HubState.stats.get("valuables_sold", 0))
 	LootVault.add_item("copper_coil", 3)
 	LootVault.sell_item("copper_coil", 3)

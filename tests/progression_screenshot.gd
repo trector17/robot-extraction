@@ -43,17 +43,10 @@ func _run() -> void:
 		"quick_hands": 1,
 	}
 	Progression.lifetime = {"runs": 23, "extracts": 17, "kills": 148, "best_run": 1862, "challenges_done": 9}
-	var list: Array = []
-	var picks := Progression.roll_challenges(Progression.today())
-	for i in picks.size():
-		var e: Dictionary = picks[i]
-		var def := Progression.challenge_def(String(e["id"]))
-		var target := int(def.get("target", 1))
-		e["progress"] = [target, mini(target - 1, maxi(1, target / 2)), 0][i % 3]
-		e["done"] = int(e["progress"]) >= target
-		e["paid"] = e["done"]
-		list.append(e)
-	Progression.challenges = {"day": Progression.today(), "list": list}
+	# Two tracked Job Board jobs (C44): one done, one halfway.
+	var sd := JobBoard.def("scrapper")
+	HubState.flags["jobs"] = {"date": JobBoard.today(), "offers": ["elite_melee", "scrapper"], "claimed": [],
+		"taken": {"elite_melee": {"progress": 2, "told": true}, "scrapper": {"progress": int(sd.get("target", 10)) / 2, "told": false}}}
 
 	match mode:
 		"debrief", "garage":
@@ -63,9 +56,7 @@ func _run() -> void:
 					"searches": {"box": 5, "locker": 2, "server_rack": 1, "safe": 1},
 					"crates": [2], "parts": [1, 2, 2, 3], "seconds": 642.0, "visited_red": true}
 				var b := RunTracker.compute_breakdown(c, true)
-				var ch := Progression.challenge_def("elite_melee")
-				b["challenges"] = [{"id": "elite_melee", "name": ch.get("name", ""), "xp": int(ch.get("xp", 0)), "credits": int(ch.get("credits", 0))}]
-				b["total"] = int(b["run_xp"]) + int(ch.get("xp", 0))
+				b["total"] = int(b["run_xp"])
 				b["junk"] = false
 				# Land just past a level-up so the bar animates through it.
 				var after := Progression.xp_for_level(12) + int(b["total"]) - 400

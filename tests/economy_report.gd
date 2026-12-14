@@ -5,7 +5,7 @@ extends Node
 ##   2. expected value of every container kind and enemy pocket per map/zone
 ##   3. a "full clear" estimate per map/zone from the containers and enemies
 ##      WorldGen and the EnemyDirector actually place
-##   4. sinks: tools, Quartermaster stock, vault slots, contract payouts
+##   4. sinks: tools, Quartermaster stock, vault slots, Job Board payouts
 ## Writes markdown to --out=<path> (default user://economy_report.md).
 ##
 ## Run:  godot --headless --path . res://tests/economy_report.tscn -- --out=/tmp/economy.md
@@ -295,8 +295,9 @@ func _sinks() -> void:
 	out("Salvage Bay vs vendor sell by tier: " + ", ".join(range(1, 6).map(func(t: int) -> String:
 		return "%s %d / %d" % [Loot.tier_name(t), int(Loot.tier_info(t).get("sell", 0)), int(VendorLogic.data()["tier_sell_price"].get(Loot.tier_name(t), 0))])))
 	out("")
-	out("| Contract | Target | Credits | Fame |")
-	out("|---|---|---|---|")
-	for c in VendorLogic.data().get("contract_pool", []):
-		out("| %s | %d %s | %d | %d |" % [String(c["id"]), int(c.get("target", 0)), String(c.get("stat", "")), int(c.get("credits", 0)), int(c.get("fame", 0))])
+	out("| Job | Target | Lv | XP | Credits | Fame |")
+	out("|---|---|---|---|---|---|")
+	for c in JobBoard.pool():
+		if not bool(c.get("retired", false)):
+			out("| %s | %d %s | %d | %d | %d | %d |" % [String(c["id"]), int(c.get("target", 0)), String(c.get("stat", c.get("type", ""))), int(c.get("min_level", 1)), int(c.get("xp", 0)), int(c.get("credits", 0)), int(c.get("fame", 0))])
 	out("")

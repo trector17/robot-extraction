@@ -9,7 +9,7 @@ extends Node3D
 ##   - a public MIRROR in a brushed-steel frame: E opens the pilot creator
 ##     (Change your look, or the Registry if you skipped it).
 ##   - a public NEURAL LINK kiosk: E opens the Pilot screen (level, perks,
-##     daily challenges); its screen shows level and unspent perk points.
+##     tracked jobs); its screen shows level and unspent perk points.
 ## Home owners already have all three in their Base, so the module builds
 ## nothing for them. North of here (z 15.6..19.3) are the Plaza directory
 ## board and floor guide lines (wayfinding.gd); keep clear of them.
@@ -178,7 +178,7 @@ func _build_terminal() -> void:
 	terminal.add_child(screen_label)
 	BayKit.bb(terminal, Vector3(1.6, 0.38, 0.08), Vector3(0, 2.7, 0.04), BayKit.painted(Color(0.08, 0.12, 0.16), 0.6), Vector3.ZERO, 0.02)
 	_sign(terminal, "NEURAL LINK\npilot level & perks", Vector3(0, 2.7, 0.04), Vector2(1.6, 0.36), 0.08, HubUI.CYAN, 48, "TerminalSign")
-	var it := HubInteractable.make("Use the public Neural Link (pilot level, perks, challenges)", open_screen, 2.0)
+	var it := HubInteractable.make("Use the public Neural Link (pilot level, perks, tracked jobs)", open_screen, 2.0)
 	it.position = Vector3(0, 0, 1.1)
 	terminal.add_child(it)
 	refresh_screen()

@@ -227,6 +227,11 @@ static func claim(id: String) -> bool:
 		Progression.award_xp(int(j["xp"]))
 	Progression.lifetime["challenges_done"] = int(Progression.lifetime.get("challenges_done", 0)) + 1
 	_save()
+	# XP and lifetime counters live in the GameState save (Progression.to_dict):
+	# write it too, or a crash after a claim keeps the torn note but loses the XP.
+	var gs := _node("GameState")
+	if gs:
+		gs.call("save_game")
 	return true
 
 

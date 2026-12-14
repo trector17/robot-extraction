@@ -5,6 +5,8 @@ extends Node
 ## Shots: c44-board (4 notes: one tracked with progress, one finished and
 ## glowing, two on offer), c44-board-full (2/2 tracked, notes say so),
 ## c44-run-hud (two tracked jobs with progress in the objective block).
+## With `-- --six`: c44-board-6-offers instead (a migrated save with 6 notes:
+## 5 on the cork plus the MORE NOTES flip tab).
 
 const HubScript := preload("res://scripts/hub/hub.gd")
 const DeployWorldScript := preload("res://scripts/deploy/deploy_world.gd")
@@ -50,6 +52,9 @@ func _run() -> void:
 	JobBoard.take("extract_1")
 	JobBoard.bump("kills", 6)
 	GameState.extracts += 1
+	if OS.get_cmdline_user_args().has("--six"):
+		await _six()
+		return
 	var hub: Hub = HubScript.new()
 	add_child(hub)
 	await _frames(20)
@@ -83,6 +88,26 @@ func _run() -> void:
 	await _frames(30)
 	print("jobs: ", w.hud.jobs_label.text)
 	await _save("run-hud")
+	for p in [GameState.save_path, HubState.save_path, LootVault.save_path]:
+		if FileAccess.file_exists(p):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
+	get_tree().quit()
+
+
+func _six() -> void:
+	HubState.flags["jobs"] = {"date": "2026-12-13", "offers": ["sell_3", "casino_5", "warden", "stripper", "scrapper", "rummager"],
+		"taken": {"warden": {"progress": 1, "told": true}, "stripper": {"progress": 1, "told": true}, "scrapper": {"progress": 1, "told": true}, "rummager": {"progress": 9, "told": true}},
+		"claimed": []}
+	var hub: Hub = HubScript.new()
+	add_child(hub)
+	await _frames(20)
+	var m: Node3D = hub.module("vendors")
+	(m.get("interactables")["board"] as HubInteractable).trigger()
+	await _frames(60)
+	await _save("board-6-offers")
+	(m.get("board") as Node3D).call("flip_page")
+	await _frames(20)
+	await _save("board-6-offers-p2")
 	for p in [GameState.save_path, HubState.save_path, LootVault.save_path]:
 		if FileAccess.file_exists(p):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))

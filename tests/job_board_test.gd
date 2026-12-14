@@ -34,6 +34,8 @@ func _run() -> void:
 	_test_tracking()
 	_test_rollover()
 	_test_migration()
+	_test_claim_saves_both()
+	await _test_wall_pages()
 	JobBoard.today_override = ""
 	print("== %d checks, %d failures ==" % [checks, failures])
 	get_tree().quit(1 if failures > 0 else 0)
@@ -166,3 +168,87 @@ func _test_migration() -> void:
 	HubState.flags.erase("jobs")
 	Progression.challenges = {}
 	check(JobBoard.offers().size() == 4 and JobBoard.tracked().is_empty(), "fresh pilot: 4 notes, nothing tracked")
+
+
+static func _read(path: String) -> Dictionary:
+	var f := FileAccess.open(path, FileAccess.READ)
+	var d: Variant = JSON.parse_string(f.get_as_text()) if f else null
+	return d if d is Dictionary else {}
+
+
+func _test_claim_saves_both() -> void:
+	print("-- a claim writes both saves (XP is in the GameState save)")
+	JobBoard.today_override = "2027-07-01"
+	HubState.flags["jobs"] = {"date": "2027-07-01", "offers": ["scrapper"], "taken": {"scrapper": {"progress": 999, "told": true}}, "claimed": []}
+	GameState.save_game()
+	HubState.save_game()
+	var xp_before := int((_read(GameState.save_path).get("progression", {}) as Dictionary).get("xp", -1))
+	check(JobBoard.claim("scrapper"), "ready job claimed")
+	var gs_xp := int((_read(GameState.save_path).get("progression", {}) as Dictionary).get("xp", -1))
+	var hub_jobs: Dictionary = (_read(HubState.save_path).get("flags", {}) as Dictionary).get("jobs", {})
+	check(gs_xp == Progression.xp and gs_xp == xp_before + int(JobBoard.def("scrapper")["xp"]), "GameState save on disk has the job XP (%d -> %d)" % [xp_before, gs_xp])
+	check((hub_jobs.get("claimed", []) as Array).has("scrapper") and not (hub_jobs.get("taken", {}) as Dictionary).has("scrapper"), "HubState save on disk has the note torn off")
+
+
+## A migrated save can pin 6 notes (2 accepted contracts + 4 unpaid
+## challenges): the cork shows a page of notes at a time with a flip tab for
+## the rest, and a torn-off note frees its spot.
+func _wall_ids(wall: Node3D) -> Array:
+	var out: Array = []
+	for n in wall.get("notes"):
+		out.append(String(n["cid"]))
+	return out
+
+
+func _first_ready(wall: Node3D) -> String:
+	for id in _wall_ids(wall):
+		if JobBoard.status(String(id)) == "ready":
+			return String(id)
+	return ""
+
+
+func _tear(wall: Node3D, id: String) -> void:
+	wall.call("press", id)
+	await get_tree().create_timer(1.3).timeout
+
+
+func _test_wall_pages() -> void:
+	print("-- the board shows every note (6-offer migrated save)")
+	HubState.flags.erase("jobs")
+	var sold := int(HubState.stats.get("parts_sold", 0))
+	HubState.flags["contracts"] = {"date": "2026-01-01", "offers": ["sell_3", "casino_5"], "active": {"sell_3": sold, "casino_5": int(HubState.stats.get("casino_wins", 0))}, "claimed": []}
+	Progression.from_dict({"xp": Progression.xp, "challenges": {"day": "2026-01-01", "list": [
+		{"id": "warden", "progress": 1, "done": true, "paid": false},
+		{"id": "stripper", "progress": 1, "done": true, "paid": false},
+		{"id": "scrapper", "progress": 1, "done": true, "paid": false},
+		{"id": "rummager", "progress": 1, "done": true, "paid": false}]}})
+	JobBoard.today_override = "2027-08-01"
+	var offers := JobBoard.offers().duplicate()
+	check(offers.size() == 6, "migrated save pins 6 notes (%s)" % str(offers))
+	var wall: Node3D = load("res://scripts/hub/vendors/contract_wall.gd").new()
+	add_child(wall)
+	wall.call("build")
+	var per := int(wall.get("MAX_NOTES"))
+	var p1 := _wall_ids(wall)
+	check(p1.size() == per and int(wall.call("page_count")) == 2, "cork shows a full page (%d notes), 2 pages" % p1.size())
+	check(not (wall.get("page_tab") as Dictionary).is_empty(), "a flip tab is pinned when notes overflow")
+	check(wall.call("handle_key", KEY_TAB), "[Tab] flips the board")
+	var p2 := _wall_ids(wall)
+	check(p2.size() == 6 - per and int(wall.get("page")) == 1, "page 2 holds the rest (%s)" % str(p2))
+	var seen := {}
+	for id in p1 + p2:
+		seen[id] = true
+	check(seen.size() == 6, "every offer is on some page (%s)" % str(seen.keys()))
+	wall.call("flip_page")
+	check(int(wall.get("page")) == 0, "flipping wraps to page 1")
+	# Tear a glowing note off: it frees its spot and a page-2 note moves up.
+	var first := _first_ready(wall)
+	check(first != "", "a finished (glowing) note is on page 1")
+	await _tear(wall, first)
+	var after := _wall_ids(wall)
+	check(JobBoard.status(first) == "claimed" and not after.has(first), "torn-off note leaves the cork")
+	check(after.size() == per and after.has(String(p2[0])), "its spot is filled by the next note (%s)" % str(after))
+	while int(wall.call("page_count")) > 1 and _first_ready(wall) != "":
+		await _tear(wall, _first_ready(wall))
+	check(int(wall.call("page_count")) == 1 and (wall.get("page_tab") as Dictionary).is_empty() and _wall_ids(wall).size() == JobBoard.offers().size() - (JobBoard.state()["claimed"] as Array).size(), "once they fit on one page the flip tab goes (%s)" % str(_wall_ids(wall)))
+	wall.queue_free()

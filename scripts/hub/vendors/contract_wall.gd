@@ -5,18 +5,23 @@ extends "res://scripts/hub/vendors/counter_base.gd"
 ## stamp thumps onto the paper; up to 2 at once, shown on the in-run HUD),
 ## progress is written on the note, click a tracked note twice to drop it,
 ## finished notes glow, and clicking a glowing note tears it off and pays.
+## A torn-off note frees its spot. The cork holds MAX_NOTES at a time; when a
+## board has more (old saves can migrate 6+), a paper flip tab pinned top
+## right pages through them.
 
 const A := preload("res://scripts/hub/vendors/vendor_art.gd")
 const BX := 34.0
 const NOTE_Y := 2.0
 const SPAN := 3.64          # cork width the notes share
-const MAX_NOTES := 5
+const MAX_NOTES := 4          # notes per page (the daily board pins 4; more stay readable via the flip tab)
 const DROP_WINDOW := 3.0    # seconds to click a tracked note again to drop it
 const PAPER := Color(0.93, 0.89, 0.76)
 
 var notes: Array = []      # [{cid, root, paper, mat, text, bar, fill, stamp, click, torn, busy}]
 var _drop_armed: Dictionary = {}   # cid -> seconds left to confirm a drop
 var _offers_key: String = ""
+var page: int = 0
+var page_tab: Dictionary = {}   # {root, label, click} while the board has more than one page
 var _t: float = 0.0
 var _refresh_t: float = 0.0   # live 1 s refresh (progress, DONE glow, new day)
 
@@ -69,18 +74,73 @@ static func _pin(parent: Node3D, pos: Vector3, c: Color) -> Node3D:
 	return root
 
 
-## (Re)pins today's notes. Called on build and whenever the day changes.
+## Notes still on the cork: today's offers minus the ones already torn off.
+static func pinned() -> Array:
+	return JobBoard.offers().filter(func(id: Variant) -> bool: return JobBoard.status(String(id)) != "claimed")
+
+
+func page_count() -> int:
+	return maxi(1, ceili(float(pinned().size()) / float(MAX_NOTES)))
+
+
+## (Re)pins the current page of notes. Called on build, whenever the pinned
+## set changes (new day, a note torn off) and when the flip tab is pulled.
 func rebuild() -> void:
 	for n in notes:
 		(n["root"] as Node3D).queue_free()
 	notes.clear()
-	var offers: Array = JobBoard.offers()
-	_offers_key = str(offers)
-	var n := mini(offers.size(), MAX_NOTES)
+	var ids: Array = pinned()
+	_offers_key = str(ids)
+	var pages := page_count()
+	page = clampi(page, 0, pages - 1)
+	var first := page * MAX_NOTES
+	var n := mini(ids.size() - first, MAX_NOTES)
 	var pitch := SPAN / maxf(1.0, float(n))
 	for k in n:
-		notes.append(_make_note(String(offers[k]), -SPAN * 0.5 + pitch * (k + 0.5), k, minf(1.1, pitch - 0.1)))
+		notes.append(_make_note(String(ids[first + k]), -SPAN * 0.5 + pitch * (k + 0.5), k, minf(1.1, pitch - 0.1)))
+	_build_page_tab(pages)
 	refresh()
+
+
+## Flips to the next page of notes (wraps). Returns false if there's only one.
+func flip_page() -> bool:
+	if page_count() <= 1:
+		return false
+	page = (page + 1) % page_count()
+	_drop_armed.clear()
+	rebuild()
+	return true
+
+
+## A dog-eared index card pinned above the notes: "MORE NOTES 1/2". Clicking
+## it flips the board to the next page. Only there when a page overflows.
+func _build_page_tab(pages: int) -> void:
+	if not page_tab.is_empty():
+		(page_tab["root"] as Node3D).queue_free()
+		page_tab = {}
+	if pages <= 1:
+		return
+	var root := Node3D.new()
+	root.name = "PageTab"
+	root.position = Vector3(BX - 0.13, 3.1, 1.38)
+	add_child(root)
+	var card_m := A.paper()
+	card_m.albedo_color = Color(0.98, 0.86, 0.45)
+	var card := A.mi(root, A.box_mesh(Vector3(0.008, 0.3, 0.74)), Vector3.ZERO, card_m)
+	card.rotation.x = -0.05
+	var edge := A.mi(root, A.box_mesh(Vector3(0.006, 0.04, 0.74)), Vector3(-0.006, -0.13, 0), A.plain(Color(0.85, 0.35, 0.12), 0.8))
+	edge.rotation.x = -0.05
+	var ear := A.mi(root, A.box_mesh(Vector3(0.006, 0.09, 0.09)), Vector3(-0.01, 0.12, 0.34), A.paper())
+	ear.rotation.x = 0.785
+	_pin(root, Vector3(-0.01, 0.1, -0.32), Color(0.2, 0.7, 0.3))
+	var l := label(root, "", Vector3(-0.012, -0.02, 0.02), Color(0.12, 0.08, 0.05), 26, 0.0024)
+	l.outline_size = 0
+	var click := HubClickable.make(root, Vector3(0.08, 0.3, 0.74), Vector3.ZERO, "", func(_b: int, _p: Vector3) -> void: flip_page())
+	click.highlight = card
+	click.highlight_color = HubUI.CYAN
+	l.text = "MORE NOTES  %d/%d  >" % [page + 1, pages]
+	click.tooltip = "Flip to the next page of notes (%d/%d)  [Tab]" % [page + 1, pages]
+	page_tab = {"root": root, "label": l, "click": click}
 
 
 func _make_note(cid: String, z: float, k: int, w: float = 1.1) -> Dictionary:
@@ -225,7 +285,8 @@ func _tear_off(n: Dictionary) -> void:
 
 ## Updates every note from the board state (progress, glow, stamps).
 func refresh() -> void:
-	if str(JobBoard.offers()) != _offers_key:
+	# Wait for a tear-off to finish flying before the notes slide together.
+	if str(pinned()) != _offers_key and not notes.any(func(x: Dictionary) -> bool: return bool(x["busy"])):
 		rebuild()
 		return
 	var full := JobBoard.tracked().size() >= JobBoard.max_tracked()
@@ -297,7 +358,8 @@ func open() -> void:
 
 
 func _hint() -> String:
-	return "[1-%d] track a job (max %d)    twice on a tracked note: drop it    glowing note: tear off for pay    [Esc] leave" % [notes.size(), JobBoard.max_tracked()]
+	var more := "    [Tab] more notes" if page_count() > 1 else ""
+	return "[1-%d] track a job (max %d)    twice on a tracked note: drop it    glowing note: tear off for pay%s    [Esc] leave" % [notes.size(), JobBoard.max_tracked(), more]
 
 
 func handle_key(k: int) -> bool:
@@ -306,4 +368,6 @@ func handle_key(k: int) -> bool:
 		if i < notes.size():
 			press(String(notes[i]["cid"]))
 		return true
+	if k == KEY_TAB:
+		return flip_page()
 	return false

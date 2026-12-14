@@ -93,7 +93,7 @@ static func build_text(uid: String, compare_slot: String) -> String:
 	if int(inst["refine"]) > 0:
 		head += "  [color=%s]%s[/color]" % [Style.hex(Style.COOL), Style.refine_text(int(inst["refine"]))]
 	lines.append(head)
-	var sub := "%s %s" % [PartDB.TIER_NAMES[Style.part_tier(id, inst)], Style.type_label(ptype)]
+	var sub := "[color=%s]%s[/color] %s %s" % [tcol, A11y.pips(Style.part_tier(id, inst)), PartDB.TIER_NAMES[Style.part_tier(id, inst)], Style.type_label(ptype)]  # C55 pips
 	if ptype == "weapon":
 		sub += "  ·  %s %s" % [String(base.get("kind", "")), String(base.get("dmg_type", ""))]
 	if ptype == "legs" and base.has("type"):
@@ -241,4 +241,6 @@ static func make_control(uid: String, compare_slot: String) -> Control:
 	r.add_theme_font_size_override("normal_font_size", 13)
 	r.add_theme_font_size_override("bold_font_size", 13)
 	r.text = build_text(uid, compare_slot)
+	r.custom_minimum_size.x = 340.0 * A11y.text_scale  # C55: text size
+	A11y.scale_text(r)
 	return r

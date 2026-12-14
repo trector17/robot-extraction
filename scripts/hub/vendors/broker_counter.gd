@@ -436,23 +436,23 @@ func _refresh_stock_tag(k: int) -> void:
 	if rank_why != "":
 		# Fame-locked top stock (D6): on the shelf, but the tag names the rank.
 		var need := FameRank.rank_for_tier(tier)
-		tag.text = "%s\nRANK" % FameRank.rank_name(need).to_upper()
+		tag.text = "%s\nRANK\n%s" % [FameRank.rank_name(need).to_upper(), A11y.pips(tier)]  # C55 pips
 		tag.modulate = FameRank.color(need).darkened(0.7)
 		c.enabled = true
 		c.tooltip = "%s\n%s\n%d Credits   RESERVED FOR %s RANK\nYou are %s. Earn Fame in the Ring and on contracts,\nor build a home Robot Assembly that fits tier %d." % [
-			PartDB.part_name(id).to_upper(), PartDB.describe(id), price, FameRank.rank_name(need).to_upper(), FameRank.progress_text(), tier]
+			PartDB.part_name(id).to_upper() + "   " + A11y.tier_tag(tier), PartDB.describe(id), price, FameRank.rank_name(need).to_upper(), FameRank.progress_text(), tier]
 		return
 	# Tier lock (D4): the shelf tag says which assembly mark it needs.
 	var t := int(PartDB.get_part(id).get("tier", 0))
 	var lock := HomeBase.tier_lock_label(t)
 	# The coin icon stands in for "CR" right after the price (C26).
-	tag.text = "%d\nx%d" % [price, left] + ("\nNEEDS %s" % HomeBase.tier_lock_badge(t) if lock != "" else "")
+	tag.text = "%d\n%s x%d" % [price, A11y.pips(t), left] + ("\nNEEDS %s" % HomeBase.tier_lock_badge(t) if lock != "" else "")
 	tag.modulate = Color(0.55, 0.06, 0.04) if lock != "" else Color(0.1, 0.08, 0.05)
 	coin.visible = true
 	Currency.pin_to_label(coin, tag, str(price))
 	c.enabled = true
 	c.tooltip = "%s\n%s\n%d Credits   %d in stock   (you own %d)\n%sClick to put it on the counter\n%s" % [
-		PartDB.part_name(id).to_upper(), PartDB.describe(id), price, left, GameState.owned(id),
+		PartDB.part_name(id).to_upper() + "   " + A11y.tier_tag(t), PartDB.describe(id), price, left, GameState.owned(id),
 		("LOCKED: %s. You can't fit it yet.\n" % lock) if lock != "" else "", Currency.tip("credits")]
 
 

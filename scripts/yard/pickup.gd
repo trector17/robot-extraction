@@ -52,7 +52,7 @@ func setup(id: String, p_instance: Dictionary = {}) -> void:
 	add_child(light)
 	var label := Label3D.new()
 	var tier := Loot.part_tier(id)
-	var txt := "%s\n[%s]" % [PartDB.part_name(id), Loot.tier_name(tier)]
+	var txt := "%s\n[%s]" % [PartDB.part_name(id), A11y.tier_tag(tier)]  # C55 pips
 	var afx: Array = instance.get("affixes", [])
 	if tier >= 3 and not afx.is_empty():
 		var names: Array[String] = []

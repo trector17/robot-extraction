@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tests/c125_ui_readability_test.gd" id="1_s"]
+
+[node name="C125UiReadabilityTest" type="Node"]
+script = ExtResource("1_s")

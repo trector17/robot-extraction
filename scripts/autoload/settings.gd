@@ -7,8 +7,9 @@ extends Node
 ## - Controls / camera tuning: written into ControlsConfig's loaded data, so
 ##   player_robot, pilot_camera and pad_input pick them up through the calls
 ##   they already make (ControlsConfig.num("input", "mouse_sens"), ...).
-## - Audio: three buses (SFX, UI, Music) are created under Master at startup;
-##   volumes are set on the buses.
+## - Audio: four buses (SFX, UI, Music, Ambient) are created under Master at
+##   startup; volumes are set on the buses. SoundKit (scripts/audio) plays the
+##   UI, ambience and music on them.
 ## - Graphics: window mode, vsync, FPS cap, 3D resolution scale, MSAA, FXAA,
 ##   shadow quality and UI scale are applied to the root viewport /
 ##   DisplayServer. A Low / Medium / High preset (C51) sets the quality keys
@@ -24,6 +25,9 @@ extends Node
 ##   in the InputMap. Gamepad buttons have their own list (PAD_REBINDABLE,
 ##   "pad_binds", C34): only joypad button events are replaced there, so
 ##   sticks and triggers stay put.
+## - Accessibility (C55): text size, reduce flashing, sound captions and the
+##   rarity palette are written into A11y's static state (scripts/ui/a11y.gd),
+##   which the HUD, menus, effects and Loot.tier_color read.
 
 signal changed(key: String)
 ## Emitted with the new distance in metres whenever "draw_distance" changes
@@ -39,7 +43,7 @@ const UI_SCALE_MAX := 1.0
 const SAVE_PATH := "user://scrapline_settings.json"
 const ControlsConfig := preload("res://scripts/input/controls_config.gd")
 
-const BUSES: Array[String] = ["SFX", "UI", "Music"]
+const BUSES: Array[String] = ["SFX", "UI", "Music", "Ambient"]
 
 ## Actions shown in the key-binding list, in display order, with labels.
 const REBINDABLE: Array = [
@@ -95,6 +99,11 @@ const DEFAULTS := {
 	"hud_opacity": 1.0,
 	"ui_scale": 1.0,
 	"close_window_on_hit": false, # C17: a hit closes the loot window / Tab inventory
+	# accessibility (C55, scripts/ui/a11y.gd)
+	"text_scale": 1.0,          # HUD / menu / tooltip text, A11y.TEXT_SCALE_MIN..MAX
+	"reduce_flashing": false,   # tames shake, hit static, TAKING FIRE, lightning, muzzle flash
+	"captions": false,          # sound captions for key cues (SoundCaptions)
+	"rarity_palette": 0,        # index into A11y.PALETTE_NAMES
 	"show_build_stamp": false,  # C56: faint version/commit stamp in the corner in-game
 	# graphics
 	"gfx_preset": 2,            # index into GFX_PRESETS; defaults below match High
@@ -114,6 +123,7 @@ const DEFAULTS := {
 	"vol_sfx": 1.0,
 	"vol_ui": 0.9,
 	"vol_music": 0.7,
+	"vol_ambient": 0.8,
 	"mute_unfocused": false,
 	# key bindings: action -> Array of event dicts ({"key": physical_keycode} or {"mouse": button})
 	"binds": {},
@@ -160,6 +170,8 @@ func get_value(key: String) -> Variant:
 		return _base_cfg("camera", "fp_fov", 80.0)
 	if key == "ui_scale":
 		return clampf(float(v), UI_SCALE_MIN, UI_SCALE_MAX)
+	if key == "text_scale":
+		return clampf(float(v), A11y.TEXT_SCALE_MIN, A11y.TEXT_SCALE_MAX)
 	return v
 
 
@@ -346,7 +358,16 @@ func _apply_key(key: String) -> void:
 			var off := _base_cfg("camera", "tp_fov", 72.0) - _base_cfg("camera", "fp_fov", 80.0)
 			_set_cfg("camera", "tp_fov", fov + off)
 		"camera_shake":
-			_set_cfg("camera", "shake_scale", _base_cfg("camera", "shake_scale", 1.0) * float(get_value(key)))
+			_set_cfg("camera", "shake_scale", _base_cfg("camera", "shake_scale", 1.0) * float(get_value(key)) * A11y.flash_scale())
+		"text_scale":
+			A11y.text_scale = float(get_value(key))
+		"reduce_flashing":
+			A11y.reduce_flashing = bool(get_value(key))
+			_apply_key("camera_shake")
+		"captions":
+			A11y.captions = bool(get_value(key))
+		"rarity_palette":
+			A11y.palette = clampi(int(get_value(key)), 0, A11y.PALETTE_NAMES.size() - 1)
 		"aim_assist":
 			_set_cfg("aim_assist", "enabled", bool(get_value(key)))
 		"rumble":
@@ -397,6 +418,8 @@ func _apply_key(key: String) -> void:
 			_set_bus_volume("UI", float(get_value(key)))
 		"vol_music":
 			_set_bus_volume("Music", float(get_value(key)))
+		"vol_ambient":
+			_set_bus_volume("Ambient", float(get_value(key)))
 		"binds":
 			apply_binds()
 		"pad_binds":

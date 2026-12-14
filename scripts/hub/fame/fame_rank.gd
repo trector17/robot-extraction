@@ -99,6 +99,29 @@ static func progress_text(fame: int = -1) -> String:
 	return "%s  -  %d FAME  (%d to %s)" % [rank_name(r).to_upper(), fame, to_next(fame), rank_name(r + 1)]
 
 
+## Progress toward the next rank for the Fame bars on the hub wallet, the
+## Neural Link terminal and the Pilot screen (C122, playtest 2 ECON ideas).
+## {rank, name, fame, next (threshold of the next rank, 0 at the top),
+##  ratio (0..1 through the current rank's band; 1 at the top), top}.
+static func bar(fame: int = -1) -> Dictionary:
+	if fame < 0:
+		fame = HubState.fame
+	var r := rank(fame)
+	var top := r >= count() - 1
+	var lo := threshold(r)
+	var hi := lo if top else threshold(r + 1)
+	var ratio := 1.0 if top else clampf(float(fame - lo) / float(maxi(1, hi - lo)), 0.0, 1.0)
+	return {"rank": r, "name": rank_name(r), "fame": fame, "next": 0 if top else hi, "ratio": ratio, "top": top}
+
+
+## "REGULAR 32/75" (Fame / next rank's threshold), "LEGEND 412 (TOP)" at the top.
+static func bar_text(fame: int = -1) -> String:
+	var b := bar(fame)
+	if bool(b["top"]):
+		return "%s %d (TOP)" % [String(b["name"]).to_upper(), int(b["fame"])]
+	return "%s %d/%d" % [String(b["name"]).to_upper(), int(b["fame"]), int(b["next"])]
+
+
 ## Lowest rank whose condition passes, or -1 if none does.
 static func _first_rank(pred: Callable) -> int:
 	for i in count():

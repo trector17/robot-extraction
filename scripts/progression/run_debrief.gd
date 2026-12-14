@@ -99,6 +99,11 @@ func _ready() -> void:
 		elif int(l.get("count", 0)) > 0:
 			detail = "x%d" % int(l["count"])
 		_row(v, String(l["label"]), detail, int(l["xp"]), PilotStyle.TEXT)
+	# C43: per-map and per-boss multipliers.
+	if float(debrief.get("map_mult", 1.0)) > 1.0:
+		_row(v, "%s bonus" % String(MapDB.get_map(String(debrief.get("map", ""))).get("name", "Map")), "x%.2f" % float(debrief["map_mult"]), 0, PilotStyle.ACCENT, true)
+	if float(debrief.get("boss_mult", 1.0)) > 1.0:
+		_row(v, "Boss takedown bonus", "x%.1f" % float(debrief["boss_mult"]), 0, PilotStyle.ACCENT, true)
 	if float(debrief.get("red_mult", 1.0)) > 1.0:
 		_row(v, "Red Yard bonus", "x%.1f" % float(debrief["red_mult"]), 0, PilotStyle.ACCENT, true)
 	if float(debrief.get("junk_mult", 1.0)) < 1.0:
@@ -147,6 +152,7 @@ func _ready() -> void:
 	lvrow.add_child(xp_text)
 	levelup_label = PilotStyle.label("", 18, PilotStyle.ACCENT)
 	levelup_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	levelup_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(levelup_label)
 
 	var btns := HBoxContainer.new()
@@ -237,7 +243,17 @@ func _set_xp(total: int) -> void:
 	if level_label.text != "LV %d" % lv:
 		level_label.text = "LV %d" % lv
 		if lv > int(debrief.get("level_before", 1)):
-			levelup_label.text = "LEVEL UP!  Pilot level %d  ·  +%d perk point%s" % [lv, lv - int(debrief.get("level_before", 1)), "" if lv - int(debrief.get("level_before", 1)) == 1 else "s"]
+			var lv0 := int(debrief.get("level_before", 1))
+			var pts := 0
+			var got: Array[String] = []
+			for L in range(lv0 + 1, lv + 1):
+				pts += LevelRewards.points_at(L)
+				for r in LevelRewards.at(L):
+					if String(r["kind"]) != "perk_point":
+						got.append(String(r["name"]))
+			levelup_label.text = "LEVEL UP!  Pilot level %d  ·  +%d perk point%s" % [lv, pts, "" if pts == 1 else "s"]
+			if not got.is_empty():
+				levelup_label.text += "\nUnlocked: " + ", ".join(got)
 			level_label.pivot_offset = level_label.size * 0.5
 			level_label.scale = Vector2(1.4, 1.4)
 			create_tween().tween_property(level_label, "scale", Vector2.ONE, 0.3)

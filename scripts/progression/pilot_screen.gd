@@ -28,6 +28,8 @@ var stats_label: Label
 var unlock_box: VBoxContainer
 var fame_label: Label
 var fame_fill: Control
+var milestones_button: Button
+var milestones_page: MilestonesPage
 
 
 ## Opens the screen on a CanvasLayer over `host` (the mech bay). Calls
@@ -208,6 +210,13 @@ func _build_header() -> Control:
 	points_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pv.add_child(points_label)
 	hb.add_child(pp)
+	# C89: lifetime milestones and titles.
+	milestones_button = PilotStyle.button("", 14)
+	milestones_button.name = "MilestonesButton"
+	milestones_button.custom_minimum_size = Vector2(170, 0)
+	milestones_button.tooltip_text = "Lifetime milestones: reach a tier to earn a pilot title."
+	milestones_button.pressed.connect(open_milestones)
+	hb.add_child(milestones_button)
 	var close_b := PilotStyle.button("CLOSE  [Esc]", 14)
 	close_b.custom_minimum_size = Vector2(130, 0)
 	close_b.pressed.connect(close)
@@ -288,6 +297,16 @@ func _build_side() -> Control:
 
 
 # ----------------------------------------------------------------- actions
+## Opens the Milestones page over the Neural Link (C89).
+func open_milestones() -> MilestonesPage:
+	if is_instance_valid(milestones_page):
+		return milestones_page
+	milestones_page = MilestonesPage.new()
+	milestones_page.closed.connect(refresh)
+	add_child(milestones_page)
+	return milestones_page
+
+
 func select_perk(id: String) -> void:
 	selected = id
 	if tree_view:
@@ -356,6 +375,9 @@ func refresh() -> void:
 	_refresh_detail()
 	_refresh_challenges()
 	_refresh_unlocks()
+	if milestones_button:
+		var fresh := Milestones.unseen.size()
+		milestones_button.text = "MILESTONES  %d/%d%s" % [Milestones.earned_count(), Milestones.total_count(), ("  +%d" % fresh) if fresh > 0 else ""]
 	var lt := Progression.lifetime
 	stats_label.text = "Runs %d  ·  Extracts %d  ·  Kills %d\nLifetime XP %s  ·  Best run %s XP  ·  Jobs %d" % [
 		int(lt.get("runs", 0)), int(lt.get("extracts", 0)), int(lt.get("kills", 0)),

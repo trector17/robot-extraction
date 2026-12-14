@@ -364,6 +364,10 @@ func finish(extracted: bool) -> Dictionary:
 	for k in kills:
 		nk += int(kills[k])
 	lt["kills"] = int(lt.get("kills", 0)) + nk
+	# C89 milestones: kills by type and containers searched.
+	for k in kills:
+		lt["kills_" + String(k)] = int(lt.get("kills_" + String(k), 0)) + int(kills[k])
+	lt["searches"] = int(lt.get("searches", 0)) + total_searches()
 	lt["best_run"] = maxi(int(lt.get("best_run", 0)), int(b["total"]))
 	Progression.last_debrief = b
 	result = b

@@ -773,6 +773,7 @@ func new_game() -> void:
 
 
 func save_game() -> void:
+	Milestones.check(false)  # C89: lifetime milestones (saved below with the progression)
 	SafeSave.write_json(save_path, {
 		"version": SAVE_VERSION,
 		"inventory": _inventory_for_save(),

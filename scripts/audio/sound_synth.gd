@@ -19,9 +19,10 @@ const ONE_SHOTS: Array[String] = [
 	"gate_seal", "gate_unseal", "ability", "gadget",
 	"step_biped", "step_quad", "step_spider",
 	"thunder_near", "thunder_far",
+	"radio_blip",
 ]
 ## Seamless loops, rendered the first time they are needed.
-const LOOPS: Array[String] = ["wind", "hum", "crowd", "rain", "music_pad", "music_tension"]
+const LOOPS: Array[String] = ["wind", "hum", "crowd", "rain", "music_pad", "music_tension", "engine"]
 ## Loot chime roots per tier (Junk..Mystic): G4 C5 E5 G5 C6 E6.
 const LOOT_ROOT: Array[float] = [392.0, 523.25, 659.25, 783.99, 1046.5, 1318.5]
 
@@ -67,6 +68,8 @@ static func render(sound: String) -> PackedFloat32Array:
 		"rain": return _rain(rng)
 		"music_pad": return _music_pad()
 		"music_tension": return _music_tension(rng)
+		"radio_blip": return _radio_blip(rng)
+		"engine": return _engine(rng)
 	return PackedFloat32Array()
 
 
@@ -400,6 +403,50 @@ static func _step_spider(rng: RandomNumberGenerator) -> PackedFloat32Array:
 		a[i] = rng.randf_range(-1, 1) * exp(-t * 220.0) * 0.4 + _metal(t, 1250.0, 70.0) * 0.25 \
 			+ sin(TAU * 140.0 * t) * _env(t, 0.001, 50.0) * 0.3
 	return a
+
+
+# ------------------------------------------------------------ C107
+## Handler radio key-up: a squelch click, a two-tone chirp, then a short
+## band-passed static tail (radio voice band, 300 Hz - 3 kHz).
+static func _radio_blip(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var a := _buf(0.42)
+	var st := PackedFloat32Array([0.0, 0.0])
+	var ph := 0.0
+	for i in a.size():
+		var t := float(i) / SR
+		var n := rng.randf_range(-1, 1)
+		var click := n * exp(-t * 400.0) * 0.8
+		var tone := 0.0
+		if t >= 0.02 and t < 0.16:
+			var f := 1250.0 if t < 0.09 else 1680.0
+			ph += TAU * f / SR
+			var seg := fmod(t - 0.02, 0.07)
+			tone = (signf(sin(ph)) * 0.35 + sin(ph) * 0.4) * minf(1.0, seg * 300.0) * minf(1.0, (0.07 - seg) * 300.0) * 0.5
+		var hiss := _svf(st, n, _f(1800.0, SR), 0.7) * (0.25 * smoothstep(0.12, 0.18, t) * exp(-maxf(t - 0.18, 0.0) * 9.0))
+		a[i] = click + tone + hiss
+	return _normalize(a, 0.7)
+
+
+## Mech drive engine (looped; SoundKit's EngineHum pitches it with speed):
+## a 55 Hz drone with odd harmonics, a gear whine at 8x and filtered
+## mechanical rumble. Partials are whole multiples of 1/L so the loop wraps.
+static func _engine(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var L := 2.0
+	var fade := int(0.25 * SR)
+	var a := _buf(L)
+	a.resize(a.size() + fade)
+	var lo := 0.0
+	var lo2 := 0.0
+	for i in a.size():
+		var t := float(i) / SR
+		var wob := 1.0 + 0.08 * sin(TAU * 6.0 * t)   # cylinder chug (6 Hz)
+		var drone := sin(TAU * 55.0 * t) * 0.55 + sin(TAU * 110.0 * t) * 0.25 + sin(TAU * 165.0 * t) * 0.18 + sin(TAU * 275.0 * t) * 0.06
+		var whine := sin(TAU * 440.0 * t + 0.6 * sin(TAU * 2.0 * t)) * 0.05
+		var n := rng.randf_range(-1, 1)
+		lo += (n - lo) * 0.05
+		lo2 += (lo - lo2) * 0.12
+		a[i] = (drone * wob + whine + lo2 * 2.5)
+	return _normalize(_loopify(a, fade), 0.75)
 
 
 # ------------------------------------------------------------ thunder

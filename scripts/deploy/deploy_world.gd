@@ -127,6 +127,7 @@ func _ready() -> void:
 				keep_clear.append({"pos": MapDB.v3(entry["at"]), "radius": 9.0})
 	world_info = WorldGen.build(self, map_id, rng, keep_clear)
 	DrawDistance.attach(self)  # C52: chunks, buildings, props and containers fade at the draw distance
+	Skyline.attach(self)  # C107: distant city skyline past the perimeter wall
 
 	_build_extracts()
 	_build_red_gates()
@@ -207,6 +208,7 @@ func _ready() -> void:
 		log_msg(LoadoutBag.left_home_text())
 	GameState.begin_run({"map": map_id, "zone": player_zone,
 		"zone_name": String(MapDB.zone(map_id, player_zone).get("name", player_zone)), "junk": junk_run, "packed": packed})
+	HandlerRadio.attach(self)  # C107: handler radio barks on key raid events (data/handler_barks.json)
 	DeployBriefing.then_drop(self)  # C99 visor briefing, then the C60 drop-in (real game only)
 
 
@@ -990,6 +992,7 @@ func _spawn_player(spawn: Vector3) -> void:
 	add_child(player)
 	player.add_to_group("robots")
 	player.died.connect(_on_player_died)
+	EngineHum.attach(player)  # C107: drive engine hum that follows speed
 
 
 ## Robot Builder's logic-chip companion (no-op if the module is absent).

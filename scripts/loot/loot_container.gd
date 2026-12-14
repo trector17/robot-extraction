@@ -113,6 +113,8 @@ func complete_search() -> Array:
 	is_searched = true
 	_refresh_label()
 	if first:
+		if not has_meta(RareFanfare.DONE_META):  # C104: wreck bags / dig caches already had theirs
+			RareFanfare.celebrate(drops, self)
 		searched.emit(self)
 	return drops
 

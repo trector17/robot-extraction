@@ -159,9 +159,13 @@ static func points_total() -> int:
 	return level() - 1 + LevelRewards.bonus_points(level()) + LinkSync.bonus_points()
 
 
-## Pilot title earned so far ("" before Lv8). See LevelRewards. Past Lv30 a
-## Link Sync title replaces it (C91).
+## Pilot title worn: the one picked on the Milestones page (C89), else a
+## Link Sync title past Lv30 (C91), else the highest level title ("" before
+## Lv8). See Milestones, LinkSync and LevelRewards.
 static func title() -> String:
+	var worn := Milestones.equipped_title()
+	if worn != "":
+		return worn
 	var st := LinkSync.title()
 	return st if st != "" else LevelRewards.title(level())
 
@@ -393,6 +397,7 @@ static func reset() -> void:
 	challenges = {}
 	lifetime = {}
 	last_debrief = {}
+	Milestones.reset()  # C89
 	events.perks_changed.emit()
 	events.xp_changed.emit(xp)
 
@@ -405,6 +410,7 @@ static func to_dict() -> Dictionary:
 		"challenges": challenges,  # pre-C44 saves only; {} once JobBoard migrated it
 		"lifetime": lifetime,
 		"last_debrief": last_debrief,
+		"milestones": Milestones.to_dict(),  # C89: tiers reached + worn title
 	}
 
 
@@ -434,6 +440,7 @@ static func from_dict(d: Variant) -> void:
 	lifetime = lt if lt is Dictionary else {}
 	var ld: Variant = d.get("last_debrief", {})
 	last_debrief = ld if ld is Dictionary else {}
+	Milestones.from_dict(d.get("milestones", {}))  # C89: older saves catch up on the next check
 	events.perks_changed.emit()
 
 

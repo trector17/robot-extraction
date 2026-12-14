@@ -76,7 +76,7 @@ func weight_factor() -> float:
 
 ## Impulse in "m/s for a reference-weight robot"; heavier robots move less.
 func apply_knockback(impulse: Vector3, ignore_weight: bool = false) -> void:
-	if robot.dead:
+	if robot.dead or (not ignore_weight and DashGuard.immune(robot)):  # C72: graze / parry
 		return
 	var v := impulse
 	v.y = 0.0
@@ -106,7 +106,7 @@ func _tick_knockback(delta: float) -> void:
 ## inside the DR window is shorter, and after `immune_after` the robot
 ## shrugs them off until the window resets. Returns the applied duration.
 func stagger(duration: float = -1.0) -> float:
-	if robot.dead:
+	if robot.dead or DashGuard.immune(robot):  # C72: graze / parry
 		return 0.0
 	var st := Cfg.section("stagger")
 	var base := float(st.get("base", 0.5)) if duration < 0.0 else duration

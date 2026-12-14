@@ -53,6 +53,12 @@
        {"name": "Mk I", "level": 11, "cost": {"credits": 3500, "scrap": 400}, "prints": 1},
        {"name": "Mk II", "level": 22, "cost": {"credits": 9000, "scrap": 1000}, "prints": 2, "desc": "Prints two free supplies a day"}
      ]},
+    {"id": "firing_range", "name": "Firing Range", "room": "hangar",
+     "desc": "Test booth: link in and fire your current build at target dummies. Shows DPS, per-arm damage, heat and shots. No wear, no loot.",
+     "levels": [
+       {"name": "Mk I", "level": 6, "cost": {"credits": 1500, "scrap": 150}, "targets": ["post", "sled"]},
+       {"name": "Mk II", "level": 14, "cost": {"credits": 5000, "scrap": 600}, "targets": ["post", "sled", "drone"], "desc": "Range adds hover drones (moving air targets)"}
+     ]},
     {"id": "planner", "name": "Base Planner", "room": "base",
      "desc": "Wall tablet: decorate the base from an overhead view.",
      "levels": [{"level": 5, "cost": {}}]}

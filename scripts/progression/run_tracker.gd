@@ -323,6 +323,7 @@ func finish(extracted: bool) -> Dictionary:
 		return result
 	finished = true
 	var c := counts(extracted)
+	NewsWire.note_tracker(self, extracted, c)  # C96: the hub ticker reports this run
 	if extracted and player:
 		_challenge("extract_refined", int(c["refined_parts"]), true)
 		var end_zone := String(world.call("zone_of", player.global_position)) if world and world.has_method("zone_of") else _zone()
@@ -341,6 +342,14 @@ func finish(extracted: bool) -> Dictionary:
 	var b := compute_breakdown(c, extracted)
 	# Finished jobs pay at the Job Board (the debrief names them, live).
 	JobBoard._save()  # job progress from this run
+	# C58: extract streak. Settled here (start of end_run) so DeployWorld can
+	# read b["streak"] for the Scrap bonus before the haul is banked.
+	var st := ExtractStreak.settle(extracted, bool(c.get("junk", false)))
+	b["streak"] = st
+	if float(st["xp_bonus"]) > 0.0 and int(b["run_xp"]) > 0:
+		var sb := int(round(int(b["run_xp"]) * float(st["xp_bonus"])))
+		b["streak_bonus"] = sb
+		b["run_xp"] = int(b["run_xp"]) + sb
 	# home: a night in the base bunk boosts this run's XP once (applied after the
 	# Red Yard / death multipliers; a 0-XP run doesn't use the rest up).
 	if int(b["run_xp"]) > 0 and HomeBase.is_rested():
@@ -349,6 +358,12 @@ func finish(extracted: bool) -> Dictionary:
 		b["rested_bonus"] = bonus
 		b["run_xp"] = int(b["run_xp"]) + bonus
 		b["rested"] = true
+	# C87: finished sets in the Collector's Case add a permanent XP perk.
+	var case_pct := CollectorCase.perk_pct("xp")
+	if int(b["run_xp"]) > 0 and case_pct > 0.0:
+		var case_bonus := int(round(int(b["run_xp"]) * case_pct / 100.0))
+		b["case_bonus"] = case_bonus
+		b["run_xp"] = int(b["run_xp"]) + case_bonus
 	b["total"] = int(b["run_xp"])
 	b["xp_before"] = Progression.xp
 	b["level_before"] = Progression.level()
@@ -364,6 +379,10 @@ func finish(extracted: bool) -> Dictionary:
 	for k in kills:
 		nk += int(kills[k])
 	lt["kills"] = int(lt.get("kills", 0)) + nk
+	# C89 milestones: kills by type and containers searched.
+	for k in kills:
+		lt["kills_" + String(k)] = int(lt.get("kills_" + String(k), 0)) + int(kills[k])
+	lt["searches"] = int(lt.get("searches", 0)) + total_searches()
 	lt["best_run"] = maxi(int(lt.get("best_run", 0)), int(b["total"]))
 	Progression.last_debrief = b
 	result = b

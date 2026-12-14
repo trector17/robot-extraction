@@ -74,6 +74,28 @@
     "heat": 22.0,
     "cooldown": 1.2
   },
+  "graze": {
+    "_readme": "C72 (scripts/combat/dash_guard.gd): the first `window` seconds of a dash are a graze window. Hostile weapon hits (bullets, beams, slugs, melee swings) pass through with no damage, knockback or stagger. The first graze of each dash refunds heat_refund heat and charges Overdrive as if charge_damage points had been dealt (CoreAbility.add_charge caps apply).",
+    "window": 0.12,
+    "heat_refund": 10.0,
+    "charge_damage": 30.0
+  },
+  "guard": {
+    "_readme": "C72 melee guard. Needs an intact melee arm (grind / charge / combo weapon). Hold `key` (keyboard) or, with pad_chord, LT + RT together on a pad. Blocks melee_block of melee hits and kinetic_block of other kinetic hits from within arc_deg in front, for heat_per_blocked heat per point blocked plus heat_per_sec while held; move speed x move_mult; arms don't fire. A melee hit within parry_window seconds of raising the guard is parried: no damage, the attacker staggers parry_stagger s (stagger min/max in combat.json still clamp it), parry_immunity s of no shove/stagger, and Overdrive charges as if parry_charge_damage points had been dealt.",
+    "key": "Ctrl",
+    "pad_chord": true,
+    "arc_deg": 120.0,
+    "melee_block": 0.6,
+    "kinetic_block": 0.25,
+    "heat_per_sec": 6.0,
+    "heat_per_blocked": 0.3,
+    "move_mult": 0.65,
+    "parry_window": 0.22,
+    "parry_stagger": 0.6,
+    "parry_immunity": 0.15,
+    "parry_charge_damage": 40.0,
+    "field_radius": 1.35
+  },
   "boost": {
     "mult": 1.6,
     "heat_per_sec": 18.0
@@ -88,6 +110,7 @@
     "right_stick": "look / aim",
     "LT": "fire left arm",
     "RT": "fire right arm",
+    "LT+RT": "C72: hold both with a melee arm to guard (a melee hit right after raising it is parried); triggers don't fire until both are released",
     "LB": "boost (hold) - rebindable",
     "RB": "use selected gadget (hold to aim a throwable) - rebindable",
     "A": "interact / loot / pick up (hold: search, lift a crate) - rebindable",

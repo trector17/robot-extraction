@@ -3,21 +3,13 @@
  "families": {
   "slagborn": {
    "name": "Slagborn",
-   "threshold": 3,
    "desc": "Foundry-cast parts from Smelter Row. Shrug off heat, soak hits.",
-   "mods": {
-    "cooling_pct": 20,
-    "hp_pct": 12
-   }
+   "tiers": [{"pieces": 2, "mods": {"cooling_pct": 10}}, {"pieces": 3, "mods": {"cooling_pct": 10, "hp_pct": 12}}, {"pieces": 4, "mods": {"armor_pct": 6, "hp_pct": 5}}]
   },
   "signal": {
    "name": "Signal Corps",
-   "threshold": 3,
    "desc": "Courier tech: fast, linked, precise.",
-   "mods": {
-    "speed_pct": 8,
-    "damage_pct": 8
-   }
+   "tiers": [{"pieces": 2, "mods": {"speed_pct": 4}}, {"pieces": 3, "mods": {"speed_pct": 4, "damage_pct": 8}}, {"pieces": 4, "mods": {"speed_pct": 4, "scanner_pct": 40}}]
   }
  },
  "research": [
@@ -804,6 +796,7 @@
    "name": "Warden Protocol",
    "slot": "chip",
    "tier": 5,
+   "family": "hydraulic",
    "weight": 0,
    "power": 3,
    "mods": {

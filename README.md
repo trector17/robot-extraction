@@ -69,7 +69,8 @@ You see through the robot's optics (headset view) by default. Press **V** (or **
 | Fire left / right arm | Left / right mouse | LT / RT |
 | Heavy melee (fist, club, hammer) | Hold fire to charge, release to swing | Same |
 | Boost (hold, adds heat) | Shift | LB |
-| Boost dash (22 heat, 1.2 s cooldown) | Space | X |
+| Boost dash (22 heat, 1.2 s cooldown). The first 0.12 s grazes: hits pass through, refund heat and charge Overdrive | Space | X |
+| Guard with a melee arm (blocks 60% melee, 25% kinetic from the front; a hit right after raising it is parried and staggers the attacker) | Ctrl (hold) | LT + RT (hold both) |
 | Vent heat (no firing, +25% damage taken while venting) | R | B |
 | Switch headset / drone camera | V | Y |
 | Pick up a part | E (tap) | A |
@@ -131,7 +132,7 @@ Finding your way: the **Plaza directory** board on the Base's east wall, right o
 | Plaza | Directory board and floor guide lines, statue of the Brass Tusk, billboard and news ticker, a crowd of pilots, 5 named NPCs with tips, the HOME PIPE kiosk (home lots from level 5) |
 | The Ring (north) | Ranked Ring fights (25 Cr entry, wins pay Credits and Fame): choose SIM BOUT or PILOT (you fly it) before the rival is drawn from your rating band. Your Fame rank sets your division. Watch live with 3 cameras, replay shelf, bet Chips on exhibition fights at the bookie's booth. Parts are never lost in the Ring |
 | Lucky Bolt Casino (west) | Cashier (Credits to Chips), 2 blackjack tables, roulette, 4 slot machines, bar. Session timer and net win/loss shown inside |
-| Vendor Row (east) | Gearhead's Salvage (buy parts; sell parts, valuables and collection sets at full price), Scrap Exchange, Job Board, Quartermaster (Red Yard supplies, crates and keys by Fame rank), Threadbare Tailor (pilot cosmetics), Rust Ramen |
+| Vendor Row (east) | Gearhead's Salvage (buy parts; sell parts, valuables and collection sets at full price), Scrap Exchange, Job Board, Quartermaster (Red Yard supplies, crates and keys by Fame rank), Threadbare Tailor (fitting room: try cosmetics on a copy of your pilot on a turntable, then buy and wear), Rust Ramen |
 | Neon Nook Arcade (east) | 3 original minigames (Scrap Stacker, Rivet Rush, Core Breach), tickets and prize counter, claw machine |
 | Base (home lot, level 5+) | Your own link rig, robot hangar with the Robot Assembly (higher marks fit higher tiers), mirror (change your look), Wanted board, Neural Link terminal, run board, and stations you build: Workbench (crack crates free with your own tools), Bunk, Recycler, Repair Dock and more |
 
@@ -141,7 +142,7 @@ All gambling uses Chips bought with in-game Credits. A new pilot on the Real eco
 
 ### Robot builder (the garage)
 
-The garage is a full mech bay: 89 parts across 6 slots (chassis, locomotion, two arms, core and an AI chip), unique parts with condition, fusion stars and refine levels, 6 part families with 3-piece set bonuses, a workshop (repair, fuse, refine, break down, fabricate, research) and a companion bot you program with IF/THEN logic chips. Design and interfaces: [docs/robot-builder.md](docs/robot-builder.md).
+The garage is a full mech bay: 89 parts across 6 slots (chassis, locomotion, two arms, core and an AI chip), unique parts with condition, fusion stars and refine levels, 8 part families with 2, 3 and 4-piece set bonuses, a workshop (repair, fuse, refine, break down, fabricate, research) and a companion bot you program with IF/THEN logic chips. Design and interfaces: [docs/robot-builder.md](docs/robot-builder.md).
 
 ### Deployment: Rustfield
 

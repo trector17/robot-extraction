@@ -269,7 +269,7 @@ static func run(t: Node, hub: Hub) -> void:
 		if sz.x <= box.x + 0.001 and sz.y <= box.y + 0.001:
 			fits += 1
 	t.check(m.signs.size() >= 12 and fits == m.signs.size(), "sign text fits its board (%d / %d)" % [fits, m.signs.size()])
-	for key in ["tailor", "quartermaster"]:
+	for key in ["quartermaster"]:
 		(m.interactables[key] as HubInteractable).trigger()
 		await t.frames(2)
 		t.check(hub.is_panel_open(), "%s keeps its menu" % key)

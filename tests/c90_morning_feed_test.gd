@@ -92,7 +92,13 @@ func _test_sections() -> void:
 	check(String(g["lines"][0]).contains(PartDB.part_name(String(g["part"]))), "and the headline names it")
 	check(String(by["ring"]["lines"][0]).begins_with("Season 1: bout 0 of"), "Ring season line (%s)" % by["ring"]["lines"][0])
 	check("\n".join(by["around"]["lines"]).contains("2,000 Chips"), "cage cap reset is listed")
-	check(String(by["yard"]["lines"][0]).contains("quiet"), "no nemeses: quiet Yard line")
+	check(String(by["yard"]["lines"][0]).contains("No nemesis"), "no nemeses: quiet Yard line")
+	var first := String(MapDB.map_ids()[0])
+	var outer := String(MapDB.get_map(first).get("name", first)) if GameState.map_unlocked(first) else ""
+	var cond := String(YardConditions.condition(first).get("name", ""))
+	check("\n".join(by["yard"]["lines"]).contains(cond), "next drop's yard condition is forecast (%s)" % cond)
+	if outer != "":
+		check("\n".join(by["yard"]["lines"]).contains(outer + ":"), "open map listed by name (%s)" % outer)
 	var p := NemesisRoster.new_pilot("hunter")
 	p["grudge"] = 2
 	var yl: Array = MorningFeed.sections()[2 if not by.has("quartermaster") else 3]["lines"]

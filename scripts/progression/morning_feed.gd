@@ -4,7 +4,8 @@ extends RefCounted
 ## the hub on a new day, the Scrapline Wire (scripts/hub/modules/morning_feed.gd)
 ## lists what reset overnight: today's Job Board notes, Gearhead's best
 ## stock, Sarge's restocked lines, your home Fabricator print, nemesis
-## sightings in the Yard, the Ring season and the casino cage.
+## sightings and each open map's yard condition + forecast (C61
+## YardConditions, for your next drop), the Ring season and the casino cage.
 ##
 ## This file is the data side only (no nodes): due(), mark_seen(), sections().
 ## State: HubState.flags["morning_feed_day"] = the last day the paper was
@@ -130,7 +131,16 @@ static func _yard() -> Dictionary:
 	if hunted.size() > MAX_SIGHTINGS:
 		lines.append("%d more grudges on the Wanted board." % (hunted.size() - MAX_SIGHTINGS))
 	if lines.is_empty():
-		lines.append("No nemesis chatter overnight. The Yard is as quiet as it gets.")
+		lines.append("No nemesis chatter overnight.")
+	# C61 yard conditions + forecast for your next drop, on the maps you can reach.
+	for row in YardConditions.board():
+		if not GameState.map_unlocked(String(row["map"])):
+			continue
+		var c: Dictionary = row["cond"]
+		var cl := String(c.get("name", ""))
+		if not YardConditions.is_quiet(c) and String(c.get("short", "")) != "":
+			cl += " (" + String(c["short"]) + ")"
+		lines.append("%s: %s, %s." % [String(row["name"]), cl, String(row["weather_name"]).to_lower()])
 	return {"id": "yard", "title": "YARD WATCH", "lines": lines}
 
 

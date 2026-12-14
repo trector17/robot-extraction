@@ -15,7 +15,7 @@ const LINES := {
 	"hub_manual": ["PA", "", "New pilots: press Esc any time for the Field Manual. It covers crates, keys, heat, holds, digging, Fame and the Red Yard rules."],
 	"hub_crates": ["PA", "pilot_bay", "Pilot, you have %d locked crate%s in your vault. The crate counter on our north wall cracks any tier for a fee, much less if you carry a tool that fits."],
 	"hub_sell": ["PA", "", "Haul banked. Gearhead's on Vendor Row pays full price for parts and valuables: follow the amber floor line from the Plaza directory."],
-	"hub_vendors": ["Vendor Row tannoy", "vendors", "Sarge's Quartermaster stocks Recall Tags, crate tools, Cipher Cores, Null Shards, room keys and the Spade Edge digging mod. More stock opens as your Fame rank climbs."],
+	"hub_vendors": ["Vendor Row tannoy", "vendors", "Sarge's Quartermaster stocks Recall Tags, crate tools, Cipher Cores, Null Shards, room keys, the Spade Edge digging mod and three rotating mods a day. More stock opens as your Fame rank climbs."],
 	"hub_fame": ["Ring announcer", "arena", "Fame is a rank, never spent! Earn it extracting, winning in here and with the arcade's daily poster. Higher ranks open Ring divisions, Gearhead's top tiers and Sarge's best crates."],
 	"hub_casino": ["Cashier", "casino", "Chips only at the tables, pilot. Buy them with Credits here at the cage, up to 2,000 a day."],
 }

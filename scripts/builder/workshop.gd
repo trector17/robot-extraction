@@ -9,6 +9,8 @@ extends RefCounted
 ## sinks, tuned in data/workshop.json by tier). Fabricate, research and
 ## break down stay Scrap only. Refining to Refined+ rolls affixes and the
 ## affix reroll costs Scrap plus Credits too (C77, data/workshop.json reroll).
+## Mod recipes (C82, data/attachments.json "fabricate") cost Scrap, plus
+## Credits from tier 2.
 
 const MAX_STARS := 3
 const DATA_PATH := "res://data/workshop.json"
@@ -568,6 +570,93 @@ static func fabricate(id: String) -> String:
 		return "Need %d Scrap to fabricate (you have %d)." % [c, GameState.scrap]
 	GameState.scrap -= c
 	GameState.add_part(id)
+	GameState.save_game()
+	return ""
+
+
+# ------------------------------------------------------ fabricate mods (C82)
+## Attachment recipes: data/attachments.json "fabricate". Tier 1-2 mods,
+## Scrap (+ Credits from tier 2), tier 2 gated by the socket's research.
+static func mod_fab_data() -> Dictionary:
+	return Attachments.data().get("fabricate", {})
+
+
+## Every attachment that has a recipe (locked or not), by tier, then socket.
+static func mod_recipes() -> Array[String]:
+	var fd := mod_fab_data()
+	var max_t := int(fd.get("max_tier", 2))
+	var excl: Array = fd.get("exclude", [])
+	var ids: Array[String] = []
+	for id in Attachments.all_ids():
+		var a := Attachments.info(String(id))
+		if bool(a.get("vault_only", false)) or excl.has(id) or Attachments.tier(String(id)) > max_t:
+			continue
+		ids.append(String(id))
+	ids.sort_custom(func(a: String, b: String) -> bool:
+		var ta := Attachments.tier(a)
+		var tb := Attachments.tier(b)
+		if ta != tb:
+			return ta < tb
+		var sa := String(Attachments.info(a).get("socket", ""))
+		var sb := String(Attachments.info(b).get("socket", ""))
+		return sa < sb if sa != sb else a < b)
+	return ids
+
+
+static func mod_fab_scrap(id: String) -> int:
+	return int(((mod_fab_data().get("cost", {}) as Dictionary).get(str(Attachments.tier(id)), {}) as Dictionary).get("scrap", 0))
+
+
+static func mod_fab_credits(id: String) -> int:
+	return int(((mod_fab_data().get("cost", {}) as Dictionary).get(str(Attachments.tier(id)), {}) as Dictionary).get("credits", 0))
+
+
+## Research id a mod recipe needs ("" = none).
+static func mod_research(id: String) -> String:
+	var fd := mod_fab_data()
+	if Attachments.tier(id) < int(fd.get("research_from_tier", 2)):
+		return ""
+	return String((fd.get("socket_research", {}) as Dictionary).get(String(Attachments.info(id).get("socket", "")), ""))
+
+
+static func is_mod_recipe(id: String) -> bool:
+	return mod_recipes().has(id)
+
+
+static func is_mod_unlocked(id: String) -> bool:
+	if not is_mod_recipe(id):
+		return false
+	var req := mod_research(id)
+	return req == "" or GameState.research_done.has(req)
+
+
+## Loose copies of a mod in the stash plus copies mounted on owned parts.
+static func mods_owned(id: String) -> int:
+	var n := 0
+	for a in GameState.attachments:
+		if String(a.get("id", "")) == id:
+			n += 1
+	for inst in GameState.inventory:
+		for s in Attachments.mods_of(inst):
+			if String((Attachments.mods_of(inst)[s] as Dictionary).get("id", "")) == id:
+				n += 1
+	return n
+
+
+## Builds a fresh mod into the stash. "" or a player-facing error.
+static func fabricate_mod(id: String) -> String:
+	if not is_mod_recipe(id):
+		return "No fabricator recipe for %s." % Attachments.att_name(id)
+	if not is_mod_unlocked(id):
+		var req := mod_research(id)
+		return "Research %s before you can build %s." % [String((PartDB.research.get(req, {}) as Dictionary).get("name", req)), Attachments.att_name(id)]
+	var s := mod_fab_scrap(id)
+	var cr := mod_fab_credits(id)
+	var short := short_message("fabricate " + Attachments.att_name(id), s, cr)
+	if short != "":
+		return short
+	_pay(s, cr, "fabricate_mod")
+	GameState.add_attachment(id)
 	GameState.save_game()
 	return ""
 

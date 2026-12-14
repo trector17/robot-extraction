@@ -53,5 +53,13 @@
       "red": [0, 15, 35, 35, 15, 0]
     }
   },
+  "fabricate": {
+    "_readme": "C82 (H26): attachment recipes in the Workshop Fabricate tab (Mods view). Tiers up to max_tier can be built; cost is by tier (Scrap + Credits). Tier 1 mods need no research; a mod of research_from_tier or higher needs its socket's research project (data/builder research ids, the same tree as part recipes). exclude: ids never fabricated (vendor exclusives). vault_only mods are never fabricated.",
+    "max_tier": 2,
+    "cost": {"1": {"scrap": 30, "credits": 0}, "2": {"scrap": 65, "credits": 40}},
+    "research_from_tier": 2,
+    "socket_research": {"muzzle": "scrap_ballistics", "feed": "scrap_ballistics", "optic": "lens_grinding", "edge": "edge_metallurgy", "grip": "servo_mechanics", "plating": "heavy_hydraulics", "drive": "servo_mechanics", "regulator": "coil_winding"},
+    "exclude": ["spade_edge"]
+  },
   "starter": ["flash_baffle", "spall_liner"]
 }

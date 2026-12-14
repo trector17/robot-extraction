@@ -229,7 +229,7 @@ func _draw() -> void:
 	for i in max_misses:
 		var pc := c + Vector2((i - (max_misses - 1) * 0.5) * 22.0, 30.0)
 		draw_circle(pc, 7.0, C_MISS if i < misses else Color(0.25, 0.25, 0.25))
-	_text(Vector2(c.x - r, c.y + 62), "TRACE", 12, Color(1, 0.6, 0.55, 0.8), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0)
+	_text(Vector2(c.x - r, c.y + 62), "TRACE", 13, Color(1, 0.6, 0.55, 0.8), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0)
 
 	# Time bar.
 	var bar := Rect2(panel.position.x + 30, panel.end.y - 64, panel.size.x - 60, 8)

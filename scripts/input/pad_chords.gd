@@ -10,7 +10,9 @@ extends Node
 ## A slot press works like its number key: it selects the slot and uses it
 ## (a throwable aims while the D-pad direction is held and flies on release).
 ## While View is held the D-pad's own jobs (map, inventory, gadget cycle) are
-## suppressed, so a chord never also opens the map.
+## suppressed, so a chord never also opens the map. Any other pad button
+## pressed during a View hold (e.g. View+Start) also counts as a chord: it
+## keeps its own job, but the View release then fires no ability.
 ##
 ## Because View doubles as the modifier, the core ability fires when View is
 ## released after a short tap (data/mechanics/controls.json
@@ -113,6 +115,12 @@ func _input(event: InputEvent) -> void:
 		_on_view(b.pressed)
 		return
 	if not SLOT_FOR.has(b.button_index):
+		# Any other button pressed during a View hold (Start for the
+		# View+Start bug-report capture, a face button...) makes the hold a
+		# chord too, so letting go of View never also fires the ability.
+		# The button keeps its own job; only the tap is cancelled.
+		if b.pressed and view_down:
+			chorded = true
 		return
 	if b.pressed and view_down and _active():
 		var action := String(SLOT_FOR[b.button_index])

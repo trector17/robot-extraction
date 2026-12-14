@@ -178,6 +178,24 @@ func next_closure() -> Dictionary:
 	return {}
 
 
+## C121: the raid time (seconds left on the clock) at which `p` goes dark,
+## or -1 when it isn't on the schedule (Red Yard lifts, unscheduled exits).
+func close_at(p: Object) -> float:
+	for e in schedule:
+		if e["point"] == p:
+			return float(e["at"])
+	return -1.0
+
+
+## C121: short HUD tag for a beacon: its first word, upper case
+## ("Rust Town Beacon" -> "RUST"), at most 7 letters.
+static func short_name(display_name: String) -> String:
+	var words := display_name.strip_edges().split(" ", false)
+	if words.is_empty():
+		return "?"
+	return String(words[0]).to_upper().left(7)
+
+
 ## Seconds left on the clock when the Outer Yard goes dark (0 if it never does).
 func outer_offline_at() -> float:
 	var lowest := INF

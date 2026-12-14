@@ -169,6 +169,7 @@ func _ready() -> void:
 	hud.bind(player)
 	_build_raid_clock()  # raid clock: needs the extracts and the HUD
 	ExtractFeedback.attach(hud, self)  # C28: hold ring, INTERRUPTED warning, lift chip
+	CompassStrip.attach(self)  # C105: compass strip + off-screen chevrons (scripts/ui/compass_strip.gd)
 	var map_layer := CanvasLayer.new()
 	map_layer.layer = 2
 	add_child(map_layer)

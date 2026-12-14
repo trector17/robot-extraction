@@ -43,8 +43,8 @@ const REBINDABLE: Array = [
 	["inventory", "Inventory"],
 ]
 
-## Fixed keys that can't be bound to an action (pause, map, drop crate).
-const RESERVED_KEYS: Array[int] = [KEY_ESCAPE, KEY_M, KEY_G]
+## Fixed keys that can't be bound to an action (pause, map, drop crate, run log).
+const RESERVED_KEYS: Array[int] = [KEY_ESCAPE, KEY_M, KEY_G, KEY_L]  # L: hold for the run log (C18)
 
 const WINDOW_MODES: Array[String] = ["Windowed", "Borderless fullscreen", "Exclusive fullscreen"]
 const SHADOW_LEVELS: Array[String] = ["Off", "Low", "Medium", "High"]

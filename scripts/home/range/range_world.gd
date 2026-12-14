@@ -43,6 +43,7 @@ var targets: Array[RangeTarget] = []
 var board_label: Label3D
 var unlink_hold: float = 0.0
 var reset_hold: float = 0.0
+var reset_latched: bool = false     # RESET fired this visit: step off to re-arm
 var _pad_rings: Dictionary = {}     # "unlink"/"reset" -> MeshInstance3D (fill ring)
 var _board_t: float = 0.0
 var _patch_t: float = 0.0
@@ -186,7 +187,10 @@ func _on_pad(center: Vector3) -> bool:
 func _pads(delta: float) -> void:
 	var need := float(cfg.get("unlink_hold", 1.2))
 	unlink_hold = unlink_hold + delta if _on_pad(UNLINK_POS) else 0.0
-	reset_hold = reset_hold + delta if _on_pad(RESET_POS) else 0.0
+	var on_reset := _on_pad(RESET_POS)
+	if not on_reset:
+		reset_latched = false
+	reset_hold = reset_hold + delta if on_reset and not reset_latched else 0.0
 	for k in _pad_rings:
 		var h := unlink_hold if k == "unlink" else reset_hold
 		var r: MeshInstance3D = _pad_rings[k]
@@ -196,7 +200,8 @@ func _pads(delta: float) -> void:
 	if unlink_hold >= need:
 		leave()
 	elif reset_hold >= need:
-		reset_hold = -2.0  # once per visit: step off and back on to reset again
+		reset_hold = 0.0
+		reset_latched = true  # once per visit: step off and back on to reset again
 		stats.reset()
 		hud.center_text = "BOARD RESET"
 		get_tree().create_timer(1.0).timeout.connect(func() -> void:

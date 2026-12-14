@@ -153,6 +153,25 @@ func _run() -> void:
 	w.player.global_position = Vector3(w.RESET_POS.x, 0.3, w.RESET_POS.z)
 	await frames(int(float(w.cfg.get("unlink_hold", 1.2)) * 60) + 20)
 	check(is_equal_approx(w.stats.total, 0.0), "range: the amber pad resets the board")
+	# Standing on it does not keep re-firing: it latches until you step off.
+	w.player.hit_weapon_slot = gun
+	near.take_hit("chassis", 7.0, "kinetic", w.player)
+	w.player.hit_weapon_slot = ""
+	await frames(int(float(w.cfg.get("unlink_hold", 1.2)) * 60) * 3 + 60)
+	check(w.stats.total >= 7.0 and w.reset_latched, "range: RESET latches while you stay on the pad (total %.1f)" % w.stats.total)
+	w.player.global_position = Vector3(0, 0.3, 0)
+	await frames(2)
+	check(not w.reset_latched, "range: stepping off the RESET pad re-arms it")
+	# Pad aim friction applies to dummies, which are not "enemies".
+	check(near.is_in_group("aim_targets") and not near.is_in_group("enemies"), "range: dummies are aim-friction targets, not enemies")
+	var PadInputScript: GDScript = load("res://scripts/input/pad_input.gd")
+	var was_pad: bool = PadInputScript.using_gamepad
+	PadInputScript.using_gamepad = true
+	var aim_at: Vector3 = (near.hitboxes[0].get_child(0) as Node3D).global_position
+	var eye := w.player.global_position + Vector3(0, 1.5, 0)
+	var view := Transform3D(Basis(), eye).looking_at(aim_at, Vector3.UP)
+	check(PadInputScript.aim_friction(view, w.player) < 1.0, "range: pad aim friction slows the look over a dummy")
+	PadInputScript.using_gamepad = was_pad
 	# Some damage again for the report, then UNLINK.
 	w.player.hit_weapon_slot = gun
 	near.take_hit("chassis", 42.0, "kinetic", w.player)

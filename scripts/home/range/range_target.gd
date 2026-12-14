@@ -47,6 +47,9 @@ static func make(def: Dictionary, loadouts: Dictionary, hp_mult: float, p_reset_
 
 func _ready() -> void:
 	add_to_group("range_targets")
+	# Pad aim friction only; NOT "enemies" (AI, minimap, boss bar, director,
+	# companions... all iterate that group and must not see dummies).
+	add_to_group("aim_targets")  # pad_input.gd AIM_GROUP
 	collision_layer = 2
 	collision_mask = 0          # driven by script, never pushed by physics
 	match kind:

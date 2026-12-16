@@ -33,7 +33,7 @@ const OBSTACLES: Array[Vector3] = [
 	Vector3(10.9, 12.5, 1.35),                     # collector's case (north wall, east of the fabricator)
 	Vector3(3.3, 12.6, 1.2), Vector3(5.5, 12.6, 1.2),   # trophy wall (north wall, C88)
 	Vector3(13.3, 30, 1.0),                        # mirror
-	Vector3(-13.3, 18, 0.7),                       # run board
+	Vector3(-13.3, 16.4, 0.7),                     # run board
 	Vector3(-10.3, 34.9, 0.9), Vector3(-8.7, 34.9, 0.9),   # couch
 	Vector3(-7.6, 35.3, 0.4), Vector3(13.0, 27.4, 0.4),    # decor lamp sockets
 	Vector3(12.9, 13.0, 0.5), Vector3(-12.9, 35.0, 0.5), Vector3(-12.0, 12.9, 0.5),   # decor plant sockets

@@ -120,6 +120,10 @@ static func run(t: Node, hub: Hub) -> void:
 	hub.end_focus(0.0)
 
 	# ------------------------------------------------------- travel pipe
+	# Run board hangs fully on the west wall, clear of the hangar opening (playtest fix).
+	var bz := room.board.global_position.z
+	var half := HubBaseBoard.BOARD_W / 2 + 0.12
+	t.check(bz - half > room.rect.position.y + 0.3 and bz + half < HubBaseRoom.HANGAR_GAP.x - 0.5, "run board sits on the wall, clear of the hangar gap (z %.1f..%.1f)" % [bz - half, bz + half])
 	var pipe := room.pipe
 	pipe.debug_fast = true
 	# No pipe mesh may cross the Base facade's ticker or SCRAPLINE neon (playtest fix).

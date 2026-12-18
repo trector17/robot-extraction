@@ -90,3 +90,23 @@ static func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, n: Vector3
 	st.add_vertex(b)
 	st.set_normal(n)
 	st.add_vertex(c)
+
+
+## Interleaved chevron tread in a single surface, shared by all scout wheels.
+## The axle runs along X. Offset the tread blocks to meet at the tyre crown.
+static func tread(radius: float) -> ArrayMesh:
+	var key := "tread%.3f" % radius
+	if _cache.has(key):
+		return _cache[key]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var block := bevel_box(Vector3(0.166, 0.048, 0.074), 0.008)
+	for i in 16:
+		var angle := TAU * i / 16.0
+		for side in [-1, 1]:
+			var roll := Basis(Vector3.RIGHT, angle)
+			var pose := roll * Basis(Vector3.FORWARD, side * 0.38)
+			var pos := roll * Vector3(side * 0.078, 0.0, radius)
+			st.append_from(block, 0, Transform3D(pose, pos))
+	_cache[key] = st.commit()
+	return _cache[key]

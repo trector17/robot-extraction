@@ -494,9 +494,9 @@ func _act(delta: float) -> void:
 			action_timer += delta
 			if action_timer >= strip_time:
 				action_timer = 0.0
-				var id := w.strip_next()
-				if id != "":
-					_add_cargo(id)
+				var entry := w.strip_next_entry()  # wrecked salvage: keep worn instances
+				if not entry.is_empty():
+					_add_cargo(String(entry["id"]), entry.get("instance", {}) if entry.get("instance") is Dictionary else {})
 		"container":
 			if goal_node == null or not is_instance_valid(goal_node):
 				_clear_goal()
@@ -552,7 +552,9 @@ func _search(c: Node) -> void:
 func _take_loot(res: Variant) -> void:
 	if res is String:
 		if res != "" and not cargo_full():
-			_add_cargo(res)
+			var found := LootInteract.plain_instance(res)  # part condition: found loot is 100%
+			found.erase("plain")
+			_add_cargo(res, found)
 	elif res is Array:
 		for item in res:
 			_take_loot(item)

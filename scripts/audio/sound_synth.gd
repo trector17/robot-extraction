@@ -70,7 +70,7 @@ static func render(sound: String) -> PackedFloat32Array:
 		"music_tension": return _music_tension(rng)
 		"radio_blip": return _radio_blip(rng)
 		"engine": return _engine(rng)
-	return PackedFloat32Array()
+	return SoundSynthExtra.render(sound)   # second pass: hub, casino, arena...
 
 
 ## 16-bit mono AudioStreamWAV; loops cover the whole buffer.

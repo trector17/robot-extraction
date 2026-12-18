@@ -198,6 +198,11 @@ func _test_bays() -> void:
 	var frame_set := Progression.perk_snapshot()
 	check(bool(HomeStorage.store(1)["ok"]) and Progression.same_perk_set(Customize.get_loadout(1).get("perks", {}), frame_set), "bay 2 stores the frame set with its keystone")
 	check(Progression.perk_set_summary(Customize.get_loadout(1)["perks"]).contains("KEYSTONE Bulwark Core"), "bay summary names the keystone")
+	# Storing bay 2 moved the shared parts out of bay 1 (a part belongs to one
+	# stored robot, Tyler 12/17): give bay 1 back a perk-less copy of the build.
+	var plain := (Customize.get_loadout(1) as Dictionary).duplicate(true)
+	plain.erase("perks")
+	Customize.loadouts[0] = plain
 	HubState.credits = 100000
 	Progression.respec()
 	_max_branch("weapons")

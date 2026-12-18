@@ -266,13 +266,19 @@ func ev_interact(p: Robot) -> void:
 	_label.text = "SUPPLY DROP\n(opened)"
 	EventFx.burst(world, site + Vector3(0, 1.6, 0), Color(1.0, 0.8, 0.3), 30, 6.0, 0.5, 1.0, 0.8)
 	if p is PlayerRobot:
-		var left := LootInteract.give_drops(p as PlayerRobot, drops, self)
-		if not left.is_empty():
-			var bag := LootContainer.create("duffel", map_id(), zone, rng.randi() | 1)
-			bag.display_name = "Drop Leftovers"
-			bag.prefill(left)
-			world.add_child(bag)
-			bag.global_position = site + Vector3(-1.8, 0, 1.4)
+		# The pod's cargo goes into a lootable cache at the pod: it opens in
+		# the loot window (searched item by item) and whatever doesn't fit in
+		# the bag stays inside to take later. Nothing spills on the ground.
+		var bag := LootContainer.create("duffel", map_id(), zone, rng.randi() | 1)
+		bag.display_name = "Supply Drop"
+		bag.prefill(drops)
+		world.add_child(bag)
+		bag.global_position = site + Vector3(-1.8, 0, 1.4)
+		var pl := p as PlayerRobot
+		if pl.loot_interact != null:
+			pl.loot_interact.open_or_take(bag)
+		else:
+			bag.keep_leftovers(LootInteract.give_drops(pl, bag.complete_search(), bag))
 	complete("Supply drop cracked at %s." % place_name(site))
 	log_msg("Supply drop cracked! Bumped-tier loot inside.")
 

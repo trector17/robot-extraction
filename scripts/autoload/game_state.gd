@@ -258,6 +258,63 @@ func is_locked(uid: String) -> bool:
 const LOCKED_WHY := "Locked: unlock it in the Workshop (Break down tab) first."
 
 
+# ------------------------------------------------------------ storage bays
+## Robot Storage (Customize loadouts): a part fitted to a robot standing in a
+## storage bay belongs to that robot. While it isn't on the active robot it is
+## "stored": hidden from the stash and it can't be sold, broken down,
+## recycled, used as fuse fodder or fitted to another robot (Tyler 12/17).
+
+## apply_loadout(i) sets this so bay i's own parts can be fitted.
+var fit_bay: int = -1
+
+
+## Index of the storage bay whose robot `uid` is fitted to, or -1.
+func stored_bay(uid: String) -> int:
+	if uid == "":
+		return -1
+	for i in Customize.LOADOUT_SLOTS:
+		var eq: Variant = Customize.get_loadout(i).get("equipped", {})
+		if eq is Dictionary:
+			for s in eq:
+				if String(eq[s]) == uid:
+					return i
+	return -1
+
+
+## The bay the active robot came from: the bay that claims most of its
+## fitted parts (lowest index on a tie), or -1.
+func active_bay() -> int:
+	var counts := {}
+	for s in equipped:
+		var b := stored_bay(String(equipped[s]))
+		if b >= 0:
+			counts[b] = int(counts.get(b, 0)) + 1
+	var best := -1
+	for b in counts:
+		if best < 0 or int(counts[b]) > int(counts[best]) or (int(counts[b]) == int(counts[best]) and int(b) < best):
+			best = int(b)
+	return best
+
+
+## True if `uid` is fitted to a robot in a storage bay and is not on the
+## active robot.
+func is_stored(uid: String) -> bool:
+	return uid != "" and not is_equipped(uid) and stored_bay(uid) >= 0
+
+
+## True if the part is on the active robot or on a stored robot.
+func is_in_use(uid: String) -> bool:
+	return is_equipped(uid) or is_stored(uid)
+
+
+func stored_why(uid: String) -> String:
+	var b := stored_bay(uid)
+	if b < 0:
+		return ""
+	var inst := get_instance(uid)
+	return "%s is fitted to the robot in storage bay %d. Make that robot active or clear the bay first." % [PartDB.part_name(String(inst.get("id", ""))), b + 1]
+
+
 # ------------------------------------------------------------ attachments
 ## Adds a loose attachment to the stash (an id or an instance). Returns uid.
 func add_attachment(att: Variant) -> String:
@@ -406,6 +463,11 @@ func equip(slot: String, uid: String, jury: bool = false, pay: bool = true) -> S
 	var inst := get_instance(uid)
 	if inst.is_empty():
 		return "You don't own that part."
+	# A part on a robot in a storage bay fits only that robot.
+	if not _loading and not is_equipped(uid):
+		var bay := stored_bay(uid)
+		if bay >= 0 and bay != fit_bay and bay != active_bay():
+			return stored_why(uid)
 	var p := PartDB.get_part(String(inst["id"]))
 	if String(p.get("slot", "")) != String(PartDB.SLOT_TYPES[slot]):
 		return "%s doesn't fit the %s slot." % [p.get("name", "?"), PartDB.SLOT_LABELS[slot]]
@@ -487,7 +549,7 @@ func equip_id(slot: String, id: String) -> String:
 	var best_score := -1.0
 	for inst in instances_of(id):
 		var u := String(inst["uid"])
-		var free := not is_equipped(u) or equipped_slot(u) == slot
+		var free := (not is_equipped(u) and not is_stored(u)) or equipped_slot(u) == slot
 		if not free:
 			continue
 		var score := float(inst["condition"]) + int(inst["stars"]) + int(inst["refine"])
@@ -510,7 +572,7 @@ func _fill_empty_required_slots() -> void:
 		var cands: Array = []
 		for inst in inventory:
 			var p := PartDB.get_part(String(inst["id"]))
-			if String(p.get("slot", "")) == String(PartDB.SLOT_TYPES[slot]) and not is_equipped(String(inst["uid"])):
+			if String(p.get("slot", "")) == String(PartDB.SLOT_TYPES[slot]) and not is_in_use(String(inst["uid"])):
 				cands.append({"uid": String(inst["uid"]), "tier": int(p.get("tier", 0))})
 		cands.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["tier"]) > int(b["tier"]))
 		for c in cands:
@@ -638,7 +700,7 @@ func finish_run(extracted: bool, cargo_parts: Array, cargo_scrap: int, junk: boo
 				var uid := String(equipped.get(lslot, ""))
 				var fitted := uid != "" and String(get_instance(uid).get("id", "")) == lid
 				if not fitted:
-					var copies := instances_of(lid)
+					var copies := instances_of(lid).filter(func(c: Dictionary) -> bool: return not is_stored(String(c["uid"])))
 					uid = String(copies[0]["uid"]) if copies.size() > 0 else ""
 				if uid != "":
 					# The fitted part is lost with its mods; a fallback copy
@@ -763,6 +825,10 @@ func new_game() -> void:
 	_grant_starter_attachments()
 	GadgetStock.new_game()  # gadgets: starter belt
 	packed_bag = []  # C84
+	# Part uids restart, so stored robots' saved uids would point at the
+	# new starter copies: drop them (fitting then picks the best copy).
+	if Customize.is_node_ready():
+		Customize.forget_part_uids()
 	var ids: Array = PartDB.starter_inventory.keys()
 	ids.sort()
 	for id in ids:

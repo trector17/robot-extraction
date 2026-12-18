@@ -833,6 +833,7 @@ func _step_spin(_dt: float) -> void:
 		_landed = true
 		_ball_w = 0.0
 		_ball_rest_index = CasinoRoulette.pocket_index(result)
+		SoundKit.cue_at("roulette_drop", _ball, -4.0, 16.0)
 		HubFX.say(croupier, "%d %s." % [result, CasinoRoulette.color_of(result)], 2.5, SAY_H)
 	if phase_time >= SPIN_TIME:
 		_start_payout()
@@ -844,6 +845,8 @@ func _launch_ball() -> void:
 	# Relative turns the ball travels against the rotor before it rests.
 	_ball_w = TAU * 7.0 + randf_range(0.0, TAU)
 	_croupier_flick = 0.6
+	if not debug_fast:
+		SoundKit.cue_at("roulette_ball", _ball, -4.0, 16.0, 1.0)
 
 
 var _croupier_flick: float = 0.0

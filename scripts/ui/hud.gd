@@ -24,7 +24,7 @@ void fragment() {
 const HEADSET_SHADER := """
 shader_type canvas_item;
 uniform float vignette = 0.35;
-uniform float scanlines = 0.05;
+uniform float scanlines = 0.014;
 uniform float red_pulse = 0.0;
 uniform float hurt = 0.0;
 uniform float boot = 0.0;
@@ -62,7 +62,8 @@ const SPREAD_SMOOTH := 12.0
 # stops short of the ability widget and its OVERDRIVE status label (drawn
 # up to ~125 px left of the slot) at the narrowest (1600 px) canvas.
 const LOG_WIDTH := 410.0
-const LOG_LINES := 6          # live lines on screen
+const LOG_FADE_SECONDS := 0.75
+const LOG_LINES := 2          # live lines on screen
 const LOG_HISTORY := 60       # lines kept for the hold-L scroll-back
 const LOG_HISTORY_SHOWN := 18
 const LOG_ACTION := "log_history"
@@ -78,14 +79,14 @@ const LOG_WARN_WORDS := ["one way", "no way back", "death", "costs your", "lost"
 	"must be called", "only way out", "knows where you are", "cover is off", "cover has expired", "spotted you",
 	"redline", "overheated", "no room", "cargo full", "left it behind", "left on the ground", "link severed",
 	"link broken", "locked you out", "trace spike", "alert", "last stand", "get out", "locator ping", "flare",
-	"recall tag", "red yard", "warning", "timer expired", "nemesis", "carrying your", "furnace heat", "cooking your bot"]
-const LOG_AMBIENT_WORDS := ["weather", "storm", "lightning", "rain", "fog", "dust", "wind", "old boot"]
+	"recall tag", "red yard", "warning", "timer expired", "nemesis", "carrying your", "furnace heat", "cooking your bot", "taking fire", "window closed"]
+const LOG_AMBIENT_WORDS := ["weather", "forecast", "storm", "lightning", "rain", "fog", "dust", "wind", "old boot"]
 const LOG_EVENT_WORDS := ["supply drop inbound", "bounty posted", "convoy rolling", "vault surfaced", "link established"]
 const LOG_COMBAT_WORDS := ["destroyed", "is down", " down", "boss", "rival", "hostile", "attack", "strike",
 	"fried", "scorched", "kill", "guards", "engaging", "shut down", "reinforcements", "damaged", "hit "]
 const LOG_LOOT_WORDS := ["scrap", "stowed", "salvage", "loot", "cache", "crate", "found a", "secured", "dug up",
 	"mounted", "took ", "parts", "bounty", "credits", "supply drop cracked"]
-const PART_TAGS := {"chassis": "CHASSIS", "legs": "LOCOMOTION", "weapon_l": "L ARM", "weapon_r": "R ARM", "core": "CORE"}
+const PART_TAGS := {"chassis": "CHASSIS", "legs": "LEGS", "weapon_l": "L ARM", "weapon_r": "R ARM", "core": "CORE"}
 
 var player: PlayerRobot
 var fx: FxDirector
@@ -122,10 +123,8 @@ var force_static: float = 0.0
 var enemies_left: int = 0
 var _hud_alpha: float = 1.0       # Settings > HUD opacity
 var objective_text: String = ""   # set by the deployment; overrides the default line
-## Guided first run (C22): the FIRST SHIFT step, then the NEXT UNLOCK line.
-## Only shown in a real run (GameState.in_run()), not in Ring bouts.
+## Contextual help for the first loot and extraction.
 var guide_label: Label
-var jobs_label: Label   # tracked Job Board jobs (C44)
 var _guide_t: float = 0.0
 ## Cargo grid screen (scripts/inventory/inventory_screen.gd), open while not null.
 var inventory_screen: InventoryScreen = null
@@ -147,11 +146,12 @@ func bind(p: PlayerRobot) -> void:
 
 func _label(text: String, size: int, color: Color = Color.WHITE) -> Label:
 	var l := Label.new()
+	l.add_theme_font_override("font", preload("res://art/barlow/BarlowCondensed-SemiBold.ttf"))
 	l.text = text
-	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_font_size_override("font_size", size + 2)
 	l.add_theme_color_override("font_color", color)
 	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
-	l.add_theme_constant_override("outline_size", 6)
+	l.add_theme_constant_override("outline_size", 4)
 	A11y.scale_text(l)  # C55: text size (log lines are made after the HUD is built)
 	return l
 
@@ -164,7 +164,7 @@ static func _hud_box(bg: Color, border: Color) -> StyleBoxFlat:
 	sb.border_width_top = 1
 	sb.border_width_right = 1
 	sb.border_width_bottom = 1
-	sb.set_corner_radius_all(4)
+	sb.set_corner_radius_all(1)
 	sb.content_margin_left = 12
 	sb.content_margin_right = 12
 	sb.content_margin_top = 8
@@ -227,7 +227,7 @@ func _build() -> void:
 	# Part damage map (top left)
 	var panel := PanelContainer.new()
 	panel.position = Vector2(16, 16)
-	panel.add_theme_stylebox_override("panel", _hud_box(Color(0.02, 0.05, 0.07, 0.62), Color(0.35, 0.95, 1.0, 0.35)))
+	panel.add_theme_stylebox_override("panel", _hud_box(Color("08131bd1"), Color("ffad37bc")))
 	add_child(panel)
 	# C103 (H47): robot silhouette beside the rows; the rows keep exact numbers.
 	var dmg_hb := HBoxContainer.new()
@@ -239,9 +239,6 @@ func _build() -> void:
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 3)
 	dmg_hb.add_child(vb)
-	var title := _label("PART DAMAGE MAP", 13, Color(0.55, 0.95, 1.0))
-	title.add_theme_constant_override("outline_size", 3)
-	vb.add_child(title)
 	part_list_box = vb
 	_build_part_rows()
 	if not player.refitted.is_connected(_on_player_refitted):
@@ -280,7 +277,7 @@ func _build() -> void:
 	top_right_box = tr
 	add_child(tr)
 	_place(tr, Control.PRESET_TOP_RIGHT, Vector2(-430, 16))
-	objective_label = _label("", 16, Color(0.5, 1.0, 0.5))
+	objective_label = _label("", 16, Color("f1f4ee"))
 	objective_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	objective_label.autowrap_mode = TextServer.AUTOWRAP_WORD
 	tr.add_child(objective_label)
@@ -290,16 +287,19 @@ func _build() -> void:
 	guide_label.autowrap_mode = TextServer.AUTOWRAP_WORD
 	guide_label.visible = false
 	tr.add_child(guide_label)
-	jobs_label = _label("", 15, Color(1.0, 0.78, 0.45))
-	jobs_label.name = "JobsLine"
-	jobs_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	jobs_label.autowrap_mode = TextServer.AUTOWRAP_WORD
-	jobs_label.visible = false
-	tr.add_child(jobs_label)
 	cargo_label = _label("", 18, Color(1.0, 0.85, 0.4))
 	cargo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	cargo_label.autowrap_mode = TextServer.AUTOWRAP_WORD
 	tr.add_child(cargo_label)
+	for line in [objective_label, cargo_label, guide_label]:
+		var strip := _hud_box(Color("08131bd1"), Color("ffad37bc"))
+		strip.border_width_left = 0
+		strip.border_width_right = 3
+		strip.border_width_top = 0
+		strip.border_width_bottom = 0
+		strip.content_margin_top = 2
+		strip.content_margin_bottom = 2
+		line.add_theme_stylebox_override("normal", strip)
 
 	# Interaction prompt (below crosshair)
 	prompt_label = _label("", 20, Color(1.0, 1.0, 0.7))
@@ -383,8 +383,7 @@ func _build() -> void:
 	A11y.scale_text(self)  # C55: Settings > Accessibility > Text size
 
 
-## One row per fitted part: tag, part name, health bar. Rebuilt after a
-## field swap so the names follow what the robot actually wears (C20).
+## One row per fitted slot. Rebuilt after a field swap.
 func _build_part_rows() -> void:
 	for slot in part_rows:
 		var old_row: Control = part_rows[slot]["row"]
@@ -396,15 +395,12 @@ func _build_part_rows() -> void:
 			continue
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
-		var tag := _label(String(PART_TAGS.get(slot, slot.to_upper())), UiFont.size(11), Color(0.55, 0.75, 0.8))  # C103: C125 floor
-		tag.custom_minimum_size = Vector2(78, 0)
+		var tag := _label(String(PART_TAGS.get(slot, slot.to_upper())), 11, Color(0.55, 0.75, 0.8))
+		tag.custom_minimum_size = Vector2(64, 0)
 		tag.add_theme_constant_override("outline_size", 3)
 		row.add_child(tag)
-		var name_l := _label(PartDB.part_name(String(player.parts[slot]["id"])), 14)
-		name_l.custom_minimum_size = Vector2(160, 0)
-		name_l.clip_text = true
 		var bar := ProgressBar.new()
-		bar.custom_minimum_size = Vector2(120, 10)
+		bar.custom_minimum_size = Vector2(84, 8)
 		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		bar.show_percentage = false
 		bar.max_value = 100
@@ -413,11 +409,10 @@ func _build_part_rows() -> void:
 		pct.custom_minimum_size = Vector2(46, 0)
 		pct.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		pct.add_theme_constant_override("outline_size", 3)
-		row.add_child(name_l)
 		row.add_child(bar)
 		row.add_child(pct)
 		part_list_box.add_child(row)
-		part_rows[slot] = {"bar": bar, "label": name_l, "row": row, "flash": 0.0, "tag": tag, "pct": pct}
+		part_rows[slot] = {"bar": bar, "label": tag, "row": row, "flash": 0.0, "tag": tag, "pct": pct}
 
 
 func _on_player_refitted() -> void:
@@ -525,7 +520,7 @@ func close_inventory() -> void:
 
 ## Adds a line to the run log. `cat` is one of LOG_CATS; left empty, the
 ## line is sorted by its wording (log_category).
-func log_msg(text: String, cat: String = "") -> void:
+func log_msg(text: String, cat: String = "", lifetime: float = 0.0) -> void:
 	if log_box == null:
 		return
 	if not LOG_CATS.has(cat):
@@ -535,7 +530,6 @@ func log_msg(text: String, cat: String = "") -> void:
 	if log_history.size() > LOG_HISTORY:
 		log_history.pop_front()
 	var l := _log_line(text, cat, 15)
-	var ref: WeakRef = weakref(l)
 	log_box.add_child(l)
 	# Over the line cap, older chatter goes first: rules and warnings keep
 	# their spot. The new line is never a candidate; if every older line is a
@@ -554,7 +548,11 @@ func log_msg(text: String, cat: String = "") -> void:
 			break
 		drop.free()
 	if is_instance_valid(l):
-		get_tree().create_timer(float(info["life"])).timeout.connect(_expire_msg.bind(ref))
+		var duration := lifetime if lifetime > 0.0 else float(info["life"])
+		var fade := minf(duration, LOG_FADE_SECONDS)
+		var tween := l.create_tween()
+		tween.tween_property(l, "modulate:a", 0.0, fade).set_delay(duration - fade)
+		tween.tween_callback(l.queue_free)
 	if log_history_panel != null and log_history_panel.visible:
 		_fill_log_history()
 
@@ -618,12 +616,6 @@ func _log_line(text: String, cat: String, size: int) -> Label:
 	return l
 
 
-func _expire_msg(ref: WeakRef) -> void:
-	var l: Node = ref.get_ref()
-	if l:
-		l.queue_free()
-
-
 ## Hold L (C18): the log column swaps for a taller panel with the last
 ## LOG_HISTORY_SHOWN lines of this run, time-stamped and colour-coded.
 func _build_log_history() -> void:
@@ -654,6 +646,11 @@ func _fill_log_history() -> void:
 		tag.add_theme_constant_override("outline_size", 3)
 		legend.add_child(tag)
 	_log_history_box.add_child(legend)
+	if GameState.in_run():
+		for job in JobBoard.hud_lines():
+			var progress := _label(job, 14, Color(1.0, 0.78, 0.45))
+			progress.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			_log_history_box.add_child(progress)
 	if log_history.is_empty():
 		_log_history_box.add_child(_label("Nothing logged yet.", 14, Color(0.7, 0.7, 0.7)))
 		return
@@ -933,24 +930,26 @@ func _aim_over_enemy(cam: Camera3D) -> bool:
 	return false
 
 
-## FIRST SHIFT line (C22): marks "loot" the first time the cargo holds
-## anything, and shows the current step (or NEXT UNLOCK) twice a second.
+## Teach the next raid action while the player is learning the loop.
 func _update_guide(rdelta: float) -> void:
 	_guide_t -= rdelta
 	if _guide_t > 0.0:
 		return
 	_guide_t = 0.5
-	guide_label.visible = GameState.in_run()
-	jobs_label.visible = false
-	if not guide_label.visible:
+	guide_label.hide()
+	if not GameState.in_run():
 		return
 	if not FirstRun.is_marked("loot") and FirstRun.has_looted(player):
 		FirstRun.mark("loot")
-	guide_label.text = FirstRun.run_text(FirstRun.current())
-	# Tracked Job Board jobs with live progress (C44).
-	var jl := JobBoard.hud_lines()
-	jobs_label.visible = not jl.is_empty()
-	jobs_label.text = "\n".join(jl)
+	match FirstRun.current():
+		"link", "loot":
+			var key := ControlHints.key_for("interact", ControlHints.PadInputScript.using_gamepad)
+			guide_label.text = "[%s] Loot wrecks or containers" % key
+		"extract":
+			guide_label.text = "Stand on a green beacon to extract"
+		_:
+			return
+	guide_label.show()
 
 
 func _process(delta: float) -> void:
@@ -977,17 +976,17 @@ func _process(delta: float) -> void:
 		var bar: ProgressBar = row["bar"]
 		var ratio := clampf(float(p["hp"]) / maxf(1.0, float(p["max_hp"])), 0.0, 1.0)
 		bar.value = ratio * 100.0
-		bar.modulate = DamageSilhouette.health_color(ratio)  # C103: same ramp as the silhouette (colour-blind aware)
+		bar.modulate = Color(1.0, 0.25, 0.2).lerp(Color("79ead4"), ratio)
 		(row["pct"] as Label).text = "%d%%" % int(round(ratio * 100.0)) if not p["destroyed"] else "0%"
+		var tag: Label = row["label"]
+		var slot_name := String(PART_TAGS.get(slot, slot.to_upper()))
+		tag.text = slot_name + " ×" if p["destroyed"] else slot_name
 		# C66: a part past its damage threshold pulses its tag amber.
+		var tag_col := Color.WHITE
 		var sev := DamageLook.severity(player, slot)
-		var tag_col := Color(0.55, 0.75, 0.8)
 		if sev > 0.0:
 			tag_col = tag_col.lerp(Reticle.COL_DAMAGED, 0.55 + 0.45 * absf(sin(_damage_pulse_t * (3.0 + 4.0 * sev))))
-		(row["tag"] as Label).add_theme_color_override("font_color", tag_col)
-		if p["destroyed"]:
-			(row["label"] as Label).add_theme_color_override("font_color", Color(1, 0.3, 0.3))
-			(row["label"] as Label).text = "DESTROYED"
+		tag.modulate = Color(1, 0.3, 0.3) if p["destroyed"] else tag_col
 
 	heat_bar.value = player.heat
 	heat_bar.modulate = Color(1, 1, 1).lerp(Color(1, 0.3, 0.1), player.heat / 100.0)
@@ -1005,10 +1004,11 @@ func _process(delta: float) -> void:
 		heat_label.text = "HEAT %d%%" % int(player.heat)
 		heat_label.add_theme_color_override("font_color", Color(1, 1, 1))
 
-	cargo_label.text = "Cargo %s · %d Scrap · %s  [Tab] bag" % [player.cargo_cells_text(), player.cargo_scrap, HaulValue.haul_text(player)]  # C29
+	cargo_label.text = "Cargo %s · %s" % [player.cargo_cells_text(), HaulValue.haul_text(player)]  # C29: haul value
 	if inventory_screen != null and (player.dead or _run_over()):
 		close_inventory()
-	objective_label.text = objective_text if objective_text != "" else "Rogue bots active: %d\nReach a green EXTRACT beacon and hold for 5s to bank your haul." % enemies_left
+	objective_label.text = objective_text if objective_text != "" else ("Rogue bots: %d" % enemies_left if not GameState.in_run() else "")
+	objective_label.visible = not objective_label.text.is_empty()
 	_update_guide(rdelta)
 	prompt_label.text = player.prompt_text
 	show_log_history(InputMap.has_action(LOG_ACTION) and Input.is_action_pressed(LOG_ACTION) and not modal_open())

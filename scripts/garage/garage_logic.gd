@@ -40,8 +40,8 @@ static func stash(filter: String, sort: String) -> Array:
 	var out: Array = []
 	for inst in GameState.inventory:
 		var p := PartDB.get_part(String(inst["id"]))
-		if p.is_empty():
-			continue
+		if p.is_empty() or GameState.is_stored(String(inst["uid"])):
+			continue   # stored-bay parts belong to that robot (Tyler 12/17)
 		if filter == "locked":
 			# "Can't fit yet": over your assembly tier and not fitted (jury-rigged ones are fitted).
 			if not HomeBase.is_tier_locked(int(p.get("tier", 0))) or GameState.is_equipped(String(inst["uid"])):

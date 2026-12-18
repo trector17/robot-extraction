@@ -195,6 +195,9 @@ func _run() -> void:
 	var fitted := String(GameState.equipped.get(arm, ""))
 	var ghost_ids: Dictionary = GameState.loadout.duplicate()
 	ghost_ids[arm] = "ion_laser"
+	# Stored robots own their parts (Tyler 12/17): free the fitted parts first so
+	# this checks only the missing-part fallback.
+	Customize.forget_part_uids()
 	Customize.loadouts[3] = {"name": "Ghost", "equipped": {}, "ids": ghost_ids}
 	if GameState.owned("ion_laser") == 0 and fitted != "":
 		r = Customize.apply_loadout(3)

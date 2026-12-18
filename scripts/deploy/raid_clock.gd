@@ -52,6 +52,8 @@ func setup(cfg: Dictionary, points: Array, rng: RandomNumberGenerator) -> void:
 	final_warning_seconds = float(cfg.get("final_warning_seconds", 120))
 	var outer: Array = []
 	for p in points:
+		if p is ExtractPoint and (p as ExtractPoint).kind == "crate":
+			continue  # crate lifts (Tyler 12/16) aren't pilot exits: they stay up all raid
 		if p is ExtractPoint and (p as ExtractPoint).zone != "red":
 			outer.append(p)
 		elif p is ExtractPoint and (p as ExtractPoint).mode == "call_in":

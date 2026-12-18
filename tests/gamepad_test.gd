@@ -364,6 +364,7 @@ func _test_loot_grid() -> void:
 	var ls := LootScreen.new().setup(player, box)
 	add_child(ls)
 	await _frames(2)
+	ls.reveal_all()  # items start unidentified; skip the search here
 	var nav: PadGridNav = ls.pad_nav
 	nav.handle(_btn(JOY_BUTTON_DPAD_LEFT))
 	check(nav.grid == ls.loot_grid, "the loot window's cursor starts on the loot")
@@ -404,6 +405,7 @@ func _test_loot_grid() -> void:
 	check(int(LootVault.run_items.get("copper_coil", 0)) == 3, "X sends it straight to the bag")
 	box.keep_leftovers([{"kind": "item", "id": "brass_fittings", "amount": 2}])
 	ls.refresh()
+	ls.reveal_all()
 	nav.handle(_btn(JOY_BUTTON_BACK))
 	check(box.contents.is_empty(), "View takes all")
 	var start := _btn(JOY_BUTTON_START)

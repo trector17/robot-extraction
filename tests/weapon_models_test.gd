@@ -9,6 +9,9 @@ extends Node
 const Cfg := preload("res://scripts/combat/combat_config.gd")
 const DummyScript := preload("res://tests/combat_dummy.gd")
 const ProjectileScript := preload("res://scripts/combat/projectile.gd")
+const Fx := preload("res://scripts/combat/combat_fx.gd")
+const Visuals := preload("res://scripts/combat/shot_visuals.gd")
+const Tracer := preload("res://scripts/yard/tracer.gd")
 const ReticleStyles := preload("res://scripts/fx/reticle_styles.gd")
 
 const BEHAVIOURS := ["hitscan", "beam", "projectile", "flame", "grind", "charge", "combo"]
@@ -151,6 +154,7 @@ func _run() -> void:
 	cs.position = Vector3(0, -0.5, 0)
 	ground.add_child(cs)
 	arena.add_child(ground)
+	_test_visual_paths()
 	await _test_rocket_splash()
 	await _test_arc_caster()
 	await _test_plasma_burn()
@@ -165,12 +169,15 @@ func _test_data() -> void:
 	var unmapped: Array = []
 	var bad_beh: Array = []
 	var no_family: Array = []
+	var no_visual: Array = []
 	var fams: Dictionary = ReticleStyles.data().get("families", {})
 	for id in PartDB.parts:
 		var p: Dictionary = PartDB.parts[id]
 		if String(p.get("slot", "")) != "weapon":
 			continue
 		weapons += 1
+		if p.get("kind") == "ranged" and not Visuals.MODELS.has(p.get("model")):
+			no_visual.append(id)
 		if not Cfg.has_model(p):
 			unmapped.append("%s(%s)" % [id, p.get("model", "?")])
 		var beh := String(Cfg.profile(p).get("behaviour", ""))
@@ -182,6 +189,8 @@ func _test_data() -> void:
 	check(unmapped.is_empty(), "every weapon part's model has its own behaviour, no fallback %s" % [unmapped])
 	check(bad_beh.is_empty(), "every profile names a real behaviour %s" % [bad_beh])
 	check(no_family.is_empty(), "every weapon model has a crosshair family %s" % [no_family])
+
+	check(no_visual.is_empty(), "every ranged weapon model has a shot style %s" % [no_visual])
 
 	var flock := Cfg.profile(PartDB.parts["flock_pod"])
 	check(String(flock["behaviour"]) == "projectile", "Flock Rocket Pod is a projectile")
@@ -199,6 +208,48 @@ func _test_data() -> void:
 
 
 # ---------------------------------------------------------------- live
+func _test_visual_paths() -> void:
+	var shifted := Node3D.new()
+	shifted.position = Vector3(14.0, 3.0, -7.0)
+	shifted.rotation.y = 0.65
+	shifted.scale = Vector3(1.5, 0.9, 1.2)
+	arena.add_child(shifted)
+	var from := Vector3(11.0, 6.0, 6.0)
+	var to := Vector3(21.0, 10.0, -14.0)
+	var shot := Tracer.new()
+	shot.setup(from, to, Color.GOLD, 0.08, "rifle")
+	shifted.add_child(shot)
+	check(shot.global_position.is_equal_approx(from), "travel tracer starts at the actual muzzle under a transformed parent")
+	shot._process(0.05)
+	check((shot.global_position - from).normalized().is_equal_approx((to - from).normalized()), "travelling tracer follows the resolved aim ray")
+
+	var laser := Fx.make_beam(shifted, PartDB.get_part("ion_laser"), 0.1)
+	Fx.update_beam(laser, from, to, 0.1)
+	var line := laser.get_child(0) as MeshInstance3D
+	check(line.to_global(Vector3(0, 0, 0.5)).is_equal_approx(from) and line.to_global(Vector3(0, 0, -0.5)).is_equal_approx(to),
+		"pitched and yawed laser starts at the muzzle and ends at the hit")
+	var tempest := PartDB.get_part("tempest_coil")
+	var lightning := Fx.make_beam(shifted, tempest, 0.05)
+	Fx.update_beam(lightning, from, to, 0.4)
+	var first := lightning.get_child(0) as MeshInstance3D
+	var last := lightning.get_child(lightning.get_child_count() - 1) as MeshInstance3D
+	check(lightning.get_child_count() > 1 and not (-first.global_basis.z).normalized().is_equal_approx((to - from).normalized()),
+		"Tempest Coil draws a jagged lightning bolt")
+	check(first.to_global(Vector3(0, 0, 0.5)).is_equal_approx(from) and last.to_global(Vector3(0, 0, -0.5)).is_equal_approx(to),
+		"lightning stays anchored at both ends")
+
+	var rig := Node3D.new()
+	shifted.add_child(rig)
+	var loadout := BASE.duplicate()
+	loadout["weapon_l"] = "gutter_scattergun"
+	loadout["weapon_r"] = "hailstorm_pod"
+	var build := RobotBuilder.build(rig, loadout, "player")
+	var barrels: Dictionary = build["muzzles"]
+	check((barrels["weapon_l"] as Node3D).position.is_equal_approx(Vector3(0.08, 0.03, -1.32)), "scattergun fires from one of its two barrels")
+	check((barrels["weapon_r"] as Node3D).position.is_equal_approx(Vector3(-0.19, 0.61, -0.18)), "Hailstorm fires from an open launch tube")
+	shifted.queue_free()
+
+
 func _test_rocket_splash() -> void:
 	var a := _shooter("flock_pod")
 	var t1 := _bot(TARGET, "enemy", Vector3(-0.8, 0.3, -16))
@@ -206,10 +257,12 @@ func _test_rocket_splash() -> void:
 	await _settle([a, t1, t2])
 	var h1 := _total_hp(t1)
 	var h2 := _total_hp(t2)
+	var muzzle := (a.muzzles["weapon_r"] as Node3D).global_position
 	a.fire_weapon("weapon_r", _aim(t1))
-	await _frames(2)
 	var proj: Array = arena.get_children().filter(func(c: Node) -> bool: return c.get_script() == ProjectileScript)
 	check(proj.size() == 1, "rocket pod launches a rocket (not hitscan)")
+	if proj.size() == 1:
+		check((proj[0] as Node3D).global_position.is_equal_approx(muzzle), "rocket starts at its launch tube before taking its first physics step")
 	check(_total_hp(t1) == h1, "rocket has travel time")
 	await _poll(func() -> bool: return _total_hp(t1) < h1 and _total_hp(t2) < h2)
 	check(_total_hp(t1) < h1, "rocket hit the aimed bot (%.0f -> %.0f)" % [h1, _total_hp(t1)])
@@ -227,7 +280,7 @@ func _test_arc_caster() -> void:
 		a.fire_weapon("weapon_r", _aim(t))
 		await _frames(1)
 		max_heat = maxf(max_heat, t.heat)
-	var beam: MeshInstance3D = a.weapons.state["weapon_r"]["beam"]
+	var beam: Node3D = a.weapons.state["weapon_r"]["beam"]
 	check(beam != null and beam.visible, "Arc Caster draws its arc while held")
 	check(_total_hp(t) < hp0, "Arc Caster arc damages (%.0f -> %.0f)" % [hp0, _total_hp(t)])
 	check(max_heat > 0.0, "energy arc heats the target (%.1f)" % max_heat)

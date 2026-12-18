@@ -88,14 +88,27 @@ func _ready() -> void:
 	cm.height = 0.1
 	pad.mesh = cm
 	_pad_mat = RobotBuilder.make_mat(COL_OPEN, true, 1.0)
-	pad.material_override = _pad_mat
+	# Status lamps ring a physical lift deck. Keep the progress arc clear.
+	pad.material_override = BayKit.diamond_plate()
+	var trim := BayKit.painted(Color("23282c"))
+	for i in 24:
+		var a := TAU * i / 24
+		var axis := Vector3(sin(a), 0, cos(a))
+		var rot := Vector3(0, a, 0)
+		var at := axis * radius * 0.936
+		BayKit.bb(self, Vector3(radius * 0.23, 0.085, radius * 0.11), at + Vector3.UP * 0.105, trim, rot)
+		BayKit.bx(self, Vector3(radius * 0.18, 0.03, radius * 0.048), at + Vector3.UP * 0.15, _pad_mat, rot)
+	BayKit.mi(self, BayKit.torus(radius * 0.47, radius * 0.503), Vector3.UP * 0.11, _pad_mat)
+	for i in 3:
+		for side in [-1, 1]:
+			BayKit.bx(self, Vector3(0.95, 0.015, 0.14), Vector3(side * 0.4, 0.12, i * 0.5 - 0.6), _pad_mat, Vector3(0, -side * 0.48, 0))
 	pad.position = Vector3(0, 0.05, 0)
 	add_child(pad)
 
 	_beam = MeshInstance3D.new()
 	var bm := CylinderMesh.new()
-	bm.top_radius = 0.5
-	bm.bottom_radius = 0.5
+	bm.top_radius = 0.13
+	bm.bottom_radius = 0.31
 	bm.height = 60
 	_beam.mesh = bm
 	_beam_mat = RobotBuilder.make_mat(Color(COL_OPEN, 0.35), true, 2.5)
@@ -244,6 +257,11 @@ func unlock() -> void:
 	_refresh()
 
 
+## Seconds a crate has sat on this crate-only pad (Tyler 12/16: it lifts
+## the crate to base storage, never the pilot).
+var crate_hold: float = 0.0
+
+
 ## C47: a crate-only exit seals again when you step on it without a crate.
 func relock() -> void:
 	if state != "open" or kind != "crate":
@@ -260,7 +278,7 @@ func lock_label() -> String:
 		"toll":
 			return "TOLL %d Cr / %d Scrap" % [toll_credits, toll_scrap]
 		"crate":
-			return "CRATE ONLY"
+			return "CRATE LIFT: bring a locked crate"
 	return "LOCKED"
 
 
@@ -272,7 +290,7 @@ static func kind_text(k: String) -> String:
 		"toll":
 			return "pay the toll"
 		"crate":
-			return "crate carriers only"
+			return "crate lift only: sends a crate home, you stay"
 	return ""
 
 
@@ -334,6 +352,8 @@ func _process(_delta: float) -> void:
 
 
 func _label_text() -> String:
+	if kind == "crate" and state != "closed":  # Tyler 12/16: a crate lift, never a pilot exit
+		return "%s\nCRATE LIFT\n%s" % [display_name.to_upper(), "LIFTING CRATE" if state == "open" else "BRING A LOCKED CRATE"]
 	if state == "closed":
 		return "%s\nCLOSED" % display_name.to_upper()
 	if state == "locked":

@@ -251,6 +251,7 @@ func _test_loot_best(yard: Node3D, player: PlayerRobot) -> void:
 	var ls := LootScreen.new().setup(player, box)
 	add_child(ls)
 	await _frames(2)
+	ls.reveal_all()  # items start unidentified; skip the search here
 	check(ls.best_btn != null and not ls.best_btn.disabled and ls.pack_btn != null, "the loot window has Best value and Pack buttons")
 	var v0 := _bag_value(player)
 	var n := ls.take_best()
@@ -285,6 +286,7 @@ func _test_loot_repack(yard: Node3D, player: PlayerRobot) -> void:
 	var ls := LootScreen.new().setup(player, box)
 	add_child(ls)
 	await _frames(2)
+	ls.reveal_all()  # items start unidentified; skip the search here
 	check(ls.take_best() == 1 and player.cargo_parts.has("light_frame"), "best value repacks the bag to fit the frame")
 	check(ls.message_label.text.contains("Repacked"), "and says it repacked (%s)" % ls.message_label.text)
 	# Pack button on its own
@@ -321,6 +323,7 @@ func _test_loot_big_first(yard: Node3D, player: PlayerRobot) -> void:
 	var ls := LootScreen.new().setup(player, box)
 	add_child(ls)
 	await _frames(2)
+	ls.reveal_all()  # items start unidentified; skip the search here
 	ls.take_best()
 	check(box.contents.is_empty() and player.cargo_parts.has("kiln_hull") and int(LootVault.run_items.get("golden_gear", 0)) == 1, "best value fits both the gear and the hull (%s)" % ls.message_label.text)
 	ls.close()
@@ -345,6 +348,7 @@ func _test_loot_partial_stack(yard: Node3D, player: PlayerRobot) -> void:
 	var ls := LootScreen.new().setup(player, box)
 	add_child(ls)
 	await _frames(2)
+	ls.reveal_all()  # items start unidentified; skip the search here
 	var n := ls.take_best()
 	var left := int(box.contents[0].get("amount", 0)) if box.contents.size() == 1 else -1
 	check(n == 1 and int(LootVault.run_items.get("golden_gear", 0)) == per and left == per, "best value takes the %d gears that fit and leaves %d (%s)" % [per, left, ls.message_label.text])
@@ -373,9 +377,10 @@ func _test_wreck_best(player: PlayerRobot) -> void:
 	var ls := LootScreen.new().setup(player, enemy)
 	add_child(ls)
 	await _frames(2)
+	ls.reveal_all()  # items start unidentified; skip the search here
 	var q := ls.take_best()
-	check(q >= 1 and not ls.strip_job.is_empty(), "best value on a wreck starts stripping (%d queued)" % q)
-	check(ls.take_best() == 0 and ls.message_label.text.contains("Finish stripping"), "a second press waits for the strips")
+	# Parts come off a wreck at once (no strip timer, Tyler 12/16).
+	check(q >= 1 and ls.strip_job.is_empty(), "best value on a wreck strips the best parts at once (%d)" % q)
 	var guard := 0
 	while not ls.strip_job.is_empty() and guard < 10:
 		ls.strip_job["t"] = 999.0

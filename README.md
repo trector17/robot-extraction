@@ -1,19 +1,19 @@
-# Scrapline demo (working title)
+# Scrapline Foundry
 
-A playable demo of the robot extraction game, built in **Godot 4.8** with placeholder box art. You play a human pilot who walks a living hub city, then puts on a headset to remote-pilot a robot you built from salvaged parts into a huge, hostile scrapyard. Get back out alive and you keep everything you carried.
+A robot extraction game built in **Godot 4.8**. You play a human pilot who walks a living hub city, then puts on a headset to remote-pilot a robot you built from salvaged parts into a huge, hostile scrapyard. Get back out alive and you keep everything you carried.
 
 **The loop:** walk out of the public Pilot Bay → sit in a link pod → build your bot in the mech bay → link in to Rustfield → fight, loot buildings and containers, strip wrecks, haul crates → extract before the raid clock closes the exits (or lose the haul) → unplug and walk the hub: crack crates at the Pilot Bay crate counter, sell parts and valuables at Gearhead's on Vendor Row → spend Credits on parts, Ring fights, the casino and the arcade, and earn Fame, a rank you keep.
 
-| Hub plaza | Mech bay | Rustfield |
+| Pilot Bay | Inspect mode | Rustfield drone view |
 |---|---|---|
-| ![Plaza](docs/screenshots/hub-plaza.png) | ![Garage](docs/screenshots/garage.png) | ![Rustfield](docs/screenshots/deploy-gate.png) |
+| ![Pilot](docs/screenshots/foundry-pilot.jpg) | ![Light Frame](docs/screenshots/foundry-inspect.jpg) | ![Rustfield](docs/screenshots/foundry-yard.jpg) |
 
 ## Quick playtest
 
-- **Just play:** download `Scrapline.exe` from the [playtest-latest release](https://github.com/trector17/robot-extraction/releases/tag/playtest-latest) (or [playtest-demo](https://github.com/trector17/robot-extraction/releases/tag/playtest-demo) for the newest features) and double-click it. No Godot needed. A new build of `main` is published once a day (when it changed), or on demand from Actions → Playtest build (Windows) → Run workflow.
-- **Run from source on Windows:** clone with GitHub Desktop once, then click **Pull** and double-click `Playtest.bat` (or `Open-Editor.bat`).
+- **Windows build** — Extract the Foundry archive and open `Scrapline.exe`. Windows saves go to `%APPDATA%\Scrapline Foundry`, separate from the original prototype.
+- **Source** — Import the included `project.godot` in Godot 4.8 and press F5. The [playtest guide](docs/PLAYTESTING.md) also describes the repository's published builds, which can differ from this version.
 
-Full steps: [docs/PLAYTESTING.md](docs/PLAYTESTING.md).
+Pick **Career** to start with 750 credits or **Free Play** to experiment with a funded workshop. Register a pilot and use **E** at a free link pod. In the mech bay, choose **Inspect** and drag to turn the robot or scroll to zoom. Deploy to Rustfield, use **V** for drone view and open **M** to cycle through available exits with **B**.
 
 ---
 
@@ -45,7 +45,7 @@ Or, on GitHub, click **Code → Download ZIP** and unzip it.
 
 Your progress saves automatically to Godot's user folder: raid progress to `user://scrapline_save.json`. Hub progress saves separately to `user://scrapline_hub.json`, and the vault and tools to their own file. Use **Reset save** in the mech bay to start a new pilot.
 
-**Two economy profiles.** The default **Playtest bankroll** profile tops your Credits, Scrap, Chips and Fame back up every time you open the hub or mech bay, so testers can try everything (`data/playtest.json`). The **Real economy** profile starts a fresh pilot on 750 Credits with its own save files under `user://profiles/real/`. Switch in **Esc > Settings > Gameplay > Economy profile** (hub or mech bay only), or run `Playtest-Real.bat`. Details: [docs/PLAYTESTING.md](docs/PLAYTESTING.md).
+**Two economy profiles.** **Free Play** uses the **Playtest bankroll** profile and tops your Credits, Scrap, Chips and Fame back up every time you open the hub or mech bay, so testers can try everything (`data/playtest.json`). **Career** uses the **Real economy** profile and starts a fresh pilot on 750 Credits with its own save files under `user://profiles/real/`. Switch in **Esc > Settings > Gameplay > Economy profile** (hub or mech bay only), or run `Playtest-Real.bat`. Details: [docs/PLAYTESTING.md](docs/PLAYTESTING.md).
 
 ## 4. Controls
 
@@ -75,7 +75,11 @@ You see through the robot's optics (headset view) by default. Press **V** (or **
 | Switch headset / drone camera | V | Y |
 | Pick up a part | E (tap) | A |
 | Loot a wreck (opens the loot window) | E (tap) | A |
-| Search a container, lift a crate | E (hold) | A (hold) |
+| Loot window: take an item | Items start as grey "?" boxes and are searched one at a time; once one is revealed, double-click it (straight into your bag if there's room) | A, then A on a bag cell |
+| Loot window: drop a bag item | Select it, then DROP or G, or drag it out of the window (drag it onto the container to stash it) | — |
+| Inventory / loot window: move an item | Press and drag it (a plain click only selects) | A pick up, A put down |
+| Search a container (opens the loot window) | E (tap) | A |
+| Lift a locked crate | E (hold) | A (hold) |
 | Drop a carried crate | G | R3 (right stick click) |
 | Run log history (hold) | L | L3 (left stick click) |
 | Inventory (cargo grid, mods) | Tab or I | D-pad down |
@@ -96,10 +100,10 @@ Tuning for camera, sensitivity, dash and per-locomotion momentum is in `data/mec
 
 ## 5. Your first hour
 
-1. **Register.** A new game opens the Pilot Registry: pick your callsign and look. You then stand in the public **Pilot Bay**, the starter hangar south-east of the Plaza. New pilots don't have a Base of their own yet. The bay PA tells you to sit in a link pod, and the **FIRST SHIFT** board above the pods (press **E** on the floor plate under it to read it close) walks you through the loop: link in, loot, extract, crack a crate at the counter, sell at Gearhead's, reach level 5 and buy a home lot. A cyan holo-marker stands over the place to go next, and in a run the step shows on the HUD. Once you finish, the board keeps a **NEXT UNLOCK** line.
+1. **Register.** A new pilot enters the Pilot Registry: pick your callsign and look. You then stand in the public **Pilot Bay**, the starter hangar south-east of the Plaza. New pilots don't have a Base of their own yet. The bay PA tells you to sit in a link pod, and the **FIRST SHIFT** board above the pods (press **E** on the floor plate under it to read it close) walks you through the loop: link in, loot, extract, crack a crate at the counter, sell at Gearhead's, reach level 5 and buy a home lot. A cyan holo-marker stands over the place to go next, and in a run the step shows on the HUD. Once you finish, the board keeps a **NEXT UNLOCK** line.
 2. **Build.** Walk to the row of **link pods** along the south wall and press **E** on a free one (pods marked IN USE are taken by other pilots). You sit down, the visor drops, and the **mech bay** opens. Click a slot, pick a part from the stash, and watch the weight, power and heat budgets. The AI chip slot and your companion bot's logic chips are in here too. The Pilot Bay's shared frame fits parts up to **Standard** tier. A higher-tier part shows its lock: click it twice to **jury-rig** it one tier up, with its affixes off and its condition capped.
 3. **Link in.** Pick a map with the **MAP** button (Rustfield to start; Smelter Row opens after 2 extracts), check the pre-deploy strip above **LINK IN**, then click **LINK IN**. You drop into the south end of the map. Press **M** for the map.
-4. **Raid the Outer Yard.** Drive into a town and enter a building (its roof hides). **Hold E** on bags, boxes, lockers and safes to search them. Fight rogue bot squads, and saw parts off to get them intact. Strip the wrecks. You can wear parts you find straight away from the inventory (**Tab**).
+4. **Raid the Outer Yard.** Drive into a town and enter a building (its roof hides). **Tap E** on bags, boxes, lockers and safes to open them; what's inside is searched item by item in the loot window. Fight rogue bot squads, and saw parts off to get them intact. Strip the wrecks. You can wear parts you find straight away from the inventory (**Tab**).
 5. **Watch the raid clock.** A raid lasts **30 minutes** (timer at the top of the screen). The three Outer Yard beacons go dark one by one at 20, 15 and 10 minutes left, in a random order each run, each with a 60 s warning. After the last one closes, only Red Yard lifts can get you out. At 0:00 the link is severed.
 6. **Extract.** Stand on an open green Outer Yard beacon for 5 seconds. You wake up in the mech bay, and **LAST RUN** lists what you banked, the XP you earned and any **Fame**.
 7. **Unplug.** Click **Unplug: back to the Pilot Bay**. Take locked crates to the **crate counter** on the Pilot Bay's north wall: the clerk cracks any tier for a fee, and much less if you carry a cracking tool that fits. Then follow the coloured floor lines from the **Plaza directory** board outside the roller door.
@@ -116,7 +120,7 @@ Tuning for camera, sensitivity, dash and per-locomotion momentum is in `data/mec
 
 ### The overworld hub
 
-The game boots into the hub. You play a human pilot who walks the shared **Plaza** and the venues around it. New pilots work out of the public **Pilot Bay**: press **E** on a free link pod to open the mech bay and deploy. **Unplug** in the mech bay takes the headset off and walks you back out: to the Pilot Bay, or to your Base once you own one. At pilot level 5 you can buy a private **Base** (a home lot) and deploy from your own link rig instead.
+Choose a profile at the title screen to enter the hub. You play a human pilot who walks the shared **Plaza** and the venues around it. New pilots work out of the public **Pilot Bay**: press **E** on a free link pod to open the mech bay and deploy. **Unplug** in the mech bay takes the headset off and walks you back out: to the Pilot Bay, or to your Base once you own one. At pilot level 5 you can buy a private **Base** (a home lot) and deploy from your own link rig instead.
 
 Finding your way: the **Plaza directory** board on the Base's east wall, right outside the Pilot Bay roller door, lists every venue. Coloured lines painted on the floor run from the roller door to each entrance: red to The Ring, pink to the casino, amber to Vendor Row, green to the arcade. Cyan arrows lead back to the Pilot Bay.
 
@@ -247,7 +251,7 @@ Red Yard elites put up a Bulwark when hurt, the Vault Warden pulses you when you
 ### Loot
 
 - **Six rarity tiers** (Junk, Scrap, Standard, Refined, Legendary, Mystic) with rarity-coloured pickups. Higher tiers roll **affixes** that modify a part's stats, and each part instance keeps its own condition and affixes.
-- **Searchable containers** across the map: duffel bags, field packs, cardboard boxes, supply crates, toolboxes, lockers, server racks, wall safes and scrap heaps. Searching takes time and raises the alert level.
+- **Searchable containers** across the map: duffel bags, field packs, cardboard boxes, supply crates, toolboxes, lockers, server racks, wall safes and scrap heaps. Tap E to open one (it raises the alert level); the loot window then searches its contents one item at a time, rarer items taking longer. Nothing ever spills on the ground: what doesn't fit in your bag stays inside to take later.
 - **Locked crates** come in five rarities: Rust (green), Steel (blue), Cipher (purple), Encrypted (orange) and Null (red). They sit in guarded spots. Carrying one slows you down and takes up an arm. Drop it with **G** to fight. Extract with it, then have it cracked at the **Pilot Bay crate counter** (any tier, for a fee; the fee drops a lot if you carry a tool that fits) or, once you own a home, at your **Workbench** for free with your own tool of equal or higher tier (Pry Bar, Arc Cutter, Cipher Spike, Codebreaker, Null Key).
 - **Wreck pockets:** destroyed bots can carry bonus parts and valuables on top of their own parts.
 - **Selling.** **Gearhead's** on Vendor Row is the full-price buyer: parts (one copy at a time, priced by condition, refine, stars and affixes), valuables and collection sets. The **Salvage Bay** in the mech bay is a remote fence that pays 60% of that. It also shows your crate vault (and where each crate can be cracked), crafts and sells cracking tools, and sells vault slots. Break parts down for Scrap at the Workshop or Recycler (one price everywhere).

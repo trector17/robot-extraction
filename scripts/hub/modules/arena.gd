@@ -917,6 +917,9 @@ func start_playback(payload: Dictionary, spectate: bool, done_cb: Callable, intr
 	pb.impact.connect(_on_impact)
 	pb.callout.connect(_on_callout)
 	playback = pb
+	get_tree().create_timer(maxf(intro, 0.05)).timeout.connect(func() -> void:
+		if is_instance_valid(pb) and pb.is_inside_tree():
+			SoundKit.cue_at("ring_bell", pb, -6.0, 70.0, 0.5))
 	_ko_fx_done = false
 	if intro > 0.0:
 		_open_gates(intro)
@@ -941,6 +944,10 @@ func _on_callout(text: String) -> void:
 
 func _on_impact(strength: float) -> void:
 	excitement = minf(1.6, excitement + strength * 0.02)
+	if is_live():
+		SoundKit.cue_at("arena_hit", playback, clampf(-12.0 + strength * 0.4, -12.0, 0.0), 70.0, 0.08)
+		if strength >= 15.0:
+			SoundKit.cue_at("crowd_oh", playback, -6.0, 70.0, 1.0)
 
 
 # ============================================================ exhibitions
@@ -1396,6 +1403,8 @@ func _ko_fx() -> void:
 		ArenaProps.sparks(self, lp + Vector3(0, 0.8, 0), Color(1.0, 0.7, 0.2), 24)
 	ArenaProps.confetti(self, (winner["root"] as Node3D).global_position, 70, 4.5, 6.0)
 	excitement = 1.6
+	SoundKit.cue_at("ring_bell", playback, -4.0, 70.0, 0.5)
+	SoundKit.cue_at("crowd_cheer", playback, -2.0, 70.0, 0.5)
 	for s in crowd:
 		var node: Node3D = s["node"]
 		var tw := node.create_tween()

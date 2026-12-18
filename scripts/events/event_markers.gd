@@ -36,7 +36,7 @@ static func draw(c: CanvasItem, markers: Array, to_screen: Callable, ppm: float,
 			pinned = true
 		_icon(c, at, kind, col, time, 0.85 if pinned else (1.15 if full else 1.0))
 		var label := String(m.get("label", ""))
-		if label != "" and font and (full or not pinned) and kind not in ["reveal", "terminal"]:
+		if label != "" and font and (full or not pinned) and kind not in ["reveal", "terminal"] and (full or kind != "repair"):
 			var fs := 13 if full else 10
 			c.draw_string_outline(font, at + Vector2(-80, -12), label, HORIZONTAL_ALIGNMENT_CENTER, 160, fs, 4, Color(0, 0, 0, 0.9))
 			c.draw_string(font, at + Vector2(-80, -12), label, HORIZONTAL_ALIGNMENT_CENTER, 160, fs, col)
@@ -107,6 +107,12 @@ static func _icon(c: CanvasItem, at: Vector2, kind: String, col: Color, time: fl
 			for k in 2:
 				var rr := r * (0.55 + 0.35 * k) + pulse * 2.0
 				c.draw_arc(at + Vector2(0, -r * 0.3), rr, -PI * 0.75, -PI * 0.25, 8, Color(col, 0.9 - 0.3 * k), 1.5)
+		"repair":  # repair links: green cross in a dark disc
+			var r := 6.5 * s
+			c.draw_circle(at, r + 1.5, Color(0, 0, 0, 0.7))
+			c.draw_arc(at, r, 0, TAU, 20, col, 1.5)
+			c.draw_rect(Rect2(at - Vector2(r * 0.6, r * 0.2), Vector2(r * 1.2, r * 0.4)), col)
+			c.draw_rect(Rect2(at - Vector2(r * 0.2, r * 0.6), Vector2(r * 0.4, r * 1.2)), col)
 		"reveal":
 			var r := 2.6 * s
 			c.draw_rect(Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), col, false, 1.5)

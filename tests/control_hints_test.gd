@@ -100,10 +100,10 @@ func _run() -> void:
 		return
 	hint.force_pad = false
 	await _frames(2)
-	check(hint.text.contains("M map") and hint.text.contains("R vent"), "raid line includes the map key")
+	check(hint.text.contains("M Map") and not hint.text.contains("R vent"), "raid line includes the map key")
 	hint.force_pad = true
 	await _frames(2)
-	check(hint.text.contains("LS move"), "pad device switches the line to pad names")
+	check(hint.text.contains("%s Cargo" % ControlHints.key_for("inventory", true)), "pad device switches the line to pad names")
 	hint.force_pad = false
 
 	# carrying a crate -> drop key appears
@@ -112,11 +112,11 @@ func _run() -> void:
 	crate.global_position = w.player.global_position + Vector3(0, 0, 40)
 	w.player.carried_crate = crate
 	await _frames(2)
-	check(hint.text.contains("G drop crate"), "carrying a crate shows the drop key")
+	check(hint.text.contains("G Drop crate"), "carrying a crate shows the drop key")
 	w.player.carried_crate = null
 	crate.queue_free()
 	await _frames(2)
-	check(not hint.text.contains("drop crate"), "drop key gone once you're not carrying")
+	check(not hint.text.contains("Drop crate"), "drop key gone once you're not carrying")
 
 	# The interact hint names what E would actually do: the same target
 	# PlayerRobot._handle_interact / LootInteract.handle pick (Codex P2).
@@ -137,12 +137,12 @@ func _run() -> void:
 		await _frames(2)
 		var it: Dictionary = w.player.interact_target()
 		check(String(it.get("kind", "")) == "pickup", "pickup + closer wreck: E takes the pickup (got %s)" % it.get("kind", "none"))
-		check(hint.text.contains("E pick up") and not hint.text.contains("loot wreck"), "pickup + wreck in range: hint says pick up, not loot wreck")
+		check(not hint.text.contains("pick up"), "pickup does not repeat in the shortcut strip")
 		for pk in get_tree().get_nodes_in_group("pickups"):
 			(pk as Node).remove_from_group("pickups")
 			(pk as Node).queue_free()
 		await _frames(2)
-		check(hint.text.contains("E loot wreck"), "wreck alone: hint says loot wreck")
+		check(String(w.player.interact_target().get("kind", "")) == "wreck" and not hint.text.contains("loot wreck"), "wreck is actionable without adding to the shortcut strip")
 		# A container closer than the wreck: LootInteract wins, so does the hint.
 		wreck.global_position = pp + Vector3(3.0, 0, 0)
 		var box := LootContainer.create("crate", w.map_id, "outer", 777)
@@ -151,7 +151,7 @@ func _run() -> void:
 		await _frames(2)
 		it = w.player.interact_target()
 		check(String(it.get("kind", "")) == "world" and it.get("node") == box, "closer container: E drives the container (got %s)" % it.get("kind", "none"))
-		check(hint.text.contains("container") and not hint.text.contains("loot wreck"), "closer container than wreck: hint names the container: %s" % hint.text.split("\n")[0])
+		check(not hint.text.contains("container"), "container action stays out of the shortcut strip")
 		box.queue_free()
 		wreck.remove_from_group("wrecks")
 		wreck.salvage = []

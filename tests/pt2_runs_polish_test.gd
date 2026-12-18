@@ -100,7 +100,7 @@ func _run() -> void:
 		check(prompt.contains(beacon.display_name) and prompt.contains("dark for this raid"), "dark beacon prompt: '%s'" % prompt)
 		var open_outer := 0
 		for q in w.extract_points:
-			if q.zone != "red" and not q.is_closed():
+			if q.zone != "red" and not q.is_closed() and q.kind != "crate":
 				open_outer += 1
 		check(prompt.contains("%d Outer Yard exit" % open_outer) if open_outer > 0 else prompt.contains("Red Yard lifts"), "dark beacon prompt points at what still flies (%d open)" % open_outer)
 		check(not w.run_over and w.extract_timer <= 0.0, "standing on a dark beacon doesn't extract")

@@ -13,7 +13,8 @@ extends Node3D
 ## pod opens it (the glass slides up) and lights its buttons:
 ## STORE CURRENT (save your current robot into it), MAKE ACTIVE (fit that
 ## saved build; parts you no longer own or whose tier is above your
-## assembly are skipped and listed) and CLEAR.
+## assembly are skipped and listed), OPEN STASH (fit the active robot)
+## and CLEAR.
 ## C86: each bay also remembers the Neural Link perk set it was stored with
 ## (shown on the pod's perk chip); MAKE ACTIVE re-links it.
 ##
@@ -66,7 +67,27 @@ static func store(i: int) -> Dictionary:
 		keep = String(prev.get("name", ""))
 	var e := Customize.save_loadout(i, keep)
 	HubState.bump_stat("storage_stored")
-	return {"ok": true, "msg": "Stored %s in bay %d" % [String(e.get("name", "your robot")), i + 1]}
+	var msg := "Stored %s in bay %d" % [String(e.get("name", "your robot")), i + 1]
+	var moved: Array = e.get("moved_from", [])
+	if not moved.is_empty():
+		var bays: Array[String] = []
+		for j in moved:
+			bays.append(str(int(j) + 1))
+		msg += ". Its parts moved here from bay %s" % ", ".join(bays)
+	return {"ok": true, "msg": msg}
+
+
+## Slots of bay i's saved build that have no part of their own (it was
+## sold, scrapped or moved to another robot).
+static func missing_parts(i: int) -> int:
+	var e := Customize.get_loadout(i)
+	var ids: Dictionary = e.get("ids", {})
+	var eq: Dictionary = e.get("equipped", {})
+	var n := 0
+	for s in ids:
+		if String(ids[s]) != "" and GameState.get_instance(String(eq.get(s, ""))).is_empty():
+			n += 1
+	return n
 
 
 ## Parts in bay i's saved build that your assembly can't fit right now.
@@ -221,15 +242,21 @@ func _build_pod(i: int, state: String) -> Dictionary:
 	HangarKit.box(bar, Vector3(POD_W - 0.1, 0.5, 0.28), Vector3(0, 0.25, 0), "dark")
 	HangarKit.flat(bar, Vector3(POD_W - 0.12, 0.02, 0.02), Vector3(0, 0.12, 0.145), "glow_cyan")
 	var buttons := {}
-	var defs := [["store", "STORE CURRENT", HangarKit.CYAN, -0.74], ["activate", "MAKE ACTIVE", HangarKit.GREEN, 0.0], ["clear", "CLEAR", HangarKit.RED, 0.74]]
-	for b in defs:
+	var defs := [
+		["store", "STORE CURRENT", HangarKit.CYAN],
+		["activate", "MAKE ACTIVE", HangarKit.GREEN],
+		["stash", "OPEN STASH", HangarKit.AMBER],
+		["clear", "CLEAR", HangarKit.RED],
+	]
+	for j in defs.size():
+		var b: Array = defs[j]
 		var key := String(b[0])
 		var col: Color = b[2]
-		var bx := float(b[3])
-		var btn := HangarKit.box(bar, Vector3(0.68, 0.24, 0.06), Vector3(bx, 0.62, 0.06), HangarKit.glow(col.darkened(0.55), 1.0), Vector3(-0.35, 0, 0), 0.02)
-		var l := HangarKit.label(bar, Vector3(bx, 0.625, 0.1), String(b[1]), col.lightened(0.45), 32, 0.0023)
+		var bx := (float(j) - 1.5) * 0.55
+		var btn := HangarKit.box(bar, Vector3(0.52, 0.24, 0.06), Vector3(bx, 0.62, 0.06), HangarKit.glow(col.darkened(0.55), 1.0), Vector3(-0.35, 0, 0), 0.02)
+		var l := HangarKit.label(bar, Vector3(bx, 0.625, 0.1), String(b[1]), col.lightened(0.45), 32, 0.0019)
 		l.rotation.x = -0.35
-		var c := HubClickable.make(bar, Vector3(0.7, 0.3, 0.2), Vector3(bx, 0.62, 0.08), String(b[1]), func(_bb: int, _p: Vector3) -> void: _do(key, i))
+		var c := HubClickable.make(bar, Vector3(0.54, 0.3, 0.2), Vector3(bx, 0.62, 0.08), String(b[1]), func(_bb: int, _p: Vector3) -> void: _do(key, i))
 		c.highlight = btn
 		c.highlight_color = col
 		buttons[key] = {"click": c, "mesh": btn, "label": l}
@@ -292,7 +319,8 @@ func refresh_pod(i: int) -> void:
 	var active := _is_active(e)
 	var blocked := tier_blocked(i)
 	var stats := GameState.compute_stats(ids)
-	status.text = ("ACTIVE BUILD" if active else "rating %d" % int(stats.get("rating", 0))) + ("\n%d part(s) above your assembly tier" % blocked.size() if not blocked.is_empty() else "")
+	var missing := 0 if active else missing_parts(i)
+	status.text = ("ACTIVE BUILD" if active else "rating %d" % int(stats.get("rating", 0))) + ("\n%d part(s) above your assembly tier" % blocked.size() if not blocked.is_empty() else "") + ("\n%d part(s) missing" % missing if missing > 0 else "")
 	status.modulate = HangarKit.GREEN if active else (HangarKit.AMBER if not blocked.is_empty() else Color(0.85, 0.9, 1.0))
 
 
@@ -380,9 +408,8 @@ func select(i: int) -> void:
 		_set_open(selected, false)
 	selected = i
 	_set_open(i, true)
-	var e := Customize.get_loadout(i)
 	if hub:
-		hub.set_hint("Click STORE CURRENT, MAKE ACTIVE or CLEAR   Left / Right  move   Esc  back" if not e.is_empty() else "Click STORE CURRENT to put your robot in this bay   Left / Right  move   Esc  back")
+		hub.set_hint("Open Stash to fit your active robot   Left / Right  move   Esc  back")
 
 
 func _set_open(i: int, open: bool) -> void:
@@ -404,6 +431,9 @@ func is_open(i: int) -> bool:
 func _do(action: String, i: int) -> void:
 	var r: Dictionary
 	match action:
+		"stash":
+			open_stash(i)
+			return
 		"store":
 			r = store(i)
 		"activate":
@@ -427,6 +457,21 @@ func _do(action: String, i: int) -> void:
 			HubBaseKit.sparks(d["root"], Vector3(0, 0.2, 0.2), HangarKit.CYAN, 20)
 
 
+## Open the shared stash over the bay. Save changes to the active robot
+## through the inventory. Store Current updates the snapshot explicitly.
+func open_stash(i: int) -> void:
+	if hub == null or hub.focus_owner != self or hub.is_panel_open() or i < 0 or i >= bay_count():
+		return
+	var old_loadout := GameState.loadout.duplicate()
+	var screen := InventoryScreen.new().setup_home_hangar(i)
+	screen.closed.connect(hub.close_panel)
+	screen.closed.connect(func() -> void:
+		if GameState.loadout != old_loadout:
+			refresh_all()
+		_refresh_base_display())
+	hub.open_panel(screen)
+
+
 func _refresh_base_display() -> void:
 	var room := hub.get_node_or_null("BaseRoom") if hub else null
 	var disp: Variant = room.get("display") if room else null
@@ -442,9 +487,12 @@ func _on_exit() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if hub == null or hub.focus_owner != self:
+	if hub == null or hub.focus_owner != self or hub.is_panel_open():
 		return
-	if event.is_action_pressed("ui_left") or (event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).keycode == KEY_A):
+	if event.is_action_pressed("inventory") and view_index < bay_count():
+		get_viewport().set_input_as_handled()
+		open_stash(view_index)
+	elif event.is_action_pressed("ui_left") or (event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).keycode == KEY_A):
 		get_viewport().set_input_as_handled()
 		move_to(view_index - 1)
 	elif event.is_action_pressed("ui_right") or (event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).keycode == KEY_D):

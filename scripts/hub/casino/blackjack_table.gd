@@ -1239,6 +1239,7 @@ func _payout() -> void:
 		if player_lines.size() == 1 and String(bj.results[0]["outcome"]) == "blackjack":
 			head = "Blackjack! You win %d" % player_net
 		hub.announce(head + detail, 3.5, col)
+		SoundKit.gamble_result(player_net, player_lines.size() == 1 and String(bj.results[0]["outcome"]) == "blackjack")
 	var wait := 2.4 if (_player_in and not _player_paid and bj.total_payout() > 0) else 1.4
 	_then(_collect_all, wait)
 	_then(_cleanup, 1.0)

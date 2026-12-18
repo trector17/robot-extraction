@@ -4,7 +4,7 @@ extends Node3D
 ## it in the Vault (opened later at base with a cracking tool). Hold [E]
 ## for PICKUP_TIME to lift it; while carried the bot is slowed by the tier's
 ## weight against its chassis capacity (C75, LootInteract.crate_speed_mult),
-## its right arm is busy, and [G] drops it. Only one
+## both arms still work (Tyler 12/16), and [G] drops it. Only one
 ## crate can be carried at a time. Carry logic lives in LootInteract.
 
 const GROUP := "locked_crates"

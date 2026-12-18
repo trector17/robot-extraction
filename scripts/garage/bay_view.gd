@@ -5,7 +5,7 @@ extends SubViewportContainer
 
 const Style := preload("res://scripts/garage/garage_style.gd")
 
-const TARGET := Vector3(0, 1.15, 0)
+const TARGET := Vector3(0, 1.36, 0)
 const MIN_DIST := 3.2
 const MAX_DIST := 11.0
 const IDLE_SPIN_DELAY := 3.0
@@ -18,12 +18,11 @@ var _glow_meshes: Array[MeshInstance3D] = []
 var _info: Dictionary = {}
 var _yaw: float = PI + 0.5
 var _pitch: float = -0.22
-var _dist: float = 6.6
-var _dist_target: float = 6.6
+var _dist: float = 4.78
+var _dist_target: float = 4.78
 var _dragging: bool = false
 var _idle: float = 99.0
 var _t: float = 0.0
-var _beacons: Array[MeshInstance3D] = []
 var highlighted_slot: String = ""
 
 
@@ -60,41 +59,60 @@ func _build_bay() -> void:
 	we.environment = env
 	root.add_child(we)
 
-	# Floor, back wall, side pillars.
-	RobotBuilder.add_box(root, Vector3(40, 0.2, 40), Vector3(0, -0.1, 0), Color(0.16, 0.17, 0.19))
-	for i in range(-6, 7):
-		RobotBuilder.add_box(root, Vector3(0.03, 0.01, 40), Vector3(i * 2.0, 0.005, 0), Color(0.22, 0.23, 0.26))
-		RobotBuilder.add_box(root, Vector3(40, 0.01, 0.03), Vector3(0, 0.005, i * 2.0), Color(0.22, 0.23, 0.26))
-	RobotBuilder.add_box(root, Vector3(40, 14, 0.4), Vector3(0, 7, -7), Color(0.13, 0.14, 0.17))
-	for x in [-6.0, -3.0, 3.0, 6.0]:
-		RobotBuilder.add_box(root, Vector3(0.7, 14, 0.7), Vector3(x, 7, -6.6), Color(0.19, 0.2, 0.24))
-	# Hazard stripes along the wall base.
-	for i in range(-10, 11):
-		var c := Style.ACCENT.darkened(0.25) if i % 2 == 0 else Color(0.08, 0.08, 0.09)
-		var stripe := RobotBuilder.add_box(root, Vector3(1.0, 0.5, 0.05), Vector3(i * 1.0, 0.45, -6.78), c)
-		stripe.rotation.z = 0.5
-	# Emissive light strips on the wall.
-	for y in [3.2, 6.0]:
-		RobotBuilder.add_box(root, Vector3(9.0, 0.08, 0.05), Vector3(0, y, -6.75), Color(0.25, 0.7, 1.0), true)
-	_beacons.append(RobotBuilder.add_box(root, Vector3(0.25, 0.25, 0.1), Vector3(-4.5, 4.5, -6.7), Style.ACCENT, true))
-	_beacons.append(RobotBuilder.add_box(root, Vector3(0.25, 0.25, 0.1), Vector3(4.5, 4.5, -6.7), Style.ACCENT, true))
-	# Some clutter: crates and a parts rack.
-	for d in [[Vector3(-4.2, 0.45, -3.2), 0.9, 0.3], [Vector3(-3.3, 0.35, -3.9), 0.7, -0.2], [Vector3(-4.0, 1.15, -3.3), 0.5, 0.5], [Vector3(4.4, 0.5, -2.6), 1.0, -0.4]]:
-		var crate := RobotBuilder.add_box(root, Vector3.ONE * float(d[1]), d[0], Color(0.32, 0.26, 0.17))
-		crate.rotation.y = float(d[2])
-	RobotBuilder.add_box(root, Vector3(2.4, 0.08, 0.6), Vector3(3.6, 1.6, -6.2), Color(0.3, 0.31, 0.34))
-	RobotBuilder.add_box(root, Vector3(2.4, 0.08, 0.6), Vector3(3.6, 2.6, -6.2), Color(0.3, 0.31, 0.34))
-	for x in [2.5, 4.7]:
-		RobotBuilder.add_box(root, Vector3(0.08, 3.0, 0.6), Vector3(x, 1.5, -6.2), Color(0.25, 0.26, 0.29))
+	# A recessed service lift looking through to the shutter and tool bays.
+	var steel := BayKit.steel(Color("48515a"))
+	var amber := BayKit.painted(Color("cf7226"))
+	var graphite := BayKit.painted(Color("232930"))
+	var tube := BayKit.glow(Color("c2f3fc"), 3.2)
+	var lamp := BayKit.glow(Color("ff932f"), 3.4)
+	BayKit.bx(root, Vector3(34, 0.2, 32), Vector3(0, -0.1, 0), BayKit.floor_mat())
+	BayKit.bx(root, Vector3(26, 15, 0.4), Vector3(0, 6, -7), BayKit.wall_mat())
+	for j in 18:
+		BayKit.bb(root, Vector3(6.2, 0.31, 0.17), Vector3(0, 0.165 + j * 0.32, -6.62), graphite)
+	BayKit.bx(root, Vector3(6.2, 0.32, 0.12), Vector3(0, 0.23, -6.48), BayKit.hazard())
+	var sign := BayKit.stencil(root, Vector3(0, 3.65, -6.49), "0 7", Color("768287"), 130, 0.016)
+	sign.font = preload("res://art/barlow/BarlowCondensed-Black.ttf")
+	for side in [-1, 1]:
+		var x: float = 3.4 * side
+		BayKit.ibeam(root, Vector3(x, 0, -6.3), 9, 0.54)
+		BayKit.bb(root, Vector3(0.76, 1.4, 0.98), Vector3(x, 0.7, -6.2), amber)
+		BayKit.bb(root, Vector3(0.19, 2.4, 0.22), Vector3(x, 3.3, -6.02), graphite)
+		BayKit.bx(root, Vector3(0.08, 2.25, 0.06), Vector3(x, 3.3, -5.9), tube)
+		for j in 4:
+			var y := 3.8 + j * 0.24
+			BayKit.rod(root, Vector3(x, y, -6), Vector3(10 * side, y, -6), 0.09, amber if j == 2 else steel)
+		for j in 3:
+			BayKit.cable(root, Vector3(x, 6.4, -5.9), Vector3(8 * side, 5.8, -4.4), 1.8 + 0.4 * j, 0.035, BayKit.rubber())
+			BayKit.bb(root, Vector3(3, 0.14, 1), Vector3(5.6 * side, j * 1.04 + 0.1, -5.9), steel)
+			for k in 2:
+				var crate: Node3D = BayKit.crate_model(root, 0, 1.9)["root"]
+				for piece in crate.find_children("*", "MeshInstance3D", true, false):
+					var finish := piece.material_override as StandardMaterial3D
+					if finish and finish.albedo_color.s > 0.35:
+						piece.material_override = steel if j != 1 else graphite
+				crate.position = Vector3((4.9 + k * 1.37) * side, j * 1.04 + 0.17, -5.88)
+		for j in 2:
+			BayKit.ibeam(root, Vector3((4.16 + j * 2.96) * side, 0, -5.42), 3.7, 0.18)
+		BayKit.bx(root, Vector3(2.9, 0.06, 0.12), Vector3(5.64 * side, 3.47, -5.42), lamp)
+		BayKit.cable(root, Vector3(3.0 * side, 0.08, -2.6), Vector3(x, 1.0, -6.1), 0.25, 0.054, BayKit.rubber())
+		BayKit.bx(root, Vector3(0.14, 0.012, 15), Vector3(side * 2.65, 0.007, 0), amber)
+		var back := OmniLight3D.new()
+		back.position = Vector3(x, 2.9, -4.6)
+		back.light_color = Color("80dbff") if side < 0 else Color("ff904f")
+		back.light_energy = 4.2
+		back.omni_range = 5
+		root.add_child(back)
 
-	# Turntable.
 	turntable = Node3D.new()
 	root.add_child(turntable)
-	RobotBuilder.add_cylinder(root, 2.3, 0.25, Vector3(0, 0.12, 0), Vector3.ZERO, Color(0.27, 0.29, 0.33))
-	RobotBuilder.add_cylinder(root, 2.4, 0.06, Vector3(0, 0.03, 0), Vector3.ZERO, Style.ACCENT)
-	var glow := RobotBuilder.add_cylinder(root, 2.05, 0.02, Vector3(0, 0.255, 0), Vector3.ZERO, Color(0.15, 0.45, 0.7))
-	(glow.material_override as StandardMaterial3D).emission_enabled = true
-	(glow.material_override as StandardMaterial3D).emission = Color(0.1, 0.35, 0.6)
+	BayKit.mi(root, BayKit.cyl(2.27, 2.43, 0.2, 80), Vector3.UP * 0.1, graphite)
+	BayKit.mi(root, BayKit.cyl(2.08, 2.12, 0.05, 80), Vector3.UP * 0.225, BayKit.diamond_plate())
+	BayKit.mi(root, BayKit.torus(2.09, 2.14), Vector3.UP * 0.205, lamp)
+	for i in 36:
+		var a := i * TAU / 36.0
+		var pos := Vector3(sin(a), 0, cos(a)) * 2.23
+		BayKit.bb(root, Vector3(0.32, 0.05, 0.17), pos + Vector3.UP * 0.2, amber if i % 3 == 0 else steel, Vector3(0, a, 0))
+		BayKit.mi(root, BayKit.cyl(0.034, 0.034, 0.028, 6), pos + Vector3.UP * 0.23, graphite)
 	robot_holder = Node3D.new()
 	robot_holder.position = Vector3(0, 0.25, 0)
 	turntable.add_child(robot_holder)
@@ -105,7 +123,8 @@ func _build_bay() -> void:
 	key.look_at_from_position(key.position, Vector3(0, 1, 0))
 	key.spot_range = 22
 	key.spot_angle = 32
-	key.light_energy = 7
+	key.light_energy = 10
+	key.light_color = Color("fff1de")
 	key.shadow_enabled = true
 	root.add_child(key)
 	var fill := DirectionalLight3D.new()
@@ -116,13 +135,13 @@ func _build_bay() -> void:
 	var rim := OmniLight3D.new()
 	rim.position = Vector3(-3, 3.2, -3)
 	rim.light_color = Color(0.3, 0.7, 1.0)
-	rim.light_energy = 2.5
+	rim.light_energy = 5.5
 	rim.omni_range = 10
 	root.add_child(rim)
 	var warm := OmniLight3D.new()
 	warm.position = Vector3(3.5, 1.0, 2.0)
 	warm.light_color = Color(1.0, 0.6, 0.25)
-	warm.light_energy = 1.2
+	warm.light_energy = 2.4
 	warm.omni_range = 7
 	root.add_child(warm)
 
@@ -233,8 +252,6 @@ func _process(delta: float) -> void:
 	for m in _glow_meshes:
 		if is_instance_valid(m):
 			(m.material_override as StandardMaterial3D).emission_energy_multiplier = pulse
-	for b in _beacons:
-		b.visible = fmod(_t, 1.6) < 1.1
 
 
 func _update_camera() -> void:

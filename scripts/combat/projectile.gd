@@ -5,7 +5,7 @@ extends Node3D
 ## All damage routes through Robot.take_hit with the firing robot as
 ## attacker. Spawned by WeaponSystem; parented to the shooter's parent.
 
-const Fx := preload("res://scripts/combat/combat_fx.gd")
+const Visuals := preload("res://scripts/combat/shot_visuals.gd")
 const Cfg := preload("res://scripts/combat/combat_config.gd")
 
 var shooter: Robot
@@ -24,14 +24,16 @@ var special: String = ""
 var life: float = 2.0
 var exclude: Array[RID] = []
 var exploded: bool = false
+var _tint: Color
 ## Emitted on impact (point, robots hit) — handy for FX and tests.
 signal impacted(point: Vector3, hit_robots: Array)
 
 
-func setup(p_shooter: Robot, p_slot: String, from: Vector3, vel: Vector3, prof: Dictionary, p_damage: float, p_type: String, max_range: float) -> void:
+func setup(p_shooter: Robot, p_slot: String, from: Vector3, vel: Vector3, prof: Dictionary, p_damage: float, p_type: String, max_range: float, weapon: Dictionary = {}) -> void:
 	shooter = p_shooter
 	slot = p_slot
-	position = from
+	top_level = true
+	global_transform = Transform3D(Visuals.aim_basis(vel), from)
 	velocity = vel
 	damage = p_damage
 	dmg_type = p_type
@@ -45,19 +47,9 @@ func setup(p_shooter: Robot, p_slot: String, from: Vector3, vel: Vector3, prof: 
 	special = String(prof.get("special", ""))
 	life = max_range / maxf(1.0, vel.length()) * 1.4
 	exclude = p_shooter.exclude_rids.duplicate()
-	var mi := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 0.14
-	sm.height = 0.28
-	mi.mesh = sm
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.albedo_color = Fx.color_for(dmg_type)
-	m.emission_enabled = true
-	m.emission = Fx.color_for(dmg_type)
-	m.emission_energy_multiplier = 4.0
-	mi.material_override = m
-	add_child(mi)
+	var kind := "shell" if weapon.is_empty() else Visuals.style(weapon)
+	_tint = Visuals.color(weapon, kind)
+	Visuals.flight(self, kind, _tint, 0.1)
 
 
 func _physics_process(delta: float) -> void:
@@ -81,8 +73,7 @@ func _physics_process(delta: float) -> void:
 	if not hit.is_empty():
 		_impact(hit["position"], hit["collider"])
 		return
-	Fx.spawn_tracer(get_parent(), from, to, dmg_type, 0.1)
-	global_position = to
+	global_transform = Transform3D(Visuals.aim_basis(velocity), to)
 	if life <= 0.0:
 		queue_free()
 
@@ -111,7 +102,9 @@ func _impact(point: Vector3, col: Object) -> void:
 	var direct: Robot = null
 	if col is Area3D and col.has_meta("robot"):
 		var t: Robot = col.get_meta("robot")
-		if t != att and not t.dead and t.team != team:
+		if t != att and t.dead and t.team != team and t.is_shreddable_wreck():
+			t.take_hit(String(col.get_meta("slot")), damage, dmg_type, att)  # wreck shredding
+		elif t != att and not t.dead and t.team != team:
 			direct = t
 			t.take_hit(String(col.get_meta("slot")), damage, dmg_type, att)
 			t.apply_knockback(velocity.normalized() * knockback)
@@ -154,8 +147,8 @@ func _flash(point: Vector3) -> void:
 	if parent == null:
 		return
 	var l := OmniLight3D.new()
-	l.light_color = Color(1.0, 0.6, 0.25)
-	l.light_energy = 6.0
+	l.light_color = _tint
+	l.light_energy = 6.0 * A11y.flash_scale()
 	l.omni_range = splash_radius * 2.0
 	parent.add_child(l)
 	l.global_position = point + Vector3(0, 0.5, 0)
@@ -168,7 +161,7 @@ func _flash(point: Vector3) -> void:
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.albedo_color = Color(1.0, 0.55, 0.2, 0.6)
+	m.albedo_color = Color(_tint, 0.6)
 	mi.material_override = m
 	parent.add_child(mi)
 	mi.global_position = point

@@ -1412,8 +1412,37 @@ func _update_drone(delta: float) -> void:
 
 
 # ============================================================ in-world shops
+## Gearhead's opens the trader screen (Tyler 12/16: Tarkov-style trading:
+## goods grid, your stash grid, buy / sell / buyback tabs, deal totals).
+## The in-world counter (broker.open()) is still built as the shop's set
+## dressing and keeps working if called directly.
 func open_broker() -> void:
-	broker.call("open")
+	open_trader("broker")
+
+
+const TraderScreen := preload("res://scripts/hub/vendors/trader_screen.gd")
+var trader_screen: Control = null
+
+
+## Opens the trader screen for "broker" or "quartermaster" and returns it.
+func open_trader(kind: String, date: String = "") -> Control:
+	var s: Control = TraderScreen.new()
+	s.call("setup", kind, hub, date)
+	trader_screen = s
+	hub.open_panel(s)
+	s.tree_exited.connect(_after_trade, CONNECT_ONE_SHOT)
+	return s
+
+
+## The shelves, mat and buyback shelf in Gearhead's shop follow the trade.
+func _after_trade() -> void:
+	if not is_inside_tree() or broker == null or not is_instance_valid(broker) or not broker.is_inside_tree():
+		return
+	for k in (broker.get("stock_nodes") as Array).size():
+		broker.call("_refresh_stock_tag", k)
+	broker.call("refresh_mat")
+	broker.call("refresh_buyback")
+	broker.call("_refresh_crate")
 
 
 func open_exchange() -> void:
@@ -1550,6 +1579,11 @@ func refresh_rank_board() -> void:
 
 # --------------------------------------------------------- quartermaster
 func open_quartermaster() -> void:
+	open_trader("quartermaster")
+
+
+## The old list menu (kept for reference / tests that call it directly).
+func open_quartermaster_list() -> void:
 	_open("Quartermaster", Vector2(820, 520), SHOPS[5]["color"], _fill_quartermaster)
 
 
@@ -1558,6 +1592,9 @@ func open_quartermaster() -> void:
 func on_qm_sale_changed() -> void:
 	if _panel_fill == _fill_quartermaster:
 		_rerender()
+	# The trader screen (Tyler 12/16) is how Quartermaster opens now: re-price it too.
+	if trader_screen != null and is_instance_valid(trader_screen) and trader_screen.is_inside_tree() and String(trader_screen.get("trader")) == "quartermaster":
+		trader_screen.call("refresh")
 
 
 func _fill_quartermaster(body: VBoxContainer) -> void:

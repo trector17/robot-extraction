@@ -90,7 +90,7 @@ func _run() -> void:
 	target.take_hit("core", 9999.0, "energy", player)
 	check(target.dead, "destroying the core kills the bot")
 	check(target.is_in_group("wrecks"), "dead bot becomes a wreck")
-	var surviving := target.salvage.filter(func(e: Dictionary) -> bool: return e["slot"] != "pocket")  # pocket loot is random
+	var surviving := target.salvage.filter(func(e: Dictionary) -> bool: return e["slot"] != "pocket" and not bool(e.get("wrecked", false)))  # pocket loot and the 40% worn drops of destroyed parts are random
 	check(surviving.size() == 2, "wreck holds surviving parts: chassis + left arm (got %d)" % surviving.size())
 
 	# Pick up the laser and strip the wreck using the real input path.

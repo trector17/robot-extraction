@@ -36,6 +36,7 @@ func _ready() -> void:
 	add_child(shape)
 
 	model_root = Node3D.new()
+	model_root.rotation.y = yaw
 	add_child(model_root)
 	rebuild_model()
 	HubState.profile_changed.connect(rebuild_model)
@@ -46,7 +47,7 @@ func _ready() -> void:
 	pitch_pivot = Node3D.new()
 	yaw_pivot.add_child(pitch_pivot)
 	spring = SpringArm3D.new()
-	spring.spring_length = 4.2
+	spring.spring_length = 3.7
 	spring.collision_mask = 1
 	var probe := SphereShape3D.new()
 	probe.radius = 0.25
@@ -54,7 +55,7 @@ func _ready() -> void:
 	spring.position = Vector3(0.5, 0, 0)
 	pitch_pivot.add_child(spring)
 	camera = Camera3D.new()
-	camera.fov = 70
+	camera.fov = 63
 	camera.far = 300
 	spring.add_child(camera)
 	camera.current = true
@@ -107,6 +108,8 @@ func _physics_process(delta: float) -> void:
 		model_root.rotation.y = lerp_angle(model_root.rotation.y, atan2(-flat.x, -flat.y), clampf(10.0 * delta, 0.0, 1.0))
 	anim_t += delta * (flat.length() / WALK_SPEED)
 	PilotModel.animate(model_parts, anim_t, clampf(flat.length() / WALK_SPEED, 0.0, 1.0))
+	if controls_enabled and is_on_floor():
+		SoundKit.pilot_walk(anim_t, clampf(flat.length() / RUN_SPEED, 0.0, 1.0))  # boots on the floor
 	_update_camera()
 	nearest = find_nearest_interactable()
 

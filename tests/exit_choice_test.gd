@@ -110,7 +110,9 @@ func _run() -> void:
 	want = want.duplicate()
 	want.sort()
 	check(got == want, "the yard builds the rolled exits %s (got %s)" % [str(want), str(got)])
-	check(w.raid_clock.schedule.size() == want.size() and absf(w.raid_clock.outer_offline_at() - 600.0) < 1.0, "raid clock schedules only live exits; the last still closes at 10:00")
+	var want_exits := want.filter(func(id: String) -> bool: return _point(w, id) != null and _point(w, id).kind != "crate")  # crate lifts aren't on the clock
+	check(w.raid_clock.schedule.size() == want_exits.size() and absf(w.raid_clock.outer_offline_at() - 600.0) < 1.0, "raid clock schedules only live exits; the last still closes at 10:00")
+	check(want.any(func(id: String) -> bool: return _point(w, id) != null and _point(w, id).kind == "crate"), "every raid has a crate lift (%s)" % str(want))
 	w.queue_free()
 	await _frames(5)
 
@@ -123,12 +125,14 @@ func _run() -> void:
 	check(hack != null and toll != null and crate != null, "special exits built")
 	check(hack.is_locked() and toll.is_locked() and crate.is_locked() and _point(w, "town_beacon").is_open(), "special exits start locked, the plain beacon is open")
 	check(hack.get_node_or_null("KindProp") != null and toll.get_node_or_null("KindProp") != null and crate.get_node_or_null("KindProp") != null, "each special exit has its terminal / toll meter / crate cradle")
-	check(hack._label.text.contains("HACK") and toll._label.text.contains("TOLL 120") and crate._label.text.contains("CRATE ONLY"), "beacon labels say what each exit needs")
+	check(hack._label.text.contains("HACK") and toll._label.text.contains("TOLL 120") and crate._label.text.contains("CRATE LIFT"), "beacon labels say what each exit needs")
 	var mm: Array = w.minimap._extracts().filter(func(e: Dictionary) -> bool: return e["state"] == "locked")
-	check(mm.size() == 3 and String(mm[0]["lock"]) != "", "map lists the locked exits with what they need")
+	var mm_exits := mm.filter(func(e: Dictionary) -> bool: return String(e.get("kind", "")) != "crate")
+	check(mm_exits.size() == 2 and String(mm_exits[0]["lock"]) != "", "map lists the locked exits with what they need")
+	check(mm.any(func(e: Dictionary) -> bool: return String(e.get("kind", "")) == "crate"), "map lists the crate lift with its own kind")
 	var rc := w.raid_clock
 	var ats: Array = rc.schedule.map(func(e: Dictionary) -> float: return float(e["at"]))
-	check(rc.schedule.size() == 4 and absf(rc.outer_offline_at() - 600.0) < 1.0, "4 live exits on the clock, Outer Yard dark at 10:00 (%s)" % str(ats))
+	check(rc.schedule.size() == 3 and absf(rc.outer_offline_at() - 600.0) < 1.0, "3 live exits on the clock (crate lift is not), Outer Yard dark at 10:00 (%s)" % str(ats))
 
 	# Hack: standing on the pad does nothing until the terminal is hacked.
 	await _teleport(w, hack.global_position)
@@ -164,7 +168,7 @@ func _run() -> void:
 	w.add_child(lc)
 	w.player.carried_crate = lc
 	await _frames(10)
-	check(crate.is_open() and w.extract_timer > 0.0, "carrying a locked crate opens the chute and starts the hold")
+	check(crate.is_open() and crate.crate_hold > 0.0 and w.extract_timer == 0.0, "carrying a locked crate opens the chute and starts the crate lift (not the pilot's extract)")
 	w.player.carried_crate = null
 	await _frames(5)
 	check(crate.is_locked() and w.extract_timer == 0.0, "drop the crate and the chute seals again")
@@ -172,10 +176,10 @@ func _run() -> void:
 	# The raid clock still closes special exits for good.
 	rc.advance(rc.remaining - 590.0)
 	await _frames(2)
-	check(hack.is_closed() and toll.is_closed() and crate.is_closed() and rc.outer_open_count() == 0, "by 10:00 every Outer Yard exit is dark, special ones too")
+	check(hack.is_closed() and toll.is_closed() and not crate.is_closed() and rc.outer_open_count() == 0, "by 10:00 every Outer Yard exit is dark, special ones too; the crate lift stays up")
 	w.player.carried_crate = lc
 	await _frames(5)
-	check(crate.is_closed() and w.extract_timer == 0.0, "a dark crate exit ignores a crate")
+	check(crate.is_open() and crate.crate_hold > 0.0 and w.extract_timer == 0.0, "after 10:00 the crate lift still lifts crates (never the pilot)")
 	w.player.carried_crate = null
 	w.queue_free()
 	await _frames(5)

@@ -523,6 +523,7 @@ class _Gen:
 		_clutter()
 		_spawn_spots()
 		_patrol_points()
+		preload("res://scripts/visual/yard_grass.gd").scatter(root, half, cell, spawn)
 		_finish()
 		info["build_ms"] = Time.get_ticks_msec() - t0
 		return info
@@ -864,6 +865,56 @@ class _Gen:
 			var o := Vector3(6.4 if k % 2 == 0 else -6.4, 0.09, 6.4 if k < 2 else -6.4)
 			road_geo.box(xf(spawn + o), Vector3(1.2, 0.02, 1.2), Color(0.9, 0.7, 0.1))
 		landmark("Drop Zone", spawn)
+		# Flush maintenance tracks, inset light strips and worn safety markings.
+		var yellow := Color("d89935")
+		for side in [-1, 1]:
+			for k in 15:
+				road_geo.use("paint").box(xf(spawn + Vector3(5.92 * side, 0.086, (k - 7) * 0.82), side * 0.48),
+					Vector3(0.84, 0.01, 0.41), yellow)
+			for x in [2.15, 4.92]:
+				road_geo.use("steel").box(xf(spawn + Vector3(x * side, 0.09, 0)), Vector3(0.22, 0.018, 13.98), Color("393939"))
+				for k in 32:
+					road_geo.box(xf(spawn + Vector3(x * side, 0.102, k * 0.43 - 6.7)), Vector3(0.19, 0.015, 0.032), Color("81817f"))
+			for z in [-6, -3, 0, 3, 6]:
+				gbox(xf(spawn + Vector3(4.62 * side, 0.091, z)), Vector3(0.12, 0.02, 1.14), Color("ff9636"))
+			for k in 3:
+				road_geo.use("paint").box(xf(spawn + Vector3(0.58 * side, 0.092, -3.6 - k * 1.02), -side * 0.52),
+					Vector3(1.34, 0.011, 0.23), yellow)
+		_foundry_cranes()
+
+
+	## Cranes sit outside the fence with the booms above play. One shared
+	## mesh, no changes to the layout RNG, navigation or cover.
+	func _foundry_cranes() -> void:
+		var steel := Color("373c40")
+		var paint := Color("bb6232")
+		var g := _Geo.new()
+		for side in [-1, 1]:
+			for k in 3:
+				var tower := xf(Vector3(side * (half + 12.0), 0, half * (0.77 - 0.75 * k)), (0.22 - k * 0.36) + (PI if side > 0 else 0.0))
+				var height := 32.0 + k * 7.0
+				for x in [-2, 2]:
+					for z in [-2, 2]:
+						g.use("steel").box(tower * xf(Vector3(x, height / 2, z)), Vector3(0.5, height, 0.5), steel)
+				for j in int(height / 4.0):
+					for face in 4:
+						var frame := tower * xf(Vector3.UP * (j * 4 + 2), face * PI / 2)
+						g.box(frame * xf(Vector3(0, 0, 2), 0, 0, PI * (0.25 if j % 2 else -0.25)), Vector3(0.28, 5.6, 0.28), paint)
+				var deck := tower * xf(Vector3.UP * height)
+				g.use("paint").box(deck, Vector3(9, 2, 7), paint, true)
+				g.use("corrugated").box(deck * xf(Vector3(-8, 2, 0)), Vector3(10, 5, 6), steel, true)
+				for z in [-1.6, 1.6]:
+					for y in [1, 4]:
+						g.use("paint").box(deck * xf(Vector3(22, y, z)), Vector3(72, 0.46, 0.45), paint, true)
+					for i in 24:
+						g.use("steel").box(deck * xf(Vector3(i * 3 - 12, 2.5, z), 0, 0, PI * (0.25 if i % 2 else -0.25)), Vector3(0.22, 4.25, 0.22), steel)
+					g.box(deck * xf(Vector3(1, 10, z), 0, 0, -0.25), Vector3(0.54, 17, 0.54), steel)
+					g.box(deck * xf(Vector3(29, 11, z), 0, 0, -0.265), Vector3(54, 0.13, 0.13), steel)
+					g.box(deck * xf(Vector3(47, -6, z)), Vector3(0.11, 15, 0.11), steel)
+				g.use("rust").box(deck * xf(Vector3(47, -14, 0)), Vector3(3, 1.8, 5), paint, true)
+				gbox(deck * xf(Vector3(57, 4.6, 0)), Vector3(0.8, 0.7, 3.6), Color("ff5426"))
+		g.commit(root, mat_w, "FoundryCranes")
+
 
 	# ----------------------------------------------------------- perimeter
 	func _perimeter() -> void:

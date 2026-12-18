@@ -43,6 +43,24 @@ static func torso(pv: Node3D, style: String, w: float, h: float, d: float, col: 
 			RB.add_plate(pv, Vector3(w * 0.4, h * 0.5, d * 0.45), Vector3(0, 0, 0.02), mid, "secondary")
 			RB.add_glow(pv, Vector3(0.06, h * 0.35, 0.06), Vector3(0, 0, d * 0.24), eye, 2.0)
 			RB.add_plate(pv, Vector3(w * 0.7, 0.08, d * 0.7), Vector3(0, h * 0.47, 0), dark, "trim")
+			# Recovery frame with double tow eyes, pinned skid plate and exposed cooler.
+			var ochre := Color("e68b27")
+			var ink := Color("24282a")
+			RB.add_plate(pv, Vector3(w * 0.78, 0.24, 0.24), Vector3(0, -0.19, -d * 0.4), ochre, "secondary", Vector3(-0.24, 0, 0))
+			for k in 5:
+				RB.add_plate(pv, Vector3(0.078, 0.204, 0.019), Vector3((k - 2) * 0.123, -0.164, -d * 0.4 - 0.122), ink, "none", Vector3(-0.24, 0, -0.4))
+			for k in 4:
+				RB.add_plate(pv, Vector3(w * 0.36, 0.024, 0.055), Vector3(0, h * 0.21 - k * 0.054, -d * 0.425), ink, "none")
+			for side in [-1, 1]:
+				var x: float = side * w * 0.34
+				RB.add_plate(pv, Vector3(0.155, 0.48, 0.24), Vector3(x, 0.13, -0.33), ochre, "secondary", Vector3(-0.12, 0, 0))
+				RB.add_torus(pv, 0.053, 0.086, Vector3(x, -0.18, -0.54), Vector3(PI / 2, 0, 0), RB.STEEL)
+				for y in [0.0, 0.28]:
+					RB.add_rod(pv, 0.035, 0.08, Vector3(x, y, -0.45), Vector3(PI / 2, 0, 0), RB.STEEL)
+				RB.add_plate(pv, Vector3(0.21, 0.53, 0.26), Vector3(x, 0.1, 0.37), ochre, "secondary")
+				RB.add_glow(pv, Vector3(0.135, 0.034, 0.04), Vector3(x, 0.27, 0.5), Color("ff5527"), 2.3)
+				RB.add_strut(pv, Vector3(x, 0.28, 0.36), Vector3(x, 0.57, 0.26), 0.043, RB.STEEL)
+			RB.add_rod(pv, 0.014, 0.63, Vector3(-0.4, 0.73, 0.32), Vector3(0.15, 0, 0.09), ink)
 		"bulwark":
 			# Stacked slab armour: thick glacis, layered side skirts. Heavy and slow.
 			RB.add_plate(pv, Vector3(w * 0.9, h * 0.8, d * 0.86), Vector3(0, h * 0.04, 0), col, "primary")
@@ -210,7 +228,13 @@ static func head(hr: Node3D, style: String, col: Color, eye: Color, tier: int) -
 			# "visor": the classic helmet and visor band.
 			RB.add_plate(hr, Vector3(0.52, 0.34, 0.46), Vector3.ZERO, mid, "secondary")
 			RB.add_plate(hr, Vector3(0.56, 0.08, 0.3), Vector3(0, 0.17, -0.06), dark, "trim")
-			RB.add_glow(hr, Vector3(0.4, 0.085, 0.05), Vector3(0, 0.03, -0.235), eye, 3.0)
+			RB.add_plate(hr, Vector3(0.49, 0.17, 0.06), Vector3(0, 0.03, -0.23), Color("10171b"), "none")
+			for side in [-1, 1]:
+				var pos := Vector3(side * 0.12, 0.03, -0.27)
+				RB.add_torus(hr, 0.052, 0.074, pos, Vector3(PI / 2, 0, 0), RB.STEEL)
+				RB.add_sphere(hr, 0.047, pos, eye, true)
+				RB.add_plate(hr, Vector3(0.05, 0.27, 0.37), Vector3(side * 0.267, 0, 0), Color("d58326"), "secondary")
+			RB.add_plate(hr, Vector3(0.57, 0.055, 0.46), Vector3(0, 0.174, -0.065), Color("ec952e"), "secondary", Vector3(-0.07, 0, 0))
 			RB.add_plate(hr, Vector3(0.44, 0.06, 0.08), Vector3(0, -0.1, -0.22), dark, "trim")
 	if tier >= 3 and style != "halo":
 		RB.add_plate(hr, Vector3(0.3, 0.03, 0.03), Vector3(0, -0.17, -0.2), RB.GOLD if tier >= 5 else eye, "glow" if tier < 5 else "trim")

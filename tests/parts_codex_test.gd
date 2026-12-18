@@ -208,6 +208,7 @@ func _test_holds_and_drops(player: PlayerRobot) -> void:
 	var ls := LootScreen.new().setup(player, box)
 	add_child(ls)
 	await _frames(2)
+	ls.reveal_all()  # items start unidentified; skip the search here
 	var key := String(ls.source_entries()[0]["key"])
 	check(ls.take_into(key, body) == "" and Holds.count(body) == 1, "a container part goes straight into the chassis hold (%s)" % a)
 	check(PartCodex.is_discovered(a) and PartCodex.times_found(a) == 1, "looting straight into a hold discovers it")
@@ -232,8 +233,9 @@ func _test_holds_and_drops(player: PlayerRobot) -> void:
 	var wl := LootScreen.new().setup(player, wreck)
 	add_child(wl)
 	await _frames(2)
-	check(wl.take_into(String(wl.source_entries()[0]["key"]), body) == "" and not wl.strip_job.is_empty(), "stripping a wreck part into the hold starts the timer")
-	wl.strip_job["t"] = 999.0
+	wl.reveal_all()  # items start unidentified; skip the search here
+	# Parts come off a wreck at once (no strip timer, Tyler 12/16).
+	check(wl.take_into(String(wl.source_entries()[0]["key"]), body) == "", "stripping a wreck part into the hold works")
 	await _frames(3)
 	check(wreck.salvage.is_empty() and PartCodex.is_discovered(c) and PartCodex.times_found(c) == 1, "a part stripped straight into a hold is discovered (%s)" % c)
 	wl.close()

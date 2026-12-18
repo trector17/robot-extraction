@@ -70,7 +70,7 @@ func _run() -> void:
 	hub.end_focus(0.0)
 	hub.queue_free()
 	await _frames(5)
-	# In a run: both tracked jobs in the objective block.
+	# In a run: tracked jobs in the expanded raid log.
 	JobBoard.take("rummager")
 	JobBoard.bump("searches", 3, true)
 	GameState.deploy_map = "rustfield"
@@ -86,8 +86,10 @@ func _run() -> void:
 	w.weather.force("clear")
 	w.hud.boot_t = 0.0
 	await _frames(30)
-	print("jobs: ", w.hud.jobs_label.text)
+	Input.action_press(Hud.LOG_ACTION)
+	await _frames(2)
 	await _save("run-hud")
+	Input.action_release(Hud.LOG_ACTION)
 	for p in [GameState.save_path, HubState.save_path, LootVault.save_path]:
 		if FileAccess.file_exists(p):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))

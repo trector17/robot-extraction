@@ -68,9 +68,11 @@ func _run() -> void:
 		_finish()
 		return
 
-	# Objective line: time of day is labelled, not a bare clock.
+	# Objective lines never show a bare, unlabelled clock (the compact HUD
+	# moved the time of day off the objective list, Tyler 12/16).
 	var obj := w._objective_text()
-	check(obj.split("\n")[0].ends_with(" local"), "objective line labels the time of day ('%s')" % obj.split("\n")[0])
+	var bare := RegEx.create_from_string("(?m)^\\d{1,2}:\\d{2}$")
+	check(bare.search(obj) == null, "objective lines show no bare clock ('%s')" % obj.split("\n")[0])
 
 	# Pip labels: beacon name + "at 20:00".
 	var e0: Dictionary = rc.schedule[0]

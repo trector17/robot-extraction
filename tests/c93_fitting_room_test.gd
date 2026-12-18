@@ -45,10 +45,10 @@ static func look_sig(n: Node) -> String:
 
 
 static func jacket_of(n: Node) -> Color:
-	# The torso box is the first mesh under the torso pivot.
+	# The torso (box, or the shaped chest capsule) is the first 0.58-tall mesh.
 	for c in n.find_children("*", "MeshInstance3D", true, false):
 		var mi := c as MeshInstance3D
-		if mi.mesh is BoxMesh and absf((mi.mesh as BoxMesh).size.y - 0.58) < 0.001:
+		if (mi.mesh is BoxMesh and absf((mi.mesh as BoxMesh).size.y - 0.58) < 0.001) or (mi.mesh is CapsuleMesh and absf((mi.mesh as CapsuleMesh).height - 0.58) < 0.001):
 			return (mi.material_override as StandardMaterial3D).albedo_color
 	return Color.BLACK
 

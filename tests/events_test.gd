@@ -383,12 +383,19 @@ func _test_supply_drop(w: DeployWorld) -> void:
 	await _frames(2)
 	check(mid > 1.0 and w.events.interact.progress < 0.2, "damage resets the open hold (%.1f s -> %.1f s)" % [mid, w.events.interact.progress])
 	var before := w.player.cargo_parts.size() + w.player.cargo_scrap + LootVault.run_items.size() + _count("locked_crates")
+	var picks0 := get_tree().get_nodes_in_group("pickups").size()
 	await _secs(drop.ev_hold_time() + 0.6)
 	Input.action_release("interact")
 	await _frames(2)
 	check(drop.state == "completed" and drop.opened_by_player, "holding E for %ds opens the drop" % int(drop.ev_hold_time()))
 	var after := w.player.cargo_parts.size() + w.player.cargo_scrap + LootVault.run_items.size() + _count("locked_crates")
 	check(after > before, "drop loot reached the player (%d -> %d)" % [before, after])
+	check(get_tree().get_nodes_in_group("pickups").size() == picks0, "the drop never spills parts on the ground")
+	var cache: LootContainer = null
+	for c in get_tree().get_nodes_in_group(LootContainer.GROUP):
+		if (c as LootContainer).display_name == "Supply Drop":
+			cache = c
+	check(cache != null and cache.is_searched, "the drop's cargo sits in a lootable Supply Drop cache (whatever didn't fit stays inside)")
 
 	# A wreck closer than the pod can still be stripped (holding E used to
 	# reset the strip every frame while the pod took the prompt).
@@ -614,6 +621,8 @@ func _test_bounty(w: DeployWorld) -> void:
 	var good := true
 	var n := 0
 	for e in bt.target.salvage:
+		if bool((e as Dictionary).get("wrecked", false)):
+			continue  # the part that took the killing shot may stay on the wreck worn (40% rule)
 		var inst: Dictionary = (e as Dictionary).get("instance", {})
 		n += 1
 		if inst.is_empty() or float(inst.get("condition", 0)) < 0.88:

@@ -5,7 +5,7 @@ extends Control
 ##   - left/right arm readiness bars and optional charge arcs
 ##   - hit markers (normal / part destroyed / kill) with part + CRIT text
 ##   - red damage-direction arcs pointing at whoever hit the player
-##   - per-weapon crosshair families, one half per arm (reticle_styles.gd)
+##   - one standard cross for all weapons (reticle_styles.gd is no longer drawn)
 ## Full-rect, ignores the mouse. Hud feeds it state; it only draws.
 
 const Styles := preload("res://scripts/fx/reticle_styles.gd")
@@ -106,19 +106,11 @@ func tick(delta: float) -> void:
 func _draw() -> void:
 	var c := size * 0.5
 	var col := COL_ENEMY if over_enemy else COL_IDLE
-	# Per-weapon crosshair, split in halves: left arm's family on the left of
-	# centre, right arm's on the right. No arms: plain dim ticks.
-	var px_k := size.y / BASE_HEIGHT if size.y > 0.0 else 1.0
-	var extents := {}
-	for slot in ["weapon_l", "weapon_r"]:
-		var side := -1.0 if slot == "weapon_l" else 1.0
-		var st: Dictionary = arm_state.get(slot, {"family": "ballistic", "ok": false})
-		var hc := col
-		if not arm_state.has(slot):
-			hc = Color(COL_IDLE, 0.35)
-		elif not bool(st.get("ok", true)):
-			hc = COL_OFF
-		extents[slot] = Styles.draw_half(self, c, side, st, gap, hc, px_k)
+	# One standard four-tick cross for every weapon; the gap widens with spread.
+	for dir in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+		var a: Vector2 = c + dir * gap
+		draw_line(a, a + dir * TICK_LEN, Color(0, 0, 0, 0.6), TICK_WIDTH + 2.0)
+		draw_line(a, a + dir * TICK_LEN, col, TICK_WIDTH)
 	draw_circle(c, 2.2, Color(0, 0, 0, 0.6))
 	draw_circle(c, 1.6, col)
 
@@ -126,7 +118,7 @@ func _draw() -> void:
 	for slot in arm_state:
 		var st: Dictionary = arm_state[slot]
 		var side := -1.0 if slot == "weapon_l" else 1.0
-		var x := c.x + side * (float(extents.get(slot, gap)) + ARM_BAR_OFFSET * 0.5) - ARM_BAR_SIZE.x * 0.5
+		var x := c.x + side * (gap + TICK_LEN + ARM_BAR_OFFSET * 0.5) - ARM_BAR_SIZE.x * 0.5
 		var rect := Rect2(Vector2(x, c.y - ARM_BAR_SIZE.y * 0.5), ARM_BAR_SIZE)
 		draw_rect(rect, Color(0, 0, 0, 0.5))
 		if not bool(st.get("ok", true)):

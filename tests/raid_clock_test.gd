@@ -108,6 +108,8 @@ func _map_pass(map_id: String) -> void:
 	var outer: Array = []
 	var red: Array = []
 	for p in w.extract_points:
+		if p.kind == "crate":
+			continue  # crate lifts aren't pilot exits: never on the clock (Tyler 12/16)
 		(red if p.zone == "red" else outer).append(p)
 	check(rc.schedule.size() == outer.size() and outer.size() >= 2, "%s: every Outer Yard extract scheduled (%d)" % [map_id, rc.schedule.size()])
 	check(red.size() >= 1, "%s: Red Yard has lifts" % map_id)
@@ -231,6 +233,10 @@ func _map_pass(map_id: String) -> void:
 	check(late._label.text.contains("TOO LATE") and late.status_text().contains("too late"), "%s: lift label and status say too late" % map_id)
 	await _teleport(w, late.global_position)
 	await _frames(3)
+	# Multiple physics steps can clear the interaction text between rendered
+	# frames. Read the prompt after DeployWorld._process, when the HUD does.
+	await get_tree().process_frame
+	await get_tree().process_frame
 	check(late.state == "idle" and w.player.prompt_text.begins_with("Too late to call a lift"), "%s: standing on the pad explains why (%s)" % [map_id, w.player.prompt_text])
 	var lates: Array = w.minimap._extracts().filter(func(e: Dictionary) -> bool: return e.get("late", false))
 	check(lates.size() >= 1, "%s: map lists late lifts as TOO LATE" % map_id)

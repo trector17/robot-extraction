@@ -185,7 +185,7 @@ func _get_minimum_size() -> Vector2:
 
 ## "2 parts waiting on Assembly Mk II (pilot Lv12)", one line per mark.
 static func waiting_lines() -> Array[String]:
-	var spare: Array = GameState.inventory.filter(func(i: Dictionary) -> bool: return not GameState.is_equipped(String(i.get("uid", ""))))
+	var spare: Array = GameState.inventory.filter(func(i: Dictionary) -> bool: return not GameState.is_in_use(String(i.get("uid", ""))))
 	var out: Array[String] = []
 	for w in HomeBase.waiting_counts(spare):
 		var n := int(w["count"])

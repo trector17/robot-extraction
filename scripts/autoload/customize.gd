@@ -84,6 +84,30 @@ func save_loadout(i: int, loadout_name: String = "") -> Dictionary:
 			jury.append(eq[s])
 	var entry := {"name": loadout_name if loadout_name.strip_edges() != "" else auto_name(ids), "equipped": eq, "ids": ids,
 		"paint": robot_paint.duplicate(true), "jury": jury}
+	# A part belongs to one stored robot: storing the build here moves its
+	# parts out of any other bay. A bay left with none of its parts was the
+	# same robot, so storing here moved it and that bay empties.
+	var moved_from: Array = []
+	for j in LOADOUT_SLOTS:
+		var other := get_loadout(j)
+		if j == i or other.is_empty():
+			continue
+		var oeq: Dictionary = other.get("equipped", {})
+		var had := 0
+		var took := 0
+		for s in oeq.keys():
+			var u := String(oeq[s])
+			if u == "":
+				continue
+			had += 1
+			if eq.values().has(u):
+				oeq[s] = ""
+				took += 1
+		if took > 0:
+			moved_from.append(j)
+			if took == had:
+				loadouts[j] = {}
+	entry["moved_from"] = moved_from
 	loadouts[i] = entry
 	save_custom()
 	loadouts_changed.emit()
@@ -131,6 +155,7 @@ func apply_loadout(i: int, with_paint: bool = true, jury_blocked: bool = false) 
 		return out
 	var eq: Dictionary = e.get("equipped", {})
 	var ids: Dictionary = e.get("ids", {})
+	out["taken"] = []   # parts kept on the robot that had to leave another bay
 	# Free every slot's claim first so swaps between slots resolve cleanly.
 	var plan := {}
 	for s in PartDB.SLOTS:
@@ -165,6 +190,9 @@ func apply_loadout(i: int, with_paint: bool = true, jury_blocked: bool = false) 
 				var iu := String(inst["uid"])
 				if used.has(iu):
 					continue
+				var ib := GameState.stored_bay(iu)
+				if ib >= 0 and ib != i:
+					continue   # on another stored robot
 				var score := float(inst.get("condition", 1.0)) + int(inst.get("stars", 0)) + int(inst.get("refine", 0))
 				if score > best_score:
 					best_score = score
@@ -188,12 +216,18 @@ func apply_loadout(i: int, with_paint: bool = true, jury_blocked: bool = false) 
 					plan[s] = null   # keep what's fitted
 					used[cur] = true
 					(out["missing"] as Array).append(PartDB.part_name(id))
+					var cb := GameState.stored_bay(cur)
+					if cb >= 0 and cb != i:
+						# It stays on this robot, so it can't also stand in bay cb.
+						release_part(cur)
+						(out["taken"] as Array).append("%s (from bay %d)" % [PartDB.part_name(String(GameState.get_instance(cur).get("id", ""))), cb + 1])
 				elif PartDB.OPTIONAL_SLOTS.has(s):
 					plan[s] = ""
 					(out["emptied"] as Array).append(PartDB.part_name(id))
 				else:
 					plan[s] = null
 					(out["missing"] as Array).append(PartDB.part_name(id))
+	GameState.fit_bay = i
 	for s in PartDB.SLOTS:
 		var v: Variant = plan[s]
 		if v == null:
@@ -212,6 +246,7 @@ func apply_loadout(i: int, with_paint: bool = true, jury_blocked: bool = false) 
 			var bid := String(GameState.get_instance(uid).get("id", ""))
 			(out["blocked"] as Array).append({"part": PartDB.part_name(bid), "reason": err,
 				"jury_ok": uid != "" and HomeBase.can_jury_rig(bt) and err == HomeBase.tier_block_reason(bt)})
+	GameState.fit_bay = -1
 	GameState.save_game()
 	if with_paint and e.get("paint", null) is Dictionary and not (e["paint"] as Dictionary).is_empty():
 		set_paint(e["paint"])
@@ -222,6 +257,85 @@ func apply_loadout(i: int, with_paint: bool = true, jury_blocked: bool = false) 
 static func _unheld_text(held: Dictionary) -> String:
 	return "%s (from %s's hold)" % [PartDB.part_name(String((held["part"] as Dictionary).get("id", ""))),
 		PartDB.part_name(String((held["container"] as Dictionary).get("id", "")))]
+
+
+## Takes part `uid` off every stored robot (its slot reads as missing).
+## Returns the first bay it was on, or -1.
+func release_part(uid: String) -> int:
+	var first := -1
+	if uid == "":
+		return first
+	_ensure_loadouts()
+	for j in LOADOUT_SLOTS:
+		var e: Variant = loadouts[j]
+		if not (e is Dictionary) or (e as Dictionary).is_empty():
+			continue
+		var eq: Dictionary = (e as Dictionary).get("equipped", {})
+		for s in eq.keys():
+			if String(eq[s]) == uid:
+				eq[s] = ""
+				if first < 0:
+					first = j
+	if first >= 0:
+		save_custom()
+		loadouts_changed.emit()
+	return first
+
+
+## Repairs saves from before parts were tied to one stored robot (Tyler
+## 12/17): a part claimed by two bays stays with the first; a part on the
+## active robot that another bay also claims stays on the active robot
+## (the bay the active robot came from keeps it). The bay that lost the part
+## gets a free spare copy of the same part if you own one, otherwise that
+## slot is left empty (MAKE ACTIVE then fits a spare or keeps what's
+## fitted). Returns a list of what changed (also printed).
+func dedupe_part_claims() -> Array[String]:
+	_ensure_loadouts()
+	var notes: Array[String] = []
+	var home := GameState.active_bay()
+	var keeper := {}   # uid -> bay that keeps it
+	var lost: Array = []   # [bay, slot, part id]
+	for i in LOADOUT_SLOTS:
+		var e: Variant = loadouts[i]
+		if not (e is Dictionary) or (e as Dictionary).is_empty():
+			continue
+		var eq: Dictionary = (e as Dictionary).get("equipped", {})
+		for s in eq.keys():
+			var u := String(eq[s])
+			if u == "" or GameState.get_instance(u).is_empty():
+				continue
+			var dup := keeper.has(u) or (GameState.is_equipped(u) and home >= 0 and i != home)
+			if dup:
+				eq[s] = ""
+				lost.append([i, String(s), String(GameState.get_instance(u).get("id", ""))])
+			else:
+				keeper[u] = i
+	for l in lost:
+		var bay := int(l[0])
+		var slot := String(l[1])
+		var id := String(l[2])
+		var best := ""
+		var best_score := -1.0
+		for inst in GameState.instances_of(id):
+			var iu := String(inst["uid"])
+			if keeper.has(iu) or GameState.is_equipped(iu) or GameState.stored_bay(iu) >= 0:
+				continue
+			var score := float(inst.get("condition", 1.0)) + int(inst.get("stars", 0)) + int(inst.get("refine", 0))
+			if score > best_score:
+				best_score = score
+				best = iu
+		if best != "":
+			((loadouts[bay] as Dictionary)["equipped"] as Dictionary)[slot] = best
+			keeper[best] = bay
+			notes.append("Bay %d: %s shared with another robot, swapped to a spare copy" % [bay + 1, PartDB.part_name(id)])
+		else:
+			notes.append("Bay %d: %s shared with another robot, slot now empty (no spare copy)" % [bay + 1, PartDB.part_name(id)])
+	if not notes.is_empty():
+		for n in notes:
+			print("Customize: ", n)
+		save_custom()
+		loadouts_changed.emit()
+	return notes
 
 
 func save_custom() -> void:
@@ -245,3 +359,5 @@ func load_custom() -> void:
 			loadouts.append(e if e is Dictionary else {})
 	loadouts.resize(mini(loadouts.size(), LOADOUT_SLOTS))
 	_ensure_loadouts()
+	# Old saves could have one part on two robots: give each part one owner.
+	dedupe_part_claims()

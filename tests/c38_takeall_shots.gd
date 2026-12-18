@@ -80,7 +80,6 @@ func _run() -> void:
 	await _save("takeall-start")
 	var guard := 0
 	while not ls.strip_job.is_empty() and guard < 10:
-		ls.strip_job["t"] = 999.0
 		await _frames(3)
 		guard += 1
 	await _frames(6)

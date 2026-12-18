@@ -9,6 +9,7 @@ extends Node
 ##   --scene=robots|weapons|legs|deploy|hub|garage|fx   what to render
 ##   --out=/abs/path.png                       output file
 ##   --hour=17.5  --weather=clear              deploy look (robots/weapons/legs/fx/deploy)
+##   --inspect=true (garage) or --linked=true (deployment after boot)
 ##   --seed=N                                  fixed deploy map layout (same map every run)
 ##   --frames=40                               frames to settle before capture
 ##   --cam=x,y,z  --look=x,y,z                 override the camera
@@ -145,6 +146,8 @@ func _run() -> void:
 		"garage":
 			var g: Node = GarageScript.new()
 			add_child(g)
+			if args.has("inspect"):
+				g.set_inspection(true)
 	if args.has("cam") and cam:
 		cam.global_position = _v3arg("cam", Vector3.ZERO)
 		cam.look_at(_v3arg("look", Vector3.ZERO))
@@ -376,6 +379,8 @@ func _deploy_scene() -> void:
 	add_child(d)
 	await get_tree().process_frame
 	await get_tree().process_frame
+	if args.has("linked"):
+		d.hud.boot_t = 0.0
 	var w: Weather = d.get("weather")
 	if w:
 		w.auto_cycle = false

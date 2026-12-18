@@ -178,10 +178,28 @@ func _update_titles() -> void:
 
 
 # -------------------------------------------------------------- row helpers
+const ICON_PX := 72
+
+## Framed picture of a part (cached ItemIcons render, rarity-styled). Pass
+## the instance so refined parts show their raised tier's look.
+func _part_icon(id: String, inst: Dictionary = {}, px: int = ICON_PX) -> Control:
+	var own := int(PartDB.get_part(id).get("tier", 0))
+	var shown := Style.part_tier(id, inst)
+	var frame := PanelContainer.new()
+	frame.name = "PartIcon"
+	frame.add_theme_stylebox_override("panel", Style.box(Color(0.06, 0.07, 0.09), Style.tier_color(shown).darkened(0.25), 1, 5, 3))
+	frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.add_child(ItemIconRect.make("part", id, Vector2(px, px), InvItems.part_size(id), shown if shown != own else -1))
+	return frame
+
+
 func _row(list: Control, uid: String, info: String, btn_text: String, enabled: bool, action: Callable, info_color: Color = Style.TEXT_DIM) -> Button:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	list.add_child(row)
+	var inst := GameState.get_instance(uid)
+	row.add_child(_part_icon(String(inst.get("id", "")), inst))
 	var card: Control = PartCard.new(uid, "", true)
 	card.custom_minimum_size = Vector2(230, 0)
 	card.call("set_selected", uid == focus_uid)
@@ -214,6 +232,7 @@ func _focus_note(top: Control, text: String) -> void:
 
 func _done(err: String, ok_text: String) -> void:
 	if err == "":
+		SoundKit.cue("workshop_fab", -6.0, 1.0, 0.3)
 		action_done.emit(ok_text, true)
 	else:
 		action_done.emit(err, false)
@@ -294,7 +313,7 @@ func _fuse_groups() -> Array:
 	var groups := {}
 	for inst in GameState.inventory:
 		var id := String(inst["id"])
-		if PartDB.is_junk(id) or int(inst["stars"]) >= Workshop.MAX_STARS:
+		if PartDB.is_junk(id) or int(inst["stars"]) >= Workshop.MAX_STARS or GameState.is_stored(String(inst["uid"])):
 			continue
 		var key := "%s|%d" % [id, int(inst["stars"])]
 		if not groups.has(key):
@@ -383,7 +402,7 @@ func refine_part(uid: String) -> String:
 # --------------------------------------------------------------- breakdown
 func _fill_breakdown(top: Control, list: Control) -> void:
 	var items := GameState.inventory.filter(func(i: Dictionary) -> bool:
-		return not GameState.is_equipped(String(i["uid"])) and not PartDB.is_junk(String(i["id"])))
+		return not GameState.is_in_use(String(i["uid"])) and not PartDB.is_junk(String(i["id"])))
 	items.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		var va := Workshop.breakdown_value(String(a["uid"]))
 		var vb := Workshop.breakdown_value(String(b["uid"]))
@@ -446,6 +465,7 @@ func _fill_fabricate(_top: Control, list: Control) -> void:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 10)
 		list.add_child(row)
+		row.add_child(_part_icon(id))
 		var pc := PanelContainer.new()
 		pc.add_theme_stylebox_override("panel", Style.box(Style.PANEL_LIGHT, Style.BORDER, 1, 5, 7))
 		pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -590,6 +610,15 @@ func _fill_research(top: Control, list: Control) -> void:
 			var ul := Style.label("Unlocks: " + ", ".join(names), 12, Style.COOL)
 			ul.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			v.add_child(ul)
+			var pics := HBoxContainer.new()
+			pics.name = "UnlockIcons"
+			pics.add_theme_constant_override("separation", 6)
+			for id in unl:
+				var pic := _part_icon(id, {}, 52)
+				pic.tooltip_text = PartDB.part_name(id)
+				pic.mouse_filter = Control.MOUSE_FILTER_PASS
+				pics.add_child(pic)
+			v.add_child(pics)
 		if state == "locked":
 			var reqs: Array[String] = []
 			for q in r.get("requires", []):

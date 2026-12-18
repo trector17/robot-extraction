@@ -154,6 +154,7 @@ func dig_up() -> Array:
 	if is_dug:
 		return []
 	is_dug = true
+	SoundKit.cue_at("dig", self, -2.0, 30.0, 0.2)
 	if is_mapped():
 		Keyring.consume(map_item)
 	var drops := roll()

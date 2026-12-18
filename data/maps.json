@@ -1,5 +1,5 @@
 {
-  "_readme": "Deployment data: maps, their zones, extraction points, enemy rosters and death rules. Tune here; no code changes needed. Coordinates are metres on the ground plane, x right, z toward the player's start (south). Enemy 'type' ids refer to the 'enemies' block in parts.json; the counts and multipliers here override the ones there. loot_tier_cap uses the parts.json tier numbers (1=Scrap 2=Standard 3=Refined 4=Legendary 5=Mystic) and is read by the loot system. crate_spawns are spots the loot system can place locked crates on. unlock_extracts: successful extractions needed before the map can be picked. crate_tiers: weights for the locked crate tier at each crate spot. crate_ping_seconds / crate_ping_reveal: a carried crate pings the carrier's position to the zone (0 = never). Boss roster entries: loot names a b_* table in data/loot.json, role an AI role, loadout overrides the type's. raid_clock (Tyler, 2026-12-13): total_seconds is the whole raid. Outer Yard extracts close one by one at the outer_close_remaining marks (seconds left on the clock; one mark per Outer Yard extract, in close_order 'random' or 'listed'), each announced warning_seconds ahead. After the last one closes only Red Yard lifts remain. At 0 the link is severed and the zone's death rule applies. Map difficulty (C42, scripts/deploy/map_access.gd): recommended_rating is compared with the build rating (part tier + fusion stars per slot) on the map card and Intel Table; entry_fee is Credits paid at link-in (junk-bot runs are free); unlock_rank is the Fame rank index (data/hub/fame_ranks.json) needed on top of unlock_extracts. hazard_desc explains the hazard on the map card. heat_hazard (scripts/deploy/heat_hazard.gd): bots within radius metres of a slag canal's edge, or on its bridges, gain up to heat_per_second heat and can't cool below heat_floor there; falls_* is the hotter spot under the Slag Falls ladle. Extracts (C47): only some Outer Yard exits are live each run (exit_roll: how many plain / special ones). An Outer Yard extract with a 'kind' is a special exit: 'hack' (hold Interact at the terminal for hack_seconds), 'toll' (pay toll_credits or toll_scrap at the meter), 'crate' (opens only while you carry a locked crate). Red Yard lifts are always live.",
+  "_readme": "Deployment data: maps, their zones, extraction points, enemy rosters and death rules. Tune here; no code changes needed. Coordinates are metres on the ground plane, x right, z toward the player's start (south). Enemy 'type' ids refer to the 'enemies' block in parts.json; the counts and multipliers here override the ones there. loot_tier_cap uses the parts.json tier numbers (1=Scrap 2=Standard 3=Refined 4=Legendary 5=Mystic) and is read by the loot system. crate_spawns are spots the loot system can place locked crates on. unlock_extracts: successful extractions needed before the map can be picked. crate_tiers: weights for the locked crate tier at each crate spot. crate_ping_seconds / crate_ping_reveal: a carried crate pings the carrier's position to the zone (0 = never). Boss roster entries: loot names a b_* table in data/loot.json, role an AI role, loadout overrides the type's. raid_clock (Tyler, 2026-12-13): total_seconds is the whole raid. Outer Yard extracts close one by one at the outer_close_remaining marks (seconds left on the clock; one mark per Outer Yard extract, in close_order 'random' or 'listed'), each announced warning_seconds ahead. After the last one closes only Red Yard lifts remain. At 0 the link is severed and the zone's death rule applies. Map difficulty (C42, scripts/deploy/map_access.gd): recommended_rating is compared with the build rating (part tier + fusion stars per slot) on the map card and Intel Table; entry_fee is Credits paid at link-in (junk-bot runs are free); unlock_rank is the Fame rank index (data/hub/fame_ranks.json) needed on top of unlock_extracts. hazard_desc explains the hazard on the map card. heat_hazard (scripts/deploy/heat_hazard.gd): bots within radius metres of a slag canal's edge, or on its bridges, gain up to heat_per_second heat and can't cool below heat_floor there; falls_* is the hotter spot under the Slag Falls ladle. Extracts (C47): only some Outer Yard exits are live each run (exit_roll: how many plain / special ones). An Outer Yard extract with a 'kind' is a special exit: 'hack' (hold Interact at the terminal for hack_seconds), 'toll' (pay toll_credits or toll_scrap at the meter), 'crate' is a crate lift, not a pilot exit (Tyler 2026-12-16): carry or drop a locked crate on the pad and only the crate goes to base storage; crate lifts are live every raid (never rolled), never close on the raid clock, and may also sit in the Red Yard (mode fixed). Red Yard lifts are always live.",
   "default_map": "rustfield",
   "maps": {
     "rustfield": {
@@ -232,7 +232,7 @@
                 4
               ],
               "condition": [
-                0.8,
+                1.0,
                 1.0
               ],
               "scrap": 60
@@ -427,6 +427,17 @@
           "mode": "call_in",
           "call_seconds": 60,
           "open_seconds": 30
+        },
+        {
+          "id": "vault_hoist",
+          "name": "Vault Hoist",
+          "pos": [
+            100,
+            -170
+          ],
+          "zone": "red",
+          "mode": "fixed",
+          "kind": "crate"
         }
       ],
       "exit_roll": {
@@ -582,8 +593,9 @@
         ]
       },
       "weather": {
-        "day_length_seconds": 1200,
-        "start_hour": 17.5,
+        "day_length_seconds": 12600,
+        "start_hour": 15.0,
+        "start_hour_range": [14.0, 16.5],
         "cycle_seconds": [
           90,
           180
@@ -971,7 +983,7 @@
                 4
               ],
               "condition": [
-                0.8,
+                1.0,
                 1.0
               ],
               "scrap": 60
@@ -1159,6 +1171,17 @@
           "mode": "call_in",
           "call_seconds": 75,
           "open_seconds": 30
+        },
+        {
+          "id": "crucible_hoist",
+          "name": "Crucible Hoist",
+          "pos": [
+            -20,
+            -150
+          ],
+          "zone": "red",
+          "mode": "fixed",
+          "kind": "crate"
         }
       ],
       "exit_roll": {
@@ -1303,8 +1326,9 @@
         ]
       },
       "weather": {
-        "day_length_seconds": 1200,
-        "start_hour": 19.5,
+        "day_length_seconds": 12600,
+        "start_hour": 16.0,
+        "start_hour_range": [15.5, 17.0],
         "cycle_seconds": [
           90,
           180

@@ -666,7 +666,7 @@ func _tab_audio() -> Control:
 	var v: VBoxContainer = pv[1]
 	_section(v, "Volume")
 	_slider(v, "vol_master", "Master", 0.0, 1.0, 0.01, _pct)
-	_slider(v, "vol_sfx", "Effects (weapons, impacts, world)", 0.0, 1.0, 0.01, _pct)
+	_slider(v, "vol_sfx", "Effects (weapons, world, casino, arena)", 0.0, 1.0, 0.01, _pct)
 	_slider(v, "vol_ui", "Interface", 0.0, 1.0, 0.01, _pct)
 	_slider(v, "vol_music", "Music", 0.0, 1.0, 0.01, _pct)
 	_slider(v, "vol_ambient", "Ambience (wind, machinery, crowd)", 0.0, 1.0, 0.01, _pct)

@@ -7,10 +7,8 @@ extends Label
 ## - When a gamepad was the last device used (PadInput.using_gamepad), pad
 ##   button names are shown instead. An action with no pad button keeps its
 ##   key label.
-## - Only what's relevant now: interact / loot / pick up when there is a
-##   target, crate drop while carrying, the gadget belt when it holds a
-##   gadget, the core ability when it is ready, "hold to charge" with a heavy
-##   melee arm.
+## - Raid hints show navigation shortcuts and the crate drop key when carrying.
+##   Interaction prompts stay by the reticle. The Ring has its own control list.
 ## - Hidden (empty text) while a window or menu is up: Tab inventory, loot
 ##   window, full map, hack overlay, pause menu, death or run end.
 ## Settings > "Show control hints" still toggles the node's visibility (Hud).
@@ -85,9 +83,27 @@ func _process(_delta: float) -> void:
 ## Rebuilds the line from the current state (cheap; only re-lays out when
 ## the text actually changes).
 func refresh() -> void:
-	var t := "" if is_hidden() else wrap_entries(build_text(gather_state(), _pad(), context))
+	var t := ""
+	if not is_hidden():
+		var pad := _pad()
+		if context == "yard":
+			var p := _player()
+			t = wrap_entries(_raid_text(p != null and p.get("carried_crate") != null, pad))
+		else:
+			t = wrap_entries(build_text(gather_state(), pad, context))
 	if t != text:
 		text = t
+
+
+static func _raid_text(carrying: bool, pad: bool) -> String:
+	var entries := [
+		"%s Cargo" % key_for("inventory", pad),
+		"%s Map" % key_for("toggle_map", pad),
+		"hold %s log history" % key_for("log_history", pad),
+	]
+	if carrying:
+		entries.push_front("%s Drop crate" % key_for("drop_crate", pad))
+	return SEP.join(entries)
 
 
 ## Breaks each line only between entries (at the " · " separators), so a key

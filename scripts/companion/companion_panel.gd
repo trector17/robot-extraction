@@ -14,6 +14,7 @@ var enable_toggle: CheckButton
 var frame_pick: OptionButton
 var weapon_pick: OptionButton
 var stats_label: Label
+var icon_strip: HBoxContainer   # pictures of the fitted frame and weapon parts
 var slots_label: Label
 var buy_slot_button: Button
 var scrap_label: Label
@@ -84,11 +85,21 @@ func _build() -> void:
 	scrap_label = _label("")
 	top.add_child(scrap_label)
 
+	var stats_row := HBoxContainer.new()
+	stats_row.add_theme_constant_override("separation", 10)
+	add_child(stats_row)
+	icon_strip = HBoxContainer.new()
+	icon_strip.name = "PartIcons"
+	icon_strip.add_theme_constant_override("separation", 4)
+	icon_strip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	stats_row.add_child(icon_strip)
+
 	stats_label = _label("")
 	stats_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	stats_label.add_theme_font_size_override("font_size", 13)
 	stats_label.modulate = Color(0.8, 0.85, 0.9)
-	add_child(stats_label)
+	stats_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stats_row.add_child(stats_label)
 
 	var mid := HBoxContainer.new()
 	mid.add_theme_constant_override("separation", 8)
@@ -154,6 +165,7 @@ func refresh() -> void:
 	_fill_pick(frame_pick, CompanionData.frames(), _frame_ids, String(c["frame"]))
 	_fill_pick(weapon_pick, CompanionData.weapons(), _weapon_ids, String(c["weapon"]))
 	stats_label.text = CompanionData.describe(String(c["frame"])) + "\n" + CompanionData.describe(String(c["weapon"]))
+	_fill_icons(c)
 	var slots := int(c["slots"])
 	var rules: Array = c["rules"]
 	slots_label.text = "Chip slots: %d used / %d unlocked (max %d)" % [rules.size(), slots, CompanionData.max_slots()]
@@ -175,6 +187,32 @@ func refresh() -> void:
 	fallback.modulate = Color(0.7, 0.7, 0.7)
 	rules_box.add_child(fallback)
 	_building = false
+
+
+## Frame (shell + legs) and weapon pictures, from the cached part renders.
+func _fill_icons(c: Dictionary) -> void:
+	for child in icon_strip.get_children():
+		icon_strip.remove_child(child)
+		child.queue_free()
+	var f := CompanionData.get_def(String(c["frame"]))
+	var w := CompanionData.get_def(String(c["weapon"]))
+	var shown := [[String(f.get("chassis", "")), String(f.get("name", ""))], [String(f.get("legs", "")), String(f.get("name", ""))],
+		[String(w.get("part", "")), String(w.get("name", ""))]]
+	for e in shown:
+		var id := String(e[0])
+		if id == "" or PartDB.get_part(id).is_empty():
+			continue
+		var frame := PanelContainer.new()
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.06, 0.07, 0.09)
+		sb.border_color = Color(0.3, 0.34, 0.4)
+		sb.set_border_width_all(1)
+		sb.set_corner_radius_all(5)
+		sb.set_content_margin_all(2)
+		frame.add_theme_stylebox_override("panel", sb)
+		frame.tooltip_text = "%s: %s" % [String(e[1]), PartDB.part_name(id)]
+		frame.add_child(ItemIconRect.make("part", id, Vector2(38, 38), InvItems.part_size(id)))
+		icon_strip.add_child(frame)
 
 
 func _fill_pick(pick: OptionButton, defs: Array, ids: Array[String], current: String) -> void:

@@ -21,7 +21,7 @@ const SFX_BUS := "SFX"
 const MUSIC_BUS := "Music"
 const AMB_BUS := "Ambient"
 const POOL_2D := 5          # per bus
-const POOL_3D := 6
+const POOL_3D := 12
 const STEP_RANGE := 24.0    # AI footsteps beyond this are not played
 const COMBAT_HOLD := 8.0    # seconds of tension after the last shot / hit
 const FADE_PER_S := 0.45    # linear volume change per second (beds, music)
@@ -57,6 +57,8 @@ var _loot_t: float = -1.0
 var _loot_tier: int = -1
 var _preview_t: float = -1.0
 var _gate_t: float = -1.0
+var _cue_t: Dictionary = {}          # sound -> last time played (rate limit)
+var _pilot_phase: float = 0.0
 var _pools: Dictionary = {}        # bus -> Array[AudioStreamPlayer]
 var _next: Dictionary = {}         # bus -> int
 var _pool3d: Array[AudioStreamPlayer3D] = []
@@ -101,10 +103,11 @@ func _ready() -> void:
 		var p3 := AudioStreamPlayer3D.new()
 		p3.bus = SFX_BUS
 		p3.unit_size = 8.0
-		p3.max_distance = STEP_RANGE * 2.0
+		p3.max_distance = 70.0
 		add_child(p3)
 		_pool3d.append(p3)
 	_queue(SoundSynth.ONE_SHOTS)
+	_queue(SoundSynthExtra.NAMES)
 
 
 func _exit_tree() -> void:
@@ -258,6 +261,12 @@ func ability(robot: Node, gadget: bool = false) -> void:
 ## The player's own steps play in the headset; nearby bots positionally.
 func footstep(robot: Node3D, kind: String, stride: float) -> void:
 	_count("footfall")
+	# Robot footfalls only in raids and the Ring. In the hub / garage every
+	# idle and walking bot (plaza crowd, lineup wall, previews) stepped at
+	# once and it read as a swooshing wash (Tyler 12/17).
+	if not context in ["yard", "red", "ring", ""]:   # "" = no world (tests)
+		_count("footfall_offworld")
+		return
 	var sound := "step_" + (kind if kind in ["biped", "quad", "spider"] else "biped")
 	var pitch := 1.0 if kind != "spider" else _rng.randf_range(0.9, 1.15)
 	if robot == null or _gname(robot) == &"PlayerRobot":
@@ -289,6 +298,79 @@ func combat_ping() -> void:
 func in_combat() -> bool:
 	return _now < _combat_until
 
+# ----------------------------------------------------------- second pass
+## Hub, casino, arena, loot handling, movement, workshop and arcade sounds
+## (SoundSynthExtra). Every cue is rate-limited per sound so a payout that
+## moves ten chip stacks on one frame plays once, not ten times.
+const CUE_GAP := 0.05
+const CUE_RANGE := 30.0
+
+
+func _cue_ok(sound: String, gap: float) -> bool:
+	if _now - float(_cue_t.get(sound, -100.0)) < gap:
+		_count(sound + "_skipped")
+		return false
+	_cue_t[sound] = _now
+	return true
+
+
+## Headset / non-positional cue on the SFX bus.
+func cue(sound: String, volume_db: float = 0.0, pitch: float = 1.0, gap: float = CUE_GAP) -> void:
+	if _cue_ok(sound, gap):
+		play(sound, SFX_BUS, volume_db, pitch)
+
+
+## Positional cue at a Node3D or a Vector3, skipped beyond `range_m` from
+## the camera (other tables across the casino stay quiet).
+func cue_at(sound: String, where: Variant, volume_db: float = 0.0, range_m: float = CUE_RANGE, gap: float = CUE_GAP, pitch: float = 1.0) -> void:
+	var pos: Vector3
+	if where is Node3D:
+		if not is_instance_valid(where) or not (where as Node3D).is_inside_tree():
+			return
+		pos = (where as Node3D).global_position
+	elif where is Vector3:
+		pos = where
+	else:
+		return
+	if not silent and not _near_camera(pos, range_m):
+		return
+	if _cue_ok(sound, gap):
+		play_at(sound, pos, volume_db, pitch)
+
+
+## Same as cue_at, for static helpers that only have a node: finds the
+## autoload through the node's tree (no-op outside a tree).
+static func cue_from(node: Node, sound: String, volume_db: float = 0.0, range_m: float = CUE_RANGE) -> void:
+	if node == null or not node.is_inside_tree():
+		return
+	var sk := node.get_tree().root.get_node_or_null("SoundKit")
+	if sk:
+		sk.call("cue_at", sound, node, volume_db, range_m)
+
+
+## Result of a gamble for the player: net Chips won (>0), lost (<0), push (0).
+func gamble_result(net: int, big: bool = false) -> void:
+	if net > 0:
+		cue("win_big" if big else "win_small", -4.0 if big else -6.0, 1.0, 0.5)
+		if big:
+			cue("coin_shower", -8.0, 1.0, 0.5)
+	elif net < 0:
+		cue("lose", -9.0, 1.0, 0.5)
+
+
+## The hub pilot walked: call every frame with the walk animation clock;
+## a step plays each time a foot comes down (half a swing cycle).
+func pilot_walk(anim_t: float, speed01: float) -> void:
+	if speed01 < 0.15:
+		_pilot_phase = floorf(anim_t * 9.0 / PI)
+		return
+	var ph := floorf(anim_t * 9.0 / PI)   # PilotModel swings sin(t * 9)
+	if ph != _pilot_phase:
+		_pilot_phase = ph
+		_count("pilot_footfall")
+		if _cue_ok("pilot_step", 0.12):
+			play("pilot_step", SFX_BUS, -17.0 + 5.0 * speed01, _rng.randf_range(0.92, 1.08))
+
 
 # ----------------------------------------------------------- discovery
 static func _gname(n: Object) -> StringName:
@@ -307,6 +389,8 @@ func _on_node_added(n: Node) -> void:
 		&"PlayerRobot":
 			n.connect("weapon_fired", _on_player_fired)
 			n.connect("damaged", _on_player_damaged)
+			if n.has_signal("dashed"):
+				n.connect("dashed", _on_player_dashed)
 		&"CoreAbility":
 			n.connect("used", _on_ability_used.bind(n))
 		&"GadgetBelt":
@@ -363,6 +447,10 @@ func _on_button_input(ev: InputEvent, b: BaseButton) -> void:
 
 func _on_player_fired(_slot: String, _from: Vector3, _to: Vector3) -> void:
 	combat_ping()
+
+
+func _on_player_dashed(_dir: Vector3) -> void:
+	cue("dash", -4.0)
 
 
 func _on_player_damaged(_slot: String, _attacker: Variant) -> void:
@@ -433,6 +521,14 @@ func update_context() -> void:
 		context = "hub"
 		bed_targets = {"crowd": 1.0, "hum": 0.3}
 		pad_target = 1.0
+		# Indoors (Pilot Bay, Base, hangar) there is no crowd: the crowd bed
+		# read as a constant swoosh there (Tyler 12/17). Hum only.
+		var pl: Variant = w.get("pilot")
+		if pl is Node3D and w.has_method("zone_at"):
+			var zone := String(w.call("zone_at", (pl as Node3D).global_position))
+			if zone in ["pilot_bay", "base", "hangar"]:
+				context = "hub_indoor"
+				bed_targets = {"hum": 0.6}
 	elif path.ends_with("garage.gd"):
 		context = "garage"
 		bed_targets = {"hum": 0.7}

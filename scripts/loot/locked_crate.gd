@@ -3,7 +3,7 @@ extends Node3D
 ## A heavy locked crate lying in the world. The player hauls it out to put
 ## it in the Vault (opened later at base with a cracking tool). Hold [E]
 ## for PICKUP_TIME to lift it; while carried the bot moves at
-## CARRY_SPEED_MULT, its right arm is busy, and [G] drops it. Only one
+## CARRY_SPEED_MULT (both arms still work), and [G] drops it. Only one
 ## crate can be carried at a time. Carry logic lives in LootInteract.
 
 const GROUP := "locked_crates"

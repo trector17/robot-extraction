@@ -446,6 +446,7 @@ func _test_loot_window() -> void:
 	var ls := LootScreen.new().setup(p, box)
 	add_child(ls)
 	await _frames(2)
+	ls.reveal_all()  # items start unidentified; skip the search here
 	ls._on_bag_double_clicked(Vector2i.ZERO, body_key)
 	check(ls.hold_key == body_key and ls.hold_panel.visible and ls.hold_grid.bag != null, "loot window: double-click a chassis in the bag opens its hold")
 	var keys := {}
@@ -497,6 +498,7 @@ func _test_loot_window() -> void:
 	LootVault.run_items["copper_coil"] = 1
 	box.keep_leftovers(box.contents + [{"kind": "item", "id": "copper_coil", "amount": 1}])
 	ls.refresh()
+	ls.reveal_all()
 	var lc := ""
 	for e in ls.source_entries():
 		if String(e["id"]) == "copper_coil":
@@ -514,6 +516,7 @@ func _test_loot_window() -> void:
 	check(have % InvItems.stack_size("copper_coil") != 0 and Holds.bag(body).find_spot(Vector2i.ONE).is_empty(), "hold is full with a partial coil stack (%d)" % have)
 	box.keep_leftovers(box.contents + [{"kind": "item", "id": "copper_coil", "amount": 1}])
 	ls.refresh()
+	ls.reveal_all()
 	for e in ls.source_entries():
 		if String(e["id"]) == "copper_coil":
 			lc = String(e["key"])
@@ -528,7 +531,7 @@ func _test_loot_window() -> void:
 	ls.close()
 	ls.queue_free()
 	await _frames(1)
-	# Wreck: a stripped part lands in the hold when the timer ends
+	# Wreck: a stripped part lands in the hold at once
 	var enemy: Robot = null
 	for e in get_tree().get_nodes_in_group("enemies"):
 		enemy = e as Robot
@@ -539,6 +542,7 @@ func _test_loot_window() -> void:
 	var wl := LootScreen.new().setup(p, enemy)
 	add_child(wl)
 	await _frames(2)
+	wl.reveal_all()  # items start unidentified; skip the search here
 	body.erase("hold")  # empty it again for the strip test
 	wl.open_hold(body_key)
 	var target := {}
@@ -550,9 +554,8 @@ func _test_loot_window() -> void:
 	if not target.is_empty():
 		var before := Holds.count(body)
 		var bag_parts := p.cargo_parts.size()
-		check(wl.take_into(String(target["key"]), body) == "" and not wl.strip_job.is_empty(), "wreck: moving a part into the hold starts its strip timer")
-		wl.strip_job["t"] = 999.0
-		await _frames(3)
+		check(wl.take_into(String(target["key"]), body) == "" and wl.strip_job.is_empty(), "wreck: moving a part into the hold takes it at once (no strip timer)")
+		await _frames(1)
 		check(Holds.count(body) == before + 1 and p.cargo_parts.size() == bag_parts, "wreck: the stripped part lands in the hold, not the bag")
 	wl.close()
 	wl.queue_free()

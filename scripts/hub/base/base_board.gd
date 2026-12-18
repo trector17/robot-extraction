@@ -9,7 +9,7 @@ extends Node3D
 ## history in HubState.flags["base_run_log"]: each time the hub is built after
 ## a new run, that run's report is appended.
 
-const POS := Vector3(-13.6, 0, 19.5)
+const POS := Vector3(-13.6, 0, 16.4)
 const LOG_KEY := "base_run_log"
 const SEEN_KEY := "base_runs_seen"
 const LOG_MAX := 10

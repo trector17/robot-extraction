@@ -2,14 +2,23 @@ class_name LootScreen
 extends Control
 ## Looter-shooter loot window: what you're looting on the left (a searched
 ## container, a loot bag, or a fallen robot's salvage), your cargo bag on
-## the right. Drag items between them (or click to pick up, click to drop),
-## right-click to send an item straight across, F to take everything.
+## the right. Press and drag items between them (a plain click only shows
+## an item's details), double-click a loot item to put it straight in the
+## bag, right-click to send an item straight across, F to take everything.
 ##
 ## Containers: loose items move instantly both ways (you can stash things
 ## back in a container). Scrap, gadgets and locked crates never take grid
 ## space; they're handed over when the container opens, as before.
-## Fallen robots: each part still has to be cut free. Moving one to the bag
-## starts its strip timer on the tile; the robot stays exposed meanwhile.
+## Fallen robots: parts come off instantly too (no strip timer), as long as
+## there's room in the bag.
+##
+## Search: everything inside starts as a grey "?" tile in its real footprint.
+## While the window is open the items are revealed one at a time, top-left
+## first; each takes data/loot.json "reveal" seconds (base + per_tier x tier).
+## A revealed item can be taken right away while the rest keep searching.
+## Progress lives on the drop / salvage dicts themselves ("_seen" and
+## "_search_t"), so closing pauses the search and reopening resumes it.
+## Hidden items can't be taken, dragged, double-clicked or taken by Take All.
 ##
 ## The robot stops while the window is open (Tab / Esc / E closes it), and it
 ## closes by itself if you die, get knocked out of reach or the run ends.
@@ -35,6 +44,15 @@ var bag_title: Label
 var capacity_label: Label
 var message_label: Label
 var take_all_btn: Button
+## Drop button for the selected bag item (CargoOps.drop, like the Tab bag).
+var drop_btn: Button
+## Bag key selected by a click ("" = none). Drop acts on it.
+var sel_key: String = ""
+## Part clicked for the "vs fitted" panel: side ("loot" / "bag" / "hold") + key.
+var cmp_side: String = ""
+var cmp_key: String = ""
+var compare_label: RichTextLabel
+var _sel_id: String = ""
 
 var _loot_bag: GridBag
 var _loot_entries: Array = []
@@ -130,6 +148,7 @@ func _build() -> void:
 	loot_grid = _grid_panel(body, "loot")
 	bag_grid = _grid_panel(body, "bag")
 	bag_grid.cell_double_clicked.connect(_on_bag_double_clicked)
+	loot_grid.cell_double_clicked.connect(_on_loot_double_clicked)
 	hold_grid = _grid_panel(body, "hold")
 	hold_panel = hold_grid.get_parent().get_parent().get_parent()
 	hold_panel.size_flags_stretch_ratio = 0.62
@@ -144,8 +163,28 @@ func _build() -> void:
 	dp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bottom.add_child(dp)
 	details = Style.rich(A11y.fs(16))  # C55: text size
+	# Fixed height (no fit-to-text): a details box that grew on hover moved
+	# the grids under the cursor and made the hover flicker.
+	details.fit_content = false
+	details.clip_contents = true
 	dp.add_child(details)
-	_hint_kbm = "Drag items across (or click, then click a cell) · Right-click: send it straight across · Double-click a chassis in your bag to open its hold · Drop loot on a chassis to store it inside · R rotate · F take all · Tab / Esc close"
+	# "vs fitted" comparison for the clicked part (loot or bag), fixed size.
+	var cs := ScrollContainer.new()
+	cs.name = "CompareScroll"
+	cs.custom_minimum_size = Vector2(400, 118)
+	cs.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	bottom.add_child(cs)
+	compare_label = Style.rich(A11y.fs(14))
+	compare_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cs.add_child(compare_label)
+	drop_btn = Style.button("DROP  [G]", 14)
+	drop_btn.custom_minimum_size = Vector2(150, 36)
+	drop_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	drop_btn.tooltip_text = "Drop the selected bag item. Parts land on the ground; valuables and mods are left behind.\nOr drag it out of the window."
+	drop_btn.disabled = true
+	drop_btn.pressed.connect(func() -> void: drop_bag_item(sel_key))
+	bottom.add_child(drop_btn)
+	_hint_kbm = "Double-click loot to put it in your bag · Press and drag items to move them · Drag a bag item out of the window (or select it and press G) to drop it · Right-click: send it straight across · Double-click a chassis in your bag to open its hold · Drop loot on a chassis to store it inside · R rotate · F take all · Tab / Esc close"
 	var hint := Style.label(_hint_kbm, 13, Style.TEXT_FAINT)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	root.add_child(hint)
@@ -215,7 +254,11 @@ func _grid_panel(parent: Control, side: String) -> Control:
 	area.resized.connect(func() -> void:
 		g.fit_into(area.size - Vector2(14, 2))
 		_center(g, area))
+	g.drag_to_move = true
 	g.cell_clicked.connect(_on_clicked.bind(side))
+	g.item_pressed.connect(_on_item_pressed.bind(side))
+	g.drag_started.connect(_on_drag_started.bind(side))
+	g.drag_released.connect(_on_drag_released.bind(side))
 	g.cell_right_clicked.connect(_on_right_clicked.bind(side))
 	g.hover_changed.connect(func(k: String) -> void:
 		if k != "":
@@ -232,6 +275,8 @@ func _grid_panel(parent: Control, side: String) -> Control:
 
 ## C29: per-cell Credits and the compare arrow for one tile (HaulValue).
 func _value_mark(e: Dictionary) -> Dictionary:
+	if e.has("src") and is_hidden(String(e.get("key", ""))):
+		return {}
 	return {"per_cell": HaulValue.per_cell(e), "cmp": HaulValue.compare(e, player.part_instances) if player != null else 0}
 
 
@@ -383,6 +428,15 @@ func refresh() -> void:
 	capacity_label.text = "%d / %d cells · %d Scrap · %s" % [_bag.used_cells(), _bag.total_cells(), player.cargo_scrap, HaulValue.haul_text(player)]
 	loot_grid.caption = "EMPTY" if _loot_entries.is_empty() else ""
 	take_all_btn.disabled = _loot_entries.is_empty()
+	if cmp_key != "" and entry_of(cmp_side, cmp_key).is_empty():
+		cmp_key = ""
+	_refresh_compare()
+	# Bag keys can shift after a transfer: keep the selection only if it
+	# still names the same thing.
+	if sel_key != "" and String(entry_of("bag", sel_key).get("id", "")) != _sel_id:
+		_select_bag("")
+	else:
+		_select_bag(sel_key)
 	_sync_held_view()
 	_sync_progress()
 	_refresh_details()
@@ -430,13 +484,133 @@ func _on_bag_double_clicked(cell: Vector2i, key: String) -> void:
 	if held.is_empty() or String(held.get("key", "")) == key:
 		if String(e.get("kind", "")) == "part" and Holds.is_container(e.get("ref")):
 			_press = {}
-			_clear_held()  # the first click of the double-click picked it up
+			_clear_held()
 			if hold_key == key:
 				close_hold()
 			else:
 				open_hold(key)
 			return
-	_on_clicked(cell, key, "bag")
+	if not held.is_empty():
+		_on_clicked(cell, key, "bag")
+
+
+## Double-click a loot item: straight into the bag if there's room.
+func _on_loot_double_clicked(cell: Vector2i, key: String) -> void:
+	if not held.is_empty():
+		_on_clicked(cell, key, "loot")
+		return
+	if key == "":
+		return
+	quick_take(key)
+
+
+## Takes one loot entry into the first free bag spot right away. Returns ""
+## or an error (shown as the message, e.g. "No room in the bag").
+func quick_take(key: String) -> String:
+	_press = {}
+	var err := take(key)
+	if err != "":
+		_msg(err, false)
+	refresh()
+	return err
+
+
+## Left press on a tile (drag grids): just show it; no pick-up yet.
+func _on_item_pressed(_cell: Vector2i, key: String, side: String) -> void:
+	_press = {}
+	hover_side = side
+	hover_key = key
+	_select_bag(key if side == "bag" else "")
+	cmp_side = side
+	cmp_key = key
+	_refresh_compare()
+	_refresh_details()
+
+
+## Compares the clicked part (a revealed loot part or one in your bag) with
+## the part your robot wears in that slot (RaidCompare).
+func _refresh_compare() -> void:
+	if compare_label == null:
+		return
+	var e := entry_of(cmp_side, cmp_key) if cmp_key != "" else {}
+	if cmp_side == "loot" and cmp_key != "" and is_hidden(cmp_key):
+		compare_label.text = "[color=%s]Still searching that one.[/color]" % Style.hex(Style.TEXT_FAINT)
+		return
+	if e.is_empty() or String(e.get("kind", "")) != "part":
+		compare_label.text = "[color=%s]Click a part to compare it with the part you're wearing.[/color]" % Style.hex(Style.TEXT_FAINT)
+		return
+	var inst: Dictionary = e.get("ref", {}) if e.get("ref") is Dictionary else {}
+	compare_label.text = RaidCompare.text(player, String(e["id"]), inst)
+
+
+func _select_bag(key: String) -> void:
+	sel_key = key
+	_sel_id = String(entry_of("bag", key).get("id", "")) if key != "" else ""
+	if bag_grid != null:
+		bag_grid.selected_key = key
+		bag_grid.queue_redraw()
+	if drop_btn != null:
+		drop_btn.disabled = key == "" or entry_of("bag", key).is_empty()
+
+
+## Drops one of your own bag items (parts land on the ground beside you,
+## valuables and mods are left behind), like Drop in the Tab inventory.
+## Never touches the container or its search. Returns the log message.
+func drop_bag_item(key: String) -> String:
+	if key == "" or entry_of("bag", key).is_empty():
+		return ""
+	if not held.is_empty() and String(held["key"]) == key:
+		_clear_held()
+	var e := entry_of("bag", key)
+	var inside := Holds.count(e.get("ref", {})) if Holds.is_container(e.get("ref")) else 0
+	var msg := CargoOps.drop(player, key)
+	if msg != "" and inside > 0:
+		msg = msg.trim_suffix(".") + " with %d thing%s inside." % [inside, "" if inside == 1 else "s"]
+	_select_bag("")
+	if hover_side == "bag" and hover_key == key:
+		hover_key = ""
+		hover_side = ""
+	_msg(msg, true)
+	refresh()
+	return msg
+
+
+## The press moved far enough: lift the item so it follows the cursor.
+func _on_drag_started(_cell: Vector2i, key: String, side: String) -> void:
+	if held.is_empty():
+		pick_up(side, key)
+
+
+## End of a drag: drop on whichever grid is under the cursor. Outside every
+## grid, or a spot that doesn't fit, puts it back where it was.
+func _on_drag_released(gpos: Vector2, _inside: bool, _from_side: String) -> void:
+	if held.is_empty():
+		return   # cancelled mid-drag
+	var err := drop_held_at(gpos)
+	# A bag item dragged off every grid is dropped (parts on the ground).
+	if err == OUTSIDE and String(held.get("side", "")) == "bag":
+		var k := String(held["key"])
+		_clear_held()
+		drop_bag_item(k)
+		return
+	if not held.is_empty():
+		_clear_held()
+		_refresh_details()
+
+
+func drop_held_at(gpos: Vector2) -> String:
+	for side in _sides():
+		var g: Control = grid_of(side)
+		if not g.is_visible_in_tree():
+			continue
+		var c: Vector2i = g.cell_at_global(gpos)
+		if c == Vector2i(-1, -1):
+			continue
+		return place_held(side, g.held_origin(c), c)
+	return OUTSIDE
+
+
+const OUTSIDE := "Dropped outside the grids."
 
 
 func _msg(text: String, ok: bool = true) -> void:
@@ -451,10 +625,14 @@ func _refresh_details() -> void:
 	if not held.is_empty():
 		e = held["entry"]
 	elif hover_key != "":
+		if hover_side == "loot" and is_hidden(hover_key):
+			details.text = "[color=%s][b]Unknown item[/b]\n%s[/color]" % [Style.hex(Style.TEXT_DIM),
+				"Searching it now..." if hover_key == _search_key else "Waiting to be searched. Items are searched one at a time, top-left first."]
+			return
 		e = entry_of(hover_side, hover_key)
 	if e.is_empty():
-		var extra := "  Each part has to be cut free: moving one to the bag starts its strip timer." if is_wreck else "  You can also put things back in here."
-		details.text = "[color=%s]Drag loot into your cargo bag, or right-click to send it across.%s[/color]" % [Style.hex(Style.TEXT_DIM), extra]
+		var extra := "" if is_wreck else "  You can also put things back in here."
+		details.text = "[color=%s]Double-click loot to put it in your cargo bag, or drag it across.%s[/color]" % [Style.hex(Style.TEXT_DIM), extra]
 		return
 	var lines := InvItems.describe(e).split("\n")
 	var col := Style.tier_color(InvItems.tier_of(e))
@@ -491,6 +669,9 @@ func _clear_held() -> void:
 
 
 func pick_up(side: String, key: String) -> bool:
+	if side == "loot" and is_hidden(key):
+		_msg(STILL_SEARCHING, false)
+		return false
 	var e := entry_of(side, key)
 	if e.is_empty() or (not strip_job.is_empty() and String(strip_job["key"]) == key):
 		return false
@@ -629,6 +810,8 @@ func take(key: String, cell: Vector2i = Vector2i(-1, -1), rot: bool = false) -> 
 	var e := entry_of("loot", key)
 	if e.is_empty():
 		return "That's gone."
+	if is_hidden(key):
+		return STILL_SEARCHING
 	var size: Vector2i = e["size"]
 	var bag := player.cargo_bag()
 	var at_cell := cell != Vector2i(-1, -1)
@@ -699,6 +882,8 @@ func take_into(key: String, container: Dictionary, cell: Vector2i = Vector2i(-1,
 	var e := entry_of("loot", key)
 	if e.is_empty():
 		return "That's gone."
+	if is_hidden(key):
+		return STILL_SEARCHING
 	var why := Holds.accept_error(container, e)
 	if why != "":
 		return why
@@ -800,6 +985,7 @@ func put_back(key: String, cell: Vector2i = Vector2i(-1, -1), rot: bool = false)
 	player.cargo_layout.erase(key)
 	if not d.has("_lk"):
 		d["_lk"] = _new_lk()
+	d["_seen"] = true  # you know what you put back
 	new_base = String(d["_lk"])
 	if not contents.has(d):
 		contents.append(d)
@@ -814,7 +1000,8 @@ func put_back(key: String, cell: Vector2i = Vector2i(-1, -1), rot: bool = false)
 ## Takes everything that fits (wreck parts queue up their strip timers).
 func take_all() -> int:
 	var n := 0
-	var entries := source_entries()
+	var entries := source_entries().filter(func(x: Dictionary) -> bool: return not is_hidden(String(x["key"])))
+	var still := source_entries().size() - entries.size()
 	entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		var sa: Vector2i = a["size"]
 		var sb: Vector2i = b["size"]
@@ -828,7 +1015,7 @@ func take_all() -> int:
 			n += 1
 		else:
 			failed += 1
-	_msg("Took %d item%s.%s" % [n, "" if n == 1 else "s", "  %d didn't fit." % failed if failed > 0 else ""], failed == 0)
+	_msg("Took %d item%s.%s%s" % [n, "" if n == 1 else "s", "  %d didn't fit." % failed if failed > 0 else "", "  %d still being searched." % still if still > 0 else ""], failed == 0)
 	refresh()
 	return n
 
@@ -874,7 +1061,7 @@ func _take_all_wreck(entries: Array) -> int:
 	_next_strip()
 	if queued == 0:
 		_ta_report()
-	elif not _ta_left.is_empty():
+	elif _ta_active and not _ta_left.is_empty():
 		_msg("Stripping %d part%s. %s" % [queued, "" if queued == 1 else "s", _ta_left_text()], false)
 	refresh()
 	return queued
@@ -914,9 +1101,121 @@ func _new_key(before: Dictionary) -> String:
 	return ""
 
 
+# ----------------------------------------------------------------- search
+const STILL_SEARCHING := "Still searching that one."
+## Loot key being searched right now ("" = nothing hidden left).
+var _search_key: String = ""
+
+
+## True while a loot entry is still unidentified (grey "?" tile).
+func is_hidden(key: String) -> bool:
+	var src := _find_src(key)
+	return not src.is_empty() and not bool(src.get("_seen", false))
+
+
+static func reveal_cfg() -> Dictionary:
+	return Loot.section("reveal")
+
+
+## Seconds to identify one loot entry: base + per_tier x tier, sped up by
+## the Quick Hands (search_speed) perk.
+func reveal_time(e: Dictionary) -> float:
+	var cfg := reveal_cfg()
+	var t := float(cfg.get("base", 0.4)) + float(cfg.get("per_tier", 0.25)) * float(InvItems.tier_of(e))
+	return t / maxf(0.05, Perks.mult("search_speed"))
+
+
+## Hidden loot keys in search order: top-left first (row, then column).
+func hidden_keys() -> Array:
+	var out: Array = []
+	if _loot_bag == null:
+		return out
+	for k in _loot_bag.items:
+		if is_hidden(String(k)):
+			out.append(String(k))
+	out.sort_custom(func(a: String, b: String) -> bool:
+		var ra := _loot_bag.rect_of(a).position
+		var rb := _loot_bag.rect_of(b).position
+		return ra.y < rb.y or (ra.y == rb.y and ra.x < rb.x))
+	return out
+
+
+## Advances the search of the next hidden item; reveals it when its time is
+## up. Taking other (revealed) items never resets it: the timer lives on the
+## item's own dict.
+func _tick_reveal(delta: float) -> void:
+	var order := hidden_keys()
+	_search_key = String(order[0]) if not order.is_empty() else ""
+	if _search_key == "":
+		_sync_reveal_view()
+		return
+	var src := _find_src(_search_key)
+	var e := entry_of("loot", _search_key)
+	var need := reveal_time(e)
+	var t := float(src.get("_search_t", 0.0)) + delta
+	if t < need:
+		src["_search_t"] = t
+		_sync_reveal_view()
+		return
+	src["_seen"] = true
+	src.erase("_search_t")
+	var tier := InvItems.tier_of(e)
+	if tier >= int(reveal_cfg().get("flash_tier", 3)):
+		loot_grid.flash[_search_key] = 1.0
+	SoundKit.loot(tier)  # C50: same chime as a pickup, by tier
+	var revealed := _search_key
+	_search_key = ""
+	_sync_reveal_view()
+	if hover_side == "loot" and hover_key == revealed:
+		_refresh_details()
+	if cmp_side == "loot" and cmp_key == revealed:
+		_refresh_compare()
+	# Any time left over carries into the next item.
+	var spare := t - need
+	if spare > 0.0 and not hidden_keys().is_empty():
+		_tick_reveal(spare)
+
+
+## Test / debug helper: reveals every hidden item at once.
+func reveal_all() -> void:
+	for k in hidden_keys():
+		_find_src(String(k))["_seen"] = true
+	_sync_reveal_view()
+
+
+func _sync_reveal_view() -> void:
+	if loot_grid == null:
+		return
+	var hid := {}
+	for k in hidden_keys():
+		hid[k] = true
+	if _search_key != "" and not hid.has(_search_key):
+		_search_key = ""
+	loot_grid.unknown = hid
+	loot_grid.searching_key = _search_key
+	for pk in loot_grid.progress.keys():
+		if not hid.has(pk):
+			loot_grid.progress.erase(pk)
+	if _search_key != "":
+		loot_grid.progress[_search_key] = float(_find_src(_search_key).get("_search_t", 0.0)) / maxf(0.01, reveal_time(entry_of("loot", _search_key)))
+	loot_grid.queue_redraw()
+
+
+func _decay_flash(delta: float) -> void:
+	if loot_grid == null or loot_grid.flash.is_empty():
+		return
+	for k in loot_grid.flash.keys():
+		loot_grid.flash[k] = float(loot_grid.flash[k]) - delta * 1.6
+		if float(loot_grid.flash[k]) <= 0.0:
+			loot_grid.flash.erase(k)
+	loot_grid.queue_redraw()
+
+
 # ----------------------------------------------------------------- stripping
+## Parts come off a wreck at once (no strip timer): looting is quick, the
+## risk is standing in the open with the window up.
 func strip_time() -> float:
-	return PlayerRobot.STRIP_TIME / maxf(0.05, Perks.mult("strip_speed"))  # progression: Quick Hands
+	return 0.0
 
 
 func _start_strip(e: Dictionary, cell: Vector2i, rot: bool, into: Dictionary = {}, batch: bool = false) -> String:
@@ -931,6 +1230,8 @@ func _start_strip(e: Dictionary, cell: Vector2i, rot: bool, into: Dictionary = {
 		note = "  (%d didn't fit)" % _ta_left.size()
 	_msg("Stripping %s...%s" % [PartDB.part_name(String(e["id"])), note])
 	_sync_progress()
+	if float(strip_job["need"]) <= 0.0:
+		_finish_strip()
 	return ""
 
 
@@ -972,6 +1273,7 @@ func _drop_bag_bound_strips() -> void:
 
 func _sync_progress() -> void:
 	loot_grid.progress = {}
+	_sync_reveal_view()
 	if not strip_job.is_empty():
 		loot_grid.progress[String(strip_job["key"])] = float(strip_job["t"]) / maxf(0.01, float(strip_job["need"]))
 	loot_grid.queue_redraw()
@@ -1060,6 +1362,8 @@ func _process(delta: float) -> void:
 	if _hint_label != null and PadInputScript.using_gamepad != _hint_pad:
 		_hint_pad = PadInputScript.using_gamepad
 		_hint_label.text = PadGridNav.hint("View take all") if _hint_pad else _hint_kbm
+	_tick_reveal(delta)
+	_decay_flash(delta)
 	# Cutting only progresses while the robot can work (not staggered or in
 	# thermal shutdown), same as the old hold-to-strip.
 	if not strip_job.is_empty() and player.can_act():
@@ -1102,6 +1406,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			take_all()
 			get_viewport().set_input_as_handled()
 			return
+	# Drop (G, the same key as dropping a crate; the robot is paused while
+	# the window is open): the selected bag item, else the hovered one.
+	if InputMap.has_action(LockedCrate.DROP_ACTION) and event.is_action_pressed(LockedCrate.DROP_ACTION) and held.is_empty():
+		var dk := sel_key if sel_key != "" else (hover_key if hover_side == "bag" else "")
+		if dk != "":
+			drop_bag_item(dk)
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed("release_mouse"):
 		if not held.is_empty():
 			_clear_held()

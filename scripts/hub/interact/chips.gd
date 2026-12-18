@@ -220,6 +220,7 @@ static func stack_amount(stack: Node3D) -> int:
 
 ## Slides a stack to a new local position (and optionally frees it after).
 static func slide(stack: Node3D, to: Vector3, duration: float = 0.45, free_after: bool = false) -> Tween:
+	SoundKit.cue_from(stack, "chip_slide", -8.0)
 	var tw := stack.create_tween()
 	tw.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_property(stack, "position", to, duration)
@@ -233,4 +234,5 @@ static func drop_in(stack: Node3D, height: float = 0.25) -> void:
 	var target := stack.position
 	stack.position = target + Vector3(0, height, 0)
 	var tw := stack.create_tween()
+	tw.tween_callback(func() -> void: SoundKit.cue_from(stack, "chip_clack", -6.0)).set_delay(0.12)
 	tw.tween_property(stack, "position", target, 0.22).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)

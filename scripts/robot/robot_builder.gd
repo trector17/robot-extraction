@@ -299,12 +299,10 @@ static func build(root: Node3D, loadout: Dictionary, team: String) -> Dictionary
 		# Shoulder mount: a chamfered housing with a joint cap on the outside.
 		add_plate(pv, Vector3(0.34, 0.46, 0.48), Vector3.ZERO, col.darkened(0.25), "secondary")
 		add_rod(pv, 0.13, 0.08, Vector3(sx * 0.19, 0, 0), Vector3(0, 0, PI / 2), DARK)
-		var muzzle_z := _build_weapon(pv, look_of(w), col, anim)
+		var look := look_of(w)
+		var muzzle_z := _build_weapon(pv, look, col, anim)
 		TierStyle.apply(pv, int(w.get("tier", 1)), String(loadout.get(slot, "")), true, false)
-		var muzzle := Node3D.new()
-		muzzle.position = Vector3(0, 0, muzzle_z)
-		pv.add_child(muzzle)
-		info.muzzles[slot] = muzzle
+		info.muzzles[slot] = _weapon_muzzle(pv, look, muzzle_z)
 		var shape := BoxShape3D.new()
 		shape.size = Vector3(0.55, 0.6, 1.3)
 		info.slots[slot] = {"pivot": pv, "shape": shape, "pos": pv.position + Vector3(0, 0, -0.45)}
@@ -608,11 +606,11 @@ static func _build_wheels(pv: Node3D, cs: Vector3, leg_h: float, col: Color, tie
 			for k in 3:
 				var spoke := add_plate(wheel, Vector3(0.04, r * 1.1, 0.06), Vector3(sx * 0.135, 0, 0), DARK, "trim")
 				spoke.rotation = Vector3(TAU * k / 3.0, 0, 0)
-			for k in 10:
-				var lug := add_plate(wheel, Vector3(0.25, 0.05, 0.08), Vector3.ZERO, RUBBER, "none")
-				var ang := TAU * k / 10.0
-				lug.position = Vector3(0, sin(ang) * r, cos(ang) * r)
-				lug.rotation = Vector3(-ang, 0, 0)
+			var tread := MeshInstance3D.new()
+			tread.mesh = MeshKit.tread(r)
+			tread.material_override = make_mat(Color("292625"), false, 1.0, "rubber")
+			_finish(tread, wheel, Vector3.ZERO, Color("292625"), "none")
+			add_torus(wheel, r * 0.56, r * 0.7, Vector3(sx * 0.13, 0, 0), Vector3(0, 0, PI / 2), Color("ce812b"))
 			anim.wheels.append({"node": wheel, "radius": r})
 			# Mudguard.
 			add_plate(pv, Vector3(0.3, 0.05, 0.62), Vector3(c.x, r * 2 + 0.06, c.z), col, "primary")
@@ -742,6 +740,48 @@ static func _build_locomotion(pv: Node3D, leg_type: String, csize: Vector3, leg_
 					add_cone(pv, 0.21, 0.21, 0.04, nozzle, Vector3(tilt, 0, 0), GLOW_FIRE, true)
 					var flame := add_cone(pv, 0.0, 0.17, 0.35, nozzle - axis * 0.18, Vector3(tilt, 0, 0), Color(1.0, 0.75, 0.3), true)
 					anim.flames.append(flame)
+
+
+## Anchor fire FX and collision queries to an actual barrel, launch tube,
+## or emitter. Gatling outlets rotate with the modeled barrel cluster.
+static func _weapon_muzzle(pivot: Node3D, look: String, depth: float) -> Node3D:
+	var muzzle := Node3D.new()
+	muzzle.name = "Muzzle"
+	var parent := pivot
+	var outlet := Vector3(0, 0, depth)
+	match look:
+		"gun":
+			outlet.y = 0.03
+		"laser":
+			outlet.z = -1.4
+		"cannon", "howitzer", "flamer":
+			outlet.y = 0.02
+		"rifle":
+			outlet = Vector3(0, 0.04, -1.49)
+		"smg":
+			outlet = Vector3(0, 0.03, -0.94)
+		"shotgun":
+			outlet = Vector3(0.08, 0.03, depth)
+		"sniper":
+			outlet = Vector3(0, 0.03, -2.19)
+		"tesla":
+			outlet.z = -1.36
+		"chaingun", "rivet_gatling":
+			parent = pivot.get_node("barrels")
+			outlet = Vector3(0.11, 0, -0.53) if look == "chaingun" else Vector3(0.1, 0, -0.86)
+		"rocket_pod":
+			outlet = Vector3(0.14, -0.09, depth)
+		"missile_pod":
+			outlet.y = 0.08
+		"vls_box":
+			outlet = Vector3(-0.19, 0.61, -0.18)
+		"thunder_twin":
+			outlet.y = 0.2
+		"siege_mortar":
+			outlet = Vector3(0, 0.32, -1.12)
+	parent.add_child(muzzle)
+	muzzle.position = outlet
+	return muzzle
 
 
 ## Weapon visual by "model". Pivot is the shoulder mount; forward is -Z.

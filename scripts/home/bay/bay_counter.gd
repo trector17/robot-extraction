@@ -362,6 +362,7 @@ func _process(delta: float) -> void:
 			if _t >= T_CARRY:
 				state = "crack"
 				_t = 0.0
+				SoundKit.cue_at("crate_crack", self, -6.0, 25.0, 0.3)
 				HubBaseKit.sparks(self, PAD + Vector3(0, 0.25, -0.25))
 		"crack":
 			if holder:
@@ -371,6 +372,7 @@ func _process(delta: float) -> void:
 			if _t >= _crack_time():
 				state = "reveal"
 				_t = 0.0
+				SoundKit.cue_at("crate_open", self, -4.0, 25.0, 0.3)
 				_pop_drops()
 		"reveal":
 			var lid: Node3D = _active.get("lid")

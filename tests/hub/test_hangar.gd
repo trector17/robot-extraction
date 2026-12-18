@@ -2,8 +2,8 @@ extends RefCounted
 ## Home hangar tests: the four hangar stations (Robot Assembly, Robot
 ## Storage, Repair Dock, Recycler) appear when built and show blueprints
 ## when not; the assembly upgrade plaque raises the part tier cap (a tier-4
-## part can't be fitted at Mk I but can at Mk II) and OPEN ASSEMBLY asks for
-## the garage; storage store / make active / clear round trip (tier-capped
+## part can't be fitted at Mk I but can at Mk II) and OPEN STASH equips
+## parts at home; storage store / make active / clear round trip (tier-capped
 ## parts skipped); repair math (capped, unequipped only); recycler payout
 ## with the bonus and refusal of equipped parts. Restores a full base after.
 
@@ -110,25 +110,53 @@ static func run(t: Node, hub: Hub) -> void:
 	(HomeBase.state()["stations"] as Dictionary)["assembly"] = lv_keep
 	GameState.remove_part(u4)
 
-	# ------------------------------------------------ focus + open assembly
+	# ------------------------------------------------ shared stash at home
 	var reqs: Array = []
-	var on_req := func(s: String) -> void: reqs.append(s)
+	var on_req := func(scene: String) -> void: reqs.append(scene)
 	GameState.scene_change_requested.connect(on_req)
-	var opened: Array = []
-	HomeAssembly.open_hook = func() -> void: opened.append(true)
+	var swap_uid := GameState.add_part(t4)
 	hub.pilot.global_position = asm.global_position + Vector3(3.4, 0, 0)
 	await t.frames(2)
-	asm.start()
+	asm.interact.trigger()
 	await t.frames(2)
 	t.check(hub.is_focused() and hub.focus_owner == asm, "E at the assembly focuses the robot")
 	asm.open_button.click()
-	t.check(opened.size() == 1 and reqs.is_empty(), "OPEN ASSEMBLY goes through the open hook in tests")
-	HomeAssembly.open_hook = Callable()
-	asm.open_assembly()
-	t.check(reqs.has("garage"), "OPEN ASSEMBLY requests the garage scene")
-	GameState.scene_change_requested.disconnect(on_req)
-	hub.end_focus(0.0)
 	await t.frames(2)
+	var screen := hub.current_panel as InventoryScreen
+	t.check(screen != null and not screen.is_run() and not hub.pilot.controls_enabled, "OPEN STASH shows the shared inventory at home")
+	t.check(reqs.is_empty(), "opening the stash stays in the hangar")
+	if screen != null:
+		t.check(screen.entry(swap_uid).get("id") == t4 and screen.map_card == null, "home stash shows the same stored part without deployment controls")
+		t.check(screen.equip_key(swap_uid, "weapon_l") == "" and GameState.equipped["weapon_l"] == swap_uid, "equipping from home updates the active robot")
+		t.check(old_wl == "" or not screen.entry(old_wl).is_empty(), "the replaced part goes back to the shared stash")
+		GameState.load_game()
+		t.check(GameState.equipped["weapon_l"] == swap_uid, "home equipment swap survives a save reload")
+		screen.close()
+	await t.frames(2)
+	t.check(not hub.is_panel_open() and not hub.is_focused() and hub.pilot.controls_enabled, "closing the stash returns control to the pilot in the hangar")
+	# ------------------------------------------------ full mech bay at home
+	reqs.clear()
+	asm.interact.trigger()
+	await t.frames(2)
+	t.check(asm.mech_button != null and asm.robot_click != null, "home assembly has a MECH BAY button and a clickable robot")
+	asm.mech_button.click()
+	await t.frames(2)
+	t.check(reqs == ["garage"], "home assembly opens the full mech bay (same garage as the public frame)")
+	t.check(not hub.is_focused() and not hub.is_panel_open(), "opening the mech bay from home ends the assembly focus")
+	t.check(HomeBase.max_part_tier() == maxi(HomeBase.bay_max_tier(), int(HomeBase.level_def("assembly", HomeBase.station_level("assembly")).get("max_tier", 0))), "home mech bay part cap follows the assembly mark")
+	t.check(HomeBase.is_unlocked() and hub.zone_at(Hub.spawn_point()) == "base", "unplugging from the home mech bay lands in your Base")
+	reqs.clear()
+	asm.interact.trigger()
+	await t.frames(2)
+	var ev := InputEventAction.new()
+	ev.action = "interact"
+	ev.pressed = true
+	asm._unhandled_input(ev)
+	await t.frames(2)
+	t.check(reqs == ["garage"], "E while focused on the home assembly opens the mech bay")
+	GameState.scene_change_requested.disconnect(on_req)
+	GameState.equip("weapon_l", old_wl)
+	GameState.remove_part(swap_uid)
 
 	# ------------------------------------------------ storage
 	t.check(hangar.slot("storage").try_build() == "", "storage built from its blueprint")
@@ -156,11 +184,28 @@ static func run(t: Node, hub: Hub) -> void:
 		if c.name == "Robot":
 			robot_in_pod = true
 	t.check(robot_in_pod, "the stored robot stands in its pod")
-	# Change the build, then make the stored one active again.
+	# Change the active robot through the stash, keeping this saved bay open.
 	var t1 := _part_of_tier(1)
 	var u1 := GameState.add_part(t1)
-	GameState.equip("weapon_r", u1)
-	t.check(String(GameState.equipped.get("weapon_r", "")) == u1, "changed the current build")
+	hub.move_focus(sto.view_xform(0), 0.0)
+	await t.frames(2)
+	var bay_view := hub.focus_cam.global_transform
+	var stash_button := sto.pods[0]["buttons"]["stash"]["click"] as HubClickable
+	var stash_point := hub.focus_cam.unproject_position(stash_button.global_position)
+	t.check(hub.pick_clickable(stash_point).get("clickable") == stash_button, "OPEN STASH is clickable from the bay camera")
+	stash_button.click()
+	await t.frames(2)
+	var bay_screen := hub.current_panel as InventoryScreen
+	t.check(bay_screen != null and not bay_screen.is_run() and bay_screen.entry(u1).get("id") == t1, "Robot Storage shows the shared stash")
+	t.check(hub.focus_owner == sto and sto.is_open(0) and hub.pick_clickable(stash_point).is_empty(), "stash keeps the bay open and blocks clicks behind it")
+	if bay_screen != null:
+		t.check(bay_screen.equip_key(u1, "weapon_r") == "", "equip a shared stash part from the Robot Storage bay")
+		bay_screen.close()
+	await t.frames(2)
+	t.check(String(GameState.equipped.get("weapon_r", "")) == u1, "changed the active robot")
+	t.check(Customize.get_loadout(0).get("equipped") == eq_a, "swapping parts leaves the saved build intact")
+	t.check(not hub.is_panel_open() and hub.focus_owner == sto and sto.is_open(0) and sto.view_index == 0
+		and hub.focus_cam.global_transform.is_equal_approx(bay_view) and not hub.pilot.controls_enabled, "closing the stash returns to the same open bay and camera")
 	sto.move_to(1)
 	sto.select(0)
 	(sto.pods[0]["buttons"]["activate"]["click"] as HubClickable).click()
@@ -179,6 +224,14 @@ static func run(t: Node, hub: Hub) -> void:
 		GameState.remove_part(u5)
 	(sto.pods[0]["buttons"]["clear"]["click"] as HubClickable).click()
 	t.check(Customize.get_loadout(0).is_empty() and (sto.pods[0]["empty_label"] as Label3D).visible, "CLEAR empties the bay")
+	var stash_shortcut := InputEventAction.new()
+	stash_shortcut.action = "inventory"
+	stash_shortcut.pressed = true
+	sto._unhandled_input(stash_shortcut)
+	var empty_bay_screen := hub.current_panel as InventoryScreen
+	t.check(empty_bay_screen != null and sto.is_open(0), "inventory shortcut opens the stash from an empty bay")
+	if empty_bay_screen != null:
+		empty_bay_screen.close()
 	hub.end_focus(0.0)
 	await t.frames(2)
 	t.check(not sto.is_open(0), "leaving closes the pod")

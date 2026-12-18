@@ -60,6 +60,8 @@ const C_EX_CLOSING := Color(1.0, 0.8, 0.15)   # raid clock: beacon going dark so
 const C_EX_CLOSED := Color(0.45, 0.45, 0.48)  # raid clock: beacon dark for the rest of the raid
 const C_EX_LOCKED := Color(0.3, 0.75, 1.0)    # C47: hack / toll / crate-only exit still locked
 
+const PIN_COLOR := Color("ffb442")
+var pinned: ExtractPoint
 var world: Node3D = null
 var map_id: String = ""
 var _one_way: bool = true
@@ -107,6 +109,11 @@ func _ready() -> void:
 
 
 static func _ensure_action() -> void:
+	if not InputMap.has_action("cycle_beacon"):
+		InputMap.add_action("cycle_beacon")
+		var pin := InputEventKey.new()
+		pin.physical_keycode = KEY_B
+		InputMap.action_add_event("cycle_beacon", pin)
 	if InputMap.has_action("toggle_map"):
 		return
 	InputMap.add_action("toggle_map")
@@ -161,6 +168,23 @@ func set_full_open(open: bool) -> void:
 		_corner.visible = not open
 
 
+## This is a bearing, not pathfinding. Special exits retain their locks.
+## Let the pilot compare a distant free pad against a nearer toll or hack.
+func cycle_exit(points: Array[ExtractPoint], zone: String) -> void:
+	var after := pinned == null
+	for point in points:
+		if point == pinned:
+			after = true
+		elif after and eligible(point, zone):
+			pinned = point
+			return
+	pinned = null
+
+
+static func eligible(point: ExtractPoint, zone: String) -> bool:
+	return is_instance_valid(point) and point.zone == zone and not point.is_closed() and not point.too_late()
+
+
 func _process(delta: float) -> void:
 	_time += delta
 	var modal := _hud_modal_open()
@@ -168,6 +192,13 @@ func _process(delta: float) -> void:
 	# M does nothing while the inventory or loot window is up (C16).
 	if Input.is_action_just_pressed("toggle_map") and not modal:
 		set_full_open(not full_open)
+	if is_instance_valid(world) and world is DeployWorld:
+		var yard := world as DeployWorld
+		if not eligible(pinned, yard.player_zone):
+			pinned = null
+		if full_open and not modal and Input.is_action_just_pressed("cycle_beacon"):
+			cycle_exit(yard.extract_points, yard.player_zone)
+			SoundKit.ui("confirm")
 	if modal and full_open:
 		set_full_open(false)
 	if _corner:
@@ -507,10 +538,11 @@ func _extracts() -> Array:
 		var cin := float(_prop(n, "closes_in", -1.0))
 		if st == "open" and cin >= 0.0:
 			st = "closing"  # raid clock
-		out.append({"pos": p, "state": st, "closes_in": cin, "dark_at": rc.close_at(n) if rc != null else -1.0,  # C121
+		out.append({"pos": p, "pinned": n == pinned, "state": st, "closes_in": cin, "dark_at": rc.close_at(n) if rc != null else -1.0,  # C121
 			"name": String(_prop(n, "display_name", "Extract")),
 			"timer": float(_prop(n, "timer", 0.0)), "late": n.has_method("too_late") and bool(n.call("too_late")), "mode": String(_prop(n, "mode", "fixed")),
-			"lock": String(n.call("lock_label")) if st == "locked" and n.has_method("lock_label") else ""})
+			"lock": String(n.call("lock_label")) if st == "locked" and n.has_method("lock_label") else "",
+			"kind": String(_prop(n, "kind", ""))})  # Tyler 12/16: "crate" = crate lift (own icon)
 	return out
 
 
@@ -553,9 +585,18 @@ func _draw_blip(c: CanvasItem, at: Vector2, b: Dictionary, s: float) -> void:
 			c.draw_rect(Rect2(at - Vector2(r, r) * 0.7, Vector2(r, r) * 1.4), C_CRATE)
 
 
+func _bearing(c: CanvasItem, from: Vector2, at: Vector2) -> void:
+	if from.distance_to(at) > 20:
+		c.draw_dashed_line(from, at, PIN_COLOR, 2.5, 7.0, true, true)
+	c.draw_arc(at, 12, 0, TAU, 32, PIN_COLOR, 2.5, true)
+
+
 func _draw_extract(c: CanvasItem, at: Vector2, e: Dictionary, s: float) -> void:
 	var col := _extract_color(String(e["state"]))
 	var r := 6.0 * s
+	if String(e.get("kind", "")) == "crate" and e["state"] != "closed":
+		_draw_crate_lift(c, at, String(e["state"]) == "open", s)
+		return
 	if e["state"] == "calling":
 		var ring := fmod(_time * 1.2, 1.0)
 		c.draw_arc(at, r + ring * 10.0 * s, 0, TAU, 24, Color(col, 1.0 - ring), 1.5)
@@ -570,6 +611,23 @@ func _draw_extract(c: CanvasItem, at: Vector2, e: Dictionary, s: float) -> void:
 		c.draw_arc(at, r + (1.0 - ring) * 9.0 * s, 0, TAU, 24, Color(col, ring), 1.5)
 	c.draw_line(at + Vector2(0, -r * 0.55), at + Vector2(0, r * 0.55), col, 2.0)
 	c.draw_line(at + Vector2(-r * 0.55, 0), at + Vector2(r * 0.55, 0), col, 2.0)
+
+
+## Tyler 12/16: crate lift pad: a violet crate with strapping and an up arrow.
+const C_CRATE_LIFT := Color(0.85, 0.45, 1.0)
+
+
+func _draw_crate_lift(c: CanvasItem, at: Vector2, lifting: bool, s: float) -> void:
+	var r := 7.0 * s
+	var col := C_CRATE_LIFT.lerp(Color.WHITE, 0.4 * (0.5 + 0.5 * sin(_time * 8.0))) if lifting else C_CRATE_LIFT
+	c.draw_rect(Rect2(at - Vector2(r, r) - Vector2(2, 2), Vector2(r, r) * 2.0 + Vector2(4, 4)), Color(0, 0, 0, 0.65))
+	c.draw_rect(Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), Color(col, 0.35))
+	c.draw_rect(Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), col, false, 2.0)
+	c.draw_line(at + Vector2(-r, 0), at + Vector2(r, 0), col, 1.5)
+	var tip := at + Vector2(0, -r * 0.8)
+	c.draw_line(at + Vector2(0, r * 0.7), tip, Color.WHITE, 2.0)
+	c.draw_line(tip, tip + Vector2(-r * 0.4, r * 0.4), Color.WHITE, 2.0)
+	c.draw_line(tip, tip + Vector2(r * 0.4, r * 0.4), Color.WHITE, 2.0)
 
 
 func _draw_player_arrow(c: CanvasItem, at: Vector2, angle: float, s: float) -> void:
@@ -624,6 +682,8 @@ func _draw_corner(c: Control) -> void:
 		if not inside.has_point(at):
 			# Pin off-map extracts to the rim so the player can steer to them.
 			at = _clamp_to_rect(centre, at, inside)
+		if e.get("pinned", false):
+			_bearing(c, centre, at)
 		_draw_extract(c, at, e, 0.8)
 	_draw_events(c, func(wp: Vector2) -> Vector2: return centre + world_to_minimap(wp - pp, yaw, ppm), ppm, Rect2(Vector2(6, 6), sz - Vector2(12, 12)), false)  # events:
 
@@ -713,7 +773,7 @@ func _draw_full(c: Control) -> void:
 
 	var mname := String(MapDB.get_map(map_id).get("name", map_id.capitalize()))
 	_text(c, panel.position + Vector2(24, 30), "TACTICAL MAP  //  %s" % mname.to_upper(), 20, C_CYAN)
-	_text(c, panel.position + Vector2(0, 30), "[M] close", 14, Color(0.8, 0.8, 0.8), HORIZONTAL_ALIGNMENT_RIGHT, panel.size.x - 24)
+	_text(c, panel.position + Vector2(0, 30), ("[B] cycle exit   /   " + (pinned.display_name if is_instance_valid(pinned) else "Nearest") + "       [M] close"), 16, Color(0.8, 0.8, 0.8), HORIZONTAL_ALIGNMENT_RIGHT, panel.size.x - 24)
 
 	if _tex:
 		c.draw_texture_rect(_tex, map_rect, false)
@@ -753,8 +813,12 @@ func _draw_full(c: Control) -> void:
 	var ex_lines: Array = []
 	for e in _extracts():
 		var at: Vector2 = to_screen.call(e["pos"])
+		if e.get("pinned", false):
+			_bearing(c, me, at)
 		_draw_extract(c, at, e, 1.0)
 		var ename := String(e["name"])
+		if String(e.get("kind", "")) == "crate":  # Tyler 12/16
+			ename = "CRATE LIFT · " + ename
 		if float(e.get("dark_at", -1.0)) >= 0.0 and String(e["state"]) != "closed":  # C121: close time on the marker
 			ename += " · dark at %s" % RaidClock.fmt(float(e["dark_at"]))
 		if at.x > map_rect.end.x - 90.0:
@@ -790,7 +854,7 @@ func _draw_full(c: Control) -> void:
 		_text(c, Vector2(x + 22, y + 12), "Extract dark (closed)", 13, Color(0.9, 0.95, 0.95))
 		y += 20.0
 	_draw_extract(c, Vector2(x + 8, y + 7), {"state": "locked"}, 0.8)  # C47
-	_text(c, Vector2(x + 22, y + 12), "Exit: hack / toll / crate only", 13, Color(0.9, 0.95, 0.95))
+	_text(c, Vector2(x + 22, y + 12), "Exit: hack / toll / crate lift", 13, Color(0.9, 0.95, 0.95))
 	y += 20.0
 	c.draw_line(Vector2(x, y + 7), Vector2(x + 16, y + 7), C_WALL, 3.0)
 	_text(c, Vector2(x + 22, y + 12), "Red Yard wall / one-way gate" if _one_way else "Red Yard wall / gate", 13, Color(0.9, 0.95, 0.95))
@@ -818,6 +882,8 @@ func _draw_full(c: Control) -> void:
 			label = "CLOSES %s" % RaidClock.fmt(float(e["closes_in"]))
 		elif st == "closed":
 			label = "DARK"
+		elif String(e.get("kind", "")) == "crate":  # Tyler 12/16: crate lift
+			label = "CRATE LIFT" + (" · LIFTING" if st == "open" else "")
 		elif st == "locked":  # C47: special exit
 			label = String(e.get("lock", "LOCKED")) + ("" if float(e["closes_in"]) < 0.0 else " · CLOSES %s" % RaidClock.fmt(float(e["closes_in"])))
 		_text(c, Vector2(x, y + 12), String(e["name"]), 13, Color(0.9, 0.95, 0.95))

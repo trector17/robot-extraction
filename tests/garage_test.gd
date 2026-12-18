@@ -53,6 +53,11 @@ func _run() -> void:
 	await _frames(5)
 
 	# 1. Slot rows
+	var rig: Control = garage.bay
+	garage.inspect_button.pressed.emit()
+	check(rig.get_parent() == garage.inspection and not garage.workbench.visible, "inspection expands the live build")
+	garage.set_inspection(false)
+	check(rig.get_parent() == garage.center_stack and garage.workbench.visible, "inspection restores the garage")
 	var rows: Dictionary = garage.slot_rows
 	check(rows.size() == PartDB.SLOTS.size(), "one slot row per slot (%d)" % rows.size())
 	for slot in PartDB.SLOTS:

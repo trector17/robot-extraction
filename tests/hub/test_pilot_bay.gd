@@ -26,6 +26,22 @@ static func run(t: Node, hub: Hub) -> void:
 	m.set("scene_hook", func(s: String) -> void: reqs.append(s))
 	m.set("stay_after_link", true)
 
+	# ---------------------------------- FIRST SHIFT board is never blocked
+	var fr: Node3D = hub.module("first_run")
+	var fboard: Node3D = fr.get("board") if fr else null
+	if fboard:
+		var fc: Dictionary = fr.get_script().get_script_constant_map()
+		var bw: float = fc["BOARD_W"]
+		var bh: float = fc["BOARD_H"]
+		var bp := fboard.global_position
+		var slab := AABB(Vector3(bp.x - bw / 2, float(fc["BOARD_Y"]) - bh / 2, bp.z - 2.0), Vector3(bw, bh, 2.0 - 0.07))
+		var hits: Array[String] = []
+		for n in m.find_children("*", "MeshInstance3D", true, false):
+			var mesh_i := n as MeshInstance3D
+			if mesh_i.mesh is CylinderMesh and mesh_i.global_transform * mesh_i.get_aabb() != AABB() and slab.intersects(mesh_i.global_transform * mesh_i.get_aabb()):
+				hits.append(str(mesh_i.global_position))
+		t.check(hits.is_empty(), "no cable or rod hangs in front of the FIRST SHIFT board %s" % str(hits))
+
 	# ------------------------------------------------------ zone + spawn
 	var zr: Rect2 = Hub.ZONES.get("pilot_bay", Rect2())
 	t.check(zr.size.x > 0 and zr.has_point(Vector2(Hub.BAY_SPAWN.x, Hub.BAY_SPAWN.z)), "Pilot Bay zone exists and holds the spawn point")

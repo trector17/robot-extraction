@@ -3,6 +3,7 @@ extends RefCounted
 ## beam mesh, and flame particles. All static, all safe headless.
 
 const TracerScript := preload("res://scripts/yard/tracer.gd")
+const Visuals := preload("res://scripts/combat/shot_visuals.gd")
 const Cfg := preload("res://scripts/combat/combat_config.gd")
 
 const COLORS := {
@@ -17,41 +18,40 @@ static func color_for(dmg_type: String) -> Color:
 	return COLORS.get(dmg_type, Color(1.0, 0.85, 0.4))
 
 
-static func spawn_tracer(parent: Node, from: Vector3, to: Vector3, dmg_type: String, width: float = 0.07) -> void:
+static func spawn_tracer(parent: Node, from: Vector3, to: Vector3, dmg_type: String, width: float = 0.07, weapon: Dictionary = {}) -> void:
 	if parent == null:
 		return
 	var t: Node3D = TracerScript.new()
-	t.setup(from, to, color_for(dmg_type), width)
+	var kind := Visuals.style(weapon)
+	var tint := color_for(dmg_type) if weapon.is_empty() else Visuals.color(weapon, kind)
+	t.setup(from, to, tint, width, kind)
 	parent.add_child(t)
 
 
 ## Short OmniLight3D blip at the muzzle.
-static func muzzle_flash(muzzle: Node3D, dmg_type: String) -> void:
+static func muzzle_flash(muzzle: Node3D, dmg_type: String, weapon: Dictionary = {}) -> void:
 	if muzzle == null or not muzzle.is_inside_tree():
 		return
 	var g := Cfg.section("global")
 	var l := OmniLight3D.new()
-	l.light_color = color_for(dmg_type)
+	l.light_color = color_for(dmg_type) if weapon.is_empty() else Visuals.color(weapon, Visuals.style(weapon))
 	l.light_energy = float(g.get("muzzle_flash_energy", 3.0)) * A11y.flash_scale()  # C55
 	l.omni_range = float(g.get("muzzle_flash_range", 4.0))
 	l.shadow_enabled = false
 	muzzle.add_child(l)
-	l.position = Vector3(0, 0, -0.15)
+	l.position = Vector3.ZERO
 	var t := float(g.get("muzzle_flash_time", 0.05))
 	muzzle.get_tree().create_timer(t).timeout.connect(l.queue_free)
-	_flash_mesh(muzzle, color_for(dmg_type), dmg_type, maxf(t * 1.4, 0.06))
+	_flash_mesh(muzzle, l.light_color, dmg_type, maxf(t * 1.4, 0.06))
 
 
-## Visible flash: a billboard star at the muzzle plus two crossed spikes
-## along the barrel; kinetic shots also leave a little gun smoke.
+## Compact flash at the muzzle, with a little smoke for kinetic shots.
 static func _flash_mesh(muzzle: Node3D, c: Color, dmg_type: String, t: float) -> void:
 	var star_c := c.lerp(Color.WHITE, 0.35)
 	var root := Node3D.new()
 	root.name = "MuzzleFlash"
 	muzzle.add_child(root)
-	root.position = Vector3(0, 0, -0.1)
-	root.rotation.z = randf() * TAU
-	var size := randf_range(0.55, 0.8) * (0.7 if dmg_type == "energy" else 1.0)
+	var size := 0.19 if dmg_type == "energy" else 0.32
 	var star := MeshInstance3D.new()
 	var q := QuadMesh.new()
 	q.size = Vector2(size, size)
@@ -61,70 +61,81 @@ static func _flash_mesh(muzzle: Node3D, c: Color, dmg_type: String, t: float) ->
 	star.material_override = sm
 	star.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(star)
-	var spike_m := VfxKit.additive_mat(star_c, VfxKit.soft_dot(), 4.0, BaseMaterial3D.BILLBOARD_DISABLED)
-	spike_m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	spike_m.vertex_color_use_as_albedo = false
-	for k in 2:
-		var sp := MeshInstance3D.new()
-		var sq := QuadMesh.new()
-		sq.size = Vector2(size * 0.35, size * 1.5)
-		sp.mesh = sq
-		sp.material_override = spike_m
-		sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		sp.basis = Basis(Vector3(0, 0, 1), PI / 2 * k) * Basis(Vector3(1, 0, 0), -PI / 2)
-		sp.position = Vector3(0, 0, -size * 0.6)
-		root.add_child(sp)
 	var tw := root.create_tween().set_parallel(true)
 	tw.tween_property(root, "scale", Vector3(1.3, 1.3, 1.6), t)
 	tw.tween_property(sm, "albedo_color:a", 0.0, t)
-	tw.tween_property(spike_m, "albedo_color:a", 0.0, t)
 	tw.chain().tween_callback(root.queue_free)
 	if dmg_type == "kinetic" and randf() < 0.6:
 		var world := muzzle.get_tree().current_scene if muzzle.get_tree().current_scene else muzzle.get_parent()
 		VfxKit.puffs(world, muzzle.global_position, 2, 0.8, VfxKit.smoke_ramp(0.45, 0.3), 0.8, 0.45, 0.6)
 
 
-static func _glow_mat(c: Color, energy: float) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.albedo_color = c
-	m.emission_enabled = true
-	m.emission = c
-	m.emission_energy_multiplier = energy
-	return m
+const ARC_SEGMENTS := 14
 
 
-## Persistent beam mesh (top_level child of `owner`); call update_beam
-## each frame while firing and hide it when the trigger is released.
-static func make_beam(owner: Node3D, dmg_type: String, width: float) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	mi.name = "Beam"
-	mi.top_level = true
-	var bm := BoxMesh.new()
-	bm.size = Vector3(width, width, 1.0)
-	mi.mesh = bm
-	var c := color_for(dmg_type)
-	c.a = 0.85
-	mi.material_override = _glow_mat(c, 6.0)
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.visible = false
-	owner.add_child(mi)
-	return mi
+## A straight beam or a crackling arc. All segments use world-space endpoints.
+static func make_beam(owner: Node3D, weapon: Dictionary, width: float) -> Node3D:
+	var root := Node3D.new()
+	root.name = "Beam"
+	root.top_level = true
+	root.visible = false
+	var kind := Visuals.style(weapon)
+	var tint := Visuals.color(weapon, kind)
+	var width_scale := Vector2.ONE
+	if kind == "cutter":
+		width_scale = Vector2(1.65, 0.65)
+	var outer := BoxMesh.new()
+	outer.size = Vector3(width * width_scale.x, width * width_scale.y, 1.0)
+	var inner := BoxMesh.new()
+	inner.size = Vector3(outer.size.x * 0.4, outer.size.y * 0.4, 1.0)
+	var halo := Visuals.glow(Color(tint, 0.38), 2.1)
+	var core := Visuals.glow(tint.lerp(Color.WHITE, 0.45), 3.0)
+	for i in ARC_SEGMENTS if kind == "arc" else 1:
+		var segment := MeshInstance3D.new()
+		segment.mesh = outer
+		segment.material_override = halo
+		segment.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(segment)
+		var center := MeshInstance3D.new()
+		center.mesh = inner
+		center.material_override = core
+		center.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		segment.add_child(center)
+	owner.add_child(root)
+	root.global_transform = Transform3D.IDENTITY
+	return root
 
 
-static func update_beam(mi: MeshInstance3D, from: Vector3, to: Vector3, t: float) -> void:
-	var length := maxf(0.05, from.distance_to(to))
-	var dir := (to - from) / length
-	var up := Vector3.UP if absf(dir.dot(Vector3.UP)) < 0.98 else Vector3.FORWARD
-	var pulse := 1.0 + 0.25 * sin(t * 40.0)
-	var b := Basis.looking_at(dir, up).scaled(Vector3(pulse, pulse, length))
-	mi.global_transform = Transform3D(b, (from + to) * 0.5)
-	mi.visible = true
+static func arc_point(from: Vector3, to: Vector3, fraction: float, phase: float) -> Vector3:
+	var offset := to - from
+	var frame := Visuals.aim_basis(offset)
+	var envelope := sin(PI * fraction) * minf(0.62, offset.length() * 0.07)
+	var k := fraction * ARC_SEGMENTS
+	var zigzag := sin(k * 2.42 + phase) * 0.8 + cos(k * 1.13 - phase) * 0.2
+	return from.lerp(to, fraction) + envelope * (frame.x * zigzag + frame.y * sin(k * 2.83 - phase) * 0.42)
+
+
+static func update_beam(beam: Node3D, from: Vector3, to: Vector3, time: float) -> void:
+	var count := beam.get_child_count()
+	var previous := from
+	var phase := 0.0 if A11y.steady() else floorf(time * 13.0) * 1.83
+	for i in count:
+		var point := to
+		if i + 1 < count:
+			point = arc_point(from, to, float(i + 1) / count, phase)
+		var segment := beam.get_child(i) as MeshInstance3D
+		var offset := point - previous
+		var length := offset.length()
+		segment.visible = length > 0.001
+		# Scale along the beam's local Z only, then orient it toward the endpoint.
+		var oriented := Visuals.aim_basis(offset).scaled_local(Vector3(1.0, 1.0, length))
+		segment.transform = Transform3D(oriented, (previous + point) * 0.5)
+		previous = point
+	beam.visible = true
 
 
 ## Flame jet emitter parented to the muzzle (points down -Z).
-static func make_flame(muzzle: Node3D, cone_deg: float, reach: float) -> CPUParticles3D:
+static func make_flame(muzzle: Node3D, cone_deg: float, reach: float, weapon: Dictionary = {}) -> CPUParticles3D:
 	var p := CPUParticles3D.new()
 	p.name = "Flame"
 	p.emitting = false
@@ -147,7 +158,7 @@ static func make_flame(muzzle: Node3D, cone_deg: float, reach: float) -> CPUPart
 	var grad := Gradient.new()
 	grad.set_color(0, Color(1.0, 0.95, 0.6, 1.0))
 	grad.set_color(1, Color(0.6, 0.1, 0.0, 0.0))
-	grad.add_point(0.35, Color(1.0, 0.45, 0.05, 0.9))
+	grad.add_point(0.35, Color(Visuals.color(weapon, "flame"), 0.9))
 	p.color_ramp = grad
 	var q := QuadMesh.new()
 	q.size = Vector2(0.45, 0.45)

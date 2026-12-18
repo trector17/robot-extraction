@@ -99,13 +99,10 @@ func _ready() -> void:
 	_capture_mouse(true)
 
 
-## Hauling a crate slows the bot and keeps the right arm busy.
+## Hauling a crate slows the bot. Both arms still fire and swing while you
+## carry it (Tyler 12/16: the old right-arm block is gone).
 func move_speed() -> float:
 	return super() * LootInteract.carry_speed_mult(self)
-
-
-func weapon_ready(slot: String) -> bool:
-	return super(slot) and not (slot == "weapon_r" and carried_crate != null)
 
 
 # ----------------------------------------------------------------- input

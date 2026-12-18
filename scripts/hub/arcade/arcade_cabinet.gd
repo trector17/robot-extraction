@@ -374,6 +374,7 @@ func insert_coin() -> bool:
 			hub.announce("Not enough Credits  (%d Cr a play)" % ArcadeLogic.PLAY_COST, 2.0, HubUI.BAD)
 		return false
 	coins_inserted += 1
+	SoundKit.cue_at("arcade_coin", self, -6.0, 12.0, 0.1)
 	_drop_coin()
 	_finish_tickets_now()
 	return true
@@ -381,6 +382,7 @@ func insert_coin() -> bool:
 
 func press_action() -> void:
 	_btn_t[0] = 0.14
+	SoundKit.cue_at("arcade_blip", self, -10.0, 12.0, 0.06)
 	screen.call("action_pressed")
 
 
@@ -437,6 +439,7 @@ func _drop_coin() -> void:
 # ------------------------------------------------------------ tickets
 func _on_finished(score: int, result: Dictionary) -> void:
 	tickets_awarded = int(result.get("tickets", 0))
+	SoundKit.cue_at("arcade_win" if tickets_awarded > 0 else "arcade_blip", self, -6.0, 12.0, 0.3)
 	tickets_counted = 0
 	segs_printed = 0
 	_clear_strip()

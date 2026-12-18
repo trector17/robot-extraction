@@ -1,6 +1,9 @@
 {
   "_readme": "Loot and economy data. Rarity ladder (tier: name, colour): 0 Junk grey, 1 Scrap white, 2 Standard green, 3 Refined blue, 4 Legendary orange, 5 Mystic red; glow scales world/UI glow effects (Loot.tier_glow). Read by scripts/loot/loot.gd. Tables name part TIERS, never part ids, so new parts in data/parts.json join loot automatically (set loot_weight 0 on a part to keep it out). Entry kinds: none, part (tier, optional slot), scrap (min,max), item (id, min,max), crate (tier), table (id). Weights are relative. See the Loot system design doc.",
 
+  "_reveal_readme": "Loot window search (LootScreen): everything in a container or wreck starts as a grey unknown tile and is revealed one at a time, top-left first. Seconds per item = base + per_tier x tier (0 Junk .. 5 Mystic), divided by the Quick Hands search_speed perk. Tiers at or above flash_tier flash when revealed.",
+  "reveal": {"base": 0.4, "per_tier": 0.25, "flash_tier": 3},
+
   "tiers": [
     {"name": "Junk",      "color": [0.35, 0.35, 0.35], "sell": 0,   "scrap": 0,   "affixes": 0, "glow": 0.0},
     {"name": "Scrap",     "color": [0.85, 0.83, 0.78], "sell": 10,  "scrap": 6,   "affixes": 0, "glow": 0.0},
@@ -10,7 +13,9 @@
     {"name": "Mystic",    "color": [1.00, 0.16, 0.20], "sell": 800, "scrap": 180, "affixes": 3, "glow": 1.4}
   ],
 
-  "condition": {"stripped": [0.45, 0.80], "shot_off": [0.30, 0.65], "container": [0.60, 1.00], "crate": [0.90, 1.00]},
+  "condition": {"_note": "Tyler 12/17: parts found in containers, crates, boxes and terminals are 100%. Parts stripped off wrecks use their damage (Robot.fitted_part_instance); destroyed ones use wrecked_salvage.", "stripped": [0.45, 0.80], "shot_off": [0.30, 0.65], "container": [1.00, 1.00], "crate": [1.00, 1.00]},
+
+  "wrecked_salvage": {"_note": "Any destroyed part (chassis, arms, legs, head, core) stays on the wreck this often, badly worn (Tyler 12/17).", "chance": 0.40, "condition": [0.15, 0.35], "shred_hp_frac": 0.5},
 
   "affixes": {
     "reinforced":  {"name": "Reinforced",   "slots": ["any"],    "stat": "health",    "mode": "mult", "min": 0.10,  "max": 0.25},

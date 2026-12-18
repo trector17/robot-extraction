@@ -21,6 +21,9 @@ const X0 := 20.0
 const X1 := 48.0
 const Z0 := 13.0
 const Z1 := 38.4
+## x span kept clear in front of the FIRST SHIFT board (first_run.gd: x 32.06 +/- 2.2,
+## y 4.81..6.71, on the south pilaster) plus a 0.3 m margin: no hanger rod or cable here.
+const SIGN_CLEAR := Vector2(29.56, 34.56)
 const WALL_H := 8.2
 const DOOR_Z := Vector2(15.5, 25.5)
 const DOOR_H := 6.0
@@ -460,17 +463,40 @@ func _build_markings() -> void:
 
 
 func _build_lights() -> void:
-	# Two omni lights for the whole hall (no shadows); spots on the frame and
-	# counter live in their scripts.
-	Hub.light(self, Vector3(33.0, 6.2, 31.0), Color(0.9, 0.95, 1.0), 2.6, 16)
+	# Backlight the occupied pod row under a continuous service rail.
+	var frame := BayKit.steel(Color("30383e"))
+	var lamp := BayKit.glow(Color("ffe0a4"), 3.0)
+	for side in [-1, 1]:
+		var x: float = 34 + side * 7.0
+		BayKit.bb(self, Vector3(11.8, 0.27, 0.36), Vector3(x, 3.02, 37), frame)
+		for k in 4:
+			var lx: float = x - 4.5 + k * 3.0
+			BayKit.bx(self, Vector3(2.28, 0.07, 0.16), Vector3(lx, 2.89, 36.89), lamp)
+			# Hanger rods and their cable loops stay out of SIGN_CLEAR so
+			# nothing crosses the FIRST SHIFT board on the pilaster above.
+			var hx := lx
+			var moved := hx > SIGN_CLEAR.x and hx < SIGN_CLEAR.y
+			if moved:
+				hx = SIGN_CLEAR.x - 0.1
+			BayKit.rod(self, Vector3(hx, 3.04, 37), Vector3(hx, 7.2, 37), 0.039, frame)
+			if moved:
+				continue
+			var ca := hx - 1.2
+			var cb := hx + 1.2
+			if cb > SIGN_CLEAR.x and ca < SIGN_CLEAR.y:
+				cb = SIGN_CLEAR.x - 0.1
+			BayKit.cable(self, Vector3(ca, 5, 37), Vector3(cb, 5, 37), 1.18 * (cb - ca) / 2.4, 0.035, BayKit.rubber())
+		Hub.light(self, Vector3(x, 2.78, 36.6), Color("ff995e"), 5.0, 7.6)
+	Hub.light(self, Vector3(33.0, 6.2, 31.0), Color("86cdff"), 3.1, 16)
 	Hub.light(self, Vector3(31.0, 6.2, 20.0), Color(1.0, 0.92, 0.8), 2.2, 15)
 	var spot := SpotLight3D.new()
-	spot.position = Vector3(34.0, 7.4, 30.0)
+	spot.position = Vector3(31.0, 6.5, 28.0)
 	spot.rotation = Vector3(-1.2, 0, 0)
 	spot.rotation_degrees = Vector3(-62, 180, 0)
 	spot.spot_angle = 50
 	spot.spot_range = 14
-	spot.light_energy = 2.5
+	spot.light_energy = 7.5
+	spot.shadow_enabled = PostFX.quality() != "low"
 	spot.light_color = Color(0.85, 0.92, 1.0)
 	add_child(spot)
 

@@ -1,0 +1,18 @@
+{
+  "_doc": "Repair Link stations in raids (Tyler 12/17): heal without a repair gadget. Hold E to link in, stay inside the tether ring while it repairs your most damaged parts. Loud: nearby bots come to look. Never rebuilds destroyed parts. Placed only on walkable open ground (WorldGen.is_walkable).",
+  "per_zone": {"outer": 3, "red": 1},
+  "maps": {},
+  "min_spacing": 90.0,
+  "avoid_spawn": 50.0,
+  "avoid_extract": 26.0,
+  "hold_seconds": 1.2,
+  "heal_pool": {"outer": 220.0, "red": 320.0},
+  "heal_rate": 26.0,
+  "tether_range": 4.5,
+  "uses": {"outer": 2, "red": 2},
+  "cooldown_seconds": 60.0,
+  "link_noise": 0.32,
+  "pulse_noise": 0.18,
+  "pulse_seconds": 3.0,
+  "damage_breaks_link": true
+}

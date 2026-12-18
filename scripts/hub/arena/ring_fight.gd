@@ -157,7 +157,10 @@ func _set_frozen(on: bool) -> void:
 func _process(delta: float) -> void:
 	if run_over:
 		return
+	var prev_clock := clock
 	clock += delta
+	if clock < 0.0 and ceil(-clock) != ceil(-prev_clock):
+		SoundKit.cue("countdown", -6.0, 1.0, 0.3)   # 3.. 2.. 1..
 	if clock < 0.0:
 		hud.center_text = "%s  vs  %s\n%d" % [player.display_name.to_upper(), rival.display_name.to_upper(), int(ceil(-clock))]
 	elif not _go_shown:
@@ -165,6 +168,8 @@ func _process(delta: float) -> void:
 		_set_frozen(false)
 		rival.alert(false)
 		hud.center_text = "FIGHT!"
+		SoundKit.cue("ring_bell", -4.0, 1.0, 0.5)
+		SoundKit.cue("fight_go", -8.0, 1.0, 0.5)
 		get_tree().create_timer(1.0).timeout.connect(func() -> void:
 			if not run_over and hud.center_text == "FIGHT!":
 				hud.center_text = "")
@@ -172,6 +177,7 @@ func _process(delta: float) -> void:
 		hazards_on = true
 		log_msg("HAZARDS LIVE: floor saws and flame vents are on.")
 		hud.center_text = "HAZARDS LIVE"
+		SoundKit.cue("crowd_oh", -6.0, 1.0, 0.5)
 		get_tree().create_timer(1.5).timeout.connect(func() -> void:
 			if not run_over and hud.center_text == "HAZARDS LIVE":
 				hud.center_text = "")
@@ -264,6 +270,8 @@ func _finish(method: String, winner: int) -> void:
 	var line := "%s wins by %s at %s" % [names[winner], method, ArenaSim.clock(dur)]
 	result["line"] = line
 	hud.center_text = ("VICTORY!\n" if winner == 0 else "DEFEAT\n") + line
+	SoundKit.cue("ring_bell", -4.0, 1.0, 0.5)
+	SoundKit.cue("crowd_cheer" if winner == 0 else "crowd_oh", -4.0, 1.0, 0.5)
 	if winner != 0:
 		hud.force_static = 0.6
 	log_msg(line + ". Parts are never lost in the Ring.")

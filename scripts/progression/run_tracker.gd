@@ -99,7 +99,7 @@ func _zone() -> String:
 
 
 func _on_hit_landed(target: Robot, _slot: String, _amount: float, _broke: bool) -> void:
-	if target == null or not target.dead or target == player:
+	if target == null or not target.dead or target == player or target.in_wreck_hit:  # wreck shredding
 		return
 	var key := target.get_instance_id()
 	if _counted.has(key):

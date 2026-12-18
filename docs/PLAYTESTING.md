@@ -1,6 +1,8 @@
 # Playtesting without the zip dance
 
-There are two ways to playtest. Pick whichever fits the moment.
+For **Scrapline Foundry**, extract the supplied Windows archive and open `Scrapline.exe`, or open the included `project.godot` in Godot 4.8 and press F5. Choose **Career** for the real economy or **Free Play** for the playtest bankroll. Foundry keeps its own saves in `%APPDATA%\Scrapline Foundry`.
+
+The following instructions cover repository builds. Published releases may differ from Foundry.
 
 | | **Option A: Download the build** | **Option B: Pull and run in Godot** |
 |---|---|---|
@@ -23,7 +25,7 @@ Once a day (09:00 UTC, 4 AM Indianapolis time) GitHub Actions builds a Windows `
    - If Windows shows **"Windows protected your PC"**, click **More info → Run anyway**. This appears because the build is not code-signed. It is expected.
 4. **Check it worked:** the game opens in the hub Base. The release title shows which commit you are playing, for example `Playtest build: main (d519f2e)`.
 
-Saves live in `%APPDATA%\Godot\app_userdata\Scrapline Prototype\`, so downloading a new build keeps your progress.
+Original prototype saves live in `%APPDATA%\Godot\app_userdata\Scrapline Prototype\`, so downloading a new build keeps your progress.
 
 **Build now / build a different branch:** on GitHub go to **Actions → Playtest build (Windows) → Run workflow**, choose the branch, and click **Run workflow**. In about 3 minutes the release updates: `main` → `playtest-latest`, `demo` → `playtest-demo`, any other branch → `playtest-branch-<branch>-<hash>`.
 
@@ -82,11 +84,11 @@ In GitHub Desktop, click **Current branch** at the top and pick the branch (for 
 
 ---
 
-## Playtest bankroll (on for now)
+## Free Play (playtest bankroll)
 
 While `data/playtest.json` has `"enabled": true`, the game tops you up every time the hub or the mech bay opens: 1,000,000 Credits and Scrap, 100,000 Chips, 500 Fame, 50 charges of every crate tool and a fully expanded vault. Spend freely; it refills. Balances above the floor are never reduced. Tests never get the bankroll.
 
-## Real economy profile (separate save)
+## Career (real economy profile)
 
 To feel the game as a real player would, switch to the **Real economy** profile. It is a separate pilot with its own save files (`user://profiles/real/`), the normal 750 Cr start, no bankroll, maps that unlock by extractions, and the normal pilot-level gates on the home base. Your playtest pilot and its save are untouched, and you can switch back and forth.
 

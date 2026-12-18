@@ -8,6 +8,11 @@ extends Control
 ## same screen) the grid under the cursor previews where it would land in
 ## green / red. Holding works by click-click or by press-drag-release; the
 ## owner listens to cell_clicked and released.
+##
+## drag_to_move (inventory screen): a left press on an item only selects it
+## (item_pressed). Moving the mouse past DRAG_THRESHOLD with the button held
+## starts a drag (drag_started) and letting go ends it (drag_released). A
+## press + release that never passes the threshold is a plain click.
 
 const Style := preload("res://scripts/garage/garage_style.gd")
 
@@ -19,6 +24,22 @@ signal cell_double_clicked(cell: Vector2i, item_key: String)
 ## Left button released anywhere after a press on this grid (global mouse
 ## position). Lets the owner finish a drag onto another grid.
 signal released(global_pos: Vector2)
+## drag_to_move only: left press on an item (select, don't pick up).
+signal item_pressed(cell: Vector2i, item_key: String)
+## drag_to_move only: the press moved far enough to become a drag.
+signal drag_started(cell: Vector2i, item_key: String)
+## drag_to_move only: button let go after a drag (global mouse position;
+## inside_grid = released over one of this grid's cells).
+signal drag_released(global_pos: Vector2, inside_grid: bool)
+
+## Pixels the mouse must travel with the button held before a drag starts.
+const DRAG_THRESHOLD := 6.0
+## Press-hold-drag to move (no click-to-pick-up). Set by the owner.
+var drag_to_move: bool = false
+var _press_key: String = ""
+var _press_cell: Vector2i = Vector2i(-1, -1)
+var _press_pos: Vector2 = Vector2.ZERO
+var _dragging: bool = false
 
 var cell_px: int = 54
 ## fit_into() keeps cells between these sizes.
@@ -36,6 +57,13 @@ var selected_key: String = ""
 var hover_cell: Vector2i = Vector2i(-1, -1)
 ## Optional per-key progress (0..1) drawn as a bar over a tile (stripping).
 var progress: Dictionary = {}
+## Keys of unidentified items (loot window search): drawn as grey "?" tiles
+## in their real footprint, with no name, tier colour or value.
+var unknown: Dictionary = {}
+## Key being searched right now ("Searching..." on its tile).
+var searching_key: String = ""
+## Key -> 0..1 flash strength (a high-tier item was just revealed).
+var flash: Dictionary = {}
 ## Dim tint + caption over the whole grid (e.g. "BAG FULL").
 var caption: String = ""
 ## Optional (C29): e -> {"per_cell": Cr, "cmp": 1 better / -1 worse / 0}.
@@ -165,8 +193,62 @@ func _input(event: InputEvent) -> void:
 		released.emit(event.global_position)
 
 
+func is_dragging() -> bool:
+	return _dragging
+
+
+## drag_to_move: press / motion / release tracking. Returns true if handled.
+func _drag_input(event: InputEvent) -> bool:
+	if event is InputEventMouseMotion:
+		if _press_key == "" or _dragging:
+			return false
+		if not (event.button_mask & MOUSE_BUTTON_MASK_LEFT):
+			_press_key = ""
+			return false
+		if event.position.distance_to(_press_pos) > DRAG_THRESHOLD:
+			_dragging = true
+			drag_started.emit(_press_cell, _press_key)
+			_set_hover(cell_at(event.position) if in_grid(cell_at(event.position)) else Vector2i(-1, -1))
+			accept_event()
+			return true
+		return false
+	var mb := event as InputEventMouseButton
+	if mb == null or mb.button_index != MOUSE_BUTTON_LEFT:
+		return false
+	if not mb.pressed:
+		var was := _dragging
+		_dragging = false
+		_press_key = ""
+		if was:
+			var c := cell_at(mb.position)
+			var gpos := get_global_transform_with_canvas() * mb.position
+			drag_released.emit(gpos, in_grid(c) and visible_at_global(gpos))
+			accept_event()
+			return true
+		return false
+	var c2 := cell_at(mb.position)
+	if not in_grid(c2):
+		return false
+	var k := bag.key_at(c2)
+	if mb.double_click and not cell_double_clicked.get_connections().is_empty():
+		cell_double_clicked.emit(c2, k)
+	elif is_holding() or k == "":
+		# Something held by the pad, or an empty cell: a plain click.
+		cell_clicked.emit(c2, k)
+	else:
+		item_pressed.emit(c2, k)
+	if k != "" and not is_holding():
+		_press_key = k
+		_press_cell = c2
+		_press_pos = mb.position
+	accept_event()
+	return true
+
+
 func _gui_input(event: InputEvent) -> void:
 	if bag == null:
+		return
+	if drag_to_move and _drag_input(event):
 		return
 	if event is InputEventMouseButton and event.pressed:
 		var c2 := cell_at(event.position)
@@ -192,7 +274,7 @@ func set_pad_cursor(cell: Vector2i) -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_MOUSE_EXIT and not _pressed and pad_cursor == Vector2i(-1, -1):
+	if what == NOTIFICATION_MOUSE_EXIT and not _pressed and not _dragging and pad_cursor == Vector2i(-1, -1):
 		hover_cell = Vector2i(-1, -1)
 		if _hover_key != "":
 			_hover_key = ""
@@ -232,7 +314,17 @@ func _draw() -> void:
 		var key := String(k)
 		if key == held_key:
 			continue
+		if unknown.has(key):
+			_draw_hidden_tile(key, bag.rect_of(key), font)
+			continue
 		_draw_tile(entries.get(key, {}), key, bag.rect_of(key), font, 1.0)
+		if flash.has(key):
+			var fr := Rect2(bag.rect_of(key).position * cell_px, bag.rect_of(key).size * cell_px).grow(-2.0)
+			var fa := clampf(float(flash[key]), 0.0, 1.0)
+			var fe: Dictionary = entries.get(key, {})
+			var fc := Style.tier_color(InvItems.tier_of(fe)) if not fe.is_empty() else Color.WHITE
+			draw_rect(fr, Color(fc.lightened(0.5), 0.45 * fa))
+			draw_rect(fr, Color(fc.lightened(0.3), fa), false, 4.0)
 	# Held item preview (from this grid or another one)
 	var held: Dictionary = held_entry if not held_entry.is_empty() else entries.get(held_key, {})
 	if not held.is_empty() and in_grid(hover_cell):
@@ -248,6 +340,26 @@ func _draw() -> void:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.45))
 		var fs := clampi(cell_px / 4, 14, 26)
 		draw_string(font, Vector2(0, size.y * 0.5 + fs * 0.35), caption, HORIZONTAL_ALIGNMENT_CENTER, size.x, fs, Style.TEXT_DIM)
+
+
+## An unidentified item: grey box in its real footprint with a "?" (and
+## "Searching..." plus the progress bar while it's the one being searched).
+func _draw_hidden_tile(key: String, cells: Rect2i, font: Font) -> void:
+	var pad := maxf(2.0, cell_px * 0.04)
+	var r := Rect2(cells.position.x * cell_px + pad, cells.position.y * cell_px + pad, cells.size.x * cell_px - pad * 2, cells.size.y * cell_px - pad * 2)
+	draw_rect(r, Color(0.2, 0.21, 0.23, 0.97))
+	draw_rect(r.grow(-4), Color(0.25, 0.26, 0.28, 0.6), false, 1.0)
+	var hovered := key == _hover_key
+	draw_rect(r, Color(0.55, 0.56, 0.6) if hovered else Color(0.4, 0.41, 0.45), false, 2.0 if hovered else 1.5)
+	var qs := clampi(int(minf(r.size.x, r.size.y) * 0.42), 16, 56)
+	draw_string(font, Vector2(r.position.x, r.get_center().y + qs * 0.35), "?", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, qs, Color(0.62, 0.63, 0.67))
+	if key == searching_key:
+		var fs := clampi(int(cell_px * 0.13), 10, 15)
+		draw_string(font, Vector2(r.position.x + 4, r.position.y + fs + 3), "Searching...", HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 8, fs, Style.ACCENT)
+		var f := clampf(float(progress.get(key, 0.0)), 0.0, 1.0)
+		var bar := Rect2(r.position.x + 6, r.end.y - 12, r.size.x - 12, 6)
+		draw_rect(bar, Color(0.08, 0.08, 0.1))
+		draw_rect(Rect2(bar.position, Vector2(bar.size.x * f, bar.size.y)), Style.ACCENT)
 
 
 ## C34: the pad cursor, a bright bracket around the cell (or the whole

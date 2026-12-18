@@ -139,8 +139,10 @@ func surge(wreck: Robot, mult: int) -> void:
 		for e in wreck.salvage:
 			var copy: Dictionary = (e as Dictionary).duplicate(true)
 			copy["slot"] = "pocket"   # surge copies have no body part to hide
-			if copy.has("instance"):
-				copy["instance"] = Loot.make_instance(String(copy["id"]), rng, "stripped")
+			if bool(copy.get("wrecked", false)):
+				copy["instance"] = Robot.wrecked_part_instance(String(copy["id"]))  # wrecked salvage
+			elif copy.has("instance"):  # part condition: the copy is as worn as the original
+				copy["instance"] = Loot.make_instance(String(copy["id"]), rng, float((copy["instance"] as Dictionary).get("condition", 1.0)))
 			extra.append(copy)
 	wreck.salvage.append_array(extra)
 	wreck.salvage_scrap *= mult

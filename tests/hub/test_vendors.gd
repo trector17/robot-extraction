@@ -282,9 +282,11 @@ static func run(t: Node, hub: Hub) -> void:
 		{"chassis": "light_frame", "legs": "scout_wheels"})
 	br.date = "2030-01-01"
 	br.restock()
-	(m.interactables["broker"] as HubInteractable).trigger()
+	# E now opens the trader screen (_test_trader); the in-world counter
+	# still works when opened directly.
+	br.call("open")
 	await t.frames(3)
-	t.check(hub.is_focused() and hub.focus_owner == br, "broker: E focuses the camera on the counter")
+	t.check(hub.is_focused() and hub.focus_owner == br, "broker: in-world counter focuses the camera")
 	await t.frames(70)
 	var cam_local: Vector3 = br.to_local(hub.focus_cam.global_position)
 	t.check(absf(cam_local.z) < 1.0 and cam_local.x < m.COUNTER_X and cam_local.x > m.FRONT_X - 1.5, "broker: camera settles in front of Gearhead's counter")
@@ -483,6 +485,7 @@ static func run(t: Node, hub: Hub) -> void:
 	await t.frames(20)
 	t.check(m.drone.position.distance_to(dpos) > 0.001, "delivery drone moves")
 
+	await _test_trader(t, m, hub)
 	_test_lock_buyback(t, m)
 
 	# ---- restore
@@ -555,3 +558,109 @@ static func _test_lock_buyback(t: Node, m: Node3D) -> void:
 	t.check(VendorLogic.buyback_list().is_empty(), "buyback: a new day clears the shelf")
 	HubState.flags.erase("vendor_buyback")
 	br.refresh_buyback()
+
+
+## Tarkov-style trader screen (Tyler 12/16): goods grid, stash grid, BUY /
+## SELL / BUYBACK tabs and a deal total.
+static func _test_trader(t: Node, m: Node3D, hub: Hub) -> void:
+	_set_stash({"brawler_hull": 2, "light_frame": 1, "junk_frame": 1, "scout_wheels": 1},
+		{"chassis": "light_frame", "legs": "scout_wheels"})
+	HubState.credits = 50000
+	(m.interactables["broker"] as HubInteractable).trigger()
+	await t.frames(2)
+	t.check(hub.is_panel_open() and hub.current_panel == m.trader_screen and not hub.is_focused(), "trader: E at Gearhead's opens the trader screen")
+	hub.close_panel()
+	await t.frames(1)
+	var s: Control = m.open_trader("broker", "2030-01-01")
+	await t.frames(2)
+	t.check(s.goods.size() == 6 and s.goods_grid.bag.items.size() == 6, "trader: today's six parts sit in the goods grid")
+	t.check(s.stash_grid.bag.items.size() == s.stash.size() and s.stash.size() >= 3, "trader: your stash grid sits beside it")
+	var key := ""
+	for k in s.goods:
+		if String(s.goods[k]["why"]) == "":
+			key = String(k)
+			break
+	t.check(key != "" and s.goods_grid.tags.has(key), "trader: goods tiles carry a price tag")
+	if key != "":
+		var id := key.substr(6)
+		var price := int(s.goods[key]["price"])
+		var owned0 := GameState.owned(id)
+		s._on_tile_clicked(key, MOUSE_BUTTON_LEFT, s.goods_grid)
+		t.check(int(s.cart.get(key, 0)) == 1 and s.deal_total() == price and s.goods_grid.badges.has(key), "trader: clicking a good puts it in the deal at its price")
+		s._on_tile_clicked(key, MOUSE_BUTTON_RIGHT, s.goods_grid)
+		t.check(s.cart.is_empty() and s.deal_total() == 0, "trader: right-click takes it back out")
+		s.add_to_cart(key)
+		var cr := HubState.credits
+		var paid: int = s.deal()
+		t.check(paid == price and HubState.credits == cr - price and GameState.owned(id) == owned0 + 1 and s.cart.is_empty(), "trader: DEAL pays the total and the part lands in your stash")
+		HubState.credits = 0
+		s.refresh()
+		for k in s.goods:
+			if String(s.goods[k]["why"]) == "" and s.add_to_cart(String(k)) == "":
+				break
+		s.refresh()
+		t.check(s.deal_button.disabled and s.deal() == 0 and HubState.credits == 0, "trader: can't make a deal you can't afford")
+		s.clear_deal()
+		HubState.credits = 50000
+	s.set_tab("sell")
+	var hull := ""
+	var junk := ""
+	for k in s.stash:
+		var e: Dictionary = s.stash[k]
+		if String(e["kind"]) == "part" and String(e["id"]) == "brawler_hull" and hull == "":
+			hull = String(k)
+		if String(e["kind"]) == "part" and String(e["id"]) == "junk_frame":
+			junk = String(k)
+	t.check(hull != "" and s.stash_grid.tags.has(hull), "trader: SELL tab tags each stash item with the offer")
+	t.check(junk != "" and s.stash_grid.blocked.has(junk) and s.offer(junk) != "", "trader: junk is marked and refused")
+	if hull != "":
+		var offer: int = s.sell_price(hull)
+		s._on_tile_clicked(hull, MOUSE_BUTTON_LEFT, s.stash_grid)
+		t.check(s.goods_grid.bag.has(hull) and not s.stash_grid.bag.has(hull) and s.deal_total() == offer, "trader: clicking a stash item moves it to the sell window")
+		s._on_tile_clicked(hull, MOUSE_BUTTON_LEFT, s.goods_grid)
+		t.check(s.sell_keys.is_empty() and s.stash_grid.bag.has(hull), "trader: clicking it again takes it back")
+		s.offer(hull)
+		var cr2 := HubState.credits
+		var got: int = s.deal()
+		t.check(got == offer and HubState.credits == cr2 + offer and GameState.get_instance(hull).is_empty(), "trader: DEAL sells it for the offer")
+		s.set_tab("buyback")
+		var bk := "bb:%d" % (VendorLogic.buyback_list().size() - 1)
+		t.check(s.goods.has(bk), "trader: BUYBACK tab lists what you just sold")
+		s.add_to_cart(bk)
+		var cr3 := HubState.credits
+		s.deal()
+		t.check(HubState.credits == cr3 - offer and GameState.owned("brawler_hull") >= 1, "trader: buyback returns it for the same price")
+	# Sell stash valuables (Tyler 12/17): one button, valuables only.
+	var val := ""
+	var comp := ""
+	for iid in Loot.section("items"):
+		var ty := String(Loot.item_info(String(iid)).get("type", ""))
+		if ty == "valuable" and val == "" and Loot.item_sell_value(String(iid)) > 0:
+			val = String(iid)
+		if ty == "component" and comp == "":
+			comp = String(iid)
+	LootVault.add_item(val, 3)
+	if comp != "":
+		LootVault.add_item(comp, 1)
+	s.set_tab("buy")
+	var parts0 := GameState.inventory.size()
+	var vcount: int = s.valuables_count()
+	var vvalue: int = s.valuables_value()
+	var cr4 := HubState.credits
+	t.check(vcount >= 3 and s.sets_row.get_node_or_null("SellValuables") != null, "trader: Sell stash valuables button shows at Gearhead's")
+	var vgot: int = s.sell_valuables()
+	t.check(vgot == vvalue and HubState.credits == cr4 + vvalue and LootVault.item_count(val) == 0, "trader: Sell stash valuables sells every valuable at full price")
+	t.check(GameState.inventory.size() == parts0 and (comp == "" or LootVault.item_count(comp) >= 1), "trader: it never sells parts or components")
+	t.check(s.valuables_count() == 0 and s.sell_valuables() == 0, "trader: nothing left to sell afterwards")
+	hub.close_panel()
+	await t.frames(1)
+	var q: Control = m.open_trader("quartermaster", "2030-01-01")
+	await t.frames(2)
+	t.check(q.goods.size() == Quartermaster.stock().size(), "trader: the Quartermaster's supplies fill his goods grid")
+	t.check(q.tab_buttons.size() == 1, "trader: Sarge only sells (BUY tab only)")
+	var tags0 := int(LootVault.item_count("recall_tag"))
+	q.add_to_cart("qm:recall_tag")
+	q.deal()
+	t.check(int(LootVault.item_count("recall_tag")) == tags0 + 1, "trader: buying a Recall Tag from Sarge delivers it")
+	hub.close_panel()
+	await t.frames(1)

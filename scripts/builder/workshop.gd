@@ -127,6 +127,8 @@ static func breakdown(uid: String) -> String:
 		return "Part not found."
 	if GameState.is_equipped(uid):
 		return "Unequip it first."
+	if GameState.is_stored(uid):
+		return GameState.stored_why(uid)
 	if GameState.is_locked(uid):
 		return GameState.LOCKED_WHY
 	GameState.scrap += breakdown_value(uid)
@@ -145,7 +147,7 @@ static func fuse_partners(uid: String) -> Array[String]:
 		return out
 	for other in GameState.instances_of(String(inst["id"])):
 		var ou := String(other["uid"])
-		if ou != uid and int(other["stars"]) == int(inst["stars"]) and not GameState.is_equipped(ou) and not GameState.is_locked(ou):
+		if ou != uid and int(other["stars"]) == int(inst["stars"]) and not GameState.is_in_use(ou) and not GameState.is_locked(ou):
 			out.append(ou)
 	# Use unrefined copies first so refine Scrap isn't burned, then the cheapest.
 	out.sort_custom(func(a: String, b: String) -> bool:

@@ -95,7 +95,7 @@ func tick(delta: float) -> void:
 
 
 func _stop_visuals(st: Dictionary) -> void:
-	var b: MeshInstance3D = st["beam"]
+	var b: Node3D = st["beam"]
 	if b and is_instance_valid(b):
 		b.visible = false
 	var f: CPUParticles3D = st["flame"]
@@ -167,7 +167,7 @@ func release(slot: String, aim: Vector3) -> void:
 
 
 ## Cooldown done AND the robot agrees the arm may fire. Robot.weapon_ready
-## is the single gate subclasses override (e.g. an arm busy carrying a crate).
+## is the single gate subclasses override (e.g. a stunned or disabled arm).
 func _ready(slot: String) -> bool:
 	return robot.weapon_ready(slot)
 
@@ -196,7 +196,9 @@ func _muzzle_pos(slot: String) -> Vector3:
 
 
 func _hostile(t: Robot) -> bool:
-	return t != null and t != robot and not t.dead and t.team != robot.team
+	if t == null or t == robot or t.team == robot.team:
+		return false
+	return not t.dead or t.is_shreddable_wreck()  # wreck shredding: wrecks stay shootable
 
 
 ## Damage multiplier from the robot itself (enemy damage_mult, redline).
@@ -276,8 +278,8 @@ func _fire_hitscan(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3, 
 	st["bloom"] = minf(float(prof.get("bloom_max", 6.0)), float(st["bloom"]) + float(prof.get("bloom_per_shot", 0.0)))
 	st["since_shot"] = 0.0
 	var dt := String(w.get("dmg_type", "kinetic"))
-	Fx.spawn_tracer(robot.get_parent(), from, r["end"], dt, float(prof.get("tracer_width", 0.07)))
-	Fx.muzzle_flash(robot.muzzles.get(slot), dt)
+	Fx.spawn_tracer(robot.get_parent(), from, r["end"], dt, float(prof.get("tracer_width", 0.07)), w)
+	Fx.muzzle_flash(robot.muzzles.get(slot), dt, w)
 	_recoil(slot, 0.12)
 	_redline_risk(1.0)
 	robot.weapon_fired.emit(slot, from, r["end"])
@@ -301,13 +303,8 @@ func _fire_beam(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3, ext
 	dir = dir.rotated(Vector3.UP, j.x)
 	var r := _ray(from, from + dir * float(w.get("range", 60)))
 	if st["beam"] == null or not is_instance_valid(st["beam"]):
-		st["beam"] = Fx.make_beam(robot, dt, float(prof.get("beam_width", 0.09)))
-	var shown: Vector3 = r["end"]
-	var arc := float(prof.get("arc_jitter_deg", 0.0))
-	if arc > 0.0:
-		# Tesla: the bolt crackles around the true line every frame (visual only).
-		shown = from + _spread_dir(shown - from, arc)
-	Fx.update_beam(st["beam"], from, shown, _clock)
+		st["beam"] = Fx.make_beam(robot, w, float(prof.get("beam_width", 0.09)))
+	Fx.update_beam(st["beam"], from, r["end"], _clock)
 	if not ticking:
 		return
 	var iv := _tick_interval()
@@ -333,11 +330,15 @@ func _fire_flame(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3) ->
 	var cone := float(prof.get("cone_deg", 28.0))
 	var reach := float(w.get("range", prof.get("range", 8.0)))
 	reach = minf(reach, float(prof.get("range", reach)))
+	var from := _muzzle_pos(slot)
+	var dir := _aim_dir(from, aim)
 	var muzzle: Node3D = robot.muzzles.get(slot)
 	if muzzle and (st["flame"] == null or not is_instance_valid(st["flame"])):
-		st["flame"] = Fx.make_flame(muzzle, cone * 0.5, reach)
-	if st["flame"]:
-		(st["flame"] as CPUParticles3D).emitting = true
+		st["flame"] = Fx.make_flame(muzzle, cone * 0.5, reach, w)
+	if is_instance_valid(st["flame"]):
+		var flame: CPUParticles3D = st["flame"]
+		flame.direction = flame.global_basis.inverse() * dir
+		flame.emitting = true
 	if not _ready(slot):
 		return
 	var iv := _tick_interval()
@@ -345,8 +346,6 @@ func _fire_flame(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3) ->
 	var rate := float(w.get("fire_rate", 1.0))
 	var mult := _out_mult()
 	robot.add_heat(float(w.get("heat", 0)) * rate * iv)
-	var from := _muzzle_pos(slot)
-	var dir := _aim_dir(from, aim)
 	var dt := String(w.get("dmg_type", "energy"))
 	var dmg := float(w.get("damage", 0)) * rate * iv * float(prof.get("dps_mult", 1.0)) * mult
 	for t in cone_targets(from, dir, reach, cone):
@@ -354,6 +353,8 @@ func _fire_flame(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3) ->
 		robot.hit_weapon_slot = slot  # progression: the hit knows which weapon landed it
 		r.take_hit(String(t["slot"]), dmg, dt, robot)
 		robot.hit_weapon_slot = ""
+		if r.dead:
+			continue  # wreck shredding: wrecks don't burn
 		r.ignite(float(prof.get("burn_time", 3.0)), float(prof.get("burn_dps", 4.0)), float(prof.get("burn_heat_per_sec", 7.0)), robot)
 	st["since_shot"] = 0.0
 	_redline_risk(rate * iv)
@@ -405,12 +406,12 @@ func _fire_projectile(slot: String, w: Dictionary, prof: Dictionary, aim: Vector
 	var dir := _spread_dir(_aim_dir(from, aim), (float(w.get("spread", 0.0)) + robot.status.arm_spread(slot)) * robot.aim_mult() + extra)
 	var speed := float(prof.get("speed", 65.0))
 	var dt := String(w.get("dmg_type", "kinetic"))
-	var p: Node3D = ProjectileScript.new()
-	p.setup(robot, slot, from, dir * speed, prof, float(w.get("damage", 0)) * mult, dt, float(w.get("range", 70)))
 	var parent := robot.get_parent()
 	if parent:
+		var p: Node3D = ProjectileScript.new()
 		parent.add_child(p)
-	Fx.muzzle_flash(robot.muzzles.get(slot), dt)
+		p.setup(robot, slot, from, dir * speed, prof, float(w.get("damage", 0)) * mult, dt, float(w.get("range", 70)), w)
+	Fx.muzzle_flash(robot.muzzles.get(slot), dt, w)
 	_recoil(slot, 0.3)
 	# Small recoil shove on the shooter.
 	robot.apply_knockback(-Vector3(dir.x, 0, dir.z).normalized() * float(prof.get("knockback", 7.0)) * 0.15)

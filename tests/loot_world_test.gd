@@ -100,13 +100,13 @@ func _run() -> void:
 	var cargo_before := player.cargo_parts.size()
 	var scrap_before := player.cargo_scrap
 	await _frames(2)
+	check(player.prompt_text.begins_with("[E] Search"), "the prompt offers a tap to search (%s)" % player.prompt_text)
 	Input.action_press("interact")
-	await _wait(0.5)
-	check(not safe.is_searched and player.prompt_text.begins_with("Searching"), "holding [E] shows search progress (%s)" % player.prompt_text)
-	await _wait(safe.search_time)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
 	Input.action_release("interact")
 	await _frames(2)
-	check(safe.is_searched, "search completed after search_time")
+	check(safe.is_searched, "one tap of [E] searches it at once (no hold, no search bar)")
 	check(got_signal[0], "searched signal emitted")
 	var gained := (LootVault.run_items.size() - items_before) + (player.cargo_parts.size() - cargo_before) + (player.cargo_scrap - scrap_before)
 	check(LootVault.run_items.size() > items_before, "safe valuables went to the run haul (%s)" % [LootVault.run_items])
@@ -166,16 +166,19 @@ func _run() -> void:
 	var scrap0 := player.cargo_scrap
 	player.loot_interact.take_from(bag)
 	var pickups := get_tree().get_nodes_in_group("pickups")
-	check(pickups.size() == pick_before + 2, "overflow parts dropped as 2 ground pickups (got %d)" % (pickups.size() - pick_before))
+	check(pickups.size() == pick_before, "a full bag never spills loot on the ground (%d new pickups)" % (pickups.size() - pick_before))
 	check(player.cargo_parts.size() == full_n, "cargo stayed at capacity")
 	check(player.cargo_scrap == scrap0 + 5, "scrap still taken while cargo full")
 	var inst_ok := false
-	for p in pickups:
-		var inst: Dictionary = p.get("instance")
-		if String(inst.get("id", "")) == "ion_laser":
+	for d in bag.contents:
+		if String(d.get("kind", "")) == "part" and String((d["instance"] as Dictionary).get("id", "")) == "ion_laser":
 			inst_ok = true
-	check(inst_ok, "overflow pickup carries the full part instance")
-	check(bag.is_searched and not bag.has_loot(), "prefilled bag is empty after taking")
+	check(bag.contents.size() == 2 and inst_ok, "parts that don't fit stay inside the container with their full instance (%d left)" % bag.contents.size())
+	# Room made: take them later from the same container.
+	player.cargo_parts.clear()
+	player.cargo_instances.clear()
+	player.loot_interact.take_from(bag)
+	check(bag.is_searched and not bag.has_loot() and player.cargo_parts.size() == 2, "with room, the leftovers come out later and the bag is empty")
 	var searched0 := VendorLogic.counter("containers_searched")
 	bag.keep_leftovers([{"kind": "scrap", "amount": 1}])
 	player.loot_interact.take_from(bag)
@@ -214,7 +217,23 @@ func _run() -> void:
 	check(crate.get_parent() == player, "crate is attached to the robot")
 	check(is_equal_approx(player.move_speed(), base_speed * LockedCrate.CARRY_SPEED_MULT), "carrying slows the bot to x0.7 (%.2f -> %.2f)" % [base_speed, player.move_speed()])
 	player.cooldowns["weapon_r"] = 0.0
-	check(not player.weapon_ready("weapon_r"), "right arm disabled while carrying")
+	check(player.weapon_ready("weapon_r"), "right arm still ready while carrying (Tyler 12/16)")
+	# And it really fires: weapon_fired comes from the right arm.
+	player.heat = 0.0
+	var fired_r := [0]
+	var on_fire := func(slot: String, _a: Vector3, _b: Vector3) -> void:
+		if slot == "weapon_r":
+			fired_r[0] += 1
+	player.weapon_fired.connect(on_fire)
+	var aim := player.global_position + (-player.global_transform.basis.z) * 20.0 + Vector3(0, 1, 0)
+	for i in 30:
+		player.fire_weapon("weapon_r", aim)
+		await _frames(1)
+	player.release_weapon("weapon_r", aim)
+	await _frames(2)
+	player.weapon_fired.disconnect(on_fire)
+	check(fired_r[0] > 0, "fire_weapon('weapon_r') fires while carrying (%d shots/swings, %s)" % [fired_r[0], String(player.loadout.get("weapon_r", "?"))])
+	check(player.carried_crate == crate, "firing doesn't drop the crate")
 	var crate2 := LockedCrate.create(2)
 	yard.add_child(crate2)
 	crate2.global_position = Vector3(base.x - 1.0, 0, base.z + 1.0)

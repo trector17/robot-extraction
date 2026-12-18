@@ -83,6 +83,9 @@ var status: CombatStatus
 # Wreck contents (filled on death)
 var salvage: Array = []        # [{slot, id}]
 var salvage_scrap: int = 0
+## wreck shredding: true while a hit on a wreck part is being reported, so
+## hit listeners (kill counters, hit-stop) don't treat it as a kill.
+var in_wreck_hit: bool = false
 ## slot -> part instance an intact (cutting) detach drops instead of a fresh
 ## part. Set by NemesisRun for stolen parts; consumed on detach so the same
 ## instance can't also end up in the wreck.
@@ -363,7 +366,10 @@ func head_destroyed() -> bool:
 
 # ------------------------------------------------------------------- damage
 func take_hit(slot: String, amount: float, dmg_type: String, attacker: Robot) -> void:
-	if dead or linked_out:
+	if linked_out:
+		return
+	if dead:
+		_wreck_hit(slot, amount, attacker)  # wreck shredding (Tyler 12/17)
 		return
 	if not parts.has(slot) or parts[slot]["destroyed"]:
 		slot = "chassis"  # hits on missing parts land on the frame
@@ -426,6 +432,7 @@ func _destroy_part(slot: String, dmg_type: String) -> void:
 		if team == "player":
 			pass
 		elif intact:
+			p["detached"] = true  # wrecked salvage: already dropped as a pickup
 			var inst: Dictionary = detach_instances.get(slot, {})
 			detach_instances.erase(slot)
 			get_tree().call_group("yard", "spawn_part_pickup", String(p["id"]), pv.global_position if pv else global_position, inst)
@@ -456,6 +463,11 @@ func die() -> void:
 		return
 	dead = true
 	velocity = Vector3.ZERO
+	# Tyler 12/17: a wreck never body-blocks anyone (like the companion bot).
+	# It leaves the "bodies" layer and only collides with the world so it
+	# still rests on the floor; part hitboxes (shots, shredding) are separate.
+	collision_layer = 0
+	collision_mask = 1
 	for a in hitboxes:
 		a.collision_layer = 0
 	salvage.clear()
@@ -463,9 +475,20 @@ func die() -> void:
 		if not parts.has(slot):
 			continue
 		var p: Dictionary = parts[slot]
-		if not p["destroyed"] and not bool(p["data"].get("junk", false)):
-			salvage.append({"slot": slot, "id": String(p["id"])})
+		if bool(p["data"].get("junk", false)):
+			continue
+		if not p["destroyed"]:
+			# part condition (Tyler 12/17): a part still fitted to the wreck
+			# keeps the damage it took. Untouched = 100%.
+			salvage.append({"slot": slot, "id": String(p["id"]), "instance": fitted_part_instance(String(p["id"]), float(p["hp"]) / maxf(1.0, float(p["max_hp"])))})
+		elif not bool(p.get("detached", false)) and randf() < wrecked_drop_chance():
+			# wrecked salvage (Tyler 12/17): any part shot to pieces (chassis,
+			# arms, legs, head, core...) stays on the wreck 40% of the time,
+			# badly worn (loot.json wrecked_salvage). Parts that were never
+			# broken strip at the normal, better condition.
+			salvage.append({"slot": slot, "id": String(p["id"]), "instance": wrecked_part_instance(String(p["id"])), "wrecked": true})
 	salvage_scrap = 8 + _scrap_from_destroyed
+	_refresh_wreck_hitboxes()  # wreck shredding: parts still on the wreck stay shootable
 	for slot in pivots:
 		_tint_pivot(pivots[slot], 0.6)
 	if visual_root:
@@ -474,6 +497,109 @@ func die() -> void:
 	# C27 / RUST-8: the pilot's own bot is not a wreck to strip.
 	_log("%s is down." % display_name if team == "player" else "%s is down. Wreck can be stripped." % display_name)
 	died.emit(self)
+
+
+# ---------------------------------------------------------- wreck shredding
+## Tyler 12/17: a wreck stays attackable. Every part still on it (intact, or
+## left worn by the 40% wrecked-salvage roll) can be shot apart; shredding a
+## part pays its break-down Scrap (Loot.instance_scrap_value) straight to the
+## attacker, so shredding the whole wreck pays the whole bot's Scrap value.
+
+## True when this wreck still has body parts that can be shot apart.
+func is_shreddable_wreck() -> bool:
+	if not dead or linked_out or team == "player":
+		return false
+	for e in salvage:
+		if parts.has(String((e as Dictionary).get("slot", ""))):
+			return true
+	return false
+
+
+## Scrap a salvage entry pays when shredded: its break-down value at its
+## own condition, or at the middle of the normal salvage roll if plain.
+static func shred_value(entry: Dictionary) -> int:
+	var inst: Dictionary = entry.get("instance", {}) if entry.get("instance") is Dictionary else {}
+	if inst.is_empty():
+		inst = {"id": String(entry.get("id", "")), "condition": (GameState.SALVAGE_CONDITION.x + GameState.SALVAGE_CONDITION.y) * 0.5}
+	return Loot.instance_scrap_value(inst)
+
+
+func _salvage_index_for(slot: String) -> int:
+	for i in salvage.size():
+		if String((salvage[i] as Dictionary).get("slot", "")) == slot:
+			return i
+	return -1
+
+
+## Hitboxes on a wreck: on for each body part still in its salvage.
+func _refresh_wreck_hitboxes() -> void:
+	var keep := team != "player" and not linked_out
+	for a in hitboxes:
+		if is_instance_valid(a):
+			a.collision_layer = 4 if keep and _salvage_index_for(String(a.get_meta("slot", ""))) >= 0 else 0
+
+
+func _wreck_hit(slot: String, amount: float, attacker: Robot) -> void:
+	if attacker == null or not is_instance_valid(attacker) or attacker == self or amount <= 0.0:
+		return
+	if not is_shreddable_wreck():
+		return
+	var idx := _salvage_index_for(slot)
+	if idx < 0 or not parts.has(slot):
+		return
+	var p: Dictionary = parts[slot]
+	if not p.has("wreck_hp"):
+		p["wreck_hp"] = float(p["max_hp"]) * float(Loot.section("wrecked_salvage").get("shred_hp_frac", 0.5))
+	p["wreck_hp"] = float(p["wreck_hp"]) - amount
+	var broke := float(p["wreck_hp"]) <= 0.0
+	if broke:
+		var entry: Dictionary = salvage[idx]
+		salvage.remove_at(idx)
+		var value := shred_value(entry)
+		var pv: Node3D = pivots.get(slot)
+		if pv:
+			_spawn_debris(pv.global_position, (p["data"] as Dictionary))
+			if slot != "chassis":
+				pv.visible = false
+		if not is_shreddable_wreck() and visual_root:
+			visual_root.visible = false  # nothing left but scrap
+		if attacker.get("cargo_scrap") != null:
+			if attacker.team == "player":
+				value = int(round(value * Perks.mult("wreck_scrap")))  # progression: Scrap Sense
+			attacker.set("cargo_scrap", int(attacker.get("cargo_scrap")) + value)
+		else:
+			salvage_scrap += value
+		_refresh_wreck_hitboxes()
+		if attacker.team == "player":
+			_log("+ %d Scrap: shredded %s off %s" % [value, PartDB.part_name(String(entry.get("id", ""))), display_name])
+	in_wreck_hit = true
+	attacker.hit_landed.emit(self, slot, amount, broke)
+	in_wreck_hit = false
+
+
+## part condition (Tyler 12/17): a part stripped off a wreck is as worn as
+## the damage it took (hp ratio, 100% if never hit). Banks as-is.
+static func fitted_part_instance(part_id: String, hp_ratio: float) -> Dictionary:
+	var inst := LootInteract.plain_instance(part_id)
+	inst.erase("plain")
+	inst["condition"] = clampf(snappedf(hp_ratio, 0.01), 0.05, 1.0)
+	return inst
+
+
+## wrecked salvage: chance a destroyed part is left on the wreck.
+static func wrecked_drop_chance() -> float:
+	return float(Loot.section("wrecked_salvage").get("chance", 0.4))
+
+
+## wrecked salvage: the worn copy of a destroyed part left on the wreck.
+## Same shape as a plain stripped part, but with a fixed low condition so it
+## banks as-is and needs Workshop repair before it is worth fielding.
+static func wrecked_part_instance(part_id: String) -> Dictionary:
+	var r: Array = Loot.section("wrecked_salvage").get("condition", [0.15, 0.35])
+	var inst := LootInteract.plain_instance(part_id)
+	inst.erase("plain")
+	inst["condition"] = snappedf(randf_range(float(r[0]), float(r[1])), 0.01)
+	return inst
 
 
 ## Removes the next part from a wreck. Returns its id, or "" if empty.

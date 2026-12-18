@@ -62,26 +62,25 @@ func handle(delta: float, pickup: Node3D, wreck: Node3D) -> bool:
 	return true
 
 
-func _handle_container(delta: float, c: LootContainer) -> void:
-	var need := c.current_search_time()
-	if need <= 0.0:
+## Containers open on a single tap of [E]: no hold, no search bar. The
+## loot window then reveals what's inside item by item (LootScreen). The
+## alert noise a search makes goes off when an unsearched container opens.
+func _handle_container(_delta: float, c: LootContainer) -> void:
+	if c.is_searched:
 		player.prompt_text = "[E] Open %s (%d left)" % [c.display_name, c.contents.size()]
-		if Input.is_action_just_pressed("interact"):
-			open_or_take(c)
-		return
-	if Input.is_action_pressed("interact"):
-		if not _noise_sent:
-			_noise_sent = true
-			player.get_tree().call_group("yard", "on_loot_noise", c.global_position, c.noise * Perks.mult("loot_noise"))  # progression: Soft Touch
-		progress += delta * Perks.mult("search_speed")  # progression: Quick Hands
-		player.prompt_text = "Searching %s... %d%%" % [c.display_name, int(minf(progress / need, 1.0) * 100.0)]
-		if progress >= need:
-			_reset()
-			open_or_take(c)
 	else:
-		progress = 0.0
-		_noise_sent = false
-		player.prompt_text = "Hold [E] to search %s" % c.display_name
+		player.prompt_text = "[E] Search %s" % c.display_name
+	if Input.is_action_just_pressed("interact"):
+		tap_open(c)
+
+
+## What one tap of [E] on a container does: the search noise (first time
+## only; Soft Touch lowers it), then the loot window (or a take in tests).
+func tap_open(c: LootContainer) -> void:
+	if not c.is_searched:
+		player.get_tree().call_group("yard", "on_loot_noise", c.global_position, c.noise * Perks.mult("loot_noise"))  # progression: Soft Touch
+	_reset()
+	open_or_take(c)
 
 
 func _handle_crate(delta: float, crate: LockedCrate) -> void:
@@ -224,6 +223,7 @@ func open_or_take(c: LootContainer) -> void:
 ## over the drops that never take grid space. The rest stays inside.
 func open_container(c: LootContainer) -> void:
 	var first := not c.is_searched
+	SoundKit.cue_at("container_open", c, -4.0, 30.0, 0.2)
 	if first:
 		RunTracker.notify(player, "search", c.kind)  # progression: search counter
 	var drops := c.complete_search()
@@ -265,7 +265,7 @@ func pick_up_crate(crate: LockedCrate) -> bool:
 	if not crate.attach_to(player, player.chest_height + CARRY_HEIGHT):
 		return false
 	player.carried_crate = crate
-	player._log("Hauling %s [tier %d]. Slower, right arm busy. %s to drop." % [crate.display_name, crate.tier, _drop_tag()])
+	player._log("Hauling %s [tier %d]. Slower, arms free. %s to drop." % [crate.display_name, crate.tier, _drop_tag()])
 	if LootVault.lift_would_overflow():
 		player._log(LootVault.lift_warning() + " (claim it at home when a slot frees).")
 	return true
@@ -289,11 +289,11 @@ func drop_crate() -> void:
 
 
 # ------------------------------------------------------------ static helpers
-## Gives drops to the player: parts to the cargo grid (overflow becomes
-## ground pickups beside `origin`), scrap to cargo, valuables and
-## attachments to the cargo grid if they fit (else they stay behind),
-## crates become LockedCrates beside `origin`. Returns drops that could not be
-## placed anywhere (no yard to spawn pickups into).
+## Gives drops to the player: parts, valuables and attachments to the
+## cargo grid if they fit, scrap to cargo, gadgets to the belt / haul,
+## crates become LockedCrates beside `origin` (you carry those by hand).
+## Nothing is ever spilled on the ground: whatever doesn't fit is returned
+## so the caller keeps it in its container to take later.
 static func give_drops(p: PlayerRobot, drops: Array, origin: Node3D) -> Array:
 	var left: Array = []
 	var pos := origin.global_position if origin else p.global_position
@@ -307,14 +307,9 @@ static func give_drops(p: PlayerRobot, drops: Array, origin: Node3D) -> Array:
 				var id := String(inst.get("id", ""))
 				if p.can_stow_part(id):
 					p.add_cargo(id, inst)
-				elif has_yard:
-					spill += 1
-					var ang := spill * 2.1
-					var off := Vector3(cos(ang), 0, sin(ang)) * (1.2 + 0.3 * spill)
-					tree.call_group("yard", "spawn_part_pickup", id, pos + off, inst)
-					p._log("Cargo full: %s [%s] left on the ground." % [PartDB.part_name(id), Loot.tier_name(Loot.part_tier(id))])
 				else:
 					left.append(d)
+					p._log("No room in the bag for %s [%s]. Left it inside." % [PartDB.part_name(id), Loot.tier_name(Loot.part_tier(id))])
 			"scrap":
 				var amt := int(d.get("amount", 0))
 				p.cargo_scrap += amt

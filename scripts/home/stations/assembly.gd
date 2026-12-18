@@ -7,17 +7,15 @@ extends Node3D
 ## more arms, a halo ring and spinning beacons. The mark sits on a big plate
 ## on the gantry header together with the highest part tier it fits.
 ##
-## Walk up and press E: the camera eases in on the robot. Click OPEN
-## ASSEMBLY on the console (or press E again) to go into the mech bay
-## (GameState.request_scene("garage")). The UPGRADE plaque shows the next
-## mark, its part tier, cost and pilot level gate; clicking it calls
-## slot.try_build().
-##
-## Tests: set HomeAssembly.open_hook to a Callable to catch the scene swap.
+## Press Interact to focus on the robot. Press Interact again, click the
+## robot or the console's MECH BAY button to open the full mech bay (the
+## same garage as the Pilot Bay's public frame: build, workshop, paint,
+## inventory, saved loadouts), capped at this mark's part tier. Unplugging
+## from the mech bay brings you back to your Base. OPEN STASH is the quick
+## shared-inventory panel without leaving the hangar. The upgrade plaque
+## raises the assembly's part tier.
 
 const BEAM := 0.32
-
-static var open_hook: Callable = Callable()
 
 var slot: HomeStationSlot
 var hub: Hub
@@ -31,6 +29,8 @@ var beacons: Array[Node3D] = []
 var halo: MeshInstance3D
 var plaque: HubClickable
 var open_button: HubClickable
+var mech_button: HubClickable
+var robot_click: HubClickable
 var mark_label: Label3D
 var interact: HubInteractable
 var focused: bool = false
@@ -82,7 +82,8 @@ func _build() -> void:
 	_build_console()
 	plaque = HangarKit.upgrade_plaque(slot, self, Vector3(3.0, 0, 1.7), PI / 2, _tier_effect)
 	rebuild_robot()
-	interact = HubInteractable.make("Use Robot Assembly %s" % mark_name(), start, 2.6)
+	robot_click = HubClickable.make(self, Vector3(2.6, 3.2, 2.6), Vector3(0, 1.7, 0), "Your robot: open the mech bay", func(_b: int, _p: Vector3) -> void: open_mech_bay())
+	interact = HubInteractable.make("Use Robot Assembly %s (mech bay)" % mark_name(), start, 2.6)
 	interact.position = Vector3(3.4, 0, 0)
 	add_child(interact)
 
@@ -189,7 +190,7 @@ func _build_arms(half: float) -> void:
 
 
 func _build_console() -> void:
-	# OPEN ASSEMBLY console at the east edge, angled toward the door.
+	# Stash console at the east edge, angled toward the door.
 	var c := Node3D.new()
 	c.name = "Console"
 	c.position = Vector3(3.0, 0, -1.7)
@@ -204,12 +205,20 @@ func _build_console() -> void:
 	c.add_child(top)
 	HangarKit.box(top, Vector3(0.86, 0.5, 0.08), Vector3.ZERO, "gunmetal")
 	HangarKit.flat(top, Vector3(0.74, 0.3, 0.01), Vector3(0, 0.06, 0.045), "screen")
-	HangarKit.label(top, Vector3(0, 0.1, 0.055), "MECH BAY LINK\nassembly %s ready" % mark_name(), Color(0.05, 0.12, 0.16), 26, 0.0022).outline_size = 0
-	var btn := HangarKit.cyl(top, 0.09, 0.05, Vector3(0, -0.15, 0.05), HangarKit.glow(HangarKit.GREEN, 2.2), Vector3(PI / 2, 0, 0), 16)
-	HangarKit.torus(top, 0.09, 0.115, Vector3(0, -0.15, 0.045), "chrome", Vector3(PI / 2, 0, 0))
-	var lab := HangarKit.label(c, Vector3(0, 1.55, 0.0), "OPEN ASSEMBLY", HangarKit.GREEN, 44, 0.004)
+	HangarKit.label(top, Vector3(0, 0.12, 0.055), "MECH BAY  ·  STASH\nassembly %s ready" % mark_name(), Color(0.05, 0.12, 0.16), 26, 0.0022).outline_size = 0
+	# Left button (cyan): full mech bay. Right button (green): quick stash.
+	var mbtn := HangarKit.cyl(top, 0.08, 0.05, Vector3(-0.2, -0.15, 0.05), HangarKit.glow(HangarKit.CYAN, 2.2), Vector3(PI / 2, 0, 0), 16)
+	HangarKit.torus(top, 0.08, 0.105, Vector3(-0.2, -0.15, 0.045), "chrome", Vector3(PI / 2, 0, 0))
+	var btn := HangarKit.cyl(top, 0.08, 0.05, Vector3(0.2, -0.15, 0.05), HangarKit.glow(HangarKit.GREEN, 2.2), Vector3(PI / 2, 0, 0), 16)
+	HangarKit.torus(top, 0.08, 0.105, Vector3(0.2, -0.15, 0.045), "chrome", Vector3(PI / 2, 0, 0))
+	var mlab := HangarKit.label(c, Vector3(0, 1.85, 0.0), "OPEN MECH BAY", HangarKit.CYAN, 44, 0.004)
+	mlab.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	var lab := HangarKit.label(c, Vector3(0, 1.55, 0.0), "OPEN STASH", HangarKit.GREEN, 36, 0.004)
 	lab.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-	open_button = HubClickable.make(c, Vector3(0.9, 1.1, 0.7), Vector3(0, 1.05, 0), "OPEN ASSEMBLY: fit parts in the mech bay", func(_b: int, _p: Vector3) -> void: open_assembly())
+	mech_button = HubClickable.make(c, Vector3(0.45, 1.1, 0.7), Vector3(-0.22, 1.05, 0), "OPEN MECH BAY: build, paint and swap parts (tier %d cap)" % HomeBase.max_part_tier(), func(_b: int, _p: Vector3) -> void: open_mech_bay())
+	mech_button.highlight = mbtn
+	mech_button.highlight_color = HangarKit.CYAN
+	open_button = HubClickable.make(c, Vector3(0.45, 1.1, 0.7), Vector3(0.22, 1.05, 0), "OPEN STASH: fit parts in the hangar", func(_b: int, _p: Vector3) -> void: open_assembly())
 	open_button.highlight = btn
 	open_button.highlight_color = HangarKit.GREEN
 
@@ -238,7 +247,7 @@ func start() -> void:
 	rebuild_robot()
 	HangarKit.refresh_plaque(plaque, "assembly", _tier_effect)
 	focused = true
-	hub.focus_view(self, focus_xform(), "Click OPEN ASSEMBLY or press E  fit parts   Click the plaque  upgrade   A / D  turn   Esc  back", _on_exit, 1.0)
+	hub.focus_view(self, focus_xform(), "E / click the robot: mech bay   OPEN STASH: quick swap   Upgrade at the plaque   A / D  turn   Esc  back", _on_exit, 1.0)
 
 
 func focus_xform() -> Transform3D:
@@ -249,15 +258,38 @@ func _on_exit() -> void:
 	focused = false
 
 
-## Opens the mech bay (garage) to fit parts on this assembly.
+## Equip from the same stash used by the Mech Bay while staying at home.
 func open_assembly() -> void:
-	HubState.bump_stat("assembly_opened")
-	if hub:
-		hub.announce("Assembly %s online: opening the mech bay" % mark_name(), 1.5, HubUI.GOOD)
-	if open_hook.is_valid():
-		open_hook.call()
+	if hub == null or hub.focus_owner != self or hub.is_panel_open():
 		return
+	HubState.bump_stat("assembly_opened")
+	hub.end_focus(0.0)
+	var screen := InventoryScreen.new().setup_home_hangar()
+	screen.closed.connect(hub.close_panel)
+	screen.closed.connect(_refresh_robot_after_stash)
+	hub.open_panel(screen)
+
+
+## Opens the full mech bay (the shared garage scene), just like the Pilot
+## Bay's public frame. Fitting is capped by HomeBase.max_part_tier(), which
+## includes this assembly's mark. Unplugging returns to the Base spawn.
+func open_mech_bay() -> void:
+	if hub == null or hub.is_panel_open():
+		return
+	if hub.is_focused() and hub.focus_owner != self:
+		return
+	HubState.bump_stat("assembly_mech_bay")
+	hub.announce("MECH BAY ONLINE  ·  TIER %d" % HomeBase.max_part_tier(), 1.6, HubUI.CYAN)
+	for arm in arms:
+		HubBaseKit.sparks(self, to_local((arm["tip"] as Node3D).global_position), Color(0.6, 0.85, 1.0), 14)
+	if hub.is_focused():
+		hub.end_focus(0.0)
 	GameState.request_scene("garage")
+
+
+func _refresh_robot_after_stash() -> void:
+	if _loadout_sig() != _sig:
+		rebuild_robot()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -265,7 +297,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("interact"):
 		get_viewport().set_input_as_handled()
-		open_assembly()
+		open_mech_bay()
 
 
 # -------------------------------------------------------------- animation

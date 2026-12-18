@@ -138,6 +138,18 @@ func add_crate(tier: int) -> bool:
 	return true
 
 
+## Tyler 12/16: a crate-only exit lifts just the crate to base storage
+## mid-raid. It lands in the vault (overflow if full) and is saved now, so
+## it stays safe whatever happens to the pilot afterwards. Returns true if
+## it had to wait in overflow.
+func lift_crate(tier: int) -> bool:
+	var parked := not add_crate(tier)
+	if parked:
+		park_crate(tier)
+	_bump_stat("crates_hauled", 1)
+	return parked
+
+
 func vault_full() -> bool:
 	return vault.size() >= vault_slots
 
@@ -302,7 +314,7 @@ func fence_part_value(uid: String) -> int:
 func fence_part(uid: String) -> Dictionary:
 	var why := VendorLogic.sell_block_reason_uid(uid)
 	if why != "":
-		return _result(false, {"Equipped": "That copy is fitted to your bot. Unequip it first.", "Not owned": "You don't own that part.", "Junk: worthless": "Junk parts are worthless to the fence.", "Locked": GameState.LOCKED_WHY}.get(why, why))
+		return _result(false, {"Equipped": "That copy is fitted to your bot. Unequip it first.", "Not owned": "You don't own that part.", "Junk: worthless": "Junk parts are worthless to the fence.", "Locked": GameState.LOCKED_WHY}.get(why, GameState.stored_why(uid) if GameState.is_stored(uid) else why))
 	var inst := GameState.get_instance(uid)
 	var id := String(inst["id"])
 	var value := fence_part_value(uid)

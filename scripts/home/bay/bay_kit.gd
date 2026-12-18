@@ -371,6 +371,7 @@ static func wall_mat() -> StandardMaterial3D:
 		m.roughness = 0.5
 		m.normal_enabled = true
 		m.normal_texture = corrugated_normal()
+		m.albedo_texture = SurfaceMats.ENAMEL
 		m.normal_scale = 1.4
 		m.uv1_triplanar = true
 		m.uv1_world_triplanar = true

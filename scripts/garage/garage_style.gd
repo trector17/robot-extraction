@@ -2,16 +2,18 @@ extends RefCounted
 ## Shared look for the mech bay UI: palette, theme, label/button helpers and
 ## small formatting functions. Everything is static; preload this script.
 
-const ACCENT := Color(1.0, 0.62, 0.18)
+const HEADLINE := preload("res://art/barlow/BarlowCondensed-Black.ttf")
+const CONDENSED := preload("res://art/barlow/BarlowCondensed-SemiBold.ttf")
+const ACCENT := Color("ffac3b")
 const ACCENT_DIM := Color(0.55, 0.36, 0.14)
 const BG := Color(0.055, 0.06, 0.075)
-const PANEL := Color(0.085, 0.092, 0.11, 0.96)
-const PANEL_LIGHT := Color(0.12, 0.13, 0.155, 1.0)
-const BORDER := Color(0.22, 0.24, 0.29)
+const PANEL := Color("101a20f8")
+const PANEL_LIGHT := Color("1a282f")
+const BORDER := Color("344147")
 const TEXT := Color(0.9, 0.91, 0.94)
 const TEXT_DIM := Color(0.6, 0.63, 0.7)
 const TEXT_FAINT := Color(0.42, 0.45, 0.52)
-const GOOD := Color(0.42, 0.92, 0.48)
+const GOOD := Color("65e1c5")
 const WARN := Color(1.0, 0.72, 0.25)
 const BAD := Color(1.0, 0.36, 0.3)
 const SCRAP := Color(1.0, 0.86, 0.35)
@@ -132,7 +134,8 @@ static func rich(size: int = 14) -> RichTextLabel:
 
 
 static func header(text: String) -> Label:
-	var l := label(text, 13, ACCENT)
+	var l := label(text, 18, ACCENT)
+	l.add_theme_font_override("font", CONDENSED)
 	l.uppercase = true
 	return l
 
@@ -142,7 +145,7 @@ static func box(bg: Color, border: Color = BORDER, border_w: int = 1, radius: in
 	sb.bg_color = bg
 	sb.border_color = border
 	sb.set_border_width_all(border_w)
-	sb.set_corner_radius_all(radius)
+	sb.set_corner_radius_all(mini(2, radius))
 	sb.content_margin_left = pad
 	sb.content_margin_right = pad
 	sb.content_margin_top = pad * 0.75
@@ -177,7 +180,7 @@ static func button(text: String, size: int = 14) -> Button:
 
 static func accent_button(text: String, size: int = 18) -> Button:
 	var b := button(text, size)
-	b.add_theme_stylebox_override("normal", box(Color(0.75, 0.42, 0.08), ACCENT, 1, 5, 10))
+	b.add_theme_stylebox_override("normal", box(ACCENT, ACCENT, 1, 5, 10))
 	b.add_theme_stylebox_override("hover", box(Color(0.9, 0.52, 0.12), Color(1, 0.85, 0.5), 1, 5, 10))
 	b.add_theme_stylebox_override("pressed", box(Color(0.6, 0.32, 0.05), ACCENT, 1, 5, 10))
 	b.add_theme_stylebox_override("disabled", box(Color(0.2, 0.17, 0.14), Color(0.32, 0.27, 0.22), 1, 5, 10))
@@ -207,6 +210,7 @@ static func theme() -> Theme:
 		return _theme
 	var t := Theme.new()
 	t.default_font_size = 14
+	t.set_font("font", "Button", CONDENSED)
 	t.set_color("font_color", "Label", TEXT)
 	t.set_color("default_color", "RichTextLabel", TEXT)
 	t.set_stylebox("panel", "PanelContainer", box(PANEL, BORDER, 1, 6, 10))

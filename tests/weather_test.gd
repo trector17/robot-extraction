@@ -164,12 +164,16 @@ func _run() -> void:
 	check(is_equal_approx(w.env.fog_density, float(w.target_visual["fog_density"])), "fog density reached target (%.4f)" % w.env.fog_density)
 	check((w.current_visual["fog_color"] as Color).is_equal_approx(w.target_visual["fog_color"]), "fog colour reached target")
 
-	# Auto cycle picks a new pattern.
+	# Auto cycle picks a new pattern (changeable raids).
 	changes.clear()
+	w.set_raid_mode("changeable")
+	check(w.cycle_range.x >= 240.0 and w.cycle_range.y <= 420.0, "changeable raids cycle slowly (%s)" % w.cycle_range)
 	w.cycle_range = Vector2(0.1, 0.2)
 	w.auto_cycle = true
 	await _wait(0.5)
 	check(changes.size() >= 1 and changes[0][0] != "fog", "auto cycle changes pattern (%s)" % [changes.map(func(c): return c[0])])
+
+	await _raid_mode_checks()
 
 	# No camera: still no crash.
 	cam.queue_free()
@@ -181,3 +185,108 @@ func _run() -> void:
 
 	print("== %d checks, %d failed ==" % [checks, failures])
 	get_tree().quit(1 if failures > 0 else 0)
+
+
+## Simulates a whole raid by calling _process with big steps (no waiting).
+func _sim(w: Weather, seconds: float, step: float = 1.0) -> Array:
+	var seen: Array = []
+	var cb := func(id: String, _n: String, _d: String) -> void: seen.append(id)
+	w.weather_changed.connect(cb)
+	var t := 0.0
+	while t < seconds:
+		w._process(step)
+		t += step
+	w.weather_changed.disconnect(cb)
+	return seen
+
+
+func _raid_mode_checks() -> void:
+	# Tyler 12/16: not every raid cycles through every weather.
+	var counts := {"steady": 0, "front": 0, "changeable": 0}
+	var steady_ok := true
+	var steady_hour_ok := true
+	var front_ok := true
+	var front_changed := 0
+	var calm_start_ok := true
+	for seed in 100:
+		var map_id := "rustfield" if seed % 2 == 0 else _other_map()
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 1000 + seed
+		var w := Weather.new()
+		w.setup(map_id, rng)
+		add_child(w)
+		counts[w.raid_mode] = int(counts.get(w.raid_mode, 0)) + 1
+		if w.raid_mode != "changeable" and not w.is_calm(w.current):
+			calm_start_ok = false
+		if w.raid_mode == "steady" and seed < 40:
+			var start := w.current
+			var h0 := w.hour
+			var seen := _sim(w, 600.0)
+			# 600 s of a 1200 s day: the clock moves ~12 game hours.
+			if absf(fposmod(w.hour - h0, 24.0) - 600.0 * 24.0 / w.day_length_seconds) > 0.1:
+				steady_hour_ok = false
+			seen += _sim(w, 600.0)
+			if not seen.is_empty() or w.current != start:
+				steady_ok = false
+		elif w.raid_mode == "front" and seed < 60:
+			var seen := _sim(w, w.raid_seconds, 2.0)
+			if seen.size() > 2 or seen.size() != w.front_plan.size():
+				front_ok = false
+			if seen.size() >= 1:
+				front_changed += 1
+				var at := float(w.front_plan[0]["at"]) / w.raid_seconds
+				if at < 0.35 or at > 0.65:
+					front_ok = false
+		w.queue_free()
+	await _frames(2)
+	await _day_speed_checks()
+	check(counts["steady"] > 0 and counts["front"] > 0 and counts["changeable"] > 0, "100 seeds roll all three raid modes %s" % counts)
+	check(counts["steady"] > counts["front"] and counts["front"] > counts["changeable"], "steady is most common, changeable rarest %s" % counts)
+	check(calm_start_ok, "steady and front raids start in calm weather")
+	check(steady_ok, "a steady raid never changes pattern over 20 simulated minutes")
+	check(steady_hour_ok, "the clock still advances in a steady raid")
+	check(front_ok and front_changed > 0, "a front raid changes once 35-65%% in, at most twice total (%d fronts changed)" % front_changed)
+
+
+## Tyler 12/16: day to night was far too fast. A 30 min raid now covers a
+## few game hours, starting in the afternoon and never in full dark.
+func _day_speed_checks() -> void:
+	var in_range := true
+	var adv_ok := true
+	var dark_ok := true
+	var min_adv := 99.0
+	var max_adv := 0.0
+	for seed in 40:
+		var map_id := "rustfield" if seed % 2 == 0 else _other_map()
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 5000 + seed
+		var w := Weather.new()
+		w.setup(map_id, rng)
+		add_child(w)
+		var r: Variant = MapDB.get_map(map_id).get("weather", {}).get("start_hour_range", null)
+		var h0 := w.hour
+		if r is Array and (h0 < float(r[0]) - 0.001 or h0 > float(r[1]) + 0.001):
+			in_range = false
+		if h0 < 9.0 or w.is_night():
+			dark_ok = false
+		w.auto_cycle = false
+		_sim(w, 1800.0, 5.0)
+		var adv := fposmod(w.hour - h0, 24.0)
+		min_adv = minf(min_adv, adv)
+		max_adv = maxf(max_adv, adv)
+		if adv < 2.5 or adv > 5.0:
+			adv_ok = false
+		if w.hour >= 20.5 or w.hour < 5.5:  # 20.5 = full night palette
+			dark_ok = false
+		w.queue_free()
+	await _frames(2)
+	check(in_range, "start hour rolled inside the map's start_hour_range")
+	check(adv_ok, "30 simulated raid minutes advance 2.5-5 game hours (%.2f-%.2f h)" % [min_adv, max_adv])
+	check(dark_ok, "no raid starts or ends in full darkness")
+
+
+func _other_map() -> String:
+	for id in ["smelter_row"]:
+		if not MapDB.get_map(id).is_empty():
+			return id
+	return "rustfield"

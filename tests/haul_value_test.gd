@@ -182,6 +182,7 @@ func _test_loot_window(yard: Node3D, player: PlayerRobot) -> void:
 	var ls := LootScreen.new().setup(player, box)
 	add_child(ls)
 	await _frames(2)
+	ls.reveal_all()  # items start unidentified; skip the search here
 	check((ls.loot_grid.get("value_marks") as Callable).is_valid() and (ls.bag_grid.get("value_marks") as Callable).is_valid(), "loot and bag grids draw value marks")
 	var pe := {}
 	for e in ls.source_entries():

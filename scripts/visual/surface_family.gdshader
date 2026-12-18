@@ -16,6 +16,8 @@ uniform sampler2D noise_fbm : hint_default_white, filter_linear_mipmap, repeat_e
 uniform sampler2D noise_cell : hint_default_white, filter_linear_mipmap, repeat_enable;
 uniform sampler2D noise_fine : hint_default_white, filter_linear_mipmap, repeat_enable;
 
+uniform sampler2D finish : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform bool mineral;
 uniform bool local_space = false;
 uniform vec4 tint : source_color = vec4(1.0);   // base colour for meshes without vertex colours
 uniform float detail_on = 1.0;
@@ -157,7 +159,7 @@ void surf(vec2 p, float fade, float vert, out vec3 alb, out float rough, out flo
 }
 
 void fragment() {
-	vec3 base = srgb_to_linear(COLOR.rgb) * tint.rgb;
+	vec3 base = (OUTPUT_IS_SRGB ? COLOR.rgb : srgb_to_linear(COLOR.rgb)) * tint.rgb;
 	if (detail_on < 0.5) {
 		ALBEDO = base * mix(1.0, 0.65, wetness);
 		ROUGHNESS = mix(rough_base, 0.2, wetness);
@@ -199,6 +201,12 @@ void fragment() {
 			float s;
 			float jm;
 			surf(p, fade, vert, a, r, s, jm);
+			// Sample the raw finish as a relative reflectance mask, so
+			// the material's tint still comes from the district palette.
+			vec3 grit = texture(finish, p * (mineral ? 0.16 : 0.39)).rgb;
+			vec3 mask = grit * (mineral ? 1.98 : 1.16);
+			a *= clamp(mask * mask, vec3(0.1), vec3(1.75));
+			r += (mask.g - 1.0) * 0.27;
 			alb += a * wi;
 			rough += r * wi;
 			stain += s * wi;
@@ -212,14 +220,24 @@ void fragment() {
 		vec3 nn = normalize(n - pert);
 		vec3 col = base * alb;
 		if (joint_color.a > 0.0) {
-			col = mix(col, srgb_to_linear(joint_color.rgb) * alb, joint_m * joint_color.a);
+			col = mix(col, joint_color.rgb * alb, joint_m * joint_color.a);
 		}
-		vec3 stain_lin = srgb_to_linear(stain_color.rgb);
+		vec3 stain_lin = stain_color.rgb;
 		col = mix(col, stain_lin * (0.75 + 0.5 * alb), stain);
 		float metal = metal_base * (1.0 - stain);
 		rough = mix(rough, max(rough, 0.85), stain);
 		// rain: darker, glossy; flat ground pools more than walls
-		float wet = wetness * mix(0.55, 1.0, w.y);
+		// Water collects in irregular basins. Keep the aggregate
+		// visible on raised, dry patches between puddles.
+		float basin = texture(noise_fbm, v_pos.xz * 0.068).r;
+		float pool = smoothstep(0.62, 0.7, basin + wetness * 0.26 - joint_m * 0.2);
+		float wet = wetness * (0.48 + 0.52 * pool * w.y);
+		if (mineral && n.y > 0.95) {
+			float film = pool * mix(0.36, 1.0, wetness);
+			rough = mix(rough, 0.09, film);
+			nn = normalize(mix(nn, n, film));
+			col *= 1.0 - 0.42 * film;
+		}
 		col *= mix(1.0, 0.62, wet);
 		rough = mix(rough, 0.12, wet * (1.0 - joint_m * 0.5));
 		ALBEDO = col;

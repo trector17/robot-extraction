@@ -146,7 +146,7 @@ func _on_weapon_fired(slot: String, from: Vector3, to: Vector3, r: Robot) -> voi
 	elif snd == "swing" and String(data.get("model", "")) in ["hammer", "fist"]:
 		pitch = 0.8
 	sfx.play_3d(snd, from, vol, pitch)
-	if connected:
+	if connected and r.weapons.behaviour(slot) not in ["projectile", "flame"]:
 		var normal := (from - to).normalized()
 		WorldFx.sparks(_world(), to, normal, dmg_type, 1.6 if melee else 1.0)
 		if melee:
@@ -185,7 +185,7 @@ func _on_died(r: Robot) -> void:
 
 
 func _on_player_hit_landed(target: Robot, slot: String, amount: float, broke: bool) -> void:
-	var kill := is_instance_valid(target) and target.dead
+	var kill := is_instance_valid(target) and target.dead and not target.in_wreck_hit  # wreck shredding
 	_pending.append({"target": weakref(target), "slot": slot, "amount": amount, "broke": broke,
 		"kill": kill, "frame": Engine.get_process_frames()})
 	if kill:

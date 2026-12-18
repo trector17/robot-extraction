@@ -28,6 +28,7 @@ const LOCKED_CRATE_PATH := "res://scripts/loot/locked_crate.gd"
 const LOOT_PATH := "res://scripts/loot/loot.gd"
 const END_DELAY := 3.5
 const MAX_CONTAINERS := 220
+const INTRO_LOG_SECONDS := 7.0
 
 var map_id: String = ""
 var player: PlayerRobot
@@ -84,6 +85,8 @@ var _gate_warned: bool = false
 var _gate_warn_cooldown: float = 0.0
 var _gate_hold_armed: bool = false   # Interact was freshly pressed at the gate
 var crate_pings: int = 0          # Red Yard crate pings this run
+var crates_lifted: int = 0        # crates sent home from a crate-only pad (Tyler 12/16)
+var lifted_crates: Array = []      # their names, for the debrief
 var spare_tags_used: int = 0      # spare Recall Tags spent on the last death
 var treasure: Dictionary = {}     # {rooms, dig_sites} from TreasureSpawner
 var lost_wreck: Robot = null      # C57: your wreck from an earlier run, if it is still here
@@ -113,6 +116,7 @@ func _ready() -> void:
 	var forecast := HomeBase.forecast_weather(map_id)
 	if forecast != "" and weather.pattern_ids().has(forecast):
 		weather.force(forecast)
+		weather.set_raid_mode(weather.raid_mode)  # re-plan a front from the forecast pattern
 	weather.weather_changed.connect(_on_weather_changed)
 	weather.lightning_strike.connect(_on_lightning)
 	condition = YardConditions.apply(self, map_id)  # C61: per-run yard condition (before loot/bots spawn)
@@ -182,13 +186,17 @@ func _ready() -> void:
 	_apply_cooling()
 	log_msg("Link established. %s, %s." % [MapDB.zone(map_id, "outer").get("name", "Outer Yard"), cfg.get("name", map_id)])
 	log_msg("Weather: %s. %s" % [weather.display_name, weather.description])
+	log_msg("Forecast: %s" % weather.forecast_text())
 	log_msg(ExitPlan.live_line(extract_points))  # C47: which Outer Yard exits are live this run
 	if not YardConditions.is_quiet(condition):  # C61
 		log_msg("Yard condition: %s. %s" % [String(condition.get("name", "")), String(condition.get("description", ""))])
+	var crate_txt := ExitPlan.crate_line(map_id)  # Tyler 12/16: every raid has a crate lift
+	if crate_txt != "":
+		log_msg(crate_txt)
 	if one_way_red and not red_gates.is_empty():
-		log_msg("Red Yard to the north: rival pilots, elite bots, better loot. Its gates are ONE WAY: once in, you extract from inside. Press M for the map.")
+		log_msg("Red Yard gates are one-way. Plan your exit on the map.", INTRO_LOG_SECONDS)
 	else:
-		log_msg("Red Yard to the north: rival pilots, elite bots, better loot. Press M for the map.")
+		log_msg("Red Yard is north. Expect rival pilots.", INTRO_LOG_SECONDS)
 	if lost_wreck != null:  # C57
 		log_msg(WreckRecovery.arrival_line(map_id))
 	if junk_run:
@@ -199,6 +207,7 @@ func _ready() -> void:
 	RunEndScreen.track(player)  # C27: who hit you last, for the debrief
 	HeatHazard.attach(self)  # C42: Smelter Row slag canals heat bots near them
 	HotZone.attach(self)  # C62: high alert pays out (HUD tag, banner)
+	RepairLinks.attach(self)  # repair links: field repair stations (scripts/deploy/repair_link.gd)
 	# run integrity: saved "in a run" record, so a crash or kill mid-run is
 	# settled as a severed link on the next boot (RunGuard, GameState.begin_run).
 	var packed := LoadoutBag.load_into(player, junk_run)  # C84: pre-run loadout bag rides in the cargo
@@ -308,7 +317,7 @@ func _update_gates(delta: float) -> void:
 	var stake := HaulValue.gate_line(map_id, player, junk_run)  # C29: what a Red Yard death costs now
 	near.set_stake(stake)
 	if not _gate_warned and _gate_warn_cooldown <= 0.0 \
-			and _banner("POINT OF NO RETURN\nPast this gate you can only extract from the Red Yard\n%s\n%s" % [RunGuard.risk_line(map_id, "red", junk_run), stake], 4.5, 2):
+			and _banner("ONE-WAY GATE\nExtract from Red Yard · %s\n%s" % [RunGuard.risk_line(map_id, "red", junk_run), stake], 4.5, 2):
 		_gate_warned = true
 		_gate_warn_cooldown = 20.0
 		log_msg("Red Yard gate: one way in. Lifts inside must be called in (60 s) and every pilot sees the flare. %s." % RunGuard.risk_line(map_id, "red", junk_run))
@@ -358,6 +367,9 @@ func _update_extracts(delta: float) -> void:
 	var on_open := false
 	for p in extract_points:
 		p.tick(delta)
+		if p.kind == "crate":  # Tyler 12/16: crate lift, never a pilot exit (also lifts dropped crates)
+			ExitPlan.crate_pad_tick(self, p, delta, p.contains(player.global_position) and not (committed_red and p.zone != "red"))
+			continue
 		if not p.contains(player.global_position):
 			continue
 		if committed_red and p.zone != "red":
@@ -380,7 +392,7 @@ func _update_extracts(delta: float) -> void:
 			on_open = true
 	if on_open:
 		extract_timer += delta
-		hud.center_text = "EXTRACTING... %.1f" % maxf(0.0, hold_seconds - extract_timer)
+		hud.center_text = "EXTRACTING · %ds" % ceili(maxf(0.0, hold_seconds - extract_timer))
 		if not _held_banner.is_empty():
 			hud.center_text += "\n" + String(_held_banner[0]).get_slice("\n", 0)
 		if extract_timer >= hold_seconds:
@@ -414,7 +426,7 @@ static func lost_extras_text() -> String:
 func dark_beacon_prompt(p: ExtractPoint) -> String:
 	var open_outer := 0
 	for q in extract_points:
-		if q.zone != "red" and not q.is_closed():
+		if q.zone != "red" and not q.is_closed() and q.kind != "crate":  # crate lifts carry crates, not pilots
 			open_outer += 1
 	var tail := "find another exit (M: map)"
 	if open_outer > 0:
@@ -454,34 +466,29 @@ func _update_roofs() -> void:
 
 func _objective_text() -> String:
 	var lines: Array[String] = []
-	var zname := String(MapDB.zone(map_id, player_zone).get("name", player_zone))
 	if committed_red and player_zone == "red":
-		zname += " · NO WAY BACK"
-	# C121 (playtest 2, RAID-13): the weather clock is labelled as the time of
-	# day so it isn't read as a second countdown beside the RAID timer.
-	var zline := "%s · %s · %s" % [zname.to_upper(), weather.display_name, time_of_day_label(weather.hour)]
-	lines.append(zline)
+		lines.append("Red Yard · NO WAY BACK")
 	if revealed_timer > 0.0:
-		lines.append("POSITION REVEALED: %ds" % ceili(revealed_timer))
-	if safe_timer > 0.0 and player_zone != "red":  # playtest 1 LOW: meaningless past the wall
-		lines.append("DROP ZONE COVER %ds%s" % [ceili(safe_timer), "" if player_protected() else " (outside)"])
-	if director:
-		lines.append("Alert %d%%%s · Rogue bots %d · Rivals %d" % [int(director.alert_percent()), " · HOT ZONE" if director.hot_zone else "", director.alive_enemies(), director.alive_rivals()])
-	if events:  # events: active raid events
-		lines.append_array(events.objective_lines())
+		lines.append("Revealed · %ds" % ceili(revealed_timer))
+	if safe_timer > 0.0 and player_protected() and player_zone != "red":
+		lines.append("Drop cover · %ds" % ceili(safe_timer))
 	var best: ExtractPoint = null
 	var best_d := INF
 	for p in extract_points:
-		if p.zone != player_zone or p.is_closed():  # raid clock: dark beacons don't count
+		if p.zone != player_zone or p.is_closed() or p.kind == "crate":  # raid clock: dark beacons don't count; crate lifts aren't exits
 			continue
 		var d := p.global_position.distance_to(player.global_position)
 		if d < best_d:
 			best_d = d
 			best = p
-	if best:
-		lines.append("Nearest exit: %s (%dm)" % [best.status_text(), int(best_d)])
+	if minimap and Minimap.eligible(minimap.pinned, player_zone):
+		var pin := minimap.pinned
+		var distance := player.global_position.distance_to(pin.global_position)
+		lines.append("Pin · %s · %dm" % [pin.status_text(), int(distance)])
+	elif best:
+		lines.append("%s · %dm" % [best.status_text(), int(best_d)])
 	elif raid_clock and player_zone != "red":
-		lines.append("No Outer Yard exits left: go through a Red Yard gate")
+		lines.append("Outer exits closed · Use a Red Yard gate")
 	return "\n".join(lines)
 
 
@@ -594,6 +601,10 @@ func end_run(extracted: bool) -> void:
 	if not wreck.is_empty():
 		hud.center_text += "\nWreck marked in %s: %s. Go back within %d runs." % [
 			String(MapDB.get_map(map_id).get("name", map_id)), WreckRecovery.contents_text(wreck), WreckRecovery.runs_left(wreck)]
+	var lifted_txt := RunEndScreen.lifted_line(debrief)  # Tyler 12/16: on the LAST RUN board too
+	if lifted_txt != "":
+		GameState.last_report += " " + lifted_txt + "."
+		GameState.save_game()
 	if events:  # events: bounty payout + "Events" line on the LAST RUN report
 		events.on_run_end(extracted)
 	if nemesis:  # nemesis: rank-ups, bounty on extract, "Nemesis" line on LAST RUN
@@ -765,9 +776,9 @@ func _gated_zone(pos: Vector3) -> String:
 
 
 # ---------------------------------------------------- called by robots
-func log_msg(text: String) -> void:
+func log_msg(text: String, lifetime: float = 0.0) -> void:
 	if hud:
-		hud.log_msg(text)
+		hud.log_msg(text, "", lifetime)
 
 
 func spawn_part_pickup(id: String, pos: Vector3, instance: Dictionary = {}) -> void:
@@ -879,7 +890,7 @@ func _build_raid_clock() -> void:
 	raid_clock.expired.connect(_on_raid_expired)
 	var offline_at := raid_clock.outer_offline_at()
 	if offline_at > 0.0:
-		log_msg("Raid clock %s. Outer Yard beacons go dark one by one; from %s only Red Yard lifts fly." % [RaidClock.fmt(raid_clock.total), RaidClock.fmt(offline_at)])
+		log_msg("At RAID %s, only Red Yard lifts remain." % RaidClock.fmt(offline_at), INTRO_LOG_SECONDS)
 
 
 ## C121: true when this run was severed by the raid clock running out.
@@ -1089,6 +1100,44 @@ func _update_crate_ping(delta: float) -> void:
 	if _crate_ping_timer <= 0.0:
 		_crate_ping_timer = interval
 		crate_ping()
+
+
+## Tyler 12/16: a crate-only pad lifts the carried crate to base storage
+## right now (saved, safe if the pilot dies later). The pilot stays in the
+## raid: no end_run, no link-out, the raid clock keeps running, and every
+## other piece of cargo is still at risk. The pad seals again until the
+## next crate comes along. Returns false if there was no crate to lift.
+func lift_crate(p: ExtractPoint, which: LockedCrate = null) -> bool:
+	if run_over or player == null:
+		return false
+	var crate: Variant = which if which != null else player.get("carried_crate")
+	if crate == null or not is_instance_valid(crate):
+		return false
+	var lc := crate as LockedCrate
+	if player.carried_crate == lc:
+		player.carried_crate = null
+	lc.carried = true  # nobody can pick it up while it rides the beam
+	var parked := LootVault.lift_crate(lc.tier)
+	crates_lifted += 1
+	lifted_crates.append(lc.display_name)
+	_crate_ping_timer = -1.0
+	if p != null:
+		p.crate_hold = 0.0
+		p.relock()
+	# The crate rides the beam up on its own and is gone.
+	lc.remove_from_group(LockedCrate.GROUP)
+	var from := lc.global_position
+	if lc.get_parent():
+		lc.get_parent().remove_child(lc)
+	add_child(lc)
+	lc.global_position = from
+	var tw := lc.create_tween()
+	tw.tween_property(lc, "global_position", from + Vector3(0, 45, 0), 2.5).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	tw.tween_callback(lc.queue_free)
+	var where := "overflow (vault full)" if parked else "base storage"
+	log_msg("%s lifted to %s. You're still in the raid." % [lc.display_name, where])
+	_banner("CRATE LIFTED\n%s is safe in %s. You're still in the raid." % [lc.display_name, where], 3.0)
+	return true
 
 
 func crate_ping() -> void:

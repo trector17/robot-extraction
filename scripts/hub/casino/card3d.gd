@@ -112,6 +112,7 @@ func deal(from: Vector3, to: Vector3, yaw: float, up: bool, duration: float = 0.
 		pivot.rotation.z = 0.0 if up else PI
 		return
 	position = from
+	SoundKit.cue_from(self, "card_deal", -6.0)
 	var yaw0 := rotation.y
 	var flip0 := 0.0 if was_up else PI
 	var flip1 := 0.0 if up else (PI if was_up == up else -PI)
@@ -137,6 +138,7 @@ func flip(up: bool, duration: float = 0.3) -> void:
 		pivot.rotation.z = 0.0 if up else PI
 		return
 	var base := position
+	SoundKit.cue_from(self, "card_flip", -6.0)
 	var a := pivot.rotation.z
 	var b := 0.0 if up else PI
 	_tween = create_tween()

@@ -101,6 +101,8 @@ func _upgrade_salvage() -> void:
 	var cr := RaidEventDB.range2(cfg.get("condition", [0.88, 1.0]), Vector2(0.88, 1.0))
 	for e in target.salvage:
 		var entry := e as Dictionary
+		if bool(entry.get("wrecked", false)):
+			continue  # wrecked salvage: a shot-up part stays worn
 		var inst := Loot.make_instance(String(entry["id"]), rng, snappedf(rng.randf_range(cr.x, cr.y), 0.01))
 		entry["instance"] = inst
 

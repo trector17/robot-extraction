@@ -581,17 +581,20 @@ func _test_perk_effects() -> void:
 	w.add_child(box)
 	box.global_position = p.global_position + Vector3(0, 0, 1.6)
 	add_to_group("yard")
-	Input.action_press("interact")
+	# Containers open on a tap now; the search is the loot window's item-by-
+	# item reveal (LootScreen.reveal_time) and the noise goes off on the tap.
+	var probe := LootScreen.new()
+	var coil := {"kind": "item", "id": "copper_coil", "size": Vector2i.ONE, "ref": "copper_coil", "count": 1}
 	r = measure.call(func() -> Array:
-		p.loot_interact._reset()
+		box.is_searched = false
+		box.prefill([])   # nothing inside: this only measures the noise / timing
 		noise_log.clear()
-		p.loot_interact.handle(0.1, null, null)
-		var out := [p.loot_interact.progress, noise_log[0] if not noise_log.is_empty() else -1.0]
-		p.loot_interact._reset()
-		return out)
-	Input.action_release("interact")
+		p.loot_interact.tap_open(box)   # what one tap of E does
+		var per := 0.1 / probe.reveal_time(coil)   # reveal progress per 0.1 s
+		return [per, noise_log[0] if not noise_log.is_empty() else -1.0])
+	probe.free()
 	remove_from_group("yard")
-	check(float(r[1][0]) > float(r[0][0]) * 1.25, "Quick Hands: search progress per 0.1 s %.3f -> %.3f" % [r[0][0], r[1][0]])
+	check(float(r[1][0]) > float(r[0][0]) * 1.25, "Quick Hands: search (item reveal) progress per 0.1 s %.3f -> %.3f" % [r[0][0], r[1][0]])
 	check(float(r[0][1]) > 0.0 and float(r[1][1]) < float(r[0][1]) * 0.6, "Soft Touch: search noise %.3f -> %.3f" % [r[0][1], r[1][1]])
 	box.queue_free()
 	# Intact salvage chance (Perks.salvage_dmg_type, used by Robot.take_hit).
@@ -634,7 +637,12 @@ func _test_perk_effects() -> void:
 	var red_cfg := MapDB.zone(w.map_id, "red")
 	var gate: Array = (red_cfg["gates"] as Array)[1]
 	p.global_position = Vector3(float(gate[0]), 0.4, float(gate[1]) - 20.0)
-	await frames(4)
+	# Wait on the outcome, not a fixed frame count (the zone check is not
+	# every frame on a slow runner).
+	for _i in 60:
+		await get_tree().physics_frame
+		if w.player_zone == "red":
+			break
 	await get_tree().process_frame
 	check(w.player_zone == "red", "pilot moved into the Red Yard")
 	var cr0 := HubState.credits
@@ -713,7 +721,10 @@ func _test_hub_screen() -> void:
 	check(screen != null and screen.is_inside_tree(), "terminal opens the Pilot screen as a hub panel")
 	if screen:
 		check(screen.tree_view.nodes.size() == Progression.perk_defs().size(), "perk tree shows every perk node")
-		check(screen.challenge_box.get_child_count() == 2, "screen lists the 2 tracked jobs")
+		# A starter job (C122) is pinned for free beside the two taken jobs, so
+		# the screen shows every tracked job, the two taken ones included.
+		var tr_ids := JobBoard.tracked()
+		check(screen.challenge_box.get_child_count() == tr_ids.size() and tr_ids.has("scrapper") and tr_ids.has("rummager"), "screen lists the 2 tracked jobs (plus any pinned starter: %d shown for %s)" % [screen.challenge_box.get_child_count(), tr_ids])
 		check(screen.level_label.text == "5" and screen.points_label.text == "4", "header shows level 5 and 4 points")
 		check(screen.buy("soft_touch") == "" and Progression.rank("soft_touch") == 1, "buying a perk from the screen works")
 		await frames(2)

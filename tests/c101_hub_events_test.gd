@@ -247,7 +247,7 @@ func _test_qm_menu(hub: Node, eb: Node) -> void:
 	eb.call("refresh")
 	HubState.credits = sale
 	var vend: Node = hub.module("vendors")
-	vend.call("open_quartermaster")
+	vend.call("open_quartermaster_list")  # the list menu (Quartermaster itself opens the trader screen now)
 	var body: Node = vend.get("_panel_body")
 	var b := _qm_button(body, qid)
 	check(b != null and b.disabled and b.text == "Buy  " + HubUI.money(list), "before the sale: list price, can't afford it (%s)" % (b.text if b else "no button"))

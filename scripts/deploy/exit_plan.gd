@@ -6,7 +6,10 @@ extends RefCounted
 ## Outer Yard entries with a "kind" are special exits:
 ##   hack  - hold Interact at the terminal (hack_seconds, raises alert)
 ##   toll  - press Interact at the meter to pay toll_credits (or toll_scrap)
-##   crate - opens only while you carry a locked crate onto the pad
+##   crate - a crate lift: carry or drop a locked crate on the pad and only the
+##           crate is sent to base storage (Tyler 12/16). Not a pilot exit,
+##           never rolled: every raid has one in the Outer Yard (and the Red
+##           Yard where the map lists one), and the raid clock never closes it.
 ## maps.<id>.exit_roll {"plain": [min, max], "special": [min, max]} picks
 ## how many of each are live. Red Yard lifts are always live (one-way rule).
 ##
@@ -41,6 +44,8 @@ static func active_ids(map_id: String, runs: int = -1) -> Array:
 		var d: Dictionary = e
 		if String(d.get("zone", "outer")) == "red":
 			continue
+		if is_crate_lift(d):
+			continue  # always live, added below
 		(special if is_special(d) else plain).append(String(d.get("id", "")))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("exits|%s|%d" % [map_id, runs])
@@ -48,7 +53,16 @@ static func active_ids(map_id: String, runs: int = -1) -> Array:
 	var out: Array = []
 	out.append_array(_pick(plain, cfg.get("plain", [1, 2]), rng, 1))
 	out.append_array(_pick(special, cfg.get("special", [1, 2]), rng, 0))
+	for e in MapDB.extracts(map_id):  # crate lifts are on every raid
+		if is_crate_lift(e) and String((e as Dictionary).get("zone", "outer")) != "red":
+			out.append(String((e as Dictionary).get("id", "")))
 	return out
+
+
+static func is_crate_lift(e: Variant) -> bool:
+	if e is ExtractPoint:
+		return (e as ExtractPoint).kind == "crate"
+	return e is Dictionary and String((e as Dictionary).get("kind", "")) == "crate"
 
 
 static func _pick(pool: Array, range_v: Variant, rng: RandomNumberGenerator, at_least: int) -> Array:
@@ -90,11 +104,15 @@ static func briefing_line(map_id: String, runs: int = -1) -> String:
 	var names: Array = []
 	for e in MapDB.extracts(map_id):
 		var d: Dictionary = e
-		if not act.has(String(d.get("id", ""))):
+		if not act.has(String(d.get("id", ""))) or is_crate_lift(d):
 			continue
 		var k := String(d.get("kind", ""))
 		names.append(String(d.get("name", "")) + ("" if k == "" else " (%s)" % ExtractPoint.kind_text(k)))
-	return "Live exits: " + " · ".join(names)
+	var lifts: Array = []
+	for e in MapDB.extracts(map_id):
+		if is_crate_lift(e) and String((e as Dictionary).get("zone", "outer")) != "red":
+			lifts.append(String((e as Dictionary).get("name", "")))
+	return "Live exits: " + " · ".join(names) + ("" if lifts.is_empty() else " · Crate lift: " + ", ".join(lifts))
 
 
 ## Same line from the yard's built beacons (honours a test override).
@@ -102,9 +120,89 @@ static func live_line(points: Array) -> String:
 	var names: Array = []
 	for p in points:
 		var ep := p as ExtractPoint
-		if ep != null and ep.zone != "red":
+		if ep != null and ep.zone != "red" and not is_crate_lift(ep):
 			names.append(ep.display_name + ("" if ep.kind == "" else " (%s)" % ExtractPoint.kind_text(ep.kind)))
 	return "Live exits: " + " · ".join(names)
+
+
+## "Crate lift: Cargo Chute (north, 285 m from the drop) · Red Yard: Vault Hoist
+## (north-east, 395 m)". Every raid has these (Tyler 12/16).
+static func crate_line(map_id: String) -> String:
+	var spawn := MapDB.v3(MapDB.get_map(map_id).get("spawn", [0, 0]))
+	var parts: Array = []
+	for e in MapDB.extracts(map_id):
+		var d: Dictionary = e
+		if not is_crate_lift(d):
+			continue
+		var p := MapDB.v3(d["pos"])
+		var txt := "%s (%s, %d m%s)" % [String(d.get("name", "Crate lift")), compass(spawn, p), int(spawn.distance_to(p)), " from the drop" if parts.is_empty() else ""]
+		parts.append(("Red Yard: " if String(d.get("zone", "outer")) == "red" else "") + txt)
+	if parts.is_empty():
+		return ""
+	return "Crate lift: " + " · ".join(parts) + ". Bring or drop a locked crate on the pad: only the crate goes home."
+
+
+## 8-way compass from  to  (north is -z on these maps).
+static func compass(a: Vector3, b: Vector3) -> String:
+	var d := Vector2(b.x - a.x, -(b.z - a.z))
+	if d.length() < 1.0:
+		return "here"
+	var names := ["east", "north-east", "north", "north-west", "west", "south-west", "south", "south-east"]
+	return names[int(round(fposmod(d.angle(), TAU) / (TAU / 8.0))) % 8]
+
+
+# ------------------------------------------------------------- crate lifts
+## How far past the pad's edge a dropped crate still counts as "on the pad".
+const CRATE_DROP_REACH := 4.0
+
+
+## Tyler 12/16: a crate lift sends ONLY the crate home. DeployWorld calls
+## this every frame for every crate pad (`player_on` = the pilot is standing
+## on it). A crate carried onto the pad, or dropped ([G]) on / within
+## CRATE_DROP_REACH m of it, lifts after the extract hold time. The pilot
+## stays in the raid; this never runs the pilot's extract hold.
+static func crate_pad_tick(world: Node, p: ExtractPoint, delta: float, player_on: bool) -> void:
+	var player: Node3D = world.get("player")
+	if p.is_closed() or player == null:
+		p.crate_hold = 0.0
+		return
+	var carried: Variant = player.get("carried_crate") if player_on else null
+	var crate: LockedCrate = carried as LockedCrate if carried != null and is_instance_valid(carried) else dropped_crate_near(p)
+	var near := player_on or Vector2(player.global_position.x - p.global_position.x, player.global_position.z - p.global_position.z).length() < p.radius + 8.0
+	if crate == null:
+		p.crate_hold = 0.0
+		if p.is_open():
+			p.relock()
+		if player_on:
+			_prompt(player, "%s: CRATE LIFT · carry or drop a locked crate here and only the crate goes to base storage" % p.display_name)
+		return
+	if p.is_locked():
+		p.unlock()
+		world.call("log_msg", "%s: crate clamps engaged. Lifting it to base storage." % p.display_name)
+	var need := float(world.get("hold_seconds"))
+	p.crate_hold += delta
+	if near:
+		var how := "Hold the pad" if crate == carried else "Crate on the pad"
+		_prompt(player, "%s: lifting %s to base storage · %ds (you stay in the raid)" % [how, crate.display_name, ceili(maxf(0.0, need - p.crate_hold))], true)
+	if p.crate_hold >= need:
+		world.call("lift_crate", p, crate)
+
+
+## A locked crate lying on (or right next to) the pad, not carried.
+static func dropped_crate_near(p: ExtractPoint) -> LockedCrate:
+	if not p.is_inside_tree():
+		return null
+	var best: LockedCrate = null
+	var best_d := p.radius + CRATE_DROP_REACH
+	for n in p.get_tree().get_nodes_in_group(LockedCrate.GROUP):
+		var c := n as LockedCrate
+		if c == null or not is_instance_valid(c) or c.carried or not c.is_inside_tree():
+			continue
+		var d := Vector2(c.global_position.x - p.global_position.x, c.global_position.z - p.global_position.z).length()
+		if d <= best_d:
+			best_d = d
+			best = c
+	return best
 
 
 # ------------------------------------------------------------- in the yard
@@ -115,15 +213,8 @@ static func on_pad(world: Node, p: ExtractPoint, delta: float) -> bool:
 	if p.is_closed() or player == null:
 		return false
 	if p.kind == "crate":
-		var carrying: bool = player.get("carried_crate") != null
-		if carrying and p.is_locked():
-			p.unlock()
-			world.call("log_msg", "%s: crate clamps engaged, the chute is open. Hold the pad." % p.display_name)
-		elif not carrying and p.is_open():
-			p.relock()
-		if not carrying:
-			_prompt(player, "%s opens only for a locked crate · bring one onto the pad" % p.display_name)
-		return p.is_open()
+		crate_pad_tick(world, p, delta, true)
+		return false
 	if p.is_open():
 		return true
 	var busy: bool = bool(player.call("has_interact_target")) or not bool(player.call("input_active")) or not bool(player.call("can_act"))

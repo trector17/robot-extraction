@@ -12,6 +12,9 @@ An extraction-style inventory: your robot on one side, a grid bag on the other. 
 |---|---|---|---|
 | In a run | **Tab** or **I** (gamepad: D-pad down) | 3D model of your robot, every equipped part with its condition, destroyed state and mod sockets | Your **cargo bag** |
 | Mech bay | **INVENTORY** button in the top bar | Same robot view, plus **Unequip** on optional slots (arms, chip) | Your **stash**: spare parts, loose mods, Vault valuables |
+| Home hangar | Select **Open Stash** at **Robot Assembly** or an open **Robot Storage** bay | Swap and unequip parts on the active robot | The same stash as the Mech Bay |
+
+In **Robot Storage**, use **Make Active** before modifying a saved build, then **Store Current** to save your changes to the bay. Closing the stash returns to the bay you were viewing.
 
 While the bag is open mid-run your robot stops and can't fire. You're exposed while you sort, so find cover first. Esc or Tab closes it.
 
@@ -19,12 +22,12 @@ While the bag is open mid-run your robot stops and can't fire. You're exposed wh
 
 | Action | Input |
 |---|---|
-| Pick up an item | Left-click it |
-| Put it down | Left-click a cell (green outline = fits, red = blocked) |
-| Rotate the held item | **R** |
-| Cancel | Right-click or **Esc** |
+| Select an item | Left-click it (a plain click never moves it) |
+| Move an item | Press and drag an item to move it (it lifts after ~6 px of movement); let go over a cell to drop it (green outline = fits, red = blocked). Let go outside the grid or on a blocked spot and it stays where it was |
+| Rotate while dragging | **R** |
+| Cancel a drag | Right-click or **Esc** (the item stays where it was) |
 | Quick action | Right-click an item: a mod mounts on the first free matching socket; a stash part is equipped |
-| Mount a mod | Hold it, then click a socket (sockets it fits light up green) |
+| Mount a mod | Drag it onto a socket, or select it and click the socket (sockets it fits light up green while dragging) |
 | Take a mod off | Click a filled socket. It goes to the bag (run) or stash (garage) |
 | Drop (run) | Select, then **Drop**. Parts land on the ground as pickups; valuables and mods are left behind |
 | Equip (garage) | Select a stash part, then **Equip** (arms fill the empty arm first) |
@@ -111,7 +114,14 @@ Not all cargo space is equal. The chassis you **wear** sets your cargo bag (its 
 
 - **Double-click** a chassis tile to open its hold in a window over the robot panel. Drag things in and out, right-click an item in the hold to move it straight back to the bag / stash. Esc closes the hold window first, then the screen.
 - **Drop an item onto a chassis tile** to store it inside (first free spot).
-- **Loot window too:** double-click a chassis in your bag while looting and its hold opens as a third column. Drag loot from the container straight into it (skipping the bag), drop loot on a chassis tile to store it, or right-click in the hold to move something to the bag. Wreck parts dragged into a hold run their strip timer and land in the hold when cut free. Things go from a hold back into a container via the bag.
+- **Opening:** a single tap of **E** on a container or wreck opens its loot window (no hold, no search bar). Opening an unsearched container makes its search noise. Locked crates are still lifted with a hold of E.
+- **Searching:** everything inside starts as a grey "?" box in its real footprint (no name, rarity or value). The window searches the items one at a time, top-left first, while it's open; the tile being searched says "Searching..." with a progress bar, and Refined and better items flash when revealed. Time per item comes from `data/loot.json` `reveal`: `base` 0.4 s + `per_tier` 0.25 s per tier (Junk 0.4 s .. Mystic 1.65 s), sped up by the Quick Hands perk. Wreck parts go through the same search.
+- **Taking:** a revealed item can be taken right away (double-click, drag or right-click) while the rest keep searching; taking things never pauses or resets the search. Hidden items can't be taken ("Still searching that one."), and **F** / Take all takes only revealed items that fit.
+- **Close and come back:** closing the window pauses the search; reopening resumes where it stopped and revealed items stay revealed (the state lives on the container / wreck).
+- **Compare with what you're wearing (raids):** click a part in your bag (Tab inventory or loot window) or a revealed part in a container, and the **VS FITTED** panel beside the details shows its effective stats (condition, stars, refine, affixes and mounted mods counted) against the part in the matching slot. Weapons compare against both arms (L ARM / R ARM columns). Green / red deltas (lower is better for heat, spread, weight and power draw), the fitted part's live HP this raid (or DESTROYED), the part's tradeoff mods, and **IF WORN IN** the slot Wear would use: DPS, total HP, speed, weight vs capacity, power draw vs output and cargo for the whole build. Wear (swap) still fits it (scripts/inventory/raid_compare.gd).
+- **Dropping while looting:** your own bag items can be dropped from the loot window too: click one to select it, then **DROP** or **G**, or drag it out of the window. Parts land on the ground beside you; valuables and mods are left behind (same as Drop in the Tab bag). Drag a bag item onto the container's grid instead to stash it inside (not into a wreck). Neither touches the container's hidden items or its search.
+- **No spilling:** containers, supply drops and dig caches never drop loot on the ground. Whatever doesn't fit in the bag stays inside ("No room in the bag") to take later. Locked crates still appear beside the container because you carry them by hand, and a part you **Drop** from your own bag still lands on the ground.
+- **Loot window too:** double-click a chassis in your bag while looting and its hold opens as a third column. Drag loot from the container straight into it (skipping the bag), drop loot on a chassis tile to store it, or right-click in the hold to move something to the bag. Wreck parts dragged into a hold land there at once. Things go from a hold back into a container via the bag.
 - Chassis tiles show a `HOLD used/total` tag; the details panel lists both the worn bag size and the carried hold size.
 - Rules: no chassis inside a chassis (one level deep). Keys stay on the keyring, tools on the tool rack. Mods inside a hold must come out before they can be mounted.
 - Contents travel with the chassis: drop it and the ground pickup keeps them, extract and it banks whole (found mods inside are secured, stripped parts inside roll condition), sever and it's all lost.
@@ -168,4 +178,4 @@ Tests: `tests/inventory_test.tscn` (121 checks). Screenshots: `tests/inventory_s
 - Swapping whole parts mid-run (only mods can change in the field).
 - Packing a loadout bag in the garage to bring spare mods or parts into a run.
 - Buying or fabricating attachments (vendors, workshop). They only come from loot and the starter pair for now.
-- Drag-and-drop with the mouse held down (click to pick up, click to place works now). Gamepad navigation of the grid.
+

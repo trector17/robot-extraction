@@ -50,10 +50,11 @@ func _freeze(w: DeployWorld) -> void:
 
 func _log_text(w: DeployWorld) -> String:
 	var out: Array[String] = []
-	if w.hud and w.hud.log_box:
-		for c in w.hud.log_box.get_children():
-			if c is Label:
-				out.append((c as Label).text)
+	# The full log history: the compact HUD (Tyler 12/16) shows fewer live
+	# lines, so a bark can scroll off screen before the check.
+	if w.hud:
+		for e in w.hud.log_history:
+			out.append(String(e["text"]))
 	return "\n".join(out)
 
 

@@ -110,7 +110,7 @@ func _test_extract() -> void:
 	check(String(GameState.equipped["legs"]) == old_legs_uid, "the stash build is untouched mid-run")
 	check(player.pivots.has("legs") and player.hitboxes.size() == player.parts.size(), "robot body rebuilt (hitboxes %d)" % player.hitboxes.size())
 	check(scr.held_key == "" and _cargo_key(player, new_legs) == "", "found legs left the bag")
-	check(_hud_name(hud, "legs") == PartDB.part_name(new_legs), "HUD part list names the new legs (C20): %s" % _hud_name(hud, "legs"))
+	check(_hud_name(hud, "legs") == "LEGS", "replacement legs keep their slot label")
 
 	# Weapon onto the right arm, with Wear (swap)
 	var gun := _fittable("weapon", String(GameState.loadout["weapon_r"]))
@@ -119,14 +119,14 @@ func _test_extract() -> void:
 	var gun_key := _cargo_key(player, gun)
 	check(scr.wear_key(gun_key, "weapon_r") == "" and String(player.loadout["weapon_r"]) == gun, "Wear (swap) fits a found gun to the right arm")
 	check(player.muzzles.has("weapon_r") and player.weapons.profile("weapon_r").size() > 0, "new gun has a muzzle and a weapon profile")
-	check(_hud_name(hud, "weapon_r") == PartDB.part_name(gun), "HUD part list names the new right-arm gun (C20)")
-	check(hud.part_rows.size() == player.parts.size() and hud.part_list_box.get_child_count() == player.parts.size() + 1, "HUD part list has one row per fitted part, old rows freed")
+	check(_hud_name(hud, "weapon_r") == "R ARM", "replacement gun keeps its slot label")
+	check(hud.part_rows.size() == player.parts.size() and hud.part_list_box.get_child_count() == player.parts.size(), "HUD part list has one row per fitted part, old rows freed")
 
 	# A destroyed part is left behind, not put in the bag
 	player.parts["weapon_l"]["destroyed"] = true
 	await get_tree().process_frame
 	await get_tree().process_frame
-	check(_hud_name(hud, "weapon_l") == "DESTROYED", "HUD marks the destroyed left arm")
+	check(_hud_name(hud, "weapon_l") == "L ARM ×", "HUD marks the destroyed left arm")
 	var core_gun := _fittable("weapon", gun)
 	player.add_cargo(core_gun)
 	scr.refresh()
@@ -135,7 +135,7 @@ func _test_extract() -> void:
 	check(scr.wear_key(_cargo_key(player, core_gun), "weapon_l") == "", "replace a destroyed left arm")
 	check(player.cargo_parts.size() == n_cargo - 1 and not player.field_owned.has(left_uid) and not bool(player.parts["weapon_l"]["destroyed"]), "destroyed arm left behind, new arm is healthy")
 	await get_tree().process_frame
-	check(_hud_name(hud, "weapon_l") == PartDB.part_name(core_gun), "HUD drops DESTROYED and names the replacement arm (C20)")
+	check(_hud_name(hud, "weapon_l") == "L ARM", "replacement clears the destroyed marker")
 
 	# Errors: wrong slot, and a part inside nothing
 	player.add_cargo(new_legs)

@@ -130,7 +130,7 @@ func _test_beam() -> void:
 	check(hp_mid < hp0 and hp1 < hp_mid, "laser beam damages over time (%.0f -> %.0f -> %.0f)" % [hp0, hp_mid, hp1])
 	check(max_heat > 0.0, "energy beam heats the target robot (peak %.1f)" % max_heat)
 	check(fired_count >= 7 and fired_count <= 13, "beam weapon_fired throttled to ~10 Hz (%d in 1 s)" % fired_count)
-	var beam: MeshInstance3D = a.weapons.state["weapon_r"]["beam"]
+	var beam: Node3D = a.weapons.state["weapon_r"]["beam"]
 	check(beam != null and beam.visible, "beam mesh visible while firing")
 	a.release_weapon("weapon_r", _aim(t))
 	await _frames(2)

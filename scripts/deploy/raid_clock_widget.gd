@@ -8,7 +8,7 @@ extends Control
 const W := 420.0
 const H := 82.0  # C121: taller for the pip labels (boss bar sits at y 96)
 const C_CYAN := Color(0.55, 0.95, 1.0)
-const C_OPEN := Color(0.2, 1.0, 0.4)
+const C_OPEN := Color("79ead4")
 const C_AMBER := Color(1.0, 0.8, 0.15)
 const C_RED := Color(1.0, 0.25, 0.18)
 const C_GREY := Color(0.42, 0.42, 0.45)
@@ -20,7 +20,7 @@ var _t: float = 0.0
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_font = ThemeDB.fallback_font
+	_font = preload("res://art/barlow/BarlowCondensed-SemiBold.ttf")
 	set_anchors_preset(Control.PRESET_CENTER_TOP)
 	offset_left = -W * 0.5
 	offset_right = W * 0.5

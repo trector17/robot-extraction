@@ -34,6 +34,9 @@ var selected_slot: String = ""
 
 var ui: Control
 var bay: SubViewportContainer
+var inspection: Control
+var inspect_button: Button
+var workbench: VBoxContainer
 var slot_rows: Dictionary = {}   # slot -> SlotRow
 var stats_panel: VBoxContainer
 var stash_panel: VBoxContainer
@@ -49,7 +52,6 @@ var credits_tag: HBoxContainer   # Credits readout next to Scrap (C26)
 var record_label: Label
 var message_label: Label
 var _jury_offer: String = ""   # uid whose next click fits it jury-rigged
-var report_label: Label
 var build_hint: Label
 var build_more: Button  # "▼ Budgets & stats below" cue on a clipped Build column (TAGBJ-12)
 var build_scroll: ScrollContainer
@@ -79,6 +81,7 @@ func _ready() -> void:
 	# while a gamepad is in use (A press, X workshop on a card, B back).
 	PadFocus.attach(ui, func() -> Control: return slot_rows.get(selected_slot if selected_slot != "" else "chassis") as Control)
 	refresh_all()
+	add_child(TrainingCoach.new())  # training: foreman comms card (scripts/garage/training_coach.gd)
 	RunDebrief.show_if_pending(self)  # progression: end-of-run XP breakdown
 	LinkSequence.wake_in_garage(self)  # C60: the pilot wakes in the pod; the haul cart rolls in
 
@@ -98,6 +101,7 @@ func _build_ui() -> void:
 	ui.add_child(bg)
 
 	var root := VBoxContainer.new()
+	workbench = root
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.offset_left = 8
 	root.offset_top = 8
@@ -136,6 +140,7 @@ func _build_top_bar() -> Control:
 	hb.add_theme_constant_override("v_separation", 6)
 	p.add_child(hb)
 	var title := Style.label("SCRAPLINE", 24, Style.ACCENT)
+	title.add_theme_font_override("font", Style.HEADLINE)
 	hb.add_child(title)
 	var sub := Style.label("MECH BAY", 15, Style.TEXT_DIM)
 	sub.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -283,6 +288,52 @@ func _build_swap_row() -> Control:
 	return h
 
 
+## Reuse the live rig, including paint and camera pose, in inspection.
+func set_inspection(open: bool) -> void:
+	if open == (inspection != null):
+		return
+	if open:
+		inspection = Control.new()
+		ui.add_child(inspection)
+		inspection.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		bay.reparent(inspection, false)
+		bay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		bay.call("set_highlight", "")
+		workbench.hide()
+		var close := Style.button("BACK TO BAY", 20)
+		close.pressed.connect(set_inspection.bind(false))
+		inspection.add_child(close)
+		close.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+		close.offset_left = -188
+		close.offset_right = -32
+		close.offset_top = 32
+		close.offset_bottom = 80
+		close.focus_mode = Control.FOCUS_ALL
+		close.grab_focus()
+		var part_name := PartDB.part_name(String(GameState.loadout.get("chassis", "")))
+		var plate := Style.label(part_name.to_upper(), 46, Style.TEXT)
+		plate.add_theme_font_override("font", Style.HEADLINE)
+		plate.add_theme_constant_override("outline_size", 6)
+		plate.position = Vector2(32, 24)
+		inspection.add_child(plate)
+	else:
+		bay.reparent(center_stack, false)
+		center_stack.move_child(bay, 0)
+		bay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		bay.call("set_highlight", selected_slot if mode != "paint" else "")
+		inspection.queue_free()
+		inspection = null
+		workbench.show()
+		if inspect_button.focus_mode != Control.FOCUS_NONE:
+			inspect_button.grab_focus()
+
+
+func _input(event: InputEvent) -> void:
+	if inspection and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		set_inspection(false)
+
+
 func _build_center() -> Control:
 	var v := VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -304,27 +355,16 @@ func _build_center() -> Control:
 	frame.add_theme_stylebox_override("panel", Style.box(Color(0, 0, 0, 0), Style.BORDER, 1, 6, 0))
 	center_stack.add_child(frame)
 
-	# Overlays on the bay: last run report (top left) and controls hint (bottom).
+	# Overlays on the bay: controls hint (bottom). The last run report lives on the base Run Board.
 	bay_overlay = Control.new()
 	bay_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	bay_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	center_stack.add_child(bay_overlay)
-	var rp := PanelContainer.new()
-	rp.add_theme_stylebox_override("panel", Style.box(Color(0.05, 0.055, 0.07, 0.82), Style.BORDER, 1, 5, 10))
-	rp.position = Vector2(12, 12)
-	rp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bay_overlay.add_child(rp)
-	var rv := VBoxContainer.new()
-	rv.add_theme_constant_override("separation", 2)
-	rp.add_child(rv)
-	rv.add_child(Style.header("Last run"))
-	report_label = Style.label("", 13, Style.TEXT)
-	report_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	report_label.custom_minimum_size = Vector2(300, 0)
-	rv.add_child(report_label)
-	var hint := Style.label("Drag to rotate · Scroll to zoom   |   Tip: cutting weapons (Buzz Saw) detach parts intact. Bullets and lasers break them into scrap.", 12, Style.TEXT_FAINT)
+	var hint := Style.label("Drag to rotate    /    Scroll to zoom", 15, Color.WHITE)
+	hint.add_theme_constant_override("outline_size", 6)
+	hint.add_theme_color_override("font_outline_color", Color("060a0dcc"))
 	hint.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	hint.offset_top = -48
+	hint.offset_top = -33
 	hint.offset_bottom = -10
 	hint.offset_left = 16
 	hint.offset_right = -16
@@ -333,6 +373,14 @@ func _build_center() -> Control:
 	hint.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bay_overlay.add_child(hint)
+	inspect_button = Style.button("INSPECT", 19)
+	inspect_button.pressed.connect(set_inspection.bind(true))
+	bay_overlay.add_child(inspect_button)
+	inspect_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	inspect_button.offset_left = -116
+	inspect_button.offset_right = -12
+	inspect_button.offset_top = 12
+	inspect_button.offset_bottom = 51
 
 	workshop_panel = WorkshopPanel.new()
 	workshop_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -754,6 +802,7 @@ func equip_part(uid: String, slot: String = "") -> String:
 		return err
 	_jury_offer = ""
 	GameState.save_game()
+	SoundKit.cue("part_fit", -6.0, 1.0, 0.1)
 	if GameState.is_jury_rigged(uid):
 		var paid := HomeBase.jury_cost(tier)
 		_msg("Jury-rigged %s to %s%s: affixes off, condition max %d%% until Assembly %s." % [_name(uid), PartDB.SLOT_LABELS[slot],
@@ -770,6 +819,7 @@ func swap_arms() -> String:
 	if err != "":
 		return _msg(err, false)
 	GameState.save_game()
+	SoundKit.cue("part_fit", -6.0, 0.9, 0.1)
 	var l := String(GameState.equipped.get("weapon_l", ""))
 	var r := String(GameState.equipped.get("weapon_r", ""))
 	_msg("Swapped arms: %s on the left, %s on the right." % [_name(l) if l != "" else "nothing", _name(r) if r != "" else "nothing"], true)
@@ -784,6 +834,7 @@ func unequip_slot(slot: String) -> String:
 	var err := GameState.equip(slot, "")
 	if err == "":
 		GameState.save_game()
+		SoundKit.cue("part_remove", -6.0, 1.0, 0.1)
 		if uid != "":
 			# The clip stays on the slot (TAGBJ-4): say so, so the TAG left on
 			# the empty row isn't a surprise.
@@ -816,7 +867,6 @@ func refresh_all() -> void:
 	stash_panel.call("refresh")
 	if workshop_panel.visible:
 		workshop_panel.call("refresh")
-	report_label.text = GameState.last_report if GameState.last_report != "" else "No runs yet."
 	record_label.text = "RUNS %d  ·  EXTRACTS %d" % [GameState.runs, GameState.extracts]
 	_update_scrap()
 	_refresh_selection()

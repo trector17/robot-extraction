@@ -55,7 +55,7 @@ func _run() -> void:
 	var enemies := get_tree().get_nodes_in_group("enemies")
 	check(hud.fx.tracked_count() >= enemies.size() + 1, "FxDirector tracks player + all enemies (%d)" % hud.fx.tracked_count())
 	var hint := hud.get_node_or_null("ControlsHint") as Label
-	check(hint != null and hint.text.contains("R vent") and hint.text.contains("Space dash"), "controls hint updated")
+	check(hint != null and hint.text.contains("M Map") and hint.text.contains("Tab Cargo"), "controls hint updated")
 
 	# Freeze AI, isolate one foe.
 	var foe: EnemyRobot = null

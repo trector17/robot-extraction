@@ -36,9 +36,7 @@ static func _mat(c: Color, emissive: bool = false) -> StandardMaterial3D:
 
 static func _box(parent: Node3D, size: Vector3, pos: Vector3, c: Color, emissive: bool = false) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = size
-	mi.mesh = bm
+	mi.mesh = MeshKit.bevel_box(size, minf(0.042, size[size.min_axis_index()] * 0.24))
 	mi.position = pos
 	mi.material_override = _mat(c, emissive)
 	parent.add_child(mi)
@@ -146,22 +144,46 @@ static func build(root: Node3D, look: Dictionary) -> Dictionary:
 	var jacket: Color = look.get("jacket", Color(0.8, 0.4, 0.1))
 	var pants: Color = look.get("pants", Color(0.15, 0.15, 0.18))
 	var out := {}
+	var outfit := int(look.get("outfit", 0))
+	if outfit == 3:
+		pants = jacket.darkened(0.15)
+	var boots := Color("25252a")
 
 	for side in [-1, 1]:
 		var leg := Node3D.new()
 		leg.position = Vector3(side * width * 0.28, 0.9, 0)
 		root.add_child(leg)
-		_capsule(leg, 0.09 + width * 0.05, 0.85, Vector3(0, -0.43, 0), pants)
-		_box(leg, Vector3(0.16, 0.08, 0.26), Vector3(0, -0.86, -0.04), Color(0.1, 0.1, 0.1))
+		_capsule(leg, 0.084 + width * 0.045, 0.55, Vector3(0, -0.19, 0), pants)
+		var knee := Node3D.new()
+		knee.position = Vector3(0, -0.41, 0)
+		leg.add_child(knee)
+		_capsule(knee, 0.077, 0.47, Vector3(0, -0.17, 0), pants.darkened(0.12))
+		_box(knee, Vector3(0.147, 0.14, 0.08), Vector3(0, 0.0, -0.069), boots)
+		_capsule(knee, 0.088, 0.27, Vector3(0, -0.33, 0), boots)
+		_box(knee, Vector3(0.174, 0.126, 0.285), Vector3(0, -0.416, -0.048), boots)
+		_box(knee, Vector3(0.18, 0.037, 0.29), Vector3(0, -0.471, -0.048), Color("141417"))
+		out["knee_l" if side < 0 else "knee_r"] = knee
 		out["leg_l" if side < 0 else "leg_r"] = leg
 
-	var outfit := int(look.get("outfit", 0))
 	var torso := Node3D.new()
 	torso.position = Vector3(0, 0.9, 0)
 	root.add_child(torso)
 	var shirt := Color(0.82, 0.8, 0.74) if outfit == 2 else jacket
-	_box(torso, Vector3(width, 0.58, 0.26), Vector3(0, 0.3, 0), shirt)
-	_box(torso, Vector3(width * 0.7, 0.06, 0.27), Vector3(0, 0.05, 0), Color(0.12, 0.12, 0.12))
+	# Shaped jacket, padded collar and waist webbing.
+	var chest := _capsule(torso, 0.15, 0.58, Vector3(0, 0.335, 0), shirt)
+	chest.scale = Vector3(width / 0.29, 1.03, 1.0)
+	var waist := _capsule(torso, 0.136, 0.34, Vector3(0, 0.095, 0), shirt.darkened(0.1))
+	waist.scale.x = width / 0.31
+	_box(torso, Vector3(width * 0.86, 0.069, 0.284), Vector3(0, 0.044, 0), boots)
+	_capsule(torso, 0.079, 0.23, Vector3(0, 0.625, 0), skin)
+	_box(torso, Vector3(width * 0.65, 0.10, 0.24), Vector3(0, 0.574, 0), shirt.darkened(0.31))
+	if outfit == 0 or outfit == 3:
+		for side in [-1, 1]:
+			var strap := _box(torso, Vector3(0.048, 0.48, 0.25), Vector3(side * width * 0.254, 0.321, 0), boots)
+			strap.rotation.z = -side * 0.105
+			_box(torso, Vector3(0.08, 0.125, 0.13), Vector3(side * width * 0.41, 0.058, 0.051), boots)
+		_box(torso, Vector3(0.19, 0.18, 0.055), Vector3(0, 0.382, 0.148), boots)
+		_box(torso, Vector3(0.107, 0.016, 0.015), Vector3(0, 0.407, 0.18), look.get("visor", Color.CYAN), true)
 	match outfit:
 		1:  # hoodie: hood bunched behind the neck + front pocket
 			_box(torso, Vector3(width * 0.62, 0.16, 0.14), Vector3(0, 0.6, 0.12), jacket.darkened(0.12))
@@ -179,27 +201,23 @@ static func build(root: Node3D, look: Dictionary) -> Dictionary:
 			for sx in [-1.0, 1.0]:
 				_box(torso, Vector3(0.05, 0.3, 0.02), Vector3(sx * width * 0.18, 0.42, -0.14), jacket.darkened(0.3))
 	out["torso"] = torso
-	if outfit == 3:
-		pants = jacket.darkened(0.15)   # one-piece suit
-		for leg_side in ["leg_l", "leg_r"]:
-			for c in (out[leg_side] as Node3D).get_children():
-				if c is MeshInstance3D and (c as MeshInstance3D).mesh is CapsuleMesh:
-					((c as MeshInstance3D).material_override as StandardMaterial3D).albedo_color = pants
-
 	var sleeve := skin if outfit == 2 else jacket.darkened(0.1)
 	for side in [-1, 1]:
 		var arm := Node3D.new()
-		arm.position = Vector3(side * (width * 0.5 + 0.07), 1.45, 0)
+		arm.position = Vector3(side * (width * 0.5 + 0.033), 1.405, 0)
 		root.add_child(arm)
-		_capsule(arm, 0.065, 0.62, Vector3(0, -0.3, 0), sleeve)
-		_sphere(arm, 0.06, Vector3(0, -0.63, 0), skin)
+		_capsule(arm, 0.093, 0.42, Vector3(0, -0.115, 0), sleeve)
+		var forearm := _capsule(arm, 0.074, 0.35, Vector3(0, -0.406, -0.042), sleeve.darkened(0.1))
+		forearm.rotation.x = 0.31
+		_box(arm, Vector3(0.137, 0.069, 0.146), Vector3(0, -0.526, -0.08), boots)
+		_capsule(arm, 0.055, 0.17, Vector3(0, -0.614, -0.095), skin)
 		out["arm_l" if side < 0 else "arm_r"] = arm
 
 	var head := Node3D.new()
 	head.position = Vector3(0, 1.58, 0)
 	root.add_child(head)
 	_box(head, Vector3(0.1, 0.08, 0.1), Vector3(0, -0.02, 0), skin)
-	_sphere(head, 0.14, Vector3(0, 0.14, 0), skin)
+	_sphere(head, 0.135, Vector3(0, 0.14, 0), skin).scale = Vector3(0.9, 1.08, 1.03)
 	for ex in [-0.05, 0.05]:   # eyes (covered by most headsets)
 		_box(head, Vector3(0.035, 0.025, 0.02), Vector3(ex, 0.16, -0.132), Color(0.06, 0.06, 0.07))
 	_build_hair(head, int(look.get("hair", 0)), look.get("hair_color", skin.darkened(0.6)))
@@ -241,7 +259,7 @@ static func build(root: Node3D, look: Dictionary) -> Dictionary:
 static func _build_hair(head: Node3D, style: int, c: Color) -> void:
 	match style:
 		0:  # short
-			_box(head, Vector3(0.24, 0.07, 0.24), Vector3(0, 0.26, 0.02), c)
+			_sphere(head, 0.135, Vector3(0, 0.213, 0.017), c).scale = Vector3(0.95, 0.73, 1.08)
 		1:  # buzz
 			_box(head, Vector3(0.25, 0.03, 0.25), Vector3(0, 0.255, 0.01), c.lerp(Color(0.5, 0.45, 0.4), 0.25))
 		2:  # mohawk
@@ -268,7 +286,7 @@ static func _build_hair(head: Node3D, style: int, c: Color) -> void:
 		6:  # bald
 			pass
 		7:  # swept fringe
-			_box(head, Vector3(0.24, 0.07, 0.24), Vector3(0, 0.26, 0.02), c)
+			_sphere(head, 0.135, Vector3(0, 0.213, 0.017), c).scale = Vector3(0.95, 0.73, 1.08)
 			var fr := _box(head, Vector3(0.2, 0.05, 0.08), Vector3(0.03, 0.24, -0.12), c)
 			fr.rotation.z = -0.3
 
@@ -287,6 +305,11 @@ static func _build_accessory(root: Node3D, torso: Node3D, kind: int, width: floa
 	var dark := Color(0.14, 0.14, 0.16)
 	match kind:
 		1:  # backpack
+			for side in [-1, 1]:
+				_box(torso, Vector3(0.048, 0.46, 0.31), Vector3(side * width * 0.28, 0.35, 0.03), dark)
+				_box(torso, Vector3(0.086, 0.21, 0.114), Vector3(side * width * 0.38, 0.239, 0.236), jacket.darkened(0.4))
+			_box(torso, Vector3(width * 0.74, 0.15, 0.046), Vector3(0, 0.397, 0.285), jacket.darkened(0.35))
+			_box(torso, Vector3(width * 0.44, 0.019, 0.014), Vector3(0, 0.385, 0.31), glow, true)
 			_box(torso, Vector3(width * 0.8, 0.42, 0.16), Vector3(0, 0.3, 0.2), dark.lerp(jacket, 0.25))
 			_box(torso, Vector3(width * 0.6, 0.1, 0.08), Vector3(0, 0.08, 0.3), dark)
 		2:  # scarf
@@ -307,7 +330,13 @@ static func _build_accessory(root: Node3D, torso: Node3D, kind: int, width: floa
 
 ## Simple walk cycle. t = time, amount 0..1 (0 = standing).
 static func animate(parts: Dictionary, t: float, amount: float) -> void:
-	var swing := sin(t * 9.0) * 0.6 * amount
+	var swing := sin(t * 9.0) * 0.48 * amount
+	if parts.has("knee_l"):
+		# The trailing shin folds on the forward swing and extends for contact.
+		var bend := cos(t * 9.0 - 0.42)
+		(parts["knee_l"] as Node3D).rotation.x = -maxf(0, bend) * 0.84 * amount
+		(parts["knee_r"] as Node3D).rotation.x = -maxf(0, -bend) * 0.84 * amount
+		(parts["torso"] as Node3D).rotation.y = swing * 0.28
 	if parts.has("leg_l"):
 		(parts["leg_l"] as Node3D).rotation.x = swing
 		(parts["leg_r"] as Node3D).rotation.x = -swing

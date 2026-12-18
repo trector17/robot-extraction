@@ -15,7 +15,7 @@ extends Node
 ## world a few times a second; it never changes game state.
 
 const POLL := 0.4
-const SHOW_SECONDS := 11.0
+const SHOW_SECONDS := 7.0
 const GAP_SECONDS := 3.0
 const NEAR := 9.0            # m: how close a crate / dig site / room counts as "met"
 const HEAT_AT := 55.0        # heat that triggers the heat tip (overheat is 100)
@@ -25,21 +25,21 @@ const MIN_SEEN := 3.0        # s a card must be on screen, uncovered, before it 
 ## id -> [title, body]. Kept short: the Field Manual has the long answers.
 const RUN_TIPS := {
 	"raid_clock": ["RAID CLOCK",
-		"The timer at the top is the raid clock. The three Outer Yard beacons go dark one by one at 20, 15 and 10 minutes left (60 s warning each). After that only Red Yard lifts get you out, and at 0:00 the link is severed."],
+		"Extract before 0:00. If the Outer Yard exits close, use a Red Yard lift."],
 	"gadgets": ["GADGET BELT",
-		"Keys 1-4 use your belt slots: hold to aim a throw, release to throw. Q picks the next gadget, F uses it. Gadgets you don't use stay on the belt when you extract; a severed link loses the belt."],
+		"Hold a gadget key to aim. Release to throw."],
 	"heat": ["HEAT",
-		"Firing, boosting and dashing build heat. At 100 you overheat and shut down for a few seconds. Press R to vent (no firing, and you take +25% damage while venting). Rain cools you faster."],
+		"At 100% heat, you shut down. Vent to cool off sooner."],
 	"crate": ["LOCKED CRATE",
-		"Hold E to lift it. Carrying a crate slows you and ties up an arm; G drops it so you can fight. Extract with it, then crack it at the Pilot Bay crate counter (cheaper with your own tool) or free at a home Workbench."],
+		"Carry the crate to an exit. Open it at the Pilot Bay crate counter."],
 	"hold": ["CHASSIS HOLD",
-		"A chassis in your bag is a container. In the inventory (Tab), double-click it to open its hold and pack loot inside. Whatever is in the hold travels with that chassis."],
+		"Open a chassis in Cargo to store loot inside it."],
 	"dig": ["DIG SITE",
-		"Disturbed earth hides a buried cache. Digging needs a digging arm or a Spade Edge mod (Quartermaster, Vendor Row): then hold E on the mound. Treasure maps mark sites with an X on the minimap."],
+		"Dig at the mound with a digging arm or Spade Edge mod."],
 	"room": ["SEALED ROOM",
-		"Steel shutters: this building needs a key. Tier rooms open with a key of their tier or higher (Rust Key, Brass Key...), quest rooms with their named key. Keys come from containers, bosses and the Quartermaster."],
+		"Bring a key that matches or exceeds the door's tier. Quest doors use their named key."],
 	"red_gate": ["RED YARD GATE",
-		"One way. Hold E to unseal it; once you are past the shutter you're committed and can only leave by a Red Yard lift (stand on it to fire a flare, it lands in 60 s). Die in there and you lose your equipped parts too, except Recall-Tagged ones."],
+		"One-way gate. Stand on a Red Yard lift pad to call your exit."],
 }
 ## Display order when several are due at once.
 const RUN_ORDER := ["raid_clock", "gadgets", "red_gate", "crate", "heat", "hold", "dig", "room"]
@@ -146,6 +146,7 @@ func _process(delta: float) -> void:
 			mark(showing)
 		if _show_t <= 0.0:
 			_hide()
+			return
 	_poll_t -= delta
 	if _poll_t <= 0.0:
 		_poll_t = POLL

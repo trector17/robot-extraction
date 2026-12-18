@@ -17,7 +17,8 @@ signal impact(strength: float)
 ## Big moments ("HAZARDS LIVE") for whoever shows them (big screen, PA).
 signal callout(text: String)
 
-const TracerScript := preload("res://scripts/yard/tracer.gd")
+const ShotFx := preload("res://scripts/combat/combat_fx.gd")
+const CombatCfg := preload("res://scripts/combat/combat_config.gd")
 const SLOT_SHORT := {"chassis": "Chassis", "head": "Head", "legs": "Legs", "weapon_l": "L arm", "weapon_r": "R arm", "core": "Core", "chip": "Chip"}
 const SPEEDS: Array[float] = [1.0, 2.0, 4.0]
 ## Render layers 12 / 13 hold each side's own body (see pov_cull_mask).
@@ -337,10 +338,26 @@ func _apply_event(ev: Dictionary, visuals: bool) -> void:
 				_lunge(shooter, slot)
 			else:
 				var muzzles: Dictionary = shooter["info"]["muzzles"]
-				var from: Vector3 = (muzzles[slot] as Node3D).global_position if muzzles.has(slot) else _part_pos(shooter, "chassis")
-				var tr: Node3D = TracerScript.new()
-				tr.setup(from, aim, Color(0.3, 0.9, 1.0) if String(ev["dtype"]) == "energy" else Color(1.0, 0.85, 0.4))
-				get_parent().add_child(tr)
+				var muzzle: Node3D = muzzles.get(slot)
+				var from := muzzle.global_position if muzzle else _part_pos(shooter, "chassis")
+				var weapon := PartDB.get_part(String(shooter["loadout"].get(slot, "")))
+				var profile := CombatCfg.profile(weapon)
+				match String(profile.get("behaviour", "")):
+					"beam":
+						var beam := ShotFx.make_beam(self, weapon, float(profile.get("beam_width", 0.09)))
+						ShotFx.update_beam(beam, from, aim, Time.get_ticks_msec() * 0.001)
+						get_tree().create_timer(0.15, false).timeout.connect(beam.queue_free)
+					"flame":
+						if muzzle:
+							var flame := ShotFx.make_flame(muzzle, float(profile.get("cone_deg", 28.0)) * 0.5, minf(from.distance_to(aim), float(profile.get("range", 8.0))), weapon)
+							flame.direction = flame.global_basis.inverse() * (aim - from).normalized()
+							flame.one_shot = true
+							flame.explosiveness = 0.65
+							flame.emitting = true
+							get_tree().create_timer(flame.lifetime * 1.5, false).timeout.connect(flame.queue_free)
+					_:
+						ShotFx.spawn_tracer(self, from, aim, String(ev["dtype"]), float(profile.get("tracer_width", 0.07)), weapon)
+						ShotFx.muzzle_flash(muzzle, String(ev["dtype"]), weapon)
 			if hit:
 				_sparks(aim, Color(1.0, 0.75, 0.3) if String(ev["dtype"]) != "energy" else Color(0.5, 0.9, 1.0), 4)
 				impact.emit(float(ev["dmg"]))

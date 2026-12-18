@@ -678,6 +678,8 @@ func _start_spin(p_player: bool) -> void:
 		_state[i] = SPIN
 		_phase_t[i] = 0.0
 	_pull_lever()
+	SoundKit.cue_at("slot_lever", self, -8.0 if p_player else -16.0, 14.0, 0.0)
+	SoundKit.cue_at("slot_spin", self, -6.0 if p_player else -16.0, 14.0, 0.0)
 	_status("GOOD LUCK!" if p_player else "", Color(1.0, 0.85, 0.4))
 	_win_label.text = "WIN -"
 	_update_displays()
@@ -742,6 +744,7 @@ func _begin_stop(i: int) -> void:
 	_dur[i] = 3.0 * (to + OVERSHOOT - _angle[i]) / SPIN_SPEED
 	_phase_t[i] = 0.0
 	_state[i] = DECEL
+	SoundKit.cue_at("slot_stop", self, -6.0 if by_player else -16.0, 14.0, 0.0, 1.0 + i * 0.06)
 
 
 func _apply_reel(i: int) -> void:
@@ -774,8 +777,14 @@ func _settle() -> void:
 			ft.pixel_size = 0.0016
 		if by_player:
 			add_to_tray(last_payout)
+			SoundKit.cue_at("coin_shower", self, -6.0, 14.0, 0.3)
+			SoundKit.gamble_result(last_payout - spin_bet, _win_big)
+		else:
+			SoundKit.cue_at("coin_shower", self, -16.0, 12.0, 0.3)
 	else:
 		_status("NO WIN  -  TRY AGAIN" if by_player else "", Color(0.8, 0.8, 0.8))
+		if by_player:
+			SoundKit.gamble_result(-spin_bet)
 		_win_label.text = "WIN 0"
 	_update_displays()
 	settled.emit(self, spin_bet, last_payout, by_player)

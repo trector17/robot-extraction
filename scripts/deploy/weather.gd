@@ -15,12 +15,16 @@ extends Node
 ##   force(id)                    instant switch, for tests
 ##
 ## maps.<id>.weather schema (every key optional, merged over DEFAULTS):
-##   {"day_length_seconds": 1200, "start_hour": 17.5, "cycle_seconds": [90, 180],
+##   {"day_length_seconds": 12600, "start_hour": 15.0, "start_hour_range": [14.0, 16.5],
+##    "cycle_seconds": [90, 180],
 ##    "transition_seconds": 10, "start_pattern": "clear",
 ##    "lightning_interval": [8, 20], "lightning_radius": 60,
 ##    "patterns": {"rain": {"weight": 2, "name": "Rain", "description": "...",
 ##                          "visibility_mult": 0.8, "cooling_mult": 1.3,
 ##                          "scanner_mult": 0.9, "look": "rain"}}}
+## Optional: "raid_modes": {"steady": 55, "front": 30, "changeable": 15}
+## (per-raid mode weights, see raid_mode) and "changeable_cycle_seconds":
+## [240, 420] (the cycle used by changeable raids).
 ## "look" picks the visual preset (defaults to the pattern id); unknown looks
 ## fall back to "clear".
 
@@ -28,7 +32,7 @@ signal weather_changed(id: String, display_name: String, description: String)
 signal lightning_strike(pos: Vector3)
 
 const DEFAULTS := {
-	"day_length_seconds": 1200.0,
+	"day_length_seconds": 12600.0,
 	"start_hour": 17.5,
 	"cycle_seconds": [90.0, 180.0],
 	"transition_seconds": 10.0,
@@ -110,11 +114,11 @@ const PALETTES := {
 		"sun": Color(1.0, 0.95, 0.86), "sun_energy": 1.2,
 		"ambient": Color(0.62, 0.62, 0.64), "ambient_energy": 0.42,
 		"fog": Color(0.64, 0.6, 0.55), "light": 1.0, "glow": 0.0},
-	"golden": {"top": Color(0.24, 0.27, 0.38), "horizon": Color(0.9, 0.55, 0.34),
+	"golden": {"top": Color(0.24, 0.27, 0.38), "horizon": Color(1.0, 0.81, 0.63),
 		"ground_h": Color(0.72, 0.52, 0.38), "ground_b": Color(0.2, 0.16, 0.13),
-		"sun": Color(1.0, 0.76, 0.5), "sun_energy": 1.05,
-		"ambient": Color(0.62, 0.5, 0.44), "ambient_energy": 0.4,
-		"fog": Color(0.62, 0.45, 0.34), "light": 0.85, "glow": 0.2},
+		"sun": Color(1.0, 0.76, 0.5), "sun_energy": 1.65,
+		"ambient": Color(0.53, 0.65, 0.76), "ambient_energy": 0.4,
+		"fog": Color(0.65, 0.61, 0.56), "light": 0.85, "glow": 0.2},
 	"dusk": {"top": Color(0.1, 0.1, 0.22), "horizon": Color(0.62, 0.28, 0.22),
 		"ground_h": Color(0.36, 0.22, 0.2), "ground_b": Color(0.06, 0.05, 0.06),
 		"sun": Color(1.0, 0.48, 0.3), "sun_energy": 0.06,
@@ -135,7 +139,9 @@ var hour: float = 17.5
 var map_id: String = ""
 
 ## Tunables (also set from maps.json in setup). Tests shrink these.
-var day_length_seconds: float = 1200.0
+var day_length_seconds: float = 12600.0
+## The range the raid's start hour was rolled from (start_hour twice when fixed).
+var start_hour_range: Vector2 = Vector2(15.0, 15.0)
 var transition_seconds: float = 10.0
 var cycle_range: Vector2 = Vector2(90, 180)
 var lightning_interval: Vector2 = Vector2(8, 20)
@@ -144,6 +150,27 @@ var lightning_radius: float = 60.0
 var auto_cycle: bool = true
 ## Set false to freeze the clock.
 var advance_time: bool = true
+
+## Per-raid weather mode (Tyler, 2026-12-16: raids don't need every weather).
+##   "steady"     one calm pattern all raid; only the clock moves.
+##   "front"      starts calm, ONE change 35-65% in, maybe one back to calm late.
+##   "changeable" the old cycle, slowed to RAID_MODE_CHANGEABLE_CYCLE.
+## Rolled in setup() from maps.<id>.weather.raid_modes (weights) over
+## RAID_MODE_WEIGHTS; set_raid_mode() overrides it (tests).
+const RAID_MODE_WEIGHTS := {"steady": 55.0, "front": 30.0, "changeable": 15.0}
+const RAID_MODE_CHANGEABLE_CYCLE := Vector2(240, 420)
+const FRONT_AT := Vector2(0.35, 0.65)       # fraction of the raid for the one change
+const FRONT_CLEAR_CHANCE := 0.5             # chance of clearing up again near the end
+const FRONT_CLEAR_AT := Vector2(0.8, 0.92)
+## Looks that never count as calm, whatever the pattern's numbers say.
+const STORMY_LOOKS := ["rain", "fog", "dust_storm", "thunderstorm"]
+var raid_mode: String = "changeable"
+## Raid length the front timings are measured against (maps.<id>.raid_clock.total_seconds).
+var raid_seconds: float = 1800.0
+## Front schedule: [{"at": seconds into the raid, "to": pattern id}], in order.
+var front_plan: Array = []
+var _raid_t: float = 0.0
+var _front_idx: int = 0
 
 ## Blended visual state and the transition target (dicts shaped like LOOKS).
 var current_visual: Dictionary = {}
@@ -156,7 +183,7 @@ var sun: DirectionalLight3D
 var splash_particles: GPUParticles3D
 var _splash_t := 0.0
 var _splash_y := 0.0
-var sky_mat: ProceduralSkyMaterial
+var sky_mat: ShaderMaterial
 var rain_particles: GPUParticles3D
 var dust_particles: GPUParticles3D
 var debris_particles: GPUParticles3D
@@ -194,17 +221,139 @@ func setup(p_map_id: String, rng: RandomNumberGenerator) -> void:
 	_cfg = _merge_cfg(MapDB.get_map(map_id).get("weather", {}))
 	_patterns = _cfg["patterns"]
 	day_length_seconds = maxf(1.0, float(_cfg["day_length_seconds"]))
-	hour = fposmod(float(_cfg["start_hour"]), 24.0)
+	# Tyler 12/16: a 30 min raid covers ~3.4 game hours (12600 s days), and
+	# the start hour is rolled per raid from start_hour_range when the map has one.
+	var hr: Variant = _cfg.get("start_hour_range", null)
+	if hr is Array and (hr as Array).size() >= 2:
+		start_hour_range = Vector2(float(hr[0]), float(hr[1]))
+		hour = fposmod(_rng.randf_range(start_hour_range.x, start_hour_range.y), 24.0)
+	else:
+		start_hour_range = Vector2(float(_cfg["start_hour"]), float(_cfg["start_hour"]))
+		hour = fposmod(float(_cfg["start_hour"]), 24.0)
 	transition_seconds = maxf(0.0, float(_cfg["transition_seconds"]))
 	cycle_range = _range(_cfg["cycle_seconds"], Vector2(90, 180))
 	lightning_interval = _range(_cfg["lightning_interval"], Vector2(8, 20))
 	lightning_radius = float(_cfg["lightning_radius"])
 	_build()
+	var clock: Variant = MapDB.get_map(map_id).get("raid_clock", {})
+	raid_seconds = maxf(60.0, float((clock as Dictionary).get("total_seconds", 1800)) if clock is Dictionary else 1800.0)
 	var start := String(_cfg.get("start_pattern", ""))
 	if not _patterns.has(start):
 		start = _pick_pattern("")
 	_is_setup = true
+	var mode := _roll_raid_mode()
+	if mode != "changeable" and not is_calm(start):
+		start = _pick_calm()
 	force(start)
+	set_raid_mode(mode)
+
+
+# ---------------------------------------------------------------- raid modes
+## Calm = no rain/fog/dust/storm look and little visibility penalty.
+func is_calm(id: String) -> bool:
+	if not _patterns.has(id):
+		return false
+	var p: Dictionary = _patterns[id]
+	return float(p.get("visibility_mult", 1.0)) >= 0.85 \
+		and not STORMY_LOOKS.has(String(p.get("look", id)))
+
+
+func calm_ids() -> Array:
+	return _patterns.keys().filter(func(id): return is_calm(String(id)))
+
+
+func _pick_calm() -> String:
+	var start := String(_cfg.get("start_pattern", ""))
+	if is_calm(start):
+		return start
+	var calm := calm_ids()
+	if calm.is_empty():
+		return current if current != "" else String(_patterns.keys()[0])
+	return String(_pick_from(calm, ""))
+
+
+func _pick_from(ids: Array, exclude: String) -> String:
+	var total := 0.0
+	for id in ids:
+		if id != exclude:
+			total += maxf(0.0, float(_patterns[id].get("weight", 1.0)))
+	if total <= 0.0:
+		return exclude
+	var r := _rng.randf() * total
+	for id in ids:
+		if id == exclude:
+			continue
+		r -= maxf(0.0, float(_patterns[id].get("weight", 1.0)))
+		if r <= 0.0:
+			return String(id)
+	return String(ids[-1])
+
+
+func _roll_raid_mode() -> String:
+	var w: Dictionary = RAID_MODE_WEIGHTS.duplicate()
+	var over: Variant = _cfg.get("raid_modes", {})
+	if over is Dictionary:
+		for k in over:
+			if w.has(k):
+				w[k] = float(over[k])
+	var total := 0.0
+	for k in w:
+		total += maxf(0.0, float(w[k]))
+	if total <= 0.0:
+		return "steady"
+	var r := _rng.randf() * total
+	for k in w:
+		r -= maxf(0.0, float(w[k]))
+		if r <= 0.0:
+			return String(k)
+	return "steady"
+
+
+## Switch the raid's weather mode now ("steady", "front" or "changeable").
+## A front is planned from the current pattern, timed from now.
+func set_raid_mode(mode: String) -> void:
+	raid_mode = mode if mode in RAID_MODE_WEIGHTS else "changeable"
+	front_plan = []
+	_raid_t = 0.0
+	_front_idx = 0
+	match raid_mode:
+		"steady":
+			auto_cycle = false
+		"front":
+			auto_cycle = true
+			var t1 := _rng.randf_range(FRONT_AT.x, FRONT_AT.y) * raid_seconds
+			# The front brings real weather when the map has any.
+			var rough: Array = _patterns.keys().filter(func(id): return not is_calm(String(id)))
+			var to := _pick_from(rough, current) if not rough.is_empty() else _pick_pattern(current)
+			if to != "" and to != current:
+				front_plan.append({"at": t1, "to": to})
+				if _rng.randf() < FRONT_CLEAR_CHANCE:
+					var back := current if is_calm(current) else _pick_calm()
+					if back != to:
+						front_plan.append({"at": _rng.randf_range(FRONT_CLEAR_AT.x, FRONT_CLEAR_AT.y) * raid_seconds, "to": back})
+		_:
+			auto_cycle = true
+			cycle_range = _range(_cfg.get("changeable_cycle_seconds", null), RAID_MODE_CHANGEABLE_CYCLE)
+			_cycle_left = _rng.randf_range(cycle_range.x, cycle_range.y)
+
+
+## One line for the drop-in log, e.g. "steady skies".
+func forecast_text() -> String:
+	match raid_mode:
+		"steady":
+			return _steady_text()
+		"front":
+			if front_plan.is_empty():
+				return _steady_text()
+			var to := String(_patterns[front_plan[0]["to"]].get("name", front_plan[0]["to"]))
+			return "a front is moving in. %s later in the raid." % to
+	return "changeable. Expect the weather to turn a few times."
+
+
+func _steady_text() -> String:
+	if is_calm(current):
+		return "steady skies. %s all raid." % display_name
+	return "%s all raid. It isn't lifting." % display_name
 
 
 func pattern_ids() -> Array:
@@ -314,7 +463,12 @@ func _process(delta: float) -> void:
 		var s := smoothstep(0.0, 1.0, _trans_t)
 		for k in target_visual:
 			current_visual[k] = _lerp_any(_from_visual.get(k, target_visual[k]), target_visual[k], s)
-	if auto_cycle:
+	if auto_cycle and raid_mode == "front":
+		_raid_t += delta
+		if _front_idx < front_plan.size() and _raid_t >= float(front_plan[_front_idx]["at"]):
+			_front_idx += 1
+			transition_to(String(front_plan[_front_idx - 1]["to"]))
+	elif auto_cycle:
 		_cycle_left = minf(_cycle_left, cycle_range.y) - delta
 		if _cycle_left <= 0.0:
 			transition_to(_pick_pattern(current))
@@ -444,17 +598,12 @@ func _apply() -> void:
 
 	# Sky: weather tint replaces the clear-sky gradient as cloud cover grows.
 	var overcast_amt := clampf((cloud - 0.22) / 0.78, 0.0, 1.0)
-	sky_mat.sky_top_color = (tod["top"] as Color).lerp(cloud_col * 0.75, overcast_amt)
-	sky_mat.sky_horizon_color = (tod["horizon"] as Color).lerp(cloud_col, overcast_amt)
-	sky_mat.ground_horizon_color = (tod["ground_h"] as Color).lerp(cloud_col * 0.85, overcast_amt)
-	sky_mat.ground_bottom_color = (tod["ground_b"] as Color).lerp(cloud_col * 0.3, overcast_amt)
-	var cover := cloud_col.lerp(tod["horizon"], 0.3 * (1.0 - overcast_amt))
-	cover.a = clampf(cloud, 0.0, 1.0)
-	sky_mat.sky_cover_modulate = cover
-	sky_mat.sun_angle_max = lerpf(30.0, 4.0, overcast_amt)
-	sky_mat.energy_multiplier = float(v["sky_mult"]) * lerpf(1.0, 0.85, overcast_amt) + _flash * 3.5
+	sky_mat.set_shader_parameter("zenith", (tod["top"] as Color).lerp(cloud_col * 0.75, overcast_amt))
+	sky_mat.set_shader_parameter("haze", (tod["horizon"] as Color).lerp(cloud_col, overcast_amt))
+	sky_mat.set_shader_parameter("earth", (tod["ground_b"] as Color).lerp(cloud_col * 0.3, overcast_amt))
+	sky_mat.set_shader_parameter("storm", overcast_amt)
+	sky_mat.set_shader_parameter("exposure", float(v["sky_mult"]) + _flash * 3.5)
 
-	# Sun / moon.
 	sun.basis = _light_basis(hour)
 	sun.light_color = (tod["sun"] as Color).lerp(Color(0.8, 0.88, 1.0), _flash)
 	sun.light_energy = float(tod["sun_energy"]) * float(v["sun_mult"]) + _flash * 3.0
@@ -521,10 +670,11 @@ func _build() -> void:
 	env = Environment.new()
 	PostFX.apply(env, "outdoor")
 	var sky := Sky.new()
-	sky_mat = ProceduralSkyMaterial.new()
-	sky_mat.sky_cover = _cloud_texture()
-	sky_mat.sky_curve = 0.12
-	sky_mat.ground_curve = 0.05
+	sky_mat = ShaderMaterial.new()
+	sky_mat.shader = preload("res://scripts/visual/steelworks.gdshader")
+	sky_mat.set_shader_parameter("works", preload("res://art/steelworks.png"))
+	sky_mat.set_shader_parameter("clouds", _cloud_texture())
+	sky.process_mode = Sky.PROCESS_MODE_REALTIME
 	sky.sky_material = sky_mat
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
@@ -537,6 +687,7 @@ func _build() -> void:
 	env.set_glow_level(2, 1.0)
 	env.set_glow_level(4, 0.8)
 	env.fog_enabled = true
+	env.fog_sun_scatter = 0.32
 	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 1.05

@@ -167,12 +167,20 @@ func _run() -> void:
 		var c: Control = (stash.get("cards") as Dictionary).get(u)
 		if c and not GameState.is_equipped(String(u)) and String(PartDB.get_part(String(GameState.get_instance(String(u)).get("id", ""))).get("slot", "")) == "weapon" \
 				and HomeBase.tier_block_reason(int(PartDB.get_part(String(GameState.get_instance(String(u)).get("id", ""))).get("tier", 0))) == "" \
-				and c.is_visible_in_tree() and vp.has_point(_center(c)):
+				and c.is_visible_in_tree():
 			card = c
 			break
 	check(card != null, "a spare, usable weapon card is on screen")
 	if card:
 		var cu := String(card.get("uid"))
+		# The merged stash lists more above the weapons: scroll the card into view.
+		var sc: Node = card.get_parent()
+		while sc != null and not (sc is ScrollContainer):
+			sc = sc.get_parent()
+		if sc:
+			(sc as ScrollContainer).ensure_control_visible(card)
+			await _frames(3)
+		check(_unclipped(card) and vp.has_point(_center(card)), "the card is scrolled into view")
 		await drag(_center(card), _center(rrow))
 		check(String(GameState.equipped["weapon_r"]) == cu, "dragging a stash weapon card onto the right arm fits it")
 
@@ -181,3 +189,14 @@ func _run() -> void:
 
 	print("== %d checks, %d failures ==" % [checks, failures])
 	get_tree().quit(1 if failures > 0 else 0)
+
+
+## True if the card's centre is inside its scroll view (not scrolled out of
+## sight, where clicks land on the panel behind it).
+func _unclipped(c: Control) -> bool:
+	var n: Node = c.get_parent()
+	while n != null:
+		if n is ScrollContainer:
+			return (n as Control).get_global_rect().has_point(_center(c))
+		n = n.get_parent()
+	return true

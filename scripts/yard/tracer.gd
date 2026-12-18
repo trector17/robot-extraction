@@ -1,45 +1,47 @@
-extends MeshInstance3D
-## A short-lived glowing line showing a shot's path. Starts bright and
-## thick, then thins and fades. Colour is picked by the caller from the
-## damage type (see scripts/combat/combat_fx.gd).
+extends Node3D
+## A travelling visual for an already resolved hitscan shot.
 
-const LIFETIME := 0.14
-const START_ENERGY := 6.0
+const Visuals := preload("res://scripts/combat/shot_visuals.gd")
 
-var _t := 0.0
-var _mat: StandardMaterial3D
-var _base_basis: Basis
+var _from: Vector3
+var _to: Vector3
+var _distance: float
+var _travel: float = 0.0
+var _speed: float
+var _arrival_hold := 0.035
+var _direction: Basis
+var _visual: Node3D
+var _tail: float
 
 
-func setup(from: Vector3, to: Vector3, color: Color, width: float = 0.07) -> void:
-	var length := from.distance_to(to)
-	var bm := BoxMesh.new()
-	bm.size = Vector3(width, width, maxf(0.05, length))
-	mesh = bm
-	_mat = StandardMaterial3D.new()
-	_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_mat.albedo_color = color
-	_mat.emission_enabled = true
-	_mat.emission = color
-	_mat.emission_energy_multiplier = START_ENERGY
-	material_override = _mat
-	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var mid := (from + to) * 0.5
-	var dir := (to - from).normalized()
-	if dir.length() < 0.5:
-		dir = Vector3.FORWARD
-	var up := Vector3.UP if absf(dir.dot(Vector3.UP)) < 0.98 else Vector3.FORWARD
-	_base_basis = Basis.looking_at(dir, up)
-	transform = Transform3D(_base_basis, mid)
+func setup(from: Vector3, to: Vector3, tint: Color, width: float = 0.07, kind: String = "round") -> void:
+	_from = from
+	_to = to
+	_distance = from.distance_to(to)
+	_direction = Visuals.aim_basis(to - from)
+	_speed = 260.0 if kind == "rail" else (105.0 if kind == "harpoon" else 145.0)
+	_tail = 4.5 if kind == "rail" else (2.3 if kind == "precision" else 1.8)
+	_visual = Node3D.new()
+	add_child(_visual)
+	Visuals.flight(_visual, kind, tint, width)
+	_visual.scale.z = 0.01
+	if is_inside_tree():
+		global_transform = Transform3D(_direction, _from)
+
+
+func _ready() -> void:
+	top_level = true
+	global_transform = Transform3D(_direction, _from)
 
 
 func _process(delta: float) -> void:
-	_t += delta
-	var k := clampf(1.0 - _t / LIFETIME, 0.0, 1.0)
-	_mat.albedo_color.a = k * k
-	_mat.emission_energy_multiplier = START_ENERGY * k
-	var w := lerpf(0.25, 1.0, k)
-	transform.basis = _base_basis.scaled(Vector3(w, w, 1.0))
-	if _t >= LIFETIME:
+	if _distance < 0.001:
 		queue_free()
+		return
+	_travel = minf(_distance, _travel + _speed * delta)
+	global_position = _from.lerp(_to, _travel / _distance)
+	_visual.scale.z = clampf(_travel / _tail, 0.01, 1.0)
+	if _travel >= _distance:
+		_arrival_hold -= delta
+		if _arrival_hold <= 0.0:
+			queue_free()

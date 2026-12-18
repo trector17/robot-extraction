@@ -121,9 +121,10 @@ func close_panel(quiet: bool = false) -> void:
 		var p := current_panel
 		UiMotion.close(p, p.queue_free, not quiet)  # C106: the panel fades out, then goes
 	current_panel = null
+	var still_focused := is_focused()
 	if pilot:
-		pilot.controls_enabled = true
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		pilot.controls_enabled = not still_focused
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if still_focused else Input.MOUSE_MODE_CAPTURED
 
 
 func is_panel_open() -> bool:
@@ -328,7 +329,7 @@ func _set_hover(c: HubClickable) -> void:
 ## so e.g. the blackjack betting circle works even though the (disabled)
 ## collect-winnings box around it is hit first (C8 / playtest H-5).
 func pick_clickable(screen_pos: Vector2) -> Dictionary:
-	if not is_focused():
+	if not is_focused() or is_panel_open():
 		return {}
 	var from := focus_cam.project_ray_origin(screen_pos)
 	var dir := focus_cam.project_ray_normal(screen_pos)
@@ -632,9 +633,10 @@ static func fame_bar_texture(ratio: float, col: Color, w: int = 120, h: int = 10
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if is_panel_open() and event.is_action_pressed("release_mouse"):
-		close_panel()
-		get_viewport().set_input_as_handled()
+	if is_panel_open():
+		if event.is_action_pressed("release_mouse"):
+			close_panel()
+			get_viewport().set_input_as_handled()
 		return
 	if not is_focused():
 		return

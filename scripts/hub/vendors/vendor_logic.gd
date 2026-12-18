@@ -171,6 +171,8 @@ static func sell_block_reason_uid(uid: String) -> String:
 		return "Junk: worthless"
 	if GameState.is_equipped(uid):
 		return "Equipped"
+	if GameState.is_stored(uid):
+		return "In storage bay %d" % (GameState.stored_bay(uid) + 1)
 	if GameState.is_locked(uid):
 		return "Locked"
 	return ""
@@ -215,7 +217,7 @@ static func cheapest_spare(id: String) -> String:
 	var best_v := 1 << 30
 	for inst in GameState.instances_of(id):
 		var uid := String(inst["uid"])
-		if GameState.is_equipped(uid) or GameState.is_locked(uid):
+		if GameState.is_in_use(uid) or GameState.is_locked(uid):
 			continue
 		var v := instance_price(inst)
 		if v < best_v:
@@ -238,7 +240,8 @@ static func stash_copies() -> Array:
 	var out: Array = []
 	for inst in GameState.inventory:
 		var id := String(inst["id"])
-		if not PartDB.get_part(id).is_empty():
+		# Parts on a robot in a storage bay aren't spares: not listed.
+		if not PartDB.get_part(id).is_empty() and not GameState.is_stored(String(inst["uid"])):
 			out.append({"uid": String(inst["uid"]), "id": id})
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		var ba := sell_block_reason_uid(String(a["uid"])) == ""
@@ -260,7 +263,7 @@ static func stash_ids() -> Array[String]:
 	var out: Array[String] = []
 	for inst in GameState.inventory:  # part instances; list each id once
 		var id := String(inst["id"])
-		if not out.has(id) and not PartDB.get_part(id).is_empty():
+		if not out.has(id) and not PartDB.get_part(id).is_empty() and not GameState.is_stored(String(inst["uid"])):
 			out.append(id)
 	out.sort_custom(func(a: String, b: String) -> bool:
 		var ta := int(PartDB.get_part(a).get("tier", 0))

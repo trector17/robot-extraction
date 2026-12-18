@@ -8,7 +8,9 @@ config_version=5
 config/name="Scrapline Prototype"
 config/version="0.1.0"
 config/description="Core loop vertical slice: build a bot, raid the Outer Yard, salvage, extract."
-run/main_scene="res://scenes/main.tscn"
+run/main_scene="res://scenes/launch.tscn"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="Scrapline Foundry"
 config/features=PackedStringArray("4.8", "Forward Plus")
 
 [autoload]

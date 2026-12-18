@@ -310,6 +310,7 @@ func cash_out(amt: int) -> int:
 		return 0
 	var fee := n - got
 	# Your stack slides across to the cashier...
+	SoundKit.cue_at("register", self, -6.0, 14.0, 0.3)
 	var stack := HubChips.build_stack(self, n, from, 2.0)
 	var tw := HubChips.slide(stack, Vector3(0.15, TOP_Y, -0.15), 0.35)
 	tw.tween_property(stack, "position", TELLER + Vector3(0.25, 0, 0), 0.3)

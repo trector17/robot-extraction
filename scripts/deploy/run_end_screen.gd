@@ -150,6 +150,8 @@ static func collect(w: Node, extracted: bool, parts: Array, scrap: int, lost: Ar
 		var rg: Dictionary = lv.get("run_gadgets")
 		for id in rg:
 			d["items"].append({"name": GadgetDB.gadget_name(String(id)), "n": int(rg[id]), "value": 0})
+	var lifted: Variant = w.get("lifted_crates")  # Tyler 12/16: crates sent home from a crate-only pad
+	d["lifted"] = (lifted as Array).duplicate() if lifted is Array else []
 	if not extracted and carried != "":
 		d["crates"].append(carried)  # C27: the crate on a dead bot is part of the haul lost
 	d["value"] = total
@@ -170,6 +172,14 @@ static func collect(w: Node, extracted: bool, parts: Array, scrap: int, lost: Ar
 			else:
 				d["wear_pct"] = int(round(GameState.WEAR_SEVERED * Perks.mult("wear") * 100.0))
 	return d
+
+
+## "Crates lifted to base mid-raid: 1 (Steel Crate)", or "" when none were.
+static func lifted_line(d: Dictionary) -> String:
+	var names: Array = d.get("lifted", [])
+	if names.is_empty():
+		return ""
+	return "Crates lifted to base mid-raid: %d (%s)" % [names.size(), ", ".join(names)]
 
 
 ## One line for the LAST RUN board: "Killed by Rival pilot Vex (Tack
@@ -391,6 +401,9 @@ func _build_haul(v: VBoxContainer, ok: bool) -> void:
 		v.add_child(PilotStyle.label("Nothing in the bag.", 14, PilotStyle.TEXT_DIM))
 	elif not ok:
 		v.add_child(PilotStyle.label("Unbanked: lost with the link.", 12, col.darkened(0.1)))
+	var ll := lifted_line(info)
+	if ll != "":
+		v.add_child(PilotStyle.label(ll + " (safe in storage)", 13, PilotStyle.GOOD))
 
 
 func _tile(text: String, sub: String, tier_col: Color, ok: bool) -> Control:

@@ -92,6 +92,20 @@ func _run() -> void:
 	var mm := Minimap.new()
 	layer.add_child(mm)
 	mm.bind(world)
+	var pins: Array[ExtractPoint] = [ExtractPoint.new(), ExtractPoint.new(), ExtractPoint.new(), ExtractPoint.new()]
+	pins[0].zone = "red"
+	pins[1].state = "closed"
+	pins[2].state = "locked"
+	mm.cycle_exit(pins, "outer")
+	check(mm.pinned == pins[2], "pin skips closed and out-of-zone exits, keeps locked options")
+	mm.cycle_exit(pins, "outer")
+	check(mm.pinned == pins[3], "pin advances to the next live exit")
+	pins[3].state = "closed"
+	check(not Minimap.eligible(mm.pinned, "outer"), "a closed beacon is ineligible")
+	mm.cycle_exit(pins, "outer")
+	check(mm.pinned == null, "cycling past last exit returns to nearest")
+	for point in pins:
+		point.free()
 	check(InputMap.has_action("toggle_map"), "toggle_map action exists")
 	check(mm.mouse_filter == Control.MOUSE_FILTER_IGNORE, "minimap ignores the mouse")
 	check(mm._tex != null and mm._tex.get_width() > 100, "static layer texture built (%d px)" % (mm._tex.get_width() if mm._tex else 0))

@@ -83,28 +83,20 @@ func _run() -> void:
 	var stored := GameState.add_part("brawler_hull", 1.0)
 	Customize.loadouts[1] = {"name": "spare bot", "equipped": {"chassis": stored}}
 	check(VendorLogic.sale_warning({"kind": "part", "id": "brawler_hull", "uid": stored, "n": 1}).contains("bay 2"), "VendorLogic.sale_warning flags the stored-build part")
+	# Stored parts are locked (Tyler 12/17): a part fitted to a robot in a
+	# storage bay can't be sold or fenced until it comes out of that bay.
 	var bay := SalvageBay.new()
 	add_child(bay)
 	await frames(2)
 	bay.refresh()
-	var b := _find_button(bay.stash_box, "Fence  +")
-	check(b != null and b.tooltip_text.contains("bay 2"), "the stored-build part's Fence button warns in its tooltip")
-	if b:
-		b.pressed.emit()
-	await frames(2)
-	check(not GameState.get_instance(stored).is_empty(), "first click on a stored-build part doesn't fence it")
-	check(bay.status_label.text.begins_with("Careful:") and bay.status_label.text.contains("bay 2"), "status says why: %s" % bay.status_label.text)
-	b = _find_button(bay.stash_box, "Sure? Fence")
-	check(b != null, "the armed button reads 'Sure? Fence'")
-	if b:
-		b.pressed.emit()
-	await frames(2)
-	check(GameState.get_instance(stored).is_empty(), "second click fences it")
+	var fr := LootVault.fence_part(stored)
+	check(not bool(fr.get("ok", true)) and not GameState.get_instance(stored).is_empty(), "the fence refuses a stored-build part (%s)" % fr.get("msg", ""))
+	check(_find_button(bay.stash_box, "Sure? Fence") == null, "no armed 'Sure? Fence' for a locked stored part")
 
 	var plain := GameState.add_part("brawler_hull", 1.0)
 	bay.refresh()
 	await frames(1)
-	b = _find_button(bay.stash_box, "Fence  +")
+	var b := _find_button(bay.stash_box, "Fence  +")
 	if b:
 		b.pressed.emit()
 	await frames(2)

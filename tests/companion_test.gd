@@ -195,6 +195,21 @@ func _test_yard() -> void:
 	check(bot.visual_root.scale.x < 0.7 and bot.chest_height < player.chest_height, "companion is smaller than the player")
 	check(_total_hp(bot) < _total_hp(player), "companion has less health than the player")
 	check(player.exclude_rids.has(bot.hitboxes[0].get_rid()), "player shots pass through the companion")
+	check(player.get_collision_exceptions().has(bot) and bot.get_collision_exceptions().has(player),
+		"player and companion bodies don't collide (pilot runs through the helper bot)")
+	check(bot.hitboxes.size() > 0 and (bot.hitboxes[0] as Area3D).collision_layer == 4 and bot.collision_layer == 2,
+		"companion hitboxes and body stay on their layers, so enemies can still hit it")
+	var through := bot.global_position - player.global_position
+	through.y = 0.0
+	if through.length() > 0.01:
+		var saved := bot.global_position
+		bot.global_position = player.global_position + through.normalized() * 1.2
+		await _frames(2)
+		var col := KinematicCollision3D.new()
+		var blocked := player.test_move(player.global_transform, through.normalized() * 2.4 + Vector3(0, 0.05, 0), col)
+		check(not blocked or col.get_collider() != bot, "player's move is not blocked by the companion")
+		bot.global_position = saved
+		await _frames(2)
 
 	# Follow
 	player.global_position += Vector3(14, 0, -6)

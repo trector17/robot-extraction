@@ -131,7 +131,8 @@ func _ready() -> void:
 
 
 ## Links the companion to the robot it serves. Excludes each other from
-## weapon rays so neither blocks the other's shots.
+## weapon rays so neither blocks the other's shots, and from body collision
+## so the pilot can run straight through the companion.
 func bind_leader(r: Robot) -> void:
 	leader = r
 	if r == null:
@@ -144,6 +145,11 @@ func bind_leader(r: Robot) -> void:
 			exclude_rids.append(rid)
 	if not r.damaged.is_connected(_on_leader_damaged):
 		r.damaged.connect(_on_leader_damaged)
+	# Tyler 12/17: the pilot walks straight through their own helper bot (no
+	# body blocking while running away). Only the two bodies ignore each
+	# other; hitboxes are untouched, so enemies can still shoot the companion.
+	add_collision_exception_with(r)
+	r.add_collision_exception_with(self)
 
 
 func _on_leader_damaged(_slot: String, attacker: Robot) -> void:

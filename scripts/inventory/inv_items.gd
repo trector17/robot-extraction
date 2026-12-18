@@ -204,7 +204,8 @@ static func stash_entries() -> Array:
 	var out: Array = []
 	for inst in GameState.inventory:
 		var uid := String(inst["uid"])
-		if GameState.is_equipped(uid):
+		# Parts on the active robot or on a robot in a storage bay aren't in the stash.
+		if GameState.is_in_use(uid):
 			continue
 		out.append({"key": uid, "kind": "part", "id": String(inst["id"]), "size": part_size(String(inst["id"])), "ref": inst})
 	out.append_array(attachment_entries(GameState.attachments))

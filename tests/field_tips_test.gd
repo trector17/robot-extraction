@@ -102,7 +102,7 @@ func _run_tips() -> void:
 		return
 	check(await _wait_tip(t, "raid_clock"), "raid clock tip shows first in a Rustfield run")
 	check(t.card_visible(), "tip card is on screen")
-	check(t._title.text == "RAID CLOCK" and t._body.text.contains("20, 15 and 10"), "raid clock card names the beacon times")
+	check(t._title.text == "RAID CLOCK" and t._body.text.contains("0:00") and t._body.text.contains("Red Yard lift"), "raid clock card gives the deadline and fallback exit")
 	check(t._card.mouse_filter == Control.MOUSE_FILTER_IGNORE, "tip card never eats clicks")
 	# Covered by Tab: the card's clock freezes and it is not yet "seen".
 	check(not FieldTips.is_seen("raid_clock"), "a tip that just appeared is not marked seen yet")
@@ -115,6 +115,9 @@ func _run_tips() -> void:
 	await frames(1)
 	t._process(FieldTips.MIN_SEEN + 0.1)
 	check(t.showing == "raid_clock" and FieldTips.is_seen("raid_clock"), "after %.0f s uncovered the tip is marked seen and still on screen" % FieldTips.MIN_SEEN)
+	t._process(FieldTips.SHOW_SECONDS)
+	await get_tree().create_timer(0.5).timeout
+	check(not t.card_visible(), "raid clock tip fades away after its reading window")
 	check(await _wait_tip(t, "gadgets"), "gadget belt tip follows (starter belt)")
 	check(not t._due("heat", w.player, w), "no heat tip while cool")
 	w.player.heat = 70.0
@@ -140,7 +143,7 @@ func _run_tips() -> void:
 		await frames(3)
 		check(t._due("red_gate", w.player, w), "Red Yard gate tip due at the gate mouth")
 		check(await _wait_tip(t, "red_gate"), "Red Yard gate tip shows")
-		check(t._body.text.contains("One way"), "gate tip states the one-way rule")
+		check(t._body.text.contains("One-way"), "gate tip states the one-way rule")
 	var min_z: float = (w.red_gates[0].wall_z + 3.0) if not w.red_gates.is_empty() else -INF
 	var crate := _nearest(LockedCrate.GROUP, w.player.global_position, min_z)
 	if crate == null:  # this seed has no Outer Yard crate: drop one by the player

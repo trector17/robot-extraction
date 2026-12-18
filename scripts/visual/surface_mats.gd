@@ -1,7 +1,6 @@
 class_name SurfaceMats
 extends RefCounted
-## Shared procedural surface textures (no image files: everything is noise
-## generated at load, so it stays original and costs no download size).
+## Shared surface textures and procedural detail maps.
 ##
 ##   grime_tex()     greyscale grime/wear mask, multiplied into albedo
 ##   dent_normal()   fine hammered-metal normal map
@@ -16,6 +15,8 @@ extends RefCounted
 ## GPU textures. Materials themselves are NOT shared: robot code tints them
 ## per mesh (damage darkening, paint), so each caller gets its own.
 
+const ENAMEL := preload("res://art/enamel.png")
+const AGGREGATE := preload("res://art/aggregate.png")
 static var _cache := {}
 static var _world_mats: Array = []   # WeakRefs to world_vc materials (rain wetness)
 static var wetness: float = 0.0
@@ -321,6 +322,9 @@ static func family(fam_name: String, local: bool = false) -> Material:
 		return _family_cache[key]
 	var m := ShaderMaterial.new()
 	m.shader = _family_shader()
+	var mineral := fam_name in ["concrete", "block", "pavement", "asphalt", "rock", "sand", "dirt", "brick", "plaster"]
+	m.set_shader_parameter("finish", AGGREGATE if mineral else ENAMEL)
+	m.set_shader_parameter("mineral", mineral)
 	m.set_shader_parameter("noise_fbm", _raw_noise("raw_fbm", FastNoiseLite.TYPE_SIMPLEX_SMOOTH, 0.012, 5, 4242, 256))
 	m.set_shader_parameter("noise_cell", _raw_noise("raw_cell", FastNoiseLite.TYPE_CELLULAR, 0.03, 3, 31, 256,
 		FastNoiseLite.RETURN_DISTANCE2_SUB))
@@ -484,8 +488,11 @@ static func detail_family(m: StandardMaterial3D, fam_name: String) -> StandardMa
 			m.uv1_scale = Vector3.ONE * 1.2
 		_:
 			# paint: soft grime with sparse chipped spots
-			m.albedo_texture = _obj_tex("o_paint2", CE, 0.03, 3, 73, Color(0.32, 0.29, 0.26), Color(1, 1, 1), 0.05, 0.2,
-				FastNoiseLite.RETURN_DISTANCE)
+			m.albedo_texture = ENAMEL
+			m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+			m.clearcoat_enabled = true
+			m.clearcoat = 0.22
+			m.clearcoat_roughness = 0.38
 			m.roughness_texture = _obj_tex("o_paint_r", SC, 0.015, 4, 74, Color(0.65, 0.65, 0.65), Color(1, 1, 1))
 			m.normal_texture = dent_normal()
 			m.normal_scale = 0.12

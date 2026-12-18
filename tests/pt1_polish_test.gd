@@ -150,9 +150,9 @@ func _run() -> void:
 	w.director.process_mode = Node.PROCESS_MODE_DISABLED
 	w.safe_timer = 20.0
 	w.player_zone = "outer"
-	check(w._objective_text().contains("DROP ZONE COVER"), "outer yard: drop zone cover line shows")
+	check(w._objective_text().contains("Drop cover"), "outer yard: drop zone cover line shows")
 	w.player_zone = "red"
-	check(not w._objective_text().contains("DROP ZONE COVER"), "red yard: no drop zone cover line")
+	check(not w._objective_text().contains("Drop cover"), "red yard: no drop zone cover line")
 	w.player_zone = "outer"
 	var red: Dictionary = MapDB.zone(w.map_id, "red")
 	var b: Dictionary = red.get("bounds", {})

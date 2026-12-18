@@ -178,6 +178,15 @@ func _run() -> void:
 	await _frames(2)
 	check(hud.center_text == "REINFORCEMENTS INBOUND", "queued banner shows after the hold")
 
+	for line in hud.log_box.get_children():
+		line.free()
+	hud.log_msg("Opening notice", "warn", 0.8)
+	var opening := hud.log_box.get_child(0) as Label
+	await get_tree().create_timer(0.4).timeout
+	check(is_instance_valid(opening) and opening.modulate.a < 1.0, "opening notice fades before it expires")
+	await get_tree().create_timer(0.6).timeout
+	check(not is_instance_valid(opening) and hud.log_history.back()["text"] == "Opening notice", "opening notice clears from the HUD and stays in history")
+
 	w.queue_free()
 	await _frames(5)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(GameState.save_path))

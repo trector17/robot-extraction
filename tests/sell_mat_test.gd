@@ -61,6 +61,7 @@ func _run() -> void:
 	GameState.get_instance(u["ref"])["refine"] = 1
 	u["stored"] = GameState.add_part("brawler_hull", 1.0)
 	u["extra"] = GameState.add_part("brawler_hull", 0.9)
+	u["extra2"] = GameState.add_part("brawler_hull", 0.9)  # stored parts are locked (Tyler 12/17): keeps 7 sellable
 	u["fit"] = GameState.add_part("light_frame")
 	GameState.equip("chassis", u["fit"])
 	u["locked"] = GameState.add_part("scrap_rifle")
@@ -122,13 +123,12 @@ func _run() -> void:
 	var fit_n: Dictionary = br.page_to(String(u["fit"]))
 	check(String(br.page_label.text).contains("KEPT") and br.sell_page == br.mat_pages().size() - 1, "the fitted copy sits on the last, KEPT page (%s)" % br.page_label.text)
 	check(not fit_n.is_empty() and String((fit_n["tag"] as Label3D).text).contains("EQUIPPED"), "fitted copy still wears its EQUIPPED tag")
-	# Stored build: first press asks, second sells.
+	# Stored build: locked (Tyler 12/17). Gearhead's won't take it until it
+	# comes out of its storage bay.
 	br.page_to(String(u["stored"]))
 	br.offer_sell(String(u["stored"]))
-	check(String(m.keeper_by_key["broker"]["last_line"]).contains("bay 2") and String(br.register_label.text).begins_with("SURE"), "offering a stored-build part: the keeper warns, the register says SURE?")
 	var cr := HubState.credits
-	check(not br.confirm_sell() and br.sell_armed and not GameState.get_instance(String(u["stored"])).is_empty(), "first register press only asks")
-	check(br.confirm_sell() and HubState.credits == cr + 60 and GameState.get_instance(String(u["stored"])).is_empty(), "second press sells it (+60 Cr)")
+	check(not br.confirm_sell() and HubState.credits == cr and not GameState.get_instance(String(u["stored"])).is_empty(), "a stored-build part can't be sold (locked in bay 2)")
 	# A plain spare still sells in one press.
 	br.page_to(String(u["plain"]))
 	br.offer_sell(String(u["plain"]))

@@ -5,10 +5,10 @@
     "rustfield": {
       "name": "Rustfield",
       "order": 1,
-      "half_size": 240,
+      "half_size": 480,
       "spawn": [
         0,
-        215
+        430
       ],
       "unlock_rank": 0,
       "entry_fee": 0,
@@ -23,51 +23,51 @@
             "lose_cargo": true,
             "lose_equipped": false
           },
-          "obstacles": 170,
+          "obstacles": 510,
           "roster": [
             {
               "type": "scav",
-              "count": 8,
+              "count": 20,
               "squad_size": 2
             },
             {
               "type": "patrol",
-              "count": 5,
+              "count": 12,
               "squad_size": 2
             },
             {
               "type": "brute",
-              "count": 4
+              "count": 10
             },
             {
               "type": "sentinel",
-              "count": 2,
+              "count": 5,
               "near_extract": true
             },
             {
               "type": "sniper",
-              "count": 2
+              "count": 5
             },
             {
               "type": "swarmer",
-              "count": 5,
+              "count": 12,
               "squad_size": 4
             },
             {
               "type": "courier",
-              "count": 2
+              "count": 5
             },
             {
               "type": "torch",
-              "count": 2
+              "count": 5
             },
             {
               "type": "brute",
               "name": "The Scrap King",
               "count": 1,
               "at": [
-                10,
-                10
+                20,
+                20
               ],
               "boss": true,
               "loot": "b_scrap_king",
@@ -86,8 +86,8 @@
               }
             }
           ],
-          "buildings": 30,
-          "containers_outdoor": 60
+          "buildings": 84,
+          "containers_outdoor": 180
         },
         "red": {
           "name": "Red Yard",
@@ -98,55 +98,55 @@
             "lose_equipped": true,
             "recall_tags": 1
           },
-          "obstacles": 90,
+          "obstacles": 270,
           "bounds": {
             "x": [
-              -240,
-              240
+              -480,
+              480
             ],
             "z": [
-              -240,
-              -90
+              -480,
+              -180
             ]
           },
           "gates": [
             [
-              -150,
-              -90
+              -300,
+              -180
             ],
             [
               0,
-              -90
+              -180
             ],
             [
-              150,
-              -90
+              300,
+              -180
             ]
           ],
           "gate_width": 12,
           "crate_spawns": [
             [
               0,
-              -212
+              -424
             ],
             [
-              -160,
-              -122
+              -320,
+              -244
             ],
             [
-              160,
-              -126
+              320,
+              -252
             ],
             [
-              70,
-              -150
+              140,
+              -300
             ]
           ],
           "roster": [
             {
               "type": "patrol",
               "name": "Elite Patrol",
-              "count": 6,
+              "count": 15,
               "squad_size": 3,
               "health_mult": 1.1,
               "damage_mult": 0.75,
@@ -156,7 +156,7 @@
             {
               "type": "brute",
               "name": "Elite Brute",
-              "count": 4,
+              "count": 10,
               "squad_size": 2,
               "health_mult": 1.1,
               "damage_mult": 0.75,
@@ -166,7 +166,7 @@
             {
               "type": "scav",
               "name": "Elite Scav",
-              "count": 4,
+              "count": 10,
               "squad_size": 3,
               "health_mult": 1.0,
               "damage_mult": 0.7,
@@ -179,7 +179,7 @@
               "count": 1,
               "at": [
                 0,
-                -200
+                -400
               ],
               "boss": true,
               "health_mult": 2.5,
@@ -193,7 +193,7 @@
             {
               "type": "sniper",
               "name": "Elite Longshot",
-              "count": 2,
+              "count": 5,
               "health_mult": 0.8,
               "damage_mult": 0.5,
               "aim_error": 1.0,
@@ -201,19 +201,19 @@
             },
             {
               "type": "juggernaut",
-              "count": 1,
+              "count": 2,
               "health_mult": 1.1,
               "damage_mult": 0.55
             },
             {
               "type": "courier",
               "name": "Armoured Courier",
-              "count": 1,
+              "count": 2,
               "health_mult": 0.9
             }
           ],
-          "buildings": 14,
-          "containers_outdoor": 34,
+          "buildings": 39,
+          "containers_outdoor": 102,
           "rivals": {
             "arrive_seconds": [
               30,
@@ -221,7 +221,7 @@
               240
             ],
             "then_every": 150,
-            "max_alive": 4,
+            "max_alive": 6,
             "gate_clearance": 40,
             "_comment": "health_mult / damage_mult multiply every rival profile (C33: rank-1 rivals must outlast the starter rifle). jackpot: chance a rival carries a rich part (tiers, capped by the zone loot cap) plus bonus scrap; its wreck raises a gold beacon.",
             "health_mult": 2.5,
@@ -239,8 +239,8 @@
               "scrap": 60
             },
             "extract_after": [
-              200,
-              320
+              280,
+              448
             ],
             "profiles": [
               {
@@ -331,8 +331,8 @@
           "id": "town_beacon",
           "name": "Rust Town Beacon",
           "pos": [
-            -215,
-            175
+            -430,
+            350
           ],
           "zone": "outer",
           "mode": "fixed"
@@ -341,8 +341,8 @@
           "id": "port_beacon",
           "name": "Port Beacon",
           "pos": [
-            220,
-            60
+            440,
+            120
           ],
           "zone": "outer",
           "mode": "fixed"
@@ -351,8 +351,8 @@
           "id": "foundry_beacon",
           "name": "Foundry Beacon",
           "pos": [
-            -222,
-            -62
+            -444,
+            -124
           ],
           "zone": "outer",
           "mode": "fixed"
@@ -361,8 +361,8 @@
           "id": "signal_relay",
           "name": "Signal Relay",
           "pos": [
-            205,
-            -40
+            410,
+            -80
           ],
           "zone": "outer",
           "mode": "fixed",
@@ -373,8 +373,8 @@
           "id": "toll_gantry",
           "name": "Toll Gantry",
           "pos": [
-            -110,
-            225
+            -220,
+            450
           ],
           "zone": "outer",
           "mode": "fixed",
@@ -386,8 +386,8 @@
           "id": "cargo_chute",
           "name": "Cargo Chute",
           "pos": [
-            80,
-            -62
+            160,
+            -124
           ],
           "zone": "outer",
           "mode": "fixed",
@@ -397,8 +397,8 @@
           "id": "vault_lift",
           "name": "Vault Lift",
           "pos": [
-            -45,
-            -228
+            -90,
+            -456
           ],
           "zone": "red",
           "mode": "call_in",
@@ -409,8 +409,8 @@
           "id": "smoke_stack",
           "name": "Smoke Stack",
           "pos": [
-            222,
-            -222
+            444,
+            -444
           ],
           "zone": "red",
           "mode": "call_in",
@@ -421,8 +421,8 @@
           "id": "redline_roof",
           "name": "Redline Roof",
           "pos": [
-            -225,
-            -112
+            -450,
+            -224
           ],
           "zone": "red",
           "mode": "call_in",
@@ -433,8 +433,8 @@
           "id": "vault_hoist",
           "name": "Vault Hoist",
           "pos": [
-            100,
-            -170
+            200,
+            -340
           ],
           "zone": "red",
           "mode": "fixed",
@@ -456,60 +456,60 @@
           "name": "Rust Town",
           "style": "town",
           "center": [
-            -140,
-            115
+            -280,
+            230
           ],
           "size": [
-            150,
-            140
+            255,
+            238
           ]
         },
         {
           "name": "Container Port",
           "style": "containers",
           "center": [
-            145,
-            120
+            290,
+            240
           ],
           "size": [
-            140,
-            140
+            238,
+            238
           ]
         },
         {
           "name": "Scrap Hills",
           "style": "scrapheap",
           "center": [
-            10,
-            10
+            20,
+            20
           ],
           "size": [
-            150,
-            100
+            255,
+            170
           ]
         },
         {
           "name": "Old Foundry",
           "style": "factory",
           "center": [
-            -150,
-            -30
+            -300,
+            -60
           ],
           "size": [
-            130,
-            90
+            221,
+            153
           ]
         },
         {
           "name": "Pike Street",
           "style": "town",
           "center": [
-            155,
-            -25
+            310,
+            -50
           ],
           "size": [
-            120,
-            90
+            204,
+            153
           ]
         },
         {
@@ -517,35 +517,35 @@
           "style": "factory",
           "center": [
             0,
-            -168
+            -336
           ],
           "size": [
-            150,
-            120
+            255,
+            204
           ]
         },
         {
           "name": "Redline Row",
           "style": "town",
           "center": [
-            -165,
-            -165
+            -330,
+            -330
           ],
           "size": [
-            130,
-            130
+            221,
+            221
           ]
         },
         {
           "name": "Crusher Heap",
           "style": "scrapheap",
           "center": [
-            166,
-            -166
+            332,
+            -332
           ],
           "size": [
-            126,
-            126
+            214,
+            214
           ]
         }
       ],
@@ -594,9 +594,12 @@
         ]
       },
       "weather": {
-        "day_length_seconds": 12600,
+        "day_length_seconds": 17640,
         "start_hour": 15.0,
-        "start_hour_range": [14.0, 16.5],
+        "start_hour_range": [
+          14.0,
+          16.5
+        ],
         "cycle_seconds": [
           90,
           180
@@ -612,61 +615,61 @@
       },
       "unlock_extracts": 0,
       "terrain": {
-        "road_wind": 15,
+        "road_wind": 30,
         "outline": {
           "style": "cliff",
-          "max_inset": 64,
+          "max_inset": 102,
           "min_inset": 3,
-          "frequency": 0.0075
+          "frequency": 0.00375
         },
         "water": [
           {
             "name": "Rust River",
             "style": "river",
-            "width": 14,
+            "width": 18,
             "smooth": true,
-            "bridges_min": 3,
+            "bridges_min": 5,
             "bridge_width": 11,
             "points": [
               [
-                -262,
-                30
+                -524,
+                60
               ],
               [
-                -175,
-                26
+                -350,
+                52
               ],
               [
-                -112,
-                36
+                -224,
+                72
               ],
               [
-                -62,
+                -124,
+                136
+              ],
+              [
+                -20,
+                172
+              ],
+              [
+                88,
+                148
+              ],
+              [
+                168,
+                80
+              ],
+              [
+                280,
                 68
               ],
               [
-                -10,
-                86
+                400,
+                56
               ],
               [
-                44,
-                74
-              ],
-              [
-                84,
-                40
-              ],
-              [
-                140,
-                34
-              ],
-              [
-                200,
-                28
-              ],
-              [
-                262,
-                22
+                524,
+                44
               ]
             ],
             "bridge_names": [
@@ -677,18 +680,18 @@
               "Weir Bridge",
               "Gallows Bridge"
             ],
-            "max_gap": 130
+            "max_gap": 208
           }
         ],
         "hills": {
-          "count": 7,
+          "count": 11,
           "radius": [
-            16,
-            28
+            34,
+            59
           ],
           "height": [
-            3.5,
-            6.5
+            7.0,
+            13.0
           ],
           "style": "earth",
           "names": [
@@ -705,8 +708,8 @@
           {
             "kind": "fallen_titan",
             "at": [
-              40,
-              140
+              80,
+              280
             ],
             "rot": -25,
             "name": "Fallen Titan"
@@ -714,15 +717,15 @@
         ]
       },
       "safe_zone": {
-        "radius": 85,
+        "radius": 102,
         "grace_seconds": 60,
         "gate_radius": 35
       },
       "raid_clock": {
-        "total_seconds": 1800,
+        "total_seconds": 2520,
         "outer_close_remaining": [
-          1200,
-          900,
+          1680,
+          1140,
           600
         ],
         "close_order": "random",
@@ -733,10 +736,10 @@
     "smelter_row": {
       "name": "Smelter Row",
       "order": 2,
-      "half_size": 220,
+      "half_size": 440,
       "spawn": [
         0,
-        195
+        390
       ],
       "unlock_rank": 0,
       "unlock_extracts": 2,
@@ -744,7 +747,14 @@
       "recommended_rating": 10,
       "hazard": "heat",
       "hazard_desc": "slag canals and their bridges heat your bot; stay clear to cool",
-      "heat_hazard": {"radius": 8, "heat_per_second": 14, "heat_floor": 40, "falls_radius": 18, "falls_heat_per_second": 20, "falls_heat_floor": 55},
+      "heat_hazard": {
+        "radius": 8,
+        "heat_per_second": 14,
+        "heat_floor": 40,
+        "falls_radius": 18,
+        "falls_heat_per_second": 20,
+        "falls_heat_floor": 55
+      },
       "blurb": "A dead foundry district. Hotter, meaner, richer. Slagborn parts, the Slag Titan and the Crucible Matron.",
       "zones": {
         "outer": {
@@ -755,59 +765,59 @@
             "lose_cargo": true,
             "lose_equipped": false
           },
-          "obstacles": 160,
-          "buildings": 26,
-          "containers_outdoor": 56,
+          "obstacles": 480,
+          "buildings": 73,
+          "containers_outdoor": 168,
           "roster": [
             {
               "type": "scav",
-              "count": 5,
+              "count": 12,
               "squad_size": 2,
               "health_mult": 0.9,
               "damage_mult": 0.55
             },
             {
               "type": "swarmer",
-              "count": 7,
+              "count": 18,
               "squad_size": 4
             },
             {
               "type": "patrol",
-              "count": 4,
+              "count": 10,
               "squad_size": 2,
               "health_mult": 1.0,
               "damage_mult": 0.55
             },
             {
               "type": "slagger",
-              "count": 4,
+              "count": 10,
               "squad_size": 2
             },
             {
               "type": "furnace_guard",
-              "count": 2,
+              "count": 5,
               "near_extract": true
             },
             {
               "type": "torch",
-              "count": 2,
+              "count": 5,
               "squad_size": 2
             },
             {
               "type": "sniper",
-              "count": 2
+              "count": 5
             },
             {
               "type": "courier",
-              "count": 2
+              "count": 5
             },
             {
               "type": "slagger",
               "name": "The Slag Titan",
               "count": 1,
               "at": [
-                -100,
-                20
+                -200,
+                40
               ],
               "boss": true,
               "loot": "b_slag_titan",
@@ -836,54 +846,54 @@
             "lose_equipped": true,
             "recall_tags": 1
           },
-          "obstacles": 90,
-          "buildings": 14,
-          "containers_outdoor": 34,
+          "obstacles": 270,
+          "buildings": 39,
+          "containers_outdoor": 102,
           "bounds": {
             "x": [
-              -220,
-              220
+              -440,
+              440
             ],
             "z": [
-              -220,
-              -70
+              -440,
+              -140
             ]
           },
           "gates": [
             [
-              -120,
-              -70
+              -240,
+              -140
             ],
             [
-              20,
-              -70
+              40,
+              -140
             ],
             [
-              140,
-              -70
+              280,
+              -140
             ]
           ],
           "gate_width": 12,
           "crate_spawns": [
             [
               0,
-              -195
+              -390
             ],
             [
-              -150,
-              -110
+              -300,
+              -220
             ],
             [
-              150,
-              -115
+              300,
+              -230
             ],
             [
-              60,
-              -150
+              120,
+              -300
             ],
             [
-              -70,
-              -170
+              -140,
+              -340
             ]
           ],
           "crate_tiers": {
@@ -899,7 +909,7 @@
             {
               "type": "furnace_guard",
               "name": "Crucible Guard",
-              "count": 4,
+              "count": 10,
               "squad_size": 2,
               "health_mult": 1.0,
               "damage_mult": 0.55,
@@ -909,21 +919,21 @@
             {
               "type": "slagger",
               "name": "Elite Slag Crawler",
-              "count": 3,
+              "count": 8,
               "squad_size": 2,
               "health_mult": 1.0,
               "damage_mult": 0.55
             },
             {
               "type": "juggernaut",
-              "count": 2,
+              "count": 5,
               "health_mult": 1.1,
               "damage_mult": 0.55
             },
             {
               "type": "sniper",
               "name": "Elite Longshot",
-              "count": 2,
+              "count": 5,
               "health_mult": 0.8,
               "damage_mult": 0.5,
               "aim_error": 1.0,
@@ -931,14 +941,14 @@
             },
             {
               "type": "swarmer",
-              "count": 5,
+              "count": 12,
               "squad_size": 4,
               "health_mult": 0.6
             },
             {
               "type": "courier",
               "name": "Armoured Courier",
-              "count": 1,
+              "count": 2,
               "health_mult": 0.9
             },
             {
@@ -947,7 +957,7 @@
               "count": 1,
               "at": [
                 0,
-                -180
+                -360
               ],
               "boss": true,
               "loot": "b_crucible_matron",
@@ -973,7 +983,7 @@
               250
             ],
             "then_every": 140,
-            "max_alive": 4,
+            "max_alive": 6,
             "gate_clearance": 40,
             "_comment": "health_mult / damage_mult multiply every rival profile (C33: rank-1 rivals must outlast the starter rifle). jackpot: chance a rival carries a rich part (tiers, capped by the zone loot cap) plus bonus scrap; its wreck raises a gold beacon.",
             "health_mult": 2.5,
@@ -991,8 +1001,8 @@
               "scrap": 60
             },
             "extract_after": [
-              200,
-              320
+              280,
+              448
             ],
             "profiles": [
               {
@@ -1076,8 +1086,8 @@
           "id": "tap_gate",
           "name": "Tap Gate",
           "pos": [
-            -195,
-            170
+            -390,
+            340
           ],
           "zone": "outer",
           "mode": "fixed"
@@ -1086,8 +1096,8 @@
           "id": "ingot_pier",
           "name": "Ingot Pier",
           "pos": [
-            198,
-            120
+            396,
+            240
           ],
           "zone": "outer",
           "mode": "fixed"
@@ -1096,8 +1106,8 @@
           "id": "flue_ladder",
           "name": "Flue Ladder",
           "pos": [
-            200,
-            -45
+            400,
+            -90
           ],
           "zone": "outer",
           "mode": "fixed"
@@ -1106,8 +1116,8 @@
           "id": "pump_relay",
           "name": "Pump Relay",
           "pos": [
-            -200,
-            30
+            -400,
+            60
           ],
           "zone": "outer",
           "mode": "fixed",
@@ -1118,8 +1128,8 @@
           "id": "weigh_station",
           "name": "Weigh Station",
           "pos": [
-            105,
-            200
+            210,
+            400
           ],
           "zone": "outer",
           "mode": "fixed",
@@ -1131,8 +1141,8 @@
           "id": "slag_chute",
           "name": "Slag Chute",
           "pos": [
-            -55,
-            -52
+            -110,
+            -104
           ],
           "zone": "outer",
           "mode": "fixed",
@@ -1142,8 +1152,8 @@
           "id": "ladle_lift",
           "name": "Ladle Lift",
           "pos": [
-            -200,
-            -200
+            -400,
+            -400
           ],
           "zone": "red",
           "mode": "call_in",
@@ -1154,8 +1164,8 @@
           "id": "stack_nine",
           "name": "Stack Nine",
           "pos": [
-            195,
-            -195
+            390,
+            -390
           ],
           "zone": "red",
           "mode": "call_in",
@@ -1166,8 +1176,8 @@
           "id": "crucible_rim",
           "name": "Crucible Rim",
           "pos": [
-            60,
-            -205
+            120,
+            -410
           ],
           "zone": "red",
           "mode": "call_in",
@@ -1178,8 +1188,8 @@
           "id": "crucible_hoist",
           "name": "Crucible Hoist",
           "pos": [
-            -20,
-            -150
+            -40,
+            -300
           ],
           "zone": "red",
           "mode": "fixed",
@@ -1201,48 +1211,48 @@
           "name": "Workers' Row",
           "style": "town",
           "center": [
-            -130,
-            130
+            -260,
+            260
           ],
           "size": [
-            150,
-            110
+            255,
+            187
           ]
         },
         {
           "name": "Ingot Docks",
           "style": "containers",
           "center": [
-            130,
-            130
+            260,
+            260
           ],
           "size": [
-            150,
-            110
+            255,
+            187
           ]
         },
         {
           "name": "Pour Halls",
           "style": "factory",
           "center": [
-            -100,
-            15
+            -200,
+            30
           ],
           "size": [
-            170,
-            110
+            289,
+            187
           ]
         },
         {
           "name": "Cinder Yard",
           "style": "scrapheap",
           "center": [
-            115,
-            10
+            230,
+            20
           ],
           "size": [
-            150,
-            110
+            255,
+            187
           ]
         },
         {
@@ -1250,35 +1260,35 @@
           "style": "factory",
           "center": [
             0,
-            -160
+            -320
           ],
           "size": [
-            160,
-            110
+            272,
+            187
           ]
         },
         {
           "name": "Ladle Works",
           "style": "factory",
           "center": [
-            -160,
-            -150
+            -320,
+            -300
           ],
           "size": [
-            110,
-            130
+            187,
+            221
           ]
         },
         {
           "name": "Ash Quarter",
           "style": "town",
           "center": [
-            155,
-            -150
+            310,
+            -300
           ],
           "size": [
-            120,
-            130
+            204,
+            221
           ]
         }
       ],
@@ -1328,9 +1338,12 @@
         ]
       },
       "weather": {
-        "day_length_seconds": 12600,
+        "day_length_seconds": 17640,
         "start_hour": 16.0,
-        "start_hour_range": [15.5, 17.0],
+        "start_hour_range": [
+          15.5,
+          17.0
+        ],
         "cycle_seconds": [
           90,
           180
@@ -1399,41 +1412,41 @@
         }
       },
       "terrain": {
-        "road_wind": 10,
+        "road_wind": 20,
         "outline": {
           "style": "slag",
-          "max_inset": 46,
+          "max_inset": 74,
           "min_inset": 4,
-          "frequency": 0.0095
+          "frequency": 0.00475
         },
         "water": [
           {
             "name": "Slag Canal",
             "style": "slag",
-            "width": 10,
+            "width": 13,
             "smooth": false,
-            "bridges_min": 4,
+            "bridges_min": 6,
             "bridge_width": 10,
             "points": [
               [
-                12,
-                108
+                24,
+                216
               ],
               [
-                12,
-                40
+                24,
+                80
               ],
               [
-                12,
-                -28
+                24,
+                -56
               ],
               [
-                -90,
-                -28
+                -180,
+                -56
               ],
               [
-                -242,
-                -28
+                -484,
+                -56
               ]
             ],
             "bridge_names": [
@@ -1444,27 +1457,27 @@
               "Furnace Span",
               "West Span"
             ],
-            "max_gap": 90
+            "max_gap": 144
           },
           {
             "name": "East Canal",
             "style": "slag",
-            "width": 10,
+            "width": 13,
             "smooth": false,
-            "bridges_min": 2,
+            "bridges_min": 4,
             "bridge_width": 10,
             "points": [
               [
-                12,
-                -28
+                24,
+                -56
               ],
               [
-                120,
-                -28
+                240,
+                -56
               ],
               [
-                242,
-                -28
+                484,
+                -56
               ]
             ],
             "bridge_names": [
@@ -1476,14 +1489,14 @@
           }
         ],
         "hills": {
-          "count": 6,
+          "count": 10,
           "radius": [
-            12,
-            22
+            25,
+            46
           ],
           "height": [
-            4.0,
-            7.5
+            8.0,
+            15.0
           ],
           "style": "slag",
           "names": [
@@ -1504,8 +1517,8 @@
           {
             "kind": "cooling_towers",
             "at": [
-              160,
-              -2
+              320,
+              -4
             ],
             "rot": 15,
             "name": "Cooling Towers"
@@ -1513,15 +1526,15 @@
         ]
       },
       "safe_zone": {
-        "radius": 75,
+        "radius": 90,
         "grace_seconds": 60,
         "gate_radius": 35
       },
       "raid_clock": {
-        "total_seconds": 1800,
+        "total_seconds": 2520,
         "outer_close_remaining": [
-          1200,
-          900,
+          1680,
+          1140,
           600
         ],
         "close_order": "random",
@@ -1532,10 +1545,10 @@
     "static_docks": {
       "name": "Static Docks",
       "order": 3,
-      "half_size": 230,
+      "half_size": 460,
       "spawn": [
         0,
-        205
+        410
       ],
       "unlock_extracts": 6,
       "unlock_rank": 1,
@@ -1558,55 +1571,55 @@
             "lose_cargo": true,
             "lose_equipped": false
           },
-          "obstacles": 160,
+          "obstacles": 480,
           "roster": [
             {
               "type": "scav",
-              "count": 6,
+              "count": 15,
               "squad_size": 2,
               "health_mult": 1.0,
               "damage_mult": 0.6
             },
             {
               "type": "patrol",
-              "count": 5,
+              "count": 12,
               "squad_size": 2,
               "health_mult": 1.05,
               "damage_mult": 0.6
             },
             {
               "type": "brute",
-              "count": 3,
+              "count": 8,
               "health_mult": 1.05
             },
             {
               "type": "sentinel",
-              "count": 2,
+              "count": 5,
               "near_extract": true
             },
             {
               "type": "sniper",
               "name": "Crane Sniper",
-              "count": 3,
+              "count": 8,
               "aim_error": 1.5,
               "detect": 62
             },
             {
               "type": "swarmer",
-              "count": 6,
+              "count": 15,
               "squad_size": 3
             },
             {
               "type": "courier",
-              "count": 2
+              "count": 5
             },
             {
               "type": "torch",
-              "count": 2
+              "count": 5
             },
             {
               "type": "juggernaut",
-              "count": 1,
+              "count": 2,
               "health_mult": 0.9,
               "damage_mult": 0.5
             },
@@ -1615,7 +1628,7 @@
               "name": "The Harbourmaster",
               "count": 1,
               "at": [
-                120,
+                240,
                 0
               ],
               "boss": true,
@@ -1635,8 +1648,8 @@
               }
             }
           ],
-          "buildings": 26,
-          "containers_outdoor": 58
+          "buildings": 73,
+          "containers_outdoor": 174
         },
         "red": {
           "name": "Pylon Yard",
@@ -1647,59 +1660,59 @@
             "lose_equipped": true,
             "recall_tags": 1
           },
-          "obstacles": 90,
+          "obstacles": 270,
           "bounds": {
             "x": [
-              -230,
-              230
+              -460,
+              460
             ],
             "z": [
-              -230,
-              -80
+              -460,
+              -160
             ]
           },
           "gates": [
             [
-              -140,
-              -80
+              -280,
+              -160
             ],
             [
-              10,
-              -80
+              20,
+              -160
             ],
             [
-              150,
-              -80
+              300,
+              -160
             ]
           ],
           "gate_width": 12,
           "crate_spawns": [
             [
               0,
-              -205
+              -410
             ],
             [
-              -150,
-              -115
+              -300,
+              -230
             ],
             [
-              150,
-              -118
+              300,
+              -236
             ],
             [
-              65,
-              -150
+              130,
+              -300
             ],
             [
-              -80,
-              -175
+              -160,
+              -350
             ]
           ],
           "roster": [
             {
               "type": "patrol",
               "name": "Elite Patrol",
-              "count": 6,
+              "count": 15,
               "squad_size": 3,
               "health_mult": 1.21,
               "damage_mult": 0.75,
@@ -1709,7 +1722,7 @@
             {
               "type": "brute",
               "name": "Elite Brute",
-              "count": 4,
+              "count": 10,
               "squad_size": 2,
               "health_mult": 1.21,
               "damage_mult": 0.75,
@@ -1719,7 +1732,7 @@
             {
               "type": "scav",
               "name": "Elite Scav",
-              "count": 4,
+              "count": 10,
               "squad_size": 3,
               "health_mult": 1.1,
               "damage_mult": 0.7,
@@ -1732,7 +1745,7 @@
               "count": 1,
               "at": [
                 0,
-                -190
+                -380
               ],
               "boss": true,
               "health_mult": 2.8,
@@ -1747,7 +1760,7 @@
             {
               "type": "sniper",
               "name": "Elite Longshot",
-              "count": 2,
+              "count": 5,
               "health_mult": 0.88,
               "damage_mult": 0.5,
               "aim_error": 1.0,
@@ -1755,19 +1768,19 @@
             },
             {
               "type": "juggernaut",
-              "count": 1,
+              "count": 2,
               "health_mult": 1.21,
               "damage_mult": 0.55
             },
             {
               "type": "courier",
               "name": "Armoured Courier",
-              "count": 1,
+              "count": 2,
               "health_mult": 0.99
             }
           ],
-          "buildings": 14,
-          "containers_outdoor": 34,
+          "buildings": 39,
+          "containers_outdoor": 102,
           "rivals": {
             "arrive_seconds": [
               30,
@@ -1775,7 +1788,7 @@
               240
             ],
             "then_every": 150,
-            "max_alive": 4,
+            "max_alive": 6,
             "_comment": "health_mult / damage_mult multiply every rival profile (C33: rank-1 rivals must outlast the starter rifle). jackpot: chance a rival carries a rich part (tiers, capped by the zone loot cap) plus bonus scrap; its wreck raises a gold beacon.",
             "health_mult": 2.5,
             "damage_mult": 1.25,
@@ -1792,8 +1805,8 @@
               "scrap": 60
             },
             "extract_after": [
-              200,
-              320
+              280,
+              448
             ],
             "profiles": [
               {
@@ -1886,8 +1899,8 @@
           "id": "ferry_slip",
           "name": "Ferry Slip",
           "pos": [
-            -190,
-            170
+            -380,
+            340
           ],
           "zone": "outer",
           "mode": "fixed"
@@ -1896,8 +1909,8 @@
           "id": "crane_nine",
           "name": "Crane Nine",
           "pos": [
-            195,
-            150
+            390,
+            300
           ],
           "zone": "outer",
           "mode": "fixed"
@@ -1906,8 +1919,8 @@
           "id": "breakwater_stair",
           "name": "Breakwater Stair",
           "pos": [
-            195,
-            -30
+            390,
+            -60
           ],
           "zone": "outer",
           "mode": "fixed"
@@ -1916,8 +1929,8 @@
           "id": "customs_relay",
           "name": "Customs Relay",
           "pos": [
-            -195,
-            -10
+            -390,
+            -20
           ],
           "zone": "outer",
           "mode": "fixed",
@@ -1928,8 +1941,8 @@
           "id": "dock_toll",
           "name": "Dock Toll",
           "pos": [
-            -90,
-            200
+            -180,
+            400
           ],
           "zone": "outer",
           "mode": "fixed",
@@ -1941,8 +1954,8 @@
           "id": "cargo_hook",
           "name": "Cargo Hook",
           "pos": [
-            70,
-            -50
+            140,
+            -100
           ],
           "zone": "outer",
           "mode": "fixed",
@@ -1952,8 +1965,8 @@
           "id": "pylon_lift",
           "name": "Pylon Lift",
           "pos": [
-            -190,
-            -195
+            -380,
+            -390
           ],
           "zone": "red",
           "mode": "call_in",
@@ -1964,8 +1977,8 @@
           "id": "tide_gate",
           "name": "Tide Gate",
           "pos": [
-            190,
-            -190
+            380,
+            -380
           ],
           "zone": "red",
           "mode": "call_in",
@@ -1976,8 +1989,8 @@
           "id": "storm_mast",
           "name": "Storm Mast",
           "pos": [
-            40,
-            -205
+            80,
+            -410
           ],
           "zone": "red",
           "mode": "call_in",
@@ -2000,48 +2013,48 @@
           "name": "Ferry Terminal",
           "style": "town",
           "center": [
-            -140,
-            135
+            -280,
+            270
           ],
           "size": [
-            140,
-            110
+            238,
+            187
           ]
         },
         {
           "name": "Stack Yard",
           "style": "containers",
           "center": [
-            120,
-            135
+            240,
+            270
           ],
           "size": [
-            160,
-            110
+            272,
+            187
           ]
         },
         {
           "name": "Dry Dock",
           "style": "factory",
           "center": [
-            -120,
-            -10
+            -240,
+            -20
           ],
           "size": [
-            150,
-            90
+            255,
+            153
           ]
         },
         {
           "name": "Reefer Rows",
           "style": "containers",
           "center": [
-            125,
-            -10
+            250,
+            -20
           ],
           "size": [
-            150,
-            90
+            255,
+            153
           ]
         },
         {
@@ -2049,35 +2062,35 @@
           "style": "containers",
           "center": [
             0,
-            -158
+            -316
           ],
           "size": [
-            170,
-            110
+            289,
+            187
           ]
         },
         {
           "name": "Customs House",
           "style": "town",
           "center": [
-            -160,
-            -158
+            -320,
+            -316
           ],
           "size": [
-            110,
-            120
+            187,
+            204
           ]
         },
         {
           "name": "Breaker Yard",
           "style": "scrapheap",
           "center": [
-            160,
-            -158
+            320,
+            -316
           ],
           "size": [
-            110,
-            120
+            187,
+            204
           ]
         }
       ],
@@ -2127,8 +2140,12 @@
         ]
       },
       "weather": {
-        "raid_modes": {"steady": 0, "front": 0, "changeable": 1},
-        "day_length_seconds": 1200,
+        "raid_modes": {
+          "steady": 0,
+          "front": 0,
+          "changeable": 1
+        },
+        "day_length_seconds": 1680,
         "start_hour": 18.5,
         "cycle_seconds": [
           80,
@@ -2188,49 +2205,49 @@
         }
       },
       "terrain": {
-        "road_wind": 8,
+        "road_wind": 16,
         "outline": {
           "style": "seawall",
-          "max_inset": 52,
+          "max_inset": 83,
           "min_inset": 3,
-          "frequency": 0.011
+          "frequency": 0.0055
         },
         "water": [
           {
             "name": "Harbour Channel",
             "style": "harbour",
-            "width": 18,
+            "width": 23,
             "smooth": true,
-            "bridges_min": 3,
+            "bridges_min": 5,
             "bridge_width": 12,
             "points": [
               [
-                -252,
-                62
+                -504,
+                124
               ],
               [
-                -160,
-                58
+                -320,
+                116
               ],
               [
-                -70,
-                46
+                -140,
+                92
               ],
               [
-                10,
-                52
+                20,
+                104
               ],
               [
-                100,
-                42
+                200,
+                84
               ],
               [
-                180,
-                48
+                360,
+                96
               ],
               [
-                252,
-                44
+                504,
+                88
               ]
             ],
             "bridge_names": [
@@ -2241,18 +2258,18 @@
               "Crane Bridge",
               "Tide Bridge"
             ],
-            "max_gap": 120
+            "max_gap": 192
           }
         ],
         "hills": {
-          "count": 4,
+          "count": 6,
           "radius": [
-            12,
-            20
+            25,
+            42
           ],
           "height": [
-            3.0,
-            5.5
+            6.0,
+            11.0
           ],
           "style": "coal",
           "names": [
@@ -2266,8 +2283,8 @@
           {
             "kind": "fallen_titan",
             "at": [
-              -60,
-              110
+              -120,
+              220
             ],
             "rot": 35,
             "name": "Beached Titan"
@@ -2275,15 +2292,15 @@
         ]
       },
       "safe_zone": {
-        "radius": 80,
+        "radius": 96,
         "grace_seconds": 60,
         "gate_radius": 35
       },
       "raid_clock": {
-        "total_seconds": 1800,
+        "total_seconds": 2520,
         "outer_close_remaining": [
-          1200,
-          900,
+          1680,
+          1140,
           600
         ],
         "close_order": "random",
@@ -2294,10 +2311,10 @@
     "the_crucible": {
       "name": "The Crucible",
       "order": 4,
-      "half_size": 220,
+      "half_size": 440,
       "spawn": [
         0,
-        195
+        390
       ],
       "unlock_extracts": 12,
       "unlock_rank": 2,
@@ -2333,56 +2350,56 @@
             "lose_cargo": true,
             "lose_equipped": false
           },
-          "obstacles": 160,
-          "buildings": 26,
-          "containers_outdoor": 56,
+          "obstacles": 480,
+          "buildings": 73,
+          "containers_outdoor": 168,
           "roster": [
             {
               "type": "scav",
-              "count": 5,
+              "count": 12,
               "squad_size": 2,
               "health_mult": 1.03,
               "damage_mult": 0.55
             },
             {
               "type": "swarmer",
-              "count": 7,
+              "count": 18,
               "squad_size": 4,
               "health_mult": 1.15
             },
             {
               "type": "patrol",
-              "count": 4,
+              "count": 10,
               "squad_size": 2,
               "health_mult": 1.15,
               "damage_mult": 0.55
             },
             {
               "type": "slagger",
-              "count": 4,
+              "count": 10,
               "squad_size": 2,
               "health_mult": 1.15
             },
             {
               "type": "furnace_guard",
-              "count": 2,
+              "count": 5,
               "near_extract": true,
               "health_mult": 1.15
             },
             {
               "type": "torch",
-              "count": 2,
+              "count": 5,
               "squad_size": 2,
               "health_mult": 1.15
             },
             {
               "type": "sniper",
-              "count": 2,
+              "count": 5,
               "health_mult": 1.15
             },
             {
               "type": "courier",
-              "count": 2,
+              "count": 5,
               "health_mult": 1.15
             },
             {
@@ -2390,8 +2407,8 @@
               "name": "The Forge Saint",
               "count": 1,
               "at": [
-                110,
-                60
+                220,
+                120
               ],
               "boss": true,
               "loot": "b_slag_titan",
@@ -2420,54 +2437,54 @@
             "lose_equipped": true,
             "recall_tags": 1
           },
-          "obstacles": 90,
-          "buildings": 14,
-          "containers_outdoor": 34,
+          "obstacles": 270,
+          "buildings": 39,
+          "containers_outdoor": 102,
           "bounds": {
             "x": [
-              -220,
-              220
+              -440,
+              440
             ],
             "z": [
-              -220,
-              -70
+              -440,
+              -140
             ]
           },
           "gates": [
             [
-              -120,
-              -70
+              -240,
+              -140
             ],
             [
-              20,
-              -70
+              40,
+              -140
             ],
             [
-              140,
-              -70
+              280,
+              -140
             ]
           ],
           "gate_width": 12,
           "crate_spawns": [
             [
               0,
-              -195
+              -390
             ],
             [
-              -150,
-              -110
+              -300,
+              -220
             ],
             [
-              150,
-              -115
+              300,
+              -230
             ],
             [
-              60,
-              -150
+              120,
+              -300
             ],
             [
-              -70,
-              -170
+              -140,
+              -340
             ]
           ],
           "crate_tiers": {
@@ -2483,7 +2500,7 @@
             {
               "type": "furnace_guard",
               "name": "Crucible Guard",
-              "count": 4,
+              "count": 10,
               "squad_size": 2,
               "health_mult": 1.15,
               "damage_mult": 0.55,
@@ -2493,21 +2510,21 @@
             {
               "type": "slagger",
               "name": "Elite Slag Crawler",
-              "count": 3,
+              "count": 8,
               "squad_size": 2,
               "health_mult": 1.15,
               "damage_mult": 0.55
             },
             {
               "type": "juggernaut",
-              "count": 2,
+              "count": 5,
               "health_mult": 1.26,
               "damage_mult": 0.55
             },
             {
               "type": "sniper",
               "name": "Elite Longshot",
-              "count": 2,
+              "count": 5,
               "health_mult": 0.92,
               "damage_mult": 0.5,
               "aim_error": 1.0,
@@ -2515,14 +2532,14 @@
             },
             {
               "type": "swarmer",
-              "count": 5,
+              "count": 12,
               "squad_size": 4,
               "health_mult": 0.69
             },
             {
               "type": "courier",
               "name": "Armoured Courier",
-              "count": 1,
+              "count": 2,
               "health_mult": 1.03
             },
             {
@@ -2531,7 +2548,7 @@
               "count": 1,
               "at": [
                 0,
-                -175
+                -350
               ],
               "boss": true,
               "loot": "b_crucible_matron",
@@ -2557,7 +2574,7 @@
               250
             ],
             "then_every": 140,
-            "max_alive": 4,
+            "max_alive": 6,
             "_comment": "health_mult / damage_mult multiply every rival profile (C33: rank-1 rivals must outlast the starter rifle). jackpot: chance a rival carries a rich part (tiers, capped by the zone loot cap) plus bonus scrap; its wreck raises a gold beacon.",
             "health_mult": 2.5,
             "damage_mult": 1.25,
@@ -2574,8 +2591,8 @@
               "scrap": 60
             },
             "extract_after": [
-              200,
-              320
+              280,
+              448
             ],
             "profiles": [
               {
@@ -2659,8 +2676,8 @@
           "id": "ash_gate",
           "name": "Ash Gate",
           "pos": [
-            -190,
-            165
+            -380,
+            330
           ],
           "zone": "outer",
           "mode": "fixed"
@@ -2669,8 +2686,8 @@
           "id": "ingot_stair",
           "name": "Ingot Stair",
           "pos": [
-            190,
-            150
+            380,
+            300
           ],
           "zone": "outer",
           "mode": "fixed"
@@ -2679,8 +2696,8 @@
           "id": "kiln_door",
           "name": "Kiln Door",
           "pos": [
-            195,
-            -45
+            390,
+            -90
           ],
           "zone": "outer",
           "mode": "fixed"
@@ -2689,8 +2706,8 @@
           "id": "bellows_relay",
           "name": "Bellows Relay",
           "pos": [
-            -195,
-            40
+            -390,
+            80
           ],
           "zone": "outer",
           "mode": "fixed",
@@ -2701,8 +2718,8 @@
           "id": "foundry_toll",
           "name": "Foundry Toll",
           "pos": [
-            80,
-            200
+            160,
+            400
           ],
           "zone": "outer",
           "mode": "fixed",
@@ -2714,8 +2731,8 @@
           "id": "dross_chute",
           "name": "Dross Chute",
           "pos": [
-            20,
-            -48
+            40,
+            -96
           ],
           "zone": "outer",
           "mode": "fixed",
@@ -2725,8 +2742,8 @@
           "id": "furnace_lift",
           "name": "Furnace Lift",
           "pos": [
-            -190,
-            -190
+            -380,
+            -380
           ],
           "zone": "red",
           "mode": "call_in",
@@ -2737,8 +2754,8 @@
           "id": "heart_stair",
           "name": "Heart Stair",
           "pos": [
-            190,
-            -190
+            380,
+            -380
           ],
           "zone": "red",
           "mode": "call_in",
@@ -2749,8 +2766,8 @@
           "id": "pour_rim",
           "name": "Pour Rim",
           "pos": [
-            -30,
-            -198
+            -60,
+            -396
           ],
           "zone": "red",
           "mode": "call_in",
@@ -2773,48 +2790,48 @@
           "name": "Bellows Row",
           "style": "town",
           "center": [
-            -140,
-            140
+            -280,
+            280
           ],
           "size": [
-            120,
-            100
+            204,
+            170
           ]
         },
         {
           "name": "Casting Floor",
           "style": "factory",
           "center": [
-            100,
-            135
+            200,
+            270
           ],
           "size": [
-            170,
-            100
+            289,
+            170
           ]
         },
         {
           "name": "Ladle Cut",
           "style": "factory",
           "center": [
-            -140,
-            35
+            -280,
+            70
           ],
           "size": [
-            140,
-            100
+            238,
+            170
           ]
         },
         {
           "name": "Clinker Fields",
           "style": "scrapheap",
           "center": [
-            110,
-            30
+            220,
+            60
           ],
           "size": [
-            160,
-            90
+            272,
+            153
           ]
         },
         {
@@ -2822,35 +2839,35 @@
           "style": "factory",
           "center": [
             0,
-            -150
+            -300
           ],
           "size": [
-            170,
-            110
+            289,
+            187
           ]
         },
         {
           "name": "Kiln Rows",
           "style": "factory",
           "center": [
-            -160,
-            -148
+            -320,
+            -296
           ],
           "size": [
-            110,
-            130
+            187,
+            221
           ]
         },
         {
           "name": "Dross Heap",
           "style": "scrapheap",
           "center": [
-            160,
-            -148
+            320,
+            -296
           ],
           "size": [
-            110,
-            130
+            187,
+            221
           ]
         }
       ],
@@ -2900,7 +2917,7 @@
         ]
       },
       "weather": {
-        "day_length_seconds": 1200,
+        "day_length_seconds": 1680,
         "start_hour": 21.0,
         "cycle_seconds": [
           90,
@@ -2970,41 +2987,41 @@
         }
       },
       "terrain": {
-        "road_wind": 8,
+        "road_wind": 16,
         "outline": {
           "style": "slag",
-          "max_inset": 40,
+          "max_inset": 64,
           "min_inset": 4,
-          "frequency": 0.01
+          "frequency": 0.005
         },
         "water": [
           {
             "name": "Pour Canal",
             "style": "slag",
-            "width": 10,
+            "width": 13,
             "smooth": true,
-            "bridges_min": 3,
+            "bridges_min": 5,
             "bridge_width": 10,
             "points": [
               [
-                -60,
-                112
+                -120,
+                224
               ],
               [
-                -60,
-                40
+                -120,
+                80
               ],
               [
-                -60,
-                -20
+                -120,
+                -40
               ],
               [
-                60,
-                -20
+                120,
+                -40
               ],
               [
-                242,
-                -20
+                484,
+                -40
               ]
             ],
             "bridge_names": [
@@ -3014,30 +3031,30 @@
               "Tapper's Bridge",
               "Ember Span"
             ],
-            "max_gap": 90
+            "max_gap": 144
           },
           {
             "name": "West Run",
             "style": "slag",
-            "width": 10,
+            "width": 13,
             "smooth": false,
-            "bridges_min": 1,
+            "bridges_min": 2,
             "bridge_width": 10,
             "points": [
-                [
-                  -242,
-                  -30
-                ],
-                [
-                  -170,
-                  -30
-                ],
-                [
-                  -105,
-                  -30
-                ]
+              [
+                -484,
+                -60
               ],
-              "bridge_names": [
+              [
+                -340,
+                -60
+              ],
+              [
+                -210,
+                -60
+              ]
+            ],
+            "bridge_names": [
               "Kiln Span",
               "Bellows Span",
               "Ash Span"
@@ -3045,14 +3062,14 @@
           }
         ],
         "hills": {
-          "count": 5,
+          "count": 8,
           "radius": [
-            12,
-            20
+            25,
+            42
           ],
           "height": [
-            4.0,
-            8.0
+            8.0,
+            16.0
           ],
           "style": "slag",
           "names": [
@@ -3072,8 +3089,8 @@
           {
             "kind": "cooling_towers",
             "at": [
-              150,
-              70
+              300,
+              140
             ],
             "rot": -20,
             "name": "Quench Towers"
@@ -3081,15 +3098,15 @@
         ]
       },
       "safe_zone": {
-        "radius": 72,
+        "radius": 86,
         "grace_seconds": 55,
         "gate_radius": 35
       },
       "raid_clock": {
-        "total_seconds": 1800,
+        "total_seconds": 2520,
         "outer_close_remaining": [
-          1200,
-          900,
+          1680,
+          1140,
           600
         ],
         "close_order": "random",
@@ -3100,5 +3117,11 @@
   },
   "extract_hold_seconds": 5,
   "extract_radius": 4,
-  "hot_zone": {"_readme": "C62: at enter_pct alert the yard is a HOT ZONE until the alert decays below exit_pct. While hot, Scrap from containers and wrecks pays scrap_mult and kills/searches pay xp_mult XP. A map may override with its own hot_zone.", "enter_pct": 55, "exit_pct": 35, "scrap_mult": 1.25, "xp_mult": 1.2}
+  "hot_zone": {
+    "_readme": "C62: at enter_pct alert the yard is a HOT ZONE until the alert decays below exit_pct. While hot, Scrap from containers and wrecks pays scrap_mult and kills/searches pay xp_mult XP. A map may override with its own hot_zone.",
+    "enter_pct": 55,
+    "exit_pct": 35,
+    "scrap_mult": 1.25,
+    "xp_mult": 1.2
+  }
 }

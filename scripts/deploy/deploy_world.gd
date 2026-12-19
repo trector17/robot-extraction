@@ -1039,8 +1039,11 @@ func _spawn_loot() -> void:
 			outdoor.append(sp)
 	var spots: Array = outdoor + indoor
 	var placed := 0
+	# 12-18 big maps: the budget grows with the map's area (0.75x density past 240 m)
+	var area_k := pow(float(MapDB.get_map(map_id).get("half_size", 240)) / 240.0, 2.0)
+	var max_containers := int(MAX_CONTAINERS * maxf(1.0, area_k * 0.75))
 	for s in spots:
-		if placed >= MAX_CONTAINERS:
+		if placed >= max_containers:
 			break
 		if bool(s.get("indoor", false)) and rng.randf() > 0.7:
 			continue

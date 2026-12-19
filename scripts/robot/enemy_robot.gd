@@ -244,6 +244,8 @@ func _refresh_tag() -> void:
 		name_tag.modulate = Color(1.0, 0.85, 0.4)
 		var n := salvage.size()
 		name_tag.text = "WRECK: %s\n%d part%s to strip" % [display_name, n, "" if n == 1 else "s"] if n > 0 else "WRECK: %s\n(stripped)" % display_name
+		if n == 0 and not stash.is_empty():
+			name_tag.text = "WRECK: %s\n(your stash)" % display_name  # Tyler 12/18
 
 
 func _process(_delta: float) -> void:

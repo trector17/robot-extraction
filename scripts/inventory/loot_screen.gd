@@ -96,7 +96,37 @@ func setup(p: PlayerRobot, src: Node3D) -> LootScreen:
 	player = p
 	source = src
 	is_wreck = not (src is LootContainer)
+	if src != null:
+		src.set_meta(RaidCleanup.LOOTING_META, true)  # not cleared away while it's open
 	return self
+
+
+## Tyler 12/18: the list loose loot is put into and taken from: a
+## container's contents, or what the player stashed in a wreck.
+func _deposit_list() -> Array:
+	return (source as Robot).stash if is_wreck else (source as LootContainer).contents
+
+
+## After a container / stash transfer (containers refresh their label).
+func _deposit_changed(list: Array) -> void:
+	if not is_wreck:
+		(source as LootContainer).keep_leftovers(list)
+
+
+## True for a loot entry the player stashed in a wreck (not its salvage).
+func _is_stash(e: Dictionary) -> bool:
+	return is_wreck and bool(e.get("stash", false))
+
+
+## Lets the source be cleared away now the window is done with it.
+func _release_source() -> void:
+	if source != null and is_instance_valid(source) and source.has_meta(RaidCleanup.LOOTING_META):
+		source.remove_meta(RaidCleanup.LOOTING_META)
+		RaidCleanup.request(source)
+
+
+func _exit_tree() -> void:
+	_release_source()
 
 
 func _ready() -> void:
@@ -339,10 +369,13 @@ func source_entries() -> Array:
 	if not source_valid():
 		return out
 	var list: Array = (source as Robot).salvage if is_wreck else (source as LootContainer).contents
+	var n_salvage := list.size() if is_wreck else 0
+	if is_wreck:
+		list = list + (source as Robot).stash  # Tyler 12/18: stashed loot after the parts
 	for i in list.size():
 		var d: Dictionary = list[i]
 		var e := {}
-		if is_wreck:
+		if i < n_salvage:
 			var id := String(d.get("id", ""))
 			var inst: Dictionary = d.get("instance", {}) if d.get("instance") is Dictionary else {}
 			e = {"kind": "part", "id": id, "size": InvItems.part_size(id), "ref": inst, "base": "ws:%s:%s" % [String(d.get("slot", "")), id]}
@@ -361,6 +394,8 @@ func source_entries() -> Array:
 					e = {"kind": "attachment", "id": aid, "size": InvItems.attachment_size(aid), "ref": ainst, "base": String(ainst.get("uid", "la:" + aid))}
 				_:
 					continue
+			if is_wreck:
+				e["stash"] = true
 		if not d.has("_lk"):
 			d["_lk"] = _new_lk()
 		e["key"] = String(d["_lk"])
@@ -383,7 +418,7 @@ static func _new_lk() -> String:
 func _find_src(key: String) -> Dictionary:
 	if not source_valid():
 		return {}
-	var list: Array = (source as Robot).salvage if is_wreck else (source as LootContainer).contents
+	var list: Array = (source as Robot).salvage + (source as Robot).stash if is_wreck else (source as LootContainer).contents
 	for d in list:
 		if String((d as Dictionary).get("_lk", "")) == key:
 			return d
@@ -647,7 +682,7 @@ func _refresh_details() -> void:
 			return
 		e = entry_of(hover_side, hover_key)
 	if e.is_empty():
-		var extra := "" if is_wreck else "  You can also put things back in here."
+		var extra := "  You can also stash things in here." if is_wreck else "  You can also put things back in here."
 		details.text = "[color=%s]Double-click loot to put it in your cargo bag, or drag it across.%s[/color]" % [Style.hex(Style.TEXT_DIM), extra]
 		return
 	var lines := InvItems.describe(e).split("\n")
@@ -840,12 +875,12 @@ func take(key: String, cell: Vector2i = Vector2i(-1, -1), rot: bool = false) -> 
 			cell = Vector2i(-1, -1)
 	if at_cell and not bag.can_place(size, cell.x, cell.y, rot):
 		return "It doesn't fit there."
-	if is_wreck:
+	if is_wreck and not _is_stash(e):
 		# Say "no room" now, not after the whole strip timer.
 		if strip_job.is_empty() and not player.can_stow_part(String(e["id"])):
 			return "No room in the bag for %s." % PartDB.part_name(String(e["id"]))
 		return _start_strip(e, cell, rot)
-	var contents: Array = (source as LootContainer).contents
+	var contents: Array = _deposit_list()
 	var src := _find_src(key)
 	if src.is_empty():
 		return "That's gone."
@@ -885,7 +920,7 @@ func take(key: String, cell: Vector2i = Vector2i(-1, -1), rot: bool = false) -> 
 				src["amount"] = n - fit
 				_msg("Took %d of %d %s. The bag is full." % [fit, n, Loot.item_name(iid)], false)
 	SoundKit.loot(InvItems.tier_of(e))  # C50: pickup chime by tier
-	(source as LootContainer).keep_leftovers(contents)
+	_deposit_changed(contents)
 	if at_cell and new_key != "":
 		CargoOps.move(player, new_key, cell, rot)
 	return ""
@@ -911,7 +946,7 @@ func take_into(key: String, container: Dictionary, cell: Vector2i = Vector2i(-1,
 	if cell != Vector2i(-1, -1) and not hb.can_place(size, cell.x, cell.y, rot):
 		return "It doesn't fit there."
 	var cname := PartDB.part_name(String(container["id"]))
-	if is_wreck:
+	if is_wreck and not _is_stash(e):
 		# Already being cut free (or queued): send that strip to the hold.
 		for job in ([strip_job] if not strip_job.is_empty() else []) + _strip_queue:
 			if String((job as Dictionary).get("key", "")) == key:
@@ -922,7 +957,7 @@ func take_into(key: String, container: Dictionary, cell: Vector2i = Vector2i(-1,
 		if cell == Vector2i(-1, -1) and not hb.fits(size):
 			return "No room inside %s." % cname
 		return _start_strip(e, cell, rot, container)
-	var contents: Array = (source as LootContainer).contents
+	var contents: Array = _deposit_list()
 	var src := _find_src(key)
 	if src.is_empty():
 		return "That's gone."
@@ -950,16 +985,15 @@ func take_into(key: String, container: Dictionary, cell: Vector2i = Vector2i(-1,
 	if err != "":
 		return err
 	contents.erase(src)
-	(source as LootContainer).keep_leftovers(contents)
+	_deposit_changed(contents)
 	SoundKit.loot(InvItems.tier_of(e))  # C50
 	player._log("+ %s stowed in %s" % [InvItems.display_name(e), cname])
 	return ""
 
 
-## Puts a cargo entry into the container (containers only).
+## Puts a cargo entry into the container, or stashes it in the wreck
+## (Tyler 12/18: take it back out later in the same raid).
 func put_back(key: String, cell: Vector2i = Vector2i(-1, -1), rot: bool = false) -> String:
-	if is_wreck:
-		return "You can't stash things in a wreck."
 	var e := entry_of("bag", key)
 	if e.is_empty():
 		return "That isn't in the bag."
@@ -967,8 +1001,7 @@ func put_back(key: String, cell: Vector2i = Vector2i(-1, -1), rot: bool = false)
 	var at_cell := cell != Vector2i(-1, -1)
 	if at_cell and not _loot_bag.can_place(size, cell.x, cell.y, rot):
 		return "It doesn't fit there."
-	var c := source as LootContainer
-	var contents: Array = c.contents
+	var contents: Array = _deposit_list()
 	var d := {}
 	var new_base := ""
 	match String(e["kind"]):
@@ -1007,7 +1040,7 @@ func put_back(key: String, cell: Vector2i = Vector2i(-1, -1), rot: bool = false)
 	new_base = String(d["_lk"])
 	if not contents.has(d):
 		contents.append(d)
-	c.keep_leftovers(contents)
+	_deposit_changed(contents)
 	if at_cell and new_base != "":
 		var lay := _loot_layout()
 		lay[new_base] = [cell.x, cell.y, rot]
@@ -1025,7 +1058,12 @@ func take_all() -> int:
 		var sb: Vector2i = b["size"]
 		return sa.x * sa.y > sb.x * sb.y)
 	if is_wreck:
-		return _take_all_wreck(entries)
+		var got := 0
+		for e in entries.filter(func(x: Dictionary) -> bool: return _is_stash(x)):
+			_loot_entries = source_entries()
+			if take(String(e["key"])) == "":
+				got += 1
+		return _take_all_wreck(entries.filter(func(x: Dictionary) -> bool: return not _is_stash(x))) + got
 	var failed := 0
 	for e in entries:
 		_loot_entries = source_entries()
@@ -1134,7 +1172,10 @@ func take_best() -> int:
 	var tail := ("  Left %d that didn't fit." % left) if left > 0 else ""
 	var repacked := "  Repacked the bag." if not (pick["layout"] as Dictionary).is_empty() else ""
 	if is_wreck:
-		var q := _take_all_wreck(chosen)
+		for e in chosen.filter(func(x: Dictionary) -> bool: return _is_stash(x)):
+			_loot_entries = source_entries()
+			take(String(e["key"]))
+		var q := _take_all_wreck(chosen.filter(func(x: Dictionary) -> bool: return not _is_stash(x)))
 		_msg("Stripping the best %d part%s (~%s Cr).%s%s" % [q, "" if q == 1 else "s", HaulValue.cr(int(pick["value"])), repacked, tail])
 		return q
 	var n := 0
@@ -1472,6 +1513,7 @@ func close() -> void:
 	strip_job = {}
 	_strip_queue.clear()
 	_ta_active = false
+	_release_source()
 	closed.emit()
 
 

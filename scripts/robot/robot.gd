@@ -99,6 +99,10 @@ var status: CombatStatus
 # Wreck contents (filled on death)
 var salvage: Array = []        # [{slot, id}]
 var salvage_scrap: int = 0
+## Tyler 12/18: loot the player stashed in this wreck (LootContainer drop
+## format: {kind: part|item|attachment, ...}). Kept apart from `salvage` so
+## shredding, rivals and storms never touch it; only the player takes it back.
+var stash: Array = []
 ## wreck shredding: true while a hit on a wreck part is being reported, so
 ## hit listeners (kill counters, hit-stop) don't treat it as a kill.
 var in_wreck_hit: bool = false
@@ -631,6 +635,9 @@ func _wreck_hit(slot: String, amount: float, attacker: Robot) -> void:
 		_refresh_wreck_hitboxes()
 		if attacker.team == "player":
 			_log("+ %d Scrap: shredded %s off %s" % [value, PartDB.part_name(String(entry.get("id", ""))), display_name])
+		if salvage.is_empty():
+			_pay_last_wreck_scrap(attacker)
+		RaidCleanup.request(self)  # Tyler 12/18: a fully shredded wreck leaves the raid
 	in_wreck_hit = true
 	attacker.hit_landed.emit(self, slot, amount, broke)
 	in_wreck_hit = false
@@ -676,13 +683,29 @@ func strip_next_entry() -> Dictionary:
 	var pv: Node3D = pivots.get(entry["slot"])
 	if pv and entry["slot"] != "chassis":
 		pv.visible = false
+	RaidCleanup.request(self)
 	return entry
 
 
 func take_wreck_scrap() -> int:
 	var s := salvage_scrap
 	salvage_scrap = 0
+	RaidCleanup.request(self)
 	return s
+
+
+## Tyler 12/18: shredding the last part off a wreck also hands over its loose
+## Scrap (what walking up to it would have paid), so the emptied wreck can
+## leave the raid instead of hanging around for a few Scrap.
+func _pay_last_wreck_scrap(attacker: Robot) -> void:
+	if salvage_scrap <= 0 or attacker.get("cargo_scrap") == null:
+		return
+	var s := salvage_scrap
+	if attacker.team == "player":
+		s = int(round(s * Perks.mult("wreck_scrap") * EnemyDirector.hot_mult(attacker, "scrap_mult")))  # as PlayerRobot's walk-up pickup
+		_log("+ %d Scrap salvaged from %s" % [s, display_name])
+	salvage_scrap = 0
+	attacker.set("cargo_scrap", int(attacker.get("cargo_scrap")) + s)
 
 
 # ------------------------------------------------------------------ visuals

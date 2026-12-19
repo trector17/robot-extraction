@@ -688,15 +688,19 @@ func _handle_interact(delta: float) -> void:
 	if wreck_node == null:
 		strip_progress = 0.0
 		return
-	var next_id := String(wreck_node.salvage[0]["id"])
 	# With a HUD: E opens the loot window (wreck parts beside the cargo bag).
 	var loot_hud := LootInteract.loot_hud(self)
 	if loot_hud != null:
 		strip_progress = 0.0
-		prompt_text = "[E] Loot %s (%d part%s)" % [wreck_node.display_name, wreck_node.salvage.size(), "" if wreck_node.salvage.size() == 1 else "s"]
+		var n_in := wreck_node.salvage.size() + wreck_node.stash.size()  # Tyler 12/18: stashed loot counts
+		prompt_text = "[E] Loot %s (%d %s%s)" % [wreck_node.display_name, n_in, "part" if wreck_node.stash.is_empty() else "item", "" if n_in == 1 else "s"]
 		if Input.is_action_just_pressed("interact") and can_act():
 			loot_hud.call("open_loot", wreck_node)
 		return
+	if wreck_node.salvage.is_empty():
+		strip_progress = 0.0  # only stashed loot left: that needs the loot window
+		return
+	var next_id := String(wreck_node.salvage[0]["id"])
 	if not can_stow_part(next_id):
 		prompt_text = "No room for %s (%s). Extract, or drop something [Tab]." % [PartDB.part_name(next_id), cargo_cells_text()]
 		strip_progress = 0.0
@@ -720,7 +724,7 @@ func _nearest_wreck_with_salvage() -> Robot:
 	var best_d := STRIP_RANGE
 	for w in get_tree().get_nodes_in_group("wrecks"):
 		var r := w as Robot
-		if r == null or r == self or r.salvage.is_empty():
+		if r == null or r == self or (r.salvage.is_empty() and r.stash.is_empty()):
 			continue
 		var d := r.global_position.distance_to(global_position)
 		if d < best_d:

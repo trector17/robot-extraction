@@ -73,8 +73,6 @@ var swap_button: Button
 var junk_button: Button
 var map_button: Button
 var map_card: PanelContainer
-var reset_button: Button
-var _reset_armed: bool = false
 var _last_scrap: int = -1
 var _shown_loadout: Dictionary = {}
 var _shown_paint: Dictionary = {}
@@ -452,11 +450,7 @@ func _build_center() -> Control:
 	unplug.clip_text = true
 	unplug.pressed.connect(func() -> void: GameState.request_scene("hub"))
 	side.add_child(unplug)
-	reset_button = Style.button("Reset save", 12)
-	reset_button.tooltip_text = "Start over as a new pilot (click twice)."
-	reset_button.clip_text = true
-	reset_button.pressed.connect(_on_reset)
-	side.add_child(reset_button)
+	# Reset save lives in Settings > Gameplay > Save now (Tyler 12/18).
 	return v
 
 
@@ -1091,32 +1085,6 @@ func _on_deploy() -> void:
 		refresh_all()
 		return
 	GameState.deploy(false)
-
-
-func _on_reset() -> void:
-	if not _reset_armed:
-		_reset_armed = true
-		reset_button.text = "Confirm reset?"
-		reset_button.add_theme_color_override("font_color", Style.BAD)
-		_msg("Click 'Confirm reset?' to wipe your save and start as a new pilot.", false)
-		get_tree().create_timer(4.0).timeout.connect(func() -> void:
-			if is_instance_valid(reset_button) and _reset_armed:
-				_reset_armed = false
-				reset_button.text = "Reset save"
-				reset_button.remove_theme_color_override("font_color"))
-		return
-	_reset_armed = false
-	reset_button.text = "Reset save"
-	reset_button.remove_theme_color_override("font_color")
-	# A new pilot starts clean everywhere: raid save, hub wallet/contracts, loot vault.
-	GameState.new_game()
-	HubState.new_game()
-	LootVault.new_game()
-	Customize.new_game()  # playtest 1 (BUILDER-12): paint and saved loadouts reset too
-	selected_slot = ""
-	focus_part("")
-	_msg("Save reset. Starter parts restored.", true)
-	refresh_all()
 
 
 ## Switches to the INVENTORY tab (stash grid). Returns the screen.

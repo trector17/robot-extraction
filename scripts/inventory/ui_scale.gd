@@ -21,11 +21,13 @@ static func factor(vp_size: Vector2) -> float:
 
 ## Adds a full-screen Control to `owner` whose children are laid out at
 ## (screen / factor) and drawn scaled up by factor.
-static func frame(owner: Control) -> Control:
+static func frame(owner: Control, fit_owner: bool = false) -> Control:
 	var f := Control.new()
 	f.name = "ScaledFrame"
 	f.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	owner.add_child(f)
+	# fit_owner: size to the owner's rect instead of the whole screen (a
+	# screen embedded as a mech-bay tab under the top bar).
 	var apply := func() -> void:
 		if not is_instance_valid(f):
 			return
@@ -33,9 +35,11 @@ static func frame(owner: Control) -> Control:
 		var k := factor(vs)
 		f.scale = Vector2(k, k)
 		f.position = Vector2.ZERO
-		f.size = vs / k
+		f.size = (owner.size if fit_owner else vs) / k
 	apply.call()
 	f.get_viewport().size_changed.connect(apply)
+	if fit_owner:
+		owner.resized.connect(apply)
 	f.tree_exiting.connect(func() -> void:
 		if f.get_viewport() and f.get_viewport().size_changed.is_connected(apply):
 			f.get_viewport().size_changed.disconnect(apply))

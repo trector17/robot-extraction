@@ -219,6 +219,9 @@ func _detect(id: String) -> bool:
 
 ## Is a full-screen panel of this class open over the bay?
 func _panel_open(cls: String) -> bool:
+	var tab := String({"GadgetBeltPanel": "gadgets", "InventoryScreen": "inventory", "SalvageBay": "salvage", "PilotScreen": "pilot"}.get(cls, ""))
+	if tab != "" and String(garage.get("mode")) == tab:  # mech-bay tab screens
+		return true
 	for c in garage.get_children():
 		if c is CanvasLayer and c != self:
 			for k in c.get_children():

@@ -137,6 +137,8 @@ func fire(slot: String, aim: Vector3, extra_spread: float) -> void:
 		return
 	var w := robot.weapon_data(slot)
 	var prof := profile(slot)
+	if _overcharge(slot, w, prof, aim, extra_spread):
+		return  # gameplay mods: Overcharge Capacitor (hold to charge, release to fire)
 	match String(prof.get("behaviour", "hitscan")):
 		"beam":
 			_fire_beam(slot, w, prof, aim, extra_spread)
@@ -163,8 +165,55 @@ func release(slot: String, aim: Vector3) -> void:
 		return
 	var st: Dictionary = state[slot]
 	_stop_visuals(st)
-	if st["charging"]:
+	if st["charging"] and bool(st.get("oc", false)):
+		_release_overcharge(slot, aim)
+	elif st["charging"]:
 		_release_charge(slot, aim)
+
+
+# ======================================================= overcharge (mods)
+## Overcharge Capacitor on a gun or launcher: holding fire charges instead
+## of shooting; releasing fires one shot at overcharge_min..overcharge_max
+## damage (and heat). Non-player bots release at full charge. Returns true
+## while the mod owns this trigger pull.
+func _overcharge(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3, extra: float) -> bool:
+	var ct := ModFx.wnum(robot, slot, "overcharge_time")
+	if ct <= 0.0 or not String(prof.get("behaviour", "hitscan")) in ["hitscan", "projectile"]:
+		return false
+	var st := _st(slot)
+	st["oc_extra"] = extra
+	if not st["charging"]:
+		if not _ready(slot):
+			return true
+		st["charging"] = true
+		st["oc"] = true
+		st["charge"] = 0.0
+	st["charge"] = minf(1.0, float(st["charge"]) + _dt() / maxf(0.05, ct / maxf(0.1, robot.status.arm_rate_mult(slot))))
+	_pose(slot, Vector3(0, 0, 0.12 * float(st["charge"])))
+	if robot.team != "player" and float(st["charge"]) >= 1.0:
+		_release_overcharge(slot, aim)
+	return true
+
+
+func _release_overcharge(slot: String, aim: Vector3) -> void:
+	var st := _st(slot)
+	var c := float(st["charge"])
+	st["charging"] = false
+	st["oc"] = false
+	st["charge"] = 0.0
+	_pose(slot, Vector3.ZERO)
+	if not robot.has_weapon(slot) or not robot.can_act() or robot.is_venting() or _blocked(slot):
+		return
+	var w := robot.weapon_data(slot)
+	var prof := profile(slot)
+	st["shot_mult"] = lerpf(ModFx.wnum(robot, slot, "overcharge_min", 0.7), ModFx.wnum(robot, slot, "overcharge_max", 2.5), c)
+	st["shot_heat"] = 1.0 + c
+	if String(prof.get("behaviour", "hitscan")) == "projectile":
+		_fire_projectile(slot, w, prof, aim, float(st.get("oc_extra", 0.0)))
+	else:
+		_fire_hitscan(slot, w, prof, aim, float(st.get("oc_extra", 0.0)))
+	st["shot_mult"] = 1.0
+	st["shot_heat"] = 1.0
 
 
 ## Cooldown done AND the robot agrees the arm may fire. Robot.weapon_ready
@@ -200,6 +249,17 @@ func _hostile(t: Robot) -> bool:
 	if t == null or t == robot or t.team == robot.team:
 		return false
 	return not t.dead or t.is_shreddable_wreck()  # wreck shredding: wrecks stay shootable
+
+
+## One direct weapon hit: tags the hit with the firing slot (progression,
+## ModFx armour piercing / execute / kills), then the slot's gameplay mods.
+func _land(slot: String, t: Robot, part_slot: String, dmg: float, dt: String, tick: bool) -> void:
+	robot.hit_weapon_slot = slot  # progression: the hit knows which weapon landed it
+	robot.fx_slot = slot
+	t.take_hit(part_slot, dmg, dt, robot)
+	robot.hit_weapon_slot = ""
+	ModFx.on_weapon_hit(robot, slot, t, part_slot, dmg, dt, tick)  # gameplay mods
+	robot.fx_slot = ""
 
 
 ## Damage multiplier from the robot itself (enemy damage_mult, redline).
@@ -264,17 +324,15 @@ func _ray(from: Vector3, to: Vector3, from_inside: bool = false) -> Dictionary:
 func _fire_hitscan(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3, extra: float) -> void:
 	var st := _st(slot)
 	_set_cooldown(slot, 1.0 / maxf(0.1, float(w.get("fire_rate", 1.0))))
-	var mult := _out_mult()
-	robot.add_heat(float(w.get("heat", 0)))
+	var mult := _out_mult() * float(st.get("shot_mult", 1.0))
+	robot.add_heat(float(w.get("heat", 0)) * float(st.get("shot_heat", 1.0)))
 	var from := _muzzle_pos(slot)
 	var spread := get_bloom(slot) + extra
 	var dir := _spread_dir(_aim_dir(from, aim), spread)
 	var r := _ray(from, from + dir * float(w.get("range", 30)))
 	var t: Robot = r["robot"]
 	if _hostile(t):
-		robot.hit_weapon_slot = slot  # progression: the hit knows which weapon landed it
-		t.take_hit(r["slot"], float(w.get("damage", 0)) * mult, String(w.get("dmg_type", "kinetic")), robot)
-		robot.hit_weapon_slot = ""
+		_land(slot, t, r["slot"], float(w.get("damage", 0)) * mult, String(w.get("dmg_type", "kinetic")), false)
 		ProjectileScript.apply_special(t, String(prof.get("special", "")), robot)
 	st["bloom"] = minf(float(prof.get("bloom_max", 6.0)), float(st["bloom"]) + float(prof.get("bloom_per_shot", 0.0)))
 	st["since_shot"] = 0.0
@@ -316,9 +374,7 @@ func _fire_beam(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3, ext
 	var t: Robot = r["robot"]
 	if _hostile(t):
 		var dmg := float(w.get("damage", 0)) * rate * iv * float(prof.get("dps_mult", 1.0)) * mult
-		robot.hit_weapon_slot = slot  # progression: the hit knows which weapon landed it
-		t.take_hit(r["slot"], dmg, dt, robot)
-		robot.hit_weapon_slot = ""
+		_land(slot, t, r["slot"], dmg, dt, true)
 		_tick_special(st, w, prof, t)
 	st["since_shot"] = 0.0
 	_redline_risk(rate * iv)
@@ -351,9 +407,7 @@ func _fire_flame(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3) ->
 	var dmg := float(w.get("damage", 0)) * rate * iv * float(prof.get("dps_mult", 1.0)) * mult
 	for t in cone_targets(from, dir, reach, cone):
 		var r: Robot = t["robot"]
-		robot.hit_weapon_slot = slot  # progression: the hit knows which weapon landed it
-		r.take_hit(String(t["slot"]), dmg, dt, robot)
-		robot.hit_weapon_slot = ""
+		_land(slot, r, String(t["slot"]), dmg, dt, true)
 		if r.dead:
 			continue  # wreck shredding: wrecks don't burn
 		r.ignite(float(prof.get("burn_time", 3.0)), float(prof.get("burn_dps", 4.0)), float(prof.get("burn_heat_per_sec", 7.0)), robot)
@@ -400,12 +454,13 @@ func cone_targets(from: Vector3, dir: Vector3, reach: float, cone_deg: float) ->
 
 # ============================================================ projectile
 func _fire_projectile(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3, extra: float) -> void:
+	var st := _st(slot)
 	_set_cooldown(slot, 1.0 / maxf(0.1, float(w.get("fire_rate", 1.0))))
-	var mult := _out_mult()
-	robot.add_heat(float(w.get("heat", 0)))
+	var mult := _out_mult() * float(st.get("shot_mult", 1.0))
+	robot.add_heat(float(w.get("heat", 0)) * float(st.get("shot_heat", 1.0)))
 	var from := _muzzle_pos(slot)
 	var dir := _spread_dir(_aim_dir(from, aim), (float(w.get("spread", 0.0)) + robot.status.arm_spread(slot)) * robot.aim_mult() + extra)
-	var speed := float(prof.get("speed", 65.0))
+	var speed := float(prof.get("speed", 65.0)) * maxf(0.2, 1.0 + ModFx.wnum(robot, slot, "proj_speed_pct") / 100.0)  # gameplay mods: Seeker Lock
 	var dt := String(w.get("dmg_type", "kinetic"))
 	var parent := robot.get_parent()
 	if parent:
@@ -446,7 +501,12 @@ func sweep(aim: Vector3, arc_deg: float, rays: int, reach: float) -> Array:
 
 
 func _melee_reach(w: Dictionary, prof: Dictionary) -> float:
-	return float(w.get("range", 3.0)) + float(prof.get("reach_bonus", 1.5))
+	return float(w.get("range", 3.0)) + float(prof.get("reach_bonus", 1.5)) + float((w.get("mod_fx", {}) as Dictionary).get("reach_add", 0.0))  # gameplay mods: Lunge Servos
+
+
+## Gameplay mods (Lunge Servos): multiplier on a swing's lunge.
+func _lunge_mult(slot: String) -> float:
+	return maxf(0.0, 1.0 + ModFx.wnum(robot, slot, "lunge_pct") / 100.0)
 
 
 ## C69 melee magnetism (scripts/combat/melee_magnet.gd). For robots that opt
@@ -504,9 +564,7 @@ func _fire_grind(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3) ->
 	var dt := String(w.get("dmg_type", "cutting"))
 	var end := robot.chest_point() + _aim_dir(robot.chest_point(), aim) * _melee_reach(w, prof)
 	for h in hits:
-		robot.hit_weapon_slot = slot  # progression: the hit knows which weapon landed it
-		(h["robot"] as Robot).take_hit(String(h["slot"]), dmg, dt, robot)
-		robot.hit_weapon_slot = ""
+		_land(slot, (h["robot"] as Robot), String(h["slot"]), dmg, dt, true)
 		_tick_special(st, w, prof, h["robot"])
 		end = h["point"]
 	_jitter(slot)
@@ -551,6 +609,7 @@ func _cancel_charge(slot: String) -> void:
 	var st := _st(slot)
 	if st["charging"]:
 		st["charging"] = false
+		st["oc"] = false
 		st["charge"] = 0.0
 		_pose(slot, Vector3.ZERO)
 
@@ -572,15 +631,13 @@ func _release_charge(slot: String, aim: Vector3) -> void:
 	var mag := _magnetize(slot, w, prof, aim, float(prof.get("arc_deg", 70.0)))
 	aim = mag["aim"]
 	var fwd: Vector3 = mag["fwd"]
-	robot.status.apply_knockback(fwd * (float(prof.get("lunge", 4.0)) * (0.3 + 0.7 * c) + float(mag["pull_v"])), true)
+	robot.status.apply_knockback(fwd * (float(prof.get("lunge", 4.0)) * _lunge_mult(slot) * (0.3 + 0.7 * c) + float(mag["pull_v"])), true)
 	var hits := sweep(aim, float(prof.get("arc_deg", 70.0)), int(prof.get("rays", 7)), float(mag["reach"]))
 	var dt := String(w.get("dmg_type", "kinetic"))
 	var end := robot.chest_point() + _aim_dir(robot.chest_point(), aim) * _melee_reach(w, prof)
 	for h in hits:
 		var t: Robot = h["robot"]
-		robot.hit_weapon_slot = slot  # progression: the hit knows which weapon landed it
-		t.take_hit(String(h["slot"]), float(w.get("damage", 0)) * mult, dt, robot)
-		robot.hit_weapon_slot = ""
+		_land(slot, t, String(h["slot"]), float(w.get("damage", 0)) * mult, dt, false)
 		var push := t.global_position - robot.global_position
 		push.y = 0.0
 		t.apply_knockback(push.normalized() * float(prof.get("knockback", 8.0)) * c)
@@ -609,14 +666,12 @@ func _fire_combo(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3) ->
 	var mag := _magnetize(slot, w, prof, aim, float(prof.get("arc_deg", 85.0)))
 	aim = mag["aim"]
 	var fwd: Vector3 = mag["fwd"]
-	robot.status.apply_knockback(fwd * (float(prof.get("lunge", 2.5)) + float(mag["pull_v"])), true)
+	robot.status.apply_knockback(fwd * (float(prof.get("lunge", 2.5)) * _lunge_mult(slot) + float(mag["pull_v"])), true)
 	var hits := sweep(aim, float(prof.get("arc_deg", 85.0)), int(prof.get("rays", 7)), float(mag["reach"]))
 	var end := robot.chest_point() + _aim_dir(robot.chest_point(), aim) * _melee_reach(w, prof)
 	for h in hits:
 		var t: Robot = h["robot"]
-		robot.hit_weapon_slot = slot  # progression: the hit knows which weapon landed it
-		t.take_hit(String(h["slot"]), float(w.get("damage", 0)) * mult, dt, robot)
-		robot.hit_weapon_slot = ""
+		_land(slot, t, String(h["slot"]), float(w.get("damage", 0)) * mult, dt, false)
 		ProjectileScript.apply_special(t, String(prof.get("special", "")), robot)
 		if finisher:
 			var push := t.global_position - robot.global_position

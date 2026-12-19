@@ -1,0 +1,334 @@
+{
+  "_readme": "Gameplay mods (data/attachments/62_mods.json) in loot tables. Tiers use the 7-tier scale (4 = Elite). Named mods; weights are small next to each table's ~100 total.",
+  "table_additions": {
+    "c_weapon_locker": [
+      {
+        "w": 3,
+        "kind": "attachment",
+        "id": "incendiary_rounds"
+      },
+      {
+        "w": 3,
+        "kind": "attachment",
+        "id": "baffled_suppressor"
+      },
+      {
+        "w": 3,
+        "kind": "attachment",
+        "id": "thumper_choke"
+      },
+      {
+        "w": 3,
+        "kind": "attachment",
+        "id": "scout_scope"
+      },
+      {
+        "w": 2,
+        "kind": "attachment",
+        "id": "ricochet_rounds"
+      },
+      {
+        "w": 2,
+        "kind": "attachment",
+        "id": "marksman_scope"
+      },
+      {
+        "w": 2,
+        "kind": "attachment",
+        "id": "tungsten_ap_feed"
+      },
+      {
+        "w": 2,
+        "kind": "attachment",
+        "id": "seeker_lock"
+      }
+    ],
+    "c_toolbox": [
+      {
+        "w": 3,
+        "kind": "attachment",
+        "id": "mag_lift_rig"
+      },
+      {
+        "w": 3,
+        "kind": "attachment",
+        "id": "bleeder_edge"
+      },
+      {
+        "w": 2,
+        "kind": "attachment",
+        "id": "lunge_servos"
+      },
+      {
+        "w": 2,
+        "kind": "attachment",
+        "id": "jump_jets"
+      }
+    ],
+    "c_server": [
+      {
+        "w": 4,
+        "kind": "attachment",
+        "id": "salvage_scanner"
+      },
+      {
+        "w": 2,
+        "kind": "attachment",
+        "id": "emergency_coolant"
+      },
+      {
+        "w": 2,
+        "kind": "attachment",
+        "id": "reactive_plating"
+      }
+    ],
+    "c_parts_bin": [
+      {
+        "w": 3,
+        "kind": "attachment",
+        "id": "mag_lift_rig"
+      },
+      {
+        "w": 3,
+        "kind": "attachment",
+        "id": "salvage_scanner"
+      },
+      {
+        "w": 3,
+        "kind": "attachment",
+        "id": "incendiary_rounds"
+      }
+    ],
+    "c_safe": [
+      {
+        "w": 3,
+        "kind": "attachment",
+        "id": "emergency_coolant"
+      },
+      {
+        "w": 3,
+        "kind": "attachment",
+        "id": "reactive_plating"
+      },
+      {
+        "w": 3,
+        "kind": "attachment",
+        "id": "ricochet_rounds"
+      }
+    ],
+    "e_elite": [
+      {
+        "w": 3,
+        "kind": "attachment",
+        "id": "lunge_servos"
+      },
+      {
+        "w": 3,
+        "kind": "attachment",
+        "id": "jump_jets"
+      },
+      {
+        "w": 3,
+        "kind": "attachment",
+        "id": "tungsten_ap_feed"
+      }
+    ],
+    "e_red_elite": [
+      {
+        "w": 2,
+        "kind": "attachment",
+        "id": "arc_coil"
+      },
+      {
+        "w": 2,
+        "kind": "attachment",
+        "id": "overcharge_capacitor"
+      },
+      {
+        "w": 2,
+        "kind": "attachment",
+        "id": "leech_targeter"
+      },
+      {
+        "w": 2,
+        "kind": "attachment",
+        "id": "parry_grip"
+      },
+      {
+        "w": 2,
+        "kind": "attachment",
+        "id": "shield_emitter"
+      },
+      {
+        "w": 2,
+        "kind": "attachment",
+        "id": "thermal_sink"
+      },
+      {
+        "w": 2,
+        "kind": "attachment",
+        "id": "stealth_dampener"
+      }
+    ],
+    "c_red_cache": [
+      {
+        "w": 2,
+        "kind": "attachment",
+        "id": "arc_coil"
+      },
+      {
+        "w": 2,
+        "kind": "attachment",
+        "id": "overcharge_capacitor"
+      },
+      {
+        "w": 2,
+        "kind": "attachment",
+        "id": "shield_emitter"
+      },
+      {
+        "w": 2,
+        "kind": "attachment",
+        "id": "stealth_dampener"
+      }
+    ],
+    "c_strongbox": [
+      {
+        "w": 2,
+        "kind": "attachment",
+        "id": "thermal_sink"
+      },
+      {
+        "w": 2,
+        "kind": "attachment",
+        "id": "leech_targeter"
+      },
+      {
+        "w": 2,
+        "kind": "attachment",
+        "id": "parry_grip"
+      }
+    ],
+    "crate_t3": [
+      {
+        "w": 3,
+        "kind": "attachment",
+        "id": "arc_coil"
+      },
+      {
+        "w": 3,
+        "kind": "attachment",
+        "id": "overcharge_capacitor"
+      },
+      {
+        "w": 3,
+        "kind": "attachment",
+        "id": "shield_emitter"
+      },
+      {
+        "w": 3,
+        "kind": "attachment",
+        "id": "stealth_dampener"
+      }
+    ],
+    "crate_t4": [
+      {
+        "w": 3,
+        "kind": "attachment",
+        "id": "longwatch_optic"
+      },
+      {
+        "w": 3,
+        "kind": "attachment",
+        "id": "overclock_core"
+      },
+      {
+        "w": 3,
+        "kind": "attachment",
+        "id": "leech_targeter"
+      },
+      {
+        "w": 3,
+        "kind": "attachment",
+        "id": "thermal_sink"
+      }
+    ],
+    "crate_t5": [
+      {
+        "w": 3,
+        "kind": "attachment",
+        "id": "longwatch_optic"
+      },
+      {
+        "w": 3,
+        "kind": "attachment",
+        "id": "overclock_core"
+      },
+      {
+        "w": 2,
+        "kind": "attachment",
+        "id": "executioner_edge"
+      }
+    ],
+    "e_red_boss": [
+      {
+        "w": 5,
+        "kind": "attachment",
+        "id": "overclock_core"
+      },
+      {
+        "w": 5,
+        "kind": "attachment",
+        "id": "longwatch_optic"
+      },
+      {
+        "w": 3,
+        "kind": "attachment",
+        "id": "executioner_edge"
+      }
+    ],
+    "b_scrap_king": [
+      {
+        "w": 6,
+        "kind": "attachment",
+        "id": "overclock_core"
+      }
+    ],
+    "b_vault_warden": [
+      {
+        "w": 6,
+        "kind": "attachment",
+        "id": "longwatch_optic"
+      },
+      {
+        "w": 3,
+        "kind": "attachment",
+        "id": "executioner_edge"
+      }
+    ],
+    "b_slag_titan": [
+      {
+        "w": 6,
+        "kind": "attachment",
+        "id": "thermal_sink"
+      },
+      {
+        "w": 3,
+        "kind": "attachment",
+        "id": "executioner_edge"
+      }
+    ],
+    "b_crucible_matron": [
+      {
+        "w": 6,
+        "kind": "attachment",
+        "id": "overclock_core"
+      },
+      {
+        "w": 4,
+        "kind": "attachment",
+        "id": "executioner_edge"
+      }
+    ]
+  }
+}

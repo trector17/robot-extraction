@@ -78,6 +78,9 @@ var _input_released: bool = false   # Esc / Start freed the cursor; input paused
 ## must not also shoot once control comes back).
 var hold_fire_until_release: bool = false
 var _last_hp: Dictionary = {}
+var _scan_t: float = 0.0
+## Gameplay mods (Jump Jets): extra dashes spent since the cooldown was last clear.
+var _dash_spent: int = 0
 
 
 func _ready() -> void:
@@ -283,19 +286,26 @@ func _move(delta: float, input: Vector2, active: bool) -> void:
 ## Boost dash: short directional burst (move input, else forward). Costs
 ## heat and has a cooldown. Returns true if the dash happened.
 func try_dash(input: Vector2 = Vector2.ZERO) -> bool:
-	if dash_cooldown_left > 0.0 or not can_act():
+	if not can_act():
 		return false
+	if dash_cooldown_left > 0.0:
+		# Gameplay mods (Jump Jets): extra charges chain dashes back to back.
+		if _dash_spent >= ModFx.dash_charges(self):
+			return false
+		_dash_spent += 1
+	else:
+		_dash_spent = 0
 	var dir := Basis(Vector3.UP, yaw) * Vector3(input.x, 0.0, input.y)
 	if dir.length() < MOVING_SPEED:
 		dir = Basis(Vector3.UP, yaw) * Vector3.FORWARD
 	dir = dir.normalized()
-	var spd := ControlsConfig.num("dash", "speed", 19.0) * float(loco.get("dash_mult", 1.0))
+	var spd := ControlsConfig.num("dash", "speed", 19.0) * float(loco.get("dash_mult", 1.0)) * ModFx.dash_speed_mult(self)
 	if parts.has("legs") and parts["legs"]["destroyed"]:
 		spd *= LEGS_DESTROYED_SPEED
 	dash_velocity = dir * spd
 	dash_timer = ControlsConfig.num("dash", "duration", 0.18)
 	dash_cooldown_left = ControlsConfig.num("dash", "cooldown", 1.2) * Perks.mult("dash_cooldown")  # progression: Quick Thrusters
-	add_heat(ControlsConfig.num("dash", "heat", 22.0))
+	add_heat(ControlsConfig.num("dash", "heat", 22.0) * ModFx.dash_heat_mult(self))
 	if pilot_cam:
 		pilot_cam.dash_kick()
 		pilot_cam.add_trauma(0.18)
@@ -629,7 +639,7 @@ func _nearest_in_group(group: String, max_dist: float) -> Node3D:
 ## container or crate). World objects that also listen for Interact (Red Yard
 ## gates) yield to these so one press only ever drives one thing.
 func has_interact_target() -> bool:
-	if _nearest_in_group("pickups", PICKUP_RANGE) != null:
+	if _nearest_in_group("pickups", pickup_range()) != null:
 		return true
 	if _nearest_wreck_with_salvage() != null:
 		return true
@@ -647,7 +657,7 @@ func has_interact_target() -> bool:
 ## "node": Node3D}, or {} when none of those is in reach. The HUD control
 ## hint reads this so it names what E will actually do.
 func interact_target() -> Dictionary:
-	var pickup := _nearest_in_group("pickups", PICKUP_RANGE)
+	var pickup := _nearest_in_group("pickups", pickup_range())
 	var wreck := _nearest_wreck_with_salvage()
 	if loot_interact and can_act():
 		var t := loot_interact.world_target(pickup, wreck)
@@ -660,18 +670,28 @@ func interact_target() -> Dictionary:
 	return {}
 
 
+## Reach for loose pickups (gameplay mods: Mag-Lift Rig widens it).
+func pickup_range() -> float:
+	return PICKUP_RANGE * ModFx.pickup_range_mult(self)
+
+
 func _handle_interact(delta: float) -> void:
 	prompt_text = ""
+	ModFx.pull_pickups(self, delta)  # gameplay mods: Mag-Lift Rig
+	_scan_t -= delta
+	if _scan_t <= 0.0:
+		_scan_t = 0.5
+		ModFx.scan_containers(self)  # gameplay mods: Salvage Scanner
 	# Auto-collect loose scrap from any nearby wreck.
 	for w in get_tree().get_nodes_in_group("wrecks"):
 		var wreck := w as Robot
-		if wreck and wreck != self and wreck.salvage_scrap > 0 and wreck.global_position.distance_to(global_position) < STRIP_RANGE:
+		if wreck and wreck != self and wreck.salvage_scrap > 0 and wreck.global_position.distance_to(global_position) < STRIP_RANGE * ModFx.pickup_range_mult(self):  # gameplay mods: Mag-Lift
 			var hot := EnemyDirector.hot_mult(self, "scrap_mult")  # C62: HOT ZONE pays more
 			var s := int(round(wreck.take_wreck_scrap() * Perks.mult("wreck_scrap") * hot))  # progression: Scrap Sense
 			cargo_scrap += s
 			_log("+ %d Scrap salvaged from %s%s" % [s, wreck.display_name, " (HOT ZONE)" if hot != 1.0 else ""])
 
-	var pickup := _nearest_in_group("pickups", PICKUP_RANGE)
+	var pickup := _nearest_in_group("pickups", pickup_range())
 	if loot_interact and loot_interact.handle(delta, pickup, _nearest_wreck_with_salvage()):
 		return
 	if pickup:

@@ -211,6 +211,14 @@ func _test_data() -> void:
 			if String(d.get("kind", "")) == "attachment" and NEW_MODS.has(String(d["instance"]["id"])):
 				dropped += 1
 	check(dropped > 0, "weapon lockers actually drop the new mods (%d in 400 rolls)" % dropped)
+	var models_ok := true
+	for id in NEW_MODS:
+		var holder := Node3D.new()
+		add_child(holder)
+		var m: Node3D = ItemModels.build(holder, "attachment", id)
+		models_ok = models_ok and m != null and holder.get_child_count() > 0
+		holder.free()
+	check(models_ok, "every new mod builds an inventory model (Sensor socket included)")
 	var stats := GameState.compute_stats(GUN, _insts(GUN, {"weapon_l": {"optic": "marksman_scope"}}))
 	check(is_equal_approx(float(stats.get("optic_zoom", 1.0)), 4.0) and is_equal_approx(float((stats["part_data"]["weapon_l"] as Dictionary).get("optic_zoom", 1.0)), 4.0), "Marksman Scope publishes optic_zoom 4 for the HUD zoom")
 	check(is_equal_approx(float(GameState.compute_stats(GUN, _insts(GUN, {})).get("optic_zoom", 0.0)), 1.0), "no scope: optic_zoom 1")

@@ -94,6 +94,7 @@ static func xp_to_next(level: int) -> int:
 
 ## Total XP needed to reach `level` from zero.
 static func xp_for_level(level: int) -> int:
+	data()  # the first load clears the cache, so it can't happen while filling it
 	if _curve_cache.is_empty():
 		var total := 0
 		_curve_cache.append(0)  # level 1

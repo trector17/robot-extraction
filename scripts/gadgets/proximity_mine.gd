@@ -108,5 +108,9 @@ func trigger() -> void:
 		return
 	exploded = true
 	var by: Robot = owner_robot if is_instance_valid(owner_robot) else null
-	GadgetEffects.blast(get_parent(), global_position, by, gadget_id)
+	if has_meta("stun_mine"):  # enemy drones (EnemyDrone): an Arc Snare charge in a clamp shell
+		GadgetEffects.arc_blast(get_parent(), global_position, by, GadgetDB.param("arc_snare", "radius", 6.0) * 0.8,
+			GadgetDB.param("arc_snare", "stun", 2.6) * 0.75, GadgetDB.param("arc_snare", "damage", 6.0))
+	else:
+		GadgetEffects.blast(get_parent(), global_position, by, gadget_id)
 	queue_free()

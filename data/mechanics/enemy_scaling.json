@@ -1,0 +1,70 @@
+{
+  "_readme": "Enemy difficulty and gear scaling (Tyler 12/18 feedback: a geared player steamrolled every map). Read by scripts/ai/enemy_scaling.gd (EnemyScaling), applied by EnemyDirector._make_enemy to every map-roster, wave and boss bot in a deployment (the classic Outer Yard, rivals and nemeses are untouched). Tiers are RELATIVE to the zone loot cap (Loot.zone_cap, data/maps.json loot_tier_cap) so they survive tier renumbering. Classes: boss (roster boss: true), elite (type in elite_types, a roster entry with elite: true, or a named Red Yard entry such as 'Elite Patrol'), grunt (everything else).",
+  "elite_types": ["sentinel", "juggernaut", "furnace_guard"],
+  "red_named_are_elite": true,
+  "gear": {
+    "_readme": "Every fitted part is swapped for a part of the same slot at cap + offset (weights below; never below min_tier, never above the cap, and never weaker than the type's own base part). Weapons keep their kind (melee/ranged) and prefer the same model, then the closest range, so a sniper stays a sniper. stars_chance/stars: fusion stars [min, max] per part; refine_chance: +1 refine (only while part tier + refine stays at or under the cap); affixes roll as for loot of that tier (Loot.roll_affixes).",
+    "min_tier": 1,
+    "grunt": {"tier_offset": {"-2": 20, "-1": 55, "0": 25}, "stars_chance": 0.3, "stars": [1, 2], "refine_chance": 0.05},
+    "elite": {"tier_offset": {"-1": 25, "0": 75}, "stars_chance": 0.65, "stars": [1, 3], "refine_chance": 0.2},
+    "boss": {"tier_offset": {"0": 100}, "stars_chance": 1.0, "stars": [2, 3], "refine_chance": 0.5}
+  },
+  "stats": {
+    "_readme": "Multipliers on top of the roster's health_mult / damage_mult (which stay as written in maps.json / parts.json). Final = roster x zone x class x map. Gear upgrades above raise part HP and weapon damage on their own as well.",
+    "zone": {
+      "outer": {"health": 1.15, "damage": 1.2},
+      "red": {"health": 1.3, "damage": 1.25}
+    },
+    "class": {
+      "grunt": {"health": 1.0, "damage": 1.0},
+      "elite": {"health": 1.2, "damage": 1.1},
+      "boss": {"health": 1.3, "damage": 1.15}
+    },
+    "map": {"rustfield": 1.0, "smelter_row": 1.05, "static_docks": 1.1, "the_crucible": 1.15},
+    "aim_error_mult": {"grunt": 0.9, "elite": 0.7, "boss": 0.7},
+    "detect_mult": {"grunt": 1.0, "elite": 1.15, "boss": 1.2}
+  },
+  "aggression": {
+    "_readme": "Elites and bosses: retreat only below retreat_integrity (chassis/core hp ratio, AI default 0.25), may flank alone (no squad needed), and fire without waiting for the squad shooter token.",
+    "elite": {"retreat_integrity": 0.12, "solo_flank": true, "ignore_shoot_token": true},
+    "boss": {"retreat_integrity": 0.0, "solo_flank": false, "ignore_shoot_token": true}
+  },
+  "boss": {
+    "_readme": "Every roster boss (BossFight). shield: an energy barrier of shield_frac x total part HP that must be broken before parts take damage; it comes back (reshield_frac) at each armor phase threshold. Armor phases at hp_ratio thresholds: re-shield, spawn adds (types from the boss's zone roster, grunt class) and say so. enrage_below: phase-2 enrage (overclock: speed / fire rate / damage), and slams chain a quick follow-up (double_slam_windup). default_signature gives every boss the Lockdown Slam if its roster entry names none.",
+    "default_signature": "lockdown_slam",
+    "shield_frac": 0.3,
+    "reshield_frac": 0.2,
+    "shield_regen_delay": 0.0,
+    "armor_phases": [0.66, 0.33],
+    "adds_per_phase": 2,
+    "adds_max_alive": 4,
+    "add_types": {"outer": ["scav", "patrol"], "red": ["patrol", "brute"]},
+    "enrage_below": 0.35,
+    "enrage": {"speed": 1.2, "fire_rate": 1.3, "damage": 1.2},
+    "double_slam_windup": 0.75,
+    "slam_damage_mult": 1.35
+  },
+  "companions": {
+    "_readme": "Enemy companion drones (scripts/ai/enemy_drone.gd, built from the companion frames in data/builder/20_companion.json, team enemy). Who gets one: every boss (boss_count drones), elites with elite_chance, Red Yard grunts with red_grunt_chance (patrol / brute / scav types only). Each drone carries one gadget from its kit, picked by weight; it follows its leader, shoots the leader's target and uses the gadget on a cooldown when its condition fits. Killable; its wreck holds scrap only (scrap range).",
+    "boss_count": 2,
+    "elite_chance": 0.5,
+    "red_grunt_chance": 0.2,
+    "red_grunt_types": ["patrol", "brute", "scav"],
+    "frame": "skitter_scout",
+    "boss_frame": "bulwark_pup",
+    "weapon": "tack_driver",
+    "health_mult": 1.1,
+    "damage_mult": 0.5,
+    "scrap": [6, 14],
+    "follow_dist": 3.5,
+    "engage_range": 34.0,
+    "aim_error": 5.0,
+    "gadgets": {
+      "shield_bubble": {"w": 25, "cooldown": 20.0, "leader_hp_below": 0.85},
+      "repair_pulse": {"w": 25, "cooldown": 22.0, "leader_hp_below": 0.7, "radius": 5.0, "heal_per_sec": 14.0, "seconds": 5.0},
+      "smoke": {"w": 15, "cooldown": 26.0, "leader_hp_below": 0.5},
+      "stun_mine": {"w": 20, "cooldown": 18.0, "range": 16.0},
+      "sentry": {"w": 15, "cooldown": 30.0, "range": 26.0, "seconds": 14.0}
+    }
+  }
+}

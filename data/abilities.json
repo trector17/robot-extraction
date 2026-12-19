@@ -140,11 +140,14 @@
     "power": {"elite": 1.0, "boss": 1.3, "rival": 1.05},
     "profiles": {
       "elite": [
-        {"ability": "bulwark", "when": "hurt", "hp_below": 0.65, "chance": 0.7}
+        {"ability": "bulwark", "when": "hurt", "hp_below": 0.65, "chance": 0.7},
+        {"ability": "overclock", "when": "engage", "range": 30.0, "chance": 0.3},
+        {"ability": "phase_step", "when": "engage", "range": 28.0, "min_range": 16.0, "chance": 0.35}
       ],
       "boss": [
         {"ability": "shock_pulse", "when": "close", "range": 7.0, "chance": 0.8},
-        {"ability": "bulwark", "when": "hurt", "hp_below": 0.6, "chance": 0.9}
+        {"ability": "bulwark", "when": "hurt", "hp_below": 0.6, "chance": 0.9},
+        {"ability": "overclock", "when": "engage", "range": 30.0, "chance": 0.35}
       ],
       "rival": [
         {"ability": "phase_step", "when": "flee", "chance": 1.0},

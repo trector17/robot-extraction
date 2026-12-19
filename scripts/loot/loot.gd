@@ -28,6 +28,9 @@ static var current_zone: String = "outer"
 ## C61 yard conditions (Scrap Rush): Scrap in every roll is scaled by this.
 ## DeployWorld sets it at link-in and resets it to 1.0 when the yard closes.
 static var scrap_mult: float = 1.0
+## Locked-room containers (LockedRoom.roll_room): scales the top table's
+## rolls for one roll() (at least 1). 1.0 everywhere else.
+static var rolls_mult: float = 1.0
 
 static var _data: Dictionary = {}
 static var _by_tier: Dictionary = {}   # "tier:slot" -> Array of [part_id, weight]
@@ -380,7 +383,10 @@ static func _roll_into(out: Array, table_id: String, rng: RandomNumberGenerator,
 	var pool: Array = []
 	for e in entries:
 		pool.append([e, float(e.get("w", 1))])
-	for i in int(t.get("rolls", 1)):
+	var rolls := int(t.get("rolls", 1))
+	if top and not is_equal_approx(rolls_mult, 1.0):
+		rolls = maxi(1, roundi(rolls * rolls_mult))
+	for i in rolls:
 		_apply_entry(out, _weighted_pick(pool, rng), rng, cap, depth)
 
 

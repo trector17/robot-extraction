@@ -130,6 +130,8 @@ static func _item(p: Node3D, id: String) -> void:
 		"copper_coil": _coil(p, B.COPPER)
 		"old_battery": _battery(p, Color(0.15, 0.35, 0.65), false)
 		"fusion_cell": _fusion_cell(p, Color(0.3, 0.9, 1.0))
+		"tuned_capacitor": _battery(p, Color(0.42, 0.24, 0.66), true)
+		"amethyst_lens": _shard(p, Color(0.72, 0.4, 1.0), GUNMETAL)
 		"servo_motor": _servo(p)
 		"gold_contacts": _contacts(p)
 		"data_shard": _shard(p, Color(0.2, 0.85, 1.0), GUNMETAL)
@@ -186,7 +188,7 @@ static func _item_generic(p: Node3D, id: String, info: Dictionary, t: int, tc: C
 		_map(p, t)
 		return
 	if type == "key" or id.ends_with("_key"):
-		var kc: Color = [Color(0.45, 0.3, 0.2), Color(0.5, 0.36, 0.24), BRASS, BRASS, B.GOLD, B.GOLD][clampi(t, 0, 5)]
+		var kc: Color = [Color(0.45, 0.3, 0.2), Color(0.5, 0.36, 0.24), BRASS, BRASS, Color(0.5, 0.32, 0.72), B.GOLD, B.GOLD][clampi(t, 0, 6)]
 		_key(p, kc, tc, t >= 4)
 		return
 	if type == "tool":
@@ -599,7 +601,7 @@ static func _sigil(p: Node3D, c: Color, glow: Color) -> void:
 
 
 static func _card(p: Node3D, id: String, t: int, tc: Color) -> void:
-	var border: Color = [Color(0.6, 0.6, 0.6), Color(0.85, 0.85, 0.85), Color(0.72, 0.48, 0.25), CHROME, B.GOLD, Color(0.8, 0.5, 1.0)][clampi(t, 0, 5)]
+	var border: Color = [Color(0.6, 0.6, 0.6), Color(0.85, 0.85, 0.85), Color(0.72, 0.48, 0.25), CHROME, Color(0.62, 0.38, 0.92), B.GOLD, Color(0.8, 0.5, 1.0)][clampi(t, 0, 6)]
 	var face := Color.from_hsv(float(hash(id) % 360) / 360.0, 0.55, 0.75)
 	var n := _sheet(p, Vector2(0.5, 0.72), Vector3.ZERO, Vector3(PI / 2 - 0.25, 0, 0.12), Color(0.95, 0.93, 0.88), face, border)
 	# Tiny robot silhouette on the art box.
@@ -681,6 +683,7 @@ static func _gem_item(p: Node3D, id: String, t: int) -> void:
 	elif id.contains("furnace") or id.contains("ruby"): c = Color(1.0, 0.15, 0.1)
 	elif id.contains("cat"): c = Color(0.75, 0.8, 0.2)
 	elif id.contains("quartz"): c = Color(0.92, 0.9, 0.95)
+	elif id.contains("amethyst"): c = Color(0.65, 0.3, 1.0)
 	var r := 0.3 + t * 0.02
 	if id.contains("quartz"):
 		B.add_plate(p, Vector3(0.6, 0.3, 0.45), Vector3(0, -0.12, 0), Color(0.4, 0.38, 0.36), "none", Vector3(0.1, 0.4, 0.05), 0.1)
@@ -695,7 +698,7 @@ static func _gem_item(p: Node3D, id: String, t: int) -> void:
 
 
 static func _watch(p: Node3D, id: String, t: int) -> void:
-	var case_c: Color = [CHROME, CHROME, BRASS, B.GOLD, CHROME, B.GOLD][clampi(t, 0, 5)]
+	var case_c: Color = [CHROME, CHROME, BRASS, B.GOLD, Color(0.55, 0.42, 0.7), CHROME, B.GOLD][clampi(t, 0, 6)]
 	if id.contains("tin"):
 		case_c = Color(0.6, 0.62, 0.65)
 	var face_c := Color(0.95, 0.93, 0.85)
@@ -756,7 +759,7 @@ static func _attachment(p: Node3D, id: String) -> void:
 	var socket := String(info.get("socket", ""))
 	var t := Attachments.tier(id)
 	var tc := Loot.tier_color(t)
-	var body: Color = [Color(0.3, 0.3, 0.32), Color(0.34, 0.34, 0.36), Color(0.3, 0.36, 0.3), Color(0.28, 0.33, 0.42), Color(0.32, 0.26, 0.2), Color(0.3, 0.12, 0.13)][clampi(t, 0, 5)]
+	var body: Color = [Color(0.3, 0.3, 0.32), Color(0.34, 0.34, 0.36), Color(0.3, 0.36, 0.3), Color(0.28, 0.33, 0.42), Color(0.3, 0.24, 0.4), Color(0.32, 0.26, 0.2), Color(0.3, 0.12, 0.13)][clampi(t, 0, 6)]
 	match socket:
 		"muzzle":
 			B.add_cylinder(p, 0.12, 0.5 if id != "long_bore" else 0.75, Vector3.ZERO, Vector3(0, 0, PI / 2), body)

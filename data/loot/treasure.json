@@ -69,6 +69,15 @@
       "scrap": 0,
       "desc": "The press ran one sheet upside down. That sheet is worth more than the press."
     },
+    "card_violet_vanguard": {
+      "name": "Violet Vanguard, Amethyst Foil",
+      "type": "collectible",
+      "category": "card",
+      "tier": 4,
+      "sell": 300,
+      "scrap": 0,
+      "desc": "The short-print purple foil run. The vanguard's visor still shimmers when you tilt it."
+    },
     "fig_drone_buddy": {
       "name": "Drone Buddy Figurine",
       "type": "collectible",
@@ -126,6 +135,15 @@
       "sell": 150,
       "scrap": 0,
       "desc": "Unbuilt model kit. Two hundred parts, one instruction sheet, zero glue."
+    },
+    "fig_nightjar": {
+      "name": "Nightjar Pilot, Limited",
+      "type": "collectible",
+      "category": "figure",
+      "tier": 4,
+      "sell": 280,
+      "scrap": 0,
+      "desc": "Night-ops pilot figure with a violet visor. Numbered on the base."
     },
     "poster_rust_rising": {
       "name": "Poster: Rust Rising",
@@ -185,6 +203,15 @@
       "scrap": 0,
       "desc": "Old fight-night bill. Half the names on it are now champions."
     },
+    "poster_violet_hour": {
+      "name": "Poster: The Violet Hour",
+      "type": "collectible",
+      "category": "poster",
+      "tier": 4,
+      "sell": 260,
+      "scrap": 0,
+      "desc": "Midnight-premiere poster, printed with real amethyst dust in the ink."
+    },
     "gem_slag_opal": {
       "name": "Slag Opal",
       "type": "collectible",
@@ -243,6 +270,15 @@
       "sell": 170,
       "scrap": 0,
       "desc": "A sliver of light slides across it when you turn it."
+    },
+    "gem_amethyst_geode": {
+      "name": "Amethyst Geode",
+      "type": "collectible",
+      "category": "gem",
+      "tier": 4,
+      "sell": 340,
+      "scrap": 0,
+      "desc": "Split open to a cave of violet crystal. Cooled in a furnace that should have shattered it."
     },
     "watch_tin_stopwatch": {
       "name": "Tin Stopwatch",
@@ -304,6 +340,15 @@
       "scrap": 0,
       "desc": "Beeps on the hour. The hour it beeps is wrong."
     },
+    "watch_dusk_chrono": {
+      "name": "Dusk Chronograph",
+      "type": "collectible",
+      "category": "watch",
+      "tier": 4,
+      "sell": 320,
+      "scrap": 0,
+      "desc": "A night-shift chronograph with a purple sapphire crystal. Still keeps perfect time."
+    },
     "rust_key": {
       "name": "Rust Key",
       "type": "key",
@@ -330,6 +375,15 @@
       "scrap": 0,
       "opens_tier": 3,
       "desc": "Opens a Cipher Vault."
+    },
+    "amethyst_keycard": {
+      "name": "Amethyst Keycard",
+      "type": "key",
+      "tier": 4,
+      "sell": 160,
+      "scrap": 0,
+      "opens_tier": 4,
+      "desc": "Opens an Amethyst Lockup."
     },
     "gilded_key": {
       "name": "Gilded Key",
@@ -407,6 +461,17 @@
       "dig_table": "dig_t3",
       "desc": "Marks a buried cache on Rustfield. Bring it on a run there and a dig site shows on your minimap. Needs a digging arm."
     },
+    "tmap_rustfield_elite": {
+      "name": "Rustfield: Night Courier's Drop",
+      "type": "treasure_map",
+      "tier": 4,
+      "sell": 100,
+      "scrap": 0,
+      "map": "rustfield",
+      "zone": "red",
+      "dig_table": "dig_t4",
+      "desc": "Marks a buried courier drop in Rustfield's Red Yard. Bring it on a run there and a dig site shows on your minimap. Needs a digging arm."
+    },
     "tmap_rustfield_4": {
       "name": "Rustfield: Smuggler's Route",
       "type": "treasure_map",
@@ -450,6 +515,17 @@
       "zone": "outer",
       "dig_table": "dig_t3",
       "desc": "Marks a buried cache on Smelter Row. Bring it on a run there and a dig site shows on your minimap. Needs a digging arm."
+    },
+    "tmap_smelter_row_elite": {
+      "name": "Smelter Row: Foreman's Strongbox",
+      "type": "treasure_map",
+      "tier": 4,
+      "sell": 110,
+      "scrap": 0,
+      "map": "smelter_row",
+      "zone": "red",
+      "dig_table": "dig_t4",
+      "desc": "Marks a strongbox a foreman buried under Smelter Row's Red Yard. Bring it on a run there and a dig site shows on your minimap. Needs a digging arm."
     },
     "tmap_smelter_row_4": {
       "name": "Smelter Row: Smuggler's Route",
@@ -534,7 +610,7 @@
     }
   },
   "rooms": {
-    "_readme": "Locked rooms. DeployWorld seals `count` buildings per zone (most indoor container spots first). Each sealed building gets a room tier picked from `tiers`; its indoor containers roll that tier's table with cap = room tier, and a strongroom chest spawns inside. Keys of tier >= room tier open it (the lowest fitting key is used). Quest rooms are extra sealed buildings opened only by their named key, preferring their district.",
+    "_readme": "Locked rooms. DeployWorld seals `count` buildings per zone (most indoor container spots first). Each sealed building gets a room tier picked from `tiers`; its indoor containers roll that tier's table with cap = room tier, and a strongroom chest spawns inside. Keys of tier >= room tier open it (the lowest fitting key is used; Keyring is data-driven over opens_tier, 1..6 with Elite 4). Room ladder per map (2026-12-19 Elite pass): top rooms mostly on the later maps (Static Docks, the Crucible). Quest rooms are extra sealed buildings opened only by their named key, preferring their district.",
     "types": {
       "1": {
         "name": "Padlocked Storeroom",
@@ -550,6 +626,11 @@
         "name": "Cipher Vault",
         "table": "room_t3",
         "chest": "room_chest_t3"
+      },
+      "4": {
+        "name": "Amethyst Lockup",
+        "table": "room_t4",
+        "chest": "room_chest_t4"
       },
       "5": {
         "name": "Gilded Strongroom",
@@ -575,10 +656,10 @@
         "red": {
           "count": 3,
           "tiers": {
-            "2": 25,
-            "3": 40,
-            "5": 25,
-            "6": 10
+            "2": 30,
+            "3": 45,
+            "4": 20,
+            "5": 5
           }
         }
       },
@@ -588,15 +669,55 @@
           "tiers": {
             "1": 30,
             "2": 40,
-            "3": 25,
-            "5": 5
+            "3": 22,
+            "4": 8
           }
         },
         "red": {
           "count": 3,
           "tiers": {
             "3": 30,
-            "5": 40,
+            "4": 40,
+            "5": 25,
+            "6": 5
+          }
+        }
+      },
+      "static_docks": {
+        "outer": {
+          "count": 3,
+          "tiers": {
+            "2": 35,
+            "3": 40,
+            "4": 20,
+            "5": 5
+          }
+        },
+        "red": {
+          "count": 3,
+          "tiers": {
+            "3": 20,
+            "4": 35,
+            "5": 35,
+            "6": 10
+          }
+        }
+      },
+      "the_crucible": {
+        "outer": {
+          "count": 3,
+          "tiers": {
+            "3": 30,
+            "4": 40,
+            "5": 25,
+            "6": 5
+          }
+        },
+        "red": {
+          "count": 3,
+          "tiers": {
+            "4": 25,
+            "5": 45,
             "6": 30
           }
         }
@@ -612,8 +733,9 @@
         "red": {
           "count": 2,
           "tiers": {
-            "3": 60,
-            "5": 40
+            "3": 50,
+            "4": 35,
+            "5": 15
           }
         }
       }
@@ -636,8 +758,8 @@
         "zone": "red",
         "district": "Vault Works",
         "key": "warden_seal",
-        "tier": 5,
-        "table": "room_t5",
+        "tier": 4,
+        "table": "room_t4",
         "chest": "room_q_evidence",
         "lore": "Everything the Vault Warden confiscated, tagged and shelved."
       },
@@ -647,8 +769,8 @@
         "zone": "outer",
         "district": "",
         "key": "kiln_masters_key",
-        "tier": 5,
-        "table": "room_t5",
+        "tier": 4,
+        "table": "room_t4",
         "chest": "room_q_kiln",
         "lore": "Blueprints for alloys nobody has poured since the collapse."
       },
@@ -759,17 +881,22 @@
           "tier": 2
         },
         {
-          "w": 45,
+          "w": 40,
           "kind": "collectible",
           "tier": 3
         },
         {
-          "w": 20,
+          "w": 15,
+          "kind": "collectible",
+          "tier": 4
+        },
+        {
+          "w": 11,
           "kind": "collectible",
           "tier": 5
         },
         {
-          "w": 5,
+          "w": 4,
           "kind": "collectible",
           "tier": 6
         }
@@ -789,12 +916,17 @@
           "tier": 2
         },
         {
-          "w": 12,
+          "w": 11,
           "kind": "key",
           "tier": 3
         },
         {
           "w": 4,
+          "kind": "key",
+          "tier": 4
+        },
+        {
+          "w": 2,
           "kind": "key",
           "tier": 5
         },
@@ -814,17 +946,22 @@
           "tier": 2
         },
         {
-          "w": 30,
+          "w": 28,
           "kind": "treasure_map",
           "tier": 3
         },
         {
-          "w": 15,
+          "w": 12,
+          "kind": "treasure_map",
+          "tier": 4
+        },
+        {
+          "w": 7,
           "kind": "treasure_map",
           "tier": 5
         },
         {
-          "w": 5,
+          "w": 3,
           "kind": "treasure_map",
           "tier": 6
         }
@@ -936,7 +1073,7 @@
         {
           "w": 18,
           "kind": "part",
-          "tier": 5
+          "tier": 4
         },
         {
           "w": 22,
@@ -951,17 +1088,81 @@
         {
           "w": 8,
           "kind": "treasure_map",
-          "tier": 5
+          "tier": 4
         },
         {
           "w": 7,
+          "kind": "key",
+          "tier": 4
+        },
+        {
+          "kind": "attachment",
+          "tier": 4,
+          "w": 8
+        }
+      ]
+    },
+    "room_t4": {
+      "scrap": [
+        18,
+        35
+      ],
+      "rolls": 3,
+      "guaranteed": [
+        {
+          "kind": "table",
+          "id": "collectibles_high"
+        },
+        {
+          "kind": "part",
+          "tier": 4
+        }
+      ],
+      "entries": [
+        {
+          "w": 30,
+          "kind": "part",
+          "tier": 4
+        },
+        {
+          "w": 12,
+          "kind": "part",
+          "tier": 3
+        },
+        {
+          "w": 6,
+          "kind": "part",
+          "tier": 5
+        },
+        {
+          "w": 20,
+          "kind": "table",
+          "id": "valuables_high"
+        },
+        {
+          "w": 15,
+          "kind": "table",
+          "id": "collectibles_high"
+        },
+        {
+          "w": 8,
+          "kind": "treasure_map",
+          "tier": 4
+        },
+        {
+          "w": 6,
+          "kind": "key",
+          "tier": 4
+        },
+        {
+          "w": 3,
           "kind": "key",
           "tier": 5
         },
         {
           "kind": "attachment",
-          "tier": 5,
-          "w": 8
+          "tier": 4,
+          "w": 9
         }
       ]
     },
@@ -1148,7 +1349,7 @@
       "guaranteed": [
         {
           "kind": "part",
-          "tier": 5
+          "tier": 4
         },
         {
           "kind": "table",
@@ -1169,7 +1370,7 @@
         {
           "w": 20,
           "kind": "key",
-          "tier": 5
+          "tier": 4
         },
         {
           "w": 10,
@@ -1178,7 +1379,52 @@
         },
         {
           "kind": "attachment",
-          "tier": 5,
+          "tier": 4,
+          "w": 12
+        }
+      ]
+    },
+    "room_chest_t4": {
+      "rolls": 2,
+      "guaranteed": [
+        {
+          "kind": "part",
+          "tier": 4
+        },
+        {
+          "kind": "collectible",
+          "tier": 4
+        }
+      ],
+      "entries": [
+        {
+          "w": 35,
+          "kind": "table",
+          "id": "valuables_high"
+        },
+        {
+          "w": 25,
+          "kind": "crate",
+          "tier": 3
+        },
+        {
+          "w": 15,
+          "kind": "key",
+          "tier": 4
+        },
+        {
+          "w": 8,
+          "kind": "part",
+          "tier": 5
+        },
+        {
+          "w": 8,
+          "kind": "item",
+          "id": "null_shard"
+        },
+        {
+          "kind": "attachment",
+          "tier": 4,
           "w": 12
         }
       ]
@@ -1309,11 +1555,11 @@
       "guaranteed": [
         {
           "kind": "part",
-          "tier": 5
+          "tier": 4
         },
         {
           "kind": "collectible",
-          "tier": 5
+          "tier": 4
         },
         {
           "kind": "crate",
@@ -1329,16 +1575,16 @@
         {
           "w": 30,
           "kind": "key",
-          "tier": 5
+          "tier": 4
         },
         {
           "w": 30,
           "kind": "treasure_map",
-          "tier": 5
+          "tier": 4
         },
         {
           "kind": "attachment",
-          "tier": 5,
+          "tier": 4,
           "w": 20
         }
       ]
@@ -1348,7 +1594,7 @@
       "guaranteed": [
         {
           "kind": "part",
-          "tier": 5
+          "tier": 4
         },
         {
           "kind": "item",
@@ -1369,12 +1615,12 @@
         {
           "w": 50,
           "kind": "treasure_map",
-          "tier": 5
+          "tier": 4
         },
         {
           "w": 50,
           "kind": "key",
-          "tier": 5
+          "tier": 4
         }
       ]
     },
@@ -1550,7 +1796,7 @@
         {
           "w": 15,
           "kind": "part",
-          "tier": 5
+          "tier": 4
         },
         {
           "w": 12,
@@ -1564,8 +1810,57 @@
         },
         {
           "kind": "attachment",
-          "tier": 5,
+          "tier": 4,
           "w": 6
+        }
+      ]
+    },
+    "dig_t4": {
+      "scrap": [
+        35,
+        70
+      ],
+      "rolls": 3,
+      "guaranteed": [
+        {
+          "kind": "table",
+          "id": "collectibles_high"
+        },
+        {
+          "kind": "part",
+          "tier": 4
+        }
+      ],
+      "entries": [
+        {
+          "w": 35,
+          "kind": "table",
+          "id": "valuables_high"
+        },
+        {
+          "w": 25,
+          "kind": "part",
+          "tier": 4
+        },
+        {
+          "w": 6,
+          "kind": "part",
+          "tier": 5
+        },
+        {
+          "w": 12,
+          "kind": "key",
+          "tier": 4
+        },
+        {
+          "w": 10,
+          "kind": "crate",
+          "tier": 3
+        },
+        {
+          "kind": "attachment",
+          "tier": 4,
+          "w": 7
         }
       ]
     },
@@ -1857,7 +2152,7 @@
       {
         "w": 6,
         "kind": "key",
-        "tier": 5
+        "tier": 4
       }
     ],
     "crate_t4": [

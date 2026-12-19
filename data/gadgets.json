@@ -92,6 +92,15 @@
       "use": "self", "effect": "patch_nanites", "loot_only": true,
       "params": {"heal": 160.0, "seconds": 3.0}
     },
+    "violet_mender": {
+      "name": "Violet Mender",
+      "desc": "A purple-tinged repair swarm from an elite pit crew's kit. Heals between Surge Nanites and a Phoenix Swarm.",
+      "short": "VMD",
+      "color": [0.72, 0.42, 1.0],
+      "tier": 4, "stack": 2, "cooldown": 12.0, "price": 0, "craft": 0,
+      "use": "self", "effect": "patch_nanites", "loot_only": true,
+      "params": {"heal": 230.0, "seconds": 3.0}
+    },
     "phoenix_swarm": {
       "name": "Phoenix Swarm",
       "desc": "An ember-bright cloud of military nanites that rebuilds a shattered part almost from nothing.",
@@ -118,6 +127,15 @@
       "tier": 3, "stack": 2, "cooldown": 8.0, "price": 0, "craft": 0,
       "use": "throw", "effect": "lure_beacon", "loot_only": true,
       "params": {"radius": 90.0, "seconds": 20.0, "ping_every": 2.5, "investigate_seconds": 18.0}
+    },
+    "dusk_snare": {
+      "name": "Dusk Snare",
+      "desc": "Thrown. A violet capacitor web that holds bots longer than a shop Arc Snare and bites as it lets go.",
+      "short": "DSK",
+      "color": [0.68, 0.4, 1.0],
+      "tier": 4, "stack": 2, "cooldown": 8.0, "price": 0, "craft": 0,
+      "use": "throw", "effect": "arc_snare", "loot_only": true,
+      "params": {"radius": 7.5, "stun": 3.3, "damage": 14.0}
     },
     "tempest_snare": {
       "name": "Tempest Snare",

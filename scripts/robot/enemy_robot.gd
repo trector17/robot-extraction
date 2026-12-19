@@ -239,6 +239,38 @@ func _refresh_tag() -> void:
 func _process(_delta: float) -> void:
 	if dead:
 		_refresh_tag()
+	refresh_overhead_marks()
+
+
+# Tyler 12/18: "get rid of the icons above the enemy bots, unless we use an
+# echo ping". In a deployment (an EnemyDirector is running) a live bot's
+# name tag and C70 role glyph stay hidden until an Echo Ping reveals it
+# (CoreAbility.is_pinged: the ping's own radius and duration), then hide
+# again. Wreck tags (salvage info), bounty targets and always_tagged bots
+# (the Scrap Hauler) keep theirs. The "!" / "?" awareness cue is separate.
+var always_tagged: bool = false
+var _marks_managed: int = -1   # -1 unknown, 0 no director (hub, tests), 1 deployment
+
+
+func overhead_marks_shown() -> bool:
+	if dead or always_tagged or has_meta("bounty") or CoreAbility.is_pinged(self):
+		return true
+	return _marks_managed == 0
+
+
+func refresh_overhead_marks() -> void:
+	if _marks_managed < 0 and is_inside_tree():
+		_marks_managed = 1 if EnemyDirector.find(self) != null else 0
+	if _marks_managed != 1:
+		return
+	# Set every frame (the setters no-op when unchanged): a role change
+	# (AIBrain._apply_role) re-shows the glyph and must be hidden again.
+	var on := overhead_marks_shown()
+	if name_tag:
+		name_tag.visible = on
+	var g := get_node_or_null(EnemyRoles.GLYPH_NAME) as Sprite3D
+	if g:
+		g.visible = on and not dead and EnemyRoles.SHAPES.has(String(g.get_meta("role", "")))
 
 
 ## Map id for pocket loot: the deployment's map when there is one.

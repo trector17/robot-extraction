@@ -49,9 +49,9 @@ func _run() -> void:
 	Progression.reset()
 
 	# 1. The ladder in data.
-	check(MapDB.map_ids() == ["rustfield", "smelter_row", "static_docks", "the_crucible"], "ladder order: %s" % [MapDB.map_ids()])
+	check(MapDB.map_ids() == ["rustfield", "smelter_row", "static_docks", "the_crucible", "the_underworks", "moon_breakers"], "ladder order: %s" % [MapDB.map_ids()])
 	var lad := MapAccess.ladder()
-	check(lad.size() == 4 and String(lad[2]["name"]) == "Static Docks" and String(lad[3]["name"]) == "The Crucible", "ladder names the new maps")
+	check(lad.size() == 6 and String(lad[2]["name"]) == "Static Docks" and String(lad[3]["name"]) == "The Crucible", "ladder names the new maps")
 	check(_keys("rustfield").is_empty(), "Rustfield has no unlock rules")
 	check(_keys("static_docks") == ["extracts", "rank", "level", "map_extracts"], "Static Docks rules: %s" % [_keys("static_docks")])
 	check(_keys("the_crucible") == ["extracts", "rank", "level", "map_extracts", "boss_key"], "The Crucible rules: %s" % [_keys("the_crucible")])

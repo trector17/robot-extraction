@@ -137,12 +137,15 @@ static func run(t: Node, hub: Hub) -> void:
 	t.check(GameState.map_unlocked("smelter_row") and not GameState.map_unlocked("static_docks"), "5 extractions open Smelter Row but not the Docks")
 	t.check(FirstRun.next_unlock().begins_with("Static Docks map:") and not FirstRun.next_unlock().contains("Smelter Row"), "next unlock names the next locked rung, not an open map: %s" % FirstRun.next_unlock())
 	# Meet every rung's rules (data/maps.json map ladder).
-	GameState.extracts = 12
-	HubState.fame = FameRank.threshold(2)
-	Progression.xp = Progression.xp_for_level(10)
+	GameState.extracts = 24
+	HubState.fame = FameRank.threshold(3)
+	Progression.xp = Progression.xp_for_level(18)
 	HubState.stats["extracts_smelter_row"] = 3
 	HubState.stats["extracts_static_docks"] = 3
 	HubState.stats["boss_kills_static_docks"] = 1
+	HubState.stats["extracts_the_crucible"] = 3     # biomes: The Underworks rung
+	HubState.stats["extracts_the_underworks"] = 3   # biomes: Selene Breakers rung
+	HubState.stats["boss_kills_the_underworks"] = 1
 	var all_open := true
 	for mid in MapDB.map_ids():
 		all_open = all_open and GameState.map_unlocked(String(mid))

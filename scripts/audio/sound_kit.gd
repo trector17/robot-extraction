@@ -576,6 +576,10 @@ func update_context() -> void:
 		bed_targets = {"wind": wind * (0.6 if red else 1.0), "hum": 1.0 if red else 0.25}
 		if rain > 0.05:
 			bed_targets["rain"] = rain
+		var mid: Variant = w.get("map_id")   # biomes: cave machinery / lunar suit hum instead of wind
+		var bb := Biome.bed_targets(String(mid), red) if mid is String else {}
+		if not bb.is_empty():
+			bed_targets = bb
 		pad_target = 1.0
 		tension_target = 0.7 if red else 0.0
 		if in_combat():

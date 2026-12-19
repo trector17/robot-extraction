@@ -83,7 +83,7 @@ static func build_rows(w: Node) -> Array:
 	var zone := String(w.get("player_zone")) if w.get("player_zone") != null else "outer"
 	out.append({"key": "map", "label": "MAP", "color": CYAN,
 		"text": "%s · %s" % [String(m.get("name", map_id)), String(MapDB.zone(map_id, zone).get("name", "Outer Yard"))],
-		"sub": "Red Yard to the north: rival pilots, elite bots, better loot"})
+		"sub": Biome.briefing_line(map_id) if not Biome.is_surface(map_id) else "Red Yard to the north: rival pilots, elite bots, better loot"})  # biomes
 	# C61 yard condition
 	var cond: Dictionary = w.get("condition") if w.get("condition") is Dictionary else {}
 	if cond.is_empty() or YardConditions.is_quiet(cond):
@@ -96,7 +96,7 @@ static func build_rows(w: Node) -> Array:
 	if wx is Weather:
 		var we := wx as Weather
 		out.append({"key": "weather", "label": "WEATHER", "color": CYAN,
-			"text": "%s · %s" % [we.display_name, DeployWorld.time_of_day_label(we.hour)], "sub": we.description})
+			"text": "%s · %s" % [we.display_name, Biome.time_label(map_id, we.hour) if not Biome.is_surface(map_id) else DeployWorld.time_of_day_label(we.hour)], "sub": we.description})  # biomes
 	# C47 live exits
 	var names: Array = []
 	var lifts := 0

@@ -29,6 +29,9 @@ signal hit_landed(target: Robot, slot: String, amount: float, part_destroyed: bo
 signal weapon_fired(slot: String, from: Vector3, to: Vector3)
 
 const GRAVITY := 22.0
+## Gravity on the current map (Biome sets it per map, e.g. low on the Moon,
+## and puts it back to GRAVITY when the raid ends).
+static var world_gravity: float = GRAVITY
 const OVERHEAT_SHUTDOWN := 3.0
 const LEGS_DESTROYED_SPEED := 0.35
 const RAY_MASK := 1 | 4
@@ -276,7 +279,7 @@ func robot_tick(delta: float) -> void:
 	status.tick(delta)
 	weapons.tick(delta)
 	if not is_on_floor():
-		velocity.y -= GRAVITY * delta
+		velocity.y -= world_gravity * delta
 	else:
 		velocity.y = -0.5
 

@@ -128,6 +128,9 @@ static func info_text(p_map_id: String) -> String:
 	var cond := YardConditions.condition(p_map_id)  # C61: this run's yard condition
 	if not YardConditions.is_quiet(cond):
 		lines.append("Yard condition: [color=%s]%s[/color] - %s" % [Style.hex(Style.WARN), String(cond.get("name", "")), String(cond.get("short", ""))])
+	var biome_line := Biome.briefing_line(p_map_id)  # biomes: underground / lunar
+	if biome_line != "":
+		lines.append("[color=%s]%s[/color]" % [Style.hex(Style.WARN), biome_line])
 	var blurb := String(m.get("blurb", ""))
 	if blurb != "":
 		lines.append("[color=%s]%s[/color]" % [Style.hex(Style.TEXT_FAINT), blurb])
@@ -165,7 +168,7 @@ func _draw_preview() -> void:
 	var to_px := func(p: Vector2) -> Vector2:
 		return Vector2((p.x + hs) / (hs * 2.0), (p.y + hs) / (hs * 2.0)) * r.size
 	# PvE ground with faint district blocks.
-	preview.draw_rect(r.grow(-2), Color(0.2, 0.22, 0.15) if String(m.get("hazard", "")) == "" else Color(0.26, 0.17, 0.11))
+	preview.draw_rect(r.grow(-2), Biome.card_color(map_id, Color(0.2, 0.22, 0.15) if String(m.get("hazard", "")) == "" else Color(0.26, 0.17, 0.11)))  # biomes: cave / lunar ground
 	var grid := Color(1, 1, 1, 0.05)
 	for i in range(1, 6):
 		var t := r.size.x * i / 6.0

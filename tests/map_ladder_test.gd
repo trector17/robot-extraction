@@ -49,9 +49,9 @@ func _run() -> void:
 	Progression.reset()
 
 	# 1. The ladder in data.
-	check(MapDB.map_ids() == ["rustfield", "smelter_row", "static_docks", "the_crucible"], "ladder order: %s" % [MapDB.map_ids()])
+	check(MapDB.map_ids() == ["rustfield", "smelter_row", "static_docks", "the_crucible", "the_underworks", "moon_breakers"], "ladder order: %s" % [MapDB.map_ids()])
 	var lad := MapAccess.ladder()
-	check(lad.size() == 4 and String(lad[2]["name"]) == "Static Docks" and String(lad[3]["name"]) == "The Crucible", "ladder names the new maps")
+	check(lad.size() == 6 and String(lad[2]["name"]) == "Static Docks" and String(lad[3]["name"]) == "The Crucible", "ladder names the new maps")
 	check(_keys("rustfield").is_empty(), "Rustfield has no unlock rules")
 	check(_keys("static_docks") == ["extracts", "rank", "level", "map_extracts"], "Static Docks rules: %s" % [_keys("static_docks")])
 	check(_keys("the_crucible") == ["extracts", "rank", "level", "map_extracts", "boss_key"], "The Crucible rules: %s" % [_keys("the_crucible")])
@@ -99,7 +99,7 @@ func _run() -> void:
 	GameState.set_deploy_map("rustfield")
 	var lt_text := MapCard.ladder_text("rustfield")
 	check(lt_text.contains("MAP LADDER") and lt_text.contains("Rustfield[/b] · [color=") and lt_text.contains("OPEN"), "ladder marks Rustfield open")
-	check(lt_text.contains("Static Docks") and lt_text.contains("The Crucible") and lt_text.count("LOCKED") == 3, "ladder lists the 3 locked maps")
+	check(lt_text.contains("Static Docks") and lt_text.contains("The Crucible") and lt_text.contains("The Underworks") and lt_text.contains("Selene Breakers") and lt_text.count("LOCKED") == 5, "ladder lists the 5 locked maps")
 	check(lt_text.contains("0/3 extractions on Smelter Row") and lt_text.contains("boss key"), "ladder names each rung's rules")
 	var garage: Node = GarageScript.new()
 	add_child(garage)
@@ -107,7 +107,7 @@ func _run() -> void:
 	garage.refresh_all()
 	var card: MapCard = garage.map_card
 	check(card.ladder != null and card.ladder.is_visible_in_tree() and String(card.ladder.text).contains("Static Docks"), "the mech bay map card shows the ladder")
-	check(String(card.count_label.text) == "1/4 unlocked", "map card counts 1/4 unlocked (%s)" % card.count_label.text)
+	check(String(card.count_label.text) == "1/6 unlocked", "map card counts 1/6 unlocked (%s)" % card.count_label.text)
 	check(String(garage.map_button.tooltip_text).contains("Static Docks (Locked:"), "MAP button tooltip lists Static Docks' lock")
 	garage.queue_free()
 	await _frames(2)

@@ -386,6 +386,7 @@ func _make_enemy(type_id: String, entry: Dictionary, zone_id: String, pos: Vecto
 	var boss := bool(entry.get("boss", false))
 	if boss:
 		_make_big(e, float(entry.get("scale", 1.35)))
+	pos = clear_spot(pos)  # Tyler 12/18: never inside a wall (phantom scanner dots)
 	e.position = Vector3(pos.x, 0.3, pos.z)
 	e.rotation.y = rng.randf_range(-PI, PI)
 	e.use_steering = true
@@ -529,10 +530,11 @@ func _apply_weather() -> void:
 
 
 # ================================================================ alert
-func add_alert(amount: float, reason: String = "") -> void:
+func add_alert(amount: float, reason: String = "", at: Vector3 = Vector3.INF) -> void:
 	if amount > 0.0:
 		_last_alert_add = elapsed
 	_set_alert(alert + amount)
+	_note_alert_source(amount, at)  # Tyler 12/18: the hot zone has a place on the map
 	if reason != "" and amount >= 10.0:
 		_log("Alert +%d: %s" % [int(amount), reason])
 
@@ -566,11 +568,38 @@ func alert_percent() -> float:
 ## until the alert decays below exit_pct. Tuning: data/maps.json "hot_zone"
 ## (top level, a map may override with its own "hot_zone").
 const GROUP := "enemy_director"
-const DEFAULT_HOT_ZONE := {"enter_pct": 55.0, "exit_pct": 35.0, "scrap_mult": 1.25, "xp_mult": 1.2}
+const DEFAULT_HOT_ZONE := {"enter_pct": 55.0, "exit_pct": 35.0, "scrap_mult": 1.25, "xp_mult": 1.2, "map_radius": 60.0}
 
 var hot_zone: bool = false
 var hot_zone_count: int = 0           # times the yard went hot this run
 var _hot_cfg: Dictionary = {}
+## Tyler 12/18 ("hot zones should be marked on the map"): where the noise
+## that raised the alert came from, as an alert-weighted average of the
+## alert sources (player gunfire and searches at the player, kills at the
+## wreck). The maps draw the HOT ZONE as a circle of hot_cfg().map_radius
+## metres around it while the yard is hot. Vector3.INF until the first noise.
+var hot_center: Vector3 = Vector3.INF
+
+
+func _note_alert_source(amount: float, at: Vector3) -> void:
+	if amount <= 0.0:
+		return
+	if at == Vector3.INF:
+		var p := _player()
+		if p == null:
+			return
+		at = p.global_position
+	at.y = 0.0
+	var w := clampf(amount / maxf(alert, amount), 0.0, 1.0)
+	hot_center = at if hot_center == Vector3.INF else hot_center.lerp(at, w)
+
+
+## The HOT ZONE on the map: {"pos": Vector2 world xz, "radius": metres},
+## or {} while the yard is cold.
+func hot_zone_area() -> Dictionary:
+	if not hot_zone or hot_center == Vector3.INF:
+		return {}
+	return {"pos": Vector2(hot_center.x, hot_center.z), "radius": float(hot_cfg().get("map_radius", 60.0))}
 
 
 func _enter_tree() -> void:
@@ -676,6 +705,11 @@ func _wave_origin(p: Robot, dmin: float, dmax: float) -> Vector3:
 		pos.y = 0.0
 		if absf(pos.x) > half or absf(pos.z) > half:
 			continue
+		# Tyler 12/18 (phantom red dots): a blocked sight line also means
+		# "inside a building / cliff rock / container stack", and a wave
+		# spawned there sat in the wall, on the scanner but never seen.
+		if not spot_clear(pos) or _hits_safe_zone(pos, pos):
+			continue
 		if fallback == Vector3.INF:
 			fallback = pos
 		var q := PhysicsRayQueryParameters3D.create(p.chest_point(), pos + Vector3(0, 1.2, 0), 1, p.exclude_rids)
@@ -685,7 +719,51 @@ func _wave_origin(p: Robot, dmin: float, dmax: float) -> Vector3:
 		fallback = p.global_position + Vector3(dmin, 0, 0)
 		fallback.x = clampf(fallback.x, -half, half)
 		fallback.z = clampf(fallback.z, -half, half)
+		fallback = clear_spot(fallback)
 	return fallback
+
+
+## Tyler 12/18 (phantom red dots): true when a bot can stand at `pos` and be
+## seen: walkable ground (not the void past a cliff, a hill or water) and no
+## solid world geometry (building shell, cliff rock, container stack) at
+## body height. Without a physics world only the ground check runs.
+func spot_clear(pos: Vector3) -> bool:
+	if not TerrainFeatures.is_walkable(_world_dict(), pos, 1.0):
+		return false
+	if world == null or not world.is_inside_tree():
+		return true
+	var space := world.get_world_3d().direct_space_state
+	var q := PhysicsShapeQueryParameters3D.new()
+	var s := SphereShape3D.new()
+	s.radius = SPOT_RADIUS
+	q.shape = s
+	q.collision_mask = 1
+	for h in [0.9, 1.6]:
+		q.transform = Transform3D(Basis(), Vector3(pos.x, h, pos.z))
+		if not space.intersect_shape(q, 1).is_empty():
+			return false
+	return true
+
+
+const SPOT_RADIUS := 0.55   # about a bot's half width
+const SPOT_SEARCH := 16.0   # metres clear_spot looks around a blocked spot
+
+
+## `pos` if a bot fits there, else the nearest clear spot on rings around it
+## (up to SPOT_SEARCH m), else `pos` unchanged.
+func clear_spot(pos: Vector3) -> Vector3:
+	if spot_clear(pos):
+		return pos
+	var half := float(MapDB.get_map(map_id).get("half_size", 90)) - 6.0
+	var r := 2.0
+	while r <= SPOT_SEARCH:
+		for k in 12:
+			var a := TAU * k / 12.0
+			var c := Vector3(pos.x + cos(a) * r, pos.y, pos.z + sin(a) * r)
+			if absf(c.x) <= half and absf(c.z) <= half and spot_clear(c):
+				return c
+		r += 2.0
+	return pos
 
 
 func _steer_waves() -> void:
@@ -728,7 +806,7 @@ func _on_robot_died(r: Robot) -> void:
 			amt = float(alert_cfg["boss_kill"])
 		elif r is RivalRobot:
 			amt = float(alert_cfg["rival_kill"])
-		add_alert(amt * _zone_alert_mult(r.global_position), "")
+		add_alert(amt * _zone_alert_mult(r.global_position), "", r.global_position)
 		_bump_stat("boss_kills" if r.has_meta("boss") else ("rival_kills" if r is RivalRobot else "bots_destroyed"))
 		if r.has_meta("boss"):
 			_bump_stat("boss_kills_" + map_id)  # C65: the map ladder's boss key

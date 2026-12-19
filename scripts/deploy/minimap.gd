@@ -14,10 +14,7 @@ extends Control
 ## nodes are skipped quietly.
 
 const CORNER_SIZE := 220.0
-const CORNER_TOP := 150.0
-const CORNER_RIGHT := 16.0
-const CORNER_GAP := 10.0               # C16: space between the HUD's top-right block and the map
-const CORNER_BOTTOM_MARGIN := 90.0     # C16: never slide into the controls hint
+const CORNER_MARGIN := 16.0            # from the left and bottom screen edges (playtest 12/18)
 const CORNER_RADIUS_M := 90.0          # metres from centre to the square's edge
 const METRES_PER_PIXEL := 1.5          # static texture resolution
 const SCANNER_RANGE := 70.0            # enemies, * weather.scanner_mult
@@ -93,11 +90,11 @@ func _ready() -> void:
 	_corner.name = "Corner"
 	_corner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_corner.clip_contents = true
-	_corner.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_corner.offset_left = -CORNER_RIGHT - CORNER_SIZE
-	_corner.offset_right = -CORNER_RIGHT
-	_corner.offset_top = CORNER_TOP
-	_corner.offset_bottom = CORNER_TOP + CORNER_SIZE
+	_corner.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_corner.offset_left = CORNER_MARGIN
+	_corner.offset_right = CORNER_MARGIN + CORNER_SIZE
+	_corner.offset_top = -CORNER_MARGIN - CORNER_SIZE
+	_corner.offset_bottom = -CORNER_MARGIN
 	_corner.draw.connect(func() -> void: _draw_corner(_corner))
 	add_child(_corner)
 
@@ -205,14 +202,8 @@ func _process(delta: float) -> void:
 		set_full_open(false)
 	if _corner:
 		# C16: the corner map sits under the inventory and loot windows
-		# (they are on the HUD layer below this one, so hide it instead)...
+		# (they are on the HUD layer below this one, so hide it instead).
 		_corner.visible = not full_open and not modal
-		# ...and below the HUD's objective + cargo block, so raid-event lines
-		# never push "Nearest exit" or "Cargo" under the map.
-		var top := corner_top()
-		if absf(_corner.offset_top - top) > 0.5:
-			_corner.offset_top = top
-			_corner.offset_bottom = top + CORNER_SIZE
 	queue_redraw_all()
 
 
@@ -226,18 +217,6 @@ func _hud() -> Node:
 func _hud_modal_open() -> bool:
 	var h := _hud()
 	return h != null and h.has_method("modal_open") and bool(h.call("modal_open"))
-
-
-## Corner map top edge: CORNER_TOP, or just under the HUD's top-right block
-## when it grows past that, but never so low the map runs off the screen.
-func corner_top() -> float:
-	var top := CORNER_TOP
-	var h := _hud()
-	var box: Variant = h.get("top_right_box") if h != null else null
-	if box is Control and is_instance_valid(box) and (box as Control).is_visible_in_tree():
-		top = maxf(top, (box as Control).get_global_rect().end.y + CORNER_GAP)
-	var vh := get_viewport_rect().size.y if is_inside_tree() else 900.0
-	return minf(top, maxf(CORNER_TOP, vh - CORNER_BOTTOM_MARGIN - CORNER_SIZE))
 
 
 # ---------------------------------------------------------------- helpers

@@ -60,6 +60,9 @@ const REBINDABLE: Array = [
 	["vent", "Vent heat"],
 	["camera_toggle", "Toggle camera"],
 	["inventory", "Inventory"],
+	["raid_info", "Show raid clock"],
+	["zoom_in", "Zoom in (gun optic)"],
+	["zoom_out", "Zoom out (gun optic)"],
 ]
 
 ## Fixed keys that can't be bound to an action (pause, map, drop crate, run log).
@@ -102,7 +105,7 @@ const DEFAULTS := {
 	"hud_opacity": 1.0,
 	"ui_scale": 1.0,
 	"close_window_on_hit": false, # C17: a hit closes the loot window / Tab inventory
-	"show_compass": true,       # C105: compass strip under the raid clock
+	"show_compass": true,       # C105: compass strip, top centre
 	"edge_chevrons": true,      # C105: off-screen chevrons for exits, your wreck, objectives
 	# accessibility (C55, scripts/ui/a11y.gd)
 	"text_scale": 1.0,          # HUD / menu / tooltip text, A11y.TEXT_SCALE_MIN..MAX
@@ -702,6 +705,8 @@ static func event_to_dict(ev: InputEvent) -> Dictionary:
 	if ev is InputEventKey:
 		var k := ev as InputEventKey
 		var code := k.physical_keycode if k.physical_keycode != KEY_NONE else k.keycode
+		if code == KEY_ALT and k.location != KEY_LOCATION_UNSPECIFIED:
+			return {"key": int(code), "loc": int(k.location)}  # left Alt is not AltGr
 		return {"key": int(code)}
 	if ev is InputEventMouseButton:
 		return {"mouse": int((ev as InputEventMouseButton).button_index)}
@@ -714,6 +719,7 @@ static func dict_to_event(d: Variant) -> InputEvent:
 	if d.has("key"):
 		var k := InputEventKey.new()
 		k.physical_keycode = int(d["key"]) as Key
+		k.location = int(d.get("loc", 0)) as KeyLocation
 		return k
 	if d.has("mouse"):
 		var m := InputEventMouseButton.new()
@@ -724,7 +730,8 @@ static func dict_to_event(d: Variant) -> InputEvent:
 
 static func event_label(d: Dictionary) -> String:
 	if d.has("key"):
-		return OS.get_keycode_string(int(d["key"]) as Key)
+		var side: String = ["", "Left ", "Right "][clampi(int(d.get("loc", 0)), 0, 2)]
+		return side + OS.get_keycode_string(int(d["key"]) as Key)
 	if d.has("mouse"):
 		match int(d["mouse"]):
 			MOUSE_BUTTON_LEFT: return "Left Mouse"

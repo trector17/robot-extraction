@@ -19,6 +19,8 @@ extends RefCounted
 ##   toggle_map (tactical map)     M              | D-pad up
 ##   drop_crate (carried crate)    G              | R3
 ##   log_history (hold: run log)   L              | L3
+##   raid_info (raid clock panel)  Left Alt       | with L3
+##   zoom_in / zoom_out (optic)    Wheel up/down  | none
 ## Registered elsewhere: gadget_use RB, gadget_cycle D-pad right / left
 ## (GadgetInput), core_ability View tap (AbilityInput), and the View-hold
 ## layer for gadget slots 1-4 (PadChords). The full table with notes lives in
@@ -37,12 +39,14 @@ const ALL_ACTIONS: Array[String] = [
 ]
 ## Actions that must work on a gamepad (the test checks each has a joypad event).
 const GAMEPAD_ACTIONS: Array[String] = ALL_ACTIONS
+## Keyboard / mouse only: every pad button already has a job.
+const KBM_ACTIONS: Array[String] = ["raid_info", "zoom_in", "zoom_out"]
 
 
 static func register_actions() -> void:
 	var move_dz := ControlsConfig.num("input", "move_deadzone", 0.2)
 	var trig_dz := ControlsConfig.num("input", "trigger_deadzone", 0.3)
-	for a in ALL_ACTIONS:
+	for a in ALL_ACTIONS + KBM_ACTIONS:
 		_ensure(a)
 	for a in ["move_forward", "move_back", "move_left", "move_right"]:
 		InputMap.action_set_deadzone(a, move_dz)
@@ -67,8 +71,11 @@ static func register_actions() -> void:
 	_key("toggle_map", KEY_M)
 	_key("drop_crate", KEY_G)
 	_key("log_history", KEY_L)
+	_key("raid_info", KEY_ALT, KEY_LOCATION_LEFT)  # left only: right Alt is AltGr on many layouts
 	_mouse("fire_left", MOUSE_BUTTON_LEFT)
 	_mouse("fire_right", MOUSE_BUTTON_RIGHT)
+	_mouse("zoom_in", MOUSE_BUTTON_WHEEL_UP)
+	_mouse("zoom_out", MOUSE_BUTTON_WHEEL_DOWN)
 
 	# Gamepad (device -1 = any pad)
 	_axis("move_left", JOY_AXIS_LEFT_X, -1.0)
@@ -123,9 +130,10 @@ static func _add(action: String, ev: InputEvent) -> void:
 		InputMap.action_add_event(action, ev)
 
 
-static func _key(action: String, key: Key) -> void:
+static func _key(action: String, key: Key, location: KeyLocation = KEY_LOCATION_UNSPECIFIED) -> void:
 	var ev := InputEventKey.new()
 	ev.physical_keycode = key
+	ev.location = location
 	_add(action, ev)
 
 

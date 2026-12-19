@@ -2,7 +2,7 @@ class_name CompassStrip
 extends Control
 ## C105 (improvements H51): compass strip + off-screen chevrons for a run.
 ##
-## Strip (top centre, under the raid clock): a heading tape that turns with
+## Strip (top centre, the top slot): a heading tape that turns with
 ## the camera. N / NE / E ... letters and ticks on top, a row of marker icons
 ## under them for live exits, tracked objectives (pinned raid events: vault,
 ## bounty, courier uplink, hauler, last lift), pinged loot (survey reveals,
@@ -16,8 +16,8 @@ extends Control
 ## ellipse keeps them clear of the corner minimap and the side panels (C16).
 ##
 ## Lives on the HUD layer (so HUD opacity applies and the inventory / loot
-## windows cover it). The boss bar and HOT ZONE tag stack under it through
-## stack_offset(). Settings > Interface: "show_compass", "edge_chevrons".
+## windows cover it). The raid clock panel (while shown), the boss bar and the
+## HOT ZONE tag stack under it through strip_bottom() and stack_top(). Settings > Interface: "show_compass", "edge_chevrons".
 ## Tuning: data/compass.json.
 
 const CFG_PATH := "res://data/compass.json"
@@ -28,7 +28,9 @@ const DEFAULTS := {
 }
 const H := 54.0
 const GAP := 6.0
-const TOP_NO_CLOCK := 12.0
+const TOP := 12.0
+const SIDE_CLEAR := 438.0   # the objective block reaches 430 px in from the right edge
+const MIN_WIDTH := 240.0
 const CARDINALS := ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 const C_FRAME := Color(0.55, 0.95, 1.0)
 const C_TICK := Color(0.75, 0.9, 0.92)
@@ -139,14 +141,33 @@ static func half_hfov(cam: Camera3D, vp_size: Vector2) -> float:
 	return rad_to_deg(atan(tan(v) * aspect))
 
 
-## Extra top offset for widgets stacked under the strip (boss bar, HOT ZONE).
-static func stack_offset(parent: Node) -> float:
-	if parent == null:
-		return 0.0
-	var c := parent.get_node_or_null("CompassStrip") as CompassStrip
+## Top edge for what comes right under the strip (the raid clock panel): the
+## top slot itself while the strip is off.
+static func strip_bottom(parent: Node) -> float:
+	var c := parent.get_node_or_null("CompassStrip") as CompassStrip if parent != null else null
 	if c == null or not c.visible or not c.strip_on():
-		return 0.0
-	return H + GAP
+		return TOP
+	return TOP + H + GAP
+
+
+## Top edge for widgets under the strip and, while it shows, the raid clock
+## panel (boss bar, HOT ZONE tag).
+static func stack_top(parent: Node) -> float:
+	var top := strip_bottom(parent)
+	var clock := parent.get_node_or_null("RaidClockWidget") as Control if parent != null else null
+	if clock != null and clock.visible:
+		top += clock.size.y + GAP
+	return top
+
+
+## Top edge under everything in the top-centre stack (the handler radio).
+static func stack_end(parent: Node) -> float:
+	var top := stack_top(parent)
+	for n in ["BossBar", "HotZoneBadge"]:
+		var c := parent.get_node_or_null(n) as Control if parent != null else null
+		if c != null and c.visible:
+			top = maxf(top, c.offset_bottom + GAP)
+	return top
 
 
 # ----------------------------------------------------------------- state
@@ -207,16 +228,10 @@ func chevrons() -> Array:
 
 
 func strip_rect() -> Rect2:
-	var w := num("strip_width")
 	var vw := get_viewport_rect().size.x if is_inside_tree() else 1600.0
-	return Rect2(Vector2((vw - w) * 0.5, _strip_top()), Vector2(w, H))
-
-
-func _strip_top() -> float:
-	var clock := hud.get_node_or_null("RaidClockWidget") as Control if hud != null and is_instance_valid(hud) else null
-	if clock != null and clock.visible:
-		return clock.offset_bottom + GAP
-	return TOP_NO_CLOCK
+	# A narrow canvas shortens the tape so it stays clear of the objective block.
+	var w := minf(num("strip_width"), maxf(MIN_WIDTH, vw - 2.0 * SIDE_CLEAR))
+	return Rect2(Vector2((vw - w) * 0.5, TOP), Vector2(w, H))
 
 
 # ---------------------------------------------------------------- markers

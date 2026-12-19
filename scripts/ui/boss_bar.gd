@@ -13,7 +13,6 @@ extends Control
 
 const W := 640.0
 const H := 92.0
-const TOP := 96.0
 const SCAN_EVERY := 0.4
 const DOWN_SHOW := 3.0
 const C_GOLD := Color(1.0, 0.75, 0.15)
@@ -44,8 +43,8 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_CENTER_TOP)
 	offset_left = -W * 0.5
 	offset_right = W * 0.5
-	offset_top = TOP
-	offset_bottom = TOP + H
+	offset_top = CompassStrip.TOP
+	offset_bottom = CompassStrip.TOP + H
 	visible = false
 
 
@@ -75,7 +74,7 @@ func _process(delta: float) -> void:
 	visible = boss != null and (boss.dead or (fight != null and fight.engaged()))
 	if not visible:
 		return
-	var top := TOP + CompassStrip.stack_offset(get_parent())  # C105: under the compass strip
+	var top := CompassStrip.stack_top(get_parent())  # C105: under the compass strip (and the raid clock panel)
 	if absf(offset_top - top) > 0.5:
 		offset_top = top
 		offset_bottom = top + H

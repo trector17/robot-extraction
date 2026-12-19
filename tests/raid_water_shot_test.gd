@@ -174,7 +174,7 @@ func _bot(arena: Node3D, lo: Dictionary, team: String, pos: Vector3, face: Vecto
 	r.display_name = "%s bot" % team
 	r.setup(lo, team, false)
 	arena.add_child(r)
-	r.global_position = pos + Vector3(0, 0.3, 0)
+	r.global_position = Vector3(pos.x, WorldGen.surface_at(pos), pos.z) + Vector3(0, 0.3, 0)   # 12-18 relief: stand on the ground
 	r.look_at(Vector3(face.x, r.global_position.y, face.z), Vector3.UP)
 	return r
 
@@ -237,8 +237,16 @@ func _test_weapons_across_river() -> void:
 	for case in [[SHOOTER, "weapon_l", "hitscan rifle", 20], [SHOOTER, "weapon_r", "ion laser beam", 30],
 			[ARC, "weapon_r", "tesla arc", 30], [HEAVY, "weapon_l", "slug cannon (projectile)", 1],
 			[HEAVY, "weapon_r", "rocket pod (splash)", 1]]:
-		var s := _bot(arena, case[0], "player", a, b)
-		var t := _bot(arena, TARGET, "enemy", b, a)
+		# The 22 m tesla arc can't cross the 12-18 rivers from the usual banks
+		# (18 m water + 9 m of bank): it stands 1.5 m from the water's edge instead.
+		var sa := a
+		var sb := b
+		if case[2] == "tesla arc":
+			var near: float = minf(float(spot["width"]) * 0.5 + 1.5, 10.5)
+			sa = (spot["p"] as Vector3) - (spot["n"] as Vector3) * near
+			sb = (spot["p"] as Vector3) + (spot["n"] as Vector3) * near
+		var s := _bot(arena, case[0], "player", sa, sb)
+		var t := _bot(arena, TARGET, "enemy", sb, sa)
 		t.health_mult = 50.0
 		await _frames(4)
 		var kind := s.weapons.behaviour(case[1])

@@ -74,7 +74,7 @@ func build_route() -> Array:
 		for i in nodes.size():
 			if (nodes[i] as Vector3).distance_to(p) < 4.0:
 				return i
-		nodes.append(Vector3(p.x, 0, p.z))
+		nodes.append(Vector3(p.x, WorldGen.surface_at(p), p.z))  # relief-aware
 		adj[nodes.size() - 1] = []
 		return nodes.size() - 1
 	for r in wi.get("roads", []):

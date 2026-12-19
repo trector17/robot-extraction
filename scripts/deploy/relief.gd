@@ -1,0 +1,700 @@
+class_name TerrainRelief
+extends RefCounted
+## Real ground elevation for deployment maps (Tyler 12-18: "add hills,
+## valleys ... the maps are currently one dimensional").
+##
+## Data: maps.json terrain.relief (plus the existing terrain.hills block):
+##   "relief": {
+##     "amplitude": 6.0,          rolling ground, +/- metres, in open land only
+##     "frequency": 0.004,
+##     "blend": [8, 30],          flat within 8 m of developed ground, full relief past 30 m
+##     "rough_styles": ["scrapheap"],  district styles that roll with the land (not flattened)
+##     "canyons": [{"name": "Rust Gulch", "points": [[x, z], ...], "width": 26,
+##                  "depth": 9, "steep": true, "ramp": 34}]
+##   }
+## Developed ground (districts, roads, gates, extracts, water, set pieces,
+## keep-clear circles) stays flat at y = 0, so buildings and everything the
+## older systems place at y = 0 still sit on the ground. Relief rolls in
+## the open land between districts; hills are real heightfield summits you
+## can drive up; canyons cut sunken paths that dive under the roads (the
+## road crosses on an overpass deck).
+##
+## A height grid (STEP m) is the single source of truth: the ground mesh
+## (one MeshInstance3D per 80 m chunk, smooth normals), the collision
+## (a box per flat chunk, a trimesh per relief chunk), WorldGen.ground_height
+## and the occupancy grid (too-steep cells become SOLID, sloped ones SLOPE
+## so buildings keep to flat pads) all read it. Quads can be cut out as
+## holes (hangar ramps, see LevelFeatures).
+
+const STEP := 4.0
+const STEEP_DEG := 38.0          # steeper quads are walls on the occupancy grid
+const FLAT_EPS := 0.12
+const GROUND_RANGE := 900.0      # ground / road chunks: only the far side of the map is culled
+
+const ROCK := Color(0.4, 0.35, 0.3)
+const ROCK_DARK := Color(0.29, 0.26, 0.23)
+
+
+# =====================================================================
+# Height field
+# =====================================================================
+static func enabled(t: Dictionary) -> bool:
+	return t.has("relief")
+
+
+static func build(g, t: Dictionary) -> void:
+	var r: Dictionary = t.get("relief", {})
+	var half: float = g.half
+	var n := int(round(half * 2.0 / STEP)) + 1
+	var h := PackedFloat32Array()
+	h.resize(n * n)
+	h.fill(0.0)
+	var holes := PackedByteArray()
+	holes.resize((n - 1) * (n - 1))
+	holes.fill(0)
+	var rel := {"n": n, "step": STEP, "origin": -half, "h": h, "holes": holes, "hole_rects": []}
+	g.info["relief"] = rel
+	g.info["decks"] = []
+
+	# --- distance (m) from every sample to developed ground
+	var dist := _dev_distance(g, n, half, r.get("rough_styles", ["scrapheap"]))
+	var b: Array = r.get("blend", [8, 30])
+	var b0 := float(b[0])
+	var b1 := float(b[1])
+
+	# --- rolling relief
+	var noise := FastNoiseLite.new()
+	noise.seed = g.rng.randi()
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	noise.frequency = float(r.get("frequency", 0.004))
+	noise.fractal_octaves = 3
+	noise.fractal_gain = 0.45
+	var amp := float(r.get("amplitude", 6.0))
+	for iz in n:
+		for ix in n:
+			var i := iz * n + ix
+			var m := smoothstep(b0, b1, dist[i])
+			if m <= 0.0:
+				continue
+			var x := -half + ix * STEP
+			var z := -half + iz * STEP
+			var v := noise.get_noise_2d(x, z)
+			# valleys run a little deeper than the rises are tall
+			v = v * 1.25 if v < 0.0 else v
+			h[i] = amp * v * m
+
+	# --- hills: real summits (named landmarks), placed in open land
+	_hills(g, t.get("hills", {}), dist, n, half, b0)
+	# --- canyons that dive under the roads
+	for c in r.get("canyons", []):
+		_canyon(g, c, dist, n, half, b0)
+
+	_mark_grid(g, n, half)
+
+
+## Chamfer distance transform over the sample grid. Seeds: void, any
+## non-free occupancy cell, district rects (grown a little).
+static func _dev_distance(g, n: int, half: float, rough: Array) -> PackedFloat32Array:
+	var d := PackedFloat32Array()
+	d.resize(n * n)
+	var big := 1e6
+	var rects: Array = []
+	for ds in g.districts:
+		if not rough.has(String(ds["style"])):   # scrap heaps roll with the land
+			rects.append((ds["rect"] as Rect2).grow(6.0))
+	for iz in n:
+		for ix in n:
+			var x := -half + ix * STEP
+			var z := -half + iz * STEP
+			var p := Vector3(x, 0, z)
+			var dev := false
+			if absf(x) >= half - 1.0 or absf(z) >= half - 1.0 or TerrainFeatures.in_void(g.info, p, 2.0):
+				dev = true
+			elif g.cell(x, z) != WorldGen.FREE:
+				dev = true
+			else:
+				for rr in rects:
+					if (rr as Rect2).has_point(Vector2(x, z)):
+						dev = true
+						break
+			d[iz * n + ix] = 0.0 if dev else big
+	var o := STEP
+	var dg := STEP * 1.4142
+	for iz in n:
+		for ix in n:
+			var i := iz * n + ix
+			var v := d[i]
+			if ix > 0:
+				v = minf(v, d[i - 1] + o)
+			if iz > 0:
+				v = minf(v, d[i - n] + o)
+				if ix > 0:
+					v = minf(v, d[i - n - 1] + dg)
+				if ix < n - 1:
+					v = minf(v, d[i - n + 1] + dg)
+			d[i] = v
+	for iz in range(n - 1, -1, -1):
+		for ix in range(n - 1, -1, -1):
+			var i := iz * n + ix
+			var v := d[i]
+			if ix < n - 1:
+				v = minf(v, d[i + 1] + o)
+			if iz < n - 1:
+				v = minf(v, d[i + n] + o)
+				if ix < n - 1:
+					v = minf(v, d[i + n + 1] + dg)
+				if ix > 0:
+					v = minf(v, d[i + n - 1] + dg)
+			d[i] = v
+	return d
+
+
+static func _sample_i(n: int, half: float, p: Vector3) -> int:
+	var ix := clampi(int(round((p.x + half) / STEP)), 0, n - 1)
+	var iz := clampi(int(round((p.z + half) / STEP)), 0, n - 1)
+	return iz * n + ix
+
+
+static func _hills(g, hs: Dictionary, dist: PackedFloat32Array, n: int, half: float, b0: float) -> void:
+	var count := int(hs.get("count", 0))
+	if count <= 0:
+		return
+	g.info["hills"] = []
+	var style: Dictionary = TerrainFeatures.HILL_STYLE.get(String(hs.get("style", "earth")), TerrainFeatures.HILL_STYLE["earth"])
+	var rr: Array = hs.get("radius", [30, 55])
+	var hh: Array = hs.get("height", [7, 13])
+	var names: Array = hs.get("names", [])
+	var h: PackedFloat32Array = g.info["relief"]["h"]
+	var placed: Array = []
+	for attempt in count * 80:
+		if placed.size() >= count:
+			break
+		var shrink := 1.0 - minf(float(attempt) / float(count * 80), 0.55)
+		var r: float = g.rf(float(rr[0]), float(rr[1])) * shrink
+		var p := Vector3(g.rf(-half + r + 10, half - r - 10), 0, g.rf(-half + r + 10, half - r - 10))
+		if absf(p.z - g.wall_z) < r + 12.0 or g.in_keep(p, r + 8.0) or TerrainFeatures.in_void(g.info, p, r * 0.6):
+			continue
+		if dist[_sample_i(n, half, p)] < r * 0.55 + b0:
+			continue
+		var clash := false
+		for q in placed:
+			if (q[0] as Vector3).distance_to(p) < r + float(q[1]) + 24.0:
+				clash = true
+				break
+		if clash:
+			continue
+		# steepest flank about 26 degrees: h * pi / (2 r) <= tan(26)
+		var height: float = minf(g.rf(float(hh[0]), float(hh[1])), r * 0.31)
+		var sx: float = g.rf(0.8, 1.0)
+		var sz: float = g.rf(0.8, 1.0)
+		var rot: float = g.rf(0, TAU)
+		var i0 := clampi(int(floor((p.x - r + half) / STEP)), 0, n - 1)
+		var i1 := clampi(int(ceil((p.x + r + half) / STEP)), 0, n - 1)
+		var j0 := clampi(int(floor((p.z - r + half) / STEP)), 0, n - 1)
+		var j1 := clampi(int(ceil((p.z + r + half) / STEP)), 0, n - 1)
+		for iz in range(j0, j1 + 1):
+			for ix in range(i0, i1 + 1):
+				var x := -half + ix * STEP - p.x
+				var z := -half + iz * STEP - p.z
+				var lx := (x * cos(rot) + z * sin(rot)) / sx
+				var lz := (-x * sin(rot) + z * cos(rot)) / sz
+				var tt := Vector2(lx, lz).length() / r
+				if tt >= 1.0:
+					continue
+				var i := iz * n + ix
+				var m := smoothstep(b0, b0 + r * 0.45, dist[i])
+				var bump := height * (0.5 + 0.5 * cos(PI * tt))
+				h[i] = maxf(h[i], h[i] * (1.0 - m) + (maxf(h[i], 0.0) * 0.4 + bump) * m)
+		placed.append([p, r])
+		var nm := String(names[placed.size() - 1]) if placed.size() - 1 < names.size() else ""
+		(g.info["hills"] as Array).append({"pos": p, "radius": r, "height": height, "name": nm, "walkable": true})
+		if nm != "":
+			g.landmark(nm, p)
+	# summit heights as built, and dressing (boulders, masts)
+	for hd in g.info["hills"]:
+		var c: Vector3 = hd["pos"]
+		var top := height_at(g.info, c)
+		hd["height"] = top
+		_hill_dress(g, c, float(hd["radius"]), top, style)
+
+
+static func _hill_dress(g, c: Vector3, r: float, top: float, hs: Dictionary) -> void:
+	g.fam = "rock"
+	for k in g.ri(5, 9):
+		var a: float = g.rf(0, TAU)
+		var tt: float = g.rf(0.35, 0.85)
+		var bp := c + Vector3(cos(a) * r * tt, 0, sin(a) * r * tt)
+		bp.y = height_at(g.info, bp)
+		var s: float = g.rf(1.0, 2.6)
+		g.sbox(g.xf(bp + Vector3(0, s * 0.25, 0), g.rf(0, TAU), g.rf(-0.3, 0.3), g.rf(-0.3, 0.3)), Vector3(s * 1.5, s, s * 1.2), g.jit(hs["rock"], 0.1))
+		g.obstacle(bp, s * 0.8)
+	if top > 6.0:
+		var tp := c + Vector3(0, top, 0)
+		g.fam = "steel"
+		g.vbox(g.xf(tp + Vector3(0, 5.0, 0)), Vector3(0.35, 10.0, 0.35), Color(0.3, 0.28, 0.26))
+		g.vbox(g.xf(tp + Vector3(0, 8.5, 0), g.rf(0, TAU)), Vector3(3.0, 0.18, 0.18), Color(0.3, 0.28, 0.26))
+		g.fam = "concrete"
+		g.sbox(g.xf(tp + Vector3(0, 0.3, 0)), Vector3(2.6, 1.0, 2.6), Color(0.44, 0.43, 0.4))
+		g.gbox(g.xf(tp + Vector3(0, 10.2, 0)), Vector3(0.45, 0.45, 0.45), Color(1.0, 0.15, 0.08))
+
+
+## A sunken path: carved below the relief, steep-walled or a soft valley,
+## ramping up at both ends. Where a road crosses at a decent angle the
+## road stays on an overpass deck and the canyon runs underneath.
+static func _canyon(g, c: Dictionary, dist: PackedFloat32Array, n: int, half: float, b0: float) -> void:
+	var pts := TerrainFeatures._sample_path(c.get("points", []), true, 4.0)
+	if pts.size() < 2:
+		return
+	var width := float(c.get("width", 24.0))
+	var depth := float(c.get("depth", 8.0))
+	var steep := bool(c.get("steep", true))
+	var ramp := float(c.get("ramp", 34.0))
+	var cname := String(c.get("name", "Gulch"))
+	var hw := width * 0.5
+	var arc := PackedFloat32Array([0.0])
+	for i in range(1, pts.size()):
+		arc.append(arc[i - 1] + (pts[i] as Vector3).distance_to(pts[i - 1]))
+	var L: float = arc[arc.size() - 1]
+	# --- overpasses where roads cross
+	var decks: Array = []
+	for rd in g.info["roads"]:
+		var a: Vector3 = rd["from"]
+		var b: Vector3 = rd["to"]
+		var a2 := Vector2(a.x, a.z)
+		var b2 := Vector2(b.x, b.z)
+		for i in pts.size() - 1:
+			var p2 := Vector2((pts[i] as Vector3).x, (pts[i] as Vector3).z)
+			var q2 := Vector2((pts[i + 1] as Vector3).x, (pts[i + 1] as Vector3).z)
+			var hit: Variant = Geometry2D.segment_intersects_segment(a2, b2, p2, q2)
+			if hit == null:
+				continue
+			var s: float = arc[i] + p2.distance_to(hit)
+			if s < ramp * 0.6 or s > L - ramp * 0.6:
+				continue   # near the canyon's ends it is shallow: the road just dips
+			var rdir := (b2 - a2).normalized()
+			var cdir := (q2 - p2).normalized()
+			var sn := absf(rdir.cross(cdir))
+			if sn < 0.55:
+				continue   # too glancing for a deck: the canyon fades out under the road
+			var hp: Vector2 = hit
+			var dl := minf(width / sn + 10.0, 64.0)
+			decks.append({"pos": Vector3(hp.x, 0, hp.y), "dir": Vector3(rdir.x, 0, rdir.y), "len": dl,
+				"width": float(rd["width"]) + 1.2, "road": rd})
+	# --- carve (stamp per path segment, nearest segment wins)
+	var best := PackedFloat32Array()
+	best.resize(n * n)
+	best.fill(1e9)
+	var bpar := PackedFloat32Array()
+	bpar.resize(n * n)
+	var touched: Dictionary = {}
+	for i in pts.size() - 1:
+		var a: Vector3 = pts[i]
+		var b: Vector3 = pts[i + 1]
+		var lo := Vector2(minf(a.x, b.x), minf(a.z, b.z)) - Vector2(hw + 6, hw + 6)
+		var hi := Vector2(maxf(a.x, b.x), maxf(a.z, b.z)) + Vector2(hw + 6, hw + 6)
+		for iz in range(clampi(int(floor((lo.y + half) / STEP)), 0, n - 1), clampi(int(ceil((hi.y + half) / STEP)), 0, n - 1) + 1):
+			for ix in range(clampi(int(floor((lo.x + half) / STEP)), 0, n - 1), clampi(int(ceil((hi.x + half) / STEP)), 0, n - 1) + 1):
+				var sp := Vector2(-half + ix * STEP, -half + iz * STEP)
+				var q := Geometry2D.get_closest_point_to_segment(sp, Vector2(a.x, a.z), Vector2(b.x, b.z))
+				var dd := q.distance_to(sp)
+				var k := iz * n + ix
+				if dd < best[k]:
+					best[k] = dd
+					bpar[k] = arc[i] + q.distance_to(Vector2(a.x, a.z))
+					touched[k] = true
+	var h: PackedFloat32Array = g.info["relief"]["h"]
+	var fl := FastNoiseLite.new()
+	fl.seed = g.rng.randi()
+	fl.frequency = 0.05
+	for k in touched:
+		var dd: float = best[k]
+		if dd > hw + 4.0:
+			continue
+		var across: float
+		if steep:
+			across = 1.0 - smoothstep(hw - 2.5, hw + 1.5, dd)
+		else:
+			across = 0.5 + 0.5 * cos(PI * clampf(dd / (hw + 4.0), 0.0, 1.0))
+		var s: float = bpar[k]
+		var along := clampf(minf(s, L - s) / maxf(ramp, 1.0), 0.0, 1.0)
+		along = along * along * (3.0 - 2.0 * along)
+		var ix: int = k % n
+		var iz: int = k / n
+		var sp := Vector3(-half + ix * STEP, 0, -half + iz * STEP)
+		# developed ground keeps the canyon out, except right under a deck
+		var keep := smoothstep(2.0, 10.0, dist[k])
+		for dk in decks:
+			if _in_deck(dk, sp, 3.0):
+				keep = 1.0
+		# never under a cliff face, the water or a keep-clear circle
+		if TerrainFeatures.in_void(g.info, sp, 1.0) or g.in_keep(sp, 4.0):
+			keep = 0.0
+		var cv: int = g.cell(sp.x, sp.z)
+		if cv == WorldGen.SOLID or cv == WorldGen.BRIDGE or cv == WorldGen.RESERVED:
+			keep = 0.0
+		var dep := depth * across * along * keep
+		if dep <= 0.05:
+			continue
+		dep += fl.get_noise_2d(sp.x, sp.z) * 0.6 * across * along * keep
+		h[k] = minf(h[k], -dep)
+	if not g.info.has("canyons"):
+		g.info["canyons"] = []
+	(g.info["canyons"] as Array).append({"name": cname, "points": pts, "width": width, "depth": depth, "steep": steep})
+	g.landmark(cname, pts[pts.size() / 2])
+	# canyon walls: rock slabs along the steep edges (visual + a little cover)
+	if steep:
+		g.fam = "rock"
+		var step := 9.0
+		var sacc := ramp
+		while sacc < L - ramp:
+			var pose := TerrainFeatures._pose_at(pts, arc, sacc)
+			var cp: Vector3 = pose[0]
+			var tg: Vector3 = pose[1]
+			var nr := Vector3(-tg.z, 0, tg.x)
+			for sg in [-1.0, 1.0]:
+				var wp: Vector3 = cp + nr * sg * (hw - 0.5)
+				var under := false
+				for dk in decks:
+					if _in_deck(dk, wp, 4.0):
+						under = true
+				if under:
+					continue
+				var top := height_at(g.info, wp + nr * sg * 3.0)
+				var bot := height_at(g.info, cp)
+				var wh := top - bot
+				if wh < 2.0:
+					continue
+				g.vbox(Transform3D(Basis(Vector3.UP, atan2(-tg.z, tg.x)) * Basis(Vector3.RIGHT, sg * 0.18), wp + Vector3(0, bot + wh * 0.5, 0)),
+					Vector3(g.rf(6.0, 9.5), wh + 0.6, g.rf(1.2, 2.4)), g.jit(ROCK_DARK if int(sacc) % 2 == 0 else ROCK, 0.08))
+			sacc += step
+	for dk in decks:
+		_overpass(g, dk, cname)
+
+
+static func _in_deck(dk: Dictionary, p: Vector3, grow: float) -> bool:
+	var d: Vector3 = dk["dir"]
+	var rel := p - (dk["pos"] as Vector3)
+	var along := rel.x * d.x + rel.z * d.z
+	var across := -rel.x * d.z + rel.z * d.x
+	return absf(along) <= float(dk["len"]) * 0.5 + grow and absf(across) <= float(dk["width"]) * 0.5 + grow
+
+
+## Road deck over a canyon: the road stays at y = 0, the canyon passes under.
+static func _overpass(g, dk: Dictionary, cname: String) -> void:
+	var p: Vector3 = dk["pos"]
+	var d: Vector3 = dk["dir"]
+	var L := float(dk["len"])
+	var w := float(dk["width"])
+	var ang := atan2(-d.z, d.x)
+	var bs := Basis(Vector3.UP, ang)
+	var nr := Vector3(-d.z, 0, d.x)
+	g.fam = "concrete"
+	g.sbox(Transform3D(bs, p + Vector3(0, -0.45, 0)), Vector3(L, 0.9, w), Color(0.4, 0.39, 0.37))
+	# girders under the deck
+	g.fam = "steel"
+	for sg in [-0.32, 0.0, 0.32]:
+		g.vbox(Transform3D(bs, p + nr * (sg * w) + Vector3(0, -1.35, 0)), Vector3(L - 1.0, 0.9, 0.5), Color(0.3, 0.28, 0.27))
+	# side rails (collide) with hazard paint
+	for sg in [-1.0, 1.0]:
+		g.fam = "concrete"
+		g.sbox(Transform3D(bs, p + nr * sg * (w * 0.5 + 0.25) + Vector3(0, 0.55, 0)), Vector3(L, 1.1, 0.5), Color(0.5, 0.49, 0.46))
+		g.fam = "paint"
+		var k := 0
+		var s := -L * 0.5 + 1.0
+		while s < L * 0.5 - 0.5:
+			g.vbox(Transform3D(bs, p + d * s + nr * sg * (w * 0.5 + 0.52) + Vector3(0, 0.55, 0)), Vector3(1.0, 0.5, 0.04),
+				Color(0.9, 0.7, 0.1) if k % 2 == 0 else Color(0.1, 0.1, 0.1))
+			s += 1.0
+			k += 1
+		g.gbox(Transform3D(bs, p + d * (L * 0.5 - 0.6) + nr * sg * (w * 0.5 + 0.25) + Vector3(0, 1.3, 0)), Vector3(0.35, 0.3, 0.35), Color(1.0, 0.8, 0.45))
+	# abutment piers down to the canyon floor near each end
+	for se in [-1.0, 1.0]:
+		for sg in [-1.0, 1.0]:
+			var pp: Vector3 = p + d * se * (L * 0.5 - 3.0) + nr * sg * (w * 0.35)
+			var fy := height_at(g.info, pp)
+			if fy < -1.0:
+				g.fam = "concrete"
+				g.sbox(g.xf(Vector3(pp.x, fy * 0.5 - 0.5, pp.z), ang), Vector3(1.4, -fy, 1.4), Color(0.36, 0.35, 0.33))
+	LevelFeatures.add_deck(g.info, Transform3D(bs, Vector3(p.x, 0, p.z)), Vector2(L * 0.5, w * 0.5), 0.0, 0.0, "road_deck")
+	g.landmark(cname + " Underpass", p)
+
+
+# =====================================================================
+# Occupancy grid: too steep -> SOLID, sloped -> SLOPE (no building pads)
+# =====================================================================
+static func _mark_grid(g, n: int, half: float) -> void:
+	var h: PackedFloat32Array = g.info["relief"]["h"]
+	var tan_steep := tan(deg_to_rad(STEEP_DEG))
+	var tan_flat := tan(deg_to_rad(3.0))
+	var steep_n := 0
+	for iz in n - 1:
+		for ix in n - 1:
+			var h00 := h[iz * n + ix]
+			var h10 := h[iz * n + ix + 1]
+			var h01 := h[(iz + 1) * n + ix]
+			var h11 := h[(iz + 1) * n + ix + 1]
+			var mx := maxf(maxf(absf(h00), absf(h10)), maxf(absf(h01), absf(h11)))
+			if mx < FLAT_EPS:
+				continue
+			var gx := ((h10 - h00) + (h11 - h01)) / (2.0 * STEP)
+			var gz := ((h01 - h00) + (h11 - h10)) / (2.0 * STEP)
+			var gd := maxf(Vector2(gx, gz).length(), maxf(absf(h11 - h00), absf(h10 - h01)) / (STEP * 1.4142))
+			var val := -1
+			if gd > tan_steep:
+				val = WorldGen.SOLID
+				steep_n += 1
+			elif gd > tan_flat or mx > 0.35:
+				val = WorldGen.SLOPE
+			if val < 0:
+				continue
+			var x0 := -half + ix * STEP
+			var z0 := -half + iz * STEP
+			for sz in 2:
+				for sx in 2:
+					var cx: float = x0 + (float(sx) + 0.5) * WorldGen.CELL
+					var cz: float = z0 + (float(sz) + 0.5) * WorldGen.CELL
+					var gi: int = g.ci(cz) * g.nc + g.ci(cx)
+					var cur: int = g.grid[gi]
+					if cur == WorldGen.FREE or (val == WorldGen.SOLID and cur == WorldGen.SLOPE):
+						g.grid[gi] = val
+	g.info["relief"]["steep_quads"] = steep_n
+
+
+# =====================================================================
+# Queries
+# =====================================================================
+## Terrain height at p (exactly on the rendered triangles). 0 without relief.
+static func height_at(info: Dictionary, p: Vector3) -> float:
+	var rel: Variant = info.get("relief")
+	if not (rel is Dictionary):
+		return 0.0
+	var n: int = rel["n"]
+	var o: float = rel["origin"]
+	var fx := (p.x - o) / STEP
+	var fz := (p.z - o) / STEP
+	if fx < 0.0 or fz < 0.0 or fx >= float(n - 1) or fz >= float(n - 1):
+		return 0.0
+	var ix := int(fx)
+	var iz := int(fz)
+	var u := fx - float(ix)
+	var v := fz - float(iz)
+	var h: PackedFloat32Array = rel["h"]
+	var h00 := h[iz * n + ix]
+	var h10 := h[iz * n + ix + 1]
+	var h01 := h[(iz + 1) * n + ix]
+	var h11 := h[(iz + 1) * n + ix + 1]
+	# quads split along (0,0)-(1,1), as the mesh and the trimesh are
+	if u >= v:
+		return h00 + (h10 - h00) * u + (h11 - h10) * v
+	return h00 + (h11 - h01) * u + (h01 - h00) * v
+
+
+static func is_hole(info: Dictionary, p: Vector3) -> bool:
+	var rel: Variant = info.get("relief")
+	if not (rel is Dictionary):
+		return false
+	var n: int = rel["n"]
+	var o: float = rel["origin"]
+	var ix := int(floor((p.x - o) / STEP))
+	var iz := int(floor((p.z - o) / STEP))
+	if ix < 0 or iz < 0 or ix >= n - 1 or iz >= n - 1:
+		return false
+	return (rel["holes"] as PackedByteArray)[iz * (n - 1) + ix] != 0
+
+
+## Cut the ground out over r (snapped outward to the STEP grid). Returns
+## the snapped rect. Heights under it are forced to 0 (its rim stays flush).
+static func cut_hole(info: Dictionary, r: Rect2) -> Rect2:
+	var rel: Dictionary = info["relief"]
+	var n: int = rel["n"]
+	var o: float = rel["origin"]
+	var i0 := clampi(int(floor((r.position.x - o) / STEP)), 0, n - 2)
+	var i1 := clampi(int(ceil((r.end.x - o) / STEP)) - 1, 0, n - 2)
+	var j0 := clampi(int(floor((r.position.y - o) / STEP)), 0, n - 2)
+	var j1 := clampi(int(ceil((r.end.y - o) / STEP)) - 1, 0, n - 2)
+	var holes: PackedByteArray = rel["holes"]
+	var h: PackedFloat32Array = rel["h"]
+	for iz in range(j0, j1 + 1):
+		for ix in range(i0, i1 + 1):
+			holes[iz * (n - 1) + ix] = 1
+	for iz in range(j0, j1 + 2):
+		for ix in range(i0, i1 + 2):
+			h[iz * n + ix] = 0.0
+	var snapped := Rect2(o + i0 * STEP, o + j0 * STEP, (i1 - i0 + 1) * STEP, (j1 - j0 + 1) * STEP)
+	(rel["hole_rects"] as Array).append(snapped)
+	return snapped
+
+
+## Max |height| and steepest slope (deg) over a rect: for flat-pad checks.
+static func roughness(info: Dictionary, r: Rect2) -> float:
+	var rel: Variant = info.get("relief")
+	if not (rel is Dictionary):
+		return 0.0
+	var n: int = rel["n"]
+	var o: float = rel["origin"]
+	var h: PackedFloat32Array = rel["h"]
+	var mx := 0.0
+	for iz in range(clampi(int(floor((r.position.y - o) / STEP)), 0, n - 1), clampi(int(ceil((r.end.y - o) / STEP)), 0, n - 1) + 1):
+		for ix in range(clampi(int(floor((r.position.x - o) / STEP)), 0, n - 1), clampi(int(ceil((r.end.x - o) / STEP)), 0, n - 1) + 1):
+			mx = maxf(mx, absf(h[iz * n + ix]))
+	return mx
+
+
+# =====================================================================
+# Ground mesh + collision (replaces WorldGen's flat ground)
+# =====================================================================
+static func build_ground(g) -> void:
+	var rel: Dictionary = g.info["relief"]
+	var n: int = rel["n"]
+	var half: float = g.half
+	var h: PackedFloat32Array = rel["h"]
+	var holes: PackedByteArray = rel["holes"]
+	var noise := FastNoiseLite.new()
+	noise.seed = 4711
+	noise.frequency = 0.012
+	var per := int(round(WorldGen.CHUNK / STEP))   # quads per chunk side
+	var nq := n - 1
+	var chunks := int(ceil(float(nq) / float(per)))
+	var tan_rock := tan(deg_to_rad(30.0))
+	var root := Node3D.new()
+	root.name = "Ground"
+	root.set_meta("draw_lod", false)   # ranged here, not by DrawDistance
+	g.root.add_child(root)
+	var body := StaticBody3D.new()
+	body.name = "GroundBody"
+	body.collision_layer = 1
+	body.collision_mask = 0
+	g.root.add_child(body)
+	var stats := {"flat": 0, "relief": 0}
+	for cz in chunks:
+		for cx in chunks:
+			var q0x := cx * per
+			var q0z := cz * per
+			var q1x := mini(q0x + per, nq)
+			var q1z := mini(q0z + per, nq)
+			var flat := true
+			for iz in range(q0z, q1z + 1):
+				for ix in range(q0x, q1x + 1):
+					if absf(h[iz * n + ix]) > 0.001:
+						flat = false
+						break
+				if not flat:
+					break
+			if flat:
+				for iz in range(q0z, q1z):
+					for ix in range(q0x, q1x):
+						if holes[iz * nq + ix] != 0:
+							flat = false
+							break
+					if not flat:
+						break
+			var geo = g.road_geo.get_script().new()
+			var x0 := -half + q0x * STEP
+			var z0 := -half + q0z * STEP
+			var x1 := -half + q1x * STEP
+			var z1 := -half + q1z * STEP
+			if flat:
+				stats["flat"] += 1
+				# 8 m tiles, coloured as before
+				var s8 := STEP * 2.0
+				var zz := z0
+				while zz < z1 - 0.01:
+					var xx := x0
+					while xx < x1 - 0.01:
+						var cc := Vector3(xx + s8 * 0.5, 0, zz + s8 * 0.5)
+						var fam_col := _ground_color(g, noise, cc, 0.0, 0.0)
+						geo.use(fam_col[0])
+						geo.quad(xx, zz, minf(xx + s8, x1), minf(zz + s8, z1), 0.0, fam_col[1])
+						xx += s8
+					zz += s8
+				g.add_shape(body, g.box_shape(Vector3(x1 - x0, 2.0, z1 - z0)), Transform3D(Basis(), Vector3((x0 + x1) * 0.5, -1.0, (z0 + z1) * 0.5)))
+			else:
+				stats["relief"] += 1
+				var faces := PackedVector3Array()
+				for iz in range(q0z, q1z):
+					for ix in range(q0x, q1x):
+						if holes[iz * nq + ix] != 0:
+							continue
+						var xa := -half + ix * STEP
+						var za := -half + iz * STEP
+						var p00 := Vector3(xa, h[iz * n + ix], za)
+						var p10 := Vector3(xa + STEP, h[iz * n + ix + 1], za)
+						var p01 := Vector3(xa, h[(iz + 1) * n + ix], za + STEP)
+						var p11 := Vector3(xa + STEP, h[(iz + 1) * n + ix + 1], za + STEP)
+						var gx := ((p10.y - p00.y) + (p11.y - p01.y)) / (2.0 * STEP)
+						var gz := ((p01.y - p00.y) + (p11.y - p10.y)) / (2.0 * STEP)
+						var slope := Vector2(gx, gz).length()
+						var cc := Vector3(xa + STEP * 0.5, (p00.y + p11.y) * 0.5, za + STEP * 0.5)
+						var fam_col := _ground_color(g, noise, cc, slope, slope / tan_rock)
+						geo.use(fam_col[0])
+						var col: Color = fam_col[1]
+						var n00 := _normal(h, n, ix, iz)
+						var n10 := _normal(h, n, ix + 1, iz)
+						var n01 := _normal(h, n, ix, iz + 1)
+						var n11 := _normal(h, n, ix + 1, iz + 1)
+						# split along p00-p11 (see height_at); CCW seen from above
+						_vtri(geo, p00, p10, p11, n00, n10, n11, col)
+						_vtri(geo, p00, p11, p01, n00, n11, n01, col)
+						faces.append_array([p00, p10, p11, p00, p11, p01])
+				if not faces.is_empty():
+					var shape := ConcavePolygonShape3D.new()
+					shape.backface_collision = true
+					shape.set_faces(faces)
+					g.add_shape(body, shape, Transform3D())
+			var mi: MeshInstance3D = geo.commit(root, g.mat_w, "Ground_%d_%d" % [cx, cz])
+			if mi:
+				mi.visibility_range_end = GROUND_RANGE
+				mi.visibility_range_end_margin = 80.0
+				mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	rel["chunks"] = stats
+	# rim outside the square (under / beyond the cliffs): flat, 24 m wide
+	var rim = g.road_geo.get_script().new()
+	rim.use("sand")
+	var e := half + 24.0
+	var rc := Color(0.3, 0.27, 0.22)
+	for qd in [[-e, -e, e, -half], [-e, half, e, e], [-e, -half, -half, half], [half, -half, e, half]]:
+		rim.quad(qd[0], qd[1], qd[2], qd[3], 0.0, rc)
+	rim.commit(root, g.mat_w, "GroundRim")
+	for bx in [[0.0, -half - 12.0, e * 2.0, 24.0], [0.0, half + 12.0, e * 2.0, 24.0], [-half - 12.0, 0.0, 24.0, half * 2.0], [half + 12.0, 0.0, 24.0, half * 2.0]]:
+		g.add_shape(body, g.box_shape(Vector3(bx[2], 2.0, bx[3])), Transform3D(Basis(), Vector3(bx[0], -1.0, bx[1])))
+
+
+static func _vtri(geo, a: Vector3, b: Vector3, c: Vector3, na: Vector3, nb: Vector3, nc: Vector3, col: Color) -> void:
+	geo.v.append(a); geo.v.append(b); geo.v.append(c)
+	geo.n.append(na); geo.n.append(nb); geo.n.append(nc)
+	geo.c.append(col); geo.c.append(col); geo.c.append(col)
+
+
+static func _normal(h: PackedFloat32Array, n: int, ix: int, iz: int) -> Vector3:
+	var hl := h[iz * n + maxi(ix - 1, 0)]
+	var hr := h[iz * n + mini(ix + 1, n - 1)]
+	var hd := h[maxi(iz - 1, 0) * n + ix]
+	var hu := h[mini(iz + 1, n - 1) * n + ix]
+	return Vector3(hl - hr, 2.0 * STEP, hd - hu).normalized()
+
+
+## [family, colour] for a ground patch (matches WorldGen's flat ground
+## palette, plus rock on steep faces and darker canyon floors).
+static func _ground_color(g, noise: FastNoiseLite, c: Vector3, slope: float, rockiness: float) -> Array:
+	var col: Color = g.OPEN_GROUND
+	var d: Dictionary = g.district_at(c)
+	var gf := "sand"
+	if not d.is_empty():
+		col = g.STYLE_GROUND.get(d["style"], g.OPEN_GROUND)
+		gf = String(g.GROUND_FAMILY.get(d["style"], "dirt"))
+	elif noise.get_noise_2d(c.x * 0.5 + 900.0, c.z * 0.5) > 0.25:
+		gf = "dirt"
+	col = g.tint(col, g.zone_at(c))
+	var nv := noise.get_noise_2d(c.x, c.z)
+	var nv2 := noise.get_noise_2d(c.x * 4.0 + 500.0, c.z * 4.0)
+	col = col.darkened(clampf(nv * 0.35, -0.2, 0.25)).lerp(Color(0.5, 0.44, 0.32), clampf(nv2 * 0.25, 0.0, 0.15))
+	if c.y > 2.0:
+		col = col.lerp(Color(0.47, 0.44, 0.3), clampf((c.y - 2.0) / 10.0, 0.0, 0.35))   # dry grass on the heights
+	elif c.y < -1.5:
+		col = col.darkened(clampf((-c.y - 1.5) / 12.0, 0.0, 0.35))                    # shaded canyon floors
+	if rockiness > 0.7:
+		gf = "rock"
+		col = col.lerp(g.tint(ROCK, g.zone_at(c)), clampf((rockiness - 0.7) * 2.0, 0.0, 0.85))
+	elif slope > 0.12 and gf == "sand":
+		gf = "dirt"
+	return [gf, g.jit(col, 0.025)]

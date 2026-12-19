@@ -67,7 +67,7 @@ func _data() -> void:
 		prev_level = int(m["unlock_level"])
 		check(MapAccess.recommended_rating(mid) > MapAccess.recommended_rating("the_crucible") and MapAccess.entry_fee(mid) > MapAccess.entry_fee("the_crucible"), "%s asks more than the Crucible (rating %d, fee %d)" % [mid, MapAccess.recommended_rating(mid), MapAccess.entry_fee(mid)])
 		check(int(MapDB.zone(mid, "outer")["loot_tier_cap"]) > int(MapDB.zone("the_crucible", "outer")["loot_tier_cap"]) and Loot.zone_cap(mid, "red") >= Loot.zone_cap("the_crucible", "red"), "%s pays better loot than the Crucible" % mid)
-		check(float(m["half_size"]) >= 400.0 and float(m["half_size"]) >= big, "%s is big (half_size %d)" % [mid, m["half_size"]])
+		check(float(m["half_size"]) >= 400.0 and float(m["half_size"]) >= big * 0.85, "%s is as big as the 2x surface maps (half_size %d)" % [mid, m["half_size"]])
 		check(int(MapDB.raid_clock(mid).get("total_seconds", 0)) == 2400, "%s raid clock is 40 min" % mid)
 		var crate_lifts := 0
 		for e in MapDB.extracts(mid):

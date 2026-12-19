@@ -54,7 +54,7 @@ static func spawn(yard: Node3D, rng: RandomNumberGenerator) -> Array:
 		crate_pos = Vector3(0, 0, -20)
 	var crate := LockedCrate.create(1)
 	yard.add_child(crate)
-	crate.global_position = Vector3(crate_pos.x, 0.0, crate_pos.z)
+	crate.global_position = Vector3(crate_pos.x, WorldGen.surface_at(crate_pos), crate_pos.z)  # relief-aware
 	out.append(crate)
 	return out
 

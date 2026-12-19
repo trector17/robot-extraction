@@ -237,7 +237,7 @@ static func open_at(info: Dictionary, p: Vector3, r: float = 2.5) -> bool:
 static func open_spot(info: Dictionary, p: Vector3, rect: Rect2 = Rect2(), _rng: RandomNumberGenerator = null) -> Vector3:
 	var base := Vector3(p.x, 0, p.z)
 	if open_at(info, base):
-		return base
+		return Vector3(base.x, WorldGen.surface_at(base), base.z)
 	var fallback := Vector3.INF
 	for ring in range(1, 21):
 		var rad := ring * 2.0
@@ -247,7 +247,8 @@ static func open_spot(info: Dictionary, p: Vector3, rect: Rect2 = Rect2(), _rng:
 			if not open_at(info, q):
 				continue
 			if rect.size == Vector2.ZERO or rect.has_point(Vector2(q.x, q.z)):
-				return q
+				return Vector3(q.x, WorldGen.surface_at(q), q.z)
 			if fallback == Vector3.INF:
 				fallback = q
-	return fallback if fallback != Vector3.INF else base
+	var out: Vector3 = fallback if fallback != Vector3.INF else base
+	return Vector3(out.x, WorldGen.surface_at(out), out.z)  # relief-aware: on the hill, not under it

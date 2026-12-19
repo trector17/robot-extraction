@@ -397,7 +397,7 @@ func refresh() -> void:
 
 
 func view() -> Transform3D:
-	return Hub.view(Vector3(41.9, 2.3, 2.3), Vector3(45.2, 2.15, 2.3))
+	return Hub.view(to_global(Vector3(41.9, 2.3, 2.3)), to_global(Vector3(45.2, 2.15, 2.3)))  # arcade module space (Hub.MODULE_SHIFT)
 
 
 ## Click on a shelf item. Returns the ArcadeLogic.redeem result.
@@ -458,7 +458,7 @@ func _hand_over(pid: String, prize_name: String) -> void:
 			return
 		var tgt: Vector3 = hub.focus_cam.global_position + Vector3(0, -0.25, 0) if hub.is_focused() else hub.pilot.global_position + Vector3(0, 1.2, 0)
 		var from := Vector3(CLERK_HOME.x - 0.6, 1.3, clampf(dst_z, -0.4, 4.6))
-		copy.position = from.lerp(tgt, ease(u, 2.0)) + Vector3(0, sin(u * PI) * 0.35, 0)
+		copy.position = from.lerp(to_local(tgt), ease(u, 2.0)) + Vector3(0, sin(u * PI) * 0.35, 0)
 		copy.rotation.y = u * TAU
 		copy.scale = Vector3.ONE * ITEM_SCALE * (1.0 - u * 0.5), 0.0, 1.0, 0.65)
 	_clerk_tween.tween_callback(copy.queue_free)

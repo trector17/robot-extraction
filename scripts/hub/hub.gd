@@ -18,18 +18,46 @@ extends Node3D
 ## open_panel() remains for the few things that are genuinely menus.
 ##
 ## Layout (metres, +X east, -Z north). The Base door is at (0, 0, 12).
+## The hub is a district map (C-HUB2): the Plaza commons sits in the middle,
+## by the Base door, and three streets run out from it to the venues, each
+## ~55-60 m long with its own gathering spot, so the pipe network is the
+## quick way across:
+##   north: RING ROAD (Screen Square halfway) to The Ring
+##   west:  NEON STRIP (night market) to the Lucky Bolt casino
+##   east:  MARKET STREET (tinker yard) to Vendor Row and the arcade
+##   south: the Base, its hangar and the public Pilot Bay (home + arrivals)
+## Streets, city blocks and their dressing are scripts/hub/modules/districts.gd.
 
 const MAX_CLICK_PASSES := 8   # pick_clickable: how many disabled clickables it can look past
 const ZONES := {
-	"base": Rect2(-14, 12, 28, 24),      # x, z, width, depth (private Base interior)
-	"plaza": Rect2(-18, -22, 36, 30),    # open central square
-	"arena": Rect2(-18, -58, 36, 34),    # north: ring + stands + betting window
-	"casino": Rect2(-46, -30, 26, 34),   # west building
-	"vendors": Rect2(20, -30, 26, 24),   # east row of shops
-	"arcade": Rect2(20, -4, 26, 12),     # east, south of vendors
-	"hangar": Rect2(-34, 12, 20, 24),    # home: robot hangar wing west of the Base
-	"pilot_bay": Rect2(20, 12, 28, 26),  # public Pilot Bay hangar (starter pilots), south-east
+	"base": Rect2(-14, 12, 28, 24),        # x, z, width, depth (private Base interior)
+	"plaza": Rect2(-18, -22, 36, 30),      # the commons: open central square
+	"arena": Rect2(-18, -118, 36, 34),     # north, at the top of Ring Road: ring + stands + betting window
+	"casino": Rect2(-100, -30, 26, 34),    # west, at the end of the Neon Strip
+	"vendors": Rect2(74, -30, 26, 24),     # east, at the end of Market Street: the row of shops
+	"arcade": Rect2(74, -4, 26, 12),       # east, south of Vendor Row
+	"hangar": Rect2(-34, 12, 20, 24),      # home: robot hangar wing west of the Base
+	"pilot_bay": Rect2(20, 12, 28, 26),    # public Pilot Bay hangar (starter pilots), south-east
+	"ring_road": Rect2(-18, -84, 36, 62),  # street: Plaza -> Ring forecourt (Screen Square halfway)
+	"neon_strip": Rect2(-74, -30, 56, 38), # street: Plaza -> Lucky Bolt forecourt (night market)
+	"market": Rect2(18, -30, 56, 38),      # street: Plaza -> Vendor Row / arcade forecourt (tinker yard)
 }
+## Zone names on the HUD as you walk in.
+const ZONE_NAMES := {"base": "YOUR BASE", "plaza": "SCRAPLINE PLAZA", "arena": "THE RING", "casino": "LUCKY BOLT CASINO",
+	"vendors": "VENDOR ROW", "arcade": "ARCADE", "hangar": "YOUR HANGAR", "pilot_bay": "PILOT BAY",
+	"ring_road": "RING ROAD", "neon_strip": "NEON STRIP", "market": "MARKET STREET"}
+## Venue modules that are built in their own design space (the old, compact
+## layout) and pushed out to the end of their street by moving the module
+## node. Everything they build is a child of the module, so it moves along;
+## their world zones above are already shifted. (The arena builds straight
+## from ZONES["arena"], so it needs no shift.)
+const MODULE_SHIFT := {
+	"casino": Vector3(-54, 0, 0),
+	"vendors": Vector3(54, 0, 0),
+	"arcade": Vector3(54, 0, 0),
+}
+## Hub bounds (outer walls), x0, z0, x1, z1.
+const BOUNDS := Rect2(-104, -122, 208, 164)
 const RIG_POS := Vector3(-6, 0, 26)
 const SPAWN_POS := Vector3(-6, 0, 24.3)
 ## Where pilots without a home base appear (in the Pilot Bay, by the link pods).
@@ -410,31 +438,47 @@ func _glossy(mi: MeshInstance3D, roughness: float) -> void:
 
 func _build_ground() -> void:
 	# One big floor slab under the whole hub, plus edge walls so the pilot stays inside.
-	var slab := solid_box(self, Vector3(110, 0.4, 110), Vector3(0, -0.2, -12), Color(0.14, 0.14, 0.16))
+	var c := BOUNDS.get_center()
+	var slab := solid_box(self, Vector3(BOUNDS.size.x + 6, 0.4, BOUNDS.size.y + 6), Vector3(c.x, -0.2, c.y), Color(0.14, 0.14, 0.16))
 	_glossy(slab.get_child(1) as MeshInstance3D, 0.35)
 	var paving := RobotBuilder.add_box(self, Vector3(36, 0.02, 30), Vector3(0, 0.01, -7), Color(0.2, 0.19, 0.18))  # plaza paving
 	_glossy(paving, 0.16)
+	var x0 := BOUNDS.position.x
+	var x1 := BOUNDS.end.x
+	var z0 := BOUNDS.position.y
+	var z1 := BOUNDS.end.y
 	for w in [
-		[Vector3(110, 8, 1), Vector3(0, 4, -64)], [Vector3(110, 8, 1), Vector3(0, 4, 40)],
-		[Vector3(1, 8, 110), Vector3(-52, 4, -12)], [Vector3(1, 8, 110), Vector3(52, 4, -12)],
+		[Vector3(BOUNDS.size.x + 2, 8, 1), Vector3(c.x, 4, z0)], [Vector3(BOUNDS.size.x + 2, 8, 1), Vector3(c.x, 4, z1)],
+		[Vector3(1, 8, BOUNDS.size.y + 2), Vector3(x0, 4, c.y)], [Vector3(1, 8, BOUNDS.size.y + 2), Vector3(x1, 4, c.y)],
 	]:
 		solid_box(self, w[0], w[1], Color(0.1, 0.1, 0.13))
-	# City backdrop towers beyond the walls, with lit windows.
+	# City backdrop towers beyond the walls, with lit windows (one shared
+	# box mesh per material, so the ring of towers costs a few draw calls).
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
-	for i in 40:
-		var ang := float(i) / 40.0 * TAU
-		var d := rng.randf_range(70, 95)
-		var h := rng.randf_range(18, 55)
-		var p := Vector3(cos(ang) * d, h / 2, sin(ang) * d - 12)
-		RobotBuilder.add_box(self, Vector3(rng.randf_range(8, 16), h, rng.randf_range(8, 16)), p, Color(0.07, 0.07, 0.1))
+	var tower_mat := RobotBuilder.make_mat(Color(0.07, 0.07, 0.1))
+	var unit := BoxMesh.new()
+	for i in 48:
+		var ang := float(i) / 48.0 * TAU
+		var d := rng.randf_range(1.0, 1.25)
+		var h := rng.randf_range(24, 70)
+		# An ellipse just outside the walls (the hub is wider than it is deep).
+		var p := Vector3(c.x + cos(ang) * (x1 - c.x + 22) * d, h / 2, c.y + sin(ang) * (z1 - c.y + 22) * d)
+		var tw := MeshInstance3D.new()
+		tw.mesh = unit
+		tw.material_override = tower_mat
+		tw.scale = Vector3(rng.randf_range(10, 20), h, rng.randf_range(10, 20))
+		tw.position = p
+		add_child(tw)
 		var wc := Color.from_hsv(rng.randf_range(0.05, 0.6), 0.6, 1.0)
-		RobotBuilder.add_box(self, Vector3(1.2, h * 0.8, 0.1), p + Vector3(0, 0, 0) + (Vector3(0, 0, -12) - p).normalized() * 6.5, wc, true)
+		var to_c := (Vector3(c.x, p.y, c.y) - p).normalized()
+		var strip := RobotBuilder.add_box(self, Vector3(1.2, h * 0.8, 0.1), p + to_c * (minf(tw.scale.x, tw.scale.z) / 2 + 0.2), wc, true)
+		strip.rotation.y = atan2(to_c.x, to_c.z)   # flat face toward the hub
 	# Street lamps around the plaza.
 	for x in [-16, 16]:
 		for z in [-20, -8, 4]:
 			if x == 16 and z == -20:
-				continue   # would stand in front of the Vendor Row shop adverts; the gateway has its own lights
+				continue   # would stand in front of the commons notice wall (districts.gd)
 			RobotBuilder.add_cylinder(self, 0.08, 4.5, Vector3(x, 2.25, z), Vector3.ZERO, Color(0.2, 0.2, 0.22))
 			RobotBuilder.add_box(self, Vector3(0.5, 0.15, 0.5), Vector3(x, 4.5, z), Color(1.0, 0.85, 0.6), true)
 			light(self, Vector3(x, 4.2, z), Color(1.0, 0.8, 0.55), 1.6, 12)
@@ -473,6 +517,8 @@ func _load_modules() -> void:
 		var m: Node = scr.new()
 		var mname := f.get_basename()
 		m.name = mname.to_pascal_case()
+		if m is Node3D and MODULE_SHIFT.has(mname):
+			(m as Node3D).position = MODULE_SHIFT[mname]
 		add_child(m)
 		modules[mname] = m
 		if m.has_method("setup"):
@@ -662,8 +708,7 @@ func _process(_delta: float) -> void:
 	var z := zone_at(pilot.global_position)
 	if z != _last_zone:
 		_last_zone = z
-		var names := {"base": "YOUR BASE", "plaza": "SCRAPLINE PLAZA", "arena": "THE RING", "casino": "LUCKY BOLT CASINO", "vendors": "VENDOR ROW", "arcade": "ARCADE", "hangar": "YOUR HANGAR", "pilot_bay": "PILOT BAY"}
-		zone_label.text = String(names.get(z, z.to_upper()))
+		zone_label.text = String(ZONE_NAMES.get(z, z.to_upper()))
 		zone_label.modulate.a = 1.0
 		create_tween().tween_property(zone_label, "modulate:a", 0.0, 2.5).set_delay(1.5)
 	if is_panel_open() or not pilot.controls_enabled or is_focused():

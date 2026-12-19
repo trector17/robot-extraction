@@ -25,7 +25,7 @@
       "trail_spacing": 0.6,
       "trail_max": 90,
       "avoid_radius": 1.1,
-      "venue_looks": {"arena": [0, 7.3, -57.1]},
+      "venue_looks": {"arena": [0, 7.3, -117.1]},
       "pet_lines": ["*happy beeps*", "*whirr-chirp!*", "*nuzzles your boot*", "*spins proudly*", "*bleep bloop*"],
       "venue_pings": {"arena": "*eyes on the big screen*", "casino": "*counts the chips*", "vendors": "*window shopping*", "arcade": "*wants a go*"}
     },

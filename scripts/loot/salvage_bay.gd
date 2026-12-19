@@ -194,7 +194,7 @@ func _refresh_stash() -> void:
 		var uid := String(c["uid"])
 		var id := String(c["id"])
 		var inst := GameState.get_instance(uid)
-		var col := Loot.tier_color(Loot.part_tier(id))
+		var col := Loot.instance_color(inst)
 		var h := _row(stash_box, col.darkened(0.55))
 		var in_bay := HomeRecycler.stored_in_bay(uid)
 		var name_l := _label(_copy_text(inst) + ("   [in bay %d build]" % (in_bay + 1) if in_bay >= 0 else ""), 17, col)
@@ -222,7 +222,7 @@ func _refresh_stash() -> void:
 		var part: Dictionary = hp["part"]
 		var pid := String(part.get("id", ""))
 		var holder := PartDB.part_name(String((hp["container"] as Dictionary).get("id", "")))
-		var hcol := Loot.tier_color(Loot.part_tier(pid))
+		var hcol := Loot.instance_color(part)
 		var hr := _row(stash_box, hcol.darkened(0.7))
 		var hl := _label(_copy_text(part), 17, hcol.darkened(0.15))
 		hl.tooltip_text = PartDB.describe(pid)

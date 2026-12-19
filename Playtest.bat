@@ -7,6 +7,8 @@ rem    Playtest.bat edit       -> pull, re-import, open the Godot editor
 rem    Playtest.bat real       -> run on the Real economy profile (own save,
 rem                               no test bankroll). Playtest-Real.bat does this.
 rem    (Open-Editor.bat does the "edit" version with a double-click.)
+rem    The game runs with "-- --dev": F10 opens the dev tools panel
+rem    (docs/DEV_TOOLS.md). Public exports never get --dev.
 rem
 rem  Godot location: looks for Godot_v4.8-stable_win64.exe on your Desktop.
 rem  If yours is elsewhere, create godot-path.txt next to this file containing
@@ -56,9 +58,9 @@ if /i "%~1"=="edit" (
     start "" "%GODOT%" --path "%CD%" --editor
 ) else if /i "%~1"=="real" (
     echo  Starting the game on the Real economy profile...
-    start "" "%GODOT%" --path "%CD%" -- --profile=real
+    start "" "%GODOT%" --path "%CD%" -- --dev --profile=real
 ) else (
     echo  Starting the game...
-    start "" "%GODOT%" --path "%CD%"
+    start "" "%GODOT%" --path "%CD%" -- --dev
 )
 endlocal

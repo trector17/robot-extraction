@@ -378,7 +378,6 @@ func _build_environment() -> void:
 	env.glow_enabled = true
 	env.glow_intensity = 0.9
 	env.glow_bloom = 0.12
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.12, 0.1, 0.18)
 	env.fog_density = 0.008
@@ -393,6 +392,30 @@ func _build_environment() -> void:
 	moon.light_energy = 0.35
 	moon.shadow_enabled = true
 	add_child(moon)
+	_reflection_probes()
+
+
+## Baked reflection probes for the main spaces, so metal, chrome and the
+## glossy floors reflect the neon and lamps around them instead of only the
+## night sky. Rendered once; skipped on low quality. (The casino and the
+## fitting room bring their own.)
+func _reflection_probes() -> void:
+	if PostFX.quality() == "low":
+		return
+	for zone in ["plaza", "base", "hangar", "pilot_bay", "arcade", "vendors"]:
+		var r: Rect2 = ZONES[zone]
+		var probe := ReflectionProbe.new()
+		probe.name = "Probe_" + zone
+		var h := 14.0 if zone == "plaza" else 9.0
+		probe.position = Vector3(r.position.x + r.size.x * 0.5, 2.0, r.position.y + r.size.y * 0.5)
+		probe.size = Vector3(r.size.x, h, r.size.y)
+		probe.box_projection = true
+		probe.interior = zone != "plaza"
+		probe.update_mode = ReflectionProbe.UPDATE_ONCE
+		probe.ambient_mode = ReflectionProbe.AMBIENT_DISABLED
+		probe.max_distance = 60.0
+		probe.origin_offset = Vector3(0, 1.5, 0)   # above people's heads
+		add_child(probe)
 
 
 ## Rain-slick street look: low roughness so the neon signs reflect (SSR on

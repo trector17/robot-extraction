@@ -77,6 +77,24 @@ func _test_disabled(dt: Node) -> void:
 	check(dt.get_node_or_null("DevToolsLayer") == null, "no UI while disabled")
 	check(dt.set_value("speed.time_scale", 0.5) != "" and Engine.time_scale == 1.0, "set_value refused while disabled")
 	check(not DirAccess.dir_exists_absolute(DIR) and not FileAccess.file_exists("user://dev/live.json.tmp"), "no bridge files written while disabled")
+	# Release builds never open the gate, even with the flag file beside the exe.
+	var flag := OS.get_executable_path().get_base_dir().path_join(DevTools.FLAG_FILE)
+	var had_flag := FileAccess.file_exists(flag)
+	var f := FileAccess.open(flag, FileAccess.WRITE) if not had_flag else null
+	if f != null or had_flag:
+		if f != null:
+			f.close()
+		DevTools._debug_build_override = 1
+		check(DevTools.gate_reason() == "flag", "debug build: dev_tools.flag beside the exe opens the gate")
+		DevTools._debug_build_override = 0
+		check(DevTools.gate_reason() == "", "release build: gate stays closed even with dev_tools.flag")
+		DevTools._debug_build_override = -1
+		if not had_flag:
+			DirAccess.remove_absolute(flag)
+	else:
+		DevTools._debug_build_override = 0
+		check(DevTools.gate_reason() == "", "release build: gate stays closed")
+		DevTools._debug_build_override = -1
 
 
 func _test_schema(dt: Node) -> void:
@@ -114,6 +132,15 @@ func _test_values_and_hooks(dt: Node) -> void:
 	check(dt.set_value("speed.time_scale", 99.0) == "" and is_equal_approx(float(dt.get_value("speed.time_scale")), 4.0), "floats clamp to max")
 	check(dt.set_value("nope.key", 1) != "", "unknown key is an error")
 	check(dt.set_value("damage.god_mode", "yes") != "", "wrong type is an error")
+	# Hit-stop must hand time back to the dev time scale, not 1.0.
+	var fx := FxDirector.new()
+	add_child(fx)
+	dt.set_value("speed.time_scale", 0.25)
+	fx.hit_stop(5)
+	var froze := Engine.time_scale < 0.25
+	fx._end_hitstop()
+	check(froze and is_equal_approx(Engine.time_scale, 0.25), "hit-stop restores the dev slow-mo (%.2f)" % Engine.time_scale)
+	fx.queue_free()
 	dt.set_value("speed.time_scale", 1.0)
 
 	# Robot.move_speed hook (enemy multiplier).

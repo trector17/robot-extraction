@@ -59,6 +59,8 @@ const BUILTIN_PRESETS := {
 }
 
 static var _forced: bool = false
+## Tests only: -1 = use OS.is_debug_build(), 0 = pretend release, 1 = pretend debug.
+static var _debug_build_override: int = -1
 
 ## True while the tool runs (gate passed or forced).
 var enabled: bool = false
@@ -117,6 +119,12 @@ func _ready() -> void:
 static func gate_reason() -> String:
 	if _forced:
 		return "forced"
+	# Release exports (the public download) never open the gate, whatever the
+	# command line or flag file says: god mode, credits and the inbox bridge
+	# must not be reachable there. Debug builds: the editor binary
+	# (Playtest.bat / F5) or an exe exported with the debug template.
+	if not _is_debug_build():
+		return ""
 	if OS.has_feature("editor") and EngineDebugger.is_active():
 		return "editor"
 	var args: Array = []
@@ -127,6 +135,12 @@ static func gate_reason() -> String:
 	if FileAccess.file_exists(OS.get_executable_path().get_base_dir().path_join(FLAG_FILE)):
 		return "flag"
 	return ""
+
+
+static func _is_debug_build() -> bool:
+	if _debug_build_override >= 0:
+		return _debug_build_override == 1
+	return OS.is_debug_build()
 
 
 static func _instance() -> Node:

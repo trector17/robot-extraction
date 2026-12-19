@@ -8,13 +8,19 @@ gameplay code).
 
 ## Turning it on
 
-It is **off** unless one of these is true:
+It only ever turns on in a **debug build**: the Godot editor binary (what
+`Playtest.bat` runs) or an exe exported with the *debug* template. A release
+export, like the public `Scrapline.exe` download, keeps it off no matter what
+(`--dev` and `dev_tools.flag` are ignored there), so god mode, credits and the
+file bridge can't be reached by players.
+
+In a debug build it is **off** unless one of these is true:
 
 | Gate | How |
 | --- | --- |
 | Launched from the Godot editor | F5 / F6 in the editor (an editor build with the editor's debugger attached) |
-| `--dev` on the command line | `Scrapline.exe -- --dev`, or `Godot_v4.8-stable_win64.exe --path . -- --dev`. `Playtest.bat` passes it. |
-| Flag file | an empty file named `dev_tools.flag` next to `Scrapline.exe` (or next to the Godot exe that runs the project) |
+| `--dev` on the command line | `Godot_v4.8-stable_win64.exe --path . -- --dev`. `Playtest.bat` passes it. |
+| Flag file | an empty file named `dev_tools.flag` next to the Godot exe that runs the project (or a debug-exported exe) |
 | Tests | `DevTools.force_enable_for_tests("user://some_dir/")` / `DevTools.disable_for_tests()` |
 
 A headless test run of the editor binary (`godot --headless --path . res://tests/x.tscn`)

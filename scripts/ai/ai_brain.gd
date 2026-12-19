@@ -1279,7 +1279,7 @@ func _think_steering() -> void:
 	avoid_angle = 0.0
 	sep = Vector3.ZERO
 	if has_goal:
-		var to_g := goal - body.global_position
+		var to_g := LevelFeatures.waypoint(body.global_position, goal) - body.global_position  # 12-18: ramps
 		to_g.y = 0.0
 		var dist := to_g.length()
 		if dist > 0.5:
@@ -1308,7 +1308,7 @@ func _motor(delta: float) -> void:
 	var pos := body.global_position
 	var aware := is_aware() and _target_ok()
 	if has_goal:
-		var to_g := goal - pos
+		var to_g := LevelFeatures.waypoint(pos, goal) - pos  # 12-18: route via hangar / storey ramps
 		to_g.y = 0.0
 		if to_g.length() > 0.6:
 			move = to_g.normalized().rotated(Vector3.UP, avoid_angle)

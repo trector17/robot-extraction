@@ -9,6 +9,7 @@ extends RefCounted
 
 const PROBE_HEIGHT := 0.7
 const PROBE_LEN := 4.5
+const WALKABLE_NORMAL_Y := 0.7   # ~45 deg: CharacterBody3D floor_max_angle default
 const ANGLES: Array[float] = [25.0, -25.0, 50.0, -50.0, 80.0, -80.0, 115.0, -115.0, 150.0, -150.0]
 
 
@@ -46,7 +47,9 @@ static func steer(body: Node3D, desired: Vector3, probe_len: float = PROBE_LEN) 
 
 static func _clear(space: PhysicsDirectSpaceState3D, origin: Vector3, dir: Vector3, length: float, excl: Array[RID]) -> bool:
 	var q := PhysicsRayQueryParameters3D.create(origin, origin + dir * length, 1, excl)
-	return space.intersect_ray(q).is_empty()
+	var hit := space.intersect_ray(q)
+	# 12-18 relief: a slope or ramp you can drive up is not an obstacle
+	return hit.is_empty() or (hit["normal"] as Vector3).y >= WALKABLE_NORMAL_Y
 
 
 ## True if `a` can see `b` (world layer only).

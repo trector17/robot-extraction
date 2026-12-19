@@ -32,6 +32,14 @@ const GRAVITY := 22.0
 const OVERHEAT_SHUTDOWN := 3.0
 const LEGS_DESTROYED_SPEED := 0.35
 const RAY_MASK := 1 | 4
+## Physics layer 11: invisible barriers along rivers / slag canals
+## (TerrainFeatures.build_water). Only robot BODIES collide with it, so bots
+## can't wade in, but every shot, beam, lunge and line-of-sight ray (mask 1 /
+## RAY_MASK) passes straight over the water (Tyler 12/18 #7).
+const WATER_LAYER := 1 << 10
+## Movement probes (steering, cover reachability, gadget placement): the world
+## plus the water barriers. Never use this for sight or weapon rays.
+const MOVE_MASK := 1 | WATER_LAYER
 ## Damage type strengths from the design doc: kinetic vs armour plating,
 ## energy vs cores, cutting at joints (arms and locomotion).
 const DAMAGE_MULT := {
@@ -45,8 +53,16 @@ const CombatStatus := preload("res://scripts/combat/combat_status.gd")
 const CombatFx := preload("res://scripts/combat/combat_fx.gd")
 ## Every Robot joins this group (used for splash and flame cone queries).
 const GROUP := "combat_robots"
+## Tyler 12/18 #6: the player's own companion bot can't die and no AI ever
+## targets it. Keyed to this group / the `untouchable` flag (set by
+## make_untouchable), not to every companion, so enemy-owned companions
+## added later stay ordinary robots.
+const PLAYER_COMPANION_GROUP := "player_companion"
 
 var team: String = "enemy"
+## Takes no damage, burn, knockback or stagger, has no hitboxes (shots pass
+## straight through) and is never chosen as a target. See make_untouchable.
+var untouchable: bool = false
 ## progression: weapon slot of the direct (hitscan/beam/flame/melee) hit this
 ## robot is landing right now, set by WeaponSystem around take_hit() so
 ## hit_landed listeners know what dealt it. Empty for projectiles, gadgets,
@@ -83,6 +99,10 @@ var status: CombatStatus
 # Wreck contents (filled on death)
 var salvage: Array = []        # [{slot, id}]
 var salvage_scrap: int = 0
+## Tyler 12/18: loot the player stashed in this wreck (LootContainer drop
+## format: {kind: part|item|attachment, ...}). Kept apart from `salvage` so
+## shredding, rivals and storms never touch it; only the player takes it back.
+var stash: Array = []
 ## wreck shredding: true while a hit on a wreck part is being reported, so
 ## hit listeners (kill counters, hit-stop) don't treat it as a kill.
 var in_wreck_hit: bool = false
@@ -114,7 +134,7 @@ func setup(p_loadout: Dictionary, p_team: String, p_junk: bool = false, p_instan
 	part_instances = insts
 	stats = GameState.compute_stats(loadout, insts)
 	collision_layer = 2
-	collision_mask = 1 | 2
+	collision_mask = 1 | 2 | WATER_LAYER
 	exclude_rids.append(get_rid())
 	_build_body()
 	add_child(DamageLook.new())   # C66: sparks, arm droop, limp on damaged parts
@@ -151,7 +171,7 @@ func _build_body() -> void:
 		pivots[slot] = s["pivot"]
 		var area := Area3D.new()
 		area.name = "Hitbox_" + slot
-		area.collision_layer = 4
+		area.collision_layer = 0 if untouchable else 4  # untouchable: shots pass through
 		area.collision_mask = 0
 		area.monitoring = false
 		var acs := CollisionShape3D.new()
@@ -327,16 +347,22 @@ func is_venting() -> bool:
 
 ## Shove this robot. Heavier robots (stats.weight) resist. Decays over time.
 func apply_knockback(impulse: Vector3) -> void:
+	if untouchable:
+		return
 	status.apply_knockback(impulse)
 
 
 ## Stun for 0.3-0.6 s with diminishing returns. Returns applied duration.
 func stagger(duration: float = -1.0) -> float:
+	if untouchable:
+		return 0.0
 	return status.stagger(duration)
 
 
 ## Set on fire: heat per second plus a small DoT credited to `attacker`.
 func ignite(seconds: float, dps: float, heat_per_sec: float, attacker: Robot) -> void:
+	if untouchable:
+		return
 	# Burn is the attacker's damage too: scale it like their direct hits
 	# (yard enemies' damage_mult, the Ring's RING_DMG_MULT).
 	if attacker and is_instance_valid(attacker):
@@ -366,9 +392,41 @@ func head_destroyed() -> bool:
 	return parts.has("head") and bool(parts["head"]["destroyed"])
 
 
+# ------------------------------------------------------------ untouchable
+## Tyler 12/18 #6: makes this robot the player's untouchable companion. Its
+## hitboxes leave the hitbox layer, so hitscan, beams and projectiles fly
+## straight through it; take_hit / ignite / knockback / stagger do nothing,
+## covering splash, flames, rams, hazards, storms and zone damage too.
+func make_untouchable() -> void:
+	untouchable = true
+	add_to_group(PLAYER_COMPANION_GROUP)
+	for a in hitboxes:
+		a.collision_layer = 0
+
+
+## True for a robot no AI may target or damage (the player's companion).
+static func is_untouchable(r: Variant) -> bool:
+	return is_instance_valid(r) and r is Robot and (r as Robot).untouchable
+
+
+## What an AI should target instead of `r`: `r` itself for ordinary robots;
+## for the player's untouchable companion, the robot it serves (its
+## `leader`), or null. A companion's shot makes enemies turn on its pilot,
+## never on the companion.
+static func aggro_redirect(r: Variant) -> Robot:
+	if not is_instance_valid(r) or not (r is Robot):
+		return null
+	if not (r as Robot).untouchable:
+		return r
+	var l: Variant = r.get("leader")
+	if is_instance_valid(l) and l is Robot and not (l as Robot).untouchable:
+		return l
+	return null
+
+
 # ------------------------------------------------------------------- damage
 func take_hit(slot: String, amount: float, dmg_type: String, attacker: Robot) -> void:
-	if linked_out:
+	if linked_out or untouchable:
 		return
 	if dead:
 		_wreck_hit(slot, amount, attacker)  # wreck shredding (Tyler 12/17)
@@ -579,6 +637,9 @@ func _wreck_hit(slot: String, amount: float, attacker: Robot) -> void:
 		_refresh_wreck_hitboxes()
 		if attacker.team == "player":
 			_log("+ %d Scrap: shredded %s off %s" % [value, PartDB.part_name(String(entry.get("id", ""))), display_name])
+		if salvage.is_empty():
+			_pay_last_wreck_scrap(attacker)
+		RaidCleanup.request(self)  # Tyler 12/18: a fully shredded wreck leaves the raid
 	in_wreck_hit = true
 	attacker.hit_landed.emit(self, slot, amount, broke)
 	in_wreck_hit = false
@@ -624,13 +685,29 @@ func strip_next_entry() -> Dictionary:
 	var pv: Node3D = pivots.get(entry["slot"])
 	if pv and entry["slot"] != "chassis":
 		pv.visible = false
+	RaidCleanup.request(self)
 	return entry
 
 
 func take_wreck_scrap() -> int:
 	var s := salvage_scrap
 	salvage_scrap = 0
+	RaidCleanup.request(self)
 	return s
+
+
+## Tyler 12/18: shredding the last part off a wreck also hands over its loose
+## Scrap (what walking up to it would have paid), so the emptied wreck can
+## leave the raid instead of hanging around for a few Scrap.
+func _pay_last_wreck_scrap(attacker: Robot) -> void:
+	if salvage_scrap <= 0 or attacker.get("cargo_scrap") == null:
+		return
+	var s := salvage_scrap
+	if attacker.team == "player":
+		s = int(round(s * Perks.mult("wreck_scrap") * EnemyDirector.hot_mult(attacker, "scrap_mult")))  # as PlayerRobot's walk-up pickup
+		_log("+ %d Scrap salvaged from %s" % [s, display_name])
+	salvage_scrap = 0
+	attacker.set("cargo_scrap", int(attacker.get("cargo_scrap")) + s)
 
 
 # ------------------------------------------------------------------ visuals

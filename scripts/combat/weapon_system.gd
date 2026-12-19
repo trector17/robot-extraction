@@ -197,7 +197,7 @@ func _muzzle_pos(slot: String) -> Vector3:
 
 
 func _hostile(t: Robot) -> bool:
-	if t == null or t == robot or t.team == robot.team:
+	if t == null or t == robot or t.team == robot.team or t.untouchable:  # Tyler 12/18 #6
 		return false
 	return not t.dead or t.is_shreddable_wreck()  # wreck shredding: wrecks stay shootable
 

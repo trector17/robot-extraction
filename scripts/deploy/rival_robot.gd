@@ -286,7 +286,7 @@ func _hostile_candidates() -> Array:
 
 
 func is_hostile(r: Robot) -> bool:
-	return r != null and is_instance_valid(r) and r != self and not r.dead and r.team != team
+	return r != null and is_instance_valid(r) and r != self and not r.dead and r.team != team and not r.untouchable  # Tyler 12/18 #6
 
 
 ## Nearest hostile robot in line of sight, biased toward the last attacker.

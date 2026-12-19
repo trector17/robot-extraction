@@ -24,6 +24,7 @@ func _uses_brain() -> bool:
 
 func _ready() -> void:
 	super()
+	always_tagged = true  # Tyler 12/18: an event target, keeps its tag (enemy tags hide)
 	name_tag.text = "SCRAP HAULER"
 	name_tag.modulate = Color(1.0, 0.75, 0.25)
 	name_tag.font_size = 60

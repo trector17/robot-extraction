@@ -37,7 +37,7 @@ const RUN_TIPS := {
 	"dig": ["DIG SITE",
 		"Dig at the mound with a digging arm or Spade Edge mod."],
 	"room": ["SEALED ROOM",
-		"Bring a key that matches or exceeds the door's tier. Quest doors use their named key."],
+		"Bring the key of the door's exact tier: higher keys don't fit. Quest doors use their named key."],
 	"red_gate": ["RED YARD GATE",
 		"One-way gate. Stand on a Red Yard lift pad to call your exit."],
 }

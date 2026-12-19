@@ -6,9 +6,13 @@ extends Robot
 ## executes it with simple direct steering (same style as EnemyRobot).
 ##
 ## Team "player" (player weapons ignore it) and group "companions" (never
-## "enemies"). When destroyed it is disabled for the rest of the run and is
-## NOT a lootable wreck. Its helper parts are junk-flagged, so nothing it
-## carries can drop as an intact pickup.
+## "enemies"). The player's own companion (CompanionData.spawn_in_yard) is
+## made untouchable (Tyler 12/18 #6, Robot.make_untouchable): it takes no
+## damage of any kind, shots pass through it and no AI ever targets it, so
+## it can't die in a raid. An ordinary (non-untouchable) companion that is
+## destroyed goes offline for the rest of the run and is NOT a lootable
+## wreck. Its helper parts are junk-flagged, so nothing it carries can drop
+## as an intact pickup.
 ##
 ## Sensors (read_sensor) use generic names (self_*, leader_*, enemy_*), so
 ## enemy AI or arena bots can implement the same set and reuse RuleEngine.
@@ -147,7 +151,8 @@ func bind_leader(r: Robot) -> void:
 		r.damaged.connect(_on_leader_damaged)
 	# Tyler 12/17: the pilot walks straight through their own helper bot (no
 	# body blocking while running away). Only the two bodies ignore each
-	# other; hitboxes are untouched, so enemies can still shoot the companion.
+	# other. (The player's companion has no live hitboxes either: see
+	# Robot.make_untouchable.)
 	add_collision_exception_with(r)
 	r.add_collision_exception_with(self)
 
@@ -598,9 +603,10 @@ func _collect(w: Robot) -> void:
 
 # ------------------------------------------------------------------- death
 ## Replaces Robot.die(): the companion goes offline for the rest of the run
-## and is never added to "wrecks" (the player can't strip it).
+## and is never added to "wrecks" (the player can't strip it). The player's
+## untouchable companion never goes offline (Tyler 12/18 #6).
 func die() -> void:
-	if dead:
+	if dead or untouchable:
 		return
 	dead = true
 	velocity = Vector3.ZERO

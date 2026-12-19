@@ -256,16 +256,14 @@ func tool_charges(id: String) -> int:
 	return total
 
 
-## Weakest tool that can open this crate tier (saves good tools).
+## The owned tool (with charges) that opens this crate tier. Tyler 12/19:
+## crate tools fit only their own tier, like room keys, so a rare tool is
+## never spent on a lower crate.
 func best_tool_for(tier: int) -> String:
-	var best := ""
-	var best_opens := 99
 	for id in tools:
-		var opens := int(Loot.tool_info(String(id)).get("opens", 0))
-		if opens >= tier and tool_charges(String(id)) > 0 and opens < best_opens:
-			best = String(id)
-			best_opens = opens
-	return best
+		if int(Loot.tool_info(String(id)).get("opens", 0)) == tier and tool_charges(String(id)) > 0:
+			return String(id)
+	return ""
 
 
 func use_tool_charge(id: String) -> bool:
@@ -441,22 +439,17 @@ func sell_set(set_id: String, rate: float = 1.0) -> Dictionary:
 	return _result(true, "Sold the full %s for %d Credits (%d collector's bonus)." % [String(st.get("name", set_id)), total, int(prog["bonus"])], {"credits": total})
 
 
-## The weakest tool type that could open this tier, owned or not (used for
-## "Need Arc Cutter" hints).
+## The tool type that opens this tier, owned or not (used for "Need Arc
+## Cutter" hints). Tools fit only their own crate tier (Tyler 12/19).
 func tool_needed_for(tier: int) -> String:
-	var best := ""
-	var best_opens := 99
 	var all := Loot.section("tools")
 	for id in all:
-		var opens := int(all[id].get("opens", 0))
-		if opens >= tier and opens < best_opens:
-			best = String(id)
-			best_opens = opens
-	return best
+		if int(all[id].get("opens", 0)) == tier:
+			return String(id)
+	return ""
 
 
-## Cracks the crate in vault slot `index` with the weakest tool that can
-## open it. Banks everything and returns the drops for the reveal.
+## Cracks the crate in vault slot `index` with the tool of its tier. Banks everything and returns the drops for the reveal.
 ## Pass a seeded rng for deterministic tests.
 ## tool_override: crack it with this tool (home workbench: the one the pilot
 ## picked). free_tool: the tool isn't the pilot's (Pilot Bay clerk), so no

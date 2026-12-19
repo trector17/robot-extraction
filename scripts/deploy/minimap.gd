@@ -506,7 +506,8 @@ func _blips(full: bool) -> Array:
 		if p == null or n == me:
 			continue
 		var sal: Variant = _prop(n, "salvage", [])
-		var has_loot := (sal is Array and not (sal as Array).is_empty()) or int(_prop(n, "salvage_scrap", 0)) > 0
+		var stashed: Variant = _prop(n, "stash", [])  # Tyler 12/18: loot stashed in a wreck
+		var has_loot := (sal is Array and not (sal as Array).is_empty()) or int(_prop(n, "salvage_scrap", 0)) > 0 or (stashed is Array and not (stashed as Array).is_empty())
 		if has_loot and (n as Node).is_in_group(WreckRecovery.GROUP):
 			out.append({"pos": p, "kind": "my_wreck"})  # C57: always on the map, any range
 		elif has_loot:
@@ -707,6 +708,8 @@ func _draw_corner(c: Control) -> void:
 		c.draw_texture(_tex, Vector2.ZERO, Color(1, 1, 1, 0.95))
 		c.draw_set_transform_matrix(Transform2D.IDENTITY)
 
+	_draw_hot_zone(c, func(wp: Vector2) -> Vector2: return centre + world_to_minimap(wp - pp, yaw, ppm), ppm, Rect2(Vector2(6, 6), sz - Vector2(12, 12)), false)  # Tyler 12/18
+
 	# Scanner range ring + sweep.
 	var scan_r := SCANNER_RANGE * sm * ppm
 	c.draw_arc(centre, scan_r, 0, TAU, 48, Color(C_CYAN, 0.25), 1.0)
@@ -762,6 +765,49 @@ func _draw_corner(c: Control) -> void:
 	var zname := String(MapDB.zone(map_id, zone).get("name", zone.capitalize()))
 	_text(c, Vector2(8, sz.y - 8), zname.to_upper(), 12, C_WALL if zone == "red" else C_GREEN)
 	_text(c, Vector2(0, sz.y - 8), "%dm" % int(CORNER_RADIUS_M), 11, Color(C_CYAN, 0.8), HORIZONTAL_ALIGNMENT_RIGHT, sz.x - 8)
+
+
+# Tyler 12/18 ("hot zones should be marked on the map"): while the yard is
+# HOT, a translucent orange disc where the alert came from
+# (EnemyDirector.hot_zone_area), with a label. On the corner map an off-map
+# hot zone pins a small tag to the rim, like an exit.
+const C_HOT := Color(1.0, 0.42, 0.12)
+
+
+## The live HOT ZONE ({"pos": Vector2, "radius": m}) or {} while cold.
+func hot_zone_area() -> Dictionary:
+	var d: Variant = _wget("director", null)
+	if d is Object and is_instance_valid(d) and (d as Object).has_method("hot_zone_area"):
+		var a: Variant = d.call("hot_zone_area")
+		if a is Dictionary:
+			return a
+	return {}
+
+
+func _draw_hot_zone(c: CanvasItem, to_screen: Callable, ppm: float, clip: Rect2, full: bool) -> void:
+	var hz := hot_zone_area()
+	if hz.is_empty():
+		return
+	var at: Vector2 = to_screen.call(hz["pos"])
+	var r := float(hz["radius"]) * ppm
+	var pulse := 0.6 if A11y.steady() else 0.5 + 0.5 * sin(_time * 3.0)
+	c.draw_circle(at, r, Color(C_HOT, 0.10 + 0.06 * pulse))
+	c.draw_arc(at, r, 0, TAU, 48, Color(C_HOT, 0.75), 2.0)
+	c.draw_arc(at, r - 3.0, 0, TAU, 48, Color(C_HOT, 0.25 + 0.2 * pulse), 1.0)
+	if full:
+		_text(c, at + Vector2(-90, -r - 6.0), "HOT ZONE", 14, C_HOT, HORIZONTAL_ALIGNMENT_CENTER, 180)
+		return
+	var tag := at
+	if not clip.grow(-10.0).has_point(at):
+		var centre := clip.get_center()
+		if centre.distance_to(at) <= r:
+			return  # we are inside it: the disc already fills the map
+		tag = _clamp_to_rect(centre, at, clip.grow(-10.0))
+	c.draw_circle(tag, 9.0, Color(0, 0, 0, 0.7))
+	c.draw_arc(tag, 9.0, 0, TAU, 20, C_HOT, 2.0)
+	# a small flame: the HOT ZONE glyph
+	c.draw_colored_polygon(PackedVector2Array([tag + Vector2(0, -6), tag + Vector2(4.5, 3), tag + Vector2(0, 5.5), tag + Vector2(-4.5, 3)]), C_HOT)
+	c.draw_circle(tag + Vector2(0, 2.2), 2.0, Color(1.0, 0.85, 0.3))
 
 
 # events: raid event markers (scripts/events/raid_events.gd draws them)
@@ -847,6 +893,7 @@ func _draw_full(c: Control) -> void:
 			_text(c, at + Vector2(-100, 4), String(l.get("name", "")).to_upper(), 13,
 				Color(1.0, 0.7, 0.65) if red else Color(0.85, 1.0, 0.9, 0.9), HORIZONTAL_ALIGNMENT_CENTER, 200)
 
+	_draw_hot_zone(c, to_screen, ppm, map_rect, true)  # Tyler 12/18
 	var pp := _player_pos()
 	var sm := _scanner_mult()
 	var me: Vector2 = to_screen.call(pp)
@@ -967,6 +1014,7 @@ func legend_rows() -> Array:
 		rows.append(["extract", "closed", "Extract dark (closed)"])
 	rows.append(["extract", "locked", "Exit: hack / toll / crate lift"])
 	rows.append(["wall", "wall", "Red Yard wall / one-way gate" if _one_way else "Red Yard wall / gate"])
+	rows.append(["hot", "hot", "Hot zone (high alert pays more)"])  # Tyler 12/18
 	return rows
 
 
@@ -1009,6 +1057,9 @@ func _draw_legend(c: CanvasItem, at: Vector2, width: float) -> float:
 				EventMarkers.draw_icon(c, ic, String(row[1]), ecol, _time, 0.9)
 			"wall":
 				c.draw_line(p + Vector2(0, 7), p + Vector2(16, 7), C_WALL, 3.0)
+			"hot":
+				c.draw_circle(ic, 7.0, Color(C_HOT, 0.25))
+				c.draw_arc(ic, 7.0, 0, TAU, 20, C_HOT, 2.0)
 		_text(c, p + Vector2(22, 12), String(row[2]), 13, txt)
 	return y0 + per_col * row_h
 

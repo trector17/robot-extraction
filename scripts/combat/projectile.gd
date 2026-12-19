@@ -115,7 +115,7 @@ func _impact(point: Vector3, col: Object) -> void:
 	# Splash: nearest intact part of every other hostile robot in radius.
 	for n in get_tree().get_nodes_in_group(Robot.GROUP):
 		var r := n as Robot
-		if r == null or r == att or r == direct or r.dead or r.team == team:
+		if r == null or r == att or r == direct or r.dead or r.team == team or r.untouchable:  # Tyler 12/18 #6
 			continue
 		var best_slot := ""
 		var best_d := splash_radius

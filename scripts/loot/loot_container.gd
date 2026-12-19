@@ -122,6 +122,7 @@ func complete_search() -> Array:
 func keep_leftovers(drops: Array) -> void:
 	contents = drops.duplicate(true)
 	_refresh_label()
+	RaidCleanup.request(self)  # Tyler 12/18: an emptied container leaves the raid
 
 
 func prompt_name() -> String:

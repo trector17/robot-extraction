@@ -506,7 +506,8 @@ func _blips(full: bool) -> Array:
 		if p == null or n == me:
 			continue
 		var sal: Variant = _prop(n, "salvage", [])
-		var has_loot := (sal is Array and not (sal as Array).is_empty()) or int(_prop(n, "salvage_scrap", 0)) > 0
+		var stashed: Variant = _prop(n, "stash", [])  # Tyler 12/18: loot stashed in a wreck
+		var has_loot := (sal is Array and not (sal as Array).is_empty()) or int(_prop(n, "salvage_scrap", 0)) > 0 or (stashed is Array and not (stashed as Array).is_empty())
 		if has_loot and (n as Node).is_in_group(WreckRecovery.GROUP):
 			out.append({"pos": p, "kind": "my_wreck"})  # C57: always on the map, any range
 		elif has_loot:

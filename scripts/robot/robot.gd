@@ -251,6 +251,7 @@ func move_speed() -> float:
 	else:
 		s *= status.legs_speed_mult()  # progressive below 50% hp
 	s *= CoreAbility.speed_mult(self)  # abilities: Overclock speed
+	s *= DevHooks.speed_mult(self)  # dev tools: speed multipliers (1.0 in release)
 	return s
 
 
@@ -376,6 +377,7 @@ func take_hit(slot: String, amount: float, dmg_type: String, attacker: Robot) ->
 		slot = "chassis"  # hits on missing parts land on the frame
 	if not parts.has(slot):
 		return
+	amount = DevHooks.damage(self, attacker, amount)  # dev tools: god mode / damage mults (no-op in release)
 	amount = DashGuard.intercept(self, slot, amount, dmg_type, attacker)  # C72: dash graze / melee guard
 	if amount <= 0.0:
 		return

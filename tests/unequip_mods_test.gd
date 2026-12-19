@@ -96,6 +96,8 @@ func _run() -> void:
 	garage.swap_arms()
 
 	# 6. A part that stays on a stored bay robot keeps its mods.
+	HomeBase.state()["unlocked"] = true   # 217: only built storage bays own parts; unbuilt loadouts are templates
+	(HomeBase.state()["stations"] as Dictionary)["storage"] = 3
 	Customize.save_loadout(0, "Bay test")
 	before = _census()
 	garage.unequip_slot("weapon_l")

@@ -304,7 +304,7 @@ func _test_keys() -> void:
 	check(Keyring.count("brass_key") == 4, "bag, nested hold, Vault and stashed chassis are all counted (%d)" % Keyring.count("brass_key"))
 	var room: LockedRoom = null
 	for r in get_tree().get_nodes_in_group(LockedRoom.GROUP):
-		if not (r as LockedRoom).is_quest() and (r as LockedRoom).tier <= 2 and not (r as LockedRoom).is_open:
+		if not (r as LockedRoom).is_quest() and (r as LockedRoom).tier == 2 and not (r as LockedRoom).is_open:
 			room = r
 			break
 	LootVault.run_items.erase("brass_key")

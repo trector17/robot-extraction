@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Scrapline Ops</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--bg:#07090c;--panel:#0e131a;--panel2:#141b24;--line:#1f2a36;--txt:#c9d4e0;--dim:#6c7a8a;
+--acc:#ffb020;--ok:#3ddc84;--warn:#ffb020;--err:#ff4d5e;--info:#4da3ff;--idle:#8a96a6;--merged:#a77bff;--mono:Consolas,"Cascadia Mono","DejaVu Sans Mono",monospace}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--txt);font:12px/1.35 var(--mono)}
+header{display:flex;align-items:center;gap:14px;padding:6px 12px;background:#0b0f14;border-bottom:2px solid var(--acc);position:sticky;top:0;z-index:5}
+header h1{font-size:15px;margin:0;color:var(--acc);letter-spacing:3px}
+#clock{font-size:20px;color:#fff;font-weight:bold;min-width:96px}
+.chip{padding:3px 9px;border:1px solid var(--line);border-radius:3px;background:var(--panel)}
+.chip b{color:#fff;font-size:14px}
+.chip.ok{border-color:var(--ok)} .chip.err{border-color:var(--err);color:var(--err)} .chip.warn{border-color:var(--warn);color:var(--warn)}
+#conn{margin-left:auto}
+main{display:grid;grid-template-columns:repeat(12,1fr);gap:8px;padding:8px}
+section{background:var(--panel);border:1px solid var(--line);border-radius:4px;min-width:0;display:flex;flex-direction:column}
+section>h2{margin:0;padding:5px 8px;font-size:11px;letter-spacing:2px;color:var(--acc);border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:center;text-transform:uppercase}
+section>h2 .sp{flex:1}
+.body{padding:6px 8px;overflow:auto}
+.c8{grid-column:span 8}.c4{grid-column:span 4}.c5{grid-column:span 5}.c3{grid-column:span 3}.c6{grid-column:span 6}.c12{grid-column:span 12}
+#activity{grid-row:span 2}
+#activity .body{max-height:760px}
+@media(max-width:1300px){.c8,.c4,.c5,.c3,.c6{grid-column:span 12}#activity{grid-row:auto}}
+.lanes{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px}
+.lane{background:var(--panel2);border:1px solid var(--line);border-left:4px solid var(--idle);padding:5px 7px;border-radius:3px;min-width:0}
+.lane.ACTIVE{border-left-color:var(--ok);box-shadow:0 0 8px rgba(61,220,132,.15)}
+.lane.MERGED{border-left-color:var(--merged)} .lane.STALE{border-left-color:#444;opacity:.75}
+.lane .t{display:flex;gap:6px;align-items:center}
+.lane .n{font-weight:bold;color:#fff;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.badge{font-size:10px;padding:1px 5px;border-radius:2px;background:#222;color:#fff;letter-spacing:1px}
+.badge.ACTIVE{background:var(--ok);color:#000}.badge.IDLE{background:#33404f}.badge.MERGED{background:var(--merged);color:#000}.badge.STALE{background:#333;color:#999}
+.badge.passed{background:var(--ok);color:#000}.badge.failed,.badge.error,.badge.refused{background:var(--err);color:#000}.badge.running{background:var(--info);color:#000;animation:pulse 1s infinite}.badge.queued{background:#555}.badge.cancelled,.badge.interrupted{background:#444;color:#bbb}
+@keyframes pulse{50%{opacity:.55}}
+.dim{color:var(--dim)} .ok{color:var(--ok)} .err{color:var(--err)} .warn{color:var(--warn)} .info{color:var(--info)}
+.msg{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.files{color:var(--dim);font-size:11px}
+.files div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+table{border-collapse:collapse;width:100%}
+td,th{padding:2px 5px;border-bottom:1px solid #18212b;text-align:left;white-space:nowrap}
+th{color:var(--dim);font-weight:normal;position:sticky;top:0;background:var(--panel)}
+.feed .ev{display:grid;grid-template-columns:58px 64px 96px 1fr;gap:6px;padding:2px 0;border-bottom:1px solid #121a22}
+.feed .ev .src{color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ty{font-size:10px;text-align:center;border-radius:2px;padding:0 3px;height:15px;background:#223}
+.ty.commit{background:#1d3b5c}.ty.file{background:#2a2a2a;color:#aaa}.ty.export{background:#5c4a12;color:#ffd06b}.ty.backup{background:#3a3220}.ty.lock{background:#5c1d27}.ty.job{background:#1c4a3a}.ty.agent{background:#3d2a5c}.ty.worktree{background:#204c4c}
+.ev.err .m{color:var(--err)} .ev.ok .m{color:var(--ok)}
+.filters label{margin-right:6px;font-size:11px;color:var(--dim);cursor:pointer}
+.board{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.col{background:var(--panel2);border-radius:3px;padding:4px;min-height:60px}
+.col h3{margin:0 0 4px;font-size:11px;letter-spacing:2px;color:var(--dim)}
+.col.doing h3{color:var(--info)} .col.blocked h3{color:var(--err)} .col.done h3{color:var(--ok)}
+.task{background:#0b1016;border:1px solid var(--line);border-radius:3px;padding:3px 5px;margin-bottom:4px}
+.task .ag{color:var(--acc)} .task .tb{display:none;gap:3px;margin-top:2px} .task:hover .tb{display:flex}
+button,select,input{background:#18212c;color:var(--txt);border:1px solid #2b394a;border-radius:3px;font:12px var(--mono);padding:3px 7px}
+button{cursor:pointer} button:hover{border-color:var(--acc);color:#fff}
+button.big{padding:6px 10px;font-weight:bold} button.danger{border-color:#6b2a33}
+button:disabled{opacity:.4;cursor:default}
+.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
+pre.log{background:#000;color:#9fb3c8;margin:4px 0 0;padding:6px;height:220px;overflow:auto;font-size:11px;white-space:pre-wrap;border:1px solid var(--line)}
+.joblist tr{cursor:pointer} .joblist tr.sel{background:#1a2533}
+.counts{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:4px;margin-bottom:6px}
+.cnt{background:var(--panel2);padding:4px 6px;border-radius:3px}.cnt b{display:block;color:#fff;font-size:17px}
+.live-off{padding:20px;text-align:center;color:var(--warn);font-size:14px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:4px 0}
+.ctlgroup{border:1px solid var(--line);border-radius:3px;padding:4px 6px;margin-top:6px}
+.ctlgroup legend{color:var(--acc);font-size:11px}
+.ctl{display:grid;grid-template-columns:120px 1fr 60px;gap:6px;align-items:center;margin:2px 0}
+.ctl input[type=range]{width:100%}
+.bar{height:6px;background:#1d2733;border-radius:3px;overflow:hidden}.bar i{display:block;height:100%;background:var(--ok)}
+svg.spark{width:100%;height:46px;background:#05070a;border:1px solid var(--line)}
+#toast{position:fixed;right:12px;bottom:12px;background:#222;border:1px solid var(--acc);padding:8px 12px;display:none;z-index:9;max-width:420px}
+.tests td.p{color:var(--ok)} .tests td.f{color:var(--err);font-weight:bold}
+</style>
+</head>
+<body>
+<header>
+  <h1>SCRAPLINE&nbsp;OPS</h1>
+  <div id="clock">--:--:--</div>
+  <div class="chip">agents <b id="h-agents">-</b></div>
+  <div class="chip">jobs <b id="h-jobs">0</b></div>
+  <div class="chip">last export <b id="h-export">-</b></div>
+  <div class="chip" id="h-lock">lock <b>-</b></div>
+  <div class="chip" id="h-game">game <b>-</b></div>
+  <div class="chip" id="conn">connecting...</div>
+</header>
+<main>
+  <section class="c8" id="lanes-panel"><h2>Swarm lanes<span class="sp"></span><span class="dim" id="lanes-meta"></span></h2><div class="body"><div class="lanes" id="lanes"></div></div></section>
+  <section class="c4" id="activity"><h2>Activity<span class="sp"></span><span class="filters" id="feed-filters"></span></h2><div class="body feed" id="feed"></div></section>
+  <section class="c8"><h2>Task board<span class="sp"></span>
+    <input id="t-agent" placeholder="agent" size="10"><input id="t-title" placeholder="new task title" size="28"><button id="t-add">+ add</button></h2>
+    <div class="body"><div class="board" id="board"></div></div></section>
+  <section class="c5"><h2>Command center</h2><div class="body">
+    <div class="row">target <select id="j-target"></select>
+      <button class="big" data-job="test_all">Run all tests</button>
+      <button class="big" data-job="import">Import</button>
+      <button class="big danger" data-job="export">Export pck</button></div>
+    <div class="row">test <select id="j-scene" style="max-width:260px"></select><button class="big" data-job="test">Run test</button></div>
+    <table class="joblist"><thead><tr><th>job</th><th>target</th><th>status</th><th>time</th><th></th></tr></thead><tbody id="jobs"></tbody></table>
+    <div class="dim" id="log-title" style="margin-top:6px">select a job to tail its log</div>
+    <pre class="log" id="log"></pre>
+  </div></section>
+  <section class="c3"><h2>Test results<span class="sp"></span><label class="dim"><input type="checkbox" id="fails-only"> fails</label></h2><div class="body" style="max-height:470px"><table class="tests" id="tests"></table></div></section>
+  <section class="c4"><h2>Live game<span class="sp"></span><span class="dim" id="live-meta"></span></h2><div class="body" id="live" style="max-height:470px"></div></section>
+  <section class="c6"><h2>Assets<span class="sp"></span><span class="dim" id="assets-meta"></span></h2><div class="body" style="max-height:330px">
+    <div class="counts" id="counts"></div><table id="recent"></table></div></section>
+  <section class="c3"><h2>main - last 10</h2><div class="body" style="max-height:330px"><table id="maincommits"></table></div></section>
+  <section class="c3"><h2>pck history</h2><div class="body" style="max-height:330px"><svg class="spark" id="pck-spark" viewBox="0 0 300 46" preserveAspectRatio="none"></svg><table id="pcks"></table></div></section>
+</main>
+<div id="toast"></div>
+<script>
+"use strict";
+const $=s=>document.querySelector(s);
+const esc=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pad=n=>String(n).padStart(2,"0");
+const hm=ts=>{if(!ts)return"-";const d=new Date(ts*1000);return pad(d.getHours())+":"+pad(d.getMinutes())+":"+pad(d.getSeconds())};
+function ago(ts){if(!ts)return"never";let s=Date.now()/1000-ts;if(s<0)s=0;if(s<60)return Math.floor(s)+"s";if(s<3600)return Math.floor(s/60)+"m";if(s<86400)return Math.floor(s/3600)+"h"+pad(Math.floor(s%3600/60));return Math.floor(s/86400)+"d"}
+const mb=b=>b==null?"-":(b/1048576).toFixed(1)+"MB";
+function toast(t,bad){const e=$("#toast");e.textContent=t;e.style.display="block";e.style.borderColor=bad?"var(--err)":"var(--acc)";clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display="none",4000)}
+async function api(path,body){const r=await fetch(path,body===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const j=await r.json().catch(()=>({error:"bad response"}));if(!r.ok)throw new Error(j.error||r.status);return j}
+
+let S=null, L=null;
+const FEED_TYPES=["commit","agent","file","job","export","lock","backup","worktree"];
+const feedOn=new Set(FEED_TYPES);
+$("#feed-filters").innerHTML=FEED_TYPES.map(t=>`<label><input type="checkbox" data-ft="${t}" checked>${t}</label>`).join("");
+$("#feed-filters").addEventListener("change",e=>{const t=e.target.dataset.ft;if(!t)return;e.target.checked?feedOn.add(t):feedOn.delete(t);renderFeed()});
+
+setInterval(()=>{const d=new Date();$("#clock").textContent=pad(d.getHours())+":"+pad(d.getMinutes())+":"+pad(d.getSeconds())},500);
+
+function renderHeader(){const h=S.header;
+  $("#h-agents").textContent=h.agents_active+"/"+h.agents_total+" active";
+  $("#h-jobs").textContent=h.jobs_running;
+  $("#h-export").textContent=h.last_export?ago(h.last_export)+" ago ("+mb(h.pck_size)+")":"-";
+  const l=$("#h-lock");l.className="chip "+(h.lock?"err":"ok");l.innerHTML=h.lock?"LOCKED <b>"+esc((h.lock.holder||"?").slice(0,40))+"</b> "+ago(h.lock.since):"export lock <b>free</b>";
+  $("#lanes-meta").textContent="git "+ago(h.git_ts)+" ago · files "+ago(h.files_ts)+" ago"+(h.scan_errors&&h.scan_errors.length?" · scan errors!":"");
+}
+function renderLanes(){
+  $("#lanes").innerHTML=S.lanes.map(l=>{
+    const ab=l.is_main?"main checkout":`<span class="ok">+${l.ahead??"?"}</span> <span class="err">-${l.behind??"?"}</span> vs main${l.merged?' · <span style="color:var(--merged)">merged</span>':""}`;
+    const files=(l.recent_files||[]).slice(0,4).map(f=>`<div>${esc(ago(f.ts))} ${esc(f.path)}</div>`).join("");
+    const log=l.last_log?`<div class="msg info" title="${esc(l.last_log.msg)}">» ${esc(l.last_log.kind)}: ${esc(l.last_log.msg)} <span class="dim">${ago(l.last_log.ts)}</span></div>`:"";
+    return `<div class="lane ${l.status}"><div class="t"><span class="badge ${l.status}">${l.status}</span><span class="n" title="${esc(l.path)}">${esc(l.name)}</span><span class="dim msg">${esc(l.branch)}</span></div>
+    <div class="msg" title="${esc(l.last_commit_msg)}"><span class="dim">${ago(l.last_commit_ts)}</span> ${esc(l.last_commit_msg||"")}</div>
+    <div>${ab} · <span class="${l.dirty?"warn":"dim"}">${l.dirty} dirty</span> · act ${ago(l.last_activity)}</div>${log}<div class="files">${files}</div></div>`}).join("")||'<div class="dim">scanning git worktrees...</div>';
+  $("#maincommits").innerHTML=(S.main_commits||[]).map(c=>`<tr><td class="dim">${ago(c.ts)}</td><td class="msg" style="max-width:260px" title="${esc(c.msg)}">${esc(c.msg)}</td></tr>`).join("");
+}
+function renderFeed(){if(!S)return;
+  $("#feed").innerHTML=S.activity.filter(e=>feedOn.has(e.type)).slice(0,220).map(e=>
+   `<div class="ev ${esc(e.level)}"><span class="dim">${hm(e.ts)}</span><span class="ty ${esc(e.type)}">${esc(e.type==="agent"?e.kind:e.type)}</span><span class="src" title="${esc(e.source)}">${esc(e.source)}</span><span class="m msg" title="${esc(e.msg)}">${e.sha?'<span class="dim">'+esc(e.sha.slice(0,7))+"</span> ":""}${esc(e.msg)}</span></div>`).join("");
+}
+function renderBoard(){const cols=S.tasks.columns;
+  $("#board").innerHTML=["todo","doing","blocked","done"].map(s=>`<div class="col ${s}"><h3>${s.toUpperCase()} (${(cols[s]||[]).length})</h3>`+
+   (cols[s]||[]).slice(0,s==="done"?15:60).map(t=>`<div class="task"><span class="ag">${esc(t.agent)}</span> <span class="dim">${esc(t.id)} · ${ago(t.updated)}</span><div>${esc(t.title)}</div>${t.note?`<div class="dim">${esc(t.note)}</div>`:""}
+   <div class="tb">${["start","block","done","todo"].filter(a=>({start:"doing",block:"blocked",done:"done",todo:"todo"})[a]!==s).map(a=>`<button data-ta="${a}" data-tid="${esc(t.id)}">${a}</button>`).join("")}</div></div>`).join("")+"</div>").join("");
+}
+let selJob=null, logOff=-1, logJob=null;
+function renderJobs(){
+  const sel=$("#j-target"),cur=sel.value;
+  if(sel.options.length!==S.checkouts.length){sel.innerHTML=S.checkouts.map(c=>`<option>${esc(c)}</option>`).join("");sel.value=cur&&S.checkouts.includes(cur)?cur:"main";loadScenes()}
+  $("#jobs").innerHTML=S.jobs.slice(0,14).map(j=>{const dur=j.duration!=null?j.duration+"s":(j.started?Math.round(Date.now()/1000-j.started)+"s":"");
+   return `<tr data-job="${esc(j.id)}" class="${j.id===selJob?"sel":""}"><td>${esc(j.kind)}${j.scene?" <span class='dim'>"+esc(j.scene)+"</span>":""}${j.progress?" <span class='dim'>"+esc(j.progress)+"</span>":""}</td><td>${esc(j.target)}</td>
+   <td><span class="badge ${esc(j.status)}">${esc(j.status)}</span>${j.error?" <span class='err' title='"+esc(j.error)+"'>!</span>":""}</td><td class="dim">${dur} ${ago(j.created)}</td>
+   <td>${["queued","running"].includes(j.status)?`<button data-cancel="${esc(j.id)}">cancel</button>`:""}</td></tr>`}).join("");
+  const running=S.jobs.some(j=>j.kind==="export"&&["queued","running"].includes(j.status));
+  document.querySelector('[data-job="export"]').disabled=!!(S.header.lock||running);
+}
+async function loadScenes(){try{const r=await api("/api/tests/scenes?target="+encodeURIComponent($("#j-target").value));$("#j-scene").innerHTML=r.scenes.map(s=>`<option>${esc(s)}</option>`).join("")}catch(e){}}
+$("#j-target").addEventListener("change",loadScenes);
+document.querySelectorAll("[data-job]").forEach(b=>b.addEventListener("click",async()=>{
+  const kind=b.dataset.job,target=$("#j-target").value;
+  if(kind==="export"&&!confirm("Export pck from '"+target+"' and REPLACE Scrapline.pck?\n(current pck is backed up; refused if export.lock exists)"))return;
+  try{const r=await api("/api/jobs",{kind,target,scene:kind==="test"?$("#j-scene").value:undefined});selJob=r.job.id;logOff=-1;toast("queued "+kind+" on "+target)}catch(e){toast(e.message,1)}}));
+$("#jobs").addEventListener("click",async e=>{
+  const c=e.target.dataset.cancel; if(c){e.stopPropagation();try{await api("/api/jobs/"+encodeURIComponent(c)+"/cancel",{});toast("cancelling "+c)}catch(x){toast(x.message,1)}return}
+  const tr=e.target.closest("tr");if(tr){selJob=tr.dataset.job;logOff=-1;$("#log").textContent="";renderJobs()}});
+async function tailLog(){if(!selJob)return;
+  if(logJob!==selJob){logJob=selJob;logOff=-1;$("#log").textContent=""}
+  try{const r=await api("/api/jobs/"+encodeURIComponent(selJob)+"/log?offset="+logOff);const el=$("#log");const atEnd=el.scrollTop+el.clientHeight>=el.scrollHeight-20;
+   if(logOff<0)el.textContent=r.text;else if(r.text)el.textContent+=r.text;logOff=r.offset;if(el.textContent.length>200000)el.textContent=el.textContent.slice(-150000);
+   if(atEnd)el.scrollTop=el.scrollHeight;$("#log-title").textContent="log: "+selJob+" ["+r.status+"]"}catch(e){}}
+setInterval(tailLog,1000);
+function renderTests(){const T=S.tests||{};const cos=Object.keys(T).sort((a,b)=>a==="main"?-1:b==="main"?1:a.localeCompare(b));
+  if(!cos.length){$("#tests").innerHTML='<tr><td class="dim">no test runs yet - use the command center</td></tr>';return}
+  const suites=[...new Set(cos.flatMap(c=>Object.keys(T[c])))].sort();const fo=$("#fails-only").checked;
+  let fails=0;const rows=suites.map(s=>{const bad=cos.some(c=>T[c][s]&&!T[c][s].ok);if(bad)fails++;if(fo&&!bad)return"";
+   return `<tr><td class="msg" style="max-width:170px" title="${esc(s)}">${esc(s.replace("_test.tscn",""))}</td>`+cos.map(c=>{const r=T[c][s];return r?`<td class="${r.ok?"p":"f"}" title="${esc(c)} ${hm(r.ts)} ${r.duration}s rc=${r.rc}">${r.ok?"✓":"✗"}</td>`:"<td class='dim'>·</td>"}).join("")+"</tr>"}).join("");
+  $("#tests").innerHTML=`<tr><th>${suites.length} suites, <span class="${fails?"err":"ok"}">${fails} failing</span></th>${cos.map(c=>`<th title="${esc(c)}">${esc(c.slice(0,6))}</th>`).join("")}</tr>`+rows}
+$("#fails-only").addEventListener("change",()=>S&&renderTests());
+function renderAssets(){const A=S.assets;const c=A.main_counts||{};
+  $("#counts").innerHTML=Object.keys(c).sort((a,b)=>c[b]-c[a]).map(k=>`<div class="cnt"><b>${c[k]}</b><span class="dim">${esc(k)}</span></div>`).join("");
+  const n24=Object.values(A.per_checkout||{}).reduce((a,p)=>a+p.recent_total,0);$("#assets-meta").textContent="main counts · "+n24+" files touched in 24h";
+  $("#recent").innerHTML="<tr><th>when</th><th>checkout</th><th>type</th><th>file</th><th></th></tr>"+A.recent.slice(0,80).map(r=>`<tr><td class="dim">${ago(r.ts)}</td><td>${esc(r.checkout)}</td><td class="dim">${esc(r.type)}</td><td class="msg" style="max-width:320px" title="${esc(r.path)}">${esc(r.path)}</td><td class="${r.change==="added"?"ok":"dim"}">${r.change==="added"?"NEW":""}</td></tr>`).join("");
+  const H=A.pck_history||[];$("#pcks").innerHTML=H.slice().reverse().map(h=>`<tr><td class="dim">${ago(h.ts)}</td><td>${mb(h.size)}</td><td class="msg ${h.current?"ok":""}" style="max-width:170px" title="${esc(h.name)}">${esc(h.name.replace("Scrapline.pck",""))||"CURRENT"}</td></tr>`).join("");
+  spark($("#pck-spark"),H.map(h=>h.size),"#ffb020");
+}
+function spark(svg,vals,color){vals=vals.filter(v=>typeof v==="number");if(vals.length<2){svg.innerHTML="";return}
+  const mn=Math.min(...vals),mx=Math.max(...vals),r=(mx-mn)||1;const pts=vals.map((v,i)=>(i/(vals.length-1)*300).toFixed(1)+","+(44-(v-mn)/r*40).toFixed(1)).join(" ");
+  svg.innerHTML=`<polyline fill="none" stroke="${color}" stroke-width="1.5" points="${pts}"/>`}
+
+// ---------------- live game
+let schemaKey=null, dragging=false;
+function renderLive(){const el=$("#live"),g=$("#h-game");
+  if(!L||!L.running){g.className="chip warn";g.innerHTML="game <b>off</b>";$("#live-meta").textContent=L&&L.age!=null?"last seen "+ago(Date.now()/1000-L.age)+" ago":"";
+   el.innerHTML=`<div class="live-off">${esc((L&&L.message)||"Game not running in dev mode (start with --dev)")}</div><div class="dim">watching ${esc(L?L.user_dir:"")}${"/dev/live.json"}</div>`+outboxHtml();schemaKey=null;return}
+  const v=L.live,st=v.stats||{};g.className="chip ok";g.innerHTML="game <b>"+esc(Math.round(v.fps||0))+" fps</b>";
+  $("#live-meta").textContent="pid "+(v.pid||"?")+" · inbox "+L.inbox_pending;
+  if(schemaKey!==JSON.stringify(L.schema)){schemaKey=JSON.stringify(L.schema);el.innerHTML=`<div id="lv-top"></div><svg class="spark" id="fps-spark" viewBox="0 0 300 46" preserveAspectRatio="none"></svg><div id="lv-ctl">${controlsHtml(L.schema)}</div><div id="lv-out"></div>`}
+  const hp=st.player_hp_max?Math.max(0,Math.min(1,st.player_hp/st.player_hp_max)):0;
+  $("#lv-top").innerHTML=`<div class="row"><b style="font-size:20px;color:#fff">${esc((+v.fps||0).toFixed(0))} fps</b><span>${esc((+v.frame_ms||0).toFixed(2))} ms</span><span class="info">${esc(v.scene)}</span></div>
+   <div class="stats"><div class="cnt"><b>${esc(st.draw_calls??"-")}</b><span class="dim">draw calls</span></div><div class="cnt"><b>${esc(st.nodes??"-")}</b><span class="dim">nodes</span></div><div class="cnt"><b>${esc(st.memory_mb!=null?(+st.memory_mb).toFixed(0):"-")}</b><span class="dim">MB</span></div>
+   <div class="cnt"><b>${esc(st.enemies??"-")}</b><span class="dim">enemies</span></div><div class="cnt" style="grid-column:span 2"><b>${esc(st.player_hp??"-")}/${esc(st.player_hp_max??"-")}</b><div class="bar"><i style="width:${hp*100}%"></i></div></div></div>`;
+  spark($("#fps-spark"),L.history.map(h=>h.fps),"#3ddc84");
+  if(!dragging)for(const [k,val] of Object.entries(v.values||{})){const i=document.querySelector(`[data-key="${CSS.escape(k)}"]`);if(!i||document.activeElement===i)continue;
+   if(i.type==="checkbox")i.checked=!!val;else i.value=val;const o=document.querySelector(`[data-out="${CSS.escape(k)}"]`);if(o)o.textContent=fmt(val)}
+  $("#lv-out").innerHTML=outboxHtml();
+}
+const fmt=v=>typeof v==="number"?(Math.abs(v)>=100?v.toFixed(0):v.toFixed(2)):String(v);
+function outboxHtml(){if(!L||!L.outbox||!L.outbox.length)return"";return '<div class="dim" style="margin-top:6px">results</div>'+L.outbox.slice(0,6).map(o=>`<div class="${o.ok?"ok":"err"}">${hm(o.ts)} ${esc(o.id)} ${o.ok?"ok":esc(o.error||"failed")}</div>`).join("")}
+function controlsHtml(s){if(!s||!s.controls)return'<div class="dim">no schema.json</div>';const groups={};
+  for(const c of s.controls)(groups[c.group||"General"]=groups[c.group||"General"]||[]).push(c);
+  let h="";if(s.presets&&s.presets.length)h+=`<fieldset class="ctlgroup"><legend>Presets</legend>${s.presets.map(p=>{const n=typeof p==="string"?p:p.name;return`<button data-preset="${esc(n)}">${esc(n)}</button>`}).join(" ")}</fieldset>`;
+  for(const [g,cs] of Object.entries(groups)){h+=`<fieldset class="ctlgroup"><legend>${esc(g)}</legend>`;const acts=cs.filter(c=>c.type==="action");
+   for(const c of cs.filter(c=>c.type!=="action")){const k=esc(c.key),lab=`<span class="msg" title="${k}">${esc(c.label||c.key)}</span>`;
+    if(c.type==="float")h+=`<div class="ctl">${lab}<input type="range" data-key="${k}" min="${esc(c.min??0)}" max="${esc(c.max??1)}" step="${esc(c.step??0.01)}" value="${esc(c.default??0)}"><span data-out="${k}">${esc(c.default)}</span></div>`;
+    else if(c.type==="bool")h+=`<div class="ctl">${lab}<input type="checkbox" data-key="${k}" ${c.default?"checked":""}><span></span></div>`;
+    else if(c.type==="enum")h+=`<div class="ctl">${lab}<select data-key="${k}">${(c.options||[]).map(o=>{const val=typeof o==="object"?(o.value??o.label):o,lb=typeof o==="object"?(o.label??o.value):o;return`<option value="${esc(val)}">${esc(lb)}</option>`}).join("")}</select><span></span></div>`}
+   if(acts.length)h+=`<div class="row" style="margin-top:4px">${acts.map(c=>`<button data-action="${esc(c.key)}">${esc(c.label||c.key)}</button>`).join("")}</div>`;h+="</fieldset>"}
+  return h}
+async function sendCmd(cmd){try{const r=await api("/api/live/command",cmd);toast("sent "+r.commands.map(c=>c.key||c.action||c.preset).join(", "))}catch(e){toast(e.message,1)}}
+$("#live").addEventListener("input",e=>{const k=e.target.dataset.key;if(k&&e.target.type==="range"){dragging=true;const o=document.querySelector(`[data-out="${CSS.escape(k)}"]`);if(o)o.textContent=fmt(+e.target.value)}});
+$("#live").addEventListener("change",e=>{const t=e.target,k=t.dataset.key;if(!k)return;dragging=false;
+  sendCmd({key:k,value:t.type==="checkbox"?t.checked:t.type==="range"?+t.value:t.value})});
+$("#live").addEventListener("click",e=>{const a=e.target.dataset.action,p=e.target.dataset.preset;if(a)sendCmd({action:a});if(p)sendCmd({preset:p})});
+
+// ---------------- tasks
+$("#t-add").addEventListener("click",async()=>{const title=$("#t-title").value.trim();if(!title)return;
+  try{await api("/api/tasks",{action:"add",agent:$("#t-agent").value.trim()||"tyler",title});$("#t-title").value="";refresh()}catch(e){toast(e.message,1)}});
+$("#board").addEventListener("click",async e=>{const a=e.target.dataset.ta;if(!a)return;try{await api("/api/tasks",{action:a,id:e.target.dataset.tid});refresh()}catch(x){toast(x.message,1)}});
+
+function renderAll(){if(!S)return;for(const f of [renderHeader,renderLanes,renderFeed,renderBoard,renderJobs,renderTests,renderAssets]){try{f()}catch(e){console.error(e)}}}
+async function refresh(){try{S=await api("/api/state");renderAll()}catch(e){}}
+// ---------------- transport: SSE with polling fallback
+let pollT=null;
+function startPolling(){if(pollT)return;$("#conn").textContent="polling";pollT=setInterval(async()=>{await refresh();try{L=await api("/api/live");renderLive()}catch(e){$("#conn").className="chip err";$("#conn").textContent="server down"}},2000)}
+function connect(){if(!window.EventSource)return startPolling();
+  const es=new EventSource("/api/stream");
+  es.addEventListener("state",e=>{S=JSON.parse(e.data);renderAll();$("#conn").className="chip ok";$("#conn").textContent="live"});
+  es.addEventListener("live",e=>{L=JSON.parse(e.data);try{renderLive()}catch(x){console.error(x)}});
+  es.addEventListener("error",()=>{$("#conn").className="chip err";$("#conn").textContent="reconnecting..."});
+}
+refresh();connect();
+</script>
+</body>
+</html>

@@ -93,6 +93,8 @@ const DEFAULTS := {
 	"invert_y": false,
 	"fov": 0.0,                 # headset field of view in degrees; 0 = controls.json default
 	"camera_shake": 1.0,        # 0..1.5 multiplier
+	"screen_shake": true,       # 12/18: off = no shake, hit jolt, recoil kick or melee punch on the camera
+	"motion_blur": true,        # 12/18: off = no speed FOV rush (boost/dash) and no walking head bob
 	"aim_assist": true,
 	"rumble": 1.0,              # 0..1 gamepad vibration strength
 	"show_hints": true,         # control hints along the bottom of the HUD
@@ -361,8 +363,12 @@ func _apply_key(key: String) -> void:
 			# Drone cam keeps its offset from the headset FOV.
 			var off := _base_cfg("camera", "tp_fov", 72.0) - _base_cfg("camera", "fp_fov", 80.0)
 			_set_cfg("camera", "tp_fov", fov + off)
-		"camera_shake":
-			_set_cfg("camera", "shake_scale", _base_cfg("camera", "shake_scale", 1.0) * float(get_value(key)) * A11y.flash_scale())
+		"camera_shake", "screen_shake":
+			var on := 1.0 if bool(get_value("screen_shake")) else 0.0
+			_set_cfg("camera", "shake_scale", _base_cfg("camera", "shake_scale", 1.0) * float(get_value("camera_shake")) * A11y.flash_scale() * on)
+		"motion_blur":
+			# The speed-feel layer: FOV rush on boost / dash and the head bob.
+			_set_cfg("camera", "motion_scale", 1.0 if bool(get_value(key)) else 0.0)
 		"text_scale":
 			A11y.text_scale = float(get_value(key))
 		"reduce_flashing":

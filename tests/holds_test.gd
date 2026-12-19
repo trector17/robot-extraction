@@ -459,8 +459,9 @@ func _test_loot_window() -> void:
 	ls.pick_up("loot", keys["copper_coil"])
 	check(ls.place_held("bag", body_cell, body_cell) == "" and int(body["hold"]["items"].get("copper_coil", 0)) == 3 and not LootVault.run_items.has("copper_coil"), "loot window: drop coils on the chassis tile stores them inside")
 	ls.pick_up("loot", keys["rust_key"])
-	check(ls.place_held("hold", Vector2i(2, 0)) == "" and box.contents.is_empty() and Keyring.count("rust_key") == 1, "loot window: a key goes into the hold and still counts as held")
-	check(Keyring.consume("rust_key") and Keyring.count("rust_key") == 0 and Holds.count(body) == 2, "spending it takes it out of the hold")
+	# (2, 0) now holds the coils dropped on the chassis tile.
+	check(ls.place_held("hold", Vector2i(3, 0)) == "" and box.contents.is_empty() and Keyring.count("rust_key") == 1, "loot window: a key goes into the hold and still counts as held")
+	check(Keyring.consume("rust_key") and Keyring.count("rust_key") == 0 and Holds.count(body) == 3 and not body["hold"]["items"].has("rust_key"), "spending it takes it out of the hold")
 	ls._clear_held()
 	# Hold -> bag (right-click) and hold -> container is refused
 	ls.refresh()

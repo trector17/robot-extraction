@@ -233,6 +233,7 @@ func _test_quick_take() -> void:
 	check(String(ls.message_label.text).contains("Brawler Hull"), "the window says where it went (%s)" % ls.message_label.text)
 	# More than the stack has room for: the rest takes a bag cell.
 	(ls.source as LootContainer).keep_leftovers([{"kind": "item", "id": "golden_gear", "amount": 4}])
+	ls.refresh()  # reveal_all reads the window's grid
 	ls.reveal_all()
 	check(ls.quick_take(_key(ls, "golden_gear")) == "" and _gears(hull) == per and int(LootVault.run_items["golden_gear"]) == 3 + 4 - per, "the stack stops at %d, the rest goes in the bag" % per)
 	# Dragging to a bag cell is the player's choice: it stays in the bag.
@@ -240,6 +241,7 @@ func _test_quick_take() -> void:
 	Holds.put(hull, _item("golden_gear", 1))
 	LootVault.run_items.erase("golden_gear")
 	(ls.source as LootContainer).keep_leftovers([{"kind": "item", "id": "golden_gear", "amount": 1}])
+	ls.refresh()  # reveal_all reads the window's grid
 	ls.reveal_all()
 	var spot := p.cargo_bag().find_spot(Vector2i.ONE)
 	check(ls.take(_key(ls, "golden_gear"), Vector2i(int(spot["x"]), int(spot["y"]))) == "" and int(LootVault.run_items.get("golden_gear", 0)) == 1 and _gears(hull) == 1, "a gear dragged to a bag cell stays in the bag")
@@ -257,6 +259,7 @@ func _test_quick_take() -> void:
 	for how in ["double-click", "take all", "best value"]:
 		Holds.data_of(inner)["items"]["golden_gear"] = 3
 		(ls.source as LootContainer).keep_leftovers([{"kind": "item", "id": "golden_gear", "amount": 5}])
+		ls.refresh()  # reveal_all reads the window's grid
 		ls.reveal_all()
 		var key := _key(ls, "golden_gear")
 		match how:
@@ -275,6 +278,7 @@ func _test_quick_take() -> void:
 	var rest := LootInteract.give_drops(p, [{"kind": "item", "id": "golden_gear", "amount": 3}], null)
 	check(_gears(inner) == per and int(rest[0]["amount"]) == 3 + 3 - per, "drops handed over directly top it up too")
 	(ls.source as LootContainer).keep_leftovers([{"kind": "item", "id": "golden_gear", "amount": 1}])
+	ls.refresh()  # reveal_all reads the window's grid
 	ls.reveal_all()
 	check(ls.quick_take(_key(ls, "golden_gear")) != "" and _gears(inner) == per, "with every stack full and no cell it is refused")
 	ls.close()

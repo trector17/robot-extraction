@@ -106,7 +106,7 @@ class Badge:
 			return
 		if not _place_under_silhouette():
 			var boss := get_parent().get_node_or_null("BossBar") as Control if get_parent() else null
-			_place((BOSS_TOP if boss != null and boss.visible else TOP) + CompassStrip.stack_offset(get_parent()))  # C105
+			_place(boss.offset_bottom + CompassStrip.GAP if boss != null and boss.visible else CompassStrip.stack_top(get_parent()))  # C105 (216: stack under the compass)
 		queue_redraw()
 
 	## The HUD panel that holds the damage silhouette (Hud.silhouette's

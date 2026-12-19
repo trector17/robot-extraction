@@ -53,6 +53,9 @@ var _sub: Label                      # "LINK PAUSED" line, shows the economy pro
 var _profile_pick: OptionButton
 var _profile_note: Label
 var _gfx_note: Label
+var _reset_button: Button            # Settings > Gameplay > Save: Reset save
+var _reset_note: Label
+var _reset_armed: bool = false
 var _rarity_key: HBoxContainer       # C55: tier pips + colours preview
 var _build_stamp: Label              # C56: version · commit · date · profile, bottom-right
 var bug_report: BugReport            # C56: F8 bug-report bundles
@@ -538,7 +541,9 @@ func _tab_gameplay() -> Control:
 	_slider(v, "stick_sens", "Stick sensitivity", 0.3, 2.5, 0.05, _mult)
 	_toggle(v, "invert_y", "Invert look Y")
 	_slider(v, "fov", "Headset field of view", 60.0, 110.0, 1.0, _deg, "Field of view through your robot's optics. The drone cam keeps its own offset.")
-	_slider(v, "camera_shake", "Camera shake", 0.0, 1.5, 0.05, _pct)
+	_toggle(v, "screen_shake", "Screen shake", "Off: no camera shake from hits, slams, rams and explosions, and no recoil kick or melee punch on the view.")
+	_slider(v, "camera_shake", "Screen shake strength", 0.0, 1.5, 0.05, _pct, "How strong the shake is while Screen shake is on.")
+	_toggle(v, "motion_blur", "Motion blur", "Off: no speed rush when you boost or dash (the view stays at your field of view) and no head bob while walking.")
 	_toggle(v, "aim_assist", "Gamepad aim assist", "Light look friction near enemies on a gamepad. Never snaps.")
 	_slider(v, "rumble", "Gamepad vibration", 0.0, 1.0, 0.05, _pct)
 	_section(v, "Interface")
@@ -550,7 +555,64 @@ func _tab_gameplay() -> Control:
 	_toggle(v, "show_fps", "Show FPS counter")
 	_toggle(v, "show_build_stamp", "Show build stamp", "Faint version, commit and profile in the bottom-right corner, so screenshots say which build they came from. F8 saves a bug report on any screen.")
 	_toggle(v, "close_window_on_hit", "Close loot window when hit", "Off: the loot window and Tab inventory flash red and show TAKING FIRE. On: a hit closes them so you can fight back.")
+	_section(v, "Save")
+	_reset_save_row(v)
 	return pv[0]
+
+
+# ---------------------------------------------------------- reset save
+## Reset save (moved here from the mech bay, Tyler 12/18). Click twice to
+## confirm; only in the hub or mech bay, never mid-run. Settings are kept.
+func _reset_save_row(v: VBoxContainer) -> void:
+	var h := _row(v, "Reset save", "Wipe this profile's pilot, parts, wallet and vault and start as a new pilot. Your settings stay.")
+	var b := Style.button("Reset save", 14)
+	b.custom_minimum_size = Vector2(260, 34)
+	b.add_theme_color_override("font_color", Style.BAD)
+	b.pressed.connect(_on_reset_save)
+	h.add_child(b)
+	_reset_button = b
+	_reset_note = Style.label("", 12, Style.TEXT_FAINT)
+	_reset_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(_reset_note)
+	_disarm_reset()
+
+
+func _on_reset_save() -> void:
+	if not _profile_switch_allowed():
+		_reset_note.text = "Finish or leave the run first: you can reset in the hub or mech bay."
+		_reset_note.add_theme_color_override("font_color", Style.BAD)
+		return
+	if not _reset_armed:
+		_reset_armed = true
+		_reset_button.text = "Confirm reset?"
+		_reset_note.text = "Click 'Confirm reset?' to wipe your save and start as a new pilot. This can't be undone."
+		_reset_note.add_theme_color_override("font_color", Style.BAD)
+		get_tree().create_timer(5.0, true, false, true).timeout.connect(func() -> void:
+			if _reset_armed:
+				_disarm_reset())
+		return
+	_disarm_reset()
+	reset_save()
+	close()
+	GameState.request_scene("hub")
+
+
+func _disarm_reset() -> void:
+	_reset_armed = false
+	if _reset_button:
+		_reset_button.text = "Reset save"
+	if _reset_note:
+		_reset_note.remove_theme_color_override("font_color")
+		_reset_note.text = "Starts over as a new pilot in this profile. Settings are kept. Only in the hub or mech bay."
+
+
+## Wipes the active profile's saves: a new pilot starts clean everywhere
+## (raid save, hub wallet/contracts, loot vault, paint and saved loadouts).
+func reset_save() -> void:
+	GameState.new_game()
+	HubState.new_game()
+	LootVault.new_game()
+	Customize.new_game()  # playtest 1 (BUILDER-12): paint and saved loadouts reset too
 
 
 # ------------------------------------------------------- economy profile
@@ -857,6 +919,7 @@ func _show_settings(tab: int) -> void:
 	confirm_page.visible = false
 	manual_page.visible = false
 	settings_page.visible = true
+	_disarm_reset()
 	UiMotion.open(settings_page, false)
 	tabs.current_tab = clampi(tab, 0, tabs.get_tab_count() - 1)
 	_status.text = ""
@@ -882,7 +945,7 @@ func _refresh_controls() -> void:
 
 func _reset_tab() -> void:
 	var groups := [
-		["mouse_sens", "stick_sens", "invert_y", "fov", "camera_shake", "aim_assist", "rumble", "ui_scale", "hud_opacity", "show_hints", "show_compass", "edge_chevrons", "show_fps", "show_build_stamp", "close_window_on_hit"],
+		["mouse_sens", "stick_sens", "invert_y", "fov", "camera_shake", "screen_shake", "motion_blur", "aim_assist", "rumble", "ui_scale", "hud_opacity", "show_hints", "show_compass", "edge_chevrons", "show_fps", "show_build_stamp", "close_window_on_hit"],
 		["gfx_preset", "postfx", "vfx", "draw_distance", "fxaa", "window_mode", "vsync", "fps_cap", "render_scale", "msaa", "shadows", "brightness"],
 		["vol_master", "vol_sfx", "vol_ui", "vol_music", "vol_ambient", "mute_unfocused"],
 		["binds", "pad_binds"],

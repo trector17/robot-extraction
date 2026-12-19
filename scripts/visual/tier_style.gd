@@ -8,8 +8,10 @@ extends RefCounted
 ##   1 Scrap      worn paint, a few bolts
 ##   2 Standard   clean paint, rivets, a coloured service stripe
 ##   3 Refined    polished metal, chrome edge trim, blue light seams, vents
-##   4 Legendary  gold trim, orange glowing seams and vents, fins / crest
-##   5 Mystic     dark crimson alloy, red energy veins, crystal shards and a
+##   4 Elite      violet-black satin, silver-violet edge trim, twin purple
+##                seams, vents, a gem and a pair of swept blades
+##   5 Legendary  gold trim, orange glowing seams and vents, fins / crest
+##   6 Mystic     dark crimson alloy, red energy veins, crystal shards and a
 ##                floating halo
 ##
 ## Each part id seeds its own variation (fin count and angle, stripe colour,
@@ -33,8 +35,9 @@ const OBSIDIAN := Color(0.09, 0.05, 0.07)
 static func seam_color(tier: int) -> Color:
 	match tier:
 		3: return Color(0.35, 0.7, 1.0)
-		4: return Color(1.0, 0.55, 0.12)
-		5: return Color(1.0, 0.12, 0.16)
+		4: return Color(0.72, 0.36, 1.0)
+		5: return Color(1.0, 0.55, 0.12)
+		6: return Color(1.0, 0.12, 0.16)
 	return Color(0.9, 0.9, 0.9)
 
 
@@ -58,9 +61,10 @@ static func apply(model: Node3D, tier: int, id: String, full: bool = true, aura:
 			1: n += _scrap(boxes, rng)
 			2: n += _standard(boxes, rng)
 			3: n += _refined(boxes, rng)
-			4: n += _legendary(boxes, rng)
-			5: n += _mystic(boxes, rng)
-	if tier >= 4 and aura:
+			4: n += _elite(boxes, rng)
+			5: n += _legendary(boxes, rng)
+			6: n += _mystic(boxes, rng)
+	if tier >= PartDB.TIER_ELITE and aura:
 		n += _aura(model, tier, rng)
 	return n
 
@@ -204,12 +208,21 @@ static func _restyle_materials(meshes: Array, tier: int, rng: RandomNumberGenera
 				mat.roughness = 0.3
 				mat.metallic = maxf(mat.metallic, 0.7)
 			4:
+				# Violet-black satin: big shells take a deep amethyst, the
+				# rest a dark gunmetal with a cool rim.
+				c = c.lerp(Color(0.36, 0.2, 0.55), 0.5) if rank < 0.4 else c.lerp(Color(0.13, 0.12, 0.17), 0.55)
+				mat.roughness = 0.26
+				mat.metallic = 0.8
+				mat.rim_enabled = true
+				mat.rim = 0.4
+				mat.rim_tint = 0.6
+			5:
 				# Black and gold.
 				# Big shells in gold, the rest in black lacquer.
 				c = c.lerp(Color(0.98, 0.7, 0.24), 0.6) if rank < 0.4 else c.lerp(Color(0.08, 0.075, 0.07), 0.6)
 				mat.roughness = 0.22
 				mat.metallic = 0.85
-			5:
+			6:
 				# Obsidian alloy with a crimson sheen.
 				c = c.lerp(OBSIDIAN, 0.7)
 				mat.roughness = 0.15
@@ -396,10 +409,40 @@ static func _refined(boxes: Array, rng: RandomNumberGenerator) -> int:
 	return n
 
 
+## Elite (C-tier purple, 2026-12-19): between Refined's chrome and
+## Legendary's gold crest. Silver-violet trim on the two biggest boxes, twin
+## glowing seams, vents on both sides, a gem and a pair of swept side blades
+## (Legendary gets the fin crest, Elite never does).
+static func _elite(boxes: Array, rng: RandomNumberGenerator) -> int:
+	var n := 0
+	var trim := _mat(Color(0.78, 0.72, 0.92), 0.95, 0.15)
+	var c := seam_color(4)
+	for i in mini(2, boxes.size()):
+		var mi: MeshInstance3D = boxes[i]
+		n += _top_edges(mi, trim, _thick(mi, 0.075))
+		n += _armor(mi, _mat(Color(0.2, 0.15, 0.3), 0.85, 0.25), trim)
+		if i == 0:
+			n += _seam(mi, c, 0.4, 3.0)
+			n += _seam(mi, c, 0.65, 3.0)
+			n += _vents(mi, c, 1.8, 3, 1.0)
+			n += _vents(mi, c, 1.8, 3, -1.0)
+			n += _gem(mi, c, 3.0)
+			# Swept blades on both flanks (angle seeded per part).
+			var b := mi.get_aabb()
+			var t := _thick(mi, 0.05)
+			var sweep := rng.randf_range(0.25, 0.6)
+			var bh := clampf(b.size.y * 0.45, 0.06, 0.3)
+			for side in [-1.0, 1.0]:
+				var x: float = (b.end.x + t * 0.6) if side > 0 else (b.position.x - t * 0.6)
+				_box(mi, Vector3(t * 0.5, bh, b.size.z * 0.35), Vector3(x, lerpf(b.position.y, b.end.y, 0.7), b.get_center().z - b.size.z * 0.1), trim, Vector3(sweep, 0, 0))
+				n += 1
+	return n
+
+
 static func _legendary(boxes: Array, rng: RandomNumberGenerator) -> int:
 	var n := 0
 	var gold := _mat(GOLD, 1.0, 0.18)
-	var c := seam_color(4)
+	var c := seam_color(5)
 	for i in mini(3, boxes.size()):
 		var mi: MeshInstance3D = boxes[i]
 		n += _top_edges(mi, gold, _thick(mi, 0.08))
@@ -426,7 +469,7 @@ static func _legendary(boxes: Array, rng: RandomNumberGenerator) -> int:
 static func _mystic(boxes: Array, rng: RandomNumberGenerator) -> int:
 	var n := 0
 	var trim := _mat(Color(0.35, 0.06, 0.08), 0.95, 0.15)
-	var c := seam_color(5)
+	var c := seam_color(6)
 	var vein := _mat(c, 0.0, 0.4, 5.0)
 	for i in mini(3, boxes.size()):
 		var mi: MeshInstance3D = boxes[i]
@@ -463,7 +506,7 @@ static func _mystic(boxes: Array, rng: RandomNumberGenerator) -> int:
 	return n
 
 
-## Legendary: a few glowing motes. Mystic: a floating halo and shards around
+## Elite: two faint motes. Legendary: a few glowing motes. Mystic: a floating halo and shards around
 ## the whole model. Sized from the model's bounds.
 static func _aura(model: Node3D, tier: int, rng: RandomNumberGenerator) -> int:
 	var box := _bounds(model)
@@ -477,7 +520,7 @@ static func _aura(model: Node3D, tier: int, rng: RandomNumberGenerator) -> int:
 	holder.name = "TierAura"
 	holder.set_meta("tier_style", true)
 	model.add_child(holder)
-	if tier >= 5:
+	if tier >= PartDB.TIER_MYSTIC:
 		var halo := MeshInstance3D.new()
 		var tm := TorusMesh.new()
 		tm.inner_radius = r * 0.32
@@ -500,8 +543,9 @@ static func _aura(model: Node3D, tier: int, rng: RandomNumberGenerator) -> int:
 			_cyl(holder, h * 0.25, h, Vector3(box.get_center().x + cos(a) * r * 0.95, box.get_center().y + box.size.y * 0.1 * k, box.get_center().z + sin(a) * r * 1.1), Vector3(0.3, a, 0.2), cm, 4, 0.0)
 			n += 1
 	else:
-		for k in 4:
-			var a := TAU * k / 4.0 + rng.randf()
+		var motes := 2 if tier == PartDB.TIER_ELITE else 4
+		for k in motes:
+			var a := TAU * k / float(motes) + rng.randf()
 			var mote := MeshInstance3D.new()
 			var sm := SphereMesh.new()
 			sm.radius = maxf(r * 0.04, 0.012)

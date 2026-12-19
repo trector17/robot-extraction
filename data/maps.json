@@ -1,5 +1,5 @@
 {
-  "_readme": "Deployment data: maps, their zones, extraction points, enemy rosters and death rules. Tune here; no code changes needed. Coordinates are metres on the ground plane, x right, z toward the player's start (south). Enemy 'type' ids refer to the 'enemies' block in parts.json; the counts and multipliers here override the ones there. loot_tier_cap uses the parts.json tier numbers (1=Scrap 2=Standard 3=Refined 4=Legendary 5=Mystic) and is read by the loot system. crate_spawns are spots the loot system can place locked crates on. unlock_extracts: successful extractions needed before the map can be picked. crate_tiers: weights for the locked crate tier at each crate spot. crate_ping_seconds / crate_ping_reveal: a carried crate pings the carrier's position to the zone (0 = never). Boss roster entries: loot names a b_* table in data/loot.json, role an AI role, loadout overrides the type's. raid_clock (Tyler, 2026-12-13): total_seconds is the whole raid. Outer Yard extracts close one by one at the outer_close_remaining marks (seconds left on the clock; one mark per Outer Yard extract, in close_order 'random' or 'listed'), each announced warning_seconds ahead. After the last one closes only Red Yard lifts remain. At 0 the link is severed and the zone's death rule applies. Map difficulty (C42, scripts/deploy/map_access.gd): recommended_rating is compared with the build rating (part tier + fusion stars per slot) on the map card and Intel Table; entry_fee is Credits paid at link-in (junk-bot runs are free); unlock_rank is the Fame rank index (data/hub/fame_ranks.json) needed on top of unlock_extracts. Map ladder (C65, MapAccess.requirements): Rustfield -> Smelter Row -> Static Docks -> The Crucible, in 'order'. Every unlock rule a map sets must be met: unlock_extracts (lifetime extractions), unlock_rank, unlock_level (pilot level), unlock_map_extracts {map, count} (extractions on that map, HubState stat extracts_<map>) and unlock_boss_kills {map, count, what} (the boss key: bosses you downed on that map, HubState stat boss_kills_<map>). Static Docks' hazard 'static' is its storm weather: lightning_interval / lightning_damage in its weather block. Its terrain uses the seawall outline, harbour water and coal hill styles (scripts/deploy/terrain_features.gd). hazard_desc explains the hazard on the map card. heat_hazard (scripts/deploy/heat_hazard.gd): bots within radius metres of a slag canal's edge, or on its bridges, gain up to heat_per_second heat and can't cool below heat_floor there; falls_* is the hotter spot under the Slag Falls ladle. Extracts (C47): only some Outer Yard exits are live each run (exit_roll: how many plain / special ones). An Outer Yard extract with a 'kind' is a special exit: 'hack' (hold Interact at the terminal for hack_seconds), 'toll' (pay toll_credits or toll_scrap at the meter), 'crate' is a crate lift, not a pilot exit (Tyler 2026-12-16): carry or drop a locked crate on the pad and only the crate goes to base storage; crate lifts are live every raid (never rolled), never close on the raid clock, and may also sit in the Red Yard (mode fixed). Red Yard lifts are always live.",
+  "_readme": "Deployment data: maps, their zones, extraction points, enemy rosters and death rules. Tune here; no code changes needed. Coordinates are metres on the ground plane, x right, z toward the player's start (south). Enemy 'type' ids refer to the 'enemies' block in parts.json; the counts and multipliers here override the ones there. loot_tier_cap uses the parts.json tier numbers (1=Scrap 2=Standard 3=Refined 4=Elite 5=Legendary 6=Mystic) and is read by the loot system. crate_spawns are spots the loot system can place locked crates on. unlock_extracts: successful extractions needed before the map can be picked. crate_tiers: weights for the locked crate tier at each crate spot. crate_ping_seconds / crate_ping_reveal: a carried crate pings the carrier's position to the zone (0 = never). Boss roster entries: loot names a b_* table in data/loot.json, role an AI role, loadout overrides the type's. raid_clock (Tyler, 2026-12-13): total_seconds is the whole raid. Outer Yard extracts close one by one at the outer_close_remaining marks (seconds left on the clock; one mark per Outer Yard extract, in close_order 'random' or 'listed'), each announced warning_seconds ahead. After the last one closes only Red Yard lifts remain. At 0 the link is severed and the zone's death rule applies. Map difficulty (C42, scripts/deploy/map_access.gd): recommended_rating is compared with the build rating (part tier + fusion stars per slot) on the map card and Intel Table; entry_fee is Credits paid at link-in (junk-bot runs are free); unlock_rank is the Fame rank index (data/hub/fame_ranks.json) needed on top of unlock_extracts. Map ladder (C65, MapAccess.requirements): Rustfield -> Smelter Row -> Static Docks -> The Crucible, in 'order'. Every unlock rule a map sets must be met: unlock_extracts (lifetime extractions), unlock_rank, unlock_level (pilot level), unlock_map_extracts {map, count} (extractions on that map, HubState stat extracts_<map>) and unlock_boss_kills {map, count, what} (the boss key: bosses you downed on that map, HubState stat boss_kills_<map>). Static Docks' hazard 'static' is its storm weather: lightning_interval / lightning_damage in its weather block. Its terrain uses the seawall outline, harbour water and coal hill styles (scripts/deploy/terrain_features.gd). hazard_desc explains the hazard on the map card. heat_hazard (scripts/deploy/heat_hazard.gd): bots within radius metres of a slag canal's edge, or on its bridges, gain up to heat_per_second heat and can't cool below heat_floor there; falls_* is the hotter spot under the Slag Falls ladle. Extracts (C47): only some Outer Yard exits are live each run (exit_roll: how many plain / special ones). An Outer Yard extract with a 'kind' is a special exit: 'hack' (hold Interact at the terminal for hack_seconds), 'toll' (pay toll_credits or toll_scrap at the meter), 'crate' is a crate lift, not a pilot exit (Tyler 2026-12-16): carry or drop a locked crate on the pad and only the crate goes to base storage; crate lifts are live every raid (never rolled), never close on the raid clock, and may also sit in the Red Yard (mode fixed). Red Yard lifts are always live.",
   "default_map": "rustfield",
   "maps": {
     "rustfield": {
@@ -230,7 +230,7 @@
               "chance": 0.3,
               "tiers": [
                 3,
-                4
+                5
               ],
               "condition": [
                 1.0,
@@ -887,11 +887,11 @@
             ]
           ],
           "crate_tiers": {
-            "1": 25,
-            "2": 35,
-            "3": 25,
-            "4": 12,
-            "5": 3
+            "1": 28,
+            "2": 36,
+            "3": 26,
+            "4": 8,
+            "5": 2
           },
           "crate_ping_seconds": 40,
           "crate_ping_reveal": 7,
@@ -982,7 +982,7 @@
               "chance": 0.3,
               "tiers": [
                 3,
-                4
+                5
               ],
               "condition": [
                 1.0,
@@ -1553,7 +1553,7 @@
         "outer": {
           "name": "Quayside",
           "pvp": false,
-          "loot_tier_cap": 3,
+          "loot_tier_cap": 4,
           "death": {
             "lose_cargo": true,
             "lose_equipped": false
@@ -1641,7 +1641,7 @@
         "red": {
           "name": "Pylon Yard",
           "pvp": true,
-          "loot_tier_cap": 4,
+          "loot_tier_cap": 5,
           "death": {
             "lose_cargo": true,
             "lose_equipped": true,
@@ -1783,7 +1783,7 @@
               "chance": 0.3,
               "tiers": [
                 3,
-                4
+                5
               ],
               "condition": [
                 0.8,
@@ -1870,11 +1870,11 @@
           "crate_ping_seconds": 45,
           "crate_ping_reveal": 6,
           "crate_tiers": {
-            "1": 30,
-            "2": 35,
-            "3": 22,
-            "4": 10,
-            "5": 3
+            "1": 22,
+            "2": 33,
+            "3": 28,
+            "4": 13,
+            "5": 4
           },
           "one_way": true,
           "gate_unlock_hold": 1.5,
@@ -2328,7 +2328,7 @@
         "outer": {
           "name": "Furnace Ring",
           "pvp": false,
-          "loot_tier_cap": 4,
+          "loot_tier_cap": 5,
           "death": {
             "lose_cargo": true,
             "lose_equipped": false
@@ -2414,7 +2414,7 @@
         "red": {
           "name": "The Heart",
           "pvp": true,
-          "loot_tier_cap": 5,
+          "loot_tier_cap": 6,
           "death": {
             "lose_cargo": true,
             "lose_equipped": true,
@@ -2565,7 +2565,7 @@
               "chance": 0.3,
               "tiers": [
                 3,
-                4
+                5
               ],
               "condition": [
                 0.8,

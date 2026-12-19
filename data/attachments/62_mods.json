@@ -1,0 +1,405 @@
+{
+  "_readme": "Gameplay mods (attachments that change how you play). TIERS USE THE 7-TIER SCALE: 0 Junk, 1 Scrap, 2 Standard, 3 Refined, 4 Elite (purple), 5 Legendary, 6 Mystic. Merged over data/attachments.json by Attachments._merge_extensions (dicts merge, socket lists append). Fields beyond the base format: effects (summed into the part's mod_fx; read by ModFx, scripts/combat/mod_fx.gd, which lists every key), build (BuildStats robot modifiers such as speed_pct, scanner_pct), optic_zoom (zoom factor the HUD scroll zoom reads; Robot stats optic_zoom = best fitted), effect / drawback (one-line text shown in tooltips and shop lines).",
+  "sockets": {
+    "head": [
+      "sensor"
+    ]
+  },
+  "socket_labels": {
+    "sensor": "Sensor"
+  },
+  "fabricate": {
+    "socket_research": {
+      "sensor": "lens_grinding"
+    }
+  },
+  "attachments": {
+    "ricochet_rounds": {
+      "name": "Ricochet Rounds",
+      "tier": 3,
+      "socket": "feed",
+      "stats": {
+        "damage_pct": -10
+      },
+      "effects": {
+        "ricochet": 0.5,
+        "ricochet_range": 12
+      },
+      "effect": "Direct hits bounce into the nearest other hostile within 12 m for 50% damage",
+      "drawback": "-10% damage",
+      "scrap": 26,
+      "desc": "Hardened rounds with a skewed core. They don't stop at the first bot."
+    },
+    "incendiary_rounds": {
+      "name": "Incendiary Rounds",
+      "tier": 2,
+      "socket": "feed",
+      "stats": {
+        "heat_pct": 20
+      },
+      "effects": {
+        "ignite_time": 2.0,
+        "ignite_dps": 3,
+        "ignite_heat": 8
+      },
+      "effect": "Hits set the target burning: 3 damage/s and +8 heat/s for 2 s",
+      "drawback": "+20% heat per shot",
+      "scrap": 14,
+      "desc": "Thermite-packed slugs. The target keeps cooking after you stop shooting."
+    },
+    "arc_coil": {
+      "name": "Arc Coil",
+      "tier": 4,
+      "socket": "muzzle",
+      "stats": {
+        "heat_pct": 25,
+        "range_pct": -10
+      },
+      "effects": {
+        "arc_frac": 0.35,
+        "arc_jumps": 2,
+        "arc_range": 8
+      },
+      "effect": "Hits arc to up to 2 more hostiles within 8 m for 35% damage, heating them",
+      "drawback": "+25% heat, -10% range",
+      "scrap": 60,
+      "desc": "A tesla winding around the barrel. Every hit looks for somewhere else to go."
+    },
+    "overcharge_capacitor": {
+      "name": "Overcharge Capacitor",
+      "tier": 4,
+      "socket": "feed",
+      "effects": {
+        "overcharge_time": 1.2,
+        "overcharge_max": 2.6,
+        "overcharge_min": 0.6
+      },
+      "effect": "Guns and launchers charge while you hold fire (1.2 s); release for up to 2.6x damage",
+      "drawback": "No automatic fire; a quick tap deals 60%, a full charge costs double heat",
+      "scrap": 60,
+      "desc": "A capacitor bank in the feed. Patience pays; panic fire does not."
+    },
+    "baffled_suppressor": {
+      "name": "Baffled Suppressor",
+      "tier": 2,
+      "socket": "muzzle",
+      "stats": {
+        "range_pct": -10,
+        "damage_pct": -5
+      },
+      "effects": {
+        "noise_pct": -75
+      },
+      "effect": "Shots carry a quarter as far: bots that would have heard you mostly don't",
+      "drawback": "-10% range, -5% damage",
+      "scrap": 14,
+      "desc": "A long can of baffles. The yard hears a cough, not a gunshot."
+    },
+    "scout_scope": {
+      "name": "Scout Scope 2x",
+      "tier": 2,
+      "socket": "optic",
+      "stats": {
+        "spread_pct": -10
+      },
+      "optic_zoom": 2,
+      "effect": "2x optic zoom (scroll to zoom), -10% spread",
+      "drawback": "None",
+      "scrap": 14,
+      "desc": "A cheap rifle scope with a cracked rubber eyecup."
+    },
+    "marksman_scope": {
+      "name": "Marksman Scope 4x",
+      "tier": 3,
+      "socket": "optic",
+      "stats": {
+        "range_pct": 25,
+        "spread_pct": -15,
+        "fire_rate_pct": -8
+      },
+      "optic_zoom": 4,
+      "effect": "4x optic zoom (scroll to zoom), +25% range, -15% spread",
+      "drawback": "-8% fire rate",
+      "scrap": 26,
+      "desc": "Proper glass. Picks out a bolt head at a hundred metres."
+    },
+    "longwatch_optic": {
+      "name": "Longwatch Optic 8x",
+      "tier": 5,
+      "socket": "optic",
+      "stats": {
+        "range_pct": 50,
+        "damage_pct": 12,
+        "spread_pct": -25,
+        "fire_rate_pct": -20
+      },
+      "optic_zoom": 8,
+      "effect": "8x optic zoom (scroll to zoom), +50% range, +12% damage, -25% spread",
+      "drawback": "-20% fire rate",
+      "scrap": 140,
+      "desc": "A surveyor's optic rebuilt for killing. You will see them long before they see you."
+    },
+    "tungsten_ap_feed": {
+      "name": "Tungsten AP Feed",
+      "tier": 3,
+      "socket": "feed",
+      "stats": {
+        "fire_rate_pct": -15
+      },
+      "effects": {
+        "armor_pierce": 1.0,
+        "plating_bonus_pct": 20
+      },
+      "effect": "Ignores armour and Reactive Plating; +20% damage to chassis",
+      "drawback": "-15% fire rate",
+      "scrap": 26,
+      "desc": "Tungsten penetrators. Plating is a suggestion."
+    },
+    "thumper_choke": {
+      "name": "Thumper Choke",
+      "tier": 2,
+      "socket": "muzzle",
+      "stats": {
+        "spread_pct": 40
+      },
+      "effects": {
+        "knockback": 6,
+        "stagger_chance": 0.25
+      },
+      "effect": "Hits knock the target back hard and stagger 25% of the time",
+      "drawback": "+40% spread",
+      "scrap": 14,
+      "desc": "A flared choke that turns every round into a shove."
+    },
+    "leech_targeter": {
+      "name": "Leech Targeter",
+      "tier": 4,
+      "socket": "optic",
+      "stats": {
+        "damage_pct": -10
+      },
+      "effects": {
+        "kill_repair": 0.3,
+        "kill_cool": 20
+      },
+      "effect": "Kills with this arm repair your most damaged part by 30% and dump 20 heat",
+      "drawback": "-10% damage",
+      "scrap": 60,
+      "desc": "Marks the salvage seams of whatever you kill and pipes the spare plating home."
+    },
+    "seeker_lock": {
+      "name": "Seeker Lock",
+      "tier": 3,
+      "socket": "optic",
+      "effects": {
+        "homing": 3.0,
+        "homing_cone": 50,
+        "proj_speed_pct": -25
+      },
+      "effect": "Rockets, slugs and plasma steer onto a target inside a 50-degree cone",
+      "drawback": "-25% projectile speed; does nothing for bullets or beams",
+      "scrap": 26,
+      "desc": "A guidance head clamped to the launcher. Rounds lean into whatever it paints."
+    },
+    "bleeder_edge": {
+      "name": "Bleeder Edge",
+      "tier": 2,
+      "socket": "edge",
+      "stats": {
+        "damage_pct": -10
+      },
+      "effects": {
+        "bleed_dps": 5,
+        "bleed_time": 3
+      },
+      "effect": "Hits make the target bleed fluid: 5 damage/s for 3 s (stacks up to 6 s), no heat",
+      "drawback": "-10% damage",
+      "scrap": 14,
+      "desc": "Hooked teeth that tear hydraulic lines open."
+    },
+    "lunge_servos": {
+      "name": "Lunge Servos",
+      "tier": 3,
+      "socket": "grip",
+      "stats": {
+        "heat_pct": 20
+      },
+      "effects": {
+        "lunge_pct": 80,
+        "reach_add": 1.0
+      },
+      "effect": "Swings lunge 80% further and reach 1 m further",
+      "drawback": "+20% heat per swing",
+      "scrap": 26,
+      "desc": "Oversized wrist and shoulder servos. Every swing throws the whole bot forward."
+    },
+    "parry_grip": {
+      "name": "Parry Grip",
+      "tier": 4,
+      "socket": "grip",
+      "effects": {
+        "parry_window_add": 0.2,
+        "parry_riposte": 1.0,
+        "guard_heat_pct": 100
+      },
+      "effect": "Guard parry window +0.2 s; a parry throws the full blow back into the attacker",
+      "drawback": "Blocking with the guard costs double heat",
+      "scrap": 60,
+      "desc": "A twitch-reflex grip from an arena duellist."
+    },
+    "executioner_edge": {
+      "name": "Executioner Edge",
+      "tier": 6,
+      "socket": "edge",
+      "effects": {
+        "execute_below": 0.35,
+        "execute_pct": 120,
+        "execute_else_pct": -20
+      },
+      "vault_only": true,
+      "effect": "Hits on parts below 35% health deal +120% damage",
+      "drawback": "-20% damage against healthier parts",
+      "scrap": 300,
+      "desc": "A red-black edge that only wakes up when something is already broken."
+    },
+    "reactive_plating": {
+      "name": "Reactive Plating",
+      "tier": 3,
+      "socket": "plating",
+      "stats": {
+        "weight_add": 4
+      },
+      "effects": {
+        "reflect": 0.3
+      },
+      "effect": "Sends 30% of every direct hit back into the attacker",
+      "drawback": "+4 weight",
+      "scrap": 26,
+      "desc": "Charged tiles that kick back when struck."
+    },
+    "shield_emitter": {
+      "name": "Shield Emitter",
+      "tier": 4,
+      "socket": "plating",
+      "stats": {
+        "power_add": 3
+      },
+      "effects": {
+        "shield_hp": 45,
+        "shield_regen": 12,
+        "shield_delay": 4
+      },
+      "effect": "A 45-point shield soaks hits first; recharges 12/s after 4 s without damage",
+      "drawback": "+3 power draw",
+      "scrap": 60,
+      "desc": "A hex-field projector wired straight into the frame."
+    },
+    "emergency_coolant": {
+      "name": "Emergency Coolant",
+      "tier": 3,
+      "socket": "regulator",
+      "stats": {
+        "cooling_pct": -10
+      },
+      "effects": {
+        "emergency_vent_to": 35,
+        "emergency_cd": 60
+      },
+      "effect": "Hitting max heat dumps you to 35 heat instead of shutting down (recharges in 60 s)",
+      "drawback": "-10% cooling",
+      "scrap": 26,
+      "desc": "A one-shot canister of liquid nitrogen on a pressure valve."
+    },
+    "thermal_sink": {
+      "name": "Thermal Sink",
+      "tier": 4,
+      "socket": "regulator",
+      "effects": {
+        "vent_dump": 0.6,
+        "vent_dump_range": 9,
+        "vent_cd_pct": 50
+      },
+      "effect": "Venting pushes 60% of the vented heat into every hostile within 9 m and chokes their cooling",
+      "drawback": "+50% vent cooldown",
+      "scrap": 60,
+      "desc": "Vent ducts aimed outward. Your heat becomes their problem."
+    },
+    "overclock_core": {
+      "name": "Overclock Core",
+      "tier": 5,
+      "socket": "regulator",
+      "effects": {
+        "fire_rate_pct": 20,
+        "heat_gen_pct": 35
+      },
+      "build": {
+        "speed_pct": 12
+      },
+      "effect": "+12% move speed and +20% fire rate on both arms",
+      "drawback": "+35% heat from everything",
+      "scrap": 140,
+      "desc": "The core's limiter, removed with bolt cutters."
+    },
+    "jump_jets": {
+      "name": "Jump Jets",
+      "tier": 3,
+      "socket": "drive",
+      "effects": {
+        "dash_charges": 1,
+        "dash_speed_pct": 25,
+        "dash_heat_pct": 50
+      },
+      "effect": "A second dash charge (two dashes back to back), dashes go 25% further",
+      "drawback": "+50% heat per dash",
+      "scrap": 26,
+      "desc": "Two salvaged thruster cans strapped to the hips."
+    },
+    "mag_lift_rig": {
+      "name": "Mag-Lift Rig",
+      "tier": 2,
+      "socket": "drive",
+      "stats": {
+        "speed_pct": -5
+      },
+      "effects": {
+        "pickup_range_pct": 150,
+        "loot_pull": 8
+      },
+      "effect": "Loose parts within 8 m glide to you; 2.5x reach for pickups and wreck scrap",
+      "drawback": "-5% move speed",
+      "scrap": 14,
+      "desc": "An electromagnet on a boom. Loose metal comes to you."
+    },
+    "stealth_dampener": {
+      "name": "Stealth Dampener",
+      "tier": 4,
+      "socket": "drive",
+      "stats": {
+        "speed_pct": -8
+      },
+      "effects": {
+        "stealth_pct": -40,
+        "suspicion_pct": -40
+      },
+      "effect": "Bots spot you at 60% of their sight range and grow suspicious 40% slower",
+      "drawback": "-8% move speed",
+      "scrap": 60,
+      "desc": "Muffled joints and a heat shroud over the drive."
+    },
+    "salvage_scanner": {
+      "name": "Salvage Scanner",
+      "tier": 2,
+      "socket": "sensor",
+      "effects": {
+        "scan_radius": 25
+      },
+      "build": {
+        "scanner_pct": -20
+      },
+      "effect": "Unsearched containers within 25 m show their best loot on their label",
+      "drawback": "-20% minimap scanner range",
+      "scrap": 14,
+      "desc": "A cargo X-ray pulled out of a checkpoint booth."
+    }
+  }
+}

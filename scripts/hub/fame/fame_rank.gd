@@ -188,7 +188,7 @@ static func champions_rank() -> int:
 ## Highest part tier a Ranked Ring rival in this rank's division carries
 ## (playtest 2 ECON-3: the Scrap League no longer draws Mystic builds).
 static func rival_max_tier(r: int = -1) -> int:
-	return int(info(r).get("rival_max_tier", 5))
+	return int(info(r).get("rival_max_tier", PartDB.TIER_MYSTIC))
 
 
 ## "Standard parts or lower" (or "any parts"): what division rivals carry.

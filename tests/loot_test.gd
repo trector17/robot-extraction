@@ -22,7 +22,7 @@ func _ready() -> void:
 func _run() -> void:
 	print("== Loot test ==")
 	Loot.reload()
-	check(Loot.tier_count() == 6, "six rarity tiers")
+	check(Loot.tier_count() == 7, "seven rarity tiers (Elite slotted in at 4)")
 	# every table referenced resolves
 	var tables := Loot.section("tables")
 	var bad: Array = []
@@ -134,7 +134,7 @@ func _crate_ladder() -> void:
 		got.append(Loot.crate_name(t))
 	check(got == names, "crate names by tier %s" % [got])
 	check(Loot.crate_color(1) == Loot.tier_color(2) and Loot.crate_color(2) == Loot.tier_color(3)
-		and Loot.crate_color(4) == Loot.tier_color(4) and Loot.crate_color(5) == Loot.tier_color(5),
+		and Loot.crate_color(4) == Loot.tier_color(5) and Loot.crate_color(5) == Loot.tier_color(6),
 		"crates 1/2/4/5 are green/blue/orange/red")
 	var p := Loot.crate_color(3)
 	check(p.b > 0.8 and p.r > 0.5 and p.g < 0.5, "Cipher crate is purple %s" % p)
@@ -167,7 +167,7 @@ func _crate_ladder() -> void:
 	for d in r.get("drops", []):
 		if String(d["kind"]) == "part":
 			best = maxi(best, Loot.part_tier(String(d["instance"]["id"])))
-	check(bool(r["ok"]) and String(r["tool"]) == "null_key" and best == 5, "a Null crate holds a Mystic part (best tier %d)" % best)
+	check(bool(r["ok"]) and String(r["tool"]) == "null_key" and best == PartDB.TIER_MYSTIC, "a Null crate holds a Mystic part (best tier %d)" % best)
 	# Inner crate drops reach Encrypted when the cap allows, never past the ladder.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
@@ -179,13 +179,13 @@ func _crate_ladder() -> void:
 	check(tiers.has(4) and not tiers.has(5), "the Crucible Matron drops an Encrypted crate %s" % [tiers.keys()])
 	var sanctum := {}
 	for i in 200:
-		for d in Loot.roll("room_chest_t5", rng, "", "", 5):
+		for d in Loot.roll("room_chest_t6", rng, "", "", PartDB.TIER_MYSTIC):
 			if String(d["kind"]) == "crate":
 				sanctum[int(d["tier"])] = true
 	check(sanctum.has(5), "an Ember Sanctum chest can hold a Null crate %s" % [sanctum.keys()])
 	var low := {}
 	for i in 200:
-		for d in Loot.roll("room_chest_t5", rng, "", "", 2):
+		for d in Loot.roll("room_chest_t6", rng, "", "", 2):
 			if String(d["kind"]) == "crate":
 				low[int(d["tier"])] = true
 	check(not low.is_empty() and low.keys().max() <= 2, "a cap-2 roll never yields a crate above tier 2 %s" % [low.keys()])

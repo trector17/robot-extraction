@@ -504,11 +504,11 @@ static func _generic(v: Node3D, s: Vector3, c: Color, rng: RandomNumberGenerator
 
 
 static func _room_tier(v: Node3D) -> int:
-	# Locked-room chests carry the room tier (1-5) in their container's
+	# Locked-room chests carry the room tier (1-6) in their container's
 	# cap_override; the visual node is already parented when build() runs.
 	var p := v.get_parent()
 	if p and "cap_override" in p:
-		return clampi(int(p.get("cap_override")), 1, 5)
+		return clampi(int(p.get("cap_override")), 1, PartDB.TIER_NAMES.size() - 1)
 	return 2
 
 

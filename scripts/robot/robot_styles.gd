@@ -17,7 +17,8 @@ const RB := preload("res://scripts/robot/robot_builder.gd")
 ## Head parts are drawn a bit larger than the stock head so they read at a glance.
 const HEAD_SCALE := 1.3
 const TORSO_STYLES: Array[String] = ["frame", "bulwark", "wedge", "dome", "barrel", "crate", "spine", "monolith"]
-const HEAD_STYLES: Array[String] = ["visor", "bucket", "dome", "mono", "jaw", "mast", "crest", "antenna", "compound", "cupola", "halo", "junk"]
+const HEAD_STYLES: Array[String] = ["visor", "bucket", "dome", "mono", "jaw", "mast", "crest", "antenna", "compound", "cupola", "halo", "junk",
+	"welder", "stag", "lantern", "warmask", "crown"]  # More Parts (2026-12-19)
 
 
 static func has_torso(style: String) -> bool:
@@ -219,6 +220,56 @@ static func head(hr: Node3D, style: String, col: Color, eye: Color, tier: int) -
 			RB.add_cone(hr, 0.22, 0.0, 0.26, Vector3(0, 0.37, 0), Vector3.ZERO, mid, false, 6)
 			RB.add_glow(hr, Vector3(0.3, 0.04, 0.04), Vector3(0, 0.22, -0.18), eye, 3.5)
 			RB.add_torus(hr, 0.3, 0.34, Vector3(0, 0.62, 0), Vector3(0.2, 0, 0), RB.GOLD, true)
+		"welder":
+			# Flip-up welding mask with a dark glass window and a hose.
+			RB.add_plate(hr, Vector3(0.5, 0.42, 0.44), Vector3(0, 0, 0.02), col, "primary")
+			RB.add_plate(hr, Vector3(0.54, 0.46, 0.06), Vector3(0, 0.02, -0.23), dark, "trim", Vector3(-0.12, 0, 0))
+			RB.add_plate(hr, Vector3(0.3, 0.1, 0.03), Vector3(0, 0.06, -0.27), Color(0.05, 0.12, 0.08), "none", Vector3(-0.12, 0, 0))
+			RB.add_glow(hr, Vector3(0.26, 0.03, 0.02), Vector3(0, 0.06, -0.29), RB.GLOW_FIRE, 2.2)
+			for sx in [-1.0, 1.0]:
+				RB.add_cylinder(hr, 0.05, 0.06, Vector3(sx * 0.27, 0.02, 0), Vector3(0, 0, PI / 2), RB.STEEL)
+			RB.add_strut(hr, Vector3(0.15, -0.18, 0.15), Vector3(0.25, -0.3, 0.3), 0.04, RB.DARK)   # air hose
+		"stag":
+			# Antlered skull: short snout, two branching antlers.
+			RB.add_plate(hr, Vector3(0.44, 0.32, 0.46), Vector3(0, 0, 0), mid, "secondary")
+			RB.add_plate(hr, Vector3(0.26, 0.18, 0.24), Vector3(0, -0.06, -0.3), col, "primary")
+			for sx in [-1.0, 1.0]:
+				RB.add_glow(hr, Vector3(0.08, 0.05, 0.03), Vector3(sx * 0.14, 0.06, -0.24), eye, 3.0)
+				var base := Vector3(sx * 0.16, 0.16, 0.02)
+				var tip := base + Vector3(sx * 0.3, 0.42, 0.06)
+				RB.add_strut(hr, base, tip, 0.05, Color(0.78, 0.7, 0.55))
+				for k in 2:   # tines
+					var at := base.lerp(tip, 0.45 + k * 0.3)
+					RB.add_strut(hr, at, at + Vector3(sx * 0.02, 0.16, -0.12), 0.035, Color(0.78, 0.7, 0.55))
+		"lantern":
+			# Caged storm lantern: glass globe in a wire cage, carry ring on top.
+			RB.add_plate(hr, Vector3(0.4, 0.08, 0.4), Vector3(0, -0.16, 0), dark, "trim")
+			var globe := RB.add_sphere(hr, 0.2, Vector3(0, 0.06, 0), eye.lerp(Color(1.0, 0.9, 0.6), 0.5), true)
+			globe.scale = Vector3(1.0, 1.25, 1.0)
+			for k in 4:
+				var a := TAU * k / 4.0 + PI / 4
+				RB.add_rod(hr, 0.015, 0.46, Vector3(cos(a) * 0.22, 0.06, sin(a) * 0.22), Vector3.ZERO, col)
+			RB.add_plate(hr, Vector3(0.36, 0.06, 0.36), Vector3(0, 0.31, 0), col, "primary")
+			RB.add_torus(hr, 0.07, 0.1, Vector3(0, 0.42, 0), Vector3(PI / 2, 0, 0), RB.STEEL)
+		"warmask":
+			# Oni war mask: horned brow, fanged grimace, slit eyes.
+			RB.add_plate(hr, Vector3(0.54, 0.44, 0.42), Vector3(0, 0, 0.04), dark, "trim")
+			RB.add_plate(hr, Vector3(0.56, 0.46, 0.06), Vector3(0, 0, -0.2), Color(0.7, 0.12, 0.1), "primary")
+			RB.add_plate(hr, Vector3(0.5, 0.08, 0.08), Vector3(0, 0.14, -0.25), dark, "trim", Vector3(0, 0, 0))   # heavy brow
+			for sx in [-1.0, 1.0]:
+				RB.add_glow(hr, Vector3(0.12, 0.03, 0.02), Vector3(sx * 0.13, 0.07, -0.24), eye, 3.2)
+				RB.add_cone(hr, 0.05, 0.0, 0.28, Vector3(sx * 0.22, 0.32, -0.12), Vector3(-0.3, 0, -sx * 0.4), RB.GOLD)   # horn
+				RB.add_cone(hr, 0.025, 0.0, 0.08, Vector3(sx * 0.1, -0.14, -0.25), Vector3(PI, 0, 0), Color(0.95, 0.92, 0.85))   # fang
+		"crown":
+			# Crown of wires: thin face under a ring of copper spikes and floating sparks.
+			RB.add_plate(hr, Vector3(0.4, 0.34, 0.38), Vector3(0, 0, 0.02), mid, "secondary")
+			RB.add_glow(hr, Vector3(0.3, 0.04, 0.03), Vector3(0, 0.02, -0.18), eye, 3.5)
+			RB.add_torus(hr, 0.24, 0.28, Vector3(0, 0.22, 0), Vector3.ZERO, RB.GOLD)
+			for k in 7:
+				var a := TAU * k / 7.0
+				var root := Vector3(cos(a) * 0.26, 0.24, sin(a) * 0.26)
+				RB.add_strut(hr, root, root * Vector3(1.25, 1.0, 1.25) + Vector3(0, 0.26 + (k % 2) * 0.1, 0), 0.02, RB.COPPER)
+				RB.add_sphere(hr, 0.035, root * Vector3(1.25, 1.0, 1.25) + Vector3(0, 0.3 + (k % 2) * 0.1, 0), RB.GLOW_ARC, true)
 		"junk":
 			# Rusty bucket with one cracked eye.
 			RB.add_plate(hr, Vector3(0.48, 0.34, 0.44), Vector3(0, 0, 0), Color(0.42, 0.28, 0.16), "primary")
@@ -237,4 +288,4 @@ static func head(hr: Node3D, style: String, col: Color, eye: Color, tier: int) -
 			RB.add_plate(hr, Vector3(0.57, 0.055, 0.46), Vector3(0, 0.174, -0.065), Color("ec952e"), "secondary", Vector3(-0.07, 0, 0))
 			RB.add_plate(hr, Vector3(0.44, 0.06, 0.08), Vector3(0, -0.1, -0.22), dark, "trim")
 	if tier >= 3 and style != "halo":
-		RB.add_plate(hr, Vector3(0.3, 0.03, 0.03), Vector3(0, -0.17, -0.2), RB.GOLD if tier >= 5 else eye, "glow" if tier < 5 else "trim")
+		RB.add_plate(hr, Vector3(0.3, 0.03, 0.03), Vector3(0, -0.17, -0.2), RB.GOLD if tier >= PartDB.TIER_MYSTIC else eye, "glow" if tier < PartDB.TIER_MYSTIC else "trim")

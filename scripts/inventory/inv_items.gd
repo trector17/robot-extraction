@@ -147,7 +147,7 @@ static func short_name(e: Dictionary, max_chars: int) -> String:
 ## says how to jury-rig a locked part from this screen ("press Wear twice").
 static func describe(e: Dictionary, fit_hint: String = "") -> String:
 	var lines: Array[String] = []
-	var tname: String = PartDB.TIER_NAMES[clampi(tier_of(e), 0, 5)]
+	var tname: String = PartDB.TIER_NAMES[clampi(tier_of(e), 0, PartDB.TIER_NAMES.size() - 1)]
 	match String(e.get("kind", "")):
 		"part":
 			var id := String(e["id"])

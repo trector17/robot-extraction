@@ -12,7 +12,7 @@ extends Node3D
 ## steady and skips the camera nudge.
 ##
 ##   RareFanfare.celebrate(drops, container)      # anywhere drops appear
-##   RareFanfare.play(parent, pos, 5, "Null Shard")
+##   RareFanfare.play(parent, pos, PartDB.TIER_LEGENDARY, "Null Shard")
 ##
 ## Tuning: data/loot.json "fanfare".
 
@@ -28,7 +28,7 @@ static var last: Dictionary = {}
 static var _last_ms: int = -100000
 static var _last_tier: int = -1
 
-var tier: int = 4
+var tier: int = PartDB.TIER_LEGENDARY
 var title: String = ""
 var height: float = 16.0
 var life: float = 4.0
@@ -50,11 +50,12 @@ static func cfg() -> Dictionary:
 
 
 static func min_tier() -> int:
-	return int(cfg().get("min_tier", 4))
+	return int(cfg().get("min_tier", PartDB.TIER_LEGENDARY))
 
 
 ## Rarity tier of one drop (Loot.roll format). A locked crate counts as its
-## crate tier (4 orange Encrypted, 5 red Null match Legendary / Mystic).
+## matching item tier (Loot.crate_item_tier: 4 orange Encrypted, 5 red Null
+## match Legendary / Mystic).
 ## Scrap and unknown kinds are -1.
 static func drop_tier(d: Dictionary) -> int:
 	match String(d.get("kind", "")):
@@ -68,7 +69,7 @@ static func drop_tier(d: Dictionary) -> int:
 		"attachment":
 			return Attachments.tier(String((d.get("instance", {}) as Dictionary).get("id", "")))
 		"crate":
-			return int(d.get("tier", 0))
+			return Loot.crate_item_tier(int(d.get("tier", 0)))
 	return -1
 
 
@@ -145,7 +146,7 @@ static func play(parent: Node, pos: Vector3, p_tier: int, p_title: String, p_hei
 
 
 func is_mystic() -> bool:
-	return tier >= 5
+	return tier >= PartDB.TIER_MYSTIC
 
 
 # ------------------------------------------------------------------ visual

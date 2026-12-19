@@ -104,7 +104,7 @@ static func total(uids: Array, value: Callable) -> int:
 
 
 ## Reasons to double-check a bundle before it goes: parts from a stored
-## build, Legendary-or-better copies, and the last copy you own of a
+## build, Elite-or-better copies (data warn_tier), and the last copy you own of a
 ## Refined-or-better part. [] = nothing to warn about.
 static func warnings(uids: Array) -> Array[String]:
 	var out: Array[String] = []

@@ -13,7 +13,9 @@ signal profile_changed
 signal fame_rank_up(rank: int)
 
 const DEFAULT_SAVE_PATH := "user://scrapline_hub.json"
-const SAVE_VERSION := 1
+## 2 (2026-12-19): Elite slotted in as rarity tier 4, so item tiers saved
+## as numbers move up one (old 4 Legendary -> 5, old 5 Mystic -> 6).
+const SAVE_VERSION := 2
 const START_CREDITS := 750
 const LEDGER_MAX := 200
 
@@ -224,6 +226,28 @@ func new_game() -> void:
 	wallet_changed.emit()
 
 
+## Save migration for the Elite tier (SAVE_VERSION 2): item rarity tiers
+## stored by number move up one from old tier 4 (Legendary -> 5, Mystic ->
+## 6). Only the trophy wall's rare pedestals ({tier: part id}) are keyed by
+## an item tier; parts, keys and crates are saved by id / crate tier.
+static func migrate_elite_tiers(f: Dictionary) -> void:
+	var tro: Variant = f.get("trophies")
+	if tro is Dictionary and (tro as Dictionary).get("rare") is Dictionary:
+		(tro as Dictionary)["rare"] = shift_tier_keys((tro as Dictionary)["rare"])
+
+
+## {"4": x, "5": y} -> {"5": x, "6": y}: item-tier keys >= 4 move up one.
+static func shift_tier_keys(d: Dictionary) -> Dictionary:
+	var out := {}
+	for k in d:
+		var ks := String(k)
+		if ks.is_valid_int() and int(ks) >= PartDB.TIER_ELITE:
+			out[str(int(ks) + 1)] = d[k]
+		else:
+			out[k] = d[k]
+	return out
+
+
 func save_game() -> void:
 	SafeSave.write_json(save_path, {
 		"version": SAVE_VERSION,
@@ -264,3 +288,5 @@ func load_game() -> void:
 	chip_day = String(data.get("chip_day", ""))
 	flags = data.get("flags", {})
 	stats = data.get("stats", {})
+	if int(data.get("version", 1)) < 2:
+		migrate_elite_tiers(flags)

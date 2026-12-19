@@ -1,0 +1,14 @@
+{
+  "_readme": "Locked-room loot balance (Tyler 12/18: one key should open a good haul, not a full kit). Read by LockedRoom.roll_room for every container inside a LockedRoom (tier and quest rooms). The strongroom chest rolls its table at the room tier but keeps at most ONE gear piece (part or mod) at the room tier, with a chance from top_chance_min (room tier 1) rising to top_chance_max (the top tier); every other room-tier gear piece drops one tier (or to its Scrap value). The room's other containers roll at cap = room tier - container_cap_drop (at least container_cap_min) with their table rolls x container_rolls_mult (at least 1). Each ordinary container keeps at most container_gear_max gear pieces (the rest is broken down to Scrap). Rooms below limit_from_tier (Scrap tier) only get the fewer rolls and extra Scrap. Scrap in every room container x scrap_mult. Tiers are relative to the room tier, so this survives tier renumbering. enabled false restores the old rolls.",
+  "room_balance": {
+    "enabled": true,
+    "top_chance_min": 0.6,
+    "top_chance_max": 1.0,
+    "container_cap_drop": 2,
+    "container_cap_min": 1,
+    "container_rolls_mult": 0.5,
+    "container_gear_max": 1,
+    "limit_from_tier": 2,
+    "scrap_mult": 1.4
+  }
+}

@@ -691,7 +691,7 @@ func _tab_accessibility() -> Control:
 		"Shows a caption with a direction for key sounds: a lift coming in, a gate sealing, a boss slam winding up, thunder and footsteps nearby.")
 	_section(v, "Colour")
 	_option(v, "rarity_palette", "Rarity colours", A11y.PALETTE_NAMES,
-		"Colour-blind safe turns Standard green into cyan (and Refined a deeper blue), so it never reads like Mystic red with red-green colour blindness. Every rarity also shows pips: ● Junk up to ●●●●●● Mystic.")
+		"Colour-blind safe turns Standard green into cyan (and Refined a deeper blue), so it never reads like Mystic red with red-green colour blindness. Every rarity also shows pips: ● Junk up to ●●●●●●● Mystic.")
 	var key := HBoxContainer.new()
 	key.add_theme_constant_override("separation", 14)
 	v.add_child(key)

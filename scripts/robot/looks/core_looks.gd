@@ -23,6 +23,15 @@ const LOOKS: Array[String] = [
 	"magma_heart",    # Legendary: cracked magma rock in a gold claw clamp (Molten Core)
 	"gimbal_star",    # Mystic: spiked star in three spinning gimbal rings (The Sunken Star)
 	"cauldron",       # Mystic: three-legged cauldron pouring slag (Crucible Heart)
+	# More Parts (2026-12-19):
+	"car_battery",    # Scrap: car battery with terminals and jumper clamps (Rattle Battery)
+	"bellows",        # Standard: pleated accordion bellows on a firebox (Bellows Core)
+	"twin_tubes",     # Refined: two glass tubes bridged by an arc (Twin Cell)
+	"prism_core",     # Elite: floating triangular prism in a frame (Prism Heart)
+	"tesla_spire",    # Elite: stepped coil spire under a glowing ball (Thunder Dynamo)
+	"ouroboros",      # Legendary: serpent ring biting its tail round an orb (Ouroboros Core)
+	"black_hole",     # Legendary: dark sphere in a glowing accretion disc (Abyss Reactor)
+	"eclipse",        # Mystic: dark disc over a blazing corona (Eclipse Engine)
 ]
 
 
@@ -47,6 +56,14 @@ static func build(look: String, pv: Node3D, ctx: Dictionary) -> float:
 		"magma_heart": _magma(pv, col, gc, anim)
 		"gimbal_star": _gimbal(pv, col, gc, anim)
 		"cauldron": _cauldron(pv, col, gc, anim)
+		"car_battery": _car_battery(pv, col, gc, anim)
+		"bellows": _bellows(pv, col, gc, anim)
+		"twin_tubes": _twin_tubes(pv, col, gc, anim)
+		"prism_core": _prism(pv, col, gc, anim)
+		"tesla_spire": _tesla_spire(pv, col, gc, anim)
+		"ouroboros": _ouroboros(pv, col, gc, anim)
+		"black_hole": _black_hole(pv, col, gc, anim)
+		"eclipse": _eclipse(pv, col, gc, anim)
 	return 0.0
 
 
@@ -267,3 +284,108 @@ static func _cauldron(pv: Node3D, col: Color, gc: Color, anim: RobotAnim) -> voi
 		B.add_sphere(pv, 0.03, c + Vector3(-0.06 + k * 0.06, 0.17, 0.04 * k), gc.lightened(0.3), true)
 	for sx in [-1.0, 1.0]:   # ring handles
 		B.add_torus(pv, 0.04, 0.06, c + Vector3(sx * 0.22, 0.08, 0), Vector3(0, 0, PI / 2), B.GOLD)
+
+
+# ------------------------------------------------- More Parts (2026-12-19)
+static func _car_battery(pv: Node3D, col: Color, gc: Color, anim: RobotAnim) -> void:
+	B.add_plate(pv, Vector3(0.46, 0.32, 0.26), Vector3(0, -0.04, 0.1), Color(0.15, 0.15, 0.16), "secondary")
+	B.add_plate(pv, Vector3(0.48, 0.05, 0.28), Vector3(0, 0.14, 0.1), col, "primary")   # lid
+	for sx in [-1.0, 1.0]:
+		B.add_rod(pv, 0.035, 0.08, Vector3(sx * 0.15, 0.2, 0.1), Vector3.ZERO, B.STEEL)
+		var clamp_col := Color(0.85, 0.15, 0.1) if sx < 0 else B.DARK
+		B.add_plate(pv, Vector3(0.06, 0.05, 0.12), Vector3(sx * 0.15, 0.25, 0.14), clamp_col, "none", Vector3(0.4, 0, 0))   # jumper clamp
+		B.add_strut(pv, Vector3(sx * 0.15, 0.26, 0.2), Vector3(sx * 0.26, -0.1, 0.28), 0.025, clamp_col)
+	B.add_plate(pv, Vector3(0.2, 0.08, 0.01), Vector3(0, -0.02, 0.235), Color(0.9, 0.85, 0.3), "none")   # label
+	_pulse(anim, B.add_glow(pv, Vector3(0.05, 0.05, 0.02), Vector3(0.18, 0.05, 0.24), gc, 2.6))   # charge eye
+
+
+static func _bellows(pv: Node3D, col: Color, gc: Color, anim: RobotAnim) -> void:
+	B.add_plate(pv, Vector3(0.4, 0.16, 0.3), Vector3(0, -0.2, 0.1), B.DARK, "trim")   # firebox
+	_pulse(anim, B.add_glow(pv, Vector3(0.24, 0.05, 0.02), Vector3(0, -0.2, 0.26), B.GLOW_FIRE, 2.6))
+	var pump := B._joint(pv, "bellows", Vector3(0, -0.1, 0.1))
+	for k in 5:   # pleats
+		var w := 0.38 - absf(k - 2) * 0.03
+		B.add_plate(pump, Vector3(w, 0.05, 0.26), Vector3(0, 0.05 + k * 0.06, 0), col if k % 2 == 0 else col.darkened(0.35), "primary")
+	B.add_plate(pump, Vector3(0.4, 0.04, 0.3), Vector3(0, 0.36, 0), Color(0.45, 0.32, 0.2), "none")   # wooden top board
+	B.add_rod(pump, 0.025, 0.2, Vector3(0, 0.46, 0), Vector3.ZERO, B.STEEL)   # handle
+	if anim:
+		anim.bobbers.append(pump)
+	B.add_cone(pv, 0.05, 0.02, 0.2, Vector3(0.22, -0.12, 0.1), Vector3(0, 0, PI / 2), B.COPPER)   # nozzle
+
+
+static func _twin_tubes(pv: Node3D, col: Color, gc: Color, anim: RobotAnim) -> void:
+	for sx in [-1.0, 1.0]:
+		B.add_cylinder(pv, 0.1, 0.06, Vector3(sx * 0.14, -0.22, 0.1), Vector3.ZERO, col)
+		B.add_cylinder(pv, 0.1, 0.06, Vector3(sx * 0.14, 0.22, 0.1), Vector3.ZERO, col)
+		var glass := B.add_cylinder(pv, 0.08, 0.38, Vector3(sx * 0.14, 0, 0.1), Vector3.ZERO, gc)
+		glass.material_override = B.make_mat(gc, true, 2.2)
+		_pulse(anim, glass)
+	var arc := B._joint(pv, "arc", Vector3(0, 0, 0.1))
+	for k in 3:   # zig-zag arc between the tubes
+		B.add_strut(arc, Vector3(-0.07 + k * 0.05, 0.04 * (1 - 2 * (k % 2)), 0), Vector3(-0.02 + k * 0.05, -0.04 * (1 - 2 * (k % 2)), 0), 0.015, B.GLOW_ARC)
+	_spin(anim, arc, Vector3.UP, 3.0)
+	B.add_plate(pv, Vector3(0.44, 0.04, 0.06), Vector3(0, 0.27, 0.1), B.DARK, "trim")
+
+
+static func _prism(pv: Node3D, col: Color, gc: Color, anim: RobotAnim) -> void:
+	for sx in [-1.0, 1.0]:   # frame posts
+		B.add_rod(pv, 0.03, 0.56, Vector3(sx * 0.24, 0, 0.12), Vector3.ZERO, col)
+	B.add_plate(pv, Vector3(0.54, 0.05, 0.1), Vector3(0, 0.28, 0.12), col.darkened(0.3), "trim")
+	B.add_plate(pv, Vector3(0.54, 0.05, 0.1), Vector3(0, -0.28, 0.12), col.darkened(0.3), "trim")
+	var spin := B._joint(pv, "prism", Vector3(0, 0, 0.12))
+	var pr := B.add_cone(spin, 0.17, 0.17, 0.4, Vector3.ZERO, Vector3.ZERO, Color(0.75, 0.55, 1.0), true, 3)
+	_pulse(anim, pr)
+	for k in 3:   # rainbow fan coming off one face
+		var hue := [Color(1.0, 0.3, 0.3), Color(0.3, 1.0, 0.4), Color(0.35, 0.5, 1.0)][k] as Color
+		var ray := B.add_glow(spin, Vector3(0.02, 0.3, 0.02), Vector3(0.2 + k * 0.03, 0, 0), hue, 2.0)
+		ray.rotation = Vector3(0, 0, 0.3 - k * 0.3)
+	_spin(anim, spin, Vector3.UP, 0.8)
+
+
+static func _tesla_spire(pv: Node3D, col: Color, gc: Color, anim: RobotAnim) -> void:
+	B.add_cylinder(pv, 0.2, 0.1, Vector3(0, -0.24, 0.12), Vector3.ZERO, col.darkened(0.3))
+	for k in 4:   # stepped coil tiers
+		B.add_cylinder(pv, 0.15 - k * 0.025, 0.1, Vector3(0, -0.14 + k * 0.1, 0.12), Vector3.ZERO, B.COPPER if k % 2 == 0 else col)
+	B.add_torus(pv, 0.12, 0.2, Vector3(0, 0.26, 0.12), Vector3.ZERO, B.STEEL)
+	var ball := B.add_sphere(pv, 0.08, Vector3(0, 0.3, 0.12), B.GLOW_ARC, true)
+	_pulse(anim, ball)
+	for k in 3:   # sparks reaching out of the ball
+		var a := TAU * k / 3.0
+		B.add_strut(pv, Vector3(0, 0.3, 0.12), Vector3(cos(a) * 0.26, 0.36, 0.12 + sin(a) * 0.1), 0.012, B.GLOW_ARC)
+
+
+static func _ouroboros(pv: Node3D, col: Color, gc: Color, anim: RobotAnim) -> void:
+	var ring := B._joint(pv, "serpent", Vector3(0, 0, 0.14))
+	for k in 14:   # scaled body segments round the ring, thinning to the tail
+		var a := TAU * k / 14.0
+		var r := 0.055 - k * 0.002
+		B.add_sphere(ring, r, Vector3(cos(a) * 0.24, sin(a) * 0.24, 0), B.GOLD if k % 2 == 0 else Color(0.2, 0.55, 0.3))
+	B.add_cone(ring, 0.07, 0.03, 0.12, Vector3(0.24, -0.02, 0), Vector3(0, 0, -0.3), Color(0.2, 0.55, 0.3))   # head biting the tail
+	B.add_sphere(ring, 0.015, Vector3(0.26, 0.04, 0.04), Color(1.0, 0.2, 0.2), true)
+	_spin(anim, ring, Vector3.FORWARD, 0.6)
+	_pulse(anim, B.add_sphere(pv, 0.12, Vector3(0, 0, 0.14), gc, true))
+
+
+static func _black_hole(pv: Node3D, col: Color, gc: Color, anim: RobotAnim) -> void:
+	B.add_sphere(pv, 0.15, Vector3(0, 0, 0.14), Color(0.02, 0.02, 0.03))
+	var disc := B._joint(pv, "disc", Vector3(0, 0, 0.14))
+	disc.rotation = Vector3(0.5, 0, 0.25)
+	B.add_torus(disc, 0.18, 0.3, Vector3.ZERO, Vector3.ZERO, Color(1.0, 0.45, 0.15), true)
+	B.add_torus(disc, 0.31, 0.34, Vector3.ZERO, Vector3.ZERO, Color(0.6, 0.2, 1.0), true)
+	_spin(anim, disc, Vector3.UP, 2.4)
+	for sx in [-1.0, 1.0]:   # containment clamps
+		B.add_plate(pv, Vector3(0.06, 0.4, 0.08), Vector3(sx * 0.36, 0, 0.1), col, "primary")
+	B.add_glow(pv, Vector3(0.02, 0.5, 0.02), Vector3(0, 0, 0.14), Color(0.7, 0.4, 1.0), 2.0)   # polar jet
+
+
+static func _eclipse(pv: Node3D, col: Color, gc: Color, anim: RobotAnim) -> void:
+	var corona := B._joint(pv, "corona", Vector3(0, 0, 0.1))
+	for k in 16:   # blazing corona flares
+		var a := TAU * k / 16.0
+		B.add_cone(corona, 0.04, 0.0, 0.14 if k % 2 == 0 else 0.09, Vector3(cos(a) * 0.27, sin(a) * 0.27, 0), Vector3(0, 0, a - PI / 2), Color(1.0, 0.85, 0.45), true, 4)
+	_spin(anim, corona, Vector3.FORWARD, 0.4)
+	B.add_torus(pv, 0.2, 0.26, Vector3(0, 0, 0.1), Vector3(PI / 2, 0, 0), Color(1.0, 0.7, 0.3), true)
+	B.add_cylinder(pv, 0.21, 0.06, Vector3(0, 0, 0.16), Vector3(PI / 2, 0, 0), Color(0.03, 0.03, 0.05))   # the dark moon
+	_pulse(anim, B.add_glow(pv, Vector3(0.05, 0.05, 0.02), Vector3(0.09, 0.09, 0.2), Color(1.0, 0.95, 0.8), 3.0))   # diamond ring
+	for sx in [-1.0, 1.0]:
+		B.add_plate(pv, Vector3(0.05, 0.6, 0.06), Vector3(sx * 0.34, 0, 0.06), col, "primary")

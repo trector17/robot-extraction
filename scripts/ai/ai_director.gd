@@ -69,6 +69,9 @@ func _on_fired(slot: String, from: Vector3, to: Vector3, r: Robot) -> void:
 	var model := String(w.get("model", ""))
 	if models.has(model):
 		loud = float(models[model])
+	loud *= ModFx.noise_mult(r, slot)  # gameplay mods: Suppressor
+	if loud <= 0.5:
+		return
 	var ally_mult := float(hear.get("ally_shot_mult", 0.7))
 	# Only the nearest few bots that aren't already fighting react to a shot,
 	# so one fight pulls a couple of neighbours instead of the whole district.

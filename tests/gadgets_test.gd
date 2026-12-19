@@ -89,13 +89,13 @@ func _test_data() -> void:
 	for id in ids:
 		var i := GadgetDB.info(String(id))
 		var t := GadgetDB.tier(String(id))
-		if String(i.get("name", "")) == "" or String(i.get("desc", "")) == "" or t < 0 or t > 5 \
+		if String(i.get("name", "")) == "" or String(i.get("desc", "")) == "" or t < 0 or t > PartDB.TIER_MYSTIC \
 				or GadgetDB.stack(String(id)) < 1 or GadgetDB.cooldown(String(id)) <= 0.0 \
 				or (not GadgetDB.loot_only(String(id)) and (GadgetDB.price(String(id)) <= 0 or GadgetDB.craft_cost(String(id)) <= 0)) \
 				or not (GadgetDB.use_kind(String(id)) in ["self", "place", "throw"]):
 			ok = false
 			printerr("    bad gadget entry: ", id)
-	check(ok, "every gadget has name, desc, tier 0-5, stack, cooldown, use kind, and a price and craft cost unless loot-only")
+	check(ok, "every gadget has name, desc, tier, stack, cooldown, use kind, and a price and craft cost unless loot-only (tier 0-6)")
 	for id in ["patch_nanites", "murk_canister", "arc_snare", "shrapnel_puck", "clamp_mine", "sentry_pod", "lure_beacon", "cryo_flask"]:
 		check(GadgetDB.exists(id), "gadget %s exists (%s, %s)" % [id, GadgetDB.gadget_name(id), GadgetDB.tier_name(id)])
 	check(GadgetDB.belt_slots() == 4, "belt has 4 slots")

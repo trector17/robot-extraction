@@ -44,7 +44,7 @@ func _draw() -> void:
 		inner.border_color = Color(tc.r, tc.g, tc.b, 0.85)
 		draw_style_box(inner, r.grow(-2.5))
 		var gs := maxf(3.0, size.x * 0.09)
-		for k in (2 if GadgetDB.tier(gadget_id) >= 5 else 1):
+		for k in (2 if GadgetDB.tier(gadget_id) >= PartDB.TIER_MYSTIC else 1):
 			var gc := Vector2(size.x - gs * (1.6 + k * 2.1), gs * 1.6)
 			draw_colored_polygon(PackedVector2Array([gc + Vector2(0, -gs), gc + Vector2(gs, 0), gc + Vector2(0, gs), gc + Vector2(-gs, 0)]), tc.lightened(0.2))
 	draw_icon(self, gadget_id, r.get_center(), minf(size.x, size.y) * 0.3, c.darkened(0.55) if dim else c)

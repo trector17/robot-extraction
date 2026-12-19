@@ -9,7 +9,8 @@
     "cannon": "launcher", "howitzer": "launcher", "rocket_pod": "launcher", "missile_pod": "launcher",
     "flamer": "flame",
     "saw": "melee", "fist": "melee", "club": "melee", "hammer": "melee", "blade": "melee", "drill": "melee",
-    "cleaver": "melee", "chainsaw": "melee", "mace": "melee", "claw": "melee", "ram": "melee", "prod": "melee"
+    "cleaver": "melee", "chainsaw": "melee", "mace": "melee", "claw": "melee", "ram": "melee", "prod": "melee",
+    "scatter": "spread", "burst": "ballistic", "focus_beam": "beam", "flak": "launcher", "grapple": "precision"
   },
   "fallback": {"melee": "melee", "ranged": "ballistic"},
   "tuning": {

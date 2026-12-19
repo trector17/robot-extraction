@@ -22,6 +22,24 @@ const LOOKS: Array[String] = [
 	"gavel",             # Mystic hammer: monumental judge's gavel with rune bands (Warden's Gavel)
 	"split_rail",        # Mystic railgun: open split rails with floating coil rings (The Last Argument)
 	"halo_coil",         # Mystic tesla: nine orbiting coil rings round a lightning core (Ninefold Halo)
+	# More Parts (2026-12-19), one per new weapon:
+	"burst_carbine",     # Scrap burst: stubby receiver, side drum, twin stacked barrels (Bolt Burster)
+	"pipe_bundle",       # Scrap scatter: five taped drainpipes (Pipe Scatter)
+	"flak_tube",         # Standard flak: fat finned tube with a shell hopper (Flak Tosser)
+	"winch_hook",        # Standard grapple: three-prong hook on a winch drum (Winch Grapple)
+	"triplet_barrels",   # Standard burst: three barrels in a triangle shroud (Triplet Carbine)
+	"focus_rings",       # Refined focus beam: rod with shrinking lens rings (Focus Lance)
+	"riot_drum",         # Refined scatter: flared bell muzzle over a drum magazine (Riot Scattercannon)
+	"quad_flak",         # Refined flak: four short barrels on a pivot block behind a shield (Skyburst Quad)
+	"harrier_bullpup",   # Elite burst: long bullpup, scope, swept muzzle brake (Harrier Burst Rifle)
+	"maw_jaws",          # Elite scatter: muzzle like an open toothed jaw (Maw Scattercannon)
+	"kingfisher_spear",  # Elite grapple: long beak spearhead and folded cable wings (Kingfisher Grapple)
+	"searchlight",       # Elite focus beam: big lamp housing, lens disc, fins (Searchlight Focus)
+	"hive_launcher",     # Legendary flak: hexagonal honeycomb launcher (Vespa Flak Hive)
+	"sun_disc",          # Legendary focus beam: spear barrel through a spinning ray disc (Sunspear)
+	"leech_saw",         # Legendary chainsaw: crescent bar feeding a blood-red reservoir (Bloodletter)
+	"anchor_chain",      # Mystic grapple: ship's anchor on heavy chain links (The Undertow)
+	"organ_pipes",       # Mystic burst: bank of gilded organ pipes (Requiem)
 ]
 
 
@@ -44,6 +62,23 @@ static func build(look: String, pv: Node3D, ctx: Dictionary) -> float:
 		"gavel": return _gavel(pv, col)
 		"split_rail": return _split_rail(pv, col, anim)
 		"halo_coil": return _halo_coil(pv, col, anim)
+		"burst_carbine": return _burst_carbine(pv, col)
+		"pipe_bundle": return _pipe_bundle(pv, col)
+		"flak_tube": return _flak_tube(pv, col)
+		"winch_hook": return _winch_hook(pv, col, anim)
+		"triplet_barrels": return _triplet(pv, col)
+		"focus_rings": return _focus_rings(pv, col)
+		"riot_drum": return _riot_drum(pv, col)
+		"quad_flak": return _quad_flak(pv, col)
+		"harrier_bullpup": return _harrier(pv, col)
+		"maw_jaws": return _maw(pv, col)
+		"kingfisher_spear": return _kingfisher(pv, col)
+		"searchlight": return _searchlight(pv, col, anim)
+		"hive_launcher": return _hive(pv, col)
+		"sun_disc": return _sun_disc(pv, col, anim)
+		"leech_saw": return _leech_saw(pv, col, anim)
+		"anchor_chain": return _anchor(pv, col)
+		"organ_pipes": return _organ(pv, col)
 	return -1.0
 
 
@@ -314,3 +349,224 @@ static func _halo_coil(pv: Node3D, col: Color, anim: RobotAnim) -> float:
 		var a := TAU * k / 4.0
 		B.add_glow(pv, Vector3(0.015, 0.015, 0.2), core + Vector3(cos(a) * 0.15, sin(a) * 0.15, 0.1), Color(1.0, 0.5, 0.55), 3.0)
 	return -1.3
+
+
+# ------------------------------------------------- More Parts (2026-12-19)
+static func _burst_carbine(pv: Node3D, col: Color) -> float:
+	B.add_plate(pv, Vector3(0.22, 0.26, 0.55), Vector3(0, 0, -0.28), col, "primary")
+	for y in [0.06, -0.06]:   # twin stacked barrels
+		B.add_rod(pv, 0.035, 0.6, Vector3(0, y, -0.82), FWD, B.DARK)
+	B.add_plate(pv, Vector3(0.12, 0.22, 0.06), Vector3(0, 0, -1.1), col.darkened(0.4), "trim")   # muzzle block
+	B.add_cylinder(pv, 0.13, 0.08, Vector3(0.16, -0.05, -0.3), Vector3(0, 0, PI / 2), B.DARK)   # side drum
+	B.add_plate(pv, Vector3(0.04, 0.04, 0.4), Vector3(0, 0.15, -0.35), B.STEEL, "none")   # top rail
+	B.add_plate(pv, Vector3(0.06, 0.16, 0.1), Vector3(0, -0.18, -0.2), B.DARK, "trim")   # grip
+	return -1.15
+
+
+static func _pipe_bundle(pv: Node3D, col: Color) -> float:
+	B.add_plate(pv, Vector3(0.24, 0.24, 0.36), Vector3(0, 0, -0.18), col, "primary")
+	var offs := [Vector2(0, 0), Vector2(0.09, 0.06), Vector2(-0.09, 0.06), Vector2(0.06, -0.09), Vector2(-0.06, -0.09)]
+	for o in offs:
+		B.add_rod(pv, 0.05, 0.75, Vector3(o.x, o.y, -0.7), FWD, Color(0.45, 0.42, 0.38))
+	for z in [-0.5, -0.85]:   # tape bands
+		B.add_torus(pv, 0.15, 0.19, Vector3(0, 0, z), FWD, Color(0.75, 0.7, 0.55))
+	B.add_plate(pv, Vector3(0.05, 0.18, 0.1), Vector3(0, -0.2, -0.15), B.DARK, "trim")
+	return -1.08
+
+
+static func _flak_tube(pv: Node3D, col: Color) -> float:
+	B.add_plate(pv, Vector3(0.3, 0.3, 0.4), Vector3(0, 0, -0.2), col, "primary")
+	B.add_cylinder(pv, 0.17, 0.75, Vector3(0, 0.02, -0.7), FWD, col.darkened(0.3))
+	B.add_torus(pv, 0.15, 0.21, Vector3(0, 0.02, -1.06), FWD, B.DARK)
+	for k in 4:   # stabiliser fins round the tube
+		var a := TAU * k / 4.0 + PI / 4
+		B.add_plate(pv, Vector3(0.02, 0.14, 0.3), Vector3(cos(a) * 0.22, 0.02 + sin(a) * 0.22, -0.5), B.DARK, "trim", Vector3(0, 0, a))
+	B.add_plate(pv, Vector3(0.2, 0.22, 0.24), Vector3(0, 0.27, -0.25), B.HAZARD, "none")   # shell hopper
+	B.add_cone(pv, 0.06, 0.0, 0.12, Vector3(0, 0.44, -0.25), Vector3.ZERO, B.COPPER)
+	return -1.1
+
+
+static func _winch_hook(pv: Node3D, col: Color, anim: RobotAnim) -> float:
+	B.add_plate(pv, Vector3(0.24, 0.26, 0.5), Vector3(0, 0, -0.25), col, "primary")
+	var drum := B._joint(pv, "winch", Vector3(0, 0.22, -0.25))
+	B.add_cylinder(drum, 0.13, 0.3, Vector3.ZERO, Vector3(0, 0, PI / 2), B.DARK)
+	B.add_torus(drum, 0.1, 0.15, Vector3.ZERO, Vector3(0, 0, PI / 2), Color(0.6, 0.5, 0.3))
+	if anim:
+		anim.spinners.append({"node": drum, "axis": Vector3.RIGHT, "speed": 1.5})
+	B.add_rod(pv, 0.05, 0.6, Vector3(0, 0, -0.8), FWD, B.STEEL)
+	B.add_sphere(pv, 0.07, Vector3(0, 0, -1.12), B.DARK)
+	for k in 3:   # three curved prongs
+		var a := TAU * k / 3.0
+		var tip := Vector3(cos(a) * 0.2, sin(a) * 0.2, -1.2)
+		B.add_strut(pv, Vector3(0, 0, -1.12), tip, 0.04, B.STEEL)
+		B.add_cone(pv, 0.03, 0.0, 0.12, tip + Vector3(-cos(a) * 0.03, -sin(a) * 0.03, 0.06), Vector3(PI / 2, 0, 0), B.STEEL)
+	return -1.25
+
+
+static func _triplet(pv: Node3D, col: Color) -> float:
+	B.add_plate(pv, Vector3(0.26, 0.28, 0.5), Vector3(0, 0, -0.25), col, "primary")
+	B.add_cone(pv, 0.18, 0.15, 0.55, Vector3(0, 0, -0.75), FWD, col.darkened(0.25), false, 3)   # triangular shroud
+	for k in 3:
+		var a := TAU * k / 3.0 + PI / 2
+		B.add_rod(pv, 0.035, 0.75, Vector3(cos(a) * 0.08, sin(a) * 0.08, -0.85), FWD, B.DARK)
+	B.add_plate(pv, Vector3(0.05, 0.08, 0.22), Vector3(0, 0.2, -0.3), B.STEEL, "none")   # iron sight block
+	B.add_plate(pv, Vector3(0.14, 0.26, 0.12), Vector3(0, -0.24, -0.35), B.DARK, "trim")   # mag
+	return -1.24
+
+
+static func _focus_rings(pv: Node3D, col: Color) -> float:
+	B.add_plate(pv, Vector3(0.24, 0.24, 0.45), Vector3(0, 0, -0.22), col, "primary")
+	B.add_rod(pv, 0.05, 1.0, Vector3(0, 0, -0.9), FWD, B.DARK)
+	for k in 5:   # lens rings shrinking toward the muzzle
+		var r := 0.2 - k * 0.025
+		B.add_torus(pv, r - 0.03, r, Vector3(0, 0, -0.55 - k * 0.18), FWD, B.STEEL)
+		B.add_glow(pv, Vector3(r * 1.1, r * 1.1, 0.01), Vector3(0, 0, -0.55 - k * 0.18), B.GLOW_LASER, 1.2)
+	B.add_sphere(pv, 0.06, Vector3(0, 0, -1.4), B.GLOW_LASER, true)
+	return -1.42
+
+
+static func _riot_drum(pv: Node3D, col: Color) -> float:
+	B.add_plate(pv, Vector3(0.3, 0.3, 0.5), Vector3(0, 0.03, -0.25), col, "primary")
+	B.add_rod(pv, 0.09, 0.5, Vector3(0, 0.05, -0.7), FWD, B.DARK)
+	B.add_cone(pv, 0.09, 0.22, 0.25, Vector3(0, 0.05, -1.05), Vector3(-PI / 2, 0, 0), col.darkened(0.3))   # flared bell
+	B.add_cylinder(pv, 0.2, 0.14, Vector3(0, -0.22, -0.4), Vector3.ZERO, B.DARK)   # drum magazine
+	B.add_torus(pv, 0.18, 0.22, Vector3(0, -0.22, -0.4), Vector3.ZERO, B.HAZARD)
+	for sx in [-1.0, 1.0]:
+		B.add_plate(pv, Vector3(0.03, 0.2, 0.36), Vector3(sx * 0.17, 0.05, -0.3), col.darkened(0.4), "trim")
+	return -1.18
+
+
+static func _quad_flak(pv: Node3D, col: Color) -> float:
+	B.add_plate(pv, Vector3(0.4, 0.4, 0.4), Vector3(0, 0, -0.2), col, "primary")
+	for sx in [-1.0, 1.0]:
+		for sy in [-1.0, 1.0]:
+			B.add_rod(pv, 0.06, 0.55, Vector3(sx * 0.11, sy * 0.11, -0.65), FWD, B.DARK)
+			B.add_torus(pv, 0.05, 0.08, Vector3(sx * 0.11, sy * 0.11, -0.93), FWD, B.STEEL)
+	B.add_plate(pv, Vector3(0.62, 0.5, 0.04), Vector3(0, 0.02, -0.44), col.darkened(0.2), "secondary", Vector3(-0.15, 0, 0))   # gun shield
+	B.add_plate(pv, Vector3(0.3, 0.04, 0.04), Vector3(0, 0.29, -0.46), B.HAZARD, "none")
+	return -0.96
+
+
+static func _harrier(pv: Node3D, col: Color) -> float:
+	B.add_plate(pv, Vector3(0.22, 0.3, 0.8), Vector3(0, 0, -0.35), col, "primary")
+	B.add_plate(pv, Vector3(0.24, 0.12, 0.2), Vector3(0, -0.17, 0.0), B.DARK, "trim")   # bullpup magazine behind the grip
+	B.add_rod(pv, 0.04, 0.7, Vector3(0, 0.04, -1.1), FWD, B.DARK)
+	B.add_cylinder(pv, 0.05, 0.3, Vector3(0, 0.24, -0.4), FWD, B.DARK)   # scope
+	B.add_glow(pv, Vector3(0.06, 0.06, 0.01), Vector3(0, 0.24, -0.56), B.GLOW_LASER, 2.0)
+	for sx in [-1.0, 1.0]:   # swept muzzle brake
+		B.add_plate(pv, Vector3(0.14, 0.03, 0.1), Vector3(sx * 0.08, 0.04, -1.42), B.STEEL, "none", Vector3(0, sx * 0.5, 0))
+		B.add_plate(pv, Vector3(0.02, 0.18, 0.4), Vector3(sx * 0.12, 0.05, -0.55), col.darkened(0.35), "trim", Vector3(0, sx * 0.12, 0))   # side fins
+	return -1.48
+
+
+static func _maw(pv: Node3D, col: Color) -> float:
+	B.add_plate(pv, Vector3(0.36, 0.36, 0.5), Vector3(0, 0, -0.25), col, "primary")
+	B.add_rod(pv, 0.12, 0.4, Vector3(0, 0, -0.65), FWD, B.DARK)
+	for sy in [-1.0, 1.0]:   # upper and lower jaw plates, opened wide
+		var jaw := B.add_plate(pv, Vector3(0.42, 0.06, 0.5), Vector3(0, sy * 0.17, -0.98), col.darkened(0.2), "secondary", Vector3(sy * 0.38, 0, 0))
+		jaw.set_meta("paint_role", "secondary")
+		for k in 5:   # teeth
+			B.add_cone(pv, 0.03, 0.0, 0.09, Vector3(-0.16 + k * 0.08, sy * 0.13, -1.12 - absf(k - 2) * 0.02), Vector3(PI if sy > 0 else 0.0, 0, 0), B.STEEL, false, 4)
+	B.add_glow(pv, Vector3(0.18, 0.12, 0.02), Vector3(0, 0, -0.86), B.GLOW_FIRE, 2.5)   # throat glow
+	return -1.25
+
+
+static func _kingfisher(pv: Node3D, col: Color) -> float:
+	B.add_plate(pv, Vector3(0.24, 0.26, 0.55), Vector3(0, 0, -0.27), col, "primary")
+	B.add_rod(pv, 0.06, 0.65, Vector3(0, 0.02, -0.85), FWD, col.darkened(0.3))
+	B.add_cone(pv, 0.08, 0.0, 0.55, Vector3(0, 0.02, -1.45), Vector3(-PI / 2, 0, 0), Color(0.2, 0.5, 0.75), false, 4)   # long beak head
+	B.add_plate(pv, Vector3(0.02, 0.1, 0.3), Vector3(0, 0.1, -1.3), B.GOLD, "trim")
+	for sx in [-1.0, 1.0]:   # folded cable wings
+		B.add_plate(pv, Vector3(0.36, 0.03, 0.22), Vector3(sx * 0.26, 0.08, -0.3), Color(0.2, 0.5, 0.75), "secondary", Vector3(0, sx * 0.35, sx * 0.2))
+		B.add_strut(pv, Vector3(sx * 0.1, 0.0, -0.4), Vector3(sx * 0.04, 0.02, -1.2), 0.012, Color(0.6, 0.5, 0.3))
+	return -1.72
+
+
+static func _searchlight(pv: Node3D, col: Color, anim: RobotAnim) -> float:
+	B.add_plate(pv, Vector3(0.22, 0.22, 0.35), Vector3(0, 0, -0.18), col.darkened(0.3), "secondary")
+	B.add_cylinder(pv, 0.3, 0.5, Vector3(0, 0.04, -0.6), FWD, col)   # lamp drum
+	B.add_torus(pv, 0.27, 0.33, Vector3(0, 0.04, -0.86), FWD, B.STEEL)
+	var lens := B.add_cylinder(pv, 0.27, 0.02, Vector3(0, 0.04, -0.87), FWD, B.GLOW_LASER)
+	lens.material_override = B.make_mat(B.GLOW_LASER, true, 2.5)
+	if anim:
+		anim.pulses.append(lens)
+	for k in 6:   # cooling fins on the back of the drum
+		B.add_plate(pv, Vector3(0.66, 0.02, 0.2), Vector3(0, -0.2 + k * 0.08, -0.38), B.DARK, "trim")
+	B.add_rod(pv, 0.03, 0.5, Vector3(0, 0.38, -0.6), FWD, B.STEEL)   # carry handle
+	return -0.9
+
+
+static func _hive(pv: Node3D, col: Color) -> float:
+	B.add_plate(pv, Vector3(0.3, 0.3, 0.35), Vector3(0, 0, -0.18), col.darkened(0.3), "secondary")
+	B.add_cone(pv, 0.36, 0.36, 0.5, Vector3(0, 0.05, -0.6), FWD, Color(0.95, 0.75, 0.15), false, 6)   # hex body
+	var cells := [Vector2(0, 0), Vector2(0.2, 0), Vector2(-0.2, 0), Vector2(0.1, 0.17), Vector2(-0.1, 0.17), Vector2(0.1, -0.17), Vector2(-0.1, -0.17)]
+	for c in cells:
+		B.add_cone(pv, 0.08, 0.08, 0.06, Vector3(c.x, 0.05 + c.y, -0.86), FWD, B.DARK, false, 6)
+		B.add_glow(pv, Vector3(0.06, 0.06, 0.01), Vector3(c.x, 0.05 + c.y, -0.9), B.GLOW_FIRE, 1.8)
+	for k in 3:   # black wasp stripes
+		B.add_torus(pv, 0.33, 0.38, Vector3(0, 0.05, -0.45 - k * 0.14), FWD, B.DARK)
+	return -0.92
+
+
+static func _sun_disc(pv: Node3D, col: Color, anim: RobotAnim) -> float:
+	B.add_plate(pv, Vector3(0.24, 0.24, 0.5), Vector3(0, 0, -0.25), col, "primary")
+	B.add_rod(pv, 0.045, 1.2, Vector3(0, 0, -1.0), FWD, B.GOLD)
+	B.add_cone(pv, 0.07, 0.0, 0.3, Vector3(0, 0, -1.72), Vector3(-PI / 2, 0, 0), B.GOLD, false, 6)
+	var disc := B._joint(pv, "sun", Vector3(0, 0, -0.7))
+	B.add_torus(disc, 0.22, 0.27, Vector3.ZERO, FWD, B.GOLD, true)
+	for k in 12:   # sun rays
+		var a := TAU * k / 12.0
+		B.add_cone(disc, 0.03, 0.0, 0.2 if k % 2 == 0 else 0.13, Vector3(cos(a) * 0.36, sin(a) * 0.36, 0), Vector3(0, 0, a - PI / 2), B.GLOW_FIRE, true, 4)
+	if anim:
+		anim.spinners.append({"node": disc, "axis": Vector3.FORWARD, "speed": 1.2})
+	return -1.86
+
+
+static func _leech_saw(pv: Node3D, col: Color, anim: RobotAnim) -> float:
+	B.add_plate(pv, Vector3(0.32, 0.32, 0.45), Vector3(0, 0, -0.22), col, "primary")
+	# Crescent bar: three angled segments curving down then forward.
+	var pts := [Vector3(0, 0, -0.45), Vector3(0, -0.08, -0.85), Vector3(0, -0.02, -1.25), Vector3(0, 0.12, -1.55)]
+	for k in 3:
+		B.add_strut(pv, pts[k], pts[k + 1], 0.1, B.STEEL)
+	var chain := B._joint(pv, "teeth", Vector3.ZERO)
+	for k in 9:
+		var t := float(k) / 8.0
+		var i := mini(2, int(t * 3.0))
+		var pt: Vector3 = (pts[i] as Vector3).lerp(pts[i + 1], t * 3.0 - i)
+		B.add_cone(chain, 0.03, 0.0, 0.08, pt + Vector3(0, 0.08, 0), Vector3.ZERO, Color(0.55, 0.05, 0.08), false, 4)
+	if anim:
+		anim.pulses.append(B.add_glow(pv, Vector3(0.05, 0.05, 0.9), Vector3(0, -0.05, -1.0), Color(0.9, 0.1, 0.15), 1.6))
+	# Glass reservoir of red coolant on top, with feed tubes to the bar.
+	B.add_cylinder(pv, 0.12, 0.3, Vector3(0, 0.3, -0.15), Vector3.ZERO, Color(0.7, 0.05, 0.1))
+	B.add_torus(pv, 0.11, 0.14, Vector3(0, 0.45, -0.15), Vector3.ZERO, B.STEEL)
+	for sx in [-1.0, 1.0]:
+		B.add_strut(pv, Vector3(sx * 0.08, 0.2, -0.2), Vector3(sx * 0.05, -0.02, -0.8), 0.03, Color(0.6, 0.05, 0.1))
+	return -1.6
+
+
+static func _anchor(pv: Node3D, col: Color) -> float:
+	B.add_plate(pv, Vector3(0.34, 0.34, 0.5), Vector3(0, 0, -0.25), col, "primary")
+	for k in 5:   # chain links, alternating planes
+		B.add_torus(pv, 0.05, 0.09, Vector3(0, 0, -0.55 - k * 0.13), Vector3(0, PI / 2 if k % 2 == 0 else 0.0, PI / 2 if k % 2 == 0 else 0.0), B.DARK)
+	B.add_rod(pv, 0.05, 0.5, Vector3(0, 0, -1.38), FWD, Color(0.25, 0.3, 0.32))   # shank
+	B.add_torus(pv, 0.07, 0.11, Vector3(0, 0, -1.12), Vector3(0, PI / 2, PI / 2), B.GOLD)   # ring
+	B.add_rod(pv, 0.03, 0.4, Vector3(0, 0, -1.2), Vector3(0, 0, PI / 2), Color(0.25, 0.3, 0.32))   # stock bar
+	for sx in [-1.0, 1.0]:   # curved arms and flukes
+		B.add_strut(pv, Vector3(0, 0, -1.62), Vector3(sx * 0.28, 0, -1.45), 0.06, Color(0.25, 0.3, 0.32))
+		B.add_cone(pv, 0.09, 0.0, 0.18, Vector3(sx * 0.32, 0, -1.38), Vector3(PI / 2, 0, 0), B.GOLD, false, 3)
+	B.add_glow(pv, Vector3(0.08, 0.08, 0.08), Vector3(0, 0, -1.62), Color(0.3, 0.9, 1.0), 2.5)
+	return -1.7
+
+
+static func _organ(pv: Node3D, col: Color) -> float:
+	B.add_plate(pv, Vector3(0.5, 0.36, 0.4), Vector3(0, 0, -0.2), col, "primary")
+	B.add_plate(pv, Vector3(0.56, 0.08, 0.44), Vector3(0, 0.22, -0.2), B.GOLD, "trim")
+	var lens := [0.7, 0.95, 1.15, 0.95, 0.7]
+	for k in 5:   # five pipes, longest in the middle
+		var x := -0.2 + k * 0.1
+		var l: float = lens[k]
+		B.add_rod(pv, 0.045, l, Vector3(x, 0.02, -0.4 - l * 0.5), FWD, Color(0.85, 0.82, 0.75))
+		B.add_torus(pv, 0.04, 0.06, Vector3(x, 0.02, -0.4 - l), FWD, B.GOLD)
+		B.add_plate(pv, Vector3(0.05, 0.02, 0.06), Vector3(x, 0.07, -0.55), B.DARK, "trim")   # pipe mouth
+	B.add_glow(pv, Vector3(0.4, 0.04, 0.02), Vector3(0, -0.12, -0.41), Color(1.0, 0.25, 0.3), 2.6)
+	return -1.58

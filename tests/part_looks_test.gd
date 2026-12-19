@@ -65,10 +65,10 @@ func _run() -> void:
 	for id in ids:
 		var p: Dictionary = PartDB.parts[id]
 		var t := int(p.get("tier", 1))
-		if t < 4 or bool(p.get("companion_only", false)):
+		if t < PartDB.TIER_LEGENDARY or bool(p.get("companion_only", false)):
 			continue
 		var k := "%s/%s" % [String(p["slot"]), silhouette(p)]
-		check(int(lowest[k]) >= 4, "%s (%s) does not reuse a lower-rarity model (%s)" % [id, PartDB.TIER_NAMES[t], silhouette(p)])
+		check(int(lowest[k]) >= PartDB.TIER_LEGENDARY, "%s (%s) does not reuse a lower-rarity model (%s)" % [id, PartDB.TIER_NAMES[t], silhouette(p)])
 	# Gameplay fields untouched: looks never replace type/model.
 	for id in ids:
 		var p: Dictionary = PartDB.parts[id]

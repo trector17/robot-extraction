@@ -65,8 +65,8 @@ static func run(t: Node, hub: Hub) -> void:
 	t.check(FameRank.rank_name(0) != "Unknown", "rank 0 has a real name")
 
 	# ---- Gearhead's
-	var legend_tier_rank := FameRank.rank_for_tier(5)
-	var leg_tier_rank := FameRank.rank_for_tier(4)
+	var legend_tier_rank := FameRank.rank_for_tier(PartDB.TIER_MYSTIC)
+	var leg_tier_rank := FameRank.rank_for_tier(PartDB.TIER_LEGENDARY)
 	t.check(leg_tier_rank > 0 and legend_tier_rank > leg_tier_rank, "Legendary then Mystic open at higher ranks")
 	HubState.fame = 0
 	var base_tier := FameRank.gearhead_max_tier()

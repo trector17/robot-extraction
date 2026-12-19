@@ -24,13 +24,14 @@ func setup(id: String, p_instance: Dictionary = {}) -> void:
 	add_child(pad)
 	RobotBuilder.add_torus(pad, 0.36, 0.42, Vector3(0, 0.03, 0), Vector3.ZERO, rarity, true)
 	RobotBuilder.add_torus(pad, 0.2, 0.23, Vector3(0, 0.03, 0), Vector3.ZERO, rarity.darkened(0.2), true)
-	if tier0 >= 4:
-		# Legendary and up: a light pillar so good drops read from afar.
+	if tier0 >= PartDB.TIER_ELITE:
+		# Elite and up: a light pillar so good drops read from afar (Elite's
+		# is short; Legendary 4 m, Mystic 6 m).
 		var beam := MeshInstance3D.new()
 		var cm := CylinderMesh.new()
 		cm.top_radius = 0.02
 		cm.bottom_radius = 0.12
-		cm.height = 4.0 + 2.0 * (tier0 - 4)
+		cm.height = 2.5 if tier0 == PartDB.TIER_ELITE else 4.0 + 2.0 * (tier0 - PartDB.TIER_LEGENDARY)
 		cm.cap_top = false
 		cm.cap_bottom = false
 		beam.mesh = cm

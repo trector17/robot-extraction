@@ -71,12 +71,9 @@ static func crate_color(t: int) -> Color:
 	var g: Variant = Loot.crate_info(t).get("glow", null)
 	if g is Array and (g as Array).size() >= 3:
 		return Color(float(g[0]), float(g[1]), float(g[2]))
-	match t:
-		1: return Loot.tier_color(2)   # green
-		2: return Loot.tier_color(3)   # blue
-		3: return CRATE_PURPLE
-		4: return Loot.tier_color(4)   # orange
-		_: return Loot.tier_color(5)   # red
+	# 1 green Standard, 2 blue Refined, 3 purple Elite, 4 orange Legendary,
+	# 5 red Mystic (Loot.crate_item_tier).
+	return Loot.tier_color(Loot.crate_item_tier(t))
 
 
 func _ready() -> void:

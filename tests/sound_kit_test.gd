@@ -61,7 +61,7 @@ func _run() -> void:
 	# loot: longer and brighter per tier (zero-crossing rate as brightness)
 	var zcr: Array = []
 	var lens: Array = []
-	for tier in 6:
+	for tier in PartDB.TIER_NAMES.size():
 		var a: PackedFloat32Array = rendered["loot_%d" % tier]
 		lens.append(a.size())
 		var z := 0
@@ -70,7 +70,7 @@ func _run() -> void:
 				z += 1
 		zcr.append(float(z) / a.size())
 	var rising := true
-	for tier in range(1, 6):
+	for tier in range(1, PartDB.TIER_NAMES.size()):
 		if float(zcr[tier]) <= float(zcr[tier - 1]) or int(lens[tier]) <= int(lens[tier - 1]):
 			rising = false
 	check(rising, "loot chimes rise in pitch/brightness and length per tier %s" % str(zcr.map(func(x: float) -> String: return "%.3f" % x)))

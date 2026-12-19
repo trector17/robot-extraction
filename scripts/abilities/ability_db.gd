@@ -98,7 +98,7 @@ static func param(id: String, key: String, power: float = 1.0, fallback: float =
 	return v
 
 
-## Power scale for a core tier (0 junk .. 5 relic).
+## Power scale for a core tier (0 junk .. 6 Mystic).
 static func tier_power(tier: int) -> float:
 	var tp: Array = data().get("tier_power", [1.0])
 	if tp.is_empty():

@@ -160,7 +160,7 @@ func _empty_text(key: String) -> String:
 		"refine":
 			return "No refinable parts. Junk and Mystic parts can't be refined."
 		"affixes":
-			return "No parts with affixes yet. Refined, Legendary and Mystic parts carry them, and refining a part to Refined adds one."
+			return "No parts with affixes yet. Refined, Elite, Legendary and Mystic parts carry them, and refining a part to Refined adds one."
 		"breakdown":
 			return "No spare parts to break down (equipped and junk parts are kept)."
 		"fabricate":

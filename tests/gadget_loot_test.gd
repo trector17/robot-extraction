@@ -76,7 +76,7 @@ func _data() -> void:
 		if GadgetDB.tier(String(id)) < 3 or GadgetDB.price(String(id)) != 0 or GadgetDB.craft_cost(String(id)) != 0:
 			bad.append(id)
 	check(bad.is_empty(), "loot-only gadgets reuse a shop gadget's behaviour, tier 3+, never priced %s" % [bad])
-	check(tiers.has(3) and tiers.has(4) and tiers.has(5), "loot-only gadgets cover Refined, Legendary and Mystic %s" % [tiers.keys()])
+	check(tiers.has(3) and tiers.has(5) and tiers.has(6), "loot-only gadgets cover Refined, Legendary and Mystic %s" % [tiers.keys()])
 	check(GadgetDB.effect("patch_nanites") == "patch_nanites", "shop gadgets run their own behaviour")
 	check(GadgetDB.param("phoenix_swarm", "heal", 0.0) > GadgetDB.param("surge_nanites", "heal", 0.0)
 		and GadgetDB.param("surge_nanites", "heal", 0.0) > GadgetDB.param("patch_nanites", "heal", 0.0), "rarer nanites heal more")
@@ -129,11 +129,11 @@ func _rolls() -> void:
 	var lo_seen := red.keys().any(func(id: String) -> bool: return GadgetDB.loot_only(id))
 	check(lo_seen, "a loot-only gadget turns up in Red Yard caches %s" % [red.keys()])
 	var t5 := _gadgets_in("crate_t5", "", "", 600, 3, Loot.tier_count() - 1)
-	check(_max_tier(t5) == 5, "Null crates hold Mystic gadgets %s" % [t5.keys()])
+	check(_max_tier(t5) == PartDB.TIER_MYSTIC, "Null crates hold Mystic gadgets %s" % [t5.keys()])
 	var warden := _gadgets_in("b_vault_warden", "rustfield", "red", 300, 4)
 	check(warden.has("warden_sentry"), "the Vault Warden drops its Warden Sentry (%d in 300)" % int(warden.get("warden_sentry", 0)))
-	var chest := _gadgets_in("room_chest_t5", "", "", 400, 5, 5)
-	check(_max_tier(chest) == 5, "Ember Sanctum chests hold Mystic gadgets %s" % [chest.keys()])
+	var chest := _gadgets_in("room_chest_t6", "", "", 400, 5, 6)
+	check(_max_tier(chest) == PartDB.TIER_MYSTIC, "Ember Sanctum chests hold Mystic gadgets %s" % [chest.keys()])
 	var t := Loot.section("tables")
 	t["_test_named"] = {"rolls": 0, "guaranteed": [{"kind": "gadget", "id": "breach_charge"}], "entries": []}
 	t["_test_named_ic"] = {"rolls": 0, "guaranteed": [{"kind": "gadget", "id": "breach_charge", "ignore_cap": true}], "entries": []}
@@ -142,7 +142,7 @@ func _rolls() -> void:
 	t.erase("_test_named")
 	t.erase("_test_named_ic")
 	var d := {"kind": "gadget", "id": "breach_charge", "amount": 2}
-	check(Loot.describe_drop(d) == "2x Breach Charge (gadget)" and Loot.drop_color(d) == Loot.tier_color(4), "gadget drops describe and colour by tier")
+	check(Loot.describe_drop(d) == "2x Breach Charge (gadget)" and Loot.drop_color(d) == Loot.tier_color(PartDB.TIER_LEGENDARY), "gadget drops describe and colour by tier")
 
 
 # -------------------------------------------------------- belt and haul

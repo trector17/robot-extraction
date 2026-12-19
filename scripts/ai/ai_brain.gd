@@ -23,6 +23,7 @@ var base_role: String = "trooper"
 var rc: Dictionary = {}           # role config
 var squad: Dictionary = {}
 var is_flanker: bool = false
+var aggro: Dictionary = {}   # EnemyScaling aggression for elites / bosses (retreat, solo flank, token)
 
 # perception
 var suspicion: float = 0.0
@@ -107,6 +108,7 @@ func _init(p_body: EnemyRobot) -> void:
 	think_timer = randf() * 0.25
 	strafe_dir = 1.0 if randf() < 0.5 else -1.0
 	_pick_role()
+	aggro = EnemyScaling.aggression(body)
 	_k_spike_decay = AIConfig.num("aim", "hit_spike_decay", 5.0)
 	_k_accel = AIConfig.num("", "accel", 6.0)
 	_k_turn = AIConfig.num("", "turn_rate", 6.0)
@@ -351,7 +353,7 @@ func _ratio(slot: String) -> float:
 
 ## Returns true if a retreat was started.
 func _check_integrity() -> bool:
-	var thr := AIConfig.num("retreat", "integrity", 0.25)
+	var thr := float(aggro.get("retreat_integrity", AIConfig.num("retreat", "integrity", 0.25)))
 	var was := crippled
 	crippled = _ratio("chassis") < thr or _ratio("core") < thr
 	if (crippled and not was) or (unarmed and body.state != "retreat"):
@@ -469,7 +471,8 @@ func _perceive(dt: float) -> void:
 	var tgt := body.target
 	var dist := body.global_position.distance_to(tgt.global_position)
 	var aware := is_aware()
-	var max_r := body.detect_range * (float(per.get("engaged_range_mult", 2.2)) if aware or body.state == "search" else 1.0)
+	var sight := body.detect_range * ModFx.detect_mult(tgt)  # gameplay mods: Stealth Dampener
+	var max_r := sight * (float(per.get("engaged_range_mult", 2.2)) if aware or body.state == "search" else 1.0)
 	if dist <= max_r:
 		los = body.has_line_of_sight()
 	if los:
@@ -495,8 +498,9 @@ func _perceive(dt: float) -> void:
 		if body.state == "search" or dist < float(per.get("instant_range", 5.0)):
 			alert(true)
 			return
-		var closeness := 1.0 - clampf(dist / maxf(1.0, body.detect_range), 0.0, 1.0)
+		var closeness := 1.0 - clampf(dist / maxf(1.0, sight), 0.0, 1.0)
 		var rate := float(per.get("suspicion_rate", 0.55)) * (1.0 + float(per.get("close_rate_mult", 5.0)) * closeness * closeness)
+		rate *= ModFx.suspicion_mult(tgt)  # gameplay mods: Stealth Dampener
 		if body.state == "investigate":
 			rate *= 1.5
 		if tgt.velocity.length() > 2.0:
@@ -617,9 +621,10 @@ func _think_combat(dt: float) -> void:
 			burst_t = float(rc.get("burst_time", 1.4)) if burst_on else float(rc.get("burst_pause", 0.9))
 
 	# Flanker assignment overrides plain engage.
-	if is_flanker and body.state == "engage" and can_flank():
+	var flanks := is_flanker or (bool(aggro.get("solo_flank", false)) and (squad.get("members", []) as Array).size() <= 1)
+	if flanks and body.state == "engage" and can_flank():
 		_set_state("flank")
-	elif body.state == "flank" and not is_flanker:
+	elif body.state == "flank" and not flanks:
 		_set_state("engage")
 
 	# A medic with a Mend Field ready breaks cover to reach a hurt ally.
@@ -1113,7 +1118,7 @@ func _update_token() -> void:
 	if d == null:
 		return
 	if _wants_to_shoot():
-		token_held = d.request_token(self, body.target)
+		token_held = d.request_token(self, body.target) or bool(aggro.get("ignore_shoot_token", false))
 	else:
 		_release_token()
 

@@ -48,23 +48,23 @@ func _run() -> void:
 
 func _test_pips() -> void:
 	print("-- rarity pips")
-	check(A11y.pips(0) == "●" and A11y.pips(5) == "●●●●●●", "Junk 1 pip ... Mystic 6 pips")
+	check(A11y.pips(0) == "●" and A11y.pips(6) == "●●●●●●●", "Junk 1 pip ... Mystic 7 pips")
 	var all_diff := true
-	for t in range(1, 6):
+	for t in range(1, 7):
 		if A11y.pip_count(t) <= A11y.pip_count(t - 1):
 			all_diff = false
 	check(all_diff, "every tier has more pips than the one below")
 	check(A11y.tier_tag(2) == "●●● Standard", "tier tag reads '●●● Standard' (%s)" % A11y.tier_tag(2))
 	# Item details and tooltips carry the pips in text.
-	var e := {"kind": "item", "id": _item_of_tier(4), "count": 1}
+	var e := {"kind": "item", "id": _item_of_tier(PartDB.TIER_LEGENDARY), "count": 1}
 	check(String(e["id"]) != "", "found a Legendary valuable to describe")
 	var uid := ""
 	for id in PartDB.parts:
-		if int(PartDB.get_part(String(id)).get("tier", 0)) == 5:
+		if int(PartDB.get_part(String(id)).get("tier", 0)) == PartDB.TIER_MYSTIC:
 			uid = GameState.add_part(String(id), 1.0)
 			break
 	var tip := PartTooltip.build_text(uid, "")
-	check(tip.contains("●●●●●●[/color] Mystic"), "part tooltip shows Mystic pips next to the tier name")
+	check(tip.contains("●●●●●●●[/color] Mystic"), "part tooltip shows Mystic pips next to the tier name")
 	GameState.remove_part(uid)
 
 
@@ -78,21 +78,21 @@ func _item_of_tier(t: int) -> String:
 func _test_palette() -> void:
 	print("-- colour-blind palette")
 	var std_green := Loot.tier_color(2)
-	var std_red := Loot.tier_color(5)
+	var std_red := Loot.tier_color(PartDB.TIER_MYSTIC)
 	Settings.set_value("rarity_palette", A11y.PALETTE_CB)
 	check(A11y.palette == A11y.PALETTE_CB, "setting reaches A11y.palette")
 	check(Loot.tier_color(2) != std_green, "Standard changes colour")
-	check(Loot.tier_color(3).b > Loot.tier_color(3).r and Loot.tier_color(4).r > Loot.tier_color(4).b, "Refined stays blue, Legendary stays orange")
+	check(Loot.tier_color(3).b > Loot.tier_color(3).r and Loot.tier_color(5).r > Loot.tier_color(5).b and Loot.tier_color(4).b > Loot.tier_color(4).g, "Refined stays blue, Elite purple, Legendary stays orange")
 	# The problem pair: under deuteranopia green and red collapse to the same
 	# yellow-brown. Simulated (Machado 2009, severity 1) they must differ.
 	var a := _deutan(Loot.tier_color(2))
-	var b := _deutan(Loot.tier_color(5))
+	var b := _deutan(Loot.tier_color(PartDB.TIER_MYSTIC))
 	var d_cb := Vector3(a.r - b.r, a.g - b.g, a.b - b.b).length()
 	var a0 := _deutan(std_green)
 	var b0 := _deutan(std_red)
 	var d_std := Vector3(a0.r - b0.r, a0.g - b0.g, a0.b - b0.b).length()
 	check(d_cb > d_std * 1.3 and absf(a.b - b.b) > 0.5, "deuteranopia: Standard vs Mystic apart in hue, not just lightness (%.2f vs %.2f standard)" % [d_cb, d_std])
-	check(Style.tier_color(5) == Loot.tier_color(5), "mech bay colours follow the palette")
+	check(Style.tier_color(6) == Loot.tier_color(6), "mech bay colours follow the palette")
 	Settings.load_settings()
 	check(int(Settings.get_value("rarity_palette")) == A11y.PALETTE_CB, "palette is saved")
 	Settings.set_value("rarity_palette", A11y.PALETTE_STANDARD)

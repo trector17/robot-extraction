@@ -13,6 +13,16 @@ const LOOKS: Array[String] = [
 	"ghost_skids",    # Legendary hover: twin blade runners over light sheets (Phantom Skids)
 	"aurora_rings",   # Mystic hover: floating counter-spun light rings round a spindle (Aurora Glide)
 	"titan_hooves",   # Mystic quad: armoured reverse-knee quad with hoof plates and horns (Titan Stride)
+	# More Parts (2026-12-19):
+	"inline_skates",  # Scrap wheels: two long skate rails, four inline wheels each (Skate Casters)
+	"pogo_springs",   # Standard biped: straight struts in fat coil springs on round pads (Pogo Struts)
+	"centipede",      # Refined spider: segmented belly on eight short legs (Centipede Rig)
+	"grasshopper",    # Elite jets: huge folded hind jumping legs, small forelegs (Grasshopper Jacks)
+	"dozer_blade",    # Elite treads: wide twin tracks pushing a front dozer blade (Bulldozer Tracks)
+	"mantis",         # Legendary spider: four stilt legs and two raised scythe forearms (Mantis Stalkers)
+	"maglev",         # Legendary hover: flat sled over glowing magnet rails (Maglev Sled)
+	"colossus",       # Mystic quad: four temple-pillar legs with spiked feet (Colossus Walker)
+	"seraph_wings",   # Mystic jets: swept feather wings each tipped with a thruster (Seraph Jets)
 ]
 
 
@@ -29,6 +39,15 @@ static func build(look: String, pv: Node3D, ctx: Dictionary) -> float:
 		"ghost_skids": _ghost_skids(pv, cs, lh, col, anim)
 		"aurora_rings": _aurora(pv, cs, lh, col, anim)
 		"titan_hooves": _titan(pv, cs, lh, col, anim)
+		"inline_skates": _skates(pv, cs, lh, col, anim)
+		"pogo_springs": _pogo(pv, cs, lh, col, anim)
+		"centipede": _centipede(pv, cs, lh, col, anim)
+		"grasshopper": _grasshopper(pv, cs, lh, col, anim)
+		"dozer_blade": _dozer(pv, cs, lh, col, anim)
+		"mantis": _mantis(pv, cs, lh, col, anim)
+		"maglev": _maglev(pv, cs, lh, col, anim)
+		"colossus": _colossus(pv, cs, lh, col, anim)
+		"seraph_wings": _seraph(pv, cs, lh, col, anim)
 	return 0.0
 
 
@@ -239,3 +258,195 @@ static func _titan(pv: Node3D, cs: Vector3, lh: float, col: Color, anim: RobotAn
 			if anim:
 				anim.hips.append({"hip": hip, "phase": PI * float((idx + (1 if sz > 0 else 0)) % 2), "kind": "quad"})
 			idx += 1
+
+
+# ------------------------------------------------- More Parts (2026-12-19)
+# Two long skate rails, each with four small inline wheels.
+static func _skates(pv: Node3D, cs: Vector3, lh: float, col: Color, anim: RobotAnim) -> void:
+	B.add_plate(pv, Vector3(cs.x * 0.55, 0.16, cs.z * 0.5), Vector3(0, lh - 0.08, 0), col.darkened(0.4), "trim")
+	var r := 0.11
+	for sx in [-1.0, 1.0]:
+		var x: float = sx * cs.x * 0.36
+		B.add_strut(pv, Vector3(x * 0.6, lh - 0.12, 0), Vector3(x, r * 2.2, 0), 0.12, col)
+		B.add_plate(pv, Vector3(0.1, 0.1, cs.z * 1.25), Vector3(x, r * 2.0, 0), col, "primary")   # boot rail
+		for k in 4:
+			var z: float = -cs.z * 0.5 + k * cs.z / 3.0
+			var wheel := B._joint(pv, "wheel", Vector3(x, r, z))
+			B.add_cylinder(wheel, r, 0.06, Vector3.ZERO, Vector3(0, 0, PI / 2), Color(0.95, 0.85, 0.2)).set_meta("paint_role", "none")
+			B.add_rod(wheel, 0.03, 0.09, Vector3.ZERO, Vector3(0, 0, PI / 2), B.STEEL)
+			if anim:
+				anim.wheels.append({"node": wheel, "radius": r})
+		B.add_plate(pv, Vector3(0.12, 0.08, 0.1), Vector3(x, r * 0.8, -cs.z * 0.68), Color(0.8, 0.15, 0.1), "none")   # toe brake
+
+
+# Straight struts sheathed in fat coil springs, standing on round pads.
+static func _pogo(pv: Node3D, cs: Vector3, lh: float, col: Color, anim: RobotAnim) -> void:
+	B.add_plate(pv, Vector3(cs.x * 0.6, 0.2, cs.z * 0.5), Vector3(0, lh - 0.08, 0), col.darkened(0.4), "trim")
+	for i in 2:
+		var sx := -1.0 if i == 0 else 1.0
+		var hip := B._joint(pv, "hip", Vector3(sx * cs.x * 0.3, lh - 0.12, 0))
+		B.add_sphere(hip, 0.12, Vector3.ZERO, B.DARK)
+		var up := lh * 0.45
+		B.add_rod(hip, 0.07, up, Vector3(0, -up * 0.5, 0), Vector3.ZERO, col).set_meta("paint_role", "primary")
+		var knee := B._joint(hip, "knee", Vector3(0, -up, 0))
+		var lo := lh - up - 0.2
+		B.add_rod(knee, 0.04, lo, Vector3(0, -lo * 0.5, 0), Vector3.ZERO, B.STEEL)
+		for k in 6:   # coil spring
+			B.add_torus(knee, 0.08, 0.12, Vector3(0, -lo * (0.1 + k * 0.14), 0), Vector3(0.15, 0, 0), B.HAZARD)
+		var foot := B._joint(knee, "foot", Vector3(0, -lo, 0))
+		B.add_cylinder(foot, 0.2, 0.08, Vector3(0, -0.06, 0), Vector3.ZERO, B.RUBBER).set_meta("paint_role", "none")
+		B.add_cylinder(foot, 0.12, 0.06, Vector3(0, 0.0, 0), Vector3.ZERO, col.darkened(0.3))
+		if anim:
+			anim.hips.append({"hip": hip, "knee": knee, "foot": foot, "phase": PI * i, "kind": "biped"})
+
+
+# Long segmented belly on eight short legs.
+static func _centipede(pv: Node3D, cs: Vector3, lh: float, col: Color, anim: RobotAnim) -> void:
+	for k in 5:   # belly segments
+		var z := -cs.z * 0.6 + k * cs.z * 0.3
+		var seg := B.add_sphere(pv, 0.3, Vector3(0, lh - 0.15, z), col if k % 2 == 0 else col.darkened(0.25))
+		seg.scale = Vector3(cs.x * 1.6, 0.8, 1.1)
+	B.add_cone(pv, 0.05, 0.0, 0.3, Vector3(0, lh - 0.1, -cs.z * 0.85), Vector3(-PI / 2, 0, 0), B.DARK)   # feeler
+	var idx := 0
+	for sx in [-1.0, 1.0]:
+		for k in 4:
+			var z := -cs.z * 0.45 + k * cs.z * 0.3
+			var hip := B._joint(pv, "hip", Vector3(sx * cs.x * 0.36, lh - 0.18, z))
+			var knee := Vector3(sx * 0.32, 0.12, 0)
+			var foot := Vector3(sx * 0.5, 0.08 - (lh - 0.18), 0)
+			B.add_strut(hip, Vector3.ZERO, knee, 0.08, col.darkened(0.2))
+			B.add_strut(hip, knee, foot, 0.06, B.DARK)
+			B.add_sphere(hip, 0.06, knee, B.STEEL)
+			if anim:
+				anim.hips.append({"hip": hip, "phase": PI * float((idx + k) % 2), "kind": "spider"})
+			idx += 1
+
+
+# Grasshopper: huge folded hind jumping legs, small forelegs, belly thruster.
+static func _grasshopper(pv: Node3D, cs: Vector3, lh: float, col: Color, anim: RobotAnim) -> void:
+	var green := col.lerp(Color(0.35, 0.75, 0.25), 0.5)
+	B.add_plate(pv, Vector3(cs.x * 0.55, 0.26, cs.z * 0.8), Vector3(0, lh - 0.12, 0), col.darkened(0.35), "trim")
+	for sx in [-1.0, 1.0]:
+		# Hind leg: long femur sweeping up and back, shin folded down under it.
+		var hip := Vector3(sx * cs.x * 0.34, lh - 0.1, cs.z * 0.2)
+		var knee := Vector3(sx * cs.x * 0.42, lh + 0.45, cs.z * 0.75)
+		var heel := Vector3(sx * cs.x * 0.42, 0.12, cs.z * 0.35)
+		B.add_strut(pv, hip, knee, 0.2, green).set_meta("paint_role", "primary")
+		B.add_strut(pv, knee, heel, 0.1, col.darkened(0.2))
+		B.add_sphere(pv, 0.11, knee, B.DARK)
+		B.add_plate(pv, Vector3(0.14, 0.06, 0.4), heel + Vector3(0, -0.05, -0.1), B.DARK, "trim")
+		for k in 3:   # shin spurs
+			B.add_cone(pv, 0.025, 0.0, 0.1, knee.lerp(heel, 0.3 + k * 0.2) + Vector3(sx * 0.06, 0, 0.05), Vector3(0, 0, -sx * PI / 2), B.STEEL)
+		# Small foreleg.
+		var fh := Vector3(sx * cs.x * 0.3, lh - 0.15, -cs.z * 0.3)
+		B.add_strut(pv, fh, Vector3(sx * cs.x * 0.42, lh * 0.45, -cs.z * 0.5), 0.07, col.darkened(0.2))
+		B.add_strut(pv, Vector3(sx * cs.x * 0.42, lh * 0.45, -cs.z * 0.5), Vector3(sx * cs.x * 0.4, 0.05, -cs.z * 0.45), 0.05, B.DARK)
+	var jet := B.add_cone(pv, 0.18, 0.08, 0.3, Vector3(0, lh - 0.4, 0.1), Vector3(PI, 0, 0), B.GLOW_FIRE, true)
+	if anim:
+		anim.flames.append(jet)
+
+
+# Wide twin tracks pushing a curved dozer blade.
+static func _dozer(pv: Node3D, cs: Vector3, lh: float, col: Color, anim: RobotAnim) -> void:
+	B.add_plate(pv, Vector3(cs.x * 0.8, 0.24, cs.z * 0.8), Vector3(0, lh - 0.1, 0), col.darkened(0.35), "trim")
+	for sx in [-1.0, 1.0]:
+		var x: float = sx * (cs.x * 0.5 + 0.12)
+		B.add_plate(pv, Vector3(0.42, lh * 0.8, cs.z * 1.25), Vector3(x, lh * 0.42, 0), B.RUBBER, "none")
+		B.add_plate(pv, Vector3(0.36, lh * 0.5, cs.z * 1.1), Vector3(x, lh * 0.42, 0), col, "primary")
+		for k in 4:
+			var wheel := B._joint(pv, "wheel", Vector3(x + sx * 0.2, lh * 0.3, -cs.z * 0.45 + k * cs.z * 0.3))
+			B.add_cylinder(wheel, lh * 0.22, 0.05, Vector3.ZERO, Vector3(0, 0, PI / 2), B.DARK)
+			if anim:
+				anim.wheels.append({"node": wheel, "radius": lh * 0.42})
+		B.add_strut(pv, Vector3(x, lh * 0.4, -cs.z * 0.3), Vector3(sx * cs.x * 0.45, lh * 0.35, -cs.z * 0.85), 0.1, B.HAZARD)   # push arms
+	# Curved blade: three tilted plates across the front.
+	for k in 3:
+		B.add_plate(pv, Vector3(cs.x * 1.5, lh * 0.26, 0.06), Vector3(0, 0.12 + k * lh * 0.22, -cs.z * 0.9 - (0.08 if k != 1 else 0.0)),
+			B.HAZARD if k != 1 else col.darkened(0.2), "secondary", Vector3(0.35 - k * 0.35, 0, 0))
+	B.add_plate(pv, Vector3(cs.x * 1.5, 0.05, 0.1), Vector3(0, 0.04, -cs.z * 0.95), B.STEEL, "none")   # cutting edge
+
+
+# Mantis: four tall stilt legs and two raised scythe forearms.
+static func _mantis(pv: Node3D, cs: Vector3, lh: float, col: Color, anim: RobotAnim) -> void:
+	var green := col.lerp(Color(0.5, 0.85, 0.35), 0.45)
+	B.add_plate(pv, Vector3(cs.x * 0.45, 0.24, cs.z * 1.1), Vector3(0, lh - 0.1, 0.1), col.darkened(0.35), "trim")
+	var idx := 0
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			var hip := B._joint(pv, "hip", Vector3(sx * cs.x * 0.26, lh - 0.12, sz * cs.z * 0.3 + 0.15))
+			var knee := Vector3(sx * 0.55, 0.45, sz * 0.25)
+			var foot := Vector3(sx * 0.8, 0.06 - (lh - 0.12), sz * 0.45)
+			B.add_strut(hip, Vector3.ZERO, knee, 0.07, green).set_meta("paint_role", "primary")
+			B.add_strut(hip, knee, foot, 0.05, col.darkened(0.3))
+			B.add_sphere(hip, 0.06, knee, B.DARK)
+			if anim:
+				anim.hips.append({"hip": hip, "phase": PI * float((idx + (1 if sz > 0 else 0)) % 2), "kind": "spider"})
+			idx += 1
+		# Raised scythe forearm in front.
+		var sh := Vector3(sx * cs.x * 0.24, lh - 0.05, -cs.z * 0.45)
+		var el := sh + Vector3(sx * 0.12, 0.45, -0.25)
+		B.add_strut(pv, sh, el, 0.08, green)
+		B.add_sphere(pv, 0.07, el, B.DARK)
+		B.add_cone(pv, 0.07, 0.0, 0.6, el + Vector3(0, -0.18, -0.2), Vector3(-2.3, 0, 0), B.STEEL, false, 3)   # blade
+		for k in 3:
+			B.add_cone(pv, 0.02, 0.0, 0.06, el + Vector3(0, -0.1 - k * 0.1, -0.12 - k * 0.07), Vector3(-PI / 2, 0, 0), B.STEEL, false, 4)
+
+
+# Flat sled over glowing magnet rails.
+static func _maglev(pv: Node3D, cs: Vector3, lh: float, col: Color, anim: RobotAnim) -> void:
+	var bob := B._joint(pv, "bob", Vector3.ZERO)
+	if anim:
+		anim.bobbers.append(bob)
+	B.add_plate(bob, Vector3(cs.x * 0.55, lh * 0.5, cs.z * 0.55), Vector3(0, lh * 0.7, 0), col.darkened(0.35), "trim")
+	B.add_plate(bob, Vector3(cs.x * 1.2, 0.1, cs.z * 1.4), Vector3(0, lh * 0.38, 0), col, "primary")   # sled deck
+	B.add_plate(bob, Vector3(cs.x * 1.0, 0.06, 0.2), Vector3(0, lh * 0.42, -cs.z * 0.72), col.lightened(0.1), "secondary", Vector3(0.4, 0, 0))   # nose lip
+	for sx in [-1.0, 1.0]:
+		var x: float = sx * cs.x * 0.45
+		B.add_plate(bob, Vector3(0.18, 0.12, cs.z * 1.3), Vector3(x, lh * 0.27, 0), B.DARK, "trim")
+		for k in 5:   # coil blocks along each rail
+			B.add_torus(bob, 0.07, 0.11, Vector3(x, lh * 0.27, -cs.z * 0.5 + k * cs.z * 0.25), Vector3(PI / 2, 0, 0), B.COPPER)
+		var glow := B.add_glow(bob, Vector3(0.14, 0.02, cs.z * 1.25), Vector3(x, lh * 0.18, 0), Color(0.75, 0.35, 1.0), 3.0)
+		if anim:
+			anim.pulses.append(glow)
+
+
+# Four temple-pillar legs with capitals, gold bands and spiked feet.
+static func _colossus(pv: Node3D, cs: Vector3, lh: float, col: Color, anim: RobotAnim) -> void:
+	var stone := col.lerp(Color(0.8, 0.78, 0.72), 0.55)
+	B.add_plate(pv, Vector3(cs.x * 1.15, 0.3, cs.z * 1.15), Vector3(0, lh - 0.15, 0), stone.darkened(0.2), "trim")   # lintel
+	var idx := 0
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			var hip := B._joint(pv, "hip", Vector3(sx * cs.x * 0.46, lh - 0.3, sz * cs.z * 0.42))
+			B.add_plate(hip, Vector3(0.44, 0.12, 0.44), Vector3(0, 0, 0), stone, "primary")   # capital
+			var h := lh - 0.4
+			B.add_cylinder(hip, 0.15, h, Vector3(0, -h * 0.5 - 0.05, 0), Vector3.ZERO, stone).set_meta("paint_role", "primary")
+			for k in 6:   # fluting
+				var a := TAU * k / 6.0
+				B.add_plate(hip, Vector3(0.03, h * 0.9, 0.03), Vector3(cos(a) * 0.15, -h * 0.5 - 0.05, sin(a) * 0.15), stone.darkened(0.3), "none")
+			B.add_torus(hip, 0.15, 0.2, Vector3(0, -h * 0.5, 0), Vector3.ZERO, B.GOLD)
+			B.add_plate(hip, Vector3(0.42, 0.1, 0.42), Vector3(0, -h - 0.05, 0), stone.darkened(0.15), "secondary")   # plinth
+			for k in 4:   # spiked feet
+				var a := TAU * k / 4.0 + PI / 4
+				B.add_cone(hip, 0.05, 0.0, 0.18, Vector3(cos(a) * 0.24, -h - 0.08, sin(a) * 0.24), Vector3(0, 0, PI / 2 * signf(cos(a))), B.DARK, false, 4)
+			if anim:
+				anim.hips.append({"hip": hip, "phase": PI * float((idx + (1 if sz > 0 else 0)) % 2), "kind": "quad"})
+			idx += 1
+	B.add_glow(pv, Vector3(cs.x * 0.6, 0.04, 0.04), Vector3(0, lh - 0.15, -cs.z * 0.58), Color(1.0, 0.25, 0.3), 2.5)   # rune line
+
+
+# Swept feather wings low on each side, each tipped with a thruster.
+static func _seraph(pv: Node3D, cs: Vector3, lh: float, col: Color, anim: RobotAnim) -> void:
+	B.add_plate(pv, Vector3(cs.x * 0.45, 0.3, cs.z * 0.7), Vector3(0, lh - 0.15, 0), col.darkened(0.3), "trim")
+	B.add_cone(pv, 0.2, 0.0, 0.5, Vector3(0, lh - 0.5, 0), Vector3(PI, 0, 0), B.GOLD, false, 6)   # keel spike
+	for sx in [-1.0, 1.0]:
+		var root := Vector3(sx * cs.x * 0.25, lh - 0.2, 0.1)
+		for k in 4:   # four feathers fanning out and back
+			var tip := root + Vector3(sx * (0.6 + k * 0.18), 0.2 - k * 0.15, 0.25 + k * 0.18)
+			B.add_strut(pv, root, tip, 0.06, Color(0.95, 0.93, 0.88) if k % 2 == 0 else B.GOLD)
+		var noz := root + Vector3(sx * 0.95, -0.3, 0.7)
+		B.add_cone(pv, 0.13, 0.09, 0.3, noz, Vector3(-0.4, 0, 0), col, false, 12).set_meta("paint_role", "primary")
+		var flame := B.add_cone(pv, 0.0, 0.11, 0.35, noz + Vector3(0, -0.24, 0.1), Vector3(-0.4, 0, 0), Color(1.0, 0.4, 0.5), true)
+		if anim:
+			anim.flames.append(flame)
+	B.add_torus(pv, 0.28, 0.32, Vector3(0, lh + 0.05, 0.35), Vector3(0.3, 0, 0), B.GOLD, true)   # halo ring

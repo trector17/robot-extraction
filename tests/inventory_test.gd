@@ -235,13 +235,15 @@ func _test_loot_hooks() -> void:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 1000 + s
 		var table := Loot.roll(c.table_id, rng, "rustfield", "outer")
-		var n_att := 0
-		for d in drops:
-			if String(d["kind"]) == "attachment":
-				n_att += 1
-				same_table = same_table and Attachments.exists(String(d["instance"]["id"]))
+		# The bonus attachment (if any) is appended after the table's own
+		# drops; tables may also list mods themselves (data/loot/62_mods.json).
+		var n_att := drops.size() - table.size()
+		same_table = same_table and (n_att == 0 or n_att == 1)
+		for i in mini(table.size(), drops.size()):
+			same_table = same_table and String(drops[i]["kind"]) == String(table[i]["kind"])
+		for i in range(table.size(), drops.size()):
+			same_table = same_table and String(drops[i]["kind"]) == "attachment" and Attachments.exists(String(drops[i]["instance"]["id"]))
 		with_att += 1 if n_att > 0 else 0
-		same_table = same_table and drops.size() - n_att == table.size()
 		c.free()
 	check(with_att > 5 and with_att < 50, "toolboxes sometimes hold an attachment (%d / 60)" % with_att)
 	check(same_table, "attachment rolls come after the loot table (table results unchanged)")

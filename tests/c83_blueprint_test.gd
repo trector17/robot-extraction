@@ -118,7 +118,7 @@ func _test_teardown() -> void:
 func _test_fabricate_and_save() -> void:
 	print("-- fabricating from a blueprint, and saving it")
 	var std := _plain_part(2)
-	var legend := _plain_part(4)
+	var legend := _plain_part(PartDB.TIER_LEGENDARY)
 	check(Blueprints.fab_scrap(std) == 90 and Blueprints.fab_credits(std) == 0, "Standard blueprint costs 90 Scrap")
 	check(Blueprints.fab_scrap(legend) == 320 and Blueprints.fab_credits(legend) == 200, "Legendary blueprint costs 320 Scrap + 200 Cr")
 	check(Blueprints.fabricate(legend) != "", "unknown blueprint can't be fabricated")

@@ -14,7 +14,7 @@ const LureScript := preload("res://scripts/gadgets/lure_beacon.gd")
 
 
 static func is_hostile(a: Robot, b: Robot) -> bool:
-	if b == null or not is_instance_valid(b) or b.dead or b == a:
+	if b == null or not is_instance_valid(b) or b.dead or b == a or b.untouchable:  # Tyler 12/18 #6
 		return false
 	var team := a.team if a != null and is_instance_valid(a) else "player"
 	return b.team != team

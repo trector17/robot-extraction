@@ -17,7 +17,13 @@ const AIBrainScript := preload("res://scripts/ai/ai_brain.gd")
 
 signal alerted(robot: EnemyRobot)
 
-var target: Robot
+## Tyler 12/18 #6: target, player_target and last_attacker never hold the
+## player's untouchable companion: Robot.aggro_redirect swaps it for the
+## pilot it serves, so every path (hit aggro, hearing, squad alerts,
+## director orders, rival picks, boss attacks) ends on the pilot instead.
+var target: Robot:
+	set(v):
+		target = Robot.aggro_redirect(v)
 var home: Vector3
 var state: String = "patrol"
 var detect_range: float = 30.0
@@ -30,13 +36,17 @@ var role: String = ""
 var brain: RefCounted
 var name_tag: Label3D
 
-var player_target: Robot          # the pilot this bot hunts by default
+var player_target: Robot:        # the pilot this bot hunts by default
+	set(v):
+		player_target = Robot.aggro_redirect(v)
 var patrol_route: Array = []      # Vector3 waypoints, cycled while on patrol
 var route_index: int = 0
 var use_steering: bool = false    # kept for the director; the brain always steers
 var investigate_pos: Vector3
 var investigate_timer: float = 0.0
-var last_attacker: Robot
+var last_attacker: Robot:
+	set(v):
+		last_attacker = Robot.aggro_redirect(v)
 var last_attacker_time: float = -100.0
 var _retarget_timer: float = 0.0
 

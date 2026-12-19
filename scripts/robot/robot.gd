@@ -53,8 +53,16 @@ const CombatStatus := preload("res://scripts/combat/combat_status.gd")
 const CombatFx := preload("res://scripts/combat/combat_fx.gd")
 ## Every Robot joins this group (used for splash and flame cone queries).
 const GROUP := "combat_robots"
+## Tyler 12/18 #6: the player's own companion bot can't die and no AI ever
+## targets it. Keyed to this group / the `untouchable` flag (set by
+## make_untouchable), not to every companion, so enemy-owned companions
+## added later stay ordinary robots.
+const PLAYER_COMPANION_GROUP := "player_companion"
 
 var team: String = "enemy"
+## Takes no damage, burn, knockback or stagger, has no hitboxes (shots pass
+## straight through) and is never chosen as a target. See make_untouchable.
+var untouchable: bool = false
 ## progression: weapon slot of the direct (hitscan/beam/flame/melee) hit this
 ## robot is landing right now, set by WeaponSystem around take_hit() so
 ## hit_landed listeners know what dealt it. Empty for projectiles, gadgets,
@@ -159,7 +167,7 @@ func _build_body() -> void:
 		pivots[slot] = s["pivot"]
 		var area := Area3D.new()
 		area.name = "Hitbox_" + slot
-		area.collision_layer = 4
+		area.collision_layer = 0 if untouchable else 4  # untouchable: shots pass through
 		area.collision_mask = 0
 		area.monitoring = false
 		var acs := CollisionShape3D.new()
@@ -334,16 +342,22 @@ func is_venting() -> bool:
 
 ## Shove this robot. Heavier robots (stats.weight) resist. Decays over time.
 func apply_knockback(impulse: Vector3) -> void:
+	if untouchable:
+		return
 	status.apply_knockback(impulse)
 
 
 ## Stun for 0.3-0.6 s with diminishing returns. Returns applied duration.
 func stagger(duration: float = -1.0) -> float:
+	if untouchable:
+		return 0.0
 	return status.stagger(duration)
 
 
 ## Set on fire: heat per second plus a small DoT credited to `attacker`.
 func ignite(seconds: float, dps: float, heat_per_sec: float, attacker: Robot) -> void:
+	if untouchable:
+		return
 	# Burn is the attacker's damage too: scale it like their direct hits
 	# (yard enemies' damage_mult, the Ring's RING_DMG_MULT).
 	if attacker and is_instance_valid(attacker):
@@ -373,9 +387,41 @@ func head_destroyed() -> bool:
 	return parts.has("head") and bool(parts["head"]["destroyed"])
 
 
+# ------------------------------------------------------------ untouchable
+## Tyler 12/18 #6: makes this robot the player's untouchable companion. Its
+## hitboxes leave the hitbox layer, so hitscan, beams and projectiles fly
+## straight through it; take_hit / ignite / knockback / stagger do nothing,
+## covering splash, flames, rams, hazards, storms and zone damage too.
+func make_untouchable() -> void:
+	untouchable = true
+	add_to_group(PLAYER_COMPANION_GROUP)
+	for a in hitboxes:
+		a.collision_layer = 0
+
+
+## True for a robot no AI may target or damage (the player's companion).
+static func is_untouchable(r: Variant) -> bool:
+	return is_instance_valid(r) and r is Robot and (r as Robot).untouchable
+
+
+## What an AI should target instead of `r`: `r` itself for ordinary robots;
+## for the player's untouchable companion, the robot it serves (its
+## `leader`), or null. A companion's shot makes enemies turn on its pilot,
+## never on the companion.
+static func aggro_redirect(r: Variant) -> Robot:
+	if not is_instance_valid(r) or not (r is Robot):
+		return null
+	if not (r as Robot).untouchable:
+		return r
+	var l: Variant = r.get("leader")
+	if is_instance_valid(l) and l is Robot and not (l as Robot).untouchable:
+		return l
+	return null
+
+
 # ------------------------------------------------------------------- damage
 func take_hit(slot: String, amount: float, dmg_type: String, attacker: Robot) -> void:
-	if linked_out:
+	if linked_out or untouchable:
 		return
 	if dead:
 		_wreck_hit(slot, amount, attacker)  # wreck shredding (Tyler 12/17)

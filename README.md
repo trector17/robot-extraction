@@ -2,52 +2,33 @@
 
 A robot extraction game built in **Godot 4.8**. You play a human pilot who walks a living hub city, then puts on a headset to remote-pilot a robot you built from salvaged parts into a huge, hostile scrapyard. Get back out alive and you keep everything you carried.
 
+## Quick playtest (Windows)
+
+### [⬇ Download the game](https://github.com/trector17/robot-extraction/releases/latest/download/Scrapline-Windows.zip)
+
+1. Click the link above to get **Scrapline-Windows.zip**. You don't need Godot or a GitHub account.
+2. Right-click the zip and choose **Extract All**.
+3. Double-click **Scrapline.exe** and play.
+
+If Windows says it protected your PC, click **More info**, then **Run anyway**. The game isn't code-signed, so Windows doesn't recognise it yet.
+
+Pick **Career** to start with 750 credits or **Free Play** to experiment with a funded workshop. Your progress saves on your own PC in `%APPDATA%\Scrapline Foundry`.
+
+> Don't use the green **Code → Download ZIP** button to play. That is the source code, not the game.
+
 **The loop:** walk out of the public Pilot Bay → sit in a link pod → build your bot in the mech bay → link in to Rustfield → fight, loot buildings and containers, strip wrecks, haul crates → extract before the raid clock closes the exits (or lose the haul) → unplug and walk the hub: crack crates at the Pilot Bay crate counter, sell parts and valuables at Gearhead's on Vendor Row → spend Credits on parts, Ring fights, the casino and the arcade, and earn Fame, a rank you keep.
 
 | Pilot Bay | Inspect mode | Rustfield drone view |
 |---|---|---|
 | ![Pilot](docs/screenshots/foundry-pilot.jpg) | ![Light Frame](docs/screenshots/foundry-inspect.jpg) | ![Rustfield](docs/screenshots/foundry-yard.jpg) |
 
-## Quick playtest
+## First steps
 
-- **Windows build** — Extract the Foundry archive and open `Scrapline.exe`. Windows saves go to `%APPDATA%\Scrapline Foundry`, separate from the original prototype.
-- **Source** — Import the included `project.godot` in Godot 4.8 and press F5. The [playtest guide](docs/PLAYTESTING.md) also describes the repository's published builds, which can differ from this version.
-
-Pick **Career** to start with 750 credits or **Free Play** to experiment with a funded workshop. Register a pilot and use **E** at a free link pod. In the mech bay, choose **Inspect** and drag to turn the robot or scroll to zoom. Deploy to Rustfield, use **V** for drone view and open **M** to cycle through available exits with **B**.
+Register a pilot and use **E** at a free link pod. In the mech bay, choose **Inspect** and drag to turn the robot or scroll to zoom. Deploy to Rustfield, use **V** for drone view and open **M** to cycle through available exits with **B**.
 
 ---
 
-## 1. Install Godot 4.8
-
-1. Go to <https://godotengine.org/download> and pick your OS.
-2. Download the **standard** build (**not** the ".NET" one). This project uses GDScript only.
-3. Install it:
-   - **Windows:** unzip it anywhere, for example `C:\Tools\Godot\`. Run `Godot_v4.8-stable_win64.exe`. There is no installer.
-   - **macOS:** open the `.dmg` file and drag Godot into Applications. The first time, right-click Godot and choose **Open** to get past Gatekeeper.
-   - **Linux:** unzip the file, run `chmod +x Godot_v4.8-stable_linux.x86_64`, then run it.
-4. **Check it worked:** the Godot Project Manager window opens and shows `v4.8.stable` in its title bar or bottom corner.
-
-> Other 4.x versions from 4.4 up will probably work, but 4.8 is the version this was tested on. If Godot asks to convert or upgrade the project, say yes.
-
-## 2. Get the project
-
-```bash
-git clone https://github.com/trector17/robot-extraction.git
-```
-
-Or, on GitHub, click **Code → Download ZIP** and unzip it.
-
-## 3. Open and run it
-
-1. In the Project Manager, click **Import**, browse to the `robot-extraction` folder, and select `project.godot`.
-2. Click **Import & Edit**. The first import takes a few seconds.
-3. Press **F5** (or the ▶ Play button at the top right) to run the game.
-
-Your progress saves automatically to Godot's user folder: raid progress to `user://scrapline_save.json`. Hub progress saves separately to `user://scrapline_hub.json`, and the vault and tools to their own file. Use **Reset save** in the mech bay to start a new pilot.
-
-**Two economy profiles.** **Free Play** uses the **Playtest bankroll** profile and tops your Credits, Scrap, Chips and Fame back up every time you open the hub or mech bay, so testers can try everything (`data/playtest.json`). **Career** uses the **Real economy** profile and starts a fresh pilot on 750 Credits with its own save files under `user://profiles/real/`. Switch in **Esc > Settings > Gameplay > Economy profile** (hub or mech bay only), or run `Playtest-Real.bat`. Details: [docs/PLAYTESTING.md](docs/PLAYTESTING.md).
-
-## 4. Controls
+## Controls
 
 **In the hub (as the pilot)**
 
@@ -98,7 +79,7 @@ The controls line at the bottom right of the raid HUD is built from your current
 
 Tuning for camera, sensitivity, dash and per-locomotion momentum is in `data/mechanics/controls.json`. Weapon behaviour numbers are in `data/mechanics/weapons.json`, and enemy AI numbers are in `data/mechanics/ai.json`.
 
-## 5. Your first hour
+## Your first hour
 
 1. **Register.** A new pilot enters the Pilot Registry: pick your callsign and look. You then stand in the public **Pilot Bay**, the starter hangar south-east of the Plaza. New pilots don't have a Base of their own yet. The bay PA tells you to sit in a link pod, and the **FIRST SHIFT** board above the pods (press **E** on the floor plate under it to read it close) walks you through the loop: link in, loot, extract, crack a crate at the counter, sell at Gearhead's, reach level 5 and buy a home lot. A cyan holo-marker stands over the place to go next, and in a run the step shows on the HUD. Once you finish, the board keeps a **NEXT UNLOCK** line.
 2. **Build.** Walk to the row of **link pods** along the south wall and press **E** on a free one (pods marked IN USE are taken by other pilots). You sit down, the visor drops, and the **mech bay** opens. Click a slot, pick a part from the stash, and watch the weight, power and heat budgets. The AI chip slot and your companion bot's logic chips are in here too. The Pilot Bay's shared frame fits parts up to **Standard** tier. A higher-tier part shows its lock: click it twice to **jury-rig** it one tier up, with its affixes off and its condition capped.
@@ -116,7 +97,7 @@ Tuning for camera, sensitivity, dash and per-locomotion momentum is in `data/mec
 
 **Quitting mid-run counts as a severed link.** Quitting to desktop, closing the window or a crash during a run applies that zone's death rule: in the Outer Yard you lose the haul, in the Red Yard you also lose your equipped parts. The pause menu warns you first.
 
-## 6. What's in the demo
+## What's in the demo
 
 ### The overworld hub
 
@@ -287,7 +268,7 @@ Your rank shows under your callsign on the HUD, on your locker plate and on Sarg
 
 Credits, Chips and Fame live in one ledger (`HubState`) shared by the Salvage Bay, vendors, arena and casino. Scrap comes from raids and pays for crafting and repairs. All gambling uses Chips bought with in-game Credits. There is no real money anywhere.
 
-## 7. Tests
+## Tests
 
 Every system has a headless test scene that prints PASS or FAIL for each check and exits with a non-zero code on any failure. Every merge is checked by running `tests/run_all.sh` locally before it lands. The GitHub "Smoke test" workflow runs only on demand (Actions → Smoke test → Run workflow), so the private repo stays inside its free Actions minutes.
 
@@ -354,3 +335,7 @@ Scenes are built from code, so the editor shows an empty `main.tscn`. Press **F5
 - Rival nemeses: [docs/nemesis.md](docs/nemesis.md)
 - Visual regression snapshots: [docs/visual-snapshots.md](docs/visual-snapshots.md)
 - All tuning data lives in `data/` (`parts.json`, `builder/`, `maps.json`, `loot.json`, `progression.json`, `gadgets.json`, `abilities.json`, `events.json`, `nemesis.json`, `hub/`)
+
+## Changing the game
+
+To edit the game or run it from source, see [docs/DEVELOPING.md](docs/DEVELOPING.md).

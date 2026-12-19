@@ -1,7 +1,7 @@
 """Configuration: defaults < tools/ops/ops_config.json < CLI flags."""
 import os
 
-from ops_common import HERE, IS_WINDOWS, detect_root, read_json
+from ops_common import HERE, IS_WINDOWS, checkout_of_script, detect_root, read_json
 
 DEFAULTS = {
     "host": "127.0.0.1",
@@ -21,6 +21,10 @@ DEFAULTS = {
     "test_timeout": 180,
     "max_export_jobs": 1,
     "max_godot_jobs": 2,
+    "github_repo": None,     # auto: origin remote of the main checkout ("owner/repo")
+    "github_token": None,    # optional; else GITHUB_TOKEN / GH_TOKEN env
+    "github_interval": 90.0, # seconds; 3 calls/poll, ETag 304s don't count
+    "github": True,          # set false to turn GitHub lanes off
 }
 
 
@@ -49,6 +53,14 @@ def load_config(overrides=None, config_path=None):
     if not cfg["root"]:
         cfg["root"] = detect_root()
     cfg["root"] = os.path.abspath(cfg["root"])
+    # A plain clone (no ROOT/Source layout, e.g. a GitHub Desktop clone): treat
+    # the checkout that holds this script as the main checkout.
+    if not os.path.isdir(os.path.join(cfg["root"], cfg["main_dir"])):
+        co = checkout_of_script()
+        if os.path.dirname(co) == cfg["root"] and os.path.isdir(co):
+            cfg["main_dir"] = os.path.basename(co)
+    if not cfg["github_token"]:
+        cfg["github_token"] = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
     if not cfg["godot"]:
         cfg["godot"] = default_godot()
         # Honour Playtest.bat's godot-path.txt override if present.

@@ -18,6 +18,17 @@ Python 3 standard library only, works offline, binds to `127.0.0.1` only.
   or the path in `Source/godot-path.txt`; the game user dir defaults to
   `%APPDATA%\Scrapline Foundry`.
 
+* **Plain clone works too** (e.g. GitHub Desktop's `robot-extraction` folder with no
+  `Source/` + `worktrees/` layout): the clone itself is treated as the main checkout.
+
+### Cloud agents (GitHub lanes)
+Most agent threads now work in the cloud on GitHub branches and open PRs, so the
+dashboard also polls the repo named by the main checkout's `origin` remote
+(override with `"github_repo": "owner/repo"`; turn off with `"github": false`).
+Every 90 s it reads open/recent PRs, repo events and main's commits, using ETags.
+Unauthenticated is fine for the public repo (60 calls/hour); set `GITHUB_TOKEN`
+(or `GH_TOKEN`, or `"github_token"` in `ops_config.json`) for 5,000/hour.
+
 Ops data lives in `ROOT/ops/` (outside git): `activity.jsonl`, `tasks.json`,
 `events.jsonl`, `jobs.json`, `test_results.json`, `jobs/<id>.log`.
 
@@ -26,6 +37,7 @@ Ops data lives in `ROOT/ops/` (outside git): `activity.jsonl`, `tasks.json`,
 | Panel | Shows |
 |---|---|
 | **Header** | clock, active/total agents, running jobs, last pck export (age + size), `export.lock` state + holder, game fps, connection state |
+| **Cloud agents (GitHub)** | one card per open PR, PR merged in the last 24 h, and branch pushed in the last 24 h without a PR: ACTIVE (updated/pushed in the last 10 min), IDLE, MERGED; PR link, draft flag, branch, author, last push. Header chip shows active cloud agents; GitHub pushes/PR opens and merges/reviews/comments go into the Activity feed as `github` |
 | **Swarm lanes** | one card per git worktree (from `git worktree list`): status badge, branch, last commit time + message, commits ahead/behind `main`, merged?, dirty file count, latest agent log line, most recently modified files. ACTIVE = a commit or file change in the last 10 min; MERGED = nothing ahead of main and clean; STALE = nothing for 24 h; else IDLE |
 | **Activity** | merged timeline (filterable): commits on all branches (last 4 days), file change bursts per worktree (mtime scan), pck re-exports and new `.bak` files, `export.lock` acquire/release, dashboard job events, worktrees added/removed, and everything agents post with `ops_log.py` / `ops_task.py` |
 | **Task board** | Todo / Doing / Blocked / Done from `ROOT/ops/tasks.json`; hover a card for start/block/done buttons; add tasks from the header row |

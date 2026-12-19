@@ -19,6 +19,7 @@ sys.path.insert(0, HERE)
 import ops_common  # noqa: E402
 from ops_config import load_config  # noqa: E402
 from ops_jobs import JobError, JobManager  # noqa: E402
+from ops_github import GitHubScanner, repo_from_url  # noqa: E402
 from ops_live import LiveBridge, LiveError  # noqa: E402
 from ops_monitor import Monitor  # noqa: E402
 from ops_scan import GitScanner, asset_summary, list_checkouts, pck_state, walk_files  # noqa: E402
@@ -446,6 +447,81 @@ class OpsTests(unittest.TestCase):
         finally:
             srv.shutdown()
             srv.server_close()
+
+
+
+def _iso(ts):
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(ts))
+
+
+class GitHubTests(unittest.TestCase):
+    def fake(self, now):
+        prs = [
+            {"number": 300, "title": "Open active PR", "state": "open", "draft": True,
+             "head": {"ref": "claude/active"}, "user": {"login": "bot"}, "html_url": "u300",
+             "updated_at": _iso(now - 60), "merged_at": None},
+            {"number": 301, "title": "Idle PR", "state": "open", "draft": False,
+             "head": {"ref": "claude/idle"}, "user": {"login": "bot"}, "html_url": "u301",
+             "updated_at": _iso(now - 7200), "merged_at": None},
+            {"number": 302, "title": "Merged today", "state": "closed",
+             "head": {"ref": "claude/merged"}, "user": {"login": "bot"}, "html_url": "u302",
+             "updated_at": _iso(now - 3000), "merged_at": _iso(now - 3000)},
+            {"number": 299, "title": "Old merged", "state": "closed",
+             "head": {"ref": "claude/old"}, "user": {"login": "bot"}, "html_url": "u299",
+             "updated_at": _iso(now - 90000), "merged_at": _iso(now - 90000)},
+        ]
+        events = [
+            {"id": "e1", "type": "PushEvent", "created_at": _iso(now - 30), "actor": {"login": "bot"},
+             "payload": {"ref": "refs/heads/claude/idle", "size": 2,
+                         "commits": [{"message": "a"}, {"message": "Fix the thing\nbody"}]}},
+            {"id": "e2", "type": "PushEvent", "created_at": _iso(now - 40), "actor": {"login": "bot"},
+             "payload": {"ref": "refs/heads/claude/no-pr", "size": 1, "commits": [{"message": "WIP"}]}},
+            {"id": "e3", "type": "PullRequestEvent", "created_at": _iso(now - 3000), "actor": {"login": "rv"},
+             "payload": {"action": "closed", "pull_request": {"number": 302, "title": "Merged today",
+                                                                "merged": True, "head": {"ref": "claude/merged"}}}},
+        ]
+        commits = [{"sha": "abcdef1234567", "commit": {"message": "Merge 302\n", "committer": {"date": _iso(now - 3000)}}}]
+        calls = []
+
+        def fetch(url, etag=None):
+            calls.append((url, etag))
+            if etag:
+                return 304, None, etag, {"remaining": 59, "limit": 60, "reset": int(now) + 3600}
+            body = prs if "/pulls" in url else events if "/events" in url else commits
+            return 200, body, '"tag-%d"' % len(calls), {"remaining": 58, "limit": 60, "reset": int(now) + 3600}
+        return fetch, calls
+
+    def test_repo_from_url(self):
+        self.assertEqual(repo_from_url("https://github.com/o/r.git"), "o/r")
+        self.assertEqual(repo_from_url("git@github.com:o/r.git"), "o/r")
+        self.assertEqual(repo_from_url("https://github.com/o/r"), "o/r")
+        self.assertIsNone(repo_from_url("/local/path"))
+
+    def test_lanes_feed_and_etags(self):
+        now = time.time()
+        fetch, calls = self.fake(now)
+        g = GitHubScanner("o/r", fetch=fetch)
+        self.assertEqual(g.poll(), [])  # first poll seeds without flooding the feed
+        lanes = {l["branch"]: l for l in g.lanes(now=now)}
+        self.assertEqual(lanes["claude/active"]["status"], "ACTIVE")
+        self.assertEqual(lanes["claude/idle"]["status"], "ACTIVE")  # pushed 30 s ago
+        self.assertEqual(lanes["claude/idle"]["last_push_msg"], "Fix the thing")
+        self.assertEqual(lanes["claude/merged"]["status"], "MERGED")
+        self.assertNotIn("claude/old", lanes)
+        self.assertEqual(lanes["claude/no-pr"]["kind"], "branch")
+        feed = g.feed()
+        self.assertTrue(any("merged" in e["msg"] and e["level"] == "ok" for e in feed))
+        self.assertTrue(any(e["source"] == "claude/idle" and "2 commits" in e["msg"] for e in feed))
+        self.assertEqual(g.main_log()[0]["msg"], "Merge 302")
+        g.poll()  # second poll sends ETags and serves from cache on 304
+        self.assertTrue(all(etag for _, etag in calls[3:]))
+        self.assertEqual(len(g.lanes(now=now)), len(lanes))
+        self.assertEqual(g.status()["rate"]["remaining"], 59)
+
+    def test_errors_are_reported_not_raised(self):
+        g = GitHubScanner("o/r", fetch=lambda url, etag=None: (404, None, None, {}))
+        self.assertEqual(g.poll(), [])
+        self.assertIn("404", g.status()["error"])
 
 
 if __name__ == "__main__":

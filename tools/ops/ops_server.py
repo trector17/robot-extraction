@@ -45,6 +45,8 @@ class App:
         return {
             "header": m.header(self.jobs.running_count()),
             "lanes": m.lanes(),
+            "gh_lanes": m.github_lanes(),
+            "gh_main": m.github.main_log() if m.github else [],
             "main_commits": m.git_data.get("main_commits", []),
             "activity": m.activity(250),
             "tasks": m.tasks(),
@@ -124,6 +126,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, c)
             if p == "/api/state":
                 return self._send(200, app.state())
+            if p == "/api/github":
+                m = app.monitor
+                return self._send(200, {"status": m.github.status() if m.github else None,
+                                        "lanes": m.github_lanes(),
+                                        "main_commits": m.github.main_log() if m.github else []})
             if p == "/api/lanes":
                 return self._send(200, {"lanes": app.monitor.lanes(),
                                         "main_commits": app.monitor.git_data.get("main_commits", [])})

@@ -45,7 +45,7 @@ th{color:var(--dim);font-weight:normal;position:sticky;top:0;background:var(--pa
 .feed .ev{display:grid;grid-template-columns:58px 64px 96px 1fr;gap:6px;padding:2px 0;border-bottom:1px solid #121a22}
 .feed .ev .src{color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ty{font-size:10px;text-align:center;border-radius:2px;padding:0 3px;height:15px;background:#223}
-.ty.commit{background:#1d3b5c}.ty.file{background:#2a2a2a;color:#aaa}.ty.export{background:#5c4a12;color:#ffd06b}.ty.backup{background:#3a3220}.ty.lock{background:#5c1d27}.ty.job{background:#1c4a3a}.ty.agent{background:#3d2a5c}.ty.worktree{background:#204c4c}
+.ty.commit{background:#1d3b5c}.ty.file{background:#2a2a2a;color:#aaa}.ty.export{background:#5c4a12;color:#ffd06b}.ty.backup{background:#3a3220}.ty.lock{background:#5c1d27}.ty.job{background:#1c4a3a}.ty.agent{background:#3d2a5c}.ty.worktree{background:#204c4c}.ty.github{background:#2b3440;color:#cfe3ff}
 .ev.err .m{color:var(--err)} .ev.ok .m{color:var(--ok)}
 .filters label{margin-right:6px;font-size:11px;color:var(--dim);cursor:pointer}
 .board{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
@@ -80,6 +80,7 @@ svg.spark{width:100%;height:46px;background:#05070a;border:1px solid var(--line)
   <h1>SCRAPLINE&nbsp;OPS</h1>
   <div id="clock">--:--:--</div>
   <div class="chip">agents <b id="h-agents">-</b></div>
+  <div class="chip" id="h-gh">cloud <b>-</b></div>
   <div class="chip">jobs <b id="h-jobs">0</b></div>
   <div class="chip">last export <b id="h-export">-</b></div>
   <div class="chip" id="h-lock">lock <b>-</b></div>
@@ -87,6 +88,7 @@ svg.spark{width:100%;height:46px;background:#05070a;border:1px solid var(--line)
   <div class="chip" id="conn">connecting...</div>
 </header>
 <main>
+  <section class="c8" id="gh-panel"><h2>Cloud agents (GitHub)<span class="sp"></span><span class="dim" id="gh-meta"></span></h2><div class="body"><div class="lanes" id="gh-lanes"></div></div></section>
   <section class="c8" id="lanes-panel"><h2>Swarm lanes<span class="sp"></span><span class="dim" id="lanes-meta"></span></h2><div class="body"><div class="lanes" id="lanes"></div></div></section>
   <section class="c4" id="activity"><h2>Activity<span class="sp"></span><span class="filters" id="feed-filters"></span></h2><div class="body feed" id="feed"></div></section>
   <section class="c8"><h2>Task board<span class="sp"></span>
@@ -122,7 +124,7 @@ function toast(t,bad){const e=$("#toast");e.textContent=t;e.style.display="block
 async function api(path,body){const r=await fetch(path,body===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const j=await r.json().catch(()=>({error:"bad response"}));if(!r.ok)throw new Error(j.error||r.status);return j}
 
 let S=null, L=null;
-const FEED_TYPES=["commit","agent","file","job","export","lock","backup","worktree"];
+const FEED_TYPES=["github","commit","agent","file","job","export","lock","backup","worktree"];
 const feedOn=new Set(FEED_TYPES);
 $("#feed-filters").innerHTML=FEED_TYPES.map(t=>`<label><input type="checkbox" data-ft="${t}" checked>${t}</label>`).join("");
 $("#feed-filters").addEventListener("change",e=>{const t=e.target.dataset.ft;if(!t)return;e.target.checked?feedOn.add(t):feedOn.delete(t);renderFeed()});
@@ -135,6 +137,19 @@ function renderHeader(){const h=S.header;
   $("#h-export").textContent=h.last_export?ago(h.last_export)+" ago ("+mb(h.pck_size)+")":"-";
   const l=$("#h-lock");l.className="chip "+(h.lock?"err":"ok");l.innerHTML=h.lock?"LOCKED <b>"+esc((h.lock.holder||"?").slice(0,40))+"</b> "+ago(h.lock.since):"export lock <b>free</b>";
   $("#lanes-meta").textContent="git "+ago(h.git_ts)+" ago · files "+ago(h.files_ts)+" ago"+(h.scan_errors&&h.scan_errors.length?" · scan errors!":"");
+}
+function renderGitHub(){const g=S.header.github,c=$("#h-gh");
+  if(!g){c.className="chip";c.innerHTML="cloud <b>off</b>";$("#gh-meta").textContent="no GitHub remote";$("#gh-lanes").innerHTML='<div class="dim">GitHub lanes are off (no origin remote, or "github": false).</div>';return}
+  const act=S.header.gh_active||0;c.className="chip "+(g.error?"err":"ok");c.innerHTML="cloud <b>"+act+" active</b>";
+  const r=g.rate&&g.rate.limit?" · API "+g.rate.remaining+"/"+g.rate.limit:"";
+  $("#gh-meta").textContent=g.repo+" · "+(g.ts?ago(g.ts)+" ago":"polling...")+r+(g.error?" · "+g.error:"")+(g.auth?"":" · no token");
+  $("#gh-lanes").innerHTML=(S.gh_lanes||[]).map(l=>{
+    const tag=l.kind==="pr"?`<a href="${esc(l.url)}" target="_blank" rel="noopener">#${esc(l.number)}</a>${l.draft?' <span class="dim">draft</span>':""}`:`<a href="${esc(l.url)}" target="_blank" rel="noopener">branch</a>`;
+    const push=l.last_push?`<div class="msg dim" title="${esc(l.last_push_msg)}">push ${ago(l.last_push)} ago: ${esc(l.last_push_msg||"")}</div>`:"";
+    return `<div class="lane ${esc(l.status)}"><div class="t"><span class="badge ${esc(l.status)}">${esc(l.status)}</span><span class="n" title="${esc(l.title)}">${esc(l.title||l.branch)}</span></div>
+    <div>${tag} · <span class="dim msg">${esc(l.branch)}</span> · ${esc(l.author||"")}</div>
+    <div class="dim">${l.merged_at?"merged "+ago(l.merged_at)+" ago":"updated "+ago(l.updated)+" ago"}</div>${push}</div>`}).join("")||'<div class="dim">no open PRs or recent pushes</div>';
+  if(!(S.main_commits||[]).length&&(S.gh_main||[]).length)$("#maincommits").innerHTML=S.gh_main.map(c=>`<tr><td class="dim">${ago(c.ts)}</td><td class="msg" style="max-width:260px" title="${esc(c.msg)}">${esc(c.msg)}</td></tr>`).join("");
 }
 function renderLanes(){
   $("#lanes").innerHTML=S.lanes.map(l=>{
@@ -239,7 +254,7 @@ $("#t-add").addEventListener("click",async()=>{const title=$("#t-title").value.t
   try{await api("/api/tasks",{action:"add",agent:$("#t-agent").value.trim()||"tyler",title});$("#t-title").value="";refresh()}catch(e){toast(e.message,1)}});
 $("#board").addEventListener("click",async e=>{const a=e.target.dataset.ta;if(!a)return;try{await api("/api/tasks",{action:a,id:e.target.dataset.tid});refresh()}catch(x){toast(x.message,1)}});
 
-function renderAll(){if(!S)return;for(const f of [renderHeader,renderLanes,renderFeed,renderBoard,renderJobs,renderTests,renderAssets]){try{f()}catch(e){console.error(e)}}}
+function renderAll(){if(!S)return;for(const f of [renderHeader,renderLanes,renderGitHub,renderFeed,renderBoard,renderJobs,renderTests,renderAssets]){try{f()}catch(e){console.error(e)}}}
 async function refresh(){try{S=await api("/api/state");renderAll()}catch(e){}}
 // ---------------- transport: SSE with polling fallback
 let pollT=null;

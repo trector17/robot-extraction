@@ -10,6 +10,8 @@ from ops_common import append_jsonl, ops_dir, read_jsonl_tail
 from ops_scan import (GitScanner, asset_summary, diff_snapshots, list_checkouts,
                       pck_state, walk_files)
 from ops_tasks import activity_path, board
+from ops_github import GitHubScanner, repo_from_url
+from ops_scan import git
 
 
 class Monitor:
@@ -35,6 +37,14 @@ class Monitor:
         self._thread = None
         self.scan_errors = collections.deque(maxlen=20)
         self.started = time.time()
+        self.github = None
+        if cfg.get("github", True):
+            repo = cfg.get("github_repo")
+            if not repo:
+                rc, out = git(os.path.join(self.root, cfg["main_dir"]), "remote", "get-url", "origin")
+                repo = repo_from_url(out) if rc == 0 else None
+            if repo:
+                self.github = GitHubScanner(repo, cfg.get("github_token"), cfg["main_branch"])
 
     # -------------------------------------------------------------- events
     def add_event(self, type_, msg, source="", level="info", persist=True, **extra):
@@ -128,6 +138,15 @@ class Monitor:
             self.git_data = data
             self.git_ts = time.time()
 
+    def poll_github(self):
+        if self.github:
+            self.github.poll()
+
+    def github_lanes(self):
+        if not self.github:
+            return []
+        return self.github.lanes(active_minutes=self.cfg["active_minutes"])
+
     def poll_files(self):
         now = time.time()
         added_sets = {l["name"]: l.get("_added") for l in self.git_data.get("lanes", [])}
@@ -157,12 +176,13 @@ class Monitor:
         self.files_ts = time.time()
 
     def _loop(self):
-        nxt = {"fast": 0.0, "git": 0.0, "files": 0.0}
+        nxt = {"fast": 0.0, "git": 0.0, "files": 0.0, "github": 0.0}
         while not self._stop.is_set():
             now = time.time()
             for key, fn, iv in (("fast", self.poll_fast, self.cfg["fast_interval"]),
                                 ("git", self.poll_git, self.cfg["git_interval"]),
-                                ("files", self.poll_files, self.cfg["files_interval"])):
+                                ("files", self.poll_files, self.cfg["files_interval"]),
+                                ("github", self.poll_github, self.cfg.get("github_interval", 90.0))):
                 if now >= nxt[key]:
                     try:
                         fn()
@@ -239,6 +259,8 @@ class Monitor:
         for c in commits:
             feed.append({"ts": c["ts"], "type": "commit", "source": c["branch"], "msg": c["msg"],
                          "sha": c["sha"][:9], "author": c["author"], "level": "info"})
+        if self.github:
+            feed.extend(self.github.feed())
         if types:
             feed = [e for e in feed if e.get("type") in types]
         feed.sort(key=lambda e: -(e.get("ts") or 0))
@@ -280,6 +302,8 @@ class Monitor:
             "git_ts": self.git_ts,
             "files_ts": self.files_ts,
             "scan_errors": list(self.scan_errors)[-3:],
+            "github": self.github.status() if self.github else None,
+            "gh_active": sum(1 for l in self.github_lanes() if l["status"] == "ACTIVE"),
         }
 
     def tasks(self):

@@ -11,7 +11,7 @@ import time
 from ops_common import run
 
 SKIP_DIRS = {".godot", ".git", ".import", "__pycache__", "node_modules",
-             "build", ".vs", ".vscode", ".idea"}
+             "build", ".vs", ".vscode", ".idea", ".testlogs"}
 SKIP_EXT = {".uid", ".import", ".tmp", ".pyc"}
 US = "\x1f"
 

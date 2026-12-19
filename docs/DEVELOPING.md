@@ -28,7 +28,7 @@ Or, on GitHub, click **Code → Download ZIP** and unzip it.
 2. Click **Import & Edit**. The first import takes a few seconds.
 3. Press **F5** (or the ▶ Play button at the top right) to run the game.
 
-Your progress saves automatically to Godot's user folder: raid progress to `user://scrapline_save.json`. Hub progress saves separately to `user://scrapline_hub.json`, and the vault and tools to their own file. Use **Reset save** in the mech bay to start a new pilot.
+Your progress saves automatically to Godot's user folder: raid progress to `user://scrapline_save.json`. Hub progress saves separately to `user://scrapline_hub.json`, and the vault and tools to their own file. Use **Reset save** in Settings > Gameplay > Save (Esc menu, in the hub or mech bay) to start a new pilot.
 
 **Two economy profiles.** **Free Play** uses the **Playtest bankroll** profile and tops your Credits, Scrap, Chips and Fame back up every time you open the hub or mech bay, so testers can try everything (`data/playtest.json`). **Career** uses the **Real economy** profile and starts a fresh pilot on 750 Credits with its own save files under `user://profiles/real/`. Switch in **Esc > Settings > Gameplay > Economy profile** (hub or mech bay only), or run `Playtest-Real.bat`. Details: [docs/PLAYTESTING.md](PLAYTESTING.md).
 

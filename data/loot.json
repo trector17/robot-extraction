@@ -132,7 +132,9 @@
     "rustfield":     {"outer": {"max_tier": 2}, "red": {"max_tier": 3, "tier_up": 0.15}},
     "smelter_row":   {"outer": {"max_tier": 3, "tier_up": 0.25}, "red": {"max_tier": 4, "tier_up": 0.3}},
     "static_docks":  {"outer": {"max_tier": 4, "tier_up": 0.3}, "red": {"max_tier": 5, "tier_up": 0.35}},
-    "the_crucible":  {"outer": {"max_tier": 5, "tier_up": 0.2}, "red": {"max_tier": 6, "tier_up": 0.25}}
+    "the_crucible":  {"outer": {"max_tier": 5, "tier_up": 0.2}, "red": {"max_tier": 6, "tier_up": 0.25}},
+    "the_underworks": {"outer": {"max_tier": 6, "tier_up": 0.15}, "red": {"max_tier": 6, "tier_up": 0.3}},
+    "moon_breakers": {"outer": {"max_tier": 6, "tier_up": 0.2}, "red": {"max_tier": 6, "tier_up": 0.35}}
   },
 
   "_enemy_tables_readme": "Pocket table per enemy type, by zone. A map:zone key (e.g. smelter_row:red) wins over the plain zone. A boss whose roster entry names a loot table (b_*) rolls that table directly. Table cap_bonus raises the zone tier cap for that table. A named part entry (id) above the cap becomes a random part at the cap unless it sets ignore_cap.",
@@ -142,7 +144,11 @@
     "smelter_row:outer": {"scav": "e_medium", "patrol": "e_heavy", "brute": "e_heavy", "sentinel": "e_elite", "sniper": "e_elite", "swarmer": "e_swarm", "torch": "e_heavy", "juggernaut": "e_elite", "courier": "e_courier", "slagger": "e_slag", "furnace_guard": "e_slag_elite", "mender": "e_heavy", "shieldbearer": "e_heavy", "_default": "e_medium"},
     "smelter_row:red":   {"scav": "e_heavy", "patrol": "e_red_elite", "brute": "e_red_elite", "sentinel": "e_slag_elite", "boss": "e_red_boss", "sniper": "e_slag_elite", "swarmer": "e_swarm", "torch": "e_red_elite", "juggernaut": "e_slag_elite", "courier": "e_courier_red", "slagger": "e_slag_elite", "furnace_guard": "e_slag_elite", "mender": "e_red_elite", "shieldbearer": "e_red_elite", "_default": "e_red_elite"},
     "the_crucible:outer": {"scav": "e_medium", "patrol": "e_heavy", "brute": "e_heavy", "sentinel": "e_elite", "sniper": "e_elite", "swarmer": "e_swarm", "torch": "e_heavy", "juggernaut": "e_elite", "courier": "e_courier", "slagger": "e_slag", "furnace_guard": "e_slag_elite", "mender": "e_heavy", "shieldbearer": "e_heavy", "_default": "e_medium"},
-    "the_crucible:red":   {"scav": "e_heavy", "patrol": "e_red_elite", "brute": "e_red_elite", "sentinel": "e_slag_elite", "boss": "e_red_boss", "sniper": "e_slag_elite", "swarmer": "e_swarm", "torch": "e_red_elite", "juggernaut": "e_slag_elite", "courier": "e_courier_red", "slagger": "e_slag_elite", "furnace_guard": "e_slag_elite", "mender": "e_red_elite", "shieldbearer": "e_red_elite", "_default": "e_red_elite"}
+    "the_crucible:red":   {"scav": "e_heavy", "patrol": "e_red_elite", "brute": "e_red_elite", "sentinel": "e_slag_elite", "boss": "e_red_boss", "sniper": "e_slag_elite", "swarmer": "e_swarm", "torch": "e_red_elite", "juggernaut": "e_slag_elite", "courier": "e_courier_red", "slagger": "e_slag_elite", "furnace_guard": "e_slag_elite", "mender": "e_red_elite", "shieldbearer": "e_red_elite", "_default": "e_red_elite"},
+    "the_underworks:outer": {"scav": "e_medium", "patrol": "e_heavy", "brute": "e_heavy", "sentinel": "e_elite", "sniper": "e_elite", "swarmer": "e_swarm", "torch": "e_heavy", "juggernaut": "e_elite", "courier": "e_courier", "slagger": "e_slag", "furnace_guard": "e_slag_elite", "mender": "e_heavy", "shieldbearer": "e_heavy", "_default": "e_medium"},
+    "the_underworks:red":   {"scav": "e_heavy", "patrol": "e_red_elite", "brute": "e_red_elite", "sentinel": "e_slag_elite", "boss": "e_red_boss", "sniper": "e_slag_elite", "swarmer": "e_swarm", "torch": "e_red_elite", "juggernaut": "e_slag_elite", "courier": "e_courier_red", "slagger": "e_slag_elite", "furnace_guard": "e_slag_elite", "mender": "e_red_elite", "shieldbearer": "e_red_elite", "_default": "e_red_elite"},
+    "moon_breakers:outer": {"scav": "e_medium", "patrol": "e_heavy", "brute": "e_heavy", "sentinel": "e_elite", "sniper": "e_elite", "swarmer": "e_swarm", "torch": "e_heavy", "juggernaut": "e_elite", "courier": "e_courier", "slagger": "e_slag", "furnace_guard": "e_slag_elite", "mender": "e_heavy", "shieldbearer": "e_heavy", "_default": "e_medium"},
+    "moon_breakers:red":   {"scav": "e_heavy", "patrol": "e_red_elite", "brute": "e_red_elite", "sentinel": "e_slag_elite", "boss": "e_red_boss", "sniper": "e_slag_elite", "swarmer": "e_swarm", "torch": "e_red_elite", "juggernaut": "e_slag_elite", "courier": "e_courier_red", "slagger": "e_slag_elite", "furnace_guard": "e_slag_elite", "mender": "e_red_elite", "shieldbearer": "e_red_elite", "_default": "e_red_elite"}
   },
 
   "tables": {

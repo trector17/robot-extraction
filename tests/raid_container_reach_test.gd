@@ -143,6 +143,7 @@ func _check_world(w: DeployWorld, tag: String) -> void:
 	var off_ground: Array = []
 	var no_spot: Array = []
 	var wrong: Array = []
+	var perches := 0
 	var li: LootInteract = w.player.loot_interact
 	var keep_pos := w.player.global_position
 	var keep_yaw: float = w.player.yaw
@@ -151,6 +152,13 @@ func _check_world(w: DeployWorld, tag: String) -> void:
 		var node: Node3D = it["node"]
 		var p := node.global_position
 		var where := "%s at (%.1f,%.1f)" % [it["name"], p.x, p.z]
+		if _is_perch(w, p):
+			# Biome ledge-top loot (CaveFeatures perches): raised on purpose, reached by
+			# climbing the ledge ramp, so the flat-ground / approach-spot checks don't apply.
+			perches += 1
+			if p.y < 1.5:
+				off_ground.append(where + " (perch on the floor)")
+			continue
 		if not WorldGen.is_walkable(w.world_info, p, 0.5):
 			off_ground.append(where)
 		var q: Variant = reach.approach_spot(p, float(it["r"]), float(it["reach"]), i)
@@ -168,6 +176,8 @@ func _check_world(w: DeployWorld, tag: String) -> void:
 			wrong.append("%s -> %s" % [where, t.name])
 	w.player.global_position = keep_pos
 	w.player.yaw = keep_yaw
+	if perches > 0:
+		print("  INFO  %s: %d ledge-top perch containers (raised, climbed to)" % [tag, perches])
 	check(off_ground.is_empty(), "%s: every container is on walkable ground%s" % [tag, _list(off_ground)])
 	check(no_spot.is_empty(), "%s: every container has an open approach spot for the biggest robot%s" % [tag, _list(no_spot)])
 	check(wrong.is_empty(), "%s: from its approach spot, Interact targets that container%s" % [tag, _list(wrong)])
@@ -179,3 +189,12 @@ func _list(a: Array) -> String:
 	var shown := a.slice(0, SHOW_MAX)
 	return " [%d: %s%s]" % [a.size(), ", ".join(shown), ", ..." if a.size() > SHOW_MAX else ""]
 
+
+
+## True for a container placed by Biome on a raised ledge top.
+func _is_perch(w: DeployWorld, p: Vector3) -> bool:
+	for pe in (w.world_info.get("biome", {}) as Dictionary).get("perches", []):
+		var pp: Vector3 = pe["pos"]
+		if Vector2(pp.x - p.x, pp.z - p.z).length() < 0.5:
+			return true
+	return false

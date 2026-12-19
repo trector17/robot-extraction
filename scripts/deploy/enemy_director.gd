@@ -382,7 +382,12 @@ func _make_enemy(type_id: String, entry: Dictionary, zone_id: String, pos: Vecto
 	e.aim_error_deg = float(entry.get("aim_error", t.get("aim_error", 4.0)))
 	e.detect_range = float(entry.get("detect", t.get("detect", 30.0)))
 	var lo: Variant = entry.get("loadout", t["loadout"])
-	e.setup(lo, "enemy", false)
+	var insts: Dictionary = {}
+	if lo is Dictionary:  # enemy gear + difficulty scaling (data/mechanics/enemy_scaling.json)
+		var g := EnemyScaling.apply(e, type_id, entry, lo, map_id, zone_id, rng)
+		lo = g["loadout"]
+		insts = g["instances"]
+	e.setup(lo, "enemy", false, insts)
 	var boss := bool(entry.get("boss", false))
 	if boss:
 		_make_big(e, float(entry.get("scale", 1.35)))
@@ -400,11 +405,12 @@ func _make_enemy(type_id: String, entry: Dictionary, zone_id: String, pos: Vecto
 	e.set_meta("base_detect", e.detect_range)
 	if boss:
 		e.set_meta("boss", true)
-		BossFight.attach(e, String(entry.get("signature", "")))  # C32: boss bar, phases, signature move
+		BossFight.attach(e, String(entry.get("signature", EnemyScaling.section("boss").get("default_signature", ""))))  # C32: boss bar, phases, signature move
 	world.add_child(e)
 	e.add_to_group("robots")
 	e.target = _player()
 	e.player_target = e.target
+	EnemyDrone.maybe_deploy(e, type_id, zone_id, rng)  # enemy companions (EnemyScaling "companions")
 	if boss and e.name_tag:
 		e.name_tag.text = "BOSS: %s" % nm
 		e.name_tag.modulate = Color(1.0, 0.75, 0.15)
@@ -655,7 +661,7 @@ func _spawn_wave(index: int, cfg: Dictionary) -> void:
 		var type_id := String(types[i % types.size()])
 		if not PartDB.enemy_types.has(type_id):
 			continue
-		var entry := {"name": "%s (Response)" % String(PartDB.enemy_types[type_id].get("name", type_id))}
+		var entry := {"name": "%s (Response)" % String(PartDB.enemy_types[type_id].get("name", type_id)), "class": "grunt"}
 		var e := _make_enemy(type_id, entry, zone_id, origin + _ring(i, 3.5))
 		e.set_meta("wave", index)
 		e.patrol_route = [p.global_position]
@@ -663,6 +669,23 @@ func _spawn_wave(index: int, cfg: Dictionary) -> void:
 		_wave_units.append({"robot": e, "until": elapsed + 90.0})
 		_set_awake(e, true, true)
 	wave_spawned.emit(index)
+
+
+## Boss adds (BossFight armor phases): a grunt of `type_id` that drops in
+## next to `pos` already hunting the player. Tracked like any roster bot.
+func spawn_add(type_id: String, zone_id: String, pos: Vector3, boss_name: String = "") -> EnemyRobot:
+	if not PartDB.enemy_types.has(type_id) or world == null:
+		return null
+	var nm := String(PartDB.enemy_types[type_id].get("name", type_id))
+	var entry := {"name": "%s's %s" % [boss_name, nm] if boss_name != "" else nm, "class": "grunt"}
+	var e := _make_enemy(type_id, entry, zone_id, pos)
+	e.set_meta("boss_add", true)
+	e.patrol_route = _guard_route(pos)
+	var p := _player()
+	if p:
+		e.investigate(p.global_position, 30.0)
+	_set_awake(e, true, true)
+	return e
 
 
 func _wave_origin(p: Robot, dmin: float, dmax: float) -> Vector3:

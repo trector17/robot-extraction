@@ -21,7 +21,18 @@ extends Node
 ##   kinetic hit, knockback and stagger to everything hostile inside it.
 ##   Step out of the circle in time and it misses.
 ##
-## No adds spawn at phase changes: enemy density stays as it was.
+## Hardened bosses (Tyler 12/18 "bosses are too easy"; any boss that
+## EnemyScaling marked class "boss", i.e. every deployment roster boss; data:
+## data/mechanics/enemy_scaling.json "boss"):
+##   - an energy SHIELD (a share of total part HP) soaks every hit until it
+##     breaks (Robot.take_hit -> BossFight.absorb); breaking it staggers the
+##     boss for a moment
+##   - ARMOR PHASES at total-HP thresholds: the shield comes back, adds drop
+##     in (EnemyDirector.spawn_add) and the HUD flashes the new phase
+##   - phase-2 ENRAGE below enrage_below HP: overclock plus a damage bump,
+##     and every Lockdown Slam chains a quick follow-up slam
+##   - every boss has the Lockdown Slam (default_signature), hitting harder
+## Plain BossFight.attach (tests, old saves) keeps the classic fight.
 
 signal phase_changed(phase: String)
 signal slam_started(pos: Vector3)
@@ -66,6 +77,19 @@ var _edge: MeshInstance3D
 var _glow: Node3D
 var _aura: Node3D
 var _smoke: Node3D
+# Hardened bosses (EnemyScaling)
+var hardened: bool = false
+var cfg: Dictionary = {}
+var shield_hp: float = 0.0
+var shield_max: float = 0.0
+var shield_breaks: int = 0
+var armor_phase: int = 0           # armor thresholds passed so far
+var adds_spawned: int = 0
+var _adds: Array = []
+var windup_total: float = SLAM_WINDUP
+var follow_up_pending: bool = false
+var _chained: bool = false
+var _shield_fx: MeshInstance3D
 
 
 static func attach(r: Robot, p_signature: String = "") -> BossFight:
@@ -78,6 +102,22 @@ static func attach(r: Robot, p_signature: String = "") -> BossFight:
 	b.signature = p_signature
 	r.add_child(b)
 	return b
+
+
+## Boss energy shield: returns the damage left after the shield soaks it.
+## Called from Robot.take_hit for every robot (cheap meta check first).
+static func absorb(r: Robot, dmg: float, _attacker: Robot) -> float:
+	if dmg <= 0.0 or r == null or not r.has_meta("boss_shield"):
+		return dmg
+	var b := of(r)
+	if b == null or b.shield_hp <= 0.0:
+		return dmg
+	var take := minf(dmg, b.shield_hp)
+	b.shield_hp -= take
+	b._shield_hit()
+	if b.shield_hp <= 0.01:
+		b._break_shield()
+	return dmg - take
 
 
 static func of(r: Object) -> BossFight:
@@ -93,6 +133,84 @@ func _ready() -> void:
 	robot.part_destroyed.connect(_on_part_destroyed)
 	robot.damaged.connect(_on_damaged)
 	robot.died.connect(func(_r: Robot) -> void: _cancel_slam())
+	robot.died.connect(func(_r: Robot) -> void: _set_shield(0.0))
+	if EnemyScaling.class_of(robot) == "boss" or robot.has_meta("boss_hardened"):
+		harden()
+
+
+## Turns on the hardened fight (shield, armor phases, adds, enrage). Tests
+## can call it on a plain boss.
+func harden() -> void:
+	hardened = true
+	cfg = EnemyScaling.section("boss")
+	if signature == "":
+		signature = String(cfg.get("default_signature", "lockdown_slam"))
+	_set_shield(float(cfg.get("shield_frac", 0.35)) * _max_hp())
+
+
+func _max_hp() -> float:
+	var mx := 0.0
+	for s in robot.parts:
+		mx += float(robot.parts[s]["max_hp"])
+	return mx
+
+
+func shield_ratio() -> float:
+	return shield_hp / maxf(1.0, shield_max)
+
+
+func _set_shield(amount: float) -> void:
+	shield_hp = maxf(0.0, amount)
+	if shield_hp > 0.0:
+		shield_max = shield_hp
+		robot.set_meta("boss_shield", true)
+		_build_shield_fx.call_deferred()
+	else:
+		if robot.has_meta("boss_shield"):
+			robot.remove_meta("boss_shield")
+		_clear_shield_fx()
+
+
+func _shield_hit() -> void:
+	if _shield_fx != null and is_instance_valid(_shield_fx):
+		var m := _shield_fx.material_override as StandardMaterial3D
+		if m:
+			m.emission_energy_multiplier = 3.0
+
+
+func _break_shield() -> void:
+	shield_hp = 0.0
+	shield_breaks += 1
+	_set_shield(0.0)
+	robot.stagger_timer = maxf(robot.stagger_timer, 1.2)  # the reward for breaking it
+	if robot.is_inside_tree():
+		VfxKit.flash_quad(robot.get_parent(), robot.chest_point(), Color(0.4, 0.85, 1.0), 4.0, 0.4)
+		AbilityFx.sound(robot, "laser", 0.0, 0.4)
+	_say("%s's SHIELD is DOWN. Hit the plating!" % robot.display_name)
+
+
+func _build_shield_fx() -> void:
+	if (_shield_fx != null and is_instance_valid(_shield_fx)) or shield_hp <= 0.0 or not is_instance_valid(robot):
+		return
+	var mi := MeshInstance3D.new()
+	mi.name = "BossShield"
+	var sm := SphereMesh.new()
+	var r := maxf(1.6, robot.chest_height * 1.25)
+	sm.radius = r
+	sm.height = r * 2.0
+	mi.mesh = sm
+	var m := GadgetFx.glow_mat(Color(0.35, 0.8, 1.0, 0.16), 1.2)
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position = Vector3(0, robot.chest_height * 0.8, 0)
+	robot.add_child(mi)
+	_shield_fx = mi
+
+
+func _clear_shield_fx() -> void:
+	if _shield_fx != null and is_instance_valid(_shield_fx):
+		_shield_fx.queue_free()
+	_shield_fx = null
 
 
 func has_signature() -> bool:
@@ -139,10 +257,62 @@ func hp_ratio() -> float:
 func _on_damaged(slot: String, attacker: Robot) -> void:
 	if attacker is PlayerRobot:
 		_hit_t = HIT_MEMORY
+	if hardened and not robot.dead:
+		_check_hardened()
 	if has_signature() and slot == "chassis" and not phases_seen.has("exposed") and robot.parts.has("chassis"):
 		var c: Dictionary = robot.parts["chassis"]
 		if float(c["hp"]) > 0.0 and float(c["hp"]) / maxf(1.0, float(c["max_hp"])) < EXPOSED_BELOW:
 			_enter("exposed")
+
+
+## Armor phases and the phase-2 enrage, by total HP ratio.
+func _check_hardened() -> void:
+	var r := hp_ratio()
+	var th: Array = cfg.get("armor_phases", [])
+	while armor_phase < th.size() and r < float(th[armor_phase]):
+		armor_phase += 1
+		_armor_phase()
+	if r < float(cfg.get("enrage_below", 0.35)) and not phases_seen.has("enraged"):
+		_enter("enraged")
+		var en: Dictionary = cfg.get("enrage", {})
+		robot.set_meta(CoreAbility.META_SPEED, float(en.get("speed", 1.25)))
+		robot.set_meta(CoreAbility.META_FIRE, float(en.get("fire_rate", 1.4)))
+		robot.damage_mult *= float(en.get("damage", 1.2))
+
+
+func _armor_phase() -> void:
+	_set_shield(float(cfg.get("reshield_frac", 0.25)) * _max_hp())
+	phase_flash = 2.5
+	_say("%s re-armours: SHIELD UP (phase %d)." % [robot.display_name, armor_phase + 1])
+	spawn_adds(int(cfg.get("adds_per_phase", 2)))
+	phase_changed.emit("armor_%d" % armor_phase)
+
+
+## Drops `n` adds next to the boss through the EnemyDirector (none without
+## one, e.g. in unit tests). Respects adds_max_alive.
+func spawn_adds(n: int) -> int:
+	if not robot.is_inside_tree():
+		return 0
+	var dir := get_tree().get_first_node_in_group("enemy_director")
+	if dir == null or not dir.has_method("spawn_add"):
+		return 0
+	_adds = _adds.filter(func(a: Variant) -> bool: return is_instance_valid(a) and not (a as Robot).dead)
+	var zone := String(robot.get_meta("zone", "outer"))
+	var types: Array = (cfg.get("add_types", {}) as Dictionary).get(zone, ["scav"])
+	var made := 0
+	for i in n:
+		if _adds.size() >= int(cfg.get("adds_max_alive", 4)) or types.is_empty():
+			break
+		var a := TAU * float(i) / maxf(1.0, float(n)) + randf() * 0.6
+		var pos := robot.global_position + Vector3(cos(a), 0, sin(a)) * 5.0
+		var e: Variant = dir.call("spawn_add", String(types[i % types.size()]), zone, pos, robot.display_name)
+		if e != null:
+			_adds.append(e)
+			made += 1
+	adds_spawned += made
+	if made > 0:
+		_say("%s calls in %d add%s!" % [robot.display_name, made, "" if made == 1 else "s"])
+	return made
 
 
 func _on_part_destroyed(slot: String, _intact: bool) -> void:
@@ -252,6 +422,10 @@ func start_slam(pos: Vector3) -> void:
 	if not hit.is_empty():
 		slam_target.y = (hit["position"] as Vector3).y
 	windup = SLAM_WINDUP
+	if follow_up_pending:  # enraged hardened boss: the chained second slam is quicker
+		follow_up_pending = false
+		windup = float(cfg.get("double_slam_windup", 0.75))
+	windup_total = windup
 	# Snapshot: the slam resolves with the radius its marker shows, even if a
 	# phase change (ANCHORED) widens slam_radius mid-wind-up.
 	active_radius = slam_radius
@@ -290,14 +464,24 @@ func _land() -> void:
 		away.y = 0.0
 		t.apply_knockback(away.normalized() * SLAM_IMPULSE * fall + Vector3.UP * 4.0)
 		t.stagger(0.6)
-		t.take_hit("chassis", SLAM_DAMAGE * fall * robot.damage_mult, "kinetic", robot)
+		var sm := float(cfg.get("slam_damage_mult", 1.0)) if hardened else 1.0
+		t.take_hit("chassis", SLAM_DAMAGE * fall * robot.damage_mult * sm, "kinetic", robot)
 		if t.parts.has("legs") and not t.dead:
-			t.take_hit("legs", SLAM_LEG_DAMAGE * fall * robot.damage_mult, "kinetic", robot)
+			t.take_hit("legs", SLAM_LEG_DAMAGE * fall * robot.damage_mult * sm, "kinetic", robot)
 		hits += 1
 	last_slam_hits = hits
 	_clear_telegraph()
 	_impact_fx(parent, c)
 	slam_landed.emit(c, hits)
+	# Phase-2 enrage: chain a quick follow-up slam where the target is now.
+	if hardened and phases_seen.has("enraged") and not _chained:
+		var tgt := _target()
+		if tgt != null and robot.global_position.distance_to(tgt.global_position) <= SLAM_RANGE:
+			_chained = true
+			follow_up_pending = true
+			start_slam(tgt.global_position)
+			return
+	_chained = false
 
 
 func _cancel_slam() -> void:
@@ -307,6 +491,7 @@ func _cancel_slam() -> void:
 
 func _exit_tree() -> void:
 	_clear_telegraph()
+	_clear_shield_fx()
 
 
 # --------------------------------------------------------------------- fx
@@ -384,7 +569,7 @@ func _build_marker() -> void:
 func _update_marker() -> void:
 	if _marker == null or not is_instance_valid(_marker):
 		return
-	var k := clampf(1.0 - windup / SLAM_WINDUP, 0.0, 1.0)
+	var k := clampf(1.0 - windup / maxf(0.05, windup_total), 0.0, 1.0)
 	if _fill and is_instance_valid(_fill):
 		_fill.scale = Vector3(0.1 + 1.1 * k, 1.0, 0.1 + 1.1 * k)
 	if _edge and is_instance_valid(_edge):

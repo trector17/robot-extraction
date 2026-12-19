@@ -160,6 +160,11 @@ func _draw() -> void:
 		var x := bar.position.x + bar.size.x * i / 4.0
 		draw_line(Vector2(x, bar.position.y), Vector2(x, bar.end.y), Color(0, 0, 0, 0.55), 2.0)
 	draw_rect(bar, Color(1, 1, 1, 0.25), false, 1.0)
+	if fight != null and fight.shield_hp > 0.0 and not down:  # boss energy shield (EnemyScaling)
+		var sr := clampf(fight.shield_ratio(), 0.0, 1.0)
+		draw_rect(Rect2(bar.position + Vector2(0, bar.size.y - 6), Vector2(bar.size.x * sr, 6)), Color(0.35, 0.85, 1.0, 0.95))
+		var stxt := "SHIELD"
+		_text(Vector2(bar.position.x + 4, bar.position.y + 13), stxt, 12, Color(0.85, 0.97, 1.0, 0.95))
 
 	# Line 3: part pips
 	var slots: Array = []

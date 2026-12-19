@@ -52,11 +52,11 @@ func _keyring() -> void:
 	_reset()
 	LootVault.add_item("ember_sigil", 1)
 	LootVault.add_item("gilded_key", 1)
-	for t in [1, 2, 3, 4]:
+	for t in [1, 2, 3, 4, 5]:
 		check(Keyring.key_for_tier(t) != "ember_sigil", "an Ember Sigil doesn't fit a tier %d room" % t)
-	check(Keyring.key_for_tier(5) == "ember_sigil", "an Ember Sigil fits an Ember Sanctum")
+	check(Keyring.key_for_tier(6) == "ember_sigil", "an Ember Sigil fits an Ember Sanctum (tier 6 with Elite inserted)")
 	check(Keyring.key_for_tier(1) == "" and Keyring.key_for_tier(3) == "", "higher keys don't open lower rooms")
-	check(Keyring.key_for_tier(4) == "gilded_key", "the Gilded Key fits its own tier")
+	check(Keyring.key_for_tier(5) == "gilded_key", "the Gilded Key fits its own tier (5)")
 	LootVault.add_item("rust_key", 1)
 	check(Keyring.key_for_tier(1) == "rust_key", "with the matching key held, that key is used")
 	check(Keyring.key_for_tier(2) == "", "a lower key doesn't open a higher room")

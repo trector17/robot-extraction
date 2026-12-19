@@ -758,8 +758,8 @@
         "zone": "red",
         "district": "Vault Works",
         "key": "warden_seal",
-        "tier": 4,
-        "table": "room_t4",
+        "tier": 5,
+        "table": "room_t5",
         "chest": "room_q_evidence",
         "lore": "Everything the Vault Warden confiscated, tagged and shelved."
       },
@@ -769,8 +769,8 @@
         "zone": "outer",
         "district": "",
         "key": "kiln_masters_key",
-        "tier": 4,
-        "table": "room_t4",
+        "tier": 5,
+        "table": "room_t5",
         "chest": "room_q_kiln",
         "lore": "Blueprints for alloys nobody has poured since the collapse."
       },
@@ -1555,11 +1555,11 @@
       "guaranteed": [
         {
           "kind": "part",
-          "tier": 4
+          "tier": 5
         },
         {
           "kind": "collectible",
-          "tier": 4
+          "tier": 5
         },
         {
           "kind": "crate",
@@ -1575,16 +1575,16 @@
         {
           "w": 30,
           "kind": "key",
-          "tier": 4
+          "tier": 5
         },
         {
           "w": 30,
           "kind": "treasure_map",
-          "tier": 4
+          "tier": 5
         },
         {
           "kind": "attachment",
-          "tier": 4,
+          "tier": 5,
           "w": 20
         }
       ]
@@ -1594,7 +1594,7 @@
       "guaranteed": [
         {
           "kind": "part",
-          "tier": 4
+          "tier": 5
         },
         {
           "kind": "item",
@@ -1615,12 +1615,12 @@
         {
           "w": 50,
           "kind": "treasure_map",
-          "tier": 4
+          "tier": 5
         },
         {
           "w": 50,
           "kind": "key",
-          "tier": 4
+          "tier": 5
         }
       ]
     },

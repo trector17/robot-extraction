@@ -359,6 +359,17 @@ func _test_raid() -> void:
 	check(GameState.last_report.contains("Missions:"), "LAST RUN report has a missions line")
 	w.queue_free()
 	await _frames(3)
+	# A run cut short after the pickup (crash, closed game): the next run
+	# starts back at the recover step, the box isn't magically in the cargo.
+	_fresh()
+	GameState.extracts = 99
+	(Missions.state()["done"] as Array).append("rf_ds_1")
+	Missions.track("rf_ds_2")
+	Missions.advance("rf_ds_2")
+	w = await _world()
+	check(Missions.step_index("rf_ds_2") == 0 and String(Missions.current_step("rf_ds_2")["kind"]) == "recover", "a new run starts empty-handed: back to the recover step")
+	w.queue_free()
+	await _frames(3)
 	# Other maps don't spawn this map's missions.
 	_fresh()
 	GameState.extracts = 99

@@ -98,6 +98,7 @@ func setup() -> void:
 	var wr: Variant = world.get("rng")
 	rng.seed = hash(map_id) ^ (int((wr as RandomNumberGenerator).seed) if wr is RandomNumberGenerator else 7)
 	for id in Missions.tracked_on(map_id):
+		_drop_stale_items(String(id))
 		var e := {"id": String(id), "step0": Missions.step_index(String(id)), "carrying": []}
 		entries.append(e)
 		_start_step(e)
@@ -117,6 +118,20 @@ func setup() -> void:
 		layer.add_child(tracker)
 	for e in entries:
 		_log("Mission: %s · %s" % [Missions.mission(e["id"]).get("title", ""), step_text(e)])
+
+
+## A new run starts with empty hands: if the mission sits past a recover
+## step with no extract since (the last run was cut short by a crash or a
+## closed game), it goes back to that recover step.
+static func _drop_stale_items(id: String) -> void:
+	var st := Missions.steps(id)
+	for i in range(Missions.step_index(id) - 1, -1, -1):
+		var k := String(st[i].get("kind", ""))
+		if k == "extract":
+			return
+		if k == "recover":
+			Missions.set_step(id, i)
+			return
 
 
 func _start_step(e: Dictionary) -> void:

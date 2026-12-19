@@ -675,7 +675,9 @@ func _refresh_slots() -> void:
 			continue
 		var inst: Dictionary = insts.get(slot, {})
 		h.add_child(ItemIconRect.make("part", id, Vector2(36, 28), InvItems.part_size(id)))
-		var nm := Style.label(PartDB.part_name(id), 15, Style.tier_color(int(PartDB.get_part(id).get("tier", 0))))
+		# Same tier, pips and colour as the Mech Bay build slots (refines count).
+		var shown_t := Style.part_tier(id, inst)
+		var nm := Style.label("%s %s" % [A11y.pips(shown_t), PartDB.part_name(id)], 15, Style.tier_color(shown_t))
 		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		nm.clip_text = true
 		h.add_child(nm)

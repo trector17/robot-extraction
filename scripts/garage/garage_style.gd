@@ -45,9 +45,10 @@ static func tier_color(tier: int) -> Color:
 	return c.lightened(0.28)
 
 
+## Shown tier of a part copy: Loot.effective_tier (catalog tier + refines),
+## the one rarity every screen paints. `inst` may be {} for a catalog entry.
 static func part_tier(id: String, inst: Dictionary = {}) -> int:
-	var t := int(PartDB.get_part(id).get("tier", 0))
-	return mini(t + int(inst.get("refine", 0)), PartDB.TIER_NAMES.size() - 1)
+	return Loot.effective_tier({"id": id, "refine": int(inst.get("refine", 0))})
 
 
 static func condition_color(c: float) -> Color:

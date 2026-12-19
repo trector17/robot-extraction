@@ -8,9 +8,9 @@ const Logic := preload("res://scripts/garage/garage_logic.gd")
 
 ## [key, label, higher_is_better]
 const STAT_ROWS := {
-	"chassis": [["health", "Health", true], ["capacity", "Weight capacity", true], ["cargo", "Cargo", true], ["weight", "Weight", false], ["power", "Power draw", false]],
-	"legs": [["speed", "Speed", true], ["health", "Health", true], ["weight", "Weight", false], ["power", "Power draw", false]],
-	"weapon": [["dps", "DPS", true], ["damage", "Damage", true], ["fire_rate", "Fire rate", true], ["pellets", "Pellets", true], ["range", "Range", true], ["heat", "Heat / shot", false], ["spread", "Spread", false], ["health", "Health", true], ["weight", "Weight", false], ["power", "Power draw", false]],
+	"chassis": [["health", "Health", true], ["capacity", "Weight capacity", true], ["heat_capacity", "Heat capacity", true], ["cargo", "Cargo", true], ["weight", "Weight", false], ["power", "Power draw", false]],
+	"legs": [["speed", "Speed", true], ["move_heat", "Boost heat x", false], ["health", "Health", true], ["weight", "Weight", false], ["power", "Power draw", false]],
+	"weapon": [["dps", "DPS", true], ["damage", "Damage", true], ["fire_rate", "Fire rate", true], ["pellets", "Pellets", true], ["range", "Range", true], ["heat", "Heat / shot", false], ["heat_s", "Heat / s held", false], ["spread", "Spread", false], ["health", "Health", true], ["weight", "Weight", false], ["power", "Power draw", false]],
 	"core": [["output", "Power output", true], ["cooling", "Cooling", true], ["health", "Health", true], ["weight", "Weight", false]],
 	"chip": [["weight", "Weight", false], ["power", "Power draw", false]],
 	"head": [["health", "Health", true], ["weight", "Weight", false], ["power", "Power draw", false]],
@@ -62,6 +62,8 @@ static func mod_lines(mods: Dictionary, cmp_mods: Variant = null) -> Array[Strin
 
 
 static func _stat(p: Dictionary, key: String) -> float:
+	if key == "heat_s":
+		return HeatModel.weapon_rate(p)
 	if key == "dps":
 		return float(p.get("damage", 0)) * float(p.get("fire_rate", 0)) * float(p.get("pellets", 1))
 	return float(p.get(key, 0))
@@ -133,13 +135,18 @@ static func build_text(uid: String, compare_slot: String) -> String:
 		var key := String(row[0])
 		if key == "pellets" and not base.has("pellets"):
 			continue
-		if key != "dps" and not p.has(key) and not (key in ["weight", "power"]):
+		if key == "heat_s" and not p.has("heat"):
+			continue
+		if not (key in ["dps", "heat_s", "weight", "power"]) and not p.has(key):
 			continue
 		var v := _stat(p, key)
 		var line := "%s  [b]%s[/b]" % [String(row[1]), Style.fmt_num(v)]
 		if not cmp.is_empty():
 			line += _delta(v - _stat(cmp, key), bool(row[2]))
 		lines.append(line)
+	var hl := heat_line(p, ptype)
+	if hl != "":
+		lines.append(hl)
 	var pm: Variant = p.get("mods", {})
 	var cm: Variant = cmp.get("mods", {}) if not cmp.is_empty() else null
 	if (pm is Dictionary and not (pm as Dictionary).is_empty()) or (cm is Dictionary and not (cm as Dictionary).is_empty()):
@@ -204,10 +211,12 @@ static func build_text(uid: String, compare_slot: String) -> String:
 			var fa: Variant = roundi(a2) if String(row[3]).contains("%d") else a2
 			var fb: Variant = roundi(b2) if String(row[3]).contains("%d") else b2
 			lines.append("%s  %s → [b]%s[/b]%s" % [row[1], String(row[3]) % fa, String(row[3]) % fb, _delta(b2 - a2, bool(row[2]))])
-		var oh_a := float(now["overheat_secs"])
-		var oh_b := float(then["overheat_secs"])
+		var oh_a := float(HeatModel.build_forecast(now, HeatModel.ARMS, true)["overheat_secs"])
+		var oh_b := float(HeatModel.build_forecast(then, HeatModel.ARMS, true)["overheat_secs"])
 		if not is_equal_approx(oh_a, oh_b):
-			lines.append("Heat  %s → %s" % [_heat_word(oh_a), _heat_word(oh_b)])
+			var hot_better := oh_b < 0.0 or (oh_a >= 0.0 and oh_b > oh_a)
+			lines.append("Both arms overheat  %s → [b]%s[/b] [color=%s](%s)[/color]" % [_heat_word(oh_a), _heat_word(oh_b),
+				Style.hex(Style.GOOD if hot_better else Style.BAD), "cooler" if hot_better else "hotter"])
 		for l in set_change_lines(now.get("set_tiers", {}), then.get("set_tiers", {})):
 			lines.append(l)
 		for e in then["errors"]:
@@ -256,6 +265,30 @@ static func _as_jury(inst: Dictionary) -> Dictionary:
 	var c := inst.duplicate(true)
 	c["jury"] = true
 	return c
+
+
+## What this part does to heat, in seconds: a weapon held alone on your
+## current core and chassis, or a core's cooling while firing. Pilot heat
+## perks count, as in the raid. "" for other parts.
+static func heat_line(p: Dictionary, ptype: String) -> String:
+	var dim := Style.hex(Style.TEXT_DIM)
+	match ptype:
+		"weapon":
+			if float(p.get("heat", 0.0)) <= 0.0:
+				return ""
+			var s := Logic.current_stats()
+			var f := HeatModel.forecast([p], float(s.get("cooling", 10.0)) * Perks.mult("heat_dissipation"),
+				float(s.get("heat_capacity", HeatModel.FULL)), Perks.mult("heat_generation"))
+			var secs := float(f["overheat_secs"])
+			if secs < 0.0:
+				return "[color=%s]Held alone on your build: never overheats[/color]" % dim
+			return "[color=%s]Held alone on your build: overheats after [b]%.1f s[/b][/color]" % [Style.hex(Style.BAD if secs < 6.0 else Style.WARN), secs]
+		"core":
+			var c := float(p.get("cooling", 0.0))
+			if c <= 0.0:
+				return ""
+			return "[color=%s]Cooling while firing  [b]%s/s[/b][/color]" % [dim, Style.fmt_num(c * HeatModel.firing_cooling())]
+	return ""
 
 
 static func _heat_word(secs: float) -> String:

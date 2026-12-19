@@ -47,6 +47,15 @@ func _save(name: String) -> void:
 	print("saved ", path)
 
 
+## Waits until the coach shows GOT IT (it polls 5x/s).
+func _got_it_shows(coach: TrainingCoach) -> bool:
+	for i in 400:
+		if coach.got_it.visible:
+			return true
+		await _frames(1)
+	return false
+
+
 ## Waits until the current mission moves on from `from` (coach polls 5x/s).
 func _advance(from: String) -> bool:
 	for i in 400:
@@ -77,9 +86,9 @@ func _run() -> void:
 	for id in ["ion_laser", "buzz_saw", "walker_legs", "scav_logic"]:
 		if PartDB.parts.has(id):
 			GameState.add_part(id, 0.9)
-	var cr0 := HubState.credits
 	_check(Training.current() == "purpose", "new pilot starts on WHY YOU'RE HERE")
-	_check(Training.count() == 10, "10 missions")
+	_check(Training.count() == 26, "26 missions")
+	_check(Training.groups() == ["START", "BUILD", "WORKSHOP", "PAINT", "INVENTORY", "SALVAGE BAY", "GADGETS", "PILOT", "LINK IN"], "tabs in top-bar order, LINK IN last")
 
 	var g: Node = GarageScript.new()
 	add_child(g)
@@ -88,17 +97,30 @@ func _run() -> void:
 	_check(coach != null, "garage adds the training coach")
 	_check(coach.card.visible and coach.title_label.text == "WHY YOU'RE HERE", "card shows the purpose briefing")
 	_check(coach.target() == coach.got_it, "ring points at GOT IT")
+	_check(not coach.back_button.visible, "no BACK on the first step")
 	await _save("01-purpose")
 
 	coach.got_it.pressed.emit()
 	await _frames(2)
 	_check(Training.current() == "slot", "GOT IT -> BUILD slots")
+	_check(coach.explain_label.text.begins_with("The BUILD tab is where you BUILD your robot"), "BUILD text wording")
 	_check(coach.target() == (g.get("slot_rows") as Dictionary)["chassis"], "ring on the chassis slot")
+	# BACK rereads the previous step; NEXT returns.
+	_check(coach.back_button.visible, "BACK shows from step 2")
+	coach.back_button.pressed.emit()
+	await _frames(2)
+	_check(coach.title_label.text == "WHY YOU'RE HERE" and coach.next_button.visible and not coach.got_it.visible, "BACK shows the purpose step again")
+	coach.got_it.pressed.emit()
+	_check(Training.current() == "slot", "GOT IT does nothing while rereading")
+	coach.next_button.pressed.emit()
+	await _frames(2)
+	_check(coach.title_label.text == "BUILD: YOUR ROBOT" and not coach.next_button.visible, "NEXT returns to the current step")
 	await _save("02-build-slots")
 
 	g.call("select_slot", "weapon_r")
 	_check(await _advance("slot"), "picking a slot completes it")
 	_check(Training.current() == "fit", "-> FIT A PART")
+	_check(coach.explain_label.text.contains("not currently fitted to a stored bot") and not coach.explain_label.text.contains("BUDGET"), "fit text: stash wording, no budgets")
 	await _save("03-fit-part")
 
 	var fit_uid := ""
@@ -110,47 +132,90 @@ func _run() -> void:
 	var err := String(g.call("equip_part", fit_uid, "weapon_r"))
 	_check(err == "", "fitted it (%s)" % err)
 	_check(await _advance("fit"), "fitting completes FIT A PART")
-	_check(Training.current() == "gadgets", "-> GADGETS")
-	_check(coach.target() != null and coach.target().name == "GadgetsButton", "ring on the GADGETS button")
-	await _save("04-gadgets")
-
-	var belt := GadgetBeltPanel.open(g)
-	_check(await _advance("gadgets"), "opening the belt completes GADGETS")
-	belt.closed.emit()
+	_check(Training.current() == "hover", "-> READ A PART")
+	_check(coach.got_it.visible, "hover step offers GOT IT (no mouse needed)")
+	coach.got_it.pressed.emit()
 	await _frames(2)
-	_check(Training.current() == "inventory", "-> INVENTORY")
-	_check(coach.target() is Button and (coach.target() as Button).text == "INVENTORY", "ring on INVENTORY")
-	await _save("05-inventory")
 
-	var inv: InventoryScreen = g.call("open_inventory")
-	_check(await _advance("inventory"), "opening the inventory completes it")
-	inv.closed.emit()
-	await _frames(2)
-	_check(Training.current() == "workshop", "-> WORKSHOP")
-	await _save("06-workshop-ring")
-
-	g.call("set_mode", "workshop")
-	_check(await _advance("workshop"), "WORKSHOP mode completes it")
-	_check(Training.current() == "salvage", "-> SALVAGE BAY")
+	# Budgets: a loaned part breaks the budget, then the player fixes it.
+	_check(Training.current() == "budget", "-> BUDGETS right after fitting")
 	await _frames(3)
-	await _save("07-salvage-in-workshop")
+	var bp := Training.practice("budget")
+	_check(bp.has("uid"), "budget step loaned a power-hungry part: %s" % str(bp))
+	var old_uid := String(GameState.equipped.get(String(bp.get("slot", "")), ""))
+	if bp.has("uid"):
+		_check(coach.todo_label.text.contains(PartDB.part_name(String(bp["id"]))), "todo names the loaned part")
+		err = String(g.call("equip_part", String(bp["uid"]), String(bp["slot"])))
+		_check(err == "", "fitted the loaned part (%s)" % err)
+		_check(Training.over_budget(), "the build is over budget")
+		_check(await _advance("budget"), "going over budget completes BUDGETS")
+		_check(Training.current() == "budget_fix", "-> OVER BUDGET")
+		await _save("04-over-budget")
+		err = String(g.call("equip_part", old_uid, String(bp["slot"])))
+		_check(err == "", "refitted the old part (%s)" % err)
+		_check(await _advance("budget_fix"), "back under budget completes it")
+	_check(Training.current() == "loadouts", "-> SAVED LOADOUTS")
+	Customize.save_loadout(0)
+	_check(await _advance("loadouts"), "saving a loadout completes it")
+	for id in ["bonuses", "deploymap", "deploy"]:
+		_check(Training.current() == id, "-> " + id)
+		_check(coach.got_it.visible, id + " has GOT IT")
+		coach.got_it.pressed.emit()
+		await _frames(2)
 
-	g.call("_open_salvage_bay")
-	_check(await _advance("salvage"), "opening the Salvage Bay completes it")
-	for sb in g.find_children("*", "SalvageBay", true, false):
-		(sb as SalvageBay).closed.emit()
-	await _frames(2)
-	_check(Training.current() == "paint", "-> PAINT")
-	g.call("set_mode", "paint")
-	_check(await _advance("paint"), "PAINT mode completes it")
-	_check(Training.current() == "pilot", "-> PILOT")
-	await _save("08-pilot")
-	var ps := PilotScreen.open_over(g)
-	_check(await _advance("pilot"), "opening PILOT completes it")
-	ps.closed.emit()
+	# Workshop, sub-tab by sub-tab.
+	_check(Training.current() == "workshop", "-> WORKSHOP")
+	_check(not coach.got_it.visible, "WORKSHOP needs the tab opened before GOT IT")
+	g.call("set_mode", "workshop")
+	_check(await _got_it_shows(coach), "GOT IT once WORKSHOP is open")
+	coach.got_it.pressed.emit()
+	await _frames(5)
+	var wp: TabContainer = g.get("workshop_panel")
+	_check(Training.current() == "ws_repair", "-> REPAIR")
+	await _frames(5)
+	_check(String(wp.call("current_key")) == "repair", "coach opened the Repair tab")
+	var rp := Training.practice("ws_repair")
+	_check(rp.has("uid") and float(GameState.get_instance(String(rp["uid"]))["condition"]) < 1.0, "a worn practice part is there")
+	_check(String(wp.call("repair_part", String(rp.get("uid", "")))) == "", "repair practice part")
+	_check(await _advance("ws_repair"), "repairing completes REPAIR")
+	await _frames(5)
+	_check(String(wp.call("current_key")) == "fuse", "coach opened the Fuse tab")
+	var fp := Training.practice("ws_fuse")
+	_check(fp.has("uid") and bool(Workshop.fuse_plan(String(fp["uid"]))["ready"]), "fuse fodder handed out")
+	_check(String(wp.call("fuse_part", String(fp.get("uid", "")))) == "", "fuse practice part")
+	_check(await _advance("ws_fuse"), "fusing completes FUSE")
+	await _frames(5)
+	var rf := Training.practice("ws_refine")
+	_check(rf.has("uid"), "a part to refine")
+	_check(String(wp.call("refine_part", String(rf.get("uid", "")))) == "", "refine it")
+	_check(await _advance("ws_refine"), "refining completes REFINE")
+	_check(Training.current() == "ws_affixes", "-> AFFIXES")
+	coach.got_it.pressed.emit()
+	await _frames(5)
+	var bk := Training.practice("ws_breakdown")
+	_check(bk.has("uid"), "a spare to break down")
+	_check(String(wp.call("breakdown_part", String(bk.get("uid", "")), true)) == "", "break it down")
+	_check(await _advance("ws_breakdown"), "breaking down completes it")
+	for id in ["ws_fabricate", "ws_salvage", "ws_research", "ws_companion"]:
+		_check(Training.current() == id, "-> " + id)
+		await _frames(3)
+		_check(String(wp.call("current_key")) == Training.workshop_tab(id), id + " tab opened")
+		coach.got_it.pressed.emit()
+		await _frames(2)
+	await _save("05-workshop")
+
+	# The other tabs: open, look, GOT IT.
+	for id in ["paint", "inventory", "salvage", "gadgets", "pilot"]:
+		_check(Training.current() == id, "-> " + id)
+		_check(not coach.got_it.visible, id + ": GOT IT waits for the tab")
+		g.call("set_mode", id)
+		_check(await _got_it_shows(coach), id + ": GOT IT once open")
+		coach.got_it.pressed.emit()
+		await _frames(2)
+	_check(Training.current() == "link", "-> LINK IN")
+	_check(coach.todo_label.text.contains("BUILD"), "LINK IN asks to go back to BUILD")
 	g.call("set_mode", "build")
 	await _frames(3)
-	_check(Training.current() == "link", "-> LINK IN")
 	_check(coach.target() == g.get("deploy_button"), "ring on LINK IN")
 	await _save("09-link-in")
 
@@ -160,7 +225,10 @@ func _run() -> void:
 	_check(coach.pill.visible and not coach.card.visible, "Hide folds the card to a pill")
 	await _save("10-folded")
 	Training.set_collapsed(false)
-	_check(HubState.credits - cr0 == 9 * Training.REWARD, "paid %d Cr for 9 missions (got %d)" % [9 * Training.REWARD, HubState.credits - cr0])
+	_check(Training.done_count() == 25, "25 of 26 missions done before the first raid")
+	var cr1 := HubState.credits
+	Training.mark("link")
+	_check(HubState.credits == cr1 + Training.REWARD, "each mission pays %d Cr" % Training.REWARD)
 	_check(not Training.mark("paint"), "a mission pays only once")
 
 	# Already-raided pilots: LINK IN is done.
@@ -194,8 +262,8 @@ func _run() -> void:
 	var tb: Node3D = hub.module("training_board")
 	_check(tb != null, "hub loads the training board module")
 	var txt := String(tb.call("board_text"))
-	_check(txt.contains("MECH BAY TRAINING  3 / 10") or txt.contains("4 / 10"), "board column counts missions: " + txt.get_slice("\n", 0))
-	_check(txt.contains(">>  GADGETS: the belt"), "board marks GADGETS as next")
+	_check(txt.contains("MECH BAY TRAINING  4 / 26"), "board column counts missions: " + txt.get_slice("\n", 0))
+	_check(txt.contains("[x]  START") and txt.contains(">>  BUILD  2/9"), "board rows are tabs, BUILD in progress: " + txt)
 	(hub.module("first_run") as Node).call("read")
 	await _frames(60)
 	await _save("11-pilot-bay-board")

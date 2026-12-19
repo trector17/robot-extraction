@@ -1,7 +1,7 @@
 extends Node
 ## HUD layering test (C16, playtest P M-2, M-3, M-5): the corner minimap
-## hides under the Tab inventory and the loot window, it slides below the
-## objective + cargo block when raid-event lines grow it, and a long Red Yard
+## hides under the Tab inventory and the loot window, it stays clear of the
+## objective + cargo block however far raid-event lines grow it, and a long Red Yard
 ## gate banner wraps inside the screen without covering the minimap.
 ## Run headless:  godot --headless --path . res://tests/hud_layering_test.tscn
 
@@ -57,11 +57,11 @@ func _run() -> void:
 	var corner: Control = mm.get_node("Corner")
 	var vp := mm.get_viewport_rect()
 
-	# 1. M-3: the corner map stays under the objective + cargo block.
+	# 1. M-3: the corner map (bottom-left) never meets the objective + cargo block.
 	check(corner.visible, "corner map shown in the field")
 	var tr := hud.top_right_box.get_global_rect()
-	check(corner.get_global_rect().position.y >= tr.end.y - 0.5,
-		"corner map below the objective block (map %d, block ends %d)" % [corner.get_global_rect().position.y, tr.end.y])
+	var home := corner.get_global_rect()
+	check(not home.intersects(tr), "corner map clear of the objective block (%s, %s)" % [home, tr])
 	w.set_process(false)  # hold the objective text we write below
 	var lines: Array[String] = ["SLAG FLATS · Heat Haze 19:30", "POSITION REVEALED: 30s", "DROP ZONE COVER 43s (outside)",
 		"Alert 40% · Rogue bots 47 · Rivals 2", "SUPPLY DROP INBOUND: Cinder Yard (180m)",
@@ -71,13 +71,13 @@ func _run() -> void:
 	await _frames(4)
 	tr = hud.top_right_box.get_global_rect()
 	var cr := corner.get_global_rect()
-	check(tr.end.y > Minimap.CORNER_TOP, "8 objective lines grow the block past the old map top (%d)" % tr.end.y)
-	check(cr.position.y >= tr.end.y - 0.5, "map slid down: Nearest exit and Cargo stay visible (map %d, block ends %d)" % [cr.position.y, tr.end.y])
+	check(tr.end.y > 200.0, "8 objective lines grow the block (%d)" % tr.end.y)
+	check(not cr.intersects(tr), "map still clear: Nearest exit and Cargo stay visible (%s, %s)" % [cr, tr])
 	check(not cr.intersects(hud.cargo_label.get_global_rect()), "cargo line not under the map")
 	check(cr.end.y <= vp.end.y, "map still on screen (%d <= %d)" % [cr.end.y, vp.end.y])
 	hud.objective_text = lines[0]
 	await _frames(4)
-	check(absf(corner.get_global_rect().position.y - Minimap.CORNER_TOP) < 1.0, "map returns to its corner when the block shrinks")
+	check(corner.get_global_rect() == home, "map keeps its corner whatever the block does")
 	w.set_process(true)
 
 	# 2. M-2: inventory and loot windows are never covered by the map.

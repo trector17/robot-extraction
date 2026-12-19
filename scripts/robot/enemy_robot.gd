@@ -17,7 +17,13 @@ const AIBrainScript := preload("res://scripts/ai/ai_brain.gd")
 
 signal alerted(robot: EnemyRobot)
 
-var target: Robot
+## Tyler 12/18 #6: target, player_target and last_attacker never hold the
+## player's untouchable companion: Robot.aggro_redirect swaps it for the
+## pilot it serves, so every path (hit aggro, hearing, squad alerts,
+## director orders, rival picks, boss attacks) ends on the pilot instead.
+var target: Robot:
+	set(v):
+		target = Robot.aggro_redirect(v)
 var home: Vector3
 var state: String = "patrol"
 var detect_range: float = 30.0
@@ -30,13 +36,17 @@ var role: String = ""
 var brain: RefCounted
 var name_tag: Label3D
 
-var player_target: Robot          # the pilot this bot hunts by default
+var player_target: Robot:        # the pilot this bot hunts by default
+	set(v):
+		player_target = Robot.aggro_redirect(v)
 var patrol_route: Array = []      # Vector3 waypoints, cycled while on patrol
 var route_index: int = 0
 var use_steering: bool = false    # kept for the director; the brain always steers
 var investigate_pos: Vector3
 var investigate_timer: float = 0.0
-var last_attacker: Robot
+var last_attacker: Robot:
+	set(v):
+		last_attacker = Robot.aggro_redirect(v)
 var last_attacker_time: float = -100.0
 var _retarget_timer: float = 0.0
 
@@ -214,7 +224,7 @@ func _try_fire(dist: float) -> void:
 		if dist > reach * (1.0 if melee else 0.9):
 			continue
 		# Leave some heat headroom so AI rarely overheats on purpose.
-		if heat + float(w.get("heat", 0)) > 92.0:
+		if heat + heat_pct(float(w.get("heat", 0))) > 92.0:
 			continue
 		fire_weapon(slot, aim, 0.0 if melee else aim_error_deg)
 
@@ -234,11 +244,47 @@ func _refresh_tag() -> void:
 		name_tag.modulate = Color(1.0, 0.85, 0.4)
 		var n := salvage.size()
 		name_tag.text = "WRECK: %s\n%d part%s to strip" % [display_name, n, "" if n == 1 else "s"] if n > 0 else "WRECK: %s\n(stripped)" % display_name
+		if n == 0 and not stash.is_empty():
+			name_tag.text = "WRECK: %s\n(your stash)" % display_name  # Tyler 12/18
 
 
 func _process(_delta: float) -> void:
 	if dead:
 		_refresh_tag()
+	refresh_overhead_marks()
+
+
+# Tyler 12/18: "get rid of the icons above the enemy bots, unless we use an
+# echo ping". In a deployment (an EnemyDirector is running) a live bot's
+# name tag and C70 role glyph stay hidden until an Echo Ping reveals it
+# (CoreAbility.is_pinged: the ping's own radius and duration), then hide
+# again. Wreck tags (salvage info), bounty targets and always_tagged bots
+# (the Scrap Hauler) keep theirs. The "!" / "?" awareness cue is separate.
+var always_tagged: bool = false
+var _marks_managed: int = -1   # -1 unknown, 0 no director (hub, tests), 1 deployment
+
+
+func overhead_marks_shown() -> bool:
+	if dead or always_tagged or has_meta("bounty") or CoreAbility.is_pinged(self):
+		return true
+	return _marks_managed == 0
+
+
+func refresh_overhead_marks() -> void:
+	if _marks_managed < 0 and is_inside_tree():
+		_marks_managed = 1 if EnemyDirector.find(self) != null else 0
+	if _marks_managed != 1:
+		return
+	if has_meta(RaidCleanup.CLEARED_META):
+		return  # cleared wreck: its tag stays hidden while it sinks
+	# Set every frame (the setters no-op when unchanged): a role change
+	# (AIBrain._apply_role) re-shows the glyph and must be hidden again.
+	var on := overhead_marks_shown()
+	if name_tag:
+		name_tag.visible = on
+	var g := get_node_or_null(EnemyRoles.GLYPH_NAME) as Sprite3D
+	if g:
+		g.visible = on and not dead and EnemyRoles.SHAPES.has(String(g.get_meta("role", "")))
 
 
 ## Map id for pocket loot: the deployment's map when there is one.

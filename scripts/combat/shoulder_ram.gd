@@ -121,7 +121,7 @@ func _check_contact() -> void:
 	var space := robot.get_world_3d().direct_space_state
 	for n in robot.get_tree().get_nodes_in_group(Robot.GROUP):
 		var t := n as Robot
-		if t == null or t == robot or t.dead or t.linked_out or t.team == robot.team:
+		if t == null or t == robot or t.dead or t.linked_out or t.team == robot.team or t.untouchable:
 			continue
 		var to := t.global_position - robot.global_position
 		to.y = 0.0

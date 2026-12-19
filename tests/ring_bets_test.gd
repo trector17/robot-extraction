@@ -35,6 +35,10 @@ func _run() -> void:
 	HubState.save_path = "user://ring_bets_test_hub.json"
 	HubState.new_game()
 	HubState.profile["created"] = true
+	# C101 hub events run on the real-time clock: during Fight Night the
+	# exhibition pool cut is 0, which changes the exact payouts checked here.
+	# Pin them off (as hub_test does); c101_hub_events_test covers the events.
+	HubEvents.enabled = false
 	_test_logic()
 	await _test_hub()
 	print("== %d checks, %d failures ==" % [checks, failures])
@@ -195,7 +199,7 @@ func _test_hub() -> void:
 	var rb_w := int(rb["wins"]) + int(rb["losses"])
 	sum = arena.start_card_fight("quick")
 	var winner := int((sum["result"] as Dictionary)["winner"])
-	check(int(sum["payout"]) == ArenaBetting.payout(my_bet, 0, pools_before, winner) and HubState.chips == chips0 - my_bet + int(sum["payout"]), "grudge: the ticket settles with the usual pool maths (paid %d)" % int(sum["payout"]))
+	check(int(sum["payout"]) == ArenaBetting.payout(my_bet, 0, pools_before, winner, ArenaBetting.card_fee(cf)) and HubState.chips == chips0 - my_bet + int(sum["payout"]), "grudge: the ticket settles with the usual pool maths (paid %d)" % int(sum["payout"]))
 	check((sum["lines"] as Array).any(func(l: String) -> bool: return l.begins_with("Grudge card:")) and int(rb["wins"]) + int(rb["losses"]) == rb_w + 1, "grudge: the result is called and the rival's record moves")
 	var hist: Array = arena.history()
 	check(String((hist.back() as Dictionary)["title"]).begins_with("GRUDGE CARD"), "grudge: the replay shelf keeps it as a grudge card")

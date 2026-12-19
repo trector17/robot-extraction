@@ -68,10 +68,10 @@
     "null_shard":     {"name": "Null Shard",      "type": "component", "tier": 5, "sell": 0, "scrap": 0, "desc": "A fragment of a Null Key. Two, plus Scrap and Credits, craft a whole one."},
     "cipher_core":    {"name": "Cipher Core",     "type": "component", "tier": 3, "sell": 0, "scrap": 0, "desc": "Boss component. Crafts a Cipher Spike or a Codebreaker in the Salvage Bay."},
     "pry_bar":        {"name": "Pry Bar",         "type": "tool", "tier": 1, "sell": 0, "scrap": 0, "desc": "Opens tier 1 crates."},
-    "arc_cutter":     {"name": "Arc Cutter",      "type": "tool", "tier": 2, "sell": 0, "scrap": 0, "desc": "Opens crates up to tier 2."},
-    "cipher_spike":   {"name": "Cipher Spike",    "type": "tool", "tier": 3, "sell": 0, "scrap": 0, "desc": "Opens crates up to tier 3."},
-    "codebreaker":    {"name": "Codebreaker",     "type": "tool", "tier": 5, "sell": 0, "scrap": 0, "desc": "Opens crates up to tier 4 (Encrypted)."},
-    "null_key":       {"name": "Null Key",        "type": "tool", "tier": 6, "sell": 0, "scrap": 0, "desc": "Opens any crate, Null included."}
+    "arc_cutter":     {"name": "Arc Cutter",      "type": "tool", "tier": 2, "sell": 0, "scrap": 0, "desc": "Opens tier 2 crates only."},
+    "cipher_spike":   {"name": "Cipher Spike",    "type": "tool", "tier": 3, "sell": 0, "scrap": 0, "desc": "Opens tier 3 crates only."},
+    "codebreaker":    {"name": "Codebreaker",     "type": "tool", "tier": 5, "sell": 0, "scrap": 0, "desc": "Opens tier 4 (Encrypted) crates only."},
+    "null_key":       {"name": "Null Key",        "type": "tool", "tier": 6, "sell": 0, "scrap": 0, "desc": "Opens Null crates only."}
   },
 
   "tools": {

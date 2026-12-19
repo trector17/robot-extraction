@@ -153,7 +153,7 @@ func _rooms_and_keys() -> void:
 			by_tier[int(it["opens_tier"])] = id
 	for t in range(1, 7):
 		check(by_tier.has(t), "a tier key opens tier %d" % t)
-	check(Keyring.max_opens_tier() == 6, "best key opens Mystic rooms")
+	check(Keyring.fits(String(by_tier[6]), PartDB.TIER_MYSTIC) and not Keyring.fits(String(by_tier[6]), PartDB.TIER_LEGENDARY), "the top key fits Mystic rooms only (exact tier)")
 	check(Loot.section("tables").has("room_t4") and Loot.section("tables").has("room_chest_t4"),
 		"room_t4 / room_chest_t4 tables exist")
 

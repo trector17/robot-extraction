@@ -133,9 +133,8 @@ static func _mat(c: Color, metallic: float, rough: float, glow: float = 0.0) -> 
 
 static func _box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = size
-	mi.mesh = bm
+	# rounded trims (graphics pass): edges catch the light like the armour
+	mi.mesh = MeshKit.bevel_box(size, minf(minf(minf(size.x, size.y), size.z) * 0.25, 0.02), 1)
 	mi.material_override = mat
 	mi.position = pos
 	mi.rotation = rot

@@ -96,7 +96,7 @@ func _physics_process(delta: float) -> void:
 	_scan = 0.05
 	for n in get_tree().get_nodes_in_group(Robot.GROUP):
 		var r := n as Robot
-		if r == null or r.dead or r.team == owner_team:
+		if r == null or r.dead or r.team == owner_team or r.untouchable:  # Tyler 12/18 #6
 			continue
 		if r.global_position.distance_to(global_position) <= trigger_radius:
 			trigger()

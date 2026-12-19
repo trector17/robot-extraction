@@ -88,19 +88,25 @@ func refresh() -> void:
 		var pad := _pad()
 		if context == "yard":
 			var p := _player()
-			t = wrap_entries(_raid_text(p != null and p.get("carried_crate") != null, pad))
+			t = wrap_entries(_raid_text(p != null and p.get("carried_crate") != null, pad, p is PlayerRobot and (p as PlayerRobot).can_zoom()))
 		else:
 			t = wrap_entries(build_text(gather_state(), pad, context))
 	if t != text:
 		text = t
 
 
-static func _raid_text(carrying: bool, pad: bool) -> String:
+static func _raid_text(carrying: bool, pad: bool, can_zoom: bool = false) -> String:
 	var entries := [
 		"%s Cargo" % key_for("inventory", pad),
 		"%s Map" % key_for("toggle_map", pad),
 		"hold %s log history" % key_for("log_history", pad),
 	]
+	if pad:
+		entries[2] += " + raid clock"  # no pad button of its own
+	else:
+		entries.append("%s Raid clock" % key_for("raid_info", false))
+		if can_zoom:
+			entries.append("%s Zoom" % zoom_label())
 	if carrying:
 		entries.push_front("%s Drop crate" % key_for("drop_crate", pad))
 	return SEP.join(entries)
@@ -271,6 +277,13 @@ static func move_label(pad: bool) -> String:
 	return joined if joined.length() == 4 else "/".join(ks)
 
 
+## "Wheel" for the default zoom bindings, else both keys.
+static func zoom_label() -> String:
+	var a := key_for("zoom_in", false)
+	var b := key_for("zoom_out", false)
+	return "Wheel" if a == "Wheel up" and b == "Wheel down" else "%s/%s" % [a, b]
+
+
 ## Display label of the first event bound to `action` for the device kind.
 ## Pad: a button / stick / trigger name, or the key label when the action
 ## has no pad input. Keyboard: the key or mouse button. "?" if unbound.
@@ -300,6 +313,8 @@ static func kbm_label(ev: InputEvent) -> String:
 		var k := ev as InputEventKey
 		var code := k.physical_keycode if k.physical_keycode != KEY_NONE else k.keycode
 		var s := OS.get_keycode_string(code)
+		if code == KEY_ALT and k.location == KEY_LOCATION_LEFT:
+			return "Left Alt"
 		return String(KEY_SHORT.get(s, s))
 	if ev is InputEventMouseButton:
 		var b := int((ev as InputEventMouseButton).button_index)

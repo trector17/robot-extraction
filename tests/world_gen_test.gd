@@ -35,8 +35,8 @@ func _count(n: Node) -> int:
 	return c
 
 
-func _ray(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3) -> Dictionary:
-	var q := PhysicsRayQueryParameters3D.create(from, to, 1)
+func _ray(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3, mask: int = 1) -> Dictionary:
+	var q := PhysicsRayQueryParameters3D.create(from, to, mask)
 	return space.intersect_ray(q)
 
 
@@ -106,7 +106,7 @@ func _freeform_checks() -> void:
 			var bp: Vector3 = b["pos"]
 			var d: Vector3 = b["dir"]
 			var half_l := float(b["length"]) * 0.5 + 1.0
-			var bh := _ray(space, bp - d * half_l + Vector3(0, 1.0, 0), bp + d * half_l + Vector3(0, 1.0, 0))
+			var bh := _ray(space, bp - d * half_l + Vector3(0, 1.0, 0), bp + d * half_l + Vector3(0, 1.0, 0), Robot.MOVE_MASK)
 			if not bh.is_empty():
 				blocked_br += 1
 				var co: CollisionObject3D = bh["collider"]
@@ -136,7 +136,7 @@ func _freeform_checks() -> void:
 				var nrm := Vector3(-tng.z, 0, tng.x)
 				var reach := float(w["width"]) * 0.5 + 3.0
 				tested += 1
-				if _ray(space, p - nrm * reach + Vector3(0, 1.0, 0), p + nrm * reach + Vector3(0, 1.0, 0)).is_empty():
+				if _ray(space, p - nrm * reach + Vector3(0, 1.0, 0), p + nrm * reach + Vector3(0, 1.0, 0), Robot.MOVE_MASK).is_empty():
 					leaks += 1
 					leak_at.append(Vector2i(int(p.x), int(p.z)))
 		check(tested >= 20 and leaks == 0, "%s: water blocks robots everywhere but bridge decks (%d spots, %d leaks %s)" % [map_id, tested, leaks, leak_at.slice(0, 6)])

@@ -166,7 +166,7 @@ func _pick_target() -> Robot:
 	var space := get_world_3d().direct_space_state
 	for n in get_tree().get_nodes_in_group(Robot.GROUP):
 		var r := n as Robot
-		if r == null or r.dead or r.team == owner_team:
+		if r == null or r.dead or r.team == owner_team or r.untouchable:  # Tyler 12/18 #6
 			continue
 		var d := r.global_position.distance_to(global_position)
 		if d >= best_d:

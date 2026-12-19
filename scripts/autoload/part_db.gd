@@ -80,6 +80,8 @@ func load_data() -> void:
 	starter_loadout = (data.get("starter_loadout", {}) as Dictionary).duplicate()
 	junkyard_loadout = (data.get("junkyard_loadout", {}) as Dictionary).duplicate()
 	_load_builder_files()
+	for id in parts:
+		HeatModel.normalize_part(parts[id])  # raw heat / cooling -> game numbers (data/mechanics/heat.json)
 
 
 ## Merges every data/builder/*.json file. Keys each file may have:

@@ -149,6 +149,13 @@ static func part_color(part_id: String) -> Color:
 	return tier_color(part_tier(part_id))
 
 
+## THE rarity colour for one copy of a part: its effective tier (refines
+## count). Every screen that paints a copy (Mech Bay build slots, inventory
+## equipped list, stash grid tiles, tooltips, Salvage Bay) uses this tier.
+static func instance_color(inst: Dictionary) -> Color:
+	return tier_color(effective_tier(inst))
+
+
 static func zone_cap(map_id: String, zone: String) -> int:
 	# Deployment's MapDB is the source of truth once it exists.
 	var tree := Engine.get_main_loop() as SceneTree
@@ -679,7 +686,7 @@ static func describe_affix(af: Dictionary) -> String:
 
 static func describe_instance(inst: Dictionary) -> String:
 	var id := String(inst.get("id", ""))
-	var s := "%s [%s] %d%%" % [PartDB.part_name(id), tier_name(part_tier(id)), int(round(float(inst.get("condition", 1.0)) * 100.0))]
+	var s := "%s [%s] %d%%" % [PartDB.part_name(id), tier_name(effective_tier(inst)), int(round(float(inst.get("condition", 1.0)) * 100.0))]
 	var afx: Array = inst.get("affixes", [])
 	if not afx.is_empty():
 		var names: Array[String] = []
@@ -747,7 +754,7 @@ static func describe_drop(d: Dictionary) -> String:
 static func drop_color(d: Dictionary) -> Color:
 	match String(d.get("kind", "")):
 		"part":
-			return part_color(String(d["instance"]["id"]))
+			return instance_color(d["instance"])
 		"item":
 			return tier_color(int(item_info(String(d["id"])).get("tier", 1)))
 		"gadget":

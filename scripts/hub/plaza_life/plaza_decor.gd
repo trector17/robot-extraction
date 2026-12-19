@@ -18,9 +18,9 @@ const PLAQUE_Y := 0.72
 const PLAQUE_LORE := "A siege-walker built from a single salvage run that its pilot, Hollis \"Tusk\" Varga, dragged home through a three-day dust storm. Forty fights, forty wins, and not one part lost to the scrap pile.\n\nWhen Varga retired, the bot was cast in bronze where the old extraction beacon once stood, so every pilot leaving for the Yard walks past it.\n\n\"Bring it home. All of it.\""
 
 const ADS: Array[Dictionary] = [
-	{"title": "LUCKY BOLT CASINO", "sub": "Spin the reels. Chips at the cashier. West side.", "color": Color(1.0, 0.8, 0.2)},
+	{"title": "LUCKY BOLT CASINO", "sub": "Spin the reels. Down the Neon Strip, west.", "color": Color(1.0, 0.8, 0.2)},
 	{"title": "TONIGHT IN THE RING", "sub": "%s  vs  %s   - place your bets", "color": Color(1.0, 0.35, 0.25)},
-	{"title": "ARCADE OPEN 24/7", "sub": "Beat the high score. Win Fame. East side.", "color": Color(0.45, 1.0, 0.6)},
+	{"title": "ARCADE OPEN 24/7", "sub": "Beat the high score. Market Street, east.", "color": Color(0.45, 1.0, 0.6)},
 	{"title": "VENDOR ROW DEALS", "sub": "Fresh salvage, paint and gear. Haggle hard.", "color": Color(0.4, 0.9, 1.0)},
 	{"title": "EXTRACT OR LOSE IT", "sub": "Scrapline Salvage Authority reminds all pilots.", "color": Color(1.0, 0.62, 0.15)},
 ]
@@ -459,7 +459,7 @@ func _build_vents() -> void:
 
 
 func _build_sparks() -> void:
-	for pos in [Vector3(-17.6, 0, -4), Vector3(17.6, 0, -27.0), Vector3(-13.5, 0, 10.8)]:
+	for pos in [Vector3(-17.6, 0, -4), Vector3(-17.4, 0, -20.8), Vector3(-13.5, 0, 10.8)]:   # plaza corners, off the street mouths
 		var pole := Node3D.new()
 		pole.position = pos
 		add_child(pole)
@@ -517,15 +517,16 @@ func _build_drones() -> void:
 # -------------------------------------------------------------------- sky
 func _build_sky() -> void:
 	var glow_specs := [
-		[Vector3(0, 18, -110), 0.0, Color(0.7, 0.25, 0.9)],
-		[Vector3(-108, 16, -20), PI / 2, Color(0.2, 0.5, 1.0)],
-		[Vector3(108, 16, -20), -PI / 2, Color(1.0, 0.35, 0.3)],
-		[Vector3(0, 16, 85), PI, Color(0.3, 0.9, 0.8)],
+		# City glow on the horizon, beyond the hub's outer walls (Hub.BOUNDS).
+		[Vector3(0, 18, -175), 0.0, Color(0.7, 0.25, 0.9)],
+		[Vector3(-160, 16, -40), PI / 2, Color(0.2, 0.5, 1.0)],
+		[Vector3(160, 16, -40), -PI / 2, Color(1.0, 0.35, 0.3)],
+		[Vector3(0, 16, 95), PI, Color(0.3, 0.9, 0.8)],
 	]
 	for s in glow_specs:
 		var mi := MeshInstance3D.new()
 		var q := QuadMesh.new()
-		q.size = Vector2(220, 40)
+		q.size = Vector2(320, 40)
 		mi.mesh = q
 		mi.position = s[0]
 		mi.rotation.y = s[1]
@@ -539,7 +540,7 @@ func _build_sky() -> void:
 		mi.material_override = m
 		add_child(mi)
 		sky_glows.append({"mat": m, "base": c, "phase": rng.randf() * TAU})
-	for p in [Vector3(-62, 0, -80), Vector3(66, 0, -45), Vector3(-40, 0, 70)]:
+	for p in [Vector3(-130, 0, -135), Vector3(135, 0, -80), Vector3(-60, 0, 80)]:   # outside the walls
 		var pivot := Node3D.new()
 		pivot.position = p
 		add_child(pivot)

@@ -452,7 +452,7 @@ func _land() -> void:
 	var hits := 0
 	for n in get_tree().get_nodes_in_group(Robot.GROUP):
 		var t := n as Robot
-		if t == null or t == robot or t.dead or t.team == robot.team or not t.is_inside_tree():
+		if t == null or t == robot or t.dead or t.team == robot.team or t.untouchable or not t.is_inside_tree():
 			continue
 		var to := t.global_position - c
 		to.y = 0.0

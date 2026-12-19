@@ -4,8 +4,9 @@ extends Node3D
 ## containers roll the room's table (cap = room tier) and one of them is
 ## swapped for a strongroom chest. The right key lifts the shutters.
 ##
-## Tier rooms open with any key of opens_tier >= tier (the weakest fitting
-## key is spent). Quest rooms open only with their named key.
+## Tier rooms open only with a key of exactly their tier (Keyring.fits:
+## a higher-tier key never opens, or is spent on, a lower door). Quest rooms
+## open only with their named key.
 ## Data: data/loot/treasure.json "rooms". Placement: DeployWorld.
 
 signal unlocked(room: LockedRoom)
@@ -259,7 +260,16 @@ func usable_key() -> String:
 func needed_key_name() -> String:
 	if is_quest():
 		return Loot.item_name(key_id)
-	return Keyring.key_name_for_tier(tier) + (" or better" if tier < Keyring.max_opens_tier() else "")
+	return Keyring.key_name_for_tier(tier)
+
+
+## Prompt line for a door the player can't open yet. Holding only other-tier
+## keys gets a reminder that keys fit their own tier only.
+func sealed_prompt() -> String:
+	var line := "Sealed: %s. Needs %s" % [room_name, needed_key_name()]
+	if not is_quest() and not Keyring.other_tier_keys(tier).is_empty():
+		line += " (keys only fit their own tier)"
+	return line
 
 
 func unlock(player: Node = null) -> bool:
@@ -453,7 +463,7 @@ class Door extends StaticBody3D:
 	func interact_prompt(_player: Node) -> String:
 		var k := room.usable_key()
 		if k == "":
-			return "Sealed: %s. Needs %s" % [room.room_name, room.needed_key_name()]
+			return room.sealed_prompt()
 		return "Hold [E] to unlock %s with %s" % [room.room_name, Loot.item_name(k)]
 
 	func interact_verb() -> String:

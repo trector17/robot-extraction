@@ -58,13 +58,15 @@ var jury_offer_key: String = ""
 var hover_key: String = ""
 var last_message: String = ""
 var _bag: GridBag
-var map_card: MapCard
 var _slot_rows: Dictionary = {}   # slot -> PanelContainer (drop / click target for parts)
 var _entries: Array = []
 
 # Chassis hold window (Holds): a carried / stashed chassis opened with a
 # double-click shows its own small grid. Items drag between it and the bag.
 var ui_frame: Control
+## Set before adding: shown as a mech-bay tab under the top bar (no
+## full-screen backdrop; the scaled frame fits this screen's rect).
+var embedded: bool = false
 var left_panel: Control
 var hold_panel: PanelContainer
 ## Title bar of the hold window (drag handle).
@@ -126,16 +128,18 @@ func _build() -> void:
 	dim.color = Color(0.02, 0.025, 0.035, 0.9 if mode == "run" else 1.0)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	dim.visible = not embedded
 	add_child(dim)
 
-	var frame := UiScale.frame(self)
+	var frame := UiScale.frame(self, embedded)
 	ui_frame = frame
 	var root := VBoxContainer.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.offset_left = 14
-	root.offset_top = 14
-	root.offset_right = -14
-	root.offset_bottom = -14
+	var pad := 0 if embedded else 14
+	root.offset_left = pad
+	root.offset_top = pad
+	root.offset_right = -pad
+	root.offset_bottom = -pad
 	root.add_theme_constant_override("separation", 8)
 	frame.add_child(root)
 
@@ -248,12 +252,6 @@ func _build() -> void:
 		hover_key = k
 		_refresh_details())
 	gs.add_child(grid)
-	if mode == "garage" and not _home_hangar:
-		# Selected deployment map under the stash (same card as the bay's right column).
-		map_card = MapCard.new()
-		map_card.cycle_requested.connect(_cycle_map)
-		rv.add_child(map_card)
-		map_card.show_map(GameState.current_deploy_map())
 	var dp := PanelContainer.new()
 	dp.add_theme_stylebox_override("panel", Style.box(Style.PANEL_LIGHT, Style.BORDER, 1, 4, 8))
 	rv.add_child(dp)
@@ -463,19 +461,6 @@ func move_hold_window(pos: Vector2) -> void:
 
 
 # ----------------------------------------------------------------- data
-## Steps the deploy map through unlocked maps (dir 1 / -1), like the bay's MAP button.
-func _cycle_map(dir: int) -> void:
-	var ids := MapDB.map_ids()
-	var i := ids.find(GameState.current_deploy_map())
-	for step in range(1, ids.size() + 1):
-		var nid := String(ids[posmod(i + step * (1 if dir >= 0 else -1), ids.size())])
-		if GameState.map_unlocked(nid):
-			GameState.set_deploy_map(nid)
-			break
-	if map_card:
-		map_card.show_map(GameState.current_deploy_map())
-
-
 func is_run() -> bool:
 	return mode == "run"
 
@@ -524,7 +509,7 @@ func refresh() -> void:
 		_entries = InvItems.stash_entries()
 		_bag = InvItems.stash_bag(_entries, GameState.stash_layout)
 		GameState.stash_layout = _bag.layout_dict()
-		capacity_label.text = "%d parts · %d mods · %d Scrap" % [GameState.inventory.size() - GameState.equipped_instances().size(), GameState.attachments.size(), GameState.scrap]
+		capacity_label.text = "%d parts · %d mods · %d Scrap" % [_entries.filter(func(e: Dictionary) -> bool: return String(e["kind"]) == "part").size(), GameState.attachments.size(), GameState.scrap]
 		grid_title.text = "STASH"
 	_refresh_hold()
 	if held_key != "" and side_of(held_key) != held_src:
@@ -644,6 +629,8 @@ func _refresh_slots() -> void:
 	var held := entry(held_key)
 	_slot_rows.clear()
 	for slot in PartDB.SLOTS:
+		if slot == "weapon_r":
+			slots_box.add_child(_swap_arms_button(lo))
 		var id := String(lo.get(slot, ""))
 		var row := PanelContainer.new()
 		var target := part_fits_slot(held, slot)
@@ -668,7 +655,9 @@ func _refresh_slots() -> void:
 			continue
 		var inst: Dictionary = insts.get(slot, {})
 		h.add_child(ItemIconRect.make("part", id, Vector2(36, 28), InvItems.part_size(id)))
-		var nm := Style.label(PartDB.part_name(id), 15, Style.tier_color(int(PartDB.get_part(id).get("tier", 0))))
+		# Same tier, pips and colour as the Mech Bay build slots (refines count).
+		var shown_t := Style.part_tier(id, inst)
+		var nm := Style.label("%s %s" % [A11y.pips(shown_t), PartDB.part_name(id)], 15, Style.tier_color(shown_t))
 		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		nm.clip_text = true
 		h.add_child(nm)
@@ -710,12 +699,52 @@ func _refresh_slots() -> void:
 			sh.add_child(_socket_button(inst, String(s), true, held))
 
 
+## Slim button between the L ARM and R ARM rows.
+func _swap_arms_button(lo: Dictionary) -> Button:
+	var b := Style.button("⇄ SWAP ARMS", 12)
+	b.name = "SwapArms"
+	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	for st in ["normal", "hover", "pressed", "disabled"]:
+		var sb: StyleBoxFlat = Style.box(Style.PANEL_LIGHT, Style.ACCENT if st == "hover" else Style.BORDER, 1, 4, 10)
+		sb.content_margin_top = 0  # slim: every slot must still fit without scrolling
+		sb.content_margin_bottom = 0
+		b.add_theme_stylebox_override(st, sb)
+	b.disabled = String(lo.get("weapon_l", "")) == "" and String(lo.get("weapon_r", "")) == ""
+	b.tooltip_text = "No weapons fitted to swap." if b.disabled else "Trade the left and right arm. Mods, damage and cooldowns move with each weapon."
+	b.pressed.connect(swap_arms)
+	return b
+
+
+## Trades the two arms: on the live robot in a raid, on the build in the bay.
+func swap_arms() -> String:
+	var err := FieldSwap.swap_arms(player) if is_run() else GameState.swap_arms()
+	if err != "":
+		_msg(err, false)
+		return err
+	if is_run():
+		_msg(FieldSwap.last_message)
+	else:
+		GameState.save_game()
+		_msg("Swapped the left and right arm.")
+	SoundKit.cue("part_fit", -6.0, 0.9, 0.1)
+	refresh()
+	return ""
+
+
 func _socket_button(inst: Dictionary, socket: String, is_equipped: bool, held: Dictionary) -> Button:
 	var mods := Attachments.mods_of(inst)
 	var a: Dictionary = mods.get(socket, {})
 	var label := "%s: %s" % [Attachments.socket_label(socket), Attachments.att_name(String(a["id"])) if not a.is_empty() else "—"]
 	var b := Style.button(label, 12)
-	b.custom_minimum_size = Vector2(0, 26)
+	b.custom_minimum_size = Vector2(0, 20)
+	# Slim, like the swap-arms button: heads have mod sockets too, and every
+	# slot row must still fit on screen without scrolling.
+	for st in ["normal", "hover", "pressed", "disabled"]:
+		var sb := b.get_theme_stylebox(st).duplicate() as StyleBox
+		if sb != null:
+			sb.content_margin_top = 1
+			sb.content_margin_bottom = 1
+			b.add_theme_stylebox_override(st, sb)
 	if not a.is_empty():
 		b.tooltip_text = "%s\n%s%s\nClick to take it off." % [Attachments.att_name(String(a["id"])), Attachments.describe(String(a["id"])),
 			"\nFound this run: secured only if you extract." if bool(a.get("found", false)) else ""]
@@ -1444,6 +1473,7 @@ func equip_key(key: String, want_slot: String = "") -> String:
 	var tier := int(PartDB.get_part(String(e["id"])).get("tier", 0))
 	var jury := jury_offer_key == key and HomeBase.can_jury_rig(tier)
 	jury_offer_key = ""
+	var before := GameState.equipped.duplicate()
 	var err := GameState.equip(slot, key, jury)
 	if err != "" and not jury and err == HomeBase.tier_block_reason(tier) and HomeBase.can_jury_rig(tier) and GameState.equipped_slot(key) == "":
 		jury_offer_key = key
@@ -1452,9 +1482,13 @@ func equip_key(key: String, want_slot: String = "") -> String:
 		refresh()
 		return err
 	if err == "":
+		# Tyler 12/18: the part this one bumped goes to the stash without its mods.
+		var moved := GameState.strip_removed_mods(before)
+		var bumped := String(before.get(slot, ""))
+		var mods_note := " Unequipped %s; %s." % [PartDB.part_name(String(GameState.get_instance(bumped).get("id", ""))), GameState.mods_moved_text(moved)] if moved > 0 and bumped != "" and bumped != key else ""
 		GameState.save_game()
-		_msg("%s %s (%s).%s" % ["Jury-rigged" if GameState.is_jury_rigged(key) else "Equipped", PartDB.part_name(String(e["id"])), PartDB.SLOT_LABELS[slot],
-			" Its hold was emptied into the stash." if inside > 0 else (" Affixes off, condition capped at %d%%." % int(HomeBase.JURY_CONDITION_CAP * 100.0) if GameState.is_jury_rigged(key) else "")])
+		_msg("%s %s (%s).%s%s" % ["Jury-rigged" if GameState.is_jury_rigged(key) else "Equipped", PartDB.part_name(String(e["id"])), PartDB.SLOT_LABELS[slot],
+			" Its hold was emptied into the stash." if inside > 0 else (" Affixes off, condition capped at %d%%." % int(HomeBase.JURY_CONDITION_CAP * 100.0) if GameState.is_jury_rigged(key) else ""), mods_note])
 		held_key = ""
 		selected_key = ""
 	else:
@@ -1468,10 +1502,17 @@ func unequip_slot(slot: String) -> String:
 		var msg := "%s is required. Equip a replacement from the stash instead." % PartDB.SLOT_LABELS[slot]
 		_msg(msg, false)
 		return msg
+	var uid := String(GameState.equipped.get(slot, ""))
+	var before := GameState.equipped.duplicate()
 	var err := GameState.equip(slot, "")
 	if err == "":
+		var moved := GameState.strip_removed_mods(before)  # Tyler 12/18: mods come off too
 		GameState.save_game()
-		_msg("%s moved to the stash." % PartDB.SLOT_LABELS[slot])
+		var mods := GameState.mods_moved_text(moved)
+		if uid == "":
+			_msg("%s is already empty." % PartDB.SLOT_LABELS[slot])
+		else:
+			_msg("Unequipped %s%s." % [PartDB.part_name(String(GameState.get_instance(uid).get("id", ""))), "; " + mods if mods != "" else " to the stash"])
 	else:
 		_msg(err, false)
 	refresh()

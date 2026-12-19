@@ -80,7 +80,7 @@ static func owned_tools() -> Array[String]:
 static func tool_block_reason(tool: String, tier: int) -> String:
 	if LootVault.tool_charges(tool) <= 0:
 		return "You have no %s charges." % Loot.item_name(tool)
-	if tool_opens(tool) < tier:
+	if tool_opens(tool) != tier:
 		return "%s can't open %s (needs %s)." % [Grammar.a_(Loot.item_name(tool), true), Grammar.a_(Loot.crate_name(tier)), Grammar.a_(Loot.item_name(LootVault.tool_needed_for(tier)))]
 	return ""
 
@@ -401,7 +401,7 @@ func _refresh_pegboard() -> void:
 		var tl := HomeKit.label(peg_root, p + Vector3(0, -0.27, 0.0), "%s  x%d" % [nm.to_upper(), charges], Color(0.1, 0.07, 0.04), 30, 0.0012)
 		tl.outline_size = 0
 		HomeKit.box(peg_root, Vector3(0.05, 0.012, 0.004), p + Vector3(0, -0.31, 0.0), HomeKit.glow(col, 2.0))
-		var tip := "%s: %d charge%s, opens up to %s" % [nm, charges, "" if charges == 1 else "s", Loot.crate_name(tool_opens(id))]
+		var tip := "%s: %d charge%s, opens %s only" % [nm, charges, "" if charges == 1 else "s", Loot.crate_name(tool_opens(id))]
 		if tier > 0:
 			var why := tool_block_reason(id, tier)
 			tip = ("Use the %s (%d left)" % [nm, charges]) if why == "" else why
@@ -423,7 +423,7 @@ func _update_status() -> void:
 	match phase:
 		"loaded":
 			var tier := _vice_tier()
-			status_label.text = "%s in the vice. Pick a tool (needs %s or better)." % [Loot.crate_name(tier), Loot.item_name(LootVault.tool_needed_for(tier))]
+			status_label.text = "%s in the vice. Pick a tool (needs %s; tools only fit their own tier)." % [Loot.crate_name(tier), Loot.item_name(LootVault.tool_needed_for(tier))]
 		"opening":
 			status_label.text = "Cracking..."
 		"done":

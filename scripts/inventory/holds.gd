@@ -21,9 +21,10 @@ extends RefCounted
 ##   }
 ##
 ## Rules: no chassis inside a chassis (one level deep, like Tarkov's "no
-## backpack in a backpack"), keys stay on the keyring, tools aren't grid
-## items. Equipping a chassis or selling / scrapping it empties its hold into
-## the stash first (GameState.equip / remove_part).
+## backpack in a backpack"). Keys and tools may go in: Keyring finds keys in
+## holds, and an extract unpacks every hold (HoldStock), which puts tools on
+## the tool rack. Equipping a chassis or selling / scrapping it empties its
+## hold into the stash first (GameState.equip / remove_part).
 ##
 ## Grid keys of things inside a hold start with KEY_PREFIX so they can never
 ## clash with keys in the bag or stash on the same screen.
@@ -158,13 +159,7 @@ static func accept_error(container: Dictionary, e: Dictionary) -> String:
 				return "A chassis can't go inside another chassis."
 			if e.get("ref") is Dictionary and e["ref"] == container:
 				return "It can't go inside itself."
-		"item":
-			var t := String(Loot.item_info(String(e.get("id", ""))).get("type", ""))
-			if t == "key":
-				return "Keys stay on your keyring."
-			if t == "tool":
-				return "Tools go on the tool rack."
-		"attachment":
+		"item", "attachment":
 			pass
 		_:
 			return "That can't go in a hold."

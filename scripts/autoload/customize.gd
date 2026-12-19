@@ -88,11 +88,12 @@ func save_loadout(i: int, loadout_name: String = "") -> Dictionary:
 		"paint": robot_paint.duplicate(true), "jury": jury, "perks": Progression.perk_snapshot()}
 	# A part belongs to one stored robot: storing the build here moves its
 	# parts out of any other bay. A bay left with none of its parts was the
-	# same robot, so storing here moved it and that bay empties.
+	# same robot, so storing here moved it and that bay empties. Templates own
+	# no parts: they neither take them from a bay nor lose them to one.
 	var moved_from: Array = []
 	for j in LOADOUT_SLOTS:
 		var other := get_loadout(j)
-		if j == i or other.is_empty():
+		if j == i or other.is_empty() or GameState.is_template(i) or GameState.is_template(j):
 			continue
 		var oeq: Dictionary = other.get("equipped", {})
 		var had := 0
@@ -185,9 +186,11 @@ func apply_loadout(i: int, with_paint: bool = true, jury_blocked: bool = false, 
 				(out["unheld"] as Array).append(_unheld_text(held))
 				inst = GameState.get_instance(Holds.take_out_part(want_uid))
 				want_uid = String(inst.get("uid", ""))
+		var wb := GameState.stored_bay(want_uid)
+		var elsewhere := wb >= 0 and wb != i and wb != GameState.active_bay() and not GameState.is_equipped(want_uid)
 		if want_id == "":
 			plan[s] = ""
-		elif not inst.is_empty() and String(inst.get("id", "")) == want_id:
+		elif not inst.is_empty() and String(inst.get("id", "")) == want_id and not elsewhere:
 			plan[s] = want_uid
 		else:
 			plan[s] = "?" + want_id
@@ -311,7 +314,9 @@ func release_part(uid: String) -> int:
 func dedupe_part_claims() -> Array[String]:
 	_ensure_loadouts()
 	var notes: Array[String] = []
-	var home := GameState.active_bay()
+	# Every saved loadout counts here: HubState (which bays are built) loads
+	# after this.
+	var home := GameState.active_bay(true)
 	var keeper := {}   # uid -> bay that keeps it
 	var lost: Array = []   # [bay, slot, part id]
 	for i in LOADOUT_SLOTS:
@@ -337,7 +342,7 @@ func dedupe_part_claims() -> Array[String]:
 		var best_score := -1.0
 		for inst in GameState.instances_of(id):
 			var iu := String(inst["uid"])
-			if keeper.has(iu) or GameState.is_equipped(iu) or GameState.stored_bay(iu) >= 0:
+			if keeper.has(iu) or GameState.is_equipped(iu) or GameState.stored_bay(iu, true) >= 0:
 				continue
 			var score := float(inst.get("condition", 1.0)) + int(inst.get("stars", 0)) + int(inst.get("refine", 0))
 			if score > best_score:

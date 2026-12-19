@@ -63,8 +63,11 @@ You see through the robot's optics (headset view) by default. Press **V** (or **
 | Lift a locked crate | E (hold) | A (hold) |
 | Drop a carried crate | G | R3 (right stick click) |
 | Run log history (hold) | L | L3 (left stick click) |
+| Show the raid clock and exits for 10 s | Left Alt | L3 (with the run log) |
+| Zoom in / out (needs a working gun arm with an Optic mod) | Wheel up / down | — |
 | Inventory (cargo grid, mods) | Tab or I | D-pad down |
 | Tactical map | M | D-pad up |
+| Mission tracker: full checklist (missions tracked in the mech bay MISSIONS screen) | J | open the tactical map (D-pad up) |
 | Use gadget in belt slot 1-4 (hold to aim a throw, release to throw) | 1 / 2 / 3 / 4 | Hold View + D-pad up / right / down / left |
 | Select next gadget / previous | Q | D-pad right / D-pad left |
 | Use the selected gadget (hold to aim, release to throw) | F | RB |
@@ -85,7 +88,7 @@ Tuning for camera, sensitivity, dash and per-locomotion momentum is in `data/mec
 2. **Build.** Walk to the row of **link pods** along the south wall and press **E** on a free one (pods marked IN USE are taken by other pilots). You sit down, the visor drops, and the **mech bay** opens. Click a slot, pick a part from the stash, and watch the weight, power and heat budgets. The AI chip slot and your companion bot's logic chips are in here too. The Pilot Bay's shared frame fits parts up to **Standard** tier. A higher-tier part shows its lock: click it twice to **jury-rig** it one tier up, with its affixes off and its condition capped.
 3. **Link in.** Pick a map with the **MAP** button (Rustfield to start; Smelter Row opens after 2 extracts), check the pre-deploy strip above **LINK IN**, then click **LINK IN**. You drop into the south end of the map. Press **M** for the map.
 4. **Raid the Outer Yard.** Drive into a town and enter a building (its roof hides). **Tap E** on bags, boxes, lockers and safes to open them; what's inside is searched item by item in the loot window. Fight rogue bot squads, and saw parts off to get them intact. Strip the wrecks. You can wear parts you find straight away from the inventory (**Tab**).
-5. **Watch the raid clock.** A raid lasts **30 minutes** (timer at the top of the screen). The three Outer Yard beacons go dark one by one at 20, 15 and 10 minutes left, in a random order each run, each with a 60 s warning. After the last one closes, only Red Yard lifts can get you out. At 0:00 the link is severed.
+5. **Watch the raid clock.** A raid lasts **30 minutes** (press **Left Alt** to see the timer for 10 seconds). The three Outer Yard beacons go dark one by one at 20, 15 and 10 minutes left, in a random order each run, each with a 60 s warning. After the last one closes, only Red Yard lifts can get you out. At 0:00 the link is severed.
 6. **Extract.** Stand on an open green Outer Yard beacon for 5 seconds. You wake up in the mech bay, and **LAST RUN** lists what you banked, the XP you earned and any **Fame**.
 7. **Unplug.** Click **Unplug: back to the Pilot Bay**. Take locked crates to the **crate counter** on the Pilot Bay's north wall: the clerk cracks any tier for a fee, and much less if you carry a cracking tool that fits. Then follow the coloured floor lines from the **Plaza directory** board outside the roller door.
 8. **Sell and spend.** **Gearhead's** on **Vendor Row** buys parts, valuables and collection sets at full price, one copy at a time, so you choose exactly what goes. (The **Salvage Bay** in the mech bay is a remote fence that pays 60%.) Buy parts at Gearhead's, Red Yard supplies at the Quartermaster, enter a **Ranked Ring** fight, bet Chips at the casino, or play the arcade.
@@ -148,7 +151,7 @@ The garage is a full mech bay: 89 parts across 6 slots (chassis, locomotion, two
 - **Extraction.** Open Outer Yard beacons take a 5 s hold. Red Yard lifts must be **called in**: stand on one to fire a flare that everyone sees, it opens after 60 s, and stays open for 30 s. A lift call that can't arrive before 0:00 is refused.
 - **Death rules by zone.** In the Outer Yard you lose the haul and keep your equipped parts (worn). In the Red Yard you also lose your equipped parts, except the ones carrying a **Recall Tag** (you choose them in the mech bay). Junkyard bots never lose anything. Quitting, closing the game or crashing mid-run counts as a severed link and applies the same rule.
 - **Weather and day/night.** Clear, overcast, rain (cools your bot faster), fog, dust storms (scanner degraded) and thunderstorms with lightning that damages anything it hits. Weather cuts how far bots can see you.
-- **Minimap** in the corner (rotates with you, shows bots within scanner range) and a **tactical map on M**.
+- **Minimap** in the bottom-left corner (rotates with you, shows bots within scanner range) and a **tactical map on M**.
 - About 220 searchable containers and guarded locked crates are spread across the map (see Loot below).
 
 **Tune it** in `data/maps.json`: map size, districts, building and cover counts, enemy rosters per zone, rival pilots, alert waves, extracts, weather and death rules. Module interfaces are in `docs/deployment-interfaces.md`.
@@ -233,7 +236,7 @@ Red Yard elites put up a Bulwark when hurt, the Vault Warden pulses you when you
 
 - **Six rarity tiers** (Junk, Scrap, Standard, Refined, Legendary, Mystic) with rarity-coloured pickups. Higher tiers roll **affixes** that modify a part's stats, and each part instance keeps its own condition and affixes.
 - **Searchable containers** across the map: duffel bags, field packs, cardboard boxes, supply crates, toolboxes, lockers, server racks, wall safes and scrap heaps. Tap E to open one (it raises the alert level); the loot window then searches its contents one item at a time, rarer items taking longer. Nothing ever spills on the ground: what doesn't fit in your bag stays inside to take later.
-- **Locked crates** come in five rarities: Rust (green), Steel (blue), Cipher (purple), Encrypted (orange) and Null (red). They sit in guarded spots. Carrying one slows you down and takes up an arm. Drop it with **G** to fight. Extract with it, then have it cracked at the **Pilot Bay crate counter** (any tier, for a fee; the fee drops a lot if you carry a tool that fits) or, once you own a home, at your **Workbench** for free with your own tool of equal or higher tier (Pry Bar, Arc Cutter, Cipher Spike, Codebreaker, Null Key).
+- **Locked crates** come in five rarities: Rust (green), Steel (blue), Cipher (purple), Encrypted (orange) and Null (red). They sit in guarded spots. Carrying one slows you down and takes up an arm. Drop it with **G** to fight. Extract with it, then have it cracked at the **Pilot Bay crate counter** (any tier, for a fee; the fee drops a lot if you carry the tool for that tier) or, once you own a home, at your **Workbench** for free with your own tool of the same tier (Pry Bar for Rust, Arc Cutter for Steel, Cipher Spike for Cipher, Codebreaker for Encrypted, Null Key for Null; a tool never opens a crate of another tier).
 - **Wreck pockets:** destroyed bots can carry bonus parts and valuables on top of their own parts.
 - **Selling.** **Gearhead's** on Vendor Row is the full-price buyer: parts (one copy at a time, priced by condition, refine, stars and affixes), valuables and collection sets. The **Salvage Bay** in the mech bay is a remote fence that pays 60% of that. It also shows your crate vault (and where each crate can be cracked), crafts and sells cracking tools, and sells vault slots. Break parts down for Scrap at the Workshop or Recycler (one price everywhere).
 
@@ -294,6 +297,7 @@ godot --headless --path . res://tests/flow_test.tscn    # end-to-end: hub → li
 | `nemesis_test` | Callsigns (deterministic, unique), roster save/load (and old saves), trait AI hooks, a real Red Yard run: rival kills you and steals the actual part, nemesis returns announced with it fitted, kill them and recover it, bounty paid only on extract, revenge, retirement, Wanted board in the Base |
 | `gadgets_test` | Gadget data, belt save/load (and old saves), every gadget effect, garage panel, a scripted run with keys (lost on death, kept on extract) |
 | `abilities_test` | Core ability data and core mapping (with fallbacks), every ability's effect on real robots, cooldowns and heat gate, AI use (elites, boss, rivals), garage tooltip, a scripted run with the C key (112 checks) |
+| `heat_test` | Heat balance: weapon heat by tier, cooling knee, chassis heat capacity, the mech bay forecast against a real robot holding both triggers, overheat-time targets, bay and tooltip heat text |
 | `snapshot_diff_test` | The visual snapshot pixel diff, thresholds and report |
 
 **Visual regression snapshots** (local only, needs a renderer): `tests/visual/snapshot.sh compare` renders 13 fixed scenes (fixed seeds and cameras) and compares them with `tests/visual/baseline/`, writing a report with per-image pixel differences and diff images. See [docs/visual-snapshots.md](docs/visual-snapshots.md).

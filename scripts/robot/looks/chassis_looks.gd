@@ -10,7 +10,7 @@ const LOOKS: Array[String] = [
 	"rollcage",    # Scrap: open tube roll cage round an exposed engine block (Scrapper Cage)
 	"carapace",    # Refined: overlapping slag-cast beetle shell plates (Slag Bulwark)
 	"citadel",     # Legendary: castle keep with crenellated battlements and arrow slits (Bastion Hull)
-	"spearhead",   # Legendary: long ram prow, swept canards, twin intakes (Vanguard Shell)
+	"spearhead",   # Legendary: glacis ram prow, swept canards, twin intakes (Vanguard Shell)
 	"vault",       # Mystic: walk-in vault door torso with a spinning locking wheel (Warden's Aegis)
 	"hollow_obelisk",   # Mystic: four tapering pillars round an empty middle with a floating eye-core (The Hollow Monolith)
 	# More Parts (2026-12-19):
@@ -123,9 +123,9 @@ static func _citadel(pv: Node3D, w: float, h: float, d: float, col: Color, eye: 
 
 static func _spearhead(pv: Node3D, w: float, h: float, d: float, col: Color, eye: Color) -> void:
 	B.add_plate(pv, Vector3(w * 0.62, h * 0.6, d * 0.78), Vector3(0, 0, d * 0.08), col, "primary")
-	# Long ram prow: a four-sided spike pointing forward.
-	B.add_cone(pv, h * 0.32, 0.0, d * 1.1, Vector3(0, -h * 0.02, -d * 0.82), Vector3(-PI / 2, 0, PI / 4), col.lightened(0.08), false, 4)
-	B.add_cone(pv, h * 0.12, 0.0, d * 0.5, Vector3(0, -h * 0.02, -d * 1.2), Vector3(-PI / 2, 0, PI / 4), B.STEEL, false, 4)
+	# Ram prow: a flat glacis plate sloping forward and down, capped by a steel ram bar.
+	B.add_plate(pv, Vector3(w * 0.56, 0.08, d * 0.6), Vector3(0, h * 0.05, -d * 0.5), col.lightened(0.08), "secondary", Vector3(-0.45, 0, 0))
+	B.add_plate(pv, Vector3(w * 0.6, h * 0.1, 0.1), Vector3(0, h * 0.05 - d * 0.13, -d * 0.78), B.STEEL, "none")
 	B.add_plate(pv, Vector3(0.04, h * 0.3, d * 0.9), Vector3(0, h * 0.25, -d * 0.4), col.darkened(0.45), "trim", Vector3(-0.28, 0, 0))   # spine fin
 	# Swept canards.
 	for sx in [-1.0, 1.0]:

@@ -79,6 +79,11 @@ static func _finish(mi: MeshInstance3D, parent: Node3D, pos: Vector3, color: Col
 		var pm := mi.material_override as StandardMaterial3D
 		if not pm.emission_enabled and String(pm.get_meta("surface_family", "")) != "paint":
 			SurfaceMats.detail_family(pm, "paint")
+	# dark trim plates read as glossy gunmetal instead of matte rubber
+	elif role == "trim" and fam_hint == "" and mi.material_override is StandardMaterial3D:
+		var tm := mi.material_override as StandardMaterial3D
+		if not tm.emission_enabled and String(tm.get_meta("surface_family", "")) == "rubber":
+			SurfaceMats.detail_family(tm, "gunmetal")
 	mi.set_meta("base_color", color)
 	mi.set_meta("paint_role", role)
 	parent.add_child(mi)

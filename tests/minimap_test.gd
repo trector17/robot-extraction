@@ -114,9 +114,9 @@ func _run() -> void:
 	var full: Control = mm.get_node("FullMap")
 	check(corner.visible and not full.visible, "corner map shown, full map hidden")
 	check(absf(corner.size.x - Minimap.CORNER_SIZE) < 1.0, "corner map is %d px" % int(corner.size.x))
-	var vw := get_viewport().get_visible_rect().size.x
-	check(absf(corner.get_global_rect().end.x - (vw - 16.0)) < 1.0 and absf(corner.get_global_rect().position.y - Minimap.CORNER_TOP) < 1.0,
-		"corner map anchored top-right under the HUD (%s)" % corner.get_global_rect())
+	var vh := get_viewport().get_visible_rect().size.y
+	check(absf(corner.get_global_rect().position.x - 16.0) < 1.0 and absf(corner.get_global_rect().end.y - (vh - 16.0)) < 1.0,
+		"corner map anchored bottom-left (%s)" % corner.get_global_rect())
 	var blips: Array = mm._blips(false)
 	var kinds := {}
 	for b in blips:

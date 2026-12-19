@@ -649,6 +649,8 @@ func _refresh_slots() -> void:
 	var held := entry(held_key)
 	_slot_rows.clear()
 	for slot in PartDB.SLOTS:
+		if slot == "weapon_r":
+			slots_box.add_child(_swap_arms_button(lo))
 		var id := String(lo.get(slot, ""))
 		var row := PanelContainer.new()
 		var target := part_fits_slot(held, slot)
@@ -713,6 +715,38 @@ func _refresh_slots() -> void:
 		v.add_child(sh)
 		for s in sockets:
 			sh.add_child(_socket_button(inst, String(s), true, held))
+
+
+## Slim button between the L ARM and R ARM rows.
+func _swap_arms_button(lo: Dictionary) -> Button:
+	var b := Style.button("⇄ SWAP ARMS", 12)
+	b.name = "SwapArms"
+	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	for st in ["normal", "hover", "pressed", "disabled"]:
+		var sb: StyleBoxFlat = Style.box(Style.PANEL_LIGHT, Style.ACCENT if st == "hover" else Style.BORDER, 1, 4, 10)
+		sb.content_margin_top = 0  # slim: every slot must still fit without scrolling
+		sb.content_margin_bottom = 0
+		b.add_theme_stylebox_override(st, sb)
+	b.disabled = String(lo.get("weapon_l", "")) == "" and String(lo.get("weapon_r", "")) == ""
+	b.tooltip_text = "No weapons fitted to swap." if b.disabled else "Trade the left and right arm. Mods, damage and cooldowns move with each weapon."
+	b.pressed.connect(swap_arms)
+	return b
+
+
+## Trades the two arms: on the live robot in a raid, on the build in the bay.
+func swap_arms() -> String:
+	var err := FieldSwap.swap_arms(player) if is_run() else GameState.swap_arms()
+	if err != "":
+		_msg(err, false)
+		return err
+	if is_run():
+		_msg(FieldSwap.last_message)
+	else:
+		GameState.save_game()
+		_msg("Swapped the left and right arm.")
+	SoundKit.cue("part_fit", -6.0, 0.9, 0.1)
+	refresh()
+	return ""
 
 
 func _socket_button(inst: Dictionary, socket: String, is_equipped: bool, held: Dictionary) -> Button:

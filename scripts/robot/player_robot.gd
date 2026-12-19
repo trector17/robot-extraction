@@ -533,9 +533,9 @@ func add_cargo_attachment(att: Dictionary) -> bool:
 
 ## Rebuilds the robot after a field part swap (FieldSwap.wear): body,
 ## hitboxes, stats, locomotion feel, camera head height and core ability.
-func refit(new_loadout: Dictionary, new_insts: Dictionary, hp_ratios: Dictionary = {}) -> void:
+func refit(new_loadout: Dictionary, new_insts: Dictionary, hp_ratios: Dictionary = {}, moved: Dictionary = {}) -> void:
 	var old_core := String(loadout.get("core", ""))
-	super(new_loadout, new_insts, hp_ratios)
+	super(new_loadout, new_insts, hp_ratios, moved)
 	cargo_capacity = int(stats.get("cargo", cargo_capacity)) + Perks.cargo_bonus()  # progression: Cargo Lattice
 	if parts.has("legs"):
 		loco_type = String((parts["legs"]["data"] as Dictionary).get("type", "wheels"))

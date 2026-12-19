@@ -551,6 +551,7 @@ func end_run(extracted: bool) -> void:
 	if run_over:
 		return
 	run_over = true
+	ToastGate.hold(self)  # no toasts over the run-end screens
 	var xpd := RunTracker.run_ended(self, extracted)  # progression: bank pilot XP before the haul is cleared
 	var streak: Dictionary = xpd.get("streak", {})  # C58: extract streak result
 	player.controls_enabled = false

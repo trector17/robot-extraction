@@ -188,19 +188,31 @@ func _build_body() -> void:
 ## Rebuilds the robot with a new loadout mid-run (field part swaps). Parts in
 ## slots that keep the same instance keep their health and destroyed state;
 ## a newly fitted part starts at `hp_ratios[slot]` (default healthy).
-func refit(new_loadout: Dictionary, new_insts: Dictionary, hp_ratios: Dictionary = {}) -> void:
+## `moved` (old slot -> new slot, e.g. an arm swap) carries a part's health,
+## destroyed state, cooldown and weapon state along to its new slot.
+func refit(new_loadout: Dictionary, new_insts: Dictionary, hp_ratios: Dictionary = {}, moved: Dictionary = {}) -> void:
 	var keep := {}
 	for slot in parts:
-		if String(new_loadout.get(slot, "")) == String(parts[slot]["id"]) and new_insts.get(slot, {}) == part_instances.get(slot, {}):
+		if moved.has(slot) or String(new_loadout.get(slot, "")) == String(parts[slot]["id"]) and new_insts.get(slot, {}) == part_instances.get(slot, {}):
 			var p: Dictionary = parts[slot]
-			keep[slot] = {"ratio": clampf(float(p["hp"]) / maxf(1.0, float(p["max_hp"])), 0.0, 1.0), "destroyed": bool(p["destroyed"])}
+			keep[moved.get(slot, slot)] = {"ratio": clampf(float(p["hp"]) / maxf(1.0, float(p["max_hp"])), 0.0, 1.0), "destroyed": bool(p["destroyed"])}
 	# Weapon state can hold beam / flame nodes parented to old muzzles.
 	for ws in weapons.state.values():
 		for k in ["beam", "flame"]:
 			var n: Variant = (ws as Dictionary).get(k)
 			if n is Node and is_instance_valid(n):
 				(n as Node).queue_free()
+	var moved_state := {}
+	var moved_cd := {}
+	for slot in moved:
+		moved_cd[moved[slot]] = float(cooldowns.get(slot, 0.0))
+		if weapons.state.has(slot):
+			var ws: Dictionary = weapons.state[slot]
+			ws.merge({"beam": null, "flame": null, "charging": false, "charge": 0.0}, true)  # nodes died with the old arm
+			moved_state[moved[slot]] = ws
 	weapons.state.clear()
+	weapons.state.merge(moved_state)
+	cooldowns.merge(moved_cd, true)
 	# Tear down the old body.
 	if visual_root:
 		remove_child(visual_root)
@@ -235,6 +247,8 @@ func refit(new_loadout: Dictionary, new_insts: Dictionary, hp_ratios: Dictionary
 					_tint_pivot(pivots[slot], 0.75)
 				else:
 					(pivots[slot] as Node3D).visible = false
+			elif not moved.is_empty() and float(p["hp"]) < float(p["max_hp"]):
+				_update_tint(slot)  # battle damage stays visible on the rebuilt body
 	refitted.emit()
 
 

@@ -1444,6 +1444,7 @@ func equip_key(key: String, want_slot: String = "") -> String:
 	var tier := int(PartDB.get_part(String(e["id"])).get("tier", 0))
 	var jury := jury_offer_key == key and HomeBase.can_jury_rig(tier)
 	jury_offer_key = ""
+	var before := GameState.equipped.duplicate()
 	var err := GameState.equip(slot, key, jury)
 	if err != "" and not jury and err == HomeBase.tier_block_reason(tier) and HomeBase.can_jury_rig(tier) and GameState.equipped_slot(key) == "":
 		jury_offer_key = key
@@ -1452,9 +1453,13 @@ func equip_key(key: String, want_slot: String = "") -> String:
 		refresh()
 		return err
 	if err == "":
+		# Tyler 12/18: the part this one bumped goes to the stash without its mods.
+		var moved := GameState.strip_removed_mods(before)
+		var bumped := String(before.get(slot, ""))
+		var mods_note := " Unequipped %s; %s." % [PartDB.part_name(String(GameState.get_instance(bumped).get("id", ""))), GameState.mods_moved_text(moved)] if moved > 0 and bumped != "" and bumped != key else ""
 		GameState.save_game()
-		_msg("%s %s (%s).%s" % ["Jury-rigged" if GameState.is_jury_rigged(key) else "Equipped", PartDB.part_name(String(e["id"])), PartDB.SLOT_LABELS[slot],
-			" Its hold was emptied into the stash." if inside > 0 else (" Affixes off, condition capped at %d%%." % int(HomeBase.JURY_CONDITION_CAP * 100.0) if GameState.is_jury_rigged(key) else "")])
+		_msg("%s %s (%s).%s%s" % ["Jury-rigged" if GameState.is_jury_rigged(key) else "Equipped", PartDB.part_name(String(e["id"])), PartDB.SLOT_LABELS[slot],
+			" Its hold was emptied into the stash." if inside > 0 else (" Affixes off, condition capped at %d%%." % int(HomeBase.JURY_CONDITION_CAP * 100.0) if GameState.is_jury_rigged(key) else ""), mods_note])
 		held_key = ""
 		selected_key = ""
 	else:
@@ -1468,10 +1473,17 @@ func unequip_slot(slot: String) -> String:
 		var msg := "%s is required. Equip a replacement from the stash instead." % PartDB.SLOT_LABELS[slot]
 		_msg(msg, false)
 		return msg
+	var uid := String(GameState.equipped.get(slot, ""))
+	var before := GameState.equipped.duplicate()
 	var err := GameState.equip(slot, "")
 	if err == "":
+		var moved := GameState.strip_removed_mods(before)  # Tyler 12/18: mods come off too
 		GameState.save_game()
-		_msg("%s moved to the stash." % PartDB.SLOT_LABELS[slot])
+		var mods := GameState.mods_moved_text(moved)
+		if uid == "":
+			_msg("%s is already empty." % PartDB.SLOT_LABELS[slot])
+		else:
+			_msg("Unequipped %s%s." % [PartDB.part_name(String(GameState.get_instance(uid).get("id", ""))), "; " + mods if mods != "" else " to the stash"])
 	else:
 		_msg(err, false)
 	refresh()

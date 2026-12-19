@@ -51,7 +51,15 @@ static func applies_to(n: Node) -> bool:
 ## a just-searched, empty container still gets to show it).
 static func request(n: Node) -> void:
 	if n != null and is_instance_valid(n) and n.is_inside_tree():
-		Callable(RaidCleanup, "try_clear").call_deferred(n)
+		Callable(RaidCleanup, "_try_clear_id").call_deferred(n.get_instance_id())
+
+
+## Deferred entry point: the node may have been freed by the time it runs,
+## so it travels as an instance id rather than a typed Node.
+static func _try_clear_id(id: int) -> void:
+	var n := instance_from_id(id) as Node
+	if n != null and is_instance_valid(n):
+		try_clear(n)
 
 
 ## Retires `n` if it applies and is empty. Returns true if it did.

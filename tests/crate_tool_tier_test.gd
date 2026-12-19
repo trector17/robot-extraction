@@ -54,6 +54,9 @@ func _run() -> void:
 	var w := HomeWorkbench.open_with(0, "null_key")
 	check(not bool(w.get("ok", false)), "HomeWorkbench.open_with refuses the Null Key on the Rust crate")
 
+	var forced := LootVault.open_crate(0, null, "null_key")
+	check(not bool(forced.get("ok", false)) and LootVault.tool_charges("null_key") == before, "open_crate with a Null Key override still refuses the Rust crate and keeps the charge")
+
 	LootVault.add_tool("pry_bar")
 	var pry := LootVault.tool_charges("pry_bar")
 	var ok := LootVault.open_crate(0, RandomNumberGenerator.new())

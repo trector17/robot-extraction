@@ -755,15 +755,45 @@ func clear_spot(pos: Vector3) -> Vector3:
 	if spot_clear(pos):
 		return pos
 	var half := float(MapDB.get_map(map_id).get("half_size", 90)) - 6.0
+	var home_bld := _building_at(pos)
+	var was_safe := _hits_safe_zone(pos, pos)
 	var r := 2.0
 	while r <= SPOT_SEARCH:
 		for k in 12:
 			var a := TAU * k / 12.0
 			var c := Vector3(pos.x + cos(a) * r, pos.y, pos.z + sin(a) * r)
-			if absf(c.x) <= half and absf(c.z) <= half and spot_clear(c):
+			if absf(c.x) <= half and absf(c.z) <= half and _nudge_ok(c, home_bld, was_safe) and spot_clear(c):
 				return c
 		r += 2.0
 	return pos
+
+
+## A nudged spawn must not slip into the drop-zone safe ring, a sealed loot
+## room, or a different building than the one it was meant for (review
+## follow-up on PR 210).
+func _nudge_ok(c: Vector3, home_bld: Dictionary, was_safe: bool) -> bool:
+	if not was_safe and _hits_safe_zone(c, c):
+		return false
+	if _building_at(c) != home_bld:
+		return false
+	if world != null and world.is_inside_tree():
+		for room in world.get_tree().get_nodes_in_group(LockedRoom.GROUP):
+			var lr := room as LockedRoom
+			if lr and not lr.is_open and lr.contains_point(c, 0.0):
+				return false
+	return true
+
+
+## The world_info building whose footprint holds `p`, or {}.
+func _building_at(p: Vector3) -> Dictionary:
+	for b in _world_dict().get("buildings", []):
+		var bd: Dictionary = b
+		var ctr: Vector3 = bd.get("center", Vector3.ZERO)
+		var size: Vector3 = bd.get("size", Vector3.ONE)
+		var local := (p - ctr).rotated(Vector3.UP, -float(bd.get("rot", 0.0)))
+		if absf(local.x) < size.x * 0.5 and absf(local.z) < size.z * 0.5:
+			return bd
+	return {}
 
 
 func _steer_waves() -> void:

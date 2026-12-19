@@ -624,8 +624,8 @@ func _wreck_hit(slot: String, amount: float, attacker: Robot) -> void:
 			_spawn_debris(pv.global_position, (p["data"] as Dictionary))
 			if slot != "chassis":
 				pv.visible = false
-		if not is_shreddable_wreck() and visual_root:
-			visual_root.visible = false  # nothing left but scrap
+		if not is_shreddable_wreck() and stash.is_empty() and visual_root:
+			visual_root.visible = false  # nothing left but scrap (a stash keeps the wreck)
 		if attacker.get("cargo_scrap") != null:
 			if attacker.team == "player":
 				value = int(round(value * Perks.mult("wreck_scrap")))  # progression: Scrap Sense

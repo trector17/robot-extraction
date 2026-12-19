@@ -32,6 +32,9 @@ var collection_box: VBoxContainer
 const COLLECTION_TYPES := ["collectible", "key", "treasure_map"]
 var vault_box: VBoxContainer
 var tools_box: VBoxContainer
+## Set before adding: shown as a mech-bay tab under the top bar (no
+## full-screen backdrop, tighter margins).
+var embedded: bool = false
 
 
 func _ready() -> void:
@@ -75,12 +78,13 @@ func _build() -> void:
 	var bg := ColorRect.new()
 	bg.color = BG
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.visible = not embedded
 	add_child(bg)
 
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
 	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 24)
+		margin.add_theme_constant_override("margin_" + side, 4 if embedded else 24)
 	add_child(margin)
 	var root := VBoxContainer.new()
 	root.add_theme_constant_override("separation", 10)

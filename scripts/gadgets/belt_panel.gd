@@ -17,6 +17,8 @@ var status_label: Label
 var slot_cards: Array = []     # [{panel, icon, name, count, unload, add}]
 var rows: Dictionary = {}      # id -> {owned, buy, craft, load}
 var _garage: Node
+## Set before adding: shown as a mech-bay tab under the top bar (no dim).
+var embedded: bool = false
 
 
 ## The top-bar button for the garage (one-line hook in garage.gd).
@@ -45,8 +47,13 @@ static func refresh_button(b: Button) -> void:
 		+ "Gadget belt: pick 4 slots of consumables for the next run, buy with Credits, craft with Scrap."
 
 
-## Opens the panel over the garage on its own CanvasLayer. Returns it.
+## Opens the panel. In the mech bay (a host with tab_screen) it is the
+## GADGETS tab under the top bar; anywhere else it opens over `garage` on
+## its own CanvasLayer. Returns it.
 static func open(garage: Node) -> GadgetBeltPanel:
+	if garage.has_method("tab_screen"):
+		garage.call("set_mode", "gadgets")
+		return garage.call("tab_screen") as GadgetBeltPanel
 	var layer := CanvasLayer.new()
 	layer.layer = 10
 	layer.name = "GadgetBeltLayer"
@@ -87,6 +94,7 @@ func _build() -> void:
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.6)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.visible = not embedded
 	add_child(dim)
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)

@@ -31,7 +31,8 @@ var scrap: int = 0
 var runs: int = 0
 var extracts: int = 0
 var scrap_banked: int = 0       # lifetime Scrap banked from extracted runs (contracts)
-var last_report: String = ""
+var last_report: String = ""   # full LAST RUN text (base board, plaza talk)
+var last_run_brief: Dictionary = {}  # {extracted, items, scrap, junk}: hub arrival one-liner (hub_report)
 var deploying_junk: bool = false  # set by the garage just before deploying
 # gadgets: spare gadgets {id: count} and the 4-slot belt [{id, count}] (scripts/gadgets/gadget_stock.gd)
 var gadgets: Dictionary = {}
@@ -702,6 +703,10 @@ func finish_run(extracted: bool, cargo_parts: Array, cargo_scrap: int, junk: boo
 			pname += " [holding %s]" % Holds.contents_text(part)  # chassis hold contents
 		names.append(pname)
 	var haul := ", ".join(names) if names.size() > 0 else "no parts"
+	var item_count := 0
+	for part in cargo_parts:
+		item_count += 1 + (Holds.count(part) if part is Dictionary else 0)
+	last_run_brief = {"extracted": extracted, "items": item_count, "scrap": cargo_scrap, "junk": junk}
 	if extracted:
 		extracts += 1
 		for part in cargo_parts:
@@ -757,6 +762,58 @@ func finish_run(extracted: bool, cargo_parts: Array, cargo_scrap: int, junk: boo
 	last_report += GadgetStock.on_run_end(extracted, junk)  # gadgets: belt lost on a sever, kept on extract; junk runs never touch it
 	last_report += LoadoutBag.on_run_end(extracted, junk, packed_run)  # C84: packed spares lost on a sever
 	save_game()
+
+
+## Hub arrival toast (Tyler 12/18: "we don't need all this at the end of a
+## raid"): one short line, no item names. The full text stays in last_report
+## (base LAST RUN board); the debrief screen has the details.
+const HUB_REPORT_MAX := 140
+
+func hub_report() -> String:
+	if last_report == "":
+		return ""
+	var b := last_run_brief
+	if b.is_empty():  # old save: first sentence only
+		var first := "Last run: " + last_report.get_slice(". ", 0)
+		return first.left(HUB_REPORT_MAX - 3) + "..." if first.length() > HUB_REPORT_MAX else first
+	var items := int(b.get("items", 0))
+	var what := "%d item%s" % [items, "" if items == 1 else "s"]
+	var msg := ""
+	if bool(b.get("extracted", false)):
+		msg = "Extracted: %s banked, +%d Scrap" % [what, int(b.get("scrap", 0))]
+		var fame := RegEx.create_from_string("\\+(\\d+) Fame").search(last_report)
+		if fame:
+			msg += ", +%s Fame" % fame.get_string(1)
+	else:
+		var why := ""
+		if last_report.contains("[Raid timer expired]"):
+			why = " (timer expired)"
+		elif last_report.contains("[Quit mid-run]") or last_report.contains("[Game closed mid-run]"):
+			why = " (quit mid-run)"
+		msg = "Lost in raid%s: %s and %d Scrap" % [why, what, int(b.get("scrap", 0))]
+	if bool(b.get("junk", false)):
+		msg = "[Junkyard bot] " + msg
+	var hi := _hub_report_highlight()
+	if hi != "" and (msg + ". " + hi + ".").length() <= HUB_REPORT_MAX:
+		return msg + ". " + hi + "."
+	return msg + "."
+
+
+## One highlight for hub_report: rank up, nemesis destroyed, or the killer.
+func _hub_report_highlight() -> String:
+	var m := RegEx.create_from_string("FAME RANK UP: ([A-Z][A-Z ]*[A-Z])").search(last_report)
+	if m:
+		return "Rank up: " + m.get_string(1)
+	m = RegEx.create_from_string("(?:Nemesis: |; )([^;.]+?) destroyed \\(rank").search(last_report)
+	if m:
+		return "Nemesis %s destroyed" % m.get_string(1)
+	m = RegEx.create_from_string("Nemesis: ([^;.]+?) killed you").search(last_report)
+	if m:
+		return "%s is your nemesis now" % m.get_string(1)
+	m = RegEx.create_from_string("Killed by ([^(.]+)").search(last_report)
+	if m:
+		return "Killed by " + m.get_string(1).strip_edges()
+	return ""
 
 
 # ------------------------------------------------------------ run integrity
@@ -912,6 +969,7 @@ func save_game(check_milestones: bool = true) -> void:
 		"extracts": extracts,
 		"scrap_banked": scrap_banked,
 		"last_report": last_report,
+		"last_run_brief": last_run_brief,
 		"gadgets": GadgetStock.save_dict(),  # gadgets:
 		"packed_bag": packed_bag,  # C84: loadout bag
 		"progression": Progression.to_dict(),  # progression: pilot XP, perks, challenges
@@ -1026,6 +1084,8 @@ func load_game() -> void:
 	extracts = int(data.get("extracts", 0))
 	scrap_banked = int(data.get("scrap_banked", 0))
 	last_report = String(data.get("last_report", ""))
+	var lrb: Variant = data.get("last_run_brief", {})
+	last_run_brief = lrb if lrb is Dictionary else {}
 	GadgetStock.load_from(data.get("gadgets"))  # gadgets: old saves get the starter belt
 	var pb: Variant = data.get("packed_bag", [])  # C84: old saves pack nothing
 	packed_bag = (pb as Array).map(func(u: Variant) -> String: return String(u)) if pb is Array else []

@@ -395,7 +395,10 @@ func _run() -> void:
 	# 6. node budget
 	var nodes := _count(world) - 1
 	print("  INFO  nodes created: %d" % nodes)
-	check(nodes < NODE_BUDGET, "node count under budget (%d < %d)" % [nodes, NODE_BUDGET])
+	# 12-18 big maps: grass / scatter MultiMesh chunks grow with map area, so the
+	# budget grows linearly with half_size past the original 240 m (2998 nodes at 480 m).
+	var budget := int(NODE_BUDGET * maxf(1.0, float(MapDB.get_map(map_id).get("half_size", 240)) / 240.0))
+	check(nodes < budget, "node count under budget (%d < %d)" % [nodes, budget])
 
 	# 7. physics checks
 	await _frames(3)

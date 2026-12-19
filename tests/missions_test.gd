@@ -69,7 +69,7 @@ func _test_data() -> void:
 	var maps: Array = MapDB.map_ids() + NEW_MAPS
 	for m in maps:
 		check(Missions.chains_for_map(String(m)).size() >= 2, "%s has at least 2 chains" % m)
-	check(Missions.map_ids().size() == MapDB.map_ids().size() + 2, "maps list = maps.json + the two new maps (%s)" % str(Missions.map_ids()))
+	check(Missions.map_ids().size() == MapDB.map_ids().size() and Missions.map_ids().has("the_underworks") and Missions.map_ids().has("moon_breakers"), "maps list = maps.json, biome maps included (%s)" % str(Missions.map_ids()))
 	check(Missions.map_ids().slice(-2) == NEW_MAPS, "new maps sort after the charted ones")
 	check(Missions.map_name("moon_breakers") == "Selene Breakers" and Missions.map_name("the_underworks") == "The Underworks", "new map names from missions.json")
 	var total := Missions.all_ids().size()
@@ -162,7 +162,7 @@ func _test_chain() -> void:
 	check(not Missions.track("sd_hl_1") and Missions.track_block("sd_hl_1").contains("Untrack"), "cap of %d tracked: %s" % [Missions.max_tracked(), Missions.track_block("sd_hl_1")])
 	check(Missions.untrack("rf_sk_1") and Missions.track("sd_hl_1"), "untrack frees a slot")
 	check(Missions.tracked_on("rustfield") == ["rf_ds_2"], "tracked_on filters by map")
-	check(Missions.status("uw_hn_1") == "locked" and Missions.lock_reason("uw_hn_1").contains("charted"), "new uncharted map: missions locked, says why")
+	check(Missions.status("uw_hn_1") == "locked" and Missions.lock_reason("uw_hn_1").contains("Unlock"), "biome map not unlocked yet: missions locked, says why (%s)" % Missions.lock_reason("uw_hn_1"))
 	# Unique rewards and blueprints.
 	_fresh()
 	for id in ["rf_sk_1", "rf_sk_2", "rf_sk_3"]:
@@ -186,7 +186,7 @@ func _test_access_codes() -> void:
 	Missions.pay_pending()
 	check(Missions.has_access_code("smelter_row") and MapAccess.requirements_met("smelter_row"), "Keys to the Row opens Smelter Row early")
 	check(not MapAccess.requirements_met("static_docks"), "codes open only their own map")
-	check(Missions.map_lock_text("moon_breakers").begins_with("Not charted"), "uncharted map lock text: %s" % Missions.map_lock_text("moon_breakers"))
+	check(Missions.map_lock_text("moon_breakers").begins_with("Locked"), "locked biome map lock text: %s" % Missions.map_lock_text("moon_breakers"))
 	_fresh()
 
 
@@ -397,7 +397,7 @@ func _test_screen() -> void:
 	await _frames(2)
 	check(s.map_buttons.size() == Missions.map_ids().size(), "lists every map (%d)" % s.map_buttons.size())
 	check((s.map_buttons["smelter_row"] as Button).text.begins_with("LOCKED"), "locked map says LOCKED and what opens it: %s" % (s.map_buttons["smelter_row"] as Button).text.replace("\n", " / "))
-	check((s.map_buttons["moon_breakers"] as Button).text.contains("Not charted"), "uncharted map shown")
+	check((s.map_buttons["moon_breakers"] as Button).text.begins_with("LOCKED"), "locked biome map shown")
 	check(s.selected_map == "rustfield" and s.mission_buttons.size() == 7, "Rustfield chains listed (%d missions)" % s.mission_buttons.size())
 	check(s.selected_mission == "rf_ds_1", "first playable mission selected")
 	check(s._track_button != null and not s._track_button.disabled, "TRACK button enabled")

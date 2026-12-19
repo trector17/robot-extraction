@@ -179,7 +179,9 @@ static func collides(kind: String) -> bool:
 func settle_container(pos: Vector3, kind: String, indoor: bool) -> Variant:
 	var size := kind_size(kind)
 	var r := footprint(size)
-	if indoor:
+	# Anything inside a building footprint may be swapped for a strongroom chest
+	# (LockedRoom.claim_containers), so it keeps the chest's footprint too.
+	if indoor or not building_at(pos).is_empty():
 		r = maxf(r, footprint(kind_size(CHEST_KIND)))
 	return _settle(pos, size, r, container_reach(size), indoor, collides(kind))
 
@@ -190,7 +192,7 @@ func settle_crate(pos: Vector3, indoor: bool) -> Variant:
 
 
 func _settle(pos: Vector3, size: Vector3, r: float, reach: float, indoor: bool, solid: bool) -> Variant:
-	pos.y = 0.0
+	pos.y = _ground(pos)   # 12-18 relief: settle on the real ground, not y = 0 under a hill
 	var bld: Dictionary = building_at(pos) if indoor else {}
 	if _fits(pos, size, r, reach, bld, solid) and _keeps_neighbours(pos, r, reach, solid):
 		return pos
@@ -283,6 +285,7 @@ func approach_spot(p: Vector3, r: float, reach: float, skip: int = -1) -> Varian
 		var d := reach - 0.1
 		while d >= d0:
 			var q := p + dir * d
+			q.y = _ground(q)
 			if _robot_fits(q, dir, skip) and _targets(q, p, d, skip) and _sight(q, p):
 				return q
 			d -= APPROACH_STEP
@@ -349,6 +352,11 @@ func _clear(p: Vector3, size: Vector3) -> bool:
 	_q.exclude = exclude
 	_q.transform = Transform3D(Basis(), p + Vector3(0, CLEAR_LIFT + cyl.height * 0.5, 0))
 	return space.intersect_shape(_q, 1).is_empty()
+
+
+## Ground height under p (0 on flat maps; hills, canyons and slopes on the 12-18 relief maps).
+func _ground(p: Vector3) -> float:
+	return LevelFeatures.surface_y(info, Vector3(p.x, 0.0, p.z))
 
 
 static func _flat(a: Vector3, b: Vector3) -> float:

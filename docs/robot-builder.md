@@ -106,6 +106,7 @@ The garage tooltip lists each part's strengths (green) and drawbacks (red) and h
 ## 7. Companion bot and logic chips
 
 - A small helper robot follows the player into the yard (junkyard runs too; `config.on_junk_runs` in `data/builder/20_companion.json`).
+- The player's companion can't die and is never attacked (Tyler 12/18 #6): `Robot.make_untouchable()` (group `player_companion`) makes every kind of damage, burn, knockback and stagger a no-op and takes its hitboxes off the hitbox layer so shots pass through; enemy `target` / `player_target` / `last_attacker` redirect it to the pilot (`Robot.aggro_redirect`), and rivals, sentries, mines, melee magnet, rams, cones and the boss slam skip it. Only the player's companion is untouchable: any other `CompanionRobot` is an ordinary robot. The "My health is below" / "I was hit in the last" conditions stay in the vocabulary for other hosts but never fire for it.
 - 4 frames (Tinker Drone, Bulwark Pup, Skitter Scout, Spark Hound) and 4 weapons. Locked ones are bought with Scrap.
 - Rules are IF/THEN, checked top to bottom, first match wins. 2 chip slots to start, up to 8 (60 to 560 Scrap each).
 - 14 conditions (enemy within X m, player health below X%, my heat above X%, player carrying loot, ...) and 11 actions (follow, attack nearest, attack the player's attacker, guard, retreat, repair player, hold, scout ahead, ping enemies, cool down, collect scrap). Presets: Medic, Bodyguard, Hunter, Scout, Scavenger.

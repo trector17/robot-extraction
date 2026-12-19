@@ -149,7 +149,7 @@ static func pulse(a: CoreAbility) -> bool:
 	var hit: Array = []
 	for n in r.get_tree().get_nodes_in_group(Robot.GROUP):
 		var t := n as Robot
-		if t == null or t == r or t.dead or t.team == r.team or not t.is_inside_tree():
+		if t == null or t == r or t.dead or t.team == r.team or t.untouchable or not t.is_inside_tree():
 			continue
 		var to := t.global_position - c
 		to.y = 0.0
@@ -182,7 +182,7 @@ static func ping(a: CoreAbility) -> bool:
 	var found: Array = []
 	for n in r.get_tree().get_nodes_in_group(Robot.GROUP):
 		var t := n as Robot
-		if t == null or t == r or t.dead or t.team == r.team or not t.is_inside_tree():
+		if t == null or t == r or t.dead or t.team == r.team or t.untouchable or not t.is_inside_tree():
 			continue
 		if t.global_position.distance_to(r.global_position) > radius:
 			continue

@@ -465,6 +465,8 @@ func open_crate(index: int, rng: RandomNumberGenerator = null, tool_override: St
 	if not Loot.section("tables").has(table_id):
 		return _result(false, "Crate tier %d has no loot table '%s'." % [tier, table_id])
 	var tool := tool_override if tool_override != "" else best_tool_for(tier)
+	if tool != "" and int(Loot.tool_info(tool).get("opens", 0)) != tier:
+		tool = ""  # Tyler 12/19: a tool only fits its own crate tier, even when picked by hand
 	if tool == "":
 		return _result(false, "Need %s to open %s." % [Grammar.a_(Loot.item_name(tool_needed_for(tier))), Grammar.a_(String(info.get("name", "crate")))])
 	if rng == null:

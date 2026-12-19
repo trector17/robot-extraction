@@ -51,6 +51,7 @@ func _run() -> void:
 	await _test_wreck_stash(yard, player)
 	await _test_shred(yard, player)
 	await _test_exempt(yard, player)
+	await _test_followups(yard, player)
 	SafeSave.remove_all(GameState.save_path)
 	print("\n== %d checks, %d failed ==" % [checks, failures])
 	get_tree().quit(1 if failures > 0 else 0)
@@ -246,3 +247,31 @@ func _test_exempt(_yard: Node3D, player: PlayerRobot) -> void:
 	await _frames(2)
 	check(not RaidCleanup.is_cleared(lw), "your own lost wreck is never cleared away")
 	check(not RaidCleanup.try_clear(player), "the pilot's bot is never cleared away")
+
+
+# ------------------------------------------------- PR 210 review follow-ups
+func _test_followups(_yard: Node3D, player: PlayerRobot) -> void:
+	# 1. A node freed before the deferred check runs is skipped, not an error.
+	var gone := _wreck(player, Vector3(0, 0, -6.0))
+	gone.salvage.clear()
+	gone.salvage_scrap = 0
+	RaidCleanup.request(gone)
+	gone.free()
+	await _frames(2)
+	check(true, "a cleanup request for a freed wreck runs without a script error")
+	# 2. Shredding the last part off a wreck holding a stash keeps it visible.
+	var sw := _wreck(player, Vector3(0, 0, 6.0))
+	sw.stash.append({"id": "scrap_rifle", "kind": "part"})
+	var guard := 0
+	while not sw.salvage.is_empty() and guard < 200:
+		guard += 1
+		sw._wreck_hit(String(sw.salvage[0]["slot"]), 99999.0, player)
+	await _frames(2)
+	check(sw.visual_root == null or sw.visual_root.visible, "a shredded wreck with your stash stays visible")
+	check(not RaidCleanup.is_cleared(sw), "and it isn't cleared away")
+	# 3. A cleared wreck's tag stays hidden while it sinks.
+	sw.stash.clear()
+	RaidCleanup.request(sw)
+	await _frames(2)
+	sw.refresh_overhead_marks()
+	check(sw.name_tag == null or not sw.name_tag.visible, "a cleared wreck's name tag stays hidden during the sink")

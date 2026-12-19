@@ -275,6 +275,8 @@ func refresh_overhead_marks() -> void:
 		_marks_managed = 1 if EnemyDirector.find(self) != null else 0
 	if _marks_managed != 1:
 		return
+	if has_meta(RaidCleanup.CLEARED_META):
+		return  # cleared wreck: its tag stays hidden while it sinks
 	# Set every frame (the setters no-op when unchanged): a role change
 	# (AIBrain._apply_role) re-shows the glyph and must be hidden again.
 	var on := overhead_marks_shown()

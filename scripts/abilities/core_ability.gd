@@ -248,7 +248,7 @@ func try_use(id: String = "", dir: Vector3 = Vector3.ZERO) -> bool:
 	if not robot.can_act() and not shutdown_ok:
 		return false
 	var cost := AbilityDB.heat_cost(k)
-	if cost > 0.0 and robot.heat + cost * heat_mult(robot) >= 100.0:
+	if cost > 0.0 and robot.heat + robot.heat_pct(cost) * heat_mult(robot) >= 100.0:
 		_say("Too hot for %s. Vent first." % nm)
 		return false
 	if not AbilityEffects.activate(self, k, dir):

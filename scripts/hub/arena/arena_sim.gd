@@ -71,6 +71,7 @@ class Fighter:
 	var facing: float = 0.0
 	var heat: float = 0.0
 	var shutdown: int = 0
+	var fire_load: float = 0.0      # > 0 while a weapon cycles: reduced cooling (HeatModel)
 	var throttle: float = 100.0     # holds fire above this heat (>= 100: never)
 	var strafe: float = 1.0
 	var strafe_timer: float = 0.0
@@ -242,7 +243,10 @@ static func _record(frames: PackedFloat32Array, f: Array[Fighter]) -> void:
 static func _timers(x: Fighter) -> void:
 	for slot in x.cooldowns:
 		x.cooldowns[slot] = maxf(0.0, float(x.cooldowns[slot]) - DT)
-	var cooling := float(x.stats.get("cooling", 10.0))
+	var cooling := _heat_pct(x, float(x.stats.get("cooling", 10.0)))
+	if x.fire_load > 0.0 and x.shutdown <= 0:
+		cooling *= HeatModel.firing_cooling()
+	x.fire_load = maxf(0.0, x.fire_load - DT)
 	if x.shutdown > 0:
 		x.shutdown -= 1
 		x.heat = maxf(0.0, x.heat - cooling * 1.5 * DT)
@@ -352,7 +356,7 @@ static func _attack(me: Fighter, op: Fighter, rng: RandomNumberGenerator, tick: 
 		if off > (0.6 if melee else 0.35):
 			continue
 		var wh := float(w.get("heat", 0))
-		if me.throttle < 100.0 and me.heat + wh > me.throttle:
+		if me.throttle < 100.0 and me.heat + _heat_pct(me, wh) > me.throttle:
 			continue
 		var prof: Dictionary = me.profiles.get(slot, {})
 		var beh := String(prof.get("behaviour", "hitscan"))
@@ -367,6 +371,7 @@ static func _attack(me: Fighter, op: Fighter, rng: RandomNumberGenerator, tick: 
 			"grind":
 				dmg_mult = (float(prof.get("ramp_min", 1.0)) + float(prof.get("ramp_max", 1.0))) * 0.5
 		me.cooldowns[slot] = cd
+		me.fire_load = maxf(me.fire_load, cd + HeatModel.firing_grace())
 		me.shots += 1
 		var chance := 0.0
 		if melee:
@@ -460,10 +465,14 @@ static func _damage(x: Fighter, part: String, amount: float, tick: int, events: 
 	return {"part": part, "dmg": dealt, "hp": after, "extra": extra}
 
 
+static func _heat_pct(x: Fighter, units: float) -> float:
+	return units * 100.0 / maxf(1.0, float(x.stats.get("heat_capacity", 100.0)))
+
+
 static func _add_heat(x: Fighter, amount: float, tick: int, events: Array) -> void:
 	if x.shutdown > 0:
 		return
-	x.heat += amount
+	x.heat += _heat_pct(x, amount)
 	if x.heat >= 100.0:
 		x.heat = 100.0
 		x.shutdown = SHUTDOWN_TICKS

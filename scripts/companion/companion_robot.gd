@@ -512,7 +512,7 @@ func _try_fire(t: Robot) -> void:
 	var dist := t.global_position.distance_to(global_position)
 	if dist > _weapon_range() * (1.0 if _is_melee() else 0.92):
 		return
-	if heat + float(w.get("heat", 0)) > HEAT_HEADROOM:
+	if heat + heat_pct(float(w.get("heat", 0))) > HEAT_HEADROOM:
 		return
 	if not has_line_of_sight(t):
 		return

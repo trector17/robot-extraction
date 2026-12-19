@@ -1159,7 +1159,7 @@ func _combat_tick(delta: float) -> void:
 			if not (melee and charging.get(slot, false)):
 				_cancel_slot(slot)
 				continue
-		if body.heat + float(w.get("heat", 0)) > cap and not charging.get(slot, false):
+		if body.heat + body.heat_pct(float(w.get("heat", 0))) > cap and not charging.get(slot, false):
 			continue
 		var err := _aim_error()
 		var aim := _aim_point(w, dist)

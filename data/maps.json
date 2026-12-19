@@ -795,6 +795,62 @@
         "close_order": "random",
         "warning_seconds": 60,
         "final_warning_seconds": 120
+      },
+      "levels": {
+        "hangars": [
+          {
+            "name": "Foundry Undercroft",
+            "near": [
+              -300,
+              -60
+            ],
+            "size": [
+              42,
+              30
+            ],
+            "depth": 8,
+            "rot": 0
+          },
+          {
+            "name": "Vault Hangar",
+            "near": [
+              -60,
+              -330
+            ],
+            "size": [
+              50,
+              34
+            ],
+            "depth": 8,
+            "rot": 90
+          }
+        ],
+        "tall_buildings": 8,
+        "catwalks": 2,
+        "skybridges": 3,
+        "set_pieces": [
+          {
+            "kind": "overpass",
+            "name": "Pike Flyover",
+            "near": [
+              300,
+              -120
+            ],
+            "length": 110,
+            "height": 7,
+            "rot": 0
+          },
+          {
+            "kind": "terraced_heap",
+            "name": "Crusher Mound",
+            "near": [
+              330,
+              -330
+            ],
+            "style": "rust"
+          }
+        ],
+        "_note": "12-18 multi-level: hangars are basements down a wide ramp; tall_buildings are enterable 3-4 storey blocks with ramps; catwalks link tower pairs; skybridges cross roads; set_pieces add an overpass and a climbable heap. Built by scripts/deploy/level_features.gd."
       }
     },
     "smelter_row": {
@@ -1664,6 +1720,62 @@
         "close_order": "random",
         "warning_seconds": 60,
         "final_warning_seconds": 120
+      },
+      "levels": {
+        "hangars": [
+          {
+            "name": "Pour Hall Sump",
+            "near": [
+              -200,
+              30
+            ],
+            "size": [
+              42,
+              30
+            ],
+            "depth": 8,
+            "rot": 0
+          },
+          {
+            "name": "Crucible Vault",
+            "near": [
+              60,
+              -320
+            ],
+            "size": [
+              46,
+              30
+            ],
+            "depth": 8,
+            "rot": 90
+          }
+        ],
+        "tall_buildings": 8,
+        "catwalks": 2,
+        "skybridges": 3,
+        "set_pieces": [
+          {
+            "kind": "overpass",
+            "name": "Ladle Line",
+            "near": [
+              -60,
+              200
+            ],
+            "length": 110,
+            "height": 7,
+            "rot": 90
+          },
+          {
+            "kind": "terraced_heap",
+            "name": "Slag Terraces",
+            "near": [
+              230,
+              20
+            ],
+            "style": "slag"
+          }
+        ],
+        "_note": "12-18 multi-level: hangars are basements down a wide ramp; tall_buildings are enterable 3-4 storey blocks with ramps; catwalks link tower pairs; skybridges cross roads; set_pieces add an overpass and a climbable heap. Built by scripts/deploy/level_features.gd."
       }
     },
     "static_docks": {
@@ -2490,6 +2602,62 @@
         "close_order": "random",
         "warning_seconds": 60,
         "final_warning_seconds": 120
+      },
+      "levels": {
+        "hangars": [
+          {
+            "name": "Dry Dock Pit",
+            "near": [
+              -240,
+              -20
+            ],
+            "size": [
+              50,
+              30
+            ],
+            "depth": 8,
+            "rot": 0
+          },
+          {
+            "name": "Pier Bunker",
+            "near": [
+              60,
+              -316
+            ],
+            "size": [
+              42,
+              30
+            ],
+            "depth": 8,
+            "rot": 90
+          }
+        ],
+        "tall_buildings": 8,
+        "catwalks": 2,
+        "skybridges": 3,
+        "set_pieces": [
+          {
+            "kind": "overpass",
+            "name": "Gantry Way",
+            "near": [
+              250,
+              100
+            ],
+            "length": 110,
+            "height": 7,
+            "rot": 0
+          },
+          {
+            "kind": "terraced_heap",
+            "name": "Box Mountain",
+            "near": [
+              240,
+              270
+            ],
+            "style": "containers"
+          }
+        ],
+        "_note": "12-18 multi-level: hangars are basements down a wide ramp; tall_buildings are enterable 3-4 storey blocks with ramps; catwalks link tower pairs; skybridges cross roads; set_pieces add an overpass and a climbable heap. Built by scripts/deploy/level_features.gd."
       }
     },
     "the_crucible": {
@@ -3356,6 +3524,62 @@
         "close_order": "random",
         "warning_seconds": 60,
         "final_warning_seconds": 120
+      },
+      "levels": {
+        "hangars": [
+          {
+            "name": "Kiln Cellar",
+            "near": [
+              -320,
+              -296
+            ],
+            "size": [
+              42,
+              30
+            ],
+            "depth": 8,
+            "rot": 0
+          },
+          {
+            "name": "Pourhouse Deep",
+            "near": [
+              60,
+              -300
+            ],
+            "size": [
+              50,
+              34
+            ],
+            "depth": 8,
+            "rot": 90
+          }
+        ],
+        "tall_buildings": 8,
+        "catwalks": 2,
+        "skybridges": 3,
+        "set_pieces": [
+          {
+            "kind": "overpass",
+            "name": "Casting Bridge",
+            "near": [
+              200,
+              180
+            ],
+            "length": 110,
+            "height": 7,
+            "rot": 90
+          },
+          {
+            "kind": "terraced_heap",
+            "name": "Dross Steps",
+            "near": [
+              320,
+              -296
+            ],
+            "style": "slag"
+          }
+        ],
+        "_note": "12-18 multi-level: hangars are basements down a wide ramp; tall_buildings are enterable 3-4 storey blocks with ramps; catwalks link tower pairs; skybridges cross roads; set_pieces add an overpass and a climbable heap. Built by scripts/deploy/level_features.gd."
       }
     }
   },

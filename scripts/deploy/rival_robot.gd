@@ -159,6 +159,7 @@ func _physics_process(delta: float) -> void:
 		face_dir = move_dir
 	else:
 		var dest := _detour_pos if _detour_timer > 0.0 else goal_pos
+		dest = LevelFeatures.waypoint(global_position, dest)  # 12-18: up / down the ramps of hangars and tall blocks
 		var to_g := dest - global_position
 		to_g.y = 0.0
 		var arrive := _arrive_radius()

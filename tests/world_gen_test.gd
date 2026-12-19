@@ -213,10 +213,21 @@ func _freeform_checks() -> void:
 			check(names.has(String(spc.get("name", ""))), "%s: set piece %s placed" % [map_id, spc.get("name", "")])
 		# AI / loot spots never inside cliffs or water
 		var spot_bad := 0
+		var level_bad := 0
 		for key in ["spawn_spots", "container_spots", "patrol_points"]:
 			for s in info[key]:
+				if s.get("level", false):
+					# 12-18 multi-level: off-ground spots sit on a real floor
+					var lp: Vector3 = s["pos"]
+					var lh := _ray(space, lp + Vector3(0, 2.4, 0), lp + Vector3(0, -1.5, 0))
+					if lh.is_empty() or absf((lh["position"] as Vector3).y - lp.y) > 0.8:
+						level_bad += 1
+						print("  INFO  level spot %s (%s) floor hit %s" % [lp, s.get("building", s.get("district", "")), lh.get("position", "none")])
+					continue
 				if not WorldGen.is_walkable(info, s["pos"], 0.0):
 					spot_bad += 1
+					print("  INFO  %s spot %s not walkable (%s)" % [key, s["pos"], s.get("building", s.get("district", s.get("zone", "")))])
+		check(level_bad == 0, "%s: hangar / storey / deck spots all stand on a floor (%d bad)" % [map_id, level_bad])
 		check(spot_bad == 0, "%s: spawn, container and patrol spots are all on walkable ground (%d bad)" % [map_id, spot_bad])
 		# reachability from the drop zone over the occupancy grid
 		var reach := _flood(info["nav"], spawn)
@@ -226,10 +237,14 @@ func _freeform_checks() -> void:
 				unreached.append(it[0])
 		check(unreached.is_empty(), "%s: everything important is reachable from the drop zone %s" % [map_id, unreached])
 		var ss_ok := 0
+		var ss_n := 0
 		for s in info["spawn_spots"]:
+			if s.get("level", false):
+				continue   # off-ground: levels_test drives up to them
+			ss_n += 1
 			if _reached_near(info["nav"], reach, s["pos"], 3.0):
 				ss_ok += 1
-		var frac := float(ss_ok) / maxf(1.0, float((info["spawn_spots"] as Array).size()))
+		var frac := float(ss_ok) / maxf(1.0, float(ss_n))
 		check(frac > 0.97, "%s: %.0f%% of enemy spawn spots reachable" % [map_id, frac * 100.0])
 		world.queue_free()
 		await _frames(2)
@@ -438,6 +453,10 @@ func _run() -> void:
 	# walls really block: a ray through a building corner region hits
 	# (a partition wall may stand on the centre line: try a few spots)
 	var b0: Dictionary = blds[0]
+	for bb in blds:
+		if String(bb.get("type", "")) != "tower":   # towers have walkable floors above
+			b0 = bb
+			break
 	var roof_ok := false
 	for off in [Vector3.ZERO, Vector3(1.6, 0, 1.6), Vector3(-1.6, 0, -1.6), Vector3(1.6, 0, -1.6)]:
 		var c0: Vector3 = (b0["center"] as Vector3) + Basis(Vector3.UP, float(b0["rot"])) * off

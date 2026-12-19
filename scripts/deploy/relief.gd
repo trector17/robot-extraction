@@ -415,8 +415,7 @@ static func _overpass(g, dk: Dictionary, cname: String) -> void:
 			if fy < -1.0:
 				g.fam = "concrete"
 				g.sbox(g.xf(Vector3(pp.x, fy * 0.5 - 0.5, pp.z), ang), Vector3(1.4, -fy, 1.4), Color(0.36, 0.35, 0.33))
-	(g.info["decks"] as Array).append({"xf": Transform3D(bs, p), "half": Vector2(L * 0.5, w * 0.5), "y0": 0.0, "y1": 0.0,
-		"kind": "overpass"})
+	LevelFeatures.add_deck(g.info, Transform3D(bs, Vector3(p.x, 0, p.z)), Vector2(L * 0.5, w * 0.5), 0.0, 0.0, "road_deck")
 	g.landmark(cname + " Underpass", p)
 
 

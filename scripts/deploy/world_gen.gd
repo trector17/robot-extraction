@@ -2660,7 +2660,7 @@ class _Gen:
 				for attempt in 4:
 					var p := Vector3(-half + (ix + rf(0.15, 0.85)) * step, 0, -half + (iz + rf(0.15, 0.85)) * step)
 					p = Vector3(snappedf(p.x, 0.1), 0, snappedf(p.z, 0.1))
-					if not area_open(p, 2.5) or in_keep(p, 2.0) or TerrainRelief.is_hole(info, p):
+					if not area_open(p, 2.5) or in_keep(p, 2.0) or TerrainRelief.is_hole(info, p) or not WorldGen.is_walkable(info, p, 0.0):
 						continue
 					p.y = ground_y(p)
 					if Vector2(p.x - spawn.x, p.z - spawn.z).length() < safe_r + SAFE_SPAWN_MARGIN:

@@ -444,6 +444,7 @@ func _has_red_lifts() -> bool:
 
 
 func _update_roofs() -> void:
+	LevelFeatures.update_levels(world_info, player.global_position)  # 12-18: storeys above you hide in tall blocks
 	var inside: Node3D = null
 	for b in world_info.get("buildings", []):
 		var roof: Node3D = b.get("roof")

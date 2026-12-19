@@ -246,7 +246,7 @@ func update_view(delta: float, yaw: float, pitch: float, h_speed: float, boostin
 	_recoil = _recoil.lerp(Vector2.ZERO, k)
 	_punch = lerpf(_punch, 0.0, k)
 	_trauma = maxf(0.0, _trauma - _c("shake_decay", 1.6) * delta)
-	var shake := _trauma * _trauma * fx_scale
+	var shake := _trauma * _trauma * fx_scale * DevHooks.shake_scale()  # dev tools (1.0 in release)
 	var f := _c("shake_freq", 22.0)
 	var t := _time * f
 	var sh_rot := Vector3(_noise.get_noise_2d(t, 0.0), _noise.get_noise_2d(t, 50.0), _noise.get_noise_2d(t, 100.0)) * _c("shake_max_angle", 0.05) * shake

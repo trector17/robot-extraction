@@ -90,6 +90,7 @@ func bind(r: Node3D) -> void:
 
 
 func _process(delta: float) -> void:
+	delta *= DevHooks.anim_scale()  # dev tools: anim speed / freeze (1.0 in release)
 	if root == null or not root.is_inside_tree() or delta <= 0.0:
 		return
 	_t += delta

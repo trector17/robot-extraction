@@ -23,6 +23,7 @@ Settings="*res://scripts/autoload/settings.gd"
 SoundKit="*res://scripts/audio/sound_kit.gd"
 Customize="*res://scripts/autoload/customize.gd"
 PauseMenu="*res://scripts/ui/pause_menu.gd"
+DevTools="*res://scripts/dev/dev_tools.gd"
 
 [display]
 

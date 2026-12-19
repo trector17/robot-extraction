@@ -17,7 +17,9 @@ This is the spec for everything in the garage: part slots, budgets, unique part 
 
 - **Weight** vs chassis capacity. Going over never blocks deploy: every 10% over costs 15% speed (down to 40%).
 - **Power** draw vs core output. Over budget blocks deploy.
-- **Heat**: `heat_rate` is the heat per second of both arms firing non-stop; the core's cooling removes it. The garage shows "overheats after X s of full fire". At 100 heat the robot shuts down for 3 s (combat rule).
+- **Heat** (all maths in `scripts/combat/heat_model.gd`, tuning in `data/mechanics/heat.json`): the heat bar runs 0-100. A weapon's heat per shot is its raw `heat` x its model's multiplier x a small per-tier growth, so higher-tier guns run hotter. The core's cooling (squeezed so no core makes heat vanish) plus chip, set and mod cooling drains it, but past a knee (36/s) extra cooling only counts a quarter, and while a weapon is cycling only half of it works. The chassis sets the heat capacity: a heavier frame (95-140) takes more heat to fill and to empty. Locomotion sets a boost/dash heat multiplier (`move_heat`). At 100 the robot shuts down for 3 s (combat rule).
+- The mech bay plays out both arms held down from cold with the raid's own rules (pilot heat perks counted): "Overheats after X s of full fire on both arms (redline at Y s)", plus capacity, cooling idle and while firing, and time back from redline. Part tooltips show a weapon's heat per second held and how long it lasts alone on your build, a core's cooling while firing, a chassis's heat capacity and a locomotion's boost heat, and the IF FITTED section shows the change in both-arm overheat time.
+- Targets (`tests/heat_test.tscn`, `tests/heat_report.tscn` prints the table): the starter overheats after ~13 s of both arms, balanced tier 3-5 builds after ~7-8 s, dedicated cooling builds after 24-38 s, and damage/energy builds after ~5 s. New weapons: author raw heat so heat x fire rate is 15-25/s (rapid, beam, flame, saw) or 9-14/s (single-shot, charged, combo); tier scaling is automatic. New cores: raw cooling 12 (poor) to 60 (dedicated cooler).
 
 ## 3. Unique part instances (Tyler, 2026-12-12)
 

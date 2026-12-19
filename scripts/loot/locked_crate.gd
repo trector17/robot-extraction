@@ -291,7 +291,7 @@ func drop_at(world_parent: Node, world_pos: Vector3) -> void:
 	if get_parent():
 		get_parent().remove_child(self)
 	world_parent.add_child(self)
-	global_position = Vector3(world_pos.x, WorldGen.surface_at(world_pos), world_pos.z)  # 12-18 relief: not under a hill
+	global_position = Vector3(world_pos.x, 0.0, world_pos.z)
 	rotation = Vector3(0, randf_range(-0.4, 0.4), 0)
 	if _body:
 		_body.collision_layer = 1

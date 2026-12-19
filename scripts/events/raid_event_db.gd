@@ -279,6 +279,6 @@ static func open_spots(world_info: Dictionary, map_id: String, zone: String, mar
 					ok = false
 					break
 			if ok:
-				out.append(Vector3(p.x, WorldGen.surface_at(p), p.z))  # relief-aware
+				out.append(Vector3(p.x, 0, p.z))
 	out.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.x < b.x if a.x != b.x else a.z < b.z)
 	return out

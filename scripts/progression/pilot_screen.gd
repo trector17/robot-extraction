@@ -35,7 +35,11 @@ var sync_badge: SyncBadge  # C91: post-Lv30 Link Sync rank
 
 ## Opens the screen on a CanvasLayer over `host` (the mech bay). Calls
 ## host.refresh_all() when it closes, if the host has it.
+## In the mech bay (a host with tab_screen) it is the PILOT tab instead.
 static func open_over(host: Node) -> PilotScreen:
+	if host.has_method("tab_screen"):
+		host.call("set_mode", "pilot")
+		return host.call("tab_screen") as PilotScreen
 	var layer := CanvasLayer.new()
 	layer.layer = 10
 	host.add_child(layer)
@@ -77,6 +81,10 @@ static func button_text() -> String:
 	return "PILOT  LV %d%s%s" % [Progression.level(), sync, ("  +%d" % pts) if pts > 0 else ""]
 
 
+## Set before adding: shown as a mech-bay tab under the top bar (no dim).
+var embedded: bool = false
+
+
 func _init() -> void:
 	add_user_signal("close_requested")
 
@@ -88,13 +96,14 @@ func _ready() -> void:
 	var dim := ColorRect.new()
 	dim.color = Color(0.02, 0.025, 0.03, 0.88)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.visible = not embedded
 	add_child(dim)
 	var root := VBoxContainer.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.offset_left = 40
-	root.offset_right = -40
-	root.offset_top = 28
-	root.offset_bottom = -28
+	root.offset_left = 0 if embedded else 40
+	root.offset_right = 0 if embedded else -40
+	root.offset_top = 0 if embedded else 28
+	root.offset_bottom = 0 if embedded else -28
 	root.add_theme_constant_override("separation", 10)
 	add_child(root)
 	root.add_child(_build_header())
@@ -113,7 +122,19 @@ func _ready() -> void:
 		select_perk(id)
 		buy(id))
 	tp.add_child(tree_view)
-	body.add_child(_build_side())
+	var side := _build_side()
+	if embedded:
+		# As a bay tab the screen is shorter than the window: the side
+		# column scrolls instead of pushing past the bottom edge.
+		var sc := ScrollContainer.new()
+		sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		sc.custom_minimum_size = Vector2(side.custom_minimum_size.x + 14, 0)
+		side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		side.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		sc.add_child(side)
+		body.add_child(sc)
+	else:
+		body.add_child(side)
 	Progression.events.perks_changed.connect(refresh)
 	Progression.events.xp_changed.connect(_on_xp)
 	var first := ""

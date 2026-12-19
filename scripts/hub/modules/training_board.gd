@@ -1,7 +1,8 @@
 extends Node3D
 ## Mech bay training on the Pilot Bay FIRST SHIFT board: a second column on
 ## the right half of that board lists the training missions (Training,
-## scripts/progression/training.gd) with ticks and the one to do now, so a
+## scripts/progression/training.gd), one row per mech bay tab with its
+## progress (BUILD 3/9) and ticks, and the tab to do now, so a
 ## new pilot sees in the world what the mech bay will teach them.
 ## A floor plate beside the FIRST SHIFT plate reads out the current mission,
 ## or turns training back on after "Skip training".
@@ -35,7 +36,7 @@ func setup(p_hub: Hub) -> void:
 	header = BayKit.label(board, Vector3(COL_X, y + 0.5, -0.075), "", c, 26, PIX, PI, 5)
 	header.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	BayKit.bx(board, Vector3(0.012, 0.86, 0.005), Vector3(COL_X + 0.07, y + 0.05, -0.072), BayKit.glow(c.darkened(0.4), 1.2))
-	for i in Training.count():
+	for i in Training.groups().size():
 		var l := BayKit.label(board, Vector3(COL_X, y + 0.4 - i * ROW_STEP, -0.075), "", COLOR_TODO, 23, PIX, PI, 4)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		rows.append(l)
@@ -61,18 +62,22 @@ func refresh() -> void:
 		header.text = "MECH BAY TRAINING  ·  OFF"
 	else:
 		header.text = "MECH BAY TRAINING  %d / %d" % [Training.done_count(), Training.count()]
-	var ids := Training.ids()
-	for i in ids.size():
-		var id := ids[i]
+	var groups := Training.groups()
+	var now_group := Training.group(cur) if cur != "" else ""
+	for i in groups.size():
+		var g := groups[i]
 		var l := rows[i]
-		if Training.is_done(id):
-			l.text = "[x]  " + Training.short(id)
+		var n := Training.group_ids(g).size()
+		var d := Training.group_done(g)
+		var tally := ("  %d/%d" % [d, n]) if n > 1 else ""
+		if d >= n:
+			l.text = "[x]  " + g + tally
 			l.modulate = COLOR_DONE
-		elif id == cur:
-			l.text = ">>  " + Training.short(id)
+		elif g == now_group:
+			l.text = ">>  " + g + tally + "  ·  " + Training.short(cur)
 			l.modulate = COLOR_NOW
 		else:
-			l.text = "[ ]  " + Training.short(id)
+			l.text = "[ ]  " + g + tally
 			l.modulate = COLOR_TODO
 	if plate_it:
 		plate_it.prompt = "Turn mech bay training back on" if Training.skipped() and not Training.complete() else "Mech bay training: what's next"

@@ -65,6 +65,9 @@ var _entries: Array = []
 # Chassis hold window (Holds): a carried / stashed chassis opened with a
 # double-click shows its own small grid. Items drag between it and the bag.
 var ui_frame: Control
+## Set before adding: shown as a mech-bay tab under the top bar (no
+## full-screen backdrop; the scaled frame fits this screen's rect).
+var embedded: bool = false
 var left_panel: Control
 var hold_panel: PanelContainer
 ## Title bar of the hold window (drag handle).
@@ -126,16 +129,18 @@ func _build() -> void:
 	dim.color = Color(0.02, 0.025, 0.035, 0.9 if mode == "run" else 1.0)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	dim.visible = not embedded
 	add_child(dim)
 
-	var frame := UiScale.frame(self)
+	var frame := UiScale.frame(self, embedded)
 	ui_frame = frame
 	var root := VBoxContainer.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.offset_left = 14
-	root.offset_top = 14
-	root.offset_right = -14
-	root.offset_bottom = -14
+	var pad := 0 if embedded else 14
+	root.offset_left = pad
+	root.offset_top = pad
+	root.offset_right = -pad
+	root.offset_bottom = -pad
 	root.add_theme_constant_override("separation", 8)
 	frame.add_child(root)
 

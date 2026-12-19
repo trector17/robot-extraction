@@ -489,7 +489,7 @@ static func _test_bar(t: Node, hub: Hub, casino: Node) -> void:
 ## Session HUD: entering starts it, plays and net tracked, leaving ends it.
 static func _test_session(t: Node, hub: Hub, casino: Node) -> void:
 	var home := hub.pilot.global_position
-	hub.pilot.global_position = Vector3(-30, 0.1, -20)
+	hub.pilot.global_position = Vector3(-30, 0.1, -20) + Hub.MODULE_SHIFT["casino"]   # inside the casino
 	# The casino checks the pilot's zone in _process. On a slow CI runner
 	# several physics frames can pass inside one idle frame, so wait for
 	# idle (process) frames, not physics frames.

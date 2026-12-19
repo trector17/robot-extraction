@@ -14,11 +14,11 @@ const BOUNDS := Rect2(-19.6, -23.6, 39.2, 34.2)
 const BASE_RECT := Rect2(-14.6, 11.4, 29.2, 25.2)
 
 const WAYPOINTS: Array[Vector3] = [
-	# neighbours' entrances
-	Vector3(-18.6, 0, -12), Vector3(-18.6, 0, -9.5),            # casino
-	Vector3(18.6, 0, -16.6), Vector3(18.6, 0, -18), Vector3(21.5, 0, -18), Vector3(18.6, 0, -19.4),  # Vendor Row street mouth
-	Vector3(18.8, 0, 2),                                         # arcade
-	Vector3(0, 0, -22.8), Vector3(-2, 0, -22.6), Vector3(2, 0, -22.6),  # arena gate
+	# street mouths (C-HUB2: the venues are at the far ends of the streets)
+	Vector3(-18.6, 0, -12), Vector3(-18.6, 0, -9.5),            # Neon Strip (casino)
+	Vector3(18.6, 0, -6.6), Vector3(18.6, 0, -8), Vector3(19.4, 0, -9.4), Vector3(18.6, 0, -10.8),  # Market Street (Vendor Row, arcade)
+	Vector3(18.8, 0, 2),                                         # lane to the Pilot Bay
+	Vector3(0, 0, -22.8), Vector3(-2, 0, -22.6), Vector3(2, 0, -22.6),  # Ring Road
 	Vector3(0, 0, 7.2), Vector3(2.4, 0, 8.6), Vector3(-1.6, 0, 7.6),    # by the home pipe capsule
 	# plaza spots
 	Vector3(-10, 0, -17), Vector3(10, 0, -12), Vector3(-11, 0, -3), Vector3(11, 0, -6),
@@ -56,6 +56,12 @@ class Chatter:
 
 
 var hub: Hub
+## Where this crowd walks. The Plaza crowd uses the constants above; the
+## district streets (districts.gd) give their own crowd other waypoints and
+## bounds (and an empty keep-out rect).
+var waypoints: Array[Vector3] = WAYPOINTS
+var bounds: Rect2 = BOUNDS
+var keep_out: Rect2 = BASE_RECT
 var walkers: Array[Walker] = []
 var chatters: Array[Chatter] = []
 var group_centers: Array[Vector3] = []
@@ -94,7 +100,7 @@ func blocked(p: Vector3, margin: float = 0.0) -> bool:
 	for o: Vector3 in obstacles:
 		if Vector2(p.x - o.x, p.z - o.z).length() < o.y + margin:
 			return true
-	return BASE_RECT.has_point(Vector2(p.x, p.z))
+	return keep_out.has_point(Vector2(p.x, p.z))
 
 
 ## Spawns walkers and chat groups. Call after all obstacles are registered.
@@ -108,9 +114,9 @@ func spawn(walker_count: int, centers: Array[Vector3], seed_base: int = 4100) ->
 		add_child(w.node)
 		w.parts = PilotModel.build(w.node, PilotModel.random_look(seed_base + n * 7919))
 		n += 1
-		var start := WAYPOINTS[i % WAYPOINTS.size()]
+		var start := waypoints[i % waypoints.size()]
 		var p := start + Vector3(rng.randf_range(-1.5, 1.5), 0, rng.randf_range(-1.5, 1.5))
-		w.node.position = start if blocked(p, 0.3) or not BOUNDS.has_point(Vector2(p.x, p.z)) else p
+		w.node.position = start if blocked(p, 0.3) or not bounds.has_point(Vector2(p.x, p.z)) else p
 		w.speed = WALK_SPEED * rng.randf_range(0.8, 1.25)
 		w.phase = rng.randf() * TAU
 		w.anim_t = rng.randf() * 10.0
@@ -235,14 +241,14 @@ func is_walker(node: Node3D) -> bool:
 
 func _pick_target(from: Vector3) -> Vector3:
 	for attempt in 10:
-		var wp := WAYPOINTS[rng.randi_range(0, WAYPOINTS.size() - 1)]
+		var wp := waypoints[rng.randi_range(0, waypoints.size() - 1)]
 		if wp.distance_to(from) < 5.0:
 			continue
 		var p := wp + Vector3(rng.randf_range(-0.8, 0.8), 0, rng.randf_range(-0.8, 0.8))
-		if blocked(p, 0.2) or not BOUNDS.has_point(Vector2(p.x, p.z)):
+		if blocked(p, 0.2) or not bounds.has_point(Vector2(p.x, p.z)):
 			return wp
 		return p
-	return WAYPOINTS[rng.randi_range(0, WAYPOINTS.size() - 1)]
+	return waypoints[rng.randi_range(0, waypoints.size() - 1)]
 
 
 func _process(delta: float) -> void:
@@ -361,10 +367,10 @@ func _resolve(p: Vector3) -> Vector3:
 			var q := Vector2(o.x, o.z) + rel / d * r
 			p.x = q.x
 			p.z = q.y
-	p.x = clampf(p.x, BOUNDS.position.x, BOUNDS.end.x)
-	p.z = clampf(p.z, BOUNDS.position.y, BOUNDS.end.y)
-	if BASE_RECT.has_point(Vector2(p.x, p.z)):
-		p.z = BASE_RECT.position.y - 0.05
+	p.x = clampf(p.x, bounds.position.x, bounds.end.x)
+	p.z = clampf(p.z, bounds.position.y, bounds.end.y)
+	if keep_out.has_point(Vector2(p.x, p.z)):
+		p.z = keep_out.position.y - 0.05
 	p.y = 0.0
 	return p
 

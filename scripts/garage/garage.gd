@@ -168,6 +168,7 @@ func _build_top_bar() -> Control:
 	hb.add_child(salvage_btn)
 	hb.add_child(GadgetBeltPanel.make_button(self))  # gadgets: opens the gadget belt panel
 	hb.add_child(PilotScreen.bay_button(self))  # progression: Pilot screen
+	hb.add_child(MissionsScreen.bay_button(self))  # missions: story mission chains (scripts/missions/missions_screen.gd)
 	var fill := Control.new()
 	fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE

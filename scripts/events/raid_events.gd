@@ -389,6 +389,7 @@ func markers(full: bool = true) -> Array:
 		if is_instance_valid(e):
 			out.append_array((e as RaidEvent).markers())
 	out.append_array(RepairLinks.markers(get_tree()) if is_inside_tree() else [])  # repair links
+	out.append_array(MissionRun.markers(get_tree()) if is_inside_tree() else [])  # missions: objective markers (minimap + compass)
 	return out
 
 

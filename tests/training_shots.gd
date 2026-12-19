@@ -47,6 +47,15 @@ func _save(name: String) -> void:
 	print("saved ", path)
 
 
+## Waits until the coach shows GOT IT (it polls 5x/s).
+func _got_it_shows(coach: TrainingCoach) -> bool:
+	for i in 400:
+		if coach.got_it.visible:
+			return true
+		await _frames(1)
+	return false
+
+
 ## Waits until the current mission moves on from `from` (coach polls 5x/s).
 func _advance(from: String) -> bool:
 	for i in 400:
@@ -158,8 +167,7 @@ func _run() -> void:
 	_check(Training.current() == "workshop", "-> WORKSHOP")
 	_check(not coach.got_it.visible, "WORKSHOP needs the tab opened before GOT IT")
 	g.call("set_mode", "workshop")
-	await _frames(15)
-	_check(coach.got_it.visible, "GOT IT once WORKSHOP is open")
+	_check(await _got_it_shows(coach), "GOT IT once WORKSHOP is open")
 	coach.got_it.pressed.emit()
 	await _frames(5)
 	var wp: TabContainer = g.get("workshop_panel")
@@ -201,8 +209,7 @@ func _run() -> void:
 		_check(Training.current() == id, "-> " + id)
 		_check(not coach.got_it.visible, id + ": GOT IT waits for the tab")
 		g.call("set_mode", id)
-		await _frames(10)
-		_check(coach.got_it.visible, id + ": GOT IT once open")
+		_check(await _got_it_shows(coach), id + ": GOT IT once open")
 		coach.got_it.pressed.emit()
 		await _frames(2)
 	_check(Training.current() == "link", "-> LINK IN")

@@ -32,6 +32,14 @@ const GRAVITY := 22.0
 const OVERHEAT_SHUTDOWN := 3.0
 const LEGS_DESTROYED_SPEED := 0.35
 const RAY_MASK := 1 | 4
+## Physics layer 11: invisible barriers along rivers / slag canals
+## (TerrainFeatures.build_water). Only robot BODIES collide with it, so bots
+## can't wade in, but every shot, beam, lunge and line-of-sight ray (mask 1 /
+## RAY_MASK) passes straight over the water (Tyler 12/18 #7).
+const WATER_LAYER := 1 << 10
+## Movement probes (steering, cover reachability, gadget placement): the world
+## plus the water barriers. Never use this for sight or weapon rays.
+const MOVE_MASK := 1 | WATER_LAYER
 ## Damage type strengths from the design doc: kinetic vs armour plating,
 ## energy vs cores, cutting at joints (arms and locomotion).
 const DAMAGE_MULT := {
@@ -114,7 +122,7 @@ func setup(p_loadout: Dictionary, p_team: String, p_junk: bool = false, p_instan
 	part_instances = insts
 	stats = GameState.compute_stats(loadout, insts)
 	collision_layer = 2
-	collision_mask = 1 | 2
+	collision_mask = 1 | 2 | WATER_LAYER
 	exclude_rids.append(get_rid())
 	_build_body()
 	add_child(DamageLook.new())   # C66: sparks, arm droop, limp on damaged parts

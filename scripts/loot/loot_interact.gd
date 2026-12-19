@@ -163,16 +163,37 @@ func _flat_dist(n: Node3D) -> float:
 	return Vector2(a.x - b.x, a.z - b.z).length()
 
 
+## Tyler 12/18 #3: with two things in reach at once, the one the pilot is
+## facing wins unless the other is clearly closer. Facing straight away from
+## a target counts as this many metres further off.
+const FACING_WEIGHT := 1.0
+
+
+## The pilot's flat facing (the robot's yaw; the camera follows it).
+func _facing() -> Vector2:
+	var f := Basis(Vector3.UP, player.yaw) * Vector3.FORWARD
+	return Vector2(f.x, f.z)
+
+
+## Distance plus the facing penalty: what _nearest_target ranks by.
+func _score(n: Node3D, d: float, facing: Vector2) -> float:
+	if d < 0.01:
+		return d
+	var to := Vector2(n.global_position.x - player.global_position.x, n.global_position.z - player.global_position.z) / d
+	return d + FACING_WEIGHT * (1.0 - facing.dot(to)) * 0.5
+
+
 func _nearest_target() -> Node3D:
 	var best: Node3D = null
-	var best_d := INF
+	var best_s := INF
+	var facing := _facing()
 	for n in player.get_tree().get_nodes_in_group(LootContainer.GROUP):
 		var c := n as LootContainer
 		if c == null or not c.has_loot() or c.sealed:
 			continue
 		var d := _flat_dist(c)
-		if d < SEARCH_RANGE + maxf(c.size.x, c.size.z) * 0.5 and d < best_d:
-			best_d = d
+		if d < SEARCH_RANGE + maxf(c.size.x, c.size.z) * 0.5 and _score(c, d, facing) < best_s:
+			best_s = _score(c, d, facing)
 			best = c
 	# Locked room doors, dig sites: duck-typed (see _handle_generic).
 	for n in player.get_tree().get_nodes_in_group(INTERACT_GROUP):
@@ -180,16 +201,16 @@ func _nearest_target() -> Node3D:
 		if o == null or not o.call("interact_available", player):
 			continue
 		var d := _flat_dist(o)
-		if d < float(o.call("interact_range")) and d < best_d:
-			best_d = d
+		if d < float(o.call("interact_range")) and _score(o, d, facing) < best_s:
+			best_s = _score(o, d, facing)
 			best = o
 	for n in player.get_tree().get_nodes_in_group(LockedCrate.GROUP):
 		var k := n as LockedCrate
 		if k == null or k.carried:
 			continue
 		var d := _flat_dist(k)
-		if d < CRATE_RANGE and d < best_d:
-			best_d = d
+		if d < CRATE_RANGE and _score(k, d, facing) < best_s:
+			best_s = _score(k, d, facing)
 			best = k
 	return best
 

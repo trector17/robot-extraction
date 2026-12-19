@@ -264,16 +264,27 @@ const LOCKED_WHY := "Locked: unlock it in the Workshop (Break down tab) first."
 ## storage bay belongs to that robot. While it isn't on the active robot it is
 ## "stored": hidden from the stash and it can't be sold, broken down,
 ## recycled, used as fuse fodder or fitted to another robot (Tyler 12/17).
+## Only a bay that is built holds a robot. A loadout saved in the mech bay
+## under a number with no built bay is a template: it names parts but owns
+## none, so its parts stay in the stash.
 
 ## apply_loadout(i) sets this so bay i's own parts can be fitted.
 var fit_bay: int = -1
 
 
+## True if saved loadout `i` is only a template (no storage bay built for it).
+func is_template(i: int) -> bool:
+	return i >= int(HomeBase.station_value("storage", "bays", 0))
+
+
 ## Index of the storage bay whose robot `uid` is fitted to, or -1.
-func stored_bay(uid: String) -> int:
+## `templates`: look through template loadouts too.
+func stored_bay(uid: String, templates: bool = false) -> int:
 	if uid == "":
 		return -1
 	for i in Customize.LOADOUT_SLOTS:
+		if not templates and is_template(i):
+			continue
 		var eq: Variant = Customize.get_loadout(i).get("equipped", {})
 		if eq is Dictionary:
 			for s in eq:
@@ -284,10 +295,10 @@ func stored_bay(uid: String) -> int:
 
 ## The bay the active robot came from: the bay that claims most of its
 ## fitted parts (lowest index on a tie), or -1.
-func active_bay() -> int:
+func active_bay(templates: bool = false) -> int:
 	var counts := {}
 	for s in equipped:
-		var b := stored_bay(String(equipped[s]))
+		var b := stored_bay(String(equipped[s]), templates)
 		if b >= 0:
 			counts[b] = int(counts.get(b, 0)) + 1
 	var best := -1

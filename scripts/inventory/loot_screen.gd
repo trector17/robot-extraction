@@ -856,8 +856,10 @@ func _on_right_clicked(_cell: Vector2i, key: String, side: String) -> void:
 
 # ----------------------------------------------------------------- transfers
 ## Moves a loot entry into the cargo bag (at `cell` if given, else the first
-## free spot). Wreck parts start a strip timer instead. Returns "" or an error.
-func take(key: String, cell: Vector2i = Vector2i(-1, -1), rot: bool = false) -> String:
+## free spot; without a cell, valuables top up stacks in carried holds first).
+## Wreck parts start a strip timer instead. Returns "" or an error.
+## `new_cells` false only tops up stacks (valuables, no cell given).
+func take(key: String, cell: Vector2i = Vector2i(-1, -1), rot: bool = false, new_cells: bool = true) -> String:
 	var e := entry_of("loot", key)
 	if e.is_empty():
 		return "That's gone."
@@ -866,6 +868,7 @@ func take(key: String, cell: Vector2i = Vector2i(-1, -1), rot: bool = false) -> 
 	var size: Vector2i = e["size"]
 	var bag := player.cargo_bag()
 	var at_cell := cell != Vector2i(-1, -1)
+	var quick := not at_cell
 	if at_cell and String(e["kind"]) == "item":
 		# Tops up an existing stack (no new cells): the drop cell can be that
 		# stack's own cell, so don't ask the grid about it.
@@ -903,12 +906,22 @@ func take(key: String, cell: Vector2i = Vector2i(-1, -1), rot: bool = false) -> 
 		"item":
 			var iid := String(e["id"])
 			var n := int(e.get("count", 1))
-			var fit := player.stowable_items(iid, n)
+			var before3 := _bag_keys()
+			var where := ""
+			var fit := 0
+			if quick:
+				var got := HoldStock.take_item(player, iid, n, new_cells)
+				fit = int(got["total"])
+				if int(got["hold"]) > 0:
+					where = " (stacked in %s)" % String(got["where"])
+					_msg("Stacked %s in %s." % [Loot.item_name(iid), String(got["where"])])
+			else:
+				fit = player.stowable_items(iid, n)
+				if fit > 0:
+					LootVault.run_add_item(iid, fit)
 			if fit <= 0:
 				return "No room in the bag for %s." % Loot.item_name(iid)
-			var before3 := _bag_keys()
-			LootVault.run_add_item(iid, fit)
-			player._log("+ %s x%d [%s]" % [Loot.item_name(iid), fit, Loot.tier_name(int(Loot.item_info(iid).get("tier", 1)))])
+			player._log("+ %s x%d [%s]%s" % [Loot.item_name(iid), fit, Loot.tier_name(int(Loot.item_info(iid).get("tier", 1))), where])
 			# Only the first time an item leaves the world (a treasure map put
 			# back and taken again must not map another dig site).
 			if not bool(src.get("returned", false)):
@@ -918,7 +931,8 @@ func take(key: String, cell: Vector2i = Vector2i(-1, -1), rot: bool = false) -> 
 				contents.erase(src)
 			else:
 				src["amount"] = n - fit
-				_msg("Took %d of %d %s. The bag is full." % [fit, n, Loot.item_name(iid)], false)
+				if new_cells:
+					_msg("Took %d of %d %s. The bag is full." % [fit, n, Loot.item_name(iid)], false)
 	SoundKit.loot(InvItems.tier_of(e))  # C50: pickup chime by tier
 	_deposit_changed(contents)
 	if at_cell and new_key != "":
@@ -1155,10 +1169,22 @@ func take_best() -> int:
 	var loot := source_entries().filter(func(x: Dictionary) -> bool: return not is_hidden(String(x["key"])))  # still-searching items wait
 	if loot.is_empty():
 		return 0
+	# Valuables that stack onto what's carried cost no cells: take those first.
+	var topped := {}
+	var topped_v := 0
+	for e in loot:
+		if not is_wreck and String(e["kind"]) == "item" and GridSort.value_of(e) > 0:
+			_loot_entries = source_entries()
+			if take(String(e["key"]), Vector2i(-1, -1), false, false) == "":
+				topped[String(e["key"])] = true
+				var rest := int(_find_src(String(e["key"])).get("amount", 0))
+				topped_v += GridSort.value_of(e) * (int(e["count"]) - rest) / int(e["count"])
+	if not topped.is_empty():
+		loot = source_entries().filter(func(x: Dictionary) -> bool: return not is_hidden(String(x["key"])))
 	var bag := player.cargo_bag()
 	var pick := GridSort.best_fit(bag, player.cargo_entries(), loot, LootVault.run_items)
 	var keys: Array = pick["keys"]
-	if keys.is_empty():
+	if keys.is_empty() and topped.is_empty():
 		_msg("Nothing worth taking fits." if not (pick["skipped"] as Array).is_empty() else "Nothing here is worth any Credits.", false)
 		return 0
 	if not (pick["layout"] as Dictionary).is_empty():
@@ -1178,12 +1204,12 @@ func take_best() -> int:
 		var q := _take_all_wreck(chosen.filter(func(x: Dictionary) -> bool: return not _is_stash(x)))
 		_msg("Stripping the best %d part%s (~%s Cr).%s%s" % [q, "" if q == 1 else "s", HaulValue.cr(int(pick["value"])), repacked, tail])
 		return q
-	var n := 0
 	for e in chosen:
 		_loot_entries = source_entries()
 		if take(String(e["key"])) == "":
-			n += 1
-	_msg("Took the best %d (~%s Cr).%s%s" % [n, HaulValue.cr(int(pick["value"])), repacked, tail], true)
+			topped[String(e["key"])] = true
+	var n := topped.size()
+	_msg("Took the best %d (~%s Cr).%s%s" % [n, HaulValue.cr(int(pick["value"]) + topped_v), repacked, tail], true)
 	refresh()
 	return n
 

@@ -1,13 +1,15 @@
 class_name Keyring
 extends RefCounted
 ## Keys for locked rooms. A key counts if it is in the vault (your keyring
-## at home) or was picked up this run. Using one spends the run copy first.
+## at home), was picked up this run, or is stowed in a chassis hold (carried
+## or in the stash, see HoldStock). Using one spends the run copy first.
 ## Keys are items in data/loot/treasure.json: type "key" with opens_tier
 ## (tier keys) or quest_room (named quest keys).
 
 
 static func count(id: String) -> int:
-	return int(LootVault.run_items.get(id, 0)) + LootVault.item_count(id)
+	return int(LootVault.run_items.get(id, 0)) + LootVault.item_count(id) \
+		+ HoldStock.count(HoldStock.run_containers(), id) + HoldStock.count(HoldStock.home_containers(), id)
 
 
 ## Tier keys fit exactly one room tier: a key opens a room only when its
@@ -69,10 +71,15 @@ static func consume(id: String) -> bool:
 		else:
 			LootVault.run_items[id] = run_n - 1
 		return true
+	if HoldStock.spend(HoldStock.run_containers(), id):
+		return true
 	if LootVault.item_count(id) > 0:
 		LootVault.items[id] = LootVault.item_count(id) - 1
 		if int(LootVault.items[id]) <= 0:
 			LootVault.items.erase(id)
 		LootVault.save_game()
+		return true
+	if HoldStock.spend(HoldStock.home_containers(), id):
+		GameState.save_game()
 		return true
 	return false

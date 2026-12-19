@@ -58,7 +58,6 @@ var jury_offer_key: String = ""
 var hover_key: String = ""
 var last_message: String = ""
 var _bag: GridBag
-var map_card: MapCard
 var _slot_rows: Dictionary = {}   # slot -> PanelContainer (drop / click target for parts)
 var _entries: Array = []
 
@@ -253,12 +252,6 @@ func _build() -> void:
 		hover_key = k
 		_refresh_details())
 	gs.add_child(grid)
-	if mode == "garage" and not _home_hangar:
-		# Selected deployment map under the stash (same card as the bay's right column).
-		map_card = MapCard.new()
-		map_card.cycle_requested.connect(_cycle_map)
-		rv.add_child(map_card)
-		map_card.show_map(GameState.current_deploy_map())
 	var dp := PanelContainer.new()
 	dp.add_theme_stylebox_override("panel", Style.box(Style.PANEL_LIGHT, Style.BORDER, 1, 4, 8))
 	rv.add_child(dp)
@@ -468,19 +461,6 @@ func move_hold_window(pos: Vector2) -> void:
 
 
 # ----------------------------------------------------------------- data
-## Steps the deploy map through unlocked maps (dir 1 / -1), like the bay's MAP button.
-func _cycle_map(dir: int) -> void:
-	var ids := MapDB.map_ids()
-	var i := ids.find(GameState.current_deploy_map())
-	for step in range(1, ids.size() + 1):
-		var nid := String(ids[posmod(i + step * (1 if dir >= 0 else -1), ids.size())])
-		if GameState.map_unlocked(nid):
-			GameState.set_deploy_map(nid)
-			break
-	if map_card:
-		map_card.show_map(GameState.current_deploy_map())
-
-
 func is_run() -> bool:
 	return mode == "run"
 
@@ -529,7 +509,7 @@ func refresh() -> void:
 		_entries = InvItems.stash_entries()
 		_bag = InvItems.stash_bag(_entries, GameState.stash_layout)
 		GameState.stash_layout = _bag.layout_dict()
-		capacity_label.text = "%d parts · %d mods · %d Scrap" % [GameState.inventory.size() - GameState.equipped_instances().size(), GameState.attachments.size(), GameState.scrap]
+		capacity_label.text = "%d parts · %d mods · %d Scrap" % [_entries.filter(func(e: Dictionary) -> bool: return String(e["kind"]) == "part").size(), GameState.attachments.size(), GameState.scrap]
 		grid_title.text = "STASH"
 	_refresh_hold()
 	if held_key != "" and side_of(held_key) != held_src:

@@ -308,6 +308,12 @@ func _refresh_collection() -> void:
 			chip.add_child(l)
 			strip.add_child(chip)
 	var ids: Array = []
+	# Keys and maps stowed in a stashed chassis still work in the yard (Keyring).
+	var boxes := HoldStock.home_containers()
+	for id in Loot.section("items"):
+		if ["key", "treasure_map"].has(String(Loot.item_info(String(id)).get("type", ""))) \
+				and LootVault.item_count(String(id)) <= 0 and HoldStock.count(boxes, String(id)) > 0:
+			ids.append(String(id))
 	for id in LootVault.items:
 		if LootVault.item_count(String(id)) > 0 and COLLECTION_TYPES.has(String(Loot.item_info(String(id)).get("type", ""))):
 			ids.append(String(id))
@@ -325,7 +331,8 @@ func _refresh_collection() -> void:
 		var n := LootVault.item_count(id)
 		var h := _row(collection_box, col.darkened(0.55))
 		var tag: String = {"collectible": String(info.get("category", "collectible")).capitalize(), "key": "Key", "treasure_map": "Treasure map"}.get(t, t)
-		h.add_child(_expand(_label("%s  x%d" % [Loot.item_name(id), n], 17, col), 280))
+		var stowed := HoldStock.count(boxes, id) if t != "collectible" else 0
+		h.add_child(_expand(_label("%s  x%d%s" % [Loot.item_name(id), n + stowed, "  (%d in a chassis)" % stowed if stowed > 0 else ""], 17, col), 280))
 		h.add_child(_expand(_label("[%s %s]  %s" % [Loot.tier_name(int(info.get("tier", 1))), tag, String(info.get("desc", ""))], 13, DIM), 380))
 		var each := Loot.item_sell_value(id)
 		if each > 0 and t == "collectible":

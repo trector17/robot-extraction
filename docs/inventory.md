@@ -11,7 +11,7 @@ An extraction-style inventory: your robot on one side, a grid bag on the other. 
 | Place | Open with | Left side | Grid |
 |---|---|---|---|
 | In a run | **Tab** or **I** (gamepad: D-pad down) | 3D model of your robot, every equipped part with its condition, destroyed state and mod sockets | Your **cargo bag** |
-| Mech bay | **INVENTORY** button in the top bar | Same robot view, plus **Unequip** on optional slots (arms, chip) | Your **stash**: spare parts, loose mods, Vault valuables |
+| Mech bay | **INVENTORY** button in the top bar | Same robot view, plus **Unequip** on optional slots (arms, chip) | Your **stash**: spare parts, loose mods, Vault valuables. Parts fitted to a robot aren't in it (see 4c) |
 | Home hangar | Select **Open Stash** at **Robot Assembly** or an open **Robot Storage** bay | Swap and unequip parts on the active robot | The same stash as the Mech Bay |
 
 In **Robot Storage**, use **Make Active** before modifying a saved build, then **Store Current** to save your changes to the bay. Closing the stash returns to the bay you were viewing.
@@ -123,17 +123,28 @@ Not all cargo space is equal. The chassis you **wear** sets your cargo bag (its 
 - **No spilling:** containers, supply drops and dig caches never drop loot on the ground. Whatever doesn't fit in the bag stays inside ("No room in the bag") to take later. Locked crates still appear beside the container because you carry them by hand, and a part you **Drop** from your own bag still lands on the ground.
 - **Loot window too:** double-click a chassis in your bag while looting and its hold opens as a third column. Drag loot from the container straight into it (skipping the bag), drop loot on a chassis tile to store it, or right-click in the hold to move something to the bag. Wreck parts dragged into a hold land there at once. Things go from a hold back into a container via the bag.
 - Chassis tiles show a `HOLD used/total` tag; the details panel lists both the worn bag size and the carried hold size.
-- Rules: no chassis inside a chassis (one level deep). Keys stay on the keyring, tools on the tool rack. Mods inside a hold must come out before they can be mounted.
-- Contents travel with the chassis: drop it and the ground pickup keeps them, extract and it banks whole (found mods inside are secured, stripped parts inside roll condition), sever and it's all lost.
+- **Quick-take stacks first:** double-click, right-click, Take all and Best value (and anything handed over without the window, such as dig sites) put a valuable on a part-filled stack you already carry before using a free cell: the bag's stack, then stacks inside carried chassis. It works with a full bag. Dragging to a bag cell keeps the item in the bag.
+- Rules: no chassis inside a chassis (one level deep). Mods inside a hold must come out before they can be mounted.
+- **Keys and tools** can be stowed. A key in a hold still opens rooms and a treasure map in one still marks its dig site, whether the chassis is in your bag or in the stash at home (`Keyring`). Keys are spent from the bag, then carried holds, then the Vault, then stashed chassis. Tools only ride in a hold during a run; at home they go on the tool rack.
+- Contents travel with the chassis: drop it and the ground pickup keeps them, sever and it's all lost.
+- **Extract unpacks every hold:** whatever is inside a chassis you carried, at any depth, becomes ordinary haul before it is banked (`HoldStock.unpack_haul`, called by `FieldSwap.settle`), so the debrief, LAST RUN and the stash each count it once and the chassis comes home empty. The stash grows to fit, so nothing is left over. A chassis shipped by the Courier Uplink is unpacked too. A chassis you filled at home stays filled.
 - Garage: equipping a chassis, or selling / scrapping it (anything that calls `GameState.remove_part`), empties its hold into the stash first.
 - Tuning: `data/inventory.json` `hold` (`columns`, `cells_per_cargo`, `min_cells`); a chassis can set `"hold_grid": [w, h]`.
-- Code: `scripts/inventory/holds.gd` (`Holds`). Contents live on the instance as `inst["hold"] = {items, atts, parts, layout}`; hold grid keys start with `h:`. `CargoOps.take_out` / `put_in` move payloads in and out of the run bag. Test: `tests/holds_test.tscn`. Shots: `tests/visual/holds_shots.tscn`.
+- Code: `scripts/inventory/holds.gd` (`Holds`) and `hold_stock.gd` (`HoldStock`: lookups across holds, stack top-up, unpacking). Contents live on the instance as `inst["hold"] = {items, atts, parts, layout}`; hold grid keys start with `h:`. `CargoOps.take_out` / `put_in` move payloads in and out of the run bag. Tests: `tests/holds_test.tscn`, `tests/hold_stock_test.tscn`. Shots: `tests/visual/holds_shots.tscn`.
 
 | Hold open (run) | Hold open (stash) |
 |---|---|
 | ![Run](screenshots/hold-run.png) | ![Stash](screenshots/hold-stash.png) |
 
 ![Loot window with a hold open](screenshots/hold-loot.png)
+
+## 4c. What the stash lists
+
+Parts fitted to the current robot, or to a robot in a **built** Robot Storage bay, are left out of the Build tab's STASH list, its count and the inventory grid. Take the part off (or swap it) and it comes back to the list.
+
+A saved loadout whose number has no built bay is only a **template** (`GameState.is_template`): it remembers parts but owns none, so they stay listed and can be fitted or sold.
+
+The Workshop lists the current robot's parts too, so they can be repaired, fused, refined and rerolled while fitted.
 
 ## 5. Code and interfaces
 

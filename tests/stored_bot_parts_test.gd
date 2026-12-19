@@ -59,6 +59,41 @@ func _one_owner() -> bool:
 	return true
 
 
+## A loadout saved under a number with no built bay is a template: its parts
+## stay in the stash, free to fit or sell, and it never takes parts from a bay.
+func _templates() -> void:
+	HomeBase.state()["unlocked"] = false
+	check(GameState.is_template(0), "no storage built: every saved loadout is a template")
+	var gun := String(GameState.equipped["weapon_r"])
+	var gun_id := String(GameState.get_instance(gun)["id"])
+	Customize.save_loadout(0)
+	check(not _in_stash(gun) and not _in_garage(gun), "a part fitted to the current robot is in neither stash list")
+	check(GarageLogic.stash("all", "tier", true).any(func(i: Dictionary) -> bool: return String(i["uid"]) == gun), "the workshop list still has it")
+	GameState.equip("weapon_r", "")
+	check(not GameState.is_stored(gun) and _in_stash(gun) and _in_garage(gun), "taken off, a part named by a template shows in both stash lists")
+	check(VendorLogic.sell_block_reason_uid(gun) == "", "and it isn't locked")
+	var r := Customize.apply_loadout(0, false)
+	check(bool(r["ok"]) and String(GameState.equipped["weapon_r"]) == gun, "loading the template fits the same copy again")
+	# Two bays built: bay 1 is a robot, loadout 5 is still a template.
+	HomeBase.state()["unlocked"] = true
+	(HomeBase.state()["stations"] as Dictionary)["storage"] = 1
+	Customize.save_loadout(4)
+	check(not Customize.get_loadout(0).is_empty() and GameState.stored_bay(gun) == 0, "saving a template leaves bay 1's robot whole")
+	GameState.equip("weapon_r", "")
+	check(not _in_stash(gun) and not _in_garage(gun), "bay 1's robot keeps its part out of both stash lists")
+	# Another robot active: the template can't pull the part out of bay 1.
+	for s in PartDB.SLOTS:
+		var cur := String(GameState.equipped.get(s, ""))
+		if cur != "":
+			GameState.equip(s, GameState.add_part(String(GameState.get_instance(cur)["id"])))
+	check(GameState.active_bay() == -1, "a robot built from spares belongs to no bay")
+	Customize.apply_loadout(4, false)
+	check(String(GameState.equipped.get("weapon_r", "")) != gun and GameState.stored_bay(gun) == 0, "loading the template leaves bay 1's %s in bay 1" % gun_id)
+	for i in Customize.LOADOUT_SLOTS:
+		Customize.loadouts[i] = {}
+	GameState.new_game()
+
+
 func _run() -> void:
 	GameState.save_path = "user://stored_parts_test_save.json"
 	Customize.save_path = "user://stored_parts_test_custom.json"
@@ -66,6 +101,11 @@ func _run() -> void:
 	for i in Customize.LOADOUT_SLOTS:
 		Customize.loadouts[i] = {}
 	GameState.new_game()
+	_templates()
+	# All six bays built from here on, so every saved loadout is a real robot.
+	HomeBase.state()["unlocked"] = true
+	(HomeBase.state()["stations"] as Dictionary)["storage"] = 3
+	check(not GameState.is_template(5), "six bays built: no loadout is a template")
 	var slot := "chassis"
 	var u := String(GameState.equipped.get(slot, ""))
 	var pid := String(GameState.get_instance(u).get("id", ""))

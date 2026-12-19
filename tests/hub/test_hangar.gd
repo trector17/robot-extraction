@@ -126,7 +126,7 @@ static func run(t: Node, hub: Hub) -> void:
 	t.check(screen != null and not screen.is_run() and not hub.pilot.controls_enabled, "OPEN STASH shows the shared inventory at home")
 	t.check(reqs.is_empty(), "opening the stash stays in the hangar")
 	if screen != null:
-		t.check(screen.entry(swap_uid).get("id") == t4 and screen.map_card == null, "home stash shows the same stored part without deployment controls")
+		t.check(screen.entry(swap_uid).get("id") == t4 and screen.find_children("*", "MapCard", true, false).is_empty(), "home stash shows the same stored part without deployment controls")
 		t.check(screen.equip_key(swap_uid, "weapon_l") == "" and GameState.equipped["weapon_l"] == swap_uid, "equipping from home updates the active robot")
 		t.check(old_wl == "" or not screen.entry(old_wl).is_empty(), "the replaced part goes back to the shared stash")
 		GameState.load_game()

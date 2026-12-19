@@ -698,6 +698,7 @@ func _build_right() -> Control:
 	p.size_flags_stretch_ratio = 0.55
 	stash_panel = StashPanel.new()
 	stash_panel.set("selected_slot_getter", func() -> String: return selected_slot if mode == "build" else "")
+	stash_panel.set("show_fitted_getter", func() -> bool: return mode == "workshop")
 	stash_panel.connect("card_clicked", _on_card_clicked)
 	stash_panel.connect("card_double_clicked", _on_card_double_clicked)
 	stash_panel.connect("card_right_clicked", _on_card_right_clicked)

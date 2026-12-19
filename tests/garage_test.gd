@@ -69,7 +69,10 @@ func _run() -> void:
 	# 2. Stash shows everything and scales to the full catalog
 	var stash: Node = garage.stash_panel
 	var all_uids: Array = stash.call("visible_uids")
-	check(all_uids.size() == GameState.inventory.size(), "stash lists every owned part (%d)" % all_uids.size())
+	var fitted := GameState.equipped_instances().size()
+	check(fitted > 0 and all_uids.size() == GameState.inventory.size() - fitted, "stash lists every spare part (%d)" % all_uids.size())
+	check(not all_uids.any(func(u: String) -> bool: return GameState.is_equipped(u)), "fitted parts are not in the stash list")
+	check(String(stash.title_l.text).begins_with("STASH  %d PARTS" % all_uids.size()), "the stash title counts what is listed (%s)" % stash.title_l.text)
 
 	# 3. Selecting a slot filters the stash to parts that fit it
 	garage.select_slot("core")
@@ -147,7 +150,7 @@ func _run() -> void:
 		ok = ok and String(PartDB.get_part(String(GameState.get_instance(String(u))["id"])).get("slot", "")) == "weapon"
 	check(ok, "Weapon filter shows only weapons (%d)" % weapons.size())
 	stash.call("set_type_filter", "all")
-	check((stash.call("visible_uids") as Array).size() == GameState.inventory.size(), "All filter shows everything again")
+	check((stash.call("visible_uids") as Array).size() == GameState.inventory.size() - GameState.equipped_instances().size(), "All filter shows everything again")
 	stash.call("set_sort", "name")
 	var names: Array[String] = []
 	for u in stash.call("visible_uids"):
@@ -163,14 +166,15 @@ func _run() -> void:
 	check(found.size() > 0 and found.size() < GameState.inventory.size(), "search narrows the stash ('%s' -> %d)" % [first_name, found.size()])
 	stash.call("set_search", "")
 
-	# C21 (playtest M-8 / BUILDER-7): fitting a part from the stash keeps the card order,
-	# so a second click on the same spot hits the same card, not the part that slid in.
+	# C21 (playtest M-8 / BUILDER-7): fitting a part from the stash keeps the card order.
+	# The fitted part leaves the list and the part it replaced joins it.
 	if garage.selected_slot != "":
 		garage.select_slot(garage.selected_slot)  # clear any selection
 	stash.call("set_type_filter", "all")
 	await _frames(1)
 	var order0: Array = stash.call("visible_uids")
 	var pick := ""
+	var old_legs := String(GameState.equipped["legs"])
 	for u in order0:
 		var pt := String(PartDB.get_part(String(GameState.get_instance(String(u))["id"])).get("slot", ""))
 		if pt == "legs" and not GameState.is_equipped(String(u)) and garage.equip_part(String(u)) == "":
@@ -178,17 +182,29 @@ func _run() -> void:
 			break
 	check(pick != "" and GameState.is_equipped(pick), "fitted spare legs from the stash")
 	var order1: Array = stash.call("visible_uids")
-	check(order1 == order0, "stash order stays put after equipping (%s at #%d)" % [PartDB.part_name(String(GameState.get_instance(pick)["id"])), order0.find(pick)])
-	var idx := order0.find(pick)
-	garage._on_card_clicked(String(order1[idx]))  # second click at the same spot
-	check(GameState.is_equipped(pick) and (stash.call("visible_uids") as Array) == order0, "second click on the same spot is the same part")
+	check(not order1.has(pick) and order1.has(old_legs) and order1.size() == order0.size(), "the fitted legs leave the stash, the old ones come back to it")
+	var rest0 := order0.filter(func(u: String) -> bool: return u != pick)
+	var rest1 := order1.filter(func(u: String) -> bool: return u != old_legs)
+	check(rest1 == rest0, "every other card keeps its place")
+	# A double-click's second press lands on whatever card slid into the spot: it must not fit that too.
+	var slid := String(order1[mini(order0.find(pick), order1.size() - 1)])
+	var lo_before: Dictionary = GameState.equipped.duplicate()
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	press.double_click = true
+	var release := InputEventMouseButton.new()
+	release.button_index = MOUSE_BUTTON_LEFT
+	(stash.cards[slid] as Control)._gui_input(press)
+	(stash.cards[slid] as Control)._gui_input(release)
+	check(GameState.equipped == lo_before, "the second half of a double-click doesn't fit the part that slid in")
 	stash.call("set_search", String(PartDB.part_name(String(GameState.get_instance(pick)["id"]))))
 	stash.call("set_search", "")
-	check((stash.call("visible_uids") as Array) == order0, "search keeps the pinned order")
+	check((stash.call("visible_uids") as Array) == order1, "search keeps the pinned order")
 	stash.call("set_sort", "name")
 	stash.call("set_sort", "tier")
 	var resorted: Array = stash.call("visible_uids")
-	check(resorted.find(pick) < idx and GameState.is_equipped(String(resorted[0])), "changing the sort re-sorts with equipped parts first")
+	check(resorted.size() == order1.size() and not resorted.has(pick), "re-sorting doesn't bring the fitted part back")
 	GameState.add_part(String(PartDB.parts.keys()[0]), 1.0)
 	garage.refresh_all()
 	check((stash.call("visible_uids") as Array).size() == resorted.size() + 1, "a new part joins the pinned list")
@@ -198,6 +214,7 @@ func _run() -> void:
 	await _frames(1)
 	var ws: Node = garage.workshop_panel
 	check((ws as Control).is_visible_in_tree(), "workshop mode shows the workshop tabs")
+	check((stash.call("visible_uids") as Array).has(pick), "workshop mode lists fitted parts too, so they can be repaired and upgraded")
 	ws.call("show_tab", "repair")
 	var damaged := ""
 	for inst in GameState.inventory:
@@ -317,7 +334,12 @@ func _run() -> void:
 	check(GameState.current_deploy_map() == before, "back arrow returns to the previous map")
 	var inv: InventoryScreen = garage.open_inventory()
 	await _frames(2)
-	check(inv.map_card != null and inv.map_card.title_label.text == cur_name, "stash inventory shows the selected map under the grid")
+	check(inv.find_children("*", "MapCard", true, false).is_empty(), "the inventory screen has no deploy map")
+	var grid_h := (inv.grid.get_parent() as Control).size.y
+	check(grid_h > inv.size.y * 0.5, "the stash grid gets the freed height (%d of %d px)" % [grid_h, inv.size.y])
+	var listed := inv._entries.filter(func(e: Dictionary) -> bool: return String(e["kind"]) == "part").size()
+	check(inv.capacity_label.text.begins_with("%d parts" % listed), "the parts count matches the grid (%s)" % inv.capacity_label.text)
+	check(not inv._entries.any(func(e: Dictionary) -> bool: return GameState.is_in_use(String(e["key"]))), "fitted parts are not in the grid")
 	inv.close()
 	await _frames(2)
 

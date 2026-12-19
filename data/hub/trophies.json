@@ -7,8 +7,8 @@
     {"id": "red", "name": "Red Yard Beacon", "kind": "beacon", "color": [1.0, 0.18, 0.12], "source": "stat", "stat": "red_extracts", "tiers": [1, 5, 25], "goal": "Extract from the Red Yard"},
     {"id": "maps", "name": "First Extract", "kind": "beacon", "color": [0.25, 0.85, 1.0], "source": "map_extract", "tiers": [1, 10, 50], "goal": "Extract from %s"},
     {"id": "rare3", "name": "First Refined", "kind": "pedestal", "source": "rare_extract", "tier": 3, "goal": "Bring home a Refined part"},
-    {"id": "rare4", "name": "First Legendary", "kind": "pedestal", "source": "rare_extract", "tier": 4, "goal": "Bring home a Legendary part"},
-    {"id": "rare5", "name": "First Mystic", "kind": "pedestal", "source": "rare_extract", "tier": 5, "goal": "Bring home a Mystic part"}
+    {"id": "rare4", "name": "First Legendary", "kind": "pedestal", "source": "rare_extract", "tier": 5, "goal": "Bring home a Legendary part"},
+    {"id": "rare5", "name": "First Mystic", "kind": "pedestal", "source": "rare_extract", "tier": 6, "goal": "Bring home a Mystic part"}
   ],
   "metals": [
     {"name": "Bronze", "color": [0.62, 0.38, 0.18], "family": "rust"},

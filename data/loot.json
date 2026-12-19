@@ -1,7 +1,7 @@
 {
-  "_readme": "Loot and economy data. Rarity ladder (tier: name, colour): 0 Junk grey, 1 Scrap white, 2 Standard green, 3 Refined blue, 4 Legendary orange, 5 Mystic red; glow scales world/UI glow effects (Loot.tier_glow). Read by scripts/loot/loot.gd. Tables name part TIERS, never part ids, so new parts in data/parts.json join loot automatically (set loot_weight 0 on a part to keep it out). Entry kinds: none, part (tier, optional slot), scrap (min,max), item (id, min,max), crate (tier), table (id). Weights are relative. See the Loot system design doc.",
+  "_readme": "Loot and economy data. Rarity ladder (tier: name, colour): 0 Junk grey, 1 Scrap white, 2 Standard green, 3 Refined blue, 4 Elite purple (added 2026-12-19), 5 Legendary orange, 6 Mystic red; glow scales world/UI glow effects (Loot.tier_glow). Read by scripts/loot/loot.gd. Tables name part TIERS, never part ids, so new parts in data/parts.json join loot automatically (set loot_weight 0 on a part to keep it out). Entry kinds: none, part (tier, optional slot), scrap (min,max), item (id, min,max), crate (tier), table (id). Weights are relative. See the Loot system design doc.",
 
-  "_reveal_readme": "Loot window search (LootScreen): everything in a container or wreck starts as a grey unknown tile and is revealed one at a time, top-left first. Seconds per item = base + per_tier x tier (0 Junk .. 5 Mystic), divided by the Quick Hands search_speed perk. Tiers at or above flash_tier flash when revealed.",
+  "_reveal_readme": "Loot window search (LootScreen): everything in a container or wreck starts as a grey unknown tile and is revealed one at a time, top-left first. Seconds per item = base + per_tier x tier (0 Junk .. 6 Mystic), divided by the Quick Hands search_speed perk. Tiers at or above flash_tier flash when revealed.",
   "reveal": {"base": 0.4, "per_tier": 0.25, "flash_tier": 3},
 
   "tiers": [
@@ -9,6 +9,7 @@
     {"name": "Scrap",     "color": [0.85, 0.83, 0.78], "sell": 10,  "scrap": 6,   "affixes": 0, "glow": 0.0},
     {"name": "Standard",  "color": [0.35, 0.90, 0.35], "sell": 30,  "scrap": 15,  "affixes": 0, "glow": 0.0},
     {"name": "Refined",   "color": [0.30, 0.60, 1.00], "sell": 90,  "scrap": 35,  "affixes": 1, "glow": 0.6},
+    {"name": "Elite",     "color": [0.68, 0.32, 1.00], "sell": 160, "scrap": 55,  "affixes": 2, "glow": 0.8},
     {"name": "Legendary", "color": [1.00, 0.55, 0.10], "sell": 270, "scrap": 80,  "affixes": 2, "glow": 1.0},
     {"name": "Mystic",    "color": [1.00, 0.16, 0.20], "sell": 800, "scrap": 180, "affixes": 3, "glow": 1.4}
   ],
@@ -45,8 +46,8 @@
     "gold_contacts":  {"name": "Gold Contacts",   "type": "valuable", "tier": 2, "sell": 35,  "scrap": 6,  "desc": "Pried off a dead control board."},
     "data_shard":     {"name": "Data Shard",      "type": "valuable", "tier": 3, "sell": 75,  "scrap": 0,  "desc": "Encrypted logs. Brokers pay well."},
     "pilot_dogtag":   {"name": "Pilot Dogtag",    "type": "valuable", "tier": 3, "sell": 60,  "scrap": 0,  "desc": "Somebody's link got severed for good."},
-    "fusion_cell":    {"name": "Fusion Cell",     "type": "valuable", "tier": 4, "sell": 220, "scrap": 60, "desc": "Hums. Do not drop."},
-    "relic_idol":     {"name": "Chrome Idol",     "type": "valuable", "tier": 5, "sell": 650, "scrap": 0,  "desc": "Pre-collapse. Nobody knows what it did."},
+    "fusion_cell":    {"name": "Fusion Cell",     "type": "valuable", "tier": 5, "sell": 220, "scrap": 60, "desc": "Hums. Do not drop."},
+    "relic_idol":     {"name": "Chrome Idol",     "type": "valuable", "tier": 6, "sell": 650, "scrap": 0,  "desc": "Pre-collapse. Nobody knows what it did."},
     "brass_fittings": {"name": "Brass Fittings",  "type": "valuable", "tier": 1, "sell": 7,   "scrap": 5,  "desc": "Plumbing that outlived the plumbers."},
     "spark_plugs":    {"name": "Spark Plugs",     "type": "valuable", "tier": 1, "sell": 9,   "scrap": 3,  "desc": "A whole sleeve, barely fouled."},
     "radio_valve":    {"name": "Radio Valve",     "type": "valuable", "tier": 2, "sell": 28,  "scrap": 4,  "desc": "Glass vacuum tube. Collectors go misty-eyed."},
@@ -55,20 +56,20 @@
     "courier_satchel":{"name": "Courier Satchel", "type": "valuable", "tier": 3, "sell": 90,  "scrap": 0,  "desc": "Sealed delivery. Not your business. Now it is."},
     "nav_chip":       {"name": "Nav Chip",        "type": "valuable", "tier": 3, "sell": 80,  "scrap": 2,  "desc": "Remembers every road that used to be here."},
     "crucible_glass": {"name": "Crucible Glass",  "type": "valuable", "tier": 3, "sell": 95,  "scrap": 0,  "desc": "Furnace glass with an oily rainbow sheen."},
-    "pilot_wings":    {"name": "Pilot Wings",     "type": "valuable", "tier": 4, "sell": 180, "scrap": 0,  "desc": "A pre-collapse aviator's pin. From when people flew themselves."},
-    "quantum_relay":  {"name": "Quantum Relay",   "type": "valuable", "tier": 4, "sell": 260, "scrap": 40, "desc": "Talks to its twin, wherever that is."},
-    "warden_badge":   {"name": "Warden Badge",    "type": "valuable", "tier": 4, "sell": 320, "scrap": 0,  "desc": "Proof you put down a Vault Warden. Brokers frame them."},
-    "titan_bolt":     {"name": "Titan Bolt",      "type": "valuable", "tier": 4, "sell": 280, "scrap": 90, "desc": "One bolt from the Slag Titan's hip. It weighs as much as a scout bot."},
-    "golden_gear":    {"name": "Golden Gear",     "type": "valuable", "tier": 5, "sell": 720, "scrap": 0,  "desc": "A solid-gold gear. Someone was showing off."},
-    "matron_eye":     {"name": "Matron's Eye",    "type": "valuable", "tier": 5, "sell": 900, "scrap": 0,  "desc": "The Crucible Matron's sensor lens. Still tracks movement."},
+    "pilot_wings":    {"name": "Pilot Wings",     "type": "valuable", "tier": 5, "sell": 180, "scrap": 0,  "desc": "A pre-collapse aviator's pin. From when people flew themselves."},
+    "quantum_relay":  {"name": "Quantum Relay",   "type": "valuable", "tier": 5, "sell": 260, "scrap": 40, "desc": "Talks to its twin, wherever that is."},
+    "warden_badge":   {"name": "Warden Badge",    "type": "valuable", "tier": 5, "sell": 320, "scrap": 0,  "desc": "Proof you put down a Vault Warden. Brokers frame them."},
+    "titan_bolt":     {"name": "Titan Bolt",      "type": "valuable", "tier": 5, "sell": 280, "scrap": 90, "desc": "One bolt from the Slag Titan's hip. It weighs as much as a scout bot."},
+    "golden_gear":    {"name": "Golden Gear",     "type": "valuable", "tier": 6, "sell": 720, "scrap": 0,  "desc": "A solid-gold gear. Someone was showing off."},
+    "matron_eye":     {"name": "Matron's Eye",    "type": "valuable", "tier": 6, "sell": 900, "scrap": 0,  "desc": "The Crucible Matron's sensor lens. Still tracks movement."},
     "recall_tag":     {"name": "Recall Tag",      "type": "component", "tier": 3, "sell": 0, "scrap": 0, "desc": "Spare Recall Tag. Adds one more TAG clip in the mech bay (up to 2 spares): a Red Yard death keeps the part you clipped it to. Used up only when it saves something."},
-    "null_shard":     {"name": "Null Shard",      "type": "component", "tier": 4, "sell": 0, "scrap": 0, "desc": "A fragment of a Null Key. Two, plus Scrap and Credits, craft a whole one."},
+    "null_shard":     {"name": "Null Shard",      "type": "component", "tier": 5, "sell": 0, "scrap": 0, "desc": "A fragment of a Null Key. Two, plus Scrap and Credits, craft a whole one."},
     "cipher_core":    {"name": "Cipher Core",     "type": "component", "tier": 3, "sell": 0, "scrap": 0, "desc": "Boss component. Crafts a Cipher Spike or a Codebreaker in the Salvage Bay."},
     "pry_bar":        {"name": "Pry Bar",         "type": "tool", "tier": 1, "sell": 0, "scrap": 0, "desc": "Opens tier 1 crates."},
     "arc_cutter":     {"name": "Arc Cutter",      "type": "tool", "tier": 2, "sell": 0, "scrap": 0, "desc": "Opens crates up to tier 2."},
     "cipher_spike":   {"name": "Cipher Spike",    "type": "tool", "tier": 3, "sell": 0, "scrap": 0, "desc": "Opens crates up to tier 3."},
-    "codebreaker":    {"name": "Codebreaker",     "type": "tool", "tier": 4, "sell": 0, "scrap": 0, "desc": "Opens crates up to tier 4 (Encrypted)."},
-    "null_key":       {"name": "Null Key",        "type": "tool", "tier": 5, "sell": 0, "scrap": 0, "desc": "Opens any crate, Null included."}
+    "codebreaker":    {"name": "Codebreaker",     "type": "tool", "tier": 5, "sell": 0, "scrap": 0, "desc": "Opens crates up to tier 4 (Encrypted)."},
+    "null_key":       {"name": "Null Key",        "type": "tool", "tier": 6, "sell": 0, "scrap": 0, "desc": "Opens any crate, Null included."}
   },
 
   "tools": {
@@ -79,13 +80,13 @@
     "null_key":     {"opens": 5, "charges": 1, "craft": {"scrap": 200, "credits": 400, "items": {"null_shard": 2}}, "buy": 0}
   },
 
-  "_crates_readme": "Five crate rarities (Tyler, 2026-12-12): 1 green Rust, 2 blue Steel, 3 purple Cipher, 4 orange Encrypted, 5 red Null. Loot.crate_color(tier) gives the rarity colour (rim, beacon, UI): green/blue/orange/red reuse the part tier colours (Standard, Refined, Legendary, Mystic); an optional glow [r,g,b] overrides it (Cipher's purple is not a part tier). color = the body paint.",
+  "_crates_readme": "Five crate rarities (Tyler, 2026-12-12): 1 green Rust, 2 blue Steel, 3 purple Cipher, 4 orange Encrypted, 5 red Null. Loot.crate_color(tier) gives the rarity colour (rim, beacon, UI): each crate tier shares the colour of part tier crate+1 (Loot.crate_item_tier: Standard green, Refined blue, Elite purple, Legendary orange, Mystic red); an optional glow [r,g,b] overrides it. Zone item caps limit crates through Loot.crate_cap (Elite cap 4 -> Cipher, Legendary 5 -> Encrypted, Mystic 6 -> Null). color = the body paint.",
   "crates": {
     "1": {"name": "Rust Crate",    "color": [0.55, 0.40, 0.25], "weight": 15, "open_time": 3.0,  "table": "crate_t1", "floor": 2, "credits": [20, 60]},
     "2": {"name": "Steel Crate",   "color": [0.45, 0.50, 0.55], "weight": 22, "open_time": 5.0,  "table": "crate_t2", "floor": 3, "credits": [60, 150]},
     "3": {"name": "Cipher Crate",  "glow": [0.72, 0.36, 1.00], "color": [0.30, 0.22, 0.45], "weight": 30, "open_time": 7.0,  "table": "crate_t3", "floor": 3, "credits": [150, 400]},
-    "4": {"name": "Encrypted Crate", "color": [0.22, 0.20, 0.18], "weight": 36, "open_time": 9.0,  "table": "crate_t4", "floor": 4, "credits": [400, 1000]},
-    "5": {"name": "Null Crate",    "color": [0.10, 0.10, 0.12], "weight": 45, "open_time": 12.0, "table": "crate_t5", "floor": 5, "credits": [900, 2200]}
+    "4": {"name": "Encrypted Crate", "color": [0.22, 0.20, 0.18], "weight": 36, "open_time": 9.0,  "table": "crate_t4", "floor": 5, "credits": [400, 1000]},
+    "5": {"name": "Null Crate",    "color": [0.10, 0.10, 0.12], "weight": 45, "open_time": 12.0, "table": "crate_t5", "floor": 6, "credits": [900, 2200]}
   },
   "_crate_carry_readme": "C75: hauling a locked crate slows the bot by its tier weight against the chassis weight capacity (stats.capacity, so capacity mods count): speed x (1 - slow_per_capacity * crate weight / capacity), clamped to [min_mult, max_mult]. Read by LootInteract.crate_speed_mult.",
   "crate_carry": {"slow_per_capacity": 0.8, "min_mult": 0.45, "max_mult": 0.9, "fallback_capacity": 58},
@@ -93,8 +94,8 @@
   "salvage_bay": {"_readme": "The garage Salvage Bay is a remote fence: it pays fence_rate of the hub price (Gearhead's for parts, valuables and collectibles). Crates are cracked only at the Pilot Bay crate counter or the home Workbench; break-down is only at the Workshop / Recycler.", "fence_rate": 0.6},
   "vault": {"start_slots": 4, "max_slots": 12, "slot_cost": [200, 300, 450, 650, 900, 1200, 1600, 2000]},
   "repair": {"credits_per_tier_point": 4, "scrap_per_tier_point": 2},
-  "_fanfare_readme": "C104 rare-drop fanfare (scripts/fx/rare_fanfare.gd): when a search, wreck, dig or crate crack turns up a drop of min_tier or better (4 Legendary, 5 Mystic; a locked crate counts as its crate tier), a light pillar in the tier colour rises at the spot with a burst, a sound sting plays, a banner names the find and the camera gets a small nudge. Reduce flashing (C55) dims the burst, holds the pillar steady and skips the nudge. Times in seconds; cooldown stops back-to-back finds from stacking.",
-  "fanfare": {"min_tier": 4, "pillar_height": 16.0, "pillar_time": 4.0, "banner_time": 3.2, "cooldown": 1.2, "trauma": 0.14, "sting_db": -2.0},
+  "_fanfare_readme": "C104 rare-drop fanfare (scripts/fx/rare_fanfare.gd): when a search, wreck, dig or crate crack turns up a drop of min_tier or better (5 Legendary, 6 Mystic; a locked crate counts as its matching item tier, Loot.crate_item_tier: Encrypted 5, Null 6), a light pillar in the tier colour rises at the spot with a burst, a sound sting plays, a banner names the find and the camera gets a small nudge. Reduce flashing (C55) dims the burst, holds the pillar steady and skips the nudge. Times in seconds; cooldown stops back-to-back finds from stacking.",
+  "fanfare": {"min_tier": 5, "pillar_height": 16.0, "pillar_time": 4.0, "banner_time": 3.2, "cooldown": 1.2, "trauma": 0.14, "sting_db": -2.0},
 
   "containers": {
     "bag":         {"name": "Duffel Bag",   "search_time": 1.5, "noise": 0.05, "size": [0.8, 0.35, 0.45], "color": [0.25, 0.30, 0.20], "table": "c_bag"},
@@ -127,9 +128,9 @@
 
   "zones": {
     "rustfield":     {"outer": {"max_tier": 2}, "red": {"max_tier": 3, "tier_up": 0.15}},
-    "smelter_row":   {"outer": {"max_tier": 3, "tier_up": 0.25}, "red": {"max_tier": 4, "tier_up": 0.3}},
-    "static_docks":  {"outer": {"max_tier": 3, "tier_up": 0.3}, "red": {"max_tier": 4, "tier_up": 0.35}},
-    "the_crucible":  {"outer": {"max_tier": 4, "tier_up": 0.2}, "red": {"max_tier": 5, "tier_up": 0.25}}
+    "smelter_row":   {"outer": {"max_tier": 3, "tier_up": 0.25}, "red": {"max_tier": 5, "tier_up": 0.3}},
+    "static_docks":  {"outer": {"max_tier": 3, "tier_up": 0.3}, "red": {"max_tier": 5, "tier_up": 0.35}},
+    "the_crucible":  {"outer": {"max_tier": 5, "tier_up": 0.2}, "red": {"max_tier": 6, "tier_up": 0.25}}
   },
 
   "_enemy_tables_readme": "Pocket table per enemy type, by zone. A map:zone key (e.g. smelter_row:red) wins over the plain zone. A boss whose roster entry names a loot table (b_*) rolls that table directly. Table cap_bonus raises the zone tier cap for that table. A named part entry (id) above the cap becomes a random part at the cap unless it sets ignore_cap.",
@@ -153,12 +154,12 @@
     "e_courier":   {"scrap": [4, 10],  "rolls": 2, "guaranteed": [{"kind": "table", "id": "valuables_mid"}], "entries": [{"w": 40, "kind": "none"}, {"w": 35, "kind": "table", "id": "valuables_mid"}, {"w": 20, "kind": "table", "id": "valuables_high"}, {"w": 5, "kind": "item", "id": "recall_tag"}]},
     "e_courier_red": {"scrap": [6, 14], "rolls": 2, "guaranteed": [{"kind": "table", "id": "valuables_high"}], "entries": [{"w": 30, "kind": "none"}, {"w": 30, "kind": "table", "id": "valuables_high"}, {"w": 25, "kind": "item", "id": "recall_tag"}, {"w": 15, "kind": "crate", "tier": 1}]},
     "e_slag":      {"scrap": [16, 28], "rolls": 1, "entries": [{"w": 55, "kind": "none"}, {"w": 25, "kind": "table", "id": "valuables_smelter"}, {"w": 12, "kind": "part", "tier": 2}, {"w": 8, "kind": "part", "tier": 3}]},
-    "e_slag_elite":{"scrap": [28, 45], "rolls": 2, "entries": [{"w": 40, "kind": "none"}, {"w": 20, "kind": "table", "id": "valuables_smelter"}, {"w": 22, "kind": "part", "tier": 3}, {"w": 10, "kind": "part", "tier": 4}, {"w": 5, "kind": "item", "id": "recall_tag"}, {"w": 3, "kind": "crate", "tier": 2}]},
+    "e_slag_elite":{"scrap": [28, 45], "rolls": 2, "entries": [{"w": 40, "kind": "none"}, {"w": 20, "kind": "table", "id": "valuables_smelter"}, {"w": 22, "kind": "part", "tier": 3}, {"w": 10, "kind": "part", "tier": 5}, {"w": 5, "kind": "item", "id": "recall_tag"}, {"w": 3, "kind": "crate", "tier": 2}]},
 
     "b_scrap_king":      {"cap_bonus": 1, "scrap": [80, 120],  "rolls": 3, "guaranteed": [{"kind": "crate", "tier": 1}, {"kind": "table", "id": "valuables_high"}], "entries": [{"w": 30, "kind": "part", "tier": 2}, {"w": 25, "kind": "part", "tier": 3}, {"w": 12, "kind": "part", "id": "scrap_kings_scepter"}, {"w": 15, "kind": "item", "id": "recall_tag"}, {"w": 10, "kind": "item", "id": "cipher_core"}]},
     "b_vault_warden":    {"cap_bonus": 1, "scrap": [90, 140],  "rolls": 3, "guaranteed": [{"kind": "crate", "tier": 2}, {"kind": "item", "id": "warden_badge"}, {"kind": "item", "id": "recall_tag"}], "entries": [{"w": 30, "kind": "part", "tier": 3}, {"w": 12, "kind": "part", "id": "wardens_gavel", "ignore_cap": true}, {"w": 8, "kind": "part", "id": "wardens_aegis", "ignore_cap": true}, {"w": 8, "kind": "part", "id": "warden_protocol", "ignore_cap": true}, {"w": 20, "kind": "item", "id": "cipher_core"}, {"w": 12, "kind": "item", "id": "null_shard"}, {"w": 10, "kind": "table", "id": "valuables_high"}]},
-    "b_slag_titan":      {"cap_bonus": 1, "scrap": [120, 180], "rolls": 3, "guaranteed": [{"kind": "crate", "tier": 2}, {"kind": "item", "id": "titan_bolt"}], "entries": [{"w": 30, "kind": "part", "tier": 3}, {"w": 15, "kind": "part", "tier": 4}, {"w": 15, "kind": "part", "id": "titan_stride", "ignore_cap": true}, {"w": 15, "kind": "table", "id": "valuables_smelter"}, {"w": 15, "kind": "item", "id": "recall_tag"}, {"w": 10, "kind": "item", "id": "null_shard"}]},
-    "b_crucible_matron": {"cap_bonus": 1, "scrap": [150, 220], "rolls": 4, "guaranteed": [{"kind": "crate", "tier": 4}, {"kind": "item", "id": "matron_eye"}, {"kind": "item", "id": "recall_tag"}], "entries": [{"w": 25, "kind": "part", "tier": 4}, {"w": 10, "kind": "part", "tier": 5}, {"w": 12, "kind": "part", "id": "kiln_mother", "ignore_cap": true}, {"w": 12, "kind": "part", "id": "crucible_heart", "ignore_cap": true}, {"w": 20, "kind": "item", "id": "null_shard"}, {"w": 21, "kind": "table", "id": "valuables_high"}]},
+    "b_slag_titan":      {"cap_bonus": 1, "scrap": [120, 180], "rolls": 3, "guaranteed": [{"kind": "crate", "tier": 2}, {"kind": "item", "id": "titan_bolt"}], "entries": [{"w": 30, "kind": "part", "tier": 3}, {"w": 15, "kind": "part", "tier": 5}, {"w": 15, "kind": "part", "id": "titan_stride", "ignore_cap": true}, {"w": 15, "kind": "table", "id": "valuables_smelter"}, {"w": 15, "kind": "item", "id": "recall_tag"}, {"w": 10, "kind": "item", "id": "null_shard"}]},
+    "b_crucible_matron": {"cap_bonus": 1, "scrap": [150, 220], "rolls": 4, "guaranteed": [{"kind": "crate", "tier": 4}, {"kind": "item", "id": "matron_eye"}, {"kind": "item", "id": "recall_tag"}], "entries": [{"w": 25, "kind": "part", "tier": 5}, {"w": 10, "kind": "part", "tier": 6}, {"w": 12, "kind": "part", "id": "kiln_mother", "ignore_cap": true}, {"w": 12, "kind": "part", "id": "crucible_heart", "ignore_cap": true}, {"w": 20, "kind": "item", "id": "null_shard"}, {"w": 21, "kind": "table", "id": "valuables_high"}]},
 
     "valuables_low":  {"rolls": 1, "entries": [{"w": 30, "kind": "item", "id": "copper_coil"}, {"w": 25, "kind": "item", "id": "old_battery"}, {"w": 16, "kind": "item", "id": "brass_fittings"}, {"w": 14, "kind": "item", "id": "spark_plugs"}, {"w": 10, "kind": "item", "id": "servo_motor"}, {"w": 5, "kind": "item", "id": "gold_contacts"}]},
     "valuables_mid":  {"rolls": 1, "entries": [{"w": 28, "kind": "item", "id": "servo_motor"}, {"w": 22, "kind": "item", "id": "radio_valve"}, {"w": 22, "kind": "item", "id": "hydraulic_pump"}, {"w": 18, "kind": "item", "id": "gold_contacts"}, {"w": 10, "kind": "item", "id": "nav_chip"}]},
@@ -179,12 +180,12 @@
     "c_courier":       {"scrap": [0, 0],  "rolls": 1, "guaranteed": [{"kind": "table", "id": "valuables_mid"}], "entries": [{"w": 45, "kind": "none"}, {"w": 35, "kind": "table", "id": "valuables_high"}, {"w": 12, "kind": "item", "id": "recall_tag"}, {"w": 8, "kind": "part", "tier": 3, "slot": "chip"}]},
     "c_red_cache":     {"scrap": [10, 30], "rolls": 2, "guaranteed": [{"kind": "part", "tier": 2}], "entries": [{"w": 25, "kind": "part", "tier": 3}, {"w": 25, "kind": "item", "id": "recall_tag"}, {"w": 20, "kind": "table", "id": "valuables_high"}, {"w": 15, "kind": "crate", "tier": 1}, {"w": 8, "kind": "crate", "tier": 2}, {"w": 7, "kind": "item", "id": "null_shard"}]},
     "c_slag_cart":     {"scrap": [12, 30], "rolls": 1, "entries": [{"w": 40, "kind": "none"}, {"w": 45, "kind": "table", "id": "valuables_smelter"}, {"w": 15, "kind": "part", "tier": 2}]},
-    "c_strongbox":     {"scrap": [0, 0],  "rolls": 2, "guaranteed": [{"kind": "table", "id": "valuables_smelter"}], "entries": [{"w": 30, "kind": "table", "id": "valuables_high"}, {"w": 30, "kind": "part", "tier": 3}, {"w": 15, "kind": "part", "tier": 4}, {"w": 12, "kind": "crate", "tier": 2}, {"w": 4, "kind": "crate", "tier": 3}, {"w": 8, "kind": "item", "id": "null_shard"}, {"w": 5, "kind": "item", "id": "recall_tag"}]},
+    "c_strongbox":     {"scrap": [0, 0],  "rolls": 2, "guaranteed": [{"kind": "table", "id": "valuables_smelter"}], "entries": [{"w": 30, "kind": "table", "id": "valuables_high"}, {"w": 30, "kind": "part", "tier": 3}, {"w": 15, "kind": "part", "tier": 5}, {"w": 12, "kind": "crate", "tier": 2}, {"w": 4, "kind": "crate", "tier": 3}, {"w": 8, "kind": "item", "id": "null_shard"}, {"w": 5, "kind": "item", "id": "recall_tag"}]},
 
     "crate_t1": {"rolls": 2, "guaranteed": [{"kind": "part", "tier": 2}], "entries": [{"w": 50, "kind": "part", "tier": 2}, {"w": 30, "kind": "part", "tier": 3}, {"w": 20, "kind": "table", "id": "valuables_high"}]},
-    "crate_t2": {"rolls": 2, "guaranteed": [{"kind": "part", "tier": 3}], "entries": [{"w": 45, "kind": "part", "tier": 3}, {"w": 25, "kind": "part", "tier": 4}, {"w": 25, "kind": "table", "id": "valuables_high"}, {"w": 5, "kind": "item", "id": "cipher_core"}]},
-    "crate_t3": {"rolls": 3, "guaranteed": [{"kind": "part", "tier": 3}], "entries": [{"w": 40, "kind": "part", "tier": 4}, {"w": 30, "kind": "part", "tier": 3}, {"w": 20, "kind": "table", "id": "valuables_high"}, {"w": 10, "kind": "part", "tier": 5}, {"w": 6, "kind": "item", "id": "null_shard"}]},
-    "crate_t4": {"rolls": 3, "guaranteed": [{"kind": "part", "tier": 4}], "entries": [{"w": 55, "kind": "part", "tier": 4}, {"w": 18, "kind": "part", "tier": 5}, {"w": 15, "kind": "item", "id": "relic_idol"}, {"w": 8, "kind": "item", "id": "golden_gear"}, {"w": 6, "kind": "item", "id": "null_shard"}]},
-    "crate_t5": {"rolls": 4, "guaranteed": [{"kind": "part", "tier": 5}], "entries": [{"w": 45, "kind": "part", "tier": 5}, {"w": 30, "kind": "part", "tier": 4}, {"w": 15, "kind": "item", "id": "relic_idol"}, {"w": 10, "kind": "item", "id": "golden_gear"}]}
+    "crate_t2": {"rolls": 2, "guaranteed": [{"kind": "part", "tier": 3}], "entries": [{"w": 45, "kind": "part", "tier": 3}, {"w": 25, "kind": "part", "tier": 5}, {"w": 25, "kind": "table", "id": "valuables_high"}, {"w": 5, "kind": "item", "id": "cipher_core"}]},
+    "crate_t3": {"rolls": 3, "guaranteed": [{"kind": "part", "tier": 3}], "entries": [{"w": 40, "kind": "part", "tier": 5}, {"w": 30, "kind": "part", "tier": 3}, {"w": 20, "kind": "table", "id": "valuables_high"}, {"w": 10, "kind": "part", "tier": 6}, {"w": 6, "kind": "item", "id": "null_shard"}]},
+    "crate_t4": {"rolls": 3, "guaranteed": [{"kind": "part", "tier": 5}], "entries": [{"w": 55, "kind": "part", "tier": 5}, {"w": 18, "kind": "part", "tier": 6}, {"w": 15, "kind": "item", "id": "relic_idol"}, {"w": 8, "kind": "item", "id": "golden_gear"}, {"w": 6, "kind": "item", "id": "null_shard"}]},
+    "crate_t5": {"rolls": 4, "guaranteed": [{"kind": "part", "tier": 6}], "entries": [{"w": 45, "kind": "part", "tier": 6}, {"w": 30, "kind": "part", "tier": 5}, {"w": 15, "kind": "item", "id": "relic_idol"}, {"w": 10, "kind": "item", "id": "golden_gear"}]}
   }
 }

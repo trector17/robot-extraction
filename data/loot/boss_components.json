@@ -2,8 +2,8 @@
   "_readme": "C83 (H27): boss components. One is a guaranteed drop on each boss kill (table_guaranteed on the boss loot tables) and they are spent on boss recipes in the Workshop Fabricate tab (data/blueprints.json boss_recipes). Components can't be sold.",
   "items": {
     "kings_cog": {"name": "King's Crown Cog", "type": "component", "tier": 3, "sell": 0, "scrap": 0, "desc": "Boss component. A cog off the Scrap King's crown. Three build a Scrap King's Scepter in the Workshop."},
-    "warden_lockplate": {"name": "Warden Lockplate", "type": "component", "tier": 4, "sell": 0, "scrap": 0, "desc": "Boss component. A vault lock torn off a Vault Warden. Three build a Warden's Gavel in the Workshop."},
-    "titan_piston": {"name": "Titan Piston", "type": "component", "tier": 4, "sell": 0, "scrap": 0, "desc": "Boss component. A still-warm piston from the Slag Titan's legs. Three build Titan Stride legs in the Workshop."}
+    "warden_lockplate": {"name": "Warden Lockplate", "type": "component", "tier": 5, "sell": 0, "scrap": 0, "desc": "Boss component. A vault lock torn off a Vault Warden. Three build a Warden's Gavel in the Workshop."},
+    "titan_piston": {"name": "Titan Piston", "type": "component", "tier": 5, "sell": 0, "scrap": 0, "desc": "Boss component. A still-warm piston from the Slag Titan's legs. Three build Titan Stride legs in the Workshop."}
   },
   "table_guaranteed": {
     "b_scrap_king": [{"kind": "item", "id": "kings_cog"}],

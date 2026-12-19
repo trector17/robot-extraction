@@ -1,5 +1,5 @@
 {
-  "_readme": "Loot-only gadgets (loot_only true, price/craft 0) drop in the world and reuse a base gadget's behaviour named by \"effect\" with stronger params. Gadget belt (scripts/gadgets/, docs/gadgets.md). Consumable gadgets carried in 4 belt slots into a run, used with keys 1-4 (or Q to cycle + F to use). tier 0-5 matches the loot rarity tiers (Junk..Mystic). stack = max per belt slot. cooldown = seconds before the same gadget can be used again. price = Credits (HubState ledger, reason gadget_buy). craft = Scrap. use: self (instant on your bot), place (dropped at your feet / just ahead), throw (hold to aim with a trajectory preview, release to throw). params are read by scripts/gadgets/gadget_effects.gd.",
+  "_readme": "Loot-only gadgets (loot_only true, price/craft 0) drop in the world and reuse a base gadget's behaviour named by \"effect\" with stronger params. Gadget belt (scripts/gadgets/, docs/gadgets.md). Consumable gadgets carried in 4 belt slots into a run, used with keys 1-4 (or Q to cycle + F to use). tier 0-6 matches the loot rarity tiers (Junk..Mystic, 4 = Elite). stack = max per belt slot. cooldown = seconds before the same gadget can be used again. price = Credits (HubState ledger, reason gadget_buy). craft = Scrap. use: self (instant on your bot), place (dropped at your feet / just ahead), throw (hold to aim with a trajectory preview, release to throw). params are read by scripts/gadgets/gadget_effects.gd.",
   "belt_slots": 4,
   "throw": {
     "max_range": 30.0,
@@ -97,7 +97,7 @@
       "desc": "An ember-bright cloud of military nanites that rebuilds a shattered part almost from nothing.",
       "short": "PHX",
       "color": [1.0, 0.6, 0.2],
-      "tier": 4, "stack": 2, "cooldown": 14.0, "price": 0, "craft": 0,
+      "tier": 5, "stack": 2, "cooldown": 14.0, "price": 0, "craft": 0,
       "use": "self", "effect": "patch_nanites", "loot_only": true,
       "params": {"heal": 320.0, "seconds": 3.0}
     },
@@ -124,7 +124,7 @@
       "desc": "Thrown. A storm-coil snare that locks down everything in a wide ring and cooks it while it twitches.",
       "short": "TMP",
       "color": [0.45, 0.7, 1.0],
-      "tier": 4, "stack": 2, "cooldown": 8.0, "price": 0, "craft": 0,
+      "tier": 5, "stack": 2, "cooldown": 8.0, "price": 0, "craft": 0,
       "use": "throw", "effect": "arc_snare", "loot_only": true,
       "params": {"radius": 9.0, "stun": 4.0, "damage": 25.0}
     },
@@ -133,7 +133,7 @@
       "desc": "Thrown. A shaped demolition puck from a vault crew's kit. Hits hard enough to strip armour off a boss.",
       "short": "BRC",
       "color": [1.0, 0.55, 0.15],
-      "tier": 4, "stack": 2, "cooldown": 8.0, "price": 0, "craft": 0,
+      "tier": 5, "stack": 2, "cooldown": 8.0, "price": 0, "craft": 0,
       "use": "throw", "effect": "shrapnel_puck", "loot_only": true,
       "params": {"radius": 7.5, "damage": 180.0, "falloff": 0.6, "knockback": 14.0, "noise_radius": 55.0}
     },
@@ -142,7 +142,7 @@
       "desc": "Placed. A Vault Works security turret, stripped from its mount. Lasts longer and hits harder than a Sentry Pod.",
       "short": "WRD",
       "color": [0.95, 0.6, 0.25],
-      "tier": 4, "stack": 1, "cooldown": 20.0, "price": 0, "craft": 0,
+      "tier": 5, "stack": 1, "cooldown": 20.0, "price": 0, "craft": 0,
       "use": "place", "effect": "sentry_pod", "loot_only": true,
       "params": {"seconds": 35.0, "range": 40.0, "damage": 11.0, "interval": 0.2, "spread_deg": 2.0, "turn_rate": 11.0}
     },
@@ -151,7 +151,7 @@
       "desc": "Thrown. A cracked reactor pellet. Where it lands, everything goes white, then very quiet.",
       "short": "STR",
       "color": [1.0, 0.25, 0.2],
-      "tier": 5, "stack": 1, "cooldown": 20.0, "price": 0, "craft": 0,
+      "tier": 6, "stack": 1, "cooldown": 20.0, "price": 0, "craft": 0,
       "use": "throw", "effect": "shrapnel_puck", "loot_only": true,
       "params": {"radius": 10.0, "damage": 320.0, "falloff": 0.55, "knockback": 20.0, "noise_radius": 80.0}
     },
@@ -160,7 +160,7 @@
       "desc": "Placed. A null-tech mine with a hair trigger and a blast that can end a champion in one step.",
       "short": "OBL",
       "color": [1.0, 0.2, 0.3],
-      "tier": 5, "stack": 1, "cooldown": 16.0, "price": 0, "craft": 0,
+      "tier": 6, "stack": 1, "cooldown": 16.0, "price": 0, "craft": 0,
       "use": "place", "effect": "clamp_mine", "loot_only": true,
       "params": {"arm_time": 1.0, "trigger_radius": 3.2, "radius": 7.0, "damage": 300.0, "falloff": 0.5, "knockback": 16.0, "noise_radius": 60.0, "max_active": 2}
     }

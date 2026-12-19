@@ -31,7 +31,13 @@ const SLOT_LABELS := {
 ## Slots that may be left empty.
 const OPTIONAL_SLOTS: Array[String] = ["head", "weapon_l", "weapon_r", "chip"]
 const PART_TYPES: Array[String] = ["chassis", "head", "legs", "weapon", "core", "chip"]
-const TIER_NAMES: Array[String] = ["Junk", "Scrap", "Standard", "Refined", "Legendary", "Mystic"]
+const TIER_NAMES: Array[String] = ["Junk", "Scrap", "Standard", "Refined", "Elite", "Legendary", "Mystic"]
+## Named rungs of the rarity ladder (Elite was slotted in between Refined and
+## Legendary on 2026-12-19; Legendary was 4 and Mystic 5 before that).
+const TIER_REFINED := 3
+const TIER_ELITE := 4
+const TIER_LEGENDARY := 5
+const TIER_MYSTIC := 6
 
 var parts: Dictionary = {}
 var enemy_types: Dictionary = {}

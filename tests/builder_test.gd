@@ -194,7 +194,7 @@ func _test_bodies_and_heads() -> void:
 			all_trade = false
 			print("    no tradeoff: ", id)
 	check(heads.size() >= 10, "at least 10 heads (%d)" % heads.size())
-	check(tiers.has(1) and tiers.has(2) and tiers.has(3) and tiers.has(4) and tiers.has(5), "heads at every tier 1-5")
+	check(tiers.has(1) and tiers.has(2) and tiers.has(3) and tiers.has(5) and tiers.has(6), "heads at tiers 1-3 and Legendary / Mystic")
 	check(head_styles.size() >= 10, "heads have %d distinct looks" % head_styles.size())
 	var body_styles := {}
 	var bodies_ok := true

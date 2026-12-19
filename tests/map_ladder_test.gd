@@ -125,7 +125,7 @@ func _run() -> void:
 	w.setup("static_docks", rng)
 	check(w.current == "static_squall" and float(w.current_visual.get("lightning", 0.0)) >= 0.5, "the squall uses the lightning look (%s)" % w.current)
 	w.queue_free()
-	check(Loot.zone_cap("static_docks", "red") == 4 and Loot.zone_cap("the_crucible", "red") == 5, "loot caps climb: Docks red 4, Crucible red 5")
+	check(Loot.zone_cap("static_docks", "red") == PartDB.TIER_LEGENDARY and Loot.zone_cap("the_crucible", "red") == PartDB.TIER_MYSTIC, "loot caps climb: Docks red Legendary, Crucible red Mystic")
 	var bosses := 0
 	for mid in ["static_docks", "the_crucible"]:
 		for zid in ["outer", "red"]:

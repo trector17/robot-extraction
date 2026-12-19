@@ -34,8 +34,8 @@ static var _theme: Theme = null
 
 # ------------------------------------------------------------------ colours
 ## UI rarity colour: the same ladder as world loot (data/loot.json tiers):
-## Junk grey, Scrap white, Standard green, Refined blue, Legendary orange,
-## Mystic red.
+## Junk grey, Scrap white, Standard green, Refined blue, Elite purple,
+## Legendary orange, Mystic red.
 static func tier_color(tier: int) -> Color:
 	if Loot.tier_count() > 0:
 		# Junk's world grey is too dark for the near-black panels.

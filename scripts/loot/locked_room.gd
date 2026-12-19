@@ -110,7 +110,7 @@ func usable_key() -> String:
 func needed_key_name() -> String:
 	if is_quest():
 		return Loot.item_name(key_id)
-	return Keyring.key_name_for_tier(tier) + (" or better" if tier < 5 else "")
+	return Keyring.key_name_for_tier(tier) + (" or better" if tier < Keyring.max_opens_tier() else "")
 
 
 func unlock(player: Node = null) -> bool:

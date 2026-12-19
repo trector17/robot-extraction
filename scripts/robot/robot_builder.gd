@@ -20,6 +20,7 @@ const TIER_COLORS: Array[Color] = [
 	Color(0.52, 0.50, 0.46),  # Scrap
 	Color(0.66, 0.68, 0.72),  # Standard
 	Color(0.35, 0.52, 0.80),  # Refined
+	Color(0.58, 0.36, 0.86),  # Elite: purple
 	Color(0.92, 0.52, 0.16),  # Legendary: orange
 	Color(0.82, 0.16, 0.18),  # Mystic: red
 ]
@@ -506,7 +507,7 @@ static func _build_chassis(pv: Node3D, p: Dictionary, cs: Vector3, col: Color, e
 	if tier >= 3:
 		for sx in [-1.0, 1.0]:
 			add_glow(pv, Vector3(0.035, h * 0.36, 0.03), Vector3(sx * w * 0.33, h * 0.14, -d * 0.5 - 0.06), eye, 2.5)
-	if tier >= 5:
+	if tier >= PartDB.TIER_MYSTIC:
 		add_plate(pv, Vector3(w * 0.74, 0.05, 0.16), Vector3(0, h * 0.36, -d * 0.44 - 0.06), GOLD, "trim", Vector3(-0.18, 0, 0))
 		add_torus(pv, 0.5, 0.56, Vector3(0, h * 0.25, d * 0.5 + 0.35), Vector3(PI / 2, 0, 0), eye, true)
 	if w >= 1.9:

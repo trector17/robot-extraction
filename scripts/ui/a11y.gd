@@ -5,7 +5,7 @@ extends RefCounted
 ##
 ##   Rarity, second cue   A11y.pips(tier) / A11y.tier_tag(tier) for text,
 ##                        A11y.draw_pips(canvas, ...) for drawn tiles. One pip
-##                        per rung of the tier ladder (Junk 1 ... Mystic 6), so
+##                        per rung of the tier ladder (Junk 1 ... Mystic 7), so
 ##                        rarity never relies on colour alone.
 ##   Colour-blind palette A11y.palette = PALETTE_CB swaps Loot.tier_color to
 ##                        a ladder that keeps Standard and Mystic apart on the
@@ -35,11 +35,12 @@ const RICH_SIZES := ["normal_font_size", "bold_font_size", "italics_font_size", 
 ## Colour-blind safe rarity ladder. Deuteranopes / protanopes lose the
 ## red-green axis, so Standard green and Mystic red both turn olive. Here
 ## Standard is cyan (reads light blue) and Refined a deeper blue (apart from
-## cyan by lightness), Legendary stays orange (reads yellow) and Mystic
-## stays red (reads dark olive). Pips carry the rest.
+## cyan by lightness), Elite is a light magenta (reads pale lavender-grey,
+## apart from both blues by lightness), Legendary stays orange (reads yellow)
+## and Mystic stays red (reads dark olive). Pips carry the rest.
 const CB_TIER_COLORS: Array[Color] = [
 	Color(0.35, 0.35, 0.35), Color(0.85, 0.83, 0.78), Color(0.25, 0.85, 0.95),
-	Color(0.32, 0.45, 1.0), Color(1.0, 0.6, 0.1), Color(1.0, 0.18, 0.25)]
+	Color(0.32, 0.45, 1.0), Color(0.88, 0.55, 1.0), Color(1.0, 0.6, 0.1), Color(1.0, 0.18, 0.25)]
 
 static var palette: int = PALETTE_STANDARD
 static var text_scale: float = 1.0
@@ -56,7 +57,7 @@ static func palette_color(tier: int) -> Variant:
 	return CB_TIER_COLORS[clampi(tier, 0, CB_TIER_COLORS.size() - 1)]
 
 
-## Number of pips for a tier: Junk 1 ... Mystic 6.
+## Number of pips for a tier: Junk 1 ... Mystic 7.
 static func pip_count(tier: int) -> int:
 	return clampi(tier, 0, CB_TIER_COLORS.size() - 1) + 1
 

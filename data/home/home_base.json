@@ -3,7 +3,7 @@
   "unlock_level": 5,
   "lot_cost": {"credits": 2500, "scrap": 200},
   "bay_max_tier": 2,
-  "jury_rig": {"_readme": "C123: fitting a part one tier over your assembly (jury-rig) costs Scrap per fit (by part tier) and the part wears faster while jury-rigged (wear_mult x the normal end-of-run wear). Its condition already counts as at most HomeBase.JURY_CONDITION_CAP (60%).", "scrap_by_tier": {"3": 40, "4": 120, "5": 300}, "wear_mult": 2.0},
+  "jury_rig": {"_readme": "C123: fitting a part one tier over your assembly (jury-rig) costs Scrap per fit (by part tier) and the part wears faster while jury-rigged (wear_mult x the normal end-of-run wear). Its condition already counts as at most HomeBase.JURY_CONDITION_CAP (60%).", "scrap_by_tier": {"3": 40, "4": 75, "5": 120, "6": 300}, "wear_mult": 2.0},
   "built_with_lot": ["pilot_station", "assembly", "planner"],
   "stations": [
     {"id": "pilot_station", "name": "Pilot Station", "room": "base",
@@ -13,8 +13,8 @@
      "desc": "Gantry that fits parts to your robot. Higher marks take higher-tier parts.",
      "levels": [
        {"name": "Mk I", "level": 5, "cost": {}, "max_tier": 3},
-       {"name": "Mk II", "level": 12, "cost": {"credits": 6000, "scrap": 800}, "max_tier": 4, "desc": "Fit Legendary (tier 4) parts"},
-       {"name": "Mk III", "level": 20, "cost": {"credits": 15000, "scrap": 2000}, "max_tier": 5, "desc": "Fit Mystic (tier 5) parts"}
+       {"name": "Mk II", "level": 12, "cost": {"credits": 6000, "scrap": 800}, "max_tier": 5, "desc": "Fit Elite and Legendary (tier 4-5) parts"},
+       {"name": "Mk III", "level": 20, "cost": {"credits": 15000, "scrap": 2000}, "max_tier": 6, "desc": "Fit Mystic (tier 6) parts"}
      ]},
     {"id": "storage", "name": "Robot Storage", "room": "hangar",
      "desc": "A lit lineup of your saved robots. Walk up to one to make it your active build.",

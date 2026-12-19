@@ -49,7 +49,7 @@ const DEFAULT_RIVALS := {
 	"gate_clearance": 40.0,  # C64: rivals never link in this close to a Red Yard gate mouth
 	"health_mult": 2.5,   # C33: on top of each profile; rank-1 rivals outlast the starter rifle
 	"damage_mult": 1.25,
-	"jackpot": {"chance": 0.3, "tiers": [3, 4], "condition": [1.0, 1.0], "scrap": 60},
+	"jackpot": {"chance": 0.3, "tiers": [3, 5], "condition": [1.0, 1.0], "scrap": 60},
 	"profiles": [
 		{"name": "Kestrel", "personality": "hunter", "health_mult": 1.0, "damage_mult": 0.6, "aim_error": 2.5, "detect": 50,
 			"loadout": {"chassis": "brawler_hull", "legs": "walker_legs", "weapon_l": "scrap_rifle", "weapon_r": "ion_laser", "core": "reactor_core"}},
@@ -832,7 +832,7 @@ func _maybe_jackpot(r: RivalRobot, force: Variant) -> void:
 	var on: bool = bool(force) if force != null else rng.randf() < float(jc.get("chance", 0.0))
 	if not on:
 		return
-	var id := jackpot_part_pick(jc.get("tiers", [3, 4]) as Array, rng)
+	var id := jackpot_part_pick(jc.get("tiers", [3, 5]) as Array, rng)
 	if id == "":
 		return
 	var cond: Array = jc.get("condition", [1.0, 1.0])

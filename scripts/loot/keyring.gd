@@ -26,6 +26,17 @@ static func key_for_tier(tier: int) -> String:
 	return best
 
 
+## Highest room tier any tier key opens (6 Mystic with the Elite ladder).
+static func max_opens_tier() -> int:
+	var m := 0
+	var all := Loot.section("items")
+	for id in all:
+		var it: Dictionary = all[id]
+		if String(it.get("type", "")) == "key" and it.has("opens_tier"):
+			m = maxi(m, int(it["opens_tier"]))
+	return m
+
+
 ## Name of the weakest tier key that would open the room, owned or not.
 static func key_name_for_tier(tier: int) -> String:
 	var all := Loot.section("items")

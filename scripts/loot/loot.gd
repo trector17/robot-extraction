@@ -133,7 +133,7 @@ static func tier_color(tier: int) -> Color:
 	return Color(float(c[0]), float(c[1]), float(c[2]))
 
 
-## Glow strength for rarity effects (0 = none; Legendary 1.0, Mystic 1.4).
+## Glow strength for rarity effects (0 = none; Elite 0.8, Legendary 1.0, Mystic 1.4).
 static func tier_glow(tier: int) -> float:
 	return float(tier_info(tier).get("glow", 0.0))
 
@@ -185,6 +185,20 @@ static func crate_tier_max() -> int:
 ## 3 purple, 4 orange, 5 red. One source: LockedCrate.crate_color.
 static func crate_color(tier: int) -> Color:
 	return LockedCrate.crate_color(tier)
+
+
+## Item rarity tier whose colour (and fanfare) a crate tier shares: 1 Rust ->
+## 2 Standard green, 2 Steel -> 3 Refined blue, 3 Cipher -> 4 Elite purple,
+## 4 Encrypted -> 5 Legendary orange, 5 Null -> 6 Mystic red.
+static func crate_item_tier(crate_tier: int) -> int:
+	return clampi(crate_tier + 1, 0, maxi(tier_count(), PartDB.TIER_NAMES.size()) - 1)
+
+
+## Highest crate tier a zone's item tier cap lets spawn or drop. Item caps up
+## to Refined (3) map 1:1 (as before Elite was added); Elite 4 -> Cipher 3,
+## Legendary 5 -> Encrypted 4, Mystic 6 -> Null 5.
+static func crate_cap(item_cap: int) -> int:
+	return item_cap if item_cap <= PartDB.TIER_REFINED else item_cap - 1
 
 
 static func crate_name(tier: int) -> String:
@@ -450,8 +464,8 @@ static func _apply_entry(out: Array, e: Dictionary, rng: RandomNumberGenerator, 
 			if gid != "" and GadgetDB.exists(gid) and gn > 0:
 				out.append({"kind": "gadget", "id": gid, "amount": gn})
 		"crate":
-			# A crate never outranks the zone's tier cap: Null (5) needs a cap-5 roll.
-			out.append({"kind": "crate", "tier": clampi(mini(int(e.get("tier", 1)), maxi(cap, 1)), 1, crate_tier_max())})
+			# A crate never outranks the zone's tier cap: Null (5) needs a Mystic-cap roll.
+			out.append({"kind": "crate", "tier": clampi(mini(int(e.get("tier", 1)), maxi(crate_cap(cap), 1)), 1, crate_tier_max())})
 		"table":
 			_roll_into(out, String(e.get("id", "")), rng, cap, depth + 1, false)
 		_:

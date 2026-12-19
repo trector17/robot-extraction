@@ -1,7 +1,7 @@
 {
   "_readme": "Core abilities (Overdrive). Every core part grants one active ability, used with C (keyboard) or the View/Back button (gamepad). How a core finds its ability: cores[id] first, then families[family], then risk[risk], then by_tier[tier], then default. tier_power scales each ability's 'scaled' params (value * power) and 'scaled_bonus' params (1 + (value - 1) * power) by the core's tier, so junk cores get a weaker version (the Junk Cell's Shock Pulse runs at 60%). cooldown and duration are seconds; charge_per_damage is how many seconds of cooldown each point of combat damage shaves off (see charge); heat is added when the ability fires (it won't fire if that would overheat you). ai: which rogue bots and rival pilots use abilities, and when. See docs/abilities.md.",
   "default": "bulwark",
-  "tier_power": [0.6, 0.8, 0.95, 1.05, 1.15, 1.3],
+  "tier_power": [0.6, 0.8, 0.95, 1.05, 1.1, 1.15, 1.3],
   "charge": {
     "_readme": "Combat charge: while an ability is recharging, every point of damage the pilot deals to an enemy shaves charge_per_damage seconds off its cooldown (each ability sets its own; default_per_damage otherwise). Damage taken counts taken_mult times as much. One hit can shave at most max_hit_frac of the full cooldown. ai: false keeps rogue bots and rivals on time-only cooldowns.",
     "default_per_damage": 0.05,
@@ -36,7 +36,7 @@
   "risk": {
     "volatile": "overclock"
   },
-  "by_tier": ["shock_pulse", "bulwark", "echo_ping", "phase_step", "shock_pulse", "mend_field"],
+  "by_tier": ["shock_pulse", "bulwark", "echo_ping", "phase_step", "shock_pulse", "shock_pulse", "mend_field"],
   "abilities": {
     "bulwark": {
       "name": "Bulwark",

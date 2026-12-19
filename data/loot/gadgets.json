@@ -77,7 +77,7 @@
       {
         "w": 3,
         "kind": "gadget",
-        "tier": 4
+        "tier": 5
       }
     ],
     "e_elite": [
@@ -138,7 +138,7 @@
       {
         "w": 6,
         "kind": "gadget",
-        "tier": 5
+        "tier": 6
       }
     ],
     "crate_t3": [
@@ -152,14 +152,14 @@
       {
         "w": 10,
         "kind": "gadget",
-        "tier": 4
+        "tier": 5
       }
     ],
     "crate_t5": [
       {
         "w": 12,
         "kind": "gadget",
-        "tier": 5
+        "tier": 6
       }
     ],
     "room_t3": [
@@ -169,13 +169,6 @@
         "tier": 3
       }
     ],
-    "room_t4": [
-      {
-        "w": 10,
-        "kind": "gadget",
-        "tier": 4
-      }
-    ],
     "room_t5": [
       {
         "w": 10,
@@ -183,32 +176,39 @@
         "tier": 5
       }
     ],
-    "room_chest_t4": [
+    "room_t6": [
       {
-        "w": 12,
+        "w": 10,
         "kind": "gadget",
-        "tier": 4
+        "tier": 6
       }
     ],
     "room_chest_t5": [
       {
-        "w": 14,
+        "w": 12,
         "kind": "gadget",
         "tier": 5
       }
     ],
-    "dig_t4": [
+    "room_chest_t6": [
       {
-        "w": 8,
+        "w": 14,
         "kind": "gadget",
-        "tier": 4
+        "tier": 6
       }
     ],
     "dig_t5": [
       {
-        "w": 10,
+        "w": 8,
         "kind": "gadget",
         "tier": 5
+      }
+    ],
+    "dig_t6": [
+      {
+        "w": 10,
+        "kind": "gadget",
+        "tier": 6
       }
     ]
   }

@@ -237,4 +237,4 @@ static func head(hr: Node3D, style: String, col: Color, eye: Color, tier: int) -
 			RB.add_plate(hr, Vector3(0.57, 0.055, 0.46), Vector3(0, 0.174, -0.065), Color("ec952e"), "secondary", Vector3(-0.07, 0, 0))
 			RB.add_plate(hr, Vector3(0.44, 0.06, 0.08), Vector3(0, -0.1, -0.22), dark, "trim")
 	if tier >= 3 and style != "halo":
-		RB.add_plate(hr, Vector3(0.3, 0.03, 0.03), Vector3(0, -0.17, -0.2), RB.GOLD if tier >= 5 else eye, "glow" if tier < 5 else "trim")
+		RB.add_plate(hr, Vector3(0.3, 0.03, 0.03), Vector3(0, -0.17, -0.2), RB.GOLD if tier >= PartDB.TIER_MYSTIC else eye, "glow" if tier < PartDB.TIER_MYSTIC else "trim")

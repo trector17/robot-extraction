@@ -219,7 +219,7 @@ func _scheme_button(id: String) -> Button:
 	hb.add_child(chips)
 	var cols: Array = []
 	if id == "factory":
-		for t in [1, 2, 3, 4]:
+		for t in [1, 2, 3, PartDB.TIER_LEGENDARY]:
 			cols.append(RobotBuilder.TIER_COLORS[t])
 	else:
 		for k in ["primary", "secondary", "trim", "glow"]:

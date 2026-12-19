@@ -12,7 +12,7 @@
   },
   "salvage": {
     "_yield_readme": "Salvage from one copy: yield_by_tier[effective tier] + per_star x stars. Junk pays none.",
-    "yield_by_tier": {"Junk": 0, "Scrap": 1, "Standard": 2, "Refined": 3, "Legendary": 5, "Mystic": 8},
+    "yield_by_tier": {"Junk": 0, "Scrap": 1, "Standard": 2, "Refined": 3, "Elite": 4, "Legendary": 5, "Mystic": 8},
     "per_star": 1,
     "_recipes_readme": "One recipe per family for the first slice. part: the part built (perfect condition, no affixes). salvage: {item id: count}. scrap: Scrap on top. Order is the list order in the Workshop.",
     "recipes": [

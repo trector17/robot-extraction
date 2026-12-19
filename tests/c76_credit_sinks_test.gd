@@ -73,7 +73,7 @@ func _test_costs() -> void:
 	check(Workshop.repair_credits(s_uid) == 0 and Workshop.repair_cost(s_uid) > 0, "Scrap-tier repairs cost Scrap only")
 	var want := int(ceil(0.5 * int((cr_tab["repair_full"] as Dictionary)["Refined"])))
 	check(Workshop.repair_credits(r_uid) == want, "half-worn Refined repair costs half its full price (%d Cr, want %d)" % [Workshop.repair_credits(r_uid), want])
-	check(Workshop.refine_credits(r_uid) == int((cr_tab["refine_to"] as Dictionary)["Legendary"]), "refining Refined -> Legendary is priced by Legendary")
+	check(Workshop.refine_credits(r_uid) == int((cr_tab["refine_to"] as Dictionary)["Elite"]), "refining Refined -> Elite is priced by Elite")
 	check(Workshop.refine_credits(r_uid) > Workshop.refine_credits(s_uid), "refine Credits rise with tier")
 	check(Workshop.fuse_credits(r_uid) > Workshop.fuse_credits(s_uid) and Workshop.fuse_credits(s_uid) > 0, "fuse Credits rise with tier")
 	GameState.get_instance(r_uid)["stars"] = 1

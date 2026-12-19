@@ -233,7 +233,7 @@ func ui(kind: String) -> void:
 ## Loot taken into the bag / a hold. Take All plays one chime: within
 ## 0.12 s only a higher tier is played.
 func loot(tier: int) -> void:
-	tier = clampi(tier, 0, 5)
+	tier = clampi(tier, 0, PartDB.TIER_NAMES.size() - 1)
 	if _now - _loot_t < 0.12 and tier <= _loot_tier:
 		return
 	_loot_t = _now

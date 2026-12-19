@@ -14,7 +14,7 @@ const SR_PAD := 11025      # the soft pad needs no highs: half the work
 const ONE_SHOTS: Array[String] = [
 	"ui_hover", "ui_click", "ui_confirm", "ui_back", "ui_deny",
 	"ui_open", "ui_close", "ui_tab",
-	"loot_0", "loot_1", "loot_2", "loot_3", "loot_4", "loot_5",
+	"loot_0", "loot_1", "loot_2", "loot_3", "loot_4", "loot_5", "loot_6",
 	"extract_start", "extract_done", "link_severed",
 	"gate_seal", "gate_unseal", "ability", "gadget",
 	"step_biped", "step_quad", "step_spider",
@@ -23,8 +23,8 @@ const ONE_SHOTS: Array[String] = [
 ]
 ## Seamless loops, rendered the first time they are needed.
 const LOOPS: Array[String] = ["wind", "hum", "crowd", "rain", "music_pad", "music_tension", "engine"]
-## Loot chime roots per tier (Junk..Mystic): G4 C5 E5 G5 C6 E6.
-const LOOT_ROOT: Array[float] = [392.0, 523.25, 659.25, 783.99, 1046.5, 1318.5]
+## Loot chime roots per tier (Junk..Mystic): G4 C5 E5 G5 A5 C6 E6.
+const LOOT_ROOT: Array[float] = [392.0, 523.25, 659.25, 783.99, 880.0, 1046.5, 1318.5]
 
 
 static func rate_of(sound: String) -> int:
@@ -243,7 +243,7 @@ static func _ui_tab() -> PackedFloat32Array:
 ## Pickup chime. Higher tiers: higher root, more arpeggio notes, more
 ## harmonics (brighter), a sparkle tail at the top.
 static func _loot(tier: int, rng: RandomNumberGenerator) -> PackedFloat32Array:
-	tier = clampi(tier, 0, 5)
+	tier = clampi(tier, 0, LOOT_ROOT.size() - 1)
 	var root: float = LOOT_ROOT[tier]
 	var steps := [1.0, 1.25, 1.5, 2.0, 2.5]   # major arpeggio
 	var notes := 1 + mini(tier, 4)
@@ -267,8 +267,8 @@ static func _loot(tier: int, rng: RandomNumberGenerator) -> PackedFloat32Array:
 			var u := t - start
 			var f: float = root * float(steps[n])
 			v += (sin(TAU * f * u) + h2 * sin(TAU * f * 2.0 * u) + h3 * sin(TAU * f * 3.0 * u)) * _env(u, 0.003, decay) * 0.35
-		if tier >= 4:
-			v += rng.randf_range(-1, 1) * sin(TAU * 9.0 * t) * sin(TAU * 9.0 * t) * exp(-t * 3.5) * 0.06 * (tier - 3)
+		if tier >= PartDB.TIER_ELITE:  # sparkle tail: faint for Elite, brighter up the ladder
+			v += rng.randf_range(-1, 1) * sin(TAU * 9.0 * t) * sin(TAU * 9.0 * t) * exp(-t * 3.5) * 0.04 * (tier - 3)
 		a[i] = v
 	return _normalize(a, 0.55 + 0.06 * tier)
 

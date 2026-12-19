@@ -106,11 +106,11 @@ func _parts() -> void:
 				arena_boss.append(id)
 	check(sold.is_empty() and arena_boss.is_empty(), "boss parts never show up in vendor stock or generated arena builds %s %s" % [sold, arena_boss])
 	var empty_tiers: Array = []
-	for t in range(1, 6):
+	for t in range(1, PartDB.TIER_NAMES.size()):
 		for slot in PartDB.PART_TYPES:
 			if Loot.parts_of_tier(t, slot).is_empty() and not (slot == "chip" and t == 0):
 				empty_tiers.append("%s@%d" % [slot, t])
-	check(empty_tiers.is_empty(), "every slot has droppable parts at tiers 1-5 %s" % [empty_tiers])
+	check(empty_tiers.is_empty(), "every slot has droppable parts at tiers 1-6 (Elite included) %s" % [empty_tiers])
 
 
 # -------------------------------------------------------------- loot data
@@ -376,7 +376,7 @@ func _nemesis_pools() -> void:
 		for id in (b.get(k, []) as Array).back():
 			top = maxi(top, int(PartDB.get_part(String(id)).get("tier", 0)))
 	check(bad.is_empty(), "nemesis build pools name real parts in the right slot %s" % [bad])
-	check(top == 5, "Yard Tyrant pools reach Mystic parts")
+	check(top == PartDB.TIER_MYSTIC, "Yard Tyrant pools reach Mystic parts")
 
 
 func _economy() -> void:

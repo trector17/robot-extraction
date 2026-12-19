@@ -107,7 +107,7 @@ static func tier_of(e: Dictionary) -> int:
 	match String(e.get("kind", "")):
 		"part":
 			var inst: Dictionary = e.get("ref", {}) if e.get("ref") is Dictionary else {}
-			return mini(int(PartDB.get_part(String(e["id"])).get("tier", 0)) + int(inst.get("refine", 0)), 5)
+			return mini(int(PartDB.get_part(String(e["id"])).get("tier", 0)) + int(inst.get("refine", 0)), PartDB.TIER_NAMES.size() - 1)
 		"item":
 			return int(Loot.item_info(String(e["id"])).get("tier", 1))
 		"attachment":
@@ -146,7 +146,7 @@ static func short_name(e: Dictionary, max_chars: int) -> String:
 ## says how to jury-rig a locked part from this screen ("press Wear twice").
 static func describe(e: Dictionary, fit_hint: String = "") -> String:
 	var lines: Array[String] = []
-	var tname: String = PartDB.TIER_NAMES[clampi(tier_of(e), 0, 5)]
+	var tname: String = PartDB.TIER_NAMES[clampi(tier_of(e), 0, PartDB.TIER_NAMES.size() - 1)]
 	match String(e.get("kind", "")):
 		"part":
 			var id := String(e["id"])

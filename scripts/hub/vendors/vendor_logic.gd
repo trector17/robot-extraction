@@ -333,7 +333,7 @@ static func stock_left(id: String, date: String = "") -> int:
 static func buy_block_reason(id: String, date: String = "") -> String:
 	if stock_left(id, date) <= 0:
 		return "Sold out"
-	# Tier 4-5 stock needs a Fame rank or your Assembly mark (D6 / C10).
+	# Tier 4-6 stock needs a Fame rank or your Assembly mark (D6 / C10).
 	var rank_why := FameRank.gearhead_block(int(PartDB.get_part(id).get("tier", 0)))
 	if rank_why != "":
 		return rank_why

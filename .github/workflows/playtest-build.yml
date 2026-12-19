@@ -3,22 +3,22 @@ name: Playtest build (Windows)
 # Exports a Windows .exe of the game and publishes it as a rolling GitHub Release,
 # so playtesting is "download Scrapline.exe and run it" instead of zip -> unzip -> import.
 #
-#   daily (09:00 UTC = 4 AM Indianapolis) -> release "playtest-latest" from main,
-#                   skipped when playtest-latest already points at main's head
+#   (no automatic builds since 2026-12-19; see the note above "on:")
 #   manual run    -> Actions tab -> "Playtest build (Windows)" -> Run workflow:
 #                   main -> playtest-latest, demo -> playtest-demo,
 #                   any other branch -> playtest-branch-<branch>-<hash>
 #
 # CI budget (2026-12-14): building on every push to main/demo used too many of
-# the private repo's 3,000 included minutes a month, so builds are daily + manual.
+# the private repo's 3,000 included minutes a month, so builds are manual only.
 # Runs on Linux (cross-exports the Windows .exe), never a Windows runner (2x minutes).
 #
 # The release is overwritten on every build, so the download link never changes:
 #   https://github.com/<owner>/<repo>/releases/download/playtest-latest/Scrapline.exe
 
+# 2026-12-19 (Tyler): GitHub must run nothing on its own (no Actions minutes
+# left). No schedule, push or PR trigger; only the manual Run workflow button.
+# Playtest zips are built locally by the reviewer thread instead.
 on:
-  schedule:
-    - cron: "0 9 * * *"
   workflow_dispatch:
 
 permissions:

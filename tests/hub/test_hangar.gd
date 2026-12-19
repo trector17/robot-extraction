@@ -85,11 +85,11 @@ static func run(t: Node, hub: Hub) -> void:
 	var old_wl := String(GameState.equipped.get("weapon_l", ""))
 	t.check(GameState.equip("weapon_l", u4) != "", "a tier-4 part can't be fitted at Mk I")
 	t.check(asm.plaque != null and asm.plaque.tooltip.begins_with("Upgrade"), "assembly has an upgrade plaque")
-	t.check((asm.plaque.payload as Label3D).text.contains("MK II") and (asm.plaque.payload as Label3D).text.contains("tier 4") and (asm.plaque.payload as Label3D).text.contains("pilot Lv 12"), "plaque shows next mark, tier, cost and level gate")
+	t.check((asm.plaque.payload as Label3D).text.contains("MK II") and (asm.plaque.payload as Label3D).text.contains("tier 5") and (asm.plaque.payload as Label3D).text.contains("pilot Lv 12"), "plaque shows next mark, tier, cost and level gate")
 	var arms1 := asm.arms.size()
 	asm.plaque.click()
 	await t.frames(2)
-	t.check(HomeBase.station_level("assembly") == 2 and HomeBase.max_part_tier() == 4, "clicking the plaque builds Mk II (tier 4)")
+	t.check(HomeBase.station_level("assembly") == 2 and HomeBase.max_part_tier() == PartDB.TIER_LEGENDARY, "clicking the plaque builds Mk II (tier 5)")
 	asm = _station(hangar, "assembly") as HomeAssembly
 	t.check(asm != null and asm.mark == 2 and asm.arms.size() > arms1, "Mk II gantry has more arms")
 	t.check(GameState.equip("weapon_l", u4) == "", "the tier-4 part fits at Mk II")
@@ -211,7 +211,7 @@ static func run(t: Node, hub: Hub) -> void:
 	(sto.pods[0]["buttons"]["activate"]["click"] as HubClickable).click()
 	t.check(String(GameState.equipped.get("weapon_r", "")) == String(eq_a.get("weapon_r", "")), "MAKE ACTIVE fits the stored build again")
 	# A saved build with a part above the assembly's tier: that part is skipped.
-	var t5 := _part_of_tier(5)
+	var t5 := _part_of_tier(PartDB.TIER_MYSTIC)
 	if t5 != "":
 		var u5 := GameState.add_part(t5)
 		var ids5: Dictionary = (e0["ids"] as Dictionary).duplicate()

@@ -239,7 +239,7 @@ func update_view(delta: float, yaw: float, pitch: float, h_speed: float, boostin
 	# --- feel layers
 	var fx_scale := _c("shake_scale", 1.0)
 	var fp_w := 1.0 - s
-	var bob := _bob(delta, h_speed) * fp_w
+	var bob := _bob(delta, h_speed) * fp_w * _c("motion_scale", 1.0)  # Settings > Motion blur
 	_droop = move_toward(_droop, 1.0 if (robot.shutdown_timer > 0.0 or robot.dead) else 0.0, delta * _c("droop_rate", 2.2))
 	var droop := smoothstep(0.0, 1.0, _droop) * fp_w
 	var k := 1.0 - exp(-_c("recoil_return", 11.0) * delta)
@@ -274,7 +274,8 @@ func update_view(delta: float, yaw: float, pitch: float, h_speed: float, boostin
 func _apply_lens(s: float) -> void:
 	if camera == null:
 		return
-	camera.fov = lerpf(_c("fp_fov", 80.0), _c("tp_fov", 72.0), s) + _fov_kick_total * _c("shake_scale", 1.0)
+	# Speed FOV rush follows Settings > Motion blur, not the shake options.
+	camera.fov = lerpf(_c("fp_fov", 80.0), _c("tp_fov", 72.0), s) + _fov_kick_total * _c("motion_scale", 1.0)
 	camera.near = lerpf(_c("fp_near", 0.04), TP_NEAR, s)
 	camera.cull_mask = (ALL_LAYERS & ~OWN_BODY_LAYER) if s < CULL_SWITCH_BLEND else ALL_LAYERS
 

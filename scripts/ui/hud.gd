@@ -118,6 +118,12 @@ var _log_history_box: VBoxContainer
 var _log_t0: int = 0
 var static_mat: ShaderMaterial
 var center_text: String = ""
+## Tyler 12/19: in a raid alerts must not sit in the middle of the view and
+## distract a fight. When true (DeployWorld sets it) the banner rides in a
+## compact lane under the top-centre stack (compass, raid clock, boss bar,
+## HOT ZONE tag, handler radio) instead of above the reticle.
+var banner_top_lane: bool = false
+var center_banner: VBoxContainer
 var force_static: float = 0.0
 var enemies_left: int = 0
 var _hud_alpha: float = 1.0       # Settings > HUD opacity
@@ -311,6 +317,7 @@ func _build() -> void:
 	# Big centre banner (C16: headline + smaller detail lines, both wrap
 	# inside the screen width so long gate warnings never run off the edges).
 	var banner := VBoxContainer.new()
+	center_banner = banner
 	banner.name = "CenterBanner"
 	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	banner.add_theme_constant_override("separation", 2)
@@ -1041,6 +1048,7 @@ func _process(delta: float) -> void:
 	center_label.text = center_text if nl < 0 else center_text.left(nl)
 	center_sub_label.text = "" if nl < 0 else center_text.substr(nl + 1)
 	center_sub_label.visible = nl >= 0
+	_place_banner()
 
 	# Optics damage -> sensor static. Flicker scales with chassis damage.
 	var glitch := 0.0
@@ -1075,3 +1083,32 @@ func _process(delta: float) -> void:
 	headset_mat.set_shader_parameter("red_pulse", pulse * 0.8 if integrity_critical else 0.0)
 	headset_mat.set_shader_parameter("hurt", _hurt * 0.6 * A11y.flash_scale())
 	headset_mat.set_shader_parameter("boot", boot_t / BOOT_TIME)
+
+
+## Banner placement. Default: big, just above the reticle (hub, ring, range).
+## Raid lane (banner_top_lane): smaller text, centred under the compass stack
+## and the handler radio, never inside the middle third of the screen.
+func _place_banner() -> void:
+	if center_banner == null:
+		return
+	if not banner_top_lane:
+		return
+	var vw := get_viewport().get_visible_rect().size.x
+	var half := minf(CompassStrip.DEFAULTS["strip_width"], maxf(CompassStrip.MIN_WIDTH, vw - 2.0 * CompassStrip.SIDE_CLEAR)) * 0.5
+	var top := CompassStrip.stack_end(self)
+	var radio := get_node_or_null("../HandlerRadio")
+	var rp: Control = null
+	if radio != null:
+		rp = radio.get_node_or_null("RadioPanel") as Control
+	if rp != null and rp.visible:
+		top = maxf(top, rp.offset_top + rp.size.y + CompassStrip.GAP)
+	center_banner.anchor_left = 0.5
+	center_banner.anchor_right = 0.5
+	center_banner.anchor_top = 0.0
+	center_banner.anchor_bottom = 0.0
+	center_banner.offset_left = -half
+	center_banner.offset_right = half
+	center_banner.offset_top = top
+	center_banner.offset_bottom = top
+	center_label.add_theme_font_size_override("font_size", 28)
+	center_sub_label.add_theme_font_size_override("font_size", 18)

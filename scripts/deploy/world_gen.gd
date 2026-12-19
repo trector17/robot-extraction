@@ -281,6 +281,7 @@ class _Gen:
 	var shop_name_i := 0
 	var terrain: Dictionary = {}
 	var dwarp: FastNoiseLite = null
+	var bground: Dictionary = {}   # biomes: ground colour / family lookup (Biome.ground_palette), {} on surface maps
 	var info := {
 		"buildings": [], "container_spots": [], "crate_spots": [], "spawn_spots": [],
 		"patrol_points": [], "landmarks": [], "roads": [], "obstacles": [],
@@ -494,6 +495,7 @@ class _Gen:
 			districts.append(_norm_district(d))
 
 		mat_vc = SurfaceMats.world_vc()
+		bground = Biome.ground_palette(map_id)
 		terrain = cfg.get("terrain", {})
 		if not terrain.is_empty():
 			dwarp = FastNoiseLite.new()
@@ -511,6 +513,7 @@ class _Gen:
 		TerrainFeatures.build_water(self, terrain)
 		TerrainFeatures.build_set_pieces(self, terrain)
 		TerrainFeatures.build_hills(self, terrain)
+		Biome.build_pre(self)   # biomes: cavern walls, ledges, craters, hulls... (no-op on surface maps)
 		_ground()
 		_perimeter()
 		_district_props(true)
@@ -523,7 +526,9 @@ class _Gen:
 		_clutter()
 		_spawn_spots()
 		_patrol_points()
-		preload("res://scripts/visual/yard_grass.gd").scatter(root, half, cell, spawn)
+		if Biome.is_surface(map_id):   # biomes: no grass in a cave or on the Moon
+			preload("res://scripts/visual/yard_grass.gd").scatter(root, half, cell, spawn)
+		Biome.build_post(self)   # biomes: cave roof, lights, landers... (no-op on surface maps)
 		_finish()
 		info["build_ms"] = Time.get_ticks_msec() - t0
 		return info
@@ -842,6 +847,10 @@ class _Gen:
 					gf = String(GROUND_FAMILY.get(d["style"], "dirt"))
 				elif noise.get_noise_2d(c.x * 0.5 + 900.0, c.z * 0.5) > 0.25:
 					gf = "dirt"   # packed-earth patches break up the open sand
+				if not bground.is_empty():   # biomes: cave rock / lunar regolith floor
+					var bk := String(d["style"]) if not d.is_empty() else "open"
+					col = (bground["cols"] as Dictionary).get(bk, bground["cols"]["open"])
+					gf = String((bground["fams"] as Dictionary).get(bk, bground["fams"]["open"]))
 				g.use(gf)
 				if absf(c.x) > half or absf(c.z) > half:
 					col = Color(0.3, 0.27, 0.22)
@@ -886,6 +895,8 @@ class _Gen:
 	## Cranes sit outside the fence with the booms above play. One shared
 	## mesh, no changes to the layout RNG, navigation or cover.
 	func _foundry_cranes() -> void:
+		if not Biome.is_surface(map_id):
+			return   # biomes: the cranes would pierce the cave roof / don't belong on the Moon
 		var steel := Color("373c40")
 		var paint := Color("bb6232")
 		var g := _Geo.new()

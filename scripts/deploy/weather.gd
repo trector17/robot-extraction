@@ -137,6 +137,9 @@ var cooling_mult: float = 1.0
 var scanner_mult: float = 1.0
 var hour: float = 17.5
 var map_id: String = ""
+## Biome of the map ("surface", "underground", "lunar"): off the surface the
+## sky, sun, ambient, fog and rain come from Biome.apply_env instead.
+var biome: String = "surface"
 
 ## Tunables (also set from maps.json in setup). Tests shrink these.
 var day_length_seconds: float = 12600.0
@@ -217,6 +220,7 @@ func _exit_tree() -> void:
 
 func setup(p_map_id: String, rng: RandomNumberGenerator) -> void:
 	map_id = p_map_id
+	biome = Biome.id_of(map_id)   # biomes: no sky weather underground or in space
 	_rng = rng if rng != null else RandomNumberGenerator.new()
 	_cfg = _merge_cfg(MapDB.get_map(map_id).get("weather", {}))
 	_patterns = _cfg["patterns"]
@@ -652,6 +656,8 @@ func _apply() -> void:
 		var dc := (v["fog_color"] as Color) * (0.25 + light * 0.5)
 		dc.a = 0.32
 		dm.albedo_color = dc
+	if biome != "surface":
+		Biome.apply_env(self, tod, v)   # biomes: cave lights / lunar sky replace the day/night sky
 
 
 static func _lerp_any(a: Variant, b: Variant, t: float) -> Variant:

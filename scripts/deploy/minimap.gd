@@ -350,6 +350,10 @@ func _build_texture() -> void:
 		if h is Dictionary and h.get("pos") is Vector3:
 			_raster_disc(img, _xz(h["pos"]), float(h.get("radius", 10.0)), C_HILL)
 			_raster_disc(img, _xz(h["pos"]), float(h.get("radius", 10.0)) * 0.5, C_HILL.lightened(0.12))
+	for cr in _arr("craters"):  # biomes: lunar crater rims (scripts/deploy/moon_features.gd)
+		if cr is Dictionary and cr.get("pos") is Vector3:
+			_raster_disc(img, _xz(cr["pos"]), float(cr.get("r_out", 20.0)), C_HILL.lightened(0.1))
+			_raster_disc(img, _xz(cr["pos"]), float(cr.get("r_in", 12.0)), C_OUTER.darkened(0.25))
 	for o in _arr("obstacles"):
 		if o is Dictionary and o.get("pos") is Vector3:
 			_raster_disc(img, _xz(o["pos"]), maxf(float(o.get("radius", 1.0)), 0.8), C_OBSTACLE)
@@ -360,7 +364,7 @@ func _build_texture() -> void:
 		if not (w is Dictionary):
 			continue
 		var pts: Array = w.get("points", [])
-		var col := C_SLAG if String(w.get("style", "")) == "slag" else C_WATER
+		var col := Biome.water_color(String(w.get("style", "")), C_SLAG if String(w.get("style", "")) == "slag" else C_WATER)  # biomes: chasms / rilles read black
 		for i in range(0, pts.size() - 1, 2):
 			var j := mini(i + 2, pts.size() - 1)
 			_raster_segment(img, _xz(pts[i]), _xz(pts[j]), float(w.get("width", 10.0)) * 0.5, col)

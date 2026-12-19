@@ -131,7 +131,8 @@ func _ready() -> void:
 				keep_clear.append({"pos": MapDB.v3(entry["at"]), "radius": 9.0})
 	world_info = WorldGen.build(self, map_id, rng, keep_clear)
 	DrawDistance.attach(self)  # C52: chunks, buildings, props and containers fade at the draw distance
-	Skyline.attach(self)  # C107: distant city skyline past the perimeter wall
+	if Biome.shows_skyline(map_id):  # biomes: no city skyline in a cave or on the Moon
+		Skyline.attach(self)  # C107: distant city skyline past the perimeter wall
 
 	_build_extracts()
 	_build_red_gates()
@@ -206,6 +207,7 @@ func _ready() -> void:
 	RunTracker.attach(self)  # progression: XP and challenge tracking
 	RunEndScreen.track(player)  # C27: who hit you last, for the debrief
 	HeatHazard.attach(self)  # C42: Smelter Row slag canals heat bots near them
+	Biome.attach(self)  # biomes: gravity, tremors / floods / meteors / flares (scripts/deploy/biome.gd)
 	HotZone.attach(self)  # C62: high alert pays out (HUD tag, banner)
 	RepairLinks.attach(self)  # repair links: field repair stations (scripts/deploy/repair_link.gd)
 	# run integrity: saved "in a run" record, so a crash or kill mid-run is

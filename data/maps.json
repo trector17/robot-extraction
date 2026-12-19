@@ -3122,7 +3122,7 @@
         "outer": {
           "name": "The Galleries",
           "pvp": false,
-          "loot_tier_cap": 5,
+          "loot_tier_cap": 6,
           "death": {
             "lose_cargo": true,
             "lose_equipped": false
@@ -3213,7 +3213,7 @@
         "red": {
           "name": "The Core Vault",
           "pvp": true,
-          "loot_tier_cap": 5,
+          "loot_tier_cap": 6,
           "death": {
             "lose_cargo": true,
             "lose_equipped": true,
@@ -4294,7 +4294,7 @@
         "outer": {
           "name": "The Breaking Yard",
           "pvp": false,
-          "loot_tier_cap": 5,
+          "loot_tier_cap": 6,
           "death": {
             "lose_cargo": true,
             "lose_equipped": false
@@ -4387,7 +4387,7 @@
         "red": {
           "name": "The Drydock",
           "pvp": true,
-          "loot_tier_cap": 5,
+          "loot_tier_cap": 6,
           "death": {
             "lose_cargo": true,
             "lose_equipped": true,

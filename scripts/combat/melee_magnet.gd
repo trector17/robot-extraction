@@ -50,7 +50,7 @@ static func find_target(robot: Robot, fwd: Vector3, reach: float, arc_deg: float
 		# Every combat robot, not just "enemies": Red Yard rivals leave that
 		# group for "rivals". Hostility is the team check below.
 		var t := n as Robot
-		if t == null or t == robot or t.dead or t.team == robot.team:
+		if t == null or t == robot or t.dead or t.team == robot.team or t.untouchable:
 			continue
 		var to := t.global_position - robot.global_position
 		to.y = 0.0

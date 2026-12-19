@@ -502,5 +502,17 @@ func continue_to_garage() -> void:
 	if _done:
 		return
 	_done = true
+	# Levels gained this run get their own screen before the mech bay.
+	var up := LevelUpScreen.open_if_leveled(get_parent(), Progression.last_debrief)
+	if up == null:
+		_leave()
+		return
+	visible = false
+	set_process(false)
+	set_process_input(false)
+	up.continued.connect(_leave)
+
+
+func _leave() -> void:
 	continued.emit()
 	GameState.request_scene("garage")

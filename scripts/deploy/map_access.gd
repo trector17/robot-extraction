@@ -108,6 +108,8 @@ static func requirements(map_id: String) -> Array:
 ## True when every unlock rule of the map is met (GameState.map_unlocked
 ## adds the playtest bankroll override and the unknown-map check).
 static func requirements_met(map_id: String) -> bool:
+	if Missions.has_access_code(map_id):  # missions: access codes from a mission chain open the map early
+		return true
 	for r in requirements(map_id):
 		if not bool(r["met"]):
 			return false

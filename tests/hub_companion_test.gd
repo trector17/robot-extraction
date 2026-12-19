@@ -112,7 +112,7 @@ func _run() -> void:
 	check(bot.state == "idle", "idles once the pilot stops")
 
 	# Across the Plaza at a run: it keeps up.
-	await _walk(hub, [Vector3(15, 0, -21.2), Vector3(6, 0, -21.2)], 7.0)
+	await _walk(hub, [Vector3(15, 0, -19.8), Vector3(6, 0, -19.8)], 7.0)   # in front of the notice wall / events board
 	check(_flat_d(bot.global_position, hub.pilot.global_position) < 8.0, "keeps up with a running pilot (%.1f m behind)" % _flat_d(bot.global_position, hub.pilot.global_position))
 	await _frames(120)
 	check(_flat_d(bot.global_position, hub.pilot.global_position) < 3.5, "catches up after the run")
@@ -123,7 +123,9 @@ func _run() -> void:
 
 	# Into the arena: a ping on arrival, then it watches the big screen.
 	var p0 := bot.pings
-	await _walk(hub, [Vector3(0, 0, -21.2), Vector3(0, 0, -23.2), Vector3(0, 0, -27)], 4.2)
+	# C-HUB2: the Ring is at the top of Ring Road, 60 m up from the Plaza.
+	await _walk(hub, [Vector3(0, 0, -21.2), Vector3(0, 0, -80.0)], 7.0)
+	await _walk(hub, [Vector3(0, 0, -83.2), Vector3(0, 0, -87)], 4.2)
 	await _frames(30)
 	check(hub.zone_at(hub.pilot.global_position) == "arena", "pilot walked into the Ring")
 	check(bot.pings > p0, "pings on entering the Ring")

@@ -32,7 +32,9 @@ static func run(t: Node, hub: Hub) -> void:
 	for venue in ["THE RING", "LUCKY BOLT CASINO", "VENDOR ROW", "NEON NOOK ARCADE", "PILOT BAY", "HOME PIPE"]:
 		t.check(text.contains(venue), "directory lists %s" % venue)
 	# Floor lines: one per venue, from the roller door to the entrance.
-	var ends := {"casino": Vector2(-18.6, -12), "ring": Vector2(0, -22.8), "vendors": Vector2(18.6, -18), "arcade": Vector2(18.8, 2)}
+	# Entrances at the far ends of the streets (C-HUB2): the casino door, the
+	# Ring gate, the Vendor Row gateway and the arcade door.
+	var ends := {"casino": Vector2(-72.6, -12), "ring": Vector2(0.6, -82.8), "vendors": Vector2(72.6, -18), "arcade": Vector2(72.8, 2)}
 	var routes: Array = wf.get("ROUTES")
 	var lines: Dictionary = wf.get("lines")
 	for r: Dictionary in routes:

@@ -98,7 +98,13 @@ func _run() -> void:
 			check((info["slots"] as Dictionary).has("weapon_r" if slot == "weapon" else slot), "%s builds on a robot" % id)
 			if slot == "weapon":
 				var mz: Node3D = info["muzzles"]["weapon_r"]
-				check(mz.position.z < -0.3, "%s muzzle sits forward (%.2f)" % [id, mz.position.z])
+				if String(p["look"]) == "vls_box":
+					# Vertical launch box: missiles leave straight up out of an open
+					# top hatch (robot_builder._weapon_muzzle, pinned exactly by
+					# weapon_models_test), so the outlet is on the lid, not the nose.
+					check(mz.position.y > 0.41, "%s muzzle sits on the launch hatches (%.2f)" % [id, mz.position.y])
+				else:
+					check(mz.position.z < -0.3, "%s muzzle sits forward (%.2f)" % [id, mz.position.z])
 			root.queue_free()
 		holder.queue_free()
 		built += 1

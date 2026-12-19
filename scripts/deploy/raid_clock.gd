@@ -18,6 +18,7 @@ signal warning(point: ExtractPoint, seconds: float)  # an Outer Yard extract clo
 signal extract_closed(point: ExtractPoint, left_open: int)  # left_open = Outer Yard extracts still open
 signal outer_offline()                                # the last Outer Yard extract just closed
 signal final_warning(seconds: float)                  # little time left in the raid
+signal low_time(seconds: float)                       # 60 s and 30 s left (Tyler 12/19: an alert like supply drops)
 signal expired()                                      # 0:00, link severed
 signal last_call_warning(seconds: float)              # the last moment to call a lift is close
 signal lifts_grounded()                               # too late to call any lift that isn't already coming
@@ -39,6 +40,8 @@ var is_expired: bool = false
 var hold_seconds: float = 5.0    # extract hold, set by DeployWorld (perks change it)
 var world: Node = null           # DeployWorld, to see whether the player is mid-extract
 var _final_warned: bool = false
+const LOW_TIME_MARKS: Array[float] = [60.0, 30.0]
+var _low_fired: Array[float] = []
 var _last_call_warned: bool = false
 var _grounded: bool = false
 var _lifts: Array = []           # Red Yard call-in ExtractPoints
@@ -128,6 +131,13 @@ func advance(seconds: float) -> void:
 	if not _final_warned and remaining <= final_warning_seconds and remaining > 0.0:
 		_final_warned = true
 		final_warning.emit(remaining)
+	var crossed := -1.0
+	for mark in LOW_TIME_MARKS:
+		if remaining <= mark and remaining > 0.0 and not _low_fired.has(mark):
+			_low_fired.append(mark)
+			crossed = mark if crossed < 0.0 else minf(crossed, mark)
+	if crossed > 0.0:
+		low_time.emit(remaining)   # one alert even if a big skip crossed both marks
 	if remaining <= 0.0:
 		is_expired = true
 		expired.emit()

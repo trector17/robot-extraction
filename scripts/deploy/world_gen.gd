@@ -528,6 +528,7 @@ class _Gen:
 		_patrol_points()
 		if Biome.is_surface(map_id):   # biomes: no grass in a cave or on the Moon
 			preload("res://scripts/visual/yard_grass.gd").scatter(root, half, cell, spawn)
+			preload("res://scripts/visual/ground_scatter.gd").scatter(root, half, cell, spawn)
 		Biome.build_post(self)   # biomes: cave roof, lights, landers... (no-op on surface maps)
 		_finish()
 		info["build_ms"] = Time.get_ticks_msec() - t0

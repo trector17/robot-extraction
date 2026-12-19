@@ -68,6 +68,17 @@
     "arm_aim_max_yaw": 0.35,
     "arm_aim_rate": 14.0
   },
+  "zoom": {
+    "_readme": "Optic zoom (scripts/input/optic_zoom.gd). Needs a working gun arm with a mod in its Optic socket. Each wheel notch multiplies the magnification by step, between 1 and max; rate is how fast the view eases to it. Look speed, recoil, shake and the boost / dash FOV kicks shrink by the same factor.",
+    "step": 1.26,
+    "max": 4.0,
+    "rate": 14.0
+  },
+  "raid_panel": {
+    "_readme": "Raid clock panel under the compass (scripts/deploy/raid_clock_widget.gd): hidden until raid_info (Left Alt) is pressed, then shown for show_seconds and faded out over fade_seconds.",
+    "show_seconds": 10.0,
+    "fade_seconds": 0.8
+  },
   "dash": {
     "speed": 19.0,
     "duration": 0.18,
@@ -117,9 +128,9 @@
     "B": "vent heat - rebindable",
     "X": "dash - rebindable",
     "Y": "headset / drone camera - rebindable",
-    "L3": "run log history (hold) - rebindable",
+    "L3": "run log history (hold), also shows the raid clock panel - rebindable",
     "R3": "drop a carried crate - rebindable",
-    "dpad_up": "tactical map - rebindable",
+    "dpad_up": "tactical map - rebindable (also expands the mission tracker beside it; keyboard J)",
     "dpad_down": "inventory - rebindable",
     "dpad_right": "next gadget - rebindable",
     "dpad_left": "previous gadget - rebindable",

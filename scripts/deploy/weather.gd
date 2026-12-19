@@ -623,6 +623,7 @@ func _apply() -> void:
 	env.fog_density = float(v["fog_density"])
 	env.fog_sky_affect = float(v["fog_sky"])
 	env.fog_light_energy = 1.0 + _flash * 2.0
+	env.volumetric_fog_albedo = fog_col.lightened(0.15)   # god-ray haze (high quality) takes the air's colour
 
 	# Glow: stronger at night so emissive cores and beacons pop.
 	var g: float = tod["glow"]
@@ -686,8 +687,6 @@ func _build() -> void:
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_white = 6.0
 	env.glow_enabled = true
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 	env.set_glow_level(2, 1.0)

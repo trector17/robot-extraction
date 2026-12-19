@@ -118,8 +118,8 @@ func _physics_process(delta: float) -> void:
 			continue
 		var amount := rate * dt
 		var floor_h := heat_floor_at(r.global_position)
-		if r.heat + amount < floor_h:
-			amount = floor_h - r.heat
+		if r.heat + r.heat_pct(amount) < floor_h:
+			amount = (floor_h - r.heat) / r.heat_pct(1.0)
 		r.add_heat(amount)
 		if r == player:
 			hot_now = true

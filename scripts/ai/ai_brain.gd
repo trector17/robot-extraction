@@ -297,6 +297,7 @@ func _find_default_target() -> void:
 func on_damaged(_slot: String, attacker: Robot) -> void:
 	var recent := _damage_taken_recently()
 	hit_spike = minf(hit_spike + AIConfig.num("aim", "hit_spike_deg", 6.0), AIConfig.num("aim", "hit_spike_max", 14.0))
+	attacker = Robot.aggro_redirect(attacker)  # the player's companion points the AI at its pilot
 	if attacker and is_instance_valid(attacker):
 		last_known = attacker.global_position
 		lkp_valid = true
@@ -366,6 +367,13 @@ func _check_integrity() -> bool:
 func hear_enemy(shooter: Robot, pos: Vector3, dist: float) -> void:
 	if body.dead:
 		return
+	var heard := Robot.aggro_redirect(shooter)
+	if heard == null:
+		return
+	if heard != shooter:  # the player's companion fired: the AI hunts its pilot instead
+		shooter = heard
+		pos = heard.global_position
+		dist = body.global_position.distance_to(pos)
 	if body.target == null or not is_instance_valid(body.target) or body.target.dead:
 		body.target = shooter
 	if is_aware():
@@ -1159,7 +1167,7 @@ func _combat_tick(delta: float) -> void:
 			if not (melee and charging.get(slot, false)):
 				_cancel_slot(slot)
 				continue
-		if body.heat + float(w.get("heat", 0)) > cap and not charging.get(slot, false):
+		if body.heat + body.heat_pct(float(w.get("heat", 0))) > cap and not charging.get(slot, false):
 			continue
 		var err := _aim_error()
 		var aim := _aim_point(w, dist)

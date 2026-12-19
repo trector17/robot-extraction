@@ -177,7 +177,7 @@ func _test_garage_panel() -> void:
 	check(btn != null, "garage top bar has the GADGETS button")
 	btn.pressed.emit()
 	await _frames(2)
-	var panel: GadgetBeltPanel = g.find_child("GadgetBeltLayer", true, false).get_child(0) if g.find_child("GadgetBeltLayer", true, false) else null
+	var panel := g.call("tab_screen") as GadgetBeltPanel  # the GADGETS tab
 	check(panel != null and panel.slot_cards.size() == 4 and panel.rows.size() >= 8, "the panel opens with 4 belt slots and the catalog")
 	if panel:
 		check(panel.buy_gadget("clamp_mine") == "" and GadgetStock.owned("clamp_mine") == 1, "panel: buy a Clamp Mine")
@@ -188,7 +188,7 @@ func _test_garage_panel() -> void:
 		check((panel.rows["clamp_mine"]["owned"] as Label).text == "Stash 2", "panel shows stash counts")
 		panel.close()
 		await _frames(2)
-		check(g.find_child("GadgetBeltLayer", true, false) == null, "panel closes")
+		check(g.call("tab_screen") == null and String(g.get("mode")) == "build", "panel closes back to BUILD")
 	g.queue_free()
 	await _frames(2)
 

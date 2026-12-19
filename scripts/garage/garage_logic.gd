@@ -36,15 +36,18 @@ static func target_slot(uid: String, selected_slot: String) -> String:
 
 
 ## Stash instances matching a type filter ("all" or a part type), sorted.
-static func stash(filter: String, sort: String) -> Array:
+## Parts on a robot (active or stored) aren't in the stash; `with_fitted` adds
+## the active robot's, for the workshop.
+static func stash(filter: String, sort: String, with_fitted: bool = false) -> Array:
 	var out: Array = []
 	for inst in GameState.inventory:
 		var p := PartDB.get_part(String(inst["id"]))
-		if p.is_empty() or GameState.is_stored(String(inst["uid"])):
-			continue   # stored-bay parts belong to that robot (Tyler 12/17)
+		var uid := String(inst["uid"])
+		if p.is_empty() or GameState.is_stored(uid) or (not with_fitted and GameState.is_equipped(uid)):
+			continue
 		if filter == "locked":
 			# "Can't fit yet": over your assembly tier and not fitted (jury-rigged ones are fitted).
-			if not HomeBase.is_tier_locked(int(p.get("tier", 0))) or GameState.is_equipped(String(inst["uid"])):
+			if not HomeBase.is_tier_locked(int(p.get("tier", 0))) or GameState.is_equipped(uid):
 				continue
 		elif filter != "all" and String(p.get("slot", "")) != filter:
 			continue

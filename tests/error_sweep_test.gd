@@ -112,6 +112,8 @@ func _overlays_open(g: Node) -> int:
 	for c in g.get_children():
 		if c is CanvasLayer and (c as CanvasLayer).layer == 10 and not c.is_queued_for_deletion():
 			n += 1
+	if g.has_method("tab_screen") and g.call("tab_screen") != null:
+		n += 1  # INVENTORY / SALVAGE BAY / GADGETS / PILOT are bay tabs now
 	return n
 
 

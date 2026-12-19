@@ -45,7 +45,7 @@ static func steer(body: Node3D, desired: Vector3, probe_len: float = PROBE_LEN) 
 
 
 static func _clear(space: PhysicsDirectSpaceState3D, origin: Vector3, dir: Vector3, length: float, excl: Array[RID]) -> bool:
-	var q := PhysicsRayQueryParameters3D.create(origin, origin + dir * length, 1, excl)
+	var q := PhysicsRayQueryParameters3D.create(origin, origin + dir * length, Robot.MOVE_MASK, excl)   # walls + water barriers
 	return space.intersect_ray(q).is_empty()
 
 

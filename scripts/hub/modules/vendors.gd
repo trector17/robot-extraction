@@ -42,7 +42,7 @@ const WIN_TOP := 2.9
 ## Awning hinge height: low enough that, from the street, an awning never
 ## hides the bottom of the shop sign above it.
 const AWNING_Y := 3.0
-# The street (world space).
+# The street (module space; see shop_xform).
 const STREET_Z := -18.0
 const STREET_HALF := 3.0   # facades stand 3 m either side of the centre line
 const STREET_X0 := 19.4
@@ -129,7 +129,9 @@ static func shop_index(key: String) -> int:
 	return -1
 
 
-## World transform of shop i's shop space.
+## Transform of shop i's shop space in the module's own space (the old,
+## compact layout; the module node is moved down Market Street by
+## Hub.MODULE_SHIFT, so world = to_global() of this).
 static func shop_xform(i: int) -> Transform3D:
 	var s: Dictionary = SHOPS[i]
 	var side := float(s["side"])
@@ -138,7 +140,7 @@ static func shop_xform(i: int) -> Transform3D:
 	return Transform3D(Basis(Vector3.UP, yaw), Vector3(float(s["x"]), 0, fz)) * Transform3D(Basis(), Vector3(-FRONT_X, 0, 0))
 
 
-## World-space footprint (x/z rectangle) of shop i's walls.
+## Module-space footprint (x/z rectangle) of shop i's walls.
 static func footprint(i: int) -> Rect2:
 	var xf := shop_xform(i)
 	var hw := float(SHOPS[i]["w"]) / 2
@@ -149,7 +151,8 @@ static func footprint(i: int) -> Rect2:
 
 ## Where the pilot stands to use a shop (world), `out` metres further out.
 func use_point(key: String, out: float = 0.0) -> Vector3:
-	return shop_xform(shop_index(key)) * Vector3(USE_X - out, 0, 0)
+	var p := shop_xform(shop_index(key)) * Vector3(USE_X - out, 0, 0)
+	return to_global(p) if is_inside_tree() else p + position
 
 
 ## Kept for old callers: the z of shop i's use point.

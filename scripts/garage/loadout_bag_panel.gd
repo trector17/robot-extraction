@@ -123,7 +123,11 @@ func _build() -> void:
 	var belt_btn := Style.button("GADGETS", 13)
 	belt_btn.tooltip_text = "Repair kits and gadgets ride on the belt (same rule: lost on a sever)."
 	belt_btn.pressed.connect(func() -> void:
-		if is_instance_valid(_garage):
+		if is_instance_valid(_garage) and _garage.has_method("tab_screen"):
+			var g := _garage
+			close()  # the belt is a mech-bay tab now: step out to it
+			GadgetBeltPanel.open(g)
+		elif is_instance_valid(_garage):
 			var bp := GadgetBeltPanel.open(_garage)
 			bp.closed.connect(refresh))
 	belt_row.add_child(belt_btn)

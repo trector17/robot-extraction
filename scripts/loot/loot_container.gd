@@ -175,9 +175,13 @@ func _build_visual() -> void:
 func _refresh_label() -> void:
 	if is_searched and _lid and not _opened:
 		_opened = true
-		var tw := _lid.create_tween().set_parallel(true).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		tw.tween_property(_lid, "rotation", _lid_open, 0.5)
-		tw.tween_property(_lid, "position", _lid_rest + _lid_slide, 0.4)
+		# Anticipation: the lid jolts as the latch gives (a short pop the
+		# opposite way), then swings open with a back-ease overshoot.
+		var rest_rot := _lid.rotation
+		var tw := _lid.create_tween()
+		tw.tween_property(_lid, "rotation", rest_rot - (_lid_open - rest_rot) * 0.04, 0.07).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		tw.tween_property(_lid, "rotation", _lid_open, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(_lid, "position", _lid_rest + _lid_slide, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	if _label == null:
 		return
 	if not is_searched:

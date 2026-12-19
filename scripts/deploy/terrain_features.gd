@@ -856,6 +856,8 @@ static func is_walkable(info: Dictionary, p: Vector3, margin: float = 2.0) -> bo
 	if in_void(info, p, margin):
 		return false
 	for h in info.get("hills", []):
+		if bool(h.get("walkable", false)):
+			continue   # relief hills (scripts/deploy/relief.gd) are ground you drive up
 		var hp: Vector3 = h["pos"]
 		if Vector2(p.x - hp.x, p.z - hp.z).length() < float(h["radius"]) * 0.9 + margin * 0.5:
 			return false

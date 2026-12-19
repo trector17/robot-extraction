@@ -166,6 +166,8 @@ func _freeform_checks() -> void:
 		for key in ["spawn_spots", "container_spots", "patrol_points", "crate_spots"]:
 			for s in info[key]:
 				for h in info.get("hills", []):
+					if bool(h.get("walkable", false)):
+						continue   # relief hills are walkable ground
 					if Vector2((s["pos"] as Vector3).x - (h["pos"] as Vector3).x, (s["pos"] as Vector3).z - (h["pos"] as Vector3).z).length() < float(h["radius"]) * 0.9:
 						in_hill += 1
 		check(in_hill == 0, "%s: no spawn/loot/patrol spot inside a hill (%d)" % [map_id, in_hill])
@@ -430,12 +432,19 @@ func _run() -> void:
 			var hit_r := _ray(space, from - side * 1.0, to - side * 1.0)
 			if not hit.is_empty() or not hit_l.is_empty() or not hit_r.is_empty():
 				door_bad += 1
+				var bh: Dictionary = hit if not hit.is_empty() else (hit_l if not hit_l.is_empty() else hit_r)
+				print("  INFO  door of %s at %s blocked at %s by %s" % [b["name"], dp, bh["position"], (bh["collider"] as Node).get_parent().name + "/" + (bh["collider"] as Node).name])
 	check(door_total > 0 and door_bad == 0, "all %d doors passable 2 m wide at y=1.2 (%d blocked)" % [door_total, door_bad])
 	# walls really block: a ray through a building corner region hits
+	# (a partition wall may stand on the centre line: try a few spots)
 	var b0: Dictionary = blds[0]
-	var c0: Vector3 = b0["center"]
-	var hit_b := _ray(space, c0 + Vector3(0, 30, 0), c0 + Vector3(0, -1, 0))
-	check(not hit_b.is_empty() and (hit_b["position"] as Vector3).y < 0.5, "roof has no collision (ray from above reaches the floor)")
+	var roof_ok := false
+	for off in [Vector3.ZERO, Vector3(1.6, 0, 1.6), Vector3(-1.6, 0, -1.6), Vector3(1.6, 0, -1.6)]:
+		var c0: Vector3 = (b0["center"] as Vector3) + Basis(Vector3.UP, float(b0["rot"])) * off
+		var hit_b := _ray(space, c0 + Vector3(0, 30, 0), c0 + Vector3(0, -1, 0))
+		if not hit_b.is_empty() and (hit_b["position"] as Vector3).y < (b0["center"] as Vector3).y + 0.5:
+			roof_ok = true
+	check(roof_ok, "roof has no collision (ray from above reaches the floor)")
 	var hit_g := _ray(space, Vector3(spawn.x, 5, spawn.z), Vector3(spawn.x, -5, spawn.z))
 	check(not hit_g.is_empty(), "ground collision exists at spawn")
 

@@ -138,7 +138,7 @@ function renderHeader(){const h=S.header;
 }
 function renderLanes(){
   $("#lanes").innerHTML=S.lanes.map(l=>{
-    const ab=l.is_main?"main checkout":`<span class="ok">+${l.ahead??"?"}</span> <span class="err">-${l.behind??"?"}</span> vs main${l.merged?' · <span style="color:var(--merged)">merged</span>':""}`;
+    const ab=l.is_main?"main checkout":`<span class="ok">+${l.ahead??"?"}</span> <span class="err">-${l.behind??"?"}</span> vs main${l.merged?(l.dirty?' · <span class="warn">uncommitted only</span>':' · <span style="color:var(--merged)">merged</span>'):""}`;
     const files=(l.recent_files||[]).slice(0,4).map(f=>`<div>${esc(ago(f.ts))} ${esc(f.path)}</div>`).join("");
     const log=l.last_log?`<div class="msg info" title="${esc(l.last_log.msg)}">» ${esc(l.last_log.kind)}: ${esc(l.last_log.msg)} <span class="dim">${ago(l.last_log.ts)}</span></div>`:"";
     return `<div class="lane ${l.status}"><div class="t"><span class="badge ${l.status}">${l.status}</span><span class="n" title="${esc(l.path)}">${esc(l.name)}</span><span class="dim msg">${esc(l.branch)}</span></div>

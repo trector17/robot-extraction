@@ -190,6 +190,7 @@ func _build_top_bar() -> Control:
 		tb.button_pressed = k == mode
 		hb.add_child(tb)
 		mode_buttons[k] = tb
+	hb.add_child(MissionsScreen.bay_button(self))  # missions: story chains, an overlay (scripts/missions/missions_screen.gd), not a bay tab
 	var fill := Control.new()
 	fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE

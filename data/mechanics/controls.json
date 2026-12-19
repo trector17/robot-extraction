@@ -130,7 +130,7 @@
     "Y": "headset / drone camera - rebindable",
     "L3": "run log history (hold), also shows the raid clock panel - rebindable",
     "R3": "drop a carried crate - rebindable",
-    "dpad_up": "tactical map - rebindable",
+    "dpad_up": "tactical map - rebindable (also expands the mission tracker beside it; keyboard J)",
     "dpad_down": "inventory - rebindable",
     "dpad_right": "next gadget - rebindable",
     "dpad_left": "previous gadget - rebindable",

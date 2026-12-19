@@ -131,6 +131,7 @@ static func build_rows(w: Node) -> Array:
 	out.append({"key": "jobs", "label": "JOBS", "color": CYAN if not jobs.is_empty() else DIM,
 		"text": "\n".join(jobs) if not jobs.is_empty() else "No jobs tracked",
 		"sub": ("+%d more on the Pilot screen" % extra) if extra > 0 else ("" if not jobs.is_empty() else "Take one at the Job Board in the hub")})
+	out.append(MissionRun.briefing_row(map_id))  # missions: tracked missions for this map
 	# nemesis on this map
 	out.append(nemesis_row(w))
 	# what's at stake

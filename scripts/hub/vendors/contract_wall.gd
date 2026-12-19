@@ -61,7 +61,31 @@ func build() -> void:
 			var scrap := A.mi(self, A.box_mesh(Vector3(0.004, rng.randf_range(0.06, 0.18), rng.randf_range(0.06, 0.16))), p, paper_m)
 			scrap.rotation.x = rng.randf_range(-0.6, 0.6)
 			_pin(self, p + Vector3(-0.01, rng.randf_range(0.0, 0.04), 0), [Color(0.85, 0.15, 0.1), Color(0.15, 0.4, 0.85), Color(0.95, 0.75, 0.15), Color(0.2, 0.7, 0.3)][i % 4])
+	_build_missions_plaque()  # missions: opens the Missions screen
 	rebuild()
+
+
+## missions: a steel plaque under the cork, "MISSIONS [M]", with a teal
+## lamp strip. Clicking it (or M at the board) opens the full Missions
+## screen (scripts/missions/missions_screen.gd): the story chains per map,
+## separate from these daily notes.
+func _build_missions_plaque() -> void:
+	A.bbox(self, Vector3(0.06, 0.34, 1.5), Vector3(BX - 0.1, 0.5, 0), A.metal(Color(0.22, 0.25, 0.27), 0.45), 0.015)
+	A.bbox(self, Vector3(0.02, 0.04, 1.36), Vector3(BX - 0.135, 0.36, 0), A.glow(Color(0.45, 1.0, 0.85), 1.6), 0.005)
+	for z: float in [-0.68, 0.68]:
+		A.cyl(self, 0.02, 0.02, Vector3(BX - 0.135, 0.6, z), A.brass(), Vector3(0, 0, PI / 2), 8)
+	label(self, "MISSIONS  [M]", Vector3(BX - 0.135, 0.52, 0), Color(0.45, 1.0, 0.85), 40, 0.0042)
+	var click := HubClickable.make(self, Vector3(0.1, 0.36, 1.5), Vector3(BX - 0.1, 0.5, 0), "Story missions on every map  [M]", func(_b: int, _p: Vector3) -> void: open_missions())
+	click.highlight_color = HubUI.CYAN
+
+
+## missions: the full-screen Missions UI as a hub panel.
+func open_missions() -> Control:
+	if hub == null:
+		return null
+	var s := MissionsScreen.new()
+	hub.open_panel(s)
+	return s
 
 
 ## A push pin: glossy plastic head on a steel needle, pushed into the cork.
@@ -392,7 +416,7 @@ func open() -> void:
 
 func _hint() -> String:
 	var more := "    [Tab] more notes" if page_count() > 1 else ""
-	return "[1-%d] track a job (max %d)    twice on a tracked note: drop it    glowing note: tear off for pay%s    [Esc] leave" % [notes.size(), JobBoard.max_tracked(), more]
+	return "[1-%d] track a job (max %d)    twice on a tracked note: drop it    glowing note: tear off for pay%s    [M] missions    [Esc] leave" % [notes.size(), JobBoard.max_tracked(), more]
 
 
 func handle_key(k: int) -> bool:
@@ -403,4 +427,6 @@ func handle_key(k: int) -> bool:
 		return true
 	if k == KEY_TAB:
 		return flip_page()
+	if k == KEY_M:  # missions: story chains screen
+		return open_missions() != null
 	return false

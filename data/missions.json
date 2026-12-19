@@ -1,0 +1,1722 @@
+{
+ "_readme": "Mission chains (scripts/missions/missions.gd). Distinct from the daily Job Board (data/jobs.json): hand-written story chains per map, played in order, tracked from the Missions screen (mech bay MISSIONS button, hub Job Board [M]). Each mission is a list of steps done in order inside raids on its map. Step kinds: reach (at, radius), scan (at, seconds, radius: stand in the area), recover (at, item, hold: a mission container spawned deep in the place; the item only counts once you extract with it), extract (zone optional: 'red' = from a Red Yard lift), destroy (at, target, type, health_mult: a named elite spawned near the place), plant (at, hold: plant a beacon), survive (where 'red' | at+radius, seconds). Place specs in 'at' are tried in order, then 'far' and 'any': 'district:Name', 'landmark:Name', 'landmark~Word[@outer|@red]', 'style:town|containers|scrapheap|factory[@outer|@red]', 'red' (deep in the Red Yard), 'far' (outer district farthest from the drop), 'any'. Rewards: credits, fame, xp (amount), blueprint / part (id = PartDB part id), unique_tag (id, name: saved on the profile for future cosmetics and keys; mission-only), access_code (map: opens that map early, MapAccess hook). Chains: requires = a mission id that must be done first; min_level optional.",
+ "max_tracked": 3,
+ "handler": "ONA",
+ "maps": {
+  "the_underworks": {
+   "name": "The Underworks",
+   "order": 5,
+   "blurb": "Flooded cave hangars under the Crucible. Not charted yet."
+  },
+  "moon_breakers": {
+   "name": "Selene Breakers",
+   "order": 6,
+   "blurb": "A ship-breaking yard on the Moon. Not charted yet."
+  }
+ },
+ "chains": [
+  {
+   "id": "rf_dead_signal",
+   "map": "rustfield",
+   "name": "Dead Signal",
+   "blurb": "A courier went dark over Rustfield with Smelter Row gate codes in her hold.",
+   "missions": [
+    {
+     "id": "rf_ds_1",
+     "title": "Static on Channel 9",
+     "story": "Ona here. A Scrapline courier pinged once from Rustfield and then went quiet. Climb somewhere high, sweep for her beacon, then check the old foundry. That's where couriers hide when it goes wrong.",
+     "steps": [
+      {
+       "kind": "scan",
+       "at": [
+        "landmark:Antenna Rise",
+        "landmark:Lookout Hill",
+        "landmark~Water Tower@outer",
+        "style:town@outer"
+       ],
+       "seconds": 6,
+       "name": "the high ground"
+      },
+      {
+       "kind": "reach",
+       "at": [
+        "district:Old Foundry",
+        "style:factory@outer"
+       ]
+      }
+     ],
+     "rewards": [
+      {
+       "kind": "credits",
+       "amount": 250
+      },
+      {
+       "kind": "xp",
+       "amount": 300
+      },
+      {
+       "kind": "fame",
+       "amount": 10
+      }
+     ]
+    },
+    {
+     "id": "rf_ds_2",
+     "title": "Black Box",
+     "story": "Her rig came down in the container stacks. The black box survived. Dig it out of the port and bring it home. Don't die with it: if the link drops, the box stays in the yard.",
+     "steps": [
+      {
+       "kind": "recover",
+       "at": [
+        "district:Container Port",
+        "style:containers@outer"
+       ],
+       "item": "Courier black box"
+      },
+      {
+       "kind": "extract"
+      }
+     ],
+     "rewards": [
+      {
+       "kind": "credits",
+       "amount": 400
+      },
+      {
+       "kind": "xp",
+       "amount": 400
+      },
+      {
+       "kind": "fame",
+       "amount": 15
+      }
+     ]
+    },
+    {
+     "id": "rf_ds_3",
+     "title": "Foundry Ghost",
+     "story": "The box says a scavenger rig called Rattlejaw tore her open by the smokestacks. Rattlejaw is still there, wearing her plating. Put it down, then scan the foundry hall for whatever she was carrying.",
+     "steps": [
+      {
+       "kind": "destroy",
+       "at": [
+        "landmark:Old Foundry Smokestack",
+        "district:Old Foundry",
+        "style:factory@outer"
+       ],
+       "target": "Rattlejaw",
+       "type": "brute",
+       "health_mult": 1.8
+      },
+      {
+       "kind": "scan",
+       "at": [
+        "landmark:Old Foundry Hall",
+        "district:Old Foundry",
+        "style:factory@outer"
+       ],
+       "seconds": 8
+      }
+     ],
+     "rewards": [
+      {
+       "kind": "credits",
+       "amount": 450
+      },
+      {
+       "kind": "xp",
+       "amount": 500
+      },
+      {
+       "kind": "fame",
+       "amount": 20
+      }
+     ]
+    },
+    {
+     "id": "rf_ds_4",
+     "title": "Keys to the Row",
+     "story": "She stashed the Smelter Row gate codes behind the Red Yard wall, in the vault district. Go in, pull the code drive, and ride a lift out. With those codes, Smelter Row opens to you, no questions asked.",
+     "steps": [
+      {
+       "kind": "recover",
+       "at": [
+        "district:Vault Works",
+        "red"
+       ],
+       "item": "Smelter Row gate codes"
+      },
+      {
+       "kind": "extract"
+      }
+     ],
+     "rewards": [
+      {
+       "kind": "access_code",
+       "map": "smelter_row"
+      },
+      {
+       "kind": "credits",
+       "amount": 700
+      },
+      {
+       "kind": "xp",
+       "amount": 700
+      },
+      {
+       "kind": "fame",
+       "amount": 30
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "rf_scrap_kings",
+   "map": "rustfield",
+   "name": "Scrap Kings",
+   "requires": "rf_ds_1",
+   "blurb": "A gang of scrap barons runs the heaps. Their crown is up for grabs.",
+   "missions": [
+    {
+     "id": "rf_sk_1",
+     "title": "Mark the Heaps",
+     "story": "The Scrap Kings say every heap in Rustfield is theirs. Plant our survey beacon on their hill and wave from the water tower on Pike Street so they know who did it.",
+     "steps": [
+      {
+       "kind": "plant",
+       "at": [
+        "district:Scrap Hills",
+        "style:scrapheap@outer"
+       ]
+      },
+      {
+       "kind": "reach",
+       "at": [
+        "landmark:Pike Street Water Tower",
+        "district:Pike Street",
+        "style:town@outer"
+       ]
+      }
+     ],
+     "rewards": [
+      {
+       "kind": "credits",
+       "amount": 300
+      },
+      {
+       "kind": "xp",
+       "amount": 350
+      },
+      {
+       "kind": "fame",
+       "amount": 15
+      }
+     ]
+    },
+    {
+     "id": "rf_sk_2",
+     "title": "Crown Hunt",
+     "story": "That got their attention. Their prince rides a crane rig out on Crusher Heap, past the Red Yard wall. Knock the crown off his head and get yourself home.",
+     "steps": [
+      {
+       "kind": "destroy",
+       "at": [
+        "district:Crusher Heap",
+        "style:scrapheap@red",
+        "red"
+       ],
+       "target": "The Scrap Prince",
+       "type": "juggernaut",
+       "health_mult": 1.6
+      },
+      {
+       "kind": "extract"
+      }
+     ],
+     "rewards": [
+      {
+       "kind": "credits",
+       "amount": 600
+      },
+      {
+       "kind": "xp",
+       "amount": 650
+      },
+      {
+       "kind": "fame",
+       "amount": 30
+      }
+     ]
+    },
+    {
+     "id": "rf_sk_3",
+     "title": "The Long Haul",
+     "story": "With the prince gone the King keeps his ledger in Redline Row. Every deal in Rustfield is in it. Hold out in the Red Yard while the heat dies down, grab the ledger, and get it out.",
+     "steps": [
+      {
+       "kind": "survive",
+       "where": "red",
+       "seconds": 150
+      },
+      {
+       "kind": "recover",
+       "at": [
+        "district:Redline Row",
+        "style:town@red",
+        "red"
+       ],
+       "item": "Scrap King's ledger"
+      },
+      {
+       "kind": "extract"
+      }
+     ],
+     "rewards": [
+      {
+       "kind": "blueprint",
+       "id": "scrap_kings_scepter"
+      },
+      {
+       "kind": "unique_tag",
+       "id": "decal_scrap_crown",
+       "name": "Scrap Crown decal"
+      },
+      {
+       "kind": "credits",
+       "amount": 900
+      },
+      {
+       "kind": "xp",
+       "amount": 900
+      },
+      {
+       "kind": "fame",
+       "amount": 45
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sr_slag_debt",
+   "map": "smelter_row",
+   "name": "Slag Debt",
+   "blurb": "The Row owes the harbour a debt. Collect it and the Static Docks open.",
+   "missions": [
+    {
+     "id": "sr_sd_1",
+     "title": "Cold Furnace",
+     "story": "Somebody shut down a furnace on the Row, and nobody shuts a furnace down for free. Scan the Pour Halls stacks, then walk the cinder yard and see who's waiting.",
+     "steps": [
+      {
+       "kind": "scan",
+       "at": [
+        "landmark:Pour Halls Smokestack",
+        "district:Pour Halls",
+        "style:factory@outer"
+       ],
+       "seconds": 6
+      },
+      {
+       "kind": "reach",
+       "at": [
+        "district:Cinder Yard",
+        "style:scrapheap@outer"
+       ]
+      }
+     ],
+     "rewards": [
+      {
+       "kind": "credits",
+       "amount": 400
+      },
+      {
+       "kind": "xp",
+       "amount": 450
+      },
+      {
+       "kind": "fame",
+       "amount": 15
+      }
+     ]
+    },
+    {
+     "id": "sr_sd_2",
+     "title": "Ladle Thief",
+     "story": "A dock rat lifted the master ladle key and hid it under the ingot stacks. Get it before the foundry crews do. Extract with it or it's theirs again.",
+     "steps": [
+      {
+       "kind": "recover",
+       "at": [
+        "district:Ingot Docks",
+        "style:containers@outer"
+       ],
+       "item": "Master ladle key"
+      },
+      {
+       "kind": "extract"
+      }
+     ],
+     "rewards": [
+      {
+       "kind": "credits",
+       "amount": 550
+      },
+      {
+       "kind": "xp",
+       "amount": 550
+      },
+      {
+       "kind": "fame",
+       "amount": 20
+      }
+     ]
+    },
+    {
+     "id": "sr_sd_3",
+     "title": "Heat Run",
+     "story": "The key opens the slag falls sluice. Stand in the heat long enough to crack it, then plant a relay in Workers' Row so we can listen in.",
+     "steps": [
+      {
+       "kind": "survive",
+       "at": [
+        "landmark:Slag Falls",
+        "landmark:Cooling Towers",
+        "landmark~Smokestack@outer"
+       ],
+       "radius": 45,
+       "seconds": 90
+      },
+      {
+       "kind": "plant",
+       "at": [
+        "district:Workers' Row",
+        "style:town@outer"
+       ]
+      }
+     ],
+     "rewards": [
+      {
+       "kind": "credits",
+       "amount": 650
+      },
+      {
+       "kind": "xp",
+       "amount": 650
+      },
+      {
+       "kind": "fame",
+       "amount": 25
+      }
+     ]
+    },
+    {
+     "id": "sr_sd_4",
+     "title": "Harbour Manifest",
+     "story": "The relay caught it: Foreman Scald guards the harbour's gate codes in the Crucible. Break the foreman, take the codes out of Ladle Works, and the Static Docks are yours.",
+     "steps": [
+      {
+       "kind": "destroy",
+       "at": [
+        "district:The Crucible",
+        "style:factory@red",
+        "red"
+       ],
+       "target": "Foreman Scald",
+       "type": "furnace_guard",
+       "health_mult": 1.7
+      },
+      {
+       "kind": "recover",
+       "at": [
+        "district:Ladle Works",
+        "style:factory@red",
+        "red"
+       ],
+       "item": "Static Docks harbour codes"
+      },
+      {
+       "kind": "extract"
+      }
+     ],
+     "rewards": [
+      {
+       "kind": "access_code",
+       "map": "static_docks"
+      },
+      {
+       "kind": "credits",
+       "amount": 950
+      },
+      {
+       "kind": "xp",
+       "amount": 950
+      },
+      {
+       "kind": "fame",
+       "amount": 40
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sr_ash_choir",
+   "map": "smelter_row",
+   "name": "Ash Choir",
+   "requires": "sr_sd_1",
+   "blurb": "Something on the Row is broadcasting hymns on the scrap band.",
+   "missions": [
+    {
+     "id": "sr_ac_1",
+     "title": "Choir Practice",
+     "story": "Every night at shift change there's singing on the scrap band. Climb the Workers' Row tower and plant a listening relay on the cinder heap.",
+     "steps": [
+      {
+       "kind": "reach",
+       "at": [
+        "landmark:Workers' Row Water Tower",
+        "district:Workers' Row",
+        "style:town@outer"
+       ]
+      },
+      {
+       "kind": "plant",
+       "at": [
+        "landmark:Cinder Heap",
+        "landmark:Black Knoll",
+        "district:Cinder Yard",
+        "style:scrapheap@outer"
+       ]
+      }
+     ],
+     "rewards": [
+      {
+       "kind": "credits",
+       "amount": 450
+      },
+      {
+       "kind": "xp",
+       "amount": 450
+      },
+      {
+       "kind": "fame",
+       "amount": 20
+      }
+     ]
+    },
+    {
+     "id": "sr_ac_2",
+     "title": "Soot Saints",
+     "story": "The signal comes from the Ash Quarter. Their cantor leads the song from a rebuilt furnace rig. Silence it and get out.",
+     "steps": [
+      {
+       "kind": "destroy",
+       "at": [
+        "district:Ash Quarter",
+        "style:town@red",
+        "red"
+       ],
+       "target": "The Cantor",
+       "type": "torch",
+       "health_mult": 1.8
+      },
+      {
+       "kind": "extract"
+      }
+     ],
+     "rewards": [
+      {
+       "kind": "credits",
+       "amount": 750
+      },
+      {
+       "kind": "xp",
+       "amount": 750
+      },
+      {
+       "kind": "fame",
+       "amount": 30
+      }
+     ]
+    },
+    {
+     "id": "sr_ac_3",
+     "title": "Last Hymn",
+     "story": "The choir's core is still singing inside the Crucible. Ride out the heat in the Red Yard, pull the core and get it home. It's worth more than it sounds.",
+     "steps": [
+      {
+       "kind": "survive",
+       "where": "red",
+       "seconds": 120
+      },
+      {
+       "kind": "recover",
+       "at": [
+        "district:The Crucible",
+        "style:factory@red",
+        "red"
+       ],
+       "item": "Choir core"
+      },
+      {
+       "kind": "extract"
+      }
+     ],
+     "rewards": [
+      {
+       "kind": "blueprint",
+       "id": "smelter_treads"
+      },
+      {
+       "kind": "unique_tag",
+       "id": "paint_ash_choir",
+       "name": "Ash Choir paint"
+      },
+      {
+       "kind": "credits",
+       "amount": 1100
+      },
+      {
+       "kind": "xp",
+       "amount": 1000
+      },
+      {
+       "kind": "fame",
+       "amount": 50
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sd_harbour_ledger",
+   "map": "static_docks",
+   "name": "Harbourmaster's Ledger",
+   "blurb": "The Harbourmaster keeps a ledger of every hull that went to the Crucible.",
+   "missions": [
+    {
+     "id": "sd_hl_1",
+     "title": "Ferry Run",
+     "story": "Welcome to the docks. Start at the ferry terminal, then scan the gantries in the Stack Yard. The Harbourmaster's crews talk on the crane band.",
+     "steps": [
+      {
+       "kind": "reach",
+       "at": [
+        "district:Ferry Terminal",
+        "style:town@outer"
+       ]
+      },
+      {
+       "kind": "scan",
+       "at": [
+        "landmark:Stack Yard Gantry",
+        "district:Stack Yard",
+        "style:containers@outer"
+       ],
+       "seconds": 8
+      }
+     ],
+     "rewards": [
+      {
+       "kind": "credits",
+       "amount": 600
+      },
+      {
+       "kind": "xp",
+       "amount": 600
+      },
+      {
+       "kind": "fame",
+       "amount": 20
+      }
+     ]
+    },
+    {
+     "id": "sd_hl_2",
+     "title": "Customs Seal",
+     "story": "A customs seal opens every lock on the waterfront. One is in a cold box in the Reefer Rows. Bring it home.",
+     "steps": [
+      {
+       "kind": "recover",
+       "at": [
+        "district:Reefer Rows",
+        "style:containers@outer"
+       ],
+       "item": "Customs seal"
+      },
+      {
+       "kind": "extract"
+      }
+     ],
+     "rewards": [
+      {
+       "kind": "credits",
+       "amount": 750
+      },
+      {
+       "kind": "xp",
+       "amount": 700
+      },
+      {
+       "kind": "fame",
+       "amount": 25
+      }
+     ]
+    },
+    {
+     "id": "sd_hl_3",
+     "title": "Tidewalker",
+     "story": "The seal tripped an alarm. The Harbourmaster sent the Tidewalker to the dry dock. Sink it, then plant a beacon on the beached hull so our salvage crews can find the way in.",
+     "steps": [
+      {
+       "kind": "destroy",
+       "at": [
+        "district:Dry Dock",
+        "style:factory@outer"
+       ],
+       "target": "Tidewalker",
+       "type": "shieldbearer",
+       "health_mult": 1.8
+      },
+      {
+       "kind": "plant",
+       "at": [
+        "landmark:Beached Titan",
+        "landmark~Gantry@outer",
+        "style:containers@outer"
+       ]
+      }
+     ],
+     "rewards": [
+      {
+       "kind": "credits",
+       "amount": 850
+      },
+      {
+       "kind": "xp",
+       "amount": 850
+      },
+      {
+       "kind": "fame",
+       "amount": 30
+      }
+     ]
+    },
+    {
+     "id": "sd_hl_4",
+     "title": "Furnace Codes",
+     "story": "The ledger is in the Customs House, and so are the Crucible furnace codes. Get in, take them, and get out on a lift. Then the Crucible is open to you.",
+     "steps": [
+      {
+       "kind": "recover",
+       "at": [
+        "district:Customs House",
+        "style:town@red",
+        "red"
+       ],
+       "item": "Crucible furnace codes"
+      },
+      {
+       "kind": "extract"
+      }
+     ],
+     "rewards": [
+      {
+       "kind": "access_code",
+       "map": "the_crucible"
+      },
+      {
+       "kind": "credits",
+       "amount": 1200
+      },
+      {
+       "kind": "xp",
+       "amount": 1100
+      },
+      {
+       "kind": "fame",
+       "amount": 45
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sd_pylon_ghosts",
+   "map": "static_docks",
+   "name": "Pylon Ghosts",
+   "requires": "sd_hl_1",
+   "blurb": "Dock hands say the pylons hum at night, and bots that go near them don't come back.",
+   "missions": [
+    {
+     "id": "sd_pg_1",
+     "title": "Humming Pylons",
+     "story": "Cross the swing bridge and scan the reefer gantries. If the hum is a signal, it'll show on the scan.",
+     "steps": [
+      {
+       "kind": "reach",
+       "at": [
+        "landmark:Swing Bridge",
+        "landmark~Bridge@outer",
+        "style:town@outer"
+       ]
+      },
+      {
+       "kind": "scan",
+       "at": [
+        "landmark:Reefer Rows Gantry",
+        "district:Reefer Rows",
+        "style:containers@outer"
+       ],
+       "seconds": 8
+      }
+     ],
+     "rewards": [
+      {
+       "kind": "credits",
+       "amount": 650
+      },
+      {
+       "kind": "xp",
+       "amount": 650
+      },
+      {
+       "kind": "fame",
+       "amount": 20
+      }
+     ]
+    },
+    {
+     "id": "sd_pg_2",
+     "title": "Static Bath",
+     "story": "The signal is inside the Red Yard. Sit in the static long enough to get a fix, then plant a beacon on the pier.",
+     "steps": [
+      {
+       "kind": "survive",
+       "where": "red",
+       "seconds": 120
+      },
+      {
+       "kind": "plant",
+       "at": [
+        "district:Pylon Pier",
+        "style:containers@red",
+        "red"
+       ]
+      }
+     ],
+     "rewards": [
+      {
+       "kind": "credits",
+       "amount": 900
+      },
+      {
+       "kind": "xp",
+       "amount": 900
+      },
+      {
+       "kind": "fame",
+       "amount": 35
+      }
+     ]
+    },
+    {
+     "id": "sd_pg_3",
+     "title": "The Ferryman",
+     "story": "The beacon found him: a breaker rig the dock hands call the Ferryman, guarding a pylon heart in the Breaker Yard. Take him down, take the heart, and take it home.",
+     "steps": [
+      {
+       "kind": "destroy",
+       "at": [
+        "district:Breaker Yard",
+        "style:scrapheap@red",
+        "red"
+       ],
+       "target": "The Ferryman",
+       "type": "juggernaut",
+       "health_mult": 1.8
+      },
+      {
+       "kind": "recover",
+       "at": [
+        "district:Breaker Yard",
+        "style:scrapheap@red",
+        "red"
+       ],
+       "item": "Pylon heart"
+      },
+      {
+       "kind": "extract"
+      }
+     ],
+     "rewards": [
+      {
+       "kind": "blueprint",
+       "id": "tempest_coil"
+      },
+      {
+       "kind": "unique_tag",
+       "id": "key_pylon",
+       "name": "Pylon key"
+      },
+      {
+       "kind": "credits",
+       "amount": 1300
+      },
+      {
+       "kind": "xp",
+       "amount": 1200
+      },
+      {
+       "kind": "fame",
+       "amount": 55
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cr_down_the_shaft",
+   "map": "the_crucible",
+   "name": "Down the Shaft",
+   "blurb": "Under the Crucible there's a lift shaft nobody admits to building.",
+   "missions": [
+    {
+     "id": "cr_ds_1",
+     "title": "Bellows and Halls",
+     "story": "Miners on Bellows Row talk about a shaft under the casting floor. Walk the row, then scan the casting hall for hollow ground.",
+     "steps": [
+      {
+       "kind": "reach",
+       "at": [
+        "district:Bellows Row",
+        "style:town@outer"
+       ]
+      },
+      {
+       "kind": "scan",
+       "at": [
+        "landmark:Casting Floor Hall",
+        "district:Casting Floor",
+        "style:factory@outer"
+       ],
+       "seconds": 8
+      }
+     ],
+     "rewards": [
+      {
+       "kind": "credits",
+       "amount": 800
+      },
+      {
+       "kind": "xp",
+       "amount": 800
+      },
+      {
+       "kind": "fame",
+       "amount": 25
+      }
+     ]
+    },
+    {
+     "id": "cr_ds_2",
+     "title": "Shaft Survey",
+     "story": "There's an old survey of the shaft buried in the clinker fields. Find it and bring it home in one piece.",
+     "steps": [
+      {
+       "kind": "recover",
+       "at": [
+        "district:Clinker Fields",
+        "style:scrapheap@outer"
+       ],
+       "item": "Shaft survey"
+      },
+      {
+       "kind": "extract"
+      }
+     ],
+     "rewards": [
+      {
+       "kind": "credits",
+       "amount": 950
+      },
+      {
+       "kind": "xp",
+       "amount": 900
+      },
+      {
+       "kind": "fame",
+       "amount": 30
+      }
+     ]
+    },
+    {
+     "id": "cr_ds_3",
+     "title": "Bellwether",
+     "story": "The survey names a guard: Bellwether, a furnace rig that walks the Ladle Cut. Break it, then hold position by the falls while we map the vents.",
+     "steps": [
+      {
+       "kind": "destroy",
+       "at": [
+        "district:Ladle Cut",
+        "style:factory@outer"
+       ],
+       "target": "Bellwether",
+       "type": "furnace_guard",
+       "health_mult": 1.9
+      },
+      {
+       "kind": "survive",
+       "at": [
+        "landmark:Pour Falls",
+        "landmark:Quench Towers",
+        "landmark~Smokestack@outer"
+       ],
+       "radius": 45,
+       "seconds": 100
+      }
+     ],
+     "rewards": [
+      {
+       "kind": "credits",
+       "amount": 1100
+      },
+      {
+       "kind": "xp",
+       "amount": 1000
+      },
+      {
+       "kind": "fame",
+       "amount": 35
+      }
+     ]
+    },
+    {
+     "id": "cr_ds_4",
+     "title": "Lift Codes",
+     "story": "Plant a relay in the Kiln Rows so we can reach the lift, then take the Underworks lift codes out of the Pourhouse. Ride them home and the shaft is open.",
+     "steps": [
+      {
+       "kind": "plant",
+       "at": [
+        "district:Kiln Rows",
+        "style:factory@red",
+        "red"
+       ]
+      },
+      {
+       "kind": "recover",
+       "at": [
+        "district:The Pourhouse",
+        "style:factory@red",
+        "red"
+       ],
+       "item": "Underworks lift codes"
+      },
+      {
+       "kind": "extract"
+      }
+     ],
+     "rewards": [
+      {
+       "kind": "access_code",
+       "map": "the_underworks"
+      },
+      {
+       "kind": "credits",
+       "amount": 1500
+      },
+      {
+       "kind": "xp",
+       "amount": 1400
+      },
+      {
+       "kind": "fame",
+       "amount": 55
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cr_molten_saints",
+   "map": "the_crucible",
+   "name": "Molten Saints",
+   "requires": "cr_ds_1",
+   "blurb": "A furnace cult melts down every bot that crosses them and casts the slag into halos.",
+   "missions": [
+    {
+     "id": "cr_ms_1",
+     "title": "Halo Watch",
+     "story": "Scan the quench towers where the saints cast their halos, then plant a beacon on the cinder crown so we can count them.",
+     "steps": [
+      {
+       "kind": "scan",
+       "at": [
+        "landmark:Quench Towers",
+        "landmark~Smokestack@outer",
+        "style:factory@outer"
+       ],
+       "seconds": 8
+      },
+      {
+       "kind": "plant",
+       "at": [
+        "landmark:Cinder Crown",
+        "landmark:Dross Knoll",
+        "style:scrapheap@outer"
+       ]
+      }
+     ],
+     "rewards": [
+      {
+       "kind": "credits",
+       "amount": 850
+      },
+      {
+       "kind": "xp",
+       "amount": 850
+      },
+      {
+       "kind": "fame",
+       "amount": 30
+      }
+     ]
+    },
+    {
+     "id": "cr_ms_2",
+     "title": "Sister Slag",
+     "story": "Sister Slag leads the castings on the casting floor. Put her in her own mould and extract.",
+     "steps": [
+      {
+       "kind": "destroy",
+       "at": [
+        "district:Casting Floor",
+        "style:factory@outer"
+       ],
+       "target": "Sister Slag",
+       "type": "slagger",
+       "health_mult": 2.0
+      },
+      {
+       "kind": "extract"
+      }
+     ],
+     "rewards": [
+      {
+       "kind": "credits",
+       "amount": 1100
+      },
+      {
+       "kind": "xp",
+       "amount": 1050
+      },
+      {
+       "kind": "fame",
+       "amount": 40
+      }
+     ]
+    },
+    {
+     "id": "cr_ms_3",
+     "title": "Saint's Ingot",
+     "story": "Their holy ingot sits on the dross heap behind the wall. Wait out the heat in the Red Yard, take it, and bring it home.",
+     "steps": [
+      {
+       "kind": "survive",
+       "where": "red",
+       "seconds": 150
+      },
+      {
+       "kind": "recover",
+       "at": [
+        "district:Dross Heap",
+        "style:scrapheap@red",
+        "red"
+       ],
+       "item": "Saint's ingot"
+      },
+      {
+       "kind": "extract"
+      }
+     ],
+     "rewards": [
+      {
+       "kind": "blueprint",
+       "id": "crucible_hammer"
+      },
+      {
+       "kind": "unique_tag",
+       "id": "decal_molten_halo",
+       "name": "Molten Halo decal"
+      },
+      {
+       "kind": "credits",
+       "amount": 1500
+      },
+      {
+       "kind": "xp",
+       "amount": 1400
+      },
+      {
+       "kind": "fame",
+       "amount": 60
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "uw_hangar_nine",
+   "map": "the_underworks",
+   "name": "Hangar Nine",
+   "blurb": "Ninth hangar down holds a launch cradle. Its codes point at the Moon.",
+   "missions": [
+    {
+     "id": "uw_hn_1",
+     "title": "Into the Dark",
+     "story": "You're under the Crucible now. The old works run for kilometres. Find the machine halls and scan one for the hangar index.",
+     "steps": [
+      {
+       "kind": "reach",
+       "at": [
+        "style:factory@outer",
+        "far"
+       ]
+      },
+      {
+       "kind": "scan",
+       "at": [
+        "landmark~Hall@outer",
+        "landmark~Hangar",
+        "style:factory@outer"
+       ],
+       "seconds": 8
+      }
+     ],
+     "rewards": [
+      {
+       "kind": "credits",
+       "amount": 1100
+      },
+      {
+       "kind": "xp",
+       "amount": 1000
+      },
+      {
+       "kind": "fame",
+       "amount": 35
+      }
+     ]
+    },
+    {
+     "id": "uw_hn_2",
+     "title": "Hangar Manifest",
+     "story": "The index points to a manifest in the cargo caverns. Recover it and get it topside.",
+     "steps": [
+      {
+       "kind": "recover",
+       "at": [
+        "style:containers@outer",
+        "style:scrapheap@outer"
+       ],
+       "item": "Hangar manifest"
+      },
+      {
+       "kind": "extract"
+      }
+     ],
+     "rewards": [
+      {
+       "kind": "credits",
+       "amount": 1300
+      },
+      {
+       "kind": "xp",
+       "amount": 1150
+      },
+      {
+       "kind": "fame",
+       "amount": 40
+      }
+     ]
+    },
+    {
+     "id": "uw_hn_3",
+     "title": "The Deep Foreman",
+     "story": "Hangar Nine has a keeper: the Deep Foreman. Put it down and plant a beacon in the scrap caverns so our crews can follow you in.",
+     "steps": [
+      {
+       "kind": "destroy",
+       "at": [
+        "style:factory@red",
+        "red"
+       ],
+       "target": "The Deep Foreman",
+       "type": "juggernaut",
+       "health_mult": 2.0
+      },
+      {
+       "kind": "plant",
+       "at": [
+        "style:scrapheap@outer",
+        "far"
+       ]
+      }
+     ],
+     "rewards": [
+      {
+       "kind": "credits",
+       "amount": 1500
+      },
+      {
+       "kind": "xp",
+       "amount": 1300
+      },
+      {
+       "kind": "fame",
+       "amount": 45
+      }
+     ]
+    },
+    {
+     "id": "uw_hn_4",
+     "title": "Selene Launch Codes",
+     "story": "The launch codes are in the cradle vault. Hold out in the deep until the vault cycles, take the codes, and get out. Next stop: the Moon.",
+     "steps": [
+      {
+       "kind": "survive",
+       "where": "red",
+       "seconds": 120
+      },
+      {
+       "kind": "recover",
+       "at": [
+        "red"
+       ],
+       "item": "Selene launch codes"
+      },
+      {
+       "kind": "extract"
+      }
+     ],
+     "rewards": [
+      {
+       "kind": "access_code",
+       "map": "moon_breakers"
+      },
+      {
+       "kind": "credits",
+       "amount": 1900
+      },
+      {
+       "kind": "xp",
+       "amount": 1700
+      },
+      {
+       "kind": "fame",
+       "amount": 65
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "uw_tunnel_rats",
+   "map": "the_underworks",
+   "name": "Tunnel Rats",
+   "requires": "uw_hn_1",
+   "blurb": "A crew of tunnel rats strips anything that stops moving down here.",
+   "missions": [
+    {
+     "id": "uw_tr_1",
+     "title": "Rat Run",
+     "story": "Follow the rat trails: a bridge, then their camp. Scan the camp so we know how many there are.",
+     "steps": [
+      {
+       "kind": "reach",
+       "at": [
+        "landmark~Bridge@outer",
+        "style:town@outer"
+       ]
+      },
+      {
+       "kind": "scan",
+       "at": [
+        "style:town@outer",
+        "far"
+       ],
+       "seconds": 8
+      }
+     ],
+     "rewards": [
+      {
+       "kind": "credits",
+       "amount": 1150
+      },
+      {
+       "kind": "xp",
+       "amount": 1050
+      },
+      {
+       "kind": "fame",
+       "amount": 35
+      }
+     ]
+    },
+    {
+     "id": "uw_tr_2",
+     "title": "Drill Bit",
+     "story": "The rats stole a mantle drill bit off a dead excavator. Take it back from their scrap pile.",
+     "steps": [
+      {
+       "kind": "recover",
+       "at": [
+        "style:scrapheap@outer",
+        "far"
+       ],
+       "item": "Mantle drill bit"
+      },
+      {
+       "kind": "extract"
+      }
+     ],
+     "rewards": [
+      {
+       "kind": "credits",
+       "amount": 1400
+      },
+      {
+       "kind": "xp",
+       "amount": 1250
+      },
+      {
+       "kind": "fame",
+       "amount": 45
+      }
+     ]
+    },
+    {
+     "id": "uw_tr_3",
+     "title": "Rat King",
+     "story": "The Rat King runs the crew from the deep yard. End his reign and get home.",
+     "steps": [
+      {
+       "kind": "destroy",
+       "at": [
+        "red"
+       ],
+       "target": "The Rat King",
+       "type": "brute",
+       "health_mult": 2.2
+      },
+      {
+       "kind": "extract"
+      }
+     ],
+     "rewards": [
+      {
+       "kind": "blueprint",
+       "id": "mantle_bore"
+      },
+      {
+       "kind": "unique_tag",
+       "id": "key_rat_king",
+       "name": "Rat King's key"
+      },
+      {
+       "kind": "credits",
+       "amount": 1800
+      },
+      {
+       "kind": "xp",
+       "amount": 1600
+      },
+      {
+       "kind": "fame",
+       "amount": 60
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "mb_selene_salvage",
+   "map": "moon_breakers",
+   "name": "Selene Salvage",
+   "blurb": "Dead hulls in a lunar breaking yard. The best salvage in the system.",
+   "missions": [
+    {
+     "id": "mb_ss_1",
+     "title": "Low Gravity",
+     "story": "You made it to Selene. Get your legs under you: walk the breaker sheds and scan a cutting gantry.",
+     "steps": [
+      {
+       "kind": "reach",
+       "at": [
+        "style:factory@outer",
+        "far"
+       ]
+      },
+      {
+       "kind": "scan",
+       "at": [
+        "landmark~Gantry",
+        "landmark~Crane",
+        "style:containers@outer"
+       ],
+       "seconds": 8
+      }
+     ],
+     "rewards": [
+      {
+       "kind": "credits",
+       "amount": 1500
+      },
+      {
+       "kind": "xp",
+       "amount": 1300
+      },
+      {
+       "kind": "fame",
+       "amount": 40
+      }
+     ]
+    },
+    {
+     "id": "mb_ss_2",
+     "title": "Hull Core",
+     "story": "A colony ship's drive core sits in the hull stacks. Cut it loose and bring it down to Earth.",
+     "steps": [
+      {
+       "kind": "recover",
+       "at": [
+        "style:containers@outer",
+        "style:scrapheap@outer"
+       ],
+       "item": "Colony drive core"
+      },
+      {
+       "kind": "extract"
+      }
+     ],
+     "rewards": [
+      {
+       "kind": "credits",
+       "amount": 1800
+      },
+      {
+       "kind": "xp",
+       "amount": 1500
+      },
+      {
+       "kind": "fame",
+       "amount": 50
+      }
+     ]
+    },
+    {
+     "id": "mb_ss_3",
+     "title": "Cutter Crew",
+     "story": "The breaker crew's foreman wants his core back. He's called the Cutter. Cut him first, then plant a beacon on the far hulls.",
+     "steps": [
+      {
+       "kind": "destroy",
+       "at": [
+        "style:factory@outer",
+        "far"
+       ],
+       "target": "The Cutter",
+       "type": "juggernaut",
+       "health_mult": 2.2
+      },
+      {
+       "kind": "plant",
+       "at": [
+        "far"
+       ]
+      }
+     ],
+     "rewards": [
+      {
+       "kind": "credits",
+       "amount": 2000
+      },
+      {
+       "kind": "xp",
+       "amount": 1700
+      },
+      {
+       "kind": "fame",
+       "amount": 55
+      }
+     ]
+    },
+    {
+     "id": "mb_ss_4",
+     "title": "Dock Key",
+     "story": "The Selene dock key is in the red docks. It opens every berth on the Moon. Bring it home and it's yours.",
+     "steps": [
+      {
+       "kind": "recover",
+       "at": [
+        "red"
+       ],
+       "item": "Selene dock key"
+      },
+      {
+       "kind": "extract"
+      }
+     ],
+     "rewards": [
+      {
+       "kind": "blueprint",
+       "id": "aurora_glide"
+      },
+      {
+       "kind": "unique_tag",
+       "id": "key_selene_dock",
+       "name": "Selene dock key"
+      },
+      {
+       "kind": "credits",
+       "amount": 2600
+      },
+      {
+       "kind": "xp",
+       "amount": 2200
+      },
+      {
+       "kind": "fame",
+       "amount": 75
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "mb_dark_side",
+   "map": "moon_breakers",
+   "name": "Dark Side",
+   "requires": "mb_ss_1",
+   "blurb": "Past the terminator line, the breaker queen keeps her court.",
+   "missions": [
+    {
+     "id": "mb_dk_1",
+     "title": "Terminator Line",
+     "story": "Cross into the Red Yard and hold there until our relay gets a fix on the queen's court.",
+     "steps": [
+      {
+       "kind": "survive",
+       "where": "red",
+       "seconds": 120
+      },
+      {
+       "kind": "plant",
+       "at": [
+        "red"
+       ]
+      }
+     ],
+     "rewards": [
+      {
+       "kind": "credits",
+       "amount": 1900
+      },
+      {
+       "kind": "xp",
+       "amount": 1600
+      },
+      {
+       "kind": "fame",
+       "amount": 55
+      }
+     ]
+    },
+    {
+     "id": "mb_dk_2",
+     "title": "Breaker Queen",
+     "story": "The Breaker Queen sits in the deep docks. Take her down and get home with the story.",
+     "steps": [
+      {
+       "kind": "destroy",
+       "at": [
+        "red"
+       ],
+       "target": "The Breaker Queen",
+       "type": "juggernaut",
+       "health_mult": 2.4
+      },
+      {
+       "kind": "extract"
+      }
+     ],
+     "rewards": [
+      {
+       "kind": "credits",
+       "amount": 2400
+      },
+      {
+       "kind": "xp",
+       "amount": 2000
+      },
+      {
+       "kind": "fame",
+       "amount": 70
+      }
+     ]
+    },
+    {
+     "id": "mb_dk_3",
+     "title": "Moonglass",
+     "story": "Her throne was cut from moonglass. Scan the court, take a shard, and bring it home. Nobody else will ever have one.",
+     "steps": [
+      {
+       "kind": "scan",
+       "at": [
+        "style:factory@red",
+        "red"
+       ],
+       "seconds": 10
+      },
+      {
+       "kind": "recover",
+       "at": [
+        "red"
+       ],
+       "item": "Moonglass shard"
+      },
+      {
+       "kind": "extract"
+      }
+     ],
+     "rewards": [
+      {
+       "kind": "unique_tag",
+       "id": "paint_moonglass",
+       "name": "Moonglass paint"
+      },
+      {
+       "kind": "blueprint",
+       "id": "drift_lifter"
+      },
+      {
+       "kind": "credits",
+       "amount": 3000
+      },
+      {
+       "kind": "xp",
+       "amount": 2500
+      },
+      {
+       "kind": "fame",
+       "amount": 85
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

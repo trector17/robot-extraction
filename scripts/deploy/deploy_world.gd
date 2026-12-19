@@ -204,6 +204,7 @@ func _ready() -> void:
 	if not ExtractStreak.ignores(junk_run) and ExtractStreak.current() > 0:  # C58
 		log_msg("Extract streak %d: extract for +%d%% XP and Scrap. A severed link resets it." % [ExtractStreak.current(), int(round(ExtractStreak.xp_bonus() * 100.0))])
 	RunTracker.attach(self)  # progression: XP and challenge tracking
+	MissionRun.attach(self)  # missions: tracked mission objectives + HUD tracker (scripts/missions/)
 	RunEndScreen.track(player)  # C27: who hit you last, for the debrief
 	HeatHazard.attach(self)  # C42: Smelter Row slag canals heat bots near them
 	HotZone.attach(self)  # C62: high alert pays out (HUD tag, banner)
@@ -595,6 +596,7 @@ func end_run(extracted: bool) -> void:
 	debrief["streak_scrap"] = streak_scrap
 	var wreck := _capture_wreck(extracted, lost, haul, scrap, zone, zname)  # C57: before finish_run removes the lost parts
 	GameState.finish_run(extracted, haul, scrap, junk_run, lost, zname)
+	MissionRun.run_ended(self, extracted)  # missions: extract steps, lost items on a sever, rewards paid
 	var wreck_line := WreckRecovery.after_run(wreck, rng)  # C57: age other wrecks, store this one
 	if wreck_line != "":
 		GameState.last_report += wreck_line

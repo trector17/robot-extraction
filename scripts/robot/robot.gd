@@ -82,6 +82,9 @@ var hitboxes: Array[Area3D] = []
 var exclude_rids: Array[RID] = []
 var chest_height: float = 1.0
 var heat: float = 0.0
+## > 0 while a weapon is cycling or charging: cooling runs at the reduced
+## firing rate (HeatModel.firing_cooling).
+var fire_load: float = 0.0
 var shutdown_timer: float = 0.0
 var cooldowns: Dictionary = {"weapon_l": 0.0, "weapon_r": 0.0}
 var dead: bool = false
@@ -259,6 +262,10 @@ func robot_tick(delta: float) -> void:
 		cooldowns[slot] = maxf(0.0, float(cooldowns[slot]) - delta)
 	var cooling := float(stats.get("cooling", 10.0)) * status.cooling_mult()
 	cooling *= Perks.robot_mult(self, "heat_dissipation")  # progression: Heat Sinks
+	cooling = heat_pct(cooling)
+	if fire_load > 0.0 and shutdown_timer <= 0.0:
+		cooling *= HeatModel.firing_cooling()
+	fire_load = maxf(0.0, fire_load - delta)
 	if shutdown_timer > 0.0:
 		shutdown_timer -= delta
 		heat = maxf(0.0, heat - cooling * 1.5 * delta)
@@ -289,11 +296,17 @@ func move_speed() -> float:
 	return s
 
 
+## Heat units -> points on the 0..100 bar (a bigger chassis holds more).
+func heat_pct(units: float) -> float:
+	return units * 100.0 / maxf(1.0, float(stats.get("heat_capacity", 100.0)))
+
+
+## Adds heat units (see heat_pct), with the ability and perk multipliers.
 func add_heat(amount: float) -> void:
 	if shutdown_timer > 0.0:
 		return
 	amount *= CoreAbility.heat_mult(self)  # abilities: Overclock doubles heat
-	heat += amount * Perks.robot_mult(self, "heat_generation")  # progression: Thermal Baffles
+	heat += heat_pct(amount) * Perks.robot_mult(self, "heat_generation")  # progression: Thermal Baffles
 	if heat >= 100.0:
 		heat = 100.0
 		shutdown_timer = OVERHEAT_SHUTDOWN * Perks.robot_mult(self, "overheat_shutdown")  # progression: Cold Start

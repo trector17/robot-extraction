@@ -1,0 +1,24 @@
+{
+  "_readme": "Heat balance (scripts/combat/heat_model.gd). Part rows keep their own raw numbers: a weapon's 'heat' per shot and a core's 'cooling' per second. When PartDB loads, HeatModel.normalize_part turns them into game numbers, so every screen and every robot sees the same value and a new part only needs a sensible raw row. WEAPON: heat = raw x models[model] (or fallback by kind_dmgtype, then kind) x (1 + per_tier x (tier - 1), never below 1). Author raw heat so heat x fire_rate is 15-25/s for rapid guns, beams, saws and flamers and 9-14/s for single-shot, charged and combo weapons. CORE: cooling = ref x (raw / ref) ^ exponent, which squeezes the spread so no core makes heat vanish; author raw cooling 12 (poor) to 60 (a dedicated cooler). CHASSIS: heat_capacity comes from its weight (capacity_base + capacity_per_weight x (weight - capacity_ref_weight)) unless the row sets its own 'heat_capacity'. 100 units fill the bar of a light frame; a bigger body takes more heat to fill and more to empty. LOCOMOTION: move_heat by type multiplies boost and dash heat, unless the row sets 'move_heat'. Any part may carry cooling_pct in its mods. BUILD: cooling past cooling_knee per second (core, chip, sets and mods added up) only counts cooling_over_knee, so stacking every cooler buys a lot of time but never switches heat off. firing_cooling = share of cooling left while a weapon cycles or charges (firing_grace seconds after it). star_share = how much of a fused or refined weapon's damage gain also goes on its heat.",
+  "firing_cooling": 0.5,
+  "firing_grace": 0.25,
+  "star_share": 0.35,
+  "cooling_knee": 36.0,
+  "cooling_over_knee": 0.25,
+  "weapon": {
+    "per_tier": 0.04,
+    "models": {
+      "gun": 0.5, "rifle": 0.5, "smg": 0.5, "chaingun": 0.5,
+      "shotgun": 0.9, "sniper": 0.9, "railgun": 0.85,
+      "cannon": 0.95, "howitzer": 0.95, "rocket_pod": 0.6, "missile_pod": 0.5,
+      "laser": 0.58, "prism": 0.55, "tesla": 0.6, "beam_cutter": 0.6, "plasma": 0.72, "flamer": 0.78,
+      "saw": 0.57, "chainsaw": 0.55, "drill": 0.6,
+      "fist": 1.2, "club": 1.1, "hammer": 1.15, "cleaver": 1.2, "mace": 1.2, "ram": 1.2,
+      "blade": 0.9, "claw": 0.95, "prod": 0.95
+    },
+    "fallback": {"ranged_energy": 0.65, "ranged": 0.6, "melee_cutting": 0.6, "melee": 1.0}
+  },
+  "core": {"ref": 20.0, "exponent": 0.6},
+  "chassis": {"capacity_base": 100.0, "capacity_per_weight": 0.6, "capacity_ref_weight": 18.0, "capacity_min": 95.0, "capacity_max": 140.0},
+  "move_heat": {"wheels": 1.0, "legs": 0.9, "spider": 0.9, "quad": 1.0, "treads": 1.15, "hover": 0.75, "jets": 1.25}
+}

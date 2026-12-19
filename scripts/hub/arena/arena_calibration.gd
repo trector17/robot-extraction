@@ -43,7 +43,7 @@ static func builds(pool: Array) -> Array:
 
 
 static func fingerprint(blds: Array) -> String:
-	var sig: Array = [VERSION, SEEDS_PER_PAIR, ArenaSim.DAMAGE_SCALE, ArenaSim.SPEED_SCALE, CombatConfig.section("models")]
+	var sig: Array = [VERSION, SEEDS_PER_PAIR, ArenaSim.DAMAGE_SCALE, ArenaSim.SPEED_SCALE, CombatConfig.section("models"), HeatModel.data()]
 	for b in blds:
 		var st := GameState.compute_stats(b["loadout"], b["insts"])
 		sig.append([b["id"], st["part_data"], st["mods"]])

@@ -180,6 +180,7 @@ func _blocked(slot: String) -> bool:
 
 func _set_cooldown(slot: String, interval: float) -> void:
 	robot.cooldowns[slot] = interval / maxf(0.1, robot.status.arm_rate_mult(slot))
+	robot.fire_load = maxf(robot.fire_load, float(robot.cooldowns[slot]) + HeatModel.firing_grace())
 
 
 # ============================================================== helpers
@@ -542,6 +543,7 @@ func _fire_charge(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3) -
 		st["ai_release_at"] = randf_range(AI_RELEASE_MIN, AI_RELEASE_MAX)
 	var ct := float(prof.get("charge_time", 0.9)) / maxf(0.1, robot.status.arm_rate_mult(slot))
 	st["charge"] = minf(1.0, float(st["charge"]) + _dt() / maxf(0.05, ct))
+	robot.fire_load = maxf(robot.fire_load, HeatModel.firing_grace())
 	_pose(slot, Vector3(0, 0, CHARGE_PULLBACK * float(st["charge"])))
 	if _auto_release() and float(st["charge"]) >= float(st["ai_release_at"]):
 		_release_charge(slot, aim)

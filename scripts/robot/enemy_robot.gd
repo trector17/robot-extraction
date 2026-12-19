@@ -224,7 +224,7 @@ func _try_fire(dist: float) -> void:
 		if dist > reach * (1.0 if melee else 0.9):
 			continue
 		# Leave some heat headroom so AI rarely overheats on purpose.
-		if heat + float(w.get("heat", 0)) > 92.0:
+		if heat + heat_pct(float(w.get("heat", 0))) > 92.0:
 			continue
 		fire_weapon(slot, aim, 0.0 if melee else aim_error_deg)
 

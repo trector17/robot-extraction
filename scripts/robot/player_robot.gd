@@ -254,7 +254,7 @@ func _move(delta: float, input: Vector2, active: bool) -> void:
 	if active and can_act() and Input.is_action_pressed("boost") and input.length() > MOVING_SPEED:
 		boosting = true
 		speed *= ControlsConfig.num("boost", "mult", BOOST_MULT)
-		add_heat(ControlsConfig.num("boost", "heat_per_sec", BOOST_HEAT) * delta)
+		add_heat(ControlsConfig.num("boost", "heat_per_sec", BOOST_HEAT) * float(stats.get("move_heat", 1.0)) * delta)
 	if not can_act():
 		dir = Vector3.ZERO
 	var cur := Vector3(velocity.x, 0.0, velocity.z)
@@ -295,7 +295,7 @@ func try_dash(input: Vector2 = Vector2.ZERO) -> bool:
 	dash_velocity = dir * spd
 	dash_timer = ControlsConfig.num("dash", "duration", 0.18)
 	dash_cooldown_left = ControlsConfig.num("dash", "cooldown", 1.2) * Perks.mult("dash_cooldown")  # progression: Quick Thrusters
-	add_heat(ControlsConfig.num("dash", "heat", 22.0))
+	add_heat(ControlsConfig.num("dash", "heat", 22.0) * float(stats.get("move_heat", 1.0)))
 	if pilot_cam:
 		pilot_cam.dash_kick()
 		pilot_cam.add_trauma(0.18)

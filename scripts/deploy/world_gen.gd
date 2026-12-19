@@ -524,6 +524,7 @@ class _Gen:
 		_spawn_spots()
 		_patrol_points()
 		preload("res://scripts/visual/yard_grass.gd").scatter(root, half, cell, spawn)
+		preload("res://scripts/visual/ground_scatter.gd").scatter(root, half, cell, spawn)
 		_finish()
 		info["build_ms"] = Time.get_ticks_msec() - t0
 		return info

@@ -95,6 +95,50 @@ static func dent_normal() -> Texture2D:
 		return t)
 
 
+## Armour panel normal map: hammered dents plus recessed panel seams and
+## bolt heads in a tiling layout, so painted robot armour reads as plates
+## bolted together instead of one smooth block. Built once (C++ image ops).
+static func panel_normal() -> Texture2D:
+	return _noise_tex("panel_n", func() -> Texture2D:
+		const SZ := 512
+		var n := FastNoiseLite.new()
+		n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		n.frequency = 0.02
+		n.fractal_octaves = 4
+		n.seed = 778
+		var img := n.get_seamless_image(SZ, SZ)
+		img.convert(Image.FORMAT_RGBA8)
+		# Squash the dent noise toward mid grey so the seams dominate.
+		img.adjust_bcs(1.0, 0.35, 1.0)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 5150
+		var seam := Color(0.08, 0.08, 0.08)
+		var bolt := Color(0.95, 0.95, 0.95)
+		var x := 0
+		while x < SZ:
+			var w := rng.randi_range(110, 210)
+			if SZ - (x + w) < 90:
+				w = SZ - x
+			img.fill_rect(Rect2i(x, 0, 3, SZ), seam)
+			var y := rng.randi_range(0, 120)
+			var first := y
+			while y < first + SZ:
+				var h := rng.randi_range(120, 260)
+				if first + SZ - (y + h) < 90:
+					h = first + SZ - y
+				var yy := y % SZ
+				img.fill_rect(Rect2i(x, yy, w, 3), seam)
+				for corner in [Vector2i(x + 9, yy + 9), Vector2i(x + w - 12, yy + 9),
+						Vector2i(x + 9, (yy + h - 12) % SZ), Vector2i(x + w - 12, (yy + h - 12) % SZ)]:
+					if rng.randf() < 0.75:
+						img.fill_rect(Rect2i(corner.x, corner.y, 4, 4), bolt)
+				y += h
+			x += w
+		img.bump_map_to_normal_map(5.0)
+		img.generate_mipmaps()
+		return ImageTexture.create_from_image(img))
+
+
 static func ground_normal() -> Texture2D:
 	return _noise_tex("ground_n", func() -> Texture2D:
 		var n := FastNoiseLite.new()
@@ -346,13 +390,14 @@ static func family(fam_name: String, local: bool = false) -> Material:
 ## texture scale and roughness / metal response:
 ##   paint  smooth armour paint: soft grime, small chips, satin sheen
 ##   steel  bare / brushed metal: streaky, shiny, faint dents
+##   gunmetal dark trim plates: glossy dark metal with a clear coat
 ##   rust   corroded metal: orange-tinted cellular blotches, rough, pitted
 ##   rubber tyres, hoses, grips: fine speckle, matte, no metal
 ##   wood   planks: stretched grain, matte
 ##   cloth  canvas / nylon: fine weave bumps, matte, soft folds
 ##   card   cardboard / paper: fibrous, matte, flat
 ##   matte  soft grime only, never metallic (automatic pass on props / people)
-const OBJECT_FAMILIES := ["paint", "steel", "rust", "rubber", "wood", "cloth", "card", "matte"]
+const OBJECT_FAMILIES := ["paint", "steel", "gunmetal", "rust", "rubber", "wood", "cloth", "card", "matte"]
 
 
 static func _obj_tex(key: String, type: int, freq: float, octaves: int, seed_v: int, lo: Color, hi: Color,
@@ -413,8 +458,13 @@ static func detail_family(m: StandardMaterial3D, fam_name: String) -> StandardMa
 	var VC := FastNoiseLite.TYPE_VALUE_CUBIC
 	match fam_name:
 		"steel":
-			m.metallic = 0.85
-			m.roughness = 0.34
+			m.metallic = 0.92
+			m.roughness = 0.24
+			m.metallic_specular = 0.6
+		"gunmetal":
+			# dark trim: glossy blued metal / polymer that still picks up highlights
+			m.metallic = 0.45
+			m.roughness = 0.3
 		"rust":
 			m.metallic = 0.35
 			m.roughness = 0.86
@@ -432,8 +482,19 @@ static func detail_family(m: StandardMaterial3D, fam_name: String) -> StandardMa
 			m.metallic = minf(m.metallic, 0.1)
 			m.roughness = maxf(m.roughness, 0.55)
 		_:
-			m.metallic = 0.3
-			m.roughness = 0.42
+			# semi-gloss enamel over steel: dielectric paint, shiny clear coat
+			m.metallic = 0.18
+			m.roughness = 0.38
+			m.metallic_specular = 0.55
+	if fam_name in ["paint", "steel", "gunmetal"]:
+		# rim light so painted and bare metal parts pop off the background
+		m.rim_enabled = true
+		m.rim = 0.28 if fam_name == "paint" else 0.18
+		m.rim_tint = 0.55
+	if fam_name == "paint" or fam_name == "gunmetal":
+		m.clearcoat_enabled = true
+		m.clearcoat = 0.55 if fam_name == "paint" else 0.4
+		m.clearcoat_roughness = 0.18
 	if not PostFX.detail_textures():
 		return m
 	m.normal_enabled = true
@@ -441,7 +502,7 @@ static func detail_family(m: StandardMaterial3D, fam_name: String) -> StandardMa
 	m.uv1_world_triplanar = false
 	m.uv1_triplanar_sharpness = 4.0
 	match fam_name:
-		"steel":
+		"steel", "gunmetal":
 			m.albedo_texture = _obj_tex("o_steel", SC, 0.02, 4, 61, Color(0.78, 0.78, 0.8), Color(1, 1, 1), 0.25, 0.65)
 			m.roughness_texture = _obj_tex("o_steel_r", VC, 0.05, 3, 62, Color(0.6, 0.6, 0.6), Color(1, 1, 1))
 			m.normal_texture = dent_normal()
@@ -490,12 +551,9 @@ static func detail_family(m: StandardMaterial3D, fam_name: String) -> StandardMa
 			# paint: soft grime with sparse chipped spots
 			m.albedo_texture = ENAMEL
 			m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-			m.clearcoat_enabled = true
-			m.clearcoat = 0.22
-			m.clearcoat_roughness = 0.38
 			m.roughness_texture = _obj_tex("o_paint_r", SC, 0.015, 4, 74, Color(0.65, 0.65, 0.65), Color(1, 1, 1))
-			m.normal_texture = dent_normal()
-			m.normal_scale = 0.12
+			m.normal_texture = panel_normal()
+			m.normal_scale = 0.55
 			m.uv1_scale = Vector3.ONE * 0.8
 	return m
 

@@ -394,6 +394,44 @@ func detach_mod(part_uid: String, socket: String) -> String:
 	return ""
 
 
+## Tyler 12/18: a part taken off the robot goes to the stash bare; each
+## attachment on it comes off as its own loose stash item. Returns how many
+## came off. A part still fitted to a robot in a storage bay keeps its mods
+## (it isn't going to the stash), and so does a part that's still equipped.
+## An attachment the game no longer knows stays mounted rather than vanish.
+func strip_mods(uid: String) -> int:
+	var inst := get_instance(uid)
+	if inst.is_empty() or is_in_use(uid):
+		return 0
+	var n := 0
+	for socket in Attachments.mods_of(inst).keys():
+		var a: Dictionary = Attachments.mods_of(inst)[socket]
+		if not Attachments.exists(String(a.get("id", ""))):
+			continue
+		Attachments.unmount(inst, String(socket))
+		if add_attachment(a) != "":
+			n += 1
+	return n
+
+
+## Strips the mods (strip_mods) off every part that was fitted in `before`
+## (a copy of `equipped`) and no longer is. Returns the total moved.
+func strip_removed_mods(before: Dictionary) -> int:
+	var n := 0
+	for slot in before:
+		var u := String(before[slot])
+		if u != "" and not is_equipped(u):
+			n += strip_mods(u)
+	return n
+
+
+## "3 attachments moved to stash" (or "" for none), for status lines.
+static func mods_moved_text(n: int) -> String:
+	if n <= 0:
+		return ""
+	return "%d attachment%s moved to stash" % [n, "" if n == 1 else "s"]
+
+
 ## Breaks a loose attachment down for Scrap. Returns the Scrap gained (0 = failed).
 func break_down_attachment(uid: String) -> int:
 	var a := remove_attachment(uid)

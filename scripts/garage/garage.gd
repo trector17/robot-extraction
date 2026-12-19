@@ -817,6 +817,7 @@ func equip_part(uid: String, slot: String = "") -> String:
 	# jury-rigged, a second click on the same part fits it that way.
 	var tier := int(PartDB.get_part(String(GameState.get_instance(uid).get("id", ""))).get("tier", 0))
 	var jury := _jury_offer == uid and HomeBase.can_jury_rig(tier)
+	var before := GameState.equipped.duplicate()
 	var err := GameState.equip(slot, uid, jury)
 	if err != "":
 		# Offer the jury-rig only for the tier-lock error itself; any other
@@ -829,14 +830,18 @@ func equip_part(uid: String, slot: String = "") -> String:
 		_msg(err, false)
 		return err
 	_jury_offer = ""
+	# Tyler 12/18: the part this one bumped goes to the stash without its mods.
+	var moved := GameState.strip_removed_mods(before)
 	GameState.save_game()
 	SoundKit.cue("part_fit", -6.0, 1.0, 0.1)
+	var bumped := String(before.get(slot, ""))
+	var mods_note := " Unequipped %s; %s." % [_name(bumped), GameState.mods_moved_text(moved)] if moved > 0 and bumped != "" and bumped != uid else ""
 	if GameState.is_jury_rigged(uid):
 		var paid := HomeBase.jury_cost(tier)
 		_msg("Jury-rigged %s to %s%s: affixes off, condition max %d%% until Assembly %s." % [_name(uid), PartDB.SLOT_LABELS[slot],
-			" (-%s)" % HomeBase.cost_text(paid) if not paid.is_empty() else "", int(HomeBase.JURY_CONDITION_CAP * 100.0), HomeBase.tier_lock_badge(tier)], true)
+			" (-%s)" % HomeBase.cost_text(paid) if not paid.is_empty() else "", int(HomeBase.JURY_CONDITION_CAP * 100.0), HomeBase.tier_lock_badge(tier)] + mods_note, true)
 	else:
-		_msg("Fitted %s to %s." % [_name(uid), PartDB.SLOT_LABELS[slot]], true)
+		_msg("Fitted %s to %s.%s" % [_name(uid), PartDB.SLOT_LABELS[slot], mods_note], true)
 	refresh_all()
 	return ""
 
@@ -859,15 +864,18 @@ func unequip_slot(slot: String) -> String:
 	if not PartDB.OPTIONAL_SLOTS.has(slot):
 		return _msg("The %s can't be left empty." % PartDB.SLOT_LABELS[slot], false)
 	var uid := String(GameState.equipped.get(slot, ""))
+	var before := GameState.equipped.duplicate()
 	var err := GameState.equip(slot, "")
 	if err == "":
+		var moved := GameState.strip_removed_mods(before)  # Tyler 12/18: mods come off too
 		GameState.save_game()
 		SoundKit.cue("part_remove", -6.0, 1.0, 0.1)
 		if uid != "":
 			# The clip stays on the slot (TAGBJ-4): say so, so the TAG left on
 			# the empty row isn't a surprise.
 			var clip := " Its Recall Tag clip stays on the slot for the next part." if GameState.recall_slots.has(slot) else ""
-			_msg("Removed %s from %s.%s" % [_name(uid), PartDB.SLOT_LABELS[slot], clip], true)
+			var mods := GameState.mods_moved_text(moved)
+			_msg("Unequipped %s from %s%s.%s" % [_name(uid), PartDB.SLOT_LABELS[slot], "; " + mods if mods != "" else "", clip], true)
 	refresh_all()
 	return err
 

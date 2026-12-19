@@ -1,6 +1,6 @@
 {
   "_readme": "Playtest mode: a test bankroll so Tyler and the agents can buy everything. While enabled, every time the hub or the mech bay opens, each balance below is topped back UP to its floor (never reduced), and each crate tool is topped up to tool_charges charges. Turn it off by setting enabled to false. It only runs in the real game (default save files), never in tests. home_any_level lets the home base and its stations be bought at any pilot level (level gates skipped, costs still paid).",
-  "enabled": false,
+  "enabled": true,
   "credits": 1000000,
   "scrap": 1000000,
   "chips": 100000,

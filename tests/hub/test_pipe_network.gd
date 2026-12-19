@@ -15,12 +15,14 @@ static func run(t: Node, hub: Hub) -> void:
 	var defs: Array = net.get("STOPS")
 	for id in ["plaza", "vendors", "ring", "casino", "bay"]:
 		t.check(stops.has(id), "pipe stop built: %s" % id)
-	# Each stop stands on open ground near its venue, never in a building.
-	var near := {"vendors": Vector3(18.6, 0, -18), "ring": Vector3(0, 0, -22.8), "casino": Vector3(-18.6, 0, -12), "bay": Vector3(20, 0, 20.5), "plaza": Vector3(0, 0, 9.4)}
+	# Each stop stands on open ground in its district (C-HUB2: the street or
+	# forecourt in front of its venue), near the venue, never in a building.
+	var near := {"vendors": Vector3(72.6, 0, -18), "ring": Vector3(0, 0, -82.8), "casino": Vector3(-72.6, 0, -12), "bay": Vector3(20, 0, 20.5), "plaza": Vector3(9.55, 0, -21)}
+	var district := {"vendors": "market", "ring": "ring_road", "casino": "neon_strip", "bay": "plaza", "plaza": "plaza"}
 	for id in near:
 		var p := (stops[id]["node"] as Node3D).global_position
 		var z := hub.zone_at(p)
-		t.check(z == "plaza" and not (Hub.ZONES["base"] as Rect2).has_point(Vector2(p.x, p.z)), "%s stop stands outside the venues and the Base (zone %s)" % [id, z])
+		t.check(z == district[id] and not (Hub.ZONES["base"] as Rect2).has_point(Vector2(p.x, p.z)), "%s stop stands in its district, outside the venues and the Base (zone %s)" % [id, z])
 		t.check(p.distance_to(near[id]) < 13.0, "%s stop is close to its venue (%.1f m)" % [id, p.distance_to(near[id])])
 	# Stops keep apart from each other and from the home pipe capsule.
 	var ids: Array = stops.keys()
@@ -84,9 +86,9 @@ static func run(t: Node, hub: Hub) -> void:
 	plate.click(MOUSE_BUTTON_LEFT)
 	await t.frames(2)
 	var rp := hub.pilot.global_position
-	t.check(String(net.call("stop_near", rp)) == "ring" and hub.zone_at(rp) == "plaza", "clicking RING rides the pipe to the Ring stop")
+	t.check(String(net.call("stop_near", rp)) == "ring" and hub.zone_at(rp) == "ring_road", "clicking RING rides the pipe to the Ring stop")
 	t.check(not hub.is_focused() and hub.pilot.controls_enabled, "the ride hands the pilot back on arrival")
-	t.check(rp.distance_to(Vector3(0, 0, -22.8)) < 9.0, "you step out a short walk from the Ring gate (%.1f m)" % rp.distance_to(Vector3(0, 0, -22.8)))
+	t.check(rp.distance_to(Vector3(0, 0, -82.8)) < 9.0, "you step out a short walk from the Ring gate (%.1f m)" % rp.distance_to(Vector3(0, 0, -82.8)))
 	for pair in [["ring", "casino"], ["casino", "vendors"], ["vendors", "plaza"], ["plaza", "bay"]]:
 		t.check(String(net.call("ride", pair[0], pair[1])) == "" and String(net.call("stop_near", hub.pilot.global_position)) == pair[1], "ride %s -> %s" % pair)
 	t.check(String(net.call("ride", "bay", "bay")) != "", "can't ride to the stop you're at")

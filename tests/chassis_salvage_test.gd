@@ -206,9 +206,12 @@ func _run() -> void:
 	var first_slot := String(body_entries[0]["slot"])
 	w7.take_hit(first_slot, 1.0, "kinetic", killer)
 	check(w7._salvage_index_for(first_slot) >= 0 and killer.cargo_scrap == s0, "a light hit chips the part but doesn't shred it yet")
+	var loose := w7.salvage_scrap  # Tyler 12/18: the last shred also pays the wreck's loose Scrap
 	for be in body_entries:
 		w7.take_hit(String(be["slot"]), 1e7, "kinetic", killer)
 	paid = killer.cargo_scrap - s0
+	if w7.salvage.is_empty():
+		expect += loose
 	check(paid == expect, "shredding every part pays the whole bot's Scrap value (%d of %d)" % [paid, expect])
 	check(not w7.is_shreddable_wreck() and w7.salvage.filter(func(x: Dictionary) -> bool: return w7.parts.has(String(x["slot"]))).is_empty(), "shredded parts are gone from the wreck's loot")
 	var live := 0

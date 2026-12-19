@@ -25,7 +25,7 @@ const MIN_SEEN := 3.0        # s a card must be on screen, uncovered, before it 
 ## id -> [title, body]. Kept short: the Field Manual has the long answers.
 const RUN_TIPS := {
 	"raid_clock": ["RAID CLOCK",
-		"Extract before 0:00. If the Outer Yard exits close, use a Red Yard lift."],
+		"Press {raid_info} to see the time left. Extract before 0:00. If the Outer Yard exits close, use a Red Yard lift."],
 	"gadgets": ["GADGET BELT",
 		"Hold a gadget key to aim. Release to throw."],
 	"heat": ["HEAT",
@@ -37,7 +37,7 @@ const RUN_TIPS := {
 	"dig": ["DIG SITE",
 		"Dig at the mound with a digging arm or Spade Edge mod."],
 	"room": ["SEALED ROOM",
-		"Bring a key that matches or exceeds the door's tier. Quest doors use their named key."],
+		"Bring the key of the door's exact tier: higher keys don't fit. Quest doors use their named key."],
 	"red_gate": ["RED YARD GATE",
 		"One-way gate. Stand on a Red Yard lift pad to call your exit."],
 }
@@ -112,7 +112,7 @@ func _build_card() -> void:
 	_card.anchor_bottom = 0.5
 	_card.offset_left = 16.0
 	_card.offset_right = 16.0 + 400.0
-	_card.offset_top = -10.0
+	_card.offset_top = -24.0
 	_card.custom_minimum_size = Vector2(400, 0)
 	var v := VBoxContainer.new()
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -171,7 +171,7 @@ func show_tip(id: String) -> bool:
 	_seen_t = 0.0
 	var t: Array = RUN_TIPS[id]
 	_title.text = String(t[0])
-	_body.text = String(t[1])
+	_body.text = String(t[1]).format({"raid_info": ControlHints.key_for("log_history", true) if ControlHints.PadInputScript.using_gamepad else ControlHints.key_for("raid_info", false)})
 	_card.visible = true
 	_card.modulate.a = 0.0
 	create_tween().tween_property(_card, "modulate:a", 1.0, 0.25)

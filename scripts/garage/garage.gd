@@ -47,6 +47,12 @@ var loadout_panel: Control
 var center_stack: Control
 var bay_overlay: Control
 var mode_buttons: Dictionary = {}
+## Tabs that show a full screen in the body under the top bar instead of
+## the bay (they used to open as full-window overlays).
+const TAB_MODES := ["inventory", "salvage", "gadgets", "pilot"]
+var body: HBoxContainer   # build / workshop / paint content
+var tab_host: Control     # holds the embedded screen of a TAB_MODES tab
+var _tab_screen: Control
 var scrap_label: Label
 var credits_tag: HBoxContainer   # Credits readout next to Scrap (C26)
 var record_label: Label
@@ -110,10 +116,16 @@ func _build_ui() -> void:
 
 	root.add_child(_build_top_bar())
 
-	var body := HBoxContainer.new()
+	body = HBoxContainer.new()
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation", 8)
 	root.add_child(body)
+	tab_host = Control.new()
+	tab_host.name = "TabHost"
+	tab_host.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tab_host.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tab_host.visible = false
+	root.add_child(tab_host)
 
 	left_column = _build_left()
 	body.add_child(left_column)
@@ -156,18 +168,29 @@ func _build_top_bar() -> Control:
 		b.pressed.connect(set_mode.bind(String(m[0])))
 		hb.add_child(b)
 		mode_buttons[m[0]] = b
+	# Tab screens: same ButtonGroup, each shows its screen under the top bar.
 	var inv_btn := Style.button("INVENTORY", 15)  # scripts/inventory/inventory_screen.gd
 	inv_btn.custom_minimum_size = Vector2(124, 34)
 	inv_btn.tooltip_text = "Stash grid: equip parts and mount or remove attachments."
-	inv_btn.pressed.connect(open_inventory)
-	hb.add_child(inv_btn)
+	inv_btn.pressed.connect(set_mode.bind("inventory"))
 	var salvage_btn := Style.button("SALVAGE BAY", 15)  # Loot: scripts/loot/salvage_bay.gd
 	salvage_btn.custom_minimum_size = Vector2(136, 34)
 	salvage_btn.tooltip_text = "Remote fence: sell from home for 60% of hub prices, view your crate vault and craft cracking tools. Gearhead's on Vendor Row pays full price; crack crates at the Pilot Bay crate counter or your Workbench."
-	salvage_btn.pressed.connect(_open_salvage_bay)
-	hb.add_child(salvage_btn)
-	hb.add_child(GadgetBeltPanel.make_button(self))  # gadgets: opens the gadget belt panel
-	hb.add_child(PilotScreen.bay_button(self))  # progression: Pilot screen
+	salvage_btn.pressed.connect(set_mode.bind("salvage"))
+	var tab_btns := {
+		"inventory": inv_btn,
+		"salvage": salvage_btn,
+		"gadgets": GadgetBeltPanel.make_button(self),  # its press routes to set_mode("gadgets")
+		"pilot": PilotScreen.bay_button(self),  # its press routes to set_mode("pilot")
+	}
+	for k: String in tab_btns:
+		var tb := tab_btns[k] as Button
+		tb.toggle_mode = true
+		tb.button_group = group
+		tb.button_pressed = k == mode
+		hb.add_child(tb)
+		mode_buttons[k] = tb
+	hb.add_child(MissionsScreen.bay_button(self))  # missions: story chains, an overlay (scripts/missions/missions_screen.gd), not a bay tab
 	var fill := Control.new()
 	fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -676,6 +699,7 @@ func _build_right() -> Control:
 	p.size_flags_stretch_ratio = 0.55
 	stash_panel = StashPanel.new()
 	stash_panel.set("selected_slot_getter", func() -> String: return selected_slot if mode == "build" else "")
+	stash_panel.set("show_fitted_getter", func() -> bool: return mode == "workshop")
 	stash_panel.connect("card_clicked", _on_card_clicked)
 	stash_panel.connect("card_double_clicked", _on_card_double_clicked)
 	stash_panel.connect("card_right_clicked", _on_card_right_clicked)
@@ -684,6 +708,7 @@ func _build_right() -> Control:
 	col.add_theme_constant_override("separation", 8)
 	p.add_child(col)
 	stash_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	stash_panel.custom_minimum_size = Vector2(0, 240)   # reviewer 12/19: the 6-map ladder squeezed the stash to 0 px at 900p
 	col.add_child(stash_panel)
 	map_card = MapCard.new()   # selected deploy map under the stash
 	map_card.cycle_requested.connect(_on_cycle_map)
@@ -698,6 +723,18 @@ func set_mode(m: String) -> void:
 	# set_pressed_no_signal skips the ButtonGroup, so light only this one
 	for k in mode_buttons:
 		(mode_buttons[k] as Button).set_pressed_no_signal(k == m)
+	if was != m and was in TAB_MODES:
+		_close_tab_screen(was)
+	var tab := m in TAB_MODES
+	body.visible = not tab
+	tab_host.visible = tab
+	if tab:
+		if tab_screen() == null:
+			_open_tab_screen(m)
+		elif _tab_screen.has_method("refresh"):
+			_tab_screen.call("refresh")
+		refresh_all()
+		return
 	var ws := m == "workshop"
 	workshop_panel.visible = ws
 	bay.visible = not ws
@@ -783,6 +820,7 @@ func equip_part(uid: String, slot: String = "") -> String:
 	# jury-rigged, a second click on the same part fits it that way.
 	var tier := int(PartDB.get_part(String(GameState.get_instance(uid).get("id", ""))).get("tier", 0))
 	var jury := _jury_offer == uid and HomeBase.can_jury_rig(tier)
+	var before := GameState.equipped.duplicate()
 	var err := GameState.equip(slot, uid, jury)
 	if err != "":
 		# Offer the jury-rig only for the tier-lock error itself; any other
@@ -795,14 +833,18 @@ func equip_part(uid: String, slot: String = "") -> String:
 		_msg(err, false)
 		return err
 	_jury_offer = ""
+	# Tyler 12/18: the part this one bumped goes to the stash without its mods.
+	var moved := GameState.strip_removed_mods(before)
 	GameState.save_game()
 	SoundKit.cue("part_fit", -6.0, 1.0, 0.1)
+	var bumped := String(before.get(slot, ""))
+	var mods_note := " Unequipped %s; %s." % [_name(bumped), GameState.mods_moved_text(moved)] if moved > 0 and bumped != "" and bumped != uid else ""
 	if GameState.is_jury_rigged(uid):
 		var paid := HomeBase.jury_cost(tier)
 		_msg("Jury-rigged %s to %s%s: affixes off, condition max %d%% until Assembly %s." % [_name(uid), PartDB.SLOT_LABELS[slot],
-			" (-%s)" % HomeBase.cost_text(paid) if not paid.is_empty() else "", int(HomeBase.JURY_CONDITION_CAP * 100.0), HomeBase.tier_lock_badge(tier)], true)
+			" (-%s)" % HomeBase.cost_text(paid) if not paid.is_empty() else "", int(HomeBase.JURY_CONDITION_CAP * 100.0), HomeBase.tier_lock_badge(tier)] + mods_note, true)
 	else:
-		_msg("Fitted %s to %s." % [_name(uid), PartDB.SLOT_LABELS[slot]], true)
+		_msg("Fitted %s to %s.%s" % [_name(uid), PartDB.SLOT_LABELS[slot], mods_note], true)
 	refresh_all()
 	return ""
 
@@ -825,15 +867,18 @@ func unequip_slot(slot: String) -> String:
 	if not PartDB.OPTIONAL_SLOTS.has(slot):
 		return _msg("The %s can't be left empty." % PartDB.SLOT_LABELS[slot], false)
 	var uid := String(GameState.equipped.get(slot, ""))
+	var before := GameState.equipped.duplicate()
 	var err := GameState.equip(slot, "")
 	if err == "":
+		var moved := GameState.strip_removed_mods(before)  # Tyler 12/18: mods come off too
 		GameState.save_game()
 		SoundKit.cue("part_remove", -6.0, 1.0, 0.1)
 		if uid != "":
 			# The clip stays on the slot (TAGBJ-4): say so, so the TAG left on
 			# the empty row isn't a surprise.
 			var clip := " Its Recall Tag clip stays on the slot for the next part." if GameState.recall_slots.has(slot) else ""
-			_msg("Removed %s from %s.%s" % [_name(uid), PartDB.SLOT_LABELS[slot], clip], true)
+			var mods := GameState.mods_moved_text(moved)
+			_msg("Unequipped %s from %s%s.%s" % [_name(uid), PartDB.SLOT_LABELS[slot], "; " + mods if mods != "" else "", clip], true)
 	refresh_all()
 	return err
 
@@ -1053,27 +1098,57 @@ func _on_deploy() -> void:
 	GameState.deploy(false)
 
 
-## Opens the stash grid inventory over the bay. Returns the screen.
+## Switches to the INVENTORY tab (stash grid). Returns the screen.
 func open_inventory() -> InventoryScreen:
-	var layer := CanvasLayer.new()
-	layer.layer = 10
-	add_child(layer)
-	var screen := InventoryScreen.new().setup_garage()
-	screen.closed.connect(func() -> void:
-		refresh_all()
-		UiMotion.close(screen, layer.queue_free))  # C106: fade out, then go
-	layer.add_child(screen)
-	UiMotion.open(screen)
-	return screen
+	set_mode("inventory")
+	return tab_screen() as InventoryScreen
 
 
+## Switches to the SALVAGE BAY tab (remote fence).
 func _open_salvage_bay() -> void:
-	var layer := CanvasLayer.new()
-	layer.layer = 10
-	add_child(layer)
-	var salvage := SalvageBay.new()
-	salvage.closed.connect(func() -> void:
-		refresh_all()
-		UiMotion.close(salvage, layer.queue_free))  # C106
-	layer.add_child(salvage)
-	UiMotion.open(salvage)
+	set_mode("salvage")
+
+
+## The screen shown by the current INVENTORY / SALVAGE BAY / GADGETS /
+## PILOT tab, or null in BUILD / WORKSHOP / PAINT.
+func tab_screen() -> Control:
+	if _tab_screen != null and is_instance_valid(_tab_screen) and not _tab_screen.is_queued_for_deletion():
+		return _tab_screen
+	return null
+
+
+func _open_tab_screen(m: String) -> void:
+	var s: Control
+	match m:
+		"inventory":
+			s = InventoryScreen.new().setup_garage()
+		"salvage":
+			s = SalvageBay.new()
+		"gadgets":
+			var gp := GadgetBeltPanel.new()
+			gp._garage = self
+			s = gp
+		"pilot":
+			s = PilotScreen.new()
+	s.set("embedded", true)  # no full-screen dim; fits the body rect
+	s.connect("closed", _on_tab_closed.bind(s))
+	tab_host.add_child(s)
+	_tab_screen = s
+	UiMotion.reveal(s)  # C106
+
+
+## A tab screen's own close button / Esc goes back to BUILD.
+func _on_tab_closed(s: Control) -> void:
+	if s == _tab_screen and mode in TAB_MODES:
+		set_mode("build")
+
+
+func _close_tab_screen(was: String) -> void:
+	var s := _tab_screen
+	_tab_screen = null
+	if s != null and is_instance_valid(s):
+		if was == "gadgets":
+			GameState.save_game()  # the belt panel saved on close; keep that
+		s.queue_free()
+	if was == "gadgets":
+		GadgetBeltPanel.refresh_button(mode_buttons.get("gadgets") as Button)

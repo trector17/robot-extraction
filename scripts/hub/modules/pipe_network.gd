@@ -1,10 +1,12 @@
 extends Node3D
 ## Hub module (C102, overworld B7): the PIPE NETWORK. Glass capsule stops at
-## the far venues so a pilot can fast-travel round the hub instead of running
-## 80 m from the Pilot Bay to the Ring every time:
-##   PLAZA (by the Base facade), VENDOR ROW, THE RING, LUCKY BOLT (casino)
-##   and PILOT BAY (in the lane outside the roller door), plus HOME for
-##   pilots who own a lot (you come down in the Base's own pipe capsule).
+## each district so a pilot can fast-travel round the hub instead of running
+## 60-140 m down the streets (C-HUB2 district map, Hub.ZONES):
+##   PLAZA (the commons, east side), MARKET (Vendor Row / arcade forecourt,
+##   end of Market Street), THE RING (Ring forecourt, end of Ring Road),
+##   LUCKY BOLT (casino forecourt, end of the Neon Strip) and PILOT BAY (in
+##   the lane outside the roller door), plus HOME for pilots who own a lot
+##   (you come down in the Base's own pipe capsule).
 ## Everything is in the world:
 ##   - each stop is a capsule like the home pipe's (glass tube, chrome hoops,
 ##     diamond-plate pad, sliding hatch, a riser up to the pipe run), with
@@ -26,26 +28,31 @@ const BOARD_W := 1.9
 const BOARD_H := 1.45
 const BOARD_CY := 1.6           # board centre height
 const MAP_SIZE := 0.8           # route map square on the board
-const MAP_CENTER := Vector2(3.0, 7.0)   # world x, z at the middle of the route map
-const MAP_SCALE := 0.0142       # board metres per world metre
+const MAP_CENTER := Vector2(0.0, -25.5)  # world x, z at the middle of the route map
+const MAP_SCALE := 0.0052       # board metres per world metre (the stops span ~135 x 106 m)
 const HOME_ID := "home"
+const BOARD_PAN := 0.8          # focus_view's default pan onto the destination board
 ## Where each stop's name sits on the route map, from its dot (clear of the runs).
-const MAP_LABEL := {"ring": Vector2(0, 0.045), "vendors": Vector2(0.13, 0), "plaza": Vector2(0.13, 0), "casino": Vector2(0, -0.045), "bay": Vector2(0, -0.045)}
+const MAP_LABEL := {"ring": Vector2(0.11, 0.03), "vendors": Vector2(-0.04, 0.045), "plaza": Vector2(0.08, 0.035), "casino": Vector2(0.04, 0.045), "bay": Vector2(0.05, -0.04)}
 
 ## One entry per stop. face: the way the capsule opening and the board look.
 ## board_side: +1 puts the board to the viewer's right of the capsule, -1 left.
 ## pipe_y: height the riser climbs to (the Pilot Bay stop joins the home roof run).
 const STOPS: Array[Dictionary] = [
-	{"id": "plaza", "name": "PLAZA", "what": "statue, food cart, home pipe", "pos": Vector3(12, 0, 7), "face": Vector3(-1, 0, 0), "board_side": -1, "color": Color(0.35, 0.9, 1.0), "pipe_y": NET_Y},
-	{"id": "vendors", "name": "VENDOR ROW", "what": "parts, gear, job board", "pos": Vector3(12, 0, -12.5), "face": Vector3(-1, 0, 0), "board_side": 1, "color": Color(1.0, 0.66, 0.16), "pipe_y": NET_Y},
-	{"id": "ring", "name": "THE RING", "what": "ranked fights, betting", "pos": Vector3(-5.5, 0, -18.5), "face": Vector3(0.4, 0, 0.9), "board_side": 1, "color": Color(1.0, 0.3, 0.24), "pipe_y": NET_Y},
-	{"id": "casino", "name": "LUCKY BOLT", "what": "chips, cards, roulette", "pos": Vector3(-12.5, 0, -4.5), "face": Vector3(1, 0, 0), "board_side": 1, "color": Color(1.0, 0.32, 0.78), "pipe_y": NET_Y},
+	{"id": "plaza", "name": "PLAZA", "what": "commons, events, home pipe", "pos": Vector3(12, 0, -12.5), "face": Vector3(-1, 0, 0), "board_side": 1, "color": Color(0.35, 0.9, 1.0), "pipe_y": NET_Y},
+	{"id": "vendors", "name": "VENDOR ROW", "what": "shops, arcade, job board", "pos": Vector3(66, 0, -12.5), "face": Vector3(-1, 0, 0), "board_side": 1, "color": Color(1.0, 0.66, 0.16), "pipe_y": NET_Y},
+	{"id": "ring", "name": "THE RING", "what": "ranked fights, betting", "pos": Vector3(-5.5, 0, -78.5), "face": Vector3(0.4, 0, 0.9), "board_side": -1, "color": Color(1.0, 0.3, 0.24), "pipe_y": NET_Y},
+	{"id": "casino", "name": "LUCKY BOLT", "what": "chips, cards, roulette", "pos": Vector3(-66.5, 0, -8.0), "face": Vector3(1, 0, 0), "board_side": -1, "color": Color(1.0, 0.32, 0.78), "pipe_y": NET_Y},
 	{"id": "bay", "name": "PILOT BAY", "what": "link pods, crate counter", "pos": Vector3(18.6, 0, 27.5), "face": Vector3(-1, 0, 0), "board_side": 1, "color": Color(0.5, 1.0, 0.6), "pipe_y": HomePipe.ROOF_Y},
 ]
-## The pipe runs (world x, z polylines at the given height). The main line
-## links the plaza-side stops; the bay branch and the drop join the home
-## pipe's roof run (x 9..30.5 at z 12, y HomePipe.ROOF_Y).
-const MAIN_RUN: Array[Vector2] = [Vector2(12, 12), Vector2(12, -18.5), Vector2(-12.5, -18.5), Vector2(-12.5, -4.5)]
+## The pipe runs (world x, z polylines at the given height). They follow
+## the streets, high over their middles: the main line runs from the drop
+## by the Base facade up the Plaza and out along Market Street; the west
+## line along the Neon Strip; the Ring line up Ring Road. The bay branch and
+## the drop join the home pipe's roof run (x 9..30.5 at z 12, y HomePipe.ROOF_Y).
+const MAIN_RUN: Array[Vector2] = [Vector2(12, 12), Vector2(12, -12.5), Vector2(66, -12.5)]
+const WEST_RUN: Array[Vector2] = [Vector2(12, -12.5), Vector2(-66.5, -12.5), Vector2(-66.5, -8.0)]
+const RING_RUN: Array[Vector2] = [Vector2(-5.5, -12.5), Vector2(-5.5, -78.5)]
 const BAY_RUN: Array[Vector2] = [Vector2(18.6, 27.5), Vector2(18.6, 12)]
 
 var hub: Hub
@@ -92,6 +99,15 @@ static func fare() -> int:
 	return int(c.get("fare", 0))
 
 
+## Seconds a whole animated trip takes, from pressing E at a stop to walking
+## off at the far end: the pan onto the board, the launch, the fades and
+## the hand back (see ride()). The district streets are laid out so that
+## running between any two stops takes longer than this (tests/hub/test_districts.gd).
+static func trip_seconds() -> float:
+	var ride_t := float(cfg().get("ride_time", 1.6))
+	return BOARD_PAN + 0.5 + 0.35 + ride_t * 0.3 + ride_t * 0.22 + 0.3 + 0.4
+
+
 static func stop_def(id: String) -> Dictionary:
 	for s in STOPS:
 		if String(s["id"]) == id:
@@ -121,16 +137,21 @@ func _exit_tree() -> void:
 		HubState.wallet_changed.disconnect(refresh)
 
 
-## The plaza crowd is built by a later module; walkers steer round the stops.
+## The plaza crowd is built by a later module (and the street crowds by
+## districts.gd); walkers steer round the stops.
 func _register_obstacles() -> void:
+	var crowds: Array = []
 	var pl := hub.module("plaza_life") if hub else null
-	var crowd: Variant = pl.get("crowd") if pl else null
-	if crowd == null:
-		return
-	for id in stops:
-		var st: Dictionary = stops[id]
-		crowd.add_obstacle((st["node"] as Node3D).global_position, R + 0.6)
-		crowd.add_obstacle((st["board"] as Node3D).global_position, 1.1)
+	if pl and pl.get("crowd") != null:
+		crowds.append(pl.get("crowd"))
+	var dist := hub.module("districts") if hub else null
+	if dist and dist.get("crowds") != null:
+		crowds.append_array(dist.get("crowds"))
+	for crowd in crowds:
+		for id in stops:
+			var st: Dictionary = stops[id]
+			crowd.add_obstacle((st["node"] as Node3D).global_position, R + 0.6)
+			crowd.add_obstacle((st["board"] as Node3D).global_position, 1.1)
 
 
 # ------------------------------------------------------------------ stops
@@ -253,7 +274,7 @@ func _build_board(node: Node3D, s: Dictionary, pos: Vector3) -> Node3D:
 	var line_m := BayKit.glow(HubUI.CYAN.darkened(0.25), 1.2)
 	# The home pipe's roof run (bay branch -> drop -> Base capsule) completes the map.
 	var home_pts: Array[Vector2] = [BAY_RUN[BAY_RUN.size() - 1], Vector2(0, 12), Vector2(0, HomePipe.HOME_POS.z)]
-	for poly: Array[Vector2] in [MAIN_RUN, BAY_RUN, home_pts]:
+	for poly: Array[Vector2] in [MAIN_RUN, WEST_RUN, RING_RUN, BAY_RUN, home_pts]:
 		for i in poly.size() - 1:
 			var a := mc + _map(poly[i])
 			var c := mc + _map(poly[i + 1])
@@ -315,6 +336,8 @@ func _board_text(b: Node3D, t: String, pos: Vector3, size: Vector2, col: Color, 
 func _build_runs() -> void:
 	var g := BayKit.glow(HubUI.CYAN, 1.2)
 	_poly(MAIN_RUN, NET_Y, g)
+	_poly(WEST_RUN, NET_Y, g)
+	_poly(RING_RUN, NET_Y, g)
 	_poly(BAY_RUN, HomePipe.ROOF_Y, g)
 	# Drop from the main line onto the home pipe's roof run, by the Base facade.
 	var top := Vector3(MAIN_RUN[0].x, NET_Y, MAIN_RUN[0].y)

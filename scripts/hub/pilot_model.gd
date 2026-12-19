@@ -328,17 +328,53 @@ static func _build_accessory(root: Node3D, torso: Node3D, kind: int, width: floa
 			_box(torso, Vector3(0.04, 0.04, 0.04), Vector3(width * 0.22, 0.94, 0.22), glow, true)
 
 
-## Simple walk cycle. t = time, amount 0..1 (0 = standing).
+## Walk cycle. t = time, amount 0..1 (0 = standing). The body dips as the
+## legs spread (so the planted boot stays on the floor) and rises over the
+## stance leg, shifts its weight over the planted foot, leans into the walk;
+## the head steadies against the torso twist, arms swing slightly out;
+## standing pilots breathe. Parts are siblings, so each rides the offsets.
 static func animate(parts: Dictionary, t: float, amount: float) -> void:
 	var swing := sin(t * 9.0) * 0.48 * amount
+	var idle := 1.0 - clampf(amount * 2.0, 0.0, 1.0)
+	var phase := 0.0
+	var torso := parts.get("torso") as Node3D
+	if torso:
+		phase = float(torso.get_instance_id() % 97)
+	var breath := sin(Time.get_ticks_msec() * 0.0017 + phase) * 0.007 * idle if idle > 0.0 else 0.0
+	var dip := 0.9 * (1.0 - cos(swing))
+	var sway := cos(t * 9.0) * 0.02 * amount
+	var lean := 0.06 * amount
+	_ride(parts.get("leg_l"), Vector3(0.0, -dip, 0.0))
+	_ride(parts.get("leg_r"), Vector3(0.0, -dip, 0.0))
+	_ride(torso, Vector3(sway, -dip, 0.0))
+	_ride(parts.get("head"), Vector3(sway, breath * 1.2 - dip, -0.68 * lean))
+	_ride(parts.get("arm_l"), Vector3(sway, breath - dip, -0.5 * lean))
+	_ride(parts.get("arm_r"), Vector3(sway, breath - dip, -0.5 * lean))
+	if torso:
+		torso.rotation.x = -lean
 	if parts.has("knee_l"):
 		# The trailing shin folds on the forward swing and extends for contact.
 		var bend := cos(t * 9.0 - 0.42)
 		(parts["knee_l"] as Node3D).rotation.x = -maxf(0, bend) * 0.84 * amount
 		(parts["knee_r"] as Node3D).rotation.x = -maxf(0, -bend) * 0.84 * amount
-		(parts["torso"] as Node3D).rotation.y = swing * 0.28
+		if torso:
+			torso.rotation.y = swing * 0.28
+		if parts.get("head") is Node3D:
+			(parts["head"] as Node3D).rotation.y = -swing * 0.12   # eyes stay on the path
 	if parts.has("leg_l"):
 		(parts["leg_l"] as Node3D).rotation.x = swing
 		(parts["leg_r"] as Node3D).rotation.x = -swing
 		(parts["arm_l"] as Node3D).rotation.x = -swing * 0.8
 		(parts["arm_r"] as Node3D).rotation.x = swing * 0.8
+		(parts["arm_l"] as Node3D).rotation.z = -absf(swing) * 0.1
+		(parts["arm_r"] as Node3D).rotation.z = absf(swing) * 0.1
+
+
+## Places a part at its build position plus `offset` (rest kept in meta).
+static func _ride(n: Variant, offset: Vector3) -> void:
+	if not (n is Node3D) or not is_instance_valid(n):
+		return
+	var nd := n as Node3D
+	if not nd.has_meta("anim_rest"):
+		nd.set_meta("anim_rest", nd.position)
+	nd.position = (nd.get_meta("anim_rest") as Vector3) + offset

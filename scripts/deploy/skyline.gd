@@ -105,7 +105,7 @@ static func build_mesh(seed_v: int, q: String, out_stats: Dictionary = {}, h_map
 		var r := ring_r(a, h_map) * rng.randf_range(0.96, 0.99)
 		var w := TAU * r / band * rng.randf_range(1.05, 1.35)
 		var h := rng.randf_range(3.0, 9.0)
-		_put(body, MeshKit.bevel_box(Vector3(w, h - FLOOR_Y, rng.randf_range(8, 16))), _frame(a, r, (h + FLOOR_Y) * 0.5), _col(rng, 0.85))
+		_put(body, MeshKit.chamfer_box(Vector3(w, h - FLOOR_Y, rng.randf_range(8, 16))), _frame(a, r, (h + FLOOR_Y) * 0.5), _col(rng, 0.85))
 		counts["rubble"] += 1
 	var slots: Array[float] = []
 	for i in want:
@@ -130,7 +130,7 @@ static func build_mesh(seed_v: int, q: String, out_stats: Dictionary = {}, h_map
 			var a := TAU * (float(i) + rng.randf_range(0.0, 0.8)) / 36.0
 			var r := ring_r(a, h_map) * rng.randf_range(0.88, 0.93)
 			var h := rng.randf_range(10.0, 22.0)
-			_put(body, MeshKit.bevel_box(Vector3(rng.randf_range(14, 30), h - FLOOR_Y, rng.randf_range(10, 18))), _frame(a, r, (h + FLOOR_Y) * 0.5), _col(rng, 0.8))
+			_put(body, MeshKit.chamfer_box(Vector3(rng.randf_range(14, 30), h - FLOOR_Y, rng.randf_range(10, 18))), _frame(a, r, (h + FLOOR_Y) * 0.5), _col(rng, 0.8))
 			counts["block"] += 1
 	var mesh := ArrayMesh.new()
 	body.commit(mesh)
@@ -150,17 +150,17 @@ static func _block(body: SurfaceTool, lamps: SurfaceTool, lamp_n: Array, rng: Ra
 	var d := rng.randf_range(10.0, 18.0)
 	var h := rng.randf_range(18.0, 58.0)
 	var c := _col(rng)
-	_put(body, MeshKit.bevel_box(Vector3(w, h - FLOOR_Y, d), 0.6), _frame(a, r, (h + FLOOR_Y) * 0.5), c)
+	_put(body, MeshKit.chamfer_box(Vector3(w, h - FLOOR_Y, d), 0.6), _frame(a, r, (h + FLOOR_Y) * 0.5), c)
 	if rng.randf() < 0.5:   # setback upper storey
 		var h2 := rng.randf_range(6.0, 14.0)
-		_put(body, MeshKit.bevel_box(Vector3(w * 0.6, h2, d * 0.7), 0.4), _frame(a, r, h + h2 * 0.5, rng.randf_range(-w * 0.15, w * 0.15)), c.darkened(0.06))
+		_put(body, MeshKit.chamfer_box(Vector3(w * 0.6, h2, d * 0.7), 0.4), _frame(a, r, h + h2 * 0.5, rng.randf_range(-w * 0.15, w * 0.15)), c.darkened(0.06))
 		h += h2
 	if q != "low" and rng.randf() < 0.6:   # roof tank
-		_put(body, MeshKit.bevel_box(Vector3(3.5, 3.0, 3.5), 0.5), _frame(a, r, h + 1.5, rng.randf_range(-w * 0.3, w * 0.3)), c.darkened(0.15))
+		_put(body, MeshKit.chamfer_box(Vector3(3.5, 3.0, 3.5), 0.5), _frame(a, r, h + 1.5, rng.randf_range(-w * 0.3, w * 0.3)), c.darkened(0.15))
 	if rng.randf() < 0.35:   # mast
 		var mh := rng.randf_range(8.0, 18.0)
 		var off := rng.randf_range(-w * 0.3, w * 0.3)
-		_put(body, MeshKit.bevel_box(Vector3(0.7, mh, 0.7), 0.0), _frame(a, r, h + mh * 0.5, off), Color(0.14, 0.14, 0.15))
+		_put(body, MeshKit.chamfer_box(Vector3(0.7, mh, 0.7), 0.0), _frame(a, r, h + mh * 0.5, off), Color(0.14, 0.14, 0.15))
 		h += mh
 		if rng.randf() < lamp_chance:
 			_lamp(lamps, lamp_n, _frame(a, r, h + 0.6, off))
@@ -173,7 +173,7 @@ static func _factory(body: SurfaceTool, lamps: SurfaceTool, lamp_n: Array, rng: 
 	var d := rng.randf_range(16.0, 26.0)
 	var h := rng.randf_range(11.0, 19.0)
 	var c := _col(rng)
-	_put(body, MeshKit.bevel_box(Vector3(w, h - FLOOR_Y, d), 0.5), _frame(a, r, (h + FLOOR_Y) * 0.5), c)
+	_put(body, MeshKit.chamfer_box(Vector3(w, h - FLOOR_Y, d), 0.5), _frame(a, r, (h + FLOOR_Y) * 0.5), c)
 	var teeth := 0 if q == "low" else int(w / 9.0)
 	for k in teeth:   # sawtooth roof
 		var x := -w * 0.5 + (float(k) + 0.5) * w / teeth
@@ -182,8 +182,8 @@ static func _factory(body: SurfaceTool, lamps: SurfaceTool, lamp_n: Array, rng: 
 		var sh := rng.randf_range(32.0, 62.0)
 		var x := rng.randf_range(-w * 0.4, w * 0.4)
 		var cw := rng.randf_range(2.6, 4.2)
-		_put(body, MeshKit.bevel_box(Vector3(cw, sh - FLOOR_Y, cw), 0.0), _frame(a, r + d * 0.3, (sh + FLOOR_Y) * 0.5, x), Color(0.27, 0.2, 0.16))
-		_put(body, MeshKit.bevel_box(Vector3(cw * 1.25, 1.4, cw * 1.25), 0.2), _frame(a, r + d * 0.3, sh - 2.0, x), Color(0.15, 0.14, 0.14))
+		_put(body, MeshKit.chamfer_box(Vector3(cw, sh - FLOOR_Y, cw), 0.0), _frame(a, r + d * 0.3, (sh + FLOOR_Y) * 0.5, x), Color(0.27, 0.2, 0.16))
+		_put(body, MeshKit.chamfer_box(Vector3(cw * 1.25, 1.4, cw * 1.25), 0.2), _frame(a, r + d * 0.3, sh - 2.0, x), Color(0.15, 0.14, 0.14))
 		if rng.randf() < lamp_chance:
 			_lamp(lamps, lamp_n, _frame(a, r + d * 0.3, sh + 0.6, x))
 
@@ -193,11 +193,11 @@ static func _crane(body: SurfaceTool, lamps: SurfaceTool, lamp_n: Array, rng: Ra
 	var jib := rng.randf_range(28.0, 44.0)
 	var side := -1.0 if rng.randf() < 0.5 else 1.0
 	var c := Color(0.3, 0.23, 0.12) if rng.randf() < 0.5 else Color(0.2, 0.2, 0.21)
-	_put(body, MeshKit.bevel_box(Vector3(2.6, h - FLOOR_Y, 2.6), 0.0), _frame(a, r, (h + FLOOR_Y) * 0.5), c)
-	_put(body, MeshKit.bevel_box(Vector3(jib, 1.8, 1.8), 0.0), _frame(a, r, h, side * jib * 0.35), c)
-	_put(body, MeshKit.bevel_box(Vector3(6.0, 3.0, 3.0), 0.3), _frame(a, r, h - 0.5, -side * jib * 0.2), c.darkened(0.2))
-	_put(body, MeshKit.bevel_box(Vector3(0.25, h * 0.35, 0.25), 0.0), _frame(a, r, h - h * 0.175, side * jib * 0.75), Color(0.1, 0.1, 0.1))
-	_put(body, MeshKit.bevel_box(Vector3(1.4, 6.0, 1.4), 0.0), _frame(a, r, h + 3.0), c)
+	_put(body, MeshKit.chamfer_box(Vector3(2.6, h - FLOOR_Y, 2.6), 0.0), _frame(a, r, (h + FLOOR_Y) * 0.5), c)
+	_put(body, MeshKit.chamfer_box(Vector3(jib, 1.8, 1.8), 0.0), _frame(a, r, h, side * jib * 0.35), c)
+	_put(body, MeshKit.chamfer_box(Vector3(6.0, 3.0, 3.0), 0.3), _frame(a, r, h - 0.5, -side * jib * 0.2), c.darkened(0.2))
+	_put(body, MeshKit.chamfer_box(Vector3(0.25, h * 0.35, 0.25), 0.0), _frame(a, r, h - h * 0.175, side * jib * 0.75), Color(0.1, 0.1, 0.1))
+	_put(body, MeshKit.chamfer_box(Vector3(1.4, 6.0, 1.4), 0.0), _frame(a, r, h + 3.0), c)
 	if rng.randf() < lamp_chance:
 		_lamp(lamps, lamp_n, _frame(a, r, h + 6.6))
 		_lamp(lamps, lamp_n, _frame(a, r, h + 1.2, side * jib * 0.84))
@@ -212,7 +212,7 @@ static func _holder(body: SurfaceTool, rng: RandomNumberGenerator, a: float, r: 
 	var seg := (h - FLOOR_Y) / rings
 	for k in rings:   # stepped, tapering drum
 		var s := wd * (1.0 - 0.08 * k)
-		_put(body, MeshKit.bevel_box(Vector3(s, seg, s), s * 0.28), _frame(a, r, y + seg * 0.5), c.darkened(0.04 * k))
+		_put(body, MeshKit.chamfer_box(Vector3(s, seg, s), s * 0.28), _frame(a, r, y + seg * 0.5), c.darkened(0.04 * k))
 		y += seg
 
 
@@ -244,7 +244,7 @@ static func _put(st: SurfaceTool, m: ArrayMesh, xf: Transform3D, c: Color) -> vo
 
 
 static func _lamp(st: SurfaceTool, lamp_n: Array, xf: Transform3D) -> void:
-	_put(st, MeshKit.bevel_box(Vector3(1.4, 1.4, 1.4), 0.0), xf, Color(1.0, 0.16, 0.1))
+	_put(st, MeshKit.chamfer_box(Vector3(1.4, 1.4, 1.4), 0.0), xf, Color(1.0, 0.16, 0.1))
 	lamp_n[0] += 1
 
 

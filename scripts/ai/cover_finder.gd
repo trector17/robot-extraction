@@ -6,6 +6,9 @@ extends RefCounted
 ## (c) standing on ground. Works on any map with StaticBody3D cover.
 
 const WORLD_MASK := 1
+## Reachability sweeps also stop at water barriers (bots can't wade); the
+## hidden-from-threat checks use WORLD_MASK only, since shots cross water.
+const MOVE_MASK := Robot.MOVE_MASK
 const HALF_WIDTH := 0.5   # sweep half-width for reachability checks
 
 
@@ -136,7 +139,7 @@ static func _thick_ray(space: PhysicsDirectSpaceState3D, body: Robot, a: Vector3
 	if d.length() > 0.01:
 		side = d.normalized().cross(Vector3.UP) * HALF_WIDTH
 	for o in [Vector3.ZERO, side, -side]:
-		var q := PhysicsRayQueryParameters3D.create(a + knee + o, b + knee + o, WORLD_MASK, body.exclude_rids)
+		var q := PhysicsRayQueryParameters3D.create(a + knee + o, b + knee + o, MOVE_MASK, body.exclude_rids)
 		var h := space.intersect_ray(q)
 		if not h.is_empty():
 			return h
@@ -146,7 +149,7 @@ static func _thick_ray(space: PhysicsDirectSpaceState3D, body: Robot, a: Vector3
 ## True if a straight move at knee height from a to b is clear of world geometry.
 static func clear_path(body: Robot, a: Vector3, b: Vector3) -> bool:
 	var knee := Vector3(0, 0.6, 0)
-	var q := PhysicsRayQueryParameters3D.create(a + knee, b + knee, WORLD_MASK, body.exclude_rids)
+	var q := PhysicsRayQueryParameters3D.create(a + knee, b + knee, MOVE_MASK, body.exclude_rids)
 	var hit := body.get_world_3d().direct_space_state.intersect_ray(q)
 	return hit.is_empty() or (hit["normal"] as Vector3).y >= Steering.WALKABLE_NORMAL_Y  # 12-18: slopes / ramps are drivable
 

@@ -18,6 +18,9 @@ extends RefCounted
 ##    parts come home under the map's normal rule, because the deployment
 ##    rules look at the build you deployed.
 ##  - Junkyard bot parts (instances marked "junk_bot") are never banked.
+## swap_arms() is the one exception to "GameState is never touched": it also
+## trades the stash build's arm slots (and their Recall Tags), so extract,
+## death losses and a crash record all read the arms the way you wear them.
 ## A destroyed part that gets replaced is left behind (no bag space); if it
 ## was yours it is still in the stash. A damaged part taken off keeps its
 ## health for when it goes back on (PlayerRobot.field_hp).
@@ -164,11 +167,42 @@ static func wear(p: PlayerRobot, key: String, slot: String = "", jury: bool = fa
 	return ""
 
 
+## Trades the two worn arms mid-run (either may be empty). Each weapon keeps
+## its instance, mods, health / destroyed state, cooldown and bloom. Returns
+## "" or an error.
+static func swap_arms(p: PlayerRobot) -> String:
+	if p == null or p.dead or p.linked_out:
+		return "The robot is down."
+	var l := String(p.loadout.get("weapon_l", ""))
+	var r := String(p.loadout.get("weapon_r", ""))
+	if l == "" and r == "":
+		return "No weapons fitted to swap."
+	p.release_all_weapons()
+	var new_lo := p.loadout.duplicate()
+	new_lo["weapon_l"] = r
+	new_lo["weapon_r"] = l
+	var new_insts := p.part_instances.duplicate()
+	new_insts.erase("weapon_l")
+	new_insts.erase("weapon_r")
+	if p.part_instances.has("weapon_r"):
+		new_insts["weapon_l"] = p.part_instances["weapon_r"]
+	if p.part_instances.has("weapon_l"):
+		new_insts["weapon_r"] = p.part_instances["weapon_l"]
+	if not p.is_junk and not GameState.deploying_junk:
+		GameState.swap_arms()
+	p.refit(new_lo, new_insts, {}, {"weapon_l": "weapon_r", "weapon_r": "weapon_l"})
+	last_message = "Swapped arms: %s on the left, %s on the right." % [PartDB.part_name(r) if r != "" else "nothing", PartDB.part_name(l) if l != "" else "nothing"]
+	p._log(last_message)
+	return ""
+
+
 ## Call at the end of a run, before the haul is read (CargoOps.on_run_end,
 ## haul_for_finish, finish_run). See the class comment for the rules.
 static func settle(p: PlayerRobot, extracted: bool) -> void:
 	if p == null:
 		return
+	if extracted:
+		HoldStock.unpack_haul(p)  # loot inside carried chassis comes home loose
 	var seen := {}
 	# Your own parts and junkyard parts are never part of the haul: pull them
 	# out of the bag and out of any chassis hold in the bag.

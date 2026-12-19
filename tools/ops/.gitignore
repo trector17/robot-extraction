@@ -1,0 +1,4 @@
+__pycache__/
+*.pyc
+# local overrides (see ops_config.example.json)
+ops_config.json

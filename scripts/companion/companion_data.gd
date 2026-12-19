@@ -82,11 +82,9 @@ static func describe(id: String) -> String:
 	if d.is_empty():
 		return ""
 	if String(d["slot"]) == "companion_frame":
-		var hp := 0.0
-		for key in ["chassis", "legs", "core"]:
-			hp += float(PartDB.get_part(String(d.get(key, ""))).get("health", 0))
 		var legs := PartDB.get_part(String(d.get("legs", "")))
-		return "%s: hp %d  spd %.1f  repair %.0f/s  dmg x%.2f. %s" % [d["name"], int(hp * float(d.get("health_mult", 1.0))),
+		# Tyler 12/18 #6: no hp figure; the companion can't be damaged in raids.
+		return "%s: spd %.1f  repair %.0f/s  dmg x%.2f. %s" % [d["name"],
 			float(legs.get("speed", 0)), float(d.get("repair_rate", 0)), float(d.get("damage_mult", 1.0)), d.get("desc", "")]
 	var w := PartDB.get_part(String(d.get("part", "")))
 	return "%s: %s %s, %d dmg x %.1f/s, range %d m. %s" % [d["name"], w.get("kind", "?"), w.get("dmg_type", "?"),
@@ -203,6 +201,7 @@ static func spawn_in_yard(yard: Node3D, player: Robot, junk_run: bool) -> Robot:
 	var bot := CompanionRobot.new()
 	bot.name = "Companion"
 	bot.configure(c)
+	bot.make_untouchable()  # Tyler 12/18 #6: the player's companion can't die or be targeted
 	var back := player.global_transform.basis.z if player.is_inside_tree() else Vector3(0, 0, 1)
 	bot.position = player.position + back.normalized() * 2.5 + Vector3(1.6, 0, 0)
 	bot.rotation.y = player.rotation.y

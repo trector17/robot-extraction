@@ -1,12 +1,23 @@
 class_name RaidClockWidget
 extends Control
-## HUD raid timer (top centre). Shows the time left, one pip per Outer
+## HUD raid timer. Hidden until the player asks for it (playtest 12/18): the
+## raid_info action (Left Alt) shows it under the compass strip for
+## show_seconds, then it fades; pressing again starts the time over. On a pad
+## (no spare button) holding the run log does the same. Banners and log lines
+## from DeployWorld carry the timed warnings, so nothing depends on it being
+## open. Tuning: data/mechanics/controls.json "raid_panel".
+##
+## Shows the time left, one pip per Outer
 ## Yard extract (green open, flashing amber closing, grey closed) and what
 ## happens next: which beacon goes dark and when, or that only Red Yard
 ## lifts are left. Turns red and pulses in the last minutes.
 
+const ControlsConfig := preload("res://scripts/input/controls_config.gd")
+const PadInputScript := preload("res://scripts/input/pad_input.gd")
+const ACTION := "raid_info"
+const ALT_TAB_TIME := 1.0  # a focus loss this soon after the press was Alt+Tab
 const W := 420.0
-const H := 82.0  # C121: taller for the pip labels (boss bar sits at y 96)
+const H := 82.0  # C121: taller for the pip labels
 const C_CYAN := Color(0.55, 0.95, 1.0)
 const C_OPEN := Color("79ead4")
 const C_AMBER := Color(1.0, 0.8, 0.15)
@@ -16,6 +27,9 @@ const C_GREY := Color(0.42, 0.42, 0.45)
 var clock: RaidClock
 var _font: Font
 var _t: float = 0.0
+var _left: float = 0.0          # seconds until it is gone, fade included
+var _left_before: float = 0.0   # what _left was before the last press
+var _since_press: float = INF
 
 
 func _ready() -> void:
@@ -24,13 +38,70 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_CENTER_TOP)
 	offset_left = -W * 0.5
 	offset_right = W * 0.5
-	offset_top = 12.0
-	offset_bottom = 12.0 + H
+	visible = false
+	_place()
+
+
+static func show_seconds() -> float:
+	return ControlsConfig.num("raid_panel", "show_seconds", 10.0)
+
+
+static func fade_seconds() -> float:
+	return maxf(0.01, ControlsConfig.num("raid_panel", "fade_seconds", 0.8))
+
+
+## Shows the panel, or starts its time over.
+func reveal() -> void:
+	_left_before = _left
+	_left = show_seconds() + fade_seconds()
+	_since_press = 0.0
+	_apply()
 
 
 func _process(delta: float) -> void:
+	if _asked():
+		reveal()
+	tick(delta)
+
+
+func _asked() -> bool:
+	var hud := get_parent()
+	if hud != null and hud.has_method("modal_open") and bool(hud.call("modal_open")):
+		return false
+	if InputMap.has_action(ACTION) and Input.is_action_just_pressed(ACTION):
+		return true
+	return PadInputScript.using_gamepad and InputMap.has_action("log_history") and Input.is_action_just_pressed("log_history")
+
+
+func tick(delta: float) -> void:
 	_t += delta
-	queue_redraw()
+	_since_press += delta
+	_left = maxf(0.0, _left - delta)
+	_apply()
+	if visible:
+		queue_redraw()
+
+
+## Fades through self_modulate: modulate belongs to Settings > HUD opacity.
+func _apply() -> void:
+	visible = _left > 0.0
+	self_modulate.a = clampf(_left / fade_seconds(), 0.0, 1.0)
+	_place()
+
+
+func _place() -> void:
+	var top := CompassStrip.strip_bottom(get_parent())
+	if not is_equal_approx(offset_top, top) or not is_equal_approx(offset_bottom, top + H):
+		offset_top = top
+		offset_bottom = top + H
+
+
+## Alt+Tab: the Alt that left the window wasn't a request for the clock.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and _since_press < ALT_TAB_TIME:
+		_left = _left_before
+		_since_press = INF
+		_apply()
 
 
 func _draw() -> void:

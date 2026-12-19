@@ -534,7 +534,7 @@
     }
   },
   "rooms": {
-    "_readme": "Locked rooms. DeployWorld seals `count` buildings per zone (most indoor container spots first). Each sealed building gets a room tier picked from `tiers`; its indoor containers roll that tier's table with cap = room tier, and a strongroom chest spawns inside. Keys of tier >= room tier open it (the lowest fitting key is used). Quest rooms are extra sealed buildings opened only by their named key, preferring their district.",
+    "_readme": "Locked rooms. DeployWorld seals `count` buildings per zone (most indoor container spots first). Each sealed building gets a room tier picked from `tiers`; its indoor containers roll that tier's table with cap = room tier, and a strongroom chest spawns inside. Only a key whose opens_tier equals the room tier opens it (higher keys don't fit). Quest rooms are extra sealed buildings opened only by their named key, preferring their district.",
     "types": {
       "1": {
         "name": "Padlocked Storeroom",

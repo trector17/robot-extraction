@@ -392,10 +392,11 @@ func _test_supply_drop(w: DeployWorld) -> void:
 	check(after > before, "drop loot reached the player (%d -> %d)" % [before, after])
 	check(get_tree().get_nodes_in_group("pickups").size() == picks0, "the drop never spills parts on the ground")
 	var cache: LootContainer = null
-	for c in get_tree().get_nodes_in_group(LootContainer.GROUP):
+	for c in get_tree().root.find_children("*", "LootContainer", true, false):
 		if (c as LootContainer).display_name == "Supply Drop":
 			cache = c
-	check(cache != null and cache.is_searched, "the drop's cargo sits in a lootable Supply Drop cache (whatever didn't fit stays inside)")
+	# Tyler 12/18: a cache emptied straight into the bag leaves the raid.
+	check(cache != null and cache.is_searched and (cache.is_in_group(LootContainer.GROUP) if cache.has_loot() else RaidCleanup.is_cleared(cache)), "the drop's cargo sits in a lootable Supply Drop cache (whatever didn't fit stays inside; an emptied one is cleared away)")
 
 	# A wreck closer than the pod can still be stripped (holding E used to
 	# reset the strip every frame while the pod took the prompt).

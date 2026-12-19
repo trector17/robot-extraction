@@ -524,6 +524,7 @@ func _build_walkers() -> void:
 	]
 	for k in paths.size():
 		var root := Node3D.new()
+		root.position = paths[k][0]
 		add_child(root)
 		var parts := PilotModel.build(root, PilotModel.random_look(4600 + k))
 		var path: Array[Vector3] = []
@@ -687,7 +688,7 @@ func buy_drink() -> bool:
 func _slide_glass() -> void:
 	var bar_y := 1.17
 	# Stops just beside the pilot (not hidden behind their head).
-	var px := clampf((hub.pilot.global_position.x if hub and hub.pilot else -24.6) - 0.45, -28.6, -22.4)
+	var px := clampf((to_local(hub.pilot.global_position).x if hub and hub.pilot else -24.6) - 0.45, -28.6, -22.4)  # module space (Hub.MODULE_SHIFT)
 	var glass := Node3D.new()
 	glass.position = Vector3(-27.6, bar_y, 0.85)
 	add_child(glass)

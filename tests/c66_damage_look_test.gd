@@ -111,6 +111,8 @@ func _run() -> void:
 		r.global_position += -r.global_transform.basis.z * 4.0 / 60.0   # walk forward
 		await get_tree().process_frame
 		max_dip = maxf(max_dip, dl.limp_dip())
+		if i < 60:
+			continue   # let the limp weight ramp in before comparing strides
 		for h in anim.hips:
 			var a := absf((h["hip"] as Node3D).rotation.x)
 			if (h["hip"] as Node3D).position.x < 0.0:

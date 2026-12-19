@@ -83,8 +83,8 @@ func _build() -> void:
 	_style.content_margin_top = 6
 	_style.content_margin_bottom = 7
 	_panel.add_theme_stylebox_override("panel", _style)
-	# Top centre, just under the raid clock panel and above the C16 centre
-	# banner (the left edge belongs to field tips and the message log).
+	# Top centre, under the compass stack (_process follows it) and above the
+	# C16 centre banner (the left edge belongs to field tips).
 	_panel.anchor_left = 0.5
 	_panel.anchor_right = 0.5
 	_panel.anchor_top = 0.0
@@ -161,6 +161,10 @@ func _process(delta: float) -> void:
 	if world != null and world.get("run_over") == true:
 		_on_air_until = minf(_on_air_until, _now)
 	if _panel.visible:
+		var h: Variant = world.get("hud") if world != null else null
+		if h is Node and is_instance_valid(h):
+			_panel.offset_top = CompassStrip.stack_end(h)
+			_panel.offset_bottom = _panel.offset_top
 		var left := _on_air_until - _now
 		if left <= 0.0:
 			_panel.visible = false

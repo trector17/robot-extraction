@@ -1,6 +1,8 @@
 extends Node3D
 ## Hub module (C101): scheduled hub events, shown in the world.
-##   - the PLAZA EVENTS board by the Base door: hub clock, today's lineup
+##   - the PLAZA EVENTS board on the commons notice wall (north-east corner
+##     of the Plaza, beside the Ring Road mouth; districts.gd builds the
+##     wall), clear of the walk from the home pipe to the streets: hub clock, today's lineup
 ##     (one row per event: window on the hub clock, venue, what it offers, a
 ##     live lamp and a real-time countdown), a Fight Night poster on its post
 ##     and a PA horn on top
@@ -13,8 +15,11 @@ extends Node3D
 ##     Quartermaster menu (vendors.on_qm_sale_changed)
 ## The schedule and effects are HubEvents (scripts/hub/hub_events.gd).
 
-const BOARD_POS := Vector3(3.4, 0, 6.6)
-const BOARD_YAW := -0.35          # local +Z (the face) looks south, a little toward the Base door
+## Against the commons notice wall (the south face of the block east of
+## Ring Road, z -22), out of the walking path. Its back nearly touches the
+## wall; its face looks south over the Plaza.
+const BOARD_POS := Vector3(14.0, 0, -21.6)
+const BOARD_YAW := 0.0            # local +Z (the face) looks south, into the Plaza
 const BOARD_W := 3.3
 const BOARD_H := 2.2
 const BOARD_Y := 0.95             # bottom edge of the board
@@ -23,12 +28,13 @@ const POLL := 1.0
 const SOON_SECS := 150.0          # PA "starting soon" call (one hub hour at the default clock)
 const PA_SECONDS := 7.0
 
-## Sandwich boards outside the venues: event id -> [position, yaw].
+## Sandwich boards outside the venues: event id -> [position, yaw]. They
+## follow the venues out to the end of their streets (Hub.ZONES / MODULE_SHIFT).
 const STANDS := {
-	"fight_night": [Vector3(-4.6, 0, -21.8), 0.0],
-	"gearhead_sale": [Vector3(21.4, 0, -19.6), -1.15],
-	"qm_sale": [Vector3(38.0, 0, -15.8), -1.95],
-	"happy_hour": [Vector3(-18.7, 0, -9.4), PI / 2],
+	"fight_night": [Vector3(-4.6, 0, -81.8), 0.0],        # Ring forecourt, by the gate
+	"gearhead_sale": [Vector3(75.4, 0, -19.6), -1.15],    # Vendor Row, outside Gearhead's
+	"qm_sale": [Vector3(92.0, 0, -15.8), -1.95],          # Vendor Row, outside the Quartermaster
+	"happy_hour": [Vector3(-72.7, 0, -9.4), PI / 2],      # casino forecourt, by the Lucky Bolt door
 }
 
 var hub: Hub
@@ -52,6 +58,22 @@ func setup(p_hub: Hub) -> void:
 	for id in STANDS:
 		_build_stand(String(id))
 	refresh()
+	_register_obstacles.call_deferred()
+
+
+## Crowd walkers (built by later modules) steer round the board and stands.
+func _register_obstacles() -> void:
+	var crowds: Array = []
+	var pl := hub.module("plaza_life") if hub else null
+	if pl and pl.get("crowd") != null:
+		crowds.append(pl.get("crowd"))
+	var dist := hub.module("districts") if hub else null
+	if dist and dist.get("crowds") != null:
+		crowds.append_array(dist.get("crowds"))
+	for crowd in crowds:
+		crowd.add_obstacle(board.global_position, BOARD_W / 2 + 0.4)
+		for id in stands:
+			crowd.add_obstacle((stands[id]["root"] as Node3D).global_position, 0.7)
 
 
 func _process(delta: float) -> void:

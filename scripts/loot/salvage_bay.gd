@@ -32,6 +32,9 @@ var collection_box: VBoxContainer
 const COLLECTION_TYPES := ["collectible", "key", "treasure_map"]
 var vault_box: VBoxContainer
 var tools_box: VBoxContainer
+## Set before adding: shown as a mech-bay tab under the top bar (no
+## full-screen backdrop, tighter margins).
+var embedded: bool = false
 
 
 func _ready() -> void:
@@ -75,12 +78,13 @@ func _build() -> void:
 	var bg := ColorRect.new()
 	bg.color = BG
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.visible = not embedded
 	add_child(bg)
 
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
 	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 24)
+		margin.add_theme_constant_override("margin_" + side, 4 if embedded else 24)
 	add_child(margin)
 	var root := VBoxContainer.new()
 	root.add_theme_constant_override("separation", 10)
@@ -194,7 +198,7 @@ func _refresh_stash() -> void:
 		var uid := String(c["uid"])
 		var id := String(c["id"])
 		var inst := GameState.get_instance(uid)
-		var col := Loot.tier_color(Loot.part_tier(id))
+		var col := Loot.instance_color(inst)
 		var h := _row(stash_box, col.darkened(0.55))
 		var in_bay := HomeRecycler.stored_in_bay(uid)
 		var name_l := _label(_copy_text(inst) + ("   [in bay %d build]" % (in_bay + 1) if in_bay >= 0 else ""), 17, col)
@@ -222,7 +226,7 @@ func _refresh_stash() -> void:
 		var part: Dictionary = hp["part"]
 		var pid := String(part.get("id", ""))
 		var holder := PartDB.part_name(String((hp["container"] as Dictionary).get("id", "")))
-		var hcol := Loot.tier_color(Loot.part_tier(pid))
+		var hcol := Loot.instance_color(part)
 		var hr := _row(stash_box, hcol.darkened(0.7))
 		var hl := _label(_copy_text(part), 17, hcol.darkened(0.15))
 		hl.tooltip_text = PartDB.describe(pid)
@@ -304,6 +308,12 @@ func _refresh_collection() -> void:
 			chip.add_child(l)
 			strip.add_child(chip)
 	var ids: Array = []
+	# Keys and maps stowed in a stashed chassis still work in the yard (Keyring).
+	var boxes := HoldStock.home_containers()
+	for id in Loot.section("items"):
+		if ["key", "treasure_map"].has(String(Loot.item_info(String(id)).get("type", ""))) \
+				and LootVault.item_count(String(id)) <= 0 and HoldStock.count(boxes, String(id)) > 0:
+			ids.append(String(id))
 	for id in LootVault.items:
 		if LootVault.item_count(String(id)) > 0 and COLLECTION_TYPES.has(String(Loot.item_info(String(id)).get("type", ""))):
 			ids.append(String(id))
@@ -321,7 +331,8 @@ func _refresh_collection() -> void:
 		var n := LootVault.item_count(id)
 		var h := _row(collection_box, col.darkened(0.55))
 		var tag: String = {"collectible": String(info.get("category", "collectible")).capitalize(), "key": "Key", "treasure_map": "Treasure map"}.get(t, t)
-		h.add_child(_expand(_label("%s  x%d" % [Loot.item_name(id), n], 17, col), 280))
+		var stowed := HoldStock.count(boxes, id) if t != "collectible" else 0
+		h.add_child(_expand(_label("%s  x%d%s" % [Loot.item_name(id), n + stowed, "  (%d in a chassis)" % stowed if stowed > 0 else ""], 17, col), 280))
 		h.add_child(_expand(_label("[%s %s]  %s" % [Loot.tier_name(int(info.get("tier", 1))), tag, String(info.get("desc", ""))], 13, DIM), 380))
 		var each := Loot.item_sell_value(id)
 		if each > 0 and t == "collectible":

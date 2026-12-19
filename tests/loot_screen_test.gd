@@ -254,7 +254,13 @@ func _test_wreck(_yard: Node3D, player: PlayerRobot) -> void:
 		var p0 := player.cargo_parts.size()
 		_double_click(ls.loot_grid, dcell)
 		check(enemy.salvage.size() == n0 - 1 and player.cargo_parts.size() == p0 + 1 and ls.held.is_empty(), "double-clicking a wreck part stows it in the bag at once")
-	check(ls.put_back(String(player.cargo_entries()[0]["key"])) != "", "you can't stash things in a wreck")
+	# Tyler 12/18: you can stash things in a wreck and take them back out.
+	var sp0 := player.cargo_parts.size()
+	check(ls.put_back(String(player.cargo_entries()[0]["key"])) == "" and enemy.stash.size() == 1 and player.cargo_parts.size() == sp0 - 1, "you can stash things in a wreck")
+	ls.refresh()
+	var stashed: Array = ls.source_entries().filter(func(x: Dictionary) -> bool: return bool(x.get("stash", false)))
+	check(stashed.size() == 1 and ls.take(String(stashed[0]["key"])) == "" and enemy.stash.is_empty() and player.cargo_parts.size() == sp0, "and take them back out")
+	ls.refresh()
 	await _test_wreck_take_all_skips(ls, enemy, player)
 	await _test_wreck_take_all_after_drag(ls, enemy, player)
 	# Full bag stops the strip queue instead of hanging

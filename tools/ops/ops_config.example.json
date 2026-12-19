@@ -1,0 +1,13 @@
+{
+  "port": 8765,
+  "godot": null,
+  "user_dir": null,
+  "root": null,
+  "git_interval": 15,
+  "files_interval": 10,
+  "active_minutes": 10,
+  "stale_hours": 24,
+  "test_timeout": 180,
+  "max_export_jobs": 1,
+  "max_godot_jobs": 2
+}

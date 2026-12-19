@@ -708,6 +708,7 @@ func _build_right() -> Control:
 	col.add_theme_constant_override("separation", 8)
 	p.add_child(col)
 	stash_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	stash_panel.custom_minimum_size = Vector2(0, 240)   # reviewer 12/19: the 6-map ladder squeezed the stash to 0 px at 900p
 	col.add_child(stash_panel)
 	map_card = MapCard.new()   # selected deploy map under the stash
 	map_card.cycle_requested.connect(_on_cycle_map)

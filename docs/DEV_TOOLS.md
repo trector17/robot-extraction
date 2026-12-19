@@ -10,9 +10,10 @@ gameplay code).
 
 It only ever turns on in a **debug build**: the Godot editor binary (what
 `Playtest.bat` runs) or an exe exported with the *debug* template. A release
-export, like the public `Scrapline.exe` download, keeps it off no matter what
-(`--dev` and `dev_tools.flag` are ignored there), so god mode, credits and the
-file bridge can't be reached by players.
+export, like the public `Scrapline.exe` download, keeps it off unless an empty
+`dev_tools.flag` file sits next to the exe (`--dev` is ignored there). The
+public zip never contains that file, so players can't reach god mode, credits
+or the file bridge; Tyler adds the flag by hand to playtest from the release.
 
 In a debug build it is **off** unless one of these is true:
 

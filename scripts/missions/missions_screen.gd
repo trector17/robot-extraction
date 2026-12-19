@@ -251,11 +251,10 @@ func _build_chains() -> void:
 			var b := _row_button("", Style.TEXT)
 			b.name = "Mission_" + id
 			b.toggle_mode = true
-			b.pressed.connect(func() -> void:
-				if selected_mission == id:
-					toggle_track(id)
-				else:
-					select_mission(id))
+			# Reviewer 12/19: a mouse click grabs focus (which selects) before
+			# `pressed`, so a toggle-on-second-click tracked on the first click.
+			# Rows only select; the Track button tracks.
+			b.pressed.connect(select_mission.bind(id))
 			b.focus_entered.connect(select_mission.bind(id))
 			_chains_box.add_child(b)
 			mission_buttons[id] = b

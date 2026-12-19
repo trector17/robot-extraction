@@ -87,7 +87,7 @@ func _test_disabled(dt: Node) -> void:
 		DevTools._debug_build_override = 1
 		check(DevTools.gate_reason() == "flag", "debug build: dev_tools.flag beside the exe opens the gate")
 		DevTools._debug_build_override = 0
-		check(DevTools.gate_reason() == "", "release build: gate stays closed even with dev_tools.flag")
+		check(DevTools.gate_reason() == "flag", "release build: dev_tools.flag beside the exe still opens the gate (Tyler 12/19; --dev does not)")
 		DevTools._debug_build_override = -1
 		if not had_flag:
 			DirAccess.remove_absolute(flag)

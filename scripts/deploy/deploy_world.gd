@@ -883,6 +883,9 @@ func _build_raid_clock() -> void:
 		else:
 			_clock_banner("LINK FAILING\n%s left in the raid" % RaidClock.fmt(secs), 4.0)
 			log_msg("Uplink failing: %s left. Get to an open lift or lose everything." % RaidClock.fmt(secs)))
+	raid_clock.low_time.connect(func(secs: float) -> void:
+		_clock_banner("%d SECONDS LEFT\nThe link drops at 0:00. Open the raid timer (Left Alt) for the clock" % int(round(secs)), 3.5)
+		log_msg("Link failing: %s left in the raid." % RaidClock.fmt(secs)))
 	# playtest 2 (RAID-1): a lift called too late can't arrive, so warn and refuse.
 	raid_clock.last_call_warning.connect(func(secs: float) -> void:
 		_clock_banner("LAST LIFT CALL\n%s to call a Red Yard lift" % RaidClock.fmt(secs), 4.0)

@@ -119,12 +119,14 @@ func _ready() -> void:
 static func gate_reason() -> String:
 	if _forced:
 		return "forced"
-	# Release exports (the public download) never open the gate, whatever the
-	# command line or flag file says: god mode, credits and the inbox bridge
-	# must not be reachable there. Debug builds: the editor binary
-	# (Playtest.bat / F5) or an exe exported with the debug template.
+	# Release exports (the public download): only a dev_tools.flag file beside
+	# the exe opens the gate (Tyler 12/19, he playtests from the release). The
+	# release zip never ships that file, and --dev does nothing there. Debug
+	# builds (Playtest.bat / F5, or an exe with the debug template) also
+	# accept --dev.
+	var flag_here := FileAccess.file_exists(OS.get_executable_path().get_base_dir().path_join(FLAG_FILE))
 	if not _is_debug_build():
-		return ""
+		return "flag" if flag_here else ""
 	if OS.has_feature("editor") and EngineDebugger.is_active():
 		return "editor"
 	var args: Array = []
@@ -132,7 +134,7 @@ static func gate_reason() -> String:
 	args.append_array(OS.get_cmdline_args())
 	if "--dev" in args:
 		return "--dev"
-	if FileAccess.file_exists(OS.get_executable_path().get_base_dir().path_join(FLAG_FILE)):
+	if flag_here:
 		return "flag"
 	return ""
 

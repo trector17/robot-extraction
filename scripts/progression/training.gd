@@ -258,7 +258,22 @@ static func group_done(g: String) -> int:
 	return n
 
 
+## One-time migration (reviewer, 12/19): the board grew from 10 to ~28 missions.
+## A pilot who had already raided or cleared the old "link" step has seen
+## training, so don't reopen it with the new missions.
+static func _migrate_legacy() -> void:
+	var st := _state()
+	if bool(st.get("v2", false)):
+		return
+	st["v2"] = true
+	if GameState.runs > 0 or (st["done"] as Array).has("link"):
+		for i in ids():
+			if not (st["done"] as Array).has(i):
+				(st["done"] as Array).append(i)
+
+
 static func is_done(id: String) -> bool:
+	_migrate_legacy()
 	if (_state()["done"] as Array).has(id):
 		return true
 	# A pilot who has already raided has linked in.

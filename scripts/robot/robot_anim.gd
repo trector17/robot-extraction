@@ -706,6 +706,8 @@ func _leg_type() -> String:
 ## Gait-driven targets for the upper body (bob, sway, lean), the hip drop
 ## that keeps a stance foot planted, and idle life (breathing, look-arounds).
 func _body_motion(delta: float, stride: float, abs_speed: float) -> void:
+	if delta <= 0.0:
+		return  # time_scale 0: dividing by delta would poison the springs with NaN
 	var b := root.global_transform.basis
 	var yaw := atan2(b.z.x, b.z.z)
 	var dyaw := wrapf(yaw - _yaw_last, -PI, PI)

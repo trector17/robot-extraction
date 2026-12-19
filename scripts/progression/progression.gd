@@ -136,7 +136,7 @@ static func award_xp(amount: int) -> int:
 	var after := level()
 	for lv in range(before + 1, after + 1):
 		events.leveled_up.emit(lv)
-		if toasts_enabled:
+		if toasts_enabled and not ToastGate.is_held():  # end of a raid: LevelUpScreen shows it
 			LevelToast.show_level(lv)
 	# C91: past Lv30 the same XP climbs Link Sync ranks. Several ranks from one
 	# award get one toast (the last), so a huge award can't flood the screen.

@@ -19,7 +19,7 @@ static func show_level(lv: int) -> LevelToast:
 		return null
 	var t := LevelToast.new()
 	t.level = lv
-	tree.root.add_child.call_deferred(t)
+	ToastGate.add(t)
 	return t
 
 
@@ -32,7 +32,7 @@ static func show_sync(r: int, gained: int = 1) -> LevelToast:
 	t.level = Progression.max_level()
 	t.sync_rank = r
 	t.sync_gained = maxi(1, gained)
-	tree.root.add_child.call_deferred(t)
+	ToastGate.add(t)
 	return t
 
 

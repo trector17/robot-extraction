@@ -7,14 +7,107 @@ extends RefCounted
 static var _cache := {}
 
 
+## Box with rounded edges. `bevel` is the edge radius in metres; it is
+## clamped to a third of the smallest side so thin plates stay valid.
+## Since the graphics pass the edges are real rounded fillets with smooth
+## normals (`segments` steps per 45 degrees; -1 = 2 on parts bigger than
+## 15 cm, else 1), so armour catches a soft highlight along every edge
+## instead of reading as a flat-shaded box. Same footprint as before.
+static func bevel_box(size: Vector3, bevel: float = -1.0, segments: int = -1) -> ArrayMesh:
+	var s := size.abs()
+	var smin := minf(minf(s.x, s.y), s.z)
+	if bevel < 0.0:
+		bevel = smin * 0.14
+	bevel = clampf(bevel, 0.0, smin * 0.33)
+	if segments < 0:
+		segments = 2 if maxf(maxf(s.x, s.y), s.z) > 0.15 and bevel > 0.006 else 1
+	if bevel <= 0.0005:
+		segments = 0
+	var key := "bb%.3f_%.3f_%.3f_%.3f_%d" % [s.x, s.y, s.z, bevel, segments]
+	if _cache.has(key):
+		return _cache[key]
+	var h := s * 0.5
+	var ih := h - Vector3.ONE * bevel if segments > 0 else h
+	# Sample positions along one face axis: the flat middle plus the fillet
+	# steps, spaced by angle (tan) so the curve is even.
+	var steps: Array[float] = []
+	for k in range(segments, 0, -1):
+		steps.append(tan(PI * 0.25 * float(k) / float(segments)))
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for axis in 3:
+		var ua := (axis + 1) % 3
+		var va := (axis + 2) % 3
+		var uc := _axis_samples(ih[ua], bevel, steps)
+		var vc := _axis_samples(ih[va], bevel, steps)
+		for sgn in [-1.0, 1.0]:
+			var fn := Vector3.ZERO
+			fn[axis] = sgn
+			var grid: Array = []
+			for vi in vc.size():
+				var row: Array = []
+				for ui in uc.size():
+					var q := Vector3.ZERO
+					q[axis] = sgn * h[axis]
+					q[ua] = uc[ui]
+					q[va] = vc[vi]
+					var inner := q.clamp(-ih, ih)
+					var d := q - inner
+					var n := d.normalized() if d.length() > 0.000001 else fn
+					row.append([inner + n * bevel if segments > 0 else q, n if segments > 0 else fn])
+				grid.append(row)
+			for vi in vc.size() - 1:
+				for ui in uc.size() - 1:
+					var a: Array = grid[vi][ui]
+					var b: Array = grid[vi][ui + 1]
+					var c: Array = grid[vi + 1][ui + 1]
+					var d2: Array = grid[vi + 1][ui]
+					_tri_n(st, a, b, c, fn)
+					_tri_n(st, a, c, d2, fn)
+	var m := st.commit()
+	_cache[key] = m
+	return m
+
+
+static func _axis_samples(ihv: float, bevel: float, steps: Array[float]) -> Array[float]:
+	var out: Array[float] = []
+	for t in steps:
+		out.append(-ihv - bevel * t)
+	out.append(-ihv)
+	out.append(ihv)
+	for i in range(steps.size() - 1, -1, -1):
+		out.append(ihv + bevel * steps[i])
+	if steps.is_empty():
+		out = [-ihv, ihv]
+	return out
+
+
+## Triangle with per-vertex smooth normals; winding fixed against `fn`.
+static func _tri_n(st: SurfaceTool, a: Array, b: Array, c: Array, fn: Vector3) -> void:
+	var pa: Vector3 = a[0]
+	var pb: Vector3 = b[0]
+	var pc: Vector3 = c[0]
+	if (pb - pa).cross(pc - pa).length_squared() < 1e-14:
+		return
+	if (pb - pa).cross(pc - pa).dot(fn) > 0.0:
+		var t := b
+		b = c
+		c = t
+	for v in [a, b, c]:
+		st.set_normal(v[1])
+		st.add_vertex(v[0])
+
+
+## Flat-shaded chamfered box (the pre-graphics-pass bevel_box): 44
+## triangles, for distant scenery where the rounded version costs too much.
 ## Box with chamfered edges. `bevel` is the chamfer width in metres; it is
 ## clamped to a third of the smallest side so thin plates stay valid.
-static func bevel_box(size: Vector3, bevel: float = -1.0) -> ArrayMesh:
+static func chamfer_box(size: Vector3, bevel: float = -1.0) -> ArrayMesh:
 	var s := size.abs()
 	if bevel < 0.0:
 		bevel = minf(minf(s.x, s.y), s.z) * 0.14
 	bevel = clampf(bevel, 0.0, minf(minf(s.x, s.y), s.z) * 0.33)
-	var key := "bb%.3f_%.3f_%.3f_%.3f" % [s.x, s.y, s.z, bevel]
+	var key := "cb%.3f_%.3f_%.3f_%.3f" % [s.x, s.y, s.z, bevel]
 	if _cache.has(key):
 		return _cache[key]
 	var h := s * 0.5
@@ -100,7 +193,7 @@ static func tread(radius: float) -> ArrayMesh:
 		return _cache[key]
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var block := bevel_box(Vector3(0.166, 0.048, 0.074), 0.008)
+	var block := bevel_box(Vector3(0.166, 0.048, 0.074), 0.008, 1)
 	for i in 16:
 		var angle := TAU * i / 16.0
 		for side in [-1, 1]:

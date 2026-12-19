@@ -166,6 +166,8 @@ func _freeform_checks() -> void:
 		for key in ["spawn_spots", "container_spots", "patrol_points", "crate_spots"]:
 			for s in info[key]:
 				for h in info.get("hills", []):
+					if bool(h.get("walkable", false)):
+						continue   # relief hills are walkable ground
 					if Vector2((s["pos"] as Vector3).x - (h["pos"] as Vector3).x, (s["pos"] as Vector3).z - (h["pos"] as Vector3).z).length() < float(h["radius"]) * 0.9:
 						in_hill += 1
 		check(in_hill == 0, "%s: no spawn/loot/patrol spot inside a hill (%d)" % [map_id, in_hill])
@@ -211,10 +213,21 @@ func _freeform_checks() -> void:
 			check(names.has(String(spc.get("name", ""))), "%s: set piece %s placed" % [map_id, spc.get("name", "")])
 		# AI / loot spots never inside cliffs or water
 		var spot_bad := 0
+		var level_bad := 0
 		for key in ["spawn_spots", "container_spots", "patrol_points"]:
 			for s in info[key]:
+				if s.get("level", false):
+					# 12-18 multi-level: off-ground spots sit on a real floor
+					var lp: Vector3 = s["pos"]
+					var lh := _ray(space, lp + Vector3(0, 2.4, 0), lp + Vector3(0, -1.5, 0))
+					if lh.is_empty() or absf((lh["position"] as Vector3).y - lp.y) > 0.8:
+						level_bad += 1
+						print("  INFO  level spot %s (%s) floor hit %s" % [lp, s.get("building", s.get("district", "")), lh.get("position", "none")])
+					continue
 				if not WorldGen.is_walkable(info, s["pos"], 0.0):
 					spot_bad += 1
+					print("  INFO  %s spot %s not walkable (%s)" % [key, s["pos"], s.get("building", s.get("district", s.get("zone", "")))])
+		check(level_bad == 0, "%s: hangar / storey / deck spots all stand on a floor (%d bad)" % [map_id, level_bad])
 		check(spot_bad == 0, "%s: spawn, container and patrol spots are all on walkable ground (%d bad)" % [map_id, spot_bad])
 		# reachability from the drop zone over the occupancy grid
 		var reach := _flood(info["nav"], spawn)
@@ -224,10 +237,14 @@ func _freeform_checks() -> void:
 				unreached.append(it[0])
 		check(unreached.is_empty(), "%s: everything important is reachable from the drop zone %s" % [map_id, unreached])
 		var ss_ok := 0
+		var ss_n := 0
 		for s in info["spawn_spots"]:
+			if s.get("level", false):
+				continue   # off-ground: levels_test drives up to them
+			ss_n += 1
 			if _reached_near(info["nav"], reach, s["pos"], 3.0):
 				ss_ok += 1
-		var frac := float(ss_ok) / maxf(1.0, float((info["spawn_spots"] as Array).size()))
+		var frac := float(ss_ok) / maxf(1.0, float(ss_n))
 		check(frac > 0.97, "%s: %.0f%% of enemy spawn spots reachable" % [map_id, frac * 100.0])
 		world.queue_free()
 		await _frames(2)
@@ -378,7 +395,10 @@ func _run() -> void:
 	# 6. node budget
 	var nodes := _count(world) - 1
 	print("  INFO  nodes created: %d" % nodes)
-	check(nodes < NODE_BUDGET, "node count under budget (%d < %d)" % [nodes, NODE_BUDGET])
+	# 12-18 big maps: grass / scatter MultiMesh chunks grow with map area, so the
+	# budget grows linearly with half_size past the original 240 m (2998 nodes at 480 m).
+	var budget := int(NODE_BUDGET * maxf(1.0, float(MapDB.get_map(map_id).get("half_size", 240)) / 240.0))
+	check(nodes < budget, "node count under budget (%d < %d)" % [nodes, budget])
 
 	# 7. physics checks
 	await _frames(3)
@@ -430,12 +450,23 @@ func _run() -> void:
 			var hit_r := _ray(space, from - side * 1.0, to - side * 1.0)
 			if not hit.is_empty() or not hit_l.is_empty() or not hit_r.is_empty():
 				door_bad += 1
+				var bh: Dictionary = hit if not hit.is_empty() else (hit_l if not hit_l.is_empty() else hit_r)
+				print("  INFO  door of %s at %s blocked at %s by %s" % [b["name"], dp, bh["position"], (bh["collider"] as Node).get_parent().name + "/" + (bh["collider"] as Node).name])
 	check(door_total > 0 and door_bad == 0, "all %d doors passable 2 m wide at y=1.2 (%d blocked)" % [door_total, door_bad])
 	# walls really block: a ray through a building corner region hits
+	# (a partition wall may stand on the centre line: try a few spots)
 	var b0: Dictionary = blds[0]
-	var c0: Vector3 = b0["center"]
-	var hit_b := _ray(space, c0 + Vector3(0, 30, 0), c0 + Vector3(0, -1, 0))
-	check(not hit_b.is_empty() and (hit_b["position"] as Vector3).y < 0.5, "roof has no collision (ray from above reaches the floor)")
+	for bb in blds:
+		if String(bb.get("type", "")) != "tower":   # towers have walkable floors above
+			b0 = bb
+			break
+	var roof_ok := false
+	for off in [Vector3.ZERO, Vector3(1.6, 0, 1.6), Vector3(-1.6, 0, -1.6), Vector3(1.6, 0, -1.6)]:
+		var c0: Vector3 = (b0["center"] as Vector3) + Basis(Vector3.UP, float(b0["rot"])) * off
+		var hit_b := _ray(space, c0 + Vector3(0, 30, 0), c0 + Vector3(0, -1, 0))
+		if not hit_b.is_empty() and (hit_b["position"] as Vector3).y < (b0["center"] as Vector3).y + 0.5:
+			roof_ok = true
+	check(roof_ok, "roof has no collision (ray from above reaches the floor)")
 	var hit_g := _ray(space, Vector3(spawn.x, 5, spawn.z), Vector3(spawn.x, -5, spawn.z))
 	check(not hit_g.is_empty(), "ground collision exists at spawn")
 

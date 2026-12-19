@@ -81,7 +81,9 @@ func rebuild() -> void:
 ## Ring radius at angle `a`: a rounded square MARGIN past a map of
 ## half-side `h`, so pieces at the diagonals clear the corners too.
 static func ring_r(a: float, h: float) -> float:
-	return (h + MARGIN) / maxf(absf(sin(a)), absf(cos(a)))
+	# Reviewer 12/19: the ring's inner pieces sit at 0.88 of this radius, so on
+	# the 2x maps (h=480) a fixed MARGIN left them inside the playable square.
+	return (h * 1.14 + MARGIN) / maxf(absf(sin(a)), absf(cos(a)))
 
 
 ## The whole skyline as one mesh, in map space around the map of half-side

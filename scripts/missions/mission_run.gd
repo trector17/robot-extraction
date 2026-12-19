@@ -167,7 +167,7 @@ func _start_step(e: Dictionary) -> void:
 func _site(kind: String, text: String, pos: Vector3, radius: float, hold: float, e: Dictionary) -> MissionSite:
 	var site := MissionSite.create(kind, text, radius, hold)
 	world.add_child(site)
-	site.global_position = Vector3(pos.x, 0.0, pos.z)
+	site.global_position = Vector3(pos.x, WorldGen.surface_at(pos), pos.z)  # relief-aware: not under a hill
 	site.used.connect(_on_site_used.bind(e))
 	return site
 

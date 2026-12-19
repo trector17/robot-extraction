@@ -282,6 +282,8 @@ func _pick_spot(spots: Array, zone_id: String) -> Vector3:
 		good = spots.filter(func(v: Vector3) -> bool: return v.distance_to(pp) >= spawn_clearance)
 	if good.size() > 0:
 		var v: Vector3 = good[rng.randi() % good.size()]
+		if absf(v.y) > 1.5:
+			return v   # 12-18: storey / hangar / deck spot: no jitter off the edge
 		return v + Vector3(rng.randf_range(-2, 2), 0, rng.randf_range(-2, 2))
 	return _random_in_zone(zone_id)
 
@@ -392,7 +394,7 @@ func _make_enemy(type_id: String, entry: Dictionary, zone_id: String, pos: Vecto
 	if boss:
 		_make_big(e, float(entry.get("scale", 1.35)))
 	pos = clear_spot(pos)  # Tyler 12/18: never inside a wall (phantom scanner dots)
-	e.position = Vector3(pos.x, 0.3, pos.z)
+	e.position = Vector3(pos.x, WorldGen.surface_y(_world_dict(), pos) + 0.3, pos.z)  # 12-18: hills, hangars, storeys (pos.y = level hint)
 	e.rotation.y = rng.randf_range(-PI, PI)
 	e.use_steering = true
 	# Pocket loot table key (Loot.enemy_table): bosses roll the boss table.
@@ -725,9 +727,9 @@ func _wave_origin(p: Robot, dmin: float, dmax: float) -> Vector3:
 		var a := rng.randf_range(0, TAU)
 		var d := rng.randf_range(dmin, dmax)
 		var pos := p.global_position + Vector3(cos(a), 0, sin(a)) * d
-		pos.y = 0.0
 		if absf(pos.x) > half or absf(pos.z) > half:
 			continue
+		pos.y = WorldGen.ground_height(_world_dict(), pos)  # 12-18: on the hill / in the canyon
 		# Tyler 12/18 (phantom red dots): a blocked sight line also means
 		# "inside a building / cliff rock / container stack", and a wave
 		# spawned there sat in the wall, on the scanner but never seen.
@@ -941,7 +943,7 @@ func spawn_rival(profile_index: int = -1, pos: Vector3 = Vector3.INF, jackpot: V
 	else:
 		r.setup(_profile_loadout(prof), "rival_%d" % rivals_spawned, lo_v is String and lo_v == "junkyard")
 	_maybe_jackpot(r, jackpot)
-	r.position = Vector3(pos.x, 0.3, pos.z)
+	r.position = Vector3(pos.x, WorldGen.surface_y(_world_dict(), pos) + 0.3, pos.z)  # 12-18: ground height
 	r.rotation.y = rng.randf_range(-PI, PI)
 	r.set_meta("zone", MapDB.zone_at(map_id, pos))
 	r.set_meta("base_detect", r.detect_range)

@@ -112,7 +112,7 @@ func _build_card() -> void:
 	_card.anchor_bottom = 0.5
 	_card.offset_left = 16.0
 	_card.offset_right = 16.0 + 400.0
-	_card.offset_top = -10.0
+	_card.offset_top = -24.0
 	_card.custom_minimum_size = Vector2(400, 0)
 	var v := VBoxContainer.new()
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE

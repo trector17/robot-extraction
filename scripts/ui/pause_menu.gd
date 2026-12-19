@@ -545,7 +545,7 @@ func _tab_gameplay() -> Control:
 	_slider(v, "ui_scale", "UI scale", Settings.UI_SCALE_MIN, Settings.UI_SCALE_MAX, 0.05, _pct)
 	_slider(v, "hud_opacity", "HUD opacity", 0.3, 1.0, 0.05, _pct)
 	_toggle(v, "show_hints", "Show control hints")
-	_toggle(v, "show_compass", "Show compass strip", "Heading tape under the raid clock with live exits, tracked objectives, pinged loot and your wreck.")
+	_toggle(v, "show_compass", "Show compass strip", "Heading tape at the top of the screen with live exits, tracked objectives, pinged loot and your wreck.")
 	_toggle(v, "edge_chevrons", "Off-screen target chevrons", "Chevrons around the reticle point to the nearest exit, your wreck and tracked objectives when they are off screen.")
 	_toggle(v, "show_fps", "Show FPS counter")
 	_toggle(v, "show_build_stamp", "Show build stamp", "Faint version, commit and profile in the bottom-right corner, so screenshots say which build they came from. F8 saves a bug report on any screen.")

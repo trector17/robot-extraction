@@ -10,6 +10,7 @@ extends Node3D
 ## see aim_transform.
 
 const ControlsConfig := preload("res://scripts/input/controls_config.gd")
+const OpticZoom := preload("res://scripts/input/optic_zoom.gd")
 
 ## Render layer 11. The player's own chassis/core meshes live ONLY on this
 ## layer; the headset camera's cull_mask leaves it out.
@@ -39,6 +40,8 @@ var aim_transform := Transform3D()    # un-shaken view used for aiming
 var tp_lateral: float = 0.9
 var fp_pitch_floor: float = -1.2
 var body_size := Vector3(1.9, 2.4, 1.5)
+
+var zoom: float = 1.0                 # optic magnification (PlayerRobot.zoom)
 
 var _cam: Dictionary = {}
 var _loco: Dictionary = {}
@@ -237,6 +240,7 @@ func update_view(delta: float, yaw: float, pitch: float, h_speed: float, boostin
 	aim_transform = fp_xf if s <= 0.0 else (tp_xf if s >= 1.0 else fp_xf.interpolate_with(tp_xf, s))
 
 	# --- feel layers
+	# Rotational kicks shrink with the zoom, so they look the same size on screen.
 	var fx_scale := _c("shake_scale", 1.0)
 	var fp_w := 1.0 - s
 	var bob := _bob(delta, h_speed) * fp_w
@@ -254,8 +258,8 @@ func update_view(delta: float, yaw: float, pitch: float, h_speed: float, boostin
 
 	var view := aim_transform
 	var local_rot := Basis.from_euler(Vector3(
-		_recoil.x + droop * _c("droop_pitch", -0.42) + sh_rot.x,
-		_recoil.y + sh_rot.y,
+		(_recoil.x + sh_rot.x) / zoom + droop * _c("droop_pitch", -0.42),
+		(_recoil.y + sh_rot.y) / zoom,
 		bob.y + droop * _c("droop_roll", 0.12) + sh_rot.z))
 	view.basis = view.basis * local_rot
 	var offset := Vector3(sh_pos.x, sh_pos.y + bob.x - droop * _c("droop_drop", 0.18), -_punch)
@@ -270,11 +274,15 @@ func update_view(delta: float, yaw: float, pitch: float, h_speed: float, boostin
 	_apply_lens(s)
 
 
+func set_zoom(z: float) -> void:
+	zoom = maxf(1.0, z)
+	_apply_lens(smoothstep(0.0, 1.0, view_blend))
+
 
 func _apply_lens(s: float) -> void:
 	if camera == null:
 		return
-	camera.fov = lerpf(_c("fp_fov", 80.0), _c("tp_fov", 72.0), s) + _fov_kick_total * _c("shake_scale", 1.0)
+	camera.fov = OpticZoom.zoomed_fov(lerpf(_c("fp_fov", 80.0), _c("tp_fov", 72.0), s), zoom) + _fov_kick_total * _c("shake_scale", 1.0) / zoom
 	camera.near = lerpf(_c("fp_near", 0.04), TP_NEAR, s)
 	camera.cull_mask = (ALL_LAYERS & ~OWN_BODY_LAYER) if s < CULL_SWITCH_BLEND else ALL_LAYERS
 

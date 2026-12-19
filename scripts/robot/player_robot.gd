@@ -11,6 +11,7 @@ const ControlsConfig := preload("res://scripts/input/controls_config.gd")
 const PilotCameraScript := preload("res://scripts/input/pilot_camera.gd")
 const PadInputScript := preload("res://scripts/input/pad_input.gd")
 const MeleeMagnet := preload("res://scripts/combat/melee_magnet.gd")
+const OpticZoomScript := preload("res://scripts/input/optic_zoom.gd")
 
 const MOUSE_SENS := 0.0025    # fallback; real value in controls.json input.mouse_sens
 const BOOST_MULT := 1.6       # fallback; controls.json boost.mult
@@ -29,6 +30,7 @@ var pitch: float = -0.05
 var pilot_cam: Node3D          # scripts/input/pilot_camera.gd
 var camera: Camera3D           # the active view camera (headset or drone feed)
 var pad: RefCounted            # scripts/input/pad_input.gd instance
+var zoom := OpticZoomScript.new()  # wheel zoom through a gun's optic
 
 var cargo_parts: Array = []
 ## Full part instances, parallel to cargo_parts (keeps condition/affixes).
@@ -125,7 +127,7 @@ func _input(event: InputEvent) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and _mouse_captured():
-		var sens := ControlsConfig.num("input", "mouse_sens", MOUSE_SENS)
+		var sens := ControlsConfig.num("input", "mouse_sens", MOUSE_SENS) * look_scale()
 		var inv := -1.0 if ControlsConfig.flag("input", "invert_y", false) else 1.0
 		yaw -= event.relative.x * sens
 		pitch = clampf(pitch - event.relative.y * sens * inv, _pitch_min(), _pitch_max())
@@ -139,10 +141,30 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif _input_released and event.is_pressed() and (event is InputEventMouseButton or event is InputEventJoypadButton):
 		_set_released(false)
 		get_viewport().set_input_as_handled()
+	elif can_zoom() and zoom.handle(event):
+		get_viewport().set_input_as_handled()
+
+
+## Wheel zoom: a working gun arm with an optic, and nothing over the view.
+func can_zoom() -> bool:
+	if dead or not input_active() or not OpticZoomScript.has_optic(self):
+		return false
+	var yard := get_tree().get_first_node_in_group("yard") if is_inside_tree() else null
+	var map: Variant = yard.get("minimap") if yard != null else null
+	return not (map is Minimap and is_instance_valid(map) and (map as Minimap).full_open)
+
+
+## Look speed multiplier: a zoomed view turns slower by the same factor.
+func look_scale() -> float:
+	return 1.0 / zoom.value
 
 
 func _set_released(released: bool) -> void:
 	_input_released = released
+	if released:  # pausing freezes the easing: drop the zoom at once
+		zoom.reset()
+		if pilot_cam:
+			pilot_cam.set_zoom(1.0)
 	_capture_mouse(not released)
 
 
@@ -238,7 +260,7 @@ func _physics_process(delta: float) -> void:
 
 func _gamepad_look(delta: float) -> void:
 	aim_friction = PadInputScript.aim_friction(pilot_cam.aim_transform, self)
-	var look: Vector2 = pad.look_delta(delta, aim_friction)
+	var look: Vector2 = pad.look_delta(delta, aim_friction) * look_scale()
 	if look != Vector2.ZERO:
 		yaw -= look.x
 		pitch = clampf(pitch - look.y, _pitch_min(), _pitch_max())
@@ -311,6 +333,8 @@ func is_dashing() -> bool:
 func _update_camera_rig(delta: float) -> void:
 	if pilot_cam == null:
 		return
+	zoom.tick(delta, can_zoom())
+	pilot_cam.zoom = zoom.value
 	var h_speed := Vector2(velocity.x, velocity.z).length()
 	# Switching into the headset while looking steeply down eases the view up
 	# to the headset's pitch floor instead of snapping.

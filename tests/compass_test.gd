@@ -164,10 +164,15 @@ func _in_run() -> void:
 		print("  (no bounty event on this map; objective check skipped)")
 	# Stacking: boss bar / HOT ZONE move under the strip while it shows.
 	await _frames(2)
-	check(is_equal_approx(CompassStrip.stack_offset(w.hud), CompassStrip.H + CompassStrip.GAP), "boss bar / HOT ZONE stack under the strip")
-	var clock := w.hud.get_node_or_null("RaidClockWidget") as Control
+	check(is_equal_approx(CompassStrip.stack_top(w.hud), cs.strip_rect().end.y + CompassStrip.GAP), "boss bar / HOT ZONE stack under the strip")
+	var clock := w.hud.get_node_or_null("RaidClockWidget") as RaidClockWidget
+	check(clock != null, "the run has a raid clock panel")
 	if clock:
-		check(cs.strip_rect().position.y >= clock.offset_bottom, "strip sits below the raid clock")
+		clock.reveal()
+		await _frames(2)
+		check(clock.offset_top >= cs.strip_rect().end.y, "raid clock panel sits below the strip")
+		check(CompassStrip.stack_top(w.hud) >= clock.offset_bottom, "boss bar / HOT ZONE stack under the panel while it shows")
+		clock.tick(60.0)
 	# Hidden under the inventory window.
 	check(w.hud.open_inventory(), "inventory opens")
 	await _frames(2)
@@ -178,7 +183,7 @@ func _in_run() -> void:
 	# Settings toggles.
 	Settings.set_value("show_compass", false, false)
 	await _frames(2)
-	check(cs.visible and CompassStrip.stack_offset(w.hud) == 0.0, "strip off: chevrons stay, nothing stacks under it")
+	check(cs.visible and CompassStrip.stack_top(w.hud) == CompassStrip.TOP, "strip off: chevrons stay, the stack starts in the top slot")
 	Settings.set_value("edge_chevrons", false, false)
 	await _frames(2)
 	check(not cs.visible, "both off: compass hidden")

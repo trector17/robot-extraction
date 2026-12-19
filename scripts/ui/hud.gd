@@ -51,16 +51,15 @@ const BOOT_TIME := 1.5
 const LOW_INTEGRITY := 0.3
 const HEAT_REDLINE := 85.0
 const ROW_FLASH_TIME := 0.5
-const BANNER_MARGIN := 260.0  # C16: centre banner keeps clear of the screen edges and the corner minimap
+const BANNER_MARGIN := 260.0  # C16: centre banner keeps clear of the screen edges
 const AIM_RAY_LEN := 250.0
 const MAX_REAL_DELTA := 0.1
 const SPREAD_PER_SPEED := 18.0     # px of reticle spread at full move speed
 const SPREAD_BOOST := 12.0
 const SPREAD_SMOOTH := 12.0
 # C18 run log: every line gets a category with its own colour, glyph and
-# lifetime, so rules and warnings outlast weather chatter. The log column
-# stops short of the ability widget and its OVERDRIVE status label (drawn
-# up to ~125 px left of the slot) at the narrowest (1600 px) canvas.
+# lifetime, so rules and warnings outlast weather chatter. The log sits in
+# the top-right block, under the cargo line (playtest 12/18).
 const LOG_WIDTH := 410.0
 const LOG_FADE_SECONDS := 0.75
 const LOG_LINES := 2          # live lines on screen
@@ -111,7 +110,7 @@ var objective_label: Label
 var prompt_label: Label
 var center_label: Label
 var center_sub_label: Label       # banner detail lines (smaller, wraps): C16
-var top_right_box: VBoxContainer  # objective + cargo block; the corner minimap sits under it (C16)
+var top_right_box: VBoxContainer  # objective + cargo block, with the run log under it
 var log_box: VBoxContainer
 var log_history: Array = []       # C18: [{text, cat, t}] newest last, for the hold-L scroll-back
 var log_history_panel: PanelContainer
@@ -274,6 +273,7 @@ func _build() -> void:
 	var tr := VBoxContainer.new()
 	tr.name = "TopRight"
 	tr.custom_minimum_size = Vector2(414, 0)
+	tr.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	top_right_box = tr
 	add_child(tr)
 	_place(tr, Control.PRESET_TOP_RIGHT, Vector2(-430, 16))
@@ -332,18 +332,14 @@ func _build() -> void:
 	center_sub_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	banner.add_child(center_sub_label)
 
-	# Message log (bottom left). C18: fixed width with wrapping lines, so it
-	# never runs behind the ability widget or into the controls hint (RUST-7);
-	# it grows upward from a fixed bottom edge.
+	# Message log: last in the top-right block, so it follows the objective
+	# and cargo lines down and shares their edges (playtest 12/18).
 	log_box = VBoxContainer.new()
 	log_box.name = "RunLog"
 	log_box.custom_minimum_size = Vector2(LOG_WIDTH, 0)
-	log_box.alignment = BoxContainer.ALIGNMENT_END
 	log_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	log_box.add_theme_constant_override("separation", 2)
-	add_child(log_box)
-	_place(log_box, Control.PRESET_BOTTOM_LEFT, Vector2(16, -24))
-	log_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	top_right_box.add_child(log_box)
 	_build_log_history()
 	_log_t0 = Time.get_ticks_msec()
 	_ensure_log_action()
@@ -625,9 +621,7 @@ func _build_log_history() -> void:
 	log_history_panel.add_theme_stylebox_override("panel", _hud_box(Color(0.02, 0.05, 0.07, 0.82), Color(0.35, 0.95, 1.0, 0.45)))
 	log_history_panel.custom_minimum_size = Vector2(LOG_WIDTH, 0)
 	log_history_panel.visible = false
-	add_child(log_history_panel)
-	_place(log_history_panel, Control.PRESET_BOTTOM_LEFT, Vector2(16, -24))
-	log_history_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	top_right_box.add_child(log_history_panel)
 	_log_history_box = VBoxContainer.new()
 	_log_history_box.add_theme_constant_override("separation", 2)
 	log_history_panel.add_child(_log_history_box)
@@ -654,12 +648,43 @@ func _fill_log_history() -> void:
 	if log_history.is_empty():
 		_log_history_box.add_child(_label("Nothing logged yet.", 14, Color(0.7, 0.7, 0.7)))
 		return
-	for i in range(maxi(0, log_history.size() - LOG_HISTORY_SHOWN), log_history.size()):
+	# Newest first while they fit above the gadget belt and the controls hint.
+	var room := _log_history_room()
+	var first := _log_history_box.get_child_count()
+	for i in range(log_history.size() - 1, maxi(0, log_history.size() - LOG_HISTORY_SHOWN) - 1, -1):
 		var e: Dictionary = log_history[i]
 		var secs := int(e["t"]) / 1000
 		var l := _log_line("%d:%02d  %s" % [secs / 60, secs % 60, e["text"]], String(e["cat"]), 14)
 		l.custom_minimum_size.x = LOG_WIDTH - 24.0
+		room -= _log_text_height(l)
+		if room < 0.0:
+			l.free()
+			break
 		_log_history_box.add_child(l)
+		_log_history_box.move_child(l, first)
+	head.text = "RUN LOG · last %d lines · release L / L3 to close" % (_log_history_box.get_child_count() - first)
+
+
+## Pixels left for history lines between the panel's header and whatever sits
+## under the block (gadget belt, controls hint).
+func _log_history_room() -> float:
+	var top := cargo_label.get_global_rect().end.y + 4.0
+	var left := top_right_box.get_global_rect().position.x
+	var bottom := get_viewport().get_visible_rect().size.y - 16.0
+	for n in ["GadgetBeltWidget", "ControlsHint"]:
+		var c := get_node_or_null(n) as Control
+		if c != null and c.get_global_rect().end.x > left:
+			bottom = minf(bottom, c.get_global_rect().position.y)
+	var used := 24.0  # panel margins + slack
+	for c in _log_history_box.get_children():
+		used += _log_text_height(c as Label) if c is Label else 24.0
+	return bottom - top - used - 8.0
+
+
+## Wrapped height of a log line (plus the row gap) before it is laid out.
+func _log_text_height(l: Label) -> float:
+	var w := LOG_WIDTH - 24.0 - 32.0  # row, less its bar / chip margins
+	return l.get_theme_font("font").get_multiline_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, w, l.get_theme_font_size("font_size")).y + 4.0
 
 
 func show_log_history(on: bool) -> void:

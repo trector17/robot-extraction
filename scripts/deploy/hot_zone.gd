@@ -7,7 +7,7 @@ extends Node
 ## (LootInteract.give_drops, PlayerRobot wreck salvage) and kills and
 ## searches earn xp_mult XP (RunTracker "HOT ZONE bonus" debrief line).
 ##
-## This node is the deployment side: the HUD strip under the raid clock
+## This node is the deployment side: the HUD strip under the compass
 ## (alert meter, the payout while hot), the banner and the log lines.
 ## DeployWorld: HotZone.attach(self) once the director and HUD exist.
 
@@ -58,7 +58,8 @@ static func _mult(v: float) -> String:
 	return s.trim_suffix(".")
 
 
-## HUD strip under the raid clock (below the boss bar while one shows).
+## HUD strip under the compass (below the raid clock panel and the boss bar
+## while those show).
 ## Cold: a small alert meter once the alert climbs, so the player learns
 ## where HOT starts and what it pays. Hot: a hazard-striped HOT ZONE plate
 ## with the payout, pulsing (steady with Reduce flashing).
@@ -67,8 +68,6 @@ class Badge:
 
 	const W := 420.0           # RaidClockWidget.W
 	const H := 36.0
-	const TOP := 100.0         # under the raid clock (12 + 82 + 6)
-	const BOSS_TOP := 194.0    # under the boss bar (BossBar.TOP + H + 6)
 	const SHOW_PCT := 20.0     # cold meter appears at this alert
 	const C_HOT := Color(1.0, 0.38, 0.12)
 	const C_EMBER := Color(1.0, 0.78, 0.2)
@@ -85,7 +84,7 @@ class Badge:
 		set_anchors_preset(Control.PRESET_CENTER_TOP)
 		offset_left = -W * 0.5
 		offset_right = W * 0.5
-		_place(TOP)
+		_place(CompassStrip.stack_top(get_parent()))
 
 	func _place(top: float) -> void:
 		offset_top = top
@@ -100,7 +99,7 @@ class Badge:
 		if not visible:
 			return
 		var boss := get_parent().get_node_or_null("BossBar") as Control if get_parent() else null
-		_place((BOSS_TOP if boss != null and boss.visible else TOP) + CompassStrip.stack_offset(get_parent()))  # C105
+		_place(boss.offset_bottom + CompassStrip.GAP if boss != null and boss.visible else CompassStrip.stack_top(get_parent()))  # C105
 		queue_redraw()
 
 	func _draw() -> void:

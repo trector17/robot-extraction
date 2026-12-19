@@ -81,8 +81,8 @@ static func run(t: Node, hub: Hub) -> void:
 	t.check(LootVault.tool_charges("arc_cutter") == arc0 - 1 and LootVault.vault.size() == 1, "opening spends one charge and removes the crate")
 	t.check(LootVault.stash_part_ids().size() > stash0 or HubState.credits > cred0, "the loot is banked (parts / credits)")
 	t.check(await _wait(t, func() -> bool: return wb.loot_root.get_child_count() >= 1, 30), "loot pops out onto the bench mat")
-	# Picking a stronger tool than needed uses that tool, not the weakest.
-	LootVault.add_crate(1)
+	# Picking the tool that fits the crate tier uses that tool and keeps the others (Tyler 12/19: tools are exact-tier).
+	LootVault.add_crate(2)
 	var pry0 := LootVault.tool_charges("pry_bar")
 	var arc1 := LootVault.tool_charges("arc_cutter")
 	var r1 := HomeWorkbench.open_with(LootVault.vault.size() - 1, "arc_cutter")

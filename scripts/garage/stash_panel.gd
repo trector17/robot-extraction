@@ -1,6 +1,7 @@
 extends VBoxContainer
-## The stash: every owned part as a card in a scrolling grid, with type
-## filters, sort order and a name search. Emits card signals; the garage
+## The stash: every spare part as a card in a scrolling grid, with type
+## filters, sort order and a name search. Parts fitted to a robot are left
+## out, except in the workshop, where the active robot's can be worked on. Emits card signals; the garage
 ## decides what a click means (fit in build mode, select in workshop mode).
 
 signal card_clicked(uid: String)
@@ -20,6 +21,9 @@ var search: String = ""
 var focus_uid: String = ""
 ## Returns the slot that clicks fit into (for tooltip comparisons).
 var selected_slot_getter: Callable = func() -> String: return ""
+
+## Returns true while fitted parts should be listed too (workshop).
+var show_fitted_getter: Callable = func() -> bool: return false
 
 var title_l: Label
 var hint_l: Label
@@ -160,19 +164,21 @@ func refresh() -> void:
 	# C34: a pad-focused card keeps focus across the rebuild.
 	var fo := get_viewport().gui_get_focus_owner() if is_inside_tree() else null
 	var refocus := String(fo.get("uid")) if fo != null and fo.get_parent() == grid else ""
+	var refocus_at := fo.get_index() if refocus != "" else 0
 	for c in grid.get_children():
 		grid.remove_child(c)
 		c.queue_free()
 	cards.clear()
 	var sel_slot := String(selected_slot_getter.call())
-	var list := Logic.stash(filter, sort)
-	var total := GameState.inventory.size()
+	var fitted := bool(show_fitted_getter.call())
+	var list := Logic.stash(filter, sort, fitted)
+	var total := Logic.stash("all", sort, fitted).size()
 	# C37: parts stored inside a stashed chassis stay listed, marked IN HOLD.
 	var held_uids := {}
 	for h in Logic.held(filter, sort):
 		held_uids[String(h["uid"])] = true
 		list.append(h)
-	var key := filter + "|" + sort
+	var key := "%s|%s|%s" % [filter, sort, fitted]
 	if key == _order_key:
 		list = Logic.keep_order(list, _order)
 	_order_key = key
@@ -214,5 +220,8 @@ func refresh() -> void:
 	# Rebuilding the grid can snap the scroll to the top: put it back (C21).
 	if keep_scroll > 0:
 		scroll.set_deferred("scroll_vertical", keep_scroll)
+	if refocus != "" and not cards.has(refocus) and not cards.is_empty():
+		# The focused part was fitted and left the list: focus what took its place.
+		refocus = String(grid.get_child(mini(refocus_at, grid.get_child_count() - 1)).get("uid"))
 	if refocus != "" and cards.has(refocus) and (cards[refocus] as Control).focus_mode != Control.FOCUS_NONE:
 		(cards[refocus] as Control).call_deferred("grab_focus")

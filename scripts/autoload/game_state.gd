@@ -31,7 +31,8 @@ var scrap: int = 0
 var runs: int = 0
 var extracts: int = 0
 var scrap_banked: int = 0       # lifetime Scrap banked from extracted runs (contracts)
-var last_report: String = ""
+var last_report: String = ""   # full LAST RUN text (base board, plaza talk)
+var last_run_brief: Dictionary = {}  # {extracted, items, scrap, junk}: hub arrival one-liner (hub_report)
 var deploying_junk: bool = false  # set by the garage just before deploying
 # gadgets: spare gadgets {id: count} and the 4-slot belt [{id, count}] (scripts/gadgets/gadget_stock.gd)
 var gadgets: Dictionary = {}
@@ -263,16 +264,27 @@ const LOCKED_WHY := "Locked: unlock it in the Workshop (Break down tab) first."
 ## storage bay belongs to that robot. While it isn't on the active robot it is
 ## "stored": hidden from the stash and it can't be sold, broken down,
 ## recycled, used as fuse fodder or fitted to another robot (Tyler 12/17).
+## Only a bay that is built holds a robot. A loadout saved in the mech bay
+## under a number with no built bay is a template: it names parts but owns
+## none, so its parts stay in the stash.
 
 ## apply_loadout(i) sets this so bay i's own parts can be fitted.
 var fit_bay: int = -1
 
 
+## True if saved loadout `i` is only a template (no storage bay built for it).
+func is_template(i: int) -> bool:
+	return i >= int(HomeBase.station_value("storage", "bays", 0))
+
+
 ## Index of the storage bay whose robot `uid` is fitted to, or -1.
-func stored_bay(uid: String) -> int:
+## `templates`: look through template loadouts too.
+func stored_bay(uid: String, templates: bool = false) -> int:
 	if uid == "":
 		return -1
 	for i in Customize.LOADOUT_SLOTS:
+		if not templates and is_template(i):
+			continue
 		var eq: Variant = Customize.get_loadout(i).get("equipped", {})
 		if eq is Dictionary:
 			for s in eq:
@@ -283,10 +295,10 @@ func stored_bay(uid: String) -> int:
 
 ## The bay the active robot came from: the bay that claims most of its
 ## fitted parts (lowest index on a tie), or -1.
-func active_bay() -> int:
+func active_bay(templates: bool = false) -> int:
 	var counts := {}
 	for s in equipped:
-		var b := stored_bay(String(equipped[s]))
+		var b := stored_bay(String(equipped[s]), templates)
 		if b >= 0:
 			counts[b] = int(counts.get(b, 0)) + 1
 	var best := -1
@@ -392,6 +404,44 @@ func detach_mod(part_uid: String, socket: String) -> String:
 	add_attachment(a)
 	save_game()
 	return ""
+
+
+## Tyler 12/18: a part taken off the robot goes to the stash bare; each
+## attachment on it comes off as its own loose stash item. Returns how many
+## came off. A part still fitted to a robot in a storage bay keeps its mods
+## (it isn't going to the stash), and so does a part that's still equipped.
+## An attachment the game no longer knows stays mounted rather than vanish.
+func strip_mods(uid: String) -> int:
+	var inst := get_instance(uid)
+	if inst.is_empty() or is_in_use(uid):
+		return 0
+	var n := 0
+	for socket in Attachments.mods_of(inst).keys():
+		var a: Dictionary = Attachments.mods_of(inst)[socket]
+		if not Attachments.exists(String(a.get("id", ""))):
+			continue
+		Attachments.unmount(inst, String(socket))
+		if add_attachment(a) != "":
+			n += 1
+	return n
+
+
+## Strips the mods (strip_mods) off every part that was fitted in `before`
+## (a copy of `equipped`) and no longer is. Returns the total moved.
+func strip_removed_mods(before: Dictionary) -> int:
+	var n := 0
+	for slot in before:
+		var u := String(before[slot])
+		if u != "" and not is_equipped(u):
+			n += strip_mods(u)
+	return n
+
+
+## "3 attachments moved to stash" (or "" for none), for status lines.
+static func mods_moved_text(n: int) -> String:
+	if n <= 0:
+		return ""
+	return "%d attachment%s moved to stash" % [n, "" if n == 1 else "s"]
 
 
 ## Breaks a loose attachment down for Scrap. Returns the Scrap gained (0 = failed).
@@ -664,6 +714,10 @@ func finish_run(extracted: bool, cargo_parts: Array, cargo_scrap: int, junk: boo
 			pname += " [holding %s]" % Holds.contents_text(part)  # chassis hold contents
 		names.append(pname)
 	var haul := ", ".join(names) if names.size() > 0 else "no parts"
+	var item_count := 0
+	for part in cargo_parts:
+		item_count += 1 + (Holds.count(part) if part is Dictionary else 0)
+	last_run_brief = {"extracted": extracted, "items": item_count, "scrap": cargo_scrap, "junk": junk}
 	if extracted:
 		extracts += 1
 		for part in cargo_parts:
@@ -719,6 +773,58 @@ func finish_run(extracted: bool, cargo_parts: Array, cargo_scrap: int, junk: boo
 	last_report += GadgetStock.on_run_end(extracted, junk)  # gadgets: belt lost on a sever, kept on extract; junk runs never touch it
 	last_report += LoadoutBag.on_run_end(extracted, junk, packed_run)  # C84: packed spares lost on a sever
 	save_game()
+
+
+## Hub arrival toast (Tyler 12/18: "we don't need all this at the end of a
+## raid"): one short line, no item names. The full text stays in last_report
+## (base LAST RUN board); the debrief screen has the details.
+const HUB_REPORT_MAX := 140
+
+func hub_report() -> String:
+	if last_report == "":
+		return ""
+	var b := last_run_brief
+	if b.is_empty():  # old save: first sentence only
+		var first := "Last run: " + last_report.get_slice(". ", 0)
+		return first.left(HUB_REPORT_MAX - 3) + "..." if first.length() > HUB_REPORT_MAX else first
+	var items := int(b.get("items", 0))
+	var what := "%d item%s" % [items, "" if items == 1 else "s"]
+	var msg := ""
+	if bool(b.get("extracted", false)):
+		msg = "Extracted: %s banked, +%d Scrap" % [what, int(b.get("scrap", 0))]
+		var fame := RegEx.create_from_string("\\+(\\d+) Fame").search(last_report)
+		if fame:
+			msg += ", +%s Fame" % fame.get_string(1)
+	else:
+		var why := ""
+		if last_report.contains("[Raid timer expired]"):
+			why = " (timer expired)"
+		elif last_report.contains("[Quit mid-run]") or last_report.contains("[Game closed mid-run]"):
+			why = " (quit mid-run)"
+		msg = "Lost in raid%s: %s and %d Scrap" % [why, what, int(b.get("scrap", 0))]
+	if bool(b.get("junk", false)):
+		msg = "[Junkyard bot] " + msg
+	var hi := _hub_report_highlight()
+	if hi != "" and (msg + ". " + hi + ".").length() <= HUB_REPORT_MAX:
+		return msg + ". " + hi + "."
+	return msg + "."
+
+
+## One highlight for hub_report: rank up, nemesis destroyed, or the killer.
+func _hub_report_highlight() -> String:
+	var m := RegEx.create_from_string("FAME RANK UP: ([A-Z][A-Z ]*[A-Z])").search(last_report)
+	if m:
+		return "Rank up: " + m.get_string(1)
+	m = RegEx.create_from_string("(?:Nemesis: |; )([^;.]+?) destroyed \\(rank").search(last_report)
+	if m:
+		return "Nemesis %s destroyed" % m.get_string(1)
+	m = RegEx.create_from_string("Nemesis: ([^;.]+?) killed you").search(last_report)
+	if m:
+		return "%s is your nemesis now" % m.get_string(1)
+	m = RegEx.create_from_string("Killed by ([^(.]+)").search(last_report)
+	if m:
+		return "Killed by " + m.get_string(1).strip_edges()
+	return ""
 
 
 # ------------------------------------------------------------ run integrity
@@ -874,6 +980,7 @@ func save_game(check_milestones: bool = true) -> void:
 		"extracts": extracts,
 		"scrap_banked": scrap_banked,
 		"last_report": last_report,
+		"last_run_brief": last_run_brief,
 		"gadgets": GadgetStock.save_dict(),  # gadgets:
 		"packed_bag": packed_bag,  # C84: loadout bag
 		"progression": Progression.to_dict(),  # progression: pilot XP, perks, challenges
@@ -988,6 +1095,8 @@ func load_game() -> void:
 	extracts = int(data.get("extracts", 0))
 	scrap_banked = int(data.get("scrap_banked", 0))
 	last_report = String(data.get("last_report", ""))
+	var lrb: Variant = data.get("last_run_brief", {})
+	last_run_brief = lrb if lrb is Dictionary else {}
 	GadgetStock.load_from(data.get("gadgets"))  # gadgets: old saves get the starter belt
 	var pb: Variant = data.get("packed_bag", [])  # C84: old saves pack nothing
 	packed_bag = (pb as Array).map(func(u: Variant) -> String: return String(u)) if pb is Array else []

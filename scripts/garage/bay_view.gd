@@ -51,7 +51,6 @@ func _build_bay() -> void:
 	env.ambient_light_energy = 0.55
 	env.glow_enabled = true
 	env.glow_intensity = 0.7
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.08, 0.09, 0.12)
 	env.fog_density = 0.025
@@ -102,6 +101,20 @@ func _build_bay() -> void:
 		back.light_energy = 4.2
 		back.omni_range = 5
 		root.add_child(back)
+
+	# Baked reflections of the bay (lamps, hazard paint, tubes) for the
+	# robot's paint and chrome and the turntable's diamond plate.
+	if PostFX.quality() != "low":
+		var probe := ReflectionProbe.new()
+		probe.name = "BayProbe"
+		probe.position = Vector3(0, 2.0, -1.0)
+		probe.size = Vector3(20, 9, 14)
+		probe.origin_offset = Vector3(0, 2.2, 0)   # capture from above the robot
+		probe.box_projection = true
+		probe.interior = true
+		probe.update_mode = ReflectionProbe.UPDATE_ONCE
+		probe.ambient_mode = ReflectionProbe.AMBIENT_DISABLED
+		root.add_child(probe)
 
 	turntable = Node3D.new()
 	root.add_child(turntable)

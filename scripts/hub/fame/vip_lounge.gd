@@ -1,7 +1,7 @@
 class_name VipLounge
 extends Node3D
 ## C95 (H39): the VIP rope by the Lucky Bolt. A roped-off lounge on the
-## plaza against the casino's east wall, south of the door: red carpet,
+## casino forecourt (end of the Neon Strip) against the casino's east wall, south of the door: red carpet,
 ## a stitched leather couch, a marble table with the host's comp tray.
 ## Below the VIP rank (data/hub/fame_ranks.json hub.vip.rank, Contender) a
 ## bouncer stands in the gap and the rope is hooked across it; from that
@@ -9,7 +9,7 @@ extends Node3D
 ## the brass stand reads WELCOME, <callsign>. Perk: the lounge host comps
 ## hub.vip.comp_chips[rank] Chips once a day.
 
-const POS := Vector3(-18.25, 0, -0.2)    # world centre (plaza, west edge)
+const POS := Vector3(-18.25 - 54.0, 0, -0.2)    # world centre: the casino forecourt, against its east wall (casino Hub.MODULE_SHIFT)
 const HALF := Vector2(1.6, 2.7)           # half width (x) / depth (z)
 const GATE_HALF := 0.7                    # half width of the roped gap (east side)
 const POST_H := 0.95                      # rope height

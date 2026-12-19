@@ -5,10 +5,12 @@ extends Node3D
 ##     outside the Pilot Bay roller door. One row per venue, each with a
 ##     colour swatch that matches its floor line, plus the home pipe.
 ##   - coloured FLOOR GUIDE LINES painted from the roller door, past the
-##     board and up the east side of the Plaza to each venue's entrance
-##     (Ring, Casino, Vendor Row, Arcade). Lines never cross: the one that
-##     turns west sits furthest west, and so on. Chevrons point the way.
-## Positions follow Hub.ZONES and the entrances in plaza_crowd.gd.
+##     board and up the east side of the Plaza, then out along each venue's
+##     street to its entrance (C-HUB2 district map): Ring Road to the Ring,
+##     the Neon Strip to the casino, Market Street to Vendor Row and the
+##     Arcade. Lines never cross: the one that turns west sits furthest
+##     west, and so on. Chevrons point the way.
+## Positions follow Hub.ZONES / Hub.MODULE_SHIFT and the streets in districts.gd.
 
 const BOARD_POS := Vector3(14.2, 0, 17.4)    # outer face of the Base east wall (x 14 + 0.2)
 const BOARD_SIZE := Vector2(3.6, 2.6)
@@ -24,14 +26,14 @@ const ARCADE := Color(0.42, 1.0, 0.52)
 ## One entry per venue: board text and the floor route (x, z points).
 ## Ordered west to east along the lane so the lines run side by side.
 const ROUTES: Array[Dictionary] = [
-	{"id": "casino", "name": "LUCKY BOLT CASINO", "what": "Chips, cards, roulette, slots", "line": "pink", "color": CASINO,
-		"pts": [Vector2(20.0, 19.3), Vector2(14.65, 19.3), Vector2(14.65, 0.5), Vector2(-15.0, 0.5), Vector2(-15.0, -12.0), Vector2(-19.4, -12.0)]},
-	{"id": "ring", "name": "THE RING", "what": "ranked fights, betting", "line": "red", "color": RING,
-		"pts": [Vector2(20.0, 19.0), Vector2(15.0, 19.0), Vector2(15.0, -21.2), Vector2(0.0, -21.2), Vector2(0.0, -23.2)]},
-	{"id": "vendors", "name": "VENDOR ROW", "what": "parts, gear, job board", "line": "amber", "color": VENDORS,
-		"pts": [Vector2(20.0, 18.7), Vector2(15.35, 18.7), Vector2(15.35, -18.0), Vector2(19.6, -18.0)]},
-	{"id": "arcade", "name": "NEON NOOK ARCADE", "what": "cabinets, prizes", "line": "green", "color": ARCADE,
-		"pts": [Vector2(20.0, 18.4), Vector2(15.7, 18.4), Vector2(15.7, 2.0), Vector2(19.6, 2.0)]},
+	{"id": "casino", "name": "LUCKY BOLT CASINO", "what": "Neon Strip, west", "line": "pink", "color": CASINO,
+		"pts": [Vector2(20.0, 19.3), Vector2(14.65, 19.3), Vector2(14.65, 0.5), Vector2(-15.0, 0.5), Vector2(-15.0, -12.0), Vector2(-73.4, -12.0)]},
+	{"id": "ring", "name": "THE RING", "what": "Ring Road, north", "line": "red", "color": RING,
+		"pts": [Vector2(20.0, 19.0), Vector2(15.0, 19.0), Vector2(15.0, -20.2), Vector2(1.2, -20.2), Vector2(1.2, -83.2)]},
+	{"id": "vendors", "name": "VENDOR ROW", "what": "Market Street, east", "line": "amber", "color": VENDORS,
+		"pts": [Vector2(20.0, 18.7), Vector2(15.35, 18.7), Vector2(15.35, -8.0), Vector2(62.5, -8.0), Vector2(62.5, -18.0), Vector2(73.6, -18.0)]},
+	{"id": "arcade", "name": "NEON NOOK ARCADE", "what": "Market Street, east", "line": "green", "color": ARCADE,
+		"pts": [Vector2(20.0, 18.4), Vector2(15.7, 18.4), Vector2(15.7, -5.0), Vector2(69.0, -5.0), Vector2(69.0, 2.0), Vector2(73.6, 2.0)]},
 ]
 
 var hub: Hub
@@ -111,6 +113,7 @@ func _build_line(r: Dictionary) -> void:
 	lines[String(r["id"])] = root
 	var m := BayKit.floor_paint(r["color"])
 	var pts: Array = r["pts"]
+	_chev = []
 	for i in pts.size() - 1:
 		var a: Vector2 = pts[i]
 		var b: Vector2 = pts[i + 1]
@@ -128,9 +131,28 @@ func _build_line(r: Dictionary) -> void:
 	var last: Vector2 = pts[pts.size() - 1]
 	var prev: Vector2 = pts[pts.size() - 2]
 	_chevron(root, last - (last - prev).normalized() * 0.3, (last - prev).normalized(), m, 1.6)
+	# All of a line's chevron arms are one MultiMesh (the long street lines
+	# have dozens of them).
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	var arm_mesh := BoxMesh.new()
+	arm_mesh.size = Vector3(0.36, 0.004, 0.09)
+	mm.mesh = arm_mesh
+	mm.instance_count = _chev.size()
+	for i in _chev.size():
+		mm.set_instance_transform(i, _chev[i])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "Chevrons"
+	mmi.multimesh = mm
+	mmi.material_override = m
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mmi)
 
 
-func _chevron(root: Node3D, p: Vector2, dir: Vector2, m: Material, s: float = 1.0) -> void:
+var _chev: Array[Transform3D] = []
+
+
+func _chevron(_root: Node3D, p: Vector2, dir: Vector2, _m: Material, s: float = 1.0) -> void:
 	# Two short strips meeting at a point ahead of p (a ">" along dir).
 	var side := Vector2(-dir.y, dir.x)
 	for sgn: float in [-1.0, 1.0]:
@@ -138,4 +160,4 @@ func _chevron(root: Node3D, p: Vector2, dir: Vector2, m: Material, s: float = 1.
 		var tip := p + dir * 0.18 * s
 		var c := tip - arm * 0.17 * s
 		var yaw := atan2(-arm.y, arm.x)
-		BayKit.bx(root, Vector3(0.36 * s, 0.004, 0.09 * s), Vector3(c.x, LINE_Y + 0.001, c.y), m, Vector3(0, yaw, 0))
+		_chev.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(s, 1.0, s)), Vector3(c.x, LINE_Y + 0.001, c.y)))

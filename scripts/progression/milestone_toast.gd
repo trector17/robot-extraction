@@ -18,7 +18,7 @@ static func show_awards(list: Array) -> MilestoneToast:
 		return null
 	var t := MilestoneToast.new()
 	t.awards = list
-	tree.root.add_child.call_deferred(t)
+	ToastGate.add(t)
 	return t
 
 

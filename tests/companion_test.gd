@@ -1,8 +1,8 @@
 extends Node
 ## Companion bot + logic chip tests: the pure RuleEngine (first match
 ## wins, params, NOT flag, missing sensors, slot limit), the companion in a
-## real yard (spawns, follows, attacks, repairs, goes offline without
-## becoming a wreck) and the garage panel (rule editing, slots, presets).
+## real yard (spawns, follows, attacks, repairs, shrugs off lethal hits
+## without becoming a wreck) and the garage panel (rule editing, slots, presets).
 ##
 ## Run headless:  godot --headless --path . res://tests/companion_test.tscn
 ## Uses its own save file, so your real save is untouched.
@@ -197,8 +197,9 @@ func _test_yard() -> void:
 	check(player.exclude_rids.has(bot.hitboxes[0].get_rid()), "player shots pass through the companion")
 	check(player.get_collision_exceptions().has(bot) and bot.get_collision_exceptions().has(player),
 		"player and companion bodies don't collide (pilot runs through the helper bot)")
-	check(bot.hitboxes.size() > 0 and (bot.hitboxes[0] as Area3D).collision_layer == 4 and bot.collision_layer == 2,
-		"companion hitboxes and body stay on their layers, so enemies can still hit it")
+	check(bot.untouchable and bot.is_in_group(Robot.PLAYER_COMPANION_GROUP), "the player's companion is untouchable (Tyler 12/18 #6)")
+	check(bot.hitboxes.size() > 0 and (bot.hitboxes[0] as Area3D).collision_layer == 0 and bot.collision_layer == 2,
+		"companion hitboxes are off the hitbox layer (shots pass through); body stays on its layer")
 	var through := bot.global_position - player.global_position
 	through.y = 0.0
 	if through.length() > 0.01:
@@ -273,11 +274,13 @@ func _test_yard() -> void:
 	check(wreck_scrap > 0 and bot.scrap_collected == wreck_scrap and player.cargo_scrap == cargo_before + wreck_scrap,
 		"companion fetched wreck Scrap into the player's hold (+%d)" % (player.cargo_scrap - cargo_before))
 
-	# Death: offline, not a wreck, run continues
+	# Tyler 12/18 #6: the player's companion can't die
+	var bot_hp := _total_hp(bot)
 	bot.take_hit("core", 9999.0, "kinetic", foe)
 	await _frames(2)
-	check(bot.dead and not bot.is_in_group("wrecks") and bot.salvage.is_empty(), "destroyed companion goes offline and is not a lootable wreck")
-	check(not yard.run_over and not player.dead, "losing the companion doesn't end the run")
+	check(not bot.dead and is_equal_approx(_total_hp(bot), bot_hp) and not bot.is_in_group("wrecks") and bot.salvage.is_empty(),
+		"a lethal hit does nothing to the player's companion")
+	check(not yard.run_over and not player.dead, "run continues")
 	check(get_tree().get_nodes_in_group("pickups").is_empty(), "companion parts never drop as pickups")
 	yard.queue_free()
 	await _frames(3)

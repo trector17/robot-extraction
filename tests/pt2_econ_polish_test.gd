@@ -80,6 +80,8 @@ func _run() -> void:
 	check(jobs_txt.contains("Sell 10 valuables (Gearhead's or the fence)") and not jobs_txt.contains("\"Fence 10 valuables\""), "valuables job names both venues")
 
 	# --------------------------------- SELL-12 / SELL-7: fence asks twice
+	HomeBase.state()["unlocked"] = true   # 217: only built storage bays own parts; unbuilt loadouts are templates
+	(HomeBase.state()["stations"] as Dictionary)["storage"] = 3
 	var stored := GameState.add_part("brawler_hull", 1.0)
 	Customize.loadouts[1] = {"name": "spare bot", "equipped": {"chassis": stored}}
 	check(VendorLogic.sale_warning({"kind": "part", "id": "brawler_hull", "uid": stored, "n": 1}).contains("bay 2"), "VendorLogic.sale_warning flags the stored-build part")

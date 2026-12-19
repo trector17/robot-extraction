@@ -23,6 +23,7 @@ const Tip := preload("res://scripts/garage/part_tooltip.gd")
 const TILE_TIPS := {
 	"rating": "Build rating: each fitted part adds its tier plus its fusion stars.\nMap cards and the Intel Table compare it with each map's recommended rating.",
 	"aim": "Spread: how far shots stray from the crosshair. Lower is more accurate.",
+	"cooling": "Heat drained per second when not firing (core, chip, sets and mods).\nWhile a weapon is cycling only part of it works, so the heat bar above shows the firing rate.",
 }
 
 
@@ -95,16 +96,19 @@ func refresh(s: Dictionary, extra_errors: Array = []) -> void:
 	power_note.add_theme_color_override("font_color", Style.BAD)
 	power_note.visible = pover
 
-	var hr := float(s["heat_rate"])
-	var cool := float(s["cooling"])
-	var secs := float(s["overheat_secs"])
+	# Heat (playtest feedback item 9): both arms held down from cold, with the
+	# pilot's heat perks, played out by the same rules the raid uses.
+	var hf := heat_forecast(s)
+	var hr := float(hf["rate"])
+	var cool_f := float(hf["cooling_firing"])
+	var secs := float(hf["overheat_secs"])
 	var hot := secs >= 0.0
 	var hcol := Style.COOL
 	if hot:
 		hcol = Style.BAD if secs < 6.0 else Style.WARN
-	heat_bar.set_values(hr, cool, hcol, "HEAT  %s/s vs %s cooling" % [Style.fmt_num(hr), Style.fmt_num(cool)],
+	heat_bar.set_values(hr, cool_f, hcol, "HEAT  %s/s vs %s/s cooling while firing" % [Style.fmt_num(hr), Style.fmt_num(cool_f)],
 		"%.1fs" % secs if hot else "RUNS COOL")
-	heat_note.text = ("Overheats after %.1f s of full fire on both arms" % secs) if hot else "Runs cool: you can fire both arms non-stop."
+	heat_note.text = heat_note_text(hf)
 	heat_note.add_theme_color_override("font_color", hcol if hot else Style.TEXT_DIM)
 
 	var cs := Tip.combat_stats(s)
@@ -151,6 +155,26 @@ func refresh(s: Dictionary, extra_errors: Array = []) -> void:
 		el.append("[color=%s]✖ %s[/color]" % [Style.hex(Style.BAD), String(e)])
 	errors_text.text = "\n".join(el)
 	errors_text.visible = not el.is_empty()
+
+
+## HeatModel forecast for a BuildStats.compute result: both arms held, pilot
+## perks counted.
+static func heat_forecast(s: Dictionary) -> Dictionary:
+	return HeatModel.build_forecast(s, HeatModel.ARMS, true)
+
+
+## "Overheats after 7.4 s of full fire on both arms (redline at 6.1 s) ..."
+static func heat_note_text(hf: Dictionary) -> String:
+	var secs := float(hf["overheat_secs"])
+	var cap := "Holds %d heat, cools %s/s (%s/s while firing), back from redline in %.1f s." % [int(round(float(hf["capacity"]))),
+		Style.fmt_num(float(hf["cooling"])), Style.fmt_num(float(hf["cooling_firing"])), float(hf["recover_secs"])]
+	if secs < 0.0:
+		return "Runs cool: you can fire both arms non-stop. " + cap
+	var red := float(hf["redline_secs"])
+	var line := "Overheats after %.1f s of full fire on both arms" % secs
+	if red >= 0.0 and red < secs - 0.05:
+		line += " (redline at %.1f s)" % red
+	return line + ". " + cap
 
 
 ## The set-bonus lines for one family with `n` pieces equipped (C79).

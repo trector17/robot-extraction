@@ -237,7 +237,7 @@ func place_point() -> Vector3:
 	var space := robot.get_world_3d().direct_space_state
 	var chest := robot.chest_point()
 	var want := chest + fwd * PLACE_AHEAD
-	var q := PhysicsRayQueryParameters3D.create(chest, want, 1, robot.exclude_rids)
+	var q := PhysicsRayQueryParameters3D.create(chest, want, Robot.MOVE_MASK, robot.exclude_rids)   # not out in the water
 	var hit := space.intersect_ray(q)
 	if not hit.is_empty():
 		want = (hit["position"] as Vector3) - fwd * 0.4

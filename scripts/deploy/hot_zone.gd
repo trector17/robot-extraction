@@ -7,8 +7,9 @@ extends Node
 ## (LootInteract.give_drops, PlayerRobot wreck salvage) and kills and
 ## searches earn xp_mult XP (RunTracker "HOT ZONE bonus" debrief line).
 ##
-## This node is the deployment side: the HUD strip under the raid clock
-## (alert meter, the payout while hot), the banner and the log lines.
+## This node is the deployment side: the HUD strip under the robot health
+## silhouette (alert meter, the payout while hot), the banner and the log
+## lines. The maps draw the hot zone itself (Minimap._draw_hot_zone).
 ## DeployWorld: HotZone.attach(self) once the director and HUD exist.
 
 var world: Node
@@ -58,8 +59,11 @@ static func _mult(v: float) -> String:
 	return s.trim_suffix(".")
 
 
-## HUD strip under the raid clock (below the boss bar while one shows).
-## Cold: a small alert meter once the alert climbs, so the player learns
+## HUD strip directly under the robot health silhouette panel on the left
+## (Tyler 12/18: "move these alerts to be below the robot health
+## silhouette"). It follows that panel's live rect, so it moves with it;
+## without one (bare test HUDs) it falls back to the old spot under the raid
+## clock. Cold: a small alert meter once the alert climbs, so the player learns
 ## where HOT starts and what it pays. Hot: a hazard-striped HOT ZONE plate
 ## with the payout, pulsing (steady with Reduce flashing).
 class Badge:
@@ -70,6 +74,7 @@ class Badge:
 	const TOP := 100.0         # under the raid clock (12 + 82 + 6)
 	const BOSS_TOP := 194.0    # under the boss bar (BossBar.TOP + H + 6)
 	const SHOW_PCT := 20.0     # cold meter appears at this alert
+	const GAP := 8.0           # space under the silhouette panel
 	const C_HOT := Color(1.0, 0.38, 0.12)
 	const C_EMBER := Color(1.0, 0.78, 0.2)
 	const C_COLD := Color(0.55, 0.95, 1.0)
@@ -99,9 +104,40 @@ class Badge:
 		visible = showing()
 		if not visible:
 			return
-		var boss := get_parent().get_node_or_null("BossBar") as Control if get_parent() else null
-		_place((BOSS_TOP if boss != null and boss.visible else TOP) + CompassStrip.stack_offset(get_parent()))  # C105
+		if not _place_under_silhouette():
+			var boss := get_parent().get_node_or_null("BossBar") as Control if get_parent() else null
+			_place(boss.offset_bottom + CompassStrip.GAP if boss != null and boss.visible else CompassStrip.stack_top(get_parent()))  # C105 (216: stack under the compass)
 		queue_redraw()
+
+	## The HUD panel that holds the damage silhouette (Hud.silhouette's
+	## ancestor that is a direct child of the HUD), or null.
+	func silhouette_panel() -> Control:
+		var hud := get_parent()
+		if hud == null:
+			return null
+		var sil: Variant = hud.get("silhouette")
+		if not (sil is Control) or not is_instance_valid(sil):
+			return null
+		var n: Node = sil
+		while n != null and n.get_parent() != hud:
+			n = n.get_parent()
+		return n as Control
+
+	## Tyler 12/18: sits GAP px under the silhouette panel, left edges
+	## lined up. Returns false when there is no panel to follow.
+	func _place_under_silhouette() -> bool:
+		var panel := silhouette_panel()
+		if panel == null or not panel.visible:
+			return false
+		var hud := get_parent() as Control
+		var r := panel.get_global_rect()
+		var origin := hud.get_global_rect().position if hud else Vector2.ZERO
+		set_anchors_preset(Control.PRESET_TOP_LEFT)
+		offset_left = r.position.x - origin.x
+		offset_right = offset_left + W
+		offset_top = r.end.y - origin.y + GAP
+		offset_bottom = offset_top + H
+		return true
 
 	func _draw() -> void:
 		if not showing() or _font == null:

@@ -8,6 +8,8 @@ extends RefCounted
 ##   - outline:    the playable area is the map square pulled in by a noisy
 ##                 amount per edge; cliffs (or slag walls) fill the rest.
 ##   - water:      rivers / slag canals that block movement except at bridges.
+##                 The barrier is on Robot.WATER_LAYER (robot bodies only):
+##                 shots and sight lines cross the water.
 ##                 Bridges go where roads cross, plus extra ones if needed.
 ##   - hills:      climbable mounds with trimesh collision.
 ##   - set pieces: big landmarks (fallen titan, slag falls, cooling towers).
@@ -183,6 +185,14 @@ static func build_water(g, t: Dictionary) -> void:
 		return
 	g.info["water"] = []
 	g.info["bridges"] = []
+	# The barrier that keeps robots out of the water lives on its own body
+	# and physics layer (Robot.WATER_LAYER): robot bodies collide with it,
+	# but weapon / sight rays (mask 1, Robot.RAY_MASK) fly over the water.
+	var barrier := StaticBody3D.new()
+	barrier.name = "WaterBarrier"
+	barrier.collision_layer = Robot.WATER_LAYER
+	barrier.collision_mask = 0
+	g.root.add_child(barrier)
 	var water_geo = g.road_geo.get_script().new()
 	var slag_geo = g.road_geo.get_script().new()
 	var any_plain := false
@@ -282,7 +292,7 @@ static func build_water(g, t: Dictionary) -> void:
 				if span_l < 0.05:
 					continue
 				var cm := a + dir * ((v.x + v.y) * 0.5 - arc[i])
-				g.col_box(g.xf(cm + Vector3(0, 2.0, 0), ang), Vector3(span_l, 4.0, width + 2.8))
+				g.add_shape(barrier, g.box_shape(Vector3(span_l, 4.0, width + 2.8)), g.xf(cm + Vector3(0, 2.0, 0), ang))
 			var steps := maxi(1, int(L / 2.0))
 			for k in steps + 1:
 				var sp := a.lerp(b, float(k) / float(steps))

@@ -173,6 +173,8 @@ static func effective_part(id: String, inst: Dictionary = {}) -> Dictionary:
 		for k in SCALED_STATS:
 			if p.has(k):
 				p[k] = float(p[k]) * (1.0 + (mult - 1.0) * (0.35 if k == "speed" else 1.0))
+		if p.has("heat"):
+			p["heat"] = float(p["heat"]) * HeatModel.star_mult(mult)  # more damage, more heat
 	if refine > 0:
 		p["tier"] = mini(int(base.get("tier", 0)) + refine, PartDB.TIER_NAMES.size() - 1)
 	var cond := clampf(float(inst.get("condition", 1.0)), 0.0, 1.0)
@@ -235,7 +237,6 @@ static func compute(lo: Dictionary, instances: Dictionary = {}) -> Dictionary:
 	var draw := 0.0
 	var total_hp := 0.0
 	var rating := 0
-	var heat_rate := 0.0
 	var dps := 0.0
 	for slot in part_data:
 		var p: Dictionary = part_data[slot]
@@ -248,7 +249,6 @@ static func compute(lo: Dictionary, instances: Dictionary = {}) -> Dictionary:
 		total_hp += float(p.get("health", 0))
 		rating += int(p.get("tier", 0)) + int(p.get("stars", 0))
 		if String(p.get("slot", "")) == "weapon":
-			heat_rate += float(p.get("heat", 0)) * float(p.get("fire_rate", 0))
 			dps += float(p.get("damage", 0)) * float(p.get("fire_rate", 0)) * float(p.get("pellets", 1))
 	var chassis: Dictionary = part_data.get("chassis", {})
 	var legs: Dictionary = part_data.get("legs", {})
@@ -256,7 +256,7 @@ static func compute(lo: Dictionary, instances: Dictionary = {}) -> Dictionary:
 
 	var capacity := float(chassis.get("capacity", 0)) * (1.0 + float(mods.get("capacity_pct", 0)) / 100.0)
 	var output := float(core.get("output", 0)) + float(mods.get("output_add", 0))
-	var cooling := float(core.get("cooling", 10)) * (1.0 + float(mods.get("cooling_pct", 0)) / 100.0)
+	var cooling := HeatModel.build_cooling(float(core.get("cooling", 10)) * (1.0 + float(mods.get("cooling_pct", 0)) / 100.0))
 	var base_speed := float(legs.get("speed", 0)) * (1.0 + float(mods.get("speed_pct", 0)) / 100.0)
 	var cargo := int(chassis.get("cargo", 6)) + int(mods.get("cargo_add", 0))
 
@@ -267,9 +267,9 @@ static func compute(lo: Dictionary, instances: Dictionary = {}) -> Dictionary:
 		over_steps = int(ceil((weight / capacity - 1.0) / 0.1))
 		speed_mult = maxf(0.4, 1.0 - 0.15 * over_steps)
 
-	# Seconds of non-stop fire with both arms before shutdown (-1 = never).
-	var net_heat := heat_rate - cooling
-	var overheat_secs := 100.0 / net_heat if net_heat > 0.0 else -1.0
+	# Both arms held down from cold, played out with the raid's own rules.
+	var heat_capacity := float(chassis.get("heat_capacity", 100.0))
+	var hf := HeatModel.build_forecast({"part_data": part_data, "cooling": cooling, "heat_capacity": heat_capacity})
 
 	var errors: Array[String] = []
 	if chassis.is_empty():
@@ -289,8 +289,15 @@ static func compute(lo: Dictionary, instances: Dictionary = {}) -> Dictionary:
 		"power_draw": draw,
 		"power_output": output,
 		"cooling": cooling,
-		"heat_rate": heat_rate,
-		"overheat_secs": overheat_secs,
+		# Heat units per second with both arms held down, the cooling left while
+		# firing, what the chassis can hold, and seconds to 85 / 100 heat (-1 = never).
+		"heat_rate": hf["rate"],
+		"cooling_firing": hf["cooling_firing"],
+		"heat_capacity": heat_capacity,
+		"redline_secs": hf["redline_secs"],
+		"overheat_secs": hf["overheat_secs"],
+		# Boost and dash heat multiplier from the locomotion type.
+		"move_heat": float(legs.get("move_heat", 1.0)),
 		"dps": dps,
 		"speed": base_speed * speed_mult,
 		"speed_mult": speed_mult,

@@ -107,7 +107,8 @@ static func tier_of(e: Dictionary) -> int:
 	match String(e.get("kind", "")):
 		"part":
 			var inst: Dictionary = e.get("ref", {}) if e.get("ref") is Dictionary else {}
-			return mini(int(PartDB.get_part(String(e["id"])).get("tier", 0)) + int(inst.get("refine", 0)), 5)
+			# Loot.effective_tier: the same tier the Mech Bay build slots show.
+			return Loot.effective_tier({"id": String(e["id"]), "refine": int(inst.get("refine", 0))})
 		"item":
 			return int(Loot.item_info(String(e["id"])).get("tier", 1))
 		"attachment":

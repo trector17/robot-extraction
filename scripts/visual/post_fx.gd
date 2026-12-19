@@ -10,7 +10,8 @@ extends RefCounted
 ## quality="medium") once and honours --gfx=low after `--` for the session.
 ## Without the Settings autoload (bare tool scripts) the old file / flag are
 ## still read directly. set_quality() and the menu apply it live: SSAO, SSIL,
-## SSR and sun shadow splits on screen update at once; detail textures and
+## SSR (medium and high), volumetric fog (high, outdoor) and sun shadow
+## splits on screen update at once; detail textures and
 ## the glow shape follow on the next scene load.
 ##
 ##   apply(env, preset)   preset: "outdoor" | "night_city" | "interior"
@@ -75,8 +76,11 @@ static func apply(env: Environment, preset: String = "outdoor") -> void:
 	SurfaceMats.watch(Engine.get_main_loop() as SceneTree)   # material families for every scene
 	var q := quality()
 	env.set_meta("_postfx_preset", preset)
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	# ACES: punchier contrast and richer colour than Filmic, with a soft
+	# highlight roll-off so bright metal glints and emissives still bloom.
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_white = 6.0
+	env.tonemap_exposure = 1.0
 	_apply_quality(env, preset, q)
 	# Ambient occlusion: grounds robots, props and building corners.
 	env.ssao_radius = 1.2 if preset != "interior" else 0.8
@@ -89,10 +93,19 @@ static func apply(env: Environment, preset: String = "outdoor") -> void:
 	env.ssil_radius = 4.0
 	env.ssil_intensity = 0.8
 	# Screen-space reflections: wet streets (rain) and the hub's glossy
-	# plaza. High quality only.
-	env.ssr_max_steps = 48
+	# plaza. Medium and high (see _apply_quality).
 	env.ssr_fade_in = 0.15
 	env.ssr_fade_out = 2.0
+	env.ssr_depth_tolerance = 0.3
+	# Volumetric fog (high, outdoors): light shafts from the sun through the
+	# haze. Kept thin; the scene's own distance fog still does the depth.
+	env.volumetric_fog_density = 0.004
+	env.volumetric_fog_albedo = Color(0.86, 0.82, 0.76)
+	env.volumetric_fog_anisotropy = 0.55
+	env.volumetric_fog_length = 72.0
+	env.volumetric_fog_detail_spread = 2.0
+	env.volumetric_fog_ambient_inject = 0.15
+	env.volumetric_fog_sky_affect = 0.0
 	env.glow_enabled = true
 	env.glow_normalized = false
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT if preset == "outdoor" else Environment.GLOW_BLEND_MODE_SCREEN
@@ -113,6 +126,7 @@ static func apply(env: Environment, preset: String = "outdoor") -> void:
 			env.adjustment_saturation = 1.05
 			env.glow_intensity = 0.7
 			env.glow_bloom = 0.03
+			env.glow_hdr_threshold = 1.0
 		_:
 			env.adjustment_contrast = 1.06
 			env.adjustment_saturation = 1.08
@@ -131,8 +145,11 @@ static func tune_sun(sun: DirectionalLight3D, max_distance: float = 140.0) -> vo
 ## The quality-dependent switches of the post stack (the expensive ones).
 static func _apply_quality(env: Environment, preset: String, q: String) -> void:
 	env.ssao_enabled = q != "low"
-	env.ssil_enabled = q == "high" and preset != "outdoor"
-	env.ssr_enabled = q == "high"
+	env.ssil_enabled = q == "high"
+	# Reflections on metal, wet streets and glossy floors: medium and up.
+	env.ssr_enabled = q != "low"
+	env.ssr_max_steps = 64 if q == "high" else 32
+	env.volumetric_fog_enabled = q == "high" and preset == "outdoor"
 	env.set_glow_level(5, 0.4 if q == "high" else 0.0)
 
 
@@ -140,6 +157,7 @@ static func _tune_sun_quality(sun: DirectionalLight3D, max_distance: float, q: S
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if q != "low" else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = max_distance if q != "low" else max_distance * 0.6
 	sun.light_angular_distance = 0.5 if q == "high" else 0.0
+	sun.shadow_blur = 1.5 if q == "high" else 1.0
 
 
 ## Re-applies the current quality to every environment and sun under `root`

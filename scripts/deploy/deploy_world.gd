@@ -204,6 +204,7 @@ func _ready() -> void:
 	if not ExtractStreak.ignores(junk_run) and ExtractStreak.current() > 0:  # C58
 		log_msg("Extract streak %d: extract for +%d%% XP and Scrap. A severed link resets it." % [ExtractStreak.current(), int(round(ExtractStreak.xp_bonus() * 100.0))])
 	RunTracker.attach(self)  # progression: XP and challenge tracking
+	MissionRun.attach(self)  # missions: tracked mission objectives + HUD tracker (scripts/missions/)
 	RunEndScreen.track(player)  # C27: who hit you last, for the debrief
 	HeatHazard.attach(self)  # C42: Smelter Row slag canals heat bots near them
 	HotZone.attach(self)  # C62: high alert pays out (HUD tag, banner)
@@ -551,6 +552,7 @@ func end_run(extracted: bool) -> void:
 	if run_over:
 		return
 	run_over = true
+	ToastGate.hold(self)  # no toasts over the run-end screens
 	var xpd := RunTracker.run_ended(self, extracted)  # progression: bank pilot XP before the haul is cleared
 	var streak: Dictionary = xpd.get("streak", {})  # C58: extract streak result
 	player.controls_enabled = false
@@ -594,6 +596,7 @@ func end_run(extracted: bool) -> void:
 	debrief["streak_scrap"] = streak_scrap
 	var wreck := _capture_wreck(extracted, lost, haul, scrap, zone, zname)  # C57: before finish_run removes the lost parts
 	GameState.finish_run(extracted, haul, scrap, junk_run, lost, zname)
+	MissionRun.run_ended(self, extracted)  # missions: extract steps, lost items on a sever, rewards paid
 	var wreck_line := WreckRecovery.after_run(wreck, rng)  # C57: age other wrecks, store this one
 	if wreck_line != "":
 		GameState.last_report += wreck_line
@@ -880,6 +883,9 @@ func _build_raid_clock() -> void:
 		else:
 			_clock_banner("LINK FAILING\n%s left in the raid" % RaidClock.fmt(secs), 4.0)
 			log_msg("Uplink failing: %s left. Get to an open lift or lose everything." % RaidClock.fmt(secs)))
+	raid_clock.low_time.connect(func(secs: float) -> void:
+		_clock_banner("%d SECONDS LEFT\nThe link drops at 0:00. Open the raid timer (Left Alt) for the clock" % int(round(secs)), 3.5)
+		log_msg("Link failing: %s left in the raid." % RaidClock.fmt(secs)))
 	# playtest 2 (RAID-1): a lift called too late can't arrive, so warn and refuse.
 	raid_clock.last_call_warning.connect(func(secs: float) -> void:
 		_clock_banner("LAST LIFT CALL\n%s to call a Red Yard lift" % RaidClock.fmt(secs), 4.0)
@@ -1038,6 +1044,14 @@ func _spawn_loot() -> void:
 		else:
 			outdoor.append(sp)
 	var spots: Array = outdoor + indoor
+	# Tyler 12/18 #3: every container keeps its distance from the others and
+	# an open spot the biggest robot can stand in to reach it
+	# (scripts/loot/container_reach.gd). Locked crates claim their space first.
+	var t0 := Time.get_ticks_msec()
+	var reach := ContainerReach.for_world(self, world_info)
+	var crate_at: Array = []
+	for c in world_info.get("crate_spots", []):
+		crate_at.append(reach.settle_crate(c["pos"], bool(c.get("indoor", false))))
 	var placed := 0
 	for s in spots:
 		if placed >= MAX_CONTAINERS:
@@ -1047,22 +1061,29 @@ func _spawn_loot() -> void:
 		var kind := String(s["kind"])
 		if ResourceLoader.exists(LOOT_PATH):  # loot: map/zone container variants
 			kind = String(load(LOOT_PATH).call("variant_kind", kind, map_id, String(s["zone"]), rng))
+		var at: Variant = reach.settle_container(s["pos"], kind, bool(s.get("indoor", false)))
+		if at == null:
+			continue
 		var node: Node3D = lc.call("create", kind, map_id, String(s["zone"]), rng.randi())
 		if node == null:
 			continue
 		add_child(node)
-		node.global_position = s["pos"]
+		node.global_position = at
 		node.rotation.y = rng.randf_range(0, TAU)
 		placed += 1
+	world_info["container_reach"] = {"moved": reach.moved, "dropped": reach.dropped, "ms": Time.get_ticks_msec() - t0}
 	if ResourceLoader.exists(LOCKED_CRATE_PATH):
 		var crate_script: Script = load(LOCKED_CRATE_PATH)
-		for c in world_info.get("crate_spots", []):
+		for ci in (world_info.get("crate_spots", []) as Array).size():
+			var c: Dictionary = world_info["crate_spots"][ci]
+			if crate_at[ci] == null:
+				continue
 			var ccfg: Dictionary = MapDB.zone(map_id, String(c.get("zone", "outer"))).get("crate_tiers", {"1": 65, "2": 35} if String(c.get("zone", "")) == "red" else {"1": 100})
 			var tier := _pick_crate_tier(ccfg)
 			var crate: Node3D = crate_script.call("create", tier)
 			if crate:
 				add_child(crate)
-				crate.global_position = c["pos"]
+				crate.global_position = crate_at[ci]
 	# Locked rooms and buried treasure (loot thread, scripts/loot/treasure_spawner.gd).
 	treasure = TreasureSpawner.spawn(self, world_info, map_id, rng)
 

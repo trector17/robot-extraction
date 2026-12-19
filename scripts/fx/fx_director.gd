@@ -276,4 +276,5 @@ func _on_hitstop_timer() -> void:
 func _end_hitstop() -> void:
 	if hitstop_active:
 		hitstop_active = false
-		Engine.time_scale = _saved_time_scale
+		# Dev tools slow-mo/fast-forward wins over the pre-hit-stop value.
+		Engine.time_scale = DevHooks.mult(&"speed.time_scale") if DevHooks.active else _saved_time_scale

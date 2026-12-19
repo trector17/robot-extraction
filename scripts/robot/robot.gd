@@ -52,6 +52,12 @@ var team: String = "enemy"
 ## hit_landed listeners know what dealt it. Empty for projectiles, gadgets,
 ## burn and everything else.
 var hit_weapon_slot: String = ""
+## Gameplay mods (ModFx): weapon slot of the hit being dealt right now,
+## including projectiles, ricochets and arcs, so armour piercing, executes
+## and kill effects know which weapon's mods apply. "" otherwise.
+var fx_slot: String = ""
+## ModFx runtime state (shield charge, bleed, coolant recharge, dash charges).
+var mod_state: Dictionary = {}
 var display_name: String = "Bot"
 var last_fired_slot: String = ""  # C27: weapon named on the run-end debrief ("killed by X with Y")
 var is_junk: bool = false
@@ -234,6 +240,7 @@ func robot_tick(delta: float) -> void:
 		heat = maxf(0.0, heat - cooling * delta)
 	status.tick(delta)
 	weapons.tick(delta)
+	ModFx.tick(self, delta)  # gameplay mods: bleed, shield recharge, coolant
 	if not is_on_floor():
 		velocity.y -= GRAVITY * delta
 	else:
@@ -258,8 +265,11 @@ func add_heat(amount: float) -> void:
 	if shutdown_timer > 0.0:
 		return
 	amount *= CoreAbility.heat_mult(self)  # abilities: Overclock doubles heat
+	amount *= ModFx.heat_gen_mult(self)  # gameplay mods: Overclock Core
 	heat += amount * Perks.robot_mult(self, "heat_generation")  # progression: Thermal Baffles
 	if heat >= 100.0:
+		if ModFx.try_emergency_vent(self):  # gameplay mods: Emergency Coolant
+			return
 		heat = 100.0
 		shutdown_timer = OVERHEAT_SHUTDOWN * Perks.robot_mult(self, "overheat_shutdown")  # progression: Cold Start
 		_log("%s OVERHEATED and shut down!" % display_name)
@@ -383,10 +393,13 @@ func take_hit(slot: String, amount: float, dmg_type: String, attacker: Robot) ->
 	var mult: float = DAMAGE_MULT.get(dmg_type, {}).get(slot, 1.0)
 	mult *= status.incoming_mult(slot, attacker)  # venting, backstab
 	mult *= Perks.incoming_mult(self, attacker)  # progression: armour, vent, weapon damage, Last Stand
-	mult *= float(stats.get("armor_mult", 1.0))  # chassis/head armor tradeoffs
+	mult *= ModFx.armor_term(self, attacker)  # chassis/head armor tradeoffs (pierced by AP mods)
+	mult *= ModFx.hit_mult(self, slot, attacker, dmg_type)  # gameplay mods: plating bonus, execute
 	mult *= PartTraits.hit_mult(self, slot, attacker)  # part traits: Executioner, Bastion
 	var dealt := amount * mult
 	var soaked := CoreAbility.absorb(self, dealt, attacker)  # abilities: Bulwark dome soaks hits
+	if soaked > 0.0:
+		soaked = ModFx.shield_absorb(self, soaked)  # gameplay mods: Shield Emitter
 	if soaked <= 0.0 and dealt > 0.0:  # abilities: fully absorbed. Still a hit (aggro, hit
 		damaged.emit(slot, attacker)    # marker), but 0 damage: no hp loss, no break, no kill.
 		_on_damaged(slot, attacker)
@@ -409,6 +422,10 @@ func take_hit(slot: String, amount: float, dmg_type: String, attacker: Robot) ->
 	PartTraits.after_hit(self, attacker, dealt, broke)  # part traits: Leech, Kill Vent, Thorns
 	if attacker and is_instance_valid(attacker):
 		attacker.hit_landed.emit(self, slot, dealt, broke)
+	if dead:
+		ModFx.on_kill(attacker, self)  # gameplay mods: Leech Targeter
+	else:
+		ModFx.after_hit(self, dealt, dmg_type, attacker)  # gameplay mods: Reactive Plating
 
 
 ## Hook for subclasses (AI aggro, HUD flashes).

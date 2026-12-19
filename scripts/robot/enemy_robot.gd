@@ -151,7 +151,7 @@ func _select_target() -> void:
 		if r == null or not is_instance_valid(r) or r.dead:
 			continue
 		var d := global_position.distance_to(r.global_position)
-		if d > detect_range or not _can_see(r):
+		if d > detect_range * ModFx.detect_mult(r) or not _can_see(r):  # gameplay mods: Stealth Dampener
 			continue
 		var score := d - (15.0 if r == recent else 0.0)
 		if score < best_score:

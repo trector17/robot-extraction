@@ -11,6 +11,10 @@ extends RefCounted
 ## numbers the garage shows and the robot uses.
 
 const DATA_PATH := "res://data/attachments.json"
+## Extra mod files (sorted by name) merged over DATA_PATH: dictionaries merge
+## key by key, socket lists append. data/attachments/62_mods.json holds the
+## gameplay mods (effects read by ModFx, scripts/combat/mod_fx.gd).
+const EXT_DIR := "res://data/attachments"
 
 static var _data: Dictionary = {}
 static var _uid_counter: int = 0
@@ -21,7 +25,42 @@ static func data() -> Dictionary:
 		var f := FileAccess.open(DATA_PATH, FileAccess.READ)
 		var d: Variant = JSON.parse_string(f.get_as_text()) if f else null
 		_data = d if d is Dictionary else {"attachments": {}, "sockets": {}}
+		_merge_extensions()
 	return _data
+
+
+static func _merge_extensions() -> void:
+	var dir := DirAccess.open(EXT_DIR)
+	if dir == null:
+		return
+	var files: Array = []
+	for fname in dir.get_files():
+		if String(fname).ends_with(".json"):
+			files.append(String(fname))
+	files.sort()
+	for fname in files:
+		var f := FileAccess.open(EXT_DIR + "/" + String(fname), FileAccess.READ)
+		var ext: Variant = JSON.parse_string(f.get_as_text()) if f else null
+		if not (ext is Dictionary):
+			push_error("Attachments: %s/%s is not valid JSON" % [EXT_DIR, fname])
+			continue
+		_deep_merge(_data, ext)
+
+
+static func _deep_merge(into: Dictionary, ext: Dictionary) -> void:
+	for key in ext:
+		if String(key).begins_with("_"):
+			continue
+		var v: Variant = ext[key]
+		var cur: Variant = into.get(key)
+		if v is Dictionary and cur is Dictionary:
+			_deep_merge(cur, v)
+		elif v is Array and cur is Array:
+			for x in v:
+				if not (cur as Array).has(x):
+					(cur as Array).append(x)
+		else:
+			into[key] = v
 
 
 static func reload() -> void:
@@ -125,7 +164,9 @@ static func apply(p: Dictionary, mods: Dictionary) -> Dictionary:
 		var a: Variant = mods[socket]
 		if not (a is Dictionary):
 			continue
-		var stats: Dictionary = info(String(a.get("id", ""))).get("stats", {})
+		var ai := info(String(a.get("id", "")))
+		_apply_fx(p, ai)
+		var stats: Dictionary = ai.get("stats", {})
 		for key in stats:
 			var k := String(key)
 			var v := float(stats[key])
@@ -137,6 +178,27 @@ static func apply(p: Dictionary, mods: Dictionary) -> Dictionary:
 				var field2 := k.trim_suffix("_add")
 				p[field2] = float(p.get(field2, 0.0)) + v
 	return p
+
+
+## Gameplay mods (data/attachments/62_mods.json): "effects" sum into the
+## part's "mod_fx" (read in combat by ModFx), "build" sums into the part's
+## own "mods" (BuildStats robot modifiers: speed_pct, scanner_pct, ...),
+## "optic_zoom" sets the part's optic_zoom (highest wins; the HUD zooms).
+static func _apply_fx(p: Dictionary, ai: Dictionary) -> void:
+	var fx: Dictionary = ai.get("effects", {})
+	if not fx.is_empty():
+		var cur: Dictionary = (p.get("mod_fx", {}) as Dictionary).duplicate()
+		for k in fx:
+			cur[k] = float(cur.get(k, 0.0)) + float(fx[k])
+		p["mod_fx"] = cur
+	var bm: Dictionary = ai.get("build", {})
+	if not bm.is_empty():
+		var pm: Dictionary = (p.get("mods", {}) as Dictionary).duplicate() if p.get("mods") is Dictionary else {}
+		for k in bm:
+			pm[k] = float(pm.get(k, 0.0)) + float(bm[k])
+		p["mods"] = pm
+	if ai.has("optic_zoom"):
+		p["optic_zoom"] = maxf(float(p.get("optic_zoom", 1.0)), float(ai["optic_zoom"]))
 
 
 const STAT_LABELS := {
@@ -158,7 +220,19 @@ static func describe(id: String) -> String:
 			bits.append("%+d%% %s" % [v, STAT_LABELS.get(k.trim_suffix("_pct"), k.trim_suffix("_pct"))])
 		elif k.ends_with("_add"):
 			bits.append("%+d %s" % [v, STAT_LABELS.get(k.trim_suffix("_add"), k.trim_suffix("_add"))])
-	return ", ".join(bits)
+	var bm: Dictionary = info(id).get("build", {})
+	if not bm.is_empty():
+		var bt := BuildStats.describe_mods(bm)
+		if bt != "":
+			bits.append(bt)
+	var eff := String(info(id).get("effect", ""))
+	var out := ", ".join(bits)
+	if eff != "":
+		out = eff if out == "" else "%s. %s" % [eff, out]
+	var drawback := String(info(id).get("drawback", ""))
+	if drawback != "":
+		out += ". Drawback: " + drawback
+	return out
 
 
 ## Scrap from breaking an attachment down at base.

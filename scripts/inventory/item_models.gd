@@ -826,6 +826,11 @@ static func _attachment(p: Node3D, id: String) -> void:
 			if id.contains("coil") or id.contains("perpetual"):
 				for i in 6:
 					B.add_torus(p, 0.08, 0.11, Vector3(0.28, -0.1 + i * 0.04, 0), Vector3.ZERO, B.COPPER)
+		"sensor":  # head mods (gameplay mods): a small dish on a sensor block
+			B.add_plate(p, Vector3(0.36, 0.18, 0.28), Vector3.ZERO, body, "none")
+			B.add_cone(p, 0.2, 0.05, 0.12, Vector3(0, 0.2, 0), Vector3.ZERO, CHROME)
+			_mat(B.add_cylinder(p, 0.06, 0.03, Vector3(0, 0.27, 0), Vector3.ZERO, tc), glass(tc.lightened(0.2), 0.85, 2.0))
+			B.add_rod(p, 0.015, 0.3, Vector3(0.14, 0.3, 0), Vector3.ZERO, CHROME)
 		_:
 			B.add_plate(p, Vector3(0.5, 0.2, 0.35), Vector3.ZERO, body, "none")
 	# Rarity light: a glowing tier stripe on every mod (brighter at the top).

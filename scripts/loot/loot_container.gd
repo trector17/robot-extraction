@@ -124,6 +124,43 @@ func keep_leftovers(drops: Array) -> void:
 	_refresh_label()
 
 
+## Gameplay mods (Salvage Scanner): rolls the contents now (same seed, same
+## loot) and shows the best thing inside on the label before searching.
+func scan_reveal() -> void:
+	set_meta("mod_scanned", true)
+	if sealed:
+		return
+	roll_contents()
+	_refresh_label()
+
+
+## Best drop inside ({} when empty): highest tier wins.
+func best_drop() -> Dictionary:
+	var best: Dictionary = {}
+	var best_t := -1
+	for d in contents:
+		var t := _drop_tier(d)
+		if t > best_t:
+			best_t = t
+			best = d
+	return best
+
+
+static func _drop_tier(d: Dictionary) -> int:
+	match String(d.get("kind", "")):
+		"part":
+			return Loot.effective_tier(d["instance"])
+		"item":
+			return int(Loot.item_info(String(d["id"])).get("tier", 1))
+		"attachment":
+			return Attachments.tier(String((d.get("instance", {}) as Dictionary).get("id", "")))
+		"gadget":
+			return GadgetDB.tier(String(d["id"]))
+		"crate":
+			return int(d.get("tier", 1)) + 1
+	return 0
+
+
 func prompt_name() -> String:
 	return display_name
 
@@ -183,6 +220,16 @@ func _refresh_label() -> void:
 	if not is_searched:
 		_label.text = display_name
 		_label.modulate = Color(1.0, 0.92, 0.7)
+		if has_meta("mod_scanned") and _rolled:
+			var best := best_drop()
+			var line := "empty"
+			if not best.is_empty():
+				line = Loot.describe_drop(best)
+				if contents.size() > 1:
+					line += " (+%d more)" % (contents.size() - 1)
+			_label.text += "\nSCAN: " + line
+			if not best.is_empty():
+				_label.modulate = Loot.drop_color(best)
 		return
 	if contents.is_empty():
 		_label.text = "%s\n(empty)" % display_name

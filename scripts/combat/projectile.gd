@@ -29,6 +29,11 @@ var fuse_radius: float = 0.0
 var airburst: bool = false
 var exclude: Array[RID] = []
 var exploded: bool = false
+## Gameplay mods (Seeker Lock): turn rate toward a target in rad/s (0 = none)
+## and the cone (degrees) it looks for one in.
+var homing: float = 0.0
+var homing_cone: float = 40.0
+var homing_target: Robot = null
 var _tint: Color
 ## Emitted on impact (point, robots hit) — handy for FX and tests.
 signal impacted(point: Vector3, hit_robots: Array)
@@ -54,6 +59,10 @@ func setup(p_shooter: Robot, p_slot: String, from: Vector3, vel: Vector3, prof: 
 	airburst = bool(prof.get("airburst", false))
 	life = max_range / maxf(1.0, vel.length()) * 1.4
 	exclude = p_shooter.exclude_rids.duplicate()
+	homing = ModFx.wnum(p_shooter, p_slot, "homing")  # gameplay mods: Seeker Lock
+	homing_cone = ModFx.wnum(p_shooter, p_slot, "homing_cone", 40.0)
+	if homing > 0.0:
+		gravity *= 0.25  # a guided round flies flat
 	var kind := "shell" if weapon.is_empty() else Visuals.style(weapon)
 	_tint = Visuals.color(weapon, kind)
 	Visuals.flight(self, kind, _tint, 0.1)
@@ -64,6 +73,8 @@ func _physics_process(delta: float) -> void:
 		return
 	life -= delta
 	velocity.y -= gravity * delta
+	if homing > 0.0:
+		_steer(delta)
 	var from := global_position
 	var to := from + velocity * delta
 	var q := PhysicsRayQueryParameters3D.create(from, to, Robot.RAY_MASK, exclude)
@@ -104,6 +115,36 @@ func _fuse_tripped() -> bool:
 	return false
 
 
+## Seeker Lock: keeps a target in the cone ahead and turns toward it.
+func _steer(delta: float) -> void:
+	var att: Robot = shooter if is_instance_valid(shooter) else null
+	if homing_target == null or not is_instance_valid(homing_target) or homing_target.dead:
+		homing_target = null
+		var best_a := homing_cone * 0.5
+		for n in get_tree().get_nodes_in_group(Robot.GROUP):
+			var r := n as Robot
+			if r == null or r == att or r.dead or r.linked_out or (att != null and r.team == att.team):
+				continue
+			var to := r.chest_point() - global_position
+			if to.length() > 80.0:
+				continue
+			var a := rad_to_deg(velocity.angle_to(to))
+			if a < best_a:
+				best_a = a
+				homing_target = r
+	if homing_target == null:
+		return
+	var want := (homing_target.chest_point() - global_position).normalized()
+	var cur := velocity.normalized()
+	var ang := cur.angle_to(want)
+	if ang < 0.001:
+		return
+	var axis := cur.cross(want)
+	if axis.length() < 0.0001:
+		return
+	velocity = velocity.rotated(axis.normalized(), minf(ang, homing * delta))
+
+
 ## C72: a slug that meets a bot inside its dash graze window passes through
 ## (the graze is scored once) and ignores that bot from then on.
 func _grazed(col: Object) -> bool:
@@ -132,7 +173,12 @@ func _impact(point: Vector3, col: Object) -> void:
 			t.take_hit(String(col.get_meta("slot")), damage, dmg_type, att)  # wreck shredding
 		elif t != att and not t.dead and t.team != team:
 			direct = t
+			if att:
+				att.fx_slot = slot  # gameplay mods: armour piercing / execute / kills
 			t.take_hit(String(col.get_meta("slot")), damage, dmg_type, att)
+			if att:
+				ModFx.on_weapon_hit(att, slot, t, String(col.get_meta("slot")), damage, dmg_type)
+				att.fx_slot = ""
 			t.apply_knockback(velocity.normalized() * knockback)
 			if direct_stagger:
 				t.stagger()
@@ -210,3 +256,4 @@ static func apply_special(t: Robot, special: String, att: Robot, allow_stagger: 
 		"stagger":
 			if allow_stagger:
 				t.stagger()
+

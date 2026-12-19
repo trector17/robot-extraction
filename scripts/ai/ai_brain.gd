@@ -461,7 +461,8 @@ func _perceive(dt: float) -> void:
 	var tgt := body.target
 	var dist := body.global_position.distance_to(tgt.global_position)
 	var aware := is_aware()
-	var max_r := body.detect_range * (float(per.get("engaged_range_mult", 2.2)) if aware or body.state == "search" else 1.0)
+	var sight := body.detect_range * ModFx.detect_mult(tgt)  # gameplay mods: Stealth Dampener
+	var max_r := sight * (float(per.get("engaged_range_mult", 2.2)) if aware or body.state == "search" else 1.0)
 	if dist <= max_r:
 		los = body.has_line_of_sight()
 	if los:
@@ -487,8 +488,9 @@ func _perceive(dt: float) -> void:
 		if body.state == "search" or dist < float(per.get("instant_range", 5.0)):
 			alert(true)
 			return
-		var closeness := 1.0 - clampf(dist / maxf(1.0, body.detect_range), 0.0, 1.0)
+		var closeness := 1.0 - clampf(dist / maxf(1.0, sight), 0.0, 1.0)
 		var rate := float(per.get("suspicion_rate", 0.55)) * (1.0 + float(per.get("close_rate_mult", 5.0)) * closeness * closeness)
+		rate *= ModFx.suspicion_mult(tgt)  # gameplay mods: Stealth Dampener
 		if body.state == "investigate":
 			rate *= 1.5
 		if tgt.velocity.length() > 2.0:

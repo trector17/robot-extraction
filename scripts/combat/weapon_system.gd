@@ -652,24 +652,57 @@ func _pose(slot: String, offset: Vector3) -> void:
 		(robot.pivots[slot] as Node3D).position = (rest as Vector3) + offset
 
 
+## Melee thrust: snaps out (expo ease-out), holds a beat, eases home.
+## RobotAnim adds the arc, chop and torso twist (weapon_kick). The offset is
+## re-read against the arm's live rest each step, so the body bob carries
+## through. Visual only: the hit already landed.
 func _swing(slot: String, depth: float) -> void:
 	var rest: Variant = _rest(slot)
 	if rest == null or not robot.is_inside_tree():
 		return
-	var pv: Node3D = robot.pivots[slot]
-	var tw := robot.create_tween()
-	tw.tween_property(pv, "position", (rest as Vector3) + Vector3(0, 0, -depth), 0.06)
-	tw.tween_property(pv, "position", rest, 0.12)
+	_anim_kick(slot, depth, true)
+	var tw := _arm_tween(slot)
+	var out := Vector3(0, 0, -depth)
+	tw.tween_method(_arm_at.bind(slot), Vector3.ZERO, out, 0.07).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(0.03)
+	tw.tween_method(_arm_at.bind(slot), out, Vector3.ZERO, 0.14).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 
+## Gun recoil: the arm slams back, then returns with a small forward
+## overshoot (back ease-out); RobotAnim adds the muzzle climb.
 func _recoil(slot: String, depth: float) -> void:
 	var rest: Variant = _rest(slot)
 	if rest == null or not robot.is_inside_tree():
 		return
-	var pv: Node3D = robot.pivots[slot]
-	pv.position = (rest as Vector3) + Vector3(0, 0, depth)
+	_anim_kick(slot, depth, false)
+	_pose(slot, Vector3(0, 0, depth))
+	var tw := _arm_tween(slot)
+	tw.tween_method(_arm_at.bind(slot), Vector3(0, 0, depth), Vector3.ZERO, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+var _arm_tweens := {}   # slot -> Tween (a new shot replaces the last one's)
+
+
+func _arm_tween(slot: String) -> Tween:
+	var old: Variant = _arm_tweens.get(slot)
+	if old is Tween and (old as Tween).is_valid():
+		(old as Tween).kill()
 	var tw := robot.create_tween()
-	tw.tween_property(pv, "position", rest, 0.1)
+	_arm_tweens[slot] = tw
+	return tw
+
+
+func _arm_at(offset: Vector3, slot: String) -> void:
+	if robot.pivots.get(slot) is Node3D and is_instance_valid(robot.pivots[slot]):
+		_pose(slot, offset)
+
+
+func _anim_kick(slot: String, depth: float, melee: bool) -> void:
+	var vr: Variant = robot.get("visual_root")
+	if vr is Node and is_instance_valid(vr):
+		var a := (vr as Node).get_node_or_null("Anim")
+		if a and a.has_method("weapon_kick"):
+			a.call("weapon_kick", slot, depth, melee)
 
 
 func _jitter(slot: String) -> void:

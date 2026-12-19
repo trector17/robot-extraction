@@ -20,6 +20,14 @@ extends Node
 ##    bodies slump instead. A toppled wreck moves its Robot origin (name tag,
 ##    strip range, minimap) and its body collider to where it landed.
 ## No per-frame allocations: pivots and rest poses are cached in bind().
+##
+## Animation polish pass (anim-pass): stride-matched gaits (feet stay planted:
+## the hips drop over the stance leg instead of feet lifting off), the upper
+## body bobs, sways over the stance leg, leans into speed, surges and turns
+## and follows on springs (head lags a beat), idle breathing and look-around
+## scans, hover/jet drift tilt, tread rumble, and weapon kicks: guns climb and
+## settle, melee arms sweep an arc with a torso twist. Body motion only runs
+## within NEAR metres; tunables are the POLISH block below.
 
 const FAR := 70.0
 
@@ -82,6 +90,69 @@ var _speed := 0.0
 var _t := 0.0
 var _step := 0   # footfall counter (C50 footstep sounds)
 
+# --- POLISH: tunables for the animation polish pass (all visual only)
+const NEAR := 38.0                 # body bob, lean, idle life, kicks only inside this
+const GAIT_MIN_RATE := 1.5         # rad/s the gait clock idles at
+const GAIT_MAX_RATE := 11.0        # cap, so fast bots don't blur their legs
+const BIPED_SWING := 0.45          # thigh swing (rad) at full stride
+const QUAD_SWING := 0.35
+const SPIDER_REACH := 0.8          # metres a spider foot travels per half cycle
+const BIPED_SWAY := 0.045          # metres the torso shifts over the stance leg
+const FOLLOW_K := 260.0            # upper body follows the hips on a spring
+const FOLLOW_D := 20.0
+const HEAD_LAG_K := 150.0          # head trails the torso a beat
+const HEAD_LAG_D := 12.0
+const LEAN_K := 90.0
+const LEAN_D := 14.0
+const LEAN_SPEED := 0.016          # forward lean (rad) per m/s, legged bots
+const LEAN_ACCEL := 0.011          # surge lean (rad) per m/s^2
+const LEAN_TURN := 0.05            # bank (rad) per rad/s of turning
+const LEAN_MAX := 0.15
+const HOVER_TILT := 1.8            # hover skirts tilt this much more than the body
+const BREATH_RATE := 1.7           # rad/s
+const BREATH_AMP := 0.012          # metres
+const SCAN_WAIT := Vector2(2.2, 5.5)   # seconds between idle look-arounds
+const SCAN_YAW := 0.65
+const SCAN_PITCH := 0.18
+const SCAN_RATE := 4.0
+const KICK_K := 160.0              # weapon kick spring (underdamped: a small settle)
+const KICK_D := 11.0
+const GUN_CLIMB := 12.0            # arm pitch velocity per metre of recoil depth
+const GUN_ROCK := 2.5              # body rock-back velocity per metre of recoil depth
+const MELEE_ARC := 0.6             # rad the arm sweeps across
+const MELEE_TWIST := 2.5           # torso twist velocity on a swing
+const PILOT_FP_SCALE := 0.4        # own body motion in the headset view
+
+var _pv_legs: Node3D
+var _legs_rest := Vector3.ZERO
+var _arm_rest := PackedVector3Array([Vector3.ZERO, Vector3.ZERO])
+var _reach := 0.0                  # metres a foot travels per half gait cycle
+var _leg_len := 1.0
+var _yaw_last := 0.0
+var _turn := 0.0                   # smoothed yaw rate (rad/s, + = left)
+var _accel := 0.0                  # smoothed forward acceleration
+var _speed_prev := 0.0
+var _near := true
+var _hip_drop := 0.0
+var _bob_want := Vector3.ZERO      # upper-body offset the gait asks for
+var _bob := Vector3.ZERO           # what the torso shows (spring follower)
+var _bob_v := Vector3.ZERO
+var _head_off := Vector3.ZERO      # head lag relative to the torso
+var _head_v := Vector3.ZERO
+var _lean_want := Vector2.ZERO     # x = pitch (+ = back), y = roll (+ = left)
+var _lean := Vector2.ZERO
+var _lean_v := Vector2.ZERO
+var _twist := 0.0                  # torso yaw from melee swings
+var _twist_v := 0.0
+var _kick_p := Vector2.ZERO        # per arm (l, r): pitch kick
+var _kick_pv := Vector2.ZERO
+var _kick_y := Vector2.ZERO        # per arm: yaw kick
+var _kick_yv := Vector2.ZERO
+var _swings := 0
+var _scan := Vector2.ZERO          # x = yaw, y = pitch of an idle look-around
+var _scan_want := Vector2.ZERO
+var _scan_timer := 2.0
+
 
 func bind(r: Node3D) -> void:
 	root = r
@@ -111,15 +182,22 @@ func _process(delta: float) -> void:
 	_has_last = true
 	_speed = lerpf(_speed, fwd_speed, clampf(delta * 8.0, 0.0, 1.0))
 	var cam := root.get_viewport().get_camera_3d() if root.get_viewport() else null
-	if cam and cam.global_position.distance_to(pos) > FAR:
+	var cam_d := cam.global_position.distance_to(pos) if cam else 0.0
+	if cam_d > FAR:
 		return
+	_near = cam_d < NEAR
 	var abs_speed := absf(_speed)
 	for w in wheels:
 		if not is_instance_valid(w["node"]):
 			continue
 		(w["node"] as Node3D).rotate_x(-_speed * delta / maxf(0.05, float(w["radius"])))
 	var stride := clampf(abs_speed / 5.0, 0.0, 1.0)
-	_gait += delta * (1.5 + abs_speed * 1.1) * (1.0 if _speed >= 0.0 else -1.0)
+	# Stride-matched: the gait clock runs so a planted foot keeps pace with
+	# the ground (capped for very fast bots).
+	if _reach <= 0.0:
+		_measure_legs()
+	var rate := minf(GAIT_MIN_RATE + PI * abs_speed / _reach, GAIT_MAX_RATE)
+	_gait += delta * rate * (1.0 if _speed >= 0.0 else -1.0)
 	if not hips.is_empty():
 		_footfall(stride)
 	for h in hips:
@@ -129,17 +207,33 @@ func _process(delta: float) -> void:
 		var hip: Node3D = h["hip"]
 		match String(h["kind"]):
 			"biped":
-				var swing := sin(ph) * 0.55 * stride
+				# Swing leg folds at the knee, stance leg keeps a soft knee,
+				# the foot stays flat to the ground and lifts its toe before
+				# the heel strikes.
+				var swing := sin(ph) * BIPED_SWING * stride
+				var fwd := maxf(0.0, cos(ph))
+				var bend := -(fwd * fwd * 1.05 + 0.06) * stride
 				hip.rotation.x = swing
-				(h["knee"] as Node3D).rotation.x = -maxf(0.0, cos(ph)) * 0.9 * stride
-				(h["foot"] as Node3D).rotation.x = -swing * 0.6
+				(h["knee"] as Node3D).rotation.x = bend
+				(h["foot"] as Node3D).rotation.x = -(swing + bend) + 0.6 * stride * fwd * maxf(0.0, sin(ph))
 			"spider":
+				# Ripple: sweep forward while the foot is up, push back planted.
+				var up := maxf(0.0, cos(ph))
 				hip.rotation.y = sin(ph) * 0.3 * stride
-				hip.rotation.z = maxf(0.0, cos(ph)) * 0.18 * stride * signf(hip.position.x)
+				hip.rotation.z = up * up * 0.3 * stride * signf(hip.position.x)
 			"quad":
-				hip.rotation.x = sin(ph) * 0.35 * stride
+				# Trot: the swing leg lifts out and forward, the stance leg pushes.
+				hip.rotation.x = sin(ph) * QUAD_SWING * stride
+				hip.rotation.z = maxf(0.0, cos(ph)) * 0.16 * stride * signf(hip.position.x)
+	if _bot and _near:
+		_body_motion(delta, stride, abs_speed)
 	for b in bobbers:
-		(b as Node3D).position.y = sin(_t * 2.2) * 0.05
+		var bn := b as Node3D
+		bn.position.y = sin(_t * 2.2) * 0.05
+		if _bot:
+			if not _rest_rot.has(bn):
+				_rest_rot[bn] = bn.rotation
+			bn.rotation = (_rest_rot[bn] as Vector3) + Vector3(_lean.x, 0.0, _lean.y) * HOVER_TILT
 	for f in flames:
 		var s := randf_range(0.8, 1.2) * (1.0 + stride * 0.4)
 		(f as Node3D).scale = Vector3(1.0, s, 1.0)
@@ -155,6 +249,8 @@ func _process(delta: float) -> void:
 			var dim := float((p as Node).get_meta("dim", 0.0))   # set by RobotBuilder.tint_pivot
 			m.emission_energy_multiplier = (2.6 + sin(_t * 3.0) * 0.6) * (1.0 - dim)
 	if _bot:
+		if not _near:
+			_body_rest()
 		_combat_step(delta)   # after the gait so a stagger can bend the knees further
 
 
@@ -176,10 +272,24 @@ func _bind_combat() -> void:
 	_pv_core = root.get_node_or_null("core") as Node3D
 	_pv_arm_l = root.get_node_or_null("weapon_l") as Node3D
 	_pv_arm_r = root.get_node_or_null("weapon_r") as Node3D
+	_pv_legs = root.get_node_or_null("legs") as Node3D
+	if _pv_legs:
+		_legs_rest = _pv_legs.position
 	for pv in [_pv_chassis, _pv_head, _pv_head_part, _pv_core, _pv_arm_l, _pv_arm_r]:
 		if pv:
 			_rest_rot[pv] = (pv as Node3D).rotation
 			_rest_pos[pv] = (pv as Node3D).position
+	# Arms: WeaponSystem/DashGuard pose them as rest_pos + offset; the body
+	# motion moves that rest each frame (see _arm_follow), so pin it now.
+	for i in 2:
+		var arm: Node3D = _pv_arm_l if i == 0 else _pv_arm_r
+		if arm:
+			if not arm.has_meta("rest_pos"):
+				arm.set_meta("rest_pos", arm.position)
+			_arm_rest[i] = arm.get_meta("rest_pos")
+	var b := root.global_transform.basis if root.is_inside_tree() else root.transform.basis
+	_yaw_last = atan2(b.z.x, b.z.z)
+	_scan_timer = randf_range(SCAN_WAIT.x, SCAN_WAIT.y)
 	_bot.damaged.connect(_on_bot_damaged)
 	_bot.died.connect(_on_bot_died)
 
@@ -249,28 +359,53 @@ func _combat_step(delta: float) -> void:
 	for i in steps:
 		_tilt_v += (-_tilt * SPRING_K - _tilt_v * SPRING_DAMP) * sub
 		_tilt += _tilt_v * sub
+		# POLISH springs: torso follows the hips, head trails the torso,
+		# lean, melee twist and weapon kicks.
+		_bob_v += ((_bob_want - _bob) * FOLLOW_K - _bob_v * FOLLOW_D) * sub
+		_bob += _bob_v * sub
+		_head_v += ((_bob - _head_off) * HEAD_LAG_K - _head_v * HEAD_LAG_D) * sub
+		_head_off += _head_v * sub
+		_lean_v += ((_lean_want - _lean) * LEAN_K - _lean_v * LEAN_D) * sub
+		_lean += _lean_v * sub
+		_twist_v += (-_twist * KICK_K - _twist_v * KICK_D) * sub
+		_twist += _twist_v * sub
+		_kick_pv += (-_kick_p * KICK_K - _kick_pv * KICK_D) * sub
+		_kick_p += _kick_pv * sub
+		_kick_yv += (-_kick_y * KICK_K - _kick_yv * KICK_D) * sub
+		_kick_y += _kick_yv * sub
 	_drop = move_toward(_drop, 0.0, delta * 0.5)
 	_jolt *= exp(-delta * 9.0)
-	# --- pose: torso yaw (core and fitted head orbit with it), head on top
+	# --- pose: torso yaw (core and fitted head orbit with it), head on top,
+	# all riding the body bob and lean
 	var torso := clampf(_aim_yaw * 0.4, -TORSO_MAX_YAW, TORSO_MAX_YAW) * _aim_w
-	var head_yaw := clampf(_aim_yaw * _aim_w - torso, -HEAD_MAX_YAW, HEAD_MAX_YAW)
-	var head_pitch := _aim_pitch * _aim_w
+	var idle := 1.0 - _aim_w
+	var head_yaw := clampf(_aim_yaw * _aim_w - torso + _scan.x * idle, -HEAD_MAX_YAW, HEAD_MAX_YAW)
+	var head_pitch := _aim_pitch * _aim_w + _scan.y * idle
+	var s := _motion_scale()
+	var lean := _lean.limit_length(LEAN_MAX) * s
+	var bob := _bob * s
+	var body := Vector3(lean.x, torso + _twist * s, lean.y)
+	var bb := Basis.from_euler(body)
+	var pivot := (_rest_pos[_pv_chassis] as Vector3) if _pv_chassis else Vector3.ZERO
 	if _pv_chassis:
-		_pose(_pv_chassis, Vector3(0, torso, 0))
+		_pose(_pv_chassis, body)
+		_pv_chassis.position = pivot + bob
 	if _pv_head:
 		_pose(_pv_head, Vector3(head_pitch * 0.6, head_yaw, 0))
-	var pivot := _pv_chassis.position if _pv_chassis else Vector3.ZERO
 	if _pv_core:
-		_pose(_pv_core, Vector3(0, torso, 0))
-		_pv_core.position = pivot + ((_rest_pos[_pv_core] as Vector3) - pivot).rotated(Vector3.UP, torso)
+		_pose(_pv_core, body)
+		_pv_core.position = pivot + bob + bb * ((_rest_pos[_pv_core] as Vector3) - pivot)
 	if _pv_head_part:
-		_pose(_pv_head_part, Vector3(head_pitch * 0.6, torso + head_yaw, 0))
-		_pv_head_part.position = pivot + ((_rest_pos[_pv_head_part] as Vector3) - pivot).rotated(Vector3.UP, torso)
+		_pose(_pv_head_part, Vector3(head_pitch * 0.6 + lean.x, body.y + head_yaw, lean.y))
+		_pv_head_part.position = pivot + _head_off * s + bb * ((_rest_pos[_pv_head_part] as Vector3) - pivot)
+	var ab := Basis.from_euler(Vector3(lean.x, 0.0, lean.y))   # arms aim on their own: no torso yaw
+	_arm_follow(_pv_arm_l, 0, pivot, bob, ab)
+	_arm_follow(_pv_arm_r, 1, pivot, bob, ab)
 	if not _pilot:
 		if _pv_arm_l:
-			_pose(_pv_arm_l, Vector3(_arm_pitch.x, _arm_yaw.x, 0) * _aim_w)
+			_pose(_pv_arm_l, Vector3(_arm_pitch.x, _arm_yaw.x, 0) * _aim_w + Vector3(lean.x + _kick_p.x, _kick_y.x, lean.y))
 		if _pv_arm_r:
-			_pose(_pv_arm_r, Vector3(_arm_pitch.y, _arm_yaw.y, 0) * _aim_w)
+			_pose(_pv_arm_r, Vector3(_arm_pitch.y, _arm_yaw.y, 0) * _aim_w + Vector3(lean.x + _kick_p.y, _kick_y.y, lean.y))
 	# --- whole-body flinch about the feet
 	if _tilt.length_squared() > 0.000002 or _drop > 0.001 or absf(_tilt_v.x) + absf(_tilt_v.y) > 0.001:
 		root.transform = Transform3D(Basis.from_euler(Vector3(_tilt.x, 0, _tilt.y)), Vector3(0, -_drop, 0)) * _root_rest
@@ -362,6 +497,8 @@ func _on_bot_died(_r: Robot) -> void:
 	# standing upright.
 	_root_rest.basis = Basis.from_scale(_root_rest.basis.get_scale())
 	_topple_t = 0.0
+	if _pv_legs:
+		_pv_legs.position = _legs_rest
 	# Fall away from the last attacker, else to a random side.
 	var fd := -_hit_dir if _hit_age < 2.0 and _hit_dir != Vector3.ZERO else Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU)
 	fd.y = 0.0
@@ -415,6 +552,8 @@ func _topple_step(delta: float) -> void:
 	# Gravity-like: slow start, fast finish, then a small settling bounce.
 	var angle := _topple_angle * u * u
 	if _topple_t > TOPPLE_TIME:
+		if not _impact_done:
+			_impact()
 		var b := _topple_t - TOPPLE_TIME
 		angle = _topple_angle - absf(sin(b * 14.0)) * exp(-b * 9.0) * 0.12
 	var buckle := clampf(_topple_t / 0.3, 0.0, 1.0)
@@ -428,6 +567,27 @@ func _topple_step(delta: float) -> void:
 		(b as Node3D).position.y = -0.12 * buckle
 	if _topple_t >= TOPPLE_TIME + 0.45:
 		_land()
+
+
+## The body hits the ground: a dust thump where it lands and a spray of
+## sparks off the impact edge (a slumping wreck only kicks up dust).
+var _impact_done := false
+
+
+func _impact() -> void:
+	_impact_done = true
+	var world := _bot.get_parent() if _bot.is_inside_tree() else null
+	if world == null or not _near:
+		return
+	var size := _body_size()
+	var fd := _topple_edge.normalized() if _topple_edge.length_squared() > 0.0001 else Vector3.ZERO
+	var reach := 0.3 if _slump else size.y * 0.7
+	var hit := _bot.global_transform * (_topple_edge + fd * reach)
+	hit.y = _bot.global_position.y + 0.05
+	FootfallDust.spawn(_bot, hit, "quad", 1.0)
+	if not _slump:
+		FootfallDust.spawn(_bot, _bot.global_transform * (_topple_edge * 0.5), "quad", 0.8)
+		WorldFx.sparks(world, hit + Vector3(0, 0.1, 0), Vector3.UP, "fire", 0.8)
 
 
 ## A dead part sags: pitch toward `pitch` (down), yaw back to rest.
@@ -512,3 +672,169 @@ func owner_robot() -> Node3D:
 			return n as Node3D
 		n = n.get_parent()
 	return root
+
+
+# ===================================================== POLISH: body motion
+## How far a foot travels per half gait cycle, and the leg length the hip
+## drop uses (read once from the built rig).
+func _measure_legs() -> void:
+	_reach = 1.2
+	if hips.is_empty() or not is_instance_valid(hips[0]["hip"]):
+		return
+	_leg_len = maxf(0.3, (hips[0]["hip"] as Node3D).position.y)
+	match String(hips[0]["kind"]):
+		"biped":
+			_reach = 2.0 * _leg_len * sin(BIPED_SWING)
+		"quad":
+			_reach = 2.0 * _leg_len * sin(QUAD_SWING)
+		"spider":
+			_reach = SPIDER_REACH
+	_reach = maxf(_reach, 0.3)
+
+
+func _leg_type() -> String:
+	if not hips.is_empty():
+		return String(hips[0]["kind"])
+	if not bobbers.is_empty():
+		return "hover"
+	var lo: Variant = _bot.get("loadout") if _bot else null
+	if lo is Dictionary:
+		return String(PartDB.get_part(String((lo as Dictionary).get("legs", ""))).get("type", "wheels"))
+	return "wheels"
+
+
+## Gait-driven targets for the upper body (bob, sway, lean), the hip drop
+## that keeps a stance foot planted, and idle life (breathing, look-arounds).
+func _body_motion(delta: float, stride: float, abs_speed: float) -> void:
+	var b := root.global_transform.basis
+	var yaw := atan2(b.z.x, b.z.z)
+	var dyaw := wrapf(yaw - _yaw_last, -PI, PI)
+	_yaw_last = yaw
+	var k := clampf(delta * 6.0, 0.0, 1.0)
+	_turn = lerpf(_turn, clampf(dyaw / delta, -8.0, 8.0), k)
+	_accel = lerpf(_accel, clampf((_speed - _speed_prev) / delta, -40.0, 40.0), k)
+	_speed_prev = _speed
+	var moving := clampf(abs_speed / 4.0, 0.0, 1.0)
+	var bank := LEAN_TURN * _turn * moving
+	var lean := Vector2(-LEAN_ACCEL * _accel, bank)
+	var bob := Vector3.ZERO
+	var drop := 0.0
+	match _leg_type():
+		"biped":
+			# The hips ride low while the legs are spread, high over a
+			# straight stance leg, and shift over whichever foot is down.
+			drop = _leg_len * (1.0 - cos(BIPED_SWING * stride * sin(_gait)))
+			bob.x = cos(_gait) * BIPED_SWAY * stride
+			lean.x -= LEAN_SPEED * _speed
+			lean.y -= cos(_gait) * 0.03 * stride
+		"quad":
+			drop = _leg_len * (1.0 - cos(QUAD_SWING * stride * sin(_gait)))
+			lean.x -= LEAN_SPEED * _speed * 0.6
+			lean.y -= sin(_gait) * 0.015 * stride
+		"spider":
+			drop = 0.02 * stride * absf(sin(_gait * 2.0))
+			lean.x -= LEAN_SPEED * _speed * 0.4
+		"hover":
+			bob.y = sin(_t * 2.2) * 0.05   # rides the skirt
+			lean = Vector2(-LEAN_ACCEL * _accel * 1.4, bank * 1.3)
+		"jets":
+			bob.y = sin(_t * 3.1) * 0.03
+			lean.x -= LEAN_SPEED * _speed * 0.8
+		"treads":
+			# Heavy: engine rumble, nose lifts on a surge, body rolls out of turns.
+			bob.y = (sin(_t * 23.0) + sin(_t * 31.7)) * 0.004 * moving
+			lean = Vector2(LEAN_ACCEL * _accel * 0.8, -bank * 0.4)
+		_:
+			bob.y = (sin(_t * 19.0) + sin(_t * 27.3)) * 0.0025 * moving
+			lean.x *= 0.7
+	_hip_drop = drop
+	if _pv_legs:
+		_pv_legs.position = _legs_rest - Vector3(0.0, drop, 0.0)
+	bob.y += -drop + sin(_t * BREATH_RATE) * BREATH_AMP * (1.0 - stride)
+	_bob_want = bob
+	_lean_want = Vector2(clampf(lean.x, -LEAN_MAX, LEAN_MAX), clampf(lean.y, -LEAN_MAX, LEAN_MAX))
+	# Idle look-around (AI only: the pilot's head is the camera's business).
+	if _pilot:
+		return
+	_scan_timer -= delta
+	if _aim_w > 0.3 or stride > 0.5:
+		_scan_want = Vector2.ZERO
+		_scan_timer = maxf(_scan_timer, 1.0)
+	elif _scan_timer <= 0.0:
+		_scan_timer = randf_range(SCAN_WAIT.x, SCAN_WAIT.y)
+		if _scan_want != Vector2.ZERO and randf() < 0.5:
+			_scan_want = Vector2.ZERO
+		else:
+			_scan_want = Vector2(randf_range(-SCAN_YAW, SCAN_YAW), randf_range(-SCAN_PITCH * 0.4, SCAN_PITCH))
+	_scan = _scan.lerp(_scan_want, clampf(delta * SCAN_RATE, 0.0, 1.0))
+
+
+## Far from the camera: body motion relaxes to rest (springs settle).
+func _body_rest() -> void:
+	_bob_want = Vector3.ZERO
+	_lean_want = Vector2.ZERO
+	_scan_want = Vector2.ZERO
+	_hip_drop = 0.0
+	if _pv_legs:
+		_pv_legs.position = _legs_rest
+
+
+func _motion_scale() -> float:
+	if _pilot and _bot.has_method("is_first_person") and bool(_bot.call("is_first_person")):
+		return PILOT_FP_SCALE
+	return 1.0
+
+
+## Moves an arm's rest (the `rest_pos` meta WeaponSystem and DashGuard pose
+## from) with the body; an arm sitting at rest moves with it, an arm being
+## posed by them picks the new rest up on their next write.
+func _arm_follow(pv: Node3D, i: int, pivot: Vector3, bob: Vector3, bb: Basis) -> void:
+	if pv == null or not is_instance_valid(pv):
+		return
+	var rest := _arm_rest[i]
+	var want := pivot + bob + bb * (rest - pivot)
+	var prev: Vector3 = pv.get_meta("rest_pos", rest)
+	if pv.position.is_equal_approx(prev):
+		pv.position = want
+	pv.set_meta("rest_pos", want)
+
+
+## WeaponSystem calls this when a weapon fires: guns climb and settle (and
+## rock the body back a touch), melee arms sweep an arc with a torso twist;
+## every third swing is an overhead chop. Visual only.
+func weapon_kick(slot: String, depth: float, melee: bool) -> void:
+	if _bot == null or _topple_t >= 0.0 or not _near:
+		return
+	var i := 0 if slot == "weapon_l" else 1
+	var s := _motion_scale()
+	var pitch := 0.0
+	var pitch_v := 0.0
+	var yaw := 0.0
+	var yaw_v := 0.0
+	if melee:
+		_swings += 1
+		var sweep := -1.0 if i == 0 else 1.0   # yaw direction that sweeps inward
+		var m := clampf(depth / 0.5, 0.6, 1.6)
+		if _swings % 3 == 0:
+			pitch = 0.45 * m
+			pitch_v = -12.0 * m
+		else:
+			yaw = -sweep * MELEE_ARC * m
+			yaw_v = sweep * MELEE_ARC * m * 10.0
+			pitch = 0.1
+		_twist_v += sweep * MELEE_TWIST * m * s
+	else:
+		pitch_v = depth * GUN_CLIMB
+		yaw_v = randf_range(-1.0, 1.0) * depth * 5.0
+		_lean_v.x += depth * GUN_ROCK * s
+	if _pilot:
+		# The pilot's arms are aimed by PlayerRobot._aim_arms, which eases
+		# them back: give them the kick directly.
+		var pv: Node3D = _pv_arm_l if i == 0 else _pv_arm_r
+		if pv:
+			pv.rotation += Vector3(pitch + pitch_v * 0.045, yaw + yaw_v * 0.045, 0.0) * s
+		return
+	_kick_p[i] += pitch
+	_kick_pv[i] += pitch_v
+	_kick_y[i] += yaw
+	_kick_yv[i] += yaw_v

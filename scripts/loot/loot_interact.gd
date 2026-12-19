@@ -321,13 +321,12 @@ static func give_drops(p: PlayerRobot, drops: Array, origin: Node3D) -> Array:
 					p._log("+ %d Scrap" % amt)
 				p.cargo_scrap += amt
 			"item":
-				# Valuables take cargo grid cells (stacking per cell). What
-				# doesn't fit stays behind in the container.
+				# Valuables top up carried stacks (holds included), then take
+				# cargo grid cells. What doesn't fit stays in the container.
 				var iid := String(d["id"])
 				var n := int(d.get("amount", 1))
-				var fit := p.stowable_items(iid, n)
+				var fit := int(HoldStock.take_item(p, iid, n)["total"])
 				if fit > 0:
-					LootVault.run_add_item(iid, fit)
 					var taken: Dictionary = d.duplicate()
 					taken["amount"] = fit
 					p._log("+ %s [%s]" % [Loot.describe_drop(taken), Loot.tier_name(int(Loot.item_info(iid).get("tier", 1)))])

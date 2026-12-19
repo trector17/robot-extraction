@@ -86,7 +86,9 @@ func _test_model() -> void:
 	var lens := Attachments.make("ranging_lens")
 	check(Holds.put(hull, {"kind": "attachment", "id": "ranging_lens", "ref": lens, "size": Vector2i.ONE}) == "", "put a mod inside")
 	check(Holds.put(hull, {"kind": "part", "id": "light_frame", "ref": LootInteract.plain_instance("light_frame"), "size": Vector2i(2, 2)}) != "", "no chassis inside a chassis")
-	check(Holds.put(hull, {"kind": "item", "id": "rust_key", "count": 1, "size": Vector2i.ONE}) != "", "keys stay on the keyring")
+	check(Holds.put(hull, {"kind": "part", "id": "brawler_hull", "ref": hull, "size": Vector2i(2, 2)}) != "", "a chassis can't go inside itself")
+	for small in ["rust_key", "pry_bar"]:
+		check(Holds.put(hull, {"kind": "item", "id": small, "count": 1, "size": Vector2i.ONE}) == "" and not Holds.take(hull, Holds.KEY_PREFIX + "item:%s:0" % small).is_empty(), "%s goes in and out of a hold" % small)
 	check(Holds.put(hull, {"kind": "part", "id": "scrap_rifle", "ref": LootInteract.plain_instance("scrap_rifle"), "size": InvItems.part_size("scrap_rifle")}, Vector2i(d.x - 1, 0), false) != "", "occupied cell is refused")
 	# Fill it up: a refused put leaves the hold unchanged
 	var n := 0
@@ -273,24 +275,17 @@ func _test_extract_and_sever() -> void:
 	tracker.free()
 	CargoOps.on_run_end(p, true)
 	GameState.finish_run(true, LootInteract.haul_for_finish(p), 0, false)
-	var banked: Dictionary = {}
-	for inst in GameState.instances_of("brawler_hull"):
-		if not Holds.is_empty(inst):
-			banked = inst
-	check(GameState.instances_of("brawler_hull").size() == hulls0 + 1 and Holds.count(banked) == 3, "extract: the chassis comes home with 3 things inside")
-	check(GameState.last_report.contains("[holding") and GameState.last_report.contains("Copper Coil"), "extract report lists what came home inside the chassis (%s)" % GameState.last_report)
-	var att: Dictionary = (banked.get("hold", {}) as Dictionary).get("atts", [{}])[0]
-	check(not att.has("found") and GameState._att_uid_num(String(att.get("uid", ""))) > 0, "extract: the mod inside is secured with a stash uid")
-	var rif: Dictionary = (banked.get("hold", {}) as Dictionary).get("parts", [{}])[0]
-	check(not rif.has("plain") and String(rif.get("uid", "")).begins_with("p_"), "extract: the rifle inside rolled its salvage condition")
-	check(Holds.bag(banked).overflow.is_empty(), "extract: layout still valid after uids changed")
-	GameState.save_game()
-	GameState.load_game()
-	var reloaded: Dictionary = {}
-	for inst in GameState.instances_of("brawler_hull"):
-		if not Holds.is_empty(inst):
-			reloaded = inst
-	check(Holds.count(reloaded) == 3, "the hold survives save and load")
+	var hulls := GameState.instances_of("brawler_hull")
+	check(hulls.size() == hulls0 + 1 and hulls.all(func(i: Dictionary) -> bool: return Holds.is_empty(i)), "extract: the chassis comes home empty")
+	check(LootVault.item_count("copper_coil") == 2, "extract: the coils inside are in the Vault")
+	check(GameState.last_report.contains("Scrap Rifle") and GameState.last_report.contains("2x Copper Coil") and not GameState.last_report.contains("[holding"), "extract report lists what was inside as haul (%s)" % GameState.last_report)
+	var att: Dictionary = {}
+	for a in GameState.attachments:
+		if String(a["id"]) == "ranging_lens":
+			att = a
+	check(not att.is_empty() and not att.has("found") and GameState._att_uid_num(String(att.get("uid", ""))) > 0, "extract: the mod inside is secured with a stash uid")
+	var rif: Dictionary = GameState.inventory[-1]
+	check(String(rif["id"]) == "scrap_rifle" and not rif.has("plain") and float(rif["condition"]) < 1.0, "extract: the rifle inside rolled its salvage condition")
 	yard.queue_free()
 	await _frames(3)
 	# Sever: a chassis full of loot is lost with the haul
@@ -464,7 +459,8 @@ func _test_loot_window() -> void:
 	ls.pick_up("loot", keys["copper_coil"])
 	check(ls.place_held("bag", body_cell, body_cell) == "" and int(body["hold"]["items"].get("copper_coil", 0)) == 3 and not LootVault.run_items.has("copper_coil"), "loot window: drop coils on the chassis tile stores them inside")
 	ls.pick_up("loot", keys["rust_key"])
-	check(ls.place_held("hold", Vector2i(2, 0)) != "" and box.contents.size() == 1, "loot window: keys are refused and stay in the container")
+	check(ls.place_held("hold", Vector2i(2, 0)) == "" and box.contents.is_empty() and Keyring.count("rust_key") == 1, "loot window: a key goes into the hold and still counts as held")
+	check(Keyring.consume("rust_key") and Keyring.count("rust_key") == 0 and Holds.count(body) == 2, "spending it takes it out of the hold")
 	ls._clear_held()
 	# Hold -> bag (right-click) and hold -> container is refused
 	ls.refresh()

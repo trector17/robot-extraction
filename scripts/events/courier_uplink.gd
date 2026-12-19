@@ -118,9 +118,9 @@ static func ship(p: PlayerRobot, key: String) -> String:
 			var inst: Dictionary = got["ref"] if got.get("ref") is Dictionary else {}
 			if Holds.is_container(inst):
 				FieldSwap.settle_hold(p, inst)  # your own parts in its hold keep their identity
+				HoldStock.bank(HoldStock.drain(inst))  # the rest goes into the stash loose
 			if not inst.is_empty() and String(inst.get("id", "")) == String(got["id"]) \
-					and (not bool(inst.get("plain", false)) or not Holds.is_empty(inst)):
-				Holds.secure(inst)  # a shipped chassis goes home with its hold
+					and not bool(inst.get("plain", false)):
 				var mods := Attachments.mods_of(inst)
 				for s in mods:
 					var a: Dictionary = mods[s]

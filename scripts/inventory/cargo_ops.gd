@@ -284,10 +284,10 @@ static func on_run_end(p: PlayerRobot, extracted: bool) -> void:
 				mods.erase(socket)
 		inst["mods"] = mods
 	if extracted:
+		HoldStock.unpack_haul(p)  # already done by FieldSwap.settle in a real run
 		for a in p.cargo_attachments:
 			GameState.add_attachment(a)
 		for inst in p.cargo_instances:
-			Holds.secure(inst)  # a carried chassis banks with its hold contents
 			var m := Attachments.mods_of(inst)
 			for socket in m:
 				var a2: Dictionary = m[socket]

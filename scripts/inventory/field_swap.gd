@@ -169,6 +169,8 @@ static func wear(p: PlayerRobot, key: String, slot: String = "", jury: bool = fa
 static func settle(p: PlayerRobot, extracted: bool) -> void:
 	if p == null:
 		return
+	if extracted:
+		HoldStock.unpack_haul(p)  # loot inside carried chassis comes home loose
 	var seen := {}
 	# Your own parts and junkyard parts are never part of the haul: pull them
 	# out of the bag and out of any chassis hold in the bag.

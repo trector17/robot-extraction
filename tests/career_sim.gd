@@ -24,7 +24,7 @@ extends Node
 const DeployWorldScript := preload("res://scripts/deploy/deploy_world.gd")
 
 ## Player model (a steady mid-skill player). Odds scale with the average tier
-## of the fitted parts (0 junk .. 5 Mystic).
+## of the fitted parts (0 junk .. 6 Mystic).
 const PLAYER := {
 	"run_seconds": 600.0,          # ~10 minute raids
 	"outer_searches": [8, 13],     # containers searched in an Outer Yard run
@@ -184,7 +184,7 @@ func sell_spares() -> int:
 			continue
 		var p := PartDB.get_part(String(inst["id"]))
 		var t := Loot.part_tier(String(inst["id"]))
-		if HomeBase.tier_block_reason(t) != "" and t <= 4:
+		if HomeBase.tier_block_reason(t) != "" and t <= PartDB.TIER_LEGENDARY:
 			continue  # can't fit yet: a reason to buy the next Assembly mark
 		var key := String(p.get("slot", ""))
 		if not keep.has(key) or _score(inst) > _score(keep[key]):
@@ -195,7 +195,7 @@ func sell_spares() -> int:
 		if GameState.equipped_slot(uid) != "":
 			continue
 		var t := Loot.part_tier(String(inst["id"]))
-		if HomeBase.tier_block_reason(t) != "" and t <= 4:
+		if HomeBase.tier_block_reason(t) != "" and t <= PartDB.TIER_LEGENDARY:
 			continue
 		var key := String(PartDB.get_part(String(inst["id"])).get("slot", ""))
 		if keep.get(key) == inst:
@@ -268,7 +268,7 @@ func hub_phase(day: String, stats: Dictionary, log_ev: Callable) -> void:
 		log_ev.call("Built the bunk (+10% XP when rested)")
 	if HomeBase.is_unlocked() and HomeBase.station_level("assembly") == 1 and HomeBase.build_block_reason("assembly") == "":
 		HomeBase.build("assembly")
-		log_ev.call("Built Assembly Mk II (tier 4)")
+		log_ev.call("Built Assembly Mk II (tier 5)")
 		equip_best()
 	if _arg("refine", "") != "":
 		refine_spare(stats)

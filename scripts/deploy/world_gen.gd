@@ -23,6 +23,7 @@ const SOLID := 1
 const ROAD := 2
 const RESERVED := 3        # no solids (keep_clear, gates, door aprons)
 const BRIDGE := 4          # bridge decks: walkable, but nothing is ever placed on them
+const SLOPE := 5           # 12-18 relief: walkable sloped ground, no building pads (scripts/deploy/relief.gd)
 
 const DEFAULT_MAP := {
 	"half_size": 240,
@@ -52,7 +53,8 @@ const DEFAULT_MAP := {
 
 static func build(parent: Node3D, map_id: String, rng: RandomNumberGenerator, keep_clear: Array) -> Dictionary:
 	var g := _Gen.new()
-	return g.run(parent, map_id, rng, keep_clear)
+	live_info = g.run(parent, map_id, rng, keep_clear)
+	return live_info
 
 
 ## The effective layout WorldGen uses for a map (maps.json merged over the
@@ -60,6 +62,28 @@ static func build(parent: Node3D, map_id: String, rng: RandomNumberGenerator, ke
 ## Can a robot stand here? (inside the cliffs, not in water). See TerrainFeatures.
 static func is_walkable(info: Dictionary, p: Vector3, margin: float = 2.0) -> bool:
 	return TerrainFeatures.is_walkable(info, p, margin)
+
+
+## 12-18 big maps: world_info of the last build, for runtime code that has
+## no world_info at hand (dropped crates, pickups). See surface_at().
+static var live_info: Dictionary = {}
+
+
+## Terrain height at p (0 on flat maps and on all developed ground).
+static func ground_height(info: Dictionary, p: Vector3) -> float:
+	return TerrainRelief.height_at(info, p)
+
+
+## Level-aware floor under p: p.y is a hint for which level (a hangar floor,
+## an upper storey, a catwalk or the ground). Use it wherever something is
+## put down: loot, enemies, pickups, crates. See LevelFeatures.surface_y.
+static func surface_y(info: Dictionary, p: Vector3) -> float:
+	return LevelFeatures.surface_y(info, p)
+
+
+## surface_y() against the last built world.
+static func surface_at(p: Vector3) -> float:
+	return LevelFeatures.surface_y(live_info, p)
 
 
 static func config(map_id: String) -> Dictionary:
@@ -281,6 +305,7 @@ class _Gen:
 	var shop_name_i := 0
 	var terrain: Dictionary = {}
 	var dwarp: FastNoiseLite = null
+	var bground: Dictionary = {}   # biomes: ground colour / family lookup (Biome.ground_palette), {} on surface maps
 	var info := {
 		"buildings": [], "container_spots": [], "crate_spots": [], "spawn_spots": [],
 		"patrol_points": [], "landmarks": [], "roads": [], "obstacles": [],
@@ -457,6 +482,19 @@ class _Gen:
 	func gbox(t: Transform3D, size: Vector3, col: Color) -> void:
 		glow_geo(col).box(t, size, col)
 
+	## Terrain height (12-18 relief; 0 on flat maps and developed ground).
+	func ground_y(p: Vector3) -> float:
+		return TerrainRelief.height_at(info, p)
+
+	## Map area relative to the old 480 m maps (spot budgets scale with it).
+	func _area_k() -> float:
+		return maxf(1.0, pow(half / 240.0, 2.0))
+
+	func _slope_deg(p: Vector3) -> float:
+		var dx := ground_y(p + Vector3(1.5, 0, 0)) - ground_y(p - Vector3(1.5, 0, 0))
+		var dz := ground_y(p + Vector3(0, 0, 1.5)) - ground_y(p - Vector3(0, 0, 1.5))
+		return rad_to_deg(atan(Vector2(dx, dz).length() / 3.0))
+
 	func landmark(lname: String, p: Vector3) -> void:
 		(info["landmarks"] as Array).append({"name": lname, "pos": Vector3(p.x, 0, p.z), "zone": zone_at(p)})
 
@@ -494,6 +532,7 @@ class _Gen:
 			districts.append(_norm_district(d))
 
 		mat_vc = SurfaceMats.world_vc()
+		bground = Biome.ground_palette(map_id)
 		terrain = cfg.get("terrain", {})
 		if not terrain.is_empty():
 			dwarp = FastNoiseLite.new()
@@ -510,8 +549,16 @@ class _Gen:
 		_roads()
 		TerrainFeatures.build_water(self, terrain)
 		TerrainFeatures.build_set_pieces(self, terrain)
-		TerrainFeatures.build_hills(self, terrain)
+		if TerrainRelief.enabled(terrain):
+			# 12-18 big maps: real elevation, then the below-ground levels that
+			# cut holes in it (scripts/deploy/relief.gd, level_features.gd)
+			TerrainRelief.build(self, terrain)
+			LevelFeatures.build_below(self, cfg)
+		else:
+			TerrainFeatures.build_hills(self, terrain)
+		Biome.build_pre(self)   # biomes: cavern walls, ledges, craters, hulls... (no-op on surface maps)
 		_ground()
+		LevelFeatures.build_above(self, cfg)   # multi-storey blocks, catwalks, climbable set pieces
 		_perimeter()
 		_district_props(true)
 		_buildings()
@@ -523,8 +570,10 @@ class _Gen:
 		_clutter()
 		_spawn_spots()
 		_patrol_points()
-		preload("res://scripts/visual/yard_grass.gd").scatter(root, half, cell, spawn)
-		preload("res://scripts/visual/ground_scatter.gd").scatter(root, half, cell, spawn)
+		if Biome.is_surface(map_id):   # biomes: no grass in a cave or on the Moon
+			preload("res://scripts/visual/yard_grass.gd").scatter(root, half, cell, spawn)
+			preload("res://scripts/visual/ground_scatter.gd").scatter(root, half, cell, spawn)
+		Biome.build_post(self)   # biomes: cave roof, lights, landers... (no-op on surface maps)
 		_finish()
 		info["build_ms"] = Time.get_ticks_msec() - t0
 		return info
@@ -823,6 +872,10 @@ class _Gen:
 
 	# -------------------------------------------------------------- ground
 	func _ground() -> void:
+		if info.has("relief"):
+			TerrainRelief.build_ground(self)
+			_drop_pad()
+			return
 		var g := _Geo.new()
 		var noise := FastNoiseLite.new()
 		noise.seed = rng.randi()
@@ -843,6 +896,10 @@ class _Gen:
 					gf = String(GROUND_FAMILY.get(d["style"], "dirt"))
 				elif noise.get_noise_2d(c.x * 0.5 + 900.0, c.z * 0.5) > 0.25:
 					gf = "dirt"   # packed-earth patches break up the open sand
+				if not bground.is_empty():   # biomes: cave rock / lunar regolith floor
+					var bk := String(d["style"]) if not d.is_empty() else "open"
+					col = (bground["cols"] as Dictionary).get(bk, bground["cols"]["open"])
+					gf = String((bground["fams"] as Dictionary).get(bk, bground["fams"]["open"]))
 				g.use(gf)
 				if absf(c.x) > half or absf(c.z) > half:
 					col = Color(0.3, 0.27, 0.22)
@@ -859,6 +916,9 @@ class _Gen:
 		body.collision_mask = 0
 		add_shape(body, box_shape(Vector3(half * 2 + 60, 2, half * 2 + 60)), Transform3D(Basis(), Vector3(0, -1, 0)))
 		root.add_child(body)
+		_drop_pad()
+
+	func _drop_pad() -> void:
 		# drop zone pad at the player spawn
 		road_geo.use("concrete").box(xf(spawn + Vector3(0, 0.05, 0)), Vector3(14, 0.06, 14), Color(0.42, 0.42, 0.4))
 		road_geo.use("paint")
@@ -887,6 +947,8 @@ class _Gen:
 	## Cranes sit outside the fence with the booms above play. One shared
 	## mesh, no changes to the layout RNG, navigation or cover.
 	func _foundry_cranes() -> void:
+		if not Biome.is_surface(map_id):
+			return   # biomes: the cranes would pierce the cave roof / don't belong on the Moon
 		var steel := Color("373c40")
 		var paint := Color("bb6232")
 		var g := _Geo.new()
@@ -1775,8 +1837,14 @@ class _Gen:
 				obstacle(p, 1.4)
 
 	func _lamp(p: Vector3, zid: String) -> void:
-		if cell(p.x, p.z) == SOLID or cell(p.x, p.z) == BRIDGE or in_keep(p, 1.0):
-			return
+		if cell(p.x, p.z) == SOLID or cell(p.x, p.z) == BRIDGE or cell(p.x, p.z) == RESERVED or in_keep(p, 1.0):
+			return   # (RESERVED: never in a door apron)
+		for b in info["buildings"]:
+			if (b["center"] as Vector3).distance_to(p) < 30.0:
+				for dw in b["doors"]:
+					if (dw as Vector3).distance_to(p) < 4.0:
+						return   # nor in front of a door that faces the street
+		mark_rect(p.x, p.z, 0.4, 0.4, SOLID)   # so no building puts its door against the post
 		fam = "steel"
 		sbox(xf(p + Vector3(0, 3.0, 0)), Vector3(0.22, 6.0, 0.22), Color(0.22, 0.22, 0.24))
 		vbox(xf(p + Vector3(0, 5.9, 0)), Vector3(1.2, 0.14, 0.14), Color(0.22, 0.22, 0.24))
@@ -2234,6 +2302,7 @@ class _Gen:
 			while s < L - 8.0:
 				var p := a + dir * s + perp * side * (w * 0.5 + 3.5)
 				if district_at(p).is_empty() and area_open(p, 1.2) and not in_keep(p, 2.0) and absf(p.z - wall_z) > 6.0:
+					p.y = ground_y(p)
 					var top := _pylon(p, atan2(-perp.z, perp.x))
 					if prev != null and (prev as Array)[0].distance_to(p) < 50.0:
 						for k in [-1.0, 1.0]:
@@ -2273,6 +2342,8 @@ class _Gen:
 				if not district_at(p).is_empty() or not area_open(p, 6.0) or zone_at(p) != zid:
 					continue
 				var r := rf(3.0, 6.5)
+				if TerrainRelief.roughness(info, Rect2(p.x - r, p.z - r, r * 2.0, r * 2.0)) > 0.05:
+					continue   # flat ground only
 				fam = "dirt"
 				geo(p).cyl(xf(p + Vector3(0, 0.02, 0)), r, r, 0.03, Color(0.16, 0.14, 0.12), 14)
 				fam = "rock"
@@ -2529,8 +2600,12 @@ class _Gen:
 				var a := rf(0, TAU)
 				var p: Vector3 = (o["pos"] as Vector3) + Vector3(cos(a), 0, sin(a)) * (float(o["radius"]) + rf(1.0, 2.0))
 				p = Vector3(snappedf(p.x, 0.1), 0, snappedf(p.z, 0.1))
-				if zone_at(p) != zid or cell(p.x, p.z) != FREE or not area_open(p, 0.8) or in_keep(p, 1.0):
+				var pc := cell(p.x, p.z)
+				if zone_at(p) != zid or (pc != FREE and pc != SLOPE) or not area_open(p, 0.8) or in_keep(p, 1.0):
 					continue
+				if pc == SLOPE and (TerrainRelief.is_hole(info, p) or _slope_deg(p) > 20.0):
+					continue
+				p.y = ground_y(p)
 				var kind := pickw({"crate": 35, "box": 25, "bag": 20, "duffel": 20})
 				(info["container_spots"] as Array).append({"pos": p, "kind": kind, "zone": zid, "indoor": false})
 				mark_circle(p, 1.2, RESERVED)
@@ -2544,11 +2619,15 @@ class _Gen:
 			var cv := cell(p.x, p.z)
 			if cv == SOLID or cv == BRIDGE:
 				continue
+			if cv == SLOPE:
+				if TerrainRelief.is_hole(info, p):
+					continue
+				p.y = ground_y(p)   # 12-18 relief: sits on the slope
 			var zid := zone_at(p)
 			var roll := rng.randf()
 			if cv == ROAD and roll > 0.25:
 				continue
-			if roll < 0.25:
+			if roll < 0.25 and cv != SLOPE:
 				# oil stain / dark patch
 				var s := rf(1.5, 4.5)
 				fam = "glass"
@@ -2593,8 +2672,9 @@ class _Gen:
 				for attempt in 4:
 					var p := Vector3(-half + (ix + rf(0.15, 0.85)) * step, 0, -half + (iz + rf(0.15, 0.85)) * step)
 					p = Vector3(snappedf(p.x, 0.1), 0, snappedf(p.z, 0.1))
-					if not area_open(p, 2.5) or in_keep(p, 2.0):
+					if not area_open(p, 2.5) or in_keep(p, 2.0) or TerrainRelief.is_hole(info, p) or not WorldGen.is_walkable(info, p, 0.0):
 						continue
+					p.y = ground_y(p)
 					if Vector2(p.x - spawn.x, p.z - spawn.z).length() < safe_r + SAFE_SPAWN_MARGIN:
 						continue
 					if _near_inner_gate(p, gate_r):
@@ -2614,8 +2694,9 @@ class _Gen:
 				var tmp: Variant = arr[i]
 				arr[i] = arr[j]
 				arr[j] = tmp
-		var want_r := mini(80, cands_r.size())
-		var want_o := mini(200 - want_r, cands_o.size())
+		var ak := _area_k()   # 12-18 big maps: as many spots per area as before
+		var want_r := mini(int(80 * ak), cands_r.size())
+		var want_o := mini(int(200 * ak) - want_r, cands_o.size())
 		var out: Array = info["spawn_spots"]
 		for i in want_o:
 			out.append(cands_o[i])
@@ -2664,11 +2745,11 @@ class _Gen:
 		var safe_r := float(MapDB.safe_zone(map_id)["radius"])
 		pts = pts.filter(func(q: Vector3) -> bool: return Vector2(q.x - spawn.x, q.z - spawn.z).length() >= safe_r)
 		var out: Array = info["patrol_points"]
-		var stride := maxf(1.0, float(pts.size()) / 64.0)
+		var stride := maxf(1.0, float(pts.size()) / (64.0 * _area_k()))
 		var f := 0.0
 		while int(f) < pts.size():
 			var p: Vector3 = pts[int(f)]
-			out.append({"pos": Vector3(p.x, 0, p.z), "zone": zone_at(p)})
+			out.append({"pos": Vector3(p.x, ground_y(p), p.z), "zone": zone_at(p)})
 			f += stride
 
 	# ============================================================== finish

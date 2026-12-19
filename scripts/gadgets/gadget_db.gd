@@ -4,7 +4,7 @@ extends RefCounted
 ## cached. See docs/gadgets.md.
 
 const PATH := "res://data/gadgets.json"
-const TIER_NAMES: Array[String] = ["Junk", "Scrap", "Standard", "Refined", "Legendary", "Mystic"]
+const TIER_NAMES: Array[String] = ["Junk", "Scrap", "Standard", "Refined", "Elite", "Legendary", "Mystic"]
 
 static var _data: Dictionary = {}
 
@@ -67,7 +67,7 @@ static func tier(id: String) -> int:
 	return int(info(id).get("tier", 0))
 
 
-## Loot rarity name (Tyler 2026-12-12: 4 Legendary, 5 Mystic).
+## Loot rarity name (2026-12-19: 4 Elite, 5 Legendary, 6 Mystic).
 static func tier_name(id: String) -> String:
 	return Loot.tier_name(tier(id))
 

@@ -29,6 +29,9 @@ signal hit_landed(target: Robot, slot: String, amount: float, part_destroyed: bo
 signal weapon_fired(slot: String, from: Vector3, to: Vector3)
 
 const GRAVITY := 22.0
+## Gravity on the current map (Biome sets it per map, e.g. low on the Moon,
+## and puts it back to GRAVITY when the raid ends).
+static var world_gravity: float = GRAVITY
 const OVERHEAT_SHUTDOWN := 3.0
 const LEGS_DESTROYED_SPEED := 0.35
 const RAY_MASK := 1 | 4
@@ -68,6 +71,12 @@ var untouchable: bool = false
 ## hit_landed listeners know what dealt it. Empty for projectiles, gadgets,
 ## burn and everything else.
 var hit_weapon_slot: String = ""
+## Gameplay mods (ModFx): weapon slot of the hit being dealt right now,
+## including projectiles, ricochets and arcs, so armour piercing, executes
+## and kill effects know which weapon's mods apply. "" otherwise.
+var fx_slot: String = ""
+## ModFx runtime state (shield charge, bleed, coolant recharge, dash charges).
+var mod_state: Dictionary = {}
 var display_name: String = "Bot"
 var last_fired_slot: String = ""  # C27: weapon named on the run-end debrief ("killed by X with Y")
 var is_junk: bool = false
@@ -275,8 +284,9 @@ func robot_tick(delta: float) -> void:
 		heat = maxf(0.0, heat - cooling * delta)
 	status.tick(delta)
 	weapons.tick(delta)
+	ModFx.tick(self, delta)  # gameplay mods: bleed, shield recharge, coolant
 	if not is_on_floor():
-		velocity.y -= GRAVITY * delta
+		velocity.y -= world_gravity * delta
 	else:
 		velocity.y = -0.5
 
@@ -306,8 +316,11 @@ func add_heat(amount: float) -> void:
 	if shutdown_timer > 0.0:
 		return
 	amount *= CoreAbility.heat_mult(self)  # abilities: Overclock doubles heat
+	amount *= ModFx.heat_gen_mult(self)  # gameplay mods: Overclock Core
 	heat += heat_pct(amount) * Perks.robot_mult(self, "heat_generation")  # progression: Thermal Baffles
 	if heat >= 100.0:
+		if ModFx.try_emergency_vent(self):  # gameplay mods: Emergency Coolant
+			return
 		heat = 100.0
 		shutdown_timer = OVERHEAT_SHUTDOWN * Perks.robot_mult(self, "overheat_shutdown")  # progression: Cold Start
 		_log("%s OVERHEATED and shut down!" % display_name)
@@ -470,9 +483,14 @@ func take_hit(slot: String, amount: float, dmg_type: String, attacker: Robot) ->
 	var mult: float = DAMAGE_MULT.get(dmg_type, {}).get(slot, 1.0)
 	mult *= status.incoming_mult(slot, attacker)  # venting, backstab
 	mult *= Perks.incoming_mult(self, attacker)  # progression: armour, vent, weapon damage, Last Stand
-	mult *= float(stats.get("armor_mult", 1.0))  # chassis/head armor tradeoffs
+	mult *= ModFx.armor_term(self, attacker)  # chassis/head armor tradeoffs (pierced by AP mods)
+	mult *= ModFx.hit_mult(self, slot, attacker, dmg_type)  # gameplay mods: plating bonus, execute
+	mult *= PartTraits.hit_mult(self, slot, attacker)  # part traits: Executioner, Bastion
 	var dealt := amount * mult
 	var soaked := CoreAbility.absorb(self, dealt, attacker)  # abilities: Bulwark dome soaks hits
+	soaked = BossFight.absorb(self, soaked, attacker)  # boss energy shield (EnemyScaling)
+	if soaked > 0.0:
+		soaked = ModFx.shield_absorb(self, soaked)  # gameplay mods: Shield Emitter
 	if soaked <= 0.0 and dealt > 0.0:  # abilities: fully absorbed. Still a hit (aggro, hit
 		damaged.emit(slot, attacker)    # marker), but 0 damage: no hp loss, no break, no kill.
 		_on_damaged(slot, attacker)
@@ -492,8 +510,13 @@ func take_hit(slot: String, amount: float, dmg_type: String, attacker: Robot) ->
 		broke = false
 	if broke:
 		_destroy_part(slot, Perks.salvage_dmg_type(self, attacker, slot, dmg_type))  # progression: Salvage Cutter
+	PartTraits.after_hit(self, attacker, dealt, broke)  # part traits: Leech, Kill Vent, Thorns
 	if attacker and is_instance_valid(attacker):
 		attacker.hit_landed.emit(self, slot, dealt, broke)
+	if dead:
+		ModFx.on_kill(attacker, self)  # gameplay mods: Leech Targeter
+	else:
+		ModFx.after_hit(self, dealt, dmg_type, attacker)  # gameplay mods: Reactive Plating
 
 
 ## Hook for subclasses (AI aggro, HUD flashes).
@@ -572,13 +595,13 @@ func die() -> void:
 		if not p["destroyed"]:
 			# part condition (Tyler 12/17): a part still fitted to the wreck
 			# keeps the damage it took. Untouched = 100%.
-			salvage.append({"slot": slot, "id": String(p["id"]), "instance": fitted_part_instance(String(p["id"]), float(p["hp"]) / maxf(1.0, float(p["max_hp"])))})
+			salvage.append({"slot": slot, "id": String(p["id"]), "instance": fitted_part_instance(String(p["id"]), float(p["hp"]) / maxf(1.0, float(p["max_hp"])), _worn_instance(slot))})
 		elif not bool(p.get("detached", false)) and randf() < wrecked_drop_chance():
 			# wrecked salvage (Tyler 12/17): any part shot to pieces (chassis,
 			# arms, legs, head, core...) stays on the wreck 40% of the time,
 			# badly worn (loot.json wrecked_salvage). Parts that were never
 			# broken strip at the normal, better condition.
-			salvage.append({"slot": slot, "id": String(p["id"]), "instance": wrecked_part_instance(String(p["id"])), "wrecked": true})
+			salvage.append({"slot": slot, "id": String(p["id"]), "instance": wrecked_part_instance(String(p["id"]), _worn_instance(slot)), "wrecked": true})
 	salvage_scrap = Loot.rush_scrap(8 + _scrap_from_destroyed)  # C61: Scrap Rush (HOT ZONE / perks scale at strip time)
 	_refresh_wreck_hitboxes()  # wreck shredding: parts still on the wreck stay shootable
 	for slot in pivots:
@@ -674,11 +697,31 @@ func _wreck_hit(slot: String, amount: float, attacker: Robot) -> void:
 
 ## part condition (Tyler 12/17): a part stripped off a wreck is as worn as
 ## the damage it took (hp ratio, 100% if never hit). Banks as-is.
-static func fitted_part_instance(part_id: String, hp_ratio: float) -> Dictionary:
+static func fitted_part_instance(part_id: String, hp_ratio: float, worn: Dictionary = {}) -> Dictionary:
 	var inst := LootInteract.plain_instance(part_id)
 	inst.erase("plain")
 	inst["condition"] = clampf(snappedf(hp_ratio, 0.01), 0.05, 1.0)
+	_keep_gear(inst, worn)
 	return inst
+
+
+## enemy gear (EnemyScaling): a part an AI bot wore keeps its fusion stars,
+## refine level and affixes when it is stripped from the wreck.
+static func _keep_gear(inst: Dictionary, worn: Dictionary) -> void:
+	if worn.is_empty() or String(worn.get("id", "")) != String(inst.get("id", "")):
+		return
+	for k in ["stars", "refine"]:
+		inst[k] = int(worn.get(k, 0))
+	inst["affixes"] = (worn.get("affixes", []) as Array).duplicate(true)
+
+
+## The instance this AI bot wears in `slot` (empty for the pilot's own bot,
+## whose instances belong to the stash).
+func _worn_instance(slot: String) -> Dictionary:
+	if team == "player" or not part_instances.has(slot):
+		return {}
+	var w: Variant = part_instances[slot]
+	return w if w is Dictionary else {}
 
 
 ## wrecked salvage: chance a destroyed part is left on the wreck.
@@ -689,11 +732,12 @@ static func wrecked_drop_chance() -> float:
 ## wrecked salvage: the worn copy of a destroyed part left on the wreck.
 ## Same shape as a plain stripped part, but with a fixed low condition so it
 ## banks as-is and needs Workshop repair before it is worth fielding.
-static func wrecked_part_instance(part_id: String) -> Dictionary:
+static func wrecked_part_instance(part_id: String, worn: Dictionary = {}) -> Dictionary:
 	var r: Array = Loot.section("wrecked_salvage").get("condition", [0.15, 0.35])
 	var inst := LootInteract.plain_instance(part_id)
 	inst.erase("plain")
 	inst["condition"] = snappedf(randf_range(float(r[0]), float(r[1])), 0.01)
+	_keep_gear(inst, worn)
 	return inst
 
 

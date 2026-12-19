@@ -270,7 +270,8 @@ func _day_speed_checks() -> void:
 		if h0 < 9.0 or w.is_night():
 			dark_ok = false
 		w.auto_cycle = false
-		_sim(w, 1800.0, 5.0)
+		# whole raid (maps grew 2x on 12-18: longer raid, longer day, same hours)
+		_sim(w, float(MapDB.raid_clock(map_id).get("total_seconds", 1800)), 5.0)
 		var adv := fposmod(w.hour - h0, 24.0)
 		min_adv = minf(min_adv, adv)
 		max_adv = maxf(max_adv, adv)
@@ -281,7 +282,7 @@ func _day_speed_checks() -> void:
 		w.queue_free()
 	await _frames(2)
 	check(in_range, "start hour rolled inside the map's start_hour_range")
-	check(adv_ok, "30 simulated raid minutes advance 2.5-5 game hours (%.2f-%.2f h)" % [min_adv, max_adv])
+	check(adv_ok, "a simulated raid advances 2.5-5 game hours (%.2f-%.2f h)" % [min_adv, max_adv])
 	check(dark_ok, "no raid starts or ends in full darkness")
 
 

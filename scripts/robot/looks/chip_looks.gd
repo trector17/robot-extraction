@@ -3,7 +3,8 @@ extends RefCounted
 ## pickups, shop items and inventory icons. A look is "<form>_<topper>":
 ##   form by rarity: cracked (Junk) -> board (Scrap) -> socket (Standard,
 ##   socketed chip with heat sink) -> cart (Refined, sealed cartridge with a
-##   light bar) -> module (Legendary, gold module with a hologram) ->
+##   light bar) -> array (Elite, purple glass stack on a heat-sink plinth) ->
+##   module (Legendary, gold module with a hologram) ->
 ##   crystal / seal (Mystic)
 ##   topper by behaviour, so no two chips of one rarity look alike.
 
@@ -17,6 +18,9 @@ const LOOKS: Array[String] = [
 	"cart_fangs", "cart_bolt", "cart_gear", "cart_anvil",
 	"module_ghost", "module_dish",
 	"crystal_eye", "seal_ward",
+	# More Parts (2026-12-19); "array" is the Elite form.
+	"board_knuckle", "socket_valve", "cart_shoe",
+	"array_drop", "array_wall", "module_pyre", "module_snow", "crystal_halo",
 ]
 
 
@@ -68,6 +72,15 @@ static func _form(pv: Node3D, form: String, tc: Color) -> Vector3:
 			for k in 3:   # grip ridges
 				B.add_plate(pv, Vector3(0.38, 0.02, 0.02), Vector3(0, 0.09, 0.1 + k * 0.05), B.DARK, "none")
 			return Vector3(0, 0.1, 0)
+		"array":
+			B.add_plate(pv, Vector3(0.42, 0.08, 0.42), Vector3.ZERO, Color(0.16, 0.12, 0.22), "secondary")
+			for k in 3:   # stacked glass wafers, offset like a fanned deck
+				var wafer := B.add_plate(pv, Vector3(0.32, 0.03, 0.26), Vector3(-0.03 + k * 0.03, 0.07 + k * 0.05, -0.02 + k * 0.02), tc.lightened(0.15 * k), "none")
+				wafer.material_override = B.make_mat(tc.lightened(0.15 * k), true, 1.4)
+			for sx in [-1.0, 1.0]:   # side heat-sink fins
+				for k in 3:
+					B.add_plate(pv, Vector3(0.02, 0.1, 0.36), Vector3(sx * (0.19 + k * 0.03), 0.04, 0), B.STEEL, "none")
+			return Vector3(0, 0.22, 0.02)
 		"module":
 			B.add_plate(pv, Vector3(0.44, 0.1, 0.44), Vector3.ZERO, B.DARK, "secondary")
 			B.add_plate(pv, Vector3(0.46, 0.03, 0.46), Vector3(0, 0.06, 0), B.GOLD, "trim")
@@ -172,6 +185,38 @@ static func _topper(pv: Node3D, topper: String, at: Vector3, tc: Color) -> void:
 		"eye":
 			B.add_sphere(pv, 0.07, at + Vector3(0, 0.04, -0.09), Color(1.0, 0.95, 0.9), true)
 			B.add_sphere(pv, 0.035, at + Vector3(0, 0.04, -0.15), Color(0.1, 0.0, 0.05))
+		"knuckle":   # brass knuckles
+			for k in 4:
+				B.add_torus(pv, 0.02, 0.035, at + Vector3(-0.09 + k * 0.06, 0.06, 0), Vector3(PI / 2, 0, 0), B.GOLD)
+			B.add_plate(pv, Vector3(0.24, 0.03, 0.04), at + Vector3(0, 0.02, 0.03), B.GOLD, "none")
+		"valve":   # pressure valve wheel on a pipe stub
+			B.add_rod(pv, 0.03, 0.1, at + Vector3(0, 0.05, 0), Vector3.ZERO, B.COPPER)
+			B.add_torus(pv, 0.06, 0.08, at + Vector3(0, 0.11, 0), Vector3.ZERO, Color(0.85, 0.15, 0.12))
+			for k in 2:
+				B.add_plate(pv, Vector3(0.14, 0.015, 0.015), at + Vector3(0, 0.11, 0), Color(0.85, 0.15, 0.12), "none", Vector3(0, k * PI / 2, 0))
+		"shoe":   # winged sprint shoe
+			B.add_plate(pv, Vector3(0.08, 0.06, 0.18), at + Vector3(0, 0.03, 0), Color(0.9, 0.9, 0.92), "none")
+			B.add_plate(pv, Vector3(0.09, 0.02, 0.2), at + Vector3(0, 0.0, 0), Color(0.9, 0.3, 0.2), "none")
+			B.add_plate(pv, Vector3(0.12, 0.015, 0.06), at + Vector3(0.07, 0.07, 0.05), Color(0.95, 0.95, 1.0), "none", Vector3(0, 0, 0.6))
+		"drop":   # blood drop
+			B.add_sphere(pv, 0.06, at + Vector3(0, 0.05, 0), Color(0.75, 0.05, 0.1), true)
+			B.add_cone(pv, 0.055, 0.0, 0.1, at + Vector3(0, 0.12, 0), Vector3.ZERO, Color(0.75, 0.05, 0.1), true, 12)
+		"wall":   # little brick wall
+			for row in 2:
+				for k in 3:
+					B.add_plate(pv, Vector3(0.07, 0.04, 0.05), at + Vector3(-0.08 + k * 0.08 + row * 0.04, 0.025 + row * 0.045, 0), Color(0.6, 0.6, 0.62), "none")
+		"pyre":   # brazier of flames
+			B.add_cone(pv, 0.07, 0.05, 0.06, at + Vector3(0, 0.03, 0), Vector3.ZERO, B.DARK)
+			for k in 3:
+				var a := TAU * k / 3.0
+				B.add_cone(pv, 0.035, 0.0, 0.14, at + Vector3(cos(a) * 0.03, 0.13, sin(a) * 0.03), Vector3.ZERO, B.GLOW_FIRE, true, 6)
+		"snow":   # six-armed snowflake
+			for k in 3:
+				B.add_plate(pv, Vector3(0.2, 0.02, 0.02), at + Vector3(0, 0.08, 0), Color(0.75, 0.95, 1.0), "none", Vector3(0, 0, PI / 3 * k))
+			B.add_sphere(pv, 0.03, at + Vector3(0, 0.08, 0), Color(0.8, 1.0, 1.0), true)
+		"halo":   # floating double halo
+			B.add_torus(pv, 0.08, 0.1, at + Vector3(0, 0.12, 0), Vector3.ZERO, B.GOLD, true)
+			B.add_torus(pv, 0.05, 0.065, at + Vector3(0, 0.18, 0), Vector3(0.3, 0, 0), tc, true)
 		"ward":
 			B.add_cone(pv, 0.05, 0.0, 0.18, at + Vector3(0, 0.09, 0), Vector3.ZERO, B.GOLD, false, 4)
 			for k in 4:

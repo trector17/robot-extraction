@@ -129,6 +129,14 @@ func _run() -> void:
 			"long lines wrap instead of running off (%d px text in %d px)" % [widest, r.size.x])
 		check(not r.intersects(corner.get_global_rect()), "banner clear of the corner map")
 	check(not hud.boot_label.visible, "LINK ESTABLISHED never draws over a banner")
+	# Tyler 12/19: raid alerts never sit in the middle of the view (the reticle zone).
+	w._clock_banner("30 SECONDS LEFT\nLink drops at 0:00 · Left Alt shows the clock", 3.5)
+	w._banner("30 SECONDS LEFT\nLink drops at 0:00 · Left Alt shows the clock", 3.5, 3)
+	await _frames(3)
+	var mid := Rect2(vp.size * Vector2(0.3, 0.3), vp.size * Vector2(0.4, 0.4))
+	for l in [hud.center_label, hud.center_sub_label]:
+		var lr: Rect2 = (l as Control).get_global_rect()
+		check(not lr.intersects(mid), "raid alert %s stays out of the screen centre (%s)" % [l.text.left(12), lr])
 
 	w.queue_free()
 	await _frames(5)

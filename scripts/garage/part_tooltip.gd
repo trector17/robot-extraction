@@ -154,6 +154,14 @@ static func build_text(uid: String, compare_slot: String) -> String:
 		lines.append_array(mod_lines(pm if pm is Dictionary else {}, cm))
 	if base.has("behaviour"):
 		lines.append("Behaviour  %s" % String(base["behaviour"]).capitalize())
+	for t in PartTraits.describe(base.get("traits", {})):  # More Parts: build-around traits
+		lines.append("[color=%s]✦ %s[/color]" % [Style.hex(Style.ACCENT), t])
+	var only_maps: Variant = base.get("maps", [])
+	if only_maps is Array and not (only_maps as Array).is_empty():
+		var names: Array[String] = []
+		for m in only_maps:
+			names.append(String(m).capitalize())
+		lines.append("[color=%s]Found only in: %s[/color]" % [Style.hex(Style.TEXT_DIM), ", ".join(names)])
 	if ptype == "core": lines.append(AbilityDB.tooltip_line(id, inst))  # abilities: the core's Overdrive ability (refine raises power)
 	var affixes: Array = inst.get("affixes", [])
 	var jury := bool(p.get("jury", false))

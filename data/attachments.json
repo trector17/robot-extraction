@@ -23,7 +23,7 @@
     "long_bore": {"name": "Long Bore Sleeve", "tier": 3, "socket": "muzzle", "stats": {"range_pct": 30, "fire_rate_pct": -5}, "scrap": 24, "desc": "Extra barrel length welded on straight. Mostly straight."},
     "ranging_lens": {"name": "Ranging Lens", "tier": 1, "socket": "optic", "stats": {"range_pct": 15}, "scrap": 6, "desc": "Ground from a headlamp. Sees a little further."},
     "steady_gyro": {"name": "Steady Gyro", "tier": 2, "socket": "optic", "stats": {"spread_pct": -30}, "scrap": 14, "desc": "Spins up and holds the aim still while the arm shakes."},
-    "hunter_optic": {"name": "Hunter Optic", "tier": 4, "socket": "optic", "stats": {"damage_pct": 10, "range_pct": 20}, "scrap": 60, "desc": "Paints weak seams in the target's plating."},
+    "hunter_optic": {"name": "Hunter Optic", "tier": 5, "socket": "optic", "stats": {"damage_pct": 10, "range_pct": 20}, "scrap": 60, "desc": "Paints weak seams in the target's plating."},
     "drum_feeder": {"name": "Drum Feeder", "tier": 2, "socket": "feed", "stats": {"fire_rate_pct": 15, "heat_pct": 12}, "scrap": 14, "desc": "Feeds faster than the arm was ever rated for."},
     "coolant_jacket": {"name": "Coolant Jacket", "tier": 2, "socket": "feed", "stats": {"heat_pct": -25}, "scrap": 14, "desc": "A sleeve of blue gel around the chamber."},
     "serrated_teeth": {"name": "Serrated Teeth", "tier": 1, "socket": "edge", "stats": {"damage_pct": 12}, "scrap": 6, "desc": "Bolted-on saw teeth. Ugly, effective."},
@@ -37,20 +37,25 @@
     "fin_array": {"name": "Fin Array", "tier": 1, "socket": "regulator", "stats": {"cooling_pct": 15}, "scrap": 6, "desc": "Radiator fins from a dead truck."},
     "overvolt_coil": {"name": "Overvolt Coil", "tier": 3, "socket": "regulator", "stats": {"output_add": 4, "cooling_pct": -10}, "scrap": 26, "desc": "Pushes the core past its rating. It does not like it."},
     "spade_edge": {"name": "Spade Edge", "tier": 2, "socket": "edge", "stats": {"damage_pct": 4}, "dig": 0.8, "scrap": 12, "desc": "A sharpened shovel blade bolted to the striking edge. Lets any melee arm dig up buried caches."},
-    "ghostlight_scope": {"name": "Ghostlight Scope", "tier": 4, "socket": "optic", "stats": {"damage_pct": 14, "range_pct": 30, "spread_pct": -15}, "vault_only": true, "scrap": 60, "desc": "A sniper's scope with a faint green ghost of the target. Found in locked rooms."},
-    "titan_plating": {"name": "Titan Plating", "tier": 4, "socket": "plating", "stats": {"health_pct": 30, "weight_add": 3}, "vault_only": true, "scrap": 60, "desc": "Armour cut from a dead Titan's shell."},
-    "perpetual_regulator": {"name": "Perpetual Regulator", "tier": 5, "socket": "regulator", "stats": {"cooling_pct": 40, "output_add": 6}, "vault_only": true, "scrap": 140, "desc": "Vault-grade. It never runs hot and never runs out. Only found behind locked doors and in buried caches."},
-    "founders_feed": {"name": "Founder's Feed", "tier": 5, "socket": "feed", "stats": {"fire_rate_pct": 30, "heat_pct": -15}, "vault_only": true, "scrap": 140, "desc": "A hand-machined feed from the yard's first gunsmith. Vault-only."},
-    "sanctum_edge": {"name": "Sanctum Edge", "tier": 5, "socket": "edge", "stats": {"damage_pct": 40, "fire_rate_pct": 10}, "vault_only": true, "scrap": 140, "desc": "An edge that glows red when it swings. Kept in the Ember Sanctums."},
-    "phase_drive": {"name": "Phase Drive", "tier": 5, "socket": "drive", "stats": {"speed_pct": 18, "power_add": 2}, "vault_only": true, "scrap": 140, "desc": "Legs that seem to arrive before they leave. Vault-only."}
+    "nightbore_shroud": {"name": "Nightbore Shroud", "tier": 4, "socket": "muzzle", "stats": {"range_pct": 25, "damage_pct": 6}, "scrap": 40, "desc": "A violet-anodised sleeve that stretches the bore and tightens the punch."},
+    "prism_sight": {"name": "Prism Sight", "tier": 4, "socket": "optic", "stats": {"damage_pct": 6, "range_pct": 15, "spread_pct": -10}, "scrap": 40, "desc": "Split-prism glass that steadies the aim and marks soft plating."},
+    "violet_edge": {"name": "Violet-Honed Edge", "tier": 4, "socket": "edge", "stats": {"damage_pct": 26, "heat_pct": 6}, "scrap": 40, "desc": "An edge ground on amethyst wheels. Cuts hot, runs cooler than an arc edge."},
+    "amethyst_regulator": {"name": "Amethyst Regulator", "tier": 4, "socket": "regulator", "stats": {"output_add": 4, "cooling_pct": 10}, "scrap": 40, "desc": "A crystal-tuned regulator: more output without the overvolt heat."},
+    "nightglass_plating": {"name": "Nightglass Plating", "tier": 4, "socket": "plating", "stats": {"health_pct": 22, "weight_add": 2}, "scrap": 40, "desc": "Smoked armour glass bolted over the hull. Lighter than it looks."},
+    "ghostlight_scope": {"name": "Ghostlight Scope", "tier": 5, "socket": "optic", "stats": {"damage_pct": 14, "range_pct": 30, "spread_pct": -15}, "vault_only": true, "scrap": 60, "desc": "A sniper's scope with a faint green ghost of the target. Found in locked rooms."},
+    "titan_plating": {"name": "Titan Plating", "tier": 5, "socket": "plating", "stats": {"health_pct": 30, "weight_add": 3}, "vault_only": true, "scrap": 60, "desc": "Armour cut from a dead Titan's shell."},
+    "perpetual_regulator": {"name": "Perpetual Regulator", "tier": 6, "socket": "regulator", "stats": {"cooling_pct": 40, "output_add": 6}, "vault_only": true, "scrap": 140, "desc": "Vault-grade. It never runs hot and never runs out. Only found behind locked doors and in buried caches."},
+    "founders_feed": {"name": "Founder's Feed", "tier": 6, "socket": "feed", "stats": {"fire_rate_pct": 30, "heat_pct": -15}, "vault_only": true, "scrap": 140, "desc": "A hand-machined feed from the yard's first gunsmith. Vault-only."},
+    "sanctum_edge": {"name": "Sanctum Edge", "tier": 6, "socket": "edge", "stats": {"damage_pct": 40, "fire_rate_pct": 10}, "vault_only": true, "scrap": 140, "desc": "An edge that glows red when it swings. Kept in the Ember Sanctums."},
+    "phase_drive": {"name": "Phase Drive", "tier": 6, "socket": "drive", "stats": {"speed_pct": 18, "power_add": 2}, "vault_only": true, "scrap": 140, "desc": "Legs that seem to arrive before they leave. Vault-only."}
   },
   "drops": {
-    "_readme": "Chance that a searched container (by kind) holds one extra attachment, and that a rogue bot's loot bag does. Tier is picked by zone weights (index = tier 0..5).",
+    "_readme": "Chance that a searched container (by kind) holds one extra attachment, and that a rogue bot's loot bag does. Tier is picked by zone weights (index = tier 0..6, 4 = Elite).",
     "container_chance": {"default": 0.1, "toolbox": 0.35, "server_rack": 0.25, "locker": 0.2, "safe": 0.2, "crate": 0.15, "duffel": 0.15, "weapon_locker": 0.35, "parts_bin": 0.3, "cash_register": 0.05, "courier_case": 0.15, "red_cache": 0.4, "slag_cart": 0.1, "foundry_strongbox": 0.3, "strongroom_chest": 0.6, "buried_cache": 0.3},
     "wreck_chance": 0.08,
     "zone_tier_weights": {
-      "outer": [0, 55, 35, 10, 0, 0],
-      "red": [0, 15, 35, 35, 15, 0]
+      "outer": [0, 55, 35, 10, 0, 0, 0],
+      "red": [0, 15, 35, 35, 12, 3, 0]
     }
   },
   "fabricate": {

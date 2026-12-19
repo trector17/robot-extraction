@@ -27,6 +27,10 @@ var table_id: String = ""
 var cap_override: int = -1
 ## True while the container sits behind a sealed LockedRoom door.
 var sealed: bool = false
+## Locked-room loot balance (LockedRoom.roll_room): the room's tier (0 = not
+## in a room) and whether this is the room's strongroom chest.
+var room_tier: int = 0
+var room_chest: bool = false
 var size: Vector3 = Vector3.ONE
 var color: Color = Color(0.5, 0.5, 0.5)
 ## True once searched. (Named is_searched because `searched` is the signal.)
@@ -94,7 +98,10 @@ func roll_contents() -> Array:
 		_rolled = true
 		var rng := RandomNumberGenerator.new()
 		rng.seed = loot_seed
-		contents = Loot.roll(table_id, rng, map_id, zone, cap_override)
+		if room_tier > 0:
+			contents = LockedRoom.roll_room(table_id, rng, map_id, zone, room_tier, room_chest)
+		else:
+			contents = Loot.roll(table_id, rng, map_id, zone, cap_override)
 		# Attachments (data/attachments.json): rolled after the table so
 		# table results don't change.
 		contents.append_array(Attachments.roll_bonus(kind, zone, rng))
@@ -123,6 +130,43 @@ func keep_leftovers(drops: Array) -> void:
 	contents = drops.duplicate(true)
 	_refresh_label()
 	RaidCleanup.request(self)  # Tyler 12/18: an emptied container leaves the raid
+
+
+## Gameplay mods (Salvage Scanner): rolls the contents now (same seed, same
+## loot) and shows the best thing inside on the label before searching.
+func scan_reveal() -> void:
+	set_meta("mod_scanned", true)
+	if sealed:
+		return
+	roll_contents()
+	_refresh_label()
+
+
+## Best drop inside ({} when empty): highest tier wins.
+func best_drop() -> Dictionary:
+	var best: Dictionary = {}
+	var best_t := -1
+	for d in contents:
+		var t := _drop_tier(d)
+		if t > best_t:
+			best_t = t
+			best = d
+	return best
+
+
+static func _drop_tier(d: Dictionary) -> int:
+	match String(d.get("kind", "")):
+		"part":
+			return Loot.effective_tier(d["instance"])
+		"item":
+			return int(Loot.item_info(String(d["id"])).get("tier", 1))
+		"attachment":
+			return Attachments.tier(String((d.get("instance", {}) as Dictionary).get("id", "")))
+		"gadget":
+			return GadgetDB.tier(String(d["id"]))
+		"crate":
+			return int(d.get("tier", 1)) + 1
+	return 0
 
 
 func prompt_name() -> String:
@@ -188,6 +232,16 @@ func _refresh_label() -> void:
 	if not is_searched:
 		_label.text = display_name
 		_label.modulate = Color(1.0, 0.92, 0.7)
+		if has_meta("mod_scanned") and _rolled:
+			var best := best_drop()
+			var line := "empty"
+			if not best.is_empty():
+				line = Loot.describe_drop(best)
+				if contents.size() > 1:
+					line += " (+%d more)" % (contents.size() - 1)
+			_label.text += "\nSCAN: " + line
+			if not best.is_empty():
+				_label.modulate = Loot.drop_color(best)
 		return
 	if contents.is_empty():
 		_label.text = "%s\n(empty)" % display_name

@@ -8,6 +8,8 @@ const MODELS := {
 	"laser": "laser", "prism": "prism", "beam_cutter": "cutter", "tesla": "arc",
 	"plasma": "plasma", "cannon": "shell", "howitzer": "mortar",
 	"rocket_pod": "rocket", "missile_pod": "missile", "flamer": "flame",
+	"scatter": "pellets", "burst": "rifle", "focus_beam": "prism", "flak": "shell",
+	"grapple": "harpoon",
 }
 const SIGNATURES := {
 	"rivet_gun": "rivet", "comp_tack_driver": "rivet", "tack_spitter": "smg",

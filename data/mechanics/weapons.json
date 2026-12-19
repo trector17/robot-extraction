@@ -1,5 +1,5 @@
 {
-  "_readme": "Combat tuning (owned by the combat systems thread). 'models' maps a weapon part's `model` field to a behaviour and its tunables; unknown models fall back via 'fallback' keyed by kind_dmgtype, then kind (C30: every model the parts catalog uses is listed and weapon_models_test keeps it that way; pellets, pierce, chain-jump, homing, hook and EMP are step 2, so until then shotguns are tight hitscan, railguns hitscan and tesla a short crackling beam). Base damage / fire_rate / heat / range / spread always come from data/parts.json; numbers here shape HOW that damage is delivered. Rates are per second, angles in degrees, distances in metres.",
+  "_readme": "Combat tuning (owned by the combat systems thread). 'models' maps a weapon part's `model` field to a behaviour and its tunables; unknown models fall back via 'fallback' keyed by kind_dmgtype, then kind (C30: every model the parts catalog uses is listed and weapon_models_test keeps it that way; pierce, chain-jump, homing and EMP are step 2, so until then the old shotguns are tight hitscan (More Parts 12/19 adds scatter = real pellets, burst = burst fire at the part's average fire_rate, focus_beam = beam that ramps on one target, flak = proximity-fused airburst shell, grapple = hitscan that yanks the target in), railguns hitscan and tesla a short crackling beam). Base damage / fire_rate / heat / range / spread always come from data/parts.json; numbers here shape HOW that damage is delivered. Rates are per second, angles in degrees, distances in metres.",
 
   "global": {
     "tick_rate": 10.0,
@@ -107,7 +107,12 @@
     "prod": {"behaviour": "combo", "arc_deg": 50.0, "rays": 5, "combo_window": 1.0, "combo_length": 3, "finisher_mult": 1.5, "finisher_dmg_type": "energy", "finisher_knockback": 2.0, "lunge": 2.0, "reach_bonus": 1.6},
     "cleaver": {"behaviour": "charge", "arc_deg": 75.0, "rays": 7, "charge_time": 0.9, "tap_mult": 1.0, "max_mult": 2.1, "full_at": 0.95, "knockback": 6.0, "lunge": 4.5, "heat_charge_mult": 0.5, "reach_bonus": 1.5},
     "mace": {"behaviour": "charge", "arc_deg": 85.0, "rays": 9, "charge_time": 0.9, "tap_mult": 1.0, "max_mult": 2.2, "full_at": 0.95, "knockback": 10.0, "lunge": 5.0, "heat_charge_mult": 0.55, "reach_bonus": 1.5},
-    "ram": {"behaviour": "charge", "arc_deg": 50.0, "rays": 5, "charge_time": 1.0, "tap_mult": 1.0, "max_mult": 2.3, "full_at": 0.95, "knockback": 15.0, "lunge": 8.0, "heat_charge_mult": 0.6, "reach_bonus": 1.5}
+    "ram": {"behaviour": "charge", "arc_deg": 50.0, "rays": 5, "charge_time": 1.0, "tap_mult": 1.0, "max_mult": 2.3, "full_at": 0.95, "knockback": 15.0, "lunge": 8.0, "heat_charge_mult": 0.6, "reach_bonus": 1.5},
+    "scatter": {"behaviour": "hitscan", "pellets": 6, "pellet_spread": 4.0, "bloom_per_shot": 1.2, "bloom_max": 3.0, "bloom_recover": 5.0, "bloom_delay": 0.15, "tracer_width": 0.05},
+    "burst": {"behaviour": "hitscan", "burst": 3, "burst_interval": 0.07, "bloom_per_shot": 0.5, "bloom_max": 3.5, "bloom_recover": 10.0, "bloom_delay": 0.2, "tracer_width": 0.06},
+    "focus_beam": {"behaviour": "beam", "beam_width": 0.08, "dps_mult": 1.0, "ramp_time": 2.5, "ramp_min": 0.55, "ramp_max": 1.7},
+    "flak": {"behaviour": "projectile", "speed": 48.0, "gravity": 1.0, "splash_radius": 2.6, "splash_mult": 0.8, "splash_falloff": 0.5, "knockback": 2.0, "splash_knockback": 2.5, "direct_stagger": false, "fuse_radius": 2.4, "airburst": true},
+    "grapple": {"behaviour": "hitscan", "pull": 11.0, "bloom_per_shot": 2.0, "bloom_max": 4.0, "bloom_recover": 5.0, "bloom_delay": 0.3, "tracer_width": 0.04}
   },
 
   "specials": {

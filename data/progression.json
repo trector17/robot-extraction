@@ -13,7 +13,7 @@
     "extract_bonus": 150,
     "survival_seconds_per_xp": 5,
     "survival_cap": 360,
-    "map_mult": {"rustfield": 1.0, "smelter_row": 1.25, "static_docks": 1.5, "the_crucible": 1.8},
+    "map_mult": {"rustfield": 1.0, "smelter_row": 1.25, "static_docks": 1.5, "the_crucible": 1.8, "the_underworks": 2.1, "moon_breakers": 2.4},
     "boss_mult_per_kill": 0.2,
     "boss_mult_max": 1.4,
     "red_yard_mult": 1.5,

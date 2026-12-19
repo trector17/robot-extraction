@@ -71,12 +71,9 @@ static func crate_color(t: int) -> Color:
 	var g: Variant = Loot.crate_info(t).get("glow", null)
 	if g is Array and (g as Array).size() >= 3:
 		return Color(float(g[0]), float(g[1]), float(g[2]))
-	match t:
-		1: return Loot.tier_color(2)   # green
-		2: return Loot.tier_color(3)   # blue
-		3: return CRATE_PURPLE
-		4: return Loot.tier_color(4)   # orange
-		_: return Loot.tier_color(5)   # red
+	# 1 green Standard, 2 blue Refined, 3 purple Elite, 4 orange Legendary,
+	# 5 red Mystic (Loot.crate_item_tier).
+	return Loot.tier_color(Loot.crate_item_tier(t))
 
 
 func _ready() -> void:
@@ -291,7 +288,7 @@ func drop_at(world_parent: Node, world_pos: Vector3) -> void:
 	if get_parent():
 		get_parent().remove_child(self)
 	world_parent.add_child(self)
-	global_position = Vector3(world_pos.x, 0.0, world_pos.z)
+	global_position = Vector3(world_pos.x, WorldGen.surface_at(world_pos), world_pos.z)  # 12-18 relief: not under a hill
 	rotation = Vector3(0, randf_range(-0.4, 0.4), 0)
 	if _body:
 		_body.collision_layer = 1

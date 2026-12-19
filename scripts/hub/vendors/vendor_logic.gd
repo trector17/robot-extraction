@@ -279,7 +279,8 @@ static func daily_stock(date: String = "") -> Array:
 		date = today()
 	var pool: Array[String] = []
 	for id in PartDB.parts:
-		if not PartDB.is_junk(String(id)) and not PartDB.is_boss_only(String(id)) and sell_price(String(id)) > 0:
+		if not PartDB.is_junk(String(id)) and not PartDB.is_boss_only(String(id)) and sell_price(String(id)) > 0 \
+				and not PartDB.get_part(String(id)).has("maps"):  # More Parts: map exclusives are earned on their map
 			pool.append(String(id))
 	pool.sort()
 	var rng := RandomNumberGenerator.new()
@@ -333,7 +334,7 @@ static func stock_left(id: String, date: String = "") -> int:
 static func buy_block_reason(id: String, date: String = "") -> String:
 	if stock_left(id, date) <= 0:
 		return "Sold out"
-	# Tier 4-5 stock needs a Fame rank or your Assembly mark (D6 / C10).
+	# Tier 4-6 stock needs a Fame rank or your Assembly mark (D6 / C10).
 	var rank_why := FameRank.gearhead_block(int(PartDB.get_part(id).get("tier", 0)))
 	if rank_why != "":
 		return rank_why

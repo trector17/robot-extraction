@@ -31,6 +31,11 @@ const STYLE := {
 	# Static Docks (C65): poured sea wall, stepped, with blue storm-lamp seams.
 	"seawall": {"rock": Color(0.4, 0.41, 0.42), "rock2": Color(0.3, 0.32, 0.34), "top": Color(0.48, 0.47, 0.42),
 		"h": [6.0, 11.0], "terrace": 4.0, "seam": Color(0.45, 0.8, 1.0)},
+	# biomes (scripts/deploy/biome.gd): cavern walls up to the roof with ore seams; lunar crater walls.
+	"cavern": {"rock": Color(0.25, 0.22, 0.2), "rock2": Color(0.19, 0.17, 0.16), "top": Color(0.21, 0.19, 0.17),
+		"h": [30.0, 38.0], "terrace": 0.0, "seam": Color(0.3, 0.9, 1.0)},
+	"lunar": {"rock": Color(0.46, 0.46, 0.47), "rock2": Color(0.37, 0.37, 0.38), "top": Color(0.55, 0.55, 0.54),
+		"h": [9.0, 17.0], "terrace": 0.0},
 }
 const WATER_STYLE := {
 	"river": {"surface": Color(0.16, 0.27, 0.3), "bank": Color(0.3, 0.27, 0.22), "bank2": Color(0.4, 0.37, 0.31),
@@ -40,11 +45,20 @@ const WATER_STYLE := {
 	# Static Docks (C65): dark harbour water between concrete quays with a yellow edge line.
 	"harbour": {"surface": Color(0.08, 0.17, 0.21), "bank": Color(0.44, 0.44, 0.42), "bank2": Color(0.78, 0.62, 0.14),
 		"glow": false, "bank_h": 0.9},
+	# biomes: an underground rift, a flooded gallery, a lunar rille (CaveFeatures overlays the drops in black)
+	"chasm": {"surface": Color(0.01, 0.01, 0.012), "bank": Color(0.22, 0.2, 0.18), "bank2": Color(0.3, 0.27, 0.24),
+		"glow": false, "bank_h": 0.6},
+	"flood": {"surface": Color(0.1, 0.17, 0.15), "bank": Color(0.27, 0.24, 0.21), "bank2": Color(0.35, 0.31, 0.26),
+		"glow": false, "bank_h": 0.5},
+	"rille": {"surface": Color(0.02, 0.02, 0.025), "bank": Color(0.4, 0.4, 0.41), "bank2": Color(0.5, 0.5, 0.5),
+		"glow": false, "bank_h": 0.8},
 }
 const HILL_STYLE := {
 	"earth": {"base": Color(0.4, 0.34, 0.24), "top": Color(0.46, 0.44, 0.28), "rock": Color(0.38, 0.35, 0.31)},
 	"slag": {"base": Color(0.2, 0.18, 0.17), "top": Color(0.1, 0.09, 0.09), "rock": Color(0.28, 0.25, 0.23)},
 	"coal": {"base": Color(0.17, 0.18, 0.2), "top": Color(0.11, 0.11, 0.12), "rock": Color(0.32, 0.32, 0.33)},  # Static Docks coal / ballast heaps
+	"rubble": {"base": Color(0.27, 0.24, 0.21), "top": Color(0.2, 0.18, 0.16), "rock": Color(0.33, 0.3, 0.27)},  # biomes: Underworks spoil heaps
+	"regolith": {"base": Color(0.45, 0.45, 0.45), "top": Color(0.55, 0.55, 0.54), "rock": Color(0.38, 0.38, 0.39)},  # biomes: lunar mounds
 }
 
 
@@ -866,6 +880,8 @@ static func is_walkable(info: Dictionary, p: Vector3, margin: float = 2.0) -> bo
 	if in_void(info, p, margin):
 		return false
 	for h in info.get("hills", []):
+		if bool(h.get("walkable", false)):
+			continue   # relief hills (scripts/deploy/relief.gd) are ground you drive up
 		var hp: Vector3 = h["pos"]
 		if Vector2(p.x - hp.x, p.z - hp.z).length() < float(h["radius"]) * 0.9 + margin * 0.5:
 			return false

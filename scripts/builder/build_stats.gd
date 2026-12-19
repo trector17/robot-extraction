@@ -230,6 +230,13 @@ static func compute(lo: Dictionary, instances: Dictionary = {}) -> Dictionary:
 		var pm: Variant = (part_data.get(slot, {}) as Dictionary).get("mods", {})
 		if pm is Dictionary:
 			_merge(mods, pm)
+	# Gameplay mods (attachments with "effects", ModFx): robot-wide sum, and
+	# the strongest optic on either arm (the HUD scroll zoom reads it).
+	var mod_fx := {}
+	var optic_zoom := 1.0
+	for slot in part_data:
+		_merge(mod_fx, (part_data[slot] as Dictionary).get("mod_fx", {}))
+		optic_zoom = maxf(optic_zoom, float((part_data[slot] as Dictionary).get("optic_zoom", 1.0)))
 	var hp_mult := 1.0 + float(mods.get("hp_pct", 0)) / 100.0
 	var dmg_mult := 1.0 + float(mods.get("damage_pct", 0)) / 100.0
 
@@ -316,6 +323,8 @@ static func compute(lo: Dictionary, instances: Dictionary = {}) -> Dictionary:
 		"armor_mult": 1.0 - clampf(float(mods.get("armor_pct", 0)) / 100.0, -0.5, MAX_ARMOR),
 		"spread_mult": clampf(1.0 + float(mods.get("spread_pct", 0)) / 100.0, 0.4, 2.5),
 		"scanner_mult": clampf(1.0 + float(mods.get("scanner_pct", 0)) / 100.0, 0.3, 3.0),
+		"mod_fx": mod_fx,
+		"optic_zoom": optic_zoom,
 		"part_data": part_data,
 		"errors": errors,
 	}

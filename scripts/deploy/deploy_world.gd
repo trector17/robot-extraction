@@ -131,7 +131,8 @@ func _ready() -> void:
 				keep_clear.append({"pos": MapDB.v3(entry["at"]), "radius": 9.0})
 	world_info = WorldGen.build(self, map_id, rng, keep_clear)
 	DrawDistance.attach(self)  # C52: chunks, buildings, props and containers fade at the draw distance
-	Skyline.attach(self)  # C107: distant city skyline past the perimeter wall
+	if Biome.shows_skyline(map_id):  # biomes: no city skyline in a cave or on the Moon
+		Skyline.attach(self)  # C107: distant city skyline past the perimeter wall
 
 	_build_extracts()
 	_build_red_gates()
@@ -171,6 +172,7 @@ func _ready() -> void:
 	events.setup(self, map_id, rng.randi())
 
 	hud = Hud.new()
+	hud.banner_top_lane = true  # Tyler 12/19: raid alerts stay out of the middle of the view
 	add_child(hud)
 	hud.bind(player)
 	_build_raid_clock()  # raid clock: needs the extracts and the HUD
@@ -207,6 +209,7 @@ func _ready() -> void:
 	MissionRun.attach(self)  # missions: tracked mission objectives + HUD tracker (scripts/missions/)
 	RunEndScreen.track(player)  # C27: who hit you last, for the debrief
 	HeatHazard.attach(self)  # C42: Smelter Row slag canals heat bots near them
+	Biome.attach(self)  # biomes: gravity, tremors / floods / meteors / flares (scripts/deploy/biome.gd)
 	HotZone.attach(self)  # C62: high alert pays out (HUD tag, banner)
 	RepairLinks.attach(self)  # repair links: field repair stations (scripts/deploy/repair_link.gd)
 	# run integrity: saved "in a run" record, so a crash or kill mid-run is
@@ -445,6 +448,7 @@ func _has_red_lifts() -> bool:
 
 
 func _update_roofs() -> void:
+	LevelFeatures.update_levels(world_info, player.global_position)  # 12-18: storeys above you hide in tall blocks
 	var inside: Node3D = null
 	for b in world_info.get("buildings", []):
 		var roof: Node3D = b.get("roof")
@@ -884,7 +888,7 @@ func _build_raid_clock() -> void:
 			_clock_banner("LINK FAILING\n%s left in the raid" % RaidClock.fmt(secs), 4.0)
 			log_msg("Uplink failing: %s left. Get to an open lift or lose everything." % RaidClock.fmt(secs)))
 	raid_clock.low_time.connect(func(secs: float) -> void:
-		_clock_banner("%d SECONDS LEFT\nThe link drops at 0:00. Open the raid timer (Left Alt) for the clock" % int(round(secs)), 3.5)
+		_clock_banner("%d SECONDS LEFT\nLink drops at 0:00 · Left Alt shows the clock" % int(round(secs)), 3.5)
 		log_msg("Link failing: %s left in the raid." % RaidClock.fmt(secs)))
 	# playtest 2 (RAID-1): a lift called too late can't arrive, so warn and refuse.
 	raid_clock.last_call_warning.connect(func(secs: float) -> void:
@@ -1053,8 +1057,11 @@ func _spawn_loot() -> void:
 	for c in world_info.get("crate_spots", []):
 		crate_at.append(reach.settle_crate(c["pos"], bool(c.get("indoor", false))))
 	var placed := 0
+	# 12-18 big maps: the budget grows with the map's area (0.75x density past 240 m)
+	var area_k := pow(float(MapDB.get_map(map_id).get("half_size", 240)) / 240.0, 2.0)
+	var max_containers := int(MAX_CONTAINERS * maxf(1.0, area_k * 0.75))
 	for s in spots:
-		if placed >= MAX_CONTAINERS:
+		if placed >= max_containers:
 			break
 		if bool(s.get("indoor", false)) and rng.randf() > 0.7:
 			continue

@@ -150,7 +150,8 @@ static func _thick_ray(space: PhysicsDirectSpaceState3D, body: Robot, a: Vector3
 static func clear_path(body: Robot, a: Vector3, b: Vector3) -> bool:
 	var knee := Vector3(0, 0.6, 0)
 	var q := PhysicsRayQueryParameters3D.create(a + knee, b + knee, MOVE_MASK, body.exclude_rids)
-	return body.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+	var hit := body.get_world_3d().direct_space_state.intersect_ray(q)
+	return hit.is_empty() or (hit["normal"] as Vector3).y >= Steering.WALKABLE_NORMAL_Y  # 12-18: slopes / ramps are drivable
 
 
 ## True if `point` (feet) is visible at chest height from `eye`.

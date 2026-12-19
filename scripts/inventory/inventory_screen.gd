@@ -736,7 +736,15 @@ func _socket_button(inst: Dictionary, socket: String, is_equipped: bool, held: D
 	var a: Dictionary = mods.get(socket, {})
 	var label := "%s: %s" % [Attachments.socket_label(socket), Attachments.att_name(String(a["id"])) if not a.is_empty() else "—"]
 	var b := Style.button(label, 12)
-	b.custom_minimum_size = Vector2(0, 26)
+	b.custom_minimum_size = Vector2(0, 20)
+	# Slim, like the swap-arms button: heads have mod sockets too, and every
+	# slot row must still fit on screen without scrolling.
+	for st in ["normal", "hover", "pressed", "disabled"]:
+		var sb := b.get_theme_stylebox(st).duplicate() as StyleBox
+		if sb != null:
+			sb.content_margin_top = 1
+			sb.content_margin_bottom = 1
+			b.add_theme_stylebox_override(st, sb)
 	if not a.is_empty():
 		b.tooltip_text = "%s\n%s%s\nClick to take it off." % [Attachments.att_name(String(a["id"])), Attachments.describe(String(a["id"])),
 			"\nFound this run: secured only if you extract." if bool(a.get("found", false)) else ""]

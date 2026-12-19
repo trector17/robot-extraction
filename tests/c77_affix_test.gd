@@ -101,8 +101,8 @@ func _test_refine() -> void:
 	var a1: Array = GameState.get_instance(std)["affixes"]
 	check(a1.size() == 1, "now Refined it has 1 affix: %s" % [a1])
 	check(Workshop.last_affix_note.begins_with("New affix:"), "the refine reports the new affix: %s" % Workshop.last_affix_note)
-	check(Workshop.refine(std) == "", "refine Refined -> Legendary")
-	check((GameState.get_instance(std)["affixes"] as Array).size() == 2, "Legendary-effective part has 2 affixes")
+	check(Workshop.refine(std) == "", "refine Refined -> Elite")
+	check((GameState.get_instance(std)["affixes"] as Array).size() == 2, "Elite-effective part has 2 affixes")
 	var scrap_part := GameState.add_part(_part(1))
 	Workshop.refine(scrap_part)
 	check((GameState.get_instance(scrap_part)["affixes"] as Array).is_empty(), "Scrap -> Standard adds no affix")

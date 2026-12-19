@@ -93,11 +93,160 @@ func claim_containers(all: Array) -> LootContainer:
 			c.table_id = table_id
 			c.display_name = "%s %s" % [room_name.get_slice(" ", room_name.get_slice_count(" ") - 1), c.display_name]
 		c.cap_override = tier
+		c.room_tier = tier          # room loot balance (roll_room)
+		c.room_chest = c == chest
 		c.sealed = true
 		if c.is_inside_tree():
 			c.call("_refresh_label")
 		containers.append(c)
 	return chest
+
+
+# ------------------------------------------------------------ loot balance
+## Tyler 12/18: "we don't need to go crazy and give the player everything
+## with one opening of the room." Data: data/loot/room_balance.json
+## (Loot section "room_balance"). Per opening:
+##   - the strongroom chest rolls at the room tier, but keeps at most ONE
+##     gear piece (part or mod) at the room tier, and only with
+##     top_chance (top_chance_min at room tier 1 .. top_chance_max at the
+##     top tier); every other room-tier piece drops a tier (or to Scrap)
+##   - the room's other containers roll well below the room tier
+##     (cap = tier - container_cap_drop) with rolls x container_rolls_mult,
+##     and keep at most container_gear_max gear pieces (rest -> Scrap)
+##   - Scrap-tier rooms (below limit_from_tier) only get the fewer rolls
+##   - Scrap from every room container is multiplied by scrap_mult so a room
+##     still pays well.
+static func balance_cfg() -> Dictionary:
+	return Loot.section("room_balance")
+
+
+## Chance the chest keeps its one room-tier gear piece.
+static func top_chance(p_tier: int) -> float:
+	var c := balance_cfg()
+	var lo := float(c.get("top_chance_min", 0.6))
+	var hi := float(c.get("top_chance_max", 1.0))
+	var top := maxi(2, Loot.tier_count() - 1)
+	return lerpf(lo, hi, clampf(float(p_tier - 1) / float(top - 1), 0.0, 1.0))
+
+
+## Tier cap for a room's ordinary containers.
+static func container_cap(p_tier: int) -> int:
+	var c := balance_cfg()
+	return maxi(int(c.get("container_cap_min", 1)), p_tier - int(c.get("container_cap_drop", 2)))
+
+
+## Rolls one room container. Same drop format as Loot.roll.
+static func roll_room(table: String, rng: RandomNumberGenerator, p_map: String, p_zone: String, p_tier: int, chest: bool) -> Array:
+	var c := balance_cfg()
+	if c.is_empty() or not bool(c.get("enabled", true)):
+		return Loot.roll(table, rng, p_map, p_zone, p_tier)
+	var drops: Array
+	if chest:
+		drops = Loot.roll(table, rng, p_map, p_zone, p_tier)
+	else:
+		Loot.rolls_mult = float(c.get("container_rolls_mult", 0.5))
+		drops = Loot.roll(table, rng, p_map, p_zone, container_cap(p_tier))
+		Loot.rolls_mult = 1.0
+	if p_tier < int(c.get("limit_from_tier", 2)):  # Scrap-tier rooms: only fewer rolls + more scrap
+		return limit_top(drops, 99, 0.0, rng, float(c.get("scrap_mult", 1.0)))
+	drops = limit_top(drops, p_tier, top_chance(p_tier) if chest else 0.0, rng, float(c.get("scrap_mult", 1.0)))
+	if not chest:
+		drops = limit_gear(drops, int(c.get("container_gear_max", 1)))
+	return drops
+
+
+## At most `n` gear pieces (parts / mods) in one container: the rest is
+## broken down into its Scrap value.
+static func limit_gear(drops: Array, n: int) -> Array:
+	var out: Array = []
+	var kept := 0
+	var extra := 0
+	for d0 in drops:
+		var d := d0 as Dictionary
+		if gear_tier(d) < 0:
+			out.append(d)
+		elif kept < n:
+			kept += 1
+			out.append(d)
+		else:
+			extra += maxi(1, Loot.instance_scrap_value(d.get("instance", {}))) if String(d["kind"]) == "part" else 10
+	if extra > 0:
+		for d in out:
+			if String((d as Dictionary).get("kind", "")) == "scrap":
+				d["amount"] = int(d["amount"]) + extra
+				return out
+		out.push_front({"kind": "scrap", "amount": extra})
+	return out
+
+
+## Gear tier of a drop (parts and mods), -1 for anything else.
+static func gear_tier(d: Dictionary) -> int:
+	match String(d.get("kind", "")):
+		"part":
+			return Loot.part_tier(String((d.get("instance", {}) as Dictionary).get("id", "")))
+		"attachment":
+			return Attachments.tier(String((d.get("instance", {}) as Dictionary).get("id", "")))
+	return -1
+
+
+## Keeps at most one gear drop at >= p_tier (with keep_chance), demotes the
+## rest a tier (same slot), or to its Scrap value when there is no lower
+## tier. Scales the Scrap drop by scrap_mult.
+static func limit_top(drops: Array, p_tier: int, keep_chance: float, rng: RandomNumberGenerator, scrap_mult: float = 1.0) -> Array:
+	var allow := keep_chance > 0.0 and rng.randf() < keep_chance
+	var extra_scrap := 0
+	var out: Array = []
+	for d0 in drops:
+		var d := d0 as Dictionary
+		var gt := gear_tier(d)
+		if gt < p_tier or gt < 0:
+			out.append(d)
+			continue
+		if allow:
+			allow = false
+			out.append(d)
+			continue
+		var lower := _demote(d, p_tier - 1, rng)
+		if lower.is_empty():
+			extra_scrap += maxi(1, Loot.instance_scrap_value(d.get("instance", {}))) if String(d["kind"]) == "part" else 10
+		else:
+			out.append(lower)
+	var scrap_i := -1
+	for i in out.size():
+		if String((out[i] as Dictionary).get("kind", "")) == "scrap":
+			scrap_i = i
+	var base := int(out[scrap_i]["amount"]) if scrap_i >= 0 else 0
+	var total := roundi(base * scrap_mult) + extra_scrap
+	if total > 0:
+		if scrap_i >= 0:
+			out[scrap_i]["amount"] = total
+		else:
+			out.push_front({"kind": "scrap", "amount": total})
+	return out
+
+
+static func _demote(d: Dictionary, to_tier: int, rng: RandomNumberGenerator) -> Dictionary:
+	if to_tier < 1:
+		return {}
+	var inst: Dictionary = d.get("instance", {})
+	match String(d.get("kind", "")):
+		"part":
+			var slot := String(PartDB.get_part(String(inst.get("id", ""))).get("slot", ""))
+			var pool := Loot.parts_of_tier(to_tier, slot)
+			if pool.is_empty():
+				return {}
+			var pid := String(pool[rng.randi() % pool.size()][0])
+			var ni := Loot.make_instance(pid, rng, float(inst.get("condition", 1.0)))
+			return {"kind": "part", "instance": ni}
+		"attachment":
+			var ids: Array = []
+			for k in Attachments.all_ids():
+				if Attachments.tier(String(k)) == to_tier:
+					ids.append(String(k))
+			if ids.is_empty():
+				return {}
+			return {"kind": "attachment", "instance": Attachments.make(String(ids[rng.randi() % ids.size()]))}
+	return {}
 
 
 # ------------------------------------------------------------- unlocking

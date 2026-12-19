@@ -125,7 +125,7 @@ func setup() -> void:
 ## closed game), it goes back to that recover step.
 static func _drop_stale_items(id: String) -> void:
 	var st := Missions.steps(id)
-	for i in range(Missions.step_index(id) - 1, -1, -1):
+	for i in range(Missions.step_index(id) - 1, Missions.banked_step(id) - 1, -1):
 		var k := String(st[i].get("kind", ""))
 		if k == "extract":
 			return
@@ -167,7 +167,7 @@ func _start_step(e: Dictionary) -> void:
 func _site(kind: String, text: String, pos: Vector3, radius: float, hold: float, e: Dictionary) -> MissionSite:
 	var site := MissionSite.create(kind, text, radius, hold)
 	world.add_child(site)
-	site.global_position = Vector3(pos.x, 0.0, pos.z)
+	site.global_position = Vector3(pos.x, WorldGen.surface_at(pos), pos.z)  # relief-aware: not under a hill
 	site.used.connect(_on_site_used.bind(e))
 	return site
 
@@ -320,19 +320,39 @@ func finish(extracted: bool) -> Array[String]:
 		var s := Missions.current_step(id)
 		if extracted and String(s.get("kind", "")) == "extract" and (String(s.get("zone", "")) != "red" or zone == "red"):
 			_step_done(e)
+			if not Missions.is_done(id):
+				Missions.bank_steps(id)
 			continue
-		if not extracted:
+		if extracted and String(s.get("kind", "")) != "extract":
+			# Out with the item while a later step (reach, scan, plant ...) is
+			# still open: the recovered item stays banked for the next raid.
+			Missions.bank_steps(id)
+		elif extracted:
+			# The extract step wants the Red Yard and you left from the Outer
+			# Yard: the recovered item stays behind. Say so instead of
+			# quietly rolling the mission back at the next drop.
+			_lose_carried(e, out, "this step needs a Red Yard extract")
+		else:
 			# A severed link drops what you carried: back to the recover step.
-			var st := Missions.steps(id)
-			for i in range(int(e["step0"]), Missions.step_index(id)):
-				if String(st[i].get("kind", "")) == "recover":
-					Missions.set_step(id, i)
-					out.append("%s: lost the %s" % [String(Missions.mission(id).get("title", id)), String(st[i].get("item", "item"))])
-					break
+			_lose_carried(e, out, "")
 	for l in Missions.pay_pending():
 		out.append("COMPLETE " + l)
 	Missions._save()
 	return out
+
+
+## Sends mission `e` back to its recover step when this run recovered an item
+## (a recover step between where the run began and where the mission is now).
+func _lose_carried(e: Dictionary, out: Array[String], why: String) -> void:
+	var id := String(e["id"])
+	var st := Missions.steps(id)
+	for i in range(int(e["step0"]), Missions.step_index(id)):
+		if String(st[i].get("kind", "")) == "recover":
+			Missions.set_step(id, i)
+			var title := String(Missions.mission(id).get("title", id))
+			var item := String(st[i].get("item", "item"))
+			out.append("%s: lost the %s" % [title, item] if why == "" else "%s: the %s stays behind (%s)" % [title, item, why])
+			break
 
 
 # ---------------------------------------------------------------- views

@@ -49,7 +49,7 @@ const DEFAULT_RIVALS := {
 	"gate_clearance": 40.0,  # C64: rivals never link in this close to a Red Yard gate mouth
 	"health_mult": 2.5,   # C33: on top of each profile; rank-1 rivals outlast the starter rifle
 	"damage_mult": 1.25,
-	"jackpot": {"chance": 0.3, "tiers": [3, 4], "condition": [1.0, 1.0], "scrap": 60},
+	"jackpot": {"chance": 0.3, "tiers": [3, 5], "condition": [1.0, 1.0], "scrap": 60},
 	"profiles": [
 		{"name": "Kestrel", "personality": "hunter", "health_mult": 1.0, "damage_mult": 0.6, "aim_error": 2.5, "detect": 50,
 			"loadout": {"chassis": "brawler_hull", "legs": "walker_legs", "weapon_l": "scrap_rifle", "weapon_r": "ion_laser", "core": "reactor_core"}},
@@ -282,6 +282,8 @@ func _pick_spot(spots: Array, zone_id: String) -> Vector3:
 		good = spots.filter(func(v: Vector3) -> bool: return v.distance_to(pp) >= spawn_clearance)
 	if good.size() > 0:
 		var v: Vector3 = good[rng.randi() % good.size()]
+		if absf(v.y) > 1.5:
+			return v   # 12-18: storey / hangar / deck spot: no jitter off the edge
 		return v + Vector3(rng.randf_range(-2, 2), 0, rng.randf_range(-2, 2))
 	return _random_in_zone(zone_id)
 
@@ -382,12 +384,17 @@ func _make_enemy(type_id: String, entry: Dictionary, zone_id: String, pos: Vecto
 	e.aim_error_deg = float(entry.get("aim_error", t.get("aim_error", 4.0)))
 	e.detect_range = float(entry.get("detect", t.get("detect", 30.0)))
 	var lo: Variant = entry.get("loadout", t["loadout"])
-	e.setup(lo, "enemy", false)
+	var insts: Dictionary = {}
+	if lo is Dictionary:  # enemy gear + difficulty scaling (data/mechanics/enemy_scaling.json)
+		var g := EnemyScaling.apply(e, type_id, entry, lo, map_id, zone_id, rng)
+		lo = g["loadout"]
+		insts = g["instances"]
+	e.setup(lo, "enemy", false, insts)
 	var boss := bool(entry.get("boss", false))
 	if boss:
 		_make_big(e, float(entry.get("scale", 1.35)))
 	pos = clear_spot(pos)  # Tyler 12/18: never inside a wall (phantom scanner dots)
-	e.position = Vector3(pos.x, 0.3, pos.z)
+	e.position = Vector3(pos.x, WorldGen.surface_y(_world_dict(), pos) + 0.3, pos.z)  # 12-18: hills, hangars, storeys (pos.y = level hint)
 	e.rotation.y = rng.randf_range(-PI, PI)
 	e.use_steering = true
 	# Pocket loot table key (Loot.enemy_table): bosses roll the boss table.
@@ -401,11 +408,12 @@ func _make_enemy(type_id: String, entry: Dictionary, zone_id: String, pos: Vecto
 	e.set_meta("base_detect", e.detect_range)
 	if boss:
 		e.set_meta("boss", true)
-		BossFight.attach(e, String(entry.get("signature", "")))  # C32: boss bar, phases, signature move
+		BossFight.attach(e, String(entry.get("signature", EnemyScaling.section("boss").get("default_signature", ""))))  # C32: boss bar, phases, signature move
 	world.add_child(e)
 	e.add_to_group("robots")
 	e.target = _player()
 	e.player_target = e.target
+	EnemyDrone.maybe_deploy(e, type_id, zone_id, rng)  # enemy companions (EnemyScaling "companions")
 	if boss and e.name_tag:
 		e.name_tag.text = "BOSS: %s" % nm
 		e.name_tag.modulate = Color(1.0, 0.75, 0.15)
@@ -684,7 +692,7 @@ func _spawn_wave(index: int, cfg: Dictionary) -> void:
 		var type_id := String(types[i % types.size()])
 		if not PartDB.enemy_types.has(type_id):
 			continue
-		var entry := {"name": "%s (Response)" % String(PartDB.enemy_types[type_id].get("name", type_id))}
+		var entry := {"name": "%s (Response)" % String(PartDB.enemy_types[type_id].get("name", type_id)), "class": "grunt"}
 		var e := _make_enemy(type_id, entry, zone_id, origin + _ring(i, 3.5))
 		e.set_meta("wave", index)
 		e.patrol_route = [p.global_position]
@@ -692,6 +700,23 @@ func _spawn_wave(index: int, cfg: Dictionary) -> void:
 		_wave_units.append({"robot": e, "until": elapsed + 90.0})
 		_set_awake(e, true, true)
 	wave_spawned.emit(index)
+
+
+## Boss adds (BossFight armor phases): a grunt of `type_id` that drops in
+## next to `pos` already hunting the player. Tracked like any roster bot.
+func spawn_add(type_id: String, zone_id: String, pos: Vector3, boss_name: String = "") -> EnemyRobot:
+	if not PartDB.enemy_types.has(type_id) or world == null:
+		return null
+	var nm := String(PartDB.enemy_types[type_id].get("name", type_id))
+	var entry := {"name": "%s's %s" % [boss_name, nm] if boss_name != "" else nm, "class": "grunt"}
+	var e := _make_enemy(type_id, entry, zone_id, pos)
+	e.set_meta("boss_add", true)
+	e.patrol_route = _guard_route(pos)
+	var p := _player()
+	if p:
+		e.investigate(p.global_position, 30.0)
+	_set_awake(e, true, true)
+	return e
 
 
 func _wave_origin(p: Robot, dmin: float, dmax: float) -> Vector3:
@@ -702,9 +727,9 @@ func _wave_origin(p: Robot, dmin: float, dmax: float) -> Vector3:
 		var a := rng.randf_range(0, TAU)
 		var d := rng.randf_range(dmin, dmax)
 		var pos := p.global_position + Vector3(cos(a), 0, sin(a)) * d
-		pos.y = 0.0
 		if absf(pos.x) > half or absf(pos.z) > half:
 			continue
+		pos.y = WorldGen.ground_height(_world_dict(), pos)  # 12-18: on the hill / in the canyon
 		# Tyler 12/18 (phantom red dots): a blocked sight line also means
 		# "inside a building / cliff rock / container stack", and a wave
 		# spawned there sat in the wall, on the scanner but never seen.
@@ -918,7 +943,7 @@ func spawn_rival(profile_index: int = -1, pos: Vector3 = Vector3.INF, jackpot: V
 	else:
 		r.setup(_profile_loadout(prof), "rival_%d" % rivals_spawned, lo_v is String and lo_v == "junkyard")
 	_maybe_jackpot(r, jackpot)
-	r.position = Vector3(pos.x, 0.3, pos.z)
+	r.position = Vector3(pos.x, WorldGen.surface_y(_world_dict(), pos) + 0.3, pos.z)  # 12-18: ground height
 	r.rotation.y = rng.randf_range(-PI, PI)
 	r.set_meta("zone", MapDB.zone_at(map_id, pos))
 	r.set_meta("base_detect", r.detect_range)
@@ -940,7 +965,7 @@ func _maybe_jackpot(r: RivalRobot, force: Variant) -> void:
 	var on: bool = bool(force) if force != null else rng.randf() < float(jc.get("chance", 0.0))
 	if not on:
 		return
-	var id := jackpot_part_pick(jc.get("tiers", [3, 4]) as Array, rng)
+	var id := jackpot_part_pick(jc.get("tiers", [3, 5]) as Array, rng)
 	if id == "":
 		return
 	var cond: Array = jc.get("condition", [1.0, 1.0])

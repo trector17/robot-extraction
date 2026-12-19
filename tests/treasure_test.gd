@@ -77,7 +77,7 @@ func _data() -> void:
 		tiers[int(it.get("tier", 0))] = true
 	check(cols.size() >= 30, "data/loot/treasure.json merges into the loot items (%d collectibles)" % cols.size())
 	check(["card", "figure", "poster", "gem", "watch"].all(func(c: String) -> bool: return cats.has(c)), "collectibles cover cards, figures, posters, gems and watches")
-	check([1, 2, 3, 4, 5].all(func(t: int) -> bool: return tiers.has(t)), "collectibles span every rarity tier")
+	check([1, 2, 3, 4, 5, 6].all(func(t: int) -> bool: return tiers.has(t)), "collectibles span every rarity tier")
 	var bad_sets: Array = []
 	var sets: Dictionary = Loot.section("collection_sets")
 	for sid in sets:
@@ -92,7 +92,7 @@ func _data() -> void:
 	for id in _of_type("key"):
 		if Loot.item_info(id).has("opens_tier"):
 			key_tiers[int(Loot.item_info(id)["opens_tier"])] = true
-	check([1, 2, 3, 4, 5].all(func(t: int) -> bool: return key_tiers.has(t)), "there is a key for every room tier 1-5")
+	check([1, 2, 3, 4, 5, 6].all(func(t: int) -> bool: return key_tiers.has(t)), "there is a key for every room tier 1-6 (Elite included)")
 	var quests: Dictionary = Loot.section("rooms").get("quests", {})
 	var bad_q: Array = []
 	for qid in quests:
@@ -131,8 +131,8 @@ func _data() -> void:
 		check(n >= 4, "%s has %d treasure maps" % [m, n])
 	check(PartDB.parts.has("gravedigger_claw") and float(PartDB.get_part("gravedigger_claw").get("dig", 0)) > 0.0, "digging arms load into PartDB")
 	check(float(Attachments.info("spade_edge").get("dig", 0)) > 0.0, "the Spade Edge mod can dig")
-	var vault_mods := Attachments.all_ids().filter(func(a: String) -> bool: return Attachments.tier(a) == 5)
-	check(vault_mods.size() >= 4, "vault-only tier 5 mods exist (%d)" % vault_mods.size())
+	var vault_mods := Attachments.all_ids().filter(func(a: String) -> bool: return Attachments.tier(a) == PartDB.TIER_MYSTIC)
+	check(vault_mods.size() >= 4, "vault-only Mystic mods exist (%d)" % vault_mods.size())
 	var leaked := {}
 	var arng := _rng(5)
 	for i in 3000:
@@ -176,15 +176,15 @@ func _rolls() -> void:
 	var mystic_parts := 0
 	var t5_mods := 0
 	for i in 200:
-		for d in Loot.roll("room_chest_t5", rng, "rustfield", "outer", 5):
-			if String(d["kind"]) == "part" and Loot.part_tier(String(d["instance"]["id"])) == 5:
+		for d in Loot.roll("room_chest_t6", rng, "rustfield", "outer", PartDB.TIER_MYSTIC):
+			if String(d["kind"]) == "part" and Loot.part_tier(String(d["instance"]["id"])) == PartDB.TIER_MYSTIC:
 				mystic_parts += 1
-			if String(d["kind"]) == "attachment" and Attachments.tier(String(d["instance"]["id"])) == 5:
+			if String(d["kind"]) == "attachment" and Attachments.tier(String(d["instance"]["id"])) == PartDB.TIER_MYSTIC:
 				t5_mods += 1
 	check(mystic_parts >= 400 and t5_mods >= 200, "Ember Sanctum chests always hold Mystic parts and a vault mod (%d, %d per 200)" % [mystic_parts, t5_mods])
 	var heart := 0
 	for i in 20:
-		for d in Loot.roll("room_q_reliquary", rng, "smelter_row", "red", 5):
+		for d in Loot.roll("room_q_reliquary", rng, "smelter_row", "red", PartDB.TIER_MYSTIC):
 			if String(d["kind"]) == "item" and String(d["id"]) == "gem_furnace_heart":
 				heart += 1
 	check(heart == 20, "the Reliquary always holds the Heart of the Furnace")
@@ -199,7 +199,7 @@ func _keyring() -> void:
 	LootVault.add_item("brass_key", 1)
 	check(Keyring.key_for_tier(2) == "brass_key", "the key of the room's tier is used (Brass for a tier 2 room)")
 	check(Keyring.key_for_tier(3) == "", "a higher key doesn't open a lower room (exact tier only)")
-	check(Keyring.key_for_tier(5) == "", "nothing opens an Ember Sanctum but an Ember Sigil")
+	check(Keyring.key_for_tier(PartDB.TIER_MYSTIC) == "", "nothing opens an Ember Sanctum but an Ember Sigil")
 	LootVault.run_add_item("brass_key", 1)
 	check(Keyring.count("brass_key") == 2 and Keyring.consume("brass_key") and int(LootVault.run_items.get("brass_key", 0)) == 0 and LootVault.item_count("brass_key") == 1, "keys found this run are spent before the vault copy")
 	LootVault.items.clear()

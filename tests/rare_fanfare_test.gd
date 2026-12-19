@@ -72,16 +72,16 @@ func _run() -> void:
 
 func _test_tiers() -> void:
 	print("-- drop tiers")
-	check(RareFanfare.min_tier() == 4, "default threshold is Legendary (data/loot.json fanfare.min_tier)")
-	check(_part_of_tier(4) != "" and _part_of_tier(5) != "", "found Legendary and Mystic parts")
-	check(RareFanfare.drop_tier(_part_drop(4)) == 4, "part drop uses its part tier")
-	var iid := _item_of_tier(5)
+	check(RareFanfare.min_tier() == 5, "default threshold is Legendary (data/loot.json fanfare.min_tier)")
+	check(_part_of_tier(5) != "" and _part_of_tier(6) != "", "found Legendary and Mystic parts")
+	check(RareFanfare.drop_tier(_part_drop(5)) == 5, "part drop uses its part tier")
+	var iid := _item_of_tier(6)
 	if iid != "":
-		check(RareFanfare.drop_tier({"kind": "item", "id": iid}) == 5, "valuable uses its item tier")
-	check(RareFanfare.drop_tier({"kind": "crate", "tier": 5}) == 5, "Null crate counts as tier 5")
+		check(RareFanfare.drop_tier({"kind": "item", "id": iid}) == 6, "valuable uses its item tier")
+	check(RareFanfare.drop_tier({"kind": "crate", "tier": 5}) == 6, "Null crate (crate tier 5) counts as Mystic 6")
 	check(RareFanfare.drop_tier({"kind": "scrap", "amount": 30}) == -1, "scrap never counts")
-	var b := RareFanfare.best_drop([{"kind": "scrap", "amount": 5}, _part_drop(2), _part_drop(4), _part_drop(3)])
-	check(int(b["tier"]) == 4, "best_drop picks the Legendary out of a mixed haul")
+	var b := RareFanfare.best_drop([{"kind": "scrap", "amount": 5}, _part_drop(2), _part_drop(5), _part_drop(3)])
+	check(int(b["tier"]) == 5, "best_drop picks the Legendary out of a mixed haul")
 
 
 func _test_legendary() -> void:
@@ -93,13 +93,13 @@ func _test_legendary() -> void:
 	var before := RareFanfare.shown
 	var none := RareFanfare.celebrate([_part_drop(2), _part_drop(3), {"kind": "scrap", "amount": 9}], spot)
 	check(none == null and RareFanfare.shown == before, "Standard / Refined finds play no fanfare")
-	var f := RareFanfare.celebrate([_part_drop(3), _part_drop(4)], spot)
+	var f := RareFanfare.celebrate([_part_drop(3), _part_drop(5)], spot)
 	check(f != null and RareFanfare.shown == before + 1, "a Legendary find plays the fanfare")
 	check(f.global_position.is_equal_approx(Vector3(3, 0, 2)), "pillar stands where the loot was revealed")
-	check(int(RareFanfare.last["tier"]) == 4, "last fanfare records the tier")
-	check(String(RareFanfare.last["title"]) == PartDB.part_name(_part_of_tier(4)), "title names the find (%s)" % RareFanfare.last["title"])
+	check(int(RareFanfare.last["tier"]) == 5, "last fanfare records the tier")
+	check(String(RareFanfare.last["title"]) == PartDB.part_name(_part_of_tier(5)), "title names the find (%s)" % RareFanfare.last["title"])
 	await _frames(3)
-	check(f._beam_mat.albedo_color.is_equal_approx(Color(Loot.tier_color(4), f._beam_mat.albedo_color.a)), "beam is in the Legendary tier colour")
+	check(f._beam_mat.albedo_color.is_equal_approx(Color(Loot.tier_color(5), f._beam_mat.albedo_color.a)), "beam is in the Legendary tier colour")
 	check(f._rings.size() == 1 and f._motes.is_empty(), "Legendary: one shock ring, no motes")
 	var bn := _banner()
 	check(bn != null, "banner shown on screen")
@@ -107,7 +107,7 @@ func _test_legendary() -> void:
 		var head := bn.find_child("Head", true, false) as Label
 		var sub := bn.find_child("Sub", true, false) as Label
 		check(head != null and head.text == "LEGENDARY FIND", "banner reads LEGENDARY FIND (%s)" % (head.text if head else "-"))
-		check(sub != null and sub.text.begins_with(A11y.pips(4)), "banner carries the tier pips")
+		check(sub != null and sub.text.begins_with(A11y.pips(5)), "banner carries the tier pips")
 	f.life = 0.05
 	await _frames(6)
 	check(not is_instance_valid(f), "pillar frees itself when its time is up")
@@ -121,7 +121,7 @@ func _test_legendary() -> void:
 	var spot2 := Node3D.new()
 	room.add_child(spot2)
 	spot2.position = Vector3(3, 0, 2)
-	var g := RareFanfare.celebrate([_part_drop(4)], spot2)
+	var g := RareFanfare.celebrate([_part_drop(5)], spot2)
 	check(g != null and g.global_position.is_equal_approx(Vector3(13, 0, 2)), "pillar stands at the loot under an offset parent")
 	var burst_ok := true
 	var bursts := 0
@@ -138,9 +138,9 @@ func _test_legendary() -> void:
 func _test_mystic() -> void:
 	print("-- mystic fanfare")
 	_reset_cooldown()
-	var f := RareFanfare.play(self, Vector3.ZERO, 5, "Null Shard")
+	var f := RareFanfare.play(self, Vector3.ZERO, 6, "Null Shard")
 	await _frames(2)
-	check(f != null and f.is_mystic(), "tier 5 plays the Mystic version")
+	check(f != null and f.is_mystic(), "tier 6 plays the Mystic version")
 	check(f._rings.size() == 2 and f._motes.size() == 2, "Mystic: two shock rings and spiralling motes")
 	var bn := _banner()
 	var head := bn.find_child("Head", true, false) as Label if bn else null
@@ -152,10 +152,10 @@ func _test_mystic() -> void:
 func _test_cooldown() -> void:
 	print("-- cooldown")
 	_reset_cooldown()
-	var a := RareFanfare.play(self, Vector3.ZERO, 4, "A")
-	var b := RareFanfare.play(self, Vector3.ZERO, 4, "B")
+	var a := RareFanfare.play(self, Vector3.ZERO, 5, "A")
+	var b := RareFanfare.play(self, Vector3.ZERO, 5, "B")
 	check(a != null and b == null, "a second Legendary right away is folded into the first")
-	var c := RareFanfare.play(self, Vector3.ZERO, 5, "C")
+	var c := RareFanfare.play(self, Vector3.ZERO, 6, "C")
 	check(c != null, "a Mystic right after a Legendary still gets its fanfare")
 	for n in [a, c]:
 		if n:
@@ -167,7 +167,7 @@ func _test_reduce_flashing() -> void:
 	print("-- reduce flashing")
 	_reset_cooldown()
 	A11y.reduce_flashing = true
-	var f := RareFanfare.play(self, Vector3.ZERO, 4, "Steady")
+	var f := RareFanfare.play(self, Vector3.ZERO, 5, "Steady")
 	check(f.steady and bool(RareFanfare.last["steady"]), "Reduce flashing marks the fanfare steady")
 	await _frames(3)
 	check(f._light.light_energy <= 3.0 * A11y.REDUCED_FLASH + 0.001, "base light dimmed to the reduced flash scale")
@@ -188,16 +188,16 @@ func _test_container() -> void:
 	print("-- container search")
 	_reset_cooldown()
 	var c := LootContainer.create("box", "", "", 99)
-	c.prefill([_part_drop(5)])
+	c.prefill([_part_drop(6)])
 	add_child(c)
 	var before := RareFanfare.shown
 	c.complete_search()
-	check(RareFanfare.shown == before + 1 and int(RareFanfare.last["tier"]) == 5, "searching a container with a Mystic part plays the fanfare")
+	check(RareFanfare.shown == before + 1 and int(RareFanfare.last["tier"]) == 6, "searching a container with a Mystic part plays the fanfare")
 	c.complete_search()
 	check(RareFanfare.shown == before + 1, "taking leftovers later does not replay it")
 	_reset_cooldown()
 	var bag := LootContainer.create("bag", "", "", 7)
-	bag.prefill([_part_drop(4)])
+	bag.prefill([_part_drop(5)])
 	bag.set_meta(RareFanfare.DONE_META, true)
 	add_child(bag)
 	bag.complete_search()

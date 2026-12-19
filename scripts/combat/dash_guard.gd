@@ -251,7 +251,7 @@ static func pad_chord_pressed() -> bool:
 
 # ------------------------------------------------------------------ hits
 func _intercept(_slot: String, amount: float, dmg_type: String, attacker: Robot) -> float:
-	if amount <= 0.0 or robot.dead or dmg_type == "burn":
+	if amount <= 0.0 or robot.dead or dmg_type in ModFx.DOT_TYPES:
 		return amount
 	if attacker == null or not is_instance_valid(attacker) or attacker == robot or attacker.team == robot.team:
 		return amount
@@ -261,14 +261,14 @@ func _intercept(_slot: String, amount: float, dmg_type: String, attacker: Robot)
 	if not guarding or not _in_front(attacker):
 		return amount
 	var melee := is_melee_hit(attacker)
-	if melee and guard_time <= num("guard", "parry_window", 0.22):
+	if melee and guard_time <= num("guard", "parry_window", 0.22) + ModFx.parry_window_add(robot):  # gameplay mods: Parry Grip
 		_parry(amount, attacker)
 		return 0.0
 	var share := num("guard", "melee_block", 0.6) if melee else (num("guard", "kinetic_block", 0.25) if dmg_type == "kinetic" else 0.0)
 	if share <= 0.0:
 		return amount
 	var blocked := amount * clampf(share, 0.0, 1.0)
-	robot.add_heat(blocked * num("guard", "heat_per_blocked", 0.3))
+	robot.add_heat(blocked * num("guard", "heat_per_blocked", 0.3) * ModFx.guard_heat_mult(robot))
 	blocks += 1
 	negated_total += blocked
 	_flash = 0.6
@@ -310,6 +310,7 @@ func _parry(amount: float, attacker: Robot) -> void:
 	negated_total += amount
 	immune_left = num("guard", "parry_immunity", 0.15)
 	attacker.stagger(num("guard", "parry_stagger", 0.6))
+	ModFx.on_parry(robot, amount, attacker)  # gameplay mods: Parry Grip riposte
 	_charge(num("guard", "parry_charge_damage", 40.0))
 	_flash = 1.0
 	_emit("parry", amount)

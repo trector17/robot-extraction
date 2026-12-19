@@ -21,6 +21,8 @@ static func profile_kind(r: Robot) -> String:
 		return "rival"
 	if r.has_meta("boss"):
 		return "boss"
+	if EnemyScaling.class_of(r) == "elite":  # enemy scaling: elites use abilities on every map/zone
+		return "elite"
 	if String(r.get_meta("zone", "")) == "red":
 		return "elite"
 	return ""
@@ -94,7 +96,8 @@ static func _fires(r: Robot, rule: Dictionary) -> bool:
 		"flee":
 			return st == "flee" or st == "retreat"
 		"engage":
-			return tgt != null and st == "engage" and r.global_position.distance_to(tgt.global_position) < float(rule.get("range", 30.0))
+			var d := r.global_position.distance_to(tgt.global_position) if tgt != null else INF
+			return tgt != null and st == "engage" and d < float(rule.get("range", 30.0)) and d >= float(rule.get("min_range", 0.0))
 	return false
 
 

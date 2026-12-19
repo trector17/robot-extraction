@@ -28,6 +28,9 @@ static var current_zone: String = "outer"
 ## C61 yard conditions (Scrap Rush): Scrap in every roll is scaled by this.
 ## DeployWorld sets it at link-in and resets it to 1.0 when the yard closes.
 static var scrap_mult: float = 1.0
+## Locked-room containers (LockedRoom.roll_room): scales the top table's
+## rolls for one roll() (at least 1). 1.0 everywhere else.
+static var rolls_mult: float = 1.0
 
 static var _data: Dictionary = {}
 static var _by_tier: Dictionary = {}   # "tier:slot" -> Array of [part_id, weight]
@@ -133,7 +136,7 @@ static func tier_color(tier: int) -> Color:
 	return Color(float(c[0]), float(c[1]), float(c[2]))
 
 
-## Glow strength for rarity effects (0 = none; Legendary 1.0, Mystic 1.4).
+## Glow strength for rarity effects (0 = none; Elite 0.8, Legendary 1.0, Mystic 1.4).
 static func tier_glow(tier: int) -> float:
 	return float(tier_info(tier).get("glow", 0.0))
 
@@ -194,6 +197,20 @@ static func crate_color(tier: int) -> Color:
 	return LockedCrate.crate_color(tier)
 
 
+## Item rarity tier whose colour (and fanfare) a crate tier shares: 1 Rust ->
+## 2 Standard green, 2 Steel -> 3 Refined blue, 3 Cipher -> 4 Elite purple,
+## 4 Encrypted -> 5 Legendary orange, 5 Null -> 6 Mystic red.
+static func crate_item_tier(crate_tier: int) -> int:
+	return clampi(crate_tier + 1, 0, maxi(tier_count(), PartDB.TIER_NAMES.size()) - 1)
+
+
+## Highest crate tier a zone's item tier cap lets spawn or drop. Item caps up
+## to Refined (3) map 1:1 (as before Elite was added); Elite 4 -> Cipher 3,
+## Legendary 5 -> Encrypted 4, Mystic 6 -> Null 5.
+static func crate_cap(item_cap: int) -> int:
+	return item_cap if item_cap <= PartDB.TIER_REFINED else item_cap - 1
+
+
 static func crate_name(tier: int) -> String:
 	return String(crate_info(tier).get("name", "Locked Crate"))
 
@@ -243,14 +260,18 @@ static func tier_up_chance(map_id: String, zone: String) -> float:
 # ------------------------------------------------------------ part pools
 ## Parts that can drop at a tier (non-junk, loot_weight > 0), optional slot
 ## filter ("weapon", "core", ...). Returns [[id, weight], ...].
+## Parts with a "maps" list only drop (and only turn up on enemies) on those
+## maps (More Parts: later-map exclusives), keyed by Loot.current_map.
 static func parts_of_tier(tier: int, slot: String = "") -> Array:
-	var key := "%d:%s" % [tier, slot]
+	var key := "%d:%s:%s" % [tier, slot, current_map]
 	if _by_tier.has(key):
 		return _by_tier[key]
 	var out: Array = []
 	for id in PartDB.parts:
 		var p: Dictionary = PartDB.parts[id]
 		if bool(p.get("junk", false)) or bool(p.get("companion_only", false)) or int(p.get("tier", 0)) != tier:
+			continue
+		if not drops_on_map(p, current_map):
 			continue
 		if slot != "" and String(p.get("slot", "")) != slot:
 			continue
@@ -259,6 +280,12 @@ static func parts_of_tier(tier: int, slot: String = "") -> Array:
 			out.append([String(id), w])
 	_by_tier[key] = out
 	return out
+
+
+## True if a part can drop on `map_id` (no "maps" list = every map).
+static func drops_on_map(p: Dictionary, map_id: String) -> bool:
+	var maps: Variant = p.get("maps", [])
+	return not (maps is Array) or (maps as Array).is_empty() or (maps as Array).has(map_id)
 
 
 ## Picks a part id at the tier, falling back to lower tiers when a tier has
@@ -387,7 +414,10 @@ static func _roll_into(out: Array, table_id: String, rng: RandomNumberGenerator,
 	var pool: Array = []
 	for e in entries:
 		pool.append([e, float(e.get("w", 1))])
-	for i in int(t.get("rolls", 1)):
+	var rolls := int(t.get("rolls", 1))
+	if top and not is_equal_approx(rolls_mult, 1.0):
+		rolls = maxi(1, roundi(rolls * rolls_mult))
+	for i in rolls:
 		_apply_entry(out, _weighted_pick(pool, rng), rng, cap, depth)
 
 
@@ -457,8 +487,8 @@ static func _apply_entry(out: Array, e: Dictionary, rng: RandomNumberGenerator, 
 			if gid != "" and GadgetDB.exists(gid) and gn > 0:
 				out.append({"kind": "gadget", "id": gid, "amount": gn})
 		"crate":
-			# A crate never outranks the zone's tier cap: Null (5) needs a cap-5 roll.
-			out.append({"kind": "crate", "tier": clampi(mini(int(e.get("tier", 1)), maxi(cap, 1)), 1, crate_tier_max())})
+			# A crate never outranks the zone's tier cap: Null (5) needs a Mystic-cap roll.
+			out.append({"kind": "crate", "tier": clampi(mini(int(e.get("tier", 1)), maxi(crate_cap(cap), 1)), 1, crate_tier_max())})
 		"table":
 			_roll_into(out, String(e.get("id", "")), rng, cap, depth + 1, false)
 		_:

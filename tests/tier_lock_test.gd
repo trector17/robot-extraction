@@ -89,15 +89,15 @@ func _test_labels() -> void:
 	_set_home(true, 1)
 	check(HomeBase.tier_lock_label(4) == "Needs Assembly Mk II (pilot Lv12)", "home owner: tier 4 label: %s" % HomeBase.tier_lock_label(4))
 	_set_home(false, 0)
-	check(HomeBase.tier_lock_badge(5) == "Mk III", "tier 5 badge says Mk III")
+	check(HomeBase.tier_lock_badge(5) == "Mk II" and HomeBase.tier_lock_badge(6) == "Mk III", "tier 5 badge says Mk II, tier 6 Mk III")
 	check(HomeBase.tier_block_reason(3).begins_with("Needs Assembly Mk I: buy a home lot") and HomeBase.tier_block_reason(3).contains("home lot"), "no home: reason says to buy a lot")
 	check(HomeBase.can_jury_rig(3) and not HomeBase.can_jury_rig(4) and not HomeBase.can_jury_rig(2), "only one tier over can be jury-rigged")
 
 
 func _test_equip_gate() -> void:
 	var t3 := _weapon_of_tier(3)
-	var t4 := _weapon_of_tier(4)
-	check(t3 != "" and t4 != "", "found tier 3 and tier 4 weapons (%s, %s)" % [t3, t4])
+	var t4 := _weapon_of_tier(PartDB.TIER_LEGENDARY)
+	check(t3 != "" and t4 != "", "found tier 3 and Legendary weapons (%s, %s)" % [t3, t4])
 	var inst := GameState.make_instance(t3, 0.95)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
@@ -108,7 +108,7 @@ func _test_equip_gate() -> void:
 	var err := GameState.equip("weapon_l", u3)
 	check(err.begins_with("Needs Assembly Mk I: buy a home lot"), "playtest (home_any_level) still can't fit tier 3 in the bay: %s" % err)
 	check(String(GameState.equipped["weapon_l"]) == before, "the old part stays fitted")
-	check(GameState.equip("weapon_l", u4, true).begins_with("Too far over"), "tier 4 can't be jury-rigged with the Pilot Bay frame")
+	check(GameState.equip("weapon_l", u4, true).begins_with("Too far over"), "a Legendary can't be jury-rigged with the Pilot Bay frame")
 	check(GameState.equip("weapon_l", u3, true) == "", "tier 3 fits jury-rigged")
 	check(GameState.is_jury_rigged(u3), "it is marked jury-rigged")
 	var p := BuildStats.effective_part(t3, GameState.get_instance(u3))
@@ -218,7 +218,7 @@ func _test_field_wear() -> void:
 	var player: PlayerRobot = yard.player
 	player.cargo_capacity = 12
 	var t3 := _weapon_of_tier(3)
-	var t4 := _weapon_of_tier(4)
+	var t4 := _weapon_of_tier(PartDB.TIER_LEGENDARY)
 	player.add_cargo(t4)
 	check(FieldSwap.wear(player, _cargo_key(player, t4), "weapon_r").begins_with("Too far over"), "field: tier 4 is refused in the Pilot Bay (too far over)")
 	player.add_cargo(t3)
@@ -302,11 +302,11 @@ func _cargo_key(p: PlayerRobot, id: String) -> String:
 
 func _test_assembly_upgrade() -> void:
 	_set_home(true, 2)
-	check(HomeBase.max_part_tier() == 4, "home Assembly Mk II fits tier 4")
+	check(HomeBase.max_part_tier() == PartDB.TIER_LEGENDARY, "home Assembly Mk II fits Elite and Legendary (tier 5)")
 	var u3 := String(GameState.equipped["weapon_r"])
 	var inst := GameState.get_instance(u3)
 	check(int(PartDB.get_part(String(inst.get("id", ""))).get("tier", 0)) == 3, "the jury-rigged tier 3 gun is on the right arm")
 	check(not BuildStats.is_jury(String(inst["id"]), inst), "after the upgrade the part works fully (no jury penalty)")
 	check(not GameState.is_jury_rigged(u3), "lock lifted: no JURY-RIG pill after the upgrade")
-	check(Logic.stash("locked", "tier").all(func(i: Dictionary) -> bool: return int(PartDB.get_part(String(i["id"])).get("tier", 0)) == 5), "'Can't fit' now only holds tier 5")
+	check(Logic.stash("locked", "tier").all(func(i: Dictionary) -> bool: return int(PartDB.get_part(String(i["id"])).get("tier", 0)) == PartDB.TIER_MYSTIC), "'Can't fit' now only holds Mystic (tier 6)")
 	_set_home(false, 0)

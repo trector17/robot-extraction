@@ -1,5 +1,5 @@
 {
-  "_readme": "All part, enemy, and loadout data. Edit numbers here to tune; no code changes needed. tier: 0=Junk 1=Scrap 2=Standard 3=Refined 4=Legendary 5=Mystic. weight/power/health are per part. Weapon damage is per shot (ranged) or per swing (melee); heat is added per shot/swing. Enemy types with count 0 are only placed by data/maps.json rosters (the classic test yard skips them); an enemy's role picks its AI role from data/mechanics/ai.json.",
+  "_readme": "All part, enemy, and loadout data. Edit numbers here to tune; no code changes needed. tier: 0=Junk 1=Scrap 2=Standard 3=Refined 4=Elite 5=Legendary 6=Mystic. weight/power/health are per part. Weapon damage is per shot (ranged) or per swing (melee); heat is added per shot/swing. Enemy types with count 0 are only placed by data/maps.json rosters (the classic test yard skips them); an enemy's role picks its AI role from data/mechanics/ai.json.",
   "parts": [
     {"id": "junk_frame", "name": "Junk Frame", "slot": "chassis", "tier": 0, "junk": true, "weight": 20, "power": 0, "health": 70, "capacity": 45, "cargo": 6, "size": [1.1, 0.9, 0.9]},
     {"id": "light_frame", "name": "Light Frame", "slot": "chassis", "tier": 1, "weight": 18, "power": 2, "health": 100, "capacity": 58, "cargo": 8, "size": [1.2, 1.0, 1.0]},

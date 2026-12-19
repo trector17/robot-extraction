@@ -22,9 +22,9 @@
       "mods": {"damage_pct": 6, "scanner_pct": 25, "cooling_pct": -10}, "desc": "Crackling prongs feed the arms. Runs warm."},
     {"id": "compound_eye", "name": "Compound Eye Cluster", "slot": "head", "tier": 3, "style": "compound", "weight": 3, "power": 2, "health": 50, "family": "optics",
       "mods": {"spread_pct": -15, "scanner_pct": 30, "armor_pct": -3}, "desc": "Bug-eyed and all-seeing. Thin as a beetle shell."},
-    {"id": "bastion_cupola", "name": "Bastion Cupola", "slot": "head", "tier": 4, "family": "slagborn", "style": "cupola", "weight": 12, "power": 2, "health": 190,
+    {"id": "bastion_cupola", "name": "Bastion Cupola", "slot": "head", "tier": 5, "family": "slagborn", "style": "cupola", "weight": 12, "power": 2, "health": 190,
       "mods": {"armor_pct": 8, "scanner_pct": 20, "speed_pct": -8}, "desc": "A tank turret for a skull. Heavy enough to slow you."},
-    {"id": "oracle_halo", "name": "Oracle Halo", "slot": "head", "tier": 5, "family": "signal", "style": "halo", "weight": 3, "power": 5, "health": 70,
+    {"id": "oracle_halo", "name": "Oracle Halo", "slot": "head", "tier": 6, "family": "signal", "style": "halo", "weight": 3, "power": 5, "health": 70,
       "mods": {"scanner_pct": 80, "spread_pct": -25, "damage_pct": 5, "cooling_pct": -15}, "desc": "Sees what's coming before it does. Burns hot doing it."},
 
     {"id": "ore_drum", "name": "Ore Drum", "slot": "chassis", "tier": 1, "style": "barrel", "class": "mid", "weight": 26, "power": 1, "health": 125, "capacity": 72, "cargo": 14, "size": [1.4, 1.2, 1.3],

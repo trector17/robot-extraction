@@ -23,7 +23,15 @@
     "redline_core": "overclock",
     "stormheart": "shock_pulse",
     "sunken_star": "mend_field",
-    "comp_micro_cell": "mend_field"
+    "comp_micro_cell": "mend_field",
+    "rattle_battery": "shock_pulse",
+    "bellows_core": "heat_purge",
+    "twin_cell": "overclock",
+    "prism_heart": "phase_step",
+    "thunder_dynamo": "shock_pulse",
+    "ouroboros_core": "mend_field",
+    "abyss_reactor": "overclock",
+    "eclipse_engine": "bulwark"
   },
   "families": {
     "ion": "phase_step",

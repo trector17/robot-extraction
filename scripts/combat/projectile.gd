@@ -22,6 +22,11 @@ var splash_knockback: float = 5.0
 var direct_stagger: bool = true
 var special: String = ""
 var life: float = 2.0
+## Flak (More Parts): bursts when a hostile robot's chest comes within
+## fuse_radius m, and airburst = true explodes at the end of its range
+## instead of fizzling.
+var fuse_radius: float = 0.0
+var airburst: bool = false
 var exclude: Array[RID] = []
 var exploded: bool = false
 var _tint: Color
@@ -45,6 +50,8 @@ func setup(p_shooter: Robot, p_slot: String, from: Vector3, vel: Vector3, prof: 
 	splash_knockback = float(prof.get("splash_knockback", 5.0))
 	direct_stagger = bool(prof.get("direct_stagger", true))
 	special = String(prof.get("special", ""))
+	fuse_radius = float(prof.get("fuse_radius", 0.0))
+	airburst = bool(prof.get("airburst", false))
 	life = max_range / maxf(1.0, vel.length()) * 1.4
 	exclude = p_shooter.exclude_rids.duplicate()
 	var kind := "shell" if weapon.is_empty() else Visuals.style(weapon)
@@ -74,8 +81,27 @@ func _physics_process(delta: float) -> void:
 		_impact(hit["position"], hit["collider"])
 		return
 	global_transform = Transform3D(Visuals.aim_basis(velocity), to)
+	if fuse_radius > 0.0 and _fuse_tripped():
+		_impact(global_position, null)
+		return
 	if life <= 0.0:
+		if airburst:
+			_impact(global_position, null)
+			return
 		queue_free()
+
+
+## Proximity fuse: a live hostile robot's chest is within fuse_radius.
+func _fuse_tripped() -> bool:
+	var att: Robot = shooter if is_instance_valid(shooter) else null
+	var team := att.team if att else ""
+	for n in get_tree().get_nodes_in_group(Robot.GROUP):
+		var r := n as Robot
+		if r == null or r == att or r.dead or r.team == team or DashGuard.is_grazing(r):
+			continue
+		if r.chest_point().distance_to(global_position) <= fuse_radius:
+			return true
+	return false
 
 
 ## C72: a slug that meets a bot inside its dash graze window passes through

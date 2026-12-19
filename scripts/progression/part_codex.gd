@@ -271,8 +271,18 @@ static func stat_lines(id: String) -> Array[String]:
 		"weapon":
 			out.append("%s %s  ·  %d DMG x %.1f/s" % [String(p.get("kind", "")).to_upper(), String(p.get("dmg_type", "")).to_upper(), int(p.get("damage", 0)), float(p.get("fire_rate", 0))])
 			out.append("RANGE %d  ·  HEAT %s" % [int(p.get("range", 0)), str(snappedf(float(p.get("heat", 0)), 0.1))])
+			if p.has("pellets") or p.has("burst"):
+				out.append(("%d PELLETS PER SHOT" % int(p["pellets"])) if p.has("pellets") else ("%d-ROUND BURSTS" % int(p["burst"])))
 		"core":
 			out.append("OUTPUT %d  ·  COOLING %d" % [int(p.get("output", 0)), int(p.get("cooling", 0))])
 	if p.get("mods") is Dictionary and not (p["mods"] as Dictionary).is_empty():
 		out.append(BuildStats.describe_mods(p["mods"]))
+	for t in PartTraits.describe(p.get("traits", {})):  # More Parts: build-around traits
+		out.append(t)
+	var maps: Variant = p.get("maps", [])
+	if maps is Array and not (maps as Array).is_empty():
+		var names: Array[String] = []
+		for m in maps:
+			names.append(String(m).capitalize())
+		out.append("FOUND ONLY IN %s" % ", ".join(names).to_upper())
 	return out

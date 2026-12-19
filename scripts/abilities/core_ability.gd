@@ -282,6 +282,7 @@ func add_charge(dmg: float, taken: bool) -> float:
 	if left <= 0.0 or active.has(k):
 		return 0.0
 	var secs := dmg * AbilityDB.charge_per_damage(k) * (float(cfg.get("taken_mult", 1.0)) if taken else 1.0)
+	secs *= 1.0 + PartTraits.of(robot, "overdrive_charge")  # part traits: Overcharger
 	var full := float(cooldown_total.get(k, AbilityDB.cooldown(k)))
 	secs = minf(secs, full * float(cfg.get("max_hit_frac", 1.0)))
 	secs = minf(secs, left)

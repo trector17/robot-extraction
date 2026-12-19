@@ -250,14 +250,18 @@ static func tier_up_chance(map_id: String, zone: String) -> float:
 # ------------------------------------------------------------ part pools
 ## Parts that can drop at a tier (non-junk, loot_weight > 0), optional slot
 ## filter ("weapon", "core", ...). Returns [[id, weight], ...].
+## Parts with a "maps" list only drop (and only turn up on enemies) on those
+## maps (More Parts: later-map exclusives), keyed by Loot.current_map.
 static func parts_of_tier(tier: int, slot: String = "") -> Array:
-	var key := "%d:%s" % [tier, slot]
+	var key := "%d:%s:%s" % [tier, slot, current_map]
 	if _by_tier.has(key):
 		return _by_tier[key]
 	var out: Array = []
 	for id in PartDB.parts:
 		var p: Dictionary = PartDB.parts[id]
 		if bool(p.get("junk", false)) or bool(p.get("companion_only", false)) or int(p.get("tier", 0)) != tier:
+			continue
+		if not drops_on_map(p, current_map):
 			continue
 		if slot != "" and String(p.get("slot", "")) != slot:
 			continue
@@ -266,6 +270,12 @@ static func parts_of_tier(tier: int, slot: String = "") -> Array:
 			out.append([String(id), w])
 	_by_tier[key] = out
 	return out
+
+
+## True if a part can drop on `map_id` (no "maps" list = every map).
+static func drops_on_map(p: Dictionary, map_id: String) -> bool:
+	var maps: Variant = p.get("maps", [])
+	return not (maps is Array) or (maps as Array).is_empty() or (maps as Array).has(map_id)
 
 
 ## Picks a part id at the tier, falling back to lower tiers when a tier has

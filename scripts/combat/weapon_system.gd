@@ -56,7 +56,7 @@ func _st(slot: String) -> Dictionary:
 			"charging": false, "charge": 0.0, "ai_release_at": 1.0,
 			"combo": 0, "combo_timer": 0.0,
 			"grind_time": 0.0, "grind_target": null,
-			"jitter": Vector2.ZERO, "beam": null, "flame": null,
+			"jitter": Vector2.ZERO, "beam": null, "flame": null, "burst_n": 0,
 			"last_aim": Vector3.ZERO, "set_stagger_at": {},
 		}
 	return state[slot]
@@ -204,7 +204,7 @@ func _hostile(t: Robot) -> bool:
 
 ## Damage multiplier from the robot itself (enemy damage_mult, redline).
 func _out_mult() -> float:
-	var m := robot.damage_mult
+	var m := robot.damage_mult * PartTraits.out_mult(robot)  # part traits: Heat Fury, Cold Focus, Momentum
 	if robot.heat >= Cfg.num("redline", "threshold", 85.0):
 		m *= Cfg.num("redline", "damage_mult", 1.15)
 	return m
@@ -261,29 +261,74 @@ func _ray(from: Vector3, to: Vector3, from_inside: bool = false) -> Dictionary:
 
 
 # =============================================================== hitscan
+## More Parts (2026-12-19) profile keys on top of plain hitscan:
+##   pellets       rays per shot (the part's own `pellets` wins); each ray
+##                 rolls its own spread (+ pellet_spread deg) and deals the
+##                 part's full `damage`, so dps = damage x fire_rate x pellets
+##   burst         shots per trigger cycle, burst_interval s apart; the pause
+##                 after a burst keeps the AVERAGE rate at the part's
+##                 fire_rate, so the listed dps stays honest
+##   pull          a hit yanks the target toward the shooter (m/s impulse)
 func _fire_hitscan(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3, extra: float) -> void:
 	var st := _st(slot)
-	_set_cooldown(slot, 1.0 / maxf(0.1, float(w.get("fire_rate", 1.0))))
+	_set_cooldown(slot, _shot_interval(st, w, prof))
 	var mult := _out_mult()
 	robot.add_heat(float(w.get("heat", 0)))
 	var from := _muzzle_pos(slot)
 	var spread := get_bloom(slot) + extra
-	var dir := _spread_dir(_aim_dir(from, aim), spread)
-	var r := _ray(from, from + dir * float(w.get("range", 30)))
-	var t: Robot = r["robot"]
-	if _hostile(t):
-		robot.hit_weapon_slot = slot  # progression: the hit knows which weapon landed it
-		t.take_hit(r["slot"], float(w.get("damage", 0)) * mult, String(w.get("dmg_type", "kinetic")), robot)
-		robot.hit_weapon_slot = ""
-		ProjectileScript.apply_special(t, String(prof.get("special", "")), robot)
+	var pellets := maxi(1, int(w.get("pellets", prof.get("pellets", 1))))
+	if pellets > 1:
+		spread += float(prof.get("pellet_spread", 0.0))
+	var dt := String(w.get("dmg_type", "kinetic"))
+	var last_end := from
+	var pulled := {}
+	for i in pellets:
+		var dir := _spread_dir(_aim_dir(from, aim), spread)
+		var r := _ray(from, from + dir * float(w.get("range", 30)))
+		var t: Robot = r["robot"]
+		if _hostile(t):
+			robot.hit_weapon_slot = slot  # progression: the hit knows which weapon landed it
+			t.take_hit(r["slot"], float(w.get("damage", 0)) * mult, dt, robot)
+			robot.hit_weapon_slot = ""
+			ProjectileScript.apply_special(t, String(prof.get("special", "")), robot)
+			if float(prof.get("pull", 0.0)) > 0.0 and not pulled.has(t) and not t.dead:
+				pulled[t] = true
+				_pull(t, float(prof["pull"]))
+		Fx.spawn_tracer(robot.get_parent(), from, r["end"], dt, float(prof.get("tracer_width", 0.07)), w)
+		last_end = r["end"]
 	st["bloom"] = minf(float(prof.get("bloom_max", 6.0)), float(st["bloom"]) + float(prof.get("bloom_per_shot", 0.0)))
 	st["since_shot"] = 0.0
-	var dt := String(w.get("dmg_type", "kinetic"))
-	Fx.spawn_tracer(robot.get_parent(), from, r["end"], dt, float(prof.get("tracer_width", 0.07)), w)
 	Fx.muzzle_flash(robot.muzzles.get(slot), dt, w)
-	_recoil(slot, 0.12)
+	_recoil(slot, 0.12 if pellets == 1 else 0.22)
 	_redline_risk(1.0)
-	robot.weapon_fired.emit(slot, from, r["end"])
+	robot.weapon_fired.emit(slot, from, last_end)
+
+
+## Seconds until the next shot. Burst weapons fire `burst` shots
+## burst_interval apart, then pause so the average rate is the part's
+## fire_rate. A trigger let go mid-burst starts a fresh burst next time.
+func _shot_interval(st: Dictionary, w: Dictionary, prof: Dictionary) -> float:
+	var base := 1.0 / maxf(0.1, float(w.get("fire_rate", 1.0)))
+	var n := int(prof.get("burst", 0))
+	if n <= 1:
+		return base
+	var gap := float(prof.get("burst_interval", 0.07))
+	if float(st["since_shot"]) > base * float(n):
+		st["burst_n"] = 0
+	st["burst_n"] = int(st.get("burst_n", 0)) + 1
+	if int(st["burst_n"]) < n:
+		return gap
+	st["burst_n"] = 0
+	return maxf(gap, base * float(n) - gap * float(n - 1))
+
+
+## Grapple: shove `t` toward this robot (knockback resists heavy targets).
+func _pull(t: Robot, strength: float) -> void:
+	var d := robot.global_position - t.global_position
+	d.y = 0.0
+	if d.length() < 2.5:
+		return
+	t.apply_knockback(d.normalized() * strength)
 
 
 # ================================================================== beam
@@ -314,6 +359,7 @@ func _fire_beam(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3, ext
 	var mult := _out_mult()
 	robot.add_heat(float(w.get("heat", 0)) * rate * iv)
 	var t: Robot = r["robot"]
+	mult *= _beam_ramp(st, prof, t if _hostile(t) else null, iv)
 	if _hostile(t):
 		var dmg := float(w.get("damage", 0)) * rate * iv * float(prof.get("dps_mult", 1.0)) * mult
 		robot.hit_weapon_slot = slot  # progression: the hit knows which weapon landed it
@@ -323,6 +369,21 @@ func _fire_beam(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3, ext
 	st["since_shot"] = 0.0
 	_redline_risk(rate * iv)
 	robot.weapon_fired.emit(slot, from, r["end"])
+
+
+## Focus beams (profile ramp_time): damage climbs from ramp_min to ramp_max
+## while the beam stays on one target; a new target or letting go resets it
+## (tick() clears grind_time when the trigger is released).
+func _beam_ramp(st: Dictionary, prof: Dictionary, t: Robot, iv: float) -> float:
+	if not prof.has("ramp_time"):
+		return 1.0
+	if t != null and t == st["grind_target"]:
+		st["grind_time"] = float(st["grind_time"]) + iv
+	else:
+		st["grind_time"] = 0.0
+	st["grind_target"] = t
+	return lerpf(float(prof.get("ramp_min", 1.0)), float(prof.get("ramp_max", 1.0)),
+		clampf(float(st["grind_time"]) / maxf(0.01, float(prof["ramp_time"])), 0.0, 1.0))
 
 
 # ================================================================= flame

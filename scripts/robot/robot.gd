@@ -384,6 +384,7 @@ func take_hit(slot: String, amount: float, dmg_type: String, attacker: Robot) ->
 	mult *= status.incoming_mult(slot, attacker)  # venting, backstab
 	mult *= Perks.incoming_mult(self, attacker)  # progression: armour, vent, weapon damage, Last Stand
 	mult *= float(stats.get("armor_mult", 1.0))  # chassis/head armor tradeoffs
+	mult *= PartTraits.hit_mult(self, slot, attacker)  # part traits: Executioner, Bastion
 	var dealt := amount * mult
 	var soaked := CoreAbility.absorb(self, dealt, attacker)  # abilities: Bulwark dome soaks hits
 	if soaked <= 0.0 and dealt > 0.0:  # abilities: fully absorbed. Still a hit (aggro, hit
@@ -405,6 +406,7 @@ func take_hit(slot: String, amount: float, dmg_type: String, attacker: Robot) ->
 		broke = false
 	if broke:
 		_destroy_part(slot, Perks.salvage_dmg_type(self, attacker, slot, dmg_type))  # progression: Salvage Cutter
+	PartTraits.after_hit(self, attacker, dealt, broke)  # part traits: Leech, Kill Vent, Thorns
 	if attacker and is_instance_valid(attacker):
 		attacker.hit_landed.emit(self, slot, dealt, broke)
 

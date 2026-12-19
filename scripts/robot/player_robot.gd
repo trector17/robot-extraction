@@ -87,7 +87,7 @@ func _ready() -> void:
 	yaw = rotation.y
 	if parts.has("legs"):
 		loco_type = String((parts["legs"]["data"] as Dictionary).get("type", "wheels"))
-	loco = ControlsConfig.locomotion(loco_type)
+	loco = _locomotion()
 	pad = PadInputScript.new()
 	for slot in parts:
 		_last_hp[slot] = float(parts[slot]["hp"])
@@ -280,6 +280,18 @@ func _move(delta: float, input: Vector2, active: bool) -> void:
 	move_and_slide()
 
 
+## Handling for the fitted legs: the type's profile (controls.json
+## locomotion) with the legs part's own "loco" overrides on top (More Parts:
+## slidey skates, jump jacks with a short dash cooldown, ...).
+func _locomotion() -> Dictionary:
+	var prof := ControlsConfig.locomotion(loco_type)
+	if parts.has("legs"):
+		var own: Variant = (parts["legs"]["data"] as Dictionary).get("loco", {})
+		if own is Dictionary:
+			prof.merge(own, true)
+	return prof
+
+
 ## Boost dash: short directional burst (move input, else forward). Costs
 ## heat and has a cooldown. Returns true if the dash happened.
 func try_dash(input: Vector2 = Vector2.ZERO) -> bool:
@@ -294,8 +306,8 @@ func try_dash(input: Vector2 = Vector2.ZERO) -> bool:
 		spd *= LEGS_DESTROYED_SPEED
 	dash_velocity = dir * spd
 	dash_timer = ControlsConfig.num("dash", "duration", 0.18)
-	dash_cooldown_left = ControlsConfig.num("dash", "cooldown", 1.2) * Perks.mult("dash_cooldown")  # progression: Quick Thrusters
-	add_heat(ControlsConfig.num("dash", "heat", 22.0))
+	dash_cooldown_left = ControlsConfig.num("dash", "cooldown", 1.2) * Perks.mult("dash_cooldown") * float(loco.get("dash_cooldown_mult", 1.0))  # progression: Quick Thrusters; legs: jump jacks
+	add_heat(ControlsConfig.num("dash", "heat", 22.0) * float(loco.get("dash_heat_mult", 1.0)))
 	if pilot_cam:
 		pilot_cam.dash_kick()
 		pilot_cam.add_trauma(0.18)
@@ -539,7 +551,7 @@ func refit(new_loadout: Dictionary, new_insts: Dictionary, hp_ratios: Dictionary
 	cargo_capacity = int(stats.get("cargo", cargo_capacity)) + Perks.cargo_bonus()  # progression: Cargo Lattice
 	if parts.has("legs"):
 		loco_type = String((parts["legs"]["data"] as Dictionary).get("type", "wheels"))
-	loco = ControlsConfig.locomotion(loco_type)
+	loco = _locomotion()
 	_last_hp.clear()
 	for slot in parts:
 		_last_hp[slot] = float(parts[slot]["hp"])

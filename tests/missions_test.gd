@@ -357,6 +357,22 @@ func _test_raid() -> void:
 	MissionRun.run_ended(w, true)
 	check(Missions.is_done("rf_ds_2") and HubState.credits == cr0 + 400, "extracted with the box: Black Box done and paid")
 	check(GameState.last_report.contains("Missions:"), "LAST RUN report has a missions line")
+	# Extracting with the item while a later step is still open keeps it banked.
+	_fresh()
+	Missions.reset_state()
+	Missions.track("sr_sd_4")
+	Missions.set_step("sr_sd_4", 2)       # destroy done, recover done, extract left
+	Missions.set_step("sr_sd_4", 2)
+	var st_t := Missions.steps("sr_sd_4")
+	check(String(st_t[1].get("kind", "")) == "recover", "sr_sd_4 has a recover step before the extract")
+	Missions.bank_steps("sr_sd_4")
+	MissionRun._drop_stale_items("sr_sd_4")
+	check(Missions.step_index("sr_sd_4") == 2, "banked recover item is not rolled back at the next drop")
+	Missions.set_step("sr_sd_4", 2)
+	Missions.state()["progress"]["sr_sd_4"].erase("banked")
+	MissionRun._drop_stale_items("sr_sd_4")
+	check(Missions.step_index("sr_sd_4") == 1, "an unbanked item is still dropped (crash/closed game)")
+
 	w.queue_free()
 	await _frames(3)
 	# A run cut short after the pickup (crash, closed game): the next run

@@ -220,6 +220,20 @@ static func set_step(id: String, i: int) -> void:
 	prog[id]["t"] = 0.0
 
 
+## Steps before this index were carried out of a raid (extracted with the
+## recovered item), so a later raid never sends the mission back to them.
+static func banked_step(id: String) -> int:
+	var p: Variant = (state()["progress"] as Dictionary).get(id)
+	return int(p.get("banked", 0)) if p is Dictionary else 0
+
+
+static func bank_steps(id: String) -> void:
+	var prog: Dictionary = state()["progress"]
+	if not (prog.get(id) is Dictionary):
+		prog[id] = {"step": 0, "t": 0.0}
+	prog[id]["banked"] = step_index(id)
+
+
 static func current_step(id: String) -> Dictionary:
 	var s := steps(id)
 	var i := step_index(id)

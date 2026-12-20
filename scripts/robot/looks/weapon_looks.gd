@@ -38,6 +38,9 @@ const LOOKS: Array[String] = [
 	"orb_lobber",        # Elite plasma: glass orb in a rail cradle with a priming coil (Wisp Lobber)
 	"piston_maul",       # Elite hammer: piston haft and a glowing strike plate (Nightfall Maul)
 	"spindle_coil",      # Elite tesla: slim spindle of copper rings and an arc fork (Stormcaller Spindle)
+	"lmg_bipod",         # Elite chaingun: belt-fed LMG with perforated shroud, box magazine and bipod (Nightwatch LMG)
+	"rocket_tube",       # Elite rocket launcher: fat single tube, flared rear venturi, warhead tip (Skyhammer Launcher)
+	"veil_sniper",       # Elite sniper: suppressed long rifle, big violet scope, thumbhole stock (Veilpiercer Rifle)
 	"hive_launcher",     # Legendary flak: hexagonal honeycomb launcher (Vespa Flak Hive)
 	"sun_disc",          # Legendary focus beam: spear barrel through a spinning ray disc (Sunspear)
 	"leech_saw",         # Legendary chainsaw: crescent bar feeding a blood-red reservoir (Bloodletter)
@@ -80,6 +83,9 @@ static func build(look: String, pv: Node3D, ctx: Dictionary) -> float:
 		"orb_lobber": return _orb_lobber(pv, col, anim)
 		"piston_maul": return _piston_maul(pv, col)
 		"spindle_coil": return _spindle_coil(pv, col, anim)
+		"lmg_bipod": return _lmg(pv, col, anim)
+		"rocket_tube": return _rocket_tube(pv, col, anim)
+		"veil_sniper": return _veil_sniper(pv, col, anim)
 		"hive_launcher": return _hive(pv, col)
 		"sun_disc": return _sun_disc(pv, col, anim)
 		"leech_saw": return _leech_saw(pv, col, anim)
@@ -619,3 +625,71 @@ static func _spindle_coil(pv: Node3D, col: Color, anim: RobotAnim) -> float:
 	if anim:
 		anim.pulses.append(spark)
 	return -1.4
+
+
+# Belt-fed light machine gun: ventilated barrel shroud, drum-and-belt box
+# magazine, carry handle and a folded bipod under the muzzle.
+static func _lmg(pv: Node3D, col: Color, anim: RobotAnim) -> float:
+	B.add_plate(pv, Vector3(0.26, 0.3, 0.7), Vector3(0, 0, -0.35), col, "primary")   # receiver
+	B.add_plate(pv, Vector3(0.18, 0.2, 0.22), Vector3(0, -0.12, 0.0), col.darkened(0.3), "secondary")   # stock block
+	B.add_rod(pv, 0.07, 0.9, Vector3(0, 0.02, -1.15), FWD, col.darkened(0.25))   # barrel shroud
+	for k in 5:   # vent rings along the shroud, glowing violet
+		B.add_torus(pv, 0.065, 0.1, Vector3(0, 0.02, -0.85 - k * 0.14), FWD, B.DARK)
+		B.add_glow(pv, Vector3(0.14, 0.02, 0.03), Vector3(0, 0.02, -0.92 - k * 0.14), Color(0.7, 0.4, 1.0), 1.6)
+	B.add_rod(pv, 0.03, 0.3, Vector3(0, 0.02, -1.75), FWD, B.STEEL)   # bare muzzle
+	B.add_cone(pv, 0.06, 0.04, 0.08, Vector3(0, 0.02, -1.92), FWD, B.DARK)   # flash hider
+	# Box magazine slung on the left with an ammo belt looping into the feed.
+	B.add_plate(pv, Vector3(0.22, 0.26, 0.3), Vector3(-0.24, -0.16, -0.4), col.darkened(0.35), "trim")
+	for k in 6:
+		var t := k / 5.0
+		B.add_rod(pv, 0.025, 0.07, Vector3(-0.2 + t * 0.14, -0.05 + sin(t * PI) * 0.06, -0.42), Vector3(0, 0, PI / 2), B.COPPER)
+	B.add_rod(pv, 0.025, 0.4, Vector3(0, 0.22, -0.4), FWD, B.STEEL)   # carry handle
+	B.add_strut(pv, Vector3(0, 0.15, -0.2), Vector3(0, 0.22, -0.2), 0.03, B.STEEL)
+	B.add_strut(pv, Vector3(0, 0.15, -0.6), Vector3(0, 0.22, -0.6), 0.03, B.STEEL)
+	# Folded bipod hanging off the shroud.
+	var bi := B._joint(pv, "bipod", Vector3(0, -0.05, -1.3))
+	for sx in [-1.0, 1.0]:
+		B.add_strut(bi, Vector3.ZERO, Vector3(sx * 0.09, -0.04, 0.3), 0.025, B.STEEL)
+		B.add_sphere(bi, 0.03, Vector3(sx * 0.09, -0.04, 0.3), B.DARK)
+	return -1.97
+
+
+# Shoulder rocket launcher: one fat tube, a flared rear venturi, the warhead
+# nose just showing, a top sight and a folding foregrip.
+static func _rocket_tube(pv: Node3D, col: Color, anim: RobotAnim) -> float:
+	B.add_cylinder(pv, 0.17, 1.2, Vector3(0, 0.02, -0.6), FWD, col).set_meta("paint_role", "primary")   # main tube
+	B.add_cone(pv, 0.27, 0.17, 0.3, Vector3(0, 0.02, 0.1), FWD, col.darkened(0.3), false, 14)   # rear venturi flare
+	var blast := B.add_cylinder(pv, 0.2, 0.02, Vector3(0, 0.02, 0.26), FWD, Color(1.0, 0.55, 0.2))
+	blast.material_override = B.make_mat(Color(1.0, 0.55, 0.2), true, 2.0)
+	for z in [-0.3, -0.7, -1.05]:   # reinforcing bands
+		B.add_torus(pv, 0.17, 0.2, Vector3(0, 0.02, z), FWD, B.DARK)
+	B.add_cone(pv, 0.13, 0.0, 0.3, Vector3(0, 0.02, -1.35), Vector3(-PI / 2, 0, 0), Color(0.75, 0.45, 1.0), false, 10)   # warhead nose
+	B.add_torus(pv, 0.13, 0.17, Vector3(0, 0.02, -1.22), FWD, B.GOLD)
+	B.add_plate(pv, Vector3(0.1, 0.1, 0.3), Vector3(0, 0.25, -0.55), B.DARK, "trim")   # sight block
+	B.add_glow(pv, Vector3(0.06, 0.06, 0.02), Vector3(0, 0.3, -0.7), Color(0.7, 0.4, 1.0), 2.2)
+	B.add_strut(pv, Vector3(0, -0.12, -0.75), Vector3(0, -0.34, -0.8), 0.05, B.STEEL)   # foregrip
+	B.add_plate(pv, Vector3(0.08, 0.08, 0.16), Vector3(0, -0.37, -0.8), B.DARK, "none")
+	return -1.5
+
+
+# Suppressed long rifle: slim barrel in a fat can, a big violet-lens scope,
+# thumbhole stock and a long box magazine.
+static func _veil_sniper(pv: Node3D, col: Color, anim: RobotAnim) -> float:
+	B.add_plate(pv, Vector3(0.18, 0.24, 0.55), Vector3(0, 0, -0.25), col, "primary")   # receiver
+	B.add_plate(pv, Vector3(0.16, 0.3, 0.4), Vector3(0, -0.06, 0.2), col.darkened(0.25), "secondary", Vector3(0.12, 0, 0))   # thumbhole stock
+	B.add_plate(pv, Vector3(0.18, 0.06, 0.2), Vector3(0, 0.15, 0.22), B.DARK, "trim")   # cheek rest
+	B.add_rod(pv, 0.03, 1.3, Vector3(0, 0.03, -1.2), FWD, B.DARK)   # slim barrel
+	B.add_cylinder(pv, 0.07, 0.5, Vector3(0, 0.03, -1.75), FWD, col.darkened(0.35))   # suppressor can
+	for k in 3:
+		B.add_torus(pv, 0.06, 0.085, Vector3(0, 0.03, -1.6 - k * 0.14), FWD, B.STEEL)
+	# Scope: tube, bell, glowing lens, two mounts.
+	B.add_cylinder(pv, 0.06, 0.55, Vector3(0, 0.26, -0.3), FWD, B.DARK)
+	B.add_cone(pv, 0.09, 0.06, 0.12, Vector3(0, 0.26, -0.62), FWD, col.darkened(0.2), false, 10)
+	var lens := B.add_cylinder(pv, 0.085, 0.015, Vector3(0, 0.26, -0.69), FWD, Color(0.75, 0.45, 1.0))
+	lens.material_override = B.make_mat(Color(0.75, 0.45, 1.0), true, 2.4)
+	if anim:
+		anim.pulses.append(lens)
+	for z in [-0.15, -0.45]:
+		B.add_plate(pv, Vector3(0.05, 0.12, 0.06), Vector3(0, 0.18, z), B.STEEL, "none")
+	B.add_plate(pv, Vector3(0.1, 0.3, 0.1), Vector3(0, -0.2, -0.3), B.DARK, "trim", Vector3(0.1, 0, 0))   # long magazine
+	return -2.0

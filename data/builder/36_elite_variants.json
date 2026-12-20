@@ -315,6 +315,74 @@
    "chain": 3,
    "look": "spindle_coil",
    "desc": "A slim spindle of rings that forks lightning across three targets."
+  },
+  {
+   "id": "nightwatch_lmg",
+   "name": "Nightwatch LMG",
+   "slot": "weapon",
+   "tier": 4,
+   "family": "signal",
+   "kind": "ranged",
+   "model": "chaingun",
+   "dmg_type": "kinetic",
+   "damage": 14,
+   "fire_rate": 8.0,
+   "range": 80,
+   "heat": 3.4,
+   "spread": 1.6,
+   "weight": 17,
+   "power": 7,
+   "health": 75,
+   "traits": {
+    "overdrive_charge": 0.2
+   },
+   "look": "lmg_bipod",
+   "desc": "Belt-fed light machine gun with a folded bipod. Holds a long burst steady and keeps the heat honest."
+  },
+  {
+   "id": "skyhammer_launcher",
+   "name": "Skyhammer Launcher",
+   "slot": "weapon",
+   "tier": 4,
+   "family": "thermal",
+   "kind": "ranged",
+   "model": "rocket_pod",
+   "dmg_type": "kinetic",
+   "damage": 88,
+   "fire_rate": 0.7,
+   "range": 85,
+   "heat": 20,
+   "spread": 1.0,
+   "weight": 21,
+   "power": 8,
+   "health": 65,
+   "special": "splash",
+   "splash_radius": 3.2,
+   "look": "rocket_tube",
+   "desc": "Shoulder-fired warhead in a single fat tube. One rocket, one crater, a long reload of regret."
+  },
+  {
+   "id": "veilpiercer_rifle",
+   "name": "Veilpiercer Rifle",
+   "slot": "weapon",
+   "tier": 4,
+   "family": "optics",
+   "kind": "ranged",
+   "model": "sniper",
+   "dmg_type": "kinetic",
+   "damage": 72,
+   "fire_rate": 0.9,
+   "range": 135,
+   "heat": 14,
+   "spread": 0.05,
+   "weight": 14,
+   "power": 7,
+   "health": 50,
+   "traits": {
+    "cold_focus": 0.1
+   },
+   "look": "veil_sniper",
+   "desc": "A suppressed long rifle with a violet-coated scope. Hits hardest from a cool barrel."
   }
  ]
 }

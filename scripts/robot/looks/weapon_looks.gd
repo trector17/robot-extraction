@@ -35,6 +35,9 @@ const LOOKS: Array[String] = [
 	"maw_jaws",          # Elite scatter: muzzle like an open toothed jaw (Maw Scattercannon)
 	"kingfisher_spear",  # Elite grapple: long beak spearhead and folded cable wings (Kingfisher Grapple)
 	"searchlight",       # Elite focus beam: big lamp housing, lens disc, fins (Searchlight Focus)
+	"orb_lobber",        # Elite plasma: glass orb in a rail cradle with a priming coil (Wisp Lobber)
+	"piston_maul",       # Elite hammer: piston haft and a glowing strike plate (Nightfall Maul)
+	"spindle_coil",      # Elite tesla: slim spindle of copper rings and an arc fork (Stormcaller Spindle)
 	"hive_launcher",     # Legendary flak: hexagonal honeycomb launcher (Vespa Flak Hive)
 	"sun_disc",          # Legendary focus beam: spear barrel through a spinning ray disc (Sunspear)
 	"leech_saw",         # Legendary chainsaw: crescent bar feeding a blood-red reservoir (Bloodletter)
@@ -74,6 +77,9 @@ static func build(look: String, pv: Node3D, ctx: Dictionary) -> float:
 		"maw_jaws": return _maw(pv, col)
 		"kingfisher_spear": return _kingfisher(pv, col)
 		"searchlight": return _searchlight(pv, col, anim)
+		"orb_lobber": return _orb_lobber(pv, col, anim)
+		"piston_maul": return _piston_maul(pv, col)
+		"spindle_coil": return _spindle_coil(pv, col, anim)
 		"hive_launcher": return _hive(pv, col)
 		"sun_disc": return _sun_disc(pv, col, anim)
 		"leech_saw": return _leech_saw(pv, col, anim)
@@ -570,3 +576,46 @@ static func _organ(pv: Node3D, col: Color) -> float:
 		B.add_plate(pv, Vector3(0.05, 0.02, 0.06), Vector3(x, 0.07, -0.55), B.DARK, "trim")   # pipe mouth
 	B.add_glow(pv, Vector3(0.4, 0.04, 0.02), Vector3(0, -0.12, -0.41), Color(1.0, 0.25, 0.3), 2.6)
 	return -1.58
+
+
+# Glass plasma orb held in a rail cradle with a bronze priming coil.
+static func _orb_lobber(pv: Node3D, col: Color, anim: RobotAnim) -> float:
+	B.add_plate(pv, Vector3(0.22, 0.22, 0.4), Vector3(0, 0, -0.2), col, "primary")
+	for sx in [-1.0, 1.0]:   # cradle rails
+		B.add_rod(pv, 0.03, 0.6, Vector3(sx * 0.14, 0.1, -0.7), FWD, B.STEEL)
+		B.add_strut(pv, Vector3(sx * 0.14, 0.1, -0.45), Vector3(sx * 0.08, -0.04, -0.3), 0.03, B.STEEL)
+	var orb := B.add_sphere(pv, 0.2, Vector3(0, 0.1, -0.78), Color(0.7, 0.45, 1.0), true)
+	if anim:
+		anim.pulses.append(orb)
+	B.add_torus(pv, 0.22, 0.26, Vector3(0, 0.1, -0.78), Vector3.ZERO, B.GOLD)
+	for k in 4:   # bronze priming coil winding back along the rails
+		B.add_torus(pv, 0.07, 0.1, Vector3(0, 0.1, -0.4 - k * 0.07), FWD, B.COPPER)
+	return -1.05
+
+
+# Maul with a hydraulic piston haft and a flat, glowing striking face.
+static func _piston_maul(pv: Node3D, col: Color) -> float:
+	B.add_rod(pv, 0.06, 0.9, Vector3(0, 0, -0.5), FWD, B.DARK)   # haft
+	B.add_cylinder(pv, 0.1, 0.4, Vector3(0, 0, -0.35), FWD, col.darkened(0.2))   # piston sleeve
+	B.add_rod(pv, 0.05, 0.3, Vector3(0, 0, -0.75), FWD, B.STEEL)   # exposed ram
+	var head := B.add_plate(pv, Vector3(0.62, 0.34, 0.36), Vector3(0, 0, -1.05), col, "primary")
+	head.set_meta("paint_role", "primary")
+	B.add_plate(pv, Vector3(0.66, 0.38, 0.05), Vector3(0, 0, -1.25), B.DARK, "trim")   # strike plate
+	B.add_glow(pv, Vector3(0.4, 0.08, 0.02), Vector3(0, 0, -1.28), Color(0.75, 0.45, 1.0), 2.6)
+	for sx in [-1.0, 1.0]:
+		B.add_plate(pv, Vector3(0.06, 0.4, 0.3), Vector3(sx * 0.34, 0, -1.05), B.STEEL, "none")   # side braces
+	return -1.3
+
+
+# Slim spindle of stacked copper rings crowned by a violet arc gap.
+static func _spindle_coil(pv: Node3D, col: Color, anim: RobotAnim) -> float:
+	B.add_plate(pv, Vector3(0.2, 0.2, 0.4), Vector3(0, 0, -0.2), col, "primary")
+	B.add_rod(pv, 0.04, 0.9, Vector3(0, 0.02, -0.75), FWD, B.DARK)   # core spindle
+	for k in 6:   # rings shrink toward the tip
+		B.add_torus(pv, 0.07, 0.15 - k * 0.018, Vector3(0, 0.02, -0.42 - k * 0.12), FWD, B.COPPER if k % 2 == 0 else col)
+	for sx in [-1.0, 1.0]:   # forked arc prongs
+		B.add_cone(pv, 0.02, 0.0, 0.2, Vector3(sx * 0.06, 0.02, -1.28), Vector3(-PI / 2, 0, -sx * 0.2), B.STEEL, false, 4)
+	var spark := B.add_sphere(pv, 0.05, Vector3(0, 0.02, -1.26), Color(0.75, 0.6, 1.0), true)
+	if anim:
+		anim.pulses.append(spark)
+	return -1.4

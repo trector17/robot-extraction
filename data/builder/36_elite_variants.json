@@ -1,0 +1,320 @@
+{
+ "_readme": "Elite variety pass (2026-12-20, Tyler: more than one part per Elite slot). Each new Elite part has its own look (legs/chassis/core/chip/weapon: 'look' in scripts/robot/looks/<slot>_looks.gd; heads: 'style' in robot_styles.gd) and none borrows a Legendary/Mystic silhouette (tests/part_looks_test.gd). Stats sit between the Refined and Legendary parts of the slot. Items drop by tier, not by id, so these join the Elite drop pool automatically.",
+ "parts": [
+  {
+   "id": "gyro_monowheel",
+   "name": "Gyro Monowheel",
+   "slot": "legs",
+   "tier": 4,
+   "type": "wheels",
+   "family": "signal",
+   "speed": 11.5,
+   "health": 90,
+   "weight": 14,
+   "power": 7,
+   "loco": {
+    "turn_rate": 14.0,
+    "accel": 12.0,
+    "grip": 0.6,
+    "dash_cooldown_mult": 0.8
+   },
+   "traits": {
+    "momentum": 0.18
+   },
+   "look": "gyro_monowheel",
+   "desc": "One huge gyro wheel and nothing else. Twitchy, fast, and it never stops balancing."
+  },
+  {
+   "id": "razorrim_wheels",
+   "name": "Razorrim Wheels",
+   "slot": "legs",
+   "tier": 4,
+   "type": "wheels",
+   "family": "slagborn",
+   "speed": 9.0,
+   "health": 150,
+   "weight": 24,
+   "power": 6,
+   "loco": {
+    "dash_mult": 1.3
+   },
+   "traits": {
+    "thorns": 0.15
+   },
+   "look": "razor_rims",
+   "desc": "Saw-toothed rims on four wheels. Anything that gets close to your tyres regrets it."
+  },
+  {
+   "id": "wisp_tripod",
+   "name": "Wisp Tripod",
+   "slot": "legs",
+   "tier": 4,
+   "type": "hover",
+   "family": "optics",
+   "speed": 12.0,
+   "health": 85,
+   "weight": 11,
+   "power": 8,
+   "loco": {
+    "grip": 0.3,
+    "accel": 10.0,
+    "decel": 4.0
+   },
+   "traits": {
+    "cold_focus": 0.06
+   },
+   "look": "tripod_float",
+   "desc": "Three float-orbs hold you off the ground. Glides well, brakes badly."
+  },
+  {
+   "id": "duskcowl_hood",
+   "name": "Duskcowl Hood",
+   "slot": "head",
+   "tier": 4,
+   "style": "cowl",
+   "weight": 4,
+   "power": 2,
+   "health": 60,
+   "family": "signal",
+   "mods": {
+    "scanner_pct": 20,
+    "speed_pct": 4,
+    "armor_pct": -4
+   },
+   "desc": "A scout's cowl with one violet slit. Quick, quiet, and it folds if you get caught."
+  },
+  {
+   "id": "twin_lens_binoculars",
+   "name": "Twin-Lens Binoculars",
+   "slot": "head",
+   "tier": 4,
+   "style": "binocular",
+   "weight": 6,
+   "power": 3,
+   "health": 70,
+   "family": "optics",
+   "mods": {
+    "spread_pct": -20,
+    "scanner_pct": 35,
+    "speed_pct": -4
+   },
+   "desc": "Paired long-glass tubes that settle your aim. Heavy on the neck."
+  },
+  {
+   "id": "crosshair_ring",
+   "name": "Crosshair Ring",
+   "slot": "head",
+   "tier": 4,
+   "style": "reticle",
+   "weight": 5,
+   "power": 3,
+   "health": 65,
+   "family": "optics",
+   "mods": {
+    "damage_pct": 8,
+    "spread_pct": -12,
+    "cooling_pct": -8
+   },
+   "traits": {
+    "cold_focus": 0.06
+   },
+   "desc": "Target rings float where your eyes should be. Hits harder, runs warmer."
+  },
+  {
+   "id": "pagoda_frame",
+   "name": "Pagoda Frame",
+   "slot": "chassis",
+   "tier": 4,
+   "style": "boxy",
+   "look": "pagoda",
+   "class": "mid",
+   "weight": 34,
+   "power": 5,
+   "health": 250,
+   "capacity": 130,
+   "cargo": 12,
+   "size": [
+    1.7,
+    1.45,
+    1.55
+   ],
+   "mods": {
+    "armor_pct": 5,
+    "scanner_pct": 15,
+    "speed_pct": -5
+   },
+   "family": "hydraulic",
+   "desc": "Tier on tier of lacquered roofs. Roomy, watchful and in no hurry."
+  },
+  {
+   "id": "ribcage_hull",
+   "name": "Ribcage Hull",
+   "slot": "chassis",
+   "tier": 4,
+   "style": "boxy",
+   "look": "ribcage",
+   "class": "scout",
+   "weight": 19,
+   "power": 4,
+   "health": 165,
+   "capacity": 95,
+   "cargo": 8,
+   "size": [
+    1.4,
+    1.1,
+    1.5
+   ],
+   "mods": {
+    "speed_pct": 8,
+    "cooling_pct": 8,
+    "armor_pct": -6
+   },
+   "family": "signal",
+   "desc": "An open frame of arched ribs. Light, airy and easy to hurt."
+  },
+  {
+   "id": "geode_core",
+   "name": "Geode Core",
+   "slot": "core",
+   "tier": 4,
+   "look": "geode",
+   "weight": 12,
+   "power": 0,
+   "output": 40,
+   "cooling": 30,
+   "health": 58,
+   "family": "tesla",
+   "color": [
+    0.7,
+    0.4,
+    1.0
+   ],
+   "traits": {
+    "overdrive_charge": 0.3
+   },
+   "desc": "A burst of violet crystal that feeds on hits. Overdrive charges fast."
+  },
+  {
+   "id": "pulse_piston",
+   "name": "Pulse Piston",
+   "slot": "core",
+   "tier": 4,
+   "look": "piston_heart",
+   "weight": 15,
+   "power": 0,
+   "output": 46,
+   "cooling": 26,
+   "health": 70,
+   "family": "hydraulic",
+   "color": [
+    1.0,
+    0.7,
+    0.25
+   ],
+   "traits": {
+    "momentum": 0.12
+   },
+   "desc": "An orb pumped by twin pistons. Steady power for a frame that keeps moving."
+  },
+  {
+   "id": "arcline_daemon",
+   "name": "Arcline Daemon",
+   "slot": "chip",
+   "tier": 4,
+   "look": "array_bolt",
+   "weight": 0,
+   "power": 3,
+   "mods": {
+    "damage_pct": 6,
+    "cooling_pct": -8
+   },
+   "behaviour": "tactician",
+   "family": "tesla",
+   "traits": {
+    "overdrive_charge": 0.3
+   },
+   "desc": "Plans two shots ahead and charges while it does."
+  },
+  {
+   "id": "tether_mind",
+   "name": "Tether Mind",
+   "slot": "chip",
+   "tier": 4,
+   "look": "array_magnet",
+   "weight": 0,
+   "power": 2,
+   "mods": {
+    "cargo_add": 4,
+    "speed_pct": -4
+   },
+   "behaviour": "hauler",
+   "family": "scavenger",
+   "desc": "Keeps everything you own tied to the frame. Roomier hold, slower legs."
+  },
+  {
+   "id": "nightfall_maul",
+   "name": "Nightfall Maul",
+   "slot": "weapon",
+   "tier": 4,
+   "family": "hydraulic",
+   "kind": "melee",
+   "model": "hammer",
+   "dmg_type": "kinetic",
+   "damage": 72,
+   "fire_rate": 0.8,
+   "range": 3.8,
+   "heat": 13,
+   "spread": 0.0,
+   "weight": 19,
+   "power": 5,
+   "health": 110,
+   "special": "stagger",
+   "look": "piston_maul",
+   "desc": "Piston-driven maul with a glowing strike plate. Leaves nothing standing, briefly."
+  },
+  {
+   "id": "wisp_lobber",
+   "name": "Wisp Lobber",
+   "slot": "weapon",
+   "tier": 4,
+   "family": "thermal",
+   "kind": "ranged",
+   "model": "plasma",
+   "dmg_type": "energy",
+   "damage": 62,
+   "fire_rate": 0.9,
+   "range": 64,
+   "heat": 20,
+   "spread": 1.6,
+   "weight": 15,
+   "power": 8,
+   "health": 55,
+   "special": "splash",
+   "splash_radius": 2.4,
+   "look": "orb_lobber",
+   "desc": "Lobs a glass orb of violet plasma that bursts wide."
+  },
+  {
+   "id": "stormcaller_spindle",
+   "name": "Stormcaller Spindle",
+   "slot": "weapon",
+   "tier": 4,
+   "family": "tesla",
+   "kind": "ranged",
+   "model": "tesla",
+   "dmg_type": "energy",
+   "damage": 22,
+   "fire_rate": 4.2,
+   "range": 28,
+   "heat": 6.5,
+   "spread": 3.0,
+   "weight": 13,
+   "power": 9,
+   "health": 55,
+   "special": "chain",
+   "chain": 3,
+   "look": "spindle_coil",
+   "desc": "A slim spindle of rings that forks lightning across three targets."
+  }
+ ]
+}

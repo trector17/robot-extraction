@@ -20,6 +20,9 @@ const LOOKS: Array[String] = [
 	"hornet",      # Elite: striped wasp abdomen with stub wings (Hornet Hull)
 	"thornback",   # Legendary: hunched shell bristling with spikes (Thornback)
 	"cathedral",   # Mystic: tall nave with flying buttresses and a rose window (The Iron Choir)
+	# Elite variety (2026-12-20):
+	"pagoda",      # Elite: three stacked tiered roofs with lanterns and upturned eaves (Pagoda Frame)
+	"ribcage",     # Elite: arched ribs round a glowing spine (Ribcage Hull)
 ]
 
 
@@ -42,6 +45,8 @@ static func build(look: String, pv: Node3D, ctx: Dictionary) -> float:
 		"hornet": _hornet(pv, w, h, d, col, eye)
 		"thornback": _thornback(pv, w, h, d, col, eye)
 		"cathedral": _cathedral(pv, w, h, d, col, eye)
+		"pagoda": _pagoda(pv, w, h, d, col, eye)
+		"ribcage": _ribcage(pv, w, h, d, col, eye)
 	return 0.0
 
 
@@ -296,3 +301,39 @@ static func _cathedral(pv: Node3D, w: float, h: float, d: float, col: Color, eye
 			B.add_plate(pv, Vector3(0.1, h * 0.6, 0.1), Vector3(sx * w * 0.52, -h * 0.15, z), stone.darkened(0.15), "secondary")
 			B.add_strut(pv, Vector3(sx * w * 0.52, h * 0.15, z), Vector3(sx * w * 0.3, h * 0.42, z), 0.07, stone.darkened(0.15))
 			B.add_cone(pv, 0.05, 0.0, 0.2, Vector3(sx * w * 0.52, h * 0.24, z), Vector3.ZERO, B.GOLD, false, 4)
+
+
+# Stacked tiered roofs with upturned eaves and a lantern on every tier.
+static func _pagoda(pv: Node3D, w: float, h: float, d: float, col: Color, eye: Color) -> void:
+	B.add_plate(pv, Vector3(w * 0.78, h * 0.34, d * 0.78), Vector3(0, -h * 0.3, 0), col, "primary")   # base hall
+	var lac := Color(0.55, 0.12, 0.14)
+	for k in 3:   # three tiers: narrower, higher, each with a roof slab and lantern glow
+		var y := -h * 0.08 + k * h * 0.3
+		var s := 1.0 - k * 0.24
+		B.add_plate(pv, Vector3(w * 0.5 * s, h * 0.2, d * 0.5 * s), Vector3(0, y, 0), lac, "secondary")
+		var roof := B.add_plate(pv, Vector3(w * 0.98 * s, 0.05, d * 0.98 * s), Vector3(0, y + h * 0.13, 0), col.darkened(0.3), "trim")
+		roof.set_meta("paint_role", "trim")
+		for sx in [-1.0, 1.0]:   # upturned eave tips
+			for sz in [-1.0, 1.0]:
+				B.add_cone(pv, 0.05, 0.0, 0.16, Vector3(sx * w * 0.48 * s, y + h * 0.17, sz * d * 0.48 * s), Vector3.ZERO, B.GOLD, false, 4)
+		B.add_glow(pv, Vector3(w * 0.3 * s, h * 0.08, 0.02), Vector3(0, y, -d * 0.26 * s - 0.01), eye, 2.4)
+	B.add_cone(pv, 0.07, 0.0, h * 0.45, Vector3(0, h * 0.95, 0), Vector3.ZERO, B.GOLD, false, 6)   # finial
+
+
+# Arched ribs round a glowing spine: a skeletal, airy frame.
+static func _ribcage(pv: Node3D, w: float, h: float, d: float, col: Color, eye: Color) -> void:
+	B.add_rod(pv, 0.07, d * 0.9, Vector3(0, -h * 0.28, 0), Vector3(PI / 2, 0, 0), col.darkened(0.3))   # spine
+	B.add_glow(pv, Vector3(0.06, 0.06, d * 0.8), Vector3(0, -h * 0.28, 0), eye, 2.6)
+	B.add_plate(pv, Vector3(w * 0.35, h * 0.4, d * 0.3), Vector3(0, -h * 0.05, 0), col, "primary")   # breastbone block
+	for k in 5:   # five paired ribs arching over the spine
+		var z := -d * 0.38 + k * d * 0.19
+		var spread := 1.0 - absf(k - 2) * 0.14
+		for sx in [-1.0, 1.0]:
+			var prev := Vector3(0, -h * 0.28, z)
+			for seg in 5:   # U-shaped arch: out and up from the spine
+				var a := (seg + 1) / 5.0 * PI * 0.5
+				var nxt := Vector3(sx * sin(a) * w * 0.5 * spread, -h * 0.28 + (1.0 - cos(a)) * h * 0.85 * spread, z)
+				B.add_strut(pv, prev, nxt, 0.045, col.lightened(0.1))
+				prev = nxt
+			B.add_sphere(pv, 0.05, prev, B.STEEL)
+	B.add_glow(pv, Vector3(w * 0.28, 0.03, 0.02), Vector3(0, h * 0.02, -d * 0.43), eye, 3.0)

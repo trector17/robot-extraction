@@ -1,0 +1,228 @@
+{
+ "_readme": "Elite mods (data/attachments/64_elite_mods.json) in loot tables. Small weights: each table totals about 100. Crate tier 3 is the Cipher (Elite) crate.",
+ "table_additions": {
+  "c_weapon_locker": [
+   {
+    "w": 1,
+    "kind": "attachment",
+    "id": "cinderlight_muzzle"
+   },
+   {
+    "w": 1,
+    "kind": "attachment",
+    "id": "jolt_brake"
+   },
+   {
+    "w": 1,
+    "kind": "attachment",
+    "id": "hawkeye_sight"
+   },
+   {
+    "w": 1,
+    "kind": "attachment",
+    "id": "pathfinder_lens"
+   },
+   {
+    "w": 1,
+    "kind": "attachment",
+    "id": "serrated_rounds"
+   },
+   {
+    "w": 1,
+    "kind": "attachment",
+    "id": "skip_rounds"
+   }
+  ],
+  "c_toolbox": [
+   {
+    "w": 1,
+    "kind": "attachment",
+    "id": "hamstring_edge"
+   },
+   {
+    "w": 1,
+    "kind": "attachment",
+    "id": "reapers_haft"
+   },
+   {
+    "w": 1,
+    "kind": "attachment",
+    "id": "twin_thrusters"
+   },
+   {
+    "w": 1,
+    "kind": "attachment",
+    "id": "vacuum_boom"
+   }
+  ],
+  "c_server": [
+   {
+    "w": 1,
+    "kind": "attachment",
+    "id": "deep_scanner"
+   },
+   {
+    "w": 1,
+    "kind": "attachment",
+    "id": "wideband_receiver"
+   },
+   {
+    "w": 1,
+    "kind": "attachment",
+    "id": "vent_governor"
+   }
+  ],
+  "c_safe": [
+   {
+    "w": 1,
+    "kind": "attachment",
+    "id": "capacitor_plating"
+   },
+   {
+    "w": 1,
+    "kind": "attachment",
+    "id": "thornmail_plating"
+   }
+  ],
+  "e_elite": [
+   {
+    "w": 1,
+    "kind": "attachment",
+    "id": "serrated_rounds"
+   },
+   {
+    "w": 1,
+    "kind": "attachment",
+    "id": "hamstring_edge"
+   },
+   {
+    "w": 1,
+    "kind": "attachment",
+    "id": "twin_thrusters"
+   }
+  ],
+  "e_red_elite": [
+   {
+    "w": 1,
+    "kind": "attachment",
+    "id": "cinderlight_muzzle"
+   },
+   {
+    "w": 1,
+    "kind": "attachment",
+    "id": "jolt_brake"
+   },
+   {
+    "w": 1,
+    "kind": "attachment",
+    "id": "hawkeye_sight"
+   },
+   {
+    "w": 1,
+    "kind": "attachment",
+    "id": "pathfinder_lens"
+   },
+   {
+    "w": 1,
+    "kind": "attachment",
+    "id": "skip_rounds"
+   },
+   {
+    "w": 1,
+    "kind": "attachment",
+    "id": "finishers_edge"
+   },
+   {
+    "w": 1,
+    "kind": "attachment",
+    "id": "bulwark_grip"
+   },
+   {
+    "w": 1,
+    "kind": "attachment",
+    "id": "thornmail_plating"
+   },
+   {
+    "w": 1,
+    "kind": "attachment",
+    "id": "capacitor_plating"
+   },
+   {
+    "w": 1,
+    "kind": "attachment",
+    "id": "redline_governor"
+   }
+  ],
+  "c_red_cache": [
+   {
+    "w": 1,
+    "kind": "attachment",
+    "id": "hawkeye_sight"
+   },
+   {
+    "w": 1,
+    "kind": "attachment",
+    "id": "finishers_edge"
+   },
+   {
+    "w": 1,
+    "kind": "attachment",
+    "id": "redline_governor"
+   },
+   {
+    "w": 1,
+    "kind": "attachment",
+    "id": "capacitor_plating"
+   }
+  ],
+  "c_strongbox": [
+   {
+    "w": 1,
+    "kind": "attachment",
+    "id": "pathfinder_lens"
+   },
+   {
+    "w": 1,
+    "kind": "attachment",
+    "id": "bulwark_grip"
+   },
+   {
+    "w": 1,
+    "kind": "attachment",
+    "id": "thornmail_plating"
+   }
+  ],
+  "crate_t3": [
+   {
+    "w": 2,
+    "kind": "attachment",
+    "id": "cinderlight_muzzle"
+   },
+   {
+    "w": 2,
+    "kind": "attachment",
+    "id": "skip_rounds"
+   },
+   {
+    "w": 2,
+    "kind": "attachment",
+    "id": "reapers_haft"
+   },
+   {
+    "w": 2,
+    "kind": "attachment",
+    "id": "redline_governor"
+   },
+   {
+    "w": 2,
+    "kind": "attachment",
+    "id": "deep_scanner"
+   },
+   {
+    "w": 2,
+    "kind": "attachment",
+    "id": "wideband_receiver"
+   }
+  ]
+ }
+}

@@ -23,6 +23,10 @@ const LOOKS: Array[String] = [
 	"maglev",         # Legendary hover: flat sled over glowing magnet rails (Maglev Sled)
 	"colossus",       # Mystic quad: four temple-pillar legs with spiked feet (Colossus Walker)
 	"seraph_wings",   # Mystic jets: swept feather wings each tipped with a thruster (Seraph Jets)
+	# Elite variety (2026-12-20):
+	"gyro_monowheel", # Elite wheels: one huge gyro wheel in a fork on four outrigger casters (Gyro Monowheel)
+	"razor_rims",     # Elite wheels: four saw-toothed wheels under swept fenders (Razorrim Wheels)
+	"tripod_float",   # Elite hover: three glowing float-orbs on slanted struts (Wisp Tripod)
 ]
 
 
@@ -48,6 +52,9 @@ static func build(look: String, pv: Node3D, ctx: Dictionary) -> float:
 		"maglev": _maglev(pv, cs, lh, col, anim)
 		"colossus": _colossus(pv, cs, lh, col, anim)
 		"seraph_wings": _seraph(pv, cs, lh, col, anim)
+		"gyro_monowheel": _monowheel(pv, cs, lh, col, anim)
+		"razor_rims": _razor_rims(pv, cs, lh, col, anim)
+		"tripod_float": _tripod_float(pv, cs, lh, col, anim)
 	return 0.0
 
 
@@ -450,3 +457,58 @@ static func _seraph(pv: Node3D, cs: Vector3, lh: float, col: Color, anim: RobotA
 		if anim:
 			anim.flames.append(flame)
 	B.add_torus(pv, 0.28, 0.32, Vector3(0, lh + 0.05, 0.35), Vector3(0.3, 0, 0), B.GOLD, true)   # halo ring
+
+
+# One huge gyro wheel in a fork, with four outrigger casters.
+static func _monowheel(pv: Node3D, cs: Vector3, lh: float, col: Color, anim: RobotAnim) -> void:
+	var r := lh * 0.56
+	var wheel := _wheel(pv, Vector3(0, r, 0), r, 0.3, col, anim)
+	var gyro := B.add_torus(wheel, r * 0.5, r * 0.62, Vector3.ZERO, Vector3(0, 0, PI / 2), Color(0.7, 0.4, 1.0), true)
+	gyro.set_meta("paint_role", "none")
+	for sx in [-1.0, 1.0]:   # fork arms from the hub up to the hull
+		B.add_strut(pv, Vector3(sx * 0.22, r, 0), Vector3(sx * cs.x * 0.3, lh - 0.05, 0), 0.07, col.darkened(0.2))
+		B.add_sphere(pv, 0.09, Vector3(sx * 0.22, r, 0), B.DARK)
+	B.add_plate(pv, Vector3(cs.x * 0.7, 0.14, cs.z * 0.5), Vector3(0, lh - 0.07, 0), col.darkened(0.4), "trim")
+	B.add_torus(pv, 0.2, 0.26, Vector3(0, lh + 0.02, 0), Vector3.ZERO, Color(0.7, 0.4, 1.0), true)   # gyro cowl ring
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:   # outrigger casters, never quite touching
+			var foot := Vector3(sx * cs.x * 0.5, 0.1, sz * cs.z * 0.42)
+			B.add_strut(pv, Vector3(sx * cs.x * 0.25, lh - 0.1, sz * cs.z * 0.15), foot + Vector3(0, 0.08, 0), 0.04, B.STEEL)
+			B.add_sphere(pv, 0.08, foot, B.DARK)
+
+
+# Four bladed wheels under swept fenders, edged like saw blades.
+static func _razor_rims(pv: Node3D, cs: Vector3, lh: float, col: Color, anim: RobotAnim) -> void:
+	var r := lh * 0.42
+	B.add_plate(pv, Vector3(cs.x * 0.6, 0.14, cs.z * 0.8), Vector3(0, lh - 0.07, 0), col.darkened(0.4), "trim")
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			var x: float = sx * (cs.x * 0.5 + 0.12)
+			var z: float = sz * cs.z * 0.36
+			var wheel := _wheel(pv, Vector3(x, r, z), r, 0.16, col, anim)
+			for k in 10:   # saw teeth round the rim
+				var a := TAU * k / 10.0
+				var tooth := B.add_cone(wheel, 0.05, 0.0, 0.14, Vector3(0.0, sin(a) * (r + 0.05), cos(a) * (r + 0.05)), Vector3(PI / 2 - a, 0, 0), B.STEEL, false, 4)
+				tooth.set_meta("paint_role", "none")
+			B.add_strut(pv, Vector3(x, r, z), Vector3(sx * cs.x * 0.3, lh - 0.1, z), 0.06, col.darkened(0.2))
+			B.add_plate(pv, Vector3(0.05, 0.1, r * 1.5), Vector3(x + sx * 0.1, r * 2.0 + 0.04, z), col, "primary", Vector3(0.15, 0, 0))   # fender
+	B.add_glow(pv, Vector3(cs.x * 0.8, 0.03, 0.03), Vector3(0, lh - 0.16, -cs.z * 0.46), Color(0.7, 0.4, 1.0), 2.4)
+
+
+# Three glowing float-orbs on slanted struts, hovering with a slow bob.
+static func _tripod_float(pv: Node3D, cs: Vector3, lh: float, col: Color, anim: RobotAnim) -> void:
+	var bob := B._joint(pv, "bob", Vector3.ZERO)
+	if anim:
+		anim.bobbers.append(bob)
+	B.add_plate(bob, Vector3(cs.x * 0.5, 0.12, cs.z * 0.5), Vector3(0, lh - 0.06, 0), col.darkened(0.4), "trim")
+	var spots := [Vector3(0, 0, -cs.z * 0.55), Vector3(-cs.x * 0.55, 0, cs.z * 0.4), Vector3(cs.x * 0.55, 0, cs.z * 0.4)]
+	for sp in spots:
+		var orb := Vector3(sp.x, lh * 0.38, sp.z)
+		B.add_strut(bob, Vector3(sp.x * 0.35, lh - 0.1, sp.z * 0.35), orb + Vector3(0, 0.12, 0), 0.05, col)
+		var glow := B.add_sphere(bob, 0.17, orb, Color(0.7, 0.45, 1.0), true)
+		if anim:
+			anim.pulses.append(glow)
+		B.add_torus(bob, 0.2, 0.25, orb + Vector3(0, 0.02, 0), Vector3.ZERO, B.STEEL)
+		var jet := B.add_cone(bob, 0.12, 0.0, 0.28, orb + Vector3(0, -0.22, 0), Vector3(PI, 0, 0), Color(0.55, 0.4, 1.0), true)
+		if anim:
+			anim.flames.append(jet)

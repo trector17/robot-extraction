@@ -32,6 +32,9 @@ const LOOKS: Array[String] = [
 	"ouroboros",      # Legendary: serpent ring biting its tail round an orb (Ouroboros Core)
 	"black_hole",     # Legendary: dark sphere in a glowing accretion disc (Abyss Reactor)
 	"eclipse",        # Mystic: dark disc over a blazing corona (Eclipse Engine)
+	# Elite variety (2026-12-20):
+	"geode",          # Elite: six violet crystal shards bursting from one point (Geode Core)
+	"piston_heart",   # Elite: orb between two pumping pistons in a bracket cage (Pulse Piston)
 ]
 
 
@@ -64,6 +67,8 @@ static func build(look: String, pv: Node3D, ctx: Dictionary) -> float:
 		"ouroboros": _ouroboros(pv, col, gc, anim)
 		"black_hole": _black_hole(pv, col, gc, anim)
 		"eclipse": _eclipse(pv, col, gc, anim)
+		"geode": _geode(pv, col, gc, anim)
+		"piston_heart": _piston_heart(pv, col, gc, anim)
 	return 0.0
 
 
@@ -389,3 +394,32 @@ static func _eclipse(pv: Node3D, col: Color, gc: Color, anim: RobotAnim) -> void
 	_pulse(anim, B.add_glow(pv, Vector3(0.05, 0.05, 0.02), Vector3(0.09, 0.09, 0.2), Color(1.0, 0.95, 0.8), 3.0))   # diamond ring
 	for sx in [-1.0, 1.0]:
 		B.add_plate(pv, Vector3(0.05, 0.6, 0.06), Vector3(sx * 0.34, 0, 0.06), col, "primary")
+
+
+# Six violet crystal shards bursting from one point, slowly turning.
+static func _geode(pv: Node3D, col: Color, gc: Color, anim: RobotAnim) -> void:
+	B.add_cylinder(pv, 0.2, 0.08, Vector3(0, -0.26, 0.12), Vector3.ZERO, col.darkened(0.3))   # base disc
+	var spin := B._joint(pv, "geode", Vector3(0, 0, 0.12))
+	var hub := B.add_sphere(spin, 0.1, Vector3.ZERO, gc, true)
+	_pulse(anim, hub)
+	for k in 6:
+		var a := TAU * k / 6.0
+		var dir := Vector3(cos(a) * 0.7, 0.55 + (k % 2) * 0.25, sin(a) * 0.7).normalized()
+		B.add_cone(spin, 0.07, 0.0, 0.34 + (k % 2) * 0.08, dir * 0.2, B._cone_rot(dir), gc.lerp(Color(0.85, 0.7, 1.0), 0.4), true, 5)
+	_spin(anim, spin, Vector3.UP, 0.5)
+
+
+# Orb between two pumping pistons in a bracket cage.
+static func _piston_heart(pv: Node3D, col: Color, gc: Color, anim: RobotAnim) -> void:
+	for sx in [-1.0, 1.0]:
+		B.add_rod(pv, 0.035, 0.6, Vector3(sx * 0.26, 0, 0.12), Vector3.ZERO, col)
+		B.add_cylinder(pv, 0.07, 0.3, Vector3(sx * 0.26, 0.14, 0.12), Vector3.ZERO, col.darkened(0.3))   # cylinder housing
+	B.add_plate(pv, Vector3(0.6, 0.06, 0.12), Vector3(0, 0.3, 0.12), col.darkened(0.3), "trim")
+	B.add_plate(pv, Vector3(0.6, 0.06, 0.12), Vector3(0, -0.3, 0.12), col.darkened(0.3), "trim")
+	var beat := B._joint(pv, "beat", Vector3(0, 0, 0.12))
+	var orb := B.add_sphere(beat, 0.15, Vector3.ZERO, gc, true)
+	_pulse(anim, orb)
+	B.add_torus(beat, 0.16, 0.2, Vector3.ZERO, FWD, B.STEEL)
+	for sx in [-1.0, 1.0]:   # crank arms to the pistons
+		B.add_strut(beat, Vector3(sx * 0.15, 0, 0), Vector3(sx * 0.26, 0.05, 0), 0.03, B.STEEL)
+	_spin(anim, beat, Vector3.FORWARD, 1.6)

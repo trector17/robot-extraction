@@ -270,6 +270,32 @@ static func head(hr: Node3D, style: String, col: Color, eye: Color, tier: int) -
 				var root := Vector3(cos(a) * 0.26, 0.24, sin(a) * 0.26)
 				RB.add_strut(hr, root, root * Vector3(1.25, 1.0, 1.25) + Vector3(0, 0.26 + (k % 2) * 0.1, 0), 0.02, RB.COPPER)
 				RB.add_sphere(hr, 0.035, root * Vector3(1.25, 1.0, 1.25) + Vector3(0, 0.3 + (k % 2) * 0.1, 0), RB.GLOW_ARC, true)
+		"cowl":
+			# Hooded scout cowl: a pyramid hood over a single violet slit, tails trailing.
+			RB.add_plate(hr, Vector3(0.46, 0.34, 0.42), Vector3(0, -0.02, 0.03), dark, "trim")
+			var hood := RB.add_cone(hr, 0.34, 0.0, 0.5, Vector3(0, 0.3, 0.03), Vector3(0, PI / 4, 0), col, false, 4)
+			hood.set_meta("paint_role", "primary")
+			RB.add_plate(hr, Vector3(0.3, 0.18, 0.04), Vector3(0, 0.02, -0.21), Color("0b0813"), "none")
+			RB.add_glow(hr, Vector3(0.04, 0.14, 0.02), Vector3(0, 0.02, -0.235), eye, 3.4)
+			for sx in [-1.0, 1.0]:
+				RB.add_strut(hr, Vector3(sx * 0.14, 0.12, 0.2), Vector3(sx * 0.22, -0.14, 0.52), 0.035, mid)
+		"binocular":
+			# Twin lens tubes on a bridge: long-range glass, a brow plate on top.
+			RB.add_plate(hr, Vector3(0.52, 0.12, 0.34), Vector3(0, 0.17, 0.02), mid, "secondary")
+			RB.add_plate(hr, Vector3(0.14, 0.2, 0.3), Vector3(0, 0.0, 0.04), dark, "trim")   # bridge
+			for sx in [-1.0, 1.0]:
+				RB.add_cylinder(hr, 0.12, 0.36, Vector3(sx * 0.19, -0.02, -0.12), Vector3(PI / 2, 0, 0), col).set_meta("paint_role", "primary")
+				RB.add_torus(hr, 0.1, 0.14, Vector3(sx * 0.19, -0.02, -0.31), Vector3(PI / 2, 0, 0), RB.STEEL)
+				RB.add_sphere(hr, 0.085, Vector3(sx * 0.19, -0.02, -0.3), eye, true)
+		"reticle":
+			# Floating target rings with a cross-hair around a small sensor face.
+			RB.add_plate(hr, Vector3(0.34, 0.26, 0.34), Vector3(0, -0.02, 0.06), mid, "secondary")
+			RB.add_torus(hr, 0.2, 0.24, Vector3(0, 0.02, -0.2), Vector3(PI / 2, 0, 0), RB.STEEL)
+			RB.add_torus(hr, 0.1, 0.13, Vector3(0, 0.02, -0.24), Vector3(PI / 2, 0, 0), eye, true)
+			for k in 4:
+				var a := PI / 2 * k
+				RB.add_plate(hr, Vector3(0.03, 0.1, 0.03), Vector3(cos(a) * 0.3, 0.02 + sin(a) * 0.3, -0.2), RB.GOLD, "none", Vector3(0, 0, a))
+			RB.add_sphere(hr, 0.04, Vector3(0, 0.02, -0.26), eye.lerp(Color.WHITE, 0.4), true)
 		"junk":
 			# Rusty bucket with one cracked eye.
 			RB.add_plate(hr, Vector3(0.48, 0.34, 0.44), Vector3(0, 0, 0), Color(0.42, 0.28, 0.16), "primary")

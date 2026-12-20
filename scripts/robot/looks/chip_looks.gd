@@ -21,6 +21,8 @@ const LOOKS: Array[String] = [
 	# More Parts (2026-12-19); "array" is the Elite form.
 	"board_knuckle", "socket_valve", "cart_shoe",
 	"array_drop", "array_wall", "module_pyre", "module_snow", "crystal_halo",
+	# Elite variety (2026-12-20):
+	"array_bolt", "array_magnet",
 ]
 
 

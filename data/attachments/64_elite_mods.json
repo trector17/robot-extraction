@@ -1,0 +1,294 @@
+{
+ "_readme": "Elite (tier 4) mods, 2026-12-20: weapon mods (muzzle, optic, feed, edge, grip) and part mods (plating, drive, regulator, sensor). Data only: every effect key is one ModFx already reads (scripts/combat/mod_fx.gd). Stats are tuned so the upside is paid for by a drawback, and none of them copies an existing mod's numbers.",
+ "attachments": {
+  "cinderlight_muzzle": {
+   "name": "Cinderlight Muzzle",
+   "tier": 4,
+   "socket": "muzzle",
+   "stats": {
+    "heat_pct": 30
+   },
+   "effects": {
+    "ignite_time": 3.0,
+    "ignite_dps": 6,
+    "ignite_heat": 10
+   },
+   "effect": "Hits set the target burning for 3 s (6 dmg/s) and add 10 heat to it",
+   "drawback": "+30% heat",
+   "scrap": 60,
+   "desc": "A violet-flame sleeve that keeps a pilot light on every round."
+  },
+  "jolt_brake": {
+   "name": "Jolt Brake",
+   "tier": 4,
+   "socket": "muzzle",
+   "stats": {
+    "spread_pct": 30,
+    "damage_pct": -4
+   },
+   "effects": {
+    "knockback": 9,
+    "stagger_chance": 0.45
+   },
+   "effect": "Hits shove targets 9 m and stagger them 45% of the time",
+   "drawback": "+30% spread, -4% damage",
+   "scrap": 60,
+   "desc": "A ported brake that turns recoil into a shove."
+  },
+  "hawkeye_sight": {
+   "name": "Hawkeye Sight",
+   "tier": 4,
+   "socket": "optic",
+   "stats": {
+    "range_pct": 20,
+    "spread_pct": -15,
+    "fire_rate_pct": -6
+   },
+   "optic_zoom": 3,
+   "effect": "3x zoom, +20% range, tighter spread",
+   "drawback": "-6% fire rate",
+   "scrap": 60,
+   "desc": "A ground-glass hunter's sight with a violet reticle."
+  },
+  "pathfinder_lens": {
+   "name": "Pathfinder Lens",
+   "tier": 4,
+   "socket": "optic",
+   "stats": {
+    "damage_pct": -4
+   },
+   "effects": {
+    "homing": 4.0,
+    "homing_cone": 65,
+    "proj_speed_pct": -15
+   },
+   "effect": "Projectiles steer onto targets within a 65 degree cone",
+   "drawback": "-15% projectile speed, -4% damage",
+   "scrap": 60,
+   "desc": "A lens that remembers where your last target went."
+  },
+  "serrated_rounds": {
+   "name": "Serrated Rounds",
+   "tier": 4,
+   "socket": "feed",
+   "stats": {
+    "damage_pct": -8
+   },
+   "effects": {
+    "bleed_dps": 7,
+    "bleed_time": 3
+   },
+   "effect": "Hits make the target bleed (7 dmg/s for 3 s)",
+   "drawback": "-8% damage",
+   "scrap": 60,
+   "desc": "Barbed shells that stay in the wound."
+  },
+  "skip_rounds": {
+   "name": "Skip Rounds",
+   "tier": 4,
+   "socket": "feed",
+   "stats": {
+    "damage_pct": -12
+   },
+   "effects": {
+    "ricochet": 0.7,
+    "ricochet_range": 14
+   },
+   "effect": "Direct hits bounce to a second hostile within 14 m for 70% damage",
+   "drawback": "-12% damage",
+   "scrap": 60,
+   "desc": "Flat-nosed slugs that skip like stones."
+  },
+  "hamstring_edge": {
+   "name": "Hamstring Edge",
+   "tier": 4,
+   "socket": "edge",
+   "stats": {
+    "damage_pct": -12
+   },
+   "effects": {
+    "bleed_dps": 8,
+    "bleed_time": 4
+   },
+   "effect": "Cuts make the target bleed (8 dmg/s for 4 s)",
+   "drawback": "-12% damage",
+   "scrap": 60,
+   "desc": "A hooked, violet-ground edge that goes for the tendons."
+  },
+  "finishers_edge": {
+   "name": "Finisher's Edge",
+   "tier": 4,
+   "socket": "edge",
+   "effects": {
+    "execute_below": 0.25,
+    "execute_pct": 60,
+    "execute_else_pct": -10
+   },
+   "effect": "Hits on parts below 25% health deal 60% more damage",
+   "drawback": "-10% damage against healthy parts",
+   "scrap": 60,
+   "desc": "Honed to end fights, not start them."
+  },
+  "reapers_haft": {
+   "name": "Reaper's Haft",
+   "tier": 4,
+   "socket": "grip",
+   "stats": {
+    "heat_pct": 25
+   },
+   "effects": {
+    "lunge_pct": 120,
+    "reach_add": 1.5
+   },
+   "effect": "Melee lunges 120% further and reaches 1.5 m more",
+   "drawback": "+25% heat",
+   "scrap": 60,
+   "desc": "A long counterweighted haft for swinging from the heels."
+  },
+  "bulwark_grip": {
+   "name": "Bulwark Grip",
+   "tier": 4,
+   "socket": "grip",
+   "stats": {
+    "damage_pct": -8
+   },
+   "effects": {
+    "parry_window_add": 0.35,
+    "guard_heat_pct": -50
+   },
+   "effect": "Guard parry window +0.35 s, half the guard heat",
+   "drawback": "-8% damage",
+   "scrap": 60,
+   "desc": "A braced two-hand grip made for holding the line."
+  },
+  "thornmail_plating": {
+   "name": "Thornmail Plating",
+   "tier": 4,
+   "socket": "plating",
+   "stats": {
+    "weight_add": 6,
+    "health_pct": 8
+   },
+   "effects": {
+    "reflect": 0.45
+   },
+   "effect": "Sends 45% of every direct hit back into the attacker, +8% part health",
+   "drawback": "+6 weight",
+   "scrap": 60,
+   "desc": "Barbed mail bolted over the hull. Hug it at your peril."
+  },
+  "capacitor_plating": {
+   "name": "Capacitor Plating",
+   "tier": 4,
+   "socket": "plating",
+   "stats": {
+    "power_add": 2,
+    "weight_add": 3
+   },
+   "effects": {
+    "shield_hp": 30,
+    "shield_regen": 20,
+    "shield_delay": 3
+   },
+   "effect": "A 30-point shield soaks hits first; recharges 20/s after 3 s without damage",
+   "drawback": "+2 power draw",
+   "scrap": 60,
+   "desc": "Capacitor tiles that bleed charge back into a thin field."
+  },
+  "twin_thrusters": {
+   "name": "Twin Thrusters",
+   "tier": 4,
+   "socket": "drive",
+   "stats": {
+    "speed_pct": -4
+   },
+   "effects": {
+    "dash_charges": 1,
+    "dash_speed_pct": 15,
+    "dash_heat_pct": 20
+   },
+   "effect": "A second dash charge",
+   "drawback": "+20% heat per dash, -4% move speed",
+   "scrap": 60,
+   "desc": "Paired kick-nozzles under the hips."
+  },
+  "vacuum_boom": {
+   "name": "Vacuum Boom",
+   "tier": 4,
+   "socket": "drive",
+   "stats": {
+    "speed_pct": -4
+   },
+   "effects": {
+    "pickup_range_pct": 200,
+    "loot_pull": 12
+   },
+   "effect": "Loose parts within 12 m glide to you; 3x pickup reach",
+   "drawback": "-4% move speed",
+   "scrap": 60,
+   "desc": "A boom with a suction head. Loose metal comes running."
+  },
+  "vent_governor": {
+   "name": "Vent Governor",
+   "tier": 4,
+   "socket": "regulator",
+   "stats": {
+    "output_add": -2
+   },
+   "effects": {
+    "emergency_vent_to": 25,
+    "emergency_cd": 45
+   },
+   "effect": "An overheat becomes an instant vent to 25% heat (45 s cooldown)",
+   "drawback": "-2 power output",
+   "scrap": 60,
+   "desc": "A governor that dumps the heat just before the limit."
+  },
+  "redline_governor": {
+   "name": "Redline Governor",
+   "tier": 4,
+   "socket": "regulator",
+   "effects": {
+    "fire_rate_pct": 12,
+    "heat_gen_pct": 20
+   },
+   "build": {
+    "speed_pct": 6
+   },
+   "effect": "+12% fire rate on both arms and +6% move speed",
+   "drawback": "+20% heat from everything",
+   "scrap": 60,
+   "desc": "A governor set one notch past the warning label."
+  },
+  "deep_scanner": {
+   "name": "Deep Scanner",
+   "tier": 4,
+   "socket": "sensor",
+   "effects": {
+    "scan_radius": 40
+   },
+   "build": {
+    "scanner_pct": -30
+   },
+   "effect": "Unsearched containers within 40 m show their best loot on their label",
+   "drawback": "-30% minimap scanner range",
+   "scrap": 60,
+   "desc": "A ground-penetrating array in a head-sized dish."
+  },
+  "wideband_receiver": {
+   "name": "Wideband Receiver",
+   "tier": 4,
+   "socket": "sensor",
+   "effects": {
+    "stealth_pct": 20
+   },
+   "build": {
+    "scanner_pct": 25
+   },
+   "effect": "+25% minimap scanner range",
+   "drawback": "Bots spot you at 120% of their sight range",
+   "scrap": 60,
+   "desc": "A receiver that hears everything, and says so."
+  }
+ }
+}

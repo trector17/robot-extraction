@@ -13,7 +13,7 @@ extends Node
 ## Run headless:  godot --headless --path . res://tests/raid_container_reach_test.tscn
 
 const DeployWorldScript := preload("res://scripts/deploy/deploy_world.gd")
-const SEEDS: Array[int] = [7, 4242]
+const SEEDS: Array[int] = [7, 4242, 313, 11, 99]   # 313, 99: strongroom chests whose approach spot depended on the chest reach
 const SHOW_MAX := 6   # failing containers printed per world and check
 
 var failures: int = 0

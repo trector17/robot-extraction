@@ -549,6 +549,11 @@ class _Gen:
 		_roads()
 		TerrainFeatures.build_water(self, terrain)
 		TerrainFeatures.build_set_pieces(self, terrain)
+		# biomes with relief claim their cavern walls, ledges, craters and hulls first,
+		# so the rolling ground leaves them flat (they are built on y = 0)
+		var biome_first: bool = TerrainRelief.enabled(terrain) and not Biome.is_surface(map_id)
+		if biome_first:
+			Biome.build_pre(self)
 		if TerrainRelief.enabled(terrain):
 			# 12-18 big maps: real elevation, then the below-ground levels that
 			# cut holes in it (scripts/deploy/relief.gd, level_features.gd)
@@ -556,7 +561,8 @@ class _Gen:
 			LevelFeatures.build_below(self, cfg)
 		else:
 			TerrainFeatures.build_hills(self, terrain)
-		Biome.build_pre(self)   # biomes: cavern walls, ledges, craters, hulls... (no-op on surface maps)
+		if not biome_first:
+			Biome.build_pre(self)   # biomes: cavern walls, ledges, craters, hulls... (no-op on surface maps)
 		_ground()
 		LevelFeatures.build_above(self, cfg)   # multi-storey blocks, catwalks, climbable set pieces
 		_perimeter()

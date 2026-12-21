@@ -67,7 +67,7 @@ const MISSIONS: Array[Dictionary] = [
 		"todo": "Press GOT IT."},
 	{"id": "deploymap", "group": "BUILD", "kind": "read", "mode": "build",
 		"short": "Deploy map", "title": "BUILD: DEPLOY MAP",
-		"explain": "The DEPLOY MAP card under the stash is where you drop next. It sketches the map (the safer yard, the harder Red Yard band, extract beacons and your spawn), says what each zone can drop, its hazard and the forecast. Use its arrows to switch maps. Harder maps unlock as you progress and drop better loot.",
+		"explain": "The MAP button beside LINK IN is where you drop next. Click it to switch maps. Hover it for the map card: a sketch of the map (the safer yard, the harder Red Yard band, extract beacons and your spawn), what each zone can drop, its hazard and the forecast. Harder maps unlock as you progress and drop better loot.",
 		"todo": "Press GOT IT."},
 	{"id": "deploy", "group": "BUILD", "kind": "read", "mode": "build",
 		"short": "Deploy strip", "title": "BUILD: DEPLOY",

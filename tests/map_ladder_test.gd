@@ -105,10 +105,11 @@ func _run() -> void:
 	add_child(garage)
 	await _frames(4)
 	garage.refresh_all()
-	var card: MapCard = garage.map_card
-	check(card.ladder != null and card.ladder.is_visible_in_tree() and String(card.ladder.text).contains("Static Docks"), "the mech bay map card shows the ladder")
+	var card: MapCard = garage.map_button.make_card()
+	check(card.ladder != null and String(card.ladder.text).contains("Static Docks"), "the MAP button hover card shows the ladder")
 	check(String(card.count_label.text) == "1/6 unlocked", "map card counts 1/6 unlocked (%s)" % card.count_label.text)
 	check(String(garage.map_button.tooltip_text).contains("Static Docks (Locked:"), "MAP button tooltip lists Static Docks' lock")
+	card.free()
 	garage.queue_free()
 	await _frames(2)
 

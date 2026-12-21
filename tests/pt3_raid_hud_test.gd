@@ -406,13 +406,16 @@ func _test_zoom() -> void:
 
 # --------------------------------------------------------------- warnings
 ## A player who never presses Alt: every timed warning still reaches the
-## centre banner (and the log), and the panel never opens by itself.
+## centre banner (and the log). The panel stays shut until the last 30 s,
+## then opens by itself (Tyler 12/21) and stays up.
 func _test_warnings() -> void:
 	print("-- warnings without Alt")
 	var panel := hud.get_node("RaidClockWidget") as RaidClockWidget
 	var clock := w.raid_clock
 	var seen := {}
-	var opened := false
+	var opened_early := false
+	var opened_at := -1.0
+	panel.set_process(false)
 	clock.running = false
 	w.banner_timer = 0.0
 	w._banner_queue.clear()
@@ -429,10 +432,19 @@ func _test_warnings() -> void:
 		w.banner_timer = 0.0
 		hud.center_text = ""
 		w._banner_queue.clear()
-		opened = opened or panel.visible
+		panel.tick(0.0)
+		if panel.visible:
+			if opened_at < 0.0:
+				opened_at = clock.remaining
+		elif opened_at >= 0.0:
+			opened_early = true  # it must not close again once it popped up
+		if panel.visible and clock.remaining > RaidClockWidget.auto_show_seconds():
+			opened_early = true
 	print("  banners (seconds left): ", seen)
 	for key in ["CLOSING", "OFFLINE", "LINK FAILING", "LAST LIFT CALL", "TOO LATE FOR A LIFT"]:
 		check(seen.has(key), "%s banner without Alt" % key)
-	check(not opened, "the panel never opens by itself")
+	check(not opened_early, "the panel stays shut until the last 30 s and then stays up")
+	check(opened_at > 0.0 and opened_at <= RaidClockWidget.auto_show_seconds() and opened_at > RaidClockWidget.auto_show_seconds() - 2.0, "the panel pops up by itself at 30 s left (%.1f)" % opened_at)
+	check(is_equal_approx(panel.self_modulate.a, 1.0), "solid, no fade, in the final stretch")
 	var logs := "\n".join(hud.log_history.map(func(e: Dictionary) -> String: return String(e["text"])))
 	check(logs.contains("Uplink failing") and logs.contains("Too late to call a lift"), "the last-minutes warnings are in the run log too")

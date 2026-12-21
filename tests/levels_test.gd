@@ -11,7 +11,7 @@ extends Node
 ##   ramps to its roof, onto overpasses, skybridges and heap summits
 ## - loot spots on those levels can be reached that way
 
-var MAPS := ["rustfield", "smelter_row", "static_docks", "the_crucible"]
+var MAPS := ["rustfield", "smelter_row", "static_docks", "the_crucible", "the_underworks", "moon_breakers"]
 const SEED := 12345
 const SPEED := 7.0           # a mid-weight robot's cruise speed (m/s)
 const SUBSTEPS := 24         # move_and_slide calls per physics frame (fast-forward)
@@ -86,8 +86,21 @@ func _map_checks(map_id: String) -> void:
 		if absf((hit["position"] as Vector3).y - gy) > 0.08:
 			bad += 1
 	check(n > 150 and bad == 0, "%s: ground_height matches the ground collision at %d samples (%d off)" % [map_id, n, bad])
-	check(hi - lo > 8.0, "%s: real hills and valleys (ground spans %.1f .. %.1f m)" % [map_id, lo, hi])
+	check(hi - lo > 14.0, "%s: dramatic hills and valleys (ground spans %.1f .. %.1f m)" % [map_id, lo, hi])
+	var tallest := 0.0
+	for hd in info.get("hills", []):
+		tallest = maxf(tallest, float(hd.get("height", 0.0)))
+	check(tallest >= 10.0, "%s: a hill rises %.1f m" % [map_id, tallest])
+	var stair_decks := 0
+	for dk in info.get("decks", []):
+		if String(dk["kind"]) == "stairs":
+			stair_decks += 1
+	check(stair_decks >= 4, "%s: real stairs as well as ramps (%d flights)" % [map_id, stair_decks])
 	check((info.get("canyons", []) as Array).size() >= 1, "%s: at least one canyon / trench" % map_id)
+	var rn: int = info["relief"]["n"]
+	var quads: int = (rn - 1) * (rn - 1)
+	var steep: int = int(info["relief"].get("steep_quads", 0))
+	check(float(steep) / float(quads) < 0.02, "%s: steep (blocking) ground is rare: %d of %d quads" % [map_id, steep, quads])
 
 	# --- structures present
 	var lv: Dictionary = info.get("levels", {})

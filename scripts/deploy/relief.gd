@@ -99,6 +99,7 @@ static func _dev_distance(g, n: int, half: float, rough: Array) -> PackedFloat32
 	d.resize(n * n)
 	var big := 1e6
 	var rects: Array = []
+	var flats: Array = g.info.get("relief_flat", [])   # [centre, radius]: craters and other flat-floored features
 	for ds in g.districts:
 		if not rough.has(String(ds["style"])):   # scrap heaps roll with the land
 			rects.append((ds["rect"] as Rect2).grow(6.0))
@@ -117,6 +118,12 @@ static func _dev_distance(g, n: int, half: float, rough: Array) -> PackedFloat32
 					if (rr as Rect2).has_point(Vector2(x, z)):
 						dev = true
 						break
+				if not dev:
+					for fc in flats:
+						var fcc: Vector3 = fc[0]
+						if Vector2(x - fcc.x, z - fcc.z).length() < float(fc[1]):
+							dev = true
+							break
 			d[iz * n + ix] = 0.0 if dev else big
 	var o := STEP
 	var dg := STEP * 1.4142
@@ -159,7 +166,9 @@ static func _hills(g, hs: Dictionary, dist: PackedFloat32Array, n: int, half: fl
 	var count := int(hs.get("count", 0))
 	if count <= 0:
 		return
-	g.info["hills"] = []
+	if not g.info.has("hills"):
+		g.info["hills"] = []   # biome maps already list their ledges here
+	var first_hill := (g.info["hills"] as Array).size()
 	var style: Dictionary = TerrainFeatures.HILL_STYLE.get(String(hs.get("style", "earth")), TerrainFeatures.HILL_STYLE["earth"])
 	var rr: Array = hs.get("radius", [30, 55])
 	var hh: Array = hs.get("height", [7, 13])
@@ -211,7 +220,8 @@ static func _hills(g, hs: Dictionary, dist: PackedFloat32Array, n: int, half: fl
 		if nm != "":
 			g.landmark(nm, p)
 	# summit heights as built, and dressing (boulders, masts)
-	for hd in g.info["hills"]:
+	for hi in range(first_hill, (g.info["hills"] as Array).size()):
+		var hd: Dictionary = g.info["hills"][hi]
 		var c: Vector3 = hd["pos"]
 		var top := height_at(g.info, c)
 		hd["height"] = top
@@ -684,11 +694,18 @@ static func _ground_color(g, noise: FastNoiseLite, c: Vector3, slope: float, roc
 		gf = String(g.GROUND_FAMILY.get(d["style"], "dirt"))
 	elif noise.get_noise_2d(c.x * 0.5 + 900.0, c.z * 0.5) > 0.25:
 		gf = "dirt"
+	var biome: bool = not g.bground.is_empty()
+	if biome:   # cave rock / lunar regolith palette, as on the flat biome ground
+		var bk := String(d["style"]) if not d.is_empty() else "open"
+		col = (g.bground["cols"] as Dictionary).get(bk, g.bground["cols"]["open"])
+		gf = String((g.bground["fams"] as Dictionary).get(bk, g.bground["fams"]["open"]))
 	col = g.tint(col, g.zone_at(c))
 	var nv := noise.get_noise_2d(c.x, c.z)
 	var nv2 := noise.get_noise_2d(c.x * 4.0 + 500.0, c.z * 4.0)
-	col = col.darkened(clampf(nv * 0.35, -0.2, 0.25)).lerp(Color(0.5, 0.44, 0.32), clampf(nv2 * 0.25, 0.0, 0.15))
-	if c.y > 2.0:
+	col = col.darkened(clampf(nv * 0.35, -0.2, 0.25))
+	if not biome:
+		col = col.lerp(Color(0.5, 0.44, 0.32), clampf(nv2 * 0.25, 0.0, 0.15))
+	if c.y > 2.0 and not biome:
 		col = col.lerp(Color(0.47, 0.44, 0.3), clampf((c.y - 2.0) / 10.0, 0.0, 0.35))   # dry grass on the heights
 	elif c.y < -1.5:
 		col = col.darkened(clampf((-c.y - 1.5) / 12.0, 0.0, 0.35))                    # shaded canyon floors

@@ -150,7 +150,17 @@ static func _crater(g, c: Vector3, r_in: float, w: float, h: float, nm: String) 
 			if float(bf.call(atan2(cz - c.z, cx - c.x))) < 0.35:
 				continue
 			g.grid[iz * g.nc + ix] = WorldGen.SOLID
+	# keep each breach corridor clear: later hulls, domes and pads never wall a crater in
+	for ba in breaches:
+		var rr := r_in * 0.5
+		while rr <= r_out + 16.0:
+			g.mark_circle(c + Vector3(cos(float(ba)), 0, sin(float(ba))) * rr, 5.0, WorldGen.RESERVED, true)
+			rr += 3.0
 	(g.info["craters"] as Array).append({"pos": c, "r_in": r_in, "r_out": r_out, "height": h, "name": nm, "breaches": breaches})
+	# the rolling ground (relief) keeps clear of the crater: it is built on y = 0
+	if not g.info.has("relief_flat"):
+		g.info["relief_flat"] = []
+	(g.info["relief_flat"] as Array).append([c, r_out + 3.0])
 	if nm != "":
 		g.landmark(nm, c)
 

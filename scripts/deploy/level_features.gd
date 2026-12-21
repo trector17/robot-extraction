@@ -5,9 +5,11 @@ extends RefCounted
 ## currently one dimensional"). Data-driven per map: maps.json "levels":
 ##   "levels": {
 ##     "hangars": [{"name": "Vault Hangar", "near": [x, z], "zone": "red",
-##                  "size": [42, 30], "depth": 8}],          sunken hangar + wide ramp
-##     "tall_buildings": 8,       multi-storey blocks (ramps inside, enterable
-##                                floors and rooftops) in town / factory districts
+##                  "size": [42, 30], "depth": 8,
+##                  "stairs": true}],         sunken hangar + wide ramp (or a grand staircase)
+##     "tall_buildings": 8,       multi-storey blocks (ramps and real stairs inside,
+##                                enterable floors and rooftops) in town / factory districts
+##     "max_floors": 4,           tallest block (caves cap it under the roof)
 ##     "catwalks": 3,             skybridges joining twin blocks' rooftops,
 ##     "skybridges": 3,           pedestrian bridges with ramps over main roads
 ##     "set_pieces": [{"kind": "overpass" | "terraced_heap", "near": [x, z],
@@ -84,7 +86,7 @@ static func build_above(g, _cfg: Dictionary) -> void:
 		return
 	var n := int(lv.get("tall_buildings", 0))
 	var pairs := int(lv.get("catwalks", 0))
-	_tall_buildings(g, n, pairs)
+	_tall_buildings(g, n, pairs, int(lv.get("max_floors", 4)))
 	for i in int(lv.get("skybridges", 0)):
 		_skybridge(g)
 
@@ -158,7 +160,7 @@ static func _new_geo(g):
 
 ## A straight ramp, top surface from `a` (low end) to `b` (high end), with
 ## collision, optional side rails and a deck entry. a/b are surface points.
-static func _ramp(g, a: Vector3, b: Vector3, w: float, col: Color, rails: bool, geo = null, body: StaticBody3D = null, to_local: Transform3D = Transform3D()) -> void:
+static func _ramp(g, a: Vector3, b: Vector3, w: float, col: Color, rails: bool, geo = null, body: StaticBody3D = null, to_local: Transform3D = Transform3D(), stairs: bool = false) -> void:
 	var flat := Vector3(b.x - a.x, 0, b.z - a.z)
 	var L := flat.length()
 	var rise := b.y - a.y
@@ -171,6 +173,18 @@ static func _ramp(g, a: Vector3, b: Vector3, w: float, col: Color, rails: bool, 
 	var top_mid := (a + b) * 0.5
 	var xf := Transform3D(bs, top_mid - bs.y * (th * 0.5))
 	var size := Vector3(slen, th, w)   # exact length: no lip at either end (robots can't step)
+	if stairs:
+		# real stairs: visible treads and risers, but robots still walk the smooth
+		# slope under them (the collision slab is the line through the tread middles)
+		if geo == null:
+			g.col_box(xf, size)
+		else:
+			g.add_shape(body, g.box_shape(size), to_local * xf)
+		_steps(g, a, b, w, col, geo, to_local, yaw)
+		add_deck(g.info, Transform3D(Basis(Vector3.UP, yaw), Vector3(top_mid.x, 0, top_mid.z)), Vector2(L * 0.5, w * 0.5), a.y, b.y, "stairs")
+		if rails:
+			_stair_rails(g, a, b, w, geo, body, to_local, bs, dir, slen)
+		return
 	if geo == null:
 		g.fam = "concrete"
 		g.sbox(xf, size, col)
@@ -201,6 +215,59 @@ static func _ramp(g, a: Vector3, b: Vector3, w: float, col: Color, rails: bool, 
 				geo.use("steel").box(to_local * rxf, rsz, Color(0.62, 0.5, 0.14))
 				g.add_shape(body, g.box_shape(rsz), to_local * rxf)
 	add_deck(g.info, Transform3D(Basis(Vector3.UP, yaw), Vector3(top_mid.x, 0, top_mid.z)), Vector2(L * 0.5, w * 0.5), a.y, b.y, "ramp")
+
+
+## The treads of a flight of stairs from a (low) to b (high): one box per
+## step, flat on top, its top crossing the walking slope at the step's middle
+## (so the smooth collision under it never differs from the tread by more
+## than half a rise), with a painted nosing on every step.
+const STEP_RISE := 0.26
+
+static func _steps(g, a: Vector3, b: Vector3, w: float, col: Color, geo, to_local: Transform3D, yaw: float) -> void:
+	var flat := Vector3(b.x - a.x, 0, b.z - a.z)
+	var L := flat.length()
+	var dir := flat / L
+	var rise := b.y - a.y
+	var n := maxi(int(round(rise / STEP_RISE)), 4)
+	var dx := L / float(n)
+	var dy := rise / float(n)
+	var bs := Basis(Vector3.UP, yaw)
+	for i in n:
+		var top_y := a.y + dy * (float(i) + 0.5)
+		var base_y := a.y + dy * float(i) - 0.55
+		var cx := a + dir * (dx * (float(i) + 0.5))
+		var h := top_y - base_y
+		var shade := 0.04 * float(i % 2)
+		var xf := Transform3D(bs, Vector3(cx.x, base_y + h * 0.5, cx.z))
+		var sz := Vector3(dx, h, w)
+		var nose := Transform3D(bs, Vector3(cx.x - dir.x * dx * 0.42, top_y + 0.015, cx.z - dir.z * dx * 0.42))
+		var nsz := Vector3(dx * 0.16, 0.035, w * 0.98)
+		if geo == null:
+			g.fam = "concrete"
+			g.vbox(xf, sz, col.lightened(shade))
+			g.fam = "paint"
+			g.vbox(nose, nsz, Color(0.8, 0.64, 0.14))
+		else:
+			geo.use("concrete").box(to_local * xf, sz, col.lightened(shade))
+			geo.use("paint").box(to_local * nose, nsz, Color(0.8, 0.64, 0.14))
+
+
+## Handrails down both sides of a flight (posts only at the ends, a rail between).
+static func _stair_rails(g, a: Vector3, b: Vector3, w: float, geo, body: StaticBody3D, to_local: Transform3D, bs_tilt: Basis, dir: Vector3, slen: float) -> void:
+	var nr := Vector3(-dir.z, 0, dir.x)
+	var mid := (a + b) * 0.5
+	for sg in [-1.0, 1.0]:
+		var rxf := Transform3D(bs_tilt, mid + nr * sg * (w * 0.5 + 0.1) + bs_tilt.y * 1.0)
+		var rsz := Vector3(slen, 0.08, 0.08)
+		var wxf := Transform3D(bs_tilt, mid + nr * sg * (w * 0.5 + 0.1) + bs_tilt.y * 0.55)
+		var wsz := Vector3(slen, 1.1, 0.06)
+		if geo == null:
+			g.fam = "steel"
+			g.vbox(rxf, rsz, Color(0.62, 0.5, 0.14))
+			g.col_box(wxf, wsz)
+		else:
+			geo.use("steel").box(to_local * rxf, rsz, Color(0.62, 0.5, 0.14))
+			g.add_shape(body, g.box_shape(wsz), to_local * wxf)
 
 
 ## Flatten the ground to y = 0 over r (with a soft rim) and reset the
@@ -453,7 +520,7 @@ static func _hangar(g, hd: Dictionary) -> void:
 	# --- the ramp, its trench walls and parapets
 	var ra: Vector3 = bt * Vector3(0, floor_y, fd * 0.5 - 1.0)
 	var rb: Vector3 = bt * Vector3(0, 0.0, fd * 0.5 + rl)
-	_ramp(g, ra, rb, 10.0, concrete.darkened(0.1), false)
+	_ramp(g, ra, rb, 10.0, concrete.darkened(0.1), false, null, null, Transform3D(), bool(hd.get("stairs", false)))
 	g.fam = "block"
 	for sg in [-1.0, 1.0]:
 		var wp: Vector3 = bt * Vector3(sg * (tw * 0.5 - 0.5), (floor_y + 0.9) * 0.5 - 0.3, fd * 0.5 + rl * 0.5)
@@ -508,7 +575,7 @@ static func _waabb(bt: Transform3D, r: Rect2) -> Rect2:
 # =====================================================================
 # Multi-storey blocks
 # =====================================================================
-static func _tall_buildings(g, count: int, pairs: int) -> void:
+static func _tall_buildings(g, count: int, pairs: int, max_floors: int = 4) -> void:
 	if count <= 0:
 		return
 	var ds: Array = []
@@ -526,7 +593,7 @@ static func _tall_buildings(g, count: int, pairs: int) -> void:
 		var r: Rect2 = d["rect"]
 		var W: float = [24.0, 26.0, 28.0][g.ri(0, 2)]
 		var D: float = [20.0, 22.0][g.ri(0, 1)]
-		var floors: int = g.ri(2, 4)
+		var floors: int = g.ri(2, max_floors)
 		var rot: float = [0.0, PI * 0.5, PI, -PI * 0.5][g.ri(0, 3)]
 		var p := Vector3(snappedf(g.rf(r.position.x + 20, r.end.x - 20), 0.5), 0, snappedf(g.rf(r.position.y + 20, r.end.y - 20), 0.5))
 		var zid := String(d["zone"])
@@ -709,8 +776,9 @@ static func _tower(g, center: Vector3, W: float, D: float, floors: int, rot: flo
 			var rz := zA if on_a else zB
 			var a_l := Vector3(x0 if on_a else x1, 0, rz)
 			var b_l := Vector3(x1 if on_a else x0, FH, rz)
+			# every other storey climbs by real stairs, the rest by ramps
 			_ramp(g, bt * (a_l + Vector3(0, y, 0)), bt * (b_l + Vector3(0, y, 0)), RAMP_W, Color(0.5, 0.49, 0.46), false, geo, lbody,
-				Transform3D(bs, center + Vector3(0, y, 0)).affine_inverse())
+				Transform3D(bs, center + Vector3(0, y, 0)).affine_inverse(), k % 2 == 1)
 		var mi = geo.commit(ln, g.mat_l, "Mesh")
 		if k == floors and rgeo != null:
 			rgeo.commit(ln, g.mat_l, "RoofBits")
@@ -1065,9 +1133,13 @@ static func _overpass(g, sp: Dictionary) -> void:
 				g.obstacle(cp, 1.8)
 	# wrecked cars on the deck as cover, loot, a sniper perch spawn
 	# (fixed stations along the deck so no wreck lands on a loot / spawn spot)
+	var side_i := 0
 	for f in [-0.33, 0.05, 0.31]:
-		var cp: Vector3 = c + dir * (L * float(f)) + nr * g.rf(-2.5, 2.5) + Vector3(0, H, 0)
-		g._car(cp, rot + g.rf(-0.4, 0.4), true)
+		# parked along the barriers, alternating sides, so the middle lane stays open
+		var lat: float = (3.4 if side_i % 2 == 0 else -3.4) + float(g.rf(-0.3, 0.3))
+		side_i += 1
+		var cp: Vector3 = c + dir * (L * float(f)) + nr * lat + Vector3(0, H, 0)
+		g._car(cp, rot + g.rf(-0.2, 0.2), true)
 	var where := nm
 	for k in 4:
 		_spot(g, c + dir * (-L * 0.4 + k * L * 0.27) + nr * (w * 0.5 - 1.4) * (1.0 if k % 2 == 0 else -1.0) + Vector3(0, H, 0), zid, where, false)

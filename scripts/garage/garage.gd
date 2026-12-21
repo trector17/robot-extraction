@@ -71,8 +71,7 @@ var streak_pill: Label  # C58: extract streak and the next extract's bonus
 var stake_label: Label  # C29: "At stake: N Cr fitted in the Red Yard" beside LINK IN
 var swap_button: Button
 var junk_button: Button
-var map_button: Button
-var map_card: PanelContainer
+var map_button: MapButton   # hover = the map card (no permanent card under the stash)
 var _last_scrap: int = -1
 var _shown_loadout: Dictionary = {}
 var _shown_paint: Dictionary = {}
@@ -434,7 +433,10 @@ func _build_center() -> Control:
 	side.add_theme_constant_override("separation", 4)
 	side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hb.add_child(side)
-	map_button = Style.button("MAP: Rustfield", 14)  # loot: map picker (cycles unlocked maps)
+	map_button = MapButton.new()  # loot: map picker (cycles unlocked maps)
+	map_button.text = "MAP: Rustfield"
+	map_button.add_theme_font_size_override("font_size", UiFont.size(14))
+	map_button.focus_mode = Control.FOCUS_NONE
 	map_button.clip_text = true
 	map_button.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	map_button.pressed.connect(_on_cycle_map)
@@ -710,9 +712,6 @@ func _build_right() -> Control:
 	stash_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	stash_panel.custom_minimum_size = Vector2(0, 240)   # reviewer 12/19: the 6-map ladder squeezed the stash to 0 px at 900p
 	col.add_child(stash_panel)
-	map_card = MapCard.new()   # selected deploy map under the stash
-	map_card.cycle_requested.connect(_on_cycle_map)
-	col.add_child(map_card)
 	return p
 
 
@@ -1034,15 +1033,14 @@ func _refresh_map_button() -> void:
 			var fee := MapAccess.entry_fee(String(id))
 			state = "rec. rating %d%s" % [MapAccess.recommended_rating(String(id)), ", entry %d Cr" % fee if fee > 0 else ", free"]
 		lines.append("%s%s (%s)" % ["> " if id == mid else "  ", String(mm.get("name", id)), state])
-	map_button.tooltip_text = "Click to pick the deployment map.\n" + "\n".join(lines)
+	map_button.map_id = mid
+	map_button.tooltip_text = "Click to pick the deployment map.\n" + "\n".join(lines)  # custom tooltip shows the card; this is the text fallback
 	var mfee := MapAccess.entry_fee(mid)
 	deploy_button.text = "LINK IN: Deploy to %s%s" % [String(m.get("name", mid)), "  (%d Cr)" % mfee if mfee > 0 else ""]
 	if stake_label != null:
 		var st := HaulValue.link_in_line(mid)
 		stake_label.text = String(st[0])
 		stake_label.tooltip_text = String(st[1])
-	if map_card != null:
-		map_card.call("show_map", mid)
 
 
 func _on_deploy_gui_input(event: InputEvent) -> void:

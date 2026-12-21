@@ -450,7 +450,7 @@ func target_rect() -> Rect2:
 		"loadouts":
 			return _rect(garage.get("loadout_panel") as Control)
 		"deploymap":
-			return _rect(garage.get("map_card") as Control)
+			return _rect(garage.get("map_button") as Control)
 		"deploy":
 			var dep: Variant = garage.get("deploy_button")
 			if dep is Control:

@@ -7,6 +7,10 @@ extends Control
 ## from DeployWorld carry the timed warnings, so nothing depends on it being
 ## open. Tuning: data/mechanics/controls.json "raid_panel".
 ##
+## Tyler 12/21: for the last auto_show_seconds (30) of the raid it pops up on
+## its own and stays until the raid ends, so the final countdown can't be
+## missed. It sits in the same under-compass slot, not the screen centre.
+##
 ## Shows the time left, one pip per Outer
 ## Yard extract (green open, flashing amber closing, grey closed) and what
 ## happens next: which beacon goes dark and when, or that only Red Yard
@@ -44,6 +48,17 @@ func _ready() -> void:
 
 static func show_seconds() -> float:
 	return ControlsConfig.num("raid_panel", "show_seconds", 10.0)
+
+
+static func auto_show_seconds() -> float:
+	return ControlsConfig.num("raid_panel", "auto_show_seconds", 30.0)
+
+
+## True in the last auto_show_seconds of a running raid.
+func in_final_stretch() -> bool:
+	if clock == null or not is_instance_valid(clock):
+		return false
+	return clock.remaining > 0.0 and clock.remaining <= auto_show_seconds()
 
 
 static func fade_seconds() -> float:
@@ -84,8 +99,9 @@ func tick(delta: float) -> void:
 
 ## Fades through self_modulate: modulate belongs to Settings > HUD opacity.
 func _apply() -> void:
-	visible = _left > 0.0
-	self_modulate.a = clampf(_left / fade_seconds(), 0.0, 1.0)
+	var auto := in_final_stretch()
+	visible = _left > 0.0 or auto
+	self_modulate.a = 1.0 if auto else clampf(_left / fade_seconds(), 0.0, 1.0)
 	_place()
 
 

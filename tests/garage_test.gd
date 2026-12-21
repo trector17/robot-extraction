@@ -315,23 +315,28 @@ func _run() -> void:
 		all_ok = all_ok and t.length() > 10
 	check(all_ok, "tooltips build for every stash part")
 
-	# Selected deploy map card under the stash (right column).
-	var mc: MapCard = garage.map_card
-	check(mc != null and mc.is_visible_in_tree(), "map card shows in the right column")
-	check(mc.get_parent().get_child(0) == stash and mc.get_index() > stash.get_index(), "map card sits under the stash")
-	var cur_name := String(MapDB.get_map(GameState.current_deploy_map()).get("name", "")).to_upper()
-	check(mc.title_label.text == cur_name, "map card names the selected map (%s)" % cur_name)
-	check(mc.info.text.contains("loot"), "map card lists what each zone can drop")
+	# Tyler 12/21: no permanent map card under the stash; hovering the MAP button shows it.
+	check(garage.get("map_card") == null, "no map card in the right column")
+	var mc: MapCard = garage.map_button.make_card()
+	check(mc.title_label.text == String(MapDB.get_map(GameState.current_deploy_map()).get("name", "")).to_upper(), "MAP button's hover card names the selected map")
+	check(mc.info.text.contains("loot"), "hover card lists what each zone can drop")
+	mc.free()
 	GameState.extracts = 99
 	var before := GameState.current_deploy_map()
-	mc.cycle_requested.emit(1)
+	garage.map_button.pressed.emit()
 	await _frames(1)
 	var after := GameState.current_deploy_map()
-	check(after != before and mc.title_label.text == String(MapDB.get_map(after).get("name", "")).to_upper(), "map card arrows switch the deploy map and redraw")
-	check(garage.map_button.text.contains(String(MapDB.get_map(after).get("name", ""))), "MAP button agrees with the card")
-	mc.cycle_requested.emit(-1)
+	check(after != before, "MAP button switches the deploy map")
+	var mc2: MapCard = garage.map_button.make_card()
+	check(mc2.title_label.text == String(MapDB.get_map(after).get("name", "")).to_upper(), "hover card redraws for the new map")
+	check(garage.map_button.text.contains(String(MapDB.get_map(after).get("name", ""))), "MAP button names the new map")
+	mc2.free()
+	garage.map_button.pressed.emit()
 	await _frames(1)
-	check(GameState.current_deploy_map() == before, "back arrow returns to the previous map")
+	if GameState.current_deploy_map() != before:
+		garage.map_button.pressed.emit()
+		await _frames(1)
+	check(GameState.current_deploy_map() == before, "cycling comes back around to the first map")
 	var inv: InventoryScreen = garage.open_inventory()
 	await _frames(2)
 	check(inv.find_children("*", "MapCard", true, false).is_empty(), "the inventory screen has no deploy map")

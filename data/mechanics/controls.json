@@ -75,9 +75,10 @@
     "rate": 14.0
   },
   "raid_panel": {
-    "_readme": "Raid clock panel under the compass (scripts/deploy/raid_clock_widget.gd): hidden until raid_info (Left Alt) is pressed, then shown for show_seconds and faded out over fade_seconds.",
+    "_readme": "Raid clock panel under the compass (scripts/deploy/raid_clock_widget.gd): hidden until raid_info (Left Alt) is pressed, then shown for show_seconds and faded out over fade_seconds. It also pops up by itself for the last auto_show_seconds of the raid and stays until the raid ends.",
     "show_seconds": 10.0,
-    "fade_seconds": 0.8
+    "fade_seconds": 0.8,
+    "auto_show_seconds": 30.0
   },
   "dash": {
     "speed": 19.0,

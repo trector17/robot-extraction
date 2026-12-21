@@ -1,7 +1,7 @@
 class_name MapCard
 extends PanelContainer
-## Selected deployment map, shown in the right column of the mech bay under
-## the stash. A small top-down sketch of the map (PvE yard, Red Yard band,
+## Selected deployment map, shown as the hover tooltip of the MAP button
+## (MapButton) beside LINK IN; it no longer sits under the stash. A small top-down sketch of the map (PvE yard, Red Yard band,
 ## extraction beacons, your spawn), its name and blurb, what each zone can
 ## drop, the map hazard and the Intel Table forecast. The
 ## arrows cycle through unlocked maps (same rules as the MAP button by the

@@ -181,9 +181,15 @@ func settle_container(pos: Vector3, kind: String, indoor: bool) -> Variant:
 	var r := footprint(size)
 	# Anything inside a building footprint may be swapped for a strongroom chest
 	# (LockedRoom.claim_containers), so it keeps the chest's footprint too.
+	var alt := {}
 	if indoor or not building_at(pos).is_empty():
-		r = maxf(r, footprint(kind_size(CHEST_KIND)))
-	return _settle(pos, size, r, container_reach(size), indoor, collides(kind))
+		var chest := kind_size(CHEST_KIND)
+		r = maxf(r, footprint(chest))
+		# The chest has its own Interact reach, so its approach distances differ
+		# from the container's: a marginal spot that works for one can fail for
+		# the other (a chest against a back wall was sealed off that way).
+		alt = {"r": footprint(chest), "reach": container_reach(chest)}
+	return _settle(pos, size, r, container_reach(size), indoor, collides(kind), alt)
 
 
 func settle_crate(pos: Vector3, indoor: bool) -> Variant:
@@ -191,16 +197,16 @@ func settle_crate(pos: Vector3, indoor: bool) -> Variant:
 	return _settle(pos, size, footprint(size), crate_reach(), indoor, true)
 
 
-func _settle(pos: Vector3, size: Vector3, r: float, reach: float, indoor: bool, solid: bool) -> Variant:
+func _settle(pos: Vector3, size: Vector3, r: float, reach: float, indoor: bool, solid: bool, alt: Dictionary = {}) -> Variant:
 	pos.y = _ground(pos)   # 12-18 relief: settle on the real ground, not y = 0 under a hill
 	var bld: Dictionary = building_at(pos) if indoor else {}
-	if _fits(pos, size, r, reach, bld, solid) and _keeps_neighbours(pos, r, reach, solid):
+	if _fits(pos, size, r, reach, bld, solid, alt) and _keeps_neighbours(pos, r, reach, solid, alt):
 		return pos
 	for ring in NUDGE_RINGS:
 		for k in NUDGE_DIRS:
 			var a := TAU * float(k) / float(NUDGE_DIRS)
 			var q := pos + Vector3(cos(a), 0.0, sin(a)) * ring
-			if _same_place(pos, q, bld) and _fits(q, size, r, reach, bld, solid) and _keeps_neighbours(q, r, reach, solid):
+			if _same_place(pos, q, bld) and _fits(q, size, r, reach, bld, solid, alt) and _keeps_neighbours(q, r, reach, solid, alt):
 				moved += 1
 				return q
 	dropped += 1
@@ -209,8 +215,8 @@ func _settle(pos: Vector3, size: Vector3, r: float, reach: float, indoor: bool, 
 
 ## Adds the container at `p` to `placed` if every settled neighbour it could
 ## crowd still has an approach spot (and Interact still finds it there).
-func _keeps_neighbours(p: Vector3, r: float, reach: float, solid: bool) -> bool:
-	add({"pos": p, "r": r, "reach": reach, "solid": solid})
+func _keeps_neighbours(p: Vector3, r: float, reach: float, solid: bool, alt: Dictionary = {}) -> bool:
+	add({"pos": p, "r": r, "reach": reach, "solid": solid, "alt": alt})
 	var me := placed.size() - 1
 	var near := r + robot_half.length() * 2.0
 	for i in _near(p, MAX_REACH + MAX_R + near):
@@ -222,10 +228,15 @@ func _keeps_neighbours(p: Vector3, r: float, reach: float, solid: bool) -> bool:
 		if approach_spot(o["pos"], float(o["r"]), float(o["reach"]), i) == null:
 			_pop()
 			return false
+		# an indoor container may become the strongroom chest, with its own reach
+		var oalt: Dictionary = o.get("alt", {})
+		if not oalt.is_empty() and approach_spot(o["pos"], float(oalt["r"]), float(oalt["reach"]), i) == null:
+			_pop()
+			return false
 	return true
 
 
-func _fits(p: Vector3, size: Vector3, r: float, reach: float, bld: Dictionary, solid: bool) -> bool:
+func _fits(p: Vector3, size: Vector3, r: float, reach: float, bld: Dictionary, solid: bool, alt: Dictionary = {}) -> bool:
 	if not spacing_ok(p, r):
 		return false
 	if not walkable(p, 0.5):
@@ -234,7 +245,9 @@ func _fits(p: Vector3, size: Vector3, r: float, reach: float, bld: Dictionary, s
 		return false
 	if not bld.is_empty() and not _inside(bld, p, r):
 		return false
-	return approach_spot(p, r, reach) != null
+	if approach_spot(p, r, reach) == null:
+		return false
+	return alt.is_empty() or approach_spot(p, float(alt["r"]), float(alt["reach"])) != null
 
 
 ## Indoor nudges stay in the building, outdoor ones stay out of buildings.
@@ -278,6 +291,9 @@ static func _inside(b: Dictionary, p: Vector3, margin: float) -> bool:
 ## container's own index in `placed` (verifying spawned worlds).
 func approach_spot(p: Vector3, r: float, reach: float, skip: int = -1) -> Variant:
 	var d0 := r + robot_half.y + 0.05
+	# A container inside a building is looted from inside it: a spot beyond the
+	# wall (seen through a window gap) is no approach.
+	var bld := building_at(p)
 	for k in APPROACH_DIRS:
 		var a := TAU * float(k) / float(APPROACH_DIRS)
 		var dir := Vector3(cos(a), 0.0, sin(a))
@@ -286,6 +302,9 @@ func approach_spot(p: Vector3, r: float, reach: float, skip: int = -1) -> Varian
 		while d >= d0:
 			var q := p + dir * d
 			q.y = _ground(q)
+			if not bld.is_empty() and not _inside(bld, q, 0.0):
+				d -= APPROACH_STEP
+				continue
 			if _robot_fits(q, dir, skip) and _targets(q, p, d, skip) and _sight(q, p):
 				return q
 			d -= APPROACH_STEP

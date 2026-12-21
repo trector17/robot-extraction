@@ -83,7 +83,9 @@ func _run() -> void:
 	garage.refresh_all()
 	check(garage.deploy_button.disabled, "LINK IN disabled when the fee can't be paid")
 	check(String(garage.deploy_reason.text).contains("entry fee"), "deploy line names the entry fee: %s" % garage.deploy_reason.text)
-	check(String(garage.map_card.info.text).contains("Entry fee"), "map card shows the entry fee")
+	var fee_card: MapCard = garage.map_button.make_card()
+	check(String(fee_card.info.text).contains("Entry fee"), "map card shows the entry fee")
+	fee_card.free()
 	HubState.credits = 1000
 	garage.refresh_all()
 	check(not garage.deploy_button.disabled and String(garage.deploy_button.text).contains("%d Cr" % fee), "with Credits LINK IN works and shows the fee")

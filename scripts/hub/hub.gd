@@ -401,8 +401,9 @@ func _build_environment() -> void:
 	env.sky = NightSky.make()
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.35, 0.38, 0.55)
-	env.ambient_light_energy = 0.55
+	env.ambient_light_color = Color(0.5, 0.5, 0.7)   # brighter night fill: streets must stay readable
+	env.ambient_light_energy = 1.1
+	env.tonemap_exposure = 1.3
 	env.glow_enabled = true
 	env.glow_intensity = 0.9
 	env.glow_bloom = 0.12
@@ -417,10 +418,22 @@ func _build_environment() -> void:
 	var moon := DirectionalLight3D.new()
 	moon.rotation_degrees = Vector3(-55, -30, 0)
 	moon.light_color = Color(0.6, 0.65, 0.9)
-	moon.light_energy = 0.35
+	moon.light_energy = 0.8
 	moon.shadow_enabled = true
 	add_child(moon)
 	_reflection_probes()
+	_fill_lights()
+
+
+## Soft fill lights for the two big dim interiors (casino floor, arcade), so
+## the room reads without losing its neon mood. Warm for the casino, pink for
+## the arcade. No shadows: they are only there to lift the floor.
+func _fill_lights() -> void:
+	for f in [["casino", Color(1.0, 0.82, 0.6)], ["arcade", Color(1.0, 0.7, 0.9)]]:
+		var r: Rect2 = ZONES[f[0]]
+		var l := light(self, Vector3(r.position.x + r.size.x * 0.5, 4.6, r.position.y + r.size.y * 0.5), f[1], 2.6, maxf(r.size.x, r.size.y) * 0.7)
+		l.shadow_enabled = false
+		l.name = "Fill_" + String(f[0])
 
 
 ## Baked reflection probes for the main spaces, so metal, chrome and the
@@ -462,9 +475,9 @@ func _glossy(mi: MeshInstance3D, roughness: float) -> void:
 func _build_ground() -> void:
 	# One big floor slab under the whole hub, plus edge walls so the pilot stays inside.
 	var c := BOUNDS.get_center()
-	var slab := solid_box(self, Vector3(BOUNDS.size.x + 6, 0.4, BOUNDS.size.y + 6), Vector3(c.x, -0.2, c.y), Color(0.14, 0.14, 0.16))
+	var slab := solid_box(self, Vector3(BOUNDS.size.x + 6, 0.4, BOUNDS.size.y + 6), Vector3(c.x, -0.2, c.y), Color(0.24, 0.24, 0.27))
 	_glossy(slab.get_child(1) as MeshInstance3D, 0.35)
-	var paving := RobotBuilder.add_box(self, Vector3(36, 0.02, 30), Vector3(0, 0.01, -7), Color(0.2, 0.19, 0.18))  # plaza paving
+	var paving := RobotBuilder.add_box(self, Vector3(36, 0.02, 30), Vector3(0, 0.01, -7), Color(0.32, 0.3, 0.28))  # plaza paving
 	_glossy(paving, 0.16)
 	var x0 := BOUNDS.position.x
 	var x1 := BOUNDS.end.x
@@ -504,7 +517,7 @@ func _build_ground() -> void:
 				continue   # would stand in front of the commons notice wall (districts.gd)
 			RobotBuilder.add_cylinder(self, 0.08, 4.5, Vector3(x, 2.25, z), Vector3.ZERO, Color(0.2, 0.2, 0.22))
 			RobotBuilder.add_box(self, Vector3(0.5, 0.15, 0.5), Vector3(x, 4.5, z), Color(1.0, 0.85, 0.6), true)
-			light(self, Vector3(x, 4.2, z), Color(1.0, 0.8, 0.55), 1.6, 12)
+			light(self, Vector3(x, 4.2, z), Color(1.0, 0.8, 0.55), 2.4, 14)
 
 
 func _build_base() -> void:

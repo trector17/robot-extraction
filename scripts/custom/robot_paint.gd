@@ -219,7 +219,7 @@ static func paint_tree(root: Node3D, paint: Dictionary, loadout: Dictionary = {}
 					continue
 				var mat := make_material(role, paint, fin, wear)
 				if mi.has_meta("enamel"):
-					StarterModels.coat(mat)
+					RobotModels.coat(mat)
 				mi.material_override = mat
 				# Damage tinting (Robot._tint_pivot) darkens from base_color:
 				# keep it the painted colour (WHITE for textured materials).
@@ -498,7 +498,8 @@ static func _add_decals(root: Node3D, paint: Dictionary, loadout: Dictionary) ->
 	var sz: Variant = cdata.get("size", null)
 	if sz is Array and (sz as Array).size() == 3:
 		csize = Vector3(float(sz[0]), float(sz[1]), float(sz[2]))
-	var light_frame: bool = chassis.get_meta("starter_model", "") == "light_frame"
+	var light_frame: bool = chassis.get_meta("authored_model", "") == "light_frame"
+	var mounted := chassis.has_meta("authored_model") and not light_frame
 	var emblem := String(paint.get("emblem", ""))
 	var ecol := Color.from_string(String(paint.get("emblem_color", "#f2f2f2")), Color.WHITE)
 	var tex := emblem_texture(emblem)
@@ -512,6 +513,10 @@ static func _add_decals(root: Node3D, paint: Dictionary, loadout: Dictionary) ->
 			if light_frame:
 				(q.mesh as QuadMesh).size = Vector2(0.14, 0.14)
 				q.position = Vector3(side * 0.869, 0.308, 0.08)
+			elif mounted:
+				var anchor := chassis.find_child("BadgeR" if side > 0 else "BadgeL", true, false) as Node3D
+				(q.mesh as QuadMesh).size = Vector2(0.145, 0.145)
+				q.position = anchor.position
 			chassis.add_child(q)
 		var ts := clampf(minf(csize.x * 0.55, csize.z * 0.42), 0.22, 0.6)
 		var top := _decal_quad(tex, ecol, ts)
@@ -520,12 +525,14 @@ static func _add_decals(root: Node3D, paint: Dictionary, loadout: Dictionary) ->
 		if light_frame:
 			(top.mesh as QuadMesh).size = Vector2(0.195, 0.195)
 			top.position = Vector3(0, 0.492, 0.279)
+		elif mounted:
+			(top.mesh as QuadMesh).size = Vector2(0.17, 0.17)
+			top.position = (chassis.find_child("BadgeTop", true, false) as Node3D).position
 		chassis.add_child(top)
 	var num := String(paint.get("number", "")).strip_edges().left(3)
-	if light_frame:
-		var tag := chassis.find_child("FactoryTag", true, false) as Node3D
-		if tag:
-			tag.visible = num.is_empty()
+	var tag := chassis.find_child("FactoryTag", true, false) as Node3D
+	if tag:
+		tag.visible = num.is_empty()
 	if num != "":
 		var l := Label3D.new()
 		l.name = "HullNumber"
@@ -543,6 +550,9 @@ static func _add_decals(root: Node3D, paint: Dictionary, loadout: Dictionary) ->
 		if light_frame:
 			l.pixel_size = 0.00169
 			l.position = Vector3(0, -0.196, -0.582)
+		elif tag:
+			l.position = tag.position
+			l.pixel_size = 0.00138
 		l.rotation = Vector3(0, PI, 0)
 		chassis.add_child(l)
 

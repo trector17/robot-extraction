@@ -33,7 +33,7 @@ func _run() -> void:
 		var part: Dictionary = build.slots[slot]
 		var pivot: Node3D = part.pivot
 		var old: Dictionary = reference.slots[slot]
-		check(pivot.get_meta("starter_model", "") == id and not old.pivot.has_meta("starter_model"),
+		check(pivot.get_meta("authored_model", "") == id and not old.pivot.has_meta("authored_model"),
 			"%s uses the authored model on the player and the crowd variant on enemies" % id)
 		check(part.pos == old.pos and part.shape.get_debug_mesh().get_aabb().is_equal_approx(old.shape.get_debug_mesh().get_aabb()),
 			"%s keeps its hitbox" % slot)
@@ -52,8 +52,8 @@ func _run() -> void:
 		check(coat.albedo_texture != null and coat.normal_texture != null and coat.roughness_texture != null
 			and coat.roughness_texture == coat.metallic_texture, "factory panels share a packed roughness and metal map")
 	else:
-		check(not ResourceLoader.has_cached(StarterModels.WEAR) and not ResourceLoader.has_cached(StarterModels.NORMAL)
-			and not ResourceLoader.has_cached(StarterModels.METAL_ROUGH) and not ResourceLoader.has_cached(StarterModels.ALLOY),
+		check(not ResourceLoader.has_cached(RobotModels.WEAR) and not ResourceLoader.has_cached(RobotModels.NORMAL)
+			and not ResourceLoader.has_cached(RobotModels.METAL_ROUGH) and not ResourceLoader.has_cached(RobotModels.ALLOY),
 			"Low skips loading all four detail maps")
 	check(anim.wheels.size() == 4, "four rolling assemblies")
 	anim._process(0.05)

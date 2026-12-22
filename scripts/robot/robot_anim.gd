@@ -33,11 +33,14 @@ const FAR := 70.0
 
 var root: Node3D
 var wheels: Array = []    # {node, radius}, optional steering axle
+var tracks: Array[Track] = []
 var hips: Array = []      # {hip, knee?, foot?, phase, kind}
 var bobbers: Array = []   # Node3D
 var flames: Array = []    # MeshInstance3D
 var spinners: Array = []  # {node, axis, speed, optional slot}
-var bolts: Dictionary = {}  # weapon slot -> {node, rest}
+var bolts: Dictionary = {}  # weapon slot -> {node, rest, optional stroke}
+var chains: Array[Dictionary] = []  # {slot, belt, boost}
+var jaws: Array[Dictionary] = []  # {slot, node, rest, bend}
 var pulses: Array = []    # MeshInstance3D (emissive)
 
 # --- C54 combat body language (see header)
@@ -214,8 +217,14 @@ func _process(delta: float) -> void:
 	for w in wheels:
 		if not is_instance_valid(w["node"]):
 			continue
-		var rolling := _steer(w, lateral, delta) if w.has("axle") else _speed
+		var rolling := _steer(w, lateral, delta) if w.has("axle") else _speed + _turn * float(w.get("track_x", 0.0))
 		(w["node"] as Node3D).rotate_x(-rolling * delta / maxf(0.05, float(w["radius"])))
+	if _near:
+		for track in tracks:
+			track.advance((_speed + _turn * track.x) * delta)
+		for chain in chains:
+			(chain.belt as Track).advance((0.145 + float(chain.boost)) * delta)
+			chain.boost = move_toward(float(chain.boost), 0.0, 4.8 * delta)
 	var stride := clampf(abs_speed / 5.0, 0.0, 1.0)
 	# Stride-matched: the gait clock runs so a planted foot keeps pace with
 	# the ground (capped for very fast bots).
@@ -273,6 +282,10 @@ func _process(delta: float) -> void:
 			speed += float(sp.boost)
 			sp.boost = move_toward(float(sp.boost), 0.0, 26.0 * delta)
 		(sp["node"] as Node3D).rotate_object_local(sp["axis"], speed * delta)
+	for jaw in jaws:
+		if is_instance_valid(jaw.node) and float(jaw.bend) != 0.0:
+			jaw.bend = move_toward(float(jaw.bend), 0.0, 1.28 * delta)
+			(jaw.node as Node3D).basis = (jaw.rest as Basis) * Basis(Vector3.RIGHT, float(jaw.bend))
 	for slot in bolts:
 		var bolt: Dictionary = bolts[slot]
 		if is_instance_valid(bolt.node):
@@ -320,7 +333,8 @@ func _bind_combat() -> void:
 	if n == null:
 		return   # garage turntable, shop shelf, arena playback dummy
 	_bot = n as Robot
-	if not bolts.is_empty() or spinners.any(func(sp: Dictionary) -> bool: return sp.has("slot")):
+	if not bolts.is_empty() or not chains.is_empty() or not jaws.is_empty() or \
+			spinners.any(func(sp: Dictionary) -> bool: return sp.has("slot")):
 		_bot.weapon_fired.connect(_cycle_weapon)
 	_pilot = _bot.has_method("input_active")
 	_root_rest = root.transform   # provisional: re-read at the first flinch/topple
@@ -877,7 +891,14 @@ func _cycle_weapon(slot: String, _from: Vector3, _to: Vector3) -> void:
 	if not _near or _topple_t >= 0.0:
 		return
 	if bolts.has(slot) and is_instance_valid(bolts[slot].node):
-		(bolts[slot].node as Node3D).position.z = float(bolts[slot].rest) + 0.097 * _motion_scale()
+		var bolt: Dictionary = bolts[slot]
+		(bolt.node as Node3D).position.z = float(bolt.rest) + float(bolt.get("stroke", 0.097)) * _motion_scale()
+	for chain in chains:
+		if chain.slot == slot:
+			chain.boost = 2.08 * _motion_scale()
+	for jaw in jaws:
+		if jaw.slot == slot:
+			jaw.bend = -0.211 * _motion_scale()
 	for sp in spinners:
 		if sp.get("slot", "") == slot:
 			sp.boost = 13.0 * _motion_scale()
@@ -922,3 +943,41 @@ func weapon_kick(slot: String, depth: float, melee: bool) -> void:
 	_kick_pv[i] += pitch_v
 	_kick_y[i] += yaw
 	_kick_yv[i] += yaw_v
+
+
+## One belt, with the upper run travelling forward and ground contact
+## travelling backward. The first shoe sits above the rear roller at rest.
+## Both sides use the velocity at the axle, including on pivot turns.
+class Track:
+	var shoes: Array[Node3D] = []
+	var x: float
+	var run: float
+	var radius: float
+	var length: float
+	var travel := 0.0
+
+	func _init(bogie: Node3D) -> void:
+		x = bogie.position.x
+		for shoe in bogie.find_children("Shoe*", "Node3D", false, false):
+			shoes.append(shoe)
+			for mesh in shoe.get_children():
+				mesh.set_meta("lod_detail", true)
+		shoes.sort_custom(func(a: Node3D, b: Node3D) -> bool: return String(a.name) < String(b.name))
+		run = shoes[0].position.z
+		radius = shoes[0].position.y
+		length = 4.0 * run + TAU * radius
+
+	func advance(distance: float) -> void:
+		if absf(distance) < 0.00001 or not is_instance_valid(shoes[0]):
+			return
+		travel = fposmod(travel + distance, length)
+		var half := length * 0.5
+		for i in shoes.size():
+			var d := fposmod(travel + length * i / shoes.size(), length)
+			var reverse := d >= half
+			if reverse:
+				d -= half
+			var angle := maxf(0.0, (d - 2.0 * run) / radius)
+			var z := run - minf(d, 2.0 * run) - radius * sin(angle)
+			var pos := Vector3(0.0, radius * cos(angle), z)
+			shoes[i].transform = Transform3D(Basis(Vector3.RIGHT, -angle - (PI if reverse else 0.0)), -pos if reverse else pos)

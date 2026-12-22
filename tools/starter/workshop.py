@@ -251,6 +251,7 @@ def stencil(label, pos, sz, m, face="front"):
         "side": (pi / 2, 0, pi / 2),
         "other": (pi / 2, 0, -pi / 2),
         "top": (0, 0, pi),
+        "board": (0, 0, 0),
     }[face]
     finish(o, m)
 
@@ -314,7 +315,7 @@ def bake(groups, use_ao):
                 colors.data[v.index].color = (*(c * ao for c in rgb), 1.0)
 
 
-def export(name, use_ao=True):
+def export(name, use_ao=True, link_instances=None):
     # Collapse the modelling pieces into ONE render surface per finish
     # per rigid joint. Keep the joint transforms for animation in Godot.
     bpy.ops.object.select_all(action="DESELECT")
@@ -368,6 +369,8 @@ def export(name, use_ao=True):
                     duplicate(child, copy)
 
             duplicate(src, ax)
+    if link_instances:
+        link_instances()
     bpy.context.view_layer.update()
     print("MODEL", name, total, "unique triangles,", len(groups), "unique surfaces", flush=True)
     path = OUT / (name + ".glb")

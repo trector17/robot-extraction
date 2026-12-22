@@ -70,7 +70,7 @@ pieces by finish within each moving assembly, and links the four wheel
 meshes. The highest-detail rig has 110,108 triangles across 83 mesh
 instances and 56 unique meshes. Smaller versions are selected by Godot.
 
-[`StarterModels`](../../scripts/robot/starter_models.gd) selects parts by
+[`RobotModels`](../../scripts/robot/robot_models.gd) selects parts by
 ID for the player and individual part previews. Enemy builds retain their
 procedural variants. Each mesh has one surface with a shared mesh resource
 and a local material override. Helmet optics, fixed metal, stencils, rubber

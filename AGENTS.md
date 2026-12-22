@@ -1,0 +1,136 @@
+# AGENTS.md: how we work on Scrapline Foundry
+
+Read this before changing anything. It is the working process and the standing rules the project owner has set. Any coding agent (Claude Code, Codex, others) should follow it. For a human guide to running the game from source, see [docs/DEVELOPING.md](docs/DEVELOPING.md). For the game itself, see [README.md](README.md).
+
+**Precedence:** an instruction from the project owner in the current task beats this file. Where two rules here conflict, the one marked as newer or more specific wins. Items marked **Open** are undecided: don't decide them yourself, ask.
+
+## 1. The project in one paragraph
+
+A robot extraction game in **Godot 4.8 (standard build, GDScript only)**. A human pilot walks a hub city, remote-pilots a robot built from salvaged parts into a scrapyard raid, fights, loots, and extracts before the raid clock closes the exits, or loses the haul. Loop: build bot, deploy, salvage, extract or lose, upgrade. Design areas: robot builder, loot, deployment (maps, Red Yard PvP zone, rivals), hub (plaza, arena, casino, vendors, pilot bay), mechanics (gadgets, events, progression). Deeper docs live in `docs/`.
+
+## 2. Where work happens
+
+1. **Do game work in a cloud or CI-less checkout of this GitHub repo only.** Never work in a personal folder with a loose copy of the game. Saves stay on the player's machine and are never committed.
+2. **One branch per task**, named `claude/<topic>-<id>` or similar, cut from the latest `main`.
+3. **Open a draft PR** when you push. Keep each PR to one subject.
+4. **Never push to a branch whose PR has already merged.** Commits there never reach `main`. Restart from `main` on a new branch and open a new PR.
+5. If a push is rejected because the remote branch has commits you lack, fetch and merge them. Don't force-push.
+6. **Don't merge your own PR.** A separate reviewer role reviews and merges (section 4). If your PR is already marked ready, tell the reviewer before you push more commits to it.
+7. Don't commit secrets, save files, usernames, absolute personal paths, private links, or billing/usage details. The repo is public.
+8. Players test by downloading the release zip (see section 8). They do not run Godot. Don't ask a player to open the editor or import the project.
+
+## 3. How to run the build in parallel (usage rules)
+
+Usage is limited and has been burned before by wide parallel runs. Be economical.
+
+- **Plan and review on a stronger model; build on a cheaper one.** If your environment lets you pick, build on the cheaper model.
+- **At most 3 to 4 build tasks at once.** Each task works its items one after another. Use a subagent only for a truly separate, large piece of work, not to split a small change.
+- **Give each task a short brief scoped to its own area.** Don't hand it the whole backlog.
+- **Run only targeted tests while building** (the suites for what you changed). The reviewer runs the full suite once per batch (section 4).
+- **Report once, when finished** (or when blocked). Don't poll PRs. Wait for an event or the next message.
+- Keep a backlog of deferred items. Never silently drop an unfinished item. When you ship one, update the backlog entry.
+- When a result says what changed, say it in plain player terms first, then the technical detail.
+
+## 4. Review and merge process
+
+Reviewing happens in batches, not PR by PR.
+
+1. Build tasks finish. The reviewer waits until **every task in the batch has finished**.
+2. The reviewer reads each PR's diff for approach and bugs, then merges all of them onto **one integration branch**. When two PRs touch the same files, merge them in dependency order (for example, the PR that renumbers tiers before the PR that adds content to the new tiers). Open PRs stacked on another PR's branch merge after the one they stack on.
+3. Run the **full suite once** on the integration branch. Bisect only if something fails.
+4. Merge the integration PR to `main`. GitHub marks the included PRs merged. Draft PRs must be marked ready before the API will merge them.
+5. If the repo has an automated code-review bot, wait for its review to finish before merging, then verify each finding by hand and send the real ones to the PR's owner. Passing tests alone has missed real bugs before.
+6. After a batch lands, publish a **player-facing "what changed" page** (areas touched, what to try first, known issues) with about 8 to 12 in-game screenshots, plus updated release notes (section 8).
+7. A docs-only PR needs no batch. The reviewer may merge it at any time.
+
+## 5. Automation and CI
+
+- **No GitHub Actions minutes remain, and the project owner does not want GitHub to take any automatic action.** Do not add workflows that run on push, PR, or schedule. Do not add Windows runners (they cost double). Existing workflows (`smoke-test.yml`, `playtest-build.yml`) are **manual dispatch only**. Leave them that way.
+- Review, testing, and merging are done by agents, with headless Godot, not by GitHub CI. A PR will show no CI checks. That is expected. A CI job that fails in about a second with no steps means a billing block, not a code failure.
+- Cloud sessions typically cannot create or edit GitHub releases or re-run workflows (the API answers 403). Don't spend time working around it. See section 8.
+
+## 6. Testing rules
+
+- **Always run Godot headless** (`--headless`). Never open a visible or focus-stealing window, because players and maintainers are often playing on the same machine.
+- Setup in a fresh cloud box: download `Godot_v4.8-stable_linux.x86_64.zip` from `github.com/godotengine/godot-builds` releases, then run `godot --headless --path . --import` once. Run `--import` again after any checkout that adds a `class_name`, or tests fail with parse errors.
+- The full suite is `bash tests/run_all.sh <path-to-godot>`. It runs every `tests/*_test.tscn` (well over 100 suites, 10 or more minutes, 180 s timeout per suite). Run it in the background.
+- Build **targeted tests** for your change and run only those. For a failing suite, re-run only that suite while you fix it. Don't re-run a suite that already passed if no file changed.
+- **Wipe stale test state before a full local run** and before judging a failure: Godot's `app_userdata/<project>/` folder (settings, save, hub and arena rating JSON). Leftover state has caused false failures.
+- `--import` leaves untracked `*.uid` files that can block merges. Run `git clean -f -- '*.uid'` before merging locally.
+- **Load flakes are known**: `c84`, `garage`, `hud_layering`, `raid_container_reach`, `raid_water_shot`, `deploy_test`, `companion_test`, and `hub_test` "a pilot figure walks to the chair" have each failed only under load and passed alone. Re-run a failure alone before treating it as real. A flake that shows up repeatedly needs a root-cause fix in its own PR, not a retry.
+- A common flake cause: tests that `await physics_frame` and then check state set in `_process`. `process_frame` fires before `_process`, so await two `process_frame`s.
+- **After adding or rebalancing parts**, recalibrate the shipped arena ratings: run `tests/arena_calibrate.tscn` headless (a few minutes) and commit `data/hub/arena_ratings.json`. Otherwise `hub_test` fails on stale ratings.
+- To bisect while a suite runs, use a git worktree with its own `XDG_DATA_HOME`.
+
+## 7. Screenshots
+
+- **Do not attach screenshots to routine updates or PRs unless asked.** Exceptions: the batch "what changed" page and the release notes (sections 4 and 8).
+- Render off-screen in the cloud, never on a visible display:
+  `VK_ICD_FILENAMES=/opt/lavapipe/lvp_icd.json xvfb-run -a -s "-screen 0 1600x900x24" godot --path . --resolution 1280x720 res://tests/<x>_shots.tscn -- --dir=OUT`
+- Ready-made scenes: `tests/visual/showcase.tscn` (`--scene=hub|robots|deploy`, `--pilot=x,y,z`), `tests/visual/parts_sheet.tscn` (`--slot=` or `--ids=a,b`), `tests/visual/sign_shots.tscn`, and the `tests/*_shots.tscn` scenes. `tests/visual/shoot_all.sh` renders a set. Effects shorter than about 0.5 s are too fast for the software renderer to catch.
+- Convert to JPEG (about 960 px, q80) before committing.
+
+## 8. Releases and playtest builds
+
+- Players get the game from the latest GitHub release: `releases/latest/download/Scrapline-Windows.zip` (a single `Scrapline.exe`). The README quick-playtest section links it. Keep Godot steps in `docs/DEVELOPING.md`, not the README.
+- **Every time the playtest zip is rebuilt, the release page must say what's new and what to expect, with example in-game screenshots.** Use player terms. No usernames, local paths, or private links.
+- Commit the notes and the screenshots to `docs/release-notes/<date>/NOTES.md` plus JPEGs, via a PR. Images then resolve at `raw.githubusercontent.com/trector17/robot-extraction/main/docs/release-notes/<date>/<file>.jpg`.
+- Build the zip locally, name it `Scrapline-Windows.zip`, and make sure the build contains no saves, secrets, or usernames. Windows export needs the Godot 4.8 export templates, and `export_presets.cfg` defines the "Windows Desktop" preset.
+- If your session cannot edit releases, hand the notes and zip to whoever can publish them (a session with release access, or the maintainer), say so plainly in your report, and don't claim it is published.
+
+## 9. Design rules the owner has set
+
+These are decisions, not suggestions. Don't undo them. Change one only if the owner asks.
+
+**Game structure**
+- Raids: a PvE outer zone plus a harder PvP **Red Yard** with high-tier loot. **Entering the Red Yard is one way.** You must extract from it (call-in lift). Shared rule code: `scripts/deploy/run_guard.gd`.
+- **Raid clock:** outer extracts close one by one, then only Red Yard lifts remain, then the link is severed at 0:00 (zone death rule). Quitting mid-run counts as a severed link.
+- Raids must not cycle through every weather. A raid is mostly steady, sometimes one front, rarely changeable. Day/night is slow: a raid ends at golden hour or dusk, never in full dark.
+- Keep enemy density low near spawn. There is a safe ring with a no-line-of-sight grace period.
+- Crate-only extraction pads lift **only the crate** to base storage and never extract the pilot. Every raid has a crate lift. Carrying a crate must not disable either arm.
+- Maps must not read as big squares. They need terrain (cliffs, canals, hills, set pieces) and levels (stairs, hangars). Place random props only after checking walkability.
+- Robot arena: open robot combat with any weapon type, async builds, with betting. **In-game currency only.** **Open:** the owner has not signed off on any real-money gambling. Don't add it.
+- Junkyard bots are free, weak loadouts for broke players. They can strip fallen bots and keep the parts on extract.
+- Destroyed parts drop worn on wrecks. Wrecks accept stashed cargo. Empty containers and wrecks are removed.
+- A saved loadout hides its parts from inventory only if its slot has a built storage bay.
+
+**Loot and economy**
+- **Rarity = part tier**, one axis: 0 Junk grey, 1 Scrap white, 2 Standard green, 3 Refined blue, 4 Legendary orange, 5 Mystic red. Use `Loot.tier_color` and `PartDB.TIER_NAMES`. Never hard-code colors or names. Loot tables name tiers, not parts. Affixes start at Refined.
+- **Rarity must change an item's look**, not just its background color. Higher rarity means a progressively more unique, higher-quality model. **No two parts of the same slot and rarity may look the same**, and Legendary and Mystic need genuinely new designs, never a reshade. `tests/part_looks_test.tscn` enforces it. Add a `look` field if a new part needs a distinct silhouette. Don't repurpose `type`, `model`, or `style` for visuals.
+- **Crate rarity is separate** from part tier: 5 crate tiers (Rust green, Steel blue, Cipher purple, Encrypted orange, Null red). Use `LockedCrate.crate_color(t)`.
+- **Keys and crate tools open only their own tier** (exact match). Higher ones are never spent on lower doors.
+- Inventory is a list of **part instances**. Use `GameState.add_part`, `remove_part`, `instances_of`. Never index `GameState.inventory[id]`.
+- Chassis sets cargo capacity. A looted chassis in inventory is a nested container you can open.
+- Two economy profiles: **Free Play** (playtest bankroll, `data/playtest.json`) and **Career** (real economy, starts at 750 Credits). Tune the career curve with the sim tools, not by hand-waving.
+- Fame is a kept rank that unlocks things. Selling and cracking crates happen in the hub.
+
+**Look and feel**
+- **Every asset gets real detail** (hinges, latches, labels, wear, distinct silhouettes), not plain boxes. Every surface and part uses **varied materials** from the shared families, not one grime texture. Use `SurfaceMats.family(...)`, `SurfaceMats.detail_family`, `RobotBuilder.make_mat`. New map code must pick a family. Opt a mesh out of the auto surface pass with meta `no_auto_surface`.
+- Reuse the shared visual helpers instead of re-rolling: `PostFX`, `SurfaceMats`, `MeshKit.bevel_box`, `VfxKit`, `RobotAnim`, `PartLooks`, `TierStyle`.
+- **Signs:** build board lettering with `SignKit.on_board(...)` in `scripts/visual/sign_kit.gd`. Text must fit and face the board, single-sided, never billboarded. Signs must never be blocked by posts, pipes or lamps. `tests/sign_test.tscn` checks it. Keep walkways clear of decor.
+- Heads are a fully separate part. Chassis models never include a head.
+- **Hub is in-world, not popup UI.** Prefer camera pans, physical chips and clickable 3D props. Exception: vendors use a trader-style screen (goods grid plus stash grid, buy/sell/buyback). Hub is a district map. Vendor Row is separate freestanding shops.
+- **Raid UI stays out of the screen center.** Alerts, banners, and the low-time warning go to an edge or a small top lane, never over the middle during a fight. New raid UI follows this.
+- **Enemy overhead tags and markers show only during Echo Ping** (wreck, bounty and hauler tags are always on). Per-frame visuals on enemies must not depend on `_process` of a sleeping bot.
+- The player's companion is untouchable and never targeted.
+- Optic zoom goes up to 4x. The raid clock box shows on demand and auto-shows for the last 30 seconds.
+
+**Onboarding (in progress)**
+- A new player must not face every system at once. Introduce mechanics gradually: staged mech bay tabs, a short first training with a per-tab intro, a staged first-raid HUD, and a simple hub arrival. Treat any new always-on UI as something that needs a stage in that ramp.
+
+## 10. Code conventions
+
+- Data first: tuning lives in `data/**/*.json` (loot, maps, economy, heat, home base, hub). Prefer a data change to a code change. Loot and builder JSON files merge by section, so add a new file rather than edit a shared one.
+- New autoloads and `class_name` scripts need `--import` before tests see them.
+- Hub modules auto-load from `scripts/hub/modules/`. Tables and machines must settle or refund chips in `_exit_tree`.
+- Changing a save format: bump its save version and migrate old saves.
+- Every feature ships with a test (`tests/<name>_test.tscn`) and, if it has visuals, a shots scene. Update the relevant doc in `docs/` when you change a system's contract.
+- Deployment interfaces: `docs/deployment-interfaces.md`. Dev tools (F10 panel, ops dashboard): `docs/DEV_TOOLS.md`. Playtest profiles: `docs/PLAYTESTING.md`.
+
+## 11. Doing it well
+
+- **Say what you did, and what you didn't.** If a test fails, report the output. If you skipped a step, say so. Don't call something done unless you verified it.
+- When a request can be read two ways, start on the likelier reading and state which you chose.
+- Prefer steps that can be undone. Ask before anything that can't: changes to production, bulk deletes, anything sent outside the repo.
+- Unsure about a design question that changes the game's direction? Ask the owner once, with a recommendation, and keep working on the recommended option meanwhile.
+- When you learn a rule that a future agent would otherwise have to ask again, add it to this file in your PR.

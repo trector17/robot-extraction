@@ -108,6 +108,8 @@ const LEAN_SPEED := 0.016          # forward lean (rad) per m/s, legged bots
 const LEAN_ACCEL := 0.011          # surge lean (rad) per m/s^2
 const LEAN_TURN := 0.05            # bank (rad) per rad/s of turning
 const LEAN_MAX := 0.15
+const DASH_LEAN := 0.42            # body pitch / roll (rad) into a dash
+const DASH_FLAME := 2.4            # thruster flame stretch while dashing
 const HOVER_TILT := 1.8            # hover skirts tilt this much more than the body
 const BREATH_RATE := 1.7           # rad/s
 const BREATH_AMP := 0.012          # metres
@@ -234,8 +236,11 @@ func _process(delta: float) -> void:
 			if not _rest_rot.has(bn):
 				_rest_rot[bn] = bn.rotation
 			bn.rotation = (_rest_rot[bn] as Vector3) + Vector3(_lean.x, 0.0, _lean.y) * HOVER_TILT
+	var dash_on := _dashing()
 	for f in flames:
 		var s := randf_range(0.8, 1.2) * (1.0 + stride * 0.4)
+		if dash_on:
+			s *= DASH_FLAME   # afterburner: the thrusters flare for the burst
 		(f as Node3D).scale = Vector3(1.0, s, 1.0)
 	for sp in spinners:
 		if not is_instance_valid(sp["node"]):
@@ -382,7 +387,7 @@ func _combat_step(delta: float) -> void:
 	var head_yaw := clampf(_aim_yaw * _aim_w - torso + _scan.x * idle, -HEAD_MAX_YAW, HEAD_MAX_YAW)
 	var head_pitch := _aim_pitch * _aim_w + _scan.y * idle
 	var s := _motion_scale()
-	var lean := _lean.limit_length(LEAN_MAX) * s
+	var lean := _lean.limit_length(DASH_LEAN) * s
 	var bob := _bob * s
 	var body := Vector3(lean.x, torso + _twist * s, lean.y)
 	var bb := Basis.from_euler(body)
@@ -749,12 +754,19 @@ func _body_motion(delta: float, stride: float, abs_speed: float) -> void:
 		_:
 			bob.y = (sin(_t * 19.0) + sin(_t * 27.3)) * 0.0025 * moving
 			lean.x *= 0.7
+	if _dashing():
+		# The whole body throws itself into the dash: pitch over the way it is
+		# heading, roll into a sideways burst (springs smooth the on / off).
+		var dd := root.global_transform.basis.inverse() * (_bot.get("dash_dir") as Vector3)
+		lean = Vector2(DASH_LEAN * dd.z, -DASH_LEAN * 0.8 * dd.x)
+		bob.y -= 0.05
 	_hip_drop = drop
 	if _pv_legs:
 		_pv_legs.position = _legs_rest - Vector3(0.0, drop, 0.0)
 	bob.y += -drop + sin(_t * BREATH_RATE) * BREATH_AMP * (1.0 - stride)
 	_bob_want = bob
-	_lean_want = Vector2(clampf(lean.x, -LEAN_MAX, LEAN_MAX), clampf(lean.y, -LEAN_MAX, LEAN_MAX))
+	var lean_cap := DASH_LEAN if _dashing() else LEAN_MAX
+	_lean_want = Vector2(clampf(lean.x, -lean_cap, lean_cap), clampf(lean.y, -lean_cap, lean_cap))
 	# Idle look-around (AI only: the pilot's head is the camera's business).
 	if _pilot:
 		return
@@ -779,6 +791,11 @@ func _body_rest() -> void:
 	_hip_drop = 0.0
 	if _pv_legs:
 		_pv_legs.position = _legs_rest
+
+
+## The pilot's bot is mid-dash (PlayerRobot.is_dashing).
+func _dashing() -> bool:
+	return _pilot and _bot != null and _bot.has_method("is_dashing") and bool(_bot.call("is_dashing"))
 
 
 func _motion_scale() -> float:

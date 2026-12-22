@@ -46,7 +46,14 @@
     "tp_height": 0.9,
     "transition_time": 0.35,
     "boost_fov": 8.0,
-    "dash_fov": 14.0,
+    "dash_fov": 9.0,
+    "dash_attack": 9.0,
+    "dash_release": 3.2,
+    "dash_lag": 1.3,
+    "dash_lunge": 0.3,
+    "dash_roll": 0.075,
+    "dash_dip": 0.025,
+    "dash_lines": 1.0,
     "fov_lerp": 7.0,
     "recoil_per_damage": 0.0016,
     "recoil_per_heat": 0.0022,
@@ -81,14 +88,16 @@
     "auto_show_seconds": 30.0
   },
   "dash": {
-    "speed": 19.0,
-    "duration": 0.18,
+    "_readme": "Space. A burst that starts at `speed` m/s and eases down (quadratic) to `end_frac` of it over `duration` s, then hands over to normal momentum, so a dash covers about 5 m. Camera: camera.dash_* keys. Look: scripts/fx/dash_fx.gd and RobotAnim's dash lean.",
+    "speed": 30.0,
+    "duration": 0.32,
+    "end_frac": 0.25,
     "heat": 22.0,
     "cooldown": 1.2
   },
   "graze": {
     "_readme": "C72 (scripts/combat/dash_guard.gd): the first `window` seconds of a dash are a graze window. Hostile weapon hits (bullets, beams, slugs, melee swings) pass through with no damage, knockback or stagger. The first graze of each dash refunds heat_refund heat and charges Overdrive as if charge_damage points had been dealt (CoreAbility.add_charge caps apply).",
-    "window": 0.12,
+    "window": 0.16,
     "heat_refund": 10.0,
     "charge_damage": 30.0
   },

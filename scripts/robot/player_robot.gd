@@ -66,7 +66,9 @@ var loco: Dictionary = {}
 var boosting: bool = false
 var dash_timer: float = 0.0
 var dash_cooldown_left: float = 0.0
-var dash_velocity := Vector3.ZERO
+var dash_velocity := Vector3.ZERO   ## PEAK dash velocity; the burst eases down from it (see dash_speed_factor)
+var dash_total: float = 0.0         ## length of the current dash, seconds
+var dash_dir := Vector3.ZERO        ## unit world direction of the last dash
 var aim_friction: float = 1.0
 var last_aim_point := Vector3.ZERO
 ## C69 melee magnetism: the hostile the last swing bent toward (reticle
@@ -110,6 +112,7 @@ func _ready() -> void:
 		GadgetBelt.attach(self)  # gadgets: belt slots 1-4 (scripts/gadgets/gadget_belt.gd)
 	CoreAbility.attach(self)  # abilities: core Overdrive ability on C (scripts/abilities/core_ability.gd)
 	PadChords.attach(self)  # C34: pad View layer (tap = ability, View + D-pad = gadget slots)
+	DashFx.attach(self)  # dash look: dust, light ribbon (scripts/fx/dash_fx.gd)
 	DashGuard.attach(self)  # C72: dash graze + melee guard (scripts/combat/dash_guard.gd)
 
 	damaged.connect(_on_damaged_feel)
@@ -287,7 +290,9 @@ func _move(delta: float, input: Vector2, active: bool) -> void:
 		dash_timer = 0.0  # stagger or overheat shutdown cancels the dash
 	if dash_timer > 0.0:
 		dash_timer -= delta
-		cur = dash_velocity
+		# A real dash: full burst off the line, easing down into a slide that
+		# hands over to normal momentum (no hard stop, no teleport).
+		cur = dash_velocity * dash_speed_factor(dash_progress())
 	else:
 		var target := dir * speed
 		var rate := float(loco.get("accel", ACCEL)) if target.length_squared() > 0.01 else float(loco.get("decel", ACCEL))
@@ -333,15 +338,17 @@ func try_dash(input: Vector2 = Vector2.ZERO) -> bool:
 	if dir.length() < MOVING_SPEED:
 		dir = Basis(Vector3.UP, yaw) * Vector3.FORWARD
 	dir = dir.normalized()
-	var spd := ControlsConfig.num("dash", "speed", 19.0) * float(loco.get("dash_mult", 1.0)) * ModFx.dash_speed_mult(self)
+	var spd := ControlsConfig.num("dash", "speed", 32.0) * float(loco.get("dash_mult", 1.0)) * ModFx.dash_speed_mult(self)
 	if parts.has("legs") and parts["legs"]["destroyed"]:
 		spd *= LEGS_DESTROYED_SPEED
 	dash_velocity = dir * spd
-	dash_timer = ControlsConfig.num("dash", "duration", 0.18)
+	dash_dir = dir
+	dash_total = maxf(0.05, ControlsConfig.num("dash", "duration", 0.32))
+	dash_timer = dash_total
 	dash_cooldown_left = ControlsConfig.num("dash", "cooldown", 1.2) * Perks.mult("dash_cooldown") * float(loco.get("dash_cooldown_mult", 1.0))  # progression: Quick Thrusters; legs: jump jacks
 	add_heat(ControlsConfig.num("dash", "heat", 22.0) * float(loco.get("dash_heat_mult", 1.0)) * ModFx.dash_heat_mult(self) * float(stats.get("move_heat", 1.0)))
 	if pilot_cam:
-		pilot_cam.dash_kick()
+		pilot_cam.dash_kick(dir, dash_total * 0.85)
 		pilot_cam.add_trauma(0.18)
 	PadInputScript.rumble(0.3, 0.2, 0.15)
 	dashed.emit(dir)
@@ -350,6 +357,21 @@ func try_dash(input: Vector2 = Vector2.ZERO) -> bool:
 
 func is_dashing() -> bool:
 	return dash_timer > 0.0
+
+
+## 0 at the start of a dash, 1 at its end (1 when not dashing).
+func dash_progress() -> float:
+	if dash_timer <= 0.0 or dash_total <= 0.0:
+		return 1.0
+	return clampf(1.0 - dash_timer / dash_total, 0.0, 1.0)
+
+
+## Share of the peak dash speed at progress u (0..1): full burst at the
+## start, easing out to `end_frac` of peak (about run speed) at the end.
+static func dash_speed_factor(u: float) -> float:
+	var end_frac := ControlsConfig.num("dash", "end_frac", 0.25)
+	var k := 1.0 - clampf(u, 0.0, 1.0)
+	return end_frac + (1.0 - end_frac) * k * k
 
 
 func _update_camera_rig(delta: float) -> void:
@@ -363,7 +385,7 @@ func _update_camera_rig(delta: float) -> void:
 	var floor_p := _pitch_min()
 	if pitch < floor_p:
 		pitch = move_toward(pitch, floor_p, 3.0 * delta)
-	pilot_cam.update_view(delta, yaw, pitch, h_speed, boosting or is_dashing())
+	pilot_cam.update_view(delta, yaw, pitch, h_speed, boosting)  # the dash has its own camera feel (PilotCamera.dash_kick)
 
 
 ## World point under the crosshair (screen centre). The ray starts at the

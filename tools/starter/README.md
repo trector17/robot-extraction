@@ -2,7 +2,8 @@
 
 The six game models and four shared 2048 × 2048 textures live in
 [`art/robots/starter`](../../art/robots/starter/). The game loads the GLBs
-directly. Blender is needed only to change the source models.
+directly. Blender is needed only to change the source models. See the
+[catalog guide](../catalog/README.md) for the other 234 parts and the Parts Lab.
 
 ## Run the playtest
 

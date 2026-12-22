@@ -59,6 +59,9 @@ var _speed_lines: SpeedLines = null
 var _droop: float = 0.0
 var _time: float = 0.0
 var _noise := FastNoiseLite.new()
+var _lat_now: float = -1.0            # current third-person sideways offset (shrinks at walls)
+var _probe_fp := SphereShape3D.new()  # camera clearance probes (see _clamp_to_world)
+var _probe_tp := SphereShape3D.new()
 
 
 func setup(p_robot: Robot) -> void:
@@ -87,6 +90,9 @@ func setup(p_robot: Robot) -> void:
 	var probe := SphereShape3D.new()
 	probe.radius = 0.3
 	spring.shape = probe
+	spring.margin = 0.1
+	_probe_fp.radius = _c("fp_wall_clearance", 0.12)
+	_probe_tp.radius = _c("tp_wall_clearance", 0.3)
 	spring.position = Vector3(tp_lateral, 0, 0)
 	tp_pitch.add_child(spring)
 	tp_anchor = Node3D.new()
@@ -249,6 +255,7 @@ func update_view(delta: float, yaw: float, pitch: float, h_speed: float, boostin
 	var dash_lag := -_dash_dir * (_c("dash_lag", 1.3) * dash_e)
 	tp_yaw.global_position = robot.global_position + Vector3(0, robot.chest_height + _c("tp_height", 0.9), 0) + dash_lag
 	tp_yaw.rotation = Vector3(0, yaw, 0)
+	spring.position.x = _free_lateral(delta, yaw)
 	tp_pitch.rotation = Vector3(minf(pitch, ControlsConfig.num("input", "tp_pitch_max", 0.55)), 0, 0)
 	var tp_xf := tp_anchor.global_transform
 
@@ -295,6 +302,7 @@ func update_view(delta: float, yaw: float, pitch: float, h_speed: float, boostin
 	view.basis = view.basis * local_rot
 	var offset := Vector3(sh_pos.x + d_side * _c("dash_lunge", 0.3) * 0.6 * dash_e * fp_w, sh_pos.y + bob.x - droop * _c("droop_drop", 0.18), -_punch - d_fwd * _c("dash_lunge", 0.3) * dash_e * fp_w)
 	view.origin += view.basis * offset
+	view.origin = _clamp_to_world(view.origin, s)
 	camera.global_transform = view
 
 	# FOV punch
@@ -314,6 +322,56 @@ func _tick_speed_lines(e: float) -> void:
 		_speed_lines = SpeedLines.new()
 		add_child(_speed_lines)
 	_speed_lines.set_intensity(e * _c("dash_lines", 1.0) / maxf(zoom, 1.0))
+
+
+## The drone feed sits tp_lateral to the side of the robot so the crosshair
+## clears its body. Pressed against a wall that offset lands on the far side
+## of it (you saw into the building), so shorten it to the free room beside
+## the robot. It shrinks at once but grows back smoothly.
+func _free_lateral(delta: float, yaw: float) -> float:
+	var want := tp_lateral
+	var origin := tp_yaw.global_position
+	var side := Basis(Vector3.UP, yaw).x * signf(tp_lateral)
+	var margin := _probe_tp.radius + 0.1
+	var hit := _ray(origin, origin + side * (tp_lateral + margin))
+	if not hit.is_empty():
+		want = clampf(origin.distance_to(hit["position"]) - margin, 0.0, tp_lateral)
+	if _lat_now < 0.0:
+		_lat_now = want
+	elif want < _lat_now:
+		_lat_now = want
+	else:
+		_lat_now = move_toward(_lat_now, want, delta * _c("tp_lateral_recover", 5.0))
+	return _lat_now * signf(tp_lateral)
+
+
+func _ray(from: Vector3, to: Vector3) -> Dictionary:
+	var space := robot.get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.create(from, to, 1)
+	q.exclude = [robot.get_rid()]
+	return space.intersect_ray(q)
+
+
+## Last word on the camera position: sweep a small ball from the middle of
+## the robot's body (always free: it is the robot's own box) to where the
+## camera wants to be, and stop it short of any wall, floor or ceiling. Keeps
+## the near plane out of geometry whatever the robot's size, the view, a
+## turn or a dash.
+func _clamp_to_world(want: Vector3, blend: float) -> Vector3:
+	var from := robot.global_position + Vector3(0, maxf(body_size.y * 0.5, 0.5), 0)
+	var motion := want - from
+	if motion.length_squared() < 0.0001:
+		return want
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = _probe_tp if blend > 0.5 else _probe_fp
+	q.transform = Transform3D(Basis(), from)
+	q.motion = motion
+	q.collision_mask = 1
+	q.exclude = [robot.get_rid()]
+	var r := robot.get_world_3d().direct_space_state.cast_motion(q)
+	if r.is_empty() or float(r[0]) >= 1.0:
+		return want
+	return from + motion * float(r[0])
 
 
 func set_zoom(z: float) -> void:

@@ -226,7 +226,12 @@ func _freeform_checks() -> void:
 					continue
 				if not WorldGen.is_walkable(info, s["pos"], 0.0):
 					spot_bad += 1
-					print("  INFO  %s spot %s not walkable (%s)" % [key, s["pos"], s.get("building", s.get("district", s.get("zone", "")))])
+					print("  INFO  %s spot %s not walkable (%s) void=%s" % [key, s["pos"], s.get("building", s.get("district", s.get("zone", ""))), TerrainFeatures.in_void(info, s["pos"], 0.0)])
+					for wt in info.get("water", []):
+						var wp: Array = wt["points"]
+						for wi in range(0, wp.size() - 1):
+							var wq := Geometry2D.get_closest_point_to_segment(Vector2((s["pos"] as Vector3).x, (s["pos"] as Vector3).z), Vector2((wp[wi] as Vector3).x, (wp[wi] as Vector3).z), Vector2((wp[wi + 1] as Vector3).x, (wp[wi + 1] as Vector3).z))
+							print("  INFO    water %.1f m away (half width %.1f)" % [wq.distance_to(Vector2((s["pos"] as Vector3).x, (s["pos"] as Vector3).z)), float(wt["width"]) * 0.5])
 		check(level_bad == 0, "%s: hangar / storey / deck spots all stand on a floor (%d bad)" % [map_id, level_bad])
 		check(spot_bad == 0, "%s: spawn, container and patrol spots are all on walkable ground (%d bad)" % [map_id, spot_bad])
 		# reachability from the drop zone over the occupancy grid

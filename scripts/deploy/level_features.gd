@@ -25,9 +25,9 @@ extends RefCounted
 ## steering-only AI can find the ramps (waypoint()). Upper storeys hide when
 ## the player is below them inside the block (update_levels()).
 
-const FH := 4.6            # storey height (floor to floor)
+const FH := 6.0            # storey height (floor to floor): 5.6 m clear under a slab, room for the tallest robot (about 3.9 m) and its camera
 const SLAB := 0.4
-const RAMP_LEN := 12.0     # storey ramps: 4.6 m over 12 m = 21 degrees
+const RAMP_LEN := 16.0     # storey ramps: 6 m over 16 m = 20.5 degrees
 const RAMP_W := 4.0
 const STRIP := 4.6         # ramp strip width (ramp + rail clearance)
 const LANDING := 5.0
@@ -591,7 +591,7 @@ static func _tall_buildings(g, count: int, pairs: int, max_floors: int = 4) -> v
 		guard += 1
 		var d: Dictionary = ds[(made.size() + guard) % ds.size()]
 		var r: Rect2 = d["rect"]
-		var W: float = [24.0, 26.0, 28.0][g.ri(0, 2)]
+		var W: float = [28.0, 30.0, 32.0][g.ri(0, 2)]
 		var D: float = [20.0, 22.0][g.ri(0, 1)]
 		var floors: int = g.ri(2, max_floors)
 		var rot: float = [0.0, PI * 0.5, PI, -PI * 0.5][g.ri(0, 3)]
@@ -710,9 +710,9 @@ static func _tower(g, center: Vector3, W: float, D: float, floors: int, rot: flo
 			((right if cat_side > 0 else left)["gaps"] as Array).append([0.0, 3.6, 0.0, 2.0])
 		if k == 0:
 			# doors: front (main) and the east side
-			(front["gaps"] as Array).append([W * 0.22, 4.4, 0.0, 3.9])
-			(right["gaps"] as Array).append([-D * 0.18, 4.0, 0.0, 3.9])
-			(front["gaps"] as Array).append([-W * 0.25, 3.0, 1.2, 3.2])
+			(front["gaps"] as Array).append([W * 0.22, 4.6, 0.0, 4.8])
+			(right["gaps"] as Array).append([-D * 0.18, 4.4, 0.0, 4.8])
+			(front["gaps"] as Array).append([-W * 0.25, 3.0, 1.6, 4.4])
 			doors_w.append(bt * Vector3(W * 0.22, 0, D * 0.5))
 			doors_w.append(bt * Vector3(W * 0.5, 0, D * 0.18))
 		elif k < floors:
@@ -721,12 +721,12 @@ static func _tower(g, center: Vector3, W: float, D: float, floors: int, rot: flo
 				var n := int((wd[1] as float) / 5.0)
 				for i in n:
 					var cc: float = -(wd[1] as float) * 0.5 + (float(i) + 0.5) * (wd[1] as float) / float(n)
-					((wd[0] as Dictionary)["gaps"] as Array).append([cc, 2.2, 1.1, 3.3])
+					((wd[0] as Dictionary)["gaps"] as Array).append([cc, 2.2, 1.5, 4.4])
 			for wd in [left, right]:
 				var n := int(D / 5.5)
 				for i in n:
 					var cc := -D * 0.5 + (float(i) + 0.5) * D / float(n)
-					(wd["gaps"] as Array).append([cc, 2.0, 1.1, 3.3])
+					(wd["gaps"] as Array).append([cc, 2.0, 1.5, 4.4])
 		var fam_w := "brick" if bi % 2 == 0 else "block"
 		geo.use(fam_w)
 		for wk in walls:

@@ -187,18 +187,23 @@ func _ready() -> void:
 
 	_apply_cooling()
 	log_msg("Link established. %s, %s." % [MapDB.zone(map_id, "outer").get("name", "Outer Yard"), cfg.get("name", map_id)])
-	log_msg("Weather: %s. %s" % [weather.display_name, weather.description])
-	log_msg("Forecast: %s" % weather.forecast_text())
-	log_msg(ExitPlan.live_line(extract_points))  # C47: which Outer Yard exits are live this run
-	if not YardConditions.is_quiet(condition):  # C61
-		log_msg("Yard condition: %s. %s" % [String(condition.get("name", "")), String(condition.get("description", ""))])
-	var crate_txt := ExitPlan.crate_line(map_id)  # Tyler 12/16: every raid has a crate lift
-	if crate_txt != "":
-		log_msg(crate_txt)
-	if one_way_red and not red_gates.is_empty():
-		log_msg("Red Yard gates are one-way. Plan your exit on the map.", INTRO_LOG_SECONDS)
+	if hud.minimal:
+		# A new pilot's first raid: one plain line instead of the weather, forecast,
+		# exit plan, crate lift and Red Yard briefing (they come up when met).
+		log_msg("Loot wrecks and containers, then reach a green extract beacon.", INTRO_LOG_SECONDS)
 	else:
-		log_msg("Red Yard is north. Expect rival pilots.", INTRO_LOG_SECONDS)
+		log_msg("Weather: %s. %s" % [weather.display_name, weather.description])
+		log_msg("Forecast: %s" % weather.forecast_text())
+		log_msg(ExitPlan.live_line(extract_points))  # C47: which Outer Yard exits are live this run
+		if not YardConditions.is_quiet(condition):  # C61
+			log_msg("Yard condition: %s. %s" % [String(condition.get("name", "")), String(condition.get("description", ""))])
+		var crate_txt := ExitPlan.crate_line(map_id)  # Tyler 12/16: every raid has a crate lift
+		if crate_txt != "":
+			log_msg(crate_txt)
+		if one_way_red and not red_gates.is_empty():
+			log_msg("Red Yard gates are one-way. Plan your exit on the map.", INTRO_LOG_SECONDS)
+		else:
+			log_msg("Red Yard is north. Expect rival pilots.", INTRO_LOG_SECONDS)
 	if lost_wreck != null:  # C57
 		log_msg(WreckRecovery.arrival_line(map_id))
 	if junk_run:
@@ -479,13 +484,21 @@ func _objective_text() -> String:
 		lines.append("Drop cover · %ds" % ceili(safe_timer))
 	var best: ExtractPoint = null
 	var best_d := INF
-	for p in extract_points:
-		if p.zone != player_zone or p.is_closed() or p.kind == "crate":  # raid clock: dark beacons don't count; crate lifts aren't exits
-			continue
-		var d := p.global_position.distance_to(player.global_position)
-		if d < best_d:
-			best_d = d
-			best = p
+	# A new pilot's first raid points at the nearest plain beacon, not a toll or hack exit.
+	var plain_only: bool = hud != null and hud.minimal
+	for pass_i in 2:
+		for p in extract_points:
+			if p.zone != player_zone or p.is_closed() or p.kind == "crate":  # raid clock: dark beacons don't count; crate lifts aren't exits
+				continue
+			if plain_only and String(p.kind) != "":
+				continue
+			var d := p.global_position.distance_to(player.global_position)
+			if d < best_d:
+				best_d = d
+				best = p
+		if best != null or not plain_only:
+			break
+		plain_only = false   # no plain beacon in this zone: any exit will do
 	if minimap and Minimap.eligible(minimap.pinned, player_zone):
 		var pin := minimap.pinned
 		var distance := player.global_position.distance_to(pin.global_position)

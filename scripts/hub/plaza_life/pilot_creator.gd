@@ -40,8 +40,17 @@ var warn_label: Label
 var _close_warned: bool = false
 
 
-## Builds the UI. welcome: optional line shown at the top.
-func setup(welcome: String = "") -> void:
+## First-run Registry (lean): only these look options show up front; "More
+## options" reveals the rest (onboarding: fewer choices for a new pilot).
+const LEAN_KINDS: Array[String] = ["body", "skin", "hair", "jacket"]
+
+var more_button: Button
+var _extra_rows: Array[Control] = []
+
+
+## Builds the UI. welcome: optional line shown at the top. lean: show only
+## LEAN_KINDS until "More options" is pressed.
+func setup(welcome: String = "", lean: bool = false) -> void:
 	_rng.randomize()
 	add_theme_constant_override("separation", 18)
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -99,6 +108,12 @@ func setup(welcome: String = "") -> void:
 		value_labels[kind] = val
 		row.add_child(HubUI.button(">", func() -> void: cycle(kind, 1), 30))
 		grid.add_child(row)
+		if lean and not (kind in LEAN_KINDS):
+			row.visible = false
+			_extra_rows.append(row)
+	if not _extra_rows.is_empty():
+		more_button = HubUI.button("More options  (%d more)" % _extra_rows.size(), _show_more, 220, 14)
+		left.add_child(more_button)
 
 	error_label = HubUI.label("", 15, HubUI.BAD)
 	left.add_child(error_label)
@@ -120,6 +135,13 @@ func setup(welcome: String = "") -> void:
 
 
 # ------------------------------------------------------------------ logic
+func _show_more() -> void:
+	for r in _extra_rows:
+		r.visible = true
+	if more_button:
+		more_button.visible = false
+
+
 ## Asks to close the panel. On the first-run Registry (guard_close) the first
 ## call shows a warning instead and returns false; the next call returns true.
 func request_close() -> bool:

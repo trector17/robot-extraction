@@ -179,6 +179,13 @@ static func _flat(v: Vector3) -> Vector3:
 
 
 # ------------------------------------------------------------------ frame
+## Tyler 12/22: no floating tags over enemies until an Echo Ping (drones are
+## in the ping's group too). Drones only exist in deployments.
+func _process(_delta: float) -> void:
+	if tag:
+		tag.visible = CoreAbility.is_pinged(self) or CoreAbility.is_pinged(leader)
+
+
 func _physics_process(delta: float) -> void:
 	robot_tick(delta)
 	if dead:

@@ -117,6 +117,8 @@ func _apply_effects(now_live: Array) -> void:
 func _pa(t: float) -> void:
 	if not HubEvents.enabled or hub.pilot == null:
 		return
+	if Onboarding.stage() < 1:   # a new pilot's first visit stays quiet: no Ring or sale announcements until the first raid is done
+		return
 	var lines: Array[String] = []
 	var d := HubEvents.day_index(t)
 	for ev in HubEvents.schedule(d) + HubEvents.schedule(d + 1):

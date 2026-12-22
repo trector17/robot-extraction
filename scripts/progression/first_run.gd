@@ -21,7 +21,7 @@ const FLAG := "first_run"
 
 ## Short checklist names (board rows).
 const SHORT := {
-	"link": "Link in at a free pod",
+	"link": "Build your bot, then link in",
 	"loot": "Loot a wreck or container",
 	"extract": "Extract with your haul",
 	"crack": "Crack a crate at the counter",
@@ -29,9 +29,12 @@ const SHORT := {
 	"home": "Lv %d: buy a home lot",
 }
 
+## Tag over a pod once the pilot has already built: just go raid again.
+const TAG_RAID := "LINK IN HERE"
+
 ## Holo-marker tags over the place to go.
 const TAGS := {
-	"link": "LINK IN HERE",
+	"link": "MECH BAY: SIT HERE",
 	"crack": "CRACK CRATES HERE",
 	"sell": "SELL PARTS HERE",
 	"home": "BUY A HOME LOT",
@@ -148,10 +151,10 @@ static func short(id: String) -> String:
 
 static func tag(id: String) -> String:
 	if id == "crack" and LootVault.vault.is_empty():
-		return TAGS["link"]   # no crate yet: go and haul one
+		return TAG_RAID   # no crate yet: go and haul one
 	if id == "home" and Progression.level() < HomeBase.unlock_level():
-		return TAGS["link"]   # level up first
-	return String(TAGS.get(id, TAGS["link"]))
+		return TAG_RAID   # level up first
+	return String(TAGS.get(id, TAG_RAID))
 
 
 ## Where the holo-marker points for a step: "pod", "counter", "gearhead",
@@ -167,11 +170,24 @@ static func target(id: String) -> String:
 	return "pod"
 
 
+## The first-session route a brand-new pilot follows, shown above the hub as
+## "1 MECH BAY > 2 BUILD > 3 DEPLOY" while the step is "link". The pod opens
+## the mech bay; the training there walks through build and LINK IN.
+const ROUTE: Array[String] = ["MECH BAY", "BUILD", "DEPLOY"]
+
+
+## The line on the always-visible goal strip for a step ("" = nothing to show).
+static func goal_text(id: String) -> String:
+	if id == "":
+		return ""
+	return hub_text(id)
+
+
 ## The full instruction for the hub (board, PA).
 static func hub_text(id: String) -> String:
 	match id:
 		"link":
-			return "Sit in a free LINK POD on the south wall and link in."
+			return "Sit in the glowing LINK POD on the south wall. It opens the MECH BAY: check your robot, then press LINK IN."
 		"loot":
 			return "Link in and loot: walk up to a wreck or container and press E."
 		"extract":
@@ -195,7 +211,7 @@ static func pa_line(id: String) -> String:
 	var who := String(HubState.profile.get("callsign", "pilot"))
 	match id:
 		"link":
-			return "%s, free link pods on the south wall. Take the one under the cyan marker." % who
+			return "%s, your robot is waiting in the mech bay. Sit in the pod under the cyan marker, check your build, then LINK IN." % who
 		"loot", "extract":
 			return "%s, back to a pod. Bring salvage home: extract at a green beacon." % who
 		"crack":

@@ -95,6 +95,10 @@ var headset_mat: ShaderMaterial
 var boot_label: Label
 var warn_label: Label
 var heat_redline: ColorRect
+var heat_box: VBoxContainer
+## First-raid HUD (Onboarding.first_raid): fewer widgets until the pilot needs them.
+var minimal: bool = false
+var _heat_seen: bool = false
 var boot_t: float = 0.0
 var integrity_critical: bool = false
 var _hurt: float = 0.0
@@ -137,6 +141,10 @@ var inventory_screen: InventoryScreen = null
 
 func bind(p: PlayerRobot) -> void:
 	player = p
+	var host := get_parent()
+	# A new career pilot's first raid shows only what it needs (Onboarding):
+	# no gadget belt, no ability box, and the heat bar only once heat shows up.
+	minimal = Onboarding.first_raid() and not (host != null and host.has_method("concede"))
 	_build()
 	boot_t = BOOT_TIME
 	fx = FxDirectorScript.new()
@@ -250,7 +258,7 @@ func _build() -> void:
 		player.refitted.connect(_on_player_refitted)
 
 	# Heat (bottom centre)
-	var heat_box := VBoxContainer.new()
+	heat_box = VBoxContainer.new()
 	heat_box.custom_minimum_size = Vector2(320, 44)
 	add_child(heat_box)
 	_place(heat_box, Control.PRESET_CENTER_BOTTOM, Vector2(-160, -80))
@@ -371,8 +379,9 @@ func _build() -> void:
 	boot_label.custom_minimum_size = Vector2(800, 0)
 	add_child(boot_label)
 	_place(boot_label, Control.PRESET_CENTER, Vector2(-400, -110))
-	add_child(GadgetBeltWidget.create(player))  # gadgets: belt widget (scripts/gadgets/belt_widget.gd)
-	add_child(AbilityWidget.create(player))  # abilities: core ability widget (scripts/abilities/ability_widget.gd)
+	if not minimal:
+		add_child(GadgetBeltWidget.create(player))  # gadgets: belt widget (scripts/gadgets/belt_widget.gd)
+		add_child(AbilityWidget.create(player))  # abilities: core ability widget (scripts/abilities/ability_widget.gd)
 	add_child(BossBar.create(player))  # C32: boss bar while a boss is engaged (scripts/ui/boss_bar.gd)
 	add_child(SoundCaptions.create())  # C55: captions for key sounds (scripts/ui/sound_captions.gd)
 
@@ -1020,6 +1029,9 @@ func _process(delta: float) -> void:
 			tag_col = tag_col.lerp(Reticle.COL_DAMAGED, 0.55 + 0.45 * absf(sin(_damage_pulse_t * (3.0 + 4.0 * sev))))
 		tag.modulate = Color(1, 0.3, 0.3) if p["destroyed"] else tag_col
 
+	if player.heat > 1.0:
+		_heat_seen = true
+	heat_box.visible = _heat_seen or not minimal
 	heat_bar.value = player.heat
 	heat_bar.modulate = Color(1, 1, 1).lerp(Color(1, 0.3, 0.1), player.heat / 100.0)
 	var venting := player.has_method("is_venting") and bool(player.call("is_venting"))

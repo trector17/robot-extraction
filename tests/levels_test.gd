@@ -16,6 +16,8 @@ const SEED := 12345
 const SPEED := 7.0           # a mid-weight robot's cruise speed (m/s)
 const SUBSTEPS := 24         # move_and_slide calls per physics frame (fast-forward)
 const SIM_SECONDS := 70.0
+const BODY := Vector3(2.4, 3.65, 2.4)   # hitbox driven through every structure (tallest robot height)
+const ROBOT_TOP := 3.9                  # tallest robot with its head part, m
 
 var failures: int = 0
 var checks: int = 0
@@ -117,6 +119,26 @@ func _map_checks(map_id: String) -> void:
 			break
 	check(towers > 0, "%s: tall buildings listed in info.buildings" % map_id)
 
+	# --- every storey of every block clears the tallest robot, and the camera
+	# above it: look up from several floor points and measure the ceiling
+	var low_ceil := INF
+	var storeys := 0
+	for st in lv.get("stacks", []):
+		var sc: Vector3 = st["center"]
+		var ssz: Vector2 = st["size"]
+		var sbasis := Basis(Vector3.UP, float(st["rot"]))
+		for e in st["levels"]:
+			var ly: float = float(e["y"])
+			if ly >= float(int(st["floors"])) * LevelFeatures.FH:
+				continue   # the roof has no ceiling
+			for fx in [-0.3, 0.0, 0.3]:
+				for fz in [0.2, 0.3]:   # clear of the ramp wells along the back wall
+					var o := sc + sbasis * Vector3(ssz.x * fx, ly + 0.2, ssz.y * fz)
+					var hit := _ray(space, o, o + Vector3(0, 12.0, 0))
+					storeys += 1
+					if not hit.is_empty():
+						low_ceil = minf(low_ceil, (hit["position"] as Vector3).y - ly)
+	check(storeys > 0 and low_ceil >= ROBOT_TOP + 1.2, "%s: %d storey spots, lowest ceiling %.2f m above the floor (tallest robot %.1f m + camera room)" % [map_id, storeys, low_ceil, ROBOT_TOP])
 	# --- drive a robot-sized body through every structure
 	var body := _make_body()
 	world.add_child(body)
@@ -180,9 +202,9 @@ func _make_body() -> CharacterBody3D:
 	b.name = "TestRobot"
 	var cs := CollisionShape3D.new()
 	var bs := BoxShape3D.new()
-	bs.size = Vector3(2.0, 2.4, 2.0)
+	bs.size = BODY   # the tallest robot (Iron Choir on legs: 3.65 m hitbox), not a mid-weight one
 	cs.shape = bs
-	cs.position = Vector3(0, 1.2, 0)
+	cs.position = Vector3(0, BODY.y * 0.5, 0)
 	b.add_child(cs)
 	return b
 
@@ -278,7 +300,7 @@ func _drive(body: CharacterBody3D, start: Vector3, goal: Vector3) -> Dictionary:
 	var why := ""
 	var sq := PhysicsShapeQueryParameters3D.new()
 	var bsh := BoxShape3D.new()
-	bsh.size = Vector3(2.0, 2.4, 2.0)
+	bsh.size = BODY
 	sq.shape = bsh
 	var ahead := (LevelFeatures.waypoint(body.global_position, goal) - body.global_position)
 	ahead.y = 0

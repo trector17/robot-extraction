@@ -127,7 +127,7 @@ static func run(t: Node, hub: Hub) -> void:
 		inst += (m as MultiMeshInstance3D).multimesh.instance_count
 	t.check(mms.size() >= 10 and inst >= 400, "street decor is MultiMeshes (%d meshes, %d instances)" % [mms.size(), inst])
 	var lights: Array = dist.get("lights")
-	t.check(lights.size() > 6 and lights.size() <= 20, "streets add a handful of lights (%d)" % lights.size())
+	t.check(lights.size() > 6 and lights.size() <= 32, "every street lamp carries a light (kept under a budget of 32; shadowless) (%d)" % lights.size())
 	for l in lights:
 		if (l as OmniLight3D).shadow_enabled:
 			t.check(false, "street light %s casts no shadows" % (l as Node).name)

@@ -517,7 +517,10 @@ func _set_awake(r: Robot, on: bool, force: bool) -> void:
 	if not force and r.is_physics_processing() == on:
 		return
 	r.set_physics_process(on)
-	r.set_process(on or r.dead)
+	# Sleeping bots keep their (cheap) idle _process: EnemyRobot.refresh_overhead_marks
+	# hides their tag and role glyph until an Echo Ping. Without it, every
+	# far-away bot (the ones you see across the map) kept its icon (Tyler 12/22).
+	r.set_process(on or r.dead or r is EnemyRobot)
 	r.set_meta("asleep", not on)
 
 

@@ -576,6 +576,7 @@ class _Gen:
 		_clutter()
 		_spawn_spots()
 		_patrol_points()
+		_drop_void_spots()
 		if Biome.is_surface(map_id):   # biomes: no grass in a cave or on the Moon
 			preload("res://scripts/visual/yard_grass.gd").scatter(root, half, cell, spawn)
 			preload("res://scripts/visual/ground_scatter.gd").scatter(root, half, cell, spawn)
@@ -583,6 +584,16 @@ class _Gen:
 		_finish()
 		info["build_ms"] = Time.get_ticks_msec() - t0
 		return info
+
+	## A building or zone spot right on the irregular cliff edge can land in the
+	## void; ground-level spots there are unreachable, so drop them.
+	func _drop_void_spots() -> void:
+		for key in ["spawn_spots", "container_spots", "patrol_points"]:
+			var keep_spots: Array = []
+			for sp in info[key]:
+				if bool(sp.get("level", false)) or TerrainFeatures.is_walkable(info, sp["pos"], 0.0):
+					keep_spots.append(sp)
+			info[key] = keep_spots
 
 	func _norm_district(d: Dictionary) -> Dictionary:
 		var r := Rect2()
@@ -1101,9 +1112,9 @@ class _Gen:
 	func _spec(type: String) -> Dictionary:
 		match type:
 			"house":
-				return {"type": "house", "w": snappedf(rf(10.5, 13.5), 0.5), "d": snappedf(rf(9.0, 11.5), 0.5), "h": 4.4}
+				return {"type": "house", "w": snappedf(rf(10.5, 13.5), 0.5), "d": snappedf(rf(9.0, 11.5), 0.5), "h": 5.4}
 			"shop":
-				return {"type": "shop", "w": snappedf(rf(14.0, 18.0), 0.5), "d": snappedf(rf(11.5, 14.0), 0.5), "h": 4.8}
+				return {"type": "shop", "w": snappedf(rf(14.0, 18.0), 0.5), "d": snappedf(rf(11.5, 14.0), 0.5), "h": 5.8}
 			_:
 				return {"type": "shed", "w": snappedf(rf(20.0, 28.0), 0.5), "d": snappedf(rf(14.0, 19.0), 0.5), "h": 7.0}
 
@@ -1149,7 +1160,7 @@ class _Gen:
 		var blocked: Array = []      # Rect2 local areas where no spot may go
 		var door_local: Array = []   # Vector3 local door centres (exterior)
 		var openings: Array = []     # Vector2 local centres of every walk gap
-		var door_h := 3.9
+		var door_h := 4.6   # tall enough for the biggest robot (about 3.9 m with its head)
 		var col_wall: Color
 		var col_roof: Color
 		var col_floor: Color
@@ -1194,7 +1205,7 @@ class _Gen:
 				col_wall = pick(SHOP_COLS)
 				col_roof = Color(0.27, 0.26, 0.27)
 				col_floor = Color(0.52, 0.5, 0.46)
-				door_h = 3.9
+				door_h = 4.6
 				var pz := -d * 0.5 + snappedf(rf(4.2, 5.0), 0.1)
 				var ox := rf(-w * 0.5 + 2.6, w * 0.5 - 2.6)
 				parts.append({"a": Vector2(-w * 0.5 + t * 0.5, pz), "b": Vector2(w * 0.5 - t * 0.5, pz), "gaps": [[ox, 3.6, 0.0, door_h]], "ext": false})
@@ -1235,7 +1246,7 @@ class _Gen:
 				var b1 := Vector2(osgn * (w * 0.5 - t * 0.5), pz)
 				var mid := (a1 + b1) * 0.5
 				# gap offset is measured along a->b from the midpoint
-				parts.append({"a": a1, "b": b1, "gaps": [[(oc - mid.x) * osgn, 3.6, 0.0, 3.9]], "ext": false})
+				parts.append({"a": a1, "b": b1, "gaps": [[(oc - mid.x) * osgn, 3.6, 0.0, door_h]], "ext": false})
 				openings.append(Vector2(oc, pz))
 				parts.append({"a": Vector2(oxp, -d * 0.5 + t * 0.5), "b": Vector2(oxp, pz + t * 0.5), "gaps": [], "ext": false})
 				# side door on the non-office side

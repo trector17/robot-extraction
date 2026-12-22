@@ -18,7 +18,7 @@ extends Node3D
 ##
 ## Performance: repeated pieces (windows, lamps, benches, planters, bins,
 ## roof units, string-light bulbs) are MultiMeshes, one per material;
-## materials are BayKit's shared cache; only a handful of real lights.
+## materials are BayKit's shared cache; a real light on every street lamp.
 ## Interactions are in the world: sit on the front bench in Screen Square
 ## to watch Ring TV, or read the notice wall (camera pans; Esc leaves).
 
@@ -27,15 +27,15 @@ const LiveFeed := preload("res://scripts/hub/districts/ring_tv.gd")
 const PAVE_Y := 0.012
 ## Walkable streets and forecourts (non-overlapping), with their paving colour.
 const STREETS := [
-	{"id": "ring_road_s", "rect": Rect2(-7, -44, 14, 22), "col": Color(0.19, 0.17, 0.21)},
-	{"id": "screen_square", "rect": Rect2(-16, -62, 32, 18), "col": Color(0.23, 0.2, 0.19)},
-	{"id": "ring_road_n", "rect": Rect2(-7, -74, 14, 12), "col": Color(0.19, 0.17, 0.21)},
-	{"id": "ring_forecourt", "rect": Rect2(-18, -84, 36, 10), "col": Color(0.21, 0.15, 0.19)},
-	{"id": "neon_strip", "rect": Rect2(-62, -19, 44, 14), "col": Color(0.17, 0.15, 0.21)},
-	{"id": "casino_forecourt", "rect": Rect2(-74, -30, 12, 34), "col": Color(0.21, 0.14, 0.19)},
-	{"id": "market_street", "rect": Rect2(18, -15, 44, 14), "col": Color(0.21, 0.19, 0.16)},
-	{"id": "market_forecourt", "rect": Rect2(62, -24, 12, 32), "col": Color(0.22, 0.19, 0.15)},
-	{"id": "bay_yard", "rect": Rect2(18, -1, 8, 13), "col": Color(0.2, 0.2, 0.19)},   # Market Street down to the Pilot Bay's north wall and lane
+	{"id": "ring_road_s", "rect": Rect2(-7, -44, 14, 22), "col": Color(0.29, 0.26, 0.32)},
+	{"id": "screen_square", "rect": Rect2(-16, -62, 32, 18), "col": Color(0.35, 0.30, 0.29)},
+	{"id": "ring_road_n", "rect": Rect2(-7, -74, 14, 12), "col": Color(0.29, 0.26, 0.32)},
+	{"id": "ring_forecourt", "rect": Rect2(-18, -84, 36, 10), "col": Color(0.32, 0.22, 0.29)},
+	{"id": "neon_strip", "rect": Rect2(-62, -19, 44, 14), "col": Color(0.26, 0.22, 0.32)},
+	{"id": "casino_forecourt", "rect": Rect2(-74, -30, 12, 34), "col": Color(0.32, 0.21, 0.29)},
+	{"id": "market_street", "rect": Rect2(18, -15, 44, 14), "col": Color(0.32, 0.29, 0.24)},
+	{"id": "market_forecourt", "rect": Rect2(62, -24, 12, 32), "col": Color(0.33, 0.29, 0.22)},
+	{"id": "bay_yard", "rect": Rect2(18, -1, 8, 13), "col": Color(0.30, 0.30, 0.29)},   # Market Street down to the Pilot Bay's north wall and lane
 ]
 ## The main walking lanes. Nothing solid may stand in them (decor keeps to
 ## the sidewalks); tests/hub/test_districts.gd checks it. capsule_apron is
@@ -88,14 +88,14 @@ const SHOPFRONTS := [
 ]
 ## Street lamps (x, z), all on sidewalks; the ones flagged true carry a real light.
 const LAMPS := [
-	[Vector2(-5.8, -26.0), true], [Vector2(5.8, -40.0), true], [Vector2(-5.8, -40.0), false], [Vector2(5.8, -26.0), false],
-	[Vector2(-5.8, -64.5), false], [Vector2(5.8, -72.0), true], [Vector2(-15.0, -45.0), true], [Vector2(-15.0, -61.0), false],
-	[Vector2(-16.0, -76.0), true], [Vector2(16.0, -76.0), false],
-	[Vector2(-60.5, -6.0), true], [Vector2(-36.0, -6.0), false], [Vector2(-48.0, -18.0), false], [Vector2(-32.0, -18.0), true],
-	[Vector2(-63.0, -26.0), false], [Vector2(-63.0, 2.5), true],
-	[Vector2(21.5, -14.0), false], [Vector2(33.0, -14.0), true], [Vector2(46.0, -14.0), false], [Vector2(58.0, -14.0), true],
-	[Vector2(26.3, -2.0), false], [Vector2(59.5, -2.0), false],
-	[Vector2(63.0, -22.5), true], [Vector2(63.0, 6.5), false],
+	[Vector2(-5.8, -26.0), true], [Vector2(5.8, -40.0), true], [Vector2(-5.8, -40.0), true], [Vector2(5.8, -26.0), true],
+	[Vector2(-5.8, -64.5), true], [Vector2(5.8, -72.0), true], [Vector2(-15.0, -45.0), true], [Vector2(-15.0, -61.0), true],
+	[Vector2(-16.0, -76.0), true], [Vector2(16.0, -76.0), true],
+	[Vector2(-60.5, -6.0), true], [Vector2(-36.0, -6.0), true], [Vector2(-48.0, -18.0), true], [Vector2(-32.0, -18.0), true],
+	[Vector2(-63.0, -26.0), true], [Vector2(-63.0, 2.5), true],
+	[Vector2(21.5, -14.0), true], [Vector2(33.0, -14.0), true], [Vector2(46.0, -14.0), true], [Vector2(58.0, -14.0), true],
+	[Vector2(26.3, -2.0), true], [Vector2(59.5, -2.0), true],
+	[Vector2(63.0, -22.5), true], [Vector2(63.0, 6.5), true],
 ]
 ## Benches: (x, z), yaw (the way a seated pilot looks: 0 = north / -Z).
 const BENCHES := [
@@ -427,7 +427,7 @@ func _lamp(p: Vector2, lit: bool) -> void:
 	_inst("lamp_hood", _box_mesh(Vector3(0.6, 0.08, 0.6)), steel, Transform3D(Basis(), Vector3(p.x, 4.72, p.y)))
 	_collide(Vector3(0.3, 2.0, 0.3), Vector3(p.x, 1.0, p.y))
 	if lit:
-		var l := Hub.light(self, Vector3(p.x, 4.3, p.y), Color(1.0, 0.8, 0.55), 1.5, 11.0)
+		var l := Hub.light(self, Vector3(p.x, 4.3, p.y), Color(1.0, 0.8, 0.55), 2.4, 14.0)
 		l.shadow_enabled = false
 		lights.append(l)
 

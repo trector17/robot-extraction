@@ -81,7 +81,7 @@ func try_ram(aim: Vector3) -> bool:
 	robot.knock_velocity = dir * _speed()
 	var cam: Variant = robot.get("pilot_cam")
 	if cam != null:
-		cam.dash_kick()
+		cam.dash_kick(dir, charge_left)
 		cam.add_trauma(0.15)
 	rammed_off.emit(dir)
 	_check_contact()  # already shoulder to shoulder

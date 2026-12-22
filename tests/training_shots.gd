@@ -253,7 +253,7 @@ func _run() -> void:
 	await _frames(3)
 
 	# Pilot Bay board column.
-	HubState.flags[Training.FLAG] = {"done": ["purpose", "slot", "fit"]}
+	HubState.flags[Training.FLAG] = {"done": ["purpose", "slot", "fit"], "v2": true}   # v2: skip the legacy migration (runs = 1 below would mark everything done)
 	HubState.flags[FirstRun.FLAG] = {"done": ["link"], "intro": true}
 	GameState.runs = 1
 	var hub: Hub = HubScript.new()

@@ -156,6 +156,24 @@ var _scan_want := Vector2.ZERO
 var _scan_timer := 2.0
 
 
+## Every node the gait, spin, flame and pulse code poses or reads each frame.
+## MeshBake leaves these (and what they hang from) alone.
+func rig_nodes() -> Array:
+	var out: Array = []
+	for w in wheels:
+		out.append(w["node"])
+	for h in hips:
+		for k in ["hip", "knee", "foot"]:
+			if h.has(k):
+				out.append(h[k])
+	out.append_array(bobbers)
+	out.append_array(flames)
+	for sp in spinners:
+		out.append(sp["node"])
+	out.append_array(pulses)
+	return out
+
+
 func bind(r: Node3D) -> void:
 	root = r
 	_t = randf() * 10.0

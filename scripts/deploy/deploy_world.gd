@@ -131,6 +131,7 @@ func _ready() -> void:
 				keep_clear.append({"pos": MapDB.v3(entry["at"]), "radius": 9.0})
 	world_info = WorldGen.build(self, map_id, rng, keep_clear)
 	DrawDistance.attach(self)  # C52: chunks, buildings, props and containers fade at the draw distance
+	FarSleep.attach(self)  # raid lag: far containers stop drawing and blinking
 	if Biome.shows_skyline(map_id):  # biomes: no city skyline in a cave or on the Moon
 		Skyline.attach(self)  # C107: distant city skyline past the perimeter wall
 

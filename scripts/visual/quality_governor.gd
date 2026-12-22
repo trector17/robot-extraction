@@ -74,11 +74,14 @@ func _process(_delta: float) -> void:
 	feed(dt)
 
 
-## Ignores the next `seconds` and drops the half-finished window.
+## Ignores the next `seconds` and forgets the measuring so far (the
+## half-finished window and any bad-window streak), so two slow windows
+## must both come from the same stretch of play.
 func restart(seconds: float = WARMUP_S) -> void:
 	_hold = maxf(_hold, seconds)
 	_t = 0.0
 	_frames = 0
+	_bad_streak = 0
 
 
 ## One frame of `dt` real seconds. Returns true when it stepped the preset down.

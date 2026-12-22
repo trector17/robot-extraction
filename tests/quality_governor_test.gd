@@ -95,6 +95,11 @@ func _run() -> void:
 	check(int(Settings.get_value("gfx_preset")) == 0, "the lowered preset is saved")
 	check(_feed(g, 200.0, 10.0) == 0 and int(Settings.get_value("gfx_preset")) == 0, "nothing below Low")
 
+	g = _fresh()
+	_feed(g, 9.0, 20.0)   # one bad window
+	g.restart(6.0)        # scene change, pause or stall
+	check(_feed(g, 15.0, 20.0) == 0 and int(Settings.get_value("gfx_preset")) == 1, "a restart forgets an earlier bad window (needs two in the same stretch)")
+
 	# --- no flip-flop -------------------------------------------------------
 	g = _fresh()
 	Settings.set_value("gfx_preset", 3)

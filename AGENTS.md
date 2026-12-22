@@ -95,7 +95,7 @@ These are decisions, not suggestions. Don't undo them. Change one only if the ow
 - A saved loadout hides its parts from inventory only if its slot has a built storage bay.
 
 **Loot and economy**
-- **Rarity = part tier**, one axis: 0 Junk grey, 1 Scrap white, 2 Standard green, 3 Refined blue, 4 Legendary orange, 5 Mystic red. Use `Loot.tier_color` and `PartDB.TIER_NAMES`. Never hard-code colors or names. Loot tables name tiers, not parts. Affixes start at Refined.
+- **Rarity = part tier**, one axis: 0 Junk grey, 1 Scrap white, 2 Standard green, 3 Refined blue, 4 Elite purple, 5 Legendary orange, 6 Mystic red. Use `Loot.tier_color` and `PartDB.TIER_NAMES`. Never hard-code colors or names. Loot tables name tiers, not parts. Affixes start at Refined.
 - **Rarity must change an item's look**, not just its background color. Higher rarity means a progressively more unique, higher-quality model. **No two parts of the same slot and rarity may look the same**, and Legendary and Mystic need genuinely new designs, never a reshade. `tests/part_looks_test.tscn` enforces it. Add a `look` field if a new part needs a distinct silhouette. Don't repurpose `type`, `model`, or `style` for visuals.
 - **Crate rarity is separate** from part tier: 5 crate tiers (Rust green, Steel blue, Cipher purple, Encrypted orange, Null red). Use `LockedCrate.crate_color(t)`.
 - **Keys and crate tools open only their own tier** (exact match). Higher ones are never spent on lower doors.

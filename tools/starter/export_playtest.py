@@ -1,4 +1,4 @@
-"""Export the optional starter playtest without changing the standard game."""
+"""Export the optional starter or Parts Lab playtest without changing the standard game."""
 
 import argparse
 import shutil
@@ -13,17 +13,20 @@ TARGETS = {
 }
 
 
-def stage(folder):
+def stage(folder, catalog=False):
     for name in ("art", "data", "scenes", "scripts"):
         shutil.copytree(ROOT / name, folder / name)
     # Use a dedicated save directory even when launched from a file manager.
     project = (ROOT / "project.godot").read_text(encoding="utf-8")
-    project = project.replace("res://scenes/launch.tscn", "res://scenes/starter_playtest.tscn")
+    entry = "catalog" if catalog else "starter"
+    profile = "Catalog" if catalog else "Phase 1"
+    scene = f"res://scenes/{entry}_playtest.tscn"
+    project = project.replace("res://scenes/launch.tscn", scene)
     project = project.replace(
         'config/custom_user_dir_name="Scrapline Foundry"',
-        'config/custom_user_dir_name="Scrapline Foundry - Phase 1"',
+        f'config/custom_user_dir_name="Scrapline Foundry - {profile}"',
     )
-    if 'config/custom_user_dir_name="Scrapline Foundry - Phase 1"' not in project:
+    if scene not in project or f'config/custom_user_dir_name="Scrapline Foundry - {profile}"' not in project:
         raise ValueError("Could not isolate playtest saves. Check project.godot.")
     (folder / "project.godot").write_text(project, encoding="utf-8")
     windows = (ROOT / "export_presets.cfg").read_text(encoding="utf-8")
@@ -39,17 +42,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--godot", default="godot")
     parser.add_argument("--target", choices=[*TARGETS, "both"], default="both")
-    parser.add_argument("--output", type=Path, default=ROOT / "build" / "phase1")
+    parser.add_argument("--catalog", action="store_true", help="Launch into the Parts Lab with a separate save.")
+    parser.add_argument("--output", type=Path)
     options = parser.parse_args()
-    with tempfile.TemporaryDirectory(prefix="scrapline-starter-") as directory:
+    dest = options.output or ROOT / "build" / ("catalog" if options.catalog else "phase1")
+    with tempfile.TemporaryDirectory(prefix="scrapline-playtest-") as directory:
         folder = Path(directory)
-        stage(folder)
+        stage(folder, options.catalog)
         engine = [options.godot, "--headless", "--path", str(folder)]
         subprocess.run([*engine, "--import"], check=True)
         for platform, (name, filename) in TARGETS.items():
             if options.target not in (platform, "both"):
                 continue
-            output = options.output.resolve() / platform / filename
+            output = dest.resolve() / platform / filename
             output.parent.mkdir(exist_ok=True, parents=True)
             subprocess.run([*engine, "--export-release", name, str(output)], check=True)
 

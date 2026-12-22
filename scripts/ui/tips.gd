@@ -214,6 +214,8 @@ func _due(id: String, p: PlayerRobot, world: Node) -> bool:
 		"raid_clock":
 			return world != null and world.get("raid_clock") != null
 		"gadgets":
+			if hud.minimal:   # the belt is not on screen in a new pilot's first raid
+				return false
 			if p.get_node_or_null("GadgetBelt") == null:
 				return false
 			return GadgetStock.belt_count() > 0

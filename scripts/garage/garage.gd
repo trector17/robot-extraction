@@ -47,6 +47,7 @@ var loadout_panel: Control
 var center_stack: Control
 var bay_overlay: Control
 var mode_buttons: Dictionary = {}
+var missions_button: Button
 ## Tabs that show a full screen in the body under the top bar instead of
 ## the bay (they used to open as full-window overlays).
 const TAB_MODES := ["inventory", "salvage", "gadgets", "pilot"]
@@ -189,7 +190,8 @@ func _build_top_bar() -> Control:
 		tb.button_pressed = k == mode
 		hb.add_child(tb)
 		mode_buttons[k] = tb
-	hb.add_child(MissionsScreen.bay_button(self))  # missions: story chains, an overlay (scripts/missions/missions_screen.gd), not a bay tab
+	missions_button = MissionsScreen.bay_button(self)  # missions: story chains, an overlay (scripts/missions/missions_screen.gd), not a bay tab
+	hb.add_child(missions_button)
 	var fill := Control.new()
 	fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -717,6 +719,9 @@ func _build_right() -> Control:
 
 # ------------------------------------------------------------ public API
 func set_mode(m: String) -> void:
+	if not Onboarding.tab_unlocked(m):   # a new pilot's bay opens tab by tab (Onboarding)
+		_msg("%s unlocks %s." % [String({"salvage": "SALVAGE BAY"}.get(m, m.to_upper())), Onboarding.unlock_note(m)], false)
+		m = "build"
 	var was := mode
 	mode = m
 	# set_pressed_no_signal skips the ButtonGroup, so light only this one
@@ -887,7 +892,21 @@ func focus_part(uid: String) -> void:
 	workshop_panel.call("set_focus", uid)
 
 
+## A new career pilot's bay opens tab by tab (Onboarding): hides the tabs and
+## panels that are not unlocked yet.
+func apply_onboarding() -> void:
+	for k in mode_buttons:
+		(mode_buttons[k] as Button).visible = Onboarding.tab_unlocked(String(k))
+	if missions_button:
+		missions_button.visible = Onboarding.tab_unlocked("missions")
+	if loadout_panel:
+		loadout_panel.visible = Onboarding.panel_unlocked("loadouts")
+	if map_button:
+		map_button.visible = Onboarding.panel_unlocked("deploy_map")
+
+
 func refresh_all() -> void:
+	apply_onboarding()
 	for slot in slot_rows:
 		(slot_rows[slot] as Control).call("refresh")
 	if swap_button:

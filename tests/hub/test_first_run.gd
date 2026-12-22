@@ -34,13 +34,13 @@ static func run(t: Node, hub: Hub) -> void:
 	t.check(FirstRun.current() == "link" and FirstRun.done_count() == 0, "a new pilot starts the chain at 'link in'")
 	m.call("refresh")
 	var bt := String(m.call("board_text"))
-	t.check(bt.contains("FIRST SHIFT") and bt.contains(">>  Link in at a free pod") and bt.contains("0 / 6"), "board shows the checklist with link-in as the step to do now")
-	t.check(bt.contains("NOW:  Sit in a free LINK POD"), "board says where to go now")
+	t.check(bt.contains("FIRST SHIFT") and bt.contains(">>  Build your bot, then link in") and bt.contains("0 / 6"), "board shows the checklist with link-in as the step to do now")
+	t.check(bt.contains("NOW:  Sit in the glowing LINK POD"), "board says where to go now")
 	t.check(bt.contains("NEXT UNLOCK:  Smelter Row map: 2 more extractions"), "board shows the next unlock (Smelter Row after 2 extractions)")
 	m.call("_place_markers")
 	var mk: Node3D = m.get("marker")
 	t.check(mk.visible and String(m.get("marker_target")) == "pod", "holo-marker shows for the first step")
-	t.check(hub.zone_at(mk.global_position) == "pilot_bay" and String((m.get("marker_tag") as Label3D).text) == "LINK IN HERE", "marker stands at a pod in the Pilot Bay, tagged LINK IN HERE")
+	t.check(hub.zone_at(mk.global_position) == "pilot_bay" and String((m.get("marker_tag") as Label3D).text) == "MECH BAY: SIT HERE", "marker stands at a pod in the Pilot Bay, tagged MECH BAY: SIT HERE")
 	var bay: Node3D = hub.module("pilot_bay")
 	var near_free := false
 	for p in bay.call("free_pods"):
@@ -55,18 +55,22 @@ static func run(t: Node, hub: Hub) -> void:
 	HubState.set_profile({"created": true})
 	HubState.profile_changed.emit()
 	await t.frames(2)
-	t.check(String(hub.announce_label.text) == "SIT IN A FREE LINK POD" and hub.announce_label.modulate.a > 0.5, "right after registering: a big SIT IN A FREE LINK POD call")
+	t.check(String(hub.announce_label.text) == "GO BUILD YOUR ROBOT: SIT IN THE GLOWING POD" and hub.announce_label.modulate.a > 0.5, "right after registering: a big GO BUILD YOUR ROBOT call")
 	t.check(bool(HubState.flags[FirstRun.FLAG].get("intro", false)), "the intro is saved so it plays once")
 	for i in 120:
 		if not (m.get("pa_said") as Array).is_empty():
 			break
 		await t.frames(1)
 	var said: Array = m.get("pa_said")
-	t.check(not said.is_empty() and String(said[0]).contains("link pods on the south wall"), "the bay PA tells you to sit in a link pod")
+	t.check(not said.is_empty() and String(said[0]).contains("mech bay"), "the bay PA sends you to the mech bay")
 	hub.announce_label.modulate.a = 0.0
 	HubState.profile_changed.emit()
 	await t.frames(2)
 	t.check(hub.announce_label.modulate.a < 0.5, "later profile edits (mirror) don't replay the intro")
+	m.call("_refresh_goal")
+	var gp: PanelContainer = m.get("goal_panel")
+	t.check(gp.visible and (m.get("goal_route") as Label).text.contains("MECH BAY") and (m.get("goal_route") as Label).text.contains("BUILD") and (m.get("goal_route") as Label).text.contains("DEPLOY"), "an always-on strip shows the route: MECH BAY > BUILD > DEPLOY")
+	t.check((m.get("goal_text") as Label).text.contains("MECH BAY") and (m.get("goal_text") as Label).text.contains("LINK IN"), "the strip says what to do in plain words")
 
 	# --------------------------------------------------- run steps
 	GameState.active_run = {"map": "rustfield"}

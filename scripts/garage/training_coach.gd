@@ -171,7 +171,7 @@ func shown_id() -> String:
 	var cur := Training.current()
 	if cur == "" or view < 0:
 		return cur
-	var ids := Training.ids()
+	var ids := Training.available_ids()
 	return ids[view] if view < ids.find(cur) else cur
 
 
@@ -179,7 +179,7 @@ func go_back() -> void:
 	var cur := Training.current()
 	if cur == "":
 		return
-	var i := view if view >= 0 else Training.ids().find(cur)
+	var i := view if view >= 0 else Training.available_ids().find(cur)
 	view = maxi(0, i - 1)
 	_refresh()
 
@@ -188,7 +188,7 @@ func go_next() -> void:
 	if view < 0:
 		return
 	view += 1
-	if view >= Training.ids().find(Training.current()):
+	if view >= Training.available_ids().find(Training.current()):
 		view = -1
 	_refresh()
 
@@ -261,7 +261,7 @@ func _refresh() -> void:
 	pill.visible = folded
 	var id := shown_id()
 	var rereading := id != cur
-	count_label.text = "TRAINING %d / %d" % [Training.number(id), Training.count()]
+	count_label.text = "TRAINING %d / %d" % [Training.shown_number(id), Training.shown_count()]
 	title_label.text = Training.title(id)
 	explain_label.text = Training.explain(id)
 	if rereading:
@@ -270,10 +270,10 @@ func _refresh() -> void:
 	else:
 		todo_label.add_theme_color_override("font_color", Style.GOOD)
 		todo_label.text = "▶  " + _todo_now(cur)
-	back_button.visible = Training.ids().find(id) > 0
+	back_button.visible = Training.available_ids().find(id) > 0
 	next_button.visible = rereading
 	got_it.visible = not rereading and _got_it_ok(cur)
-	pill.text = "TRAINING %d/%d  ·  %s   ▸" % [Training.number(cur), Training.count(), Training.title(cur)]
+	pill.text = "TRAINING %d/%d  ·  %s   ▸" % [Training.shown_number(cur), Training.shown_count(), Training.title(cur)]
 	_place()
 
 

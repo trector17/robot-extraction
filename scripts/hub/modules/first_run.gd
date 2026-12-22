@@ -46,8 +46,12 @@ var _ring: Node3D
 var _door_ring: Node3D
 var _t: float = 0.0
 var _refresh_t: float = 0.0
+var _goal_t: float = 0.0
 var _say_t: float = -1.0
 var _say_step: String = ""
+var goal_panel: PanelContainer   # always-on "what now" strip at the top of the hub screen
+var goal_route: Label
+var goal_text: Label
 var _mat_beam: StandardMaterial3D
 
 
@@ -63,11 +67,68 @@ func setup(p_hub: Hub) -> void:
 	door_tag = door_marker.get_node("Tag")
 	_door_ring = door_marker.get_node("Ring")
 	door_marker.position = DOOR_MARK_POS
+	_build_goal()
 	HubState.profile_changed.connect(_on_profile_changed)
 	last_step = FirstRun.current()
 	refresh()
 	if bool(HubState.profile.get("created", false)) and last_step != "":
 		_queue_say(last_step, RECALL_DELAY)
+
+
+# ------------------------------------------------------- goal strip
+## A small strip at the top centre of the screen that says what to do next, in
+## plain words, for as long as the FIRST SHIFT step is open (the board on the
+## wall is too small to read from the spawn). For the first step it shows the
+## route: 1 MECH BAY > 2 BUILD > 3 DEPLOY.
+func _build_goal() -> void:
+	goal_panel = PanelContainer.new()
+	goal_panel.name = "GoalStrip"
+	goal_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.02, 0.06, 0.09, 0.82)
+	sb.border_color = HubUI.CYAN.darkened(0.2)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(6)
+	sb.set_content_margin_all(10)
+	goal_panel.add_theme_stylebox_override("panel", sb)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	goal_panel.add_child(v)
+	goal_route = Label.new()
+	goal_route.add_theme_font_size_override("font_size", 18)
+	goal_route.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(goal_route)
+	goal_text = Label.new()
+	goal_text.add_theme_font_size_override("font_size", 20)
+	goal_text.add_theme_color_override("font_color", Color(0.95, 0.97, 1.0))
+	goal_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	goal_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	goal_text.custom_minimum_size = Vector2(540, 0)   # clear of the PA toasts at the left and the wallet at the right
+	v.add_child(goal_text)
+	goal_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	goal_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	goal_panel.offset_top = 12.0
+	goal_panel.visible = false
+	if hub.ui_layer:
+		hub.ui_layer.add_child(goal_panel)
+	else:
+		add_child(goal_panel)
+
+
+func _refresh_goal() -> void:
+	if goal_panel == null:
+		return
+	var cur := FirstRun.current()
+	var show := cur != "" and bool(HubState.profile.get("created", false)) and not hub.is_panel_open() and not hub.is_focused()
+	goal_panel.visible = show
+	if not show:
+		return
+	goal_text.text = FirstRun.goal_text(cur)
+	goal_route.visible = cur == "link"
+	if cur == "link":
+		goal_route.text = "NEXT  ▸  1  " + FirstRun.ROUTE[0] + "   ›   2  " + FirstRun.ROUTE[1] + "   ›   3  " + FirstRun.ROUTE[2]
+		goal_route.add_theme_color_override("font_color", COLOR_NOW)
 
 
 # ---------------------------------------------------------------- board
@@ -267,7 +328,7 @@ func _on_profile_changed() -> void:
 	HubState.save_game()
 	refresh()
 	_place_markers()
-	hub.announce("SIT IN A FREE LINK POD", 4.5, HubUI.CYAN, 38)
+	hub.announce("GO BUILD YOUR ROBOT: SIT IN THE GLOWING POD", 8.0, HubUI.CYAN, 34)
 	_queue_say("link", INTRO_DELAY)
 
 
@@ -299,6 +360,10 @@ func _process(delta: float) -> void:
 		_say_t -= delta
 		if _say_t < 0.0 and _say_step == FirstRun.current():
 			say_step(_say_step)
+	_goal_t -= delta
+	if _goal_t <= 0.0:
+		_goal_t = 0.25
+		_refresh_goal()
 	_refresh_t -= delta
 	if _refresh_t > 0.0:
 		return

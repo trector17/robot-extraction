@@ -187,18 +187,23 @@ func _ready() -> void:
 
 	_apply_cooling()
 	log_msg("Link established. %s, %s." % [MapDB.zone(map_id, "outer").get("name", "Outer Yard"), cfg.get("name", map_id)])
-	log_msg("Weather: %s. %s" % [weather.display_name, weather.description])
-	log_msg("Forecast: %s" % weather.forecast_text())
-	log_msg(ExitPlan.live_line(extract_points))  # C47: which Outer Yard exits are live this run
-	if not YardConditions.is_quiet(condition):  # C61
-		log_msg("Yard condition: %s. %s" % [String(condition.get("name", "")), String(condition.get("description", ""))])
-	var crate_txt := ExitPlan.crate_line(map_id)  # Tyler 12/16: every raid has a crate lift
-	if crate_txt != "":
-		log_msg(crate_txt)
-	if one_way_red and not red_gates.is_empty():
-		log_msg("Red Yard gates are one-way. Plan your exit on the map.", INTRO_LOG_SECONDS)
+	if hud.minimal:
+		# A new pilot's first raid: one plain line instead of the weather, forecast,
+		# exit plan, crate lift and Red Yard briefing (they come up when met).
+		log_msg("Loot wrecks and containers, then reach a green extract beacon.", INTRO_LOG_SECONDS)
 	else:
-		log_msg("Red Yard is north. Expect rival pilots.", INTRO_LOG_SECONDS)
+		log_msg("Weather: %s. %s" % [weather.display_name, weather.description])
+		log_msg("Forecast: %s" % weather.forecast_text())
+		log_msg(ExitPlan.live_line(extract_points))  # C47: which Outer Yard exits are live this run
+		if not YardConditions.is_quiet(condition):  # C61
+			log_msg("Yard condition: %s. %s" % [String(condition.get("name", "")), String(condition.get("description", ""))])
+		var crate_txt := ExitPlan.crate_line(map_id)  # Tyler 12/16: every raid has a crate lift
+		if crate_txt != "":
+			log_msg(crate_txt)
+		if one_way_red and not red_gates.is_empty():
+			log_msg("Red Yard gates are one-way. Plan your exit on the map.", INTRO_LOG_SECONDS)
+		else:
+			log_msg("Red Yard is north. Expect rival pilots.", INTRO_LOG_SECONDS)
 	if lost_wreck != null:  # C57
 		log_msg(WreckRecovery.arrival_line(map_id))
 	if junk_run:

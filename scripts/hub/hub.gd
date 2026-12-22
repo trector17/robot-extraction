@@ -669,12 +669,25 @@ func _refresh_wallet() -> void:
 	wallet_label.push_paragraph(HORIZONTAL_ALIGNMENT_RIGHT)
 	var amounts := {"credits": HubState.credits, "chips": HubState.chips, "fame": HubState.fame, "scrap": GameState.scrap}
 	var cols := {"credits": Color("#ffd27a"), "chips": Color("#7ff0ff"), "fame": Color("#d9a6ff"), "scrap": Color("#cccccc")}
+	# A new career pilot sees Credits first; the other currencies and the Fame
+	# bar appear once they have some (Onboarding).
+	var lean := Onboarding.stage() < 1
+	var shown: Array[String] = []
 	for cur in ["credits", "chips", "fame", "scrap"]:
-		Currency.rich(wallet_label, cur, HubUI.money(int(amounts[cur]), cur) + ("   " if cur != "scrap" else ""), cols[cur])
+		if not lean or cur == "credits" or int(amounts[cur]) > 0:
+			shown.append(cur)
+	for i in shown.size():
+		var cur := shown[i]
+		Currency.rich(wallet_label, cur, HubUI.money(int(amounts[cur]), cur) + ("   " if i < shown.size() - 1 else ""), cols[cur])
 	wallet_label.push_color(Color("#aaaaaa"))
-	wallet_label.add_text("\n" + String(HubState.profile.get("callsign", "")) + "  -  ")
+	var show_fame := not (lean and HubState.fame <= 0)
+	wallet_label.add_text("\n" + String(HubState.profile.get("callsign", "")) + ("  -  " if show_fame else ""))
 	wallet_label.pop()
 	# Fame progress (C122): "REGULAR [bar] 32/75" in the rank's colour.
+	if not show_fame:
+		wallet_label.pop_all()
+		wallet_label.tooltip_text = ""
+		return
 	var fb := FameRank.bar()
 	var rc := FameRank.color(int(fb["rank"]))
 	wallet_label.push_color(rc.lightened(0.25))

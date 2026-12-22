@@ -1,5 +1,7 @@
 # Developing: run from source
 
+Working on the project as an agent or contributor? Read [AGENTS.md](../AGENTS.md) first for the working process and standing rules.
+
 Only needed to change the game. To play it, [download the release](https://github.com/trector17/robot-extraction/releases/latest/download/Scrapline-Windows.zip).
 
 ## 1. Install Godot 4.8
@@ -93,12 +95,12 @@ In GitHub Desktop, click **Current branch** at the top and pick the branch (for 
 
 ## Automated builds
 
-GitHub Actions also builds `main` once a day for testing. These are separate from the released game.
+The playtest build workflow is **manual only** (no daily schedule: the project keeps GitHub from running anything automatically, see [AGENTS.md](../AGENTS.md)). These builds are separate from the released game.
 
 **Build now / build a different branch:** on GitHub go to **Actions → Playtest build (Windows) → Run workflow**, choose the branch, and click **Run workflow**. In about 3 minutes the release updates: `main` → `playtest-latest`, `demo` → `playtest-demo`, any other branch → `playtest-branch-<branch>-<hash>`.
 
 ## How it works (for maintainers)
 
 - `export_presets.cfg` defines a **Windows Desktop** preset: x86_64, `.pck` embedded in the exe, `tests/` and `docs/` excluded, `data/**/*.json` included (non-resource files are not exported by default).
-- `.github/workflows/playtest-build.yml` downloads Godot 4.8 and only the Windows export templates from `github.com/godotengine/godot-builds` (cached between runs), runs daily on `main` (skipped when `playtest-latest` is already at main's head) and on manual dispatch, exports `Scrapline.exe`, moves the tag (`playtest-latest` for `main`, `playtest-demo` for `demo`, `playtest-branch-<branch>-<hash>` for manual runs) and replaces the release asset.
+- `.github/workflows/playtest-build.yml` downloads Godot 4.8 and only the Windows export templates from `github.com/godotengine/godot-builds` (cached between runs), runs on manual dispatch only, exports `Scrapline.exe`, moves the tag (`playtest-latest` for `main`, `playtest-demo` for `demo`, `playtest-branch-<branch>-<hash>` for manual runs) and replaces the release asset.
 - To export locally: install the 4.8 export templates in Godot (**Editor → Manage Export Templates**), then **Project → Export → Windows Desktop → Export Project**.

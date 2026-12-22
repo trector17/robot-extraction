@@ -342,4 +342,4 @@ Scenes are built from code, so the editor shows an empty `main.tscn`. Press **F5
 
 ## Changing the game
 
-To edit the game or run it from source, see [docs/DEVELOPING.md](docs/DEVELOPING.md).
+To edit the game or run it from source, see [docs/DEVELOPING.md](docs/DEVELOPING.md). Agents and contributors: read [AGENTS.md](AGENTS.md) first for the working process and standing rules.

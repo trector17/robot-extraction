@@ -298,7 +298,7 @@ static func graphics_summary() -> Dictionary:
 	var fps: int = Settings.FPS_CAPS[cap] if cap >= 0 and cap < Settings.FPS_CAPS.size() else 0
 	return {
 		"preset": pick.call(Settings.GFX_PRESETS, "gfx_preset"),
-		"postfx": pick.call(Settings.QUALITY_LEVELS, "postfx"),
+		"postfx": pick.call(Settings.POSTFX_LEVELS, "postfx"),
 		"vfx": pick.call(Settings.QUALITY_LEVELS, "vfx"),
 		"draw_distance": pick.call(Settings.DRAW_LEVELS, "draw_distance"),
 		"shadows": pick.call(Settings.SHADOW_LEVELS, "shadows"),

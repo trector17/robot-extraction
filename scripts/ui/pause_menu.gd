@@ -720,9 +720,10 @@ func _tab_graphics() -> Control:
 	_gfx_note = Style.label("", 13, Style.TEXT_DIM)
 	_gfx_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(_gfx_note)
+	_toggle(v, "gfx_auto", "Lower quality automatically", "If the frame rate stays low, the game steps the preset down by itself and tells you at the bottom of the screen. It never goes back up. Picking a preset yourself turns this off.")
 	_section(v, "Quality")
-	_option(v, "postfx", "Post-processing", Settings.QUALITY_LEVELS,
-		"Ambient occlusion, screen-space reflections, bounce light and bloom. The biggest FPS saver on weak GPUs.")
+	_option(v, "postfx", "Post-processing", Settings.POSTFX_LEVELS,
+		"Medium: ambient occlusion and bloom. High adds reflections. Ultra adds bounce light, light shafts and soft sun shadows. The biggest FPS saver on weak GPUs.")
 	_option(v, "vfx", "Particles / effects", Settings.QUALITY_LEVELS,
 		"How many particles sparks, smoke, rain and dust use.")
 	_option(v, "draw_distance", "Draw distance", Settings.DRAW_LEVELS,
@@ -946,7 +947,7 @@ func _refresh_controls() -> void:
 func _reset_tab() -> void:
 	var groups := [
 		["mouse_sens", "stick_sens", "invert_y", "fov", "camera_shake", "screen_shake", "motion_blur", "aim_assist", "rumble", "ui_scale", "hud_opacity", "show_hints", "show_compass", "edge_chevrons", "show_fps", "show_build_stamp", "close_window_on_hit"],
-		["gfx_preset", "postfx", "vfx", "draw_distance", "fxaa", "window_mode", "vsync", "fps_cap", "render_scale", "msaa", "shadows", "brightness"],
+		["gfx_preset", "gfx_auto", "postfx", "vfx", "draw_distance", "fxaa", "window_mode", "vsync", "fps_cap", "render_scale", "msaa", "shadows", "brightness"],
 		["vol_master", "vol_sfx", "vol_ui", "vol_music", "vol_ambient", "mute_unfocused"],
 		["binds", "pad_binds"],
 		["text_scale", "reduce_flashing", "reduce_motion", "captions", "rarity_palette"],

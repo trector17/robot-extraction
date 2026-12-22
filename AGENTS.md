@@ -114,6 +114,8 @@ These are decisions, not suggestions. Don't undo them. Change one only if the ow
 - **Enemy overhead tags and markers show only during Echo Ping** (wreck, bounty and hauler tags are always on). Per-frame visuals on enemies must not depend on `_process` of a sleeping bot.
 - The player's companion is untouchable and never targeted.
 - Optic zoom goes up to 4x. The raid clock box shows on demand and auto-shows for the last 30 seconds.
+- **Graphics presets:** Low, Medium (new players' default), High, Ultra. Screen-space bounce light (SSIL) and outdoor volumetric fog are Ultra only; reflections (SSR) start at High. Put new heavy effects on the right rung of `PostFX` (`scripts/visual/post_fx.gd`), never on Medium. The `QualityGovernor` only ever lowers the preset when the frame rate stays low, only for a level the player did not pick, and says so quietly at the bottom edge. The hub must stay as bright and readable on every preset.
+- **Shadows are a budget:** `ShadowTrim` turns off shadows for text, sprites and tiny meshes after a scene is built (opt out with meta `keep_shadow`). The hub moon's shadows reach 40 m and the moon is off inside roofed rooms (`HubMoon`); a new roofed hub room goes in `HubMoon.INDOOR_ZONES`.
 
 **Onboarding (in progress)**
 - A new player must not face every system at once. Introduce mechanics gradually: staged mech bay tabs, a short first training with a per-tab intro, a staged first-raid HUD, and a simple hub arrival. Treat any new always-on UI as something that needs a stage in that ramp.

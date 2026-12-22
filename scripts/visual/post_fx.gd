@@ -4,20 +4,27 @@ extends RefCounted
 ## hub, garage, deployment and arena all get the same look and a single
 ## switch can turn the expensive parts off on weak PCs.
 ##
-## Quality is "low", "medium" or "high" (default high). Since C51 it is the
+## Quality is "low", "medium", "high" or "ultra" (new players start on
+## medium; the quality governor only ever lowers it, see QualityGovernor).
+## Cost ladder: medium = AO + glow; high adds reflections (SSR), 4 shadow
+## splits and the 5th glow level; ultra adds the screen-space bounce light
+## (SSIL), outdoor volumetric fog and soft sun shadows. Since C51 it is the
 ## "PostFX quality" option of Settings (pause menu > Settings > Graphics),
 ## which also migrates the old user://graphics.cfg ([graphics]
 ## quality="medium") once and honours --gfx=low after `--` for the session.
 ## Without the Settings autoload (bare tool scripts) the old file / flag are
 ## still read directly. set_quality() and the menu apply it live: SSAO, SSIL,
-## SSR (medium and high), volumetric fog (high, outdoor) and sun shadow
+## SSR (high and up), volumetric fog (ultra, outdoor) and sun shadow
 ## splits on screen update at once; detail textures and
 ## the glow shape follow on the next scene load.
 ##
 ##   apply(env, preset)   preset: "outdoor" | "night_city" | "interior"
 
-const QUALITIES: Array[String] = ["low", "medium", "high"]
+const QUALITIES: Array[String] = ["low", "medium", "high", "ultra"]
 const CFG_PATH := "user://graphics.cfg"
+
+## How much of a sun's shadow distance each quality keeps.
+const SHADOW_REACH := {"low": 0.55, "medium": 0.75, "high": 1.0, "ultra": 1.0}
 
 static var _quality: String = ""
 
@@ -27,10 +34,10 @@ static func quality() -> String:
 	if s:
 		return String(s.call("postfx_quality"))
 	if _quality == "":
-		_quality = "high"
+		_quality = "medium"
 		var cf := ConfigFile.new()
 		if cf.load(CFG_PATH) == OK:
-			var q := String(cf.get_value("graphics", "quality", "high"))
+			var q := String(cf.get_value("graphics", "quality", "medium"))
 			if q in QUALITIES:
 				_quality = q
 		for a in OS.get_cmdline_user_args():
@@ -89,15 +96,16 @@ static func apply(env: Environment, preset: String = "outdoor") -> void:
 	env.ssao_detail = 0.6
 	env.ssao_horizon = 0.06
 	env.ssao_light_affect = 0.15
-	# Indirect bounce light is expensive; only on high.
+	# Indirect bounce light is expensive; only on ultra.
 	env.ssil_radius = 4.0
 	env.ssil_intensity = 0.8
 	# Screen-space reflections: wet streets (rain) and the hub's glossy
-	# plaza. Medium and high (see _apply_quality).
+	# plaza. High and ultra (see _apply_quality); medium leans on the baked
+	# reflection probes and the sky instead.
 	env.ssr_fade_in = 0.15
 	env.ssr_fade_out = 2.0
 	env.ssr_depth_tolerance = 0.3
-	# Volumetric fog (high, outdoors): light shafts from the sun through the
+	# Volumetric fog (ultra, outdoors): light shafts from the sun through the
 	# haze. Kept thin; the scene's own distance fog still does the depth.
 	env.volumetric_fog_density = 0.004
 	env.volumetric_fog_albedo = Color(0.86, 0.82, 0.76)
@@ -144,20 +152,22 @@ static func tune_sun(sun: DirectionalLight3D, max_distance: float = 140.0) -> vo
 
 ## The quality-dependent switches of the post stack (the expensive ones).
 static func _apply_quality(env: Environment, preset: String, q: String) -> void:
+	var top := q == "high" or q == "ultra"
 	env.ssao_enabled = q != "low"
-	env.ssil_enabled = q == "high"
-	# Reflections on metal, wet streets and glossy floors: medium and up.
-	env.ssr_enabled = q != "low"
-	env.ssr_max_steps = 64 if q == "high" else 32
-	env.volumetric_fog_enabled = q == "high" and preset == "outdoor"
-	env.set_glow_level(5, 0.4 if q == "high" else 0.0)
+	env.ssil_enabled = q == "ultra"
+	# Reflections on metal, wet streets and glossy floors: high and up.
+	env.ssr_enabled = top
+	env.ssr_max_steps = 64 if q == "ultra" else 48
+	env.volumetric_fog_enabled = q == "ultra" and preset == "outdoor"
+	env.set_glow_level(5, 0.4 if top else 0.0)
 
 
 static func _tune_sun_quality(sun: DirectionalLight3D, max_distance: float, q: String) -> void:
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if q != "low" else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = max_distance if q != "low" else max_distance * 0.6
-	sun.light_angular_distance = 0.5 if q == "high" else 0.0
-	sun.shadow_blur = 1.5 if q == "high" else 1.0
+	var top := q == "high" or q == "ultra"
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if top else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = max_distance * SHADOW_REACH.get(q, 1.0)
+	sun.light_angular_distance = 0.5 if q == "ultra" else 0.0
+	sun.shadow_blur = 1.5 if top else 1.0
 
 
 ## Re-applies the current quality to every environment and sun under `root`

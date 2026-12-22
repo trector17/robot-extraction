@@ -18,7 +18,7 @@ const ROAD := 2
 static func scatter(root: Node3D, half: float, cell: Callable, spawn: Vector3) -> int:
 	if not PostFX.detail_textures():
 		return 0
-	var density := 1.0 if PostFX.quality() == "high" else 0.5
+	var density := 1.0 if PostFX.quality() in ["high", "ultra"] else 0.5
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 60913
 	var meshes := {

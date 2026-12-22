@@ -108,8 +108,9 @@ func _run() -> void:
 
 	# C51: graphics preset, PostFX quality, particles, draw distance
 	Settings.reset_all()
-	check(int(Settings.get_value("gfx_preset")) == 2 and Settings.matching_preset() == 2, "defaults are the High preset")
-	check(PostFX.quality() == "high", "PostFX quality comes from Settings (high)")
+	check(int(Settings.get_value("gfx_preset")) == 1 and Settings.matching_preset() == 1, "defaults are the Medium preset")
+	check(PostFX.quality() == "medium" and bool(Settings.get_value("gfx_auto")), "PostFX quality comes from Settings (medium), automatic quality on")
+	Settings.set_value("gfx_preset", 2)
 	var dd_heard: Array = []
 	var dd_cb := func(m: float) -> void: dd_heard.append(m)
 	Settings.draw_distance_changed.connect(dd_cb)
@@ -126,7 +127,7 @@ func _run() -> void:
 	add_child(cpu)
 	var gpu := GPUParticles3D.new()
 	add_child(gpu)
-	check(env.ssao_enabled and env.ssr_enabled, "High: SSAO and SSR on")
+	check(env.ssao_enabled and env.ssr_enabled and not env.ssil_enabled, "High: SSAO and SSR on, bounce light off")
 	Settings.set_value("gfx_preset", 0)
 	check(PostFX.quality() == "low" and int(Settings.get_value("msaa")) == 0 and bool(Settings.get_value("fxaa")) and is_equal_approx(float(Settings.get_value("render_scale")), 0.75), "Low preset sets PostFX, MSAA, FXAA and render scale")
 	check(get_viewport().screen_space_aa == Viewport.SCREEN_SPACE_AA_FXAA, "FXAA reaches the viewport")
@@ -167,7 +168,7 @@ func _run() -> void:
 	check(PostFX.quality() == "low" and Settings.gfx_from_command_line(), "--gfx session override wins")
 	Settings.save_settings()
 	Settings.load_settings()
-	check(int(Settings.values["postfx"]) == 2, "--gfx override is not saved")
+	check(int(Settings.values["postfx"]) == 1, "--gfx override is not saved")
 	Settings.set_value("postfx", 1)
 	check(PostFX.quality() == "medium", "menu choice replaces the session override")
 	Settings.draw_distance_changed.disconnect(dd_cb)

@@ -14,6 +14,11 @@ signal searched(container: LootContainer)
 
 const GROUP := "loot_containers"
 const NO_COLLISION_KINDS: Array[String] = ["bag", "duffel"]
+## Raid lag: beyond this many metres a container stops drawing (fading out
+## over the last SLEEP_FADE metres, so nothing pops near the player) and its
+## blink script sleeps (FarSleep). Searching and the minimap never need it.
+const SLEEP_M := 150.0
+const SLEEP_FADE := 14.0
 
 var kind: String = "box"
 var display_name: String = "Container"
@@ -194,6 +199,15 @@ func _build_visual() -> void:
 	_lid_slide = built.get("lid_slide", Vector3.ZERO)
 	if _lid:
 		_lid_rest = _lid.position
+	# Raid lag: fold the ~20 static boxes of the model into a few meshes. The
+	# hinged lid and the blinking lights keep their own nodes.
+	var keep: Array = []
+	keep.append_array(_blinkers)
+	if _lid:
+		keep.append(_lid)
+	MeshBake.bake(_visual, keep)
+	_cap_draw_range(_visual)
+	set_process(not _blinkers.is_empty())  # only the blinkers need a per-frame script
 
 	if kind not in NO_COLLISION_KINDS:
 		var sb := StaticBody3D.new()
@@ -214,7 +228,28 @@ func _build_visual() -> void:
 	_label.outline_size = 8
 	_label.no_depth_test = false
 	_label.position = Vector3(0, h + 0.55, 0)
+	_label.visibility_range_end = SLEEP_M
+	_label.visibility_range_end_margin = SLEEP_FADE
+	_label.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	add_child(_label)
+
+
+## Every mesh of the model stops drawing at SLEEP_M. The range is set on the
+## mesh itself, so containers spawned mid-raid (a hauler spill) get it too;
+## DrawDistance keeps its own, shorter range when the player's draw distance
+## is lower, and honours the cap meta when it re-applies.
+func _cap_draw_range(root: Node) -> void:
+	for n in root.find_children("*", "GeometryInstance3D", true, false):
+		var gi := n as GeometryInstance3D
+		gi.set_meta(DrawDistance.CAP_META, SLEEP_M)
+		gi.visibility_range_end = SLEEP_M
+		gi.visibility_range_end_margin = SLEEP_FADE
+		gi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+
+
+## FarSleep: a container beyond SLEEP_M does not run its blink script.
+func set_asleep(on: bool) -> void:
+	set_process(not on and not _blinkers.is_empty())
 
 
 func _refresh_label() -> void:

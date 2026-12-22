@@ -63,7 +63,7 @@ Overcast), reset everything.
 | `action.heal` | action | refill every intact part, clear heat and shutdown |
 | `action.kill_nearby` | action | kill non-player robots within 60 m |
 | `effects.postfx` | bool | glow/SSAO/SSR/SSIL/SDFGI/fog/volumetric fog/adjustments off (restored when on) |
-| `effects.postfx_quality` | enum low/medium/high | PostFX.set_quality (not saved to Settings) |
+| `effects.postfx_quality` | enum low/medium/high/ultra | PostFX.set_quality (not saved to Settings) |
 | `effects.shake`, `effects.shake_scale` | bool, float 0–3 | pilot camera shake (PilotCamera hook) |
 | `effects.particles` | bool | hides every GPU/CPU particle node, including ones spawned later |
 | `effects.stats_overlay` | bool | top-left FPS, frame ms, draw calls, nodes, memory, enemies, scene, time scale, player HP |

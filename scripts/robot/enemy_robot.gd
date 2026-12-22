@@ -78,6 +78,10 @@ func _ready() -> void:
 		brain = AIBrainScript.new(self)
 
 
+func _should_bake() -> bool:
+	return true
+
+
 ## Subclasses with their own decision loop (RivalRobot) return false.
 func _uses_brain() -> bool:
 	return true

@@ -40,7 +40,7 @@ const FLAG_FILE := "dev_tools.flag"
 
 const GROUPS: Array[String] = ["Lighting", "Speed", "Damage", "Effects", "Sounds", "Animations", "World"]
 const BUSES: Array[String] = ["Master", "SFX", "UI", "Music", "Ambient"]
-const QUALITIES: Array[String] = ["low", "medium", "high"]
+const QUALITIES: Array[String] = ["low", "medium", "high", "ultra"]
 
 ## Built-in lighting presets (applied like any named preset).
 const BUILTIN_PRESETS := {

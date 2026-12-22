@@ -64,8 +64,20 @@ static func bevel_box(size: Vector3, bevel: float = -1.0, segments: int = -1) ->
 					var d2: Array = grid[vi + 1][ui]
 					_tri_n(st, a, b, c, fn)
 					_tri_n(st, a, c, d2, fn)
-	var m := st.commit()
+	var m := _commit(st)
 	_cache[key] = m
+	return m
+
+
+## SurfaceTool.commit(), keeping the CPU-side arrays on the mesh (meta
+## MeshBake.ARRAYS_META) so MeshBake can merge it without reading the mesh
+## back from the GPU.
+static func _commit(st: SurfaceTool) -> ArrayMesh:
+	st.index()   # shared vertices: smaller meshes, cheaper to merge
+	var arrays := st.commit_to_arrays()
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	m.set_meta(MeshBake.ARRAYS_META, [arrays])
 	return m
 
 
@@ -134,7 +146,7 @@ static func chamfer_box(size: Vector3, bevel: float = -1.0) -> ArrayMesh:
 			for sy in [-1.0, 1.0]:
 				for sz in [-1.0, 1.0]:
 					_tri(st, px.call(sx, sy, sz), py.call(sx, sy, sz), pz.call(sx, sy, sz), Vector3(sx, sy, sz).normalized())
-	var m := st.commit()
+	var m := _commit(st)
 	_cache[key] = m
 	return m
 
@@ -159,7 +171,7 @@ static func wedge(size: Vector3, taper: float = 0.5) -> ArrayMesh:
 	_quad(st, p[3], p[2], p[6], p[7], Vector3.BACK)
 	_quad(st, p[0], p[3], p[7], p[4], Vector3.LEFT)
 	_quad(st, p[1], p[2], p[6], p[5], Vector3.RIGHT)
-	var m := st.commit()
+	var m := _commit(st)
 	_cache[key] = m
 	return m
 
@@ -201,5 +213,5 @@ static func tread(radius: float) -> ArrayMesh:
 			var pose := roll * Basis(Vector3.FORWARD, side * 0.38)
 			var pos := roll * Vector3(side * 0.078, 0.0, radius)
 			st.append_from(block, 0, Transform3D(pose, pos))
-	_cache[key] = st.commit()
+	_cache[key] = _commit(st)
 	return _cache[key]

@@ -161,6 +161,8 @@ func _build_body() -> void:
 	FactionMarks.apply_to(self, visual_root, loadout)   # C53: friend/foe lights readable at range
 	if has_method("input_active"):   # the pilot's own robot (PlayerRobot)
 		RobotPaint.paint_pilot(visual_root, loadout)
+	elif _should_bake():
+		_bake_meshes()
 	chest_height = float(info["chest_height"])
 	muzzles = info["muzzles"]
 
@@ -195,6 +197,42 @@ func _build_body() -> void:
 		add_child(area)
 		hitboxes.append(area)
 		exclude_rids.append(area.get_rid())
+
+
+## Merge this body's static meshes after it is built (MeshBake): about 4x
+## fewer nodes and draw calls per bot. Only raid enemies and drones do (many
+## of them, never repainted); the pilot's robot, the companion and previews
+## keep their separate meshes.
+func _should_bake() -> bool:
+	return false
+
+
+var _extras_on := true
+
+
+## Far-sleep (EnemyDirector LOD, EnemyDrone): a bot that is asleep far from
+## the player stops its walk animation and damage look scripts; a wreck always
+## runs them again so it still topples. Cheap to call every frame.
+func sync_extras(awake: bool) -> void:
+	var want := awake or dead
+	if want == _extras_on:
+		return
+	_extras_on = want
+	if visual_root:
+		var a := visual_root.get_node_or_null("Anim")
+		if a:
+			a.set_process(want)
+	for c in get_children():
+		if c is DamageLook:
+			c.set_process(want)
+
+
+func _bake_meshes() -> void:
+	var protect: Array = []
+	var anim := visual_root.get_node_or_null("Anim") as RobotAnim
+	if anim:
+		protect = anim.rig_nodes()
+	MeshBake.bake(visual_root, protect)
 
 
 ## Rebuilds the robot with a new loadout mid-run (field part swaps). Parts in
@@ -577,6 +615,7 @@ func die() -> void:
 	if dead or linked_out:
 		return
 	dead = true
+	sync_extras(false)   # a bot shot dead while asleep still topples
 	velocity = Vector3.ZERO
 	# Tyler 12/17: a wreck never body-blocks anyone (like the companion bot).
 	# It leaves the "bodies" layer and only collides with the world so it

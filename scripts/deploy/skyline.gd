@@ -26,7 +26,7 @@ const BASE_R := 300.0         # nominal ring radius (for the default map size)
 const DEFAULT_HALF := 240.0   # map half_size when the map data has none
 const MARGIN := 65.0          # ring sits this far past the map edge (x 0.88..1.06 jitter)
 const FLOOR_Y := -45.0        # pieces start below the ground line
-const PIECES := {"low": 64, "medium": 100, "high": 140}
+const PIECES := {"low": 64, "medium": 100, "high": 140, "ultra": 140}
 const BODY := [Color(0.19, 0.19, 0.2), Color(0.23, 0.21, 0.19), Color(0.26, 0.19, 0.14), Color(0.17, 0.18, 0.19), Color(0.21, 0.22, 0.24)]
 
 var quality: String = "high"
@@ -127,7 +127,7 @@ static func build_mesh(seed_v: int, q: String, out_stats: Dictionary = {}, h_map
 		elif roll < 0.94:
 			_holder(body, rng, a, r, q)
 			counts["holder"] += 1
-	if q == "high":   # nearer, lower layer for depth
+	if q == "high" or q == "ultra":   # nearer, lower layer for depth
 		for i in 36:
 			var a := TAU * (float(i) + rng.randf_range(0.0, 0.8)) / 36.0
 			var r := ring_r(a, h_map) * rng.randf_range(0.88, 0.93)

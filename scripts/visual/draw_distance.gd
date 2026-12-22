@@ -31,6 +31,9 @@ const SMALL_M := 1.5
 const MEDIUM_SHARE := 0.65
 const SMALL_SHARE := 0.35
 const MIN_END := 30.0         # never cull anything closer than this
+## A mesh with this meta (metres) never draws beyond it, whatever the draw
+## distance (loot containers sleep at 150 m).
+const CAP_META := "draw_cap_m"
 
 ## Perf A/B switch (tests/perf_report): false clears every range we set.
 static var enabled := true
@@ -219,6 +222,8 @@ func apply() -> void:
 			gi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
 			continue
 		var end := maxf(MIN_END, _meters * float(it[1]))  # == end_for()
+		if gi.has_meta(CAP_META):
+			end = minf(end, float(gi.get_meta(CAP_META)))
 		gi.visibility_range_end = end
 		gi.visibility_range_end_margin = end * FADE_SHARE
 		gi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF

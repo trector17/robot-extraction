@@ -72,10 +72,14 @@ const WINDOW_MODES: Array[String] = ["Windowed", "Borderless fullscreen", "Exclu
 const SHADOW_LEVELS: Array[String] = ["Off", "Low", "Medium", "High"]
 const MSAA_LEVELS: Array[String] = ["Off", "2x", "4x", "8x"]
 const FPS_CAPS: Array[int] = [0, 30, 60, 120, 144, 240]
-const GFX_PRESETS: Array[String] = ["Low", "Medium", "High", "Custom"]
-const GFX_CUSTOM := 3
-const QUALITY_LEVELS: Array[String] = ["Low", "Medium", "High"]   # postfx / vfx
-const POSTFX_IDS: Array[String] = ["low", "medium", "high"]       # PostFX.QUALITIES
+const GFX_PRESETS: Array[String] = ["Low", "Medium", "High", "Ultra", "Custom"]
+const GFX_CUSTOM := 4
+const GFX_LOW := 0
+const QUALITY_LEVELS: Array[String] = ["Low", "Medium", "High"]   # vfx
+const POSTFX_LEVELS: Array[String] = ["Low", "Medium", "High", "Ultra"]
+const POSTFX_IDS: Array[String] = ["low", "medium", "high", "ultra"]  # PostFX.QUALITIES
+## Settings files older than this have "Custom" at index 3 and no Ultra.
+const GFX_VERSION := 2
 const VFX_SCALE: Array[float] = [0.35, 0.65, 1.0]
 const DRAW_LEVELS: Array[String] = ["Near", "Medium", "Far"]
 const DRAW_METERS: Array[float] = [220.0, 300.0, 400.0]
@@ -87,6 +91,7 @@ const PRESETS: Array[Dictionary] = [
 	{"postfx": 0, "vfx": 0, "draw_distance": 0, "shadows": 1, "msaa": 0, "fxaa": true, "render_scale": 0.75},
 	{"postfx": 1, "vfx": 1, "draw_distance": 1, "shadows": 2, "msaa": 0, "fxaa": true, "render_scale": 1.0},
 	{"postfx": 2, "vfx": 2, "draw_distance": 2, "shadows": 2, "msaa": 1, "fxaa": false, "render_scale": 1.0},
+	{"postfx": 3, "vfx": 2, "draw_distance": 2, "shadows": 3, "msaa": 1, "fxaa": false, "render_scale": 1.0},
 ]
 
 const DEFAULTS := {
@@ -115,16 +120,18 @@ const DEFAULTS := {
 	"rarity_palette": 0,        # index into A11y.PALETTE_NAMES
 	"show_build_stamp": false,  # C56: faint version/commit stamp in the corner in-game
 	# graphics
-	"gfx_preset": 2,            # index into GFX_PRESETS; defaults below match High
-	"postfx": 2,                # PostFX quality: index into POSTFX_IDS
-	"vfx": 2,                   # particle density: index into VFX_SCALE
-	"draw_distance": 2,         # index into DRAW_METERS
-	"fxaa": false,
+	"gfx_preset": 1,            # index into GFX_PRESETS; new players start on Medium (defaults below match it)
+	"gfx_auto": true,           # QualityGovernor may lower the preset while this is true; any pick of the player's turns it off
+	"gfx_ver": 2,               # GFX_VERSION the file was written with (older files have no Ultra)
+	"postfx": 1,                # PostFX quality: index into POSTFX_IDS
+	"vfx": 1,                   # particle density: index into VFX_SCALE
+	"draw_distance": 1,         # index into DRAW_METERS
+	"fxaa": true,
 	"window_mode": 0,
 	"vsync": true,
 	"fps_cap": 0,               # index into FPS_CAPS
 	"render_scale": 1.0,        # 3D resolution scale, 0.5..1.0
-	"msaa": 1,                  # index into MSAA_LEVELS
+	"msaa": 0,                  # index into MSAA_LEVELS
 	"shadows": 2,               # index into SHADOW_LEVELS
 	"brightness": 1.0,          # read by worlds that support it (environment adjustments)
 	# audio, linear 0..1
@@ -140,6 +147,9 @@ const DEFAULTS := {
 }
 
 var values: Dictionary = {}
+## True while the QualityGovernor changes the preset (that is not the player's pick).
+var _auto_change := false
+var governor: QualityGovernor
 var save_path: String = SAVE_PATH
 ## Pristine keyboard/mouse events per action, captured before any rebind.
 var _default_events: Dictionary = {}
@@ -158,6 +168,9 @@ func _ready() -> void:
 	_read_cmdline()
 	apply_all()
 	get_tree().node_added.connect(_on_node_added)
+	governor = QualityGovernor.new()
+	governor.name = "QualityGovernor"
+	add_child(governor)
 
 
 func _process(_delta: float) -> void:
@@ -192,6 +205,8 @@ func set_value(key: String, v: Variant, persist: bool = true) -> void:
 	values[key] = v
 	_apply_key(key)
 	if key in PRESET_KEYS:
+		if not _auto_change:
+			values["gfx_auto"] = false   # the player picked a level: the governor leaves it alone
 		_sync_preset()
 	if persist:
 		save_settings()
@@ -201,6 +216,8 @@ func set_value(key: String, v: Variant, persist: bool = true) -> void:
 ## Sets every quality key to preset `i` (0 Low, 1 Medium, 2 High) and
 ## applies them live. GFX_CUSTOM just marks the current mix as custom.
 func apply_preset(i: int, persist: bool = true) -> void:
+	if not _auto_change:
+		values["gfx_auto"] = false
 	if i < 0 or i >= PRESETS.size():
 		values["gfx_preset"] = GFX_CUSTOM
 	else:
@@ -240,7 +257,28 @@ func _sync_preset() -> void:
 		changed.emit("gfx_preset")
 
 
-## PostFX quality id ("low" / "medium" / "high"); PostFX.quality() reads it.
+## The governor's step: one preset lower than the current one, saved. It is
+## not the player's pick, so "auto" stays on. Returns the new preset index,
+## or -1 when it must not (the player chose, Low already, --gfx session).
+func auto_lower() -> int:
+	if not can_auto_lower():
+		return -1
+	var i := int(get_value("gfx_preset")) - 1
+	_auto_change = true
+	apply_preset(i, true)
+	_auto_change = false
+	return i
+
+
+## True while quality may still be lowered on its own.
+func can_auto_lower() -> bool:
+	if not bool(get_value("gfx_auto")) or gfx_from_command_line():
+		return false
+	var i := int(get_value("gfx_preset"))
+	return i > GFX_LOW and i < GFX_CUSTOM
+
+
+## PostFX quality id ("low" / "medium" / "high" / "ultra"); PostFX.quality() reads it.
 func postfx_quality() -> String:
 	return POSTFX_IDS[clampi(int(get_value("postfx")), 0, POSTFX_IDS.size() - 1)]
 
@@ -277,6 +315,7 @@ func reset_group(keys: Array) -> void:
 		values[k] = _copy(DEFAULTS.get(k))
 		_session.erase(k)
 	if "gfx_preset" in keys:
+		values["gfx_auto"] = true
 		_sync_preset()
 	apply_all()
 	save_settings()
@@ -321,6 +360,18 @@ func load_settings() -> void:
 			TYPE_FLOAT: values[k] = float(v)
 			TYPE_DICTIONARY: values[k] = v if typeof(v) == TYPE_DICTIONARY else {}
 			_: values[k] = v
+	# Before Ultra existed "Custom" was index 3. A file without the version
+	# is an old one: keep Custom as Custom. An old file that still shows the
+	# old default (High, untouched) may be lowered by the governor; any other
+	# level was picked by the player and stays theirs.
+	if int(data.get("gfx_ver", 1)) < GFX_VERSION:
+		values["gfx_ver"] = GFX_VERSION
+		if data.has("gfx_preset"):
+			var old_preset := int(data["gfx_preset"])
+			values["gfx_preset"] = GFX_CUSTOM if old_preset == 3 else old_preset
+			values["gfx_auto"] = old_preset == 2
+		else:
+			values["gfx_auto"] = not data.has("postfx")
 	# C51: the old PostFX switch lived in user://graphics.cfg. Carry it over
 	# once (settings saved before C51 have no "postfx" key).
 	if not data.has("postfx"):

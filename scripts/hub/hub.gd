@@ -95,6 +95,7 @@ var hint_label: Label
 var walk_hint: Label
 var announce_label: Label
 var rank_banner: RankUpBanner  # Fame rank-up card (ECON-5)
+var _moon: HubMoon
 var _rank_banner_shown := -1
 var _announce_tween: Tween
 
@@ -116,6 +117,7 @@ func _ready() -> void:
 	focus_cam.far = 300
 	add_child(focus_cam)
 	_load_modules()
+	_trim_shadows.call_deferred()   # after the modules finish building
 	DrawDistance.attach(self, 0.4)  # C52: small props fade past ~30-55 m, big ones at the draw distance
 	HubState.wallet_changed.connect(_refresh_wallet)
 	HubState.fame_rank_up.connect(_on_fame_rank_up)
@@ -127,6 +129,12 @@ func _ready() -> void:
 		toast(GameState.hub_report(), 6.0)  # short; full text on the base LAST RUN board
 	for note in SafeSave.take_notices():  # C35: a damaged save was restored
 		toast("SAVE RESTORED: " + note, 10.0)
+
+
+## Labels, sprites and tiny props cast no shadow: nobody sees theirs, and the
+## hub's shadow pass is about half of its draw calls (lag report 12/22).
+func _trim_shadows() -> void:
+	ShadowTrim.trim(self)
 
 
 # ------------------------------------------------------------ public API
@@ -419,8 +427,11 @@ func _build_environment() -> void:
 	moon.rotation_degrees = Vector3(-55, -30, 0)
 	moon.light_color = Color(0.6, 0.65, 0.9)
 	moon.light_energy = 0.8
-	moon.shadow_enabled = true
 	add_child(moon)
+	_moon = HubMoon.new()   # short shadows, and off indoors (lag report 12/22)
+	_moon.name = "HubMoon"
+	add_child(_moon)
+	_moon.setup(moon)
 	_reflection_probes()
 	_fill_lights()
 
@@ -757,6 +768,7 @@ func _process(_delta: float) -> void:
 	var z := zone_at(pilot.global_position)
 	if z != _last_zone:
 		_last_zone = z
+		_moon.enter_zone(z)
 		zone_label.text = String(ZONE_NAMES.get(z, z.to_upper()))
 		zone_label.modulate.a = 1.0
 		create_tween().tween_property(zone_label, "modulate:a", 0.0, 2.5).set_delay(1.5)

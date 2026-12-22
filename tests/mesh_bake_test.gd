@@ -126,7 +126,9 @@ func _run() -> void:
 		check(cb.is_processing() == (not cb._blinkers.is_empty()), "%s: only a container with blinkers runs a script" % kind)
 		var capped := true
 		for n in cb.find_children("*", "MeshInstance3D", true, false):
-			if float((n as Node).get_meta(DrawDistance.CAP_META, 0.0)) != LootContainer.SLEEP_M:
+			var mi := n as MeshInstance3D
+			if float(mi.get_meta(DrawDistance.CAP_META, 0.0)) != LootContainer.SLEEP_M \
+					or not is_equal_approx(mi.visibility_range_end, LootContainer.SLEEP_M):
 				capped = false
 		check(capped, "%s: its meshes stop drawing at %d m" % [kind, int(LootContainer.SLEEP_M)])
 		cp.queue_free()

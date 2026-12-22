@@ -108,7 +108,7 @@ func _run() -> void:
 	for n in get_tree().root.find_children("*", "CanvasLayer", true, false):
 		(n as CanvasLayer).visible = false
 	print("## %s %s casters=%d  lights_with_shadow=%d" % [tag, scene_name, _casters(root_scene), _shadow_lights()])
-	print("| view | preset | draw calls | objects | primitives (k) | 6 frames ms |")
+	print("| view | preset | draw calls | objects | primitives (k) | 6 frames ms |   (brightness lines: mean luminance of the frame)")
 	for p in presets:
 		Settings.apply_preset(int(p), false)
 		PostFX.refresh(get_tree().root)
@@ -125,6 +125,14 @@ func _run() -> void:
 			print("| %s | %s | %d | %d | %d | %.0f |" % [v[0], Settings.GFX_PRESETS[int(p)], int(_mon(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
 					int(_mon(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)), int(_mon(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)) / 1000, ms])
 			var img := get_viewport().get_texture().get_image()
+			var small := img.duplicate() as Image
+			small.resize(48, 27)
+			var lum := 0.0
+			for yy in 27:
+				for xx in 48:
+					var c := small.get_pixel(xx, yy)
+					lum += 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+			print("  brightness %s %s %s = %.3f" % [scene_name, v[0], Settings.GFX_PRESETS[int(p)], lum / (48.0 * 27.0)])
 			img.save_jpg(dir.path_join("%s-%s-%s-%s.jpg" % [tag, scene_name, v[0], str(Settings.GFX_PRESETS[int(p)]).to_lower()]), 0.85)
 	get_tree().quit(0)
 

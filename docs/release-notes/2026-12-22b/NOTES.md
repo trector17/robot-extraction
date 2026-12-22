@@ -21,7 +21,7 @@ The night city is lit up: more light on the plaza and paving, every street lamp 
 ![Neon Strip](https://raw.githubusercontent.com/trector17/robot-extraction/main/docs/release-notes/2026-12-22b/hub-neon-strip.jpg)
 
 ### Dash feels like a dash
-The dash now has a launch kick, a camera push with a field-of-view stretch, speed lines, a dust trail and a lean on the robot, in both the headset and drone views.
+The dash now has a launch kick, a camera push with a field-of-view stretch, screen-edge speed lines, a puff of dust and a light streak behind you, and a lean on the robot, in both the headset and drone views.
 
 ![Dash in the drone view](https://raw.githubusercontent.com/trector17/robot-extraction/main/docs/release-notes/2026-12-22b/dash-drone.jpg)
 ![Dash in the headset view](https://raw.githubusercontent.com/trector17/robot-extraction/main/docs/release-notes/2026-12-22b/dash-headset.jpg)

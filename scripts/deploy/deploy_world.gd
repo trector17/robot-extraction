@@ -132,6 +132,7 @@ func _ready() -> void:
 	world_info = WorldGen.build(self, map_id, rng, keep_clear)
 	ShadowTrim.trim(self)  # lag report 12/22: no shadows from small props (before bots and containers exist)
 	DrawDistance.attach(self)  # C52: chunks, buildings, props and containers fade at the draw distance
+	FarSleep.attach(self)  # raid lag: far containers stop drawing and blinking
 	if Biome.shows_skyline(map_id):  # biomes: no city skyline in a cave or on the Moon
 		Skyline.attach(self)  # C107: distant city skyline past the perimeter wall
 

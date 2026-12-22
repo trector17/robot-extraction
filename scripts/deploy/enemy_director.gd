@@ -521,6 +521,7 @@ func _set_awake(r: Robot, on: bool, force: bool) -> void:
 	# hides their tag and role glyph until an Echo Ping. Without it, every
 	# far-away bot (the ones you see across the map) kept its icon (Tyler 12/22).
 	r.set_process(on or r.dead or r is EnemyRobot)
+	r.sync_extras(on)  # far-sleep: no walk animation or limp scripts out of range
 	r.set_meta("asleep", not on)
 
 

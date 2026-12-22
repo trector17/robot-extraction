@@ -128,6 +128,10 @@ func _shrink(s: float) -> void:
 				CompanionRobot._scale_shape(child as CollisionShape3D, s)
 
 
+func _should_bake() -> bool:
+	return true   # a raid has up to 20 of them: merge their static meshes
+
+
 func _bind() -> void:
 	for rid in exclude_rids:
 		if not leader.exclude_rids.has(rid):
@@ -195,7 +199,9 @@ func _physics_process(delta: float) -> void:
 		return
 	if _leader_ok() and bool(leader.get_meta("asleep", false)):  # AI LOD: sleeps with its leader
 		velocity = Vector3.ZERO
+		sync_extras(false)
 		return
+	sync_extras(true)
 	gadget_cd = maxf(0.0, gadget_cd - delta)
 	_think_t -= delta
 	if _think_t <= 0.0:

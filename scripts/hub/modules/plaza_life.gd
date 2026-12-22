@@ -106,7 +106,7 @@ func open_creator(welcome: String = "") -> PlazaPilotCreator:
 	var first := not bool(HubState.profile.get("created", false))
 	var w := HubUI.window("PILOT REGISTRY" if first else "CHANGE YOUR LOOK", Vector2(900, 580), HubUI.CYAN)
 	creator = PlazaPilotCreator.new()
-	creator.setup(welcome)
+	creator.setup(welcome, first and not Onboarding.everything_open())
 	(w["body"] as VBoxContainer).add_child(creator)
 	creator.confirmed.connect(func() -> void:
 		hub.close_panel()

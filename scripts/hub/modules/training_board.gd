@@ -56,19 +56,31 @@ func refresh() -> void:
 	if header == null:
 		return
 	var cur := Training.current()
+	var shown := Training.available_ids()
+	var done_now := 0
+	for id in shown:
+		if Training.is_done(id):
+			done_now += 1
 	if Training.complete():
 		header.text = "MECH BAY TRAINING  ·  DONE"
 	elif Training.skipped():
 		header.text = "MECH BAY TRAINING  ·  OFF"
 	else:
-		header.text = "MECH BAY TRAINING  %d / %d" % [Training.done_count(), Training.count()]
+		header.text = "MECH BAY TRAINING  %d / %d" % [done_now, shown.size()]
 	var groups := Training.groups()
 	var now_group := Training.group(cur) if cur != "" else ""
-	for i in groups.size():
-		var g := groups[i]
-		var l := rows[i]
-		var n := Training.group_ids(g).size()
-		var d := Training.group_done(g)
+	var row := 0
+	for g in groups:
+		var avail := Training.group_available_ids(g)
+		if avail.is_empty():
+			continue   # locked tab: not shown until it opens (Onboarding)
+		var l := rows[row]
+		row += 1
+		var n := avail.size()
+		var d := 0
+		for id in avail:
+			if Training.is_done(id):
+				d += 1
 		var tally := ("  %d/%d" % [d, n]) if n > 1 else ""
 		if d >= n:
 			l.text = "[x]  " + g + tally
@@ -79,6 +91,14 @@ func refresh() -> void:
 		else:
 			l.text = "[ ]  " + g + tally
 			l.modulate = COLOR_TODO
+	# One quiet line instead of the locked tabs.
+	if row < rows.size() and Training.available_ids().size() < Training.count() and not Training.skipped():
+		rows[row].text = "More tabs open after your next raid"
+		rows[row].modulate = COLOR_TODO.darkened(0.2)
+		row += 1
+	while row < rows.size():
+		rows[row].text = ""
+		row += 1
 	if plate_it:
 		plate_it.prompt = "Turn mech bay training back on" if Training.skipped() and not Training.complete() else "Mech bay training: what's next"
 
@@ -94,12 +114,14 @@ func board_text() -> String:
 func use_plate() -> void:
 	if Training.complete():
 		hub.toast("Mech bay training done. Every tab is yours.", 5.0)
+	elif Training.caught_up() and not Training.skipped():
+		hub.toast("Training is caught up. More mech bay tabs open after your next raid.", 5.0)
 	elif Training.skipped():
 		Training.resume()
 		hub.toast("Training back on. Sit in a link pod: the foreman picks up in the mech bay.", 6.0)
 	else:
 		var cur := Training.current()
-		hub.toast("TRAINING %d/%d  %s: %s  (in the mech bay: sit in a link pod)" % [Training.number(cur), Training.count(), Training.title(cur), Training.todo(cur)], 7.0)
+		hub.toast("TRAINING %d/%d  %s: %s  (in the mech bay: sit in a link pod)" % [Training.shown_number(cur), Training.shown_count(), Training.title(cur), Training.todo(cur)], 7.0)
 	refresh()
 
 

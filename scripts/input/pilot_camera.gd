@@ -51,11 +51,17 @@ var _trauma: float = 0.0
 var _recoil := Vector2.ZERO           # x = pitch kick, y = yaw kick
 var _punch: float = 0.0
 var _fov_kick: float = 0.0
-var _dash_kick: float = 0.0
+var _dash_hold: float = 0.0          # seconds the dash push is still being driven
+var _dash_env: float = 0.0           # 0..1 dash feel envelope (fast up, slower down)
+var _dash_dir := Vector3.ZERO        # world direction of the dash that is being felt
 var _fov_kick_total: float = 0.0
+var _speed_lines: SpeedLines = null
 var _droop: float = 0.0
 var _time: float = 0.0
 var _noise := FastNoiseLite.new()
+var _lat_now: float = -1.0            # current third-person sideways offset (shrinks at walls)
+var _probe_fp := SphereShape3D.new()  # camera clearance probes (see _clamp_to_world)
+var _probe_tp := SphereShape3D.new()
 
 
 func setup(p_robot: Robot) -> void:
@@ -84,6 +90,9 @@ func setup(p_robot: Robot) -> void:
 	var probe := SphereShape3D.new()
 	probe.radius = 0.3
 	spring.shape = probe
+	spring.margin = 0.1
+	_probe_fp.radius = _c("fp_wall_clearance", 0.12)
+	_probe_tp.radius = _c("tp_wall_clearance", 0.3)
 	spring.position = Vector3(tp_lateral, 0, 0)
 	tp_pitch.add_child(spring)
 	tp_anchor = Node3D.new()
@@ -212,8 +221,18 @@ func add_trauma(amount: float) -> void:
 	_trauma = clampf(_trauma + amount, 0.0, 1.0)
 
 
-func dash_kick() -> void:
-	_dash_kick = 1.0
+## A dash (or shoulder-ram charge) starts: drive the dash feel for `hold`
+## seconds along world direction `dir` (zero = straight ahead).
+## The feel is the camera's half of the dash: the view lunges (headset) or
+## trails behind the bot so it visibly surges ahead (drone feed), banks into
+## a sideways burst, the FOV widens as the speed builds (not a one-frame
+## zoom), and speed lines streak in from the screen edges.
+func dash_kick(dir: Vector3 = Vector3.ZERO, hold: float = 0.25) -> void:
+	_dash_hold = maxf(_dash_hold, hold)
+	if dir.length_squared() > 0.01:
+		_dash_dir = dir.normalized()
+	elif robot != null:
+		_dash_dir = Basis(Vector3.UP, robot.rotation.y) * Vector3.FORWARD
 
 
 # ----------------------------------------------------------------- per tick
@@ -227,8 +246,16 @@ func update_view(delta: float, yaw: float, pitch: float, h_speed: float, boostin
 	var s := smoothstep(0.0, 1.0, view_blend)
 
 	# Third-person rig
-	tp_yaw.global_position = robot.global_position + Vector3(0, robot.chest_height + _c("tp_height", 0.9), 0)
+	# Dash feel envelope: fast attack while the burst is on, slower release.
+	_dash_hold = maxf(0.0, _dash_hold - delta)
+	var env_target := 1.0 if _dash_hold > 0.0 else 0.0
+	_dash_env = move_toward(_dash_env, env_target, delta * (_c("dash_attack", 9.0) if env_target > _dash_env else _c("dash_release", 3.2)))
+	var dash_e := smoothstep(0.0, 1.0, _dash_env) * _c("motion_scale", 1.0)  # Settings > Motion blur
+	# Drone feed: the camera trails the bot's burst, so it visibly surges ahead and the view catches up.
+	var dash_lag := -_dash_dir * (_c("dash_lag", 1.3) * dash_e)
+	tp_yaw.global_position = robot.global_position + Vector3(0, robot.chest_height + _c("tp_height", 0.9), 0) + dash_lag
 	tp_yaw.rotation = Vector3(0, yaw, 0)
+	spring.position.x = _free_lateral(delta, yaw)
 	tp_pitch.rotation = Vector3(minf(pitch, ControlsConfig.num("input", "tp_pitch_max", 0.55)), 0, 0)
 	var tp_xf := tp_anchor.global_transform
 
@@ -256,22 +283,95 @@ func update_view(delta: float, yaw: float, pitch: float, h_speed: float, boostin
 	var sh_rot := Vector3(_noise.get_noise_2d(t, 0.0), _noise.get_noise_2d(t, 50.0), _noise.get_noise_2d(t, 100.0)) * _c("shake_max_angle", 0.05) * shake
 	var sh_pos := Vector3(_noise.get_noise_2d(t, 150.0), _noise.get_noise_2d(t, 200.0), 0.0) * _c("shake_max_offset", 0.14) * shake
 
+	# Dash: headset lunges along the burst, banks into it; drone feed banks gently.
+	var d_fwd := 0.0
+	var d_side := 0.0
+	if dash_e > 0.001:
+		var vb := aim_transform.basis
+		var flat_fwd := Vector3(-vb.z.x, 0.0, -vb.z.z).normalized()
+		var flat_right := Vector3(vb.x.x, 0.0, vb.x.z).normalized()
+		d_fwd = _dash_dir.dot(flat_fwd)
+		d_side = _dash_dir.dot(flat_right)
+	var dash_roll := -d_side * _c("dash_roll", 0.075) * dash_e * lerpf(1.0, 0.5, s)
+	var dash_dip := -absf(d_fwd) * _c("dash_dip", 0.025) * dash_e
 	var view := aim_transform
 	var local_rot := Basis.from_euler(Vector3(
-		(_recoil.x + sh_rot.x) / zoom + droop * _c("droop_pitch", -0.42),
+		(_recoil.x + sh_rot.x) / zoom + droop * _c("droop_pitch", -0.42) + dash_dip,
 		(_recoil.y + sh_rot.y) / zoom,
-		bob.y + droop * _c("droop_roll", 0.12) + sh_rot.z))
+		bob.y + droop * _c("droop_roll", 0.12) + sh_rot.z + dash_roll))
 	view.basis = view.basis * local_rot
-	var offset := Vector3(sh_pos.x, sh_pos.y + bob.x - droop * _c("droop_drop", 0.18), -_punch)
+	var offset := Vector3(sh_pos.x + d_side * _c("dash_lunge", 0.3) * 0.6 * dash_e * fp_w, sh_pos.y + bob.x - droop * _c("droop_drop", 0.18), -_punch - d_fwd * _c("dash_lunge", 0.3) * dash_e * fp_w)
 	view.origin += view.basis * offset
+	view.origin = _clamp_to_world(view.origin, s)
 	camera.global_transform = view
 
 	# FOV punch
 	var kick_target := _c("boost_fov", 8.0) if boosting else 0.0
 	_fov_kick = lerpf(_fov_kick, kick_target, clampf(_c("fov_lerp", 7.0) * delta, 0.0, 1.0))
-	_dash_kick = maxf(0.0, _dash_kick - delta * 3.0)
-	_fov_kick_total = _fov_kick + _c("dash_fov", 14.0) * smoothstep(0.0, 1.0, _dash_kick)
+	# The FOV swells with the burst; weaker in the drone feed, where the lag and lines carry it.
+	_fov_kick_total = _fov_kick + _c("dash_fov", 9.0) * dash_e * lerpf(1.0, 0.45, s)
 	_apply_lens(s)
+	_tick_speed_lines(dash_e)
+
+
+## Screen-edge speed lines, built the first time a dash needs them.
+func _tick_speed_lines(e: float) -> void:
+	if _speed_lines == null:
+		if e <= 0.01:
+			return
+		_speed_lines = SpeedLines.new()
+		add_child(_speed_lines)
+	_speed_lines.set_intensity(e * _c("dash_lines", 1.0) / maxf(zoom, 1.0))
+
+
+## The drone feed sits tp_lateral to the side of the robot so the crosshair
+## clears its body. Pressed against a wall that offset lands on the far side
+## of it (you saw into the building), so shorten it to the free room beside
+## the robot. It shrinks at once but grows back smoothly.
+func _free_lateral(delta: float, yaw: float) -> float:
+	var want := tp_lateral
+	var origin := tp_yaw.global_position
+	var side := Basis(Vector3.UP, yaw).x * signf(tp_lateral)
+	var margin := _probe_tp.radius + 0.1
+	var hit := _ray(origin, origin + side * (tp_lateral + margin))
+	if not hit.is_empty():
+		want = clampf(origin.distance_to(hit["position"]) - margin, 0.0, tp_lateral)
+	if _lat_now < 0.0:
+		_lat_now = want
+	elif want < _lat_now:
+		_lat_now = want
+	else:
+		_lat_now = move_toward(_lat_now, want, delta * _c("tp_lateral_recover", 5.0))
+	return _lat_now * signf(tp_lateral)
+
+
+func _ray(from: Vector3, to: Vector3) -> Dictionary:
+	var space := robot.get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.create(from, to, 1)
+	q.exclude = [robot.get_rid()]
+	return space.intersect_ray(q)
+
+
+## Last word on the camera position: sweep a small ball from the middle of
+## the robot's body (always free: it is the robot's own box) to where the
+## camera wants to be, and stop it short of any wall, floor or ceiling. Keeps
+## the near plane out of geometry whatever the robot's size, the view, a
+## turn or a dash.
+func _clamp_to_world(want: Vector3, blend: float) -> Vector3:
+	var from := robot.global_position + Vector3(0, maxf(body_size.y * 0.5, 0.5), 0)
+	var motion := want - from
+	if motion.length_squared() < 0.0001:
+		return want
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = _probe_tp if blend > 0.5 else _probe_fp
+	q.transform = Transform3D(Basis(), from)
+	q.motion = motion
+	q.collision_mask = 1
+	q.exclude = [robot.get_rid()]
+	var r := robot.get_world_3d().direct_space_state.cast_motion(q)
+	if r.is_empty() or float(r[0]) >= 1.0:
+		return want
+	return from + motion * float(r[0])
 
 
 func set_zoom(z: float) -> void:

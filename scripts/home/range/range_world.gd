@@ -34,6 +34,7 @@ var cfg: Dictionary = {}
 var map_id := ""                    # robots read this for pocket loot (none here)
 var run_over: bool = false
 var player: PlayerRobot
+var preview_loadout: Dictionary = {}   # optional test rig, leaves equipped instances alone
 var hud: Hud
 var stats: RangeStats
 var clock: float = 0.0
@@ -69,7 +70,8 @@ func _ready() -> void:
 	level = maxi(1, HomeBase.station_level("firing_range"))
 	kinds = kinds_for(level)
 	stats = RangeStats.new(float(cfg.get("dps_window", 5.0)))
-	GameState.deploying_junk = false
+	if preview_loadout.is_empty():
+		GameState.deploying_junk = false
 	_build_environment()
 	_build_lane()
 	_build_board()
@@ -95,7 +97,8 @@ func _ready() -> void:
 func _spawn_player() -> void:
 	player = PlayerRobotScript.new()
 	player.name = "Player"
-	player.setup(GameState.loadout.duplicate(), "player", false)
+	var loadout := GameState.loadout if preview_loadout.is_empty() else preview_loadout
+	player.setup(loadout, "player", false, null if preview_loadout.is_empty() else {})
 	player.position = Vector3(0, 0.3, 0)
 	add_child(player)
 	player.display_name = String(HubState.profile.get("callsign", "You"))
@@ -240,7 +243,8 @@ func leave() -> void:
 	player.controls_enabled = false
 	player.release_all_weapons()
 	var sm := report()
-	save_report(sm)
+	if preview_loadout.is_empty():
+		save_report(sm)
 	hud.center_text = "UNLINKING\nPeak %.1f DPS  ·  %d damage" % [float(sm["peak_dps"]), int(sm["total"])]
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().create_timer(1.2).timeout.connect(func() -> void:
@@ -284,6 +288,18 @@ func _build_environment() -> void:
 	we.environment = env
 	add_child(we)
 	PostFX.apply(env, "interior")
+	if not preview_loadout.is_empty():
+		# Soft light across the starting line, where the ceiling strips
+		# otherwise leave the pack and the tyre contact patches in shadow.
+		env.ambient_light_color = Color("9daebb")
+		env.ambient_light_energy = 1.15
+		for side in [-1.0, 1.0]:
+			var fill := OmniLight3D.new()
+			fill.position = Vector3(side * 3.9, 3.4, side * 2.8)
+			fill.omni_range = 10.0
+			fill.light_energy = 3.8
+			fill.light_color = Color("ffca8a") if side > 0.0 else Color("79caff")
+			add_child(fill)
 	var ln := float(cfg.get("lane_length", 60.0))
 	var k := 0
 	var z := 2.0

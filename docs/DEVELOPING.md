@@ -34,6 +34,10 @@ Your progress saves automatically to Godot's user folder: raid progress to `user
 
 **Two economy profiles.** **Free Play** uses the **Playtest bankroll** profile and tops your Credits, Scrap, Chips and Fame back up every time you open the hub or mech bay, so testers can try everything (`data/playtest.json`). **Career** uses the **Real economy** profile and starts a fresh pilot on 750 Credits with its own save files under `user://profiles/real/`. Switch in **Esc > Settings > Gameplay > Economy profile** (hub or mech bay only), or run `Playtest-Real.bat`. Details: [docs/PLAYTESTING.md](PLAYTESTING.md).
 
+## Starter robot art
+
+The Light Frame starter uses six Blender models. See the [starter asset guide](../tools/starter/README.md) for the inspection scene, isolated Test Drive builds, model generation, tests and offscreen captures.
+
 ## With GitHub Desktop
 
 ### One-time setup (about 10 minutes)

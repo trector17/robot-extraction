@@ -2,7 +2,7 @@ extends RefCounted
 ## Small display models of robot parts for the Vendor Row counters.
 ## Uses RobotBuilder to build the real part (chassis, locomotion, weapon,
 ## core) on its own, then recentres and scales it so it sits on a shelf.
-## AI chips get a little circuit board.
+## Use the actual fitted heads and the internal boards on the counter too.
 
 
 ## Returns a Node3D whose origin is the bottom centre of the model, with the
@@ -24,6 +24,15 @@ static func build(parent: Node3D, id: String, size: float = 0.36) -> Node3D:
 			RobotBuilder.build(inner, {"weapon_r": id}, "player")
 		"core":
 			RobotBuilder.build(inner, {"core": id}, "player")
+		"head", "chip":
+			var model := RobotModels.attach(inner, id, "player")
+			if model:
+				if slot == "chip":
+					model.rotation.x = PI / 4.0
+				else:
+					model.rotation.y = PI
+			else:
+				RobotBuilder.build_part_preview(inner, id)
 		_:
 			_chip(inner, RobotBuilder.part_color(p, "player"))
 	var box := _aabb(inner, Transform3D.IDENTITY)

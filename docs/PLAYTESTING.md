@@ -8,6 +8,19 @@ Playtest with the released game. There is nothing to install.
 
 Saves live in `%APPDATA%\Scrapline Foundry`, so downloading a newer version keeps your progress.
 
+## Parts Lab preview
+
+If you received the separate Parts Lab build, extract the ZIP and open
+**Scrapline.exe** on Windows or **Scrapline.x86_64** on Linux. Choose a
+build, fit parts and press **T** to drive it. **Backspace** returns from
+the range. **Full Game** opens the normal profile menu. Restart to return
+to the lab.
+
+The lab download keeps its own saves in `Scrapline Foundry - Catalog`.
+The builds you assemble in the lab are temporary. See the
+[Parts Lab guide and screenshots](release-notes/2026-12-22-catalog/NOTES.md)
+for camera controls, weapon tests and helper previews.
+
 ## Free Play (playtest bankroll)
 
 While `data/playtest.json` has `"enabled": true`, the game tops you up every time the hub or the mech bay opens: 1,000,000 Credits and Scrap, 100,000 Chips, 500 Fame, 50 charges of every crate tool and a fully expanded vault. Spend Credits, Scrap and Chips freely; they refill. Fame is never spent: 500 Fame is Legend rank, so every Fame-rank gate (Gearhead's Legendary/Mystic stock, Quartermaster lines, Ring champions, rank cosmetics) is already open. To see the rank gating, play the Real economy profile below. Balances above the floor are never reduced. Tests never get the bankroll.

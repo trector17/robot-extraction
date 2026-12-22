@@ -53,7 +53,12 @@ static func apply(model: Node3D, tier: int, id: String, full: bool = true, aura:
 	if meshes.is_empty():
 		return 0
 	var n := 0
-	if full:
+	if full and model.has_meta("authored_model"):
+		# The authored panels already have fasteners and wear. A refinement
+		# should change their finish without dressing the combined mesh bounds.
+		if tier != int(PartDB.get_part(id).get("tier", 1)):
+			_restyle_materials(meshes.filter(func(m: MeshInstance3D) -> bool: return m.has_meta("enamel")), tier, rng)
+	elif full:
 		_restyle_materials(meshes, tier, rng)
 		var boxes := _box_meshes(meshes)
 		match tier:

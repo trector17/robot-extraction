@@ -33,10 +33,28 @@ func _init() -> void:
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	viewport = SubViewport.new()
 	viewport.own_world_3d = true
-	viewport.msaa_3d = Viewport.MSAA_2X
 	viewport.handle_input_locally = false
 	add_child(viewport)
 	_build_bay()
+
+
+func _ready() -> void:
+	Settings.changed.connect(_sync_quality)
+	_sync_quality("gfx_preset")
+
+
+## A SubViewport does not inherit changes to the main window. Follow the
+## player's resolution and AA settings, including automatic preset changes.
+## On the upper presets give small parts extra samples at inspection zoom.
+func _sync_quality(key: String) -> void:
+	if key not in ["gfx_preset", "render_scale", "msaa", "fxaa", "postfx"] or not is_inside_tree():
+		return
+	var window := get_tree().root
+	var custom := int(Settings.get_value("gfx_preset")) == Settings.GFX_CUSTOM
+	var inspection := not custom and PostFX.quality() in ["high", "ultra"]
+	viewport.msaa_3d = Viewport.MSAA_4X if inspection else window.msaa_3d
+	viewport.screen_space_aa = window.screen_space_aa
+	viewport.scaling_3d_scale = window.scaling_3d_scale
 
 
 func _build_bay() -> void:
@@ -47,8 +65,8 @@ func _build_bay() -> void:
 	env.background_color = Color(0.045, 0.05, 0.065)
 	PostFX.apply(env, "interior")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.42, 0.45, 0.55)
-	env.ambient_light_energy = 0.55
+	env.ambient_light_color = Color(0.58, 0.63, 0.72)
+	env.ambient_light_energy = 0.8
 	env.glow_enabled = true
 	env.glow_intensity = 0.7
 	env.fog_enabled = true
@@ -113,7 +131,7 @@ func _build_bay() -> void:
 		probe.box_projection = true
 		probe.interior = true
 		probe.update_mode = ReflectionProbe.UPDATE_ONCE
-		probe.ambient_mode = ReflectionProbe.AMBIENT_DISABLED
+		probe.ambient_mode = ReflectionProbe.AMBIENT_ENVIRONMENT
 		root.add_child(probe)
 
 	turntable = Node3D.new()
@@ -136,7 +154,7 @@ func _build_bay() -> void:
 	key.look_at_from_position(key.position, Vector3(0, 1, 0))
 	key.spot_range = 22
 	key.spot_angle = 32
-	key.light_energy = 10
+	key.light_energy = 7.5
 	key.light_color = Color("fff1de")
 	key.shadow_enabled = true
 	root.add_child(key)
@@ -154,9 +172,17 @@ func _build_bay() -> void:
 	var warm := OmniLight3D.new()
 	warm.position = Vector3(3.5, 1.0, 2.0)
 	warm.light_color = Color(1.0, 0.6, 0.25)
-	warm.light_energy = 2.4
+	warm.light_energy = 1.75
 	warm.omni_range = 7
 	root.add_child(warm)
+	# A broad, cool bounce keeps the blade and wheel hubs readable as the
+	# turntable rotates through the shadow of the key.
+	var bounce := OmniLight3D.new()
+	bounce.position = Vector3(-3.2, 1.6, 1.8)
+	bounce.light_color = Color("c4e1ff")
+	bounce.light_energy = 2.3
+	bounce.omni_range = 6.5
+	root.add_child(bounce)
 
 	camera = Camera3D.new()
 	camera.fov = 50
@@ -207,6 +233,17 @@ func _place_tags() -> void:
 		anchor.rotation = Vector3(-1.2, 0.0, 0.25 * side)
 		ItemModels.build(anchor, "item", "recall_tag", 0.42)
 		_tag_nodes.append(anchor)
+
+
+## Close framing for the standalone starter inspection.
+func frame_starter() -> void:
+	# Leave room below the front tyres for the playtest controls.
+	camera.v_offset = -0.23
+	_yaw = PI + 0.61
+	_dist = 4.02
+	_dist_target = _dist
+	_idle = 0.0
+	_update_camera()
 
 
 func rebuild(loadout: Dictionary) -> void:

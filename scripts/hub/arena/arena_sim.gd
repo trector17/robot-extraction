@@ -84,6 +84,7 @@ class Fighter:
 	# Weapon specials (C30 step 2), all in sim ticks
 	var shred_bonus: float = 0.0    # extra damage taken (0.12 = +12%) until shred_until
 	var shred_until: int = 0
+	var shred_cap: float = 0.0
 	var shred_last: int = -99       # tick weapons add a stack once per tick_interval
 	var jam_until: int = 0          # EMP: no firing until this tick
 	var emp_immune_until: int = 0
@@ -503,7 +504,9 @@ static func _special(me: Fighter, op: Fighter, prof: Dictionary, w: Dictionary, 
 			if tick - op.shred_last >= gap:
 				op.shred_last = tick
 				var pct := float(prof.get("shred_pct", c.get("stack_pct", 4.0))) / 100.0
-				op.shred_bonus = minf(op.shred_bonus + pct if tick < op.shred_until else pct, float(c.get("max_stacks", 5)) * pct)
+				var live := tick < op.shred_until
+				op.shred_cap = maxf(op.shred_cap if live else 0.0, float(c.get("max_stacks", 5)) * pct)
+				op.shred_bonus = minf(op.shred_bonus + pct if live else pct, op.shred_cap)
 				op.shred_until = tick + int(round(float(c.get("duration", 4.0)) / DT))
 		"emp":
 			var c2 := CombatConfig.special("emp")

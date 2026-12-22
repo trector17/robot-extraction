@@ -160,6 +160,7 @@ func _run() -> void:
 	await _test_pierce_projectile()
 	await _test_chain()
 	await _test_shred()
+	await _test_shred_rules()
 	await _test_emp()
 	_test_sim()
 	_test_sounds()
@@ -411,6 +412,26 @@ func _test_shred() -> void:
 	ax.release_weapon("weapon_r", _aim(t3))
 	await _frames(3)
 	check(t3.status.shred_stacks == 1, "a Headsman Axe swing leaves one shred stack (%d)" % t3.status.shred_stacks)
+	await _clear()
+
+
+## Review fixes: a weaker shred hit never lowers a stronger stack, and a
+## graze / parry (DashGuard immunity) defends the hit, shred included.
+func _test_shred_rules() -> void:
+	var t := _bot(TARGET, "enemy", Vector3(0, 0.3, -5))
+	await _settle([t])
+	for i in 5:
+		t.status.add_shred(6.0, 5, 4.0)  # Grandmother Engine strength
+	var strong: float = t.status.shred_bonus
+	t.status.add_shred(3.0, 5, 4.0)       # then a Seam Cutter hit
+	check(t.status.shred_bonus >= strong, "a weaker shred hit can't undo a stronger stack (+%.0f%% -> +%.0f%%)" % [strong * 100.0, t.status.shred_bonus * 100.0])
+	t.status.tick(10.0)
+	check(t.status.shred_cap == 0.0 and t.status.shred_bonus == 0.0, "the cap resets with the stacks")
+	var g := DashGuard.attach(t)
+	g.graze_left = 0.5
+	check(t.status.add_shred(6.0, 5, 4.0) == 0 and t.status.shred_bonus == 0.0, "a grazed hit adds no shred")
+	g.graze_left = 0.0
+	check(t.status.add_shred(6.0, 5, 4.0) == 1, "...and it works again once the graze is over")
 	await _clear()
 
 

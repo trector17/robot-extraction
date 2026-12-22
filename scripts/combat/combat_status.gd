@@ -34,6 +34,7 @@ var coolant_disrupt: float = 0.0
 
 # Shred (weapon special): armour stripped, extra damage taken until it times out.
 var shred_bonus: float = 0.0      # fraction, 0.12 = +12% damage taken
+var shred_cap: float = 0.0        # highest cap among the live stacks (a weaker weapon can't lower it)
 var shred_stacks: int = 0
 var shred_timer: float = 0.0
 
@@ -58,6 +59,7 @@ func tick(delta: float) -> void:
 		shred_timer -= delta
 		if shred_timer <= 0.0:
 			shred_bonus = 0.0
+			shred_cap = 0.0
 			shred_stacks = 0
 	if emp_timer > 0.0:
 		emp_timer -= delta
@@ -197,11 +199,12 @@ func _tick_burn(delta: float) -> void:
 ## One shred stack: +`pct` percent damage taken, up to `max_stacks` stacks,
 ## kept alive for `duration` s from the last one. Returns the stack count.
 func add_shred(pct: float, max_stacks: int, duration: float) -> int:
-	if robot.dead or robot.untouchable:
+	if robot.dead or robot.untouchable or DashGuard.immune(robot):  # a graze or parry defends the hit, so no shred
 		return 0
 	var cap := maxi(1, max_stacks)
 	shred_stacks = mini(shred_stacks + 1, cap)
-	shred_bonus = minf(shred_bonus + pct / 100.0, cap * pct / 100.0)
+	shred_cap = maxf(shred_cap, cap * pct / 100.0)
+	shred_bonus = minf(shred_bonus + pct / 100.0, shred_cap)
 	shred_timer = maxf(shred_timer, duration)
 	return shred_stacks
 

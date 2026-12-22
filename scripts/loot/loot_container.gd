@@ -234,11 +234,17 @@ func _build_visual() -> void:
 	add_child(_label)
 
 
-## Every mesh of the model stops drawing at SLEEP_M (DrawDistance keeps its
-## own, shorter range when the player's draw distance is lower).
+## Every mesh of the model stops drawing at SLEEP_M. The range is set on the
+## mesh itself, so containers spawned mid-raid (a hauler spill) get it too;
+## DrawDistance keeps its own, shorter range when the player's draw distance
+## is lower, and honours the cap meta when it re-applies.
 func _cap_draw_range(root: Node) -> void:
 	for n in root.find_children("*", "GeometryInstance3D", true, false):
-		n.set_meta(DrawDistance.CAP_META, SLEEP_M)
+		var gi := n as GeometryInstance3D
+		gi.set_meta(DrawDistance.CAP_META, SLEEP_M)
+		gi.visibility_range_end = SLEEP_M
+		gi.visibility_range_end_margin = SLEEP_FADE
+		gi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 
 
 ## FarSleep: a container beyond SLEEP_M does not run its blink script.

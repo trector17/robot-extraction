@@ -25,6 +25,8 @@ const NAMES: Array[String] = [
 	"part_fit", "part_remove", "workshop_fab",
 	# arcade
 	"arcade_coin", "arcade_blip", "arcade_win",
+	# weapon specials (C30 step 2)
+	"fx_pierce", "fx_chain", "fx_shred", "fx_emp",
 ]
 
 
@@ -64,6 +66,10 @@ static func render(sound: String) -> PackedFloat32Array:
 		"arcade_coin": return _arcade_coin()
 		"arcade_blip": return _arcade_blip()
 		"arcade_win": return _arcade_win()
+		"fx_pierce": return _fx_pierce(rng)
+		"fx_chain": return _fx_chain(rng)
+		"fx_shred": return _fx_shred(rng)
+		"fx_emp": return _fx_emp(rng)
 	return PackedFloat32Array()
 
 
@@ -569,3 +575,57 @@ static func _arcade_win() -> PackedFloat32Array:
 		var f: float = notes[n]
 		a[i] = _square(f * t) * _env(u, 0.002, 6.0 if n == notes.size() - 1 else 14.0) * 0.22
 	return a
+
+
+# ------------------------------------------------------ weapon specials
+## Pierce: a flat crack, then a thin whistle falling away as the slug exits.
+static func _fx_pierce(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var a := _buf(0.3)
+	var ph := 0.0
+	for i in a.size():
+		var t := float(i) / SR
+		ph += TAU * (2400.0 * exp(-t * 7.0) + 500.0) / SR
+		var crack := rng.randf_range(-1, 1) * _env(t, 0.0005, 70.0)
+		a[i] = crack * 0.8 + sin(ph) * _env(t, 0.004, 9.0) * 0.45
+	return _normalize(a, 0.6)
+
+
+## Chain: a buzzing zap with a few random crackle ticks.
+static func _fx_chain(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var a := _buf(0.34)
+	var ph := 0.0
+	for i in a.size():
+		var t := float(i) / SR
+		ph += TAU * (150.0 + 60.0 * sin(t * 40.0)) / SR
+		var buzz := _square(ph / TAU) * 0.35 + sin(ph * 3.0) * 0.2
+		a[i] = buzz * _env(t, 0.003, 8.0)
+	for k in 7:
+		_click(a, rng.randf_range(0.0, 0.26), rng.randf_range(2200.0, 4200.0), 260.0, 0.3, rng, 0.9)
+	return _normalize(a, 0.55)
+
+
+## Shred: a ragged metal rasp, grinding teeth biting plate.
+static func _fx_shred(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var a := _buf(0.3)
+	var st := PackedFloat32Array([0.0, 0.0])
+	for i in a.size():
+		var t := float(i) / SR
+		var teeth := 0.55 + 0.45 * _square(t * 70.0)
+		var n := _bp(st, rng.randf_range(-1, 1), 1700.0 + 600.0 * sin(t * 31.0), 0.5)
+		a[i] = n * teeth * _env(t, 0.004, 9.0) + sin(TAU * 210.0 * t) * _env(t, 0.002, 25.0) * 0.25
+	return _normalize(a, 0.6)
+
+
+## EMP: a power-down whine falling through a tremolo, with crackle on top.
+static func _fx_emp(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var a := _buf(0.55)
+	var ph := 0.0
+	for i in a.size():
+		var t := float(i) / SR
+		ph += TAU * (1500.0 * exp(-t * 4.5) + 160.0) / SR
+		var trem := 0.65 + 0.35 * sin(TAU * 26.0 * t)
+		a[i] = sin(ph) * trem * _env(t, 0.004, 4.0) * 0.5
+	for k in 9:
+		_click(a, rng.randf_range(0.0, 0.4), rng.randf_range(1800.0, 3800.0), 200.0, 0.22, rng, 0.9)
+	return _normalize(a, 0.55)
+

@@ -56,7 +56,7 @@ static func profile(w: Dictionary) -> Dictionary:
 ## Part fields that override the model profile (More Parts adds the burst
 ## size, grapple pull, flak fuse and focus-beam ramp so one model can carry
 ## several tunings).
-const PART_OVERRIDES := ["splash_radius", "special", "burst", "pull", "fuse_radius", "ramp_time", "ramp_max"]
+const PART_OVERRIDES := ["splash_radius", "special", "burst", "pull", "fuse_radius", "ramp_time", "ramp_max", "pierce", "chain", "shred_pct"]
 
 
 ## True when the part's model has its own entry in weapons.json (no fallback).

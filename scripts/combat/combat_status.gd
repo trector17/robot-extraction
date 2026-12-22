@@ -32,6 +32,15 @@ var _burn_tick: float = 0.0
 # Energy hits disrupt the target's coolant loop for a moment.
 var coolant_disrupt: float = 0.0
 
+# Shred (weapon special): armour stripped, extra damage taken until it times out.
+var shred_bonus: float = 0.0      # fraction, 0.12 = +12% damage taken
+var shred_stacks: int = 0
+var shred_timer: float = 0.0
+
+# EMP (weapon special): weapons jammed for emp_timer, then immune for emp_immune.
+var emp_timer: float = 0.0
+var emp_immune: float = 0.0
+
 
 func _init(r: Robot) -> void:
 	robot = r
@@ -45,6 +54,15 @@ func tick(delta: float) -> void:
 		if _dr_timer <= 0.0:
 			_dr_count = 0
 	coolant_disrupt = maxf(0.0, coolant_disrupt - delta)
+	if shred_timer > 0.0:
+		shred_timer -= delta
+		if shred_timer <= 0.0:
+			shred_bonus = 0.0
+			shred_stacks = 0
+	if emp_timer > 0.0:
+		emp_timer -= delta
+	elif emp_immune > 0.0:
+		emp_immune -= delta
 	vent_cooldown = maxf(0.0, vent_cooldown - delta)
 	if vent_timer > 0.0:
 		vent_timer -= delta
@@ -175,10 +193,46 @@ func _tick_burn(delta: float) -> void:
 		burn_dps = 0.0
 
 
+# ----------------------------------------------------------------- shred
+## One shred stack: +`pct` percent damage taken, up to `max_stacks` stacks,
+## kept alive for `duration` s from the last one. Returns the stack count.
+func add_shred(pct: float, max_stacks: int, duration: float) -> int:
+	if robot.dead or robot.untouchable:
+		return 0
+	var cap := maxi(1, max_stacks)
+	shred_stacks = mini(shred_stacks + 1, cap)
+	shred_bonus = minf(shred_bonus + pct / 100.0, cap * pct / 100.0)
+	shred_timer = maxf(shred_timer, duration)
+	return shred_stacks
+
+
+# ------------------------------------------------------------------- emp
+## EMP pulse: jams the robot's weapons for `jam_time` s (it can still move)
+## and dumps `heat` into it. A jammed or recently jammed bot shrugs off
+## another pulse's jam for `immune_time` s after the jam ends (the heat still
+## lands). Returns the jam applied in seconds.
+func emp(jam_time: float, heat: float, immune_time: float) -> float:
+	if robot.dead or robot.untouchable or DashGuard.immune(robot):
+		return 0.0
+	robot.add_heat(heat)
+	if emp_timer > 0.0 or emp_immune > 0.0:
+		return 0.0
+	emp_timer = jam_time
+	emp_immune = immune_time  # starts counting down once the jam is over
+	robot.release_all_weapons()
+	return jam_time
+
+
+func is_jammed() -> bool:
+	return emp_timer > 0.0
+
+
 # --------------------------------------------------- location modifiers
 ## Incoming damage multiplier from venting and attack direction.
 func incoming_mult(slot: String, attacker: Robot) -> float:
 	var m := 1.0
+	if shred_bonus > 0.0:
+		m *= 1.0 + shred_bonus
 	if is_venting():
 		m *= Cfg.num("vent", "damage_taken_mult", 1.25)
 	if attacker and is_instance_valid(attacker) and attacker != robot and (slot == "core" or slot == "chassis"):

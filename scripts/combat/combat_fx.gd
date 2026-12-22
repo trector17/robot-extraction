@@ -74,7 +74,9 @@ const ARC_SEGMENTS := 14
 
 
 ## A straight beam or a crackling arc. All segments use world-space endpoints.
-static func make_beam(owner: Node3D, weapon: Dictionary, width: float) -> Node3D:
+## `segments` (arc beams only) sets how many zig-zag pieces it has: chain arcs
+## use a few, to stay cheap when a Ninefold Halo draws six at once.
+static func make_beam(owner: Node3D, weapon: Dictionary, width: float, segments: int = ARC_SEGMENTS) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Beam"
 	root.top_level = true
@@ -90,7 +92,7 @@ static func make_beam(owner: Node3D, weapon: Dictionary, width: float) -> Node3D
 	inner.size = Vector3(outer.size.x * 0.4, outer.size.y * 0.4, 1.0)
 	var halo := Visuals.glow(Color(tint, 0.38), 2.1)
 	var core := Visuals.glow(tint.lerp(Color.WHITE, 0.45), 3.0)
-	for i in ARC_SEGMENTS if kind == "arc" else 1:
+	for i in segments if kind == "arc" else 1:
 		var segment := MeshInstance3D.new()
 		segment.mesh = outer
 		segment.material_override = halo

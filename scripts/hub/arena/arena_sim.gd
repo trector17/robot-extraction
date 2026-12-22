@@ -81,6 +81,12 @@ class Fighter:
 	var overheats: int = 0
 	var shots: int = 0
 	var hits: int = 0
+	# Weapon specials (C30 step 2), all in sim ticks
+	var shred_bonus: float = 0.0    # extra damage taken (0.12 = +12%) until shred_until
+	var shred_until: int = 0
+	var shred_last: int = -99       # tick weapons add a stack once per tick_interval
+	var jam_until: int = 0          # EMP: no firing until this tick
+	var emp_immune_until: int = 0
 
 
 ## Runs a whole fight. opts (all optional): max_ticks (int),
@@ -339,7 +345,7 @@ static func _separate(a: Fighter, b: Fighter) -> void:
 
 
 static func _attack(me: Fighter, op: Fighter, rng: RandomNumberGenerator, tick: int, events: Array) -> void:
-	if me.shutdown > 0:
+	if me.shutdown > 0 or tick < me.jam_until:  # overheated, or EMP-jammed
 		return
 	var to := op.pos - me.pos
 	var dist := to.length()
@@ -402,6 +408,7 @@ static func _attack(me: Fighter, op: Fighter, rng: RandomNumberGenerator, tick: 
 			ev["hp"] = snappedf(float(res["hp"]), 0.01)
 			# destroyed/ko events were appended by _damage; keep the shot first
 			events.insert(events.size() - int(res["extra"]), ev)
+			_special(me, op, prof, w, beh, base_dmg, tick, rng, events)
 			if beh == "projectile":
 				# splash catches a second part
 				var part2 := _pick_part(op, me, rng)
@@ -452,6 +459,8 @@ static func _damage(x: Fighter, part: String, amount: float, tick: int, events: 
 	if bool(p["destroyed"]):
 		return {"part": part, "dmg": 0.0, "hp": 0.0, "extra": 0}
 	amount *= float(x.stats.get("armor_mult", 1.0))  # body/head armor tradeoffs
+	if x.shred_bonus > 0.0 and tick < x.shred_until:
+		amount *= 1.0 + x.shred_bonus  # shred special: armour stripped
 	var before := float(p["hp"])
 	var after := maxf(0.0, before - amount)
 	p["hp"] = after
@@ -463,6 +472,46 @@ static func _damage(x: Fighter, part: String, amount: float, tick: int, events: 
 		events.append({"k": "destroyed", "t": tick, "who": x.idx, "part": part})
 		extra += 1
 	return {"part": part, "dmg": dealt, "hp": after, "extra": extra}
+
+
+## Weapon specials in the sim (C30 step 2), after a hit has landed for
+## `dmg` base damage. pierce: the round may carry on into a second and third
+## part (each ~half as likely and `falloff` weaker; ~half of real rail shots
+## find a part behind the first, measured in tests/weapon_specials_test).
+## shred / emp mirror CombatStatus. chain only forks to other bots, so it
+## does nothing one-on-one.
+static func _special(me: Fighter, op: Fighter, prof: Dictionary, w: Dictionary, beh: String, dmg: float, tick: int, rng: RandomNumberGenerator, events: Array) -> void:
+	var sp := String(prof.get("special", ""))
+	match sp:
+		"pierce":
+			var pc := CombatConfig.special("pierce")
+			var n := int(prof.get("pierce", pc.get("extra_hits", 2)))
+			var fall := float(pc.get("falloff", 0.6))
+			var dtype := String(w.get("dmg_type", "kinetic"))
+			for k in n:
+				if rng.randf() >= 0.5:
+					break
+				var part2 := _pick_part(op, me, rng)
+				var m2: float = float((DAMAGE_MULT.get(dtype, {}) as Dictionary).get(part2, 1.0))
+				var res := _damage(op, part2, dmg * pow(fall, k + 1) * m2, tick, events)
+				me.dealt += float(res["dmg"])
+				if float(res["dmg"]) > 0.0:
+					events.insert(events.size() - int(res["extra"]), {"k": "splash", "t": tick, "who": op.idx, "part": res["part"], "dmg": snappedf(float(res["dmg"]), 0.01), "hp": snappedf(float(res["hp"]), 0.01)})
+		"shred":
+			var c := CombatConfig.special("shred")
+			var gap := int(round(float(c.get("tick_interval", 0.4)) / DT)) if beh in ["grind", "beam"] else 0
+			if tick - op.shred_last >= gap:
+				op.shred_last = tick
+				var pct := float(prof.get("shred_pct", c.get("stack_pct", 4.0))) / 100.0
+				op.shred_bonus = minf(op.shred_bonus + pct if tick < op.shred_until else pct, float(c.get("max_stacks", 5)) * pct)
+				op.shred_until = tick + int(round(float(c.get("duration", 4.0)) / DT))
+		"emp":
+			var c2 := CombatConfig.special("emp")
+			_add_heat(op, float(c2.get("heat", 10.0)), tick, events)
+			if tick >= op.jam_until and tick >= op.emp_immune_until:
+				var jam := int(round(float(c2.get("jam_time", 1.0)) / DT))
+				op.jam_until = tick + jam
+				op.emp_immune_until = op.jam_until + int(round(float(c2.get("immune_time", 2.0)) / DT))
 
 
 static func _heat_pct(x: Fighter, units: float) -> float:

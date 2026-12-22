@@ -32,12 +32,14 @@ const Cfg := preload("res://scripts/combat/combat_config.gd")
 const Fx := preload("res://scripts/combat/combat_fx.gd")
 const ProjectileScript := preload("res://scripts/combat/projectile.gd")
 const Magnet := preload("res://scripts/combat/melee_magnet.gd")
+const SpecialFx := preload("res://scripts/combat/special_fx.gd")
 
 const AI_RELEASE_MIN := 0.4
 const AI_RELEASE_MAX := 1.0
 const VISUAL_HIDE_AFTER := 0.06     # beam/flame hidden this long after last fire call
 const MELEE_HEIGHTS := [0.0, -0.45]  # sweep ray height offsets from the chest
 const SWING_DEPTH := 0.5
+const CHAIN_SEGMENTS := 6           # zig-zag pieces per chain arc (a beam uses 14)
 const CHARGE_PULLBACK := 0.35
 
 var robot: Robot
@@ -57,7 +59,7 @@ func _st(slot: String) -> Dictionary:
 			"combo": 0, "combo_timer": 0.0,
 			"grind_time": 0.0, "grind_target": null,
 			"jitter": Vector2.ZERO, "beam": null, "flame": null, "burst_n": 0,
-			"last_aim": Vector3.ZERO, "set_stagger_at": {},
+			"last_aim": Vector3.ZERO, "set_stagger_at": {}, "chain_beams": [],
 		}
 	return state[slot]
 
@@ -102,6 +104,7 @@ func _stop_visuals(st: Dictionary) -> void:
 	var f: CPUParticles3D = st["flame"]
 	if f and is_instance_valid(f):
 		f.emitting = false
+	_hide_chain(st, 0)
 
 
 func release_all() -> void:
@@ -131,7 +134,7 @@ func fire(slot: String, aim: Vector3, extra_spread: float) -> void:
 	var st := _st(slot)
 	st["hold"] = 0.0
 	st["last_aim"] = aim
-	if not robot.has_weapon(slot) or not robot.can_act() or robot.is_venting() or _blocked(slot):
+	if not robot.has_weapon(slot) or not robot.can_act() or robot.is_venting() or robot.status.is_jammed() or _blocked(slot):  # EMP jams the arms
 		_stop_visuals(st)
 		_cancel_charge(slot)
 		return
@@ -202,7 +205,7 @@ func _release_overcharge(slot: String, aim: Vector3) -> void:
 	st["oc"] = false
 	st["charge"] = 0.0
 	_pose(slot, Vector3.ZERO)
-	if not robot.has_weapon(slot) or not robot.can_act() or robot.is_venting() or _blocked(slot):
+	if not robot.has_weapon(slot) or not robot.can_act() or robot.is_venting() or robot.status.is_jammed() or _blocked(slot):
 		return
 	var w := robot.weapon_data(slot)
 	var prof := profile(slot)
@@ -303,11 +306,15 @@ func _aim_dir(from: Vector3, aim: Vector3) -> Vector3:
 
 
 ## Ray against world + hitboxes. Returns {end, robot, slot}.
-func _ray(from: Vector3, to: Vector3, from_inside: bool = false) -> Dictionary:
-	var res := {"end": to, "robot": null, "slot": ""}
+func _ray(from: Vector3, to: Vector3, from_inside: bool = false, skip: Array[RID] = []) -> Dictionary:
+	var res := {"end": to, "robot": null, "slot": "", "rid": RID()}
 	if not robot.is_inside_tree():
 		return res
-	var q := PhysicsRayQueryParameters3D.create(from, to, Robot.RAY_MASK, robot.exclude_rids)
+	var ex: Array[RID] = robot.exclude_rids
+	if not skip.is_empty():
+		ex = robot.exclude_rids.duplicate()
+		ex.append_array(skip)
+	var q := PhysicsRayQueryParameters3D.create(from, to, Robot.RAY_MASK, ex)
 	q.collide_with_areas = true
 	q.collide_with_bodies = true
 	q.hit_from_inside = from_inside
@@ -318,6 +325,7 @@ func _ray(from: Vector3, to: Vector3, from_inside: bool = false) -> Dictionary:
 		if col is Area3D and col.has_meta("robot"):
 			res["robot"] = col.get_meta("robot")
 			res["slot"] = String(col.get_meta("slot"))
+			res["rid"] = (col as Area3D).get_rid()
 	return res
 
 
@@ -343,16 +351,37 @@ func _fire_hitscan(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3, 
 	var dt := String(w.get("dmg_type", "kinetic"))
 	var last_end := from
 	var pulled := {}
+	var hit_dmg := float(w.get("damage", 0)) * mult
+	var pierce_n := _pierce_n(prof)
+	var pc := Cfg.special("pierce")
 	for i in pellets:
 		var dir := _spread_dir(_aim_dir(from, aim), spread)
-		var r := _ray(from, from + dir * float(w.get("range", 30)))
-		var t: Robot = r["robot"]
-		if _hostile(t):
-			_land(slot, t, r["slot"], float(w.get("damage", 0)) * mult, dt, false)
-			ProjectileScript.apply_special(t, String(prof.get("special", "")), robot)
+		var far := from + dir * float(w.get("range", 30))
+		var skip: Array[RID] = []
+		var r := _ray(from, far)
+		var step := 0
+		while true:
+			var t: Robot = r["robot"]
+			if not _hostile(t):
+				break
+			var was_wreck := t.dead
+			var d := hit_dmg * pow(float(pc.get("falloff", 0.6)), step)
+			_land(slot, t, r["slot"], d, dt, false)
+			ProjectileScript.apply_special(t, String(prof.get("special", "")), robot, true,
+				_ctx(slot, w, prof, d, dt, false, r["end"]))
 			if float(prof.get("pull", 0.0)) > 0.0 and not pulled.has(t) and not t.dead:
 				pulled[t] = true
 				_pull(t, float(prof["pull"]))
+			# Pierce: the slug carries on through this part and strikes the next
+			# one in its path (same bot or the next), weaker each time.
+			if step >= pierce_n or was_wreck:
+				break
+			step += 1
+			skip.append(r["rid"])
+			SpecialFx.sparks(robot.get_parent(), r["end"], Fx.color_for(dt), 5, 4.0, 0.25)
+			r = _ray(r["end"] + dir * 0.05, far, false, skip)
+		if step > 0:
+			SpecialFx.cue(robot, "fx_pierce", -4.0, 0.12)
 		Fx.spawn_tracer(robot.get_parent(), from, r["end"], dt, float(prof.get("tracer_width", 0.07)), w)
 		last_end = r["end"]
 	st["bloom"] = minf(float(prof.get("bloom_max", 6.0)), float(st["bloom"]) + float(prof.get("bloom_per_shot", 0.0)))
@@ -361,6 +390,19 @@ func _fire_hitscan(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3, 
 	_recoil(slot, 0.12 if pellets == 1 else 0.22)
 	_redline_risk(1.0)
 	robot.weapon_fired.emit(slot, from, last_end)
+
+
+## Extra parts a shot carries on through (the Needle Rail's `pierce`), 0 for
+## any weapon whose special isn't pierce.
+func _pierce_n(prof: Dictionary) -> int:
+	if String(prof.get("special", "")) != "pierce":
+		return 0
+	return maxi(0, int(prof.get("pierce", Cfg.special("pierce").get("extra_hits", 2))))
+
+
+## What apply_special needs to know about a hit (see Projectile.apply_special).
+func _ctx(slot: String, w: Dictionary, prof: Dictionary, dmg: float, dt: String, tick: bool, point: Vector3) -> Dictionary:
+	return {"prof": prof, "w": w, "slot": slot, "dmg": dmg, "dt": dt, "tick": tick, "point": point}
 
 
 ## Seconds until the next shot. Burst weapons fire `burst` shots
@@ -388,6 +430,80 @@ func _pull(t: Robot, strength: float) -> void:
 	if d.length() < 2.5:
 		return
 	t.apply_knockback(d.normalized() * strength)
+
+
+# ================================================================== chain
+## Chain special (Arc Caster, Tempest Coil, Stormcaller Spindle, Ninefold
+## Halo): a tesla hit forks on to other live hostile bots, nearest first,
+## each within chain `radius` m of the last with a clear line. An arc deals
+## `mult` of the hit, and each jump after the first `falloff` less. One-on-one
+## there is nothing to fork to, so a lone target only takes the main beam.
+## `ctx` is the hit (see Projectile.apply_special); `first` the bot it hit.
+func chain_arc(slot: String, ctx: Dictionary, first: Robot) -> void:
+	var st := _st(slot)
+	var prof: Dictionary = ctx.get("prof", {})
+	var c := Cfg.special("chain")
+	var jumps := int(prof.get("chain", c.get("jumps", 2)))
+	var base := float(ctx.get("dmg", 0.0)) * float(c.get("mult", 0.5))
+	var used := 0
+	if jumps > 0 and base > 0.0 and robot.is_inside_tree() and first != null:
+		var radius := float(c.get("radius", 6.0))
+		var fall := float(c.get("falloff", 0.8))
+		var dt := String(ctx.get("dt", "energy"))
+		var tick := bool(ctx.get("tick", false))
+		var space := robot.get_world_3d().direct_space_state
+		var done: Array = [first]
+		var cur: Robot = first
+		var d := base
+		for j in jumps:
+			var best: Robot = null
+			var best_d := radius
+			var from_p := cur.chest_point()
+			for n in robot.get_tree().get_nodes_in_group(Robot.GROUP):
+				var r := n as Robot
+				if r == null or r.dead or r.linked_out or done.has(r) or not _hostile(r):
+					continue
+				var dist := r.chest_point().distance_to(from_p)
+				if dist >= best_d:
+					continue
+				var q := PhysicsRayQueryParameters3D.create(from_p, r.chest_point(), 1, robot.exclude_rids)
+				if not space.intersect_ray(q).is_empty():
+					continue
+				best = r
+				best_d = dist
+			if best == null:
+				break
+			if j > 0:
+				d *= fall
+			_land(slot, best, "chassis", d, dt, tick)
+			_draw_chain(st, used, ctx.get("w", {}), from_p, best.chest_point())
+			used += 1
+			done.append(best)
+			cur = best
+		if used > 0:
+			SpecialFx.cue(first, "fx_chain", -7.0, 0.3)
+	_hide_chain(st, used)
+
+
+## Arc `i` of this weapon's chain pool, drawn between two chests. The pool
+## grows to the most arcs the weapon has used and is reused after that.
+func _draw_chain(st: Dictionary, i: int, w: Dictionary, a: Vector3, b: Vector3) -> void:
+	var pool: Array = st["chain_beams"]
+	while pool.size() <= i:
+		pool.append(Fx.make_beam(robot, w, 0.05, CHAIN_SEGMENTS))
+	var beam: Node3D = pool[i]
+	if not is_instance_valid(beam):
+		beam = Fx.make_beam(robot, w, 0.05, CHAIN_SEGMENTS)
+		pool[i] = beam
+	Fx.update_beam(beam, a, b, _clock)
+
+
+## Hides chain arcs from index `from` on (all of them with 0).
+func _hide_chain(st: Dictionary, from: int) -> void:
+	var pool: Array = st["chain_beams"]
+	for i in range(from, pool.size()):
+		if is_instance_valid(pool[i]):
+			(pool[i] as Node3D).visible = false
 
 
 # ================================================================== beam
@@ -422,7 +538,9 @@ func _fire_beam(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3, ext
 	if _hostile(t):
 		var dmg := float(w.get("damage", 0)) * rate * iv * float(prof.get("dps_mult", 1.0)) * mult
 		_land(slot, t, r["slot"], dmg, dt, true)
-		_tick_special(st, w, prof, t)
+		_tick_special(st, slot, w, prof, t, dmg, dt, r["end"])
+	if st["chain_beams"].size() > 0 and (not _hostile(t) or String(prof.get("special", "")) != "chain"):
+		_hide_chain(st, 0)
 	st["since_shot"] = 0.0
 	_redline_risk(rate * iv)
 	robot.weapon_fired.emit(slot, from, r["end"])
@@ -627,7 +745,7 @@ func _fire_grind(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3) ->
 	var end := robot.chest_point() + _aim_dir(robot.chest_point(), aim) * _melee_reach(w, prof)
 	for h in hits:
 		_land(slot, (h["robot"] as Robot), String(h["slot"]), dmg, dt, true)
-		_tick_special(st, w, prof, h["robot"])
+		_tick_special(st, slot, w, prof, h["robot"], dmg, dt, h["point"])
 		end = h["point"]
 	_jitter(slot)
 	st["since_shot"] = 0.0
@@ -639,7 +757,7 @@ func _fire_grind(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3) ->
 ## off for ticks (it would land every frame), but a set-granted stagger
 ## (C79 4-piece Hydraulic) lands at most once per specials.stagger
 ## tick_interval on each target.
-func _tick_special(st: Dictionary, w: Dictionary, prof: Dictionary, t: Robot) -> void:
+func _tick_special(st: Dictionary, slot: String, w: Dictionary, prof: Dictionary, t: Robot, dmg: float, dt: String, point: Vector3) -> void:
 	var sp := String(prof.get("special", ""))
 	var allow := false
 	if sp == "stagger" and String(w.get("set_special", "")) == "stagger" and t != null:
@@ -649,7 +767,7 @@ func _tick_special(st: Dictionary, w: Dictionary, prof: Dictionary, t: Robot) ->
 		if not last.has(key) or _clock - float(last[key]) >= iv:
 			last[key] = _clock
 			allow = true
-	ProjectileScript.apply_special(t, sp, robot, allow)
+	ProjectileScript.apply_special(t, sp, robot, allow, _ctx(slot, w, prof, dmg, dt, true, point))
 
 
 func _fire_charge(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3) -> void:
@@ -682,7 +800,7 @@ func _release_charge(slot: String, aim: Vector3) -> void:
 	var c := float(st["charge"])
 	st["charging"] = false
 	st["charge"] = 0.0
-	if not robot.has_weapon(slot) or not robot.can_act() or robot.is_venting() or _blocked(slot):
+	if not robot.has_weapon(slot) or not robot.can_act() or robot.is_venting() or robot.status.is_jammed() or _blocked(slot):
 		_pose(slot, Vector3.ZERO)
 		return
 	var w := robot.weapon_data(slot)
@@ -709,7 +827,8 @@ func _release_charge(slot: String, aim: Vector3) -> void:
 		# On-hit special (burn; C79 set burn on a fist or club). A full swing
 		# already staggered; a set-granted stagger also lands on a tap.
 		ProjectileScript.apply_special(t, String(prof.get("special", "")), robot,
-			not full and String(w.get("set_special", "")) == "stagger")
+			not full and String(w.get("set_special", "")) == "stagger",
+			_ctx(slot, w, prof, float(w.get("damage", 0)) * mult, dt, false, h["point"]))
 		end = h["point"]
 	_pose(slot, Vector3.ZERO)
 	_swing(slot, SWING_DEPTH * (1.0 + c))
@@ -735,7 +854,8 @@ func _fire_combo(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3) ->
 	for h in hits:
 		var t: Robot = h["robot"]
 		_land(slot, t, String(h["slot"]), float(w.get("damage", 0)) * mult, dt, false)
-		ProjectileScript.apply_special(t, String(prof.get("special", "")), robot)
+		ProjectileScript.apply_special(t, String(prof.get("special", "")), robot, true,
+			_ctx(slot, w, prof, float(w.get("damage", 0)) * mult, dt, false, h["point"]))
 		if finisher:
 			var push := t.global_position - robot.global_position
 			push.y = 0.0

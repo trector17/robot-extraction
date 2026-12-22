@@ -116,9 +116,13 @@
   },
 
   "specials": {
-    "_readme": "C30: on-hit effects read from a weapon part's own `special` field. splash = the projectile behaviour's blast (the part's own `splash_radius` overrides the model's). burn ignites, stagger staggers (charge weapons already stagger on a full swing, so only they skip it; beam and grind ticks skip a weapon's own stagger too). A C79 set-granted stagger lands on every charge hit and on beam / grind ticks at most once per stagger.tick_interval seconds per target. shred, emp, pierce and chain are step 2 and do nothing yet.",
+    "_readme": "C30: on-hit effects read from a weapon part's own `special` field. splash = the projectile behaviour's blast (the part's own `splash_radius` overrides the model's). burn ignites, stagger staggers (charge weapons already stagger on a full swing, so only they skip it; beam and grind ticks skip a weapon's own stagger too). A C79 set-granted stagger lands on every charge hit and on beam / grind ticks at most once per stagger.tick_interval seconds per target. Step 2: pierce = the shot keeps going after a hit and strikes up to `pierce` (part field, default extra_hits) more parts along its line, each hit `falloff` times the last, through the same bot's other parts and on into the next bot, stopped by walls; chain = a hit arcs on to up to `chain` (part field, default jumps) other live hostile bots within `radius` m with a clear line, each arc `mult` of the hit and `falloff` weaker per jump (1v1 it only has the one target); shred = every hit strips armour, +`stack_pct` (part field shred_pct) damage taken per stack, up to max_stacks, for `duration` s since the last stack, tick weapons add one stack per tick_interval; emp = jams the target's weapons for `jam_time` s and spikes its heat by `heat`, then it is immune for `immune_time` s so a fast prod can't lock a bot out for good.",
     "burn": {"burn_time": 2.5, "burn_dps": 3.0, "burn_heat_per_sec": 6.0},
-    "stagger": {"tick_interval": 1.0}
+    "stagger": {"tick_interval": 1.0},
+    "pierce": {"extra_hits": 2, "falloff": 0.5},
+    "chain": {"jumps": 2, "radius": 6.0, "mult": 0.5, "falloff": 0.8},
+    "shred": {"stack_pct": 4.0, "max_stacks": 5, "duration": 4.0, "tick_interval": 0.4},
+    "emp": {"jam_time": 1.0, "heat": 10.0, "immune_time": 2.0, "tick_interval": 1.0}
   },
 
   "fallback": {

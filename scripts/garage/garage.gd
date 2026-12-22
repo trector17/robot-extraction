@@ -903,6 +903,12 @@ func apply_onboarding() -> void:
 		loadout_panel.visible = Onboarding.panel_unlocked("loadouts")
 	if map_button:
 		map_button.visible = Onboarding.panel_unlocked("deploy_map")
+	var pills := Onboarding.panel_unlocked("pills")
+	for pill in [bag_pill, streak_pill, recall_pill, find_child("JunkNote", true, false)]:
+		if pill is Control:
+			(pill as Control).visible = pills
+	if stats_panel:
+		stats_panel.call("set_lean", not Onboarding.panel_unlocked("stats"))
 
 
 func refresh_all() -> void:

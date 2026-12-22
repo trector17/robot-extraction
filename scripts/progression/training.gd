@@ -39,7 +39,7 @@ const MISSIONS: Array[Dictionary] = [
 	# ------------------------------------------------------------- start
 	{"id": "purpose", "group": "START", "kind": "read", "mode": "",
 		"short": "Why you're here", "title": "WHY YOU'RE HERE",
-		"explain": "Welcome to the MECH BAY. You build your robot here, then LINK IN to send it out into the scrapyard.\n\nYour starter robot is ready. The plan: 1) look at your build, 2) fit a part, 3) LINK IN. Loot parts off wrecks and enemy bots, then reach a green EXTRACT beacon alive and you keep everything. Get destroyed and you lose what you carried and fitted.\n\nMore of the mech bay unlocks after each raid. Use BACK on this card any time to reread a step.",
+		"explain": "Welcome to the MECH BAY. You build your robot here, then LINK IN to send it into the scrapyard.\n\nYour starter robot is ready. Fit a part, then LINK IN. Loot parts, reach a green EXTRACT beacon alive and you keep everything. Get destroyed and you lose what you carried and fitted.\n\nMore of the mech bay opens after each raid.",
 		"todo": "Press GOT IT to start training."},
 	# ------------------------------------------------------------- build
 	{"id": "slot", "group": "BUILD", "kind": "act", "mode": "build",

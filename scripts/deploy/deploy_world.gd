@@ -484,13 +484,21 @@ func _objective_text() -> String:
 		lines.append("Drop cover · %ds" % ceili(safe_timer))
 	var best: ExtractPoint = null
 	var best_d := INF
-	for p in extract_points:
-		if p.zone != player_zone or p.is_closed() or p.kind == "crate":  # raid clock: dark beacons don't count; crate lifts aren't exits
-			continue
-		var d := p.global_position.distance_to(player.global_position)
-		if d < best_d:
-			best_d = d
-			best = p
+	# A new pilot's first raid points at the nearest plain beacon, not a toll or hack exit.
+	var plain_only: bool = hud != null and hud.minimal
+	for pass_i in 2:
+		for p in extract_points:
+			if p.zone != player_zone or p.is_closed() or p.kind == "crate":  # raid clock: dark beacons don't count; crate lifts aren't exits
+				continue
+			if plain_only and String(p.kind) != "":
+				continue
+			var d := p.global_position.distance_to(player.global_position)
+			if d < best_d:
+				best_d = d
+				best = p
+		if best != null or not plain_only:
+			break
+		plain_only = false   # no plain beacon in this zone: any exit will do
 	if minimap and Minimap.eligible(minimap.pinned, player_zone):
 		var pin := minimap.pinned
 		var distance := player.global_position.distance_to(pin.global_position)

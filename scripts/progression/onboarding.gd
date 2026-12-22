@@ -8,7 +8,7 @@ extends RefCounted
 ## quiet hub. Each finished raid opens more:
 ##
 ##   stage 0  BUILD only
-##   stage 1  after the 1st raid: WORKSHOP, INVENTORY, SALVAGE BAY, MISSIONS, saved loadouts, deploy map
+##   stage 1  after the 1st raid: WORKSHOP, INVENTORY, SALVAGE BAY, MISSIONS, saved loadouts, deploy map, stat tiles, bag/streak/recall pills
 ##   stage 2  after the 2nd raid: PAINT, GADGETS, PILOT (everything)
 ##
 ## Training (scripts/progression/training.gd) gives each unlocked tab its
@@ -31,7 +31,7 @@ const TAB_STAGE := {
 	"paint": 2, "gadgets": 2, "pilot": 2,
 }
 ## Other early-game panels, same stages.
-const PANEL_STAGE := {"loadouts": 1, "deploy_map": 1}
+const PANEL_STAGE := {"loadouts": 1, "deploy_map": 1, "stats": 1, "pills": 1}
 const WHEN := {1: "after your first raid", 2: "after your second raid"}
 
 

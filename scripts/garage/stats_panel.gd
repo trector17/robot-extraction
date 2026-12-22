@@ -15,6 +15,7 @@ var heat_note: Label
 var tiles: Dictionary = {}   # key -> value Label
 var sets_text: RichTextLabel
 var errors_text: RichTextLabel
+var tile_grid: GridContainer
 
 const TILES := [["dps", "DPS"], ["total_hp", "TOTAL HP"], ["speed", "SPEED m/s"], ["cargo", "CARGO"], ["rating", "RATING"], ["cooling", "COOLING/s"],
 	["armor", "ARMOR"], ["aim", "SPREAD"], ["scanner", "SCANNER m"]]
@@ -38,6 +39,7 @@ func _init() -> void:
 	heat_note = _note()
 
 	var grid := GridContainer.new()
+	tile_grid = grid
 	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 4)
 	grid.add_theme_constant_override("v_separation", 4)
@@ -60,6 +62,13 @@ func _init() -> void:
 	add_child(sets_text)
 	errors_text = Style.rich(13)
 	add_child(errors_text)
+
+
+## A new pilot's bay (Onboarding) keeps just the budget bars: no stat tiles or
+## set bonuses until the first raid is done.
+func set_lean(on: bool) -> void:
+	tile_grid.visible = not on
+	sets_text.visible = not on
 
 
 func _bar() -> Control:

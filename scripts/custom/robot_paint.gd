@@ -218,6 +218,8 @@ static func paint_tree(root: Node3D, paint: Dictionary, loadout: Dictionary = {}
 				if role == "none" or role == "":
 					continue
 				var mat := make_material(role, paint, fin, wear)
+				if mi.has_meta("enamel"):
+					StarterModels.coat(mat)
 				mi.material_override = mat
 				# Damage tinting (Robot._tint_pivot) darkens from base_color:
 				# keep it the painted colour (WHITE for textured materials).
@@ -496,6 +498,7 @@ static func _add_decals(root: Node3D, paint: Dictionary, loadout: Dictionary) ->
 	var sz: Variant = cdata.get("size", null)
 	if sz is Array and (sz as Array).size() == 3:
 		csize = Vector3(float(sz[0]), float(sz[1]), float(sz[2]))
+	var light_frame: bool = chassis.get_meta("starter_model", "") == "light_frame"
 	var emblem := String(paint.get("emblem", ""))
 	var ecol := Color.from_string(String(paint.get("emblem_color", "#f2f2f2")), Color.WHITE)
 	var tex := emblem_texture(emblem)
@@ -506,13 +509,23 @@ static func _add_decals(root: Node3D, paint: Dictionary, loadout: Dictionary) ->
 			var q := _decal_quad(tex, ecol, fs)
 			q.rotation = Vector3(0, side * PI / 2.0, 0)
 			q.position = Vector3(side * (csize.x * 0.5 + 0.006), csize.y * 0.5 - fs * 0.5 - 0.04, csize.z * 0.5 - fs * 0.5 - 0.03)
+			if light_frame:
+				(q.mesh as QuadMesh).size = Vector2(0.14, 0.14)
+				q.position = Vector3(side * 0.869, 0.308, 0.08)
 			chassis.add_child(q)
 		var ts := clampf(minf(csize.x * 0.55, csize.z * 0.42), 0.22, 0.6)
 		var top := _decal_quad(tex, ecol, ts)
 		top.rotation = Vector3(-PI / 2.0, 0, 0)
 		top.position = Vector3(0, csize.y * 0.5 + 0.086, csize.z * 0.45 * 0.9 - ts * 0.5)
+		if light_frame:
+			(top.mesh as QuadMesh).size = Vector2(0.195, 0.195)
+			top.position = Vector3(0, 0.492, 0.279)
 		chassis.add_child(top)
 	var num := String(paint.get("number", "")).strip_edges().left(3)
+	if light_frame:
+		var tag := chassis.find_child("FactoryTag", true, false) as Node3D
+		if tag:
+			tag.visible = num.is_empty()
 	if num != "":
 		var l := Label3D.new()
 		l.name = "HullNumber"
@@ -527,6 +540,9 @@ static func _add_decals(root: Node3D, paint: Dictionary, loadout: Dictionary) ->
 		l.set_meta("paint_decal", true)
 		# Front plate, below the optics.
 		l.position = Vector3(0, -csize.y * 0.12, -csize.z * 0.5 - 0.006)
+		if light_frame:
+			l.pixel_size = 0.00169
+			l.position = Vector3(0, -0.196, -0.582)
 		l.rotation = Vector3(0, PI, 0)
 		chassis.add_child(l)
 

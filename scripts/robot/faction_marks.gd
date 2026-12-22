@@ -102,6 +102,13 @@ static func build(visual_root: Node3D, loadout: Dictionary, faction: String, col
 			arm.rotation = Vector3(0, 0, -sx * 0.6)
 			_mark(arm, role)
 	else:
+		if pv.get_meta("starter_model", "") == "light_frame":
+			# IFF sockets on the new apron and either side of the battery.
+			_mark(RobotBuilder.add_torus(pv, 0.043, 0.062, Vector3(0, 0.298, -0.57), Vector3(PI / 2, 0, 0), col, true), role)
+			_mark(RobotBuilder.add_sphere(pv, 0.022, Vector3(0, 0.298, -0.57), col, true), role)
+			for side in [-1.0, 1.0]:
+				_mark(RobotBuilder.add_sphere(pv, 0.046, Vector3(side * 0.451, 0.219, 0.524), col, true), role)
+			return
 		# Front: a round ring eye with a round pupil.
 		var ring := RobotBuilder.add_torus(pv, 0.1, 0.15, Vector3(0, h * 0.3, fz), Vector3(PI / 2, 0, 0), col, true)
 		_mark(ring, role)

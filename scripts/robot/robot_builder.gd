@@ -1,6 +1,6 @@
 class_name RobotBuilder
 extends RefCounted
-## Builds a robot's visuals from procedural meshes, plus the hitbox shape for
+## Combines authored starter parts and procedural meshes with hitboxes for
 ## each slot. Used by in-yard robots, the garage preview and the arena.
 ## Robots face -Z (Godot's forward).
 ##
@@ -258,8 +258,16 @@ static func build(root: Node3D, loadout: Dictionary, team: String) -> Dictionary
 		pv.position = Vector3(0, chest_y, 0)
 		root.add_child(pv)
 		var head_part := PartDB.get_part(String(loadout.get("head", "")))
-		_build_chassis(pv, chassis, csize, part_color(chassis, team), eye, team, head_part.is_empty())
-		TierStyle.apply(pv, int(chassis.get("tier", 1)), String(loadout.get("chassis", "")))
+		if StarterModels.attach(pv, String(loadout.chassis), team):
+			var mount := _joint(pv, "head", Vector3(0, csize.y * 0.5 + 0.22, -csize.z * 0.12))
+			# The fitted visor includes the lower neck bearing in its mesh.
+			if head_part.get("id", "") != "scrap_visor":
+				add_rod(pv, 0.1, 0.16, mount.position - Vector3.UP * 0.16, Vector3.ZERO, DARK)
+			if head_part.is_empty():
+				_stock_optics(mount, DARK, eye, 1)
+		else:
+			_build_chassis(pv, chassis, csize, part_color(chassis, team), eye, team, head_part.is_empty())
+			TierStyle.apply(pv, int(chassis.get("tier", 1)), String(loadout.get("chassis", "")))
 		var shape := BoxShape3D.new()
 		# The built-in head is part of the chassis hitbox; a fitted head part
 		# has its own hitbox on top, so the chassis box stops at its top deck.
@@ -273,8 +281,9 @@ static func build(root: Node3D, loadout: Dictionary, team: String) -> Dictionary
 			hpv.position = Vector3(0, chest_y + csize.y * 0.5 + 0.22, -csize.z * 0.12)
 			hpv.scale = Vector3.ONE * RobotStyles.HEAD_SCALE
 			root.add_child(hpv)
-			RobotStyles.head(hpv, String(head_part.get("style", "visor")), part_color(head_part, team), eye, int(head_part.get("tier", 1)))
-			TierStyle.apply(hpv, int(head_part.get("tier", 1)), String(loadout.get("head", "")), true, false)
+			if not StarterModels.attach(hpv, String(loadout.head), team):
+				RobotStyles.head(hpv, String(head_part.get("style", "visor")), part_color(head_part, team), eye, int(head_part.get("tier", 1)))
+				TierStyle.apply(hpv, int(head_part.get("tier", 1)), String(loadout.get("head", "")), true, false)
 			var hshape := BoxShape3D.new()
 			hshape.size = Vector3(0.6, 0.5, 0.55) * RobotStyles.HEAD_SCALE
 			info.slots["head"] = {"pivot": hpv, "shape": hshape, "pos": hpv.position + Vector3(0, 0.05, 0)}
@@ -284,9 +293,10 @@ static func build(root: Node3D, loadout: Dictionary, team: String) -> Dictionary
 		var pv := Node3D.new()
 		pv.name = "legs"
 		root.add_child(pv)
-		var col := part_color(legs, team)
-		_build_legs_any(pv, legs, csize, leg_h, col, anim)
-		TierStyle.apply(pv, int(legs.get("tier", 1)), String(loadout.get("legs", "")), true, false)
+		if not StarterModels.attach(pv, String(loadout.legs), team, anim, csize):
+			var col := part_color(legs, team)
+			_build_legs_any(pv, legs, csize, leg_h, col, anim)
+			TierStyle.apply(pv, int(legs.get("tier", 1)), String(loadout.get("legs", "")), true, false)
 		var shape := BoxShape3D.new()
 		shape.size = Vector3(csize.x + 0.4, leg_h, csize.z * 1.2)
 		info.slots["legs"] = {"pivot": pv, "shape": shape, "pos": Vector3(0, leg_h * 0.5, 0)}
@@ -301,14 +311,18 @@ static func build(root: Node3D, loadout: Dictionary, team: String) -> Dictionary
 		pv.name = slot
 		pv.position = Vector3(sx * (csize.x * 0.5 + 0.3), chest_y, 0)
 		root.add_child(pv)
-		var col := part_color(w, team)
-		# Shoulder mount: a chamfered housing with a joint cap on the outside.
-		add_plate(pv, Vector3(0.34, 0.46, 0.48), Vector3.ZERO, col.darkened(0.25), "secondary")
-		add_rod(pv, 0.13, 0.08, Vector3(sx * 0.19, 0, 0), Vector3(0, 0, PI / 2), DARK)
-		var look := look_of(w)
-		var muzzle_z := _build_weapon(pv, look, col, anim)
-		TierStyle.apply(pv, int(w.get("tier", 1)), String(loadout.get(slot, "")), true, false)
-		info.muzzles[slot] = _weapon_muzzle(pv, look, muzzle_z)
+		var model := StarterModels.attach(pv, String(loadout[slot]), team, anim)
+		if model:
+			info.muzzles[slot] = model.get_node("Muzzle")
+		else:
+			var col := part_color(w, team)
+			# Shoulder mount: a chamfered housing with a joint cap on the outside.
+			add_plate(pv, Vector3(0.34, 0.46, 0.48), Vector3.ZERO, col.darkened(0.25), "secondary")
+			add_rod(pv, 0.13, 0.08, Vector3(sx * 0.19, 0, 0), Vector3(0, 0, PI / 2), DARK)
+			var look := look_of(w)
+			var muzzle_z := _build_weapon(pv, look, col, anim)
+			TierStyle.apply(pv, int(w.get("tier", 1)), String(loadout.get(slot, "")), true, false)
+			info.muzzles[slot] = _weapon_muzzle(pv, look, muzzle_z)
 		var shape := BoxShape3D.new()
 		shape.size = Vector3(0.55, 0.6, 1.3)
 		info.slots[slot] = {"pivot": pv, "shape": shape, "pos": pv.position + Vector3(0, 0, -0.45)}
@@ -320,10 +334,11 @@ static func build(root: Node3D, loadout: Dictionary, team: String) -> Dictionary
 		pv.name = "core"
 		pv.position = Vector3(0, chest_y, csize.z * 0.5 + 0.22)
 		root.add_child(pv)
-		var glow := _v3(core.get("color", null), Vector3(1, 0.6, 0.2))
-		var gc := Color(glow.x, glow.y, glow.z)
-		_build_core(pv, int(core.get("tier", 1)), part_color(core, team), gc, anim, String(core.get("look", "")))
-		TierStyle.apply(pv, int(core.get("tier", 1)), String(loadout.get("core", "")), true, false)
+		if not StarterModels.attach(pv, String(loadout.core), team, anim):
+			var glow := _v3(core.get("color", null), Vector3(1, 0.6, 0.2))
+			var gc := Color(glow.x, glow.y, glow.z)
+			_build_core(pv, int(core.get("tier", 1)), part_color(core, team), gc, anim, String(core.get("look", "")))
+			TierStyle.apply(pv, int(core.get("tier", 1)), String(loadout.get("core", "")), true, false)
 		var shape := SphereShape3D.new()
 		shape.radius = 0.4
 		info.slots["core"] = {"pivot": pv, "shape": shape, "pos": pv.position}
@@ -353,7 +368,13 @@ static func build_part_preview(parent: Node3D, part_id: String, fit: float = 0.9
 	holder.add_child(model)
 	var col := part_color(p, team)
 	var anim := RobotAnim.new()
+	var authored := StarterModels.attach(model, part_id, team)
 	match String(p.get("slot", "")):
+		_ when authored != null:
+			if p.slot == "weapon":
+				model.rotation.y = PI / 2
+			elif p.slot == "head" or p.slot == "chassis":
+				model.rotation.y = PI * 1.2
 		"chassis":
 			var cs := _v3(p.get("size", null), Vector3(1.2, 1.0, 1.0))
 			_build_chassis(model, p, cs, col, EYE_PLAYER, team, false)   # heads are their own part
@@ -442,6 +463,17 @@ static func _build_legs_any(pv: Node3D, legs: Dictionary, csize: Vector3, leg_h:
 
 
 # ====================================================================== chassis
+static func _stock_optics(head_root: Node3D, dark: Color, eye: Color, tier: int) -> void:
+	# No head part fitted (robot in the field): a low sensor puck on the
+	# mount stands in as the stock optics. Not a head: no helmet, no face.
+	add_cylinder(head_root, 0.17, 0.08, Vector3(0, -0.04, 0), Vector3.ZERO, dark)
+	add_glow(head_root, Vector3(0.22, 0.04, 0.04), Vector3(0, -0.04, -0.16), eye, 3.0)
+	var ax := 0.12
+	add_rod(head_root, 0.012, 0.3, Vector3(ax, 0.12, 0.06), Vector3(0, 0, -0.12), STEEL)
+	if tier >= 2:
+		add_sphere(head_root, 0.025, Vector3(ax - 0.02, 0.28, 0.06), eye, true)
+
+
 static func _build_chassis(pv: Node3D, p: Dictionary, cs: Vector3, col: Color, eye: Color, team: String,
 		build_head: bool = true) -> void:
 	var tier := int(p.get("tier", 1))
@@ -499,14 +531,7 @@ static func _build_chassis(pv: Node3D, p: Dictionary, cs: Vector3, col: Color, e
 	add_rod(pv, 0.1, 0.16, Vector3(0, h * 0.5 + 0.06, hz), Vector3.ZERO, DARK)
 	add_torus(pv, 0.1, 0.15, Vector3(0, h * 0.5 + 0.14, hz), Vector3.ZERO, mid)   # mount collar
 	if build_head:
-		# No head part fitted (robot in the field): a low sensor puck on the
-		# mount stands in as the stock optics. Not a head: no helmet, no face.
-		add_cylinder(head_root, 0.17, 0.08, Vector3(0, -0.04, 0), Vector3.ZERO, dark)
-		add_glow(head_root, Vector3(0.22, 0.04, 0.04), Vector3(0, -0.04, -0.16), eye, 3.0)
-		var ax := 0.12
-		add_rod(head_root, 0.012, 0.3, Vector3(ax, 0.12, 0.06), Vector3(0, 0, -0.12), STEEL)
-		if tier >= 2:
-			add_sphere(head_root, 0.025, Vector3(ax - 0.02, 0.28, 0.06), eye, true)
+		_stock_optics(head_root, dark, eye, tier)
 
 	# Tier dressing.
 	if tier >= 3:

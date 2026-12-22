@@ -32,11 +32,12 @@ extends Node
 const FAR := 70.0
 
 var root: Node3D
-var wheels: Array = []    # {node, radius}
+var wheels: Array = []    # {node, radius}, optional steering axle
 var hips: Array = []      # {hip, knee?, foot?, phase, kind}
 var bobbers: Array = []   # Node3D
 var flames: Array = []    # MeshInstance3D
-var spinners: Array = []  # {node, axis, speed}
+var spinners: Array = []  # {node, axis, speed, optional slot}
+var bolts: Dictionary = {}  # weapon slot -> {node, rest}
 var pulses: Array = []    # MeshInstance3D (emissive)
 
 # --- C54 combat body language (see header)
@@ -190,6 +191,7 @@ func _process(delta: float) -> void:
 		return
 	var pos := root.global_position
 	var fwd_speed := 0.0
+	var lateral := 0.0
 	if _has_last:
 		var v := (pos - _last) / delta
 		v.y = 0.0
@@ -198,6 +200,8 @@ func _process(delta: float) -> void:
 		fwd_speed = v.dot(fwd.normalized()) if fwd.length() > 0.01 else 0.0
 		if v.length() > 40.0:   # teleport, not motion
 			fwd_speed = 0.0
+		elif not wheels.is_empty():
+			lateral = v.dot(root.global_basis.x.normalized())
 	_last = pos
 	_has_last = true
 	_speed = lerpf(_speed, fwd_speed, clampf(delta * 8.0, 0.0, 1.0))
@@ -210,7 +214,8 @@ func _process(delta: float) -> void:
 	for w in wheels:
 		if not is_instance_valid(w["node"]):
 			continue
-		(w["node"] as Node3D).rotate_x(-_speed * delta / maxf(0.05, float(w["radius"])))
+		var rolling := _steer(w, lateral, delta) if w.has("axle") else _speed
+		(w["node"] as Node3D).rotate_x(-rolling * delta / maxf(0.05, float(w["radius"])))
 	var stride := clampf(abs_speed / 5.0, 0.0, 1.0)
 	# Stride-matched: the gait clock runs so a planted foot keeps pace with
 	# the ground (capped for very fast bots).
@@ -263,7 +268,16 @@ func _process(delta: float) -> void:
 	for sp in spinners:
 		if not is_instance_valid(sp["node"]):
 			continue
-		(sp["node"] as Node3D).rotate_object_local(sp["axis"], float(sp["speed"]) * delta)
+		var speed := float(sp["speed"])
+		if sp.has("boost"):
+			speed += float(sp.boost)
+			sp.boost = move_toward(float(sp.boost), 0.0, 26.0 * delta)
+		(sp["node"] as Node3D).rotate_object_local(sp["axis"], speed * delta)
+	for slot in bolts:
+		var bolt: Dictionary = bolts[slot]
+		if is_instance_valid(bolt.node):
+			var slide := bolt.node as Node3D
+			slide.position.z = move_toward(slide.position.z, float(bolt.rest), 0.8 * delta)
 	for p in pulses:
 		if not is_instance_valid(p):
 			continue
@@ -277,6 +291,25 @@ func _process(delta: float) -> void:
 		_combat_step(delta)   # after the gait so a stagger can bend the knees further
 
 
+## At each hub the yaw rate adds a different velocity. Steer the knuckle
+## toward that velocity and roll only along the tyre. Reversing rolls the
+## tread backwards instead of flipping the fender through 180 degrees.
+func _steer(w: Dictionary, lateral: float, delta: float) -> float:
+	var axle := w.axle as Node3D
+	var forward := _speed + _turn * axle.position.x
+	var across := lateral + _turn * axle.position.z
+	var target := 0.0
+	if absf(across) > 0.05:
+		target = atan2(-across, forward)
+		if absf(target) > PI / 2.0:
+			target -= signf(target) * PI
+		target = clampf(target, -0.42, 0.42)
+	var angle := move_toward(float(w.steer), target, delta * 4.0)
+	w.steer = angle
+	axle.basis = Basis(Vector3.UP, angle) * (w.rest as Basis)
+	return (forward * cos(angle) - across * sin(angle)) * float(w.side)
+
+
 # ================================================= C54: aim, flinch, topple
 ## Finds the Robot above this rig (RobotBuilder builds under its `Visual`
 ## node before the Robot enters the tree) and caches the pivots it poses.
@@ -287,6 +320,8 @@ func _bind_combat() -> void:
 	if n == null:
 		return   # garage turntable, shop shelf, arena playback dummy
 	_bot = n as Robot
+	if not bolts.is_empty() or spinners.any(func(sp: Dictionary) -> bool: return sp.has("slot")):
+		_bot.weapon_fired.connect(_cycle_weapon)
 	_pilot = _bot.has_method("input_active")
 	_root_rest = root.transform   # provisional: re-read at the first flinch/topple
 	_pv_chassis = root.get_node_or_null("chassis") as Node3D
@@ -834,6 +869,18 @@ func _arm_follow(pv: Node3D, i: int, pivot: Vector3, bob: Vector3, bb: Basis) ->
 	if pv.position.is_equal_approx(prev):
 		pv.position = want
 	pv.set_meta("rest_pos", want)
+
+
+## Actual shot events also cover continuous saw ticks, which do not use the
+## arm recoil spring. Each arm drives only its own mechanism.
+func _cycle_weapon(slot: String, _from: Vector3, _to: Vector3) -> void:
+	if not _near or _topple_t >= 0.0:
+		return
+	if bolts.has(slot) and is_instance_valid(bolts[slot].node):
+		(bolts[slot].node as Node3D).position.z = float(bolts[slot].rest) + 0.097 * _motion_scale()
+	for sp in spinners:
+		if sp.get("slot", "") == slot:
+			sp.boost = 13.0 * _motion_scale()
 
 
 ## WeaponSystem calls this when a weapon fires: guns climb and settle (and

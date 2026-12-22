@@ -144,6 +144,7 @@ func _run() -> void:
 		if p.mode == "call_in":
 			quiet_call = p.call_seconds
 	check(Loot.scrap_mult == 1.0 and not w.weather.is_night(), "Quiet Yard: no Scrap bonus, normal drop-in time")
+	check(w.hud.condition_chip != null and not w.hud.condition_chip.visible, "Quiet Yard: no HUD condition chip")
 	w.queue_free()
 	await _frames(4)
 
@@ -154,6 +155,7 @@ func _run() -> void:
 
 	w = await _new_world("scrap_rush")
 	check(is_equal_approx(Loot.scrap_mult, 1.5), "Scrap Rush is live in the yard")
+	check(w.hud.condition_chip.visible and w.hud.condition_chip.text.contains("SCRAP RUSH"), "Scrap Rush: HUD chip names the condition (%s)" % w.hud.condition_chip.text)
 	var bot: Robot = null
 	for r in w.director._robots:
 		if is_instance_valid(r) and not (r as Robot).dead:

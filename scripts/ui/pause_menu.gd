@@ -486,6 +486,8 @@ func _slider(v: VBoxContainer, key: String, text: String, lo: float, hi: float, 
 	val.text = String(fmt.call(s.value))
 	s.value_changed.connect(func(x: float) -> void:
 		val.text = String(fmt.call(x))
+		if _dragging:  # C106: a tick per step while you drag (not when a reset moves it)
+			SoundKit.tick(inverse_lerp(s.min_value, s.max_value, x))
 		Settings.set_value(key, x, not _dragging))
 	s.drag_started.connect(func() -> void: _dragging = true)
 	s.drag_ended.connect(func(_c: bool) -> void:
@@ -551,6 +553,7 @@ func _tab_gameplay() -> Control:
 	_slider(v, "hud_opacity", "HUD opacity", 0.3, 1.0, 0.05, _pct)
 	_toggle(v, "show_hints", "Show control hints")
 	_toggle(v, "show_compass", "Show compass strip", "Heading tape at the top of the screen with live exits, tracked objectives, pinged loot and your wreck.")
+	_toggle(v, "pod_briefing", "Pod visor briefing", "The briefing card on the pod visor before each drop-in: map, exits, yard condition, weather, raid clock and what is at stake. Off drops you straight in; it is skippable with any key either way.")
 	_toggle(v, "edge_chevrons", "Off-screen target chevrons", "Chevrons around the reticle point to the nearest exit, your wreck and tracked objectives when they are off screen.")
 	_toggle(v, "show_fps", "Show FPS counter")
 	_toggle(v, "show_build_stamp", "Show build stamp", "Faint version, commit and profile in the bottom-right corner, so screenshots say which build they came from. F8 saves a bug report on any screen.")
@@ -946,7 +949,7 @@ func _refresh_controls() -> void:
 
 func _reset_tab() -> void:
 	var groups := [
-		["mouse_sens", "stick_sens", "invert_y", "fov", "camera_shake", "screen_shake", "motion_blur", "aim_assist", "rumble", "ui_scale", "hud_opacity", "show_hints", "show_compass", "edge_chevrons", "show_fps", "show_build_stamp", "close_window_on_hit"],
+		["mouse_sens", "stick_sens", "invert_y", "fov", "camera_shake", "screen_shake", "motion_blur", "aim_assist", "rumble", "ui_scale", "hud_opacity", "show_hints", "show_compass", "edge_chevrons", "pod_briefing", "show_fps", "show_build_stamp", "close_window_on_hit"],
 		["gfx_preset", "gfx_auto", "postfx", "vfx", "draw_distance", "fxaa", "window_mode", "vsync", "fps_cap", "render_scale", "msaa", "shadows", "brightness"],
 		["vol_master", "vol_sfx", "vol_ui", "vol_music", "vol_ambient", "mute_unfocused"],
 		["binds", "pad_binds"],

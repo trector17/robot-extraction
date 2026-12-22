@@ -170,6 +170,8 @@ func _set_hover(c: Vector2i) -> void:
 	var k := bag.key_at(c) if in_grid(c) else ""
 	if k != _hover_key:
 		_hover_key = k
+		if k != "":
+			SoundKit.tick(0.5)  # C106: a soft tick onto each tile
 		hover_changed.emit(k)
 	queue_redraw()
 

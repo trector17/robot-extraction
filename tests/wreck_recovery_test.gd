@@ -138,17 +138,28 @@ func _run() -> void:
 	check(beacon != null and String(beacon.plate.text).begins_with("YOUR WRECK"), "a recovery beacon with a sign stands by it")
 	var blips: Array = w.minimap._blips(false)
 	check(blips.any(func(b: Dictionary) -> bool: return String(b["kind"]) == "my_wreck"), "marked on the scanner even from the drop zone")
-	# Rivals don't strip your lost bot mid-run (it would drop the saved
-	# part instances); scavenging happens between runs.
+	# Only scavenger rivals go for your lost bot mid-run; others leave it alone.
 	var rv := w.director.spawn_rival(0, wr.global_position + Vector3(3, 0, 0))
 	rv.process_mode = Node.PROCESS_MODE_DISABLED
+	rv.personality = "hunter"
 	rv._pick_goal()
-	check(rv.goal_node != wr, "a rival never picks your lost bot as a wreck to strip")
+	check(rv.goal_node != wr, "a hunter or looter rival never picks your lost bot as a wreck to strip")
 	rv.goal_kind = "wreck"
 	rv.goal_node = wr
 	var cargo_before := rv.cargo_parts.size()  # may spawn with a jackpot part
 	rv._act(rv.strip_time + 0.1)
-	check(wr.salvage.size() == n_parts and wr.salvage_scrap == 20 and rv.cargo_parts.size() == cargo_before, "a rival already on it strips nothing")
+	check(wr.salvage.size() == n_parts and wr.salvage_scrap == 20 and rv.cargo_parts.size() == cargo_before, "a hunter already on it strips nothing")
+	check(WreckRecovery.rival_line(get_tree(), w.map_id) == "", "no rival line when nobody touched it")
+	rv.personality = "scavenger"
+	rv.display_name = "Rustbucket"
+	rv.goal_kind = "wreck"
+	rv.goal_node = wr
+	rv._act(rv.strip_time + 0.1)
+	check(wr.salvage.size() == n_parts - 1 and wr.salvage_scrap == 0, "a scavenger rival strips a part and the loose Scrap off it")
+	check(String(wr.get_meta("rival_name", "")) == "Rustbucket", "the wreck remembers who took from it")
+	var rline := WreckRecovery.rival_line(get_tree(), w.map_id)
+	check(rline.contains("Rustbucket stripped 1 part and 20 Scrap off your wreck"), "rival line for LAST RUN: %s" % rline)
+	n_parts -= 1
 	rv.queue_free()
 	# Strip one part the way the loot window does, then extract.
 	var first: Dictionary = wr.salvage[0]
@@ -159,6 +170,7 @@ func _run() -> void:
 	var owned_before := GameState.owned(String(first["id"]))
 	w.end_run(true)
 	check(GameState.owned(String(first["id"])) == owned_before + 1, "the recovered %s is banked on extract" % PartDB.part_name(String(first["id"])))
+	check(GameState.last_report.contains("Rustbucket stripped 1 part and 20 Scrap off your wreck"), "LAST RUN says which rival got to your wreck")
 	rec = WreckRecovery.for_map(w.map_id)
 	check(not rec.is_empty() and (rec["parts"] as Array).size() == n_parts - 1 - int(cfg["scavenged_per_run"]), "what's left stays, minus scavengers (%d left)" % (rec.get("parts", []) as Array).size())
 	check(not rec.is_empty() and WreckRecovery.runs_left(rec) == int(cfg["expires_after_runs"]) - 1, "one run closer to expiring")

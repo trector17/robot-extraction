@@ -112,6 +112,7 @@ const DEFAULTS := {
 	"close_window_on_hit": false, # C17: a hit closes the loot window / Tab inventory
 	"show_compass": true,       # C105: compass strip, top centre
 	"edge_chevrons": true,      # C105: off-screen chevrons for exits, your wreck, objectives
+	"pod_briefing": true,       # C99: pod visor briefing card before each drop-in (off = straight to the drop)
 	# accessibility (C55, scripts/ui/a11y.gd)
 	"text_scale": 1.0,          # HUD / menu / tooltip text, A11y.TEXT_SCALE_MIN..MAX
 	"reduce_flashing": false,   # tames shake, hit static, TAKING FIRE, lightning, muzzle flash

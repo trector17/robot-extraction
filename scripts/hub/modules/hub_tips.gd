@@ -55,6 +55,8 @@ func _due(id: String, zone: String) -> bool:
 	if want != "" and want != zone:
 		return false
 	match id:
+		"hub_manual":
+			return FirstRun.is_done("link")   # the first thing a new pilot hears is the way to the mech bay, not the manual
 		"hub_crates":
 			return not LootVault.vault.is_empty()
 		"hub_sell":

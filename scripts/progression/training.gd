@@ -1,7 +1,8 @@
 class_name Training
 extends RefCounted
 ## Mech bay training missions: a guided tour of the mech bay, one tab at a
-## time and in the order the tabs sit on the top bar. Each tab is covered
+## time and in the order the tabs sit on the top bar. A new career pilot gets
+## only the CORE missions first and the rest as each tab unlocks (Onboarding). Each tab is covered
 ## part by part before moving on (BUILD, WORKSHOP, PAINT, INVENTORY, SALVAGE
 ## BAY, GADGETS, PILOT), and the last mission is LINK IN.
 ##
@@ -29,12 +30,16 @@ extends RefCounted
 
 const FLAG := "training"
 const REWARD := 10
+## The short first session (12/22 onboarding): just enough to build and link
+## in. Every other mission unlocks with its tab (Onboarding.mission_stage), so
+## each tab still gets its lesson, the first time it is available.
+const CORE: Array[String] = ["purpose", "slot", "fit", "budget", "budget_fix", "link"]
 
 const MISSIONS: Array[Dictionary] = [
 	# ------------------------------------------------------------- start
 	{"id": "purpose", "group": "START", "kind": "read", "mode": "",
 		"short": "Why you're here", "title": "WHY YOU'RE HERE",
-		"explain": "You are a pilot. Your headset links you to a robot out in the scrapyard. Build a bot here, LINK IN, rip parts off wrecks and enemy bots, then reach an EXTRACT beacon alive. Extract and you keep everything. Get destroyed and you lose what you carried and fitted. Better parts, harder yards, better loot.\n\nTraining walks you through every tab of the mech bay, left to right. Use BACK on this card any time to reread a step.",
+		"explain": "Welcome to the MECH BAY. You build your robot here, then LINK IN to send it into the scrapyard.\n\nYour starter robot is ready. Fit a part, then LINK IN. Loot parts, reach a green EXTRACT beacon alive and you keep everything. Get destroyed and you lose what you carried and fitted.\n\nMore of the mech bay opens after each raid.",
 		"todo": "Press GOT IT to start training."},
 	# ------------------------------------------------------------- build
 	{"id": "slot", "group": "BUILD", "kind": "act", "mode": "build",
@@ -71,7 +76,7 @@ const MISSIONS: Array[Dictionary] = [
 		"todo": "Press GOT IT."},
 	{"id": "deploy", "group": "BUILD", "kind": "read", "mode": "build",
 		"short": "Deploy strip", "title": "BUILD: DEPLOY",
-		"explain": "The DEPLOY strip under the bay: the PRE-DEPLOY pills must all be green (click a red one to jump to its fix). LINK IN deploys this build to the chosen map. DEPLOY FREE JUNKYARD BOT risks nothing but earns half XP. UNPLUG walks you out to the hub.\n\nYou'll link in at the end of training. Next up: the WORKSHOP.",
+		"explain": "The DEPLOY strip under the bay: the PRE-DEPLOY pills must all be green (click a red one to jump to its fix). LINK IN deploys this build to the chosen map. DEPLOY FREE JUNKYARD BOT risks nothing but earns half XP. UNPLUG walks you out to the hub.",
 		"todo": "Press GOT IT."},
 	# ---------------------------------------------------------- workshop
 	{"id": "workshop", "group": "WORKSHOP", "kind": "open", "mode": "workshop",
@@ -138,7 +143,7 @@ const MISSIONS: Array[Dictionary] = [
 	# --------------------------------------------------------------- deploy
 	{"id": "link", "group": "LINK IN", "kind": "act", "mode": "build",
 		"short": "First raid", "title": "LINK IN",
-		"explain": "That's the whole mech bay. Back on BUILD: pick a map on the DEPLOY MAP card, check the PRE-DEPLOY pills are green, and LINK IN. Short on parts or nerve? DEPLOY FREE JUNKYARD BOT risks nothing (half XP).",
+		"explain": "That's all you need for a first raid. Check the PRE-DEPLOY pills are green and LINK IN. Find loot, then reach an EXTRACT beacon. Short on parts or nerve? DEPLOY FREE JUNKYARD BOT risks nothing (half XP).\n\nMore of the mech bay opens after you come back.",
 		"todo": "Press LINK IN and raid."},
 ]
 
@@ -250,6 +255,15 @@ static func group_ids(g: String) -> Array[String]:
 	return out
 
 
+## The available missions of a tab group (see available()).
+static func group_available_ids(g: String) -> Array[String]:
+	var out: Array[String] = []
+	for id in group_ids(g):
+		if available(id):
+			out.append(id)
+	return out
+
+
 static func group_done(g: String) -> int:
 	var n := 0
 	for id in group_ids(g):
@@ -277,7 +291,11 @@ static func is_done(id: String) -> bool:
 	if (_state()["done"] as Array).has(id):
 		return true
 	# A pilot who has already raided has linked in.
-	return id == "link" and GameState.runs > 0
+	if id == "link" and GameState.runs > 0:
+		return true
+	# A new career pilot who went straight to LINK IN skips the short first
+	# session; don't bring it back after the raid (Onboarding).
+	return id in CORE and GameState.runs > 0 and not Onboarding.everything_open()
 
 
 ## Marks a mission done, pays the reward once and saves. Returns true if new.
@@ -290,12 +308,45 @@ static func mark(id: String) -> bool:
 	return true
 
 
-## The mission to do now ("" when all are done or training was skipped).
+## True when the mission's tab is unlocked (Onboarding): a new career pilot
+## meets the CORE missions first, the rest as each tab opens.
+static func available(id: String) -> bool:
+	return Onboarding.stage() >= Onboarding.mission_stage(id)
+
+
+## Ids of the missions available now, in order.
+static func available_ids() -> Array[String]:
+	var out: Array[String] = []
+	for id in ids():
+		if available(id):
+			out.append(id)
+	return out
+
+
+## How many missions are available now, and the 1-based place of one of them
+## (for the "TRAINING 3 / 6" label).
+static func shown_count() -> int:
+	return available_ids().size()
+
+
+static func shown_number(id: String) -> int:
+	return available_ids().find(id) + 1
+
+
+## True when every available mission is done (more may unlock with the next raid).
+static func caught_up() -> bool:
+	for id in available_ids():
+		if not is_done(id):
+			return false
+	return true
+
+
+## The mission to do now ("" when all available ones are done or training was skipped).
 static func current() -> String:
 	if skipped():
 		return ""
 	for id in ids():
-		if not is_done(id):
+		if available(id) and not is_done(id):
 			return id
 	return ""
 

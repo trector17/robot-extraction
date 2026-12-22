@@ -162,6 +162,8 @@ func _on_skip() -> void:
 		skip_button.text = "Sure? Click again"
 		return
 	Training.skip()
+	if garage.has_method("refresh_all"):
+		garage.call("refresh_all")   # skipping opens every tab (Onboarding): show them now
 	_refresh()
 
 

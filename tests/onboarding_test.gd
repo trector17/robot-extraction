@@ -128,6 +128,20 @@ func _run() -> void:
 	g.queue_free()
 	await _frames(3)
 
+	# Skipping training opens the tabs at once.
+	_fresh()
+	var g3: Node = GarageScript.new()
+	add_child(g3)
+	await _frames(6)
+	var c3: TrainingCoach = g3.get_node("TrainingCoach")
+	check(not (g3.get("mode_buttons") as Dictionary)["workshop"].visible, "WORKSHOP hidden before skipping")
+	c3.skip_button.pressed.emit()
+	c3.skip_button.pressed.emit()
+	await _frames(2)
+	check((g3.get("mode_buttons") as Dictionary)["workshop"].visible and (g3.get("mode_buttons") as Dictionary)["pilot"].visible, "Skip training shows every tab immediately")
+	g3.queue_free()
+	await _frames(3)
+
 	# ---- first-raid HUD
 	_fresh()
 	GameState.deploy_map = "rustfield"

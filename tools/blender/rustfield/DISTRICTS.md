@@ -1,5 +1,7 @@
 # Rustfield district art
 
+See the [Blender catalogue](district_art/README.md) for the source models, mounting dimensions and assembly notes.
+
 A single opt-in layer adds eight work sites and a pump house to **one generated Rustfield**. An ordinary launch needs no art pack. Other maps ignore this flag. No external files are shipped by these scripts.
 
 For a developer build, pass `-- --rustfield-art=/absolute/path/to/models` after the game executable. Keep the path and flag together in quotes if the path contains spaces. Only use a trusted local pack. The game installs the art after the original game has spawned its actors, loot and events. A missing or incompatible pack leaves the raid running with its original art. A tool can call `DeployWorld.set_rustfield_art_visible(false)` and restore it with `true`. There is no saved preference.

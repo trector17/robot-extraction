@@ -238,9 +238,9 @@ func _shots() -> void:
 		_view("West clock", Vector3(-10, 3, -5), Vector3(-16, 3.6, -8), 34),
 		_view("Dial", Vector3(-12.30, 3.62, -7.72), Vector3(-16, 3.215, -8), 35),
 	])
-	_area("base", Vector3(1.8, 1.99, 35.65), [
-		_view("Workshop", Vector3(4.05, 1.76, 31.4), Vector3(1.8, 1.88, 35.62), 36),
-		_view("Parts", Vector3(1.55, 1.77, 32.55), Vector3(1.86, 1.98, 35.65), 36),
+	_area("base", Vector3(10.35, 1.99, 35.65), [
+		_view("Workshop", Vector3(9.20, 1.76, 31.55), Vector3(10.24, 1.92, 35.62), 34),
+		_view("Parts", Vector3(10.62, 1.86, 32.45), Vector3(10.35, 1.98, 35.65), 35),
 	])
 	_area("hangar", Vector3(-22, 4.57, 30.6), [
 		_view("Bridge crane", Vector3(-25, 2.52, 27.86), Vector3(-22, 4.36, 30.6), 54),

@@ -214,6 +214,10 @@ func _art() -> void:
 				check(source_meshes.get_or_add([stem, i], part.mesh) == part.mesh, "shared source mesh " + stem)
 			if stem == HEROES[zone]:
 				_check_lane_mesh(zone, part)
+			if stem == "parts_case" and i == 0:
+				_workshop_clearance(part.global_transform * part.custom_aabb)
+			if stem == "casino_portal":
+				_door_clearance(part.global_transform * part.mesh.get_aabb())
 			if zone != "pilot_bay" and stem != "pilot":
 				for slot in part.mesh.get_surface_count():
 					var mat := part.get_active_material(slot) as BaseMaterial3D
@@ -232,12 +236,23 @@ func _art() -> void:
 	var rack := stage.hub.modules.vendors.shop_roots.quartermaster as Node3D
 	var hidden_goods := 0
 	var split_panes := 0
+	var stock_tags := 0
 	for child in rack.get_children():
+		if child.has_node("Card") and child in stage.proposal._covered:
+			stock_tags += 1
+			check(not child.get_node("Card").is_visible_in_tree(), "old merchandise tag clear of case")
 		if child is MeshInstance3D and child in stage.proposal._covered:
 			if child.mesh.get_aabb().size.is_equal_approx(Vector3(0.06, 1.65, 0.04)):
 				split_panes += 1
 			else:
 				hidden_goods += 1
+	check(stock_tags == 2, "one stock tag per replacement")
+	var signs := 0
+	for label: Label3D in rack.find_children("*", "Label3D", true, false):
+		if label.text in ["RED YARD\nREADY", "NO\nHAGGLING"]:
+			signs += 1
+			check(label.is_visible_in_tree(), "keep original window lettering")
+	check(signs == 2, "both display signs present")
 	check(hidden_goods == 4, "exactly two displays per quartermaster window")
 	check(split_panes == 2, "both shelf signs clear of centre strips")
 	var streets := stage.hub.module("districts")
@@ -249,6 +264,50 @@ func _art() -> void:
 	for node in stage.proposal._covered:
 		check(node.visible, "original restored")
 	stage.set_proposed(true)
+	for node in stage.proposal._covered:
+		check(not node.visible, "alternate art restored")
+
+
+func _workshop_clearance(bounds: AABB) -> void:
+	# Include the real grudge board even though the camera study skips
+	# that module. Reserve both station footprints before they are built.
+	var wanted := preload("res://scripts/nemesis/wanted_board.gd").new()
+	stage.hub.add_child(wanted)
+	wanted.setup(stage.hub)
+	var obstacles: Array[AABB] = []
+	for part: MeshInstance3D in wanted.find_children("*", "MeshInstance3D", true, false):
+		obstacles.append(part.global_transform * part.mesh.get_aabb())
+	wanted.free()
+	var room := stage.hub.get_node("BaseRoom") as HubBaseRoom
+	for slot: HomeStationSlot in room.quarters.slots.values():
+		var size := slot.footprint
+		obstacles.append(slot.global_transform * AABB(Vector3(-size.x / 2, 0, -size.z / 2), size))
+	# The entire sweep of viewing rays lies inside this box.
+	var sweep := bounds
+	for area in stage.areas:
+		if area.id == "base":
+			for shot in area.views:
+				sweep = sweep.expand(shot.transform.origin)
+	for obstacle in obstacles:
+		check(not sweep.grow(0.08).intersects(obstacle), "clear case and workshop camera path")
+
+
+func _door_clearance(bounds: AABB) -> void:
+	var casino := stage.hub.module("casino")
+	var neon := 0
+	for part in casino.get_children():
+		if not part is MeshInstance3D or part.position.y >= 4.0:
+			continue
+		if is_equal_approx(part.position.x, casino.X1 + 0.25) and absf(part.position.z - casino.DOOR_Z) < 2.2:
+			neon += 1
+			check(part.visible and not bounds.intersects(part.global_transform * part.mesh.get_aabb()), "clear door neon")
+	check(neon == 3, "original casino door frame")
+	var hidden := 0
+	for bulb: MeshInstance3D in casino._bulbs:
+		if not bulb.visible:
+			hidden += 1
+			check(bounds.has_point(bulb.global_position), "only the bulb under the crest")
+	check(hidden == 1, "marquee preserved around the crest")
 
 
 # Check the new visual geometry as well as the existing collision layer.
@@ -486,7 +545,7 @@ func _measure() -> void:
 # Real approach paths in front of each installation. The first two vectors
 # are the pilot's feet, the last is a positive control inside a known blocker.
 const LANES := {
-	"base": [Vector3(0.2, 0, 34.4), Vector3(3.0, 0, 34.4), Vector3(1.8, 0, 36.0)],
+	"base": [Vector3(9.25, 0, 34.4), Vector3(11.45, 0, 34.4), Vector3(10.35, 0, 36.0)],
 	"hangar": [Vector3(-22, 0, 28.5), Vector3(-22, 0, 31.9), Vector3(-22, 0, 36.0)],
 	"plaza": [Vector3(-14.6, 0, -9), Vector3(-14.6, 0, -7), Vector3(0, 0, -7)],
 	"arena": [Vector3(0, 0, -80), Vector3(0, 0, -87), Vector3(7.1, 0, -84)],

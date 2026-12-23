@@ -78,7 +78,10 @@ func _workshop() -> void:
 	var base := _hub.get_node_or_null("BaseRoom")
 	if not base:
 		return
-	_add("base", "parts_case", _at(Vector3(1.8, 1.12, 35.79), PI))
+	# Shared south wall. The Wanted board owns the centre, and the
+	# pilot can hang a poster on the other side. Use the narrow panel
+	# between the workbench rack and bunk, clear of their blueprints.
+	_add("base", "parts_case", _at(Vector3(10.35, 1.12, 35.79), PI))
 	var crane := base.get_node_or_null("Hangar/Crane") as Node3D
 	if crane:
 		# Preserve both rails and the full-width travelling bridge.
@@ -151,7 +154,14 @@ func _venues() -> void:
 				_shelf(box)
 	var casino := _hub.module("casino")
 	if casino:
-		_add("casino", "casino_portal", _at(Vector3(-73.945, 0, -12), PI / 2))
+		# Mount 5 mm in front of the existing neon door frame. The
+		# lightning crest replaces just the middle bulb in the lower row.
+		var mount := Vector3(casino.X1 + 0.305, 0, casino.DOOR_Z)
+		if _add("casino", "casino_portal", _local(casino) * _at(mount, PI / 2)):
+			var centre := Vector3(casino.X1 + 0.35, 5.3, casino.DOOR_Z)
+			for bulb: MeshInstance3D in casino._bulbs:
+				if bulb.position.is_equal_approx(centre):
+					_cover(bulb)
 		for i in casino._walkers.size():
 			_visitor("casino", casino._walkers[i].root, "navy" if i == 0 else "bone", 0.044, 2.5 * i)
 	var vendors := _hub.module("vendors")
@@ -159,13 +169,18 @@ func _venues() -> void:
 		var shop: Node3D = vendors.shop_roots.quartermaster
 		for side in [-1.0, 1.0]:
 			# Shop space is +X into the building. Keep glass, plinth,
-			# hanging price card and Sarge's interactive counter intact.
+			# hanging sign and Sarge's interactive counter intact.
 			var top := Vector3(31.62, 0.762, side * 2.475)
 			if _add("vendors", "vendor_rack", _local(shop) * _at(top, -PI / 2.0)):
 				# The old split pane had a decorative centre strip straight
 				# over both labels. Keep the perimeter and transom intact.
 				var mullion := Vector3(31.08, 1.575, top.z)
+				var old_tag := Vector3(31.8, 1.9, top.z)
 				for item in shop.get_children():
+					# Hide the old stock tag as a unit, including its
+					# string. Leave the separate lettered signs alone.
+					if item is Node3D and item.position.is_equal_approx(old_tag) and item.has_node("Card"):
+						_cover(item)
 					if not item is MeshInstance3D:
 						continue
 					if item.position.is_equal_approx(mullion):

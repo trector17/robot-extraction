@@ -16,7 +16,7 @@ keeps their own avatar. Pilot bystanders follow existing controllers with a
 | Location | New art | Placement |
 | --- | --- | --- |
 | Plaza | `station_clock` | East and west lamp poles overlooking the square |
-| Base | `parts_case` | South wall beside the workshop |
+| Base | `parts_case` | South wall between the workbench and bunk, clear of the Wanted board |
 | Hangar | `bridge_hoist` | Suspended from the original crane rails |
 | Pilot Bay | `relay_bench`, `shift_tech`, `charge_post`, `grid_mechanic`, `link_chair`, `seated_pilot`, `pilot` | Service stations, occupied pod 05 and three walkers |
 | Ring Road | `speaker_stack`, `skewer_stand` | Live-screen stage corners and north grill |
@@ -63,7 +63,10 @@ The first district check runs without GLBs. It sweeps the real pilot capsule
 along one approach per area, retaining a positive blocker check for each.
 The second expects all 51 files. It also checks the installations against
 those paths, both cooks and arcade players against their moving controls,
-and reuse of the two city atlas materials across all ten new models.
+and reuse of the two city atlas materials across all ten new models. The
+test builds the Wanted board alongside the workshop to check the case and
+camera path against it and the station footprints. It checks door neon,
+shop lettering and restoration of the original marquee and stock tags.
 Add `--bench` to measure the visual update script on its own. This excludes
 rendering, physics and other game logic.
 For a partial pack, run the standalone study directly. Select `--zone=plaza`

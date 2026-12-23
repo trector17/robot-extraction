@@ -20,7 +20,7 @@ const HYST := 5.0
 const CHECK := 0.3
 
 var _lod := 1
-var _t := randf() * CHECK
+var _t := randf() * 0.1   # first look soon after spawn, so a bot near the camera is not stuck on the distance models
 
 
 static func attach(visual_root: Node3D, lod: int = 1) -> PartLod:

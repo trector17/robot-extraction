@@ -26,6 +26,64 @@ static func bevel_box(size: Vector3, bevel: float = -1.0, segments: int = -1) ->
 	var key := "bb%.3f_%.3f_%.3f_%.3f_%d" % [s.x, s.y, s.z, bevel, segments]
 	if _cache.has(key):
 		return _cache[key]
+	var m: ArrayMesh
+	if bevel > 0.0015 or segments == 0:
+		m = _bevel_from_template(s, bevel, segments)
+	else:
+		m = _commit(_bevel_stream(s, bevel, segments))   # tiny fillets: tiny triangles may be dropped
+	_cache[key] = m
+	return m
+
+
+## Vertices of the rounded box for any size: every vertex is `side * inner_half
+## + normal * bevel` (side = the sign of each coordinate, normal = the smooth
+## fillet normal), and the sides, the normals and the triangle list depend only
+## on `segments`. They are read once from the reference generator (_bevel_stream
+## at 1 m with a 0.1 m fillet) and each box then only needs one multiply-add
+## per vertex instead of rebuilding the whole surface.
+static var _bevel_tpl := {}
+
+
+static func _bevel_from_template(s: Vector3, bevel: float, segments: int) -> ArrayMesh:
+	var tpl: Dictionary = _bevel_tpl.get(segments, {})
+	if tpl.is_empty():
+		var rst := _bevel_stream(Vector3.ONE, 0.1, segments)
+		rst.index()
+		var ref := rst.commit_to_arrays()
+		var rv: PackedVector3Array = ref[Mesh.ARRAY_VERTEX]
+		var sides := PackedVector3Array()
+		sides.resize(rv.size())
+		for i in rv.size():
+			var p := rv[i]
+			sides[i] = Vector3(signf(p.x), signf(p.y), signf(p.z))
+		tpl = {"sides": sides, "normals": ref[Mesh.ARRAY_NORMAL], "index": ref[Mesh.ARRAY_INDEX]}
+		_bevel_tpl[segments] = tpl
+	var sides: PackedVector3Array = tpl["sides"]
+	var normals: PackedVector3Array = tpl["normals"]
+	var n := sides.size()
+	var verts := PackedVector3Array()
+	verts.resize(n)
+	var h := s * 0.5
+	if segments > 0:
+		var ih := h - Vector3.ONE * bevel
+		for i in n:
+			verts[i] = sides[i] * ih + normals[i] * bevel
+	else:
+		for i in n:
+			verts[i] = sides[i] * h
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_INDEX] = tpl["index"]
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	m.set_meta(MeshBake.ARRAYS_META, [arrays])
+	return m
+
+
+## The rounded box surface, triangle by triangle (the original generator).
+static func _bevel_stream(s: Vector3, bevel: float, segments: int) -> SurfaceTool:
 	var h := s * 0.5
 	var ih := h - Vector3.ONE * bevel if segments > 0 else h
 	# Sample positions along one face axis: the flat middle plus the fillet
@@ -64,9 +122,7 @@ static func bevel_box(size: Vector3, bevel: float = -1.0, segments: int = -1) ->
 					var d2: Array = grid[vi + 1][ui]
 					_tri_n(st, a, b, c, fn)
 					_tri_n(st, a, c, d2, fn)
-	var m := _commit(st)
-	_cache[key] = m
-	return m
+	return st
 
 
 ## SurfaceTool.commit(), keeping the CPU-side arrays on the mesh (meta

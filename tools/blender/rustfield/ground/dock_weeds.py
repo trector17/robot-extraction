@@ -39,9 +39,9 @@ class Patch:
             bend = u * (.35 + .65 * u)
             h = u * height + curved * (u - u*u)
             p = start + UP * h + forward * (run * bend) + side * (tilt * sin(u * 4.2) * run)
-            tone = color * (.29 + .78 * u)
+            tone = color * (.31 + .66 * u) + tint("7b5535") * (.13 * (1-u))
             if i == count:
-                tip = self.vertex(p, color * 1.19)
+                tip = self.vertex(p, color * 1.04 + tint("b29668") * .11)
                 self.faces.extend((a, b, tip) for a,b in zip(old, old[1:]))
                 return
             w = width * (.4 + .75 * sin(.46 + u * 2.5))
@@ -76,7 +76,7 @@ class Patch:
         for j in range((32,16,7)[self.lod]):
             a = j * 2.39996 + seed
             base = p + at(a)*rng.uniform(.005,.046)
-            dry = rng.choice(("ad7d3e", "c5a55a", "6c7533", "877634", "a09a4e", "d1b078"))
+            dry = rng.choice(("94663d", "ac8a51", "676440", "776343", "897b4b", "b49968"))
             height = size * (.88 if j < 2 else rng.uniform(.13,.90))
             self.leaf(base,a,height,size*rng.uniform(.21,.67),rng.uniform(.006,.013)*(1+.25*self.lod),
                       tint(dry),size*rng.uniform(.07, .79),.13,(5,3,2)[self.lod],not self.lod)
@@ -84,7 +84,7 @@ class Patch:
             direction = j*1.4+seed
             sway = at(direction)*.077 + V((.042,.018,0))
             stalk = p + sway + UP * (size*(1.32-.145*j))
-            color = tint("d4b071")
+            color = tint("ac895b")
             # Thin triangular stems, with copper-coloured dry seed heads.
             low, high = [], []
             for n in range(3):
@@ -94,14 +94,14 @@ class Patch:
             self.faces.extend((low[n-1], low[n], high[n], high[n-1]) for n in range(3))
             for i in range((8,5,3)[self.lod]):
                 self.leaf(stalk-UP*(.059*i/(8,5,3)[self.lod]), direction+i*2.4,.034,.018,
-                          .005,tint("e3bf78"),.0,.0,2,False)
+                          .005,tint("ba975c"),.0,.0,2,False)
 
     def rosette(self, p, seed):
         rng = Random(seed)
         for j in range((17,11,6)[self.lod]):
             a = 2.39996*j + seed
             start = p + at(a)*.013
-            green = tint(rng.choice(("879852","919b60","677546","657a43","9b8338")))
+            green = tint(rng.choice(("7c7a52","84835e","616643","5d6243","926f43")))
             self.leaf(start,a,.074+.15*(1-(j%6)/6),.05+.13*((j%6)/6),
                       .019,green,.21,.11,(5,3,2)[self.lod],self.lod<2)
 
@@ -114,14 +114,14 @@ class Patch:
         # Two bent blades at opposite edges keep the outline at grazing angles.
         for i in (-1, 1):
             root = V((.018 * i,.053 * i,0))
-            self.leaf(root, i*tau/4, .123, .217, .014, tint("a09a4e"), .36, .11,
+            self.leaf(root, i*tau/4, .123, .217, .014, tint("8d804a"), .36, .11,
                       (6,4,3)[self.lod], not self.lod)
         rng = Random(5372)
         for i in range((57,26,10)[self.lod]):
             x = rng.uniform(-.54,.54)
             y = rng.uniform(-.145,.145)
             w = rng.uniform(.022,.071) * (1 if i < 10 else .49)
-            c = tint(rng.choice(("9c9380","8c7863","857f72","6f6863","675247","746554","aea391")))
+            c = tint(rng.choice(("93806a","896c53","7e7260","6b635a","694936","715444","a2967c")))
             self.stone(V((x,y,0)),w,w*rng.uniform(.45,.92),w*rng.uniform(.37,.87),c,rng,5)
 
     def write(self, folder, material):
@@ -145,7 +145,7 @@ def save(path):
     m.use_nodes = True
     m.use_backface_culling = False
     bsdf = m.node_tree.nodes["Principled BSDF"]
-    bsdf.inputs["Roughness"].default_value = .87
+    bsdf.inputs["Roughness"].default_value = .92
     color = m.node_tree.nodes.new("ShaderNodeVertexColor")
     color.layer_name = "Dye"
     color.location = (-350,120)

@@ -31,24 +31,24 @@ def rz(a):
 
 # Nominal sRGB, roughness, metalness, fraction of oxide and enamel loss.
 FINISHES = {
-    "red": ((173, 56, 36), 131, 33, .78),
-    "cream": ((216, 205, 166), 139, 28, .62),
-    "cyan": ((44, 122, 129), 132, 31, .65),
-    "amber": ((228, 146, 29), 129, 39, .57),
-    "iron": ((66, 72, 75), 142, 126, .52),
-    "steel": ((138, 145, 150), 105, 207, .21),
-    "rust": ((119, 64, 37), 187, 72, .90),
-    "brass": ((194, 126, 54), 96, 180, .32),
-    "rubber": ((39, 39, 39), 202, 2, 0),
-    "black": ((22, 24, 23), 139, 12, 0),
-    "glass": ((68, 122, 140), 42, 166, 0),
-    "chrome": ((182, 190, 190), 66, 224, 0),
+    "red": ((148, 66, 41), 187, 10, .86),
+    "cream": ((183, 167, 132), 194, 6, .66),
+    "cyan": ((53, 100, 102), 183, 10, .73),
+    "amber": ((192, 128, 48), 189, 12, .64),
+    "iron": ((60, 65, 69), 181, 88, .63),
+    "steel": ((109, 113, 115), 164, 130, .33),
+    "rust": ((114, 61, 35), 214, 12, .93),
+    "brass": ((153, 107, 58), 157, 123, .41),
+    "rubber": ((37, 36, 34), 221, 0, 0),
+    "black": ((23, 24, 24), 188, 4, 0),
+    "glass": ((52, 78, 85), 128, 8, 0),
+    "chrome": ((145, 145, 136), 126, 190, 0),
 }
 
-WHITE = "#eae1c2"
-DARK = "#1e2628"
-YELLOW = "#edab31"
-VERMILION = "#ba3826"
+WHITE = "#d4c6a5"
+DARK = "#242725"
+YELLOW = "#c68a3a"
+VERMILION = "#96462b"
 FONT_PATH = Path(__file__).resolve().parents[3] / "art/barlow/BarlowCondensed-Black.ttf"
 
 
@@ -82,7 +82,7 @@ def signs(tug, regions):
     block("stripe", 780, 180, 756, 76, YELLOW)
     for x in range(810, 1490, 108):
         pen.polygon([(x, 255), (x+50, 255), (x+102, 180), (x+52, 180)], fill=DARK)
-    block("company", 0, 256, 898, 168, VERMILION if tug else "#286a71")
+    block("company", 0, 256, 898, 168, VERMILION if tug else "#315a5d")
     line(30, 276, 840, 116, "RUSTFIELD")
     block("capacity", 0, 424, 898, 88, YELLOW)
     line(41, 441, 811, 52, "PULL  •  14 000 kg" if tug else "WATER  •  16 bar", DARK)
@@ -113,7 +113,7 @@ def paint(tug):
     rng = np.random.default_rng(93 if tug else 8)
     rnd = random.Random(23)
     albedo = Image.new("RGB", (2048, 2048))
-    orm = Image.new("RGB", (2048, 2048), (255, 140, 36))
+    orm = Image.new("RGB", (2048, 2048), (255, 202, 4))
     regions = {}
 
     def noise(w, h=None):
@@ -123,7 +123,7 @@ def paint(tug):
     def rgb(data):
         return Image.fromarray(np.clip(data, 0, 255).astype(np.uint8))
 
-    y = np.arange(512)[:, None]
+    depth = np.arange(512, dtype=np.float32)[:, None]/511
     for i, (name, (base, rough, metal, damage)) in enumerate(FINISHES.items()):
         u, v = i % 4 * 512, i // 4 * 512
         regions[name] = (u+7, v+7, 498, 498)
@@ -148,35 +148,44 @@ def paint(tug):
         scars = np.asarray(scratch, dtype=np.float32)/255
         drip = np.asarray(runoff, dtype=np.float32)/255
         chips = .47*pitted + .32*mottled + .1*streak + .11*grain + .21*drip + .34*scars
-        # Rust runoff is strongest on the old tow tractor. Rubber collects
-        # dust but never forms metallic chips. Keep glass intact and smooth.
+        # The oxide bloom spreads wider than its exposed core. Continuous
+        # rubbed metal is restricted to the chrome bearing/rod swatch.
         wear = damage * (1.16 if tug else .92)
-        oxide = np.clip((chips-.717+.145*wear)*23, 0, 1) if damage else np.zeros_like(chips)
-        bare = np.clip((chips-.768+.12*wear)*34, 0, 1) if damage else np.zeros_like(chips)
-        shade = 1 + .61*(mottled-.5) + .24*(pitted-.5) + .13*(streak-.5) + .19*(grain-.5)
-        rust = np.array([136, 69, 37])*(.3 + .78*mottled + .77*grain)[:, :, None]
-        if name == "rust":
-            bare *= .16
-            shade *= .73 + pitted*.48
+        oxide = np.clip((chips-.702+.14*wear)*22, 0, 1) if damage else np.zeros_like(chips)
+        rim = np.clip((chips-.656+.14*wear)*15, 0, 1) * (1-oxide) * wear
+        contact = np.clip(scars*.91 + (pitted-.54)*1.9, 0, 1)
+        bare = oxide * contact * (.09 if name == "rust" else 1)
+        shade = 1 + .57*(mottled-.5) + .22*(pitted-.5) + .14*(streak-.5) + .15*(grain-.5)
         if name in ("glass", "chrome"):
-            shade = .7 + .3*shade
+            shade = .58 + .42*shade
         color = np.array(base)*shade[:, :, None]
-        if name == "rubber":
-            color += np.clip((mottled-.41)*62, 0, 28)[:, :, None]*np.array([1, .87, .66])
+        rust = np.array([126, 63, 33])*(.30 + .78*mottled + .68*grain)[:, :, None]
+        color *= 1-(.36*rim + .23*drip*damage)[:, :, None]
+        color += (scars*22)[:, :, None]
         color = color*(1-oxide[:, :, None]) + rust*oxide[:, :, None]
-        color = color*(1-bare[:, :, None]) + ((64+grain*88)*bare)[:, :, None]
-        color += (scars*41 - drip*29*damage)[:, :, None]
-        # Dark mineral tide lines under the pipe unions.
+        color = color*(1-bare[:, :, None]) + ((76+grain*66)*bare)[:, :, None]
+        # Soot drifts in from upper seams. Warm powder collects in streaks
+        # around the lower edges of the UV swatches.
+        smoke = np.clip((.65-mottled + .38*streak - .56*depth)*.65, 0, .36)
+        grit = np.clip((.61*mottled + .23*streak + .16*grain + .34*depth - .60)*1.3, 0, .57)
+        dust = (.045 + grit) * (1-.87*contact)
+        if name in ("glass", "chrome", "black"):
+            dust *= .44
+        color *= 1-smoke[:, :, None]
+        color = color*(1-dust[:, :, None]) + np.array([158,127,88])*dust[:, :, None]
         if not tug and name == "cyan":
-            stain = np.clip((streak*.5 + mottled*.5 + .24*(y/512)-.782)*10, 0, 1)
+            stain = np.clip((streak*.5 + mottled*.5 + .24*depth-.782)*10, 0, 1)
             color *= 1-stain[:, :, None]*.41
-        r = rough + (grain-.5)*23 + (mottled-.5)*45 + oxide*57 - bare*75
-        m = metal*(1-oxide) + bare*149
+        r = rough + (grain-.5)*21 + (mottled-.5)*45 + oxide*33 + rim*42
+        r = np.clip(r*(1-bare)+130*bare + dust*45, 117, 247)
+        m = (metal*(1-oxide) + bare*179) * (1-dust)
         albedo.paste(rgb(color), (u, v))
         orm.paste(rgb(np.dstack([np.ones_like(m)*255, r, m])), (u, v))
     sign = np.asarray(signs(tug, regions), dtype=np.float32)
-    sign *= rng.uniform(.79, 1.07, (512, 2048, 1))
-    sign[rng.uniform(size=(512, 2048)) > .983] = (98, 69, 50)
+    # A dry veil across the ochre and chalk, keeping the dial legible.
+    smudge = np.hstack([noise(32, 6) for _ in range(4)])
+    sign *= (rng.uniform(.82, 1.06, sign.shape[:2]) - .14*np.maximum(0, smudge-.3))[:, :, None]
+    sign[rng.uniform(size=sign.shape[:2]) > .986] = (100, 72, 49)
     albedo.paste(rgb(sign), (0, 1536))
 
     key = "T93" if tug else "M08"

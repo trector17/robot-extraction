@@ -29,19 +29,19 @@ regions = {
 }
 # x, y, width, height, RGB, roughness, metal, fraction of worn finish.
 samples = {
-    "Rail": (1640,864,204,288, (39,88,94), 135, 34, .66),
-    "Rubber": (1844,864,204,288, (23,27,27), 200, 0, 0),
-    "Steel": (1640,1152,204,288, (150,152,146), 97, 186, .65),
-    "Rust": (1844,1152,204,288, (91,58,42), 155, 94, .55),
-    "Amber": (1640,1440,204,288, (238,151,38), 122, 28, .62),
-    "Casting": (1844,1440,204,288, (70,74,75), 115, 162, .64),
+    "Rail": (1640,864,204,288, (42,65,78), 187, 20, .75),
+    "Rubber": (1844,864,204,288, (24,26,25), 221, 0, 0),
+    "Steel": (1640,1152,204,288, (121,120,109), 154, 133, .57),
+    "Rust": (1844,1152,204,288, (94,53,32), 212, 14, .68),
+    "Amber": (1640,1440,204,288, (190,123,44), 188, 9, .68),
+    "Casting": (1844,1440,204,288, (69,68,63), 176, 94, .67),
 }
 regions.update({name: values[:4] for name, values in samples.items()})
 font_path = Path(__file__).resolve().parents[3] / "art/barlow/BarlowCondensed-Black.ttf"
 font = ImageFont.truetype(str(font_path), 176)
-ivory = "#e8e1c9"
-orange = "#edab38"
-dark = "#1d2829"
+ivory = "#d9cba9"
+orange = "#c99042"
+dark = "#252623"
 
 
 def lettering(image, xy, size, content, ink=ivory):
@@ -116,7 +116,7 @@ def atlas_pair():
     rng = np.random.default_rng(205117)
     random_marks = random.Random(117)
     for name,(x,y,w,h) in regions.items():
-        rgb,rough,metal,wear = samples.get(name, (0,0,0,0,(42,104,111),131,31,.77))[4:]
+        rgb,rough,metal,wear = samples.get(name, (0,0,0,0,(46,75,93),187,9,.83))[4:]
         def noise(cols, rows):
             a = rng.random((rows,cols),dtype=np.float32)
             return np.asarray(Image.fromarray(a).resize((w,h), Image.Resampling.BICUBIC))
@@ -145,17 +145,35 @@ def atlas_pair():
         if name in ("Side","Back","Door"):
             # Accents fall on the welds just inside the structural frame.
             pits += .09*(np.exp(-np.abs(t-.075)*60)+np.exp(-np.abs(t-.927)*60))
-        oxide = np.clip((pits-.681)*19,0,1) * min(1,wear*1.9)
-        bare = np.clip((pits-.776)*24,0,1) * min(1,wear*1.65)
-        run_off = np.clip((drip-.57)*3.6,0,1)*edge*wear
-        grunge = (big-.5)*.42 + (drip-.5)*.22 + (grit-.5)*.18 - edge*.19
-        raw *= (1+grunge[:,:,None])
-        raw = raw*(1-run_off[:,:,None]) + np.array([122,63,32])*run_off[:,:,None]
-        corrosion = np.array([115,57,29])*(.51+grit[:,:,None]*.82)
+        # The intact enamel has a cool, chalked cast. Keep the broad
+        # oxide halo darker than the narrow scratches on the locking gear.
+        oxide = np.clip((pits-.666)*19,0,1) * min(1,wear*1.9)
+        bloom = np.clip((pits-.618)*13,0,1) * wear * (1-oxide)
+        rubbed = np.asarray(scratches,dtype=np.float32)/255
+        bare = np.clip((pits-.752)*19,0,1) * np.clip(2*rubbed+.43*edge,0,1) * wear
+        run_off = np.clip((drip-.553)*3.8,0,1)*edge*wear
+        grunge = (big-.5)*.42 + (drip-.5)*.22 + (grit-.5)*.16 - edge*.17
+        raw *= (1+grunge-.28*bloom)[:,:,None]
+        raw = raw*(1-run_off[:,:,None]) + np.array([112,59,32])*run_off[:,:,None]
+        corrosion = np.array([126,64,32])*(.52+grit[:,:,None]*.84)
         raw = raw*(1-oxide[:,:,None])+corrosion*oxide[:,:,None]
-        raw = raw*(1-bare[:,:,None])+np.array([97,89,74])*bare[:,:,None]
-        roughness = rough + (fine-.5)*69 + oxide*61 - bare*95
-        metallic = metal*(1-oxide)+bare*187
+        raw = raw*(1-bare[:,:,None])+np.array([111,103,88])*bare[:,:,None]
+        # Dry earth kicks up from the sill. The shoulder below the roof
+        # stays smoke-stained, with darker trails following the corrugations.
+        dirt = .55*big + .23*drip + .22*fine
+        if name in ("Side","Back","Door"):
+            dust = np.clip((dirt + .43*t**3 - .57)*1.3, 0, .60)
+            soot = np.clip((drip + .42*big - .48)*.68,0,.33)*np.exp(-t*5)
+            raw *= (1-soot)[:,:,None]
+        elif name == "Roof":
+            dust = np.clip((dirt-.25)*.97, 0, .55)
+        else:
+            dust = np.clip((dirt-.34)*.82, 0, .36)
+        dust = (.035+dust)*(1-bare)
+        raw = raw*(1-dust[:,:,None]) + np.array([160,129,91])*dust[:,:,None]
+        roughness = rough + (fine-.5)*55 + oxide*39 + dust*52
+        roughness = np.clip(roughness*(1-bare)+126*bare, 123, 247)
+        metallic = (metal*(1-oxide)+bare*177)*(1-dust)
         packed = np.dstack([np.full_like(fine,255),roughness,metallic])
         base.paste(Image.fromarray(raw.clip(0,255).astype("uint8")),(x,y))
         orm.paste(Image.fromarray(packed.clip(0,255).astype("uint8")),(x,y))

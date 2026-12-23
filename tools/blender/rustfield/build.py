@@ -91,21 +91,37 @@ def finish(name, color, rough, metal, style=None, glow=0):
             offset = j * 2
             pen.line((x, y + offset, x + length * cos(angle), y + offset + length * sin(angle)),
                      fill=rnd.randrange(100, 250), width=rnd.choice([1, 1, 2]))
-    scar = np.asarray(scrape) / 255
+    scar = np.asarray(scrape, dtype=np.float32) / 255
+    # Old lacquer breaks into a dark perimeter and a warmer oxide core.
+    # The contact surfaces carry narrow parallel glints over broad rough steel.
+    rub = np.clip(.86*scar + .36*(spots-.53), 0, 1)
+    oxide = np.zeros_like(grain)
     if style in ("enamel", "edge"):
-        # Pitted oxide around the exposed steel. More pigment loss at rolled edges.
-        pitted = spots * .62 + coarse * .22 + grain * .16 + scar * .45
-        limit = .681 if style == "enamel" else .578
-        rust = np.clip((pitted - limit) * 62, 0, 1)
-        chips = np.clip((pitted - limit - .055) * 40, 0, 1)
-        old = np.array([106, 56, 32]) * (.45 + grain[:, :, None] * .9)
-        fresh = np.array([92, 91, 84]) * (.55 + grain[:, :, None] * .9)
-        paint = paint * (1 - rust[:, :, None]) + old * rust[:, :, None]
-        paint = paint * (1 - chips[:, :, None]) + fresh * chips[:, :, None]
-        r = r + rust * .21 - chips * .31
-        m = m * (1 - rust) + chips * .72
+        pitted = spots*.59 + coarse*.24 + grain*.17 + scar*.42
+        limit = .646 if style == "enamel" else .556
+        oxide = np.clip((pitted - limit)*28, 0, 1)
+        rim = np.clip((pitted - limit + .044)*17, 0, 1) * (1-oxide)
+        paint *= (1-.35*rim)[:, :, None]
+        rub *= oxide
     elif style == "metal":
-        paint += ((noise(5, size) - .5) * 18 + scar * 60)[:, :, None]
+        paint += ((noise(5, size) - .5)*16)[:, :, None]
+        oxide = np.clip((coarse*.57 + spots*.43 - .66)*5, 0, .72)
+        if name == "Oxide":
+            rub *= .15
+    else:
+        rub.fill(0)
+    rust = np.array([117, 61, 32])*(.42 + grain[:, :, None]*.68 + coarse[:, :, None]*.27)
+    paint = paint*(1-oxide[:, :, None]) + rust*oxide[:, :, None]
+    paint = paint*(1-rub[:, :, None]) + np.array([130, 125, 112])*rub[:, :, None]
+    # These metre-projected panels repeat. Use broken dust plumes instead
+    # of a hard band across each UV repeat. Deep soot stays in the pores.
+    dust = np.clip((coarse*.54 + streak*.18 + spots*.28 - .44)*1.55, 0, .49)
+    dust = (.055 + dust)*(1-rub) * (.63 if style == "rubber" else 1)
+    soot = np.clip((.43 - coarse)*1.26 + .2*(streak-.5), 0, .29)
+    paint *= (1-soot)[:, :, None]
+    paint = paint*(1-dust[:, :, None]) + np.array([158, 126, 87])*dust[:, :, None]
+    r = np.clip((r + oxide*.16 + dust*.27)*(1-rub) + .47*rub, .47, .96)
+    m = (m*(1-oxide)*(1-rub) + rub*.76)*(1-dust)
     paint = np.clip(paint, 0, 255).astype(np.uint8)
     orm = (np.clip(np.dstack([np.ones_like(m), r, m]), 0, 1) * 255).astype(np.uint8)
     col = image_node(tree, Image.fromarray(paint), name + "_albedo")
@@ -118,28 +134,28 @@ def finish(name, color, rough, metal, style=None, glow=0):
     tree.links.new(col.outputs["Color"], p.inputs["Base Color"])
 
 
-finish("Ochre", (227, 150, 31), .46, .09, "enamel")
-finish("Edge", (222, 147, 38), .44, .14, "edge")
-finish("Iron", (63, 68, 71), .55, .47, "enamel")
-finish("Steel", (114, 122, 128), .44, .75, "metal")
-finish("Tyre", (33, 32, 31), .84, .01, "rubber")
-finish("Chrome", (179, 184, 183), .25, .87)
-finish("Hose", (24, 25, 25), .58, .06)
-finish("Seat", (56, 54, 49), .66, .06, "rubber")
-finish("Oxide", (113, 58, 32), .61, .42, "metal")
-finish("Recess", (12, 16, 18), .72, .09)
-finish("Brass", (180, 116, 55), .34, .67)
-finish("Signal", (185, 49, 26), .45, .08)
-finish("Glass", (36, 71, 80), .18, .4)
-finish("Lens", (252, 228, 181), .2, .19, glow=.68)
-finish("Amber", (255, 128, 11), .25, .13, glow=.32)
-finish("Rear", (170, 20, 10), .24, .11, glow=.16)
-finish("Tank", (186, 190, 180), .48, .33, "enamel")
+finish("Ochre", (191, 132, 45), .70, .04, "enamel")
+finish("Edge", (177, 117, 42), .68, .07, "edge")
+finish("Iron", (56, 61, 64), .69, .31, "enamel")
+finish("Steel", (110, 113, 113), .61, .56, "metal")
+finish("Tyre", (31, 30, 28), .86, .0, "rubber")
+finish("Chrome", (153, 156, 147), .46, .74)
+finish("Hose", (30, 30, 28), .77, .02)
+finish("Seat", (51, 48, 43), .77, .02, "rubber")
+finish("Oxide", (115, 60, 32), .81, .09, "metal")
+finish("Recess", (17, 19, 20), .81, .03)
+finish("Brass", (151, 103, 50), .59, .47)
+finish("Signal", (152, 58, 31), .71, .02)
+finish("Glass", (40, 61, 66), .49, .08)
+finish("Lens", (203, 179, 139), .49, .04, glow=.23)
+finish("Amber", (207, 116, 33), .49, .05, glow=.14)
+finish("Rear", (140, 34, 21), .51, .04, glow=.08)
+finish("Tank", (150, 151, 135), .74, .11, "enamel")
 
 # Print decals on a single atlas. All labels are opaque flush-fitting plates.
 atlas = Image.new("RGB", (1024, 1024), (24, 24, 22))
 draw = ImageDraw.Draw(atlas)
-cream, black, orange = "#e9dfc4", "#222728", "#f4ac26"
+cream, black, orange = "#d4c6a5", "#232623", "#c68a3a"
 labels = {}
 
 
@@ -171,21 +187,21 @@ label("hazard", 320, 112, orange)
 for x in range(-80, 1100, 148):
     draw.polygon([(x, 431), (x + 73, 431), (x + 151, 320), (x + 78, 320)], fill=black)
 label("cap", 432, 232, cream)
-draw.rectangle((0, 432, 200, 663), fill="#c54b1e")
+draw.rectangle((0, 432, 200, 663), fill="#9c4828")
 text(75, 464, 42, 162, "!")
 text(228, 461, 758, 90, "MAX 4 200 kg", black)
 text(231, 581, 751, 47, "LOAD CENTRE  •  600 mm", black)
 label("brand", 664, 170, black)
 text(44, 689, 936, 116, "SCRAPLINE", cream)
 label("warn", 834, 190, cream)
-draw.rectangle((8, 842, 230, 1015), fill="#bc4121")
+draw.rectangle((8, 842, 230, 1015), fill="#96462b")
 text(100, 864, 38, 127, "!")
 text(270, 859, 724, 59, "KEEP CLEAR", black)
 text(270, 944, 718, 44, "SUSPENDED LOADS", black)
 a = np.asarray(atlas).astype(np.float32)
 a *= rng.uniform(.78, 1.06, (1024, 1024, 1))
 a[rng.random((1024, 1024)) > .987] = (93, 73, 54)
-finish("Plates", (1, 1, 1), .51, .15)
+finish("Plates", (1, 1, 1), .78, .02)
 nodes = materials["Plates"].node_tree
 atlas_node = image_node(nodes, Image.fromarray(a.clip(0, 255).astype("uint8")), "print")
 nodes.links.new(atlas_node.outputs["Color"], nodes.nodes["Principled BSDF"].inputs["Base Color"])

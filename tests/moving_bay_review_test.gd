@@ -139,6 +139,13 @@ func _test_clock() -> void:
 			scene.set_view(view)
 			var head := scene.hub.pilot.global_position + Vector3.UP * 1.55
 			check(scene.camera.is_position_in_frustum(head), mode + " " + view + " view")
+			if mode == "pass" and view == "aisle":
+				var feet := scene.camera.unproject_position(scene.hub.pilot.global_position)
+				var screen := scene.camera.get_viewport().get_visible_rect()
+				check(feet.y < screen.end.y - screen.size.y * 0.10, "aisle leaves space below boots")
+				var pedestrian := scene.bay.walkers[0].root as Node3D
+				check(scene.camera.is_position_in_frustum(pedestrian.global_position + Vector3.UP * 1.55), "aisle frames passing walker")
+				check(scene.camera.is_position_in_frustum(scene.bay.sweeper.global_position + Vector3.UP * 0.45), "aisle frames sweeper")
 			if mode == "pass" and view in ["grid", "follow"]:
 				scene.seek_route(1.0)
 				check(scene.camera.is_position_in_frustum(scene.bay.sweeper.global_position + Vector3.UP * 0.45), view + " sweeper in frame")

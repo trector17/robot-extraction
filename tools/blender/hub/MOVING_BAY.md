@@ -22,7 +22,7 @@ xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --audio-driver Dummy --win
 * `--traffic=moving` starts the room clock at zero on the original curve. This is the default.
 * `--traffic=pass` starts the same room clock 14 seconds later. The pilot takes the west side of the aisle to pass the sweeper and rejoins the original route near the relay bench.
 
-Choose `follow`, `grid`, `aisle` or `relay` for `--view`. In `pass` the fixed `grid` camera moves west to frame the pilot and the sweeper together. The performer comparison `--variant=before|after` is independent of the traffic setting. When embedded, call `stage(models)`, `set_traffic(mode)`, `set_view(view)` and `seek_route(seconds)`. Supply `false` as the second seek argument to retain a custom camera.
+Choose `follow`, `grid`, `aisle` or `relay` for `--view`. In `pass` the fixed `grid` camera moves west to frame the pilot and the sweeper together. The wider `aisle` camera opens at 6.88 s with space below the pilot’s boots, the sweeper behind the pilot and a walker coming from the right. The performer comparison `--variant=before|after` is independent of the traffic setting. When embedded, call `stage(models)`, `set_traffic(mode)`, `set_view(view)` and `seek_route(seconds)`. Supply `false` as the second seek argument to retain a custom camera.
 
 ## What the test covers
 

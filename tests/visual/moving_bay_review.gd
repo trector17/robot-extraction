@@ -111,11 +111,22 @@ func seek_traffic(t: float) -> void:
 	bay._beacon_mat.emission_energy_multiplier = lerpf(_light[a], _light[b], frame - a)
 
 
+func cue(view: String) -> float:
+	if traffic == "pass" and view == "aisle":
+		return 6.88
+	return super.cue(view)
+
+
 func _frame(t: float, point: Vector3) -> void:
 	if traffic == "pass" and shot == "grid":
 		# The passing lane crosses in front of the original fixed camera.
 		camera.transform = Hub.view(Vector3(32.17, 1.89, 20.75), Vector3(36.8, 1.03, 18.6))
 		camera.fov = 39.0
+	elif traffic == "pass" and shot == "aisle":
+		# The detour brings the pilot closer. Leave room for the boots
+		# and the walker entering from the right at the new cue.
+		camera.transform = Hub.view(Vector3(33.27, 1.55, 28.95), Vector3(37.66, 0.63, 24.32))
+		camera.fov = 37.5
 	else:
 		super._frame(t, point)
 

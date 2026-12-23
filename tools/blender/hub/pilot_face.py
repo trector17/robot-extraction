@@ -193,6 +193,19 @@ def uv(x, z):
     return (0.5 + x / 210, 0.5 + z / 266)
 
 
+def skin_patch(m, row, u, v):
+    """Use a small planar island in the unpainted part of the complexion map.
+    Point samples break texture derivatives under anisotropic filtering.
+    """
+    a, b, c = [m.vertices[i] for i in row[:3]]
+    normal = (b - a).cross(c - a)
+    axis = max(range(3), key=lambda i: abs(normal[i]))
+    x, y = ((1, 2), (0, 2), (0, 1))[axis]
+    center = sum((m.vertices[i] for i in row), V()) / len(row)
+    offsets = [m.vertices[i] - center for i in row]
+    return [(u + p[x], v + p[y]) for p in offsets]
+
+
 def patch(m, rows, mat, reverse=False):
     for a, b in zip(rows, rows[1:]):
         for i in range(len(a) - 1):
@@ -293,7 +306,7 @@ def head(m):
         )
     side = (34, 18, 11)[m.lod]
     back = (16, 9, 6)[m.lod]
-    rings, edge = [], []
+    rings, rear, edge = [], [], []
     for z in zset:
         w, f, b = spline(HEAD, z)
         row = []
@@ -301,14 +314,20 @@ def head(m):
             u = i / side
             x = w * u * (0.70 + 0.3 * abs(u))
             row.append((m.v(pos(x, front(x, z), z), smile(x, z)), uv(x, z)))
+        # Same boundary vertices, with a separate cylindrical UV strip
+        # running around the nape, well clear of the face paint.
+        arc = [row[-1][0]]
         for i in range(1, back):
             a = i * pi / back
-            row.append((m.v(pos(w * cos(a), (f + b) / 2 - (f - b) / 2 * sin(a), z)), (0.92, 0.53)))
-        edge.append([i[0] for i in row])
-        rings.append(row + [row[0]])
+            arc.append(m.v(pos(w * cos(a), (f + b) / 2 - (f - b) / 2 * sin(a), z)))
+        edge.append([i[0] for i in row] + arc[1:])
+        arc.append(row[0][0])
+        rear.append([(idx, (0.77 + 0.16 * i / back, 0.61 + z / 1650)) for i, idx in enumerate(arc)])
+        rings.append(row)
     patch(m, rings, SKIN)
+    patch(m, rear, SKIN)
     for row in [edge[0][::-1], edge[-1]]:
-        m.face(row, SKIN, True, [(0.74, 0.5)] * len(row))
+        m.face(row, SKIN, True, skin_patch(m, row, 0.74, 0.62))
 
     # Nostrils embedded in the underside of the modelled alae.
     if m.lod < 2:

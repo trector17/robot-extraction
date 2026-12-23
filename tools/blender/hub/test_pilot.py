@@ -8,13 +8,29 @@ import bpy
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent))
-from pilot_face import pos
+from pilot_face import SKIN, pos
 from test_grid import inventory
 
 CLIPS = {"Preflight": 192, "At_Rest": 144, "Pilot_Walk": 24}
 
 
+def check_skin_uv(mesh):
+    # Require a valid texture footprint for every neck, face and finger triangle
+    # so the renderer can apply anisotropic filtering.
+    mesh.calc_loop_triangles()
+    coords = np.empty((len(mesh.loops), 2), np.float32)
+    mesh.uv_layers.active.data.foreach_get("uv", coords.ravel())
+    indices = np.array([t.loops[:] for t in mesh.loop_triangles if t.material_index == SKIN])
+    assert len(indices) > 0
+    triangles = coords[indices]
+    ab = triangles[:, 1] - triangles[:, 0]
+    ac = triangles[:, 2] - triangles[:, 0]
+    assert np.min(np.abs(ab[:, 0] * ac[:, 1] - ab[:, 1] * ac[:, 0])) > 1e-12, "degenerate skin UV"
+
+
 def check_level(model, label):
+    if label == "ASSET":
+        check_skin_uv(model.data)
     rig = model.parent
     assert rig.type == "ARMATURE" and model.modifiers["Deform"].object == rig
     assert len(rig.data.bones) == 26

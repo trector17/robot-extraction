@@ -27,7 +27,7 @@ The model faces −Y in Blender and +Z in Godot. The feet rest on the origin pla
 | `At_Rest` | 6 s | Quiet breathing, weight transfer and blinks with both hands empty. |
 | `Pilot_Walk` | 1 s | In-place stride. Advance the parent along local +Z at 1.16 m/s at normal playback speed. The right heel strikes at 0 s and the left at 0.5 s. |
 
-The face uses a continuous, shaped jaw, lips, cheeks and nose with painted skin, swept locks and eyes with independently skinned gaze, lids and brows. The Blender test samples 1,089 poses, measuring the eye opening during blinks, boot contact, support-foot slip, counter-swing, knee flexion and loop seams. It also checks mesh budgets, packed images, materials and weights.
+The face uses a continuous, shaped jaw, lips, cheeks and nose with painted skin, swept locks and eyes with independently skinned gaze, lids and brows. The Blender test samples 1,089 poses, measuring the eye opening during blinks, boot contact, support-foot slip, counter-swing, knee flexion and loop seams. It also checks mesh budgets, packed images, skin UV area, materials and weights.
 
 ## Compare in the Pilot Bay
 

@@ -123,7 +123,7 @@ def jacket(m, src, colors):
             if m.ids[index] == HIDE and sum(m.vertices[i].z for i in row) / len(row) < 0.818:
                 m.ids[index] = face.SKIN
                 if not m.lod:
-                    m.uv[start : start + len(row)] = [(0.62, 0.63)] * len(row)
+                    m.uv[start : start + len(row)] = face.skin_patch(m, row, 0.62, 0.63)
             uv = m.uv[start : start + len(row)]
             m.face(other[::-1], m.ids[index], m.smooth[index], uv[::-1])
         start += len(row)
@@ -135,7 +135,8 @@ def jacket(m, src, colors):
         p.z *= SCALE.z
     # Tapered neck blends the shoulder and head rotations.
     m.joint = "Chest"
-    first = len(m.uv)
+    first = len(m.faces)
+    start = len(m.uv)
     m.tube(
         [(0, 0, 1.447), (0, 0, 1.502), (0, -0.006, 1.532), (0, -0.009, 1.569), (0, -0.006, 1.617)],
         [0.099, 0.071, 0.059, 0.059, 0.067],
@@ -147,7 +148,7 @@ def jacket(m, src, colors):
         ],
     )
     if not m.lod:
-        m.uv[first:] = [(0.61, 0.638)] * (len(m.uv) - first)
+        m.uv[start:] = [uv for row in m.faces[first:] for uv in face.skin_patch(m, row, 0.61, 0.64)]
     # Stand collar. The front dips toward the release tab.
     rings = []
     n = (32, 16, 10)[m.lod]

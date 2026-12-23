@@ -14,6 +14,7 @@ extends Control
 const W := 640.0
 const H := 92.0
 const SCAN_EVERY := 0.4
+const SCAN_IDLE := 0.1   # looking for a boss while none is shown
 const DOWN_SHOW := 3.0
 const C_GOLD := Color(1.0, 0.75, 0.15)
 const C_RED := Color(1.0, 0.22, 0.15)
@@ -28,6 +29,9 @@ var shown_ratio: float = 1.0     # trailing chip
 var _scan_t: float = 0.0
 var _down_t: float = -1.0   # < 0: not counting down
 var _font: Font
+## What the last draw showed; see _state_key().
+var _drawn_key: Array = []
+var _was_timed := false
 
 
 static func create(p: Node) -> BossBar:
@@ -66,10 +70,11 @@ func _process(delta: float) -> void:
 			boss = null
 			fight = null
 			_down_t = -1.0
-	# No boss shown: look every frame (a few dozen has_meta checks) so the
-	# bar pops up the moment a fight starts; otherwise re-pick now and then.
-	if boss == null or (_scan_t <= 0.0 and not boss.dead):
-		_scan_t = SCAN_EVERY
+	# No boss shown: look ten times a second (a few dozen has_meta checks) so
+	# the bar still pops up within a few frames of a fight starting;
+	# otherwise re-pick now and then.
+	if _scan_t <= 0.0 and (boss == null or not boss.dead):
+		_scan_t = SCAN_IDLE if boss == null else SCAN_EVERY
 		_pick()
 	visible = boss != null and (boss.dead or (fight != null and fight.engaged()))
 	if not visible:
@@ -80,7 +85,32 @@ func _process(delta: float) -> void:
 		offset_bottom = top + H
 	var ratio := fight.hp_ratio() if fight else 0.0
 	shown_ratio = ratio if ratio > shown_ratio else move_toward(shown_ratio, ratio, delta * 0.35)
-	queue_redraw()
+	# Any hit, phase change, shield tick or slam wind-up shows the same frame;
+	# a quiet bar (boss between attacks) is not rebuilt.
+	var key := _state_key()
+	var timed := fight != null and (fight.winding_up() or fight.phase_flash > 0.0)
+	# One more redraw on the frame a timed cue ends, so its last frame is cleared.
+	if key != _drawn_key or timed or _was_timed:
+		_drawn_key = key
+		queue_redraw()
+	_was_timed = timed
+
+
+## Everything _draw() reads except the timed pulses (slam border, phase chip
+## flash), which _process handles by redrawing every frame while they run.
+func _state_key() -> Array:
+	var key: Array = [boss.get_instance_id(), boss.dead, snappedf(shown_ratio, 0.001), offset_top]
+	for s in boss.parts:  # exact hp: it only changes when something hits the boss
+		var p: Dictionary = boss.parts[s]
+		key.append(s)
+		key.append(float(p["hp"]))
+		key.append(bool(p["destroyed"]))
+	if fight != null:
+		key.append(fight.phase)
+		key.append(fight.shield_hp > 0.0)
+		key.append(snappedf(fight.shield_ratio(), 0.001) if fight.shield_hp > 0.0 else 0.0)
+		key.append(fight.winding_up())
+	return key
 
 
 ## Nearest engaged boss to the player.

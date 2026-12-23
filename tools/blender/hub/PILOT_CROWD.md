@@ -29,3 +29,5 @@ Use the identical command with `moving_bay_review.tscn` and a fresh output direc
 For an embedded comparison, add `res://tests/visual/pilot_crowd_review.tscn` under a host. Call `stage(models)`, check for `OK`, then call `set_traffic(mode)`, `set_view(view)` and `seek_route(seconds)`. Pass `false` as the second seek argument for a custom camera. Call `set_crowd(false)` to see only the original walkers alongside the new main cast. Use `set_crowd(true)` to restore the replacements. The wider `set_proposed(false)` toggle still restores the original cast. Pedestrian roots have no `review_asset` tag, leaving the main pilot's appearance and detail controls independent.
 
 The test checks each turn and position at 24 Hz, idle transitions, stride distance, seek repeatability, resource sharing, absence of hand radios and colour agreement with the standing model. Omitting `--models` exercises the fallback with the existing walkers. Neither mode changes a saved profile.
+
+The [timed departure study](TIMED_BAY.md) adds two lanes to the relay and tests when the pilot can leave while the room stays in motion.

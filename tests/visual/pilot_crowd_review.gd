@@ -17,6 +17,9 @@ var pilots: Array[Node3D] = []
 var players: Array[AnimationPlayer] = []
 var rigs: Array[Skeleton3D] = []
 var _distance: Array[PackedFloat64Array] = []
+# The source mesh and its duplicates may be freed in either order. Keep
+# their surface overrides alive until the last shared instance is gone.
+var _cloth: Array[BaseMaterial3D] = []
 
 
 func stage(models: String) -> Error:
@@ -54,6 +57,7 @@ func stage(models: String) -> Error:
 		cloth.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 		cloth.texture_repeat = false
 		part.set_surface_override_material(0, cloth)
+		_cloth.append(cloth)
 		pilots.append(actor)
 		players.append(player)
 		rigs.append(skeletons[0])

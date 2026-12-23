@@ -44,6 +44,22 @@ The display row shows the actual output and 3D dimensions. **3D render scale** m
 
 For automated coverage use `tests/display_settings_test.tscn`. The `--menu` option in `tests/c51_gfx_shots.tscn` captures the quality and display sections separately.
 
+### District models
+
+The hub and Rustfield load their artwork automatically from `art/hub` and `art/rustfield`. Each model has three GLBs (`name`, `name_lod1`, `name_lod2`) and references shared PNGs in the adjacent `Textures` folder. Keep the Godot `.import` files with them. They disable automatic mesh LOD generation because the models have authored distance levels.
+
+The **Windows Desktop** preset exports all resources into the executable. Godot maps the GLB and PNG paths to imported scenes and textures there. No separate model folder is needed. For a local art review, the optional `--hub-art=` and `--rustfield-art=` arguments after `--` accept an absolute directory of trusted GLBs. An empty value restores the original scenery for that location.
+
+The hub keeps the original prop if any level or required texture is missing. Rustfield installs its scenery as a set after the raid layout is complete. An incomplete set leaves the original map intact. The foundry annex only appears where there is room.
+
+When replacing a model, check each GLB's distinct PNG count against the three values in `ASSETS` in `district_models.gd` or `rustfield_art.gd`. Godot can otherwise import a scene with a missing texture and drop the dependency. Run both startup and fallback checks with Godot 4.8.
+
+```sh
+godot --headless --path . --import
+godot --headless --path . res://tests/hub_bundled_art_test.tscn
+godot --headless --path . res://tests/rustfield_bundled_art_test.tscn
+```
+
 ## With GitHub Desktop
 
 ### One-time setup (about 10 minutes)

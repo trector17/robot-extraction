@@ -123,6 +123,7 @@ thread = material("Top stitching", "72a097", 0.81)
 # normals follow the same topology in Blender and glTF.
 verts, faces, uv_faces, ids, smooth, weights = [], [], [], [], [], []
 joint = "Hips"
+lod = 0  # 0 hero, 1 mid-distance, 2 far crowd
 
 
 def vertex(point, group=None):
@@ -177,6 +178,16 @@ def rot(x=0, y=0, z=0):
 
 def box(center, dims, mat, bevel=0.003, R=I):
     """Rolled edge hardware. Clamp the bevel to the thinnest edge."""
+    if lod:
+        # Retain the folded edges of large pouches at mid-distance. At long
+        # range the flat panels and colour breaks carry the silhouette.
+        _, width, length = sorted(dims)
+        if lod == 2 and (width < 0.035 or length < 0.068) and mat != light:
+            return
+        if width < 0.014 and mat != light:
+            return
+        if lod == 2 or bevel < 0.016:
+            bevel = 0
     a, b, c = [s / 2 for s in dims]
     t = min(bevel, a * 0.82, b * 0.82, c * 0.82)
     profile = [(-c, t * 0.84), (-c + t, 0), (c - t, 0), (c, t * 0.84)]
@@ -196,6 +207,11 @@ def box(center, dims, mat, bevel=0.003, R=I):
 
 
 def tube(points, radius, mat, n=8, scales=(1, 1), ref=X, group=None):
+    if lod:
+        r = max(radius) if isinstance(radius, (list, tuple)) else radius
+        if r < (0.009 if lod == 1 else 0.014):
+            return
+        n = min(n, 6 if lod == 1 else 4)
     pts = [V(p) for p in points]
     rings = []
     for i, p in enumerate(pts):
@@ -222,6 +238,10 @@ def band(center, axis, radius, depth, mat, n=16):
 
 
 def arc(c, radius, axis, start, end, thick, mat, steps=14):
+    if lod == 2 or (lod and thick < 0.006):
+        return
+    if lod:
+        steps = 8
     R = basis(axis)
     tube(
         [
@@ -234,8 +254,20 @@ def arc(c, radius, axis, start, end, thick, mat, steps=14):
     )
 
 
-def loft(profile, mat, n=20, power=1.0, flex=0.0, group=None):
+def clothing(rings, mat, group, keep):
+    # Sample the original sections at the main anatomical landmarks,
+    # preserving the skinning at the exact same section as the hero.
+    if not lod or not keep:
+        shell(rings, mat, group)
+        return
+    sections = keep[lod - 1]
+    shell([rings[i] for i in sections], mat, (lambda k: group(sections[k])) if callable(group) else group)
+
+
+def loft(profile, mat, n=20, power=1.0, flex=0.0, group=None, keep=None):
     """Tailored elliptical sections [z, x centre, y centre, rx, ry, pleat]."""
+    if lod:
+        n = min(n, 10 if lod == 1 else 8)
     rings = []
     for k, row in enumerate(profile):
         z, x, y, a, b = row[:5]
@@ -258,18 +290,22 @@ def loft(profile, mat, n=20, power=1.0, flex=0.0, group=None):
                 )
             )
         rings.append(ring)
-    shell(rings, mat, group)
+    clothing(rings, mat, group, keep)
 
 
 def stitch(a, b, color=ivory, step=0.011, radius=0.0009):
+    if lod:
+        return
     a, b = V(a), V(b)
     count = max(1, int((a - b).length / step))
     for j in range(count):
         rod(a.lerp(b, j / count), a.lerp(b, (j + 0.56) / count), radius, color, 4)
 
 
-def taper(start, end, stations, mat, n=18, stretch=1.0, group=None):
+def taper(start, end, stations, mat, n=18, stretch=1.0, group=None, keep=None):
     """Anatomical sections normal to a limb, with diagonal tension folds."""
+    if lod:
+        n = min(n, 8 if lod == 1 else 6)
     start, end = V(start), V(end)
     R = basis(end - start)
     rings = []
@@ -285,7 +321,7 @@ def taper(start, end, stations, mat, n=18, stretch=1.0, group=None):
                 + R @ V((r * ripple * cos(a), r * ripple * stretch * sin(a), 0.11 * pleat * cos(a + f * 6)))
             )
         rings.append(ring)
-    shell(rings, mat, group)
+    clothing(rings, mat, group, keep)
 
 
 # Skeleton in rest position, armature local +Y along the length of each bone.
@@ -304,16 +340,34 @@ def boot(x, y, side):
         return V((x, y, z)) + R @ V((u, v, 0))
 
     def foot(rows, m):
+        n = (16, 10, 6)[lod]
         rings = []
         for z, w, length, mid in rows:
             ring = []
-            for i in range(16):
-                t = TAU * i / 16
+            for i in range(n):
+                t = TAU * i / n
                 u = math.copysign(abs(cos(t)) ** 0.75, cos(t)) * w * (1 - 0.13 * sin(t))
                 v = math.copysign(abs(sin(t)) ** 0.75, sin(t)) * length + mid
                 ring.append(at(u, v, z + 0.009 * max(0, -sin(t)) ** 4))
             rings.append(ring)
         shell(rings, m)
+
+    if lod:
+        # Merge the tread blocks into a continuous grounded sole.
+        foot([(0.0, 0.073, 0.153, -0.055), (0.060, 0.076, 0.156, -0.055)], black)
+        foot(
+            [
+                (0.054, 0.071, 0.152, -0.055),
+                (0.106, 0.067, 0.145, -0.053),
+                (0.164, 0.061, 0.084, 0),
+                (0.207, 0.069, 0.078, 0),
+            ],
+            leather,
+        )
+        foot([(0.06, 0.069, 0.059, -0.154), (0.104, 0.063, 0.054, -0.145)], charcoal)
+        if lod == 1:
+            box(at(0, -0.107, 0.167), (0.086, 0.023, 0.118), web, 0, R @ rot(-36))
+        return
 
     foot(
         [
@@ -438,7 +492,15 @@ def build_leg(side, suffix):
         0.91,
         1.0,
         leg_weight,
+        keep=((0, 1, 3, 4, 5, 7, 8, 11, 13, 14, 15), (0, 3, 4, 7, 10, 13, 15)),
     )
+    # The far model keeps the single largest stripe, pad and pocket.
+    if lod == 2:
+        loft([leg_row(0.302, 0.094, 0.1), leg_row(0.328, 0.094, 0.1)], ivory)
+        box(knee + V((0, -0.091, 0)), (0.145, 0.064, 0.155), charcoal)
+        joint = thigh
+        box(knee.lerp(hip, 0.51) + V((0.087 * side, 0.008, 0)), (0.07, 0.146, 0.185), teal)
+        return
     # The striped gaiter sits outside even the widest pleats.
     loft(
         [
@@ -456,8 +518,9 @@ def build_leg(side, suffix):
     box(p + V((side * 0.092, 0, 0)), (0.013, 0.043, 0.066), charcoal, 0.003)
     box(p + V((side * 0.101, 0, 0)), (0.009, 0.028, 0.042), brass, 0.003)
     # Removable kneepads, with two web straps and a replaceable split shell.
-    for z in [0.444, 0.554]:
-        loft([leg_row(z, 0.093, 0.105), leg_row(z + 0.025, 0.094, 0.106)], black, 16)
+    if not lod:
+        for z in [0.444, 0.554]:
+            loft([leg_row(z, 0.093, 0.105), leg_row(z + 0.025, 0.094, 0.106)], black, 16)
     box(knee + V((0, -0.088, 0)), (0.156, 0.052, 0.167), black, 0.025)
     for i in [-1, 1]:
         box(knee + V((0, -0.113, i * 0.036)), (0.135, 0.024, 0.066), charcoal, 0.011, rot(i * -15))
@@ -547,6 +610,7 @@ def build_torso():
         0.86,
         1.0,
         jacket_weight,
+        keep=((0, 2, 3, 6, 8, 9, 11, 13), (0, 2, 6, 8, 10, 12, 13)),
     )
 
     joint = "Chest"
@@ -628,6 +692,8 @@ def build_torso():
             (s * 0.16, 0.09, 1.506),
             (s * 0.149, 0.136, 1.403),
         ]
+        if lod:
+            points = [points[i] for i in (0, 1, 3, 5, 7)]
         tube(points, 0.032, web, 10, (1, 0.35), X, lambda k: "Spine" if k < 2 else "Chest")
         box((s * 0.159, -0.124, 1.414), (0.069, 0.021, 0.06), charcoal, 0.007, rot(0, 0, s * 23))
         box((s * 0.164, -0.136, 1.415), (0.054, 0.012, 0.019), brass, 0.004, rot(0, 0, s * 23))
@@ -691,17 +757,28 @@ def build_torso():
     )
     box((0, -0.154, 1.025), (0.139, 0.027, 0.081), charcoal, 0.01)
     box((0, -0.172, 1.025), (0.081, 0.017, 0.055), brass, 0.007)
-    box((0, -0.183, 1.025), (0.041, 0.008, 0.023), black, 0.004)
+    if lod == 2:
+        box((0, -0.183, 1.025), (0.07, 0.008, 0.039), black)
+    else:
+        box((0, -0.183, 1.025), (0.041, 0.008, 0.023), black, 0.004)
     for side in [-1, 1]:
         box((side * 0.097, -0.145, 0.984), (0.081, 0.066, 0.138), leather, 0.012, rot(0, 0, side * 22))
         box((side * 0.103, -0.173, 1.015), (0.09, 0.029, 0.059), web, 0.007, rot(0, 0, side * 22))
-        band((side * 0.104, -0.191, 1.006), Y, 0.011, 0.009, brass, 10)
+        if lod == 2:
+            band((side * 0.104, -0.191, 1.006), Y, 0.015, 0.01, brass, 6)
+        else:
+            band((side * 0.104, -0.191, 1.006), Y, 0.011, 0.009, brass, 10)
         box((side * 0.19, 0.055, 0.975), (0.091, 0.13, 0.156), web, 0.015, rot(0, 0, -side * 16))
         box((side * 0.221, 0.041, 1.014), (0.053, 0.145, 0.071), leather, 0.011, rot(0, 0, -side * 16))
         for j in [-1, 1]:
             box((side * 0.241, 0.045 + j * 0.035, 0.979), (0.012, 0.018, 0.085), black, 0.004)
             box((side * 0.247, 0.045 + j * 0.035, 0.97), (0.011, 0.033, 0.022), brass, 0.002)
     # Open-ended spanner in a leather loop and two insulated screwdrivers.
+    if lod == 2:
+        # Graphic highlights in place of individual wrench heads and driver bits.
+        rod((0.169, -0.135, 0.843), (0.201, -0.125, 1.105), 0.014, steel)
+        rod((-0.177, -0.135, 0.988), (-0.177, -0.135, 1.13), 0.022, orange)
+        return
     rod((0.169, -0.135, 0.843), (0.201, -0.125, 1.105), 0.012, steel, 8)
     arc((0.204, -0.125, 1.126), 0.026, Y, 139, 411, 0.010, steel)
     arc((0.167, -0.135, 0.84), 0.018, Y, 0, 360, 0.007, steel)
@@ -762,6 +839,7 @@ def build_arm(s, suffix):
             13: {lower: 0.5, upper: 0.5},
             14: lower,
         }.get(i, upper),
+        keep=((0, 2, 4, 6, 7, 10, 12, 13, 14), (0, 3, 6, 12, 14)),
     )
     taper(
         shoulder,
@@ -770,8 +848,11 @@ def build_arm(s, suffix):
         slate,
         18,
         1.06,
+        keep=((0, 2, 3, 5), (0, 3, 5)),
     )
     for t, c in [(0.23, orange), (0.34, ivory)]:
+        if lod == 2 and c == ivory:
+            continue
         taper(shoulder, elbow, [(t, 0.092), (t + 0.066, 0.089)], c, 18, 1.04)
     # Unit patch on each sleeve.
     p = shoulder.lerp(elbow, 0.425) + X * s * 0.082 - Y * 0.012
@@ -807,6 +888,7 @@ def build_arm(s, suffix):
         18,
         1.06,
         lambda i: {0: upper, 1: {upper: 0.55, lower: 0.45}, 2: {upper: 0.26, lower: 0.74}}.get(i, lower),
+        keep=((0, 2, 4, 6, 8, 10), (0, 2, 6, 9)),
     )
     taper(
         elbow,
@@ -823,21 +905,26 @@ def build_arm(s, suffix):
         ],
         leather,
         16,
+        keep=((0, 1, 4, 6, 7), (0, 1, 7)),
     )
     taper(elbow, wrist, [(0.692, 0.078), (0.742, 0.077)], orange, 16)
-    taper(elbow, wrist, [(0.823, 0.072), (0.926, 0.068)], black, 16)
+    if lod != 2:
+        taper(elbow, wrist, [(0.823, 0.072), (0.926, 0.068)], black, 16)
     if s > 0:
         R = basis(elbow - wrist)
         p = elbow.lerp(wrist, 0.807)
-        for t in [-0.055, 0.049]:
-            band(p + R @ V((0, 0, t)), elbow - wrist, 0.071, 0.019, web)
+        if not lod:
+            for t in [-0.055, 0.049]:
+                band(p + R @ V((0, 0, t)), elbow - wrist, 0.071, 0.019, web)
         for u, dims, col in [
             (0.061, (0.028, 0.095, 0.129), charcoal),
             (0.075, (0.008, 0.077, 0.106), steel),
             (0.08, (0.006, 0.069, 0.095), glass),
         ]:
             box(p + R @ V((u, 0, 0)), dims, col, 0.005, R)
-        for i in range(4):
+        if lod:
+            box(p + R @ V((0.084, 0, 0)), (0.005, 0.035, 0.015), light, 0.001, R)
+        for i in range(0 if lod else 4):
             box(
                 p + R @ V((0.084, -0.005 * i, 0.029 - 0.015 * i)),
                 (0.005, 0.047 - i * 0.008, 0.006),
@@ -847,6 +934,34 @@ def build_arm(s, suffix):
             )
         box(p + R @ V((0.087, 0.01, -0.033)), (0.008, 0.026, 0.012), orange, 0.001, R)
     joint = hand
+    if lod:
+        # A single curled leather glove replaces four separate finger
+        # chains. Keep the handset, screen and antenna in both silhouettes.
+        if s > 0:
+            tube([wrist, palm, palm + V((-0.031, 0, -0.083))], [0.04, 0.041, 0.019], leather, 8, (1, 1.46))
+            if lod == 1:
+                tube(
+                    [(0.349, -0.105, 0.874), (0.317, -0.146, 0.831), (0.312, -0.147, 0.805)],
+                    [0.023, 0.018, 0.01],
+                    leather,
+                )
+        else:
+            tube([wrist, palm, palm + V((0, 0, 0.023))], [0.041, 0.047, 0.032], leather)
+            radio = V((-0.229, -0.338, 1.391))
+            box(radio, (0.088, 0.069, 0.194), black)
+            box(radio - Y * 0.031, (0.081, 0.023, 0.167), orange)
+            box(radio + V((0, -0.045, 0.045)), (0.071, 0.011, 0.075), black)
+            box(radio + V((0, -0.053, 0.056)), (0.045, 0.006, 0.014), light)
+            rod(radio + V((-0.023, 0, 0.086)), radio + V((-0.023, 0, 0.236)), 0.014, black, 5)
+            tube(
+                [(-0.284, -0.341, 1.349), (-0.272, -0.381, 1.349), (-0.229, -0.389, 1.349)],
+                [0.038, 0.038, 0.031],
+                leather,
+                7,
+                (1, 0.54),
+                ref=Z,
+            )
+        return
     if s > 0:
         taper(wrist, palm, [(-0.11, 0.038), (0.28, 0.039), (0.8, 0.04), (1.06, 0.032)], leather, 14, 1.35)
         box((0.387, -0.079, 0.856), (0.017, 0.071, 0.06), web, 0.006, rot(-16))
@@ -970,17 +1085,30 @@ def build_helmet():
     )
 
     def glass_strip(rows, mat):
+        if lod and mat not in (glass, light):
+            return
+        segments = (12, 5, 3)[lod]
         sections = []
         for z, w, d, peak in rows:
             ring = []
-            for i in range(25):
-                t = (i - 12) * rad(5.8)
+            for i in range(segments * 2 + 1):
+                t = (i - segments) * rad(5.8) * (12 / segments)
                 ring.append((w * sin(t), -0.041 - d * cos(t), z + peak * (1 - cos(t))))
-            for i in range(24, -1, -1):
-                t = (i - 12) * rad(5.8)
+            for i in range(segments * 2, -1, -1):
+                t = (i - segments) * rad(5.8) * (12 / segments)
                 ring.append(((w - 0.006) * sin(t), -0.041 - (d - 0.006) * cos(t), z + peak * (1 - cos(t))))
             sections.append(ring)
-        shell(sections, mat)
+        if lod:
+            # Only the front skin of the visor is visible.
+            prev = None
+            for row in sections:
+                strip = [vertex(p) for p in row[: 2 * segments + 1]]
+                if prev:
+                    for j in range(2 * segments):
+                        face((prev[j], prev[j + 1], strip[j + 1], strip[j]), mat)
+                prev = strip
+        else:
+            shell(sections, mat)
 
     glass_strip(
         [
@@ -991,7 +1119,10 @@ def build_helmet():
         ],
         glass,
     )
-    glass_strip([(1.706, 0.129, 0.145, 0.023), (1.713, 0.129, 0.145, 0.023)], light)
+    if lod:
+        glass_strip([(1.704, 0.132, 0.15, 0.023), (1.715, 0.132, 0.15, 0.023)], light)
+    else:
+        glass_strip([(1.706, 0.129, 0.145, 0.023), (1.713, 0.129, 0.145, 0.023)], light)
     glass_strip([(1.676, 0.124, 0.14, 0.021), (1.68, 0.124, 0.141, 0.021)], steel)
     glass_strip([(1.744, 0.131, 0.145, 0.012), (1.748, 0.131, 0.143, 0.012)], brass)
     loft(
@@ -1007,6 +1138,9 @@ def build_helmet():
         0.75,
     )
     box((0, -0.184, 1.605), (0.079, 0.015, 0.083), black, 0.007, rot(-8))
+    if lod:
+        # One inset filter plate under the visor at a distance.
+        box((0, -0.195, 1.606), (0.071, 0.01, 0.038), steel, 0, rot(-8))
     for i in range(5):
         box(
             (0, -0.192 - 0.0015 * i, 1.576 + 0.013 * i),
@@ -1019,6 +1153,17 @@ def build_helmet():
     for s in [-1, 1]:
         p = V((s * 0.082, -0.133, 1.6))
         axis = V((s * 0.794, -0.6, -0.12)).normalized()
+        if lod:
+            # One orange housing with a dark inset, instead of stacked
+            # cylinders, grille rings and screws.
+            band(p + axis * 0.014, axis, 0.049, 0.059, orange)
+            band(p + axis * 0.044, axis, 0.038, 0.019, charcoal)
+            ear = V((s * 0.128, -0.004, 1.699))
+            band(ear, X, 0.06, 0.052, black)
+            band(ear + X * s * 0.027, X, 0.047, 0.026, orange)
+            if lod == 1:
+                band(ear + X * s * 0.042, X, 0.032, 0.009, charcoal)
+            continue
         for off, r, d, m in [
             (0, 0.045, 0.028, black),
             (0.019, 0.05, 0.026, orange),
@@ -1102,9 +1247,12 @@ def build_helmet():
         box((s * 0.141, -0.035, 1.791), (0.011, 0.046, 0.021), ivory, 0.002)
     box((0, -0.174, 1.805), (0.111, 0.043, 0.057), charcoal, 0.009, rot(-6))
     box((0, -0.199, 1.802), (0.089, 0.019, 0.041), black, 0.007, rot(-6))
-    for t in [-1, 0, 1]:
-        band((0.027 * t, -0.212, 1.802), Y, 0.012, 0.014, brass, 12)
-        band((0.027 * t, -0.222, 1.802), Y, 0.009, 0.008, ivory, 12)
+    if lod:
+        box((0, -0.212, 1.803), (0.071, 0.009, 0.036), ivory)
+    else:
+        for t in [-1, 0, 1]:
+            band((0.027 * t, -0.212, 1.802), Y, 0.012, 0.014, brass, 12)
+            band((0.027 * t, -0.222, 1.802), Y, 0.009, 0.008, ivory, 12)
     # Braided air hose with ferrules from right filter to rear pack.
     points = [
         (0.112, -0.135, 1.59),
@@ -1115,6 +1263,8 @@ def build_helmet():
         (0.139, 0.145, 1.551),
         (0.139, 0.184, 1.479),
     ]
+    if lod == 2:
+        return
     tube(
         points,
         0.016,
@@ -1122,6 +1272,8 @@ def build_helmet():
         10,
         group=lambda k: "Head" if k < 2 else ("Chest" if k > 4 else {"Head": 0.45, "Chest": 0.55}),
     )
+    if lod:
+        return
     for i in range(6):
         a, b = V(points[i]), V(points[i + 1])
         joint = "Head" if i < 2 else "Chest"
@@ -1129,25 +1281,35 @@ def build_helmet():
             band(a.lerp(b, f), b - a, 0.017, 0.006, brass if i in [0, 5] else charcoal, 8)
 
 
-build_leg(-1, ".R")
-build_leg(1, ".L")
-build_torso()
-build_arm(-1, ".R")
-build_arm(1, ".L")
-build_helmet()
+def build_mesh(collection, suffix=""):
+    for buffer in [verts, faces, uv_faces, ids, smooth, weights]:
+        buffer.clear()
+    build_leg(-1, ".R")
+    build_leg(1, ".L")
+    build_torso()
+    build_arm(-1, ".R")
+    build_arm(1, ".L")
+    build_helmet()
+    mesh = bpy.data.meshes.new("ShiftTech" + suffix)
+    mesh.from_pydata(verts, [], faces)
+    mesh.update()
+    if mesh.validate():
+        raise ValueError("Unexpected topology repair in technician mesh")
+    if lod == 0:
+        for m in materials:
+            mesh.materials.append(m)
+        mesh.polygons.foreach_set("material_index", np.array(ids, np.int32))
+        mesh.uv_layers.new(name="UVMap").data.foreach_set("uv", np.asarray(uv_faces, np.float32).ravel())
+    else:
+        dye_workwear(mesh)
+    mesh.polygons.foreach_set("use_smooth", np.array(smooth, bool))
+    model = bpy.data.objects.new("ShiftTech_Workwear" + suffix, mesh)
+    collection.objects.link(model)
+    print(collection.name, len(verts), "verts", sum(len(f) - 2 for f in faces), "triangles", flush=True)
+    return model
 
-mesh = bpy.data.meshes.new("ShiftTech")
-mesh.from_pydata(verts, [], faces)
-mesh.update()
-if mesh.validate():
-    raise ValueError("Unexpected topology repair in technician mesh")
-for m in materials:
-    mesh.materials.append(m)
-mesh.polygons.foreach_set("material_index", np.array(ids, np.int32))
-mesh.polygons.foreach_set("use_smooth", np.array(smooth, bool))
-mesh.uv_layers.new(name="UVMap").data.foreach_set("uv", np.asarray(uv_faces, np.float32).ravel())
-model = bpy.data.objects.new("ShiftTech_Workwear", mesh)
-asset.objects.link(model)
+
+model = build_mesh(asset)
 rig_data = bpy.data.armatures.new("ShiftTech_Skeleton")
 rig = bpy.data.objects.new("ShiftTech", rig_data)
 asset.objects.link(rig)
@@ -1161,17 +1323,22 @@ for name, (head, tail, parent) in bones.items():
     if parent:
         bone.parent = rig_data.edit_bones[parent]
 bpy.ops.object.mode_set(mode="OBJECT")
-for name in bones:
-    model.vertex_groups.new(name=name)
-weight_bins = {}
-for i, link in enumerate(weights):
-    for name, weight in (link if isinstance(link, dict) else {link: 1.0}).items():
-        weight_bins.setdefault((name, weight), []).append(i)
-for (name, weight), indices in weight_bins.items():
-    model.vertex_groups[name].add(indices, weight, "REPLACE")
-model.parent = rig
-model.modifiers.new("Deform", "ARMATURE").object = rig
 
+
+def bind_skin(model, rig):
+    for name in bones:
+        model.vertex_groups.new(name=name)
+    weight_bins = {}
+    for i, link in enumerate(weights):
+        for name, weight in (link if isinstance(link, dict) else {link: 1.0}).items():
+            weight_bins.setdefault((name, weight), []).append(i)
+    for (name, weight), indices in weight_bins.items():
+        model.vertex_groups[name].add(indices, weight, "REPLACE")
+    model.parent = rig
+    model.modifiers.new("Deform", "ARMATURE").object = rig
+
+
+bind_skin(model, rig)
 scene.frame_start, scene.frame_end = 1, 145
 scene.render.fps = 24
 
@@ -1240,13 +1407,63 @@ track.name = idle.name
 track.strips.new(idle.name, 1, idle)
 track.mute = True
 rig.animation_data.action = radio_action
+
+
+def vertex_finish(name, roughness, metallic):
+    mat = bpy.data.materials.new("ST_" + name)
+    mat.use_nodes = True
+    shader = mat.node_tree.nodes.get("Principled BSDF")
+    shader.inputs["Roughness"].default_value = roughness
+    shader.inputs["Metallic"].default_value = metallic
+    color = mat.node_tree.nodes.new("ShaderNodeVertexColor")
+    color.layer_name = "Dye"
+    mat.node_tree.links.new(color.outputs["Color"], shader.inputs["Base Color"])
+    return mat
+
+
+cloth = vertex_finish("Crowd cloth", 0.7, 0.0)
+metal = vertex_finish("Crowd hardware", 0.4, 0.55)
+
+
+def dye_workwear(mesh):
+    # One opaque palette at long range, an additional metallic finish in the
+    # middle distance. Both keep the illuminated visor on its own surface.
+    mesh.materials.append(cloth)
+    mesh.materials.append(materials[light])
+    if lod == 1:
+        mesh.materials.append(metal)
+    slots = []
+    palette = []
+    for f, m in zip(faces, ids):
+        hard = m in (steel, brass, charcoal, glass)
+        slots.append(1 if m == light else (2 if lod == 1 and hard else 0))
+        palette.extend([materials[m].diffuse_color[:]] * len(f))
+    mesh.polygons.foreach_set("material_index", np.array(slots, np.int32))
+    color = mesh.color_attributes.new(name="Dye", type="BYTE_COLOR", domain="CORNER")
+    color.data.foreach_set("color", np.asarray(palette, np.float32).ravel())
+
+
+# Separate skeletons keep the collections independently selectable at
+# export. Both reference the same named actions and have identical rests.
+for lod in (1, 2):
+    suffix = f"_LOD{lod}"
+    collection = bpy.data.collections.new(f"LOD{lod}")
+    scene.collection.children.link(collection)
+    crowd_rig = rig.copy()
+    crowd_rig.data = rig.data.copy()
+    crowd_rig.name = rig.name + suffix
+    collection.objects.link(crowd_rig)
+    crowd_model = build_mesh(collection, suffix)
+    bind_skin(crowd_model, crowd_rig)
+    collection.hide_render = True
+    collection.hide_viewport = True
 scene.frame_set(1)
 bpy.context.view_layer.update()
 bpy.ops.object.select_all(action="DESELECT")
 os.makedirs(os.path.dirname(os.path.abspath(args.output)), exist_ok=True)
 bpy.context.preferences.filepaths.save_version = 0
 bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(args.output), compress=True)
-print("Technician", len(verts), "verts", sum(len(f) - 2 for f in faces), "triangles", flush=True)
+
 
 # Create temporary preview elements only AFTER the production .blend is saved.
 if args.preview:

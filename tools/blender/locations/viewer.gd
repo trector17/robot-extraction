@@ -14,10 +14,12 @@ const PAPER := Color("f4f1e8")
 const AQUA := Color("86e2d7")
 const Effects := preload("res://review/foundry_fx.gd")
 const SCENES := {
+	"lift": "lift_field_review", "pod": "pod_field_review",
 	"port": "rustfield_field_review", "foundry": "foundry_field_review", "annex": "annex_field_review",
 	"relay": "hub_field_review", "grid": "grid_field_review", "pilot": "pilot_field_review", "route": "bay_route_review",
 }
 const NAMES := {
+	"lift": "Pallet lift", "pod": "Link pod",
 	"port": "Container Port", "foundry": "Old Foundry", "annex": "Pump house",
 	"relay": "Pilot Bay", "grid": "Power service", "pilot": "Pilot", "route": "Bay walk",
 }
@@ -78,7 +80,7 @@ func _ready() -> void:
 	if bay == ResourceLoader.exists(_scene("port")) or not OS.get_user_data_dir().get_file().begins_with("Scrapline Art Review"):
 		_fail("Open the separate location review package.")
 		return
-	for site in (["relay", "grid", "pilot", "route"] if bay else ["port", "foundry", "annex"]):
+	for site in (["relay", "grid", "pilot", "route", "pod"] if bay else ["port", "foundry", "annex", "lift"]):
 		if ResourceLoader.exists(_scene(site)):
 			locations.append(site)
 	var args := OS.get_cmdline_user_args()
@@ -156,6 +158,10 @@ func _transition(site: String) -> void:
 	screen.queue_free()
 
 
+func _animated() -> bool:
+	return bay or location == "lift"
+
+
 func _setup_controls() -> void:
 	site_name = ("HUB" if bay else "RUSTFIELD") + "   /   " + NAMES[location].to_upper()
 	views = ["hero", "pilot", "detail"]
@@ -182,6 +188,17 @@ func _setup_controls() -> void:
 			views = ["follow", "relay", "grid", "aisle"]
 			titles = ["Follow", "Radio", "Charger", "Aisle"]
 			required_models = 5
+		"pod":
+			views = ["hero", "aisle", "visor", "controls", "hinge"]
+			titles = ["Chair", "Aisle", "Visor", "Controls", "Hinge"]
+			clips = ["Pod_Link"]
+			seconds = 0.0
+		"lift":
+			views = ["hero", "pilot", "detail", "mast", "forks"]
+			titles = ["Gantry", "Robot", "Load", "Mast", "Forks"]
+			clips = ["Pallet_Lift"]
+			required_models = 5
+			seconds = 0.0
 		"port":
 			required_models = 3
 			titles = ["Gantry", "Robot", "Pallet"]
@@ -239,10 +256,11 @@ func _open(site: String) -> bool:
 			_fail("Could not find the vent and spark positions.")
 			return false
 		effects.hide()
-	if location in ["pilot", "route"]:
+	if location in ["pilot", "route", "pod"]:
+		var pilot_asset := "seated_pilot" if location == "pod" else "pilot"
 		appearance = load(APPEARANCE)
 		for group in distances.groups:
-			if group.levels[0].get_meta("review_asset", "") == "pilot":
+			if group.levels[0].get_meta("review_asset", "") == pilot_asset:
 				pilot_levels = group.levels
 		if not appearance or pilot_levels.size() != 3:
 			_fail("Missing pilot appearance resources.")
@@ -417,12 +435,12 @@ func _refresh() -> void:
 		buttons[KEY_Y].text = "Y   " + _suit()
 	if effects:
 		buttons[KEY_X].text = "X   Effects " + ("on" if effects.visible else "off")
-	buttons[KEY_P].visible = bay or take != null or (effects and effects.visible)
+	buttons[KEY_P].visible = _animated() or take != null or (effects and effects.visible)
 	buttons[KEY_P].text = "P   Pause" if playing else ("P   Replay" if _finished() else "P   Play")
 	buttons[KEY_V].text = "V   " + ("New light" if tuned else "Base light")
 	buttons[KEY_L].text = "L   " + Distances.LABELS[distances.mode]
 	if bay:
-		light = "Bay" if alternate or (not proposed and location != "pilot") else "Task lights"
+		light = "Bay" if alternate or (not proposed and location not in ["pilot", "pod"]) else "Task lights"
 		if buttons.has(KEY_C):
 			buttons[KEY_C].text = "C   " + clip.replace("_", " ")
 	status.text = "   /   %s   /   %s   /   %s" % ["NEW ASSETS" if proposed else "ORIGINAL",
@@ -430,20 +448,24 @@ func _refresh() -> void:
 	guidance.text = "Right-drag to look   /   Wheel to zoom   /   WASD to move   /   Q & E for height   /   F fullscreen   /   Esc exit"
 	if bay and views[index] == "player" and proposed and not moved:
 		guidance.text = "Your pilot wears orange.   " + ("The mechanic wears a white helmet." if location == "grid" else "The technician in teal carries a radio.")
+	if location in ["lift", "pod"] and not moved and proposed:
+		guidance.text = "Press P to pause and use the arrows to inspect contact.   /   Home to rewind"
 	if location == "route" and not moved and proposed:
 		guidance.text = "Pilot in %s with a headset.   The technician in teal carries a radio.   The mechanic checks the charger." % _suit().to_lower()
 	if take:
-		guidance.text = "K to leave the tour   /   P to pause   /   H for a clean view   /   Space to compare" if proposed else "Tour paused   /   Space to return to the new art"
+		guidance.text = "K to leave the tour   /   P to pause   /   H for a clean view   /   Space to compare" if proposed else "Tour paused   /   K to leave the tour   /   Space to return to the new art"
 	if proposed and not playing and buttons[KEY_P].visible:
-		var current := seconds if bay or take else effects_time
-		var length := _duration() if bay or take else Effects.LOOP
+		var current := seconds if _animated() or take else effects_time
+		var length := _duration() if _animated() or take else Effects.LOOP
 		guidance.text = "%.2f / %.2f s     Left or right arrow to step one frame     /     Home to rewind     /     P to play" % [current, length]
 	light_status.text = ""
 	buttons[KEY_SPACE].text = "Space   Show original" if proposed else "Space   Show new"
 	buttons[KEY_T].text = "T   Lighting" if bay else "T   Time"
 	for key in buttons:
 		var active: bool = (key == KEY_1 + index and not moved and not take) or (key == KEY_SPACE and proposed) or (key == KEY_M and meter.visible)
-		if key in [KEY_K, KEY_V, KEY_L, KEY_G, KEY_X, KEY_C, KEY_P, KEY_Y] or (key == KEY_T and bay):
+		if key == KEY_K:
+			buttons[key].disabled = not proposed and not take
+		elif key in [KEY_V, KEY_L, KEY_G, KEY_X, KEY_C, KEY_P, KEY_Y] or (key == KEY_T and bay):
 			buttons[key].disabled = not proposed or (take and key == KEY_C)
 		active = active or (proposed and ((key == KEY_K and take) or (key == KEY_V and tuned) or (key == KEY_G and dressing)
 				or (key == KEY_X and effects.visible)))
@@ -470,6 +492,8 @@ func _select(i: int) -> void:
 		clip = "Grid_Rounds"
 		playing = views[i] == "walk"
 		seconds = 0.0 if playing else 4.25
+		stage.pose(clip, seconds)
+	elif location in ["lift", "pod"]:
 		stage.pose(clip, seconds)
 	elif location == "route":
 		playing = views[i] == "follow"
@@ -499,8 +523,8 @@ func _key(key: Key) -> void:
 		KEY_ESCAPE:
 			get_tree().quit()
 		KEY_F, KEY_F11:
-			var fullscreen := get_window().mode == Window.MODE_WINDOWED
-			Settings.set_value("window_mode", 1 if fullscreen else 0, false)
+			var fullscreen := get_window().mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]
+			Settings.set_value("window_mode", 0 if fullscreen else 1, false)
 		KEY_R:
 			_select(index)
 		KEY_H:
@@ -546,13 +570,13 @@ func _key(key: Key) -> void:
 				stage.weather.force("clear")
 			lighting.set_enabled(tuned and proposed)
 		KEY_C:
-			if clips:
+			if clips.size() > 1:
 				playing = true
 				clip = clips[(clips.find(clip) + 1) % clips.size()]
 				seconds = 0.0
 				_sample()
 		KEY_P:
-			if bay or take:
+			if _animated() or take:
 				if _finished():
 					seconds = 0.0
 					_sample()
@@ -562,10 +586,20 @@ func _key(key: Key) -> void:
 		KEY_HOME, KEY_LEFT, KEY_RIGHT:
 			if not proposed or not buttons[KEY_P].visible:
 				return
-			var change := -1.0 / 24.0 if key == KEY_LEFT else 1.0 / 24.0
+			var change := (-1.0 if key == KEY_LEFT else 1.0) / CameraTake.FPS
 			playing = false
-			if bay or take:
-				seconds = 0.0 if key == KEY_HOME else clampf(seconds + change, 0.0, _duration())
+			if _animated() or take:
+				# The last sample occupies a whole frame. Step from its
+				# actual timestamp even after the clock reaches duration.
+				var at := minf(seconds, take.last_frame()) if take else seconds
+				seconds = 0.0 if key == KEY_HOME else clampf(at + change, 0.0, _duration())
+				# Repeated steps from Home must hit the same cut as
+				# frame_index / FPS, without accumulating round-off.
+				var frame := seconds * CameraTake.FPS
+				if absf(frame - roundf(frame)) < 1e-8:
+					seconds = roundf(frame) / CameraTake.FPS
+				if take and (seconds >= take.last_frame() or is_equal_approx(seconds, take.last_frame())):
+					seconds = take.duration
 				_sample()
 			else:
 				effects_time = 0.0 if key == KEY_HOME else clampf(effects_time + change, 0.0, Effects.LOOP)
@@ -644,7 +678,7 @@ func _advance(delta: float) -> void:
 	if not take and effects and effects.visible and playing:
 		effects_time = fposmod(effects_time + delta, Effects.LOOP)
 		effects.sample(effects_time)
-	if (not bay and not take) or not playing:
+	if (not _animated() and not take) or not playing:
 		return
 	seconds += delta
 	if _finished():
@@ -665,7 +699,7 @@ func _process(delta: float) -> void:
 	if vector.length_squared() > 0.0:
 		var speed := 1.65 if bay else 4.2
 		_move(vector, speed * minf(delta, 0.10) * (2.0 if Input.is_key_pressed(KEY_SHIFT) else 1.0))
-	if proposed and ((not bay and not take) or not playing or not vector.is_zero_approx()):
+	if proposed and ((not _animated() and not take) or not playing or not vector.is_zero_approx()):
 		distances.apply(camera)
 	if distances.mode == 1 and proposed:
 		light_status.text = "Full  %d     /     Middle  %d     /     Far  %d" % distances.totals
@@ -694,13 +728,46 @@ func _verify() -> void:
 	get_tree().quit()
 
 
+func _check_pair() -> bool:
+	if location not in ["lift", "pod"]:
+		return true
+	var performers := 0
+	for group in distances.groups:
+		var player: AnimationPlayer = group.players[0]
+		if not player:
+			continue
+		if not player.has_animation(clip) or not is_equal_approx(player.get_animation(clip).length, 10.0):
+			return false
+		if player.assigned_animation != clip or not is_equal_approx(player.current_animation_position, seconds):
+			return false
+		performers += 1
+	return performers == 2
+
+
 func _check_take() -> bool:
 	_key(KEY_K)
 	if not take or not playing or not buttons[KEY_P].visible:
 		return false
 	var first := camera.transform
 	var span := take.duration
+	if location == "pod":
+		_key(KEY_HOME)
+		for frame in range(1, 56):
+			_key(KEY_RIGHT)
+			var insert := camera.transform.is_equal_approx(take.controls)
+			if not _check_pair() or insert != (frame >= 24 and frame < 54):
+				return false
+		_key(KEY_LEFT)
+		if camera.transform.is_equal_approx(take.controls):
+			return false
+		_key(KEY_LEFT)
+		if not camera.transform.is_equal_approx(take.controls):
+			return false
+		_key(KEY_HOME)
+		_key(KEY_P)
 	_advance(span * 0.5)
+	if not _check_pair():
+		return false
 	var mid := camera.transform
 	var lens := camera.fov
 	_key(KEY_SPACE)
@@ -720,6 +787,12 @@ func _check_take() -> bool:
 	_advance(span)
 	if playing or not _finished():
 		return false
+	_key(KEY_LEFT)
+	if not is_equal_approx(seconds, span - 2.0 / CameraTake.FPS):
+		return false
+	_key(KEY_RIGHT)
+	if playing or not _finished():
+		return false
 	_key(KEY_P)
 	if not playing or not is_zero_approx(seconds) or not camera.transform.is_equal_approx(first):
 		return false
@@ -727,7 +800,11 @@ func _check_take() -> bool:
 	if take or not moved:
 		return false
 	_key(KEY_K)
+	_key(KEY_SPACE)
 	_key(KEY_K)
+	if take or proposed:
+		return false
+	_key(KEY_SPACE)
 	if effects:
 		_key(KEY_X)
 	return take == null and not moved and (not effects or not effects.visible)
@@ -753,7 +830,7 @@ func _check_stage() -> bool:
 				return false
 			_key(KEY_V)
 			_key(KEY_V)
-			if not distances.check():
+			if not distances.check() or not _check_pair():
 				return false
 	for i in views.size():
 		_select(i)
@@ -772,16 +849,16 @@ func _check_stage() -> bool:
 			_key(KEY_L)
 			if not distances.check():
 				return false
-	if bay:
+	if _animated():
 		_key(KEY_L)
 		_key(KEY_L)
 		playing = true
 		_advance(0.31)
-		if not distances.check():
+		if not distances.check() or not _check_pair():
 			return false
 		_key(KEY_L)
 		_advance(0.37)
-		if not distances.check():
+		if not distances.check() or not _check_pair():
 			return false
 		_key(KEY_L)
 	if location == "grid" or location == "route":
@@ -801,14 +878,14 @@ func _check_stage() -> bool:
 		if effects.is_visible_in_tree():
 			return false
 		_key(KEY_SPACE)
-	if effects or bay:
+	if effects or _animated():
 		_key(KEY_HOME)
 		_key(KEY_RIGHT)
 		_advance(2.5)
-		if playing or not is_equal_approx(seconds if bay else effects_time, 1.0 / 24.0):
+		if playing or not is_equal_approx(seconds if _animated() else effects_time, 1.0 / 24.0):
 			return false
 		_key(KEY_LEFT)
-		if not is_zero_approx(seconds if bay else effects_time):
+		if not is_zero_approx(seconds if _animated() else effects_time):
 			return false
 	if effects:
 		_key(KEY_X)

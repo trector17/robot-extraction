@@ -1,6 +1,7 @@
 """Stage a separate, audited Rustfield layout for off-screen comparison."""
 from pathlib import Path
 import argparse
+import hashlib
 import json
 import re
 import shutil
@@ -57,8 +58,36 @@ def select(report: dict, seed: int) -> dict:
     return {"seed": seed, "poses": poses}
 
 
-def create(source: Path, out: Path, report: Path, seed: int) -> Path:
-    layout = select(json.loads(report.read_text(encoding="utf8")), seed)
+def overview(layout: dict, raw: bytes, joint: dict) -> dict:
+    """Check both placements and the optional two-site camera from the same audit."""
+    if joint["poses_sha256"] != hashlib.sha256(raw).hexdigest():
+        raise ValueError("The combined audit does not match the placement file")
+    samples = [row for row in joint["samples"] if type(row["seed"]) is int and row["seed"] == layout["seed"]]
+    if len(samples) != 1 or not samples[0]["camera"]:
+        raise ValueError("No unique shared camera on this seed")
+    row = samples[0]
+    for scene in ("foundry", "annex"):
+        pose = layout["poses"].get(scene)
+        result = row["sites"].get(REGIONS[scene])
+        if (not pose or not result or point(result["anchor"]) != pose["anchor"]
+                or result["yaw_degrees"] != pose["yaw"] or result["peer_hits"]):
+            raise ValueError("Overlapping or mismatched Foundry landmarks")
+    pairs = [r for r in row["pairs"] if {r["a"], r["b"]} == {"annex", "yard"}]
+    if len(pairs) != 1 or any(pairs[0][k] for k in ("solid_cells", "solid_lane_cells", "lane_cells")):
+        raise ValueError("Overlapping or missing Foundry reservations")
+    camera = row["camera"]
+    eye, target = point(camera["eye"]), point(camera["target"])
+    fov = camera["vertical_fov"]
+    if eye[::2] == target[::2] or type(fov) not in (float, int) or not 1 <= fov <= 120:
+        raise ValueError("Invalid overview lens or direction")
+    return {"eye": eye, "target": target, "fov": fov}
+
+
+def create(source: Path, out: Path, report: Path, seed: int, joint: Path | None = None) -> Path:
+    raw = report.read_bytes()
+    layout = select(json.loads(raw), seed)
+    if joint:
+        layout["overview"] = overview(layout, raw, json.loads(joint.read_bytes()))
 
     def apply_layout(game: Path) -> None:
         stage = game / "tests/visual/rustfield_field_review.gd"
@@ -81,5 +110,6 @@ if __name__ == "__main__":
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--report", required=True, type=Path)
     parser.add_argument("--seed", required=True, type=int)
+    parser.add_argument("--joint", type=Path, help="combined placement report for an overview camera")
     args = parser.parse_args()
-    print(create(args.source, args.out, args.report, args.seed))
+    print(create(args.source, args.out, args.report, args.seed, args.joint))

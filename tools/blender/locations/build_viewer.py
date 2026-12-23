@@ -23,6 +23,10 @@ SCENES = {
     "rustfield": ("port_ground", "foundry_field_review", "annex_field_review"),
     "hub": ("grid_field_review", "pilot_field_review", "bay_route_review"),
 }
+MECHANISMS = {
+    "rustfield": ("lift_field_review", ("yard_lift_rig", "salvage_pallet_rig")),
+    "hub": ("pod_field_review", ("link_chair", "seated_pilot")),
+}
 PRODUCT = {"rustfield": "Rustfield", "hub": "Pilot Bay"}
 # The preview uses the resolution/AA controls from the rendering checkout.
 # These are staged only in a temporary copy, never in the location checkout.
@@ -84,12 +88,17 @@ def configure(root: Path, site: str, platform: str) -> None:
         shutil.copyfile(HERE.parents[2] / "tests" / "visual" / filename, root / "review" / filename)
 
 
-def stage(source: Path, root: Path, site: str, platform: str, extended: bool = False) -> None:
+def stage(source: Path, root: Path, site: str, platform: str, extended: bool = False,
+          mechanisms: bool = False) -> None:
     """Stage the location commit plus the rendering checkout's explicit file list."""
+    if mechanisms and not extended:
+        raise ValueError("The machinery study needs the extended locations")
     root.mkdir()
     scenes = [site + "_field_review"]
     if extended:
         scenes.extend(SCENES[site])
+    if mechanisms:
+        scenes.append(MECHANISMS[site][0])
     files = [f"tests/visual/{name}.{ext}" for name in scenes for ext in ("gd", "tscn", "gd.uid")]
     if extended and site == "hub":
         files.extend(("tests/visual/pilot_appearance.gd", "tests/visual/pilot_appearance.gd.uid"))
@@ -104,8 +113,12 @@ def stage(source: Path, root: Path, site: str, platform: str, extended: bool = F
     configure(root, site, platform)
 
 
-def inputs(models: Path, site: str, extended: bool) -> list[Path]:
+def inputs(models: Path, site: str, extended: bool, mechanisms: bool = False) -> list[Path]:
     names = ART[site] + (EXTRAS[site] if extended else ())
+    if mechanisms:
+        if not extended:
+            raise ValueError("The machinery study needs the extended locations")
+        names += MECHANISMS[site][1]
     paths = [models / (name + suffix + ".glb") for name in names for suffix in ("", "_lod1", "_lod2")]
     if extended and site == "rustfield":
         paths.append(models / "apron.png")
@@ -116,9 +129,9 @@ def inputs(models: Path, site: str, extended: bool) -> list[Path]:
 
 
 def export(source: Path, models: Path, site: str, out: Path, platform: str,
-           godot: str, extended: bool = False) -> Path:
+           godot: str, extended: bool = False, mechanisms: bool = False) -> Path:
     source, models, out = source.resolve(), models.resolve(), out.resolve()
-    paths = inputs(models, site, extended)
+    paths = inputs(models, site, extended, mechanisms)
     if any(out.is_relative_to(p) for p in (source, HERE.parents[2], models)) or any(
             (p / "project.godot").is_file() for p in [out, *out.parents]):
         raise ValueError("Choose a fresh output directory outside both projects and the GLB directory")
@@ -129,7 +142,7 @@ def export(source: Path, models: Path, site: str, out: Path, platform: str,
         raise FileExistsError("Review files already exist. Choose a fresh output directory")
     with tempfile.TemporaryDirectory(prefix="field-review-") as staging_dir:
         root = Path(staging_dir) / "game"
-        stage(source, root, site, platform, extended)
+        stage(source, root, site, platform, extended, mechanisms)
         program = root.parent / target.name
         for command in (["--import"], ["--export-release", "Art Review", str(program)]):
             proc = subprocess.run([godot, "--headless", "--path", str(root), *command],
@@ -156,12 +169,13 @@ def main() -> None:
     parser.add_argument("--source", required=True, type=Path, help="game checkout containing the committed field scene")
     parser.add_argument("--models", required=True, type=Path, help="directory with the external full, middle and far GLBs")
     parser.add_argument("--out", required=True, type=Path)
-    parser.add_argument("--extended", action="store_true", help="include all studies for this site")
+    parser.add_argument("--extended", action="store_true", help="include all core studies for this site")
+    parser.add_argument("--mechanisms", action="store_true", help="add the lift or link pod to the extended studies")
     parser.add_argument("--godot", default="godot")
     parser.add_argument("--platform", choices=("Windows Desktop", "Linux"), default="Windows Desktop")
     args = parser.parse_args()
     print(export(args.source.resolve(), args.models.resolve(), args.site, args.out.resolve(),
-                 args.platform, args.godot, args.extended))
+                 args.platform, args.godot, args.extended or args.mechanisms, args.mechanisms))
 
 
 if __name__ == "__main__":

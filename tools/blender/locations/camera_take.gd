@@ -2,7 +2,8 @@ extends RefCounted
 ## The off-screen recorder and real-time viewer sample the same shot in seconds.
 ## Stage animation is manual. There is no second clock or physics dependency.
 
-const FRAMES := {"port": 144, "foundry": 144, "annex": 216, "relay": 144, "grid": 222, "pilot": 192, "route": 336}
+const FRAMES := {"port": 144, "foundry": 144, "annex": 216, "relay": 144, "grid": 222, "pilot": 192, "route": 336,
+	"pod": 240, "lift": 240}
 const FPS := 24.0
 var stage: Variant
 var effects: Variant
@@ -13,6 +14,8 @@ var start: Transform3D
 var finish: Transform3D
 var lens_start: float
 var lens_finish: float
+var controls: Transform3D
+var controls_fov: float
 
 
 func _init(scene: Variant, site: String, fx: Node3D) -> void:
@@ -26,17 +29,27 @@ func _init(scene: Variant, site: String, fx: Node3D) -> void:
 	match location:
 		"foundry":
 			effects.show()
-		"grid", "pilot":
-			stage.set_view("walk" if location == "grid" else "medium")
-			start = camera.transform
-			lens_start = camera.fov
-			stage.set_view("meter" if location == "grid" else "portrait")
-			finish = camera.transform
-			lens_finish = camera.fov
+		"grid": _between("walk", "meter")
+		"pilot": _between("medium", "portrait")
+		"pod":
+			stage.set_view("controls")
+			controls = camera.transform
+			controls_fov = camera.fov
+			_between("hero", "visor")
+		"lift": _between("hero", "detail")
 		"relay":
 			stage.set_view("radio")
 		"route":
 			stage.set_view("follow")
+
+
+func _between(first: String, last: String) -> void:
+	stage.set_view(first)
+	start = camera.transform
+	lens_start = camera.fov
+	stage.set_view(last)
+	finish = camera.transform
+	lens_finish = camera.fov
 
 
 func _aim(eye: Vector3, target: Vector3, fov: float) -> void:
@@ -45,10 +58,14 @@ func _aim(eye: Vector3, target: Vector3, fov: float) -> void:
 	camera.fov = fov
 
 
+func last_frame() -> float:
+	return duration - 1.0 / FPS
+
+
 func sample(elapsed: float) -> void:
 	# Clamp to the final recorded sample. The following 1/24 s is its hold.
-	var time := clampf(elapsed, 0.0, duration - 1.0 / FPS)
-	var t := time / (duration - 1.0 / FPS)
+	var time := clampf(elapsed, 0.0, last_frame())
+	var t := time / last_frame()
 	var u := smoothstep(-0.2, 1.2, t)
 	match location:
 		"port":
@@ -70,11 +87,30 @@ func sample(elapsed: float) -> void:
 			_aim(eye, target, 36.2 + approach * 28.0)
 		"relay":
 			stage.pose("Radio_Check", time)
-		"grid", "pilot":
-			var weight := smoothstep(0.80, 4.25, time) - smoothstep(5.52, 8.57, time)
-			if location == "pilot":
-				weight = smoothstep(0.0, 0.92, t)
-			stage.pose("Grid_Rounds" if location == "grid" else "Preflight", time)
+		"grid", "pilot", "pod", "lift":
+			var weight := 0.0
+			match location:
+				"grid":
+					weight = smoothstep(0.80, 4.25, time) - smoothstep(5.52, 8.57, time)
+					stage.pose("Grid_Rounds", time)
+				"pilot":
+					weight = smoothstep(0.0, 0.92, t)
+					stage.pose("Preflight", time)
+				"pod":
+					stage.pose("Pod_Link", time)
+					# Cut to the finger as it pushes the switch. The 10 mm
+					# travel would otherwise be lost in the full-body view.
+					if time >= 1.0 and time < 2.25:
+						camera.transform = controls
+						camera.fov = controls_fov + 2.0 - 2.5 * smoothstep(0.75, 2.5, time)
+						return
+					if time < 1.0:
+						weight = 0.16 * smoothstep(-0.25, 1.4, time)
+					else:
+						weight = 0.81 + 0.19 * smoothstep(2.13, 4.25, time) - smoothstep(5.87, 9.83, time)
+				"lift":
+					weight = smoothstep(-0.6, 4.36, time) - smoothstep(5.51, 10.44, time)
+					stage.pose("Pallet_Lift", time)
 			camera.transform = start.interpolate_with(finish, weight)
 			camera.fov = lerpf(lens_start, lens_finish, weight)
 		"route":

@@ -58,6 +58,9 @@ func _capture() -> void:
 		return
 	var original_robot: Transform3D = stage.robot.global_transform
 	stage.models.global_transform = move_by * stage.models.global_transform
+	if session == "overview":
+		await _overview()
+		return
 	for i in views.size():
 		if (focus and views[i] not in focus) or (not focus and i > 1):
 			continue
@@ -70,4 +73,56 @@ func _capture() -> void:
 		await _save(views[i] + "-before", 2)
 		_key(KEY_SPACE)
 		await _save(views[i] + "-lit", 2)
+	get_tree().quit()
+
+
+func _overview() -> void:
+	# A wide shot, with the two full-detail proposals sharing
+	# a generated map. The existing review scenes stay independent.
+	if location != "foundry" or not layout.has("overview") or not layout.poses.has("annex"):
+		_fail("Prepare a combined report with --joint and choose --location=foundry.")
+		return
+	var resolution := get_window().size
+	if resolution.x * 9 != resolution.y * 16:
+		_fail("Use a 16:9 window for the joint camera.")
+		return
+	var annex: Dictionary = layout.poses.annex
+	var centre := Vector3.ZERO
+	for landmark in stage.info.landmarks:
+		if landmark.name == "Old Foundry":
+			centre = landmark.pos
+			break
+	var original: Vector3 = centre + preload("res://tests/visual/annex_field_review.gd").DISTRICT_OFFSET
+	if original.distance_to(_point(annex.original)) > 0.001:
+		_fail("Pump house landmark changed. Regenerate the audits.")
+		return
+	var mark := original if annex.source == "fixed" else centre + _point(annex.offset)
+	if mark.distance_to(_point(annex.anchor)) > 0.001:
+		_fail("Pump house mark disagrees with the audit.")
+		return
+	var shell: Node3D = stage.load_model(models.path_join("foundry_annex.glb"))
+	if not shell:
+		_fail("Provide the full pump house export.")
+		return
+	lighting.set_enabled(false)
+	shell.name = "foundry_annex"
+	stage.models.add_child(shell)
+	shell.global_transform = Transform3D(Basis(Vector3.UP, PI + deg_to_rad(float(annex.yaw))), mark)
+	stage.robot.hide()
+	var shot: Dictionary = layout.overview
+	camera.global_position = _point(shot.eye)
+	camera.look_at(_point(shot.target))
+	camera.fov = shot.fov
+	lighting.set_enabled(true)
+	print("OVERVIEW ", int(layout.seed), " pump house ", mark, " camera ", shot)
+	for period in ["day", "evening"]:
+		if period == "evening":
+			_key(KEY_T)
+		_key(KEY_SPACE)
+		await _save(period + "-before", 2)
+		_key(KEY_SPACE)
+		_key(KEY_V)
+		await _save(period + "-art", 2)
+		_key(KEY_V)
+		await _save(period + "-lit", 2)
 	get_tree().quit()

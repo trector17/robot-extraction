@@ -95,6 +95,41 @@ class ExportTests(unittest.TestCase):
             review.stage(self.source, self.work / "game", "hub", "Linux", True)
         self.assertNotIn("review", [item.name for item in self.source.iterdir()])
 
+    def test_opt_in_mechanisms(self):
+        for site, (scene, models) in review.MECHANISMS.items():
+            folder = self.work / (site + "-models")
+            folder.mkdir()
+            for name in review.ART[site] + review.EXTRAS[site] + tuple(models):
+                for suffix in ("", "_lod1", "_lod2"):
+                    (folder / (name + suffix + ".glb")).touch()
+            if site == "rustfield":
+                (folder / "apron.png").touch()
+            with self.assertRaises(ValueError):
+                review.inputs(folder, site, False, True)
+            core = review.inputs(folder, site, True)
+            all_files = review.inputs(folder, site, True, True)
+            self.assertEqual(len(all_files), len(core) + 6)
+            self.assertEqual(set(all_files) - set(core),
+                             {folder / (name + suffix + ".glb") for name in models
+                              for suffix in ("", "_lod1", "_lod2")})
+            (folder / (models[0] + "_lod2.glb")).unlink()
+            with self.assertRaises(FileNotFoundError):
+                review.inputs(folder, site, True, True)
+            self.assertEqual(review.inputs(folder, site, True), core)
+            self.assertNotIn(scene, review.SCENES[site])
+
+    def test_mechanism_snapshot(self):
+        def snapshot(args, **_kwargs):
+            included = args[args.index("--") + 1:]
+            for suffix in ("gd", "gd.uid", "tscn"):
+                self.assertIn("tests/visual/pod_field_review." + suffix, included)
+            self.assertNotIn("tests/visual/lift_field_review.gd", included)
+            with zipfile.ZipFile(args[args.index("-o") + 1], "w") as archive:
+                for filename in ("project.godot", "export_presets.cfg"):
+                    archive.write(self.source / filename, filename)
+        with patch.object(review.subprocess, "run", side_effect=snapshot):
+            prepare(self.source, self.work / "with-pod", "hub", mechanisms=True)
+
     def test_port_uses_all_three_levels_and_apron(self):
         for stem in review.ART["rustfield"] + review.EXTRAS["rustfield"]:
             for suffix in ("", "_lod1", "_lod2"):
@@ -126,7 +161,7 @@ class ExportTests(unittest.TestCase):
         self.assertFalse((self.source / "temp").exists())
 
     def test_capture_scripts_stay_in_a_disposable_project(self):
-        def stage(_source, game, _site, _platform, _extended):
+        def stage(_source, game, _site, _platform, _extended, _mechanisms):
             (game / "review").mkdir(parents=True)
             (game.parent / "resources.zip").write_bytes(b"temporary")
 
@@ -140,7 +175,7 @@ class ExportTests(unittest.TestCase):
         out = self.work / "capture"
         before = set(self.work.iterdir())
 
-        def fail(_source, game, _site, _platform, _extended):
+        def fail(_source, game, _site, _platform, _extended, _mechanisms):
             game.mkdir()
             (game.parent / "resources.zip").write_bytes(b"incomplete")
             raise RuntimeError("missing companion scene")

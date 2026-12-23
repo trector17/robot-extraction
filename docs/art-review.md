@@ -140,9 +140,37 @@ Two shadowless MultiMesh batches share one generated noise texture for the cloud
 
 The motion assumes fixed model transforms and a level apron at local Y = 0. It has no gameplay, damage or collision hooks. Recreate the effect after changing the preset or moving the props. Check the full cycle across all presets without external models with `godot --headless --path . res://tests/foundry_fx_test.tscn`.
 
+## Extended model measurement
+
+The full review set has ten Rustfield and seven Pilot Bay model sets. This
+includes both static and rigged versions of the lift and pallet, plus
+standing and seated pilot rigs. These totals count one copy of **every**
+variant. No individual review scene displays this whole set.
+
+| Godot 4.8 import of 51 GLBs | Materials | Textures | Decoded image bytes |
+| --- | ---: | ---: | ---: |
+| Independent imports | 355 | 298 | 780,349,440 |
+| Shared | 130 | 73 | 158,932,992 |
+| Shared with mipmaps | 130 | 73 | 211,910,190 |
+
+| One instance per variant | Surfaces | Vertex records | Triangles |
+| --- | ---: | ---: | ---: |
+| Near | 177 | 669,418 | 534,676 |
+| Middle | 97 | 172,970 | 130,680 |
+| Far | 81 | 79,461 | 56,084 |
+
+With [the shared-image packer](../tools/blender/README.md), the same GLBs
+and images take 113,143,731 bytes on disk, down from 389,373,908 bytes.
+These figures exclude the separate apron mask. Re-run the resource check
+on the self-contained GLBs when a source changes. Use a fresh editor
+import to validate the packed set.
+
 ## Compare the art at the game locations
 
 The [location viewer and capture guide](../tools/blender/locations/README.md)
 covers the generated Container Port, both Old Foundry studies, the Pilot Bay
-stations, the pilot comparison and the combined character walk. It includes
-the model list, controls, matched lighting passes and output checks.
+stations, the pilot comparison and the combined character walk. Add
+`--mechanisms` for a forklift lifting a pallet and an occupied link pod.
+Each takes ten seconds. The optional viewer and the off-screen recorder
+share a camera path per location. Press **K** to play it, **P** to pause
+and the left or right arrow to step one frame.

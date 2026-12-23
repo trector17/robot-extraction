@@ -28,14 +28,25 @@ For the port, copy the RGBA `apron.png` mask from the ground generator too.
 | Rustfield | Container Port | yard_lift, salvage_pallet, freight, breakers_heap, dock_weeds |
 | Rustfield | Old Foundry | yard_wreck, pipe_skid |
 | Rustfield | Pump house | foundry_annex |
+| Rustfield | Pallet lift | yard_lift_rig, salvage_pallet_rig and all Container Port inputs |
 | Hub | Pilot Bay relay | shift_tech, relay_bench |
 | Hub | Power service | grid_mechanic, charge_post |
 | Hub | Pilot | pilot |
-| Hub | Bay walk | Reuses all five hub models |
+| Hub | Bay walk | Reuses the five standing crew and equipment models |
+| Hub | Link pod | link_chair, seated_pilot |
+
+Use `--extended` for the three static Rustfield studies and four hub studies.
+Use `--mechanisms` to include those studies plus the rigged lift and occupied
+link pod. The lift replaces its two static counterparts in a separate copy of
+the port. The link pod replaces only the occupied chair at mark 05 during
+the proposal. Both scenes seek two separate ten-second clips from one clock,
+including at middle and far detail. Keep both sets of models in each site’s
+review folder.
 
 The extended hub build also needs the colour study in
 `tests/visual/pilot_appearance.gd` from the hub checkout. Choose a checkout
-that includes this helper and its Godot UID.
+that includes this helper and its Godot UID. The pod also requires the
+seated version of the colour helper for its separate skin binding.
 
 ## Make a private Windows review
 
@@ -51,12 +62,12 @@ archive or release page is modified.
 tools=tools/blender/locations
 models=/tmp/scrapline-models
 out=/tmp/scrapline-viewer
-python3 "$tools/build_viewer.py" --site rustfield --source ../rustfield --extended --models "$models" --out "$out"
-python3 "$tools/build_viewer.py" --site hub --source ../hub --extended --models "$models" --out "$out"
+python3 "$tools/build_viewer.py" --site rustfield --source ../rustfield --mechanisms --models "$models" --out "$out"
+python3 "$tools/build_viewer.py" --site hub --source ../hub --mechanisms --models "$models" --out "$out"
 (cd "$tools" && python3 -m unittest test_build_viewer.py test_prepare_placement.py)
 ```
 
-Without `--extended`, each viewer includes only its first location and the
+Without either flag each viewer includes only its first location and the
 original three port models or two relay models. The optional Linux target
 uses `--platform Linux` in a separate output folder. For distribution, include
 Godot's license, third-party notices and the font license from
@@ -84,7 +95,7 @@ the GPU. Also inspect the off-screen output before distributing a build.
 
 | Input | Action |
 | --- | --- |
-| Location name, F1–F4 or Tab | Jump to a location or advance to the next one. Rustfield has three locations. The hub has four. |
+| Location name, F1–F5 or Tab | Jump to a location or advance to the next one. In the full build, F4 opens the lift in Rustfield and F5 opens the link pod in the hub. |
 | 1–5 | Change camera. The robot shot holds a fixed shoulder offset. The pilot views at the two stations show the current avatar. |
 | Space | Compare the staged original and the proposal at the same camera position. The bay walk freezes when the original is shown. |
 | Graphics menu | Change quality, resolution or screen-space edge smoothing. The label shows the 3D pixel dimensions. Changing quality reloads the scene. |
@@ -93,7 +104,7 @@ the GPU. Also inspect the off-screen output before distributing a build.
 | T | Switch Rustfield between 15:15 and 17:45 or toggle the hub's local lamps. |
 | G, X | Hide the port apron treatment or run the Old Foundry effects loop. Each is available only at its location. |
 | L | Cycle full, adaptive, middle and far detail. Adaptive uses 12 m and 32 m with a 0.5 m margin in each direction. |
-| Y | In Pilot or Bay walk, cycle orange, navy, moss and bone. The three additional looks use the character creator's skin, hair and jacket colours. |
+| Y | In Pilot, Bay walk or Link pod, cycle orange, navy, moss and bone. The three additional looks use the character creator's skin, hair and jacket colours. |
 | C, P | Change the individual character's clip or pause and resume. P replays a finished crossing and also pauses active foundry effects. Camera 4 starts the mechanic's rounds. |
 | Left, Right, Home | Pause and step the visible action by 1/24 second, or rewind. |
 | M | Show or close the frame sample panel. |
@@ -144,6 +155,11 @@ xvfb-run -a -s "-screen 0 1920x1080x24" godot --path "$stage/game" --audio-drive
   --gfx=high --models=/tmp/scrapline-models --location=foundry --session=plates --dest=/tmp/foundry-stills
 ```
 
+Add `--mechanisms` to `prepare_capture.py` for the complete set. Use
+`--location=lift` for the gantry, robot, profile, mast and fork views
+(`hero,pilot,detail,mast,forks`). Use `--location=pod` for the chair,
+row, optics, switch and mast (`hero,aisle,visor,controls,hinge`).
+
 Use a fresh or empty directory for each session. For the hub repeat with a
 different staging directory, `--site hub` and the hub source checkout.
 
@@ -152,7 +168,7 @@ different staging directory, `--site hub` and the hub source checkout.
 | `plates` | Matched original, models with base lighting, and tuned views. The port adds a bare apron, the service yard an effects frame, and the hub a pass without local task lamps. Use `--focus=hero,detail` to select cameras. |
 | `levels` | Full, middle and far from the first two cameras. Use `--focus` to override the cameras. |
 | `stills` | Tuned views at the requested resolution. Use `--focus` to select cameras and `--smaa` to turn on screen-space smoothing. |
-| `palettes` | Navy, moss and bone on the pilot, under the same lights and at the same time as `stills`. Requires Pilot or Bay walk. |
+| `palettes` | Navy, moss and bone on the pilot, under the same lights and at the same time as `stills`. Requires Pilot, Bay walk or Link pod. |
 | `ui` | Each camera with viewer controls visible. Use `--focus` to select cameras. |
 | `meter` | Wait for a frame report and save the controls and result on the first camera or each selected by `--focus`. |
 | `effects` | Only the Old Foundry effects pass at 2.22 seconds. |
@@ -161,7 +177,8 @@ different staging directory, `--site hub` and the hub source checkout.
 
 The port, service yard and radio takes each run for six seconds. The pump
 house runs for nine seconds, the inspection for 9.25 seconds, the pilot
-close-up for eight seconds and the walk for 14 seconds. Encode a take
+close-up for eight seconds and the walk for 14 seconds. The lift and link
+pod each produce 240 frames over ten seconds. Encode a take
 outside the project with a tool such as FFmpeg.
 
 ```sh
@@ -201,6 +218,31 @@ Use a fresh local audit. The recorder checks the resulting coordinates.
 It cannot detect every change to the map without a fresh physics search.
 The three studies are independent. Passing the straight corridor check
 does not guarantee clear sightlines, turns or a route to an extraction.
+
+### Frame both Old Foundry studies together
+
+The optional joint audit in the Rustfield checkout can identify a shared
+16:9 camera for the yard and pump house. Use the exact `--sightlines` file
+that supplied its poses. The recorder verifies that file’s hash, both
+placements, shared reservations and a finite camera with a valid lens.
+A passing view does not certify vehicle access.
+
+```sh
+stage=/tmp/scrapline-joint-13371337
+export XDG_DATA_HOME="$(mktemp -d)"
+python3 tools/blender/locations/prepare_placement.py --source ../rustfield --out "$stage" \
+  --report /tmp/placement.json --joint /tmp/joint.json --seed 13371337
+godot --headless --path "$stage/game" --import
+xvfb-run -a -s "-screen 0 1920x1080x24" godot --path "$stage/game" --audio-driver Dummy \
+  --windowed --resolution 1920x1080 --rendering-driver vulkan res://review/placement.tscn -- \
+  --gfx=high --models=/tmp/scrapline-models --location=foundry --session=overview --dest=/tmp/foundry-joint
+```
+
+The six frames compare the original, artwork under the base sky, and tuned
+lighting at 15:15 and 17:45. The generator runs once. Both full-detail
+groups appear in the same world with the robot hidden. In the reference
+audit the shared camera was also available on seed 20417. Each seed needs
+its own temporary directory and empty destination.
 
 ## Interpretation
 

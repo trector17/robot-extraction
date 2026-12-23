@@ -1,11 +1,12 @@
 """Exercise the boundary between the phase 3 audit and off-screen captures."""
+import hashlib
 import json
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
 
-from prepare_placement import create, select
+from prepare_placement import create, overview, select
 
 
 class PlacementTests(unittest.TestCase):
@@ -59,6 +60,29 @@ class PlacementTests(unittest.TestCase):
         self.report["samples"].append(self.row)
         with self.assertRaises(ValueError):
             select(self.report, 9137)
+
+    def test_combined_camera(self):
+        raw = b"original poses"
+        camera = {"eye": [-314.111, 6, -101.858], "target": [-305.903, 2.42, -79.305], "vertical_fov": 40}
+        both = {"a": "yard", "b": "annex", "lane_cells": 0, "solid_cells": 0, "solid_lane_cells": 0}
+        site = {"anchor": [2, 0, 6], "yaw_degrees": 90, "peer_hits": []}
+        sample = {"seed": 42, "camera": camera, "pairs": [both], "sites": {"yard": site, "annex": site}}
+        joint = {"poses_sha256": hashlib.sha256(raw).hexdigest(), "samples": [sample]}
+        pose = {"anchor": [2, 0, 6], "yaw": 90}
+        layout = {"seed": 42, "poses": {"annex": pose, "foundry": pose}}
+        self.assertEqual(overview(layout, raw, joint),
+                         {"eye": camera["eye"], "target": camera["target"], "fov": 40})
+        with self.assertRaises(ValueError):
+            overview(layout, raw + b" ", joint)
+        for record, key, invalid in [
+            (sample, "camera", {}), (sample, "pairs", []), (sample, "seed", 41),
+            (site, "peer_hits", ["wall"]), (site, "yaw_degrees", 0), (site, "anchor", [1, 0, 6]),
+            (both, "solid_cells", 1), (both, "lane_cells", 1), (both, "solid_lane_cells", 1),
+            (camera, "eye", [1, float("inf"), 0]), (camera, "eye", camera["target"]),
+            (camera, "vertical_fov", float("nan")), (camera, "vertical_fov", 0),
+        ]:
+            with self.subTest(key=key), patch.dict(record, {key: invalid}), self.assertRaises(ValueError):
+                overview(layout, raw, joint)
 
     def test_staging_is_transactional(self):
         def stage(_source, game, *_args):

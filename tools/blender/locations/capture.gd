@@ -66,6 +66,10 @@ func _freeze() -> void:
 		"grid": stage.pose("Grid_Rounds", 4.25)
 		"pilot": stage.pose("Preflight", 1.5)
 		"route": stage.seek_route(stage.cue(views[index]))
+		"lift": stage.pose("Pallet_Lift", 1.10 if views[index] == "forks" else 4.75)
+		"pod":
+			var cue := {"aisle": 0.0, "hero": 2.65, "visor": 1.75, "controls": 1.5, "hinge": 4.5}
+			stage.pose("Pod_Link", cue[views[index]])
 	distances.apply(camera)
 
 
@@ -104,9 +108,8 @@ func _plates(period: String) -> void:
 func _capture() -> void:
 	for i in 2:
 		await RenderingServer.frame_post_draw
-	var viewport := get_viewport()
 	print("CAPTURE ", location, " / ", PostFX.quality(), " / ", Settings.SCREEN_AA_LEVELS[Settings.get_value("screen_aa")],
-		" / 3D pixels ", (Vector2(get_window().size) * viewport.scaling_3d_scale).round())
+		" / 3D pixels ", Vector2(Settings.world_pixels(get_window())))
 	match session:
 		"plates":
 			for period in (["bay"] if bay else ["day", "evening"]):
@@ -153,7 +156,7 @@ func _capture() -> void:
 					_key(KEY_M)
 		"stills", "palettes":
 			if session == "palettes" and not appearance:
-				_fail("Use the pilot or route location to inspect colours.")
+				_fail("Use the pilot, route or pod location to inspect colours.")
 				return
 			for i in views.size():
 				if focus and views[i] not in focus:

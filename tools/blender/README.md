@@ -69,6 +69,29 @@ in the centre and the mechanic stands on the right. The camera frames the
 evaluated meshes at frame 56. Omit `--render` to save only the scene.
 On builds with OpenImageDenoise, add `--denoise` for the final image.
 
+### Render the lifting and pod sequences
+
+Use the [location guide](locations/README.md) for the matching Godot scenes.
+Build the rigged versions from the Rustfield and Pilot Bay checkouts. Place
+`yard_lift_rig.blend`, `salvage_pallet_rig.blend`, `link_chair.blend` and
+`seated_pilot.blend` in the same asset folder.
+
+```sh
+for pair in lift pod
+do
+  blender -b --factory-startup -t 2 --disable-autoexec --python-exit-code 1 \
+    -P tools/blender/paired_studio.py -- --assets /tmp/art --set "$pair" \
+    --output "/tmp/review/$pair.blend" --render "/tmp/review/$pair.png"
+done
+```
+
+Each scene preserves two independent actions and uses the authored floor
+marks. The lift holds its load at frame 190 at 40 fps. The pod defaults to
+frame 42 at 24 fps, during the first press. Choose an integer `--frame` to
+inspect another pose. The ten-second loops omit their duplicate final frame
+during playback. The studio checks that each rig moves and that the clips
+cover the expected interval. Omit `--render` to save just the editable scene.
+
 ## Validation and rollout
 
 ```sh

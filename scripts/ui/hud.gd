@@ -88,6 +88,20 @@ const LOG_LOOT_WORDS := ["scrap", "stowed", "salvage", "loot", "cache", "crate",
 const PART_TAGS := {"chassis": "CHASSIS", "legs": "LEGS", "weapon_l": "L ARM", "weapon_r": "R ARM", "core": "CORE"}
 
 var player: PlayerRobot
+## Per-frame cache so _process only touches the engine when a value changed.
+var _sev_cache: Dictionary = {}     # slot -> [hp, max_hp, destroyed, severity]
+var _heat_text: String = ""
+var _heat_col: Color = Color(-1, -1, -1)
+var _heat_val: float = -1.0
+var _cargo_sig: Array = []
+var _cargo_t: float = 0.0
+var _last_center: String = "\u0001"  # center_text last split into the two banner lines
+var _banner_key: Array = []
+var _banner_t: float = 0.0
+var _fx_static: float = -1.0
+var _fx_red: float = -1.0
+var _fx_hurt: float = -1.0
+var _fx_boot: float = -1.0
 var fx: FxDirector
 var reticle: Reticle
 var scan_card: ScanCard  # C31: enemy part card beside the crosshair (scripts/ui/scan_card.gd)
@@ -399,7 +413,8 @@ func _build() -> void:
 		settings.changed.connect(func(k: String) -> void:
 			_apply_settings()
 			if k == "text_scale" or k == "*":
-				A11y.scale_text(self))
+				A11y.scale_text(self)
+				_banner_key = [])  # scale_text resets the banner fonts: re-place them
 	_apply_settings()
 	A11y.scale_text(self)  # C55: Settings > Accessibility > Text size
 
@@ -446,7 +461,9 @@ func _build_part_rows() -> void:
 		row.add_child(bar)
 		row.add_child(pct)
 		part_list_box.add_child(row)
-		part_rows[slot] = {"bar": bar, "label": tag, "row": row, "flash": 0.0, "tag": tag, "pct": pct}
+		# c_*: last values pushed to the engine, so _process only touches a node on change.
+		part_rows[slot] = {"bar": bar, "label": tag, "row": row, "flash": 0.0, "tag": tag, "pct": pct,
+			"c_ratio": -1.0, "c_dead": null, "c_sev": -1.0, "c_flash_on": false}
 
 
 func _on_player_refitted() -> void:
@@ -898,7 +915,7 @@ func _update_reticle(delta: float) -> void:
 		if player.has_method("get_charge"):
 			charge = float(player.call("get_charge", slot))
 		var st := {"ready": ready, "ok": player.has_weapon(slot) and player.shutdown_timer <= 0.0 and not player.status.is_jammed(), "charge": charge}
-		st["damaged"] = DamageLook.severity(player, slot)  # C66: amber half for a damaged arm
+		st["damaged"] = _severity(slot)  # C66: amber half for a damaged arm
 		_fill_family_state(st, w, deg, px_per_deg, aim_dist, foe)
 		reticle.arm_state[slot] = st
 	want += spread_deg * px_per_deg
@@ -930,17 +947,18 @@ func _update_magnet_bracket(cam: Camera3D) -> void:
 ## Adds the per-weapon crosshair fields (reticle_styles.gd) for one arm.
 func _fill_family_state(st: Dictionary, w: Dictionary, spread_deg: float, px_per_deg: float, aim_dist: float, foe: Robot) -> void:
 	var fam := ReticleStyles.family_for(w)
-	var prof: Dictionary = CombatCfg.profile(w)
 	st["family"] = fam
 	st["spread_px"] = spread_deg * px_per_deg
 	var in_sight := foe != null
 	match fam:
 		"launcher":
+			var prof: Dictionary = CombatCfg.profile(w)
 			var r := float(prof.get("splash_radius", ReticleStyles.num("launcher_default_splash_m", 3.5)))
 			st["splash_px"] = rad_to_deg(atan2(r, maxf(1.0, aim_dist))) * px_per_deg
 			# Straight-flying rockets get no shell-drop ladder (C30).
 			st["drop"] = float(prof.get("gravity", 4.0)) > 0.5
 		"flame":
+			var prof: Dictionary = CombatCfg.profile(w)
 			var cone := float(prof.get("cone_deg", ReticleStyles.num("flame_default_cone_deg", 28.0)))
 			st["cone_px"] = cone * 0.5 * px_per_deg
 			var reach := float(prof.get("range", w.get("range", ReticleStyles.num("flame_default_range_m", 8.0))))
@@ -993,6 +1011,37 @@ func _aim_over_enemy(cam: Camera3D) -> bool:
 	return false
 
 
+## DamageLook.severity for one slot, recomputed only when that part's hp,
+## max hp or destroyed flag changed (the config lookups behind it are slow).
+func _severity(slot: String) -> float:
+	if not player.parts.has(slot):
+		return 0.0
+	var p: Dictionary = player.parts[slot]
+	var hp := float(p["hp"])
+	var mx := float(p["max_hp"])
+	var dead: bool = p["destroyed"]
+	var c: Array = _sev_cache.get(slot, [])
+	if c.size() == 4 and c[0] == hp and c[1] == mx and c[2] == dead:
+		return float(c[3])
+	var sev := DamageLook.severity(player, slot)
+	_sev_cache[slot] = [hp, mx, dead, sev]
+	return sev
+
+
+## Cargo line: "Cargo 3/12 cells · Haul ~120 Cr". The text is rebuilt when a cheap
+## cargo signature changes, and at most 4x a second otherwise (conditions and
+## prices can move without the counts changing).
+func _update_cargo_line(rdelta: float) -> void:
+	_cargo_t -= rdelta
+	var sig := [player.cargo_parts.size(), player.cargo_instances.size(), player.cargo_layout.size(),
+		player.cargo_attachments.size(), player.field_owned.size(), player.part_instances.size(), player.cargo_capacity]
+	if _cargo_t > 0.0 and sig == _cargo_sig:
+		return
+	_cargo_t = 0.25
+	_cargo_sig = sig
+	cargo_label.text = "Cargo %s · %s" % [player.cargo_cells_text(), HaulValue.haul_text(player)]  # C29: haul value
+
+
 ## Teach the next raid action while the player is learning the loop.
 func _update_guide(rdelta: float) -> void:
 	_guide_t -= rdelta
@@ -1030,61 +1079,92 @@ func _process(delta: float) -> void:
 		var row: Dictionary = part_rows[slot]
 		var f := maxf(0.0, float(row["flash"]) - rdelta)
 		row["flash"] = f
-		var flash_k := f / ROW_FLASH_TIME
-		var blink := 1.0 if A11y.steady() or int(f * 16.0) % 2 == 0 else 0.4
-		(row["row"] as Control).modulate = Color(1, 1, 1).lerp(Color(1.0, 0.3, 0.25) * blink, flash_k) if f > 0.0 else Color(1, 1, 1)
+		if f > 0.0:
+			var flash_k := f / ROW_FLASH_TIME
+			var blink := 1.0 if A11y.steady() or int(f * 16.0) % 2 == 0 else 0.4
+			(row["row"] as Control).modulate = Color(1, 1, 1).lerp(Color(1.0, 0.3, 0.25) * blink, flash_k)
+			row["c_flash_on"] = true
+		elif row["c_flash_on"]:
+			(row["row"] as Control).modulate = Color(1, 1, 1)
+			row["c_flash_on"] = false
 	for slot in part_rows:
 		var p: Dictionary = player.parts[slot]
 		var row: Dictionary = part_rows[slot]
-		var bar: ProgressBar = row["bar"]
+		var dead: bool = p["destroyed"]
 		var ratio := clampf(float(p["hp"]) / maxf(1.0, float(p["max_hp"])), 0.0, 1.0)
-		bar.value = ratio * 100.0
-		bar.modulate = Color(1.0, 0.25, 0.2).lerp(Color("79ead4"), ratio)
-		(row["pct"] as Label).text = "%d%%" % int(round(ratio * 100.0)) if not p["destroyed"] else "0%"
 		var tag: Label = row["label"]
-		var slot_name := String(PART_TAGS.get(slot, slot.to_upper()))
-		tag.text = slot_name + " ×" if p["destroyed"] else slot_name
-		# C66: a part past its damage threshold pulses its tag amber.
-		var tag_col := Color.WHITE
-		var sev := DamageLook.severity(player, slot)
-		if sev > 0.0:
-			tag_col = tag_col.lerp(Reticle.COL_DAMAGED, 0.55 + 0.45 * absf(sin(_damage_pulse_t * (3.0 + 4.0 * sev))))
-		tag.modulate = Color(1, 0.3, 0.3) if p["destroyed"] else tag_col
+		var sev := _severity(slot)
+		if ratio != float(row["c_ratio"]) or row["c_dead"] != dead:
+			row["c_ratio"] = ratio
+			row["c_dead"] = dead
+			var bar: ProgressBar = row["bar"]
+			bar.value = ratio * 100.0
+			bar.modulate = Color(1.0, 0.25, 0.2).lerp(Color("79ead4"), ratio)
+			(row["pct"] as Label).text = "%d%%" % int(round(ratio * 100.0)) if not dead else "0%"
+			var slot_name := String(PART_TAGS.get(slot, slot.to_upper()))
+			tag.text = slot_name + " ×" if dead else slot_name
+		# C66: a part past its damage threshold pulses its tag amber (per frame only while it pulses).
+		if dead:
+			if float(row["c_sev"]) != -2.0:
+				row["c_sev"] = -2.0
+				tag.modulate = Color(1, 0.3, 0.3)
+		elif sev > 0.0:
+			row["c_sev"] = sev
+			tag.modulate = Color.WHITE.lerp(Reticle.COL_DAMAGED, 0.55 + 0.45 * absf(sin(_damage_pulse_t * (3.0 + 4.0 * sev))))
+		elif float(row["c_sev"]) != 0.0:
+			row["c_sev"] = 0.0
+			tag.modulate = Color.WHITE
 
 	if player.heat > 1.0:
 		_heat_seen = true
 	heat_box.visible = _heat_seen or not minimal
-	heat_bar.value = player.heat
-	heat_bar.modulate = Color(1, 1, 1).lerp(Color(1, 0.3, 0.1), player.heat / 100.0)
+	if player.heat != _heat_val:
+		_heat_val = player.heat
+		heat_bar.value = player.heat
+		heat_bar.modulate = Color(1, 1, 1).lerp(Color(1, 0.3, 0.1), player.heat / 100.0)
 	var venting := player.has_method("is_venting") and bool(player.call("is_venting"))
+	var heat_text: String
+	var heat_col: Color
 	if venting:
-		heat_label.text = "VENTING  %d%%" % int(player.heat)
-		heat_label.add_theme_color_override("font_color", Color(0.5, 0.9, 1.0))
+		heat_text = "VENTING  %d%%" % int(player.heat)
+		heat_col = Color(0.5, 0.9, 1.0)
 	elif player.status.is_jammed():
-		heat_label.text = "EMP: WEAPONS JAMMED %.1fs" % player.status.emp_timer  # shock special: arms locked, legs free
-		heat_label.add_theme_color_override("font_color", Color(0.45, 0.85, 1.0))
+		heat_text = "EMP: WEAPONS JAMMED %.1fs" % player.status.emp_timer  # shock special: arms locked, legs free
+		heat_col = Color(0.45, 0.85, 1.0)
 	elif player.shutdown_timer > 0.0:
-		heat_label.text = "OVERHEAT: SHUTDOWN %.1fs" % player.shutdown_timer
-		heat_label.add_theme_color_override("font_color", Color(1, 0.3, 0.2))
+		heat_text = "OVERHEAT: SHUTDOWN %.1fs" % player.shutdown_timer
+		heat_col = Color(1, 0.3, 0.2)
 	elif player.heat >= HEAT_REDLINE:
-		heat_label.text = "HEAT %d%%  REDLINE" % int(player.heat)
-		heat_label.add_theme_color_override("font_color", Color(1, 0.55, 0.2))
+		heat_text = "HEAT %d%%  REDLINE" % int(player.heat)
+		heat_col = Color(1, 0.55, 0.2)
 	else:
-		heat_label.text = "HEAT %d%%" % int(player.heat)
-		heat_label.add_theme_color_override("font_color", Color(1, 1, 1))
+		heat_text = "HEAT %d%%" % int(player.heat)
+		heat_col = Color(1, 1, 1)
+	if heat_text != _heat_text:
+		_heat_text = heat_text
+		heat_label.text = heat_text
+	if heat_col != _heat_col:  # add_theme_color_override re-lays out and redraws the label: only on change
+		_heat_col = heat_col
+		heat_label.add_theme_color_override("font_color", heat_col)
 
-	cargo_label.text = "Cargo %s · %s" % [player.cargo_cells_text(), HaulValue.haul_text(player)]  # C29: haul value
+	_update_cargo_line(rdelta)
 	if inventory_screen != null and (player.dead or _run_over()):
 		close_inventory()
-	objective_label.text = objective_text if objective_text != "" else ("Rogue bots: %d" % enemies_left if not GameState.in_run() else "")
-	objective_label.visible = not objective_label.text.is_empty()
+	var obj := objective_text if objective_text != "" else ("Rogue bots: %d" % enemies_left if not GameState.in_run() else "")
+	if objective_label.text != obj:
+		objective_label.text = obj
+	objective_label.visible = not obj.is_empty()
 	_update_guide(rdelta)
 	prompt_label.text = player.prompt_text
 	show_log_history(InputMap.has_action(LOG_ACTION) and Input.is_action_pressed(LOG_ACTION) and not modal_open())
-	var nl := center_text.find("\n")
-	center_label.text = center_text if nl < 0 else center_text.left(nl)
-	center_sub_label.text = "" if nl < 0 else center_text.substr(nl + 1)
-	center_sub_label.visible = nl >= 0
+	if center_text != _last_center:
+		_last_center = center_text
+		var nl := center_text.find("\n")
+		center_label.text = center_text if nl < 0 else center_text.left(nl)
+		center_sub_label.text = "" if nl < 0 else center_text.substr(nl + 1)
+		center_sub_label.visible = nl >= 0
+		_banner_key = []  # new text: re-place the banner this frame
+	_banner_t -= rdelta
 	_place_banner()
 
 	# Optics damage -> sensor static. Flicker scales with chassis damage.
@@ -1104,7 +1184,10 @@ func _process(delta: float) -> void:
 		boot_label.visible = (A11y.steady() or int(Time.get_ticks_msec() / 70) % 5 != 0 or bk < 0.45) and center_text == ""  # C16: never under a banner
 	else:
 		boot_label.visible = false
-	static_mat.set_shader_parameter("intensity", clampf(maxf(maxf(force_static, boot_static), glitch + player.hit_flash * 0.25) * A11y.flash_scale(), 0.0, 1.0))  # C55
+	var st_i := clampf(maxf(maxf(force_static, boot_static), glitch + player.hit_flash * 0.25) * A11y.flash_scale(), 0.0, 1.0)  # C55
+	if st_i != _fx_static:
+		_fx_static = st_i
+		static_mat.set_shader_parameter("intensity", st_i)
 
 	# Low integrity: chassis or core under LOW_INTEGRITY.
 	integrity_critical = false
@@ -1116,10 +1199,20 @@ func _process(delta: float) -> void:
 					integrity_critical = true
 	var pulse := 0.6 if A11y.steady() else 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.008)  # C55: steady with Reduce flashing
 	warn_label.visible = integrity_critical
-	warn_label.modulate.a = (0.45 + 0.55 * pulse) * _hud_alpha
-	headset_mat.set_shader_parameter("red_pulse", pulse * 0.8 if integrity_critical else 0.0)
-	headset_mat.set_shader_parameter("hurt", _hurt * 0.6 * A11y.flash_scale())
-	headset_mat.set_shader_parameter("boot", boot_t / BOOT_TIME)
+	if integrity_critical:
+		warn_label.modulate.a = (0.45 + 0.55 * pulse) * _hud_alpha
+	var red := pulse * 0.8 if integrity_critical else 0.0
+	if red != _fx_red:
+		_fx_red = red
+		headset_mat.set_shader_parameter("red_pulse", red)
+	var hurt := _hurt * 0.6 * A11y.flash_scale()
+	if hurt != _fx_hurt:
+		_fx_hurt = hurt
+		headset_mat.set_shader_parameter("hurt", hurt)
+	var boot_k := boot_t / BOOT_TIME
+	if boot_k != _fx_boot:
+		_fx_boot = boot_k
+		headset_mat.set_shader_parameter("boot", boot_k)
 
 
 ## Banner placement. Default: big, just above the reticle (hub, ring, range).
@@ -1130,13 +1223,22 @@ func _place_banner() -> void:
 		return
 	if not banner_top_lane:
 		return
-	var vw := get_viewport().get_visible_rect().size.x
-	var half := minf(CompassStrip.DEFAULTS["strip_width"], maxf(CompassStrip.MIN_WIDTH, vw - 2.0 * CompassStrip.SIDE_CLEAR)) * 0.5
-	var top := CompassStrip.stack_end(self)
+	# Only re-place (8 anchors/offsets + 2 font overrides, each of which makes the
+	# banner redraw) when the viewport, the radio panel or the banner text changed,
+	# or 4x a second for the rest of the compass stack.
 	var radio := get_node_or_null("../HandlerRadio")
 	var rp: Control = null
 	if radio != null:
 		rp = radio.get_node_or_null("RadioPanel") as Control
+	var key := [get_viewport().get_visible_rect().size.x, rp != null and rp.visible,
+		(rp.offset_top + rp.size.y) if rp != null else 0.0]
+	if key == _banner_key and _banner_t > 0.0:
+		return
+	_banner_key = key
+	_banner_t = 0.25
+	var vw: float = key[0]
+	var half := minf(CompassStrip.DEFAULTS["strip_width"], maxf(CompassStrip.MIN_WIDTH, vw - 2.0 * CompassStrip.SIDE_CLEAR)) * 0.5
+	var top := CompassStrip.stack_end(self)
 	if rp != null and rp.visible:
 		top = maxf(top, rp.offset_top + rp.size.y + CompassStrip.GAP)
 	center_banner.anchor_left = 0.5
@@ -1147,5 +1249,7 @@ func _place_banner() -> void:
 	center_banner.offset_right = half
 	center_banner.offset_top = top
 	center_banner.offset_bottom = top
-	center_label.add_theme_font_size_override("font_size", 28)
-	center_sub_label.add_theme_font_size_override("font_size", 18)
+	if center_label.get_theme_font_size("font_size") != 28:
+		center_label.add_theme_font_size_override("font_size", 28)
+	if center_sub_label.get_theme_font_size("font_size") != 18:
+		center_sub_label.add_theme_font_size_override("font_size", 18)

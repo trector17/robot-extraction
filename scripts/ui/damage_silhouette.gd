@@ -50,6 +50,7 @@ var _t: float = 0.0
 ## against this each frame; only a change (or a live flash / critical pulse)
 ## rebuilds the canvas.
 var _drawn_key: Array = []
+var _was_flashing := false
 
 
 static func create(p: Node) -> DamageSilhouette:
@@ -112,9 +113,11 @@ func _process(delta: float) -> void:
 	# A flash or a critical pulse animates every frame; otherwise redraw only
 	# when a part's health, fit or the palette changed.
 	var pulsing := not A11y.steady() and (key[key.size() - 1] as bool)
-	if flashing or pulsing or key != _drawn_key:
+	# One more redraw on the frame the last flash ends, to clear its tint.
+	if flashing or _was_flashing or pulsing or key != _drawn_key:
 		_drawn_key = key
 		queue_redraw()
+	_was_flashing = flashing
 
 
 ## Everything _draw() reads, snapped finer than a pixel: per-slot ratio

@@ -70,6 +70,7 @@ var _pulse_t := 0.0
 ## What the last draw showed (snapped); tick() only redraws when this changes
 ## or a timed cue (marker, tag, crit, damage arc) is still animating.
 var _drawn_key: Array = []
+var _was_animating := false
 
 
 func _ready() -> void:
@@ -128,9 +129,11 @@ func tick(delta: float) -> void:
 	# redrawing every frame while it lasts; the idle cross costs nothing.
 	var animating := marker_t > 0.0 or tag_t > 0.0 or crit_t > 0.0 or magnet_a > 0.0 or not dir_indicators.is_empty()
 	var key := _state_key()
-	if animating or key != _drawn_key:
+	# One more redraw on the frame a cue ends, so its last drawn frame is cleared.
+	if animating or _was_animating or key != _drawn_key:
 		_drawn_key = key
 		queue_redraw()
+	_was_animating = animating
 
 
 ## Everything _draw() reads that Hud writes each frame, snapped finer than a

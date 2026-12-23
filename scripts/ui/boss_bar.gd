@@ -31,6 +31,7 @@ var _down_t: float = -1.0   # < 0: not counting down
 var _font: Font
 ## What the last draw showed; see _state_key().
 var _drawn_key: Array = []
+var _was_timed := false
 
 
 static func create(p: Node) -> BossBar:
@@ -87,9 +88,12 @@ func _process(delta: float) -> void:
 	# Any hit, phase change, shield tick or slam wind-up shows the same frame;
 	# a quiet bar (boss between attacks) is not rebuilt.
 	var key := _state_key()
-	if key != _drawn_key or (fight != null and (fight.winding_up() or fight.phase_flash > 0.0)):
+	var timed := fight != null and (fight.winding_up() or fight.phase_flash > 0.0)
+	# One more redraw on the frame a timed cue ends, so its last frame is cleared.
+	if key != _drawn_key or timed or _was_timed:
 		_drawn_key = key
 		queue_redraw()
+	_was_timed = timed
 
 
 ## Everything _draw() reads except the timed pulses (slam border, phase chip

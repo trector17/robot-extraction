@@ -113,6 +113,7 @@ func _build_world() -> FakeWorld:
 
 func _run() -> void:
 	print("== Director test ==")
+	EnemyDirector.cap_force_off = true   # this suite counts the whole roster (the live cap has its own test)
 	GameState.save_path = "user://director_test_save.json"
 	GameState.new_game()
 	GameState.deploying_junk = false

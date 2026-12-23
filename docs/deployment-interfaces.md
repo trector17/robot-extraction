@@ -128,6 +128,12 @@ reinforcement waves, and AI sleep for robots far from the player.
 - `alive_enemies() -> int`, `alive_rivals() -> int`
 - `on_extract_called(point: ExtractPoint, caller: Robot)`
 - `reveal_player(seconds: float)` (crate pings; gate scan only when `zones.red.one_way` is false)
+- Live cap (optional, per map in `data/mechanics/enemy_cap.json`, see `docs/raid-performance.md`): `live_cap` (-1 = off),
+  `cap_live_count()`, `reserve_left()`, `respawned_total`, `recycled_total`, `cap_recyclable(robot)`.
+  With a cap on, only `live_cap` roster bots exist at once and the rest are respawned after kills, out of sight. Bots
+  from roster entries that can be respawned carry meta `pool`. Systems that tag a roster bot as a target must set a
+  meta (`bounty`, `mission`, `event`, ...) or `always_tagged`, which keeps it from being moved. `setup()` reads
+  `cap_override` (a Dictionary set before it) over the JSON, for tests.
 
 `class_name RivalRobot extends EnemyRobot` (scripts/deploy/rival_robot.gd):
 AI pilot that roams the Red Yard, strips wrecks, searches containers, calls

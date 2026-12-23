@@ -18,3 +18,35 @@ Why: a big raid map (Rustfield, 120 bots, 20 drones, 646 containers) held about 
 - **Bots and drones:** `EnemyDirector` already puts bots beyond 140 m to sleep (no AI, no physics step). Now `Robot.sync_extras()` also switches off their walk animation and damage-look scripts while asleep; a bot that dies asleep turns them back on so it still topples. Sleeping bots stay drawn, keep their hitboxes and are still visible through the optics, hit by long shots and shown by Echo Ping. Their name tags and role icons stay hidden unless pinged (PR 244; `EnemyRobot._process` is kept on for sleepers).
 
 Tests: `tests/mesh_bake_test.tscn`.
+
+## Live bot cap (`EnemyDirector`, `data/mechanics/enemy_cap.json`)
+
+Why: the big maps spawn ~120 roster bots (plus drones) and each one costs nodes, memory and a per-frame `EnemyRobot._process` even asleep. Measured with `tests/lag_probes/fight.tscn` (headless, slow shared box): in a dense fight only ~21 of the 120 bots are awake, and the big per-bot cost (`move_and_slide` in `AIBrain._motor`, ~0.2 ms per awake bot per physics tick) is paid by awake bots only. So a cap of 50 mostly saves **nodes and memory** (about 28.3k to 21.8k nodes on Rustfield) and a little frame time in a fight; it does not change idle frame time. See "Numbers" below.
+
+How it plays (all knobs are in the JSON; a map is opt-in with `maps.<id>.enabled`, and a map without it spawns its full roster exactly as before):
+
+- **Cap:** only `live_cap` (50) roster bots exist at once. Bosses, bots at fixed `at` spots, near-extract guards and legacy `squad` entries are *fixed*: they always spawn (and count against the cap). The rest of the roster is picked at random in whole squads until the cap is full; what is left becomes the per-zone **reserve**. Red Yard and outer reserves stay in their own zone.
+- **Budget:** the reserve (times `budget_mult`, default 1.0) is all a raid can ever respawn, so a raid never spawns more bots (loot, XP) than the roster it always had. When the reserve of a zone is empty, kills there are not replaced.
+- **Respawns:** killing a roster bot books a replacement `respawn_delay` (40 to 80 s) later, and not before `first_respawn_after`. The replacement spawns at a data spawn spot 90 to 170 m from the pilot, out of the pilot's line of sight (`need_cover`), outside the drop-zone safe ring, not within `cleared_radius` of a kill from the last `cleared_hold` seconds, not crowded, and only while the live count is under the cap. If no spot qualifies it tries again on the next tick (`tick`, 2 s).
+- **Recycling (map does not empty out):** every `recycle.interval` seconds, if fewer than `near_fraction` of the cap are within `near_radius` of the pilot, one idle bot that is asleep and farther than `min_distance` is moved to a fresh out-of-sight spot in the same zone. Moving costs no budget and adds no loot. A bot is **never** moved if it is a boss, bounty / mission / event / nemesis target, `always_tagged` (hauler), a wave unit or boss add, a rival, awake, not on patrol, aware, damaged, or has a squad mate that is busy or damaged. Any bot meta outside `EnemyDirector.CAP_BENIGN_METAS` also protects it, so new tags are safe by default.
+- Reinforcement waves, boss adds and rivals do not count against the cap and are never respawned.
+
+Tests: `tests/enemy_cap_test.tscn`.
+
+### Numbers (fight probe, headless, slow shared 4-core box; trimmed mean ms per frame, two runs each, 8 s)
+
+`tests/lag_probes/fight.tscn --scene=<map> --secs=8` (fight: pilot dropped into the densest bot cluster, god mode, firing; idle: `--at=spawn --fire=0`).
+
+| Rustfield | process ms | physics ms | nodes | awake bots | bots within 60 m (fight) |
+|---|---|---|---|---|---|
+| fight, 120 bots (before) | 12.7 / 14.2 | 17.6 / 17.5 | 28.3k | 21 | 9 |
+| fight, probe thinned to 50 | 10.2 / 13.0 | 15.6 / 18.0 | 21.8k | 12 | 5 |
+| fight, live cap 50 (this change) | 11.9 / 10.2 | 9.6 / 8.0 | 21.2k | 6 | 4 |
+| idle at spawn, 120 (before) | 6.6 / 4.9 | 7.6 / 6.7 | 28.3k | 5 | |
+| idle at spawn, live cap 50 | 6.3 / 6.0 | 4.4 / 4.0 | 21.1k | 0 | |
+
+Static Docks, fight: 121 bots 10.0 ms process / 12.4 ms physics, 28.7k nodes, 9 awake (one run); live cap 50: 9.4 / 9.5 process, 7.8 / 8.3 physics, 20.2k nodes, 5 awake.
+
+Read it honestly: the cap's sure wins are about 25% fewer nodes (and the memory behind them) and no sleeping-bot upkeep; idle frame time barely moves (within the box's noise of about 1 to 2 ms), because sleeping bots are already cheap. In a fight, frame time only drops as far as the cap thins the dense cluster you happen to stand in (which random clusters did here, 9 to 4 bots, 21 to 6 awake, so physics roughly halved); a pilot who walks into one of the (smaller) clusters still fights its bots, and recycling keeps up to `near_fraction` of the cap (15 bots) within 150 m, about 1.5 times today's typical local density. The process ms rows are noisy; trust the node, awake and physics columns more.
+
+

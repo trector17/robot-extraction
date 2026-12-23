@@ -1,0 +1,30 @@
+{
+	"_readme": "Live-bot cap with delayed respawns (EnemyDirector). 'default' applies to every map; a map id under 'maps' overrides single keys. A map with enabled=false (the default) spawns its whole roster at once, exactly as before. With enabled=true the director spawns the zone rosters' fixed members (bosses, near-extract guards, 'at' spots, legacy squads) plus random roster groups up to live_cap, keeps the rest as a per-zone reserve, and spends that reserve (times budget_mult) as the player kills bots. Bots are never respawned beyond the reserve, so one raid never spawns more than roster_size * budget_mult bots in total.",
+	"default": {
+		"enabled": false,
+		"live_cap": 50,
+		"budget_mult": 1.0,
+		"tick": 2.0,
+		"first_respawn_after": 45.0,
+		"respawn_delay": [40.0, 80.0],
+		"respawn_distance": [90.0, 170.0],
+		"need_cover": true,
+		"crowd_radius": 8.0,
+		"cleared_radius": 70.0,
+		"cleared_hold": 150.0,
+		"recycle": {
+			"enabled": true,
+			"interval": 4.0,
+			"min_distance": 190.0,
+			"near_radius": 170.0,
+			"near_fraction": 0.5,
+			"per_tick": 1
+		}
+	},
+	"maps": {
+		"rustfield": {"enabled": true},
+		"smelter_row": {"enabled": true},
+		"static_docks": {"enabled": true},
+		"the_crucible": {"enabled": true}
+	}
+}

@@ -5,6 +5,10 @@ extends Node
 ##     guards, fixed spots, the boss) with homes and patrol routes
 ##   - AI level of detail: robots far from the player (and from any rival
 ##     pilot) sleep, so 60+ robots stay cheap
+##   - optional live-bot cap (data/mechanics/enemy_cap.json): only `live_cap`
+##     roster bots exist at once, the rest of the roster is a reserve that is
+##     respawned out of sight after kills, and far idle bots are moved near
+##     the player as they travel (see "live cap" below)
 ##   - the alert level (gunshots, kills, extract flares) and the
 ##     reinforcement waves it triggers
 ##   - AI rival pilots arriving in the Red Yard over time
@@ -22,6 +26,11 @@ signal hot_zone_changed(on: bool)   # C62: high alert turns the yard into a HOT 
 
 const EnemyRobotScript := preload("res://scripts/robot/enemy_robot.gd")
 const RivalRobotScript := preload("res://scripts/deploy/rival_robot.gd")
+const CAP_PATH := "res://data/mechanics/enemy_cap.json"
+
+## Bot metas that never block recycling a bot. Anything else (boss, bounty,
+## mission, event, nemesis_id, wave, boss_add, a future tag...) protects it.
+const CAP_BENIGN_METAS := ["zone", "type", "base_detect", "role_swap_of", "asleep", "pool", "_ai_watched", "base_cooling", EnemyScaling.META_CLASS, EnemyDrone.META_DRONES]
 
 const DEFAULT_ALERT := {
 	"max": 100.0,
@@ -63,6 +72,9 @@ const DEFAULT_RIVALS := {
 }
 
 # --------------------------------------------------------------- tunables
+## Tests that count the whole roster set this to turn the live cap off for every
+## director (an explicit `enabled` in cap_override still wins).
+static var cap_force_off: bool = false
 var time_scale: float = 1.0          # speeds up alert decay and rival arrivals
 var sleep_distance: float = 140.0     # robots farther than this from the player sleep
 var wake_margin: float = 10.0         # hysteresis: wake again at sleep_distance - margin
@@ -71,6 +83,7 @@ var lod_interval: float = 0.5
 var condition: Dictionary = {}       # C61: the run's yard condition (set before setup)
 var spawn_clearance: float = 35.0     # roster robots never spawn this close to the player
 var rivals_enabled: bool = true
+var cap_override: Dictionary = {}     # tests / dev: merged over data/mechanics/enemy_cap.json (set before setup)
 
 # ------------------------------------------------------------------ state
 var world: Node3D
@@ -99,6 +112,19 @@ var _extract_handled: Dictionary = {} # point -> caller id handled for this call
 var _ext_scan_timer: float = 0.0
 var _wave_steer_timer: float = 0.0
 
+# live cap (see "live cap" section); live_cap < 0 means off
+var cap_cfg: Dictionary = {}
+var live_cap: int = -1
+var respawned_total: int = 0           # bots the reserve has spawned so far
+var recycled_total: int = 0            # idle bots moved near the player so far
+var _reserve: Dictionary = {}          # zone -> roster bots still unspawned (the raid budget)
+var _pool_entries: Dictionary = {}     # zone -> roster entry per poolable bot (respawn type mix)
+var _skip_groups: Dictionary = {}      # "zone:entry:group" -> true, groups held back at setup
+var _tickets: Array = []               # elapsed times at which a kill's replacement is due
+var _cleared: Array = []               # {pos, until}: kill sites that stay clear for a while
+var _cap_timer: float = 0.0
+var _recycle_timer: float = 0.0
+
 
 func setup(p_world: Node3D, p_map_id: String, p_rng: RandomNumberGenerator) -> void:
 	world = p_world
@@ -122,6 +148,7 @@ func setup(p_world: Node3D, p_map_id: String, p_rng: RandomNumberGenerator) -> v
 		wave_armed.append(true)
 	var arr: Array = rival_cfg.get("arrive_seconds", [])
 	_next_arrival_time = float(arr[0]) if arr.size() > 0 else INF
+	_load_cap_cfg()
 	_spawn_rosters()
 	_connect_extracts()
 	_update_lod(true)
@@ -158,24 +185,34 @@ func _player_pos() -> Vector3:
 
 func _spawn_rosters() -> void:
 	var zones: Dictionary = MapDB.get_map(map_id).get("zones", {})
+	if live_cap >= 0:
+		_plan_cap(zones)
 	for zid in zones:
 		spawned_by_zone[zid] = 0
 		var roster: Array = (zones[zid] as Dictionary).get("roster", [])
 		# Legacy "squad": [x, z] entries that share a spot form one squad.
 		var legacy_squads: Dictionary = {}
-		for entry in roster:
-			_spawn_entry(String(zid), entry, legacy_squads)
+		for ei in roster.size():
+			_spawn_entry(String(zid), roster[ei], legacy_squads, ei)
 
 
-func _spawn_entry(zone_id: String, entry: Dictionary, legacy_squads: Dictionary) -> void:
+## Roster bots an entry spawns (C61: Heavy Patrols scale everything but
+## fixed-spot bosses).
+func _entry_count(entry: Dictionary) -> int:
+	var count := int(entry.get("count", 1))
+	if not entry.has("at"):
+		count = YardConditions.roster_count(condition, count)
+	return count
+
+
+func _spawn_entry(zone_id: String, entry: Dictionary, legacy_squads: Dictionary, entry_index: int = -1) -> void:
 	var type_id := String(entry.get("type", "scav"))
 	if not PartDB.enemy_types.has(type_id):
 		push_warning("EnemyDirector: unknown enemy type '%s'" % type_id)
 		return
-	var count := int(entry.get("count", 1))
-	if not entry.has("at"):  # C61: Heavy Patrols (fixed-spot bosses stay single)
-		count = YardConditions.roster_count(condition, count)
+	var count := _entry_count(entry)
 	var squad_size := int(entry.get("squad_size", 1))
+	var poolable := live_cap >= 0 and _entry_poolable(entry)
 	var spots := _zone_spots(zone_id)
 	var anchor := Vector3.INF          # current squad_size anchor
 	var legacy_anchor := Vector3.INF   # fixed "squad": [x, z] spot
@@ -192,6 +229,8 @@ func _spawn_entry(zone_id: String, entry: Dictionary, legacy_squads: Dictionary)
 		if String(ex.get("zone", "outer")) == zone_id:
 			extracts.append(MapDB.v3(ex["pos"]))
 	for i in count:
+		if poolable and _skip_groups.has(_group_key(zone_id, entry_index, i, squad_size)):
+			continue   # held back in the reserve (live cap)
 		var pos: Vector3
 		if entry.has("at") and entry["at"] is Array:
 			pos = MapDB.v3(entry["at"]) + (_ring(i, 3.5) if i > 0 else Vector3.ZERO)
@@ -232,6 +271,8 @@ func _spawn_entry(zone_id: String, entry: Dictionary, legacy_squads: Dictionary)
 		else:
 			e.patrol_route = _make_route(pos, zone_id)
 		spawned_by_zone[zone_id] = int(spawned_by_zone.get(zone_id, 0)) + 1
+		if poolable:
+			e.set_meta("pool", true)
 		if squad_size > 1 or entry.has("squad"):
 			squad.append(e)
 			_squad_of[e] = squads.find(squad)
@@ -469,6 +510,8 @@ func _physics_process(delta: float) -> void:
 	if _ext_scan_timer <= 0.0:
 		_ext_scan_timer = 2.0
 		_connect_extracts()
+	if live_cap >= 0:
+		_cap_process(delta)
 
 
 func _schedule_next_arrival() -> void:
@@ -572,6 +615,344 @@ func _set_alert(v: float) -> void:
 
 func alert_percent() -> float:
 	return alert / float(alert_cfg["max"]) * 100.0
+
+
+# ============================================================== live cap
+## Data-driven (data/mechanics/enemy_cap.json, per map). Off by default.
+##   - setup keeps the fixed roster members (bosses, "at" spots, near-extract
+##     guards, legacy squads) and a random set of roster groups up to
+##     `live_cap`; the rest of the roster is a per-zone reserve (the raid
+##     budget: reserve x budget_mult, so a raid never spawns more than the
+##     roster it always had)
+##   - a kill of a roster bot books a replacement for `respawn_delay` later
+##     (never before `first_respawn_after`); it spawns from the reserve at a
+##     spawn spot `respawn_distance` from the player, out of sight, away from
+##     recent kill sites, never in the drop-zone safe ring
+##   - idle far bots (past `recycle.min_distance`, asleep, unhurt, untagged)
+##     are moved near the player when too few bots are close, so the map does
+##     not empty out as the player travels. Moving a bot costs no budget.
+func _load_cap_cfg() -> void:
+	live_cap = -1
+	cap_cfg = {}
+	var data: Dictionary = {}
+	if FileAccess.file_exists(CAP_PATH):
+		var f := FileAccess.open(CAP_PATH, FileAccess.READ)
+		if f != null:
+			var parsed: Variant = JSON.parse_string(f.get_as_text())
+			if parsed is Dictionary:
+				data = parsed
+	var cfg: Dictionary = {}
+	for layer in [data.get("default", {}), (data.get("maps", {}) as Dictionary).get(map_id, {}), cap_override]:
+		if not (layer is Dictionary):
+			continue
+		for k in layer:
+			if k == "recycle" and layer[k] is Dictionary:
+				var rc: Dictionary = cfg.get("recycle", {})
+				rc.merge(layer[k], true)
+				cfg["recycle"] = rc
+			else:
+				cfg[k] = layer[k]
+	if cap_force_off and not cap_override.has("enabled"):
+		cfg["enabled"] = false
+	cap_cfg = cfg
+	if bool(cfg.get("enabled", false)) and int(cfg.get("live_cap", 0)) > 0:
+		# C61 Heavy Patrols scales the roster, so it scales the cap with it
+		live_cap = maxi(1, roundi(float(cfg["live_cap"]) * float(condition.get("roster_mult", 1.0))))
+		_cap_timer = _cap_num("tick", 2.0)
+		_recycle_timer = _rc_num("interval", 4.0)
+
+
+func _cap_num(key: String, fallback: float) -> float:
+	return float(cap_cfg.get(key, fallback))
+
+
+func _cap_range(key: String, fallback: Array) -> Array:
+	var v: Variant = cap_cfg.get(key, fallback)
+	if v is Array and (v as Array).size() >= 2:
+		return [float(v[0]), float(v[1])]
+	return fallback
+
+
+func _rc_num(key: String, fallback: float) -> float:
+	var rc: Variant = cap_cfg.get("recycle", {})
+	return float((rc as Dictionary).get(key, fallback)) if rc is Dictionary else fallback
+
+
+## Fixed members stay: bosses, fixed spots, near-extract guards and legacy
+## "squad": [x, z] entries are never held back, respawned or recycled.
+func _entry_poolable(entry: Dictionary) -> bool:
+	return not entry.has("at") and not entry.has("squad") \
+		and not bool(entry.get("boss", false)) and not bool(entry.get("near_extract", false))
+
+
+func _group_key(zone_id: String, entry_index: int, i: int, squad_size: int) -> String:
+	return "%s:%d:%d" % [zone_id, entry_index, i / maxi(1, squad_size)]
+
+
+## Decide which roster groups spawn now and which wait in the reserve.
+func _plan_cap(zones: Dictionary) -> void:
+	_skip_groups.clear()
+	_reserve.clear()
+	_pool_entries.clear()
+	var groups: Array = []
+	var fixed := 0
+	for zid in zones:
+		_reserve[zid] = 0
+		_pool_entries[zid] = []
+		var roster: Array = (zones[zid] as Dictionary).get("roster", [])
+		for ei in roster.size():
+			var entry: Dictionary = roster[ei]
+			if not PartDB.enemy_types.has(String(entry.get("type", "scav"))):
+				continue
+			var count := _entry_count(entry)
+			if not _entry_poolable(entry):
+				fixed += count
+				continue
+			var ss := maxi(1, int(entry.get("squad_size", 1)))
+			var i := 0
+			while i < count:
+				groups.append({"key": _group_key(String(zid), ei, i, ss), "zone": String(zid), "size": mini(ss, count - i)})
+				for k in mini(ss, count - i):
+					(_pool_entries[zid] as Array).append(entry)
+				i += ss
+	for i in range(groups.size() - 1, 0, -1):   # shuffle with the run's rng
+		var j := rng.randi_range(0, i)
+		var t: Variant = groups[i]
+		groups[i] = groups[j]
+		groups[j] = t
+	var slots := maxi(0, live_cap - fixed)
+	var used := 0
+	for g in groups:
+		if used + int(g["size"]) <= slots:
+			used += int(g["size"])
+		else:
+			_skip_groups[g["key"]] = true
+			_reserve[g["zone"]] = int(_reserve[g["zone"]]) + int(g["size"])
+	var mult := _cap_num("budget_mult", 1.0)
+	for z in _reserve:
+		_reserve[z] = roundi(float(_reserve[z]) * mult)
+
+
+## Roster bots that count against the cap (reinforcement waves, boss adds
+## and rivals have their own rules and do not).
+func cap_live_count() -> int:
+	var n := 0
+	for r in _robots:
+		if is_instance_valid(r) and r is EnemyRobot and not (r is RivalRobot) and not (r as Robot).dead \
+				and not r.is_queued_for_deletion() and not r.has_meta("wave") and not r.has_meta("boss_add"):
+			n += 1
+	return n
+
+
+## Roster bots still waiting in the reserve (the raid budget left).
+func reserve_left() -> int:
+	var n := 0
+	for z in _reserve:
+		n += int(_reserve[z])
+	return n
+
+
+func _cap_process(delta: float) -> void:
+	_cap_timer -= delta
+	if _cap_timer <= 0.0:
+		_cap_timer = _cap_num("tick", 2.0)
+		cap_tick()
+	_recycle_timer -= delta
+	if _recycle_timer <= 0.0:
+		_recycle_timer = _rc_num("interval", 4.0)
+		recycle_tick()
+
+
+func _note_pool_death(r: Robot) -> void:
+	var dly := _cap_range("respawn_delay", [40.0, 80.0])
+	_tickets.append(maxf(elapsed + rng.randf_range(float(dly[0]), float(dly[1])), _cap_num("first_respawn_after", 45.0)))
+	_cleared.append({"pos": r.global_position, "until": elapsed + _cap_num("cleared_hold", 150.0)})
+
+
+## One respawn step: if a kill's replacement is due, the cap has room and the
+## reserve is not empty, spawn one bot out of sight. Returns the new bot.
+func cap_tick() -> EnemyRobot:
+	var p := _player()
+	if p == null or p.dead:
+		return null
+	_cleared = _cleared.filter(func(c: Dictionary) -> bool: return float(c["until"]) > elapsed)
+	if _tickets.is_empty():
+		return null
+	if reserve_left() <= 0:
+		_tickets.clear()
+		return null
+	_tickets.sort()
+	if float(_tickets[0]) > elapsed or cap_live_count() >= live_cap:
+		return null
+	var spot := _cap_spot("", true)
+	if spot.is_empty():
+		return null
+	_tickets.remove_at(0)
+	var zone_id := String(spot["zone"])
+	var entries: Array = _pool_entries.get(zone_id, [])
+	if entries.is_empty():
+		_reserve[zone_id] = 0
+		return null
+	var entry: Dictionary = entries[rng.randi() % entries.size()]
+	var type_id := String(entry.get("type", "scav"))
+	var e := _make_enemy(type_id, entry, zone_id, spot["pos"])
+	e.patrol_route = _make_route(e.global_position, zone_id)
+	e.set_meta("pool", true)
+	if world.has_method("_tag_robot"):
+		world.call("_tag_robot", e)   # groups + cooling, as for every roster bot at setup
+	_reserve[zone_id] = int(_reserve[zone_id]) - 1
+	spawned_by_zone[zone_id] = int(spawned_by_zone.get(zone_id, 0)) + 1
+	respawned_total += 1
+	_set_awake(e, e.global_position.distance_to(p.global_position) < sleep_distance - wake_margin, true)
+	return e
+
+
+## A spawn spot for a respawn or a moved bot: a data spawn spot inside the
+## respawn ring around the player, clear of walls, not crowded, outside the
+## safe ring and recent kill sites, and (need_cover) not in the player's line
+## of sight. `zone_id` "" accepts any zone with budget left (need_budget).
+func _cap_spot(zone_id: String, need_budget: bool) -> Dictionary:
+	var p := _player()
+	if p == null:
+		return {}
+	var pp := p.global_position
+	var dr := _cap_range("respawn_distance", [90.0, 170.0])
+	var ring: Array = []
+	for s in _info("spawn_spots"):
+		if not (s is Dictionary):
+			continue
+		var z := String(s.get("zone", "outer"))
+		if zone_id != "" and z != zone_id:
+			continue
+		if need_budget and int(_reserve.get(z, 0)) <= 0:
+			continue
+		var v: Vector3 = s["pos"]
+		var d := Vector2(v.x - pp.x, v.z - pp.z).length()
+		if d >= float(dr[0]) and d <= float(dr[1]):
+			ring.append(s)
+	if ring.is_empty():
+		return {}
+	var space: PhysicsDirectSpaceState3D = null
+	if bool(cap_cfg.get("need_cover", true)) and world != null and world.is_inside_tree():
+		space = p.get_world_3d().direct_space_state
+	var crowd := _cap_num("crowd_radius", 8.0)
+	var cleared_r := _cap_num("cleared_radius", 70.0)
+	for attempt in mini(14, ring.size()):
+		var k := rng.randi() % ring.size()
+		var s: Dictionary = ring[k]
+		ring.remove_at(k)
+		var v: Vector3 = s["pos"]
+		if absf(v.y) <= 1.5:
+			v += Vector3(rng.randf_range(-2, 2), 0, rng.randf_range(-2, 2))
+		if _hits_safe_zone(v, v):
+			continue
+		var fresh := false
+		for c in _cleared:
+			if Vector2(v.x - (c["pos"] as Vector3).x, v.z - (c["pos"] as Vector3).z).length() < cleared_r:
+				fresh = true
+				break
+		if fresh:
+			continue
+		var crowded := false
+		for r in _robots:
+			if is_instance_valid(r) and (r as Node3D).global_position.distance_to(v) < crowd:
+				crowded = true
+				break
+		if crowded or not spot_clear(v):
+			continue
+		if space != null:
+			var q := PhysicsRayQueryParameters3D.create(p.chest_point(), v + Vector3(0, 1.2, 0), 1, p.exclude_rids)
+			if space.intersect_ray(q).is_empty():
+				continue   # the pilot could see it appear
+		return {"pos": v, "zone": String(s.get("zone", "outer"))}
+	return {}
+
+
+## May this bot be moved? Never a fighter, a hurt bot, a tagged or event bot
+## (boss, bounty, mission, nemesis, hauler, wave unit, boss add...: any meta
+## outside CAP_BENIGN_METAS protects it), a rival, or a squad with a busy mate.
+func cap_recyclable(r: Robot) -> bool:
+	if not is_instance_valid(r) or not (r is EnemyRobot) or r is RivalRobot or r.dead or r.is_queued_for_deletion():
+		return false
+	var e := r as EnemyRobot
+	if e.always_tagged or e.state != "patrol" or not is_asleep(e):
+		return false
+	if _last_attacker.has(e) or e.last_attacker != null or not _is_pristine(e):
+		return false
+	if e.brain != null and e.brain.is_aware():
+		return false
+	for m in e.get_meta_list():
+		if not CAP_BENIGN_METAS.has(String(m)):
+			return false
+	if _squad_of.has(e):
+		for mate in squads[_squad_of[e]]:
+			var o := mate as EnemyRobot
+			if o == null or o == e or not is_instance_valid(o) or o.dead:
+				continue
+			if o.state != "patrol" or _last_attacker.has(o) or not _is_pristine(o):
+				return false
+	return true
+
+
+func _is_pristine(r: Robot) -> bool:
+	for slot in r.parts:
+		var p: Dictionary = r.parts[slot]
+		if bool(p["destroyed"]) or float(p["hp"]) < float(p["max_hp"]) - 0.01:
+			return false
+	return true
+
+
+## Too few bots near the player: move idle far bots into the ring around
+## them (out of sight). Returns how many moved.
+func recycle_tick() -> int:
+	var rc: Variant = cap_cfg.get("recycle", {})
+	var p := _player()
+	if p == null or p.dead or not (rc is Dictionary) or not bool((rc as Dictionary).get("enabled", true)):
+		return 0
+	var pp := p.global_position
+	var near_r := _rc_num("near_radius", 150.0)
+	var min_d := _rc_num("min_distance", 190.0)
+	var near := 0
+	var far: Array = []
+	for r in _robots:
+		if not is_instance_valid(r) or not (r is EnemyRobot) or r is RivalRobot or (r as Robot).dead:
+			continue
+		var d := Vector2(r.global_position.x - pp.x, r.global_position.z - pp.z).length()
+		if d <= near_r:
+			near += 1
+		elif d >= min_d and cap_recyclable(r):
+			far.append(r)
+	if near >= ceili(_rc_num("near_fraction", 0.3) * live_cap):
+		return 0
+	var moved := 0
+	for n in int(_rc_num("per_tick", 1.0)):
+		if far.is_empty():
+			break
+		var k := rng.randi() % far.size()
+		var e: EnemyRobot = far[k]
+		far.remove_at(k)
+		var spot := _cap_spot(String(e.get_meta("zone", "outer")), false)
+		if spot.is_empty():
+			continue
+		_relocate(e, spot["pos"])
+		moved += 1
+	return moved
+
+
+## Move an idle bot (and its drones) to `pos` and start a fresh patrol there.
+func _relocate(e: EnemyRobot, pos: Vector3) -> void:
+	var at := Vector3(pos.x, WorldGen.surface_y(_world_dict(), pos) + 0.3, pos.z)
+	e.global_position = at
+	e.velocity = Vector3.ZERO
+	e.home = at
+	e.wander_target = at
+	e.route_index = 0
+	e.patrol_route = _make_route(at, String(e.get_meta("zone", "outer")))
+	for d in EnemyDrone.drones_of(e):
+		(d as Node3D).global_position = at + Vector3(2.5, 0.3, 0)
+		(d as CharacterBody3D).velocity = Vector3.ZERO
+	recycled_total += 1
+	_set_awake(e, at.distance_to(_player_pos()) < sleep_distance - wake_margin, true)
 
 
 # ============================================================ C62 hot zone
@@ -869,6 +1250,8 @@ func _on_robot_died(r: Robot) -> void:
 		_bump_stat("boss_kills" if r.has_meta("boss") else ("rival_kills" if r is RivalRobot else "bots_destroyed"))
 		if r.has_meta("boss"):
 			_bump_stat("boss_kills_" + map_id)  # C65: the map ladder's boss key
+	if live_cap >= 0 and r.has_meta("pool"):
+		_note_pool_death(r)
 	if r.has_meta("boss"):
 		_log("BOSS DOWN: %s. Its vault parts are up for grabs." % r.display_name)
 	if r is RivalRobot:

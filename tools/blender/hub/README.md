@@ -1,4 +1,6 @@
-# Shift technician
+# Hub asset studies
+
+## Shift technician
 
 This close-up hub character wears a sealed respirator, service pack 07 and a radio on the right hand. The model is staged for visual review. It has no dependency on a game scene.
 
@@ -22,7 +24,7 @@ The distance meshes preserve the shoulder, elbow and knee skin weights at select
 
 Both stationary actions loop over frames 1–145 at 24 fps. The active `Radio_Check` raises the handset while the operator nods. `Shift_Idle` lowers the radio and scans the floor. It lives on a muted NLA track so the poses stay independent. Use the glTF exporter's Actions mode with skinning and animation enabled to include both clips.
 
-## Technician checks
+### Technician checks
 
 The Blender test checks geometry budgets, binding, bounds, planted feet and loop closure. To compare an earlier close-up model, append `-- --reference /absolute/path/to/previous.blend` to the test command. It reads the reference without saving over it.
 
@@ -36,4 +38,24 @@ With the shared Blender review tools in the checkout, export all three collectio
 ```sh
 python3 tools/blender/review.py /tmp/shift_tech.blend --out /tmp/tech-review \
   --threads 1 --require-clip Radio_Check --require-clip Shift_Idle
+```
+
+## Relay service bench 07
+
+The service bench is a separate static prop. The 2.44 m wide station has a tool wall, a powered display, a vise, a partially stripped motor, a sprung lamp, batteries and service leads. The feet sit on Z = 0 and the operator faces the bench from the −Y side. The geometry includes 36,302 triangles for close views, 7,526 for medium distance and 2,714 for far views.
+
+The generator uses Blender 4.3.2 with NumPy and Pillow, plus the Barlow typefaces already under `art/barlow`. It packs the colour, roughness, metal, label and display textures. The three levels share 14 materials in the source. The separate GLBs each embed their own copies for independent review.
+
+```sh
+blender -b --factory-startup -t 2 --python-exit-code 1 \
+  -P tools/blender/hub/bench.py -- --output /tmp/relay_bench.blend
+blender -b -t 1 --disable-autoexec /tmp/relay_bench.blend --python-exit-code 1 \
+  -P tools/blender/hub/test_bench.py
+```
+
+The checks cover floor contact, size, geometry budgets, packed textures, the emissive display and reuse of materials. With the shared export tools, use static batching to combine each level for review. This reduces the mesh count to one per level. The material surfaces still have separate draw costs.
+
+```sh
+python3 tools/blender/review.py /tmp/relay_bench.blend --out /tmp/bench-review \
+  --batch-static --render-lods --angle 24 --elevation 10 --width 1152 --height 960
 ```

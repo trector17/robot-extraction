@@ -243,7 +243,11 @@ static func spawn(world: Node3D, map_id: String) -> Robot:
 		lo = PartDB.starter_loadout.duplicate()
 	rb.setup(lo, "player", false, {})
 	world.add_child(rb)
-	rb.global_position = pos_of(w)
+	# Maps are generated fresh each run, so the height the wreck fell at may be
+	# air or rock here: stand it on this run's ground at the same spot.
+	var wp := pos_of(w)
+	wp.y = WorldGen.surface_at(wp)
+	rb.global_position = wp
 	rb.rotation.y = float(w.get("yaw", 0.0))
 	make_wreck(rb, w)
 	var beacon := Beacon.new()

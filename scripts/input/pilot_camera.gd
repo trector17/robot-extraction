@@ -154,8 +154,14 @@ func _fit_crosshair_clearance() -> void:
 	var radius := 0.5 * maxf(body_size.x, body_size.z)
 	# Arms and weapons stick out past the body box: use the widest mesh too.
 	var inv := robot.global_transform.affine_inverse()
-	for vi in robot.find_children("*", "VisualInstance3D", true, false):
+	# Only the body's own meshes: other children of the robot (the gadget belt's
+	# trajectory preview is a top-level mesh at the world origin) would make the
+	# "radius" hundreds of metres and slide the third-person camera away.
+	var body: Node = robot.visual_root if robot.visual_root != null else robot
+	for vi in body.find_children("*", "VisualInstance3D", true, false):
 		var v := vi as VisualInstance3D
+		if v is Light3D or _is_top_level(v, robot):
+			continue
 		var bb := v.get_aabb()
 		for i in 8:
 			# Horizontal distance, not just local x: the body can turn under
@@ -165,6 +171,15 @@ func _fit_crosshair_clearance() -> void:
 	tp_lateral = maxf(_c("tp_shoulder_offset", 0.9), radius + _c("tp_crosshair_clearance", 1.0))
 	var reach := 0.5 * body_size.z + _c("fp_crosshair_clearance", 0.6) + head_offset.z
 	fp_pitch_floor = -atan2(maxf(0.1, head_offset.y), maxf(0.1, reach))
+
+
+func _is_top_level(n: Node3D, stop: Node) -> bool:
+	var cur: Node = n
+	while cur != null and cur != stop:
+		if cur is Node3D and (cur as Node3D).top_level:
+			return true
+		cur = cur.get_parent()
+	return false
 
 
 ## Lowest pitch allowed in the current view (the player clamps look to it).

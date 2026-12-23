@@ -33,7 +33,7 @@ func _ready() -> void:
 
 
 func refresh() -> void:
-	var size := Vector2i((Vector2(get_window().size) * get_window().scaling_3d_scale).round())
+	var size := Settings.world_pixels(get_window())
 	text = " %s   %d × %d " % [Settings.POSTFX_LEVELS[int(Settings.get_value("postfx"))], size.x, size.y]
 
 

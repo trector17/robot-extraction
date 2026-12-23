@@ -541,6 +541,11 @@ func _apply_window_mode() -> void:
 				_apply_resolution()
 
 
+## One display calculation for the settings page and art review.
+static func world_pixels(window: Window) -> Vector2i:
+	return Vector2i(Vector2(window.size) * window.scaling_3d_scale)
+
+
 ## Keep the title bar and controls within the usable desktop, even after
 ## moving a saved 4K preference to a smaller monitor.
 static func fit_window(target: Vector2i, available: Vector2i) -> Vector2i:

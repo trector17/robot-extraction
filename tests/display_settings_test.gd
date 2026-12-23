@@ -40,6 +40,10 @@ func _run() -> void:
 	Settings.apply_preset(0)
 	check(is_equal_approx(window.scaling_3d_scale, 0.375) and window.size == Vector2i(3840, 2160), "Low renders 75% of the 1080p target while UI stays at 4K")
 	check(info.text.contains("3840 × 2160") and info.text.contains("1440 × 810"), "live note shows both display and 3D sizes")
+	window.size = Vector2i(1366, 768)
+	await get_tree().process_frame
+	check(Settings.world_pixels(window) == Vector2i(1024, 576) and info.text.contains("1024 × 576"),
+		"the review and pause menu both drop fractional pixels on Low")
 	Settings.apply_preset(1)
 	window.size = Vector2i(3440, 1440)
 	await get_tree().process_frame

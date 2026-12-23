@@ -777,7 +777,7 @@ func _refresh_gfx_note() -> void:
 
 func _refresh_resolution_note() -> void:
 	var window := get_window()
-	var pixels := Vector2i(Vector2(window.size) * window.scaling_3d_scale)
+	var pixels := Settings.world_pixels(window)
 	_resolution_note.text = "Display %d × %d   ·   3D world %d × %d" % [window.size.x, window.size.y, pixels.x, pixels.y]
 
 

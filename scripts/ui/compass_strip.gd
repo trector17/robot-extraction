@@ -53,6 +53,18 @@ var _markers: Array = []
 var _heading: float = 0.0     # degrees, 0 = north (-Z), 90 = east (+X)
 var _half_fov: float = 40.0   # degrees, horizontal
 var _chevrons: Array = []     # [{marker, rel}] drawn this frame (tests read it)
+# Per-frame work is kept cheap: the marker list (group scans) is rebuilt a few
+# times a second, in between the markers are only re-measured from where the
+# player is now, and the canvas is rebuilt only when the picture changed.
+const SLOW_PERIOD := 0.15
+var _slow_t: float = 0.0
+var _strip_c: bool = true     # cached settings (re-read every SLOW_PERIOD)
+var _chev_c: bool = true
+var _marker_sig: int = 0
+var _marker_ver: int = 0
+var _drawn_key: Array = []
+var _view_key: Array = []
+var _pp := Vector2.ZERO       # player ground position this frame
 
 
 static func attach(w: Node) -> CompassStrip:
@@ -175,6 +187,10 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_font = ThemeDB.fallback_font
+	# A settings toggle takes effect next frame, not on the next slow pass.
+	var st := get_node_or_null("/root/Settings")
+	if st != null and st.has_signal("changed"):
+		st.connect("changed", func(_k: String) -> void: _slow_t = 0.0)
 
 
 func strip_on() -> bool:
@@ -191,16 +207,56 @@ func _modal() -> bool:
 
 func _process(delta: float) -> void:
 	_t += delta
-	visible = (strip_on() or chevrons_on()) and not _modal() and _player() != null
+	_slow_t -= delta
+	var slow := _slow_t <= 0.0
+	if slow:
+		_slow_t = SLOW_PERIOD
+		_strip_c = strip_on()
+		_chev_c = chevrons_on()
+	var pl := _player()
+	visible = (_strip_c or _chev_c) and pl != null and not _modal()
 	if not visible:
 		_chevrons.clear()
+		_drawn_key = []
+		_view_key = []
 		return
-	refresh()
-	queue_redraw()
+	if slow:
+		_refresh_full()
+	else:
+		_update_view()
+		# Same view and player spot as last frame: markers and chevrons stand.
+		_pp = _node_xz_of(pl)
+		var vk: Array = [snappedf(_heading, 0.02), snappedf(_pp.x, 0.02), snappedf(_pp.y, 0.02), _half_fov]
+		if vk != _view_key:
+			_view_key = vk
+			_remeasure(_pp)
+	var key := _draw_key()
+	if key != _drawn_key:
+		_drawn_key = key
+		queue_redraw()
 
 
-## Re-reads heading, FOV and markers (called every frame; tests call it too).
+## Re-reads heading, FOV and markers (the full pass; tests call it too).
 func refresh() -> void:
+	_strip_c = strip_on()
+	_chev_c = chevrons_on()
+	_refresh_full()
+
+
+func _refresh_full() -> void:
+	_update_view()
+	_markers = collect_markers()
+	var sig := _sig_of(_markers)
+	if sig != _marker_sig:
+		_marker_sig = sig
+		_marker_ver += 1
+	_chevrons = pick_chevrons(_markers, _heading, _half_fov) if _chev_c else []
+	_pp = _player_xz()
+	_view_key = [snappedf(_heading, 0.02), snappedf(_pp.x, 0.02), snappedf(_pp.y, 0.02), _half_fov]
+
+
+## Camera heading and field of view (cheap; every frame).
+func _update_view() -> void:
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 	if cam != null and cam.is_inside_tree():
 		var f := -cam.global_transform.basis.z
@@ -211,8 +267,50 @@ func refresh() -> void:
 		_half_fov = half_hfov(cam, get_viewport_rect().size)
 	else:
 		_heading = heading_from_yaw(_player_yaw())
-	_markers = collect_markers()
-	_chevrons = pick_chevrons(_markers, _heading, _half_fov) if chevrons_on() else []
+
+
+## Between full passes: re-measure the cached markers from where the player is
+## now and re-pick the chevrons for the current heading.
+func _remeasure(pp: Vector2) -> void:
+	for m in _markers:
+		m["from"] = pp
+		m["dist"] = pp.distance_to(m["pos"])
+	_chevrons = pick_chevrons(_markers, _heading, _half_fov) if _chev_c else []
+
+
+## Cheap fingerprint of what the marker list shows (kind, spot, name, colour,
+## priority); distances are excluded, they are re-measured every frame.
+static func _sig_of(ms: Array) -> int:
+	var flat: Array = []
+	for m in ms:
+		flat.append(m["pos"])
+		flat.append(m["kind"])
+		flat.append(m["label"])
+		flat.append(m["color"])
+		flat.append(m["prio"])
+	return hash(flat)
+
+
+## Everything _draw() reads, snapped under a pixel: view, player spot, the
+## marker list, the integer distances on the labels, and the two animations
+## (chevron pulse, wreck ring) while they exist.
+func _draw_key() -> Array:
+	var key: Array = [snappedf(_heading, 0.02), snappedf(_pp.x, 0.02), snappedf(_pp.y, 0.02), _half_fov,
+		_marker_ver, _strip_c, _chev_c, size, get_viewport_rect().size]
+	var wreck := false
+	for m in _markers:
+		key.append(int(m["dist"]))
+		if m["kind"] == "wreck":
+			wreck = true
+	if wreck:
+		key.append(snappedf(fmod(_t * 0.8, 1.0), 0.025))
+	if _chev_c and not _chevrons.is_empty() and not A11y.steady():
+		key.append(_pulse())
+	return key
+
+
+func _pulse() -> float:
+	return snappedf(0.75 + 0.25 * sin(_t * 5.0), 0.04)  # alpha steps of 0.04 read as a smooth pulse
 
 
 func heading() -> float:
@@ -255,7 +353,10 @@ func _player_yaw() -> float:
 
 
 func _player_xz() -> Vector2:
-	var p := _player()
+	return _node_xz_of(_player())
+
+
+func _node_xz_of(p: Node3D) -> Vector2:
 	if p == null:
 		return Vector2.ZERO
 	var v := p.global_position if p.is_inside_tree() else p.position
@@ -408,9 +509,9 @@ func _draw() -> void:
 	if _font == null:
 		return
 	var pp := _player_xz()
-	if strip_on():
+	if _strip_c:
 		_draw_strip(pp)
-	if chevrons_on():
+	if _chev_c:
 		_draw_chevrons()
 
 
@@ -482,7 +583,7 @@ func _draw_icon(at: Vector2, m: Dictionary, alpha: float) -> void:
 			draw_arc(at, 6.0, 0, TAU, 16, col, 2.0)
 			draw_line(at + Vector2(-3.5, -3.5), at + Vector2(3.5, 3.5), col, 2.0)
 			draw_line(at + Vector2(-3.5, 3.5), at + Vector2(3.5, -3.5), col, 2.0)
-			var p := fmod(_t * 0.8, 1.0)
+			var p := snappedf(fmod(_t * 0.8, 1.0), 0.025)
 			draw_arc(at, 6.0 + p * 6.0, 0, TAU, 16, Color(col, (1.0 - p) * alpha), 1.2)
 		"objective":  # diamond
 			var r := 6.5
@@ -506,7 +607,7 @@ func _draw_chevrons() -> void:
 	var vs := get_viewport_rect().size
 	var centre := vs * 0.5
 	var radii := Vector2(vs.x * num("chevron_rx"), vs.y * num("chevron_ry"))
-	var pulse := 0.75 + 0.25 * sin(_t * 5.0) if not A11y.steady() else 1.0
+	var pulse := _pulse() if not A11y.steady() else 1.0
 	for c in _chevrons:
 		var m: Dictionary = c["marker"]
 		var rel := float(c["rel"])

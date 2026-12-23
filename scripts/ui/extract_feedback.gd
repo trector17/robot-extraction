@@ -34,6 +34,10 @@ var _point: ExtractPoint = null
 var _msg: Label
 var _lift_panel: PanelContainer
 var _lift_label: Label
+var _lift_open := false
+## What the ring last drew. It only draws while a hold or the interrupt flash
+## is up, so an idle HUD never rebuilds this canvas.
+var _drawn_key: Array = []
 
 
 static func attach(p_hud: Node, p_world: Node) -> ExtractFeedback:
@@ -113,7 +117,7 @@ func _process(delta: float) -> void:
 		if _lift_panel:
 			_lift_panel.visible = false
 		_prev_timer = 0.0
-		queue_redraw()
+		_redraw_if_changed()
 		return
 	if timer > 0.0:
 		progress = clampf(timer / hold, 0.0, 1.0)
@@ -138,7 +142,16 @@ func _process(delta: float) -> void:
 	else:
 		_msg.visible = false
 	_update_lift_chip(player)
-	queue_redraw()
+	_redraw_if_changed()
+
+
+## The hold ring follows `progress` (snapped under a pixel of arc); the
+## interrupt flash blinks and fades every frame while it lasts.
+func _redraw_if_changed() -> void:
+	var key: Array = [snappedf(progress, 0.001), snappedf(_flash, 0.0001) if _flash > 0.0 else 0.0, _flash_frac if _flash > 0.0 else 0.0]
+	if key != _drawn_key:
+		_drawn_key = key
+		queue_redraw()
 
 
 func _interrupted(player: Node3D, frac: float) -> void:
@@ -201,12 +214,15 @@ func _update_lift_chip(player: Node3D) -> void:
 		else:
 			any_open = true
 			lines.append("LIFT OPEN  %s · %s%s · get on the pad" % [RaidClock.fmt(p.timer), p.display_name, dist])
-	lift_text = "\n".join(lines)
+	var text := "\n".join(lines)
+	var changed := text != lift_text or any_open != _lift_open
+	lift_text = text
 	if _lift_panel == null:
 		return
 	_lift_panel.visible = not lines.is_empty()
-	if lines.is_empty():
+	if lines.is_empty() or not changed:
 		return
+	_lift_open = any_open
 	_lift_label.text = lift_text
 	_fit_lift_label()
 	var col := C_HOLD if any_open else C_AMBER

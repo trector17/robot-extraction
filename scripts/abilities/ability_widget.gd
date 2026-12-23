@@ -17,6 +17,8 @@ const GAP_TO_HEAT := 178.0
 var player: Node
 var ability: CoreAbility
 var _font: Font
+## What the last draw showed; see _state_key().
+var _drawn_key: Array = []
 
 
 static func create(p: Node) -> AbilityWidget:
@@ -41,7 +43,45 @@ func _process(_delta: float) -> void:
 	if ability == null or not is_instance_valid(ability):
 		ability = CoreAbility.of(player) if player != null and is_instance_valid(player) else null
 	visible = ability != null
-	queue_redraw()
+	if ability == null:
+		_drawn_key = []
+		return
+	var key := _state_key()
+	if key != _drawn_key:
+		_drawn_key = key
+		queue_redraw()
+
+
+## The ready glow's pulse, snapped to 0.02 of alpha (invisible) so the idle
+## READY slot redraws ~20x a second at most instead of every frame.
+static func _glow(t: float) -> float:
+	return snappedf(0.35 + 0.15 * sin(t * 4.0), 0.02)
+
+
+## Everything _draw() reads, snapped under a pixel / a digit on screen.
+func _state_key() -> Array:
+	var id := ability.ability_id
+	var act := ability.is_active()
+	var rdy := ability.is_ready()
+	var cd := ability.cooldown_frac()
+	var key: Array = [id, act, rdy, snappedf(cd, 0.004), PadInput.using_gamepad,
+		ability.ready_flash > 0.0, ability.charge_flash > 0.0]
+	if ability.ready_flash > 0.0:
+		key.append(ability.ready_flash)   # the blooming ring: every frame
+	if ability.charge_flash > 0.0:
+		key.append(ability.charge_flash)  # the flaring sweep edge: every frame
+		key.append(snappedf(ability.last_charge, 0.1))
+	if rdy:
+		key.append(_glow(Time.get_ticks_msec() / 1000.0))
+	if act:
+		key.append(snappedf(ability.active_frac(), 0.004))
+		key.append(snappedf(float(ability.active.get(id, 0.0)), 0.1))
+		if id == "bulwark":
+			key.append(int(ceilf(ability.shield_hp)))
+			key.append(snappedf(ability.shield_hp / maxf(0.001, ability.shield_max), 0.005))
+	elif cd > 0.0:
+		key.append(int(ceilf(ability.cooldown_left())))
+	return key
 
 
 func _draw() -> void:
@@ -72,7 +112,7 @@ func _draw() -> void:
 	bg.set_border_width_all(3 if rdy or act else 1)
 	bg.border_color = c.lerp(Color.WHITE, 0.2) if rdy or act else c.darkened(0.5)
 	if rdy:
-		bg.shadow_color = Color(c.r, c.g, c.b, 0.35 + 0.15 * sin(t * 4.0))
+		bg.shadow_color = Color(c.r, c.g, c.b, _glow(t))
 		bg.shadow_size = 7
 	draw_style_box(bg, r)
 	AbilityIcon.draw_icon(self, id, center + Vector2(0, -1), SLOT * 0.3, c if rdy or act else c.darkened(0.55))

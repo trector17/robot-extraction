@@ -67,6 +67,9 @@ var magnet_a: float = 0.0
 
 var _font: Font
 var _pulse_t := 0.0
+## What the last draw showed (snapped); tick() only redraws when this changes
+## or a timed cue (marker, tag, crit, damage arc) is still animating.
+var _drawn_key: Array = []
 
 
 func _ready() -> void:
@@ -120,7 +123,27 @@ func tick(delta: float) -> void:
 		dir_indicators[i]["t"] = float(dir_indicators[i]["t"]) - delta
 		if float(dir_indicators[i]["t"]) <= 0.0:
 			dir_indicators.remove_at(i)
-	queue_redraw()
+	# Redraw only when something on screen changed. Every cue that fades or
+	# slides (hit marker, tag, CRIT, damage arcs, melee bracket) keeps it
+	# redrawing every frame while it lasts; the idle cross costs nothing.
+	var animating := marker_t > 0.0 or tag_t > 0.0 or crit_t > 0.0 or magnet_a > 0.0 or not dir_indicators.is_empty()
+	var key := _state_key()
+	if animating or key != _drawn_key:
+		_drawn_key = key
+		queue_redraw()
+
+
+## Everything _draw() reads that Hud writes each frame, snapped finer than a
+## pixel so an unchanged cross never rebuilds its canvas.
+func _state_key() -> Array:
+	var key: Array = [snappedf(gap, 0.05), over_enemy, size]
+	for slot in arm_state:
+		var st: Dictionary = arm_state[slot]
+		key.append(slot)
+		key.append(bool(st.get("ok", true)))
+		key.append(snappedf(float(st.get("ready", 1.0)), 0.005))
+		key.append(snappedf(float(st.get("charge", 0.0)), 0.005))
+	return key
 
 
 func _draw() -> void:

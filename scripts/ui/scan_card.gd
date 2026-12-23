@@ -213,8 +213,10 @@ func refresh() -> void:
 			lab.text = v if v != "" else "-"
 			lab.add_theme_color_override("font_color", COL_GOOD if v == "EFFECTIVE" else (COL_WEAK if v == "WEAK" else COL_DIM))
 			var icon: ScissorsIcon = cell["icon"]
-			icon.mode = "" if r["destroyed"] else cut
-			icon.queue_redraw()
+			var icon_mode: String = "" if r["destroyed"] else cut
+			if icon.mode != icon_mode:  # redraw only when the scissors change
+				icon.mode = icon_mode
+				icon.queue_redraw()
 			any_cut = any_cut or (cut == "yes" and not r["destroyed"])
 			any_finisher = any_finisher or (cut == "finisher" and not r["destroyed"])
 	if any_cut or any_finisher:

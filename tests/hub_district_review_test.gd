@@ -4,6 +4,7 @@ extends Node
 
 const Stage := preload("res://tests/visual/hub_district_review.gd")
 const Models := preload("res://scripts/hub/visual/district_models.gd")
+const Broker := preload("res://scripts/hub/vendors/broker_counter.gd")
 const HEROES := {
 	"plaza": "station_clock", "base": "parts_case", "hangar": "bridge_hoist",
 	"pilot_bay": "relay_bench", "ring_road": "speaker_stack", "arena": "ring_emblem",
@@ -33,6 +34,11 @@ func _run() -> void:
 		if arg.begins_with("--models="):
 			models = arg.trim_prefix("--models=")
 	_paths()
+	for tier in 7:
+		var pips := Broker.shelf_pips(tier)
+		check(pips.length() == A11y.pip_count(tier), "shelf displays the rarity count")
+		for dot in pips:
+			check(ThemeDB.fallback_font.has_char(dot.unicode_at(0)), "shelf pips use the bundled font")
 	var mouse := Input.mouse_mode
 	var flags := HubState.flags.duplicate(true)
 	var profile := HubState.profile.duplicate(true)

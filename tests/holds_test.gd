@@ -463,7 +463,7 @@ func _test_loot_window() -> void:
 	check(ls.place_held("hold", Vector2i(3, 0)) == "" and box.contents.is_empty() and Keyring.count("rust_key") == 1, "loot window: a key goes into the hold and still counts as held")
 	check(Keyring.consume("rust_key") and Keyring.count("rust_key") == 0 and Holds.count(body) == 3 and not body["hold"]["items"].has("rust_key"), "spending it takes it out of the hold")
 	ls._clear_held()
-	# Hold -> bag (right-click) and hold -> container is refused
+	# Hold -> bag (right-click); hold -> container goes straight across (Tyler 12/23)
 	ls.refresh()
 	var hc := ""
 	for e in ls._hold_entries:
@@ -472,7 +472,10 @@ func _test_loot_window() -> void:
 	ls._on_right_clicked(Vector2i.ZERO, hc, "hold")
 	check(int(LootVault.run_items.get("copper_coil", 0)) == 3, "loot window: right-click in the hold moves it to the bag")
 	ls.pick_up("hold", String(ls._hold_entries[0]["key"]))
-	check(ls.place_held("loot", Vector2i(0, 0)) != "", "loot window: hold -> container asks you to use the bag")
+	var hold_n := Holds.count(body)
+	var box_n := box.contents.size()
+	var sp: Dictionary = ls._loot_bag.find_spot(ls._hold_entries[0]["size"])
+	check(not sp.is_empty() and ls.place_held("loot", Vector2i(int(sp["x"]), int(sp["y"]))) == "" and Holds.count(body) == hold_n - 1 and box.contents.size() == box_n + 1, "loot window: hold -> container goes straight across, without a stop in the bag")
 	ls._clear_held()
 	# A fast click-click on a normal bag item arrives as a double-click: it
 	# must still put the item down, not leave it on the cursor.

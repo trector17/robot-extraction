@@ -217,7 +217,7 @@ func _build() -> void:
 	drop_btn.disabled = true
 	drop_btn.pressed.connect(func() -> void: drop_bag_item(sel_key))
 	bottom.add_child(drop_btn)
-	_hint_kbm = "Double-click loot to put it in your bag · Press and drag items to move them · Drag a bag item out of the window (or select it and press G) to drop it · Right-click: send it straight across · B best value that fits · P pack bag · Double-click a chassis in your bag to open its hold · Drop loot on a chassis to store it inside · R rotate · F take all · Tab / Esc close"
+	_hint_kbm = "Double-click loot to put it in your bag · Press and drag items to move them · Drag a bag item out of the window (or select it and press G) to drop it · Right-click: send it straight across · B best value that fits · P pack bag · Double-click a chassis in your bag to open its hold (drag things from it straight into the container or wreck) · Drop loot on a chassis to store it inside · R rotate · F take all · Tab / Esc close"
 	var hint := Style.label(_hint_kbm, 13, Style.TEXT_FAINT)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	root.add_child(hint)
@@ -757,7 +757,7 @@ func place_held(side: String, cell: Vector2i, cursor: Vector2i = Vector2i(-1, -1
 	elif side == "hold":
 		err = take_into(key, hold_inst, cell, held_rot) if from == "loot" else CargoOps.bag_to_hold(player, key, hold_inst, cell, held_rot)
 	elif from == "hold":
-		err = CargoOps.hold_to_bag(player, hold_inst, key, cell, held_rot) if side == "bag" else "Move it to your bag first."
+		err = CargoOps.hold_to_bag(player, hold_inst, key, cell, held_rot) if side == "bag" else hold_to_source(key, cell, held_rot)
 	elif from == "loot":
 		err = take(key, cell, held_rot)
 	else:
@@ -1012,32 +1012,49 @@ func put_back(key: String, cell: Vector2i = Vector2i(-1, -1), rot: bool = false)
 	if e.is_empty():
 		return "That isn't in the bag."
 	var size: Vector2i = e["size"]
-	var at_cell := cell != Vector2i(-1, -1)
-	if at_cell and not _loot_bag.can_place(size, cell.x, cell.y, rot):
+	if cell != Vector2i(-1, -1) and not _loot_bag.can_place(size, cell.x, cell.y, rot):
 		return "It doesn't fit there."
+	var payload := CargoOps.take_out(player, key)
+	if payload.is_empty():
+		return "That isn't in the bag."
+	_deposit(payload, cell, rot)
+	return ""
+
+
+## Tyler 12/23: moves something from the open chassis hold straight into the
+## container or wreck, without a stop in the bag. Hold unchanged on error.
+func hold_to_source(key: String, cell: Vector2i = Vector2i(-1, -1), rot: bool = false) -> String:
+	if hold_key == "" or hold_inst.is_empty():
+		return "No hold is open."
+	var e := entry_of("hold", key)
+	if e.is_empty():
+		return "That isn't in the hold."
+	var size: Vector2i = e["size"]
+	if cell != Vector2i(-1, -1) and not _loot_bag.can_place(size, cell.x, cell.y, rot):
+		return "It doesn't fit there."
+	var payload := Holds.take(hold_inst, key)
+	if payload.is_empty():
+		return "That isn't in the hold."
+	_deposit(payload, cell, rot)
+	return ""
+
+
+## Adds a payload {kind, id, ref, count} taken out of the bag or a hold to
+## what the player has left in the container / wreck (at `cell` if given).
+func _deposit(payload: Dictionary, cell: Vector2i, rot: bool) -> void:
 	var contents: Array = _deposit_list()
 	var d := {}
-	var new_base := ""
-	match String(e["kind"]):
+	match String(payload["kind"]):
 		"part":
-			var i := int(e["index"])
-			var inst: Dictionary = player.cargo_instances[i]
+			var inst: Dictionary = payload["ref"] if payload.get("ref") is Dictionary and not (payload["ref"] as Dictionary).is_empty() else LootInteract.plain_instance(String(payload["id"]))
 			if String(inst.get("uid", "")) == "":
 				inst["uid"] = Loot.new_uid()
-			player.cargo_parts.remove_at(i)
-			player.cargo_instances.remove_at(i)
 			d = {"kind": "part", "instance": inst}
 		"attachment":
-			player.cargo_attachments.erase(e["ref"])
-			d = {"kind": "attachment", "instance": e["ref"]}
+			d = {"kind": "attachment", "instance": payload["ref"]}
 		"item":
-			var iid := String(e["id"])
-			var n := int(e.get("count", 1))
-			var left := int(LootVault.run_items.get(iid, 0)) - n
-			if left > 0:
-				LootVault.run_items[iid] = left
-			else:
-				LootVault.run_items.erase(iid)
+			var iid := String(payload["id"])
+			var n := int(payload.get("count", 1))
 			# Merge with a stack you already put back; never with original loot
 			# (taking a returned item again doesn't count as a new find).
 			for o in contents:
@@ -1047,19 +1064,17 @@ func put_back(key: String, cell: Vector2i = Vector2i(-1, -1), rot: bool = false)
 					break
 			if d.is_empty():
 				d = {"kind": "item", "id": iid, "amount": n, "returned": true}
-	player.cargo_layout.erase(key)
 	if not d.has("_lk"):
 		d["_lk"] = _new_lk()
 	d["_seen"] = true  # you know what you put back
-	new_base = String(d["_lk"])
+	var new_base := String(d["_lk"])
 	if not contents.has(d):
 		contents.append(d)
 	_deposit_changed(contents)
-	if at_cell and new_base != "":
+	if cell != Vector2i(-1, -1) and new_base != "":
 		var lay := _loot_layout()
 		lay[new_base] = [cell.x, cell.y, rot]
 		source.set_meta("loot_layout", lay)
-	return ""
 
 
 ## Takes everything that fits (wreck parts queue up their strip timers).

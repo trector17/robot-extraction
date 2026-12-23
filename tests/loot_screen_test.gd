@@ -138,6 +138,9 @@ func _test_container(yard: Node3D, player: PlayerRobot) -> void:
 	ls.refresh()
 	ls.reveal_all()  # skip the item-by-item search here (see _test_search)
 	check(box.contents.size() == 2 and player.cargo_parts.size() == parts0, "container holds it again, bag doesn't")
+	_check_hold_to_source(ls, player, "container")
+	ls.refresh()
+	ls.reveal_all()  # skip the item-by-item search here (see _test_search)
 	# Take all
 	var n := ls.take_all()
 	check(n == 2 and box.contents.is_empty(), "take all empties the container")
@@ -223,6 +226,55 @@ func _test_container(yard: Node3D, player: PlayerRobot) -> void:
 	await _frames(1)
 
 
+## Tyler 12/23: things inside a chassis hold in the bag go straight into a
+## container or wreck (drag from the hold column, or hold_to_source).
+func _check_hold_to_source(ls: LootScreen, player: PlayerRobot, label: String) -> void:
+	player.add_cargo("siege_body")
+	var ck := ""
+	for e in player.cargo_entries():
+		if String(e["id"]) == "siege_body":
+			ck = String(e["key"])
+	ls.refresh()
+	check(ck != "" and ls.open_hold(ck) == "", "%s: a chassis in the bag opens its hold" % label)
+	ls.refresh()
+	var hold: Dictionary = ls.hold_inst
+	var rifle := LootInteract.plain_instance("scrap_rifle")
+	var put_err := Holds.put(hold, {"kind": "part", "id": "scrap_rifle", "ref": rifle, "size": InvItems.part_size("scrap_rifle")})
+	check(put_err == "", "%s: a part sits inside the hold (%s)" % [label, put_err])
+	ls.refresh()
+	var hk := ""
+	for e in Holds.entries(hold):
+		if String(e["id"]) == "scrap_rifle":
+			hk = String(e["key"])
+	var deposit: Array = ls._deposit_list()
+	var n0 := deposit.size()
+	var bag_parts := player.cargo_parts.size()
+	check(ls.pick_up("hold", hk), "%s: pick the part up in the hold" % label)
+	var spot: Dictionary = ls._loot_bag.find_spot(InvItems.part_size("scrap_rifle"))
+	var at := Vector2i(int(spot.get("x", 0)), int(spot.get("y", 0)))
+	var place_err := ls.place_held("loot", at)
+	check(place_err == "", "%s: dropping it on the loot grid works (%s)" % [label, place_err])
+	check(Holds.is_empty(hold) and player.cargo_parts.size() == bag_parts and ls._deposit_list().size() == n0 + 1, "%s: it left the hold and never touched the bag" % label)
+	var d: Dictionary = ls._deposit_list()[-1]
+	check(String(d.get("kind", "")) == "part" and d["instance"] == rifle, "%s: the same part instance is now in there" % label)
+	ls.refresh()
+	# And back out again through the bag.
+	var back := ls.source_entries().filter(func(x: Dictionary) -> bool: return String(x["id"]) == "scrap_rifle")
+	check(not back.is_empty() and ls.take(String(back[-1]["key"])) == "" and player.cargo_parts.size() == bag_parts + 1, "%s: it can be taken back out into the bag" % label)
+	# Hold items that don't fit the loot grid stay put.
+	check(ls.hold_to_source("nope") != "", "%s: an unknown hold key is refused" % label)
+	ls.close_hold()
+	ls.refresh()
+	var ci := -1
+	for i in player.cargo_parts.size():
+		if player.cargo_parts[i] == "siege_body":
+			ci = i
+	if ci >= 0:
+		player.cargo_parts.remove_at(ci)
+		player.cargo_instances.remove_at(ci)
+	player.cargo_layout.erase(ck)
+
+
 func _test_wreck(_yard: Node3D, player: PlayerRobot) -> void:
 	var enemy: Robot = null
 	for e in get_tree().get_nodes_in_group("enemies"):
@@ -263,6 +315,7 @@ func _test_wreck(_yard: Node3D, player: PlayerRobot) -> void:
 	var stashed: Array = ls.source_entries().filter(func(x: Dictionary) -> bool: return bool(x.get("stash", false)))
 	check(stashed.size() == 1 and ls.take(String(stashed[0]["key"])) == "" and enemy.stash.is_empty() and player.cargo_parts.size() == sp0, "and take them back out")
 	ls.refresh()
+	_check_hold_to_source(ls, player, "wreck")
 	await _test_wreck_take_all_skips(ls, enemy, player)
 	await _test_wreck_take_all_after_drag(ls, enemy, player)
 	# Full bag stops the strip queue instead of hanging

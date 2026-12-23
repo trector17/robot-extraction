@@ -63,11 +63,12 @@ class Watch extends Node:
 
 	func _added(node: Node) -> void:
 		if node is GeometryInstance3D and get_parent() != null and get_parent().is_ancestor_of(node):
-			_check.call_deferred(node)
+			_check.call_deferred(node.get_instance_id())
 
-	func _check(node: Node) -> void:
-		if is_instance_valid(node):
-			HubOcclusion._exempt_one(node as GeometryInstance3D)
+	func _check(id: int) -> void:
+		var node := instance_from_id(id) as GeometryInstance3D   # null when it was freed meanwhile (chips, tags)
+		if node != null:
+			HubOcclusion._exempt_one(node)
 
 
 ## Returns how many occluders were added under `root`.

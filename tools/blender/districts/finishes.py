@@ -5,7 +5,6 @@ import tempfile
 from math import cos, radians, sin
 from pathlib import Path
 
-import bpy
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
@@ -29,6 +28,30 @@ PAINTS = {
     "black": ("171d26", 134, 51, 0.14),
     "glass": ("235067", 36, 108, 0),
 }
+# Exposure on the yards affects paint and the bare substrate differently.
+# Keep the City palette independent so its signage and lighting stay intact.
+YARD_PAINTS = {
+    "red": ("903d2a", 194, 24, 0.83),
+    "orange": ("ae5c2c", 196, 25, 0.82),
+    "yellow": ("b58a40", 188, 24, 0.75),
+    "ivory": ("b5aa8e", 191, 17, 0.57),
+    "teal": ("376c69", 193, 29, 0.70),
+    "blue": ("394f61", 190, 29, 0.75),
+    "plum": ("70394b", 190, 23, 0.67),
+    "olive": ("626747", 203, 19, 0.68),
+    "iron": ("464747", 177, 142, 0.68),
+    "rubber": ("282827", 210, 3, 0.0),
+    "rust": ("814124", 222, 18, 1.0),
+    "bronze": ("946339", 173, 156, 0.46),
+    "alloy": ("918f84", 163, 184, 0.33),
+    "steel": ("717578", 169, 167, 0.48),
+    "black": ("24282a", 192, 44, 0.32),
+    "glass": ("23434b", 157, 39, 0.0),
+}
+
+# Reserve part of each yard swatch for surfaces that collect blowing dust.
+LEDGE_ROWS = 112
+
 LIGHTS = {
     "ice": "#5ce8ff",
     "honey": "#ffb033",
@@ -49,6 +72,41 @@ def pixels(data):
     return Image.fromarray(np.clip(data, 0, 255).astype(np.uint8))
 
 
+def yard_finish(name, paint, grain, bloom, roughness, streak, scratch, drip, brush):
+    """Sun-bleached paint, rust bleeds and dry dust on upward-facing surfaces."""
+    color, rough, metal, wear = paint
+    ledge = np.arange(grain.shape[0])[:, None] < LEDGE_ROWS
+    # Water travels down standing faces. Wind scours the horizontal plates.
+    runs = np.where(ledge, 0, drip * 0.34 + (streak - 0.5) * 0.25)
+    damage = bloom * 0.54 + roughness * 0.33 + grain * 0.13 + runs + scratch * 0.28
+    oxidation = np.clip((damage + wear * 0.16 - 0.748) * 13, 0, 1) * min(1, wear * 2)
+    chip = np.clip((damage + wear * 0.14 - 0.86) * 21, 0, 1) * min(1, wear * 2)
+    if name == "rust":
+        chip *= 0.09
+    # Silt softens the specular response, including on exposed metal.
+    silt = 0.09 + (0.54 - bloom) * 0.20 + (roughness - 0.48) * 0.21
+    dust = np.clip(silt + ledge * (0.18 + brush * 0.14), 0.03, 0.52)
+    tone = (bloom - 0.5) * 0.46 + (roughness - 0.5) * 0.25 + (grain - 0.5) * 0.15
+    if name in ("steel", "alloy", "bronze"):
+        tone += (brush - 0.5) * 0.21
+    if name == "glass":
+        tone *= 0.46
+    if name == "rust":
+        tone += (roughness - 0.5) * 0.47
+    finish = raw(color) * (1 + tone - runs * 0.26 + scratch * wear * 0.13)[:, :, None]
+    rust = raw("844027") * (0.57 + grain * 0.48 + roughness * 0.38)[:, :, None]
+    steel = raw("89877b") * (0.80 + grain * 0.36)[:, :, None]
+    powder = raw("9f8868") * (0.78 + grain * 0.37 + brush * 0.08)[:, :, None]
+    for mask, layer in ((oxidation, rust), (chip, steel), (dust, powder)):
+        finish += (layer - finish) * mask[:, :, None]
+    r = rough + (grain - 0.5) * 22 + (bloom - 0.5) * 23
+    m = np.full_like(grain, metal)
+    for mask, r_target, m_target in ((oxidation, 231, 12), (chip, 156, 181), (dust, 242, 0)):
+        r += (r_target - r) * mask
+        m += (m_target - m) * mask
+    return finish, r, m
+
+
 def surface_sheet(yard):
     """Enamel loss, drawn rolling marks, oxidized runs and anisotropic scuffs."""
     n = 384
@@ -62,14 +120,19 @@ def surface_sheet(yard):
         tile = rng.random((h or w, w), dtype=np.float32)
         return np.asarray(Image.fromarray(tile).resize((n, n), Image.Resampling.BICUBIC))
 
-    for index, (name, (hex_color, rough, metal, wear)) in enumerate(PAINTS.items()):
+    paints = YARD_PAINTS if yard else PAINTS
+    for index, (name, (hex_color, rough, metal, wear)) in enumerate(paints.items()):
         u, v = index % 4 * n, index // 4 * n
-        cells[name] = (
-            (u + 6) / base.width,
-            (v + 6) / base.height,
-            (n - 12) / base.width,
-            (n - 12) / base.height,
-        )
+
+        def rect(start, end):
+            return (
+                (u + 6) / base.width,
+                (v + start + 6) / base.height,
+                (n - 12) / base.width,
+                (end - start - 12) / base.height,
+            )
+
+        cells[name] = (rect(LEDGE_ROWS, n), rect(0, LEDGE_ROWS)) if yard else (rect(0, n), rect(0, n))
         grain = cloud(n)
         bloom = cloud(6) * 0.45 + cloud(17) * 0.32 + cloud(41) * 0.23
         roughness = cloud(42) * 0.39 + cloud(115) * 0.30 + grain * 0.31
@@ -89,27 +152,32 @@ def surface_sheet(yard):
             ImageDraw.Draw(leaks).polygon([(x - 3, y), (x + 4, y), (x + 1, y + dy)], ink.randint(55, 181))
         scratch = np.array(scratches, dtype=np.float32) / 255
         drip = np.array(leaks, dtype=np.float32) / 255
-        stress = bloom * 0.33 + roughness * 0.43 + streak * 0.16 + grain * 0.08 + 0.23 * drip + 0.29 * scratch
-        wear *= 1 if yard else 0.49
-        oxide = np.clip((stress - 0.823 + 0.20 * wear) * 28, 0, 1) * min(wear * 2, 1)
-        edge = np.clip((stress - 0.893 + 0.19 * wear) * 35, 0, 1) * min(wear * 2, 1)
-        tone = (bloom - 0.5) * 0.52 + (streak - 0.5) * 0.21 + (grain - 0.5) * 0.15 + (roughness - 0.5) * 0.28
-        if name in ("steel", "alloy", "bronze"):
-            tone += (brush - 0.5) * 0.24
-        if name == "glass":
-            tone = (cloud(9, 2) - 0.5) * 0.29 + (grain - 0.5) * 0.045
-        if name == "rubber":
-            tone += (cloud(9) - 0.5) * 0.31
-        if name == "rust":
-            edge *= 0.08
-            tone += (roughness - 0.5) * 0.59
-        patina = raw("9b4826") * (0.31 + bloom * 0.65 + grain * 0.62)[:, :, None]
-        finish = raw(hex_color) * (1 + tone * (1.16 if yard else 0.61))[:, :, None]
-        finish += ((scratch * 51 - drip * 31) * wear)[:, :, None]
-        finish = finish * (1 - oxide[:, :, None]) + patina * oxide[:, :, None]
-        finish = finish * (1 - edge[:, :, None]) + (edge * (83 + grain * 105))[:, :, None]
-        r = rough + (grain - 0.5) * 22 + (bloom - 0.5) * 32 + oxide * 55 - edge * 80
-        m = metal * (1 - oxide) + edge * 178
+        if yard:
+            finish, r, m = yard_finish(
+                name, paints[name], grain, bloom, roughness, streak, scratch, drip, brush
+            )
+        else:
+            stress = bloom * 0.33 + roughness * 0.43 + streak * 0.16 + grain * 0.08 + 0.23 * drip + 0.29 * scratch
+            wear *= 0.49
+            oxide = np.clip((stress - 0.823 + 0.20 * wear) * 28, 0, 1) * min(wear * 2, 1)
+            edge = np.clip((stress - 0.893 + 0.19 * wear) * 35, 0, 1) * min(wear * 2, 1)
+            tone = (bloom - 0.5) * 0.52 + (streak - 0.5) * 0.21 + (grain - 0.5) * 0.15 + (roughness - 0.5) * 0.28
+            if name in ("steel", "alloy", "bronze"):
+                tone += (brush - 0.5) * 0.24
+            if name == "glass":
+                tone = (cloud(9, 2) - 0.5) * 0.29 + (grain - 0.5) * 0.045
+            if name == "rubber":
+                tone += (cloud(9) - 0.5) * 0.31
+            if name == "rust":
+                edge *= 0.08
+                tone += (roughness - 0.5) * 0.59
+            patina = raw("9b4826") * (0.31 + bloom * 0.65 + grain * 0.62)[:, :, None]
+            finish = raw(hex_color) * (1 + tone * 0.61)[:, :, None]
+            finish += ((scratch * 51 - drip * 31) * wear)[:, :, None]
+            finish = finish * (1 - oxide[:, :, None]) + patina * oxide[:, :, None]
+            finish = finish * (1 - edge[:, :, None]) + (edge * (83 + grain * 105))[:, :, None]
+            r = rough + (grain - 0.5) * 22 + (bloom - 0.5) * 32 + oxide * 55 - edge * 80
+            m = metal * (1 - oxide) + edge * 178
         base.paste(pixels(finish), (u, v))
         orm.paste(pixels(np.dstack([np.ones_like(m) * 255, r, m])), (u, v))
     return base, orm, cells
@@ -143,7 +211,12 @@ class PrintShop:
         detail = rng.uniform(0.89, 1.06, (height, self.base.width, 1))
         surface[:height] *= detail
         if yard:
-            surface[:height][rng.random((height, self.base.width)) > 0.982] = [90, 73, 52]
+            # Ink loses saturation and picks up the same umber dust as the frame.
+            surface[:height] *= [0.80, 0.76, 0.71]
+            surface[:height] += [12, 9, 6]
+            surface[:height][rng.random((height, self.base.width)) > 0.975] = [85, 66, 48]
+            surface[height:] *= [0.85, 0.81, 0.74]
+            self.emission = self.emission.point(lambda value: value * 0.86)
         self.base = pixels(surface)
 
     def put(self, key, origin, image, light=0, border=6):
@@ -282,12 +355,14 @@ class PrintShop:
             self.put(name, ((4 + i) * 256, 1792), tag, 0.63 if i >= 2 else 0)
 
 
-def material(name, base, second, glow=False):
+def material(name, base, second, glow=False, yard=False):
+    import bpy
+
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     tree = mat.node_tree
     bsdf = tree.nodes["Principled BSDF"]
-    bsdf.inputs["Roughness"].default_value = 0.42
+    bsdf.inputs["Roughness"].default_value = 0.78 if yard else 0.42
     with tempfile.TemporaryDirectory() as tmp:
         for channel, image in (("Finish", base), ("Light" if glow else "ORM", second)):
             path = Path(tmp) / f"{name}_{channel}.png"
@@ -302,7 +377,7 @@ def material(name, base, second, glow=False):
                 tree.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
             elif glow:
                 tree.links.new(tex.outputs["Color"], bsdf.inputs["Emission Color"])
-                bsdf.inputs["Emission Strength"].default_value = 1.35
+                bsdf.inputs["Emission Strength"].default_value = 0.43 if yard else 1.35
             else:
                 tex.image.colorspace_settings.name = "Non-Color"
                 split = tree.nodes.new("ShaderNodeSeparateColor")
@@ -319,6 +394,6 @@ def prepare(yard, labels):
     family = "Foundry" if yard else "City"
     mats = [
         material(family + "Enamel", base, orm),
-        material(family + "Graphics", shop.base, shop.emission, True),
+        material(family + "Graphics", shop.base, shop.emission, glow=True, yard=yard),
     ]
     return mats, cells, shop.cells

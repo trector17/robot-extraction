@@ -70,3 +70,9 @@ python3 tools/blender/review.py "$work/sources/food_truck.blend" \
 - If a stage should use a new size, update its actual clearance checks and review poses together with the mounting bounds. Never rely on a label or a loose collision approximation to establish an interaction.
 
 The district viewers need the earlier location models as well as these sixteen. Run the [inventory and stage commands](../locations/DISTRICTS.md) against the self-contained GLBs. The packer stores identical texture bytes once in a sibling `Textures` folder. When checking the packed GLBs with `compare_packed.gd`, use a Godot project directory with a `project.godot` file and a fresh user directory.
+
+## Rustfield finishes
+
+The six worksite machines use a separate palette in [finishes.py](finishes.py). Exposed steel still responds to light. Rust and windblown powder are rougher and less metallic. Horizontal ledges use a second region within each paint swatch. Vertical faces use the larger, streaked region. Both have filtering margins and share the same two material slots at every distance. The separate instrument sheet keeps warning lamps visible while muting enamel labels. City props retain their own paint, UV extents and light levels.
+
+Run `python3 -m unittest test_finishes.py` here with NumPy and Pillow to check the UV margins, roughness, metal response, luminance range and backlit labels. After exporting, compare the same shot in daylight and at night in the Rustfield viewer. Start with the default game lighting. Check the optional work lights with **V**.

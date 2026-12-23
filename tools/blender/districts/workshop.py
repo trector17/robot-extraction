@@ -314,7 +314,9 @@ class Workshop:
         for face in mesh.polygons:
             face.use_smooth = True
             key = styles[face.material_index]
-            x, y, w, h = self.coats[key]
+            # +Z is up in the workshop. Keep silt off vertical and underside faces.
+            wall, ledge = self.coats[key]
+            x, y, w, h = ledge if face.normal.z > 0.61 else wall
             # Metered dominant-axis projection on every machined face.
             a = max(range(3), key=lambda j: abs(face.normal[j]))
             dims = ((1, 2), (0, 2), (0, 1))[a]

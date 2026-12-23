@@ -1,5 +1,7 @@
 # Blender to Godot asset review
 
+For the six new Rustfield machines and ten pieces of hub equipment see the [district workshop](districts/README.md). It builds editable sources, rigs and three detail levels from the location catalogues.
+
 This folder builds review copies of individual assets. It never places them in a level. Use Python 3.10 or later, Blender 4.3.2 with its glTF exporter enabled and Godot 4.8 Standard. The model generators in the Rustfield and hub work use NumPy, and some use Pillow. These packages need to be available to **Blender's Python** only when regenerating source art. A packed source file can be exported without Pillow.
 
 Keep sources, renders and GLBs outside the game checkout. A `.gdignore` keeps these tools out of the editor. Use a fresh folder for each revision so earlier files remain available for comparison.

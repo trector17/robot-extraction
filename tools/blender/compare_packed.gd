@@ -65,6 +65,12 @@ func _read(path: String) -> Dictionary:
 
 
 func _initialize() -> void:
+	# Godot 4.8 can start --script in a directory without a project,
+	# but runtime glTF import there does not have a full resource context.
+	if not FileAccess.file_exists("res://project.godot"):
+		push_error("Use --path with an initialized Godot project for this comparison.")
+		quit(1)
+		return
 	var args := OS.get_cmdline_user_args()
 	if args.size() < 2:
 		push_error("Pass the packed directory followed by the original GLB paths.")

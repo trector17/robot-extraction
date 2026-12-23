@@ -139,6 +139,17 @@ func _map_checks(map_id: String) -> void:
 					if not hit.is_empty():
 						low_ceil = minf(low_ceil, (hit["position"] as Vector3).y - ly)
 	check(storeys > 0 and low_ceil >= ROBOT_TOP + 1.2, "%s: %d storey spots, lowest ceiling %.2f m above the floor (tallest robot %.1f m + camera room)" % [map_id, storeys, low_ceil, ROBOT_TOP])
+	# --- going inside a block never makes a storey vanish (Tyler 12/23: the sky
+	# showed through the ceiling because the storeys above you were hidden)
+	var shown_ok := true
+	var st0: Dictionary = (lv.get("stacks", []) as Array)[0]
+	for k in range(0, int(st0["floors"])):
+		var inside_pos: Vector3 = (st0["center"] as Vector3) + Basis(Vector3.UP, float(st0["rot"])) * Vector3(0.5, float(k) * LevelFeatures.FH + 0.3, 3.0)
+		LevelFeatures.update_levels(info, inside_pos)
+		for e in st0["levels"]:
+			if not (e["node"] as Node3D).visible:
+				shown_ok = false
+	check(shown_ok, "%s: every storey of a block stays visible while you are inside it" % map_id)
 	# --- drive a robot-sized body through every structure
 	var body := _make_body()
 	world.add_child(body)

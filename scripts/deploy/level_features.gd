@@ -43,6 +43,9 @@ const TOWER_NAMES := ["HAB BLOCK 7", "OSPREY HOUSE", "RIVET TOWER", "UNION HALL"
 ## The structures of the last build (for the per-frame AI waypoint hook).
 static var nav_structs: Array = []
 static var _hidden: Array = []
+## Old behaviour (storeys above the player vanish while they are inside a block).
+## Off: it showed the sky through the ceiling. Kept switchable for A/B shots.
+static var hide_upper_storeys := false
 
 
 # =====================================================================
@@ -1258,6 +1261,15 @@ static func _terraced_heap(g, sp: Dictionary) -> void:
 ## Hide every storey above the player while they are inside a block.
 static func update_levels(info: Dictionary, player_pos: Vector3) -> void:
 	var want: Array = []
+	if not hide_upper_storeys:
+		# Every ceiling stays: with the camera held inside the storey (PilotCamera
+		# sweeps against slabs) there is nothing to gain from hiding them, and a
+		# hidden storey is a hole in the ceiling you can see the sky through.
+		for n in _hidden:
+			if is_instance_valid(n):
+				(n as Node3D).visible = true
+		_hidden = []
+		return
 	var lv: Variant = info.get("levels")
 	if lv is Dictionary:
 		for st in (lv as Dictionary).get("stacks", []):

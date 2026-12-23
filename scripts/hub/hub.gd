@@ -2,7 +2,7 @@ class_name Hub
 extends Node3D
 ## The overworld hub: the pilot's private Base (link rig, robot display
 ## stand, mirror) and the Plaza outside its door (arena, casino, vendors,
-## arcade, crowd). Everything is built in code from primitives.
+## arcade, crowd). The original geometry stays as a fallback for district art.
 ##
 ## Feature modules live in scripts/hub/modules/*.gd. Each is a Node3D with
 ##   func setup(hub: Hub) -> void
@@ -132,6 +132,9 @@ func _ready() -> void:
 	_tick("pilot+camera", t0); t0 = Time.get_ticks_usec()
 	_load_modules()
 	t0 = Time.get_ticks_usec()
+	_install_district_art()
+	_tick("district art", t0)
+	t0 = Time.get_ticks_usec()
 	_trim_shadows.call_deferred()   # after the modules finish building
 	HubOcclusion.build.call_deferred(self)   # walls and shells hide what stands behind them
 	DrawDistance.attach(self, 0.4)  # C52: small props fade past ~30-55 m, big ones at the draw distance
@@ -146,6 +149,21 @@ func _ready() -> void:
 		toast(GameState.hub_report(), 6.0)  # short; full text on the base LAST RUN board
 	for note in SafeSave.take_notices():  # C35: a damaged save was restored
 		toast("SAVE RESTORED: " + note, 10.0)
+
+
+func _install_district_art() -> void:
+	const Bundled := preload("res://scripts/visual/district_model.gd")
+	var directory := Bundled.HUB
+	for option in OS.get_cmdline_user_args():
+		if option.begins_with("--hub-art="):
+			directory = option.trim_prefix("--hub-art=")
+			break
+	if directory.is_empty():
+		return
+	var layer: Node3D = load("res://scripts/hub/visual/hub_district_art.gd").new()
+	add_child(layer)
+	if layer.install(self, directory) != OK or layer.get_child_count() == 0:
+		layer.free()
 
 
 ## Labels, sprites and tiny props cast no shadow: nobody sees theirs, and the

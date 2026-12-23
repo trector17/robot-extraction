@@ -18,9 +18,9 @@ Pick **Career** to start with 750 credits or **Free Play** to experiment with a 
 
 **The loop:** walk out of the public Pilot Bay → sit in a link pod → build your bot in the mech bay → link in to Rustfield → fight, loot buildings and containers, strip wrecks, haul crates → extract before the raid clock closes the exits (or lose the haul) → unplug and walk the hub: crack crates at the Pilot Bay crate counter, sell parts and valuables at Gearhead's on Vendor Row → spend Credits on parts, Ring fights, the casino and the arcade, and earn Fame, a rank you keep.
 
-| Pilot Bay | New 3D robot parts | Rustfield drop pad |
+| Pilot Bay relay bench | New 3D robot parts | Rust Town substation |
 |---|---|---|
-| ![Pilot Bay](docs/release-notes/2026-12-23b/pilot-bay.jpg) | ![New robot models](docs/release-notes/2026-12-23/new-robot-models.jpg) | ![Rustfield](docs/release-notes/2026-12-23c/rustfield-drop.jpg) |
+| ![Technician at the relay bench](docs/release-notes/2026-12-23d/pilot-bay.jpg) | ![New robot models](docs/release-notes/2026-12-23/new-robot-models.jpg) | ![Rust Town substation](docs/release-notes/2026-12-23d/rust-town.jpg) |
 
 ## What's new in the latest build
 

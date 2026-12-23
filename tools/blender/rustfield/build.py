@@ -148,8 +148,13 @@ def label(name, y, h, bg):
     labels[name] = (y, h)
 
 
+font_path = pathlib.Path("/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf")
+if not font_path.is_file():
+    font_path = pathlib.Path(__file__).resolve().parents[3] / "art/barlow/BarlowCondensed-Black.ttf"
+
+
 def text(x, y, w, h, string, ink=cream):
-    font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf", 220)
+    font = ImageFont.truetype(str(font_path), 220)
     box = font.getbbox(string)
     glyphs = Image.new("L", (box[2] - box[0], box[3] - box[1]))
     ImageDraw.Draw(glyphs).text((-box[0], -box[1]), string, fill=255, font=font)

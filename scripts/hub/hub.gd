@@ -100,12 +100,25 @@ var _rank_banner_shown := -1
 var _announce_tween: Tween
 
 
+## Build timings in ms, by stage (profiling aid; read by tests/lag_probes).
+var build_ms: Dictionary = {}
+
+
+func _tick(stage: String, from_usec: int) -> void:
+	build_ms[stage] = (Time.get_ticks_usec() - from_usec) / 1000.0
+
+
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	var t0 := Time.get_ticks_usec()
 	_build_environment()
+	_tick("environment", t0); t0 = Time.get_ticks_usec()
 	_build_ground()
+	_tick("ground", t0); t0 = Time.get_ticks_usec()
 	_build_base()
+	_tick("base", t0); t0 = Time.get_ticks_usec()
 	_build_ui()
+	_tick("ui", t0); t0 = Time.get_ticks_usec()
 	pilot = HubPilot.new()
 	pilot.name = "Pilot"
 	pilot.position = spawn_point()
@@ -566,10 +579,12 @@ func _load_modules() -> void:
 		m.name = mname.to_pascal_case()
 		if m is Node3D and MODULE_SHIFT.has(mname):
 			(m as Node3D).position = MODULE_SHIFT[mname]
+		var tm := Time.get_ticks_usec()
 		add_child(m)
 		modules[mname] = m
 		if m.has_method("setup"):
 			m.setup(self)
+		_tick("module:" + mname, tm)
 
 
 # ------------------------------------------------------------------- UI

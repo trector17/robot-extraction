@@ -34,12 +34,14 @@ var _blocks: Array[AABB] = []
 
 
 # Direct-space physics is not yet synchronized during DeployWorld._ready.
-# Read the generator's shape owners directly, before the first physics step.
-func _blockers(world: Node3D) -> void:
+# Read generator and cargo shape owners before the first physics step.
+func _blockers(world: Node3D, cargo: Array[StaticBody3D]) -> void:
 	_blocks.clear()
+	var bodies := cargo.duplicate()
 	for body in world.get_children():
-		if not body is StaticBody3D or not String(body.name).begins_with("Static_"):
-			continue
+		if body is StaticBody3D and String(body.name).begins_with("Static_"):
+			bodies.append(body)
+	for body in bodies:
 		for owner in body.get_shape_owners():
 			var pose: Transform3D = body.global_transform * body.shape_owner_get_transform(owner)
 			for index in body.shape_owner_get_shape_count(owner):
@@ -56,8 +58,9 @@ func _blockers(world: Node3D) -> void:
 					_blocks.append(hull)
 
 
-func resolve(world: Node3D, info: Dictionary, protected: Array = [], routes: Array = []) -> Dictionary:
-	_blockers(world)
+func resolve(world: Node3D, info: Dictionary, protected: Array = [], routes: Array = [],
+		cargo: Array[StaticBody3D] = []) -> Dictionary:
+	_blockers(world, cargo)
 	_routes = routes
 	_info = info
 	_nav = info.nav

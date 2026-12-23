@@ -126,6 +126,38 @@ func _render_data(stage: Scene) -> void:
 	stage.set_night(false)
 
 
+func _check_cargo(stage: Scene) -> void:
+	# Seed 1438807565 once put the outer edge of the Port aisle 10 cm
+	# short of a supply crate's centre. Its rotated body still blocked
+	# the aisle. Reproduce that geometry on the stable reference map.
+	var layer := stage.districts
+	var first: Dictionary = layer.sites.container_port
+	var place: Transform3D = first.frame * Transform3D(Basis(Vector3.UP, 0.24),
+		Vector3(0, 0, first.bounds.end.y + 3.90))
+	for item: Node3D in [LootContainer.create("crate", Scene.MAP, "outer", 73), LockedCrate.create(1)]:
+		layer.root.free()
+		item.transform = place
+		stage.add_child(item)
+		var before := item.global_transform
+		var count := stage.find_children("*", "CollisionObject3D", true, false).size()
+		seed(515)
+		var expected := randi()
+		seed(515)
+		var err := layer.install(stage, stage.info, stage.keep)
+		_check(randi() == expected, "Cargo protection changed RNG state")
+		_check(item.global_transform == before, "Moved the crate instead of the art")
+		_check(stage.find_children("*", "CollisionObject3D", true, false).size() == count, "Changed cargo collision")
+		_check(err == OK and layer.sites.has("container_port"), "Lost Port instead of moving to a clear bay")
+		if err != OK or not layer.sites.has("container_port"):
+			item.free()
+			return
+		_check(layer.sites.container_port.frame != first.frame, "Crate protrudes into Port aisle")
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		_sweep_raid(layer.root)
+		item.free()
+
+
 func _replay(dir: String, values: Array, populated: bool) -> void:
 	var art := Overlay.Art.new()
 	var bad := Scene.new()
@@ -179,6 +211,7 @@ func _replay(dir: String, values: Array, populated: bool) -> void:
 			_render_data(stage)
 			var again := Overlay.Sites.new().resolve(stage.get_node("WorldGen"), stage.info, stage.keep)
 			_check(again == stage.districts.sites, "Non-repeatable reference layout")
+			await _check_cargo(stage)
 		_check(stage.areas.size() == 8, "Incomplete district pass " + str(value))
 		print("Sites ", value, " ", stage.districts.sites.size(), " cumulative failures ", failures)
 		records.append(result)

@@ -34,18 +34,25 @@ func attach(stage: Node3D, info: Dictionary, models: String, keep_clear: Array, 
 func install(stage: Node3D, info: Dictionary, keep_clear: Array, pilot: PlayerRobot = null) -> Error:
 	var protected := keep_clear.duplicate()
 	var routes := []
+	var cargo: Array[StaticBody3D] = []
 	# Live actors can be offset from their authored spawn spots. Include
 	# them and interaction areas already in the raid without moving any.
 	for obj in stage.find_children("*", "CollisionObject3D", true, false):
 		if obj is CharacterBody3D or obj is Area3D:
 			protected.append({"pos": obj.global_position, "radius": 2.8})
+		# A rotated or relocated crate may still protrude into the service
+		# aisle even when its centre clears the equipment reservation.
+		if obj is StaticBody3D and obj.collision_layer & Robot.MOVE_MASK:
+			var item := obj.get_parent()
+			if (item is LootContainer or item is LockedCrate) and not item.is_queued_for_deletion():
+				cargo.append(obj)
 		if obj is EnemyRobot:
 			routes.append(obj.patrol_route)
 	for group in ["loot_containers", "locked_crates", "event_interactables", "dig_sites"]:
 		for item in stage.get_tree().get_nodes_in_group(group):
 			if item is Node3D and stage.is_ancestor_of(item):
 				protected.append({"pos": item.global_position, "radius": 3.5})
-	sites = Sites.new().resolve(stage.get_node("WorldGen"), info, protected, routes)
+	sites = Sites.new().resolve(stage.get_node("WorldGen"), info, protected, routes, cargo)
 	if sites.is_empty():
 		return ERR_UNAVAILABLE
 	root = Node3D.new()

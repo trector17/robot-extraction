@@ -77,6 +77,16 @@ func _test_data() -> void:
 	check(not Missions._zone_order_errors("t4", [{"kind": "survive", "where": "red", "seconds": 60}], true).is_empty(), "validator: an opening mission can't survive in the Red Yard")
 	var first_scan: Dictionary = Missions.steps("mb_ss_1")[1]
 	check(String((first_scan["at"] as Array)[0]) == "landmark~Gantry@outer", "Selene's first mission scans an Outer Yard gantry")
+	# a v1 save that had already killed the Foreman (old step 1) must not skip the beacon under the new order
+	var hs_flags: Dictionary = HubState.flags
+	var saved_m: Variant = hs_flags.get("missions")
+	hs_flags["missions"] = {"v": 1, "progress": {"uw_hn_3": {"step": 1, "t": 0.0, "banked": 1}, "uw_hn_2": {"step": 1, "t": 0.0}}, "done": [], "tracked": [], "paid": [], "tags": [], "codes": []}
+	check(Missions.step_index("uw_hn_3") == 0 and Missions.banked_step("uw_hn_3") == 0, "v1 save: Foreman progress restarts at the beacon (kill no longer assumed)")
+	check(Missions.step_index("uw_hn_2") == 1 and int(Missions.state()["v"]) == 2, "v1 save: other missions keep their step, state is v2")
+	if saved_m == null:
+		hs_flags.erase("missions")
+	else:
+		hs_flags["missions"] = saved_m
 	var foreman: Array = Missions.steps("uw_hn_3")
 	check(String(foreman[0]["kind"]) == "plant" and String(foreman[1]["kind"]) == "destroy", "The Deep Foreman: plant the beacon in the Outer Yard first, then the Red Yard kill, so one raid finishes it")
 	var maps: Array = MapDB.map_ids() + NEW_MAPS

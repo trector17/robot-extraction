@@ -16,7 +16,7 @@ extends RefCounted
 ## (scripts/missions/missions_screen.gd) picks them.
 ##
 ## State: HubState.flags["missions"] (old saves simply have none):
-##   {"v": 1, "progress": {mission_id: {"step": i, "t": seconds}},
+##   {"v": 2, "progress": {mission_id: {"step": i, "t": seconds}},
 ##    "tracked": [ids], "done": [ids], "paid": [ids],
 ##    "tags": [unique tag ids], "codes": [map ids]}
 ## "t" is the banked time of a survive step. Rewards are paid by pay_pending
@@ -26,6 +26,7 @@ const DATA_PATH := "res://data/missions.json"
 const KINDS: Array[String] = ["reach", "scan", "recover", "extract", "destroy", "plant", "survive"]
 const REWARD_KINDS: Array[String] = ["credits", "fame", "xp", "blueprint", "part", "unique_tag", "access_code"]
 const STYLES: Array[String] = ["town", "containers", "scrapheap", "factory"]
+const STATE_VERSION := 2
 
 static var _data: Dictionary = {}
 static var _index: Dictionary = {}     # mission id -> {"chain": chain dict, "i": index}
@@ -170,13 +171,29 @@ static func state() -> Dictionary:
 	else:
 		st = _mem
 	var d: Dictionary = st
-	d["v"] = 1
+	var old_v := int(d.get("v", STATE_VERSION))
+	d["v"] = STATE_VERSION
 	if not (d.get("progress") is Dictionary):
 		d["progress"] = {}
+	if old_v < 2:
+		_migrate_v2(d)
 	for k: String in ["tracked", "done", "paid", "tags", "codes"]:
 		if not (d.get(k) is Array):
 			d[k] = []
 	return d
+
+
+## v2 (PR 264): "The Deep Foreman" (uw_hn_3) swapped its steps so one raid can finish it (plant in the
+## Outer Yard, then the Red Yard kill). A save that had already killed the Foreman sat at step 1 of the
+## old order (beacon still to plant); that index now means the beacon is down and the kill is left, so
+## it would skip the beacon. Send those saves back to the start of the new order instead.
+static func _migrate_v2(d: Dictionary) -> void:
+	var prog: Dictionary = d["progress"]
+	var p: Variant = prog.get("uw_hn_3")
+	if p is Dictionary and int(p.get("step", 0)) == 1 and not (d.get("done") is Array and (d["done"] as Array).has("uw_hn_3")):
+		p["step"] = 0
+		p["t"] = 0.0
+		p["banked"] = 0
 
 
 static func reset_state() -> void:

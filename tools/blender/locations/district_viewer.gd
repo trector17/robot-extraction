@@ -23,7 +23,7 @@ var view := 0
 var clock := 0.0
 var night := false
 var proposed := true
-var lit := true
+var lit := false
 var touring := false
 var paused := false
 var free_camera := false
@@ -60,7 +60,7 @@ func _ready() -> void:
 	if quality < 0 or time not in ["night", "day"] or args.get("detail", "auto") not in Assets.MODES:
 		return _fail("Use a valid graphics preset, --time=day|night and --detail=auto|full|middle|far.")
 	night = time == "night"
-	lit = not args.has("base-light")
+	lit = Lighting.starts_enabled(site == "hub", args)
 	proposed = not args.has("original")
 	Settings.apply_preset(quality, false)
 	if args.has("smaa"):
@@ -379,6 +379,7 @@ func _verify() -> void:
 			menu.choose(menu.RESOLUTION + resolution)
 			if Settings.get_value("resolution") != resolution:
 				return _fail("Could not select the review resolution")
+	var initial_lighting := lit
 	_compare(true)
 	_refresh()
 	for i in host.areas.size():
@@ -387,6 +388,11 @@ func _verify() -> void:
 		var stats: Dictionary = assets.areas[area.id]
 		if not stats.placements and missing.is_empty():
 			return _fail("No assets placed in " + area.id)
+		if stats.placements:
+			for enabled in [not initial_lighting, initial_lighting]:
+				_key(KEY_V)
+				if lit != enabled or lights.visible != enabled:
+					return _fail("Could not toggle the study lights in " + area.id)
 		if not hud.fits():
 			return _fail("Review controls too wide in " + area.id)
 		for j in area.views.size():
@@ -403,6 +409,8 @@ func _verify() -> void:
 				or host.find_child("DistrictAssets", true, false).visible:
 			return _fail("A/B changed the camera or clock")
 		_key(KEY_SPACE)
+		if lights.visible != (initial_lighting and stats.placements > 0):
+			return _fail("A/B changed the study lights in " + area.id)
 		if not host.find_child("DistrictAssets", true, false).visible:
 			return _fail("Could not restore the proposed art")
 		_key(KEY_P)

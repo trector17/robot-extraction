@@ -6,16 +6,17 @@ var _key := SpotLight3D.new()
 var _rim := SpotLight3D.new()
 
 
+static func starts_enabled(hub: bool, options: Dictionary) -> bool:
+	return (hub or options.has("study-light")) and not options.has("base-light")
+
+
 func _ready() -> void:
 	for light in [_key, _rim]:
 		light.shadow_enabled = false
-		light.light_specular = 0.18
 		light.spot_attenuation = 1.4
 		light.spot_angle = 43.0
 		light.spot_angle_attenuation = 0.9
 		add_child(light)
-	_key.light_color = Color("ffcd8e")
-	_rim.light_color = Color("84ccff")
 
 
 func aim(area: Dictionary, night: bool, hub: bool, mark: int = 0) -> void:
@@ -37,9 +38,19 @@ func aim(area: Dictionary, night: bool, hub: bool, mark: int = 0) -> void:
 	_rim.look_at_from_position(target + rim * radius, target, Vector3.UP)
 	var high := PostFX.quality() in ["high", "ultra"]
 	_rim.visible = high
-	_key.light_energy = (2.4 if night else 3.2) * radius
-	_rim.light_energy = (2.9 if night else 2.3) * radius
+	if hub:
+		_key.light_color = Color("ffcd8e")
+		_rim.light_color = Color("84ccff")
+		_key.light_energy = (2.4 if night else 3.2) * radius
+		_rim.light_energy = (2.9 if night else 2.3) * radius
+	else:
+		# A faint warm fill makes worn faces legible without a glossy edge.
+		_key.light_color = Color("d9b68f")
+		_rim.light_color = Color("bcaa93")
+		_key.light_energy = (0.80 if night else 0.55) * radius
+		_rim.light_energy = (0.38 if night else 0.28) * radius
 	for light in [_key, _rim]:
+		light.light_specular = 0.18 if hub else 0.01
 		light.spot_range = radius * 2.15
 		light.distance_fade_enabled = true
 		light.distance_fade_begin = maxf(18.0, lens.origin.distance_to(target) * 1.5)

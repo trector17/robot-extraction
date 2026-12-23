@@ -43,7 +43,7 @@ Ship `Rustfield Districts.exe` with `Models/rustfield` and `Hub Districts.exe` w
 | Tour | K starts from the selected area. Each six-second move joins the first two marks, then cuts to the next area. Press K again or move to take control. |
 | Inspect a pose | P pauses or resumes the tour or hub animation. In a tour, Left/Right step at 24 fps and Home rewinds this shot. |
 | Compare artwork | Space holds the camera and clock while showing the original location. Press it again to resume with additions. |
-| Light | T changes day and night. V toggles a local warm work light and, on High and Ultra, a cool rim. Both are unshadowed and disappear in the original view. |
+| Light | T changes day and night. V toggles the study lights. Rustfield uses a faint warm fill with very little shine. The hub keeps its warm key and cool rim. Rim lights are High and Ultra only. All study lights disappear in the original view. |
 | Detail | L cycles Auto, Full, Middle and Far. Auto uses the host's per-model visibility ranges. Fixed levels retain each placement's outer culling distance. |
 | Display | The graphics dropdown selects quality, Native through 4K and edge smoothing. A quality change reloads the world and restores the camera. F toggles fullscreen. |
 | Frame sample | M starts or clears the existing two-second warm-up and eight-second frame sample. Keep the camera and settings still for a local reading. |
@@ -61,13 +61,15 @@ xvfb-run -a -s '-screen 0 1920x1080x24' godot --path "$work/game" --resolution 1
   --session=plates --dest=/tmp/port-comparison --time=day --gfx=high --smaa
 ```
 
-Use `--area=<id>` to limit the pass to one district. The headless log prints all IDs. Omit `--view` to capture all marks, numbered from 1. Use `--time=day|night`, `--base-light`, `--original`, `--detail=auto|full|middle|far` or `--gfx=low|medium|high|ultra`. The default uses automatic detail, High quality, proposed art and local lights. Rustfield starts by day and the hub starts at night.
+Use `--area=<id>` to limit the pass to one district. The headless log prints all IDs. Omit `--view` to capture all marks, numbered from 1. Use `--time=day|night`, `--original`, `--detail=auto|full|middle|far` or `--gfx=low|medium|high|ultra`. The default uses automatic detail, High quality and proposed art.
+
+Rustfield starts by day with the game's own lighting. The hub starts at night with study lights on. Use `--study-light` to enable the extra lights or `--base-light` to turn them off. If both flags are present, base lighting wins. These controls affect the review only.
 
 | Session | Output |
 | --- | --- |
 | `stills` | One clean PNG per selected mark at `--seconds=0` by default. |
 | `ui` | Same camera marks with the review controls visible. |
-| `plates` | Matched `-before`, `-art` and `-lit` PNGs for original, additions under base lighting and additions with local lights. |
+| `plates` | Matched `-before`, `-art` and `-lit` PNGs for original, additions under game lighting and additions with study lights. This sequence always uses all three states regardless of the starting light setting. |
 | `levels` | Each camera with the full, middle and far geometry locked in turn. |
 | `motion` | Numbered PNGs at 24 fps, 144 frames per district. Omit `--view`. |
 | `samples` | The same path at `--samples=5` evenly spaced poses by default. Choose 2–144. |

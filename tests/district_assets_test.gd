@@ -75,17 +75,32 @@ func _ready() -> void:
 	add_child(rejected)
 	_group(rejected, "partial", 1, 2)
 	check(Inventory.new().attach(rejected, [area], false) == ERR_INVALID_DATA, "reject missing tiers")
+	check(not Rig.starts_enabled(false, {}) and Rig.starts_enabled(true, {}), "game lights in Rustfield, study lights in the hub")
+	for hub in [false, true]:
+		check(Rig.starts_enabled(hub, {"study-light": ""}) and not Rig.starts_enabled(hub, {"base-light": ""}),
+			"honor study and base overrides in " + ("the hub" if hub else "Rustfield"))
+	check(not Rig.starts_enabled(true, {"base-light": "", "study-light": ""}), "base lighting takes precedence")
 	var rig := Rig.new()
 	add_child(rig)
 	rig.aim(area, false, false)
 	var key := rig.get_child(0) as SpotLight3D
-	var day := key.light_energy
+	var rim := rig.get_child(1) as SpotLight3D
+	var radius := key.global_position.distance_to(area.focus)
+	for night in [false, true]:
+		rig.aim(area, night, false)
+		check(key.light_energy < radius and rim.light_energy < radius * 0.5 and key.light_color.r > key.light_color.b
+			and rim.light_color.r > rim.light_color.b and key.light_specular < 0.02 and rim.light_specular < 0.02,
+			"restrained warm Rustfield fill by " + ("night" if night else "day"))
+		rig.aim(area, night, true)
+		check(key.light_color.is_equal_approx(Color("ffcd8e")) and rim.light_color.is_equal_approx(Color("84ccff"))
+			and is_equal_approx(key.light_specular, 0.18) and is_equal_approx(rim.light_specular, 0.18)
+			and is_equal_approx(key.light_energy, radius * (2.4 if night else 3.2))
+			and is_equal_approx(rim.light_energy, radius * (2.9 if night else 2.3)),
+			"preserve the original hub study lights by " + ("night" if night else "day"))
 	check(key.global_basis.z.dot((key.global_position - area.focus).normalized()) > 0.999,
 		"aim the work light at the selected art")
-	rig.aim(area, true, true)
-	check(key.light_energy != day and not key.shadow_enabled and not rig.get_child(1).shadow_enabled,
-		"adapt to night without adding shadow maps")
-	check(rig.get_child(1).visible == (PostFX.quality() in ["high", "ultra"]), "keep the rim on High and Ultra")
+	check(not key.shadow_enabled and not rim.shadow_enabled, "avoid extra shadow maps")
+	check(rim.visible == (PostFX.quality() in ["high", "ultra"]), "keep the rim on High and Ultra")
 	var close := Vector3(-12, 4, 9)
 	marks.append({"focus": close, "transform": Transform3D(Basis.IDENTITY, close + Vector3.BACK * 3)})
 	rig.aim(area, true, true, 2)

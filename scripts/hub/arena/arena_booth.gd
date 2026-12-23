@@ -60,16 +60,23 @@ var _bets_since_shuffle: int = 0
 func setup(p_arena: Node3D) -> void:
 	arena = p_arena
 	hub = arena.hub
+	var t := Time.get_ticks_usec()
 	_build_shell()
+	hub._tick("booth:shell", t); t = Time.get_ticks_usec()
 	_build_board()
+	hub._tick("booth:board", t); t = Time.get_ticks_usec()
 	_build_bookie()
+	hub._tick("booth:bookie", t); t = Time.get_ticks_usec()
 	_build_counter()
+	hub._tick("booth:counter", t); t = Time.get_ticks_usec()
 	_build_queue()
+	hub._tick("booth:queue", t); t = Time.get_ticks_usec()
 	interactable = HubInteractable.make("Bookie's booth: bet Chips on the exhibition card", focus, 2.4)
 	interactable.position = Vector3(0, 0, 3.0)
 	add_child(interactable)
 	hub.focus_wheel.connect(_on_wheel)
 	refresh()
+	hub._tick("booth:refresh", t)
 
 
 # ============================================================ focus

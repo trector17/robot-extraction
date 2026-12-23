@@ -64,23 +64,28 @@ var _bubbles: Array[MeshInstance3D] = []
 
 func setup(p_hub: Hub) -> void:
 	hub = p_hub
+	var t := Time.get_ticks_usec()
 	_build_shell()
+	hub._tick("arcade:shell", t); t = Time.get_ticks_usec()
 	_build_sign()
 	var cab_x := [25.0, 29.0, 33.0]
 	for i in ArcadeLogic.GAME_ORDER.size():
 		var gid: String = ArcadeLogic.GAME_ORDER[i]
 		_build_cabinet(Vector3(cab_x[i], 0, -3.1), 0.0, gid, true, 100 + i)
 		_build_score_board(Vector3(cab_x[i], 0, -3.55), gid)
+	hub._tick("arcade:cabinets3", t); t = Time.get_ticks_usec()
 	# Decorative cabinets with regulars playing.
 	_build_cabinet(Vector3(37.0, 0, -3.1), 0.0, "core", false, 200)
 	_build_cabinet(Vector3(40.6, 0, -3.1), 0.0, "stacker", false, 201)
 	_build_cabinet(Vector3(35.5, 0, 7.1), PI, "rivet", false, 202)
 	_build_cabinet(Vector3(39.0, 0, 7.1), PI, "stacker", false, 203)
+	hub._tick("arcade:cabinets_deco", t); t = Time.get_ticks_usec()
 	prizes = ArcadePrizes.new()
 	prizes.name = "PrizeCounter"
 	add_child(prizes)
 	prize_it = prizes.build(hub)
 	prize_it.action = open_prizes
+	hub._tick("arcade:prizes", t); t = Time.get_ticks_usec()
 	claw = ArcadeClaw.new()
 	claw.name = "ClawOMatic"
 	claw.position = Vector3(24.5, 0, 6.8)
@@ -91,10 +96,15 @@ func setup(p_hub: Hub) -> void:
 	claw_it.position = Vector3(0, 1.0, 1.3)
 	claw.add_child(claw_it)
 	claw.connect("grab_done", func(_won: bool, _plush: String) -> void: _refresh_all())
+	hub._tick("arcade:claw", t); t = Time.get_ticks_usec()
 	_build_jukebox(JUKE_POS)
+	hub._tick("arcade:jukebox", t); t = Time.get_ticks_usec()
 	_build_crowd()
+	hub._tick("arcade:crowd", t); t = Time.get_ticks_usec()
 	_build_lights()
+	hub._tick("arcade:lights", t); t = Time.get_ticks_usec()
 	_refresh_all()
+	hub._tick("arcade:refresh", t)
 
 
 # ------------------------------------------------------------ structure

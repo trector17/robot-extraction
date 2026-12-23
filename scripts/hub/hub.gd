@@ -129,7 +129,9 @@ func _ready() -> void:
 	focus_cam.near = 0.02
 	focus_cam.far = 300
 	add_child(focus_cam)
+	_tick("pilot+camera", t0); t0 = Time.get_ticks_usec()
 	_load_modules()
+	t0 = Time.get_ticks_usec()
 	_trim_shadows.call_deferred()   # after the modules finish building
 	HubOcclusion.build.call_deferred(self)   # walls and shells hide what stands behind them
 	DrawDistance.attach(self, 0.4)  # C52: small props fade past ~30-55 m, big ones at the draw distance
@@ -137,6 +139,7 @@ func _ready() -> void:
 	HubState.fame_rank_up.connect(_on_fame_rank_up)
 	HubState.profile_changed.connect(_refresh_wallet)  # callsign + rank line
 	_refresh_wallet()
+	_tick("after modules", t0)
 	if HubState.flags.has("pending_rank_up"):  # ranked up out in the yard
 		_on_fame_rank_up(int(HubState.flags["pending_rank_up"]))
 	if GameState.last_report != "" and GameState.runs > 0:
@@ -571,7 +574,9 @@ func _load_modules() -> void:
 			files.append(name)
 	files.sort()
 	for f in files:
+		var tl := Time.get_ticks_usec()
 		var scr: Script = load(MODULE_DIR + f)
+		_tick("load:" + f.get_basename(), tl)
 		if scr == null:
 			push_error("Hub: failed to load module %s" % f)
 			continue

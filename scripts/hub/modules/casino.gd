@@ -78,15 +78,24 @@ func setup(p_hub: Hub) -> void:
 	for i in 2:
 		bj_tables.append(CasinoBlackjack.new())
 	roulette = CasinoRoulette.new()
+	var t := Time.get_ticks_usec()
 	_build_shell()
+	hub._tick("casino:shell", t); t = Time.get_ticks_usec()
 	_build_cashier()
+	hub._tick("casino:cashier", t); t = Time.get_ticks_usec()
 	_build_bar()
+	hub._tick("casino:bar", t); t = Time.get_ticks_usec()
 	_build_roulette()
+	hub._tick("casino:roulette", t); t = Time.get_ticks_usec()
 	for i in 2:
 		_build_blackjack(i, Vector3(-37, 0, -22.0 + i * 20.0))
+	hub._tick("casino:blackjack", t); t = Time.get_ticks_usec()
 	_build_slots()
+	hub._tick("casino:slots", t); t = Time.get_ticks_usec()
 	_build_walkers()
+	hub._tick("casino:walkers", t); t = Time.get_ticks_usec()
 	_build_hud()
+	hub._tick("casino:hud", t)
 
 
 # ================================================================ building

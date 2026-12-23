@@ -1,0 +1,116 @@
+# Rustfield placement audit
+
+Use **20417** for the three fixed comparisons. It is the only seed in this
+sample that passes all three studies. The placements are independent visual
+studies. The audit adds no gameplay colliders, reservations or map edits.
+
+## Reproduce
+
+Use Godot 4.8 standard from the project root and the full-detail review
+exports. Set `source` to the absolute GLB directory and `apron` to the
+absolute path to the square RGBA apron mask. Keep the external `Textures`
+folder alongside the GLBs when using shared textures.
+
+```sh
+work=$(mktemp -d)
+export XDG_DATA_HOME="$work/data" XDG_CONFIG_HOME="$work/config" XDG_CACHE_HOME="$work/cache"
+mkdir "$work/models"
+for asset in yard_lift salvage_pallet freight breakers_heap dock_weeds yard_wreck pipe_skid foundry_annex
+do
+  ln -s "$source/$asset.glb" "$work/models/"
+done
+if test -d "$source/Textures"; then ln -s "$source/Textures" "$work/models/"; fi
+ln -s "$apron" "$work/models/apron.png"
+nice -n 10 godot --headless --path . --import
+scene=res://tests/visual/rustfield_placement_audit.tscn
+nice -n 10 godot --headless --path . "$scene" -- --models="$work/models" --out="$work/fit.json"
+```
+
+Import once on a fresh checkout. Append `--seeds=20417,42` to the last
+command for a shorter run. The audit always runs the reference first and
+returns nonzero on a failed control, input error or reference conflict.
+Other seeds can have exclusions in a successful report.
+
+## Starter clearance on 20417
+
+All dimensions are metres. The starter collision box from `RobotBuilder`
+is 1.90 wide, 2.05 high and 1.50 long. The table gives the widest straight
+lane before and after each proposal. X is the centre of the full proposed
+lane relative to the study anchor. Spare width is total across both sides.
+
+| Study | Approach | Full passage | X | Spare |
+| --- | ---: | ---: | ---: | ---: |
+| Container Port | 16 → 16 | 16 → 3.8 | −6.1 | 1.9 |
+| Service yard | 14 → 14 | 12.6 → 2.2 | +5.9 | 0.3 |
+| Pump house | 4 → 3.8 | 4 → 2.4 | −0.2 | 0.5 |
+
+Keep the **west side** of the port and **east side** of the yard open.
+Neither has a straight centre lane. The pump house has a 2.0 m centred
+strip at this resolution. Its floor stands 20 cm above the map. Any
+future collision design needs both transitions and a clear aisle.
+
+No pair of rigid props showed crossing triangle edges, including the
+fork blades and pallet. All seven rigid models had level floor samples,
+clear world collision boxes and clear robot preview poses. All 16 weed
+origins and 81 apron samples had support.
+
+## Fixed offsets across 12 maps
+
+| Seed | Port | Yard | Pump house |
+| ---: | --- | --- | --- |
+| 20417 | clear | clear | clear |
+| 0 | spawn | no hall | collision, narrow |
+| 1 | clear | district edge, solid cell | collision, loot, narrow |
+| 42 | narrow | road | collision, narrow |
+| 9137 | spawn, narrow | skid, loot, narrow | collision, loot, narrow |
+| 20416 | clear | no hall | spawn, solid cell, narrow |
+| 20418 | clear | tug, skid, loot | collision |
+| 65537 | narrow | tug | spawn, loot, solid cell |
+| 310313 | clear | skid, loot | collision, loot, narrow |
+| 13371337 | narrow | road | loot reservation |
+| 987654321 | road | skid, floor, narrow | collision, narrow |
+| 2147483647 | road | no hall | spawn, loot, solid cell |
+
+The port passes 5/12 fixed placements. The yard passes 1/12 (1/9 with a
+hall) and the pump house 1/12. For rejected poses, the runner also checks
+the other gantry or the eight compass directions on 8 and 16 m grids
+without turning the study. Only the second gantry on seeds 0 and
+2147483647 passes, with 2.4 and 2.0 m lanes. The JSON records each
+passing `alternative` separately from the fixed result.
+
+The table lists principal exclusions. `hits` names props whose oriented
+bounds intersect generated collision. A solid grid cell can reject a
+physically clear box. A narrow lane is under 1.90 m in the test window.
+On 42 and 13371337 the port lacked a straight lane before staging. On
+9137 and 65537 it lost existing 5.0 m and 3.6 m lanes respectively.
+
+## Interpreting the checks
+
+- The runner uses the three study setup methods to read posed GLB triangles
+  and builds each Rustfield map with the normal weather RNG, keep-clear
+  circles and `WorldGen.build`. It verifies occupied gantry piers and
+  foundry halls before querying `Robot.MOVE_MASK`.
+- A rigid model needs nine walkable support samples within 2 cm of the
+  floor, a ground pivot within 1 cm and clear bounds above 4 cm. The JSON
+  reports measured local X/Y/Z sizes, world anchors and failed items.
+- `approach` and `entry` span local Z −10 to −4.5 before and after the
+  proposal. `before` and `after` continue to +7.5. Boxes include half the
+  starter length at both ends. Each 20 cm strip checks world collision,
+  metre-spaced floor samples and projected triangle spans at robot height.
+  The pump house ignores its own sill and rails below 24.5 cm.
+- Use the generation rectangles and inclusive 2 m cells from
+  `scripts/deploy/world_gen.gd`. `rect_ok` normally requires free cells.
+  The first gantry can span a road and reserves only free cells in its
+  22 × 12 m plot. Only that gantry's own reservation is considered for
+  cargo. Keep roads, bridges, slopes and other reservations clear.
+- `area_open` permits roads and reserved cells. Check candidate positions
+  separately against spawn, outdoor loot, crate and patrol points using
+  2.5, 1.2, 2.0 and 1.5 m respectively. A future implementation would
+  need to reserve routes and prop bounds before those points are chosen.
+- The yard is 26 m east and 3.5 m south of its hall. Skip it when the
+  generator exhausts its hall attempts. The pump house is 20 m west and
+  4 m north of the district centre, where other generation can place solids.
+
+These conservative tests can reject usable space. They do not simulate
+turns, AI, larger builds, contact on every triangle, visual-only clutter,
+simultaneous proposals or a route from spawn. No asset is added to a raid.

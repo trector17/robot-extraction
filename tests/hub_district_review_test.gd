@@ -297,6 +297,8 @@ func _life() -> void:
 			actor.sample(3.25, 0, Vector3.ZERO)
 		if stem in ["skewer_stand", "arcade_cabinet"]:
 			var hands := art._motion[art._motion.find(actor) + 1]
+			if stem == "arcade_cabinet":
+				_stick_contact(actor, hands)
 			check(hands.task == ("grill" if stem == "skewer_stand" else "play") and hands.offset == actor.offset, "matching crew and machine clocks")
 			check(is_equal_approx(actor._players[0].current_animation_position, fposmod(3.25 + hands.offset, actor._players[0].current_animation_length)), "machine phase " + stem)
 		if actor.task != "":
@@ -360,6 +362,26 @@ func _distant_walker(actor: Stage.Art.Motion) -> void:
 	check(actor._step == stopped and far.current_animation_position == clock, "out-of-range walker sleeps")
 	source.global_transform = home
 	actor.sample(3.25, 0, Vector3.ZERO)
+
+
+# Measure against the animated ball in the exported rig, independently of
+# the wrist helper. Allow for the distance from wrist joint to palm centre.
+func _stick_contact(machine: Stage.Art.Motion, hands: Stage.Art.Motion) -> void:
+	for t in [0.0, 0.375, 1.5, 2.0, 2.55]:
+		machine.sample(t - machine.offset, 0, Vector3.ZERO)
+		hands.sample(t - machine.offset, 0, Vector3.ZERO)
+		for i in machine._rigs.size():
+			var controls := machine._rigs[i]
+			var rig := hands._rigs[i]
+			var id := controls.find_bone("Stick")
+			var rest := controls.global_transform * controls.get_bone_global_rest(id)
+			var lever := rest.basis.inverse() * (Vector3.UP * 0.087)
+			var ball := controls.global_transform * controls.get_bone_global_pose(id) * lever
+			var wrist := rig.global_transform * rig.get_bone_global_pose(rig.find_bone("Hand.L"))
+			var offset := machine.root.global_basis * Vector3(-0.029, -0.003, 0.099)
+			check(wrist.origin.distance_to(ball + offset) < 0.001, "wrist follows both stick axes")
+	machine.sample(3.25, 0, Vector3.ZERO)
+	hands.sample(3.25, 0, Vector3.ZERO)
 
 
 # Compare the wrist displacements at the physical stops of each mechanism.

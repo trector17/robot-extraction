@@ -151,8 +151,12 @@ func _work(rig: Skeleton3D, t: float) -> void:
 			var lift := pow(maxf(0.0, side * sin(t * TAU / 3.0)), 4)
 			wrist = Vector3(side * 0.26, 1.177 + lift * 0.095, 0.351 - lift * 0.05)
 		elif side > 0.0:
-			# Facing the cabinet, the left hand works the stick.
-			wrist = Vector3(0.219 - 0.013 * sin(t * TAU * 3.0 / 5.0), 1.303, 0.458)
+			# The ball is 87 mm from the pivot. Match both angles of the
+			# Insert_Coin clip in the player's reversed local coordinates.
+			var tilt := 0.055 * cos(t * TAU / 3.0)
+			var lean := 0.151 * sin(t * TAU * 3.0 / 5.0)
+			var lever := 0.087 * cos(tilt)
+			wrist = Vector3(0.219 - lever * sin(lean), 1.216 + lever * cos(lean), 0.458 - 0.087 * sin(tilt))
 		else:
 			# The right taps the button bank.
 			var press := pow(0.5 + 0.5 * sin(t * TAU * 2.0), 3.0)

@@ -43,6 +43,10 @@ static func _box(parent: Node3D, size: Vector3, pos: Vector3, c: Color, emissive
 	return mi
 
 
+const ELBOW_REST := 0.31
+const HAND_REACH := 0.356
+const WALK_RATE := 9.0  # radians per animation second
+
 ## C52: pilot / crowd limbs and heads use low segment counts (the Godot
 ## defaults, 64 x 32 per sphere, made the plaza crowd ~3.8M triangles) and
 ## share one mesh per size. Materials stay per mesh (outfits recolour them).
@@ -85,6 +89,128 @@ static func _sphere(parent: Node3D, r: float, pos: Vector3, c: Color) -> MeshIns
 	mi.material_override = _mat(c)
 	parent.add_child(mi)
 	return mi
+
+
+## The comm cuff rides the forearm. Bake the chamfered case, rubber straps,
+## inset display and copper catches once into a single vertex-coloured draw.
+static func _comm_cuff(elbow: Node3D) -> void:
+	if not _mesh_cache.has("comm_cuff"):
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var rubber := Color("27282e")
+		var trim := Color("868e92")
+		var copper := Color("d88343")
+		for y in [-0.258, -0.161]:
+			_box_piece(st, Vector3(0, y, 0), Vector3(0.156, 0.032, 0.16), rubber)
+			_box_piece(st, Vector3(-0.004, y, 0.08), Vector3(0.053, 0.025, 0.011), copper)
+		_box_piece(st, Vector3(-0.074, -0.21, 0), Vector3(0.042, 0.158, 0.115), trim)
+		_box_piece(st, Vector3(-0.094, -0.21, 0), Vector3(0.016, 0.129, 0.09), Color("131e26"))
+		for i in 3:
+			_box_piece(st, Vector3(-0.103, -0.18 - 0.021 * i, -0.009 * i), Vector3(0.004, 0.012, 0.068 - 0.018 * i), Color("59e0e4"))
+		_box_piece(st, Vector3(-0.102, -0.253, 0.016), Vector3(0.014, 0.021, 0.036), copper)
+		st.index()
+		_mesh_cache["comm_cuff"] = st.commit()
+	var cuff := MeshInstance3D.new()
+	cuff.name = "CommCuff"
+	cuff.mesh = _mesh_cache["comm_cuff"]
+	var mat := SurfaceMats.detail_family(_mat(Color.WHITE), "gunmetal")
+	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
+	cuff.material_override = mat
+	cuff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	elbow.add_child(cuff)
+
+
+static func _box_piece(st: SurfaceTool, pos: Vector3, size: Vector3, color: Color) -> void:
+	var part := MeshKit.chamfer_box(size)
+	var arrays: Array = part.get_meta(MeshBake.ARRAYS_META)[0]
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	for i in arrays[Mesh.ARRAY_INDEX]:
+		st.set_color(color)
+		st.set_normal(normals[i])
+		st.add_vertex(pos + vertices[i])
+
+
+## Shape the jaw, cheeks and nose in one skin-tinted surface. Extra samples
+## down the centreline give the nose a narrow bridge at crowd resolution.
+static func _face_mesh() -> ArrayMesh:
+	if _mesh_cache.has("face"):
+		return _mesh_cache["face"]
+	# Height, half-width, depth radius, centre Z, nose projection.
+	var profile := [
+		[0.000, 0.000, 0.000, -0.056, 0.000],
+		[0.017, 0.063, 0.090, -0.029, 0.000],
+		[0.057, 0.097, 0.109, -0.021, 0.000],
+		[0.090, 0.109, 0.121, -0.012, 0.000],
+		[0.102, 0.115, 0.124, -0.009, 0.031],
+		[0.129, 0.119, 0.131, -0.002, 0.014],
+		[0.157, 0.119, 0.132,  0.002, 0.004],
+		[0.191, 0.121, 0.138,  0.002, 0.000],
+		[0.234, 0.110, 0.121,  0.009, 0.000],
+		[0.269, 0.076, 0.088,  0.012, 0.000],
+		[0.286, 0.000, 0.000,  0.012, 0.000],
+	]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_color(Color.WHITE)
+	var prev := PackedVector3Array()
+	for row in profile:
+		var ring := PackedVector3Array()
+		for i in range(-9, 9):
+			var a := signi(i) * (0.16 if absi(i) == 1 else (absi(i) - 1) * PI / 8.0)
+			var nose: float = row[4] if i == 0 else 0.0
+			ring.append(Vector3(row[1] * sin(a), row[0], row[3] - row[2] * cos(a) - nose))
+		if not prev.is_empty():
+			for i in ring.size():
+				var j := (i + 1) % ring.size()
+				if prev[i] != prev[j]:
+					st.add_vertex(prev[i])
+					st.add_vertex(prev[j])
+					st.add_vertex(ring[j])
+				if ring[i] != ring[j]:
+					st.add_vertex(prev[i])
+					st.add_vertex(ring[j])
+					st.add_vertex(ring[i])
+		prev = ring
+	st.generate_normals()
+	for side in [-1, 1]:
+		_box_piece(st, Vector3(side * 0.116, 0.117, 0.0), Vector3(0.036, 0.067, 0.044), Color("f3ded6"))
+		_box_piece(st, Vector3(side * 0.133, 0.12, 0.0), Vector3(0.006, 0.032, 0.021), Color("b4887e"))
+	_box_piece(st, Vector3(0, 0.062, -0.129), Vector3(0.063, 0.009, 0.009), Color("824242"))
+	st.index()
+	_mesh_cache["face"] = st.commit()
+	return _mesh_cache["face"]
+
+
+static func _face(head: Node3D, skin: Color, headset: int) -> void:
+	var face := MeshInstance3D.new()
+	face.name = "Face"
+	face.mesh = _face_mesh()
+	var mat := _mat(skin)
+	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
+	face.material_override = mat
+	head.add_child(face)
+	if headset < 0:
+		for ex in [-0.05, 0.05]:
+			_box(head, Vector3(0.031, 0.022, 0.021), Vector3(ex, 0.151, -0.118), Color("19181c"))
+		return
+	# Snug oval headband joins the lenses at the temples.
+	if not _mesh_cache.has("visor_band"):
+		var band := CylinderMesh.new()
+		band.radial_segments = 20
+		band.rings = 0
+		band.top_radius = 0.129
+		band.bottom_radius = 0.129
+		band.height = 0.032
+		_mesh_cache["visor_band"] = band
+	var strap := MeshInstance3D.new()
+	strap.mesh = _mesh_cache["visor_band"]
+	strap.scale.z = 1.12
+	strap.position.y = 0.155
+	strap.material_override = _mat(Color("22242a"))
+	head.add_child(strap)
 
 
 ## Index of the HAIR_COLORS swatch closest to c.
@@ -137,7 +263,7 @@ static func random_look(seed_value: int) -> Dictionary:
 
 
 ## Builds the figure under root. Returns named parts for simple animation:
-## {"torso", "head", "arm_l", "arm_r", "leg_l", "leg_r"} (pivot Node3Ds).
+## torso, head and left/right shoulder (arm), elbow, hip (leg) and knee pivots.
 static func build(root: Node3D, look: Dictionary) -> Dictionary:
 	var width: float = [0.36, 0.44, 0.54][clampi(int(look.get("body", 1)), 0, 2)]
 	var skin: Color = look.get("skin", Color(0.8, 0.6, 0.45))
@@ -206,39 +332,46 @@ static func build(root: Node3D, look: Dictionary) -> Dictionary:
 		var arm := Node3D.new()
 		arm.position = Vector3(side * (width * 0.5 + 0.033), 1.405, 0)
 		root.add_child(arm)
-		_capsule(arm, 0.093, 0.42, Vector3(0, -0.115, 0), sleeve)
-		var forearm := _capsule(arm, 0.074, 0.35, Vector3(0, -0.406, -0.042), sleeve.darkened(0.1))
-		forearm.rotation.x = 0.31
-		_box(arm, Vector3(0.137, 0.069, 0.146), Vector3(0, -0.526, -0.08), boots)
-		_capsule(arm, 0.055, 0.17, Vector3(0, -0.614, -0.095), skin)
+		var upper := _capsule(arm, 0.093, 0.42, Vector3(0, -0.115, 0), sleeve)
+		var elbow := Node3D.new()
+		elbow.position.y = -0.274
+		elbow.rotation.x = ELBOW_REST
+		arm.add_child(elbow)
+		var lower := _capsule(elbow, 0.074, 0.35, Vector3(0, -0.138, 0), sleeve.darkened(0.1))
+		if outfit != 2:  # the vest leaves the arms bare
+			SurfaceMats.detail_family(upper.material_override, "cloth")
+			SurfaceMats.detail_family(lower.material_override, "cloth")
+		if side < 0:
+			_comm_cuff(elbow)
+		else:
+			_box(elbow, Vector3(0.137, 0.069, 0.146), Vector3(0, -0.264, 0), boots)
+		_capsule(elbow, 0.055, 0.17, Vector3(0, -HAND_REACH, 0), skin)
+		out["elbow_l" if side < 0 else "elbow_r"] = elbow
 		out["arm_l" if side < 0 else "arm_r"] = arm
 
 	var head := Node3D.new()
 	head.position = Vector3(0, 1.58, 0)
 	root.add_child(head)
 	_box(head, Vector3(0.1, 0.08, 0.1), Vector3(0, -0.02, 0), skin)
-	_sphere(head, 0.135, Vector3(0, 0.14, 0), skin).scale = Vector3(0.9, 1.08, 1.03)
-	for ex in [-0.05, 0.05]:   # eyes (covered by most headsets)
-		_box(head, Vector3(0.035, 0.025, 0.02), Vector3(ex, 0.16, -0.132), Color(0.06, 0.06, 0.07))
+	var hs := int(look.get("headset", -1))
+	_face(head, skin, hs)
 	_build_hair(head, int(look.get("hair", 0)), look.get("hair_color", skin.darkened(0.6)))
 	_build_facial(head, int(look.get("facial", 0)), look.get("hair_color", skin.darkened(0.6)))
 	out["head"] = head
 	_build_accessory(root, torso, int(look.get("accessory", 0)), width, jacket, look.get("visor", Color(0.2, 0.9, 1.0)))
 
-	var hs := int(look.get("headset", -1))
 	var visor: Color = look.get("visor", Color(0.2, 0.9, 1.0))
 	if hs >= 0:
 		var dark := Color(0.12, 0.12, 0.14)
 		match hs:
 			0:  # wraparound visor
-				_box(head, Vector3(0.3, 0.07, 0.06), Vector3(0, 0.15, -0.13), visor, true)
-				_box(head, Vector3(0.31, 0.04, 0.28), Vector3(0, 0.15, 0), dark)
+				_box(head, Vector3(0.257, 0.066, 0.048), Vector3(0, 0.155, -0.127), visor, true)
 			1:  # goggles
 				for sx in [-0.06, 0.06]:
-					_box(head, Vector3(0.09, 0.07, 0.05), Vector3(sx, 0.15, -0.14), visor, true)
-				_box(head, Vector3(0.3, 0.03, 0.28), Vector3(0, 0.15, 0), dark)
+					var lens := _box(head, Vector3(0.094, 0.066, 0.048), Vector3(sx, 0.155, -0.13), visor, true)
+					lens.rotation.y = -sx * 6.0
 			2:  # halo ring
-				_box(head, Vector3(0.3, 0.05, 0.05), Vector3(0, 0.15, -0.13), visor, true)
+				_box(head, Vector3(0.25, 0.05, 0.048), Vector3(0, 0.155, -0.127), visor, true)
 				var ring := MeshInstance3D.new()
 				var tm := TorusMesh.new()
 				tm.inner_radius = 0.17
@@ -248,7 +381,7 @@ static func build(root: Node3D, look: Dictionary) -> Dictionary:
 				ring.material_override = _mat(visor, true)
 				head.add_child(ring)
 			_:  # crown rig with antennae
-				_box(head, Vector3(0.3, 0.08, 0.06), Vector3(0, 0.15, -0.13), visor, true)
+				_box(head, Vector3(0.267, 0.078, 0.05), Vector3(0, 0.155, -0.127), visor, true)
 				_box(head, Vector3(0.3, 0.06, 0.3), Vector3(0, 0.3, 0), dark)
 				for sx in [-0.12, 0.12]:
 					_box(head, Vector3(0.02, 0.2, 0.02), Vector3(sx, 0.42, 0.05), dark)
@@ -334,7 +467,7 @@ static func _build_accessory(root: Node3D, torso: Node3D, kind: int, width: floa
 ## the head steadies against the torso twist, arms swing slightly out;
 ## standing pilots breathe. Parts are siblings, so each rides the offsets.
 static func animate(parts: Dictionary, t: float, amount: float) -> void:
-	var swing := sin(t * 9.0) * 0.48 * amount
+	var swing := sin(t * WALK_RATE) * 0.48 * amount
 	var idle := 1.0 - clampf(amount * 2.0, 0.0, 1.0)
 	var phase := 0.0
 	var torso := parts.get("torso") as Node3D
@@ -342,7 +475,7 @@ static func animate(parts: Dictionary, t: float, amount: float) -> void:
 		phase = float(torso.get_instance_id() % 97)
 	var breath := sin(Time.get_ticks_msec() * 0.0017 + phase) * 0.007 * idle if idle > 0.0 else 0.0
 	var dip := 0.9 * (1.0 - cos(swing))
-	var sway := cos(t * 9.0) * 0.02 * amount
+	var sway := cos(t * WALK_RATE) * 0.02 * amount
 	var lean := 0.06 * amount
 	_ride(parts.get("leg_l"), Vector3(0.0, -dip, 0.0))
 	_ride(parts.get("leg_r"), Vector3(0.0, -dip, 0.0))
@@ -354,7 +487,7 @@ static func animate(parts: Dictionary, t: float, amount: float) -> void:
 		torso.rotation.x = -lean
 	if parts.has("knee_l"):
 		# The trailing shin folds on the forward swing and extends for contact.
-		var bend := cos(t * 9.0 - 0.42)
+		var bend := cos(t * WALK_RATE - 0.42)
 		(parts["knee_l"] as Node3D).rotation.x = -maxf(0, bend) * 0.84 * amount
 		(parts["knee_r"] as Node3D).rotation.x = -maxf(0, -bend) * 0.84 * amount
 		if torso:
@@ -368,6 +501,13 @@ static func animate(parts: Dictionary, t: float, amount: float) -> void:
 		(parts["arm_r"] as Node3D).rotation.x = swing * 0.8
 		(parts["arm_l"] as Node3D).rotation.z = -absf(swing) * 0.1
 		(parts["arm_r"] as Node3D).rotation.z = absf(swing) * 0.1
+
+	if parts.has("elbow_l"):
+		# The arm coming forward folds while its opposite opens. Keep a
+		# slight bend even at full extension and relax back into the idle.
+		var flex := ELBOW_REST + 0.08 * amount + breath * 3.0
+		(parts["elbow_l"] as Node3D).rotation.x = flex - swing * 0.52
+		(parts["elbow_r"] as Node3D).rotation.x = flex + swing * 0.52
 
 
 ## Places a part at its build position plus `offset` (rest kept in meta).

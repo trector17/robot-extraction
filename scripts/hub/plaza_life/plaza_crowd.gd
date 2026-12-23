@@ -7,6 +7,8 @@ extends Node3D
 ## walkers steer around and are pushed out of; they never enter the Base.
 
 const WALK_SPEED := 1.35
+## Metres covered in a single step at full swing.
+const STEP_LENGTH := 0.80
 const SEP_DIST := 0.85
 ## Walkable area for crowd members (x -19.6..19.6, z -23.6..10.6). The Base
 ## starts at z = 12, so walkers can never reach it.
@@ -180,15 +182,16 @@ func remove_walker(node: Node3D) -> bool:
 
 ## Gives a walker a ramen bowl or a cup of casino chips to carry.
 func _attach_carry(w: Walker, kind: String) -> void:
-	var arm := w.parts.get("arm_r") as Node3D
-	if arm == null:
+	var elbow := w.parts.get("elbow_r") as Node3D
+	if elbow == null:
 		return
 	w.carry = kind
 	var holder := Node3D.new()
 	holder.name = "Carry"
-	holder.position = Vector3(0, -0.66, -0.04)
-	holder.rotation.x = -1.0   # cancels the held-out arm so it stays level
-	arm.add_child(holder)
+	# The forearm points forward and the bowl rests on the open hand.
+	holder.position = Vector3(0, -PilotModel.HAND_REACH, -0.055)
+	holder.rotation.x = -PI / 2.0
+	elbow.add_child(holder)
 	if kind == "ramen":
 		var bowl := MeshInstance3D.new()
 		var cm := CylinderMesh.new()
@@ -274,13 +277,8 @@ func _update_walker(w: Walker, delta: float, pilot_pos: Vector3) -> void:
 		w.node.rotation.y = lerp_angle(w.node.rotation.y, atan2(-tg.x, -tg.z), clampf(6.0 * delta, 0.0, 1.0))
 	if w.pause > 0.0:
 		w.pause -= delta
-		var head := w.parts.get("head") as Node3D
-		if head:
-			head.rotation.y = 0.0 if w.glance > 0.0 else sin(_time * 0.9 + w.phase) * 0.8
 		if w.pause <= 0.0:
 			w.target = _pick_target(pos)
-			if head:
-				head.rotation.y = 0.0
 	else:
 		var to := w.target - pos
 		to.y = 0.0
@@ -347,12 +345,31 @@ func _update_walker(w: Walker, delta: float, pilot_pos: Vector3) -> void:
 	if Vector2(w.vel.x, w.vel.z).length() > 0.25:
 		w.node.rotation.y = lerp_angle(w.node.rotation.y, atan2(-w.vel.x, -w.vel.z), clampf(8.0 * delta, 0.0, 1.0))
 	var amount := clampf(flat_speed / WALK_SPEED, 0.0, 1.0)
-	w.anim_t += delta * (0.4 + amount * 0.75)
+	# A half-cycle is a step. At low speeds shorten the stride rather
+	# than playing the full walk in slow motion.
+	if amount > 0.0:
+		w.anim_t += moved * PI / (STEP_LENGTH * amount * PilotModel.WALK_RATE)
+	_pose_walker(w, amount)
+
+
+func _pose_walker(w: Walker, amount: float) -> void:
 	PilotModel.animate(w.parts, w.anim_t, amount)
+	# Apply the gaze after the walk has steadied the head. During a glance
+	# the body turns to the target and the eyes lead it into the turn.
+	var head := w.parts.get("head") as Node3D
+	if head and w.pause > 0.0:
+		if w.glance > 0.0:
+			var at := w.glance_at - w.node.position
+			head.rotation.y = clampf(wrapf(atan2(-at.x, -at.z) - w.node.rotation.y, -PI, PI), -1.1, 1.1)
+		else:
+			head.rotation.y = sin(_time * 0.9 + w.phase) * 0.65 * (1.0 - amount) * smoothstep(0.0, 0.4, w.pause)
 	if w.carry != "":
-		var arm := w.parts.get("arm_r") as Node3D
-		if arm:
-			arm.rotation.x = 1.0 + sin(w.anim_t * 9.0) * 0.04 * amount
+		# Counter-rotate at the elbow so shoulder motion never tips the cup.
+		var arm := w.parts["arm_r"] as Node3D
+		var elbow := w.parts["elbow_r"] as Node3D
+		arm.rotation.z = 0.0
+		arm.rotation.x = 0.18 + sin(w.anim_t * PilotModel.WALK_RATE) * 0.035 * amount
+		elbow.rotation.x = PI / 2.0 - arm.rotation.x
 
 
 func _resolve(p: Vector3) -> Vector3:
@@ -391,12 +408,17 @@ func _update_chatters(delta: float, pilot_pos: Vector3 = Vector3(9999, 0, 9999))
 		var arm_l := c.parts.get("arm_l") as Node3D
 		var head := c.parts.get("head") as Node3D
 		var torso := c.parts.get("torso") as Node3D
+		# Face -Z. Gesture out in front of the chest, opening and closing
+		# the forearm a little faster than the shoulder, then ease to rest.
+		var elbow := c.parts["elbow_r"] as Node3D
+		var flex := 0.96 + sin(t * 5.0) * 0.32 if speaking else PilotModel.ELBOW_REST
+		elbow.rotation.x = lerpf(elbow.rotation.x, flex, clampf(6.0 * delta, 0.0, 1.0))
 		if speaking:
 			if arm_r:
-				arm_r.rotation.x = lerpf(arm_r.rotation.x, -0.9 + sin(t * 4.0) * 0.35, clampf(6.0 * delta, 0.0, 1.0))
+				arm_r.rotation.x = lerpf(arm_r.rotation.x, 0.35 + sin(t * 4.0) * 0.2, clampf(6.0 * delta, 0.0, 1.0))
 				arm_r.rotation.z = 0.15 + sin(t * 3.0) * 0.1
 			if arm_l:
-				arm_l.rotation.x = lerpf(arm_l.rotation.x, -0.3 + sin(t * 3.3) * 0.25, clampf(6.0 * delta, 0.0, 1.0))
+				arm_l.rotation.x = lerpf(arm_l.rotation.x, 0.25 + sin(t * 3.3) * 0.2, clampf(6.0 * delta, 0.0, 1.0))
 			if head:
 				head.rotation.x = sin(t * 5.0) * 0.06
 				head.rotation.y = sin(t * 0.7) * 0.4

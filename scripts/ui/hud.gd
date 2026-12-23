@@ -875,7 +875,7 @@ func _update_reticle(delta: float) -> void:
 		var charge := 0.0
 		if player.has_method("get_charge"):
 			charge = float(player.call("get_charge", slot))
-		var st := {"ready": ready, "ok": player.has_weapon(slot) and player.shutdown_timer <= 0.0, "charge": charge}
+		var st := {"ready": ready, "ok": player.has_weapon(slot) and player.shutdown_timer <= 0.0 and not player.status.is_jammed(), "charge": charge}
 		st["damaged"] = DamageLook.severity(player, slot)  # C66: amber half for a damaged arm
 		_fill_family_state(st, w, deg, px_per_deg, aim_dist, foe)
 		reticle.arm_state[slot] = st
@@ -1038,6 +1038,9 @@ func _process(delta: float) -> void:
 	if venting:
 		heat_label.text = "VENTING  %d%%" % int(player.heat)
 		heat_label.add_theme_color_override("font_color", Color(0.5, 0.9, 1.0))
+	elif player.status.is_jammed():
+		heat_label.text = "EMP: WEAPONS JAMMED %.1fs" % player.status.emp_timer  # shock special: arms locked, legs free
+		heat_label.add_theme_color_override("font_color", Color(0.45, 0.85, 1.0))
 	elif player.shutdown_timer > 0.0:
 		heat_label.text = "OVERHEAT: SHUTDOWN %.1fs" % player.shutdown_timer
 		heat_label.add_theme_color_override("font_color", Color(1, 0.3, 0.2))

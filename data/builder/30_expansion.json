@@ -332,6 +332,7 @@
    "power": 5,
    "health": 100,
    "special": "shred",
+   "shred_pct": 5.0,
    "desc": "One swing. Sometimes two."
   },
   {

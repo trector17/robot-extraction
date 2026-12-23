@@ -74,6 +74,7 @@ func _check_exports(review: Review) -> void:
 			bounds = bounds.merge(box) if bounds.has_volume() else box
 		footprints.append(bounds)
 		check(protected, asset.name + " retains the embedded surfaces")
+		check(asset.get_meta("review_asset", "") == ("relay_bench" if asset == review.bench else "shift_tech"), "identified " + asset.name)
 		check(absf(bounds.position.y - Review.FLOOR_Y) < 0.01 and bounds.size.y > 1.8, asset.name + " stands on the floor at human scale")
 		# Outside the gantry hatch, pilot route, link pods and east wall girders.
 		check(bounds.position.x > 38.75 and bounds.end.x < 47.2 and bounds.position.z > 26.375 and bounds.end.z < 33.3, asset.name + " clear of bay traffic")

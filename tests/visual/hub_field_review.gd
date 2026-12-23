@@ -60,6 +60,7 @@ func _load_model(path: String) -> Node3D:
 				texture.set_image(image)
 	var model := doc.generate_scene(state) as Node3D
 	if model:
+		model.set_meta("review_asset", path.get_file().get_basename())
 		for mesh in model.find_children("*", "MeshInstance3D", true, false):
 			mesh.set_meta("no_auto_surface", true)
 	return model

@@ -41,3 +41,41 @@ XDG_DATA_HOME="$(mktemp -d)" godot --headless --path . res://tests/asset_review_
 ```
 
 The test builds and removes a temporary animated GLB. It checks material preservation, animation sampling, framing, ground contact and quality settings. Headless mode cannot capture PNGs.
+
+## Check shared resources and distance changes
+
+Use a separate external directory containing exactly three GLBs per model. Each `name.glb` must have `name_lod1.glb` and `name_lod2.glb` siblings with the same pivot and progressively fewer triangles. Use self-contained exports from the [Blender review tools](../tools/blender/README.md). Run from the Godot project root.
+
+```bash
+XDG_DATA_HOME="$(mktemp -d)" godot --headless --path . res://tests/visual/lod_review.tscn -- \
+  --dir=/tmp/review --out=/tmp/distance-report.json --mips
+```
+
+The scene prints a JSON report and optionally saves it to `--out`. The directory must already exist. It uses fresh runtime imports, protects the authored surfaces against automatic material assignment and rewires the actual mesh references. The GLBs stay untouched.
+
+- The resource pool compares image dimensions, format, mip state and every decoded byte. A hash narrows the search. All stored material properties must match, including names, UV transforms, channel selectors, normal strength and emission. Matching images can still be shared by different materials.
+- `--mips` builds missing mipmaps after sharing. Normal maps get separate chains with renormalized vectors. Use `shared_with_mips` to see the additional image payload. `before`, `shared` and `visible_levels` describe resources before this optional step.
+- The test sequence moves from 0 to 12 to 32 metres, then back to 31 and 11. Exactly one level stays visible and able to process. For each clip, the test samples 38% of the duration and checks every named bone's transform after each handoff. The 12 m and 32 m cutoffs are test inputs. Actual gameplay thresholds still need camera and density testing.
+- This proof of concept is for read-only GLB materials, static props and rigs with one animation player and unique bone names. All three levels stay loaded. A future gameplay integration would need to separate any materials that players can tint, damage or animate independently.
+
+### Five-model reference measurement
+
+Godot 4.8 headless loaded 15 GLBs for the freight container, relay bench, salvage pallet, shift technician and yard lift. The three levels totalled 131,602,048 bytes on disk, 231,251 vertex records, 177,658 triangles and 145 mesh surfaces. Those quantities stayed unchanged after sharing.
+
+| Loaded resources | Unique materials | Unique textures | Decoded image bytes |
+|---|---:|---:|---:|
+| Independent imports | 145 | 144 | 278,581,248 |
+| Shared | 53 | 44 | 80,277,504 |
+| Shared with mipmaps | 53 | 44 | 107,036,310 |
+
+The image totals sum the payloads of unique active texture resources. Sharing reduced these by 71.2%, or 61.6% with mipmaps included. The tool first decodes all inputs to measure the baseline. It does not measure peak load memory, GPU allocations, frame rate or download savings.
+
+| One instance of each model | Surfaces | Vertex records | Triangles |
+|---|---:|---:|---:|
+| Near | 58 | 169,983 | 137,410 |
+| Middle | 46 | 42,856 | 28,590 |
+| Far | 41 | 18,412 | 11,658 |
+
+Both `Radio_Check` and `Shift_Idle` preserved the 16-bone technician pose in this sequence. The distant technician variants use simplified untextured materials. Pose agreement alone cannot establish visual continuity. Check the clothing and equipment transitions in context before rollout.
+
+For a regression check without external files, run `godot --headless --path . res://tests/lod_review_test.tscn`. It generates textured surfaces and a moving rig in memory.

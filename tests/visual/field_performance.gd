@@ -190,15 +190,16 @@ func _record(now: int, totals: Vector3i) -> void:
 
 
 func _show_stats(data: Dictionary, done: bool) -> void:
-	_times.text = "P50  %.2f ms      P95  %.2f ms" % [data.p50_ms, data.p95_ms]
+	if data.frames < 20:
+		_times.text = "Too few frames for reliable percentiles"
+	else:
+		_times.text = "P50  %.2f ms      P95  %.2f ms" % [data.p50_ms, data.p95_ms]
 	if not done:
 		_title.text = "SAMPLING    /    %.1f s left" % ((SAMPLE_US - _interval.elapsed) / 1e6)
 		_speed.text = "%.1f FPS    /    last %.2f s" % [data.fps, data.seconds]
 		return
 	_title.text = "FRAME REPORT    /    %.2f s" % data.seconds
 	_speed.text = "%.1f FPS    /    %d %s" % [data.fps, data.frames, "frame" if data.frames == 1 else "frames"]
-	if data.frames < 20:
-		_times.text = "Too few frames for reliable percentiles"
 	_counts.show()
 	if data.has("mean_draws"):
 		_counts.text = "Avg per frame    /    %.0f draw calls\n%.0f objects    /    %.0f primitives" % [

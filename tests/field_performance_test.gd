@@ -46,11 +46,14 @@ func _run() -> void:
 		var early := i < 40
 		now += 50_000 if early else 150_000
 		panel._record(now, Vector3i(1000 if early else 2000, 530, 30_000_000))
+		if i == 28:
+			check(panel._times.text.contains("P95"), "a full rolling sample displays percentiles")
 		if i == 78:
 			var live := panel._interval.stats(true)
 			check(panel.summary().is_empty() and live.frames == 7 and is_equal_approx(live.seconds, 1.05),
 				"rolling window includes whole intervals and stays separate from the final report")
 			check(is_equal_approx(live.fps, 7.0 / 1.05) and live.p50_ms == 150, "live FPS covers the latest second")
+			check(panel._times.text.contains("Too few frames"), "a sparse rolling sample hides percentiles")
 	var report := panel.summary()
 	check(panel._interval == null and not RenderingServer.frame_post_draw.is_connected(panel._drawn),
 		"collection stops automatically")

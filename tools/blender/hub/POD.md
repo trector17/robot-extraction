@@ -23,7 +23,8 @@ Run from the repository root with Blender 4.3.2, NumPy, Pillow and the repositor
 ```sh
 D="$(mktemp -d)"
 SRC=tools/blender/hub
-blender -b -t 1 --factory-startup --python-exit-code 1 -P "$SRC/pilot.py" -- --output "$D/pilot.blend"
+blender -b -t 1 --factory-startup --python-exit-code 1 -P "$SRC/build.py" -- --output "$D/shift_tech.blend"
+blender -b -t 1 --disable-autoexec "$D/shift_tech.blend" --python-exit-code 1 -P "$SRC/pilot.py" -- --output "$D/pilot.blend"
 blender -b -t 1 --disable-autoexec "$D/pilot.blend" --python-exit-code 1 -P "$SRC/seated_pilot.py" -- --output "$D/seated_pilot.blend"
 blender -b -t 1 --factory-startup --python-exit-code 1 -P "$SRC/link_chair.py" -- --output "$D/link_chair.blend"
 blender -b -t 1 "$D/seated_pilot.blend" --python-exit-code 1 -P "$SRC/test_pod.py" -- --chair "$D/link_chair.blend"

@@ -44,6 +44,37 @@ func _run() -> void:
 			bad.append("crate " + t)
 	check(bad.is_empty(), "all table/item references resolve %s" % [bad])
 
+	# Deep maps (P3-4): strongboxes only on the Underworks and Selene Breakers, and they pay more than
+	# the Crucible's containers, with a small chance of a Mystic part.
+	var vr := RandomNumberGenerator.new(); vr.seed = 31
+	var kinds_seen := {}
+	for mp in ["the_crucible", "the_underworks", "moon_breakers"]:
+		for zn in ["outer", "red"]:
+			for i in 400:
+				kinds_seen["%s:%s:%s" % [mp, zn, Loot.variant_kind("safe", mp, zn, vr)]] = true
+	check(kinds_seen.has("the_underworks:outer:payroll_strongbox") and kinds_seen.has("moon_breakers:red:hull_strongbox"), "the deep maps swap safes for their own strongboxes")
+	check(not kinds_seen.has("the_crucible:outer:payroll_strongbox") and not kinds_seen.has("the_crucible:red:hull_strongbox") and not kinds_seen.has("moon_breakers:outer:payroll_strongbox"), "no other map gets them")
+	var ev := func(tid: String, mp: String, zn: String) -> Dictionary:
+		var r2 := RandomNumberGenerator.new(); r2.seed = 7
+		var cr := 0.0
+		var mystic := 0
+		var tier_hi := 0
+		for i in 600:
+			for d in Loot.roll(tid, r2, mp, zn):
+				if String(d.get("kind", "")) == "part":
+					var inst: Dictionary = d["instance"]
+					cr += Loot.instance_sell_value(inst)
+					var pt := Loot.part_tier(String(inst.get("id", "")))
+					mystic += 1 if pt == 6 else 0
+					tier_hi = maxi(tier_hi, pt)
+		return {"cr": cr / 600.0, "mystic": mystic, "max": tier_hi}
+	var deep: Dictionary = ev.call("c_deep_strongbox", "the_underworks", "outer")
+	var old_sb: Dictionary = ev.call("c_strongbox", "the_crucible", "outer")
+	check(float(deep["cr"]) > float(old_sb["cr"]), "a deep strongbox out-pays the Foundry Strongbox on its home map (%.0f vs %.0f Cr of parts)" % [deep["cr"], old_sb["cr"]])
+	check(int(deep["mystic"]) > 0 and int(deep["mystic"]) < 40, "a deep strongbox sometimes holds a Mystic part, rarely (%d in 600 boxes)" % int(deep["mystic"]))
+	var capped: Dictionary = ev.call("c_deep_strongbox", "the_crucible", "outer")
+	check(int(capped["max"]) <= Loot.zone_cap("the_crucible", "outer"), "zone caps still bind the new table (max tier %d on a cap %d zone)" % [capped["max"], Loot.zone_cap("the_crucible", "outer")])
+
 	# determinism
 	var a := RandomNumberGenerator.new(); a.seed = 1234
 	var b := RandomNumberGenerator.new(); b.seed = 1234

@@ -187,7 +187,7 @@ static func _flat(v: Vector3) -> Vector3:
 ## in the ping's group too). Drones only exist in deployments.
 func _process(_delta: float) -> void:
 	if tag:
-		tag.visible = CoreAbility.is_pinged(self) or CoreAbility.is_pinged(leader)
+		tag.visible = CoreAbility.is_pinged(self) or (is_instance_valid(leader) and CoreAbility.is_pinged(leader))
 
 
 func _physics_process(delta: float) -> void:

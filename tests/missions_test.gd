@@ -66,6 +66,19 @@ func _test_data() -> void:
 	for e in errs:
 		printerr("     ", e)
 	check(errs.is_empty(), "missions.json validates (%d errors)" % errs.size())
+	# Playtest 3 (P3-2, P3-3): the Red Yard is one way, so no Outer step may follow a Red step, and a
+	# chain's opening mission never goes into the Red Yard.
+	var bad_order := Missions._zone_order_errors("t1", [{"kind": "destroy", "at": ["red"]}, {"kind": "plant", "at": ["style:scrapheap@outer", "far"]}], false)
+	check(bad_order.size() == 1, "validator: an Outer step after a Red step is an error")
+	var fine_order := Missions._zone_order_errors("t2", [{"kind": "plant", "at": ["far"]}, {"kind": "destroy", "at": ["red"]}, {"kind": "extract"}], false)
+	check(fine_order.is_empty(), "validator: Outer first, then Red, then extract is fine")
+	var bad_open := Missions._zone_order_errors("t3", [{"kind": "reach", "at": ["style:factory@outer"]}, {"kind": "scan", "at": ["landmark~Gantry", "style:containers@outer"], "seconds": 8}], true)
+	check(bad_open.size() == 1, "validator: an opening mission must zone-qualify its specs (landmark~Gantry could be a Red Yard gantry)")
+	check(not Missions._zone_order_errors("t4", [{"kind": "survive", "where": "red", "seconds": 60}], true).is_empty(), "validator: an opening mission can't survive in the Red Yard")
+	var first_scan: Dictionary = Missions.steps("mb_ss_1")[1]
+	check(String((first_scan["at"] as Array)[0]) == "landmark~Gantry@outer", "Selene's first mission scans an Outer Yard gantry")
+	var foreman: Array = Missions.steps("uw_hn_3")
+	check(String(foreman[0]["kind"]) == "plant" and String(foreman[1]["kind"]) == "destroy", "The Deep Foreman: plant the beacon in the Outer Yard first, then the Red Yard kill, so one raid finishes it")
 	var maps: Array = MapDB.map_ids() + NEW_MAPS
 	for m in maps:
 		check(Missions.chains_for_map(String(m)).size() >= 2, "%s has at least 2 chains" % m)

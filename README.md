@@ -32,6 +32,14 @@ Every playtest build has player-facing notes with screenshots in [docs/release-n
 
 ![Pilots and a mechanic in the Plaza](docs/release-notes/2026-12-23c/plaza-pilots.jpg)
 
+### Separate district art preview
+
+[See the district preview and its controls](docs/release-notes/2026-12-23d/NOTES.md). Compare paint on worn machinery across eight Rustfield districts, then tour eleven hub areas. This optional Windows kit uses its own saves. The quick playtest above still points to the regular release.
+
+| Rust Town | Redline Row | Market Street |
+| --- | --- | --- |
+| ![Weathered substation](docs/release-notes/2026-12-23d/rust-town.jpg) | ![Checkpoint in red oxide](docs/release-notes/2026-12-23d/redline-row.jpg) | ![Grease Truck](docs/release-notes/2026-12-23d/market.jpg) |
+
 ## First steps
 
 Register a pilot and use **E** at a free link pod. In the mech bay, choose **Inspect** and drag to turn the robot or scroll to zoom. Deploy to Rustfield, use **V** for drone view and open **M** to cycle through available exits with **B**.

@@ -383,7 +383,17 @@ static func build_part_preview(parent: Node3D, part_id: String, fit: float = 0.9
 	holder.add_child(model)
 	var col := part_color(p, team)
 	var anim := RobotAnim.new()
+	# Trial GLB part models (PartModels): the distance model reads well at icon,
+	# shelf and pickup size and is cheap when a shop shows dozens of them.
+	var glb := PartModels.has_model(part_id)
 	match String(p.get("slot", "")):
+		_ when glb:
+			model.add_child(PartModels.instance(part_id, team, 1))
+			match String(p.get("slot", "")):
+				"weapon":
+					model.rotation.y = PI / 2   # side-on, like the code-built preview
+				"head":
+					model.rotation.y = PI * 1.2   # face (-Z) toward the camera, three-quarter
 		"chassis":
 			var cs := _v3(p.get("size", null), Vector3(1.2, 1.0, 1.0))
 			_build_chassis(model, p, cs, col, EYE_PLAYER, team, false)   # heads are their own part
@@ -413,7 +423,8 @@ static func build_part_preview(parent: Node3D, part_id: String, fit: float = 0.9
 			for k in 6:
 				add_plate(model, Vector3(0.03, 0.02, 0.06), Vector3(-0.2 + k * 0.08, 0.0, 0.2), GOLD, "trim")
 	# Rarity look (TierStyle): worn junk up to gold-trimmed / crystal Mystic.
-	TierStyle.apply(model, tier if tier >= 0 else int(p.get("tier", 1)), part_id)
+	if not glb:
+		TierStyle.apply(model, tier if tier >= 0 else int(p.get("tier", 1)), part_id)
 	anim.free()
 	# Fit and centre using the combined mesh bounds.
 	var box := AABB()

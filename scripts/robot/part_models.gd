@@ -276,6 +276,7 @@ static func _vec(a: Variant, fallback: Vector3) -> Vector3:
 static func bind(model: Node3D, anim: RobotAnim) -> int:
 	var n := 0
 	var idx := 0
+	var slot := _slot_of(model)
 	for nd in model.find_children("*", "Node3D", true, false):
 		if nd is MeshInstance3D:
 			continue
@@ -312,6 +313,26 @@ static func bind(model: Node3D, anim: RobotAnim) -> int:
 			"spinner":
 				anim.spinners.append({"node": node, "axis": _vec(ex.get("spin_axis"), Vector3.UP).normalized(), "speed": float(ex.get("spin_speed", 1.0))})
 				n += 1
+			"stroke":
+				anim.strokes.append({"node": node, "rest": node.position, "slot": slot, "k": 0.0,
+					"axis": _vec(ex.get("travel_axis"), Vector3(0, 0, 1)).normalized(), "travel": float(ex.get("travel_m", 0.05)),
+					"ret": float(ex.get("return_speed", 0.8))})
+				n += 1
+			"jaw":
+				anim.jaws.append({"node": node, "rest": node.transform.basis, "slot": slot, "k": 0.0,
+					"axis": _vec(ex.get("bend_axis"), Vector3.LEFT).normalized(), "bend": float(ex.get("bend_rad", 0.2)),
+					"ret": float(ex.get("bend_return_speed", 1.2))})
+				n += 1
+			"steering":
+				anim.steers.append({"node": node, "rest": node.transform.basis, "front": node.position.z <= 0.0, "angle": 0.0,
+					"axis": _vec(ex.get("steer_axis"), Vector3.UP).normalized(), "limit": float(ex.get("steer_limit", 0.4)),
+					"rate": float(ex.get("steer_speed", 4.0))})
+				n += 1
+			"chain":
+				var c := _chain(node, ex, slot)
+				if not c.is_empty():
+					anim.chains.append(c)
+					n += 1
 	for mi in model.find_children("*", "MeshInstance3D", true, false):
 		if mi.has_meta("belt"):
 			anim.belts.append({"mi": mi, "per_m": float((mi.get_meta("belt") as Dictionary)["per_m"])})
@@ -329,6 +350,39 @@ static func unbind(model: Node, anim: RobotAnim) -> void:
 	anim.flames = anim.flames.filter(func(f): return not inside.call(f))
 	anim.spinners = anim.spinners.filter(func(s): return not inside.call(s["node"]))
 	anim.belts = anim.belts.filter(func(b): return not inside.call(b["mi"]))
+	anim.strokes = anim.strokes.filter(func(x): return not inside.call(x["node"]))
+	anim.jaws = anim.jaws.filter(func(x): return not inside.call(x["node"]))
+	anim.steers = anim.steers.filter(func(x): return not inside.call(x["node"]))
+	anim.chains = anim.chains.filter(func(x): return not inside.call(x["node"]))
+
+
+## The weapon slot a model hangs from ("weapon_l" / "weapon_r"), "" elsewhere.
+static func _slot_of(model: Node) -> String:
+	var cur := model.get_parent()
+	while cur != null:
+		if cur.name == &"weapon_l" or cur.name == &"weapon_r":
+			return String(cur.name)
+		cur = cur.get_parent()
+	return ""
+
+
+## A chainsaw chain: its shoes (`ShoeXnn`, role chain_link) run round the loop
+## they were modelled on; each moves to the rest pose of a shoe further on.
+static func _chain(node: Node3D, ex: Dictionary, slot: String) -> Dictionary:
+	var shoes := []
+	for c in node.get_children():
+		if c is Node3D and _role(c) == "chain_link":
+			shoes.append(c)
+	shoes.sort_custom(func(a, b): return String(a.name) < String(b.name))
+	if shoes.size() < 4:
+		return {}
+	var pos := PackedVector3Array()
+	var rot := []
+	for sh in shoes:
+		pos.append((sh as Node3D).position)
+		rot.append(Quaternion((sh as Node3D).basis.orthonormalized()))
+	return {"node": node, "shoes": shoes, "pos": pos, "rot": rot, "slot": slot, "k": 0.0, "phase": 0.0,
+		"speed": float(ex.get("belt_speed", 0.15)), "boost": float(ex.get("belt_boost", 2.0)), "decay": float(ex.get("belt_decay", 4.8))}
 
 
 # ---------------------------------------------------------------- tread belts

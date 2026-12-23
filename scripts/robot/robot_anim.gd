@@ -39,6 +39,10 @@ var flames: Array = []    # MeshInstance3D
 var spinners: Array = []  # {node, axis, speed}
 var pulses: Array = []    # MeshInstance3D (emissive)
 var belts: Array = []     # {mi, per_m}: GLB tread belt meshes (vertex shader, see PartModels)
+var strokes: Array = []   # {node, rest, axis, travel, ret, slot, k}: GLB weapon bolts / slides / punches
+var jaws: Array = []      # {node, rest, axis, bend, ret, slot, k}: GLB grabbing jaws
+var chains: Array = []    # {node, shoes, pos, rot, slot, k, phase, speed, boost, decay}: GLB chainsaw chains
+var steers: Array = []    # {node, rest, axis, limit, rate, front, angle}: GLB wheel axles that steer
 
 # --- C54 combat body language (see header)
 const AIM_RATE := 8.0
@@ -156,6 +160,8 @@ var _scan := Vector2.ZERO          # x = yaw, y = pitch of an idle look-around
 var _scan_want := Vector2.ZERO
 var _scan_timer := 2.0
 var _belt_t := 0.0
+var _steer_yaw := 0.0
+var _steer_rate := 0.0
 
 
 ## Every node the gait, spin, flame and pulse code poses or reads each frame.
@@ -213,6 +219,7 @@ func _process(delta: float) -> void:
 		if not is_instance_valid(w["node"]):
 			continue
 		(w["node"] as Node3D).rotate_x(-_speed * delta * float(w.get("dir", 1.0)) / maxf(0.05, float(w["radius"])))
+	_part_rig(delta)
 	if not belts.is_empty():
 		_belt_t += _speed * delta
 		for b in belts:
@@ -847,7 +854,10 @@ func _arm_follow(pv: Node3D, i: int, pivot: Vector3, bob: Vector3, bb: Basis) ->
 ## rock the body back a touch), melee arms sweep an arc with a torso twist;
 ## every third swing is an overhead chop. Visual only.
 func weapon_kick(slot: String, depth: float, melee: bool) -> void:
-	if _bot == null or _topple_t >= 0.0 or not _near:
+	if _bot == null or _topple_t >= 0.0:
+		return
+	_part_fired(slot)
+	if not _near:
 		return
 	var i := 0 if slot == "weapon_l" else 1
 	var s := _motion_scale()
@@ -882,3 +892,62 @@ func weapon_kick(slot: String, depth: float, melee: bool) -> void:
 	_kick_pv[i] += pitch_v
 	_kick_y[i] += yaw
 	_kick_yv[i] += yaw_v
+
+
+# ---------------------------------------------------------- GLB part rig
+## A weapon fired: its bolt / slide / punch kicks back, jaws snap, the chain
+## speeds up. Visual only (PartModels binds these from the models' rig data).
+func _part_fired(slot: String) -> void:
+	for lst in [strokes, jaws, chains]:
+		for e in lst:
+			if String(e["slot"]) == slot:
+				e["k"] = 1.0
+
+
+func _part_rig(delta: float) -> void:
+	for e in strokes:
+		if not is_instance_valid(e["node"]):
+			continue
+		var k: float = e["k"]
+		if k > 0.0 or (e["node"] as Node3D).position != e["rest"]:
+			# return_speed is how much of the stroke comes back per 1/8 s
+			e["k"] = maxf(0.0, k - delta * float(e["ret"]) * 8.0)
+			(e["node"] as Node3D).position = (e["rest"] as Vector3) + (e["axis"] as Vector3) * float(e["travel"]) * float(e["k"])
+	for e in jaws:
+		if not is_instance_valid(e["node"]):
+			continue
+		var k: float = e["k"]
+		if k > 0.0:
+			e["k"] = maxf(0.0, k - delta * float(e["ret"]))
+			(e["node"] as Node3D).basis = (e["rest"] as Basis) * Basis(e["axis"], float(e["bend"]) * sin(PI * float(e["k"])))
+		elif (e["node"] as Node3D).basis != e["rest"]:
+			(e["node"] as Node3D).basis = e["rest"]
+	for c in chains:
+		if not is_instance_valid(c["node"]):
+			continue
+		c["k"] = maxf(0.0, float(c["k"]) - delta * float(c["decay"]))
+		c["phase"] = fposmod(float(c["phase"]) + delta * (float(c["speed"]) + float(c["boost"]) * float(c["k"])), 1.0)
+		var shoes: Array = c["shoes"]
+		var n := shoes.size()
+		var ph := float(c["phase"]) * n
+		var f := int(floor(ph))
+		var t := ph - f
+		var pos: PackedVector3Array = c["pos"]
+		var rot: Array = c["rot"]
+		for i in n:
+			var a := (i + f) % n
+			var b := (a + 1) % n
+			var sh := shoes[i] as Node3D
+			sh.position = pos[a].lerp(pos[b], t)
+			sh.basis = Basis((rot[a] as Quaternion).slerp(rot[b], t))
+	if not steers.is_empty():
+		var yaw := atan2(root.global_transform.basis.z.x, root.global_transform.basis.z.z)
+		var rate := wrapf(yaw - _steer_yaw, -PI, PI) / maxf(delta, 0.0001)
+		_steer_yaw = yaw
+		_steer_rate = lerpf(_steer_rate, clampf(rate, -3.0, 3.0), clampf(delta * 6.0, 0.0, 1.0))
+		for e in steers:
+			if not is_instance_valid(e["node"]):
+				continue
+			var want := clampf(_steer_rate * 0.5, -float(e["limit"]), float(e["limit"])) if bool(e["front"]) else 0.0
+			e["angle"] = lerpf(float(e["angle"]), want, clampf(delta * float(e["rate"]), 0.0, 1.0))
+			(e["node"] as Node3D).basis = (e["rest"] as Basis) * Basis(e["axis"], float(e["angle"]))

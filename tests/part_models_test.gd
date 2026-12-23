@@ -140,6 +140,80 @@ func _run() -> void:
 	check(_models(lr).all(func(n): return int(n.get_meta("part_lod")) == 2), "PartLod: every part on far models")
 	check(lr.get_node("weapon_r").find_child("Muzzle", false, false) != null, "weapon Muzzle stays on the weapon pivot through swaps")
 
+	# Weapon rig: bolts / punches slide, jaws snap, chains run, wheel axles steer.
+	var wr := Node3D.new()
+	add_child(wr)
+	var wlo: Dictionary = lo.duplicate()
+	wlo["weapon_l"] = "scrap_rifle"
+	wlo["weapon_r"] = "ripsaw_bar"
+	wlo["legs"] = "junk_wheels"
+	RobotBuilder.build(wr, wlo, "player")
+	var wa := wr.get_node("Anim") as RobotAnim
+	check(wa.strokes.size() >= 1 and String(wa.strokes[0]["slot"]) == "weapon_l", "scrap_rifle: bolt bound to the left weapon (%d)" % wa.strokes.size())
+	check(wa.chains.size() == 1 and (wa.chains[0]["shoes"] as Array).size() >= 4 and String(wa.chains[0]["slot"]) == "weapon_r", "ripsaw_bar: chain bound to the right weapon")
+	check(wa.steers.size() >= 2, "junk_wheels: steering axles bound (%d)" % wa.steers.size())
+	if wa.strokes.size() >= 1 and wa.chains.size() == 1:
+		var st: Dictionary = wa.strokes[0]
+		var bolt := st["node"] as Node3D
+		wa._part_fired("weapon_l")
+		wa._part_rig(0.016)
+		var kicked := (bolt.position - (st["rest"] as Vector3)).length()
+		check(absf(kicked - float(st["travel"])) < float(st["travel"]) * 0.2, "firing slides the bolt back by its travel (%.3f of %.3f m)" % [kicked, st["travel"]])
+		for i in 60:
+			wa._part_rig(0.05)
+		check(bolt.position.is_equal_approx(st["rest"]), "the bolt returns to rest")
+		var ch: Dictionary = wa.chains[0]
+		var shoe := (ch["shoes"] as Array)[0] as Node3D
+		var p0 := shoe.position
+		wa._part_fired("weapon_r")
+		for i in 5:
+			wa._part_rig(0.05)
+		check(not shoe.position.is_equal_approx(p0), "the saw chain runs when the saw swings")
+		var tr0 := (ch["shoes"] as Array).map(func(x): return (x as Node3D).position)
+		check(tr0.size() == (ch["pos"] as PackedVector3Array).size(), "chain shoe count matches its loop")
+	var jr := Node3D.new()
+	add_child(jr)
+	var jlo: Dictionary = lo.duplicate()
+	jlo["weapon_l"] = "grapple_claw"
+	RobotBuilder.build(jr, jlo, "player")
+	var ja := jr.get_node("Anim") as RobotAnim
+	check(ja.jaws.size() == 2, "grapple_claw: both jaws bound (%d)" % ja.jaws.size())
+	if ja.jaws.size() == 2:
+		var jn := ja.jaws[0]["node"] as Node3D
+		var jb := jn.basis
+		ja._part_fired("weapon_l")
+		ja._part_rig(0.2)
+		check(not jn.basis.is_equal_approx(jb), "the jaws close when it strikes")
+		for i in 40:
+			ja._part_rig(0.1)
+		check(jn.basis.is_equal_approx(jb), "the jaws open back up")
+	# Swapping detail levels rebinds the weapon rig (no stale nodes, no duplicates).
+	var n_strokes := wa.strokes.size()
+	var n_chains := wa.chains.size()
+	var wl := PartLod.attach(wr, 1)
+	wl.set_level(2)
+	await get_tree().process_frame
+	wl.set_level(0)
+	await get_tree().process_frame
+	check(wa.strokes.size() == n_strokes and wa.chains.size() == n_chains, "weapon rig survives distance swaps (%d/%d bolts, %d/%d chains)" % [wa.strokes.size(), n_strokes, wa.chains.size(), n_chains])
+	check(wa.strokes.all(func(e): return is_instance_valid(e["node"])), "no stale weapon rig nodes after swaps")
+
+	# Loose parts (pickups, inventory icons, shelves, codex): previews use the models too.
+	var bad := []
+	var holder := Node3D.new()
+	add_child(holder)
+	for id in PartDB.parts.keys():
+		var pv := RobotBuilder.build_part_preview(holder, id, 0.85)
+		var shop := preload("res://scripts/hub/vendors/part_models.gd").build(holder, id, 0.4)
+		var glb_in_preview := not pv.find_children("*", "Node3D", true, false).filter(func(n): return n.has_meta("part_model")).is_empty()
+		var glb_in_shop := not shop.find_children("*", "Node3D", true, false).filter(func(n): return n.has_meta("part_model")).is_empty()
+		if not glb_in_preview or not glb_in_shop:
+			bad.append("%s(%s/%s)" % [id, glb_in_preview, glb_in_shop])
+		if absf(pv.scale.x * 1.0) < 0.0001:
+			bad.append(id + " unscaled")
+	check(bad.is_empty(), "every part shows its model as a pickup / icon and on a shop shelf (%d wrong: %s)" % [bad.size(), bad.slice(0, 6)])
+	check(PartModels.build_lod == 0, "shelf building leaves the detail level reset")
+
 	PartModels.enabled = was
 	print("== %d checks, %d failed ==" % [checks, failed])
 	get_tree().quit(1 if failed > 0 else 0)

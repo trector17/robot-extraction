@@ -454,9 +454,12 @@ func _combat_step(delta: float) -> void:
 			if flinching:
 				lean_b = lean_b * Basis.from_euler(Vector3(_tilt.x, 0, _tilt.y))
 			root.transform = Transform3D(lean_b, Vector3(0, -_drop, 0)) * _root_rest
+		if ground_moved or not _body_live:
+			_tilt_hitboxes(Basis.from_euler(Vector3(_ground_tilt.x, 0, _ground_tilt.y)))
 		_body_live = true
 	elif _body_live:
 		root.transform = _root_rest
+		_tilt_hitboxes(Basis.IDENTITY)
 		_body_live = false
 	# --- knees give a little while the body drops
 	if _drop > 0.001:
@@ -513,6 +516,17 @@ func _ground_tilt_step(delta: float) -> bool:
 		return false
 	_ground_tilt = next
 	return true
+
+
+## The part hitboxes hang off the Robot, not the visual root, so they take the
+## ground tilt too (about the same point, the feet) or shots at a tilted head
+## or core would miss the parts you see.
+func _tilt_hitboxes(b: Basis) -> void:
+	if _bot == null:
+		return
+	for a in _bot.hitboxes:
+		if is_instance_valid(a):
+			(a as Node3D).basis = b
 
 
 ## rest rotation + aim offset + the hit jolt when this pivot took the hit.
@@ -584,6 +598,7 @@ func _on_bot_died(_r: Robot) -> void:
 	if _topple_t >= 0.0:
 		return
 	_capture_rest()
+	_tilt_hitboxes(Basis.IDENTITY)   # a wreck's hitboxes sit upright, as they always did
 	# Robot.die() (and CompanionRobot's) gives the visual root a random
 	# pitch/roll death tilt for bodies nobody animates. The topple is this
 	# body's death pose, so keep only the rest scale: baked into the rest, that

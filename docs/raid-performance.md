@@ -18,3 +18,16 @@ Why: a big raid map (Rustfield, 120 bots, 20 drones, 646 containers) held about 
 - **Bots and drones:** `EnemyDirector` already puts bots beyond 140 m to sleep (no AI, no physics step). Now `Robot.sync_extras()` also switches off their walk animation and damage-look scripts while asleep; a bot that dies asleep turns them back on so it still topples. Sleeping bots stay drawn, keep their hitboxes and are still visible through the optics, hit by long shots and shown by Echo Ping. Their name tags and role icons stay hidden unless pinged (PR 244; `EnemyRobot._process` is kept on for sleepers).
 
 Tests: `tests/mesh_bake_test.tscn`.
+
+## Rustfield Container Port
+
+WorldGen adds the gantry braces, operator cabs and hoists to the existing static
+chunks. Each freight box in the port gets one set of door fittings. These share
+a mesh across 48 m MultiMesh patches, cast no shadows and fade out at 85 m.
+The container shells remain visible at the normal map distance. The visuals in
+`scripts/deploy/rustfield_port.gd` use the original stack transforms and trolley
+positions, so they consume no layout randomness and add no collision shapes.
+
+Run `tests/rustfield_port_test.tscn` headless to compare seeded placement and
+collision with the original generator. For off-screen views of the crane and
+locking gear, use `tests/rustfield_port_shots.tscn` with `-- --dir=/tmp/port`.

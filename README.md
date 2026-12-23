@@ -73,6 +73,7 @@ You see through the robot's optics (headset view) by default. Press **V** (or **
 | Lift a locked crate | E (hold) | A (hold) |
 | Drop a carried crate | G | R3 (right stick click) |
 | Run log history (hold) | L | L3 (left stick click) |
+| Flashlight on / off (battery drains while lit, refills while off; a lit beam is seen from farther in the dark) | T | hold View + R3 |
 | Show the raid clock and exits for 10 s | Left Alt | L3 (with the run log) |
 | Zoom in / out (needs a working gun arm with an Optic mod) | Wheel up / down | — |
 | Inventory (cargo grid, mods) | Tab or I | D-pad down |

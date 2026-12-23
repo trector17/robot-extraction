@@ -7,6 +7,7 @@ extends Node
 ##   hold View + D-pad right   gadget slot 2   (key 2)
 ##   hold View + D-pad down    gadget slot 3   (key 3)
 ##   hold View + D-pad left    gadget slot 4   (key 4)
+##   hold View + R3            flashlight      (key T)
 ## A slot press works like its number key: it selects the slot and uses it
 ## (a throwable aims while the D-pad direction is held and flies on release).
 ## While View is held the D-pad's own jobs (map, inventory, gadget cycle) are
@@ -26,12 +27,14 @@ const PadInputScript := preload("res://scripts/input/pad_input.gd")
 const NODE_NAME := "PadChords"
 const MODIFIER := JOY_BUTTON_BACK
 const ABILITY_ACTION := "core_ability"
-## D-pad direction -> gadget slot action while View is held.
+## D-pad direction -> gadget slot action while View is held. Right stick
+## click -> flashlight (its own R3 job, the crate drop, is suppressed then).
 const SLOT_FOR := {
 	JOY_BUTTON_DPAD_UP: "gadget_1",
 	JOY_BUTTON_DPAD_RIGHT: "gadget_2",
 	JOY_BUTTON_DPAD_DOWN: "gadget_3",
 	JOY_BUTTON_DPAD_LEFT: "gadget_4",
+	JOY_BUTTON_RIGHT_STICK: "flashlight",
 }
 
 var robot: Node = null

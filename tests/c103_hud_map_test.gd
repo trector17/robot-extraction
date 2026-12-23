@@ -116,9 +116,10 @@ func _test_legend() -> void:
 	check(labels.size() == rows.size(), "legend labels are unique (%d rows)" % rows.size())
 	# Playtest: locked crates, hack terminals and lifts were missing.
 	for k in ["blip:crate", "event:terminal", "extract:idle", "event:uplink", "blip:my_wreck", "event:drop",
-			"blip:enemy", "blip:rival", "blip:wreck", "blip:container", "blip:pickup", "blip:room", "blip:dig",
+			"blip:enemy", "blip:rival", "blip:wreck", "event:reveal", "blip:pickup", "blip:room", "blip:dig",
 			"extract:open", "extract:calling", "extract:locked", "wall:wall"]:
 		check(by_kind.has(k), "legend has %s (%s)" % [k, by_kind.get(k, "missing")])
+	check(not by_kind.has("blip:container"), "containers are no longer drawn on the map (Survey Terminal reveals them)")
 	check("Last Lift" in String(by_kind.get("event:drop", "")), "Last Lift named in the legend (C63)")
 	check("Courier Uplink" in String(by_kind.get("event:uplink", "")), "Courier Uplink named in the legend (C59)")
 	check("lift" in String(by_kind.get("extract:idle", "")).to_lower(), "Red Yard call-in lift named in the legend")

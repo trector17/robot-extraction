@@ -1385,6 +1385,7 @@ func _build_visuals() -> void:
 	indicator.position = Vector3(0, body.chest_height + 2.5, 0)  # C70: role glyph sits below it
 	indicator.visible = false
 	body.add_child(indicator)
+	RaidLabel.attach(indicator)  # raid text never swells up close
 	_refresh_glyph()
 	if DEBUG_AI:
 		debug_label = Label3D.new()

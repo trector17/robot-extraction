@@ -740,6 +740,17 @@ func _test_hacks(w: DeployWorld) -> void:
 	check(not ev.revealed.is_empty(), "survey terminal reveals %d loot spots" % ev.revealed.size())
 	var reveal_markers := ev.markers(false).filter(func(m) -> bool: return m["kind"] == "reveal")
 	check(reveal_markers.size() == ev.revealed.size(), "revealed loot shows on the minimap")
+	# A surveyed container drops off the map once it is gone (nothing left to take).
+	var gone = null
+	for r in ev.revealed:
+		if not bool(r.get("crate", false)) and is_instance_valid(r.get("node")):
+			gone = r["node"]
+			break
+	if gone != null:
+		var before: int = ev.revealed.size()
+		gone.queue_free()
+		await _secs(0.3)  # real time: RaidEvents prunes in _process
+		check(ev.revealed.size() == before - 1, "a surveyed container leaves the map once it is removed (%d -> %d)" % [before, ev.revealed.size()])
 	check(w.director.alert <= alert0 + 0.01, "a clean hack raises no alert")
 
 	# Failure: three misses trace you, alert rises, terminal locks out.

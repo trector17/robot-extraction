@@ -398,7 +398,7 @@ static func pull_pickups(r: Robot, delta: float) -> void:
 # ---------------------------------------------------------------- stealth
 ## AIBrain: multiplier on an enemy's sight range against `target`.
 static func detect_mult(target: Object) -> float:
-	return clampf(_pct(rnum(target, "stealth_pct")), 0.2, 2.0)
+	return clampf(_pct(rnum(target, "stealth_pct")) * Flashlight.detect_mult(target), 0.2, 2.0)  # flashlight: a lit beam in the dark is seen from farther
 
 
 static func suspicion_mult(target: Object) -> float:

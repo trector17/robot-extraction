@@ -1,0 +1,26 @@
+{
+  "_readme": "Flashlight tuning (scripts/robot/flashlight.gd). Every key has a code fallback, so missing keys are safe. Times are seconds, ranges metres.",
+  "beam": {
+    "range": 42.0,
+    "angle_deg": 30.0,
+    "angle_attenuation": 1.25,
+    "attenuation": 1.1,
+    "energy": 9.0,
+    "color": [1.0, 0.95, 0.82],
+    "shadows_from": "high",
+    "offset": [0.2, -0.12, 0.0]
+  },
+  "battery": {
+    "seconds": 90.0,
+    "recharge_per_second": 0.6,
+    "lockout_until": 0.2,
+    "flicker_below": 0.15
+  },
+  "stealth": {
+    "lit_detect_mult": 1.4
+  },
+  "darkness": {
+    "hint_below": 0.5,
+    "underground": 0.3
+  }
+}

@@ -110,6 +110,7 @@ func _ready() -> void:
 	_label.position = Vector3(0, h + 0.7, 0)
 	_label.text = "%s\n%s Tier %d locked crate" % [display_name, A11y.PIP.repeat(tier), tier]  # C55: pips per crate tier
 	add_child(_label)
+	RaidLabel.attach(_label)  # raid text never swells up close
 
 
 # ------------------------------------------------------------------ visuals

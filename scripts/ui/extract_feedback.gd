@@ -7,6 +7,9 @@ extends Control
 ##     beacon closed under you) instead of the countdown silently resetting
 ##   - a lift chip in the top-right stack that stays up while a called Red
 ##     Yard lift is inbound or open ("LIFT INBOUND 0:42" / "LIFT OPEN 0:18")
+##   - a hack chip in the same stack while you hack a locked exit terminal
+##     ("HACKING Vault Gate 41%"), so the progress lives at the edge and not
+##     in giant world text in the middle of the view
 ## It only reads DeployWorld (extract_timer, hold_seconds, extract_points,
 ## run_over): the yard's own extract logic and its centre banners are left
 ## alone. Nothing here runs after the run ends (C27 owns the debrief).
@@ -26,6 +29,7 @@ var progress: float = 0.0  # 0..1, the current hold
 var interrupts: int = 0    # holds broken so far (tests)
 var interrupt_text: String = ""
 var lift_text: String = ""
+var hack_text: String = ""
 
 var _flash: float = 0.0
 var _flash_frac: float = 0.0
@@ -35,6 +39,8 @@ var _msg: Label
 var _lift_panel: PanelContainer
 var _lift_label: Label
 var _lift_open := false
+var _hack_panel: PanelContainer
+var _hack_label: Label
 ## What the ring last drew. It only draws while a hold or the interrupt flash
 ## is up, so an idle HUD never rebuilds this canvas.
 var _drawn_key: Array = []
@@ -99,6 +105,24 @@ func _ready() -> void:
 		_lift_panel.visible = false
 		box.add_child(_lift_panel)
 		box.move_child(_lift_panel, mini(1, box.get_child_count() - 1))
+		# Hack chip: same stack, red, with a thin fill bar under the text.
+		_hack_panel = PanelContainer.new()
+		_hack_panel.name = "HackChip"
+		_hack_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_hack_panel.size_flags_horizontal = Control.SIZE_SHRINK_END
+		var hsb := sb.duplicate() as StyleBoxFlat
+		hsb.border_color = C_BAD
+		_hack_panel.add_theme_stylebox_override("panel", hsb)
+		_hack_label = Label.new()
+		_hack_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_hack_label.add_theme_font_size_override("font_size", 18)
+		_hack_label.add_theme_color_override("font_color", C_BAD)
+		_hack_label.add_theme_color_override("font_outline_color", Color.BLACK)
+		_hack_label.add_theme_constant_override("outline_size", 4)
+		_hack_panel.add_child(_hack_label)
+		_hack_panel.visible = false
+		box.add_child(_hack_panel)
+		box.move_child(_hack_panel, mini(2, box.get_child_count() - 1))
 
 
 func _process(delta: float) -> void:
@@ -116,6 +140,9 @@ func _process(delta: float) -> void:
 		_msg.visible = false
 		if _lift_panel:
 			_lift_panel.visible = false
+		if _hack_panel:
+			_hack_panel.visible = false
+		hack_text = ""
 		_prev_timer = 0.0
 		_redraw_if_changed()
 		return
@@ -142,6 +169,7 @@ func _process(delta: float) -> void:
 	else:
 		_msg.visible = false
 	_update_lift_chip(player)
+	_update_hack_chip()
 	_redraw_if_changed()
 
 
@@ -228,6 +256,25 @@ func _update_lift_chip(player: Node3D) -> void:
 	var col := C_HOLD if any_open else C_AMBER
 	_lift_label.add_theme_color_override("font_color", col)
 	(_lift_panel.get_theme_stylebox("panel") as StyleBoxFlat).border_color = col
+
+
+## Hack progress of any exit terminal being hacked right now (progress > 0 and
+## the exit still locked), shown at the edge instead of as world text.
+func _update_hack_chip() -> void:
+	var text := ""
+	for q in world.get("extract_points"):
+		var p := q as ExtractPoint
+		if p == null or not is_instance_valid(p) or p.kind != "hack" or not p.is_locked() or p.hack_progress <= 0.0 or Time.get_ticks_msec() - p.hack_tick_msec > 500:
+			continue
+		text = "HACKING %s  %d%%" % [p.display_name, int(p.hack_progress / maxf(p.hack_seconds, 0.01) * 100.0)]
+		break
+	if text == hack_text:
+		return
+	hack_text = text
+	if _hack_panel == null:
+		return
+	_hack_panel.visible = text != ""
+	_hack_label.text = text
 
 
 ## The chip hugs its text (right-aligned under the objective) but never gets

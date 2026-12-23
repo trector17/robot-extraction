@@ -32,7 +32,7 @@
     "flame_default_cone_deg": 28.0,
     "flame_default_range_m": 8.0,
     "melee_reach_px": 44.0,
-    "melee_reach_bonus_m": 1.5,
+    "melee_reach_bonus_m": 1.0,
     "aim_default_dist_m": 40.0
   }
 }

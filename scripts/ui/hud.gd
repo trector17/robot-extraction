@@ -964,7 +964,7 @@ func _fill_family_state(st: Dictionary, w: Dictionary, spread_deg: float, px_per
 			var reach := float(prof.get("range", w.get("range", ReticleStyles.num("flame_default_range_m", 8.0))))
 			st["in_reach"] = in_sight and aim_dist <= reach
 		"melee":
-			var reach := float(w.get("range", 3.0)) + ReticleStyles.num("melee_reach_bonus_m", 1.5)
+			var reach := float(w.get("range", 3.0)) + ReticleStyles.num("melee_reach_bonus_m", 1.0)
 			st["in_reach"] = in_sight and aim_dist <= reach
 		"beam":
 			st["target_heat"] = clampf(foe.heat / 100.0, 0.0, 1.0) if in_sight else 0.0

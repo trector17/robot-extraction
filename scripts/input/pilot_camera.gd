@@ -17,6 +17,10 @@ const OpticZoom := preload("res://scripts/input/optic_zoom.gd")
 const OWN_BODY_LAYER := 1 << 10
 const ALL_LAYERS := 0xFFFFF
 const TP_NEAR := 0.05
+## Physics layer (20) for slabs only the camera collides with: roofs of single
+## storey buildings. Robots and shots ignore them, the view stays inside.
+const CAM_BLOCK_LAYER := 1 << 19
+const WORLD_MASK := 1 | CAM_BLOCK_LAYER
 const CULL_SWITCH_BLEND := 0.2   # past this blend the chassis becomes visible
 
 signal view_changed(first_person: bool)
@@ -86,7 +90,7 @@ func setup(p_robot: Robot) -> void:
 	tp_yaw.add_child(tp_pitch)
 	spring = SpringArm3D.new()
 	spring.spring_length = _c("tp_spring_length", 6.5)
-	spring.collision_mask = 1
+	spring.collision_mask = WORLD_MASK
 	var probe := SphereShape3D.new()
 	probe.radius = 0.3
 	spring.shape = probe
@@ -362,7 +366,7 @@ func _free_lateral(delta: float, yaw: float) -> float:
 
 func _ray(from: Vector3, to: Vector3) -> Dictionary:
 	var space := robot.get_world_3d().direct_space_state
-	var q := PhysicsRayQueryParameters3D.create(from, to, 1)
+	var q := PhysicsRayQueryParameters3D.create(from, to, WORLD_MASK)
 	q.exclude = [robot.get_rid()]
 	return space.intersect_ray(q)
 
@@ -381,7 +385,7 @@ func _clamp_to_world(want: Vector3, blend: float) -> Vector3:
 	q.shape = _probe_tp if blend > 0.5 else _probe_fp
 	q.transform = Transform3D(Basis(), from)
 	q.motion = motion
-	q.collision_mask = 1
+	q.collision_mask = WORLD_MASK
 	q.exclude = [robot.get_rid()]
 	var r := robot.get_world_3d().direct_space_state.cast_motion(q)
 	if r.is_empty() or float(r[0]) >= 1.0:

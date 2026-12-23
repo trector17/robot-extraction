@@ -146,6 +146,7 @@
     "dpad_left": "previous gadget - rebindable",
     "view_tap": "core ability (fires on release)",
     "view_hold_dpad": "gadget slot 1 up, 2 right, 3 down, 4 left",
+    "view_hold_r3": "flashlight on / off (keyboard T; tuning in data/mechanics/flashlight.json)",
     "start": "pause menu",
     "grids": "inventory / loot window: D-pad or left stick move the cursor, A pick up / put down, X quick move, Y rotate (or open a chassis hold), LB / RB switch grid, View take all (loot) / drop (inventory), B cancel then close",
     "menus": "mech bay and pause menu: D-pad or left stick move focus, A select, B back, X on a stash part opens the workshop, LB / RB switch settings tabs"

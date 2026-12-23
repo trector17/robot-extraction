@@ -9,9 +9,11 @@ extends Node3D
 ## (scripts/progression/morning_feed.gd).
 
 const PAPER := Vector2(1.9, 1.25)        # sheet width x height (metres)
-const PAPER_COLOR := Color(0.87, 0.84, 0.75)
-const INK := Color(0.1, 0.09, 0.08)
-const INK_SOFT := Color(0.28, 0.25, 0.21)
+## Kept a little under white: unlit, so it must stay below the glow threshold.
+const PAPER_COLOR := Color(0.74, 0.71, 0.63)
+const INK := Color(0.02, 0.018, 0.015)
+const INK_SOFT := Color(0.1, 0.09, 0.075)
+const INK_BOLD := 3                      # Label3D outline (font px) that thickens the ink
 const PIXEL := 0.0011                    # Label3D pixel size on the sheet
 const MARGIN := 0.08
 const COLS := 3
@@ -126,12 +128,10 @@ func build_paper(sections: Array, day: String) -> Node3D:
 	var root := Node3D.new()
 	root.name = "ScraplineWire"
 	section_ids.clear()
-	var card := RobotBuilder.make_mat(PAPER_COLOR, false, 2.0, "card")
-	card.roughness = 0.95
-	card.metallic = 0.0
+	var card := _flat(PAPER_COLOR)
 	# Sheet, a slightly yellowed back page peeking out, the centre fold.
 	_box(root, Vector3(PAPER.x, PAPER.y, 0.004), Vector3.ZERO, card)
-	var back := RobotBuilder.make_mat(PAPER_COLOR.darkened(0.12), false, 2.0, "card")
+	var back := _flat(PAPER_COLOR.darkened(0.12))
 	_box(root, Vector3(PAPER.x - 0.03, PAPER.y - 0.02, 0.003), Vector3(0.025, -0.018, -0.006), back).rotation.z = -0.012
 	_box(root, Vector3(0.006, PAPER.y, 0.001), Vector3(0, 0, 0.0025), _flat(PAPER_COLOR.darkened(0.18)))
 	_box(root, Vector3(PAPER.x, 0.005, 0.001), Vector3(0, -0.06, 0.0025), _flat(PAPER_COLOR.darkened(0.1)))
@@ -176,14 +176,6 @@ func build_paper(sections: Array, day: String) -> Node3D:
 		foot = "No room for %s today: see the boards. %s" % [", ".join(left_out), foot]
 	_text(root, foot, Vector3(0, COL_BOTTOM - 0.03, 0.004), 22,
 		PAPER.x - 2 * MARGIN, HORIZONTAL_ALIGNMENT_CENTER, INK_SOFT, "Footer")
-	# A warm reading light so the sheet reads in any hub light.
-	var lamp := OmniLight3D.new()
-	lamp.position = Vector3(0, 0.3, 1.2)
-	lamp.light_color = Color(1.0, 0.95, 0.85)
-	lamp.light_energy = 1.4
-	lamp.omni_range = 2.5
-	lamp.shadow_enabled = false
-	root.add_child(lamp)
 	return root
 
 
@@ -296,6 +288,10 @@ func _flat(c: Color) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = c
 	m.roughness = 1.0
+	# Printed sheet: unlit, so it reads the same under any hub light. A lit
+	# sheet held 0.4 m from the pilot's head blew out to white and the glow
+	# swallowed the ink.
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	return m
 
 
@@ -305,7 +301,11 @@ func _make_label(text: String, size: int, w: float, align: HorizontalAlignment, 
 	l.font_size = size
 	l.pixel_size = PIXEL
 	l.modulate = col
-	l.outline_size = 0
+	# The sheet is shown small, so thin strokes fade to grey: thicken the ink
+	# a touch with a same-colour outline and sample sharply.
+	l.outline_size = INK_BOLD
+	l.outline_modulate = col
+	l.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	l.double_sided = false
 	l.horizontal_alignment = align
 	l.vertical_alignment = VERTICAL_ALIGNMENT_TOP

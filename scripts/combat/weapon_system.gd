@@ -681,7 +681,7 @@ func sweep(aim: Vector3, arc_deg: float, rays: int, reach: float) -> Array:
 
 
 func _melee_reach(w: Dictionary, prof: Dictionary) -> float:
-	return float(w.get("range", 3.0)) + float(prof.get("reach_bonus", 1.5)) + float((w.get("mod_fx", {}) as Dictionary).get("reach_add", 0.0))  # gameplay mods: Lunge Servos
+	return float(w.get("range", 3.0)) + float(prof.get("reach_bonus", 1.0)) + float((w.get("mod_fx", {}) as Dictionary).get("reach_add", 0.0))  # gameplay mods: Lunge Servos
 
 
 ## Gameplay mods (Lunge Servos): multiplier on a swing's lunge.
@@ -691,9 +691,11 @@ func _lunge_mult(slot: String) -> float:
 
 ## C69 melee magnetism (scripts/combat/melee_magnet.gd). For robots that opt
 ## in (the player in the headset), bends a lunging swing up to max_bend_deg
-## toward the best hostile in a short cone, adds a pull that closes the gap
-## and stretches the sweep's reach by the same distance. Returns {aim, fwd
-## (flat unit lunge direction), pull_v (extra lunge speed), reach, target}.
+## toward the best hostile in a short cone and adds a pull that closes the
+## gap. It never lengthens the sweep: a swing only lands on a target inside
+## the weapon's own reach (Tyler 12/23: hits must need range, not just aim).
+## Returns {aim, fwd (flat unit lunge direction), pull_v (extra lunge speed),
+## reach, target}.
 ## Without a target (or for AI) it is the plain swing.
 func _magnetize(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3, arc_deg: float) -> Dictionary:
 	var from := robot.chest_point()
@@ -714,7 +716,6 @@ func _magnetize(slot: String, w: Dictionary, prof: Dictionary, aim: Vector3, arc
 	# Knockback speed decays exponentially, so distance = speed / decay.
 	out["pull_v"] = pull * Cfg.num("knockback", "decay", 7.0)
 	out["fwd"] = bent
-	out["reach"] = reach + pull
 	out["target"] = t
 	# Sweep centre: along the bent heading, at the target's chest height.
 	var d := maxf(1.0, from.distance_to(t.chest_point()))

@@ -422,6 +422,7 @@ class Door extends StaticBody3D:
 		sign_label.text = "SEALED · %s\n%s" % [room.room_name.to_upper(), room.needed_key_name()]
 		sign_label.visible = false
 		add_child(sign_label)
+		RaidLabel.attach(sign_label)  # raid text never swells up close
 
 	func _process(delta: float) -> void:
 		if room == null or room.is_open:

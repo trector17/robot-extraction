@@ -8,6 +8,11 @@ extends Node3D
 
 const WALK_SPEED := 1.35
 const SEP_DIST := 0.85
+## Crowd members farther than this from the pilot are stepped every FAR_EVERY-th
+## frame with the banked delta (same motion, a quarter of the work). Only with a
+## live hub pilot; a crowd without one (tests, previews) steps every frame.
+const FAR_M := 30.0
+const FAR_EVERY := 4
 ## Walkable area for crowd members (x -19.6..19.6, z -23.6..10.6). The Base
 ## starts at z = 12, so walkers can never reach it.
 const BOUNDS := Rect2(-19.6, -23.6, 39.2, 34.2)
@@ -43,6 +48,7 @@ class Walker:
 	var glance_at := Vector3.ZERO
 	var dodge := 0.0
 	var quiet := false       # C98: a nemesis / Ring rival (PlazaRivals does its talking)
+	var acc := 0.0           # delta banked while this walker is far from the pilot (see FAR_M)
 
 
 class Chatter:
@@ -53,6 +59,7 @@ class Chatter:
 	var home := Vector3.ZERO
 	var glance := 0.0
 	var glance_at := Vector3.ZERO
+	var acc := 0.0           # delta banked while far from the pilot
 
 
 var hub: Hub
@@ -71,6 +78,7 @@ var obstacles: PackedVector3Array = PackedVector3Array()
 var rng := RandomNumberGenerator.new()
 var _pilot_vel := Vector3.ZERO
 var _time: float = 0.0
+var _frame := 0
 var _speaker_t: float = 0.0
 ## Emitted when the pilot walks into a crowd member (they step aside).
 signal bumped(node: Node3D)
@@ -260,7 +268,24 @@ func _process(delta: float) -> void:
 		pilot_pos = hub.pilot.global_position
 		_pilot_vel = hub.pilot.velocity
 		_pilot_vel.y = 0.0
+	_frame += 1
+	var far_on := hub != null and hub.pilot != null
+	var far2 := FAR_M * FAR_M
+	var i := 0
 	for w in walkers:
+		i += 1
+		if far_on:
+			var dx := w.node.position.x - pilot_pos.x
+			var dz := w.node.position.z - pilot_pos.z
+			if dx * dx + dz * dz > far2:
+				w.acc += delta
+				if (_frame + i) % FAR_EVERY != 0:
+					continue
+				var dt := minf(w.acc, 0.25)
+				w.acc = 0.0
+				_update_walker(w, dt, pilot_pos)
+				continue
+		w.acc = 0.0
 		_update_walker(w, delta, pilot_pos)
 	_update_chatters(delta, pilot_pos)
 
@@ -375,8 +400,11 @@ func _resolve(p: Vector3) -> Vector3:
 	return p
 
 
-func _update_chatters(delta: float, pilot_pos: Vector3 = Vector3(9999, 0, 9999)) -> void:
-	_speaker_t -= delta
+func _update_chatters(delta_all: float, pilot_pos: Vector3 = Vector3(9999, 0, 9999)) -> void:
+	var far_on := hub != null and hub.pilot != null
+	var far2 := FAR_M * FAR_M
+	var ci := 0
+	_speaker_t -= delta_all
 	if _speaker_t <= 0.0:
 		_speaker_t = rng.randf_range(2.5, 5.0)
 		for gi in group_speaker.size():
@@ -386,6 +414,19 @@ func _update_chatters(delta: float, pilot_pos: Vector3 = Vector3(9999, 0, 9999))
 		var k := int(idx_in_group.get(c.group, 0))
 		idx_in_group[c.group] = k + 1
 		var speaking := group_speaker[c.group] == k
+		var delta := delta_all
+		if far_on:
+			var fx := c.home.x - pilot_pos.x
+			var fz := c.home.z - pilot_pos.z
+			if fx * fx + fz * fz > far2:
+				c.acc += delta_all
+				ci += 1
+				if (_frame + ci) % FAR_EVERY != 0:
+					continue
+				delta = minf(c.acc, 0.25)
+				c.acc = 0.0
+			else:
+				c.acc = 0.0
 		var t := _time + c.phase
 		var arm_r := c.parts.get("arm_r") as Node3D
 		var arm_l := c.parts.get("arm_l") as Node3D

@@ -101,7 +101,17 @@ var _npc_timer: float = 0.0
 var _screen_timer: float = 0.0
 var _npc_rng := RandomNumberGenerator.new()
 var ratings: Dictionary = {}          # ArenaCalibration result ({} while recalibrating)
-var _odds_cache: Dictionary = {}      # {key, p} for the ranked terminal line
+## {key, p} for the ranked terminal line. Static: the key hashes every input
+## (builds, rival, sim count), so a rebuilt hub reuses the lines the last one
+## simulated instead of re-running the sims on every hub load.
+static var _odds_cache: Dictionary = {}
+## While true, ranked_odds() answers 0.5 for a line it hasn't simulated (and
+## doesn't cache it) instead of running the sims; the terminal sets it for its
+## first draw during the hub build and fills the lines in over the next frames
+## (warm_odds), so the sims don't run inside the load.
+var odds_defer := false
+var odds_missed := false   # a deferred ranked_odds() answered with the placeholder
+var _odds_part: Dictionary = {}       # key -> {w, s}: a line's sims, part way done
 var _piloted_summary: Dictionary = {}  # a piloted bout settled on load
 var title_armed: bool = false          # TITLE SHOT pressed: the next entry fights the champion (C94)
 var title_case: RingTitleCase
@@ -115,19 +125,33 @@ func setup(p_hub: Hub) -> void:
 	hub = p_hub
 	center = Hub.zone_center("arena") + Vector3(0, 0, -1)
 	_npc_rng.seed = int(Time.get_ticks_usec())
+	var t := Time.get_ticks_usec()
 	_load_state()
+	hub._tick("arena:state", t); t = Time.get_ticks_usec()
 	_build_shell()
+	hub._tick("arena:shell", t); t = Time.get_ticks_usec()
 	_build_ring()
+	hub._tick("arena:ring", t); t = Time.get_ticks_usec()
 	_build_stands()
+	hub._tick("arena:stands", t); t = Time.get_ticks_usec()
 	_build_crowd()
+	hub._tick("arena:crowd", t); t = Time.get_ticks_usec()
 	_build_screen()
+	hub._tick("arena:screen", t); t = Time.get_ticks_usec()
 	_build_gate()
+	hub._tick("arena:gate", t); t = Time.get_ticks_usec()
 	_build_kiosks()
+	hub._tick("arena:kiosks", t); t = Time.get_ticks_usec()
 	_build_title_case()
+	hub._tick("arena:title_case", t); t = Time.get_ticks_usec()
 	_build_ring_gates()
+	hub._tick("arena:ring_gates", t); t = Time.get_ticks_usec()
 	_build_announcer()
+	hub._tick("arena:announcer", t); t = Time.get_ticks_usec()
 	_build_lights()
+	hub._tick("arena:lights", t); t = Time.get_ticks_usec()
 	_refresh_screens()
+	hub._tick("arena:refresh_screens", t)
 	if not _piloted_summary.is_empty():
 		if not _season_report.is_empty():
 			_piloted_summary["season_end"] = _season_report
@@ -255,12 +279,63 @@ func ranked_odds(opp: int = -1, fights: int = ODDS_FIGHTS) -> float:
 		opp = int(pending["opp"])
 	var r: Dictionary = pool[opp]
 	var mine := fight_insts(GameState.equipped_instances())
-	var key := JSON.stringify([GameState.loadout, mine, r["id"], r["loadout"], fights], "", true).sha256_text()
+	var key := _odds_key(r, mine, fights)
 	if not _odds_cache.has(key):
+		if odds_defer:
+			odds_missed = true
+			return 0.5   # placeholder; warm_odds() fills the real line in later
 		if _odds_cache.size() > 16:
 			_odds_cache.clear()
 		_odds_cache[key] = ArenaCalibration.estimate(GameState.loadout, mine, r["loadout"], r.get("insts", {}), fights, key.substr(0, 7).hex_to_int())
 	return float(_odds_cache[key])
+
+
+func _odds_key(r: Dictionary, mine: Dictionary, fights: int) -> String:
+	return JSON.stringify([GameState.loadout, mine, r["id"], r["loadout"], fights], "", true).sha256_text()
+
+
+## The (rival, sim count) lines the ranked terminal's screen shows right now.
+func odds_needed() -> Array:
+	var out: Array = []
+	var sealed := not pending.is_empty()
+	var kind: String = String(pending.get("bout", "")) if sealed else title_kind()
+	var opp: int = int(pending["opp"]) if sealed else title_opponent(kind)
+	if sealed or opp >= 0:
+		out.append([opp, ODDS_FIGHTS])
+	else:
+		var cands := ArenaRivals.bracket(pool, ArenaRivals.weight_class(GameState.loadout), player_elo(), GameState.loadout, FameRank.champions_open(), FameRank.rival_max_tier())
+		for i in cands.slice(0, ArenaRivals.BRACKET_SIZE + 3):
+			out.append([int(i), BRACKET_FIGHTS])
+			out.append([int(i), ODDS_FIGHTS])   # bracket_purses() reads the full-count line of each rival
+	return out
+
+
+## Runs the sims behind the terminal's lines a few at a time, for at most
+## `budget_usec` per call, and returns true once every line is cached. The
+## numbers are the ones ranked_odds() would have produced (same key, same
+## seeds, same sims in the same order).
+func warm_odds(budget_usec: int) -> bool:
+	var t0 := Time.get_ticks_usec()
+	var mine := fight_insts(GameState.equipped_instances())
+	for pair in odds_needed():
+		var r: Dictionary = pool[int(pair[0])]
+		var fights := int(pair[1])
+		var key := _odds_key(r, mine, fights)
+		if _odds_cache.has(key):
+			continue
+		var st: Dictionary = _odds_part.get(key, {"w": 0, "s": 0})
+		var salt := key.substr(0, 7).hex_to_int()
+		while int(st["s"]) < fights:
+			st["w"] = int(st["w"]) + ArenaCalibration.estimate_wins(GameState.loadout, mine, r["loadout"], r.get("insts", {}), salt, int(st["s"]), int(st["s"]) + 1)
+			st["s"] = int(st["s"]) + 1
+			if Time.get_ticks_usec() - t0 > budget_usec:
+				_odds_part[key] = st
+				return false
+		_odds_part.erase(key)
+		if _odds_cache.size() > 16:
+			_odds_cache.clear()
+		_odds_cache[key] = (float(st["w"]) + 1.0) / (float(fights) + 2.0)
+	return true
 
 
 ## The rivals your next ranked entry can draw (the closest-rated in your
@@ -1508,6 +1583,9 @@ func _show_screen_result(text: String, col: Color) -> void:
 
 
 # ============================================================== per frame
+var _gate := FarGate.new("arena", 45.0)
+
+
 func _process(delta: float) -> void:
 	_t += delta
 	if ratings.is_empty() and ArenaCalibration.poll():
@@ -1536,11 +1614,16 @@ func _process(delta: float) -> void:
 		target = 1.3 if playback.ending else 0.8
 		tick = playback.current_tick()
 	excitement = lerpf(excitement, target, clampf(delta * 1.5, 0.0, 1.0))
-	_animate_crowd()
 	_animate_hazards(delta, tick)
-	for i in neon_mats.size():
-		var m: StandardMaterial3D = neon_mats[i]
-		m.emission_energy_multiplier = 2.2 + sin(_t * 3.0 + i * 1.7) * 0.8 + (0.8 * excitement)
+	# Crowd wave, crowd facing and neon pulse: every frame near the ring, a
+	# quarter of the frames (banked delta) when the pilot is far away.
+	var fd := _gate.step(hub, delta)
+	if fd >= 0.0:
+		_animate_crowd()
+		_update_crowd_facing(fd)
+		for i in neon_mats.size():
+			var m: StandardMaterial3D = neon_mats[i]
+			m.emission_energy_multiplier = 2.2 + sin(_t * 3.0 + i * 1.7) * 0.8 + (0.8 * excitement)
 	_screen_timer -= delta
 	if _screen_timer <= 0.0:
 		_screen_timer = 0.5
@@ -1550,7 +1633,6 @@ func _process(delta: float) -> void:
 	_update_live_panel()
 	_update_watch_camera(delta)
 	_update_announcer(delta)
-	_update_crowd_facing(delta)
 	_ko_fx()
 	if _screen_result_t > 0.0:
 		_screen_result_t -= delta
@@ -1874,6 +1956,7 @@ func _build_gate() -> void:
 
 func _build_kiosks() -> void:
 	var zs := _south()
+	var tk := Time.get_ticks_usec()
 	# --- Bookie's booth: against the south wall, west of the gate (faces north).
 	booth = ArenaBooth.new()
 	booth.name = "BookieBooth"
@@ -1882,6 +1965,7 @@ func _build_kiosks() -> void:
 	add_child(booth)
 	booth.setup(self)
 	betting_it = booth.interactable
+	hub._tick("arena:kiosk_booth", tk); tk = Time.get_ticks_usec()
 	# --- Ranked Ring terminal and the replay shelf, east of the gate.
 	terminal = ArenaTerminal.new()
 	terminal.name = "RankedTerminal"
@@ -1890,6 +1974,7 @@ func _build_kiosks() -> void:
 	add_child(terminal)
 	terminal.setup(self)
 	kiosk_it = terminal.interactable
+	hub._tick("arena:kiosk_terminal", tk); tk = Time.get_ticks_usec()
 	shelf = ArenaReplayShelf.new()
 	shelf.name = "ReplayShelf"
 	shelf.position = Vector3(13.2, 0, zs - 0.6)
@@ -1897,6 +1982,7 @@ func _build_kiosks() -> void:
 	add_child(shelf)
 	shelf.setup(self)
 	replay_it = shelf.interactable
+	hub._tick("arena:kiosk_shelf", tk)
 	# --- A seat at the end of the west stands.
 	var seat := Node3D.new()
 	seat.position = Vector3(center.x - 13.4, 0, center.z + 13.7)

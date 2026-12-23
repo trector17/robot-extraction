@@ -116,10 +116,14 @@ var _panel_fill: Callable
 func setup(p_hub: Hub) -> void:
 	hub = p_hub
 	_rng.seed = 4242
+	var t := Time.get_ticks_usec()
 	for i in SHOPS.size():
 		_build_stall(i)
+		hub._tick("vendors:stall_" + String(SHOPS[i]["key"]), t); t = Time.get_ticks_usec()
 	_build_street()
+	hub._tick("vendors:street", t); t = Time.get_ticks_usec()
 	_build_drone()
+	hub._tick("vendors:drone", t)
 
 
 static func shop_index(key: String) -> int:

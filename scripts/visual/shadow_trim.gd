@@ -11,12 +11,18 @@ extends RefCounted
 
 const MIN_SIZE := 0.3   # metres, largest side of the mesh at its world scale
 
+## Perf A/B switch (tests/lag_probes): above 0 it replaces every min_size, so a
+## probe can render the old 0.3 m trim. Never set in the game.
+static var force_min := 0.0
+
 
 ## Returns how many nodes stopped casting a shadow.
 static func trim(root: Node, min_size: float = MIN_SIZE) -> int:
 	var n := 0
 	if root == null:
 		return n
+	if force_min > 0.0:
+		min_size = force_min
 	for node in root.find_children("*", "GeometryInstance3D", true, false):
 		var gi := node as GeometryInstance3D
 		if gi.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF or gi.has_meta("keep_shadow"):

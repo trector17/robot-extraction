@@ -31,6 +31,8 @@ static func _noise_tex(key: String, build: Callable) -> Texture2D:
 ## Greyscale grime/wear mask, multiplied into albedo. `soft` is the subtle
 ## variant for painted robot armour; the default is for weathered scenery.
 static func grime_tex(soft: bool = false) -> Texture2D:
+	if _cache.has("grime_soft" if soft else "grime"):
+		return _cache["grime_soft" if soft else "grime"]   # (skips building the maker closure below)
 	return _noise_tex("grime_soft" if soft else "grime", func() -> Texture2D:
 		var n := FastNoiseLite.new()
 		n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
@@ -58,6 +60,8 @@ static func grime_tex(soft: bool = false) -> Texture2D:
 
 ## Roughness breakup: smudged patches where the paint is polished or wet.
 static func rough_tex() -> Texture2D:
+	if _cache.has("rough"):
+		return _cache["rough"]
 	return _noise_tex("rough", func() -> Texture2D:
 		var n := FastNoiseLite.new()
 		n.noise_type = FastNoiseLite.TYPE_CELLULAR
@@ -79,6 +83,8 @@ static func rough_tex() -> Texture2D:
 
 
 static func dent_normal() -> Texture2D:
+	if _cache.has("dent"):
+		return _cache["dent"]
 	return _noise_tex("dent", func() -> Texture2D:
 		var n := FastNoiseLite.new()
 		n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
@@ -99,6 +105,8 @@ static func dent_normal() -> Texture2D:
 ## bolt heads in a tiling layout, so painted robot armour reads as plates
 ## bolted together instead of one smooth block. Built once (C++ image ops).
 static func panel_normal() -> Texture2D:
+	if _cache.has("panel_n"):
+		return _cache["panel_n"]
 	return _noise_tex("panel_n", func() -> Texture2D:
 		const SZ := 512
 		var n := FastNoiseLite.new()
@@ -140,6 +148,8 @@ static func panel_normal() -> Texture2D:
 
 
 static func ground_normal() -> Texture2D:
+	if _cache.has("ground_n"):
+		return _cache["ground_n"]
 	return _noise_tex("ground_n", func() -> Texture2D:
 		var n := FastNoiseLite.new()
 		n.noise_type = FastNoiseLite.TYPE_CELLULAR
@@ -402,6 +412,8 @@ const OBJECT_FAMILIES := ["paint", "steel", "gunmetal", "rust", "rubber", "wood"
 
 static func _obj_tex(key: String, type: int, freq: float, octaves: int, seed_v: int, lo: Color, hi: Color,
 		lo_at: float = 0.2, hi_at: float = 0.7, cell_ret: int = -1, normal: float = 0.0) -> Texture2D:
+	if _cache.has(key):
+		return _cache[key]
 	return _noise_tex(key, func() -> Texture2D:
 		var n := FastNoiseLite.new()
 		n.noise_type = type
@@ -577,10 +589,15 @@ static func watch(tree: SceneTree) -> void:
 	_watching = true
 	tree.node_added.connect(func(n: Node) -> void:
 		if n is MeshInstance3D:
-			# Defer the instance id, not the node: a mesh freed in the same frame
-			# (shelf/rank-board rebuilds, scene swaps, quit) would make the typed
-			# deferred call fail with "Cannot convert argument 1" (C119).
-			_auto_surface_id.call_deferred(n.get_instance_id()))
+			# Queue the instance id, not the node: a mesh freed in the same frame
+			# (shelf/rank-board rebuilds, scene swaps, quit) would make a typed
+			# deferred call fail with "Cannot convert argument 1" (C119). One
+			# deferred flush takes the whole batch (a hub adds ~20,000 meshes in
+			# one go; a deferred call each cost a noticeable slice of the load).
+			_added_ids.append(n.get_instance_id())
+			if not _flush_queued:
+				_flush_queued = true
+				_flush_added.call_deferred())
 	(func() -> void: sweep(tree.root)).call_deferred()
 
 
@@ -599,6 +616,18 @@ static func _plain(m: Material) -> bool:
 	return s.albedo_texture == null and not s.emission_enabled and s.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED \
 		and s.shading_mode == BaseMaterial3D.SHADING_MODE_PER_PIXEL and not s.vertex_color_use_as_albedo \
 		and s.albedo_color.a > 0.99 and s.normal_texture == null and s.billboard_mode == BaseMaterial3D.BILLBOARD_DISABLED
+
+
+static var _added_ids := PackedInt64Array()
+static var _flush_queued := false
+
+
+static func _flush_added() -> void:
+	_flush_queued = false
+	var ids := _added_ids
+	_added_ids = PackedInt64Array()
+	for id in ids:
+		_auto_surface_id(id)
 
 
 static func _auto_surface_id(id: int) -> void:

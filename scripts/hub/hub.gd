@@ -100,12 +100,25 @@ var _rank_banner_shown := -1
 var _announce_tween: Tween
 
 
+## Build timings in ms, by stage (profiling aid; read by tests/lag_probes).
+var build_ms: Dictionary = {}
+
+
+func _tick(stage: String, from_usec: int) -> void:
+	build_ms[stage] = (Time.get_ticks_usec() - from_usec) / 1000.0
+
+
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	var t0 := Time.get_ticks_usec()
 	_build_environment()
+	_tick("environment", t0); t0 = Time.get_ticks_usec()
 	_build_ground()
+	_tick("ground", t0); t0 = Time.get_ticks_usec()
 	_build_base()
+	_tick("base", t0); t0 = Time.get_ticks_usec()
 	_build_ui()
+	_tick("ui", t0); t0 = Time.get_ticks_usec()
 	pilot = HubPilot.new()
 	pilot.name = "Pilot"
 	pilot.position = spawn_point()
@@ -116,13 +129,17 @@ func _ready() -> void:
 	focus_cam.near = 0.02
 	focus_cam.far = 300
 	add_child(focus_cam)
+	_tick("pilot+camera", t0); t0 = Time.get_ticks_usec()
 	_load_modules()
+	t0 = Time.get_ticks_usec()
 	_trim_shadows.call_deferred()   # after the modules finish building
+	HubOcclusion.build.call_deferred(self)   # walls and shells hide what stands behind them
 	DrawDistance.attach(self, 0.4)  # C52: small props fade past ~30-55 m, big ones at the draw distance
 	HubState.wallet_changed.connect(_refresh_wallet)
 	HubState.fame_rank_up.connect(_on_fame_rank_up)
 	HubState.profile_changed.connect(_refresh_wallet)  # callsign + rank line
 	_refresh_wallet()
+	_tick("after modules", t0)
 	if HubState.flags.has("pending_rank_up"):  # ranked up out in the yard
 		_on_fame_rank_up(int(HubState.flags["pending_rank_up"]))
 	if GameState.last_report != "" and GameState.runs > 0:
@@ -557,7 +574,9 @@ func _load_modules() -> void:
 			files.append(name)
 	files.sort()
 	for f in files:
+		var tl := Time.get_ticks_usec()
 		var scr: Script = load(MODULE_DIR + f)
+		_tick("load:" + f.get_basename(), tl)
 		if scr == null:
 			push_error("Hub: failed to load module %s" % f)
 			continue
@@ -566,10 +585,12 @@ func _load_modules() -> void:
 		m.name = mname.to_pascal_case()
 		if m is Node3D and MODULE_SHIFT.has(mname):
 			(m as Node3D).position = MODULE_SHIFT[mname]
+		var tm := Time.get_ticks_usec()
 		add_child(m)
 		modules[mname] = m
 		if m.has_method("setup"):
 			m.setup(self)
+		_tick("module:" + mname, tm)
 
 
 # ------------------------------------------------------------------- UI
@@ -761,6 +782,17 @@ func _unhandled_input(event: InputEvent) -> void:
 				(hit["clickable"] as HubClickable).click(mb.button_index, hit["position"])
 
 
+var _prompt_bad := false
+
+
+func _set_prompt(text: String, bad: bool) -> void:
+	if prompt_label.text != text:
+		prompt_label.text = text
+	if bad != _prompt_bad or (text != "" and not prompt_label.has_theme_color_override("font_color")):
+		_prompt_bad = bad
+		prompt_label.add_theme_color_override("font_color", HubUI.BAD if bad else Color.WHITE)
+
+
 func _process(_delta: float) -> void:
 	if pilot == null:
 		return
@@ -772,11 +804,12 @@ func _process(_delta: float) -> void:
 		zone_label.text = String(ZONE_NAMES.get(z, z.to_upper()))
 		zone_label.modulate.a = 1.0
 		create_tween().tween_property(zone_label, "modulate:a", 0.0, 2.5).set_delay(1.5)
+	# Only touch the label when something changed: a theme override per frame
+	# re-lays-out and redraws the label every frame while standing near a prompt.
 	if is_panel_open() or not pilot.controls_enabled or is_focused():
-		prompt_label.text = ""
+		_set_prompt("", false)
 	elif pilot.nearest:
 		var lock := pilot.nearest.lock_text()
-		prompt_label.text = lock if lock != "" else "[E]  " + pilot.nearest.prompt
-		prompt_label.add_theme_color_override("font_color", HubUI.BAD if lock != "" else Color.WHITE)
+		_set_prompt(lock if lock != "" else "[E]  " + pilot.nearest.prompt, lock != "")
 	else:
-		prompt_label.text = ""
+		_set_prompt("", false)

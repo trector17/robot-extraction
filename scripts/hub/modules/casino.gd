@@ -78,15 +78,24 @@ func setup(p_hub: Hub) -> void:
 	for i in 2:
 		bj_tables.append(CasinoBlackjack.new())
 	roulette = CasinoRoulette.new()
+	var t := Time.get_ticks_usec()
 	_build_shell()
+	hub._tick("casino:shell", t); t = Time.get_ticks_usec()
 	_build_cashier()
+	hub._tick("casino:cashier", t); t = Time.get_ticks_usec()
 	_build_bar()
+	hub._tick("casino:bar", t); t = Time.get_ticks_usec()
 	_build_roulette()
+	hub._tick("casino:roulette", t); t = Time.get_ticks_usec()
 	for i in 2:
 		_build_blackjack(i, Vector3(-37, 0, -22.0 + i * 20.0))
+	hub._tick("casino:blackjack", t); t = Time.get_ticks_usec()
 	_build_slots()
+	hub._tick("casino:slots", t); t = Time.get_ticks_usec()
 	_build_walkers()
+	hub._tick("casino:walkers", t); t = Time.get_ticks_usec()
 	_build_hud()
+	hub._tick("casino:hud", t)
 
 
 # ================================================================ building
@@ -765,6 +774,10 @@ func _update_hud() -> void:
 
 
 # ============================================================== animation
+var _gate := FarGate.new("casino")
+var _marquee_head := -1
+
+
 func _process(delta: float) -> void:
 	_t += delta
 	if hub and hub.pilot:
@@ -781,10 +794,17 @@ func _process(delta: float) -> void:
 		if Engine.get_process_frames() % 10 == 0:
 			_update_hud()
 
-	# Marquee chase
+	# Everything below is decoration: a quarter rate while the pilot is far from the casino.
+	var fd := _gate.step(hub, delta)
+	if fd < 0.0:
+		return
+	delta = fd
+	# Marquee chase (only re-sets the bulb materials when the chase has moved a step)
 	var head := int(_t * 12.0)
-	for k in _bulbs.size():
-		_bulbs[k].material_override = _bulb_on if (k + head) % 4 != 0 else _bulb_off
+	if head != _marquee_head:
+		_marquee_head = head
+		for k in _bulbs.size():
+			_bulbs[k].material_override = _bulb_on if (k + head) % 4 != 0 else _bulb_off
 	# Signs pulse
 	for k in _pulse_signs.size():
 		var s := _pulse_signs[k]

@@ -33,9 +33,9 @@ func _frames(n: int) -> void:
 		await get_tree().physics_frame
 
 
-func _slab(parent: Node, centre: Vector3, size: Vector3) -> void:
+func _slab(parent: Node, centre: Vector3, size: Vector3, layer: int = 1) -> void:
 	var b := StaticBody3D.new()
-	b.collision_layer = 1
+	b.collision_layer = layer
 	b.collision_mask = 0
 	var cs := CollisionShape3D.new()
 	var sh := BoxShape3D.new()
@@ -88,7 +88,8 @@ func _case(chassis: String, first_person: bool) -> void:
 	_slab(holder, base + Vector3(wall_x + 0.5, 15, 0), Vector3(1, 30, 60))
 	# a ceiling 2 m above the robot
 	var ceil_y := base.y + bs.y + 2.0
-	_slab(holder, base + Vector3(0, ceil_y - base.y + 0.5, 0), Vector3(80, 1, 80))
+	# (on the camera-only layer, like a building roof)
+	_slab(holder, base + Vector3(0, ceil_y - base.y + 0.5, 0), Vector3(80, 1, 80), PilotCamera.CAM_BLOCK_LAYER)
 	await _frames(3)
 	var worst_x := -INF
 	var worst_up := -INF

@@ -24,6 +24,7 @@ func _run() -> void:
 	var dir := "/tmp/fl"
 	var map_id := "rustfield"
 	var floor_k := 0
+	var small := false   # --small: stand inside the first single-storey building instead of a tower
 	var tag := ""
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--dir="):
@@ -32,6 +33,8 @@ func _run() -> void:
 			map_id = a.trim_prefix("--map=")
 		elif a.begins_with("--floor="):
 			floor_k = int(a.trim_prefix("--floor="))
+		elif a == "--small":
+			small = true
 		elif a.begins_with("--tag="):
 			tag = a.trim_prefix("--tag=")
 	DirAccess.make_dir_recursive_absolute(dir)
@@ -64,18 +67,26 @@ func _run() -> void:
 	var c: Vector3 = st["center"]
 	var rot: float = st["rot"]
 	var sz: Vector2 = st["size"]
+	if small:
+		for b in w.world_info["buildings"]:
+			if String(b.get("type", "")) != "tower":
+				st = {"floors": 1}
+				c = b["center"]
+				rot = float(b.get("rot", 0.0))
+				sz = Vector2((b["size"] as Vector3).x, (b["size"] as Vector3).z)
+				break
 	var spot := c + Basis(Vector3.UP, rot) * Vector3(sz.x * 0.1, float(floor_k) * LevelFeatures.FH + 0.3, sz.y * 0.15)
 	w.player.global_position = spot
 	w.player.velocity = Vector3.ZERO
 	await _frames(20)
 	print("player at ", w.player.global_position, " floors ", st["floors"])
 	w.player.yaw = rot
-	for mode in ["before", "after"]:
+	for mode in (["after"] if small else ["before", "after"]):
 		LevelFeatures.hide_upper_storeys = (mode == "before")
 		for view in ["fp", "tp"]:
 			w.player.pilot_cam.set_drone_view(view == "tp")
 			for pitch in [0.0, 0.8]:
 				w.player.pitch = pitch
 				await _frames(25)
-				await _shot(dir.path_join("%s_f%d_%s_p%d.png" % [mode, floor_k, view, int(pitch * 10)]))
+				await _shot(dir.path_join("%s%s_f%d_%s_p%d.png" % [mode, "_small" if small else "", floor_k, view, int(pitch * 10)]))
 	get_tree().quit(0)

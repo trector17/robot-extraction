@@ -43,15 +43,22 @@ func _material(material: BaseMaterial3D) -> BaseMaterial3D:
 
 
 func share(model: Node) -> void:
+	# The clumps on the apron use one mesh for an entire MultiMesh batch.
+	if model is MultiMeshInstance3D and model.multimesh:
+		_share_mesh(model.multimesh.mesh)
 	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
-		if not part.mesh:
-			continue
-		for index in part.mesh.get_surface_count():
-			var current := part.mesh.surface_get_material(index)
-			if current is BaseMaterial3D:
-				# Replace the source reference. An instance override would leave
-				# the old material and all of its images alive on the mesh.
-				part.mesh.surface_set_material(index, _material(current))
+		_share_mesh(part.mesh)
+
+
+func _share_mesh(mesh: Mesh) -> void:
+	if not mesh:
+		return
+	for index in mesh.get_surface_count():
+		var current := mesh.surface_get_material(index)
+		if current is BaseMaterial3D:
+			# A per-instance override would keep the original material and
+			# all of its images alive on the mesh.
+			mesh.surface_set_material(index, _material(current))
 
 
 ## Optional one-time step after all models have joined the pool. Normal

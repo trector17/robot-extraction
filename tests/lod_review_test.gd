@@ -72,6 +72,23 @@ func _materials() -> void:
 	check(ref.ao_texture_channel == 0 and ref.roughness_texture_channel == 1 and ref.metallic_texture_channel == 2 and channel.roughness_texture_channel == 2, "authored texture channels stay intact")
 	check(blue.normal_texture == ref.normal_texture and blue.normal_enabled and is_equal_approx(blue.normal_scale, 0.63), "normal texture and strength survive")
 	check(blue.emission_texture == ref.emission_texture and blue.emission_enabled and is_equal_approx(blue.emission_energy_multiplier, 2.5), "emissive texture and energy survive")
+	var batch := MultiMeshInstance3D.new()
+	batch.multimesh = MultiMesh.new()
+	batch.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	var plant := _part()
+	batch.multimesh.mesh = plant.mesh
+	plant.free()
+	batch.multimesh.instance_count = 16
+	batch.multimesh.set_instance_transform(6, Transform3D(Basis.IDENTITY, Vector3.FORWARD))
+	# The dummy headless renderer does not back an instance transform buffer.
+	var initial := batch.multimesh.get_instance_transform(6)
+	if DisplayServer.get_name() != "headless":
+		check(initial.origin == Vector3.FORWARD, "rendered batch has the expected offset")
+	pool.share(batch)
+	check(batch.multimesh.mesh.surface_get_material(0) == ref, "instanced vegetation joins the same resource pool")
+	check(batch.multimesh.instance_count == 16 and batch.multimesh.get_instance_transform(6) == initial,
+		"sharing a batch leaves its instance transforms intact")
+	batch.free()
 	var original_bytes := ref.albedo_texture.get_image().get_data()
 	check(pool.build_mipmaps() == OK, "optional mip generation succeeds")
 	var with_mips := Pool.measure([group])

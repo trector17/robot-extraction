@@ -115,8 +115,9 @@ func _check_site(site: String, preset: int) -> void:
 	check(study.attach(stage, site) == OK and world.environment == base
 		and first.get_surface_override_material(0) == null, tag + "reattaching restores the previous stage")
 	if port:
-		assets.name = "ServiceYard"
-		study.set_enabled(true)
-		check((first.get_active_material(0) != source) == (preset >= 2), tag + "Foundry service yard filtering")
-		study.set_enabled(false)
+		for title in ["ServiceYard", "PumpHouse"]:
+			assets.name = title
+			study.set_enabled(true)
+			check((first.get_active_material(0) != source) == (preset >= 2), tag + title + " filtering")
+			study.set_enabled(false)
 	stage.free()

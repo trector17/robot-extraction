@@ -5,7 +5,7 @@ This optional [Pilot Bay crowd study](PILOT_CROWD.md) starts the pilot at differ
 | Room time at departure | Route | Length | Mean speed |
 | --- | --- | ---: | ---: |
 | Ticks 0 through 389 | West aisle | 17.51 m | 1.25 m/s |
-| Ticks 390 through 840 | East of the assembly frame | 16.02 m | 1.14 m/s |
+| Ticks 390 through 840 | East aisle beside the assembly frame | 16.02 m | 1.14 m/s |
 
 The room recording spans 28 seconds at 60 Hz. The change at 6.50 s keeps both the pilot and the camera's line to the pilot clear of passing walkers in this recording. The brush and pedestrians run on room time. Stride and framing use time since departure. The camera eases around the turn on the east and shifts outside the waiting walker's path on the west. No route is assigned to the playable pilot or to NPCs.
 

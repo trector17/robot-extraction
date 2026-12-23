@@ -118,6 +118,8 @@ func _bay(env: Environment, high: bool, ultra: bool) -> void:
 ## Per-instance overrides leave the imported resources and texture pool intact.
 func _filter_assets(root_name: String) -> void:
 	var assets := _stage.find_child(root_name, true, false)
+	if not assets and root_name == "ReviewAssets":
+		assets = _stage.find_child("ServiceYard", true, false)
 	if not assets:
 		return
 	var replacements := {}

@@ -11,22 +11,27 @@ const ASSETS := [
 	"speaker_stack", "skewer_stand", "food_truck",
 ]
 const SUFFIXES := ["", "_lod1", "_lod2"]
-const MAX_FILE_BYTES := 16 * 1024 * 1024
+const MAX_FILE_BYTES := 24 * 1024 * 1024
 const MAX_JSON_BYTES := 2 * 1024 * 1024
-const MAX_TOTAL_BYTES := 192 * 1024 * 1024
+const MAX_TOTAL_BYTES := 640 * 1024 * 1024
 
 var _dir: DirAccess
 var _templates := {}
 var _missing := {}
 var _bytes := 0
+var _materials := {}
+var _declaration := {}
 
 
 func open(folder: String) -> Error:
 	var path := folder.replace("\\", "/")
 	if not path.is_absolute_path() or "://" in path or path.begins_with("//") or ".." in path.split("/"):
 		return ERR_INVALID_PARAMETER
-	path = path.simplify_path().trim_suffix("/")
-	if path == "/" or path.ends_with(":/") or path.get_file().is_empty() or not DirAccess.dir_exists_absolute(path):
+	path = path.simplify_path()
+	if path == "/" or path.ends_with(":/"):
+		return ERR_INVALID_PARAMETER
+	path = path.trim_suffix("/")
+	if path.get_file().is_empty() or not DirAccess.dir_exists_absolute(path):
 		return ERR_FILE_BAD_PATH
 	_dir = DirAccess.open(path)
 	return OK if _dir else ERR_CANT_OPEN
@@ -54,6 +59,7 @@ func _valid(data: PackedByteArray) -> bool:
 			continue
 		if not image.uri is String or not _local_image(image.uri):
 			return false
+	_declaration = doc
 	return true
 
 
@@ -72,6 +78,45 @@ func _local_image(uri: String) -> bool:
 	return _bytes <= MAX_TOTAL_BYTES
 
 
+# The district models share two atlases at all three distances. Compare
+# the encoded image content (or the validated pack filename), sampler and
+# material declarations and the surface layout before reusing a material.
+func _material_keys(data: PackedByteArray) -> Array:
+	var images := []
+	for image in _declaration.get("images", []):
+		if image.has("uri"):
+			images.append(image.uri)
+			continue
+		var index := int(image.get("bufferView", -1))
+		var views: Variant = _declaration.get("bufferViews")
+		if not views is Array or index < 0 or index >= views.size() or not views[index] is Dictionary:
+			return []
+		var start := 28 + data.decode_u32(12) + int(views[index].get("byteOffset", 0))
+		var end := start + int(views[index].get("byteLength", 0))
+		if start < 28 or end > data.size() or end <= start:
+			return []
+		var digest := HashingContext.new()
+		digest.start(HashingContext.HASH_SHA256)
+		digest.update(data.slice(start, end))
+		images.append(digest.finish().hex_encode())
+	if images.is_empty():
+		return []
+	var meshes: Variant = _declaration.get("meshes")
+	var materials: Variant = _declaration.get("materials")
+	if not meshes is Array or meshes.size() != 1 or not meshes[0] is Dictionary or not materials is Array:
+		return []
+	var layout := [images, _declaration.get("textures", []), _declaration.get("samplers", [])]
+	var keys := []
+	for surface in meshes[0].get("primitives", []):
+		if not surface is Dictionary or not surface.get("attributes") is Dictionary:
+			return []
+		var index := int(surface.get("material", -1))
+		if index < 0 or index >= materials.size():
+			return []
+		keys.append([layout, materials[index], surface.attributes.has("COLOR_0")])
+	return keys
+
+
 func _read(file: String) -> Node3D:
 	if not _dir.file_exists(file) or _dir.is_link(file):
 		return null
@@ -84,8 +129,12 @@ func _read(file: String) -> Node3D:
 	var bytes := input.get_buffer(input.get_length())
 	if not _valid(bytes):
 		return null
+	var keys := _material_keys(bytes)
 	var doc := GLTFDocument.new()
 	var state := GLTFState.new()
+	state.handle_binary_image = GLTFState.HANDLE_BINARY_IMAGE_MODE_EMBED_AS_UNCOMPRESSED
+	if not keys.is_empty() and keys.all(func(k: Array) -> bool: return _materials.has(k)):
+		state.handle_binary_image = GLTFState.HANDLE_BINARY_IMAGE_MODE_DISCARD_TEXTURES
 	if doc.append_from_buffer(bytes, _dir.get_current_dir().path_join(file), state) != OK:
 		return null
 	for texture in state.get_images():
@@ -102,6 +151,15 @@ func _read(file: String) -> Node3D:
 		if node.get_class() not in ["Node3D", "MeshInstance3D", "Skeleton3D", "AnimationPlayer", "BoneAttachment3D"]:
 			level.free()
 			return null
+	if not keys.is_empty():
+		var parts := level.find_children("*", "MeshInstance3D", true, false)
+		if parts.size() != 1 or not parts[0].mesh or parts[0].mesh.get_surface_count() != keys.size():
+			level.free()
+			return null
+		var mesh := parts[0].mesh as Mesh
+		for i in keys.size():
+			var material := mesh.surface_get_material(i)
+			mesh.surface_set_material(i, _materials.get_or_add(keys[i], material))
 	return level
 
 
@@ -129,6 +187,9 @@ func _load_all(stem: String, clip: StringName) -> Node3D:
 			if clips.size() == 1:
 				chosen = clips[0]
 		if players.size() != int(chosen != &"") or (chosen != &"" and not players[0].has_animation(chosen)):
+			result.free()
+			return null
+		if stem in ["pilot", "grid_mechanic"] and not _valid_rig(level, stem):
 			result.free()
 			return null
 		if stem == "grid_mechanic" and not players[0].has_animation("Off_Duty"):
@@ -159,6 +220,18 @@ func _load_all(stem: String, clip: StringName) -> Node3D:
 	return result
 
 
+# The cook and arcade poses depend on these specific arm chains.
+func _valid_rig(level: Node3D, stem: String) -> bool:
+	var rigs := level.find_children("*", "Skeleton3D", true, false)
+	if rigs.size() != 1:
+		return false
+	if stem == "pilot":
+		for bone in ["Head", "UpperArm.R", "Forearm.R", "Hand.R", "UpperArm.L", "Forearm.L", "Hand.L"]:
+			if rigs[0].find_bone(bone) < 0:
+				return false
+	return true
+
+
 # Instances share geometry, skin, maps and animation tracks. Only the
 # playback cursor and skeleton pose are per placement.
 func make(stem: String, clip: StringName = &"", look: String = "original") -> Node3D:
@@ -186,4 +259,6 @@ func close() -> void:
 	for scene in _templates.values():
 		scene.free()
 	_templates.clear()
+	_materials.clear()
+	_declaration.clear()
 	_dir = null

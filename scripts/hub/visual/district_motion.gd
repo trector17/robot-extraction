@@ -110,14 +110,15 @@ func _work(rig: Skeleton3D, t: float) -> void:
 		var wrist: Vector3
 		if grill:
 			# Reach to the handles one at a time, clear of the hotplate.
-			var lift := pow(maxf(0.0, side * sin(t * 2.1)), 4)
+			var lift := pow(maxf(0.0, side * sin(t * TAU / 3.0)), 4)
 			wrist = Vector3(side * 0.26, 1.177 + lift * 0.095, 0.351 - lift * 0.05)
 		elif side > 0.0:
 			# Facing the cabinet, the left hand works the stick.
-			wrist = Vector3(0.219 + 0.010 * sin(t * 3.6), 1.303, 0.458)
+			wrist = Vector3(0.219 - 0.013 * sin(t * TAU * 3.0 / 5.0), 1.303, 0.458)
 		else:
 			# The right taps the button bank.
-			wrist = Vector3(-0.176 + 0.028 * sin(t * 2.7), 1.265 + 0.009 * sin(t * 12.0), 0.436)
+			var press := pow(0.5 + 0.5 * sin(t * TAU * 2.0), 3.0)
+			wrist = Vector3(-0.176, 1.265 - 0.011 * press, 0.436)
 		_arm(rig, ".R" if side < 0.0 else ".L", wrist, side)
 
 

@@ -28,7 +28,7 @@ keeps their own avatar. Pilot bystanders follow existing controllers with a
 Each stem needs `.glb`, `_lod1.glb` and `_lod2.glb`. The loader accepts the
 joined mesh exports from the Blender review pipeline, either self-contained or
 with packed `Textures/<sha256>.png` or `.jpg` images. It checks only the 17
-listed stems, with a 16 MiB per-file limit and a 192 MiB total input budget.
+listed stems, with a 24 MiB per-file limit and a 640 MiB total input budget.
 A missing tier keeps its prop in the original style. Pod and seated pilot must
 both be available. Each gets its own pose cursor, sharing a ten-second clock.
 The game gives a free pod back to its original chair animation immediately.
@@ -51,7 +51,13 @@ godot --headless --path . res://tests/hub_district_review_test.tscn -- --models=
 godot --headless --path . res://tests/pilot_appearance_test.tscn -- --models="$MODELS"
 ```
 
-The first district check runs without GLBs. The second expects all 51 files.
+The first district check runs without GLBs. It sweeps the real pilot capsule
+along one approach per area, retaining a positive blocker check for each.
+The second expects all 51 files. It also checks the installations against
+those paths, both cooks and arcade players against their moving controls,
+and reuse of the two city atlas materials across all ten new models.
+Add `--bench` to measure the visual update script on its own. This excludes
+rendering, physics and other game logic.
 For a partial pack, run the standalone study directly. Select `--zone=plaza`
 or another ID from `Hub.ZONES`, `--view=0` or `1`, and a time in seconds.
 Add `--before` for the matched original or `--day` for a daylight check.
@@ -68,10 +74,12 @@ Add `res://tests/visual/hub_district_review.tscn` to a host and call
 `setup(models)`. It exposes `camera`, `hub`, `proposal`, `areas`,
 `asset_stems()`, `set_view(id, index)`, `set_proposed(bool)`, `set_night(bool)`
 and `seek(seconds)`. Only a standalone launch captures or quits. The first two
-views are endpoints of a camera move. Pilot Bay adds views 2 through 4 for
-meter, chair and visor. Ring Road adds the grill as view 2.
-Each area includes a global focus point and global camera transforms.
+views are endpoints of a camera move. Pilot Bay adds views 2 through 5 for
+meter, chair, visor and the orange pilot. Ring Road adds the grill as view 2.
+Each area and view includes a global focus point and global camera transforms.
 The `DistrictAssets` child of the hub stores `district_id` and `review_asset`
 on each placement root, and `review_lod` on each imported mesh. Manual seeks
 sample every level. In the live hub distant mechanisms sleep and only levels
-near the current distance band update.
+near the current distance band update. The stage exposes `shares_textures()`
+so viewers can skip their own texture pooling step. The loader reuses
+identical sets of images, samplers and material declarations on import.

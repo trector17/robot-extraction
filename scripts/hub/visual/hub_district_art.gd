@@ -110,14 +110,15 @@ func _streets() -> void:
 	for key in ["ring_road", "neon_strip"]:
 		var path := "Stall_SKEWERSTAND" if key == "ring_road" else "Stall_SPARKSKEWERS"
 		var stall := streets.get_node_or_null(path) as Node3D
-		if stall and _add(key, "skewer_stand", _local(stall)):
+		var phase := 1.2 if key == "ring_road" else 3.4
+		if stall and _add(key, "skewer_stand", _local(stall), &"Grill_Service", phase):
 			# Preserve the original cook if the pilot package is absent.
 			var cook := stall.get_node_or_null("Cook") as Node3D
 			for item in stall.get_children():
 				if item != cook and item is Node3D:
 					_cover(item)
 			var pose := _local(stall).translated_local(Vector3(0, 0, -0.15))
-			if cook and _add(key, "pilot", pose, &"At_Rest", 1.2 if key == "ring_road" else 3.4, "bone" if key == "ring_road" else "navy"):
+			if cook and _add(key, "pilot", pose, &"At_Rest", phase, "bone" if key == "ring_road" else "navy"):
 				_cover(cook)
 				_motion.back().task = "grill"
 	var tv := streets.get_node_or_null("RingTV") as Node3D
@@ -165,9 +166,10 @@ func _venues() -> void:
 			if cab.playable or cab.position.z > 0.0:
 				continue
 			var mark := _local(cab).translated_local(Vector3.UP * 0.04)
-			if _add("arcade", "arcade_cabinet", mark, &"", fposmod(cab.position.x, 4.0)):
+			var phase := fposmod(cab.position.x, 4.0)
+			if _add("arcade", "arcade_cabinet", mark, &"", phase):
 				var pos := mark * _at(Vector3(0, 0, 0.85), PI)
-				if _add("arcade", "pilot", pos, &"At_Rest", fposmod(cab.position.x, 6.0), "moss" if cab.position.x < 39 else "bone"):
+				if _add("arcade", "pilot", pos, &"At_Rest", phase, "moss" if cab.position.x < 39 else "bone"):
 					_cover(cab)
 					_motion.back().task = "play"
 				else:

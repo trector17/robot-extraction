@@ -81,6 +81,12 @@ static func asset_stems() -> Array:
 	return Art.Models.ASSETS.duplicate()
 
 
+# The catalogue shares identical textured material sets during import.
+# A review host can skip a second pass over every full-resolution image.
+func shares_textures() -> bool:
+	return true
+
+
 func setup(models: String) -> Error:
 	if hub:
 		return ERR_ALREADY_IN_USE
@@ -150,7 +156,8 @@ func set_view(zone: String, index: int) -> bool:
 
 
 func _view(label: String, eye: Vector3, target: Vector3, fov: float) -> Dictionary:
-	return {"name": label, "transform": hub.global_transform * Hub.view(eye, target), "fov": fov}
+	return {"name": label, "focus": hub.to_global(target),
+		"transform": hub.global_transform * Hub.view(eye, target), "fov": fov}
 
 
 func _area(key: String, focus: Vector3, views: Array) -> void:
@@ -177,6 +184,7 @@ func _shots() -> void:
 		_view("Inspection", Vector3(36.42, 1.67, 17.32), Vector3(39.7, 1.08, 15.56), 38),
 		_view("Pod 05", Vector3(33.34, 2.17, 30.97), Vector3(35.7, 0.98, 35.42), 36),
 		_view("Link visor", Vector3(35.524, 1.678, 34.734), Vector3(35.9, 1.568, 35.804), 34),
+		_view("Off shift", Vector3(36.97, 1.58, 23.82), Vector3(38.4, 1.13, 27), 36),
 	])
 	_area("ring_road", Vector3(12.6, 1.62, -57.3), [
 		_view("Screen Square", Vector3(5.9, 1.75, -55.0), Vector3(13.4, 2.55, -55.2), 46),

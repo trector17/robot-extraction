@@ -50,6 +50,7 @@ func _run() -> void:
 	check(stage.proposal.name == "DistrictAssets", "viewer root")
 	_cameras()
 	_world()
+	await _lanes()
 	if not models.is_empty():
 		_art()
 		_life()
@@ -96,6 +97,7 @@ func _cameras() -> void:
 		for i in area.views.size():
 			check(stage.set_view(area.id, i), "select shot")
 			check(stage.camera.fov > 20.0 and stage.camera.fov < 75.0, "field of view")
+			check(stage.camera.is_position_in_frustum(area.views[i].focus), "per-shot focus")
 			if i == 0:
 				check(stage.camera.is_position_in_frustum(area.focus), "focus framed in " + area.id)
 			var lens := stage.camera.global_transform
@@ -132,6 +134,8 @@ func _art() -> void:
 	var assets := {}
 	var count := 0
 	var fixtures := 0
+	var city_materials := {}
+	var source_meshes := {}
 	for model in stage.proposal.find_children("*", "Node3D", true, false):
 		if not model.has_meta("review_asset"):
 			continue
@@ -150,7 +154,18 @@ func _art() -> void:
 			check(part.get_meta("no_auto_surface") and part.get_meta("review_lod") == i, "tier identity " + stem)
 			check(part.visibility_range_begin == prev and part.visibility_range_end > prev and part.visibility_range_end_margin == 0.0, "continuous LOD " + stem)
 			check(part.custom_aabb == levels[0].custom_aabb, "same culling centre " + stem)
+			if stem != "pilot":
+				check(source_meshes.get_or_add([stem, i], part.mesh) == part.mesh, "shared source mesh " + stem)
+			if stem == HEROES[zone]:
+				_check_lane_mesh(zone, part)
+			if zone != "pilot_bay" and stem != "pilot":
+				for slot in part.mesh.get_surface_count():
+					var mat := part.get_active_material(slot) as BaseMaterial3D
+					check(mat and mat.albedo_texture != null, "textured city atlas on " + stem)
+					if mat:
+						check(city_materials.get_or_add(mat.resource_name, mat) == mat, "same atlas resource " + stem)
 			prev = part.visibility_range_end
+	check(stage.shares_textures() and city_materials.size() == 2, "two shared city materials")
 	for zone in HEROES:
 		check(HEROES[zone] in assets.get(zone, []), "hero asset in " + zone)
 	for stem in Stage.asset_stems():
@@ -173,6 +188,24 @@ func _art() -> void:
 	for node in stage.proposal._covered:
 		check(node.visible, "original restored")
 	stage.set_proposed(true)
+
+
+# Check the new visual geometry as well as the existing collision layer.
+# A per-triangle check lets a pilot pass through the open casino arch.
+func _check_lane_mesh(zone: String, part: MeshInstance3D) -> void:
+	var cap := stage.hub.pilot.find_children("*", "CollisionShape3D", true, false)[0].shape as CapsuleShape3D
+	var lane: Array = LANES[zone]
+	var span := Vector3(cap.radius, 0, cap.radius)
+	var box := AABB(lane[0] - span, 2.0 * span + Vector3.UP * cap.height)
+	box = box.merge(AABB(lane[1] - span, box.size))
+	if not box.intersects(part.global_transform * part.mesh.get_aabb()):
+		return
+	var faces := part.global_transform * part.mesh.get_faces()
+	for i in range(0, faces.size(), 3):
+		var triangle := AABB(faces[i], Vector3.ZERO).expand(faces[i + 1]).expand(faces[i + 2])
+		if box.intersects(triangle):
+			check(false, "mesh intrudes on player lane %s at %s" % [zone, triangle.get_center()])
+			return
 
 
 func _life() -> void:
@@ -212,7 +245,12 @@ func _life() -> void:
 				last = pose
 			check(largest < 0.08, "no return jump in the meter cycle")
 			actor.sample(3.25, 0, Vector3.ZERO)
+		if stem in ["skewer_stand", "arcade_cabinet"]:
+			var hands := art._motion[art._motion.find(actor) + 1]
+			check(hands.task == ("grill" if stem == "skewer_stand" else "play") and hands.offset == actor.offset, "matching crew and machine clocks")
+			check(is_equal_approx(actor._players[0].current_animation_position, fposmod(3.25 + hands.offset, actor._players[0].current_animation_length)), "machine phase " + stem)
 		if actor.task != "":
+			_hand_motion(actor)
 			if actor.task == "grill":
 				cooks += 1
 			else:
@@ -236,6 +274,23 @@ func _life() -> void:
 			check(actor._players[0].current_animation == "At_Rest", "back to rest")
 	check(cooks == 2 and regulars == 2, "two grill and two arcade poses")
 
+
+# Compare the wrist displacements at the physical stops of each mechanism.
+func _hand_motion(actor: Stage.Art.Motion) -> void:
+	var grill := actor.task == "grill"
+	var a := 0.0 if grill else 0.375
+	var b := 2.25 if grill else 0.625
+	var expected := 0.095 if grill else -0.011
+	actor.sample(a - actor.offset, 0, Vector3.ZERO)
+	var positions := []
+	for r in actor._rigs:
+		positions.append(r.get_bone_global_pose(r.find_bone("Hand.R")).origin)
+	actor.sample(b - actor.offset, 0, Vector3.ZERO)
+	for i in actor._rigs.size():
+		var r := actor._rigs[i]
+		var height := r.get_bone_global_pose(r.find_bone("Hand.R")).origin.y
+		check(absf(height - positions[i].y - expected) < 0.0001, "wrist follows " + actor.task)
+	actor.sample(3.25, 0, Vector3.ZERO)
 
 
 func _clearance() -> void:
@@ -270,3 +325,49 @@ func _measure() -> void:
 		for i in 120:
 			art._process(1.0 / 60.0)
 		print("  Live visual layer in ", area.id, " us/update: ", (Time.get_ticks_usec() - started) / 120)
+
+
+# Real approach paths in front of each installation. The first two vectors
+# are the pilot's feet, the last is a positive control inside a known blocker.
+const LANES := {
+	"base": [Vector3(0.2, 0, 34.4), Vector3(3.0, 0, 34.4), Vector3(1.8, 0, 36.0)],
+	"hangar": [Vector3(-22, 0, 28.5), Vector3(-22, 0, 31.9), Vector3(-22, 0, 36.0)],
+	"plaza": [Vector3(-14.6, 0, -9), Vector3(-14.6, 0, -7), Vector3(0, 0, -7)],
+	"arena": [Vector3(0, 0, -80), Vector3(0, 0, -87), Vector3(7.1, 0, -84)],
+	"casino": [Vector3(-72, 0, -12), Vector3(-76, 0, -12), Vector3(-74.2, 0, -15)],
+	"vendors": [Vector3(91.9, 0, -17.3), Vector3(97.6, 0, -17.3), Vector3(92.425, 0, -14.55)],
+	"arcade": [Vector3(89.9, 0, -1.3), Vector3(95.4, 0, -1.3), Vector3(91, 0, -3.1)],
+	"ring_road": [Vector3(10.6, 0, -56.5), Vector3(10.6, 0, -49.5), Vector3(12.6, 0, -57.3)],
+	"neon_strip": [Vector3(-45.3, 0, -15.4), Vector3(-42.7, 0, -15.4), Vector3(-44, 0, -17.5)],
+	"market": [Vector3(35, 0, -5.3), Vector3(41.35, 0, -5.3), Vector3(38, 0, -2.9)],
+	"pilot_bay": [Vector3(35.9, 0, 30.9), Vector3(35.9, 0, 33.7), Vector3(43.2, 0, 22.0)],
+}
+
+
+func _lanes() -> void:
+	var pilot := stage.hub.pilot
+	var capsule := pilot.find_children("*", "CollisionShape3D", true, false)[0] as CollisionShape3D
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = capsule.shape
+	query.collision_mask = pilot.collision_mask
+	query.collide_with_areas = false
+	# Processing is disabled on ReviewHub. Register only the static world
+	# and test with the exact pilot capsule. Every lane needs a positive hit.
+	for body: StaticBody3D in stage.hub.find_children("*", "StaticBody3D", true, false):
+		if body.collision_layer & query.collision_mask:
+			body.process_mode = Node.PROCESS_MODE_ALWAYS
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var space := stage.get_world_3d().direct_space_state
+	var center := capsule.position + Vector3.UP * 0.01
+	for enabled in [false, true]:
+		stage.set_proposed(enabled)
+		for zone in LANES:
+			var lane: Array = LANES[zone]
+			query.motion = Vector3.ZERO
+			query.transform = Transform3D(Basis.IDENTITY, lane[2] + center)
+			check(not space.intersect_shape(query, 1).is_empty(), zone + " known blocker")
+			query.transform = Transform3D(Basis.IDENTITY, lane[0] + center)
+			query.motion = lane[1] - lane[0]
+			check(space.intersect_shape(query, 1).is_empty() and space.cast_motion(query)[0] >= 1.0, zone + " clear capsule sweep")
+	check(not pilot.can_process(), "no player movement enabled")

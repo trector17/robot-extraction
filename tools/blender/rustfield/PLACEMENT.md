@@ -114,3 +114,67 @@ On 42 and 13371337 the port lacked a straight lane before staging. On
 These conservative tests can reject usable space. They do not simulate
 turns, AI, larger builds, contact on every triangle, visual-only clutter,
 simultaneous proposals or a route from spawn. No asset is added to a raid.
+
+## Optional landmark search
+
+Run the same scene with `--search` to keep the fixed report and add
+`samples[].search`. Search never changes a map, moves an actor or consumes
+the generator's random stream.
+
+```sh
+nice -n 10 godot --headless --path . "$scene" -- --models="$work/models" --out="$work/search.json" --search
+```
+
+`fixed` keeps a passing comparison and `missing` skips a missing landmark.
+For each failed study, the first accepted trial is `candidate`. If the
+bounded search runs out of trials, the status is `exhausted`. The runner
+visits centres in order of squared displacement. It tries Godot Y turns
+of 0°, +90°, −90° and 180° and prioritizes a near fit over maximum width.
+`rejected` counts the first recorded failure on each unsuccessful trial.
+
+| Source | Candidate grid | Offset in the report |
+| --- | --- | --- |
+| `port`, `port2` | ±4 m X and ±2 m Z in 1 m steps | From the indicated gantry, in generation order |
+| `yard` | 2 m steps around the hall, up to 28 m X and 24 m Z | From Old Foundry Hall |
+| `annex` | ±24 m and a staggered ±60 m grid around the fixed study | From Old Foundry district centre |
+
+The annex grid uses 2 m steps. The wider pass shifts the short axis by
+1 m, centring it within a cell. This can fit the same 8.63 m depth into
+five cells. Every touched cell still has to pass.
+
+Add `offset` in world axes to the named landmark. Then turn **the whole
+study** by `yaw_degrees` around that new point. This includes the robot,
+ground dressing and route. `candidate.anchor` is the resulting world
+position rounded to millimetres. Lane X still uses the rotated local frame.
+
+A candidate must pass the fixed checks, keep the swept starter lane within
+the district and, for the annex, retain a starter-width centred path. Port
+cargo must stay inside the actual crane's plot. All accepted trials are
+checked again with full diagnostics. The reference also tests a rotated
+placement inside the occupied hall, an incorrect gantry claim, a missing
+hall and the sign of a quarter turn.
+
+### Comparison on the same seeds
+
+| Study | Fixed pass | With search | Narrowest accepted lane |
+| --- | ---: | ---: | ---: |
+| Container Port | 5/12 | 12/12 | 2.0 m |
+| Service yard | 1/12 | 9/12 | 2.2 m |
+| Pump house | 1/12 | 11/12 | 2.4 m |
+
+The yard skips all three missing halls. The pump house exhausts 17,139
+trials on seed 42. Most hit a solid cell or road. Leave the shell out
+there. The tightest port lanes leave only 10 cm total around the starter,
+so verify turning and larger chassis before considering deployment.
+The fixed results matched the separate run without search exactly.
+
+Seed **9137** illustrates three recoveries. At the first gantry the fixed
+cargo would block a 5 m straight lane and overlap a spawn candidate.
+The original yard and annex both intersect generated solids and crowd
+loot points. These alternatives all pass independently.
+
+| Source on 9137 | World X, Z offset | Y turn | Proposed through lane |
+| --- | ---: | ---: | ---: |
+| Second gantry | 0, 0 | −90° | 2.8 m |
+| Old Foundry Hall | −4, +22 | −90° | 2.8 m |
+| Old Foundry centre | −21, +32 | +90° | 2.4 m |

@@ -32,6 +32,7 @@ var districts := {}
 var info: Dictionary
 var body: Vector3
 var failures := 0
+var search_enabled := false
 var space: PhysicsDirectSpaceState3D
 var report := {"studies": {}, "samples": []}
 
@@ -217,24 +218,16 @@ func _supported(p: Vector3) -> bool:
 
 # Mirror WorldGen._Gen.rect_ok's inclusive cell range, with a separate
 # classification for a gantry's own reserved rectangle. ROAD is not FREE.
-func _checks(kind: String, origin: Vector3, item: Dictionary, result: Dictionary) -> void:
-	var pose: Transform3D = item.pose.translated(origin)
+func _checks(kind: String, frame: Transform3D, crane: Rect2, item: Dictionary, result: Dictionary, quick: bool) -> void:
+	var pose: Transform3D = frame * item.pose
 	var bounds: AABB = item.box
-	if _overlaps(pose, bounds):
-		result.hits.append(item.key)
-	var level := true
-	for i in 3:
-		for j in 3:
-			var p := pose * (bounds.position + bounds.size * Vector3(i * 0.5, 0, j * 0.5))
-			level = level and _supported(p)
-	if not level:
-		result.floor.append(item.key)
 	var outline := pose * bounds
 	var district: Rect2 = districts["Container Port" if kind == "port" else "Old Foundry"]
 	var plot := Rect2(outline.position.x, outline.position.z, outline.size.x, outline.size.z)
 	if not district.encloses(plot) and "district" not in result.exclusions:
 		result.exclusions.append("district")
-	var crane := Rect2(origin.x - 11, origin.z - 6, 22, 12)
+	if kind == "port" and not crane.encloses(plot) and "gantry_bounds" not in result.exclusions:
+		result.exclusions.append("gantry_bounds")
 	var nav: Dictionary = info.nav
 	for x in range(floori((outline.position.x + nav.half) / nav.cell), floori((outline.end.x + nav.half) / nav.cell) + 1):
 		for z in range(floori((outline.position.z + nav.half) / nav.cell), floori((outline.end.z + nav.half) / nav.cell) + 1):
@@ -246,6 +239,18 @@ func _checks(kind: String, origin: Vector3, item: Dictionary, result: Dictionary
 				label = "gantry"
 			if label not in result.cells:
 				result.cells.append(label)
+	# The fast path can only reject. Every accepted pose runs every check.
+	if quick and (not result.exclusions.is_empty() or result.cells not in [[], ["gantry"]]):
+		return
+	if _overlaps(pose, bounds):
+		result.hits.append(item.key)
+	var level := true
+	for i in 3:
+		for j in 3:
+			var p := pose * (bounds.position + bounds.size * Vector3(i * 0.5, 0, j * 0.5))
+			level = level and _supported(p)
+	if not level:
+		result.floor.append(item.key)
 	var inverse := pose.affine_inverse()
 	for rule in keep:
 		if _near(inverse * rule.pos, bounds, rule.radius):
@@ -279,9 +284,9 @@ func _widest(blocked: PackedByteArray, half: float) -> Dictionary:
 	return {"width": snappedf(width * WIDTH, 0.01), "x": snappedf((end - width * 0.5) * WIDTH - half, 0.01) if width else null}
 
 
-# One unbroken north-south strip, never a succession of disconnected gaps.
+# One unbroken strip along local Z, including when the study rotates.
 # Boxes sweep the full starter length past both ends of the measured path.
-func _routes(kind: String, origin: Vector3, result: Dictionary) -> void:
+func _routes(kind: String, frame: Transform3D, result: Dictionary) -> void:
 	var t: Dictionary = templates[kind]
 	var approach := PackedByteArray()
 	var entry: PackedByteArray = t.entry.duplicate()
@@ -290,21 +295,20 @@ func _routes(kind: String, origin: Vector3, result: Dictionary) -> void:
 	for i in after.size():
 		var x: float = (i + 0.5) * WIDTH - t.half
 		var start := Vector3(x - WIDTH * 0.5, 0, NEAR - body.z * 0.5)
-		var pose := Transform3D(Basis.IDENTITY, origin)
 		var near := AABB(start, Vector3(WIDTH, body.y, GATE - NEAR + body.z))
 		var full := AABB(start, Vector3(WIDTH, body.y, FAR - NEAR + body.z))
-		var front := _overlaps(pose, near)
-		var occupied := front or _overlaps(pose, full)
+		var front := _overlaps(frame, near)
+		var occupied := front or _overlaps(frame, full)
 		# A clear box alone is insufficient over a drop, canal or hole.
 		if not front:
 			for z in range(floori(start.z), ceili(GATE + body.z * 0.5)):
-				if not _supported(origin + Vector3(x, 0, z)):
+				if not _supported(frame * Vector3(x, 0, z)):
 					front = true
 					occupied = true
 					break
 		if not occupied:
 			for z in range(ceili(GATE + body.z * 0.5), ceili(FAR + body.z * 0.5) + 1):
-				if not _supported(origin + Vector3(x, 0, z)):
+				if not _supported(frame * Vector3(x, 0, z)):
 					occupied = true
 					break
 		approach.append(int(front))
@@ -324,7 +328,7 @@ func _routes(kind: String, origin: Vector3, result: Dictionary) -> void:
 			break
 		open += 1
 	result.centered = snappedf(open * WIDTH * 2, 0.01)
-	var pilot := Transform3D(Basis.IDENTITY, origin + t.pilot)
+	var pilot := frame.translated_local(t.pilot)
 	var pilot_box := AABB(Vector3(-body.x * 0.5, 0, -body.z * 0.5), body)
 	result.pilot_clear = report.studies[kind].pilot_boxes.is_empty() and _supported(pilot.origin) and not _overlaps(pilot, pilot_box)
 	if result.entry.width < body.x or result.after.width < body.x:
@@ -333,10 +337,12 @@ func _routes(kind: String, origin: Vector3, result: Dictionary) -> void:
 		result.exclusions.append("pilot")
 
 
-func _evaluate(kind: String, origin: Vector3, quick := false) -> Dictionary:
-	var result := {"anchor": _xyz(origin), "hits": [], "floor": [], "cells": [], "conflicts": [], "exclusions": []}
+func _evaluate(kind: String, frame: Transform3D, landmark: Vector3, quick := false) -> Dictionary:
+	# The reservation belongs to the generated gantry, never the trial origin.
+	var crane := Rect2(landmark.x - 11, landmark.z - 6, 22, 12)
+	var result := {"anchor": _xyz(frame.origin), "hits": [], "floor": [], "cells": [], "conflicts": [], "exclusions": []}
 	for item in templates[kind].items:
-		_checks(kind, origin, item, result)
+		_checks(kind, frame, crane, item, result, quick)
 	if not report.studies[kind].surface_crossings.is_empty():
 		result.exclusions.append("model_contact")
 	for key in ["hits", "floor", "conflicts"]:
@@ -347,22 +353,129 @@ func _evaluate(kind: String, origin: Vector3, quick := false) -> Dictionary:
 			result.exclusions.append(label)
 	if quick and not result.exclusions.is_empty():
 		return result
-	_routes(kind, origin, result)
+	_routes(kind, frame, result)
 	if kind == "port":
 		var plants := 0
 		for clump in templates.port.weeds:
-			if not _supported(origin + Vector3(clump.x, 0, clump.y)):
+			if not _supported(frame * Vector3(clump.x, 0, clump.y)):
 				plants += 1
 		result.unsupported_clumps = plants
 		var corners := 0
 		for i in range(-4, 5):
 			for j in range(-4, 5):
-				if not _supported(origin + Vector3(i * templates.port.apron.x / 8, 0, j * templates.port.apron.y / 8)):
+				if not _supported(frame * Vector3(i * templates.port.apron.x / 8, 0, j * templates.port.apron.y / 8)):
 					corners += 1
 		result.apron_misses = corners
 		if plants or corners:
 			result.exclusions.append("ground_dressing")
 	return result
+
+
+func _slot(key: String, landmark: Vector3, fixed: Vector3, point: Vector3, turns: Array) -> Dictionary:
+	return {"key": key, "mark": landmark, "point": point, "d": fixed.distance_squared_to(point), "turns": turns}
+
+
+# Offline alternatives only. Candidate centres track the actual landmark.
+# Distances are measured from the study's original offset, even around a hall.
+func _slots(kind: String, anchors: Dictionary) -> Array:
+	var slots := []
+	var sites: Array = ["port", "port2"] if kind == "port" else [kind]
+	for key in sites:
+		if not anchors.has(key):
+			continue
+		var fixed: Vector3 = anchors[key]
+		var landmark := fixed
+		var limit := Vector2i(4, 2)
+		var step := 1
+		if kind == "yard":
+			landmark -= Yard.HALL_OFFSET
+			limit = Vector2i(28, 24)
+			step = 2
+		elif kind == "annex":
+			landmark -= Annex.DISTRICT_OFFSET
+			limit = Vector2i(60, 60)
+			step = 2
+		for x in range(-limit.x, limit.x + 1, step):
+			for z in range(-limit.y, limit.y + 1, step):
+				# The hall itself is a solid 28–36 by 18–24 m block.
+				if kind == "yard" and ((absi(x) <= 16 and absi(z) <= 12) or (absi(x) >= 24 and absi(z) >= 20)):
+					continue
+				var p := (landmark if kind == "yard" else fixed) + Vector3(x, 0, z)
+				if kind == "annex":
+					# Keep the nearby 2 m grid. Also centre the shorter 8.63 m
+					# axis within a cell so it can fit in five cells.
+					if z < limit.y:
+						var a := p + Vector3.BACK
+						slots.append(_slot(key, landmark, fixed, a, [0, 180]))
+					if x < limit.x:
+						var b := p + Vector3.RIGHT
+						slots.append(_slot(key, landmark, fixed, b, [90, -90]))
+					if absi(x) > 24 or absi(z) > 24:
+						continue
+				slots.append(_slot(key, landmark, fixed, p, [0, 90, -90, 180]))
+	# Deterministic ties across gantries and equally distant cardinal offsets.
+	slots.sort_custom(func(a, b):
+		if a.d != b.d:
+			return a.d < b.d
+		if a.key != b.key:
+			return a.key < b.key
+		if a.point.x != b.point.x:
+			return a.point.x < b.point.x
+		return a.point.z < b.point.z)
+	return slots
+
+
+func _lane_inside(kind: String, frame: Transform3D, result: Dictionary) -> bool:
+	var district: Rect2 = districts["Container Port" if kind == "port" else "Old Foundry"]
+	for side in [-0.5, 0.5]:
+		for z in [NEAR - body.z * 0.5, FAR + body.z * 0.5]:
+			var point := frame * Vector3(result.after.x + body.x * side, 0, z)
+			if not district.has_point(Vector2(point.x, point.z)):
+				return false
+	return true
+
+
+func _search(kind: String, anchors: Dictionary, fixed: Dictionary) -> Dictionary:
+	if not anchors.has(kind):
+		return {"status": "missing", "attempts": 0}
+	if fixed.exclusions.is_empty():
+		return {"status": "fixed", "attempts": 0}
+	var attempts := 0
+	var rejected := {}
+	for slot in _slots(kind, anchors):
+		for yaw in slot.turns:
+			if slot.key == kind and slot.d == 0 and yaw == 0:
+				continue
+			attempts += 1
+			var frame := Transform3D(Basis(Vector3.UP, deg_to_rad(yaw)), slot.point)
+			var trial := _evaluate(kind, frame, slot.mark, true)
+			var reason := ""
+			if not trial.exclusions.is_empty():
+				reason = trial.exclusions.front()
+			elif not _lane_inside(kind, frame, trial):
+				reason = "lane_edge"
+			elif kind == "annex" and trial.centered < body.x:
+				reason = "centered"
+			if reason != "":
+				rejected[reason] = rejected.get(reason, 0) + 1
+				continue
+			# Recheck a passing pose with every diagnostic enabled.
+			var candidate := _evaluate(kind, frame, slot.mark)
+			_require(candidate == trial and candidate.exclusions.is_empty(), "Search validation failed in " + kind)
+			return {"status": "candidate", "attempts": attempts, "rejected": rejected, "source": slot.key,
+				"offset": _xyz(slot.point - slot.mark), "yaw_degrees": yaw, "candidate": candidate}
+	return {"status": "exhausted", "attempts": attempts, "rejected": rejected}
+
+
+func _search_controls(anchors: Dictionary) -> void:
+	var quarter := Basis(Vector3.UP, PI * 0.5)
+	_require((quarter * Vector3.BACK).is_equal_approx(Vector3.RIGHT), "Expected Godot positive yaw")
+	var hall: Vector3 = anchors.yard - Yard.HALL_OFFSET
+	var clash := _evaluate("yard", Transform3D(quarter, hall), hall)
+	_require(clash.hits.size() == 2 and "solid" in clash.exclusions, "Rotated hall overlap was missed")
+	var wrong := _evaluate("port", Transform3D(Basis.IDENTITY, anchors.port), anchors.port + Vector3.RIGHT * 40)
+	_require("gantry_bounds" in wrong.exclusions, "A shifted gantry claim must fail")
+	_require(_search("yard", {}, {}).status == "missing", "Do not invent a hall")
 
 
 func _sample(seed_id: int, anchors: Dictionary) -> void:
@@ -380,7 +493,7 @@ func _sample(seed_id: int, anchors: Dictionary) -> void:
 			row[kind] = {"exclusions": ["missing"]}
 			continue
 		var origin: Vector3 = anchors[kind]
-		var fixed := _evaluate(kind, origin)
+		var fixed := _evaluate(kind, Transform3D(Basis.IDENTITY, origin), origin)
 		row[kind] = fixed
 		if seed_id == DEFAULTS[0]:
 			_require(fixed.exclusions.is_empty(), "Reference conflict in " + kind)
@@ -394,10 +507,16 @@ func _sample(seed_id: int, anchors: Dictionary) -> void:
 					for v in NEIGHBORS:
 						options.append(origin + Vector3(v.x, 0, v.y) * ring)
 			for next in options:
-				var candidate := _evaluate(kind, next, true)
+				var candidate := _evaluate(kind, Transform3D(Basis.IDENTITY, next), next, true)
 				if candidate.exclusions.is_empty():
 					fixed.alternative = candidate
 					break
+	if search_enabled:
+		if seed_id == DEFAULTS[0]:
+			_search_controls(anchors)
+		row.search = {}
+		for kind in ["port", "yard", "annex"]:
+			row.search[kind] = _search(kind, anchors, row[kind])
 	report.samples.append(row)
 	print("SAMPLE ", JSON.stringify(row))
 
@@ -411,6 +530,8 @@ func _run() -> void:
 			folder = arg.trim_prefix("--models=")
 		elif arg.begins_with("--out="):
 			output = arg.trim_prefix("--out=")
+		elif arg == "--search":
+			search_enabled = true
 		elif arg.begins_with("--seeds="):
 			values = [DEFAULTS[0]]
 			for raw in arg.trim_prefix("--seeds=").split(",", false):

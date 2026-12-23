@@ -28,6 +28,8 @@ Usage is limited and has been burned before by wide parallel runs. Be economical
 - **Give each task a short brief scoped to its own area.** Don't hand it the whole backlog.
 - **Run only targeted tests while building** (the suites for what you changed). The reviewer runs the full suite once per batch (section 4).
 - **Report once, when finished** (or when blocked). Don't poll PRs. Wait for an event or the next message.
+- **The reviewer stays idle while any build thread is running.** A batch starts only when every build thread has finished (or the project owner says go). One PR being reported ready is not a reason to start.
+- **Each piece of work has exactly one owner thread.** When work moves to a new thread, the old owner confirms it has stopped before the new one starts, so two threads never build the same thing.
 - Keep a backlog of deferred items. Never silently drop an unfinished item. When you ship one, update the backlog entry.
 - When a result says what changed, say it in plain player terms first, then the technical detail.
 

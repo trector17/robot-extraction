@@ -143,6 +143,10 @@ def main():
     parser.add_argument(
         "--require-clip", default=[], action="append", help="Named clip expected at every detail level"
     )
+    parser.add_argument(
+        "--require-filterable-uvs", action="store_true",
+        help="Reject textured triangles that sample one UV coordinate at all three corners",
+    )
     parser.add_argument("--render", action="store_true", help="Produce a Blender Cycles studio view")
     parser.add_argument(
         "--render-lods",
@@ -208,6 +212,9 @@ def main():
         for rec in report["models"]:
             rec["godot"] = result["models"][rec["file"]]
             verify(rec, previous, set(args.require_clip))
+            collapsed = rec["godot"]["constant_uv_triangles"]
+            if collapsed and args.require_filterable_uvs:
+                raise ValueError(f"{rec['file']}: {collapsed} textured triangles have constant UVs")
             previous = rec
             print(rec["file"], json.dumps(rec["godot"]))
         if args.render or args.render_lods:

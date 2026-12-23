@@ -55,6 +55,19 @@ class Pipeline(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, proc.stderr)
         return output
 
+    def test_textured_tris_have_filterable_uvs(self):
+        dest = self.check_cli("mapped", "--require-filterable-uvs")
+        data = json.loads((dest / "mapped.review.json").read_text())
+        self.assertGreater(data["models"][0]["glb"]["textures"], 0)
+        for record in data["models"]:
+            self.assertEqual(record["godot"]["constant_uv_triangles"], 0)
+        self.check_cli("collapsed", "--require-filterable-uvs", error="76 textured triangles have constant UVs",
+                       dest=self.root / "rejected")
+        dest = self.check_cli("collapsed", dest=self.root / "report")
+        data = json.loads((dest / "collapsed.review.json").read_text())
+        self.assertEqual(data["models"][0]["godot"]["constant_uv_triangles"], 76)
+        self.assertEqual(data["models"][1]["godot"]["constant_uv_triangles"], 0)
+
     def test_import_render_batching_and_scale(self):
         dest = self.check_cli(
             "two parts",

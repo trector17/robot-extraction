@@ -52,6 +52,23 @@ blender -b -t 2 /tmp/review/loading_bay.blend -o /tmp/review/bay_#### -f 56
 
 The bay exists for visual comparison and is never exported. For a separate editable studio scene, run `studio.py` on an individual source with `--output /tmp/review/shot.png --save-scene /tmp/review/studio.blend` after Blender's `--` separator.
 
+### Render the crew together
+
+Place the packed `shift_tech.blend`, `pilot.blend` and `grid_mechanic.blend`
+in one folder. The following command appends their close models and rigs
+into an independent studio scene. Use fresh output names.
+
+```sh
+blender -b --factory-startup -t 2 --disable-autoexec --python-exit-code 1 \
+  -P tools/blender/crew_studio.py -- --assets /tmp/art \
+  --output /tmp/review/crew.blend --render /tmp/review/crew.png --width 2400 --samples 30
+```
+
+The technician holds the radio on the left. The pilot wears a headset
+in the centre and the mechanic stands on the right. The camera frames the
+evaluated meshes at frame 56. Omit `--render` to save only the scene.
+On builds with OpenImageDenoise, add `--denoise` for the final image.
+
 ## Validation and rollout
 
 ```sh
@@ -87,3 +104,18 @@ python3 tools/blender/test_pack_review.py -v
 The freight container, relay bench, salvage pallet, shift technician and yard lift shared 44 distinct images. The five close models went from 52,691,868 to 42,789,075 bytes. All 15 GLBs including both distance levels went from 131,602,048 to 45,447,947 bytes. These figures include the external images and measure file sizes before archive compression. Runtime texture reuse still needs the [separate resource check](../../docs/art-review.md#check-shared-resources-and-distance-changes).
 
 For Khronos validation, have the validator's `externalResourceFunction` read each relative image URI from the packed directory. The 15-file check resolved 144 image references with zero warnings or errors. The informational `URI_GLB` notices flag the intentional external references.
+
+## Check UVs and inspect the game locations
+
+The import report records `constant_uv_triangles` per model. It counts
+base-colour textured triangles with no UV layer or one coordinate shared by
+all three corners. Those coordinates caused bright speckles on the pilot's
+hands and neck under anisotropic filtering. Add `--require-filterable-uvs`
+to reject such exports before copying them to the review folder. Flat-colour
+materials without a map are unaffected. The count alone cannot detect
+stretched islands or other texture issues.
+
+Use the [location guide](locations/README.md) to compare models inside the
+generated Rustfield map and the Pilot Bay module. The separate viewer
+includes the graphics controls without changing the source game. The art
+remains external to the game project.

@@ -47,5 +47,23 @@ group.name = "LOD1"
 hero.objects.link(camera)
 save("camera")
 hero.objects.unlink(camera)
+# Use a packed base-colour map on a smooth cylinder, then collapse the
+# entire UV layer of one object. Plain untextured materials remain valid.
+brass.use_nodes = True
+tex = brass.node_tree.nodes.new("ShaderNodeTexImage")
+image = bpy.data.images.new("Test map", width=4, height=4)
+image.pixels[:] = [0.74, 0.28, 0.05, 1] * 16
+image.update()
+image.filepath_raw = str(folder / "test.png")
+image.file_format = "PNG"
+image.save()
+tex.image = bpy.data.images.load(image.filepath_raw, check_existing=False)
+tex.image.pack()
+brass.node_tree.links.new(tex.outputs["Color"], brass.node_tree.nodes["Principled BSDF"].inputs["Base Color"])
+save("mapped")
+for loop in hero.objects[0].data.uv_layers.active.data:
+    loop.uv = (0.25, 0.5)
+save("collapsed")
+brass.use_nodes = False
 hero.objects[0].keyframe_insert(data_path="location", frame=1)
 save("animated")

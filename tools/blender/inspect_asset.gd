@@ -21,6 +21,7 @@ func _inspect(model: String) -> Dictionary:
 	var bones := 0
 	var skinned := 0
 	var triangles := 0
+	var constant_uv_triangles := 0
 	var clips := {}
 	var bounds := AABB()
 	var materials := {}
@@ -68,13 +69,32 @@ func _inspect(model: String) -> Dictionary:
 					errors.append(model + " has a missing material")
 				var arrays := mesh.surface_get_arrays(i)
 				var indices = arrays[Mesh.ARRAY_INDEX]
-				triangles += int((indices.size() if indices != null else arrays[Mesh.ARRAY_VERTEX].size()) / 3.0)
+				var count: int = indices.size() if indices != null else arrays[Mesh.ARRAY_VERTEX].size()
+				triangles += int(count / 3.0)
+				if material is BaseMaterial3D and material.albedo_texture and not material.uv1_triplanar:
+					constant_uv_triangles += _constant_uvs(arrays[Mesh.ARRAY_TEX_UV], indices, count)
 	if not meshes or not triangles or not bounds.is_finite() or bounds.size.length() <= 0.0:
 		errors.append(model + " has no usable geometry")
 	instance.free()
 	return {"mesh_instances": meshes, "materials": materials.size(), "surfaces": surfaces,
-		"triangles": triangles, "bones": bones, "skinned_meshes": skinned, "animations": clips,
+		"triangles": triangles, "constant_uv_triangles": constant_uv_triangles,
+		"bones": bones, "skinned_meshes": skinned, "animations": clips,
 		"size_m": [bounds.size.x, bounds.size.y, bounds.size.z], "min_y_m": bounds.position.y}
+
+
+# Anisotropic filtering on triangles with three identical UVs produced
+# bright spots in the pilot study. Check the coordinates Godot imports.
+func _constant_uvs(uv: Variant, indices: Variant, count: int) -> int:
+	if uv == null or uv.is_empty():
+		return int(count / 3.0)
+	var collapsed := 0
+	for i in range(0, count, 3):
+		var a: int = indices[i] if indices != null else i
+		var b: int = indices[i + 1] if indices != null else i + 1
+		var c: int = indices[i + 2] if indices != null else i + 2
+		if uv[a] == uv[b] and uv[a] == uv[c]:
+			collapsed += 1
+	return collapsed
 
 
 func _run() -> void:

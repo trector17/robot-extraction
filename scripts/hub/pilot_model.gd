@@ -23,7 +23,18 @@ const ACCESSORIES: Array[String] = ["None", "Backpack", "Scarf", "Shoulder lamp"
 const FACIAL: Array[String] = ["None", "Stubble", "Beard", "Moustache"]
 
 
+## One material per exact colour, shared by every figure (the hub builds a few
+## hundred, ~35 parts each, and used to give every part its own copy: ~4,000
+## identical materials). Nothing recolours or animates a figure's materials
+## after it is built; outfits are separate colours, not edits.
+static var _mat_cache := {}
+
+
 static func _mat(c: Color, emissive: bool = false) -> StandardMaterial3D:
+	var key := Vector4(c.r, c.g, c.b, c.a) if not emissive else Vector4(c.r, c.g, c.b, c.a + 10.0)
+	var cached: Variant = _mat_cache.get(key)
+	if cached != null:
+		return cached
 	var m := StandardMaterial3D.new()
 	m.albedo_color = c
 	m.roughness = 0.8
@@ -31,6 +42,7 @@ static func _mat(c: Color, emissive: bool = false) -> StandardMaterial3D:
 		m.emission_enabled = true
 		m.emission = c
 		m.emission_energy_multiplier = 2.5
+	_mat_cache[key] = m
 	return m
 
 

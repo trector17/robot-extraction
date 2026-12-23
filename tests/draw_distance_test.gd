@@ -147,7 +147,11 @@ func _run() -> void:
 	var cap := (pm.get_child(2) as MeshInstance3D).mesh as CapsuleMesh
 	check(s1 == s2, "pilot spheres of one size share a mesh")
 	check(s1.radial_segments <= 16 and s1.rings <= 8 and cap.radial_segments <= 16, "pilot / crowd meshes are low-poly")
-	check((pm.get_child(0) as MeshInstance3D).material_override != (pm.get_child(1) as MeshInstance3D).material_override, "materials stay per mesh (outfits recolour them)")
+	# Figure materials are shared per exact colour (the hub builds hundreds of figures; outfits
+	# are separate colours, nothing edits a figure's material after it is built).
+	PilotModel._sphere(pm, 0.1, Vector3.ZERO, Color(0.2, 0.4, 0.6))
+	check((pm.get_child(0) as MeshInstance3D).material_override == (pm.get_child(1) as MeshInstance3D).material_override, "figure parts of one colour share a material")
+	check((pm.get_child(0) as MeshInstance3D).material_override != (pm.get_child(pm.get_child_count() - 1) as MeshInstance3D).material_override, "figure parts of different colours get different materials")
 	pm.queue_free()
 
 	print("== %d checks, %d failed ==" % [checks, failed])

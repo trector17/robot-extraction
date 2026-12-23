@@ -201,12 +201,16 @@ func _build_body() -> void:
 		exclude_rids.append(area.get_rid())
 
 
-## Body collider: a box for the upper body, plus a tapered foot under it
-## (narrow at the ground, full footprint at FOOT_RISE). A flat full-width box
-## rests on its uphill edge on a hill and holds the wheels at the back in the
-## air; the foot keeps the robot's origin on the ground on any slope (see
-## RobotAnim, which pitches the visuals to match). Walls and anything taller
-## than the foot still meet the full-size body.
+## Body collider: a box for the upper body, plus a rounded foot under it (a
+## capsule, narrow at the ground). A flat full-width box rests on its uphill
+## edge on a hill and holds the wheels at the back in the air; the narrow foot
+## keeps the robot's origin on the ground on any slope (see RobotAnim, which
+## pitches the visuals to match). Walls and anything taller than the foot
+## still meet the full-size body.
+## The foot used to be a tapered convex hull. Against the map's triangle
+## ground that made every move_and_slide about twice as slow (convex-vs-face
+## tests are far costlier than capsule-vs-face), and bots call it every
+## physics tick: the capsule keeps the same slope behaviour for half the cost.
 const FOOT_RADIUS := 0.3
 const FOOT_RISE := 0.55
 
@@ -220,20 +224,13 @@ func _add_body_colliders(body_size: Vector3) -> void:
 	cs.position = Vector3(0, rise + bs.size.y * 0.5, 0)
 	cs.set_meta("body_size", body_size)   # the whole body, for wreck lying (RobotAnim)
 	add_child(cs)
-	var hx := body_size.x * 0.5
-	var hz := body_size.z * 0.5
-	var pts := PackedVector3Array()
-	for i in 8:
-		var a := TAU * float(i) / 8.0
-		pts.append(Vector3(cos(a) * FOOT_RADIUS, 0.0, sin(a) * FOOT_RADIUS))
-	for sx in [-1.0, 1.0]:
-		for sz in [-1.0, 1.0]:
-			pts.append(Vector3(sx * hx, rise, sz * hz))
-	var foot := ConvexPolygonShape3D.new()
-	foot.points = pts
+	var foot := CapsuleShape3D.new()
+	foot.radius = FOOT_RADIUS
+	foot.height = rise + FOOT_RADIUS
 	var fcs := CollisionShape3D.new()
 	fcs.name = "Foot"
 	fcs.shape = foot
+	fcs.position = Vector3(0, foot.height * 0.5, 0)
 	add_child(fcs)
 
 

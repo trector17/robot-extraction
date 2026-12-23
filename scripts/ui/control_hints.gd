@@ -45,6 +45,9 @@ var hud: Node = null
 ## follows PadInput.using_gamepad.
 var force_pad: Variant = null
 
+var _yard_key: Array = []
+var _age := 0.0
+
 
 static func create(p_hud: Node) -> ControlHints:
 	var h := ControlHints.new()
@@ -76,7 +79,20 @@ func _ready() -> void:
 	refresh()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	# The raid line only depends on the pad / crate / zoom state and the key
+	# bindings, so re-lay it out when that changes (and twice a second for a
+	# rebind), not every frame. The ring line reads more live state: always.
+	if context == "yard" and not is_hidden():
+		_age += delta
+		var p := _player()
+		var key: Array = [_pad(), p != null and p.get("carried_crate") != null, p is PlayerRobot and (p as PlayerRobot).can_zoom(), context]
+		if key == _yard_key and _age < 0.5:
+			return
+		_yard_key = key
+	else:
+		_yard_key = []
+	_age = 0.0
 	refresh()
 
 

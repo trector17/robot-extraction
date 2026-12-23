@@ -29,48 +29,160 @@ static func _blend(img: Image, x: int, y: int, col: Color, a: float, wrap: bool)
 	img.set_pixel(x, y, Color(lerpf(b.r, col.r, a), lerpf(b.g, col.g, a), lerpf(b.b, col.b, a), maxf(b.a, a * col.a + b.a * (1.0 - a))))
 
 
+## The drawing primitives below visit only the pixels a shape can touch (a row
+## span per shape, not its whole bounding box) and fill solid interiors with
+## one fill_rect; every pixel they do touch gets the exact blend it always had.
 static func disc(img: Image, c: Vector2, r: float, col: Color, wrap: bool = false) -> void:
-	for y in range(int(floor(c.y - r)) - 1, int(ceil(c.y + r)) + 1):
-		for x in range(int(floor(c.x - r)) - 1, int(ceil(c.x + r)) + 1):
-			var d := Vector2(x + 0.5, y + 0.5).distance_to(c)
-			if d <= r + 0.5:
-				_blend(img, x, y, col, clampf(r + 0.5 - d, 0.0, 1.0) * col.a, wrap)
+	var w := img.get_width()
+	var y0 := int(floor(c.y - r)) - 1
+	var y1 := int(ceil(c.y + r)) + 1
+	var x0 := int(floor(c.x - r)) - 1
+	var x1 := int(ceil(c.x + r)) + 1
+	var solid := col.a >= 1.0 and not wrap and r > 1.0
+	for y in range(y0, y1):
+		var dy := float(y) + 0.5 - c.y
+		var outer := (r + 0.5) * (r + 0.5) - dy * dy
+		if outer < 0.0:
+			continue
+		var half := sqrt(outer)
+		var xs := maxi(x0, int(floor(c.x - half - 0.5)) - 1)
+		var xe := mini(x1 - 1, int(ceil(c.x + half - 0.5)) + 1)
+		var ix0 := xe + 1   # solid interior [ix0, ix1] (empty by default)
+		var ix1 := xe
+		if solid:
+			var inner := (r - 0.5) * (r - 0.5) - dy * dy
+			if inner > 0.0:
+				var ih := sqrt(inner)
+				ix0 = maxi(xs, int(ceil(c.x - ih - 0.5)) + 1)
+				ix1 = mini(xe, int(floor(c.x + ih - 0.5)) - 1)
+		if ix0 <= ix1:
+			for x in range(xs, ix0):
+				_disc_px(img, x, y, c, r, col, wrap)
+			var fx0 := maxi(ix0, 0)
+			var fx1 := mini(ix1, w - 1)
+			if fx0 <= fx1 and y >= 0 and y < img.get_height():
+				img.fill_rect(Rect2i(fx0, y, fx1 - fx0 + 1, 1), col)
+			for x in range(ix1 + 1, xe + 1):
+				_disc_px(img, x, y, c, r, col, wrap)
+		else:
+			for x in range(xs, xe + 1):
+				_disc_px(img, x, y, c, r, col, wrap)
+
+
+static func _disc_px(img: Image, x: int, y: int, c: Vector2, r: float, col: Color, wrap: bool) -> void:
+	var d := Vector2(x + 0.5, y + 0.5).distance_to(c)
+	if d <= r + 0.5:
+		_blend(img, x, y, col, clampf(r + 0.5 - d, 0.0, 1.0) * col.a, wrap)
 
 
 static func ring(img: Image, c: Vector2, r: float, thick: float, col: Color, wrap: bool = false) -> void:
 	var ro := r + thick * 0.5
-	for y in range(int(floor(c.y - ro)) - 1, int(ceil(c.y + ro)) + 1):
-		for x in range(int(floor(c.x - ro)) - 1, int(ceil(c.x + ro)) + 1):
-			var d := absf(Vector2(x + 0.5, y + 0.5).distance_to(c) - r)
-			if d <= thick * 0.5 + 0.5:
-				_blend(img, x, y, col, clampf(thick * 0.5 + 0.5 - d, 0.0, 1.0) * col.a, wrap)
+	var t_edge := thick * 0.5 + 0.5
+	var y0 := int(floor(c.y - ro)) - 1
+	var y1 := int(ceil(c.y + ro)) + 1
+	var x0 := int(floor(c.x - ro)) - 1
+	var x1 := int(ceil(c.x + ro)) + 1
+	for y in range(y0, y1):
+		var dy := float(y) + 0.5 - c.y
+		var outer := (r + t_edge) * (r + t_edge) - dy * dy
+		if outer < 0.0:
+			continue
+		var half := sqrt(outer)
+		var xs := maxi(x0, int(floor(c.x - half - 0.5)) - 1)
+		var xe := mini(x1 - 1, int(ceil(c.x + half - 0.5)) + 1)
+		var r_in := r - t_edge
+		if r_in > 0.0 and absf(dy) < r_in:
+			# the hole in the middle: nothing within r_in of the centre
+			var hole := sqrt(r_in * r_in - dy * dy)
+			var hx0 := int(floor(c.x - hole - 0.5)) + 1   # (a pixel too many is tested, never one too few)
+			var hx1 := maxi(int(ceil(c.x + hole - 0.5)) - 1, hx0 + 1)
+			for x in range(xs, mini(xe, hx0) + 1):
+				_ring_px(img, x, y, c, r, thick, col, wrap)
+			for x in range(maxi(xs, hx1), xe + 1):
+				_ring_px(img, x, y, c, r, thick, col, wrap)
+		else:
+			for x in range(xs, xe + 1):
+				_ring_px(img, x, y, c, r, thick, col, wrap)
+
+
+static func _ring_px(img: Image, x: int, y: int, c: Vector2, r: float, thick: float, col: Color, wrap: bool) -> void:
+	var d := absf(Vector2(x + 0.5, y + 0.5).distance_to(c) - r)
+	if d <= thick * 0.5 + 0.5:
+		_blend(img, x, y, col, clampf(thick * 0.5 + 0.5 - d, 0.0, 1.0) * col.a, wrap)
 
 
 static func line(img: Image, a: Vector2, b: Vector2, thick: float, col: Color, wrap: bool = false) -> void:
 	var r := thick * 0.5
+	var rr := r + 0.5
 	var lo := Vector2(minf(a.x, b.x) - r - 1, minf(a.y, b.y) - r - 1)
 	var hi := Vector2(maxf(a.x, b.x) + r + 1, maxf(a.y, b.y) + r + 1)
 	var ab := b - a
 	var l2 := maxf(0.0001, ab.length_squared())
+	var bx0 := int(lo.x)
+	var bx1 := int(hi.x)
 	for y in range(int(lo.y), int(hi.y) + 1):
-		for x in range(int(lo.x), int(hi.x) + 1):
-			var p := Vector2(x + 0.5, y + 0.5)
+		var py := float(y) + 0.5
+		# the part of the segment within rr of this row, and so the x range to scan
+		var t0 := 0.0
+		var t1 := 1.0
+		if absf(ab.y) < 0.000001:
+			if absf(a.y - py) > rr:
+				continue
+		else:
+			var ta := (py - rr - a.y) / ab.y
+			var tb := (py + rr - a.y) / ab.y
+			t0 = maxf(0.0, minf(ta, tb))
+			t1 = minf(1.0, maxf(ta, tb))
+			if t0 > t1:
+				continue
+		var xa := a.x + ab.x * t0
+		var xb := a.x + ab.x * t1
+		var xs := maxi(bx0, int(floor(minf(xa, xb) - rr)) - 1)
+		var xe := mini(bx1, int(ceil(maxf(xa, xb) + rr)) + 1)
+		for x in range(xs, xe + 1):
+			var p := Vector2(x + 0.5, py)
 			var t := clampf((p - a).dot(ab) / l2, 0.0, 1.0)
 			var d := p.distance_to(a + ab * t)
-			if d <= r + 0.5:
-				_blend(img, x, y, col, clampf(r + 0.5 - d, 0.0, 1.0) * col.a, wrap)
+			if d <= rr:
+				_blend(img, x, y, col, clampf(rr - d, 0.0, 1.0) * col.a, wrap)
 
 
+## Polygon fill by scanlines (even-odd, tested at pixel centres like before).
 static func poly(img: Image, pts: PackedVector2Array, col: Color, wrap: bool = false) -> void:
 	var lo := pts[0]
 	var hi := pts[0]
 	for p in pts:
 		lo = Vector2(minf(lo.x, p.x), minf(lo.y, p.y))
 		hi = Vector2(maxf(hi.x, p.x), maxf(hi.y, p.y))
+	var n := pts.size()
+	var w := img.get_width()
+	var h := img.get_height()
+	var opaque := col.a >= 1.0 and not wrap
+	var xs: Array[float] = []
 	for y in range(int(lo.y), int(hi.y) + 1):
-		for x in range(int(lo.x), int(hi.x) + 1):
-			if Geometry2D.is_point_in_polygon(Vector2(x + 0.5, y + 0.5), pts):
-				_blend(img, x, y, col, col.a, wrap)
+		if not wrap and (y < 0 or y >= h):
+			continue
+		var py := float(y) + 0.5
+		xs.clear()
+		var j := n - 1
+		for i in n:
+			var pi := pts[i]
+			var pj := pts[j]
+			if (pi.y > py) != (pj.y > py):
+				xs.append(pi.x + (py - pi.y) * (pj.x - pi.x) / (pj.y - pi.y))
+			j = i
+		xs.sort()
+		for k in range(0, xs.size() - 1, 2):
+			var xa := maxi(int(ceil(xs[k] - 0.5)), int(lo.x))
+			var xb := mini(int(ceil(xs[k + 1] - 0.5)) - 1, int(hi.x))
+			if opaque:
+				xa = maxi(xa, 0)
+				xb = mini(xb, w - 1)
+				if xa <= xb:
+					img.fill_rect(Rect2i(xa, y, xb - xa + 1, 1), col)
+			else:
+				for x in range(xa, xb + 1):
+					_blend(img, x, y, col, col.a, wrap)
 
 
 static func rect(img: Image, r: Rect2, col: Color) -> void:

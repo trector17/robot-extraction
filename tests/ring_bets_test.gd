@@ -76,6 +76,7 @@ func _test_hub() -> void:
 	HubState.change("chips", 1000, "test")
 	var s: Dictionary = arena.state()
 	var term: ArenaTerminal = arena.terminal
+	term.warm_now()   # the terminal works its lines out over the first frames; the test wants them now
 	term.refresh()
 	check(term.btn_stake != null and term.btn_stake.enabled and String((term._screen["side_bet"] as Label3D).text).contains("BACK YOURSELF"), "hub: the terminal has a BACK YOURSELF side-bet button")
 

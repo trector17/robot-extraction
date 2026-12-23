@@ -60,11 +60,53 @@ static func _mat(denom: int) -> StandardMaterial3D:
 	return _mats[denom]
 
 
+static var _face_cls := PackedByteArray()
+static var _face_rad := PackedFloat64Array()
+
+
+## Which part of the face every pixel is (and its rim darkening): the same for
+## every denomination, so it is worked out once instead of per chip colour.
+static func _init_face_layout(s: int) -> void:
+	if _face_cls.size() == s * s:
+		return
+	_face_cls.resize(s * s)
+	_face_rad.resize(s * s)
+	var c0 := s / 2.0
+	var n := 0
+	for y in s:
+		for x in s:
+			var dx := (x + 0.5 - c0) / c0
+			var dy := (y + 0.5 - c0) / c0
+			var r := sqrt(dx * dx + dy * dy)
+			var a := fposmod(atan2(dy, dx), TAU)
+			var spot := fposmod(a * SPOTS / TAU, 1.0)
+			var cl := 0
+			if r > 0.8 and spot > 0.36 and spot < 0.64:
+				cl = 1
+			elif r > 0.67 and r < 0.71:
+				# Ring of short dashes between the inlay and the rim.
+				var dash := fposmod(a * SPOTS * 3.0 / TAU, 1.0)
+				cl = 1 if dash < 0.5 else 0
+			elif r < 0.6:
+				cl = 2
+				if r > 0.555:
+					cl = 3
+				elif r > 0.52:
+					cl = 4
+			_face_cls[n] = cl
+			_face_rad[n] = 1.0 - maxf(0.0, r - 0.9) * 0.6
+			n += 1
+
+
 ## Texture atlas (256 x 320): the face disc on top (256 x 256), the edge strip
 ## below (u = angle around the chip). Face: outer rim with SPOTS inserts that
 ## line up with the edge stripes, a thin inner ring of dashes and a cream
 ## centre inlay with the value printed in the chip colour.
 static func _atlas(denom: int) -> ImageTexture:
+	return ImageTexture.create_from_image(atlas_image(denom))
+
+
+static func atlas_image(denom: int) -> Image:
 	var base := color_of(denom)
 	var acc := accent_of(denom)
 	var inlay := Color(0.96, 0.94, 0.88)
@@ -78,29 +120,19 @@ static func _atlas(denom: int) -> ImageTexture:
 	f.frequency = 0.5
 	f.seed = denom
 	var c0 := s / 2.0
+	_init_face_layout(s)
+	# palette by layout class: 0 body, 1 accent, 2 inlay, 3 inlay edge, 4 inlay ring
+	var pal: Array[Color] = [base, acc, inlay, base.darkened(0.2), inlay.lerp(base, 0.25)]
+	var cls := _face_cls
+	var rad := _face_rad
+	var n := 0
 	for y in s:
 		for x in s:
-			var dx := (x + 0.5 - c0) / c0
-			var dy := (y + 0.5 - c0) / c0
-			var r := sqrt(dx * dx + dy * dy)
-			var a := fposmod(atan2(dy, dx), TAU)
-			var spot := fposmod(a * SPOTS / TAU, 1.0)
-			var c := base
-			if r > 0.8 and spot > 0.36 and spot < 0.64:
-				c = acc
-			elif r > 0.67 and r < 0.71:
-				# Ring of short dashes between the inlay and the rim.
-				var dash := fposmod(a * SPOTS * 3.0 / TAU, 1.0)
-				c = acc if dash < 0.5 else base
-			elif r < 0.6:
-				c = inlay
-				if r > 0.555:
-					c = base.darkened(0.2)
-				elif r > 0.52:
-					c = inlay.lerp(base, 0.25)
 			# Slight rim darkening and clay mottling.
-			var k := 1.0 - maxf(0.0, r - 0.9) * 0.6 + f.get_noise_2d(x, y) * 0.03
+			var k := rad[n] + f.get_noise_2d(x, y) * 0.03
+			var c: Color = pal[cls[n]]
 			img.set_pixel(x, y, Color(c.r * k, c.g * k, c.b * k, 1.0))
+			n += 1
 	var txt := str(denom)
 	var h := minf(64.0, 128.0 / (txt.length() * 0.74))
 	CasinoArt.draw_text(img, txt, Vector2(c0, c0), h, ink, 0.16)
@@ -116,7 +148,7 @@ static func _atlas(denom: int) -> ImageTexture:
 			var k := 1.0 + f.get_noise_2d(x * 3.0, y * 3.0) * 0.03
 			img.set_pixel(x, s + y, Color(c.r * k, c.g * k, c.b * k, 1.0))
 	img.generate_mipmaps()
-	return ImageTexture.create_from_image(img)
+	return img
 
 
 ## Shared chip mesh: flat faces with planar UVs into the face disc, and a

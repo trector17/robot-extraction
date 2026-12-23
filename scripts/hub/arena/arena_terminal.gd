@@ -46,6 +46,11 @@ var _minis: Array = []
 var _shown_key: String = ""
 var _t: float = 0.0
 var _refresh_timer: float = 0.0
+var _warming := false   # the sim lines behind the screen are still being worked out
+const WARM_BUDGET_USEC := 5000
+const WARM_NEAR := 40.0   # the sims start once the pilot is this close (m) ...
+const WARM_EVERY := 3     # ... one sim per this many frames (every frame while focused)
+var _warm_frame := 0
 
 
 func setup(p_arena: Node3D) -> void:
@@ -55,7 +60,32 @@ func setup(p_arena: Node3D) -> void:
 	interactable = HubInteractable.make("Ranked Ring terminal: enter your build (%s)" % HubUI.money(arena.ENTRY_FEE), focus, 2.2)
 	interactable.position = Vector3(0, 0, 1.0)
 	add_child(interactable)
+	# The bookmakers' sims (seconds of work) don't run inside the hub load: the
+	# first draw shows a placeholder line, then _process fills the lines in a
+	# few ms a frame (a rebuilt hub finds them cached and skips all of this).
+	_warming = true
 	refresh()
+
+
+## Whether this frame should run the next bookmaker sim: only near the
+## terminal (nobody reads its screen from the far side of the hub), and one
+## sim (~50 ms) every few frames so it is a flicker, not a freeze.
+func _warm_due() -> bool:
+	_warm_frame += 1
+	if is_focused():
+		return true
+	var pilot: Node3D = arena.hub.pilot if arena.hub != null else null
+	if pilot == null or pilot.global_position.distance_to(global_position) > WARM_NEAR:
+		return false
+	return _warm_frame % WARM_EVERY == 0
+
+
+## Works out every bookmaker line right now (a second or two) instead of over
+## the next frames. For tests and anything that needs the real numbers.
+func warm_now() -> void:
+	if _warming:
+		_warming = false
+		refresh()
 
 
 func view() -> Transform3D:
@@ -228,7 +258,18 @@ func _beep(text: String, col: Color) -> void:
 
 
 # ================================================================ refresh
+## Redraws the screen. While the bookmaker sims are still being worked out
+## (_warming) lines that aren't cached yet show a placeholder.
 func refresh() -> void:
+	arena.odds_defer = _warming
+	arena.odds_missed = false
+	_refresh_now()
+	arena.odds_defer = false
+	if _warming and not arena.odds_missed:
+		_warming = false   # every line was cached already (a rebuilt hub)
+
+
+func _refresh_now() -> void:
 	if _screen.is_empty():
 		return
 	var sealed := not (arena.pending as Dictionary).is_empty()
@@ -300,6 +341,9 @@ func refresh() -> void:
 			status = "%s  -  SIM BOUT ~%d%%   REPAIR AT THE MECH BAY WORKSHOP FIRST" % [worn_warning(w), int(round(p * 100.0))]
 			col = WORN_COL
 	(_screen["side_bet"] as Label3D).text = side_bet_text(sealed, kind, opp) if err == "" else ""
+	if arena.odds_defer and arena.odds_missed and err == "":
+		status = "THE BOOKMAKERS ARE WORKING OUT YOUR LINE..."
+		col = HubUI.DIM
 	(_screen["status"] as Label3D).text = status
 	(_screen["status"] as Label3D).modulate = col
 	_refresh_stake(sealed)
@@ -344,6 +388,8 @@ func side_bet_text(sealed: bool, kind: String, opp: int) -> String:
 	if st <= 0:
 		return "BACK YOURSELF [6]: CHIPS ON YOUR OWN BOUT BEFORE YOU PAY, ODDS FROM THE LINE"
 	var p: float = arena.ranked_odds(opp) if kind != "" and opp >= 0 else arena.bracket_odds()
+	if arena.odds_defer and arena.odds_missed:
+		return ""   # the line isn't worked out yet: the next redraw has it
 	var o := RingBets.self_odds(p)
 	var o_pilot := RingBets.self_odds(p, "pilot")
 	return "SIDE BET ARMED: %s ON YOU  ~x%.2f SIM / x%.2f PILOT  -  LOCKED VS THE RIVAL YOU DRAW" % [HubUI.money(st, "chips"), o, o_pilot]
@@ -438,8 +484,12 @@ func _process(delta: float) -> void:
 	_t += delta
 	for m in _minis:
 		ArenaProps.spin(m, delta, 0.7)
+	if _warming and _warm_due():
+		if arena.warm_odds(WARM_BUDGET_USEC):
+			_warming = false
+			refresh()
 	_refresh_timer -= delta
-	if _refresh_timer <= 0.0:
+	if _refresh_timer <= 0.0 and not _warming:
 		_refresh_timer = 0.5 if is_focused() else 2.0
 		refresh()
 	if _screen.has("cursor"):

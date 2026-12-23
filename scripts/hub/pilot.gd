@@ -129,13 +129,14 @@ func find_nearest_interactable() -> HubInteractable:
 	var fwd := -model_root.global_transform.basis.z
 	for n in get_tree().get_nodes_in_group("hub_interactable"):
 		var it := n as HubInteractable
-		if it == null or not it.is_visible_in_tree():
+		if it == null:
 			continue
 		var to := it.global_position - global_position
 		to.y = 0.0
-		var d := to.length()
-		if d > it.radius:
+		var d2 := to.length_squared()
+		if d2 > it.radius * it.radius or not it.is_visible_in_tree():   # cheap range test first
 			continue
+		var d := sqrt(d2)
 		var facing := fwd.dot(to.normalized()) if d > 0.01 else 1.0
 		var score := d - facing * 0.75
 		if score < best_score:

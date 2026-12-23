@@ -104,14 +104,14 @@ func refresh() -> void:
 		var pad := _pad()
 		if context == "yard":
 			var p := _player()
-			t = wrap_entries(_raid_text(p != null and p.get("carried_crate") != null, pad, p is PlayerRobot and (p as PlayerRobot).can_zoom()))
+			t = wrap_entries(_raid_text(p != null and p.get("carried_crate") != null, pad, p is PlayerRobot and (p as PlayerRobot).can_zoom(), Flashlight.of(p) != null))
 		else:
 			t = wrap_entries(build_text(gather_state(), pad, context))
 	if t != text:
 		text = t
 
 
-static func _raid_text(carrying: bool, pad: bool, can_zoom: bool = false) -> String:
+static func _raid_text(carrying: bool, pad: bool, can_zoom: bool = false, has_flashlight: bool = false) -> String:
 	var entries := [
 		"%s Cargo" % key_for("inventory", pad),
 		"%s Map" % key_for("toggle_map", pad),
@@ -123,6 +123,8 @@ static func _raid_text(carrying: bool, pad: bool, can_zoom: bool = false) -> Str
 		entries.append("%s Raid clock" % key_for("raid_info", false))
 		if can_zoom:
 			entries.append("%s Zoom" % zoom_label())
+	if has_flashlight:
+		entries.append("%s Flashlight" % FlashlightChip.key_label(pad))
 	if carrying:
 		entries.push_front("%s Drop crate" % key_for("drop_crate", pad))
 	return SEP.join(entries)

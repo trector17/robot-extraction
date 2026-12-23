@@ -35,8 +35,9 @@ func _begin() -> void:
 			continue
 		index = i
 		var area: Dictionary = host.areas[i]
-		_frame_lights()
 		if sequence:
+			view = 0
+			_frame_lights()
 			for j in count:
 				_sample((FRAMES - 1) / float(FPS) * j / float(count - 1))
 				if not await _save("%04d" % number, 3 if j == 0 else 1):

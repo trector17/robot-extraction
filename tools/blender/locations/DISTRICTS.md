@@ -38,7 +38,7 @@ Ship `Rustfield Districts.exe` with `Models/rustfield` and `Hub Districts.exe` w
 | Action | Controls |
 | --- | --- |
 | Browse areas | Open the location title, use the arrows alongside it, or press Tab / Shift+Tab. |
-| Change angle | Use 1–5 for the named camera marks. R restores the selected mark. |
+| Change angle | Use 1–6 for the named camera marks. Pilot Bay has six. R restores the selected mark. |
 | Move freely | Right-drag to look, wheel to zoom, WASD to move and Q/E for height. Shift accelerates. |
 | Tour | K starts from the selected area. Each six-second move joins the first two marks, then cuts to the next area. Press K again or move to take control. |
 | Inspect a pose | P pauses or resumes the tour or hub animation. In a tour, Left/Right step at 24 fps and Home rewinds this shot. |

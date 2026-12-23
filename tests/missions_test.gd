@@ -66,6 +66,29 @@ func _test_data() -> void:
 	for e in errs:
 		printerr("     ", e)
 	check(errs.is_empty(), "missions.json validates (%d errors)" % errs.size())
+	# Playtest 3 (P3-2, P3-3): the Red Yard is one way, so no Outer step may follow a Red step, and a
+	# chain's opening mission never goes into the Red Yard.
+	var bad_order := Missions._zone_order_errors("t1", [{"kind": "destroy", "at": ["red"]}, {"kind": "plant", "at": ["style:scrapheap@outer", "far"]}], false)
+	check(bad_order.size() == 1, "validator: an Outer step after a Red step is an error")
+	var fine_order := Missions._zone_order_errors("t2", [{"kind": "plant", "at": ["far"]}, {"kind": "destroy", "at": ["red"]}, {"kind": "extract"}], false)
+	check(fine_order.is_empty(), "validator: Outer first, then Red, then extract is fine")
+	var bad_open := Missions._zone_order_errors("t3", [{"kind": "reach", "at": ["style:factory@outer"]}, {"kind": "scan", "at": ["landmark~Gantry", "style:containers@outer"], "seconds": 8}], true)
+	check(bad_open.size() == 1, "validator: an opening mission must zone-qualify its specs (landmark~Gantry could be a Red Yard gantry)")
+	check(not Missions._zone_order_errors("t4", [{"kind": "survive", "where": "red", "seconds": 60}], true).is_empty(), "validator: an opening mission can't survive in the Red Yard")
+	var first_scan: Dictionary = Missions.steps("mb_ss_1")[1]
+	check(String((first_scan["at"] as Array)[0]) == "landmark~Gantry@outer", "Selene's first mission scans an Outer Yard gantry")
+	# a v1 save that had already killed the Foreman (old step 1) must not skip the beacon under the new order
+	var hs_flags: Dictionary = HubState.flags
+	var saved_m: Variant = hs_flags.get("missions")
+	hs_flags["missions"] = {"v": 1, "progress": {"uw_hn_3": {"step": 1, "t": 0.0, "banked": 1}, "uw_hn_2": {"step": 1, "t": 0.0}}, "done": [], "tracked": [], "paid": [], "tags": [], "codes": []}
+	check(Missions.step_index("uw_hn_3") == 0 and Missions.banked_step("uw_hn_3") == 0, "v1 save: Foreman progress restarts at the beacon (kill no longer assumed)")
+	check(Missions.step_index("uw_hn_2") == 1 and int(Missions.state()["v"]) == 2, "v1 save: other missions keep their step, state is v2")
+	if saved_m == null:
+		hs_flags.erase("missions")
+	else:
+		hs_flags["missions"] = saved_m
+	var foreman: Array = Missions.steps("uw_hn_3")
+	check(String(foreman[0]["kind"]) == "plant" and String(foreman[1]["kind"]) == "destroy", "The Deep Foreman: plant the beacon in the Outer Yard first, then the Red Yard kill, so one raid finishes it")
 	var maps: Array = MapDB.map_ids() + NEW_MAPS
 	for m in maps:
 		check(Missions.chains_for_map(String(m)).size() >= 2, "%s has at least 2 chains" % m)

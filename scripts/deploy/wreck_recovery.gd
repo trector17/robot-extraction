@@ -35,6 +35,7 @@ const DEFAULTS := {
 	"enabled": true, "expires_after_runs": 2, "equipped_keep_chance": 0.75,
 	"haul_keep_chance": 0.5, "scrap_keep": 0.5, "condition_mult": 0.85,
 	"max_parts": 8, "scavenged_per_run": 1, "scrap_decay": 0.5, "beacon_offset": 2.6,
+	"rival_strip": true,
 }
 
 static var _cfg: Dictionary = {}
@@ -208,6 +209,48 @@ static func after_run(fresh: Dictionary, rng: RandomNumberGenerator = null) -> S
 	return (" " + " ".join(lines)) if not lines.is_empty() else ""
 
 
+## C57: Red Yard scavenger pilots (rivals with the "scavenger" personality) will
+## strip your lost bot mid-run when they find it. Other rivals leave it alone.
+## Whatever they take is gone from the record when the run ends.
+static func rival_may_strip(personality: String) -> bool:
+	return bool(cfg().get("rival_strip", true)) and personality == "scavenger"
+
+
+## A rival took `parts` parts and/or `scrap` Scrap off wreck `w`. Does
+## nothing unless w is your lost bot. Remembered on the node so the beacon,
+## the run log and the LAST RUN board can say who got it.
+static func note_rival_take(w: Robot, parts: int, scrap: int, who: String) -> void:
+	if w == null or not w.is_in_group(GROUP):
+		return
+	w.set_meta("rival_parts", int(w.get_meta("rival_parts", 0)) + parts)
+	w.set_meta("rival_scrap", int(w.get_meta("rival_scrap", 0)) + scrap)
+	if not w.has_meta("rival_name"):
+		w.set_meta("rival_name", who)
+		w.get_tree().call_group("yard", "log_msg", "%s is stripping your lost bot!" % who)
+
+
+## "Rustbucket stripped 2 parts and 10 Scrap off your wreck." or "".
+## Read it before sync_live (which may delete the record).
+static func rival_line(tree: SceneTree, map_id: String) -> String:
+	if tree == null:
+		return ""
+	for n in tree.get_nodes_in_group(GROUP):
+		if String(n.get_meta("wreck_map", "")) != map_id:
+			continue
+		var p := int(n.get_meta("rival_parts", 0))
+		var s := int(n.get_meta("rival_scrap", 0))
+		if p <= 0 and s <= 0:
+			return ""
+		var bits: Array[String] = []
+		if p > 0:
+			bits.append("%d part%s" % [p, "" if p == 1 else "s"])
+		if s > 0:
+			bits.append("%d Scrap" % s)
+		var mname := String(MapDB.get_map(map_id).get("name", map_id))
+		return "%s stripped %s off your wreck in %s." % [String(n.get_meta("rival_name", "A rival pilot")), " and ".join(bits), mname]
+	return ""
+
+
 ## The live wreck's remaining contents go back into its record (what the
 ## pilot stripped is in the cargo now: banked on extract, lost on a sever).
 ## A cleared wreck is removed. Returns true if the wreck was cleared.
@@ -243,7 +286,11 @@ static func spawn(world: Node3D, map_id: String) -> Robot:
 		lo = PartDB.starter_loadout.duplicate()
 	rb.setup(lo, "player", false, {})
 	world.add_child(rb)
-	rb.global_position = pos_of(w)
+	# Maps are generated fresh each run, so the height the wreck fell at may be
+	# air or rock here: stand it on this run's ground at the same spot.
+	var wp := pos_of(w)
+	wp.y = WorldGen.surface_at(wp)
+	rb.global_position = wp
 	rb.rotation.y = float(w.get("yaw", 0.0))
 	make_wreck(rb, w)
 	var beacon := Beacon.new()
@@ -305,6 +352,7 @@ class Beacon extends Node3D:
 	var _done: bool = false
 	var _shown: String = ""
 	var _left_run: int = 0
+	var _start_parts: int = 0
 
 	## Re-letters both faces of the plate, refitting the font.
 	func _set_text(txt: String) -> void:
@@ -316,6 +364,7 @@ class Beacon extends Node3D:
 
 	func build(w: Dictionary) -> void:
 		_left_run = int(w.get("left_run", GameState.runs))
+		_start_parts = (w.get("parts", []) as Array).size()
 		_shown = "%d/%d" % [(w.get("parts", []) as Array).size(), int(w.get("scrap", 0))]
 		RobotBuilder.add_plate(self, Vector3(0.9, 0.12, 0.9), Vector3(0, 0.06, 0), Color(0.12, 0.12, 0.13), "none")
 		var foot := RobotBuilder.add_box(self, Vector3(0.7, 0.08, 0.7), Vector3(0, 0.16, 0), Color(0.08, 0.08, 0.08))
@@ -356,6 +405,12 @@ class Beacon extends Node3D:
 			_set_text(_plate_text({"parts": wreck.salvage, "scrap": wreck.salvage_scrap, "left_run": _left_run}))
 		if wreck.salvage.is_empty() and wreck.salvage_scrap <= 0:
 			_done = true
+			if wreck.has_meta("rival_name") and int(wreck.get_meta("rival_parts", 0)) * 2 > _start_parts:  # a rival took most of it
+				_set_text("STRIPPED BY\n%s" % String(wreck.get_meta("rival_name")).to_upper())
+				(lamp.material_override as StandardMaterial3D).emission = Color(1.0, 0.35, 0.25)
+				(lamp.material_override as StandardMaterial3D).albedo_color = Color(1.0, 0.35, 0.25)
+				light.light_color = Color(1.0, 0.35, 0.25)
+				return
 			var g := Color(0.4, 1.0, 0.55)
 			(lamp.material_override as StandardMaterial3D).emission = g
 			(lamp.material_override as StandardMaterial3D).albedo_color = g

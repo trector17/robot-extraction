@@ -1,0 +1,203 @@
+{
+  "_readme": "Container loot for the two deep maps (The Underworks, Selene Breakers; Tyler 12/22 playtest 3, P3-4). Before this file both maps used the generic container mix, so a harder map paid the same as (or less than) the Crucible. Here: (1) each map swaps some of its containers for a strongbox that holds Refined to Legendary parts and a small chance of a Mystic one (table c_deep_strongbox, used only by these two maps, so no older map's loot changes); (2) the zones' tier_up chance is raised in data/loot.json. Check with tests/loot_yield_sim.tscn (Credits per container and per raid, by map and zone).",
+  "containers": {
+    "payroll_strongbox": {
+      "name": "Mine Payroll Strongbox",
+      "search_time": 5.5,
+      "noise": 0.4,
+      "size": [
+        0.9,
+        0.9,
+        0.8
+      ],
+      "color": [
+        0.26,
+        0.3,
+        0.32
+      ],
+      "table": "c_deep_strongbox"
+    },
+    "hull_strongbox": {
+      "name": "Ship's Strongbox",
+      "search_time": 5.5,
+      "noise": 0.4,
+      "size": [
+        0.9,
+        0.9,
+        0.8
+      ],
+      "color": [
+        0.55,
+        0.57,
+        0.6
+      ],
+      "table": "c_deep_strongbox"
+    }
+  },
+  "tables": {
+    "c_deep_strongbox": {
+      "scrap": [
+        0,
+        0
+      ],
+      "rolls": 2,
+      "guaranteed": [
+        {
+          "kind": "table",
+          "id": "valuables_high"
+        }
+      ],
+      "entries": [
+        {
+          "w": 20,
+          "kind": "table",
+          "id": "valuables_high"
+        },
+        {
+          "w": 24,
+          "kind": "part",
+          "tier": 3
+        },
+        {
+          "w": 18,
+          "kind": "part",
+          "tier": 4
+        },
+        {
+          "w": 5,
+          "kind": "part",
+          "tier": 5
+        },
+        {
+          "w": 1,
+          "kind": "part",
+          "tier": 6
+        },
+        {
+          "w": 10,
+          "kind": "crate",
+          "tier": 2
+        },
+        {
+          "w": 5,
+          "kind": "crate",
+          "tier": 3
+        },
+        {
+          "w": 6,
+          "kind": "item",
+          "id": "null_shard"
+        },
+        {
+          "w": 3,
+          "kind": "item",
+          "id": "recall_tag"
+        }
+      ]
+    }
+  },
+  "container_variants": {
+    "the_underworks": {
+      "safe": {
+        "payroll_strongbox": 100
+      },
+      "server_rack": {
+        "server_rack": 65,
+        "payroll_strongbox": 35
+      },
+      "locker": {
+        "locker": 73,
+        "weapon_locker": 15,
+        "payroll_strongbox": 12
+      },
+      "crate": {
+        "crate": 85,
+        "payroll_strongbox": 15
+      },
+      "toolbox": {
+        "toolbox": 92,
+        "payroll_strongbox": 8
+      }
+    },
+    "the_underworks:red": {
+      "safe": {
+        "payroll_strongbox": 60,
+        "red_cache": 40
+      },
+      "server_rack": {
+        "server_rack": 50,
+        "payroll_strongbox": 50
+      },
+      "locker": {
+        "locker": 45,
+        "weapon_locker": 28,
+        "payroll_strongbox": 15,
+        "red_cache": 10
+      },
+      "crate": {
+        "crate": 70,
+        "payroll_strongbox": 15,
+        "red_cache": 12
+      },
+      "toolbox": {
+        "toolbox": 82,
+        "payroll_strongbox": 18
+      },
+      "bag": {
+        "bag": 70,
+        "courier_case": 30
+      }
+    },
+    "moon_breakers": {
+      "safe": {
+        "hull_strongbox": 100
+      },
+      "server_rack": {
+        "server_rack": 65,
+        "hull_strongbox": 35
+      },
+      "locker": {
+        "locker": 73,
+        "weapon_locker": 15,
+        "hull_strongbox": 12
+      },
+      "crate": {
+        "crate": 85,
+        "hull_strongbox": 15
+      },
+      "toolbox": {
+        "toolbox": 92,
+        "hull_strongbox": 8
+      }
+    },
+    "moon_breakers:red": {
+      "safe": {
+        "hull_strongbox": 60,
+        "red_cache": 40
+      },
+      "server_rack": {
+        "server_rack": 45,
+        "hull_strongbox": 55
+      },
+      "locker": {
+        "locker": 45,
+        "weapon_locker": 28,
+        "hull_strongbox": 17,
+        "red_cache": 10
+      },
+      "crate": {
+        "crate": 70,
+        "hull_strongbox": 18,
+        "red_cache": 12
+      },
+      "toolbox": {
+        "toolbox": 82,
+        "hull_strongbox": 18
+      },
+      "bag": {
+        "bag": 70,
+        "courier_case": 30
+      }
+    }
+  }
+}

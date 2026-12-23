@@ -254,7 +254,12 @@ func _test_bodies_and_heads() -> void:
 	var b := Node3D.new()
 	root.add_child(b)
 	RobotBuilder.build(b, {"chassis": "razorback_wedge", "legs": "scout_wheels", "core": "battery_core"}, "player")
-	check(_mesh_count(a.get_node("chassis")) != _mesh_count(b.get_node("chassis")), "dome and wedge bodies are built differently")
+	# Code-built bodies differ in mesh count; GLB bodies are told apart by their model id.
+	var a_ch := a.get_node("chassis")
+	var b_ch := b.get_node("chassis")
+	var a_model := "" if not a_ch.find_children("*", "Node3D", true, false).any(func(n): return n.has_meta("part_model")) else String(a_ch.find_children("*", "Node3D", true, false).filter(func(n): return n.has_meta("part_model"))[0].get_meta("part_model"))
+	var b_model := "" if not b_ch.find_children("*", "Node3D", true, false).any(func(n): return n.has_meta("part_model")) else String(b_ch.find_children("*", "Node3D", true, false).filter(func(n): return n.has_meta("part_model"))[0].get_meta("part_model"))
+	check(_mesh_count(a_ch) != _mesh_count(b_ch) or (a_model != "" and a_model != b_model), "dome and wedge bodies are built differently")
 	root.queue_free()
 
 

@@ -21,6 +21,17 @@
       "boss": {"health": 1.3, "damage": 1.15}
     },
     "map": {"rustfield": 1.0, "smelter_row": 1.05, "static_docks": 1.1, "the_crucible": 1.15},
+    "map_class": {
+      "_readme": "Per map, zone and class trim on top of 'map' (health / damage multipliers). The biome maps cap loot and enemy gear at tier 6 (Mystic) while their recommended rating is 22 and 25, so untrimmed their grunts out-gear the build the map asks for. Tuned with tests/enemy_balance_sim.tscn so a build at the recommended rating wins an ordinary fight with some damage taken (K = player HP / enemy DPS over enemy HP / player DPS: grunt about 3.5, elite about 1.3 outer, boss about 0.1: a boss needs better gear or good play).",
+      "the_underworks": {
+        "outer": {"grunt": {"health": 0.82, "damage": 0.63}, "elite": {"health": 0.79, "damage": 0.57}, "boss": {"health": 0.77, "damage": 0.55}},
+        "red": {"grunt": {"health": 0.96, "damage": 0.9}, "elite": {"health": 0.88, "damage": 0.75}, "boss": {"health": 0.78, "damage": 0.55}}
+      },
+      "moon_breakers": {
+        "outer": {"grunt": {"health": 0.88, "damage": 0.74}, "elite": {"health": 0.78, "damage": 0.55}, "boss": {"health": 0.81, "damage": 0.62}},
+        "red": {"grunt": {"health": 1.0, "damage": 1.0}, "elite": {"health": 0.96, "damage": 0.9}, "boss": {"health": 0.85, "damage": 0.69}}
+      }
+    },
     "aim_error_mult": {"grunt": 0.9, "elite": 0.7, "boss": 0.7},
     "detect_mult": {"grunt": 1.0, "elite": 1.15, "boss": 1.2}
   },

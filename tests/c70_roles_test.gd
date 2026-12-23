@@ -96,6 +96,7 @@ func _hp(r: Robot) -> float:
 
 func _run() -> void:
 	print("== C70 enemy roles test ==")
+	EnemyDirector.cap_force_off = true   # this suite counts the whole roster (the live cap has its own test)
 	GameState.save_path = "user://c70_roles_test_save.json"
 	GameState.new_game()
 

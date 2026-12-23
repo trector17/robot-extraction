@@ -44,6 +44,11 @@ func _bot(bake: bool) -> EnemyRobot:
 func _run() -> void:
 	GameState.save_path = "user://mesh_bake_test_save.json"
 	GameState.new_game()
+	# MeshBake merges the code-built parts. The GLB part models (on by default) are
+	# merged by PartModels/PartLod instead (see part_models_test), so this suite
+	# builds the code-built bots on purpose.
+	var models_were := PartModels.enabled
+	PartModels.enabled = false
 
 	# --- a bot: far fewer meshes, same triangles, rig intact
 	var plain := _bot(false)
@@ -166,6 +171,18 @@ func _run() -> void:
 	fs.update()
 	check(not fs.is_asleep(rack) and rack.is_processing(), "at 100 m it wakes and blinks again")
 
+	PartModels.enabled = models_were
+	# And the model bots stay light too: raid bots start on the distance models,
+	# which merge their still meshes per material.
+	if models_were:
+		PartModels.enabled = true
+		PartModels.build_lod = 1
+		var glb := _bot(true)
+		PartModels.build_lod = 0
+		await get_tree().process_frame
+		var mg := MeshBake.count_meshes(glb)
+		check(mg * 10 <= mp * 9 or mg <= 90, "a model bot on distance models is not heavier than an unbaked code-built bot (%d vs %d meshes)" % [mg, mp])
+		PartModels.enabled = models_were
 	print("== %d checks, %d failed ==" % [checks, failed])
 	get_tree().quit(1 if failed > 0 else 0)
 

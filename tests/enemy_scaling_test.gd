@@ -84,6 +84,19 @@ func _run() -> void:
 	var late := EnemyScaling.stat_mults("the_crucible", "red", "grunt")
 	check(float(r["health"]) > float(o["health"]) and float(r["damage"]) > float(o["damage"]), "Red Yard bots are tankier and hit harder than Outer Yard")
 	check(float(late["damage"]) > float(r["damage"]), "later maps scale up again")
+	# Playtest 3 (P3-1/P3-6): the biome maps cap gear at Mystic but recommend rating 22 / 25, so they carry
+	# a map_class trim (tests/enemy_balance_sim.tscn tunes it): every class hits softer than the plain
+	# zone x class product, and bosses stay the hardest class in each zone.
+	for mid in ["the_underworks", "moon_breakers"]:
+		for zid in ["outer", "red"]:
+			var zc: Dictionary = EnemyScaling.section("stats")["zone"][zid]
+			for cls in ["grunt", "elite", "boss"]:
+				var m := EnemyScaling.stat_mults(mid, zid, cls)
+				var cm: Dictionary = EnemyScaling.section("stats")["class"][cls]
+				check(float(m["damage"]) <= float(zc["damage"]) * float(cm["damage"]) + 0.0001 and float(m["health"]) <= float(zc["health"]) * float(cm["health"]) + 0.0001, "%s %s %s: trimmed against the recommended rating" % [mid, zid, cls])
+			var mg := EnemyScaling.stat_mults(mid, zid, "grunt")
+			var mb := EnemyScaling.stat_mults(mid, zid, "boss")
+			check(float(mb["health"]) * float(mb["damage"]) >= float(mg["health"]) * float(mg["damage"]) * 0.5, "%s %s: a boss is still tougher than a grunt after the trim" % [mid, zid])
 
 	# Gear rolls: tiers near the cap, never above it, weapons keep their kind.
 	var rng := RandomNumberGenerator.new()

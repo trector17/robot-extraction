@@ -79,9 +79,13 @@ static func stat_mults(map_id: String, zone: String, cls: String) -> Dictionary:
 	var z: Dictionary = (st.get("zone", {}) as Dictionary).get(zone, {})
 	var c: Dictionary = (st.get("class", {}) as Dictionary).get(cls, {})
 	var m := float((st.get("map", {}) as Dictionary).get(map_id, 1.0))
+	# map_class: {map: {zone: {class: {health, damage}}}}, a per-map trim for
+	# maps whose gear cap is higher than their recommended rating (the biome
+	# maps), tuned with tests/enemy_balance_sim.tscn.
+	var mc: Dictionary = (((st.get("map_class", {}) as Dictionary).get(map_id, {}) as Dictionary).get(zone, {}) as Dictionary).get(cls, {})
 	return {
-		"health": float(z.get("health", 1.0)) * float(c.get("health", 1.0)) * m,
-		"damage": float(z.get("damage", 1.0)) * float(c.get("damage", 1.0)) * m,
+		"health": float(z.get("health", 1.0)) * float(c.get("health", 1.0)) * m * float(mc.get("health", 1.0)),
+		"damage": float(z.get("damage", 1.0)) * float(c.get("damage", 1.0)) * m * float(mc.get("damage", 1.0)),
 	}
 
 

@@ -28,6 +28,9 @@ Usage is limited and has been burned before by wide parallel runs. Be economical
 - **Give each task a short brief scoped to its own area.** Don't hand it the whole backlog.
 - **Run only targeted tests while building** (the suites for what you changed). The reviewer runs the full suite once per batch (section 4).
 - **Report once, when finished** (or when blocked). Don't poll PRs. Wait for an event or the next message.
+- **The reviewer stays idle while any build thread is running.** A batch starts only when every build thread has finished (or the project owner says go). One PR being reported ready is not a reason to start.
+- **Each piece of work has exactly one owner thread.** When work moves to a new thread, the old owner confirms it has stopped before the new one starts, so two threads never build the same thing.
+- **Name PRs and merge commits in plain words.** A PR title says what is in it ("New part models, robot fixes and 50-bot cap"), never a thread id or branch name. When merging, set the merge commit title to that same text so `main` history doesn't read "Merge pull request #N from <branch>". Use a descriptive branch name when the session may push one, and never rename or delete a branch an open PR uses.
 - Keep a backlog of deferred items. Never silently drop an unfinished item. When you ship one, update the backlog entry.
 - When a result says what changed, say it in plain player terms first, then the technical detail.
 
@@ -105,6 +108,7 @@ These are decisions, not suggestions. Don't undo them. Change one only if the ow
 - Fame is a kept rank that unlocks things. Selling and cracking crates happen in the hub.
 
 **Look and feel**
+- **Part models:** the 240 catalog parts are GLB models in `art/robots/` (`<id>.glb`, `_lod1`, `_lod2`), on by default via `scripts/robot/part_models.gd`. The code-built parts are the fallback (`--code-parts`, `SCRAPLINE_CODE_PARTS=1`). A new part needs its three GLBs; `tests/part_models_test.tscn` checks every id. Rig data (`rig_role` in glTF extras) drives legs, wheels, treads, weapon slides, jaws and saw chains. Details: `docs/part-models-trial.md`.
 - **Every asset gets real detail** (hinges, latches, labels, wear, distinct silhouettes), not plain boxes. Every surface and part uses **varied materials** from the shared families, not one grime texture. Use `SurfaceMats.family(...)`, `SurfaceMats.detail_family`, `RobotBuilder.make_mat`. New map code must pick a family. Opt a mesh out of the auto surface pass with meta `no_auto_surface`.
 - Reuse the shared visual helpers instead of re-rolling: `PostFX`, `SurfaceMats`, `MeshKit.bevel_box`, `VfxKit`, `RobotAnim`, `PartLooks`, `TierStyle`.
 - **Signs:** build board lettering with `SignKit.on_board(...)` in `scripts/visual/sign_kit.gd`. Text must fit and face the board, single-sided, never billboarded. Signs must never be blocked by posts, pipes or lamps. `tests/sign_test.tscn` checks it. Keep walkways clear of decor.

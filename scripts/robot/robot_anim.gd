@@ -38,6 +38,11 @@ var bobbers: Array = []   # Node3D
 var flames: Array = []    # MeshInstance3D
 var spinners: Array = []  # {node, axis, speed}
 var pulses: Array = []    # MeshInstance3D (emissive)
+var belts: Array = []     # {mi, per_m}: GLB tread belt meshes (vertex shader, see PartModels)
+var strokes: Array = []   # {node, rest, axis, travel, ret, slot, k}: GLB weapon bolts / slides / punches
+var jaws: Array = []      # {node, rest, axis, bend, ret, slot, k}: GLB grabbing jaws
+var chains: Array = []    # {node, shoes, pos, rot, slot, k, phase, speed, boost, decay}: GLB chainsaw chains
+var steers: Array = []    # {node, rest, axis, limit, rate, front, angle}: GLB wheel axles that steer
 
 # --- C54 combat body language (see header)
 const AIM_RATE := 8.0
@@ -154,6 +159,9 @@ var _swings := 0
 var _scan := Vector2.ZERO          # x = yaw, y = pitch of an idle look-around
 var _scan_want := Vector2.ZERO
 var _scan_timer := 2.0
+var _belt_t := 0.0
+var _steer_yaw := 0.0
+var _steer_rate := 0.0
 
 
 ## Every node the gait, spin, flame and pulse code poses or reads each frame.
@@ -210,7 +218,13 @@ func _process(delta: float) -> void:
 	for w in wheels:
 		if not is_instance_valid(w["node"]):
 			continue
-		(w["node"] as Node3D).rotate_x(-_speed * delta / maxf(0.05, float(w["radius"])))
+		(w["node"] as Node3D).rotate_x(-_speed * delta * float(w.get("dir", 1.0)) / maxf(0.05, float(w["radius"])))
+	_part_rig(delta)
+	if not belts.is_empty():
+		_belt_t += _speed * delta
+		for b in belts:
+			if is_instance_valid(b["mi"]):
+				(b["mi"] as MeshInstance3D).set_instance_shader_parameter("offset", _belt_t * float(b["per_m"]))
 	var stride := clampf(abs_speed / 5.0, 0.0, 1.0)
 	# Stride-matched: the gait clock runs so a planted foot keeps pace with
 	# the ground (capped for very fast bots).
@@ -328,7 +342,7 @@ func _aim_target() -> Variant:
 		var p: Variant = _bot.get("last_aim_point")
 		return p if p is Vector3 and p != Vector3.ZERO else null
 	var t: Variant = _bot.get("target")
-	if not (t is Robot) or not is_instance_valid(t) or (t as Robot).dead:
+	if t == null or not is_instance_valid(t) or not (t is Robot) or (t as Robot).dead:  # valid first: `is` on a freed instance errors
 		return null
 	var brain: Variant = _bot.get("brain")
 	if brain is RefCounted and (brain as RefCounted).has_method("is_aware"):
@@ -429,12 +443,23 @@ func _combat_step(delta: float) -> void:
 			_pose(_pv_arm_l, Vector3(_arm_pitch.x, _arm_yaw.x, 0) * _aim_w + Vector3(lean.x + _kick_p.x, _kick_y.x, lean.y))
 		if _pv_arm_r:
 			_pose(_pv_arm_r, Vector3(_arm_pitch.y, _arm_yaw.y, 0) * _aim_w + Vector3(lean.x + _kick_p.y, _kick_y.y, lean.y))
-	# --- whole-body flinch about the feet
-	if _tilt.length_squared() > 0.000002 or _drop > 0.001 or absf(_tilt_v.x) + absf(_tilt_v.y) > 0.001:
-		root.transform = Transform3D(Basis.from_euler(Vector3(_tilt.x, 0, _tilt.y)), Vector3(0, -_drop, 0)) * _root_rest
+	# --- whole-body flinch about the feet, on top of the ground tilt
+	var ground_moved := _ground_tilt_step(delta)
+	var flinching := _tilt.length_squared() > 0.000002 or _drop > 0.001 or absf(_tilt_v.x) + absf(_tilt_v.y) > 0.001
+	var grounded := _ground_tilt.length_squared() > GROUND_TILT_EPS * GROUND_TILT_EPS
+	if flinching or grounded:
+		if flinching or ground_moved or not _body_live:
+			_capture_rest()   # no-op while the body is posed; keeps a post-setup scale
+			var lean_b := Basis.from_euler(Vector3(_ground_tilt.x, 0, _ground_tilt.y))
+			if flinching:
+				lean_b = lean_b * Basis.from_euler(Vector3(_tilt.x, 0, _tilt.y))
+			root.transform = Transform3D(lean_b, Vector3(0, -_drop, 0)) * _root_rest
+		if ground_moved or not _body_live:
+			_tilt_hitboxes(Basis.from_euler(Vector3(_ground_tilt.x, 0, _ground_tilt.y)))
 		_body_live = true
 	elif _body_live:
 		root.transform = _root_rest
+		_tilt_hitboxes(Basis.IDENTITY)
 		_body_live = false
 	# --- knees give a little while the body drops
 	if _drop > 0.001:
@@ -442,6 +467,66 @@ func _combat_step(delta: float) -> void:
 			if String(h["kind"]) == "biped" and is_instance_valid(h["hip"]):
 				(h["hip"] as Node3D).rotation.x += _drop * 2.5
 				(h["knee"] as Node3D).rotation.x -= _drop * 5.0
+
+
+## Ground tilt (Tyler 12-23: wheels stuck up in the air on a hill). The body
+## pitches and rolls to the floor normal under the robot, so the running gear
+## lies on a slope instead of the front wheels digging in and the back ones
+## hanging. Wheels and treads follow it fully, legs less (feet swing on their
+## own), hover and jet bodies a little. Reads the physics floor normal, so
+## it costs nothing extra per bot; far bots skip it with the rest of _process
+## (FAR) and asleep ones with sync_extras.
+const GROUND_TILT_RATE := 9.0      # smoothing (1/s): follows a slope, ignores mesh facets
+const GROUND_TILT_MAX := 0.6       # rad, about 34 degrees
+const GROUND_TILT_EPS := 0.002     # rad, below this the body counts as level
+const GROUND_TILT_AIR := 0.3       # seconds airborne before the body levels out
+const TILT_GAIN_ROLLING := 1.0
+const TILT_GAIN_LEGS := 0.7
+const TILT_GAIN_HOVER := 0.4
+var _ground_tilt := Vector2.ZERO   # x = pitch, y = roll (rad), robot-local
+var _tilt_gain := -1.0             # < 0 until worked out from the rig
+var _air_t := 0.0
+
+
+## Eases `_ground_tilt` toward the slope under the robot; true if it changed.
+func _ground_tilt_step(delta: float) -> bool:
+	if _bot == null:
+		return false
+	if _tilt_gain < 0.0:
+		if not hips.is_empty():
+			_tilt_gain = TILT_GAIN_LEGS
+		elif not bobbers.is_empty():
+			_tilt_gain = TILT_GAIN_HOVER
+		else:
+			_tilt_gain = TILT_GAIN_ROLLING if not wheels.is_empty() else 0.0
+	if _tilt_gain <= 0.0:
+		return false
+	var target := _ground_tilt
+	if _bot.is_on_floor():
+		_air_t = 0.0
+		var n := _bot.global_basis.orthonormalized().inverse() * _bot.get_floor_normal()
+		target = Vector2(atan2(n.z, n.y), -asin(clampf(n.x, -1.0, 1.0))) * _tilt_gain
+		target = target.clamp(Vector2.ONE * -GROUND_TILT_MAX, Vector2.ONE * GROUND_TILT_MAX)
+	else:
+		_air_t += delta
+		if _air_t > GROUND_TILT_AIR:
+			target = Vector2.ZERO   # in the air: level out slowly
+	var next := _ground_tilt.lerp(target, 1.0 - exp(-GROUND_TILT_RATE * delta))
+	if next.distance_to(_ground_tilt) < 0.0002:
+		return false
+	_ground_tilt = next
+	return true
+
+
+## The part hitboxes hang off the Robot, not the visual root, so they take the
+## ground tilt too (about the same point, the feet) or shots at a tilted head
+## or core would miss the parts you see.
+func _tilt_hitboxes(b: Basis) -> void:
+	if _bot == null:
+		return
+	for a in _bot.hitboxes:
+		if is_instance_valid(a):
+			(a as Node3D).basis = b
 
 
 ## rest rotation + aim offset + the hit jolt when this pivot took the hit.
@@ -513,6 +598,7 @@ func _on_bot_died(_r: Robot) -> void:
 	if _topple_t >= 0.0:
 		return
 	_capture_rest()
+	_tilt_hitboxes(Basis.IDENTITY)   # a wreck's hitboxes sit upright, as they always did
 	# Robot.die() (and CompanionRobot's) gives the visual root a random
 	# pitch/roll death tilt for bodies nobody animates. The topple is this
 	# body's death pose, so keep only the rest scale: baked into the rest, that
@@ -550,6 +636,8 @@ func _on_bot_died(_r: Robot) -> void:
 ## The robot's body collider size (what the wreck lies as).
 func _body_size() -> Vector3:
 	var cs := _body_shape()
+	if cs and cs.has_meta("body_size"):
+		return (cs.get_meta("body_size") as Vector3) * cs.scale
 	if cs and cs.shape is BoxShape3D:
 		return (cs.shape as BoxShape3D).size * cs.scale
 	return Vector3(1.6, 2.0, 1.4)
@@ -840,7 +928,10 @@ func _arm_follow(pv: Node3D, i: int, pivot: Vector3, bob: Vector3, bb: Basis) ->
 ## rock the body back a touch), melee arms sweep an arc with a torso twist;
 ## every third swing is an overhead chop. Visual only.
 func weapon_kick(slot: String, depth: float, melee: bool) -> void:
-	if _bot == null or _topple_t >= 0.0 or not _near:
+	if _bot == null or _topple_t >= 0.0:
+		return
+	_part_fired(slot)
+	if not _near:
 		return
 	var i := 0 if slot == "weapon_l" else 1
 	var s := _motion_scale()
@@ -875,3 +966,62 @@ func weapon_kick(slot: String, depth: float, melee: bool) -> void:
 	_kick_pv[i] += pitch_v
 	_kick_y[i] += yaw
 	_kick_yv[i] += yaw_v
+
+
+# ---------------------------------------------------------- GLB part rig
+## A weapon fired: its bolt / slide / punch kicks back, jaws snap, the chain
+## speeds up. Visual only (PartModels binds these from the models' rig data).
+func _part_fired(slot: String) -> void:
+	for lst in [strokes, jaws, chains]:
+		for e in lst:
+			if String(e["slot"]) == slot:
+				e["k"] = 1.0
+
+
+func _part_rig(delta: float) -> void:
+	for e in strokes:
+		if not is_instance_valid(e["node"]):
+			continue
+		var k: float = e["k"]
+		if k > 0.0 or (e["node"] as Node3D).position != e["rest"]:
+			# return_speed is how much of the stroke comes back per 1/8 s
+			e["k"] = maxf(0.0, k - delta * float(e["ret"]) * 8.0)
+			(e["node"] as Node3D).position = (e["rest"] as Vector3) + (e["axis"] as Vector3) * float(e["travel"]) * float(e["k"])
+	for e in jaws:
+		if not is_instance_valid(e["node"]):
+			continue
+		var k: float = e["k"]
+		if k > 0.0:
+			e["k"] = maxf(0.0, k - delta * float(e["ret"]))
+			(e["node"] as Node3D).basis = (e["rest"] as Basis) * Basis(e["axis"], float(e["bend"]) * sin(PI * float(e["k"])))
+		elif (e["node"] as Node3D).basis != e["rest"]:
+			(e["node"] as Node3D).basis = e["rest"]
+	for c in chains:
+		if not is_instance_valid(c["node"]):
+			continue
+		c["k"] = maxf(0.0, float(c["k"]) - delta * float(c["decay"]))
+		c["phase"] = fposmod(float(c["phase"]) + delta * (float(c["speed"]) + float(c["boost"]) * float(c["k"])), 1.0)
+		var shoes: Array = c["shoes"]
+		var n := shoes.size()
+		var ph := float(c["phase"]) * n
+		var f := int(floor(ph))
+		var t := ph - f
+		var pos: PackedVector3Array = c["pos"]
+		var rot: Array = c["rot"]
+		for i in n:
+			var a := (i + f) % n
+			var b := (a + 1) % n
+			var sh := shoes[i] as Node3D
+			sh.position = pos[a].lerp(pos[b], t)
+			sh.basis = Basis((rot[a] as Quaternion).slerp(rot[b], t))
+	if not steers.is_empty():
+		var yaw := atan2(root.global_transform.basis.z.x, root.global_transform.basis.z.z)
+		var rate := wrapf(yaw - _steer_yaw, -PI, PI) / maxf(delta, 0.0001)
+		_steer_yaw = yaw
+		_steer_rate = lerpf(_steer_rate, clampf(rate, -3.0, 3.0), clampf(delta * 6.0, 0.0, 1.0))
+		for e in steers:
+			if not is_instance_valid(e["node"]):
+				continue
+			var want := clampf(_steer_rate * 0.5, -float(e["limit"]), float(e["limit"])) if bool(e["front"]) else 0.0
+			e["angle"] = lerpf(float(e["angle"]), want, clampf(delta * float(e["rate"]), 0.0, 1.0))
+			(e["node"] as Node3D).basis = (e["rest"] as Basis) * Basis(e["axis"], float(e["angle"]))

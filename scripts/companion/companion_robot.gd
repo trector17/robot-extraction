@@ -109,6 +109,10 @@ static func _scale_shape(cs: CollisionShape3D, s: float) -> void:
 		var sp := (cs.shape as SphereShape3D).duplicate() as SphereShape3D
 		sp.radius *= s
 		cs.shape = sp
+	elif cs.shape is ConvexPolygonShape3D:
+		cs.scale *= s   # the tapered foot under the body box (Robot._add_body_colliders)
+	if cs.has_meta("body_size"):
+		cs.set_meta("body_size", (cs.get_meta("body_size") as Vector3) * s)
 
 
 func _ready() -> void:

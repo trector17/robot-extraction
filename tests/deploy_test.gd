@@ -60,6 +60,7 @@ func _teleport(w: DeployWorld, pos: Vector3) -> void:
 
 func _run() -> void:
 	print("== Deployment test ==")
+	EnemyDirector.cap_force_off = true   # this suite counts the whole roster (the live cap has its own test)
 	GameState.save_path = "user://deploy_test_save.json"
 	GameState.new_game()
 	GameState.deploying_junk = false

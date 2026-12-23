@@ -35,7 +35,7 @@ static func build(v: Node3D, kind: String, size: Vector3, color: Color, seed: in
 		"weapon_locker": _locker(v, size, color, rng, out, true)
 		"server_rack": _server_rack(v, size, color, rng, out)
 		"safe": _safe(v, size, color, rng, out, false)
-		"foundry_strongbox": _safe(v, size, color, rng, out, true)
+		"foundry_strongbox", "payroll_strongbox", "hull_strongbox": _safe(v, size, color, rng, out, true)
 		"scrap_heap": _scrap_heap(v, size, color, rng)
 		"parts_bin": _parts_bin(v, size, color, rng)
 		"cash_register": _cash_register(v, size, color, rng, out)

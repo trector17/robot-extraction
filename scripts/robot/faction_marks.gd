@@ -120,16 +120,21 @@ static func _recolor_friendly_glows(visual_root: Node3D, col: Color) -> void:
 		var pv := visual_root.get_node_or_null(pname)
 		if pv == null:
 			continue
-		for n in pv.find_children("*", "MeshInstance3D", true, false):
-			var mi := n as MeshInstance3D
-			var m := mi.material_override as StandardMaterial3D
-			if m == null or not m.emission_enabled:
-				continue
-			if not (is_friendly_hue(m.emission) or m.emission.is_equal_approx(RobotBuilder.EYE_ENEMY)):
-				continue
-			m.emission = col
-			m.albedo_color = col
-			mi.set_meta("base_color", col)
+		recolor_tree(pv, col)
+
+
+## The recolour for one subtree (a part model that PartLod swapped in later).
+static func recolor_tree(root: Node, col: Color) -> void:
+	for n in root.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		var m := mi.material_override as StandardMaterial3D
+		if m == null or not m.emission_enabled:
+			continue
+		if not (is_friendly_hue(m.emission) or m.emission.is_equal_approx(RobotBuilder.EYE_ENEMY)):
+			continue
+		m.emission = col
+		m.albedo_color = col
+		mi.set_meta("base_color", col)
 
 
 static func is_friendly_hue(c: Color) -> bool:

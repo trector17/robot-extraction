@@ -341,9 +341,33 @@ func _underground(w: DeployWorld, b: Biome) -> void:
 	var pl := w.player
 	var hp0 := float(pl.parts["chassis"]["hp"])
 	b._telegraph(pl.global_position, 0.3, 4.0, 20.0, "Rockfall", "rock")
-	await _secs(3.6)
+	for i in 40:  # rocks land on the physics clock: wait for them, not for wall time
+		if b.pending.is_empty():
+			break
+		await _secs(0.5)
 	check(b.pending.is_empty(), "tremor: every rock has landed")
 	check(float(pl.parts["chassis"]["hp"]) < hp0, "tremor: a rock on the marker damages the bot (%.0f -> %.0f)" % [hp0, float(pl.parts["chassis"]["hp"])])
+	# Playtest 3 (P3-5): the first rock is aimed at the pilot and the warning is long enough to walk away
+	var tc: Dictionary = b.cond["tremor"]
+	check(float(tc.get("warn", 0.0)) >= 2.0 and float(tc.get("aim_reach", 0.0)) > 0.0, "tremor: warning of 2 s or more, first rock aimed at the pilot")
+	for s in pl.parts:
+		pl.parts[s]["hp"] = pl.parts[s]["max_hp"]
+	var hp_still := HpSum.total_hp(pl)
+	b.pending.clear()
+	var aimed := b._near_player(30.0, true, float(tc["radius"]) * float(tc["aim_reach"]))
+	check(Vector2(aimed.x - pl.global_position.x, aimed.z - pl.global_position.z).length() <= float(tc["radius"]) * float(tc["aim_reach"]) + 0.01, "tremor: the aimed rock lands inside its blast radius of the pilot")
+	b._telegraph(aimed, float(tc["warn"]), float(tc["radius"]), float(tc["damage"]), "Rockfall", "rock")
+	await _secs(float(tc["warn"]) + 0.6)
+	var hp_after := HpSum.total_hp(pl)
+	check(hp_still - hp_after >= float(tc["damage"]) * 0.7, "tremor: standing in the aimed marker costs most of a rock (%.0f hp)" % (hp_still - hp_after))
+	for s in pl.parts:
+		pl.parts[s]["hp"] = pl.parts[s]["max_hp"]
+	var away := pl.global_position
+	b._telegraph(aimed, float(tc["warn"]), float(tc["radius"]), float(tc["damage"]), "Rockfall", "rock")
+	pl.global_position = away + Vector3(12.0, 0.0, 0.0)
+	await _secs(float(tc["warn"]) + 0.6)
+	check(HpSum.total_hp(pl) >= hp_still - 0.1, "tremor: walking off the marker during the warning costs nothing")
+	pl.global_position = away
 	# power flicker
 	b.fire("flicker")
 	var dipped := false
@@ -382,6 +406,23 @@ func _lunar(w: DeployWorld, b: Biome) -> void:
 	# meteor shower
 	b.fire("meteors")
 	check(b.pending.size() >= 5, "meteors: %d impacts telegraphed" % b.pending.size())
+	# Playtest 3 (P3-5): the first meteor is aimed at the pilot, with a warning long enough to leave
+	var mc: Dictionary = b.cond["meteors"]
+	check(float(mc.get("warn", 0.0)) >= 2.5 and float(mc.get("aim_reach", 0.0)) > 0.0 and float(mc.get("damage", 0.0)) >= 50.0, "meteors: 2.5 s or more of warning, aimed first strike, a hit that matters (%.0f)" % float(mc.get("damage", 0.0)))
+	for e in b.pending:
+		if is_instance_valid(e["marker"]):
+			(e["marker"] as Node).queue_free()
+		if is_instance_valid(e["body"]):
+			(e["body"] as Node).queue_free()
+	b.pending.clear()
+	var mp := w.player
+	for sl in mp.parts:
+		mp.parts[sl]["hp"] = mp.parts[sl]["max_hp"]
+	var m_hp0 := HpSum.total_hp(mp)
+	var m_at := b._near_player(55.0, true, float(mc["radius"]) * float(mc["aim_reach"]))
+	b._telegraph(m_at, 0.5, float(mc["radius"]), float(mc["damage"]), "Meteor strike", "meteor")
+	await _secs(1.2)
+	check(m_hp0 - HpSum.total_hp(mp) >= float(mc["damage"]) * 0.6, "meteors: standing under the aimed strike costs a real chunk (%.0f hp)" % (m_hp0 - HpSum.total_hp(mp)))
 	# solar flare: heats a bot in the open, not one in a shelter
 	b.cond["flare"]["warn"] = 0.2
 	b.cond["flare"]["seconds"] = 2.0
@@ -395,3 +436,13 @@ func _lunar(w: DeployWorld, b: Biome) -> void:
 	check(not shelters.is_empty() and b.sheltered(shelters[0]["pos"]), "flare: hulls and domes are shelter")
 	await _secs(3.5)
 	check(not b.flare_active(), "flare: passes")
+
+
+## Total hp of a robot's parts (hazard checks).
+class HpSum:
+	static func total_hp(r: Robot) -> float:
+		var t := 0.0
+		for slot in r.parts:
+			if not bool(r.parts[slot].get("destroyed", false)):
+				t += float(r.parts[slot]["hp"])
+		return t

@@ -60,7 +60,19 @@ The 3-piece totals match the old single 3-piece bonus, so existing 3-piece build
 
 89 player parts: 39 weapons, 15 AI chips, 13 locomotion, 12 cores, 10 chassis, across tiers Junk to Mystic. Weapons cover rifles, chainguns, shotguns, railguns, cannons, rocket and missile pods, flamers, plasma, tesla, lasers and beam cutters, plus blades, cleavers, saws, chainsaws, drills, hammers, maces, fists, piston rams, claws and shock prods. Each has its own placeholder model.
 
-Combat reads only `kind`, `dmg_type`, `damage`, `fire_rate`, `range`, `heat`, `spread`. Fields such as `special` (burn, splash, chain, pierce, emp), `splash_radius` and `chain` are written for the Mechanics thread to implement later.
+Combat reads `kind`, `dmg_type`, `damage`, `fire_rate`, `range`, `heat`, `spread`, `model` and the `special` fields below (data/mechanics/weapons.json `specials`, code in `scripts/combat/projectile.gd` `apply_special`, `weapon_system.gd`, `combat_status.gd`, `special_fx.gd`). All of them work for the pilot, raid enemies and Ring bouts you pilot; the Ring's simulated bouts (`arena_sim.gd`) model pierce, shred and emp.
+
+| special | what it does | per-part knobs |
+|---|---|---|
+| `burn` | ignites the target (heat and a small damage over time) | |
+| `stagger` | short stun (charge weapons stagger on a full swing anyway) | |
+| `splash` | the shell's blast, sized by `splash_radius` | `splash_radius` |
+| `pierce` | the shot carries on after a hit and strikes up to `pierce` more parts in its line (the same bot's other parts, then the next bot), each half as hard as the last. Walls and wrecks stop it. Hitscan rails and the Duskbore shell | `pierce` (extra parts) |
+| `chain` | a beam hit forks to up to `chain` other live hostile bots within 6 m with a clear line, nearest first, each arc half the hit and 20% weaker per jump. One-on-one it only does the beam. Never forks to friendlies or wrecks | `chain` (jumps) |
+| `shred` | each hit strips armour: +`shred_pct` % damage taken per stack, 5 stacks, 4 s after the last. Beams and saws add one stack per 0.4 s | `shred_pct` |
+| `emp` | jams the target's weapons for 1 s (it can still move) and adds 10 heat, then it is immune for 2 s so a prod can't lock a bot out for good | |
+
+The player sees it too: pierce leaves sparks and a crack at each part, chain draws extra arcs, shred throws shavings, an EMP'd bot crackles while jammed, and when the pilot's own bot is jammed the heat readout says `EMP: WEAPONS JAMMED`. Sounds are `fx_pierce`, `fx_chain`, `fx_shred`, `fx_emp` (`sound_synth_extra.gd`). Test: `tests/weapon_specials_test.tscn`.
 
 ## 5b. Body and head variety (Tyler, 2026-12-12)
 
@@ -137,4 +149,3 @@ Parts flagged `companion_only` are internal to the companion and should be skipp
 - Credits as a repair/research currency (waiting for the economy).
 - Red Yard death rules for instances (unprotected equipped parts going into the wreck): Deployment thread.
 - Chip `behaviour` driving the arena AI: Overworld/arena thread, using RuleEngine.
-- Combat effects for `special` fields: Mechanics thread.

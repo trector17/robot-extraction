@@ -306,6 +306,7 @@ func odds_needed() -> Array:
 		var cands := ArenaRivals.bracket(pool, ArenaRivals.weight_class(GameState.loadout), player_elo(), GameState.loadout, FameRank.champions_open(), FameRank.rival_max_tier())
 		for i in cands.slice(0, ArenaRivals.BRACKET_SIZE + 3):
 			out.append([int(i), BRACKET_FIGHTS])
+			out.append([int(i), ODDS_FIGHTS])   # bracket_purses() reads the full-count line of each rival
 	return out
 
 

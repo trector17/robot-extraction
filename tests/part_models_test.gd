@@ -7,6 +7,14 @@ var checks := 0
 var failed := 0
 
 
+class PartLodArena extends Node3D:
+	func log_msg(_t: String) -> void:
+		pass
+
+	func spawn_part_pickup(_id: String, _pos: Vector3, _inst: Dictionary = {}) -> void:
+		pass
+
+
 func check(cond: bool, what: String) -> void:
 	checks += 1
 	if cond:
@@ -197,6 +205,66 @@ func _run() -> void:
 	await get_tree().process_frame
 	check(wa.strokes.size() == n_strokes and wa.chains.size() == n_chains, "weapon rig survives distance swaps (%d/%d bolts, %d/%d chains)" % [wa.strokes.size(), n_strokes, wa.chains.size(), n_chains])
 	check(wa.strokes.all(func(e): return is_instance_valid(e["node"])), "no stale weapon rig nodes after swaps")
+
+	# PartLod swaps and the things that live on the models (Codex review of PR 263).
+	var arena := PartLodArena.new()
+	add_child(arena)
+	var elo := {"chassis": "brawler_hull", "head": "marksman_eye", "legs": "skimmer_skirt", "weapon_l": "scrap_rifle", "weapon_r": "ion_laser", "core": "reactor_core"}
+	var bot := EnemyRobot.new()
+	bot.display_name = "Lod Probe"
+	PartModels.auto_lod = true
+	bot.setup(elo, "enemy")
+	arena.add_child(bot)
+	await get_tree().process_frame
+	var plod := bot.visual_root.get_node_or_null("PartLod") as PartLod
+	if plod == null:   # EnemyRobot only starts distance models when it may bake; attach by hand
+		plod = PartLod.attach(bot.visual_root, 0)
+	check(plod != null, "the probe robot has a PartLod")
+	# 1. Hostile glow colour survives a swap to the other detail level.
+	var hostile_col: Color = FactionMarks.color_for(FactionMarks.faction_of(bot), bot)
+	plod.set_level(2)
+	plod.set_level(0)
+	await get_tree().process_frame
+	var cyan_left := 0
+	for mi in bot.visual_root.get_node("legs").find_children("*", "MeshInstance3D", true, false):
+		var gm := (mi as MeshInstance3D).material_override as StandardMaterial3D
+		if gm and gm.emission_enabled and FactionMarks.is_friendly_hue(gm.emission):
+			cyan_left += 1
+	check(cyan_left == 0, "hostile robot keeps no friendly-cyan lights after a detail swap (%d left)" % cyan_left)
+	var some_glow := false
+	for mi in bot.visual_root.get_node("legs").find_children("*", "MeshInstance3D", true, false):
+		var gm := (mi as MeshInstance3D).material_override as StandardMaterial3D
+		if gm and gm.emission_enabled and gm.emission.is_equal_approx(hostile_col):
+			some_glow = true
+	check(some_glow, "the hover skirt glow wears the faction colour after the swap")
+	# 2. A model under the arm-droop wrapper still swaps (and stays under it).
+	var arm := bot.visual_root.get_node("weapon_l") as Node3D
+	var wrap := Node3D.new()
+	wrap.name = DamageLook.DROOP_NODE
+	var kids := arm.get_children()
+	arm.add_child(wrap)
+	for k in kids:
+		k.reparent(wrap, false)
+	wrap.rotation.x = -0.3
+	plod.set_level(1)
+	await get_tree().process_frame
+	var under := wrap.find_children("*", "Node3D", true, false).filter(func(n): return n.has_meta("part_model"))
+	check(under.size() == 1 and int(under[0].get_meta("part_lod")) == 1, "a droop-wrapped arm model swaps under its wrapper")
+	check(is_equal_approx(wrap.rotation.x, -0.3), "the damage droop is kept")
+	check(arm.find_children("*", "Node3D", false, false).filter(func(n): return n.has_meta("part_model")).is_empty(), "no second model beside the wrapper")
+	# 3. A dead robot keeps its death pose: no swaps after death.
+	var knees := []
+	for h in (bot.visual_root.get_node("Anim") as RobotAnim).hips:
+		knees.append(h)
+	bot.dead = true
+	bot.died.emit(bot)
+	var before_ids := bot.visual_root.get_node("legs").find_children("*", "Node3D", true, false).filter(func(n): return n.has_meta("part_model")).map(func(n): return n.get_instance_id())
+	plod.set_level(2) if plod.is_processing() else null
+	check(not plod.is_processing(), "PartLod stops once the robot is dead")
+	var after_ids := bot.visual_root.get_node("legs").find_children("*", "Node3D", true, false).filter(func(n): return n.has_meta("part_model")).map(func(n): return n.get_instance_id())
+	check(before_ids == after_ids, "a wreck's legs are not swapped after death")
+	bot.queue_free()
+	arena.queue_free()
 
 	# Loose parts (pickups, inventory icons, shelves, codex): previews use the models too.
 	var bad := []

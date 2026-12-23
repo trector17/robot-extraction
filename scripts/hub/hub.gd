@@ -131,6 +131,14 @@ func _ready() -> void:
 	add_child(focus_cam)
 	_tick("pilot+camera", t0); t0 = Time.get_ticks_usec()
 	_load_modules()
+	# Optional external Blender art. No extra nodes or disk access by default.
+	for option in OS.get_cmdline_user_args():
+		if option.begins_with("--hub-art="):
+			var layer: Node3D = load("res://scripts/hub/visual/hub_district_art.gd").new()
+			add_child(layer)
+			if layer.install(self, option.trim_prefix("--hub-art=")) != OK:
+				layer.free()
+			break
 	t0 = Time.get_ticks_usec()
 	_trim_shadows.call_deferred()   # after the modules finish building
 	HubOcclusion.build.call_deferred(self)   # walls and shells hide what stands behind them

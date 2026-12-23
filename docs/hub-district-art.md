@@ -1,0 +1,77 @@
+# District art in the hub
+
+The game keeps its regular hub by default. To try the external Blender set in
+an ordinary game build, append `-- --hub-art="/absolute/path/to/models"` to the
+launcher command. Use a local directory containing only trusted review exports.
+An ordinary game still runs its normal progression and save systems. For a
+camera comparison without entering a game, use the separate stage below.
+
+Each district uses the existing room builders. The layer adds no colliders,
+interactive prompts, cameras, lights, AI routes or profile settings. The player
+keeps their own avatar. Pilot bystanders follow existing controllers with a
+1.16 m stride and retain the owners' visibility changes during camera focus.
+
+| Location | New art | Placement |
+| --- | --- | --- |
+| Plaza | `station_clock` | East and west lamp poles overlooking the square |
+| Base | `parts_case` | South wall beside the workshop |
+| Hangar | `bridge_hoist` | Suspended from the original crane rails |
+| Pilot Bay | `relay_bench`, `shift_tech`, `charge_post`, `grid_mechanic`, `link_chair`, `seated_pilot`, `pilot` | Service stations, occupied pod 05 and three walkers |
+| Ring Road | `speaker_stack`, `skewer_stand` | Live-screen stage corners and north grill |
+| The Ring | `ring_emblem`, `speaker_stack` | Gate wall and bracket-mounted PA boxes |
+| Neon Strip | `skewer_stand` | Spark Skewers, with a second cook |
+| Lucky Bolt | `casino_portal` | Exterior around the 4 m entrance |
+| Market Street | `food_truck` | Existing Grease Truck space, hatch facing the street |
+| Vendor Row | `vendor_rack` | Quartermaster display windows |
+| Arcade | `arcade_cabinet` | Two decorative cabinets, leaving all playable machines intact |
+
+Each stem needs `.glb`, `_lod1.glb` and `_lod2.glb`. The loader accepts the
+joined mesh exports from the Blender review pipeline, either self-contained or
+with packed `Textures/<sha256>.png` or `.jpg` images. It checks only the 17
+listed stems, with a 16 MiB per-file limit and a 192 MiB total input budget.
+A missing tier keeps its prop in the original style. Pod and seated pilot must
+both be available. Each gets its own pose cursor, sharing a ten-second clock.
+The game gives a free pod back to its original chair animation immediately.
+The meter inspection uses the planted segment of `Grid_Rounds` blended into
+`Off_Duty`. The technician keeps the radio. The two Pilot Bay workstations
+fade clear of the player capsule and spring arm in the live game.
+
+## Isolated headless checks
+
+Use Godot 4.8. The game autoloads run before any scene, so keep their entire
+data directory isolated. The review suppresses deferred settlement, the run
+log, daily job rolls, creator, arena ladder and active gameplay. It uses
+the same art component and placement anchors as the running game.
+
+```sh
+export XDG_DATA_HOME="$(mktemp -d)"
+godot --headless --path . --import
+godot --headless --path . res://tests/hub_district_review_test.tscn
+godot --headless --path . res://tests/hub_district_review_test.tscn -- --models="$MODELS"
+godot --headless --path . res://tests/pilot_appearance_test.tscn -- --models="$MODELS"
+```
+
+The first district check runs without GLBs. The second expects all 51 files.
+For a partial pack, run the standalone study directly. Select `--zone=plaza`
+or another ID from `Hub.ZONES`, `--view=0` or `1`, and a time in seconds.
+Add `--before` for the matched original or `--day` for a daylight check.
+In an offscreen graphics session, pass `--dir=/absolute/output` to save a frame.
+
+```sh
+godot --headless --path . res://tests/visual/hub_district_review.tscn -- \
+    --models="$MODELS" --zone=pilot_bay --view=2 --time=0
+```
+
+## Embedded review
+
+Add `res://tests/visual/hub_district_review.tscn` to a host and call
+`setup(models)`. It exposes `camera`, `hub`, `proposal`, `areas`,
+`asset_stems()`, `set_view(id, index)`, `set_proposed(bool)`, `set_night(bool)`
+and `seek(seconds)`. Only a standalone launch captures or quits. The first two
+views are endpoints of a camera move. Pilot Bay adds views 2 through 4 for
+meter, chair and visor. Ring Road adds the grill as view 2.
+Each area includes a global focus point and global camera transforms.
+The `DistrictAssets` child of the hub stores `district_id` and `review_asset`
+on each placement root, and `review_lod` on each imported mesh. Manual seeks
+sample every level. In the live hub distant mechanisms sleep and only levels
+near the current distance band update.

@@ -2,6 +2,28 @@
 
 This kit builds a source file for each new district prop. The Rustfield and hub branches own the model recipes and mounting dimensions. This branch owns the common machining tools, procedural finishes, rigging and source audit. Keep the generated art outside the game checkout.
 
+## Build all 31 models
+
+Run [produce.py](produce.py) from the rendering checkout. Use the Blender and Godot versions below. The output directory must be new and outside the checkouts. In an integrated checkout, omit both location arguments.
+
+```bash
+work="$(mktemp -d)"
+export XDG_DATA_HOME="$work/godot"
+python3 tools/blender/districts/produce.py \
+  --rustfield ../phase-3-rustfield --hub ../phase-4-hub \
+  --out "$work/production" --pack
+```
+
+Add `--dry-run` to check recipe paths and list the commands without starting either application. Use `--blender` and `--godot` for custom executable paths or set `BLENDER` and `GODOT`. Steps run sequentially with two Blender threads by default. Adjust with `--threads`.
+
+The build creates the earlier props and crew in dependency order, then checks both new catalogues over their full motion cycles. [review.py](../review.py) exports every source and imports its three distance levels in an isolated Godot project. It checks each required clip, including both halves of the pod animation. The original batching settings are preserved.
+
+- `sources/` contains 31 editable Blender files. The two `Audit-*.log` files beside this folder record the workshop checks.
+- `glb/` contains 93 self-contained GLBs and 31 inspection reports. Use this directory as `--models` for [viewer exports](../locations/DISTRICTS.md).
+- Optional `--pack` creates `Models/rustfield` and `Models/hub` with shared textures for the playable preview. Both sites must finish before this folder appears.
+
+A failed step names the affected recipe or export and leaves completed work for inspection. Choose a fresh output path to retry. To test the command sequence without running Blender or Godot, run `python3 -m unittest test_produce.py` in this directory.
+
 ## Rebuild a catalogue
 
 Use Blender 4.3 with NumPy and Pillow available to its Python interpreter, the bundled Barlow Condensed font in the rendering checkout, Python 3.10+ for the export tool and Godot 4.8 standard. The scripts were exercised on Blender 4.3.2. On systems where Blender has its own Python installation, check `import PIL, numpy` **in Blender** first. A catalogue is executable Python. Use a trusted checkout.

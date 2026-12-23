@@ -112,6 +112,17 @@ def stage(source: Path, root: Path, site: str, platform: str, extended: bool = F
         scripts = MOTION[site]
         files.extend(f"tests/visual/{name}.{ext}" for name in scripts for ext in ("gd", "gd.uid"))
         files.append(f"tests/visual/{scripts[0]}.tscn")
+        if site == "hub":
+            # F7 is optional on older F6-compatible commits. Never pick up
+            # working-tree files or silently package an incomplete scene.
+            timed = [f"tests/visual/timed_bay_review.{ext}" for ext in ("gd", "gd.uid", "tscn")]
+            tree = subprocess.run(["git", "-C", str(source), "ls-tree", "--name-only", "HEAD", "--", *timed],
+                                  check=True, capture_output=True, text=True)
+            committed = set(tree.stdout.splitlines())
+            if committed and committed != set(timed):
+                raise FileNotFoundError("Incomplete committed timed_bay_review scene")
+            if committed:
+                files.extend(timed)
     archive = root.parent / "resources.zip"
     if archive.exists() or archive.is_symlink():
         raise FileExistsError(archive)

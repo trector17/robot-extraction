@@ -30,11 +30,23 @@ func _ready() -> void:
 	session = args.get("--session", "plates")
 	focus = String(args.get("--focus", "")).split(",", false)
 	samples = int(args.get("--samples", 12))
+	if "--departure" in args:
+		var start := String(args["--departure"])
+		if location != "departure" or focus or not start.is_valid_float() or not is_finite(float(start)):
+			_fail("Use --departure only with the Departure study, without --focus.")
+			return
+		var choice := -1
+		if float(start) >= 0.0 and float(start) <= stage.CROSSING:
+			choice = DEPARTURES.find(roundi(float(start) * stage.HZ))
+		if choice < 0:
+			_fail("Choose a departure at 0, 6.483333333, 6.50, 10 or 14 seconds.")
+			return
+		focus = PackedStringArray([views[choice]])
 	if "--smaa" in OS.get_cmdline_user_args():
 		display.choose(DisplayMenu.FILTER + 2)
 	if "--original-walkers" in OS.get_cmdline_user_args():
-		if location != "traffic":
-			_fail("The walker comparison requires Bay traffic.")
+		if location not in CROWDS:
+			_fail("The walker comparison requires Bay traffic or Departure.")
 			return
 		stage.set_crowd(false)
 	for view in focus:
@@ -71,6 +83,7 @@ func _freeze() -> void:
 		"grid": stage.pose("Grid_Rounds", 4.25)
 		"pilot": stage.pose("Preflight", 1.5)
 		"route": stage.seek_route(stage.cue(views[index]))
+		"departure": stage.seek_route(5.0)
 		"traffic": stage.seek_route(2.75 if index == 0 else stage.cue(views[index]))
 		"drive": stage.seek_route(3.2 if index < 2 else stage.cue(views[index]))
 		"lift": stage.pose("Pallet_Lift", 1.10 if views[index] == "forks" else 4.75)
@@ -183,11 +196,13 @@ func _capture() -> void:
 			if samples < 2 or samples > 120:
 				_fail("Choose 2–120 samples.")
 				return
+			if (location in CROWDS or location == "drive") and focus.size() > 1:
+				_fail("Use one camera or departure for a motion sequence.")
+				return
+			if location == "departure" and focus:
+				_select(views.find(focus[0]))
 			var shot := CameraTake.new(stage, location, effects)
 			if location in ["drive", "traffic"] and focus:
-				if focus.size() != 1:
-					_fail("Use one camera for a motion sequence.")
-					return
 				stage.set_view(focus[0])
 			var total := int(CameraTake.FRAMES[location])
 			var count := samples if session == "samples" else total

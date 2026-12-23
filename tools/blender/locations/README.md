@@ -36,6 +36,7 @@ For the port, copy the RGBA `apron.png` mask from the ground generator too.
 | Hub | Link pod | link_chair, seated_pilot |
 | Rustfield | Pump drive | Reuses the pump house and the current starter robot |
 | Hub | Bay traffic | Reuses the walking cast plus three pilots sharing pilot_lod1 |
+| Hub | Departure | Reuses Bay traffic and the same room recording |
 
 Use `--extended` for the three static Rustfield studies and four hub studies.
 Use `--mechanisms` to include those studies plus the rigged lift and occupied
@@ -45,14 +46,16 @@ the proposal. Both scenes seek two separate ten-second clips from one clock,
 including at middle and far detail. Keep both sets of models in each site’s
 review folder.
 
-Use `--motion` for all eleven locations. It includes the machinery studies.
+Use `--motion` for the machinery and motion studies, up to twelve locations.
 The Rustfield build needs `pump_house_record`, `pump_house_drive`,
 `pump_house_chase` and `pump_house_playback` from the companion checkout.
 The build records two drives at 60 Hz in the disposable copy, verifies
 all 962 poses and keeps the compressed animation library in the viewer.
 The recorder and driver scripts are removed from that copy before export.
-The hub build needs `moving_bay_review` and `pilot_crowd_review`. No
-additional GLB export is required for either scene.
+The hub build needs `moving_bay_review` and `pilot_crowd_review`. It adds
+Departure when the hub commit also contains the `timed_bay_review` scene,
+script and UID. Earlier motion builds stop at Bay traffic. An incomplete
+Departure file set fails staging. No additional GLB export is required.
 
 The extended hub build also needs the colour study in
 `tests/visual/pilot_appearance.gd` from the hub checkout. Choose a checkout
@@ -106,8 +109,8 @@ the GPU. Also inspect the off-screen output before distributing a build.
 
 | Input | Action |
 | --- | --- |
-| Location name, F1–F6 or Tab | Jump to a location or advance to the next one. In the full build, F4 opens the lift in Rustfield and F5 opens the link pod in the hub. |
-| 1–5 | Change camera. The robot shot holds a fixed shoulder offset. The pilot views at the two stations show the current avatar. |
+| Location name, F1–F7 or Tab | Jump to a location or advance to the next one. In the full build, F4 opens the lift in Rustfield and F5 opens the link pod in the hub. |
+| 1–5 | Change camera or choose the start time in Departure. The robot shot holds a fixed shoulder offset. The pilot views at the two stations show the current avatar. |
 | Space | Compare the staged original and the proposal at the same camera position. The bay walk freezes when the original is shown. |
 | Graphics menu | Change quality, resolution or screen-space edge smoothing. The label shows the 3D pixel dimensions. Changing quality reloads the scene. |
 | K | Play the location’s camera take in 3D. Press it again or choose a numbered view to return. |
@@ -115,7 +118,7 @@ the GPU. Also inspect the off-screen output before distributing a build.
 | T | Switch Rustfield between 15:15 and 17:45 or toggle the hub's local lamps. |
 | G, X | Hide the port apron treatment or run the Old Foundry effects loop. Each is available only at its location. |
 | L | Cycle full, adaptive, middle and far detail. Adaptive uses 12 m and 32 m with a 0.5 m margin in each direction. |
-| Y | In Pilot, Bay walk, Bay traffic or Link pod, cycle orange, navy, moss and bone. The three additional looks use the character creator's skin, hair and jacket colours. |
+| Y | In Pilot, Bay walk, Bay traffic, Departure or Link pod, cycle orange, navy, moss and bone. The three additional looks use the character creator's skin, hair and jacket colours. |
 | C, P | Change the individual character's clip or pause and resume. P replays a finished crossing and also pauses active foundry effects. Camera 4 starts the mechanic's rounds. |
 | Left, Right, Home | Pause and step the action by 1/30 second in Pump drive and 1/24 second elsewhere, or rewind. |
 | M | Show or close the frame sample panel. |
@@ -135,6 +138,21 @@ pilots with the original bystanders. Watch the sweeper at 1.1 s from
 camera 3 and pause the follow view near 2.75 s for the pedestrian.
 The technician in teal keeps the radio. Y changes only the main pilot.
 
+**Pilot Bay F7 · Departure.** The pilot walks for 14 seconds. Choose a start
+on the room clock with 1–5. The walking time and pause state stay fixed
+when you switch. The top bar shows the selected start and lane. Press P
+midway through the walk, then alternate 2 and 3 to compare adjacent ticks
+of the 60 Hz room clock. C changes the three pedestrians, Y changes the
+pilot's suit and K replays the selected departure with the follow camera.
+
+| Key | Room start | Lane |
+| --- | --- | --- |
+| 1 | 0 s | West |
+| 2 | 6.483 s (tick 389) | West |
+| 3 | 6.50 s (tick 390) | East |
+| 4 | 10 s (default) | East |
+| 5 | 14 s | East |
+
 The same camera path drives both the recorder and live Tour. While touring,
 press **P** to pause or replay. Use the arrows to step by a frame or Home
 to rewind. Showing the original holds the same camera and time. Moving
@@ -143,7 +161,7 @@ Changing lights, view distance or jacket colour leaves the take running.
 
 Use a trailing `-- --gfx=medium` for a less demanding startup preset.
 Use `--location=port`, `foundry`, `annex`, `lift` or `drive` in Rustfield.
-Choose `relay`, `grid`, `pilot`, `route`, `pod` or `traffic` in Pilot Bay.
+Choose `relay`, `grid`, `pilot`, `route`, `pod`, `traffic` or `departure` in Pilot Bay.
 
 ### Measure on the target machine
 
@@ -183,7 +201,7 @@ Add `--mechanisms` to `prepare_capture.py` for the two machinery studies. Use
 (`hero,pilot,detail,mast,forks`). Use `--location=pod` for the chair,
 row, optics, switch and mast (`hero,aisle,visor,controls,hinge`).
 
-For the two extra motion scenes, give `prepare_capture.py` the options
+For motion scenes, give `prepare_capture.py` the options
 `--motion --models="$models"` when staging. Rustfield uses Godot to
 prepare the recording. Pass `--godot` if the binary is outside PATH.
 After importing the staged project, reuse the capture command above
@@ -195,6 +213,16 @@ with `--smaa` and the appropriate arguments after the separator.
 | Drone to headset | `--location=drive --session=motion --focus=switch` |
 | Moving pedestrians | `--location=traffic --session=motion --original-walkers` |
 | Passing pilots | `--location=traffic --session=motion` |
+| Last west departure | `--location=departure --session=motion --departure=6.483333333` |
+| First east departure | `--location=departure --session=motion --departure=6.50` |
+
+Departure records 336 frames at 24 fps. The capture option `--departure`
+selects one of the five room starts above, rounded to the nearest room
+tick. For a motion sequence the default is 10 seconds. Use
+`--original-walkers` for a matching take with the original pedestrians.
+For stills the capture pauses at five seconds into the walk. Omit the
+start to compare all five stills, or use `--focus=tick389,tick390` to
+compare the two lane choices. Use either `--departure` or `--focus` per run.
 
 Use `--session=samples` for a shorter framing check. For a fixed observer
 throughout the drive choose `--focus=approach`, `door` or `aisle`. For

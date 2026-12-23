@@ -13,15 +13,18 @@ const DARK := Color("10191f")
 const PAPER := Color("f4f1e8")
 const AQUA := Color("86e2d7")
 const Effects := preload("res://review/foundry_fx.gd")
-const ROUTES := ["route", "traffic", "drive"]
+const ROUTES := ["route", "traffic", "departure", "drive"]
+const CROWDS := ["traffic", "departure"]
+# Departure is a room-clock offset. Ticks 389 and 390 straddle the lane change.
+const DEPARTURES := [0, 389, 390, 600, 840]
 const SCENES := {
-	"traffic": "pilot_crowd_review", "drive": "pump_drive",
+	"traffic": "pilot_crowd_review", "departure": "timed_bay_review", "drive": "pump_drive",
 	"lift": "lift_field_review", "pod": "pod_field_review",
 	"port": "rustfield_field_review", "foundry": "foundry_field_review", "annex": "annex_field_review",
 	"relay": "hub_field_review", "grid": "grid_field_review", "pilot": "pilot_field_review", "route": "bay_route_review",
 }
 const NAMES := {
-	"traffic": "Bay traffic", "drive": "Pump drive",
+	"traffic": "Bay traffic", "departure": "Departure", "drive": "Pump drive",
 	"lift": "Pallet lift", "pod": "Link pod",
 	"port": "Container Port", "foundry": "Old Foundry", "annex": "Pump house",
 	"relay": "Pilot Bay", "grid": "Power service", "pilot": "Pilot", "route": "Bay walk",
@@ -83,7 +86,7 @@ func _ready() -> void:
 	if bay == ResourceLoader.exists(_scene("port")) or not OS.get_user_data_dir().get_file().begins_with("Scrapline Art Review"):
 		_fail("Open the separate location review package.")
 		return
-	for site in (["relay", "grid", "pilot", "route", "pod", "traffic"] if bay else ["port", "foundry", "annex", "lift", "drive"]):
+	for site in (["relay", "grid", "pilot", "route", "pod", "traffic", "departure"] if bay else ["port", "foundry", "annex", "lift", "drive"]):
 		if ResourceLoader.exists(_scene(site)):
 			locations.append(site)
 	var args := OS.get_cmdline_user_args()
@@ -192,6 +195,11 @@ func _setup_controls() -> void:
 			titles = ["Drone", "Headset", "Approach", "Door", "Aisle"]
 			required_models = 1
 			seconds = 0.0
+		"departure":
+			views = ["start0", "tick389", "tick390", "start10", "start14"]
+			titles = ["0 s", "6.483 s", "6.50 s", "10 s", "14 s"]
+			required_models = 5
+			seconds = 0.0
 		"route", "traffic":
 			views = ["follow", "relay", "grid", "aisle"]
 			titles = ["Follow", "Radio", "Charger", "Aisle"]
@@ -266,7 +274,7 @@ func _open(site: String) -> bool:
 		effects.hide()
 	if location == "traffic":
 		stage.set_traffic("pass")
-	if location in ["pilot", "route", "pod", "traffic"]:
+	if location in ["pilot", "route", "pod", "traffic", "departure"]:
 		var pilot_asset := "seated_pilot" if location == "pod" else "pilot"
 		appearance = load(APPEARANCE)
 		for group in distances.groups:
@@ -278,7 +286,7 @@ func _open(site: String) -> bool:
 	camera = stage.camera
 	lighting.set_enabled(tuned)
 	_build_ui()
-	_select(0)
+	_select(3 if location == "departure" else 0)
 	return true
 
 
@@ -412,9 +420,9 @@ func _build_ui() -> void:
 	buttons[KEY_K].tooltip_text = "Play the recorded camera path in 3D. Choose a camera to leave the tour."
 	_button(KEY_SPACE, "")
 	_button(KEY_T, "")
-	if clips.size() > 1 or location == "traffic":
+	if clips.size() > 1 or location in CROWDS:
 		_button(KEY_C, "")
-		if location == "traffic":
+		if location in CROWDS:
 			buttons[KEY_C].tooltip_text = "Swap the three background walkers at the current time"
 	_button(KEY_P, "")
 	_button(KEY_M, "M   Stats")
@@ -453,12 +461,15 @@ func _refresh() -> void:
 	buttons[KEY_L].text = "L   " + Distances.LABELS[distances.mode]
 	if bay:
 		light = "Bay" if alternate or (not proposed and location not in ["pilot", "pod"]) else "Task lights"
-		if location == "traffic":
+		if location in CROWDS:
 			buttons[KEY_C].text = "C   " + ("New crew" if stage.enabled else "Old crew")
 		elif buttons.has(KEY_C):
 			buttons[KEY_C].text = "C   " + clip.replace("_", " ")
-	status.text = "   /   %s   /   %s   /   %s" % ["NEW ASSETS" if proposed else "ORIGINAL",
-			"Tour" if take else ("Free camera" if moved else titles[index]), light]
+	var shot := "Tour" if take else ("Free camera" if moved else titles[index])
+	if location == "departure":
+		var lane := "West" if stage.departure_tick < stage.CHANGE_TICK else "East"
+		shot = "Start %s   %s" % [titles[index], lane] + ("   Tour" if take else ("   Free" if moved else ""))
+	status.text = "   /   %s   /   %s   /   %s" % ["NEW ASSETS" if proposed else "ORIGINAL", shot, light]
 	guidance.text = "Right-drag to look   /   Wheel to zoom   /   WASD to move   /   Q & E for height   /   F fullscreen   /   Esc exit"
 	if bay and views[index] == "player" and proposed and not moved:
 		guidance.text = "Your pilot wears orange.   " + ("The mechanic wears a white helmet." if location == "grid" else "The technician in teal carries a radio.")
@@ -468,6 +479,8 @@ func _refresh() -> void:
 		guidance.text = "Pilot in %s with a headset.   The technician in teal carries a radio.   The mechanic checks the charger." % _suit().to_lower()
 	if location == "traffic" and not moved and proposed:
 		guidance.text = "C changes the passing crew.   /   The technician in teal keeps the radio.   /   P pauses the walk."
+	if location == "departure" and not moved and proposed:
+		guidance.text = "1–5 change the start time.   /   2 and 3 are one room tick apart.   /   C swaps the crew.   /   P pauses the walk."
 	if location == "drive" and not moved and proposed:
 		guidance.text = "1 stays with the drone.   /   2 switches to the headset on approach.   /   P to pause   /   Home to rewind"
 	if take:
@@ -480,11 +493,12 @@ func _refresh() -> void:
 	buttons[KEY_SPACE].text = "Space   Show original" if proposed else "Space   Show new"
 	buttons[KEY_T].text = "T   Lighting" if bay else "T   Time"
 	for key in buttons:
-		var active: bool = (key == KEY_1 + index and not moved and not take) or (key == KEY_SPACE and proposed) or (key == KEY_M and meter.visible)
+		var selected: bool = key == KEY_1 + index and (location == "departure" or (not moved and not take))
+		var active: bool = selected or (key == KEY_SPACE and proposed) or (key == KEY_M and meter.visible)
 		if key == KEY_K:
 			buttons[key].disabled = not proposed and not take
 		elif key in [KEY_V, KEY_L, KEY_G, KEY_X, KEY_C, KEY_P, KEY_Y] or (key == KEY_T and bay):
-			buttons[key].disabled = not proposed or (take and key == KEY_C and location != "traffic")
+			buttons[key].disabled = not proposed or (take and key == KEY_C and location not in CROWDS)
 		active = active or (proposed and ((key == KEY_K and take) or (key == KEY_V and tuned) or (key == KEY_G and dressing)
 				or (key == KEY_X and effects.visible)))
 		buttons[key].add_theme_stylebox_override("normal", _style(AMBER if active else Color("293842"), 12, 6))
@@ -502,12 +516,18 @@ func _start_take() -> void:
 
 
 func _select(i: int) -> void:
-	# Match the clock when jumping between the two robot feeds.
+	# Keep the walk clock when changing room starts, just as the drive
+	# matches the two robot feeds to the same recorded instant.
 	var previous := 0 if take else index
-	var keep_time := location == "drive" and i != previous and i < 2 and previous < 2
+	var keep_time := location == "departure" or (location == "drive" and i != previous and i < 2 and previous < 2)
 	take = null
 	index = i
-	stage.set_view(views[i])
+	if location == "departure":
+		if stage.set_departure(DEPARTURES[i] / float(stage.HZ)) != OK:
+			_fail("Could not set the Pilot Bay departure time.")
+			return
+	else:
+		stage.set_view(views[i])
 	if location == "grid":
 		# Show the hand contact until playback. Rounds starts at the aisle entrance.
 		clip = "Grid_Rounds"
@@ -592,7 +612,7 @@ func _key(key: Key) -> void:
 				stage.weather.force("clear")
 			lighting.set_enabled(tuned and proposed)
 		KEY_C:
-			if location == "traffic":
+			if location in CROWDS:
 				stage.set_crowd(not stage.enabled)
 			elif clips.size() > 1:
 				playing = true
@@ -836,7 +856,43 @@ func _check_take() -> bool:
 	return take == null and not moved and (not effects or not effects.visible)
 
 
+func _check_departure() -> bool:
+	_key(KEY_HOME)
+	_key(KEY_P)
+	_advance(5.0)
+	_key(KEY_2)
+	if not playing or seconds != 5.0 or stage.departure_tick != 389 or not status.text.contains("West"):
+		return false
+	_key(KEY_P)
+	var west := camera.transform
+	var west_lane: Curve3D = stage.path
+	for i in DEPARTURES.size():
+		_key(KEY_1 + i)
+		if playing or seconds != 5.0 or stage.departure_tick != DEPARTURES[i]:
+			return false
+		if not is_equal_approx(stage.bay._t, seconds + DEPARTURES[i] / 60.0):
+			return false
+		if (stage.path == west_lane) != (i < 2) or (i >= 2 and camera.transform.is_equal_approx(west)):
+			return false
+	_key(KEY_3)
+	var east := camera.transform
+	_key(KEY_K)
+	_advance(5.0)
+	_key(KEY_P)
+	_key(KEY_C)
+	if not take or take.duration != 14.0 or playing or stage.enabled or stage.crowd.visible or not status.text.contains("East"):
+		return false
+	_key(KEY_C)
+	if not stage.crowd.visible or not camera.transform.is_equal_approx(east) or stage.departure_tick != 390:
+		return false
+	_key(KEY_K)
+	_key(KEY_2)
+	return not playing and seconds == 5.0 and camera.transform.is_equal_approx(west)
+
+
 func _check_motion() -> bool:
+	if location == "departure":
+		return _check_departure()
 	if location not in ["drive", "traffic"]:
 		return true
 	_select(0)
@@ -969,5 +1025,5 @@ func _check_stage() -> bool:
 	_key(KEY_H)
 	if location == "drive" and stage.invalid:
 		return false
-	print(site_name, " / ", views.size(), " cameras / ", count, " model sets")
+	print(site_name, " / ", views.size(), " starts / " if location == "departure" else " cameras / ", count, " model sets")
 	return not overlay.visible

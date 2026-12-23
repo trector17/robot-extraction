@@ -1,5 +1,6 @@
 """Exercise the viewer's disposable project boundary without generating a game build."""
 from pathlib import Path
+from subprocess import CompletedProcess
 import shutil
 import tempfile
 import unittest
@@ -135,6 +136,10 @@ class ExportTests(unittest.TestCase):
             other = "hub" if site == "rustfield" else "rustfield"
             def snapshot(args, **_kwargs):
                 included = args[args.index("--") + 1:]
+                if args[3] == "ls-tree":
+                    self.assertEqual(site, "hub")
+                    return CompletedProcess(args, 0, stdout="")
+                self.assertFalse(any("timed_bay_review" in path for path in included))
                 for key in review.MOTION[site]:
                     self.assertIn(f"tests/visual/{key}.gd", included)
                     self.assertIn(f"tests/visual/{key}.gd.uid", included)
@@ -155,6 +160,34 @@ class ExportTests(unittest.TestCase):
                 review.stage(self.source, game, site, "Linux", True, True, True)
             self.assertEqual((game / "tests/visual/pump_drive.tscn").exists(), site == "rustfield")
             self.assertFalse((game / "review/pump_tracks.res").exists())
+
+    def test_optional_departure_uses_the_committed_scene(self):
+        expected = ["tests/visual/timed_bay_review." + suffix for suffix in ("gd", "gd.uid", "tscn")]
+
+        def snapshot(args, **_kwargs):
+            self.assertIn("HEAD", args)
+            included = args[args.index("--") + 1:]
+            if args[3] == "ls-tree":
+                self.assertCountEqual(included, expected)
+                return CompletedProcess(args, 0, stdout="\n".join(committed))
+            self.assertEqual(args[3], "archive")
+            self.assertTrue(set(expected).issubset(included))
+            self.assertIn("tests/visual/pilot_crowd_review.tscn", included)
+            with zipfile.ZipFile(args[args.index("-o") + 1], "w") as archive:
+                for filename in ("project.godot", "export_presets.cfg"):
+                    archive.write(self.source / filename, filename)
+                for filename in included:
+                    if filename.startswith("tests/"):
+                        archive.writestr(filename, "test")
+
+        with patch.object(review.subprocess, "run", side_effect=snapshot):
+            committed = expected[:1]
+            with self.assertRaisesRegex(FileNotFoundError, "timed_bay_review"):
+                prepare(self.source, self.work / "partial", "hub", motion=True)
+            committed = expected
+            game = prepare(self.source, self.work / "timed", "hub", motion=True)
+        for filename in expected:
+            self.assertTrue((game / filename).is_file())
 
     def test_drive_tracks_and_recording_are_isolated(self):
         game = self.work / "stage"

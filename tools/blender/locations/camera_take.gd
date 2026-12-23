@@ -3,7 +3,7 @@ extends RefCounted
 ## Stage animation is manual. There is no second clock or physics dependency.
 
 const FRAMES := {"port": 144, "foundry": 144, "annex": 216, "relay": 144, "grid": 222, "pilot": 192, "route": 336,
-	"pod": 240, "lift": 240, "traffic": 336, "drive": 240}
+	"pod": 240, "lift": 240, "traffic": 336, "departure": 336, "drive": 240}
 const FPS := 24.0
 var stage: Variant
 var effects: Variant
@@ -117,5 +117,5 @@ func sample(elapsed: float) -> void:
 					stage.pose("Pallet_Lift", time)
 			camera.transform = start.interpolate_with(finish, weight)
 			camera.fov = lerpf(lens_start, lens_finish, weight)
-		"route", "traffic", "drive":
+		"route", "traffic", "departure", "drive":
 			stage.seek_route(time, true)

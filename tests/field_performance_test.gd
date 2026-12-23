@@ -80,6 +80,9 @@ func _run() -> void:
 	check(report.frames == 2 and report.seconds == 8.3 and report.p95_ms == 8225.0,
 		"a stall stays in the measured interval, including overshoot")
 	check(not report.has("mean_draws") and panel._counts.text.contains("unavailable"), "missing counters stay unreported")
+	check(panel._times.text.contains("Too few frames"), "a very short sample does not imply stable percentiles")
+	panel._show_stats({"fps": 0.1, "seconds": 10.0, "frames": 1, "p50_ms": 10000.0, "p95_ms": 10000.0}, true)
+	check(panel._speed.text.ends_with("1 frame"), "one long frame is identified in the report")
 	panel.toggle()
 	panel.toggle()
 	panel._stop()

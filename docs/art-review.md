@@ -79,3 +79,34 @@ The image totals sum the payloads of unique active texture resources. Sharing re
 Both `Radio_Check` and `Shift_Idle` preserved the 16-bone technician pose in this sequence. The distant technician variants use simplified untextured materials. Pose agreement alone cannot establish visual continuity. Check the clothing and equipment transitions in context before rollout.
 
 For a regression check without external files, run `godot --headless --path . res://tests/lod_review_test.tscn`. It generates textured surfaces and a moving rig in memory.
+
+## Compare lighting in a field review
+
+The optional [field lighting script](../tests/visual/field_lighting.gd) works with a frozen Container Port or Pilot Bay review in Forward+. Keep the props, camera, hour and pose fixed while comparing the light. No game scene loads this script.
+
+Call `attach` after the review stage has built its world, lamps and GLBs. Keep the study instance for the lifetime of the comparison. For example, a viewer can use the following code.
+
+```gdscript
+var study := preload("res://tests/visual/field_lighting.gd").new()
+
+func prepare_review(stage: Node3D, site: String) -> Error:
+    return study.attach(stage, site)  # "rustfield" or "hub"
+
+func show_lighting(active: bool) -> void:
+    study.set_enabled(active)
+```
+
+Attachment requires one descendant `WorldEnvironment` with an environment resource. It starts with the original lighting. Enabling the study applies a separate environment and adjusts the existing lights. Disabling it restores the original environment, light properties and per-surface material overrides. Turn it off before showing the unmodified game location, changing the hour or quality, or rebuilding a stage. The stage still controls prop visibility and animation.
+
+| Site | What to inspect |
+|---|---|
+| `rustfield` | The existing `Sun` still follows the chosen hour. Cooler fill brings out the forklift mast and pallet under the warm sun. Distance haze starts at 8 m so nearby stencils stay clear. |
+| `hub` | The existing lamps under `TaskLighting` balance warm overhead light with cool spill from the rack. Lower bloom keeps the inspection lamp from obscuring the panel and the helmet from glowing at the edges. |
+
+The study adds no lights or shadow maps. It uses the active preset's effects and tightens ambient occlusion where enabled. High and Ultra widen the existing shadow filters and use anisotropic sampling on eligible textured materials under `ReviewAssets` or `RelayStation`. The stage loader should supply mipmaps. The study reuses the textures and creates one temporary material per distinct source with linear mipmap filtering. This can cost extra texture samples, particularly at grazing angles. Ultra also gives the bay spotlight a finite size for softer shadows. Measure GPU timings on target hardware before adopting those settings in gameplay.
+
+Run the regression test without external scenes or models.
+
+```bash
+XDG_DATA_HOME="$(mktemp -d)" godot --headless --path . res://tests/field_lighting_test.tscn
+```

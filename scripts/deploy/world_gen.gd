@@ -1358,6 +1358,14 @@ class _Gen:
 		_dress_exterior(shell, rg, walls, type, w, d, h, t, col_wall, Transform3D(Basis(Vector3.UP, rot), center), zid)
 		shell.commit(bnode, mat_l, "Shell")
 		rg.commit(roof, mat_l, "RoofMesh")
+		# The roof stays up when you walk in (no see-through ceiling). It only
+		# blocks the camera, so shots and robots behave as before.
+		var roof_body := StaticBody3D.new()
+		roof_body.name = "RoofCam"
+		roof_body.collision_layer = 1 << 19   # PilotCamera.CAM_BLOCK_LAYER
+		roof_body.collision_mask = 0
+		roof.add_child(roof_body)
+		add_shape(roof_body, box_shape(Vector3(w + 0.5, 0.3, d + 0.5)), Transform3D(Basis(), Vector3(0, h + 0.15, 0)))
 		if sign_text != "":
 			# Shop name on a board standing on the front parapet, above the
 			# gutter and awning so nothing on the wall covers it.

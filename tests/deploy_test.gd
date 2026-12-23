@@ -312,7 +312,7 @@ func _run() -> void:
 	w._roof_timer = 0.0
 	await get_tree().process_frame
 	await get_tree().process_frame
-	check(not (b["roof"] as Node3D).visible, "roof hides while the player is inside a building")
+	check((b["roof"] as Node3D).visible, "roof stays up while the player is inside a building (no see-through ceiling)")
 	w.queue_free()
 	await _frames(5)
 

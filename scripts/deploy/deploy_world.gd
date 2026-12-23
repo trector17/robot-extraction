@@ -457,25 +457,13 @@ func _has_red_lifts() -> bool:
 
 
 func _update_roofs() -> void:
-	LevelFeatures.update_levels(world_info, player.global_position)  # 12-18: storeys above you hide in tall blocks
-	var inside: Node3D = null
-	for b in world_info.get("buildings", []):
-		var roof: Node3D = b.get("roof")
-		if roof == null or not is_instance_valid(roof):
-			continue
-		var c: Vector3 = b["center"]
-		var size: Vector3 = b["size"]
-		var local := (player.global_position - c).rotated(Vector3.UP, -float(b.get("rot", 0.0)))
-		if absf(local.x) < size.x * 0.5 and absf(local.z) < size.z * 0.5:
-			inside = roof
-			break
-	if inside == _hidden_roof:
-		return
+	# Roofs and upper storeys stay drawn when you walk in: hiding them showed the
+	# sky through the ceiling (Tyler 12/23). The camera collides with them instead
+	# (PilotCamera.CAM_BLOCK_LAYER), so the view stays inside.
+	LevelFeatures.update_levels(world_info, player.global_position)
 	if _hidden_roof and is_instance_valid(_hidden_roof):
 		_hidden_roof.visible = true
-	_hidden_roof = inside
-	if inside:
-		inside.visible = false
+	_hidden_roof = null
 
 
 func _objective_text() -> String:

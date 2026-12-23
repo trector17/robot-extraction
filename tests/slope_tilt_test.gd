@@ -149,6 +149,10 @@ func _run() -> void:
 	r.global_position = Vector3(0, 1.0, 0)
 	await _drive(r, 0.0, 1.0, Vector3(0, 0, -1))
 	check(r.visual_root.global_basis.y.angle_to(Vector3.UP) < deg_to_rad(0.5), "flat ground: body stays level")
+	# lag: the foot is a capsule, not a convex hull (a convex foot made every
+	# bot move_and_slide about twice as slow against the triangle ground)
+	var foot := r.get_node_or_null("Foot") as CollisionShape3D
+	check(foot != null and foot.shape is CapsuleShape3D, "the standing foot is a cheap capsule shape")
 	# a wreck's hitboxes go back upright
 	_make_ground(SLOPE_DEG, 0.0)
 	var d := _bot("wheels")

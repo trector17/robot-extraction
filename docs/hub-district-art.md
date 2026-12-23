@@ -1,5 +1,7 @@
 # District art in the hub
 
+See the [Blender catalogue](../tools/blender/hub/district_art/README.md) for the source models, mounting dimensions and assembly notes.
+
 The game keeps its regular hub by default. To try the external Blender set in
 an ordinary game build, append `-- --hub-art="/absolute/path/to/models"` to the
 launcher command. Use a local directory containing only trusted review exports.

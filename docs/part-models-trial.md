@@ -2,84 +2,97 @@
 
 Trial of the 240 ChatGPT-made part models (`art/robots/`, PR 259) inside the game.
 Everything is behind a switch that is **off by default**: run with the user argument
-`--glb-parts` (after `--`) or set `SCRAPLINE_GLB_PARTS=1`. Code: `scripts/robot/part_models.gd`,
-hooks in `RobotBuilder.build()`. Tools: `tests/model_trial/` (turnaround, before/after pictures,
-weight probe, 120-robot crowd probe). Test: `tests/part_models_test.tscn`.
+`--glb-parts` (after `--`), set `SCRAPLINE_GLB_PARTS=1`, or set the project setting
+`scrapline/glb_parts` (the separate model test build does). Code: `scripts/robot/part_models.gd`
+(loading, rig, tread belts, merging), `scripts/robot/part_lod.gd` (distance switching),
+`scripts/robot/belt_track.gdshader`, hooks in `RobotBuilder.build()` and `Robot._build_body()`.
+Tools: `tests/model_trial/`. Test: `tests/part_models_test.tscn`.
 
-All numbers come from a cloud container with a software renderer (no GPU), so frame times are
-only good for comparing before and after. Triangle, draw-call, node and memory counts are real.
+All numbers come from a cloud container with a software renderer (no GPU), so frame times are only
+good for comparing before and after. Triangle, draw-call, node and memory counts are real.
 
-## Summary
+## Round 2 (lighter models, PR 259 at 3cdb72f)
 
-* **Fit is very good.** All 240 part IDs match, scale and facing match, weapon muzzle points match
-  the code-built ones exactly (89 of 89), leg joints and wheel/spinner nodes can be driven by the
-  existing `RobotAnim`, hitboxes are unchanged, damage tint, paint shop, faction marks, wreck and
-  salvage tests still work.
-* **Weight is the problem.** A robot is 2 to 5 times the triangles (about 80k against 30k), the
-  models skip the PR 256 mesh merge, and the download grows by about 115 MB.
-* Recommendation: adopt them, but only together with far-away versions, a smaller full-detail
-  model, merged tracks and an import fix list (see the end).
+Every part now has `<id>.glb` (close), `<id>_lod1.glb` (distance) and `<id>_lod2.glb` (100 m and
+beyond), single-mesh tread belts per side, and rig data in the glTF node `extras` (`rig_role`).
 
-## Weight
+What the game does with them:
 
-| | Code-built today | GLB models |
-|---|---:|---:|
-| Triangles per part (average) | 3.8k to 10.9k | 10.1k to 18.8k |
-| Triangles per robot (shipped enemy loadouts) | 16k to 41k | 58k to 110k |
-| Mesh nodes per robot, before merge | 95 to 232 | 68 to 128 |
-| Mesh nodes per robot, after PR 256 merge | about 53 | 68 to 128 (cannot merge) |
-| Build time per robot | 14 to 27 ms | 11 to 18 ms |
-| Source files in the repo | 0 | 239 MB of GLB |
-| Imported size in the game | 0 | 103 MB meshes + 14 MB textures |
-| Windows zip (now about 50 MB) | | about 165 MB (the meshes do not zip: 103 MB to 100 MB) |
-| Shared textures in video memory | 0 | 14 MB (four 2048 px maps, compressed) |
+* **Distance switching** (`PartLod`): raid enemies and drones start on the distance models, and every
+  part swaps to the close model under 35 m and to the far model past 100 m (5 m hysteresis, the
+  camera distance is scaled by fov / 75 so the optic zoom brings detail back). The pilot's robot,
+  the bay and previews always stay close-up.
+* **Rig from the data**: hips / knees / feet, spider and quad legs, wheels (radius and direction from
+  the model), hover, thrusters and spinners are bound from `rig_role`, for every slot.
+* **Tread belts**: each side is one mesh; a vertex shader slides every shoe round the loop it was
+  modelled on, driven by the robot's speed (`RobotAnim.belts`). Verified by eye at three belt
+  positions (`round2/treads_belt_positions.jpg`). Distance models keep the animated belt, far
+  models are a still band.
+* **Fewer draw calls**: far models merge into one vertex-coloured mesh (glow and glass stay apart),
+  distance models merge their still meshes per material. Far models show no paint-shop colours or
+  damage tint (enemies are never repainted, and 100 m+ is too far to see damage).
+* Weapon moving parts (`stroke`, `jaw`, `steering`, chain links) are still not animated.
 
-120 robots spread 8 to 150 m in front of the camera (all in view, the worst case):
+### Weight, now
 
-| | Code-built | GLB | GLB, Godot auto-LOD off |
+| | Code-built today | Round 1 | Round 2 close | Round 2 distance | Round 2 far |
+|---|---:|---:|---:|---:|---:|
+| Triangles per part (average) | 6.4k | 15k | 8.0k | 1.5k | 0.4k |
+| Largest part | 26k | 37k | 15k | 2.8k | 0.8k |
+| Triangles per robot (shipped enemy loadouts, average) | 28k | 80k | 42k | 17k | 12k |
+| Mesh nodes per robot after merge | 53 (baked) | 68 to 128 | 78 | 77 | 20 |
+
+120 robots in view, spread 8 to 150 m (the usual worst case), same seed:
+
+| | Code-built today | Round 2, with distance switching | Round 2, switching off |
 |---|---:|---:|---:|
-| Draw calls | 11.7k | 22.2k | 22.2k |
-| Triangles drawn (incl. shadow passes) | 6.3M | 14.1M | 19.9M |
-| Scene nodes | 8.8k | 16.6k | |
-| Frame time (software renderer) | 1.2 s | 2.7 s | 3.1 s |
-| Same fight, 5 to 60 m: triangles | 6.8M | 17.4M | 20.5M |
+| Draw calls | 11.7k | 14.7k (1.26x) | 18.9k |
+| Triangles drawn (incl. shadows) | 6.3M | 4.6M (0.73x) | 8.4M |
+| Scene nodes | 8.8k | 11.8k | 13.6k |
+| Frame time, software renderer | 0.98 s | 1.12 s (1.15x) | 1.65 s |
 
-The import already turns on Godot's automatic mesh LOD, and it only saves about 30 percent. In a
-real Rustfield raid (`tests/perf_report`, same seed) nodes go from 28.8k to 37.8k, draw calls in
-view from 3.9k to 5.5k, triangles from 1.6M to 1.9M.
+The same 120 robots all within 6 to 40 m (a big fight, the hard case):
 
-## Checks that pass with the switch on
+| | Code-built today | Round 2, with distance switching | Round 2, switching off |
+|---|---:|---:|---:|
+| Draw calls | 13.9k | 20.5k (1.47x) | 20.5k |
+| Triangles drawn | 7.2M | 8.9M (1.22x) | 10.6M |
+| Frame time, software renderer | 1.09 s | 1.73 s (1.59x) | 1.94 s |
 
-IDs and slots, size and pivot of every chassis, leg height (legs sit 0.02 to 0.17 m up into the
-chassis), muzzle position, biped / spider / quad / wheel / tread / hover / jet rigs, core rotors,
-head halo rotor, team tint, damage tint, paint shop recolour (the wear textures are dropped on
-painted parts), tests `anim_polish`, `c54_anim`, `c66_damage_look`, `faction_marks`,
-`raid_wrecks`, `chassis_salvage`, `more_parts`, `companion`.
+Round 1 for comparison: 22.2k draw calls and 14.1M triangles in the spread crowd, 17.4M in the fight.
 
-Tests that fail with the switch on, all expected: `mesh_bake_test` (GLB meshes do not merge),
-`paint_test` (assumes the first chassis mesh is the primary colour), `builder_test` (compares
-code-built shapes).
+So the triangle problem is solved (a spread crowd is cheaper than today) and a big fight is about
+1.2x. Draw calls are what is left: every part is 8 to 15 meshes (one per material per joint) at
+every detail level, and the PR 256 bake cannot merge them. Close-up bots keep that cost.
 
-## Not done yet
+Download: imported close models 62 MB, distance 14 MB, far 5 MB, shared textures 14 MB. The model
+test zip is 146 MB against 52.8 MB for the latest playtest zip (about 93 MB more).
 
-* Pickups, shop shelves, inventory icons: `build_part_preview` still draws the code-built part.
-* Weapon moving parts (`Slide`, `Punch`, `Blade`, `Bolt`, `ChainC`, `Elevated`): the arm still
-  kicks, the parts do not move.
-* Spin axes are guessed from the mesh shape because the node names (`RotorY`, `DriveX`) do not
-  say which frame they are in.
+Build time per robot: 6 to 12 ms (code-built 7 to 16 ms).
+
+### Checks that pass with the switch on
+
+`part_models_test` (34 checks: coverage of all three files per id, muzzles, rig, wheels, belts, detail
+swaps, chassis included), and `anim_polish`, `c54_anim`, `c66_damage_look`, `faction_marks`,
+`raid_wrecks`, `chassis_salvage`, `more_parts`, `companion`. All of those also pass with the switch
+off. With it on, `mesh_bake_test` fails as expected (GLB meshes are not merged by the bake), as do
+`paint_test` and `builder_test` (they assume code-built meshes). The full suite has not been run.
+
+### Still to do if the models are adopted
+
+* Pickups, shop shelves and inventory icons: `build_part_preview` still draws the code-built part.
+* Cut draw calls further: fewer materials per part in the close models (a shared atlas), so a bot is
+  3 to 4 meshes instead of 8 to 15.
+* Weapon `stroke` / `jaw` animation, steering.
+* Eyeball that no two same-slot, same-rarity parts look alike (`part_looks_test` only checks the
+  code looks). Near-identical size and triangle count: `comp_hound_legs` and `lynx_runners`, and a few
+  chips (`red_mist`, `forge_mind`, `sprinter_daemon`).
 * Robots with no head part get a small sensor puck (the models have no head, per the rules).
-* Not checked by eye: that no two same-slot, same-rarity parts look alike (`part_looks_test`
-  works on the code looks). Near-identical size and triangle count: `comp_hound_legs` and
-  `lynx_runners`, and a few chips (`red_mist`, `forge_mind`, `sprinter_daemon`).
 
-## Fix list to send back
+## Round 1 (heavy models, for the record)
 
-1. Far versions of every part: `<id>_lod1.glb` at 15 to 20 percent of the triangles (about 2k)
-   keeping the same node names, plus a very low one for 100 m and beyond.
-2. Close-up version lighter: aim for an average of 8k triangles per part and no part over 15k.
-3. Treads: one mesh per track (about 60 `Shoe` nodes per track are 80 to 94 draw calls per
-   robot today).
-4. Put rig data in node `extras`: spin axis and speed in Godot axes, travel of `Slide` / `Punch` /
-   `Blade` / `Bolt`, wheel radius for `Wheel*` nodes.
-5. Fewer, bigger meshes: one mesh per material per part is fine, no per-joint duplicates where the
-   joint does not move.
+Fit was already very good: 240 of 240 IDs match, scale and facing match, 89 of 89 weapon muzzles
+match the code-built ones, hitboxes unchanged, damage tint, paint shop, faction marks, wreck and
+salvage tests worked. The weight was the problem: about 80k triangles per robot against 30k, no mesh
+merge, +115 MB download, 22.2k draw calls and 14.1M triangles for 120 robots. The lighter set above
+came from the fix list sent back to ChatGPT.

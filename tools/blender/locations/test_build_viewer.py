@@ -130,6 +130,56 @@ class ExportTests(unittest.TestCase):
         with patch.object(review.subprocess, "run", side_effect=snapshot):
             prepare(self.source, self.work / "with-pod", "hub", mechanisms=True)
 
+    def test_motion_uses_only_the_selected_location(self):
+        for site in review.MOTION:
+            other = "hub" if site == "rustfield" else "rustfield"
+            def snapshot(args, **_kwargs):
+                included = args[args.index("--") + 1:]
+                for key in review.MOTION[site]:
+                    self.assertIn(f"tests/visual/{key}.gd", included)
+                    self.assertIn(f"tests/visual/{key}.gd.uid", included)
+                for key in review.MOTION[other]:
+                    self.assertNotIn(f"tests/visual/{key}.gd", included)
+                self.assertIn(f"tests/visual/{review.MOTION[site][0]}.tscn", included)
+                with zipfile.ZipFile(args[args.index("-o") + 1], "w") as archive:
+                    for filename in ("project.godot", "export_presets.cfg"):
+                        archive.write(self.source / filename, filename)
+                    for filename in included:
+                        if filename.startswith("tests/"):
+                            archive.writestr(filename, "test")
+            game = self.work / site / "game"
+            game.parent.mkdir()
+            with self.assertRaises(ValueError):
+                review.stage(self.source, game, site, "Linux", True, False, True)
+            with patch.object(review.subprocess, "run", side_effect=snapshot):
+                review.stage(self.source, game, site, "Linux", True, True, True)
+            self.assertEqual((game / "tests/visual/pump_drive.tscn").exists(), site == "rustfield")
+            self.assertFalse((game / "review/pump_tracks.res").exists())
+
+    def test_drive_tracks_and_recording_are_isolated(self):
+        game = self.work / "stage"
+        (game / "review").mkdir(parents=True)
+        visual = game / "tests/visual"
+        visual.mkdir(parents=True)
+        for stem in review.MOTION["rustfield"]:
+            (visual / (stem + ".gd")).touch()
+        rec = self.work / "pump_tracks.res"
+        def record(*args):
+            self.assertIn("--out=" + str(rec), args)
+            self.assertIn("--models=" + str(self.models), args)
+            self.assertIn("--fixed-fps", args)
+            rec.write_bytes(b"recorded")
+        with patch.object(review, "run_engine"):
+            with self.assertRaises(RuntimeError):
+                review.record_drive("godot", game, self.models)
+        with patch.object(review, "run_engine", side_effect=record):
+            review.record_drive("godot", game, self.models)
+            with self.assertRaises(FileExistsError):
+                review.record_drive("godot", game, self.models)
+        self.assertFalse(rec.exists())
+        self.assertEqual((game / "review/pump_tracks.res").read_bytes(), b"recorded")
+        self.assertEqual(list(visual.iterdir()), [visual / "pump_house_playback.gd"])
+
     def test_port_uses_all_three_levels_and_apron(self):
         for stem in review.ART["rustfield"] + review.EXTRAS["rustfield"]:
             for suffix in ("", "_lod1", "_lod2"):
@@ -183,6 +233,29 @@ class ExportTests(unittest.TestCase):
         with patch("prepare_capture.stage", side_effect=fail), self.assertRaises(RuntimeError):
             prepare(self.source, out, "hub")
         self.assertEqual(set(self.work.iterdir()), before)
+
+    def test_capture_motion_requires_models_only_for_rustfield(self):
+        with self.assertRaises(ValueError):
+            prepare(self.source, self.work / "no-models", "rustfield", motion=True)
+        with self.assertRaises(FileNotFoundError):
+            prepare(self.source, self.work / "no-room", "rustfield", motion=True, models=self.models)
+        with self.assertRaises(ValueError):
+            prepare(self.source, self.models / "bad", "rustfield", motion=True, models=self.models)
+
+        def stage(_source, game, _site, _platform, _extended, mechanisms, motion):
+            self.assertTrue(mechanisms and motion)
+            (game / "review").mkdir(parents=True)
+
+        (self.models / "foundry_annex.glb").touch()
+        with (patch("prepare_capture.stage", side_effect=stage),
+              patch("prepare_capture.run_engine") as engine, patch("prepare_capture.record_drive") as record):
+            prepare(self.source, self.work / "traffic", "hub", motion=True)
+            engine.assert_not_called()
+            record.assert_not_called()
+            prepare(self.source, self.work / "drive", "rustfield", motion=True, models=self.models)
+            engine.assert_called_once()
+            record.assert_called_once()
+            self.assertEqual(record.call_args.args[-1], self.models)
 
     def test_export_import_errors_fail_closed(self):
         with patch.object(review, "stage"), patch.object(review.subprocess, "run") as run:

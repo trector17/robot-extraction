@@ -27,6 +27,10 @@ MECHANISMS = {
     "rustfield": ("lift_field_review", ("yard_lift_rig", "salvage_pallet_rig")),
     "hub": ("pod_field_review", ("link_chair", "seated_pilot")),
 }
+MOTION = {
+    "rustfield": ("pump_house_record", "pump_house_playback", "pump_house_drive", "pump_house_chase"),
+    "hub": ("pilot_crowd_review", "moving_bay_review"),
+}
 PRODUCT = {"rustfield": "Rustfield", "hub": "Pilot Bay"}
 # The preview uses the resolution/AA controls from the rendering checkout.
 # These are staged only in a temporary copy, never in the location checkout.
@@ -89,8 +93,10 @@ def configure(root: Path, site: str, platform: str) -> None:
 
 
 def stage(source: Path, root: Path, site: str, platform: str, extended: bool = False,
-          mechanisms: bool = False) -> None:
+          mechanisms: bool = False, motion: bool = False) -> None:
     """Stage the location commit plus the rendering checkout's explicit file list."""
+    if motion and not mechanisms:
+        raise ValueError("The motion study needs the machinery scenes")
     if mechanisms and not extended:
         raise ValueError("The machinery study needs the extended locations")
     root.mkdir()
@@ -102,6 +108,10 @@ def stage(source: Path, root: Path, site: str, platform: str, extended: bool = F
     files = [f"tests/visual/{name}.{ext}" for name in scenes for ext in ("gd", "tscn", "gd.uid")]
     if extended and site == "hub":
         files.extend(("tests/visual/pilot_appearance.gd", "tests/visual/pilot_appearance.gd.uid"))
+    if motion:
+        scripts = MOTION[site]
+        files.extend(f"tests/visual/{name}.{ext}" for name in scripts for ext in ("gd", "gd.uid"))
+        files.append(f"tests/visual/{scripts[0]}.tscn")
     archive = root.parent / "resources.zip"
     if archive.exists() or archive.is_symlink():
         raise FileExistsError(archive)
@@ -110,6 +120,13 @@ def stage(source: Path, root: Path, site: str, platform: str, extended: bool = F
                     *files], check=True)
     with zipfile.ZipFile(archive) as package:
         package.extractall(root)
+    if motion:
+        for filename in files:
+            if not (root / filename).is_file():
+                raise FileNotFoundError(f"Missing committed motion dependency: {filename}")
+        if site == "rustfield":
+            for filename in ("pump_drive.gd", "pump_drive.tscn"):
+                shutil.copyfile(HERE / filename, root / "tests" / "visual" / filename)
     configure(root, site, platform)
 
 
@@ -128,8 +145,33 @@ def inputs(models: Path, site: str, extended: bool, mechanisms: bool = False) ->
     return paths
 
 
+def run_engine(godot: str, root: Path, *command: str) -> None:
+    proc = subprocess.run([godot, "--headless", "--path", str(root), *command],
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=600)
+    if proc.returncode or "ERROR:" in proc.stdout:
+        raise RuntimeError(proc.stdout)
+
+
+def record_drive(godot: str, root: Path, models: Path) -> None:
+    """Record only in a fresh staging area, after editor import and before export."""
+    tracks = root.parent / "pump_tracks.res"
+    target = root / "review" / tracks.name
+    if any(p.exists() or p.is_symlink() for p in (target, tracks)):
+        raise FileExistsError("Use a fresh working directory for the recording")
+    run_engine(godot, root, "--single-threaded-scene", "--fixed-fps", "60",
+               "res://tests/visual/pump_house_record.tscn", "--", f"--models={models}", f"--out={tracks}")
+    if tracks.is_symlink() or not tracks.is_file() or not tracks.stat().st_size:
+        raise RuntimeError("The drive recorder did not produce a native animation library")
+    tracks.rename(target)
+    # Only the playback script needs to ship. These are disposable git archive copies.
+    for stem in MOTION["rustfield"]:
+        if stem != "pump_house_playback":
+            for ext in ("gd", "gd.uid", "tscn"):
+                (root / "tests" / "visual" / (stem + "." + ext)).unlink(missing_ok=True)
+
+
 def export(source: Path, models: Path, site: str, out: Path, platform: str,
-           godot: str, extended: bool = False, mechanisms: bool = False) -> Path:
+           godot: str, extended: bool = False, mechanisms: bool = False, motion: bool = False) -> Path:
     source, models, out = source.resolve(), models.resolve(), out.resolve()
     paths = inputs(models, site, extended, mechanisms)
     if any(out.is_relative_to(p) for p in (source, HERE.parents[2], models)) or any(
@@ -142,13 +184,12 @@ def export(source: Path, models: Path, site: str, out: Path, platform: str,
         raise FileExistsError("Review files already exist. Choose a fresh output directory")
     with tempfile.TemporaryDirectory(prefix="field-review-") as staging_dir:
         root = Path(staging_dir) / "game"
-        stage(source, root, site, platform, extended, mechanisms)
+        stage(source, root, site, platform, extended, mechanisms, motion)
         program = root.parent / target.name
-        for command in (["--import"], ["--export-release", "Art Review", str(program)]):
-            proc = subprocess.run([godot, "--headless", "--path", str(root), *command],
-                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-            if proc.returncode or "ERROR:" in proc.stdout:
-                raise RuntimeError(proc.stdout)
+        run_engine(godot, root, "--import")
+        if motion and site == "rustfield":
+            record_drive(godot, root, models)
+        run_engine(godot, root, "--export-release", "Art Review", str(program))
         if not program.is_file():
             raise RuntimeError("Missing embedded review executable")
         print(pack([p for p in paths if p.suffix == ".glb"], folder))
@@ -171,11 +212,13 @@ def main() -> None:
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--extended", action="store_true", help="include all core studies for this site")
     parser.add_argument("--mechanisms", action="store_true", help="add the lift or link pod to the extended studies")
+    parser.add_argument("--motion", action="store_true", help="include the machinery and moving traffic or drive studies")
     parser.add_argument("--godot", default="godot")
     parser.add_argument("--platform", choices=("Windows Desktop", "Linux"), default="Windows Desktop")
     args = parser.parse_args()
+    mechanisms = args.mechanisms or args.motion
     print(export(args.source.resolve(), args.models.resolve(), args.site, args.out.resolve(),
-                 args.platform, args.godot, args.extended or args.mechanisms, args.mechanisms))
+                 args.platform, args.godot, args.extended or mechanisms, mechanisms, args.motion))
 
 
 if __name__ == "__main__":

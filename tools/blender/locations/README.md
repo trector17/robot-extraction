@@ -34,6 +34,8 @@ For the port, copy the RGBA `apron.png` mask from the ground generator too.
 | Hub | Pilot | pilot |
 | Hub | Bay walk | Reuses the five standing crew and equipment models |
 | Hub | Link pod | link_chair, seated_pilot |
+| Rustfield | Pump drive | Reuses the pump house and the current starter robot |
+| Hub | Bay traffic | Reuses the walking cast plus three pilots sharing pilot_lod1 |
 
 Use `--extended` for the three static Rustfield studies and four hub studies.
 Use `--mechanisms` to include those studies plus the rigged lift and occupied
@@ -42,6 +44,15 @@ the port. The link pod replaces only the occupied chair at mark 05 during
 the proposal. Both scenes seek two separate ten-second clips from one clock,
 including at middle and far detail. Keep both sets of models in each site’s
 review folder.
+
+Use `--motion` for all eleven locations. It includes the machinery studies.
+The Rustfield build needs `pump_house_record`, `pump_house_drive`,
+`pump_house_chase` and `pump_house_playback` from the companion checkout.
+The build records two drives at 60 Hz in the disposable copy, verifies
+all 962 poses and keeps the compressed animation library in the viewer.
+The recorder and driver scripts are removed from that copy before export.
+The hub build needs `moving_bay_review` and `pilot_crowd_review`. No
+additional GLB export is required for either scene.
 
 The extended hub build also needs the colour study in
 `tests/visual/pilot_appearance.gd` from the hub checkout. Choose a checkout
@@ -62,12 +73,12 @@ archive or release page is modified.
 tools=tools/blender/locations
 models=/tmp/scrapline-models
 out=/tmp/scrapline-viewer
-python3 "$tools/build_viewer.py" --site rustfield --source ../rustfield --mechanisms --models "$models" --out "$out"
-python3 "$tools/build_viewer.py" --site hub --source ../hub --mechanisms --models "$models" --out "$out"
-(cd "$tools" && python3 -m unittest test_build_viewer.py test_prepare_placement.py)
+python3 "$tools/build_viewer.py" --site rustfield --source ../rustfield --motion --models "$models" --out "$out"
+python3 "$tools/build_viewer.py" --site hub --source ../hub --motion --models "$models" --out "$out"
+(cd "$tools" && python3 -m unittest test_build_viewer.py test_prepare_placement.py test_prepare_match.py)
 ```
 
-Without either flag each viewer includes only its first location and the
+Without a scene selection flag each viewer includes only its first location and the
 original three port models or two relay models. The optional Linux target
 uses `--platform Linux` in a separate output folder. For distribution, include
 Godot's license, third-party notices and the font license from
@@ -95,7 +106,7 @@ the GPU. Also inspect the off-screen output before distributing a build.
 
 | Input | Action |
 | --- | --- |
-| Location name, F1–F5 or Tab | Jump to a location or advance to the next one. In the full build, F4 opens the lift in Rustfield and F5 opens the link pod in the hub. |
+| Location name, F1–F6 or Tab | Jump to a location or advance to the next one. In the full build, F4 opens the lift in Rustfield and F5 opens the link pod in the hub. |
 | 1–5 | Change camera. The robot shot holds a fixed shoulder offset. The pilot views at the two stations show the current avatar. |
 | Space | Compare the staged original and the proposal at the same camera position. The bay walk freezes when the original is shown. |
 | Graphics menu | Change quality, resolution or screen-space edge smoothing. The label shows the 3D pixel dimensions. Changing quality reloads the scene. |
@@ -104,13 +115,25 @@ the GPU. Also inspect the off-screen output before distributing a build.
 | T | Switch Rustfield between 15:15 and 17:45 or toggle the hub's local lamps. |
 | G, X | Hide the port apron treatment or run the Old Foundry effects loop. Each is available only at its location. |
 | L | Cycle full, adaptive, middle and far detail. Adaptive uses 12 m and 32 m with a 0.5 m margin in each direction. |
-| Y | In Pilot, Bay walk or Link pod, cycle orange, navy, moss and bone. The three additional looks use the character creator's skin, hair and jacket colours. |
+| Y | In Pilot, Bay walk, Bay traffic or Link pod, cycle orange, navy, moss and bone. The three additional looks use the character creator's skin, hair and jacket colours. |
 | C, P | Change the individual character's clip or pause and resume. P replays a finished crossing and also pauses active foundry effects. Camera 4 starts the mechanic's rounds. |
-| Left, Right, Home | Pause and step the visible action by 1/24 second, or rewind. |
+| Left, Right, Home | Pause and step the action by 1/30 second in Pump drive and 1/24 second elsewhere, or rewind. |
 | M | Show or close the frame sample panel. |
 | Right-drag, wheel | Look around or adjust the field of view. |
 | WASD, Q/E, Shift | Fly relative to the camera, move down or up and hold Shift to go faster. |
 | R, H, F, Esc | Reset the camera, hide controls, toggle fullscreen or exit. |
+
+**Rustfield F5 · Pump drive.** Press 1 to follow the starter over the
+temporary sloped drive strip. Press 2 for the approach that switches to
+the headset at 1.60 s. Swapping between the feeds keeps the same clock
+and pause state. Views 3 to 5 watch from the approach, doorway or aisle.
+When leaving the headset, pull the free camera clear of the hull to see
+the whole robot. The drone path is specific to this crossing.
+
+**Pilot Bay F6 · Bay traffic.** Press C to swap just the three walking
+pilots with the original bystanders. Watch the sweeper at 1.1 s from
+camera 3 and pause the follow view near 2.75 s for the pedestrian.
+The technician in teal keeps the radio. Y changes only the main pilot.
 
 The same camera path drives both the recorder and live Tour. While touring,
 press **P** to pause or replay. Use the arrows to step by a frame or Home
@@ -119,8 +142,8 @@ with the mouse or flight keys hands the camera back at the current pose.
 Changing lights, view distance or jacket colour leaves the take running.
 
 Use a trailing `-- --gfx=medium` for a less demanding startup preset.
-`--location=port`, `foundry`, `annex`, `relay`, `grid`, `pilot` and `route`
-select individual locations in their corresponding viewer.
+Use `--location=port`, `foundry`, `annex`, `lift` or `drive` in Rustfield.
+Choose `relay`, `grid`, `pilot`, `route`, `pod` or `traffic` in Pilot Bay.
 
 ### Measure on the target machine
 
@@ -155,10 +178,28 @@ xvfb-run -a -s "-screen 0 1920x1080x24" godot --path "$stage/game" --audio-drive
   --gfx=high --models=/tmp/scrapline-models --location=foundry --session=plates --dest=/tmp/foundry-stills
 ```
 
-Add `--mechanisms` to `prepare_capture.py` for the complete set. Use
+Add `--mechanisms` to `prepare_capture.py` for the two machinery studies. Use
 `--location=lift` for the gantry, robot, profile, mast and fork views
 (`hero,pilot,detail,mast,forks`). Use `--location=pod` for the chair,
 row, optics, switch and mast (`hero,aisle,visor,controls,hinge`).
+
+For the two extra motion scenes, give `prepare_capture.py` the options
+`--motion --models="$models"` when staging. Rustfield uses Godot to
+prepare the recording. Pass `--godot` if the binary is outside PATH.
+After importing the staged project, reuse the capture command above
+with `--smaa` and the appropriate arguments after the separator.
+
+| Take | Capture arguments |
+| --- | --- |
+| Guided drone | `--location=drive --session=motion` |
+| Drone to headset | `--location=drive --session=motion --focus=switch` |
+| Moving pedestrians | `--location=traffic --session=motion --original-walkers` |
+| Passing pilots | `--location=traffic --session=motion` |
+
+Use `--session=samples` for a shorter framing check. For a fixed observer
+throughout the drive choose `--focus=approach`, `door` or `aisle`. For
+traffic choose `--focus=grid`, `aisle` or `relay`. Both studies default to
+`follow`. Keep each pair on the same camera and clock when comparing.
 
 Use a fresh or empty directory for each session. For the hub repeat with a
 different staging directory, `--site hub` and the hub source checkout.
@@ -173,7 +214,7 @@ different staging directory, `--site hub` and the hub source checkout.
 | `meter` | Wait for a frame report and save the controls and result on the first camera or each selected by `--focus`. |
 | `effects` | Only the Old Foundry effects pass at 2.22 seconds. |
 | `samples` | Evenly spaced frames along the camera take. Use `--samples=12` for twelve. |
-| `motion` | A numbered PNG sequence at 24 fps, one explicit pose and camera transform per frame. |
+| `motion` | A numbered PNG sequence at 30 fps for Pump drive or 24 fps elsewhere. Each frame uses an explicit camera and pose. |
 
 The port, service yard and radio takes each run for six seconds. The pump
 house runs for nine seconds, the inspection for 9.25 seconds, the pilot
@@ -297,7 +338,10 @@ under the same queue lamps. In the two workstation studies the task lamps
 belong to the new equipment. Compare the separate ambient-only pass to
 isolate their contribution. The night sky module is in its settled indoor
 state. In the bay walk, the extra actors and their workstations toggle
-together with the proposed pilot.
+together with the proposed pilot. In Bay traffic the moving controllers
+are the same on both sides of the C comparison. In Pump drive the robot
+keeps following the recorded path even when the model group is hidden.
+Space compares the artwork while preserving the recorded pose.
 
 The viewer retains all levels for quick comparisons and seeks alternate
 animation players to the same clock. It measures neither streamed residency

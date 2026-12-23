@@ -3,7 +3,7 @@ extends RefCounted
 ## Stage animation is manual. There is no second clock or physics dependency.
 
 const FRAMES := {"port": 144, "foundry": 144, "annex": 216, "relay": 144, "grid": 222, "pilot": 192, "route": 336,
-	"pod": 240, "lift": 240}
+	"pod": 240, "lift": 240, "traffic": 336, "drive": 240}
 const FPS := 24.0
 var stage: Variant
 var effects: Variant
@@ -18,12 +18,16 @@ var controls: Transform3D
 var controls_fov: float
 
 
+static func fps(site: String) -> float:
+	return 30.0 if site == "drive" else FPS
+
+
 func _init(scene: Variant, site: String, fx: Node3D) -> void:
 	stage = scene
 	camera = stage.camera
 	location = site
 	effects = fx
-	duration = FRAMES[location] / FPS
+	duration = FRAMES[location] / fps(location)
 	if location in ["port", "foundry", "annex"]:
 		stage.set_view("hero")
 	match location:
@@ -39,7 +43,7 @@ func _init(scene: Variant, site: String, fx: Node3D) -> void:
 		"lift": _between("hero", "detail")
 		"relay":
 			stage.set_view("radio")
-		"route":
+		"route", "traffic", "drive":
 			stage.set_view("follow")
 
 
@@ -59,11 +63,11 @@ func _aim(eye: Vector3, target: Vector3, fov: float) -> void:
 
 
 func last_frame() -> float:
-	return duration - 1.0 / FPS
+	return duration - 1.0 / fps(location)
 
 
 func sample(elapsed: float) -> void:
-	# Clamp to the final recorded sample. The following 1/24 s is its hold.
+	# Clamp to the final recorded sample. Hold that pose for its full frame.
 	var time := clampf(elapsed, 0.0, last_frame())
 	var t := time / last_frame()
 	var u := smoothstep(-0.2, 1.2, t)
@@ -113,5 +117,5 @@ func sample(elapsed: float) -> void:
 					stage.pose("Pallet_Lift", time)
 			camera.transform = start.interpolate_with(finish, weight)
 			camera.fov = lerpf(lens_start, lens_finish, weight)
-		"route":
+		"route", "traffic", "drive":
 			stage.seek_route(time, true)

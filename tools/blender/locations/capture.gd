@@ -32,6 +32,11 @@ func _ready() -> void:
 	samples = int(args.get("--samples", 12))
 	if "--smaa" in OS.get_cmdline_user_args():
 		display.choose(DisplayMenu.FILTER + 2)
+	if "--original-walkers" in OS.get_cmdline_user_args():
+		if location != "traffic":
+			_fail("The walker comparison requires Bay traffic.")
+			return
+		stage.set_crowd(false)
 	for view in focus:
 		if view not in views:
 			_fail("Unknown camera. Use " + ", ".join(views))
@@ -66,6 +71,8 @@ func _freeze() -> void:
 		"grid": stage.pose("Grid_Rounds", 4.25)
 		"pilot": stage.pose("Preflight", 1.5)
 		"route": stage.seek_route(stage.cue(views[index]))
+		"traffic": stage.seek_route(2.75 if index == 0 else stage.cue(views[index]))
+		"drive": stage.seek_route(3.2 if index < 2 else stage.cue(views[index]))
 		"lift": stage.pose("Pallet_Lift", 1.10 if views[index] == "forks" else 4.75)
 		"pod":
 			var cue := {"aisle": 0.0, "hero": 2.65, "visor": 1.75, "controls": 1.5, "hinge": 4.5}
@@ -177,11 +184,19 @@ func _capture() -> void:
 				_fail("Choose 2–120 samples.")
 				return
 			var shot := CameraTake.new(stage, location, effects)
+			if location in ["drive", "traffic"] and focus:
+				if focus.size() != 1:
+					_fail("Use one camera for a motion sequence.")
+					return
+				stage.set_view(focus[0])
 			var total := int(CameraTake.FRAMES[location])
 			var count := samples if session == "samples" else total
 			for i in count:
 				var u := float(i) / (count - 1)
-				shot.sample((total - 1) * u / CameraTake.FPS)
+				shot.sample((total - 1) * u / CameraTake.fps(location))
+				if location == "drive" and stage.invalid:
+					_fail("Invalid drive recording.")
+					return
 				distances.apply(camera)
 				await _save("%04d" % i)
 		_:

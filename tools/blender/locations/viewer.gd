@@ -13,12 +13,15 @@ const DARK := Color("10191f")
 const PAPER := Color("f4f1e8")
 const AQUA := Color("86e2d7")
 const Effects := preload("res://review/foundry_fx.gd")
+const ROUTES := ["route", "traffic", "drive"]
 const SCENES := {
+	"traffic": "pilot_crowd_review", "drive": "pump_drive",
 	"lift": "lift_field_review", "pod": "pod_field_review",
 	"port": "rustfield_field_review", "foundry": "foundry_field_review", "annex": "annex_field_review",
 	"relay": "hub_field_review", "grid": "grid_field_review", "pilot": "pilot_field_review", "route": "bay_route_review",
 }
 const NAMES := {
+	"traffic": "Bay traffic", "drive": "Pump drive",
 	"lift": "Pallet lift", "pod": "Link pod",
 	"port": "Container Port", "foundry": "Old Foundry", "annex": "Pump house",
 	"relay": "Pilot Bay", "grid": "Power service", "pilot": "Pilot", "route": "Bay walk",
@@ -80,7 +83,7 @@ func _ready() -> void:
 	if bay == ResourceLoader.exists(_scene("port")) or not OS.get_user_data_dir().get_file().begins_with("Scrapline Art Review"):
 		_fail("Open the separate location review package.")
 		return
-	for site in (["relay", "grid", "pilot", "route", "pod"] if bay else ["port", "foundry", "annex", "lift"]):
+	for site in (["relay", "grid", "pilot", "route", "pod", "traffic"] if bay else ["port", "foundry", "annex", "lift", "drive"]):
 		if ResourceLoader.exists(_scene(site)):
 			locations.append(site)
 	var args := OS.get_cmdline_user_args()
@@ -159,7 +162,7 @@ func _transition(site: String) -> void:
 
 
 func _animated() -> bool:
-	return bay or location == "lift"
+	return bay or location in ["lift", "drive"]
 
 
 func _setup_controls() -> void:
@@ -184,7 +187,12 @@ func _setup_controls() -> void:
 			clips = ["Preflight", "At_Rest"]
 			required_models = 1
 			seconds = 1.5
-		"route":
+		"drive":
+			views = ["follow", "switch", "approach", "door", "aisle"]
+			titles = ["Drone", "Headset", "Approach", "Door", "Aisle"]
+			required_models = 1
+			seconds = 0.0
+		"route", "traffic":
 			views = ["follow", "relay", "grid", "aisle"]
 			titles = ["Follow", "Radio", "Charger", "Aisle"]
 			required_models = 5
@@ -256,7 +264,9 @@ func _open(site: String) -> bool:
 			_fail("Could not find the vent and spark positions.")
 			return false
 		effects.hide()
-	if location in ["pilot", "route", "pod"]:
+	if location == "traffic":
+		stage.set_traffic("pass")
+	if location in ["pilot", "route", "pod", "traffic"]:
 		var pilot_asset := "seated_pilot" if location == "pod" else "pilot"
 		appearance = load(APPEARANCE)
 		for group in distances.groups:
@@ -402,8 +412,10 @@ func _build_ui() -> void:
 	buttons[KEY_K].tooltip_text = "Play the recorded camera path in 3D. Choose a camera to leave the tour."
 	_button(KEY_SPACE, "")
 	_button(KEY_T, "")
-	if clips.size() > 1:
+	if clips.size() > 1 or location == "traffic":
 		_button(KEY_C, "")
+		if location == "traffic":
+			buttons[KEY_C].tooltip_text = "Swap the three background walkers at the current time"
 	_button(KEY_P, "")
 	_button(KEY_M, "M   Stats")
 	_button(KEY_R, "R   Reset")
@@ -441,7 +453,9 @@ func _refresh() -> void:
 	buttons[KEY_L].text = "L   " + Distances.LABELS[distances.mode]
 	if bay:
 		light = "Bay" if alternate or (not proposed and location not in ["pilot", "pod"]) else "Task lights"
-		if buttons.has(KEY_C):
+		if location == "traffic":
+			buttons[KEY_C].text = "C   " + ("New crew" if stage.enabled else "Old crew")
+		elif buttons.has(KEY_C):
 			buttons[KEY_C].text = "C   " + clip.replace("_", " ")
 	status.text = "   /   %s   /   %s   /   %s" % ["NEW ASSETS" if proposed else "ORIGINAL",
 			"Tour" if take else ("Free camera" if moved else titles[index]), light]
@@ -452,6 +466,10 @@ func _refresh() -> void:
 		guidance.text = "Press P to pause and use the arrows to inspect contact.   /   Home to rewind"
 	if location == "route" and not moved and proposed:
 		guidance.text = "Pilot in %s with a headset.   The technician in teal carries a radio.   The mechanic checks the charger." % _suit().to_lower()
+	if location == "traffic" and not moved and proposed:
+		guidance.text = "C changes the passing crew.   /   The technician in teal keeps the radio.   /   P pauses the walk."
+	if location == "drive" and not moved and proposed:
+		guidance.text = "1 stays with the drone.   /   2 switches to the headset on approach.   /   P to pause   /   Home to rewind"
 	if take:
 		guidance.text = "K to leave the tour   /   P to pause   /   H for a clean view   /   Space to compare" if proposed else "Tour paused   /   K to leave the tour   /   Space to return to the new art"
 	if proposed and not playing and buttons[KEY_P].visible:
@@ -466,7 +484,7 @@ func _refresh() -> void:
 		if key == KEY_K:
 			buttons[key].disabled = not proposed and not take
 		elif key in [KEY_V, KEY_L, KEY_G, KEY_X, KEY_C, KEY_P, KEY_Y] or (key == KEY_T and bay):
-			buttons[key].disabled = not proposed or (take and key == KEY_C)
+			buttons[key].disabled = not proposed or (take and key == KEY_C and location != "traffic")
 		active = active or (proposed and ((key == KEY_K and take) or (key == KEY_V and tuned) or (key == KEY_G and dressing)
 				or (key == KEY_X and effects.visible)))
 		buttons[key].add_theme_stylebox_override("normal", _style(AMBER if active else Color("293842"), 12, 6))
@@ -484,6 +502,9 @@ func _start_take() -> void:
 
 
 func _select(i: int) -> void:
+	# Match the clock when jumping between the two robot feeds.
+	var previous := 0 if take else index
+	var keep_time := location == "drive" and i != previous and i < 2 and previous < 2
 	take = null
 	index = i
 	stage.set_view(views[i])
@@ -495,9 +516,10 @@ func _select(i: int) -> void:
 		stage.pose(clip, seconds)
 	elif location in ["lift", "pod"]:
 		stage.pose(clip, seconds)
-	elif location == "route":
-		playing = views[i] == "follow"
-		seconds = stage.cue(views[i])
+	elif location in ROUTES:
+		if not keep_time:
+			playing = views[i] in ["follow", "switch"]
+			seconds = stage.cue(views[i])
 		stage.seek_route(seconds, true)
 	distances.apply(camera)
 	origin = camera.position
@@ -570,7 +592,9 @@ func _key(key: Key) -> void:
 				stage.weather.force("clear")
 			lighting.set_enabled(tuned and proposed)
 		KEY_C:
-			if clips.size() > 1:
+			if location == "traffic":
+				stage.set_crowd(not stage.enabled)
+			elif clips.size() > 1:
 				playing = true
 				clip = clips[(clips.find(clip) + 1) % clips.size()]
 				seconds = 0.0
@@ -586,7 +610,7 @@ func _key(key: Key) -> void:
 		KEY_HOME, KEY_LEFT, KEY_RIGHT:
 			if not proposed or not buttons[KEY_P].visible:
 				return
-			var change := (-1.0 if key == KEY_LEFT else 1.0) / CameraTake.FPS
+			var change := (-1.0 if key == KEY_LEFT else 1.0) / CameraTake.fps(location)
 			playing = false
 			if _animated() or take:
 				# The last sample occupies a whole frame. Step from its
@@ -595,9 +619,9 @@ func _key(key: Key) -> void:
 				seconds = 0.0 if key == KEY_HOME else clampf(at + change, 0.0, _duration())
 				# Repeated steps from Home must hit the same cut as
 				# frame_index / FPS, without accumulating round-off.
-				var frame := seconds * CameraTake.FPS
+				var frame := seconds * CameraTake.fps(location)
 				if absf(frame - roundf(frame)) < 1e-8:
-					seconds = roundf(frame) / CameraTake.FPS
+					seconds = roundf(frame) / CameraTake.fps(location)
 				if take and (seconds >= take.last_frame() or is_equal_approx(seconds, take.last_frame())):
 					seconds = take.duration
 				_sample()
@@ -614,6 +638,8 @@ func _manual() -> void:
 	if take:
 		take = null
 		origin = camera.position
+	if location == "drive" and not stage.invalid:
+		stage.inspect_hull()
 	if not moved:
 		moved = true
 		_refresh()
@@ -649,11 +675,11 @@ func _move(direction: Vector3, distance: float) -> void:
 func _duration() -> float:
 	if take:
 		return take.duration
-	return stage.DURATION if location == "route" else stage.animation.get_animation(clip).length
+	return stage.DURATION if location in ROUTES else stage.animation.get_animation(clip).length
 
 
 func _finished() -> bool:
-	return (take or location == "route" or clip == "Grid_Rounds") and seconds >= _duration()
+	return (take or location in ROUTES or clip == "Grid_Rounds") and seconds >= _duration()
 
 
 func _sample() -> void:
@@ -662,7 +688,7 @@ func _sample() -> void:
 		origin = camera.position
 		if effects:
 			effects_time = seconds
-	elif location == "route":
+	elif location in ROUTES:
 		stage.seek_route(seconds, not moved)
 		if not moved:
 			origin = camera.position
@@ -788,7 +814,7 @@ func _check_take() -> bool:
 	if playing or not _finished():
 		return false
 	_key(KEY_LEFT)
-	if not is_equal_approx(seconds, span - 2.0 / CameraTake.FPS):
+	if not is_equal_approx(seconds, span - 2.0 / CameraTake.fps(location)):
 		return false
 	_key(KEY_RIGHT)
 	if playing or not _finished():
@@ -810,10 +836,41 @@ func _check_take() -> bool:
 	return take == null and not moved and (not effects or not effects.visible)
 
 
+func _check_motion() -> bool:
+	if location not in ["drive", "traffic"]:
+		return true
+	_select(0)
+	_advance(3.1)
+	_key(KEY_P)
+	var pose := camera.transform
+	if location == "traffic":
+		_key(KEY_C)
+		if stage.enabled or stage.crowd.visible:
+			return false
+		_key(KEY_C)
+		if not stage.crowd.visible or stage.pilots.size() != 3:
+			return false
+	else:
+		_key(KEY_2)
+		if stage.invalid or camera.transform.is_equal_approx(pose) or playing:
+			return false
+		var mask := camera.cull_mask
+		_move(Vector3.RIGHT, 0.1)
+		if camera.cull_mask != mask:
+			return false
+		_move(Vector3.RIGHT, 3.0)
+		if camera.cull_mask == mask:
+			return false
+		_key(KEY_1)
+		if mask == camera.cull_mask:
+			return false
+	return not playing and is_equal_approx(seconds, 3.1) and camera.transform.is_equal_approx(pose)
+
+
 func _check_stage() -> bool:
 	var proposal: Node3D = stage.proposal if bay else stage.models
 	var count := required_models
-	if distances.groups.size() != count or not _check_take():
+	if distances.groups.size() != count or not _check_take() or not _check_motion():
 		return false
 	_key(KEY_M)
 	if not meter.visible:
@@ -861,7 +918,7 @@ func _check_stage() -> bool:
 		if not distances.check() or not _check_pair():
 			return false
 		_key(KEY_L)
-	if location == "grid" or location == "route":
+	if location == "grid" or location in ROUTES:
 		_select(3 if location == "grid" else 0)
 		_advance(_duration() + 0.1)
 		if playing or not _finished():
@@ -882,7 +939,7 @@ func _check_stage() -> bool:
 		_key(KEY_HOME)
 		_key(KEY_RIGHT)
 		_advance(2.5)
-		if playing or not is_equal_approx(seconds if _animated() else effects_time, 1.0 / 24.0):
+		if playing or not is_equal_approx(seconds if _animated() else effects_time, 1.0 / CameraTake.fps(location)):
 			return false
 		_key(KEY_LEFT)
 		if not is_zero_approx(seconds if _animated() else effects_time):
@@ -910,5 +967,7 @@ func _check_stage() -> bool:
 	_key(KEY_T)
 	_key(KEY_V)
 	_key(KEY_H)
+	if location == "drive" and stage.invalid:
+		return false
 	print(site_name, " / ", views.size(), " cameras / ", count, " model sets")
 	return not overlay.visible

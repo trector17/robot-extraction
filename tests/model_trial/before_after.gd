@@ -117,6 +117,12 @@ func _run() -> void:
 			add_child(d)
 			await _frames(3)
 			d.hud.boot_t = 0.0
+			if _arg("clear", "1") == "1":   # same bright clear afternoon for both pictures
+				var wx: Weather = d.weather
+				wx.auto_cycle = false
+				wx.advance_time = false
+				wx.hour = 14.5
+				wx.force("clear")
 			var p: Node3D = d.get("player")
 			var best: Node3D = null
 			var bd := 1e9

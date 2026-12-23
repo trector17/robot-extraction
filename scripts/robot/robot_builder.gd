@@ -260,7 +260,9 @@ static func build(root: Node3D, loadout: Dictionary, team: String) -> Dictionary
 		var head_part := PartDB.get_part(String(loadout.get("head", "")))
 		if PartModels.has_model(String(loadout.get("chassis", ""))):
 			# Trial: GLB part model (scripts/robot/part_models.gd). Off by default.
-			pv.add_child(PartModels.instance(String(loadout.get("chassis", "")), team))
+			var chm := PartModels.instance(String(loadout.get("chassis", "")), team, PartModels.build_lod)
+			pv.add_child(chm)
+			PartModels.bind(chm, anim)
 			if head_part.is_empty():
 				PartModels.add_puck(pv, csize, eye)
 		else:

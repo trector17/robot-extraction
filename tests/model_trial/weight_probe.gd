@@ -46,15 +46,26 @@ func _run() -> void:
 		add_child(m)
 		var g := _count(m)
 		m.free()
-		out.parts.append({"id": id, "slot": p.get("slot"), "tier": p.get("tier"), "code": c, "glb": g, "t_code": t_code, "t_glb": t_glb})
+		var g1 := {}
+		var g2 := {}
+		for l in [1, 2]:
+			var ml := PartModels.instance(id, "player", l)
+			add_child(ml)
+			if l == 1:
+				g1 = _count(ml)
+			else:
+				g2 = _count(ml)
+			ml.free()
+		out.parts.append({"id": id, "slot": p.get("slot"), "tier": p.get("tier"), "code": c, "glb": g, "glb1": g1, "glb2": g2, "t_code": t_code, "t_glb": t_glb})
 	var loadouts := {"starter": PartDB.starter_loadout, "junkyard": PartDB.junkyard_loadout}
 	for k in PartDB.enemy_types.keys():
 		loadouts[k] = PartDB.enemy_types[k].get("loadout", {})
 	for k in loadouts:
 		var lo: Dictionary = loadouts[k]
 		var res := {"name": k}
-		for mode in [false, true]:
-			PartModels.enabled = mode
+		for mode in ["code", "glb", "glb1", "glb2"]:
+			PartModels.enabled = mode != "code"
+			PartModels.build_lod = int(mode.trim_prefix("glb")) if mode.length() > 3 else 0
 			var r := Node3D.new()
 			add_child(r)
 			var t0 := Time.get_ticks_usec()
@@ -62,8 +73,9 @@ func _run() -> void:
 			var t := Time.get_ticks_usec() - t0
 			var c := _count(r)
 			c["build_us"] = t
-			res["glb" if mode else "code"] = c
+			res[mode] = c
 			r.free()
+		PartModels.build_lod = 0
 		out.robots.append(res)
 	var f := FileAccess.open("/tmp/weight.json", FileAccess.WRITE)
 	f.store_string(JSON.stringify(out))

@@ -127,6 +127,7 @@ func _run() -> void:
 	check(int(near["tris"]) * 2 < int(full["tris"]), "distance models are far lighter (%d vs %d triangles)" % [near["tris"], full["tris"]])
 	var la := lr.get_node("Anim") as RobotAnim
 	check(la.hips.size() == 2, "distance legs still bound to the gait (%d)" % la.hips.size())
+	check(_models(lr).size() == 6 and _models(lr).all(func(n): return int(n.get_meta("part_lod")) == 1), "build_lod 1: all six parts, chassis included, start on distance models")
 	var pl := PartLod.attach(lr, 1)
 	pl.set_level(0)
 	await get_tree().process_frame

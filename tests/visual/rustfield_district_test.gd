@@ -1,0 +1,323 @@
+extends Node
+## Targeted, headless checks for the optional Rustfield art pack.
+
+const Scene := preload("res://tests/visual/rustfield_district_review.gd")
+const Overlay := Scene.Districts
+const DEFAULTS := [20417, 0, 1, 42, 9137, 20416, 20418, 65537, 310313, 13371337, 987654321, 2147483647]
+var failures := 0
+var records := []
+var space: PhysicsDirectSpaceState3D
+
+
+func _ready() -> void:
+	_run.call_deferred()
+
+
+func _check(ok: bool, why: String) -> void:
+	if not ok:
+		failures += 1
+		printerr("FAIL ", why)
+
+
+func _query(shape: Shape3D, pose: Transform3D) -> PhysicsShapeQueryParameters3D:
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.collision_mask = Robot.MOVE_MASK
+	q.transform = pose
+	q.shape = shape
+	return q
+
+
+func _physical(why: String, pose: Transform3D, bounds: AABB) -> void:
+	var shape := BoxShape3D.new()
+	shape.size = bounds.size - Vector3.UP * 0.04
+	var mid := pose.translated_local(bounds.get_center() + Vector3.UP * 0.02)
+	_check(space.intersect_shape(_query(shape, mid), 1).is_empty(), why + " intersects scenery")
+	for i in 3:
+		for j in 3:
+			var base := pose * (bounds.position + bounds.size * Vector3(i * 0.5, 0, j * 0.5))
+			var ray := PhysicsRayQueryParameters3D.create(base + Vector3.UP * 0.12, base - Vector3.UP * 0.12, 1)
+			var hit := space.intersect_ray(ray)
+			_check(not hit.is_empty() and absf(hit.position.y - base.y) < 0.025, why + " unsupported")
+
+
+func _check_site(id: String, site: Dictionary, layer) -> void:
+	var parts := Overlay.placements(id, site.bounds)
+	var rigid := []
+	for stem in parts:
+		var box: AABB = layer.art.parts[stem].box
+		for pose in parts[stem]:
+			_physical(id + " " + stem, site.frame * pose, box)
+			if stem == "dock_weeds":
+				continue
+			for prior in rigid:
+				# Fork tips sit inside the pallet pockets by design.
+				if prior.stem == "yard_lift" and stem == "salvage_pallet":
+					continue
+				_check(not prior.box.intersects(pose * box), id + " overlapping " + prior.stem + " and " + stem)
+			rigid.append({"stem": stem, "box": pose * box})
+	var lane: Rect2 = site.lane
+	var clearance := AABB(Vector3(lane.position.x, 0, lane.position.y), Vector3(lane.size.x, 2.75, lane.size.y))
+	_physical(id + " approach", Transform3D.IDENTITY, clearance)
+
+
+func _check_shots(area: Dictionary) -> void:
+	var sphere := SphereShape3D.new()
+	sphere.radius = 0.12
+	var views: Array = area.views
+	for i in views.size():
+		var t: Transform3D = views[i].transform
+		var q := _query(sphere, t)
+		_check(space.intersect_shape(q, 1).is_empty(), area.id + " obstructed lens " + str(i))
+		var ray := PhysicsRayQueryParameters3D.create(t.origin, views[i].focus, 1)
+		_check(space.intersect_ray(ray).is_empty(), area.id + " obstructed focus " + str(i))
+		if i == 0:
+			q.motion = views[1].transform.origin - t.origin
+			var cast := space.cast_motion(q)
+			_check(cast.size() and cast[0] >= 1.0, area.id + " blocked camera move")
+
+
+func _render_data(stage: Scene) -> void:
+	var root := stage.districts.root
+	_check(root.find_children("*", "CollisionObject3D", true, false).is_empty(), "Art must be visual only")
+	var stems := {}
+	var shared := {}
+	var totals := [0, 0, 0]
+	var batches := 0
+	var copies := 0
+	for site in root.get_children():
+		for placement in site.get_children():
+			if placement.name == "SiteWorks":
+				continue
+			var asset: String = placement.get_meta("review_asset", "")
+			_check(asset in Scene.ASSETS and placement.has_meta("district_id"), "Missing placement labels")
+			stems[asset] = true
+			_check(placement.get_child_count() == 3, asset + " missing LODs")
+			var prior := 0.0
+			var prior_faces := INF
+			for item in placement.get_children():
+				var key := asset + str(item.get_index())
+				_check(item.get_meta("review_lod") == item.get_index(), "Misordered tiers")
+				_check(item.visibility_range_begin == prior and item.visibility_range_end > prior, "Gap in ranges")
+				prior = item.visibility_range_end
+				var mesh := (item.mesh if item is MeshInstance3D else item.multimesh.mesh) as ArrayMesh
+				_check(mesh == shared.get(key, mesh), "Unshared mesh " + key)
+				shared[key] = mesh
+				var faces := 0
+				for surface in mesh.get_surface_count():
+					faces += int(mesh.surface_get_array_index_len(surface) / 3.0)
+				_check(faces > 0 and faces < prior_faces, "Expected decreasing triangles " + key)
+				prior_faces = faces
+				var instances := 1
+				if item is MultiMeshInstance3D:
+					instances = item.multimesh.instance_count
+				if item.get_index() == 0:
+					batches += 1
+					copies += instances
+				totals[item.get_index()] += instances * faces
+	print("GLB placements ", copies, " groups ", batches, " triangles at each level ", totals)
+	_check(shared.size() == Scene.ASSETS.size() * 3, "Incomplete mesh library")
+	_check(stems.size() == Scene.ASSETS.size(), "Incomplete reference pack")
+	stage.set_proposed(false)
+	_check(not root.visible and stage.get_node("WorldGen").visible, "Baseline hid original scenery")
+	stage.set_proposed(true)
+	stage.set_night(true)
+	_check(root.visible and stage.weather.is_night(), "Night unavailable")
+	stage.set_night(false)
+
+
+func _replay(dir: String, values: Array, populated: bool) -> void:
+	var art := Overlay.Art.new()
+	var bad := Scene.new()
+	add_child(bad)
+	_check(bad.districts.attach(bad, {}, dir.path_join("missing"), []) != OK and not bad.has_node("DistrictAssets"), "Missing pack installed")
+	bad.free()
+	seed(9421)
+	var expected := randi()
+	seed(9421)
+	var err := art.prepare(dir)
+	_check(randi() == expected, "Art loading changed global random sequence")
+	if err != OK:
+		_check(false, "Cannot read district pack " + error_string(err))
+		return
+	for value in values:
+		if populated:
+			await _deployment("population", value, art)
+			WorldGen.live_info = {}
+			await get_tree().process_frame
+			continue
+		var stage := Scene.new()
+		add_child(stage)
+		stage.build_map(value)
+		_check(stage.get_node("Skyline").half == stage.info.nav.half, "Backdrop intrudes into the map")
+		stage.districts.art = art
+		var original := hash(stage.info.nav.grid)
+		var count := stage.find_children("*", "CollisionObject3D", true, false).size()
+		seed(9421)
+		err = stage.districts.install(stage, stage.info, stage.keep)
+		_check(randi() == expected, "Placement changed global random sequence")
+		if err != OK:
+			_check(false, "No art on map " + str(value))
+			stage.free()
+			return
+		_check(hash(stage.info.nav.grid) == original, "Navigation changed")
+		_check(stage.find_children("*", "CollisionObject3D", true, false).size() == count, "Collision changed")
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		stage.prepare_views()
+		space = stage.get_world_3d().direct_space_state
+		var result := {"seed": value, "sites": {}, "areas": stage.areas.size()}
+		for id in stage.districts.sites:
+			var site: Dictionary = stage.districts.sites[id]
+			var frame: Transform3D = site.frame
+			result.sites[id] = {"source": site.source, "x": frame.origin.x, "z": frame.origin.z,
+				"yaw": roundi(rad_to_deg(frame.basis.get_euler().y))}
+			_check_site(id, site, stage.districts)
+		for area in stage.areas:
+			_check_shots(area)
+		if value == Scene.MAP_SEED:
+			_render_data(stage)
+			var again := Overlay.Sites.new().resolve(stage.get_node("WorldGen"), stage.info, stage.keep)
+			_check(again == stage.districts.sites, "Non-repeatable reference layout")
+		_check(stage.areas.size() == 8, "Incomplete district pass " + str(value))
+		print("Sites ", value, " ", stage.districts.sites.size(), " cumulative failures ", failures)
+		records.append(result)
+		stage.free()
+		WorldGen.live_info = {}
+		await get_tree().process_frame
+
+
+func _sweep_raid(root: Node3D) -> void:
+	space = root.get_world_3d().direct_space_state
+	for group in root.get_children():
+		if not group.has_meta("service_lane"):
+			continue
+		var lane: Rect2 = group.get_meta("service_lane")
+		var pose: Transform3D = group.global_transform
+		var mid := lane.get_center()
+		var travel := maxf(lane.size.x, lane.size.y) - 2.33
+		var box := BoxShape3D.new()
+		box.size = Vector3(2.33, 2.51, 3.08)
+		pose.origin = Vector3(mid.x, 1.295, mid.y) - pose.basis.x * travel * 0.5
+		var q := _query(box, pose)
+		var start_clear := space.intersect_shape(q, 1).is_empty()
+		q.motion = pose.basis.x * travel
+		var hit := space.cast_motion(q)
+		_check(start_clear and hit.size() == 2 and hit[0] >= 1.0, "Siege approach blocked at " + group.name)
+
+
+func _profile() -> void:
+	for i in 30:
+		await get_tree().process_frame
+	var times := []
+	var start := Time.get_ticks_usec()
+	for i in 120:
+		await get_tree().process_frame
+		var now := Time.get_ticks_usec()
+		times.append(float(now - start) * 0.001)
+		start = now
+	times.sort()
+	print("Headless simulation (no rendering) median ms ", times[59], " p95 ", times[113],
+		" static MiB ", snappedf(OS.get_static_memory_usage() / 1048576.0, 0.01))
+
+
+func _deployment(mode: String, value: int, art = null) -> void:
+	GameState.new_game()
+	GameState.deploying_junk = false
+	var run := DeployWorld.new()
+	run.set_meta("seed", value)
+	seed(value)
+	add_child(run)
+	# Keep collision owners active for the following physics checks.
+	var layer := Overlay.new()
+	if mode == "population":
+		# Use the exact same post-spawn installation as the CLI, reusing
+		# the external mesh library across all the populated maps.
+		layer.art = art
+		var count := run.find_children("*", "CollisionObject3D", true, false).size()
+		var original := hash(run.world_info.nav.grid)
+		var err := layer.install(run, run.world_info, Scene.keep_clear())
+		_check(err == OK, "No art on populated map " + str(value))
+		_check(hash(run.world_info.nav.grid) == original, "Changed raid navigation")
+		_check(run.find_children("*", "CollisionObject3D", true, false).size() == count, "Changed raid colliders")
+	var root := run.get_node_or_null("DistrictAssets") as Node3D
+	_check((root != null) == (mode in ["on", "population"]), "Wrong raid art mode")
+	if root:
+		run.set_rustfield_art_visible(false)
+		_check(not root.visible, "Cannot hide raid art")
+		run.set_rustfield_art_visible(true)
+		var spots := {}
+		for group in root.get_children():
+			if group.has_meta("service_lane"):
+				spots[group.name] = [group.position.x, group.position.z]
+		_check(root.visible, "Cannot restore raid art")
+		for key in Overlay.Sites.AREAS:
+			_check(spots.has(key), "Missing %s on raid %d" % [key, value])
+		if value in DEFAULTS:
+			_check(spots.has("annex"), "Missing pump house on reference raid " + str(value))
+		print("Visible raid sites ", value, " ", spots)
+		if mode == "population":
+			records.append({"seed": value, "sites": spots, "actors": run.director.robots().size()})
+			await get_tree().physics_frame
+			await get_tree().physics_frame
+			_sweep_raid(root)
+			for key in layer.sites:
+				_check_site(key, layer.sites[key], layer)
+			run.free()
+			return
+	var robots := []
+	var loot := []
+	for actor in run.director.robots():
+		robots.append([actor.position, actor.loadout, actor.patrol_route if actor is EnemyRobot else []])
+	for item in get_tree().get_nodes_in_group("loot_containers"):
+		loot.append([item.global_position, item.kind, item.loot_seed])
+	for item in get_tree().get_nodes_in_group("locked_crates"):
+		loot.append([item.global_position, item.tier])
+	_check(not robots.is_empty() and not loot.is_empty(), "Missing test occupants")
+	var result := {"map": run.map_id, "nav": hash(run.world_info.nav.grid), "actors": robots.size(),
+		"routes": hash(robots), "loot_count": loot.size(), "loot": hash(loot),
+		"colliders": run.find_children("*", "CollisionObject3D", true, false).size(),
+		"raid_rng": str(run.rng.state), "next_global": randi()}
+	records.append(result)
+	print("Raid ", mode, " ", JSON.stringify(result))
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	if root:
+		_sweep_raid(root)
+	if "--profile" in OS.get_cmdline_user_args():
+		await _profile()
+	run.free()
+
+
+func _run() -> void:
+	GameState.save_path = "user://unused_district_test.json"
+	var args := {}
+	for arg in OS.get_cmdline_user_args():
+		var kv := arg.trim_prefix("--").split("=", true, 1)
+		if kv.size() == 2:
+			args[kv[0]] = kv[1]
+	var out := String(args.get("out", ""))
+	if (DisplayServer.get_name() != "headless" or not out.is_absolute_path() or FileAccess.file_exists(out)
+			or ProjectSettings.localize_path(out).begins_with("res://")):
+		printerr("Use a fresh external --out=/path/results.json in headless mode.")
+		get_tree().quit(1)
+		return
+	var flag := PackedStringArray(["--rustfield-art=/pack"])
+	_check(Overlay.requested("rustfield", []) == "" and Overlay.requested("other", flag) == ""
+		and Overlay.requested("rustfield", flag) == "/pack", "Unexpected opt-in")
+	if args.has("raid") and args.raid != "population":
+		await _deployment(args.raid, Scene.MAP_SEED)
+	else:
+		var values := DEFAULTS.duplicate()
+		if args.has("seeds"):
+			values = [Scene.MAP_SEED]
+			for raw in args.seeds.split(",", false):
+				if raw.to_int() not in values:
+					values.append(raw.to_int())
+		await _replay(String(args.get("models", "")), values, args.has("raid"))
+	var file := FileAccess.open(out, FileAccess.WRITE)
+	_check(file != null, "Cannot write report")
+	if file:
+		file.store_string(JSON.stringify({"failures": failures, "maps": records}, "  ") + "\n")
+		file.close()
+	print("District checks ", records.size(), " failures ", failures)
+	get_tree().quit(1 if failures else 0)

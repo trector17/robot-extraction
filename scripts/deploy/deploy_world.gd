@@ -232,6 +232,21 @@ func _ready() -> void:
 	HandlerRadio.attach(self)  # C107: handler radio barks on key raid events (data/handler_barks.json)
 	DeployBriefing.then_drop(self)  # C99 visor briefing, then the C60 drop-in (real game only)
 
+	# Optional Rustfield art pack. All gameplay placements and random choices
+	# are complete before loading these purely visual meshes.
+	const DistrictPack := preload("res://scripts/deploy/rustfield_districts.gd")
+	var models := DistrictPack.requested(map_id, OS.get_cmdline_user_args())
+	if not models.is_empty():
+		var err := DistrictPack.new().attach(self, world_info, models, keep_clear)
+		if err != OK:
+			push_warning("Skipping optional Rustfield art (%s)" % error_string(err))
+
+
+func set_rustfield_art_visible(enabled: bool) -> void:
+	var visuals := get_node_or_null("DistrictAssets") as Node3D
+	if visuals:
+		visuals.visible = enabled
+
 
 # ------------------------------------------------------------------ frame
 func _process(delta: float) -> void:

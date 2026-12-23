@@ -11,6 +11,8 @@ const PilotCameraScript := preload("res://scripts/input/pilot_camera.gd")
 
 const BLADE := {"id": "test_blade", "name": "Test Blade", "slot": "weapon", "kind": "melee", "model": "blade",
 	"dmg_type": "cutting", "damage": 12, "fire_rate": 3.0, "range": 3.0, "heat": 3, "spread": 0, "health": 60}
+const SAW := {"id": "test_saw", "name": "Test Saw", "slot": "weapon", "kind": "melee", "model": "saw",
+	"dmg_type": "cutting", "damage": 20, "fire_rate": 5.0, "range": 3.0, "heat": 2, "spread": 0, "health": 60}
 const TARGET := {"chassis": "siege_body", "legs": "heavy_treads", "weapon_l": "slug_cannon", "weapon_r": "ion_laser", "core": "overclock_core"}
 const BRUTE := {"chassis": "brawler_hull", "legs": "heavy_treads", "weapon_l": "buzz_saw", "weapon_r": "power_fist", "core": "reactor_core"}
 
@@ -122,6 +124,7 @@ func _run() -> void:
 	await _test_drone_cam()
 	await _test_cone_and_wall()
 	await _test_range_required()
+	await _test_saw_range()
 	await _test_ai_untouched()
 	await _test_rival_target()
 
@@ -226,6 +229,33 @@ func _test_range_required() -> void:
 		far.queue_free()
 		p.queue_free()
 	PilotCameraScript.drone_view = false
+
+
+func _total_hp(r: Robot) -> float:
+	var sum := 0.0
+	for slot in r.parts:
+		sum += float(r.parts[slot]["hp"])
+	return sum
+
+
+## The Buzz Saw (held-fire grind sweep) obeys the same rule: Tyler's 12/23
+## recording showed saw hits with the crosshair on a crate well out of reach.
+func _test_saw_range() -> void:
+	for case in [[3.0, true], [6.0, false], [12.0, false]]:
+		await _setup()
+		var p := _player()
+		p.parts["weapon_r"]["data"] = SAW
+		p.weapons.state.clear()
+		var t := _enemy(float(case[0]), 0.0)
+		await _frames(3)
+		var hp0 := _total_hp(t)
+		for i in 30:
+			p.fire_weapon("weapon_r", _ahead(p))
+			await _frames(1)
+		var hurt := _total_hp(t) < hp0 - 0.01
+		check(hurt == bool(case[1]), "saw held on an enemy %.0f m dead ahead %s (crosshair on it)" % [float(case[0]), "damages it" if bool(case[1]) else "does nothing"])
+		t.queue_free()
+		p.queue_free()
 
 
 func _fake_target(angle: float) -> Dictionary:

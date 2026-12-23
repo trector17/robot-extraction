@@ -185,6 +185,51 @@ outside the project with a tool such as FFmpeg.
 ffmpeg -framerate 24 -i /tmp/foundry-motion/%04d.png -c:v libx264 -crf 16 -pix_fmt yuv420p -movflags +faststart /tmp/foundry.mp4
 ```
 
+### Bring a Blender studio camera into the location
+
+Open a saved [crew or paired studio](../README.md) in the background with
+the script below. It reads the active camera, the individual rig origins and
+the source frame for each action. It stages an editor project in a new
+directory. The Blender file, game projects and normal viewer stay unchanged.
+
+| `--studio` | Source checkout | `--location` | Default studio frame |
+| --- | --- | --- | --- |
+| `crew` | Hub | `route` | 56 at 24 fps |
+| `pod` | Hub | `pod` | 42 at 24 fps |
+| `lift` | Rustfield | `lift` | 190 at 40 fps |
+
+Use the same models as the saved studio. Supply the complete inputs for
+that location and all their distance levels. The crew stands together in
+front of the Pilot Bay assembly frame, independent of the walk. The
+technician's action starts at frame one. The other actions start at zero.
+The paired scenes use the existing forklift mark and the occupied pod 05.
+
+```sh
+stage=/tmp/scrapline-link-camera
+export XDG_DATA_HOME="$(mktemp -d)"
+blender -b -t 1 --disable-autoexec /tmp/studios/pod.blend --python-exit-code 1 \
+  -P "$PWD/tools/blender/locations/prepare_match.py" -- \
+  --studio pod --source ../hub --out "$stage"
+godot --headless --path "$stage/game" --import
+size=2160x1440
+xvfb-run -a -s "-screen 0 ${size}x24" godot --path "$stage/game" --audio-driver Dummy \
+  --windowed --resolution "$size" --rendering-driver vulkan res://review/match.tscn -- \
+  --models=/tmp/scrapline-models --location=pod --gfx=high --smaa --dest=/tmp/paired-pod
+```
+
+Use the size printed by Blender. Smaller captures must preserve that
+aspect ratio. The source needs a centred perspective lens, horizontal
+sensor fit, square pixels, unit scale and the original action rate. The
+temporary camera scene disables HUD scaling so non-widescreen projections
+are measured in actual output pixels.
+
+Compare `lit.png` and `base.png` with the studio render. Both use full
+detail. `middle.png` and `far.png` keep the proposed lighting and force
+each distance model at the identical pose. These last two views magnify
+the differences you would usually see from farther away. The four
+`SCREEN` rows project reference points in local metres into output pixels.
+The camera and action records are in `game/review/camera.json`.
+
 ### Inspect a second Rustfield layout
 
 In the Rustfield checkout, generate a search report with the same map

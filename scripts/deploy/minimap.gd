@@ -78,6 +78,23 @@ var _font: Font = null
 
 var _corner: Control
 var _full: Control
+var _chrome: Control          # static corner chrome (frame, ticks, labels), redrawn only on change
+
+# Corner-map caches. The blip / extract SETS are rescanned every CACHE_INTERVAL
+# seconds; positions are re-read from the cached nodes every frame, so the
+# markers still move smoothly. Containers never move, so their positions are
+# cached and the 600+ node scan becomes a cheap distance test.
+const CACHE_INTERVAL_MS := 90
+const CONTAINER_REBUILD_MS := 1000
+var _cache_ms: int = -1000000
+var _blip_cache: Array = []
+var _ext_cache: Array = []
+var _zone_name: String = ""
+var _zone_is_red: bool = false
+var _cont_nodes: Array = []
+var _cont_pos: PackedVector2Array = PackedVector2Array()
+var _cont_count: int = -1
+var _cont_ms: int = -1000000
 
 
 func _ready() -> void:
@@ -97,6 +114,15 @@ func _ready() -> void:
 	_corner.offset_bottom = -CORNER_MARGIN
 	_corner.draw.connect(func() -> void: _draw_corner(_corner))
 	add_child(_corner)
+
+	_chrome = Control.new()
+	_chrome.name = "Chrome"
+	_chrome.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_chrome.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_chrome.draw.connect(func() -> void: _draw_corner_chrome(_chrome))
+	_chrome.resized.connect(_chrome.queue_redraw)
+	_chrome.visibility_changed.connect(_chrome.queue_redraw)
+	_corner.add_child(_chrome)
 
 	_full = Control.new()
 	_full.name = "FullMap"
@@ -148,7 +174,14 @@ func bind(p_world: Node3D) -> void:
 			_gates.append(Vector2(float(g[0]), float(g[1])))
 	_gate_width = float(red.get("gate_width", 9.0))
 	_build_texture()
+	invalidate_cache()
 	queue_redraw_all()
+
+
+## Forces the corner map to rescan its blips and extracts on the next draw.
+func invalidate_cache() -> void:
+	_cache_ms = -1000000
+	_cont_count = -1
 
 
 func queue_redraw_all() -> void:
@@ -160,6 +193,7 @@ func queue_redraw_all() -> void:
 
 func set_full_open(open: bool) -> void:
 	full_open = open
+	invalidate_cache()
 	if _full:
 		_full.visible = open
 		_full.queue_redraw()
@@ -459,6 +493,31 @@ func _extract_color(state: String) -> Color:
 ## Collects every live blip as {"pos": Vector2 world xz, "kind": String, ...}.
 ## `limit_to_scanner` applies the scanner ranges (always true for enemies).
 func _blips(full: bool) -> Array:
+	return _scan_blips(full, false)
+
+
+## Rebuilds the container position cache when the group changed size (or every
+## second, to catch swaps and moved containers).
+func _refresh_containers() -> void:
+	var now := Time.get_ticks_msec()
+	var count := get_tree().get_node_count_in_group("loot_containers") if is_inside_tree() else 0
+	if count == _cont_count and now - _cont_ms < CONTAINER_REBUILD_MS:
+		return
+	_cont_count = count
+	_cont_ms = now
+	_cont_nodes = []
+	var pos := PackedVector2Array()
+	for n in _group("loot_containers"):
+		var p: Variant = _node_xz(n)
+		if p != null:
+			_cont_nodes.append(n)
+			pos.append(p)
+	_cont_pos = pos
+
+
+## `fast` uses the cached container positions (corner map only). Every blip
+## carries its source "node" so the corner map can follow it between scans.
+func _scan_blips(full: bool, fast: bool) -> Array:
 	var out: Array = []
 	var pp := _player_pos()
 	var sm := _scanner_mult()
@@ -466,24 +525,35 @@ func _blips(full: bool) -> Array:
 	for n in _group("pickups"):
 		var p: Variant = _node_xz(n)
 		if p != null and (full or pp.distance_to(p) < CORNER_RADIUS_M * 1.5):
-			out.append({"pos": p, "kind": "pickup"})
-	for n in _group("loot_containers"):
-		var p: Variant = _node_xz(n)
-		if p != null and pp.distance_to(p) <= CONTAINER_RANGE:
-			out.append({"pos": p, "kind": "container", "searched": bool(_prop(n, "is_searched", false))})
+			out.append({"pos": p, "kind": "pickup", "node": n})
+	if fast:
+		_refresh_containers()
+		var r2 := CONTAINER_RANGE * CONTAINER_RANGE
+		for i in _cont_pos.size():
+			if pp.distance_squared_to(_cont_pos[i]) > r2:
+				continue
+			var n: Variant = _cont_nodes[i]
+			var p: Variant = _node_xz(n)
+			if p != null and pp.distance_to(p) <= CONTAINER_RANGE:
+				out.append({"pos": p, "kind": "container", "searched": bool(_prop(n, "is_searched", false)), "node": n})
+	else:
+		for n in _group("loot_containers"):
+			var p: Variant = _node_xz(n)
+			if p != null and pp.distance_to(p) <= CONTAINER_RANGE:
+				out.append({"pos": p, "kind": "container", "searched": bool(_prop(n, "is_searched", false)), "node": n})
 	for n in _group("locked_crates"):
 		var p: Variant = _node_xz(n)
 		if p != null and not bool(_prop(n, "carried", false)) and (full or pp.distance_to(p) <= CRATE_RANGE):
-			out.append({"pos": p, "kind": "crate"})
+			out.append({"pos": p, "kind": "crate", "node": n})
 	# Treasure (loot thread): mapped dig sites always, locked rooms nearby.
 	for n in _group("dig_sites"):
 		var p: Variant = _node_xz(n)
 		if p != null and bool(_prop(n, "map_item", "") != "") and not bool(_prop(n, "is_dug", false)):
-			out.append({"pos": p, "kind": "dig", "col": Loot.tier_color(int(_prop(n, "tier", 2)))})
+			out.append({"pos": p, "kind": "dig", "node": n, "col": Loot.tier_color(int(_prop(n, "tier", 2)))})
 	for n in _group("locked_rooms"):
 		var p: Variant = _node_xz(n)
 		if p != null and not bool(_prop(n, "is_open", false)) and (full or pp.distance_to(p) <= CRATE_RANGE):
-			out.append({"pos": p, "kind": "room", "col": Loot.tier_color(int(_prop(n, "tier", 1)))})
+			out.append({"pos": p, "kind": "room", "node": n, "col": Loot.tier_color(int(_prop(n, "tier", 1)))})
 	for n in _group("wrecks"):
 		var p: Variant = _node_xz(n)
 		if p == null or n == me:
@@ -492,27 +562,70 @@ func _blips(full: bool) -> Array:
 		var stashed: Variant = _prop(n, "stash", [])  # Tyler 12/18: loot stashed in a wreck
 		var has_loot := (sal is Array and not (sal as Array).is_empty()) or int(_prop(n, "salvage_scrap", 0)) > 0 or (stashed is Array and not (stashed as Array).is_empty())
 		if has_loot and (n as Node).is_in_group(WreckRecovery.GROUP):
-			out.append({"pos": p, "kind": "my_wreck"})  # C57: always on the map, any range
+			out.append({"pos": p, "kind": "my_wreck", "node": n})  # C57: always on the map, any range
 		elif has_loot:
-			out.append({"pos": p, "kind": "wreck"})
+			out.append({"pos": p, "kind": "wreck", "node": n})
 	for n in _group("enemies"):
 		var p: Variant = _node_xz(n)
 		if p == null or n == me or bool(_prop(n, "dead", false)) or (n as Node).is_in_group("rivals"):
 			continue
 		if pp.distance_to(p) <= SCANNER_RANGE * sm or CoreAbility.is_pinged(n):  # abilities: Echo Ping
-			out.append({"pos": p, "kind": "enemy"})
+			out.append({"pos": p, "kind": "enemy", "node": n})
 	for n in _group("rivals"):
 		var p: Variant = _node_xz(n)
 		if p == null or n == me or bool(_prop(n, "dead", false)):
 			continue
 		if pp.distance_to(p) <= RIVAL_RANGE * sm or bool(_prop(n, "revealed", false)) or CoreAbility.is_pinged(n):  # abilities: Echo Ping
-			out.append({"pos": p, "kind": "rival"})
+			out.append({"pos": p, "kind": "rival", "node": n})
 	return out
 
 
 func _raid_clock() -> RaidClock:
 	var rc: Variant = _wget("raid_clock", null)
 	return rc as RaidClock if is_instance_valid(rc) and rc is RaidClock else null
+
+
+## Corner-map views of _blips(false) / _extracts(): the sets are rescanned every
+## CACHE_INTERVAL_MS, but each marker's position is re-read every call.
+func _refresh_caches() -> void:
+	var now := Time.get_ticks_msec()
+	if now - _cache_ms < CACHE_INTERVAL_MS:
+		return
+	_cache_ms = now
+	_blip_cache = _scan_blips(false, true)
+	_ext_cache = _extracts()
+	var pp := _player_pos()
+	var zone := _player_zone(pp)
+	var zname := String(MapDB.zone(map_id, zone).get("name", zone.capitalize())).to_upper()
+	if zname != _zone_name or (zone == "red") != _zone_is_red:
+		_zone_name = zname
+		_zone_is_red = zone == "red"
+		if _chrome:
+			_chrome.queue_redraw()
+
+
+func _live_blips() -> Array:
+	_refresh_caches()
+	var out: Array = []
+	for b in _blip_cache:
+		var p: Variant = _node_xz(b["node"])
+		if p == null:
+			continue
+		b["pos"] = p
+		out.append(b)
+	return out
+
+
+func _live_extracts() -> Array:
+	_refresh_caches()
+	var out: Array = []
+	for e in _ext_cache:
+		var p: Variant = _node_xz(e["node"])
+		if p == null:
+			continue
+		e["pos"] = p
+		out.append(e)
+	return out
 
 
 func _extracts() -> Array:
@@ -526,7 +639,7 @@ func _extracts() -> Array:
 		var cin := float(_prop(n, "closes_in", -1.0))
 		if st == "open" and cin >= 0.0:
 			st = "closing"  # raid clock
-		out.append({"pos": p, "pinned": n == pinned, "state": st, "closes_in": cin, "dark_at": rc.close_at(n) if rc != null else -1.0,  # C121
+		out.append({"node": n, "pos": p, "pinned": n == pinned, "state": st, "closes_in": cin, "dark_at": rc.close_at(n) if rc != null else -1.0,  # C121
 			"name": String(_prop(n, "display_name", "Extract")),
 			"timer": float(_prop(n, "timer", 0.0)), "late": n.has_method("too_late") and bool(n.call("too_late")), "mode": String(_prop(n, "mode", "fixed")),
 			"lock": String(n.call("lock_label")) if st == "locked" and n.has_method("lock_label") else "",
@@ -704,7 +817,7 @@ func _draw_corner(c: Control) -> void:
 		c.draw_colored_polygon(wedge, Color(C_CYAN, 0.11 * (1.0 - i / 10.0)))
 	c.draw_line(centre, centre + Vector2.from_angle(sweep) * scan_r, Color(C_CYAN, 0.6), 1.5)
 
-	for e in _extracts():
+	for e in _live_extracts():
 		var at := centre + world_to_minimap(e["pos"] - pp, yaw, ppm)
 		var inside := Rect2(Vector2(6, 6), sz - Vector2(12, 12))
 		if not inside.has_point(at):
@@ -717,7 +830,7 @@ func _draw_corner(c: Control) -> void:
 
 	var flicker := sm < 0.7
 	var rng_seed := int(_time * 12.0)
-	for b in _blips(false):
+	for b in _live_blips():
 		if flicker and (hash(rng_seed + int(b["pos"].x * 7.0)) % 5 == 0):
 			continue  # storm interference drops blips
 		var at := centre + world_to_minimap(b["pos"] - pp, yaw, ppm)
@@ -736,7 +849,16 @@ func _draw_corner(c: Control) -> void:
 	c.draw_circle(npos, 8.0, Color(0, 0, 0, 0.75))
 	_text(c, npos + Vector2(-5, 5), "N", 14, Color(1.0, 0.85, 0.4))
 
-	# Frame and corner ticks.
+	# Frame, ticks and labels: static, so they live on the Chrome child and are
+	# redrawn only when the zone or size changes. Other canvases draw them inline.
+	if c != _corner or _chrome == null:
+		_draw_corner_chrome(c)
+
+
+## The static top layer of the corner map: frame, corner ticks, zone name and
+## range label. Draws from the cached zone (refreshed with the blip scan).
+func _draw_corner_chrome(c: Control) -> void:
+	var sz := c.size
 	c.draw_rect(Rect2(Vector2(1, 1), sz - Vector2(2, 2)), C_FRAME, false, 2.0)
 	var t := 14.0
 	for corner in [Vector2.ZERO, Vector2(sz.x, 0), Vector2(0, sz.y), sz]:
@@ -744,9 +866,11 @@ func _draw_corner(c: Control) -> void:
 		var dy := t if corner.y == 0 else -t
 		c.draw_line(corner, corner + Vector2(dx, 0), C_CYAN, 4.0)
 		c.draw_line(corner, corner + Vector2(0, dy), C_CYAN, 4.0)
-	var zone := _player_zone(pp)
-	var zname := String(MapDB.zone(map_id, zone).get("name", zone.capitalize()))
-	_text(c, Vector2(8, sz.y - 8), zname.to_upper(), 12, C_WALL if zone == "red" else C_GREEN)
+	if _zone_name == "":
+		var zone := _player_zone(_player_pos())
+		_zone_name = String(MapDB.zone(map_id, zone).get("name", zone.capitalize())).to_upper()
+		_zone_is_red = zone == "red"
+	_text(c, Vector2(8, sz.y - 8), _zone_name, 12, C_WALL if _zone_is_red else C_GREEN)
 	_text(c, Vector2(0, sz.y - 8), "%dm" % int(CORNER_RADIUS_M), 11, Color(C_CYAN, 0.8), HORIZONTAL_ALIGNMENT_RIGHT, sz.x - 8)
 
 

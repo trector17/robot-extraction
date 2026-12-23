@@ -16,6 +16,7 @@ extends CanvasLayer
 signal opened
 signal closed
 
+const LAUNCH_SCENE := "res://scenes/launch.tscn"
 const Style := preload("res://scripts/garage/garage_style.gd")
 const PadInputScript := preload("res://scripts/input/pad_input.gd")
 
@@ -29,6 +30,8 @@ var manual_page: FieldManual         # C25: Field Manual
 var _confirm_title: Label
 var _confirm_body: Label
 var _quit_button: Button
+var _menu_button: Button        # "Return to main menu" (hidden on the start screen)
+var _confirm_menu := false      # confirm page is for "return to main menu" (not "quit to desktop")
 var _concede_button: Button     # Ranked Ring only
 var _confirm_go: Button
 var _confirm_head: Label
@@ -188,10 +191,40 @@ func close() -> void:
 
 ## Quit button. Mid-run it opens the confirm page instead (see _confirm_quit).
 func _quit() -> void:
+	_confirm_menu = false
 	if RunGuard.live_world(get_tree()) != null:
 		_show_confirm()
 		return
 	_save_and_quit()
+
+
+## "Return to main menu" button. Mid-run it asks first, exactly like quitting
+## (leaving a raid is a severed link; the Ring forfeits the bout).
+func _to_main_menu() -> void:
+	_confirm_menu = true
+	if RunGuard.live_world(get_tree()) != null:
+		_show_confirm()
+		return
+	_return_to_menu()
+
+
+## True on the start screen, where there is no menu to go back to.
+func on_start_screen() -> bool:
+	var scene := get_tree().current_scene
+	return scene != null and scene.scene_file_path == LAUNCH_SCENE
+
+
+## Saves, closes the pause menu and loads the start screen. The saves are
+## written again once the old scene is gone (hub tables refund their chips in
+## _exit_tree) and then reloaded, so the next pilot starts from a clean state.
+func _return_to_menu() -> void:
+	_confirm_menu = false
+	_save_progress()
+	close()
+	get_tree().change_scene_to_file(LAUNCH_SCENE)
+	await get_tree().scene_changed
+	_save_progress()
+	SaveProfile.reload_saves()
 
 
 ## Confirmed: sever the run (zone death rule, saved) and quit. From the
@@ -205,6 +238,9 @@ func _confirm_quit() -> void:
 		world.call("concede")  # Ranked Ring: the bout is forfeited and saved
 	elif world:
 		world.call("sever_on_quit")
+	if _confirm_menu:
+		_return_to_menu()
+		return
 	_save_and_quit()
 
 
@@ -289,10 +325,14 @@ static func belt_line() -> String:
 	return ", ".join(out)
 
 
-func _save_and_quit() -> void:
+func _save_progress() -> void:
 	for n in [GameState, HubState]:
 		if n and n.has_method("save_game"):
 			n.call("save_game")
+
+
+func _save_and_quit() -> void:
+	_save_progress()
 	get_tree().quit()
 
 
@@ -383,6 +423,11 @@ func _build_main() -> Control:
 	concede.visible = false
 	v.add_child(concede)
 	_concede_button = concede
+	var menu := Style.button("Return to main menu", 15)
+	menu.custom_minimum_size = Vector2(0, 40)
+	menu.pressed.connect(_to_main_menu)
+	v.add_child(menu)
+	_menu_button = menu
 	var quit := Style.button("Save and quit to desktop", 15)
 	quit.custom_minimum_size = Vector2(0, 40)
 	quit.add_theme_color_override("font_color", Style.BAD)
@@ -860,8 +905,11 @@ func _show_main() -> void:
 	_concede_button.visible = ring
 	if ring:
 		_quit_button.text = "Quit to desktop (bout forfeited)"
+		_menu_button.text = "Return to main menu (bout forfeited)"
 	else:
 		_quit_button.text = "Quit to desktop (link severed)" if world != null else "Save and quit to desktop"
+		_menu_button.text = "Return to main menu (link severed)" if world != null else "Return to main menu"
+	_menu_button.visible = not on_start_screen()
 
 
 func _show_confirm() -> void:
@@ -872,8 +920,9 @@ func _show_confirm() -> void:
 	_confirm_forfeit = false
 	_confirm_title.text = String(w[0]).to_upper()
 	var ring: bool = RunGuard.live_world(get_tree()).has_method("concede")
-	_confirm_go.text = "Forfeit and quit" if ring else "Sever link and quit"
-	_confirm_head.text = "QUIT MID-BOUT?" if ring else "QUIT MID-RUN?"
+	var leave := "return" if _confirm_menu else "quit"
+	_confirm_go.text = ("Forfeit and " if ring else "Sever link and ") + leave
+	_confirm_head.text = ("LEAVE MID-BOUT?" if _confirm_menu else "QUIT MID-BOUT?") if ring else ("LEAVE MID-RUN?" if _confirm_menu else "QUIT MID-RUN?")
 	_confirm_back.text = "Keep fighting" if ring else "Keep playing"
 	_confirm_body.text = String(w[1])
 	main_page.visible = false

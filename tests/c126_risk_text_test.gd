@@ -132,6 +132,11 @@ func _run() -> void:
 	check(PauseMenu.confirm_page.visible and PauseMenu._confirm_back.text == "Keep playing", "Quit opens the confirm")
 	PauseMenu._confirm_back.pressed.emit()
 	check(not PauseMenu.is_open and not get_tree().paused and not w.run_over, "Keep playing resumes the run")
+	PauseMenu.open()
+	PauseMenu._menu_button.pressed.emit()
+	check(PauseMenu.confirm_page.visible and PauseMenu._confirm_go.text == "Sever link and return" and PauseMenu._menu_button.text.contains("link severed"), "Return to main menu mid-run asks first, like quitting")
+	PauseMenu._confirm_back.pressed.emit()
+	check(not PauseMenu.is_open and not w.run_over, "Keep playing from that confirm resumes the run")
 
 	# 4. Red Yard: the confirm names the parts that would go.
 	ga = _gate(w)

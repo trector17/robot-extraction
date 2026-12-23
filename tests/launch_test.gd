@@ -39,5 +39,17 @@ func _run() -> void:
 		check(SaveProfile.is_real() == (choice == 0), "correct economy for option %d" % choice)
 		check(tree.current_scene.get("current") is Hub, "option %d opens the hub" % choice)
 		await tree.process_frame
+		# Pause menu > Return to main menu goes back to the start screen.
+		PauseMenu.open()
+		check(PauseMenu._menu_button.visible and PauseMenu._menu_button.text == "Return to main menu", "hub: pause menu offers Return to main menu")
+		PauseMenu._menu_button.pressed.emit()
+		await tree.scene_changed
+		check(tree.current_scene.get("choices") != null, "Return to main menu shows the start screen (option %d)" % choice)
+		check(not PauseMenu.is_open and not tree.paused, "returning to the menu closes the pause menu and unpauses")
+		await tree.process_frame
+		await tree.process_frame
+		PauseMenu.open()
+		check(not PauseMenu._menu_button.visible, "start screen: no Return to main menu button")
+		PauseMenu.close()
 	print("== %d checks, %d failed ==" % [checks, failures])
 	tree.quit(1 if failures else 0)

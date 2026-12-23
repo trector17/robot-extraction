@@ -4,7 +4,7 @@ See the [Blender catalogue](district_art/README.md) for the source models, mount
 
 A single opt-in layer adds eight work sites and a pump house to **one generated Rustfield**. An ordinary launch needs no art pack. Other maps ignore this flag. No external files are shipped by these scripts.
 
-For a developer build, pass `-- --rustfield-art=/absolute/path/to/models` after the game executable. Keep the path and flag together in quotes if the path contains spaces. Only use a trusted local pack. The game installs the art after the original game has spawned its actors, loot and events. A missing or incompatible pack leaves the raid running with its original art. A tool can call `DeployWorld.set_rustfield_art_visible(false)` and restore it with `true`. There is no saved preference.
+For a developer build, pass `-- --rustfield-art=/absolute/path/to/models` after the game executable. Keep the path and flag together in quotes if the path contains spaces. Only use a trusted local pack. The game installs the art after the original game has spawned its actors, loot and events. A missing or incompatible pack leaves the raid running with its original art. A tool can call `DeployWorld.set_rustfield_art_visible(false)` and restore it with `true`. The visibility toggle is temporary.
 
 | Area ID | Main equipment | Surroundings |
 | --- | --- | --- |
@@ -28,6 +28,40 @@ Godot loads the 42 meshes once per installation. Matching image content, sampler
 | Pump house | 34 | 96 | 230 |
 
 All three levels use a common visibility centre. Far art and all weeds cast no shadows. Procedural floor fittings end at 74 m, landmark steelwork at 117 m. The same upper-level fittings are reused on matching towers, cranes, gantries and stacks.
+
+## Paint finishes
+
+The optional art layer reads `--rustfield-palette=<id>` after `--`. The embedded review exposes the same IDs in `palette_ids()`. Call `set_palette(id)` to change the current finish and read `palette` for the active ID. An unknown API choice returns `false` and leaves the current selection alone. An absent or invalid launch argument starts in `district`.
+
+| Selection | Result |
+| --- | --- |
+| `district` | Use asset choices, then district choices, then the authored finishes |
+| `oxide`, `sand`, `slate`, `sage` | Force that paint family across every district, keeping secondary enamel and wear |
+| `source` | Restore the original weathered GLB materials across all districts |
+
+The game reads an optional `Rustfield-Palettes.json` beside the exported executable. An editor launch never looks there. For a test or a custom location, use `--rustfield-palette-file=/absolute/path/to/file.json`. The explicit path replaces the default file lookup. This layer never writes the file or a save.
+
+```json
+{"format":"scrapline-rustfield-v1","districts":{"rust_town":"sand","pike_street":"oxide"}}
+```
+
+Use any subset of the eight area IDs and the six supported values. Keep `districts` as an empty object for asset choices alone. The optional `assets` section can override one model at one site.
+
+```json
+{
+  "format": "scrapline-rustfield-v1",
+  "districts": {"rust_town": "oxide"},
+  "assets": {"rust_town": {"town_substation": "sage", "salvage_pallet": "district"}}
+}
+```
+
+In Rust Town this gives the substation sage panels and keeps the scrap pile oxide. The pallet returns to its authored sand finish because an individual `district` entry bypasses the area override. Repeated props share their site's choice. The pump house uses `old_foundry` and the asset stem `foundry_annex`. A global named finish or `source` takes precedence over every saved choice.
+
+A missing file, malformed format, duplicate key, unknown district, unsupported finish, mismatched asset or file over 8 KiB discards all local choices. The file covers paintable models only. Use the exact site and stem pairs in `SITES` in [rustfield_palette.gd](../../../scripts/deploy/rustfield_palette.gd).
+
+To change an individual default, edit `SITES[district_id][asset_stem]` in `scripts/deploy/rustfield_palette.gd`. The three entries are finish ID, lightness multiplier and the primary enamel cell in the asset's 4 × 4 atlas. For example, `pipe_skid` has slate panels in Old Foundry and oxidized panels in Pike Street. `COATS` supplies each finish's main and trim colours. `SHEETS` restricts replacement to known surface names. When repacking the GLBs, retain those names, atlas cells and the shared roughness/metallic texture.
+
+The shader reuses the GLB textures. It estimates exposed paint from UV cells, pigments and material channels, so mixed pixels at rust and wear boundaries can shift slightly. Labels on the separate graphics sheet, lights and weeds retain their original surfaces. Paint choices leave the worn bollards, contact stains and pad markings in place. Those use the existing fitting materials and vertex colours.
 
 ## Placement limits
 
@@ -54,6 +88,9 @@ check_districts() {
       --fixed-fps 60 --path . res://tests/visual/rustfield_district_test.tscn \
       -- --out="$work/$name.json" "$@"
 }
+XDG_DATA_HOME="$work/paint/data" XDG_CONFIG_HOME="$work/paint/config" \
+XDG_CACHE_HOME="$work/paint/cache" godot --headless --path . \
+  res://tests/visual/rustfield_palette_test.tscn
 check_districts survey --models="$pack"
 check_districts populated --raid=population --models="$pack"
 check_districts before --raid=off
@@ -62,6 +99,8 @@ check_districts missing --raid=missing --rustfield-art="$work/incomplete"
 cmp "$work/before.json" "$work/after.json"
 cmp "$work/before.json" "$work/missing.json"
 ```
+
+The standalone palette check needs no model pack. It exercises the tracker format, override precedence, material sharing and source restoration. On the reference map the survey also checks paint coverage, texture reuse and restoration across all geometry levels.
 
 The survey and populated checks default to 12 seeds. Add `--seeds=20417` for the reference map alone. The survey checks support rays, physical overlaps, view positions, focus and the first camera move. The populated pass builds real `DeployWorld` instances and reuses the pack across them. It sweeps a padded heavy chassis envelope, 2.33 × 2.51 × 3.08 m in local XYZ, across each aisle. The three single-raid checks exercise the actual launch argument at seed 20417 and compare navigation, actor loadouts and routes, loot, collider counts and random sequences. The enabled launch also checks malformed GLB headers, bad texture paths and local camera obstruction, including an unobstructed pump house entrance. Add `--profile` to a single-raid check to measure 120 headless simulation steps after 30 warmup steps. It does not measure graphics performance.
 

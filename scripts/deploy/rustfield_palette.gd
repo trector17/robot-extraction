@@ -75,6 +75,7 @@ const SHEETS := {
 
 var active := "district"
 var choices := {}
+var asset_choices := {}
 var _cache := {}
 
 
@@ -119,24 +120,38 @@ static func parse_preferences(bytes: PackedByteArray) -> Dictionary:
 	if json.parse(raw) != OK or not json.data is Dictionary:
 		return {}
 	var doc: Dictionary = json.data
-	if doc.size() != 2 or not doc.get("format") is String or not doc.get("districts") is Dictionary:
+	if doc.size() != (3 if doc.has("assets") else 2):
 		return {}
-	if doc.format != FORMAT:
+	if not doc.get("format") is String or doc.format != FORMAT:
+		return {}
+	if not doc.get("districts") is Dictionary or not doc.get("assets", {}) is Dictionary:
 		return {}
 	var entries: Dictionary = doc.districts
-	# Godot tolerates trailing commas and repeated keys. Neither is part
-	# of the tracker format. No legal key or value contains a colon.
-	var compact := raw.replace(" ", "").replace("\n", "").replace("\r", "").replace("\t", "")
-	if raw.count(":") != entries.size() + 2 or compact.contains(",}"):
-		return {}
+	var assets: Dictionary = doc.get("assets", {})
+	var fields := doc.size() + entries.size() + assets.size()
 	for key in entries:
 		if not SITES.has(key) or not entries[key] is String or entries[key] not in IDS:
 			return {}
-	return entries
+	for district in assets:
+		if not SITES.has(district) or not assets[district] is Dictionary:
+			return {}
+		var selections: Dictionary = assets[district]
+		fields += selections.size()
+		for stem in selections:
+			if not SITES[district].has(stem) or not selections[stem] is String or selections[stem] not in IDS:
+				return {}
+	# Godot tolerates trailing commas and repeated keys. Neither is part
+	# of the tracker format. No legal key or value contains a colon.
+	var compact := raw.replace(" ", "").replace("\n", "").replace("\r", "").replace("\t", "")
+	if raw.count(":") != fields or compact.contains(",}"):
+		return {}
+	return {"districts": entries, "assets": assets}
 
 
 func configure(args: PackedStringArray) -> void:
-	choices = preferences(file_path(args))
+	var rules := preferences(file_path(args))
+	choices = rules.get("districts", {})
+	asset_choices = rules.get("assets", {})
 	active = requested(args)
 	_cache.clear()
 
@@ -145,7 +160,10 @@ func selection(district: String, stem: String) -> String:
 	var plan: Dictionary = SITES.get(district, {})
 	if not plan.has(stem):
 		return "source"
-	var selected: String = choices.get(district, "district") if active == "district" else active
+	if active != "district":
+		return active
+	var local: Dictionary = asset_choices.get(district, {})
+	var selected: String = local.get(stem, choices.get(district, "district"))
 	return plan[stem][0] if selected == "district" else selected
 
 

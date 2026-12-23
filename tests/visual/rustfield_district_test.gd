@@ -76,7 +76,43 @@ func _check_shots(area: Dictionary) -> void:
 			_check(cast.size() and cast[0] >= 1.0, area.id + " blocked camera move")
 
 
+func _check_palette(stage: Scene) -> void:
+	var previous := stage.palette
+	var expected := PackedStringArray(["district", "oxide", "sand", "slate", "sage", "source"])
+	_check(stage.palette_ids() == expected, "Unexpected viewer finish order")
+	_check(not stage.set_palette("sky") and stage.palette == previous, "Invalid viewer selection changed state")
+	var totals := [0, 0, 0]
+	for choice in ["oxide", "source"]:
+		_check(stage.set_palette(choice), "Cannot select " + choice)
+		for site in stage.districts.root.get_children():
+			for placement in site.get_children():
+				if not placement.has_meta("review_asset"):
+					continue
+				var stem: String = placement.get_meta("review_asset")
+				for level in placement.get_children():
+					var batch := level as MultiMeshInstance3D
+					var mesh: Mesh = batch.multimesh.mesh if batch else level.mesh
+					var changed := false
+					for index in mesh.get_surface_count():
+						var original := mesh.surface_get_material(index) as BaseMaterial3D
+						var active: Material = batch.material_override if batch else level.get_surface_override_material(index)
+						var paint := original.resource_name in Overlay.Palette.SHEETS
+						if choice == "source" or not paint:
+							_check(active == null, "Unexpected override on " + original.resource_name)
+							continue
+						_check(active is ShaderMaterial, "Missing paint on " + stem)
+						if active is ShaderMaterial:
+							changed = true
+							totals[level.get_index()] += 1
+							_check(active.get_shader_parameter("enamel") == original.albedo_texture, "Albedo copy")
+							_check(active.get_shader_parameter("orm") == original.roughness_texture, "Roughness copy")
+					_check(changed == (stem != "dock_weeds" and choice != "source"), "Paint coverage " + stem)
+	_check(stage.set_palette(previous), "Could not restore initial finish")
+	print("Painted surfaces by tier ", totals)
+
+
 func _render_data(stage: Scene) -> void:
+	_check_palette(stage)
 	var root := stage.districts.root
 	_check(not root.has_node("PilotClearance"), "Viewer should keep the original presentation")
 	_check(root.find_children("*", "CollisionObject3D", true, false).is_empty(), "Art must be visual only")

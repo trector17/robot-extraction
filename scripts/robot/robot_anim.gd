@@ -328,7 +328,7 @@ func _aim_target() -> Variant:
 		var p: Variant = _bot.get("last_aim_point")
 		return p if p is Vector3 and p != Vector3.ZERO else null
 	var t: Variant = _bot.get("target")
-	if not (t is Robot) or not is_instance_valid(t) or (t as Robot).dead:
+	if t == null or not is_instance_valid(t) or not (t is Robot) or (t as Robot).dead:  # valid first: `is` on a freed instance errors
 		return null
 	var brain: Variant = _bot.get("brain")
 	if brain is RefCounted and (brain as RefCounted).has_method("is_aware"):

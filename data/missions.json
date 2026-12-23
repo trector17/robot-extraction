@@ -6,12 +6,12 @@
   "the_underworks": {
    "name": "The Underworks",
    "order": 5,
-   "blurb": "Flooded cave hangars under the Crucible. Not charted yet."
+   "blurb": "Flooded cave hangars under Smelter Row."
   },
   "moon_breakers": {
    "name": "Selene Breakers",
    "order": 6,
-   "blurb": "A ship-breaking yard on the Moon. Not charted yet."
+   "blurb": "A ship-breaking yard on the Moon."
   }
  },
  "chains": [
@@ -1177,7 +1177,7 @@
     {
      "id": "uw_hn_1",
      "title": "Into the Dark",
-     "story": "You're under the Crucible now. The old works run for kilometres. Find the machine halls and scan one for the hangar index.",
+     "story": "You're under Smelter Row now. The old works run for kilometres. Find the machine halls and scan one for the hangar index.",
      "steps": [
       {
        "kind": "reach",
@@ -1190,7 +1190,7 @@
        "kind": "scan",
        "at": [
         "landmark~Hall@outer",
-        "landmark~Hangar",
+        "landmark~Hangar@outer",
         "style:factory@outer"
        ],
        "seconds": 8
@@ -1246,8 +1246,15 @@
     {
      "id": "uw_hn_3",
      "title": "The Deep Foreman",
-     "story": "Hangar Nine has a keeper: the Deep Foreman. Put it down and plant a beacon in the scrap caverns so our crews can follow you in.",
+     "story": "Hangar Nine has a keeper: the Deep Foreman. Plant a beacon in the scrap caverns first so our crews can follow you in, then go through the Red Yard gate and put the Foreman down. One raid, one way in.",
      "steps": [
+      {
+       "kind": "plant",
+       "at": [
+        "style:scrapheap@outer",
+        "far"
+       ]
+      },
       {
        "kind": "destroy",
        "at": [
@@ -1257,13 +1264,6 @@
        "target": "The Deep Foreman",
        "type": "juggernaut",
        "health_mult": 2.0
-      },
-      {
-       "kind": "plant",
-       "at": [
-        "style:scrapheap@outer",
-        "far"
-       ]
       }
      ],
      "rewards": [
@@ -1463,8 +1463,8 @@
       {
        "kind": "scan",
        "at": [
-        "landmark~Gantry",
-        "landmark~Crane",
+        "landmark~Gantry@outer",
+        "landmark~Crane@outer",
         "style:containers@outer"
        ],
        "seconds": 8

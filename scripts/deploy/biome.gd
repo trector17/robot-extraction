@@ -37,15 +37,18 @@ const KINDS := [SURFACE, UNDERGROUND, LUNAR]
 ## overrides per key.
 const CONDITIONS := {
 	UNDERGROUND: {
-		"tremor": {"interval": [75.0, 140.0], "first": [50.0, 90.0], "rocks": [3, 6], "spread": 26.0,
-			"damage": 16.0, "radius": 3.5, "warn": 1.8, "trauma": 0.38},
+		# Playtest 3 (P3-5): a rock never hurt a standing pilot. The first rock now lands
+		# on the pilot (aim_reach x radius), so standing still through the 2.2 s warning
+		# costs about a tenth of a tier 3 build; walking away from the marker costs nothing.
+		"tremor": {"interval": [75.0, 140.0], "first": [50.0, 90.0], "rocks": [4, 7], "spread": 30.0,
+			"damage": 40.0, "radius": 4.0, "warn": 2.2, "aim_reach": 0.55, "trauma": 0.38},
 		"flicker": {"interval": [55.0, 110.0], "first": [30.0, 60.0], "seconds": 3.5, "low": 0.15},
 		"flood": {"interval": [150.0, 260.0], "first": [100.0, 160.0], "seconds": 45.0, "rise": 0.45, "cool_per_second": 8.0},
 	},
 	LUNAR: {
-		"meteors": {"interval": [80.0, 150.0], "first": [55.0, 95.0], "count": [5, 8], "spread": 55.0,
-			"damage": 28.0, "radius": 4.5, "warn": 2.4, "stagger": 1.3, "trauma": 0.3},
-		"flare": {"interval": [120.0, 210.0], "first": [90.0, 150.0], "warn": 6.0, "seconds": 8.0, "heat_per_second": 20.0, "heat_floor": 45.0},
+		"meteors": {"interval": [80.0, 150.0], "first": [55.0, 95.0], "count": [6, 9], "spread": 55.0,
+			"damage": 65.0, "radius": 5.0, "warn": 3.0, "stagger": 1.1, "aim_reach": 0.55, "trauma": 0.3},
+		"flare": {"interval": [120.0, 210.0], "first": [90.0, 150.0], "warn": 6.0, "seconds": 8.0, "heat_per_second": 26.0, "heat_floor": 56.0},
 		"vacuum": {"lowpass_hz": 2600.0},
 	},
 }
@@ -524,8 +527,8 @@ func fire(id: String) -> void:
 			dust_bump = 1.0
 			var n := _rng.randi_range(int(c["rocks"][0]), int(c["rocks"][1]))
 			for i in n:
-				_telegraph(_near_player(float(c.get("spread", 26.0)), i == 0), float(c.get("warn", 1.8)) + float(i) * 0.25,
-					float(c.get("radius", 3.5)), float(c.get("damage", 16.0)), "Rockfall", "rock")
+				_telegraph(_near_player(float(c.get("spread", 30.0)), i == 0, float(c.get("radius", 4.0)) * float(c.get("aim_reach", 0.0))), float(c.get("warn", 2.2)) + float(i) * 0.25,
+					float(c.get("radius", 4.0)), float(c.get("damage", 40.0)), "Rockfall", "rock")
 		"flicker":
 			_say("", "Power fluctuation in the galleries. Lights unstable.")
 			_flicker_left = float(c.get("seconds", 3.5))
@@ -536,8 +539,8 @@ func fire(id: String) -> void:
 			_say("METEOR SHOWER", "Meteor shower inbound. Get clear of the glowing impact markers.")
 			var n := _rng.randi_range(int(c["count"][0]), int(c["count"][1]))
 			for i in n:
-				_telegraph(_near_player(float(c.get("spread", 55.0)), i == 0), float(c.get("warn", 2.4)) + float(i) * float(c.get("stagger", 1.3)),
-					float(c.get("radius", 4.5)), float(c.get("damage", 28.0)), "Meteor strike", "meteor")
+				_telegraph(_near_player(float(c.get("spread", 55.0)), i == 0, float(c.get("radius", 5.0)) * float(c.get("aim_reach", 0.0))), float(c.get("warn", 3.0)) + float(i) * float(c.get("stagger", 1.1)),
+					float(c.get("radius", 5.0)), float(c.get("damage", 65.0)), "Meteor strike", "meteor")
 		"flare":
 			_say("SOLAR FLARE WARNING", "Solar flare in %d seconds. Get under a hull or into a dome." % int(c.get("warn", 6.0)))
 			_flare_warn = float(c.get("warn", 6.0))
@@ -566,15 +569,17 @@ func _shake(trauma: float) -> void:
 		(cam as Node).call("add_trauma", trauma)
 
 
-## A ground point near the player (the first one lands close so a shower is
-## felt), kept on walkable ground.
-func _near_player(spread: float, close: bool) -> Vector3:
+## A ground point near the player, kept on walkable ground. The first one lands
+## close so a shower is felt: with aim_reach > 0 it lands within that many metres
+## of where the pilot stands (a hit if they ignore the marker for the whole
+## warning), otherwise 3 to 9 m away.
+func _near_player(spread: float, close: bool, aim_reach: float = 0.0) -> Vector3:
 	var p := _player()
 	var c := p.global_position if p else Vector3.ZERO
 	var wi: Variant = world.get("world_info")
 	for attempt in 12:
 		var a := _rng.randf() * TAU
-		var d := _rng.randf_range(3.0, 9.0) if close else sqrt(_rng.randf()) * spread
+		var d := (_rng.randf_range(0.0, aim_reach) if aim_reach > 0.0 else _rng.randf_range(3.0, 9.0)) if close else sqrt(_rng.randf()) * spread
 		var q := Vector3(c.x + cos(a) * d, 0.0, c.z + sin(a) * d)
 		if not (wi is Dictionary) or WorldGen.is_walkable(wi, q, 0.5):
 			return q

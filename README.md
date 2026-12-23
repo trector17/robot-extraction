@@ -24,11 +24,14 @@ Pick **Career** to start with 750 credits or **Free Play** to experiment with a 
 
 ## What's new in the latest build
 
-Every playtest build has player-facing notes with screenshots in [docs/release-notes/](docs/release-notes/). The three most recent (Dec 23):
+Every playtest build has player-facing notes with screenshots in [docs/release-notes/](docs/release-notes/). The most recent (Dec 23):
 
-- **New part models** ([notes](docs/release-notes/2026-12-23/NOTES.md)): all 240 catalog parts are now real 3D models (legs, wheels, treads and weapons animate from rig data), plus weapon effects (pierce, chain, shred, EMP), robot fixes and a 50-bot cap on the big maps.
+- **Flashlight and raid fixes** ([notes](docs/release-notes/2026-12-23e/NOTES.md)): a flashlight (T) for night raids, roofs and upper floors that stay up, melee that needs range, survey terminals that reveal containers, Return to main menu, and smaller raid text.
+- **Art and display** ([notes](docs/release-notes/2026-12-23c/NOTES.md)): five redesigned parts, more Rustfield detail, new pilot, technician and mechanic characters in the Plaza, and display settings (resolution, FXAA or SMAA).
 - **Lag fixes** ([notes](docs/release-notes/2026-12-23b/NOTES.md)): faster hub load, the Pilot Bay culls what you can't see, and the raid HUD and minimap only redraw when something changes.
-- **Art and display** ([notes](docs/release-notes/2026-12-23c/NOTES.md)): five redesigned parts, more detail in the Rustfield yard, new pilot, technician and mechanic characters in the Plaza, and display settings (resolution, FXAA or SMAA).
+- **New part models** ([notes](docs/release-notes/2026-12-23/NOTES.md)): all 240 catalog parts are real 3D models, plus weapon effects (pierce, chain, shred, EMP), robot fixes and a 50-bot cap on the big maps.
+
+![The flashlight at night](docs/release-notes/2026-12-23e/flashlight-on.jpg)
 
 ![Pilots and a mechanic in the Plaza](docs/release-notes/2026-12-23c/plaza-pilots.jpg)
 

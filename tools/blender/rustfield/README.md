@@ -48,10 +48,13 @@ of 2048 × 2048 base colour and packed occlusion, roughness and metallic maps.
 20417 and holds the normal raid sky and sun at 15:15. It adds the three
 external GLBs in one clear loading area under the first Container Port
 gantry. Each pair uses the same camera and toggles only those models.
-The pilot view includes the starter robot at the standard drone lens and
-spring distance. The other two views show the operation and the load up
-close. This still-image scene starts no raid, AI, HUD or save. The models
-are visual only and do not change walkability or collision.
+The pilot view shows the starter robot with the game's drone field of
+view, pivot height and spring length. For a clear view of the load, this
+shot fixes the pitch at 13° down and the sideways offset at 2.47 m.
+During play the camera adjusts that offset to the robot and nearby walls.
+The other two views show the operation and the load up close. This
+still-image scene starts no raid, AI, HUD or save. The models are visual
+only and do not change walkability or collision.
 
 Put the exported `yard_lift.glb`, `salvage_pallet.glb` and `freight.glb` in
 an external directory. These example commands use isolated test data and

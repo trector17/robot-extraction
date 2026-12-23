@@ -32,6 +32,11 @@ func _init(item: Node3D, phase: float) -> void:
 	_clip = item.get_meta("district_clip")
 	for player: AnimationPlayer in item.find_children("*", "AnimationPlayer", true, false):
 		player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+		# GLB does not carry repeat flags. Keep the pilot clips playing
+		# when advance() crosses a seam before the distance-based seek.
+		if _clip == &"At_Rest" and player.has_animation(WALK):
+			player.get_animation(WALK).loop_mode = Animation.LOOP_LINEAR
+			player.get_animation(_clip).loop_mode = Animation.LOOP_LINEAR
 		player.play(_clip)
 		_players.append(player)
 	_meshes.assign(item.find_children("*", "MeshInstance3D", true, false))

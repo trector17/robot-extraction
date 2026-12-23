@@ -335,19 +335,22 @@ func _distant_walker(actor: Stage.Art.Motion) -> void:
 	var home := source.global_transform
 	var far := actor._players[2]
 	const DT := 1.0 / 60.0
+	const TICKS := 80  # Cross at least one walk cycle seam.
 	for distance in [32.0, 43.0]:
 		for phase in [-1, 0, 1, 2, 3]:
 			var start := actor._step
-			for tick in 12:
+			var steady := true
+			for tick in TICKS:
 				if phase < 0:
 					source.position.x += 0.02
 				elif tick % 4 == phase:
 					source.position.x += 0.08
 				actor.sample(tick * DT, DT, source.global_position + Vector3.RIGHT * distance)
 				check(is_equal_approx(source.global_position.x, actor.root.global_position.x), "controller transform never lags")
-				if tick >= 3:
-					check(far.current_animation == "Pilot_Walk", "steady walk through banked frames")
-			check(absf((actor._step - start) * actor.STRIDE - 0.24) < 0.001, "distant stride matches travel")
+				if tick >= 3 and far.current_animation != "Pilot_Walk":
+					steady = false
+			check(steady, "steady walk through banked frames and cycle boundaries")
+			check(absf((actor._step - start) * actor.STRIDE - 0.02 * TICKS) < 0.001, "distant stride matches travel")
 			for tick in 4:
 				actor.sample(tick * DT, DT, source.global_position + Vector3.RIGHT * distance)
 			check(far.current_animation == "At_Rest", "stop within one distant update")

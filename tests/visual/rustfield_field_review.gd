@@ -105,6 +105,7 @@ static func load_model(path: String) -> Node3D:
 	var model := gltf.generate_scene(state) as Node3D
 	if model == null:
 		return null
+	model.set_meta("review_asset", path.get_file().get_basename())
 	for mesh in model.find_children("*", "MeshInstance3D", true, false):
 		mesh.set_meta("no_auto_surface", true)
 		# Runtime GLTFDocument imports can omit the editor-generated mip chain.

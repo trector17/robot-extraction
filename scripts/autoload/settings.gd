@@ -10,12 +10,12 @@ extends Node
 ## - Audio: four buses (SFX, UI, Music, Ambient) are created under Master at
 ##   startup; volumes are set on the buses. SoundKit (scripts/audio) plays the
 ##   UI, ambience and music on them.
-## - Graphics: window mode, vsync, FPS cap, 3D resolution scale, MSAA, FXAA,
+## - Graphics: window mode, resolution, vsync, FPS cap, 3D scale, MSAA, screen AA,
 ##   shadow quality and UI scale are applied to the root viewport /
-##   DisplayServer. A Low / Medium / High preset (C51) sets the quality keys
+##   DisplayServer. A Low / Medium / High / Ultra preset sets the quality keys
 ##   in one go; touching one of them afterwards shows "Custom". PostFX
 ##   quality ("postfx") is the single source for PostFX.quality(): the old
-##   user://graphics.cfg is migrated into it once, and `--gfx=low|medium|high`
+##   user://graphics.cfg is migrated into it once, and `--gfx=low|medium|high|ultra`
 ##   on the command line applies that preset for the session only (not saved).
 ##   "vfx" scales particle counts of every CPU/GPUParticles3D as it enters the
 ##   tree; "draw_distance" is an index into DRAW_METERS, read through
@@ -69,8 +69,16 @@ const REBINDABLE: Array = [
 const RESERVED_KEYS: Array[int] = [KEY_ESCAPE, KEY_M, KEY_G, KEY_L, KEY_J]  # L: hold for the run log (C18); J: mission tracker (MissionRun)
 
 const WINDOW_MODES: Array[String] = ["Windowed", "Borderless fullscreen", "Exclusive fullscreen"]
+## Native uses the current window's full size, including --resolution and manual resizes.
+const RESOLUTIONS: Array[Vector2i] = [
+	Vector2i.ZERO, Vector2i(1600, 900), Vector2i(1920, 1080), Vector2i(2560, 1440), Vector2i(3840, 2160)
+]
+const RESOLUTION_LABELS: Array[String] = [
+	"Native", "1600 × 900", "1920 × 1080 (1080p)", "2560 × 1440 (1440p)", "3840 × 2160 (4K)"
+]
 const SHADOW_LEVELS: Array[String] = ["Off", "Low", "Medium", "High"]
 const MSAA_LEVELS: Array[String] = ["Off", "2x", "4x", "8x"]
+const SCREEN_AA_LEVELS: Array[String] = ["Off", "FXAA", "SMAA"]
 const FPS_CAPS: Array[int] = [0, 30, 60, 120, 144, 240]
 const GFX_PRESETS: Array[String] = ["Low", "Medium", "High", "Ultra", "Custom"]
 const GFX_CUSTOM := 4
@@ -78,20 +86,20 @@ const GFX_LOW := 0
 const QUALITY_LEVELS: Array[String] = ["Low", "Medium", "High"]   # vfx
 const POSTFX_LEVELS: Array[String] = ["Low", "Medium", "High", "Ultra"]
 const POSTFX_IDS: Array[String] = ["low", "medium", "high", "ultra"]  # PostFX.QUALITIES
-## Settings files older than this have "Custom" at index 3 and no Ultra.
-const GFX_VERSION := 2
+## Version 2 added Ultra. Version 3 replaces the FXAA toggle with a choice of filters.
+const GFX_VERSION := 3
 const VFX_SCALE: Array[float] = [0.35, 0.65, 1.0]
 const DRAW_LEVELS: Array[String] = ["Near", "Medium", "Far"]
 const DRAW_METERS: Array[float] = [220.0, 300.0, 400.0]
 const LEGACY_GFX_CFG := "user://graphics.cfg"
-## Keys a preset sets. Display options (window, vsync, FPS cap) and
+## Keys a preset sets. Display options (window, resolution, vsync, FPS cap) and
 ## brightness are personal and stay as they are.
-const PRESET_KEYS: Array[String] = ["postfx", "vfx", "draw_distance", "shadows", "msaa", "fxaa", "render_scale"]
+const PRESET_KEYS: Array[String] = ["postfx", "vfx", "draw_distance", "shadows", "msaa", "screen_aa", "render_scale"]
 const PRESETS: Array[Dictionary] = [
-	{"postfx": 0, "vfx": 0, "draw_distance": 0, "shadows": 1, "msaa": 0, "fxaa": true, "render_scale": 0.75},
-	{"postfx": 1, "vfx": 1, "draw_distance": 1, "shadows": 2, "msaa": 0, "fxaa": true, "render_scale": 1.0},
-	{"postfx": 2, "vfx": 2, "draw_distance": 2, "shadows": 2, "msaa": 1, "fxaa": false, "render_scale": 1.0},
-	{"postfx": 3, "vfx": 2, "draw_distance": 2, "shadows": 3, "msaa": 1, "fxaa": false, "render_scale": 1.0},
+	{"postfx": 0, "vfx": 0, "draw_distance": 0, "shadows": 1, "msaa": 0, "screen_aa": 1, "render_scale": 0.75},
+	{"postfx": 1, "vfx": 1, "draw_distance": 1, "shadows": 2, "msaa": 0, "screen_aa": 1, "render_scale": 1.0},
+	{"postfx": 2, "vfx": 2, "draw_distance": 2, "shadows": 2, "msaa": 1, "screen_aa": 0, "render_scale": 1.0},
+	{"postfx": 3, "vfx": 2, "draw_distance": 2, "shadows": 3, "msaa": 1, "screen_aa": 0, "render_scale": 1.0},
 ]
 
 const DEFAULTS := {
@@ -122,12 +130,13 @@ const DEFAULTS := {
 	# graphics
 	"gfx_preset": 1,            # index into GFX_PRESETS; new players start on Medium (defaults below match it)
 	"gfx_auto": true,           # QualityGovernor may lower the preset while this is true; any pick of the player's turns it off
-	"gfx_ver": 2,               # GFX_VERSION the file was written with (older files have no Ultra)
+	"gfx_ver": GFX_VERSION,
 	"postfx": 1,                # PostFX quality: index into POSTFX_IDS
 	"vfx": 1,                   # particle density: index into VFX_SCALE
 	"draw_distance": 1,         # index into DRAW_METERS
-	"fxaa": true,
+	"screen_aa": 1,             # index into SCREEN_AA_LEVELS
 	"window_mode": 0,
+	"resolution": 0,            # index into RESOLUTIONS, independent of the quality preset
 	"vsync": true,
 	"fps_cap": 0,               # index into FPS_CAPS
 	"render_scale": 1.0,        # 3D resolution scale, 0.5..1.0
@@ -167,6 +176,7 @@ func _ready() -> void:
 	load_settings()
 	_read_cmdline()
 	apply_all()
+	get_tree().root.size_changed.connect(_apply_render_scale)
 	get_tree().node_added.connect(_on_node_added)
 	governor = QualityGovernor.new()
 	governor.name = "QualityGovernor"
@@ -213,7 +223,7 @@ func set_value(key: String, v: Variant, persist: bool = true) -> void:
 	changed.emit(key)
 
 
-## Sets every quality key to preset `i` (0 Low, 1 Medium, 2 High) and
+## Sets every quality key to preset `i` (0 Low, 1 Medium, 2 High, 3 Ultra) and
 ## applies them live. GFX_CUSTOM just marks the current mix as custom.
 func apply_preset(i: int, persist: bool = true) -> void:
 	if not _auto_change:
@@ -298,7 +308,7 @@ func gfx_from_command_line() -> bool:
 	return _session.has("gfx_preset")
 
 
-## `--gfx=low|medium|high` (after `--`): that preset for this session only.
+## `--gfx=low|medium|high|ultra` (after `--`): that preset for this session only.
 func _read_cmdline() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--gfx="):
@@ -364,14 +374,20 @@ func load_settings() -> void:
 	# is an old one: keep Custom as Custom. An old file that still shows the
 	# old default (High, untouched) may be lowered by the governor; any other
 	# level was picked by the player and stays theirs.
-	if int(data.get("gfx_ver", 1)) < GFX_VERSION:
-		values["gfx_ver"] = GFX_VERSION
+	if int(data.get("gfx_ver", 1)) < 2:
 		if data.has("gfx_preset"):
 			var old_preset := int(data["gfx_preset"])
 			values["gfx_preset"] = GFX_CUSTOM if old_preset == 3 else old_preset
 			values["gfx_auto"] = old_preset == 2
 		else:
 			values["gfx_auto"] = not data.has("postfx")
+	if not data.has("screen_aa") and data.has("fxaa"):
+		values["screen_aa"] = 1 if bool(data["fxaa"]) else 0
+	values["gfx_ver"] = GFX_VERSION
+	if int(values["resolution"]) < 0 or int(values["resolution"]) >= RESOLUTIONS.size():
+		values["resolution"] = DEFAULTS["resolution"]
+	if int(values["screen_aa"]) < 0 or int(values["screen_aa"]) >= SCREEN_AA_LEVELS.size():
+		values["screen_aa"] = DEFAULTS["screen_aa"]
 	# C51: the old PostFX switch lived in user://graphics.cfg. Carry it over
 	# once (settings saved before C51 have no "postfx" key).
 	if not data.has("postfx"):
@@ -445,6 +461,8 @@ func _apply_key(key: String) -> void:
 				get_tree().root.content_scale_factor = clampf(float(get_value(key)), UI_SCALE_MIN, UI_SCALE_MAX)
 		"window_mode":
 			_apply_window_mode()
+		"resolution":
+			_apply_resolution()
 		"vsync":
 			var vm := DisplayServer.VSYNC_ENABLED if bool(get_value(key)) else DisplayServer.VSYNC_DISABLED
 			if not _headless() and DisplayServer.window_get_vsync_mode() != vm:
@@ -452,12 +470,13 @@ func _apply_key(key: String) -> void:
 		"fps_cap":
 			Engine.max_fps = FPS_CAPS[clampi(int(get_value(key)), 0, FPS_CAPS.size() - 1)]
 		"render_scale":
-			get_tree().root.scaling_3d_scale = clampf(float(get_value(key)), 0.5, 1.0)
+			_apply_render_scale()
 		"msaa":
 			var m := [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_8X]
 			get_tree().root.msaa_3d = m[clampi(int(get_value(key)), 0, 3)]
-		"fxaa":
-			get_tree().root.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if bool(get_value(key)) else Viewport.SCREEN_SPACE_AA_DISABLED
+		"screen_aa":
+			var modes := [Viewport.SCREEN_SPACE_AA_DISABLED, Viewport.SCREEN_SPACE_AA_FXAA, Viewport.SCREEN_SPACE_AA_SMAA]
+			get_tree().root.screen_space_aa = modes[clampi(int(get_value(key)), 0, modes.size() - 1)]
 		"postfx":
 			if is_inside_tree():
 				PostFX.refresh(get_tree().root)
@@ -519,6 +538,42 @@ func _apply_window_mode() -> void:
 		_:
 			if DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_WINDOWED:
 				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+				_apply_resolution()
+
+
+## Keep the title bar and controls within the usable desktop, even after
+## moving a saved 4K preference to a smaller monitor.
+static func fit_window(target: Vector2i, available: Vector2i) -> Vector2i:
+	if target.x <= 0 or target.y <= 0 or available.x <= 0 or available.y <= 0:
+		return Vector2i.ZERO
+	var fit := minf(1.0, minf(float(available.x) / target.x, float(available.y) / target.y))
+	return Vector2i(Vector2(target) * fit)
+
+
+func _apply_resolution() -> void:
+	var target := RESOLUTIONS[int(get_value("resolution"))]
+	if not _headless() and target != Vector2i.ZERO and int(get_value("window_mode")) == 0:
+		var window := get_tree().root
+		var rect := DisplayServer.screen_get_usable_rect(window.current_screen)
+		var frame := window.get_size_with_decorations() - window.size
+		var size := fit_window(target, rect.size - frame)
+		if size != Vector2i.ZERO and size != window.size:
+			var offset := window.position - window.get_position_with_decorations()
+			window.size = size
+			window.position = rect.position + (rect.size - frame - size) / 2 + offset
+	_apply_render_scale()
+
+
+## Fullscreen uses the native desktop for crisp UI. Cap the 3D image by
+## height so ultrawide views keep their aspect ratio. The quality slider
+## acts on that target and never supersamples a smaller window.
+func _apply_render_scale() -> void:
+	var window := get_tree().root
+	var target := RESOLUTIONS[int(get_value("resolution"))]
+	var scale := clampf(float(get_value("render_scale")), 0.5, 1.0)
+	if target.y > 0 and window.size.y > target.y:
+		scale *= float(target.y) / window.size.y
+	window.scaling_3d_scale = maxf(0.1, scale)
 
 
 func _apply_shadows() -> void:

@@ -166,6 +166,8 @@ static func detail(m: StandardMaterial3D, scale: float = 0.6, world: bool = fals
 		normal_strength: float = 0.35, ground: bool = false) -> StandardMaterial3D:
 	if not PostFX.detail_textures():
 		return m
+	if PostFX.quality() == "ultra":
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	m.albedo_texture = grime_tex(not world)
 	m.roughness_texture = rough_tex()
 	m.normal_enabled = true
@@ -497,6 +499,8 @@ static func detail_family(m: StandardMaterial3D, fam_name: String) -> StandardMa
 		m.clearcoat_roughness = 0.18
 	if not PostFX.detail_textures():
 		return m
+	if PostFX.quality() == "ultra":
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	m.normal_enabled = true
 	m.uv1_triplanar = true
 	m.uv1_world_triplanar = false

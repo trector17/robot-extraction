@@ -5,6 +5,7 @@ extends RefCounted
 const Sites := preload("res://scripts/deploy/rustfield_sites.gd")
 const Art := preload("res://scripts/deploy/rustfield_art.gd")
 const Dressing := preload("res://scripts/deploy/rustfield_fittings.gd")
+const Clearance := preload("res://scripts/deploy/rustfield_clearance.gd")
 const ASSETS := Art.ASSETS
 const FLAG := "--rustfield-art="
 
@@ -21,16 +22,16 @@ static func requested(map_id: String, args: PackedStringArray) -> String:
 	return ""
 
 
-func attach(stage: Node3D, info: Dictionary, models: String, keep_clear: Array) -> Error:
+func attach(stage: Node3D, info: Dictionary, models: String, keep_clear: Array, pilot: PlayerRobot = null) -> Error:
 	if stage.has_node("DistrictAssets"):
 		return ERR_ALREADY_IN_USE
 	var err := art.prepare(models)
 	if err != OK:
 		return err
-	return install(stage, info, keep_clear)
+	return install(stage, info, keep_clear, pilot)
 
 
-func install(stage: Node3D, info: Dictionary, keep_clear: Array) -> Error:
+func install(stage: Node3D, info: Dictionary, keep_clear: Array, pilot: PlayerRobot = null) -> Error:
 	var protected := keep_clear.duplicate()
 	var routes := []
 	# Live actors can be offset from their authored spawn spots. Include
@@ -69,11 +70,19 @@ func install(stage: Node3D, info: Dictionary, keep_clear: Array) -> Error:
 					push_warning("Out-of-bounds Rustfield art: %s / %s %s" % [key, stem, plan])
 					root.free()
 					return ERR_INVALID_DATA
-			art.place(group, id, stem, entries[stem])
+			# Keep plants batched. A live pilot can drive into either scrap
+			# pile independently, so each needs its own transparency.
+			if pilot and stem != "dock_weeds" and entries[stem].size() > 1:
+				for pose in entries[stem]:
+					art.place(group, id, stem, [pose])
+			else:
+				art.place(group, id, stem, entries[stem])
 		if key != "annex":
 			Dressing.build(group, key)
 	Dressing.landmarks(root, info.landmarks)
 	stage.add_child(root)
+	if pilot:
+		Clearance.new().watch(root, pilot)
 	return OK
 
 

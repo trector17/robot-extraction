@@ -15,7 +15,9 @@ For a developer build, pass `-- --rustfield-art=/absolute/path/to/models` after 
 | `redline_row` | Gatehouse | Water tower, boom and salvage pallet |
 | `crusher_heap` | Twin rollers | Crane, feed rails and two scrap piles |
 
-The 14 stems in `scripts/deploy/rustfield_art.gd` each need `.glb`, `_lod1.glb` and `_lod2.glb`. Use one batched static mesh per file, metres, floor pivot and +Z facing the aisle after import. Preserve the `Textures/` directory when using shared images. Godot loads the 42 meshes once per installation, shares mipmapped images, and batches repeated piles and weeds per site. Only mesh resources are used. The imported scene tree is discarded.
+The 14 stems in `scripts/deploy/rustfield_art.gd` each need `.glb`, `_lod1.glb` and `_lod2.glb`. Use one batched static mesh per file, metres, floor pivot and +Z facing the aisle after import. Use the Blender batch output with one untransformed node per level. Preserve the `Textures/` directory when using shared images. The pack reader accepts embedded PNGs or `Textures/<sha256>.png` sidecars, checks their size, format and content IDs, and rejects linked files, external buffers, animations and non-local paths. Limits are 24 MiB per file, 640 MiB per set and 2048 × 2048 per map. This validates the expected package layout. Use your own trusted exports.
+
+Godot loads the 42 meshes once per installation. Matching image content, samplers, material settings and vertex-colour mode let lower levels skip redundant image decoding. Only mesh resources are used. The imported scene tree is discarded. Weeds use one batch per site. Repeated piles share geometry but fade independently in a raid.
 
 | Geometry | Near ends (m) | Middle ends (m) | Far ends (m) |
 | --- | ---: | ---: | ---: |
@@ -30,6 +32,10 @@ All three levels use a common visibility centre. Far art and all weeds cast no s
 The search tries surviving landmarks, then centrally located plots, then the rest of the **same district**. It checks free navigation cells, terrain, solid scenery, spawn and interaction clearances, and previously selected sites. The port may use the reserved area beneath its gantry. A 3.8 m aisle remains open in front. Equipment bounds include all authored levels. In raids, additional actors, loot, interaction areas and the straight legs of initial patrol loops can force alternate locations. If the pump house cannot fit at a grid centre, the search also tests 55 cm shifts within the same cells. When no plot passes, the site is omitted.
 
 These are visual studies. The models have no collision, game interactions, cover, rewards or pathfinding. Pilots and moving actors can travel through them. The checks cover initial placement and a straight approach, not later combat or a route across the entire map. Small decorative debris without physics can still overlap. Nothing is removed from the generator.
+
+## Live camera protection
+
+Only the populated launch attaches `PilotClearance`. It checks distance to equipment and the active view to the pilot against the visible model's near-level triangles. A machine fades on approach and disappears at a direct camera cut inside it. Open structures and floor fittings use local surface probes so a clear pump room doorway stays visible. Solid equipment uses conservative boxes for proximity, which can begin a fade before exact contact. The check changes only that visual placement across all levels. Shared materials, scenery, camera movement and physics are untouched. The standalone review keeps every model visible at its usual distance.
 
 ## Reproduce the checks
 
@@ -55,7 +61,7 @@ cmp "$work/before.json" "$work/after.json"
 cmp "$work/before.json" "$work/missing.json"
 ```
 
-The survey and populated checks default to 12 seeds. Add `--seeds=20417` for the reference map alone. The survey checks support rays, physical overlaps, view positions, focus and the first camera move. The populated pass builds real `DeployWorld` instances and reuses the pack across them. It sweeps a padded heavy chassis envelope, 2.33 × 2.51 × 3.08 m in local XYZ, across each aisle. The three single-raid checks exercise the actual launch argument at seed 20417 and compare navigation, actor loadouts and routes, loot, collider counts and random sequences. Add `--profile` to a single-raid check to measure 120 headless simulation steps after 30 warmup steps. It does not measure graphics performance.
+The survey and populated checks default to 12 seeds. Add `--seeds=20417` for the reference map alone. The survey checks support rays, physical overlaps, view positions, focus and the first camera move. The populated pass builds real `DeployWorld` instances and reuses the pack across them. It sweeps a padded heavy chassis envelope, 2.33 × 2.51 × 3.08 m in local XYZ, across each aisle. The three single-raid checks exercise the actual launch argument at seed 20417 and compare navigation, actor loadouts and routes, loot, collider counts and random sequences. The enabled launch also checks malformed GLB headers, bad texture paths and local camera obstruction, including an unobstructed pump house entrance. Add `--profile` to a single-raid check to measure 120 headless simulation steps after 30 warmup steps. It does not measure graphics performance.
 
 ## Review scene
 

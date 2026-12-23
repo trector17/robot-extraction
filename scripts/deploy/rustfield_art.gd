@@ -8,99 +8,36 @@ const ASSETS := [
 	"yard_wreck", "pipe_skid", "breakers_heap", "dock_weeds", "foundry_annex",
 ]
 const SUFFIX := [".glb", "_lod1.glb", "_lod2.glb"]
-const TEXTURES := [BaseMaterial3D.TEXTURE_ALBEDO, BaseMaterial3D.TEXTURE_ROUGHNESS,
-	BaseMaterial3D.TEXTURE_METALLIC, BaseMaterial3D.TEXTURE_NORMAL, BaseMaterial3D.TEXTURE_EMISSION]
+const Pack := preload("res://scripts/deploy/rustfield_pack.gd")
 var parts := {}
-var _images := {}
 
 
 func prepare(folder: String) -> Error:
-	if not folder.is_absolute_path() or not DirAccess.dir_exists_absolute(folder):
-		return ERR_FILE_BAD_PATH
+	var pack := Pack.new()
+	var err := pack.open(folder)
+	if err != OK:
+		return err
 	# A missing pack must never leave a partly installed set.
 	for stem in ASSETS:
 		for suffix in SUFFIX:
-			if not FileAccess.file_exists(folder.path_join(stem + suffix)):
+			if not pack.contains(stem + suffix):
 				return ERR_FILE_NOT_FOUND
+	var loaded := {}
 	for stem in ASSETS:
 		var levels := []
 		var bounds := AABB()
 		for suffix in SUFFIX:
-			var model := _read(folder.path_join(stem + suffix))
-			if model.is_empty():
+			var mesh := pack.read_mesh(stem + suffix)
+			if not mesh:
 				return ERR_FILE_CORRUPT
-			levels.append(model)
-			var box: AABB = model.pose * model.mesh.get_aabb()
-			if not box.has_volume() or absf(box.position.y) > 0.025:
+			levels.append({"mesh": mesh, "pose": Transform3D.IDENTITY})
+			var box := mesh.get_aabb()
+			if not box.is_finite() or not box.has_volume() or absf(box.position.y) > 0.025:
 				return ERR_INVALID_DATA
 			bounds = bounds.merge(box) if bounds.has_volume() else box
-		parts[stem] = {"levels": levels, "box": bounds}
+		loaded[stem] = {"levels": levels, "box": bounds}
+	parts = loaded
 	return OK
-
-
-func _read(path: String) -> Dictionary:
-	var document := GLTFDocument.new()
-	var state := GLTFState.new()
-	if document.append_from_file(path, state) != OK:
-		return {}
-	var imported := document.generate_scene(state) as Node3D
-	if imported == null:
-		return {}
-	var meshes := imported.find_children("*", "MeshInstance3D", true, false)
-	if imported is MeshInstance3D:
-		meshes.append(imported)
-	if meshes.size() != 1 or not meshes[0].mesh:
-		imported.free()
-		return {}
-	var item := meshes[0] as MeshInstance3D
-	var pose := item.transform
-	var node := item.get_parent() as Node3D
-	while node != null:
-		pose = node.transform * pose
-		node = node.get_parent() as Node3D
-	var result := {"mesh": item.mesh, "pose": pose}
-	var ids := {}
-	var images: Array = state.json.get("images", [])
-	var textures := state.get_images()
-	for i in images.size():
-		if i >= textures.size() or not textures[i]:
-			imported.free()
-			return {}
-		var uri := String(images[i].get("uri", ""))
-		if not uri.is_empty() and not uri.begins_with("data:"):
-			if not FileAccess.file_exists(path.get_base_dir().path_join(uri)):
-				imported.free()
-				return {}
-			ids[textures[i]] = uri
-	for i in item.mesh.get_surface_count():
-		var mat := item.get_active_material(i) as BaseMaterial3D
-		if mat:
-			_share(mat, ids)
-	imported.free()
-	return result
-
-
-func _share(mat: BaseMaterial3D, ids: Dictionary) -> void:
-	for slot in TEXTURES:
-		var tex := mat.get_texture(slot) as ImageTexture
-		if not tex:
-			continue
-		var key: String = ids.get(tex, "")
-		if key.is_empty():
-			var pixels := tex.get_image()
-			if not pixels or pixels.is_empty():
-				continue
-			var digest := HashingContext.new()
-			digest.start(HashingContext.HASH_SHA256)
-			digest.update(pixels.get_data())
-			key = "%s_%s_%s" % [pixels.get_size(), pixels.get_format(), digest.finish().hex_encode()]
-			ids[tex] = key
-		if not _images.has(key):
-			var image := tex.get_image()
-			if image and not image.has_mipmaps() and image.generate_mipmaps() == OK:
-				tex.set_image(image)
-			_images[key] = tex
-		mat.set_texture(slot, _images[key])
 
 
 func place(parent: Node3D, id: String, stem: String, poses: Array) -> void:

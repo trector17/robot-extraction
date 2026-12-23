@@ -237,7 +237,7 @@ func _ready() -> void:
 	const DistrictPack := preload("res://scripts/deploy/rustfield_districts.gd")
 	var models := DistrictPack.requested(map_id, OS.get_cmdline_user_args())
 	if not models.is_empty():
-		var err := DistrictPack.new().attach(self, world_info, models, keep_clear)
+		var err := DistrictPack.new().attach(self, world_info, models, keep_clear, player)
 		if err != OK:
 			push_warning("Skipping optional Rustfield art (%s)" % error_string(err))
 

@@ -78,6 +78,7 @@ func _check_shots(area: Dictionary) -> void:
 
 func _render_data(stage: Scene) -> void:
 	var root := stage.districts.root
+	_check(not root.has_node("PilotClearance"), "Viewer should keep the original presentation")
 	_check(root.find_children("*", "CollisionObject3D", true, false).is_empty(), "Art must be visual only")
 	var stems := {}
 	var shared := {}
@@ -186,6 +187,99 @@ func _replay(dir: String, values: Array, populated: bool) -> void:
 		await get_tree().process_frame
 
 
+func _check_pack(folder: String) -> void:
+	var pack := Overlay.Art.Pack.new()
+	for path in ["", "relative", "res://data", "user://data", "//server/share", folder + "/../outside"]:
+		_check(pack.open(path) != OK, "Accepted non-local folder " + path)
+	_check(pack.open(folder) == OK, "Cannot open the test pack")
+	var data := FileAccess.get_file_as_bytes(folder.path_join("town_substation.glb"))
+	var doc := pack.declaration(data)
+	_check(not doc.is_empty(), "Invalid reference envelope")
+	if doc.is_empty():
+		return
+	_check(pack.declaration(data.slice(0, 21)).is_empty(), "Accepted truncated glTF")
+	for index in [0, 4, 8, 12, 16, 20 + data.decode_u32(12), 24 + data.decode_u32(12)]:
+		var copy := data.duplicate()
+		copy.encode_u32(index, 0xffffffff)
+		_check(pack.declaration(copy).is_empty(), "Accepted broken GLB header " + str(index))
+	var key := "a".repeat(64) + ".png"
+	for uri in ["Textures/../" + key, "../Textures/" + key, "Textures/../../data", "https://example.invalid/" + key,
+			"file:///tmp/" + key, "Textures/bad.png", "Textures/" + key, "Textures\\" + key]:
+		var image := {"uri": uri, "mimeType": "image/png"}
+		_check(pack._image_id(image, [], data).is_empty(), "Accepted external, missing or invalid map")
+	_check(not pack._valid_mesh({"meshes": [{"primitives": []}]}, 10), "Accepted empty primitives")
+	doc.bufferViews[0].byteLength = data.size() + 1
+	_check(not pack._valid_mesh(doc, data.size()), "Accepted out-of-range buffer")
+	_check(pack.read_mesh("../town_substation.glb") == null, "Accepted traversal")
+
+
+func _check_clearance(run: DeployWorld, root: Node3D) -> void:
+	var guard := root.get_node_or_null("PilotClearance") as Overlay.Clearance
+	_check(guard != null, "Missing live camera protection")
+	if not guard:
+		return
+	var pilot := run.player
+	var orig := pilot.global_transform
+	var camera := pilot.camera
+	var view := camera.global_transform
+	var plant := root.get_node("rust_town/town_substation")
+	var tiers := plant.get_children()
+	var equipment: Transform3D = tiers[0].global_transform
+	var first: Mesh = tiers[0].mesh
+	var surface := first.surface_get_material(0)
+	var anchor := equipment * Vector3(0, 1.43, 4.6)
+	var clear := equipment * Vector3(0, 0, 3.2)
+	camera.global_position = anchor
+	pilot.global_position = equipment.origin
+	guard._process(1.0 / 60)
+	_check(tiers[0].transparency > 0.0 and tiers[0].transparency < 1.0, "No transition as hull enters equipment")
+	guard._process(0.2)
+	for part in tiers:
+		_check(not part.visible, "Player remains inside opaque geometry")
+	pilot.global_position = clear
+	guard._process(0.2)
+	_check(tiers[0].visible and tiers[0].transparency == 0, "Clear equipment did not return")
+	camera.global_position = equipment * Vector3(0, 1.63, 0)
+	guard._process(0.001)
+	_check(not tiers[0].visible, "Camera embedded after cut")
+	camera.global_position = anchor
+	guard._process(0.2)
+	pilot.global_position = equipment * Vector3(0, 0, -4.2)
+	guard._process(0.2)
+	_check(not tiers[0].visible, "Spring arm sees through machinery")
+	_check(first.surface_get_material(0) == surface, "Material replaced during fade")
+	var piles := []
+	for item in root.get_node("scrap_hills").get_children():
+		if item.get_meta("review_asset", "") == "breakers_heap":
+			piles.append(item.get_child(0))
+	_check(piles.size() == 2, "Scrap piles must fade independently")
+	if piles.size() == 2:
+		camera.global_position = piles[0].global_position + Vector3.UP * 0.52
+		guard._process(0.2)
+		_check(not piles[0].visible and piles[1].visible and tiers[0].visible, "Neighbour faded with obstructing pile")
+		_check(piles[0].mesh == piles[1].mesh, "Fade duplicated geometry")
+	var annex := root.get_node("annex/foundry_annex").get_child(0) as MeshInstance3D
+	pilot.global_position = annex.global_position
+	camera.global_position = annex.global_transform * Vector3(0, 1.67, 6.0)
+	guard._process(0.2)
+	_check(annex.visible and annex.transparency == 0, "Open pump room vanished in the doorway")
+	camera.global_position = annex.global_transform * Vector3(-7, 1.68, 0.6)
+	guard._process(0.2)
+	_check(not annex.visible, "Pump room side wall obstructs the active view")
+	var start := Time.get_ticks_usec()
+	for i in 1000:
+		guard._process(1.0 / 60)
+	print("Obstructed camera mean microseconds ", float(Time.get_ticks_usec() - start) / 1000.0)
+	run.set_rustfield_art_visible(false)
+	guard._process(0.1)
+	_check(annex.visible and annex.transparency == 0, "Hidden overlay kept stale camera state")
+	run.set_rustfield_art_visible(true)
+	pilot.global_transform = orig
+	camera.global_transform = view
+	guard._process(0.2)
+	_check(run.get_viewport().get_camera_3d() == camera, "Protection replaced the actual camera")
+
+
 func _sweep_raid(root: Node3D) -> void:
 	space = root.get_world_3d().direct_space_state
 	for group in root.get_children():
@@ -285,6 +379,9 @@ func _deployment(mode: String, value: int, art = null) -> void:
 		_sweep_raid(root)
 	if "--profile" in OS.get_cmdline_user_args():
 		await _profile()
+	if mode == "on" and root:
+		_check_clearance(run, root)
+		_check_pack(Overlay.requested(run.map_id, OS.get_cmdline_user_args()))
 	run.free()
 
 

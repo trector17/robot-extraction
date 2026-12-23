@@ -2,7 +2,7 @@
 
 Use this studio to check an asset's silhouette, materials and pose in the game's renderer before adding it to the project. The studio lives under `tests/visual/` and runs only when invoked. It loads one external GLB at runtime and writes one PNG. There are no changes to game scenes, loot tables or production asset imports.
 
-Export a self-contained GLB in metres, with +Y up and the front facing +Z. Keep the model and output outside the project directory. Use a separate user-data folder so normal settings, saves and overlays stay out of the review.
+Use the [Blender export and validation tools](../tools/blender/README.md) to create a self-contained GLB in metres, with +Y up and the front facing +Z. Keep the model and output outside the project directory. Use a separate user-data folder so normal settings, saves and overlays stay out of the review.
 
 ## Render a still
 

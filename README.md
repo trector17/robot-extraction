@@ -26,6 +26,7 @@ Pick **Career** to start with 750 credits or **Free Play** to experiment with a 
 
 Every playtest build has player-facing notes with screenshots in [docs/release-notes/](docs/release-notes/). The most recent (Dec 23):
 
+- **District art** ([notes](docs/release-notes/2026-12-23d/NOTES.md)): 31 new models ship in the game: machinery and fittings across the eight Rustfield districts, and crew and fixtures in the hub. The download is now about 246 MB.
 - **Flashlight and raid fixes** ([notes](docs/release-notes/2026-12-23e/NOTES.md)): a flashlight (T) for night raids, roofs and upper floors that stay up, melee that needs range, survey terminals that reveal containers, Return to main menu, and smaller raid text.
 - **Art and display** ([notes](docs/release-notes/2026-12-23c/NOTES.md)): five redesigned parts, more Rustfield detail, new pilot, technician and mechanic characters in the Plaza, and display settings (resolution, FXAA or SMAA).
 - **Lag fixes** ([notes](docs/release-notes/2026-12-23b/NOTES.md)): faster hub load, the Pilot Bay culls what you can't see, and the raid HUD and minimap only redraw when something changes.

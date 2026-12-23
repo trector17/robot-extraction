@@ -339,6 +339,13 @@ func _test_chain() -> void:
 	await _frames(2)
 	shown = pool.filter(func(b: Node3D) -> bool: return is_instance_valid(b) and b.visible).size()
 	check(shown == 0, "chain arcs vanish when the trigger is let go")
+	# Codex P2: a hit that kills its target still arcs on to the others.
+	var e2_before := _total_hp(e2)
+	var e1_before := _total_hp(e1)
+	t1.take_hit("chassis", 99999.0, "kinetic", a)
+	check(t1.dead, "the arc's first target is dead")
+	ProjectileScript.apply_special(t1, "chain", a, true, {"prof": {}, "w": {}, "slot": "weapon_r", "dmg": 20.0, "dt": "energy"})
+	check(_total_hp(e1) < e1_before or _total_hp(e2) < e2_before, "a killing hit still arcs to other bots")
 	await _clear()
 
 	# Ninefold Halo (chain 6) reaches all three extras, 1v1 it just does the beam.

@@ -296,7 +296,10 @@ func _flash(point: Vector3) -> void:
 ## dt (damage type), point (where it landed), tick (a beam / grind tick that
 ## repeats many times a second, so shred and emp rate-limit themselves).
 static func apply_special(t: Robot, special: String, att: Robot, allow_stagger: bool = true, ctx: Dictionary = {}) -> void:
-	if t == null or t.dead or special == "":
+	if t == null or special == "":
+		return
+	# A chain arc leaps to the OTHER bots, so it still fires when this hit killed t.
+	if t.dead and special != "chain":
 		return
 	match special:
 		"burn":

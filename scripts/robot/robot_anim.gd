@@ -429,9 +429,17 @@ func _combat_step(delta: float) -> void:
 			_pose(_pv_arm_l, Vector3(_arm_pitch.x, _arm_yaw.x, 0) * _aim_w + Vector3(lean.x + _kick_p.x, _kick_y.x, lean.y))
 		if _pv_arm_r:
 			_pose(_pv_arm_r, Vector3(_arm_pitch.y, _arm_yaw.y, 0) * _aim_w + Vector3(lean.x + _kick_p.y, _kick_y.y, lean.y))
-	# --- whole-body flinch about the feet
-	if _tilt.length_squared() > 0.000002 or _drop > 0.001 or absf(_tilt_v.x) + absf(_tilt_v.y) > 0.001:
-		root.transform = Transform3D(Basis.from_euler(Vector3(_tilt.x, 0, _tilt.y)), Vector3(0, -_drop, 0)) * _root_rest
+	# --- whole-body flinch about the feet, on top of the ground tilt
+	var ground_moved := _ground_tilt_step(delta)
+	var flinching := _tilt.length_squared() > 0.000002 or _drop > 0.001 or absf(_tilt_v.x) + absf(_tilt_v.y) > 0.001
+	var grounded := _ground_tilt.length_squared() > GROUND_TILT_EPS * GROUND_TILT_EPS
+	if flinching or grounded:
+		if flinching or ground_moved or not _body_live:
+			_capture_rest()   # no-op while the body is posed; keeps a post-setup scale
+			var lean_b := Basis.from_euler(Vector3(_ground_tilt.x, 0, _ground_tilt.y))
+			if flinching:
+				lean_b = lean_b * Basis.from_euler(Vector3(_tilt.x, 0, _tilt.y))
+			root.transform = Transform3D(lean_b, Vector3(0, -_drop, 0)) * _root_rest
 		_body_live = true
 	elif _body_live:
 		root.transform = _root_rest
@@ -442,6 +450,55 @@ func _combat_step(delta: float) -> void:
 			if String(h["kind"]) == "biped" and is_instance_valid(h["hip"]):
 				(h["hip"] as Node3D).rotation.x += _drop * 2.5
 				(h["knee"] as Node3D).rotation.x -= _drop * 5.0
+
+
+## Ground tilt (Tyler 12-23: wheels stuck up in the air on a hill). The body
+## pitches and rolls to the floor normal under the robot, so the running gear
+## lies on a slope instead of the front wheels digging in and the back ones
+## hanging. Wheels and treads follow it fully, legs less (feet swing on their
+## own), hover and jet bodies a little. Reads the physics floor normal, so
+## it costs nothing extra per bot; far bots skip it with the rest of _process
+## (FAR) and asleep ones with sync_extras.
+const GROUND_TILT_RATE := 9.0      # smoothing (1/s): follows a slope, ignores mesh facets
+const GROUND_TILT_MAX := 0.6       # rad, about 34 degrees
+const GROUND_TILT_EPS := 0.002     # rad, below this the body counts as level
+const GROUND_TILT_AIR := 0.3       # seconds airborne before the body levels out
+const TILT_GAIN_ROLLING := 1.0
+const TILT_GAIN_LEGS := 0.7
+const TILT_GAIN_HOVER := 0.4
+var _ground_tilt := Vector2.ZERO   # x = pitch, y = roll (rad), robot-local
+var _tilt_gain := -1.0             # < 0 until worked out from the rig
+var _air_t := 0.0
+
+
+## Eases `_ground_tilt` toward the slope under the robot; true if it changed.
+func _ground_tilt_step(delta: float) -> bool:
+	if _bot == null:
+		return false
+	if _tilt_gain < 0.0:
+		if not hips.is_empty():
+			_tilt_gain = TILT_GAIN_LEGS
+		elif not bobbers.is_empty():
+			_tilt_gain = TILT_GAIN_HOVER
+		else:
+			_tilt_gain = TILT_GAIN_ROLLING if not wheels.is_empty() else 0.0
+	if _tilt_gain <= 0.0:
+		return false
+	var target := _ground_tilt
+	if _bot.is_on_floor():
+		_air_t = 0.0
+		var n := _bot.global_basis.orthonormalized().inverse() * _bot.get_floor_normal()
+		target = Vector2(atan2(n.z, n.y), -asin(clampf(n.x, -1.0, 1.0))) * _tilt_gain
+		target = target.clamp(Vector2.ONE * -GROUND_TILT_MAX, Vector2.ONE * GROUND_TILT_MAX)
+	else:
+		_air_t += delta
+		if _air_t > GROUND_TILT_AIR:
+			target = Vector2.ZERO   # in the air: level out slowly
+	var next := _ground_tilt.lerp(target, 1.0 - exp(-GROUND_TILT_RATE * delta))
+	if next.distance_to(_ground_tilt) < 0.0002:
+		return false
+	_ground_tilt = next
+	return true
 
 
 ## rest rotation + aim offset + the hit jolt when this pivot took the hit.
@@ -550,6 +607,8 @@ func _on_bot_died(_r: Robot) -> void:
 ## The robot's body collider size (what the wreck lies as).
 func _body_size() -> Vector3:
 	var cs := _body_shape()
+	if cs and cs.has_meta("body_size"):
+		return (cs.get_meta("body_size") as Vector3) * cs.scale
 	if cs and cs.shape is BoxShape3D:
 		return (cs.shape as BoxShape3D).size * cs.scale
 	return Vector3(1.6, 2.0, 1.4)

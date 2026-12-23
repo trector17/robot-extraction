@@ -167,12 +167,7 @@ func _build_body() -> void:
 	muzzles = info["muzzles"]
 
 	var body_size: Vector3 = info["body_size"]
-	var cs := CollisionShape3D.new()
-	var bs := BoxShape3D.new()
-	bs.size = body_size
-	cs.shape = bs
-	cs.position = Vector3(0, body_size.y * 0.5, 0)
-	add_child(cs)
+	_add_body_colliders(body_size)
 
 	for slot in PartDB.SLOTS:
 		var id := String(loadout.get(slot, ""))
@@ -197,6 +192,60 @@ func _build_body() -> void:
 		add_child(area)
 		hitboxes.append(area)
 		exclude_rids.append(area.get_rid())
+
+
+## Body collider: a box for the upper body, plus a tapered foot under it
+## (narrow at the ground, full footprint at FOOT_RISE). A flat full-width box
+## rests on its uphill edge on a hill and holds the wheels at the back in the
+## air; the foot keeps the robot's origin on the ground on any slope (see
+## RobotAnim, which pitches the visuals to match). Walls and anything taller
+## than the foot still meet the full-size body.
+const FOOT_RADIUS := 0.3
+const FOOT_RISE := 0.55
+
+
+func _add_body_colliders(body_size: Vector3) -> void:
+	var rise := minf(FOOT_RISE, body_size.y * 0.5)
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(body_size.x, body_size.y - rise, body_size.z)
+	cs.shape = bs
+	cs.position = Vector3(0, rise + bs.size.y * 0.5, 0)
+	cs.set_meta("body_size", body_size)   # the whole body, for wreck lying (RobotAnim)
+	add_child(cs)
+	var hx := body_size.x * 0.5
+	var hz := body_size.z * 0.5
+	var pts := PackedVector3Array()
+	for i in 8:
+		var a := TAU * float(i) / 8.0
+		pts.append(Vector3(cos(a) * FOOT_RADIUS, 0.0, sin(a) * FOOT_RADIUS))
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			pts.append(Vector3(sx * hx, rise, sz * hz))
+	var foot := ConvexPolygonShape3D.new()
+	foot.points = pts
+	var fcs := CollisionShape3D.new()
+	fcs.name = "Foot"
+	fcs.shape = foot
+	add_child(fcs)
+
+
+## A wreck lies as the whole box again (old behaviour): drop the standing foot
+## and give the body box its full height back.
+func _merge_body_colliders() -> void:
+	var foot := get_node_or_null("Foot")
+	if foot == null:
+		return
+	remove_child(foot)
+	foot.queue_free()
+	for ch in get_children():
+		if ch is CollisionShape3D and ch.has_meta("body_size") and ch.shape is BoxShape3D:
+			var full: Vector3 = (ch as CollisionShape3D).get_meta("body_size")
+			var box := (ch.shape as BoxShape3D).duplicate() as BoxShape3D
+			box.size = full
+			ch.shape = box
+			ch.position = Vector3(0, full.y * 0.5, 0)
+			return
 
 
 ## Merge this body's static meshes after it is built (MeshBake): about 4x
@@ -647,6 +696,7 @@ func die() -> void:
 		_tint_pivot(pivots[slot], 0.6)
 	if visual_root:
 		visual_root.rotation = Vector3(deg_to_rad(randf_range(-8, 8)), 0, deg_to_rad(randf_range(-12, 12)))
+	_merge_body_colliders()
 	add_to_group("wrecks")
 	# C27 / RUST-8: the pilot's own bot is not a wreck to strip.
 	_log("%s is down." % display_name if team == "player" else "%s is down. Wreck can be stripped." % display_name)

@@ -88,6 +88,7 @@ the GPU. Also inspect the off-screen output before distributing a build.
 | 1–5 | Change camera. The robot shot holds a fixed shoulder offset. The pilot views at the two stations show the current avatar. |
 | Space | Compare the staged original and the proposal at the same camera position. The bay walk freezes when the original is shown. |
 | Graphics menu | Change quality, resolution or screen-space edge smoothing. The label shows the 3D pixel dimensions. Changing quality reloads the scene. |
+| K | Play the location’s camera take in 3D. Press it again or choose a numbered view to return. |
 | V | Switch the proposed environment lighting on or off. |
 | T | Switch Rustfield between 15:15 and 17:45 or toggle the hub's local lamps. |
 | G, X | Hide the port apron treatment or run the Old Foundry effects loop. Each is available only at its location. |
@@ -99,6 +100,12 @@ the GPU. Also inspect the off-screen output before distributing a build.
 | Right-drag, wheel | Look around or adjust the field of view. |
 | WASD, Q/E, Shift | Fly relative to the camera, move down or up and hold Shift to go faster. |
 | R, H, F, Esc | Reset the camera, hide controls, toggle fullscreen or exit. |
+
+The same camera path drives both the recorder and live Tour. While touring,
+press **P** to pause or replay. Use the arrows to step by a frame or Home
+to rewind. Showing the original holds the same camera and time. Moving
+with the mouse or flight keys hands the camera back at the current pose.
+Changing lights, view distance or jacket colour leaves the take running.
 
 Use a trailing `-- --gfx=medium` for a less demanding startup preset.
 `--location=port`, `foundry`, `annex`, `relay`, `grid`, `pilot` and `route`
@@ -166,7 +173,8 @@ ffmpeg -framerate 24 -i /tmp/foundry-motion/%04d.png -c:v libx264 -crf 16 -pix_f
 In the Rustfield checkout, generate a search report with the same map
 revision and models used for capture. See `tools/blender/rustfield/PLACEMENT.md`
 in that checkout. To reproduce the reference and second layout only, include
-`--search --seeds=9137` in the audit arguments. The audit always includes
+`--search --seeds=9137` in the audit arguments. Add `--sightlines` to
+reject poses with solid scenery across the main shots. The audit always includes
 20417 as a control. Then return to the rendering checkout.
 
 ```sh

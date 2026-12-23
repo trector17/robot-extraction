@@ -77,7 +77,7 @@ def configure(root: Path, site: str, platform: str) -> None:
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(HERE.parents[2] / entry, target)
     (root / "review").mkdir()
-    for filename in ("viewer.tscn", "viewer.gd", "distances.gd", "display_menu.gd"):
+    for filename in ("viewer.tscn", "viewer.gd", "camera_take.gd", "distances.gd", "display_menu.gd"):
         shutil.copyfile(HERE / filename, root / "review" / filename)
 
     for filename in ("field_lighting.gd", "review_resources.gd", "foundry_fx.gd", "field_performance.gd"):

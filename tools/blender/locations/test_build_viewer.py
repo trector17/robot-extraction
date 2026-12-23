@@ -38,6 +38,7 @@ class ExportTests(unittest.TestCase):
             self.assertIn(f'config/custom_user_dir_name="{name}"', config)
             self.assertNotIn('config/custom_user_dir_name="Scrapline Foundry"', config)
             self.assertTrue((folder / "review" / "viewer.gd").is_file())
+            self.assertTrue((folder / "review" / "camera_take.gd").is_file())
             self.assertTrue((folder / "review" / "field_performance.gd").is_file())
             for script in review.RENDERING:
                 self.assertEqual((folder / script).read_bytes(), (review.HERE.parents[2] / script).read_bytes())

@@ -1,6 +1,7 @@
 extends Node
 ## Runs only in the separate art review export built by build_viewer.py.
 
+const CameraTake := preload("res://review/camera_take.gd")
 const Distances := preload("res://review/distances.gd")
 const DisplayMenu := preload("res://review/display_menu.gd")
 const Lighting := preload("res://review/field_lighting.gd")
@@ -49,6 +50,7 @@ var light_status: Label
 var measuring := false
 var stage: Variant
 var camera: Camera3D
+var take: CameraTake
 var views: Array[String] = ["hero", "pilot", "detail"]
 var titles: Array[String] = ["Gantry", "Robot", "Pallet"]
 var index := 0
@@ -198,6 +200,7 @@ func _setup_controls() -> void:
 
 
 func _open(site: String) -> bool:
+	take = null
 	changing = false
 	if stage:
 		lighting.set_enabled(false)
@@ -324,8 +327,8 @@ func _button(key: Key, title: String, at_top: bool = false) -> void:
 	item.text = title
 	item.add_theme_font_override("font", REGULAR)
 	item.add_theme_font_size_override("font_size", 22)
-	item.add_theme_stylebox_override("hover", _style(PAPER, 14, 6))
-	item.add_theme_stylebox_override("pressed", _style(AQUA, 14, 6))
+	item.add_theme_stylebox_override("hover", _style(PAPER, 12, 6))
+	item.add_theme_stylebox_override("pressed", _style(AQUA, 12, 6))
 	item.add_theme_color_override("font_hover_color", DARK)
 	item.add_theme_color_override("font_pressed_color", DARK)
 	item.focus_mode = Control.FOCUS_NONE
@@ -377,12 +380,13 @@ func _build_ui() -> void:
 	toolbar = _bar(root, true)
 	for i in views.size():
 		_button(KEY_1 + i, "%d   %s" % [i + 1, titles[i]])
+	_button(KEY_K, "K   Tour")
+	buttons[KEY_K].tooltip_text = "Play the recorded camera path in 3D. Choose a camera to leave the tour."
 	_button(KEY_SPACE, "")
 	_button(KEY_T, "")
 	if clips.size() > 1:
 		_button(KEY_C, "")
-	if bay or effects:
-		_button(KEY_P, "")
+	_button(KEY_P, "")
 	_button(KEY_M, "M   Stats")
 	_button(KEY_R, "R   Reset")
 	_button(KEY_H, "H   Hide")
@@ -413,40 +417,52 @@ func _refresh() -> void:
 		buttons[KEY_Y].text = "Y   " + _suit()
 	if effects:
 		buttons[KEY_X].text = "X   Effects " + ("on" if effects.visible else "off")
-		buttons[KEY_P].text = "P   Pause" if playing else "P   Play"
-		buttons[KEY_P].visible = effects.visible
+	buttons[KEY_P].visible = bay or take != null or (effects and effects.visible)
+	buttons[KEY_P].text = "P   Pause" if playing else ("P   Replay" if _finished() else "P   Play")
 	buttons[KEY_V].text = "V   " + ("New light" if tuned else "Base light")
 	buttons[KEY_L].text = "L   " + Distances.LABELS[distances.mode]
 	if bay:
 		light = "Bay" if alternate or (not proposed and location != "pilot") else "Task lights"
 		if buttons.has(KEY_C):
 			buttons[KEY_C].text = "C   " + clip.replace("_", " ")
-		buttons[KEY_P].text = "P   Pause" if playing else ("P   Replay" if _finished() else "P   Play")
-	status.text = "    /    %s    /    %s    /    %s" % ["NEW ASSETS" if proposed else "ORIGINAL",
-			"Free camera" if moved else titles[index], light]
+	status.text = "   /   %s   /   %s   /   %s" % ["NEW ASSETS" if proposed else "ORIGINAL",
+			"Tour" if take else ("Free camera" if moved else titles[index]), light]
 	guidance.text = "Right-drag to look   /   Wheel to zoom   /   WASD to move   /   Q & E for height   /   F fullscreen   /   Esc exit"
 	if bay and views[index] == "player" and proposed and not moved:
 		guidance.text = "Your pilot wears orange.   " + ("The mechanic wears a white helmet." if location == "grid" else "The technician in teal carries a radio.")
 	if location == "route" and not moved and proposed:
 		guidance.text = "Pilot in %s with a headset.   The technician in teal carries a radio.   The mechanic checks the charger." % _suit().to_lower()
-	if proposed and not playing and (bay or (effects and effects.visible)):
-		var current := seconds if bay else effects_time
-		var length := _duration() if bay else Effects.LOOP
+	if take:
+		guidance.text = "K to leave the tour   /   P to pause   /   H for a clean view   /   Space to compare" if proposed else "Tour paused   /   Space to return to the new art"
+	if proposed and not playing and buttons[KEY_P].visible:
+		var current := seconds if bay or take else effects_time
+		var length := _duration() if bay or take else Effects.LOOP
 		guidance.text = "%.2f / %.2f s     Left or right arrow to step one frame     /     Home to rewind     /     P to play" % [current, length]
 	light_status.text = ""
 	buttons[KEY_SPACE].text = "Space   Show original" if proposed else "Space   Show new"
 	buttons[KEY_T].text = "T   Lighting" if bay else "T   Time"
 	for key in buttons:
-		var active: bool = (key == KEY_1 + index and not moved) or (key == KEY_SPACE and proposed) or (key == KEY_M and meter.visible)
-		if key in [KEY_V, KEY_L, KEY_G, KEY_X, KEY_C, KEY_P, KEY_Y] or (key == KEY_T and bay):
-			buttons[key].disabled = not proposed
-		active = active or (proposed and ((key == KEY_V and tuned) or (key == KEY_G and dressing)
+		var active: bool = (key == KEY_1 + index and not moved and not take) or (key == KEY_SPACE and proposed) or (key == KEY_M and meter.visible)
+		if key in [KEY_K, KEY_V, KEY_L, KEY_G, KEY_X, KEY_C, KEY_P, KEY_Y] or (key == KEY_T and bay):
+			buttons[key].disabled = not proposed or (take and key == KEY_C)
+		active = active or (proposed and ((key == KEY_K and take) or (key == KEY_V and tuned) or (key == KEY_G and dressing)
 				or (key == KEY_X and effects.visible)))
-		buttons[key].add_theme_stylebox_override("normal", _style(AMBER if active else Color("293842"), 14, 6))
+		buttons[key].add_theme_stylebox_override("normal", _style(AMBER if active else Color("293842"), 12, 6))
 		buttons[key].add_theme_color_override("font_color", DARK if active else PAPER)
 
 
+func _start_take() -> void:
+	take = CameraTake.new(stage, location, effects)
+	if clips:
+		clip = clips[0]
+	moved = false
+	seconds = 0.0
+	playing = true
+	_sample()
+
+
 func _select(i: int) -> void:
+	take = null
 	index = i
 	stage.set_view(views[i])
 	if location == "grid":
@@ -491,6 +507,11 @@ func _key(key: Key) -> void:
 			overlay.visible = not overlay.visible
 		KEY_M:
 			meter.toggle()
+		KEY_K:
+			if take:
+				_select(index)
+			else:
+				_start_take()
 		KEY_Y:
 			if appearance and not _set_look((look + 1) % appearance.LOOKS.size()):
 				return
@@ -511,9 +532,10 @@ func _key(key: Key) -> void:
 		KEY_X:
 			if effects:
 				effects.visible = not effects.visible
-				playing = true
-				effects_time = 0.0
-				effects.sample(0.0)
+				if not take:
+					playing = true
+					effects_time = 0.0
+				effects.sample(effects_time)
 		KEY_T:
 			lighting.set_enabled(false)
 			alternate = not alternate
@@ -530,7 +552,7 @@ func _key(key: Key) -> void:
 				seconds = 0.0
 				_sample()
 		KEY_P:
-			if bay:
+			if bay or take:
 				if _finished():
 					seconds = 0.0
 					_sample()
@@ -538,11 +560,11 @@ func _key(key: Key) -> void:
 			elif effects and effects.visible:
 				playing = not playing
 		KEY_HOME, KEY_LEFT, KEY_RIGHT:
-			if not proposed or not (bay or (effects and effects.visible)):
+			if not proposed or not buttons[KEY_P].visible:
 				return
 			var change := -1.0 / 24.0 if key == KEY_LEFT else 1.0 / 24.0
 			playing = false
-			if bay:
+			if bay or take:
 				seconds = 0.0 if key == KEY_HOME else clampf(seconds + change, 0.0, _duration())
 				_sample()
 			else:
@@ -554,6 +576,10 @@ func _key(key: Key) -> void:
 
 
 func _manual() -> void:
+	# Leave the lens and pose where they are when the user takes control.
+	if take:
+		take = null
+		origin = camera.position
 	if not moved:
 		moved = true
 		_refresh()
@@ -587,15 +613,22 @@ func _move(direction: Vector3, distance: float) -> void:
 
 
 func _duration() -> float:
+	if take:
+		return take.duration
 	return stage.DURATION if location == "route" else stage.animation.get_animation(clip).length
 
 
 func _finished() -> bool:
-	return (location == "route" or clip == "Grid_Rounds") and seconds >= _duration()
+	return (take or location == "route" or clip == "Grid_Rounds") and seconds >= _duration()
 
 
 func _sample() -> void:
-	if location == "route":
+	if take:
+		take.sample(seconds)
+		origin = camera.position
+		if effects:
+			effects_time = seconds
+	elif location == "route":
 		stage.seek_route(seconds, not moved)
 		if not moved:
 			origin = camera.position
@@ -606,10 +639,12 @@ func _sample() -> void:
 
 
 func _advance(delta: float) -> void:
-	if effects and effects.visible and playing:
+	if not proposed:
+		return
+	if not take and effects and effects.visible and playing:
 		effects_time = fposmod(effects_time + delta, Effects.LOOP)
 		effects.sample(effects_time)
-	if not bay or not playing:
+	if (not bay and not take) or not playing:
 		return
 	seconds += delta
 	if _finished():
@@ -624,14 +659,13 @@ func _advance(delta: float) -> void:
 func _process(delta: float) -> void:
 	if camera == null or measuring or changing:
 		return
-	if proposed:
-		_advance(delta)
+	_advance(delta)
 	var vector := camera.basis * Vector3(_axis(KEY_A, KEY_D), 0, _axis(KEY_W, KEY_S))
 	vector.y += _axis(KEY_Q, KEY_E)
 	if vector.length_squared() > 0.0:
 		var speed := 1.65 if bay else 4.2
 		_move(vector, speed * minf(delta, 0.10) * (2.0 if Input.is_key_pressed(KEY_SHIFT) else 1.0))
-	if proposed and (not bay or not playing or not vector.is_zero_approx()):
+	if proposed and ((not bay and not take) or not playing or not vector.is_zero_approx()):
 		distances.apply(camera)
 	if distances.mode == 1 and proposed:
 		light_status.text = "Full  %d     /     Middle  %d     /     Far  %d" % distances.totals
@@ -660,10 +694,49 @@ func _verify() -> void:
 	get_tree().quit()
 
 
+func _check_take() -> bool:
+	_key(KEY_K)
+	if not take or not playing or not buttons[KEY_P].visible:
+		return false
+	var first := camera.transform
+	var span := take.duration
+	_advance(span * 0.5)
+	var mid := camera.transform
+	var lens := camera.fov
+	_key(KEY_SPACE)
+	_advance(0.6)
+	if not is_equal_approx(seconds, span * 0.5) or camera.transform != mid:
+		return false
+	_key(KEY_SPACE)
+	_key(KEY_P)
+	_advance(0.2)
+	_key(KEY_RIGHT)
+	_key(KEY_LEFT)
+	if playing or not camera.transform.is_equal_approx(mid) or not is_equal_approx(camera.fov, lens):
+		return false
+	if not distances.check():
+		return false
+	_key(KEY_P)
+	_advance(span)
+	if playing or not _finished():
+		return false
+	_key(KEY_P)
+	if not playing or not is_zero_approx(seconds) or not camera.transform.is_equal_approx(first):
+		return false
+	_move(Vector3.RIGHT, 0.2)
+	if take or not moved:
+		return false
+	_key(KEY_K)
+	_key(KEY_K)
+	if effects:
+		_key(KEY_X)
+	return take == null and not moved and (not effects or not effects.visible)
+
+
 func _check_stage() -> bool:
 	var proposal: Node3D = stage.proposal if bay else stage.models
 	var count := required_models
-	if distances.groups.size() != count:
+	if distances.groups.size() != count or not _check_take():
 		return false
 	_key(KEY_M)
 	if not meter.visible:
@@ -743,7 +816,7 @@ func _check_stage() -> bool:
 	_key(KEY_T)
 	if bay:
 		playing = true
-		if clips:
+		if clips.size() > 1:
 			_key(KEY_C)
 			if stage.animation.current_animation != clips[1]:
 				return false

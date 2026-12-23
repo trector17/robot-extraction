@@ -213,6 +213,17 @@ func _test_heavy_day() -> void:
 	var paper: Node3D = feed.build_paper(MorningFeed.sections(ring), "2028-03-06")
 	feed.add_child(paper)
 	_check_on_sheet(paper, "busy real day (%s)" % [feed.get("section_ids")])
+	# Readable: the printed sheet is unlit and has no lamp next to it (a lit
+	# sheet 0.4 m from the pilot blew out to white and hid the ink).
+	var lamps := paper.find_children("*", "Light3D", true, false)
+	check(lamps.is_empty(), "the sheet carries no lamp that can blow it out")
+	var lit := 0
+	for n in paper.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if mi.get_parent() == paper and mi.material_override is StandardMaterial3D \
+				and (mi.material_override as StandardMaterial3D).shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED:
+			lit += 1
+	check(lit == 0, "the paper and its rules are unlit (%d lit boxes)" % lit)
 	paper.free()
 	offers.clear()
 	offers.append_array(saved_offers)

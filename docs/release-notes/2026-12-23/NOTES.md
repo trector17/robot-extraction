@@ -40,6 +40,9 @@ What to expect: the Ring ratings were recalibrated for the new effects, so arena
 ### New maps and missions
 The Underworks and Selene Breakers are tuned: enemies are a little easier, containers pay out better, and rockfall and meteors now hit hard if you ignore their warning markers (walk away and they cost nothing). The Deep Foreman mission now asks for the beacon and the Foreman in a clearer order; if you were part-way through it, your progress is carried over.
 
+### Fewer bots at once, with respawns
+Rustfield, Smelter Row, Static Docks and The Crucible now keep about 50 bots active at a time instead of the full crowd. As you defeat them, new ones arrive 40 to 80 seconds later, out of sight. Bosses, mission targets and extraction guards stay where they are.
+
 ### Smaller extras
 - A **yard condition chip** (for example "YARD: Scrap Rush") shows at the top right of the raid screen. It is hidden on a quiet yard and on your first raid.
 - **Scavenger rivals** in the Red Yard can strip your lost robot's wreck mid-run. The end-of-run board says who took what.
@@ -51,4 +54,3 @@ The Underworks and Selene Breakers are tuned: enemies are a little easier, conta
 ### Known issues
 - Raids with many bots and the pilot bay are still slow on some PCs. The fixes are coming.
 - Raids can take a little longer to load (carried over from the last build).
-- A 50-bot cap with respawns is in the game but switched off for now.

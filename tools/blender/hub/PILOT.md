@@ -42,3 +42,5 @@ xvfb-run -a -s "-screen 0 1600x900x24" godot --path . --audio-driver Dummy --win
 ```
 
 The baseline test runs without `--models`. Choose `full`, `medium`, `portrait`, `profile` or `back` for an individual view. Use `--lighting=bay` to turn off the queue lights for both variants. Use `--view=portrait --variant=after --clip=Preflight --time=0 --frames=192 --fps=24` for a numbered sequence of the face animation.
+
+See the [Pilot Bay walk](BAY_WALK.md) for a moving view with all three people and both workstations.

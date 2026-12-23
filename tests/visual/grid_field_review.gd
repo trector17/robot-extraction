@@ -47,8 +47,12 @@ func _build_task_lights() -> void:
 	task_lights = Node3D.new()
 	task_lights.name = "TaskLighting"
 	proposal.add_child(task_lights)
+	add_charger_lights(task_lights)
+
+
+static func add_charger_lights(parent: Node3D) -> void:
 	var lamp := SpotLight3D.new()
-	task_lights.add_child(lamp)
+	parent.add_child(lamp)
 	lamp.transform = STANCE * Hub.view(Vector3(1.35, 4.46, 2.15), Vector3(-0.67, 0.7, 0))
 	lamp.light_color = Color("ffcf9a")
 	lamp.light_energy = 4.2
@@ -56,7 +60,7 @@ func _build_task_lights() -> void:
 	lamp.spot_range = 8.2
 	lamp.spot_angle = 44.0
 	lamp.shadow_enabled = PostFX.quality() != "low"
-	var spill := Hub.light(task_lights, STANCE * Vector3(-0.712, 1.68, 0.60), Color("80dfff"), 0.42, 2.5)
+	var spill := Hub.light(parent, STANCE * Vector3(-0.712, 1.68, 0.60), Color("80dfff"), 0.42, 2.5)
 	spill.light_specular = 0.075
 
 

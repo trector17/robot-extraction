@@ -21,7 +21,7 @@ extends RefCounted
 ##   log_history (hold: run log)   L              | L3
 ##   raid_info (raid clock panel)  Left Alt       | with L3
 ##   zoom_in / zoom_out (optic)    Wheel up/down  | none
-## Registered elsewhere: gadget_use RB, gadget_cycle D-pad right / left
+## Registered elsewhere: flashlight T / View + R3 (Flashlight, PadChords), gadget_use RB, gadget_cycle D-pad right / left
 ## (GadgetInput), core_ability View tap (AbilityInput), and the View-hold
 ## layer for gadget slots 1-4 (PadChords). The full table with notes lives in
 ## data/mechanics/controls.json "pad_layout" and the README controls table.
@@ -107,6 +107,7 @@ static func register_actions() -> void:
 	# here too means they exist before Settings applies saved pad rebinds.
 	GadgetInput.ensure_actions()
 	AbilityInput.ensure_actions()
+	Flashlight.ensure_actions()
 
 
 ## True if `action` has at least one gamepad (button or axis) event.

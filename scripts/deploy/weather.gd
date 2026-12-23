@@ -387,6 +387,15 @@ func is_night() -> bool:
 	return hour < SUNRISE or hour >= SUNSET
 
 
+## 0 (pitch dark) .. 1 (full day): how bright the raid is right now. The
+## Flashlight reads this. Surface maps follow the time of day (dusk 0.4,
+## night 0.16); the Underworks stay at a fixed lamp-lit level.
+func daylight() -> float:
+	if biome == "underground":
+		return clampf(Flashlight.num("darkness", "underground", 0.3), 0.0, 1.0)
+	return clampf(float(_tod_palette(hour)["light"]), 0.0, 1.0)
+
+
 func _set_pattern(id: String, instant: bool) -> void:
 	if not _patterns.has(id):
 		push_warning("Weather: unknown pattern '%s'" % id)

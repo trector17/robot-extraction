@@ -129,7 +129,7 @@ func _run() -> void:
 	add_child(gpu)
 	check(env.ssao_enabled and env.ssr_enabled and not env.ssil_enabled, "High: SSAO and SSR on, bounce light off")
 	Settings.set_value("gfx_preset", 0)
-	check(PostFX.quality() == "low" and int(Settings.get_value("msaa")) == 0 and bool(Settings.get_value("fxaa")) and is_equal_approx(float(Settings.get_value("render_scale")), 0.75), "Low preset sets PostFX, MSAA, FXAA and render scale")
+	check(PostFX.quality() == "low" and int(Settings.get_value("msaa")) == 0 and int(Settings.get_value("screen_aa")) == 1 and is_equal_approx(float(Settings.get_value("render_scale")), 0.75), "Low preset sets PostFX, MSAA, FXAA and render scale")
 	check(get_viewport().screen_space_aa == Viewport.SCREEN_SPACE_AA_FXAA, "FXAA reaches the viewport")
 	check(not env.ssao_enabled and not env.ssr_enabled, "PostFX Low turns SSAO / SSR off live on an open scene")
 	check(sun.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, "PostFX Low retunes the sun live")

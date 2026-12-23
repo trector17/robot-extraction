@@ -145,7 +145,6 @@ static func tune_sun(sun: DirectionalLight3D, max_distance: float = 140.0) -> vo
 	sun.shadow_enabled = true
 	sun.set_meta("_postfx_sun", max_distance)
 	_tune_sun_quality(sun, max_distance, quality())
-	sun.shadow_blur = 1.5
 	sun.shadow_bias = 0.03
 	sun.shadow_normal_bias = 1.2
 
@@ -165,6 +164,8 @@ static func _apply_quality(env: Environment, preset: String, q: String) -> void:
 static func _tune_sun_quality(sun: DirectionalLight3D, max_distance: float, q: String) -> void:
 	var top := q == "high" or q == "ultra"
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if top else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	# Hide jumps in shadow detail as the camera crosses cascade boundaries.
+	sun.directional_shadow_blend_splits = q == "ultra"
 	sun.directional_shadow_max_distance = max_distance * SHADOW_REACH.get(q, 1.0)
 	sun.light_angular_distance = 0.5 if q == "ultra" else 0.0
 	sun.shadow_blur = 1.5 if top else 1.0

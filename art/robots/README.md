@@ -8,9 +8,9 @@ The catalog contains **240 part IDs and 720 GLBs**. Each row links three version
 
 | File next to the original | Intended view | Average triangles | Range |
 | --- | --- | ---: | ---: |
-| **`<id>.glb`** | Close inspection | 7,998 | 4,210–14,960 |
-| **`<id>_lod1.glb`** | Distance | 1,495 | 789–2,809 |
-| **`<id>_lod2.glb`** | 100 m and beyond | 422 | 218–807 |
+| **`<id>.glb`** | Close inspection | 8,026 | 4,210–14,960 |
+| **`<id>_lod1.glb`** | Distance | 1,500 | 789–2,809 |
+| **`<id>_lod2.glb`** | 100 m and beyond | 423 | 218–807 |
 
 The numbers in the part tables are triangles per assembled part. They count each instance of shared geometry. Every LOD1 is 17.58–19.03% of its close model. LOD2 uses 4.86–5.41%. The original close models averaged 15,237 triangles.
 
@@ -128,7 +128,7 @@ finishes. Preserve the vertex colors for contact shading and wear.
 | `cartwheel_bogies` | Cartwheel Bogies | Player | [`art/robots/catalog/legs/cartwheel_bogies.glb`](catalog/legs/cartwheel_bogies.glb) | 10,916 | [2,052](catalog/legs/cartwheel_bogies_lod1.glb) | [588](catalog/legs/cartwheel_bogies_lod2.glb) |
 | `centipede_rig` | Centipede Rig | Player | [`art/robots/catalog/legs/centipede_rig.glb`](catalog/legs/centipede_rig.glb) | 9,146 | [1,716](catalog/legs/centipede_rig_lod1.glb) | [494](catalog/legs/centipede_rig_lod2.glb) |
 | `colossus_walker` | Colossus Walker | Player | [`art/robots/catalog/legs/colossus_walker.glb`](catalog/legs/colossus_walker.glb) | 12,276 | [2,308](catalog/legs/colossus_walker_lod1.glb) | [614](catalog/legs/colossus_walker_lod2.glb) |
-| `comp_hound_legs` | Hound Legs | Companion | [`art/robots/catalog/legs/comp_hound_legs.glb`](catalog/legs/comp_hound_legs.glb) | 8,760 | [1,636](catalog/legs/comp_hound_legs_lod1.glb) | [472](catalog/legs/comp_hound_legs_lod2.glb) |
+| `comp_hound_legs` | Hound Legs | Companion | [`art/robots/catalog/legs/comp_hound_legs.glb`](catalog/legs/comp_hound_legs.glb) | 8,148 | [1,512](catalog/legs/comp_hound_legs_lod1.glb) | [436](catalog/legs/comp_hound_legs_lod2.glb) |
 | `comp_hover_wheels` | Hover Wheels | Companion | [`art/robots/catalog/legs/comp_hover_wheels.glb`](catalog/legs/comp_hover_wheels.glb) | 8,770 | [1,648](catalog/legs/comp_hover_wheels_lod1.glb) | [474](catalog/legs/comp_hover_wheels_lod2.glb) |
 | `comp_mini_treads` | Mini Treads | Companion | [`art/robots/catalog/legs/comp_mini_treads.glb`](catalog/legs/comp_mini_treads.glb) | 9,856 | [1,852](catalog/legs/comp_mini_treads_lod1.glb) | [532](catalog/legs/comp_mini_treads_lod2.glb) |
 | `comp_skitter_legs` | Skitter Legs | Companion | [`art/robots/catalog/legs/comp_skitter_legs.glb`](catalog/legs/comp_skitter_legs.glb) | 9,808 | [1,842](catalog/legs/comp_skitter_legs_lod1.glb) | [530](catalog/legs/comp_skitter_legs_lod2.glb) |
@@ -187,7 +187,7 @@ finishes. Preserve the vertex colors for contact shading and wear.
 | `doublewide_breacher` | Doublewide Breacher | Player | [`art/robots/catalog/weapon/doublewide_breacher.glb`](catalog/weapon/doublewide_breacher.glb) | 7,421 | [1,390](catalog/weapon/doublewide_breacher_lod1.glb) | [396](catalog/weapon/doublewide_breacher_lod2.glb) |
 | `duskbore_cannon` | Duskbore Cannon | Player | [`art/robots/catalog/weapon/duskbore_cannon.glb`](catalog/weapon/duskbore_cannon.glb) | 9,289 | [1,746](catalog/weapon/duskbore_cannon_lod1.glb) | [482](catalog/weapon/duskbore_cannon_lod2.glb) |
 | `flak_tosser` | Flak Tosser | Player | [`art/robots/catalog/weapon/flak_tosser.glb`](catalog/weapon/flak_tosser.glb) | 6,921 | [1,297](catalog/weapon/flak_tosser_lod1.glb) | [374](catalog/weapon/flak_tosser_lod2.glb) |
-| `flare_pistol` | Flare Pistol | Player | [`art/robots/catalog/weapon/flare_pistol.glb`](catalog/weapon/flare_pistol.glb) | 6,396 | [1,195](catalog/weapon/flare_pistol_lod1.glb) | [334](catalog/weapon/flare_pistol_lod2.glb) |
+| `flare_pistol` | Flare Pistol | Player | [`art/robots/catalog/weapon/flare_pistol.glb`](catalog/weapon/flare_pistol.glb) | 8,014 | [1,493](catalog/weapon/flare_pistol_lod1.glb) | [420](catalog/weapon/flare_pistol_lod2.glb) |
 | `flock_pod` | Flock Rocket Pod | Player | [`art/robots/catalog/weapon/flock_pod.glb`](catalog/weapon/flock_pod.glb) | 7,888 | [1,481](catalog/weapon/flock_pod_lod1.glb) | [426](catalog/weapon/flock_pod_lod2.glb) |
 | `focus_lance` | Focus Lance | Player | [`art/robots/catalog/weapon/focus_lance.glb`](catalog/weapon/focus_lance.glb) | 8,798 | [1,641](catalog/weapon/focus_lance_lod1.glb) | [474](catalog/weapon/focus_lance_lod2.glb) |
 | `grandmother_engine` | The Grandmother Engine | Player | [`art/robots/catalog/weapon/grandmother_engine.glb`](catalog/weapon/grandmother_engine.glb) | 12,802 | [2,406](catalog/weapon/grandmother_engine_lod1.glb) | [688](catalog/weapon/grandmother_engine_lod2.glb) |
@@ -195,7 +195,7 @@ finishes. Preserve the vertex colors for contact shading and wear.
 | `gravedigger_claw` | Gravedigger Claw | Player | [`art/robots/catalog/weapon/gravedigger_claw.glb`](catalog/weapon/gravedigger_claw.glb) | 8,666 | [1,613](catalog/weapon/gravedigger_claw_lod1.glb) | [468](catalog/weapon/gravedigger_claw_lod2.glb) |
 | `gutter_scattergun` | Gutter Scattergun | Player | [`art/robots/catalog/weapon/gutter_scattergun.glb`](catalog/weapon/gutter_scattergun.glb) | 6,669 | [1,246](catalog/weapon/gutter_scattergun_lod1.glb) | [346](catalog/weapon/gutter_scattergun_lod2.glb) |
 | `hailstorm_pod` | Hailstorm Pod | Player | [`art/robots/catalog/weapon/hailstorm_pod.glb`](catalog/weapon/hailstorm_pod.glb) | 8,355 | [1,540](catalog/weapon/hailstorm_pod_lod1.glb) | [434](catalog/weapon/hailstorm_pod_lod2.glb) |
-| `harrier_burst` | Harrier Burst Rifle | Player | [`art/robots/catalog/weapon/harrier_burst.glb`](catalog/weapon/harrier_burst.glb) | 7,970 | [1,486](catalog/weapon/harrier_burst_lod1.glb) | [426](catalog/weapon/harrier_burst_lod2.glb) |
+| `harrier_burst` | Harrier Burst Rifle | Player | [`art/robots/catalog/weapon/harrier_burst.glb`](catalog/weapon/harrier_burst.glb) | 8,036 | [1,496](catalog/weapon/harrier_burst_lod1.glb) | [424](catalog/weapon/harrier_burst_lod2.glb) |
 | `headsman_axe` | Headsman Axe | Player | [`art/robots/catalog/weapon/headsman_axe.glb`](catalog/weapon/headsman_axe.glb) | 7,818 | [1,464](catalog/weapon/headsman_axe_lod1.glb) | [406](catalog/weapon/headsman_axe_lod2.glb) |
 | `hook_harpoon` | Hook Harpoon | Player | [`art/robots/catalog/weapon/hook_harpoon.glb`](catalog/weapon/hook_harpoon.glb) | 9,242 | [1,729](catalog/weapon/hook_harpoon_lod1.glb) | [458](catalog/weapon/hook_harpoon_lod2.glb) |
 | `ion_laser` | Ion Laser | Player | [`art/robots/catalog/weapon/ion_laser.glb`](catalog/weapon/ion_laser.glb) | 8,420 | [1,569](catalog/weapon/ion_laser_lod1.glb) | [452](catalog/weapon/ion_laser_lod2.glb) |
@@ -303,7 +303,7 @@ finishes. Preserve the vertex colors for contact shading and wear.
 | `bulwark_protocol` | Bulwark Protocol | Player | [`art/robots/catalog/chip/bulwark_protocol.glb`](catalog/chip/bulwark_protocol.glb) | 5,338 | [998](catalog/chip/bulwark_protocol_lod1.glb) | [278](catalog/chip/bulwark_protocol_lod2.glb) |
 | `coolant_logic` | Coolant Logic | Player | [`art/robots/catalog/chip/coolant_logic.glb`](catalog/chip/coolant_logic.glb) | 5,079 | [948](catalog/chip/coolant_logic_lod1.glb) | [270](catalog/chip/coolant_logic_lod2.glb) |
 | `featherweight` | Featherweight | Player | [`art/robots/catalog/chip/featherweight.glb`](catalog/chip/featherweight.glb) | 5,514 | [1,030](catalog/chip/featherweight_lod1.glb) | [286](catalog/chip/featherweight_lod2.glb) |
-| `forge_mind` | Forge Mind | Player | [`art/robots/catalog/chip/forge_mind.glb`](catalog/chip/forge_mind.glb) | 5,200 | [974](catalog/chip/forge_mind_lod1.glb) | [260](catalog/chip/forge_mind_lod2.glb) |
+| `forge_mind` | Forge Mind | Player | [`art/robots/catalog/chip/forge_mind.glb`](catalog/chip/forge_mind.glb) | 7,980 | [1,512](catalog/chip/forge_mind_lod1.glb) | [412](catalog/chip/forge_mind_lod2.glb) |
 | `ghost_routine` | Ghost Routine | Player | [`art/robots/catalog/chip/ghost_routine.glb`](catalog/chip/ghost_routine.glb) | 6,006 | [1,128](catalog/chip/ghost_routine_lod1.glb) | [312](catalog/chip/ghost_routine_lod2.glb) |
 | `glacier_mind` | Glacier Mind | Player | [`art/robots/catalog/chip/glacier_mind.glb`](catalog/chip/glacier_mind.glb) | 5,951 | [1,114](catalog/chip/glacier_mind_lod1.glb) | [320](catalog/chip/glacier_mind_lod2.glb) |
 | `hemomancer` | Hemomancer | Player | [`art/robots/catalog/chip/hemomancer.glb`](catalog/chip/hemomancer.glb) | 4,986 | [934](catalog/chip/hemomancer_lod1.glb) | [250](catalog/chip/hemomancer_lod2.glb) |
@@ -325,7 +325,7 @@ finishes. Preserve the vertex colors for contact shading and wear.
 | `signal_ghost` | Signal Ghost | Player | [`art/robots/catalog/chip/signal_ghost.glb`](catalog/chip/signal_ghost.glb) | 6,064 | [1,140](catalog/chip/signal_ghost_lod1.glb) | [314](catalog/chip/signal_ghost_lod2.glb) |
 | `sprinter_daemon` | Sprinter Daemon | Player | [`art/robots/catalog/chip/sprinter_daemon.glb`](catalog/chip/sprinter_daemon.glb) | 5,229 | [974](catalog/chip/sprinter_daemon_lod1.glb) | [272](catalog/chip/sprinter_daemon_lod2.glb) |
 | `steady_eye` | Steady Eye | Player | [`art/robots/catalog/chip/steady_eye.glb`](catalog/chip/steady_eye.glb) | 5,675 | [1,060](catalog/chip/steady_eye_lod1.glb) | [294](catalog/chip/steady_eye_lod2.glb) |
-| `stonewall_logic` | Stonewall Logic | Player | [`art/robots/catalog/chip/stonewall_logic.glb`](catalog/chip/stonewall_logic.glb) | 5,251 | [976](catalog/chip/stonewall_logic_lod1.glb) | [284](catalog/chip/stonewall_logic_lod2.glb) |
+| `stonewall_logic` | Stonewall Logic | Player | [`art/robots/catalog/chip/stonewall_logic.glb`](catalog/chip/stonewall_logic.glb) | 7,977 | [1,504](catalog/chip/stonewall_logic_lod1.glb) | [420](catalog/chip/stonewall_logic_lod2.glb) |
 | `tether_mind` | Tether Mind | Player | [`art/robots/catalog/chip/tether_mind.glb`](catalog/chip/tether_mind.glb) | 5,303 | [986](catalog/chip/tether_mind_lod1.glb) | [268](catalog/chip/tether_mind_lod2.glb) |
 | `trigger_happy` | Trigger Happy | Player | [`art/robots/catalog/chip/trigger_happy.glb`](catalog/chip/trigger_happy.glb) | 4,809 | [900](catalog/chip/trigger_happy_lod1.glb) | [256](catalog/chip/trigger_happy_lod2.glb) |
 | `tripwire_logic` | Tripwire Logic | Player | [`art/robots/catalog/chip/tripwire_logic.glb`](catalog/chip/tripwire_logic.glb) | 5,183 | [967](catalog/chip/tripwire_logic_lod1.glb) | [275](catalog/chip/tripwire_logic_lod2.glb) |

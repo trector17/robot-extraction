@@ -322,7 +322,44 @@ func _life() -> void:
 			walker.global_transform = home
 			art.seek(3.25)
 			check(actor._players[0].current_animation == "At_Rest", "back to rest")
+			_distant_walker(actor)
 	check(cooks == 2 and regulars == 2, "two grill and two arcade poses")
+
+
+# The far controller can deposit all four frames of motion on any one
+# tick. This also covers earlier full-rate controllers and camera cuts.
+func _distant_walker(actor: Stage.Art.Motion) -> void:
+	var source := actor.follow
+	var home := source.global_transform
+	var far := actor._players[2]
+	const DT := 1.0 / 60.0
+	for distance in [32.0, 43.0]:
+		for phase in [-1, 0, 1, 2, 3]:
+			var start := actor._step
+			for tick in 12:
+				if phase < 0:
+					source.position.x += 0.02
+				elif tick % 4 == phase:
+					source.position.x += 0.08
+				actor.sample(tick * DT, DT, source.global_position + Vector3.RIGHT * distance)
+				check(is_equal_approx(source.global_position.x, actor.root.global_position.x), "controller transform never lags")
+				if tick >= 3:
+					check(far.current_animation == "Pilot_Walk", "steady walk through banked frames")
+			check(absf((actor._step - start) * actor.STRIDE - 0.24) < 0.001, "distant stride matches travel")
+			for tick in 4:
+				actor.sample(tick * DT, DT, source.global_position + Vector3.RIGHT * distance)
+			check(far.current_animation == "At_Rest", "stop within one distant update")
+	var stopped := actor._step
+	source.global_transform = home
+	actor.sample(2.0, DT, source.global_position + Vector3.RIGHT * 43)
+	check(actor._step == stopped and far.current_animation == "At_Rest", "teleport adds no stride")
+	var clock := far.current_animation_position
+	for tick in 8:
+		source.position.x += 0.02
+		actor.sample(tick * DT, DT, source.global_position + Vector3.RIGHT * 60)
+	check(actor._step == stopped and far.current_animation_position == clock, "out-of-range walker sleeps")
+	source.global_transform = home
+	actor.sample(3.25, 0, Vector3.ZERO)
 
 
 # Compare the wrist displacements at the physical stops of each mechanism.

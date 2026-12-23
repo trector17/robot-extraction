@@ -4,6 +4,11 @@ extends RefCounted
 
 const WALK := &"Pilot_Walk"
 const STRIDE := 1.16
+# Distant crowds bank four frames beyond 30 m from the pilot. Start
+# sampling below that threshold to allow for the spring-arm camera.
+const CROWD_RANGE := 24.0
+const CROWD_INTERVAL := 4
+const MAX_WALK_SPEED := 3.5
 
 var root: Node3D
 var follow: Node3D
@@ -16,6 +21,9 @@ var _players: Array[AnimationPlayer] = []
 var _rigs: Array[Skeleton3D] = []
 var _step := 0.0
 var _moving := false
+var _bank_frames := 0
+var _bank_seconds := 0.0
+var _bank_travel := 0.0
 
 
 func _init(item: Node3D, phase: float) -> void:
@@ -32,28 +40,58 @@ func _init(item: Node3D, phase: float) -> void:
 
 # Copy the existing controller's transform. It still controls spacing,
 # arrival, turns, pauses and ducking out of a focused camera.
-func _track(delta: float) -> void:
+func _track() -> float:
 	if not is_instance_valid(follow):
 		root.hide()
-		return
+		return 0.0
 	root.visible = follow.is_visible_in_tree()
 	var start := root.global_position
 	root.global_transform = follow.global_transform.rotated_local(Vector3.UP, PI)
 	root.global_position.y += offset_y
-	var travelled := start.distance_to(root.global_position)
-	_moving = delta > 0.0 and travelled > 0.03 * delta and travelled < 3.5 * delta
+	return start.distance_to(root.global_position)
+
+
+func _clear_bank() -> void:
+	_bank_frames = 0
+	_bank_seconds = 0.0
+	_bank_travel = 0.0
+
+
+# Always copy the controller transform immediately. For distant figures
+# compare the path length and elapsed time over the same interval, whether
+# the controller moved in one update or four. A large jump resets at once.
+func _gait(delta: float, travelled: float, distance: float) -> float:
+	if delta > 0.0:
+		if distance > CROWD_RANGE and _bank_frames < CROWD_INTERVAL - 1 \
+				and travelled < MAX_WALK_SPEED * delta * CROWD_INTERVAL:
+			_bank_frames += 1
+			_bank_seconds += delta
+			_bank_travel += travelled
+			return -1.0
+		delta += _bank_seconds
+		travelled += _bank_travel
+	if _bank_frames:
+		_clear_bank()
+	_moving = delta > 0.0 and travelled > 0.03 * delta and travelled < MAX_WALK_SPEED * delta
 	if _moving:
 		_step += travelled / STRIDE
+	return delta
 
 
 func sample(time: float, delta: float, eye: Vector3) -> void:
-	if follow != null:
-		_track(delta)
+	var travelled := _track() if follow != null else 0.0
 	# The live camera uses the native distance bands. Warm up a narrow
 	# overlap at boundaries. Offline seeks include every tier for LOD locks.
 	var distance := eye.distance_to(root.to_global(_meshes[0].custom_aabb.get_center()))
-	if delta > 0.0 and (not root.is_visible_in_tree() or distance > 35.0):
+	var cutoff := _meshes[-1].visibility_range_end if follow != null else 35.0
+	if delta > 0.0 and (not root.is_visible_in_tree() or distance > cutoff):
+		if _bank_frames:
+			_clear_bank()
 		return
+	if follow != null:
+		delta = _gait(delta, travelled, distance)
+		if delta < 0.0:
+			return
 	var clip := WALK if _moving else _clip
 	var t := _step + offset if _moving else time + offset
 	for i in _players.size():

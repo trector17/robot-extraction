@@ -303,9 +303,10 @@ static func graphics_summary() -> Dictionary:
 		"draw_distance": pick.call(Settings.DRAW_LEVELS, "draw_distance"),
 		"shadows": pick.call(Settings.SHADOW_LEVELS, "shadows"),
 		"msaa": pick.call(Settings.MSAA_LEVELS, "msaa"),
-		"fxaa": bool(v.call("fxaa")),
+		"screen_aa": pick.call(Settings.SCREEN_AA_LEVELS, "screen_aa"),
 		"render_scale": float(v.call("render_scale")),
 		"window_mode": pick.call(Settings.WINDOW_MODES, "window_mode"),
+		"resolution": pick.call(Settings.RESOLUTION_LABELS, "resolution"),
 		"vsync": bool(v.call("vsync")),
 		"fps_cap": "Off" if fps == 0 else str(fps),
 	}
@@ -327,10 +328,10 @@ static func summary_text(d: Dictionary) -> String:
 	s += "Pilot level: %s\n" % str(d.get("pilot_level", "?"))
 	var g: Dictionary = d.get("graphics", {})
 	if not g.is_empty():
-		s += "Graphics: preset %s, post-FX %s, VFX %s, draw %s, shadows %s, MSAA %s, FXAA %s, render scale %s\n" % [
+		s += "Graphics: preset %s, post-FX %s, VFX %s, draw %s, shadows %s, MSAA %s, screen AA %s, render scale %s\n" % [
 			g.get("preset", ""), g.get("postfx", ""), g.get("vfx", ""), g.get("draw_distance", ""),
-			g.get("shadows", ""), g.get("msaa", ""), "on" if g.get("fxaa", false) else "off", str(g.get("render_scale", ""))]
-		s += "Display:  %s, vsync %s, FPS cap %s\n" % [g.get("window_mode", ""), "on" if g.get("vsync", false) else "off", g.get("fps_cap", "")]
+			g.get("shadows", ""), g.get("msaa", ""), g.get("screen_aa", ""), str(g.get("render_scale", ""))]
+		s += "Display:  %s, resolution %s, vsync %s, FPS cap %s\n" % [g.get("window_mode", ""), g.get("resolution", ""), "on" if g.get("vsync", false) else "off", g.get("fps_cap", "")]
 	var errs: Array = d.get("errors", [])
 	s += "\nRecent errors (%d):\n" % errs.size()
 	for e in errs.slice(maxi(0, errs.size() - 10)):

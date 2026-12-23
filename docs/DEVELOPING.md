@@ -34,6 +34,16 @@ Your progress saves automatically to Godot's user folder: raid progress to `user
 
 **Two economy profiles.** **Free Play** uses the **Playtest bankroll** profile and tops your Credits, Scrap, Chips and Fame back up every time you open the hub or mech bay, so testers can try everything (`data/playtest.json`). **Career** uses the **Real economy** profile and starts a fresh pilot on 750 Credits with its own save files under `user://profiles/real/`. Switch in **Esc > Settings > Gameplay > Economy profile** (hub or mech bay only), or run `Playtest-Real.bat`. Details: [docs/PLAYTESTING.md](PLAYTESTING.md).
 
+### Testing the graphics controls
+
+Open **Esc > Settings > Graphics** and scroll to **Display**. Native follows the current window or fullscreen display. A fixed selection (900p, 1080p, 1440p or 4K) fits a window to the usable desktop. In either fullscreen mode it caps the 3D image height, keeping the monitor's aspect ratio and the HUD at native resolution. A target larger than the window uses the available pixels.
+
+The display row shows the actual output and 3D dimensions. **3D render scale** multiplies the selected target. On a 4K monitor, 1080p at 75% renders the world at 1440 × 810 with a 3840 × 2160 HUD. Presets can change this percentage and keep the resolution selection.
+
+**Edge smoothing** offers Off, FXAA and SMAA alongside MSAA. Selecting SMAA sets a custom quality level. Medium still starts with FXAA. Check Ultra's texture filtering on steel or ground at a shallow angle after loading an area. In Ultra, the sun and moon blend shadow cascades to smooth transitions as the camera moves.
+
+For automated coverage use `tests/display_settings_test.tscn`. The `--menu` option in `tests/c51_gfx_shots.tscn` captures the quality and display sections separately.
+
 ## With GitHub Desktop
 
 ### One-time setup (about 10 minutes)

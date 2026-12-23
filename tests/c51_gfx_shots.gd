@@ -65,4 +65,8 @@ func _run() -> void:
 	pm.open_settings(1)
 	await _frames(8)
 	await _save("graphics-menu")
+	var page := pm.tabs.get_tab_control(1) as ScrollContainer
+	page.scroll_vertical = int(page.get_v_scroll_bar().max_value)
+	await _frames(2)
+	await _save("display-settings")
 	get_tree().quit(0)

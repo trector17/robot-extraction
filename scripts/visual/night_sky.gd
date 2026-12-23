@@ -51,6 +51,8 @@ static func make() -> Sky:
 	mat.shader = sh
 	var sky := Sky.new()
 	sky.sky_material = mat
+	# Godot 4.8 forces real-time skies to 256. Requesting a smaller map
+	# produces a warning every time the bay loads and saves no memory.
+	sky.radiance_size = Sky.RADIANCE_SIZE_256
 	sky.process_mode = Sky.PROCESS_MODE_REALTIME
-	sky.radiance_size = Sky.RADIANCE_SIZE_64
 	return sky

@@ -53,6 +53,7 @@ var _sub: Label                      # "LINK PAUSED" line, shows the economy pro
 var _profile_pick: OptionButton
 var _profile_note: Label
 var _gfx_note: Label
+var _resolution_note: Label
 var _reset_button: Button            # Settings > Gameplay > Save: Reset save
 var _reset_note: Label
 var _reset_armed: bool = false
@@ -68,6 +69,7 @@ func _ready() -> void:
 	root.visible = false
 	A11y.scale_text(root)  # C55: Settings > Accessibility > Text size
 	Settings.changed.connect(_on_setting_changed)
+	get_window().size_changed.connect(_refresh_resolution_note)
 	bug_report = BugReport.new()
 	bug_report.name = "BugReport"
 	add_child(bug_report)
@@ -733,10 +735,16 @@ func _tab_graphics() -> Control:
 		"How far the 3D world is drawn (Near %d m, Medium %d m, Far %d m)." % Settings.DRAW_METERS)
 	_option(v, "shadows", "Shadow quality", Settings.SHADOW_LEVELS)
 	_option(v, "msaa", "Anti-aliasing (MSAA)", Settings.MSAA_LEVELS)
-	_toggle(v, "fxaa", "Smoothing (FXAA)", "Cheap edge smoothing, a little blurry. Good with MSAA off.")
-	_slider(v, "render_scale", "3D resolution", 0.5, 1.0, 0.05, _pct, "Lower renders the 3D world at fewer pixels for more FPS. UI stays sharp.")
+	_option(v, "screen_aa", "Edge smoothing", Settings.SCREEN_AA_LEVELS,
+		"FXAA is fast. SMAA keeps fine edges sharper at a higher cost. Both can be used with MSAA.")
+	_slider(v, "render_scale", "3D render scale", 0.5, 1.0, 0.05, _pct, "Lowers the 3D resolution for more FPS. Menus and HUD stay sharp.")
 	_section(v, "Display")
 	_option(v, "window_mode", "Window mode", Settings.WINDOW_MODES)
+	_option(v, "resolution", "Resolution", Settings.RESOLUTION_LABELS,
+		"Native uses the current window or screen. A fixed size fits the window to your desktop. In fullscreen it limits 3D height and keeps the screen's shape.")
+	_resolution_note = Style.label("", 13, Style.TEXT_DIM)
+	_resolution_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(_resolution_note)
 	_toggle(v, "vsync", "V-Sync")
 	var caps: Array = []
 	for c in Settings.FPS_CAPS:
@@ -751,6 +759,8 @@ func _tab_graphics() -> Control:
 func _on_setting_changed(key: String) -> void:
 	if key == "gfx_preset" or key == "*":
 		_refresh_controls()
+	elif key in ["render_scale", "window_mode", "resolution"]:
+		_refresh_resolution_note()
 	# C55: text size re-scales this menu (the HUD listens on its own).
 	if key == "text_scale" or key == "*":
 		A11y.scale_text(root)
@@ -765,6 +775,13 @@ func _refresh_gfx_note() -> void:
 	if Settings.gfx_from_command_line():
 		lines.append("%s preset set by --gfx for this session; pick a preset to save your own." % Settings.GFX_PRESETS[int(Settings.get_value("gfx_preset"))])
 	_gfx_note.text = " ".join(lines)
+	_refresh_resolution_note()
+
+
+func _refresh_resolution_note() -> void:
+	var window := get_window()
+	var pixels := Settings.world_pixels(window)
+	_resolution_note.text = "Display %d × %d   ·   3D world %d × %d" % [window.size.x, window.size.y, pixels.x, pixels.y]
 
 
 func _tab_audio() -> Control:
@@ -950,7 +967,7 @@ func _refresh_controls() -> void:
 func _reset_tab() -> void:
 	var groups := [
 		["mouse_sens", "stick_sens", "invert_y", "fov", "camera_shake", "screen_shake", "motion_blur", "aim_assist", "rumble", "ui_scale", "hud_opacity", "show_hints", "show_compass", "edge_chevrons", "pod_briefing", "show_fps", "show_build_stamp", "close_window_on_hit"],
-		["gfx_preset", "gfx_auto", "postfx", "vfx", "draw_distance", "fxaa", "window_mode", "vsync", "fps_cap", "render_scale", "msaa", "shadows", "brightness"],
+		["gfx_preset", "gfx_auto", "postfx", "vfx", "draw_distance", "screen_aa", "window_mode", "resolution", "vsync", "fps_cap", "render_scale", "msaa", "shadows", "brightness"],
 		["vol_master", "vol_sfx", "vol_ui", "vol_music", "vol_ambient", "mute_unfocused"],
 		["binds", "pad_binds"],
 		["text_scale", "reduce_flashing", "reduce_motion", "captions", "rarity_palette"],

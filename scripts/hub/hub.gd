@@ -131,6 +131,7 @@ func _ready() -> void:
 	add_child(focus_cam)
 	_load_modules()
 	_trim_shadows.call_deferred()   # after the modules finish building
+	HubOcclusion.build.call_deferred(self)   # walls and shells hide what stands behind them
 	DrawDistance.attach(self, 0.4)  # C52: small props fade past ~30-55 m, big ones at the draw distance
 	HubState.wallet_changed.connect(_refresh_wallet)
 	HubState.fame_rank_up.connect(_on_fame_rank_up)

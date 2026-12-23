@@ -45,7 +45,7 @@ var late_schedule: Array = []   # C63: late-run slots [{id, zone, start, index, 
 var event_exits: Array = []     # C63: ExtractPoints opened by events (Last Lift, Wreck Lift)
 var events: Array = []          # every RaidEvent started this run
 var terminals: Array = []       # HackTerminal
-var revealed: Array = []        # [{pos: Vector3, until: float}]
+var revealed: Array = []        # [{pos: Vector3, until: float, crate: bool, node: Node3D}]
 var terminals_hacked: int = 0
 var interact: EventInteract
 var overlay: HackOverlay
@@ -108,7 +108,20 @@ func _process(delta: float) -> void:
 		if is_instance_valid(e) and (e as RaidEvent).is_active():
 			(e as RaidEvent).tick(delta)
 	if not revealed.is_empty():
-		revealed = revealed.filter(func(r) -> bool: return float(r["until"]) > elapsed)
+		revealed = revealed.filter(func(r) -> bool: return float(r["until"]) > elapsed and _reveal_still_loot(r))
+
+
+## A surveyed spot stays on the map only while there is still something to
+## take: the container was not emptied or removed, the crate not picked up.
+static func _reveal_still_loot(r: Dictionary) -> bool:
+	if not r.has("node"):
+		return true
+	var n: Variant = r["node"]
+	if not is_instance_valid(n):  # freed or removed (a freed object can read back as null)
+		return false
+	if bool(r.get("crate", false)):
+		return not bool((n as Object).get("carried"))
+	return not (n as Object).has_method("has_loot") or bool((n as Object).call("has_loot"))
 
 
 ## Starts an event right now. zone "" picks one from the event's weights.
@@ -259,12 +272,12 @@ func _reward(t: HackTerminal) -> void:
 			for n in get_tree().get_nodes_in_group("loot_containers"):
 				var c := n as Node3D
 				if c and c.global_position.distance_to(at) < rr and (not c.has_method("has_loot") or c.call("has_loot")):
-					revealed.append({"pos": c.global_position, "until": until, "crate": false})
+					revealed.append({"pos": c.global_position, "until": until, "crate": false, "node": c})
 					nc += 1
 			for n in get_tree().get_nodes_in_group("locked_crates"):
 				var k := n as Node3D
 				if k and k.global_position.distance_to(at) < rr and not bool(k.get("carried")):
-					revealed.append({"pos": k.global_position, "until": until, "crate": true})
+					revealed.append({"pos": k.global_position, "until": until, "crate": true, "node": k})
 					nk += 1
 			banner("SURVEY COMPLETE\n%d containers · %d crates marked" % [nc, nk], 2.5)
 			log_msg("Survey uplink: %d containers and %d locked crates marked on your map for %ds." % [nc, nk, int(info.get("reveal_seconds", 90))])

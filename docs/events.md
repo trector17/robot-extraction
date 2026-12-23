@@ -39,7 +39,7 @@ in. While hacking the robot can't move or fire. Rewards by type:
 
 | Terminal | Reward |
 |---|---|
-| Survey Terminal | Reveals loot within `reveal_radius` on the minimap for `reveal_seconds` |
+| Survey Terminal | Reveals loot within `reveal_radius` on the minimap for `reveal_seconds`. This is the only way containers show on the map (they have no always-on blip); a marker drops off once the container is emptied or removed |
 | Override Terminal | Shuts down bots within `radius` for `disable_seconds` |
 | Lift Beacon (Red Yard) | Calls the nearest Red Yard lift silently (no flare, `call_seconds`) |
 | Cache Lock | Opens a `container` cache next to the terminal |

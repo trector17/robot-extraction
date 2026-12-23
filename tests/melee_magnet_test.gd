@@ -121,6 +121,7 @@ func _run() -> void:
 	await _test_headset_pull()
 	await _test_drone_cam()
 	await _test_cone_and_wall()
+	await _test_range_required()
 	await _test_ai_untouched()
 	await _test_rival_target()
 
@@ -131,13 +132,13 @@ func _run() -> void:
 func _test_headset_pull() -> void:
 	await _setup()
 	var p := _player()
-	var t := _enemy(5.8, 20.0)
+	var t := _enemy(4.4, 20.0)
 	await _frames(3)
 	check(p.melee_magnet_active(), "headset view opts the player into melee magnetism")
 	var d0 := Vector2(p.global_position.x - t.global_position.x, p.global_position.z - t.global_position.z).length()
 	var yaw0 := p.yaw
 	var hits := _swing(p)
-	check(hits == 1, "blade swing at a target 5.8 m out, 20 deg left, connects (%d hit)" % hits)
+	check(hits == 1, "blade swing at a target 4.4 m out, 20 deg left, connects (%d hit)" % hits)
 	check(p.magnet_target == t and p.magnet_time > 0.0, "swing brackets the magnet target on the reticle")
 	await _frames(20)
 	var d1 := Vector2(p.global_position.x - t.global_position.x, p.global_position.z - t.global_position.z).length()
@@ -153,13 +154,13 @@ func _test_headset_pull() -> void:
 func _test_drone_cam() -> void:
 	await _setup()
 	var p := _player()
-	var t := _enemy(5.8, 20.0)
+	var t := _enemy(4.4, 20.0)
 	await _frames(3)
 	PilotCameraScript.drone_view = true
 	check(not p.melee_magnet_active(), "drone cam turns melee magnetism off")
 	var yaw0 := p.yaw
 	var hits := _swing(p)
-	check(hits == 0, "drone cam: the same swing whiffs at 5.8 m (%d hits)" % hits)
+	check(hits == 1, "drone cam: the plain swing still lands on a target in reach (%d hits)" % hits)
 	check(p.magnet_target == null and is_equal_approx(p.yaw, yaw0), "drone cam: no bracket, no view snap")
 	PilotCameraScript.drone_view = false
 	t.queue_free()
@@ -173,7 +174,7 @@ func _test_cone_and_wall() -> void:
 	var far := _enemy(8.0, 0.0)
 	await _frames(3)
 	var fwd := Vector3.FORWARD
-	check(Magnet.find_target(p, fwd, 4.5, 85.0).is_empty(), "targets outside the cone (50 deg) or past reach + bonus (8 m) are ignored")
+	check(Magnet.find_target(p, fwd, 4.5, 85.0).is_empty(), "targets outside the cone (50 deg) or past reach + half-depth (8 m) are ignored")
 	wide.queue_free()
 	far.queue_free()
 	var t := _enemy(5.0, -10.0)
@@ -185,6 +186,46 @@ func _test_cone_and_wall() -> void:
 	await _frames(2)
 	check(Magnet.find_target(p, fwd, 4.5, 85.0).is_empty(), "a wall between you and the target blocks the magnet")
 	p.queue_free()
+
+
+## Tyler 12/23: a swing needs the target within the weapon's reach as well as
+## under the crosshair. Neither the headset magnet nor a crosshair on a far
+## enemy may stretch it.
+func _test_range_required() -> void:
+	for headset in [true, false]:
+		PilotCameraScript.drone_view = not headset
+		var tag := "headset" if headset else "drone"
+		await _setup()
+		var p := _player()
+		var near := _enemy(4.0, 0.0)
+		await _frames(3)
+		check(_swing(p) == 1, "%s: enemy 4.0 m dead ahead is inside blade reach and is hit" % tag)
+		near.queue_free()
+		p.queue_free()
+		await _setup()
+		p = _player()
+		var out := _enemy(6.0, 0.0)
+		await _frames(3)
+		check(_swing(p) == 0, "%s: enemy 6.0 m dead ahead (crosshair on it) is out of reach and is not hit" % tag)
+		out.queue_free()
+		p.queue_free()
+		await _setup()
+		p = _player()
+		var off := _enemy(6.0, 20.0)
+		await _frames(3)
+		check(_swing(p) == 0, "%s: enemy 6.0 m out, 20 deg off, is not pulled into reach by the swing" % tag)
+		off.queue_free()
+		p.queue_free()
+		await _setup()
+		p = _player()
+		var far := _enemy(15.0, 0.0)
+		await _frames(3)
+		p.cooldowns["weapon_r"] = 0.0
+		p.fire_weapon("weapon_r", far.chest_point())
+		check(far.parts["chassis"]["hp"] >= far.parts["chassis"]["max_hp"] - 0.01, "%s: crosshair on an enemy 15 m away does no melee damage" % tag)
+		far.queue_free()
+		p.queue_free()
+	PilotCameraScript.drone_view = false
 
 
 func _fake_target(angle: float) -> Dictionary:
@@ -205,14 +246,14 @@ func _test_ai_untouched() -> void:
 func _test_rival_target() -> void:
 	await _setup()
 	var p := _player()
-	var r := _enemy(5.0, 10.0)
+	var r := _enemy(4.6, 10.0)
 	r.remove_from_group("enemies")
 	r.add_to_group("rivals")
 	r.team = "rival_test"
 	await _frames(3)
 	var found := Magnet.find_target(p, Vector3.FORWARD, 4.5, 85.0)
 	check(not found.is_empty() and found["robot"] == r, "a rival (in \"rivals\", not \"enemies\") is a magnet target")
-	var mate := _enemy(4.0, -5.0)
+	var mate := _enemy(3.0, -25.0)
 	mate.team = "player"
 	await _frames(2)
 	found = Magnet.find_target(p, Vector3.FORWARD, 4.5, 85.0)

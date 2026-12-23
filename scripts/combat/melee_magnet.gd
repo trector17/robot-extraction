@@ -2,9 +2,10 @@ extends RefCounted
 ## C69 melee magnetism. When a melee swing goes out (charge release or a
 ## combo hit), pick the best hostile in a short forward cone and bend the
 ## swing toward it: the lunge turns up to `max_bend_deg` toward the target,
-## an extra pull closes the gap (up to `max_pull_m`), the sweep reaches that
-## far, and the robot's owner may soft-snap its view (PlayerRobot does, in
-## the headset only by default). Tunables: data/mechanics/weapons.json
+## an extra pull closes the gap (up to `max_pull_m`), and the robot's owner
+## may soft-snap its view (PlayerRobot does, in the headset only by default).
+## The assist only aims: the sweep keeps the weapon's own reach, so a target
+## out of range is never hit (Tyler 12/23). Tunables: data/mechanics/weapons.json
 ## "melee_magnet". Access via the preload const (no class_name).
 ##
 ## Only robots that answer `melee_magnet_active() -> true` get the assist,
@@ -29,8 +30,9 @@ static func active_for(robot: Robot) -> bool:
 
 
 ## Best target for a swing from `robot` facing flat direction `fwd`.
-## `reach` is the weapon's normal melee reach; the search goes `range_bonus`
-## further. `arc_deg` is the weapon's sweep arc: the search cone is the
+## `reach` is the weapon's melee reach (chest to the target's near edge); a
+## target counts while its centre is within `range_bonus` (its half-depth) of
+## that. `arc_deg` is the weapon's sweep arc: the search cone is the
 ## narrower of it and `cone_deg`. Returns {} or
 ## {robot, angle (signed yaw, radians, + = left), dist (flat metres)}.
 static func find_target(robot: Robot, fwd: Vector3, reach: float, arc_deg: float) -> Dictionary:
@@ -42,7 +44,7 @@ static func find_target(robot: Robot, fwd: Vector3, reach: float, arc_deg: float
 		flat.y = 0.0
 	flat = flat.normalized()
 	var half := deg_to_rad(minf(arc_deg, num("cone_deg", 60.0)) * 0.5)
-	var max_d := reach + num("range_bonus", 2.0)
+	var max_d := reach + num("range_bonus", 0.9)
 	var from := robot.chest_point()
 	var best: Dictionary = {}
 	var best_score := INF

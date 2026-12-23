@@ -46,6 +46,25 @@ static func _mat(c: Color, emissive: bool = false) -> StandardMaterial3D:
 	return m
 
 
+## A material derived from the shared colour material `_mat(c)` (a family detail
+## pass and/or vertex colours), cached per kind and colour. The shared one is never
+## edited: every pilot part of that colour uses it, so changing it in place would
+## restyle them all (the same trap as recolouring a shared mesh).
+static func _derived_mat(kind: String, c: Color, family: String, vertex_colors: bool) -> StandardMaterial3D:
+	var key := "%s:%s" % [kind, c.to_html()]
+	var cached: Variant = _mat_cache.get(key)
+	if cached != null:
+		return cached
+	var m := _mat(c).duplicate() as StandardMaterial3D
+	if family != "":
+		SurfaceMats.detail_family(m, family)
+	if vertex_colors:
+		m.vertex_color_use_as_albedo = true
+		m.vertex_color_is_srgb = true
+	_mat_cache[key] = m
+	return m
+
+
 static func _box(parent: Node3D, size: Vector3, pos: Vector3, c: Color, emissive: bool = false) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = MeshKit.bevel_box(size, minf(0.042, size[size.min_axis_index()] * 0.24))
@@ -125,10 +144,7 @@ static func _comm_cuff(elbow: Node3D) -> void:
 	var cuff := MeshInstance3D.new()
 	cuff.name = "CommCuff"
 	cuff.mesh = _mesh_cache["comm_cuff"]
-	var mat := SurfaceMats.detail_family(_mat(Color.WHITE), "gunmetal")
-	mat.vertex_color_use_as_albedo = true
-	mat.vertex_color_is_srgb = true
-	cuff.material_override = mat
+	cuff.material_override = _derived_mat("cuff", Color.WHITE, "gunmetal", true)
 	cuff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	elbow.add_child(cuff)
 
@@ -199,10 +215,7 @@ static func _face(head: Node3D, skin: Color, headset: int) -> void:
 	var face := MeshInstance3D.new()
 	face.name = "Face"
 	face.mesh = _face_mesh()
-	var mat := _mat(skin)
-	mat.vertex_color_use_as_albedo = true
-	mat.vertex_color_is_srgb = true
-	face.material_override = mat
+	face.material_override = _derived_mat("face", skin, "", true)
 	head.add_child(face)
 	if headset < 0:
 		for ex in [-0.05, 0.05]:
@@ -351,8 +364,8 @@ static func build(root: Node3D, look: Dictionary) -> Dictionary:
 		arm.add_child(elbow)
 		var lower := _capsule(elbow, 0.074, 0.35, Vector3(0, -0.138, 0), sleeve.darkened(0.1))
 		if outfit != 2:  # the vest leaves the arms bare
-			SurfaceMats.detail_family(upper.material_override, "cloth")
-			SurfaceMats.detail_family(lower.material_override, "cloth")
+			upper.material_override = _derived_mat("cloth", sleeve, "cloth", false)
+			lower.material_override = _derived_mat("cloth", sleeve.darkened(0.1), "cloth", false)
 		if side < 0:
 			_comm_cuff(elbow)
 		else:

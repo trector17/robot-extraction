@@ -22,14 +22,16 @@ func _ready() -> void:
 	var face := w.parts["head"].get_node("Face") as MeshInstance3D
 	var other_face := crowd.walkers[1].parts["head"].get_node("Face") as MeshInstance3D
 	check(face.mesh == other_face.mesh and face.mesh.get_surface_count() == 1, "all pilots share the shaped facial geometry")
-	check(face.material_override != other_face.material_override, "skin tones remain independent")
+	check(face.material_override != PilotModel._mat(face.material_override.albedo_color), "the face material never edits the shared skin material")
 	check(face.mesh.get_faces().size() <= 600 * 3 and face.get_aabb().position.z < -0.15, "the low-poly face includes a projected nose")
 	var left := w.parts["elbow_l"] as Node3D
 	var right := w.parts["elbow_r"] as Node3D
 	var cuff := left.get_node("CommCuff") as MeshInstance3D
 	var other := crowd.walkers[1].parts["elbow_l"].get_node("CommCuff") as MeshInstance3D
 	check(cuff.mesh == other.mesh and cuff.mesh.get_surface_count() == 1, "cuffs share one single-surface mesh")
-	check(cuff.material_override != other.material_override, "each pilot keeps an independent finish")
+	# Pilot materials are shared per colour (lag work), so the cuff's finish is its own cached
+	# material and must never be the shared plain one every white part uses.
+	check(cuff.material_override != PilotModel._mat(Color.WHITE) and cuff.material_override == other.material_override, "the cuff finish is one cached material, not the shared plain white")
 	check(left.get_parent() == w.parts["arm_l"] and right.get_parent() == w.parts["arm_r"], "forearms pivot under the shoulders")
 	PilotModel.animate(w.parts, PI * 0.5 / PilotModel.WALK_RATE, 1.0)
 	var center := cuff.get_aabb().get_center()

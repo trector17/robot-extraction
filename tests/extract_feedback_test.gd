@@ -111,6 +111,26 @@ func _run() -> void:
 	await get_tree().process_frame
 	check(fb.lift_text == "" and not chip.visible, "chip gone once the lift leaves")
 
+	# Hack chip: hack progress shows at the edge, not only as world text.
+	var hp := ExtractPoint.new()
+	hp.setup({"id": "test_hack", "name": "Test Gate", "zone": "outer", "mode": "fixed", "kind": "hack", "hack_seconds": 10, "pos": [900, 0, 900]}, 6.0)
+	w.add_child(hp)
+	w.extract_points.append(hp)
+	await get_tree().process_frame
+	check(fb.hack_text == "", "no hack chip before hacking")
+	hp.hack_progress = 4.1
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var hchip := w.hud.top_right_box.get_node_or_null("HackChip") as Control
+	check(fb.hack_text == "HACKING Test Gate  41%", "hack chip text (%s)" % fb.hack_text)
+	check(hchip != null and hchip.visible, "hack chip sits in the top-right stack")
+	hp.hack_progress = 0.0
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(fb.hack_text == "" and not hchip.visible, "hack chip clears when the hack stops")
+	w.extract_points.erase(hp)
+	hp.queue_free()
+
 	# Extraction completes: the widget steps aside (the debrief owns the end).
 	await _teleport(w, outer.global_position)
 	await get_tree().create_timer(w.hold_seconds + 1.0).timeout

@@ -120,6 +120,7 @@ func _build() -> void:
 		_label.no_depth_test = true
 		_label.text = "X MARKS THE SPOT\n%s" % Loot.item_name(map_item)
 		add_child(_label)
+		RaidLabel.attach(_label)  # raid text never swells up close
 
 
 func _process(delta: float) -> void:

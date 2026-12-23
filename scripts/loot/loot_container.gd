@@ -232,6 +232,7 @@ func _build_visual() -> void:
 	_label.visibility_range_end_margin = SLEEP_FADE
 	_label.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	add_child(_label)
+	RaidLabel.attach(_label)  # raid text never swells up close
 
 
 ## Every mesh of the model stops drawing at SLEEP_M. The range is set on the

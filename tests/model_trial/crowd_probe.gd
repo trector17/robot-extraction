@@ -3,7 +3,7 @@ extends Node
 ## frame time. Needs a real renderer (monitors read 0 in --headless).
 ##   VK_ICD_FILENAMES=/opt/lavapipe/lvp_icd.json xvfb-run -a -s "-screen 0 1600x900x24" \
 ##     godot --path . --resolution 1280x720 res://tests/model_trial/crowd_probe.tscn -- \
-##     --bots=120 --glb-parts --out=/tmp/crowd_glb.json [--shot=/tmp/crowd.png] [--near=8 --far=150]
+##     --bots=120 --glb-parts --out=/tmp/crowd_glb.json [--shot=/tmp/crowd.png] [--near=8 --far=150] (--glb-no-lod keeps every part close-up)
 var args := {}
 
 
@@ -56,7 +56,12 @@ func _run() -> void:
 		var lo: Dictionary = PartDB.enemy_types[types[i % types.size()]].get("loadout", {})
 		var root := Node3D.new()
 		add_child(root)
+		var use_lod := PartModels.enabled and PartModels.auto_lod
+		PartModels.build_lod = 1 if use_lod else 0   # same as Robot._build_body for raid bots
 		RobotBuilder.build(root, lo, "enemy")
+		PartModels.build_lod = 0
+		if use_lod:
+			PartLod.attach(root, 1)
 		var anim := root.get_node_or_null("Anim") as RobotAnim
 		meshes_before += MeshBake.count_meshes(root)
 		var st := MeshBake.bake(root, anim.rig_nodes() if anim else [])
@@ -74,7 +79,13 @@ func _run() -> void:
 	cam.make_current()
 	if args.has("lod"):
 		get_viewport().mesh_lod_threshold = float(_arg("lod", "1"))   # 0 = automatic mesh LOD off
+	for pl in find_children("*", "PartLod", true, false):
+		(pl as PartLod)._t = 0.0   # decide each bot's detail level on the first frame
 	await _frames(15)
+	var lods := [0, 0, 0]
+	for mdl in find_children("*", "Node3D", true, false):
+		if mdl.has_meta("part_lod"):
+			lods[int(mdl.get_meta("part_lod"))] += 1
 	var ft := []
 	for i in 30:
 		var a := Time.get_ticks_usec()
@@ -83,7 +94,7 @@ func _run() -> void:
 		ft.append((Time.get_ticks_usec() - a) / 1000.0)
 	ft.sort()
 	var res := {
-		"bots": n, "lod": get_viewport().mesh_lod_threshold, "near": near, "far": far, "glb": PartModels.enabled, "textures": PartModels.textures,
+		"bots": n, "lod": get_viewport().mesh_lod_threshold, "near": near, "far": far, "glb": PartModels.enabled, "auto_lod": PartModels.auto_lod, "parts_at_lod": lods, "textures": PartModels.textures,
 		"build_s": build_s, "meshes_before_bake": meshes_before, "meshes_after_bake": meshes_after,
 		"draw_calls": Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
 		"objects": Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME),

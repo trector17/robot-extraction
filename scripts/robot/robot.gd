@@ -157,7 +157,14 @@ func _build_body() -> void:
 	visual_root = Node3D.new()
 	visual_root.name = "Visual"
 	add_child(visual_root)
+	# Trial GLB parts: raid bots start on the distance models and PartLod swaps
+	# them by camera distance. The pilot's robot always stays close-up.
+	var glb_lod := PartModels.enabled and PartModels.auto_lod and not has_method("input_active") and _should_bake()
+	PartModels.build_lod = 1 if glb_lod else 0
 	var info := RobotBuilder.build(visual_root, loadout, team)
+	PartModels.build_lod = 0
+	if glb_lod:
+		PartLod.attach(visual_root, 1)
 	FactionMarks.apply_to(self, visual_root, loadout)   # C53: friend/foe lights readable at range
 	if has_method("input_active"):   # the pilot's own robot (PlayerRobot)
 		RobotPaint.paint_pilot(visual_root, loadout)

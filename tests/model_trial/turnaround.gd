@@ -6,7 +6,7 @@ extends Node
 ##     --chassis=light_frame --legs=walker_legs --head=scrap_visor --weapon_l=scrap_rifle \
 ##     --weapon_r=buzz_saw --core=battery_core --out=/tmp/turn --glb-parts
 ## Args: --team=enemy, --paint=<scheme id> (paint shop scheme), --walk=1 (drive the robot forward to show the gait),
-##       --views=front,back,side,top  --gfx=...
+##       --cy/--ty=camera and target height, --lod=0|1|2 (detail level), --belt=<shoes> (slide the tread belts), --views=front,back,side,top  --gfx=...
 var args := {}
 var cam: Camera3D
 var robot_root: Node3D
@@ -53,7 +53,12 @@ func _run() -> void:
 		lo["paint"] = RobotPaint.from_scheme(_arg("paint", "rust_runner"))
 	robot_root = Node3D.new()
 	add_child(robot_root)
+	PartModels.build_lod = int(_arg("lod", "0"))
 	info = RobotBuilder.build(robot_root, lo, _arg("team", "player"))
+	PartModels.build_lod = 0
+	if args.has("belt"):   # slide the tread belts by this many shoes
+		for b in (robot_root.get_node("Anim") as RobotAnim).belts:
+			(b["mi"] as MeshInstance3D).set_instance_shader_parameter("offset", float(_arg("belt", "0")))
 	cam = Camera3D.new()
 	cam.fov = 40
 	add_child(cam)
@@ -70,8 +75,8 @@ func _run() -> void:
 	}
 	for v in _arg("views", "front34,side,back34").split(","):
 		var d: Vector3 = (views[v] as Vector3).normalized()
-		cam.global_position = Vector3(0, 2.4, 0) + d * dist
-		cam.look_at(Vector3(0, 1.45, 0))
+		cam.global_position = Vector3(0, float(_arg("cy", "2.4")), 0) + d * dist
+		cam.look_at(Vector3(0, float(_arg("ty", "1.45")), 0))
 		for i in 6:
 			await get_tree().process_frame
 		var img := get_viewport().get_texture().get_image()

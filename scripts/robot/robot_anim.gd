@@ -38,6 +38,7 @@ var bobbers: Array = []   # Node3D
 var flames: Array = []    # MeshInstance3D
 var spinners: Array = []  # {node, axis, speed}
 var pulses: Array = []    # MeshInstance3D (emissive)
+var belts: Array = []     # {mi, per_m}: GLB tread belt meshes (vertex shader, see PartModels)
 
 # --- C54 combat body language (see header)
 const AIM_RATE := 8.0
@@ -154,6 +155,7 @@ var _swings := 0
 var _scan := Vector2.ZERO          # x = yaw, y = pitch of an idle look-around
 var _scan_want := Vector2.ZERO
 var _scan_timer := 2.0
+var _belt_t := 0.0
 
 
 ## Every node the gait, spin, flame and pulse code poses or reads each frame.
@@ -210,7 +212,12 @@ func _process(delta: float) -> void:
 	for w in wheels:
 		if not is_instance_valid(w["node"]):
 			continue
-		(w["node"] as Node3D).rotate_x(-_speed * delta / maxf(0.05, float(w["radius"])))
+		(w["node"] as Node3D).rotate_x(-_speed * delta * float(w.get("dir", 1.0)) / maxf(0.05, float(w["radius"])))
+	if not belts.is_empty():
+		_belt_t += _speed * delta
+		for b in belts:
+			if is_instance_valid(b["mi"]):
+				(b["mi"] as MeshInstance3D).set_instance_shader_parameter("offset", _belt_t * float(b["per_m"]))
 	var stride := clampf(abs_speed / 5.0, 0.0, 1.0)
 	# Stride-matched: the gait clock runs so a planted foot keeps pace with
 	# the ground (capped for very fast bots).

@@ -280,8 +280,9 @@ static func build(root: Node3D, loadout: Dictionary, team: String) -> Dictionary
 			hpv.scale = Vector3.ONE * RobotStyles.HEAD_SCALE
 			root.add_child(hpv)
 			if PartModels.has_model(String(loadout.get("head", ""))):
-				hpv.add_child(PartModels.instance(String(loadout.get("head", "")), team))
-				PartModels.bind_spinners(hpv, anim)
+				var hm := PartModels.instance(String(loadout.get("head", "")), team, PartModels.build_lod)
+				hpv.add_child(hm)
+				PartModels.bind(hm, anim)
 			else:
 				RobotStyles.head(hpv, String(head_part.get("style", "visor")), part_color(head_part, team), eye, int(head_part.get("tier", 1)))
 				TierStyle.apply(hpv, int(head_part.get("tier", 1)), String(loadout.get("head", "")), true, false)
@@ -296,9 +297,9 @@ static func build(root: Node3D, loadout: Dictionary, team: String) -> Dictionary
 		root.add_child(pv)
 		var col := part_color(legs, team)
 		if PartModels.has_model(String(loadout.get("legs", ""))):
-			var lm := PartModels.instance(String(loadout.get("legs", "")), team)
+			var lm := PartModels.instance(String(loadout.get("legs", "")), team, PartModels.build_lod)
 			pv.add_child(lm)
-			PartModels.bind_legs(lm, anim)
+			PartModels.bind(lm, anim)
 		else:
 			_build_legs_any(pv, legs, csize, leg_h, col, anim)
 			TierStyle.apply(pv, int(legs.get("tier", 1)), String(loadout.get("legs", "")), true, false)
@@ -319,10 +320,10 @@ static func build(root: Node3D, loadout: Dictionary, team: String) -> Dictionary
 		var col := part_color(w, team)
 		var look := look_of(w)
 		if PartModels.has_model(String(loadout.get(slot, ""))):
-			var wm := PartModels.instance(String(loadout.get(slot, "")), team)
+			var wm := PartModels.instance(String(loadout.get(slot, "")), team, PartModels.build_lod)
 			pv.add_child(wm)
-			PartModels.bind_spinners(wm, anim)
-			info.muzzles[slot] = wm.find_child("Muzzle", true, false)
+			info.muzzles[slot] = PartModels.detach_muzzle(wm, pv)  # stays put when PartLod swaps the model
+			PartModels.bind(wm, anim)
 		else:
 			# Shoulder mount: a chamfered housing with a joint cap on the outside.
 			add_plate(pv, Vector3(0.34, 0.46, 0.48), Vector3.ZERO, col.darkened(0.25), "secondary")
@@ -344,9 +345,9 @@ static func build(root: Node3D, loadout: Dictionary, team: String) -> Dictionary
 		var glow := _v3(core.get("color", null), Vector3(1, 0.6, 0.2))
 		var gc := Color(glow.x, glow.y, glow.z)
 		if PartModels.has_model(String(loadout.get("core", ""))):
-			var cm := PartModels.instance(String(loadout.get("core", "")), team)
+			var cm := PartModels.instance(String(loadout.get("core", "")), team, PartModels.build_lod)
 			pv.add_child(cm)
-			PartModels.bind_spinners(cm, anim)
+			PartModels.bind(cm, anim)
 		else:
 			_build_core(pv, int(core.get("tier", 1)), part_color(core, team), gc, anim, String(core.get("look", "")))
 			TierStyle.apply(pv, int(core.get("tier", 1)), String(loadout.get("core", "")), true, false)

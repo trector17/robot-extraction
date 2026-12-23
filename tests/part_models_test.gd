@@ -34,6 +34,12 @@ func _run() -> void:
 		if not ResourceLoader.exists(PartModels.path_of(id)):
 			missing.append(id)
 	check(missing.is_empty(), "every part id has a GLB model (missing: %s)" % [missing])
+	var no_lod := []
+	for id in PartDB.parts.keys():
+		for l in [1, 2]:
+			if not ResourceLoader.exists(PartModels.path_of(id, l)):
+				no_lod.append("%s_lod%d" % [id, l])
+	check(no_lod.is_empty(), "every part id has a distance and a far model (missing: %s)" % [no_lod.slice(0, 5)])
 
 	var lo := {"chassis": "brawler_hull", "head": "bucket_helm", "legs": "walker_legs", "weapon_l": "scrap_rifle", "weapon_r": "buzz_saw", "core": "overclock_core"}
 	PartModels.enabled = false
@@ -93,6 +99,43 @@ func _run() -> void:
 	var sa := sr.get_node("Anim") as RobotAnim
 	check(sa.wheels.size() == 4, "scout_wheels: four wheels bound (%d)" % sa.wheels.size())
 	check(sr.find_child("head", true, false) != null, "no head part: a sensor puck stands in")
+
+	# Wheel direction comes from the model's spin axis.
+	check(sa.wheels.all(func(w): return absf(float(w["dir"])) == 1.0), "wheels carry a spin direction")
+
+	# Tread belts: one animated belt mesh per side, driven by RobotAnim.
+	var tr := Node3D.new()
+	add_child(tr)
+	var tlo: Dictionary = lo.duplicate()
+	tlo["legs"] = "heavy_treads"
+	RobotBuilder.build(tr, tlo, "player")
+	var ta := tr.get_node("Anim") as RobotAnim
+	check(ta.belts.size() == 2, "heavy_treads: two belts bound (%d)" % ta.belts.size())
+	if ta.belts.size() == 2:
+		var bm := ta.belts[0]["mi"] as MeshInstance3D
+		check(bm.material_override is ShaderMaterial, "belt mesh uses the belt shader")
+		check(float(ta.belts[0]["per_m"]) > 1.0, "belt speed is shoes per metre (%.1f)" % float(ta.belts[0]["per_m"]))
+
+	# Distance models: lighter, same rig, swapped back and forth by PartLod.
+	var full := PartModels.stats(r)
+	var lr := Node3D.new()
+	add_child(lr)
+	PartModels.build_lod = 1
+	RobotBuilder.build(lr, lo, "player")
+	PartModels.build_lod = 0
+	var near := PartModels.stats(lr)
+	check(int(near["tris"]) * 2 < int(full["tris"]), "distance models are far lighter (%d vs %d triangles)" % [near["tris"], full["tris"]])
+	var la := lr.get_node("Anim") as RobotAnim
+	check(la.hips.size() == 2, "distance legs still bound to the gait (%d)" % la.hips.size())
+	var pl := PartLod.attach(lr, 1)
+	pl.set_level(0)
+	await get_tree().process_frame
+	check(_models(lr).all(func(n): return int(n.get_meta("part_lod")) == 0), "PartLod: every part back to close models")
+	check(la.hips.size() == 2 and is_instance_valid(la.hips[0]["hip"]) and la.hips[0]["hip"].is_inside_tree(), "PartLod: gait rebound to the new legs (%d)" % la.hips.size())
+	pl.set_level(2)
+	await get_tree().process_frame
+	check(_models(lr).all(func(n): return int(n.get_meta("part_lod")) == 2), "PartLod: every part on far models")
+	check(lr.get_node("weapon_r").find_child("Muzzle", false, false) != null, "weapon Muzzle stays on the weapon pivot through swaps")
 
 	PartModels.enabled = was
 	print("== %d checks, %d failed ==" % [checks, failed])

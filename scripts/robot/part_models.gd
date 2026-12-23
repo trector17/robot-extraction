@@ -3,24 +3,21 @@ extends RefCounted
 ## Trial adapter for the imported GLB part models under art/robots/ (PR 259).
 ##
 ## OFF by default. Turn it on for a run with the user argument `--glb-parts`
-## (after `--`) or the environment variable SCRAPLINE_GLB_PARTS=1. When on,
+## (after `--`), the environment variable SCRAPLINE_GLB_PARTS=1, or the project
+## setting scrapline/glb_parts (used by the separate model test build). When on,
 ## RobotBuilder.build() uses a GLB for every slot that has one and keeps the
 ## code-built part for the rest, so one robot can mix both.
 ##
-## What the adapter does with a loaded model:
-##   - Materials: every mesh gets its own StandardMaterial3D as material_override
-##     (copied from the GLB), with meta base_color / paint_role so damage tint,
-##     the paint shop and RobotLOD keep working. Primary/Secondary/Trim get the
-##     shared enamel textures, Metal gets the alloy texture (see art/robots/README.md).
-##   - Rig: joints are found by name and handed to RobotAnim:
-##       HipL/KneeL/FootL (+R)          biped legs
-##       Claw<L|R><n> / Pad<L|R><n>     spider legs, Paw<L|R><n> / Pad quad legs
-##       Tyre<radius*1000><L|R><n>      wheels (spins the Tyre node)
-##       Roll<radius*1000>...           tread road wheels
-##       Float                          hover bob;  Jet*  thruster flames
-##       Rotor* / Drive* / Fan          spinners (axis guessed from the mesh shape)
-##       Muzzle                         weapon muzzle (replaces the code-made one)
-## Slide / Punch / Blade / Bolt weapon parts are not animated yet.
+## Every part has three files: <id>.glb (close), <id>_lod1.glb (distance) and
+## <id>_lod2.glb (100 m and beyond). PartLod swaps them by camera distance.
+##
+## The rig comes from the glTF node extras (`rig_role`, see art/robots/README.md):
+##   hip / knee / foot            biped legs      spider_hip / quad_hip   other legs
+##   wheel (wheel_radius, spin_axis)              hover (bob)  thruster (flame)
+##   spinner (spin_axis, spin_speed)              muzzle
+##   track + belt_surface         one belt mesh per side; animated by a vertex
+##                                shader (belt_rest, belt_count, belt_radius ...)
+## Not animated yet: stroke (Slide / Punch), jaw, steering, chain links.
 
 const ROOT := "res://art/robots/"
 const STARTER := ["battery_core", "buzz_saw", "light_frame", "scout_wheels", "scrap_rifle", "scrap_visor"]
@@ -28,22 +25,32 @@ const TEX_WEAR := "res://art/robots/starter/enamel_wear.png"
 const TEX_NORMAL := "res://art/robots/starter/enamel_normal.png"
 const TEX_RM := "res://art/robots/starter/enamel_rm.png"
 const TEX_ALLOY := "res://art/robots/starter/alloy.png"
+const BELT_SHADER := "res://scripts/robot/belt_track.gdshader"
+const MAX_SHOES := 32
 
-static var enabled := OS.get_cmdline_user_args().has("--glb-parts") or OS.get_environment("SCRAPLINE_GLB_PARTS") == "1"
+static var enabled := (OS.get_cmdline_user_args().has("--glb-parts") or OS.get_environment("SCRAPLINE_GLB_PARTS") == "1"
+		or bool(ProjectSettings.get_setting("scrapline/glb_parts", false)))
 ## Use the shared 2048 px textures. Off = flat colours only (cheaper).
 static var textures := not OS.get_cmdline_user_args().has("--glb-no-textures")
+## Which detail level RobotBuilder.build() uses (Robot sets 1 for raid bots, PartLod fixes it).
+static var build_lod := 0
+## Automatic distance switching (PartLod). `--glb-no-lod` keeps everything close-up for A/B runs.
+static var auto_lod := not OS.get_cmdline_user_args().has("--glb-no-lod")
 
 static var _scenes := {}
 static var _tex := {}
+static var _belts := {}   # "id:lod:node" -> {mesh, mat, per_m}
+static var _belt_shader: Shader = null
 
 
-static func path_of(id: String) -> String:
+static func path_of(id: String, lod: int = 0) -> String:
 	if id == "":
 		return ""
+	var suffix := "" if lod <= 0 else "_lod%d" % clampi(lod, 1, 2)
 	if STARTER.has(id):
-		return "%sstarter/%s.glb" % [ROOT, id]
+		return "%sstarter/%s%s.glb" % [ROOT, id, suffix]
 	var slot := String(PartDB.get_part(id).get("slot", ""))
-	return "%scatalog/%s/%s.glb" % [ROOT, slot, id]
+	return "%scatalog/%s/%s%s.glb" % [ROOT, slot, id, suffix]
 
 
 static func has_model(id: String) -> bool:
@@ -53,10 +60,12 @@ static func has_model(id: String) -> bool:
 	return p != "" and ResourceLoader.exists(p)
 
 
-static func _scene(id: String) -> PackedScene:
-	if not _scenes.has(id):
-		_scenes[id] = load(path_of(id))
-	return _scenes[id]
+static func _scene(id: String, lod: int) -> PackedScene:
+	var key := "%s:%d" % [id, lod]
+	if not _scenes.has(key):
+		var p := path_of(id, lod)
+		_scenes[key] = load(p) if ResourceLoader.exists(p) else load(path_of(id, 0))
+	return _scenes[key]
 
 
 static func _texture(path: String) -> Texture2D:
@@ -65,13 +74,18 @@ static func _texture(path: String) -> Texture2D:
 	return _tex[path]
 
 
-## Loads a part model, dresses its materials and returns its root (not yet in
-## the tree). `team` "enemy" pushes the paint toward red like RobotBuilder.part_color.
-static func instance(id: String, team: String = "player") -> Node3D:
-	var root := _scene(id).instantiate() as Node3D
+## Loads a part model at detail level `lod` (0 close, 1 distance, 2 far), dresses
+## its materials and returns its root (not yet in the tree). `team` "enemy"
+## pushes the paint toward red like RobotBuilder.part_color.
+static func instance(id: String, team: String = "player", lod: int = 0) -> Node3D:
+	var root := _scene(id, lod).instantiate() as Node3D
 	root.set_meta("part_model", id)
+	root.set_meta("part_team", team)
+	root.set_meta("part_lod", lod)
 	for mi in root.find_children("*", "MeshInstance3D", true, false):
 		_dress(mi as MeshInstance3D, team)
+	if lod <= 1:
+		_prepare_belts(root, id, lod)
 	return root
 
 
@@ -115,120 +129,167 @@ static func _dress(mi: MeshInstance3D, team: String) -> void:
 
 # ---------------------------------------------------------------- rig helpers
 
-static func _find(root: Node, node_name: String) -> Node3D:
-	return root.find_child(node_name, true, false) as Node3D
+static func _role(n: Node) -> String:
+	return String(_extras(n).get("rig_role", ""))
 
 
-static func _tyre_radius(node_name: String, fallback: float) -> float:
-	# "Tyre248R0" -> 0.248, "Roll116L1" -> 0.116
-	var digits := ""
-	for c in node_name.substr(4):
-		if c >= "0" and c <= "9":
-			digits += c
-		else:
-			break
-	return float(digits) / 1000.0 if digits != "" else fallback
+static func _extras(n: Node) -> Dictionary:
+	var e: Variant = n.get_meta("extras") if n.has_meta("extras") else {}
+	return e if e is Dictionary else {}
 
 
-## Hands a legs model's joints to the animation rig. Returns how many were bound.
-static func bind_legs(model: Node3D, anim: RobotAnim) -> int:
+static func _vec(a: Variant, fallback: Vector3) -> Vector3:
+	if a is Array and (a as Array).size() == 3:
+		return Vector3(float(a[0]), float(a[1]), float(a[2]))
+	return fallback
+
+
+## Hands a model's moving parts to the animation rig (legs, wheels, hover,
+## thrusters, spinners, belts). Works on any slot; returns how many were bound.
+static func bind(model: Node3D, anim: RobotAnim) -> int:
 	var n := 0
-	for i in 2:
-		var side := "L" if i == 0 else "R"
-		var hip := _find(model, "Hip" + side)
-		var knee := _find(model, "Knee" + side)
-		var foot := _find(model, "Foot" + side)
-		if hip and knee and foot:
-			anim.hips.append({"hip": hip, "knee": knee, "foot": foot, "phase": PI * i, "kind": "biped"})
-			n += 1
 	var idx := 0
 	for nd in model.find_children("*", "Node3D", true, false):
-		var nm := String(nd.name)
 		if nd is MeshInstance3D:
 			continue
-		var side_c := nm.substr(4, 1) if nm.length() > 4 else ""
-		if nm.begins_with("Claw") and (side_c == "L" or side_c == "R"):
-			anim.hips.append({"hip": nd, "phase": PI * float((idx + (0 if side_c == "L" else 1)) % 2), "kind": "spider"})
-			idx += 1
-			n += 1
-		elif nm.begins_with("Paw") and (nm.substr(3, 1) == "L" or nm.substr(3, 1) == "R"):
-			var z_front := (nd as Node3D).position.z < 0.0
-			anim.hips.append({"hip": nd, "phase": PI * float((idx + (1 if z_front else 0)) % 2), "kind": "quad"})
-			idx += 1
-			n += 1
-		elif nm.begins_with("Tyre"):
-			anim.wheels.append({"node": nd, "radius": _tyre_radius(nm, 0.3)})
-			n += 1
-		elif nm.begins_with("Wheel"):
-			var wb := _bounds(nd)
-			anim.wheels.append({"node": nd, "radius": maxf(0.1, maxf(wb.size.y, wb.size.z) * 0.5)})
-			n += 1
-		elif nm.begins_with("Roll"):
-			anim.wheels.append({"node": nd, "radius": _tyre_radius(nm, 0.15)})
-			n += 1
-		elif nm == "Float":
-			anim.bobbers.append(nd)
-			n += 1
-		elif nm.begins_with("Jet"):
-			anim.flames.append(nd)
-			n += 1
-		elif nm.begins_with("Rotor") or nm.begins_with("Fan"):
-			anim.spinners.append({"node": nd, "axis": _spin_axis(nd), "speed": 6.0})
+		var node := nd as Node3D
+		var ex := _extras(node)
+		match String(ex.get("rig_role", "")):
+			"hip":
+				var knee := node.find_child("Knee*", true, false) as Node3D
+				var foot := node.find_child("Foot*", true, false) as Node3D
+				if knee and foot:
+					var right := String(node.name).ends_with("R")
+					anim.hips.append({"hip": node, "knee": knee, "foot": foot, "phase": PI * (1.0 if right else 0.0), "kind": "biped"})
+					n += 1
+			"spider_hip":
+				var r := String(node.name).substr(4, 1) == "R"
+				anim.hips.append({"hip": node, "phase": PI * float((idx + (1 if r else 0)) % 2), "kind": "spider"})
+				idx += 1
+				n += 1
+			"quad_hip":
+				anim.hips.append({"hip": node, "phase": PI * float((idx + (1 if node.position.z < 0.0 else 0)) % 2), "kind": "quad"})
+				idx += 1
+				n += 1
+			"wheel":
+				# RobotAnim spins wheels about -X; wheels whose axis is +X (mirrored pivots) run reversed.
+				var ax := _vec(ex.get("spin_axis"), Vector3.LEFT)
+				anim.wheels.append({"node": node, "radius": maxf(0.05, float(ex.get("wheel_radius", 0.3))), "dir": 1.0 if ax.x < 0.0 else -1.0})
+				n += 1
+			"hover":
+				anim.bobbers.append(node)
+				n += 1
+			"thruster":
+				anim.flames.append(node)
+				n += 1
+			"spinner":
+				anim.spinners.append({"node": node, "axis": _vec(ex.get("spin_axis"), Vector3.UP).normalized(), "speed": float(ex.get("spin_speed", 1.0))})
+				n += 1
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		if mi.has_meta("belt"):
+			anim.belts.append({"mi": mi, "per_m": float((mi.get_meta("belt") as Dictionary)["per_m"])})
 			n += 1
 	return n
 
 
-## Spinners on cores, heads, weapons (RotorY, DriveXDrum, Fan...).
-static func bind_spinners(model: Node3D, anim: RobotAnim) -> int:
-	var n := 0
-	for nd in model.find_children("*", "Node3D", true, false):
-		if nd is MeshInstance3D:
+## Removes every rig entry that points into `model` (before it is freed).
+static func unbind(model: Node, anim: RobotAnim) -> void:
+	var inside := func(x: Variant) -> bool:
+		return x is Node and is_instance_valid(x) and (model == x or model.is_ancestor_of(x))
+	anim.wheels = anim.wheels.filter(func(w): return not inside.call(w["node"]))
+	anim.hips = anim.hips.filter(func(h): return not inside.call(h["hip"]))
+	anim.bobbers = anim.bobbers.filter(func(b): return not inside.call(b))
+	anim.flames = anim.flames.filter(func(f): return not inside.call(f))
+	anim.spinners = anim.spinners.filter(func(s): return not inside.call(s["node"]))
+	anim.belts = anim.belts.filter(func(b): return not inside.call(b["mi"]))
+
+
+# ---------------------------------------------------------------- tread belts
+
+## Gives each belt mesh (one mesh per side, shoes folded together) its animated
+## material: a vertex shader slides every shoe along the loop it was built on.
+static func _prepare_belts(root: Node3D, id: String, lod: int) -> void:
+	for tr in root.find_children("*", "Node3D", true, false):
+		if _role(tr) != "track":
 			continue
-		var nm := String(nd.name)
-		if nm.begins_with("Rotor") or nm.begins_with("Fan") or nm.begins_with("Drive"):
-			var fast := nm.begins_with("Drive")
-			anim.spinners.append({"node": nd, "axis": _spin_axis(nd, fast), "speed": 2.5 if fast else 1.6})
-			n += 1
-	return n
+		var ex := _extras(tr)
+		var surf := String(ex.get("belt_surface", ""))
+		var mi := tr.find_child(surf, true, false) as MeshInstance3D
+		if mi == null or not ex.has("belt_rest") or int(ex.get("vertices_per_shoe", 0)) <= 0:
+			continue
+		var count := int(ex.get("belt_count", 0))
+		if count < 4 or count > MAX_SHOES:
+			continue
+		var key := "%s:%d:%s" % [id, lod, tr.name]
+		if not _belts.has(key):
+			_belts[key] = _make_belt(mi, ex, count)
+		var b: Dictionary = _belts[key]
+		if b.is_empty():
+			continue
+		mi.mesh = b["mesh"]
+		mi.material_override = b["mat"]
+		mi.set_meta("belt", {"per_m": b["per_m"]})
+		mi.set_meta("base_color", Color.WHITE)
+		mi.set_meta("paint_role", "none")
 
 
-## The glTF names say RotorY / DriveX but not which frame, so guess from the
-## shape: a flat disc or ring spins about its thin axis, a drum or barrel
-## cluster about its long axis.
-static func _bounds(nd: Node3D) -> AABB:
-	var box := AABB()
-	var first := true
-	for mi in nd.find_children("*", "MeshInstance3D", true, false):
-		var m := mi as MeshInstance3D
-		var xf := Transform3D.IDENTITY
-		var cur: Node = m
-		while cur and cur != nd:
-			xf = (cur as Node3D).transform * xf
-			cur = cur.get_parent()
-		var b := xf * m.get_aabb()
-		box = b if first else box.merge(b)
-		first = false
-	return box
+static func _make_belt(mi: MeshInstance3D, ex: Dictionary, count: int) -> Dictionary:
+	var rest: Array = ex["belt_rest"]
+	if rest.size() < count:
+		return {}
+	var ps := PackedVector3Array()
+	var qs := PackedColorArray()
+	var q0 := _quat(rest[0]["rotation"])
+	var p0 := _vec(rest[0]["translation"], Vector3.ZERO)
+	var inv0 := q0.inverse()
+	for k in count:
+		var qk := _quat(rest[k]["rotation"])
+		var pk := _vec(rest[k]["translation"], Vector3.ZERO)
+		var q := inv0 * qk
+		ps.append(inv0 * (pk - p0))
+		qs.append(Color(q.x, q.y, q.z, q.w))
+	# Shoe index per vertex: nearest shoe origin (vertex order does not survive import).
+	var arrays := mi.mesh.surface_get_arrays(0)
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var uv2 := PackedVector2Array()
+	uv2.resize(verts.size())
+	for i in verts.size():
+		var best := 0
+		var bd := 1e9
+		for k in count:
+			var d := verts[i].distance_squared_to(ps[k])
+			if d < bd:
+				bd = d
+				best = k
+		uv2[i] = Vector2(best, 0)
+	arrays[Mesh.ARRAY_TEX_UV2] = uv2
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	if _belt_shader == null:
+		_belt_shader = load(BELT_SHADER)
+	var mat := ShaderMaterial.new()
+	mat.shader = _belt_shader
+	var pad_p := PackedVector3Array(ps)
+	var pad_q := PackedColorArray(qs)
+	pad_p.resize(MAX_SHOES)
+	pad_q.resize(MAX_SHOES)
+	mat.set_shader_parameter("shoe_pos", pad_p)
+	mat.set_shader_parameter("shoe_rot", pad_q)
+	mat.set_shader_parameter("count", count)
+	if textures:
+		mat.set_shader_parameter("albedo_tex", _texture(TEX_ALLOY))
+		mat.set_shader_parameter("use_tex", true)
+	var perimeter := 4.0 * float(ex.get("belt_half_run", 0.4)) + TAU * float(ex.get("belt_radius", 0.2))
+	return {"mesh": mesh, "mat": mat, "per_m": float(count) / maxf(0.1, perimeter)}
 
 
-static func _spin_axis(nd: Node3D, long_axis: bool = false) -> Vector3:
-	var box := AABB()
-	var first := true
-	for mi in nd.find_children("*", "MeshInstance3D", true, false):
-		var m := mi as MeshInstance3D
-		var b := m.transform * m.get_aabb()
-		box = b if first else box.merge(b)
-		first = false
-	if first:
-		return Vector3.UP
-	var s := box.size
-	var axes := [Vector3.RIGHT, Vector3.UP, Vector3.BACK]
-	var k := 0
-	for i in 3:
-		if (long_axis and s[i] > s[k]) or (not long_axis and s[i] < s[k]):
-			k = i
-	return axes[k]
+static func _quat(a: Variant) -> Quaternion:
+	if a is Array and (a as Array).size() == 4:
+		return Quaternion(float(a[0]), float(a[1]), float(a[2]), float(a[3]))
+	return Quaternion.IDENTITY
 
+
+# ---------------------------------------------------------------- misc helpers
 
 ## Attaches a head-less chassis' stand-in sensor puck (no head part fitted).
 static func add_puck(pv: Node3D, csize: Vector3, eye: Color) -> void:
@@ -238,6 +299,24 @@ static func add_puck(pv: Node3D, csize: Vector3, eye: Color) -> void:
 	pv.add_child(head)
 	RobotBuilder.add_cylinder(head, 0.17, 0.08, Vector3(0, 0.0, 0), Vector3.ZERO, RobotBuilder.DARK)
 	RobotBuilder.add_glow(head, Vector3(0.22, 0.04, 0.04), Vector3(0, 0.0, -0.16), eye, 3.0)
+
+
+## Moves a weapon model's Muzzle node out of the model onto `pv` (same place) so
+## the muzzle survives a detail-level swap. The model sits at the origin of `pv`.
+static func detach_muzzle(model: Node3D, pv: Node3D) -> Node3D:
+	var m := model.find_child("Muzzle", true, false) as Node3D
+	if m == null:
+		return null
+	var xf := Transform3D.IDENTITY
+	var cur: Node = m
+	while cur and cur != model:
+		xf = (cur as Node3D).transform * xf
+		cur = cur.get_parent()
+	m.get_parent().remove_child(m)
+	pv.add_child(m)
+	m.transform = model.transform * xf
+	m.name = "Muzzle"
+	return m
 
 
 ## One-line numbers for reports: triangles and mesh nodes under a model.

@@ -40,7 +40,7 @@ func _run() -> void:
 			var b: AABB = xf * (mi as MeshInstance3D).get_aabb()
 			top = maxf(top, b.end.y); bot = minf(bot, b.position.y)
 		var a := RobotAnim.new()
-		var n := PartModels.bind_legs(m, a)
+		var n := PartModels.bind(m, a)
 		out.legs.append({"id": id, "type": p.get("type"), "leg_h": RobotBuilder.LEG_HEIGHTS.get(String(p.get("type", "")), 0.6), "top": top, "bot": bot, "bound": n,
 			"hips": a.hips.size(), "wheels": a.wheels.size(), "bob": a.bobbers.size(), "flames": a.flames.size(), "spin": a.spinners.size(), "kinds": a.hips.map(func(h): return h.kind).slice(0, 1)})
 		a.free(); m.free()

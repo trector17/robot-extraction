@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/visual/pilot_crowd_review.gd" id="1_route"]
+
+[node name="PilotCrowdReview" type="Node3D"]
+script = ExtResource("1_route")

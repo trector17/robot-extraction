@@ -1508,6 +1508,9 @@ func _show_screen_result(text: String, col: Color) -> void:
 
 
 # ============================================================== per frame
+var _gate := FarGate.new("arena", 45.0)
+
+
 func _process(delta: float) -> void:
 	_t += delta
 	if ratings.is_empty() and ArenaCalibration.poll():
@@ -1536,11 +1539,16 @@ func _process(delta: float) -> void:
 		target = 1.3 if playback.ending else 0.8
 		tick = playback.current_tick()
 	excitement = lerpf(excitement, target, clampf(delta * 1.5, 0.0, 1.0))
-	_animate_crowd()
 	_animate_hazards(delta, tick)
-	for i in neon_mats.size():
-		var m: StandardMaterial3D = neon_mats[i]
-		m.emission_energy_multiplier = 2.2 + sin(_t * 3.0 + i * 1.7) * 0.8 + (0.8 * excitement)
+	# Crowd wave, crowd facing and neon pulse: every frame near the ring, a
+	# quarter of the frames (banked delta) when the pilot is far away.
+	var fd := _gate.step(hub, delta)
+	if fd >= 0.0:
+		_animate_crowd()
+		_update_crowd_facing(fd)
+		for i in neon_mats.size():
+			var m: StandardMaterial3D = neon_mats[i]
+			m.emission_energy_multiplier = 2.2 + sin(_t * 3.0 + i * 1.7) * 0.8 + (0.8 * excitement)
 	_screen_timer -= delta
 	if _screen_timer <= 0.0:
 		_screen_timer = 0.5
@@ -1550,7 +1558,6 @@ func _process(delta: float) -> void:
 	_update_live_panel()
 	_update_watch_camera(delta)
 	_update_announcer(delta)
-	_update_crowd_facing(delta)
 	_ko_fx()
 	if _screen_result_t > 0.0:
 		_screen_result_t -= delta

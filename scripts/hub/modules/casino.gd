@@ -765,6 +765,10 @@ func _update_hud() -> void:
 
 
 # ============================================================== animation
+var _gate := FarGate.new("casino")
+var _marquee_head := -1
+
+
 func _process(delta: float) -> void:
 	_t += delta
 	if hub and hub.pilot:
@@ -781,10 +785,17 @@ func _process(delta: float) -> void:
 		if Engine.get_process_frames() % 10 == 0:
 			_update_hud()
 
-	# Marquee chase
+	# Everything below is decoration: a quarter rate while the pilot is far from the casino.
+	var fd := _gate.step(hub, delta)
+	if fd < 0.0:
+		return
+	delta = fd
+	# Marquee chase (only re-sets the bulb materials when the chase has moved a step)
 	var head := int(_t * 12.0)
-	for k in _bulbs.size():
-		_bulbs[k].material_override = _bulb_on if (k + head) % 4 != 0 else _bulb_off
+	if head != _marquee_head:
+		_marquee_head = head
+		for k in _bulbs.size():
+			_bulbs[k].material_override = _bulb_on if (k + head) % 4 != 0 else _bulb_off
 	# Signs pulse
 	for k in _pulse_signs.size():
 		var s := _pulse_signs[k]

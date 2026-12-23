@@ -549,8 +549,16 @@ func _build_lights() -> void:
 
 
 # ------------------------------------------------------------ animation
+var _gate := FarGate.new("arcade")
+
+
 func _process(delta: float) -> void:
 	_t += delta
+	# A quarter rate while the pilot is far from the arcade (banked delta).
+	var fd := _gate.step(hub, delta)
+	if fd < 0.0:
+		return
+	delta = fd
 	for cab in all_cabinets:
 		cab.call("step", delta)
 	if claw:

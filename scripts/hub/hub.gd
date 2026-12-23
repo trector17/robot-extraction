@@ -776,6 +776,17 @@ func _unhandled_input(event: InputEvent) -> void:
 				(hit["clickable"] as HubClickable).click(mb.button_index, hit["position"])
 
 
+var _prompt_bad := false
+
+
+func _set_prompt(text: String, bad: bool) -> void:
+	if prompt_label.text != text:
+		prompt_label.text = text
+	if bad != _prompt_bad or (text != "" and not prompt_label.has_theme_color_override("font_color")):
+		_prompt_bad = bad
+		prompt_label.add_theme_color_override("font_color", HubUI.BAD if bad else Color.WHITE)
+
+
 func _process(_delta: float) -> void:
 	if pilot == null:
 		return
@@ -787,11 +798,12 @@ func _process(_delta: float) -> void:
 		zone_label.text = String(ZONE_NAMES.get(z, z.to_upper()))
 		zone_label.modulate.a = 1.0
 		create_tween().tween_property(zone_label, "modulate:a", 0.0, 2.5).set_delay(1.5)
+	# Only touch the label when something changed: a theme override per frame
+	# re-lays-out and redraws the label every frame while standing near a prompt.
 	if is_panel_open() or not pilot.controls_enabled or is_focused():
-		prompt_label.text = ""
+		_set_prompt("", false)
 	elif pilot.nearest:
 		var lock := pilot.nearest.lock_text()
-		prompt_label.text = lock if lock != "" else "[E]  " + pilot.nearest.prompt
-		prompt_label.add_theme_color_override("font_color", HubUI.BAD if lock != "" else Color.WHITE)
+		_set_prompt(lock if lock != "" else "[E]  " + pilot.nearest.prompt, lock != "")
 	else:
-		prompt_label.text = ""
+		_set_prompt("", false)

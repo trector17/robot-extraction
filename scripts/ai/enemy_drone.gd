@@ -157,6 +157,7 @@ func _ready() -> void:
 	tag.visibility_range_end = 40.0
 	tag.text = display_name
 	add_child(tag)
+	RaidLabel.attach(tag)  # raid text never swells up close
 	var strip := RobotBuilder.add_box(visual_root, Vector3(0.9, 0.08, 0.08), Vector3(0, chest_height / VISUAL_SCALE + 0.5, 0.35), GadgetDB.color(_gadget_db_id()) if _gadget_db_id() != "" else Color(1, 0.3, 0.2), true)
 	strip.name = "Accent"
 

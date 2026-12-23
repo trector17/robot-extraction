@@ -71,6 +71,7 @@ func _ready() -> void:
 	name_tag.modulate = Color(1.0, 0.5, 0.4)
 	name_tag.position = Vector3(0, chest_height + 1.6, 0)
 	add_child(name_tag)
+	RaidLabel.attach(name_tag)  # raid text never swells up close
 	died.connect(func(_r: Robot) -> void: WreckPockets.fill(self, enemy_type, null, _pocket_map(), String(get_meta("zone", ""))))
 	died.connect(func(_r: Robot) -> void: _refresh_tag())
 	think_timer = randf() * 0.5

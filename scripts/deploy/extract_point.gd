@@ -132,6 +132,7 @@ func _ready() -> void:
 	_label.outline_size = 12
 	_label.position = Vector3(0, 6, 0)
 	add_child(_label)
+	RaidLabel.attach(_label, 3.2)  # a landmark sign: big from afar, small up close
 	_build_hold_ring()
 	_refresh()
 

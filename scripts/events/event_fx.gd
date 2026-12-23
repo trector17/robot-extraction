@@ -163,6 +163,7 @@ static func label(parent: Node3D, text: String, col: Color, height: float, size:
 	if far > 0.0:
 		l.visibility_range_end = far
 	parent.add_child(l)
+	RaidLabel.attach(l)  # raid text never swells up close
 	return l
 
 

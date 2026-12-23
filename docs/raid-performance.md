@@ -53,3 +53,15 @@ Read it honestly: the cap's sure wins are about 25% fewer nodes (and the memory 
 
 ## Robot foot collider (cheaper `move_and_slide`)
 Every awake bot calls `move_and_slide` each physics tick, and it was the biggest single bot cost in fights (about 70% of a bot's per-tick time). The foot under the robot's body box (added so robots follow hills) was a tapered convex hull; against the map's triangle ground, convex-vs-face tests cost about twice a capsule-vs-face test. The foot is now a vertical capsule (radius `FOOT_RADIUS`, bottom at the ground), which rests on slopes the same way (`tests/slope_tilt_test`). Measured per `move_and_slide` call on the slow headless box (Rustfield fight probe, `tests/lag_probes/fight.tscn`): about 0.67 to 0.86 ms with the hull, 0.41 ms with the capsule; a sphere, cylinder or no foot at all measured 0.31 to 0.36 ms (the rest is the terrain query itself).
+## Rustfield Container Port
+
+WorldGen adds the gantry braces, operator cabs and hoists to the existing static
+chunks. Each freight box in the port gets one set of door fittings. These share
+a mesh across 48 m MultiMesh patches, cast no shadows and fade out at 85 m.
+The container shells remain visible at the normal map distance. The visuals in
+`scripts/deploy/rustfield_port.gd` use the original stack transforms and trolley
+positions, so they consume no layout randomness and add no collision shapes.
+
+Run `tests/rustfield_port_test.tscn` headless to compare seeded placement and
+collision with the original generator. For off-screen views of the crane and
+locking gear, use `tests/rustfield_port_shots.tscn` with `-- --dir=/tmp/port`.

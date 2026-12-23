@@ -15,6 +15,7 @@ extends RefCounted
 ## Map data comes from data/maps.json. If the map has no "districts" key yet,
 ## the built-in DEFAULT_MAP layout (480 x 480 m Rustfield) is used instead.
 
+const RustfieldPort := preload("res://scripts/deploy/rustfield_port.gd")
 const CELL := 2.0          # placement grid resolution (m)
 const CHUNK := 80.0        # mesh / body chunk size (m)
 const SAFE_SPAWN_MARGIN := 7.0  # diagonal jitter (2.83 m) + squad ring (3.5 m) must not push spawns into the drop-zone safe area
@@ -207,7 +208,7 @@ class _Geo:
 	## Builds the mesh. `mat` is either one Material for everything, or a
 	## Callable(family: String) -> Material: families sharing a material are
 	## merged into one surface, so low quality still costs one draw call.
-	func commit(parent: Node, mat: Variant, node_name: String) -> MeshInstance3D:
+	func to_mesh(mat: Variant) -> ArrayMesh:
 		_store[fam] = [v, n, c]
 		var groups := {}   # Material -> [v, n, c]
 		var order: Array = []
@@ -242,6 +243,12 @@ class _Geo:
 			arr[Mesh.ARRAY_COLOR] = gg[2]
 			am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 			am.surface_set_material(am.get_surface_count() - 1, m)
+		return am
+
+	func commit(parent: Node, mat: Variant, node_name: String) -> MeshInstance3D:
+		var am := to_mesh(mat)
+		if am == null:
+			return null
 		var mi := MeshInstance3D.new()
 		mi.name = node_name
 		mi.mesh = am
@@ -1909,6 +1916,7 @@ class _Gen:
 						_gantry(p, d, gi)
 						break
 			return
+		var port := RustfieldPort.new() if map_id == "rustfield" else null
 		var inner := r.grow(-5)
 		var z := inner.position.y + 1.0
 		while z < inner.end.y - 3.0:
@@ -1929,13 +1937,16 @@ class _Gen:
 						stack = 3
 					elif roll < 0.36:
 						stack = 2
-					_container(c, PI * 0.5 if cross else 0.0, L, stack, d["zone"])
+					_container(c, PI * 0.5 if cross else 0.0, L, stack, d["zone"], port)
 					x += sx + rf(0.3, 3.0)
 				else:
 					x += 2.5
 			z += rf(8.5, 10.0)
 
-	func _container(c: Vector3, rot: float, L: float, stack: int, zid: String) -> void:
+		if port:
+			port.build_doors(root, _Geo.new(), mat_w)
+
+	func _container(c: Vector3, rot: float, L: float, stack: int, zid: String, port: RustfieldPort = null) -> void:
 		fam = "corrugated"
 		for i in stack:
 			var col := tint(jit(pick(CONTAINER_COLS), 0.08), zid)
@@ -1943,6 +1954,8 @@ class _Gen:
 			var ry := rot + (rf(-0.06, 0.06) if i > 0 else 0.0)
 			var t := xf(c + off + Vector3(0, 1.3 + i * 2.6, 0), ry)
 			vbox(t, Vector3(L, 2.6, 2.44), col)
+			if port:
+				port.add_door(t, L)
 			# ribs and end frames
 			var bs := t.basis
 			for k in [-1.0, 1.0]:
@@ -1971,7 +1984,10 @@ class _Gen:
 		for sz in [-1.0, 1.0]:
 			vbox(xf(p + Vector3(0, 19.6, sz * 4.5)), Vector3(22.0, 1.6, 1.2), y)
 		fam = "steel"
-		vbox(xf(p + Vector3(rf(-6, 6), 18.0, 0)), Vector3(3.0, 2.0, 9.4), Color(0.3, 0.3, 0.32))
+		var trolley_x := rf(-6, 6)
+		vbox(xf(p + Vector3(trolley_x, 18.0, 0)), Vector3(3.0, 2.0, 9.4), Color(0.3, 0.3, 0.32))
+		if map_id == "rustfield":
+			RustfieldPort.dress_gantry(chunk(p)["geo"], p, trolley_x, idx)
 		gbox(xf(p + Vector3(0, 20.6, 0)), Vector3(0.5, 0.4, 0.5), Color(1.0, 0.1, 0.05))
 		mark_rect(p.x, p.z, 11.0, 6.0, RESERVED, true)
 		landmark(String(d["name"]) + (" Gantry" if idx == 0 else " Gantry %d" % (idx + 1)), p)

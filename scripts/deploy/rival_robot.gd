@@ -407,8 +407,8 @@ func _pick_goal() -> void:
 			var w := n as Robot
 			if w == null or w == self or not is_instance_valid(w) or w.salvage.is_empty():
 				continue
-			if w.is_in_group(WreckRecovery.GROUP):
-				continue  # C57: the pilot's lost bot is only scavenged between runs
+			if w.is_in_group(WreckRecovery.GROUP) and not WreckRecovery.rival_may_strip(personality):
+				continue  # C57: only scavenger rivals go for the pilot's lost bot mid-run
 			var d := global_position.distance_to(w.global_position)
 			if d > 160.0 or not _allowed(w.global_position) or _was_visited(w.global_position) \
 					or TerrainFeatures.crosses_water(wi, global_position, w.global_position):
@@ -487,17 +487,20 @@ func _act(delta: float) -> void:
 		"wreck":
 			var w := goal_node as Robot
 			if w == null or not is_instance_valid(w) or w.salvage.is_empty() or cargo_full() \
-					or w.is_in_group(WreckRecovery.GROUP):
+					or (w.is_in_group(WreckRecovery.GROUP) and not WreckRecovery.rival_may_strip(personality)):
 				_clear_goal()
 				return
 			if w.salvage_scrap > 0:
-				cargo_scrap += w.take_wreck_scrap()
+				var took := w.take_wreck_scrap()
+				cargo_scrap += took
+				WreckRecovery.note_rival_take(w, 0, took, display_name)  # C57: only counts on your lost bot
 			action_timer += delta
 			if action_timer >= strip_time:
 				action_timer = 0.0
 				var entry := w.strip_next_entry()  # wrecked salvage: keep worn instances
 				if not entry.is_empty():
 					_add_cargo(String(entry["id"]), entry.get("instance", {}) if entry.get("instance") is Dictionary else {})
+					WreckRecovery.note_rival_take(w, 1, 0, display_name)
 		"container":
 			if goal_node == null or not is_instance_valid(goal_node):
 				_clear_goal()

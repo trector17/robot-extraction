@@ -96,6 +96,7 @@ var boot_label: Label
 var warn_label: Label
 var heat_redline: ColorRect
 var heat_box: VBoxContainer
+var condition_chip: Label  # C61: "YARD: Scrap Rush" chip, top right
 ## First-raid HUD (Onboarding.first_raid): fewer widgets until the pilot needs them.
 var minimal: bool = false
 var _heat_seen: bool = false
@@ -305,7 +306,15 @@ func _build() -> void:
 	cargo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	cargo_label.autowrap_mode = TextServer.AUTOWRAP_WORD
 	tr.add_child(cargo_label)
-	for line in [objective_label, cargo_label, guide_label]:
+	# C61: a small chip for this run's yard condition (Scrap Rush, Blackout, ...). Hidden on
+	# a Quiet Yard and on a new pilot's first raid (the minimal HUD).
+	condition_chip = _label("", 15, Color("8fb8c8"))
+	condition_chip.name = "ConditionChip"
+	condition_chip.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	condition_chip.visible = false
+	tr.add_child(condition_chip)
+	_setup_condition_chip()
+	for line in [objective_label, cargo_label, guide_label, condition_chip]:
 		var strip := _hud_box(Color("08131bd1"), Color("ffad37bc"))
 		strip.border_width_left = 0
 		strip.border_width_right = 3
@@ -393,6 +402,19 @@ func _build() -> void:
 				A11y.scale_text(self))
 	_apply_settings()
 	A11y.scale_text(self)  # C55: Settings > Accessibility > Text size
+
+
+## C61: shows the run's yard condition from the host world as a coloured chip.
+func _setup_condition_chip() -> void:
+	var host := get_parent()
+	var cond: Variant = host.get("condition") if host != null else null
+	if minimal or not (cond is Dictionary) or YardConditions.is_quiet(cond as Dictionary):
+		return
+	var c := cond as Dictionary
+	var col := Color.from_string(String(c.get("color", "#8fb8c8")), Color("8fb8c8"))
+	condition_chip.text = "YARD: %s · %s" % [String(c.get("name", "")).to_upper(), String(c.get("short", ""))]
+	condition_chip.add_theme_color_override("font_color", col)
+	condition_chip.visible = true
 
 
 ## One row per fitted slot. Rebuilt after a field swap.

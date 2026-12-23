@@ -56,6 +56,7 @@ var _combat_until: float = -100.0
 var _poll_t: float = 0.0
 var _now: float = 0.0
 var _hover_t: float = -1.0
+var _tick_t: float = -1.0
 var _loot_t: float = -1.0
 var _loot_tier: int = -1
 var _preview_t: float = -1.0
@@ -228,6 +229,15 @@ func ui(kind: String) -> void:
 			play("ui_tab", UI_BUS, -9.0)
 		_:
 			play("ui_click", UI_BUS, -8.0)
+
+
+## C106: a soft tick as a slider moves or the cursor crosses an inventory tile.
+## ratio 0..1 raises the pitch along a slider; rate limited like hover.
+func tick(ratio: float = 0.5) -> void:
+	if _now - _tick_t < 0.04:
+		return
+	_tick_t = _now
+	play("ui_hover", UI_BUS, -17.0, 0.85 + 0.6 * clampf(ratio, 0.0, 1.0))
 
 
 ## Loot taken into the bag / a hold. Take All plays one chime: within

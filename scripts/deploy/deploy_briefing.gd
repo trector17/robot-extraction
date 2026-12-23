@@ -46,6 +46,8 @@ var _hud_was: bool = true
 static func active() -> bool:
 	if not bool(LinkSequence.cfg("briefing").get("enabled", true)):
 		return false
+	if not bool(Settings.get_value("pod_briefing")):  # C99: the player turned it off in Settings
+		return false
 	return force or (LinkSequence.enabled and DisplayServer.get_name() != "headless")
 
 

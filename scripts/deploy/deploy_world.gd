@@ -89,6 +89,7 @@ var crates_lifted: int = 0        # crates sent home from a crate-only pad (Tyle
 var lifted_crates: Array = []      # their names, for the debrief
 var spare_tags_used: int = 0      # spare Recall Tags spent on the last death
 var treasure: Dictionary = {}     # {rooms, dig_sites} from TreasureSpawner
+var wreck_rival_line: String = ""  # C57: "Rustbucket stripped ... off your wreck" for the LAST RUN board
 var lost_wreck: Robot = null      # C57: your wreck from an earlier run, if it is still here
 
 
@@ -617,6 +618,8 @@ func end_run(extracted: bool) -> void:
 	GameState.finish_run(extracted, haul, scrap, junk_run, lost, zname)
 	MissionRun.run_ended(self, extracted)  # missions: extract steps, lost items on a sever, rewards paid
 	var wreck_line := WreckRecovery.after_run(wreck, rng)  # C57: age other wrecks, store this one
+	if wreck_rival_line != "":
+		wreck_line = " " + wreck_rival_line + wreck_line
 	if wreck_line != "":
 		GameState.last_report += wreck_line
 		GameState.save_game()
@@ -1198,6 +1201,7 @@ func crate_ping() -> void:
 ## equipped parts (Recall-tagged ones came home, a nemesis keeps what it
 ## stole) and some of the haul. Junkyard bot runs leave no wreck.
 func _capture_wreck(extracted: bool, lost: Array, haul: Array, scrap: int, zone: String, zname: String) -> Dictionary:
+	wreck_rival_line = WreckRecovery.rival_line(get_tree(), map_id)  # before sync_live may delete the record
 	WreckRecovery.sync_live(get_tree(), map_id)
 	if extracted or junk_run or player == null:
 		return {}

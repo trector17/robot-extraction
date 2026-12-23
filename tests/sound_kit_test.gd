@@ -113,6 +113,11 @@ func _run() -> void:
 	b.disabled = false
 	b.mouse_entered.emit()
 	check(_p("ui_hover") == bh + 1, "hover blips")
+	# C106: slider / grid-tile ticks reuse the hover blip, rate limited
+	var th := _p("ui_hover")
+	SoundKit.tick(0.2)
+	SoundKit.tick(0.8)  # inside the 0.04 s window: dropped
+	check(_p("ui_hover") == th + 1, "tick plays once per rate-limit window")
 
 	# --- loot throttle: Take All plays one chime, a better tier still rings
 	var l3 := _p("loot_3")

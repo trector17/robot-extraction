@@ -113,6 +113,14 @@ func _run() -> void:
 	wj.queue_free()
 	await _frames(3)
 
+	# 2b. The Settings toggle wins over everything, even a forced briefing.
+	DeployBriefing.force = true
+	check(Settings.get_value("pod_briefing") == true and DeployBriefing.active(), "pod_briefing defaults on: forced briefing is active")
+	Settings.set_value("pod_briefing", false, false)
+	check(not DeployBriefing.active(), "pod_briefing off: no briefing even when forced")
+	Settings.set_value("pod_briefing", true, false)
+	DeployBriefing.force = false
+
 	# 3. Forced: the visor is up, the yard is frozen, keys reveal then drop.
 	DeployBriefing.force = true
 	LinkSequence.force = true

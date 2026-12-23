@@ -503,7 +503,8 @@ static func validate() -> Array[String]:
 			errs.append("%s has %d missions (3-5)" % [cid, ms.size()])
 		if String(ch.get("requires", "")) != "" and mission(String(ch["requires"])).is_empty():
 			errs.append("%s requires unknown mission %s" % [cid, ch["requires"]])
-		for m in ms:
+		for ci in ms.size():
+			var m: Dictionary = ms[ci]
 			var mid := String(m.get("id", ""))
 			if ids.has(mid):
 				errs.append("duplicate mission id %s" % mid)
@@ -534,6 +535,7 @@ static func validate() -> Array[String]:
 					holding = false
 			if holding:
 				errs.append("%s: a recover step is not followed by an extract" % mid)
+			errs.append_array(_zone_order_errors(mid, st, ci == 0 and String(ch.get("requires", "")) == ""))
 			if (m.get("rewards", []) as Array).is_empty():
 				errs.append("%s has no rewards" % mid)
 			for r in m.get("rewards", []):
@@ -544,6 +546,49 @@ static func validate() -> Array[String]:
 					errs.append("%s: reward part %s does not exist" % [mid, r.get("id")])
 				if rk == "access_code" and String(r.get("map", "")) == "":
 					errs.append("%s: access_code without a map" % mid)
+	return errs
+
+
+## Where a step is placed, read from its place specs without building a world:
+## "red", "outer", or "" when the specs don't say (a bare style: / landmark~).
+static func step_zone_hint(s: Dictionary) -> String:
+	var k := String(s.get("kind", ""))
+	if k == "extract":
+		return ""
+	if k == "survive" and String(s.get("where", "")) == "red":
+		return "red"
+	var ats: Array = s.get("at", [])
+	if ats.is_empty():
+		return ""
+	var first := String(ats[0])
+	if first == "red" or first.ends_with("@red"):
+		return "red"
+	if first == "far" or first.ends_with("@outer"):
+		return "outer"
+	return ""
+
+
+## Red Yard entry is one way (AGENTS.md section 9), so a mission must not
+## ask for an Outer Yard step after a Red Yard step in the same raid, and a
+## chain's opening mission (nothing required first) must stay in the Outer
+## Yard, with every spec zone-qualified so it can never land in the Red Yard.
+static func _zone_order_errors(mid: String, st: Array, entry: bool) -> Array[String]:
+	var errs: Array[String] = []
+	var in_red := false
+	for i in st.size():
+		var s: Dictionary = st[i]
+		var z := step_zone_hint(s)
+		if z == "outer" and in_red:
+			errs.append("%s: step %d is in the Outer Yard after a Red Yard step (the Red Yard is one way)" % [mid, i + 1])
+		if z == "red":
+			in_red = true
+		if entry:
+			if z == "red" or String(s.get("zone", "")) == "red":
+				errs.append("%s: an opening mission must not go into the Red Yard (step %d)" % [mid, i + 1])
+			for spec in s.get("at", []):
+				var sp := String(spec)
+				if (sp.begins_with("style:") or sp.begins_with("landmark~")) and not sp.ends_with("@outer"):
+					errs.append("%s: step %d spec %s must end in @outer in an opening mission" % [mid, i + 1, sp])
 	return errs
 
 

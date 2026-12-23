@@ -1,0 +1,194 @@
+extends RefCounted
+## One clock per prop shared by all distance levels. Manual sampling supports
+## film scrubbing and lets distant equipment sleep in the live game.
+
+const WALK := &"Pilot_Walk"
+const STRIDE := 1.16
+# Distant crowds bank four frames beyond 30 m from the pilot. Start
+# sampling below that threshold to allow for the spring-arm camera.
+const CROWD_RANGE := 24.0
+const CROWD_INTERVAL := 4
+const MAX_WALK_SPEED := 3.5
+
+var root: Node3D
+var follow: Node3D
+var offset_y := 0.0
+var task := ""
+var offset := 0.0
+var _clip: StringName
+var _meshes: Array[MeshInstance3D] = []
+var _players: Array[AnimationPlayer] = []
+var _rigs: Array[Skeleton3D] = []
+var _step := 0.0
+var _moving := false
+var _bank_frames := 0
+var _bank_seconds := 0.0
+var _bank_travel := 0.0
+
+
+func _init(item: Node3D, phase: float) -> void:
+	root = item
+	offset = phase
+	_clip = item.get_meta("district_clip")
+	for player: AnimationPlayer in item.find_children("*", "AnimationPlayer", true, false):
+		player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+		# GLB does not carry repeat flags. Keep the pilot clips playing
+		# when advance() crosses a seam before the distance-based seek.
+		if _clip == &"At_Rest" and player.has_animation(WALK):
+			player.get_animation(WALK).loop_mode = Animation.LOOP_LINEAR
+			player.get_animation(_clip).loop_mode = Animation.LOOP_LINEAR
+		player.play(_clip)
+		_players.append(player)
+	_meshes.assign(item.find_children("*", "MeshInstance3D", true, false))
+	_rigs.assign(item.find_children("*", "Skeleton3D", true, false))
+
+
+# Copy the existing controller's transform. It still controls spacing,
+# arrival, turns, pauses and ducking out of a focused camera.
+func _track() -> float:
+	if not is_instance_valid(follow):
+		root.hide()
+		return 0.0
+	root.visible = follow.is_visible_in_tree()
+	var start := root.global_position
+	root.global_transform = follow.global_transform.rotated_local(Vector3.UP, PI)
+	root.global_position.y += offset_y
+	return start.distance_to(root.global_position)
+
+
+func _clear_bank() -> void:
+	_bank_frames = 0
+	_bank_seconds = 0.0
+	_bank_travel = 0.0
+
+
+# Always copy the controller transform immediately. For distant figures
+# compare the path length and elapsed time over the same interval, whether
+# the controller moved in one update or four. A large jump resets at once.
+func _gait(delta: float, travelled: float, distance: float) -> float:
+	if delta > 0.0:
+		if distance > CROWD_RANGE and _bank_frames < CROWD_INTERVAL - 1 \
+				and travelled < MAX_WALK_SPEED * delta * CROWD_INTERVAL:
+			_bank_frames += 1
+			_bank_seconds += delta
+			_bank_travel += travelled
+			return -1.0
+		delta += _bank_seconds
+		travelled += _bank_travel
+	if _bank_frames:
+		_clear_bank()
+	_moving = delta > 0.0 and travelled > 0.03 * delta and travelled < MAX_WALK_SPEED * delta
+	if _moving:
+		_step += travelled / STRIDE
+	return delta
+
+
+func sample(time: float, delta: float, eye: Vector3) -> void:
+	var travelled := _track() if follow != null else 0.0
+	# The live camera uses the native distance bands. Warm up a narrow
+	# overlap at boundaries. Offline seeks include every tier for LOD locks.
+	var distance := eye.distance_to(root.to_global(_meshes[0].custom_aabb.get_center()))
+	var cutoff := _meshes[-1].visibility_range_end if follow != null else 35.0
+	if delta > 0.0 and (not root.is_visible_in_tree() or distance > cutoff):
+		if _bank_frames:
+			_clear_bank()
+		return
+	if follow != null:
+		delta = _gait(delta, travelled, distance)
+		if delta < 0.0:
+			return
+	var clip := WALK if _moving else _clip
+	var t := _step + offset if _moving else time + offset
+	for i in _players.size():
+		var mesh := _meshes[i]
+		if delta > 0.0 and (distance < mesh.visibility_range_begin - 0.5 or distance > mesh.visibility_range_end + 0.5):
+			continue
+		var player := _players[i]
+		if clip == &"Grid_Rounds":
+			_inspect(player, _rigs[i], t)
+			continue
+		if task != "":
+			_rigs[i].reset_bone_poses()
+		if player.current_animation != clip:
+			player.play(clip, 0.15 if delta > 0.0 else 0.0)
+		if follow != null and delta > 0.0:
+			player.advance(delta)
+		player.seek(fposmod(t, player.current_animation_length), true)
+		if task != "":
+			_work(_rigs[i], t)
+
+
+# Grid_Rounds is a crossing, not a loop. Keep only its planted stance
+# between frames 69 and 155. Off_Duty shares those foot contacts and
+# provides a seamless six-second rest while the meter is back on the belt.
+func _inspect(player: AnimationPlayer, rig: Skeleton3D, seconds: float) -> void:
+	var t := fposmod(seconds, 12.0)
+	var frame := t * 24.0
+	var weight := smoothstep(69.0, 84.0, frame) * (1.0 - smoothstep(141.0, 155.0, frame))
+	var rest: Array[Transform3D] = []
+	if weight < 1.0:
+		if player.current_animation != &"Off_Duty":
+			player.play(&"Off_Duty")
+		player.seek(fposmod(t, player.current_animation_length), true)
+		if weight <= 0.0:
+			return
+		for i in rig.get_bone_count():
+			rest.append(rig.get_bone_pose(i))
+	if player.current_animation != &"Grid_Rounds":
+		player.play(&"Grid_Rounds")
+	player.seek(t, true)
+	for i in rest.size():
+		rig.set_bone_pose(i, rest[i].interpolate_with(rig.get_bone_pose(i), weight))
+
+
+# Pose the gloved hands on the physical controls. The standing clip still
+# owns breathing, gaze and weight shift. Each elbow hangs down and out.
+func _work(rig: Skeleton3D, t: float) -> void:
+	var grill := task == "grill"
+	var head := rig.find_bone("Head")
+	var pose := rig.get_bone_global_pose(head)
+	pose.basis = pose.basis.rotated(Vector3.RIGHT, 0.40 if grill else 0.11)
+	rig.set_bone_global_pose(head, pose)
+	for side in [-1.0, 1.0]:
+		var wrist: Vector3
+		if grill:
+			# Reach to the handles one at a time, clear of the hotplate.
+			var lift := pow(maxf(0.0, side * sin(t * TAU / 3.0)), 4)
+			wrist = Vector3(side * 0.26, 1.177 + lift * 0.095, 0.351 - lift * 0.05)
+		elif side > 0.0:
+			# The ball is 87 mm from the pivot. Match both angles of the
+			# Insert_Coin clip in the player's reversed local coordinates.
+			var tilt := 0.055 * cos(t * TAU / 3.0)
+			var lean := 0.151 * sin(t * TAU * 3.0 / 5.0)
+			var lever := 0.087 * cos(tilt)
+			wrist = Vector3(0.219 - lever * sin(lean), 1.216 + lever * cos(lean), 0.458 - 0.087 * sin(tilt))
+		else:
+			# The right taps the button bank.
+			var press := pow(0.5 + 0.5 * sin(t * TAU * 2.0), 3.0)
+			wrist = Vector3(-0.176, 1.265 - 0.011 * press, 0.436)
+		_arm(rig, ".R" if side < 0.0 else ".L", wrist, side)
+
+
+func _arm(rig: Skeleton3D, suffix: String, wrist: Vector3, side: float) -> void:
+	var upper := rig.find_bone("UpperArm" + suffix)
+	var lower := rig.find_bone("Forearm" + suffix)
+	var hand := rig.find_bone("Hand" + suffix)
+	var a := rig.get_bone_global_pose(upper)
+	var b := rig.get_bone_global_pose(lower)
+	var c := rig.get_bone_global_pose(hand)
+	var l1 := a.origin.distance_to(b.origin)
+	var l2 := b.origin.distance_to(c.origin)
+	var reach := wrist - a.origin
+	var distance := clampf(reach.length(), absf(l1 - l2) + 0.001, l1 + l2 - 0.001)
+	var along := (l1 * l1 - l2 * l2 + distance * distance) / (2.0 * distance)
+	var axis := reach.normalized()
+	var bend := Vector3(side * 0.4, -1.0, 0.0).slide(axis).normalized()
+	var elbow := a.origin + axis * along + bend * sqrt(maxf(0.0, l1 * l1 - along * along))
+	a.basis = Basis(Quaternion(a.basis.y.normalized(), (elbow - a.origin).normalized())) * a.basis
+	b.basis = Basis(Quaternion(b.basis.y.normalized(), (wrist - elbow).normalized())) * b.basis
+	b.origin = elbow
+	c.origin = wrist
+	c.basis = Basis(Vector3.RIGHT, PI / 2.0 + 0.14)
+	rig.set_bone_global_pose(upper, a)
+	rig.set_bone_global_pose(lower, b)
+	rig.set_bone_global_pose(hand, c)

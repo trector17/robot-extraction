@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from pack_review import pack
+from pack_review import _declare_vertex_strides, _read, _write, pack
 
 HERE = Path(__file__).resolve().parent
 
@@ -102,6 +102,63 @@ func _initialize():
         # Same image and geometry, different animation key.
         (self.target / inputs[0].name).write_bytes((self.target / inputs[1].name).read_bytes())
         self.assertIn("changed clips", self.godot(check, self.target, *inputs, code=1))
+
+    def test_tightly_packed_attributes_survive_image_extraction(self):
+        doc, binary = _read(model(b"\x89PNG\r\n\x1a\n", "image/png"))
+        for index in (0, 2):
+            doc["bufferViews"][index]["target"] = 34962
+        tile = self.root / "tile.glb"
+        tile.write_bytes(_write(doc, binary))
+        pack([tile], self.target)
+        packed, data = _read((self.target / tile.name).read_bytes())
+        self.assertEqual([v.get("byteStride") for v in packed["bufferViews"]], [12, 8, None, None])
+        self.assertEqual(data, binary[:36] + binary[44:])
+        self.assertFalse(_declare_vertex_strides(packed))
+
+    def test_textureless_skin_and_existing_interleaved_layout(self):
+        doc, binary = _read(model(b"\x89PNG\r\n\x1a\n", "image/png"))
+        for key in ("images", "textures", "materials", "animations"):
+            del doc[key]
+        doc["meshes"][0]["primitives"] = [{"attributes": {"JOINTS_0": 0, "NORMAL": 1}}]
+        doc["accessors"] = [
+            {"bufferView": 0, "componentType": 5121, "count": 3, "type": "VEC4"},
+            {"bufferView": 1, "componentType": 5126, "count": 3, "type": "VEC3"},
+        ]
+        doc["bufferViews"] = [
+            {"buffer": 0, "byteLength": 12, "target": 34962},
+            {"buffer": 0, "byteOffset": 12, "byteLength": 48, "target": 34962, "byteStride": 16},
+        ]
+        tile = self.root / "skin.glb"
+        tile.write_bytes(_write(doc, binary))
+        pack([tile], self.target)
+        result, data = _read((self.target / tile.name).read_bytes())
+        self.assertEqual(data, binary)
+        self.assertEqual([v.get("byteStride") for v in result["bufferViews"]], [4, 16])
+
+    def test_does_not_guess_ambiguous_vertex_layouts(self):
+        for condition in ("shared", "offset", "indices", "sparse", "unknown", "unaligned", "padding"):
+            with self.subTest(condition=condition):
+                doc, _ = _read(model(b"\x89PNG\r\n\x1a\n", "image/png"))
+                a = doc["accessors"][0]
+                v = doc["bufferViews"][0]
+                v["target"] = 34962
+                if condition == "shared":
+                    doc["accessors"].append(a.copy())
+                elif condition == "offset":
+                    a["byteOffset"] = 8
+                elif condition == "indices":
+                    v["target"] = 34963
+                elif condition == "sparse":
+                    doc["accessors"][3]["sparse"] = {"values": {"bufferView": 0}}
+                elif condition == "unknown":
+                    a["type"] = "MAT3"
+                elif condition == "unaligned":
+                    a["componentType"] = 5123
+                    v["byteLength"] = 18
+                else:
+                    v["byteLength"] = 48
+                self.assertFalse(_declare_vertex_strides(doc))
+                self.assertNotIn("byteStride", v)
 
     def test_bad_input_never_publishes_a_partial_set(self):
         tile = self.root / "tile.glb"

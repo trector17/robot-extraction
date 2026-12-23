@@ -5,6 +5,7 @@ import hashlib
 import json
 import struct
 import tempfile
+from collections import Counter
 from pathlib import Path
 
 
@@ -29,10 +30,51 @@ def _read(data: bytes) -> tuple[dict, bytes]:
     return doc, data[end + 8 : end + 8 + buffers[0]["byteLength"]]
 
 
+def _declare_vertex_strides(doc: dict) -> bool:
+    """Describe Blender's tightly packed ARRAY_BUFFERs without rewriting their bytes."""
+    views = doc.get("bufferViews", [])
+    accessors = doc.get("accessors", [])
+    attributes = {index for mesh in doc.get("meshes", []) for primitive in mesh["primitives"]
+                  for index in primitive["attributes"].values()}
+    references = Counter()
+    for accessor in accessors:
+        sparse = accessor.get("sparse", {})
+        for entry in (accessor, sparse.get("indices", {}), sparse.get("values", {})):
+            if "bufferView" in entry:
+                references[entry["bufferView"]] += 1
+    widths = {5120: 1, 5121: 1, 5122: 2, 5123: 2, 5126: 4}
+    components = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
+    changed = False
+    for index, accessor in enumerate(accessors):
+        if index not in attributes or "sparse" in accessor or accessor.get("byteOffset", 0):
+            continue
+        slot = accessor.get("bufferView")
+        if slot is None or not 0 <= slot < len(views) or references[slot] != 1:
+            continue
+        view = views[slot]
+        if view.get("target") != 34962 or "byteStride" in view:
+            continue
+        stride = widths.get(accessor["componentType"], 0) * components.get(accessor["type"], 0)
+        # Vertex attributes must be four-byte aligned. Never infer padding.
+        if stride and stride % 4 == 0 and stride * accessor["count"] == view["byteLength"]:
+            view["byteStride"] = stride
+            changed = True
+    return changed
+
+
+def _write(doc: dict, binary: bytes | bytearray) -> bytes:
+    body = json.dumps(doc, separators=(",", ":")).encode()
+    body += b" " * (-len(body) % 4)
+    binary = bytes(binary) + b"\0" * (-len(binary) % 4)
+    header = struct.pack("<4sIII4s", b"glTF", 2, 28 + len(body) + len(binary), len(body), b"JSON")
+    return header + body + struct.pack("<I4s", len(binary), b"BIN\0") + binary
+
+
 def _extract(data: bytes, folder: Path) -> bytes:
     doc, binary = _read(data)
+    changed = _declare_vertex_strides(doc)
     if not doc.get("images"):
-        return data
+        return _write(doc, binary) if changed else data
     views = doc["bufferViews"]
 
     def payload(index):
@@ -85,10 +127,7 @@ def _extract(data: bytes, folder: Path) -> bytes:
                 entry["bufferView"] = remap[entry["bufferView"]]
     doc["bufferViews"] = kept
     doc["buffers"][0]["byteLength"] = len(compact)
-    body = json.dumps(doc, separators=(",", ":")).encode()
-    body += b" " * (-len(body) % 4)
-    header = struct.pack("<4sIII4s", b"glTF", 2, 28 + len(body) + len(compact), len(body), b"JSON")
-    return header + body + struct.pack("<I4s", len(compact), b"BIN\0") + compact
+    return _write(doc, compact)
 
 
 def pack(inputs: list[Path], destination: Path) -> dict[str, int]:

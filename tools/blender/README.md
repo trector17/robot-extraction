@@ -114,6 +114,8 @@ Python callers can import `pack` from `tools.blender.pack_review` and call `pack
 
 The source GLBs stay untouched. The copies retain their filenames and refer to `Textures/<sha256>.png` or `.jpg` beside them. **Keep the folder together**, including the capital T. The packer copies the encoded images without resizing or recompressing them. It supports this pipeline's single-buffer Blender exports with embedded PNG or JPEG images. Keep the originals for individual inspection and further exports.
 
+Blender omits the optional byte stride for tightly packed vertex arrays. Godot 4.8 reports each inferred stride in verbose mode. The review copies declare the existing stride explicitly when one attribute fills a complete, aligned vertex buffer view. This also applies to untextured levels. The packer leaves the vertex bytes, existing strides, shared views, indices, sparse data and animation tracks alone.
+
 Godot 4.8 loads these files directly with `GLTFDocument.append_from_file`. Compare both copies in a temporary project to check mesh arrays, transforms, materials, decoded image bytes, skeletons, skins and animation tracks.
 
 ```sh
@@ -124,7 +126,7 @@ XDG_DATA_HOME="$sandbox/data" godot --headless --path "$sandbox" \
 python3 tools/blender/test_pack_review.py -v
 ```
 
-The freight container, relay bench, salvage pallet, shift technician and yard lift shared 44 distinct images. The five close models went from 52,691,868 to 42,789,075 bytes. All 15 GLBs including both distance levels went from 131,602,048 to 45,447,947 bytes. These figures include the external images and measure file sizes before archive compression. Runtime texture reuse still needs the [separate resource check](../../docs/art-review.md#check-shared-resources-and-distance-changes).
+The freight container, relay bench, salvage pallet, shift technician and yard lift shared 44 distinct images. The five close models went from 52,691,868 to 42,792,199 bytes. All 15 GLBs including both distance levels went from 131,602,048 to 45,455,323 bytes. These figures include the external images and measure file sizes before archive compression. Runtime texture reuse still needs the [separate resource check](../../docs/art-review.md#check-shared-resources-and-distance-changes).
 
 For Khronos validation, have the validator's `externalResourceFunction` read each relative image URI from the packed directory. The 15-file check resolved 144 image references with zero warnings or errors. The informational `URI_GLB` notices flag the intentional external references.
 

@@ -21,7 +21,7 @@ OWNERS = (
     set(RENDERING),
     {"scripts/deploy/" + name + ".gd" for name in (
         "deploy_world", "world_gen", "rustfield_art", "rustfield_districts",
-        "rustfield_fittings", "rustfield_port", "rustfield_sites")},
+        "rustfield_fittings", "rustfield_port", "rustfield_sites", "rustfield_pack", "rustfield_clearance")},
     {"scripts/hub/" + name + ".gd" for name in (
         "hub", "pilot_model", "plaza_life/plaza_crowd", "visual/district_models",
         "visual/district_motion", "visual/hub_district_art", "visual/pilot_appearance")},

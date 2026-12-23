@@ -258,8 +258,14 @@ static func build(root: Node3D, loadout: Dictionary, team: String) -> Dictionary
 		pv.position = Vector3(0, chest_y, 0)
 		root.add_child(pv)
 		var head_part := PartDB.get_part(String(loadout.get("head", "")))
-		_build_chassis(pv, chassis, csize, part_color(chassis, team), eye, team, head_part.is_empty())
-		TierStyle.apply(pv, int(chassis.get("tier", 1)), String(loadout.get("chassis", "")))
+		if PartModels.has_model(String(loadout.get("chassis", ""))):
+			# Trial: GLB part model (scripts/robot/part_models.gd). Off by default.
+			pv.add_child(PartModels.instance(String(loadout.get("chassis", "")), team))
+			if head_part.is_empty():
+				PartModels.add_puck(pv, csize, eye)
+		else:
+			_build_chassis(pv, chassis, csize, part_color(chassis, team), eye, team, head_part.is_empty())
+			TierStyle.apply(pv, int(chassis.get("tier", 1)), String(loadout.get("chassis", "")))
 		var shape := BoxShape3D.new()
 		# The built-in head is part of the chassis hitbox; a fitted head part
 		# has its own hitbox on top, so the chassis box stops at its top deck.
@@ -273,8 +279,12 @@ static func build(root: Node3D, loadout: Dictionary, team: String) -> Dictionary
 			hpv.position = Vector3(0, chest_y + csize.y * 0.5 + 0.22, -csize.z * 0.12)
 			hpv.scale = Vector3.ONE * RobotStyles.HEAD_SCALE
 			root.add_child(hpv)
-			RobotStyles.head(hpv, String(head_part.get("style", "visor")), part_color(head_part, team), eye, int(head_part.get("tier", 1)))
-			TierStyle.apply(hpv, int(head_part.get("tier", 1)), String(loadout.get("head", "")), true, false)
+			if PartModels.has_model(String(loadout.get("head", ""))):
+				hpv.add_child(PartModels.instance(String(loadout.get("head", "")), team))
+				PartModels.bind_spinners(hpv, anim)
+			else:
+				RobotStyles.head(hpv, String(head_part.get("style", "visor")), part_color(head_part, team), eye, int(head_part.get("tier", 1)))
+				TierStyle.apply(hpv, int(head_part.get("tier", 1)), String(loadout.get("head", "")), true, false)
 			var hshape := BoxShape3D.new()
 			hshape.size = Vector3(0.6, 0.5, 0.55) * RobotStyles.HEAD_SCALE
 			info.slots["head"] = {"pivot": hpv, "shape": hshape, "pos": hpv.position + Vector3(0, 0.05, 0)}
@@ -285,8 +295,13 @@ static func build(root: Node3D, loadout: Dictionary, team: String) -> Dictionary
 		pv.name = "legs"
 		root.add_child(pv)
 		var col := part_color(legs, team)
-		_build_legs_any(pv, legs, csize, leg_h, col, anim)
-		TierStyle.apply(pv, int(legs.get("tier", 1)), String(loadout.get("legs", "")), true, false)
+		if PartModels.has_model(String(loadout.get("legs", ""))):
+			var lm := PartModels.instance(String(loadout.get("legs", "")), team)
+			pv.add_child(lm)
+			PartModels.bind_legs(lm, anim)
+		else:
+			_build_legs_any(pv, legs, csize, leg_h, col, anim)
+			TierStyle.apply(pv, int(legs.get("tier", 1)), String(loadout.get("legs", "")), true, false)
 		var shape := BoxShape3D.new()
 		shape.size = Vector3(csize.x + 0.4, leg_h, csize.z * 1.2)
 		info.slots["legs"] = {"pivot": pv, "shape": shape, "pos": Vector3(0, leg_h * 0.5, 0)}
@@ -302,13 +317,19 @@ static func build(root: Node3D, loadout: Dictionary, team: String) -> Dictionary
 		pv.position = Vector3(sx * (csize.x * 0.5 + 0.3), chest_y, 0)
 		root.add_child(pv)
 		var col := part_color(w, team)
-		# Shoulder mount: a chamfered housing with a joint cap on the outside.
-		add_plate(pv, Vector3(0.34, 0.46, 0.48), Vector3.ZERO, col.darkened(0.25), "secondary")
-		add_rod(pv, 0.13, 0.08, Vector3(sx * 0.19, 0, 0), Vector3(0, 0, PI / 2), DARK)
 		var look := look_of(w)
-		var muzzle_z := _build_weapon(pv, look, col, anim)
-		TierStyle.apply(pv, int(w.get("tier", 1)), String(loadout.get(slot, "")), true, false)
-		info.muzzles[slot] = _weapon_muzzle(pv, look, muzzle_z)
+		if PartModels.has_model(String(loadout.get(slot, ""))):
+			var wm := PartModels.instance(String(loadout.get(slot, "")), team)
+			pv.add_child(wm)
+			PartModels.bind_spinners(wm, anim)
+			info.muzzles[slot] = wm.find_child("Muzzle", true, false)
+		else:
+			# Shoulder mount: a chamfered housing with a joint cap on the outside.
+			add_plate(pv, Vector3(0.34, 0.46, 0.48), Vector3.ZERO, col.darkened(0.25), "secondary")
+			add_rod(pv, 0.13, 0.08, Vector3(sx * 0.19, 0, 0), Vector3(0, 0, PI / 2), DARK)
+			var muzzle_z := _build_weapon(pv, look, col, anim)
+			TierStyle.apply(pv, int(w.get("tier", 1)), String(loadout.get(slot, "")), true, false)
+			info.muzzles[slot] = _weapon_muzzle(pv, look, muzzle_z)
 		var shape := BoxShape3D.new()
 		shape.size = Vector3(0.55, 0.6, 1.3)
 		info.slots[slot] = {"pivot": pv, "shape": shape, "pos": pv.position + Vector3(0, 0, -0.45)}
@@ -322,8 +343,13 @@ static func build(root: Node3D, loadout: Dictionary, team: String) -> Dictionary
 		root.add_child(pv)
 		var glow := _v3(core.get("color", null), Vector3(1, 0.6, 0.2))
 		var gc := Color(glow.x, glow.y, glow.z)
-		_build_core(pv, int(core.get("tier", 1)), part_color(core, team), gc, anim, String(core.get("look", "")))
-		TierStyle.apply(pv, int(core.get("tier", 1)), String(loadout.get("core", "")), true, false)
+		if PartModels.has_model(String(loadout.get("core", ""))):
+			var cm := PartModels.instance(String(loadout.get("core", "")), team)
+			pv.add_child(cm)
+			PartModels.bind_spinners(cm, anim)
+		else:
+			_build_core(pv, int(core.get("tier", 1)), part_color(core, team), gc, anim, String(core.get("look", "")))
+			TierStyle.apply(pv, int(core.get("tier", 1)), String(loadout.get("core", "")), true, false)
 		var shape := SphereShape3D.new()
 		shape.radius = 0.4
 		info.slots["core"] = {"pivot": pv, "shape": shape, "pos": pv.position}

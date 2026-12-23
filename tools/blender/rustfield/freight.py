@@ -67,9 +67,10 @@ def printed_panel(section, w, h, color):
     if section == "Side":
         icon(pen,118,257,1.29)
         label(459,253,1160,197,"RUSTFIELD")
-        label(471,474,840,53,"S A L V A G E    &    R E C O V E R Y",orange)
-        label(127,105,303,43,"RFYU  205117  4")
-        label(128,159,99,31,"22G1")
+        label(468,479,1070,56,"SALVAGE   &   RECOVERY",orange)
+        # Leave the stamp clear of the louvred vent on the corner post.
+        label(212,105,330,43,"RFYU  205117  4")
+        label(213,159,99,31,"22G1")
         for j in range(5):
             x = 1695 + j*46
             pen.polygon([(x,664),(x+24,664),(x+56,606),(x+32,606)],fill=ivory)

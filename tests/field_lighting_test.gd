@@ -17,6 +17,9 @@ func _ready() -> void:
 
 
 func _run() -> void:
+	var sky := NightSky.make()
+	check(sky.process_mode == Sky.PROCESS_MODE_REALTIME and sky.radiance_size == Sky.RADIANCE_SIZE_256,
+		"the twinkling hub sky requests the size supported in real time")
 	var study := Study.new()
 	var empty := Node3D.new()
 	check(study.attach(empty, "unknown") == ERR_INVALID_PARAMETER, "unknown site rejected")

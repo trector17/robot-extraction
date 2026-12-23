@@ -53,7 +53,7 @@ models=/tmp/scrapline-models
 out=/tmp/scrapline-viewer
 python3 "$tools/build_viewer.py" --site rustfield --source ../rustfield --extended --models "$models" --out "$out"
 python3 "$tools/build_viewer.py" --site hub --source ../hub --extended --models "$models" --out "$out"
-(cd "$tools" && python3 -m unittest test_build_viewer.py)
+(cd "$tools" && python3 -m unittest test_build_viewer.py test_prepare_placement.py)
 ```
 
 Without `--extended`, each viewer includes only its first location and the
@@ -160,6 +160,39 @@ outside the project with a tool such as FFmpeg.
 ```sh
 ffmpeg -framerate 24 -i /tmp/foundry-motion/%04d.png -c:v libx264 -crf 16 -pix_fmt yuv420p -movflags +faststart /tmp/foundry.mp4
 ```
+
+### Inspect a second Rustfield layout
+
+In the Rustfield checkout, generate a search report with the same map
+revision and models used for capture. See `tools/blender/rustfield/PLACEMENT.md`
+in that checkout. To reproduce the reference and second layout only, include
+`--search --seeds=9137` in the audit arguments. The audit always includes
+20417 as a control. Then return to the rendering checkout.
+
+```sh
+stage=/tmp/scrapline-alt-9137
+export XDG_DATA_HOME="$(mktemp -d)"
+python3 tools/blender/locations/prepare_placement.py --source ../rustfield --out "$stage" \
+  --report /tmp/placement.json --seed 9137
+godot --headless --path "$stage/game" --import
+xvfb-run -a -s "-screen 0 1920x1080x24" godot --path "$stage/game" --audio-driver Dummy \
+  --windowed --resolution 1920x1080 --rendering-driver vulkan res://review/placement.tscn -- \
+  --gfx=high --models=/tmp/scrapline-models --location=port --focus=hero,pilot --dest=/tmp/port-9137
+```
+
+This changes the map seed only inside a new disposable editor project. Use
+`port`, `foundry` or `annex` with a separate output directory for each one.
+A missing landmark or an exhausted search has no pose to capture. The
+recorder validates the original landmark and the selected offset against
+the regenerated world to within 1 mm. It moves the model group, robot and
+camera together, leaving generated scenery in place. Each view produces a
+matched original and tuned image. The Windows viewers keep their fixed
+reference seed.
+
+Use a fresh local audit. The recorder checks the resulting coordinates.
+It cannot detect every change to the map without a fresh physics search.
+The three studies are independent. Passing the straight corridor check
+does not guarantee clear sightlines, turns or a route to an extraction.
 
 ## Interpretation
 

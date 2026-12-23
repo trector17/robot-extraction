@@ -14,6 +14,12 @@ var lens_start: float
 var lens_finish: float
 
 
+func _fail(reason: String) -> void:
+	# An interactive alert on a virtual display would block the capture.
+	push_error(reason)
+	get_tree().quit(1)
+
+
 func _ready() -> void:
 	if not OS.has_feature("editor") or DisplayServer.get_name() == "headless":
 		_fail("Capture needs a separate editor project and off-screen rendering.")

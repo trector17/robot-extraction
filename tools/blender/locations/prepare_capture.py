@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Callable
 from pathlib import Path
 import shutil
 import tempfile
@@ -9,7 +10,8 @@ import tempfile
 from build_viewer import ART, HERE, stage
 
 
-def prepare(source: Path, out: Path, site: str, extended: bool = True) -> Path:
+def prepare(source: Path, out: Path, site: str, extended: bool = True,
+            *, customize: Callable[[Path], None] | None = None) -> Path:
     source, out = source.resolve(), out.resolve()
     if out.is_relative_to(source) or out.is_relative_to(HERE.parents[2]) or any(
             (d / "project.godot").exists() for d in (out, *out.parents)):
@@ -24,6 +26,8 @@ def prepare(source: Path, out: Path, site: str, extended: bool = True) -> Path:
         stage(source, game, site, "Linux", extended)
         for filename in ("capture.gd", "capture.tscn"):
             shutil.copyfile(HERE / filename, game / "review" / filename)
+        if customize is not None:
+            customize(game)
         out.mkdir()
         game.rename(out / "game")
     return out / "game"

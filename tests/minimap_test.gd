@@ -123,6 +123,7 @@ func _run() -> void:
 		kinds[b["kind"]] = int(kinds.get(b["kind"], 0)) + 1
 	check(int(kinds.get("enemy", 0)) == 6, "6 enemies within scanner range (%s)" % [kinds])
 	check(int(kinds.get("wreck", 0)) == 1, "wreck with salvage shown")
+	check(not kinds.has("container"), "containers are not blipped on the map until surveyed (Tyler 12/23)")
 	check(int(kinds.get("rival", 0)) == 0, "rival out of range hidden")
 	check(mm._extracts().size() == 3, "3 extracts listed")
 

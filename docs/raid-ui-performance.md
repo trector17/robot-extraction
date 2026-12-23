@@ -6,7 +6,7 @@ Rule going forward: **a raid UI node updates the engine only when what it shows 
 
 ## What changed
 
-- `scripts/deploy/minimap.gd`: blip and extract lists are rescanned every 90 ms (`CACHE_INTERVAL_MS`), but each marker's position is read from its node every frame, so movement stays smooth. Container positions are cached (rebuilt when the group size changes, and every second). The frame, corner ticks and zone labels live on a `Chrome` child that redraws only when the zone or size changes. The full map (M) and the public `_blips`, `_extracts` and `world_to_minimap` are unchanged and never use the cache.
+- `scripts/deploy/minimap.gd`: blip and extract lists are rescanned every 90 ms (`CACHE_INTERVAL_MS`), but each marker's position is read from its node every frame, so movement stays smooth. Containers are no longer scanned or drawn on the maps at all (Tyler 12/23); only a Survey Terminal marks them. The frame, corner ticks and zone labels live on a `Chrome` child that redraws only when the zone or size changes. The full map (M) and the public `_blips`, `_extracts` and `world_to_minimap` are unchanged and never use the cache.
 - `scripts/ui/hud.gd`: part rows, heat, cargo, objective, banner text and shader parameters are set only on change. Banner placement re-runs when the viewport, radio panel or banner text changes, or every 0.25 s. Damage severity is cached per part.
 - `reticle.gd`, `damage_silhouette.gd`, `belt_widget.gd`, `ability_widget.gd`, `extract_feedback.gd`, `compass_strip.gd`, `boss_bar.gd`, `control_hints.gd`, `scan_card.gd`: redraw only on a state key change. The compass recomputes its marker list every 0.15 s and re-measures from the live player position in between.
 

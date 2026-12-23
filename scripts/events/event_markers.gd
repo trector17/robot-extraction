@@ -114,8 +114,10 @@ static func _icon(c: CanvasItem, at: Vector2, kind: String, col: Color, time: fl
 			c.draw_rect(Rect2(at - Vector2(r * 0.6, r * 0.2), Vector2(r * 1.2, r * 0.4)), col)
 			c.draw_rect(Rect2(at - Vector2(r * 0.2, r * 0.6), Vector2(r * 0.4, r * 1.2)), col)
 		"reveal":
-			var r := 2.6 * s
-			c.draw_rect(Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), col, false, 1.5)
+			# Survey Terminal: a bright filled box with a dark rim, easy to spot on the corner map.
+			var r := 3.2 * s
+			c.draw_rect(Rect2(at - Vector2(r + 1.0, r + 1.0), Vector2(r + 1.0, r + 1.0) * 2.0), Color(0, 0, 0, 0.75))
+			c.draw_rect(Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), col)
 		_:
 			c.draw_circle(at, 4.0 * s, col)
 

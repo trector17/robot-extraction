@@ -19,7 +19,6 @@ const CORNER_RADIUS_M := 90.0          # metres from centre to the square's edge
 const METRES_PER_PIXEL := 1.5          # static texture resolution
 const SCANNER_RANGE := 70.0            # enemies, * weather.scanner_mult
 const RIVAL_RANGE := 45.0              # rivals, * weather.scanner_mult
-const CONTAINER_RANGE := 50.0
 const LEGEND_ROW_H := 20.0             # C103: tactical-map legend row height
 const SWEEP_PERIOD := 2.4              # seconds per scanner revolution
 
@@ -46,8 +45,6 @@ const C_ENEMY := Color(1.0, 0.25, 0.2)
 const C_RIVAL := Color(1.0, 0.3, 1.0)
 const C_WRECK := Color(1.0, 0.9, 0.25)
 const C_MY_WRECK := Color(0.3, 0.95, 1.0)   # C57: your lost bot from an earlier run
-const C_CONTAINER := Color(0.95, 0.95, 0.95)
-const C_SEARCHED := Color(0.5, 0.5, 0.5)
 const C_PICKUP := Color(0.3, 1.0, 1.0)
 const C_CRATE := Color(1.0, 0.65, 0.15)
 const CRATE_RANGE := 160.0  # locked crates broadcast a beacon (loot: crate pings)
@@ -82,19 +79,14 @@ var _chrome: Control          # static corner chrome (frame, ticks, labels), red
 
 # Corner-map caches. The blip / extract SETS are rescanned every CACHE_INTERVAL
 # seconds; positions are re-read from the cached nodes every frame, so the
-# markers still move smoothly. Containers never move, so their positions are
-# cached and the 600+ node scan becomes a cheap distance test.
+# markers still move smoothly. (Containers are no longer scanned at all: only
+# a Survey Terminal reveals them.)
 const CACHE_INTERVAL_MS := 90
-const CONTAINER_REBUILD_MS := 1000
 var _cache_ms: int = -1000000
 var _blip_cache: Array = []
 var _ext_cache: Array = []
 var _zone_name: String = ""
 var _zone_is_red: bool = false
-var _cont_nodes: Array = []
-var _cont_pos: PackedVector2Array = PackedVector2Array()
-var _cont_count: int = -1
-var _cont_ms: int = -1000000
 
 
 func _ready() -> void:
@@ -181,7 +173,6 @@ func bind(p_world: Node3D) -> void:
 ## Forces the corner map to rescan its blips and extracts on the next draw.
 func invalidate_cache() -> void:
 	_cache_ms = -1000000
-	_cont_count = -1
 
 
 func queue_redraw_all() -> void:
@@ -496,28 +487,10 @@ func _blips(full: bool) -> Array:
 	return _scan_blips(full, false)
 
 
-## Rebuilds the container position cache when the group changed size (or every
-## second, to catch swaps and moved containers).
-func _refresh_containers() -> void:
-	var now := Time.get_ticks_msec()
-	var count := get_tree().get_node_count_in_group("loot_containers") if is_inside_tree() else 0
-	if count == _cont_count and now - _cont_ms < CONTAINER_REBUILD_MS:
-		return
-	_cont_count = count
-	_cont_ms = now
-	_cont_nodes = []
-	var pos := PackedVector2Array()
-	for n in _group("loot_containers"):
-		var p: Variant = _node_xz(n)
-		if p != null:
-			_cont_nodes.append(n)
-			pos.append(p)
-	_cont_pos = pos
-
-
-## `fast` uses the cached container positions (corner map only). Every blip
-## carries its source "node" so the corner map can follow it between scans.
-func _scan_blips(full: bool, fast: bool) -> Array:
+## Every blip carries its source "node" so the corner map can follow it between
+## scans. Containers are deliberately NOT blipped (Tyler 12/23): the Survey
+## Terminal reveals them (RaidEvents "reveal" markers).
+func _scan_blips(full: bool, _fast: bool) -> Array:
 	var out: Array = []
 	var pp := _player_pos()
 	var sm := _scanner_mult()
@@ -526,21 +499,6 @@ func _scan_blips(full: bool, fast: bool) -> Array:
 		var p: Variant = _node_xz(n)
 		if p != null and (full or pp.distance_to(p) < CORNER_RADIUS_M * 1.5):
 			out.append({"pos": p, "kind": "pickup", "node": n})
-	if fast:
-		_refresh_containers()
-		var r2 := CONTAINER_RANGE * CONTAINER_RANGE
-		for i in _cont_pos.size():
-			if pp.distance_squared_to(_cont_pos[i]) > r2:
-				continue
-			var n: Variant = _cont_nodes[i]
-			var p: Variant = _node_xz(n)
-			if p != null and pp.distance_to(p) <= CONTAINER_RANGE:
-				out.append({"pos": p, "kind": "container", "searched": bool(_prop(n, "is_searched", false)), "node": n})
-	else:
-		for n in _group("loot_containers"):
-			var p: Variant = _node_xz(n)
-			if p != null and pp.distance_to(p) <= CONTAINER_RANGE:
-				out.append({"pos": p, "kind": "container", "searched": bool(_prop(n, "is_searched", false)), "node": n})
 	for n in _group("locked_crates"):
 		var p: Variant = _node_xz(n)
 		if p != null and not bool(_prop(n, "carried", false)) and (full or pp.distance_to(p) <= CRATE_RANGE):
@@ -674,9 +632,6 @@ func _draw_blip(c: CanvasItem, at: Vector2, b: Dictionary, s: float) -> void:
 			c.draw_line(at + Vector2(-r, r) * 0.55, at + Vector2(r, -r) * 0.55, C_MY_WRECK, 2.2)
 			var pulse := fmod(_time * 0.8, 1.0)
 			c.draw_arc(at, r + pulse * 8.0 * s, 0, TAU, 24, Color(C_MY_WRECK, 1.0 - pulse), 1.2)
-		"container":
-			var r := 2.2 * s
-			c.draw_rect(Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), C_SEARCHED if b.get("searched", false) else C_CONTAINER)
 		"pickup":
 			var r := 3.0 * s
 			var pts := PackedVector2Array([at + Vector2(0, -r), at + Vector2(r, 0), at + Vector2(0, r), at + Vector2(-r, 0)])
@@ -1109,7 +1064,7 @@ func legend_rows() -> Array:
 	var rows: Array = [
 		["blip", "enemy", "Rogue bot (scanner)"], ["blip", "rival", "Rival pilot"],
 		["blip", "wreck", "Wreck with salvage"], ["blip", "my_wreck", "Your lost bot (recover it)"],
-		["blip", "container", "Container"], ["blip", "pickup", "Loose part"],
+		["blip", "pickup", "Loose part"], ["event", "reveal", "Surveyed loot (Survey Terminal)"],
 		["blip", "crate", "Locked crate (carry out)"], ["blip", "room", "Locked room (key)"],
 		["blip", "dig", "Dig site (treasure map)"],
 		["event", "terminal", "Hack terminal"], ["event", "uplink", "Courier Uplink (ship home)"],

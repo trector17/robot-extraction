@@ -63,7 +63,7 @@ func pose(clip: String, seconds: float) -> bool:
 func set_view(view: String) -> void:
 	if view == "detail":
 		for arg in OS.get_cmdline_user_args():
-			if arg.begins_with("--focus="):
+			if arg in ["--focus=mast", "--focus=forks"]:
 				view = arg.trim_prefix("--focus=")
 	if view not in ["detail", "mast", "forks"]:
 		super.set_view(view)

@@ -111,3 +111,9 @@ match the code-built ones, hitboxes unchanged, damage tint, paint shop, faction 
 salvage tests worked. The weight was the problem: about 80k triangles per robot against 30k, no mesh
 merge, +115 MB download, 22.2k draw calls and 14.1M triangles for 120 robots. The lighter set above
 came from the fix list sent back to ChatGPT.
+
+
+## Round 3: loose parts and weapon animation
+
+- Every loose-part view (pickups, inventory icons, codex, repair dock, recycler, trophies, shop shelves) now builds the GLB model when the switch is on. `RobotBuilder.build_part_preview` and `scripts/hub/vendors/part_models.gd` use the distance-1 model, which is plenty at icon size. `tests/part_models_test` checks all 240 parts in both views.
+- `RobotAnim` now runs the weapon rig roles: `stroke` (bolt, slide, punch: kicks back `travel_m` along `travel_axis`, returns at `return_speed`), `jaw` (bends `bend_rad` about `bend_axis`, opens again), `chain` (shoes run round their loop, faster while swinging), `steering` (front axles follow the turn rate up to `steer_limit`). `WeaponSystem` already called `weapon_kick`; it now also kicks the rig, even when the robot is far from the camera.

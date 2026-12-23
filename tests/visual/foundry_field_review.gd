@@ -66,4 +66,4 @@ func set_view(view: String) -> void:
 		"skid":
 			camera.position = anchor + SKID_POSE + Vector3(-0.79, 1.92, -4.79)
 			camera.look_at(anchor + SKID_POSE + Vector3(0.05, 1.24, 0))
-			camera.fov = 36
+			camera.fov = 40

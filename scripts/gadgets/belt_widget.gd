@@ -14,6 +14,9 @@ const HEADER := 20.0
 var player: Node
 var belt: GadgetBelt
 var _font: Font
+## What the last draw showed; the canvas is rebuilt only when this changes
+## (a cooldown sweep changes it every frame while it runs, nothing else does).
+var _drawn_key: Array = []
 
 
 ## Creates the widget anchored bottom-centre, right of the heat bar.
@@ -40,7 +43,33 @@ func _process(_delta: float) -> void:
 	if belt == null or not is_instance_valid(belt):
 		belt = GadgetBelt.of(player)
 	visible = belt != null
-	queue_redraw()
+	if belt == null:
+		_drawn_key = []
+		return
+	var key := _state_key()
+	if key != _drawn_key:
+		_drawn_key = key
+		queue_redraw()
+
+
+## Everything _draw() reads: selection, aim state, pad labels and, per slot,
+## gadget, count, cooldown sweep (snapped under a pixel) and seconds left.
+func _state_key() -> Array:
+	var key: Array = [belt.selected, belt.aiming, belt.aim_slot, PadInput.using_gamepad]
+	var slots := GadgetStock.belt()
+	var cds := belt.cooldowns
+	for i in mini(belt.slot_count(), slots.size()):
+		var sl: Dictionary = slots[i]
+		var id := String(sl.get("id", ""))
+		key.append(id)
+		key.append(int(sl.get("count", 0)))
+		if id != "" and float(cds.get(id, 0.0)) > 0.0:
+			key.append(snappedf(belt.cooldown_frac(i), 0.004))
+			key.append(int(ceilf(float(cds[id]))))
+		else:
+			key.append(0.0)
+			key.append(0)
+	return key
 
 
 func _draw() -> void:

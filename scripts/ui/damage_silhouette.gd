@@ -39,11 +39,17 @@ const CORE_CENTRE := Vector2(52, 51)
 const CORE_R := 12.0
 ## The run-ending parts: drawn heavier and tied to INTEGRITY CRITICAL.
 const VITAL := ["chassis", "core"]
+## Slots whose health the draw reads (SEGMENTS plus the core disc).
+const KEY_SLOTS := ["head", "chip", "chassis", "weapon_l", "weapon_r", "legs", "core"]
 
 var player: Node = null   # a Robot (duck-typed: reads parts / dead)
 var critical_ratio: float = 0.3   # Hud.LOW_INTEGRITY
 var _flash: Dictionary = {}       # slot -> seconds left
 var _t: float = 0.0
+## What the last draw showed. Part health, palette and the like are compared
+## against this each frame; only a change (or a live flash / critical pulse)
+## rebuilds the canvas.
+var _drawn_key: Array = []
 
 
 static func create(p: Node) -> DamageSilhouette:
@@ -97,9 +103,39 @@ func is_critical(slot: String) -> bool:
 
 func _process(delta: float) -> void:
 	_t += delta
+	var flashing := false
 	for k in _flash.keys():
 		_flash[k] = maxf(0.0, float(_flash[k]) - delta)
-	queue_redraw()
+		if float(_flash[k]) > 0.0:
+			flashing = true
+	var key := _state_key()
+	# A flash or a critical pulse animates every frame; otherwise redraw only
+	# when a part's health, fit or the palette changed.
+	var pulsing := not A11y.steady() and (key[key.size() - 1] as bool)
+	if flashing or pulsing or key != _drawn_key:
+		_drawn_key = key
+		queue_redraw()
+
+
+## Everything _draw() reads, snapped finer than a pixel: per-slot ratio
+## (-1 not fitted), palette, reduce-flashing, then whether any vital part is
+## critical (always the last element).
+func _state_key() -> Array:
+	var dead := player != null and is_instance_valid(player) and bool(player.get("dead"))
+	var key: Array = [A11y.palette, A11y.steady(), dead]
+	var crit := false
+	var parts: Variant = player.get("parts") if player != null and is_instance_valid(player) else null
+	if parts is Dictionary:
+		for slot: String in KEY_SLOTS:
+			var r := -1.0
+			if (parts as Dictionary).has(slot):
+				var p: Dictionary = parts[slot]
+				r = 0.0 if bool(p.get("destroyed", false)) else clampf(float(p["hp"]) / maxf(1.0, float(p["max_hp"])), 0.0, 1.0)
+				if not dead and r < critical_ratio and slot in VITAL:
+					crit = true
+			key.append(snappedf(r, 0.002))
+	key.append(crit)
+	return key
 
 
 func _draw() -> void:

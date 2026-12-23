@@ -257,14 +257,14 @@ func _shots() -> void:
 	_area("ring_road", Vector3(12.6, 1.62, -57.3), [
 		_view("Screen Square", Vector3(5.9, 1.75, -55.0), Vector3(13.4, 2.55, -55.2), 46),
 		_view("Stage left", Vector3(9.08, 1.5, -58.45), Vector3(12.6, 1.65, -57.3), 39),
-		_view("Skewer Stand", Vector3(11.0, 1.59, -56.86), Vector3(9.6, 1.4, -60.05), 40),
+		_view("Skewer Stand", Vector3(10.47, 1.48, -56.04), Vector3(9.6, 1.32, -60.05), 47),
 	])
 	_area("arena", Vector3(7.1, 3.15, -83.56), [
 		_view("Fight night", Vector3(2.2, 2.05, -73.85), Vector3(4.3, 3.5, -83.68), 46),
 		_view("Championship", Vector3(5.45, 2.54, -78.25), Vector3(7.1, 3.18, -83.58), 43),
 	])
 	_area("neon_strip", Vector3(-44, 1.46, -17.3), [
-		_view("Spark skewers", Vector3(-41.25, 1.9, -12.6), Vector3(-44, 1.45, -17.3), 36),
+		_view("Spark skewers", Vector3(-46.28, 1.65, -12.34), Vector3(-44, 1.33, -17.3), 37),
 		_view("Grill", Vector3(-44.51, 1.53, -14.64), Vector3(-44, 1.44, -17.4), 32),
 	])
 	_area("casino", Vector3(-73.9, 2.85, -12), [
@@ -272,12 +272,12 @@ func _shots() -> void:
 		_view("Carpet", Vector3(-68.1, 1.51, -11.6), Vector3(-73.9, 2.49, -12), 52),
 	])
 	_area("market", Vector3(37.5, 1.62, -3.97), [
-		_view("Grease truck", Vector3(41.44, 1.85, -9.88), Vector3(38.35, 1.41, -3.2), 35),
-		_view("Hot bolts", Vector3(37.08, 1.56, -7.14), Vector3(37.5, 1.52, -3.97), 37),
+		_view("Grease truck", Vector3(36.26, 1.51, -9.42), Vector3(37.91, 1.32, -3.45), 33),
+		_view("Hot bolts", Vector3(36.13, 1.46, -7.14), Vector3(37.17, 1.53, -3.97), 38),
 	])
 	_area("vendors", Vector3(92.425, 1.35, -13.93), [
 		_view("Quartermaster", Vector3(93.59, 1.66, -18.75), Vector3(93.95, 1.75, -14.14), 43),
-		_view("Supplies", Vector3(92.08, 1.3, -16.09), Vector3(92.425, 1.35, -13.93), 34),
+		_view("Supplies", Vector3(92.84, 1.32, -16.31), Vector3(92.36, 1.305, -13.93), 33),
 	])
 	_area("arcade", Vector3(91, 1.44, -2.78), [
 		_view("Regulars", Vector3(88.48, 1.62, 0.36), Vector3(91, 1.23, -2.73), 40),

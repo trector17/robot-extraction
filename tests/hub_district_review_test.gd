@@ -225,10 +225,15 @@ func _art() -> void:
 	print("  ", count, " placements, ", stage.proposal._motion.size(), " animated")
 	var rack := stage.hub.modules.vendors.shop_roots.quartermaster as Node3D
 	var hidden_goods := 0
+	var split_panes := 0
 	for child in rack.get_children():
 		if child is MeshInstance3D and child in stage.proposal._covered:
-			hidden_goods += 1
+			if child.mesh.get_aabb().size.is_equal_approx(Vector3(0.06, 1.65, 0.04)):
+				split_panes += 1
+			else:
+				hidden_goods += 1
 	check(hidden_goods == 4, "exactly two displays per quartermaster window")
+	check(split_panes == 2, "both shelf signs clear of centre strips")
 	var streets := stage.hub.module("districts")
 	check(not streets.get_node("FoodTruck").visible, "one market truck")
 	check(not streets.get_node("Stall_SPARKSKEWERS/Cook").visible, "one cook at neon stall")

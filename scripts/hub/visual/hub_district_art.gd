@@ -156,8 +156,15 @@ func _venues() -> void:
 			# hanging price card and Sarge's interactive counter intact.
 			var top := Vector3(31.62, 0.762, side * 2.475)
 			if _add("vendors", "vendor_rack", _local(shop) * _at(top, -PI / 2.0)):
+				# The old split pane had a decorative centre strip straight
+				# over both labels. Keep the perimeter and transom intact.
+				var mullion := Vector3(31.08, 1.575, top.z)
 				for item in shop.get_children():
-					if item is MeshInstance3D and is_equal_approx(item.position.x, top.x) and absf(item.position.z - top.z) < 0.35 and item.position.y > 0.80 and item.position.y < 1.05:
+					if not item is MeshInstance3D:
+						continue
+					if item.position.is_equal_approx(mullion):
+						_cover(item)
+					elif is_equal_approx(item.position.x, top.x) and absf(item.position.z - top.z) < 0.35 and item.position.y > 0.80 and item.position.y < 1.05:
 						_cover(item)
 	var arcade := _hub.module("arcade")
 	if arcade:

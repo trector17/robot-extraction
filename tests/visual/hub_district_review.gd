@@ -8,6 +8,29 @@ var hub: Hub
 var camera: Camera3D
 var proposal: Art
 var areas: Array = []
+var _screens_pending := true
+
+
+# The frozen map is complete before the first frame. Keep the normal
+# Settings subscriptions but skip recollecting already-ranged geometry.
+class ReviewDistance extends DrawDistance:
+	func _ready() -> void:
+		super()
+		collect()
+		apply()
+
+	func _collect_later() -> void:
+		pass
+
+
+# ArcadeLogic.table() creates a save flag on the first attract-mode
+# drawing pass. Keep that deferred draw local, just like the room build.
+class ReviewCoinScreen extends "res://scripts/hub/arcade/arcade_screen.gd":
+	func _draw_mini_scores(accent: Color) -> void:
+		var flags := HubState.flags
+		HubState.flags = {}
+		super(accent)
+		HubState.flags = flags
 
 
 # Use real room builders but never launch a game, record a run on the board,
@@ -29,6 +52,14 @@ class ReviewHub extends Hub:
 		room.name = "BaseRoom"
 		add_child(room)
 		room.build(self)
+		# Build and freeze the decor before the flags are restored. The live
+		# controller otherwise creates a home profile on a deferred refresh.
+		var decor := room.quarters.decor
+		decor.refresh()
+		var fixtures := Node3D.new()
+		fixtures.name = decor.name
+		decor.replace_by(fixtures)
+		decor.free()
 		hud_root = Control.new()
 		hud_root.hide()
 		add_child(hud_root)
@@ -74,7 +105,21 @@ class ReviewHub extends Hub:
 					part.setup(self)
 		modules.pilot_bay.frame.rating_label.hide()
 		_trim_shadows()
-		DrawDistance.attach(self, 0.4)
+		for cabinet in modules.arcade.all_cabinets:
+			cabinet.viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+			if cabinet.screen.coin_mode:
+				var screen := ReviewCoinScreen.new()
+				screen.game_id = cabinet.game_id
+				screen.coin_mode = true
+				cabinet.screen.replace_by(screen)
+				screen.game = cabinet.screen.game
+				cabinet.screen.free()
+				cabinet.screen = screen
+		var ranges := ReviewDistance.new()
+		ranges.name = "DrawDistance"
+		ranges.target = self
+		ranges.detail_scale = 0.4
+		add_child(ranges)
 
 
 static func asset_stems() -> Array:
@@ -127,20 +172,43 @@ func set_night(night: bool) -> void:
 	env.ambient_light_color = Color(0.5, 0.5, 0.7) if night else Color(0.74, 0.8, 0.92)
 	env.ambient_light_energy = 1.1 if night else 1.24
 	env.fog_light_color = Color(0.12, 0.1, 0.18) if night else Color(0.62, 0.73, 0.82)
+	# Match world settings on both sides of the comparison. The original
+	# night preset's screen glow clips the shop lettering in daylight.
+	env.glow_normalized = true
+	env.glow_bloom = 0.025 if night else 0.01
+	env.glow_intensity = 0.62 if night else 0.45
+	env.glow_hdr_threshold = 1.12 if night else 1.30
+	env.tonemap_exposure = 1.14 if night else 1.02
+	env.fog_density = 0.008 if night else 0.0035
 	env.background_mode = Environment.BG_SKY if night else Environment.BG_COLOR
 	env.background_color = Color(0.64, 0.76, 0.89)
 	hub._moon.moon.light_color = Color(0.6, 0.65, 0.9) if night else Color(1.0, 0.89, 0.74)
 	hub._moon.moon.light_energy = 0.8 if night else 1.75
-	_sun()
+	_camera_state()
 
 
-func _sun() -> void:
-	var inside := hub.zone_at(hub.to_local(camera.global_position)) in HubMoon.INDOOR_ZONES
-	hub._moon.moon.visible = not inside
+func _camera_state() -> void:
+	# The zone label can refer to a facade viewed from a different street.
+	# Always use the actual lens position, including paused cuts and scrubs.
+	var zone := hub.zone_at(hub.to_local(camera.global_position))
+	hub._moon.moon.visible = not HubMoon.is_indoor(zone)
+	if not _screens_pending:
+		return
+	# One real draw per frozen arcade canvas. Warm the room when approached
+	# or first seen down a street, including the machines used for Before.
+	var cabinets: Array = hub.modules.arcade.all_cabinets
+	for cabinet in cabinets:
+		if camera.global_position.distance_to(cabinet.global_position) < 20.0 \
+				or camera.is_position_in_frustum(cabinet.to_global(cabinet.SCREEN_POS)):
+			for item in cabinets:
+				item.screen.queue_redraw()
+				item.viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+			_screens_pending = false
+			break
 
 
 func seek(seconds: float) -> void:
-	_sun()
+	_camera_state()
 	proposal.seek(seconds)
 
 
@@ -150,7 +218,7 @@ func set_view(zone: String, index: int) -> bool:
 			var shot: Dictionary = entry.views[index]
 			camera.global_transform = shot.transform
 			camera.fov = shot.fov
-			_sun()
+			_camera_state()
 			return true
 	return false
 
@@ -166,9 +234,9 @@ func _area(key: String, focus: Vector3, views: Array) -> void:
 
 # The first two lenses in each area are a connected camera move.
 func _shots() -> void:
-	_area("plaza", Vector3(-16, 3.45, -8), [
-		_view("West clock", Vector3(-9.8, 2.04, -5.0), Vector3(-16, 2.95, -8.7), 41),
-		_view("Dial", Vector3(-12.3, 3.05, -9.0), Vector3(-16, 3.43, -8), 33),
+	_area("plaza", Vector3(-16, 3.21, -8), [
+		_view("West clock", Vector3(-10, 3, -5), Vector3(-16, 3.6, -8), 34),
+		_view("Dial", Vector3(-12.30, 3.62, -7.72), Vector3(-16, 3.215, -8), 35),
 	])
 	_area("base", Vector3(1.8, 1.99, 35.65), [
 		_view("Workshop", Vector3(4.05, 1.76, 31.4), Vector3(1.8, 1.88, 35.62), 36),

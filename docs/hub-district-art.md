@@ -43,6 +43,12 @@ data directory isolated. The review suppresses deferred settlement, the run
 log, daily job rolls, creator, arena ladder and active gameplay. It uses
 the same art component and placement anchors as the running game.
 
+The review sets the same daylight or nighttime exposure and glow for both
+sides of a comparison. The camera position determines indoor lighting,
+so exterior views of a venue retain sunlight. The full static map gets its
+draw ranges before the first frame, and frozen arcade screens render their
+real games once on approach. These adjustments apply only to the review.
+
 ```sh
 export XDG_DATA_HOME="$(mktemp -d)"
 godot --headless --path . --import

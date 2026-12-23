@@ -42,8 +42,17 @@ func _run() -> void:
 		printerr("Hub district setup failed.")
 		get_tree().quit(1)
 		return
+	var ranges := stage.hub.get_node("DrawDistance") as DrawDistance
+	var initial_count := ranges.ranged_count()
+	check(HubState.flags == flags, "room build leaves original flags")
+	check(initial_count > 10000, "world geometry ranged before first draw")
+	check(stage._screens_pending, "distant arcade screens wait")
 	await get_tree().process_frame
 	await get_tree().process_frame
+	check(ranges.ranged_count() == initial_count, "initial ranges retained for future settings changes")
+	check(HubState.flags == flags, "deferred drawing leaves original flags")
+	check(stage.hub.get_node("BaseRoom/Quarters/Decor/Socket_rug_lounge").get_child_count() > 0, "decor built and retained")
+	_frozen_screens()
 	check(not stage.hub.can_process() and not stage.hub.pilot.controls_enabled, "no active player or game logic")
 	check(not get_tree().paused and Input.mouse_mode == mouse, "viewer retains input")
 	check(stage.hub.modules.size() == 8 and stage.areas.size() == Hub.ZONES.size(), "all 11 real districts")
@@ -76,6 +85,33 @@ func _paths() -> void:
 	check(Stage.asset_stems().size() == 17, "expected catalogue")
 
 
+func _frozen_screens() -> void:
+	var cabinets: Array = stage.hub.modules.arcade.all_cabinets
+	for cabinet in cabinets:
+		check(cabinet.viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED, "distant cabinet dormant")
+	stage.set_view("arcade", 0)
+	check(not stage._screens_pending, "arcade initialized for its first view")
+	for cabinet in cabinets:
+		check(cabinet.viewport.render_target_update_mode == SubViewport.UPDATE_ONCE, "one draw per arcade canvas")
+		check(cabinet.screen.game and not cabinet.screen.can_process(), "real frozen arcade game")
+		check(cabinet.viewport.get_texture() and cabinet.viewport.size.x >= 320, "complete CRT source")
+		# Stand in for the renderer consuming UPDATE_ONCE in headless mode.
+		cabinet.viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	stage.set_view("arcade", 1)
+	stage.seek(1.85)
+	for cabinet in cabinets:
+		check(cabinet.viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED, "scrubbing reuses screen")
+
+
+func _light_state() -> Array:
+	var env := (stage.hub.find_children("*", "WorldEnvironment", true, false)[0] as WorldEnvironment).environment
+	var values := [env.ambient_light_color, env.ambient_light_energy, env.glow_bloom,
+		env.glow_intensity, env.glow_hdr_threshold, env.tonemap_exposure, env.fog_density]
+	for light: Light3D in stage.hub.find_children("*", "Light3D", true, false):
+		values.append([light.is_visible_in_tree(), light.light_color, light.light_energy])
+	return values
+
+
 func _cameras() -> void:
 	var seen := {}
 	var obstacles := []
@@ -101,12 +137,26 @@ func _cameras() -> void:
 			if i == 0:
 				check(stage.camera.is_position_in_frustum(area.focus), "focus framed in " + area.id)
 			var lens := stage.camera.global_transform
+			var outside := String(area.id) not in ["base", "pilot_bay", "arcade"]
+			check(stage.hub._moon.moon.is_visible_in_tree() == outside, "sun at " + area.id)
+			var lights := _light_state()
 			stage.set_proposed(false)
+			check(_light_state() == lights, "matched lighting " + area.id)
 			stage.set_proposed(true)
 			check(stage.camera.global_transform == lens, "comparison camera stays fixed")
 	check(not stage.set_view("missing", 0) and not stage.set_view("plaza", -1), "unknown shot rejected")
 	stage.set_night(false)
+	var env := (stage.hub.find_children("*", "WorldEnvironment", true, false)[0] as WorldEnvironment).environment
+	check(env.glow_normalized and env.glow_bloom <= 0.011 and env.tonemap_exposure < 1.05, "daylight sign contrast")
+	stage.camera.global_transform = stage.areas[0].views[0].transform
+	stage.seek(3.4)
+	check(stage.hub._moon.moon.is_visible_in_tree(), "day sun after direct camera move from arcade")
+	var lights := _light_state()
+	stage.set_proposed(false)
+	check(_light_state() == lights, "matched daylight")
+	stage.set_proposed(true)
 	stage.set_night(true)
+	check(env.glow_normalized and env.glow_bloom <= 0.026 and env.tonemap_exposure > 1.10, "night glow")
 
 
 func _interaction_state() -> Dictionary:

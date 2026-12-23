@@ -94,8 +94,9 @@ func _streets() -> void:
 	var streets := _hub.module("districts")
 	if not streets:
 		return
+	# Keep the upper badge below the original lamp at 4.2 m.
 	for x in [-16.0, 16.0]:
-		_add("plaza", "station_clock", _at(Vector3(x, 2.55, -8), -signf(x) * PI / 2.0))
+		_add("plaza", "station_clock", _at(Vector3(x, 2.30, -8), -signf(x) * PI / 2.0))
 	var plaza := _hub.module("plaza_life")
 	if plaza:
 		# Leave rivals, named talkers and pilots carrying purchases alone.

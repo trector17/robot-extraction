@@ -41,3 +41,31 @@ The freight box matches the short Container Port slot, 6.10 m long,
 2.44 m wide and 2.60 m high. Its doors face −Y. All steelwork, paint,
 rust runoff and identification marks share one material using a pair
 of 2048 × 2048 base colour and packed occlusion, roughness and metallic maps.
+
+## Compare in Godot
+
+`tests/visual/rustfield_field_review.tscn` generates Rustfield with seed
+20417 and holds the normal raid sky and sun at 15:15. It adds the three
+external GLBs in one clear loading area under the first Container Port
+gantry. Each pair uses the same camera and toggles only those models.
+The pilot view includes the starter robot at the standard drone lens and
+spring distance. The other two views show the operation and the load up
+close. This still-image scene starts no raid, AI, HUD or save. The models
+are visual only and do not change walkability or collision.
+
+Put the exported `yard_lift.glb`, `salvage_pallet.glb` and `freight.glb` in
+an external directory. These example commands use isolated test data and
+an off-screen Vulkan display. Run them from the game project root.
+
+```sh
+export XDG_DATA_HOME=/tmp/rustfield-review-data
+godot --headless --path . --import
+godot --headless --path . res://tests/rustfield_field_test.tscn -- --models=/tmp/rustfield-glb
+xvfb-run -a -s "-screen 0 1600x900x24" godot --path . --audio-driver Dummy --resolution 1280x720 res://tests/visual/rustfield_field_review.tscn -- --gfx=high --models=/tmp/rustfield-glb --dir=/tmp/rustfield-pairs --view=all --variant=both --hour=15.25
+```
+
+Choose `--view=pilot`, `hero` or `detail` for one view, or
+`--variant=before` or `after` for one pass. `--hour` takes a decimal hour
+from 0 up to 24, excluding 24. Outputs are `rustfield_<view>_<variant>.png`.
+The headless test also runs without `--models` using disposable GLB fixtures
+of matching dimensions.

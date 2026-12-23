@@ -25,7 +25,8 @@ OWNERS = (
         "rustfield_palette")} | {"scripts/deploy/rustfield_palette.gdshader"},
     {"scripts/hub/" + name + ".gd" for name in (
         "hub", "pilot_model", "plaza_life/plaza_crowd", "visual/district_models",
-        "visual/district_motion", "visual/hub_district_art", "visual/pilot_appearance")},
+        "visual/district_motion", "visual/hub_district_art", "visual/pilot_appearance",
+        "vendors/broker_counter")},
 )
 
 

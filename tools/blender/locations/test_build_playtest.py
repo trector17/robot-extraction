@@ -29,6 +29,13 @@ class PlaytestTests(unittest.TestCase):
                 for suffix in ("", "_lod1", "_lod2"):
                     (self.models / site / (name + suffix + ".glb")).write_bytes(glb)
 
+    def test_only_hub_can_supply_the_shelf_label_change(self):
+        label = "scripts/hub/vendors/broker_counter.gd"
+        base, new = {label: "base"}, {label: "shelf"}
+        self.assertEqual(tool.overlays([base, base, new])[2], [label])
+        with self.assertRaises(ValueError):
+            tool.overlays([base, new, base])
+
     def test_manifest_requires_every_level_and_referenced_image(self):
         files = tool.manifest(self.models)
         self.assertEqual(len(files), 95)

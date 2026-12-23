@@ -198,8 +198,15 @@ static func matchup(ratings: Dictionary, id_a: String, id_b: String, elo_a: floa
 ## Win chance of one build against another from a quick batch of sims
 ## (the bookmaker's line for ranked fights). Laplace-smoothed.
 static func estimate(lo_a: Dictionary, insts_a: Dictionary, lo_b: Dictionary, insts_b: Dictionary, fights: int = 12, salt: int = 0) -> float:
+	var w := estimate_wins(lo_a, insts_a, lo_b, insts_b, salt, 0, fights)
+	return (float(w) + 1.0) / (float(fights) + 2.0)
+
+
+## Wins of build A in sims `from` .. `to - 1` of estimate() (lets a caller
+## spread one estimate over several frames).
+static func estimate_wins(lo_a: Dictionary, insts_a: Dictionary, lo_b: Dictionary, insts_b: Dictionary, salt: int, from: int, to: int) -> int:
 	var w := 0
-	for s in fights:
+	for s in range(from, to):
 		var swap := s % 2 == 1
 		var seed_value := ("est-%d-%d" % [salt, s]).hash() & 0x7ffffffe
 		var res: Dictionary
@@ -209,7 +216,7 @@ static func estimate(lo_a: Dictionary, insts_a: Dictionary, lo_b: Dictionary, in
 			res = ArenaSim.simulate(lo_a, lo_b, seed_value, {"inst_a": insts_a, "inst_b": insts_b})
 		if int(res["winner"]) == (1 if swap else 0):
 			w += 1
-	return (float(w) + 1.0) / (float(fights) + 2.0)
+	return w
 
 
 static func save_shipped(d: Dictionary) -> void:

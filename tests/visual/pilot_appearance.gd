@@ -10,6 +10,8 @@ const PROFILES := {
 }
 const SOURCE := &"_pilot_appearance_source"
 const PARTS := ["Pilot_Jacket", "Pilot_Jacket_LOD1", "Pilot_Jacket_LOD2"]
+const SEATED := ["Seated_Pilot", "Seated_Pilot_LOD1", "Seated_Pilot_LOD2"]
+const JACKET_JOINTS := [&"Hips", &"Spine", &"Chest", &"UpperArm.L", &"UpperArm.R", &"Forearm.L", &"Forearm.R"]
 
 # The GLB stores lower-level pigments as linear RGB bytes, not sRGB swatches.
 const COAT := 0xb22002
@@ -35,6 +37,7 @@ static func apply(roots: Array, look_id: String) -> Error:
 		return ERR_INVALID_PARAMETER
 	var palette := {} if look_id == "original" else _pigments(PROFILES[look_id])
 	var changes := {}
+	var family := []
 	for root: Node3D in roots:
 		if not is_instance_valid(root):
 			return ERR_INVALID_PARAMETER
@@ -42,13 +45,18 @@ static func apply(roots: Array, look_id: String) -> Error:
 		if parts.size() != 1:
 			return ERR_INVALID_DATA
 		var part := parts[0] as MeshInstance3D
-		var level := PARTS.find(String(part.name))
+		if family.is_empty():
+			family = SEATED if String(part.name) in SEATED else PARTS
+		var level := family.find(String(part.name))
 		if level < 0 or not part.skin or part.material_override or changes.has(part):
 			return ERR_INVALID_DATA
 		var source := part.get_meta(SOURCE, part.mesh) as ArrayMesh
 		if not source or source.get_surface_count() != [22, 3, 2][level]:
 			return ERR_INVALID_DATA
-		var replacement := source if palette.is_empty() else _variant(source, palette, level)
+		var binds := _jacket_binds(part)
+		if binds.is_empty():
+			return ERR_INVALID_DATA
+		var replacement := source if palette.is_empty() else _variant(source, palette, level, binds)
 		if not replacement:
 			return ERR_INVALID_DATA
 		changes[part] = replacement
@@ -72,13 +80,47 @@ static func _pigments(profile: Dictionary) -> Dictionary:
 	}
 
 
-static func _jacket(y: float) -> bool:
-	# Only base-mesh coordinates matter. Both the shoulder-to-cuff panels and
-	# the jacket hem lie between the leg pockets and the headset cushions.
-	return y > 0.83 and y < 1.56
+# In the seated bind, pocket tops reach the waist and the headset overlaps
+# the sleeves in height. Resolve the imported skin's own joint indices.
+static func _jacket_binds(part: MeshInstance3D) -> PackedByteArray:
+	var mask := PackedByteArray()
+	var rig := part.get_node_or_null(part.skeleton) as Skeleton3D
+	for index in part.skin.get_bind_count():
+		var joint := part.skin.get_bind_name(index)
+		if joint.is_empty():
+			var bone := part.skin.get_bind_bone(index)
+			if not rig or bone < 0 or bone >= rig.get_bone_count():
+				return PackedByteArray()
+			joint = rig.get_bone_name(bone)
+		mask.append(1 if joint in JACKET_JOINTS else 0)
+	return mask if mask.count(1) == JACKET_JOINTS.size() else PackedByteArray()
 
 
-static func _cloth(arrays: Array, mat: BaseMaterial3D, color: Color) -> void:
+static func _jacket_mask(arrays: Array, binds: PackedByteArray) -> PackedByteArray:
+	# All six review exports use four influences. The elbow blends between
+	# two sleeve bones, so sum all jacket influences at each vertex.
+	var count: int = arrays[Mesh.ARRAY_VERTEX].size()
+	var joints: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+	var mask := PackedByteArray()
+	if joints.size() != count * 4 or weights.size() != joints.size():
+		return mask
+	mask.resize(count)
+	for i in count:
+		var cloth := 0.0
+		for k in range(i * 4, i * 4 + 4):
+			if joints[k] < 0 or joints[k] >= binds.size():
+				return PackedByteArray()
+			if binds[joints[k]]:
+				cloth += weights[k]
+		mask[i] = 1 if cloth > 0.5 else 0
+	return mask
+
+
+static func _cloth(arrays: Array, mat: BaseMaterial3D, color: Color, binds: PackedByteArray) -> bool:
+	var jacket := _jacket_mask(arrays, binds)
+	if jacket.is_empty():
+		return false
 	# The jacket, knee pockets and headset trim share one orange weave.
 	# Put a per-channel gain on the material, then mask it at each vertex.
 	# Quantize the reciprocal to the mesh's 8-bit colour grid so the trim
@@ -91,28 +133,30 @@ static func _cloth(arrays: Array, mat: BaseMaterial3D, color: Color) -> void:
 	mat.albedo_color = (Color.WHITE / trim).linear_to_srgb()
 	mat.vertex_color_use_as_albedo = true
 	mat.vertex_color_is_srgb = false
-	var positions: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var colors := PackedColorArray()
-	colors.resize(positions.size())
-	for i in positions.size():
-		colors[i] = coat if _jacket(positions[i].y) else trim
+	colors.resize(jacket.size())
+	for i in jacket.size():
+		colors[i] = coat if jacket[i] else trim
 	arrays[Mesh.ARRAY_COLOR] = colors
+	return true
 
 
-static func _crowd(arrays: Array, palette: Dictionary) -> bool:
+static func _crowd(arrays: Array, palette: Dictionary, binds: PackedByteArray) -> bool:
 	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
-	var positions: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var jacket := _jacket_mask(arrays, binds)
+	if jacket.size() != colors.size():
+		return false
 	var found := {}
 	for i in colors.size():
 		var dye := colors[i].to_rgba32() >> 8
-		if palette.has(dye) and (dye != COAT or _jacket(positions[i].y)):
+		if palette.has(dye) and (dye != COAT or jacket[i]):
 			colors[i] = palette[dye]
 			found[dye] = true
 	arrays[Mesh.ARRAY_COLOR] = colors
 	return found.size() == palette.size()
 
 
-static func _variant(source: ArrayMesh, palette: Dictionary, level: int) -> ArrayMesh:
+static func _variant(source: ArrayMesh, palette: Dictionary, level: int, binds: PackedByteArray) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	mesh.resource_name = source.resource_name
 	var found := 0
@@ -128,7 +172,8 @@ static func _variant(source: ArrayMesh, palette: Dictionary, level: int) -> Arra
 			mat = mat.duplicate() as BaseMaterial3D
 			match dye:
 				COAT:
-					_cloth(arrays, mat, target)
+					if not _cloth(arrays, mat, target, binds):
+						return null
 				SKIN, LOCK:
 					var base := Color("cf936c") if dye == SKIN else Color("503025")
 					mat.albedo_color = (target / base.srgb_to_linear()).linear_to_srgb()
@@ -136,7 +181,7 @@ static func _variant(source: ArrayMesh, palette: Dictionary, level: int) -> Arra
 					mat.albedo_color = target.linear_to_srgb()
 			found += 1
 		elif level > 0 and label == "ST_Crowd cloth":
-			if not _crowd(arrays, palette):
+			if not _crowd(arrays, palette, binds):
 				return null
 			found += 1
 		mesh.add_surface_from_arrays(source.surface_get_primitive_type(i), arrays)
@@ -144,6 +189,7 @@ static func _variant(source: ArrayMesh, palette: Dictionary, level: int) -> Arra
 		mesh.surface_set_name(i, label)
 	if found != (DYES.size() if level == 0 else 1):
 		return null
+	mesh.shadow_mesh = source.shadow_mesh
 	return mesh
 
 

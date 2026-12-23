@@ -18,9 +18,19 @@ Pick **Career** to start with 750 credits or **Free Play** to experiment with a 
 
 **The loop:** walk out of the public Pilot Bay → sit in a link pod → build your bot in the mech bay → link in to Rustfield → fight, loot buildings and containers, strip wrecks, haul crates → extract before the raid clock closes the exits (or lose the haul) → unplug and walk the hub: crack crates at the Pilot Bay crate counter, sell parts and valuables at Gearhead's on Vendor Row → spend Credits on parts, Ring fights, the casino and the arcade, and earn Fame, a rank you keep.
 
-| Pilot Bay | Inspect mode | Rustfield drone view |
+| Pilot Bay | New 3D robot parts | Rustfield drop pad |
 |---|---|---|
-| ![Pilot](docs/screenshots/foundry-pilot.jpg) | ![Light Frame](docs/screenshots/foundry-inspect.jpg) | ![Rustfield](docs/screenshots/foundry-yard.jpg) |
+| ![Pilot Bay](docs/release-notes/2026-12-23b/pilot-bay.jpg) | ![New robot models](docs/release-notes/2026-12-23/new-robot-models.jpg) | ![Rustfield](docs/release-notes/2026-12-23c/rustfield-drop.jpg) |
+
+## What's new in the latest build
+
+Every playtest build has player-facing notes with screenshots in [docs/release-notes/](docs/release-notes/). The three most recent (Dec 23):
+
+- **New part models** ([notes](docs/release-notes/2026-12-23/NOTES.md)): all 240 catalog parts are now real 3D models (legs, wheels, treads and weapons animate from rig data), plus weapon effects (pierce, chain, shred, EMP), robot fixes and a 50-bot cap on the big maps.
+- **Lag fixes** ([notes](docs/release-notes/2026-12-23b/NOTES.md)): faster hub load, the Pilot Bay culls what you can't see, and the raid HUD and minimap only redraw when something changes.
+- **Art and display** ([notes](docs/release-notes/2026-12-23c/NOTES.md)): five redesigned parts, more detail in the Rustfield yard, new pilot, technician and mechanic characters in the Plaza, and display settings (resolution, FXAA or SMAA).
+
+![Pilots and a mechanic in the Plaza](docs/release-notes/2026-12-23c/plaza-pilots.jpg)
 
 ## First steps
 
@@ -110,9 +120,9 @@ Finding your way: the **Plaza directory** board on the Base's east wall, right o
 
 | Base | Plaza |
 |---|---|
-| ![Base](docs/screenshots/hub-base.png) | ![Plaza](docs/screenshots/hub-plaza.png) |
-| ![Casino](docs/screenshots/hub-casino.png) | ![Arena](docs/screenshots/hub-arena.png) |
-| ![Vendor Row](docs/screenshots/hub-vendors.png) | ![Arcade](docs/screenshots/hub-arcade.png) |
+| ![Base](docs/screenshots/hub-base.png) | ![Plaza](docs/release-notes/2026-12-23b/hub-plaza.jpg) |
+| ![Casino](docs/screenshots/hub-casino.png) | ![The Ring](docs/release-notes/2026-12-23b/the-ring.jpg) |
+| ![Market Street](docs/release-notes/2026-12-23b/market-street.jpg) | ![Arcade](docs/screenshots/hub-arcade.png) |
 
 | Place | What you can do |
 |---|---|
@@ -128,23 +138,27 @@ Hub controls: **WASD** walk, **Shift** run, **mouse** look, **E** use, **Esc** c
 
 All gambling uses Chips bought with in-game Credits. A new pilot on the Real economy profile starts with 750 Credits. Hub progress (look, Credits, Chips, Fame, home base) saves to `user://scrapline_hub.json`, separate from the raid save.
 
+### Graphics and display
+
+Settings (Esc) has four graphics presets: **Low, Medium (the default), High and Ultra**. Heavy effects such as bounce light, volumetric fog and the best shadows are Ultra only, and the game quietly lowers the preset if the frame rate stays low and you did not pick it. You can also pick a **resolution** and **FXAA or SMAA** edge smoothing. Part models, the Plaza crowd and the Rustfield yard are covered in the [latest release notes](docs/release-notes/2026-12-23c/NOTES.md).
+
 ### Robot builder (the garage)
 
-The garage is a full mech bay: 89 parts across 6 slots (chassis, locomotion, two arms, core and an AI chip), unique parts with condition, fusion stars and refine levels, 8 part families with 2, 3 and 4-piece set bonuses, a workshop (repair, fuse, refine, break down, fabricate, research) and a companion bot you program with IF/THEN logic chips. Design and interfaces: [docs/robot-builder.md](docs/robot-builder.md).
+The garage is a full mech bay: 240 parts across 6 slots, each a real 3D model, (chassis, locomotion, two arms, core and an AI chip), unique parts with condition, fusion stars and refine levels, 8 part families with 2, 3 and 4-piece set bonuses, a workshop (repair, fuse, refine, break down, fabricate, research) and a companion bot you program with IF/THEN logic chips. Design and interfaces: [docs/robot-builder.md](docs/robot-builder.md).
 
 ### Deployment: Rustfield
 
 **LINK IN** now drops you into the full Rustfield deployment (`scripts/deploy/`). The original small Outer Yard is still in the code as `yard_classic` and is what `tests/smoke_test.tscn` runs.
 
-| Spawn | Red Yard gate (dust storm) | Tactical map (M) |
+| Rustfield yard | Red Yard gate (dust storm) | Tactical map (M) |
 |---|---|---|
-| ![Spawn](docs/screenshots/deploy-spawn.png) | ![Gate](docs/screenshots/deploy-gate.png) | ![Map](docs/screenshots/deploy-fullmap.png) |
+| ![Rustfield yard](docs/release-notes/2026-12-23c/rustfield-yard.jpg) | ![Gate](docs/screenshots/deploy-gate.png) | ![Map](docs/screenshots/deploy-fullmap.png) |
 
 **What's in a run**
 
 - **A 480 x 480 m map** with 8 districts (Rust Town, Container Port, Scrap Hills, Old Foundry, Pike Street, and in the Red Yard: Vault Works, Redline Row, Crusher Heap), roads, cranes, smokestacks and 44 buildings you can drive into. A building's roof hides while you're inside.
 - **Two zones.** The south is the Outer Yard (PvE). The north third is the **Red Yard** (PvP zone), walled off with 3 gates. Its gates are **one way**: hold **E** at a gate to unseal it (a sign and a banner warn you first), and it seals behind you. Once inside, the only way out is a Red Yard lift.
-- **53 rogue bots** in squads that patrol between districts. Red Yard bots are elites, and a **Vault Warden boss** guards Vault Works. Bots far from you sleep to save CPU.
+- **Up to 50 rogue bots at a time** (a cap on the big maps) in squads that patrol between districts. Red Yard bots are elites, and a **Vault Warden boss** guards Vault Works. Bots far from you sleep to save CPU.
 - **AI rival pilots** stand in for other players in the Red Yard until online play exists. They link in over time, loot wrecks and containers, call in extracts, ambush your extract, and fight rogue bots and each other. Their wreck holds their parts and everything they carried. Even rank-1 rivals run Standard-tier builds, and some are Jackpot carriers (gold glint) whose wreck holds a Refined-or-better part under a gold beacon.
 - **Alert level.** Gunfire, kills and extract flares raise it. At 40%, 70% and 95% reinforcement waves arrive.
 - **Raid clock.** Every raid lasts 30 minutes. The three Outer Yard beacons close for good at 20, 15 and 10 minutes left, in a random order each run, each with a 60 s warning (banner, amber beam, flashing HUD pip). With all three dark, only Red Yard lifts can extract: go through a gate. At 2:00 the link starts failing, and at 0:00 it is severed (the zone's death rule applies). Tune it under `raid_clock` in `data/maps.json`.
@@ -234,7 +248,7 @@ Red Yard elites put up a Bulwark when hurt, the Vault Warden pulses you when you
 
 ### Loot
 
-- **Six rarity tiers** (Junk, Scrap, Standard, Refined, Legendary, Mystic) with rarity-coloured pickups. Higher tiers roll **affixes** that modify a part's stats, and each part instance keeps its own condition and affixes.
+- **Seven rarity tiers** (Junk grey, Scrap white, Standard green, Refined blue, Elite purple, Legendary orange, Mystic red) with rarity-coloured pickups. Higher tiers roll **affixes** that modify a part's stats, and each part instance keeps its own condition and affixes.
 - **Searchable containers** across the map: duffel bags, field packs, cardboard boxes, supply crates, toolboxes, lockers, server racks, wall safes and scrap heaps. Tap E to open one (it raises the alert level); the loot window then searches its contents one item at a time, rarer items taking longer. Nothing ever spills on the ground: what doesn't fit in your bag stays inside to take later.
 - **Locked crates** come in five rarities: Rust (green), Steel (blue), Cipher (purple), Encrypted (orange) and Null (red). They sit in guarded spots. Carrying one slows you down and takes up an arm. Drop it with **G** to fight. Extract with it, then have it cracked at the **Pilot Bay crate counter** (any tier, for a fee; the fee drops a lot if you carry the tool for that tier) or, once you own a home, at your **Workbench** for free with your own tool of the same tier (Pry Bar for Rust, Arc Cutter for Steel, Cipher Spike for Cipher, Codebreaker for Encrypted, Null Key for Null; a tool never opens a crate of another tier).
 - **Wreck pockets:** destroyed bots can carry bonus parts and valuables on top of their own parts.

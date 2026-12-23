@@ -31,6 +31,7 @@ Usage is limited and has been burned before by wide parallel runs. Be economical
 - **The reviewer stays idle while any build thread is running.** A batch starts only when every build thread has finished (or the project owner says go). One PR being reported ready is not a reason to start.
 - **Each piece of work has exactly one owner thread.** When work moves to a new thread, the old owner confirms it has stopped before the new one starts, so two threads never build the same thing.
 - **Name PRs and merge commits in plain words.** A PR title says what is in it ("New part models, robot fixes and 50-bot cap"), never a thread id or branch name. When merging, set the merge commit title to that same text so `main` history doesn't read "Merge pull request #N from <branch>". Use a descriptive branch name when the session may push one, and never rename or delete a branch an open PR uses.
+- **README follows every graphics build.** Whenever a playtest build changes graphics or visible content, update `README.md` in the same batch: swap pictures that show the old look for the newest release-note screenshots (reference them from `docs/release-notes/<date>/`), refresh the "What's new in the latest build" section and any stale numbers. Keep the Quick Playtest download link and steps.
 - Keep a backlog of deferred items. Never silently drop an unfinished item. When you ship one, update the backlog entry.
 - When a result says what changed, say it in plain player terms first, then the technical detail.
 

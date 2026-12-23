@@ -50,6 +50,14 @@ class PlaytestTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 tool.overlays(trees)
 
+    def test_only_rustfield_can_supply_the_palette_script_and_shader(self):
+        palette = {"scripts/deploy/rustfield_palette." + suffix: "new"
+                   for suffix in ("gd", "gd.uid", "gdshader", "gdshader.uid")}
+        self.assertEqual(tool.overlays([{}, palette, {}])[1], sorted(palette))
+        for trees in ([{}, {}, palette], [{}, {**palette, "scripts/deploy/other.gdshader": "new"}, {}]):
+            with self.assertRaises(ValueError):
+                tool.overlays(trees)
+
     def test_protect_destination_and_projects(self):
         for path in (*self.sources, self.models, tool.HERE):
             with self.assertRaises(ValueError):

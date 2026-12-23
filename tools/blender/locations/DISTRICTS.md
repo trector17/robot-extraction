@@ -43,6 +43,7 @@ Ship `Rustfield Districts.exe` with `Models/rustfield` and `Hub Districts.exe` w
 | Tour | K starts from the selected area. Each six-second move joins the first two marks, then cuts to the next area. Press K again or move to take control. |
 | Inspect a pose | P pauses or resumes the tour or hub animation. In a tour, Left/Right step at 24 fps and Home rewinds this shot. |
 | Compare artwork | Space holds the camera and clock while showing the original location. Press it again to resume with additions. |
+| Rustfield paint | Press C or click the palette button to cycle District, Oxide, Sand, Slate, Sage and Source. The selection survives camera moves and quality changes. Pause a tour with P to compare a still frame. |
 | Light | T changes day and night. V toggles the study lights. Rustfield uses a faint warm fill with very little shine. The hub keeps its warm key and cool rim. Rim lights are High and Ultra only. All study lights disappear in the original view. |
 | Detail | L cycles Auto, Full, Middle and Far. Auto uses the host's per-model visibility ranges. Fixed levels retain each placement's outer culling distance. |
 | Display | The graphics dropdown selects quality, Native through 4K and edge smoothing. A quality change reloads the world and restores the camera. F toggles fullscreen. |
@@ -50,6 +51,12 @@ Ship `Rustfield Districts.exe` with `Models/rustfield` and `Hub Districts.exe` w
 | Clean view | H hides or restores the controls. Esc exits. |
 
 The lower readout counts **installed** additions for that area, including copies in instanced batches. Model count means distinct model stems. Auto shows the full-detail count for reference. A detail lock shows the selected tier’s count. The frame sampler covers the entire rendered frame, including the original world, UI and extra passes. It measures intervals between draw callbacks. It cannot separate CPU and GPU time.
+
+## Rustfield palettes
+
+**District** starts with the authored choices for each area. To try your tracker selections, put its exported `Rustfield-Palettes.json` beside the Windows preview EXEs and relaunch. Choose District to see those choices again after trying a single finish across the map. **Source** shows the weathered Blender materials without recoloring. Space shows the older world without the proposed models.
+
+For a viewer or capture, add `--rustfield-palette=oxide` after Godot's `--` separator. The accepted IDs are `district` (default), `oxide`, `sand`, `slate`, `sage` and `source`. For an editor test, pass `--rustfield-palette-file=/absolute/path/Rustfield-Palettes.json` to supply a tracker file. The file path stays out of capture metadata. The hub and older Rustfield hosts have no palette button. Older hosts still run without palette options.
 
 ## Matched captures
 
@@ -70,9 +77,12 @@ Rustfield starts by day with the game's own lighting. The hub starts at night wi
 | `stills` | One clean PNG per selected mark at `--seconds=0` by default. |
 | `ui` | Same camera marks with the review controls visible. |
 | `plates` | Matched `-before`, `-art` and `-lit` PNGs for original, additions under game lighting and additions with study lights. This sequence always uses all three states regardless of the starting light setting. |
+| `palettes` | Rustfield only. Capture all six palettes at each mark with the same time, camera and lighting. Defaults to game lighting. Use `--study-light` for an illuminated set. Omit `--original`. |
 | `levels` | Each camera with the full, middle and far geometry locked in turn. |
 | `motion` | Numbered PNGs at 24 fps, 144 frames per district. Omit `--view`. |
 | `samples` | The same path at `--samples=5` evenly spaced poses by default. Choose 2–144. |
+
+For example, replace the plate session in the command above with `--session=palettes --dest=/tmp/port-colors` for six matched files from `container_port-01-district.png` through `container_port-01-source.png`. Omit both `--area` and `--view` for every mark. In every session, frames showing the recolorable Rustfield additions include their `palette` ID in `districts.json`.
 
 `districts.json` accompanies the images. Each frame records its global camera position, forward and up vectors and vertical field of view in degrees. Each inventory row lists the three tier totals in full, middle and far order. Surfaces count mesh sections per placement group, including one submission group for a MultiMesh. The per-frame viewport counters cover all visible and shadow submissions in the scene where the renderer reports them. They are separate from the installed inventory. Compare real hardware and matched images before changing game defaults.
 

@@ -10,8 +10,10 @@ func _begin() -> void:
 	if not OS.has_feature("editor") or DisplayServer.get_name() == "headless":
 		return _fail("Use the district editor stage with an off-screen display.")
 	var session := String(args.get("session", "stills"))
-	if session not in ["stills", "plates", "ui", "levels", "motion", "samples"]:
-		return _fail("Choose stills, plates, ui, levels, motion or samples.")
+	if session not in ["stills", "plates", "palettes", "ui", "levels", "motion", "samples"]:
+		return _fail("Choose stills, plates, palettes, ui, levels, motion or samples.")
+	if session == "palettes" and (palette_ids.is_empty() or args.has("original")):
+		return _fail("Palette comparisons need a Rustfield host with palettes and proposed artwork.")
 	var sequence := session in ["motion", "samples"]
 	var count := int(args.get("samples", 5)) if session == "samples" else FRAMES
 	if count < 2 or count > FRAMES or (sequence and args.has("view")):
@@ -56,6 +58,12 @@ func _begin() -> void:
 					_compare(mode != "before")
 					if not await _save(name_part + "-" + mode, 3):
 						return _fail("Could not save matched district plates.")
+			elif session == "palettes":
+				for id in palette_ids:
+					if not _select_palette(id):
+						return _fail("Could not apply Rustfield palette " + id)
+					if not await _save(name_part + "-" + id, 3):
+						return _fail("Could not save matched Rustfield palettes.")
 			elif session == "levels":
 				for tier in range(1, Assets.MODES.size()):
 					assets.select(tier)
@@ -86,6 +94,8 @@ func _save(stem: String, settle: int) -> bool:
 	var data := {"file": stem + ".png", "area": host.areas[index].id, "seconds": clock,
 		"art": proposed, "local_lights": lights.visible, "detail": Assets.MODES[assets.mode],
 		"width": image.get_width(), "height": image.get_height()}
+	if proposed and not palette.is_empty():
+		data.palette = palette
 	var pose := camera.global_transform
 	data.camera = {"origin": _xyz(pose.origin), "forward": _xyz(-pose.basis.z), "up": _xyz(pose.basis.y), "fov": camera.fov}
 	var calls := Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME

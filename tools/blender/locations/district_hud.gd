@@ -84,7 +84,7 @@ func _button(row: HBoxContainer, key: Key, label: String, explanation: String = 
 	button.pressed.connect(action.emit.bind(key))
 
 
-func setup(areas: Array) -> void:
+func setup(areas: Array, has_palettes: bool) -> void:
 	add_child(_root)
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -119,6 +119,9 @@ func setup(areas: Array) -> void:
 	_button(views, KEY_K, "K   Tour", "Start a continuous tour here, or leave it at this frame")
 	_button(views, KEY_P, "")
 	var tools := _panel(true, true)
+	if has_palettes:
+		_button(tools, KEY_C, "", "Cycle Rustfield paint palettes. Source shows the unmodified models.")
+		buttons[KEY_C].custom_minimum_size.x = 176
 	_button(tools, KEY_L, "", "Cycle distance settings for the proposed artwork")
 	_button(tools, KEY_M, "M   Stats", "Measure the whole frame, including the original scene")
 	_button(tools, KEY_H, "H   Hide")
@@ -160,6 +163,8 @@ func refresh(viewer: Node) -> void:
 	buttons[KEY_SPACE].text = "Space   " + ("Proposed" if viewer.proposed else "Original")
 	buttons[KEY_T].text = "T   " + ("Night" if viewer.night else "Day")
 	buttons[KEY_V].text = "V   Lights " + ("on" if viewer.lights.visible else "off")
+	if buttons.has(KEY_C):
+		buttons[KEY_C].text = "C   Palette   " + viewer.palette.capitalize()
 	buttons[KEY_P].visible = viewer.touring or viewer.host.has_method("seek")
 	buttons[KEY_P].text = "P   Play" if viewer.paused else "P   Pause"
 	buttons[KEY_L].text = "L   " + viewer.assets.MODES[viewer.assets.mode].capitalize()
@@ -179,7 +184,7 @@ func refresh(viewer: Node) -> void:
 		selected.append(KEY_M)
 	for key in buttons:
 		var b: Button = buttons[key]
-		b.disabled = (key in [KEY_V, KEY_L, KEY_K, KEY_P] and not viewer.proposed) or (key == KEY_V and not stats.placements)
+		b.disabled = (key in [KEY_V, KEY_C, KEY_L, KEY_K, KEY_P] and not viewer.proposed) or (key == KEY_V and not stats.placements)
 		var tint := AMBER if key in selected else Color("24343f")
 		if key == KEY_SPACE:
 			tint = MINT if viewer.proposed else PAPER

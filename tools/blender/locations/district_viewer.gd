@@ -13,6 +13,8 @@ var site := ""
 var args := {}
 var models: String
 var missing := PackedStringArray()
+var palette_ids := PackedStringArray()
+var palette := ""
 var host: Variant
 var camera: Camera3D
 var assets: Assets
@@ -134,6 +136,13 @@ func _load() -> void:
 	camera = host.camera
 	if not camera or host.areas.size() != SITES[site]:
 		return _fail("The host has an incomplete district list or no camera.")
+	if site == "rustfield" and host.has_method("palette_ids") and host.has_method("set_palette"):
+		palette_ids = host.palette_ids()
+		var chosen := String(args.get("rustfield-palette", "district")) if initial else palette
+		if not _select_palette(chosen):
+			return _fail("Choose --rustfield-palette from " + ", ".join(palette_ids) + ".")
+	elif args.has("rustfield-palette") or args.has("rustfield-palette-file"):
+		return _fail("This host does not support Rustfield palettes.")
 	camera.make_current()
 	assets = Assets.new()
 	var pool: bool = site == "hub" and not (host.has_method("shares_textures") and host.shares_textures())
@@ -152,7 +161,7 @@ func _load() -> void:
 	if initial:
 		hud = DistrictHud.new()
 		add_child(hud)
-		hud.setup(host.areas)
+		hud.setup(host.areas, not palette_ids.is_empty())
 		hud.action.connect(_key)
 		hud.jump.connect(_jump)
 		hud.quality_changed.connect(_reload)
@@ -200,6 +209,13 @@ func _find(id: String) -> int:
 func _refresh() -> void:
 	hud.refresh(self)
 	hud.meter.restart()
+
+
+func _select_palette(id: String) -> bool:
+	if id not in palette_ids or not host.set_palette(id):
+		return false
+	palette = id
+	return true
 
 
 func _frame_lights() -> void:
@@ -298,6 +314,12 @@ func _key(key: Key) -> void:
 		KEY_V:
 			lit = not lit
 			_frame_lights()
+		KEY_C:
+			if palette_ids.is_empty():
+				return
+			var next := (palette_ids.find(palette) + 1) % palette_ids.size()
+			if not _select_palette(palette_ids[next]):
+				return _fail("Could not apply Rustfield palette " + palette_ids[next])
 		KEY_L: assets.select((assets.mode + 1) % Assets.MODES.size())
 		KEY_K:
 			if touring:
@@ -382,6 +404,8 @@ func _verify() -> void:
 	var initial_lighting := lit
 	_compare(true)
 	_refresh()
+	if hud.buttons.has(KEY_C) != (not palette_ids.is_empty()):
+		return _fail("Unexpected palette controls")
 	for i in host.areas.size():
 		_jump(i)
 		var area: Dictionary = host.areas[i]
@@ -403,6 +427,20 @@ func _verify() -> void:
 		_advance(SPAN / 2.0)
 		var mid := camera.global_transform
 		var elapsed := clock
+		if i == 0 and not palette_ids.is_empty():
+			var lens := camera.fov
+			var first := palette_ids.find(palette)
+			for step in palette_ids.size():
+				if step == 0:
+					hud.buttons[KEY_C].pressed.emit()
+				else:
+					_key(KEY_C)
+				var expected := palette_ids[(first + step + 1) % palette_ids.size()]
+				if palette != expected or not hud.buttons[KEY_C].text.ends_with(expected.capitalize()) or not hud.fits():
+					return _fail("Could not select or display Rustfield palette " + expected)
+				if camera.global_transform != mid or camera.fov != lens or clock != elapsed or not touring:
+					return _fail("Palette changed the tour, camera or clock")
+			print("DISTRICT_PALETTES_OK ", palette, " ", ", ".join(palette_ids))
 		_key(KEY_SPACE)
 		_advance(1.0)
 		if proposed or lights.visible or clock != elapsed or camera.global_transform != mid \

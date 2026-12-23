@@ -1,0 +1,180 @@
+# Review the artwork in Rustfield and Pilot Bay
+
+These tools combine one location checkout with the rendering controls and
+review scripts from this checkout in a **temporary project**. The viewer uses
+the original location code, including the Rustfield generator or the Pilot
+Bay module. The locations are frozen for visual inspection. No gameplay scene
+loads the GLBs and no raid or live hub session is started.
+
+## Inputs
+
+Use the same game revision for the three graphics drafts. The renderer
+checkout supplies this directory, the settings, graphics menu, bug report,
+post-processing, night sky and surface material scripts listed in `build_viewer.py`,
+plus the optional lighting, effects, frame sampling and resource helpers. Each location
+checkout supplies a committed snapshot of its own project, scripts, scenes,
+art, data and the listed test scenes. There is no branch merge. Build from a
+clean rendering checkout to reproduce the same result.
+
+Generate the models using the Blender guides in the Rustfield and hub
+checkouts. Use [review.py](../README.md) to make self-contained exports.
+Supply a flat external directory with three files for each model. For
+example, the pilot needs `pilot.glb`, `pilot_lod1.glb` and `pilot_lod2.glb`.
+Keep matching pivots, action names and clip lengths at all three levels.
+For the port, copy the RGBA `apron.png` mask from the ground generator too.
+
+| Site | Location | Model stems |
+| --- | --- | --- |
+| Rustfield | Container Port | yard_lift, salvage_pallet, freight, breakers_heap, dock_weeds |
+| Rustfield | Old Foundry | yard_wreck, pipe_skid |
+| Rustfield | Pump house | foundry_annex |
+| Hub | Pilot Bay relay | shift_tech, relay_bench |
+| Hub | Power service | grid_mechanic, charge_post |
+| Hub | Pilot | pilot |
+| Hub | Bay walk | Reuses all five hub models |
+
+The extended hub build also needs the colour study in
+`tests/visual/pilot_appearance.gd` from the hub checkout. Choose a checkout
+that includes this helper and its Godot UID.
+
+## Make a private Windows review
+
+Use Godot 4.8 standard with its corresponding export templates, Git and
+Python 3.10 or newer. Run in the rendering checkout. The site checkouts
+are sibling directories in this example. Choose an output folder outside
+all Godot projects. Existing viewers and model directories are protected
+against replacement. The exporter writes the first site, then adds the
+second under its own name. No release preset, source project, playtest
+archive or release page is modified.
+
+```sh
+tools=tools/blender/locations
+models=/tmp/scrapline-models
+out=/tmp/scrapline-viewer
+python3 "$tools/build_viewer.py" --site rustfield --source ../rustfield --extended --models "$models" --out "$out"
+python3 "$tools/build_viewer.py" --site hub --source ../hub --extended --models "$models" --out "$out"
+(cd "$tools" && python3 -m unittest test_build_viewer.py)
+```
+
+Without `--extended`, each viewer includes only its first location and the
+original three port models or two relay models. The optional Linux target
+uses `--platform Linux` in a separate output folder. For distribution, include
+Godot's license, third-party notices and the font license from
+`art/barlow/OFL.txt`. Keep both model folders beside the executables, with
+their own `Textures` directory intact. The packer copies identical image
+payloads once per site.
+
+The private review has separate location-specific user directories. It uses
+the project's normal startup code in those directories. The main viewer
+never needs a player save. Windows verification from the output directory
+can be run in PowerShell.
+
+```powershell
+& '.\Rustfield.exe' --headless --audio-driver Dummy -- --verify
+& '.\Pilot Bay.exe' --headless --audio-driver Dummy -- --verify
+```
+
+Look for `FIELD_REVIEW_OK` with the correct site name and a zero process exit
+code. The check opens each scene, cycles all cameras and levels, compares
+original and proposed visibility, tests display controls, resets moved
+cameras and samples motion where available. Headless checks do not exercise
+the GPU. Also inspect the off-screen output before distributing a build.
+
+## Controls
+
+| Input | Action |
+| --- | --- |
+| Location name, F1–F4 or Tab | Jump to a location or advance to the next one. Rustfield has three locations. The hub has four. |
+| 1–5 | Change camera. The robot shot holds a fixed shoulder offset. The pilot views at the two stations show the current avatar. |
+| Space | Compare the staged original and the proposal at the same camera position. The bay walk freezes when the original is shown. |
+| Graphics menu | Change quality, resolution or screen-space edge smoothing. The label shows the 3D pixel dimensions. Changing quality reloads the scene. |
+| V | Switch the proposed environment lighting on or off. |
+| T | Switch Rustfield between 15:15 and 17:45 or toggle the hub's local lamps. |
+| G, X | Hide the port apron treatment or run the Old Foundry effects loop. Each is available only at its location. |
+| L | Cycle full, adaptive, middle and far detail. Adaptive uses 12 m and 32 m with a 0.5 m margin in each direction. |
+| Y | In Pilot or Bay walk, cycle orange, navy, moss and bone. The three additional looks use the character creator's skin, hair and jacket colours. |
+| C, P | Change the individual character's clip or pause and resume. P replays a finished crossing and also pauses active foundry effects. Camera 4 starts the mechanic's rounds. |
+| Left, Right, Home | Pause and step the visible action by 1/24 second, or rewind. |
+| M | Show or close the frame sample panel. |
+| Right-drag, wheel | Look around or adjust the field of view. |
+| WASD, Q/E, Shift | Fly relative to the camera, move down or up and hold Shift to go faster. |
+| R, H, F, Esc | Reset the camera, hide controls, toggle fullscreen or exit. |
+
+Use a trailing `-- --gfx=medium` for a less demanding startup preset.
+`--location=port`, `foundry`, `annex`, `relay`, `grid`, `pilot` and `route`
+select individual locations in their corresponding viewer.
+
+### Measure on the target machine
+
+Select the desired resolution, preset, camera and detail level, then press
+**M**. The panel waits two seconds for warm-up, records at least eight
+seconds of complete frame intervals and holds the result. Press **M** to
+close the result, then press it again for a fresh run. Avoid changing
+settings while the sample is running. A location swap discards the panel.
+
+The rate and median (P50) and 95th percentile (P95) measure wall time
+between completed draw callbacks. They include CPU work, VSync, frame caps
+and stalls. The panel suppresses percentiles for fewer than 20 intervals.
+Draw calls, objects and primitives are renderer averages including UI and
+additional passes. Profiling a live raid, measuring GPU time and estimating
+streamed texture residency require separate tests.
+
+## Reproduce matched frames
+
+Prepare a fresh editor copy. The capture script is only installed in this
+copy. For a first-location-only export, use `--first-only`. The main viewer
+uses a separate directory for each site's local state. For concurrent
+captures give each process a separate `XDG_DATA_HOME`.
+
+```sh
+stage=/tmp/scrapline-frames
+export XDG_DATA_HOME="$(mktemp -d)"
+python3 tools/blender/locations/prepare_capture.py --site rustfield --source ../rustfield --out "$stage"
+godot --headless --path "$stage/game" --import
+godot --headless --path "$stage/game" -- --models=/tmp/scrapline-models --verify
+xvfb-run -a -s "-screen 0 1920x1080x24" godot --path "$stage/game" --audio-driver Dummy \
+  --windowed --resolution 1920x1080 --rendering-driver vulkan res://review/capture.tscn -- \
+  --gfx=high --models=/tmp/scrapline-models --location=foundry --session=plates --dest=/tmp/foundry-stills
+```
+
+Use a fresh or empty directory for each session. For the hub repeat with a
+different staging directory, `--site hub` and the hub source checkout.
+
+| Session | Result |
+| --- | --- |
+| `plates` | Matched original, models with base lighting, and tuned views. The port adds a bare apron, the service yard an effects frame, and the hub a pass without local task lamps. Use `--focus=hero,detail` to select cameras. |
+| `levels` | Full, middle and far from the first two cameras. Use `--focus` to override the cameras. |
+| `stills` | Tuned views at the requested resolution. Use `--focus` to select cameras and `--smaa` to turn on screen-space smoothing. |
+| `palettes` | Navy, moss and bone on the pilot, under the same lights and at the same time as `stills`. Requires Pilot or Bay walk. |
+| `ui` | Each camera with viewer controls visible. Use `--focus` to select cameras. |
+| `meter` | Wait for a frame report and save the controls and result on the first camera or each selected by `--focus`. |
+| `effects` | Only the Old Foundry effects pass at 2.22 seconds. |
+| `samples` | Evenly spaced frames along the camera take. Use `--samples=12` for twelve. |
+| `motion` | A numbered PNG sequence at 24 fps, one explicit pose and camera transform per frame. |
+
+The port, service yard and radio takes each run for six seconds. The pump
+house runs for nine seconds, the inspection for 9.25 seconds, the pilot
+close-up for eight seconds and the walk for 14 seconds. Encode a take
+outside the project with a tool such as FFmpeg.
+
+```sh
+ffmpeg -framerate 24 -i /tmp/foundry-motion/%04d.png -c:v libx264 -crf 16 -pix_fmt yuv420p -movflags +faststart /tmp/foundry.mp4
+```
+
+## Interpretation
+
+The original pass is the same location draft with the review group hidden.
+The pilot portrait swaps the current avatar and the study on the same mark
+under the same queue lamps. In the two workstation studies the task lamps
+belong to the new equipment. Compare the separate ambient-only pass to
+isolate their contribution. The night sky module is in its settled indoor
+state. In the bay walk, the extra actors and their workstations toggle
+together with the proposed pilot.
+
+The viewer retains all levels for quick comparisons and seeks alternate
+animation players to the same clock. It measures neither streamed residency
+nor frame time in a live deployment. The route uses the authored stride on
+a fixed curve. Free cameras can pass through uncollidable artwork. Review
+procedural placement, collision, AI, saved appearances, animation transitions
+and target GPU budgets separately before a wider rollout. The palette
+study keeps one body, outfit and hairstyle and never reads a player profile.

@@ -139,3 +139,10 @@ Check for `OK` from `attach` before sampling. It parents the effect to `ServiceY
 Two shadowless MultiMesh batches share one generated noise texture for the clouds and one tapered mesh for the fragments. Low, Medium, High and Ultra allow 8, 14, 23 and 31 fragments respectively. Low skips landing dust. In the 896×504 Forward+ High review, the 2.24 s hero frame added two draw calls and 402 primitives. These counts do not measure GPU time or transparent overdraw.
 
 The motion assumes fixed model transforms and a level apron at local Y = 0. It has no gameplay, damage or collision hooks. Recreate the effect after changing the preset or moving the props. Check the full cycle across all presets without external models with `godot --headless --path . res://tests/foundry_fx_test.tscn`.
+
+## Compare the art at the game locations
+
+The [location viewer and capture guide](../tools/blender/locations/README.md)
+covers the generated Container Port, both Old Foundry studies, the Pilot Bay
+stations, the pilot comparison and the combined character walk. It includes
+the model list, controls, matched lighting passes and output checks.

@@ -64,3 +64,31 @@ These are scripted approaches at one location. They do not establish a
 path from spawn, model traffic, test every steering input or make the
 drone safe inside. The Siege lacks the measured steering margin to enter.
 No raid loads this scene, changes collision or switches the player's camera.
+
+## Following the robot through both doors
+
+Add `--chase` to the user arguments and select a fresh JSON file. This
+separate run tests the same 20 combinations with an authored drone shot.
+
+```sh
+nice -n 12 godot --headless --single-threaded-scene --path . --fixed-fps 60 res://tests/visual/pump_house_drive.tscn -- --models="$models" --out="$work/chase.json" --chase
+```
+
+On approach the shot tilts up, narrows the shoulder offset to 1 cm and
+shortens the spring to 4.6 m. It brings the lens to 3.32 m above grade.
+The standard spring, world clamp, camera orientation and arm aiming
+remain active. The rig stays centred as the robot exits because the lens
+can still be under the roof. This is a camera track for the straight
+crossing. It assumes the two recorded headings with up to 5° error.
+
+All 20 runs stayed in drone view. The largest step was 9.51 cm or less.
+The starter on the centre line peaked at 9.19 cm going forward. Each
+run also checks these three conditions.
+
+- A 90 mm sphere can travel from the previous lens position to the new
+  one without crossing a surface on the world layer.
+- A 20 m centre ray misses the robot's own movement box, expanded by 4 cm.
+- The centre of that box stays inside the camera frustum.
+
+The test does not assess every weapon, speed, zoom, ramp, roof height
+or player-directed camera turn. It makes no changes to normal drone play.

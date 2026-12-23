@@ -4,6 +4,7 @@ extends Node
 
 const Room := preload("res://tests/visual/annex_field_review.gd")
 const Lens := preload("res://scripts/input/pilot_camera.gd")
+const Chase := preload("res://tests/visual/pump_house_chase.gd")
 const RATE := 60
 const TICKS := 480
 const LINE := -0.2
@@ -12,8 +13,10 @@ const EXIT := 7.25
 const PACE := 3.15
 
 # Use the game's wheels, legs, gravity, spring, optics, bob and arm aiming.
-# Replace only the inputs. No mouse capture, combat, loot or pilot inventory.
+# Use scripted input and an optional authored camera track. No mouse capture, combat, loot or pilot inventory.
 class Driver extends PlayerRobot:
+	var chase: Chase
+	var centre := Vector3.ZERO
 	var tick := -30
 	var direction := 1.0
 	var destination := 0.0
@@ -25,11 +28,14 @@ class Driver extends PlayerRobot:
 		set_process_unhandled_input(false)
 		loco_type = String(parts.legs.data.type)
 		loco = _locomotion()
-		pilot_cam = PilotCameraScript.new()
+		pilot_cam = chase if chase else PilotCameraScript.new()
 		add_child(pilot_cam)
 		pilot_cam.setup(self)
 		camera = pilot_cam.camera
 		camera.current = true
+		if chase:
+			chase.prepare(centre, direction)
+			pitch = chase.track()
 		_update_camera_rig(0.0)
 
 	func _physics_process(delta: float) -> void:
@@ -53,6 +59,8 @@ class Driver extends PlayerRobot:
 		var stick := Vector2(local.x / strafe, local.z).limit_length(move_speed()) / move_speed()
 		robot_tick(delta)
 		_move(delta, stick, false)
+		if chase:
+			pitch = chase.track()
 		_update_camera_rig(delta)
 		_aim_arms(delta, get_aim_point())
 		tick += 1
@@ -150,6 +158,22 @@ func _sample(tick: int) -> void:
 	current.drift = maxf(current.drift, absf(p.x - current.lane))
 	if tick > 0:
 		current.largest_step = maxf(current.largest_step, prior.distance_to(eye))
+		if pilot.chase:
+			q.transform = Transform3D(Basis(), prior)
+			q.motion = eye - prior
+			var hit := space.cast_motion(q)
+			if hit.size() > 0 and hit[0] < 1.0:
+				current.sweep_hits += 1
+	if pilot.chase:
+		var dim := pilot.chase.body_size
+		var hull := AABB(Vector3(-0.5 * dim.x, 0, -0.5 * dim.z), dim)
+		var inv := pilot.global_transform.affine_inverse()
+		var local_eye := inv * eye
+		var local_target := inv * (eye - pilot.camera.global_basis.z * 20)
+		if hull.grow(0.04).intersects_segment(local_eye, local_target) != null:
+			current.own_body += 1
+		if not pilot.camera.is_position_in_frustum(centre):
+			current.framing += 1
 	prior = eye
 	current.end_z = p.z
 
@@ -166,6 +190,10 @@ func _drive(chassis: String, feed: String, offset := 0.0, degrees := 0.0, revers
 		loadout.legs = "walker_legs"
 	Lens.drone_view = feed != "headset"
 	pilot = Driver.new()
+	if feed == "chase":
+		current.merge({"sweep_hits": 0, "own_body": 0, "framing": 0})
+		pilot.chase = Chase.new()
+		pilot.centre = room.anchor
 	pilot.setup(loadout, "player", false, {})
 	pilot.position = room.anchor + Vector3(lane, 0.025, EXIT if reverse else ENTRY)
 	pilot.destination = room.anchor.z + finish
@@ -193,6 +221,10 @@ func _drive(chassis: String, feed: String, offset := 0.0, degrees := 0.0, revers
 		# Report drone popping as evidence. It can occur despite a clear lens.
 		if feed != "drone":
 			_check(current.largest_step < (0.7 if feed == "switch" else 0.1), id + " camera jumped")
+		if feed == "chase":
+			_check(current.sweep_hits == 0, id + " lens crossed a surface between ticks")
+			_check(current.own_body == 0, id + " centre ray entered the chassis envelope")
+			_check(current.framing == 0, id + " chassis centre left the view")
 		_check(current.drift < 0.01, id + " drifted sideways")
 	print(id, " ", JSON.stringify(current))
 	cases.append(current)
@@ -201,6 +233,7 @@ func _drive(chassis: String, feed: String, offset := 0.0, degrees := 0.0, revers
 func _run() -> void:
 	var models := ""
 	var out := ""
+	var chase := "--chase" in OS.get_cmdline_user_args()
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--models="):
 			models = arg.trim_prefix("--models=")
@@ -221,7 +254,9 @@ func _run() -> void:
 		get_tree().quit(1)
 		return
 	room.robot.hide()
-	for mode in ["empty", "mesh", "ramp"]:
+	var feed := "chase" if chase else "headset"
+	var profiles := ["ramp"] if chase else ["empty", "mesh", "ramp"]
+	for mode in profiles:
 		_install(mode)
 		await get_tree().physics_frame
 		if profile != "ramp":
@@ -229,14 +264,15 @@ func _run() -> void:
 			continue
 		for chassis in ["starter", "brawler"]:
 			for reverse in [false, true]:
-				await _drive(chassis, "headset", 0.0, 0.0, reverse)
+				await _drive(chassis, feed, 0.0, 0.0, reverse)
 				for x in [-0.1, 0.1]:
 					for yaw in [-5.0, 5.0]:
-						await _drive(chassis, "headset", x, yaw, reverse)
-		await _drive("starter", "drone")
-		await _drive("starter", "switch")
+						await _drive(chassis, feed, x, yaw, reverse)
+		if not chase:
+			await _drive("starter", "drone")
+			await _drive("starter", "switch")
 	Lens.drone_view = drone_before
-	_check(cases.size() == 24, "Missing a case")
+	_check(cases.size() == (20 if chase else 24), "Missing a case")
 	var report := {"seed": Room.MAP_SEED, "physics_hz": RATE, "seconds": float(TICKS) / RATE,
 		"requested_speed": PACE, "lens_radius": contact.radius, "cases": cases, "failures": failures}
 	var output := FileAccess.open(out, FileAccess.WRITE)

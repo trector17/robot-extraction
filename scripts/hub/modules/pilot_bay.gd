@@ -25,8 +25,6 @@ const Z1 := 38.4
 ## y 4.81..6.71, on the south pilaster) plus a 0.3 m margin: no hanger rod or cable here.
 const SIGN_CLEAR := Vector2(29.56, 34.56)
 const WALL_H := 8.2
-## Pieces smaller than this (metres, longest side) cast no shadow inside the bay (ShadowTrim).
-const SHADOW_MIN_M := 0.8
 const DOOR_Z := Vector2(15.5, 25.5)
 const DOOR_H := 6.0
 const POD_Z := 35.6
@@ -123,10 +121,6 @@ func setup(p_hub: Hub) -> void:
 	_build_walkers()
 	_build_sweeper()
 	_build_overlay()
-	# The bay's one shadowed spot and the moon through the roller door only
-	# need the shadows of big shapes; pieces under SHADOW_MIN_M drop theirs
-	# (about 45% fewer shadow draws in the bay, picture unchanged).
-	ShadowTrim.trim(self, SHADOW_MIN_M)
 
 
 # --------------------------------------------------------------- hooks

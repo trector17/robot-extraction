@@ -9,6 +9,8 @@ const HubScript := preload("res://scripts/hub/hub.gd")
 var out_dir := "/tmp/shots-render2/occ"
 var only_views: PackedStringArray = []
 var hub: Node3D
+var shadow_ab := false   # "on1/on2" = old 0.3 m trim, "off" = a hub-wide 0.5 / bay 0.8 trim tried and dropped (it removed shadows under characters) (occlusion stays on)
+var orig_cast := {}
 
 func _ready() -> void:
 	_run.call_deferred()
@@ -27,6 +29,7 @@ func _run() -> void:
 		if a.begins_with("--dir="): out_dir = a.trim_prefix("--dir=")
 		elif a.begins_with("--views="): only_views = a.trim_prefix("--views=").split(",")
 		elif a.begins_with("--shadowmin="): ShadowTrim.force_min = float(a.trim_prefix("--shadowmin="))   # A/B: 0.3 = the old trim everywhere
+		elif a == "--shadowab": shadow_ab = true; ShadowTrim.force_min = 0.3
 		elif a.begins_with("--gfx="): PostFX.set_quality(a.trim_prefix("--gfx="), false)
 	GameState.save_path = "user://occ_save.json"
 	HubState.save_path = "user://occ_hub.json"
@@ -77,6 +80,9 @@ func _run() -> void:
 	]
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	var vp := get_viewport()
+	if shadow_ab:
+		ShadowTrim.force_min = 0.0
+		for g in hub.find_children("*", "GeometryInstance3D", true, false): orig_cast[g] = (g as GeometryInstance3D).cast_shadow
 	for v in views:
 		if not only_views.is_empty() and not (v[0] in only_views): continue
 		pilot.global_position = v[1]
@@ -89,11 +95,20 @@ func _run() -> void:
 		await _frames(3)
 		get_tree().paused = true
 		vp.use_occlusion_culling = true
-		await _grab("%s/%s_on1.png" % [out_dir, v[0]])
-		vp.use_occlusion_culling = false
-		await _grab("%s/%s_off.png" % [out_dir, v[0]])
-		vp.use_occlusion_culling = true
-		await _grab("%s/%s_on2.png" % [out_dir, v[0]])
+		if shadow_ab:
+			for g in orig_cast: if is_instance_valid(g): (g as GeometryInstance3D).cast_shadow = orig_cast[g]
+			await _grab("%s/%s_on1.png" % [out_dir, v[0]])
+			ShadowTrim.trim(hub, 0.5)
+			ShadowTrim.trim(hub.module("pilot_bay"), 0.8)
+			await _grab("%s/%s_off.png" % [out_dir, v[0]])
+			for g in orig_cast: if is_instance_valid(g): (g as GeometryInstance3D).cast_shadow = orig_cast[g]
+			await _grab("%s/%s_on2.png" % [out_dir, v[0]])
+		else:
+			await _grab("%s/%s_on1.png" % [out_dir, v[0]])
+			vp.use_occlusion_culling = false
+			await _grab("%s/%s_off.png" % [out_dir, v[0]])
+			vp.use_occlusion_culling = true
+			await _grab("%s/%s_on2.png" % [out_dir, v[0]])
 		get_tree().paused = false
 		print("shot ", v[0])
 	get_tree().quit(0)

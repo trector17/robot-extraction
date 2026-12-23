@@ -1,7 +1,7 @@
 extends Node
 ## Occlusion culling in the hub (lag work 12/23): big opaque solid boxes get an
-## OccluderInstance3D, nothing else does, the project setting is on, and the
-## Pilot Bay's small pieces cast no shadow.
+## OccluderInstance3D, nothing else does, the project setting is on, and overlays
+## (no_depth_test tags) still show through walls.
 
 const HubScript := preload("res://scripts/hub/hub.gd")
 const PilotBayScript := preload("res://scripts/hub/modules/pilot_bay.gd")
@@ -138,16 +138,6 @@ func _run() -> void:
 			drift += 1
 	check(drift == 0, "no occluder body moves or hides during the first seconds (%d did)" % drift)
 
-	var big_casters := 0
-	var small_casters := 0
-	for m in bay.find_children("*", "MeshInstance3D", true, false):
-		var mi := m as MeshInstance3D
-		if mi.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF or mi.is_in_group("robot_parts"):
-			continue
-		var sz := mi.mesh.get_aabb().size * mi.global_transform.basis.get_scale()
-		if maxf(sz.x, maxf(sz.y, sz.z)) < 0.45:
-			small_casters += 1
-	check(small_casters <= 8, "almost no piece under 0.45 m casts a shadow in the bay (%d do)" % small_casters)
 	hub.queue_free()
 	await get_tree().process_frame
 	await get_tree().process_frame

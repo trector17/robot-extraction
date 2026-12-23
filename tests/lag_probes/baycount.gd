@@ -7,9 +7,15 @@ extends Node
 ## the camera to the mesh centre hits solid world first).
 ## Software renderer: only COUNTS and relative ranking mean anything.
 ## Args: --gfx=medium|low|high  --out=<file>  --shots=<dir> (JPEG per view, 1280x720)
+##       --views=a,b (only those)  --baytrim=<m> (extra shadow trim on the bay, to try a threshold)
 const HubScript := preload("res://scripts/hub/hub.gd")
 var out_path := ""
 var shots_dir := ""
+var only_views: PackedStringArray = []
+var bay_trim := 0.0
+var hub_trim := 0.0
+var no_occ := false
+var hide_classes: PackedStringArray = []
 var lines: PackedStringArray = []
 var hub: Node3D
 var cam: Camera3D
@@ -37,6 +43,12 @@ func _run() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--out="): out_path = a.trim_prefix("--out=")
 		elif a.begins_with("--shots="): shots_dir = a.trim_prefix("--shots=")
+		elif a.begins_with("--views="): only_views = a.trim_prefix("--views=").split(",")
+		elif a.begins_with("--hubtrim="): hub_trim = float(a.trim_prefix("--hubtrim="))
+		elif a.begins_with("--baytrim="): bay_trim = float(a.trim_prefix("--baytrim="))
+		elif a.begins_with("--hide="): hide_classes = a.trim_prefix("--hide=").split(",")   # cost of a node class: hidden for the run
+		elif a.begins_with("--noocc"): no_occ = true   # main's numbers: occlusion culling off
+		elif a.begins_with("--shadowmin="): ShadowTrim.force_min = float(a.trim_prefix("--shadowmin="))   # 0.3 = main's trim
 		elif a.begins_with("--gfx="): PostFX.set_quality(a.trim_prefix("--gfx="), false)
 	GameState.save_path = "user://probe_save.json"
 	HubState.save_path = "user://probe_hub.json"
@@ -51,6 +63,12 @@ func _run() -> void:
 		hub.find_children("*", "MeshInstance3D", true, false).size(), int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))])
 	_p("occluders=%d  occlusion_culling=%s" % [get_tree().root.find_children("*", "OccluderInstance3D", true, false).size(), str(get_viewport().use_occlusion_culling)])
 	for n in get_tree().root.find_children("*", "CanvasLayer", true, false): (n as CanvasLayer).visible = false
+	if no_occ: get_viewport().use_occlusion_culling = false
+	for cn in hide_classes:
+		var hn := 0
+		for n in hub.find_children("*", cn, true, false):
+			(n as Node3D).visible = false; hn += 1
+		_p("hidden %s: %d" % [cn, hn])
 	var pilot = hub.pilot
 	# [name, pilot position, yaw]. yaw PI = default facing (+z, south); PI/2 = west (out the roller door).
 	var views := [
@@ -66,7 +84,12 @@ func _run() -> void:
 	var lights := hub.find_children("*", "Light3D", true, false)
 	var orig: Array = []
 	for l in lights: orig.append((l as Light3D).shadow_enabled)
+	if hub_trim > 0.0:
+		_p("hub shadow trim %.2f m: %d pieces" % [hub_trim, ShadowTrim.trim(hub, hub_trim)])
+	if bay_trim > 0.0:
+		_p("bay shadow trim %.2f m: %d pieces" % [bay_trim, ShadowTrim.trim(hub.module("pilot_bay"), bay_trim)])
 	for v in views:
+		if not only_views.is_empty() and not (v[0] in only_views): continue
 		pilot.global_position = v[1]
 		pilot.velocity = Vector3.ZERO
 		pilot.yaw = v[2]
@@ -93,6 +116,8 @@ func _run() -> void:
 		# meshes in frustum, and those with a wall between camera and centre
 		var space := hub.get_world_3d().direct_space_state
 		var nf := 0; var nh := 0
+		var hiders := {}
+		var by_mod := {}
 		for m in hub.find_children("*", "MeshInstance3D", true, false):
 			var mi := m as MeshInstance3D
 			if mi.mesh == null or not mi.is_visible_in_tree(): continue
@@ -102,12 +127,29 @@ func _run() -> void:
 			var d := cpos.distance_to(c)
 			if mi.visibility_range_end > 0.0 and d > mi.visibility_range_end: continue
 			nf += 1
+			var top: Node = mi
+			while top.get_parent() != hub and top.get_parent() != null: top = top.get_parent()
+			by_mod[top.name] = int(by_mod.get(top.name, 0)) + 1
 			var q := PhysicsRayQueryParameters3D.create(cpos, c)
 			q.collision_mask = 1
 			q.exclude = [pilot.get_rid()]
 			var hit := space.intersect_ray(q)
 			if not hit.is_empty() and (hit.position as Vector3).distance_to(c) > maxf(wa.size.length() * 0.5 + 0.3, 0.6):
 				nh += 1
+				var hc := hit.collider as Node
+				hiders[hc] = int(hiders.get(hc, 0)) + 1
+		if not only_views.is_empty():
+			var mk := by_mod.keys(); mk.sort_custom(func(a, b): return by_mod[a] > by_mod[b])
+			var ms := "   frustum meshes by hub child:"
+			for i in mini(12, mk.size()): ms += " %s=%d" % [mk[i], by_mod[mk[i]]]
+			_p(ms)
+			var hk := hiders.keys(); hk.sort_custom(func(a, b): return hiders[a] > hiders[b])
+			for i in mini(8, hk.size()):
+				var hn: Node = hk[i]
+				var bs := ""
+				for ch in hn.get_children():
+					if ch is CollisionShape3D and (ch as CollisionShape3D).shape is BoxShape3D: bs = str(((ch as CollisionShape3D).shape as BoxShape3D).size)
+				_p("   hides %d: %s %s occluder=%s box=%s" % [hiders[hk[i]], hn.get_path().get_concatenated_names().right(70), hn.get_class(), str(hn.find_child("Occluder", false, false) != null), bs])
 		for cfg in ["default", "no_shadows"]:
 			for i in lights.size():
 				(lights[i] as Light3D).shadow_enabled = false if cfg == "no_shadows" else orig[i]

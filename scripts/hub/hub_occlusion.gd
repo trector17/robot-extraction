@@ -15,18 +15,70 @@ extends RefCounted
 ## BoxShape3D plus a visible, opaque mesh of the same size qualifies, so
 ## invisible blockers, glass and open frames never hide anything.
 
-const MIN_FACE_M2 := 14.0     # largest face of the box, in square metres
+const MIN_FACE_M2 := 8.0      # largest face of the box, in square metres
 const MIN_THICK_M := 0.1      # thinner than this is a decal, not a wall
 const SHRINK := 0.12          # the occluder is smaller than the mesh by this (m): no popping at the surface
 const MAX_OCCLUDERS := 220    # each costs CPU in the occlusion raster, keep the biggest
 
 static var last_count := 0
+static var last_exempt := 0
+
+
+## Always-on-top markers (Label3D / Sprite3D / meshes with no_depth_test, like
+## the first-run guide tag) are meant to show through walls, but the occlusion
+## test only looks at where the thing stands, so they would vanish behind one.
+## They opt out of occlusion culling. Returns how many were exempted.
+static func exempt_overlays(root: Node) -> int:
+	var n := 0
+	if root == null:
+		return n
+	for node in root.find_children("*", "GeometryInstance3D", true, false):
+		n += 1 if _exempt_one(node as GeometryInstance3D) else 0
+	last_exempt = n
+	return n
+
+
+static func _exempt_one(gi: GeometryInstance3D) -> bool:
+	if gi.ignore_occlusion_culling:
+		return false
+	var on_top := false
+	if gi is Label3D:
+		on_top = (gi as Label3D).no_depth_test
+	elif gi is SpriteBase3D:
+		on_top = (gi as SpriteBase3D).no_depth_test
+	elif gi is MeshInstance3D:
+		var mi := gi as MeshInstance3D
+		var m: Material = mi.material_override if mi.material_override else (mi.get_active_material(0) if mi.mesh else null)
+		var bm := m as BaseMaterial3D
+		on_top = bm != null and bm.no_depth_test
+	if on_top:
+		gi.ignore_occlusion_culling = true
+	return on_top
+
+
+## Exempts overlays that are added to the hub after it was built (tags, chips).
+class Watch extends Node:
+	func _enter_tree() -> void:
+		get_tree().node_added.connect(_added)
+
+	func _added(node: Node) -> void:
+		if node is GeometryInstance3D and get_parent() != null and get_parent().is_ancestor_of(node):
+			_check.call_deferred(node.get_instance_id())
+
+	func _check(id: int) -> void:
+		var node := instance_from_id(id) as GeometryInstance3D   # null when it was freed meanwhile (chips, tags)
+		if node != null:
+			HubOcclusion._exempt_one(node)
 
 
 ## Returns how many occluders were added under `root`.
 static func build(root: Node) -> int:
 	if root == null:
 		return 0
+	exempt_overlays(root)
+	var w := Watch.new()
+	w.name = "OcclusionWatch"
+	root.add_child(w)
 	var found: Array = []   # [face area, body, box size]
 	for node in root.find_children("*", "StaticBody3D", true, false):
 		var body := node as StaticBody3D
@@ -86,7 +138,10 @@ static func _has_solid_mesh(body: StaticBody3D, box: Vector3) -> bool:
 			continue
 		if mi.transform != Transform3D.IDENTITY or mi.layers & 1 == 0:
 			continue
-		var s := mi.mesh.get_aabb().size
+		var ab := mi.mesh.get_aabb()
+		if ab.get_center().length() > 0.08:
+			continue   # the mesh is not centred on the collision box: its solid part is elsewhere
+		var s := ab.size
 		if absf(s.x - box.x) > 0.12 or absf(s.y - box.y) > 0.12 or absf(s.z - box.z) > 0.12:
 			continue
 		var m: Material = mi.material_override if mi.material_override else mi.get_active_material(0)

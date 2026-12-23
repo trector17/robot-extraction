@@ -3,11 +3,11 @@ extends RefCounted
 
 const COAL := Color("252827")
 const IRON := Color("605e54")
-const RUST := Color("894431")
-const CREAM := Color("dec99c")
-const AMBER := Color("d99a35")
-const CRIMSON := Color("b4422a")
-const CONCRETE := Color("66645d")
+const RUST := Color("77452e")
+const CREAM := Color("ad9870")
+const AMBER := Color("9f7740")
+const CRIMSON := Color("80432c")
+const CONCRETE := Color("665e52")
 
 
 static func build(parent: Node3D, id: String) -> void:
@@ -54,7 +54,10 @@ static func _strokes(g, x: float, z: float, width: float, color: Color) -> void:
 		for j in range(10):
 			var patch := 0.13 if j in [2, 6] else 0.27
 			var edge := z - j * 0.33
-			g.quad(cx - 0.047, edge, cx + 0.047, edge + patch, 0.013, color.darkened(0.06 * (j % 4)))
+			# Worn breaks interrupt the stripe at the larger tread marks.
+			var chip := 0.012 * posmod(j * 7 + int(side), 4)
+			g.quad(cx - 0.047 + chip, edge + chip, cx + 0.047, edge + patch, 0.013,
+				color.lerp(RUST, 0.19 * (j % 3)).darkened(0.08 * (j % 4)))
 		for j in range(3):
 			var a: float = cx - side * (0.14 + j * 0.29)
 			g.quad(a - 0.13, z + 0.27, a + 0.13, z + 0.36, 0.014, color)
@@ -71,13 +74,35 @@ static func _drain(g, x: float, z: float, width: float) -> void:
 			Vector3(0.032, 0.023, 0.255), RUST if i % 7 == 0 else IRON)
 
 
+# Stain the concrete itself. No decal surface or transparent draw.
+# The machine runners sit over two oil tracks. Rust spreads from
+# the post sockets and a dusty rim remains along the outer slabs.
+static func _stained_tile(g, x: float, z: float, base: Color) -> void:
+	const CELLS := 6
+	for i in CELLS:
+		for j in CELLS:
+			var u := x - 0.897 + i * 1.794 / CELLS
+			var v := z - 1.244 + j * 2.488 / CELLS
+			g.quad(u, v, u + 1.794 / CELLS, v + 2.488 / CELLS, 0.007, base)
+			for k in range(g.v.size() - 6, g.v.size()):
+				var p: Vector3 = g.v[k]
+				var patch := 0.5 + 0.5 * sin(p.x * 7.1 + p.z * 1.8) * cos(p.z * 5.7)
+				var line := absf(absf(p.x) - 1.61)
+				var runners := (1.0 - smoothstep(0.10, 0.71, line)) * (1.0 - smoothstep(1.0, 1.9, absf(p.z + 0.3)))
+				var hull := (1.0 - smoothstep(1.72, 2.57, absf(p.x))) * (1.0 - smoothstep(0.81, 1.65, absf(p.z + 0.33)))
+				var foot := Vector2(absf(p.x) - 2.63, p.z - 1.68)
+				var rust := 1.0 - smoothstep(0.08, 0.59 + 0.21 * patch, foot.length())
+				var oil := (0.21 * hull + 0.36 * runners + 0.38 * rust) * (0.75 + 0.25 * patch)
+				g.c[k] = base.lerp(RUST, 0.66 * rust).darkened(oil + 0.085 * patch)
+
+
 static func _pad(g, stripe: Color) -> void:
 	g.use("concrete")
 	for i in range(-2, 3):
 		for j in [-1, 1]:
 			var x := i * 1.82
 			var z: float = j * 1.255
-			g.quad(x - 0.897, z - 1.244, x + 0.897, z + 1.244, 0.007, CONCRETE.darkened(0.04 * abs(i + j)))
+			_stained_tile(g, x, z, CONCRETE.darkened(0.04 * abs(i + j)))
 	_strokes(g, 0.0, 1.49, 2.57, stripe)
 	_drain(g, 0.0, 2.205, 4.75)
 	for s in [-1.0, 1.0]:
@@ -91,9 +116,15 @@ static func _post(g, p: Vector3, accent: Color) -> void:
 		for z in [-0.12, 0.12]:
 			_pipe(g, p + Vector3(x, 0.08, z), p + Vector3(x, 0.115, z), 0.024, COAL)
 	g.use("paint")
+	var start: int = g.v.size()
 	_pipe(g, p + Vector3.UP * 0.075, p + Vector3.UP * 1.14, 0.11, accent)
+	for i in range(start, g.v.size()):
+		var v: Vector3 = g.v[i] - p
+		var scuff := 0.14 + 0.12 * sin(v.x * 58.0 + v.z * 72.0)
+		var scale := 1.0 - smoothstep(0.0, 1.0, v.y)
+		g.c[i] = accent.lerp(RUST, scuff + 0.48 * scale).darkened(0.34 * scale)
 	for h in [0.24, 0.54, 0.84]:
-		_pipe(g, p + Vector3.UP * h, p + Vector3.UP * (h + 0.145), 0.113, COAL)
+		_pipe(g, p + Vector3.UP * h, p + Vector3.UP * (h + 0.145), 0.113, COAL.lerp(RUST, 0.37 * (1.0 - h)))
 	_pipe(g, p + Vector3.UP * 1.024, p + Vector3.UP * 1.091, 0.113, CREAM)
 	_pipe(g, p + Vector3.UP * 1.14, p + Vector3.UP * 1.178, 0.115, IRON)
 

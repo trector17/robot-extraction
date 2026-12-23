@@ -13,6 +13,9 @@ var camera: Camera3D
 var weather: Weather
 var areas: Array = []
 var districts := Districts.new()
+var palette: String:
+	get:
+		return districts.palette.active
 var info: Dictionary
 var keep := []
 
@@ -64,6 +67,14 @@ func setup(models: String, value: int = MAP_SEED) -> Error:
 	camera.current = true
 	set_view(areas[0].id, 0)
 	return OK
+
+
+func palette_ids() -> PackedStringArray:
+	return Districts.Palette.ids()
+
+
+func set_palette(id: String) -> bool:
+	return districts.palette.apply(districts.root, id)
 
 
 func set_proposed(enabled: bool) -> void:

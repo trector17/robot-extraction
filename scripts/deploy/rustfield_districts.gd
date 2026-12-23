@@ -6,12 +6,14 @@ const Sites := preload("res://scripts/deploy/rustfield_sites.gd")
 const Art := preload("res://scripts/deploy/rustfield_art.gd")
 const Dressing := preload("res://scripts/deploy/rustfield_fittings.gd")
 const Clearance := preload("res://scripts/deploy/rustfield_clearance.gd")
+const Palette := preload("res://scripts/deploy/rustfield_palette.gd")
 const ASSETS := Art.ASSETS
 const FLAG := "--rustfield-art="
 
 var root: Node3D
 var sites := {}
 var art := Art.new()
+var palette := Palette.new()
 
 
 static func requested(map_id: String, args: PackedStringArray) -> String:
@@ -88,6 +90,8 @@ func install(stage: Node3D, info: Dictionary, keep_clear: Array, pilot: PlayerRo
 			Dressing.build(group, key)
 	Dressing.landmarks(root, info.landmarks)
 	stage.add_child(root)
+	palette.configure(OS.get_cmdline_user_args())
+	palette.apply(root, palette.active)
 	if pilot:
 		Clearance.new().watch(root, pilot)
 	return OK

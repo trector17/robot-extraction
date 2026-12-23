@@ -110,6 +110,10 @@ func _check_bot(leg_type: String, face: Vector3, label: String, speed: float) ->
 	var slope := rad_to_deg(Vector3.UP.angle_to(n))
 	var origin_gap := (r.global_position - ground.global_position).dot(n)
 	check(origin_gap > -0.12 and origin_gap < 0.2, "%s %s: foot rests on the ground (gap %.2f m)" % [leg_type, label, origin_gap])
+	var hb_err := 0.0
+	for a in r.hitboxes:
+		hb_err = maxf(hb_err, rad_to_deg((a as Node3D).global_basis.y.angle_to(body_up)))
+	check(r.hitboxes.size() > 0 and hb_err < 0.5, "%s %s: part hitboxes tilt with the body (off by %.1f deg)" % [leg_type, label, hb_err])
 	if not anim.wheels.is_empty():
 		check(tilt_err < 4.0, "%s %s: body follows the slope (off by %.1f deg of %.1f)" % [leg_type, label, tilt_err, slope])
 		var worst := 0.0
@@ -145,6 +149,19 @@ func _run() -> void:
 	r.global_position = Vector3(0, 1.0, 0)
 	await _drive(r, 0.0, 1.0, Vector3(0, 0, -1))
 	check(r.visual_root.global_basis.y.angle_to(Vector3.UP) < deg_to_rad(0.5), "flat ground: body stays level")
+	# a wreck's hitboxes go back upright
+	_make_ground(SLOPE_DEG, 0.0)
+	var d := _bot("wheels")
+	d.global_position = Vector3(0, 1.0, 0)
+	await _drive(d, 0.0, 1.0, Vector3(0, 0, -1))
+	d.die()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var up_ok := true
+	for a in d.hitboxes:
+		up_ok = up_ok and (a as Node3D).basis.is_equal_approx(Basis.IDENTITY)
+	check(up_ok, "dead bot: hitboxes are upright again")
+	d.queue_free()
 	# a slope under a parked bot then flat again: tilt eases back
 	_make_ground(SLOPE_DEG, 0.0)
 	await _drive(r, 0.0, 0.5, Vector3(0, 0, -1))

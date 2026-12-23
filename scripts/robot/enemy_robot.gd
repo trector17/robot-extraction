@@ -246,6 +246,11 @@ func _refresh_tag() -> void:
 		return
 	if dead:
 		name_tag.modulate = Color(1.0, 0.85, 0.4)
+		if not name_tag.has_meta("wreck_lifted"):
+			# Wrecks pile up where a fight ended: lift each tag by one of three
+			# heights so neighbouring wreck labels do not sit on top of each other.
+			name_tag.set_meta("wreck_lifted", true)
+			name_tag.position.y += 0.5 * float(get_instance_id() % 3)
 		var n := salvage.size()
 		name_tag.text = "WRECK: %s\n%d part%s to strip" % [display_name, n, "" if n == 1 else "s"] if n > 0 else "WRECK: %s\n(stripped)" % display_name
 		if n == 0 and not stash.is_empty():

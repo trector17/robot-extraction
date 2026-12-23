@@ -12,6 +12,10 @@ extends Node
 ## Far models are merged and flat-coloured: no paint-shop colours or damage
 ## tint at 100 m+ (enemies are never repainted). A few metres of
 ## hysteresis stop a bot on the border from flickering.
+##
+## A robot that dies stops swapping: its death pose (folded legs, hidden
+## flames) lives on the model nodes. It gets one last swap to the close model
+## first if it is near enough to be looked at (inside 100 m).
 
 const SLOTS := ["chassis", "head_part", "legs", "weapon_l", "weapon_r", "core"]
 const TO_LOD1 := 35.0
@@ -20,6 +24,8 @@ const HYST := 5.0
 const CHECK := 0.3
 
 var _lod := 1
+var _bot: Robot
+var _live := true
 var _t := randf() * 0.1   # first look soon after spawn, so a bot near the camera is not stuck on the distance models
 
 
@@ -28,10 +34,30 @@ static func attach(visual_root: Node3D, lod: int = 1) -> PartLod:
 	p.name = "PartLod"
 	p._lod = lod
 	visual_root.add_child(p)
+	p._bot = visual_root.get_parent() as Robot
+	if p._bot:
+		p._bot.died.connect(p._on_died)
 	return p
 
 
+## Death: swap once to the close model if the wreck is within 100 m, then
+## freeze the detail level (the death pose is on the nodes, a swap would lose it).
+func _on_died(_r: Robot) -> void:
+	if not _live:
+		return
+	var root := get_parent() as Node3D
+	var cam := get_viewport().get_camera_3d() if root and root.is_inside_tree() else null
+	if cam and _lod != 0 and cam.global_position.distance_to(root.global_position) < TO_LOD2:
+		set_level(0)
+	_live = false
+	set_process(false)
+
+
 func _process(delta: float) -> void:
+	if not _live or (_bot != null and _bot.dead):
+		_live = false
+		set_process(false)
+		return
 	_t -= delta
 	if _t > 0.0:
 		return
@@ -71,9 +97,11 @@ func set_level(lod: int) -> void:
 		var pv := root.get_node_or_null(slot) as Node3D
 		if pv == null:
 			continue
-		for c in pv.get_children():
+		# The model may sit under a wrapper node (the arm droop of a damaged
+		# weapon), so look below the pivot and swap under the model's own parent.
+		for c in pv.find_children("*", "Node3D", true, false):
 			if c.has_meta("part_model") and int(c.get_meta("part_lod", 0)) != lod:
-				_swap(pv, c as Node3D, lod, anim)
+				_swap(c.get_parent() as Node3D, c as Node3D, lod, anim)
 				break
 
 
@@ -89,6 +117,11 @@ func _swap(pv: Node3D, old: Node3D, lod: int, anim: RobotAnim) -> void:
 	pv.move_child(fresh, idx)
 	if anim:
 		PartModels.bind(fresh, anim)
+	# hostile robots: friendly-cyan stock lights take the faction colour again
+	if _bot != null and FactionMarks.enabled and String(pv.name) in ["chassis", "legs", "head_part"]:
+		var f := FactionMarks.faction_of(_bot)
+		if FactionMarks.is_hostile(f):
+			FactionMarks.recolor_tree(fresh, FactionMarks.color_for(f, _bot))
 	# keep damage tint
 	for mi in old.find_children("*", "MeshInstance3D", true, false):
 		if mi.has_meta("dim") and float(mi.get_meta("dim")) > 0.0:

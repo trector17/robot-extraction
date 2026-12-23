@@ -37,6 +37,9 @@ static var build_lod := 0
 ## Automatic distance switching (PartLod). `--glb-no-lod` keeps everything close-up for A/B runs.
 static var auto_lod := not OS.get_cmdline_user_args().has("--glb-no-lod")
 
+## Distance and far models merge their still meshes per material (fewer draw calls). `--glb-no-merge` turns it off.
+static var merge_far := not OS.get_cmdline_user_args().has("--glb-no-merge")
+
 static var _scenes := {}
 static var _tex := {}
 static var _belts := {}   # "id:lod:node" -> {mesh, mat, per_m}
@@ -86,6 +89,8 @@ static func instance(id: String, team: String = "player", lod: int = 0) -> Node3
 		_dress(mi as MeshInstance3D, team)
 	if lod <= 1:
 		_prepare_belts(root, id, lod)
+	if lod >= 1 and merge_far:
+		_merge_static(root, lod)
 	return root
 
 
@@ -125,6 +130,114 @@ static func _dress(mi: MeshInstance3D, team: String) -> void:
 	mi.set_meta("base_color", m.albedo_color if not m.emission_enabled else m.emission)
 	mi.set_meta("paint_role", role)
 	mi.set_meta("glb_material", look)
+
+
+# ---------------------------------------------------------------- merging
+
+const STILL_ROLES := ["", "surface", "crossmember", "anchor", "pad", "muzzle", "belt_origin", "belt_surface"]
+
+
+## Merges a distance model's meshes to cut draw calls. Close and distance
+## models (0, 1): still meshes (no animated rig node above them) merge per
+## material. Far models (2, 100 m and beyond, where RobotAnim has stopped
+## posing the rig anyway): every opaque mesh merges into ONE mesh coloured by
+## vertex colour with a flat shared material; glow and glass stay separate.
+static func _merge_static(root: Node3D, lod: int) -> void:
+	var groups := {}   # key -> {first, items: [[mesh, xf]]}
+	for mi in root.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		if m.has_meta("belt") or m.mesh == null or m.mesh.get_surface_count() != 1:
+			continue
+		var xf := Transform3D.IDENTITY
+		var still := true
+		var cur: Node = m
+		while cur != null and cur != root:
+			if lod < 2 and not (cur is MeshInstance3D) and not STILL_ROLES.has(_role(cur)):
+				still = false
+				break
+			xf = (cur as Node3D).transform * xf
+			cur = cur.get_parent()
+		if not still:
+			continue
+		var mat := m.material_override as StandardMaterial3D
+		var role := String(m.get_meta("paint_role"))
+		var key := "%s|%s" % [String(m.get_meta("glb_material")), mat.albedo_color.to_html()]
+		if lod >= 2 and role != "glow" and not mat.emission_enabled and mat.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED:
+			key = "flat"
+		if not groups.has(key):
+			groups[key] = {"first": m, "items": []}
+		groups[key]["items"].append([m, xf])
+	for key in groups:
+		var g: Dictionary = groups[key]
+		var items: Array = g["items"]
+		if items.size() < 2:
+			continue
+		var first := g["first"] as MeshInstance3D
+		var merged := MeshInstance3D.new()
+		if key == "flat":
+			merged.mesh = _merge_flat(items)
+			var fm := StandardMaterial3D.new()
+			fm.vertex_color_use_as_albedo = true
+			fm.vertex_color_is_srgb = true
+			fm.metallic = 0.3
+			fm.roughness = 0.6
+			merged.material_override = fm
+			merged.name = "Merged_flat"
+			merged.set_meta("base_color", Color.WHITE)
+			merged.set_meta("paint_role", "none")
+			merged.set_meta("glb_material", "flat")
+		else:
+			var st := SurfaceTool.new()
+			for it in items:
+				st.append_from((it[0] as MeshInstance3D).mesh, 0, it[1])
+			merged.mesh = st.commit()
+			merged.material_override = first.material_override
+			merged.name = "Merged_" + String(first.get_meta("glb_material"))
+			for k in ["base_color", "paint_role", "glb_material"]:
+				merged.set_meta(k, first.get_meta(k))
+		root.add_child(merged)
+		for it in items:
+			var mm := it[0] as MeshInstance3D
+			mm.get_parent().remove_child(mm)
+			mm.free()
+
+
+static func _merge_flat(items: Array) -> ArrayMesh:
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var cols := PackedColorArray()
+	var idx := PackedInt32Array()
+	for it in items:
+		var mi := it[0] as MeshInstance3D
+		var xf: Transform3D = it[1]
+		var arr := mi.mesh.surface_get_arrays(0)
+		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var n: PackedVector3Array = arr[Mesh.ARRAY_NORMAL] if arr[Mesh.ARRAY_NORMAL] != null else PackedVector3Array()
+		var ix: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+		var base := verts.size()
+		var c := (mi.material_override as StandardMaterial3D).albedo_color.darkened(0.12)   # the close models are darkened by their wear texture
+		if String(mi.get_meta("glb_material")) == "Metal":
+			c = Color(0.36, 0.37, 0.4)   # the alloy texture, averaged
+		var nb := xf.basis.inverse().transposed()
+		for i in v.size():
+			verts.append(xf * v[i])
+			norms.append((nb * n[i]).normalized() if i < n.size() else Vector3.UP)
+			cols.append(c)
+		if ix.is_empty():
+			for i in v.size():
+				idx.append(base + i)
+		else:
+			for i in ix:
+				idx.append(base + i)
+	var a := []
+	a.resize(Mesh.ARRAY_MAX)
+	a[Mesh.ARRAY_VERTEX] = verts
+	a[Mesh.ARRAY_NORMAL] = norms
+	a[Mesh.ARRAY_COLOR] = cols
+	a[Mesh.ARRAY_INDEX] = idx
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	return mesh
 
 
 # ---------------------------------------------------------------- rig helpers

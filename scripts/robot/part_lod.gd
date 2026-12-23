@@ -7,7 +7,10 @@ extends Node
 ## previews never get one and stay close-up.
 ##
 ## The camera distance is scaled by fov / 75 so zooming the optic in brings the
-## detailed models back for the target you are looking at. A few metres of
+## detailed models back for the target you are looking at (never past 1.2x, so
+## far models only appear beyond RobotAnim.FAR where the rig is not posed).
+## Far models are merged and flat-coloured: no paint-shop colours or damage
+## tint at 100 m+ (enemies are never repainted). A few metres of
 ## hysteresis stop a bot on the border from flickering.
 
 const SLOTS := ["chassis", "head_part", "legs", "weapon_l", "weapon_r", "core"]
@@ -41,7 +44,7 @@ func _process(delta: float) -> void:
 		return
 	var d := cam.global_position.distance_to(root.global_position)
 	if cam.projection == Camera3D.PROJECTION_PERSPECTIVE:
-		d *= clampf(cam.fov / 75.0, 0.15, 1.5)
+		d *= clampf(cam.fov / 75.0, 0.15, 1.2)
 	var want := _lod
 	match _lod:
 		0:

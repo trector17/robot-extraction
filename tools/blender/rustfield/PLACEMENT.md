@@ -178,3 +178,39 @@ loot points. These alternatives all pass independently.
 | Second gantry | 0, 0 | −90° | 2.8 m |
 | Old Foundry Hall | −4, +22 | −90° | 2.8 m |
 | Old Foundry centre | −21, +32 | +90° | 2.4 m |
+
+### Camera checks for visual review
+
+Add `--sightlines` to filter the above placements for **hero and pilot
+composition**. This implies `--search` and keeps all physical checks.
+Use the same isolated folder and model exports.
+
+```sh
+nice -n 10 godot --headless --path . "$scene" -- --models="$work/models" --out="$work/views.json" --sightlines --seeds=20417,9137
+```
+
+The runner reads both camera origins from each study's `set_view()`. It
+casts seven rays per rigid model, one to the box centre and six to points
+34% of each full dimension away along its local axes. The pilot view
+includes seven more to the starter body. The entire rig rotates and moves
+together. Any ray meeting generated layer 1 scenery rejects that pose.
+The runner checks a known solid hall and an unobstructed ray above it.
+
+On **9137**, the first clear route still leaves a crate across the wreck.
+It blocks six hero samples and three pilot samples. For review, move
+the yard 2 m south to hall offset **(−4, +24)** with the same −90° turn.
+The annex loses six hero samples at +90°. Use **−90°** at the same
+district offset **(−21, +32)**. The port stays unchanged. All three keep
+the through widths above and clear every sampled ray.
+
+Across the 12 maps, six of the 32 physically eligible studies changed
+pose for visibility (two ports, one yard and three pump houses). All 32
+retained a qualifying pose. The three missing halls and the excluded
+pump house on seed 42 remain skipped.
+
+Accepted `search` entries include `sightlines` with per-view blocked counts
+and ray totals. `first_obstructed` records the first otherwise eligible
+pose that failed. The original physical measurements remain separate.
+This screen cannot guarantee framing or visibility between sample points.
+It ignores non-colliding scenery and occlusion by the review models
+themselves. Inspect the final images before choosing a composition.

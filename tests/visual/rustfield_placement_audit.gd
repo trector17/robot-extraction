@@ -33,6 +33,7 @@ var info: Dictionary
 var body: Vector3
 var failures := 0
 var search_enabled := false
+var sightlines_enabled := false
 var space: PhysicsDirectSpaceState3D
 var report := {"studies": {}, "samples": []}
 
@@ -187,6 +188,19 @@ func _template(kind: String, stage, folder: String, weather: Weather, anchors: D
 	templates[kind] = {"items": items, "half": half, "blocked": projected, "entry": entry, "pilot": pilot}
 	report.studies[kind] = {"metres": sizes, "surface_crossings": pairs,
 		"pilot": _xyz(pilot), "pilot_boxes": pilot_boxes}
+	if sightlines_enabled:
+		var cameras := {}
+		var targets := {"robot": _targets(Transform3D.IDENTITY, pilot_box)}
+		report.studies[kind].cameras = {}
+		for view in ["hero", "pilot"]:
+			stage.set_view(view)
+			var eye: Vector3 = stage.camera.global_position - stage.anchor
+			cameras[view] = eye
+			report.studies[kind].cameras[view] = _xyz(eye)
+		for item in items:
+			targets[item.key] = _targets(item.pose, item.box)
+		templates[kind].cameras = cameras
+		templates[kind].targets = targets
 	if kind == "port":
 		templates.port.weeds = stage.CLUMPS
 		templates.port.apron = stage.ground.get_child(0).mesh.size
@@ -435,11 +449,53 @@ func _lane_inside(kind: String, frame: Transform3D, result: Dictionary) -> bool:
 	return true
 
 
+# Composition only. Check seven points distributed through each posed box.
+# The isolated studies themselves are absent from the generated physics world.
+func _targets(pose: Transform3D, bounds: AABB) -> PackedVector3Array:
+	var points := PackedVector3Array([bounds.get_center()])
+	for axis in [Vector3.RIGHT, Vector3.UP, Vector3.BACK]:
+		for s in [-0.34, 0.34]:
+			points.append(bounds.get_center() + bounds.size * axis * s)
+	return pose * points
+
+
+func _blocked(eye: Vector3, point: Vector3) -> bool:
+	# Layer 1 is scenery. The invisible water barriers affect movement only.
+	var ray := PhysicsRayQueryParameters3D.create(eye, point, 1)
+	ray.hit_from_inside = true
+	return not space.intersect_ray(ray).is_empty()
+
+
+func _sightlines(kind: String, frame: Transform3D) -> Dictionary:
+	var t: Dictionary = templates[kind]
+	var result := {"blocked": 0, "rays": 0}
+	for view in ["hero", "pilot"]:
+		var eye: Vector3 = frame * t.cameras[view]
+		var misses := {}
+		for key in t.targets:
+			if view == "hero" and key == "robot":
+				continue
+			misses[key] = 0
+			for point in t.targets[key]:
+				result.rays += 1
+				if _blocked(eye, frame * point):
+					misses[key] += 1
+					result.blocked += 1
+		result[view] = misses
+	return result
+
+
 func _search(kind: String, anchors: Dictionary, fixed: Dictionary) -> Dictionary:
 	if not anchors.has(kind):
 		return {"status": "missing", "attempts": 0}
+	var review := {}
 	if fixed.exclusions.is_empty():
-		return {"status": "fixed", "attempts": 0}
+		if not sightlines_enabled:
+			return {"status": "fixed", "attempts": 0}
+		var rays := _sightlines(kind, Transform3D(Basis.IDENTITY, anchors[kind]))
+		if rays.blocked == 0:
+			return {"status": "fixed", "attempts": 0, "sightlines": rays}
+		review.first_obstructed = {"anchor": fixed.anchor, "yaw_degrees": 0, "sightlines": rays}
 	var attempts := 0
 	var rejected := {}
 	for slot in _slots(kind, anchors):
@@ -456,6 +512,14 @@ func _search(kind: String, anchors: Dictionary, fixed: Dictionary) -> Dictionary
 				reason = "lane_edge"
 			elif kind == "annex" and trial.centered < body.x:
 				reason = "centered"
+			if reason == "" and sightlines_enabled:
+				var rays := _sightlines(kind, frame)
+				if rays.blocked == 0:
+					review.sightlines = rays
+				else:
+					reason = "sightlines"
+					if not review.has("first_obstructed"):
+						review.first_obstructed = {"anchor": trial.anchor, "yaw_degrees": yaw, "sightlines": rays}
 			if reason != "":
 				rejected[reason] = rejected.get(reason, 0) + 1
 				continue
@@ -463,14 +527,18 @@ func _search(kind: String, anchors: Dictionary, fixed: Dictionary) -> Dictionary
 			var candidate := _evaluate(kind, frame, slot.mark)
 			_require(candidate == trial and candidate.exclusions.is_empty(), "Search validation failed in " + kind)
 			return {"status": "candidate", "attempts": attempts, "rejected": rejected, "source": slot.key,
-				"offset": _xyz(slot.point - slot.mark), "yaw_degrees": yaw, "candidate": candidate}
-	return {"status": "exhausted", "attempts": attempts, "rejected": rejected}
+				"offset": _xyz(slot.point - slot.mark), "yaw_degrees": yaw, "candidate": candidate}.merged(review)
+	return {"status": "exhausted", "attempts": attempts, "rejected": rejected}.merged(review)
 
 
 func _search_controls(anchors: Dictionary) -> void:
 	var quarter := Basis(Vector3.UP, PI * 0.5)
 	_require((quarter * Vector3.BACK).is_equal_approx(Vector3.RIGHT), "Expected Godot positive yaw")
 	var hall: Vector3 = anchors.yard - Yard.HALL_OFFSET
+	if sightlines_enabled:
+		var eye := hall + Vector3(0, 20, 0)
+		_require(_blocked(eye, hall + Vector3.UP), "Ray missed the solid hall")
+		_require(not _blocked(eye, eye + Vector3.UP), "Open sky marked blocked")
 	var clash := _evaluate("yard", Transform3D(quarter, hall), hall)
 	_require(clash.hits.size() == 2 and "solid" in clash.exclusions, "Rotated hall overlap was missed")
 	var wrong := _evaluate("port", Transform3D(Basis.IDENTITY, anchors.port), anchors.port + Vector3.RIGHT * 40)
@@ -530,6 +598,9 @@ func _run() -> void:
 			folder = arg.trim_prefix("--models=")
 		elif arg.begins_with("--out="):
 			output = arg.trim_prefix("--out=")
+		elif arg == "--sightlines":
+			search_enabled = true
+			sightlines_enabled = true
 		elif arg == "--search":
 			search_enabled = true
 		elif arg.begins_with("--seeds="):

@@ -21,7 +21,7 @@ keeps their own avatar. Pilot bystanders follow existing controllers with a
 | Pilot Bay | `relay_bench`, `shift_tech`, `charge_post`, `grid_mechanic`, `link_chair`, `seated_pilot`, `pilot` | Service stations, occupied pod 05 and three walkers |
 | Ring Road | `speaker_stack`, `skewer_stand` | Live-screen stage corners and north grill |
 | The Ring | `ring_emblem`, `speaker_stack` | Gate wall and bracket-mounted PA boxes |
-| Neon Strip | `skewer_stand` | Spark Skewers, with a second cook |
+| Neon Strip | `skewer_stand`, `pilot` | Spark Skewers, a second cook and a moss-suited pedestrian on the plaza approach |
 | Lucky Bolt | `casino_portal` | Exterior around the 4 m entrance |
 | Market Street | `food_truck` | Existing Grease Truck space, hatch facing the street |
 | Vendor Row | `vendor_rack` | Quartermaster display windows |

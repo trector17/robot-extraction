@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import pod_cycle as cycle
 from grid_mesh import V, Z, turn
 from pod_seat import PANEL, lamp
-from test_pilot import check_skin_uv
+from test_pilot import check_skin_uv, shoulder_checks, clearance
 
 PILOT = ((22, 49000), (3, 13500), (2, 5600))
 CHAIR = ((15, 35000), (5, 11000), (2, 4900))
@@ -72,11 +72,14 @@ def fit(pilot, chair, lod):
     moving_faces = {f.index for f in chair.model.data.polygons if any(i in moving for i in f.vertices)}
     heights = []
     clearances = []
+    shoulders = list(shoulder_checks(pilot.model, pilot.groups.__getitem__))
     eyelid = pilot.bones["UpperLid.R"]
     for f in ALL:
         scene.frame_set(f)
         deps = bpy.context.evaluated_depsgraph_get()
         body = pilot.evaluate(deps)
+        for arm, cloth, pad in shoulders:
+            assert clearance(arm, cloth, pad, body) > 0.001, (lod, f, arm.name, "sleeve hits pad")
         housing = chair.evaluate(deps)
         if f == 0:
             rest = (body.copy(), housing.copy())

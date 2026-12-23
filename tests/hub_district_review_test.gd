@@ -263,7 +263,40 @@ func _check_lane_mesh(zone: String, part: MeshInstance3D) -> void:
 			return
 
 
+func _plaza_visitors() -> void:
+	var neon := stage.hub.module("districts").get_node("Crowd_neon_strip") as PlazaCrowd
+	var plaza: PlazaCrowd = stage.hub.module("plaza_life").crowd
+	var visitor: PlazaCrowd.Walker = neon.walkers[0]
+	var home := visitor.node.global_transform
+	var target := visitor.target
+	var followers := 0
+	var moss: Array[Node] = []
+	var alternate: Array[Node] = []
+	stage.proposal.seek(1.8)
+	for actor in stage.proposal._motion:
+		if actor.follow == visitor.node:
+			followers += 1
+			moss = actor.root.find_children("*", "MeshInstance3D", true, false)
+			check(actor.root.get_meta("district_id") == "neon_strip", "Neon pedestrian crosses plaza")
+			check(actor.root.get_meta("review_asset") == "pilot", "unladen pilot")
+			check(is_equal_approx(actor.root.global_position.x, home.origin.x), "follow original walker")
+		elif actor.follow == plaza.walkers[2].node:
+			alternate = actor.root.find_children("*", "MeshInstance3D", true, false)
+	check(moss.size() == 3 and alternate.size() == 3, "two moss pilots")
+	for i in mini(moss.size(), alternate.size()):
+		check(moss[i].mesh == alternate[i].mesh and moss[i].skin == alternate[i].skin, "shared moss resources")
+	check(followers == 1 and visitor.carry.is_empty() and not visitor.quiet, "one ordinary walker")
+	check(visitor.node.global_transform == home and visitor.target == target, "retain original route")
+	for crowd: PlazaCrowd in [neon, plaza]:
+		var customer: PlazaCrowd.Walker = crowd.walkers[1]
+		var holder := customer.node.find_child("Carry", true, false) as Node3D
+		check(customer.carry == "ramen" and holder != null, "retain purchase")
+		for part: MeshInstance3D in customer.node.find_children("*", "MeshInstance3D", true, false):
+			check(part.visible, "retain bowl carrier")
+
+
 func _life() -> void:
+	_plaza_visitors()
 	var art := stage.proposal
 	var bay := stage.hub.module("pilot_bay")
 	var pod := bay.pod(5) as BayPod

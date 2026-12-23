@@ -105,6 +105,12 @@ func _streets() -> void:
 				var w: PlazaCrowd.Walker = plaza.crowd.walkers[i]
 				if w.carry.is_empty() and not w.quiet:
 					_visitor("plaza", w.node, ["navy", "original", "moss"][i], 0.02, i * 1.9)
+	# The first Neon Strip pedestrian crosses the plaza approach.
+	var neon := streets.get_node_or_null("Crowd_neon_strip") as PlazaCrowd
+	if neon and not neon.walkers.is_empty():
+		var visitor: PlazaCrowd.Walker = neon.walkers[0]
+		if visitor.carry.is_empty() and not visitor.quiet:
+			_visitor("neon_strip", visitor.node, "moss", 0.02, 2.72)
 	var truck := streets.get_node_or_null("FoodTruck") as Node3D
 	if truck and _add("market", "food_truck", _local(truck).rotated_local(Vector3.UP, PI)):
 		_cover(truck)

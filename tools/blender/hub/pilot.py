@@ -11,6 +11,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).parent))
 import pilot_face as face
 from grid_mechanic import (
+    COAT,
     TWILL,
     HIDE,
     SHELL,
@@ -231,6 +232,23 @@ def jacket(m, src, colors):
     )
 
 
+def tuck_sleeves(m, rig):
+    # The sleeve crown follows both chest and arm. Leave room inside the
+    # rigid shoulder pad as the arm swings, tapering to the unchanged cuff.
+    cloth = {i for face, material in zip(m.faces, m.ids) if material == COAT for i in face}
+    for _, suffix in SIDES:
+        bone = rig.data.bones["UpperArm" + suffix]
+        pivot = bone.head_local
+        axis = bone.tail_local - pivot
+        for i in cloth:
+            if bone.name not in m.groups[i]:
+                continue
+            p = m.vertices[i]
+            t = (p - pivot).dot(axis) / axis.length_squared
+            if t < 0:
+                m.vertices[i] = p.lerp(pivot, 0.15 if t < -0.18 else 0.1 if t < -0.10 else 0.05)
+
+
 def prepare(rig):
     rig.animation_data_clear()
     bpy.context.view_layer.objects.active = rig
@@ -411,6 +429,7 @@ def main():
         prepare(rig)
         m = Mesh(lod)
         jacket(m, src, old)
+        tuck_sleeves(m, rig)
         face.head(m)
         for side, ending in SIDES:
             face.eye(m, side, ending)

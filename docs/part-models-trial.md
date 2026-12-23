@@ -1,9 +1,10 @@
 # GLB part models: trial results
 
 Trial of the 240 ChatGPT-made part models (`art/robots/`, PR 259) inside the game.
-Everything is behind a switch that is **off by default**: run with the user argument
-`--glb-parts` (after `--`), set `SCRAPLINE_GLB_PARTS=1`, or set the project setting
-`scrapline/glb_parts` (the separate model test build does). Code: `scripts/robot/part_models.gd`
+**Update 12/23: the models are on by default** (Tyler approved them for the next release).
+The code-built parts stay as the fallback: run with the user argument `--code-parts` (after `--`),
+set `SCRAPLINE_CODE_PARTS=1`, or set the project setting `scrapline/glb_parts` to false.
+(`--glb-parts` is still accepted and means "on". Older sections below say "off by default": that was the trial.) Code: `scripts/robot/part_models.gd`
 (loading, rig, tread belts, merging), `scripts/robot/part_lod.gd` (distance switching),
 `scripts/robot/belt_track.gdshader`, hooks in `RobotBuilder.build()` and `Robot._build_body()`.
 Tools: `tests/model_trial/`. Test: `tests/part_models_test.tscn`.

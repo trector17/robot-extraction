@@ -27,7 +27,7 @@ func _models(root: Node) -> Array:
 func _run() -> void:
 	GameState.new_game()
 	var was := PartModels.enabled
-	check(not was, "off by default (no --glb-parts argument, no SCRAPLINE_GLB_PARTS)")
+	check(was or OS.get_cmdline_user_args().has("--code-parts"), "on by default (the models; --code-parts is the fallback)")
 	var missing := []
 	PartModels.enabled = true
 	for id in PartDB.parts.keys():

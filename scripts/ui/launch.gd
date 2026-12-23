@@ -46,9 +46,6 @@ func _ready() -> void:
 		console.add_child(bar)
 	_text("F O U N D R Y     /     0 1", Vector2(62, 22), 20, GOLD)
 	_text("SCRAPLINE", Vector2(-6, 17), 151, PAPER, DISPLAY)
-	if PartModels.enabled:   # the separate model test build (scrapline/glb_parts): easy to tell from the normal game
-		_text("MODELS TEST  -  ChatGPT part models ON", Vector2(0, 184), 22, Color("ff6f4d"))
-		DisplayServer.window_set_title(String(ProjectSettings.get_setting("application/config/name", "Scrapline")) + " - MODELS TEST")
 	note = _text("", Vector2(0, 536), 23, Color("dadeda"))
 	for i in CHOICES.size():
 		var b := Button.new()

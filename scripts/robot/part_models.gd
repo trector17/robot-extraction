@@ -2,11 +2,12 @@ class_name PartModels
 extends RefCounted
 ## Trial adapter for the imported GLB part models under art/robots/ (PR 259).
 ##
-## OFF by default. Turn it on for a run with the user argument `--glb-parts`
-## (after `--`), the environment variable SCRAPLINE_GLB_PARTS=1, or the project
-## setting scrapline/glb_parts (used by the separate model test build). When on,
-## RobotBuilder.build() uses a GLB for every slot that has one and keeps the
-## code-built part for the rest, so one robot can mix both.
+## ON by default (Tyler, 12/23). The old code-built parts stay as the fallback:
+## start with the user argument `--code-parts` (after `--`), set the environment
+## variable SCRAPLINE_CODE_PARTS=1, or set the project setting scrapline/glb_parts
+## to false. (`--glb-parts` is still accepted and means "on".) RobotBuilder.build()
+## uses a GLB for every slot that has one and keeps the code-built part for the
+## rest, so one robot can mix both.
 ##
 ## Every part has three files: <id>.glb (close), <id>_lod1.glb (distance) and
 ## <id>_lod2.glb (100 m and beyond). PartLod swaps them by camera distance.
@@ -28,8 +29,16 @@ const TEX_ALLOY := "res://art/robots/starter/alloy.png"
 const BELT_SHADER := "res://scripts/robot/belt_track.gdshader"
 const MAX_SHOES := 32
 
-static var enabled := (OS.get_cmdline_user_args().has("--glb-parts") or OS.get_environment("SCRAPLINE_GLB_PARTS") == "1"
-		or bool(ProjectSettings.get_setting("scrapline/glb_parts", false)))
+static var enabled := _default_enabled()
+
+
+static func _default_enabled() -> bool:
+	var args := OS.get_cmdline_user_args()
+	if args.has("--glb-parts") or OS.get_environment("SCRAPLINE_GLB_PARTS") == "1":
+		return true
+	if args.has("--code-parts") or OS.get_environment("SCRAPLINE_CODE_PARTS") == "1":
+		return false
+	return bool(ProjectSettings.get_setting("scrapline/glb_parts", true))
 ## Use the shared 2048 px textures. Off = flat colours only (cheaper).
 static var textures := not OS.get_cmdline_user_args().has("--glb-no-textures")
 ## Which detail level RobotBuilder.build() uses (Robot sets 1 for raid bots, PartLod fixes it).

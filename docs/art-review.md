@@ -110,3 +110,32 @@ Run the regression test without external scenes or models.
 ```bash
 XDG_DATA_HOME="$(mktemp -d)" godot --headless --path . res://tests/field_lighting_test.tscn
 ```
+
+## Sample effects in the Old Foundry
+
+Use the [Foundry effects script](../tests/visual/foundry_fx.gd) after the separate field stage has loaded `ServiceYard/pipe_skid` and `ServiceYard/yard_wreck`. It uses the brass relief atop the M-08 separator and the exposed cable at the T-93's broken right headlamp. The stage can also use the `rustfield` lighting study.
+
+```gdscript
+var fx := preload("res://tests/visual/foundry_fx.gd").new()
+
+func prepare_effects(stage: Node3D) -> Error:
+    return fx.attach(stage)
+
+func review_frame(seconds: float, show_effects: bool) -> void:
+    fx.visible = show_effects
+    if show_effects:
+        fx.sample(seconds)
+```
+
+Check for `OK` from `attach` before sampling. It parents the effect to `ServiceYard`, so hiding the proposal also hides the effects. The viewer supplies time in seconds. Use `frame / float(fps)` for repeatable captures, or seek directly to any point in the six-second loop.
+
+| Seconds | What to check |
+|---|---|
+| 1.6 | A short steam jet expands and drifts above the pressure vessel. |
+| 2.17–2.24 | Hot fragments fan out from the tug. The spark pulse uses emissive fragments without a scene light or camera flash. |
+| 2.47–3.5 | The fragments cool, bounce once and settle. Small dust puffs mark the heavier pieces. Smoke disperses above the cable. |
+| 5.0 | Both effects have cleared before the next cycle. |
+
+Two shadowless MultiMesh batches share one generated noise texture for the clouds and one tapered mesh for the fragments. Low, Medium, High and Ultra allow 8, 14, 23 and 31 fragments respectively. Low skips landing dust. In the 896×504 Forward+ High review, the 2.24 s hero frame added two draw calls and 402 primitives. These counts do not measure GPU time or transparent overdraw.
+
+The motion assumes fixed model transforms and a level apron at local Y = 0. It has no gameplay, damage or collision hooks. Recreate the effect after changing the preset or moving the props. Check the full cycle across all presets without external models with `godot --headless --path . res://tests/foundry_fx_test.tscn`.

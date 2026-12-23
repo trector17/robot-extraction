@@ -300,6 +300,7 @@ static func build(root: Node3D, loadout: Dictionary, team: String) -> Dictionary
 		var col := part_color(legs, team)
 		if PartModels.has_model(String(loadout.get("legs", ""))):
 			var lm := PartModels.instance(String(loadout.get("legs", "")), team, PartModels.build_lod)
+			lm.position.y = -PartModels.ground_sink(String(loadout.get("legs", "")))
 			pv.add_child(lm)
 			PartModels.bind(lm, anim)
 		else:

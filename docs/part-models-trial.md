@@ -33,6 +33,21 @@ What the game does with them:
   damage tint (enemies are never repainted, and 100 m+ is too far to see damage).
 * Weapon moving parts (`stroke`, `jaw`, `steering`, chain links) are still not animated.
 
+### Found in Tyler's test recordings (12/23)
+
+* Robot "disappears" after wearing a looted part: the third-person camera slid about 30 m sideways
+  (base-game bug, also with the models off). Fixed in PR 265 against `main`, merged into this branch.
+* Wreck hanging in the sky: the lost-bot wreck kept its old height on a freshly generated map (base
+  game bug, same PR).
+* Overlapping wreck labels: tags of neighbouring wrecks now use three heights (same PR).
+* Wheels looked raised: the models' wheels stand exactly on the ground line, the code-built ones sink
+  3 to 12 cm. The legs model is now sunk by the same amount (`PartModels.GROUND_SINK`, from
+  `tests/model_trial/ground_probe`). Hover and jet legs sit 8 to 25 cm higher than the code-built
+  ones, on purpose left alone.
+* The test build shows "MODELS TEST" on the title screen and in the window title.
+* FPS and the long pilot bay load are the same with the models off (hub build 10.5 s without, 12.1 s
+  with models in this container, 3 percent more triangles); tracked by the raid-lag thread.
+
 ### Weight, now
 
 | | Code-built today | Round 1 | Round 2 close | Round 2 distance | Round 2 far |

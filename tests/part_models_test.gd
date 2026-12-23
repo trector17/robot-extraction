@@ -98,6 +98,8 @@ func _run() -> void:
 	RobotBuilder.build(sr, slo, "player")
 	var sa := sr.get_node("Anim") as RobotAnim
 	check(sa.wheels.size() == 4, "scout_wheels: four wheels bound (%d)" % sa.wheels.size())
+	var smodel := _models(sr).filter(func(n): return n.get_parent().name == "legs")
+	check(smodel.size() == 1 and absf((smodel[0] as Node3D).position.y + PartModels.ground_sink("scout_wheels")) < 0.001 and PartModels.ground_sink("scout_wheels") > 0.0, "wheel models sink like the code-built wheels (%.3f m)" % PartModels.ground_sink("scout_wheels"))
 	check(sr.find_child("head", true, false) != null, "no head part: a sensor puck stands in")
 
 	# Wheel direction comes from the model's spin axis.

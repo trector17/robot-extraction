@@ -40,6 +40,16 @@ static var auto_lod := not OS.get_cmdline_user_args().has("--glb-no-lod")
 ## Distance and far models merge their still meshes per material (fewer draw calls). `--glb-no-merge` turns it off.
 static var merge_far := not OS.get_cmdline_user_args().has("--glb-no-merge")
 
+## The code-built legs push their wheels and feet a few centimetres below the
+## robot's ground line (a firm grip, no gap); the models stand exactly on it.
+## Sinking the model by the same amount keeps the wheels from looking raised.
+## Measured with tests/model_trial/ground_probe. Hover and jet legs are left alone.
+const GROUND_SINK := {
+	"junk_wheels": 0.038, "cartwheel_bogies": 0.029, "creeper_crawlers": 0.1, "comp_hover_wheels": 0.039,
+	"scout_wheels": 0.037, "pogo_struts": 0.02, "slag_walkers": 0.04, "tick_rig": 0.1, "huntsman_stalker": 0.1,
+	"lynx_runners": 0.075, "gyro_monowheel": 0.032, "razorrim_wheels": 0.116, "colossus_walker": 0.03, "titan_stride": 0.01,
+}
+
 static var _scenes := {}
 static var _tex := {}
 static var _belts := {}   # "id:lod:node" -> {mesh, mat, per_m}
@@ -54,6 +64,10 @@ static func path_of(id: String, lod: int = 0) -> String:
 		return "%sstarter/%s%s.glb" % [ROOT, id, suffix]
 	var slot := String(PartDB.get_part(id).get("slot", ""))
 	return "%scatalog/%s/%s%s.glb" % [ROOT, slot, id, suffix]
+
+
+static func ground_sink(id: String) -> float:
+	return float(GROUND_SINK.get(id, 0.0))
 
 
 static func has_model(id: String) -> bool:

@@ -248,6 +248,7 @@ static func hack_tick(world: Node, p: ExtractPoint, delta: float) -> void:
 	if not p.is_locked() or p.kind != "hack":
 		return
 	p.hack_progress += delta
+	p.hack_tick_msec = Time.get_ticks_msec()
 	if world.has_method("add_alert"):
 		world.call("add_alert", 1.5 * delta, "")
 	if p.hack_progress >= p.hack_seconds:

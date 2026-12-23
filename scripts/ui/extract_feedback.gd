@@ -264,7 +264,7 @@ func _update_hack_chip() -> void:
 	var text := ""
 	for q in world.get("extract_points"):
 		var p := q as ExtractPoint
-		if p == null or not is_instance_valid(p) or p.kind != "hack" or not p.is_locked() or p.hack_progress <= 0.0:
+		if p == null or not is_instance_valid(p) or p.kind != "hack" or not p.is_locked() or p.hack_progress <= 0.0 or Time.get_ticks_msec() - p.hack_tick_msec > 500:
 			continue
 		text = "HACKING %s  %d%%" % [p.display_name, int(p.hack_progress / maxf(p.hack_seconds, 0.01) * 100.0)]
 		break

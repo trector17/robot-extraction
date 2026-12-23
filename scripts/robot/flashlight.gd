@@ -139,10 +139,17 @@ func _build_light() -> void:
 	if c is Array and (c as Array).size() >= 3:
 		light.light_color = Color(float(c[0]), float(c[1]), float(c[2]))
 	# Shadows are a budget (AGENTS.md): only on the High and Ultra presets.
+	_refresh_shadows()
+	add_child(light)
+
+
+## Re-read the graphics preset: the governor or the player can change it mid-raid.
+func _refresh_shadows() -> void:
+	if light == null:
+		return
 	var from := String((cfg().get("beam", {}) as Dictionary).get("shadows_from", "high"))
 	var order := ["low", "medium", "high", "ultra"]
 	light.shadow_enabled = order.find(PostFX.quality()) >= order.find(from)
-	add_child(light)
 
 
 func _process(delta: float) -> void:
@@ -236,10 +243,21 @@ func _place_light() -> void:
 		origin = robot.global_position + body * (pc.get("head_offset") as Vector3)
 	var o: Variant = (cfg().get("beam", {}) as Dictionary).get("offset", [0.2, -0.12, 0.0])
 	var off := Vector3(float(o[0]), float(o[1]), float(o[2])) if o is Array and (o as Array).size() >= 3 else Vector3.ZERO
-	light.global_transform = Transform3D(basis.orthonormalized(), origin + basis * off)
+	var pos := origin + basis * off
+	var beam_basis := basis.orthonormalized()
+	# In drone view the camera sits behind and above the robot, so a beam copied
+	# from its basis runs parallel to the crosshair ray. Aim at the crosshair hit
+	# point instead (the same point the weapons converge on).
+	if robot.has_method("get_aim_point"):
+		var target: Vector3 = robot.call("get_aim_point")
+		var d := target - pos
+		if d.length() > 2.0 and absf(d.normalized().dot(Vector3.UP)) < 0.98:
+			beam_basis = Basis.looking_at(d.normalized(), Vector3.UP)
+	light.global_transform = Transform3D(beam_basis, pos)
 
 
 func _sample_darkness() -> void:
+	_refresh_shadows()
 	var w: Variant = world.get("weather") if world != null else null
 	if w is Object and is_instance_valid(w) and (w as Object).has_method("daylight"):
 		darkness = darkness_for(float((w as Object).call("daylight")))

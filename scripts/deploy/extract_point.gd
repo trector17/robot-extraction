@@ -38,6 +38,7 @@ var state: String = "open"       # idle | calling | open | closed | locked (C47 
 var kind: String = ""            # C47: "" (plain) | hack | toll | crate
 var hack_seconds: float = 8.0    # C47 hack exit: hold time at the terminal
 var hack_progress: float = 0.0
+var hack_tick_msec: int = -100000  # last time a hack tick ran (the HUD chip shows only while it is recent)
 var toll_credits: int = 0        # C47 toll exit: price in Credits ...
 var toll_scrap: int = 0          # ... or in Scrap
 var interact_armed: bool = false # C47: a hold only counts after a fresh press on the pad

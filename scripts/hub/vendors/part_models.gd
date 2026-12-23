@@ -15,7 +15,12 @@ static func build(parent: Node3D, id: String, size: float = 0.36) -> Node3D:
 	root.add_child(inner)
 	var p := PartDB.get_part(id)
 	var slot := String(p.get("slot", ""))
+	var glb_lod := PartModels.has_model(id)
+	if glb_lod:
+		PartModels.build_lod = 1   # shelf-size: the distance models are plenty
 	match slot:
+		_ when glb_lod and (slot == "head" or slot == "chip"):
+			inner.add_child(PartModels.instance(id, "player", 1))
 		"chassis":
 			RobotBuilder.build(inner, {"chassis": id}, "player")
 		"legs":
@@ -26,6 +31,7 @@ static func build(parent: Node3D, id: String, size: float = 0.36) -> Node3D:
 			RobotBuilder.build(inner, {"core": id}, "player")
 		_:
 			_chip(inner, RobotBuilder.part_color(p, "player"))
+	PartModels.build_lod = 0
 	var box := _aabb(inner, Transform3D.IDENTITY)
 	var longest := maxf(box.size.x, maxf(box.size.y, box.size.z))
 	var s := size / maxf(longest, 0.01)

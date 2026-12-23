@@ -25,6 +25,16 @@ func _meshes(root: Node, pivot: String) -> Array:
 	return pv.find_children("*", "MeshInstance3D", true, false) if pv else []
 
 
+## The mesh that carries the primary (armour) colour: code-built chassis keep it
+## first, GLB models put trim and metal first, so go by the paint role.
+func _armour(root: Node, pivot: String) -> MeshInstance3D:
+	var all := _meshes(root, pivot)
+	for mi in all:
+		if mi.has_meta("paint_role") and String(mi.get_meta("paint_role")) == "primary":
+			return mi as MeshInstance3D
+	return all[0] as MeshInstance3D
+
+
 func _decals(root: Node) -> Array:
 	return root.find_children("*", "MeshInstance3D", true, false).filter(func(n: Node) -> bool: return n.has_meta("paint_decal"))
 
@@ -56,11 +66,11 @@ func _run() -> void:
 	var r_np := Node3D.new()
 	add_child(r_np)
 	RobotBuilder.build(r_np, lo, "player")
-	var np_m := (_meshes(r_np, "chassis")[0] as MeshInstance3D).material_override as StandardMaterial3D
+	var np_m := _armour(r_np, "chassis").material_override as StandardMaterial3D
 	check(not np_m.albedo_color.is_equal_approx(Color("#c8641e")) and _decals(r_np).is_empty(), "plain 'player' builds (companions, statue, NPC fights) stay unpainted")
 	RobotPaint.paint_pilot(r1, lo)
 	var prim := Color("#c8641e")
-	var main := (_meshes(r1, "chassis")[0] as MeshInstance3D).material_override as StandardMaterial3D
+	var main := _armour(r1, "chassis").material_override as StandardMaterial3D
 	check(main.albedo_color.is_equal_approx(prim), "chassis armour takes the primary colour")
 	var eye_glow := false
 	for mi in _meshes(r1, "chassis"):
@@ -78,7 +88,7 @@ func _run() -> void:
 	var emblems := _decals(r1)
 	check(emblems.size() == 3, "emblem on both flanks and the top deck (%d)" % emblems.size())
 	check(r1.find_children("HullNumber*", "Label3D", true, false).size() == 1, "hull number painted")
-	check((_meshes(r1, "chassis")[0] as MeshInstance3D).get_meta("base_color").is_equal_approx(Color("#c8641e")), "base_color meta follows the paint (damage tint keeps it)")
+	check(_armour(r1, "chassis").get_meta("base_color").is_equal_approx(Color("#c8641e")), "base_color meta follows the paint (damage tint keeps it)")
 	# Idempotent
 	RobotPaint.paint_pilot(r1, lo)
 	check(_decals(r1).size() == 3, "applying twice adds no extra decals")

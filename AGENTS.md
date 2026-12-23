@@ -105,6 +105,7 @@ These are decisions, not suggestions. Don't undo them. Change one only if the ow
 - Fame is a kept rank that unlocks things. Selling and cracking crates happen in the hub.
 
 **Look and feel**
+- **Part models:** the 240 catalog parts are GLB models in `art/robots/` (`<id>.glb`, `_lod1`, `_lod2`), on by default via `scripts/robot/part_models.gd`. The code-built parts are the fallback (`--code-parts`, `SCRAPLINE_CODE_PARTS=1`). A new part needs its three GLBs; `tests/part_models_test.tscn` checks every id. Rig data (`rig_role` in glTF extras) drives legs, wheels, treads, weapon slides, jaws and saw chains. Details: `docs/part-models-trial.md`.
 - **Every asset gets real detail** (hinges, latches, labels, wear, distinct silhouettes), not plain boxes. Every surface and part uses **varied materials** from the shared families, not one grime texture. Use `SurfaceMats.family(...)`, `SurfaceMats.detail_family`, `RobotBuilder.make_mat`. New map code must pick a family. Opt a mesh out of the auto surface pass with meta `no_auto_surface`.
 - Reuse the shared visual helpers instead of re-rolling: `PostFX`, `SurfaceMats`, `MeshKit.bevel_box`, `VfxKit`, `RobotAnim`, `PartLooks`, `TierStyle`.
 - **Signs:** build board lettering with `SignKit.on_board(...)` in `scripts/visual/sign_kit.gd`. Text must fit and face the board, single-sided, never billboarded. Signs must never be blocked by posts, pipes or lamps. `tests/sign_test.tscn` checks it. Keep walkways clear of decor.

@@ -875,6 +875,8 @@ func cap_recyclable(r: Robot) -> bool:
 	if not is_instance_valid(r) or not (r is EnemyRobot) or r is RivalRobot or r.dead or r.is_queued_for_deletion():
 		return false
 	var e := r as EnemyRobot
+	if not e.has_meta("pool"):
+		return false  # fixed posts (extract guards, bosses, "at" spots) never move
 	if e.always_tagged or e.state != "patrol" or not is_asleep(e):
 		return false
 	if _last_attacker.has(e) or e.last_attacker != null or not _is_pristine(e):
@@ -948,6 +950,8 @@ func _relocate(e: EnemyRobot, pos: Vector3) -> void:
 	e.wander_target = at
 	e.route_index = 0
 	e.patrol_route = _make_route(at, String(e.get_meta("zone", "outer")))
+	if e.brain != null:
+		e.brain.has_goal = false  # drop the old patrol waypoint so it patrols from here
 	for d in EnemyDrone.drones_of(e):
 		(d as Node3D).global_position = at + Vector3(2.5, 0.3, 0)
 		(d as CharacterBody3D).velocity = Vector3.ZERO

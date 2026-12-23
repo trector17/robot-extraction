@@ -201,6 +201,17 @@ func _run() -> void:
 	cases["nemesis"] = nem
 	for k in cases:
 		check(not d.cap_recyclable(cases[k]), "%s is never moved" % k)
+	# Codex P2: a fixed post (no pool meta) is never moved; a moved bot drops its old waypoint.
+	var post: EnemyRobot = far[1] if far.size() > 1 else plain
+	var post_had := post.has_meta("pool")
+	post.remove_meta("pool")
+	check(not d.cap_recyclable(post), "a fixed post without the pool meta is never moved")
+	if post_had:
+		post.set_meta("pool", true)
+	if plain.brain != null:
+		plain.brain.has_goal = true
+		d._relocate(plain, plain.global_position + Vector3(40, 0, 0))
+		check(not plain.brain.has_goal, "a moved bot forgets its old patrol waypoint")
 	var wave := d.spawn_add("scav", "outer", PLAYER_AT + Vector3(0, 0, -400), "")
 	check(wave != null and not d.cap_recyclable(wave), "a boss add / wave unit is never moved")
 	# squad: a healthy squad member is protected while a mate is hurt

@@ -1,28 +1,22 @@
 extends Node
-## Mesh / rig-node counts per detail level for a few robots (why do draw calls stay high?).
+## Which nodes carry the triangles of a far-model robot?
 func _ready() -> void:
 	await get_tree().process_frame
-	PartModels.merge_far = false
-	for id in ["brawler_hull", "walker_legs", "heavy_treads", "scrap_rifle", "overclock_core", "bucket_helm"]:
-		for lod in [0, 1, 2]:
-			var m := PartModels.instance(id, "enemy", lod)
-			var meshes := m.find_children("*", "MeshInstance3D", true, false)
-			var roles := {}
-			var blocked := 0
-			for mi in meshes:
-				var cur: Node = mi
-				var still := true
-				while cur != null and cur != m:
-					if not (cur is MeshInstance3D) and not PartModels.STILL_ROLES.has(PartModels._role(cur)):
-						still = false
-						roles[PartModels._role(cur)] = int(roles.get(PartModels._role(cur), 0)) + 1
-						break
-					cur = cur.get_parent()
-				if not still:
-					blocked += 1
-			var mats := {}
-			for mi in meshes:
-				mats[String(mi.get_meta("glb_material"))] = true
-			print(id, " lod", lod, " meshes ", meshes.size(), " blocked ", blocked, " ", roles, " materials ", mats.size())
-			m.free()
+	PartModels.enabled = true
+	PartModels.build_lod = 2
+	var lo: Dictionary = PartDB.enemy_types[PartDB.enemy_types.keys()[0]].get("loadout", {})
+	var r := Node3D.new()
+	add_child(r)
+	RobotBuilder.build(r, lo, "enemy")
+	for mi in r.find_children("*", "MeshInstance3D", true, false):
+		var m := (mi as MeshInstance3D).mesh
+		var arr := m.surface_get_arrays(0)
+		var idx: Variant = arr[Mesh.ARRAY_INDEX]
+		var t: int = (idx.size() if idx != null else (arr[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()) / 3
+		print(r.get_path_to(mi), " ", t, " has part_model ancestor: ", _has(mi))
 	get_tree().quit()
+func _has(n: Node) -> bool:
+	while n:
+		if n.has_meta("part_model"): return true
+		n = n.get_parent()
+	return false

@@ -73,3 +73,24 @@ Use `--area=<id>` to limit the pass to one district. The headless log prints all
 | `samples` | The same path at `--samples=5` evenly spaced poses by default. Choose 2–144. |
 
 `districts.json` accompanies the images. Each frame records its global camera position, forward and up vectors and vertical field of view in degrees. Each inventory row lists the three tier totals in full, middle and far order. Surfaces count mesh sections per placement group, including one submission group for a MultiMesh. The per-frame viewport counters cover all visible and shadow submissions in the scene where the renderer reports them. They are separate from the installed inventory. Compare real hardware and matched images before changing game defaults.
+
+## Private playable preview
+
+[build_playtest.py](build_playtest.py) makes a separate game build from the three committed checkouts. It retains the normal launch screen, controls and gameplay. Choose **Free Play** for open maps and a funded workshop. The preview uses a separate Godot user folder named `Scrapline District Playtest`. The standard game and both camera viewers keep their own settings and saves.
+
+Use the distribution above with both complete, verified `Models` folders. The builder checks their contents and refuses unexpected or conflicting changes to runtime files. It prints each source commit. Run these commands from the rendering checkout. The first command prepares a disposable editor project and the last adds only `Scrapline District Playtest.exe` to the distribution.
+
+```sh
+play=tools/blender/locations/build_playtest.py
+out=/tmp/district-distribution
+work=/tmp/district-playtest
+python3 "$play" --rustfield ../rustfield --hub ../hub --models "$out/Models" --stage "$work"
+export XDG_DATA_HOME="$(mktemp -d)"
+godot --headless --path "$work/game" --import
+godot --headless --path "$work/game" --quit-after 4 -- --models="$out/Models"
+python3 "$play" --rustfield ../rustfield --hub ../hub --out "$out"
+```
+
+An editor run defaults to `Models` beside the `game` directory. Use the absolute override shown above for a different location. A complete startup prints `DISTRICT_PLAYTEST_READY`. Run `python3 -m unittest test_build_playtest.py` from this tools directory for the staging checks.
+
+Double-click the EXE after extracting the whole folder. It checks the shared files beside it once at launch. A missing or changed file triggers a warning and uses the original artwork for **both** locations for that session. Restore the matching files and restart. Keep this preview separate from release builds.

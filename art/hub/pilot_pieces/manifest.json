@@ -1,0 +1,364 @@
+{
+  "pieces": [
+    {
+      "id": "pilot_base",
+      "kind": "base",
+      "option": "Average",
+      "index": 1,
+      "lods": [
+        "pilot_base.glb",
+        "pilot_base_lod1.glb",
+        "pilot_base_lod2.glb"
+      ],
+      "triangles": [
+        23684,
+        7546,
+        3150
+      ],
+      "tints": [],
+      "blend_shapes": true,
+      "bone": null
+    },
+    {
+      "id": "outfit_jacket",
+      "kind": "outfit",
+      "option": "Jacket",
+      "index": 0,
+      "lods": [
+        "outfit_jacket.glb",
+        "outfit_jacket_lod1.glb",
+        "outfit_jacket_lod2.glb"
+      ],
+      "triangles": [
+        13982,
+        3982,
+        1382
+      ],
+      "tints": [
+        "pants",
+        "top"
+      ],
+      "blend_shapes": true,
+      "bone": null
+    },
+    {
+      "id": "outfit_hoodie",
+      "kind": "outfit",
+      "option": "Hoodie",
+      "index": 1,
+      "lods": [
+        "outfit_hoodie.glb",
+        "outfit_hoodie_lod1.glb",
+        "outfit_hoodie_lod2.glb"
+      ],
+      "triangles": [
+        5620,
+        2528,
+        876
+      ],
+      "tints": [
+        "pants",
+        "top"
+      ],
+      "blend_shapes": true,
+      "bone": null
+    },
+    {
+      "id": "outfit_vest",
+      "kind": "outfit",
+      "option": "Vest",
+      "index": 2,
+      "lods": [
+        "outfit_vest.glb",
+        "outfit_vest_lod1.glb",
+        "outfit_vest_lod2.glb"
+      ],
+      "triangles": [
+        4224,
+        1872,
+        646
+      ],
+      "tints": [
+        "pants",
+        "top"
+      ],
+      "blend_shapes": true,
+      "bone": null
+    },
+    {
+      "id": "outfit_flight_suit",
+      "kind": "outfit",
+      "option": "Flight suit",
+      "index": 3,
+      "lods": [
+        "outfit_flight_suit.glb",
+        "outfit_flight_suit_lod1.glb",
+        "outfit_flight_suit_lod2.glb"
+      ],
+      "triangles": [
+        5370,
+        2274,
+        668
+      ],
+      "tints": [
+        "pants",
+        "top"
+      ],
+      "blend_shapes": true,
+      "bone": null
+    },
+    {
+      "id": "outfit_trench_coat",
+      "kind": "outfit",
+      "option": "Trench coat",
+      "index": 4,
+      "lods": [
+        "outfit_trench_coat.glb",
+        "outfit_trench_coat_lod1.glb",
+        "outfit_trench_coat_lod2.glb"
+      ],
+      "triangles": [
+        6304,
+        2976,
+        846
+      ],
+      "tints": [
+        "pants",
+        "top"
+      ],
+      "blend_shapes": true,
+      "bone": null
+    },
+    {
+      "id": "hair_short",
+      "kind": "hair",
+      "option": "Short",
+      "index": 0,
+      "lods": [
+        "hair_short.glb",
+        "hair_short_lod1.glb",
+        "hair_short_lod2.glb"
+      ],
+      "triangles": [
+        1340,
+        284,
+        110
+      ],
+      "tints": [
+        "hair"
+      ],
+      "blend_shapes": false,
+      "bone": "Head"
+    },
+    {
+      "id": "hair_buzz",
+      "kind": "hair",
+      "option": "Buzz",
+      "index": 1,
+      "lods": [
+        "hair_buzz.glb",
+        "hair_buzz_lod1.glb",
+        "hair_buzz_lod2.glb"
+      ],
+      "triangles": [
+        746,
+        284,
+        110
+      ],
+      "tints": [
+        "hair"
+      ],
+      "blend_shapes": false,
+      "bone": "Head"
+    },
+    {
+      "id": "hair_mohawk",
+      "kind": "hair",
+      "option": "Mohawk",
+      "index": 2,
+      "lods": [
+        "hair_mohawk.glb",
+        "hair_mohawk_lod1.glb",
+        "hair_mohawk_lod2.glb"
+      ],
+      "triangles": [
+        1594,
+        478,
+        176
+      ],
+      "tints": [
+        "hair"
+      ],
+      "blend_shapes": false,
+      "bone": "Head"
+    },
+    {
+      "id": "hair_long",
+      "kind": "hair",
+      "option": "Long",
+      "index": 3,
+      "lods": [
+        "hair_long.glb",
+        "hair_long_lod1.glb",
+        "hair_long_lod2.glb"
+      ],
+      "triangles": [
+        2394,
+        1084,
+        326
+      ],
+      "tints": [
+        "hair"
+      ],
+      "blend_shapes": false,
+      "bone": "Head"
+    },
+    {
+      "id": "hair_bun",
+      "kind": "hair",
+      "option": "Bun",
+      "index": 4,
+      "lods": [
+        "hair_bun.glb",
+        "hair_bun_lod1.glb",
+        "hair_bun_lod2.glb"
+      ],
+      "triangles": [
+        2298,
+        1018,
+        206
+      ],
+      "tints": [
+        "hair"
+      ],
+      "blend_shapes": false,
+      "bone": "Head"
+    },
+    {
+      "id": "hair_spikes",
+      "kind": "hair",
+      "option": "Spikes",
+      "index": 5,
+      "lods": [
+        "hair_spikes.glb",
+        "hair_spikes_lod1.glb",
+        "hair_spikes_lod2.glb"
+      ],
+      "triangles": [
+        1286,
+        544,
+        290
+      ],
+      "tints": [
+        "hair"
+      ],
+      "blend_shapes": false,
+      "bone": "Head"
+    },
+    {
+      "id": "hair_swept",
+      "kind": "hair",
+      "option": "Swept",
+      "index": 7,
+      "lods": [
+        "hair_swept.glb",
+        "hair_swept_lod1.glb",
+        "hair_swept_lod2.glb"
+      ],
+      "triangles": [
+        4482,
+        1382,
+        432
+      ],
+      "tints": [
+        "hair"
+      ],
+      "blend_shapes": false,
+      "bone": "Head"
+    },
+    {
+      "id": "headset_visor",
+      "kind": "headset",
+      "option": "Visor",
+      "index": 0,
+      "lods": [
+        "headset_visor.glb",
+        "headset_visor_lod1.glb",
+        "headset_visor_lod2.glb"
+      ],
+      "triangles": [
+        1280,
+        608,
+        36
+      ],
+      "tints": [
+        "glow"
+      ],
+      "blend_shapes": false,
+      "bone": "Head"
+    },
+    {
+      "id": "headset_goggles",
+      "kind": "headset",
+      "option": "Goggles",
+      "index": 1,
+      "lods": [
+        "headset_goggles.glb",
+        "headset_goggles_lod1.glb",
+        "headset_goggles_lod2.glb"
+      ],
+      "triangles": [
+        1020,
+        294,
+        52
+      ],
+      "tints": [
+        "glow"
+      ],
+      "blend_shapes": false,
+      "bone": "Head"
+    },
+    {
+      "id": "headset_halo",
+      "kind": "headset",
+      "option": "Halo",
+      "index": 2,
+      "lods": [
+        "headset_halo.glb",
+        "headset_halo_lod1.glb",
+        "headset_halo_lod2.glb"
+      ],
+      "triangles": [
+        2950,
+        982,
+        222
+      ],
+      "tints": [
+        "glow"
+      ],
+      "blend_shapes": false,
+      "bone": "Head"
+    },
+    {
+      "id": "headset_crown",
+      "kind": "headset",
+      "option": "Crown",
+      "index": 3,
+      "lods": [
+        "headset_crown.glb",
+        "headset_crown_lod1.glb",
+        "headset_crown_lod2.glb"
+      ],
+      "triangles": [
+        1368,
+        728,
+        190
+      ],
+      "tints": [
+        "glow"
+      ],
+      "blend_shapes": false,
+      "bone": "Head"
+    }
+  ]
+}

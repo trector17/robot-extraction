@@ -63,7 +63,7 @@ func _check_models(layer: Art) -> void:
 				_check(mat != null and mat.albedo_texture != null, "food truck has a painted surface")
 	for stem in Art.Models.ASSETS:
 		_check(seen.has(stem), "placed " + stem)
-	_check(seen.size() == 17 and zones.size() == 11, "17 models in 11 hub areas")
+	_check(seen.size() == 17 and zones.size() == 12, "17 models in 11 hub areas, plus the player's pilot")
 	_check(layer.find_children("*", "CollisionObject3D", true, false).is_empty(), "no added collisions")
 
 

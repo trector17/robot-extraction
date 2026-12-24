@@ -10,8 +10,16 @@ camera comparison without entering a game, use the separate stage below.
 
 Each district uses the existing room builders. The layer adds no colliders,
 interactive prompts, cameras, lights, AI routes or profile settings. The player
-keeps their own avatar. Pilot bystanders follow existing controllers with a
-1.16 m stride and retain the owners' visibility changes during camera focus.
+wears the same `pilot` body as the bystanders. The built-in figure stays
+built under it, hidden, and takes over whenever the hub camera is focused on a
+scene (bench, conversation) because those scenes pose its limbs. Skin, jacket
+and hair colour come from the saved profile; the other creator choices (body
+width, outfit, hair style, headset, visor, pants, accessory, facial hair) have
+no mesh on the new body yet, so they stay saved and show only on the built-in
+figure (creator preview, fitting room, rig sit-down). Pilot bystanders follow
+existing controllers with a 1.16 m stride and retain the owners' visibility
+changes during camera focus. The player's pilot uses a 2 m stride and plays
+the walk clip up to 9 m/s. `tests/player_pilot_model_test.tscn` covers it.
 
 | Location | New art | Placement |
 | --- | --- | --- |
@@ -19,6 +27,7 @@ keeps their own avatar. Pilot bystanders follow existing controllers with a
 | Base | `parts_case` | South wall between the workbench and bunk, clear of the Wanted board |
 | Hangar | `bridge_hoist` | Suspended from the original crane rails |
 | Pilot Bay | `relay_bench`, `shift_tech`, `charge_post`, `grid_mechanic`, `link_chair`, `seated_pilot`, `pilot` | Service stations, occupied pod 05 and three walkers |
+| Everywhere | `pilot` | The player's own pilot in the hub (walking, running, idle) |
 | Ring Road | `speaker_stack`, `skewer_stand` | Live-screen stage corners and north grill |
 | The Ring | `ring_emblem`, `speaker_stack` | Gate wall and bracket-mounted PA boxes |
 | Neon Strip | `skewer_stand`, `pilot` | Spark Skewers, a second cook and a moss-suited pedestrian on the plaza approach |

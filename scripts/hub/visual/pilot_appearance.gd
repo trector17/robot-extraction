@@ -35,7 +35,19 @@ const DYES := {
 static func apply(roots: Array, look_id: String) -> Error:
 	if look_id not in LOOKS or roots.is_empty() or roots.size() > 3:
 		return ERR_INVALID_PARAMETER
-	var palette := {} if look_id == "original" else _pigments(PROFILES[look_id])
+	return _apply(roots, {} if look_id == "original" else _pigments(PROFILES[look_id]))
+
+
+## Colour the figure from a saved pilot profile: jacket, skin and hair colour.
+## The other creator choices (body width, outfit, hair style, headset and so
+## on) have no mesh on this model yet and stay saved in the profile.
+static func apply_profile(roots: Array, profile: Dictionary) -> Error:
+	if roots.is_empty() or roots.size() > 3:
+		return ERR_INVALID_PARAMETER
+	return _apply(roots, _pigments(profile))
+
+
+static func _apply(roots: Array, palette: Dictionary) -> Error:
 	var changes := {}
 	var family := []
 	for root: Node3D in roots:

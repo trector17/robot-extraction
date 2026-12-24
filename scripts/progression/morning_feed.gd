@@ -9,7 +9,9 @@ extends RefCounted
 ##
 ## This file is the data side only (no nodes): due(), mark_seen(), sections().
 ## State: HubState.flags["morning_feed_day"] = the last day the paper was
-## shown ("YYYY-MM-DD"), so it shows once a day and never twice.
+## shown ("YYYY-MM-DD"), so it comes up on its own once a day and never twice.
+## The Wire board in the Plaza (scripts/hub/modules/wire_board.gd) lets the
+## pilot read today's edition again any time.
 
 const FLAG := "morning_feed_day"
 const MAX_JOBS := 4          # job notes listed by name (the rest are counted)
@@ -24,15 +26,24 @@ static func today() -> String:
 	return today_override if today_override != "" else Progression.today()
 
 
-## True if the paper should be on the mat this visit: a pilot who has
-## registered and linked out at least once (a brand new pilot has the
-## FIRST SHIFT board instead), and hasn't read today's edition yet.
-static func due() -> bool:
+## True once the Wire is printing for this pilot: a pilot who has registered
+## and linked out at least once (a brand new pilot has the FIRST SHIFT board
+## instead). The hub's Wire board (wire_board.gd) is locked until then.
+static func available() -> bool:
 	if not bool(HubState.profile.get("created", false)):
 		return false
-	if GameState.runs <= 0:
-		return false
+	return GameState.runs > 0
+
+
+## True if today's edition hasn't been read yet.
+static func unread() -> bool:
 	return String(HubState.flags.get(FLAG, "")) != today()
+
+
+## True if the paper should be on the mat this visit: the Wire is printing
+## and today's edition hasn't been read yet.
+static func due() -> bool:
+	return available() and unread()
 
 
 static func mark_seen() -> void:

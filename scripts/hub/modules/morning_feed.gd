@@ -69,10 +69,13 @@ func _process(delta: float) -> void:
 
 
 ## Puts today's edition in front of the pilot and pans the camera onto it.
-func show_paper() -> void:
+## `reread`: the pilot asked for it at the Wire board (wire_board.gd), so it
+## comes up whatever the day's flag says and says so in the greeting.
+func show_paper(reread: bool = false) -> void:
 	if showing:
 		return
-	MorningFeed.mark_seen()   # once a day, even if you quit while reading
+	if MorningFeed.unread():
+		MorningFeed.mark_seen()   # once a day, even if you quit while reading
 	shown_today = true
 	showing = true
 	var cam_basis := hub.pilot.camera.global_transform.basis
@@ -85,8 +88,19 @@ func show_paper() -> void:
 	# The sheet's +Z (its printed face) looks back at the pilot.
 	paper.global_transform = Transform3D(Basis.looking_at(f, Vector3.UP).scaled(Vector3.ONE * SHEET_SCALE), centre)
 	var eye := centre - f * READ_DIST
-	hub.announce("Morning, pilot. The Wire's in.", 2.2, HubUI.ACCENT, 28)
+	hub.announce("Today's Wire, again." if reread else "Morning, pilot. The Wire's in.", 2.2, HubUI.ACCENT, 28)
 	hub.focus_view(self, Hub.view(eye, centre), "Any key or click: put the paper down", _on_closed, 0.9)
+
+
+## The Wire board (wire_board.gd) asks for today's edition again. False if
+## it can't come up right now (a panel or close-up is open, it's already up).
+func reread() -> bool:
+	if showing or hub == null or hub.pilot == null:
+		return false
+	if hub.is_panel_open() or hub.is_focused():
+		return false
+	show_paper(true)
+	return true
 
 
 func _ring_state() -> Dictionary:

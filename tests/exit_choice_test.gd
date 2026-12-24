@@ -30,6 +30,13 @@ func _frames(n: int) -> void:
 		await get_tree().physics_frame
 
 
+# PlayerRobot clears the prompt during physics. DeployWorld fills it in
+# from _process. A slow frame can run several physics ticks in between.
+# An idle timer expires after the world updates, before the next tick.
+func _after_exit_update() -> void:
+	await get_tree().create_timer(0.0).timeout
+
+
 func _new_world(exits: Variant = null) -> DeployWorld:
 	var w: DeployWorld = DeployWorldScript.new()
 	if exits is Array:
@@ -137,6 +144,7 @@ func _run() -> void:
 	# Hack: standing on the pad does nothing until the terminal is hacked.
 	await _teleport(w, hack.global_position)
 	await _frames(20)
+	await _after_exit_update()
 	check(w.extract_timer == 0.0 and hack.is_locked(), "a locked hack exit doesn't extract")
 	check(w.player.prompt_text.contains("hack"), "the pad tells you to hold E and hack (%s)" % w.player.prompt_text)
 	var alert0: float = w.director.alert
@@ -163,6 +171,7 @@ func _run() -> void:
 	# Crate-only: shut without a crate, opens while you carry one.
 	await _teleport(w, crate.global_position)
 	await _frames(10)
+	await _after_exit_update()
 	check(crate.is_locked() and w.extract_timer == 0.0 and w.player.prompt_text.contains("crate"), "crate-only exit stays shut without a crate")
 	var lc := LockedCrate.create(2)
 	w.add_child(lc)

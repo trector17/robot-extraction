@@ -236,10 +236,15 @@ static func _joint(parent: Node3D, node_name: String, pos: Vector3) -> Node3D:
 	return j
 
 
+## A cosmetic head (EnemyHeads) only draws when the models are on and the id has one.
+static func _cosmetic_head_ok(id: String) -> bool:
+	return id != "" and PartModels.enabled and PartModels.has_model(id)
+
+
 ## Builds visuals under `root`. Returns:
 ## { slots: {slot: {pivot, shape, pos}}, muzzles: {slot: Node3D},
 ##   body_size: Vector3, chest_height: float }
-static func build(root: Node3D, loadout: Dictionary, team: String) -> Dictionary:
+static func build(root: Node3D, loadout: Dictionary, team: String, cosmetic_head: String = "") -> Dictionary:
 	var info := {"slots": {}, "muzzles": {}}
 	var chassis := PartDB.get_part(String(loadout.get("chassis", "")))
 	var legs := PartDB.get_part(String(loadout.get("legs", "")))
@@ -263,7 +268,7 @@ static func build(root: Node3D, loadout: Dictionary, team: String) -> Dictionary
 			var chm := PartModels.instance(String(loadout.get("chassis", "")), team, PartModels.build_lod)
 			pv.add_child(chm)
 			PartModels.bind(chm, anim)
-			if head_part.is_empty():
+			if head_part.is_empty() and not _cosmetic_head_ok(cosmetic_head):
 				PartModels.add_puck(pv, csize, eye)
 		else:
 			_build_chassis(pv, chassis, csize, part_color(chassis, team), eye, team, head_part.is_empty())
@@ -291,6 +296,19 @@ static func build(root: Node3D, loadout: Dictionary, team: String) -> Dictionary
 			var hshape := BoxShape3D.new()
 			hshape.size = Vector3(0.6, 0.5, 0.55) * RobotStyles.HEAD_SCALE
 			info.slots["head"] = {"pivot": hpv, "shape": hshape, "pos": hpv.position + Vector3(0, 0.05, 0)}
+		elif _cosmetic_head_ok(cosmetic_head) and PartModels.has_model(String(loadout.get("chassis", ""))):
+			# Looks only (EnemyHeads): a head model on a robot with no head part. No slot
+			# entry, so no hitbox, health or loot; the chassis box keeps the old head room.
+			var chpv := Node3D.new()
+			chpv.name = "head_part"
+			chpv.position = Vector3(0, chest_y + csize.y * 0.5 + 0.22, -csize.z * 0.12)
+			chpv.scale = Vector3.ONE * RobotStyles.HEAD_SCALE
+			chpv.set_meta("min_lod", 1)   # PartLod never gives it the close model: cheap to draw
+			root.add_child(chpv)
+			var chm2 := PartModels.instance(cosmetic_head, team, maxi(PartModels.build_lod, 1))
+			chm2.set_meta("cosmetic_head", true)
+			chpv.add_child(chm2)
+			PartModels.bind(chm2, anim)
 
 	# --- locomotion
 	if not legs.is_empty():

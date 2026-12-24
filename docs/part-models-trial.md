@@ -120,3 +120,16 @@ came from the fix list sent back to ChatGPT.
 
 - Every loose-part view (pickups, inventory icons, codex, repair dock, recycler, trophies, shop shelves) now builds the GLB model when the switch is on. `RobotBuilder.build_part_preview` and `scripts/hub/vendors/part_models.gd` use the distance-1 model, which is plenty at icon size. `tests/part_models_test` checks all 240 parts in both views.
 - `RobotAnim` now runs the weapon rig roles: `stroke` (bolt, slide, punch: kicks back `travel_m` along `travel_axis`, returns at `return_speed`), `jaw` (bends `bend_rad` about `bend_axis`, opens again), `chain` (shoes run round their loop, faster while swinging), `steering` (front axles follow the turn rate up to `steer_limit`). `WeaponSystem` already called `weapon_kick`; it now also kicks the rig, even when the robot is far from the camera.
+
+## Enemy heads (12/24)
+
+Raid enemies carry no head part, so they wore the code-built sensor puck while everything else
+was a model. Now a regular enemy or boss wears a head model, **looks only**: no health, no
+hitbox (the chassis box keeps its old head room), no loot, no part record. Which head comes
+from `data/mechanics/enemy_heads.json` (by enemy type, bosses by loot table key; picked by bot
+name so it is stable). `EnemyHeads` reads it, `EnemyDirector._make_enemy` sets
+`Robot.cosmetic_head` before `setup`, `RobotBuilder.build(..., cosmetic_head)` builds it on a
+`head_part` pivot. The pivot carries meta `min_lod = 1`, so `PartLod` never gives the head the
+close model (cheap to draw); far away it still drops to the far model. Models off
+(`--code-parts`) keeps the puck. Rivals keep their real head parts. Enemy drones keep the puck.
+Test: `tests/enemy_heads_test.tscn`; picture: `tests/model_trial/enemy_heads_shot.tscn`.

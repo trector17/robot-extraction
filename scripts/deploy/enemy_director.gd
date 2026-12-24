@@ -430,8 +430,9 @@ func _make_enemy(type_id: String, entry: Dictionary, zone_id: String, pos: Vecto
 		var g := EnemyScaling.apply(e, type_id, entry, lo, map_id, zone_id, rng)
 		lo = g["loadout"]
 		insts = g["instances"]
-	e.setup(lo, "enemy", false, insts)
 	var boss := bool(entry.get("boss", false))
+	e.cosmetic_head = EnemyHeads.pick(type_id, String(entry.get("loot", "boss")) if boss else "", nm)   # looks only, see EnemyHeads
+	e.setup(lo, "enemy", false, insts)
 	if boss:
 		_make_big(e, float(entry.get("scale", 1.35)))
 	pos = clear_spot(pos)  # Tyler 12/18: never inside a wall (phantom scanner dots)

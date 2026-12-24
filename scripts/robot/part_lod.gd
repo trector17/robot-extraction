@@ -89,14 +89,16 @@ func _process(delta: float) -> void:
 
 
 ## Puts every part at detail level `lod` now.
-func set_level(lod: int) -> void:
-	_lod = lod
+func set_level(want_lod: int) -> void:
+	_lod = want_lod
 	var root := get_parent() as Node3D
 	var anim := root.get_node_or_null("Anim") as RobotAnim
 	for slot in SLOTS:
 		var pv := root.get_node_or_null(slot) as Node3D
 		if pv == null:
 			continue
+		# A pivot may cap its detail (cosmetic enemy heads never use the close model).
+		var lod := maxi(want_lod, int(pv.get_meta("min_lod", 0)))
 		# The model may sit under a wrapper node (the arm droop of a damaged
 		# weapon), so look below the pivot and swap under the model's own parent.
 		for c in pv.find_children("*", "Node3D", true, false):

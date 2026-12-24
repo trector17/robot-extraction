@@ -1,0 +1,72 @@
+{
+ "_comment": "Cosmetic heads for raid enemies that carry no head part (looks only: no health, no hitbox, no loot). Head ids are catalog head parts with models. A bot picks one of its type's heads by its name. Bosses go by loot table key.",
+ "types": {
+  "scav": [
+   "junk_bucket",
+   "bucket_helm"
+  ],
+  "patrol": [
+   "scrap_visor",
+   "lookout_dome"
+  ],
+  "brute": [
+   "brawler_jaw"
+  ],
+  "sentinel": [
+   "lookout_dome",
+   "periscope_mast"
+  ],
+  "sniper": [
+   "marksman_eye",
+   "periscope_mast"
+  ],
+  "swarmer": [
+   "compound_eye"
+  ],
+  "torch": [
+   "welder_mask"
+  ],
+  "juggernaut": [
+   "brawler_jaw",
+   "stag_skull"
+  ],
+  "courier": [
+   "arc_antennae"
+  ],
+  "slagger": [
+   "welder_mask",
+   "kiln_crest"
+  ],
+  "furnace_guard": [
+   "kiln_crest"
+  ],
+  "mender": [
+   "arc_antennae"
+  ],
+  "shieldbearer": [
+   "bastion_cupola"
+  ]
+ },
+ "boss": {
+  "b_scrap_king": [
+   "crown_of_wires"
+  ],
+  "b_vault_warden": [
+   "war_mask"
+  ],
+  "b_slag_titan": [
+   "bastion_cupola"
+  ],
+  "b_crucible_matron": [
+   "oracle_halo"
+  ]
+ },
+ "boss_default": [
+  "war_mask"
+ ],
+ "default": [
+  "scrap_visor",
+  "bucket_helm",
+  "lookout_dome"
+ ]
+}

@@ -26,7 +26,7 @@ Usage is limited and has been burned before by wide parallel runs. Be economical
 - **Plan and review on a stronger model; build on a cheaper one.** If your environment lets you pick, build on the cheaper model.
 - **At most 3 to 4 build tasks at once.** Each task works its items one after another. Use a subagent only for a truly separate, large piece of work, not to split a small change.
 - **Give each task a short brief scoped to its own area.** Don't hand it the whole backlog.
-- **Run only targeted tests while building** (the suites for what you changed). The reviewer runs the full suite once per batch (section 4).
+- **Run only targeted tests while building** (the suites for what you changed). The reviewer picks the test level for each release (section 4).
 - **Report once, when finished** (or when blocked). Don't poll PRs. Wait for an event or the next message.
 - **The reviewer stays idle while any build thread is running.** A batch starts only when every build thread has finished (or the project owner says go). One PR being reported ready is not a reason to start.
 - **Each piece of work has exactly one owner thread.** When work moves to a new thread, the old owner confirms it has stopped before the new one starts, so two threads never build the same thing.
@@ -41,7 +41,12 @@ Reviewing happens in batches, not PR by PR.
 
 1. Build tasks finish. The reviewer waits until **every task in the batch has finished**.
 2. The reviewer reads each PR's diff for approach and bugs, then merges all of them onto **one integration branch**. When two PRs touch the same files, merge them in dependency order (for example, the PR that renumbers tiers before the PR that adds content to the new tiers). Open PRs stacked on another PR's branch merge after the one they stack on.
-3. Run the **full suite once** on the integration branch. Bisect only if something fails.
+3. **Pick the test level for the release** and say in the release summary which tests ran:
+   1. *Small, contained change in one area* (for example the player's pilot in the hub): run only the related tests, plus a quick check that the hub and a raid load (`hub_test`, `deploy_test`).
+   2. *Combat, economy, save data, shared code, or several PRs combined:* run the **full suite once** on the integration branch. Bisect only if something fails.
+   3. *Safety net:* run the full suite at least every fifth release (the Dec 24 pilot release is the first since the Dec 23 batches).
+   4. *Docs and pictures only:* no game tests.
+   A change to melee, weapons or parts can shift the Ring ratings: always run `tests/arena_calibrate.tscn` for those (section 6).
 4. Merge the integration PR to `main`. GitHub marks the included PRs merged. Draft PRs must be marked ready before the API will merge them.
 5. If the repo has an automated code-review bot, wait for its review to finish before merging, then verify each finding by hand and send the real ones to the PR's owner. Passing tests alone has missed real bugs before.
 6. After a batch lands, publish a **player-facing "what changed" page** (areas touched, what to try first, known issues) with about 8 to 12 in-game screenshots, plus updated release notes (section 8).

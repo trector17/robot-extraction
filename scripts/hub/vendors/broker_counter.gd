@@ -426,6 +426,12 @@ func _first_mesh(n: Node) -> MeshInstance3D:
 	return null
 
 
+## The bundled 3D label font has U+2022. The larger U+25CF used in
+## tooltips needs an OS fallback that may be missing on Windows.
+static func shelf_pips(tier: int) -> String:
+	return "•".repeat(A11y.pip_count(tier))
+
+
 func _refresh_stock_tag(k: int) -> void:
 	var n: Dictionary = stock_nodes[k]
 	var id := String(n["id"])
@@ -449,7 +455,7 @@ func _refresh_stock_tag(k: int) -> void:
 	if rank_why != "":
 		# Fame-locked top stock (D6): on the shelf, but the tag names the rank.
 		var need := FameRank.rank_for_tier(tier)
-		tag.text = "%s\nRANK\n%s" % [FameRank.rank_name(need).to_upper(), A11y.pips(tier)]  # C55 pips
+		tag.text = "%s\nRANK\n%s" % [FameRank.rank_name(need).to_upper(), shelf_pips(tier)]  # C55 pips
 		tag.modulate = FameRank.color(need).darkened(0.7)
 		c.enabled = true
 		c.tooltip = "%s\n%s\n%d Credits   RESERVED FOR %s RANK\nYou are %s. Earn Fame in the Ring and on contracts,\nor build a home Robot Assembly that fits tier %d." % [
@@ -459,7 +465,7 @@ func _refresh_stock_tag(k: int) -> void:
 	var t := int(PartDB.get_part(id).get("tier", 0))
 	var lock := HomeBase.tier_lock_label(t)
 	# The coin icon stands in for "CR" right after the price (C26).
-	tag.text = "%d\n%s x%d" % [price, A11y.pips(t), left] + ("\nNEEDS %s" % HomeBase.tier_lock_badge(t) if lock != "" else "")
+	tag.text = "%d\n%s x%d" % [price, shelf_pips(t), left] + ("\nNEEDS %s" % HomeBase.tier_lock_badge(t) if lock != "" else "")
 	# TIERS-10: a locked part's tag turns red with white text, so "NEEDS Mk II"
 	# reads from the shop door instead of dark red on cream.
 	tag.modulate = Color(1.0, 0.97, 0.92) if lock != "" else Color(0.1, 0.08, 0.05)

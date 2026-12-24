@@ -27,6 +27,8 @@ const SIGN_CLEAR := Vector2(29.56, 34.56)
 const WALL_H := 8.2
 const DOOR_Z := Vector2(15.5, 25.5)
 const DOOR_H := 6.0
+const Detail := preload("res://scripts/hub/visual/venue_detail.gd")
+const Finish := preload("res://scripts/hub/visual/hub_finish.gd")
 const POD_Z := 35.6
 const FRAME_POS := Vector3(43.2, 0, 22.0)
 const COUNTER_POS := Vector3(30.0, 0, 15.6)
@@ -100,6 +102,7 @@ func setup(p_hub: Hub) -> void:
 	_build_lockers()
 	_build_decor()
 	_build_markings()
+	_bench_feed()
 	_build_lights()
 	_build_pods()
 	frame = BayFrame.new()
@@ -290,7 +293,7 @@ func _build_roof() -> void:
 	while lx < X1 - 2.0:
 		for lz in [17.0, 23.0, 29.0, 34.5]:
 			BayKit.bb(self, Vector3(0.35, 0.12, 2.2), Vector3(lx, WALL_H - 1.5, lz), BayKit.steel(Color(0.25, 0.26, 0.28)), Vector3.ZERO, 0.02)
-			BayKit.bx(self, Vector3(0.26, 0.02, 2.05), Vector3(lx, WALL_H - 1.57, lz), BayKit.glow(Color(0.95, 0.97, 1.0), 2.6))
+			BayKit.bx(self, Vector3(0.26, 0.02, 2.05), Vector3(lx, WALL_H - 1.57, lz), BayKit.glow(Color(0.88, 0.93, 1.0), 1.25))
 			BayKit.rod(self, Vector3(lx, WALL_H - 1.44, lz - 0.9), Vector3(lx, WALL_H - 1.05, lz - 0.9), 0.008, dark)
 			BayKit.rod(self, Vector3(lx, WALL_H - 1.44, lz + 0.9), Vector3(lx, WALL_H - 1.05, lz + 0.9), 0.008, dark)
 		lx += 4.0
@@ -465,13 +468,18 @@ func _build_markings() -> void:
 func _build_lights() -> void:
 	# Backlight the occupied pod row under a continuous service rail.
 	var frame := BayKit.steel(Color("30383e"))
-	var lamp := BayKit.glow(Color("ffe0a4"), 3.0)
+	var lamp := BayKit.glow(Color("ffdaa3"), 1.0)
+	var shades := Finish.new()
 	for side in [-1, 1]:
 		var x: float = 34 + side * 7.0
 		BayKit.bb(self, Vector3(11.8, 0.27, 0.36), Vector3(x, 3.02, 37), frame)
 		for k in 4:
 			var lx: float = x - 4.5 + k * 3.0
-			BayKit.bx(self, Vector3(2.28, 0.07, 0.16), Vector3(lx, 2.89, 36.89), lamp)
+			BayKit.bx(self, Vector3(2.20, 0.047, 0.15), Vector3(lx, 2.87, 36.89), lamp)
+			# Rolled lip and short cross-baffles leave the central light visible.
+			shades.box(Vector3(2.42, 0.049, 0.29), Vector3(lx, 2.918, 36.88), Color("68717a"))
+			for dx in [-1.14, -0.39, 0.39, 1.14]:
+				shades.box(Vector3(0.057, 0.093, 0.23), Vector3(lx + dx, 2.867, 36.88), Color("3a3f42"))
 			# Hanger rods and their cable loops stay out of SIGN_CLEAR so
 			# nothing crosses the FIRST SHIFT board on the pilaster above.
 			var hx := lx
@@ -487,6 +495,7 @@ func _build_lights() -> void:
 				cb = SIGN_CLEAR.x - 0.1
 			BayKit.cable(self, Vector3(ca, 5, 37), Vector3(cb, 5, 37), 1.18 * (cb - ca) / 2.4, 0.035, BayKit.rubber())
 		Hub.light(self, Vector3(x, 2.78, 36.6), Color("ff995e"), 5.0, 7.6)
+	shades.build(self, "PodLampShades")
 	Hub.light(self, Vector3(33.0, 6.2, 31.0), Color("86cdff"), 3.1, 16)
 	Hub.light(self, Vector3(31.0, 6.2, 20.0), Color(1.0, 0.92, 0.8), 2.2, 15)
 	var spot := SpotLight3D.new()
@@ -503,12 +512,24 @@ func _build_lights() -> void:
 
 func _build_pods() -> void:
 	var n := BayData.pods()
+	var tracks := Finish.new()
 	for i in n:
 		var p := BayPod.new()
 		p.position = Vector3(23.5 + i * 3.1, 0, POD_Z)
 		add_child(p)
 		p.setup(self, hub, i + 1)
 		pods.append(p)
+		# Short worn pads at the edges of each pod, clear of the numbers,
+		# stencilled walkway and the actual chair feet.
+		for sign_x: float in [-1.0, 1.0]:
+			var x := p.position.x + sign_x * 1.018
+			var end := 34.06 + 0.08 * (i % 4)
+			tracks.paving(Rect2(x - 0.096, end, 0.192, 36.29 - end), 0.014,
+					Color("343b40") if i % 2 else Color("3e4346"), "rubber")
+			for j in 4:
+				tracks.paving(Rect2(x - 0.07, end + 0.078 * j, 0.14, 0.038), 0.016,
+						Color("99743f") if (i + j) % 3 else Color("6b6862"), "paint")
+	tracks.build(self, "PodFloorWear")
 	# Pods near the spawn point stay free at the start.
 	var busy := [1, 2, 5, 7, 8, 6]
 	for k in mini(BayData.busy_pods(), busy.size()):
@@ -707,3 +728,62 @@ func _step_sweeper(delta: float) -> void:
 	var dir := to.normalized()
 	sweeper.position += dir * step
 	sweeper.rotation.y = lerp_angle(sweeper.rotation.y, atan2(-dir.x, -dir.z), minf(1.0, delta * 3.0))
+
+
+## A low service rail below MIND THE CRANE. Keep the tray on the wall and
+## the connector in the floor so the bench can fade as the pilot passes.
+func _bench_feed() -> void:
+	var f := Detail.new()
+	var rail := Vector3(47.498, 0.781, 29.232)
+	f.box(Vector3(0.231, 0.874, 2.684), rail, Detail.SHADOW)
+	for y in [0.427, 1.149]:
+		f.box(Vector3(0.096, 0.092, 2.724), Vector3(47.351, y, rail.z), Detail.STEEL)
+		for i in 4:
+			var p := Vector3(47.316, y, 28.036 + i * 0.791)
+			f.tube(p, p + Vector3.LEFT * 0.061, 0.046, Detail.SILVER, 6)
+	# Two breaker toggles next to the shrouded cable socket.
+	for i in 2:
+		var p := Vector3(47.336, 0.783, 28.516 + i * 0.364)
+		f.box(Vector3(0.129, 0.572, 0.313), p, Detail.STEEL)
+		f.box(Vector3(0.071, 0.331, 0.212), p + Vector3(-0.079, -0.033, 0), Detail.SHADOW)
+		f.box(Vector3(0.146, 0.101, 0.154), p + Vector3(-0.148, -0.014, 0),
+			Detail.AMBER, Vector3(0, 0, 0.427))
+		f.box(Vector3(0.037, 0.052, 0.132), p + Vector3(-0.078, 0.186, 0), Detail.ICE, Vector3.ZERO, "lamp")
+	var socket := Vector3(47.439, 0.789, 28.168)
+	f.tube(socket, socket + Vector3.LEFT * 0.204, 0.179, Detail.AMBER, 10)
+	f.tube(socket + Vector3.LEFT * 0.181, socket + Vector3.LEFT * 0.322, 0.116, Detail.SHADOW)
+	f.lead([Vector3(47.133, 0.789, 28.168), Vector3(47.002, 0.728, 28.168),
+		Vector3(46.951, 0.555, 28.168), Vector3(46.991, 0.309, 28.168),
+		Vector3(47.099, 0.152, 28.168), Vector3(47.099, 0.091, 28.168)], 0.061, Detail.COPPER, "paint")
+	f.box(Vector3(0.273, 0.121, 0.272), Vector3(47.106, 0.071, 28.168), Detail.STEEL)
+	# Reverse the cable behind the front of the chest. The tread cover
+	# ends in a flush pickup under its right foot, off the striped frame.
+	f.paving(Rect2(46.983, 27.185, 0.235, 1.087), 0.021, Detail.SHADOW, "rubber")
+	f.paving(Rect2(45.628, 27.185, 1.357, 0.235), 0.021, Detail.SHADOW, "rubber")
+	for i in 6:
+		f.paving(Rect2(47.004, 27.221 + i * 0.146, 0.196, 0.094), 0.026, Detail.AMBER if i % 3 == 0 else Detail.STEEL, "paint")
+	for i in 7:
+		f.paving(Rect2(45.961 + i * 0.144, 27.207, 0.097, 0.193), 0.026, Detail.STEEL if i % 3 else Detail.AMBER, "paint")
+	f.paving(Rect2(45.587, 27.128, 0.339, 0.342), 0.024, Detail.STEEL, "steel")
+	f.paving(Rect2(45.669, 27.211, 0.173, 0.17), 0.027, Detail.COPPER, "paint")
+	_spares(f)
+	f.build(self, "BenchFeed")
+
+
+func _spares(f: Detail) -> void:
+	var p := Vector3(47.224, 0.846, 29.79)
+	# A shallow parts tray just beyond the lead, reinforced underneath.
+	f.box(Vector3(0.35, 0.054, 1.196), p, Detail.STEEL)
+	f.box(Vector3(0.05, 0.123, 1.207), p + Vector3(-0.161, 0.038, 0), Detail.COPPER)
+	for z in [-0.582, -0.093, 0.586]:
+		f.box(Vector3(0.317, 0.095, 0.039), p + Vector3(0, 0.052, z), Detail.SILVER)
+		f.beam(p + Vector3(0.165, -0.269, z), p + Vector3(-0.116, -0.015, z), 0.061, Detail.STEEL)
+	for i in 3:
+		var q := p + Vector3(-0.017, 0.033, 0.037 + i * 0.194)
+		f.tube(q, q + Vector3.UP * 0.166, 0.076, Detail.SILVER, 8)
+		f.tube(q + Vector3.UP * 0.084, q + Vector3.UP * 0.142, 0.078, Detail.COPPER if i else Detail.STEEL)
+	for i in 2:
+		var q := p + Vector3(-0.018, 0.027, -0.44 + i * 0.204)
+		f.box(Vector3(0.166, 0.193, 0.142), q + Vector3.UP * 0.092, Detail.AMBER)
+		for d in [-0.043, 0.043]:
+			f.box(Vector3(0.049, 0.068, 0.023), q + Vector3(0, 0.19, d), Detail.SILVER)

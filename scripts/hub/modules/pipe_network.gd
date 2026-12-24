@@ -168,6 +168,13 @@ func _build_stop(s: Dictionary) -> void:
 	node.position = s["pos"]
 	node.rotation.y = _yaw(face)
 	add_child(node)
+	if id == "plaza":
+		# The transparent east tube has no movement collider. Catch the
+		# camera outside the metal rings while leaving the ride path open.
+		var shell := CylinderShape3D.new()
+		shell.radius = R + 0.13
+		shell.height = H + 0.52
+		HubPilot.guard_camera(node, shell, Vector3.UP * (shell.height / 2))
 	var glow := BayKit.glow_own(col, 1.6)
 	var steel := BayKit.steel(Color(0.5, 0.53, 0.57), 0.3)
 	var dark := BayKit.painted(Color(0.11, 0.12, 0.14), 0.5)

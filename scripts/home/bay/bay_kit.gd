@@ -474,15 +474,20 @@ static func floor_tex() -> Texture2D:
 					continue
 				var o := img.get_pixel(px, py)
 				img.set_pixel(px, py, o.darkened(0.12))
-		for i in 6:
-			var c2 := Vector2i(rng.randi_range(10, n - 10), rng.randi_range(10, n - 10))
-			var r := rng.randi_range(5, 12)
-			for yy in range(-r, r):
-				for xx in range(-r, r):
-					if xx * xx + yy * yy < r * r:
-						var px2 := (c2.x + xx + n) % n
-						var py2 := (c2.y + yy + n) % n
-						img.set_pixel(px2, py2, img.get_pixel(px2, py2).darkened(0.18))
+		# Break up the obvious repeating circular stamps. Weather the slabs
+		# with soft, uneven patches and a few fine drags in the same direction.
+		for i in 7:
+			var center := Vector2i(rng.randi_range(16, n - 16), rng.randi_range(16, n - 16))
+			var rx := rng.randf_range(6.0, 15.0)
+			var ry := rng.randf_range(3.0, 9.0)
+			for dy in range(-12, 13):
+				for dx in range(-15, 16):
+					var p := center + Vector2i(dx, dy)
+					var radial := Vector2(dx / rx, dy / ry).length()
+					var grime := noise.get_noise_2d(p.x * 7, p.y * 7)
+					var weight := clampf(1.0 - radial + 0.43 * grime, 0.0, 1.0)
+					if weight > 0.0:
+						img.set_pixelv(p, img.get_pixelv(p).darkened(weight * 0.13))
 		img.generate_mipmaps()
 		return ImageTexture.create_from_image(img))
 

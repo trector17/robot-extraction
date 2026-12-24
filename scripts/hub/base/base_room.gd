@@ -16,6 +16,8 @@ extends Node3D
 ##   HubBaseCollectorCase  glass display cabinet for collection sets (C87)
 ## The mirror on the east wall (13.65, 0, 30) belongs to the plaza_life module.
 
+const WorkshopBay := preload("res://scripts/hub/base/workshop_bay.gd")
+
 const WALL := Color(0.18, 0.19, 0.22)
 const WINDOW_X := Vector2(-11.0, -5.0)   # x range of the plaza window in the north wall
 const WINDOW_Y := Vector2(1.0, 3.5)
@@ -59,6 +61,7 @@ func build(p_hub: Hub) -> void:
 	hub = p_hub
 	rect = Hub.ZONES["base"]
 	_build_shell()
+	WorkshopBay.build(self)
 	pipe = _add(HomePipe.new(), "HomePipe") as HomePipe
 	hangar = _add(HomeHangar.new(), "Hangar") as HomeHangar
 	quarters = _add(HomeQuarters.new(), "Quarters") as HomeQuarters
@@ -120,7 +123,15 @@ func _build_shell() -> void:
 	# Floor: concrete, a hazard-striped rig pad, baseboard glow. (Rugs are decor
 	# sockets now: scripts/home/decor/decor.gd; HomeDecor finds the floor and
 	# walls by their base colour to apply the theme.)
-	RobotBuilder.add_box(self, Vector3(rect.size.x - 1, 0.02, rect.size.y - 1), Vector3(0, 0.02, zc), Color(0.24, 0.24, 0.26))
+	var floor_mesh := RobotBuilder.add_box(self, Vector3(rect.size.x - 1, 0.02, rect.size.y - 1),
+		Vector3(0, 0.02, zc), HomeDecor.FLOOR_BASE)
+	# Keep the planner's theme-aware base colour. Only this slab gets the
+	# rough finish, so terminal glass and robot paint retain their reflections.
+	var concrete := RobotBuilder.make_mat(HomeDecor.FLOOR_BASE, false, 2.0, "matte")
+	concrete.roughness = 0.86
+	concrete.metallic = 0.02
+	concrete.metallic_specular = 0.16
+	floor_mesh.material_override = concrete
 	for i in 9:
 		var t := float(i) / 8.0
 		RobotBuilder.add_box(self, Vector3(0.35, 0.012, 0.12), Vector3(lerpf(-8.2, -3.8, t), 0.035, 28.6), HubUI.ACCENT if i % 2 == 0 else Color(0.1, 0.1, 0.1))
@@ -130,9 +141,9 @@ func _build_shell() -> void:
 	Hub.solid_box(self, Vector3(2.6, 0.45, 0.8), Vector3(-9.5, 0.23, 34.9), Color(0.25, 0.3, 0.38))
 	RobotBuilder.add_box(self, Vector3(2.6, 0.6, 0.2), Vector3(-9.5, 0.75, 35.3), Color(0.22, 0.27, 0.34))
 	# Lights (same three as before).
-	Hub.light(self, Vector3(-6, 5, 26), Color(0.4, 0.8, 1.0), 3.0, 14)
-	Hub.light(self, Vector3(6, 5, 22), Color(1.0, 0.75, 0.5), 3.0, 14)
-	Hub.light(self, Vector3(0, 5, 32), Color(1.0, 0.9, 0.8), 2.2, 14)
+	Hub.light(self, Vector3(-6, 5, 26), Color(0.4, 0.8, 1.0), 3.0, 14).light_specular = 0.33
+	Hub.light(self, Vector3(6, 5, 22), Color(1.0, 0.75, 0.5), 3.0, 14).light_specular = 0.33
+	Hub.light(self, Vector3(0, 5, 32), Color(1.0, 0.9, 0.8), 2.2, 14).light_specular = 0.33
 
 
 func _wall_piece(xa: float, xb: float, ya: float, yb: float, z: float) -> void:

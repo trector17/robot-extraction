@@ -29,13 +29,17 @@ func build() -> void:
 	labels.clear()
 	# Frame: dark steel board with a lit header strip.
 	RobotBuilder.add_box(self, Vector3(7.6, 3.5, 0.12), Vector3(0, 2.55, 0), Color(0.09, 0.08, 0.07))
-	RobotBuilder.add_box(self, Vector3(7.4, 3.3, 0.04), Vector3(0, 2.5, 0.07), Color(0.35, 0.24, 0.14))  # cork
+	# Absorb the task light in the cork, so the poster text isn't crossed by
+	# a hard specular reflection. Keep the original diffuse illumination.
+	var cork := RobotBuilder.add_box(self, Vector3(7.4, 3.3, 0.04), Vector3(0, 2.5, 0.07), Color(0.35, 0.24, 0.14))
+	cork.material_override = RobotBuilder.make_mat(Color(0.39, 0.273, 0.167), false, 2.0, "card")
 	RobotBuilder.add_box(self, Vector3(7.6, 0.08, 0.16), Vector3(0, 4.33, 0.02), RED.lightened(0.3), true)
 	_label("WANTED · RED YARD GRUDGES", Vector3(0, 4.62, 0.05), RED.lightened(0.45), 64, true)
 	var light := OmniLight3D.new()
 	light.position = Vector3(0, 3.4, 1.6)
 	light.light_color = Color(1.0, 0.85, 0.7)
 	light.light_energy = 2.4
+	light.light_specular = 0.06
 	light.omni_range = 6.0
 	add_child(light)
 

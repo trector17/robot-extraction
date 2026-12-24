@@ -79,9 +79,16 @@ func install(aprons: Node3D, sites: Dictionary, sky: Weather) -> void:
 		_street(sites[id].frame.origin, candidates, used)
 		var lamp := SpotLight3D.new()
 		lamp.position = Vector3(0, 0.20, -0.03)
+		var wide: bool = id in ["container_port", "old_foundry"]
 		lamp.rotation.x = 0.20
-		lamp.spot_range = 6.9 if id != "old_foundry" else 7.4
-		lamp.spot_angle = 65.0
+		if wide:
+			# The low left beacon already grazes the freight or the pipe
+			# skid. Aim the other lamp across the wider aisle to the
+			# vehicle on the right without moving either fixture.
+			var aim := Vector3(2.19, 1.04, 0.64) - mark
+			lamp.basis = Basis.looking_at(item.basis.inverse() * (sites[id].frame.basis * aim))
+		lamp.spot_range = 9.3 if wide else 6.9
+		lamp.spot_angle = 71.0 if wide else 65.0
 		lamp.spot_attenuation = 0.72
 		lamp.light_color = Color("ffdab1")
 		lamp.light_specular = 0.08
@@ -91,7 +98,7 @@ func install(aprons: Node3D, sites: Dictionary, sky: Weather) -> void:
 		lamp.shadow_enabled = false
 		item.add_child(lamp)
 		fixtures.append(lamp)
-		strengths.append(1.68)
+		strengths.append(2.26 if wide else 1.68)
 	aprons.add_child(self)
 	weather.weather_changed.connect(_on_weather_changed)
 	_update_lamps()
@@ -112,9 +119,10 @@ func _wash(frame: Transform3D, id: String, lens: Mesh, cap: Mesh) -> void:
 	_piece(cap, frame.translated_local(point + Vector3.UP * 0.065))
 	var pool := OmniLight3D.new()
 	pool.position = frame * (point + Vector3(0.0, 0.0, 0.23))
-	pool.omni_range = 8.1
-	pool.omni_attenuation = 1.34
-	_track(pool, 1.29)
+	var broad: bool = id in ["container_port", "old_foundry"]
+	pool.omni_range = 9.8 if broad else 8.1
+	pool.omni_attenuation = 1.12 if broad else 1.34
+	_track(pool, 1.61 if broad else 1.29)
 
 
 func _piece(mesh: Mesh, at: Transform3D) -> void:

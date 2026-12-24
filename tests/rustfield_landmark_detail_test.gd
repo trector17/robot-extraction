@@ -144,11 +144,25 @@ func _lights() -> void:
 	world.set_meta("lamp_positions", PackedVector3Array([Vector3(10, 0, 0), Vector3(1, 0, 7), Vector3(60, 0, 12)]))
 	var kit := Lights.new()
 	var sites := {"rust_town": {"frame": Transform3D.IDENTITY}, "pike_street": {"frame": Transform3D(Basis(), Vector3(12, 0, 0))}}
+	# Angled loading bays share a layout but face different directions.
+	sites["old_foundry"] = {"frame": Transform3D(Basis(Vector3.UP, 1.38), Vector3(-92, 0, -4))}
+	sites["container_port"] = {"frame": Transform3D(Basis(Vector3.UP, -2.7), Vector3(33, 0, -83))}
 	sky.hour = 15.25
 	kit.install(aprons, sites, sky)
 	var count := kit.fixtures.size()
-	_check(count == (6 if PostFX.detail_textures() else 0) and kit.strengths.size() == count,
+	_check(count == (10 if PostFX.detail_textures() else 0) and kit.strengths.size() == count,
 			"No duplicate lamp at a shared post and no light on the distant mast or on Low")
+	for id in ["old_foundry", "container_port"]:
+		var item := kit.get_node(NodePath(id)) as MeshInstance3D
+		var beams := item.find_children("*", "SpotLight3D", true, false)
+		var aimed := beams.is_empty() and not PostFX.detail_textures()
+		if beams.size() == 1:
+			var lamp := beams[0] as SpotLight3D
+			var pose := item.transform * lamp.transform
+			var target: Vector3 = sites[id].frame * Vector3(2.19, 1.04, 0.64)
+			aimed = -pose.basis.z.dot(pose.origin.direction_to(target)) > 0.99
+			aimed = aimed and pose.origin.distance_to(target) < lamp.spot_range
+		_check(aimed, "Wide bay aims toward the right vehicle without adding lights on Low: " + id)
 	var setup := true
 	for light in kit.fixtures:
 		setup = setup and not light.visible and not light.shadow_enabled and is_zero_approx(light.light_energy)

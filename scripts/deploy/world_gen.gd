@@ -765,9 +765,12 @@ class _Gen:
 		# kerb lines
 		var perp := Vector3(-d.z, 0, d.x).normalized()
 		if kind != "dirt":
+			var paint := Color(0.55, 0.53, 0.48)
+			if map_id == "rustfield" and preload("res://scripts/deploy/rustfield_spoil.gd")._in_yard(self, mid, 2.0):
+				paint = paint.lerp(Color(0.345, 0.281, 0.213), 0.55 + 0.18 * sin(mid.x + mid.z))
 			for s in [-1.0, 1.0]:
 				var e: Vector3 = mid + perp * s * (w * 0.5 - 0.35)
-				road_geo.box(xf(Vector3(e.x, y + 0.03, e.z), ang), Vector3(L, 0.02, 0.18), Color(0.55, 0.53, 0.48))
+				road_geo.box(xf(Vector3(e.x, y + 0.03, e.z), ang), Vector3(L, 0.02, 0.18), paint)
 			if kind == "asphalt":
 				var nd := int(L / 7.0)
 				for i in nd:

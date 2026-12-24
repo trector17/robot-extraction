@@ -297,7 +297,8 @@ static func _bench(g, rng: RandomNumberGenerator, center: Vector3, r: float, pha
 			last = []
 			continue
 		var fade := clampf(float(mini(run, length - 1 - run)) / 2.0, 0.0, 1.0)
-		var crest := _on_ground(g, p, 0.4 * fade)
+		var fracture := 0.5 + 0.5 * sin(angle * 8.7 + phase)
+		var crest := _on_ground(g, p, (0.33 + 0.22 * fracture) * fade)
 		var bench := [
 			_on_ground(g, p - out * 3.41, -0.14), crest,
 			_on_ground(g, p + out * 0.32, 0.16 * fade),
@@ -315,7 +316,7 @@ static func _bench(g, rng: RandomNumberGenerator, center: Vector3, r: float, pha
 			continue
 		if run == 2 or run == 5 or rng.randf() < 0.17:
 			var xf := _on_grade(g, p + out * rng.randf_range(0.35, 1.58), out)
-			shale(g, xf, Vector3(rng.randf_range(5.6, 9.4), 1.58, 4.62), tone)
+			shale(g, xf, Vector3(rng.randf_range(5.6, 9.4), 1.34 + 0.73 * fracture, 4.62), tone, fracture - 0.3)
 			grit(g, xf.translated_local(Vector3(1.6, 0, 1.21)), Vector3(4.4, 0.83, 2.79), DUST.darkened(0.22))
 		if run == 3 and rng.randf() < 0.52:
 			_bale_frame(g, _on_grade(g, p + out * 2.35, out), rng.randf_range(5.2, 7.7), rng.randf() > 0.5)
@@ -352,10 +353,10 @@ static func _in_junction(near: Array, edge: Vector3, out: Vector3) -> bool:
 	for road in near:
 		var along: Vector3 = road["along"]
 		var across: Vector3 = road["across"]
-		var delta: Vector3 = edge + out * 1.03 - road["mid"]
+		var delta: Vector3 = edge + out * 0.77 - road["mid"]
 		var x := absf(out.dot(along))
 		var z := absf(out.dot(across))
-		if absf(delta.dot(along)) <= road["span"] + 1.73 * x + 1.16 * z and absf(delta.dot(across)) <= road["width"] + 1.73 * z + 1.16 * x:
+		if absf(delta.dot(along)) <= road["span"] + 1.95 * x + 1.16 * z and absf(delta.dot(across)) <= road["width"] + 1.95 * z + 1.16 * x:
 			return true
 	return false
 
@@ -377,9 +378,11 @@ static func _shoulder(g, rng: RandomNumberGenerator, a: Vector3, b: Vector3, wid
 		if absf(g.ground_y(outside)) > 0.04 or g.in_keep(outside, 1.0):
 			last = []
 			continue
-		var drift := smoothstep(0.08, 0.88, sin(float(i) * 0.82 + phase))
-		var rim := edge - out * (0.09 + drift * rng.randf_range(0.38, 0.57))
-		var wind := rng.randf_range(0.091, 0.114)
+		# The line is 35 cm in from the edge and 15 mm above the
+		# asphalt. Vary the buried width, including on short bends.
+		var drift := smoothstep(-0.36, 0.92, sin(i * 0.74 + phase) + 0.33 * sin(i * 2.31))
+		var rim := edge - out * (0.12 + drift * rng.randf_range(0.68, 0.99))
+		var wind := height + rng.randf_range(0.037, 0.058) + 0.027 * drift
 		var row := [rim + Vector3.UP * (height - 0.009), edge + Vector3.UP * wind,
 			edge + out * 0.47 + Vector3.UP * wind * 0.71, outside - Vector3.UP * 0.016]
 		if not last.is_empty():
@@ -401,7 +404,70 @@ static func _shoulder(g, rng: RandomNumberGenerator, a: Vector3, b: Vector3, wid
 		last = row
 
 
+## The shuttle leaves the east side of the pad and turns back toward
+## the yard. Treads thin out in the dirt. Grade the outer shoulder with
+## loose flakes swept out of the curve. Skip road junctions, reserved
+## spawns, steep ground and ramp openings. No bodies or placement rolls.
+static func _turnaround(g) -> void:
+	var start: Vector3 = g.spawn
+	var last := []
+	for i in 53:
+		var t := float(i) / 52.0
+		var offset := Vector3(8, 0, 2).bezier_interpolate(
+			Vector3(29, 0, -3), Vector3(26, 0, -28), Vector3(15, 0, -46), t)
+		var q := start + offset
+		var fade := smoothstep(16.5, 24.0, offset.length()) * smoothstep(0.0, 0.22, 1.0 - t)
+		if fade < 0.03 or g.in_keep(q, 1.5):
+			last = []
+			continue
+		var tangent := Vector3(8, 0, 2).bezier_derivative(
+			Vector3(29, 0, -3), Vector3(26, 0, -28), Vector3(15, 0, -46), t).normalized()
+		var across := Vector3(-tangent.z, 0, tangent.x)
+		var base_y: float = g.ground_y(q)
+		var safe := true
+		for k in [-2.2, -0.9, 0.0, 1.2, 2.57]:
+			var edge: Vector3 = q + across * k
+			if (g.cell(edge.x, edge.z) not in [WorldGen.FREE, WorldGen.SLOPE] or g.in_keep(edge, 0.38)
+					or absf(g.ground_y(edge) - base_y) > 0.39 or TerrainRelief.is_hole(g.info, edge)):
+				safe = false
+				break
+		if not safe:
+			last = []
+			continue
+		var row := []
+		var w := 0.29 * fade
+		var r := 0.11 * sin(i * 2.41)
+		for x in [-1.63 + r, -1.02 - w + 0.5 * r, -1.02 + w + r, 0.96 - w + r,
+				0.96 + w + r, 1.66 + r, 2.18 - r]:
+			var h := 0.021
+			if row.is_empty() or row.size() == 6:
+				h = -0.012
+			elif row.size() == 5:
+				h = 0.059 * fade
+			row.append(_on_ground(g, q + across * x, h))
+		if not last.is_empty():
+			g.fam = "dirt"
+			var mesh = g.geo(q)
+			var track := SHALE.lerp(IRON, 0.37 + 0.19 * sin(i * 1.42))
+			var earth := DUST.lerp(SHALE, 0.37 + r)
+			for k in 6:
+				var ink: Color = track if k == 1 or k == 3 else earth
+				if k == 5:
+					ink = OXIDE.lerp(SHALE, fade * 0.71)
+				_sheet(mesh, row[k], row[k + 1], last[k + 1], last[k], DUST.lerp(ink, fade))
+			if i % 4 != 0 and fade > 0.36:
+				g.fam = "rock"
+				for j in 3:
+					var pos := q + across * (1.96 + 0.19 * j + r) + tangent * sin(j * 3.81 + i) * 0.43
+					if g.in_keep(pos, 0.45):
+						continue
+					var scale := 0.46 - 0.116 * j + r
+					grit(g, g.xf(_on_ground(g, pos, 0.015), i + j), Vector3(1.31, 0.42, 0.87) * scale, SHALE.lerp(FLAKE, 0.29 * j))
+		last = row
+
+
 static func yards(g) -> void:
+	_turnaround(g)
 	var rng := RandomNumberGenerator.new()
 	g.fam = "rock"
 	for hill in g.info.get("hills", []):
@@ -501,16 +567,19 @@ static func mast(g, p: Vector3) -> void:
 ## oblique fractures break the vertical pattern of the underlying boxes.
 static func ledges(g, toe: Vector3, inward: Vector3, height: float, col: Color) -> void:
 	var x := Vector3.UP.cross(inward)
-	var lean := sin((toe.x + toe.z) * 0.08)
-	var basis := Basis(x, Vector3.UP, inward) * Basis.from_euler(Vector3(-0.22, 0.096 * lean, 0.13 * lean))
+	var lean := sin((toe.x + toe.z) * 0.41)
+	var band := cos(toe.x * 0.29 - toe.z * 0.143)
+	var width := 0.81 + 0.22 * band
+	var basis := Basis(x, Vector3.UP, inward) * Basis.from_euler(Vector3(-0.16, 0.092 * lean, 0.23 * lean))
 	var low := toe - inward * 0.86 + Vector3.UP * (height * (0.14 + 0.05 * lean))
-	shale(g, Transform3D(basis, low), Vector3(15.0, height * 0.77, 5.01), col.lerp(IRON, 0.46))
-	var middle := low - x * 2.7 - inward * 0.22 + Vector3.UP * (height * 0.27)
-	shale(g, Transform3D(basis, middle), Vector3(13.9, height * 0.38, 5.14), col.lerp(OXIDE, 0.37))
+	shale(g, Transform3D(basis, low), Vector3(14.5 * width, height * 0.77, 5.01), col.lerp(IRON, 0.39), lean * 0.47)
+	var middle := low - x * (1.81 * lean) - inward * 0.22 + Vector3.UP * (height * (0.22 + 0.11 * band))
+	shale(g, Transform3D(basis, middle), Vector3(12.4 * width, height * 0.38, 5.14), col.lerp(OXIDE, 0.37), 0.57 * band)
 	var seam := middle - x * 0.53 + Vector3.UP * (height * 0.12)
-	shale(g, Transform3D(basis, seam), Vector3(13.1, 0.93, 4.96), col.lerp(DUST, 0.74))
+	if band > -0.49:
+		shale(g, Transform3D(basis, seam), Vector3(10.7 * width, 0.86, 4.96), col.lerp(DUST, 0.64), lean)
 	var brow := middle + x * 2.87 - inward * 0.6 + Vector3.UP * (height * 0.2)
-	shale(g, Transform3D(basis, brow), Vector3(11.05, height * 0.72, 4.9), col.lerp(SHALE, 0.71))
+	shale(g, Transform3D(basis, brow), Vector3(10.75 * width, height * 0.72, 4.9), col.lerp(SHALE, 0.71), 0.63 * lean)
 
 
 ## Retain the full heightfield cut and its clean central corridor. The

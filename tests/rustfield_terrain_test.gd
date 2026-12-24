@@ -131,6 +131,66 @@ func _junction_clearance() -> void:
 	_check(not Spoil._in_junction(near, Vector3(14, 0, 5), Vector3.BACK), "the verge resumes beyond the turn")
 
 
+func _turnaround() -> void:
+	var g := WorldGen._Gen.new()
+	g.map_id = "rustfield"
+	g.half = 70.0
+	g.nc = int(g.half * 2 / WorldGen.CELL)
+	g.grid.resize(g.nc * g.nc)
+	g.grid.fill(WorldGen.FREE)
+	g.keep = [{"pos": Vector3.ZERO, "radius": 18.0}]
+	g.rng = RandomNumberGenerator.new()
+	g.rng.seed = 20417
+	var state := g.rng.state
+	var next := g.drng.state
+	var grid := g.grid.duplicate()
+	Spoil._turnaround(g)
+	var faces := 0
+	var check := true
+	for chunk in g.chunks.values():
+		var body := chunk["body"] as StaticBody3D
+		check = check and body.get_shape_owners().is_empty()
+		for family in ["dirt", "rock"]:
+			var geo := (chunk["geo"] as WorldGen._Geo).use(family)
+			for i in geo.v.size():
+				var p := geo.v[i]
+				check = check and absf(p.y) < 0.15 and p.length() > 18.0
+				if family == "dirt":
+					check = check and geo.n[i].y > 0.7
+				faces += 1
+		body.free()
+	_check(check and faces > 400, "Tire marks face up and stay low outside the clear launch area")
+	_check(grid == g.grid and state == g.rng.state and next == g.drng.state,
+			"Launch tracks leave reservations and both random streams intact")
+	g.chunks.clear()
+	# The actual drop zone is on gentle relief, including soil that
+	# looks flat but sits well above or below the old reference plane.
+	g.grid.fill(WorldGen.SLOPE)
+	var n := ceili(2.0 * g.half / TerrainRelief.STEP) + 1
+	var h := PackedFloat32Array()
+	for z in n:
+		for x in n:
+			h.append(0.85 + 0.043 * (TerrainRelief.STEP * x - g.half))
+	var holes := PackedByteArray()
+	holes.resize((n - 1) * (n - 1))
+	g.info["relief"] = {"h": h, "holes": holes, "origin": -g.half, "n": n}
+	Spoil._turnaround(g)
+	var on_grade := not g.chunks.is_empty()
+	for chunk in g.chunks.values():
+		for family in ["dirt", "rock"]:
+			var geo := (chunk["geo"] as WorldGen._Geo).use(family)
+			for vertex in geo.v:
+				on_grade = on_grade and absf(vertex.y - g.ground_y(vertex)) < 0.15
+		chunk["body"].free()
+	_check(on_grade, "Both tread strips and loose chips follow gentle relief")
+	g.chunks.clear()
+	g.grid.fill(WorldGen.ROAD)
+	Spoil._turnaround(g)
+	_check(g.chunks.is_empty(), "An intersecting road takes priority over dirt tracks")
+	for chunk in g.chunks.values():
+		chunk["body"].free()
+
+
 func _shale_underside() -> void:
 	var g := WorldGen._Gen.new()
 	var center := Vector3(5, 3, 5)
@@ -231,6 +291,7 @@ func _run() -> void:
 	_bank_cut()
 	_ramp_contract()
 	_junction_clearance()
+	_turnaround()
 	_shale_underside()
 	var world := Node3D.new()
 	add_child(world)

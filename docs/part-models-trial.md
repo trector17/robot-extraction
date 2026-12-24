@@ -1,4 +1,4 @@
-# GLB part models: trial results
+# GLB part models: how they plug in, and the trial results
 
 Trial of the 240 ChatGPT-made part models (`art/robots/`, PR 259) inside the game.
 **Update 12/23: the models are on by default** (Tyler approved them for the next release).
@@ -94,15 +94,17 @@ swaps, chassis included), and `anim_polish`, `c54_anim`, `c66_damage_look`, `fac
 off. With it on, `mesh_bake_test` fails as expected (GLB meshes are not merged by the bake), as do
 `paint_test` and `builder_test` (they assume code-built meshes). The full suite has not been run.
 
-### Still to do if the models are adopted
+### Open items after round 2
 
-* Pickups, shop shelves and inventory icons: `build_part_preview` still draws the code-built part.
+Some of these were finished later (see Round 3 below). The checks above, the weights and the "off by default" wording describe the trial; the models have since shipped on by default.
+
+* ~~Pickups, shop shelves and inventory icons: `build_part_preview` still draws the code-built part.~~ Done in round 3.
 * Cut draw calls further: fewer materials per part in the close models (a shared atlas), so a bot is
   3 to 4 meshes instead of 8 to 15.
-* Weapon `stroke` / `jaw` animation, steering.
+* ~~Weapon `stroke` / `jaw` animation, steering.~~ Done in round 3.
 * Eyeball that no two same-slot, same-rarity parts look alike (`part_looks_test` only checks the
   code looks). Near-identical size and triangle count: `comp_hound_legs` and `lynx_runners`, and a few
-  chips (`red_mist`, `forge_mind`, `sprinter_daemon`).
+  chips (`red_mist`, `forge_mind`, `sprinter_daemon`). Five of the worst look-alikes (`comp_hound_legs`, `forge_mind`, `harrier_burst`, `stonewall_logic`, `flare_pistol`) were redesigned in the Dec 23 build; the rest of this check is still open.
 * Robots with no head part get a small sensor puck (the models have no head, per the rules).
 
 ## Round 1 (heavy models, for the record)

@@ -109,7 +109,7 @@ That's it. No downloading, unzipping or importing.
 
 ### Testing someone's branch
 
-In GitHub Desktop, click **Current branch** at the top and pick the branch (for example `demo`). Then double-click `Playtest.bat`. Switch back to `main` the same way.
+In GitHub Desktop, click **Current branch** at the top and pick the branch (for example a feature branch you want to try). Then double-click `Playtest.bat`. Switch back to `main` the same way.
 
 ## Troubleshooting
 

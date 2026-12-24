@@ -64,6 +64,8 @@ func install(stage: Node3D, info: Dictionary, keep_clear: Array, pilot: PlayerRo
 	root.name = "DistrictAssets"
 	root.set_meta("draw_lod", false)
 	# Construct off-tree so a bad pack has no effect on the loaded world.
+	var layouts := {}
+	var strips: PackedVector3Array = stage.get_node("WorldGen").get_meta("yard_windrows", PackedVector3Array())
 	for key in sites:
 		var id := "old_foundry" if key == "annex" else String(key)
 		var site: Dictionary = sites[key]
@@ -73,6 +75,7 @@ func install(stage: Node3D, info: Dictionary, keep_clear: Array, pilot: PlayerRo
 		group.set_meta("service_lane", site.lane)
 		root.add_child(group)
 		var entries := placements(key, site.bounds)
+		layouts[key] = entries
 		for stem in entries:
 			var box: AABB = art.parts[stem].box
 			for pose in entries[stem]:
@@ -92,12 +95,12 @@ func install(stage: Node3D, info: Dictionary, keep_clear: Array, pilot: PlayerRo
 			# Big props are solid. Poses already sit inside the reserved plot.
 			Colliders.add(group, stem, entries[stem])
 		if key != "annex":
-			Dressing.build(group, key)
+			Dressing.build(group, key, entries, strips)
 	Dressing.landmarks(root, info.landmarks)
 	stage.add_child(root)
 	# Civil work belongs to the ground, even with equipment hidden.
 	# Only install it after the complete art pack and all bays passed.
-	var aprons := Dressing.aprons(stage.get_node("WorldGen"), sites)
+	var aprons := Dressing.aprons(stage.get_node("WorldGen"), sites, info, layouts)
 	var areas: Array[Rect2] = []
 	for bay in aprons.get_children():
 		var site: Dictionary = sites[String(bay.name)]
@@ -181,6 +184,10 @@ static func _weeds(id: String, bounds: Rect2) -> Array:
 			z = [1.22, -2.277, -2.12][i]
 		elif id == "old_foundry":
 			z = [-1.73, 1.80, 2.02][i]
+		elif id == "container_port":
+			# Keep the existing nine clumps beside the rail joints and
+			# the container corner, clear of the fork and pallet paths.
+			z = [2.847, 3.093, -2.78][i]
 		for j in 3:
 			clumps.append(_pose(x - sign_x * 0.27 * j, z + 0.18 * (j % 2),
 				79 * i + j * 52 + offset * 40, 0.92 - 0.23 * j))

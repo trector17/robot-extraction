@@ -1,8 +1,29 @@
-# Phase 7 Rustfield environments
+# Rustfield environments and worksite placement
 
 The yard should still look like a working scrapyard when the camera turns away from the machinery. Compare the service roads, broken ground and old buildings from several angles. Keep the short approach to the equipment, driving lanes, hazards and exit prompts legible through the dust.
 
-## Start with the surroundings
+## Phase 8 worksite checks
+
+Start with `-near`, then stand back at `-site`, remove the optional equipment at `-bare` and approach from the road. Use the chosen district finishes on both sides. Recheck where a connecting run stops in the second layout. Ground contact, broken edges and dust should do most of the work in daylight. The warning paint, signals and exit markers have to stay easy to read.
+
+| Location | Inspect |
+| --- | --- |
+| Vault Works | Segmented threshold over the old grate, service box and enclosed return toward the factory. The lock remains sealed scenery. |
+| Scrap Hills | Follow the winch fairlead to the anchor and the two drag grooves to the graded shoulder. Keep gravel off the safety band. |
+| Crusher Heap | Look for bent feed stock, a spill of smaller fragments, rail contact and the wheel path to the road. |
+| Old Foundry | Follow the tire arcs to the tug, outfall and hall line. Check `old_foundry-annex` and `old_foundry-annexBare` at the separate pump house. Leave the pit edge visible. |
+| Pike Street | Inspect the pipe returns, mineral marks and chamber outside the crossing. |
+| Rust Town | Start at the transformer sockets. Trace the service covers toward the workshop. The covers stop at conflicts with other streets or structures. |
+| Container Port | Check the forklift wheel turn and two narrow pallet scars. The raised light stands outside the container and away from the driving lane. |
+| Redline Row | Follow the wheel marks to the stop, then trace the connection from the booth to the striped arm. This is a disused inspection lane. |
+
+[Worksites](../scripts/deploy/rustfield_worksites.gd) and [depot connections](../scripts/deploy/rustfield_depot_runs.gd) separate permanently installed features from fittings that must move or disappear with their machine. [Wear geometry](../scripts/deploy/rustfield_yard_wear.gd) uses the existing material families. Cable runs and the rear utility chase follow the generated layout. Local props add no movement blockers or objectives. The two freight bays use raised guarded lamps. The winch, crusher and vault redirect their existing inspection lights toward the working surfaces. Low retains the emissive glass with no local beams.
+
+Run [the contact test](../tests/rustfield_worksite_contacts_test.gd) with the bundled GLBs in a fresh Godot import. It checks each connection against triangles across three detail levels. The [worksite tests](../tests/rustfield_worksites_test.gd) cover rotated layouts, clearances, determinism, fallback and mesh budgets. No additional art pack is required.
+
+At `pike_street-near`, look for the level gauge, the outfall and its stain. Turn back from the junction to check the weathered parapets, vent pipes and small rooftop tanks against the sky. At `scrap_hills-away`, check that the dark seams follow the slope and break up irregularly. The [workshop tests](../tests/rustfield_workshops_test.gd) exercise roof fittings across building variants. The [ridge tests](../tests/rustfield_ridges_test.gd) check the exposed layers against the ground.
+
+## Phase 7 surroundings
 
 | Where | Look for | Camera keys |
 | --- | --- | --- |
@@ -27,7 +48,7 @@ profile="$(mktemp -d)"
 export XDG_DATA_HOME="$profile/data" XDG_CONFIG_HOME="$profile/config" XDG_CACHE_HOME="$profile/cache"
 export SCRAPLINE_CAPTURE_HOME="$XDG_DATA_HOME"
 godot --headless --path . --import
-for suite in rustfield_terrain rustfield_ridges rustfield_workshops rustfield_structures rustfield_service_bays rustfield_landmark_detail
+for suite in rustfield_worksites rustfield_worksite_contacts rustfield_terrain rustfield_ridges rustfield_workshops rustfield_structures rustfield_service_bays rustfield_landmark_detail
 do
     godot --headless --path . --audio-driver Dummy "res://tests/${suite}_test.tscn"
 done
@@ -67,4 +88,4 @@ The [capture scene](../tests/visual/rustfield_environment_shots.gd) creates the 
 - `rustfield_structures.gd`, `rustfield_workshops.gd`, `rustfield_tower_rooms.gd` and `rustfield_service_bays.gd` dress the buildings, gate hardware and underground rooms. Existing gate logic and exit eligibility still control access.
 - `rustfield_fittings.gd`, `rustfield_clearance.gd` and `rustfield_service_lights.gd` finish the generated plots after site selection. Lamps fade with daylight and distance. Low uses glowing glass without local beams. The district palette and existing machine anchors stay under the original controls.
 
-The next placement pass still needs to connect individual equipment to its services and test approach clearances while moving. Check the foundry and freight areas at night on target hardware and measure native Windows performance before release.
+Check the work lights from a moving robot at dusk on target hardware. Confirm native Windows performance and watch for popping at the detail boundaries before release.

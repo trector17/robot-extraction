@@ -1754,6 +1754,8 @@ class _Gen:
 			var lx := 0.0 if nl == 1 else (-0.25 + 0.5 * i) * w
 			g.box(Transform3D(Basis(), Vector3(lx, h - 0.06, 0)), Vector3(1.8, 0.08, 0.42), Color(0.18, 0.18, 0.18))
 			gbox(bt * Transform3D(Basis(), Vector3(lx, h - 0.13, 0)), Vector3(1.5, 0.06, 0.24), Color(1.0, 0.86, 0.62))
+		if map_id == "rustfield":
+			Workshops.roof_return(rg, district, type, w, d, h, building_index)
 		# ---- roof clutter: vent pipes, a chimney or skylight, an antenna
 		rg.use("steel")
 		for i in dr.randi_range(1, 3):

@@ -425,3 +425,98 @@ static func pickup(g, frame: Transform3D, original: Color) -> void:
 	_box(g, frame, Vector3(2.193, 0.86, 0), Vector3(0.082, 0.473, 1.173), SOOT)
 	for i in 3:
 		_box(g, frame, Vector3(2.24, 0.712 + i * 0.142, 0), Vector3(0.034, 0.046, 1.191), IRON)
+
+
+## Small districts share a low roof profile. Pick up the cabinet pipes on
+## the parapet with a different exhaust for the wet and dry workshops.
+## Keep the sign on the front, the hatch in the middle and the rear
+## corner behind this fitting clear. Nothing overhangs a doorway.
+static func roof_return(g, district: String, kind: String, w: float, d: float, h: float, variant: int) -> void:
+	var water := district == "Pike Street"
+	if not water and district != "Rust Town":
+		return
+	if minf(w, d) < 7.9:
+		return
+	_coping(g, w, d, h, variant)
+	if variant % 5 == 4 or w < 9.2 or (not water and kind == "shop"):
+		return
+	var side := -1.0 if variant % 2 else 1.0
+	var frame := Transform3D(Basis(Vector3.UP, side * PI / 2),
+		Vector3(side * (w * 0.5 + 0.096), h + 0.8, -d * 0.5 + 2.075))
+	# The box foot seats 3 cm into the existing 30 cm wide edge.
+	g.use("steel")
+	var panel := OLIVE if water else OXIDE
+	_box(g, frame, Vector3(0, 0.052, 0), Vector3(3.18, 0.164, 0.433), IRON)
+	if kind == "house":
+		_header(g, frame, water, variant)
+		return
+	var height := 1.78 + 0.249 * ((variant >> 1) % 3)
+	if kind != "shed":
+		height *= 0.75
+	var tint := OXIDE if variant % 3 == 0 else IRON
+	var offset := -0.84 if variant % 3 else 0.84
+	# One main pipe, a capped return and a horizontal connection. Collars
+	# bridge the cuts. The vent caps have a shadow below the rain shield.
+	for i in 2:
+		var x := offset if i == 0 else -offset
+		var y := height if i == 0 else height * 0.58
+		var r := 0.303 if i == 0 else 0.209
+		_pipe(g, frame, Vector3(x, 0.084, 0), Vector3(x, y, 0), r, tint if i == 0 else panel)
+		for level in [0.212, y - 0.162]:
+			_pipe(g, frame, Vector3(x, level, 0), Vector3(x, level + 0.088, 0), r + 0.072, IRON)
+		if water:
+			_pipe(g, frame, Vector3(x, y - 0.021, 0), Vector3(x, y + 0.223, 0), r * 0.86, SOOT)
+			g.cyl(frame.translated_local(Vector3(x, y + 0.268, 0)), r + 0.151, r * 0.59, 0.186, panel, 8)
+			_pipe(g, frame, Vector3(x, y - 0.28, 0), Vector3(x, y - 0.17, 0), r + 0.012, DUST.darkened(0.19))
+		else:
+			_box(g, frame, Vector3(x, y + 0.082, 0), Vector3(0.8, 0.441, 0.71), panel)
+			for z in [-0.36, 0.36]:
+				for j in 3:
+					_box(g, frame, Vector3(x, y - 0.04 + j * 0.119, z), Vector3(0.658, 0.069, 0.064), SOOT, -z)
+	var joint := height * 0.37
+	_pipe(g, frame, Vector3(-0.84, joint, 0), Vector3(0.84, joint, 0), 0.118, panel)
+	_pipe(g, frame, Vector3(0.081, joint, 0), Vector3(0.245, joint, 0), 0.16, IRON)
+
+
+# The shorter residential buildings get a gravity header on saddles or a
+# slatted cooler. The chimney remains on the roof.
+static func _header(g, frame: Transform3D, wet: bool, variant: int) -> void:
+	var color: Color = [OLIVE, OXIDE, CEMENT, IRON][variant % 4]
+	for x in [-0.797, 0.797]:
+		_box(g, frame, Vector3(x, 0.282, 0), Vector3(0.174, 0.392, 0.39), SOOT)
+		_box(g, frame, Vector3(x, 0.431, 0), Vector3(0.294, 0.194, 0.837), IRON)
+	if wet:
+		var high := 0.893 + (0.127 if variant % 2 else 0.0)
+		var at := Vector3(0, high, 0)
+		_pipe(g, frame, at - Vector3.RIGHT * 1.206, at + Vector3.RIGHT * 1.206, 0.522, color)
+		for x in [-1.202, -0.793, 0.793, 1.202]:
+			_pipe(g, frame, at + Vector3.RIGHT * (x - 0.052), at + Vector3.RIGHT * (x + 0.052), 0.564, IRON)
+		_pipe(g, frame, at + Vector3.UP * 0.462, at + Vector3.UP * 0.598, 0.239, OXIDE)
+		_pipe(g, frame, at + Vector3.RIGHT * 1.221, at + Vector3.RIGHT * 1.414, 0.112, OXIDE)
+		_pipe(g, frame, Vector3(1.357, 0.09, 0), at + Vector3.RIGHT * 1.357, 0.093, IRON)
+	else:
+		_box(g, frame, Vector3(0, 1.003, 0), Vector3(2.57, 1.082, 0.708), color)
+		_box(g, frame, Vector3(0, 1.556, 0), Vector3(2.812, 0.134, 1.013), IRON, 0.084)
+		for z in [-1.0, 1.0]:
+			_box(g, frame, Vector3(0, 1.002, z * 0.361), Vector3(2.27, 0.878, 0.033), SOOT)
+			for i in 4:
+				_box(g, frame, Vector3(0, 0.731 + i * 0.196, z * 0.414), Vector3(2.173, 0.081, 0.273),
+					color.lerp(CEMENT, 0.216), z * 0.34)
+			_box(g, frame, Vector3(0.318, 1.023, z * 0.494), Vector3(0.123, 1.0, 0.144), OXIDE)
+
+
+# Return the roof flashing over the exposed strips of masonry. Plates
+# are high on the parapet, never on a doorway, air unit or sign.
+static func _coping(g, w: float, d: float, h: float, variant: int) -> void:
+	g.use("steel")
+	for side in [-1.0, 1.0]:
+		var face := Transform3D(Basis(Vector3.UP, side * PI / 2), Vector3(side * (w * 0.5 + 0.25), h, 0))
+		var n := maxi(2, roundi(d / 3.7))
+		var width := d / n
+		_box(g, face, Vector3(0, 0.412, 0.039), Vector3(d + 0.38, 0.154, 0.198), SOOT)
+		for i in n:
+			var tint := OXIDE.lerp(IRON, 0.194 * ((variant + i * 3) % 6))
+			var x := -d * 0.5 + width * (i + 0.5)
+			_box(g, face, Vector3(x, 0.671, 0.038), Vector3(width - 0.051, 0.289, 0.127), tint)
+			_box(g, face, Vector3(x + width * 0.323, 0.596, 0.116), Vector3(0.136, 0.441, 0.104), IRON)
+	_box(g, Transform3D.IDENTITY, Vector3(0, h + 0.414, -d * 0.5 - 0.289), Vector3(w + 0.415, 0.164, 0.17), IRON)

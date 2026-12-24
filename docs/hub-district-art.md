@@ -10,13 +10,16 @@ camera comparison without entering a game, use the separate stage below.
 
 Each district uses the existing room builders. The layer adds no colliders,
 interactive prompts, cameras, lights, AI routes or profile settings. The player
-wears the same `pilot` body as the bystanders. The built-in figure stays
-built under it, hidden, and takes over whenever the hub camera is focused on a
-scene (bench, conversation) because those scenes pose its limbs. Skin, jacket
-and hair colour come from the saved profile; the other creator choices (body
-width, outfit, hair style, headset, visor, pants, accessory, facial hair) have
-no mesh on the new body yet, so they stay saved and show only on the built-in
-figure (creator preview, fitting room, rig sit-down). Pilot bystanders follow
+wears the same `pilot` body as the bystanders, everywhere in the hub: walking,
+running, sitting on a plaza bench (`HubPilot.seat_target`, knees bent and hands
+on the thighs), reclined in the link rig (the rig's stand-in clone is dressed
+through `dress_follower()` and drives the sit amount and the head hide) and
+standing in conversations. The built-in figure stays built under it, hidden,
+and carries the timing and poses. Skin, jacket and hair colour come from the
+saved profile; the other creator choices (body width, outfit, hair style,
+headset, visor, pants, accessory, facial hair) have no mesh on the new body
+yet, so they stay saved and show only on the built-in figure (creator preview,
+fitting room). Pilot bystanders follow
 existing controllers with a 1.16 m stride and retain the owners' visibility
 changes during camera focus. The player's pilot uses a 2 m stride and plays
 the walk clip up to 9 m/s. `tests/player_pilot_model_test.tscn` covers it.

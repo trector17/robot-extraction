@@ -19,6 +19,10 @@ var camera: Camera3D
 var model_root: Node3D
 var model_parts: Dictionary = {}
 var _stock_figure_visible := true
+## Staged scenes ask the new body to sit: 1.0 seated, 0.0 standing, in the
+## style the scene wants (&"bench" or &"chair"). Moving cancels it.
+var seat_target := 0.0
+var seat_style := &"bench"
 var _stock_holder: Node3D
 var anim_t: float = 0.0
 var controls_enabled: bool = true
@@ -116,6 +120,8 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 
 	var flat := Vector2(velocity.x, velocity.z)
+	if flat.length() > 0.5:
+		seat_target = 0.0
 	if flat.length() > 0.3:
 		model_root.rotation.y = lerp_angle(model_root.rotation.y, atan2(-flat.x, -flat.y), clampf(10.0 * delta, 0.0, 1.0))
 	anim_t += delta * (flat.length() / WALK_SPEED)

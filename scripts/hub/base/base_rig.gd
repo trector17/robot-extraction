@@ -15,6 +15,7 @@ signal linked
 const STAND_SPOT := Vector3(0, 0, -0.95)   # rig-local, in front of the seat
 const SEAT_SPOT := Vector3(0, -0.1, 0.02)
 const WALK_SPEED := 2.4
+const Motion := preload("res://scripts/hub/visual/district_motion.gd")
 const T_TURN := 0.4
 const T_SIT := 0.85
 const T_PUSH := 1.9
@@ -55,6 +56,8 @@ var speed: float = 1.0
 var stay_after_link: bool = false
 var clone: Node3D
 var clone_parts: Dictionary = {}
+var _figure: Motion        # the new pilot body standing in for the clone
+var _art: Node
 var halo: Node3D
 var halo_mat: StandardMaterial3D
 var rod: MeshInstance3D
@@ -204,6 +207,13 @@ func start() -> void:
 	clone.name = "SeatedPilot"
 	add_child(clone)
 	clone_parts = PilotModel.build(clone, PilotModel.look_from_profile(HubState.profile))
+	# The new pilot body takes the clone's place; the clone keeps all the
+	# timing and stays posed (hidden) underneath.
+	_art = hub.get_node_or_null("DistrictAssets")
+	_figure = _art.call("dress_follower", clone, 1.6) if _art != null and _art.has_method("dress_follower") else null
+	if _figure != null:
+		_figure.sit_style = &"chair"
+		clone.visible = false
 	var lp := to_local(pilot.global_position)
 	clone.position = Vector3(lp.x, 0, lp.z)
 	clone.rotation.y = pilot.model_root.global_rotation.y - global_rotation.y
@@ -254,7 +264,7 @@ func cancel() -> void:
 		"halo": halo.position.y,
 		"seated": seated,
 	}
-	(clone_parts["head"] as Node3D).visible = true
+	_set_head(true)
 	halo.visible = true
 	rod.visible = true
 	state = "standup"
@@ -312,7 +322,7 @@ func _process(delta: float) -> void:
 			_set_screens("SYNC %d%%" % int(60.0 + k * 39.0), "VISOR\nLOCKED")
 			hub.move_focus(push_camera(k), 0.0, lerpf(60.0, 44.0, smoothstep(0.55, 1.0, k)))
 			var inside := k > 0.78
-			(clone_parts["head"] as Node3D).visible = not inside
+			_set_head(not inside)
 			halo.visible = not inside
 			rod.visible = not inside
 			if k >= 1.0:
@@ -393,7 +403,15 @@ func _finish_link() -> void:
 		hub.end_focus(0.0)   # runs _on_focus_exit -> _cleanup
 
 
+func _set_head(shown: bool) -> void:
+	(clone_parts["head"] as Node3D).visible = shown
+	if _figure != null:
+		_figure.head_hidden = not shown
+
+
 func _pose(legs: float, arms: float) -> void:
+	if _figure != null:
+		_figure.sit = clampf(legs / LEG_SIT, 0.0, 1.0)
 	for k in ["leg_l", "leg_r"]:
 		(clone_parts[k] as Node3D).rotation.x = legs
 	for k in ["arm_l", "arm_r"]:
@@ -430,6 +448,10 @@ func _set_screens(left: String, right: String) -> void:
 
 func _cleanup() -> void:
 	sign.visible = true
+	if _figure != null and is_instance_valid(_art):
+		_art.call("release_follower", _figure)
+	_figure = null
+	_art = null
 	if clone and is_instance_valid(clone):
 		clone.queue_free()
 	clone = null

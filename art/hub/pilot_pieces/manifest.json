@@ -359,6 +359,170 @@
       ],
       "blend_shapes": false,
       "bone": "Head"
+    },
+    {
+      "id": "facial_stubble",
+      "kind": "facial",
+      "option": "Stubble",
+      "index": 1,
+      "lods": [
+        "facial_stubble.glb",
+        "facial_stubble_lod1.glb",
+        "facial_stubble_lod2.glb"
+      ],
+      "triangles": [
+        1148,
+        352,
+        110
+      ],
+      "tints": [
+        "hair"
+      ],
+      "blend_shapes": false,
+      "bone": "Head"
+    },
+    {
+      "id": "facial_beard",
+      "kind": "facial",
+      "option": "Beard",
+      "index": 2,
+      "lods": [
+        "facial_beard.glb",
+        "facial_beard_lod1.glb",
+        "facial_beard_lod2.glb"
+      ],
+      "triangles": [
+        1148,
+        352,
+        110
+      ],
+      "tints": [
+        "hair"
+      ],
+      "blend_shapes": false,
+      "bone": "Head"
+    },
+    {
+      "id": "facial_moustache",
+      "kind": "facial",
+      "option": "Moustache",
+      "index": 3,
+      "lods": [
+        "facial_moustache.glb",
+        "facial_moustache_lod1.glb",
+        "facial_moustache_lod2.glb"
+      ],
+      "triangles": [
+        432,
+        132,
+        48
+      ],
+      "tints": [
+        "hair"
+      ],
+      "blend_shapes": false,
+      "bone": "Head"
+    },
+    {
+      "id": "accessory_backpack",
+      "kind": "accessory",
+      "option": "Backpack",
+      "index": 1,
+      "lods": [
+        "accessory_backpack.glb",
+        "accessory_backpack_lod1.glb",
+        "accessory_backpack_lod2.glb"
+      ],
+      "triangles": [
+        944,
+        376,
+        184
+      ],
+      "tints": [
+        "glow"
+      ],
+      "blend_shapes": false,
+      "bone": "Chest"
+    },
+    {
+      "id": "accessory_scarf",
+      "kind": "accessory",
+      "option": "Scarf",
+      "index": 2,
+      "lods": [
+        "accessory_scarf.glb",
+        "accessory_scarf_lod1.glb",
+        "accessory_scarf_lod2.glb"
+      ],
+      "triangles": [
+        630,
+        380,
+        200
+      ],
+      "tints": [],
+      "blend_shapes": true,
+      "bone": null
+    },
+    {
+      "id": "accessory_shoulder_lamp",
+      "kind": "accessory",
+      "option": "Shoulder lamp",
+      "index": 3,
+      "lods": [
+        "accessory_shoulder_lamp.glb",
+        "accessory_shoulder_lamp_lod1.glb",
+        "accessory_shoulder_lamp_lod2.glb"
+      ],
+      "triangles": [
+        544,
+        112,
+        42
+      ],
+      "tints": [
+        "glow"
+      ],
+      "blend_shapes": false,
+      "bone": "Chest"
+    },
+    {
+      "id": "accessory_tool_belt",
+      "kind": "accessory",
+      "option": "Tool belt",
+      "index": 4,
+      "lods": [
+        "accessory_tool_belt.glb",
+        "accessory_tool_belt_lod1.glb",
+        "accessory_tool_belt_lod2.glb"
+      ],
+      "triangles": [
+        556,
+        220,
+        100
+      ],
+      "tints": [],
+      "blend_shapes": true,
+      "bone": null
+    },
+    {
+      "id": "accessory_antenna_pack",
+      "kind": "accessory",
+      "option": "Antenna pack",
+      "index": 5,
+      "lods": [
+        "accessory_antenna_pack.glb",
+        "accessory_antenna_pack_lod1.glb",
+        "accessory_antenna_pack_lod2.glb"
+      ],
+      "triangles": [
+        1186,
+        426,
+        210
+      ],
+      "tints": [
+        "glow"
+      ],
+      "blend_shapes": false,
+      "bone": "Chest"
     }
   ]
 }

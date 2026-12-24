@@ -29,6 +29,14 @@ LOD0 keeps the relevant pilot skin and eye material names. Distant LODs group th
 | `headset_goggles` | 1,020 / 294 / 52 | 3,500 / 1,000 / 350 | 3 / 2 / 1 | 3 / 2 / 1 |
 | `headset_halo` | 2,950 / 982 / 222 | 3,500 / 1,000 / 350 | 3 / 2 / 1 | 3 / 2 / 1 |
 | `headset_crown` | 1,368 / 728 / 190 | 3,500 / 1,000 / 350 | 3 / 2 / 1 | 3 / 2 / 1 |
+| `facial_stubble` | 1,148 / 352 / 110 | 1,500 / 500 / 150 | 1 / 1 / 1 | 1 / 1 / 1 |
+| `facial_beard` | 1,148 / 352 / 110 | 1,500 / 500 / 150 | 1 / 1 / 1 | 1 / 1 / 1 |
+| `facial_moustache` | 432 / 132 / 48 | 1,500 / 500 / 150 | 1 / 1 / 1 | 1 / 1 / 1 |
+| `accessory_backpack` | 944 / 376 / 184 | 5,000 / 1,500 / 500 | 2 / 2 / 1 | 3 / 2 / 1 |
+| `accessory_scarf` | 630 / 380 / 200 | 5,000 / 1,500 / 500 | 1 / 1 / 1 | 3 / 2 / 1 |
+| `accessory_shoulder_lamp` | 544 / 112 / 42 | 5,000 / 1,500 / 500 | 3 / 2 / 1 | 3 / 2 / 1 |
+| `accessory_tool_belt` | 556 / 220 / 100 | 5,000 / 1,500 / 500 | 2 / 2 / 1 | 3 / 2 / 1 |
+| `accessory_antenna_pack` | 1,186 / 426 / 210 | 5,000 / 1,500 / 500 | 3 / 2 / 1 | 3 / 2 / 1 |
 
 ## Materials
 
@@ -51,18 +59,30 @@ LOD0 keeps the relevant pilot skin and eye material names. Distant LODs group th
 | `headset_goggles` | `HeadsetGoggles_TintGlow`, `HeadsetGoggles_Hardware`, `HeadsetGoggles_Brushed steel` | `HeadsetGoggles_TintGlow`, `HeadsetGoggles_Hardware` | `HeadsetGoggles_TintGlow` |
 | `headset_halo` | `HeadsetHalo_TintGlow`, `HeadsetHalo_Hardware`, `HeadsetHalo_Brushed steel` | `HeadsetHalo_TintGlow`, `HeadsetHalo_Hardware` | `HeadsetHalo_TintGlow` |
 | `headset_crown` | `HeadsetCrown_TintGlow`, `HeadsetCrown_Hardware`, `HeadsetCrown_Brushed steel` | `HeadsetCrown_TintGlow`, `HeadsetCrown_Hardware` | `HeadsetCrown_TintGlow` |
+| `facial_stubble` | `FacialStubble_TintHair` | `FacialStubble_TintHair` | `FacialStubble_TintHair` |
+| `facial_beard` | `FacialBeard_TintHair` | `FacialBeard_TintHair` | `FacialBeard_TintHair` |
+| `facial_moustache` | `FacialMoustache_TintHair` | `FacialMoustache_TintHair` | `FacialMoustache_TintHair` |
+| `accessory_backpack` | `AccessoryBackpack_TintGlow`, `AccessoryBackpack_Hardware` | `AccessoryBackpack_TintGlow`, `AccessoryBackpack_Hardware` | `AccessoryBackpack_TintGlow` |
+| `accessory_scarf` | `Scarf_WeatheredCloth` | `Scarf_WeatheredCloth` | `Scarf_WeatheredCloth` |
+| `accessory_shoulder_lamp` | `AccessoryShoulderLamp_TintGlow`, `AccessoryShoulderLamp_Hardware`, `AccessoryShoulderLamp_Brushed steel` | `AccessoryShoulderLamp_TintGlow`, `AccessoryShoulderLamp_Hardware` | `AccessoryShoulderLamp_TintGlow` |
+| `accessory_tool_belt` | `AccessoryToolBelt_Hardware`, `AccessoryToolBelt_Oiled leather` | `AccessoryToolBelt_Hardware`, `AccessoryToolBelt_Oiled leather` | `AccessoryToolBelt_Oiled leather` |
+| `accessory_antenna_pack` | `AccessoryAntennaPack_TintGlow`, `AccessoryAntennaPack_Hardware`, `AccessoryAntennaPack_Brushed steel` | `AccessoryAntennaPack_TintGlow`, `AccessoryAntennaPack_Hardware` | `AccessoryAntennaPack_TintGlow` |
 
 ## Verification
 
-- Blender 4.3.2 loaded all 51 GLBs into one scene. After checking each joint name, parent and local rest matrix, the check rebound the meshes to the reference armature. Mismatches were `[]`.
-- Godot 4.8 imported all 51 GLBs. Each imported skin had 26 binds and the same rest transforms as the reference.
+- Blender 4.3.2 loaded all 75 GLBs into one scene. After checking each joint name, parent and local rest matrix, the check rebound the meshes to the reference armature. Mismatches were `[]`.
+- Godot 4.8 imported all 75 GLBs. Each imported skin had 26 binds and the same rest transforms as the reference.
 - A GLB audit checked counts, four-influence skin weights, morph target names, embedded image dimensions and neutral tint channels. The largest file was `pilot_base.glb` at 3.75 MiB.
-- The LOD0 triangle intersection scan evaluated 10,395 pairings across the three body types and the sampled reference poses. It flagged 7 distinct pairs.
+- The LOD0 triangle intersection scan evaluated 38,403 pairings across the three body types and the sampled reference poses. It flagged 11 distinct pairs.
+- At morph weight 1.0, the sampled upper-torso width measured 82% for Slim and 123% for Broad on the base and every outfit. The full-height sheets were inspected at both extremes.
+- The final sweep sampled the reference rest pose, eight idle poses, all 24 walk frames, eight 60 Hz walk samples at a travel rate of 9 m/s, the game’s bench pose and nine Preflight poses.
 
-The core turnarounds show the five outfits from the front, side, back and three-quarter angles at rest, on frame 12 of the imported walk and in the game’s bench pose. The full combinations that require facial hair or accessories are covered in the second batch.
+Eight LOD0 turnaround sheets cover the six requested outfit combinations, including all three Hoodie, Short, Beard, Visor and Scarf body types. Each sheet shows four angles at rest, on frame 12 of the imported walk and in the game’s bench pose. A separate front-view sheet compares the base and all five outfits at full Slim and Broad weights.
 
 ## Remaining fit work
 
-Triangle contacts remain, including at sleeve/glove and trousers/boot joins. The scan also reports contacts between concealed layers. The 15 mm clearance across all outfits and a fully intersection-free fit are still unverified.
+Triangle contacts remain, including at sleeve/glove and trousers/boot joins. The scan also reports contacts between concealed layers. Some sample pairs fall short of the required 15 mm clearance. The assets still need fit work before the wardrobe can be called intersection-free.
 Outfits with base intersections include flight suit, hoodie, jacket, trench coat, vest.
 The sampled LOD0 hair and headset pairs had zero triangle intersections.
+Hair and accessory contacts remain for long with scarf.
+Accessory and outfit contacts remain for flight suit with tool belt, hoodie with tool belt, jacket with tool belt.

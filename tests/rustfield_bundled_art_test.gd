@@ -2,6 +2,7 @@ extends Node
 ## Exercise the normal raid startup without an external model pack.
 
 const Districts := preload("res://scripts/deploy/rustfield_districts.gd")
+const Colliders := preload("res://scripts/deploy/rustfield_colliders.gd")
 const MAP_SEED := 20417  # The reference layout has room for the optional annex.
 var failures := 0
 
@@ -50,7 +51,10 @@ func _run() -> void:
 
 
 func _check_placements(layer: Node3D) -> void:
-	_check(layer.find_children("*", "CollisionObject3D", true, false).is_empty(), "Art added collisions")
+	# The meshes carry no physics. Only the baked prop boxes (one "Colliders"
+	# body per site, see rustfield_colliders.gd) may be solid.
+	for body in layer.find_children("*", "CollisionObject3D", true, false):
+		_check(Colliders.is_collider(body) and body.collision_layer == 1 and body.collision_mask == 0, "Art added unexpected collision " + str(body.get_path()))
 	var seen := {}
 	for site in layer.get_children():
 		for placement in site.get_children():

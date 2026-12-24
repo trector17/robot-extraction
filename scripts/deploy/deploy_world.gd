@@ -21,6 +21,7 @@ extends Node3D
 
 signal zone_changed(robot: Robot, from_zone: String, to_zone: String)
 
+const RustfieldColliders := preload("res://scripts/deploy/rustfield_colliders.gd")
 const PlayerRobotScript := preload("res://scripts/robot/player_robot.gd")
 const PickupScript := preload("res://scripts/yard/pickup.gd")
 const LOOT_CONTAINER_PATH := "res://scripts/loot/loot_container.gd"
@@ -246,6 +247,7 @@ func set_rustfield_art_visible(enabled: bool) -> void:
 	var visuals := get_node_or_null("DistrictAssets") as Node3D
 	if visuals:
 		visuals.visible = enabled
+		RustfieldColliders.set_enabled(visuals, enabled)
 
 
 # ------------------------------------------------------------------ frame

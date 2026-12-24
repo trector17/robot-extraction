@@ -27,6 +27,7 @@ const SIGN_CLEAR := Vector2(29.56, 34.56)
 const WALL_H := 8.2
 const DOOR_Z := Vector2(15.5, 25.5)
 const DOOR_H := 6.0
+const Finish := preload("res://scripts/hub/visual/hub_finish.gd")
 const POD_Z := 35.6
 const FRAME_POS := Vector3(43.2, 0, 22.0)
 const COUNTER_POS := Vector3(30.0, 0, 15.6)
@@ -290,7 +291,7 @@ func _build_roof() -> void:
 	while lx < X1 - 2.0:
 		for lz in [17.0, 23.0, 29.0, 34.5]:
 			BayKit.bb(self, Vector3(0.35, 0.12, 2.2), Vector3(lx, WALL_H - 1.5, lz), BayKit.steel(Color(0.25, 0.26, 0.28)), Vector3.ZERO, 0.02)
-			BayKit.bx(self, Vector3(0.26, 0.02, 2.05), Vector3(lx, WALL_H - 1.57, lz), BayKit.glow(Color(0.95, 0.97, 1.0), 2.6))
+			BayKit.bx(self, Vector3(0.26, 0.02, 2.05), Vector3(lx, WALL_H - 1.57, lz), BayKit.glow(Color(0.88, 0.93, 1.0), 1.25))
 			BayKit.rod(self, Vector3(lx, WALL_H - 1.44, lz - 0.9), Vector3(lx, WALL_H - 1.05, lz - 0.9), 0.008, dark)
 			BayKit.rod(self, Vector3(lx, WALL_H - 1.44, lz + 0.9), Vector3(lx, WALL_H - 1.05, lz + 0.9), 0.008, dark)
 		lx += 4.0
@@ -465,13 +466,18 @@ func _build_markings() -> void:
 func _build_lights() -> void:
 	# Backlight the occupied pod row under a continuous service rail.
 	var frame := BayKit.steel(Color("30383e"))
-	var lamp := BayKit.glow(Color("ffe0a4"), 3.0)
+	var lamp := BayKit.glow(Color("ffdaa3"), 1.0)
+	var shades := Finish.new()
 	for side in [-1, 1]:
 		var x: float = 34 + side * 7.0
 		BayKit.bb(self, Vector3(11.8, 0.27, 0.36), Vector3(x, 3.02, 37), frame)
 		for k in 4:
 			var lx: float = x - 4.5 + k * 3.0
-			BayKit.bx(self, Vector3(2.28, 0.07, 0.16), Vector3(lx, 2.89, 36.89), lamp)
+			BayKit.bx(self, Vector3(2.20, 0.047, 0.15), Vector3(lx, 2.87, 36.89), lamp)
+			# Rolled lip and short cross-baffles leave the central light visible.
+			shades.box(Vector3(2.42, 0.049, 0.29), Vector3(lx, 2.918, 36.88), Color("68717a"))
+			for dx in [-1.14, -0.39, 0.39, 1.14]:
+				shades.box(Vector3(0.057, 0.093, 0.23), Vector3(lx + dx, 2.867, 36.88), Color("3a3f42"))
 			# Hanger rods and their cable loops stay out of SIGN_CLEAR so
 			# nothing crosses the FIRST SHIFT board on the pilaster above.
 			var hx := lx
@@ -487,6 +493,7 @@ func _build_lights() -> void:
 				cb = SIGN_CLEAR.x - 0.1
 			BayKit.cable(self, Vector3(ca, 5, 37), Vector3(cb, 5, 37), 1.18 * (cb - ca) / 2.4, 0.035, BayKit.rubber())
 		Hub.light(self, Vector3(x, 2.78, 36.6), Color("ff995e"), 5.0, 7.6)
+	shades.build(self, "PodLampShades")
 	Hub.light(self, Vector3(33.0, 6.2, 31.0), Color("86cdff"), 3.1, 16)
 	Hub.light(self, Vector3(31.0, 6.2, 20.0), Color(1.0, 0.92, 0.8), 2.2, 15)
 	var spot := SpotLight3D.new()
@@ -503,12 +510,24 @@ func _build_lights() -> void:
 
 func _build_pods() -> void:
 	var n := BayData.pods()
+	var tracks := Finish.new()
 	for i in n:
 		var p := BayPod.new()
 		p.position = Vector3(23.5 + i * 3.1, 0, POD_Z)
 		add_child(p)
 		p.setup(self, hub, i + 1)
 		pods.append(p)
+		# Short worn pads at the edges of each pod, clear of the numbers,
+		# stencilled walkway and the actual chair feet.
+		for sign_x: float in [-1.0, 1.0]:
+			var x := p.position.x + sign_x * 1.018
+			var end := 34.06 + 0.08 * (i % 4)
+			tracks.paving(Rect2(x - 0.096, end, 0.192, 36.29 - end), 0.014,
+					Color("343b40") if i % 2 else Color("3e4346"), "rubber")
+			for j in 4:
+				tracks.paving(Rect2(x - 0.07, end + 0.078 * j, 0.14, 0.038), 0.016,
+						Color("99743f") if (i + j) % 3 else Color("6b6862"), "paint")
+	tracks.build(self, "PodFloorWear")
 	# Pods near the spawn point stay free at the start.
 	var busy := [1, 2, 5, 7, 8, 6]
 	for k in mini(BayData.busy_pods(), busy.size()):

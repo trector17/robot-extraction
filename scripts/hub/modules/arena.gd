@@ -19,6 +19,8 @@ extends Node3D
 ## Fights are simulated by ArenaSim (deterministic) and played back by
 ## ArenaPlayback. Persistent state lives in HubState.flags["arena"].
 
+const Architecture := preload("res://scripts/hub/arena/arena_architecture.gd")
+
 const ENTRY_FEE := 25
 const WIN_CREDITS := 140
 const WIN_FAME := 10
@@ -1744,7 +1746,7 @@ func _build_shell() -> void:
 	Hub.solid_box(self, Vector3(seg, h, 0.4), Vector3(x0 + seg / 2, h / 2, z1), wall)
 	Hub.solid_box(self, Vector3(seg, h, 0.4), Vector3(x1 - seg / 2, h / 2, z1), wall)
 	# floor and a neon trim along the top of the walls
-	RobotBuilder.add_box(self, Vector3(r.size.x - 0.8, 0.02, r.size.y - 0.8), Vector3(0, 0.015, (z0 + z1) / 2), Color(0.1, 0.1, 0.12))
+	Architecture.apron(self, r, center)
 	RobotBuilder.add_box(self, Vector3(2 * GATE_HALF, 0.025, 10), Vector3(0, 0.02, z1 - 5), Color(0.2, 0.08, 0.16))  # entrance carpet
 	_neon(self, Vector3(r.size.x, 0.08, 0.1), Vector3(0, h - 0.1, z0 + 0.25), MAGENTA)
 	_neon(self, Vector3(0.1, 0.08, r.size.y), Vector3(x0 + 0.25, h - 0.1, (z0 + z1) / 2), HubUI.CYAN)
@@ -1832,6 +1834,7 @@ func _build_ring() -> void:
 
 func _build_stands() -> void:
 	var c := center
+	Architecture.stands(self, c)
 	var col := Color(0.17, 0.16, 0.2)
 	for k in 3:
 		var h := 0.5 * float(k + 1)
@@ -1940,6 +1943,7 @@ func _build_gate() -> void:
 	var root := Node3D.new()
 	root.position = Vector3(0, 0, z)
 	add_child(root)
+	Architecture.entrance(root, GATE_HALF)
 	var dark := Color(0.1, 0.1, 0.12)
 	for sx in [-1.0, 1.0]:
 		Hub.solid_box(root, Vector3(0.7, 5.6, 0.9), Vector3(sx * (GATE_HALF + 0.35), 2.8, 0), dark)

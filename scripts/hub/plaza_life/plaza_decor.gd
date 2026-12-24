@@ -6,6 +6,8 @@ extends Node3D
 ## drones, sparking junction boxes, neon flicker and the animated sky glow.
 ## Static geometry is built once; _process only animates a handful of nodes.
 
+const Finish := preload("res://scripts/hub/visual/hub_finish.gd")
+
 const STATUE_POS := Vector3(0, 0, -7)
 const STATUE_LOADOUT := {
 	"chassis": "siege_body", "legs": "walker_legs",
@@ -150,13 +152,21 @@ func _build_statue() -> void:
 	plinth_lights = Node3D.new()
 	plinth_lights.position = Vector3(0, 0.6, 0)
 	root.add_child(plinth_lights)
+	# Keep the paired orbiting colours on the bronze, while avoiding a
+	# reflected white disk across the pilot's approach and reading position.
+	var shades := Finish.new()
 	for i in 2:
 		var ang := PI * i
 		var p := Vector3(cos(ang), 0, sin(ang)) * 2.6
 		var c := HubUI.ACCENT if i == 0 else HubUI.CYAN
-		var l := Hub.light(plinth_lights, p + Vector3(0, 0.4, 0), c, 3.0, 8)
+		var l := Hub.light(plinth_lights, p + Vector3(0, 0.4, 0), c, 1.4, 8)
+		l.light_specular = 0.03
 		l.shadow_enabled = false
-		RobotBuilder.add_box(plinth_lights, Vector3(0.18, 0.18, 0.18), p, c, true)
+		shades.box(Vector3(0.18, 0.15, 0.18), p, c, Vector3.ZERO, "lamp")
+		for y in [-0.093, 0.093]:
+			shades.box(Vector3(0.225, 0.043, 0.225), p + Vector3.UP * y, BRONZE.darkened(0.32))
+	# Direct mesh child so the existing plaque close-up can hide the shades.
+	shades.build(plinth_lights, "PlinthDiffusers")
 	crowd.add_obstacle(STATUE_POS, 3.1)
 
 

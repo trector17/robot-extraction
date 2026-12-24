@@ -10,6 +10,7 @@ extends Node3D
 ## click; the bartender slides a glass down the bar.
 
 
+const GamingHall := preload("res://scripts/hub/casino/gaming_hall.gd")
 const X0 := -45.6
 const X1 := -20.2
 const Z0 := -29.6
@@ -163,9 +164,7 @@ func _build_shell() -> void:
 	for side in [[Vector3(cx, 5.38, Z0 + 0.26), Vector3(w - 0.4, 0.16, 0.12)], [Vector3(cx, 5.38, Z1 - 0.26), Vector3(w - 0.4, 0.16, 0.12)], [Vector3(X0 + 0.26, 5.38, cz), Vector3(0.12, 0.16, d - 0.4)]]:
 		CasinoArt.bbox(self, side[1], side[0], CasinoArt.wood(WALL.darkened(0.4)), 0.04)
 	# Ceiling light panels.
-	for gx in [-41.0, -33.0, -25.0]:
-		for gz in [-24.0, -12.0, 0.0]:
-			RobotBuilder.add_box(self, Vector3(3.0, 0.06, 1.2), Vector3(gx, 5.85, gz), Color(1.0, 0.9, 0.7), true)
+	GamingHall.ceiling(self)
 
 	# Facade: a taller east front with the big neon sign over the door.
 	var fx := X1 + 0.25
@@ -176,7 +175,7 @@ func _build_shell() -> void:
 	var sub := hub.add_sign("CHIPS  -  BLACKJACK  -  ROULETTE  -  SLOTS  -  BAR", Vector3(fx + 0.1, 5.85, DOOR_Z), GOLD, 44, self)
 	sub.rotation.y = PI / 2
 	# Chasing marquee bulbs around the sign.
-	_bulb_on = RobotBuilder.make_mat(Color(1.0, 0.85, 0.4), true, 4.0)
+	_bulb_on = RobotBuilder.make_mat(Color(1.0, 0.85, 0.4), true, 1.8)
 	_bulb_off = RobotBuilder.make_mat(Color(0.35, 0.25, 0.12))
 	for row_y in [5.3, 7.75]:
 		for k in 27:
@@ -213,6 +212,7 @@ func _wainscot(c: Vector3, length: float, yaw: float) -> void:
 	root.position = c
 	root.rotation.y = yaw
 	add_child(root)
+	GamingHall.panels(root, length)
 	var dark := CasinoArt.wood(Color(0.2, 0.08, 0.05))
 	var panel := CasinoArt.wood(Color(0.3, 0.12, 0.07))
 	CasinoArt.bbox(root, Vector3(length, 0.96, 0.03), Vector3(0, 0.48, 0.015), dark, 0.008)
@@ -428,7 +428,7 @@ func _chandelier(p: Vector3) -> void:
 	CasinoArt.add(self, CasinoArt.torus_mesh(0.42, 0.47, 40, 8), brass, p + Vector3(0, -0.22, 0))
 	var cup := CasinoArt.lathe(PackedVector2Array([Vector2(0, 0), Vector2(0.03, 0.0), Vector2(0.07, 0.04), Vector2(0.075, 0.05), Vector2(0.0, 0.05)]), 14, "chand_cup")
 	var bulb_mesh := CasinoArt.lathe(PackedVector2Array([Vector2(0, 0), Vector2(0.03, 0.0), Vector2(0.03, 0.06), Vector2(0.035, 0.1), Vector2(0.02, 0.14), Vector2(0, 0.17)]), 10, "chand_bulb")
-	var bulb_mat := CasinoArt.glow(Color(1.0, 0.9, 0.7), 2.4)
+	var bulb_mat := CasinoArt.glow(Color(1.0, 0.9, 0.7), 1.6)
 	for k in 8:
 		var a := k * TAU / 8.0
 		var bp := p + Vector3(cos(a) * 0.8, 0.02, sin(a) * 0.8)

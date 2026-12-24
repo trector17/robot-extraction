@@ -256,6 +256,7 @@ func _build_stall(i: int) -> void:
 	shop_roots[key] = _cur
 
 	_build_shell(shop)
+	preload("res://scripts/hub/vendors/stall_services.gd").build(_cur, shop, FRONT_X, BACK_X)
 	_build_facade(shop)
 	_build_roof(shop)
 	match String(shop["front"]):
@@ -1058,7 +1059,7 @@ func _build_bulbs(aw: float, col: Color) -> void:
 	bm.albedo_color = Color(1.0, 0.85, 0.55).lerp(col, 0.2)
 	bm.emission_enabled = true
 	bm.emission = bm.albedo_color
-	bm.emission_energy_multiplier = 2.5
+	bm.emission_energy_multiplier = 1.3
 	bulbs.material_override = bm
 	_cur.add_child(bulbs)
 	tags.append(bm)

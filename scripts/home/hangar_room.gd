@@ -34,6 +34,7 @@ func setup(p_hub: Hub, p_room: Node3D) -> void:
 	room = p_room
 	rect = Hub.ZONES["hangar"]
 	_build_shell()
+	preload("res://scripts/home/hangar_service.gd").build(self)
 	for id in BAYS:
 		_add_slot(String(id))
 
@@ -223,7 +224,6 @@ func _build_roof(x0: float, x1: float, z0: float, z1: float) -> void:
 	var zc := (z0 + z1) / 2
 	for x in [-31.0, -26.0, -21.0, -16.5]:
 		HangarKit.box(self, Vector3(0.25, 0.5, rect.size.y), Vector3(x, HEIGHT - 0.3, zc), "gunmetal")
-		HangarKit.flat(self, Vector3(0.3, 0.04, rect.size.y - 2.0), Vector3(x, HEIGHT - 0.57, zc), "glow_white")
 	# Cross ties (lattice feel).
 	for z in [14.0, 20.0, 26.0, 32.0]:
 		HangarKit.box(self, Vector3(rect.size.x - 0.5, 0.18, 0.14), Vector3((x0 + x1) / 2, HEIGHT - 0.2, z), "gunmetal")

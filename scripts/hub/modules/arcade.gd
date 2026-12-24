@@ -18,6 +18,7 @@ const ArcadeLogic := preload("res://scripts/hub/arcade/arcade_logic.gd")
 const ArcadeCabinet := preload("res://scripts/hub/arcade/arcade_cabinet.gd")
 const ArcadeClaw := preload("res://scripts/hub/arcade/arcade_claw.gd")
 const ArcadePrizes := preload("res://scripts/hub/arcade/arcade_prizes.gd")
+const ArcadeWall := preload("res://scripts/hub/arcade/arcade_wall.gd")
 const ArcadeArt := preload("res://scripts/hub/arcade/arcade_art.gd")
 
 const MAGENTA := Color(1.0, 0.2, 0.75)
@@ -69,6 +70,7 @@ func setup(p_hub: Hub) -> void:
 	hub._tick("arcade:shell", t); t = Time.get_ticks_usec()
 	_build_sign()
 	var cab_x := [25.0, 29.0, 33.0]
+	ArcadeWall.build(self, cab_x)
 	for i in ArcadeLogic.GAME_ORDER.size():
 		var gid: String = ArcadeLogic.GAME_ORDER[i]
 		_build_cabinet(Vector3(cab_x[i], 0, -3.1), 0.0, gid, true, 100 + i)
@@ -186,7 +188,7 @@ func _neon_tube(pos: Vector3, length: float, axis_rot: Vector3, col: Color, r: f
 	n.position = pos
 	n.rotation = axis_rot
 	add_child(n)
-	ArcadeArt.mi(n, ArcadeArt.cyl(r, r, length, 12), ArcadeArt.glow(col, 3.0), Vector3.ZERO)
+	ArcadeArt.mi(n, ArcadeArt.cyl(r, r, length, 12), ArcadeArt.glow(col, 2.0), Vector3.ZERO)
 	ArcadeArt.mi(n, ArcadeArt.cyl(r * 1.7, r * 1.7, length + 0.01, 12), ArcadeArt.glass(Color(col.r, col.g, col.b, 0.12)), Vector3.ZERO)
 	for sy in [-0.5, 0.5]:
 		ArcadeArt.mi(n, ArcadeArt.cyl(r * 1.9, r * 1.9, 0.08, 12), ArcadeArt.chrome(), Vector3(0, sy * length, 0))
@@ -289,6 +291,7 @@ func _build_cabinet(pos: Vector3, rot_y: float, gid: String, playable: bool, see
 	cab.build(hub, gid, playable, seed_value)
 	all_cabinets.append(cab)
 	var col := ArcadeLogic.game_color(gid)
+	ArcadeWall.end_caps(cab, col, seed_value)
 	var title := hub.add_sign(ArcadeLogic.game_title(gid), Vector3(0, 2.25, 0.31), Color(1, 1, 1), 22, cab)
 	title.outline_modulate = col.darkened(0.6)
 	if playable:
@@ -549,11 +552,11 @@ func _add_npc(parent: Node3D, pos: Vector3, rot_y: float, seed_value: int, mode:
 
 
 func _build_lights() -> void:
-	Hub.light(self, Vector3(22.5, 4.2, 2), MAGENTA, 2.2, 10)
-	Hub.light(self, Vector3(28.5, 4.0, -1.2), NEON_CYAN, 2.0, 9)
-	Hub.light(self, Vector3(38.5, 4.0, -1.2), PURPLE, 2.0, 9)
-	Hub.light(self, Vector3(42.0, 3.5, 2.2), Color(1, 0.75, 0.4), 2.0, 8)
-	Hub.light(self, Vector3(24.5, 3.0, 5.4), Color(1, 0.8, 0.9), 1.3, 6)
+	Hub.light(self, Vector3(22.5, 4.2, 2), MAGENTA, 2.2, 10).light_specular = 0.24
+	Hub.light(self, Vector3(28.5, 4.0, -1.2), NEON_CYAN, 2.0, 9).light_specular = 0.24
+	Hub.light(self, Vector3(38.5, 4.0, -1.2), PURPLE, 2.0, 9).light_specular = 0.24
+	Hub.light(self, Vector3(42.0, 3.5, 2.2), Color(1, 0.75, 0.4), 2.0, 8).light_specular = 0.24
+	Hub.light(self, Vector3(24.5, 3.0, 5.4), Color(1, 0.8, 0.9), 1.3, 6).light_specular = 0.24
 	_juke_light = Hub.light(self, Vector3(29.5, 2.2, 6.0), Color(1, 0.6, 0.2), 1.5, 6)
 	Hub.light(self, Vector3(18.4, 4.6, 2), MAGENTA, 2.0, 8)
 

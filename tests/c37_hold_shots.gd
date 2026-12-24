@@ -53,6 +53,9 @@ func _run() -> void:
 		return
 	var g: Node = GarageScript.new()
 	add_child(g)
+	var coach := g.get_node_or_null("TrainingCoach")
+	if coach:
+		coach.queue_free()   # keep the first-shift foreman card out of the picture
 	await _frames(3)
 	if shot == "loadout":
 		# Tooltip as it read before the click (saw shown "in hold", not

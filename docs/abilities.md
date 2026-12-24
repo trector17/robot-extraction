@@ -2,7 +2,7 @@
 
 Every core part grants one active ability. Press **C** on the keyboard or **View/Back** on a gamepad. All of the code lives in `scripts/abilities/` and all of the numbers live in `data/abilities.json`.
 
-![Abilities](screenshots/abilities.png)
+![Abilities](screenshots/abilities.jpg)
 
 ## Rules
 

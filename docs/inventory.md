@@ -4,7 +4,7 @@ An extraction-style inventory: your robot on one side, a grid bag on the other. 
 
 | Mid-run (Tab) | Garage (INVENTORY) |
 |---|---|
-| ![Run](screenshots/inventory-run.png) | ![Garage](screenshots/inventory-garage.png) |
+| ![Run](screenshots/inventory-run.jpg) | ![Garage](screenshots/inventory-garage.jpg) |
 
 ## 1. Where you see it
 
@@ -132,11 +132,9 @@ Not all cargo space is equal. The chassis you **wear** sets your cargo bag (its 
 - Tuning: `data/inventory.json` `hold` (`columns`, `cells_per_cargo`, `min_cells`); a chassis can set `"hold_grid": [w, h]`.
 - Code: `scripts/inventory/holds.gd` (`Holds`) and `hold_stock.gd` (`HoldStock`: lookups across holds, stack top-up, unpacking). Contents live on the instance as `inst["hold"] = {items, atts, parts, layout}`; hold grid keys start with `h:`. `CargoOps.take_out` / `put_in` move payloads in and out of the run bag. Tests: `tests/holds_test.tscn`, `tests/hold_stock_test.tscn`. Shots: `tests/visual/holds_shots.tscn`.
 
-| Hold open (run) | Hold open (stash) |
+| Hold open (run): the **HOLD 0/12** badge on the Brawler Hull | Hold open (stash): the Buzz Saw stored inside the Light Frame |
 |---|---|
-| ![Run](screenshots/hold-run.png) | ![Stash](screenshots/hold-stash.png) |
-
-![Loot window with a hold open](screenshots/hold-loot.png)
+| ![Run](screenshots/inventory-run.jpg) | ![Stash](screenshots/hold-stash.jpg) |
 
 ## 4c. What the stash lists
 

@@ -123,11 +123,10 @@ Choose a profile at the title screen to enter the hub. You play a human pilot wh
 
 Finding your way: the **Plaza directory** board on the Base's east wall, right outside the Pilot Bay roller door, lists every venue. Coloured lines painted on the floor run from the roller door to each entrance: red to The Ring, pink to the casino, amber to Vendor Row, green to the arcade. Cyan arrows lead back to the Pilot Bay.
 
-| Base | Plaza |
-|---|---|
-| ![Base](docs/screenshots/hub-base.png) | ![Plaza](docs/release-notes/2026-12-23b/hub-plaza.jpg) |
-| ![Casino](docs/screenshots/hub-casino.png) | ![The Ring](docs/release-notes/2026-12-23b/the-ring.jpg) |
-| ![Market Street](docs/release-notes/2026-12-23b/market-street.jpg) | ![Arcade](docs/screenshots/hub-arcade.png) |
+| Pilot Bay | Plaza | Lucky Bolt Casino |
+|---|---|---|
+| ![Pilot Bay](docs/release-notes/2026-12-23b/pilot-bay.jpg) | ![Plaza](docs/release-notes/2026-12-23b/hub-plaza.jpg) | ![Casino](docs/release-notes/2026-12-23b/neon-strip.jpg) |
+| ![The Ring](docs/release-notes/2026-12-23b/the-ring.jpg) | ![Market Street](docs/release-notes/2026-12-23b/market-street.jpg) | ![Relay bench](docs/release-notes/2026-12-23d/pilot-bay.jpg) |
 
 | Place | What you can do |
 |---|---|
@@ -155,9 +154,9 @@ The garage is a full mech bay: 240 parts across 6 slots, each a real 3D model, (
 
 **LINK IN** now drops you into the full Rustfield deployment (`scripts/deploy/`). The original small Outer Yard is still in the code as `yard_classic` and is what `tests/smoke_test.tscn` runs.
 
-| Rustfield yard | Red Yard gate (dust storm) | Tactical map (M) |
+| Rustfield yard | Vault Works (Red Yard) | Raid HUD and minimap (M opens the tactical map) |
 |---|---|---|
-| ![Rustfield yard](docs/release-notes/2026-12-23c/rustfield-yard.jpg) | ![Gate](docs/screenshots/deploy-gate.png) | ![Map](docs/screenshots/deploy-fullmap.png) |
+| ![Rustfield yard](docs/release-notes/2026-12-23c/rustfield-yard.jpg) | ![Vault Works](docs/release-notes/2026-12-23d/vault-works.jpg) | ![Raid HUD](docs/release-notes/2026-12-22/raid-hud.jpg) |
 
 **What's in a run**
 
@@ -189,7 +188,7 @@ Every Rustfield run schedules **2 to 4 live events** from the run seed, announce
 
 | Supply drop, hauler convoy and hacking | Hacking overlay |
 |---|---|
-| ![Events](docs/screenshots/events.png) | ![Hacking](docs/screenshots/hacking.png) |
+| ![Events](docs/screenshots/events.jpg) | ![Hacking](docs/screenshots/hacking.jpg) |
 
 ### Rival nemeses
 
@@ -203,7 +202,7 @@ Red Yard rival pilots are now **persistent characters** with generated callsigns
 
 Design and interfaces: [docs/nemesis.md](docs/nemesis.md); tuning in `data/nemesis.json`.
 
-![A nemesis links in carrying your parts](docs/screenshots/nemesis.png)
+![A nemesis links in carrying your parts](docs/screenshots/nemesis.jpg)
 
 ### Grid inventory and attachments
 
@@ -211,7 +210,7 @@ Press **Tab** in a run (or **INVENTORY** in the mech bay) for an extraction-styl
 
 | In a run | In the mech bay |
 |---|---|
-| ![Run](docs/screenshots/inventory-run.png) | ![Garage](docs/screenshots/inventory-garage.png) |
+| ![Run](docs/screenshots/inventory-run.jpg) | ![Garage](docs/screenshots/inventory-garage.jpg) |
 
 ### Gadget belt
 
@@ -230,7 +229,7 @@ Take up to 4 stacks of consumable gadgets into a run. Each use spends one. If th
 
 The table shows the starter set; eleven stronger gadgets (tiers 3 to 6) only turn up as loot, listed in [docs/gadgets.md](docs/gadgets.md). Set the belt in the mech bay with **GADGETS** on the top bar. You can buy gadgets with Credits or craft them with Scrap, then load them into the 4 slots. A new pilot starts with 2 Patch Nanites, 2 Shrapnel Pucks and a Murk Canister. Rival pilots carry one smoke canister and throw it when they run. Tune everything in `data/gadgets.json`. Design and interfaces: [docs/gadgets.md](docs/gadgets.md).
 
-![Gadgets](docs/screenshots/gadgets.png)
+![Gadgets](docs/screenshots/gadgets.jpg)
 
 ### Core abilities (Overdrive)
 
@@ -249,7 +248,7 @@ Every core part grants one active ability. Press **C** (gamepad: tap **View/Back
 
 Red Yard elites put up a Bulwark when hurt, the Vault Warden pulses you when you get close, and rival pilots blink away when they run. New cores get an ability from their family, risk or tier. Tune everything in `data/abilities.json`. Details: [docs/abilities.md](docs/abilities.md).
 
-![Core abilities](docs/screenshots/abilities.png)
+![Core abilities](docs/screenshots/abilities.jpg)
 
 ### Loot
 
@@ -263,7 +262,7 @@ Red Yard elites put up a Bulwark when hurt, the Vault Warden pulses you when you
 
 Your pilot levels up across runs. Open the **Pilot screen** with the **PILOT** button in the mech bay's top bar, or, once you own a home, from the **Neural Link terminal** in your Base (east wall by the door).
 
-![Pilot screen](docs/screenshots/pilot.png)
+![Pilot screen](docs/screenshots/pilot.jpg)
 
 - **Pilot XP, levels 1-30.** XP comes from kills (rogue bot 25, Red Yard elite 60, rival pilot 250, Vault Warden 400), containers searched (12-35 by kind), parts in your cargo (20 + 10 per tier), locked crates extracted (120 per tier), time linked, and +150 for extracting. Visiting the Red Yard multiplies the run by 1.5. You bank the full amount on extract and 35% when the link is severed. Reaching level 30 takes roughly 140k XP.
 - **Run debrief.** Back in the mech bay a breakdown tallies every XP line, names any finished jobs, and fills the XP bar. A toast pops on each level-up.

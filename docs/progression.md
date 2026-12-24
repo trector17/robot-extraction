@@ -5,7 +5,7 @@ UI that shows them. Everything lives in `scripts/progression/` and
 `data/progression.json`; other systems reach it through a few one-line hooks
 marked `# progression:`.
 
-![Pilot screen](screenshots/pilot.png)
+![Pilot screen](screenshots/pilot.jpg)
 
 ## Files
 

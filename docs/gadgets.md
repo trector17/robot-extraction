@@ -3,7 +3,7 @@
 Consumable gadgets the pilot carries into a run. All of the code lives in
 `scripts/gadgets/` and all of the numbers live in `data/gadgets.json`.
 
-![Gadgets](screenshots/gadgets.png)
+![Gadgets](screenshots/gadgets.jpg)
 
 ## Rules
 

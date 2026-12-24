@@ -1,54 +1,60 @@
 # Pilot pieces · Stage 0
 
-The assembled pilot matches the original in all 15 paired LOD0 renders. The four pieces retain all source triangles and shading data. **Stage 0 is open for visual review. The fit and per-piece budgets still have failures.** No game code, original art or generator files changed.
+**Stage 0 review.** All 153 dark-layer clearance checks pass. The minimum gap is 16.22 mm. Of 918 piece-pair checks, 915 pass, up from 306. The three remaining intersections are the original bench hand position against the knees at each LOD.
 
-## Review images
+## Visual review
 
-Each sheet shows the original, the four pieces together and their absolute RGB difference. Black means identical pixels. Front, side, back, three-quarter and portrait views each had zero differing pixels after 3× supersampling. The same orthographic camera, studio lights, material order and background were used for each pair. The separate quality-target pictures were unavailable, so the setup is a new studio comparison. These are OpenGL renders using Godot poses, not in-game captures.
+[Rest](review/rest.png) · [Pilot Walk, frame 12](review/walk_12.png) · [Seated](review/seated.png) · [Profile and three-quarter detail](review/closeups.png)
 
-[Rest](review/rest.png) · [Pilot Walk at frame 12 of 24](review/walk_12.png) · [Seated on the bench](review/seated.png)
+The comparison sheets show the original GLB, assembled pieces and absolute RGB differences. The three supplied pictures guided the review of the face, layered hair, glowing ear cups, boom, harness, cuffs, boots and fabric detail. Each pair uses the same studio lighting, background, orthographic camera and pose. The studio setup approximates the supplied pictures. The difference images compare against fresh renders of the source model.
 
-## Mesh budgets
+The images are visually close, with small pixel changes around cut edges, the collar, hair, cuffs and moving fabric. Of the 17 LOD0 pairs, the largest changed fraction was 3,959 of 576,000 pixels (0.69%) in the walking portrait. In that view 222 pixels differed by more than 10 levels in any 8-bit channel. Black means zero difference. [Pixel counts](review/differences.csv)
 
-Each cell gives actual / limit. Bold marks a failed cap.
+## Remaining bench contact
+
+[Current pose and diagnostic wrist adjustment](review/bench-test.png)
+
+The bench target places the hands inside the trouser and knee-pad geometry. Moving the hands by changing mesh weights also changed the walking silhouette and wrist alignment. This draft preserves the original hand motion. A separate Godot test raised the wrist target from 70 to 165 mm above the hip. All 18 pair checks passed at that test position, with 4.20 mm between the LOD0 hand skin and leg. This is a diagnostic only. The game pose is unchanged and the reported sweep uses the shipping target.
+
+## Geometry and budget exceptions
+
+Each cell gives actual / requested limit. **Bold** indicates an exception. The original materials and source detail take priority over these limits. Extra triangles come from cutting the boundaries of overlapping surfaces and opening internal suit panels around the dark layer. The table includes the assembled limits as well.
 
 | Piece | LOD0 triangles | LOD1 | LOD2 | LOD0 surfaces | LOD1 | LOD2 |
 |---|---:|---:|---:|---:|---:|---:|
-| base | 17,848 / 25,000 | 5,731 / 7,000 | 2,516 / 3,000 | 9 / 12 | 3 / 3 | 2 / 2 |
-| outfit_jacket | 21,452 / 30,000 | 4,504 / 8,000 | 2,224 / 3,000 | **13 / 12** | 3 / 3 | 2 / 2 |
-| hair_swept | **7,466 / 6,000** | **2,390 / 1,800** | 560 / 600 | 2 / 4 | 1 / 2 | 1 / 1 |
-| headset_visor | 2,832 / 5,000 | 996 / 1,400 | **544 / 450** | **7 / 4** | **3 / 2** | **2 / 1** |
-| Combined | 49,598 / 65,000 | 13,621 / 18,000 | 5,844 / 7,500 | 31 | 10 | 7 |
+| base | 19,038 / 25,000 | 5,940 / 7,000 | 2,542 / 3,000 | 9 / 12 | 3 / 3 | 2 / 2 |
+| outfit_jacket | 22,245 / 30,000 | 5,949 / 8,000 | **3,595 / 3,000** | **13 / 12** | 3 / 3 | 2 / 2 |
+| hair_swept | **11,229 / 6,000** | **5,101 / 1,800** | **2,000 / 600** | 2 / 4 | 1 / 2 | 1 / 1 |
+| headset_visor | **6,141 / 5,000** | **3,367 / 1,400** | **1,361 / 450** | **7 / 4** | **3 / 2** | **2 / 1** |
+| Assembled | 58,649 / 65,000 | **20,353 / 18,000** | **9,498 / 7,500** | 31 | 10 | 7 |
 
-The source crop and locks need 7,466 and 2,390 triangles at the first two levels. The distant headset needs 544. Keeping each source material separate requires 13 close jacket surfaces and 7 / 3 / 2 headset surfaces. Meeting the lower caps would require changing the source geometry or merging material slots. This draft preserves those details.
+Swept and Visor exceed the triangle caps at all levels. Jacket exceeds the distant triangle cap. Separate jacket cloth, leather, stitching, hardware and emissive slots take 13 surfaces up close. The headset padding, metal, glass, trim and lights require 7 / 3 / 2 surfaces. No material slots were merged or detail levels substituted.
 
-## Fit findings
+## Fit sweep
 
-The sweep covered six pairs at three matching LODs over 51 samples each, for 918 pair checks. The samples cover rest, eight At_Rest times, all 24 walk frames, eight accelerated walk samples at 9 m/s, nine Preflight times and the bench pose.
+[Per-pose measurements](review/fit.csv) cover all six pairs at matching LODs. The 51 samples include rest, eight At_Rest times, all 24 walk frames, eight accelerated walk samples at 9 m/s, nine Preflight times and the game's bench pose. Rows for the dark layer, original skin and palm inserts give additional detail on the base–jacket pair and are excluded from the pair count.
 
-* **612 checks found intersections.** Base against Jacket, Swept and Visor, plus Swept against Visor, intersect in all samples at all three LODs. The original face, hair, ear cups, glove edges and neck were built as overlapping surfaces. Removing the inset panels from the base check still leaves base–jacket intersections.
-* **The 15 mm test fails.** The inset shirt and shorts intersect internal suit geometry in all 153 samples. They are hidden in the comparison views. The insert is a cut-down pattern for the clothed pilot, not a complete standalone anatomical body.
-* Jacket–Swept minimum gaps were 18.48 / 18.69 / 18.89 mm. Jacket–Visor minima were 2.21 / 6.31 / 4.94 mm. The cord stays on Jacket. The LOD1 cord gap exceeds 5 mm.
-* At LOD0 both cuff housings, knee pads, thigh pockets and belt pouches had zero minimum distance to their supports in every sample. This measures contact somewhere on the mounting surface. Full strap coverage and hardware gaps at lower LODs were not separately tested.
+* Dark layer to Jacket minima were 16.22 / 18.71 / 16.47 mm. The 15 mm requirement applies to the covered shirt and shorts. At the exposed skin and head seams the meshes fit closely, with some measured gaps under 0.01 mm.
+* The headset cord belongs to Jacket. Its nearest distances to Visor were 2.21 / 2.26 / 2.75 mm. LOD0 cuff housings, knee pads, thigh pockets and belt pouches touched their supports in every sample. This checks closest contact. Full strap coverage and individual hardware gaps at distant levels were not measured.
+* Only the listed poses were tested. No gameplay integration or continuous-time collision test was run.
 
-The [per-pose measurements](review/fit.csv) include separate rows for the dark layer and the original base faces. Only the sampled transforms were tested.
+## Asset and rig checks
 
-## How the pieces were separated
+Godot 4.8 imported all 12 GLBs with one skinned mesh each, 26 bindings, matching rest transforms and no animation players. Blender 4.3.2 joint mismatches after joining were `[]` at each level. The original joint nodes and inverse bind matrices match exactly, with at most four weights per vertex. All original material parameters and texture bytes match. The largest file is 3,012,560 bytes and the largest texture is 1024 × 1024.
 
-The Blender 4.3.2 shift technician and pilot generators were run outside the checkout. Face groups from jacket, head, eye, crop and headset calls identified the source regions at each LOD. The final triangles came directly from the three shipped GLBs. A triangle multiset comparison using every vertex attribute, winding, material parameters and image bytes found zero missing or changed source triangles at 47,266 / 13,016 / 5,510. The additional 2,332 / 605 / 334 triangles are inward copies of source panels.
+Only the new pilot_pieces_v2 folder changed. No existing pilot assets, game scripts, morphs or later-stage options are included.
 
-* **Base** keeps the head, neck, eyes, brows, lashes and exposed hand skin. The source has neither an undersuit nor complete bare palms. The shirt, short sleeves and shorts are inset cuts of the torso, arm, hip and thigh panels. Inset glove panels fill in the palms and thumbs where the source has them. The low LOD hands keep their simplified shapes. The dark fabric uses the existing rubber material at LOD0.
-* **Jacket** keeps the coverall, laced boots, harness, collar, pockets, knee protection, ankle bands, reinforced glove shells, comm cuffs and the bending ear-to-pack cable. Boots belong to the outfit only.
-* **Swept** keeps the crop and strand geometry, excluding brows and lashes.
-* **Visor** keeps the original padded band, ear cups, lights and boom microphone. Both head pieces have unit Head weights.
+## Construction
 
-## Import checks
+The Blender shift technician and pilot generators identified the jacket, face, eyes, crop and headset regions. The split uses the shipped GLBs and their original shading, including the lower-level vertex pigments. New cut edges interpolate the source data.
 
-Godot 4.8 imported all twelve GLBs with one skinned mesh, one skeleton, 26 bindings, matching rest transforms and no animation players. Each file has at most four weights per vertex and embeds its textures at up to 1024 × 1024. The largest file is 2,951,372 bytes. Joint nodes and inverse bind matrices match the original. The joined Blender joint mismatch lists were `[]` at LOD0, `[]` at LOD1 and `[]` at LOD2. No morphs or later-stage pieces are included. No game integration or gameplay tests were run.
+* **Base** retains the face, neck, brows, lashes, eyes and exposed hands. The original has no separate undersuit or complete bare palms. Inset cuts of the original torso, sleeves, hip, thigh and glove panels form a short-sleeved dark layer, high-cut shorts and palm inserts. This is a clothed character base. It is incomplete as standalone anatomy. The lower neck ends inside the collar, and the rear neck follows the head near the hairline.
+* **Jacket** retains the harness, webbing, collar, coverall, reinforced glove shells, wrist devices, pockets, pads, ankle bands and laced boots. Boots belong only to Jacket. Internal panel openings leave room for the base through the sampled poses.
+* **Swept** retains the crop and locks with trimmed scalp contacts. The lashes stay with Base.
+* **Visor** retains the original ear cups, band, hinges, lights and boom microphone. The headset and hair are rigidly weighted to Head.
 
 ## Material slots
 
-The original names and lower-level vertex pigments are retained on extracted faces. The manifest records tint purposes without renaming the source materials.
 
 ### base
 

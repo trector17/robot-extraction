@@ -11,9 +11,9 @@
         "base_lod2.glb"
       ],
       "triangles": [
-        17848,
-        5731,
-        2516
+        19038,
+        5940,
+        2542
       ],
       "surfaces": [
         9,
@@ -59,9 +59,9 @@
         "outfit_jacket_lod2.glb"
       ],
       "triangles": [
-        21452,
-        4504,
-        2224
+        22245,
+        5949,
+        3595
       ],
       "surfaces": [
         13,
@@ -112,9 +112,9 @@
         "hair_swept_lod2.glb"
       ],
       "triangles": [
-        7466,
-        2390,
-        560
+        11229,
+        5101,
+        2000
       ],
       "surfaces": [
         2,
@@ -150,9 +150,9 @@
         "headset_visor_lod2.glb"
       ],
       "triangles": [
-        2832,
-        996,
-        544
+        6141,
+        3367,
+        1361
       ],
       "surfaces": [
         7,

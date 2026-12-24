@@ -112,8 +112,8 @@ static func plaza(parent: Node3D) -> void:
 		f.box(Vector3(0.049, 0.019, 0.44), c + ray * 3.4 + Vector3.UP * 0.036, DARK, Vector3(0, yaw, 0))
 		f.cyl(0.095, 0.041, c + ray * 2.904 + Vector3.UP * 0.024, DARK)
 		f.cyl(0.058, 0.036, c + ray * 2.904 + Vector3.UP * 0.038, ALLOY)
-	# Brackets terminate above the clock. The lamp diffuser faces down, so the
-	# dial silhouette and illuminated numerals remain the focus of the fork.
+	# At the fork the stems rise beside the two-sided dials so that both
+	# faces read from the street. Keep the two route lines below the feet.
 	for x in [-16, 16]:
 		for z in [-20, -8, 4]:
 			if x == 16 and z == -20:
@@ -128,7 +128,6 @@ static func plaza(parent: Node3D) -> void:
 					f.cyl(0.115, 0.683, foot + Vector3.UP * 0.429, DARK)
 					f.beam(foot + Vector3.UP * 0.736, p + Vector3.UP * 1.051, 0.153, IRON)
 				f.cyl(0.181, 0.099, p + Vector3.UP * 1.05, BRASS)
-				f.cyl(0.122, 3.36, p + Vector3.UP * 2.74, IRON, Vector3.ZERO, "paint", 0.074)
 			else:
 				# Set the lower shoe past the wing of the green chevron.
 				var foot := p + Vector3.RIGHT * 0.46 if x == 16 and z == 4 else p
@@ -137,13 +136,47 @@ static func plaza(parent: Node3D) -> void:
 				f.cyl(0.19, 0.073, foot + Vector3.UP * 0.59, BRASS)
 				f.cyl(0.127, 0.209, foot + Vector3.UP * 0.701, IRON)
 				f.beam(foot + Vector3.UP * 0.762, p + Vector3.UP * 1.272, 0.202, IRON)
-				f.cyl(0.122, 3.188, p + Vector3.UP * 2.826, IRON, Vector3.ZERO, "paint", 0.074)
+			if z == -8:
+				_clock_lamp(f, p, parent)
+				continue
+			f.cyl(0.122, 3.188, p + Vector3.UP * 2.826, IRON, Vector3.ZERO, "paint", 0.074)
 			f.cyl(0.356, 0.071, p + Vector3.UP * 4.42, Color("f3ce8f"), Vector3.ZERO, "lamp")
 			f.cyl(0.42, 0.151, p + Vector3.UP * 4.529, BRASS, Vector3.ZERO, "paint", 0.19)
 			f.cyl(0.185, 0.145, p + Vector3.UP * 4.655, DARK)
 			var lamp := Hub.light(parent, p + Vector3.UP * 4.2, Color(1.0, 0.8, 0.55), 2.4, 14)
 			lamp.light_specular = 0.16
 	f.build(parent, "CommonsPaving")
+
+
+## The clock has two faces. Keep the post outside the 1.62 m case width,
+## even when the optional clock is replaced by the bare street light.
+static func _clock_lamp(f: Finish, p: Vector3, parent: Node3D) -> void:
+	var east := p.x > 0.0
+	var base := 1.05 if east else 1.226
+	f.cyl(0.131, 2.17 - base, p + Vector3.UP * ((base + 2.17) / 2), IRON, Vector3.ZERO, "paint", 0.089)
+	f.cyl(0.169, 0.074, p + Vector3.UP * 2.105, BRASS)
+	# Both lamp arms point south. A north-facing shade on the west clock
+	# would cover the Neon Strip header from the plaza approach.
+	var side := Vector3.BACK
+	var foot := p + Vector3.UP * 2.206
+	f.box(Vector3(0.49, 0.123, 1.514), foot + side * 0.48, DARK)
+	f.box(Vector3(0.71, 0.038, 0.43), foot + Vector3.UP * 0.077, BRASS)
+	var post := foot + side * 1.063
+	f.cyl(0.147, 0.147, post, ALLOY)
+	f.cyl(0.124, 0.058, post + Vector3.UP * 0.111, BRASS)
+	f.cyl(0.093, 2.538, post + Vector3.UP * 1.285, IRON)
+	var arm := post + Vector3.UP * 2.468
+	var tip := arm + side * 0.602
+	f.beam(arm, tip, 0.142, IRON)
+	f.beam(arm - Vector3.UP * 0.477, arm.lerp(tip, 0.418), 0.071, BRASS)
+	f.cyl(0.126, 0.146, arm, BRASS)
+	f.cyl(0.104, 0.257, tip - Vector3.UP * 0.09, DARK)
+	f.cyl(0.373, 0.135, tip - Vector3.UP * 0.253, BRASS, Vector3.ZERO, "paint", 0.19)
+	f.cyl(0.353, 0.077, tip - Vector3.UP * 0.337, DARK)
+	f.cyl(0.283, 0.041, tip - Vector3.UP * 0.385, Color("dfb078"), Vector3.ZERO, "lamp")
+	var lamp := Hub.light(parent, tip - Vector3.UP * 0.54, Color(1.0, 0.8, 0.55), 1.83, 14)
+	lamp.name = "ClockLampEast" if east else "ClockLampWest"
+	lamp.light_specular = 0.045
 
 
 static func square(parent: Node3D, screen: Node3D) -> void:

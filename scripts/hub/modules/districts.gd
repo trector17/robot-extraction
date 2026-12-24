@@ -24,6 +24,7 @@ extends Node3D
 
 const Furniture := preload("res://scripts/hub/districts/street_furniture.gd")
 const PublicWorks := preload("res://scripts/hub/districts/public_works.gd")
+const Services := preload("res://scripts/hub/districts/street_services.gd")
 const LiveFeed := preload("res://scripts/hub/districts/ring_tv.gd")
 
 const Facade := preload("res://scripts/hub/districts/street_facade.gd")
@@ -190,6 +191,8 @@ func setup(p_hub: Hub) -> void:
 	_build_string_lights()
 	_build_tinker_yard()
 	_build_food_truck()
+	Services.market(self)
+	Services.neon(self)
 	_build_ring_tv()
 	_build_notice_wall()
 	_flush_multimeshes()
@@ -307,6 +310,17 @@ func _build_paving() -> void:
 		m.albedo_color = s["col"]
 		m.roughness = 0.39
 		m.metallic = 0.2
+		if s["id"] == "casino_forecourt":
+			# Worn, rougher paving keeps the arrow readable through the
+			# bright reflections from the entrance and the ticket sign.
+			m.metallic = 0.08
+			m.roughness = 0.68
+			m.metallic_specular = 0.21
+		elif s["id"] == "ring_forecourt":
+			# Soften the bright reflection running down the red approach.
+			m.roughness = 0.61
+			m.metallic = 0.07
+			m.metallic_specular = 0.19
 		SurfaceMats.detail(m, 0.08, true, 0.15, true)
 		var mi := MeshInstance3D.new()
 		mi.name = "Paving_" + String(s["id"])
@@ -449,13 +463,20 @@ func _lamp(p: Vector2, lit: bool) -> void:
 	var steel := BayKit.steel(Color(0.22, 0.22, 0.25), 0.45)
 	_inst("lamp_pole", _cyl_mesh(0.07, 0.1, 4.6, 10), steel, Transform3D(Basis(), Vector3(p.x, 2.3, p.y)))
 	_inst("lamp_base", _cyl_mesh(0.18, 0.22, 0.3, 12), steel, Transform3D(Basis(), Vector3(p.x, 0.15, p.y)))
-	_inst("lamp_head", _box_mesh(Vector3(0.5, 0.14, 0.5)), BayKit.glow(Color("f1c48c"), 0.69), Transform3D(Basis(), Vector3(p.x, 4.62, p.y)))
+	# A narrower diffuser at the Radio and Skewers counters keeps the
+	# two close lamps out of the glass while preserving their warm pools.
+	var shaded := p == Vector2(26.3, -2) or p == Vector2(-48, -18)
+	var head := BayKit.glow(Color("dfb286"), 0.31) if shaded else BayKit.glow(Color("f1c48c"), 0.69)
+	_inst("lamp_head_shaded" if shaded else "lamp_head", _box_mesh(Vector3(0.5, 0.075 if shaded else 0.14, 0.5)),
+		head, Transform3D(Basis(), Vector3(p.x, 4.652 if shaded else 4.62, p.y)))
 	_inst("lamp_hood", _box_mesh(Vector3(0.6, 0.08, 0.6)), steel, Transform3D(Basis(), Vector3(p.x, 4.72, p.y)))
 	_collide(Vector3(0.3, 2.0, 0.3), Vector3(p.x, 1.0, p.y))
 	if lit:
 		var l := Hub.light(self, Vector3(p.x, 4.3, p.y), Color(1.0, 0.8, 0.55), 2.4, 14.0)
 		l.shadow_enabled = false
-		l.light_specular = 0.15
+		l.light_specular = 0.028 if shaded else 0.15
+		if shaded:
+			l.light_energy *= 0.73
 		if p.x > 18.0:
 			# Limit glare on the wet pedestrian band at the market.
 			l.light_energy *= 0.84
@@ -687,6 +708,7 @@ func _build_ring_tv() -> void:
 	var stage := BayKit.solid(root, Vector3(10.0, 0.6, 3.6), Vector3(0, 0.3, 1.7), BayKit.painted(Color(0.16, 0.15, 0.17), 0.8), 0.03)
 	stage.name = "Stage"
 	PublicWorks.square(self, root)
+	Services.ring(self, root)
 	BayKit.bx(root, Vector3(10.0, 0.08, 0.06), Vector3(0, 0.62, 3.5), BayKit.hazard())
 	for sx in [-1.0, 1.0]:
 		BayKit.bb(root, Vector3(0.5, TV_Y + TV_SIZE.y + 1.4, 0.5), Vector3(sx * (TV_SIZE.x / 2 + 0.45), (TV_Y + TV_SIZE.y + 1.4) / 2, -0.35), steel, Vector3.ZERO, 0.03)

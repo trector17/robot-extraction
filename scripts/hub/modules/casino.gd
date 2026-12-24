@@ -35,6 +35,7 @@ const DRINK_LINES: Array[String] = [
 const GOLD := Color(0.95, 0.75, 0.3)
 const FELT := Color(0.05, 0.36, 0.18)
 const CARPET := Color(0.32, 0.05, 0.1)
+const BURGUNDY_RUNNER := Color("521c2b")
 const WALL := Color(0.2, 0.07, 0.14)
 
 var hub: Hub
@@ -100,6 +101,12 @@ func setup(p_hub: Hub) -> void:
 
 
 # ================================================================ building
+## Local +X points out of the building. The chasing bulbs end at X1 + 0.41.
+## Stand the crest 50 mm beyond them so all 54 still work with either facade.
+func portal_mount() -> Vector3:
+	return Vector3(X1 + 0.46, 0, DOOR_Z)
+
+
 func _build_shell() -> void:
 	var cx := (X0 + X1) / 2
 	var cz := (Z0 + Z1) / 2
@@ -114,7 +121,9 @@ func _build_shell() -> void:
 		CasinoArt.bbox(self, Vector3(w - 0.4, 0.004, 0.9), Vector3(cx, 0.041, bz), border, 0.001)
 	for bxx in [X0 + 0.65, X1 - 0.65]:
 		CasinoArt.bbox(self, Vector3(0.9, 0.004, d - 2.2), Vector3(bxx, 0.041, cz), border, 0.001)
-	RobotBuilder.add_box(self, Vector3(3.0, 0.05, DOOR_W), Vector3(X1 - 1.6, 0.03, DOOR_Z), Color(0.12, 0.1, 0.1))  # entrance mat
+	var mat := RobotBuilder.add_box(self, Vector3(3.0, 0.05, DOOR_W), Vector3(X1 - 1.6, 0.03, DOOR_Z), BURGUNDY_RUNNER)
+	mat.material_override = RobotBuilder.make_mat(BURGUNDY_RUNNER, false, 2.0, "cloth")
+	GamingHall.entrance(self, portal_mount())
 
 	# One baked reflection probe for the whole room, so chrome, brass and
 	# lacquer pick up the room's lights instead of the night sky.
@@ -189,13 +198,14 @@ func _build_shell() -> void:
 			var b := RobotBuilder.add_box(self, Vector3(0.12, 0.14, 0.14), Vector3(fx + 0.1, row_y, DOOR_Z - 7.8 + k * 0.6), Color.WHITE)
 			_bulbs.append(b)
 	# Door frame neon.
+	var neon := CasinoArt.glow(Color("e44e95"), 0.78)
 	for dz in [-DOOR_W / 2 - 0.1, DOOR_W / 2 + 0.1]:
-		RobotBuilder.add_box(self, Vector3(0.1, 3.6, 0.1), Vector3(fx, 1.8, DOOR_Z + dz), Color(1.0, 0.3, 0.7), true)
-	RobotBuilder.add_box(self, Vector3(0.1, 0.1, DOOR_W + 0.3), Vector3(fx, 3.62, DOOR_Z), Color(1.0, 0.3, 0.7), true)
+		CasinoArt.bbox(self, Vector3(0.1, 3.6, 0.1), Vector3(fx, 1.8, DOOR_Z + dz), neon, 0.012)
+	CasinoArt.bbox(self, Vector3(0.1, 0.1, DOOR_W + 0.3), Vector3(fx, 3.62, DOOR_Z), neon, 0.012)
 	# Neon stripes along the facade.
 	for dz in [-12.0, -7.0, 7.0, 12.0]:
 		RobotBuilder.add_box(self, Vector3(0.08, 4.6, 0.12), Vector3(fx, 2.6, DOOR_Z + dz), Color(0.4, 0.9, 1.0), true)
-	Hub.light(self, Vector3(X1 + 1.6, 4.4, DOOR_Z), Color(1.0, 0.35, 0.7), 2.5, 11)
+	Hub.light(self, Vector3(X1 + 1.6, 4.4, DOOR_Z), Color(1.0, 0.35, 0.7), 2.5, 11).light_specular = 0.12
 
 	# Interior welcome sign above the inside of the door.
 	var inner := hub.add_sign("GOOD LUCK, PILOT", Vector3(X1 - 0.3, 4.4, DOOR_Z), GOLD, 56, self)

@@ -123,7 +123,7 @@ class ReviewHub extends Hub:
 
 
 static func asset_stems() -> Array:
-	return Art.Models.ASSETS.duplicate()
+	return Art.Models.ASSETS.keys()
 
 
 # The catalogue shares identical textured material sets during import.

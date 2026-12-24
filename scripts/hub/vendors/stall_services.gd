@@ -42,6 +42,7 @@ static func build(shop_root: Node3D, shop: Dictionary, front: float, rear: float
 	if shop.key in ["broker", "exchange", "quartermaster"]:
 		_delivery_marks(f, front, half, float(shop["set"]))
 	f.build(shop_root, "StallServices")
+	_display(shop_root, shop, front)
 
 
 static func _delivery_marks(f: Finish, front: float, half: float, setback: float) -> void:
@@ -84,3 +85,42 @@ static func _kitchen(f: Finish, wall: float, x: float) -> void:
 				f.cyl(0.095, h, Vector3(cx, y + 0.032 + h / 2, cz), TILE if j % 2 else IRON, Vector3.ZERO, "paint")
 				f.cyl(0.102, 0.037, Vector3(cx, y + 0.05 + h, cz), BRASS)
 				f.box(Vector3(0.107, 0.086, 0.014), Vector3(cx, y + 0.176, cz + 0.094), CHINA)
+
+
+static func _display(parent: Node3D, shop: Dictionary, front: float) -> void:
+	# One surface across both windows. The lipped sill ends under the
+	# merchandise and the dark hood catches direct glare from the lintel.
+	var f := Finish.new()
+	var inside := float(shop.open) * 0.5 + 0.25
+	var outside := float(shop.w) * 0.5 - 0.3
+	var width := outside - inside
+	var enamel := (shop.color as Color).lerp(IRON, 0.57)
+	for s in [-1, 1]:
+		var z: float = s * (inside + outside) * 0.5
+		f.box(Vector3(0.223, 0.139, width - 0.034), Vector3(front - 0.025, 0.67, z), IRON)
+		f.box(Vector3(0.047, 0.058, width - 0.063), Vector3(front - 0.149, 0.708, z), BRASS)
+		f.box(Vector3(0.324, 0.113, width - 0.014), Vector3(front + 0.174, 2.899, z), IRON)
+		f.box(Vector3(0.063, 0.115, width - 0.013), Vector3(front - 0.004, 2.817, z), enamel)
+		for e in [-1, 1]:
+			f.box(Vector3(0.167, 0.145, 0.103), Vector3(front - 0.101, 0.647, z + e * (width * 0.5 - 0.088)), enamel)
+		f.box(Vector3(0.052, 0.049, width * 0.42), Vector3(front - 0.143, 0.636, z - s * 0.096), enamel)
+	f.build(parent, "DisplayEdging")
+
+
+static func transit_case(parent: Node3D, at: Vector3, yaw: float, tint: Color) -> void:
+	# Ribbed, latched parts case inside the old delivery footprint.
+	var f := Finish.new()
+	f.box(Vector3(0.431, 0.272, 0.502), Vector3(0, 0.146, 0), tint)
+	f.box(Vector3(0.452, 0.044, 0.524), Vector3(0, 0.022, 0), IRON)
+	f.box(Vector3(0.464, 0.076, 0.534), Vector3(0, 0.297, 0), tint.lightened(0.18))
+	for s in [-1, 1]:
+		var z: float = s * 0.176
+		f.box(Vector3(0.467, 0.042, 0.063), Vector3(0, 0.347, z), IRON)
+		for x in [-0.225, 0.225]:
+			f.box(Vector3(0.043, 0.262, 0.055), Vector3(x, 0.186, z), IRON)
+			f.box(Vector3(0.049, 0.082, 0.065), Vector3(x, 0.257, z), BRASS)
+	f.box(Vector3(0.036, 0.121, 0.193), Vector3(-0.206, 0.159, 0), IRON)
+	f.box(Vector3(0.048, 0.034, 0.155), Vector3(-0.224, 0.188, 0), CHINA)
+	var load_case := f.build(parent, "TransitCase_%d" % roundi(at.z))
+	load_case.position = at
+	load_case.rotation.y = yaw

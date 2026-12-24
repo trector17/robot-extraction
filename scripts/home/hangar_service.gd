@@ -3,6 +3,7 @@ extends RefCounted
 ## enough that the pilot can reach the wall, and leave all station footprints free.
 
 const Finish := preload("res://scripts/hub/visual/hub_finish.gd")
+const Detail := preload("res://scripts/hub/visual/venue_detail.gd")
 const FRAME := Color("283138")
 const EDGE := Color("80858a")
 const INSET := Color("11171d")
@@ -19,6 +20,7 @@ static func build(room: Node3D) -> void:
 	_lane_wear(f)
 	f.build(room, "ServiceWall")
 	_ceiling(room)
+	_rail_power(room)
 
 
 static func _drawers(f: Finish) -> void:
@@ -106,6 +108,10 @@ static func _ceiling(room: Node3D) -> void:
 	# lights continue to do the illumination, including on the low preset.
 	for x in [-31.0, -26.0, -21.0, -16.5]:
 		for i in 6:
+			# A dark break across the parked bridge. Its rails and hook
+			# are clear of the lenses from the entrance and assembly lane.
+			if i == 4:
+				continue
 			var z := 14.65 + 3.72 * i
 			f.box(Vector3(0.44, 0.1, 3.46), Vector3(x, 6.412, z), FRAME)
 			f.box(Vector3(0.235, 0.02, 3.17), Vector3(x, 6.352, z), Color("cbd7de"), Vector3.ZERO, "lamp")
@@ -113,3 +119,65 @@ static func _ceiling(room: Node3D) -> void:
 				f.box(Vector3(0.034, 0.13, 3.42), Vector3(x + side * 0.19, 6.4, z), EDGE)
 				f.box(Vector3(0.32, 0.04, 0.044), Vector3(x, 6.34, z + side * 1.12), FRAME)
 	f.build(room, "GantryLights")
+
+
+static func _rail_power(room: Node3D) -> void:
+	var f := Detail.new()
+	# On the storage wall a bank of three fused switches feeds the long
+	# east rail. Keep this above the lineup and behind its marked pads.
+	var bank := Vector3(-24, 3.804, 12.392)
+	f.box(Vector3(3.006, 1.595, 0.302), bank, FRAME)
+	f.box(Vector3(3.167, 0.092, 0.444), bank + Vector3(0, 0.833, 0.043), EDGE)
+	f.box(Vector3(2.942, 0.057, 0.086), bank + Vector3(0, 0.717, 0.171),
+		Color("b7d2cd"), Vector3.ZERO, "lamp")
+	for i in 3:
+		var switch := bank + Vector3((i - 1) * 0.937, -0.037, 0.186)
+		f.box(Vector3(0.881, 1.342, 0.124), switch, ENAMEL)
+		f.grille(switch + Vector3(0, -0.365, 0.074), 1, 0.709, 4)
+		f.box(Vector3(0.469, 0.482, 0.044), switch + Vector3(0, 0.257, 0.078), INSET)
+		for dx in [-0.11, 0.11]:
+			f.beam(switch + Vector3(dx, 0.162, 0.076), switch + Vector3(dx, 0.339, 0.229), 0.058, EDGE)
+		f.box(Vector3(0.382, 0.092, 0.111), switch + Vector3(0, 0.354, 0.241), OCHRE)
+		f.tube(switch + Vector3(0, 0.638, -0.063), switch + Vector3(0, 1.277, -0.063), 0.058, EDGE, 6, false)
+	f.box(Vector3(10.522, 0.234, 0.215), Vector3(-20.092, 5.041, 12.508), FRAME)
+	f.box(Vector3(10.512, 0.083, 0.093), Vector3(-20.092, 5.032, 12.636), CORD)
+	for x in [-25.18, -22.3, -19.34, -16.85]:
+		f.box(Vector3(0.153, 0.343, 0.472), Vector3(x, 5.043, 12.46), EDGE)
+	f.lead([Vector3(-14.972, 5.032, 12.636), Vector3(-14.88, 5.158, 12.719),
+		Vector3(-14.88, 5.518, 12.719), Vector3(-14.88, 5.632, 12.858),
+		Vector3(-14.88, 5.632, 13.21)], 0.064, CORD, "paint")
+	# Enclosed conductor with insulated hangers BELOW the crane running
+	# surface, plus a short pickup at the parked end truck.
+	f.box(Vector3(0.208, 0.155, 22.16), Vector3(-14.88, 5.662, 24.146), FRAME)
+	f.box(Vector3(0.065, 0.074, 22.167), Vector3(-14.994, 5.652, 24.146), CORD)
+	for i in 9:
+		var z := 13.18 + i * 2.734
+		f.box(Vector3(0.337, 0.294, 0.143), Vector3(-14.896, 5.711, z), EDGE, Vector3.ZERO, "steel")
+	f.box(Vector3(0.296, 0.292, 0.735), Vector3(-15.217, 5.761, 30.6), OCHRE)
+	f.box(Vector3(0.174, 0.366, 0.511), Vector3(-15.209, 5.968, 30.6), FRAME)
+	_pendant(f)
+	f.build(room, "CraneSupply")
+
+
+static func _pendant(f: Detail) -> void:
+	# Parked just south of the doorway. A loop of strain relief takes
+	# weight off the cable where the control clips into the wall cradle.
+	var p := Vector3(-14.431, 1.77, 30.352)
+	f.box(Vector3(0.183, 1.149, 0.712), p + Vector3(0.157, 0, 0), FRAME)
+	for y in [-0.406, 0.317]:
+		f.box(Vector3(0.199, 0.103, 0.552), p + Vector3(0.037, y, 0), EDGE)
+	f.box(Vector3(0.226, 0.971, 0.381), p, OCHRE)
+	f.box(Vector3(0.048, 0.755, 0.27), p + Vector3(-0.111, -0.027, 0), INSET)
+	for i in 3:
+		var at := p + Vector3(-0.126, 0.214 - i * 0.237, 0)
+		f.tube(at, at + Vector3.LEFT * 0.075, 0.093 if i == 0 else 0.071,
+			[Color("b73623"), Color("76b09a"), EDGE][i])
+	f.tube(p + Vector3.UP * 0.376, p + Vector3.UP * 0.624, 0.079, INSET)
+	f.lead([Vector3(-14.88, 5.672, 30.351), Vector3(-14.88, 5.237, 30.351),
+		Vector3(-14.75, 5.017, 30.351), Vector3(-14.451, 4.861, 30.351),
+		Vector3(-14.423, 4.624, 30.351), Vector3(-14.423, 3.247, 30.351),
+		Vector3(-14.436, 3.083, 30.611), Vector3(-14.44, 2.835, 30.727),
+		Vector3(-14.44, 2.641, 30.598), Vector3(-14.44, 2.596, 30.4),
+		p + Vector3.UP * 0.594], 0.044, CORD, "paint")
+	for h in [3.423, 4.512]:
+		f.box(Vector3(0.322, 0.105, 0.166), Vector3(-14.334, h, 30.353), EDGE, Vector3.ZERO, "steel")

@@ -3,6 +3,7 @@ extends RefCounted
 ## here owns a hitbox, a light, a gate animation or a seat interaction.
 
 const Finish := preload("res://scripts/hub/visual/hub_finish.gd")
+const Detail := preload("res://scripts/hub/visual/venue_detail.gd")
 const DARK := Color("232334")
 const IRON := Color("545669")
 const ALLOY := Color("a8a5a1")
@@ -53,6 +54,7 @@ static func entrance(parent: Node3D, half_width: float) -> void:
 			f.paving(Rect2(x - 0.942, 5.352, 1.884, 0.163), 0.028, IRON, "steel")
 		_facade(f, side)
 	f.build(parent, "RingThreshold")
+	_badge_bays(parent, half_width)
 
 
 static func _facade(f: Finish, side: int) -> void:
@@ -117,6 +119,7 @@ static func stands(parent: Node3D, center: Vector3) -> void:
 			if i % 3 == 0:
 				f.paving(Rect2(a - 0.126, z + 0.716, 0.252, 0.07), 0.044, PINK, "lamp")
 	f.build(parent, "StandRails").position = Vector3(center.x, 0, center.z)
+	_tier_ends(parent, center)
 
 
 ## Jointed charcoal apron, with a worn octagonal border at the fight floor.
@@ -154,3 +157,75 @@ static func apron(parent: Node3D, room: Rect2, center: Vector3) -> void:
 			f.paving(Rect2(rect.position.x + 0.147 + i * span, rect.position.y + 0.156, span - 0.019, 0.063),
 				0.041, ALLOY.darkened(0.108 * (i % 4)), "paint")
 	f.build(parent, "ArenaApron")
+
+
+static func _badge_bays(parent: Node3D, half_width: float) -> void:
+	var f := Detail.new()
+	# The thin back panel sits between the facade (+0.2) and the back
+	# flange of the imported disc (+0.214). The cowl and its recessed warm
+	# diffuser frame the sign without spilling light onto the coloured gate.
+	for s in [-1, 1]:
+		var x: float = s * 7.1
+		f.box(Vector3(3.573, 3.608, 0.039), Vector3(x, 3.239, 0.192), IRON, Vector3.ZERO, "corrugated")
+		f.box(Vector3(3.621, 0.205, 0.812), Vector3(x, 5.01, 0.582), DARK, Vector3(0.097, 0, 0))
+		f.box(Vector3(3.598, 0.071, 0.089), Vector3(x, 4.973, 0.963), OXBLOOD)
+		f.box(Vector3(2.858, 0.053, 0.187), Vector3(x, 4.871, 0.843), Color("e4b88b"), Vector3.ZERO, "lamp")
+		for dx in [-1.729, 1.729]:
+			var px: float = x + dx
+			f.box(Vector3(0.193, 3.551, 0.33), Vector3(px, 3.195, 0.341), DARK)
+			f.box(Vector3(0.089, 3.293, 0.114), Vector3(px, 3.185, 0.541), BRASS)
+			for y in [1.694, 3.217, 4.721]:
+				f.box(Vector3(0.214, 0.219, 0.163), Vector3(px, y, 0.537), IRON)
+				f.tube(Vector3(px, y, 0.604), Vector3(px, y, 0.664), 0.068, ALLOY, 6)
+		# Two tabs behind the bottom edge of the badge carry it on the sill.
+		for dx in [-0.512, 0.512]:
+			f.box(Vector3(0.286, 0.122, 0.435), Vector3(x + dx, 1.497, 0.525), IRON)
+		# Stepped conduit crosses the pier then returns to the paired PA box.
+		var panel: float = s * 9.991
+		f.box(Vector3(1.132, 1.014, 0.241), Vector3(panel, 1.719, 0.307), DARK)
+		f.box(Vector3(0.996, 0.911, 0.076), Vector3(panel, 1.719, 0.446), OXBLOOD)
+		f.grille(Vector3(panel, 1.602, 0.498), 1, 0.842, 4)
+		for i in 3:
+			f.box(Vector3(0.177, 0.071, 0.032), Vector3(panel + (i - 1) * 0.25, 1.969, 0.509),
+				BRASS if i == 0 else ALLOY, Vector3.ZERO, "lamp")
+		f.lead([Vector3(s * 8.811, 4.976, 0.716), Vector3(s * 9.275, 4.976, 0.716),
+			Vector3(s * 9.31, 4.79, 0.56), Vector3(s * 9.31, 4.588, 0.364),
+			Vector3(s * 9.31, 2.596, 0.364), Vector3(s * 9.505, 2.401, 0.364),
+			Vector3(panel, 2.401, 0.364), Vector3(panel, 2.168, 0.364)], 0.061, BRASS, "steel")
+		for y in [2.76, 3.662, 4.477]:
+			f.box(Vector3(0.154, 0.091, 0.271), Vector3(s * 9.31, y, 0.316), ALLOY)
+	# Set the soft approach markers into the leading edge of the threshold.
+	for i in 8:
+		var pitch := half_width / 4.0
+		f.paving(Rect2(-half_width + i * pitch + 0.121, 0.356, pitch - 0.242, 0.056),
+			0.049, Color("d9ad91"), "lamp")
+	# Absorb the mirror-like strip inside the doorway with a worn runner.
+	for i in 9:
+		var z := -9.803 + 1.022 * i
+		f.paving(Rect2(-2.425, z, 4.85, 1.014), 0.037, OXBLOOD.lerp(DARK, 0.57 + (i % 3) * 0.032), "rubber")
+		for s in [-1, 1]:
+			f.paving(Rect2(2.298 * s - 0.034, z + 0.052, 0.068, 0.871 - (i % 3) * 0.046),
+				0.041, IRON, "paint")
+	f.build(parent, "BadgeBays")
+
+
+static func _tier_ends(parent: Node3D, center: Vector3) -> void:
+	var f := Detail.new()
+	# Follow the exact three risers. The caps sit against the ends of the
+	# seating blocks, behind the last rail, with no posts in the aisles.
+	for s in [-1, 1]:
+		for i in 3:
+			var x: float = s * (11.3 + 1.6 * i)
+			var h := 0.5 * (i + 1)
+			for end in [-1, 1]:
+				var z: float = 1.0 + end * 12.034
+				f.box(Vector3(1.567, h - 0.056, 0.097), Vector3(x, h * 0.5, z), DARK)
+				f.box(Vector3(1.384, h - 0.214, 0.051), Vector3(x, h * 0.5, z + end * 0.059),
+					OXBLOOD if i % 2 == 0 else IRON)
+				f.box(Vector3(1.55, 0.058, 0.173), Vector3(x, h - 0.029, z), ALLOY, Vector3.ZERO, "steel")
+				f.box(Vector3(0.623, 0.053, 0.039), Vector3(x, h - 0.126, z + end * 0.091),
+					PINK if i == 0 else ICE, Vector3.ZERO, "lamp")
+				for dx in [-0.56, 0.56]:
+					f.box(Vector3(0.069, h - 0.263, 0.051), Vector3(x + dx, h * 0.5 - 0.022, z + end * 0.092),
+						IRON.lightened(0.21), Vector3(0, 0, 0.161 * s), "steel")
+	f.build(parent, "TierEnds").position = Vector3(center.x, 0, center.z)

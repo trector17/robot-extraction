@@ -5,6 +5,8 @@ extends RefCounted
 
 const Finish := preload("res://scripts/hub/visual/hub_finish.gd")
 const CENTER := 10.35
+# Rear of the tool cabinet, 1 mm clear of the slotted rails below.
+const CASE_MOUNT := Vector3(CENTER, 1.12, 35.789)
 const FRAME := Color("435064")
 const CORE := Color("202735")
 const METAL := Color("99a1a9")
@@ -23,7 +25,7 @@ static func build(parent: Node3D) -> void:
 
 static func _frame(parent: Node3D) -> void:
 	var f := Finish.new()
-	# The mounting plane sits behind the 2.782 m x 1.732 m case envelope.
+	# The mounting plane sits behind the 2.783 m x 1.732 m case envelope.
 	# A dark back and flush slotted strips are visible if it is unoccupied.
 	f.box(Vector3(2.844, 1.852, 0.005), Vector3(0, 1.985, 35.797), FRAME, Vector3.ZERO, "corrugated")
 	for y in [1.337, 1.943, 2.542]:
@@ -59,6 +61,11 @@ static func _frame(parent: Node3D) -> void:
 	f.box(Vector3(2.945, 0.171, 0.49), Vector3(0, 3.079, 35.549), FRAME)
 	f.box(Vector3(2.649, 0.064, 0.083), Vector3(0, 3.029, 35.294), CYAN, Vector3.ZERO, "lamp")
 	f.build(parent, "WorkshopServiceBay").position.x = CENTER
+	# The task strip also lights the slotted back if the case is absent.
+	var task := Hub.light(parent, Vector3(CENTER, 2.76, 34.64), Color("fff0d6"), 0.96, 3.35)
+	task.name = "ServiceTaskLamp"
+	task.light_specular = 0.015
+	task.shadow_enabled = false
 
 
 static func _mat(parent: Node3D) -> void:

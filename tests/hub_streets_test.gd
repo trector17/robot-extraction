@@ -266,10 +266,11 @@ func _venues(hub: Hub, arena: Node3D) -> void:
 	var base := hub.get_node("BaseRoom")
 	_clear(base.get_node_or_null("NoticeSurround"),
 		[AABB(Vector3(-3.8, 0.8, 35.36), Vector3(7.6, 4.08, 0.45))], "new trim outside the full notice area")
-	# All three parts-case LOD meshes share this box. Test the empty mounting
-	# space, without moving the current model as part of this environment pass.
+	# Keep the full tool recess clear even when the imported case is hidden.
+	# hub_placement_test checks each installed mesh against the same frame.
+	var mount := HubBaseRoom.WorkshopBay.CASE_MOUNT
 	_clear(base.get_node_or_null("WorkshopServiceBay"),
-		[AABB(Vector3(8.959, 1.12, 35.56), Vector3(2.782, 1.732, 0.229))], "service bay opening")
+		[AABB(mount - Vector3(1.3915, 0, 0.229), Vector3(2.783, 1.732, 0.229))], "service bay opening")
 	var mat := base.get_node_or_null("WorkshopMat") as MeshInstance3D
 	_check(mat != null and mat.get_aabb().position.z > 32 and mat.get_aabb().end.y < 0.06, "flush mat away from the rig")
 	var board_lights := hub.module("wanted_board").find_children("*", "OmniLight3D", false, false)

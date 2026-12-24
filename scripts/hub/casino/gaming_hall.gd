@@ -11,6 +11,33 @@ const WALNUT := Color("47222a")
 const BURGUNDY := Color("682137")
 
 
+## The portal sits on deep jambs outside the three original pink tubes.
+## Local +X is the street. Keep the 4 m opening and the pink arrow clear.
+static func entrance(room: Node3D, mount: Vector3) -> void:
+	var f := Finish.new()
+	f.box(Vector3(0.26, 0.53, 6.726), Vector3(-0.13, 4.083, 0), WALNUT)
+	f.box(Vector3(0.265, 0.056, 6.751), Vector3(-0.136, 3.807, 0), BRASS)
+	for side in [-1, 1]:
+		f.box(Vector3(0.26, 3.8, 1.093), Vector3(-0.13, 1.9, 2.74 * side), BEZEL)
+		f.box(Vector3(0.078, 3.689, 0.026), Vector3(-0.058, 1.89, 2.184 * side), BRONZE)
+		for h in [0.139, 0.65, 3.15, 3.67]:
+			f.box(Vector3(0.257, 0.085, 1.144), Vector3(-0.131, h, 2.745 * side), BRASS)
+	# Rubber tread at the street end, then a double brass border with
+	# stepped diamonds right down to the patterned carpet inside.
+	f.paving(Rect2(-0.563, -1.986, 0.748, 3.972), 0.054, BEZEL, "rubber")
+	for i in 9:
+		f.paving(Rect2(-0.522 + i * 0.077, -1.784, 0.038, 3.568), 0.057, TRIM, "rubber")
+	for side in [-1, 1]:
+		f.paving(Rect2(-3.48, side * 1.919 - 0.024, 3.66, 0.048), 0.059, BRASS, "steel")
+		f.paving(Rect2(-3.48, side * 1.755 - 0.013, 3.66, 0.026), 0.059, BRONZE, "steel")
+		for i in 12:
+			f.box(Vector3(0.076, 0.005, 0.076), Vector3(-3.33 + 0.304 * i, 0.059, 1.84 * side),
+					BRASS if i % 3 else BRONZE, Vector3(0, PI / 4, 0))
+	for x in [-3.478, 0.175]:
+		f.paving(Rect2(x - 0.035, -1.978, 0.07, 3.956), 0.062, BRONZE, "steel")
+	f.build(room, "PortalJambs").position = mount
+
+
 ## The root is a wainscot frame with local +Z facing the room. Stop at
 ## the lintel rail and keep the bar, cashier and slot backboards in front.
 static func panels(root: Node3D, length: float) -> void:

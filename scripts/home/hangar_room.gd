@@ -74,7 +74,9 @@ func _build_shell() -> void:
 	_build_roof(x0, x1, z0, z1)
 	_build_props()
 	Hub.light(self, Vector3(-24, HEIGHT - 1.0, 18), Color(0.85, 0.92, 1.0), 2.6, 16)
-	Hub.light(self, Vector3(-24, HEIGHT - 1.0, 30), Color(1.0, 0.85, 0.6), 2.4, 16)
+	# Wash the work pad rather than the hook and the face of the bridge.
+	var work := Hub.light(self, Vector3(-26.42, HEIGHT - 1.72, 29.18), Color(1.0, 0.85, 0.6), 2.4, 16)
+	work.light_specular = 0.14
 	# Service corner work lights (repair dock, recycler).
 	Hub.light(self, Vector3(-29.6, 3.6, 31.2), Color(0.8, 1.0, 0.85), 1.6, 6.5)
 	Hub.light(self, Vector3(-18.8, 3.4, 31.6), Color(1.0, 0.82, 0.55), 1.6, 6.0)

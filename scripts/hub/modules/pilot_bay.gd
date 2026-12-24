@@ -27,6 +27,7 @@ const SIGN_CLEAR := Vector2(29.56, 34.56)
 const WALL_H := 8.2
 const DOOR_Z := Vector2(15.5, 25.5)
 const DOOR_H := 6.0
+const Detail := preload("res://scripts/hub/visual/venue_detail.gd")
 const Finish := preload("res://scripts/hub/visual/hub_finish.gd")
 const POD_Z := 35.6
 const FRAME_POS := Vector3(43.2, 0, 22.0)
@@ -101,6 +102,7 @@ func setup(p_hub: Hub) -> void:
 	_build_lockers()
 	_build_decor()
 	_build_markings()
+	_bench_feed()
 	_build_lights()
 	_build_pods()
 	frame = BayFrame.new()
@@ -726,3 +728,62 @@ func _step_sweeper(delta: float) -> void:
 	var dir := to.normalized()
 	sweeper.position += dir * step
 	sweeper.rotation.y = lerp_angle(sweeper.rotation.y, atan2(-dir.x, -dir.z), minf(1.0, delta * 3.0))
+
+
+## A low service rail below MIND THE CRANE. Keep the tray on the wall and
+## the connector in the floor so the bench can fade as the pilot passes.
+func _bench_feed() -> void:
+	var f := Detail.new()
+	var rail := Vector3(47.498, 0.781, 29.232)
+	f.box(Vector3(0.231, 0.874, 2.684), rail, Detail.SHADOW)
+	for y in [0.427, 1.149]:
+		f.box(Vector3(0.096, 0.092, 2.724), Vector3(47.351, y, rail.z), Detail.STEEL)
+		for i in 4:
+			var p := Vector3(47.316, y, 28.036 + i * 0.791)
+			f.tube(p, p + Vector3.LEFT * 0.061, 0.046, Detail.SILVER, 6)
+	# Two breaker toggles next to the shrouded cable socket.
+	for i in 2:
+		var p := Vector3(47.336, 0.783, 28.516 + i * 0.364)
+		f.box(Vector3(0.129, 0.572, 0.313), p, Detail.STEEL)
+		f.box(Vector3(0.071, 0.331, 0.212), p + Vector3(-0.079, -0.033, 0), Detail.SHADOW)
+		f.box(Vector3(0.146, 0.101, 0.154), p + Vector3(-0.148, -0.014, 0),
+			Detail.AMBER, Vector3(0, 0, 0.427))
+		f.box(Vector3(0.037, 0.052, 0.132), p + Vector3(-0.078, 0.186, 0), Detail.ICE, Vector3.ZERO, "lamp")
+	var socket := Vector3(47.439, 0.789, 28.168)
+	f.tube(socket, socket + Vector3.LEFT * 0.204, 0.179, Detail.AMBER, 10)
+	f.tube(socket + Vector3.LEFT * 0.181, socket + Vector3.LEFT * 0.322, 0.116, Detail.SHADOW)
+	f.lead([Vector3(47.133, 0.789, 28.168), Vector3(47.002, 0.728, 28.168),
+		Vector3(46.951, 0.555, 28.168), Vector3(46.991, 0.309, 28.168),
+		Vector3(47.099, 0.152, 28.168), Vector3(47.099, 0.091, 28.168)], 0.061, Detail.COPPER, "paint")
+	f.box(Vector3(0.273, 0.121, 0.272), Vector3(47.106, 0.071, 28.168), Detail.STEEL)
+	# Reverse the cable behind the front of the chest. The tread cover
+	# ends in a flush pickup under its right foot, off the striped frame.
+	f.paving(Rect2(46.983, 27.185, 0.235, 1.087), 0.021, Detail.SHADOW, "rubber")
+	f.paving(Rect2(45.628, 27.185, 1.357, 0.235), 0.021, Detail.SHADOW, "rubber")
+	for i in 6:
+		f.paving(Rect2(47.004, 27.221 + i * 0.146, 0.196, 0.094), 0.026, Detail.AMBER if i % 3 == 0 else Detail.STEEL, "paint")
+	for i in 7:
+		f.paving(Rect2(45.961 + i * 0.144, 27.207, 0.097, 0.193), 0.026, Detail.STEEL if i % 3 else Detail.AMBER, "paint")
+	f.paving(Rect2(45.587, 27.128, 0.339, 0.342), 0.024, Detail.STEEL, "steel")
+	f.paving(Rect2(45.669, 27.211, 0.173, 0.17), 0.027, Detail.COPPER, "paint")
+	_spares(f)
+	f.build(self, "BenchFeed")
+
+
+func _spares(f: Detail) -> void:
+	var p := Vector3(47.224, 0.846, 29.79)
+	# A shallow parts tray just beyond the lead, reinforced underneath.
+	f.box(Vector3(0.35, 0.054, 1.196), p, Detail.STEEL)
+	f.box(Vector3(0.05, 0.123, 1.207), p + Vector3(-0.161, 0.038, 0), Detail.COPPER)
+	for z in [-0.582, -0.093, 0.586]:
+		f.box(Vector3(0.317, 0.095, 0.039), p + Vector3(0, 0.052, z), Detail.SILVER)
+		f.beam(p + Vector3(0.165, -0.269, z), p + Vector3(-0.116, -0.015, z), 0.061, Detail.STEEL)
+	for i in 3:
+		var q := p + Vector3(-0.017, 0.033, 0.037 + i * 0.194)
+		f.tube(q, q + Vector3.UP * 0.166, 0.076, Detail.SILVER, 8)
+		f.tube(q + Vector3.UP * 0.084, q + Vector3.UP * 0.142, 0.078, Detail.COPPER if i else Detail.STEEL)
+	for i in 2:
+		var q := p + Vector3(-0.018, 0.027, -0.44 + i * 0.204)
+		f.box(Vector3(0.166, 0.193, 0.142), q + Vector3.UP * 0.092, Detail.AMBER)
+		for d in [-0.043, 0.043]:
+			f.box(Vector3(0.049, 0.068, 0.023), q + Vector3(0, 0.19, d), Detail.SILVER)

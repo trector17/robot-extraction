@@ -9,12 +9,19 @@ const ACCEL := 12.0
 const MOUSE_SENS := 0.0025
 const ControlsConfig := preload("res://scripts/input/controls_config.gd")
 const GRAVITY := 20.0
+# Visual obstacles for the follow camera only. Keep movement on the world
+# mask and leave the interaction ray on HubClickable.CLICK_LAYER.
+const CAMERA_LAYER := 1 << 5
+const SHOULDER := 0.5
+const LENS_RADIUS := 0.25
+const SHOULDER_RANGE := SHOULDER + LENS_RADIUS + 0.1
 
 var yaw: float = PI
 var pitch: float = -0.25
 var yaw_pivot: Node3D
 var pitch_pivot: Node3D
 var spring: SpringArm3D
+var _shoulder_probe := PhysicsShapeQueryParameters3D.new()
 var camera: Camera3D
 var model_root: Node3D
 var model_parts: Dictionary = {}
@@ -27,6 +34,19 @@ var _stock_holder: Node3D
 var anim_t: float = 0.0
 var controls_enabled: bool = true
 var nearest: HubInteractable
+
+
+static func guard_camera(parent: Node3D, shape: Shape3D, center: Vector3) -> void:
+	var guard := StaticBody3D.new()
+	guard.name = "CameraGuard"
+	guard.collision_layer = CAMERA_LAYER
+	guard.collision_mask = 0
+	guard.input_ray_pickable = false
+	var volume := CollisionShape3D.new()
+	volume.shape = shape
+	volume.position = center
+	guard.add_child(volume)
+	parent.add_child(guard)
 
 
 func _ready() -> void:
@@ -54,11 +74,15 @@ func _ready() -> void:
 	yaw_pivot.add_child(pitch_pivot)
 	spring = SpringArm3D.new()
 	spring.spring_length = 3.7
-	spring.collision_mask = 1
+	spring.collision_mask = 1 | CAMERA_LAYER
 	var probe := SphereShape3D.new()
-	probe.radius = 0.25
+	probe.radius = LENS_RADIUS
 	spring.shape = probe
-	spring.position = Vector3(0.5, 0, 0)
+	spring.position = Vector3(SHOULDER, 0, 0)
+	var clearance := SphereShape3D.new()
+	clearance.radius = SHOULDER_RANGE
+	_shoulder_probe.shape = clearance
+	_shoulder_probe.collision_mask = CAMERA_LAYER
 	pitch_pivot.add_child(spring)
 	camera = Camera3D.new()
 	camera.fov = 63
@@ -138,6 +162,25 @@ func _update_camera() -> void:
 	yaw_pivot.global_position = global_position + Vector3(0, 1.6, 0)
 	yaw_pivot.rotation = Vector3(0, yaw, 0)
 	pitch_pivot.rotation = Vector3(pitch, 0, 0)
+	# The arm only sweeps backwards. When sitting next to a cabinet its
+	# shoulder offset can already put the start of that sweep in the glass.
+	# Ease to a centred orbit inside arm's reach of a camera guard.
+	if Engine.is_in_physics_frame():
+		var pivot := yaw_pivot.global_position
+		_shoulder_probe.transform = Transform3D(Basis.IDENTITY, pivot)
+		var hit := get_world_3d().direct_space_state.get_rest_info(_shoulder_probe)
+		spring.position = Vector3.RIGHT * SHOULDER
+		if not hit.is_empty():
+			var gap := pivot.distance_to(hit.point)
+			var normal: Vector3 = hit.normal
+			spring.position.x *= smoothstep(LENS_RADIUS + 0.07, SHOULDER_RANGE, gap)
+			# The control shelf sticks out beyond the solid cabinet base.
+			# Start the probe clear of it, and lift just over the pilot's
+			# head when the lens is backed right up against the glass.
+			var push := maxf(0.0, LENS_RADIUS + 0.04 - gap)
+			var backed := smoothstep(0.0, 0.45, -spring.global_basis.z.dot(normal))
+			var lift := 0.43 * backed * (1.0 - smoothstep(0.28, 0.56, gap))
+			spring.global_position += normal * push + Vector3.UP * lift
 
 
 ## Nearest interactable within its own radius, preferring ones in front.

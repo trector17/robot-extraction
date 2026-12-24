@@ -39,6 +39,34 @@ static func build(room: Node3D, playable_x: Array) -> void:
 	f.build(room, "ArcadeServiceWall")
 
 
+## Clamp each cable to the trunk, then return it to the rear side panel.
+## Built on the wall, so the lead remains when a decorative shell swaps.
+static func power_feeds(room: Node3D, cabinets: Array[Node3D]) -> void:
+	var f := Finish.new()
+	for i in cabinets.size():
+		var xf := cabinets[i].transform
+		var side := -1.0 if i % 2 == 0 else 1.0
+		var trim := VIOLET if xf.origin.z < 0.0 else CYAN
+		var socket := xf * Vector3(side * 0.819, 0.69, -0.37)
+		f.box(Vector3(0.207, 0.264, 0.099), socket, EDGE)
+		f.box(Vector3(0.176, 0.226, 0.033), socket + xf.basis.z * 0.057, GRAPHITE)
+		f.box(Vector3(0.094, 0.031, 0.019), socket + xf.basis * Vector3(0, 0.063, 0.081),
+				trim.lightened(0.25), Vector3.ZERO, "lamp")
+		var points := [Vector3(0.819, 0.654, -0.304), Vector3(0.819, 0.654, -0.211),
+				Vector3(0.819, 0.59, -0.15), Vector3(0.819, 0.39, -0.15),
+				Vector3(0.75, 0.32, -0.15), Vector3(0.523, 0.32, -0.15)]
+		var prev := Vector3.ZERO
+		for j in points.size():
+			var p: Vector3 = xf * (points[j] * Vector3(side, 1, 1))
+			if j > 0:
+				f.beam(prev, p, 0.044, RECESS, "rubber")
+			if j == 1 or j == 3:
+				f.box(Vector3(0.063, 0.057, 0.057), p, trim)
+			prev = p
+		f.box(Vector3(0.058, 0.117, 0.124), xf * Vector3(0.51 * side, 0.32, -0.15), EDGE)
+	f.build(room, "CabinetFeeds")
+
+
 static func _rib(f: Finish, x: float, z: float, side: int, color: Color) -> void:
 	var front := z + side * 0.058
 	f.box(Vector3(0.29, 3.05, 0.092), Vector3(x, 2.74, front), GRAPHITE)

@@ -19,6 +19,11 @@ var offset := 0.0
 ## played as walking. The player's pilot runs faster than any bystander.
 var stride := STRIDE
 var max_speed := MAX_WALK_SPEED
+## When set, returns the controller's own speed in m/s. Used instead of the
+## measured displacement when the controller moves on the physics tick while
+## this runs per rendered frame (the displacement then alternates between
+## zero and double on high refresh rates).
+var speed_source := Callable()
 ## When set and false, the figure is hidden (the original one is showing).
 var gate := Callable()
 var _clip: StringName
@@ -91,6 +96,8 @@ func _gait(delta: float, travelled: float, distance: float) -> float:
 
 func sample(time: float, delta: float, eye: Vector3) -> void:
 	var travelled := _track() if follow != null else 0.0
+	if follow != null and delta > 0.0 and speed_source.is_valid():
+		travelled = float(speed_source.call()) * delta
 	# The live camera uses the native distance bands. Warm up a narrow
 	# overlap at boundaries. Offline seeks include every tier for LOD locks.
 	var distance := eye.distance_to(root.to_global(_meshes[0].custom_aabb.get_center()))

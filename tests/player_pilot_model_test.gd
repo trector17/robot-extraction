@@ -58,14 +58,24 @@ func _run() -> void:
 	_check(absf(figure.global_position.y - pilot.global_position.y - 0.02) < 0.01, "stands on the floor")
 
 	# Running (7.5 m/s) still plays the walk clip, and standing still rests.
+	# On a 120 Hz display the pilot only moves every other rendered frame, so
+	# the gait follows its velocity, not the per-frame displacement.
 	var player := figure.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer
-	for i in 4:
-		pilot.global_position += Vector3(7.5 / 60.0, 0.0, 0.0)
-		layer._process(1.0 / 60.0)
-	_check(player.current_animation == "Pilot_Walk", "plays the walk clip at running pace")
+	for i in 8:
+		pilot.velocity = Vector3(7.5, 0.0, 0.0)
+		if i % 2 == 0:
+			pilot.global_position += Vector3(7.5 / 60.0, 0.0, 0.0)
+		layer._process(1.0 / 120.0)
+		if i >= 2:
+			_check(player.current_animation == "Pilot_Walk", "plays the walk clip at running pace (frame %d)" % i)
+	pilot.velocity = Vector3.ZERO
 	for i in 4:
 		layer._process(1.0 / 60.0)
 	_check(player.current_animation == "At_Rest", "rests when the pilot stops")
+	# Fast travel (a jump in position with no speed) is not a run.
+	pilot.global_position += Vector3(40.0, 0.0, 0.0)
+	layer._process(1.0 / 60.0)
+	_check(player.current_animation == "At_Rest", "a teleport does not play the walk clip")
 
 	# Profile colours: a new jacket changes the mesh, and the saved choices stay.
 	var before := _level_mesh(figure)

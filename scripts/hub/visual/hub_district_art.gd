@@ -102,8 +102,15 @@ func _player() -> void:
 	motion.stride = PLAYER_STRIDE
 	motion.max_speed = PLAYER_TOP_SPEED
 	motion.gate = _player_shown
+	motion.speed_source = _player_speed
 	_player_art = figure
 	HubState.profile_changed.connect(_recolor_player)
+
+
+# The pilot moves on the physics tick; its velocity is steady between ticks.
+func _player_speed() -> float:
+	var pilot := _hub.pilot
+	return Vector2(pilot.velocity.x, pilot.velocity.z).length() if pilot else 0.0
 
 
 func _player_shown() -> bool:

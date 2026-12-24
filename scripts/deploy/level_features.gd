@@ -34,6 +34,7 @@ const LANDING := 5.0
 const STEP_UP := 1.7       # a hint this far below a deck still counts as standing on it
 const WALL_T := 0.4
 const DECK_CELL := 40.0
+const Structures := preload("res://scripts/deploy/rustfield_structures.gd")
 
 const TOWER_COLS: Array[Color] = [Color(0.52, 0.5, 0.47), Color(0.46, 0.38, 0.33), Color(0.38, 0.42, 0.46),
 	Color(0.56, 0.48, 0.38), Color(0.42, 0.44, 0.4)]
@@ -163,7 +164,7 @@ static func _new_geo(g):
 
 ## A straight ramp, top surface from `a` (low end) to `b` (high end), with
 ## collision, optional side rails and a deck entry. a/b are surface points.
-static func _ramp(g, a: Vector3, b: Vector3, w: float, col: Color, rails: bool, geo = null, body: StaticBody3D = null, to_local: Transform3D = Transform3D(), stairs: bool = false) -> void:
+static func _ramp(g, a: Vector3, b: Vector3, w: float, col: Color, rails: bool, geo = null, body: StaticBody3D = null, to_local: Transform3D = Transform3D(), stairs: bool = false, rail_id: int = 0) -> void:
 	var flat := Vector3(b.x - a.x, 0, b.z - a.z)
 	var L := flat.length()
 	var rise := b.y - a.y
@@ -190,7 +191,10 @@ static func _ramp(g, a: Vector3, b: Vector3, w: float, col: Color, rails: bool, 
 		return
 	if geo == null:
 		g.fam = "concrete"
-		g.sbox(xf, size, col)
+		# The approaches are visible from the route under Pike Flyover.
+		# Preserve the slab transform and the top face at both landings.
+		g.geo(xf.origin).box(xf, size, col, g.map_id == "rustfield")
+		g.col_box(xf, size)
 	else:
 		geo.use("concrete").box(to_local * xf, size, col)
 		g.add_shape(body, g.box_shape(size), to_local * xf)
@@ -213,7 +217,10 @@ static func _ramp(g, a: Vector3, b: Vector3, w: float, col: Color, rails: bool, 
 			var rsz := Vector3(slen, 1.0, 0.18)
 			if geo == null:
 				g.fam = "steel"
-				g.sbox(rxf, rsz, Color(0.62, 0.5, 0.14))
+				if rail_id > 0:
+					Structures.parapet(g, rxf, rsz, sg, rail_id, true)
+				else:
+					g.sbox(rxf, rsz, Color(0.62, 0.5, 0.14))
 			else:
 				geo.use("steel").box(to_local * rxf, rsz, Color(0.62, 0.5, 0.14))
 				g.add_shape(body, g.box_shape(rsz), to_local * rxf)
@@ -735,7 +742,8 @@ static func _tower(g, center: Vector3, W: float, D: float, floors: int, rot: flo
 		for wk in walls:
 			g._wall(geo, lbody, walls[wk], t, wall_h, col_wall, true)
 		if k < floors:
-			g._dress_exterior(geo, rgeo, walls, "shop" if k == 0 else "house", W, D, FH, t, col_wall, Transform3D(bs, center + Vector3(0, y, 0)), zid)
+			g._dress_exterior(geo, rgeo, walls, "shop" if k == 0 else "house", W, D, FH, t, col_wall, Transform3D(bs, center + Vector3(0, y, 0)), zid,
+				dname if k == 0 and dname == "Old Foundry" else "")
 			# floor band between storeys
 			geo.use("concrete")
 			for sg in [-1.0, 1.0]:
@@ -766,6 +774,11 @@ static func _tower(g, center: Vector3, W: float, D: float, floors: int, rot: flo
 				var sp := Vector3(W * 0.05, 0.35, D * 0.12) + Vector3(cos(a), 0, sin(a)) * 2.6
 				geo.box(Transform3D(Basis(Vector3.UP, -a), sp), Vector3(0.6, 0.7, 1.4), Color(0.5, 0.46, 0.34))
 			g.add_shape(lbody, g.box_shape(Vector3(3.0, 0.7, 1.2)), Transform3D(Basis(), Vector3(W * 0.05, 0.35, D * 0.12 + 2.6)))
+		if g.map_id == "rustfield" and dname in ["Vault Works", "Old Foundry"]:
+			preload("res://scripts/deploy/rustfield_workshops.gd").tower(geo, tname, W, D, k, floors, FH, walls, dname == "Old Foundry")
+		if g.map_id == "rustfield" and k < floors:
+			preload("res://scripts/deploy/rustfield_tower_rooms.gd").build(
+				geo, ln, tname, W, D, k, WALL_T, dname == "Old Foundry")
 		# ---- interior props on storeys: desks / crates as cover
 		if k > 0 and k < floors:
 			geo.use("wood")
@@ -916,24 +929,30 @@ static func _catwalk(g, a: Dictionary, b: Dictionary) -> void:
 	var zid: String = a["zone"]
 	g.fam = "steel"
 	g.sbox(Transform3D(bs, mid + Vector3(0, -0.2, 0)), Vector3(L, 0.4, 3.2), g.tint(Color(0.36, 0.36, 0.37), zid))
-	g.fam = "paint"
-	var k := 0
-	var s := -L * 0.5 + 0.5
-	while s < L * 0.5:
-		g.vbox(Transform3D(bs, mid + bs * Vector3(s, 0.02, 0)), Vector3(0.12, 0.03, 3.0), Color(0.25, 0.25, 0.25))
-		s += 0.8
-		k += 1
+	var lv := _ensure(g)
+	var rail_id := 11 + int(lv["summary"]["catwalks"]) if g.map_id == "rustfield" else 0
+	if rail_id:
+		Structures.deck(g, Transform3D(bs, mid), L, 3.2, a.get("district", "") == "Vault Works")
+	else:
+		g.fam = "paint"
+		var s := -L * 0.5 + 0.5
+		while s < L * 0.5:
+			g.vbox(Transform3D(bs, mid + bs * Vector3(s, 0.02, 0)), Vector3(0.12, 0.03, 3.0), Color(0.25, 0.25, 0.25))
+			s += 0.8
 	g.fam = "steel"
 	var nr := Vector3(-dir.z, 0, dir.x)
 	for sg in [-1.0, 1.0]:
-		g.sbox(Transform3D(bs, mid + nr * sg * 1.6 + Vector3(0, 0.55, 0)), Vector3(L, 1.1, 0.14), Color(0.75, 0.6, 0.12))
+		var rail := Transform3D(bs, mid + nr * sg * 1.6 + Vector3(0, 0.55, 0))
+		if rail_id:
+			Structures.parapet(g, rail, Vector3(L, 1.1, 0.14), sg, rail_id)
+		else:
+			g.sbox(rail, Vector3(L, 1.1, 0.14), Color(0.75, 0.6, 0.12))
 	# hanging cables + a truss under the span
 	g.vbox(Transform3D(bs, mid + Vector3(0, -0.9, 0)), Vector3(L, 0.3, 0.3), Color(0.3, 0.29, 0.28))
 	for i in int(L / 3.0):
 		var px := -L * 0.5 + 1.5 + i * 3.0
 		g.vbox(Transform3D(bs * Basis(Vector3(0, 0, 1), 0.6 if i % 2 == 0 else -0.6), mid + bs * Vector3(px, -0.55, 0)), Vector3(0.12, 1.0, 0.12), Color(0.3, 0.29, 0.28))
 	add_deck(g.info, Transform3D(bs, Vector3(mid.x, 0, mid.z)), Vector2(L * 0.5 + 0.6, 1.6), y, y, "catwalk")
-	var lv := _ensure(g)
 	lv["summary"]["catwalks"] += 1
 	(lv["bridges"] as Array).append({"from": p0 + Vector3(0, y, 0), "to": p1 + Vector3(0, y, 0), "width": 3.2, "kind": "catwalk"})
 	g.landmark("%s Catwalk" % String(a["name"]).get_slice(" ", 0), mid)
@@ -988,8 +1007,15 @@ static func _skybridge(g) -> void:
 		var bs := Basis(Vector3.UP, yaw)
 		g.fam = "steel"
 		g.sbox(Transform3D(bs, p + Vector3(0, H - 0.25, 0)), Vector3(span, 0.5, 3.6), g.tint(Color(0.4, 0.38, 0.36), zid))
+		var rail_id := 21 + int(lv["summary"]["skybridges"]) if g.map_id == "rustfield" else 0
+		if rail_id:
+			Structures.deck(g, Transform3D(bs, p + Vector3.UP * H), span, 3.6, false)
 		for sg in [-1.0, 1.0]:
-			g.sbox(Transform3D(bs, p + dir * sg * 1.9 + Vector3(0, H + 0.55, 0)), Vector3(span, 1.1, 0.14), Color(0.75, 0.6, 0.12))
+			var rail := Transform3D(bs, p + dir * sg * 1.9 + Vector3(0, H + 0.55, 0))
+			if rail_id:
+				Structures.parapet(g, rail, Vector3(span, 1.1, 0.14), -sg, rail_id)
+			else:
+				g.sbox(rail, Vector3(span, 1.1, 0.14), Color(0.75, 0.6, 0.12))
 			# piers at the deck ends, outside the road
 			var pe: Vector3 = p + nr * sg * (span * 0.5 - 1.0)
 			g.fam = "concrete"
@@ -998,7 +1024,7 @@ static func _skybridge(g) -> void:
 			var r0: Vector3 = p + nr * sg * (span * 0.5 + rl)
 			r0.y = g.ground_y(r0)  # 12-18 relief: the foot sits on the real ground
 			var r1: Vector3 = p + nr * sg * (span * 0.5) + Vector3(0, H, 0)
-			_ramp(g, r0, r1, 3.6, Color(0.42, 0.41, 0.39), true)
+			_ramp(g, r0, r1, 3.6, Color(0.42, 0.41, 0.39), true, null, null, Transform3D(), false, rail_id)
 			# grid: ramps are walkways, their low ends walls to the side
 			var steps := int(rl / 2.0)
 			for k in steps + 1:
@@ -1006,7 +1032,8 @@ static func _skybridge(g) -> void:
 				g.mark_circle(Vector3(sp.x, 0, sp.z), 2.6, WorldGen.BRIDGE)
 			g.mark_circle(r0 + nr * sg * 4.0, 3.0, WorldGen.RESERVED, true)
 		add_deck(g.info, Transform3D(bs, Vector3(p.x, 0, p.z)), Vector2(span * 0.5 + 0.5, 1.8), H, H, "skybridge")
-		g.gbox(Transform3D(bs, p + Vector3(0, H + 1.4, 0)), Vector3(span, 0.12, 0.12), Color(1.0, 0.7, 0.3))
+		if not rail_id:  # Rustfield uses recessed landing markers, leaving the aisle clear.
+			g.gbox(Transform3D(bs, p + Vector3(0, H + 1.4, 0)), Vector3(span, 0.12, 0.12), Color(1.0, 0.7, 0.3))
 		var nm := "%s Skybridge" % String(g.district_at(p - nr * 60.0).get("name", ["North", "Mill", "Rail", "Ash"][lv["summary"]["skybridges"] % 4]))
 		g.landmark(nm, p)
 		lv["summary"]["skybridges"] += 1
@@ -1072,9 +1099,26 @@ static func _overpass(g, sp: Dictionary) -> void:
 		var half := Vector2(absf(dir.x) * (rl * 0.5 + 6.0) + absf(nr.x) * (w * 0.5 + 3.0), absf(dir.z) * (rl * 0.5 + 6.0) + absf(nr.z) * (w * 0.5 + 3.0))
 		_pad(g, Rect2(rc.x - half.x, rc.z - half.y, half.x * 2.0, half.y * 2.0), 10.0)
 	var con: Color = g.tint(Color(0.46, 0.45, 0.42), zid)
-	# deck in 3 spans; the far end is "broken": its last span sags to the ground
+	# The road is visible from underneath. Use the same closed slab for
+	# rendering and collision, including the soffit above the lower route.
 	g.fam = "concrete"
-	g.sbox(Transform3D(bs, c + Vector3(0, H - 0.5, 0)), Vector3(L, 1.0, w), con)
+	var deck := Transform3D(bs, c + Vector3(0, H - 0.5, 0))
+	var span := Vector3(L, 1.0, w)
+	g.geo(c).box(deck, span, con, g.map_id == "rustfield")
+	g.col_box(deck, span)
+	if g.map_id == "rustfield":
+		# Shallow steel flanges and transverse expansion joints. Leave the
+		# existing pier caps as the lowest points under the road.
+		g.fam = "steel"
+		var beams = g.geo(c)
+		for z in [-0.45, -0.21, 0.21, 0.45]:
+			var t := deck.translated_local(Vector3(0, -0.63, w * z))
+			beams.box(t, Vector3(L - 0.1, 0.29, 0.19), Color(0.22, 0.19, 0.16), true)
+			beams.box(t.translated_local(Vector3(0, -0.15, 0)), Vector3(L - 0.1, 0.07, 0.41), Color(0.29, 0.22, 0.17), true)
+		var joint := -L * 0.5 + 3.0
+		while joint < L * 0.5:
+			beams.box(deck.translated_local(Vector3(joint, -0.55, 0)), Vector3(0.23, 0.13, w + 0.04), Color(0.24, 0.21, 0.18), true)
+			joint += 6.0
 	add_deck(g.info, Transform3D(bs, c), Vector2(L * 0.5, w * 0.5), H, H, "overpass")
 	# barriers + lamp posts + lane paint
 	for sg in [-1.0, 1.0]:
@@ -1107,7 +1151,7 @@ static func _overpass(g, sp: Dictionary) -> void:
 			s3 += 18.0
 			continue
 		g.sbox(g.xf(pp + Vector3(0, gy + ph * 0.5, 0), rot), Vector3(2.2, ph, 7.0), con.darkened(0.1))
-		g.vbox(g.xf(pp + Vector3(0, H - 1.3, 0), rot), Vector3(3.0, 0.6, w - 0.5), con.darkened(0.2))
+		g.geo(pp).box(g.xf(pp + Vector3(0, H - 1.3, 0), rot), Vector3(3.0, 0.6, w - 0.5), con.darkened(0.2), g.map_id == "rustfield")
 		g.mark_rect(pp.x, pp.z, 2.5, 2.5, WorldGen.SOLID)
 		g.obstacle(Vector3(pp.x, 0, pp.z), 2.4)
 		s3 += 18.0
@@ -1194,7 +1238,13 @@ static func _terraced_heap(g, sp: Dictionary) -> void:
 			var ft := Vector3(-fn.z, 0, fn.x)
 			for i in int(s / 4.0):
 				var fp: Vector3 = c + fn * (s * 0.5 + 0.05) + ft * (-s * 0.5 + 2.0 + i * 4.0) + Vector3(0, y0 + th * 0.5, 0)
-				g.vbox(Transform3D(Basis(Vector3.UP, atan2(-ft.z, ft.x)), fp), Vector3(3.6, th * g.rf(0.6, 0.95), 0.1), col.darkened(g.rf(0.05, 0.3)))
+				var face := Transform3D(Basis(Vector3.UP, atan2(-ft.z, ft.x)), fp)
+				var panel := Vector3(3.6, th * g.rf(0.6, 0.95), 0.1)
+				var finish: Color = col.darkened(g.rf(0.05, 0.3))
+				if g.map_id == "rustfield" and style == "rust":
+					preload("res://scripts/deploy/rustfield_spoil.gd").facing(g, face, panel, finish, i + k + f)
+				else:
+					g.vbox(face, panel, finish)
 		# ramp from this level's ground / ledge up onto the terrace (spiral)
 		var side: Vector3 = ramp_sides[k]
 		var tang := Vector3(-side.z, 0, side.x)
@@ -1205,6 +1255,9 @@ static func _terraced_heap(g, sp: Dictionary) -> void:
 		if k == 0:
 			rb.y = g.ground_y(rb)
 		_ramp(g, rb, rt, 4.2, g.tint(Color(0.4, 0.38, 0.35), zid), false)
+		if g.map_id == "rustfield" and style == "rust":
+			Structures.mound(g, c, s, y0, th, k, side)
+			Structures.slope(g, rb, rt, 4.2)
 		# a landing plate past the ramp top, flush with the ramp and the
 		# terrace (robots can't step up even a few cm): ramp -> plate -> terrace
 		g.fam = "steel"

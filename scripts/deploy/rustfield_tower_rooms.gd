@@ -1,0 +1,142 @@
+extends RefCounted
+## Use the tower's own storey mesh so walls, trim and furniture disappear
+## together when the next storey is hidden. The west wall has no door.
+const IRON := Color("625342")
+const GRIME := Color("312e2a")
+const FLUE := Color("824730")
+const OLIVE := Color("6c664c")
+const DUST := Color("b39871")
+const SLATE := Color("4f5a55")
+const EDGE := Color("a87a43")
+
+
+static func _box(g, t: Transform3D, p: Vector3, size: Vector3, c: Color) -> void:
+	g.box(t.translated_local(p), size, c, true)
+
+
+static func _plate(g, parent: Node3D, t: Transform3D, width: float, h: float, text: String, col: Color) -> void:
+	g.use("paint")
+	_box(g, t, Vector3.ZERO, Vector3(width, h, 0.08), GRIME)
+	_box(g, t, Vector3(0, 0, 0.038), Vector3(width - 0.10, h - 0.08, 0.056), col)
+	var sign := SignKit.on_board(parent, t, Vector2(width - 0.20, h - 0.09), 0.14, text,
+			{"name": "DoorPlate", "pixel": 0.008, "font_size": 74, "outline": 3,
+			"color": DUST, "outline_color": Color("2a211b")})
+	sign.visibility_range_end = 68.0
+	sign.visibility_range_end_margin = 6.0
+
+
+## Both sides of the entry have a reserved jamb in the original wall.
+## The old striped awning is below the plate, at y = 4.3.
+static func _door(g, parent: Node3D, t: Transform3D, title: String, framed: bool) -> void:
+	var accent := OLIVE if title in ["CANTEEN", "WARDEN HOUSE"] else SLATE if title in ["COIL WORKS", "HAB BLOCK 7"] else FLUE
+	_plate(g, parent, t.translated_local(Vector3(0, 5.17, 0.21)), 4.92, 0.79, title, accent)
+	g.use("steel")
+	for side in [-1, 1]:
+		_box(g, t, Vector3(side * 2.64, 5.17, 0.14), Vector3(0.29, 0.72, 0.31), IRON)
+		if not framed:
+			_box(g, t, Vector3(side * 2.52, 2.39, 0.05), Vector3(0.35, 4.78, 0.27), GRIME)
+			_box(g, t, Vector3(side * 2.55, 2.44, 0.18), Vector3(0.18, 4.6, 0.08), FLUE)
+			_box(g, t, Vector3(side * 2.52, 0.39, 0.10), Vector3(0.38, 0.78, 0.43), IRON)
+		if title in ["RIVET TOWER", "ANVIL COURT", "WARDEN HOUSE"]:
+			for j in 6:
+				_box(g, t, Vector3(side * 2.55, 0.52 + j * 0.62, 0.25), Vector3(0.13, 0.13, 0.16), DUST)
+	if not framed:
+		_box(g, t, Vector3(0, 0.036, 0.64), Vector3(4.58, 0.077, 1.53), IRON)
+		for i in 4:
+			_box(g, t, Vector3(0, 0.076, 0.31 + i * 0.29), Vector3(4.37, 0.016, 0.049), GRIME)
+	if title == "HAB BLOCK 7":
+		_plate(g, parent, t.translated_local(Vector3(-3.5, 3.93, 0.16)), 1.34, 1.08, "07", SLATE)
+	elif title == "CANTEEN":
+		for i in 3:
+			_box(g, t, Vector3(-3.21 - i * 0.87, 0.075, 0.33), Vector3(0.41, 0.15, 0.69), GRIME)
+			_box(g, t, Vector3(-3.21 - i * 0.87, 0.152, 0.37), Vector3(0.17, 0.032, 0.35), FLUE)
+	elif title == "COIL WORKS":
+		for j in 2:
+			_box(g, t, Vector3(3.04 + 0.21 * j, 2.17, 0.09), Vector3(0.09, 4.33, 0.15), FLUE)
+			_box(g, t, Vector3(3.03, 0.7 + j * 2.93, 0.18), Vector3(0.78, 0.12, 0.17), GRIME)
+
+
+static func _lockers(g, t: Transform3D) -> void:
+	g.use("steel")
+	_box(g, t, Vector3(0, 1.63, 0.04), Vector3(5.34, 3.18, 0.23), GRIME)
+	for i in 6:
+		var x := (i - 2.5) * 0.85
+		_box(g, t, Vector3(x, 1.61, 0.18), Vector3(0.81, 2.9, 0.12), [OLIVE, SLATE, IRON, OLIVE, FLUE, OLIVE][i])
+		_box(g, t, Vector3(x + 0.24, 1.54, 0.25), Vector3(0.11, 0.41, 0.1), GRIME)
+		_box(g, t, Vector3(x, 2.17, 0.253), Vector3(0.28, 0.14, 0.038), DUST)
+		for j in 3:
+			_box(g, t, Vector3(x, 2.53 + 0.127 * j, 0.254), Vector3(0.54, 0.056, 0.062), GRIME)
+	# A service radiator and a scar on the slab where a partition stood.
+	_box(g, t, Vector3(-4.13, 0.74, 0.049), Vector3(2.42, 1.18, 0.17), GRIME)
+	for rib in 10:
+		_box(g, t, Vector3(-5.13 + rib * 0.22, 0.72, 0.17), Vector3(0.14, 1.04, 0.19), FLUE if rib == 6 else IRON)
+	_box(g, t, Vector3(-2.78, 0.063, 2.15), Vector3(0.12, 0.012, 4.34), GRIME)
+
+
+static func _watch(g, t: Transform3D, title: String) -> void:
+	g.use("steel")
+	_box(g, t, Vector3(0, 2.16, 0.07), Vector3(4.78, 2.15, 0.17), GRIME)
+	_box(g, t, Vector3(0, 2.18, 0.171), Vector3(4.54, 1.83, 0.12), OLIVE)
+	# A key board at the watch desk or the shift board in the meeting room.
+	for j in 7:
+		var x := 0.55 * (j - 3)
+		var h := 0.48 + (j % 3) * 0.16
+		_box(g, t, Vector3(x, 2.7 - h * 0.5, 0.238), Vector3(0.44, h, 0.03), DUST.darkened(0.06 * (j % 4)))
+		_box(g, t, Vector3(x, 2.67, 0.26), Vector3(0.15, 0.075, 0.044), FLUE)
+	_box(g, t, Vector3(0, 1.14, 0.18), Vector3(5.08, 0.14, 0.47), IRON)
+	for side in [-1, 1]:
+		_box(g, t, Vector3(side * 1.78, 0.56, 0.08), Vector3(1.07, 1.01, 0.3), GRIME)
+		for row in 3:
+			_box(g, t, Vector3(side * 1.78, row * 0.29 + 0.26, 0.23), Vector3(0.96, 0.25, 0.14), SLATE)
+	if title == "WARDEN HOUSE":
+		for j in 4:
+			_box(g, t, Vector3(3.67, 0.35 + j * 0.73, 0.11), Vector3(1.76, 0.09, 0.35), IRON)
+			_box(g, t, Vector3(3.48 + (j % 2) * 0.38, 0.612 + j * 0.73, 0.095), Vector3(0.89, 0.44, 0.26), FLUE)
+
+
+static func _lamp(g, parent: Node3D, t: Transform3D, y: float) -> void:
+	# One short-range cone directed into the room, away from the wall.
+	# No added shadow maps or visible light beyond the local service area.
+	var mount := t.translated_local(Vector3(0, y, 0.24))
+	g.use("steel")
+	_box(g, mount, Vector3.ZERO, Vector3(2.66, 0.22, 0.55), GRIME)
+	_box(g, mount, Vector3(0, -0.13, 0.055), Vector3(2.29, 0.085, 0.32), Color("d3b279"))
+	if PostFX.detail_textures():
+		var lamp := SpotLight3D.new()
+		lamp.name = "ServiceLight"
+		lamp.light_color = Color("ffdaaa")
+		lamp.light_energy = 2.8
+		lamp.spot_range = 6.5
+		lamp.spot_angle = 52
+		lamp.distance_fade_enabled = true
+		lamp.distance_fade_begin = 28.0
+		lamp.distance_fade_length = 10.0
+		lamp.transform = mount * Transform3D(Basis.looking_at(Vector3(0, -1, 0.29).normalized(), Vector3.BACK), Vector3(0, -0.24, 0.27))
+		parent.add_child(lamp)
+
+
+static func build(g, parent: Node3D, title: String, w: float, d: float, level: int, wall: float, framed: bool) -> void:
+	var west := Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-w * 0.5 + wall * 0.5, 0, -d * 0.20))
+	if level == 0:
+		_door(g, parent, Transform3D(Basis(), Vector3(w * 0.22, 0, (d + wall) * 0.5)), title, framed)
+		if title == "HAB BLOCK 7":
+			_lockers(g, west)
+			_lamp(g, parent, west, 3.84)
+		elif title in ["WARDEN HOUSE", "UNION HALL"]:
+			_watch(g, west, title)
+			_lamp(g, parent, west, 3.82)
+		elif title == "CANTEEN":
+			g.use("steel")
+			_box(g, west, Vector3(0, 2.3, 0.05), Vector3(4.6, 2.2, 0.19), GRIME)
+			_box(g, west, Vector3(0, 1.24, 0.13), Vector3(4.9, 0.15, 0.47), IRON)
+			for slot in 7:
+				_box(g, west, Vector3(0, 2.09 + slot * 0.19, 0.15), Vector3(4.43, 0.162, 0.086), OLIVE)
+			_lamp(g, parent, west, 3.79)
+	elif level == 1 and title == "ANVIL COURT":
+		# Below the lowest sill. Leave the ramp well and firing line free.
+		g.use("steel")
+		_box(g, west, Vector3(0, 0.66, 0.064), Vector3(5.13, 1.21, 0.21), GRIME)
+		for j in 6:
+			_box(g, west, Vector3((j - 2.5) * 0.77, 0.64, 0.15), Vector3(0.72, 0.94, 0.21), FLUE if j % 2 else IRON)
+			_box(g, west, Vector3((j - 2.5) * 0.77, 0.88, 0.262), Vector3(0.38, 0.09, 0.053), DUST)
+		_box(g, west, Vector3(0, 1.28, 0.14), Vector3(5.26, 0.14, 0.46), OLIVE)

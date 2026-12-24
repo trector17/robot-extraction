@@ -15,6 +15,8 @@ extends RefCounted
 ## Map data comes from data/maps.json. If the map has no "districts" key yet,
 ## the built-in DEFAULT_MAP layout (480 x 480 m Rustfield) is used instead.
 
+const Streets := preload("res://scripts/deploy/rustfield_streets.gd")
+const Workshops := preload("res://scripts/deploy/rustfield_workshops.gd")
 const RustfieldPort := preload("res://scripts/deploy/rustfield_port.gd")
 const CELL := 2.0          # placement grid resolution (m)
 const CHUNK := 80.0        # mesh / body chunk size (m)
@@ -307,6 +309,8 @@ class _Gen:
 	var fam := "concrete"   # material family for sbox/vbox/vcyl/geo() (SurfaceMats.FAMILIES)
 	var road_geo := _Geo.new()
 	var road_count := 0
+	var street_edges: Array = []
+	var street_lamps := PackedVector3Array()
 	var building_index := 0
 	var drng := RandomNumberGenerator.new()   # visual-only detail; never the layout rng
 	var shop_name_i := 0
@@ -585,8 +589,13 @@ class _Gen:
 		_patrol_points()
 		_drop_void_spots()
 		if Biome.is_surface(map_id):   # biomes: no grass in a cave or on the Moon
+			var first_patch := root.get_child_count()
 			preload("res://scripts/visual/yard_grass.gd").scatter(root, half, cell, spawn)
 			preload("res://scripts/visual/ground_scatter.gd").scatter(root, half, cell, spawn)
+			if map_id == "rustfield":
+				# These patches predate the live service-bay placement.
+				for index in range(first_patch, root.get_child_count()):
+					root.get_child(index).set_meta("yard_scatter", true)
 		Biome.build_post(self)   # biomes: cave roof, lights, landers... (no-op on surface maps)
 		_finish()
 		info["build_ms"] = Time.get_ticks_msec() - t0
@@ -747,6 +756,8 @@ class _Gen:
 		var ang := atan2(-d.z, d.x)
 		var y := 0.02 + float(road_count % 6) * 0.004
 		road_count += 1
+		if map_id == "rustfield" and (kind == "street" or (kind == "asphalt" and Streets.industrial(districts, a, b))):
+			street_edges.append({"a": a, "b": b, "half": w * 0.5, "top": y + 0.025, "winding": kind != "street"})
 		var mid := (a + b) * 0.5
 		road_geo.use("dirt" if kind == "dirt" else "asphalt")
 		road_geo.box(xf(Vector3(mid.x, y, mid.z), ang), Vector3(L + w, 0.05, w), col)
@@ -1355,7 +1366,7 @@ class _Gen:
 			for sx in [-0.35, 0.35]:
 				shell.box(Transform3D(Basis(), Vector3(bx + sx * bw, by - 0.2, bz - 0.25)), Vector3(0.1, 1.2, 0.4), Color(0.2, 0.2, 0.21))
 			spec["sign_board"] = [bx, by, bz, bw]
-		_dress_exterior(shell, rg, walls, type, w, d, h, t, col_wall, Transform3D(Basis(Vector3.UP, rot), center), zid)
+		_dress_exterior(shell, rg, walls, type, w, d, h, t, col_wall, Transform3D(Basis(Vector3.UP, rot), center), zid, dname)
 		shell.commit(bnode, mat_l, "Shell")
 		rg.commit(roof, mat_l, "RoofMesh")
 		# The roof stays up when you walk in (no see-through ceiling). It only
@@ -1563,7 +1574,7 @@ class _Gen:
 	## streaks and wall-mounted units. Visual only (no collision) and driven by
 	## its own RNG, so the map layout and every spot stay exactly the same.
 	func _dress_exterior(g: _Geo, rg: _Geo, walls: Dictionary, type: String, w: float, d: float, h: float,
-			t: float, col_wall: Color, bt: Transform3D, zid: String) -> void:
+			t: float, col_wall: Color, bt: Transform3D, zid: String, district := "") -> void:
 		var dr := RandomNumberGenerator.new()
 		dr.seed = building_index * 7919 + 101
 		var frame_c := col_wall.darkened(0.5)
@@ -1725,6 +1736,9 @@ class _Gen:
 					for bx in [-0.35, 0.35]:
 						g.box(_wxf(bs, a, dir, s + bx, yy - 0.36, o + 0.3), Vector3(0.05, 0.08, 0.6), Color(0.25, 0.25, 0.25))
 					g.box(_wxf(bs, a, dir, s, yy - 1.0, o + 0.02), Vector3(0.35, 1.4, 0.02), grime_c)
+			if map_id == "rustfield" and not district.is_empty():
+				Workshops.wall(g, _wxf(bs, a, dir, 0, 0, o), L, h, gaps, busy, _free_runs(L, gaps, 0.31),
+					type, k, district, building_index + int(absf(a.x + a.y)), col_wall)
 		# ---- ceiling lights (read through doors and windows at night)
 		var nl := 1 if w * d < 90.0 else 2
 		g.use("steel")
@@ -1865,6 +1879,8 @@ class _Gen:
 				fam = "paint"
 				sbox(xf(p + Vector3(0, 0.75, 0), rot), Vector3(2.2, 1.5, 1.3), jit(Color(0.2, 0.38, 0.25)))
 				vbox(xf(p + Vector3(0, 1.55, 0), rot, 0.0, 0.1), Vector3(2.3, 0.1, 1.4), Color(0.15, 0.25, 0.18))
+				if map_id == "rustfield":
+					Streets.bin_trim(geo(p), xf(p, rot))
 				mark_rect(p.x, p.z, 1.6, 1.6, SOLID)
 				obstacle(p, 1.4)
 
@@ -1880,6 +1896,9 @@ class _Gen:
 		fam = "steel"
 		sbox(xf(p + Vector3(0, 3.0, 0)), Vector3(0.22, 6.0, 0.22), Color(0.22, 0.22, 0.24))
 		vbox(xf(p + Vector3(0, 5.9, 0)), Vector3(1.2, 0.14, 0.14), Color(0.22, 0.22, 0.24))
+		if map_id == "rustfield":
+			street_lamps.append(p)
+			Streets.lamp(geo(p), p)
 		gbox(xf(p + Vector3(0.5, 5.75, 0)), Vector3(0.45, 0.16, 0.3), Color(1.0, 0.82, 0.45) if zid == "outer" else Color(1.0, 0.35, 0.2))
 
 	func _water_tower(p: Vector3, d: Dictionary) -> void:
@@ -1958,6 +1977,9 @@ class _Gen:
 		fam = "corrugated"
 		for i in stack:
 			var col := tint(jit(pick(CONTAINER_COLS), 0.08), zid)
+			if port:
+				# Faded flanks echo the weathered port freight's painted steel.
+				col = col.lerp(Color("75624d"), 0.34)
 			var off := Vector3(rf(-0.25, 0.25), 0, rf(-0.15, 0.15)) if i > 0 else Vector3.ZERO
 			var ry := rot + (rf(-0.06, 0.06) if i > 0 else 0.0)
 			var t := xf(c + off + Vector3(0, 1.3 + i * 2.6, 0), ry)
@@ -2062,7 +2084,12 @@ class _Gen:
 				var dist := rf(0, rk * 0.6)
 				var sz := Vector3(rf(rk * 0.35, rk * 0.75), rf(H * 0.25, H * 0.42), rf(rk * 0.3, rk * 0.6))
 				var pp := p + Vector3(cos(a) * dist, y + sz.y * 0.4, sin(a) * dist)
-				vbox(xf(pp, rf(0, TAU), rf(-0.25, 0.25), rf(-0.25, 0.25)), sz, tint(jit(pick(RUST), 0.12), zid))
+				var t := xf(pp, rf(0, TAU), rf(-0.25, 0.25), rf(-0.25, 0.25))
+				var col := tint(jit(pick(RUST), 0.12), zid)
+				if map_id == "rustfield":
+					preload("res://scripts/deploy/rustfield_spoil.gd").bale(self, t, sz, col, i + k, dist > 0.33 * rk or k == 3)
+				else:
+					vbox(t, sz, col)
 			col_box(xf(p + Vector3(0, y + H / float(layers) * 0.5, 0), rf(0, TAU)), Vector3(rk * 1.3, H / float(layers), rk * 1.3))
 		# a few recognisable bits poking out
 		fam = "rubber"
@@ -2081,20 +2108,24 @@ class _Gen:
 		var pitch := rf(-0.06, 0.06) if wrecked else 0.0
 		var t := xf(p, rot, pitch, roll)
 		var bs := t.basis
-		fam = "rust" if wrecked and drng.randf() < 0.5 else "paint"
-		vbox(Transform3D(bs, p + bs * Vector3(0, 0.75, 0)), Vector3(4.4, 0.9, 2.0), col)
-		vbox(Transform3D(bs, p + bs * Vector3(-0.3, 1.55, 0)), Vector3(2.3, 0.75, 1.8), col.darkened(0.12))
-		fam = "glass"
-		vbox(Transform3D(bs, p + bs * Vector3(0.55, 1.55, 0)), Vector3(0.1, 0.62, 1.66), Color(0.18, 0.24, 0.28))
-		_car_detail(p, bs, col, wrecked)
-		for sx in [-1.35, 1.35]:
-			for sz in [-0.95, 0.95]:
-				if wrecked and chance(0.25):
-					continue
-				fam = "rubber"
-				vcyl(Transform3D(bs * Basis(Vector3.RIGHT, PI * 0.5), p + bs * Vector3(sx, 0.38, sz)), 0.38, 0.38, 0.3, Color(0.07, 0.07, 0.07), 8)
-				fam = "steel"
-				vcyl(Transform3D(bs * Basis(Vector3.RIGHT, PI * 0.5), p + bs * Vector3(sx, 0.38, sz * 1.17)), 0.22, 0.22, 0.04, Color(0.5, 0.5, 0.52) if not wrecked else Color(0.35, 0.22, 0.14), 8)
+		if map_id == "rustfield" and not wrecked:
+			Workshops.pickup(geo(p), t, col)
+			fam = "steel"
+		else:
+			fam = "rust" if wrecked and drng.randf() < 0.5 else "paint"
+			vbox(Transform3D(bs, p + bs * Vector3(0, 0.75, 0)), Vector3(4.4, 0.9, 2.0), col)
+			vbox(Transform3D(bs, p + bs * Vector3(-0.3, 1.55, 0)), Vector3(2.3, 0.75, 1.8), col.darkened(0.12))
+			fam = "glass"
+			vbox(Transform3D(bs, p + bs * Vector3(0.55, 1.55, 0)), Vector3(0.1, 0.62, 1.66), Color(0.18, 0.24, 0.28))
+			_car_detail(p, bs, col, wrecked)
+			for sx in [-1.35, 1.35]:
+				for sz in [-0.95, 0.95]:
+					if wrecked and chance(0.25):
+						continue
+					fam = "rubber"
+					vcyl(Transform3D(bs * Basis(Vector3.RIGHT, PI * 0.5), p + bs * Vector3(sx, 0.38, sz)), 0.38, 0.38, 0.3, Color(0.07, 0.07, 0.07), 8)
+					fam = "steel"
+					vcyl(Transform3D(bs * Basis(Vector3.RIGHT, PI * 0.5), p + bs * Vector3(sx, 0.38, sz * 1.17)), 0.22, 0.22, 0.04, Color(0.5, 0.5, 0.52) if not wrecked else Color(0.35, 0.22, 0.14), 8)
 		col_box(Transform3D(Basis(Vector3.UP, rot), p + Vector3(0, 0.95, 0)), Vector3(4.4, 1.9, 2.0))
 		mark_rect(p.x, p.z, 2.4, 2.4, SOLID)
 		obstacle(p, 2.3)
@@ -2131,8 +2162,17 @@ class _Gen:
 		fam = body_fam
 
 	## Barrel rims, lid and a stripe band (t = barrel centre, axis local Y).
-	func _barrel_detail(t: Transform3D, bc: Color) -> void:
+	func _barrel(t: Transform3D, bc: Color) -> void:
+		var color := jit(bc, 0.12)
+		if map_id == "rustfield":
+			var ch := chunk(t.origin)
+			if not ch.has("drum_poses"):
+				ch.drum_poses = []
+			ch.drum_poses.append(t)
+			Streets.drum(ch.geo, t, color, drng.randf() < 0.4)
+			return
 		fam = "paint"
+		vcyl(t, 0.45, 0.45, 1.25, color, 10)
 		for y in [-0.6, -0.2, 0.2, 0.6]:
 			vcyl(Transform3D(t.basis, t.origin + t.basis * Vector3(0, y, 0)), 0.465, 0.465, 0.05, bc.darkened(0.3), 10)
 		vcyl(Transform3D(t.basis, t.origin + t.basis * Vector3(0, 0.63, 0)), 0.4, 0.4, 0.02, bc.darkened(0.15), 10)
@@ -2229,6 +2269,8 @@ class _Gen:
 				fam = "paint"
 				for k in 6:
 					vbox(xf(p + Vector3(-3.5 + k * 1.4, 3.0, hd + 0.08)), Vector3(0.1, 6.0, 0.1), Color(0.6, 0.5, 0.1))
+				if map_id == "rustfield" and d.name in ["Old Foundry", "Vault Works"]:
+					Workshops.hall(geo(p), p, hw, hd, d.name == "Vault Works")
 				mark_rect(p.x, p.z, hw + 0.5, hd + 0.5, SOLID)
 				obstacle(p, hw)
 				landmark(String(d["name"]) + " Hall", p)
@@ -2292,6 +2334,8 @@ class _Gen:
 		gbox(xf(p + Vector3(2.0, 5.0 + H + 0.9, 0)), Vector3(0.5, 0.5, 0.5), Color(1.0, 0.1, 0.05))
 		gbox(xf(p + Vector3(-2.0, 5.0 + H + 0.9, 0)), Vector3(0.5, 0.5, 0.5), Color(1.0, 0.1, 0.05))
 		mark_rect(p.x, p.z, 4.0, 4.0, SOLID)
+		if map_id == "rustfield" and d.name in ["Old Foundry", "Vault Works"]:
+			Workshops.stack(geo(p), p, d.name == "Vault Works")
 		obstacle(p, 3.6)
 		landmark(String(d["name"]) + (" Smokestack" if idx == 0 else " Smokestack %d" % (idx + 1)), p)
 
@@ -2549,13 +2593,11 @@ class _Gen:
 					fam = "paint"
 					if tipped:
 						var tt := xf(bp + Vector3(0, 0.45, 0), rf(0, TAU), PI * 0.5)
-						vcyl(tt, 0.45, 0.45, 1.25, jit(bc, 0.12), 10)
-						_barrel_detail(tt, bc)
+						_barrel(tt, bc)
 						fam = "glass"
 						vcyl(Transform3D(Basis(), bp + tt.basis.y * 0.9 + Vector3(0, 0.01, 0)), 0.7, 0.7, 0.02, Color(0.06, 0.06, 0.05), 10)   # spill
 					else:
-						vcyl(xf(bp + Vector3(0, 0.63, 0)), 0.45, 0.45, 1.25, jit(bc, 0.12), 10)
-						_barrel_detail(xf(bp + Vector3(0, 0.63, 0)), bc)
+						_barrel(xf(bp + Vector3(0, 0.63, 0)), bc)
 						col_cyl(xf(bp + Vector3(0, 0.63, 0)), 0.45, 1.25)
 			"barriers":
 				var n := ri(3, 5)
@@ -2797,12 +2839,21 @@ class _Gen:
 	func _finish() -> void:
 		# occupancy grid for tools/tests (SOLID = blocked for walking on foot)
 		info["nav"] = {"grid": grid, "nc": nc, "cell": CELL, "half": half}
+		if map_id == "rustfield":
+			preload("res://scripts/deploy/rustfield_extraction_aprons.gd").build(self, cfg.get("extracts", []), MapDB.extract_radius())
+		if not street_edges.is_empty():
+			Streets.build(self, street_edges)
 		road_geo.commit(root, mat_w, "Roads")
+		var fittings: ArrayMesh
 		var keys := chunks.keys()
 		keys.sort()
 		for k in keys:
 			var ch: Dictionary = chunks[k]
-			(ch["geo"] as _Geo).commit(root, mat_w, "Props_%d_%d" % [k.x, k.y])
+			var props := (ch["geo"] as _Geo).commit(root, mat_w, "Props_%d_%d" % [k.x, k.y])
+			if ch.has("drum_poses"):
+				if not fittings:
+					fittings = Streets.drum_fittings()
+				Streets.drum_batch(props, fittings, ch.drum_poses)
 			var body: StaticBody3D = ch["body"]
 			if body.get_shape_owners().size() > 0:
 				root.add_child(body)

@@ -1,0 +1,288 @@
+extends RefCounted
+## Rustfield's raised structures. Emit triangles into the neighbouring
+## WorldGen batches, without putting extra actors or bodies on the decks.
+const IRON := Color("4e4c43")
+const SEAM := Color("282725")
+const RED := Color("854328")
+const OCHRE := Color("af7e32")
+const PLATE := Color("736c5c")
+const CHALK := Color("bdab83")
+const FLARE := Color(1.0, 0.7, 0.3)
+
+
+static func _box(mesh, frame: Transform3D, p: Vector3, size: Vector3, col: Color) -> void:
+	mesh.box(frame.translated_local(p), size, col, true)
+
+
+static func _tri(mesh, a: Vector3, b: Vector3, c: Vector3, col: Color) -> void:
+	mesh._tri(a, b, c, (c - a).cross(b - a).normalized(), col)
+
+
+static func _sheet(mesh, a: Vector3, b: Vector3, c: Vector3, d: Vector3, col: Color) -> void:
+	_tri(mesh, a, b, c, col)
+	_tri(mesh, a, c, d, col)
+
+
+# The front of each panel lies on local +Z. Painted stencils and
+# pressed, domed fasteners share the same steel surface as their plate.
+static func _paint(m, t: Transform3D, p: Vector3, w: float, h: float, c: Color) -> void:
+	var x := Vector3.RIGHT * w * 0.5
+	var y := Vector3.UP * h * 0.5
+	_sheet(m, t * (p - x - y), t * (p - x + y), t * (p + x + y), t * (p + x - y), c)
+
+
+static func _bolt(m, t: Transform3D, p: Vector3, r: float) -> void:
+	var a := t * (p + Vector3.RIGHT * r)
+	var centre := t * (p + Vector3.BACK * 0.008)
+	for i in 6:
+		var b := t * (p + Vector3.RIGHT.rotated(Vector3.BACK, TAU * (i + 1) / 6) * r)
+		_tri(m, centre, b, a, PLATE if i < 3 else IRON)
+		a = b
+
+
+# Actual span numbers, independent of camera or district placement.
+static func _marker(m, t: Transform3D, number: int) -> void:
+	const DIGITS := [63, 6, 91, 79, 102, 109, 125, 7, 127, 111]
+	_box(m, t, Vector3(0, 0, 0.031), Vector3(0.69, 0.466, 0.016), SEAM)
+	for i in 2:
+		var bits: int = DIGITS[number % 10 if i else floori(number / 10.0) % 10]
+		for j in 7:
+			if not (bits & (1 << j)):
+				continue
+			var x := 0.132 * (2 * i - 1) + (0.089 if j in [1, 2] else -0.089 if j in [4, 5] else 0.0)
+			var y := 0.083 * float([2, 1, -1, -2, -1, 1, 0][j])
+			var horizontal := j in [0, 3, 6]
+			_paint(m, t, Vector3(x, y, 0.043), 0.189 if horizontal else 0.035,
+				0.035 if horizontal else 0.145, CHALK)
+	for s in [-1.0, 1.0]:
+		_bolt(m, t, Vector3(0.294 * s, 0.172, 0.039), 0.024)
+
+
+# The original solid wall still supplies all cover. The folded edges,
+# repair straps, bolts and caps stay within its exact collision envelope.
+static func parapet(g, pose: Transform3D, size: Vector3, side: float, number: int, ramp := false) -> void:
+	g.col_box(pose, size)
+	var t := pose.rotated_local(Vector3.UP, PI) if side > 0 else pose
+	var m = g.geo(t.origin).use("steel")
+	var h := size.y * 0.5
+	var n := maxi(2, roundi(size.x / (2.42 if number < 20 else 2.73)))
+	var span := size.x / n
+	_box(m, t, Vector3.ZERO, Vector3(size.x, size.y - 0.018, 0.026), SEAM)
+	_box(m, t, Vector3(0, -h + 0.071, 0), Vector3(size.x, 0.142, 0.118), IRON.darkened(0.23))
+	var last := -size.x * 0.5
+	for i in n:
+		var seed_value := posmod(number * 13 + i * 23 + int(side) * 9, 67)
+		var next := -size.x * 0.5 + span * (i + 1)
+		if i < n - 1:
+			next += 0.01 * (seed_value - 33)
+		var centre := (last + next) * 0.5
+		var width := next - last
+		var panel := t.translated_local(Vector3.RIGHT * centre)
+		var paint := OCHRE.lerp(RED, (seed_value % 12) * 0.035)
+		if number >= 20 and seed_value % 5 == 2:
+			paint = PLATE.lerp(IRON, 0.32)
+		_box(m, panel, Vector3(0, 0.021, 0), Vector3(width - 0.018, size.y - 0.167, 0.048), paint)
+		_box(m, panel, Vector3(0, -h + 0.176, 0), Vector3(width - 0.012, 0.073, 0.069), paint.darkened(0.46))
+		_box(m, panel, Vector3(0, h - 0.042, 0), Vector3(width - 0.014, 0.084, 0.121), IRON.lerp(RED, 0.07 * (i % 5)))
+		# Uneven hand wear below the cap. Patches of old paint remain
+		# between the fasteners and above the more heavily rusted toes.
+		for k in 5:
+			var x := (k - 2) * width * 0.171
+			var y := 0.011 * ((seed_value + k * k) % 5)
+			_paint(m, panel, Vector3(x, h - 0.095 - y, 0.026), width * 0.171, 0.03 + y * 1.9, paint.darkened(0.34))
+		var marked := not ramp and (i == 0 or i == n - 1 or (number >= 20 and i == n / 2))
+		if marked:
+			_marker(m, panel, number)
+		if not ramp and number >= 20 and i in [0, n - 1]:
+			var light := Vector3(0.508, 0.071, 0.033)
+			_box(m, panel, light, Vector3(0.179, 0.243, 0.042), IRON)
+			g.gbox(panel.translated_local(light + Vector3.BACK * 0.024), Vector3(0.092, 0.12, 0.017), FLARE)
+		for x in [-width * 0.5 + 0.173, width * 0.5 - 0.173]:
+			for y in [-h + 0.295, h - 0.194]:
+				_bolt(m, panel, Vector3(x, y, 0.024), 0.041)
+		var post := t.translated_local(Vector3.RIGHT * last)
+		if i > 0:
+			_box(m, post, Vector3.ZERO, Vector3(0.115, size.y - 0.008, 0.09), IRON)
+			_box(m, post, Vector3(0, -h + 0.189, 0), Vector3(0.218, 0.164, 0.113), RED)
+			_bolt(m, post, Vector3(0, -h + 0.197, 0.0565), 0.043)
+		last = next
+	for s in [-1.0, 1.0]:
+		var foot := t.translated_local(Vector3.RIGHT * (s * (size.x * 0.5 - 0.081)))
+		_box(m, foot, Vector3(0, -0.012, 0), Vector3(0.162, size.y - 0.024, 0.123), IRON)
+		_box(m, foot, Vector3(0, h - 0.069, 0), Vector3(0.157, 0.138, 0.136), RED)
+
+
+static func deck(g, t: Transform3D, length: float, width: float, vault: bool) -> void:
+	var m = g.geo(t.origin).use("steel")
+	var h := length * 0.5
+	var w := width * 0.5
+	var n := ceili(length / 1.4)
+	var dx := length / n
+	for i in n:
+		var x := -h + (i + 0.5) * dx
+		var finish := PLATE.lerp(IRON, 0.4 + 0.15 * (i % 4))
+		if i == 0 or i == n - 1:
+			finish = IRON.lerp(RED, 0.37)
+		_box(m, t, Vector3(x, 0.006, 0), Vector3(dx - 0.042, 0.012, width - 0.161), finish)
+		if i:
+			_box(m, t, Vector3(x - dx * 0.5, 0.008, 0), Vector3(0.061, 0.016, width - 0.154), SEAM)
+		for side in [-1.0, 1.0]:
+			var z: float = side * (w - 0.281)
+			_box(m, t, Vector3(x, 0.011, z), Vector3(dx - 0.077, 0.017, 0.258), finish.darkened(0.2))
+			_box(m, t, Vector3(x, 0.012, z - side * 0.186), Vector3(dx - 0.125, 0.018, 0.056), OCHRE.darkened(0.22))
+			for sign_x in [-1.0, 1.0]:
+				var p := Vector3(x + sign_x * (dx * 0.5 - 0.134), 0.02, z)
+				_bolt(m, t.rotated_local(Vector3.RIGHT, -PI * 0.5), Vector3(p.x, -p.z, p.y), 0.052)
+		if vault and (i == 1 or i == n - 2 or i == n / 2):
+			_box(m, t, Vector3(x, 0.014, 0), Vector3(dx - 0.176, 0.017, 1.169), SEAM)
+			_box(m, t, Vector3(x, 0.02, 0), Vector3(dx - 0.264, 0.012, 1.094), RED.lerp(IRON, 0.48))
+			for s in [-1.0, 1.0]:
+				_box(m, t, Vector3(x + s * 0.246, 0.026, 0.523), Vector3(0.153, 0.016, 0.137), IRON)
+				_box(m, t, Vector3(x + s * 0.236, 0.026, -0.356), Vector3(0.174, 0.014, 0.061), SEAM)
+	for side in [-1.0, 1.0]:
+		# Anchor the panels to a folded end shoe. The vertical return
+		# is below the roof line and never crosses the landing.
+		var x: float = side * (h - 0.454)
+		_box(m, t, Vector3(x, 0.01, 0), Vector3(0.835, 0.028, width - 0.184), IRON)
+		for j in 5:
+			_box(m, t, Vector3(x + 0.167 * (j - 2), 0.023, 0), Vector3(0.064, 0.016, width - 0.249), PLATE)
+		for z in [-1.0, 1.0]:
+			_box(m, t, Vector3(x, -0.208, z * w), Vector3(0.879, 0.384, 0.211), RED)
+
+
+# The ramp sits 50 cm outside this wall and its upper landing returns
+# over the last 30 cm of the deck. At the rear of the climb leave room
+# for both, including the underside of the landing. The first tier has
+# spare ground inside the reserved footprint for larger piles of offcuts.
+static func mound(g, centre: Vector3, span: float, y: float, height: float, tier: int, ramp: Vector3) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 76123 + tier * 971
+	for outward in [Vector3.LEFT, Vector3.BACK, Vector3.RIGHT, Vector3.FORWARD]:
+		var origin: Vector3 = centre + outward * (span * 0.5) + Vector3.UP * y
+		var t := Transform3D(Basis(Vector3.UP.cross(outward), Vector3.UP, outward), origin)
+		var m = g.geo(origin).use("rust")
+		var half := span * 0.5
+		for layer in 5:
+			var start := -half
+			while start < half - 0.001:
+				var end := minf(start + rng.randf_range(2.89, 7.81), half)
+				if half - end < 1.56:
+					end = half
+				var low: bool = outward == ramp and start < 11.0 and end > -11.0
+				# The top landing wraps past the final 9 m corner.
+				if tier == 2 and absf(outward.dot(ramp)) < 0.5:
+					var toward := Vector3.UP.cross(outward).dot(ramp)
+					low = maxf(start * toward, end * toward) > half - 0.45
+				var limit := 0.341 if low else (1.99 if tier == 0 else 0.71)
+				# Keep some exposed folded steel and faded, dusty sheet
+				# between the rust seams, especially on the shaded ramp face.
+				var finish := rng.randi_range(0, 5)
+				m.use(["steel", "rust", "corrugated", "paint", "steel", "corrugated"][finish])
+				var shade: Color = [IRON, RED, Color("aa9174"), Color("916047"), Color("988977"), Color("73786c")][finish]
+				_fold(m, t, start, end, layer, limit, height - 0.35 if low else height, shade, rng)
+				start = end
+		for k in int(span / 2.46):
+			var x := -half + 1.73 + k * 2.46
+			if x > half - 1.73 or (outward == ramp and absf(x) < 12.0):
+				continue
+			var toe := (2.46 if tier == 0 else 0.81) * rng.randf_range(0.71, 1.0)
+			m.use("corrugated" if k % 2 else "steel")
+			_slump(m, t, x, toe, rng)
+			if (k + tier) % 4 == 0:
+				# A sawn pipe caught in a compressed seam.
+				var pipe := t.translated_local(Vector3(x, 1.28 + 0.68 * (k % 3), toe * 0.31))
+				pipe = pipe.rotated_local(Vector3.RIGHT, 1.46)
+				m.cyl(pipe, 0.383, 0.338, toe * 0.76, IRON, 10)
+				m.cyl(pipe.translated_local(Vector3.UP * (toe * 0.38 + 0.031)), 0.37, 0.37, 0.084, RED, 10)
+				m.cyl(pipe.translated_local(Vector3.UP * (toe * 0.38 + 0.063)), 0.279, 0.279, 0.037, SEAM, 10)
+
+
+# Uneven seams, a buckled central fold and torn returns. Each torn
+# section is closed, and is tied into the buried retaining plates.
+static func _fold(m, t: Transform3D, start: float, end: float, layer: int, depth: float, height: float,
+		colour: Color, rng: RandomNumberGenerator) -> void:
+	var n := maxi(3, ceili((end - start) / 0.953))
+	var bottom := Vector3.ZERO
+	var mid := Vector3.ZERO
+	var top := Vector3.ZERO
+	var base := Vector3.ZERO
+	var back := Vector3.ZERO
+	var tier := layer / 5.0
+	var reach := depth * (1.0 - tier * 0.65)
+	var tilt := rng.randf_range(-0.35, 0.35)
+	for i in n + 1:
+		var u := float(i) / n
+		var x := lerpf(start, end, u)
+		var shift := tilt * (u - 0.5) + rng.randf_range(-0.092, 0.092)
+		var a := 0.007 if layer == 0 else height * tier + shift
+		var b := height * (tier + 0.2) + shift - rng.randf_range(0.019, 0.084)
+		if layer == 4:
+			# Only the *outside* of the crest rises above the deck.
+			b = height if depth < 0.38 else height + rng.randf_range(-0.08, 0.42)
+		var z := maxf(0.228, reach * rng.randf_range(0.62, 1.0))
+		var next_bottom := t * Vector3(x, a, z * 0.87)
+		var next_mid := t * Vector3(x, lerpf(a, b, rng.randf_range(0.32, 0.8)), z + rng.randf_range(-0.048, 0.065))
+		var next_top := t * Vector3(x, b, z * rng.randf_range(0.54, 0.93))
+		var next_back := t * Vector3(x, minf(b - 0.029, height - 0.052), 0.042 if b > height else -0.026)
+		var next_base := t * Vector3(x, a + 0.025, -0.046)
+		if i == 0:
+			_sheet(m, next_bottom, next_base, next_back, next_mid, SEAM)
+			_tri(m, next_mid, next_back, next_top, SEAM)
+		else:
+			var tone := colour.darkened(rng.randf_range(0.0, 0.14))
+			_sheet(m, bottom, mid, next_mid, next_bottom, tone.darkened(0.21))
+			_sheet(m, mid, top, next_top, next_mid, tone)
+			_sheet(m, bottom, next_bottom, next_base, base, SEAM)
+			_sheet(m, top, back, next_back, next_top, tone.lerp(CHALK, 0.24))
+			var edge := mid.lerp(top, 0.73) + t.basis.z * 0.022
+			var edge_next := next_mid.lerp(next_top, 0.79) + t.basis.z * 0.022
+			_sheet(m, edge, top, next_top, edge_next, PLATE.lerp(CHALK, rng.randf()))
+		bottom = next_bottom
+		mid = next_mid
+		top = next_top
+		back = next_back
+		base = next_base
+	_sheet(m, mid, back, base, bottom, SEAM)
+	_tri(m, top, back, mid, SEAM)
+
+
+static func _slump(m, t: Transform3D, x: float, depth: float, rng: RandomNumberGenerator) -> void:
+	# Torn sheet fans have no flat, unsupported overhang. Both ends
+	# are buried: one in the wall, the other under the existing ground.
+	for i in 3:
+		var width := rng.randf_range(0.33, 1.05)
+		var p := x + (i - 1.0) * 0.58
+		var d := depth * rng.randf_range(0.7, 1.08)
+		var h := rng.randf_range(0.92, 2.19)
+		var a := t * Vector3(p - width, h, -0.02)
+		var b := t * Vector3(p + width, h * 0.77, -0.02)
+		var c := t * Vector3(p + width * 0.37, h * 0.39, d * 0.77)
+		var e := t * Vector3(p - width * 0.72, h * 0.32, d * 0.67)
+		var f := t * Vector3(p - width * 0.31, -0.011, d)
+		var j := t * Vector3(p + width * 0.58, -0.025, d * 0.83)
+		var tone := RED.lerp(CHALK, rng.randf())
+		_sheet(m, e, a, b, c, tone)
+		_sheet(m, f, e, c, j, tone.darkened(0.24))
+		var anchor := t * Vector3(p, -0.02, -0.05)
+		_tri(m, e, f, anchor, SEAM)
+		_tri(m, e, anchor, a, SEAM)
+		_tri(m, c, b, anchor, IRON)
+		_tri(m, c, anchor, j, IRON)
+
+
+static func slope(g, a: Vector3, b: Vector3, width: float) -> void:
+	var x := (b - a).normalized()
+	var z := x.cross(Vector3.UP).normalized()
+	var t := Transform3D(Basis(x, z.cross(x), z), (a + b) * 0.5)
+	var m = g.geo(t.origin).use("steel")
+	var length := a.distance_to(b)
+	for s in [-1.0, 1.0]:
+		var rail := t.translated_local(Vector3(0, -0.247, s * width * 0.5))
+		if s < 0:
+			rail = rail.rotated_local(Vector3.UP, PI)
+		_box(m, rail, Vector3.ZERO, Vector3(length - 0.035, 0.418, 0.049), PLATE)
+		_box(m, rail, Vector3(0, 0.131, 0), Vector3(length - 0.041, 0.089, 0.082), CHALK)
+		for i in 5:
+			var p := Vector3((i - 2) * length * 0.2, -0.012, 0.037)
+			_box(m, rail, p, Vector3(0.159, 0.391, 0.06), RED)
+			_bolt(m, rail, p + Vector3.BACK * 0.03, 0.064)

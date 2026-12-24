@@ -1,12 +1,19 @@
 extends Node
 ## Targeted, headless checks for the optional Rustfield art pack.
 
+const Colliders := preload("res://scripts/deploy/rustfield_colliders.gd")
 const Scene := preload("res://tests/visual/rustfield_district_review.gd")
 const Overlay := Scene.Districts
 const DEFAULTS := [20417, 0, 1, 42, 9137, 20416, 20418, 65537, 310313, 13371337, 987654321, 2147483647]
 var failures := 0
 var records := []
 var space: PhysicsDirectSpaceState3D
+
+
+## Gameplay bodies only. The art's own Colliders bodies are checked separately.
+func _bodies(node: Node) -> Array:
+	return node.find_children("*", "CollisionObject3D", true, false).filter(
+		func(b): return not Colliders.is_collider(b))
 
 
 func _ready() -> void:
@@ -115,7 +122,7 @@ func _render_data(stage: Scene) -> void:
 	_check_palette(stage)
 	var root := stage.districts.root
 	_check(not root.has_node("PilotClearance"), "Viewer should keep the original presentation")
-	_check(root.find_children("*", "CollisionObject3D", true, false).is_empty(), "Art must be visual only")
+	_check(_bodies(root).is_empty(), "Art must be visual only")
 	var stems := {}
 	var shared := {}
 	var totals := [0, 0, 0]
@@ -175,14 +182,14 @@ func _check_cargo(stage: Scene) -> void:
 		item.transform = place
 		stage.add_child(item)
 		var before := item.global_transform
-		var count := stage.find_children("*", "CollisionObject3D", true, false).size()
+		var count := _bodies(stage).size()
 		seed(515)
 		var expected := randi()
 		seed(515)
 		var err := layer.install(stage, stage.info, stage.keep)
 		_check(randi() == expected, "Cargo protection changed RNG state")
 		_check(item.global_transform == before, "Moved the crate instead of the art")
-		_check(stage.find_children("*", "CollisionObject3D", true, false).size() == count, "Changed cargo collision")
+		_check(_bodies(stage).size() == count, "Changed cargo collision")
 		_check(err == OK and layer.sites.has("container_port"), "Lost Port instead of moving to a clear bay")
 		if err != OK or not layer.sites.has("container_port"):
 			item.free()
@@ -220,7 +227,7 @@ func _replay(dir: String, values: Array, populated: bool) -> void:
 		_check(stage.get_node("Skyline").half == stage.info.nav.half, "Backdrop intrudes into the map")
 		stage.districts.art = art
 		var original := hash(stage.info.nav.grid)
-		var count := stage.find_children("*", "CollisionObject3D", true, false).size()
+		var count := _bodies(stage).size()
 		seed(9421)
 		err = stage.districts.install(stage, stage.info, stage.keep)
 		_check(randi() == expected, "Placement changed global random sequence")
@@ -229,7 +236,7 @@ func _replay(dir: String, values: Array, populated: bool) -> void:
 			stage.free()
 			return
 		_check(hash(stage.info.nav.grid) == original, "Navigation changed")
-		_check(stage.find_children("*", "CollisionObject3D", true, false).size() == count, "Collision changed")
+		_check(_bodies(stage).size() == count, "Collision changed")
 		await get_tree().physics_frame
 		await get_tree().physics_frame
 		stage.prepare_views()
@@ -396,12 +403,12 @@ func _deployment(mode: String, value: int, art = null) -> void:
 		# Use the exact same post-spawn installation as the CLI, reusing
 		# the external mesh library across all the populated maps.
 		layer.art = art
-		var count := run.find_children("*", "CollisionObject3D", true, false).size()
+		var count := _bodies(run).size()
 		var original := hash(run.world_info.nav.grid)
 		var err := layer.install(run, run.world_info, Scene.keep_clear())
 		_check(err == OK, "No art on populated map " + str(value))
 		_check(hash(run.world_info.nav.grid) == original, "Changed raid navigation")
-		_check(run.find_children("*", "CollisionObject3D", true, false).size() == count, "Changed raid colliders")
+		_check(_bodies(run).size() == count, "Changed raid colliders")
 	var root := run.get_node_or_null("DistrictAssets") as Node3D
 	_check((root != null) == (mode in ["on", "population"]), "Wrong raid art mode")
 	if root:
@@ -438,7 +445,7 @@ func _deployment(mode: String, value: int, art = null) -> void:
 	_check(not robots.is_empty() and not loot.is_empty(), "Missing test occupants")
 	var result := {"map": run.map_id, "nav": hash(run.world_info.nav.grid), "actors": robots.size(),
 		"routes": hash(robots), "loot_count": loot.size(), "loot": hash(loot),
-		"colliders": run.find_children("*", "CollisionObject3D", true, false).size(),
+		"colliders": _bodies(run).size(),
 		"raid_rng": str(run.rng.state), "next_global": randi()}
 	records.append(result)
 	print("Raid ", mode, " ", JSON.stringify(result))

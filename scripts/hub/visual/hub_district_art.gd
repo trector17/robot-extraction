@@ -21,6 +21,7 @@ var _elapsed := 0.0
 var _hub: Hub
 var _clearance: Array[Dictionary] = []
 var _player_art: Node3D
+var _player_motion: Motion
 
 
 func install(hub: Hub, directory: String, manual: bool = false) -> Error:
@@ -104,6 +105,7 @@ func _player() -> void:
 	motion.gate = _player_shown
 	motion.speed_source = _player_speed
 	_player_art = figure
+	_player_motion = motion
 	HubState.profile_changed.connect(_recolor_player)
 
 
@@ -114,7 +116,7 @@ func _player_speed() -> float:
 
 
 func _player_shown() -> bool:
-	return visible and _hub != null and not _hub.is_focused()
+	return visible and _hub != null
 
 
 func _recolor_player() -> void:
@@ -122,11 +124,42 @@ func _recolor_player() -> void:
 		Appearance.apply_profile(_player_art.get_children(), HubState.profile)
 
 
-# Staged scenes (bench, conversations) pose the original figure's limbs, so
-# the original takes over whenever the hub camera is focused on something.
-func _sync_player() -> void:
-	if _player_art and _hub.pilot:
-		_hub.pilot.set_stock_figure_visible(not _player_shown())
+# The original figure stays hidden whenever this layer is showing. Scenes
+# that sit the pilot down (bench) ask through HubPilot.seat_target.
+func _sync_player(delta := 0.0) -> void:
+	if not _player_art or not _hub.pilot:
+		return
+	var pilot := _hub.pilot
+	pilot.set_stock_figure_visible(not _player_shown())
+	var motion := _player_motion
+	if motion:
+		motion.sit_style = pilot.seat_style
+		motion.sit = pilot.seat_target if delta <= 0.0 else move_toward(motion.sit, pilot.seat_target, delta * 4.0)
+
+
+## Dress a node that walks and sits as a pilot (the link rig's stand-in clone)
+## with the player's new body. The source keeps driving position and pose
+## amounts; call release_follower() when it goes away. Null if there is no art.
+func dress_follower(source: Node3D, stride: float = PLAYER_STRIDE) -> Motion:
+	if not _player_art or not visible or not is_instance_valid(source):
+		return null
+	var figure := _player_art.duplicate() as Node3D
+	add_child(figure, true)
+	var motion := Motion.new(figure, 0.0)
+	motion.follow = source
+	motion.stride = stride
+	motion.max_speed = PLAYER_TOP_SPEED
+	motion.ignore_follow_visibility = true
+	_motion.append(motion)
+	return motion
+
+
+func release_follower(motion: Motion) -> void:
+	if motion == null:
+		return
+	_motion.erase(motion)
+	if is_instance_valid(motion.root):
+		motion.root.queue_free()
 
 
 func _workshop() -> void:
@@ -376,7 +409,7 @@ func _process(delta: float) -> void:
 	if not visible:
 		return
 	_sync_pod()
-	_sync_player()
+	_sync_player(delta)
 	_elapsed += delta
 	var camera := get_viewport().get_camera_3d()
 	var eye := camera.global_position if camera else _hub.global_position

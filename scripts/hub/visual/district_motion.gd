@@ -26,6 +26,15 @@ var max_speed := MAX_WALK_SPEED
 var speed_source := Callable()
 ## When set and false, the figure is hidden (the original one is showing).
 var gate := Callable()
+## Follow the controller's transform even while the controller itself is
+## hidden (the link rig's stand-in clone is hidden, this figure replaces it).
+var ignore_follow_visibility := false
+## 0..1 blend from the clip into a seated pose, and which one: &"bench" (knees
+## bent, hands on the thighs) or &"chair" (reclined, legs out, hands forward).
+var sit := 0.0
+var sit_style := &"bench"
+## Shrink the head away (the link rig's camera flies into the visor).
+var head_hidden := false
 var _clip: StringName
 var _meshes: Array[MeshInstance3D] = []
 var _players: Array[AnimationPlayer] = []
@@ -35,6 +44,7 @@ var _moving := false
 var _bank_frames := 0
 var _bank_seconds := 0.0
 var _bank_travel := 0.0
+var _posed := false
 
 
 func _init(item: Node3D, phase: float) -> void:
@@ -60,7 +70,8 @@ func _track() -> float:
 	if not is_instance_valid(follow):
 		root.hide()
 		return 0.0
-	root.visible = follow.is_visible_in_tree() and (gate.is_null() or bool(gate.call()))
+	var shown := true if ignore_follow_visibility else follow.is_visible_in_tree()
+	root.visible = shown and (gate.is_null() or bool(gate.call()))
 	var start := root.global_position
 	root.global_transform = follow.global_transform.rotated_local(Vector3.UP, PI)
 	root.global_position.y += offset_y
@@ -120,7 +131,8 @@ func sample(time: float, delta: float, eye: Vector3) -> void:
 		if clip == &"Grid_Rounds":
 			_inspect(player, _rigs[i], t)
 			continue
-		if task != "":
+		var posed := task != "" or sit > 0.001 or head_hidden
+		if posed or _posed:
 			_rigs[i].reset_bone_poses()
 		if player.current_animation != clip:
 			player.play(clip, 0.15 if delta > 0.0 else 0.0)
@@ -129,6 +141,11 @@ func sample(time: float, delta: float, eye: Vector3) -> void:
 		player.seek(fposmod(t, player.current_animation_length), true)
 		if task != "":
 			_work(_rigs[i], t)
+		if sit > 0.001:
+			_sit_pose(_rigs[i], sit)
+		if head_hidden:
+			_hide_head(_rigs[i])
+	_posed = task != "" or sit > 0.001 or head_hidden
 
 
 # Grid_Rounds is a crossing, not a loop. Keep only its planted stance
@@ -180,6 +197,72 @@ func _work(rig: Skeleton3D, t: float) -> void:
 			var press := pow(0.5 + 0.5 * sin(t * TAU * 2.0), 3.0)
 			wrist = Vector3(-0.176, 1.265 - 0.011 * press, 0.436)
 		_arm(rig, ".R" if side < 0.0 else ".L", wrist, side)
+
+
+const SEAT_BONES := ["Thigh.R", "Shin.R", "Boot.R", "UpperArm.R", "Forearm.R", "Hand.R",
+		"Thigh.L", "Shin.L", "Boot.L", "UpperArm.L", "Forearm.L", "Hand.L"]
+
+
+# Blend the clip pose into a seated one. The hips stay where the controller
+# put them; legs and arms are solved to targets relative to the hip joints.
+func _sit_pose(rig: Skeleton3D, amount: float) -> void:
+	var ids: Array[int] = []
+	for bone in SEAT_BONES:
+		var id := rig.find_bone(bone)
+		if id < 0:
+			return
+		ids.append(id)
+	var clip: Array[Transform3D] = []
+	for id in ids:
+		clip.append(rig.get_bone_pose(id))
+	var chair := sit_style == &"chair"
+	for side in [-1.0, 1.0]:
+		var suffix := ".R" if side < 0.0 else ".L"
+		var hip := rig.get_bone_global_pose(rig.find_bone("Thigh" + suffix)).origin
+		var ankle: Vector3
+		var wrist: Vector3
+		if chair:
+			ankle = hip + Vector3(side * 0.03, -0.12, 0.74)
+			wrist = Vector3(side * 0.20, hip.y + 0.26, hip.z + 0.34)
+		else:
+			ankle = hip + Vector3(side * 0.03, -0.37, 0.40)
+			wrist = Vector3(side * 0.18, hip.y + 0.07, hip.z + 0.25)
+		_leg(rig, suffix, ankle)
+		_arm(rig, suffix, wrist, side)
+	for k in ids.size():
+		rig.set_bone_pose(ids[k], clip[k].interpolate_with(rig.get_bone_pose(ids[k]), amount))
+
+
+func _leg(rig: Skeleton3D, suffix: String, ankle: Vector3) -> void:
+	var upper := rig.find_bone("Thigh" + suffix)
+	var lower := rig.find_bone("Shin" + suffix)
+	var foot := rig.find_bone("Boot" + suffix)
+	var a := rig.get_bone_global_pose(upper)
+	var b := rig.get_bone_global_pose(lower)
+	var c := rig.get_bone_global_pose(foot)
+	var l1 := a.origin.distance_to(b.origin)
+	var l2 := b.origin.distance_to(c.origin)
+	var reach := ankle - a.origin
+	var distance := clampf(reach.length(), absf(l1 - l2) + 0.001, l1 + l2 - 0.001)
+	var along := (l1 * l1 - l2 * l2 + distance * distance) / (2.0 * distance)
+	var axis := reach.normalized()
+	# The knee bends forward and up.
+	var bend := Vector3(0.0, 1.0, 0.4).slide(axis).normalized()
+	var knee := a.origin + axis * along + bend * sqrt(maxf(0.0, l1 * l1 - along * along))
+	a.basis = Basis(Quaternion(a.basis.y.normalized(), (knee - a.origin).normalized())) * a.basis
+	b.basis = Basis(Quaternion(b.basis.y.normalized(), (ankle - knee).normalized())) * b.basis
+	b.origin = knee
+	c.origin = ankle
+	c.basis = rig.get_bone_global_rest(foot).basis
+	rig.set_bone_global_pose(upper, a)
+	rig.set_bone_global_pose(lower, b)
+	rig.set_bone_global_pose(foot, c)
+
+
+func _hide_head(rig: Skeleton3D) -> void:
+	var head := rig.find_bone("Head")
+	if head >= 0:
+		rig.set_bone_pose_scale(head, Vector3.ONE * 0.001)
 
 
 func _arm(rig: Skeleton3D, suffix: String, wrist: Vector3, side: float) -> void:

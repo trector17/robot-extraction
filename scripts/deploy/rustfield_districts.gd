@@ -8,6 +8,7 @@ const Art := preload("res://scripts/deploy/rustfield_art.gd")
 const Dressing := preload("res://scripts/deploy/rustfield_fittings.gd")
 const Clearance := preload("res://scripts/deploy/rustfield_clearance.gd")
 const Palette := preload("res://scripts/deploy/rustfield_palette.gd")
+const Colliders := preload("res://scripts/deploy/rustfield_colliders.gd")
 const ASSETS := Art.ASSETS
 const FLAG := "--rustfield-art="
 
@@ -88,6 +89,8 @@ func install(stage: Node3D, info: Dictionary, keep_clear: Array, pilot: PlayerRo
 					art.place(group, id, stem, [pose])
 			else:
 				art.place(group, id, stem, entries[stem])
+			# Big props are solid. Poses already sit inside the reserved plot.
+			Colliders.add(group, stem, entries[stem])
 		if key != "annex":
 			Dressing.build(group, key)
 	Dressing.landmarks(root, info.landmarks)
@@ -102,6 +105,7 @@ func install(stage: Node3D, info: Dictionary, keep_clear: Array, pilot: PlayerRo
 func set_visible(enabled: bool) -> void:
 	if is_instance_valid(root):
 		root.visible = enabled
+		Colliders.set_enabled(root, enabled)
 
 
 static func _pose(x: float, z: float, degrees: float = 0.0, size: float = 1.0) -> Transform3D:

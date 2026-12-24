@@ -346,6 +346,8 @@ func sit(bench: Dictionary) -> void:
 	pilot.model_root.visible = true
 	pilot.model_root.rotation.y = atan2(-fwd.x, -fwd.z)
 	pilot.model_root.position = Vector3(-fwd.x * 0.82, -0.32, -fwd.z * 0.82)
+	pilot.seat_style = &"bench"
+	pilot.seat_target = 1.0
 	var to := bn.global_position - PlazaDecor.STATUE_POS
 	_orbit_angle = atan2(to.z, to.x)
 	_orbit_t = 0.0
@@ -372,6 +374,7 @@ func stand() -> void:
 func _restore_pilot_pose() -> void:
 	var pilot := hub.pilot
 	pilot.model_root.position = Vector3.ZERO
+	pilot.seat_target = 0.0
 	for k in ["leg_l", "leg_r", "arm_l", "arm_r", "torso"]:
 		var p := pilot.model_parts.get(k) as Node3D
 		if p:

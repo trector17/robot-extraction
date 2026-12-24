@@ -52,6 +52,13 @@ The **Windows Desktop** preset exports all resources into the executable. Godot 
 
 The hub keeps the original prop if any level or required texture is missing. Rustfield installs its scenery as a set after the raid layout is complete. An incomplete set leaves the original map intact. The foundry annex only appears where there is room.
 
+**Rustfield props are solid.** The GLBs carry no physics. Cheap box colliders for every Rustfield model except the weeds are baked into `data/deploy/rustfield_colliders.json` and added per site by `scripts/deploy/rustfield_colliders.gd` (one static body, boxes only, same layer as the world's walls). After replacing or adding a Rustfield model, re-bake and commit the JSON, then run the solid test:
+
+```sh
+godot --headless --path . -s res://tools/rustfield_colliders.gd
+godot --headless --path . res://tests/rustfield_solid_test.tscn
+```
+
 When replacing a model, check each GLB's distinct PNG count against the three values in `ASSETS` in `district_models.gd` or `rustfield_art.gd`. Godot can otherwise import a scene with a missing texture and drop the dependency. Run both startup and fallback checks with Godot 4.8.
 
 ```sh

@@ -88,14 +88,62 @@ func _run() -> void:
 	await get_tree().process_frame
 	_check(not pilot._stock_holder.visible, "the rebuilt original figure stays hidden")
 
-	# A focused scene (bench, conversation) poses the original figure instead.
+	# Conversations: the camera is focused, the pilot stands facing the other
+	# person, and it is still the new body.
 	hub.focus_view(hub, pilot.camera.global_transform, "", Callable(), 0.0)
 	pilot.model_root.visible = true
 	layer._process(1.0 / 60.0)
-	_check(pilot._stock_holder.visible and not figure.visible, "the original figure takes over in a focused scene")
-	hub.end_focus(0.0)
+	_check(figure.visible and not pilot._stock_holder.visible, "the new body stays in a focused scene")
+
+	# Bench: the body sits when asked, hands on its thighs, and stands again.
+	var rig := figure.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	var knee_gap := func() -> Vector3:
+		return rig.get_bone_global_pose(rig.find_bone("Shin.R")).origin - rig.get_bone_global_pose(rig.find_bone("Thigh.R")).origin
 	layer._process(1.0 / 60.0)
-	_check(figure.visible and not pilot._stock_holder.visible, "the new body returns afterwards")
+	_check((knee_gap.call() as Vector3).z < 0.15, "standing: the knee is not out in front")
+	pilot.seat_style = &"bench"
+	pilot.seat_target = 1.0
+	for i in 4:
+		layer._process(0.1)
+	var seated: Vector3 = knee_gap.call()
+	_check(seated.z > 0.3 and absf(seated.y) < 0.15, "seated: the thigh points forward")
+	var knee := rig.get_bone_global_pose(rig.find_bone("Shin.R")).origin
+	var foot := rig.get_bone_global_pose(rig.find_bone("Boot.R")).origin
+	_check(foot.y < knee.y - 0.2 and absf(foot.z - knee.z) < 0.2, "seated: the shin hangs down from the knee")
+	pilot.seat_target = 0.0
+	for i in 4:
+		layer._process(0.1)
+	_check((knee_gap.call() as Vector3).z < 0.15, "standing again afterwards")
+	# Walking off cancels a stuck seat request.
+	pilot.seat_target = 1.0
+	pilot.velocity = Vector3(3.0, 0.0, 0.0)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	_check(pilot.seat_target == 0.0, "moving cancels the seat request")
+	hub.end_focus(0.0)
+
+	# The link rig dresses its clone with the new body and cleans up after.
+	var stand_in := Node3D.new()
+	hub.add_child(stand_in)
+	var follower = layer.dress_follower(stand_in)
+	_check(follower != null and follower.root.get_parent() == layer, "a stand-in gets the new body")
+	if follower:
+		stand_in.visible = false
+		stand_in.global_position = pilot.global_position + Vector3(1.0, 0.0, 1.0)
+		layer._process(1.0 / 60.0)
+		_check(follower.root.visible and follower.root.global_position.distance_to(stand_in.global_position) < 0.05, "it follows even though the stand-in is hidden")
+		follower.sit_style = &"chair"
+		follower.sit = 1.0
+		follower.head_hidden = true
+		layer._process(1.0 / 60.0)
+		var fr := follower.root.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+		var chair_gap := fr.get_bone_global_pose(fr.find_bone("Shin.R")).origin - fr.get_bone_global_pose(fr.find_bone("Thigh.R")).origin
+		_check(chair_gap.z > 0.3, "reclined: legs out in front")
+		_check(fr.get_bone_pose_scale(fr.find_bone("Head")).x < 0.01, "the head can be hidden")
+		layer.release_follower(follower)
+		await get_tree().process_frame
+		_check(not is_instance_valid(follower.root), "released figures are freed")
+	stand_in.queue_free()
 
 	# Without the layer the original figure is the one you see.
 	layer.set_proposed(false)

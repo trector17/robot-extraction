@@ -3,7 +3,7 @@
 Consumable gadgets the pilot carries into a run. All of the code lives in
 `scripts/gadgets/` and all of the numbers live in `data/gadgets.json`.
 
-![Gadgets](screenshots/gadgets.png)
+![Gadgets](screenshots/gadgets.jpg)
 
 ## Rules
 
@@ -26,7 +26,7 @@ Consumable gadgets the pilot carries into a run. All of the code lives in
 |---|---|---|
 | Use slot N | 1-4 (tap = instant/place; hold = aim a throw, release = throw) | |
 | Select next / previous loaded slot | Q | D-pad right / left |
-| Use selected slot | F (same hold-to-aim rule) | R3 |
+| Use selected slot | F (same hold-to-aim rule) | RB |
 
 The actions (`gadget_1`..`gadget_4`, `gadget_cycle`, `gadget_cycle_back`,
 `gadget_use`) are registered at runtime by `GadgetInput.ensure_actions()`, so
@@ -45,6 +45,8 @@ labels when `PadInput.using_gamepad` is set.
 | `lure_beacon` | Lure Beacon | Scrap | throw | Pings noise every 3 s for 12 s. Unaware bots within 55 m investigate it |
 | `clamp_mine` | Clamp Mine | Standard | place | Arms after 1.2 s. A hostile robot within 2.8 m sets it off (95 damage, 4.5 m). Max 4 active |
 | `sentry_pod` | Sentry Pod | Refined | place | Turret, 20 s, 32 m range, shoots hostiles only |
+
+Eleven higher-tier gadgets are defined in `data/gadgets.json` with the same fields and are `loot_only` (found in raids, never sold or crafted): Surge Nanites, Violet Mender and Phoenix Swarm (stronger repair swarms, tiers 3 to 5), Blackout Canister and Siren Beacon (bigger smoke and decoy, tier 3), Dusk Snare and Tempest Snare (longer stuns, tiers 4 and 5), Breach Charge (strips boss armour, tier 5), Warden Sentry (tier 5 turret), and Starfall Core and Oblivion Mine (tier 6).
 
 Thrown gadgets use the `throw` block: range 4-30 m along the aim ray, with gravity 16 and a flight
 time that scales with distance. While the key is held, `TrajectoryPreview`

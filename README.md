@@ -123,11 +123,10 @@ Choose a profile at the title screen to enter the hub. You play a human pilot wh
 
 Finding your way: the **Plaza directory** board on the Base's east wall, right outside the Pilot Bay roller door, lists every venue. Coloured lines painted on the floor run from the roller door to each entrance: red to The Ring, pink to the casino, amber to Vendor Row, green to the arcade. Cyan arrows lead back to the Pilot Bay.
 
-| Base | Plaza |
-|---|---|
-| ![Base](docs/screenshots/hub-base.png) | ![Plaza](docs/release-notes/2026-12-23b/hub-plaza.jpg) |
-| ![Casino](docs/screenshots/hub-casino.png) | ![The Ring](docs/release-notes/2026-12-23b/the-ring.jpg) |
-| ![Market Street](docs/release-notes/2026-12-23b/market-street.jpg) | ![Arcade](docs/screenshots/hub-arcade.png) |
+| Pilot Bay | Plaza | Lucky Bolt Casino |
+|---|---|---|
+| ![Pilot Bay](docs/release-notes/2026-12-23b/pilot-bay.jpg) | ![Plaza](docs/release-notes/2026-12-23b/hub-plaza.jpg) | ![Casino](docs/release-notes/2026-12-23b/neon-strip.jpg) |
+| ![The Ring](docs/release-notes/2026-12-23b/the-ring.jpg) | ![Market Street](docs/release-notes/2026-12-23b/market-street.jpg) | ![Relay bench](docs/release-notes/2026-12-23d/pilot-bay.jpg) |
 
 | Place | What you can do |
 |---|---|
@@ -155,9 +154,9 @@ The garage is a full mech bay: 240 parts across 6 slots, each a real 3D model, (
 
 **LINK IN** now drops you into the full Rustfield deployment (`scripts/deploy/`). The original small Outer Yard is still in the code as `yard_classic` and is what `tests/smoke_test.tscn` runs.
 
-| Rustfield yard | Red Yard gate (dust storm) | Tactical map (M) |
+| Rustfield yard | Vault Works (Red Yard) | Raid HUD and minimap (M opens the tactical map) |
 |---|---|---|
-| ![Rustfield yard](docs/release-notes/2026-12-23c/rustfield-yard.jpg) | ![Gate](docs/screenshots/deploy-gate.png) | ![Map](docs/screenshots/deploy-fullmap.png) |
+| ![Rustfield yard](docs/release-notes/2026-12-23c/rustfield-yard.jpg) | ![Vault Works](docs/release-notes/2026-12-23d/vault-works.jpg) | ![Raid HUD](docs/release-notes/2026-12-22/raid-hud.jpg) |
 
 **What's in a run**
 
@@ -189,7 +188,7 @@ Every Rustfield run schedules **2 to 4 live events** from the run seed, announce
 
 | Supply drop, hauler convoy and hacking | Hacking overlay |
 |---|---|
-| ![Events](docs/screenshots/events.png) | ![Hacking](docs/screenshots/hacking.png) |
+| ![Events](docs/screenshots/events.jpg) | ![Hacking](docs/screenshots/hacking.jpg) |
 
 ### Rival nemeses
 
@@ -203,7 +202,7 @@ Red Yard rival pilots are now **persistent characters** with generated callsigns
 
 Design and interfaces: [docs/nemesis.md](docs/nemesis.md); tuning in `data/nemesis.json`.
 
-![A nemesis links in carrying your parts](docs/screenshots/nemesis.png)
+![A nemesis links in carrying your parts](docs/screenshots/nemesis.jpg)
 
 ### Grid inventory and attachments
 
@@ -211,7 +210,7 @@ Press **Tab** in a run (or **INVENTORY** in the mech bay) for an extraction-styl
 
 | In a run | In the mech bay |
 |---|---|
-| ![Run](docs/screenshots/inventory-run.png) | ![Garage](docs/screenshots/inventory-garage.png) |
+| ![Run](docs/screenshots/inventory-run.jpg) | ![Garage](docs/screenshots/inventory-garage.jpg) |
 
 ### Gadget belt
 
@@ -228,9 +227,9 @@ Take up to 4 stacks of consumable gadgets into a run. Each use spends one. If th
 | Clamp Mine | Placed | Arms after 1.2 s and blows when a hostile robot steps close |
 | Sentry Pod | Placed | Small turret that shoots hostiles for 20 s |
 
-Set the belt in the mech bay with **GADGETS** on the top bar. You can buy gadgets with Credits or craft them with Scrap, then load them into the 4 slots. A new pilot starts with 2 Patch Nanites, 2 Shrapnel Pucks and a Murk Canister. Rival pilots carry one smoke canister and throw it when they run. Tune everything in `data/gadgets.json`. Design and interfaces: [docs/gadgets.md](docs/gadgets.md).
+The table shows the starter set; eleven stronger gadgets (tiers 3 to 6) only turn up as loot, listed in [docs/gadgets.md](docs/gadgets.md). Set the belt in the mech bay with **GADGETS** on the top bar. You can buy gadgets with Credits or craft them with Scrap, then load them into the 4 slots. A new pilot starts with 2 Patch Nanites, 2 Shrapnel Pucks and a Murk Canister. Rival pilots carry one smoke canister and throw it when they run. Tune everything in `data/gadgets.json`. Design and interfaces: [docs/gadgets.md](docs/gadgets.md).
 
-![Gadgets](docs/screenshots/gadgets.png)
+![Gadgets](docs/screenshots/gadgets.jpg)
 
 ### Core abilities (Overdrive)
 
@@ -249,7 +248,7 @@ Every core part grants one active ability. Press **C** (gamepad: tap **View/Back
 
 Red Yard elites put up a Bulwark when hurt, the Vault Warden pulses you when you get close, and rival pilots blink away when they run. New cores get an ability from their family, risk or tier. Tune everything in `data/abilities.json`. Details: [docs/abilities.md](docs/abilities.md).
 
-![Core abilities](docs/screenshots/abilities.png)
+![Core abilities](docs/screenshots/abilities.jpg)
 
 ### Loot
 
@@ -263,11 +262,11 @@ Red Yard elites put up a Bulwark when hurt, the Vault Warden pulses you when you
 
 Your pilot levels up across runs. Open the **Pilot screen** with the **PILOT** button in the mech bay's top bar, or, once you own a home, from the **Neural Link terminal** in your Base (east wall by the door).
 
-![Pilot screen](docs/screenshots/pilot.png)
+![Pilot screen](docs/screenshots/pilot.jpg)
 
 - **Pilot XP, levels 1-30.** XP comes from kills (rogue bot 25, Red Yard elite 60, rival pilot 250, Vault Warden 400), containers searched (12-35 by kind), parts in your cargo (20 + 10 per tier), locked crates extracted (120 per tier), time linked, and +150 for extracting. Visiting the Red Yard multiplies the run by 1.5. You bank the full amount on extract and 35% when the link is severed. Reaching level 30 takes roughly 140k XP.
 - **Run debrief.** Back in the mech bay a breakdown tallies every XP line, names any finished jobs, and fills the XP bar. A toast pops on each level-up.
-- **Neural Link perk tree.** 1 point per level, 18 perks in 3 branches (Frame & Survival, Weapons & Heat, Scavenging & Stealth). Most have 2-3 ranks, need a parent perk, and each branch ends in a capstone that needs 6 points in the branch (Last Stand, Cold Start, Ghost Protocol). Perks change real numbers: damage taken, part health, dash cooldown, run wear, extract channel time, heat dissipation and generation, weapon damage, intact-salvage chance, strip/search/lift speed, search noise, cargo, scanner range, wreck Scrap, gate scan time. Click a node to see now/next values; double-click or **UNLOCK** to buy. **Respec** refunds every point for Credits (150 + 20 per point).
+- **Neural Link perk tree.** 1 point per level, 21 perks in 3 branches of 7 (Frame & Survival, Weapons & Heat, Scavenging & Stealth). Most have 2-3 ranks, need a parent perk, and each branch has a capstone that needs 6 points in the branch (Last Stand, Cold Start, Ghost Protocol). Below each capstone sits a **keystone** (Bulwark Core, Overdrive Link, Pack Rat): a strong bonus with a drawback, and you can link only one at a time. Perks change real numbers: damage taken, part health, dash cooldown, run wear, extract channel time, heat dissipation and generation, weapon damage, intact-salvage chance, strip/search/lift speed, search noise, cargo, scanner range, wreck Scrap, gate scan time. Click a node to see now/next values; double-click or **UNLOCK** to buy. **Respec** refunds every point for Credits (150 + 20 per point).
 - **Job Board.** One board on Vendor Row pins 4 jobs a day (3 run jobs, 1 hub job) from one pool (`data/jobs.json`, the old challenges and contracts merged). It only rolls jobs your pilot level and unlocked maps allow, so a new pilot never gets a Red Yard boss. Click a note to track it (2 at most): tracked jobs show with progress on the in-run HUD and the Pilot screen, keep their progress across days, and can be dropped by clicking the note twice. Targets fit one or two runs. A finished note glows: tear it off for its XP, Credits and Fame. Old saves migrate (accepted contracts and unpaid challenges carry over).
 
 Tune everything in `data/progression.json`. Details: [docs/progression.md](docs/progression.md).
@@ -292,10 +291,10 @@ Credits, Chips and Fame live in one ledger (`HubState`) shared by the Salvage Ba
 
 ## Tests
 
-Every system has a headless test scene that prints PASS or FAIL for each check and exits with a non-zero code on any failure. Every merge is checked by running `tests/run_all.sh` locally before it lands. The GitHub "Smoke test" workflow runs only on demand (Actions → Smoke test → Run workflow), so the private repo stays inside its free Actions minutes.
+Every system has a headless test scene that prints PASS or FAIL for each check and exits with a non-zero code on any failure. Every merge is checked by running `tests/run_all.sh` locally before it lands. The GitHub "Smoke test" workflow runs only on demand (Actions → Smoke test → Run workflow), because the project keeps GitHub from running anything automatically (see [AGENTS.md](AGENTS.md)).
 
 ```bash
-# Run everything (about 5 minutes)
+# Run everything (about 200 suites, 10 minutes or more; run it in the background)
 tests/run_all.sh /path/to/godot
 
 # Or one suite at a time

@@ -4,7 +4,7 @@ Live world events and hackable terminals for Rustfield runs. All code is in
 `scripts/events/`, all tuning is in `data/events.json`, the test is
 `tests/events_test.tscn` and the screenshot scene is `tests/events_screenshot.tscn`.
 
-![Raid events](screenshots/events.png)
+![Raid events](screenshots/events.jpg)
 
 ## Design
 

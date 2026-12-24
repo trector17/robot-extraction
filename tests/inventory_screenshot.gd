@@ -47,6 +47,9 @@ func _run() -> void:
 		var g: Node = GarageScript.new()
 		add_child(g)
 		await get_tree().process_frame
+		var coach := g.get_node_or_null("TrainingCoach")
+		if coach:
+			coach.queue_free()   # the first-shift foreman card would cover the corner
 		var scr: InventoryScreen = g.open_inventory()
 		await get_tree().process_frame
 		for e in scr._entries:

@@ -5,13 +5,13 @@ UI that shows them. Everything lives in `scripts/progression/` and
 `data/progression.json`; other systems reach it through a few one-line hooks
 marked `# progression:`.
 
-![Pilot screen](screenshots/pilot.png)
+![Pilot screen](screenshots/pilot.jpg)
 
 ## Files
 
 | File | What it does |
 |---|---|
-| `data/progression.json` | All tuning: XP curve, XP per event, respec cost, branches, 18 perks (jobs: `data/jobs.json`) |
+| `data/progression.json` | All tuning: XP curve, XP per event, respec cost, branches, 21 perks (18 regular and 3 keystones; jobs: `data/jobs.json`) |
 | `scripts/progression/progression.gd` | `Progression` (static): XP, level, perk ranks, last debrief, save/load |
 | `scripts/progression/perks.gd` | `Perks` (static): the one query game systems use for perk numbers |
 | `scripts/progression/run_tracker.gd` | `RunTracker` (Node in DeployWorld): counts kills, searches, strips, time, Red Yard; banks XP at run end |
@@ -78,6 +78,14 @@ and `branch_points` (points already in the branch). Capstones need 6.
 | | Long Scanner | 2 | +15% minimap scanner range | `Minimap._scanner_mult` |
 | | Scrap Sense | 2 | +20% Scrap from wrecks | `PlayerRobot._handle_interact` |
 | | Ghost Protocol (capstone) | 1 | -60% gate scan reveal time | `DeployWorld._ready` |
+
+Each branch also has a **keystone** below its capstone (it needs the capstone plus the branch points). A keystone is a strong bonus with a drawback, and `bay_perks.keystone_limit` (1) caps how many can be linked at once:
+
+| Branch | Keystone | Bonus | Drawback |
+|---|---|---|---|
+| Frame & Survival | Bulwark Core | parts take 15% less damage, deploy with 15% more health | dash cooldown 60% longer, extract channel 25% slower |
+| Weapons & Heat | Overdrive Link | weapons deal 25% more damage | 30% more heat from firing, boosting and dashing; overheat shutdowns 50% longer |
+| Scavenging & Stealth | Pack Rat | +4 cargo, 30% more Scrap from wrecks | searching makes 50% more noise, weapons deal 15% less damage |
 
 Query API (`Perks`):
 

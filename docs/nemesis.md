@@ -4,7 +4,7 @@ Persistent AI rival pilots for the Red Yard. Code is in `scripts/nemesis/`,
 tuning in `data/nemesis.json`, the test is `tests/nemesis_test.tscn` and the
 screenshot scene is `tests/nemesis_screenshot.tscn`.
 
-![A nemesis links in](screenshots/nemesis.png)
+![A nemesis links in](screenshots/nemesis.jpg)
 
 ## Design
 

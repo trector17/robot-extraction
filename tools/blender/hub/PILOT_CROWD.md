@@ -4,7 +4,7 @@ This optional extension of the [moving bay](MOVING_BAY.md) replaces the three ba
 
 The three pilots share one middle-detail mesh, its skin and the imported animation tracks. Each has an independent skeleton and clock. The shared mesh has 13,016 triangles and three surfaces. Drawing all three submits 39,048 triangles across nine surface instances before additional passes such as shadows. The count describes geometry only. Frame time depends on the renderer.
 
-The [appearance helper](../../tests/visual/pilot_appearance.md) supplies the game swatches and jacket mask. One 8 × 1 nearest-filtered colour strip per pilot multiplies the cloth material's vertex colours. White leaves existing gear paint intact. The other samples cover skin, brows, lip seam, two hair shades and jacket. Headset lights and hardware reuse their original materials. The scene creates no copies of the near pilot's large textures.
+The [appearance helper](../../../tests/visual/pilot_appearance.md) supplies the game swatches and jacket mask. One 8 × 1 nearest-filtered colour strip per pilot multiplies the cloth material's vertex colours. White leaves existing gear paint intact. The other samples cover skin, brows, lip seam, two hair shades and jacket. Headset lights and hardware reuse their original materials. The scene creates no copies of the near pilot's large textures.
 
 ## Timing
 

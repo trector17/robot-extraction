@@ -65,3 +65,21 @@ positions, so they consume no layout randomness and add no collision shapes.
 Run `tests/rustfield_port_test.tscn` headless to compare seeded placement and
 collision with the original generator. For off-screen views of the crane and
 locking gear, use `tests/rustfield_port_shots.tscn` with `-- --dir=/tmp/port`.
+
+## Fight CPU pass (Dec 24, "Speed up slow raid fights")
+
+Why: Tyler's laptop recording showed the Scrap King fight at 11 to 15 FPS and other fights at 15 to 24. A render census of the boss fight (`tests/lag_probes/boss_census.tscn`, `boss_render.tscn`) showed the renderer is not the main cost: about 2,100 draw calls and 800k triangles in view at night with the flashlight on, and only about 5 ms of render-thread CPU. The cost is game scripts, and it grows with every awake bot because the physics tick runs 60 times a second and repeats when frames run long. A function-level profile of a fight (headless, `tests/lag_probes/fight.tscn --at=spawn --pull=8`, which is the laptop test recipe) found the items below. All five keep the look and the play as they were.
+
+| What | Before | After | How |
+|---|---|---|---|
+| `LootInteract._nearest_target` (every physics tick) | ~1.6 ms | ~0.13 ms | Scanned all ~650 containers each tick. It now scans the ones within 45 m of where its list was built, and rebuilds the list when the pilot has walked 20 m, the group changed size, or 0.5 s passed. Reach is at most ~10 m, so the answer (and tie order) is the same. |
+| `RaidLabel._process` (every frame, ~830 labels) | ~1.4 ms | ~0.07 ms | A label more than 24 m past the distance where it starts to shrink cannot change for seconds, so it parks (its `_process` is switched off). A shared `RaidLabelWaker` node looks at parked labels 5 times a second (at once after a camera cut) and wakes those within 12 m of that distance. |
+| `ScanCard.refresh` (every frame while aiming at a bot) | ~0.4 ms | near 0 when nothing changed | It rewrote about 40 label texts and colours each frame. It now hashes what the card shows and returns when it is the same. |
+| Sleeping drone tick | ~18 us each, ~20 drones | skipped | `EnemyDrone._physics_process` checks "asleep with my leader" before `robot_tick`. |
+| `PartLod` swaps | all 6 parts of a bot in one frame (~10 ms) | at most 2 parts per frame over all bots | `_swap_some()` (budget `MAX_SWAPS_PER_FRAME`). `set_level()` still swaps everything at once for the death swap and tests. |
+
+Together: the 8-bot fight probe went from about 11.2 ms process and 8.9 ms physics per tick to 9.6 and 6.8 on the same box, and the first two seconds of a fight (bots arriving, parts swapping) from about 41 to 47 ms a frame to about 20 to 26 ms. At 30 FPS the physics tick runs twice a frame, so the per-tick saving counts double.
+
+What is still heavy (not changed here): `move_and_slide` for each awake bot (~0.25 ms per bot per tick, `AIBrain._motor`), the player's own physics step, building a bot (about 8 ms each for a reinforcement wave or boss adds, mostly `PartModels.instance` and `_dress`), and about 650 sleeping `EnemyRobot._process` calls (~0.2 ms). `PartModels._dress` could share one material per source material inside a part to cut a bot build by about a quarter; not done because the paint shop and damage tint write to those materials.
+
+How to measure: `tests/lag_probes/fight.tscn` takes `--at=boss` (22 m from the first map boss) and `--pull=N` (N bots pulled to 10 to 22 m, like the laptop test). `boss_hitch.tscn` times the one-off events of a boss fight (slam, adds, reinforcement wave, shield break). `boss_census.tscn` counts draw calls per scene part and `boss_render.tscn` times render CPU with slices switched off (both need `VK_ICD_FILENAMES=/opt/lavapipe/lvp_icd.json xvfb-run`; counts are exact, times are only relative on the software renderer).

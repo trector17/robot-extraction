@@ -64,8 +64,11 @@ func _run() -> void:
 	check(RaidLabel.attach(l) == rl and l.get_child_count() == 1, "attaching twice reuses it")
 	await _frames(3)
 	check(is_equal_approx(l.scale.x, 1.0), "40 m away: full size (%.2f)" % l.scale.x)
+	check(not rl.is_processing(), "a label far past its cap distance is parked (no per-frame work)")
 	l.position = Vector3(0, 0, -3)
+	await get_tree().create_timer(0.4).timeout  # the waker looks at parked labels a few times a second
 	await _frames(3)
+	check(rl.is_processing(), "the waker restarts a label the camera came close to")
 	var s3 := l.scale.x
 	check(s3 < 0.5 and s3 > 0.1, "3 m away: shrunk (%.2f)" % s3)
 	l.position = Vector3(0, 0, -1)
@@ -74,6 +77,7 @@ func _run() -> void:
 	l.position = Vector3(0, 0, -40)
 	await _frames(3)
 	check(is_equal_approx(l.scale.x, 1.0), "walking away restores full size (%.2f)" % l.scale.x)
+	await get_tree().create_timer(0.1).timeout
 	# A hidden label is left alone.
 	l.position = Vector3(0, 0, -2)
 	l.visible = false

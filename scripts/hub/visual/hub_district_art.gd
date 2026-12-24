@@ -4,6 +4,11 @@ extends Node3D
 
 const Models := preload("res://scripts/hub/visual/district_models.gd")
 const Motion := preload("res://scripts/hub/visual/district_motion.gd")
+const Appearance := preload("res://scripts/hub/visual/pilot_appearance.gd")
+# The player's pilot walks and runs far faster than a bystander, so its gait
+# clip advances less per metre and still reads as walking at running pace.
+const PLAYER_STRIDE := 2.0
+const PLAYER_TOP_SPEED := 9.0
 
 var _models := Models.new()
 var _motion: Array[Motion] = []
@@ -15,6 +20,7 @@ var _pod_figure: Node3D
 var _elapsed := 0.0
 var _hub: Hub
 var _clearance: Array[Dictionary] = []
+var _player_art: Node3D
 
 
 func install(hub: Hub, directory: String, manual: bool = false) -> Error:
@@ -32,6 +38,7 @@ func install(hub: Hub, directory: String, manual: bool = false) -> Error:
 		_streets()
 		_venues()
 		_pilot_bay()
+		_player()
 		_models.close()
 	seek(0.0)
 	set_proposed(true)
@@ -72,6 +79,47 @@ func _visitor(zone: String, old: Node3D, look: String, floor_y: float, phase: fl
 		_cover(mesh)
 	_motion.back().follow = old
 	_motion.back().offset_y = floor_y
+
+
+## The player's own pilot. The original figure stays built (it carries the
+## sitting, talking and rig poses and every saved creator choice) but is hidden
+## while this one follows it. Skin, jacket and hair colours come from the
+## profile; the other creator choices have no mesh on this model yet.
+func _player() -> void:
+	var pilot := _hub.pilot
+	if not pilot or not pilot.model_root:
+		return
+	var figure := _add("player", "pilot", Transform3D.IDENTITY, &"At_Rest")
+	if not figure:
+		return
+	if Appearance.apply_profile(figure.get_children(), HubState.profile) != OK:
+		figure.queue_free()
+		_motion.pop_back()
+		return
+	var motion: Motion = _motion.back()
+	motion.follow = pilot.model_root
+	motion.offset_y = 0.02
+	motion.stride = PLAYER_STRIDE
+	motion.max_speed = PLAYER_TOP_SPEED
+	motion.gate = _player_shown
+	_player_art = figure
+	HubState.profile_changed.connect(_recolor_player)
+
+
+func _player_shown() -> bool:
+	return visible and _hub != null and not _hub.is_focused()
+
+
+func _recolor_player() -> void:
+	if _player_art:
+		Appearance.apply_profile(_player_art.get_children(), HubState.profile)
+
+
+# Staged scenes (bench, conversations) pose the original figure's limbs, so
+# the original takes over whenever the hub camera is focused on something.
+func _sync_player() -> void:
+	if _player_art and _hub.pilot:
+		_hub.pilot.set_stock_figure_visible(not _player_shown())
 
 
 func _workshop() -> void:
@@ -278,6 +326,7 @@ func set_proposed(enabled: bool) -> void:
 		if is_instance_valid(node):
 			node.visible = not enabled
 	_sync_pod()
+	_sync_player()
 
 
 func seek(seconds: float) -> void:
@@ -320,6 +369,7 @@ func _process(delta: float) -> void:
 	if not visible:
 		return
 	_sync_pod()
+	_sync_player()
 	_elapsed += delta
 	var camera := get_viewport().get_camera_3d()
 	var eye := camera.global_position if camera else _hub.global_position

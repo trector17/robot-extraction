@@ -15,6 +15,12 @@ var follow: Node3D
 var offset_y := 0.0
 var task := ""
 var offset := 0.0
+## Metres of travel per second of the walk clip, and the fastest step still
+## played as walking. The player's pilot runs faster than any bystander.
+var stride := STRIDE
+var max_speed := MAX_WALK_SPEED
+## When set and false, the figure is hidden (the original one is showing).
+var gate := Callable()
 var _clip: StringName
 var _meshes: Array[MeshInstance3D] = []
 var _players: Array[AnimationPlayer] = []
@@ -49,7 +55,7 @@ func _track() -> float:
 	if not is_instance_valid(follow):
 		root.hide()
 		return 0.0
-	root.visible = follow.is_visible_in_tree()
+	root.visible = follow.is_visible_in_tree() and (gate.is_null() or bool(gate.call()))
 	var start := root.global_position
 	root.global_transform = follow.global_transform.rotated_local(Vector3.UP, PI)
 	root.global_position.y += offset_y
@@ -68,7 +74,7 @@ func _clear_bank() -> void:
 func _gait(delta: float, travelled: float, distance: float) -> float:
 	if delta > 0.0:
 		if distance > CROWD_RANGE and _bank_frames < CROWD_INTERVAL - 1 \
-				and travelled < MAX_WALK_SPEED * delta * CROWD_INTERVAL:
+				and travelled < max_speed * delta * CROWD_INTERVAL:
 			_bank_frames += 1
 			_bank_seconds += delta
 			_bank_travel += travelled
@@ -77,9 +83,9 @@ func _gait(delta: float, travelled: float, distance: float) -> float:
 		travelled += _bank_travel
 	if _bank_frames:
 		_clear_bank()
-	_moving = delta > 0.0 and travelled > 0.03 * delta and travelled < MAX_WALK_SPEED * delta
+	_moving = delta > 0.0 and travelled > 0.03 * delta and travelled < max_speed * delta
 	if _moving:
-		_step += travelled / STRIDE
+		_step += travelled / stride
 	return delta
 
 

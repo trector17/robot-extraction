@@ -1,0 +1,102 @@
+extends Node
+## The player's own pilot wears the new pilot body in the hub: it follows the
+## walker, takes its colours from the profile, runs at running pace, and gives
+## way to the original figure whenever the hub camera is focused on a scene.
+
+const Art := preload("res://scripts/hub/visual/hub_district_art.gd")
+var failures := 0
+
+
+func _ready() -> void:
+	_run.call_deferred()
+
+
+func _check(ok: bool, label: String) -> void:
+	print("  PASS  " if ok else "  FAIL  ", label)
+	if not ok:
+		failures += 1
+
+
+func _level_mesh(figure: Node3D) -> Mesh:
+	var parts := figure.find_children("*", "MeshInstance3D", true, false)
+	return (parts[0] as MeshInstance3D).mesh if not parts.is_empty() else null
+
+
+func _run() -> void:
+	GameState.save_path = "user://player_pilot_game.json"
+	HubState.save_path = "user://player_pilot_hub.json"
+	LootVault.save_path = "user://player_pilot_loot.json"
+	GameState.new_game()
+	HubState.new_game()
+	LootVault.new_game()
+	HubState.profile.created = true
+	var hub := Hub.new()
+	add_child(hub)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var layer := hub.get_node_or_null("DistrictAssets") as Art
+	_check(layer != null, "the hub installs its art")
+	if layer == null:
+		_finish(hub)
+		return
+	var figure := layer._player_art as Node3D
+	_check(figure != null and figure.get_meta("district_id") == "player", "the player's pilot has the new body")
+	if figure == null:
+		_finish(hub)
+		return
+	var pilot := hub.pilot
+	_check(figure.get_child_count() == 3, "three levels of detail")
+	_check(figure.is_visible_in_tree(), "the new body shows while walking the hub")
+	_check(not pilot._stock_holder.visible, "the original figure is hidden")
+	layer.set_process(false)  # step it by hand below
+
+	# Follows the walker, on the floor, facing the way the original faces.
+	pilot.global_position += Vector3(3.0, 0.0, -2.0)
+	layer._process(1.0 / 60.0)
+	var gap := Vector2(figure.global_position.x - pilot.global_position.x, figure.global_position.z - pilot.global_position.z)
+	_check(gap.length() < 0.01, "follows the pilot's position")
+	_check(absf(figure.global_position.y - pilot.global_position.y - 0.02) < 0.01, "stands on the floor")
+
+	# Running (7.5 m/s) still plays the walk clip, and standing still rests.
+	var player := figure.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer
+	for i in 4:
+		pilot.global_position += Vector3(7.5 / 60.0, 0.0, 0.0)
+		layer._process(1.0 / 60.0)
+	_check(player.current_animation == "Pilot_Walk", "plays the walk clip at running pace")
+	for i in 4:
+		layer._process(1.0 / 60.0)
+	_check(player.current_animation == "At_Rest", "rests when the pilot stops")
+
+	# Profile colours: a new jacket changes the mesh, and the saved choices stay.
+	var before := _level_mesh(figure)
+	HubState.profile.jacket = 3
+	HubState.profile.hair = 4
+	HubState.profile.outfit = 2
+	HubState.profile_changed.emit()
+	_check(_level_mesh(figure) != before, "a new jacket colour recolours the body")
+	_check(int(HubState.profile.hair) == 4 and int(HubState.profile.outfit) == 2, "unused creator choices stay saved")
+	await get_tree().process_frame
+	_check(not pilot._stock_holder.visible, "the rebuilt original figure stays hidden")
+
+	# A focused scene (bench, conversation) poses the original figure instead.
+	hub.focus_view(hub, pilot.camera.global_transform, "", Callable(), 0.0)
+	pilot.model_root.visible = true
+	layer._process(1.0 / 60.0)
+	_check(pilot._stock_holder.visible and not figure.visible, "the original figure takes over in a focused scene")
+	hub.end_focus(0.0)
+	layer._process(1.0 / 60.0)
+	_check(figure.visible and not pilot._stock_holder.visible, "the new body returns afterwards")
+
+	# Without the layer the original figure is the one you see.
+	layer.set_proposed(false)
+	_check(pilot._stock_holder.visible, "set_proposed(false) restores the original figure")
+	_finish(hub)
+
+
+func _finish(hub: Hub) -> void:
+	hub.queue_free()
+	await get_tree().process_frame
+	for path in [GameState.save_path, HubState.save_path, LootVault.save_path]:
+		SafeSave.remove_all(path)
+	print("Player pilot model: %d failure(s)" % failures)
+	get_tree().quit(1 if failures else 0)

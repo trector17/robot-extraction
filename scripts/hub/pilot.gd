@@ -18,6 +18,8 @@ var spring: SpringArm3D
 var camera: Camera3D
 var model_root: Node3D
 var model_parts: Dictionary = {}
+var _stock_figure_visible := true
+var _stock_holder: Node3D
 var anim_t: float = 0.0
 var controls_enabled: bool = true
 var nearest: HubInteractable
@@ -66,8 +68,18 @@ func rebuild_model() -> void:
 	for c in model_root.get_children():
 		c.queue_free()
 	var holder := Node3D.new()
+	holder.visible = _stock_figure_visible
 	model_root.add_child(holder)
+	_stock_holder = holder
 	model_parts = PilotModel.build(holder, PilotModel.look_from_profile(HubState.profile))
+
+
+## The district art layer swaps in the new pilot body and hides this built-in
+## figure. Its limbs keep animating, so it can reappear in any pose.
+func set_stock_figure_visible(shown: bool) -> void:
+	_stock_figure_visible = shown
+	if is_instance_valid(_stock_holder):
+		_stock_holder.visible = shown
 
 
 func _unhandled_input(event: InputEvent) -> void:

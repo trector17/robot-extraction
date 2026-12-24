@@ -12,7 +12,7 @@ This pass brings the surrounding buildings, floors and light fixtures up to the 
 | Hangar and Pilot Bay | Tool bank, hose, storage markings, hooded pod lights and unobstructed service lanes | `hangar-route`, `pilot_bay-bench` |
 | Vendor Row, arcade and casino | Returned trim, delivery marks, shaded lights, kick plates, cabinet side art and wall panels | `vendors-away`, `arcade-away`, `casino-route` |
 
-`scripts/hub/visual/hub_finish.gd` batches finish details by material. Street frontage, windows and civic work are in `scripts/hub/districts/`. The individual venue helpers live alongside the arcade, arena, base, casino, hangar and vendor modules. The screen's camera has its own environment to avoid applying glow and color adjustments twice. The main camera's post-processing settings are unchanged.
+`scripts/hub/visual/hub_finish.gd` batches finish details by material. Street frontage, windows and civic work are in `scripts/hub/districts/`. The individual venue helpers live alongside the arcade, arena, base, casino, hangar and vendor modules. The street modules share slatted seating, bin fittings and three planting profiles from `scripts/hub/districts/street_furniture.gd`. The screen's camera has its own environment to avoid applying glow and color adjustments twice. The main camera's post-processing settings are unchanged.
 
 ## Reproduce the review
 
@@ -36,7 +36,9 @@ xvfb-run -a -s '-screen 0 1600x900x24 -nolisten tcp' \
     --dir="$profile/shots" --gfx=medium --take="$shots"
 ```
 
-The 79 named positions are in [the camera catalogue](../tests/visual/hub_environment_cameras.json). Each array stores the pilot's three coordinates, yaw, pitch, district layer visibility, player and HUD visibility, and expected camera position. Use a comma-separated subset in `--take`. For a complete review, collect the keys in catalogue order. Smaller batches reduce peak memory on software rendering.
+The 79 named positions are in [the camera catalogue](../tests/visual/hub_environment_cameras.json). Each array stores the pilot's three coordinates, yaw, pitch, district layer visibility, player and HUD visibility, and expected camera position. Use a comma-separated subset in `--take`. First check `plaza-inside`, `market-route` and `ring_road-inside` for the street furniture. Check `casino-route` and `vendors-away` for the revised lamp brightness. For a complete review, collect the keys in catalogue order. Smaller batches reduce peak memory on software rendering.
+
+The street tests read placement and arrow transforms before they enter the rendering buffers. An off-screen Vulkan run of `hub_streets_test.tscn` checks the uploaded furniture poses as well.
 
 The scene places the pilot and lets the real camera spring settle. A position error above 2 mm, an open panel or a mismatched active camera fails the shot. The output includes lossless PNGs and `play.json` with the lens, direction, position, zone and spring length. Compare the ordinary view with `-bare` (district art hidden), `-away` and `-hud`. Animated people, particles and the live arena feed can vary between captures. Use the stills for art review. Fixed simulation steps and explicit draws make them unsuitable for frame-rate claims.
 

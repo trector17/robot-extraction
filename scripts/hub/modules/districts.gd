@@ -22,6 +22,7 @@ extends Node3D
 ## Interactions are in the world: sit on the front bench in Screen Square
 ## to watch Ring TV, or read the notice wall (camera pans; Esc leaves).
 
+const Furniture := preload("res://scripts/hub/districts/street_furniture.gd")
 const PublicWorks := preload("res://scripts/hub/districts/public_works.gd")
 const LiveFeed := preload("res://scripts/hub/districts/ring_tv.gd")
 
@@ -219,6 +220,10 @@ func _flush_multimeshes() -> void:
 		mmi.name = "MM_" + String(key)
 		mmi.multimesh = mm
 		mmi.material_override = d["mat"]
+		if d["mat"] == null:
+			# Baked seating, planter and bin parts carry their own materials.
+			mmi.set_meta("no_auto_surface", true)
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if String(key).begins_with("win") or String(key).begins_with("bulb"):
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mmi)
@@ -450,7 +455,10 @@ func _lamp(p: Vector2, lit: bool) -> void:
 	if lit:
 		var l := Hub.light(self, Vector3(p.x, 4.3, p.y), Color(1.0, 0.8, 0.55), 2.4, 14.0)
 		l.shadow_enabled = false
-		l.light_specular = 0.24
+		l.light_specular = 0.15
+		if p.x > 18.0:
+			# Limit glare on the wet pedestrian band at the market.
+			l.light_energy *= 0.84
 		lights.append(l)
 
 
@@ -458,21 +466,17 @@ func _bench(p: Vector2, yaw: float) -> void:
 	# Local +Z is behind the sitter; the sitter faces -Z (yaw as Node3D rotation.y).
 	var b := Basis(Vector3.UP, yaw)
 	var o := Vector3(p.x, 0, p.y)
-	var wood := BayKit.painted(Color(0.42, 0.27, 0.15), 0.7)
-	var steel := BayKit.steel(Color(0.2, 0.2, 0.22), 0.4)
-	_inst("bench_seat", _box_mesh(Vector3(1.9, 0.07, 0.5)), wood, Transform3D(b, o + b * Vector3(0, 0.46, 0)))
-	_inst("bench_back", _box_mesh(Vector3(1.9, 0.36, 0.05)), wood, Transform3D(b * Basis(Vector3.RIGHT, -0.18), o + b * Vector3(0, 0.78, 0.25)))
-	for x in [-0.82, 0.82]:
-		_inst("bench_leg", _box_mesh(Vector3(0.07, 0.46, 0.5)), steel, Transform3D(b, o + b * Vector3(x, 0.23, 0)))
-		_inst("bench_leg", _box_mesh(Vector3(0.07, 0.46, 0.5)), steel, Transform3D(b * Basis(Vector3.RIGHT, -0.18), o + b * Vector3(x, 0.72, 0.24)))
+	_inst("bench", _mm.bench.mesh if _mm.has("bench") else Furniture.bench(), null, Transform3D(b, o))
 	_collide(Vector3(1.9, 0.9, 0.6), o + Vector3(0, 0.45, 0), yaw)
 
 
 func _planter(p: Vector2) -> void:
 	var o := Vector3(p.x, 0, p.y)
-	_inst("planter", _box_mesh(Vector3(1.2, 0.6, 1.2)), BayKit.painted(Color(0.4, 0.39, 0.37), 0.9), Transform3D(Basis(), o + Vector3(0, 0.3, 0)))
-	_inst("planter_rim", _box_mesh(Vector3(1.3, 0.06, 1.3)), BayKit.steel(Color(0.3, 0.3, 0.32), 0.4), Transform3D(Basis(), o + Vector3(0, 0.62, 0)))
-	_inst("shrub", _sphere_mesh(0.55), BayKit.painted(Color(0.12, 0.3, 0.16), 0.9), Transform3D(Basis().scaled(Vector3(1, 0.8, 1)), o + Vector3(0, 0.98, 0)))
+	var kind := posmod(PLANTERS.find(p), 3)
+	var key := "shrub%d" % kind
+	_inst("planter", _mm.planter.mesh if _mm.has("planter") else Furniture.planter(), null, Transform3D(Basis(), o))
+	_inst(key, _mm[key].mesh if _mm.has(key) else Furniture.plants(kind), null,
+		Transform3D(Basis(Vector3.UP, p.x * 0.72 + p.y), o))
 	_inst("planter_glow", _box_mesh(Vector3(1.22, 0.03, 1.22)), BayKit.glow(Color(0.35, 1.0, 0.55), 1.2), Transform3D(Basis(), o + Vector3(0, 0.08, 0)))
 	_collide(Vector3(1.2, 1.0, 1.2), o + Vector3(0, 0.5, 0))
 
@@ -488,8 +492,7 @@ func _sphere_mesh(r: float) -> SphereMesh:
 
 func _bin(p: Vector2) -> void:
 	var o := Vector3(p.x, 0, p.y)
-	_inst("bin", _cyl_mesh(0.26, 0.22, 0.85, 12), BayKit.painted(Color(0.2, 0.32, 0.25), 0.6), Transform3D(Basis(), o + Vector3(0, 0.425, 0)))
-	_inst("bin_lid", _cyl_mesh(0.28, 0.28, 0.06, 12), BayKit.steel(), Transform3D(Basis(), o + Vector3(0, 0.88, 0)))
+	_inst("bin", _mm.bin.mesh if _mm.has("bin") else Furniture.bin(), null, Transform3D(Basis(), o))
 	_collide(Vector3(0.5, 0.9, 0.5), o + Vector3(0, 0.45, 0))
 
 

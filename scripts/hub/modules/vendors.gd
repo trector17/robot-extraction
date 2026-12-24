@@ -20,6 +20,7 @@ extends Node3D
 ## BACK_X), Z runs across the shop front (centre z = 0). The counter scripts
 ## use the same space, so they don't care where or which way a shop stands.
 
+const Furniture := preload("res://scripts/hub/districts/street_furniture.gd")
 const BrokerCounter := preload("res://scripts/hub/vendors/broker_counter.gd")
 const ScrapScale := preload("res://scripts/hub/vendors/scrap_scale.gd")
 const ContractWall := preload("res://scripts/hub/vendors/contract_wall.gd")
@@ -1126,12 +1127,13 @@ func _build_island(c: Vector3) -> void:
 	_solid(Vector3(2.2, 0.5, 0.7), c + Vector3(0, 0.25, 0), brick, 0.02, self)
 	A.bbox(self, Vector3(2.3, 0.06, 0.8), c + Vector3(0, 0.52, 0), A.plain(Color(0.5, 0.5, 0.5), 0.7), 0.02)
 	A.mi(self, A.box_mesh(Vector3(2.05, 0.02, 0.55)), c + Vector3(0, 0.54, 0), A.plain(Color(0.12, 0.08, 0.05), 1.0))
-	var leaf := A.plain(Color(0.16, 0.32, 0.18), 0.8)
-	var leaf2 := A.plain(Color(0.22, 0.4, 0.2), 0.8)
-	for k in 6:
-		var sx := -0.85 + k * 0.34
-		var sh := A.sphere(self, 0.2 + 0.05 * (k % 2), c + Vector3(sx, 0.68, 0.05 * ((k % 3) - 1)), leaf if k % 2 else leaf2)
-		sh.scale = Vector3(1.1, 0.8, 1.0)
+	var garden := MeshInstance3D.new()
+	garden.name = "IslandGarden"
+	garden.mesh = Furniture.island()
+	garden.position = c
+	garden.set_meta("no_auto_surface", true)
+	garden.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(garden)
 	# Lamp: cast base, fluted pole, two arms reaching over the lanes.
 	var iron := A.painted(Color(0.1, 0.11, 0.12), 0.4)
 	A.cyl(self, 0.14, 0.4, c + Vector3(0, 0.75, 0), iron, Vector3.ZERO, 12)

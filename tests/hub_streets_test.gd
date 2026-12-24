@@ -5,6 +5,7 @@ extends Node
 
 const Districts := preload("res://scripts/hub/modules/districts.gd")
 const Wayfinding := preload("res://scripts/hub/modules/wayfinding.gd")
+const Furniture := preload("res://scripts/hub/districts/street_furniture.gd")
 const Finish := preload("res://scripts/hub/visual/hub_finish.gd")
 const Shop := preload("res://scripts/hub/districts/shop_windows.gd")
 
@@ -40,6 +41,7 @@ func _run() -> void:
 	var arena := hub.module("arena") as Node3D
 	_check(streets != null and arena != null, "street and arena modules loaded")
 	if streets and arena:
+		_furniture(hub, streets)
 		_measure(hub, streets)
 		_shops(streets)
 		_routes(hub)
@@ -62,6 +64,71 @@ func _batch() -> void:
 	var mesh := f.bake()
 	_check(mesh.get_surface_count() <= 4, "detail batches share materials")
 	_check(mesh.get_aabb().size.y == 3.0, "local assembly has expected height")
+
+
+func _furniture(hub: Hub, streets: Node3D) -> void:
+	# Godot's dummy renderer does not retain instance transforms.
+	# Read the real builders' inputs just before the GPU upload and
+	# check the uploaded counts on the populated street as well.
+	var setup := Districts.new()
+	setup._props_body = StaticBody3D.new()
+	setup.add_child(setup._props_body)
+	for b in Districts.BENCHES:
+		setup._bench(b[0], float(b[1]))
+	for p in Districts.PLANTERS:
+		setup._planter(p)
+	for p in Districts.BINS:
+		setup._bin(p)
+	var seen := 0
+	for key in ["bench", "bin", "planter", "shrub0", "shrub1", "shrub2"]:
+		var row := streets.get_node_or_null(NodePath("MM_" + key)) as MultiMeshInstance3D
+		_check(row != null, "furniture batch " + key)
+		if row == null:
+			continue
+		var mm := row.multimesh
+		var mesh := mm.mesh
+		var box := mesh.get_aabb()
+		_check(row.material_override == null and mesh.get_surface_count() <= 4 and
+				row.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, key + " material and shadow budget")
+		if key.begins_with("shrub"):
+			seen += mm.instance_count
+			_check(box.position.y > 0.60 and box.end.y < 1.64 and box.size.y > 0.36, "plants sit inside the rim")
+			_check(mesh.get_faces().size() <= 3 * 220, "fixed foliage triangle budget")
+		else:
+			var positions: Array = {"bench": Districts.BENCHES, "bin": Districts.BINS, "planter": Districts.PLANTERS}[key]
+			_check(mm.instance_count == positions.size(), key + " count")
+			var placed := true
+			for i in mini(mm.instance_count, positions.size()):
+				var p: Vector2 = positions[i][0] if key == "bench" else positions[i]
+				var t: Transform3D = setup._mm[key].xforms[i]
+				if DisplayServer.get_name() != "headless":
+					placed = placed and t.is_equal_approx(mm.get_instance_transform(i))
+				placed = placed and t.origin.is_equal_approx(Vector3(p.x, 0, p.y))
+				if key == "bench":
+					placed = placed and t.basis.is_equal_approx(Basis(Vector3.UP, positions[i][1]))
+			_check(placed, key + " pivots and orientations")
+			if key == "bench":
+				var hit := false
+				var faces := mesh.get_faces()
+				for j in range(0, faces.size(), 3):
+					var p: Variant = Geometry3D.segment_intersects_triangle(Vector3(0, 0.71, 0.06),
+						Vector3(0, 0.21, 0.06), faces[j], faces[j + 1], faces[j + 2])
+					if p is Vector3 and is_equal_approx(p.y, 0.495):
+						hit = true
+				_check(hit, "seat top at pilot height")
+	setup.free()
+	_check(seen == Districts.PLANTERS.size(), "each planter has one crown")
+	_check(hub.find_children("PlazaGarden", "MeshInstance3D", true, false).size() == 5, "five plaza planters")
+	_check(hub.find_children("PlazaSlats", "MeshInstance3D", true, false).size() == 4, "four usable plaza benches")
+	var stream := RandomNumberGenerator.new()
+	stream.seed = 9031
+	var control := RandomNumberGenerator.new()
+	control.seed = stream.seed
+	for i in 3:
+		Furniture.plants(i, stream)
+		for j in 12:
+			control.randf()
+	_check(stream.state == control.state, "plaza decoration stream preserved")
 
 
 ## Report generated static geometry separately from the existing block
@@ -155,14 +222,20 @@ func _routes(hub: Hub) -> void:
 			var r := Rect2(a, b - a).abs().grow(Wayfinding.LINE_W * 0.5)
 			lines.append(AABB(Vector3(r.position.x, Wayfinding.LINE_Y, r.position.y),
 				Vector3(r.size.x, 0.6, r.size.y)))
-	# Use the actual instanced arrow arms, including the wider end arrows.
-	for node in hub.module("wayfinding").find_children("Chevrons", "MultiMeshInstance3D", true, false):
-		var arrows := node as MultiMeshInstance3D
+	# Include wide end arrows. Read the actual arm transforms before
+	# instancing, so a headless run works even without GPU buffers.
+	var guide := Wayfinding.new()
+	for route in Wayfinding.ROUTES:
+		guide._build_line(route)
+		var root := hub.module("wayfinding") as Node3D
+		var arrows := root.get_node(NodePath("GuideLine_" + route.id + "/Chevrons")) as MultiMeshInstance3D
 		var mm := arrows.multimesh
-		for i in mm.instance_count:
-			var box := (arrows.global_transform * mm.get_instance_transform(i)) * mm.mesh.get_aabb()
+		_check(mm.instance_count == guide._chev.size(), "all floor arrows built for " + route.id)
+		for pose in guide._chev:
+			var box := (arrows.global_transform * pose) * mm.mesh.get_aabb()
 			box.size.y += 0.6
 			lines.append(box)
+	guide.free()
 	for id in ["MarketWalk", "NeonWalk", "ScreenSquarePaving", "CommonsPaving", "RingThreshold"]:
 		_clear(hub.find_child(id, true, false), lines, id + " stays clear of floor guides")
 

@@ -1129,6 +1129,7 @@ static func _overpass(g, sp: Dictionary) -> void:
 		while joint < L * 0.5:
 			beams.box(deck.translated_local(Vector3(joint, -0.55, 0)), Vector3(0.23, 0.13, w + 0.04), Color(0.24, 0.21, 0.18), true)
 			joint += 6.0
+		Structures.flyover(g, deck.translated_local(Vector3.UP * 0.5), L, w)
 	add_deck(g.info, Transform3D(bs, c), Vector2(L * 0.5, w * 0.5), H, H, "overpass")
 	# barriers + lamp posts + lane paint
 	for sg in [-1.0, 1.0]:
@@ -1145,7 +1146,11 @@ static func _overpass(g, sp: Dictionary) -> void:
 	g.fam = "paint"
 	var s2 := -L * 0.5 + 2.0
 	while s2 < L * 0.5 - 2.0:
-		g.vbox(Transform3D(bs, c + dir * s2 + Vector3(0, H + 0.02, 0)), Vector3(3.0, 0.02, 0.25), Color(0.85, 0.7, 0.2))
+		var dash := Transform3D(bs, c + dir * s2 + Vector3(0, H + 0.02, 0))
+		if g.map_id == "rustfield":
+			Structures.worn_dash(g, dash, roundi((s2 + L * 0.5 - 2.0) / 7.0))
+		else:
+			g.vbox(dash, Vector3(3.0, 0.02, 0.25), Color(0.85, 0.7, 0.2))
 		s2 += 7.0
 	# pillars every 18 m, down to the ground under them
 	g.fam = "concrete"

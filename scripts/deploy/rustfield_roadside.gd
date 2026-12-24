@@ -24,6 +24,7 @@ static func _streak(g, p: Vector3, w: float, d: float, shift: float, ink: Color)
 
 
 static func launch(g, p: Vector3) -> void:
+	_front_grate(g, p)
 	# The pad surface is at 8 cm. Even the grate is lower than the
 	# original maintenance rails, clear of the lit strips and chevrons.
 	for s in [-1.0, 1.0]:
@@ -67,6 +68,7 @@ static func water_tower(g, p: Vector3, district: String) -> void:
 		accent = Color("46635d")
 	elif district == "Redline Row":
 		accent = Color("8b412d")
+		_redline_loop(g, p)
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
 			var leg := p + Vector3(3.0 * sx, 0, 3.0 * sz)
@@ -180,3 +182,104 @@ static func crane(g, p: Vector3, hook: Vector3, hy: float, stamp: int) -> void:
 			var b := top + Vector3.UP * 1.79
 			var axis := Basis(Quaternion(Vector3.UP, a.direction_to(b)))
 			g.cyl(Transform3D(axis, a.lerp(b, 0.5)), 0.051, 0.051, a.distance_to(b), IRON, 6)
+
+
+## Scuffed maintenance covers cross the edge of the drop pad. Keep every
+## plate inside the existing guiderails and below the yellow arrows.
+static func _front_grate(g, p: Vector3) -> void:
+	g.use("steel")
+	for side in [-1.0, 1.0]:
+		var foot := p + Vector3(1.46 * side, 0.075, -6.46)
+		_box(g, foot, Vector3(0.96, 0.025, 0.46), COAL)
+		for k in 7:
+			_box(g, foot + Vector3((k - 3) * 0.125, 0.013, 0), Vector3(0.058, 0.016, 0.39), IRON if k % 3 else ASH)
+		var patch := p + Vector3(1.54 * side, 0.084, -4.52)
+		_box(g, patch, Vector3(0.814, 0.009, 2.94), SCALE.darkened(0.36))
+		_box(g, patch + Vector3.UP * 0.005, Vector3(0.722, 0.009, 2.85), IRON)
+		for k in 10:
+			_streak(g, patch + Vector3(0.03 * sin(2.47 * k), 0.012, (k - 4.5) * 0.268),
+				0.67, 0.206, side * 0.16, COAL.lerp(ASH, 0.18 * (k % 4)))
+
+
+## Follow the broadest outgoing lane, ending before its first bend.
+## Some layouts send both roads to the same corner of the landing.
+static func rollout(g, p: Vector3, roads: Array) -> void:
+	var mouth := p + Vector3.FORWARD * 6
+	var forward := Vector3.ZERO
+	var widest := 0.0
+	var length := 0.0
+	for road in roads:
+		var a: Vector3 = road.from
+		var b: Vector3 = road.to
+		if minf(a.distance_to(mouth), b.distance_to(mouth)) > 0.05:
+			continue
+		if road.width > widest and a.distance_to(b) > 5.0:
+			widest = road.width
+			var far := a if a.distance_to(mouth) > b.distance_to(mouth) else b
+			forward = mouth.direction_to(far)
+			length = minf(12.5, mouth.distance_to(far) * 0.87)
+	if widest < 6.0:
+		return
+	g.use("asphalt")
+	var across := Vector3(forward.z, 0, -forward.x)
+	for side in [-1.0, 1.0]:
+		var old := []
+		for i in 13:
+			var u := i / 12.0
+			var at: Vector3 = mouth + forward * (u * length) + across * (side * 1.38 + sin(u * PI) * 0.43)
+			var width := 0.29 + 0.036 * cos(i + side)
+			var a: Vector3 = at - across * width + Vector3.UP * 0.071
+			var b: Vector3 = at + across * width + Vector3.UP * 0.071
+			if i:
+				var ink := COAL.lerp(ASH, 0.39 + u * 0.33 + 0.08 * sin(i * 5.41))
+				g._tri(old[0], b, a, Vector3.UP, ink)
+				g._tri(old[0], old[1], b, Vector3.UP, ink.lerp(IRON, 0.17))
+			old = [a, b]
+
+
+## The underside of the tower is visible from the road behind Redline
+## Row. Trace the buried riser across the bay to a flush inspection hatch.
+static func _redline_loop(g, p: Vector3) -> void:
+	var line := p + Vector3(-2.21, 0, 0)
+	g.use("concrete")
+	_box(g, line + Vector3.UP * 0.021, Vector3(1.44, 0.106, 6.71), ASH)
+	g.use("steel")
+	for k in 6:
+		var center := line + Vector3(0, 0.046, (k - 2.5) * 1.044)
+		_box(g, center, Vector3(0.92, 0.076, 1.01), COAL)
+		_box(g, center + Vector3.UP * 0.025, Vector3(0.821, 0.05, 0.935), IRON if k != 1 else SCALE)
+		for d in [-1.0, 1.0]:
+			_box(g, center + Vector3(d * 0.297, 0.037, 0.19), Vector3(0.041, 0.029, 0.409), COAL)
+	var cover := line + Vector3(0, 0.048, -3.93)
+	_box(g, cover, Vector3(1.56, 0.064, 1.23), COAL)
+	for k in 11:
+		_box(g, cover + Vector3((k - 5) * 0.134, 0.023, 0), Vector3(0.074, 0.04, 1.056), IRON.lerp(ASH, float(k % 4) * 0.19))
+	g.use("paint")
+	for side in [-1.0, 1.0]:
+		for i in 5:
+			var foot := p + Vector3(2.01 * side, 0.072, -4.9)
+			_box(g, foot + Vector3(side * (i - 2) * 0.61, 0, 0), Vector3(0.58 - 0.13 * (i % 3), 0.019, 0.18), STRIPE)
+
+
+## Use the existing rubber batch. The lip is buried on flat tires.
+## A tipped tire needs the back annulus too, but never a solid end cap.
+static func loose_tire(g, t: Transform3D) -> void:
+	var upright := absf(t.basis.y.y) < 0.1
+	var last := []
+	var body := COAL.lerp(IRON, 0.21)
+	for i in 9:
+		var a := (i % 8) * PI * 0.25
+		var ray := Vector3(cos(a), 0, sin(a))
+		var edge := t * (ray * 0.5)
+		var lip := t * (ray * 0.268)
+		var dy := t.basis.y * 0.176
+		var ring := [edge - dy, edge + dy, lip + dy, lip - dy]
+		if i:
+			var rub := body.lerp(ASH, 0.15 + 0.18 * sin(a + t.origin.x))
+			for j in (4 if upright else 3):
+				var k := (j + 1) % 4
+				var n: Vector3 = (ring[k] - last[j]).cross(ring[j] - last[j]).normalized()
+				var ink := COAL if j == 2 else rub if j != 0 else body
+				g._tri(last[j], ring[j], ring[k], n, ink)
+				g._tri(last[j], ring[k], last[k], n, ink)
+		last = ring

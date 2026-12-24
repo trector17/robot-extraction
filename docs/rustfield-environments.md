@@ -13,6 +13,8 @@ The yard should still look like a working scrapyard when the camera turns away f
 | Travel routes | Perimeter dirt, river crossings, clear canyon floor, flyover undersides and visible gate controls | `ringapproach`, `rustbridge`, `gulchfloor`, `flyunder`, `eastgate` |
 | Interiors and hilltops | Recognizable room uses, trimmed landings, buried cable and slope-following paths | `wardenroom`, `habroom`, `anvilupper`, `signalhill`, `tinhill` |
 
+For a quick check away from the district models, try `drop` for the two maintenance plates and outbound tracks, `flyover` for deck repairs, `foundryramp` for the low wall guards and `toll` for the worn stop stripe. Check the panel at `coil` and the inspection covers at `redwater`. Turn toward the bridge at `hill` and `deadman` to check the foreground against the bank. In another layout the outgoing road, hill approaches and nearby debris can face different ways.
+
 Look at the same district with equipment visible (`-site`), the imported art hidden (`-bare`), facing away (`-away`) and approaching with the robot and HUD visible (`-hud`). Concrete, drains and other fixed ground features stay in the bare frame. A hidden machine keeps its collision. Lighting changes at dusk are reviewed separately from the daytime views.
 
 ## Reproduce a comparison

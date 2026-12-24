@@ -51,9 +51,24 @@ static func _door(g, parent: Node3D, t: Transform3D, title: String, framed: bool
 			_box(g, t, Vector3(-3.21 - i * 0.87, 0.075, 0.33), Vector3(0.41, 0.15, 0.69), GRIME)
 			_box(g, t, Vector3(-3.21 - i * 0.87, 0.152, 0.37), Vector3(0.17, 0.032, 0.35), FLUE)
 	elif title == "COIL WORKS":
+		# Bring both unequal feeds to a single, recessed breaker panel.
+		# Its red handle and two vents face out from the right jamb.
 		for j in 2:
-			_box(g, t, Vector3(3.04 + 0.21 * j, 2.17, 0.09), Vector3(0.09, 4.33, 0.15), FLUE)
-			_box(g, t, Vector3(3.03, 0.7 + j * 2.93, 0.18), Vector3(0.78, 0.12, 0.17), GRIME)
+			var x := 3.21 + 0.53 * j
+			_box(g, t, Vector3(x, 2.2, 0.11), Vector3(0.19, 4.4, 0.19), FLUE if j == 0 else IRON)
+			for y in [0.43, 2.67, 3.81]:
+				_box(g, t, Vector3(x, y, 0.13), Vector3(0.26, 0.096, 0.25), EDGE)
+		var panel := t.translated_local(Vector3(3.47, 1.61, 0.165))
+		_box(g, panel, Vector3.ZERO, Vector3(1.43, 1.79, 0.37), GRIME)
+		_box(g, panel, Vector3(0, 0, 0.19), Vector3(1.29, 1.62, 0.091), SLATE)
+		_box(g, panel, Vector3(0, 0.92, 0.057), Vector3(1.52, 0.093, 0.49), EDGE)
+		_box(g, panel, Vector3(0.41, -0.03, 0.249), Vector3(0.15, 0.56, 0.084), GRIME)
+		_box(g, panel, Vector3(0.41, 0.11, 0.3), Vector3(0.23, 0.14, 0.11), FLUE.lightened(0.07))
+		for y in [-0.54, 0.5]:
+			for k in 3:
+				_box(g, panel, Vector3(-0.16, y + k * 0.092, 0.241), Vector3(0.69, 0.055, 0.066), GRIME)
+		for i in 6:
+			_box(g, t, Vector3(2.67 + i * 0.274, 0.033, 0.56), Vector3(0.154, 0.079, 0.89), IRON if i % 3 else EDGE)
 
 
 static func _lockers(g, t: Transform3D) -> void:

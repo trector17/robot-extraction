@@ -210,6 +210,7 @@ static func _entrance(m, f: Transform3D, run: float, drop: float, vault: bool) -
 					_part(m, box, Vector3(x, 0, 0.112), Vector3(0.054, 0.39, 0.087), IRON)
 		else:
 			_ramp_drain(m, slope, s, length)
+			_scuff_guards(m, slope, s, length)
 
 
 static func _lamp_guard(m, corner: Transform3D) -> void:
@@ -382,3 +383,20 @@ static func _hoist(m, rear: Transform3D, width: float, depth: float, drop: float
 	var sump := f.translated_local(Vector3(0, 0, depth * 0.53))
 	_damp(m, sump, Vector2(2.13, 2.75), 7)
 	_drain(m, sump.rotated_local(Vector3.UP, PI * 0.5), 3.96)
+
+
+## No protruding guard in the vehicle lane. These sections wrap the
+## existing handrail on the two sloping faces of the brick trench.
+static func _scuff_guards(m, slope: Transform3D, s: float, span: float) -> void:
+	m.use("steel")
+	for k in 3:
+		# In slope coordinates, 0.96 is the existing service rail.
+		# Follow its lower edge towards the last open tread.
+		var p := slope.translated_local(Vector3(4.982 * s, 0.466, span * (0.26 + k * 0.271)))
+		_part(m, p, Vector3.ZERO, Vector3(0.086, 0.64, 5.34), IRON if k == 1 else OXIDE)
+		_part(m, p, Vector3(-0.051 * s, 0.125, 0), Vector3(0.04, 0.069, 5.13), STEEL)
+		for z in [-2.51, 2.51]:
+			_part(m, p, Vector3(-0.041 * s, 0, z), Vector3(0.112, 0.663, 0.095), TAR)
+		for j in 2:
+			var chip := p.translated_local(Vector3(-0.062 * s, -0.093, -1.92 + j * 0.46))
+			_part(m, chip.rotated_local(Vector3.RIGHT, -0.38), Vector3.ZERO, Vector3(0.053, 0.35, 0.212), OCHRE)

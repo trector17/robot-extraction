@@ -23,7 +23,7 @@ static func _available(g, p: Vector3) -> bool:
 ## Follow the actual destination when the map rolls another layout.
 static func _towards(g, c: Vector3, name: String) -> Vector3:
 	var target := c
-	if name == "Antenna Rise":
+	if name in ["Antenna Rise", "Dead Man's Knoll"]:
 		var nearest := INF
 		for bridge in g.info.get("bridges", []):
 			var pos: Vector3 = bridge["pos"]
@@ -197,6 +197,17 @@ static func _seam(g, p: Vector3, out: Vector3, width: float) -> void:
 		last = row
 
 
+## Keep a tire intact at a cliff lip or trench. A steep step cannot
+## support a draped sidewall. The caller falls back to a rigid ring.
+static func seat_tire(g, p: Vector3, out: Vector3) -> bool:
+	for i in 8:
+		var q := p + out.rotated(Vector3.UP, i * PI / 4) * 0.6
+		if TerrainRelief.is_hole(g.info, q) or absf(g.ground_y(q) - p.y) > 0.41:
+			return false
+	_tire(g, p, out)
+	return true
+
+
 ## Small, worn sidewalls emerging from the wash. The hollow centre shows
 ## the fines below. Mold the whole lip to the slope, burying one side.
 static func _tire(g, p: Vector3, out: Vector3) -> void:
@@ -206,14 +217,14 @@ static func _tire(g, p: Vector3, out: Vector3) -> void:
 	for i in 11:
 		var angle := TAU * float(i % 10) / 10.0
 		var radial := out.rotated(Vector3.UP, -angle)
-		var h := 0.096 + 0.16 * sin(angle + p.z)
+		var h := 0.139 + 0.123 * sin(angle + p.z)
 		var outer := p + radial * 0.53
 		var inner := p + radial * 0.264
 		var row := [_surface(g, outer, -0.05), _surface(g, outer, h),
 			_surface(g, inner, h + 0.045), _surface(g, inner, -0.06)]
 		if i > 0:
 			Spoil._sheet(mesh, last[0], row[0], row[1], last[1], IRON.darkened(0.4))
-			Spoil._sheet(mesh, last[1], row[1], row[2], last[2], IRON)
+			Spoil._sheet(mesh, last[1], row[1], row[2], last[2], IRON.lerp(DUST, 0.13 + 0.29 * cos(angle) * cos(angle)))
 			Spoil._sheet(mesh, last[2], row[2], row[3], last[3], IRON.darkened(0.54))
 		last = row
 
@@ -248,8 +259,23 @@ static func _apron(g, c: Vector3, out: Vector3, name: String) -> void:
 					intact = false
 		if not intact:
 			continue
-		_pocket(g, q, out, 1.4, FINES if i != 1 else SHALE)
+		var weathered := name in ["Antenna Rise", "Dead Man's Knoll"]
+		var fines := FINES if i != 1 else SHALE
+		if weathered:
+			fines = fines.lerp(DUST, 0.57)
+			_rushes(g, q + out * 0.52, side)
+			# Break the dark outer edge into small flakes, with the
+			# lightest chips settling farthest down the bank.
+			for k in 6:
+				var grain := 0.33 - 0.042 * k
+				var pos := q - side * (1.18 + 0.148 * k) + out * (0.46 * sin(i + k * 2.78))
+				g.fam = "rock"
+				Spoil.grit(g, g.xf(_surface(g, pos, 0.037), i + k), Vector3(1.74, 0.42, 1.21) * grain, fines.lerp(DUST, k / 6.0))
+		_pocket(g, q, out, 1.4, fines)
 		match name:
+			"Dead Man's Knoll":
+				# Leave the crest low and the long sightline open.
+				continue
 			"Bonepile Knoll":
 				_seam(g, q, out.rotated(Vector3.UP, 0.17 * (1 - i)), 1.9 + 0.26 * i)
 			"Tin Hill":
@@ -259,7 +285,7 @@ static func _apron(g, c: Vector3, out: Vector3, name: String) -> void:
 				_rushes(g, q + out * 0.39, side)
 			_:
 				if i != 2:
-					Spoil.shale(g, g.xf(_surface(g, q, 0.025), i + c.x), Vector3(1.68, 0.52, 1.27), SHALE)
+					Spoil.shale(g, g.xf(_surface(g, q, 0.025), i + c.x), Vector3(1.68, 0.52, 1.27), SHALE.lerp(DUST, 0.46) if weathered else SHALE)
 
 
 static func dress(g, c: Vector3, name: String, radius: float) -> void:
@@ -273,12 +299,10 @@ static func dress(g, c: Vector3, name: String, radius: float) -> void:
 	var previous: String = g.fam
 	_skirt(g, c, c.x * 0.37 + c.z * 0.27)
 	_anchors(g, c, name)
-	# The water and banks supply the landmark at Dead Man's Knoll.
-	if name != "Dead Man's Knoll":
-		var out := _towards(g, c, name)
-		if name == "Signal Hill":
-			_cable(g, c, out)
-		if name in ["Lookout Hill", "Signal Hill", "Tin Hill", "Antenna Rise"]:
-			_trail(g, c, out, radius, name == "Signal Hill")
-		_apron(g, c, out, name)
+	var out := _towards(g, c, name)
+	if name == "Signal Hill":
+		_cable(g, c, out)
+	if name in ["Lookout Hill", "Signal Hill", "Tin Hill", "Antenna Rise"]:
+		_trail(g, c, out, radius, name == "Signal Hill")
+	_apron(g, c, out, name)
 	g.fam = previous

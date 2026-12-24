@@ -96,6 +96,47 @@ func _channel() -> void:
 	_check(River.material(true) is ShaderMaterial, "Medium uses a single shared normal map for the water")
 
 
+func _wheel_marks() -> void:
+	var p := Vector3(51, 0, 139)
+	var mouth := p + Vector3.FORWARD * 6
+	for direction in [Vector3.LEFT, Vector3.RIGHT, Vector3(0.42, 0, -0.92).normalized()]:
+		var road := {"from": mouth + direction * 17, "to": mouth, "width": 10.0}
+		var side := {"from": mouth, "to": mouth - direction * 7, "width": 7.0}
+		var stripes := WorldGen._Geo.new()
+		Roadside.rollout(stripes, p, [side, road])
+		var safe := stripes.v.size() == 144
+		for i in range(0, stripes.v.size(), 3):
+			var a := stripes.v[i]
+			var b := stripes.v[i + 1]
+			var c := stripes.v[i + 2]
+			var d := (a - mouth).dot(direction)
+			safe = safe and d > -0.001 and d < 13 and (c-a).cross(b-a).y > 0.01
+			safe = safe and absf((a - mouth).cross(direction).y) < 2.3 and a.y < 0.08
+		_check(safe, "Launch tracks sit on the widest generated road and face up on " + str(direction))
+	var line := WorldGen._Geo.new()
+	Roadside.water_tower(line, Vector3.ZERO, "Redline Row")
+	var points := _mesh(line).get_faces()
+	var clear := true
+	var marks := 0
+	for pt in points:
+		if pt.z < -3.9:
+			marks += 1
+			clear = clear and pt.y <= 0.1
+	_check(clear and marks > 100, "Redline inspection cover and worn stripes stay flush along the approach")
+	for tilt in [0.0, PI * 0.5]:
+		var tire := WorldGen._Geo.new()
+		var t := Transform3D(Basis.from_euler(Vector3(tilt, 0.84, 0)), Vector3(3, 0.17, 1))
+		Roadside.loose_tire(tire, t)
+		var intact := tire.v.size() == (144 if tilt == 0.0 else 192)
+		for i in range(0, tire.v.size(), 3):
+			var center := (tire.v[i] + tire.v[i+1] + tire.v[i+2]) / 3.0
+			var radial := (center - t.origin).slide(t.basis.y)
+			intact = intact and radial.length() > 0.23 and radial.length() < 0.51
+			if radial.length() > 0.43:
+				intact = intact and radial.dot(tire.n[i]) > 0.4
+		_check(intact, "Hollow tire keeps the original size with an outward tread at tilt " + str(tilt))
+
+
 func _roadside() -> void:
 	var landing := WorldGen._Geo.new()
 	Roadside.launch(landing, Vector3.ZERO)
@@ -188,7 +229,7 @@ func _lights() -> void:
 
 
 func _rooms() -> void:
-	for title in ["HAB BLOCK 7", "WARDEN HOUSE", "ANVIL COURT"]:
+	for title in ["HAB BLOCK 7", "WARDEN HOUSE", "ANVIL COURT", "COIL WORKS"]:
 		var parent := Node3D.new()
 		var geo := WorldGen._Geo.new()
 		var upper: bool = title == "ANVIL COURT"
@@ -241,6 +282,7 @@ func _cameras() -> void:
 
 
 func _ready() -> void:
+	_wheel_marks()
 	_roadside()
 	_lights()
 	_rooms()

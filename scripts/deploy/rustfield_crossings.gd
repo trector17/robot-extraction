@@ -38,6 +38,13 @@ static func _dry_spans(mid: Vector3, dir: Vector3, length: float, bridges: Array
 	return spans
 
 
+static func _near_bridge(m: Vector3, bridges: Array) -> bool:
+	for b in bridges:
+		if m.distance_squared_to(b["pos"]) < 32.0 * 32.0:
+			return true
+	return false
+
+
 static func bank(g, p: Vector3, dir: Vector3, out: Vector3, length: float, bridges: Array, water_w: float, deck_w: float, col: Color) -> void:
 	var angle := atan2(-dir.z, dir.x)
 	var noise := sin(p.x * 0.43 + p.z * 0.16)
@@ -55,6 +62,18 @@ static func bank(g, p: Vector3, dir: Vector3, out: Vector3, length: float, bridg
 			continue
 		var toe := m + out * 0.65
 		Spoil.grit(g, g.xf(toe, angle), Vector3(w * 0.95, 0.35, 1.85 + noise), SILT)
+		# Gravel catches at the ends of bridged reaches. Limit each
+		# deposit to the clipped shore interval, outside the bridge lane.
+		if w > 4.8 and _near_bridge(m, bridges):
+			for k in 5:
+				var t := float(k) / 4
+				var at := m + dir * (w * (0.33 - 0.66 * t))
+				at += out * (0.71 + 0.52 * sin(k * 2.04 + noise))
+				var h := 0.93 - 0.43 * t
+				var tint := WET.lerp(FLAKE, 0.37 + 0.58 * t)
+				var a: Transform3D = g.xf(at + Vector3.UP * 0.067, angle)
+				Spoil.shale(g, a, Vector3(1.27, h, 1.39), tint, noise * 0.47)
+				Spoil.grit(g, a.translated_local(Vector3(0.33, 0.09, 0)), Vector3(0.75, 0.41, 1.58), col)
 		if noise > 0.63:
 			# Remnants of sheet piling. Posts stay inside the water barrier.
 			g.fam = "rust"

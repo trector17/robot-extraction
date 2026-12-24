@@ -16,6 +16,7 @@ extends RefCounted
 ## the built-in DEFAULT_MAP layout (480 x 480 m Rustfield) is used instead.
 
 const Roadside := preload("res://scripts/deploy/rustfield_roadside.gd")
+const Ridges := preload("res://scripts/deploy/rustfield_ridges.gd")
 const Streets := preload("res://scripts/deploy/rustfield_streets.gd")
 const Workshops := preload("res://scripts/deploy/rustfield_workshops.gd")
 const RustfieldPort := preload("res://scripts/deploy/rustfield_port.gd")
@@ -982,6 +983,7 @@ class _Gen:
 					Vector3(1.34, 0.011, 0.23), yellow)
 		if map_id == "rustfield":
 			Roadside.launch(road_geo, spawn)
+			Roadside.rollout(road_geo, spawn, info["roads"])
 		_foundry_cranes()
 
 
@@ -2735,7 +2737,13 @@ class _Gen:
 				vbox(xf(p + Vector3(0, 0.05, 0), rf(0, TAU), rf(-0.2, 0.2), rf(-0.2, 0.2)), Vector3(rf(0.6, 1.8), 0.08, rf(0.4, 1.2)), tint(jit(pick(RUST), 0.15), zid))
 			elif roll < 0.6:
 				fam = "rubber"
-				vcyl(xf(p + Vector3(0, 0.17, 0), rf(0, TAU), PI * 0.5 if chance(0.3) else 0.0), 0.5, 0.5, 0.32, Color(0.07, 0.07, 0.07), 8)
+				var tire := xf(p + Vector3(0, 0.17, 0), rf(0, TAU), PI * 0.5 if chance(0.3) else 0.0)
+				if map_id == "rustfield":
+					# Keep the same two random draws for every layout.
+					if cv != SLOPE or not Ridges.seat_tire(self, p, tire.basis.x):
+						Roadside.loose_tire(geo(p), tire)
+				else:
+					vcyl(tire, 0.5, 0.5, 0.32, Color(0.07, 0.07, 0.07), 8)
 			elif roll < 0.85:
 				# dry weeds
 				var wc := jit(Color(0.42, 0.42, 0.22), 0.15)

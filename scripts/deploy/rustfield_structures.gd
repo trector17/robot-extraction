@@ -301,3 +301,74 @@ static func shoe(g, post: Transform3D) -> void:
 			brace.basis *= Basis(Vector3.BACK, -side * 0.366)
 			_box(m, brace, Vector3.ZERO, Vector3(0.108, 0.633, 0.19), RED)
 			_box(m, post, Vector3(side * 0.539, -0.635, edge * 0.514), Vector3(0.086, 0.159, 0.139), PLATE)
+
+
+## Sill plates, repairs and worn sidewalls follow the actual flyover
+## frame. Only render geometry belongs here. The closed slab is still
+## the full collision surface, including the two ramp landings.
+static func flyover(g, top: Transform3D, length: float, width: float) -> void:
+	var old: String = g.fam
+	var edge := width * 0.5 - 0.6
+	var pitch := 18.0
+	var joint := -length * 0.5 + pitch * 0.5
+	var bay := 0
+	while joint < length * 0.5 - 4.0:
+		var seam := top.translated_local(Vector3(joint, 0, 0))
+		# Leave a narrow break under the centre dashes. The lips stay
+		# below the lane paint. Boots and wheels can cross without a step.
+		for side in [-1.0, 1.0]:
+			g.fam = "steel"
+			var steel = g.geo(seam.origin)
+			var z: float = side * (edge + 0.18) * 0.5
+			var span := edge - 0.18
+			steel.box(seam.translated_local(Vector3(0, 0.002, z)), Vector3(0.38, 0.019, span), SEAM)
+			for s in [-1.0, 1.0]:
+				steel.box(seam.translated_local(Vector3(0.139 * s, 0.009, z)), Vector3(0.091, 0.018, span), PLATE)
+			# Kick strip and an oxidized channel over the joint. Both
+			# keep the yellow guide stripe visible from the far ramp.
+			var curb := seam.translated_local(Vector3(0, 0, side * edge))
+			steel.box(curb.translated_local(Vector3(0, 0.44, 0)), Vector3(0.29, 0.88, 0.078), RED, true)
+			for y in [0.16, 0.73]:
+				steel.box(curb.translated_local(Vector3(0, y, -0.041 * side)), Vector3(0.084, 0.085, 0.042), PLATE)
+			g.fam = "concrete"
+			var wall = g.geo(curb.origin)
+			for k in 6:
+				var d: float = -7.28 + k * 2.91 + 0.19 * sin(joint + k)
+				if absf(joint + d) > length * 0.5 - 1.6:
+					continue
+				var h: float = 0.23 + 0.12 * sin(d + side * joint)
+				wall.box(curb.translated_local(Vector3(d, h * 0.5, 0)), Vector3(2.68, h, 0.034), IRON)
+				if (k + bay) % 3 == 0:
+					wall.box(curb.translated_local(Vector3(d, 0.62, 0)), Vector3(1.97, 0.071, 0.039), PLATE)
+		# One side has been resurfaced ahead of this joint. Leave the
+		# other side dusty so alternating repairs break up the straight.
+		g.fam = "asphalt"
+		var asphalt = g.geo(seam.origin)
+		var mid := (2.39 + 0.44 * sin(1.61 * bay)) * (1 if bay % 2 else -1)
+		var reach := minf(3.3 + 2.41 * absf(cos(bay * 2.73)), length * 0.5 - joint - 0.42)
+		var patch := IRON.lerp(PLATE, 0.11 * (bay % 4))
+		var base := seam.translated_local(Vector3(0, 0.014, mid))
+		_sheet(asphalt, base * Vector3(0.24, 0, -1.26), base * Vector3(reach, 0, -1.14),
+			base * Vector3(reach - 0.39, 0, 1.41), base * Vector3(0.24, 0, 1.29), patch)
+		for side in [-1.0, 1.0]:
+			var z: float = 0.89 * side
+			_sheet(asphalt, base * Vector3(0.29, 0.006, z - 0.18), base * Vector3(reach + 0.15, 0.006, z - 0.123),
+				base * Vector3(reach - 0.24, 0.006, z + 0.086), base * Vector3(0.31, 0.006, z + 0.19), patch.darkened(0.28))
+		bay += 1
+		joint += pitch
+	g.fam = old
+
+
+static func worn_dash(g, at: Transform3D, i: int) -> void:
+	var c := OCHRE.lerp(CHALK, 0.13 + 0.1 * cos(i * 2.73))
+	# End chipping and a crosswise break. The clear width, repetition
+	# distance and centre of the original guidance line are unchanged.
+	var split := 0.61 * sin(i * 1.27)
+	var gap := 0.086 + 0.035 * cos(i + 0.7)
+	for side in [-1.0, 1.0]:
+		var inner: float = split + side * gap
+		var end: float = side * (1.37 + 0.11 * cos(i + side))
+		var dx: float = (inner + end) * 0.5
+		var ink := c.lerp(PLATE, 0.11 * ((i + int(side) + 1) % 4))
+		g.vbox(at.translated_local(Vector3(dx, 0, 0)), Vector3(absf(end - inner), 0.02, 0.223), ink)
+		g.vbox(at.translated_local(Vector3(dx, 0, side * 0.118)), Vector3(absf(end - inner) * 0.69, 0.017, 0.023), ink.darkened(0.09))

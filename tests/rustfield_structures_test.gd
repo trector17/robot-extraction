@@ -141,6 +141,39 @@ func _geometry() -> void:
 		g.root.free()
 
 
+func _flyover() -> void:
+	var g = _city("rustfield")
+	var xf := Transform3D(Basis(Vector3.UP, 0.73), Vector3(12, 7, -17))
+	var inverse := xf.affine_inverse()
+	var before := [g.rng.state, g.drng.state, g.fam, g.info.duplicate(true)]
+	Steel.flyover(g, xf, 110.0, 12.0)
+	var flush := true
+	var plates := 0
+	var sides := 0
+	var dash := 0
+	for i in 15:
+		Steel.worn_dash(g, xf.translated_local(Vector3(-53 + 7 * i, 0.02, 0)), i)
+	for ch in g.chunks.values():
+		flush = flush and ch.body.get_shape_owners().is_empty()
+		for v in ch.geo.to_mesh(SurfaceMats.world_vc()).get_faces():
+			var p: Vector3 = inverse * v
+			flush = flush and absf(p.x) <= 55 and absf(p.z) < 6 and p.y < 0.901
+			if absf(p.z) < 5.22:
+				flush = flush and p.y <= 0.031
+				if absf(p.z) < 0.16:
+					dash += 1
+				else:
+					plates += 1
+			else:
+				sides += 1
+		ch.body.free()
+	_check(flush and sides > 250 and plates > 250 and dash > 500,
+		"Flyover repairs follow a rotated deck, with guide paint, flush joints and plates inside the barriers")
+	_check(_size(g) < 12000 and before == [g.rng.state, g.drng.state, g.fam, g.info],
+		"Flyover detail stays in the existing batches without placement rolls or colliders")
+	g.root.free()
+
+
 func _run() -> void:
 	var previous := _layout("static_docks")
 	var current := _layout("rustfield")
@@ -153,6 +186,7 @@ func _run() -> void:
 	_check(current.marks == previous.marks and current.crates == previous.crates and current.spawns == previous.spawns
 		and current.rng == previous.rng, "Landmarks, loot, spawns and both random streams unchanged")
 	_geometry()
+	_flyover()
 	print("Rustfield raised structures failures ", failures)
 	get_tree().quit(1 if failures else 0)
 

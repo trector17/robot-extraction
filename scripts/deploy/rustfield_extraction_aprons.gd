@@ -114,5 +114,16 @@ static func pad(g, t: Transform3D, id: String, r: float) -> void:
 				_plate(g, t, x, r + 0.94 + 0.61 * j, 0.14 if port else 0.38, 0.55 if port else 0.16, 0.085, DUST if port else SOOT)
 		if id == "toll_gantry":
 			_vent(g, t, -2.32, r + 1.22, 1.18, 1.5)
-			for j in 5:
-				_plate(g, t, (j - 2) * 0.97, r + 3.73, 0.82, 0.18, 0.088, OLD_PAINT)
+			# The stop line crosses the approach lane, never the raised
+			# exit disc. Patch the approach on either side of its old hatch.
+			g.use("asphalt")
+			_plate(g, t, 0, r + 4.28, 6.16, 1.62, 0.073, CAST)
+			for side in [-1.0, 1.0]:
+				for k in 8:
+					var x: float = 1.28 * side + sin(k * 0.757) * 0.064
+					var z := r + 2.42 + k * 0.69
+					_plate(g, t, x, z, 0.63 + 0.091 * sin(k + side), 0.63, 0.079, SOOT.lerp(CAST, 0.67 * k / 7.0))
+			g.use("paint")
+			for j in 10:
+				var gap := 0.094 if j in [2, 7] else 0.026
+				_plate(g, t, (j - 4.5) * 0.599, r + 4.35, 0.59 - gap, 0.37 - gap, 0.094, DUST if j in [2, 7] else OLD_PAINT)

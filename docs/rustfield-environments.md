@@ -2,6 +2,25 @@
 
 The yard should still look like a working scrapyard when the camera turns away from the machinery. Compare the service roads, broken ground and old buildings from several angles. Keep the short approach to the equipment, driving lanes, hazards and exit prompts legible through the dust.
 
+## Phase 9 district and route review
+
+Follow the street or slope beyond the district model. For Pike Street, start at the gauge beside the pump and trace the pipes to the wall. At Scrap Hills, follow the winch lead to the anchor, check the lay of the track, then look back across the bank toward the crane. The lamps should reveal the hardware at dusk without washing out the rust.
+
+Use the same finish file and Medium settings for both builds. The two districts use eleven views apiece. Compare the main view, close approach, bare site, road, view away, approach and overhead at seed 20417. Compare the robot HUD and 19:00 views separately. At seed 4242, repeat the site and reverse views. The bare view hides the optional models so that gaps in the surroundings are easier to identify.
+
+### 45 route cameras
+
+| Area | What to check | Camera keys |
+| --- | --- | --- |
+| Buildings and streets | Trace the fan ducts, entry fittings and upstairs benches. Keep the door openings and warehouse aisle clear. | `anvileast`, `anvilupper`, `canteen`, `hab`, `habroom`, `rivet`, `union`, `wardenroom`, `vaulthangar` |
+| Banks, crane and Titan | Look for chipped sheet, disturbed soil, the path of the magnet, and a dark worn lip around the pivot in sun and shade. | `mound`, `hill`, `bonepile`, `deadman`, `rustymound`, `tinhill`, `cranecrest`, `cranelow`, `craneout`, `titan`, `titanwhole`, `titanroad` |
+| River and crossings | Follow the channels downhill, check the underside of the bridges and watch for floating rock at the edges of the road. | `ringapproach`, `rivereast`, `riversouth`, `westbank`, `riveryard`, `ironway`, `millbridge`, `milldeck`, `rustbridge`, `flyunder`, `gulchreverse`, `passroad` |
+| Exits and freight | Follow the turn from the service road, check the grate edges and stack vents, and make sure the signal stays readable. Capture `foundryon` alone. | `rustbeacon`, `portbeacon`, `relay`, `chute`, `vaultlift`, `redroof`, `hoist`, `smokestack`, `foundryon`, `portroad`, `fstack3`, `vstack2` |
+
+Redline Roof retains its original ground-level call point. The recessed fans suggest a buried deck. The tracks, vents and covers add no new interactions. The live exit selection and the positions of the rings, guards and crates still come from the raid.
+
+[Door fittings](../scripts/deploy/rustfield_entries.gd) use the free wall beside each entrance. [Crane bracing and wear](../scripts/deploy/rustfield_crane.gd) follow the boom angle. [Runoff](../scripts/deploy/rustfield_runoff.gd) follows the existing terrain. [Freight fittings](../scripts/deploy/rustfield_freight.gd) and [loading lanes](../scripts/deploy/rustfield_loading_lanes.gd) follow the actual stack and road placements. The new geometry uses the existing chunk and material system. Keep generation randomness, collision geometry and road reservations stable when changing these details.
+
 ## Phase 8 worksite checks
 
 Start with `-near`, then stand back at `-site`, remove the optional equipment at `-bare` and approach from the road. Use the chosen district finishes on both sides. Recheck where a connecting run stops in the second layout. Ground contact, broken edges and dust should do most of the work in daylight. The warning paint, signals and exit markers have to stay easy to read.
@@ -48,7 +67,7 @@ profile="$(mktemp -d)"
 export XDG_DATA_HOME="$profile/data" XDG_CONFIG_HOME="$profile/config" XDG_CACHE_HOME="$profile/cache"
 export SCRAPLINE_CAPTURE_HOME="$XDG_DATA_HOME"
 godot --headless --path . --import
-for suite in rustfield_worksites rustfield_worksite_contacts rustfield_terrain rustfield_ridges rustfield_workshops rustfield_structures rustfield_service_bays rustfield_landmark_detail
+for suite in rustfield_entries rustfield_scrap_hills rustfield_crossings rustfield_freight rustfield_worksites rustfield_worksite_contacts rustfield_terrain rustfield_ridges rustfield_workshops rustfield_structures rustfield_service_bays rustfield_landmark_detail
 do
     godot --headless --path . --audio-driver Dummy "res://tests/${suite}_test.tscn"
 done
@@ -62,10 +81,11 @@ capture_rustfield_views() {
         --quit-after 5000 res://tests/visual/rustfield_environment_shots.tscn -- \
         --dir="$profile/$directory" --gfx=medium --rustfield-palette=district "$@"
 }
-capture_rustfield_views day --take=scrap_hills-site,scrap_hills-bare,scrap_hills-away,ringapproach,cranecrest
-capture_rustfield_views robot --take=gulchpilot,scrap_hills-hud
-capture_rustfield_views alternate --seed=4242 --take=scrap_hills-second,scrap_hills-reverse
-capture_rustfield_views evening --hour=19 --take=container_port-dusk,old_foundry-dusk
+capture_rustfield_views day --take=pike_street-site,pike_street-near,pike_street-bare,pike_street-away,scrap_hills-site,scrap_hills-near,scrap_hills-bare,scrap_hills-away
+capture_rustfield_views routes --take=anvilupper,cranecrest,titanroad,ringapproach,milldeck,redroof,smokestack
+capture_rustfield_views robot --take=pike_street-hud,scrap_hills-hud
+capture_rustfield_views alternate --seed=4242 --take=pike_street-second,pike_street-reverse,scrap_hills-second,scrap_hills-reverse
+capture_rustfield_views evening --hour=19 --take=pike_street-dusk,scrap_hills-dusk
 capture_rustfield_views beacon --take=foundryon
 ```
 

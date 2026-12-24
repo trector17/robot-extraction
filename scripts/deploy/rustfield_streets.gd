@@ -25,6 +25,11 @@ static func industrial(districts: Array, a: Vector3, b: Vector3) -> bool:
 
 static func build(gen, streets: Array) -> void:
 	var cells := {}
+	var water_district := Rect2()
+	for district in gen.districts:
+		if district.get("name", "") == "Pike Street":
+			water_district = district.rect
+			break
 	for street in streets:
 		var a: Vector3 = street.a
 		var b: Vector3 = street.b
@@ -33,6 +38,12 @@ static func build(gen, streets: Array) -> void:
 			continue
 		var along := (b - a).normalized()
 		var right := Vector3(-along.z, 0, along.x)
+		if not street.winding and water_district.has_point(Vector2(a.x + b.x, a.z + b.z) * 0.5):
+			# Crossing road decks can share a height. Stagger their dust by
+			# a millimetre within the 4 mm gap between road layers.
+			var level: float = street.top + (0.0015 if absf(along.x) < 0.5 else 0.0025)
+			var frame := Transform3D(Basis(along, Vector3.UP, right), a + Vector3.UP * level)
+			_pike_wear(gen.road_geo.use("asphalt"), frame, length, street.half)
 		for sign_x in [-1.0, 1.0]:
 			var edge := Transform3D(Basis(along * sign_x, Vector3.UP, right * sign_x),
 				(a if sign_x > 0 else b) + right * (sign_x * street.half))
@@ -72,6 +83,46 @@ static func build(gen, streets: Array) -> void:
 		item.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		item.mesh = _mesh(cells[key])
 		gen.root.add_child(item)
+
+
+# The municipal streets carry dusty residue on either side of worn wheel
+# paths. Blend into the original asphalt at each edge and stop short of
+# the white paint. Crossing paint remains above this surface.
+static func _pike_wear(g, road: Transform3D, length: float, half: float) -> void:
+	const ASPHALT := Color(0.23, 0.23, 0.24)
+	const ACROSS := [0.09, 0.19, 0.258, 0.312, 0.447, 0.597, 0.677, 0.745, 0.837]
+	const DUST_LOAD := [0.0, 0.46, -0.69, 0.38, 0.67, 0.32, -0.82, 0.42, 0.0]
+	var count := maxi(3, ceili(length / 7.5))
+	for lane in 2:
+		var previous := PackedVector3Array()
+		var ink := PackedColorArray()
+		var phase := road.origin.x + road.origin.z
+		for i in count + 1:
+			var row := PackedVector3Array()
+			var tints := PackedColorArray()
+			var x := length * i / count
+			var a := x * 0.26 + phase
+			var drift := 0.134 * sin(a * 0.53) + 0.049 * sin(a * 1.9)
+			var amount := 0.68 + 0.27 * cos(a * 0.76) + 0.05 * sin(a * 3.7)
+			if i == 0 or i == count:
+				amount = 0.0
+			for j in ACROSS.size():
+				var z: float = half * ACROSS[j] + drift + 0.041 * sin(a + j * 2.59)
+				var scrub: float = amount * DUST_LOAD[j]
+				row.append(road * Vector3(x, 0, z))
+				tints.append(ASPHALT.lerp(DUST if scrub >= 0 else TAR, absf(scrub)))
+			if i:
+				for j in ACROSS.size() - 1:
+					g._tri(previous[j], row[j], row[j + 1], Vector3.UP, ink[j])
+					g.c[-2] = tints[j]
+					g.c[-1] = tints[j + 1]
+					g._tri(previous[j], row[j + 1], previous[j + 1], Vector3.UP, ink[j])
+					g.c[-2] = tints[j + 1]
+					g.c[-1] = ink[j + 1]
+			previous = row
+			ink = tints
+		# Trace the opposite lane in its own direction of travel.
+		road = road.translated_local(Vector3.RIGHT * length).rotated_local(Vector3.UP, PI)
 
 
 static func _mesh(sections: Array) -> ArrayMesh:

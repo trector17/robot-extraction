@@ -188,6 +188,11 @@ static func mound(g, centre: Vector3, span: float, y: float, height: float, tier
 			var toe := (2.46 if tier == 0 else 0.81) * rng.randf_range(0.71, 1.0)
 			m.use("corrugated" if k % 2 else "steel")
 			_slump(m, t, x, toe, rng)
+			if k % 4 == 1 and absf(x) < half - 3.14:
+				# A torn chassis rail and a smaller buckled strap span several
+				# layers. Keep the upper return outside the walkable deck.
+				m.use("steel")
+				_crumple(m, t, x, toe, height, tier + k)
 			if (k + tier) % 4 == 0:
 				# A sawn pipe caught in a compressed seam.
 				var pipe := t.translated_local(Vector3(x, 1.28 + 0.68 * (k % 3), toe * 0.31))
@@ -195,6 +200,28 @@ static func mound(g, centre: Vector3, span: float, y: float, height: float, tier
 				m.cyl(pipe, 0.383, 0.338, toe * 0.76, IRON, 10)
 				m.cyl(pipe.translated_local(Vector3.UP * (toe * 0.38 + 0.031)), 0.37, 0.37, 0.084, RED, 10)
 				m.cyl(pipe.translated_local(Vector3.UP * (toe * 0.38 + 0.063)), 0.279, 0.279, 0.037, SEAM, 10)
+
+
+static func _crumple(m, t: Transform3D, x: float, depth: float, height: float, phase: int) -> void:
+	var side := 1.0 if phase % 3 == 0 else -1.0
+	var size := 1.28 + 0.52 * sin(phase * 3.1)
+	for band in 2:
+		var last := PackedVector3Array()
+		for i in 6:
+			var u := i / 5.0
+			var center := x + (u - 0.5) * 4.7
+			var z := depth * (0.68 - u * 0.14 + 0.13 * cos(1.83 * i + phase))
+			var y := height * (0.76 - band * 0.21) + size * side * (u - 0.44)
+			y += 0.36 * sin(5.07 * u + phase) + 0.126 * cos(i * 3.1)
+			var row := PackedVector3Array([t * Vector3(center, minf(y - 0.221, height - 0.075), -0.028),
+				t * Vector3(center, y - 0.185, z), t * Vector3(center, y + 0.125, z + 0.083),
+				t * Vector3(center, y + 0.17, z - 0.122),
+				t * Vector3(center, minf(y + 0.057, height - 0.03), -0.018)])
+			if i:
+				var tint := [SEAM, IRON.lerp(RED, 0.47) if band else PLATE, OCHRE if band else CHALK, IRON]
+				for j in 4:
+					_sheet(m, last[j], last[j + 1], row[j + 1], row[j], tint[j])
+			last = row
 
 
 # Uneven seams, a buckled central fold and torn returns. Each torn
@@ -209,27 +236,37 @@ static func _fold(m, t: Transform3D, start: float, end: float, layer: int, depth
 	var back := Vector3.ZERO
 	var tier := layer / 5.0
 	var reach := depth * (1.0 - tier * 0.65)
-	var tilt := rng.randf_range(-0.35, 0.35)
+	var tilt := rng.randf_range(-0.686, 0.686)
+	# Slump the stack as a whole, then offset individual crushed ends.
+	var phase := t.basis.z.x * 2.16 + t.basis.z.z * 4.31 + t.origin.y * 0.85
+	var slip := sin(1.03 * start + phase + layer * 1.17)
 	for i in n + 1:
 		var u := float(i) / n
 		var x := lerpf(start, end, u)
-		var shift := tilt * (u - 0.5) + rng.randf_range(-0.092, 0.092)
-		var a := 0.007 if layer == 0 else height * tier + shift
-		var b := height * (tier + 0.2) + shift - rng.randf_range(0.019, 0.084)
+		var sag := 0.392 * sin(0.449 * x + phase) + 0.31 * cos(0.706 * x + 1.433 * phase)
+		var shift := tilt * (u - 0.5) + rng.randf_range(-0.146, 0.146) + 0.112 * slip
+		shift += sag * sin(PI * tier)
+		var a := 0.007 if layer == 0 else clampf(height * tier + shift, 0.025, height - 0.37)
+		var b := clampf(height * (tier + 0.23) + shift - rng.randf_range(0.026, 0.097), a + 0.246, height - 0.045)
 		if layer == 4:
-			# Only the *outside* of the crest rises above the deck.
-			b = height if depth < 0.38 else height + rng.randf_range(-0.08, 0.42)
+			# Only the outside of the crest rises above the deck.
+			var crest := maxf(-0.091, 0.27 + 1.08 * sag + 0.257 * slip + shift * 0.57)
+			b = height if depth < 0.38 else height + crest + rng.randf_range(-0.093, 0.18)
 		var z := maxf(0.228, reach * rng.randf_range(0.62, 1.0))
+		if depth >= 0.38:
+			z *= 1.16 + 0.51 * slip + 0.18 * sin(u * 3.19 + phase)
+			z = maxf(z, 0.21)
 		var next_bottom := t * Vector3(x, a, z * 0.87)
 		var next_mid := t * Vector3(x, lerpf(a, b, rng.randf_range(0.32, 0.8)), z + rng.randf_range(-0.048, 0.065))
-		var next_top := t * Vector3(x, b, z * rng.randf_range(0.54, 0.93))
+		var skew := 0.218 * sin(3.51 * layer + start) * sin(PI * u)
+		var next_top := t * Vector3(x + skew, b, z * rng.randf_range(0.63, 1.03))
 		var next_back := t * Vector3(x, minf(b - 0.029, height - 0.052), 0.042 if b > height else -0.026)
 		var next_base := t * Vector3(x, a + 0.025, -0.046)
 		if i == 0:
 			_sheet(m, next_bottom, next_base, next_back, next_mid, SEAM)
 			_tri(m, next_mid, next_back, next_top, SEAM)
 		else:
-			var tone := colour.darkened(rng.randf_range(0.0, 0.14))
+			var tone := colour.lerp(CHALK, 0.15).darkened(rng.randf_range(0.0, 0.14))
 			_sheet(m, bottom, mid, next_mid, next_bottom, tone.darkened(0.21))
 			_sheet(m, mid, top, next_top, next_mid, tone)
 			_sheet(m, bottom, next_bottom, next_base, base, SEAM)
@@ -253,7 +290,7 @@ static func _slump(m, t: Transform3D, x: float, depth: float, rng: RandomNumberG
 		var width := rng.randf_range(0.33, 1.05)
 		var p := x + (i - 1.0) * 0.58
 		var d := depth * rng.randf_range(0.7, 1.08)
-		var h := rng.randf_range(0.92, 2.19)
+		var h := rng.randf_range(0.93, 3.37)
 		var a := t * Vector3(p - width, h, -0.02)
 		var b := t * Vector3(p + width, h * 0.77, -0.02)
 		var c := t * Vector3(p + width * 0.37, h * 0.39, d * 0.77)
@@ -357,6 +394,72 @@ static func flyover(g, top: Transform3D, length: float, width: float) -> void:
 		bay += 1
 		joint += pitch
 	g.fam = old
+
+
+static func _wash(wall, a: Vector3, b: Vector3, c: Vector3, d: Vector3, low: Color, high: Color) -> void:
+	_tri(wall, a, b, c, low)
+	wall.c[-2] = high
+	wall.c[-1] = high
+	_tri(wall, a, c, d, low)
+	wall.c[-2] = high
+
+
+## Face +Z points away from the concrete. Reuse the wall's original
+## material and tint so the ends of the streaks fade into the surface.
+static func water_marks(g, face: Transform3D, width: float, height: float, tint: Color) -> void:
+	var wall = g.geo(face.origin)
+	var steps := ceili(width / 0.19)
+	var last := []
+	var phase := face.origin.x + 0.32 * face.origin.z
+	var wet := tint.lerp(SEAM, 0.64)
+	var mineral := tint.lerp(CHALK, 0.58)
+	for i in steps + 1:
+		var x := (float(i) / steps - 0.5) * width
+		var r := 0.018 * sin(i * 2.43 + phase) + 0.039 * cos(phase - i * 0.53)
+		var h := 0.34 + r
+		var row := [face * Vector3(x, 0.006, 0.012), face * Vector3(x, h - 0.082, 0.012),
+			face * Vector3(x, h, 0.012), face * Vector3(x, h + 0.11 + r * 0.71, 0.012)]
+		if i > 0:
+			_wash(wall, last[0], last[1], row[1], row[0], wet, tint.darkened(0.27))
+			_wash(wall, last[1], last[2], row[2], row[1], tint.darkened(0.27), mineral)
+			_wash(wall, last[2], last[3], row[3], row[2], mineral, tint)
+		last = row
+	# A few closely spaced stains collect beneath the expansion joints.
+	for j in ceili(width * 0.47):
+		var x := width * (0.36 * sin(phase + j * 2.7))
+		for i in 5:
+			var shade := tint.lerp(wet, 0.47 if i % 2 else 0.84)
+			var dx := x + 0.114 * (i - 2)
+			var w := 0.047 + 0.009 * sin(i + phase)
+			var bottom := height * (0.61 + 0.28 * sin(phase * 1.26 + i * 3.49 + j))
+			var p := face * Vector3(dx, height, 0.007)
+			var q := face * Vector3(dx + 0.053 * cos(phase + j), height - bottom, 0.007)
+			var span := face.basis.x * w
+			_wash(wall, q - span * 0.64, p - span, p + span, q + span * 0.68, tint, shade)
+	# Shallow cap repairs with an irregular dark joint. The lower flash is
+	# the scoured edge of the formwork, visible even beneath the deck.
+	_paint(wall, face, Vector3(0, height - 0.079, 0.016), width, 0.134, Color("97866c"))
+	_paint(wall, face, Vector3(0, height - 0.16, 0.017), width, 0.031, SEAM)
+	var repairs := maxi(1, floori(width / 2.6))
+	for i in repairs:
+		var x := width * ((i + 0.5) / repairs - 0.5)
+		var h := minf(height * 0.39, 0.65)
+		var plate := face.translated_local(Vector3(x, height - 0.17 - h * 0.5, 0.018))
+		_box(wall, plate, Vector3(0, 0, 0), Vector3(0.19, h, 0.06), IRON)
+		for s in [-1, 1]:
+			_bolt(wall, plate, Vector3(0, s * h * 0.36, 0.033), 0.052)
+		_paint(wall, plate, Vector3(0.15, 0.026, 0.002), 0.054, h * 0.87, RED.darkened(0.19))
+
+
+static func flyover_pier(g, foot: Transform3D, height: float, tint: Color) -> void:
+	# The existing cap hides the highest 60 cm of the cast pier.
+	if height < 1.9:
+		return
+	for i in 4:
+		var face := Transform3D(foot.basis * Basis(Vector3.UP, PI * 0.5 * i), foot.origin)
+		var span := 2.2 if i % 2 == 0 else 7.0
+		var depth := 3.5 if i % 2 == 0 else 1.1
+		water_marks(g, face.translated_local(Vector3.BACK * depth), span, height - 0.6, tint)
 
 
 static func worn_dash(g, at: Transform3D, i: int) -> void:

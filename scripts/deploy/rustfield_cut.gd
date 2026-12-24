@@ -110,18 +110,118 @@ static func dress(g, frame: Transform3D, length: float, width: float, service: b
 			var x := (i - 3) * length / 7.0
 			var strip := frame.translated_local(Vector3(x, 0.043, side * (edge - 0.22)))
 			g.vbox(strip, Vector3(length / 7.0 - 0.04, 0.069, 0.44), CAST if i % 3 else STAIN)
-		if not service:
-			continue
-		g.fam = "dirt"
-		for i in 11:
-			var x := (i - 5) * length / 10.0
-			var track := frame.translated_local(Vector3(x, 0.06, side * (1.53 + 0.058 * cos(i * 1.79))))
-			var worn := STAIN.lerp(EARTH, 0.41 + 0.24 * sin(i * 1.73))
-			g.vbox(track, Vector3(length / 10.0 - 0.02, 0.029, 0.88 + 0.11 * sin(i * 1.1)), worn)
-			if (i == 3 and side < 0) or (i == 8 and side > 0):
-				g.fam = "concrete"
-				var patch := track.translated_local(Vector3(0.28, 0.009, side * 0.45))
-				patch.basis *= Basis(Vector3.UP, 0.11 * side)
-				g.vbox(patch, Vector3(1.87, 0.035, 1.19), CAST)
-				g.fam = "dirt"
+		if service:
+			_wheel_track(g, frame, end, side)
 	g.fam = previous
+
+
+## The service lane has a dirt top between 45 and 65 mm above the slab.
+## Two ruts arc from the landing, crossing the weathered concrete shoulders
+## but running below the exposed steel joints. The asphalt deck keeps its paint.
+static func _wheel_track(g, frame: Transform3D, end: float, side: float) -> void:
+	g.fam = "dirt"
+	var soil = g.geo(frame.origin)
+	var length := end + 7.0
+	var steps := ceili(length / 0.21)
+	var last := []
+	var wet := Color("302720")
+	for i in steps + 1:
+		var x := length * (2.0 * i / steps - 1.0)
+		var turn := 0.24 * sin(0.22 * x - 0.42) + 0.006 * x
+		var z := 1.46 * side + turn
+		var fade := smoothstep(0.0, 4.8, length - absf(x))
+		var noise := sin(2.77 * i + side) * 0.071 + sin(i * 0.68) * 0.04
+		var row := []
+		for dz in [-0.49 + noise, -0.32 + noise * 0.51, -0.21 + noise * 0.36,
+				0.22 - noise * 0.29, 0.30 + noise * 0.32, 0.45 - noise]:
+			row.append(frame * Vector3(x, 0.079, z + dz * (0.21 + 0.79 * fade)))
+		if i > 0:
+			var tone := wet.lerp(EARTH, 0.28 + noise + 0.14 * sin(i * 0.52))
+			var lip := LIP.lerp(EARTH, 0.43 - 0.31 * cos(i))
+			var colors := [lip, STAIN, tone, STAIN.darkened(0.22), lip]
+			for j in 5:
+				var tint := EARTH.lerp(colors[j], fade)
+				Spoil._sheet(soil, last[j], row[j], row[j + 1], last[j + 1], tint)
+			# Short tread bars wear out at different rates on the two tires.
+			if fade > 0.46 and sin(i * 0.36 + side) > -0.63:
+				for s in [-1.0, 1.0]:
+					var bar := Vector3(x - 0.32, 0.084, z + s * 0.021)
+					var outer := bar + Vector3(0.091, 0, s * (0.19 + noise * 0.49))
+					var step := Vector3.RIGHT * (0.128 + noise * 0.44)
+					var a := frame * (bar if s > 0 else outer)
+					var b := frame * (outer if s > 0 else bar)
+					Spoil._sheet(soil, a, a + frame.basis * step, b + frame.basis * step * 0.78, b, wet.darkened(0.26))
+		last = row
+
+
+## Only dress the rocks in Rust Gulch. Other low ground keeps its
+## original cover even where it drops to the same elevation.
+static func in_gulch(g, center: Vector3) -> bool:
+	var flat := Vector3(center.x, 0, center.z)
+	for canyon in g.info.get("canyons", []):
+		if canyon["name"] != "Rust Gulch":
+			continue
+		var path: Array = canyon["points"]
+		var reach: float = canyon["width"] * 0.5 + 2.0
+		for i in range(1, path.size()):
+			var foot := Geometry3D.get_closest_point_to_segment(flat, path[i - 1], path[i])
+			if foot.distance_squared_to(flat) < reach * reach:
+				return true
+	return false
+
+
+## Retain the footprint and lean of the original solid. The downhill
+## edge of a tilted rock must still reach the finished canyon floor.
+static func split_rock(g, t: Transform3D, size: Vector3, col: Color) -> void:
+	var mesh = g.geo(t.origin)
+	var corners := [Vector2(-0.50, -0.23), Vector2(-0.32, -0.50), Vector2(0.11, -0.44),
+		Vector2(0.38, -0.49), Vector2(0.51, -0.34), Vector2(0.46, -0.08),
+		Vector2(0.49, 0.24), Vector2(0.31, 0.49), Vector2(0.02, 0.44),
+		Vector2(-0.36, 0.52), Vector2(-0.50, 0.28), Vector2(-0.46, 0.05)]
+	var crown := t * (Vector3(-0.12, 0.52, 0.18) * size)
+	var base := t * (Vector3.DOWN * 0.76 * size)
+	# A single buried plane keeps the bottom faces below sharp grade
+	# changes, including where the rim crosses the terrain grid diagonally.
+	var bottom := minf(base.y, g.ground_y(base) - 0.23)
+	for corner in corners:
+		var p := t * (Vector3(corner.x, -0.62, corner.y) * size)
+		bottom = minf(bottom, g.ground_y(p) - 0.23)
+	base.y = bottom
+	var last := []
+	for i in corners.size() + 1:
+		var k := i % corners.size()
+		var edge := Vector3(corners[k].x, 0, corners[k].y)
+		var r := sin(t.origin.z + 1.76 * k)
+		var fault := 0.057 + 0.172 * r
+		var foot := t * ((edge * (0.92 - 0.11 * r) - Vector3.UP * 0.62) * size)
+		foot.y = bottom
+		var row := [foot,
+			t * ((edge * (1.03 + 0.083 * cos(k * 3.23)) - Vector3.UP * (0.26 + 0.051 * r)) * size),
+			t * ((edge + Vector3.UP * fault) * size),
+			t * ((edge * 0.89 + Vector3.UP * (fault + 0.045)) * size),
+			t * ((edge * (0.78 + r * 0.17) + Vector3.UP * (0.39 - r * 0.081)) * size)]
+		if i:
+			var tone := col.lerp(Spoil.SHALE, 0.33 + r * 0.23)
+			Spoil._face(mesh, base, row[0], last[0], STAIN)
+			Spoil._sheet(mesh, last[0], row[0], row[1], last[1], tone.darkened(0.24))
+			Spoil._sheet(mesh, last[1], row[1], row[2], last[2], tone.darkened(0.12 + 0.12 * r))
+			Spoil._sheet(mesh, last[2], row[2], row[3], last[3], tone.lerp(Spoil.DUST, 0.53))
+			Spoil._sheet(mesh, last[3], row[3], row[4], last[4], tone)
+			Spoil._face(mesh, crown, last[4], row[4], tone.lightened(0.07))
+		last = row
+	# Broken plates lean against the original solid. Only shallow flakes
+	# scatter beyond the base where the canyon floor is open.
+	for i in 26:
+		var angle := 2.398 * i + t.origin.x
+		var dir := Vector3.RIGHT.rotated(Vector3.UP, angle)
+		var p := t.origin + dir * (size.z * 0.45 + (0.05 if i < 4 else 0.47 + 1.06 * absf(cos(i))))
+		if TerrainRelief.is_hole(g.info, p) or g.in_keep(p, 0.7):
+			continue
+		var seat := Spoil._on_grade(g, p, dir)
+		if absf(seat.origin.y - g.ground_y(t.origin)) > 1.4:
+			continue
+		if i < 4:
+			Spoil.shale(g, seat, Vector3(1.48, 1.03, 1.18), Spoil.SHALE, cos(angle))
+		else:
+			var r := 0.24 + 0.13 * sin(i * 3.78)
+			Spoil.grit(g, seat, Vector3(1.86, 0.76, 1.14) * r, col.lerp(Spoil.DUST, 0.41))

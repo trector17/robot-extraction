@@ -4,7 +4,7 @@ extends Node3D
 ## working surface. The light fades with daylight and has no gameplay effect.
 const UNITS := {
 	"rust_town": Vector2(1.67, 2.19), "container_port": Vector2(-1.71, 2.91),
-	"scrap_hills": Vector2(-1.67, 2.33), "old_foundry": Vector2(-0.58, 2.57),
+	"scrap_hills": Vector2(-2.23, 1.74), "old_foundry": Vector2(-0.58, 2.57),
 	"pike_street": Vector2(1.81, 1.91), "vault_works": Vector2(1.96, 2.27),
 	"redline_row": Vector2(-1.71, 2.44), "crusher_heap": Vector2(1.71, 2.42),
 }
@@ -19,6 +19,7 @@ const LOADING_LAMPS := {
 # Only change the pattern of the existing lights. Keep yard, route and
 # street light counts independent of the optional equipment.
 const AIMS := {
+	"pike_street": Vector3(-1.86, 1.49, 0.31),
 	"container_port": Vector3(2.19, 1.04, 0.64),
 	"old_foundry": Vector3(2.19, 1.04, 0.64),
 	"scrap_hills": Vector3(2.32, 0.75, 0.89),
@@ -80,6 +81,12 @@ func install(aprons: Node3D, sites: Dictionary, sky: Weather) -> void:
 		item.mesh = shell
 		item.name = id
 		item.transform = sites[id].frame * Transform3D(Basis.looking_at(dir), mark)
+		if id == "scrap_hills":
+			# A cross beam on the left bollard reaches over the rail.
+			# Its lens faces the far motor, the other light grazes the shoe.
+			mark.y = 1.326
+			var tilt := Basis.looking_at(AIMS[id] - mark) * Basis(Vector3.RIGHT, -PI * 0.5)
+			item.transform = sites[id].frame * Transform3D(tilt, mark)
 		item.set_meta("no_auto_surface", true)
 		item.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		item.visibility_range_end = 43.0
@@ -147,7 +154,9 @@ func _loading_post() -> ArrayMesh:
 func _wash(frame: Transform3D, id: String, lens: Mesh, cap: Mesh, bollard: Mesh) -> void:
 	var broad := LOADING_LAMPS.has(id)
 	var point := Vector3(-2.63, 1.209, 1.68)
-	if id in ["crusher_heap", "scrap_hills"]:
+	if id == "scrap_hills":
+		point = Vector3(2.32, 1.209, 2.73)
+	elif id == "crusher_heap":
 		point = Vector3(-2.23, 1.209, 1.74)
 	elif broad:
 		point = LOADING_LAMPS[id]
@@ -161,7 +170,11 @@ func _wash(frame: Transform3D, id: String, lens: Mesh, cap: Mesh, bollard: Mesh)
 	var wide := AIMS.has(id)
 	pool.omni_range = 11.4 if wide else 8.1
 	pool.omni_attenuation = 0.86 if wide else 1.34
-	_track(pool, 1.85 if broad else 1.29)
+	if id == "scrap_hills":
+		pool.omni_attenuation = 0.68
+		_track(pool, 1.96)
+	else:
+		_track(pool, 1.85 if broad else 1.29)
 	if wide:
 		pool.light_specular = 0.025
 

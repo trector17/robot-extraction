@@ -283,3 +283,16 @@ static func loose_tire(g, t: Transform3D) -> void:
 				g._tri(last[j], ring[j], ring[k], n, ink)
 				g._tri(last[j], ring[k], last[k], n, ink)
 		last = ring
+
+
+## Low walls on the edge of the flyover catch the same run-off as its
+## supports. Keep the treatment attached to the rolled cover on any seed.
+static func retaining_wall(g, wall: Transform3D, length: float, tint: Color) -> void:
+	for deck in g.info.get("decks", []):
+		if deck["kind"] != "overpass" or is_nan(LevelFeatures._deck_y(deck, wall.origin, 3.2)):
+			continue
+		for angle in [0.0, PI]:
+			var side := Transform3D(wall.basis * Basis(Vector3.UP, angle), wall.origin)
+			var face := side.translated_local(Vector3(0, -0.8, 0.3))
+			preload("res://scripts/deploy/rustfield_structures.gd").water_marks(g, face, length, 1.6, tint)
+		return

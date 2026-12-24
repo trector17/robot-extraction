@@ -25,6 +25,9 @@ static func build(parent: Node3D, id: String, rig: Dictionary, strips := PackedV
 		_drain(g, -2.58, 0.80, 3.5)
 	else:
 		for s in [-1.0, 1.0]:
+			# The left Pike lamp guards the permanent pit.
+			if id == "pike_street" and s < 0:
+				continue
 			var foot := Vector3(s * 2.63, 0, 1.68)
 			if id == "redline_row" and s > 0:
 				foot = Vector3(1.23, 0.166, 1.68)  # left curb of the old stop lane
@@ -69,6 +72,10 @@ static func aprons(world: Node3D, sites: Dictionary, info := {}, layouts := {}) 
 				_bunker(g)
 			"redline_row":
 				_inspection(g)
+		if id == "scrap_hills":
+			# The two lamp posts belong to the permanent bed.
+			_post(g, Vector3(-2.23, 0, 1.74), AMBER)
+			_post(g, Vector3(2.32, 0, 2.73), AMBER)
 		if layouts.has(id):
 			Works.permanent(g, id, sites[id], layouts[id], info, strips)
 		var item := g.commit(root, func(f: String) -> Material: return SurfaceMats.family(f, false), id)
@@ -263,13 +270,15 @@ static func _conduits(g) -> void:
 
 
 static func _main(g) -> void:
-	g.use("steel")
+	g.use("paint")
 	for z in [-0.75, 0.112]:
 		var p := Vector3(-3.48, 0.81, z)
-		_pipe(g, p - Vector3.UP * 0.81, p, 0.185, IRON)
-		_pipe(g, p, p + Vector3.RIGHT, 0.187, IRON)
+		_pipe(g, p - Vector3.UP * 0.81, p, 0.185, Color("89765b"))
+		_pipe(g, p, p + Vector3.RIGHT, 0.187, Color("7e8677"))
 		for i in [0.25, 0.82]:
-			_pipe(g, p + Vector3.RIGHT * i, p + Vector3.RIGHT * (i + 0.094), 0.258, RUST)
+			var base: Vector3 = p + Vector3.RIGHT * i
+			_pipe(g, base, base + Vector3.RIGHT * 0.094, 0.258, Color("ac5935"))
+			_pipe(g, base, base + Vector3.RIGHT * 0.029, 0.268, CREAM)
 
 
 # A ground-level lid with rim, recessed pull slots and mismatched
@@ -309,6 +318,7 @@ static func _cable_trench(g) -> void:
 # its opening never creates a hole in the navigation or physics floor.
 static func _valve_chamber(g) -> void:
 	var stone := CONCRETE.lerp(CREAM, 0.57)
+	_post(g, Vector3(-2.63, 0, 1.68), AMBER)
 	g.use("steel")
 	_box(g, Vector3(-3.54, 0.013, -0.152), Vector3(1.947, 0.016, 3.695), COAL.darkened(0.48))
 	g.use("concrete")
@@ -318,20 +328,26 @@ static func _valve_chamber(g) -> void:
 	for z in [-1.807, 1.586]:
 		_box(g, Vector3(-3.586, 0.154, z), Vector3(1.442, 0.318, 0.248), stone.darkened(0.147))
 	_main(g)
-	g.use("steel")
+	g.use("paint")
 	for z in [-0.75, 0.112]:
 		var p := Vector3(-3.48, 0.81, z)
-		_pipe(g, p - Vector3.UP * 0.46, p - Vector3.UP * 0.337, 0.257, RUST)
-		_pipe(g, p - Vector3.RIGHT * 0.1, p + Vector3.RIGHT * 0.107, 0.256, IRON)
-		_pipe(g, p, p + Vector3.UP * 0.416, 0.079, COAL)
+		_pipe(g, p - Vector3.UP * 0.46, p - Vector3.UP * 0.337, 0.257, Color("ba7648"))
+		_pipe(g, p - Vector3.RIGHT * 0.1, p + Vector3.RIGHT * 0.107, 0.256, CREAM)
+		_pipe(g, p, p + Vector3.UP * 0.416, 0.079, IRON)
+		_pipe(g, p + Vector3.UP * 0.223, p + Vector3.UP * 0.301, 0.143, Color("d1b57c"))
 		var hub := p + Vector3.UP * 0.46
 		for i in 12:
 			var a := Basis(Vector3.UP, TAU * i / 12) * Vector3.RIGHT * 0.285
 			var b := Basis(Vector3.UP, TAU * (i + 1) / 12) * Vector3.RIGHT * 0.285
-			_pipe(g, hub + a, hub + b, 0.034, CRIMSON)
+			_pipe(g, hub + a, hub + b, 0.043, Color("b45131") if i % 5 else CREAM)
 			if i % 3 == 0:
-				_pipe(g, hub, hub + a, 0.024, RUST)
-		_pipe(g, hub - Vector3.UP * 0.075, hub + Vector3.UP * 0.077, 0.086, IRON)
+				_pipe(g, hub, hub + a, 0.024, AMBER)
+		_pipe(g, hub - Vector3.UP * 0.075, hub + Vector3.UP * 0.077, 0.086, CREAM)
+	# Short takeoff from the high line to the sight tube, below the wheel.
+	var lead := Vector3(-4.377, 0.81, 0.622)
+	_pipe(g, lead, Vector3(-3.49, 0.81, 0.112), 0.073, Color("b48754"))
+	_pipe(g, lead, lead + Vector3.UP * 0.491, 0.093, CREAM)
+	g.use("steel")
 	for i in 7:
 		_box(g, Vector3(-3.582, 0.245, 0.547 + 0.133 * i), Vector3(1.44, 0.098, 0.067), IRON)
 	# Flush interceptor with a branch down the curb cut. The worn
@@ -436,7 +452,8 @@ static func _rails(g, red: bool) -> void:
 	g.use("paint")
 	for i in range(-4, 5):
 		_box(g, Vector3(i * 0.31, 0.022, 2.57), Vector3(0.19, 0.022, 0.31), AMBER if i % 2 else COAL)
-	_post(g, Vector3(-2.23, 0, 1.74), CRIMSON if red else AMBER)
+	if red:
+		_post(g, Vector3(-2.23, 0, 1.74), CRIMSON)
 
 
 # Reuse one mesh per type across all the generated landmarks, including

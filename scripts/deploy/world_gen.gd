@@ -19,6 +19,7 @@ const Roadside := preload("res://scripts/deploy/rustfield_roadside.gd")
 const Ridges := preload("res://scripts/deploy/rustfield_ridges.gd")
 const Streets := preload("res://scripts/deploy/rustfield_streets.gd")
 const Workshops := preload("res://scripts/deploy/rustfield_workshops.gd")
+const Freight := preload("res://scripts/deploy/rustfield_freight.gd")
 const RustfieldPort := preload("res://scripts/deploy/rustfield_port.gd")
 const CELL := 2.0          # placement grid resolution (m)
 const CHUNK := 80.0        # mesh / body chunk size (m)
@@ -311,6 +312,7 @@ class _Gen:
 	var fam := "concrete"   # material family for sbox/vbox/vcyl/geo() (SurfaceMats.FAMILIES)
 	var road_geo := _Geo.new()
 	var road_count := 0
+	var apron_heights := PackedFloat32Array()
 	var street_edges: Array = []
 	var street_lamps := PackedVector3Array()
 	var building_index := 0
@@ -753,10 +755,13 @@ class _Gen:
 			col = col.lerp(RED_TINT, 0.15)
 		var d := b - a
 		var L := d.length()
+		var y := 0.02 + float(road_count % 6) * 0.004
+		if map_id == "rustfield":
+			# Match info.roads even when a short stub has no road mesh.
+			apron_heights.append(y + 0.025 if L >= 0.5 else 0.0)
 		if L < 0.5:
 			return
 		var ang := atan2(-d.z, d.x)
-		var y := 0.02 + float(road_count % 6) * 0.004
 		road_count += 1
 		if map_id == "rustfield" and (kind == "street" or (kind == "asphalt" and Streets.industrial(districts, a, b))):
 			street_edges.append({"a": a, "b": b, "half": w * 0.5, "top": y + 0.025, "winding": kind != "street"})
@@ -1998,6 +2003,8 @@ class _Gen:
 			vbox(t, Vector3(L, 2.6, 2.44), col)
 			if port:
 				port.add_door(t, L)
+				if i == 0:
+					Freight.port(self, t, L)
 			# ribs and end frames
 			var bs := t.basis
 			for k in [-1.0, 1.0]:
@@ -2246,6 +2253,7 @@ class _Gen:
 		vcyl(xf(hook + Vector3(0, hy - 0.3, 0)), 1.6, 1.6, 0.6, Color(0.2, 0.2, 0.22), 12)
 		if map_id == "rustfield":
 			Roadside.crane(geo(p), p, hook, hy, idx)
+			preload("res://scripts/deploy/rustfield_spoil.gd").crane(self, p, hook, H, hy)
 		gbox(xf(p + Vector3(0, H + 4.0, 0)), Vector3(0.4, 0.4, 0.4), Color(1.0, 0.1, 0.05))
 		gbox(xf(p + fwd * (jl - 8.5) + Vector3(0, H + 1.7, 0)), Vector3(0.35, 0.35, 0.35), Color(1.0, 0.1, 0.05))
 		mark_rect(p.x, p.z, 2.5, 2.5, SOLID)
@@ -2260,12 +2268,15 @@ class _Gen:
 			_factory_fill(d)
 			return
 		var stacks := 0
+		var vault_stacks := PackedVector3Array()
 		for attempt in 120:
 			if stacks >= 3:
 				break
 			var p := _rand_in(r, 10)
 			if rect_ok(p.x, p.z, 4.5, 4.5):
 				_smokestack(p, d, stacks)
+				if map_id == "rustfield" and d.name == "Vault Works":
+					vault_stacks.append(p)
 				stacks += 1
 		# one big solid foundry hall (non-enterable) as a district landmark
 		for attempt in 40:
@@ -2294,6 +2305,8 @@ class _Gen:
 				obstacle(p, hw)
 				landmark(String(d["name"]) + " Hall", p)
 				break
+		if vault_stacks.size() > 1:
+			Freight.connect_stacks(self, vault_stacks, Vector3(r.get_center().x, 0, r.get_center().y))
 
 	func _factory_fill(d: Dictionary) -> void:
 		var r: Rect2 = d["rect"]
@@ -2355,6 +2368,7 @@ class _Gen:
 		mark_rect(p.x, p.z, 4.0, 4.0, SOLID)
 		if map_id == "rustfield" and d.name in ["Old Foundry", "Vault Works"]:
 			Workshops.stack(geo(p), p, d.name == "Vault Works")
+			Freight.cleanout(geo(p), p, d.name == "Vault Works")
 		obstacle(p, 3.6)
 		landmark(String(d["name"]) + (" Smokestack" if idx == 0 else " Smokestack %d" % (idx + 1)), p)
 
@@ -2590,6 +2604,8 @@ class _Gen:
 					vcyl(Transform3D(Basis(Vector3.UP, drng.randf() * TAU) * Basis(Vector3.RIGHT, drng.randf_range(0.6, 1.2)), pa), 0.08, 0.08, 2.2, Color(0.35, 0.3, 0.27), 6)
 				col_box(xf(p + Vector3(0, 0.8, 0), rot), Vector3(3.0, 1.6, 3.0))
 				col_box(xf(p + Vector3(0, 1.8, 0), rot + 0.6), Vector3(1.8, 0.8, 1.8))
+				if map_id == "rustfield":
+					preload("res://scripts/deploy/rustfield_runoff.gd").channels(self, p)
 			"lowwall":
 				var L := rf(5.0, 8.0)
 				var c := tint(jit(Color(0.55, 0.53, 0.5)), zid)
@@ -2597,6 +2613,8 @@ class _Gen:
 				fam = "block"
 				vbox(t, Vector3(L, 1.6, 0.6), c)
 				col_box(t, Vector3(L, 1.6, 0.6))
+				if map_id == "rustfield":
+					Roadside.retaining_wall(self, t, L, c)
 				fam = "rust"
 				for i in ri(2, 4):
 					vbox(Transform3D(t.basis, t.origin + t.basis * Vector3(rf(-L * 0.4, L * 0.4), 1.0, 0)), Vector3(0.08, 0.6, 0.08), Color(0.35, 0.2, 0.12))
@@ -2865,7 +2883,8 @@ class _Gen:
 		# occupancy grid for tools/tests (SOLID = blocked for walking on foot)
 		info["nav"] = {"grid": grid, "nc": nc, "cell": CELL, "half": half}
 		if map_id == "rustfield":
-			preload("res://scripts/deploy/rustfield_extraction_aprons.gd").build(self, cfg.get("extracts", []), MapDB.extract_radius())
+			preload("res://scripts/deploy/rustfield_extraction_aprons.gd").build(
+				self, cfg.get("extracts", []), MapDB.extract_radius(), apron_heights)
 		if map_id == "rustfield" and not street_lamps.is_empty():
 			root.set_meta("lamp_positions", street_lamps)
 		if not street_edges.is_empty():

@@ -261,9 +261,13 @@ static func _seat_hill(g, hill: Dictionary) -> void:
 	for rock in hill["rocks"]:
 		var xf: Transform3D = rock["xf"]
 		var s: float = rock["size"]
-		xf.origin.y = height_at(g.info, xf.origin) + s * 0.25
+		var ground := height_at(g.info, xf.origin)
+		xf.origin.y = ground + s * 0.25
 		var size := Vector3(s * 1.5, s, s * 1.2)
-		if g.map_id == "rustfield":
+		if g.map_id == "rustfield" and ground < -1.5 and VaultCut.in_gulch(g, xf.origin):
+			g.col_box(xf, size)
+			VaultCut.split_rock(g, xf, size, rock["color"])
+		elif g.map_id == "rustfield":
 			Spoil.cover(g, xf, size, rock["color"])
 		else:
 			g.sbox(xf, size, rock["color"])
@@ -619,6 +623,7 @@ static func build_ground(g) -> void:
 			_seat_hill(g, hill)
 		rel.erase("pending_dress")
 		Spoil.yards(g)
+		preload("res://scripts/deploy/rustfield_runoff.gd").perimeter(g)
 		g.fam = previous
 	var n: int = rel["n"]
 	var half: float = g.half

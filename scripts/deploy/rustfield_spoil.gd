@@ -80,6 +80,11 @@ static func cliff(g, p: Vector3, inward: Vector3, size: Vector3, col: Color, lay
 	var f := top + x - z - y * (0.05 * shift)
 	var h := top + x * 0.91 + z - front - y * (0.07 - 0.06 * shift)
 	var j := top - x + z - front - y * (0.08 + 0.08 * tilt)
+	var footpoint := (c + d) * 0.5 + Vector3.UP * 0.5
+	var quarry := _by_exit(g, footpoint)
+	if quarry and layer > 0:
+		_crest(mesh, PackedVector3Array([a, b, c, d]), PackedVector3Array([e, f, h, j]), angle, col)
+		return
 	_face(mesh, a, b, f, col)
 	_face(mesh, a, f, e, col)
 	_face(mesh, b, h, f, col.darkened(0.05))
@@ -104,11 +109,112 @@ static func cliff(g, p: Vector3, inward: Vector3, size: Vector3, col: Color, lay
 		_face(mesh, r, dl, dr, col.lightened(0.08))
 		_face(mesh, dr, dl, j, col)
 		_face(mesh, dr, j, h, col)
+		if quarry:
+			_seam(mesh, c, d, l, r, inward, angle, col)
+			if shift < 0.48:
+				_seam(mesh, dr, dl, j, h, inward, angle + 3.19, col.lerp(OXIDE, 0.21))
+			if tilt > -0.47:
+				_quarry_foot(g, footpoint, inward, angle, col)
+		if _in_yard(g, p, 41.0):
+			# Shattered shale tucked against the quarry wall, over the buried
+			# end of the blade marks. The broken toes taper out onto the floor.
+			var toe := (c + d) * 0.5 + Vector3.UP * 0.5
+			var frame := Transform3D(Basis(span, Vector3.UP, inward), toe)
+			var hand := 1.0 if shift > 0 else -1.0
+			var foot := frame.translated_local(Vector3(0.694 * tilt, 1.11, -0.11))
+			foot.basis *= Basis.from_euler(Vector3(0.147, 0.047 * hand, 0.15 * shift))
+			shale(g, foot, Vector3(5.93, 5.7 + 2.3 * tilt, 2.08), SHALE, shift)
+			for i in 3:
+				var q := frame.translated_local(Vector3(1.32 * (i - 1), 0.22 - 0.06 * i, 0.89 + 0.62 * i))
+				shale(g, q, Vector3(3.96 - 0.71 * i, 0.97 - 0.24 * i, 2.74), col.lerp(SHALE, 0.2 + i * 0.13), tilt)
+			if tilt > 0.32:
+				g.fam = "corrugated"
+				var plate := frame.translated_local(Vector3(0.16, 0.347, 2.48)).rotated_local(Vector3.RIGHT, 0.26)
+				g.geo(toe).box(plate, Vector3(2.43, 0.091, 3.32), OXIDE, true)
+				g.fam = "rock"
 	else:
 		_face(mesh, b, c, h, col)
 		_face(mesh, d, e, j, col)
 		_face(mesh, c, d, j, col)
 		_face(mesh, c, j, h, col.darkened(0.11))
+
+
+# Fractured caps on the two outer rows of the quarry. The original slab
+# still runs up to the shoulder. Vary the width and lean of its exposed
+# crown to avoid repeating a straight skyline behind every entrance.
+static func _crest(mesh, foot: PackedVector3Array, rim: PackedVector3Array,
+		phase: float, tint: Color) -> void:
+	var waist := PackedVector3Array()
+	var lip := PackedVector3Array()
+	var centre := (rim[0] + rim[1] + rim[2] + rim[3]) * 0.25
+	var level := 0.725 + 0.086 * sin(phase * 1.29)
+	for i in 4:
+		var k := cos(phase + i * 3.86)
+		var height := rim[i].y - foot[i].y
+		waist.append(foot[i].lerp(rim[i], level + 0.064 * k))
+		var q := rim[i].lerp(centre, 0.34 + 0.18 * k)
+		q.y = maxf(waist[i].y + 0.29, rim[i].y + height * (0.043 + 0.096 * sin(phase * 1.8 + i * 1.37)))
+		lip.append(q)
+	for i in 4:
+		var j := (i + 1) % 4
+		var stone := tint.darkened(0.06 + 0.045 * cos(phase + i))
+		_sheet(mesh, foot[i], foot[j], waist[j], waist[i], stone)
+		_sheet(mesh, waist[i], waist[j], lip[j], lip[i], stone.lerp(DUST, 0.29))
+	_face(mesh, lip[0], lip[1], lip[3], tint.lightened(0.02))
+	_face(mesh, lip[3], lip[1], lip[2], tint)
+
+
+## Split the wall where old access roads end at the quarry. Work from the
+## two surveyed edges of each bench so the exposed bands follow the grade.
+## Use the configured exits, including inactive ones, never the current roll.
+static func _by_exit(g, toe: Vector3) -> bool:
+	for e in g.cfg.get("extracts", []):
+		if toe.distance_squared_to(MapDB.v3(e.pos)) < 74.0 * 74.0:
+			return true
+	return false
+
+
+static func _seam(mesh, a: Vector3, b: Vector3, c: Vector3, d: Vector3, out: Vector3,
+		phase: float, col: Color) -> void:
+	var previous := PackedVector3Array()
+	var slope := 0.26 * cos(phase * 0.83)
+	for i in 6:
+		var t := i * 0.2
+		var k := sin(phase * 2.13 + i * 3.59)
+		var f := 0.47 + 0.11 * cos(phase) + slope * (t - 0.5) + 0.048 * k
+		var u := t + (0.04 * k if i > 0 and i < 5 else 0.0)
+		var low := a.lerp(b, u)
+		var high := d.lerp(c, u)
+		var p := low.lerp(high, f)
+		var r := 0.32 + 0.25 * sin(phase + 0.66 * i) + 0.102 * k
+		if i == 0 or i == 5:
+			r = -0.21
+		var row := PackedVector3Array([
+			low.lerp(high, f - 0.221) - out * 0.55,
+			p + out * r,
+			p + Vector3.UP * (0.11 + 0.046 * k) + out * (r - 0.071),
+			low.lerp(high, f + 0.142) - out * 0.36])
+		if i:
+			_sheet(mesh, previous[0], row[0], row[1], previous[1], col.darkened(0.09 + 0.09 * k))
+			_sheet(mesh, previous[1], row[1], row[2], previous[2], col.lerp(FLAKE, 0.61))
+			_sheet(mesh, previous[2], row[2], row[3], previous[3], col.darkened(0.33))
+		previous = row
+
+
+static func _quarry_foot(g, toe: Vector3, inward: Vector3, phase: float, col: Color) -> void:
+	var frame := Transform3D(Basis(Vector3.UP.cross(inward), Vector3.UP, inward), toe)
+	# A buried wedge and a taper of smaller debris. Nothing stands on
+	# the path. The largest stones lean back into the original slab.
+	var shift := sin(phase * 2.19)
+	var slab := frame.translated_local(Vector3(0.67 * shift, 0.68, 0.13))
+	slab = slab.rotated_local(Vector3.FORWARD, 0.41 * shift)
+	shale(g, slab, Vector3(3.81 + 0.79 * shift, 4.1, 2.11), col.lerp(SHALE, 0.56), shift)
+	for i in 5:
+		var k := cos(phase * 1.78 + i * 2.37)
+		var extent := 0.48 + 0.326 * k
+		var chip := frame.translated_local(Vector3((i - 2.0) * 0.848, -0.018, 0.76 + 0.64 * k))
+		chip = chip.rotated_local(Vector3.UP, 0.52 * sin(i * 3.2 + phase))
+		grit(g, chip, Vector3(extent * 2.84, extent, extent * 1.78), col.lerp(DUST, 0.37 + k * 0.31))
 
 
 ## A fall fans out below the rim. The large pieces sink into the solid
@@ -473,6 +579,201 @@ static func _turnaround(g) -> void:
 		last = row
 
 
+# The steeper side of a hill is marked as a wall on the placement grid.
+# Accept that side only where the final grade confirms a steep face.
+# This still rejects level pads, props on flat ground, roads and trenches.
+static func _exposed(g, p: Vector3) -> bool:
+	if TerrainRelief.is_hole(g.info, p):
+		return false
+	if _slope(g, p):
+		return true
+	return g.cell(p.x, p.z) == WorldGen.SOLID and g.ground_y(p) > 1.0 and not g.in_keep(p, 3.0) and g._slope_deg(p) > 32.0
+
+
+# Short tilted exposures cut across the round contour of the heightfield.
+# The back, both ends and the foot are buried. Sample every crease so a
+# layer cannot bridge over the lip of a trench or hang above a road.
+static func _scarp(g, center: Vector3, out: Vector3, width: float, depth: float, rise: float,
+		phase: float, metal: bool, summit := Vector3.INF) -> void:
+	var side := Vector3.UP.cross(out)
+	var rows: Array[PackedVector3Array] = []
+	var dip := 0.31 * cos(phase * 2.73)
+	var ore := OXIDE if metal else SHALE
+	var dry := FLAKE.lerp(DUST, 0.55 + 0.34 * sin(phase * 2.1))
+	var bed := SHALE.lerp(IRON, 0.31 + 0.28 * cos(phase))
+	var n := clampi(ceili(width * 0.38), 4, 8)
+	for i in n + 1:
+		var u := i / float(n)
+		var slip := sin(phase + 2.44 * i)
+		var bend := sin(u * 4.64 + phase)
+		var offset := (u - 0.5) * width
+		var edge := center + side * offset + out * (offset * dip + depth * (0.23 * bend + 0.094 * slip))
+		var face := 0.29 + 0.17 * bend
+		var row := PackedVector3Array()
+		for advance in [-0.65 * depth, 0.0, face, face + 0.26, (0.851 + 0.04 * bend) * depth]:
+			var p: Vector3 = edge + out * advance
+			# Keep the whole course on the downhill side of the summit pad.
+			# A radial check on corners alone would allow long faces across it.
+			if summit.is_finite() and (p - summit).dot(out) <= 2.0:
+				return
+			if not _exposed(g, p):
+				return
+			var point := _on_ground(g, p, 0.0)
+			if not row.is_empty() and absf(point.y - row[-1].y) > depth * 0.77:
+				return
+			if i > 0 and absf(point.y - rows[-1][row.size()].y) > width / n * 1.59:
+				return
+			row.append(point)
+		rows.append(row)
+	var mesh = g.geo(center)
+	for i in n + 1:
+		var slip := sin(phase + 2.44 * i)
+		var high := rise * (0.79 + 0.21 * slip)
+		var profile := [-0.09, high, high * 0.769, high * 0.274, -0.1]
+		var row := rows[i]
+		for j in row.size():
+			row[j].y += profile[j] if i > 0 and i < n else -0.088
+		if i > 0:
+			var lip := rows[i - 1]
+			var ink := dry.lerp(bed, 0.27 + slip * 0.16)
+			var tint := [ink.lerp(ore, 0.26), dry, bed.darkened(0.14), ore.lerp(dry, 0.14)]
+			for j in 4:
+				_sheet(mesh, lip[j], row[j], row[j + 1], lip[j + 1], tint[j])
+
+
+# A loader has taken bites out of the steep face. Find the exposed
+# height in each direction since a road can narrow a hill on one side.
+# Short slabs follow the steepest ground, with larger gaps at the toe.
+static func _working_face(g, center: Vector3, radius: float, phase: float) -> void:
+	var peak: float = g.ground_y(center)
+	for k in 12:
+		var ray := Vector3.RIGHT.rotated(Vector3.UP, phase + k * TAU / 12.0)
+		var cut := peak * (0.59 + 0.11 * sin(k + phase))
+		for i in range(8, ceili(radius), 2):
+			var p := center + ray * i
+			if g.ground_y(p) > cut:
+				continue
+			if not _exposed(g, p) or g._slope_deg(p) < 31.0:
+				break
+			var out := _on_grade(g, p, ray).basis.y.slide(Vector3.UP).normalized()
+			if out.dot(ray) < 0.47:
+				break
+			var side := Vector3.UP.cross(out)
+			for j in range(-1, 2):
+				var angle := k * 1.76 + j * 2.77
+				var base := p + out * (j * 3.27) + side * (2.18 * sin(angle))
+				var axis := out.rotated(Vector3.UP, 0.207 * sin(phase + j))
+				var width := 9.46 + 2.72 * cos(angle)
+				var rise := 1.027 + 0.36 * cos(k + j * 4.13)
+				_scarp(g, base, axis, width, 2.48 + 0.45 * sin(k), rise, phase + angle, true, center)
+			break
+
+
+# At this bend the knoll can be almost equidistant from two spans.
+# The worn side faces Rust Bridge unless another crossing is much closer.
+static func overlook(g, center: Vector3) -> Dictionary:
+	var nearest := INF
+	var crossing := {}
+	for bridge in g.info.get("bridges", []):
+		var dist := center.distance_squared_to(bridge["pos"])
+		if bridge.get("name", "") == "Rust Bridge":
+			dist *= 0.79
+		if dist < nearest:
+			nearest = dist
+			crossing = bridge
+	return crossing
+
+
+# Follow the crossing out to dry land, clear of the channel and either
+# landing. Grade the exposed beds down one side of the bank.
+static func _bank(g, center: Vector3) -> void:
+	var crossing := overlook(g, center)
+	if not crossing.has_all(["dir", "length"]):
+		return
+	var pos: Vector3 = crossing["pos"]
+	var heading: Vector3 = crossing["dir"]
+	if heading.dot(pos - center) < 0.0:
+		heading = -heading
+	var side := Vector3.UP.cross(heading)
+	if side.dot(pos - center) > 0.0:
+		side = -side
+	var shore := pos + heading * float(crossing["length"]) * 0.5
+	for i in 7:
+		var edge := shore + side * (17.5 + 11.6 * i)
+		for step in range(3, 44, 2):
+			var p := edge + heading * step
+			if not _slope(g, p) or g.ground_y(p) < 2.14 or g.ground_y(p) > 5.1:
+				continue
+			var downhill := _on_grade(g, p, heading).basis.y.slide(Vector3.UP)
+			if downhill.dot(heading) > -0.042:
+				continue
+			var out := downhill.normalized()
+			for j in 2:
+				var location := p - out * j * 4.38 + side * 2.86 * sin(i * 2.43 + j)
+				var span := 13.7 + 2.8 * cos(i * 1.37)
+				_scarp(g, location, out, span, 3.48, 0.81 + 0.21 * cos(i + j), i + 0.29 * j, false)
+			break
+
+
+# Distinct groups of upper and lower breaks rather than concentric rings.
+# Keep the summit pad and its approaches clear of the higher exposures.
+static func _outcrops(g, center: Vector3, radius: float, yard: bool) -> void:
+	if radius < 26.0 or g.ground_y(center) < 5.0:
+		return
+	var phase := center.x * 0.183 + center.z * 0.147
+	var scale := clampf(radius / 49.0, 0.67, 1.28)
+	if yard:
+		_working_face(g, center, radius, phase)
+	var count := 9 if yard else 5
+	for k in count:
+		var seed_angle := phase + k * 2.39996
+		var out := Vector3.RIGHT.rotated(Vector3.UP, seed_angle)
+		var slip := sin(seed_angle * 3.347)
+		var across := Vector3.UP.cross(out)
+		var distance := maxf(8.9, radius * (0.204 + 0.07 * slip))
+		for layer in (3 if yard else 2):
+			var p := center + out * (distance + layer * 0.191 * radius)
+			p += across * (layer * scale * 5.64 * cos(phase + k))
+			var axis := out.rotated(Vector3.UP, 0.36 * sin(k + 1.46 * layer))
+			var width := (12.3 + 3.48 * cos(seed_angle) + layer * 4.39) * scale
+			var depth := (4.1 + 0.51 * slip + 0.89 * layer) * scale
+			var height := (1.06 + 0.28 * cos(k * 2.38 + layer)) * (1.09 if yard else 0.69)
+			_scarp(g, p, axis, width, depth, height, seed_angle + 1.37 * layer, yard, center)
+
+
+# Lower knolls are part of the rolling yard, independent of the named
+# hills. Find their working faces from the real crane pads in this layout.
+static func _yard_edges(g, pivot: Vector3) -> void:
+	var used := PackedVector3Array()
+	for i in 16:
+		var dir := Vector3.LEFT.rotated(Vector3.UP, i * TAU / 16)
+		for distance in range(12, 65, 3):
+			var p := pivot + dir * distance
+			if not _slope(g, p) or g.ground_y(p) < 1.26 or g.ground_y(p) > 6.04:
+				continue
+			var downhill := _on_grade(g, p, dir).basis.y.slide(Vector3.UP)
+			if downhill.dot(dir) > -0.116 or downhill.length() > 0.39:
+				continue
+			var nearby := false
+			for q in used:
+				if q.distance_squared_to(p) < 14.1 * 14.1:
+					nearby = true
+					break
+			if nearby:
+				break
+			used.append(p)
+			var out := downhill.normalized()
+			var side := Vector3.UP.cross(out)
+			for k in 3:
+				var edge := p - out * (k * 4.93) + side * (5.6 * sin(i * 1.493 + k))
+				_scarp(g, edge, out, 14.2 + k * 2.87, 4.83, 0.751 + k * 0.36, i + k * 1.72, true)
+			if g.ground_y(p) < 2.68:
+				_bale_frame(g, _on_grade(g, p - out * 3.38, out), 6.47, i % 2 == 0)
+			break
+		if used.size() == 6:
+			break
+
+
 static func yards(g) -> void:
 	_turnaround(g)
 	var rng := RandomNumberGenerator.new()
@@ -480,7 +781,11 @@ static func yards(g) -> void:
 	for hill in g.info.get("hills", []):
 		var center: Vector3 = hill["pos"]
 		var radius: float = hill["radius"]
-		if not _in_yard(g, center, radius * 0.84):
+		var yard := _in_yard(g, center, radius * 0.84)
+		_outcrops(g, center, radius, yard)
+		if hill.get("name", "") == "Dead Man's Knoll":
+			_bank(g, center)
+		if not yard:
 			continue
 		rng.seed = hash(center)
 		for fraction in [0.22, 0.42, 0.61, 0.79]:
@@ -589,8 +894,43 @@ static func ledges(g, toe: Vector3, inward: Vector3, height: float, col: Color) 
 	var seam := middle - x * 0.53 + Vector3.UP * (height * 0.12)
 	if band > -0.49:
 		shale(g, Transform3D(basis, seam), Vector3(10.7 * width, 0.86, 4.96), col.lerp(DUST, 0.64), lean)
+		if _in_yard(g, toe, 41.0):
+			_shale_fall(g, Transform3D(basis, seam), 10.7 * width, inward, col)
 	var brow := middle + x * 2.87 - inward * 0.6 + Vector3.UP * (height * 0.2)
 	shale(g, Transform3D(basis, brow), Vector3(10.75 * width, height * 0.72, 4.9), col.lerp(SHALE, 0.71), 0.63 * lean)
+
+
+## Stepped splinters under the thin, projecting shale in the crane yard.
+## The two ends turn back into the cut. Only flat chips reach the floor.
+static func _shale_fall(g, ledge: Transform3D, width: float, inward: Vector3, col: Color) -> void:
+	var side := Vector3.UP.cross(inward)
+	var wall = g.geo(ledge.origin)
+	var last := []
+	var steps := ceili(width * 1.31)
+	for i in steps + 1:
+		var u := float(i) / steps
+		# Front edge of the same broken plate emitted by shale().
+		var rim := ledge * Vector3(lerpf(-0.36, 0.51, u) * width, -0.31, lerpf(0.52, 0.34, u) * 4.96)
+		var r := sin(rim.x * 1.7 + rim.z * 1.33)
+		var t := cos(3.49 * i + ledge.origin.y)
+		var base := Vector3(rim.x, 0, rim.z) - inward * (3.1 * pow(absf(u * 2.0 - 1.0), 6))
+		var slab := base + side * (0.23 * r) + Vector3.UP * (rim.y * (0.39 + 0.15 * t))
+		var row := [base + inward * (1.46 + r * 0.58) - Vector3.UP * 0.14,
+			base + inward * (0.68 + t * 0.21) + Vector3.UP * 0.14,
+			slab + inward * (0.52 + 0.43 * r),
+			slab + inward * (0.17 + 0.39 * r) + Vector3.UP * 0.24,
+			base + inward * (0.13 + t * 0.48) + Vector3.UP * (rim.y * (0.76 + 0.11 * t)),
+			base - inward * 0.35 + Vector3.UP * rim.y]
+		if i > 0:
+			var stone := col.lerp(SHALE, 0.39 + 0.31 * t)
+			var tones := [DUST, stone, stone.lightened(0.12), stone.darkened(0.15), stone.darkened(0.26)]
+			for j in tones.size():
+				_sheet(wall, last[j], last[j + 1], row[j + 1], row[j], tones[j])
+		if i % 4 == 2:
+			var q := base + inward * (1.42 + 0.38 * r)
+			var plate := Transform3D(Basis(side, Vector3.UP, inward) * Basis(Vector3.UP, 0.61 * r), q)
+			shale(g, plate, Vector3(3.23 + r, 0.31, 2.1), col.lerp(DUST, 0.41), t)
+		last = row
 
 
 ## Retain the full heightfield cut and its clean central corridor. The
@@ -723,3 +1063,11 @@ static func _pressed(g, p: Vector3, side: Vector3, out: Vector3, width: float, d
 			var end := top[a + 5].lerp(foot[a + 5], 0.28 + 0.115 * sin(i + 1 + v))
 			_sheet(m, top[a], top[a + 5], end, seam, OXIDE if v % 2 else FLAKE)
 			_sheet(m, seam, end, foot[a + 5], foot[a], shade.darkened(0.36))
+
+
+static func crane(g, pivot: Vector3, hook: Vector3, height: float, hoist: float) -> void:
+	var previous: String = g.fam
+	g.fam = "rock"
+	_yard_edges(g, pivot)
+	preload("res://scripts/deploy/rustfield_crane.gd").dress(g, pivot, hook, height, hoist)
+	g.fam = previous

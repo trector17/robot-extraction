@@ -23,7 +23,9 @@ static func _available(g, p: Vector3) -> bool:
 ## Follow the actual destination when the map rolls another layout.
 static func _towards(g, c: Vector3, name: String) -> Vector3:
 	var target := c
-	if name in ["Antenna Rise", "Dead Man's Knoll"]:
+	if name == "Dead Man's Knoll":
+		target = Spoil.overlook(g, c).get("pos", c)
+	elif name == "Antenna Rise":
 		var nearest := INF
 		for bridge in g.info.get("bridges", []):
 			var pos: Vector3 = bridge["pos"]
@@ -85,8 +87,13 @@ static func _anchors(g, c: Vector3, name: String) -> void:
 	if name == "Tin Hill":
 		slab.box(g.xf(cap + Vector3(-0.50, 0, -0.84)), Vector3(1.52, 0.011, 0.89), CAST)
 		slab.box(g.xf(cap + Vector3(0.79, 0, -0.84)), Vector3(0.98, 0.011, 0.89), CAST.lightened(0.08))
-		slab.box(g.xf(cap + Vector3(0.28, 0, -0.84)), Vector3(0.04, 0.01, 0.89), FINES)
-		slab.box(g.xf(cap + Vector3(0, 0, -0.36)), Vector3(2.58, 0.01, 0.05), SHALE)
+		# The old saw cut is patched with dusty concrete. Only short
+		# pieces of the darker joint remain at the chipped edge.
+		for k in 6:
+			var z := -1.213 + k * 0.147
+			var tone := DUST if k in [0, 1, 4] else CAST.lerp(SHALE, 0.64)
+			slab.box(g.xf(cap + Vector3(0.28, 0.002, z)), Vector3(0.046, 0.011, 0.147), tone)
+		slab.box(g.xf(cap + Vector3(0, 0, -0.36)), Vector3(2.58, 0.01, 0.05), CAST)
 	for i in 4:
 		var out := Vector3.RIGHT.rotated(Vector3.UP, i * PI * 0.5)
 		var side := Vector3(-out.z, 0, out.x)
@@ -98,8 +105,9 @@ static func _anchors(g, c: Vector3, name: String) -> void:
 		Spoil._sheet(g.geo(c), back, corner, across, middle, CAST.lerp(OXIDE, 0.56))
 		g.fam = "steel"
 		var stud := corner - out * 0.22 + side * 0.17
-		g.vbox(g.xf(stud, 0.08 * sin(c.x + i)), Vector3(0.26, 0.023, 0.24), IRON)
-		g.vcyl(g.xf(stud + Vector3.UP * 0.03), 0.071, 0.068, 0.046, SHALE, 6)
+		g.vbox(g.xf(stud, 0.08 * sin(c.x + i)), Vector3(0.26, 0.023, 0.24), CAST.lerp(OXIDE, 0.42))
+		g.fam = "concrete"
+		g.vcyl(g.xf(stud + Vector3.UP * 0.03), 0.071, 0.068, 0.046, DUST.lerp(CAST, 0.47), 6)
 
 
 ## Close-spaced cross sections follow the real slopes and stop at roads,
@@ -116,7 +124,7 @@ static func _trail(g, c: Vector3, out: Vector3, radius: float, switchback: bool)
 		if switchback:
 			turn = -sin(i * 0.43) * minf(i * 0.28, 2.8)
 		var q := c + out * dist + side * turn
-		var span := (0.59 + 0.083 * sin(i * 1.72)) * smoothstep(0.0, 6.0, steps - i)
+		var span := (0.81 + 0.122 * sin(i * 1.72)) * smoothstep(0.0, 6.0, steps - i)
 		var left := q - side * span
 		var right := q + side * span
 		if not _available(g, q) or not _available(g, left) or not _available(g, right):
@@ -127,10 +135,15 @@ static func _trail(g, c: Vector3, out: Vector3, radius: float, switchback: bool)
 			if absf(row[1].y - last[1].y) > 0.73:
 				break
 			var mesh = g.geo(q)
-			var wear := DUST.lerp(CAST, 0.34 + 0.15 * sin(i * 0.77))
-			Spoil._sheet(mesh, last[0], row[0], row[1], last[1], SHALE)
+			# Dry patches interrupt the outer rut. The approach blends out
+			# where the tyres ride off the slab and into the loose shoulder.
+			var fade := smoothstep(0.0, 4.5, i) * smoothstep(0.0, 5.0, steps - i)
+			var wear := DUST.lightened(0.12).lerp(CAST, 0.21 + 0.17 * sin(i * 0.77))
+			var edge := SHALE.lerp(DUST, 0.24 + 0.23 * sin(0.61 * i + c.x))
+			var dirt := SHALE.lerp(DUST, 0.31 + 0.23 * cos(0.95 * i + c.z))
+			Spoil._sheet(mesh, last[0], row[0], row[1], last[1], DUST.lerp(edge, fade))
 			Spoil._sheet(mesh, last[1], row[1], row[2], last[2], wear)
-			Spoil._sheet(mesh, last[2], row[2], row[3], last[3], FINES.lerp(DUST, 0.22))
+			Spoil._sheet(mesh, last[2], row[2], row[3], last[3], DUST.lerp(dirt, fade))
 		last = row
 
 
@@ -173,7 +186,7 @@ static func _pocket(g, p: Vector3, out: Vector3, width: float, tint: Color) -> v
 			if i % 2 == 0:
 				var r := 0.28 + 0.177 * sin(i + p.x)
 				var pos := _surface(g, p.lerp(q, 0.71), 0.064)
-				Spoil.grit(g, g.xf(pos, i * 0.72), Vector3(1.24, 0.61, 1.0) * r, SHALE)
+				Spoil.grit(g, g.xf(pos, i * 0.72), Vector3(1.24, 0.61, 1.0) * r, SHALE.lerp(DUST, 0.64))
 		last = edge
 
 
@@ -194,6 +207,13 @@ static func _seam(g, p: Vector3, out: Vector3, width: float) -> void:
 			Spoil._sheet(mesh, last[2], last[3], row[3], row[2], IRON)
 			g.fam = "steel"
 			Spoil._sheet(g.geo(q), last[1], last[2], row[2], row[1], CAST)
+		if i in [0, 1, 5, 6]:
+			g.fam = "rock"
+			for k in 3:
+				var at := q - out * (0.11 + 0.237 * k) + side * (0.193 * sin(i + k * 4.17))
+				var r := 0.571 - 0.107 * k
+				var shade := DUST.lerp(OXIDE, 0.83 if k == 1 else 0.24)
+				Spoil.grit(g, g.xf(_surface(g, at, 0.063), 2.84 * k + i), Vector3(1.7, 0.71, 1.1) * r, shade)
 		last = row
 
 
@@ -221,11 +241,14 @@ static func _tire(g, p: Vector3, out: Vector3) -> void:
 		var outer := p + radial * 0.53
 		var inner := p + radial * 0.264
 		var row := [_surface(g, outer, -0.05), _surface(g, outer, h),
-			_surface(g, inner, h + 0.045), _surface(g, inner, -0.06)]
+			_surface(g, outer - radial * 0.069, h + 0.044),
+			_surface(g, inner, h + 0.057), _surface(g, inner, -0.06)]
 		if i > 0:
-			Spoil._sheet(mesh, last[0], row[0], row[1], last[1], IRON.darkened(0.4))
-			Spoil._sheet(mesh, last[1], row[1], row[2], last[2], IRON.lerp(DUST, 0.13 + 0.29 * cos(angle) * cos(angle)))
-			Spoil._sheet(mesh, last[2], row[2], row[3], last[3], IRON.darkened(0.54))
+			var dust := DUST.lerp(CAST, 0.21 + 0.16 * sin(angle + p.z))
+			Spoil._sheet(mesh, last[0], row[0], row[1], last[1], IRON.lerp(dust, 0.19))
+			Spoil._sheet(mesh, last[1], row[1], row[2], last[2], dust)
+			Spoil._sheet(mesh, last[2], row[2], row[3], last[3], IRON.lerp(dust, 0.42 + 0.32 * cos(angle) * cos(angle)))
+			Spoil._sheet(mesh, last[3], row[3], row[4], last[4], IRON.lerp(dust, 0.16))
 		last = row
 
 
@@ -241,6 +264,34 @@ static func _rushes(g, q: Vector3, side: Vector3) -> void:
 		var color := Color(0.36, 0.321, 0.197).lerp(DUST, float(i % 3) * 0.21)
 		Spoil._face(mesh, p - across, p + across, tip, color)
 		Spoil._face(mesh, p + across, p - across, tip, color)
+
+
+# Erosion fans out from the low side of the footing, with the fines
+# collecting between two broken edges. Work over the final terrain.
+static func _erosion(g, c: Vector3, out: Vector3) -> void:
+	var side := Vector3(-out.z, 0, out.x)
+	g.fam = "dirt"
+	for k in range(-2, 3):
+		var last := PackedVector3Array()
+		for i in 15:
+			var f := i / 14.0
+			var bend := (k - 1.42) * (1.17 + f * 4.63) + 0.29 * sin(k * 3.43 + i * 0.737)
+			var offset := bend * (1.16 if k < 0 else 1.0)
+			var q := c + out * (1.84 + i * 0.75) + side * offset
+			var width := (0.419 + 0.129 * sin(i * 2.03 + k)) * (1.0 - 0.76 * f)
+			if not _available(g, q) or not _available(g, q + side * width) or not _available(g, q - side * width):
+				break
+			var row := PackedVector3Array([_surface(g, q - side * width, -0.018),
+				_surface(g, q - side * width * 0.43, 0.052), _surface(g, q, 0.026),
+				_surface(g, q + side * width, -0.014)])
+			if i:
+				if absf(last[2].y - row[2].y) > 0.65:
+					break
+				var mesh = g.geo(q)
+				var shades := [OXIDE, DUST.lightened(0.13), SHALE.lerp(DUST, f * 0.76)]
+				for j in 3:
+					Spoil._sheet(mesh, last[j], row[j], row[j + 1], last[j + 1], shades[j])
+			last = row
 
 
 static func _apron(g, c: Vector3, out: Vector3, name: String) -> void:
@@ -262,7 +313,7 @@ static func _apron(g, c: Vector3, out: Vector3, name: String) -> void:
 		var weathered := name in ["Antenna Rise", "Dead Man's Knoll"]
 		var fines := FINES if i != 1 else SHALE
 		if weathered:
-			fines = fines.lerp(DUST, 0.57)
+			fines = fines.lerp(DUST.lightened(0.12), 0.78)
 			_rushes(g, q + out * 0.52, side)
 			# Break the dark outer edge into small flakes, with the
 			# lightest chips settling farthest down the bank.
@@ -285,7 +336,7 @@ static func _apron(g, c: Vector3, out: Vector3, name: String) -> void:
 				_rushes(g, q + out * 0.39, side)
 			_:
 				if i != 2:
-					Spoil.shale(g, g.xf(_surface(g, q, 0.025), i + c.x), Vector3(1.68, 0.52, 1.27), SHALE.lerp(DUST, 0.46) if weathered else SHALE)
+					Spoil.shale(g, g.xf(_surface(g, q, 0.025), i + c.x), Vector3(1.68, 0.52, 1.27), DUST.lightened(0.06) if weathered else SHALE)
 
 
 static func dress(g, c: Vector3, name: String, radius: float) -> void:
@@ -302,6 +353,8 @@ static func dress(g, c: Vector3, name: String, radius: float) -> void:
 	var out := _towards(g, c, name)
 	if name == "Signal Hill":
 		_cable(g, c, out)
+	elif name == "Rusty Mound":
+		_erosion(g, c, out)
 	if name in ["Lookout Hill", "Signal Hill", "Tin Hill", "Antenna Rise"]:
 		_trail(g, c, out, radius, name == "Signal Hill")
 	_apron(g, c, out, name)

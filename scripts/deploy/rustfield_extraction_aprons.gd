@@ -2,6 +2,7 @@ extends RefCounted
 ## The ten surveyed extraction and call-in positions have permanent civil works.
 ## Only the live ExtractPoint can draw a lit pad, label, beam or progress ring.
 ## Keep steelwork under the disc's 0.10 m top and independent of the exit roll.
+const Lanes := preload("res://scripts/deploy/rustfield_loading_lanes.gd")
 const SOOT := Color("302e29")
 const OXIDE := Color("77462e")
 const CAST := Color("615549")
@@ -9,12 +10,32 @@ const DUST := Color("998367")
 const OLD_PAINT := Color("ab8549")
 
 
-static func build(g, sites: Array, radius: float) -> void:
+static func build(g, sites: Array, radius: float, heights := PackedFloat32Array()) -> void:
 	for entry in sites:
 		var p := MapDB.v3(entry["pos"])
 		var forward := approach(p, g.info["roads"])
 		var xf := Transform3D(Basis(Vector3.UP, atan2(forward.x, forward.z)), p)
-		pad(g.chunk(p)["geo"], xf, String(entry["id"]), radius)
+		var geo = g.chunk(p)["geo"]
+		var id := String(entry["id"])
+		pad(geo, xf, id, radius)
+		if id == "toll_gantry":
+			continue
+		Lanes.decorate(geo, xf, id, radius)
+		Lanes.dispatch(geo, p, id, radius, g.districts)
+		# Multiple service tracks reach some exits. Use the last segment
+		# of each road, even when the first one faces away from the yard.
+		for i in g.info.roads.size():
+			var road: Dictionary = g.info.roads[i]
+			var a: Vector3 = road.from
+			var b: Vector3 = road.to
+			if minf(a.distance_to(p), b.distance_to(p)) >= 1.5:
+				continue
+			var end := a if b.distance_to(p) < a.distance_to(p) else b
+			var axis := p.direction_to(end)
+			var lane := Transform3D(Basis(Vector3.UP, atan2(axis.x, axis.z)), p)
+			var top: float = heights[i] if i < heights.size() else 0.065
+			Lanes.approach(geo, lane, radius, id, end.distance_to(p), axis.dot(forward) < 0.999,
+				top, float(road.get("width", 7.0)))
 
 
 ## The service end faces back up the last section of the generated road.

@@ -355,6 +355,19 @@ static func _hoist(m, rear: Transform3D, width: float, depth: float, drop: float
 		_part(m, jamb, Vector3(0, y * 0.5, 0.194), Vector3(0.49, y, 0.46), OXIDE)
 		_part(m, jamb, Vector3(0, 0.34, 0.22), Vector3(0.7, 0.69, 0.56), IRON)
 		_part(m, jamb, Vector3(0, y - 1.26, 0.43), Vector3(0.32, 2.45, 0.078), STEEL)
+		# A battered pair of guide shoes on either side of the hoist.
+		# Keep both inside the original rear frame, away from the loot.
+		m.use("paint")
+		_part(m, jamb, Vector3(0, 0.127, 0.282), Vector3(0.842, 0.225, 0.684), OXIDE)
+		_part(m, jamb, Vector3(0, 0.681, 0.255), Vector3(0.776, 0.116, 0.589), DUST)
+		_part(m, jamb, Vector3(-s * 0.14, 2.082, 0.426), Vector3(0.145, 2.756, 0.094), DUST)
+		for i in 4:
+			var h := 0.926 + i * 0.694
+			_part(m, jamb, Vector3(s * 0.094, h, 0.451), Vector3(0.312, 0.269, 0.103), IRON)
+			Plate._bolt(m, jamb, Vector3(s * 0.094, h, 0.503), 0.08)
+		for j in 3:
+			var stripe := jamb.translated_local(Vector3((j - 1) * 0.207, 0.435, 0.506))
+			Plate._paint(m, stripe.rotated_local(Vector3.BACK, -0.32), Vector3.ZERO, 0.109, 0.342, OCHRE)
 		var brace := jamb.translated_local(Vector3(-s * 0.78, y - 0.88, 0.28))
 		_part(m, brace.rotated_local(Vector3.BACK, s * PI * 0.25), Vector3.ZERO, Vector3(0.242, 2.26, 0.236), OCHRE)
 		# Recessed rail pair, continuous concrete support and inset dogs.
@@ -362,9 +375,23 @@ static func _hoist(m, rear: Transform3D, width: float, depth: float, drop: float
 		var rail := f.translated_local(Vector3(s * 2.24, 0, length * 0.5))
 		_part(m.use("concrete"), rail, Vector3(0, 0, 0), Vector3(0.67, 0.026, length), CONCRETE)
 		_part(m.use("steel"), rail, Vector3(0, 0.016, 0), Vector3(0.37, 0.016, length), TAR)
-		_part(m, rail, Vector3(0, 0.023, 0), Vector3(0.146, 0.019, length), STEEL)
+		_part(m, rail, Vector3(0, 0.023, 0), Vector3(0.151, 0.019, length), DUST)
 		for k in 12:
 			_part(m, rail, Vector3(0, 0.022, length * ((k + 0.5) / 12 - 0.5)), Vector3(0.528, 0.014, 0.18), OXIDE)
+		# Wear runs from the channel to the back stop. The rail edge is
+		# metal, the oxide and grit fade back to the colour of the slab.
+		for j in 7:
+			var z := length * ((j + 0.5) / 7 - 0.5)
+			var worn := DUST.lerp(OXIDE, 0.124 * (j % 4))
+			_part(m, rail, Vector3(s * 0.246, 0.021, z), Vector3(0.109, 0.023, length / 7 - 0.091), worn)
+			_part(m, rail, Vector3(-s * 0.428, 0.017, z), Vector3(0.138, 0.018, length / 7 - 0.236), IRON)
+	_part(m, f, Vector3(0, 0.356, 0.281), Vector3(6.074, 0.272, 0.135), IRON)
+	_part(m.use("paint"), f, Vector3(0, 0.469, 0.351), Vector3(6.146, 0.082, 0.065), DUST)
+	_part(m, f, Vector3(0, 0.011, 0.816), Vector3(6.163, 0.023, 1.178), IRON)
+	for i in 11:
+		var shoe := f.translated_local(Vector3(0.547 * (i - 5), 0.026, 1.21))
+		_part(m, shoe, Vector3.ZERO, Vector3(0.524, 0.022, 0.413), DUST.darkened(0.092 * (i % 3)))
+		_part(m, shoe, Vector3(0.002, 0.004, 0), Vector3(0.199, 0.018, 0.416), OXIDE)
 	_part(m, f, Vector3(0, y, 0.41), Vector3(8.36, 0.68, 0.91), OCHRE)
 	_part(m, f, Vector3(0, y + 0.31, 0.43), Vector3(8.52, 0.13, 0.98), IRON)
 	_part(m, f, Vector3(0, y - 0.31, 0.43), Vector3(8.52, 0.13, 0.98), OXIDE)
@@ -372,9 +399,12 @@ static func _hoist(m, rear: Transform3D, width: float, depth: float, drop: float
 	var trolley := f.translated_local(Vector3(-0.72, y, 0.64))
 	_part(m, trolley, Vector3(0, -0.22, 0.26), Vector3(2.18, 1.42, 0.78), OXIDE)
 	_tube(m, trolley, Vector3(0, -0.23, 0.652), Vector3.RIGHT, 0.368, 1.36, IRON)
+	for i in 7:
+		_tube(m, trolley, Vector3((i - 3) * 0.164, -0.23, 0.652), Vector3.RIGHT, 0.388, 0.098, DUST)
 	for s in [-1.0, 1.0]:
 		_tube(m, trolley, Vector3(s * 0.69, -0.23, 0.652), Vector3.RIGHT, 0.46, 0.163, OCHRE)
-		_part(m, trolley, Vector3(0.224 * s, -1.95, 0), Vector3(0.061, 2.27, 0.069), STEEL)
+		_part(m, trolley, Vector3(0.224 * s, -1.95, 0), Vector3(0.097, 2.27, 0.105), DUST)
+		_part(m, trolley, Vector3(0.224 * s, -2.63, 0), Vector3(0.164, 0.237, 0.191), OXIDE)
 	_tube(m, trolley, Vector3(0, -3.03, 0), Vector3.BACK, 0.356, 0.354, OCHRE)
 	_tube(m, trolley, Vector3(0, -3.03, 0.18), Vector3.BACK, 0.176, 0.086, TAR)
 	_part(m, trolley, Vector3(0, -3.52, 0), Vector3(0.205, 0.453, 0.149), IRON)

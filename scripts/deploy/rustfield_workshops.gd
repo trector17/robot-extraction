@@ -2,6 +2,7 @@ extends RefCounted
 ## Details follow each generated wall, including blank sides and the backs
 ## of shops. Everything goes into the existing shell or street chunk.
 ## The local frame starts at the left edge of the outer skin, +Z out.
+const Plate := preload("res://scripts/deploy/rustfield_structures.gd")
 const IRON := Color("51483e")
 const OXIDE := Color("77432b")
 const SOOT := Color("292a27")
@@ -64,6 +65,9 @@ static func wall(g, face: Transform3D, width: float, h: float, gaps: Array, busy
 			_loading_door(g, face.translated_local(Vector3.RIGHT * (width * 0.5 + gap[0])),
 				gap[1], gap[3], kind == "shed", district == "Redline Row")
 	var spans := available(width, busy)
+	if pike:
+		_water_wall(g, face, width, h, gaps, spans, kind, side, variant, col)
+		return
 	if spans.is_empty():
 		return
 	# One secondary bay on most elevations. Wide factory walls can
@@ -78,15 +82,138 @@ static func wall(g, face: Transform3D, width: float, h: float, gaps: Array, busy
 		var x := span.x + step * (i + 0.5)
 		var bay := face.translated_local(Vector3.RIGHT * x)
 		var w := minf(step - 0.25, 5.3 if kind == "shed" else 4.1)
-		var large := kind != "house" or (pike and extent > 5.0)
-		if kind == "house" and not pike and (side == "left" or (side == "back" and variant % 3 != 1)):
+		var large := kind != "house"
+		if kind == "house" and (side == "left" or (side == "back" and variant % 3 != 1)):
 			_switchboard(g, bay, h, variant)
-		elif not pike and kind != "house" and w > 3.2 and (shutter or i == 1 or variant % 3 == 1):
+		elif kind != "house" and w > 3.2 and (shutter or i == 1 or variant % 3 == 1):
 			_shutter(g, bay, w, h, col, variant + i)
 		else:
-			_intake(g, bay, w if large else minf(w, 2.25), h, pike, large, col)
-		if pike and i == 0 and extent > 5.9 and side != "front":
-			_riser(g, face.translated_local(Vector3.RIGHT * (span.x + 0.34)), h, OLIVE)
+			_intake(g, bay, w if large else minf(w, 2.25), h, false, large, col)
+
+
+# Water service buildings share a pipe colour. The size and use of each
+# panel come from the gaps on that face, including on the back streets.
+static func _water_wall(g, face: Transform3D, width: float, h: float, gaps: Array,
+		spans: Array[Vector2], kind: String, side: String, variant: int, col: Color) -> void:
+	var version := variant + ["front", "left", "back", "right"].find(side)
+	var finish: Color = [OLIVE, OXIDE, Color("4e6764"), CEMENT][version % 4]
+	# A sloping weather hood sits above the existing window frame.
+	# Its two braces stay outside the entire clear opening.
+	for gap in gaps:
+		if gap[2] == 0 or gap[3] + 0.81 > h or (side == "front" and kind == "shop"):
+			continue
+		var top := face.translated_local(Vector3(width * 0.5 + gap[0], gap[3], 0))
+		var span: float = gap[1] + 0.87
+		var reach := 0.87 if version % 2 else 0.58
+		g.use("steel")
+		_box(g, top, Vector3(0, 0.457, reach * 0.5), Vector3(span, 0.105, reach + 0.12), finish, 0.288)
+		_box(g, top, Vector3(0, 0.43 - 0.148 * reach, reach), Vector3(span, 0.147, 0.082), DUST)
+		for s in [-1.0, 1.0]:
+			var x: float = s * (gap[1] * 0.5 + 0.29)
+			_box(g, top, Vector3(x, -0.47, 0.086), Vector3(0.129, 1.934, 0.169), finish)
+			_box(g, top, Vector3(x, -0.061, reach * 0.5), Vector3(0.088, 0.085, reach * 1.39), IRON, -0.728)
+	if spans.is_empty():
+		return
+	var free := spans[0]
+	var span := free.y - free.x
+	var bay := face.translated_local(Vector3.RIGHT * (free.x + free.y) * 0.5)
+	# Leave the shop sign and striped awning above the main door alone.
+	if side == "front" and kind == "shop":
+		return
+	if span < 3.48:
+		if version % 2:
+			_riser(g, bay, h, finish)
+		else:
+			_switchboard(g, bay, h, variant)
+		return
+	var style := version % 3
+	if style == 0:
+		_cooler(g, bay, minf(span - 0.29, 5.72), h, finish)
+	elif style == 1:
+		_water_main(g, bay, minf(span - 0.25, 8.73), h, finish)
+	else:
+		var w := minf(span - 0.45, 4.1)
+		_intake(g, bay, w, h, true, true, col)
+		if span > w + 1.85:
+			_riser(g, face.translated_local(Vector3.RIGHT * (free.x + 0.34)), h, finish)
+
+
+# Closed cooling fan. The curved blades and worn steel cage are recessed
+# in the panel so the grate never protrudes past the cast sill.
+static func _cooler(g, bay: Transform3D, width: float, h: float, finish: Color) -> void:
+	var at := bay.translated_local(Vector3(0, h - 2.57, 0))
+	var radius := minf(1.14, width * 0.31)
+	g.use("steel")
+	_box(g, at, Vector3(0, 0, 0.104), Vector3(width, 2.97, 0.23), IRON)
+	_box(g, at, Vector3(0, 0, 0.226), Vector3(width - 0.19, 2.779, 0.087), finish)
+	_box(g, at, Vector3(0, 1.507, 0.298), Vector3(width + 0.2, 0.112, 0.74), OXIDE, 0.19)
+	_box(g, at, Vector3(0, -1.426, 0.252), Vector3(width + 0.08, 0.164, 0.573), CEMENT)
+	var disc := at.translated_local(Vector3(0, 0, 0.218)).rotated_local(Vector3.RIGHT, PI * 0.5)
+	g.cyl(disc, radius + 0.147, radius + 0.126, 0.167, DUST, 16)
+	g.cyl(disc.translated_local(Vector3.UP * 0.071), radius, radius, 0.061, SOOT, 16)
+	for i in 6:
+		var blade := at.rotated_local(Vector3.BACK, i * PI / 3.0)
+		_vane(g, blade, radius, CEMENT if i != 2 else CEMENT.lerp(OXIDE, 0.27))
+		var anchor := Vector3(0, radius + 0.053, 0.409)
+		_box(g, blade, anchor, Vector3(0.147, 0.114, 0.236), OXIDE)
+		Plate._bolt(g, blade, anchor + Vector3.BACK * 0.119, 0.045)
+	_pipe(g, at, Vector3(0, 0, 0.304), Vector3(0, 0, 0.527), 0.206, OXIDE)
+	Plate._bolt(g, at, Vector3(0, 0, 0.528), 0.109)
+	for i in 3:
+		var bar := at.rotated_local(Vector3.BACK, PI * i / 3.0)
+		_box(g, bar, Vector3(0, 0, 0.487), Vector3(0.066, radius * 2.09, 0.065), IRON)
+	if width > 4.22:
+		for s in [-1.0, 1.0]:
+			var x: float = s * (width * 0.25 + 0.621)
+			_box(g, at, Vector3(x, 0, 0.303), Vector3(width * 0.5 - 1.427, 2.46, 0.077), SOOT)
+			for j in 6:
+				_box(g, at, Vector3(x, 0.379 * (j - 2.5), 0.35), Vector3(width * 0.5 - 1.46, 0.224, 0.12),
+					OXIDE if j == 4 else CEMENT, 0.308)
+
+
+# The two edges of the blade twist away from the axle. Close the outside
+# and the folds. The inner end disappears into the cast hub.
+static func _vane(g, blade: Transform3D, radius: float, color: Color) -> void:
+	const LOWER := [Vector2(0.112, -0.065), Vector2(0.437, -0.163), Vector2(0.838, -0.079), Vector2(0.939, 0.109)]
+	const UPPER := [Vector2(0.117, 0.087), Vector2(0.371, 0.153), Vector2(0.583, 0.39), Vector2(0.789, 0.49)]
+	var lip := blade.basis.z * 0.016
+	var low := Vector3.ZERO
+	var high := Vector3.ZERO
+	for i in LOWER.size():
+		var a := blade * Vector3(LOWER[i].x * radius, LOWER[i].y * radius, 0.41 + 0.009 * i)
+		var b := blade * Vector3(UPPER[i].x * radius, UPPER[i].y * radius, 0.373 - 0.009 * i)
+		if i > 0:
+			Plate._sheet(g, low, high, b, a, color)
+			Plate._sheet(g, low - lip, a - lip, b - lip, high - lip, IRON)
+			Plate._sheet(g, low, a, a - lip, low - lip, IRON)
+			Plate._sheet(g, high, high - lip, b - lip, b, DUST)
+		low = a
+		high = b
+	Plate._sheet(g, low, high, high - lip, low - lip, IRON)
+
+
+static func _water_main(g, bay: Transform3D, width: float, h: float, finish: Color) -> void:
+	var x := width * 0.5 - 0.41
+	var high := h - 1.69
+	g.use("steel")
+	_box(g, bay, Vector3(0, high - 0.62, 0.068), Vector3(width, 2.42, 0.158), finish.darkened(0.29))
+	for i in 3:
+		_box(g, bay, Vector3(x * (i - 1), high - 0.62, 0.15), Vector3(0.32, 2.52, 0.197), IRON)
+		_box(g, bay, Vector3(x * (i - 1), high - 1.58, 0.343), Vector3(0.221, 0.11, 0.67), CEMENT)
+	for i in 2:
+		var y := high - i * 0.95
+		var r := 0.251 if i == 0 else 0.176
+		var col := Color("ac9e79") if i == 0 else Color("a35a38")
+		var start := Vector3(-x, y, 0.402)
+		var end := Vector3(x, y, 0.402)
+		_pipe(g, bay, start - Vector3.BACK * 0.412, start, r + 0.06, finish)
+		_pipe(g, bay, start, end, r, col)
+		var outlet := end - (Vector3.UP * y if i == 1 else Vector3.BACK * 0.418)
+		_pipe(g, bay, end, outlet, r + 0.056, finish)
+		for u in [0.118, 0.5, 0.882]:
+			var p := start.lerp(end, u)
+			_pipe(g, bay, p - Vector3.RIGHT * 0.079, p + Vector3.RIGHT * 0.079, r + 0.061, IRON)
+	_box(g, bay, Vector3(x, 0.341, 0.374), Vector3(0.605, 0.682, 0.571), OXIDE)
 
 
 # Small unlit service panels and twin rigid feeds on residential
@@ -453,6 +580,8 @@ static func roof_return(g, district: String, kind: String, w: float, d: float, h
 	var height := 1.78 + 0.249 * ((variant >> 1) % 3)
 	if kind != "shed":
 		height *= 0.75
+	if water:
+		height += 0.619 * (variant % 4)
 	var tint := OXIDE if variant % 3 == 0 else IRON
 	var offset := -0.84 if variant % 3 else 0.84
 	# One main pipe, a capped return and a horizontal connection. Collars
@@ -482,11 +611,20 @@ static func roof_return(g, district: String, kind: String, w: float, d: float, h
 # slatted cooler. The chimney remains on the roof.
 static func _header(g, frame: Transform3D, wet: bool, variant: int) -> void:
 	var color: Color = [OLIVE, OXIDE, CEMENT, IRON][variant % 4]
+	# Taller header tanks have strap braces down to the rim. Both
+	# saddles still meet the bottom of the tank on the short houses.
+	var lift := 0.623 * (variant % 4) if wet else 0.0
 	for x in [-0.797, 0.797]:
-		_box(g, frame, Vector3(x, 0.282, 0), Vector3(0.174, 0.392, 0.39), SOOT)
-		_box(g, frame, Vector3(x, 0.431, 0), Vector3(0.294, 0.194, 0.837), IRON)
+		_box(g, frame, Vector3(x, 0.282 + lift * 0.5, 0), Vector3(0.174, 0.392 + lift, 0.39), SOOT)
+		_box(g, frame, Vector3(x, 0.431 + lift, 0), Vector3(0.294, 0.194, 0.837), IRON)
+		if lift > 0.0:
+			var strap := frame.rotated_local(Vector3.BACK, atan2(2.0 * x, lift))
+			var span := Vector2(2.0 * x, lift).length()
+			for z in [-0.179, 0.179]:
+				var center := Vector3(0, 0.214 + lift * 0.5, z + signf(x) * 0.034)
+				g.box(Transform3D(strap.basis, frame * center), Vector3(0.102, span, 0.058), OXIDE, true)
 	if wet:
-		var high := 0.893 + (0.127 if variant % 2 else 0.0)
+		var high := 0.893 + lift + (0.127 if variant % 2 else 0.0)
 		var at := Vector3(0, high, 0)
 		_pipe(g, frame, at - Vector3.RIGHT * 1.206, at + Vector3.RIGHT * 1.206, 0.522, color)
 		for x in [-1.202, -0.793, 0.793, 1.202]:
@@ -494,6 +632,9 @@ static func _header(g, frame: Transform3D, wet: bool, variant: int) -> void:
 		_pipe(g, frame, at + Vector3.UP * 0.462, at + Vector3.UP * 0.598, 0.239, OXIDE)
 		_pipe(g, frame, at + Vector3.RIGHT * 1.221, at + Vector3.RIGHT * 1.414, 0.112, OXIDE)
 		_pipe(g, frame, Vector3(1.357, 0.09, 0), at + Vector3.RIGHT * 1.357, 0.093, IRON)
+		if lift > 0.0:
+			_pipe(g, frame, at - Vector3.RIGHT * 1.21, at - Vector3.RIGHT * 1.298, 0.328, CEMENT)
+			_pipe(g, frame, Vector3(1.357, 0.26, 0), Vector3(1.357, 0.39, 0), 0.137, OXIDE)
 	else:
 		_box(g, frame, Vector3(0, 1.003, 0), Vector3(2.57, 1.082, 0.708), color)
 		_box(g, frame, Vector3(0, 1.556, 0), Vector3(2.812, 0.134, 1.013), IRON, 0.084)

@@ -26,6 +26,7 @@ Pick **Career** to start with 750 credits or **Free Play** to experiment with a 
 
 Every playtest build has player-facing notes with screenshots in [docs/release-notes/](docs/release-notes/). The most recent (Dec 24):
 
+- **Wire board in the Plaza** ([notes](docs/release-notes/2026-12-24c/NOTES.md)): read today's Scrapline Wire again any time at the board on the Plaza notice wall. A lamp shows unread (amber) or read (green).
 - **Pilot body when sitting and talking, and solid Rustfield props** ([notes](docs/release-notes/2026-12-24b/NOTES.md)): your pilot keeps the new body on benches, in the link rig and in conversations, and the forklift, containers and other big props now block you, bots and shots.
 - **New pilot body** ([notes](docs/release-notes/2026-12-24/NOTES.md)): your own pilot in the hub now wears the detailed pilot model (skin, jacket and hair colour carry over; most other creator options do not show on it yet).
 - **District art** ([notes](docs/release-notes/2026-12-23d/NOTES.md)): 31 new models ship in the game: machinery and fittings across the eight Rustfield districts, and crew and fixtures in the hub. The download is now about 246 MB.

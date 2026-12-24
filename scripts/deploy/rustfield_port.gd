@@ -164,7 +164,17 @@ static func _sill(g, base: Vector3) -> void:
 ## Both cranes use the existing static chunk, with no new scene nodes.
 static func dress_gantry(g, p: Vector3, trolley_x: float, index: int) -> void:
 	for side in [-1.0, 1.0]:
-		_sill(g, p + Vector3(10 * side, 0, 0))
+		var bogie := p + Vector3(10 * side, 0, 0)
+		_sill(g, bogie)
+		g.use("rust")
+		# The reserved rectangle ends 6 m from the centre line.
+		# Keep the running strips and lifting slots inside the apron.
+		_box(g, bogie + Vector3.UP * 0.031, Vector3(0.83, 0.079, 11.94), RUBBER)
+		for k in 4:
+			var plate := bogie + Vector3(0, 0.057, (k - 1.5) * 2.97)
+			_box(g, plate, Vector3(0.22, 0.062, 2.925), IRON)
+			_box(g, plate + Vector3(-0.27, 0, 0.18), Vector3(0.14, 0.049, 0.63), OXIDE)
+			_box(g, plate + Vector3(0.27, 0, -0.18), Vector3(0.14, 0.049, 0.63), OXIDE)
 	# Box girder braces, rails, plated feet and anti-impact collars.
 	for s in [-1, 1]:
 		g.use("steel")

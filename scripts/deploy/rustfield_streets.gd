@@ -281,7 +281,7 @@ static func drum_fittings() -> ArrayMesh:
 	return g.to_mesh(SurfaceMats.family("steel", false))
 
 
-static func drum_batch(props: MeshInstance3D, fittings: ArrayMesh, poses: Array) -> void:
+static func fitting_batch(props: MeshInstance3D, fittings: ArrayMesh, poses: Array, label: String) -> void:
 	var batch := MultiMesh.new()
 	batch.transform_format = MultiMesh.TRANSFORM_3D
 	batch.mesh = fittings
@@ -292,7 +292,7 @@ static func drum_batch(props: MeshInstance3D, fittings: ArrayMesh, poses: Array)
 	# cap removes this small detail early, never after the body disappears.
 	batch.custom_aabb = props.mesh.get_aabb()
 	var item := MultiMeshInstance3D.new()
-	item.name = "DrumFittings"
+	item.name = label
 	item.multimesh = batch
 	item.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	item.set_meta("no_auto_surface", true)

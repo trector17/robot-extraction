@@ -15,6 +15,7 @@ extends RefCounted
 ## Map data comes from data/maps.json. If the map has no "districts" key yet,
 ## the built-in DEFAULT_MAP layout (480 x 480 m Rustfield) is used instead.
 
+const Roadside := preload("res://scripts/deploy/rustfield_roadside.gd")
 const Streets := preload("res://scripts/deploy/rustfield_streets.gd")
 const Workshops := preload("res://scripts/deploy/rustfield_workshops.gd")
 const RustfieldPort := preload("res://scripts/deploy/rustfield_port.gd")
@@ -976,6 +977,8 @@ class _Gen:
 			for k in 3:
 				road_geo.use("paint").box(xf(spawn + Vector3(0.58 * side, 0.092, -3.6 - k * 1.02), -side * 0.52),
 					Vector3(1.34, 0.011, 0.23), yellow)
+		if map_id == "rustfield":
+			Roadside.launch(road_geo, spawn)
 		_foundry_cranes()
 
 
@@ -1928,6 +1931,8 @@ class _Gen:
 		SignKit.on_board(root, xf(p + Vector3(0, 17.5, 4.62)), Vector2(5.2, 1.7), 0.12, String(d["name"]).to_upper(),
 			{"name": "TowerSign_" + String(d["name"]).replace(" ", "_"), "font_size": 96, "pixel": 0.014, "outline": 6,
 			"color": Color(0.2, 0.18, 0.16), "outline_color": Color(0.85, 0.8, 0.7)})
+		if map_id == "rustfield":
+			Roadside.water_tower(geo(p), p, d["name"])
 		mark_rect(p.x, p.z, 4.0, 4.0, SOLID)
 		obstacle(p, 4.0)
 		landmark(String(d["name"]) + " Water Tower", p)
@@ -2118,6 +2123,11 @@ class _Gen:
 			fam = "glass"
 			vbox(Transform3D(bs, p + bs * Vector3(0.55, 1.55, 0)), Vector3(0.1, 0.62, 1.66), Color(0.18, 0.24, 0.28))
 			_car_detail(p, bs, col, wrecked)
+			if map_id == "rustfield" and wrecked:
+				var ch := chunk(p)
+				if not ch.has("wreck_poses"):
+					ch.wreck_poses = []
+				ch.wreck_poses.append(t)
 			for sx in [-1.35, 1.35]:
 				for sz in [-0.95, 0.95]:
 					if wrecked and chance(0.25):
@@ -2227,6 +2237,8 @@ class _Gen:
 		var hy := rf(7.0, 12.0)
 		vbox(xf(hook + Vector3(0, (H + hy) * 0.5, 0)), Vector3(0.08, H - hy, 0.08), Color(0.1, 0.1, 0.1))
 		vcyl(xf(hook + Vector3(0, hy - 0.3, 0)), 1.6, 1.6, 0.6, Color(0.2, 0.2, 0.22), 12)
+		if map_id == "rustfield":
+			Roadside.crane(geo(p), p, hook, hy, idx)
 		gbox(xf(p + Vector3(0, H + 4.0, 0)), Vector3(0.4, 0.4, 0.4), Color(1.0, 0.1, 0.05))
 		gbox(xf(p + fwd * (jl - 8.5) + Vector3(0, H + 1.7, 0)), Vector3(0.35, 0.35, 0.35), Color(1.0, 0.1, 0.05))
 		mark_rect(p.x, p.z, 2.5, 2.5, SOLID)
@@ -2841,10 +2853,13 @@ class _Gen:
 		info["nav"] = {"grid": grid, "nc": nc, "cell": CELL, "half": half}
 		if map_id == "rustfield":
 			preload("res://scripts/deploy/rustfield_extraction_aprons.gd").build(self, cfg.get("extracts", []), MapDB.extract_radius())
+		if map_id == "rustfield" and not street_lamps.is_empty():
+			root.set_meta("lamp_positions", street_lamps)
 		if not street_edges.is_empty():
 			Streets.build(self, street_edges)
 		road_geo.commit(root, mat_w, "Roads")
 		var fittings: ArrayMesh
+		var trim: ArrayMesh
 		var keys := chunks.keys()
 		keys.sort()
 		for k in keys:
@@ -2853,7 +2868,11 @@ class _Gen:
 			if ch.has("drum_poses"):
 				if not fittings:
 					fittings = Streets.drum_fittings()
-				Streets.drum_batch(props, fittings, ch.drum_poses)
+				Streets.fitting_batch(props, fittings, ch.drum_poses, "DrumFittings")
+			if ch.has("wreck_poses"):
+				if not trim:
+					trim = Roadside.wreck_trim()
+				Streets.fitting_batch(props, trim, ch.wreck_poses, "WreckFittings")
 			var body: StaticBody3D = ch["body"]
 			if body.get_shape_owners().size() > 0:
 				root.add_child(body)

@@ -286,3 +286,18 @@ static func slope(g, a: Vector3, b: Vector3, width: float) -> void:
 			var p := Vector3((i - 2) * length * 0.2, -0.012, 0.037)
 			_box(m, rail, p, Vector3(0.159, 0.391, 0.06), RED)
 			_bolt(m, rail, p + Vector3.BACK * 0.03, 0.064)
+
+
+## Rusting shoes bear on the existing piers. The full driving lane
+## between the ramp foundations stays clear up to the deck soffit.
+static func shoe(g, post: Transform3D) -> void:
+	var m = g.geo(post.origin).use("rust")
+	_box(m, post, Vector3(0, -0.048, 0), Vector3(1.49, 0.124, 3.41), RED)
+	_box(m, post, Vector3(0, -0.164, 0), Vector3(1.225, 0.166, 3.16), SEAM)
+	for side in [-1.0, 1.0]:
+		_box(m, post, Vector3(side * 0.479, -0.535, 0), Vector3(0.11, 0.61, 1.39), IRON)
+		for edge in [-1.0, 1.0]:
+			var brace := post.translated_local(Vector3(side * 0.57, -0.378, edge * 1.33))
+			brace.basis *= Basis(Vector3.BACK, -side * 0.366)
+			_box(m, brace, Vector3.ZERO, Vector3(0.108, 0.633, 0.19), RED)
+			_box(m, post, Vector3(side * 0.539, -0.635, edge * 0.514), Vector3(0.086, 0.159, 0.139), PLATE)

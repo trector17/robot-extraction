@@ -128,7 +128,7 @@ func _geometry() -> void:
 		var clear := true
 		Steel.mound(g, Vector3.ZERO, s, 0, 3.6, tier, side)
 		for ch in g.chunks.values():
-			for p in ch.geo.use("rust").v:
+			for p in ch.geo.to_mesh(SurfaceMats.world_vc()).get_faces():
 				var extent := maxf(absf(p.x), absf(p.z)) - s * 0.5
 				var across := side.dot(p) - s * 0.5
 				var along := tang.dot(p)

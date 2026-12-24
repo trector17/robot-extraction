@@ -9,7 +9,8 @@ const UNITS := {
 	"redline_row": Vector2(-1.71, 2.44), "crusher_heap": Vector2(1.71, 2.42),
 }
 var weather: Weather
-var fixtures: Array[SpotLight3D] = []
+var fixtures: Array[Light3D] = []
+var strengths := PackedFloat32Array()
 var glass: StandardMaterial3D
 var last := -1.0
 var elapsed := 0.0
@@ -32,6 +33,22 @@ func install(aprons: Node3D, sites: Dictionary, sky: Weather) -> void:
 	glass.emission_enabled = true
 	glass.emission = Color("ffd497")
 	glass.roughness = 0.9
+	var lens := CylinderMesh.new()
+	lens.top_radius = 0.095
+	lens.bottom_radius = 0.095
+	lens.height = 0.074
+	lens.radial_segments = 10
+	lens.rings = 1
+	lens.material = glass
+	var cap := CylinderMesh.new()
+	cap.top_radius = 0.092
+	cap.bottom_radius = 0.13
+	cap.height = 0.06
+	cap.radial_segments = 10
+	cap.rings = 1
+	cap.material = SurfaceMats.family("steel", false)
+	var candidates: PackedVector3Array = aprons.get_parent().get_meta("lamp_positions", PackedVector3Array())
+	var used := {}
 	var strip := BoxMesh.new()
 	strip.material = glass
 	strip.size = Vector3(0.57, 0.008, 0.145)
@@ -58,11 +75,13 @@ func install(aprons: Node3D, sites: Dictionary, sky: Weather) -> void:
 		item.add_child(pane)
 		if not PostFX.detail_textures():
 			continue
+		_wash(sites[id].frame, id, lens, cap)
+		_street(sites[id].frame.origin, candidates, used)
 		var lamp := SpotLight3D.new()
 		lamp.position = Vector3(0, 0.20, -0.03)
 		lamp.rotation.x = 0.20
-		lamp.spot_range = 5.9 if id != "old_foundry" else 6.8
-		lamp.spot_angle = 56.0
+		lamp.spot_range = 6.9 if id != "old_foundry" else 7.4
+		lamp.spot_angle = 65.0
 		lamp.spot_attenuation = 0.72
 		lamp.light_color = Color("ffdab1")
 		lamp.light_specular = 0.08
@@ -72,9 +91,76 @@ func install(aprons: Node3D, sites: Dictionary, sky: Weather) -> void:
 		lamp.shadow_enabled = false
 		item.add_child(lamp)
 		fixtures.append(lamp)
+		strengths.append(1.68)
 	aprons.add_child(self)
 	weather.weather_changed.connect(_on_weather_changed)
 	_update_lamps()
+
+
+## A lower, broader pool helps the eye follow the ground past the work
+## light. Place it on the existing left hazard post, or on a low guarded
+## lamp at the edge of the port and foundry bays, which have no posts.
+func _wash(frame: Transform3D, id: String, lens: Mesh, cap: Mesh) -> void:
+	var point := Vector3(-2.63, 1.209, 1.68)
+	if id in ["crusher_heap", "scrap_hills"]:
+		point = Vector3(-2.23, 1.209, 1.74)
+	elif id in ["container_port", "old_foundry"]:
+		point = Vector3(-3.57, 0.18, 2.29)
+		_piece(cap, frame.translated_local(point + Vector3.DOWN * 0.071))
+		_piece(cap, frame.translated_local(point + Vector3.DOWN * 0.131))
+	_piece(lens, frame.translated_local(point))
+	_piece(cap, frame.translated_local(point + Vector3.UP * 0.065))
+	var pool := OmniLight3D.new()
+	pool.position = frame * (point + Vector3(0.0, 0.0, 0.23))
+	pool.omni_range = 8.1
+	pool.omni_attenuation = 1.34
+	_track(pool, 1.29)
+
+
+func _piece(mesh: Mesh, at: Transform3D) -> void:
+	var part := MeshInstance3D.new()
+	part.mesh = mesh
+	part.transform = at
+	part.visibility_range_end = 42.0
+	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	part.set_meta("no_auto_surface", true)
+	add_child(part)
+
+
+## Use only two nearby street fixtures, and only when a generated mast
+## is actually present. Do not light the whole map or a lane twice.
+func _street(at: Vector3, posts: PackedVector3Array, used: Dictionary) -> void:
+	for i in 2:
+		var best := -1
+		var limit := 26.0 * 26.0
+		for k in posts.size():
+			var dist := posts[k].distance_squared_to(at)
+			if dist < limit and not used.has(k):
+				best = k
+				limit = dist
+		if best < 0:
+			break
+		used[best] = true
+		var beam := SpotLight3D.new()
+		beam.position = posts[best] + Vector3(0.5, 5.63, 0)
+		beam.rotation.x = -PI * 0.5
+		beam.spot_angle = 53.0
+		beam.spot_range = 13.0
+		beam.spot_attenuation = 0.68
+		beam.spot_angle_attenuation = 1.1
+		_track(beam, 2.86)
+
+
+func _track(light: Light3D, strength: float) -> void:
+	light.light_color = Color("f6d4a9")
+	light.light_specular = 0.09
+	light.shadow_enabled = false
+	light.distance_fade_enabled = true
+	light.distance_fade_begin = 24.0
+	light.distance_fade_length = 14.0
+	add_child(light)
+	fixtures.append(light)
+	strengths.append(strength)
 
 
 func _on_weather_changed(_id: String, _title: String, _details: String) -> void:
@@ -97,6 +183,6 @@ func _update_lamps() -> void:
 		return
 	last = intensity
 	glass.emission_energy_multiplier = 0.88 * intensity
-	for lamp in fixtures:
-		lamp.visible = intensity > 0.01
-		lamp.light_energy = intensity * 3.6
+	for i in fixtures.size():
+		fixtures[i].visible = intensity > 0.01
+		fixtures[i].light_energy = intensity * strengths[i]

@@ -479,19 +479,23 @@ static func facing(g, t: Transform3D, size: Vector3, col: Color, panel: int) -> 
 
 
 static func mast(g, p: Vector3) -> void:
-	# Diagonal stays inside the original footing. A rusted antenna cage
-	# and an offset broken aerial break the straight summit silhouette.
+	# A cantilevered aerial frame above head height. The old ground stays
+	# and solid 2 m shelf blocked the sightline from every ridge pad.
 	g.fam = "rust"
 	var mesh = g.geo(p)
 	for side in [-1.0, 1.0]:
 		for axis in [0.0, PI * 0.5]:
-			mesh.box(g.xf(p + Vector3(0.66 * side, 2.69, 0).rotated(Vector3.UP, axis), axis, 0, 0.25 * side),
-				Vector3(0.17, 4.1, 0.17), OXIDE)
+			var base := Vector3(side * 1.16, 2.97, 0).rotated(Vector3.UP, axis)
+			var leg := Vector3(side * 0.66, 4.86, 0).rotated(Vector3.UP, axis)
+			mesh.box(g.xf(p + base, axis), Vector3(0.16, 0.17, 2.48), IRON, true)
+			mesh.box(g.xf(p + leg, axis, 0, 0.26 * side), Vector3(0.17, 3.96, 0.17), OXIDE, true)
 		mesh.box(g.xf(p + Vector3(side * 1.32, 8.56, 0)), Vector3(0.13, 1.4, 0.13), IRON, true)
-	for y in [2.0, 3.2, 4.3, 7.5]:
-		var w := maxf(0.56, 2.86 - 0.49 * y)
+	for y in [4.4, 5.9]:
+		var w: float = 2.48 - 0.51 * (y - 2.97)
 		mesh.box(g.xf(p + Vector3(0, y, 0)), Vector3(w, 0.16, w), IRON, true)
+	mesh.box(g.xf(p + Vector3(0, 8.1, 0)), Vector3(2.84, 0.15, 0.19), IRON, true)
 	mesh.box(g.xf(p + Vector3(0, 8.9, -0.6), 0, 0.18), Vector3(0.2, 0.21, 1.48), OXIDE, true)
+
 
 ## Thick, overlapping beds emerge beyond the old perimeter wall. Long
 ## oblique fractures break the vertical pattern of the underlying boxes.

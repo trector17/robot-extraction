@@ -105,9 +105,11 @@ static func _lamp(g, parent: Node3D, t: Transform3D, y: float) -> void:
 		var lamp := SpotLight3D.new()
 		lamp.name = "ServiceLight"
 		lamp.light_color = Color("ffdaaa")
-		lamp.light_energy = 2.8
-		lamp.spot_range = 6.5
-		lamp.spot_angle = 52
+		lamp.light_energy = 4.6
+		lamp.spot_range = 8.2
+		lamp.spot_angle = 66
+		lamp.spot_attenuation = 0.94
+		lamp.light_specular = 0.12
 		lamp.distance_fade_enabled = true
 		lamp.distance_fade_begin = 28.0
 		lamp.distance_fade_length = 10.0
@@ -115,8 +117,69 @@ static func _lamp(g, parent: Node3D, t: Transform3D, y: float) -> void:
 		parent.add_child(lamp)
 
 
+# These panels sit below the window sill. The front opening on the ground
+# floor and both ramp strips on the back half stay clear.
+static func _infill(g, w: float, d: float, level: int, wall: float, title: String) -> void:
+	var hw := w * 0.5 - wall * 0.5
+	var hd := d * 0.5 - wall * 0.5
+	var base := 0.06 if level == 0 else 0.0
+	var pad := Transform3D(Basis.IDENTITY, Vector3.UP * base)
+	var paint := (SLATE if title == "HAB BLOCK 7" else OLIVE if title == "WARDEN HOUSE" else FLUE)
+	var first := -hw + 0.21
+	var length := w * 0.72 - 3.06 if level == 0 else hw * 2.0 - 0.42
+	var run := length / 7.0
+	g.use("steel")
+	for i in 7:
+		var mid := Vector3(first + (i + 0.5) * run, 0.59, hd - 0.026)
+		_box(g, pad, mid, Vector3(run - 0.045, 1.18, 0.086), paint.darkened((i % 3) * 0.12))
+		_box(g, pad, mid + Vector3(-run * 0.5, 0.038, -0.052), Vector3(0.075, 1.238, 0.14), IRON)
+	_box(g, pad, Vector3(first + length * 0.5, 1.19, hd - 0.057), Vector3(length, 0.115, 0.16), GRIME)
+	_box(g, pad, Vector3(first + length * 0.5, 0.17, hd - 0.07), Vector3(length, 0.23, 0.173), IRON)
+	var rear := Transform3D(Basis.IDENTITY, Vector3(-hw, 0.0, -hd))
+	# An overhead return and brackets sit above the windows and ramp.
+	# On the bottom storey the west end is the foot of the first ramp.
+	if level == 0:
+		_box(g, rear, Vector3(0.19, 4.89, hd), Vector3(0.28, 0.18, d - wall), IRON)
+		_box(g, rear, Vector3(0.147, 4.61, hd), Vector3(0.17, 0.17, d - wall), FLUE)
+		for j in 5:
+			_box(g, rear, Vector3(0.12, 4.74, 1.0 + j * hd * 0.44), Vector3(0.58, 0.66, 0.125), GRIME)
+		_box(g, rear, Vector3(hw, 1.26, 0.042), Vector3(2 * hw, 0.21, 0.144), paint)
+		for j in 4:
+			_box(g, rear, Vector3(0.62 + j * 0.42, 2.37, 0.048), Vector3(0.12, 4.74, 0.187), FLUE if j == 2 else IRON)
+	# A patched crossing from the entrance to the work bay. The lower
+	# floor starts 6 cm above grade, upper storeys are flush at 0.
+	var z := d * 0.12
+	var end := w * 0.22 + 1.59
+	var step := (end + hw - 0.58) / 9.0
+	g.use("concrete")
+	for i in 9:
+		var x := -hw + 0.58 + (i + 0.5) * step
+		var old := IRON.lerp(SLATE if title == "HAB BLOCK 7" else DUST, 0.21 + 0.065 * (i % 4))
+		_box(g, pad, Vector3(x, -0.012, z), Vector3(step - 0.04, 0.037, 3.26), old)
+		for side in [-1.0, 1.0]:
+			_box(g, pad, Vector3(x, 0.003, z + side * 1.05), Vector3(step - 0.13, 0.016, 0.286), old.darkened(0.16))
+			_box(g, pad, Vector3(x, 0.003, z + side * 1.454), Vector3(step - 0.08 - 0.22 * (i % 3), 0.016, 0.08),
+				EDGE.lerp(old, (i % 5) * 0.14))
+	# Grated drain on the landing side of the work lane. No raised cover.
+	var drain_x := -hw + 4.08
+	g.use("steel")
+	_box(g, pad, Vector3(drain_x, 0.008, z), Vector3(0.49, 0.014, 3.48), GRIME)
+	for j in 19:
+		_box(g, pad, Vector3(drain_x, 0.013, z + (j - 9) * 0.175), Vector3(0.388, 0.016, 0.083), IRON if j % 5 else FLUE)
+	if title != "ANVIL COURT":
+		# Short worn strips mark the foot of the ramp.
+		g.use("paint")
+		for i in 7:
+			_box(g, pad, Vector3(-hw + 3.52 + (i - 3) * 0.41, -0.02, -hd + 2.55),
+				Vector3(0.232, 0.049, 3.7), EDGE.darkened((i % 3) * 0.14))
+
+
 static func build(g, parent: Node3D, title: String, w: float, d: float, level: int, wall: float, framed: bool) -> void:
+	if (level == 0 and title in ["HAB BLOCK 7", "WARDEN HOUSE"]) or (level == 1 and title == "ANVIL COURT"):
+		_infill(g, w, d, level, wall, title)
 	var west := Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-w * 0.5 + wall * 0.5, 0, -d * 0.20))
+	if level == 0 and title == "WARDEN HOUSE":
+		_lamp(g, parent, west.translated_local(Vector3(d * 0.30 - 2.55, 0, 0)), 3.61)
 	if level == 0:
 		_door(g, parent, Transform3D(Basis(), Vector3(w * 0.22, 0, (d + wall) * 0.5)), title, framed)
 		if title == "HAB BLOCK 7":

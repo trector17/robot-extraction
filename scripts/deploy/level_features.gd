@@ -35,6 +35,7 @@ const STEP_UP := 1.7       # a hint this far below a deck still counts as standi
 const WALL_T := 0.4
 const DECK_CELL := 40.0
 const Structures := preload("res://scripts/deploy/rustfield_structures.gd")
+const ServiceBays := preload("res://scripts/deploy/rustfield_service_bays.gd")
 
 const TOWER_COLS: Array[Color] = [Color(0.52, 0.5, 0.47), Color(0.46, 0.38, 0.33), Color(0.38, 0.42, 0.46),
 	Color(0.56, 0.48, 0.38), Color(0.42, 0.44, 0.4)]
@@ -164,7 +165,7 @@ static func _new_geo(g):
 
 ## A straight ramp, top surface from `a` (low end) to `b` (high end), with
 ## collision, optional side rails and a deck entry. a/b are surface points.
-static func _ramp(g, a: Vector3, b: Vector3, w: float, col: Color, rails: bool, geo = null, body: StaticBody3D = null, to_local: Transform3D = Transform3D(), stairs: bool = false, rail_id: int = 0) -> void:
+static func _ramp(g, a: Vector3, b: Vector3, w: float, col: Color, rails: bool, geo = null, body: StaticBody3D = null, to_local: Transform3D = Transform3D(), stairs: bool = false, rail_id: int = 0, vault_bay: bool = false) -> void:
 	var flat := Vector3(b.x - a.x, 0, b.z - a.z)
 	var L := flat.length()
 	var rise := b.y - a.y
@@ -184,7 +185,7 @@ static func _ramp(g, a: Vector3, b: Vector3, w: float, col: Color, rails: bool, 
 			g.col_box(xf, size)
 		else:
 			g.add_shape(body, g.box_shape(size), to_local * xf)
-		_steps(g, a, b, w, col, geo, to_local, yaw)
+		_steps(g, a, b, w, col, geo, to_local, yaw, vault_bay)
 		add_deck(g.info, Transform3D(Basis(Vector3.UP, yaw), Vector3(top_mid.x, 0, top_mid.z)), Vector2(L * 0.5, w * 0.5), a.y, b.y, "stairs")
 		if rails:
 			_stair_rails(g, a, b, w, geo, body, to_local, bs, dir, slen)
@@ -233,7 +234,7 @@ static func _ramp(g, a: Vector3, b: Vector3, w: float, col: Color, rails: bool, 
 ## than half a rise), with a painted nosing on every step.
 const STEP_RISE := 0.26
 
-static func _steps(g, a: Vector3, b: Vector3, w: float, col: Color, geo, to_local: Transform3D, yaw: float) -> void:
+static func _steps(g, a: Vector3, b: Vector3, w: float, col: Color, geo, to_local: Transform3D, yaw: float, vault_bay: bool = false) -> void:
 	var flat := Vector3(b.x - a.x, 0, b.z - a.z)
 	var L := flat.length()
 	var dir := flat / L
@@ -256,7 +257,10 @@ static func _steps(g, a: Vector3, b: Vector3, w: float, col: Color, geo, to_loca
 			g.fam = "concrete"
 			g.vbox(xf, sz, col.lightened(shade))
 			g.fam = "paint"
-			g.vbox(nose, nsz, Color(0.8, 0.64, 0.14))
+			if vault_bay:
+				ServiceBays.nosing(g.geo(nose.origin), nose, nsz, i, n)
+			else:
+				g.vbox(nose, nsz, Color(0.8, 0.64, 0.14))
 		else:
 			geo.use("concrete").box(to_local * xf, sz, col.lightened(shade))
 			geo.use("paint").box(to_local * nose, nsz, Color(0.8, 0.64, 0.14))
@@ -530,7 +534,9 @@ static func _hangar(g, hd: Dictionary) -> void:
 	# --- the ramp, its trench walls and parapets
 	var ra: Vector3 = bt * Vector3(0, floor_y, fd * 0.5 - 1.0)
 	var rb: Vector3 = bt * Vector3(0, 0.0, fd * 0.5 + rl)
-	_ramp(g, ra, rb, 10.0, concrete.darkened(0.1), false, null, null, Transform3D(), bool(hd.get("stairs", false)))
+	var service_bay: bool = g.map_id == "rustfield" and nm in ["Foundry Undercroft", "Vault Hangar"]
+	var vault_bay := service_bay and nm == "Vault Hangar"
+	_ramp(g, ra, rb, 10.0, concrete.darkened(0.1), false, null, null, Transform3D(), bool(hd.get("stairs", false)), 0, vault_bay)
 	g.fam = "block"
 	for sg in [-1.0, 1.0]:
 		var wp: Vector3 = bt * Vector3(sg * (tw * 0.5 - 0.5), (floor_y + 0.9) * 0.5 - 0.3, fd * 0.5 + rl * 0.5)
@@ -551,6 +557,8 @@ static func _hangar(g, hd: Dictionary) -> void:
 	SignKit.on_board(g.root, sign_xf, Vector2(9.6, 1.4), 0.3, nm.to_upper(),
 		{"name": "HangarSign_" + nm.replace(" ", ""), "font_size": 80, "pixel": 0.012, "color": Color(1.0, 0.75, 0.3),
 		"outline_color": Color(0.05, 0.03, 0.0)})
+	if service_bay:
+		ServiceBays.hangar(g.geo(c), bt, W, D, depth, rl + 1.0, pillars, props[2], vault_bay)
 	# --- loot, enemies, portal graph
 	var spots_l: Array = [Vector2(-W * 0.5 + 1.6, -D * 0.3), Vector2(-W * 0.5 + 1.6, D * 0.1), Vector2(W * 0.5 - 1.6, -D * 0.2),
 		Vector2(W * 0.5 - 1.6, D * 0.25), Vector2(-W * 0.2, -D * 0.5 + 1.6), Vector2(W * 0.15, -D * 0.5 + 1.6), Vector2(W * 0.38, -D * 0.5 + 1.6)]
@@ -1018,6 +1026,8 @@ static func _skybridge(g) -> void:
 				g.sbox(rail, Vector3(span, 1.1, 0.14), Color(0.75, 0.6, 0.12))
 			# piers at the deck ends, outside the road
 			var pe: Vector3 = p + nr * sg * (span * 0.5 - 1.0)
+			if rail_id:
+				Structures.shoe(g, Transform3D(bs, pe + Vector3.UP * (H - 0.5)))
 			g.fam = "concrete"
 			g.sbox(g.xf(pe + Vector3(0, (H - 0.5) * 0.5, 0), yaw), Vector3(1.0, H - 0.5, 3.0), Color(0.45, 0.44, 0.41))
 			g.fam = "steel"

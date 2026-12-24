@@ -3,6 +3,16 @@ extends Node
 ## A separate profile and external output directory are mandatory.
 
 const RECORDS := "res://tests/visual/rustfield_environment_cameras.json"
+const TARGETS := {
+	"rust_town": Vector3(0.0, 1.49, -0.41),
+	"pike_street": Vector3(-0.22, 1.43, -0.42),
+	"container_port": Vector3(0.44, 1.20, 0.50),
+	"scrap_hills": Vector3(0.06, 1.26, -0.25),
+	"old_foundry": Vector3(-0.06, 1.19, 0.02),
+	"crusher_heap": Vector3(-0.12, 1.41, -0.52),
+	"vault_works": Vector3(0.0, 1.91, -0.16),
+	"redline_row": Vector3(-0.34, 1.42, -0.44),
+}
 var raid: DeployWorld
 var camera: Camera3D
 var stage: Node3D
@@ -57,8 +67,22 @@ func _run() -> void:
 			return
 		seen[key] = true
 
+	var playing := _uses_player(wanted[0])
+	for key in wanted:
+		if _uses_player(key) != playing or (seen.has("foundryon") and wanted.size() != 1):
+			_stop("Capture the later Foundry exit, player views and fixed cameras in separate runs.")
+			return
+
 	GameState.save_path = "user://throwaway_live.json"
 	GameState.new_game()
+	if seen.has("foundryon"):
+		for run in range(1, 45):
+			if "foundry_beacon" in ExitPlan.active_ids("rustfield", run):
+				GameState.runs = run
+				break
+		if not "foundry_beacon" in ExitPlan.active_ids("rustfield", GameState.runs):
+			_stop("Could not select the active Foundry exit.")
+			return
 	GameState.deploying_junk = false
 	raid = DeployWorld.new()
 	raid.set_meta("seed", layout)
@@ -79,6 +103,15 @@ func _run() -> void:
 	raid.weather.hour = hour
 	raid.weather.force("clear")
 	raid.hud.boot_t = 0.0
+	if playing:
+		await _wait(6)
+		for key in wanted:
+			if not await _pilot(key, records[key]) or not _record():
+				_stop("Unsettled player, blocked sightline or capture mismatch for " + key)
+				return
+		raid.free()
+		get_tree().quit()
+		return
 	await _wait(7)
 	raid.process_mode = Node.PROCESS_MODE_DISABLED
 	for node in raid.find_children("*", "CanvasLayer", true, false):
@@ -123,13 +156,25 @@ func _capture(key: String, data: Array) -> bool:
 	camera.reset_physics_interpolation()
 	LevelFeatures.update_levels(raid.world_info, eye)
 	await _wait(2)
+	return _save_frame(key, data, false)
+
+
+func _uses_player(key: String) -> bool:
+	return key == "gulchpilot" or key.ends_with("-hud")
+
+
+func _save_frame(key: String, data: Array, player: bool) -> bool:
+	var eye := Vector3(data[1][0], data[1][1], data[1][2])
+	var facing := Vector3(data[2][0], data[2][1], data[2][2])
 	var actual := camera.get_camera_transform()
 	var pos := actual.origin
 	var direction := -actual.basis.z
 	if (get_viewport().get_camera_3d() != camera or pos.distance_to(eye) > 0.002
+			or absf(camera.fov - float(data[3])) > 0.001 or raid.hud.visible != player
 			or direction.distance_to(facing) > 0.0004 or stage.visible != data[4]):
 		return false
-	RenderingServer.camera_set_transform(camera.get_camera_rid(), actual)
+	if not player:
+		RenderingServer.camera_set_transform(camera.get_camera_rid(), actual)
 	if DisplayServer.get_name() != "headless":
 		for i in 3:
 			RenderingServer.force_draw(true, 1.0 / 60.0)
@@ -140,5 +185,78 @@ func _capture(key: String, data: Array) -> bool:
 	shots.append({"stem": key, "camera": [pos.x, pos.y, pos.z], "fov": camera.fov,
 			"view": [direction.x, direction.y, direction.z], "art": stage.visible,
 			"hud": raid.hud.visible, "seed": int(data[0]), "hour": raid.weather.hour})
+	if player:
+		shots[-1]["on_floor"] = raid.player.is_on_floor()
+		shots[-1]["zone"] = raid.player_zone
 	print("Done ", key, " ", pos, " ", Time.get_ticks_msec())
 	return true
+
+
+## Move the stock player rig, with the normal collision, spring and lens.
+## Only an actual part of this particular site may interrupt a sightline.
+func _pilot(key: String, data: Array) -> bool:
+	var bot: PlayerRobot = raid.player
+	camera = bot.camera
+	var place: Vector3
+	var heading: float
+	var pitch: float
+	var group: Node3D
+	var focus: Vector3
+	var drone := key != "gulchpilot"
+	if drone:
+		var id := key.trim_suffix("-hud")
+		group = stage.get_node_or_null(NodePath(id))
+		if not group or not TARGETS.has(id):
+			return false
+		var frame := group.global_transform
+		var target: Vector3 = TARGETS[id]
+		focus = frame * target
+		var lane: Rect2 = group.get_meta("service_lane")
+		var c := lane.get_center()
+		var local := frame.affine_inverse() * Vector3(c.x, 0, c.y)
+		var arm := float(bot.pilot_cam.tp_lateral)
+		var depth := (local.z - target.z - arm * sin(0.2)) / cos(0.2)
+		place = frame * Vector3(target.x + depth * sin(0.2) - arm * cos(0.2), 0.025, local.z)
+		heading = wrapf(frame.basis.get_euler().y + 0.2, -PI, PI)
+		var ht := bot.chest_height + float(bot.pilot_cam._c("tp_height", 0.9))
+		pitch = atan2(target.y - ht, depth)
+	else:
+		place = Vector3(-34, 0, 268)
+		place.y = LevelFeatures.surface_y(raid.world_info, place) + 0.025
+		heading = atan2(57.0, 40.0)
+		pitch = -0.065
+	bot.global_position = place
+	bot.velocity = Vector3.ZERO
+	bot.yaw = heading
+	bot.rotation.y = heading
+	bot.pitch = pitch
+	bot.pilot_cam.set_drone_view(drone)
+	bot.pilot_cam.view_blend = 1.0 if drone else 0.0
+	bot.reset_physics_interpolation()
+	await _wait(8 if drone else 12)
+	# Omit only the temporary district entry announcement from a still.
+	raid._banner_queue.clear()
+	raid.banner_timer = 0.0
+	raid.hud.center_text = ""
+	if (not bot.is_on_floor() or bot.dead or raid.run_over or not raid.hud.visible
+			or bot.is_first_person() == drone or bot.global_position.distance_to(place) > 0.24):
+		return false
+	if drone:
+		var query := PhysicsRayQueryParameters3D.create(camera.global_position, focus, 1)
+		query.exclude = [bot.get_rid()]
+		var hit := bot.get_world_3d().direct_space_state.intersect_ray(query)
+		if not hit.is_empty() and not _site_hit(group, hit.collider):
+			printerr("Obstruction ", hit.collider)
+			return false
+		var uv := camera.unproject_position(focus) / get_viewport().get_visible_rect().size
+		if camera.is_position_behind(focus) or uv.distance_to(Vector2(0.5, 0.5)) > 0.16:
+			return false
+		for child in group.get_children():
+			if child.has_meta("review_asset") and (not child.get_child(0).visible or child.get_child(0).transparency > 0.01):
+				return false
+	return _save_frame(key, data, true)
+
+
+static func _site_hit(group: Node3D, target: Node) -> bool:
+	return (target != null and target.get_parent() == group
+			and preload("res://scripts/deploy/rustfield_colliders.gd").is_collider(target))

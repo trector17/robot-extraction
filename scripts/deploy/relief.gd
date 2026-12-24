@@ -27,6 +27,7 @@ extends RefCounted
 ## holes (hangar ramps, see LevelFeatures).
 
 const VaultCut := preload("res://scripts/deploy/rustfield_cut.gd")
+const Ridges := preload("res://scripts/deploy/rustfield_ridges.gd")
 const Spoil := preload("res://scripts/deploy/rustfield_spoil.gd")
 const STEP := 4.0
 const STEEP_DEG := 38.0          # steeper quads are walls on the occupancy grid
@@ -227,13 +228,13 @@ static func _hills(g, hs: Dictionary, dist: PackedFloat32Array, n: int, half: fl
 		var c: Vector3 = hd["pos"]
 		var top := height_at(g.info, c)
 		hd["height"] = top
-		_hill_dress(g, c, float(hd["radius"]), top, style)
+		_hill_dress(g, c, float(hd["radius"]), top, style, hd["name"])
 
 
 ## Consume the layout RNG and register the same avoidance footprints here.
 ## On Rustfield the canyon and structure pads can still cut through a hill.
 ## Draw and collide its dressing together once the ground has its final shape.
-static func _hill_dress(g, c: Vector3, r: float, top: float, hs: Dictionary) -> void:
+static func _hill_dress(g, c: Vector3, r: float, top: float, hs: Dictionary, title: String = "") -> void:
 	var rocks := []
 	for k in g.ri(5, 9):
 		var a: float = g.rf(0, TAU)
@@ -243,7 +244,7 @@ static func _hill_dress(g, c: Vector3, r: float, top: float, hs: Dictionary) -> 
 		var xf: Transform3D = g.xf(bp, g.rf(0, TAU), g.rf(-0.3, 0.3), g.rf(-0.3, 0.3))
 		rocks.append({"xf": xf, "size": s, "color": g.jit(hs["rock"], 0.1)})
 		g.obstacle(bp, s * 0.8)
-	var hill := {"rocks": rocks, "center": c}
+	var hill := {"rocks": rocks, "center": c, "name": title, "radius": r}
 	if top > 6.0:
 		hill["yaw"] = g.rf(0, TAU)
 	if g.map_id == "rustfield":
@@ -274,6 +275,7 @@ static func _seat_hill(g, hill: Dictionary) -> void:
 		g.vbox(g.xf(tp + Vector3(0, 8.5, 0), hill["yaw"]), Vector3(3.0, 0.18, 0.18), Color(0.3, 0.28, 0.26))
 		if g.map_id == "rustfield":
 			Spoil.mast(g, tp)
+			Ridges.dress(g, tp, hill["name"], hill["radius"])
 		g.fam = "concrete"
 		g.sbox(g.xf(tp + Vector3(0, 0.3, 0)), Vector3(2.6, 1.0, 2.6), Color(0.44, 0.43, 0.4))
 		g.gbox(g.xf(tp + Vector3(0, 10.2, 0)), Vector3(0.45, 0.45, 0.45), Color(1.0, 0.15, 0.08))

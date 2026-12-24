@@ -5,6 +5,11 @@ const Aprons := preload("res://scripts/deploy/rustfield_extraction_aprons.gd")
 const Wreck := preload("res://scripts/deploy/rustfield_salvage.gd")
 const River := preload("res://scripts/deploy/rustfield_channel.gd")
 
+const Roadside := preload("res://scripts/deploy/rustfield_roadside.gd")
+const Lights := preload("res://scripts/deploy/rustfield_service_lights.gd")
+const Rooms := preload("res://scripts/deploy/rustfield_tower_rooms.gd")
+const Cameras := preload("res://tests/visual/rustfield_environment_shots.gd")
+
 var bad := 0
 var checks := 0
 
@@ -91,7 +96,141 @@ func _channel() -> void:
 	_check(River.material(true) is ShaderMaterial, "Medium uses a single shared normal map for the water")
 
 
+func _roadside() -> void:
+	var landing := WorldGen._Geo.new()
+	Roadside.launch(landing, Vector3.ZERO)
+	var pad := _mesh(landing)
+	var b := pad.get_aabb()
+	_check(b.end.y <= 0.10 and b.end.x < 6.0 and b.position.x > -6.0 and b.end.z < 7.0,
+			"Landing tracks stay below the existing hardware and clear of the outside beacons")
+	var v := pad.get_faces()
+	var whole := not v.is_empty() and v.size() <= 6000
+	for i in range(0, v.size(), 3):
+		whole = whole and (v[i+1] - v[i]).cross(v[i+2] - v[i]).length_squared() > 0.000000001
+	_check(whole, "The launch pad has %d complete triangles" % (v.size() / 3))
+	var frame := WorldGen._Geo.new()
+	Roadside.water_tower(frame, Vector3.ZERO, "Pike Street")
+	var tower := _mesh(frame)
+	var safe := true
+	for p in tower.get_faces():
+		# The only raised details belong to a column or its service line.
+		var edge := maxf(absf(absf(p.x) - 3), absf(absf(p.z) - 3))
+		if p.y > 0.10 and (edge > 0.57 or p.y > 15.1):
+			if safe:
+				print("Tower clearance ", p, " ", edge)
+			safe = false
+	_check(safe and tower.get_aabb().end.y >= 14.9, "Tower work stays on the four legs and leaves the ladder lane open")
+	var crane := WorldGen._Geo.new()
+	var hook := Vector3(8, 0, 6)
+	Roadside.crane(crane, Vector3.ZERO, hook, 7.0, 1)
+	var mesh := _mesh(crane)
+	var clear := true
+	for p in mesh.get_faces():
+		if p.y < 6.29 and (absf(p.x) > 2.13 or absf(p.z) > 2.13 or p.y > 2.04):
+			clear = false
+	_check(clear and mesh.get_aabb().end.y > 8.5, "Crane fittings stay on the base or above traffic at minimum cable height")
+	var trim := Roadside.wreck_trim()
+	var profile := trim.get_aabb()
+	_check(trim.get_surface_count() == 1 and trim.surface_get_array_len(0) < 2800
+			and profile.position.x > -2.33 and profile.end.y < 1.93 and profile.size.z < 2.18,
+			"Pressed arches and bumper trim use one small mesh inside the wreck silhouette")
+
+
+func _lights() -> void:
+	var sky := Weather.new()
+	var world := Node3D.new()
+	var aprons := Node3D.new()
+	world.add_child(aprons)
+	world.set_meta("lamp_positions", PackedVector3Array([Vector3(10, 0, 0), Vector3(1, 0, 7), Vector3(60, 0, 12)]))
+	var kit := Lights.new()
+	var sites := {"rust_town": {"frame": Transform3D.IDENTITY}, "pike_street": {"frame": Transform3D(Basis(), Vector3(12, 0, 0))}}
+	sky.hour = 15.25
+	kit.install(aprons, sites, sky)
+	var count := kit.fixtures.size()
+	_check(count == (6 if PostFX.detail_textures() else 0) and kit.strengths.size() == count,
+			"No duplicate lamp at a shared post and no light on the distant mast or on Low")
+	var setup := true
+	for light in kit.fixtures:
+		setup = setup and not light.visible and not light.shadow_enabled and is_zero_approx(light.light_energy)
+		setup = setup and light.distance_fade_enabled and light.distance_fade_begin + light.distance_fade_length <= 38.0
+	_check(setup and is_zero_approx(kit.glass.emission_energy_multiplier), "Daylight, distance fade and shadow budget")
+	sky.hour = 19.0
+	kit._process(0.26)
+	var evening := kit.glass.emission_energy_multiplier
+	var on := true
+	for light in kit.fixtures:
+		on = on and light.visible and light.light_energy > 0 and light.light_energy < 3.0
+	_check(on and evening > 0.0, "Evening lighting follows local time with modest energy")
+	sky.hour = 22.0
+	kit._update_lamps()
+	_check(kit.glass.emission_energy_multiplier >= evening and kit.glass.emission_energy_multiplier <= 0.89,
+			"Glass remains dim even at night")
+	sky.hour = 14.5
+	kit._on_weather_changed("clear", "", "")
+	_check(is_zero_approx(kit.last) and aprons.find_children("*", "CollisionObject3D", true, false).is_empty(),
+			"Returning to daylight turns off the fixtures and no collision bodies were added")
+	world.free()
+	sky.free()
+
+
+func _rooms() -> void:
+	for title in ["HAB BLOCK 7", "WARDEN HOUSE", "ANVIL COURT"]:
+		var parent := Node3D.new()
+		var geo := WorldGen._Geo.new()
+		var upper: bool = title == "ANVIL COURT"
+		Rooms.build(geo, parent, title, 28.0, 20.0, int(upper), 0.4, true)
+		var m := _mesh(geo)
+		var v := m.get_faces()
+		var free := v.size() < 10500 and v.size() > 1000
+		for p in v:
+			if upper and p.y > 1.49:
+				if free:
+					print("Room clearance ", title, " ", p)
+				free = false
+			if p.y < 0.093:
+				continue
+			if p.x > -13.13 and p.x < 12.92 and p.z > -9.5 and p.z < 9.56:
+				if free:
+					print("Room clearance ", title, " ", p)
+				free = false
+			if not upper and p.z > 9.8 and absf(p.x - 6.16) < 2.21 and p.y < 4.76:
+				if free:
+					print("Room clearance ", title, " ", p)
+				free = false
+		_check(free and parent.find_children("*", "CollisionObject3D", true, false).is_empty(),
+			"%s keeps door, center, ramp and firing lanes clear (%d triangles)" % [title, v.size() / 3])
+		parent.free()
+
+
+func _cameras() -> void:
+	var records: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Cameras.RECORDS))
+	var cameras := true
+	var players := 0
+	for id in records:
+		var r: Array = records[id]
+		cameras = cameras and r.size() == 6 and int(r[0]) in [20417, 4242] and r[3] >= 45 and r[3] <= 90
+		var look := Vector3(r[2][0], r[2][1], r[2][2])
+		cameras = cameras and absf(look.length() - 1.0) < 0.001
+		if id.ends_with("-hud") or id == "gulchpilot":
+			players += 1
+	_check(records.size() == 177 and cameras and players == 9, "All 177 recorded Rustfield poses include nine player views")
+	var group := Node3D.new()
+	var other := Node3D.new()
+	var solid := StaticBody3D.new()
+	solid.name = "Colliders"
+	group.add_child(solid)
+	_check(Cameras._site_hit(group, solid) and not Cameras._site_hit(other, solid), "Only the intended site's collider can meet the camera ray")
+	solid.name = "Wall"
+	_check(not Cameras._site_hit(group, solid), "A wall is still an obstruction")
+	group.free()
+	other.free()
+
+
 func _ready() -> void:
+	_roadside()
+	_lights()
+	_rooms()
+	_cameras()
 	_exit_works()
 	_wreck()
 	_channel()

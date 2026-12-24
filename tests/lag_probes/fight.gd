@@ -6,7 +6,8 @@ extends Node
 ##   --scene=<map_id>   --bots=N   cap live roster bots to N (default: keep all)
 ##   --secs=20          --fire=1   player fires at the nearest bot (default on)
 ##   --ablate=1         per-script ablation at the end
-##   --seed=4242        --at=cluster|spawn   where the player stands
+##   --pull=8           teleport N nearest bots to 10-22 m of the player
+##   --seed=4242        --at=cluster|spawn|boss   where the player stands
 const DeployWorldScript := preload("res://scripts/deploy/deploy_world.gd")
 var scene_name := "rustfield"
 var cap := -1
@@ -15,6 +16,7 @@ var fire := true
 var ablate := false
 var rng_seed := 4242
 var at := "cluster"
+var pull := 0
 var world: Node3D
 var lines: PackedStringArray = []
 
@@ -41,6 +43,7 @@ func _run() -> void:
 		elif a.begins_with("--ablate="): ablate = a.trim_prefix("--ablate=") == "1"
 		elif a.begins_with("--seed="): rng_seed = int(a.trim_prefix("--seed="))
 		elif a.begins_with("--at="): at = a.trim_prefix("--at=")
+		elif a.begins_with("--pull="): pull = int(a.trim_prefix("--pull="))
 	GameState.save_path = "user://fight_save.json"
 	HubState.save_path = "user://fight_hub.json"
 	LootVault.save_path = "user://fight_loot.json"
@@ -84,6 +87,15 @@ func _run() -> void:
 	# 2. stand the player in the densest cluster of bots
 	var pl: PlayerRobot = world.player
 	var spot := pl.global_position
+	if at == "boss":
+		for r in dir.robots():
+			if r.has_meta("boss"):
+				spot = r.global_position + Vector3(0, 0.5, 22)
+				pl.global_position = spot
+				pl.set_meta("spawn_protected", false)
+				pl.velocity = Vector3.ZERO
+				_p("player placed 22 m from boss %s" % r.display_name)
+				break
 	if at == "cluster":
 		var best := -1
 		for r in dir.robots():
@@ -100,6 +112,20 @@ func _run() -> void:
 		pl.global_position = spot
 		pl.set_meta("spawn_protected", false)
 		pl.velocity = Vector3.ZERO
+	if pull > 0:
+		# Laptop test recipe (12/22): pull N bots to 10-22 m of the player, all hunting.
+		var cands: Array = []
+		for r in dir.robots():
+			if r is EnemyRobot and not (r is RivalRobot) and not r.has_meta("boss"):
+				cands.append(r)
+		cands.sort_custom(func(a, b): return a.global_position.distance_to(pl.global_position) < b.global_position.distance_to(pl.global_position))
+		for i in mini(pull, cands.size()):
+			var a := TAU * float(i) / float(pull)
+			var d := 10.0 + 12.0 * float(i % 3) / 2.0
+			var e: EnemyRobot = cands[i]
+			e.global_position = pl.global_position + Vector3(cos(a) * d, 0.5, sin(a) * d)
+			e.velocity = Vector3.ZERO
+		_p("pulled %d bots to 10-22 m" % mini(pull, cands.size()))
 	dir._update_lod(true)
 	for i in 30:
 		await get_tree().physics_frame

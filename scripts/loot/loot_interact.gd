@@ -183,11 +183,49 @@ func _score(n: Node3D, d: float, facing: Vector2) -> float:
 	return d + FACING_WEIGHT * (1.0 - facing.dot(to)) * 0.5
 
 
+## Containers near the player. A big map holds ~650 of them, and scanning all
+## of them every physics tick cost about 1.5 ms (raid fight profile, Dec 24).
+## Only a container within reach can be the target, so the scan keeps the
+## ones within CAND_RADIUS of where the list was built and rebuilds it when
+## the player has walked CAND_MOVE away, when the group changed size, or every
+## CAND_EVERY seconds. Reach is at most ~10 m (SEARCH_RANGE plus half the
+## largest container), well inside CAND_RADIUS - CAND_MOVE, so the nearest
+## target is the same as with a full scan, in the same order for ties.
+const CAND_RADIUS := 45.0
+const CAND_MOVE := 20.0
+const CAND_EVERY := 0.5
+var _cand: Array = []
+var _cand_at := Vector2(INF, INF)
+var _cand_msec := -100000
+var _cand_count := -1
+
+
+func _nearby_containers() -> Array:
+	var tree := player.get_tree()
+	var now := Time.get_ticks_msec()
+	var here := Vector2(player.global_position.x, player.global_position.z)
+	var count := tree.get_node_count_in_group(LootContainer.GROUP)
+	if count != _cand_count or now - _cand_msec > int(CAND_EVERY * 1000.0) or here.distance_to(_cand_at) > CAND_MOVE:
+		_cand_count = count
+		_cand_msec = now
+		_cand_at = here
+		_cand.clear()
+		for n in tree.get_nodes_in_group(LootContainer.GROUP):
+			var c := n as LootContainer
+			if c == null:
+				continue
+			if Vector2(c.global_position.x - here.x, c.global_position.z - here.y).length() < CAND_RADIUS:
+				_cand.append(c)
+	return _cand
+
+
 func _nearest_target() -> Node3D:
 	var best: Node3D = null
 	var best_s := INF
 	var facing := _facing()
-	for n in player.get_tree().get_nodes_in_group(LootContainer.GROUP):
+	for n in _nearby_containers():
+		if not is_instance_valid(n):
+			continue
 		var c := n as LootContainer
 		if c == null or not c.has_loot() or c.sealed:
 			continue

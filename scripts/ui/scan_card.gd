@@ -48,6 +48,7 @@ var _rows_box: VBoxContainer
 var _legend: Label
 var _rows: Dictionary = {}   # slot -> {row, tag, bar, hp, cells: {arm: {icon, label}}}
 var _built_for: String = ""  # target id + slot list + arm types the rows were built for
+var _shown_sig: int = 0  # hash of what the labels currently show (skip rewriting identical content)
 
 
 func _init() -> void:
@@ -179,8 +180,16 @@ func refresh() -> void:
 	if key != _built_for:
 		_build_rows(rows)
 		_built_for = key
+	var arms_text := _arms_text()
+	# Redraw-only-on-change (docs/raid-ui-performance.md): re-applying the same
+	# colours and texts to ~40 labels every frame made each one re-layout. The
+	# card only changes when the numbers it shows change.
+	var sig := hash([key, full_detail, arms_text, rows])
+	if sig == _shown_sig:
+		return
+	_shown_sig = sig
 	_title.text = "SCAN  %s%s" % [target.display_name.to_upper(), "" if full_detail else "   (weak optics)"]
-	_arms_label.text = _arms_text()
+	_arms_label.text = arms_text
 	var any_cut := false
 	var any_finisher := false
 	for r in rows:

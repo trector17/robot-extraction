@@ -192,15 +192,17 @@ func _process(_delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	# AI LOD: a drone sleeps with its leader. Checked before robot_tick, which
+	# costs ~18 us per drone per tick and a map has ~20 drones.
+	if not dead and _leader_ok() and bool(leader.get_meta("asleep", false)):
+		velocity = Vector3.ZERO
+		sync_extras(false)
+		return
 	robot_tick(delta)
 	if dead:
 		velocity.x = 0.0
 		velocity.z = 0.0
 		move_and_slide()
-		return
-	if _leader_ok() and bool(leader.get_meta("asleep", false)):  # AI LOD: sleeps with its leader
-		velocity = Vector3.ZERO
-		sync_extras(false)
 		return
 	sync_extras(true)
 	gadget_cd = maxf(0.0, gadget_cd - delta)

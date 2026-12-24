@@ -83,6 +83,14 @@ func _should_bake() -> bool:
 	return true
 
 
+func _cosmetic_head_id() -> String:
+	if cosmetic_head == EnemyHeads.NONE:
+		return ""
+	if not cosmetic_head.is_empty():
+		return cosmetic_head
+	return EnemyHeads.pick("", "", display_name)   # spawned outside the director: a plain default head
+
+
 ## Subclasses with their own decision loop (RivalRobot) return false.
 func _uses_brain() -> bool:
 	return true

@@ -153,12 +153,15 @@ static func square(parent: Node3D, screen: Node3D) -> void:
 		_run(f, Rect2(x, -73.83, 2.56, 11.44), Color("665f68"), 3, true, 0.026)
 	# Keep the seated pilot, front-row interaction, and TV camera clear.
 	_run(f, Rect2(-15.16, -59.5, 8.34, 13.0), STONE, 11, true, 0.026)
+	var seat := 0
 	for x in [-14.0, -11.0, -8.0]:
 		var r := 6.05 if x == -8.0 else 12.05
 		f.paving(Rect2(x - 0.53, -53 - r * 0.5, 1.06, r), 0.032, IRON, "steel")
 		for z in [-57.5, -54.5, -51.5, -48.5]:
 			if x == -8.0 and absf(z + 53) > 2:
 				continue
+			_backrest(f, Vector3(x - 0.25, 0.78, z), seat)
+			seat += 1
 			for side in [-1, 1]:
 				f.paving(Rect2(x - 0.44, z + side * 0.82 - 0.14, 0.88, 0.28), 0.037, ALLOY, "steel")
 				f.paving(Rect2(x + 0.293, z + side * 0.88 - 0.049, 0.127, 0.098), 0.042, BRASS, "paint")
@@ -169,6 +172,25 @@ static func square(parent: Node3D, screen: Node3D) -> void:
 	_run(f, Rect2(9.34, -58.6, 2.34, 11.2), Color("685d57"), 3, true, 0.026)
 	f.build(parent, "ScreenSquarePaving")
 	_screen_support(screen)
+
+
+## Match the lean of the existing bench backs. Their exposed wood edges
+## wear unevenly, and a few split boards have a bolted repair on the rear.
+static func _backrest(f: Finish, center: Vector3, seat: int) -> void:
+	var tilt := Vector3(0, 0, -0.18)
+	var b := Basis.from_euler(tilt)
+	var offset := sin(seat * 2.1) * 0.39
+	for i in 3:
+		var length := 0.085 + 0.046 * ((i + seat) % 4)
+		var wear := Vector3(-0.027, 0.17 - 0.005 * (i % 2), offset + (i - 1) * 0.265)
+		f.box(Vector3(0.006, 0.014, length), center + b * wear, Color("bb875b"), tilt, "wood")
+	if seat % 3 != 2:
+		return
+	var patch := center + b * Vector3(-0.033, 0, offset)
+	f.box(Vector3(0.019, 0.28, 0.146), patch, IRON, tilt, "steel")
+	for side in [-1, 1]:
+		var head := patch + b * Vector3(-0.014, side * 0.089, 0)
+		f.cyl(0.024, 0.014, head, BRASS, tilt + Vector3(0, 0, PI / 2))
 
 
 static func _screen_support(screen: Node3D) -> void:

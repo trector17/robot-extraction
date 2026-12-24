@@ -52,6 +52,7 @@ func _run() -> void:
 			_check(valid, key + " avoids occupied space")
 			surfaces += node.mesh.get_surface_count()
 			triangles += faces.size() / 3
+	_lighting(hub)
 	var arcade = hub.module("arcade")
 	if arcade:
 		_check(arcade.cabinets.size() == 3 and arcade.all_cabinets.size() == 7,
@@ -70,6 +71,33 @@ func _run() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	get_tree().quit(1 if failures else 0)
+
+
+func _lighting(hub: Hub) -> void:
+	var casino := hub.module("casino")
+	var roof := casino.get_node_or_null("HallCeiling") as MeshInstance3D
+	var lining := roof.material_override as StandardMaterial3D if roof else null
+	_check(lining != null and lining.metallic_specular < 0.1 and lining.roughness > 0.9 and
+			not lining.clearcoat_enabled, "ceiling scatters the casino chandelier reflections")
+	var bulbs: Array = casino.get("_chandelier_bulbs")
+	_check(bulbs.size() == 24, "eight twinkling bulbs over each casino table")
+	var vendors := hub.module("vendors")
+	var tags: Array = vendors.get("tags")
+	var dimmed := not tags.is_empty()
+	for tag: StandardMaterial3D in tags:
+		dimmed = dimmed and tag.emission_enabled and tag.emission_energy_multiplier > 0.5 and \
+				tag.emission_energy_multiplier < 1.0 and tag.metallic_specular < 0.1
+	_check(dimmed, "festoon animation keeps shop bulbs warm and below full output")
+	var board := vendors.get_node("Shop_board")
+	var lights := board.find_children("*", "OmniLight3D", false, false)
+	_check(lights.size() == 1 and lights[0].light_energy > 1.0 and lights[0].light_specular < 0.1,
+			"job board retains a soft reading light")
+	var notes: Array = vendors.get("board").get("notes")
+	_check(not notes.is_empty(), "job board has notes to read")
+	for note in notes:
+		var page := note.mat as StandardMaterial3D
+		_check(page.albedo_texture != null and page.albedo_color.v < 1.0 and page.metallic_specular < 0.1,
+				"matte paper preserves ink contrast")
 
 
 func _clear(key: String, p: Vector3) -> bool:

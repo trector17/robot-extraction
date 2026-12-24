@@ -171,6 +171,20 @@ func _venues(hub: Hub, arena: Node3D) -> void:
 	var tv := hub.module("districts").get_node("RingTV") as Node3D
 	var face := AABB(Vector3(-4.2, 1.52, -0.06), Vector3(8.4, 6.8, 4))
 	_clear(tv.get_node_or_null("ScreenFrame"), [tv.global_transform * face], "feed, ticker and header remain visible")
+	var feed := tv.get_node("Feed/FeedViewport/FeedCamera") as Camera3D
+	var city := hub.get_world_3d().environment
+	_check(feed.environment != null and feed.environment != city and not feed.environment.glow_enabled and
+			city.glow_enabled, "only the live feed skips the extra bloom pass")
+	var screen := tv.get_node("Feed/Screen") as MeshInstance3D
+	var display := screen.material_override as StandardMaterial3D
+	_check(display.albedo_texture is ViewportTexture and display.albedo_color.v < 1.0 and
+			display.albedo_color.v > 0.75, "Ring TV retains a bright live picture with highlight headroom")
+	var seats := []
+	for item in Districts.BENCHES:
+		var pos: Vector2 = item[0]
+		if pos.y > -60.0 and pos.y < -46.0:
+			seats.append(AABB(Vector3(pos.x - 0.19, 0.48, pos.y - 0.95), Vector3(0.67, 1.12, 1.9)))
+	_clear(hub.find_child("ScreenSquarePaving", true, false), seats, "bench trim stays behind the seat")
 	var threshold := arena.find_child("RingThreshold", true, false) as MeshInstance3D
 	_clear(threshold, [AABB(Vector3(-3, 0.08, -85), Vector3(6, 5.3, 10))], "full-width entrance")
 	var center_z := Hub.zone_center("arena").z - 1.0

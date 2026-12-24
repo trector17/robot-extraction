@@ -139,7 +139,14 @@ func _build_shell() -> void:
 	Hub.solid_box(self, Vector3(0.4, WALL_H, s_len), Vector3(X1, WALL_H / 2, Z1 - s_len / 2), WALL)
 	Hub.solid_box(self, Vector3(0.4, WALL_H - 3.6, DOOR_W), Vector3(X1, 3.6 + (WALL_H - 3.6) / 2, DOOR_Z), WALL)
 	# Roof (visual only so the camera spring arm never snags on it).
-	RobotBuilder.add_box(self, Vector3(w + 0.4, 0.3, d + 0.4), Vector3(cx, 6.05, cz), Color(0.09, 0.05, 0.08))
+	# A felt-lined ceiling absorbs the three hot chandelier reflections.
+	# Keep direct light on the tables, chips and players at full strength.
+	var lining := Color(0.12, 0.068, 0.094)
+	var roof := RobotBuilder.add_box(self, Vector3(w + 0.4, 0.3, d + 0.4), Vector3(cx, 6.05, cz), lining)
+	roof.name = "HallCeiling"
+	var felt := RobotBuilder.make_mat(lining, false, 2.0, "cloth")
+	felt.metallic_specular = 0.04
+	roof.material_override = felt
 	RobotBuilder.add_box(self, Vector3(w + 0.4, 0.5, 0.4), Vector3(cx, WALL_H + 0.25, Z0), WALL.darkened(0.3))
 	RobotBuilder.add_box(self, Vector3(w + 0.4, 0.5, 0.4), Vector3(cx, WALL_H + 0.25, Z1), WALL.darkened(0.3))
 	RobotBuilder.add_box(self, Vector3(0.4, 0.5, d), Vector3(X0, WALL_H + 0.25, cz), WALL.darkened(0.3))
@@ -428,7 +435,7 @@ func _chandelier(p: Vector3) -> void:
 	CasinoArt.add(self, CasinoArt.torus_mesh(0.42, 0.47, 40, 8), brass, p + Vector3(0, -0.22, 0))
 	var cup := CasinoArt.lathe(PackedVector2Array([Vector2(0, 0), Vector2(0.03, 0.0), Vector2(0.07, 0.04), Vector2(0.075, 0.05), Vector2(0.0, 0.05)]), 14, "chand_cup")
 	var bulb_mesh := CasinoArt.lathe(PackedVector2Array([Vector2(0, 0), Vector2(0.03, 0.0), Vector2(0.03, 0.06), Vector2(0.035, 0.1), Vector2(0.02, 0.14), Vector2(0, 0.17)]), 10, "chand_bulb")
-	var bulb_mat := CasinoArt.glow(Color(1.0, 0.9, 0.7), 1.6)
+	var bulb_mat := CasinoArt.glow(Color("f7ca83"), 0.75)
 	for k in 8:
 		var a := k * TAU / 8.0
 		var bp := p + Vector3(cos(a) * 0.8, 0.02, sin(a) * 0.8)

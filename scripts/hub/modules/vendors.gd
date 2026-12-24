@@ -42,6 +42,7 @@ const WIN_TOP := 2.9
 ## Awning hinge height: low enough that, from the street, an awning never
 ## hides the bottom of the shop sign above it.
 const AWNING_Y := 3.0
+const BULB_ENERGY := 0.74
 # The street (module space; see shop_xform).
 const STREET_Z := -18.0
 const STREET_HALF := 3.0   # facades stand 3 m either side of the centre line
@@ -93,7 +94,7 @@ var ramen: Node3D
 var tailor: Node3D                   # fitting room (C93)
 var neon: Array[Label3D] = []        # shop name signs first, in SHOPS order
 var signs: Array = []                # [{label, box}] every sign board, for the fit test
-var tags: Array = []                 # pulsing emissive materials
+var tags: Array[StandardMaterial3D] = []  # pulsing festoon bulbs
 var blades: Array[Node3D] = []
 var drone: Node3D
 var drone_rotors: Array[Node3D] = []
@@ -276,7 +277,15 @@ func _build_stall(i: int) -> void:
 	if key == "broker" or key == "ramen":
 		_build_side_ad(shop)
 
-	Hub.light(_cur, Vector3(FRONT_X + 1.6, OPEN_H - 0.3, 0), col.lerp(Color.WHITE, 0.5 if key == "ramen" else 0.35), 2.4 if key == "ramen" else 1.8, 7.5).shadow_enabled = false
+	var tint := col.lerp(Color.WHITE, 0.5 if key == "ramen" else 0.35)
+	var lamp := Hub.light(_cur, Vector3(FRONT_X + 1.6, OPEN_H - 0.3, 0), tint, 2.4 if key == "ramen" else 1.8, 7.5)
+	lamp.shadow_enabled = false
+	lamp.light_specular = 0.25
+	if key == "board":
+		# Keep the cyan fascia but light the ink and cork in neutral white.
+		lamp.light_color = Color("ffecd6")
+		lamp.light_energy = 1.25
+		lamp.light_specular = 0.08
 
 	var prompt := ""
 	var counter := Node3D.new()
@@ -1036,6 +1045,19 @@ func _build_keeper(key: String, seed_value: int, col: Color, idle: String) -> vo
 	keeper_by_key[key] = k
 
 
+## Smoked glass keeps the lit core distinct even under the street lamps.
+func _bulb_material(col: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col.darkened(0.65)
+	m.roughness = 0.74
+	m.metallic_specular = 0.06
+	m.emission_enabled = true
+	m.emission = col
+	m.emission_energy_multiplier = BULB_ENERGY
+	tags.append(m)
+	return m
+
+
 ## Cable strung along the awning's street edge with warm bulbs (MultiMesh).
 func _build_bulbs(aw: float, col: Color) -> void:
 	var edge := Vector3(FRONT_X - 0.95, AWNING_Y, 0) + Basis(Vector3.BACK, deg_to_rad(18)) * Vector3(-0.9, 0, 0) + Vector3(0, -0.3, 0)
@@ -1055,14 +1077,8 @@ func _build_bulbs(aw: float, col: Color) -> void:
 		sockets.set_instance_transform(i - 1, Transform3D(Basis(), pts[i] + Vector3(0, -0.04, 0)))
 	var bulbs := MultiMeshInstance3D.new()
 	bulbs.multimesh = mm
-	var bm := StandardMaterial3D.new()
-	bm.albedo_color = Color(1.0, 0.85, 0.55).lerp(col, 0.2)
-	bm.emission_enabled = true
-	bm.emission = bm.albedo_color
-	bm.emission_energy_multiplier = 1.3
-	bulbs.material_override = bm
+	bulbs.material_override = _bulb_material(Color("e9a85e").lerp(col, 0.16))
 	_cur.add_child(bulbs)
-	tags.append(bm)
 	var sk := MultiMeshInstance3D.new()
 	sk.multimesh = sockets
 	sk.material_override = A.rubber()
@@ -1098,13 +1114,8 @@ func _build_street() -> void:
 	for a in anchors.size() - 1:
 		var pts := A.cable(self, anchors[a], anchors[a + 1], 0.45, 0.008, A.rubber(), 10)
 		for j in range(1, pts.size() - 1):
-			var m := StandardMaterial3D.new()
-			m.albedo_color = Color.from_hsv(float(k % 7) / 7.0, 0.7, 1.0)
-			m.emission_enabled = true
-			m.emission = m.albedo_color
-			m.emission_energy_multiplier = 2.0
+			var m := _bulb_material(Color.from_hsv(float(k % 7) / 7.0, 0.7, 1.0))
 			A.mi(self, A.sphere_mesh(0.06), pts[j] + Vector3(0, -0.1, 0), m)
-			tags.append(m)
 			k += 1
 
 
@@ -1286,7 +1297,7 @@ func _process(delta: float) -> void:
 			flick = 0.25 if fmod(t * 20.0, 2.0) < 1.0 else 1.0
 		neon[i].modulate.a = flick * (0.9 + 0.1 * sin(t * 3.0 + i))
 	for i in tags.size():
-		(tags[i] as StandardMaterial3D).emission_energy_multiplier = 2.0 + 0.6 * sin(t * 2.5 + i * 0.7)
+		tags[i].emission_energy_multiplier = BULB_ENERGY + 0.16 * sin(t * 2.5 + i * 0.7)
 	for b in blades:
 		b.rotation.x = sin(t * 1.1 + b.global_position.x) * 0.08
 	if _beacon:

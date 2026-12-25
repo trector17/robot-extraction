@@ -4,7 +4,6 @@ extends RefCounted
 ## draws the dirt itself: a wandering, broken edge, wheel ruts and grit that
 ## spills onto any asphalt it meets. Looks only: no collision, no layout RNG.
 
-const SHADER := preload("res://scripts/visual/dirt_road.gdshader")
 const STEP := 2.4            # m between cross sections
 const SPREAD := 2.9          # m of loose dirt past the nominal edge
 const SPILL := 4.6           # m the dirt runs on past each end
@@ -15,7 +14,7 @@ const ACROSS: Array[float] = [-1.0, -0.62, -0.28, 0.0, 0.28, 0.62, 1.0]
 
 static func material() -> ShaderMaterial:
 	var m := ShaderMaterial.new()
-	m.shader = SHADER
+	m.shader = SurfaceMats.tier_shader("dirt_road")
 	var spec: Array = SurfaceMats.SURFACES["dirt"]
 	var detailed := PostFX.detail_textures()
 	m.set_shader_parameter("detail_on", 1.0 if detailed else 0.0)

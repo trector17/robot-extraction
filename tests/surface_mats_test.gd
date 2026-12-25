@@ -34,6 +34,8 @@ func _run() -> void:
 	PostFX.set_quality("medium", false)
 	_textures()
 	_materials()
+	_object_brightness()
+	_tiers()
 	_steam(true)
 	_plants()
 	_tracks()
@@ -82,6 +84,42 @@ func _materials() -> void:
 	check(a != null and a == SurfaceMats.solid("paint", Color.RED) and a != SurfaceMats.solid("paint", Color.BLUE),
 		"one shared material per colour")
 	check(WindowRoom.material(0.5, 0.6, 1.0) != null, "windows show a room")
+
+
+## Robots, crates and props multiply the texture straight onto their colour, so
+## a dark texture would make them all darker.
+func _object_brightness() -> void:
+	for fam in SurfaceMats.OBJECT_FAMILIES:
+		var img := SurfaceMats.detail_family(StandardMaterial3D.new(), fam).albedo_texture.get_image()
+		if img.is_compressed():
+			img.decompress()
+		img.convert(Image.FORMAT_RGBA8)
+		img.srgb_to_linear()
+		img.resize(16, 16, Image.INTERPOLATE_TRILINEAR)
+		var mean := Color(0, 0, 0)
+		for i in 256:
+			mean += img.get_pixel(i % 16, i / 16) / 256.0
+		if fam == "rust":
+			check(mean.r > 0.7 and mean.r > mean.g * 1.7 and mean.g > mean.b * 1.7, "rusty objects are orange-brown %s" % mean)
+		else:
+			check(mean.get_luminance() > 0.65, "%s does not darken objects (%.2f)" % [fam, mean.get_luminance()])
+
+
+## Medium runs the lean shaders; a live change of preset moves every material.
+func _tiers() -> void:
+	var ground := SurfaceMats.family("asphalt") as ShaderMaterial
+	var road := DirtRoad.material() as ShaderMaterial
+	var tile: Variant = ground.get_shader_parameter("tile")
+	for q in ["high", "medium", "ultra", "medium"]:
+		PostFX.set_quality(q, false)
+		PostFX.refresh(self)
+		var tail := "_lean.gdshader" if q == "medium" else ".gdshader"
+		check(ground.shader.resource_path.get_file() == "surface_family" + tail
+			and road.shader.resource_path.get_file() == "dirt_road" + tail
+			and ground.get_shader_parameter("tile") == tile, q + " runs the right surface shader")
+	var full := SurfaceMats._shader("surface_family").get_shader_uniform_list().size()
+	check(full > 20 and full == SurfaceMats._shader("surface_family_lean").get_shader_uniform_list().size(),
+		"both versions take the same settings (%d)" % full)
 
 
 func _steam(detailed: bool) -> void:

@@ -177,6 +177,7 @@ static func _tune_sun_quality(sun: DirectionalLight3D, max_distance: float, q: S
 static func refresh(root: Node) -> void:
 	if root == null:
 		return
+	SurfaceMats.refresh_quality()
 	var q := quality()
 	for n in root.find_children("*", "WorldEnvironment", true, false):
 		var env := (n as WorldEnvironment).environment

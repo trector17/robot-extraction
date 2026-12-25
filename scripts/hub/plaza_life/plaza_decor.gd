@@ -381,7 +381,7 @@ func _food_cart(pos: Vector3) -> void:
 	RobotBuilder.add_cylinder(c, 0.25, 0.3, Vector3(-0.6, 1.3, 0), Vector3.ZERO, Color(0.55, 0.55, 0.6))
 	var cart_sign := hub.add_sign("NOODLES", Vector3(0, 2.75, -0.82), Color(1.0, 0.85, 0.3), 64, c)
 	cart_sign.rotation.y = PI
-	var steam := _steam_particles(6, 1.6, 0.12)
+	var steam := VfxKit.steam(9, 2.4, 0.55, 0.4, 0.42)
 	steam.position = Vector3(-0.6, 1.5, 0)
 	c.add_child(steam)
 	var l := Hub.light(c, Vector3(0, 2.2, -0.9), Color(1.0, 0.75, 0.45), 1.6, 6)
@@ -420,40 +420,6 @@ func _bookie_podium(pos: Vector3) -> void:
 
 
 # --------------------------------------------------------- vents / sparks
-func _steam_particles(amount: int, lifetime: float, alpha: float) -> CPUParticles3D:
-	var p := CPUParticles3D.new()
-	p.amount = amount
-	p.lifetime = lifetime
-	p.direction = Vector3.UP
-	p.spread = 12.0
-	p.gravity = Vector3(0, 0.4, 0)
-	p.initial_velocity_min = 0.6
-	p.initial_velocity_max = 1.4
-	p.scale_amount_min = 0.6
-	p.scale_amount_max = 1.4
-	var curve := Curve.new()
-	curve.add_point(Vector2(0, 0.4))
-	curve.add_point(Vector2(1, 1.6))
-	p.scale_amount_curve = curve
-	var grad := Gradient.new()
-	grad.set_color(0, Color(1, 1, 1, alpha))
-	grad.set_color(1, Color(1, 1, 1, 0))
-	p.color_ramp = grad
-	var sm := SphereMesh.new()
-	sm.radius = 0.25
-	sm.height = 0.5
-	sm.radial_segments = 8
-	sm.rings = 4
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.vertex_color_use_as_albedo = true
-	m.albedo_color = Color(0.85, 0.88, 0.95)
-	sm.material = m
-	p.mesh = sm
-	return p
-
-
 func _build_vents() -> void:
 	for pos in [Vector3(-7, 0, -20), Vector3(13, 0, -13), Vector3(-15, 0, 7.5), Vector3(7.5, 0, 6), Vector3(-9, 0, -1)]:
 		var v := Node3D.new()
@@ -462,15 +428,14 @@ func _build_vents() -> void:
 		RobotBuilder.add_box(v, Vector3(1.2, 0.04, 1.2), Vector3(0, 0.03, 0), Color(0.08, 0.08, 0.09))
 		for i in 5:
 			RobotBuilder.add_box(v, Vector3(1.1, 0.05, 0.06), Vector3(0, 0.05, -0.45 + i * 0.225), Color(0.3, 0.3, 0.32))
-		var wisp := _steam_particles(5, 2.2, 0.08)
+		var wisp := VfxKit.steam(7, 3.4, 1.1, 0.2, 0.5)
 		wisp.position = Vector3(0, 0.1, 0)
 		v.add_child(wisp)
-		var puff := _steam_particles(28, 2.6, 0.22)
+		var puff := VfxKit.steam(18, 3.0, 1.7, 0.38, 1.5)
+		puff.preprocess = 0.0
 		puff.position = Vector3(0, 0.1, 0)
 		puff.one_shot = true
 		puff.explosiveness = 0.7
-		puff.initial_velocity_min = 1.4
-		puff.initial_velocity_max = 2.6
 		puff.emitting = false
 		v.add_child(puff)
 		vents.append({"puff": puff, "timer": rng.randf_range(1.0, 8.0)})

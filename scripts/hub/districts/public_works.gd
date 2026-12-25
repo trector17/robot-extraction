@@ -8,33 +8,31 @@ const IRON := Color("45515d")
 const DARK := Color("252833")
 const ALLOY := Color("929396")
 const BRASS := Color("bd935f")
-const STONE := Color("807c78")
+const STONE := Color(0.46, 0.47, 0.495)
 const PALE := Color("a1a19a")
 
 
-## Staggered runs of slab pavers, with narrow saw cuts and intermittent
-## edge wear. This is geometry and vertex tint even on the low preset.
+## A strip of the same granite pavers. The slabs, joints and grain are in the
+## surface; low quality has no surface texture, so there the slabs are laid
+## one by one, all in one stone.
 static func _run(f: Finish, r: Rect2, stone: Color, rows: int, vertical := false, y := 0.0235) -> void:
+	if PostFX.detail_textures():
+		f.paving(r, y, stone)
+		return
 	var span := r.size.y if vertical else r.size.x
 	var step := (r.size.x if vertical else r.size.y) / rows
 	for row in rows:
 		var cursor := 0.0
-		var n := 0
 		while cursor < span:
-			var length := minf(span - cursor, 0.67 if n == 0 and row % 2 else 1.42)
-			var edge := row == 0 or row == rows - 1
-			var wear := (n * 7 + row * 3) % 11
-			var chip := 0.035 if wear == 3 or wear == 8 else 0.0
-			var tint := stone.darkened(0.13 if edge else 0.0).lerp(PALE, 0.046 * wear)
+			var length := minf(span - cursor, 0.67 if cursor == 0.0 and row % 2 else 1.42)
 			var p := Vector2(cursor, step * row)
 			var sz := Vector2(length, step)
 			if vertical:
 				p = Vector2(p.y, p.x)
 				sz = Vector2(sz.y, sz.x)
 			if length > 0.14:
-				f.paving(Rect2(r.position + p, sz).grow(-0.011 - chip), y, tint)
+				f.paving(Rect2(r.position + p, sz).grow(-0.011), y, stone)
 			cursor += length
-			n += 1
 
 
 ## Shop-side paving stops before the coloured approaches. Place the drains
@@ -42,13 +40,13 @@ static func _run(f: Finish, r: Rect2, stone: Color, rows: int, vertical := false
 ## the reflective centre lanes uninterrupted.
 static func sidewalks(parent: Node3D) -> void:
 	var market := Finish.new()
-	_walk(market, Rect2(19.66, -14.59, 41.57, 4.45), Color("695e58"), 1)
-	_walk(market, Rect2(26.34, -4.418, 34.89, 3.014), Color("695e58"), -1)
+	_walk(market, Rect2(19.66, -14.59, 41.57, 4.45), STONE, 1)
+	_walk(market, Rect2(26.34, -4.418, 34.89, 3.014), STONE, -1)
 	_pad(market, Rect2(34.91, -4.363, 6.46, 2.91), Color("a97b47"))
 	market.build(parent, "MarketWalk")
 	var neon := Finish.new()
-	_walk(neon, Rect2(-61.15, -18.6, 41.4, 4.38), Color("5f5a71"), 1)
-	_walk(neon, Rect2(-61.15, -9.41, 41.4, 4.018), Color("5f5a71"), -1)
+	_walk(neon, Rect2(-61.15, -18.6, 41.4, 4.38), STONE, 1)
+	_walk(neon, Rect2(-61.15, -9.41, 41.4, 4.018), STONE, -1)
 	for x in [-59.5, -44.0, -38.0]:
 		_pad(neon, Rect2(x - 1.96, -18.51, 3.92, 2.98), Color("ae7963"))
 	neon.build(parent, "NeonWalk")
@@ -82,22 +80,21 @@ static func _pad(f: Finish, r: Rect2, color: Color) -> void:
 
 static func plaza(parent: Node3D) -> void:
 	var f := Finish.new()
-	# The crosswalks lead to the clock and the three existing gateways. A
-	# clear margin on the outside of the paths keeps the four line colours.
-	_run(f, Rect2(-14.28, -14.7, 28.3, 3.45), Color("756959"), 5)
-	_run(f, Rect2(-14.28, -2.78, 28.3, 2.58), STONE, 4)
-	_run(f, Rect2(-2.95, -19.52, 5.8, 4.82), STONE, 7, true)
-	for side in [-1, 1]:
-		var x: float = side * 8.23
-		_run(f, Rect2(x - 1.29, -11.25, 2.58, 8.47), STONE, 4, true)
-		_run(f, Rect2(side * 11.76 - 2.24, -9.73, 4.48, 3.43), Color("726959"), 5)
-		var bench := Rect2(5.85 * side - 1.05, -8.63, 2.1, 3.26)
-		f.paving(bench, 0.029, DARK, "steel")
-		f.paving(bench.grow(-0.079), 0.032, Color("917557"))
-		for z in [-11.0, -3.0]:
-			var pad := Rect2(side * 4.0 - 0.92, z - 0.92, 1.84, 1.84)
-			f.paving(pad, 0.027, DARK, "steel")
-			f.paving(pad.grow(-0.087), 0.03, PALE)
+	# The pavers themselves are one field (Hub._build_ground), with nothing
+	# laid on top that could read as a patch or cover a guide line. A dark
+	# stone course and a steel strip finish the edge where the roads start.
+	var field := Rect2(-18, -22, 36, 30)
+	for i in 2:
+		var w: float = [0.42, 0.05][i]
+		var y: float = [0.0225, 0.025][i]
+		var col: Color = [STONE.darkened(0.45), IRON][i]
+		var fam: String = ["pavement", "steel"][i]
+		var inner := field.grow(0.0 if i == 0 else -0.42)
+		for side in 2:
+			var z := inner.position.y if side == 0 else inner.end.y - w
+			f.paving(Rect2(inner.position.x, z, inner.size.x, w), y, col, fam)
+			var x := inner.position.x if side == 0 else inner.end.x - w
+			f.paving(Rect2(x, inner.position.y + w, w, inner.size.y - 2 * w), y, col, fam)
 	# Brass Tusk's plinth sits in the middle of a worn sixteen-part turbine
 	# surround. The tread is flush, with only low retaining studs at the edges.
 	var c := PlazaDecor.STATUE_POS
@@ -182,8 +179,8 @@ static func _clock_lamp(f: Finish, p: Vector3, parent: Node3D) -> void:
 static func square(parent: Node3D, screen: Node3D) -> void:
 	var f := Finish.new()
 	for x in [-6.6, 4.04]:
-		_run(f, Rect2(x, -43.74, 2.56, 20.45), Color("665f68"), 3, true, 0.026)
-		_run(f, Rect2(x, -73.83, 2.56, 11.44), Color("665f68"), 3, true, 0.026)
+		_run(f, Rect2(x, -43.74, 2.56, 20.45), STONE, 3, true, 0.026)
+		_run(f, Rect2(x, -73.83, 2.56, 11.44), STONE, 3, true, 0.026)
 	# Keep the seated pilot, front-row interaction, and TV camera clear.
 	_run(f, Rect2(-15.16, -59.5, 8.34, 13.0), STONE, 11, true, 0.026)
 	var seat := 0
@@ -202,7 +199,7 @@ static func square(parent: Node3D, screen: Node3D) -> void:
 		for i in 24:
 			var len := 0.283 if i % 5 == 1 else 0.475
 			f.paving(Rect2(x, -59.27 + i * 0.525, 0.12, len), 0.032, BRASS.darkened(0.11 * (i % 4)), "paint")
-	_run(f, Rect2(9.34, -58.6, 2.34, 11.2), Color("685d57"), 3, true, 0.026)
+	_run(f, Rect2(9.34, -58.6, 2.34, 11.2), STONE, 3, true, 0.026)
 	f.build(parent, "ScreenSquarePaving")
 	_screen_support(screen)
 

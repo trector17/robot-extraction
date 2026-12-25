@@ -138,8 +138,8 @@ func _arena(hub: Hub) -> void:
 	_check(not _hits(ends, Vector3(-18, 0.01, c - 10.5), Vector3(18, 2.2, c + 12.5)),
 		"tier ends clear all seats, gates and combat floor")
 	var fore := hub.module("districts").get_node("Paving_ring_forecourt") as MeshInstance3D
-	var mat := fore.material_override as StandardMaterial3D
-	_check(mat.roughness >= 0.6 and mat.metallic_specular < 0.21, "forecourt stripe reflection softened")
+	var mat := fore.material_override as ShaderMaterial
+	_check(float(mat.get_shader_parameter("rough_base")) >= 0.6 and float(mat.get_shader_parameter("metal_base")) == 0.0, "forecourt stripe reflection softened")
 
 
 func _hangar(hub: Hub) -> void:

@@ -14,7 +14,7 @@ extends Node3D
 
 const BOARD_POS := Vector3(14.2, 0, 17.4)    # outer face of the Base east wall (x 14 + 0.2)
 const BOARD_SIZE := Vector2(3.6, 2.6)
-const LINE_Y := 0.026                        # just above the plaza paving (top at 0.02)
+const LINE_Y := 0.034                        # clear of every paving piece (tops at 0.02 to 0.03)
 const LINE_W := 0.13
 const DOOR_X := 20.0                         # Pilot Bay roller door (west wall)
 

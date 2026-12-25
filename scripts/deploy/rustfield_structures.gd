@@ -202,6 +202,29 @@ static func mound(g, centre: Vector3, span: float, y: float, height: float, tier
 				m.cyl(pipe.translated_local(Vector3.UP * (toe * 0.38 + 0.063)), 0.279, 0.279, 0.037, SEAM, 10)
 
 
+## What you stand on: trodden fill with odd sheets pressed into it. The tiers
+## used to be one bare slab of rust colour, 44 m across.
+static func terrace_top(g, centre: Vector3, span: float, y: float, tier: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5081 + tier * 331
+	var m = g.geo(centre).use("dirt")
+	var half := span * 0.5 - 0.06
+	var fill := Color(0.36, 0.29, 0.22)
+	m.quad(centre.x - half, centre.z - half, centre.x + half, centre.z + half, y + 0.006, fill)
+	for i in int(span * span / 34.0):
+		var half_size := Vector3(rng.randf_range(0.7, 2.1), 0, rng.randf_range(0.45, 1.3))
+		var reach := half - 2.6
+		var p := centre + Vector3(rng.randf_range(-reach, reach), 0, rng.randf_range(-reach, reach))
+		p.y = y + 0.018 + 0.0011 * (i % 9)
+		var kind := rng.randi_range(0, 4)
+		m.use(["steel", "panel", "corrugated", "paint", "rust"][kind])
+		var shade: Color = [IRON, Color("5f625e"), Color("8d7d66"), Color("74594a"), Color("5a4a3f")][kind]
+		shade = shade.darkened(rng.randf() * 0.2)
+		var t := Transform3D(Basis(Vector3.UP, rng.randf() * TAU), p)
+		_sheet(m, t * (half_size * Vector3(-1, 0, 1)), t * (half_size * Vector3(-1, 0, -1)),
+			t * (half_size * Vector3(1, 0, -1)), t * half_size, shade)
+
+
 static func _crumple(m, t: Transform3D, x: float, depth: float, height: float, phase: int) -> void:
 	var side := 1.0 if phase % 3 == 0 else -1.0
 	var size := 1.28 + 0.52 * sin(phase * 3.1)

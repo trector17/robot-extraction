@@ -36,8 +36,7 @@ var _food: Node3D
 var _sticks: Node3D
 var _noodle_bite: Node3D
 var _stack_root: Node3D
-var _pot_steam: Array[MeshInstance3D] = []
-var _bowl_steam: Array[MeshInstance3D] = []
+var _bowl_steam: CPUParticles3D
 var _noren: Array[Node3D] = []
 var _lanterns: Array[StandardMaterial3D] = []
 var _t: float = 0.0
@@ -103,8 +102,9 @@ func _build_kitchen() -> void:
 	_ladle.position = POT + Vector3(-0.05, 0.42, 0.1)
 	_ladle.rotation = Vector3(0.75, 0, 0.35)
 	_ladle_home = _ladle.transform
-	for k in 8:
-		_pot_steam.append(_puff(POT + Vector3(0, 0.55, 0), float(k) / 8.0))
+	var pot_steam := VfxKit.steam(12, 2.3, 0.46, 0.42, 0.42)
+	pot_steam.position = POT + Vector3(0, 0.55, 0)
+	add_child(pot_steam)
 
 	# Stack of clean bowls, chopstick cup, condiments.
 	_stack_root = Node3D.new()
@@ -223,37 +223,6 @@ func _aim_sticks(tip: Vector3) -> void:
 	var z := dir.cross(up).normalized()
 	_sticks.basis = Basis(dir, z.cross(dir), z)
 	_sticks.position = tip - dir * 0.24
-
-
-static func _soft_tex() -> Texture2D:
-	return A._img_tex("steam", func() -> Image:
-		var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
-		for y in 64:
-			for x in 64:
-				var d := Vector2(x - 31.5, y - 31.5).length() / 32.0
-				var a := clampf(1.0 - d, 0.0, 1.0)
-				img.set_pixel(x, y, Color(1, 1, 1, a * a))
-		return img)
-
-
-func _puff(base: Vector3, off: float) -> MeshInstance3D:
-	var p := MeshInstance3D.new()
-	var q := QuadMesh.new()
-	q.size = Vector2(0.3, 0.3)
-	p.mesh = q
-	var m := StandardMaterial3D.new()
-	m.albedo_texture = _soft_tex()
-	m.albedo_color = Color(1, 1, 1, 0.0)
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	m.no_depth_test = false
-	p.material_override = m
-	p.position = base
-	p.set_meta("base", base)
-	p.set_meta("off", off)
-	add_child(p)
-	return p
 
 
 # ------------------------------------------------------------------ flow
@@ -467,29 +436,18 @@ func _animate_eating(u: float) -> void:
 
 func _animate_ambient(_delta: float) -> void:
 	var serving := _bowl != null and _broth != null
-	for p in _pot_steam:
-		_steam_puff(p, 1.0, POT + Vector3(0, 0.55, 0))
-	for i in _bowl_steam.size():
-		_steam_puff(_bowl_steam[i], 0.8 if serving else 0.0, (_bowl.global_position - global_position + Vector3(0, 0.1, 0)) if serving else Vector3.ZERO)
-	if serving and _bowl_steam.is_empty():
-		for k in 5:
-			_bowl_steam.append(_puff(SEAT, float(k) / 5.0))
+	if serving and _bowl_steam == null:
+		_bowl_steam = VfxKit.steam(7, 1.9, 0.26, 0.36, 0.26)
+		_bowl_steam.preprocess = 0.0
+		add_child(_bowl_steam)
+	if _bowl_steam != null:
+		_bowl_steam.emitting = serving
+		if serving:
+			_bowl_steam.position = _bowl.global_position - global_position + Vector3(0, 0.1, 0)
 	for n in _noren.size():
 		_noren[n].rotation.z = sin(_t * 1.3 + n * 0.8) * 0.05
 	for i in _lanterns.size():
 		_lanterns[i].emission_energy_multiplier = 1.7 + 0.3 * sin(_t * 2.0 + i * 1.7)
-
-
-func _steam_puff(p: MeshInstance3D, strength: float, base: Vector3) -> void:
-	var m := p.material_override as StandardMaterial3D
-	if strength <= 0.0:
-		m.albedo_color.a = 0.0
-		return
-	var off: float = p.get_meta("off")
-	var u := fmod(_t * 0.4 + off, 1.0)
-	p.position = base + Vector3(sin(u * 6.0 + off * 9.0) * 0.06, u * 0.9, cos(u * 5.0 + off * 7.0) * 0.06)
-	p.scale = Vector3.ONE * (0.5 + u * 1.8)
-	m.albedo_color.a = 0.42 * strength * (1.0 - u) * minf(1.0, u * 5.0)
 
 
 # --------------------------------------------------------------- session

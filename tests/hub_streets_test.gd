@@ -182,10 +182,10 @@ func _shops(streets: Node3D) -> void:
 		_check(occ != null and occ.transform == Transform3D.IDENTITY and
 			(occ.occluder as BoxOccluder3D).size.dot(normal) < shape.size.dot(normal) - 1.8, key + " culling stays behind shelves")
 		_check(root.find_children("*", "CollisionObject3D", true, false).is_empty(), key + " no added obstacles")
-	for key in ["MM_win_warm", "MM_win_cool"]:
-		var panes := streets.get_node(key) as MultiMeshInstance3D
-		var lamp := panes.material_override as StandardMaterial3D
-		_check(lamp.emission_enabled and lamp.emission_energy_multiplier < 0.5, key + " readable low-glare light")
+	var panes := streets.get_node("MM_win_room") as MultiMeshInstance3D
+	var rooms := panes.material_override as ShaderMaterial
+	_check(rooms != null and rooms.shader.resource_path.ends_with("window_room.gdshader"), "upper windows look into rooms")
+	_check(panes.multimesh.instance_count > 200, "upper windows drawn as one MultiMesh")
 	var frames := streets.get_node("MM_win_frame") as MultiMeshInstance3D
 	_check(frames.multimesh.instance_count > 200, "repeated upper trim drawn as one MultiMesh")
 	var board := streets.get_node("SwapBoard") as Node3D

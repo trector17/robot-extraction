@@ -250,7 +250,7 @@ func _casino() -> void:
 		for bulb in casino._bulbs:
 			_check(bulb.visible and not box.intersects(_bounds(bulb).grow(0.04)), "marquee and crest separated")
 	var forecourt := hub.module("districts").get_node("Paving_casino_forecourt") as MeshInstance3D
-	_check(forecourt.material_override.roughness > 0.6, "arrow on rougher forecourt")
+	_check(float(forecourt.material_override.get_shader_parameter("rough_base")) > 0.6, "arrow on rougher forecourt")
 
 
 func _plaza() -> void:

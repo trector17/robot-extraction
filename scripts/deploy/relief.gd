@@ -706,6 +706,16 @@ static func build_ground(g) -> void:
 	body.collision_mask = 0
 	g.root.add_child(body)
 	var stats := {"flat": 0, "relief": 0}
+	# Colours belong to the corners, so neighbouring tiles run into each other
+	# instead of meeting as squares.
+	var tones := {}
+	var tone_at := func(ix: int, iz: int) -> Color:
+		var key := iz * n + ix
+		if not tones.has(key):
+			var up := _normal(h, n, ix, iz)
+			var fall := Vector2(up.x, up.z).length() / maxf(up.y, 0.01)
+			tones[key] = _ground_color(g, noise, Vector3(-half + ix * STEP, h[key], -half + iz * STEP), fall, fall / tan_rock)[1]
+		return tones[key]
 	for cz in chunks:
 		for cx in chunks:
 			var q0x := cx * per
@@ -737,16 +747,19 @@ static func build_ground(g) -> void:
 				stats["flat"] += 1
 				# 8 m tiles, coloured as before
 				var s8 := STEP * 2.0
-				var zz := z0
-				while zz < z1 - 0.01:
-					var xx := x0
-					while xx < x1 - 0.01:
-						var cc := Vector3(xx + s8 * 0.5, 0, zz + s8 * 0.5)
-						var fam_col := _ground_color(g, noise, cc, 0.0, 0.0)
-						geo.use(fam_col[0])
-						geo.quad(xx, zz, minf(xx + s8, x1), minf(zz + s8, z1), 0.0, fam_col[1])
-						xx += s8
-					zz += s8
+				for iz in range(q0z, q1z, 2):
+					for ix in range(q0x, q1x, 2):
+						var a := Vector3(-half + ix * STEP, 0, -half + iz * STEP)
+						var jx := mini(ix + 2, q1x)
+						var jz := mini(iz + 2, q1z)
+						var b := Vector3(-half + jx * STEP, 0, -half + jz * STEP)
+						geo.use(_ground_color(g, noise, a + Vector3(s8, 0, s8) * 0.5, 0.0, 0.0)[0])
+						g.jit(Color.BLACK)   # one draw per tile, so the rest of the layout stays put
+						var up := Vector3.UP
+						var ca: Color = tone_at.call(ix, iz)
+						var cb: Color = tone_at.call(jx, jz)
+						_vtri(geo, a, Vector3(b.x, 0, a.z), b, up, up, up, ca, tone_at.call(jx, iz), cb)
+						_vtri(geo, a, b, Vector3(a.x, 0, b.z), up, up, up, ca, cb, tone_at.call(ix, jz))
 				g.add_shape(body, g.box_shape(Vector3(x1 - x0, 2.0, z1 - z0)), Transform3D(Basis(), Vector3((x0 + x1) * 0.5, -1.0, (z0 + z1) * 0.5)))
 			else:
 				stats["relief"] += 1
@@ -765,16 +778,17 @@ static func build_ground(g) -> void:
 						var gz := ((p01.y - p00.y) + (p11.y - p10.y)) / (2.0 * STEP)
 						var slope := Vector2(gx, gz).length()
 						var cc := Vector3(xa + STEP * 0.5, (p00.y + p11.y) * 0.5, za + STEP * 0.5)
-						var fam_col := _ground_color(g, noise, cc, slope, slope / tan_rock)
-						geo.use(fam_col[0])
-						var col: Color = fam_col[1]
+						geo.use(_ground_color(g, noise, cc, slope, slope / tan_rock)[0])
+						g.jit(Color.BLACK)   # as above
+						var c00: Color = tone_at.call(ix, iz)
+						var c11: Color = tone_at.call(ix + 1, iz + 1)
 						var n00 := _normal(h, n, ix, iz)
 						var n10 := _normal(h, n, ix + 1, iz)
 						var n01 := _normal(h, n, ix, iz + 1)
 						var n11 := _normal(h, n, ix + 1, iz + 1)
 						# split along p00-p11 (see height_at); CCW seen from above
-						_vtri(geo, p00, p10, p11, n00, n10, n11, col)
-						_vtri(geo, p00, p11, p01, n00, n11, n01, col)
+						_vtri(geo, p00, p10, p11, n00, n10, n11, c00, tone_at.call(ix + 1, iz), c11)
+						_vtri(geo, p00, p11, p01, n00, n11, n01, c00, c11, tone_at.call(ix, iz + 1))
 						faces.append_array([p00, p10, p11, p00, p11, p01])
 				if not faces.is_empty():
 					var shape := ConcavePolygonShape3D.new()
@@ -799,10 +813,11 @@ static func build_ground(g) -> void:
 		g.add_shape(body, g.box_shape(Vector3(bx[2], 2.0, bx[3])), Transform3D(Basis(), Vector3(bx[0], -1.0, bx[1])))
 
 
-static func _vtri(geo, a: Vector3, b: Vector3, c: Vector3, na: Vector3, nb: Vector3, nc: Vector3, col: Color) -> void:
+static func _vtri(geo, a: Vector3, b: Vector3, c: Vector3, na: Vector3, nb: Vector3, nc: Vector3,
+		ca: Color, cb: Color, cc: Color) -> void:
 	geo.v.append(a); geo.v.append(b); geo.v.append(c)
 	geo.n.append(na); geo.n.append(nb); geo.n.append(nc)
-	geo.c.append(col); geo.c.append(col); geo.c.append(col)
+	geo.c.append(ca); geo.c.append(cb); geo.c.append(cc)
 
 
 static func _normal(h: PackedFloat32Array, n: int, ix: int, iz: int) -> Vector3:
@@ -844,4 +859,4 @@ static func _ground_color(g, noise: FastNoiseLite, c: Vector3, slope: float, roc
 		col = col.lerp(g.tint(ROCK, g.zone_at(c)), clampf((rockiness - 0.7) * 2.0, 0.0, 0.85))
 	elif slope > 0.12 and gf == "sand":
 		gf = "dirt"
-	return [gf, g.jit(col, 0.025)]
+	return [gf, col]

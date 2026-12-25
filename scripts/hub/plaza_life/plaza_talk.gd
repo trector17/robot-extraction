@@ -91,8 +91,6 @@ func start(tk: Dictionary) -> bool:
 	hub.move_focus(cam_xform, 0.0 if debug_fast else 0.9, TALK_FOV)
 	_clear_space(true)
 	pilot.model_root.visible = true
-	for s in tk.get("signs", []):
-		(s as Node3D).visible = false
 	var op := PlazaDialogue.opening(npc_name)
 	PlazaDialogue.remember(npc_name)
 	HubState.bump_stat("plaza_talks")
@@ -361,9 +359,6 @@ func _on_exit() -> void:
 		tw.tween_property(bubble, "modulate:a", 0.0, 0.3)
 		tw.tween_callback(bubble.queue_free)
 	bubble = null
-	for s in active.get("signs", []):
-		if is_instance_valid(s):
-			(s as Node3D).visible = true
 	var parts: Dictionary = active.get("parts", {})
 	for k in ["arm_l", "arm_r"]:
 		var a := parts.get(k) as Node3D

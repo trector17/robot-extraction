@@ -1845,9 +1845,6 @@ func _build_stands() -> void:
 		var z := c.z - 9.3 - float(k) * 1.6
 		Hub.solid_box(self, Vector3(21, h, 1.6), Vector3(0, h / 2, z), col.lightened(0.04 * k))
 		_neon(self, Vector3(21, 0.05, 0.05), Vector3(0, h + 0.01, z + 0.8), MAGENTA if k == 0 else HubUI.CYAN.darkened(0.3))
-	for sx in [-1.0, 1.0]:
-		var side_sign := hub.add_sign("THE RING", Vector3(sx * 17.7, 4.3, c.z), MAGENTA, 110, self)
-		side_sign.rotation.y = -sx * PI / 2
 
 
 func _seats() -> Array:
@@ -1931,7 +1928,6 @@ func _build_screen() -> void:
 	screen_board.width = 720
 	screen_board.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	screen_board.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	hub.add_sign("THE RING", Vector3(0, 11.3, -0.3), MAGENTA, 150, root)
 	screen_result = hub.add_sign("", Vector3(0, 3.55, -0.2), MAGENTA, 64, root)
 	screen_result.pixel_size = 0.0105
 	screen_result.visible = false
@@ -1953,9 +1949,6 @@ func _build_gate() -> void:
 	_neon(root, Vector3(2 * GATE_HALF + 1.4, 0.08, 0.08), Vector3(0, 5.45, 0.47), HubUI.CYAN)
 	_neon(root, Vector3(2 * GATE_HALF + 1.4, 0.08, 0.08), Vector3(0, 6.55, 0.47), HubUI.CYAN)
 	hub.add_sign("THE RING", Vector3(0, 7.4, 0.3), MAGENTA, 170, root)
-	hub.add_sign("ROBOT COMBAT  -  ANY WEAPON  -  NO MERCY", Vector3(0, 6.0, 0.5), Color.WHITE, 34, root)
-	var inside := hub.add_sign("RANKED RING  |  BETS  |  REPLAYS", Vector3(0, 6.0, -0.5), HubUI.ACCENT, 34, root)
-	inside.rotation.y = PI
 
 
 func _build_kiosks() -> void:
@@ -1993,7 +1986,6 @@ func _build_kiosks() -> void:
 	add_child(seat)
 	var pad := HubFX.box(seat, Vector3(1.0, 0.02, 1.0), Vector3(0, 0.02, 0), HubUI.CYAN.darkened(0.3), 1.4)
 	pad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	hub.add_sign("STANDS  -  TAKE A SEAT", Vector3(0, 1.9, 0), HubUI.CYAN, 28, seat, true)
 	stands_it = HubInteractable.make("Take a seat in the stands: watch the fights", watch_from_stands, 2.0)
 	seat.add_child(stands_it)
 

@@ -438,7 +438,7 @@ func _window(xf: Transform3D, unit: BoxMesh, pattern: int, key: String, pane: Ma
 
 
 ## A ground-floor shopfront on a block face: lit window, door, awning and
-## a fascia sign above it (nothing stands in front of the sign).
+## a neon tube above it.
 func _build_shopfront(s: Dictionary) -> void:
 	var face := String(s["face"])
 	var d: Array = _face_dirs(face)
@@ -451,11 +451,9 @@ func _build_shopfront(s: Dictionary) -> void:
 	add_child(root)
 	var col: Color = s["col"]
 	ShopWindows.build(root, s.name, col)
-	# Fascia sign: dark board, glowing rim, lettering.
-	BayKit.bx(root, Vector3(4.4, 0.7, 0.1), Vector3(0, 3.75, 0.05), BayKit.painted(Color(0.06, 0.06, 0.08), 0.6))
-	BayKit.bx(root, Vector3(4.5, 0.04, 0.12), Vector3(0, 4.12, 0.06), BayKit.glow(col, 0.92))
+	# One neon tube in the shop's colour. These shops are scenery (you can't
+	# go in), so they carry no name.
 	BayKit.bx(root, Vector3(4.5, 0.04, 0.12), Vector3(0, 3.38, 0.06), BayKit.glow(col, 0.92))
-	_sign(root, Transform3D(Basis(), Vector3(0, 3.75, 0.05)), Vector2(4.2, 0.6), 0.1, String(s["name"]), col.lerp(Color.WHITE, 0.25), 96, "ShopSign")
 
 
 # ------------------------------------------------------- street furniture
@@ -517,7 +515,7 @@ func _bin(p: Vector2) -> void:
 	_collide(Vector3(0.5, 0.9, 0.5), o + Vector3(0, 0.45, 0))
 
 
-## A food stall: counter, canopy on four posts, a lit fascia sign and a cook.
+## A food stall: counter, canopy on four posts, a neon tube and a cook.
 func _stall(s: Dictionary) -> void:
 	var root := Node3D.new()
 	root.name = "Stall_" + String(s["name"]).replace(" ", "")
@@ -535,9 +533,8 @@ func _stall(s: Dictionary) -> void:
 		for z in [-1.08, 0.98]:
 			BayKit.bx(root, Vector3(0.08, 2.55, 0.08), Vector3(x, 1.27, z), steel)
 	BayKit.bx(root, Vector3(3.3, 0.07, 2.6), Vector3(0, 2.6, -0.05), BayKit.painted(col.darkened(0.35), 0.7), Vector3(-0.08, 0, 0))
-	# Fascia sign across the front, between (not behind) the front posts.
-	BayKit.bx(root, Vector3(2.76, 0.46, 0.06), Vector3(0, 2.3, 1.06), BayKit.painted(Color(0.07, 0.07, 0.09), 0.6))
-	_sign(root, Transform3D(Basis(), Vector3(0, 2.3, 1.06)), Vector2(2.7, 0.4), 0.06, String(s["name"]), col.lerp(Color.WHITE, 0.3), 72, "StallSign", 0.004)
+	# A neon tube along the canopy edge (scenery, so no name board).
+	BayKit.bx(root, Vector3(2.76, 0.05, 0.06), Vector3(0, 2.42, 1.06), BayKit.glow(col, 1.6))
 	# Goods: pots, bottles, a heat lamp.
 	for i in 4:
 		BayKit.mi(root, _cyl_mesh(0.12, 0.12, 0.2, 10), Vector3(-1.0 + i * 0.66, 1.16, 0.45), BayKit.steel(Color(0.55, 0.55, 0.58), 0.3))
@@ -555,17 +552,17 @@ func _stall(s: Dictionary) -> void:
 
 
 # ------------------------------------------------------- arches and lights
-## Arches over the three street mouths: the street's name facing the
-## Plaza, "SCRAPLINE PLAZA" on the back. Posts stand on the sidewalks.
+## Arches over the three street mouths: where the street leads facing the
+## Plaza, "PLAZA" on the back. Posts stand on the sidewalks.
 func _build_arches() -> void:
-	_arch(Vector3(0, 0, -22.6), Vector3(1, 0, 0), 13.4, Vector3(0, 0, 1), "RING ROAD", "THE RING  -  60 m", Color(1.0, 0.3, 0.24))
-	_arch(Vector3(-19.2, 0, -12.0), Vector3(0, 0, 1), 13.4, Vector3(1, 0, 0), "NEON STRIP", "LUCKY BOLT CASINO  -  55 m", Color(1.0, 0.32, 0.78))
-	_arch(Vector3(19.2, 0, -8.0), Vector3(0, 0, 1), 13.4, Vector3(-1, 0, 0), "MARKET STREET", "VENDOR ROW  -  ARCADE  -  50 m", Color(1.0, 0.66, 0.16))
+	_arch(Vector3(0, 0, -22.6), Vector3(1, 0, 0), 13.4, Vector3(0, 0, 1), "RINGROAD", "THE RING", Color(1.0, 0.3, 0.24))
+	_arch(Vector3(-19.2, 0, -12.0), Vector3(0, 0, 1), 13.4, Vector3(1, 0, 0), "NEONSTRIP", "CASINO", Color(1.0, 0.32, 0.78))
+	_arch(Vector3(19.2, 0, -8.0), Vector3(0, 0, 1), 13.4, Vector3(-1, 0, 0), "MARKETSTREET", "VENDORS  +  ARCADE", Color(1.0, 0.66, 0.16))
 
 
-func _arch(c: Vector3, across: Vector3, width: float, face: Vector3, title: String, sub: String, col: Color) -> void:
+func _arch(c: Vector3, across: Vector3, width: float, face: Vector3, street: String, title: String, col: Color) -> void:
 	var root := Node3D.new()
-	root.name = "Arch_" + title.replace(" ", "")
+	root.name = "Arch_" + street
 	root.position = c
 	root.rotation.y = atan2(face.x, face.z)    # local +Z = face, local +X = across
 	add_child(root)
@@ -578,9 +575,8 @@ func _arch(c: Vector3, across: Vector3, width: float, face: Vector3, title: Stri
 	BayKit.bb(root, Vector3(width + 0.5, 1.5, 0.4), Vector3(0, 6.65, 0), BayKit.painted(Color(0.07, 0.07, 0.09), 0.6), Vector3.ZERO, 0.03)
 	for y in [5.88, 7.42]:
 		BayKit.bx(root, Vector3(width + 0.5, 0.06, 0.46), Vector3(0, y, 0), glow)
-	_sign(root, Transform3D(Basis(), Vector3(0, 6.85, 0)), Vector2(width - 1.0, 0.85), 0.4, title, col.lerp(Color.WHITE, 0.3), 140, "ArchTitle")
-	_sign(root, Transform3D(Basis(), Vector3(0, 6.2, 0)), Vector2(width - 1.6, 0.4), 0.4, sub, Color(0.95, 0.95, 0.9), 64, "ArchSub")
-	_sign(root, Transform3D(Basis(Vector3.UP, PI), Vector3(0, 6.65, 0)), Vector2(width - 1.0, 0.85), 0.4, "SCRAPLINE PLAZA", HubUI.CYAN.lerp(Color.WHITE, 0.3), 120, "ArchBack")
+	_sign(root, Transform3D(Basis(), Vector3(0, 6.65, 0)), Vector2(width - 1.0, 0.95), 0.4, title, col.lerp(Color.WHITE, 0.3), 140, "ArchTitle")
+	_sign(root, Transform3D(Basis(Vector3.UP, PI), Vector3(0, 6.65, 0)), Vector2(width - 1.0, 0.85), 0.4, "PLAZA", HubUI.CYAN.lerp(Color.WHITE, 0.3), 120, "ArchBack")
 	for sx: float in [-1.0, 1.0]:
 		var p := c + across * sx * width / 2
 		_collide(Vector3(0.5, 3.0, 0.5), Vector3(p.x, 1.5, p.z))
@@ -665,7 +661,7 @@ func _build_tinker_yard() -> void:
 	add_child(cb)
 	BayKit.bx(cb, Vector3(2.4, 0.8, 0.05), Vector3(0, 2.75, 0.03), BayKit.painted(Color(0.08, 0.11, 0.09), 0.95))
 	BayKit.bx(cb, Vector3(2.5, 0.06, 0.08), Vector3(0, 3.17, 0.04), wood)
-	_sign(cb, Transform3D(Basis(), Vector3(0, 2.75, 0.03)), Vector2(2.3, 0.7), 0.05, "SWAP & FIX\nBRING A PART, TAKE A PART", Color(0.92, 0.92, 0.85), 64, "SwapText", 0.003)
+	_sign(cb, Transform3D(Basis(), Vector3(0, 2.75, 0.03)), Vector2(2.3, 0.7), 0.05, "SWAP & FIX", Color(0.92, 0.92, 0.85), 64, "SwapText", 0.003)
 
 
 ## A food truck parked on Market Street's south side, hatch to the street.
@@ -687,7 +683,7 @@ func _build_food_truck() -> void:
 	BayKit.bx(root, Vector3(2.6, 0.06, 0.4), Vector3(-0.5, 1.22, -1.25), BayKit.steel(Color(0.6, 0.6, 0.62), 0.3))
 	BayKit.bx(root, Vector3(3.2, 0.5, 0.04), Vector3(-0.4, 0.75, -1.07), BayKit.painted(Color(0.08, 0.08, 0.1), 0.6))
 	var b := Transform3D(Basis(Vector3.UP, PI), Vector3(-0.4, 0.75, -1.07))
-	_sign(root, b, Vector2(3.1, 0.42), 0.04, "GREASE TRUCK  -  HOT BOLTS", Color(1.0, 0.85, 0.4), 72, "TruckSign", 0.004)
+	_sign(root, b, Vector2(3.1, 0.42), 0.04, "GREASE TRUCK", Color(1.0, 0.85, 0.4), 72, "TruckSign", 0.004)
 	_collide(Vector3(5.6, 2.6, 2.2), Vector3(38.0 + 0.2, 1.3, -2.9))
 
 
@@ -723,9 +719,7 @@ func _build_ring_tv() -> void:
 	tv.name = "Feed"
 	root.add_child(tv)
 	tv.call("build", hub, TV_SIZE, Vector3(0, TV_Y + TV_SIZE.y / 2, -0.04))
-	# Header over the screen and the headline ticker under it.
-	BayKit.bx(root, Vector3(TV_SIZE.x, 0.8, 0.12), Vector3(0, TV_Y + TV_SIZE.y + 0.75, -0.1), dark)
-	_sign(root, Transform3D(Basis(), Vector3(0, TV_Y + TV_SIZE.y + 0.75, -0.1)), Vector2(TV_SIZE.x - 0.2, 0.7), 0.12, "RING TV  -  LIVE FROM THE RING", Color(1.0, 0.85, 0.8), 120, "TvTitle")
+	# The headline ticker under the screen.
 	BayKit.bx(root, Vector3(TV_SIZE.x, 0.62, 0.1), Vector3(0, TV_Y - 0.62, -0.1), BayKit.painted(Color(0.03, 0.03, 0.05), 0.3))
 	var ticker := _sign(root, Transform3D(Basis(), Vector3(0, TV_Y - 0.62, -0.1)), Vector2(TV_SIZE.x - 0.3, 0.5), 0.1, "THE RING  -  RANKED FIGHTS NIGHTLY", Color(1.0, 0.9, 0.4), 72, "TvTicker")
 	tv.set("ticker", ticker)
@@ -776,9 +770,7 @@ func _build_notice_wall() -> void:
 		BayKit.bx(notice, Vector3(NOTICE_W + 0.12, 0.08, 0.1), Vector3(0, y, 0.05), wood)
 	for x in [-NOTICE_W / 2 - 0.02, NOTICE_W / 2 + 0.02]:
 		BayKit.bx(notice, Vector3(0.08, 1.82, 0.1), Vector3(x, 1.75, 0.05), wood)
-	BayKit.bx(notice, Vector3(NOTICE_W + 0.1, 0.5, 0.08), Vector3(0, 3.0, 0.04), BayKit.painted(Color(0.08, 0.09, 0.12), 0.6))
-	_sign(notice, Transform3D(Basis(), Vector3(0, 3.0, 0.04)), Vector2(NOTICE_W - 0.1, 0.44), 0.08, "COMMUNITY NOTICES", Color(1.0, 0.92, 0.75), 96, "NoticeTitle", 0.004)
-	BayKit.bx(notice, Vector3(NOTICE_W - 0.2, 0.03, 0.04), Vector3(0, 3.3, 0.1), BayKit.glow(Color(1.0, 0.9, 0.7), 2.0))
+	BayKit.bx(notice, Vector3(NOTICE_W - 0.2, 0.03, 0.04), Vector3(0, 2.7, 0.1), BayKit.glow(Color(1.0, 0.9, 0.7), 2.0))
 	var cols := 3
 	for i in NOTICES.size():
 		var cx := -NOTICE_W / 2 + 0.66 + (i % cols) * 1.29

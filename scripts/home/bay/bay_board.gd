@@ -34,7 +34,6 @@ func setup(p_module: Node3D, p_hub: Hub) -> void:
 
 func _build() -> void:
 	var dark := BayKit.steel(Color(0.12, 0.13, 0.15), 0.4)
-	var trim := BayKit.steel(Color(0.5, 0.52, 0.56), 0.3)
 	# Legs, frame, lit screen.
 	for sx in [-1.45, 1.45]:
 		BayKit.ibeam(self, Vector3(sx, 0, 0.1), 3.4, 0.2, true)
@@ -69,11 +68,6 @@ func _build() -> void:
 	cost_label = BayKit.label(self, Vector3(0, 1.87, 0.03), "", Color(1.0, 0.85, 0.4), 30, 0.0045, PI, 8)
 	where_label = BayKit.label(self, Vector3(0, 1.68, 0.03), "", HubUI.CYAN, 22, 0.0045, PI, 6)
 	perks_label = BayKit.label(self, Vector3(0, 1.4, 0.03), "", Color(0.78, 0.82, 0.9), 16, 0.0045, PI, 4)
-	# Arrow sign on top pointing out of the door.
-	BayKit.bb(self, Vector3(1.6, 0.36, 0.08), Vector3(0, 3.6, 0.12), BayKit.painted(Color(0.9, 0.62, 0.12)), Vector3.ZERO, 0.02)
-	BayKit.label(self, Vector3(0, 3.6, 0.07), "EXIT  /  PLAZA  >", Color(0.08, 0.06, 0.04), 38, 0.0045, PI, 0)
-	BayKit.rod(self, Vector3(-0.6, 3.2, 0.12), Vector3(-0.6, 3.42, 0.12), 0.015, trim)
-	BayKit.rod(self, Vector3(0.6, 3.2, 0.12), Vector3(0.6, 3.42, 0.12), 0.015, trim)
 
 
 func refresh() -> void:

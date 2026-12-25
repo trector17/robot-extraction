@@ -114,7 +114,7 @@ func _rooms() -> void:
 	var bare := _make_room(2, {"name": "Brass-Bolted Office"})
 	var p2 := String((bare.doors[0] as Node).call("interact_prompt", null))
 	check(p2 == "Sealed: Brass-Bolted Office. Needs Brass Key", "no keys at all: plain 'Needs' line ('%s')" % p2)
-	check(not (bare.doors[0] as LockedRoom.Door).sign_label.text.contains("or better"), "the door sign names only the matching key")
+	check((bare.doors[0] as Node).find_children("*", "Label3D", true, false).all(func(l: Label3D) -> bool: return l.text in ["SEALED", "LOCKED"]), "no text hangs over a sealed door: the prompt names it")
 	bare.queue_free()
 	# Quest rooms: named key only, unchanged.
 	_reset()

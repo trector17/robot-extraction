@@ -157,11 +157,11 @@ func _test_enemy_marks(w: DeployWorld) -> void:
 	CoreAbility._clock += AbilityDB.duration("echo_ping") + 0.5
 	_tick_marks()
 	check(not _shown(target), "tags hide again when the Echo Ping wears off")
-	# Wrecks keep their salvage tag; event targets keep theirs.
+	# Nothing floats over a wreck (Tyler 12/24); live event targets keep their tag.
 	target.take_hit("core", 99999.0, "kinetic", w.player)
 	await _frames(2)
 	target.refresh_overhead_marks()
-	check(target.dead and target.name_tag.visible and target.name_tag.text.begins_with("WRECK"), "a wreck keeps its WRECK salvage tag")
+	check(target.dead and not target.name_tag.visible, "a wreck shows no floating text")
 	var g2 := target.get_node_or_null(EnemyRoles.GLYPH_NAME) as Sprite3D
 	check(g2 == null or not g2.visible, "no role glyph over a wreck")
 	outside.always_tagged = true

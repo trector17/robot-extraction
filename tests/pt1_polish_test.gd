@@ -2,7 +2,6 @@ extends Node
 ## Playtest 1 LOW (polish) fixes:
 ##   - Grammar: no "the The Crucible" / "a Arc Cutter" in crate and tool lines
 ##   - Tools tab leads with charges ("51 charges (17 tools)")
-##   - Pilot Bay frame plaque says Mk I adds tier 3 only
 ##   - pause subtitle says "PAUSED" outside a run (no link to pause)
 ##   - GADGETS button warns when the belt is empty
 ##   - stash header drops a stale "Fitting:" when the filter changes
@@ -61,10 +60,6 @@ func _run() -> void:
 	check(SalvageBayScript.owned_tools_text(17, 51) == "51 charges (17 tools)", "tools: charges first")
 	check(SalvageBayScript.owned_tools_text(1, 1) == "1 charge (1 tool)", "tools: singular")
 	check(SalvageBayScript.owned_tools_text(0, 0) == "Not owned", "tools: none owned")
-
-	# --- Pilot Bay frame plaque
-	var sub := BayData.frame_plaque_sub()
-	check(sub.begins_with("Tier 3:") and sub.contains("Mk I") and sub.contains("4+: upgrade"), "frame plaque says Mk I adds tier 3 only (%s)" % sub)
 
 	# --- Pause subtitle outside a run
 	PauseMenu._refresh_profile()

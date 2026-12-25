@@ -143,8 +143,8 @@ func build(p_hub: Hub) -> void:
 			ArcadeArt.mi(self, ArcadeArt.cyl(0.012, 0.012, 0.01, 10), ArcadeArt.chrome(), Vector3(x, y3, 0.722), Vector3(PI / 2, 0, 0))
 	RobotBuilder.add_box(self, Vector3(1.2, 0.02, 0.06), Vector3(0, 2.27, 0.55), Color(1, 0.95, 0.9), true)
 	RobotBuilder.add_box(self, Vector3(1.2, 0.02, 0.06), Vector3(0, 2.27, -0.55), Color(1, 0.95, 0.9), true)
-	var title := hub.add_sign("CLAW-O-MATIC", Vector3(0, 2.47, 0.735), Color(1, 1, 1), 30, self)
-	title.outline_modulate = Color(0.5, 0, 0.3)
+	SignKit.on_board(self, Transform3D(Basis(), Vector3(0, 2.46, 0.727)), Vector2(1.28, 0.24), 0.0, "CLAW-O-MATIC",
+		{"font_size": 96, "pixel": 0.002, "outline": 14, "outline_color": Color(0.5, 0, 0.3), "name": "HeaderTitle"})
 	# Odds plate printed on the front glass (fair odds, always visible).
 	var odds := HubFX.text(self, Vector3(0.18, 2.12, 0.69), "%d Cr A TRY\nWIN 1 IN %d  (%d%%)\nWIN PAYS %d Cr + PLUSH\nSAME ODDS EVERY GRAB" % [
 		ArcadeLogic.CLAW_COST, int(round(1.0 / ArcadeLogic.CLAW_WIN_CHANCE)), int(round(ArcadeLogic.CLAW_WIN_CHANCE * 100)), ArcadeLogic.CLAW_PAYOUT],

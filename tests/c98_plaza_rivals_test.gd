@@ -96,19 +96,12 @@ func _run() -> void:
 	var r_ring := rivals.rival("r3")
 	var kn := r_kill["node"] as Node3D
 	check(not crowd.npc_nodes().has(kn), "rivals stay out of the crowd's generic chatter")
-	var tags: Array[String] = []
-	for c in kn.get_children():
-		if c is Label3D:
-			tags.append((c as Label3D).text)
-	check(tags.has(String(killer["callsign"])), "name tag shows the callsign")
-	check(tags.any(func(t: String) -> bool: return t.begins_with("NEMESIS")), "sub tag says NEMESIS")
+	check(kn.find_children("*", "Label3D", true, false).is_empty(), "no name floats over a rival: the prompt and the card say it")
+	check((kn.get_node("SizeUp") as HubInteractable).prompt == "Size up " + String(killer["callsign"]), "the prompt names the rival")
+	check(rivals.card_text(r_kill)[1].begins_with("NEMESIS"), "the card says NEMESIS")
 	var scars := (r_rev["node"] as Node3D).find_children("Scar", "", true, false)
 	check(scars.size() == 1, "the revenge pilot wears its C68 scar patch")
-	var rev_tags: Array[String] = []
-	for c in (r_rev["node"] as Node3D).get_children():
-		if c is Label3D:
-			rev_tags.append((c as Label3D).text)
-	check(rev_tags.any(func(t: String) -> bool: return t.contains("PLATED")), "sub tag shows the adaptation")
+	check(rivals.card_text(r_rev)[2].contains("PLATED"), "the card shows the adaptation")
 	check((kn.get_node_or_null("SizeUp") as HubInteractable) != null, "rivals can be sized up with E")
 
 	# walking

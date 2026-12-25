@@ -109,9 +109,6 @@ func build(p_hub: Hub, p_crowd: PlazaCrowd, picks: Array) -> void:
 		var look := _look_for(pk)
 		var parts := PilotModel.build(node, look)
 		_dress(node, parts, pk, look)
-		var col := NEMESIS_COL if pk["kind"] == "nemesis" else RING_COL
-		hub.add_sign(String(pk["name"]), Vector3(0, 2.28, 0), col, 34, node, true)
-		hub.add_sign(_subtitle(pk), Vector3(0, 2.05, 0), col.lerp(Color.WHITE, 0.45), 20, node, true)
 		var it := HubInteractable.make("Size up " + String(pk["name"]), _on_size_up.bind(String(pk["id"])), 2.2)
 		it.name = "SizeUp"
 		node.add_child(it)
@@ -163,18 +160,6 @@ static func _look_for(pk: Dictionary) -> Dictionary:
 	var rl := PilotModel.random_look(int(e.get("look", 0)))
 	rl["outfit"] = 3            # Ring pilots wear flight suits
 	return rl
-
-
-static func _subtitle(pk: Dictionary) -> String:
-	var e: Dictionary = pk["entry"]
-	if pk["kind"] == "nemesis":
-		var parts: Array[String] = ["NEMESIS", NemesisRoster.rank_title(e)]
-		var lab := NemesisAdapt.labels_for(e)
-		if not lab.is_empty():
-			parts.append(lab[-1])
-		return " · ".join(parts)
-	var team := String(e.get("team", ""))
-	return "RING RIVAL" + (" · " + team if team != "" and not team.begins_with("CHAMPION") else "")
 
 
 ## Emblem badge, nemesis armband or Ring patch, and one welded patch per C68
@@ -390,7 +375,6 @@ func show_card(id: String) -> Node3D:
 	SignKit.on_board(card, Transform3D(Basis(), Vector3(0, -0.12, 0.0)), Vector2(w - 0.14, h - 0.48), 0.03, txt[2],
 		{"font_size": 40, "pixel": 0.003, "color": Color(0.88, 0.9, 0.95), "name": "CardBody"})
 	card_for = r
-	_show_tags(r, false)   # the card carries the name
 	_card_t = float(cfg("card_seconds", 10.0))
 	_place_card()
 	crowd.glance(node, hub.pilot.global_position if hub and hub.pilot else node.global_position, _card_t)
@@ -402,19 +386,8 @@ func show_card(id: String) -> Node3D:
 func close_card() -> void:
 	if card and is_instance_valid(card):
 		card.queue_free()
-	if not card_for.is_empty():
-		_show_tags(card_for, true)
 	card = null
 	card_for = {}
-
-
-func _show_tags(r: Dictionary, on: bool) -> void:
-	var node := r["node"] as Node3D
-	if node == null or not is_instance_valid(node):
-		return
-	for c in node.get_children():
-		if c is Label3D and c.name != "SpeechBubble":
-			(c as Label3D).visible = on
 
 
 func _place_card() -> void:

@@ -181,7 +181,7 @@ func _test_wreck_stash(_yard: Node3D, player: PlayerRobot) -> void:
 	check(not RaidCleanup.is_cleared(w) and w.is_in_group("wrecks"), "a wreck holding stashed loot is not cleared away")
 	check(_minimap_wrecks(w.global_position) == 1, "it keeps its map X while something is stashed in it")
 	check(player._nearest_wreck_with_salvage() == w, "it can still be opened (Interact finds it)")
-	check(w.name_tag != null and w.name_tag.visible and w.name_tag.text.contains("stash"), "its label says your stash is inside (%s)" % (w.name_tag.text if w.name_tag else "-"))
+	check(not _label_shown(w), "no floating text over the stash wreck")
 	# Later in the raid: take it back out.
 	var ls2 := LootScreen.new().setup(player, w)
 	add_child(ls2)
@@ -213,7 +213,7 @@ func _test_shred(_yard: Node3D, player: PlayerRobot) -> void:
 		w._wreck_hit(String(w.salvage[0]["slot"]), 99999.0, player)
 		if guard == 1:
 			await _frames(2)
-			check(not RaidCleanup.is_cleared(w) and _label_shown(w), "a part-shredded wreck stays, label and all")
+			check(not RaidCleanup.is_cleared(w) and not _label_shown(w), "a part-shredded wreck stays, with no text over it")
 	check(w.salvage.is_empty(), "every part shredded off")
 	check(w.salvage_scrap == 0 and player.cargo_scrap >= scrap0 + 9, "shredding the last part also hands over the wreck's loose Scrap (%d -> %d)" % [scrap0, player.cargo_scrap])
 	await _frames(2)

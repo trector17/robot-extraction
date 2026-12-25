@@ -135,7 +135,7 @@ func _run() -> void:
 	check(wr != null and not wr.is_in_group(Robot.GROUP), "the wreck is out of combat queries")
 	check(WreckRecovery.arrival_line(w.map_id).find("Marked on your map") >= 0, "the run log says your lost bot is out here")
 	var beacon := w.get_node_or_null("WreckBeacon")
-	check(beacon != null and String(beacon.plate.text).begins_with("YOUR WRECK"), "a recovery beacon with a sign stands by it")
+	check(beacon != null and beacon.find_children("*", "Label3D", true, false).is_empty(), "a recovery beacon stands by it, with no text on it")
 	var blips: Array = w.minimap._blips(false)
 	check(blips.any(func(b: Dictionary) -> bool: return String(b["kind"]) == "my_wreck"), "marked on the scanner even from the drop zone")
 	# Only scavenger rivals go for your lost bot mid-run; others leave it alone.

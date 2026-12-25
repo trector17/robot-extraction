@@ -33,7 +33,7 @@ func _run() -> void:
 		return
 	var bay := review.hub.modules["pilot_bay"] as Review.BAY
 	check(bay.frame.robot_root != null and not bay.pods.is_empty() and bay.walkers.size() == 3, "production Pilot Bay, robot, pods and walkers")
-	check(not bay.frame.rating_label.visible and bay.frame.plaque.visible, "floating build readout hidden, physical sign intact")
+	check(bay.frame.find_children("*", "Label3D", true, false).size() <= 2, "assembly frame carries only its console lettering")
 	var clock := bay._t
 	await get_tree().process_frame
 	await get_tree().process_frame

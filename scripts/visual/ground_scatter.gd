@@ -69,13 +69,14 @@ static func scatter(root: Node3D, half: float, cell: Callable, spawn: Vector3) -
 			var s := rng.randf_range(0.6, 1.25)
 			var b := Basis.from_euler(Vector3(rng.randf_range(-0.25, 0.25), rng.randf() * TAU, rng.randf_range(-0.25, 0.25))).scaled(Vector3.ONE * s)
 			add.call("chunk" if rng.randf() < 0.65 else "scrap", Transform3D(b, p))
-	# Oil stains and shallow puddles: free ground and roads.
-	for i in int(area / 60.0 * density):
+	# Oil stains and shallow puddles: now and then, where machines stood. Too
+	# many of them and the whole yard looks blotched.
+	for i in int(area / 210.0 * density):
 		var p := Vector3(rng.randf_range(-half, half), 0, rng.randf_range(-half, half))
 		var cv := int(cell.call(p.x, p.z))
 		if (cv != FREE and cv != ROAD) or p.distance_squared_to(spawn) < 120.0:
 			continue
-		var s := rng.randf_range(0.9, 3.2)
+		var s := rng.randf_range(0.7, 2.1)
 		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s * rng.randf_range(0.7, 1.4), 1.0, s))
 		var lift := 0.072 if cv == ROAD else 0.012   # roads are a raised slab (top <= 0.065)
 		add.call("stain", Transform3D(b, p + Vector3(0, lift + rng.randf() * 0.006, 0)))

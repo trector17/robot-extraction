@@ -29,6 +29,7 @@ const DOOR_Z := Vector2(15.5, 25.5)
 const DOOR_H := 6.0
 const Detail := preload("res://scripts/hub/visual/venue_detail.gd")
 const Finish := preload("res://scripts/hub/visual/hub_finish.gd")
+const Wayfinding := preload("res://scripts/hub/modules/wayfinding.gd")
 const POD_Z := 35.6
 const FRAME_POS := Vector3(43.2, 0, 22.0)
 const COUNTER_POS := Vector3(30.0, 0, 15.6)
@@ -255,11 +256,11 @@ func _build_door() -> void:
 	# Painted arrows down the lane to the roller door.
 	var arrow_m := BayKit.floor_paint(Color(0.3, 0.9, 1.0))
 	for az in [10.0, 13.0, 16.0]:
-		BayKit.bx(self, Vector3(0.9, 0.004, 0.16), Vector3(17.6, 0.012, az), arrow_m, Vector3(0, -0.75, 0)).position.x -= 0.28
-		BayKit.bx(self, Vector3(0.9, 0.004, 0.16), Vector3(17.6, 0.012, az), arrow_m, Vector3(0, 0.75, 0)).position.x += 0.28
+		BayKit.bx(self, Vector3(0.9, 0.004, 0.16), Vector3(17.6, Wayfinding.LINE_Y, az), arrow_m, Vector3(0, -0.75, 0)).position.x -= 0.28
+		BayKit.bx(self, Vector3(0.9, 0.004, 0.16), Vector3(17.6, Wayfinding.LINE_Y, az), arrow_m, Vector3(0, 0.75, 0)).position.x += 0.28
 	for ax in [17.6, 19.0]:
-		BayKit.bx(self, Vector3(0.16, 0.004, 0.9), Vector3(ax, 0.012, 20.5), arrow_m, Vector3(0, 0.75, 0)).position.z -= 0.28
-		BayKit.bx(self, Vector3(0.16, 0.004, 0.9), Vector3(ax, 0.012, 20.5), arrow_m, Vector3(0, -0.75, 0)).position.z += 0.28
+		BayKit.bx(self, Vector3(0.16, 0.004, 0.9), Vector3(ax, Wayfinding.LINE_Y, 20.5), arrow_m, Vector3(0, 0.75, 0)).position.z -= 0.28
+		BayKit.bx(self, Vector3(0.16, 0.004, 0.9), Vector3(ax, Wayfinding.LINE_Y, 20.5), arrow_m, Vector3(0, -0.75, 0)).position.z += 0.28
 	# Inside over the door: way out.
 	var out := hub.add_sign("EXIT", Vector3(X0 + 0.45, DOOR_H + 1.3, zc), Color(0.5, 1.0, 0.6), 56, self)
 	out.rotation.y = PI / 2
@@ -370,7 +371,15 @@ func _build_lockers() -> void:
 	BayKit.bb(self, Vector3(0.12, 0.7, 0.42), Vector3(X0 + 0.75, 1.45, 32.05), BayKit.painted(Color(0.8, 0.4, 0.12), 0.7), Vector3.ZERO, 0.04)
 	BayKit.mi(self, BayKit.sphere(0.12), Vector3(X0 + 0.8, 2.0, 32.05), BayKit.painted(Color(0.85, 0.85, 0.88), 0.3))
 	# Bench in front of the lockers.
-	BayKit.solid(self, Vector3(0.45, 0.08, 3.0), Vector3(X0 + 1.9, 0.46, 33.0), BayKit.painted(Color(0.45, 0.3, 0.18), 0.35), 0.02)
+	BayKit.blocker(self, Vector3(0.45, 0.08, 3.0), Vector3(X0 + 1.9, 0.46, 33.0))
+	var seat := Finish.new()
+	for i in 3:
+		seat.box(Vector3(0.14, 0.05, 3.0), Vector3(X0 + 1.9 + (i - 1) * 0.152, 0.475, 33.0), Color(0.60, 0.42, 0.26).darkened(0.06 * (i % 2)), Vector3.ZERO, "wood")
+	for z in [31.8, 34.2]:
+		seat.box(Vector3(0.42, 0.035, 0.09), Vector3(X0 + 1.9, 0.432, z), Color(0.2, 0.21, 0.23))
+		for i in 3:
+			seat.cyl(0.013, 0.008, Vector3(X0 + 1.9 + (i - 1) * 0.152, 0.503, z), Color(0.62, 0.64, 0.67))
+	seat.build(self, "LockerBench")
 	for z2 in [31.8, 34.2]:
 		BayKit.bx(self, Vector3(0.36, 0.42, 0.06), Vector3(X0 + 1.9, 0.21, z2), dark)
 	BayKit.bb(self, Vector3(0.3, 0.12, 0.2), Vector3(X0 + 1.9, 0.56, 32.6), BayKit.painted(Color(0.12, 0.14, 0.12)), Vector3.ZERO, 0.03)
@@ -381,11 +390,7 @@ func _build_decor() -> void:
 	# Oil drums and a parts crate stack in the north-east corner.
 	var drum_cols := [Color(0.15, 0.35, 0.6), Color(0.65, 0.15, 0.1), Color(0.15, 0.35, 0.6)]
 	for i in 3:
-		var p := Vector3(46.6 - (i % 2) * 0.7, 0, 14.0 + i * 0.75)
-		BayKit.mi(self, BayKit.cyl(0.3, 0.3, 0.9, 18), p + Vector3(0, 0.45, 0), BayKit.painted(drum_cols[i], 0.45))
-		for y in [0.2, 0.7]:
-			BayKit.mi(self, BayKit.torus(0.29, 0.32), p + Vector3(0, y, 0), dark)
-		BayKit.mi(self, BayKit.cyl(0.05, 0.05, 0.02), p + Vector3(0.12, 0.91, 0.05), BayKit.chrome())
+		_drum(Vector3(46.6 - (i % 2) * 0.7, 0, 14.0 + i * 0.75), drum_cols[i])
 	BayKit.blocker(self, Vector3(1.6, 1.0, 2.4), Vector3(46.4, 0.5, 14.8))
 	for c in [[Vector3(36.3, 0, 14.0), 0.0], [Vector3(37.4, 0, 14.05), 0.2], [Vector3(36.8, 0.42, 14.0), -0.15]]:
 		var cr := BayKit.crate_model(self, 1 + int(c[0].x) % 2, 1.4)
@@ -414,6 +419,22 @@ func _build_decor() -> void:
 	BayKit.solid(self, Vector3(0.4, 1.0, 0.4), wc + Vector3(0, 0.5, 0), BayKit.painted(Color(0.85, 0.86, 0.88), 0.35), 0.03)
 	BayKit.mi(self, BayKit.cyl(0.15, 0.17, 0.42, 18), wc + Vector3(0, 1.22, 0), BayKit.glass(Color(0.4, 0.7, 1.0, 0.45)))
 	BayKit.bx(self, Vector3(0.06, 0.04, 0.06), wc + Vector3(0.2, 0.8, 0), BayKit.glow(HubUI.CYAN, 1.2))
+
+
+## A steel drum: pressed ribs and rolled rims in the drum's own paint, a
+## bare-steel clamp ring, two bungs and a contents label.
+func _drum(p: Vector3, col: Color) -> void:
+	var f := Finish.new()
+	f.cyl(0.292, 0.86, p + Vector3(0, 0.44, 0), col, Vector3.ZERO, "paint")
+	for y in [0.022, 0.305, 0.595]:
+		f.cyl(0.303, 0.034, p + Vector3(0, y, 0), col.lightened(0.05), Vector3.ZERO, "paint")
+	f.cyl(0.309, 0.036, p + Vector3(0, 0.868, 0), Color(0.55, 0.57, 0.6))
+	f.cyl(0.281, 0.006, p + Vector3(0, 0.889, 0), col.darkened(0.12), Vector3.ZERO, "paint")
+	f.cyl(0.045, 0.024, p + Vector3(0.15, 0.9, 0.06), Color(0.62, 0.64, 0.67))
+	f.cyl(0.026, 0.02, p + Vector3(-0.17, 0.9, -0.05), Color(0.62, 0.64, 0.67))
+	f.box(Vector3(0.012, 0.17, 0.2), p + Vector3(-0.29, 0.45, 0), Color(0.88, 0.87, 0.82))
+	f.box(Vector3(0.012, 0.045, 0.2), p + Vector3(-0.293, 0.51, 0), Color(0.95, 0.62, 0.1))
+	f.build(self, "Drum").cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
 
 func _build_markings() -> void:

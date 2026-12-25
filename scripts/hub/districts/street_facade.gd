@@ -11,25 +11,28 @@ const ZINC := Color("828994")
 
 
 static func build(body: StaticBody3D, center: Vector3, normal: Vector3, length: float,
-		height: float, color: Color, shop_offsets: Array[float], workbench: bool) -> void:
+		height: float, block: Dictionary, shop_offsets: Array[float], workbench: bool) -> void:
+	var color: Color = block.col
+	var lining: String = block.skin
 	var front := Finish.new()
 	var accent := color.lerp(ZINC, 0.35)
 	var has_shops := not shop_offsets.is_empty()
 	var depth := DEPTH if has_shops else 0.045
-	var lining := "block" if color.r >= color.b else "concrete"
 	if has_shops:
 		_set_back_wall(body, normal, length, height, color, lining)
 	# One continuous floor beam and a shadow gap separate homes from street shops.
 	front.box(Vector3(length, 0.24, 0.22), Vector3(0, 4.31, 0.08), DARK)
 	front.box(Vector3(length, 0.065, 0.28), Vector3(0, 4.39, 0.1), accent)
+	# A thin light line in the street's own colour runs along the beam.
+	front.box(Vector3(length - 0.3, 0.035, 0.02), Vector3(0, 4.27, 0.197), block.neon, Vector3.ZERO, "lamp")
 	front.box(Vector3(length, 0.065, 0.2), Vector3(0, 0.71, 0.08), accent)
 	front.box(Vector3(length, 0.19, 0.11), Vector3(0, 0.17, 0.1), DARK)
 	shop_offsets.sort()
 	var start := -length * 0.5
 	for x in shop_offsets:
-		_infill(front, start, x - HALF_SHOP, depth, color, lining, workbench)
+		_infill(front, start, x - HALF_SHOP, depth, color, lining, workbench, block.neon)
 		start = x + HALF_SHOP
-	_infill(front, start, length * 0.5, depth, color, lining, workbench)
+	_infill(front, start, length * 0.5, depth, color, lining, workbench, block.neon)
 	var skin := front.build(body, "StreetFront")
 	skin.position = center - body.position
 	skin.rotation.y = atan2(normal.x, normal.z)
@@ -42,7 +45,7 @@ static func _set_back_wall(body: StaticBody3D, normal: Vector3, length: float,
 	# The upper storeys retain the full footprint. Only the ground floor
 	# steps back, so the shell stays centred on the original physics body.
 	var core := Finish.new()
-	core.box(size - normal.abs() * DEPTH, -normal * DEPTH * 0.5, color, Vector3.ZERO, "concrete")
+	core.box(size - normal.abs() * DEPTH, -normal * DEPTH * 0.5, color, Vector3.ZERO, lining)
 	var setback := normal * (normal.abs().dot(size) - DEPTH) * 0.5
 	core.box(Vector3(length, height - 3.2, DEPTH), setback + Vector3.UP * 1.6,
 		color.lightened(0.18), Vector3(0, atan2(normal.x, normal.z), 0), lining)
@@ -60,7 +63,7 @@ static func _set_back_wall(body: StaticBody3D, normal: Vector3, length: float,
 	body.add_child(occ)
 
 
-static func _infill(f: Finish, start: float, stop: float, depth: float, color: Color, family: String, workbench: bool) -> void:
+static func _infill(f: Finish, start: float, stop: float, depth: float, color: Color, family: String, workbench: bool, neon: Color) -> void:
 	var w := stop - start
 	if w <= 0.0:
 		return
@@ -70,7 +73,7 @@ static func _infill(f: Finish, start: float, stop: float, depth: float, color: C
 	if w < 0.38:
 		return
 	# Shallow pilasters, bolted shoes, utility grilles and rolled service
-	# shutters divide the remaining long brick runs between businesses.
+	# shutters divide the remaining long wall runs between businesses.
 	var count := maxi(1, roundi(w / 4.7))
 	var pitch := w / count
 	for i in count + 1:
@@ -79,6 +82,10 @@ static func _infill(f: Finish, start: float, stop: float, depth: float, color: C
 		f.box(Vector3(0.32, 0.8, 0.23), Vector3(x, 0.41, 0.09), DARK)
 		for y in [0.72, 3.95]:
 			f.box(Vector3(0.3, 0.15, 0.22), Vector3(x, y, 0.1), ZINC)
+		# Every other pilaster carries a recessed light bar.
+		if i % 2 == 1:
+			f.box(Vector3(0.075, 2.7, 0.02), Vector3(x, 2.35, 0.168), DARK)
+			f.box(Vector3(0.035, 2.56, 0.02), Vector3(x, 2.35, 0.174), neon.lerp(Color.WHITE, 0.12), Vector3.ZERO, "lamp")
 		if i == count or pitch < 3.0:
 			continue
 		var c := start + (i + 0.5) * pitch

@@ -1,25 +1,95 @@
 class_name SurfaceMats
 extends RefCounted
-## Shared surface textures and procedural detail maps.
+## Shared surface materials.
 ##
-##   grime_tex()     greyscale grime/wear mask, multiplied into albedo
-##   dent_normal()   fine hammered-metal normal map
-##   ground_normal() coarse broken-concrete normal map
-##   detail(m, ...)  adds grime + normal + roughness breakup to a material
-##   world_vc()      the old single vertex-colour material (low quality fallback)
-##   family(name)    a per-family map material (concrete, brick, rust, ...):
+## The look comes from baked, tiling texture pairs in art/surfaces/ (asphalt,
+## brick, granite pavers, enamel, rust, brushed steel, boards, cladding...),
+## made by tools/textures/bake_surfaces.py. No surface is a flat colour with a
+## soft dark cloud over it: a material shows what it is made of.
+##
+##   family(name)    map / hub material for vertex-coloured geometry:
 ##                   surface_family.gdshader with the FAMILIES settings
+##   solid(name, c)  the same material in one colour, for a plain mesh
+##   detail_family() gives a StandardMaterial3D (robots, props) one of the
+##                   OBJECT_FAMILIES
+##   detail(m, ...)  the same from a finish the caller already chose
 ##   ground(c)       a standalone ground material
+##   world_vc()      plain single vertex-colour material (tests, tools)
 ##
 ## Textures are cached statically, so every material shares the same few
 ## GPU textures. Materials themselves are NOT shared: robot code tints them
 ## per mesh (damage darkening, paint), so each caller gets its own.
 
-const ENAMEL := preload("res://art/enamel.png")
-const AGGREGATE := preload("res://art/aggregate.png")
+## Texture pairs: [metres covered by one repeat, gain]. The numbers are printed
+## by bake_surfaces.py; a texel of 1.0 means gain x the base colour.
+const SURFACES := {
+	"concrete": [Vector2(4.00, 4.00), 1.175],
+	"asphalt": [Vector2(2.00, 2.00), 2.600],
+	"pavement": [Vector2(2.40, 2.40), 1.583],
+	"brick": [Vector2(2.00, 1.95), 1.482],
+	"block": [Vector2(2.40, 2.40), 1.397],
+	"plaster": [Vector2(4.00, 4.00), 1.122],
+	"paint": [Vector2(2.40, 2.40), 1.115],
+	"rust": [Vector2(2.40, 2.40), 1.996],
+	"steel": [Vector2(2.00, 2.00), 1.218],
+	"panel": [Vector2(4.80, 4.80), 1.139],
+	"corrugated": [Vector2(2.56, 2.56), 1.213],
+	"wood": [Vector2(2.56, 1.28), 1.656],
+	"plank": [Vector2(2.00, 0.50), 1.482],
+	"rubber": [Vector2(1.00, 1.00), 1.191],
+	"tarp": [Vector2(1.00, 1.00), 1.111],
+	"rock": [Vector2(4.00, 4.00), 1.420],
+	"dirt": [Vector2(3.00, 3.00), 1.470],
+	"sand": [Vector2(3.00, 3.00), 1.216],
+	"powder": [Vector2(1.00, 1.00), 1.053],
+	"cloth": [Vector2(0.50, 0.50), 1.207],
+	"card": [Vector2(1.00, 1.00), 1.129],
+}
+
 static var _cache := {}
 static var _world_mats: Array = []   # WeakRefs to world_vc materials (rain wetness)
 static var wetness: float = 0.0
+
+
+## Slow noise over many metres, for edges and drifts in ground shaders.
+static func broad_noise() -> Texture2D:
+	return _raw_noise("raw_fbm", FastNoiseLite.TYPE_SIMPLEX_SMOOTH, 0.012, 5, 4242, 256)
+
+
+## Any shader with a `wetness` uniform can follow the rain with the families.
+static func follow_rain(m: ShaderMaterial) -> void:
+	m.set_shader_parameter("wetness", wetness)
+	_world_mats.append(weakref(m))
+
+
+## Colour ("c") or normal / roughness / cavity ("n") texture of a surface.
+static func surface_tex(surface: String, part: String) -> Texture2D:
+	var key := "surf_" + surface + part
+	if not _cache.has(key):
+		_cache[key] = load("res://art/surfaces/%s_%s.webp" % [surface, part])
+	return _cache[key]
+
+
+## Lays a baked surface on a StandardMaterial3D with triplanar mapping. The
+## base colour, metallic and roughness stay the caller's (roughness is the
+## texture's upper end).
+static func lay(m: StandardMaterial3D, surface: String, world: bool = false, normal_strength: float = 1.0,
+		size_k: float = 1.0) -> StandardMaterial3D:
+	m.albedo_texture = surface_tex(surface, "c")
+	var nrm := surface_tex(surface, "n")
+	m.normal_enabled = true
+	m.normal_texture = nrm
+	m.normal_scale = normal_strength
+	m.roughness_texture = nrm
+	m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
+	m.uv1_triplanar = true
+	m.uv1_world_triplanar = world
+	m.uv1_triplanar_sharpness = 6.0
+	var size: Vector2 = SURFACES[surface][0]
+	m.uv1_scale = Vector3(1.0 / size.x, 1.0 / size.y, 1.0 / size.x) / size_k
+	if PostFX.quality() == "ultra":
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	return m
 
 
 static func _noise_tex(key: String, build: Callable) -> Texture2D:
@@ -58,30 +128,6 @@ static func grime_tex(soft: bool = false) -> Texture2D:
 		return t)
 
 
-## Roughness breakup: smudged patches where the paint is polished or wet.
-static func rough_tex() -> Texture2D:
-	if _cache.has("rough"):
-		return _cache["rough"]
-	return _noise_tex("rough", func() -> Texture2D:
-		var n := FastNoiseLite.new()
-		n.noise_type = FastNoiseLite.TYPE_CELLULAR
-		n.frequency = 0.03
-		n.cellular_return_type = FastNoiseLite.RETURN_DISTANCE2_SUB
-		n.fractal_type = FastNoiseLite.FRACTAL_FBM
-		n.fractal_octaves = 3
-		n.seed = 99
-		var ramp := Gradient.new()
-		ramp.set_color(0, Color(0.55, 0.55, 0.55))
-		ramp.set_color(1, Color(1, 1, 1))
-		var t := NoiseTexture2D.new()
-		t.width = 256
-		t.height = 256
-		t.seamless = true
-		t.noise = n
-		t.color_ramp = ramp
-		return t)
-
-
 static func dent_normal() -> Texture2D:
 	if _cache.has("dent"):
 		return _cache["dent"]
@@ -101,93 +147,18 @@ static func dent_normal() -> Texture2D:
 		return t)
 
 
-## Armour panel normal map: hammered dents plus recessed panel seams and
-## bolt heads in a tiling layout, so painted robot armour reads as plates
-## bolted together instead of one smooth block. Built once (C++ image ops).
-static func panel_normal() -> Texture2D:
-	if _cache.has("panel_n"):
-		return _cache["panel_n"]
-	return _noise_tex("panel_n", func() -> Texture2D:
-		const SZ := 512
-		var n := FastNoiseLite.new()
-		n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-		n.frequency = 0.02
-		n.fractal_octaves = 4
-		n.seed = 778
-		var img := n.get_seamless_image(SZ, SZ)
-		img.convert(Image.FORMAT_RGBA8)
-		# Squash the dent noise toward mid grey so the seams dominate.
-		img.adjust_bcs(1.0, 0.35, 1.0)
-		var rng := RandomNumberGenerator.new()
-		rng.seed = 5150
-		var seam := Color(0.08, 0.08, 0.08)
-		var bolt := Color(0.95, 0.95, 0.95)
-		var x := 0
-		while x < SZ:
-			var w := rng.randi_range(110, 210)
-			if SZ - (x + w) < 90:
-				w = SZ - x
-			img.fill_rect(Rect2i(x, 0, 3, SZ), seam)
-			var y := rng.randi_range(0, 120)
-			var first := y
-			while y < first + SZ:
-				var h := rng.randi_range(120, 260)
-				if first + SZ - (y + h) < 90:
-					h = first + SZ - y
-				var yy := y % SZ
-				img.fill_rect(Rect2i(x, yy, w, 3), seam)
-				for corner in [Vector2i(x + 9, yy + 9), Vector2i(x + w - 12, yy + 9),
-						Vector2i(x + 9, (yy + h - 12) % SZ), Vector2i(x + w - 12, (yy + h - 12) % SZ)]:
-					if rng.randf() < 0.75:
-						img.fill_rect(Rect2i(corner.x, corner.y, 4, 4), bolt)
-				y += h
-			x += w
-		img.bump_map_to_normal_map(5.0)
-		img.generate_mipmaps()
-		return ImageTexture.create_from_image(img))
-
-
-static func ground_normal() -> Texture2D:
-	if _cache.has("ground_n"):
-		return _cache["ground_n"]
-	return _noise_tex("ground_n", func() -> Texture2D:
-		var n := FastNoiseLite.new()
-		n.noise_type = FastNoiseLite.TYPE_CELLULAR
-		n.frequency = 0.02
-		n.cellular_return_type = FastNoiseLite.RETURN_DISTANCE2_DIV
-		n.fractal_type = FastNoiseLite.FRACTAL_FBM
-		n.fractal_octaves = 4
-		n.seed = 31
-		var t := NoiseTexture2D.new()
-		t.width = 512
-		t.height = 512
-		t.seamless = true
-		t.as_normal_map = true
-		t.bump_strength = 6.0
-		t.noise = n
-		t.generate_mipmaps = true
-		return t)
-
-
-## Adds grime, dents and roughness breakup to `m`. `scale` is texture tiles
-## per metre. `world` uses world-space triplanar (static scenery: no seams
-## between pieces); otherwise object-space (moving robots: grime sticks).
-static func detail(m: StandardMaterial3D, scale: float = 0.6, world: bool = false,
-		normal_strength: float = 0.35, ground: bool = false) -> StandardMaterial3D:
+## Gives `m` a real surface that suits its finish: bare metal is brushed plate,
+## ground is concrete, everything else is sprayed enamel. `world` uses
+## world-space triplanar (static scenery: no seams between pieces); otherwise
+## object-space (moving things). `surface` names one of SURFACES instead.
+## `_scale` is only kept so older callers still work: textures have a real size.
+static func detail(m: StandardMaterial3D, _scale: float = 0.6, world: bool = false,
+		normal_strength: float = 0.35, ground: bool = false, surface: String = "") -> StandardMaterial3D:
 	if not PostFX.detail_textures():
 		return m
-	if PostFX.quality() == "ultra":
-		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	m.albedo_texture = grime_tex(not world)
-	m.roughness_texture = rough_tex()
-	m.normal_enabled = true
-	m.normal_texture = ground_normal() if ground else dent_normal()
-	m.normal_scale = normal_strength
-	m.uv1_triplanar = true
-	m.uv1_world_triplanar = world
-	m.uv1_triplanar_sharpness = 4.0
-	m.uv1_scale = Vector3.ONE * scale
-	return m
+	if surface == "":
+		surface = "concrete" if ground else ("steel" if m.metallic >= 0.6 else "paint")
+	return lay(m, surface, world, clampf(normal_strength * 2.5, 0.4, 1.0))
 
 
 ## WorldGen's single map material (every building, road and prop is vertex
@@ -198,7 +169,7 @@ static func world_vc() -> StandardMaterial3D:
 	m.vertex_color_is_srgb = true
 	m.roughness = 0.9
 	m.metallic = 0.1
-	detail(m, 0.22, true, 0.45)
+	detail(m, 0.22, true, 0.45, true)
 	_world_mats = _world_mats.filter(func(w: WeakRef) -> bool: return w.get_ref() != null)
 	_world_mats.append(weakref(m))
 	_wet(m, wetness)
@@ -243,85 +214,36 @@ static func ground(c: Color) -> StandardMaterial3D:
 # =====================================================================
 # Material families for the deploy map
 # =====================================================================
-## Every family has its own pattern, noise scales, stains, relief and
-## roughness / metal response, so concrete, brick, rusted sheet, painted
-## steel, wood, rubber, cloth, rock and dirt no longer share one look.
-## Keys are surface_family.gdshader uniforms. Vertex colour stays the base
-## colour, so existing palettes still apply.
+## Every family is one real material: a baked surface plus its settings.
+## `surface` picks the texture pair (default: the family's own name); the other
+## keys are surface_family.gdshader uniforms. Vertex colour stays the base
+## colour, so existing palettes still apply. "framed" families follow each box
+## or cylinder (grain along the part, worn edges); the rest are laid in world
+## or building space so they run seamlessly from piece to piece.
 const FAMILIES := {
-	"concrete": {"pattern": 1, "cell": Vector2(3.0, 1.5), "joint": 0.012, "pattern_depth": 0.6, "tile_var": 0.05,
-		"grime_scale": 0.09, "grime_amount": 0.45, "streak_amount": 0.6,
-		"stain_color": Color(0.17, 0.16, 0.14), "stain_scale": 0.12, "stain_amount": 0.3, "stain_cover": 0.58,
-		"speck_scale": 1.3, "speck_amount": 0.22, "bump_fine": 0.6, "bump_cell": 0.25, "cell_bump_scale": 0.5,
-		"relief": 0.008, "rough_base": 0.93, "rough_var": 0.05, "metal_base": 0.0},
-	"block": {"pattern": 1, "cell": Vector2(0.4, 0.2), "joint": 0.008, "stagger": 0.5, "pattern_depth": 1.0, "tile_var": 0.12,
-		"joint_color": Color(0.62, 0.6, 0.56, 0.5),
-		"grime_scale": 0.12, "grime_amount": 0.4, "streak_amount": 0.4,
-		"stain_color": Color(0.2, 0.19, 0.16), "stain_scale": 0.2, "stain_amount": 0.25, "stain_cover": 0.6,
-		"speck_scale": 2.5, "speck_amount": 0.3, "bump_fine": 0.8, "relief": 0.01, "rough_base": 0.95, "rough_var": 0.04},
-	"pavement": {"pattern": 1, "cell": Vector2(1.2, 1.2), "joint": 0.018, "stagger": 0.0, "pattern_depth": 0.8, "tile_var": 0.14,
-		"joint_color": Color(0.16, 0.17, 0.12, 0.6),
-		"grime_scale": 0.06, "grime_amount": 0.4,
-		"stain_color": Color(0.12, 0.11, 0.1), "stain_scale": 0.1, "stain_amount": 0.3, "stain_cover": 0.6,
-		"speck_scale": 1.8, "speck_amount": 0.25, "bump_fine": 0.5, "relief": 0.01, "rough_base": 0.9, "rough_var": 0.08},
-	"asphalt": {"pattern": 0, "grime_scale": 0.05, "grime_amount": 0.3,
-		"stain_color": Color(0.05, 0.05, 0.05), "stain_scale": 0.15, "stain_amount": 0.45, "stain_cover": 0.6,
-		"speck_scale": 2.5, "speck_amount": 0.6, "bump_fine": 1.0, "bump_cell": 0.4, "cell_bump_scale": 0.3,
-		"relief": 0.004, "rough_base": 0.86, "rough_var": 0.12},
-	"plaster": {"pattern": 0, "grime_scale": 0.14, "grime_amount": 0.35, "streak_amount": 0.8,
-		"stain_color": Color(0.62, 0.34, 0.24), "stain_scale": 0.12, "stain_amount": 0.9, "stain_cover": 0.72,
-		"speck_scale": 3.0, "speck_amount": 0.12, "bump_fine": 1.0, "bump_cell": 0.5, "cell_bump_scale": 0.9,
-		"relief": 0.006, "rough_base": 0.96, "rough_var": 0.03, "stain_soft": 0.1},
-	"brick": {"pattern": 1, "cell": Vector2(0.25, 0.075), "joint": 0.006, "stagger": 0.5, "pattern_depth": 1.0, "tile_var": 0.28,
-		"joint_color": Color(0.6, 0.57, 0.52, 0.85),
-		"grime_scale": 0.12, "grime_amount": 0.35, "streak_amount": 0.4,
-		"stain_color": Color(0.1, 0.09, 0.08), "stain_scale": 0.15, "stain_amount": 0.35, "stain_cover": 0.62,
-		"speck_scale": 4.0, "speck_amount": 0.2, "bump_fine": 0.4, "relief": 0.012, "rough_base": 0.9, "rough_var": 0.06},
-	"corrugated": {"pattern": 3, "cell": Vector2(0.16, 1.0), "pattern_depth": 1.0,
-		"grime_scale": 0.15, "grime_amount": 0.35, "streak_amount": 0.9,
-		"stain_color": Color(0.52, 0.26, 0.11), "stain_scale": 0.16, "stain_amount": 0.75, "stain_cover": 0.6,
-		"speck_scale": 2.0, "speck_amount": 0.12, "bump_fine": 0.2, "relief": 0.02,
-		"rough_base": 0.55, "rough_var": 0.18, "metal_base": 0.5, "stain_soft": 0.2, "pattern_shade": 0.12},
-	"paint": {"pattern": 0, "grime_scale": 0.2, "grime_amount": 0.22, "streak_amount": 0.15,
-		"stain_color": Color(0.5, 0.25, 0.1), "stain_scale": 0.3, "stain_amount": 0.7, "stain_cover": 0.68,
-		"speck_scale": 6.0, "speck_amount": 0.04, "bump_fine": 0.12, "bump_cell": 0.08, "relief": 0.01,
-		"rough_base": 0.36, "rough_var": 0.15, "metal_base": 0.35, "stain_soft": 0.12},
-	"rust": {"pattern": 0, "grime_scale": 0.3, "grime_amount": 0.4,
-		"stain_color": Color(0.56, 0.27, 0.11), "stain_scale": 0.35, "stain_amount": 0.8, "stain_cover": 0.32,
-		"speck_scale": 3.0, "speck_amount": 0.5, "bump_fine": 1.0, "bump_cell": 0.5, "cell_bump_scale": 1.2,
-		"relief": 0.008, "rough_base": 0.82, "rough_var": 0.1, "metal_base": 0.4, "stain_soft": 0.3},
-	"steel": {"pattern": 0, "grime_scale": 0.25, "grime_amount": 0.25,
-		"stain_color": Color(0.5, 0.25, 0.1), "stain_scale": 0.5, "stain_amount": 0.45, "stain_cover": 0.66,
-		"speck_scale": 5.0, "speck_amount": 0.06, "grain_scale": Vector2(14.0, 0.35), "grain_amount": 0.18,
-		"bump_fine": 0.1, "relief": 0.006, "rough_base": 0.38, "rough_var": 0.12, "metal_base": 0.75},
-	"wood": {"pattern": 2, "cell": Vector2(1.8, 0.16), "joint": 0.005, "pattern_depth": 0.8, "tile_var": 0.3,
-		"grime_scale": 0.2, "grime_amount": 0.3, "grain_scale": Vector2(0.5, 11.0), "grain_amount": 0.35,
-		"stain_color": Color(0.36, 0.34, 0.31), "stain_scale": 0.4, "stain_amount": 0.4, "stain_cover": 0.55,
-		"speck_scale": 3.0, "speck_amount": 0.08, "bump_fine": 0.3, "relief": 0.008, "rough_base": 0.86, "rough_var": 0.06},
-	"rubber": {"pattern": 0, "grime_scale": 0.3, "grime_amount": 0.2,
-		"stain_color": Color(0.27, 0.24, 0.2), "stain_scale": 0.5, "stain_amount": 0.35, "stain_cover": 0.62,
-		"speck_scale": 6.0, "speck_amount": 0.2, "bump_fine": 0.4, "relief": 0.004, "rough_base": 0.72, "rough_var": 0.12},
-	"tarp": {"pattern": 4, "cell": Vector2(0.03, 0.03), "pattern_depth": 0.5,
-		"grime_scale": 0.25, "grime_amount": 0.35,
-		"stain_color": Color(0.32, 0.27, 0.2), "stain_scale": 0.3, "stain_amount": 0.4, "stain_cover": 0.6,
-		"speck_scale": 4.0, "speck_amount": 0.08, "bump_fine": 0.2, "bump_cell": 1.0, "cell_bump_scale": 0.6,
-		"relief": 0.012, "rough_base": 0.95, "rough_var": 0.04},
-	"rock": {"pattern": 0, "grime_scale": 0.07, "grime_amount": 0.5, "strata_amount": 0.25,
-		"stain_color": Color(0.36, 0.37, 0.27), "stain_scale": 0.18, "stain_amount": 0.3, "stain_cover": 0.64,
-		"speck_scale": 1.0, "speck_amount": 0.3, "bump_fine": 1.0, "bump_cell": 1.2, "cell_bump_scale": 0.22,
-		"relief": 0.06, "rough_base": 0.92, "rough_var": 0.06},
-	"dirt": {"pattern": 0, "grime_scale": 0.08, "grime_amount": 0.55,
-		"stain_color": Color(0.52, 0.46, 0.36), "stain_scale": 0.07, "stain_amount": 0.35, "stain_cover": 0.55,
-		"speck_scale": 1.0, "speck_amount": 0.6, "bump_fine": 0.8, "bump_cell": 0.9, "cell_bump_scale": 0.7,
-		"relief": 0.03, "rough_base": 0.97, "rough_var": 0.03},
-	"sand": {"pattern": 5, "cell": Vector2(0.9, 1.0), "pattern_depth": 0.5,
-		"grime_scale": 0.03, "grime_amount": 0.35,
-		"stain_color": Color(0.3, 0.26, 0.2), "stain_scale": 0.06, "stain_amount": 0.25, "stain_cover": 0.6,
-		"speck_scale": 2.5, "speck_amount": 0.45, "bump_fine": 0.25, "relief": 0.04, "rough_base": 0.98, "rough_var": 0.02, "pattern_shade": 0.1},
-	"glass": {"pattern": 0, "grime_scale": 0.3, "grime_amount": 0.25,
-		"stain_color": Color(0.42, 0.4, 0.36), "stain_scale": 0.4, "stain_amount": 0.4, "stain_cover": 0.62,
-		"speck_scale": 6.0, "speck_amount": 0.05, "bump_fine": 0.0, "relief": 0.0,
-		"rough_base": 0.08, "rough_var": 0.06, "metal_base": 0.3},
+	"concrete": {"bump": 1.0, "macro": 0.09, "detile": 1.0, "joint_cell": Vector2(3.0, 1.5), "rough_base": 0.95,
+		"edge_color": Color(0.62, 0.6, 0.56, 0.55), "edge_width": 0.016, "specular_base": 0.35},
+	"block": {"macro": 0.07, "rough_base": 0.97, "specular_base": 0.3},
+	"pavement": {"macro": 0.08, "rough_base": 0.92, "specular_base": 0.4},
+	"asphalt": {"macro": 0.10, "detile": 1.0, "rough_base": 0.95, "specular_base": 0.4},
+	"plaster": {"macro": 0.06, "rough_base": 0.96, "specular_base": 0.3},
+	"brick": {"macro": 0.08, "rough_base": 0.95, "specular_base": 0.3},
+	"corrugated": {"macro": 0.05, "rough_base": 0.62, "metal_base": 0.45},
+	"paint": {"framed": true, "macro": 0.03, "rough_base": 0.56, "metal_base": 0.0,
+		"edge_color": Color(0.47, 0.47, 0.48, 0.85), "edge_width": 0.008, "edge_metal": 0.8, "curve_wear": 0.7},
+	"rust": {"framed": true, "macro": 0.08, "pull": Color(0.40, 0.24, 0.155, 0.6), "rough_base": 0.94, "metal_base": 0.12,
+		"edge_color": Color(0.50, 0.33, 0.22, 0.6), "edge_width": 0.014, "edge_metal": 0.3, "specular_base": 0.4},
+	"steel": {"framed": true, "macro": 0.03, "rough_base": 0.5, "metal_base": 0.7,
+		"edge_color": Color(0.74, 0.75, 0.77, 0.7), "edge_width": 0.006, "edge_metal": 0.9, "curve_wear": 0.5},
+	"panel": {"macro": 0.03, "rough_base": 0.55, "metal_base": 0.25},
+	"wood": {"framed": true, "alt_below": 0.62, "macro": 0.05, "rough_base": 0.93, "specular_base": 0.3,
+		"edge_color": Color(0.62, 0.5, 0.36, 0.4), "edge_width": 0.010},
+	"rubber": {"framed": true, "macro": 0.02, "rough_base": 0.85, "specular_base": 0.4},
+	"tarp": {"framed": true, "macro": 0.03, "rough_base": 0.96, "specular_base": 0.25},
+	"rock": {"macro": 0.10, "detile": 1.0, "rough_base": 0.95, "specular_base": 0.35},
+	"dirt": {"macro": 0.12, "detile": 1.0, "rough_base": 1.0, "specular_base": 0.2},
+	"sand": {"macro": 0.07, "detile": 1.0, "rough_base": 1.0, "specular_base": 0.2},
+	"glass": {"surface": "steel", "bump": 0.0, "macro": 0.0, "rough_base": 0.12, "metal_base": 0.3},
 }
 
 static var _family_cache := {}
@@ -378,70 +300,67 @@ static func family(fam_name: String, local: bool = false) -> Material:
 		return _family_cache[key]
 	var m := ShaderMaterial.new()
 	m.shader = _family_shader()
-	var mineral := fam_name in ["concrete", "block", "pavement", "asphalt", "rock", "sand", "dirt", "brick", "plaster"]
-	m.set_shader_parameter("finish", AGGREGATE if mineral else ENAMEL)
-	m.set_shader_parameter("mineral", mineral)
-	m.set_shader_parameter("noise_fbm", _raw_noise("raw_fbm", FastNoiseLite.TYPE_SIMPLEX_SMOOTH, 0.012, 5, 4242, 256))
-	m.set_shader_parameter("noise_cell", _raw_noise("raw_cell", FastNoiseLite.TYPE_CELLULAR, 0.03, 3, 31, 256,
-		FastNoiseLite.RETURN_DISTANCE2_SUB))
-	m.set_shader_parameter("noise_fine", _raw_noise("raw_fine", FastNoiseLite.TYPE_VALUE_CUBIC, 0.06, 3, 777, 256))
+	var set_up: Dictionary = FAMILIES[fam_name]
+	var surf := String(set_up.get("surface", fam_name))
+	m.set_shader_parameter("mineral", fam_name in ["concrete", "block", "pavement", "asphalt", "rock", "sand", "dirt", "brick", "plaster"])
+	m.set_shader_parameter("col_map", surface_tex(surf, "c"))
+	m.set_shader_parameter("nrm_map", surface_tex(surf, "n"))
+	m.set_shader_parameter("tile", SURFACES[surf][0])
+	m.set_shader_parameter("gain", SURFACES[surf][1])
+	if set_up.has("alt_below"):
+		m.set_shader_parameter("alt_col", surface_tex("plank", "c"))
+		m.set_shader_parameter("alt_nrm", surface_tex("plank", "n"))
+		m.set_shader_parameter("alt_tile", SURFACES["plank"][0])
+		m.set_shader_parameter("alt_gain", SURFACES["plank"][1])
+	m.set_shader_parameter("noise_fbm", broad_noise())
 	m.set_shader_parameter("local_space", local)
-	for k in FAMILIES[fam_name]:
-		m.set_shader_parameter(k, FAMILIES[fam_name][k])
+	for k in set_up:
+		if k != "surface":
+			m.set_shader_parameter(k, set_up[k])
 	m.set_shader_parameter("wetness", wetness)
 	_family_cache[key] = m
 	_world_mats.append(weakref(m))
 	return m
 
 
+## One family in one colour, for a plain (not vertex-coloured) mesh. Shared per
+## (family, colour, space); null on low quality, where the caller's own plain
+## material is the right one.
+static func solid(fam_name: String, c: Color, local: bool = false) -> ShaderMaterial:
+	var key := fam_name + c.to_html() + ("_l" if local else "")
+	if not _big_cache.has(key):
+		var base := family(fam_name, local)
+		if base is ShaderMaterial:
+			var sm := (base as ShaderMaterial).duplicate() as ShaderMaterial
+			sm.set_shader_parameter("tint", c)
+			sm.set_shader_parameter("framed", false)
+			sm.set_meta("surface_family", fam_name)
+			_big_cache[key] = sm
+			_world_mats.append(weakref(sm))
+		else:
+			_big_cache[key] = null
+	return _big_cache[key]
+
+
 # =====================================================================
 # Object families (robots, loot containers, crates, pickups)
 # =====================================================================
 ## Moving objects keep StandardMaterial3D (tinting and paint code edit
-## albedo_color per mesh), but each family gets its own noise textures,
-## texture scale and roughness / metal response:
-##   paint  smooth armour paint: soft grime, small chips, satin sheen
-##   steel  bare / brushed metal: streaky, shiny, faint dents
+## albedo_color per mesh), but each family gets its own baked surface
+## (OBJECT_SURFACES) and roughness / metal response:
+##   paint  sprayed enamel: even colour, orange peel, scuffs, small chips
+##   steel  bare / brushed metal: directional brushing, handling scratches
 ##   gunmetal dark trim plates: glossy dark metal with a clear coat
-##   rust   corroded metal: orange-tinted cellular blotches, rough, pitted
+##   rust   corroded metal: layered oxide, pits, flaking plates
 ##   rubber tyres, hoses, grips: fine speckle, matte, no metal
-##   wood   planks: stretched grain, matte
-##   cloth  canvas / nylon: fine weave bumps, matte, soft folds
-##   card   cardboard / paper: fibrous, matte, flat
-##   matte  soft grime only, never metallic (automatic pass on props / people)
+##   wood   one-piece timber: growth rings, pores, matte
+##   cloth  canvas / nylon: twill weave, matte, soft folds
+##   card   cardboard / paper: flutes and fibres, matte
+##   matte  powder coat / moulded plastic: a clean fine stipple, never metallic
+##          (automatic pass on props / people)
 const OBJECT_FAMILIES := ["paint", "steel", "gunmetal", "rust", "rubber", "wood", "cloth", "card", "matte"]
-
-
-static func _obj_tex(key: String, type: int, freq: float, octaves: int, seed_v: int, lo: Color, hi: Color,
-		lo_at: float = 0.2, hi_at: float = 0.7, cell_ret: int = -1, normal: float = 0.0) -> Texture2D:
-	if _cache.has(key):
-		return _cache[key]
-	return _noise_tex(key, func() -> Texture2D:
-		var n := FastNoiseLite.new()
-		n.noise_type = type
-		n.frequency = freq
-		n.fractal_type = FastNoiseLite.FRACTAL_FBM
-		n.fractal_octaves = octaves
-		n.seed = seed_v
-		if cell_ret >= 0:
-			n.cellular_return_type = cell_ret
-		var t := NoiseTexture2D.new()
-		t.width = 256
-		t.height = 256
-		t.seamless = true
-		t.noise = n
-		if normal > 0.0:
-			t.as_normal_map = true
-			t.bump_strength = normal
-		else:
-			var ramp := Gradient.new()
-			ramp.set_color(0, lo)
-			ramp.set_color(1, hi)
-			ramp.set_offset(0, lo_at)
-			ramp.set_offset(1, hi_at)
-			t.color_ramp = ramp
-		t.generate_mipmaps = true
-		return t)
+const OBJECT_SURFACES := {"paint": "paint", "steel": "steel", "gunmetal": "powder", "rust": "rust", "rubber": "rubber",
+	"wood": "plank", "cloth": "cloth", "card": "card", "matte": "powder"}
 
 
 ## Guess a family from a part colour: near-black -> rubber, unsaturated ->
@@ -467,9 +386,6 @@ static func guess_family(c: Color) -> String:
 ## sticks to a moving robot). Unknown names fall back to "paint".
 static func detail_family(m: StandardMaterial3D, fam_name: String) -> StandardMaterial3D:
 	m.set_meta("surface_family", fam_name)
-	var SC := FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	var CE := FastNoiseLite.TYPE_CELLULAR
-	var VC := FastNoiseLite.TYPE_VALUE_CUBIC
 	match fam_name:
 		"steel":
 			m.metallic = 0.92
@@ -511,67 +427,7 @@ static func detail_family(m: StandardMaterial3D, fam_name: String) -> StandardMa
 		m.clearcoat_roughness = 0.18
 	if not PostFX.detail_textures():
 		return m
-	if PostFX.quality() == "ultra":
-		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	m.normal_enabled = true
-	m.uv1_triplanar = true
-	m.uv1_world_triplanar = false
-	m.uv1_triplanar_sharpness = 4.0
-	match fam_name:
-		"steel", "gunmetal":
-			m.albedo_texture = _obj_tex("o_steel", SC, 0.02, 4, 61, Color(0.78, 0.78, 0.8), Color(1, 1, 1), 0.25, 0.65)
-			m.roughness_texture = _obj_tex("o_steel_r", VC, 0.05, 3, 62, Color(0.6, 0.6, 0.6), Color(1, 1, 1))
-			m.normal_texture = dent_normal()
-			m.normal_scale = 0.15
-			m.uv1_scale = Vector3(5.0, 0.35, 5.0)   # streaks run down the part
-		"rust":
-			m.albedo_texture = _obj_tex("o_rust", CE, 0.035, 4, 63, Color(1.4, 0.6, 0.26), Color(0.85, 0.78, 0.72), 0.3, 0.62,
-				FastNoiseLite.RETURN_DISTANCE2_SUB)
-			m.roughness_texture = rough_tex()
-			m.normal_texture = _obj_tex("o_rust_n", CE, 0.05, 3, 64, Color.BLACK, Color.WHITE, 0.2, 0.7,
-				FastNoiseLite.RETURN_DISTANCE2_SUB, 5.0)
-			m.normal_scale = 0.7
-			m.uv1_scale = Vector3.ONE * 0.9
-		"rubber":
-			m.albedo_texture = _obj_tex("o_rubber", VC, 0.12, 2, 65, Color(0.75, 0.75, 0.75), Color(1.15, 1.15, 1.15), 0.3, 0.7)
-			m.roughness_texture = rough_tex()
-			m.normal_texture = _obj_tex("o_rubber_n", VC, 0.15, 2, 66, Color.BLACK, Color.WHITE, 0.2, 0.7, -1, 2.0)
-			m.normal_scale = 0.35
-			m.uv1_scale = Vector3.ONE * 1.5
-		"wood":
-			m.albedo_texture = _obj_tex("o_wood", SC, 0.03, 5, 67, Color(0.68, 0.6, 0.52), Color(1.08, 1.04, 1.0), 0.3, 0.7)
-			m.roughness_texture = rough_tex()
-			m.normal_texture = _obj_tex("o_wood_n", SC, 0.04, 4, 68, Color.BLACK, Color.WHITE, 0.2, 0.7, -1, 3.0)
-			m.normal_scale = 0.4
-			m.uv1_scale = Vector3(0.25, 4.0, 0.25)   # long grain along the boards
-		"cloth":
-			m.albedo_texture = _obj_tex("o_cloth", CE, 0.02, 3, 69, Color(0.8, 0.8, 0.78), Color(1.05, 1.05, 1.05), 0.2, 0.7,
-				FastNoiseLite.RETURN_DISTANCE)
-			m.roughness_texture = rough_tex()
-			m.normal_texture = _obj_tex("o_cloth_n", VC, 0.5, 1, 70, Color.BLACK, Color.WHITE, 0.2, 0.7, -1, 1.5)
-			m.normal_scale = 0.5
-			m.uv1_scale = Vector3.ONE * 2.0
-		"matte":
-			m.albedo_texture = grime_tex(true)
-			m.roughness_texture = rough_tex()
-			m.normal_texture = dent_normal()
-			m.normal_scale = 0.1
-			m.uv1_scale = Vector3.ONE * 0.8
-		"card":
-			m.albedo_texture = _obj_tex("o_card", VC, 0.06, 4, 71, Color(0.86, 0.84, 0.8), Color(1.04, 1.03, 1.0), 0.25, 0.7)
-			m.roughness_texture = rough_tex()
-			m.normal_texture = _obj_tex("o_card_n", VC, 0.08, 3, 72, Color.BLACK, Color.WHITE, 0.2, 0.7, -1, 1.2)
-			m.normal_scale = 0.2
-			m.uv1_scale = Vector3.ONE * 1.2
-		_:
-			# paint: soft grime with sparse chipped spots
-			m.albedo_texture = ENAMEL
-			m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-			m.roughness_texture = _obj_tex("o_paint_r", SC, 0.015, 4, 74, Color(0.65, 0.65, 0.65), Color(1, 1, 1))
-			m.normal_texture = panel_normal()
-			m.normal_scale = 0.55
-			m.uv1_scale = Vector3.ONE * 0.8
-	return m
+	return lay(m, OBJECT_SURFACES.get(fam_name, "paint"), false, 0.8 if fam_name == "gunmetal" else 1.0)
 
 
 # =====================================================================
@@ -670,18 +526,9 @@ static func _family_for(mi: MeshInstance3D, m: StandardMaterial3D) -> Material:
 	dims.sort()
 	if float(dims[1]) >= 3.0:
 		var fam := _big_family(c, sz.y < 0.3 * minf(sz.x, sz.z))
-		var key := fam + c.to_html()
-		if not _big_cache.has(key):
-			var base := family(fam, false)
-			if base is ShaderMaterial:
-				var sm := (base as ShaderMaterial).duplicate() as ShaderMaterial
-				sm.set_shader_parameter("tint", c)
-				sm.set_meta("surface_family", fam)
-				_big_cache[key] = sm
-			else:
-				_big_cache[key] = null
-		if _big_cache[key] != null:
-			return _big_cache[key]
+		var big := solid(fam, c)
+		if big != null:
+			return big
 	var fam := guess_family(c)
 	if fam == "paint" or (fam == "steel" and m.metallic < 0.5):
 		fam = "matte"   # props, furniture and people: only metal where the author made it metal

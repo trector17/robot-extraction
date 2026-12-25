@@ -75,4 +75,4 @@ if WHICH == "wheel":
     parts.append(k.cyl(0.150, 0.10, (0, 0, -0.035), dark, 28, 0.01))
 ob = k.join(parts, WHICH)
 print("PIECES", len(parts))
-k.build(ob, WHICH, 1024, (0.85, -0.75, 0.75), (0, 0, 0.1), ratios=(0.62, 0.13, 0.025) if WHICH == "tyre" else (0.6, 0.12, 0.022), lift=h)
+k.build(ob, WHICH, 1024, (0.85, -0.75, 0.75), (0, 0, 0.1), ratios=(0.28, 0.13, 0.025) if WHICH == "tyre" else (0.27, 0.12, 0.022), lift=h)

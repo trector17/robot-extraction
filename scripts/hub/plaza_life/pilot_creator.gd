@@ -13,6 +13,7 @@ signal confirmed
 ## the panel stays open and warns that closing skips registration.
 signal close_warned
 
+const Pieces := preload("res://scripts/hub/visual/pilot_pieces.gd")
 const COSMETICS_PATH := "res://scripts/hub/vendors/cosmetics.gd"
 const KINDS: Array[String] = ["body", "skin", "hair", "hair_color", "facial", "outfit", "jacket", "pants", "accessory", "headset", "visor"]
 const KIND_LABELS := {"body": "Body", "skin": "Skin", "jacket": "Top colour", "headset": "Headset", "visor": "Visor",
@@ -28,6 +29,8 @@ var callsign_edit: LineEdit
 var error_label: Label
 var value_labels: Dictionary = {}    # kind -> Label
 var swatches: Dictionary = {}        # kind -> ColorRect
+var arrows: Dictionary = {}          # kind -> [Button, Button]
+var notice_label: Label
 var viewport: SubViewport
 var model_holder: Node3D
 var preview_parts: Dictionary = {}
@@ -64,6 +67,9 @@ func setup(welcome: String = "", lean: bool = false) -> void:
 	draft = HubState.profile.duplicate()
 	for k in KINDS:
 		draft[k] = int(draft.get(k, 0))
+	# A pilot who never registered starts on the hair the new pilot has.
+	if Pieces.available() and not bool(draft.get("created", false)) and int(draft["hair"]) == 0:
+		draft["hair"] = Pieces.HAIR_SWEPT
 
 	var left := HubUI.vbox(8)
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -94,19 +100,22 @@ func setup(welcome: String = "", lean: bool = false) -> void:
 		var name_l := HubUI.label(String(KIND_LABELS[kind]), 14, HubUI.DIM)
 		name_l.custom_minimum_size = Vector2(82, 0)
 		row.add_child(name_l)
-		row.add_child(HubUI.button("<", func() -> void: cycle(kind, -1), 30))
+		var prev := HubUI.button("<", func() -> void: cycle(kind, -1), 30)
+		row.add_child(prev)
 		var sw := ColorRect.new()
 		sw.custom_minimum_size = Vector2(20, 20)
 		sw.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(sw)
 		swatches[kind] = sw
 		var val := HubUI.label("", 14)
-		val.custom_minimum_size = Vector2(98, 0)
+		val.custom_minimum_size = Vector2(124, 0)
 		val.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		val.clip_text = true
 		row.add_child(val)
 		value_labels[kind] = val
-		row.add_child(HubUI.button(">", func() -> void: cycle(kind, 1), 30))
+		var next := HubUI.button(">", func() -> void: cycle(kind, 1), 30)
+		row.add_child(next)
+		arrows[kind] = [prev, next]
 		grid.add_child(row)
 		if lean and not (kind in LEAN_KINDS):
 			row.visible = false
@@ -115,6 +124,8 @@ func setup(welcome: String = "", lean: bool = false) -> void:
 		more_button = HubUI.button("More options  (%d more)" % _extra_rows.size(), _show_more, 220, 14)
 		left.add_child(more_button)
 
+	notice_label = HubUI.wrap_label("", 13, HubUI.DIM)
+	left.add_child(notice_label)
 	error_label = HubUI.label("", 15, HubUI.BAD)
 	left.add_child(error_label)
 	warn_label = HubUI.wrap_label("", 15, HubUI.ACCENT)
@@ -210,7 +221,31 @@ func options(kind: String) -> Array[int]:
 	for i in option_count(kind):
 		if is_unlocked(kind, i) or int(draft.get(kind, 0)) == i:
 			out.append(i)
+	if Pieces.available():
+		# Only choices with a piece on the new pilot are selectable. The saved
+		# one stays in the list (so it can be cycled back to) even if it has none.
+		var current := int(draft.get(kind, 0))
+		out = out.filter(func(i: int) -> bool: return Pieces.supports(kind, i) or i == current)
 	return out
+
+
+## Can this choice be seen on the new pilot? (False for saved picks with no
+## piece yet; the saved value is kept either way.)
+func is_fitted(kind: String, index: int) -> bool:
+	return not Pieces.available() or (Pieces.row_available(kind) and Pieces.supports(kind, index))
+
+
+## Rows that cannot change anything (no piece for any choice, or only one).
+func row_locked(kind: String) -> bool:
+	if not Pieces.available():
+		return false
+	if not Pieces.row_available(kind):
+		return true
+	var count := 0
+	for i in options(kind):
+		if Pieces.supports(kind, i):
+			count += 1
+	return count <= 1 and not (count == 1 and not Pieces.supports(kind, int(draft.get(kind, 0))))
 
 
 func cycle(kind: String, dir: int) -> void:
@@ -227,6 +262,12 @@ func cycle(kind: String, dir: int) -> void:
 func randomize_look() -> void:
 	for kind in KINDS:
 		var opts := options(kind)
+		if Pieces.available():
+			if not Pieces.row_available(kind):
+				continue
+			opts = opts.filter(func(i: int) -> bool: return Pieces.supports(kind, i))
+			if opts.is_empty():
+				continue
 		if kind == "headset" and opts.size() > 1 and _rng.randf() < 0.85:
 			opts.erase(-1)
 		draft[kind] = opts[_rng.randi_range(0, opts.size() - 1)]
@@ -253,6 +294,16 @@ func confirm() -> bool:
 
 
 func value_text(kind: String) -> String:
+	var text := _value_name(kind)
+	if Pieces.available():
+		if not Pieces.row_available(kind):
+			return "Not yet"
+		if not Pieces.supports(kind, int(draft.get(kind, 0))):
+			return "%s (not yet)" % text
+	return text
+
+
+func _value_name(kind: String) -> String:
 	var v := int(draft.get(kind, 0))
 	match kind:
 		"body": return HubState.BODY_TYPES[clampi(v, 0, 2)]
@@ -282,9 +333,21 @@ func _swatch_color(kind: String) -> Color:
 
 
 func _refresh() -> void:
+	var not_yet := false
 	for kind in KINDS:
-		(value_labels[kind] as Label).text = value_text(kind)
-		(swatches[kind] as ColorRect).color = _swatch_color(kind)
+		var label := value_labels[kind] as Label
+		label.text = value_text(kind)
+		var fitted := is_fitted(kind, int(draft.get(kind, 0)))
+		label.add_theme_color_override("font_color", Color.WHITE if fitted else HubUI.DIM)
+		label.tooltip_text = "" if fitted else "No model for this on the new pilot yet. Your pick stays saved."
+		label.mouse_filter = Control.MOUSE_FILTER_PASS
+		(swatches[kind] as ColorRect).color = _swatch_color(kind) if fitted else Color(0, 0, 0, 0)
+		var locked := row_locked(kind)
+		for b: Button in arrows[kind]:
+			b.disabled = locked
+		not_yet = not_yet or not fitted
+	notice_label.text = "" if not Pieces.available() else ("Options marked \"not yet\" have no model on the new pilot. They stay saved and show up when they do." \
+		if not_yet else "Trousers and Visor colours, and some hair, headsets, outfits and gear, are coming to the new pilot.")
 	_rebuild_model()
 
 
@@ -357,6 +420,11 @@ func _rebuild_model() -> void:
 	for c in model_holder.get_children():
 		model_holder.remove_child(c)
 		c.queue_free()
+	preview_parts = {}
+	var assembled := Pieces.make_figure(draft)
+	if assembled != null:
+		model_holder.add_child(assembled)
+		return
 	var fig := Node3D.new()
 	model_holder.add_child(fig)
 	preview_parts = PilotModel.build(fig, PilotModel.look_from_profile(draft))

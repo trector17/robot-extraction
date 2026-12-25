@@ -1,8 +1,10 @@
 extends Node
+
 ## Robot paint: scheme/finish application, role inference, decals,
 ## idempotence, factory paint, enemies untouched, persistence, unlocks,
 ## and the garage PAINT mode.
 
+const Pieces := preload("res://scripts/hub/visual/pilot_pieces.gd")
 var checks := 0
 var failed := 0
 
@@ -249,8 +251,8 @@ func _run() -> void:
 	cr.setup("")
 	var h0 := int(cr.draft["hair"])
 	cr.cycle("hair", 1)
-	check(int(cr.draft["hair"]) == (h0 + 1) % PilotModel.HAIR_STYLES.size(), "creator cycles hair styles")
-	check(cr.value_text("outfit") == "Vest", "creator names outfits")
+	check(h0 == 3 and int(cr.draft["hair"]) != h0 and Pieces.supports("hair", int(cr.draft["hair"])), "creator cycles to a hair style the new pilot has")
+	check(cr.value_text("outfit") == "Vest (not yet)", "creator names outfits and marks the ones with no model yet")
 	cr.randomize_look()
 	check(cr.KINDS.size() == 11, "creator offers 11 look options")
 	cr.queue_free()

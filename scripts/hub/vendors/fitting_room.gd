@@ -15,6 +15,7 @@ extends "res://scripts/hub/vendors/counter_base.gd"
 ## Rules (prices, unlocks, Fame rank locks) stay in VendorCosmetics.
 
 const A := preload("res://scripts/hub/vendors/vendor_art.gd")
+const Pieces := preload("res://scripts/hub/visual/pilot_pieces.gd")
 
 const PLAT := Vector3(36.3, 0.0, -0.85)      # turntable centre (floor)
 const PLAT_H := 0.16
@@ -80,6 +81,22 @@ static func preview_look(k: String, index: int) -> Dictionary:
 	return look
 
 
+## Your saved profile with one cosmetic swapped in, for the assembled pilot.
+static func preview_profile(k: String, index: int) -> Dictionary:
+	var p := HubState.profile.duplicate()
+	if k in ["headset", "jacket", "visor"]:
+		p[k] = index
+	return p
+
+
+## Does the assembled pilot have a model for this option? (Only headset
+## Visor and jacket colours so far; the rest are kept for later.)
+static func fitted(k: String, index: int) -> bool:
+	if not Pieces.available():
+		return true
+	return k == "jacket" or (k == "headset" and Pieces.supports("headset", index))
+
+
 ## "Halo", "Amber visor", "Bone jacket" (what Bobbin calls it).
 static func item_name(k: String, i: int) -> String:
 	var nm := VendorCosmetics.option_name(k, i)
@@ -88,6 +105,8 @@ static func item_name(k: String, i: int) -> String:
 
 ## "Wearing", "Owned", "450 Cr" or "Ace rank" for option i of the current kind.
 func status_text(i: int) -> String:
+	if not fitted(kind, i):
+		return "SOON"
 	if i == worn(kind):
 		return "WEARING"
 	if VendorCosmetics.is_unlocked(kind, i):
@@ -96,6 +115,8 @@ func status_text(i: int) -> String:
 
 
 func status_color(i: int) -> Color:
+	if not fitted(kind, i):
+		return Color(0.6, 0.6, 0.66)
 	if i == worn(kind):
 		return HubUI.GOOD
 	if VendorCosmetics.is_unlocked(kind, i):
@@ -300,6 +321,8 @@ func _padlock(parent: Node3D, pos: Vector3) -> void:
 
 func _tooltip(i: int) -> String:
 	var nm := VendorCosmetics.option_name(kind, i)
+	if not fitted(kind, i):
+		return "%s: no model for the new pilot yet" % nm
 	var lock := VendorCosmetics.rank_lock(kind, i)
 	if i == worn(kind):
 		return "%s: you're wearing it" % nm
@@ -324,6 +347,14 @@ func _dress() -> void:
 	for c in mannequin.get_children():
 		mannequin.remove_child(c)
 		c.queue_free()
+	# The assembled pilot wears jacket colours and the Visor headset; an
+	# option with no model yet shows your saved look.
+	var assembled := Pieces.make_figure(preview_profile(kind, sel) if fitted(kind, sel) else HubState.profile)
+	if assembled != null:
+		assembled.rotation.y = -PI / 2   # the assembled pilot faces +Z; face the street
+		mannequin.add_child(assembled)
+		_refresh_card()
+		return
 	var fig := Node3D.new()
 	fig.rotation.y = PI / 2   # face the street
 	mannequin.add_child(fig)
@@ -338,7 +369,11 @@ func _refresh_card() -> void:
 	var line := ""
 	var act := ""
 	var lock := VendorCosmetics.rank_lock(kind, sel)
-	if sel == worn(kind):
+	if not fitted(kind, sel):
+		line = "No model for your new pilot yet"
+		act = "Bobbin can't tailor it yet"
+		_bell_mat.albedo_color = Color(0.45, 0.45, 0.5)
+	elif sel == worn(kind):
 		line = "You're wearing it"
 		act = ""
 		_bell_mat.albedo_color = Color(0.55, 0.55, 0.5)
@@ -385,7 +420,9 @@ func try_on(i: int) -> void:
 	_dress()
 	keeper_act("nod", 0.6)
 	var nm := item_name(kind, i)
-	if i == worn(kind):
+	if not fitted(kind, i):
+		say("The %s? Not cut for your new fit yet, %s. Soon." % [nm, callsign()], 3.0)
+	elif i == worn(kind):
 		say("That's what you've got on, %s." % callsign(), 2.0)
 	elif VendorCosmetics.rank_lock(kind, i) != "":
 		say("The %s? Gorgeous. For pilots of %s, darling." % [nm, VendorCosmetics.rank_lock(kind, i)], 3.0)
@@ -408,6 +445,9 @@ func step_kind(d: int) -> void:
 func confirm() -> bool:
 	_ring()
 	var nm := item_name(kind, sel)
+	if not fitted(kind, sel):
+		say("Bobbin hasn't cut the %s for your new fit yet. Nothing sold, %s." % [nm, callsign()], 3.0)
+		return false
 	if sel == worn(kind):
 		say("You're already wearing it, %s." % callsign(), 2.0)
 		return false

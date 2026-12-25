@@ -29,8 +29,13 @@ choices with no piece yet (other outfits, hair styles, headsets, facial hair,
 accessories, trousers, visor colour) stay saved and show as "not yet" in the
 creator and the fitting room; the creator only offers choices that have a piece
 (`PilotPieces.supports`). If a piece file is missing the old single pilot body
-is used. The creator preview and the fitting-room mannequin use the same
-assembled pilot (`PilotPieces.make_figure`). Files the game loads:
+is used. The creator preview, the fitting-room mannequin and the player in the
+Pilot Bay pod use the same assembled pilot (`PilotPieces.make_figure`; the pod
+seats it with the solved chair pose, `chair_leg_drop` lays the legs on the
+reclined rest). The fitting-room jacket busts are `PilotPieces.make_bust`
+(lowest-cost head-and-torso: no trousers, boots or gloves, level 1, still pose,
+legs shrunk away); headset and visor busts keep the old figure until those
+pieces exist, as do the NPC pod occupants. Files the game loads:
 `stage1/{base,outfit_jacket,trousers_cargo,boots_laced,gloves_fingerless}`,
 `stage2/outfit_hoodie`, `hair_swept`, `headset_visor`, each with `_lod1` and
 `_lod2`. Other pilot bystanders keep the single `pilot` model and follow

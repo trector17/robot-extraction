@@ -33,6 +33,9 @@ var ignore_follow_visibility := false
 ## bent, hands on the thighs) or &"chair" (reclined, legs out, hands forward).
 var sit := 0.0
 var sit_style := &"bench"
+## Extra metres the ankles hang lower than the hip in the chair pose. The
+## Pilot Bay pod leans back, which lifts the legs; this lays them on the rest.
+var chair_leg_drop := 0.0
 ## Shrink the head away (the link rig's camera flies into the visor).
 var head_hidden := false
 var _clip: StringName
@@ -226,7 +229,7 @@ func _sit_pose(rig: Skeleton3D, amount: float) -> void:
 		var ankle: Vector3
 		var wrist: Vector3
 		if chair:
-			ankle = hip + Vector3(side * 0.03, -0.12, 0.74)
+			ankle = hip + Vector3(side * 0.03, -0.12 - chair_leg_drop, 0.74)
 			wrist = Vector3(side * 0.20, hip.y + 0.26, hip.z + 0.34)
 		else:
 			ankle = hip + Vector3(side * 0.03, -0.37, 0.40)

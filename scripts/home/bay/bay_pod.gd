@@ -11,6 +11,9 @@ extends Node3D
 
 signal linked
 
+const Pieces := preload("res://scripts/hub/visual/pilot_pieces.gd")
+const Motion := preload("res://scripts/hub/visual/district_motion.gd")
+
 const T_SEAT := 0.9
 const T_HOOD := 0.6
 const T_PUSH := 1.3
@@ -20,6 +23,7 @@ const HIP := Vector3(0, 0.74, 0.12)     # pivot the seated figure leans around
 const LEAN := 0.42                       # backrest recline (rad)
 const LEG_POSE := 1.18
 const ARM_POSE := 0.35
+const LEG_DROP := 0.15                   # the recline lifts the legs; lay them on the rest
 const HOOD_PIVOT := Vector3(0, 2.32, 0.98)
 const HOOD_UP := 0.95                    # hood raised (rad about X)
 const STAND_SPOT := Vector3(0, 0, -1.75)
@@ -39,6 +43,7 @@ var screen_label: Label3D
 var hip: Node3D
 var figure: Node3D
 var figure_parts: Dictionary = {}
+var _motion: Motion = null   # drives the player's assembled pilot (no figure_parts then)
 var npc_name: String = ""
 var _hood_from: float = HOOD_UP
 var _hood_to: float = HOOD_UP
@@ -180,7 +185,33 @@ func _seat_figure(look: Dictionary) -> void:
 	_pose(1.0)
 
 
+## The player's own pilot: the assembled pilot, seated with the same solved
+## chair pose the hub uses (legs out on the leg rest, hands forward). Falls
+## back to the old figure if the pieces are missing.
+func _seat_player() -> void:
+	var body := Pieces.make_figure(HubState.profile, 0)
+	if body == null:
+		_seat_figure(PilotModel.look_from_profile(HubState.profile))
+		return
+	_clear_figure()
+	figure = Node3D.new()
+	figure.name = "Seated"
+	figure.position = Vector3(0, -0.9, 0)
+	hip.add_child(figure)
+	body.rotation.y = PI   # the assembled pilot faces +Z, the seat faces -Z
+	figure.add_child(body)
+	body.set_meta("district_clip", &"At_Rest")
+	_motion = Motion.new(body, 0.0)
+	_motion.sit_style = &"chair"
+	_motion.chair_leg_drop = LEG_DROP
+	_motion.sit = 0.0
+	_motion.sample(0.0, 0.0, Vector3.ZERO)
+
+
 func _pose(k: float) -> void:
+	if _motion != null:
+		_motion.sit = k
+		return
 	if figure_parts.is_empty():
 		return
 	for p in ["leg_l", "leg_r"]:
@@ -196,6 +227,7 @@ func _clear_figure() -> void:
 		figure.queue_free()
 	figure = null
 	figure_parts = {}
+	_motion = null
 
 
 ## An NPC pilot links in (true) or logs out (false).
@@ -249,7 +281,7 @@ func start() -> void:
 		return
 	state = "seat"
 	_t = 0.0
-	_seat_figure(PilotModel.look_from_profile(HubState.profile))
+	_seat_player()
 	# Start the figure where the pilot stands, upright, then settle in.
 	var lp := hip.to_local(hub.pilot.global_position)
 	_seat_from = Vector3(lp.x, -0.9 + lp.y, lp.z)
@@ -341,6 +373,8 @@ func _process(delta: float) -> void:
 			hub.move_focus(cam, 0.0, lerpf(60.0, 46.0, k2))
 			if figure_parts.has("head"):
 				(figure_parts["head"] as Node3D).visible = k2 < 0.8
+			if _motion != null:
+				_motion.head_hidden = k2 >= 0.8   # the camera is inside the visor now
 			hood.visible = k2 < 0.72   # the camera is inside the visor now
 			if k2 >= 1.0:
 				state = "link"
@@ -356,6 +390,8 @@ func _process(delta: float) -> void:
 				module.call("request_scene", "garage")
 				if bool(module.get("stay_after_link")):
 					hub.end_focus(0.0)
+	if _motion != null:
+		_motion.sample(_idle_t, 0.0, Vector3.ZERO)
 
 
 func _finish_cleanup() -> void:

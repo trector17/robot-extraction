@@ -295,9 +295,19 @@ func _fill_rack() -> void:
 		bust.rotation.y = PI / 2 - 0.25   # faces the street, turned toward the camera
 		bust.position = Vector3(0, 0.04 - 0.86 * BUST_SCALE, 0)
 		root.add_child(bust)
-		var parts := PilotModel.build(bust, preview_look(kind, idx))
-		for leg in ["leg_l", "leg_r"]:
-			(parts[leg] as Node3D).free()
+		# Jacket busts are the assembled pilot (jacket piece in each colour,
+		# lowest practical detail level); the other rows keep the old figure
+		# until their pieces exist.
+		var assembled: Node3D = null
+		if kind == "jacket":
+			assembled = Pieces.make_bust(preview_profile(kind, idx), 1)
+		if assembled != null:
+			assembled.rotation.y = PI   # the assembled pilot faces +Z, the old figure -Z
+			bust.add_child(assembled)
+		else:
+			var parts := PilotModel.build(bust, preview_look(kind, idx))
+			for leg in ["leg_l", "leg_r"]:
+				(parts[leg] as Node3D).free()
 		var unlocked := VendorCosmetics.is_unlocked(kind, idx)
 		if not unlocked and VendorCosmetics.rank_lock(kind, idx) != "":
 			_padlock(root, Vector3(-0.08, 0.1, 0.12))

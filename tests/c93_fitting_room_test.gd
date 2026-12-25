@@ -159,6 +159,17 @@ func _run() -> void:
 	fr.handle_key(KEY_S)
 	await frames(1)
 	check(fr.kind == "jacket", "S moves to the next plaque (jackets)")
+	var bust_ok: bool = fr.slots.size() == HubState.JACKET_COLORS.size()
+	var bust_meshes := {}
+	for bs in fr.slots:
+		var jm: Mesh = _jacket_mesh(bs["root"])
+		bust_ok = bust_ok and jm != null and _piece_count(bs["root"]) == 0   # level 0 is not used for busts
+		for mi in (bs["root"] as Node).find_children("*", "MeshInstance3D", true, false):
+			if mi.has_meta("pilot_piece") and int(mi.get_meta("pilot_level", -1)) == 1:
+				bust_meshes[(mi as MeshInstance3D).get_instance_id()] = true
+	check(bust_ok, "every jacket bust is the assembled pilot's jacket at a light detail level")
+	var pieces_per_bust := bust_meshes.size() / maxi(1, fr.slots.size())
+	check(pieces_per_bust <= 4, "a bust carries only head and torso pieces (%d)" % pieces_per_bust)
 	var cloth_0 := _jacket_mesh(fr.mannequin)
 	fr.try_on(5)
 	await frames(1)

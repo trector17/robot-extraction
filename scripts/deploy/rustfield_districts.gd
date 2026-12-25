@@ -95,10 +95,22 @@ func install(stage: Node3D, info: Dictionary, keep_clear: Array, pilot: PlayerRo
 			Dressing.build(group, key)
 	Dressing.landmarks(root, info.landmarks)
 	stage.add_child(root)
+	# Civil work belongs to the ground, even with equipment hidden.
+	# Only install it after the complete art pack and all bays passed.
+	var aprons := Dressing.aprons(stage.get_node("WorldGen"), sites)
+	var areas: Array[Rect2] = []
+	for bay in aprons.get_children():
+		var site: Dictionary = sites[String(bay.name)]
+		areas.append(Sites.rect(site.frame, site.bounds).merge(site.lane))
+	WorldGen.Streets.reserve(stage.get_node("WorldGen"), aprons, areas)
+	var sky := stage.get_node_or_null("Weather") as Weather
+	if sky:
+		preload("res://scripts/deploy/rustfield_service_lights.gd").new().install(aprons, sites, sky)
+	root.tree_exiting.connect(aprons.queue_free)
 	palette.configure(OS.get_cmdline_user_args())
 	palette.apply(root, palette.active)
 	if pilot:
-		Clearance.new().watch(root, pilot)
+		Clearance.new().watch(root, pilot, aprons)
 	return OK
 
 
@@ -163,7 +175,11 @@ static func _weeds(id: String, bounds: Rect2) -> Array:
 		var sign_x := 1.0 if i % 2 == 0 else -1.0
 		var x := sign_x * (minf(bounds.end.x, -bounds.position.x) - 0.65)
 		var z := 2.04 - floorf(i / 2.0) * 3.93 - 0.17 * offset
-		if id == "old_foundry":
+		if id == "pike_street":
+			# Keep the sump and interceptor clear. Small plants survive
+			# next to the skid and along the broken rear slab joints.
+			z = [1.22, -2.277, -2.12][i]
+		elif id == "old_foundry":
 			z = [-1.73, 1.80, 2.02][i]
 		for j in 3:
 			clumps.append(_pose(x - sign_x * 0.27 * j, z + 0.18 * (j % 2),

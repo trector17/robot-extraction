@@ -9,16 +9,19 @@ var _pilot: PlayerRobot
 var _items := []
 
 
-func watch(root: Node3D, pilot: PlayerRobot) -> void:
+func watch(root: Node3D, pilot: PlayerRobot, aprons: Node3D = null) -> void:
 	name = "PilotClearance"
 	_pilot = pilot
 	var surfaces := {}
-	for group in root.get_children():
-		if not group.has_meta("service_lane"):
+	var groups := root.get_children()
+	if aprons:
+		groups.append(aprons)
+	for group in groups:
+		if group != aprons and not group.has_meta("service_lane"):
 			continue
 		for child in group.get_children():
 			var stem := String(child.get_meta("review_asset", ""))
-			var fittings := child.name == "SiteWorks"
+			var fittings := child.name == "SiteWorks" or group == aprons
 			if stem == "dock_weeds" or (stem.is_empty() and not fittings):
 				continue
 			var levels := [child] if fittings else child.get_children()
@@ -30,7 +33,7 @@ func watch(root: Node3D, pilot: PlayerRobot) -> void:
 				surfaces[mesh] = mesh.generate_triangle_mesh()
 			_items.append({"levels": levels, "local": source.global_transform.affine_inverse(),
 				"box": mesh.get_aabb(), "surface": surfaces[mesh], "alpha": 0.0,
-				"open": fittings or stem == "foundry_annex"})
+				"open": fittings or stem == "foundry_annex", "permanent": group == aprons})
 	root.add_child(self)
 
 
@@ -39,7 +42,7 @@ func _process(delta: float) -> void:
 		_restore()
 		return
 	var camera := get_viewport().get_camera_3d()
-	if not camera or not get_parent().is_visible_in_tree():
+	if not camera:
 		_restore()
 		return
 	var body: Vector3 = _pilot.pilot_cam.body_size
@@ -47,7 +50,11 @@ func _process(delta: float) -> void:
 	var radius := maxf(body.x, body.z) * 0.5
 	var eye := camera.global_position
 	var follow := camera == _pilot.camera and chest.distance_squared_to(eye) < 225.0
+	var equipped: bool = get_parent().is_visible_in_tree()
 	for item in _items:
+		if not equipped and not item.permanent:
+			_apply(item, 0.0)
+			continue
 		var aim := _target(item, item.local * chest, item.local * eye, radius, follow)
 		var next := move_toward(float(item.alpha), aim, RATE * delta)
 		# Don't leave even a few opaque frames when entering via a camera cut.

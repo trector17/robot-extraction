@@ -170,7 +170,8 @@ static func _duct(g, t: Transform3D, length_m: float) -> void:
 
 # Only the short boxes under a working crane get fork scars. Approach
 # from the aisle away from the crane and turn around the near corner.
-static func port(world, t: Transform3D, length_m: float) -> bool:
+# The modelled boxes bring their own bottom rail, so they skip `fittings`.
+static func port(world, t: Transform3D, length_m: float, fittings: bool = true) -> bool:
 	if length_m > 6.2:
 		return false
 	var best := 23.0
@@ -205,6 +206,8 @@ static func port(world, t: Transform3D, length_m: float) -> bool:
 			f * Vector3(sign_x * 1.08, y, 2.259 + side),
 			f * Vector3(sign_x * (half + 1.173 + side), y, 3.266 + side),
 			f * Vector3(sign_x * (half + 1.257 + side), y, 0.34), 0.343, SOOT.lerp(FLOOR, 0.31), FLOOR, true, 18)
+	if not fittings:
+		return true
 	g.use("steel")
 	_box(g, f, Vector3(0, 0.13, 1.237), Vector3(length_m - 0.144, 0.222, 0.068), CAST)
 	for s: float in [-1.0, 1.0]:

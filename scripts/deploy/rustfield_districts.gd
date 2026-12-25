@@ -85,6 +85,13 @@ func install(stage: Node3D, info: Dictionary, keep_clear: Array, pilot: PlayerRo
 					push_warning("Out-of-bounds Rustfield art: %s / %s %s" % [key, stem, plan])
 					root.free()
 					return ERR_INVALID_DATA
+			if stem == "freight" and ShippingContainers.available():
+				# One of the ten liveries, unlike the boxes stacked around it.
+				var others: Array = stage.get_node("WorldGen").get_meta("shipping_containers", [])
+				for pose in entries[stem]:
+					ShippingContainers.place_prop(group, id, stem, pose, site.frame * pose.origin, others)
+				Colliders.add(group, stem, entries[stem])
+				continue
 			# Keep plants batched. A live pilot can drive into either scrap
 			# pile independently, so each needs its own transparency.
 			if pilot and stem != "dock_weeds" and entries[stem].size() > 1:

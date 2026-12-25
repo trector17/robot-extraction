@@ -84,7 +84,6 @@ func _ready() -> void:
 		if not _done("arcade_" + String(n["mode"])):
 			await _at("arcade_" + String(n["mode"]), (n["parts"]["torso"] as Node3D).get_parent(), Vector3(1.6, 1.6, 0.9), 1.1)
 	await _at("arcade_clerk", arcade.prizes.clerk, Vector3(0.5, 1.6, -2.0), 1.1)
-	await _at("noodle_cook", life.decor.cook, Vector3(0.4, 1.6, -2.2), 1.2)
 	var fame := hub.module("fame_hub")
 	if fame and fame.get("lounge"):
 		await _at("bouncer", fame.lounge.bouncer, Vector3(0.6, 1.6, -2.0), 1.1)

@@ -130,6 +130,8 @@ func _run() -> void:
 	w = await _new_world()
 	var wr := w.lost_wreck
 	check(wr != null and wr.is_in_group("wrecks") and wr.is_in_group(WreckRecovery.GROUP), "the wreck spawns in the next run")
+	var said := PlayerRobot.wreck_prompt(wr)
+	check(said.contains("your lost bot (%d part" % wr.salvage.size()) and said.contains("left to recover it"), "the [E] prompt says it's yours and how many runs it lasts (%s)" % said)
 	check(wr != null and wr.salvage.size() == n_parts and wr.salvage_scrap == 20, "with everything that was left (%d parts, 20 Scrap)" % n_parts)
 	check(wr != null and wr.pivots.has("weapon_r") and not (wr.pivots["weapon_r"] as Node3D).visible, "the tagged arm is missing from the wreck's body")
 	check(wr != null and not wr.is_in_group(Robot.GROUP), "the wreck is out of combat queries")

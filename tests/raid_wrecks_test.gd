@@ -269,6 +269,13 @@ func _test_followups(_yard: Node3D, player: PlayerRobot) -> void:
 	await _frames(2)
 	check(sw.visual_root == null or sw.visual_root.visible, "a shredded wreck with your stash stays visible")
 	check(not RaidCleanup.is_cleared(sw), "and it isn't cleared away")
+	check(PlayerRobot.wreck_prompt(sw) == "Press [E] to search Test Wreck wreck (your stash, 1 item)", "the [E] prompt says only your stash is left (%s)" % PlayerRobot.wreck_prompt(sw))
+	# The pick-up prompt carries what the floating label used to say.
+	var rare := {"id": "scrap_rifle", "affixes": [{"id": Loot.section("affixes").keys()[0], "value": 0.1}]}
+	var afx := Loot.affix_names(rare)
+	check(afx != "" and PlayerRobot.pickup_prompt("scrap_rifle", rare).ends_with("\n" + afx), "a dropped part's prompt names its affixes (%s)" % afx)
+	check(PlayerRobot.pickup_prompt("scrap_rifle", rare, "9/9 cells").begins_with("No room for"), "also when it doesn't fit")
+	check(not PlayerRobot.pickup_prompt("scrap_rifle", {}).contains("\n"), "a plain part's prompt stays one line")
 	# 3. A cleared wreck's tag stays hidden while it sinks.
 	sw.stash.clear()
 	RaidCleanup.request(sw)

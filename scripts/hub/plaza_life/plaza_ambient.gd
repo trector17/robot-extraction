@@ -16,7 +16,7 @@ const PER_NPC_COOLDOWN := 30.0
 const PASSERBY_LINES: Array[String] = [
 	"Nice jacket.", "Did you see the Ring last night?", "Storm's coming to Rustfield.",
 	"Evening, pilot.", "You're the new one, right?", "Heard the Yard's crawling tonight.",
-	"Noodle cart's got the good broth today.", "Mind the steam vents.",
+	"Rust Ramen's got the good broth today.", "Mind the steam vents.",
 	"Lucky Bolt took my whole week. Again.", "Love the visor.", "Bring it home, pilot.",
 	"Is that a junkyard bot rig? Respect.", "Scrap prices are up, you hear?",
 	"Brass Tusk looks shiny today.", "Watch out for Lou. Smooth talker.",

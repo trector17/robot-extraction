@@ -336,6 +336,12 @@ func _run() -> void:
 	check(rich.dead and rich.is_in_group("wrecks"), "rival destroyed -> wreck")
 	check(ids.has("ion_laser") and ids.has("slug_cannon"), "rival wreck salvage includes its cargo %s" % [ids])
 	check(w.has_log("Jackpot") and ids.has(rich.jackpot_part), "log announces the rival jackpot wreck (%s)" % rich.jackpot_part)
+	var gold := "\nJACKPOT: %s inside" % PartDB.part_name(rich.jackpot_part)
+	check(PlayerRobot.wreck_prompt(rich).ends_with(gold), "the [E] prompt names the jackpot part (%s)" % PlayerRobot.wreck_prompt(rich))
+	var kept := rich.salvage.duplicate()
+	rich.salvage = kept.filter(func(e: Dictionary) -> bool: return String(e["id"]) != rich.jackpot_part)
+	check(not PlayerRobot.wreck_prompt(rich).contains("JACKPOT"), "and stops once that part is taken")
+	rich.salvage.assign(kept)
 
 	# 11. Player extract call: red bots converge, hunters ambush
 	var pt2 := ExtractPoint.new()

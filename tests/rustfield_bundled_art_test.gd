@@ -89,7 +89,7 @@ func _check_placements(layer: Node3D) -> void:
 				previous = indices
 	if vaults.size() == 1:
 		seen["vault_lock"] = true
-		for part in ["VaultFrame", "VaultRoom", "Door/VaultDoor", "Door/VaultBolts"]:
+		for part in ["VaultFrame", "VaultRing", "Door/VaultDoor", "Door/VaultBolts"]:
 			var reach := 0.0
 			for i in 3:
 				var level := vaults[0].get_node_or_null(part + str(i)) as MeshInstance3D

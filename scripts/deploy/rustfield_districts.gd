@@ -86,9 +86,9 @@ func install(stage: Node3D, info: Dictionary, keep_clear: Array, pilot: PlayerRo
 					push_warning("Out-of-bounds Rustfield art: %s / %s %s" % [key, stem, plan])
 					root.free()
 					return ERR_INVALID_DATA
-			if stem == "vault_lock" and pilot and VaultRoom.available():
-				# In a raid the vault opens: its own model, walls and loot.
-				vault = VaultRoom.build(group, site.frame * (entries[stem][0] as Transform3D), art.parts[stem], "rustfield")
+			if stem == "vault_lock" and site.bounds == Sites.VAULT:
+				# The vault that opens: its own building, keypad and loot.
+				vault = VaultRoom.build(group, site.frame, art.parts[stem], "rustfield")
 				site.open_vault = true
 				continue
 			if stem == "freight" and ShippingContainers.available():
@@ -177,7 +177,7 @@ static func placements(id: String, bounds: Rect2) -> Dictionary:
 			parts.redline_checkpoint = [_pose(-0.61, -0.44)]
 			parts.salvage_pallet = [_pose(-3.92, 0.82, 15)]
 		"vault_works":
-			parts.vault_lock = [_pose(0.0, -0.16)]
+			parts.vault_lock = [VaultRoom.lock_pose() if bounds == Sites.VAULT else _pose(0.0, -0.16)]
 			parts.pipe_skid = [_pose(-3.94, -0.09, 90)]
 	parts.dock_weeds = _weeds(id, bounds)
 	return parts
@@ -203,6 +203,8 @@ static func _weeds(id: String, bounds: Rect2) -> Array:
 			# Keep the existing nine clumps beside the rail joints and
 			# the container corner, clear of the fork and pallet paths.
 			z = [2.847, 3.093, -2.78][i]
+		elif bounds == Sites.VAULT:
+			z = [2.33, 2.04, 1.12][i]   # the strongroom stands where the third grew
 		for j in 3:
 			clumps.append(_pose(x - sign_x * 0.27 * j, z + 0.18 * (j % 2),
 				79 * i + j * 52 + offset * 40, 0.92 - 0.23 * j))

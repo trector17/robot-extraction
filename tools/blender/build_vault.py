@@ -4,7 +4,9 @@
         into vault_frame (with a real doorway) and vault_door (pivot on the
         hinge). Same surfaces and UVs: the game gives both the materials of
         the original model.
-    build_vault.py room  OUT [picture.png]    the strongroom behind the door
+    build_vault.py ring  OUT [picture.png]    lining of the doorway
+    build_vault.py bank | rack_a | rack_b OUT [picture.png]
+        deposit boxes and shelves of the strongroom, placed by vault_room.gd
     build_vault.py bolts OUT [picture.png]    back of the door, bolts, hinge
 
 Model space of vault_lock: metres, +Y up, +Z front. In Blender that is Z up
@@ -124,95 +126,113 @@ def at(x, y, z):
     return (x, front(z), y)
 
 
-def room():
+def paints():
+    m = {}
+    m["dark"] = k.painted("dark", (0.075, 0.085, 0.085), rust=0.42, wear=0.6, rough=0.55, dust=0.5, tintable=False)
+    m["green"] = k.painted("green", (0.13, 0.17, 0.15), rust=0.36, wear=0.75, rough=0.45, dust=0.4, tintable=False)
+    m["brass"] = k.steel("brass", (0.50, 0.33, 0.11), 0.38, 0.12)
+    m["steel"] = k.steel("steel", (0.36, 0.36, 0.35), 0.36, 0.25)
+    m["gold"] = k.steel("gold", (0.80, 0.50, 0.13), 0.27, 0.0)
+    m["paper"] = k.cloth("paper", (0.24, 0.33, 0.22), dirt=0.3, tintable=False)
+    m["band"] = k.cloth("band", (0.55, 0.47, 0.33), dirt=0.3, tintable=False)
+    m["card"] = k.cardboard("card")
+    return m
+
+
+def ring():
+    """Lining of the doorway, in the space of vault_lock (scaled with the door)."""
     k.reset()
-    dark = k.painted("dark", (0.075, 0.085, 0.085), rust=0.42, wear=0.6, rough=0.55, dust=0.5, tintable=False)
-    green = k.painted("green", (0.13, 0.17, 0.15), rust=0.36, wear=0.75, rough=0.45, dust=0.4, tintable=False)
-    brass = k.steel("brass", (0.50, 0.33, 0.11), 0.38, 0.12)
-    steel = k.steel("steel", (0.36, 0.36, 0.35), 0.36, 0.25)
-    gold = k.steel("gold", (0.80, 0.50, 0.13), 0.27, 0.0)
-    paper = k.cloth("paper", (0.24, 0.33, 0.22), dirt=0.3, tintable=False)
-    band = k.cloth("band", (0.55, 0.47, 0.33), dirt=0.3, tintable=False)
-    lamp = k.plastic("lamp", (0.95, 0.80, 0.52), 0.4, 0.05)
-    card = k.cardboard("card")
-    P = []
-    def b(x, y, z, size, mat, bevel=0.01, seg=1, rot=(0, 0, 0)):
-        o = k.box((size[0], size[2], size[1]), at(x, y, z), mat, bevel, seg, rot)
-        P.append(o)
-        return o
-    B, F, X, TOP = -2.60, -0.60, 1.93, 3.98
-    mid, deep = (B + F) / 2, F - B
-    # Shell. The doorway lining is one thick ring through the whole wall.
-    b(0, 0.235, mid + 0.03, (2 * X, 0.05, deep + 0.1), dark)
-    b(0, TOP + 0.03, mid, (2 * X, 0.06, deep), dark)
-    b(0, 2.1, B - 0.02, (2 * X, 3.76, 0.05), dark)
-    for s in (-1, 1):
-        b(s * (X + 0.02), 2.1, mid, (0.05, 3.76, deep), dark)
-    ring = k.lathe([(1.50, -0.98), (1.66, -0.98), (1.66, -0.52), (1.56, -0.50), (1.56, 0.36), (1.47, 0.36), (1.44, 0.30), (1.44, 0.02), (1.40, -0.02), (1.40, -0.40), (1.44, -0.44), (1.44, -0.94), (1.50, -0.98)], 56, steel)
-    ring.rotation_euler, ring.location = (math.pi / 2, 0, 0), (0, 0, MIDDLE)
-    k.bake_transform(ring); P.append(ring)
+    m = paints()
+    o = k.lathe([(1.50, -1.02), (1.68, -1.02), (1.68, -0.52), (1.56, -0.50), (1.56, 0.36), (1.47, 0.36), (1.44, 0.30), (1.44, 0.02), (1.40, -0.02), (1.40, -0.40), (1.44, -0.44), (1.44, -0.98), (1.50, -1.02)], 72, m["steel"])
+    o.rotation_euler, o.location = (math.pi / 2, 0, 0), (0, 0, MIDDLE)
+    k.bake_transform(o)
+    P = [o]
     for i in range(12):   # sockets the bolts slide into
         a = math.tau * (i + 0.5) / 12
-        c = k.cyl(0.075, 0.03, (1.436 * math.cos(a), front(0.16), MIDDLE + 1.436 * math.sin(a)), dark, 14, 0.008, (0, math.pi / 2 - a, 0))
-        P.append(c)
-    b(0, 0.55, -0.28, (1.5, 0.05, 0.62), steel, 0.008)   # tread over the lip
-    for i in range(6):
-        b(0, 0.582, -0.53 + i * 0.1, (1.4, 0.014, 0.022), dark, 0.004)
-    b(0, 0.40, -0.70, (1.4, 0.26, 0.22), dark, 0.01)
-    # Floor plates with raised studs.
-    for i in range(4):
-        for j in range(2):
-            b(-1.43 + i * 0.953, 0.268, -1.07 - j * 0.98, (0.935, 0.018, 0.962), steel, 0.006)
-    # Deposit boxes: both side walls, a few sprung open.
-    rows, cols = 9, 5
+        P.append(k.cyl(0.075, 0.03, (1.436 * math.cos(a), front(0.16), MIDDLE + 1.436 * math.sin(a)), m["dark"], 14, 0.008, (0, math.pi / 2 - a, 0)))
+    for i in range(36):   # studs around the inner flange
+        a = math.tau * i / 36
+        P.append(k.cyl(0.022, 0.03, (1.60 * math.cos(a), front(-1.03), MIDDLE + 1.60 * math.sin(a)), m["dark"], 6, 0.004, (math.pi / 2, 0, 0)))
+    ob = k.join(P, "vault_ring")
+    k.build(ob, "vault_ring", 1024, at(0.8, 2.6, 3.2), at(0, 1.985, 0), ratios=(1.0, 0.45, 0.16), ao_distance=0.35)
+
+
+def bank():
+    """One bay of deposit boxes: 1.9 m wide, back on z 0, floor at y 0, facing +Z."""
+    k.reset()
+    m = paints()
+    P = []
+    def b(x, y, z, size, mat, bevel=0.01, seg=1, rot=(0, 0, 0)):
+        P.append(k.box((size[0], size[2], size[1]), at(x, y, z), mat, bevel, seg, rot))
+    rows, cols, face = 9, 5, 0.30
     h, w = 3.35 / rows, 1.80 / cols
-    for s in (-1, 1):
-        b(s * (X - 0.10), 2.02, -1.62, (0.20, 3.45, 1.88), dark, 0.012)
-        for r in range(rows):
-            for c in range(cols):
-                y, z = 0.38 + h * (r + 0.5), -0.72 - w * (c + 0.5)
-                x = s * (X - 0.215)
-                n = (r * 7 + c * 3 + (s > 0) * 5) % 23
-                if n in (4, 11, 17):   # forced: door hanging out, empty box
-                    b(x + s * 0.004, y, z, (0.03, h - 0.05, w - 0.05), k_black(), 0.003)
-                    b(x - s * 0.15, y, z + w * 0.44, (0.30, h - 0.035, 0.018), green, 0.005)
-                    continue
-                b(x, y, z, (0.036, h - 0.028, w - 0.028), green, 0.007)
-                b(x - s * 0.022, y + h * 0.22, z, (0.010, 0.05, 0.13), brass, 0.003)
-                P.append(k.cyl(0.021, 0.018, at(x - s * 0.026, y - h * 0.12, z - 0.05), brass, 12, 0.004, (0, math.pi / 2, 0)))
-                P.append(k.cyl(0.021, 0.018, at(x - s * 0.026, y - h * 0.12, z + 0.05), brass, 12, 0.004, (0, math.pi / 2, 0)))
-    # Back wall: racks of bullion, cash and cases.
-    for x in (-1.62, -0.54, 0.54, 1.62):
-        b(x, 2.0, -2.25, (0.05, 3.45, 0.055), steel, 0.006); b(x, 2.0, -2.54, (0.05, 3.45, 0.055), steel, 0.006)
-    for y in (0.62, 1.32, 2.02, 2.72):
-        b(0, y, -2.39, (3.34, 0.045, 0.40), steel, 0.008)
-    def bars(x, y, n, layers):
+    b(0, 1.83, face / 2, (1.90, 3.66, face), m["dark"], 0.014)
+    b(0, 0.06, face / 2 + 0.03, (1.90, 0.12, face + 0.06), m["steel"], 0.012)
+    b(0, 3.62, face / 2 + 0.025, (1.90, 0.10, face + 0.05), m["steel"], 0.012)
+    for r in range(rows):
+        for c in range(cols):
+            x, y = -0.90 + w * (c + 0.5), 0.16 + h * (r + 0.5)
+            n = (r * 7 + c * 3) % 23
+            if n in (4, 17):   # forced: door hanging out, empty box
+                b(x, y, face + 0.004, (w - 0.05, h - 0.05, 0.02), k_black(), 0.003)
+                b(x + w * 0.44, y, face + 0.15, (0.018, h - 0.035, 0.30), m["green"], 0.005)
+                continue
+            b(x, y, face + 0.010, (w - 0.028, h - 0.028, 0.036), m["green"], 0.007)
+            b(x, y + h * 0.22, face + 0.032, (0.13, 0.05, 0.010), m["brass"], 0.003)
+            for s in (-1, 1):
+                P.append(k.cyl(0.021, 0.018, at(x + s * 0.05, y - h * 0.12, face + 0.036), m["brass"], 12, 0.004, (math.pi / 2, 0, 0)))
+    ob = k.join(P, "vault_bank")
+    k.build(ob, "vault_bank", 1024, at(1.2, 2.2, 3.6), at(0, 1.8, 0), ratios=(1.0, 0.40, 0.10), ao_distance=0.3)
+
+
+def rack(which):
+    """A 2 m shelf. Back on z 0, floor at y 0, facing +Z. a: bullion, b: cash and cases."""
+    k.reset()
+    m = paints()
+    P = []
+    def b(x, y, z, size, mat, bevel=0.01, seg=1, rot=(0, 0, 0)):
+        P.append(k.box((size[0], size[2], size[1]), at(x, y, z), mat, bevel, seg, rot))
+    for x in (-0.97, 0.97):
+        for z in (0.05, 0.49):
+            b(x, 1.80, z, (0.05, 3.60, 0.055), m["steel"], 0.006)
+        for i in range(3):
+            b(x, 0.62 + i * 1.1, 0.27, (0.02, 0.05, 0.60), m["steel"], 0.004, 1, (0.9 * (1 if i % 2 else -1), 0, 0))
+    b(0, 1.8, 0.02, (1.92, 3.5, 0.02), m["dark"], 0.004)
+    shelves = (0.30, 1.05, 1.80, 2.55)
+    for y in shelves:
+        b(0, y - 0.025, 0.27, (1.94, 0.045, 0.50), m["steel"], 0.008)
+        b(0, y - 0.03, 0.52, (1.94, 0.09, 0.018), m["steel"], 0.004)
+    def bars(x, y, n, layers, z=0.29):
         for l in range(layers):
             for i in range(n - l):
-                g = k.box((0.085, 0.24, 0.055), at(x + (i - (n - l - 1) / 2) * 0.10, y + 0.052 + l * 0.058, -2.37), gold, 0.012, 2, (0, 0, ((i * 5 + l * 3) % 5 - 2) * 0.03))
-                P.append(g)
-    def cash(x, y, z, high, turn=0.0):
+                P.append(k.box((0.095, 0.27, 0.062), at(x + (i - (n - l - 1) / 2) * 0.112, y + 0.032 + l * 0.064, z), m["gold"], 0.013, 2, (0, 0, ((i * 5 + l * 3) % 5 - 2) * 0.03)))
+    def cash(x, y, high, turn=0.0, z=0.30):
         for i in range(high):
             r = turn + ((i * 7) % 5 - 2) * 0.05
-            P.append(k.box((0.17, 0.085, 0.030), at(x, y + 0.04 + i * 0.032, z), paper, 0.004, 1, (0, 0, r)))
-            P.append(k.box((0.034, 0.088, 0.0315), at(x, y + 0.04 + i * 0.032, z), band, 0.003, 1, (0, 0, r)))
-    bars(0.0, 1.34, 7, 4); bars(-1.08, 1.34, 6, 2); bars(1.10, 2.04, 6, 3); bars(-1.12, 0.64, 7, 3)
-    for i in range(4):
-        cash(-1.38 + i * 0.21, 2.04, -2.33, 3 + (i * 3) % 5, 0.05 * i); cash(0.72 + i * 0.20, 0.64, -2.32, 6 - i, -0.04 * i)
-        cash(-0.32 + i * 0.2, 2.74, -2.34, 2 + i, 0.1)
-    b(1.10, 1.50, -2.37, (0.62, 0.30, 0.30), green, 0.03, 2); b(1.10, 1.50, -2.215, (0.12, 0.05, 0.02), brass, 0.005)
-    b(0.0, 2.17, -2.37, (0.66, 0.24, 0.30), dark, 0.03, 2); b(0.0, 2.17, -2.215, (0.10, 0.05, 0.02), brass, 0.005)
-    b(-1.08, 2.90, -2.38, (0.48, 0.30, 0.30), card, 0.01); b(1.12, 2.88, -2.38, (0.70, 0.26, 0.30), green, 0.03, 2)
-    b(0.0, 0.80, -2.38, (0.80, 0.30, 0.32), green, 0.03, 2)
-    for s in (-1, 1):
-        b(s * 0.22, 0.80, -2.215, (0.06, 0.09, 0.02), brass, 0.005)
-    # Caged lamp and conduit.
-    b(0, TOP - 0.05, -1.45, (0.30, 0.07, 0.95), dark, 0.02, 2)
-    b(0, TOP - 0.10, -1.45, (0.20, 0.06, 0.83), lamp, 0.02, 2)
-    for i in range(5):
-        b(0, TOP - 0.145, -1.83 + i * 0.19, (0.26, 0.014, 0.014), steel, 0.003)
-    ob = k.join(P, "vault_room")
-    k.build(ob, "vault_room", 2048, at(0.5, 1.9, 2.6), at(0, 1.5, -1.6), ratios=(1.0, 0.40, 0.12), normal_size=1024, ao_distance=0.35)
+            P.append(k.box((0.19, 0.095, 0.034), at(x, y + 0.018 + i * 0.036, z), m["paper"], 0.004, 1, (0, 0, r)))
+            P.append(k.box((0.038, 0.098, 0.0355), at(x, y + 0.018 + i * 0.036, z), m["band"], 0.003, 1, (0, 0, r)))
+    def case(x, y, w, h, mat):
+        b(x, y + h / 2, 0.28, (w, h, 0.34), mat, 0.03, 2)
+        for s in (-1, 1):
+            b(x + s * w * 0.28, y + h * 0.52, 0.455, (0.06, 0.09, 0.02), m["brass"], 0.005)
+        b(x, y + h * 0.70, 0.46, (0.16, 0.025, 0.03), m["dark"], 0.006)
+    if which == "a":
+        bars(-0.42, 0.30, 8, 5); bars(0.50, 0.30, 7, 3)
+        bars(0.0, 1.05, 7, 6); bars(-0.72, 1.05, 3, 1); case(0.68, 1.05, 0.42, 0.28, m["green"])
+        bars(-0.48, 1.80, 6, 3); cash(0.25, 1.80, 7); cash(0.47, 1.80, 5, 0.1); cash(0.70, 1.80, 8, -0.05)
+        case(-0.45, 2.55, 0.72, 0.30, m["dark"]); case(0.45, 2.55, 0.60, 0.36, m["green"])
+    else:
+        case(-0.42, 0.30, 0.90, 0.42, m["green"]); case(0.52, 0.30, 0.66, 0.34, m["dark"])
+        for i in range(7):
+            cash(-0.76 + i * 0.235, 1.05, 3 + (i * 5) % 7, 0.04 * (i % 3 - 1))
+        for i in range(3):
+            cash(-0.72 + i * 0.235, 1.05, 4 + i, 0.02, 0.16)
+        case(-0.50, 1.80, 0.60, 0.30, m["dark"]); bars(0.42, 1.80, 6, 2)
+        b(-0.52, 2.55 + 0.17, 0.28, (0.54, 0.34, 0.36), m["card"], 0.01)
+        for i in range(4):
+            cash(0.08 + i * 0.23, 2.55, 2 + i, 0.1)
+    ob = k.join(P, "vault_rack_" + which)
+    k.build(ob, "vault_rack_" + which, 1024, at(0.9, 2.3, 3.6), at(0, 1.75, 0), ratios=(1.0, 0.40, 0.12), ao_distance=0.3)
 
 
 BLACK = None
@@ -267,4 +287,5 @@ def bolts():
     k.build(ob, "vault_bolts", 1024, (-1.62 + 1.8, front(-4.4), 2.7), (-1.62, 0, 1.985), ratios=(1.0, 0.35, 0.10))
 
 
-{"split": split, "room": room, "bolts": bolts}[WHAT]()
+{"split": split, "bolts": bolts, "ring": ring, "bank": bank,
+ "rack_a": lambda: rack("a"), "rack_b": lambda: rack("b")}[WHAT]()

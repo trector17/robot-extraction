@@ -249,6 +249,7 @@ func _build() -> void:
 	# Dynamic reticle (replaces the old "+" crosshair).
 	reticle = ReticleScript.new()
 	reticle.name = "Reticle"
+	reticle.add_to_group("reticle")   # a close-up (the vault keypad) hides it
 	add_child(reticle)
 	scan_card = ScanCard.new()
 	add_child(scan_card)

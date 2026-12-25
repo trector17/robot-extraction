@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://cneaslfmgr7xg"
-path="res://.godot/imported/vault_room_lod2.glb-f7b67c8d39898abe0edb8bd82eeb4b0d.scn"
+uid="uid://tw5hkxg01tfg"
+path="res://.godot/imported/vault_bank_lod1.glb-67cc70cde33b19b09707db9a0f9af54c.scn"
 
 [deps]
 
-source_file="res://art/props/vault_room_lod2.glb"
-dest_files=["res://.godot/imported/vault_room_lod2.glb-f7b67c8d39898abe0edb8bd82eeb4b0d.scn"]
+source_file="res://art/props/vault_bank_lod1.glb"
+dest_files=["res://.godot/imported/vault_bank_lod1.glb-67cc70cde33b19b09707db9a0f9af54c.scn"]
 
 [params]
 

@@ -339,6 +339,7 @@ static func make_wreck(rb: Robot, w: Dictionary) -> void:
 	if rb.visual_root:
 		rb.visual_root.rotation = Vector3(deg_to_rad(-9.0), 0, deg_to_rad(14.0))
 	rb.set_meta("wreck_map", String(w.get("map", "")))
+	rb.set_meta("runs_left", runs_left(w))  # the [E] prompt says it
 	rb.add_to_group("wrecks")
 	rb.add_to_group(GROUP)
 

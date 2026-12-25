@@ -5,6 +5,7 @@ extends Node3D
 const Models := preload("res://scripts/hub/visual/district_models.gd")
 const Motion := preload("res://scripts/hub/visual/district_motion.gd")
 const Appearance := preload("res://scripts/hub/visual/pilot_appearance.gd")
+const Pieces := preload("res://scripts/hub/visual/pilot_pieces.gd")
 # The player's pilot walks and runs far faster than a bystander, so its gait
 # clip advances less per metre and still reads as walking at running pace.
 const PLAYER_STRIDE := 2.0
@@ -84,8 +85,9 @@ func _visitor(zone: String, old: Node3D, look: String, floor_y: float, phase: fl
 
 ## The player's own pilot. The original figure stays built (it carries the
 ## sitting, talking and rig poses and every saved creator choice) but is hidden
-## while this one follows it. Skin, jacket and hair colours come from the
-## profile; the other creator choices have no mesh on this model yet.
+## while this one follows it. The look comes from the profile through
+## pilot_pieces.gd (body width, jacket or hoodie, swept or no hair, headset,
+## colours); creator choices without a piece yet stay saved and are not shown.
 func _player() -> void:
 	var pilot := _hub.pilot
 	if not pilot or not pilot.model_root:
@@ -93,7 +95,9 @@ func _player() -> void:
 	var figure := _add("player", "pilot", Transform3D.IDENTITY, &"At_Rest")
 	if not figure:
 		return
-	if Appearance.apply_profile(figure.get_children(), HubState.profile) != OK:
+	# Assembled from separate pieces (body width, jacket or hoodie, colours).
+	# If a piece is missing, fall back to the single-mesh pilot.
+	if not Pieces.dress(figure, HubState.profile) and Appearance.apply_profile(figure.get_children(), HubState.profile) != OK:
 		figure.queue_free()
 		_motion.pop_back()
 		return
@@ -121,7 +125,8 @@ func _player_shown() -> bool:
 
 func _recolor_player() -> void:
 	if _player_art:
-		Appearance.apply_profile(_player_art.get_children(), HubState.profile)
+		if not Pieces.dress(_player_art, HubState.profile):
+			Appearance.apply_profile(_player_art.get_children(), HubState.profile)
 
 
 # The original figure stays hidden whenever this layer is showing. Scenes

@@ -12,19 +12,31 @@ camera comparison without entering a game, use the separate stage below.
 
 Each district uses the existing room builders. The layer adds no colliders,
 interactive prompts, cameras, lights, AI routes or profile settings. The player
-wears the same `pilot` body as the bystanders, everywhere in the hub: walking,
-running, sitting on a plaza bench (`HubPilot.seat_target`, knees bent and hands
-on the thighs), reclined in the link rig (the rig's stand-in clone is dressed
-through `dress_follower()` and drives the sit amount and the head hide) and
-standing in conversations. The built-in figure stays built under it, hidden,
-and carries the timing and poses. Skin, jacket and hair colour come from the
-saved profile; the other creator choices (body width, outfit, hair style,
-headset, visor, pants, accessory, facial hair) have no mesh on the new body
-yet, so they stay saved and show only on the built-in figure (creator preview,
-fitting room). Pilot bystanders follow
+is the same `pilot` skeleton and animations as the bystanders, but is dressed
+from separate pieces (`scripts/hub/visual/pilot_pieces.gd`): base body,
+trousers, boots, gloves, an outfit (jacket or hoodie), swept hair and the visor
+headset. Each piece is one skinned mesh with the same 26 joints, in three
+detail levels, in `art/hub/pilot_pieces_v2/`. The pieces follow the player
+everywhere in the hub: walking, running, sitting on a plaza bench
+(`HubPilot.seat_target`, knees bent and hands on the thighs), reclined in the
+link rig (the rig's stand-in clone is dressed through `dress_follower()` and
+drives the sit amount and the head hide) and standing in conversations. The
+built-in figure stays built under it, hidden, and carries the timing and poses.
+Body width (Slim, Average, Broad) is the `Body_Slim` / `Body_Broad` blend
+shapes on the body pieces. Skin, jacket (or hoodie) colour, hair colour and
+width come from the saved profile (`PilotAppearance.apply_pieces`). Creator
+choices with no piece yet (other outfits, hair styles, headsets, facial hair,
+accessories, trousers, visor colour) stay saved and show as "not yet" in the
+creator and the fitting room; the creator only offers choices that have a piece
+(`PilotPieces.supports`). If a piece file is missing the old single pilot body
+is used. The creator preview and the fitting-room mannequin use the same
+assembled pilot (`PilotPieces.make_figure`). Files the game loads:
+`stage1/{base,outfit_jacket,trousers_cargo,boots_laced,gloves_fingerless}`,
+`stage2/outfit_hoodie`, `hair_swept`, `headset_visor`, each with `_lod1` and
+`_lod2`. Other pilot bystanders keep the single `pilot` model and follow
 existing controllers with a 1.16 m stride and retain the owners' visibility
 changes during camera focus. The player's pilot uses a 2 m stride and plays
-the walk clip up to 9 m/s. `tests/player_pilot_model_test.tscn` covers it.
+the walk clip up to 9 m/s. `tests/player_pilot_model_test.tscn` and `tests/pilot_pieces_test.tscn` cover it.
 
 | Location | New art | Placement |
 | --- | --- | --- |

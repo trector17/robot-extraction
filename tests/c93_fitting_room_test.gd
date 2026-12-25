@@ -53,6 +53,22 @@ static func jacket_of(n: Node) -> Color:
 	return Color.BLACK
 
 
+## How many pilot pieces (meta pilot_piece) the first assembled level has.
+static func _piece_count(n: Node) -> int:
+	var c := 0
+	for m in n.find_children("*", "MeshInstance3D", true, false):
+		if m.has_meta("pilot_piece") and int(m.get_meta("pilot_level", -1)) == 0:
+			c += 1
+	return c
+
+
+static func _jacket_mesh(n: Node) -> Mesh:
+	for m in n.find_children("*", "MeshInstance3D", true, false):
+		if String(m.get_meta("pilot_piece", "")) == "outfit_jacket":
+			return (m as MeshInstance3D).mesh
+	return null
+
+
 ## Is p inside a 16:9 frame of cam (vertical fov), with a small margin?
 static func on_screen(cam: Camera3D, p: Vector3) -> bool:
 	var l := cam.global_transform.affine_inverse() * p
@@ -113,38 +129,23 @@ func _run() -> void:
 	check(sigs.size() == fr.slots.size(), "every headset bust looks different (%d distinct)" % sigs.size())
 	var card0 := String((fr.slots[0]["card"] as Label3D).text)
 	check(card0.contains("VISOR") and card0.contains("WEARING"), "worn headset's card says WEARING")
-	check(String((fr.slots[2]["card"] as Label3D).text).contains("450"), "locked headset card shows its price")
-	check(String((fr.slots[3]["click"] as HubClickable).tooltip).contains("rank"), "rank-locked headset says which rank")
+	# The assembled pilot only has the Visor headset so far: the others say SOON.
+	check(String((fr.slots[2]["card"] as Label3D).text).contains("SOON"), "a headset with no model on the new pilot yet says SOON")
+	check(String((fr.slots[3]["click"] as HubClickable).tooltip).contains("no model"), "its tooltip says there is no model yet")
 
-	# --- try on: the big pilot changes, nothing is charged
-	var before := look_sig(fr.mannequin)
+	# --- try on: the big pilot is the assembled one, nothing is charged
+	check(_piece_count(fr.mannequin) >= 7, "the pilot on the turntable is the assembled pilot")
 	var cr0 := HubState.credits
 	(fr.slots[2]["click"] as HubClickable).click()
 	await frames(2)
-	check(fr.sel == 2 and look_sig(fr.mannequin) != before, "clicking the Halo bust dresses the pilot on the turntable")
+	check(fr.sel == 2 and _piece_count(fr.mannequin) >= 7, "clicking the Halo bust keeps the assembled pilot on the turntable")
 	check(HubState.credits == cr0 and int(HubState.profile["headset"]) == 0, "trying on is free and doesn't change your look")
-	check(String(fr.card.text).contains("HALO") and String(fr.card.text).contains("450"), "lectern card shows name and price")
+	check(String(fr.card.text).contains("HALO") and String(fr.card.text).contains("No model"), "lectern card says there is no model for the Halo yet")
 	check(String(fr.keeper["last_line"]).contains("Halo"), "Bobbin comments on what you try")
-
-	# --- bell: can't afford, then buy + wear
-	HubState.credits = 100
-	check(not fr.confirm() and int(HubState.profile["headset"]) == 0 and HubState.credits == 100, "bell refuses when you can't afford it")
-	HubState.credits = 1000
-	check(fr.confirm(), "bell buys and wears the Halo")
-	await frames(2)
-	check(HubState.credits == 550 and VendorCosmetics.is_unlocked("headset", 2), "Halo bought for 450 Cr")
-	check(int(HubState.profile["headset"]) == 2, "Halo now worn")
-	check(String((fr.slots[2]["card"] as Label3D).text).contains("WEARING"), "rack card updates to WEARING")
-	check(fr.slots[0]["card"].text.contains("OWNED"), "old headset shows OWNED")
-	# rank lock (Crown)
-	fr.handle_key(KEY_D)
-	check(fr.sel == 3, "D steps to the next bust")
-	var cr1 := HubState.credits
-	check(not fr.confirm() and int(HubState.profile["headset"]) == 2 and HubState.credits == cr1, "rank-locked Crown can't be bought")
-	check(String(fr.keeper["last_line"]).contains("rank"), "Bobbin says which rank it needs")
-	# owned: wear back for free
-	fr.try_on(0)
-	check(fr.confirm() and int(HubState.profile["headset"]) == 0 and HubState.credits == cr1, "ringing for an owned headset wears it, free")
+	# --- bell: an option with no model yet is never sold
+	HubState.credits = 5000
+	check(not fr.confirm() and int(HubState.profile["headset"]) == 0 and HubState.credits == 5000, "bell won't sell a headset with no model yet")
+	check(not VendorCosmetics.is_unlocked("headset", 2), "nothing was unlocked")
 
 	# --- kinds via plaques and keys
 	(fr.plaques["visor"]["click"] as HubClickable).click()
@@ -154,13 +155,35 @@ func _run() -> void:
 	for s in fr.slots:
 		vs[look_sig(s["root"])] = true
 	check(vs.size() == fr.slots.size(), "each visor bust glows its own colour")
+	check(String((fr.slots[1]["card"] as Label3D).text).contains("SOON"), "visor colours say SOON (no model on the new pilot yet)")
 	fr.handle_key(KEY_S)
 	await frames(1)
 	check(fr.kind == "jacket", "S moves to the next plaque (jackets)")
+	var cloth_0 := _jacket_mesh(fr.mannequin)
 	fr.try_on(5)
-	check(jacket_of(fr.mannequin).is_equal_approx(HubState.JACKET_COLORS[5]), "pilot tries on the Bone jacket")
+	await frames(1)
+	check(_jacket_mesh(fr.mannequin) != null and _jacket_mesh(fr.mannequin) != cloth_0, "pilot tries on the Bone jacket (the assembled jacket changes colour)")
+	# Jackets are sold: pick one that is neither owned nor rank-locked.
+	var buy_i := -1
+	for i in VendorCosmetics.option_count("jacket"):
+		if not VendorCosmetics.is_unlocked("jacket", i) and VendorCosmetics.rank_lock("jacket", i) == "":
+			buy_i = i
+			break
+	check(buy_i >= 0, "a jacket colour can be bought")
+	if buy_i >= 0:
+		fr.try_on(buy_i)
+		HubState.credits = 0
+		check(not fr.confirm() and int(HubState.profile["jacket"]) == 0, "bell refuses when you can't afford it")
+		HubState.credits = 100000
+		check(fr.confirm(), "bell buys and wears the jacket colour")
+		await frames(2)
+		check(VendorCosmetics.is_unlocked("jacket", buy_i) and int(HubState.profile["jacket"]) == buy_i, "jacket bought and worn")
+		check(String((fr.slots[buy_i]["card"] as Label3D).text).contains("WEARING"), "rack card updates to WEARING")
+		fr.try_on(0)
+		check(fr.confirm() and int(HubState.profile["jacket"]) == 0, "ringing for an owned jacket wears it, free")
 	fr.handle_key(KEY_1)
 	check(fr.kind == "headset", "1 jumps back to headsets")
+
 
 	# --- leave
 	fr.try_on(1)

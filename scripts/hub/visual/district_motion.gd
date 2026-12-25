@@ -60,7 +60,11 @@ func _init(item: Node3D, phase: float) -> void:
 			player.get_animation(_clip).loop_mode = Animation.LOOP_LINEAR
 		player.play(_clip)
 		_players.append(player)
-	_meshes.assign(item.find_children("*", "MeshInstance3D", true, false))
+	# One representative mesh per distance level. The player's assembled
+	# pilot adds extra piece meshes (meta `pilot_piece`) to each level.
+	for mesh: MeshInstance3D in item.find_children("*", "MeshInstance3D", true, false):
+		if not mesh.has_meta(&"pilot_piece"):
+			_meshes.append(mesh)
 	_rigs.assign(item.find_children("*", "Skeleton3D", true, false))
 
 
@@ -226,7 +230,7 @@ func _sit_pose(rig: Skeleton3D, amount: float) -> void:
 			wrist = Vector3(side * 0.20, hip.y + 0.26, hip.z + 0.34)
 		else:
 			ankle = hip + Vector3(side * 0.03, -0.37, 0.40)
-			wrist = Vector3(side * 0.18, hip.y + 0.07, hip.z + 0.25)
+			wrist = Vector3(side * 0.18, hip.y + 0.165, hip.z + 0.25)
 		_leg(rig, suffix, ankle)
 		_arm(rig, suffix, wrist, side)
 	for k in ids.size():

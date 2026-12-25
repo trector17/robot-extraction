@@ -403,10 +403,14 @@ func _clear_view(eye: Vector3, delta: float) -> void:
 		var box: AABB = prop.box
 		var next := 0.0
 		if box.get_center().distance_squared_to(torso) < 64.0 or box.has_point(origin):
+			# Only once the pilot is walking into it: standing next to a
+			# station or its crew must not make them vanish.
 			var distance := torso.distance_to(torso.clamp(box.position, box.end))
-			next = 1.0 - smoothstep(0.39, 0.87, distance)
-			if box.grow(0.16).intersects_segment(origin, torso) != null:
+			next = 1.0 - smoothstep(0.0, 0.2, distance)
+			if box.has_point(origin):
 				next = 1.0
+			elif box.intersects_segment(origin, torso) != null:
+				next = maxf(next, 0.7)
 		if prop.fade == next:
 			continue
 		prop.fade = maxf(next, move_toward(prop.fade, next, 5.0 * delta))

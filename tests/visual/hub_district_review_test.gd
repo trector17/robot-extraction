@@ -525,8 +525,11 @@ func _clearance() -> void:
 		art._clear_view(center + Vector3.BACK * 2.0, 0.02)
 		check(not entry.root.visible, "free passage through visual-only equipment")
 		pilot.position = Vector3(center.x, 0, center.z + 2.0)
-		art._clear_view(center + Vector3.FORWARD, 0.02)
-		check(not entry.root.visible, "camera line to pilot clear")
+		art._clear_view(center + Vector3.FORWARD * 3.0, 0.5)
+		check(entry.meshes[0].transparency >= 0.7, "camera line to pilot clear")
+		pilot.position = Vector3(entry.box.end.x + 0.35, 0, center.z)
+		art._clear_view(center + Vector3(3.0, 0, 3.0), 0.5)
+		check(entry.root.visible and entry.meshes[0].transparency == 0, "stays when the pilot stands next to it")
 	pilot.position = home
 	art._clear_view(home + Vector3.UP, 0.25)
 	for entry in art._clearance:

@@ -29,10 +29,12 @@ extends RefCounted
 const VaultCut := preload("res://scripts/deploy/rustfield_cut.gd")
 const Ridges := preload("res://scripts/deploy/rustfield_ridges.gd")
 const Spoil := preload("res://scripts/deploy/rustfield_spoil.gd")
+const Footing := preload("res://scripts/deploy/rustfield_footing.gd")
 const STEP := 4.0
 const MAST_HALF := 1.3           # half-width of the summit's concrete base
 const STEEP_DEG := 38.0          # steeper quads are walls on the occupancy grid
 const FLAT_EPS := 0.12
+const PAD_ROLL := 0.45           # rolls up to this under a building pad are levelled
 const GROUND_RANGE := 900.0      # ground / road chunks: only the far side of the map is culled
 
 const ROCK := Color(0.4, 0.35, 0.3)
@@ -314,6 +316,11 @@ static func _hill_dress(g, c: Vector3, r: float, top: float, hs: Dictionary, tit
 
 
 static func _seat_hill(g, hill: Dictionary) -> void:
+	_seat_rocks(g, hill)
+	_seat_summit(g, hill)
+
+
+static func _seat_rocks(g, hill: Dictionary) -> void:
 	g.fam = "rock"
 	for rock in hill["rocks"]:
 		var xf: Transform3D = rock["xf"]
@@ -328,6 +335,9 @@ static func _seat_hill(g, hill: Dictionary) -> void:
 			Spoil.cover(g, xf, size, rock["color"])
 		else:
 			g.sbox(xf, size, rock["color"])
+
+
+static func _seat_summit(g, hill: Dictionary) -> void:
 	if hill.has("yaw"):
 		var tp: Vector3 = hill["center"]
 		tp.y = height_at(g.info, tp)
@@ -592,11 +602,19 @@ static func _mark_grid(g, n: int, half: float) -> void:
 # =====================================================================
 # Queries
 # =====================================================================
-## Terrain height at p (exactly on the rendered triangles). 0 without relief.
+## Terrain height at p, on top of any ridge drawn there (RustfieldFooting).
+## 0 without relief.
 static func height_at(info: Dictionary, p: Vector3) -> float:
 	var rel: Variant = info.get("relief")
 	if not (rel is Dictionary):
 		return 0.0
+	if rel.has("rise"):
+		return base_height(rel, p) + Footing.rise_at(rel, p)
+	return base_height(rel, p)
+
+
+## The bare heightfield at p (exactly on the ground mesh's triangles).
+static func base_height(rel: Dictionary, p: Vector3) -> float:
 	var n: int = rel["n"]
 	var o: float = rel["origin"]
 	var fx := (p.x - o) / STEP
@@ -661,7 +679,7 @@ static func roughness(info: Dictionary, r: Rect2) -> float:
 		return 0.0
 	var n: int = rel["n"]
 	var o: float = rel["origin"]
-	var h: PackedFloat32Array = rel["h"]
+	var h: PackedFloat32Array = rel.get("rolling", rel["h"])
 	var mx := 0.0
 	for iz in range(clampi(int(floor((r.position.y - o) / STEP)), 0, n - 1), clampi(int(ceil((r.end.y - o) / STEP)), 0, n - 1) + 1):
 		for ix in range(clampi(int(floor((r.position.x - o) / STEP)), 0, n - 1), clampi(int(ceil((r.end.x - o) / STEP)), 0, n - 1) + 1):
@@ -672,6 +690,34 @@ static func roughness(info: Dictionary, r: Rect2) -> float:
 # =====================================================================
 # Ground mesh + collision (replaces WorldGen's flat ground)
 # =====================================================================
+## Cells free for building count as flat (_mark_grid), but could still roll by
+## up to 0.35 m, and everything placed on them stands at y = 0: fences, cars
+## and barrels hung over the dips (Tyler 12-24). Make them truly level.
+## The old heights stay in rel["rolling"] until the map is built: they decide
+## where things go (roughness), so every seed keeps its layout.
+static func _level_pads(g, rel: Dictionary) -> void:
+	var n: int = rel["n"]
+	var h: PackedFloat32Array = rel["h"]
+	rel["rolling"] = h.duplicate()
+	for iz in n - 1:
+		for ix in n - 1:
+			var i := iz * n + ix
+			var corners := [i, i + 1, i + n, i + n + 1]
+			var rolls := false
+			for c in corners:
+				rolls = rolls or h[c] != 0.0 and absf(h[c]) <= PAD_ROLL
+			if not rolls:
+				continue
+			for k in 4:
+				var x: float = -g.half + ix * STEP + (k % 2 + 0.5) * WorldGen.CELL
+				var z: float = -g.half + iz * STEP + (k / 2 + 0.5) * WorldGen.CELL
+				if g.cell(x, z) in [WorldGen.FREE, WorldGen.ROAD, WorldGen.RESERVED]:
+					for c in corners:
+						if absf(h[c]) <= PAD_ROLL:
+							h[c] = 0.0
+					break
+
+
 static func build_ground(g) -> void:
 	var rel: Dictionary = g.info["relief"]
 	if g.map_id == "rustfield":
@@ -679,15 +725,25 @@ static func build_ground(g) -> void:
 		if rel.has("vault_cut"):
 			VaultCut.finish(g, rel["vault_cut"])
 			rel.erase("vault_cut")
-		for hill in rel.get("pending_dress", []):
-			_seat_hill(g, hill)
+		g.fam = previous
+	_level_pads(g, rel)
+	if g.map_id == "rustfield":
+		var previous: String = g.fam
+		var hills: Array = rel.get("pending_dress", [])
+		for hill in hills:
+			_seat_rocks(g, hill)   # boulders bring their own colliders
+		var drawn := Footing.mark(g)
+		for hill in hills:
+			_seat_summit(g, hill)
 		rel.erase("pending_dress")
 		Spoil.yards(g)
+		Footing.raise(g, drawn)
 		preload("res://scripts/deploy/rustfield_runoff.gd").perimeter(g)
 		g.fam = previous
 	var n: int = rel["n"]
 	var half: float = g.half
 	var h: PackedFloat32Array = rel["h"]
+	var rolling: PackedFloat32Array = rel["rolling"]
 	var holes: PackedByteArray = rel["holes"]
 	var noise := FastNoiseLite.new()
 	noise.seed = 4711
@@ -715,7 +771,7 @@ static func build_ground(g) -> void:
 			var flat := true
 			for iz in range(q0z, q1z + 1):
 				for ix in range(q0x, q1x + 1):
-					if absf(h[iz * n + ix]) > 0.001:
+					if absf(rolling[iz * n + ix]) > 0.001:
 						flat = false
 						break
 				if not flat:
@@ -786,6 +842,8 @@ static func build_ground(g) -> void:
 				mi.visibility_range_end = GROUND_RANGE
 				mi.visibility_range_end_margin = 80.0
 				mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	if rel.has("rise"):
+		Footing.collide(g, body)
 	rel["chunks"] = stats
 	# rim outside the square (under / beyond the cliffs): flat, 24 m wide
 	var rim = g.road_geo.get_script().new()

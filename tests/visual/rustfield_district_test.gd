@@ -308,13 +308,13 @@ func _check_clearance(run: DeployWorld, root: Node3D) -> void:
 	camera.global_position = anchor
 	pilot.global_position = equipment.origin
 	guard._process(1.0 / 60)
-	_check(tiers[0].transparency > 0.0 and tiers[0].transparency < 1.0, "No transition as hull enters equipment")
+	_check(tiers[0].transparency > 0.0 and tiers[0].transparency < 0.7, "No transition as equipment blocks the view")
 	guard._process(0.2)
 	for part in tiers:
-		_check(not part.visible, "Player remains inside opaque geometry")
+		_check(part.visible and part.transparency >= 0.69, "Player hidden behind opaque geometry")
 	pilot.global_position = clear
 	guard._process(0.2)
-	_check(tiers[0].visible and tiers[0].transparency == 0, "Clear equipment did not return")
+	_check(tiers[0].visible and tiers[0].transparency == 0, "Equipment next to the robot is not solid to the eye")
 	camera.global_position = equipment * Vector3(0, 1.63, 0)
 	guard._process(0.001)
 	_check(not tiers[0].visible, "Camera embedded after cut")
@@ -322,7 +322,7 @@ func _check_clearance(run: DeployWorld, root: Node3D) -> void:
 	guard._process(0.2)
 	pilot.global_position = equipment * Vector3(0, 0, -4.2)
 	guard._process(0.2)
-	_check(not tiers[0].visible, "Spring arm sees through machinery")
+	_check(tiers[0].visible and tiers[0].transparency >= 0.69, "Spring arm does not see through machinery")
 	_check(first.surface_get_material(0) == surface, "Material replaced during fade")
 	var piles := []
 	for item in root.get_node("scrap_hills").get_children():
@@ -341,7 +341,7 @@ func _check_clearance(run: DeployWorld, root: Node3D) -> void:
 	_check(annex.visible and annex.transparency == 0, "Open pump room vanished in the doorway")
 	camera.global_position = annex.global_transform * Vector3(-7, 1.68, 0.6)
 	guard._process(0.2)
-	_check(not annex.visible, "Pump room side wall obstructs the active view")
+	_check(annex.visible and annex.transparency >= 0.69, "Pump room side wall obstructs the active view")
 	var start := Time.get_ticks_usec()
 	for i in 1000:
 		guard._process(1.0 / 60)

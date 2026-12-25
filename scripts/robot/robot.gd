@@ -275,7 +275,12 @@ var _extras_on := true
 ## Far-sleep (EnemyDirector LOD, EnemyDrone): a bot that is asleep far from
 ## the player stops its walk animation and damage look scripts; a wreck always
 ## runs them again so it still topples. Cheap to call every frame.
-func sync_extras(awake: bool) -> void:
+## `ground` (world normal) lays a bot going to sleep on the slope it stands on.
+func sync_extras(awake: bool, ground := Vector3.ZERO) -> void:
+	if not awake and not dead and ground != Vector3.ZERO and visual_root:
+		var anim := visual_root.get_node_or_null("Anim") as RobotAnim
+		if anim:
+			anim.rest_on(ground)
 	var want := awake or dead
 	if want == _extras_on:
 		return

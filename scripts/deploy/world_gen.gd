@@ -92,6 +92,20 @@ static func surface_at(p: Vector3) -> float:
 	return LevelFeatures.surface_y(live_info, p)
 
 
+## Normal of the floor plane `reach` metres around p, on p's own level (see
+## surface_y). A side with a drop or a step counts as level.
+static func slope_normal(info: Dictionary, p: Vector3, reach: float = 0.8) -> Vector3:
+	var y := surface_y(info, p)
+	var rise := Vector2.ZERO
+	for i in 2:
+		var axis := Vector3.RIGHT if i == 0 else Vector3.BACK
+		for s: float in [-1.0, 1.0]:
+			var d := surface_y(info, Vector3(p.x, y, p.z) + axis * reach * s) - y
+			if absf(d) < reach:
+				rise[i] += d * s * 0.5
+	return Vector3(-rise.x, reach, -rise.y).normalized()
+
+
 static func config(map_id: String) -> Dictionary:
 	var m: Dictionary = MapDB.get_map(map_id)
 	var base: Dictionary = DEFAULT_MAP.duplicate(true)

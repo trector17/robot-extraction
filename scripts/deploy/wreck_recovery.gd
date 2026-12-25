@@ -293,13 +293,16 @@ static func spawn(world: Node3D, map_id: String) -> Robot:
 	rb.global_position = wp
 	rb.rotation.y = float(w.get("yaw", 0.0))
 	make_wreck(rb, w)
+	if rb.visual_root:   # slumped on the slope it lies on, not on a level plane in the air
+		var up := rb.global_basis.inverse() * WorldGen.slope_normal(WorldGen.live_info, wp)
+		rb.visual_root.basis = Basis(Quaternion(Vector3.UP, up.normalized())) * rb.visual_root.basis
 	var beacon := Beacon.new()
 	beacon.name = "WreckBeacon"
 	beacon.wreck = rb
 	world.add_child(beacon)
 	var off := num("beacon_offset")
 	beacon.global_position = rb.global_position + Vector3(off, 0, off * 0.4)
-	beacon.global_position.y = rb.global_position.y
+	beacon.global_position.y = WorldGen.surface_at(beacon.global_position)
 	beacon.build(w)
 	return rb
 

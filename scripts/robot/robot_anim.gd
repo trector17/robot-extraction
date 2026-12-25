@@ -88,6 +88,9 @@ var _topple_angle := 1.4
 var _topple_done := false
 var _slump := false
 var _sink := 0.12                # how far the body settles as the legs give
+var _ground_from := Quaternion.IDENTITY   # living ground tilt at death ...
+var _ground_to := Quaternion.IDENTITY     # ... easing to the ground plane the wreck lies on
+var _collider_rest := Transform3D.IDENTITY
 var _last := Vector3.ZERO
 var _has_last := false
 var _gait := 0.0
@@ -212,6 +215,7 @@ func _process(delta: float) -> void:
 	var cam := root.get_viewport().get_camera_3d() if root.get_viewport() else null
 	var cam_d := cam.global_position.distance_to(pos) if cam else 0.0
 	if cam_d > FAR:
+		_far_ground_step(delta)
 		return
 	_near = cam_d < NEAR
 	var abs_speed := absf(_speed)
@@ -456,10 +460,12 @@ func _combat_step(delta: float) -> void:
 			root.transform = Transform3D(lean_b, Vector3(0, -_drop, 0)) * _root_rest
 		if ground_moved or not _body_live:
 			_tilt_hitboxes(Basis.from_euler(Vector3(_ground_tilt.x, 0, _ground_tilt.y)))
+			_tilt_shown = _ground_tilt
 		_body_live = true
 	elif _body_live:
 		root.transform = _root_rest
 		_tilt_hitboxes(Basis.IDENTITY)
+		_tilt_shown = Vector2.ZERO
 		_body_live = false
 	# --- knees give a little while the body drops
 	if _drop > 0.001:
@@ -473,9 +479,10 @@ func _combat_step(delta: float) -> void:
 ## pitches and rolls to the floor normal under the robot, so the running gear
 ## lies on a slope instead of the front wheels digging in and the back ones
 ## hanging. Wheels and treads follow it fully, legs less (feet swing on their
-## own), hover and jet bodies a little. Reads the physics floor normal, so
-## it costs nothing extra per bot; far bots skip it with the rest of _process
-## (FAR) and asleep ones with sync_extras.
+## own), hover bodies a little. Reads the physics floor normal, so it costs
+## nothing extra per bot. Bots past FAR only look a few times a second and
+## snap (_far_ground_step); asleep ones are laid on the terrain once, when they
+## go to sleep (rest_on). Wrecks lie on the slope they fell on (_on_bot_died).
 const GROUND_TILT_RATE := 9.0      # smoothing (1/s): follows a slope, ignores mesh facets
 const GROUND_TILT_MAX := 0.6       # rad, about 34 degrees
 const GROUND_TILT_EPS := 0.002     # rad, below this the body counts as level
@@ -483,30 +490,23 @@ const GROUND_TILT_AIR := 0.3       # seconds airborne before the body levels out
 const TILT_GAIN_ROLLING := 1.0
 const TILT_GAIN_LEGS := 0.7
 const TILT_GAIN_HOVER := 0.4
+const FAR_TILT_EVERY := 0.4        # seconds between looks for a bot past FAR
+const FAR_TILT_STEP := 0.03        # rad: smaller changes can't be seen from there
 var _ground_tilt := Vector2.ZERO   # x = pitch, y = roll (rad), robot-local
 var _tilt_gain := -1.0             # < 0 until worked out from the rig
 var _air_t := 0.0
+var _tilt_shown := Vector2.ZERO    # the ground tilt last written to the body and its hitboxes
+var _far_t := randf() * FAR_TILT_EVERY
 
 
 ## Eases `_ground_tilt` toward the slope under the robot; true if it changed.
 func _ground_tilt_step(delta: float) -> bool:
 	if _bot == null:
 		return false
-	if _tilt_gain < 0.0:
-		if not hips.is_empty():
-			_tilt_gain = TILT_GAIN_LEGS
-		elif not bobbers.is_empty():
-			_tilt_gain = TILT_GAIN_HOVER
-		else:
-			_tilt_gain = TILT_GAIN_ROLLING if not wheels.is_empty() else 0.0
-	if _tilt_gain <= 0.0:
-		return false
 	var target := _ground_tilt
 	if _bot.is_on_floor():
 		_air_t = 0.0
-		var n := _bot.global_basis.orthonormalized().inverse() * _bot.get_floor_normal()
-		target = Vector2(atan2(n.z, n.y), -asin(clampf(n.x, -1.0, 1.0))) * _tilt_gain
-		target = target.clamp(Vector2.ONE * -GROUND_TILT_MAX, Vector2.ONE * GROUND_TILT_MAX)
+		target = _tilt_for(_bot.get_floor_normal())
 	else:
 		_air_t += delta
 		if _air_t > GROUND_TILT_AIR:
@@ -516,6 +516,53 @@ func _ground_tilt_step(delta: float) -> bool:
 		return false
 	_ground_tilt = next
 	return true
+
+
+## The body pitch and roll that suit a world-space ground normal.
+func _tilt_for(normal: Vector3) -> Vector2:
+	if _tilt_gain < 0.0:
+		if not hips.is_empty():
+			_tilt_gain = TILT_GAIN_LEGS
+		elif not bobbers.is_empty():
+			_tilt_gain = TILT_GAIN_HOVER
+		elif not wheels.is_empty():
+			_tilt_gain = TILT_GAIN_ROLLING
+		else:
+			_tilt_gain = TILT_GAIN_LEGS   # jacks and jets: nothing rigged, but they stand on it too
+	var n := _bot.global_basis.orthonormalized().inverse() * normal
+	var t := Vector2(atan2(n.z, n.y), -asin(clampf(n.x, -1.0, 1.0))) * _tilt_gain
+	return t.clamp(Vector2.ONE * -GROUND_TILT_MAX, Vector2.ONE * GROUND_TILT_MAX)
+
+
+## Past FAR nothing is posed each frame, but a bot standing bolt upright on a
+## hillside still shows (and more so through an optic). Look a few times a
+## second and write the body once when the slope under it changed.
+func _far_ground_step(delta: float) -> void:
+	_far_t -= delta
+	if _far_t > 0.0 or _bot == null:
+		return
+	_far_t = FAR_TILT_EVERY
+	if _bot.is_on_floor():
+		_snap_tilt(_tilt_for(_bot.get_floor_normal()))
+
+
+## Lays the body on ground with this world normal at once. For bots that are
+## asleep: they never move_and_slide, so they have no floor to read.
+func rest_on(normal: Vector3) -> void:
+	if _bot != null and _topple_t < 0.0:
+		_snap_tilt(_tilt_for(normal))
+
+
+func _snap_tilt(tilt: Vector2) -> void:
+	if tilt.distance_to(_tilt_shown) < FAR_TILT_STEP:
+		return
+	_capture_rest()
+	_ground_tilt = tilt
+	_tilt_shown = tilt
+	var b := Basis.from_euler(Vector3(tilt.x, 0, tilt.y))
+	root.transform = Transform3D(b, Vector3.ZERO) * _root_rest
+	_tilt_hitboxes(b)
+	_body_live = true
 
 
 ## The part hitboxes hang off the Robot, not the visual root, so they take the
@@ -598,7 +645,7 @@ func _on_bot_died(_r: Robot) -> void:
 	if _topple_t >= 0.0:
 		return
 	_capture_rest()
-	_tilt_hitboxes(Basis.IDENTITY)   # a wreck's hitboxes sit upright, as they always did
+	_lie_on_ground()
 	# Robot.die() (and CompanionRobot's) gives the visual root a random
 	# pitch/roll death tilt for bodies nobody animates. The topple is this
 	# body's death pose, so keep only the rest scale: baked into the rest, that
@@ -633,6 +680,57 @@ func _on_bot_died(_r: Robot) -> void:
 			(f as Node3D).visible = false
 
 
+## A wreck lies on the slope it fell on, running gear flat to the ground,
+## instead of snapping upright and hanging off the hill by one edge. Read once,
+## at death: the body eases from its living tilt to the ground plane while it
+## topples, and the collider and part hitboxes take that plane now.
+func _lie_on_ground() -> void:
+	_ground_from = Quaternion.from_euler(Vector3(_ground_tilt.x, 0, _ground_tilt.y))
+	var n := _bot.global_basis.orthonormalized().inverse() * ground_normal(_bot, _body_size())
+	_ground_to = Quaternion(Vector3.UP, n.normalized())
+	var b := Basis(_ground_to)
+	_tilt_hitboxes(b)
+	var cs := _body_shape()
+	if cs:
+		_collider_rest = cs.transform
+		cs.transform = Transform3D(b) * _collider_rest
+
+
+## World normal of the plane through the ground under `bot`'s footprint: five
+## short rays, so one kerb or facet does not decide it. Sides with a drop or a
+## step count as level with the middle. UP when there is nothing below.
+static func ground_normal(bot: Robot, size: Vector3) -> Vector3:
+	if not bot.is_inside_tree():
+		return Vector3.UP
+	var space := bot.get_world_3d().direct_space_state
+	var c := bot.global_position
+	var mid := _ground_y(space, bot, c, 12.0)
+	if is_nan(mid):
+		return Vector3.UP
+	c.y = mid
+	var slope := Vector2.ZERO   # rise per metre along the robot's right and back
+	var right := bot.global_basis.x.slide(Vector3.UP).normalized()
+	var back := right.cross(Vector3.UP)
+	for i in 2:
+		var axis := right if i == 0 else back
+		var half := maxf(0.4, (size.x if i == 0 else size.z) * 0.45)
+		var sides := 0
+		for s: float in [-1.0, 1.0]:
+			var y := _ground_y(space, bot, c + axis * half * s, 2.0)
+			if not is_nan(y) and absf(y - mid) < half:
+				slope[i] += (y - mid) / half * s
+				sides += 1
+		if sides > 1:
+			slope[i] /= 2.0
+	return (Vector3.UP - right * slope.x - back * slope.y).normalized()
+
+
+static func _ground_y(space: PhysicsDirectSpaceState3D, bot: Robot, at: Vector3, depth: float) -> float:
+	var q := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 1.2, at + Vector3.DOWN * depth, 1, bot.exclude_rids)
+	var hit := space.intersect_ray(q)
+	return NAN if hit.is_empty() else (hit.position as Vector3).y
+
+
 ## The robot's body collider size (what the wreck lies as).
 func _body_size() -> Vector3:
 	var cs := _body_shape()
@@ -652,7 +750,8 @@ func _body_shape() -> CollisionShape3D:
 
 func _topple_xform(angle: float, drop: float) -> Transform3D:
 	var fall := Transform3D(Basis(_topple_axis, angle), Vector3.ZERO)
-	return Transform3D(Basis(), _topple_pivot) * fall * Transform3D(Basis(), -_topple_pivot + Vector3(0, -drop, 0)) * _root_rest
+	var ground := Transform3D(Basis(_ground_from.slerp(_ground_to, clampf(_topple_t / TOPPLE_TIME, 0.0, 1.0))))
+	return ground * Transform3D(Basis(), _topple_pivot) * fall * Transform3D(Basis(), -_topple_pivot + Vector3(0, -drop, 0)) * _root_rest
 
 
 func _topple_step(delta: float) -> void:
@@ -693,11 +792,11 @@ func _impact() -> void:
 	var size := _body_size()
 	var fd := _topple_edge.normalized() if _topple_edge.length_squared() > 0.0001 else Vector3.ZERO
 	var reach := 0.3 if _slump else size.y * 0.7
-	var hit := _bot.global_transform * (_topple_edge + fd * reach)
-	hit.y = _bot.global_position.y + 0.05
+	var lie := _bot.global_transform * Transform3D(Basis(_ground_to))   # feet, on the ground plane
+	var hit := lie * (_topple_edge + fd * reach + Vector3(0, 0.05, 0))
 	FootfallDust.spawn(_bot, hit, "quad", 1.0)
 	if not _slump:
-		FootfallDust.spawn(_bot, _bot.global_transform * (_topple_edge * 0.5), "quad", 0.8)
+		FootfallDust.spawn(_bot, lie * (_topple_edge * 0.5), "quad", 0.8)
 		WorldFx.sparks(world, hit + Vector3(0, 0.1, 0), Vector3.UP, "fire", 0.8)
 
 
@@ -737,11 +836,13 @@ func _land() -> void:
 	if _pilot or _bot.team == "player" or not _bot.is_inside_tree():
 		return
 	var c := x * Vector3(0, _body_size().y * 0.5, 0)
-	var off := Vector3(c.x, 0.0, c.z)
+	# The wreck's new origin stays on the ground plane, below the body.
+	var n := _ground_to * Vector3.UP
+	var off := Vector3(c.x, -(n.x * c.x + n.z * c.z) / maxf(n.y, 0.5), c.z)
 	var shift := Transform3D(Basis(), -off)
 	var cs := _body_shape()
 	if cs:
-		cs.transform = shift * _topple_body(cs.transform)
+		cs.transform = shift * Transform3D(Basis(_ground_to)) * _topple_body(_collider_rest)
 	root.transform = shift * x
 	_bot.global_position += _bot.global_transform.basis * off
 	var tag: Variant = _bot.get("name_tag")

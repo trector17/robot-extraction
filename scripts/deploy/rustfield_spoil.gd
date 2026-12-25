@@ -363,7 +363,8 @@ static func _in_junction(near: Array, edge: Vector3, out: Vector3) -> bool:
 
 ## Thin the verge into the straight asphalt margin. Most of the white edge
 ## remains visible, with occasional shallow drifts of soil breaking it up.
-static func _shoulder(g, rng: RandomNumberGenerator, a: Vector3, b: Vector3, width: float, height: float, near: Array) -> void:
+static func _shoulder(g, rng: RandomNumberGenerator, a: Vector3, b: Vector3, width: float, height: float,
+		near: Array, strips: PackedVector3Array) -> void:
 	var dir := a.direction_to(b)
 	var out := Vector3(-dir.z, 0, dir.x)
 	var steps := maxi(1, ceili(a.distance_to(b) / 1.13))
@@ -386,6 +387,12 @@ static func _shoulder(g, rng: RandomNumberGenerator, a: Vector3, b: Vector3, wid
 		var row := [rim + Vector3.UP * (height - 0.009), edge + Vector3.UP * wind,
 			edge + out * 0.47 + Vector3.UP * wind * 0.71, outside - Vector3.UP * 0.016]
 		if not last.is_empty():
+			# Keep the six triangles' control points. Equipment is resolved
+			# later and may run a tyre mark over this exact strip of gravel.
+			for point in row:
+				strips.append(point)
+			for point in last:
+				strips.append(point)
 			var mat := SHALE.lerp(OXIDE, rng.randf_range(0.10, 0.69))
 			var mesh = g.geo(edge)
 			_sheet(mesh, row[0], row[1], last[1], last[0], mat)
@@ -478,12 +485,14 @@ static func yards(g) -> void:
 		rng.seed = hash(center)
 		for fraction in [0.22, 0.42, 0.61, 0.79]:
 			_bench(g, rng, center, radius * fraction, rng.randf_range(0, TAU))
+		_ore_seams(g, center, radius)
 	for district in g.districts:
 		if district["style"] == "scrapheap":
 			rng.seed = hash(district["rect"])
 			_loading_cuts(g, rng, district["rect"])
 	g.fam = "dirt"
 	var index := 0
+	var strips := PackedVector3Array()
 	for road in g.info["roads"]:
 		var a: Vector3 = road["from"]
 		var b: Vector3 = road["to"]
@@ -496,8 +505,10 @@ static func yards(g) -> void:
 			continue
 		rng.seed = hash(a)
 		var near := _junctions(g.info["roads"], a, b, road["width"])
-		_shoulder(g, rng, a, b, road["width"], top, near)
-		_shoulder(g, rng, b, a, road["width"], top, near)
+		_shoulder(g, rng, a, b, road["width"], top, near, strips)
+		_shoulder(g, rng, b, a, road["width"], top, near, strips)
+	if not strips.is_empty():
+		g.root.set_meta("yard_windrows", strips)
 
 
 ## Folded panels, crimped car shells and bundles of strapped plate in the
@@ -624,3 +635,91 @@ static func gulch(g, wall: Vector3, out: Vector3, bottom: float, top: float, wid
 		var r := 1.09 + 0.79 * sin(wall.z + k * 2.13)
 		var at := _on_ground(g, q, 0.0)
 		grit(g, g.xf(at, dip + k), Vector3(1.46 * r, r * 0.74, r), SHALE.lerp(col, 0.46))
+
+
+## Partial faces of pressed scrap exposed where a loader has cut into a
+## hill above a yard. Each row follows the actual heightfield. Work only
+## on intact rising ground, outside flat pads, traffic and the summit.
+static func _ore_seams(g, center: Vector3, radius: float) -> void:
+	if g.map_id != "rustfield" or radius < 29.0:
+		return
+	var nearest := INF
+	var toward := Vector3.ZERO
+	for district in g.districts:
+		if district["style"] != "scrapheap":
+			continue
+		var p: Vector3 = district["center"]
+		var delta := Vector3(p.x - center.x, 0, p.z - center.z)
+		if delta.length_squared() < nearest:
+			toward = delta.normalized()
+			nearest = delta.length_squared()
+	if toward.is_zero_approx() or not _in_yard(g, center, radius * 0.84):
+		return
+	var old: String = g.fam
+	g.fam = "rock"
+	# Narrow bands of oxide at the top, darker compressed fines downhill.
+	# The gaps and short staggered courses avoid rings around the ridge.
+	var phase := fposmod(center.x * 0.47 + center.z * 0.22, TAU)
+	for i in 9:
+		var row := floori(i / 3.0)
+		var a := (i % 3 - 1) * 0.771 + 0.24 * cos(phase + i * 1.119)
+		var face := toward.rotated(Vector3.UP, a)
+		var scatter := sin(1.83 * i + phase)
+		var mid := center + face * (radius * (0.243 + 0.192 * row + 0.054 * scatter))
+		var side := Vector3.UP.cross(face).rotated(Vector3.UP, 0.284 * scatter)
+		var n := 4 + (i * 5 % 4)
+		var span := minf(3.68, radius * (0.047 + 0.007 * row))
+		var length := 3.87 + 0.66 * scatter
+		for j in n:
+			if (i + j * 5) % 13 == 4:
+				continue
+			var p := mid + side * span * (j - (n - 1.0) * 0.5)
+			var slip := sin(i * 0.712 + j * 2.041 + phase)
+			p += face * (0.61 * slip)
+			_pressed(g, p, side, face, span - 0.12, length + 0.61 * slip, i + 3 * j)
+	g.fam = old
+
+
+# Anchor both lips at each sample. A small stepped fold sheds a dark
+# shadow down the exposed side. Crossing a cut or reservation cancels
+# this entire fragment, including the folded edge.
+static func _pressed(g, p: Vector3, side: Vector3, out: Vector3, width: float, depth: float, v: int) -> void:
+	var top := PackedVector3Array()
+	var foot := PackedVector3Array()
+	for i in 4:
+		var edge := p + side * width * (i / 3.0 - 0.5)
+		for j in 5:
+			var u := (j - 2.0) * 0.25
+			var sample := edge + out * (depth * u + 0.236 * sin(i * 4.33 + v) + u * 0.47 * cos(v * 2.21))
+			if not _slope(g, sample) or TerrainRelief.is_hole(g.info, sample):
+				return
+			var point := _on_ground(g, sample, 0)
+			if j > 0 and absf(foot[-1].y + 0.135 - point.y) > 1.14:
+				return
+			foot.append(point - Vector3.UP * 0.135)
+			var raised := 0.254 + 0.128 * sin(i * 0.817 + v) + 0.073 * cos(i + j * 0.781)
+			top.append(point + Vector3.UP * (-0.077 if j == 0 else raised))
+	# X is across the cut and Z runs downhill. Draw all faces clockwise.
+	var m = g.geo(p)
+	var shade := IRON.lerp(OXIDE, 0.34 + 0.27 * sin(v * 3.44))
+	for i in 3:
+		var k := i * 5
+		for j in 4:
+			var n := k + j
+			var tint := shade.lerp(FLAKE if v % 3 == 2 else DUST, 0.46 if j == 3 else 0.14)
+			if j == 2 and v % 4 == 1:
+				tint = OXIDE
+			_sheet(m, top[n], top[n + 5], top[n + 6], top[n + 1], tint)
+			if i == 0:
+				_sheet(m, top[n], top[n + 1], foot[n + 1], foot[n], shade)
+			elif i == 2:
+				_sheet(m, top[n + 5], foot[n + 5], foot[n + 6], top[n + 6], shade.darkened(0.17))
+		var a := k + 4
+		if v % 3 == 1:
+			_sheet(m, top[a], top[a + 5], foot[a + 5], foot[a], shade.darkened(0.29))
+		else:
+			# Different depths of compacted ballast and sheared metal.
+			var seam := top[a].lerp(foot[a], 0.28 + 0.115 * sin(i + v))
+			var end := top[a + 5].lerp(foot[a + 5], 0.28 + 0.115 * sin(i + 1 + v))
+			_sheet(m, top[a], top[a + 5], end, seam, OXIDE if v % 2 else FLAKE)
+			_sheet(m, seam, end, foot[a + 5], foot[a], shade.darkened(0.36))

@@ -7,6 +7,7 @@ const River := preload("res://scripts/deploy/rustfield_channel.gd")
 
 const Roadside := preload("res://scripts/deploy/rustfield_roadside.gd")
 const Lights := preload("res://scripts/deploy/rustfield_service_lights.gd")
+const Districts := preload("res://scripts/deploy/rustfield_districts.gd")
 const Rooms := preload("res://scripts/deploy/rustfield_tower_rooms.gd")
 const Cameras := preload("res://tests/visual/rustfield_environment_shots.gd")
 
@@ -177,6 +178,36 @@ func _roadside() -> void:
 			"Pressed arches and bumper trim use one small mesh inside the wreck silhouette")
 
 
+func _loading_lamps(kit: Node3D, sites: Dictionary) -> void:
+	var lit := PostFX.detail_textures()
+	for id in ["old_foundry", "container_port"]:
+		var frame: Transform3D = sites[id].frame
+		var lens: Vector3 = Lights.LOADING_LAMPS[id]
+		var fixture := AABB(lens - Vector3(0.18, lens.y, 0.18), Vector3(0.36, lens.y + 0.11, 0.36))
+		var n := 0
+		for pool in kit.find_children("*", "OmniLight3D", false, false):
+			var local: Vector3 = frame.affine_inverse() * pool.position
+			if local.distance_to(lens) < 0.3:
+				n += 1
+				_check(pool.light_specular <= 0.03 and pool.omni_range > local.distance_to(Vector3(1, 0, 6)),
+						id + " matte wash reaches the service approach")
+		_check(n == int(lit), id + " one light on the raised post, none at low detail")
+		var plots := [Districts.Sites.PORT] if id == "container_port" else [Districts.Sites.HALL, Districts.Sites.BAY]
+		for plot: Rect2 in plots:
+			var footprint := Rect2(fixture.position.x, fixture.position.z, fixture.size.x, fixture.size.z)
+			_check(plot.encloses(footprint), id + " lamp base stays behind the travel lane")
+			var layout := Districts.placements(id, plot)
+			var clear := true
+			for model in layout:
+				for pose: Transform3D in layout[model]:
+					var local: AABB = pose.affine_inverse() * fixture
+					for b in Districts.Colliders.table().get(model, []):
+						var box := AABB(Vector3(b[0], b[1], b[2]), Vector3(b[3], b[4], b[5]))
+						if local.intersects(box.grow(0.05)):
+							clear = false
+			_check(clear, id + " lamp clears equipment by five centimetres, including the rotated container")
+
+
 func _lights() -> void:
 	var sky := Weather.new()
 	var world := Node3D.new()
@@ -188,22 +219,31 @@ func _lights() -> void:
 	# Angled loading bays share a layout but face different directions.
 	sites["old_foundry"] = {"frame": Transform3D(Basis(Vector3.UP, 1.38), Vector3(-92, 0, -4))}
 	sites["container_port"] = {"frame": Transform3D(Basis(Vector3.UP, -2.7), Vector3(33, 0, -83))}
+	sites["vault_works"] = {"frame": Transform3D(Basis(Vector3.UP, -0.74), Vector3(131, 0, -16))}
+	sites["crusher_heap"] = {"frame": Transform3D(Basis(Vector3.UP, 2.54), Vector3(-97, 0, 59))}
+	sites["scrap_hills"] = {"frame": Transform3D(Basis(Vector3.UP, -1.65), Vector3(40, 0, 121))}
 	sky.hour = 15.25
 	kit.install(aprons, sites, sky)
+	_loading_lamps(kit, sites)
 	var count := kit.fixtures.size()
-	_check(count == (10 if PostFX.detail_textures() else 0) and kit.strengths.size() == count,
+	_check(count == (16 if PostFX.detail_textures() else 0) and kit.strengths.size() == count,
 			"No duplicate lamp at a shared post and no light on the distant mast or on Low")
-	for id in ["old_foundry", "container_port"]:
+	var landmarks := {
+		"old_foundry": Vector3(2.19, 1.04, 0.64), "container_port": Vector3(2.19, 1.04, 0.64),
+		"scrap_hills": Vector3(2.32, 0.72, 0.93), "crusher_heap": Vector3(-1.42, 0.39, 0.97),
+		"vault_works": Vector3(1.31, 1.84, 0.78),
+	}
+	for id in landmarks:
 		var item := kit.get_node(NodePath(id)) as MeshInstance3D
 		var beams := item.find_children("*", "SpotLight3D", true, false)
 		var aimed := beams.is_empty() and not PostFX.detail_textures()
 		if beams.size() == 1:
 			var lamp := beams[0] as SpotLight3D
 			var pose := item.transform * lamp.transform
-			var target: Vector3 = sites[id].frame * Vector3(2.19, 1.04, 0.64)
+			var target: Vector3 = sites[id].frame * landmarks[id]
 			aimed = -pose.basis.z.dot(pose.origin.direction_to(target)) > 0.99
-			aimed = aimed and pose.origin.distance_to(target) < lamp.spot_range
-		_check(aimed, "Wide bay aims toward the right vehicle without adding lights on Low: " + id)
+			aimed = aimed and pose.origin.distance_to(target) < lamp.spot_range and lamp.light_specular <= 0.04
+		_check(aimed, "Cross-light reaches the work surface without adding lights on Low: " + id)
 	var setup := true
 	for light in kit.fixtures:
 		setup = setup and not light.visible and not light.shadow_enabled and is_zero_approx(light.light_energy)

@@ -142,9 +142,41 @@ func _clearances() -> void:
 
 
 func _ready() -> void:
+	_pressed_sections()
 	_eye_line()
 	_footing()
 	_routes()
 	_clearances()
 	print("Rustfield ridges, %d failed" % failures)
 	get_tree().quit(1 if failures else 0)
+
+
+func _pressed_sections() -> void:
+	var g := _slope()
+	var before := [g.rng.state, g.drng.state, g.fam]
+	var grid := g.grid.duplicate()
+	Spoil._ore_seams(g, CENTRE, 40.0)
+	var indices := 0
+	var secured := true
+	for ch in g.chunks.values():
+		var m: ArrayMesh = ch.geo.to_mesh(SurfaceMats.world_vc())
+		var points := m.get_faces()
+		indices += points.size()
+		for v in points:
+			var gap: float = v.y - g.ground_y(v)
+			if not v.is_finite() or gap < -0.144 or gap > 0.46 or v.y < 0.18:
+				secured = false
+		if not ch.body.get_shape_owners().is_empty():
+			secured = false
+	_check(secured and indices > 700 and indices <= 7080, "Exposed seams seated on the hill, %d visual triangles" % (indices / 3))
+	_check(g.grid == grid and before == [g.rng.state, g.drng.state, g.fam], "Seams preserve occupancy, finish and placement streams")
+	_release(g)
+	g = _slope()
+	g.info.relief.holes.fill(1)
+	Spoil._ore_seams(g, CENTRE, 40.0)
+	_check(g.chunks.is_empty(), "No buried courses over a cut")
+	g.info.relief.holes.fill(0)
+	g.keep = [{"pos": Vector3.ZERO, "radius": 42.0}]
+	Spoil._ore_seams(g, CENTRE, 40.0)
+	_check(g.chunks.is_empty(), "No courses in a reserved bay")
+	_release(g)

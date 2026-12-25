@@ -220,6 +220,7 @@ func _vault_hall() -> void:
 
 
 func _run() -> void:
+	_returns()
 	var old := _city("static_docks")
 	var new := _city("rustfield")
 	_check(old.rng == new.rng, "Layout and detail random streams unchanged")
@@ -240,3 +241,40 @@ func _run() -> void:
 
 func _ready() -> void:
 	_run.call_deferred()
+
+
+func _returns() -> void:
+	var correct := true
+	var sizes := {}
+	for v in 15:
+		for district in ["Pike Street", "Rust Town", "Vault Works"]:
+			for kind in ["house", "shop", "shed"]:
+				var g := WorldGen._Geo.new()
+				var w := 8.0 + 0.51 * v
+				var d := 9.0 + 0.63 * v
+				var height := 4.18
+				Works.roof_return(g, district, kind, w, d, height, v)
+				var present: bool = district in ["Pike Street", "Rust Town"]
+				var m := g.to_mesh(SurfaceMats.world_vc())
+				if (m != null) != present:
+					correct = false
+					continue
+				if not present:
+					continue
+				var bounds := m.get_aabb()
+				sizes[roundi(bounds.size.y * 100)] = true
+				var tall: bool = v % 5 != 4 and w >= 9.2 and (district == "Pike Street" or kind != "shop")
+				var foot := false
+				var crown := false
+				for point in m.get_faces():
+					var y := point.y - height
+					correct = correct and y > 0.3 and point.z < d * 0.5 + 0.2
+					if y > 0.84:
+						crown = true
+						correct = correct and point.z < -0.19 and point.z > -d * 0.5
+						correct = correct and absf(point.x) >= w * 0.5 - 0.49
+					elif absf(y - 0.77) < 0.002:
+						foot = true
+				correct = correct and tall == crown and foot == tall
+				correct = correct and m.get_faces().size() <= 2280 and m.get_surface_count() == 1
+	_check(correct and sizes.size() >= 5, "Roof fittings sit on the side rim, away from doors, roof lights and chimneys")

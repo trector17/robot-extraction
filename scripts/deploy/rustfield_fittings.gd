@@ -1,6 +1,7 @@
 extends RefCounted
 ## Small permanent fittings, grouped by material into one static mesh per bay.
 
+const Works := preload("res://scripts/deploy/rustfield_worksites.gd")
 const COAL := Color("252827")
 const IRON := Color("605e54")
 const RUST := Color("77452e")
@@ -10,10 +11,14 @@ const CRIMSON := Color("80432c")
 const CONCRETE := Color("665e52")
 
 
-static func build(parent: Node3D, id: String) -> void:
+static func build(parent: Node3D, id: String, rig: Dictionary, strips := PackedVector3Array()) -> void:
 	var g := WorldGen._Geo.new()
 	if id in ["scrap_hills", "crusher_heap"]:
 		_rails(g, id == "crusher_heap")
+		# Road drift can cross the ends of the bed. The safety bars should
+		# follow the gravel, even where the equipment faces a curved road.
+		for material in ["steel", "paint"]:
+			Works.Wear.follow_verge(g.use(material), 0, parent.transform, strips)
 	elif id == "container_port":
 		_strokes(g, -0.4, 1.65, 2.55, AMBER)
 	elif id == "old_foundry":
@@ -28,6 +33,7 @@ static func build(parent: Node3D, id: String) -> void:
 			_boom(g)
 		elif id == "rust_town":
 			_conduits(g)
+	Works.attached(g, id, rig)
 	var mesh := MeshInstance3D.new()
 	mesh.name = "SiteWorks"
 	mesh.set_meta("no_auto_surface", true)
@@ -36,10 +42,10 @@ static func build(parent: Node3D, id: String) -> void:
 	parent.add_child(mesh)
 
 
-# The resolver has checked the entire 9.9 × 5.9 m service bay and its
-# 3.8 m front aisle. Raised details stay inside the bay. Only flush
-# asphalt repairs and grates (<4 cm) extend into the checked aisle.
-static func aprons(world: Node3D, sites: Dictionary) -> Node3D:
+# The resolver has surveyed each bay and its 3.8 m front aisle. Only flush
+# repairs, scuffs and grates (<4 cm) extend into that driving lane. Long
+# service connections require separate clearance against the actual layout.
+static func aprons(world: Node3D, sites: Dictionary, info := {}, layouts := {}) -> Node3D:
 	# A same-frame pack reload can precede the queued removal of the
 	# former layer. Never leave a second set of coincident floor meshes.
 	var previous := world.get_node_or_null("ServiceAprons")
@@ -49,11 +55,11 @@ static func aprons(world: Node3D, sites: Dictionary) -> Node3D:
 	root.name = "ServiceAprons"
 	root.set_meta("draw_lod", false)
 	world.add_child(root)
-	for id in ["rust_town", "pike_street", "vault_works", "redline_row"]:
-		if not sites.has(id):
-			continue
+	var strips: PackedVector3Array = world.get_meta("yard_windrows", PackedVector3Array())
+	for id in sites:
 		var g := WorldGen._Geo.new()
-		_pad(g, id)
+		if id in ["rust_town", "pike_street", "vault_works", "redline_row"]:
+			_pad(g, id)
 		match id:
 			"rust_town":
 				_cable_trench(g)
@@ -63,9 +69,16 @@ static func aprons(world: Node3D, sites: Dictionary) -> Node3D:
 				_bunker(g)
 			"redline_row":
 				_inspection(g)
+		if layouts.has(id):
+			Works.permanent(g, id, sites[id], layouts[id], info, strips)
 		var item := g.commit(root, func(f: String) -> Material: return SurfaceMats.family(f, false), id)
+		if not item:
+			continue
 		item.transform = sites[id].frame
 		item.set_meta("no_auto_surface", true)
+		if id == "container_port":
+			# Flat tyre wear and inset rails never cast a raised silhouette.
+			item.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		item.visibility_range_end = 162.0 if id == "vault_works" else 92.0
 	return root
 
@@ -96,15 +109,15 @@ static func _strokes(g, x: float, z: float, width: float, color: Color) -> void:
 			g.quad(a - 0.13, z + 0.27, a + 0.13, z + 0.36, 0.014, color)
 
 
-static func _drain(g, x: float, z: float, width: float) -> void:
+static func _drain(g, x: float, z: float, width: float, grime := 0.0) -> void:
 	g.use("steel")
-	_box(g, Vector3(x, 0.013, z), Vector3(width, 0.018, 0.33), COAL)
+	_box(g, Vector3(x, 0.013, z), Vector3(width, 0.018, 0.33), COAL.darkened(grime))
 	for side in [-1, 1]:
-		_box(g, Vector3(x, 0.027, z + side * 0.14), Vector3(width, 0.025, 0.035), IRON)
+		_box(g, Vector3(x, 0.027, z + side * 0.14), Vector3(width, 0.025, 0.035), IRON.darkened(grime * 0.43))
 	var count := floori(width / 0.108)
 	for i in count:
 		_box(g, Vector3(x + (i + 0.5) * width / count - width * 0.5, 0.023, z),
-			Vector3(0.032, 0.023, 0.255), RUST if i % 7 == 0 else IRON)
+			Vector3(0.032, 0.023, 0.255), (RUST if i % 7 == 0 else IRON).darkened(grime * (0.31 + 0.082 * (i % 4))))
 
 
 # Stain the concrete itself. No decal surface or transparent draw.
@@ -140,7 +153,7 @@ static func _pad(g, id: String) -> void:
 	if id != "redline_row":
 		_strokes(g, 0.0, 1.49, 2.57, AMBER)
 		if id != "pike_street":
-			_drain(g, 0.0, 2.205, 4.75)
+			_drain(g, 0.0, 2.205, 4.75, 0.61 if id == "vault_works" else 0.0)
 	g.use("concrete")
 	for i in 5:
 		var c := CREAM.lerp(CONCRETE, 0.39 + 0.09 * (i % 3))
@@ -362,13 +375,20 @@ static func _inspection(g) -> void:
 				continue
 			var length := 0.368 - (0.023 if i % 4 == 3 else 0.0)
 			var width := 0.188 - (0.019 if j == 8 else 0.0)
-			g.quad(x, z, x + width, z + length, 0.015, stone)
-			for k in range(g.v.size() - 6, g.v.size()):
+			# Sample the wheel turns in the concrete itself. Subdivide only
+			# where the two narrow arcs need more than one vertex per slab.
+			var parts := 3 if z > 2.976 and (x < 2.49 or (x > 2.726 and x < 4.11)) else 1
+			var start: int = g.v.size()
+			for iz in parts:
+				for ix in parts:
+					g.quad(x + ix * width / parts, z + iz * length / parts,
+						x + (ix + 1) * width / parts, z + (iz + 1) * length / parts, 0.015, stone)
+			for k in range(start, g.v.size()):
 				var p: Vector3 = g.v[k]
 				var fade := smoothstep(4.01, 6.32, p.z)
-				var oil := 1.0 - smoothstep(0.064, 0.294, absf(absf(p.x - 2.997) - 0.823))
 				var age := 0.5 + 0.5 * sin(p.x * 7.9 + p.z * 4.38) * cos(p.z * 9.13)
-				g.c[k] = stone.lerp(CONCRETE, 0.478 + age * 0.26).lerp(Color("5e3d31"), fade).darkened(0.072 * age + 0.23 * oil)
+				var base := stone.lerp(CONCRETE, 0.478 + age * 0.26).lerp(Color("5e3d31"), fade)
+				g.c[k] = _brake_wear(p, base.darkened(0.072 * age))
 	# Splayed curb returns within the reservation, leaving the aisle level.
 	for x in [1.232, 4.667]:
 		for end in [-1.0, 1.0]:
@@ -378,17 +398,6 @@ static func _inspection(g) -> void:
 			g.box(Transform3D(Basis(Vector3.UP, angle), Vector3(x + signf(3.0 - x) * 0.098, 0.056, z + end * 0.757)),
 				Vector3(0.28, 0.116, 0.358), IRON)
 	g.use("steel")
-	for side in [-1.0, 1.0]:
-		var x: float = 2.96 + side * 0.859
-		for j in 24:
-			var z := -2.411 + j * 0.362
-			var wear := 0.51 + 0.42 * sin(7.13 * j + side)
-			if j >= 20 or wear > 0.739:
-				continue
-			for i in 3:
-				var v := z + i * 0.114
-				g.quad(x - 0.107 + wear * 0.061, v, x + 0.096, v + 0.082, 0.018,
-					Color("412f27").lerp(IRON, wear))
 	for z in [-1.747, 2.609]:
 		_box(g, Vector3(2.963, 0.019, z), Vector3(2.981, 0.018, 0.414), COAL)
 		for i in 22:
@@ -406,11 +415,22 @@ static func _inspection(g) -> void:
 	_lid(g, -2.147, 2.735, 1.246, 0.61, IRON)
 
 
+static func _brake_wear(p: Vector3, stone: Color) -> Color:
+	var t := clampf((p.z - 3.595) / 3.026, 0.0, 1.0)
+	var center := 2.953 - t * t * (0.264 + 0.314 * t)
+	var distance := absf(absf(p.x - center) - 0.818)
+	var chips := sin(28.31 * p.z + p.x * 12.513) * cos(10.82 * p.z - p.x * 21.245)
+	var pressure := 1.0 - smoothstep(0.046, 0.265 + 0.061 * chips, distance)
+	var stop := smoothstep(2.556, 3.546, p.z) * (1.0 - smoothstep(4.51, 6.51, p.z))
+	return stone.darkened(pressure * (0.227 + 0.31 * stop) * (0.838 + 0.263 * chips))
+
+
 static func _rails(g, red: bool) -> void:
 	g.use("steel")
 	for side in [-1, 1]:
 		var x: float = side * 1.60
-		_box(g, Vector3(x, 0.04, 1.84), Vector3(0.22, 0.08, 1.99), RUST)
+		var toe := 0.559 if red else 0.845
+		_box(g, Vector3(x, 0.04, (2.835 + toe) * 0.5), Vector3(0.22, 0.08, 2.835 - toe), RUST)
 		for j in 5:
 			_box(g, Vector3(x, 0.085, 1.19 + j * 0.38), Vector3(0.31, 0.067, 0.077), IRON)
 	g.use("paint")

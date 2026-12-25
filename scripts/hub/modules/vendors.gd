@@ -6,8 +6,9 @@ extends Node3D
 ## Tailor (pilot cosmetics), Quartermaster (Red Yard supplies).
 ## Each shop is its own building (walls, roof shape, facade with sign,
 ## display windows and an open shop front) with 2 m alleys between them,
-## fenced off at the back. A gateway, pavers, kerbs, planters with lamps
-## and benches, and a billboard wall at the far end make up the street.
+## fenced off at the back. A gateway, pavers, kerbs, lamps hung on wires
+## between the shops and a brick wall at the far end make up the street. The
+## roadway itself stays empty: nothing stands in the middle of the market.
 ## Rules live in scripts/hub/vendors/vendor_logic.gd and cosmetics.gd.
 ## The broker, exchange, job board, ramen bar and tailor are in-world: walk
 ## up, press E and the camera settles on the counter (scripts/hub/vendors/
@@ -20,7 +21,6 @@ extends Node3D
 ## BACK_X), Z runs across the shop front (centre z = 0). The counter scripts
 ## use the same space, so they don't care where or which way a shop stands.
 
-const Furniture := preload("res://scripts/hub/districts/street_furniture.gd")
 const BrokerCounter := preload("res://scripts/hub/vendors/broker_counter.gd")
 const ScrapScale := preload("res://scripts/hub/vendors/scrap_scale.gd")
 const ContractWall := preload("res://scripts/hub/vendors/contract_wall.gd")
@@ -1135,15 +1135,15 @@ func _build_street() -> void:
 			A.mi(self, A.box_mesh(Vector3(0.7, 0.01, 0.3)), Vector3(gx, 0.033, STREET_Z + s * (WALK_HALF - 0.2)), A.metal(Color(0.15, 0.15, 0.16), 0.5))
 			for b in 5:
 				A.mi(self, A.box_mesh(Vector3(0.03, 0.012, 0.24)), Vector3(gx - 0.24 + b * 0.12, 0.036, STREET_Z + s * (WALK_HALF - 0.2)), A.plain(Color(0.02, 0.02, 0.02), 0.9))
-	# Islands on the centre line, opposite the alleys: planter, lamp, benches, bins.
-	var islands: Array[float] = [28.5, 36.7]
-	for ix in islands:
-		_build_island(Vector3(ix, 0, STREET_Z))
+	# Street lamps on wires strung from shop front to shop front.
+	var lamps: Array[Vector3] = []
+	lamps.append(_hang_lamp(shop_index("exchange"), shop_index("tailor"), 30.0))
+	lamps.append(_hang_lamp(shop_index("board"), shop_index("quartermaster"), 38.2))
 	_build_gateway()
 	_build_end_wall()
 	_build_alleys()
 	# Festoon of coloured bulbs down the street: gate -> lamps -> end wall.
-	var anchors: Array[Vector3] = [Vector3(STREET_X0 + 0.6, 5.5, STREET_Z), Vector3(islands[0], 4.75, STREET_Z), Vector3(islands[1], 4.75, STREET_Z), Vector3(STREET_X1 - 0.1, 4.6, STREET_Z)]
+	var anchors: Array[Vector3] = [Vector3(STREET_X0 + 0.6, 5.5, STREET_Z), lamps[0], lamps[1], Vector3(STREET_X1 - 0.1, 4.6, STREET_Z)]
 	var k := 0
 	for a in anchors.size() - 1:
 		var pts := A.cable(self, anchors[a], anchors[a + 1], 0.45, 0.008, A.rubber(), 10)
@@ -1153,56 +1153,27 @@ func _build_street() -> void:
 			k += 1
 
 
-## A brick planter with shrubs, a double-arm street lamp and benches on
-## both long sides (facing the shops), litter bins at the ends.
-func _build_island(c: Vector3) -> void:
-	var brick := A.brick(Color(0.6, 0.5, 0.45), 1.2)
-	_solid(Vector3(2.2, 0.5, 0.7), c + Vector3(0, 0.25, 0), brick, 0.02, self)
-	A.bbox(self, Vector3(2.3, 0.06, 0.8), c + Vector3(0, 0.52, 0), A.plain(Color(0.5, 0.5, 0.5), 0.7), 0.02)
-	A.mi(self, A.box_mesh(Vector3(2.05, 0.02, 0.55)), c + Vector3(0, 0.54, 0), A.plain(Color(0.12, 0.08, 0.05), 1.0))
-	var garden := MeshInstance3D.new()
-	garden.name = "IslandGarden"
-	garden.mesh = Furniture.island()
-	garden.position = c
-	garden.set_meta("no_auto_surface", true)
-	garden.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(garden)
-	# Lamp: cast base, fluted pole, two arms reaching over the lanes.
+## A pendant lamp in the middle of a wire strung across the street at `x`,
+## from the front of shop `north` to the front of shop `south`. Returns the
+## point the festoon hangs from.
+func _hang_lamp(north: int, south: int, x: float) -> Vector3:
+	var y := 4.45
 	var iron := A.painted(Color(0.1, 0.11, 0.12), 0.4)
-	A.cyl(self, 0.14, 0.4, c + Vector3(0, 0.75, 0), iron, Vector3.ZERO, 12)
-	A.cyl(self, 0.06, 4.1, c + Vector3(0, 2.9, 0), iron, Vector3.ZERO, 10)
-	A.sphere(self, 0.09, c + Vector3(0, 4.97, 0), iron)
-	for s: float in [-1.0, 1.0]:
-		var tip := c + Vector3(0, 4.7, s * 0.95)
-		A.rod(self, c + Vector3(0, 4.5, 0), tip + Vector3(0, 0.05, 0), 0.03, iron)
-		A.rod(self, c + Vector3(0, 4.1, 0), tip + Vector3(0, 0.0, -s * 0.35), 0.018, iron)
-		A.mi(self, A.cyl_mesh(0.06, 0.2, 0.18, 14), tip, iron)
-		A.mi(self, A.cyl_mesh(0.17, 0.17, 0.02, 14), tip + Vector3(0, -0.09, 0), A.glow(Color(1.0, 0.85, 0.6), 2.6))
-	Hub.light(self, c + Vector3(0, 4.3, 0), Color(1.0, 0.82, 0.6), 1.1, 9.0).shadow_enabled = false
-	# Benches: slatted seat and back on cast legs, facing out.
-	var slat := A.wood(Color(0.55, 0.36, 0.22), 0.5, 1.0)
-	for s: float in [-1.0, 1.0]:
-		var bc := c + Vector3(0, 0, s * 0.62)
-		_blocker(Vector3(1.7, 0.45, 0.42), bc + Vector3(0, 0.225, 0))
-		for k in 3:
-			A.bbox(self, Vector3(1.7, 0.035, 0.1), bc + Vector3(0, 0.44, s * (0.13 - k * 0.13)), slat, 0.01)
-		for k in 2:
-			var bb := A.bbox(self, Vector3(1.7, 0.09, 0.03), bc + Vector3(0, 0.62 + k * 0.13, -s * 0.2), slat, 0.008)
-			bb.rotation.x = -s * 0.12
-		for lx: float in [-0.7, 0.7]:
-			A.bbox(self, Vector3(0.06, 0.42, 0.4), bc + Vector3(lx, 0.21, 0), iron, 0.01)
-			A.bbox(self, Vector3(0.06, 0.4, 0.05), bc + Vector3(lx, 0.6, -s * 0.21), iron, 0.01)
-	# Litter bins at both ends.
-	for e: float in [-1.0, 1.0]:
-		var bp := c + Vector3(e * 1.4, 0, 0)
-		_blocker(Vector3(0.44, 0.9, 0.44), bp + Vector3(0, 0.45, 0))
-		A.mi(self, A.open_cyl_mesh(0.22, 0.19, 0.85, 18), bp + Vector3(0, 0.425, 0), A.metal(Color(0.25, 0.38, 0.3), 0.45))
-		A.mi(self, A.torus_mesh(0.2, 0.235), bp + Vector3(0, 0.86, 0), A.metal(Color(0.6, 0.6, 0.6), 0.35))
-		A.mi(self, A.cyl_mesh(0.2, 0.2, 0.02, 18), bp + Vector3(0, 0.7, 0), A.plain(Color(0.05, 0.05, 0.05), 0.9))
+	var a := Vector3(x, y, STREET_Z - STREET_HALF - float(SHOPS[north]["set"]))
+	var b := Vector3(x, y, STREET_Z + STREET_HALF + float(SHOPS[south]["set"]))
+	for e: Vector3 in [a, b]:
+		A.bbox(self, Vector3(0.16, 0.16, 0.05), e, iron, 0.01)
+	A.cable(self, a, b, 0.2, 0.012, iron, 8)
+	var mid := Vector3(x, y - 0.2, (a.z + b.z) / 2)
+	A.rod(self, mid, mid + Vector3(0, -0.16, 0), 0.02, iron)
+	A.mi(self, A.cyl_mesh(0.07, 0.3, 0.2, 16), mid + Vector3(0, -0.26, 0), iron)
+	A.mi(self, A.cyl_mesh(0.26, 0.26, 0.02, 16), mid + Vector3(0, -0.355, 0), A.glow(Color(1.0, 0.85, 0.6), 2.6))
+	Hub.light(self, mid + Vector3(0, -0.6, 0), Color(1.0, 0.82, 0.6), 1.1, 9.0).shadow_enabled = false
+	return Vector3(x, y - 0.2, STREET_Z)
 
 
 ## Gateway over the street mouth: two brick pillars and a lit beam with the
-## row's name (to the plaza) and a "back to the plaza" board (to the street).
+## row's name, facing the plaza.
 func _build_gateway() -> void:
 	var gx := STREET_X0 + 0.6
 	var brick := A.brick(Color(0.5, 0.42, 0.42), 0.9)
@@ -1222,27 +1193,14 @@ func _build_gateway() -> void:
 	var name_l := _board_sign(self, "VENDOR ROW", Vector3(gx - 0.2, 5.0, STREET_Z), Vector3.LEFT, Vector2(5.2, 1.1), HubUI.ACCENT,
 		A.painted(Color(0.06, 0.05, 0.08), 0.4), A.painted(Color(0.3, 0.3, 0.33), 0.35), 90)
 	neon.append(name_l)
-	# Off-centre, so the island lamps on the centre line never hide it.
-	_board_sign(self, "<  SCRAPLINE PLAZA", Vector3(gx + 0.2, 5.0, STREET_Z - 1.9), Vector3.RIGHT, Vector2(2.6, 0.5), Color(0.9, 0.9, 0.85),
-		A.painted(Color(0.06, 0.05, 0.08), 0.4), A.painted(Color(0.3, 0.3, 0.33), 0.35), 48)
 
 
-## Closes the street's east end: a brick wall with a lit billboard, a
-## vending machine and a few crates.
+## Closes the street's east end: a brick wall with a vending machine and
+## a few crates.
 func _build_end_wall() -> void:
 	var wx := STREET_X1 + 0.2
 	_solid(Vector3(0.4, 5.0, 26.0), Vector3(wx, 2.5, STREET_Z), A.brick(Color(0.45, 0.4, 0.4), 0.8), 0.0, self)
 	A.bbox(self, Vector3(0.1, 0.25, 26.0), Vector3(wx - 0.2, 5.0, STREET_Z), A.plain(Color(0.35, 0.35, 0.37), 0.7), 0.02)
-	var steel := A.painted(Color(0.12, 0.12, 0.14), 0.45)
-	# Off the centre line, so the island lamps never stand in front of it.
-	var bz := STREET_Z - 1.0   # clear of the corner shop (its wall hid the left end), still off the lamps
-	var l := _board_sign(self, "SCRAPLINE MARKET\nOPEN LATE  -  NO REFUNDS", Vector3(wx - 0.3, 3.3, bz), Vector3.LEFT, Vector2(3.6, 1.4), Color(1.0, 0.75, 0.35),
-		A.painted(Color(0.1, 0.06, 0.08), 0.4), steel, 72)
-	neon.append(l)
-	for s: float in [-1.0, 1.0]:
-		A.rod(self, Vector3(wx - 0.2, 4.45, bz + s * 1.2), Vector3(wx - 0.9, 4.65, bz + s * 1.2), 0.02, steel)
-		A.mi(self, A.cyl_mesh(0.05, 0.11, 0.16, 12), Vector3(wx - 0.92, 4.6, bz + s * 1.2), steel, Vector3(0, 0, -0.9))
-		A.mi(self, A.cyl_mesh(0.09, 0.09, 0.01, 12), Vector3(wx - 0.98, 4.55, bz + s * 1.2), A.glow(Color(1.0, 0.9, 0.7), 2.5), Vector3(0, 0, -0.9))
 	# Vending machine: glowing front with rows of cans, a slot and a tray.
 	var vp := Vector3(wx - 0.6, 0, STREET_Z + 2.1)
 	_solid(Vector3(0.75, 1.9, 0.95), vp + Vector3(0, 0.95, 0), A.painted(Color(0.6, 0.1, 0.12), 0.35), 0.03, self)

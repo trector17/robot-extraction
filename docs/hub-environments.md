@@ -9,7 +9,7 @@ Start with the four placement checks. For each, keep the same pilot position and
 | Location | What to check | Camera keys |
 | --- | --- | --- |
 | Your Base | The tool case belongs in the bay between the bed and bench. Check the empty board and a board with three posters, plus the reading prompt with upgraded stations. | `base-site`, `base-hud`, `base-inside`, `base-mount`, `base-mountBare` |
-| Lucky Bolt Casino | Trace the three neon strips, all 54 bulbs and the burgundy threshold. The outer crest clears the moving lights. Check the three table signs through the 4 m opening. | `casino-hud`, `casino-bare`, `casino-wide` |
+| Lucky Bolt Casino | Trace the three neon strips, all 54 bulbs and the burgundy threshold. The outer crest clears the moving lights. The 4 m opening stays clear; no titles float over the tables. | `casino-hud`, `casino-bare`, `casino-wide` |
 | Scrapline Plaza | Turn beside the east pipe. Check the clock face, its rear plate and the Neon Strip directions above the western street. | `plaza-obstruction`, `plaza-site`, `plaza-away` |
 | Arcade | Turn away from the cabinet, then repeat against the control shelf and from the stools. Check the scoreboard and power drops. | `arcade-obstruction`, `arcade-site`, `arcade-hud` |
 

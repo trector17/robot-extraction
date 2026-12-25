@@ -200,8 +200,6 @@ func _build() -> void:
 		RobotBuilder.add_rod(self, 0.05, beam_y + 0.2, Vector3(sx, (beam_y + 0.2) / 2, -0.15), Vector3.ZERO, steel)
 	SignKit.on_board(self, Transform3D(Basis(), Vector3(-1.3, beam_y, -0.15)), Vector2(1.9, 0.36), 0.12, "HALL OF FAME",
 		{"font_size": 96, "pixel": 0.004, "color": GOLD, "outline": 8, "name": "Title", "back": true})
-	SignKit.on_board(self, Transform3D(Basis(), Vector3(1.35, beam_y, -0.15)), Vector2(1.7, 0.28), 0.12, "SCRAPLINE'S FINEST",
-		{"font_size": 48, "pixel": 0.003, "color": Color(0.95, 0.9, 0.8), "outline": 5, "name": "Sub"})
 	var l := Hub.light(self, Vector3(0, beam_y - 0.4, 1.6), Color(1.0, 0.85, 0.6), 1.6, 6)
 	l.name = "HallLight"
 	# your records plate under the boards, on the platform front

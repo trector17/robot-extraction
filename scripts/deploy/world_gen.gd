@@ -1957,14 +1957,11 @@ class _Gen:
 		fam = "paint"
 		vcyl(xf(p + Vector3(0, 16.0, 0)), 4.5, 4.5, 0.6, tank.darkened(0.3), 16)
 		gbox(xf(p + Vector3(0, 22.1, 0)), Vector3(0.4, 0.4, 0.4), Color(1.0, 0.1, 0.05))
-		fam = "paint"
-		vbox(xf(p + Vector3(0, 17.5, 4.62)), Vector3(5.2, 1.7, 0.12), Color(0.86, 0.82, 0.7))
-		fam = "steel"
-		for bx in [-1.8, 1.8]:
-			vbox(xf(p + Vector3(bx, 17.5, 4.3)), Vector3(0.2, 0.5, 0.6), Color(0.3, 0.3, 0.3))
-		SignKit.on_board(root, xf(p + Vector3(0, 17.5, 4.62)), Vector2(5.2, 1.7), 0.12, String(d["name"]).to_upper(),
-			{"name": "TowerSign_" + String(d["name"]).replace(" ", "_"), "font_size": 96, "pixel": 0.014, "outline": 6,
-			"color": Color(0.2, 0.18, 0.16), "outline_color": Color(0.85, 0.8, 0.7)})
+		# The district's name, painted straight on the tank, front and back.
+		var words := String(d["name"]).to_upper().replace(" ", "\n")
+		for side in 2:
+			SignKit.on_drum(root, xf(p + Vector3(0, 18.1, 0)) * Transform3D(Basis(Vector3.UP, PI * side), Vector3.ZERO), 4.4, Vector2(6.6, 2.9), words,
+				{"name": "TowerName_%s_%d" % [String(d["name"]).replace(" ", "_"), side], "color": Color(0.17, 0.2, 0.22)})
 		if map_id == "rustfield":
 			Roadside.water_tower(geo(p), p, d["name"])
 		mark_rect(p.x, p.z, 4.0, 4.0, SOLID)

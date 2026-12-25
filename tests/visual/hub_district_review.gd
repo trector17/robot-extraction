@@ -103,7 +103,6 @@ class ReviewHub extends Hub:
 					part.crowd.spawn(part.WALKERS, part.GROUP_CENTERS)
 				_:
 					part.setup(self)
-		modules.pilot_bay.frame.rating_label.hide()
 		_trim_shadows()
 		for cabinet in modules.arcade.all_cabinets:
 			cabinet.viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED

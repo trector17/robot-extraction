@@ -48,7 +48,7 @@ var contents: Array = []
 var _rolled: bool = false
 var _prefilled: bool = false
 var _visual: Node3D
-var _label: Label3D
+var _scan_pip: MeshInstance3D    # Salvage Scanner mark (no text), see scan_reveal()
 var _blinkers: Array[MeshInstance3D] = []
 var _blink_t: float = 0.0
 var _lid: Node3D = null          # hinged lid/door/drawer; opens once searched
@@ -86,7 +86,7 @@ func prefill(drops: Array) -> void:
 	_rolled = true
 	_prefilled = true
 	if is_inside_tree():
-		_refresh_label()
+		_refresh_state()
 
 
 func has_loot() -> bool:
@@ -125,7 +125,7 @@ func complete_search() -> Array:
 	contents.clear()
 	var first := not is_searched
 	is_searched = true
-	_refresh_label()
+	_refresh_state()
 	if first:
 		if not has_meta(RareFanfare.DONE_META):  # C104: wreck bags / dig caches already had theirs
 			RareFanfare.celebrate(drops, self)
@@ -135,18 +135,33 @@ func complete_search() -> Array:
 
 func keep_leftovers(drops: Array) -> void:
 	contents = drops.duplicate(true)
-	_refresh_label()
+	_refresh_state()
 	RaidCleanup.request(self)  # Tyler 12/18: an emptied container leaves the raid
 
 
 ## Gameplay mods (Salvage Scanner): rolls the contents now (same seed, same
-## loot) and shows the best thing inside on the label before searching.
+## loot). A small pip in the best drop's rarity colour floats over it until it
+## is searched, and the search prompt names the find (scan_line). No text over
+## loot (Tyler, Dec 24).
 func scan_reveal() -> void:
 	set_meta("mod_scanned", true)
 	if sealed:
 		return
 	roll_contents()
-	_refresh_label()
+	_refresh_state()
+
+
+## What the Salvage Scanner found, for the search prompt ("" = not scanned).
+func scan_line() -> String:
+	if is_searched or not _rolled or not has_meta("mod_scanned"):
+		return ""
+	var best := best_drop()
+	if best.is_empty():
+		return "empty"
+	var line := Loot.describe_drop(best)
+	if contents.size() > 1:
+		line += " (+%d more)" % (contents.size() - 1)
+	return line
 
 
 ## Best drop inside ({} when empty): highest tier wins.
@@ -184,7 +199,7 @@ func prompt_name() -> String:
 func _ready() -> void:
 	add_to_group(GROUP)
 	_build_visual()
-	_refresh_label()
+	_refresh_state()
 
 
 func _build_visual() -> void:
@@ -223,19 +238,6 @@ func _build_visual() -> void:
 		sb.add_child(cs)
 		add_child(sb)
 
-	_label = Label3D.new()
-	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_label.pixel_size = 0.006
-	_label.font_size = 36
-	_label.outline_size = 8
-	_label.no_depth_test = false
-	_label.position = Vector3(0, h + 0.55, 0)
-	_label.visibility_range_end = SLEEP_M
-	_label.visibility_range_end_margin = SLEEP_FADE
-	_label.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-	add_child(_label)
-	RaidLabel.attach(_label)  # raid text never swells up close
-
 
 ## Every mesh of the model stops drawing at SLEEP_M. The range is set on the
 ## mesh itself, so containers spawned mid-raid (a hauler spill) get it too;
@@ -257,7 +259,8 @@ func set_asleep(on: bool) -> void:
 	set_process(not on and not _blinkers.is_empty())
 
 
-func _refresh_label() -> void:
+## Opens the lid once searched and shows or clears the scan pip.
+func _refresh_state() -> void:
 	if is_searched and _lid and not _opened:
 		_opened = true
 		# Anticipation: the lid jolts as the latch gives (a short pop the
@@ -267,31 +270,30 @@ func _refresh_label() -> void:
 		tw.tween_property(_lid, "rotation", rest_rot - (_lid_open - rest_rot) * 0.04, 0.07).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 		tw.tween_property(_lid, "rotation", _lid_open, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tw.parallel().tween_property(_lid, "position", _lid_rest + _lid_slide, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	if _label == null:
+	_refresh_scan_pip()
+
+
+func _refresh_scan_pip() -> void:
+	var best := best_drop() if scan_line() != "" else {}
+	if best.is_empty():
+		if _scan_pip:
+			_scan_pip.queue_free()
+			_scan_pip = null
 		return
-	if not is_searched:
-		_label.text = display_name
-		_label.modulate = Color(1.0, 0.92, 0.7)
-		if has_meta("mod_scanned") and _rolled:
-			var best := best_drop()
-			var line := "empty"
-			if not best.is_empty():
-				line = Loot.describe_drop(best)
-				if contents.size() > 1:
-					line += " (+%d more)" % (contents.size() - 1)
-			_label.text += "\nSCAN: " + line
-			if not best.is_empty():
-				_label.modulate = Loot.drop_color(best)
-		return
-	if contents.is_empty():
-		_label.text = "%s\n(empty)" % display_name
-		_label.modulate = Color(0.55, 0.55, 0.55)
-		return
-	var lines: Array[String] = [display_name]
-	for d in contents:
-		lines.append(Loot.describe_drop(d))
-	_label.text = "\n".join(lines)
-	_label.modulate = Color(0.7, 0.7, 0.7)
+	if _scan_pip == null:
+		var gem := SphereMesh.new()  # 4 sides, 1 ring: an eight-faced gem
+		gem.radius = 0.07
+		gem.height = 0.2
+		gem.radial_segments = 4
+		gem.rings = 1
+		_scan_pip = MeshInstance3D.new()
+		_scan_pip.name = "ScanPip"
+		_scan_pip.mesh = gem
+		_scan_pip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_scan_pip.position = Vector3(0, size.y + 0.35, 0)
+		_scan_pip.set_meta("no_auto_surface", true)
+		add_child(_scan_pip)
+	_scan_pip.material_override = RobotBuilder.make_mat(Loot.drop_color(best), true, 2.0)
 
 
 func _process(delta: float) -> void:

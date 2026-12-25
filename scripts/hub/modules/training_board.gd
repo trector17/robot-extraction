@@ -46,7 +46,6 @@ func setup(p_hub: Hub) -> void:
 	plate.position = read_pos + Vector3(-1.5, 0, 0)
 	add_child(plate)
 	BayKit.bb(plate, Vector3(1.2, 0.03, 0.7), Vector3(0, 0.015, 0), BayKit.diamond_plate(), Vector3.ZERO, 0.01)
-	BayKit.stencil(plate, Vector3(0, 0.035, 0), "TRAINING  ^", Color(0.45, 0.9, 1.0, 0.85), 48, 0.006, Vector3(-PI / 2, PI, 0))
 	plate_it = HubInteractable.make("Mech bay training", use_plate, 1.1)
 	plate.add_child(plate_it)
 	refresh()

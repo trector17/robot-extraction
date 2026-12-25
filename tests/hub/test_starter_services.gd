@@ -28,7 +28,7 @@ static func run(t: Node, hub: Hub) -> void:
 	if wf:
 		t.check((wf.get("board") as Node3D).global_position.distance_to((ss.get("wanted") as Node3D).global_position) > 4.0, "Wanted board doesn't overlap the Plaza directory board")
 	var signs: Array = ss.get("signs")
-	t.check(signs.size() >= 5, "Pilot Services carries SignKit signs (%d)" % signs.size())
+	t.check(signs.size() >= 4, "Pilot Services carries SignKit signs (%d)" % signs.size())
 	var all_text := ""
 	for l: Label3D in signs:
 		all_text += l.text + "\n"

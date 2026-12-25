@@ -84,8 +84,8 @@ func _run() -> void:
 	await _frames(3)
 	check(is_equal_approx(l.scale.x, 1.0), "hidden label is not touched")
 
-	# Every raid label site hooks it.
-	for f in ["res://scripts/robot/enemy_robot.gd", "res://scripts/deploy/extract_point.gd", "res://scripts/loot/loot_container.gd", "res://scripts/loot/locked_crate.gd", "res://scripts/loot/dig_site.gd", "res://scripts/loot/locked_room.gd", "res://scripts/ai/enemy_drone.gd", "res://scripts/ai/ai_brain.gd", "res://scripts/events/event_fx.gd"]:
+	# Every raid label site hooks it (loot has no floating labels: less_text_test).
+	for f in ["res://scripts/robot/enemy_robot.gd", "res://scripts/deploy/extract_point.gd", "res://scripts/ai/enemy_drone.gd", "res://scripts/ai/ai_brain.gd", "res://scripts/events/event_fx.gd"]:
 		check(FileAccess.get_file_as_string(f).contains("RaidLabel.attach("), "%s attaches RaidLabel" % f.get_file())
 	print("== %d checks, %d failures ==" % [checks, failures])
 	get_tree().quit(1 if failures > 0 else 0)

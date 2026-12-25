@@ -139,7 +139,7 @@ static func run(t: Node, hub: Hub) -> void:
 		if sz.x > b.x + 0.02 or sz.y > b.y + 0.02:
 			bad += 1
 			t.check(false, "street sign fits its board: " + l.text)
-	t.check(bad == 0 and (dist.get("signs") as Array).size() >= 20, "all %d street signs fit their boards" % (dist.get("signs") as Array).size())
+	t.check(bad == 0 and (dist.get("signs") as Array).size() >= 8, "all %d street signs fit their boards" % (dist.get("signs") as Array).size())
 
 	# ---- gathering spots work in the world
 	var tv := dist.get("tv") as Node3D

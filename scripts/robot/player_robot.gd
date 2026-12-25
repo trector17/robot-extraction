@@ -754,7 +754,7 @@ func _handle_interact(delta: float) -> void:
 		return
 	if pickup:
 		var pid := String(pickup.get("part_id"))
-		prompt_text = "[E] Pick up %s" % PartDB.part_name(pid)
+		prompt_text = "Press [E] to pick up %s (%s)" % [PartDB.part_name(pid), A11y.tier_tag(Loot.part_tier(pid))]
 		if not can_stow_part(pid):
 			prompt_text = "No room for %s (%s). [Tab] Inventory" % [PartDB.part_name(pid), cargo_cells_text()]
 		elif Input.is_action_just_pressed("interact"):
@@ -771,7 +771,7 @@ func _handle_interact(delta: float) -> void:
 	if loot_hud != null:
 		strip_progress = 0.0
 		var n_in := wreck_node.salvage.size() + wreck_node.stash.size()  # Tyler 12/18: stashed loot counts
-		prompt_text = "[E] Loot %s (%d %s%s)" % [wreck_node.display_name, n_in, "part" if wreck_node.stash.is_empty() else "item", "" if n_in == 1 else "s"]
+		prompt_text = "Press [E] to search %s (%d %s%s)" % [_wreck_name(wreck_node), n_in, "part" if wreck_node.stash.is_empty() else "item", "" if n_in == 1 else "s"]
 		if Input.is_action_just_pressed("interact") and can_act():
 			loot_hud.call("open_loot", wreck_node)
 		return
@@ -795,6 +795,11 @@ func _handle_interact(delta: float) -> void:
 	else:
 		strip_progress = 0.0
 		prompt_text = "Hold [E] to strip %s (%d part%s left)" % [PartDB.part_name(next_id), wreck_node.salvage.size(), "" if wreck_node.salvage.size() == 1 else "s"]
+
+
+## What the prompt calls a wreck: "Brute wreck", or your own lost bot.
+static func _wreck_name(w: Robot) -> String:
+	return "your lost bot" if w.is_in_group(WreckRecovery.GROUP) else "%s wreck" % w.display_name
 
 
 func _nearest_wreck_with_salvage() -> Robot:

@@ -233,7 +233,7 @@ func refresh_shelf() -> void:
 		var c := HubClickable.make(shelf_root, Vector3(0.75, 0.55, 0.55), slot_pos(i) + Vector3(0, 0.22, 0), tip, _on_crate_click.bind(i))
 		c.payload = i
 		crate_clicks.append(c)
-	vault_label.text = "YOUR VAULT CRATES  %d / %d" % [LootVault.vault.size(), LootVault.vault_slots] if not LootVault.vault.is_empty() else "NO CRATES IN YOUR VAULT\nhaul some back from a run"
+	vault_label.text = "YOUR VAULT CRATES  %d / %d" % [LootVault.vault.size(), LootVault.vault_slots] if not LootVault.vault.is_empty() else ""
 	_refresh_overflow()
 
 

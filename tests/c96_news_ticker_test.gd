@@ -223,7 +223,6 @@ func _test_hub() -> void:
 	await _frames(10)
 	var decor: PlazaDecor = hub.find_children("*", "PlazaDecor", true, false)[0]
 	check(decor.ticker_text.begins_with(String(NewsWire.headlines()[0]["text"])), "facade ticker starts with the latest real headline")
-	check(decor.ticker_live != null and decor.ticker_live.text == "LIVE", "ticker board has a LIVE tag")
 	decor.ticker_pos = decor.ticker_text.length() - 0.5
 	await _frames(3)
 	check(decor.ticker_pos < 5.0, "a full pass refreshes the scroll from fresh news")

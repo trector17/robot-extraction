@@ -6,9 +6,6 @@ extends Node3D
 ##     (one row per event: window on the hub clock, venue, what it offers, a
 ##     live lamp and a real-time countdown), a Fight Night poster on its post
 ##     and a PA horn on top
-##   - a sandwich board outside each venue while its event is still to come
-##     today or running (Ring gate, Gearhead's, the Quartermaster, the Lucky
-##     Bolt door)
 ##   - PA calls when an event is about to start and when it opens
 ##   - Fight Night packs the Ring stands (arena.set_packed); a flash sale
 ##     re-prices Gearhead's shelf tags (broker.refresh_prices) and an open
@@ -28,21 +25,11 @@ const POLL := 1.0
 const SOON_SECS := 150.0          # PA "starting soon" call (one hub hour at the default clock)
 const PA_SECONDS := 7.0
 
-## Sandwich boards outside the venues: event id -> [position, yaw]. They
-## follow the venues out to the end of their streets (Hub.ZONES / MODULE_SHIFT).
-const STANDS := {
-	"fight_night": [Vector3(-4.6, 0, -81.8), 0.0],        # Ring forecourt, by the gate
-	"gearhead_sale": [Vector3(75.4, 0, -19.6), -1.15],    # Vendor Row, outside Gearhead's
-	"qm_sale": [Vector3(92.0, 0, -15.8), -1.95],          # Vendor Row, outside the Quartermaster
-	"happy_hour": [Vector3(-72.7, 0, -9.4), PI / 2],      # casino forecourt, by the Lucky Bolt door
-}
-
 var hub: Hub
 var board: Node3D
 var clock_label: Label3D
 var title_label: Label3D
 var rows: Array = []              # [{root, swatch, lamp, label}]
-var stands: Dictionary = {}       # event id -> {root, label, strip}
 var horn: Node3D
 var live_ids: Array = []          # event ids running at the last poll
 var said: Array[String] = []      # PA lines spoken this visit (tests)
@@ -55,13 +42,11 @@ func setup(p_hub: Hub) -> void:
 	hub = p_hub
 	name = "EventBoard"
 	_build_board()
-	for id in STANDS:
-		_build_stand(String(id))
 	refresh()
 	_register_obstacles.call_deferred()
 
 
-## Crowd walkers (built by later modules) steer round the board and stands.
+## Crowd walkers (built by later modules) steer round the board.
 func _register_obstacles() -> void:
 	var crowds: Array = []
 	var pl := hub.module("plaza_life") if hub else null
@@ -72,8 +57,6 @@ func _register_obstacles() -> void:
 		crowds.append_array(dist.get("crowds"))
 	for crowd in crowds:
 		crowd.add_obstacle(board.global_position, BOARD_W / 2 + 0.4)
-		for id in stands:
-			crowd.add_obstacle((stands[id]["root"] as Node3D).global_position, 0.7)
 
 
 func _process(delta: float) -> void:
@@ -84,14 +67,13 @@ func _process(delta: float) -> void:
 	refresh()
 
 
-## Re-reads the schedule: board text, stands, venue effects, PA calls.
+## Re-reads the schedule: board text, venue effects, PA calls.
 func refresh(t: float = -1.0) -> void:
 	if t < 0.0:
 		t = HubEvents.now()
 	var on := HubEvents.enabled
 	board.visible = on
 	_update_board(t)
-	_update_stands(t)
 	var now_live: Array = []
 	for ev in HubEvents.active(t):
 		now_live.append(String(ev["id"]))
@@ -283,89 +265,6 @@ func _update_board(t: float) -> void:
 			fs = mini(fs, l.font_size)
 	for r in rows:
 		(r["label"] as Label3D).font_size = mini(fs, (r["label"] as Label3D).font_size)
-
-
-# ---------------------------------------------------------------- stands
-## A wooden sandwich board with a chalk face on both sides and a lamp strip.
-func _build_stand(id: String) -> void:
-	var root := Node3D.new()
-	root.name = "EventStand_" + id
-	root.position = STANDS[id][0]
-	root.rotation.y = float(STANDS[id][1])
-	add_child(root)
-	var wood := BayKit.painted(Color(0.4, 0.26, 0.15), 0.8)
-	var chalk := BayKit.painted(Color(0.07, 0.09, 0.08), 0.95)
-	var col := HubEvents.color(id)
-	var tilt := 0.24
-	var label: Label3D
-	for side in [1.0, -1.0]:
-		var panel := Node3D.new()
-		panel.position = Vector3(0, 1.08, 0)
-		panel.rotation = Vector3(-tilt, 0.0 if side > 0 else PI, 0)  # bottoms splay out
-		root.add_child(panel)
-		# Hanging from the hinge: the panel's centre is 0.52 m down its face.
-		BayKit.bx(panel, Vector3(0.7, 1.04, 0.025), Vector3(0, -0.53, 0), chalk)
-		for x in [-0.36, 0.36]:
-			BayKit.bb(panel, Vector3(0.05, 1.1, 0.05), Vector3(x, -0.55, 0), wood, Vector3.ZERO, 0.01)
-		for y in [-0.02, -1.06]:
-			BayKit.bb(panel, Vector3(0.77, 0.05, 0.05), Vector3(0, y, 0), wood, Vector3.ZERO, 0.01)
-		BayKit.bx(panel, Vector3(0.6, 0.12, 0.01), Vector3(0, -0.14, 0.02), BayKit.painted(col.darkened(0.2), 0.5))
-		var head := SignKit.on_board(panel, Transform3D(Basis(), Vector3(0, -0.14, 0.0)), Vector2(0.58, 0.11), 0.04, String(HubEvents.def(id).get("title", id)),
-			{"font_size": 64, "pixel": 0.002, "color": Color(1, 1, 1), "outline": 4, "name": "StandHead"})
-		head.set_meta("event", id)
-		var l := SignKit.on_board(panel, Transform3D(Basis(), Vector3(0, -0.6, 0.0)), Vector2(0.62, 0.72), 0.025, " ",
-			{"font_size": 48, "pixel": 0.002, "color": col.lerp(Color.WHITE, 0.4), "outline": 3, "name": "StandText"})
-		if side > 0:
-			label = l
-		else:
-			label.set_meta("twin", l)
-	# Hinge rod, a lamp strip over the front face, and a stop chain.
-	BayKit.mi(root, BayKit.cyl(0.02, 0.02, 0.8, 8), Vector3(0, 1.08, 0), BayKit.steel(), Vector3(0, 0, PI / 2))
-	var strip := BayKit.bx(root, Vector3(0.6, 0.03, 0.03), Vector3(0, 1.12, 0.03), BayKit.glow(col, 0.5))
-	BayKit.cable(root, Vector3(-0.3, 0.45, 0.14), Vector3(-0.3, 0.45, -0.14), 0.05, 0.006, BayKit.steel())
-	stands[id] = {"root": root, "label": label, "strip": strip}
-
-
-func _update_stands(t: float) -> void:
-	var d := HubEvents.day_index(t)
-	for id in stands:
-		var s: Dictionary = stands[id]
-		var ev: Dictionary = {}
-		for e in HubEvents.schedule(d):
-			if String(e["id"]) == id and HubEvents.secs_left(e, t) > 0.0:
-				ev = e
-				break
-		var root: Node3D = s["root"]
-		root.visible = HubEvents.enabled and not ev.is_empty()
-		if not root.visible:
-			continue
-		var live := HubEvents.secs_to_start(ev, t) <= 0.0
-		var txt := ""
-		if live:
-			txt = "ON NOW\n%s LEFT\n%s" % [HubEvents.mmss(HubEvents.secs_left(ev, t)), _wrap(HubEvents.blurb(ev))]
-		else:
-			txt = "TODAY %s\nOPENS IN %s\n%s" % [HubEvents.window_text(ev), HubEvents.mmss(HubEvents.secs_to_start(ev, t)), _wrap(HubEvents.blurb(ev))]
-		var l: Label3D = s["label"]
-		_set_text(l, txt)
-		if l.has_meta("twin"):
-			_set_text(l.get_meta("twin"), txt)
-		var col := HubEvents.color(String(id))
-		(s["strip"] as MeshInstance3D).material_override = BayKit.glow(col, 3.0 if live else 0.4)
-
-
-## Breaks a blurb into short chalk lines (about 18 characters).
-static func _wrap(s: String, width: int = 18) -> String:
-	var out: Array[String] = []
-	var line := ""
-	for w in s.split(" "):
-		if line != "" and line.length() + 1 + w.length() > width:
-			out.append(line)
-			line = w
-		else:
-			line = w if line == "" else line + " " + w
-	if line != "":
-		out.append(line)
-	return "\n".join(out)
 
 
 # ------------------------------------------------------------------ text

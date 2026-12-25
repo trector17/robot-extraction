@@ -591,12 +591,9 @@ func _test_movement_and_loot() -> void:
 	await _physics(1)
 	check(scan.sensor_mult() < 1.0, "Salvage Scanner costs minimap scanner range (%.2f)" % scan.sensor_mult())
 	var n := ModFx.scan_containers(scan)
-	var lbl: Label3D = null
-	for ch in c_near.get_children():
-		if ch is Label3D:
-			lbl = ch
 	check(n == 1 and c_near.has_meta("mod_scanned") and not c_far.has_meta("mod_scanned"), "the scanner reveals containers within 25 m only")
-	check(lbl != null and lbl.text.contains("SCAN:"), "a scanned container shows its best loot on the label (%s)" % (lbl.text.replace("\n", " | ") if lbl else "no label"))
+	check(c_near.scan_line() != "" and c_far.scan_line() == "", "a scanned container names its best loot for the [E] prompt (%s)" % c_near.scan_line())
+	check(c_near.find_children("*", "Label3D", true, false).all(func(l: Label3D) -> bool: return l.billboard == BaseMaterial3D.BILLBOARD_DISABLED), "and no text floats over it")
 	check(not c_near.is_searched, "scanning doesn't search the container")
 	check(ModFx.scan_containers(pl2) == 0, "no scanner: nothing revealed")
 	var got := c_near.complete_search()

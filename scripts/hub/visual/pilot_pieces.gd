@@ -109,11 +109,14 @@ static func spec(profile: Dictionary) -> Dictionary:
 	}
 
 
-static func piece_list(profile: Dictionary) -> Array[String]:
+## `bust` leaves out the trousers, boots and gloves (a head-and-torso display
+## never shows them), which keeps a rack of busts light.
+static func piece_list(profile: Dictionary, bust: bool = false) -> Array[String]:
 	var s := spec(profile)
 	var out: Array[String] = ["base"]
 	out.append(String(s["top"]))
-	out.append_array(["trousers_cargo", "boots_laced", "gloves_fingerless"])
+	if not bust:
+		out.append_array(["trousers_cargo", "boots_laced", "gloves_fingerless"])
 	if s["hair"]:
 		out.append("hair_swept")
 	if s["headset"]:
@@ -126,7 +129,7 @@ static func piece_list(profile: Dictionary) -> Array[String]:
 ## colours and body width from the profile. Safe to call again after the
 ## profile changes. Returns false (and leaves the figure alone) if a piece
 ## cannot be loaded.
-static func dress(figure: Node3D, profile: Dictionary) -> bool:
+static func dress(figure: Node3D, profile: Dictionary, bust: bool = false) -> bool:
 	if not available():
 		return false
 	var originals: Array[MeshInstance3D] = []
@@ -135,7 +138,7 @@ static func dress(figure: Node3D, profile: Dictionary) -> bool:
 			originals.append(part)
 	if originals.is_empty():
 		return false
-	var ids := piece_list(profile)
+	var ids := piece_list(profile, bust)
 	var width: float = float(spec(profile)["width"])
 	# Load everything first so a missing file changes nothing.
 	var loaded := {}
@@ -212,4 +215,32 @@ static func make_figure(profile: Dictionary, level: int = 0) -> Node3D:
 		if player.has_animation(&"At_Rest"):
 			player.get_animation(&"At_Rest").loop_mode = Animation.LOOP_LINEAR
 			player.play(&"At_Rest")
+	return figure
+
+
+## A still head-and-torso display figure for a shelf: fewer pieces, one
+## detail level (use 1 or 2), no running animation, the legs shrunk away at the
+## hips. Null if the pieces are missing.
+static func make_bust(profile: Dictionary, level: int = 1) -> Node3D:
+	if not available():
+		return null
+	var scene := load("res://art/hub/pilot%s.glb" % SUFFIXES[level]) as PackedScene
+	if scene == null:
+		return null
+	var figure := scene.instantiate() as Node3D
+	if figure == null or not dress(figure, profile, true):
+		if figure:
+			figure.free()
+		return null
+	for player: AnimationPlayer in figure.find_children("*", "AnimationPlayer", true, false):
+		player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+		if player.has_animation(&"At_Rest"):
+			player.play(&"At_Rest")
+			player.seek(0.0, true)
+		player.active = false
+	for rig: Skeleton3D in figure.find_children("*", "Skeleton3D", true, false):
+		for bone in ["Thigh.R", "Thigh.L"]:
+			var id := rig.find_bone(bone)
+			if id >= 0:
+				rig.set_bone_pose_scale(id, Vector3.ONE * 0.001)
 	return figure

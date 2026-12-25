@@ -83,7 +83,14 @@ static func run(t: Node, hub: Hub) -> void:
 	t.check(hub.is_focused() and hub.focus_owner == pod and pod.state == "seat", "E at a free pod starts the sit-down")
 	t.check(pod.figure != null and pod.status_label.text == "IN USE", "your pilot takes the seat and the pod shows IN USE")
 	t.check(reqs.is_empty(), "no scene request before the link")
+	var worn := pod.figure.find_children("*", "MeshInstance3D", true, false).filter(func(m: Node) -> bool: return m.has_meta("pilot_piece") and int(m.get_meta("pilot_level", -1)) == 0)
+	t.check(worn.size() >= 7 and pod._motion != null, "the pilot in the pod is the assembled pilot (%d pieces)" % worn.size())
 	t.check(await _wait(t, func() -> bool: return pod.state == "push"), "hood lowers, then the camera pushes in")
+	var rig := pod.figure.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	var knee := rig.get_bone_global_pose(rig.find_bone("Shin.L")).origin
+	var seat_hip := rig.get_bone_global_pose(rig.find_bone("Thigh.L")).origin
+	t.check(knee.z > seat_hip.z + 0.1 or knee.z < seat_hip.z - 0.1, "the seated legs are bent out of the standing pose")
+	t.check(await _wait(t, func() -> bool: return pod._motion != null and pod._motion.sit > 0.99), "the pilot has settled into the chair")
 	t.check(pod.hood.rotation.x < 0.2, "hood visor is down over the pilot")
 	t.check(await _wait(t, func() -> bool: return reqs.has("garage")), "the link opens the mech bay (garage request through the hook)")
 	t.check(int(HubState.stats.get("bay_pod_links", 0)) >= 1, "pod link counted")

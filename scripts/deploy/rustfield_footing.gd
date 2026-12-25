@@ -7,11 +7,12 @@ extends RefCounted
 ## One rise per metre, read off the triangles the dressing really drew, gives
 ## both the collision (a trimesh over the ridges alone, on top of the ground's)
 ## and the height every placement asks for (TerrainRelief.height_at), so loot,
-## spawns and clutter stand on a ridge too. At this spacing a broken face
-## under a metre high reads as a bank a robot can climb; taller rock blocks.
+## spawns and clutter stand on a ridge too.
 
 const TerrainFamilies := ["rock", "dirt"]   # sheets and rails lying on a hill stay soft
 const REACH := 2.6      # anything drawn higher than this over the ground is overhead
+const PROUD := 0.1      # how far a drawn edge may stand over the solid bank
+const WIDEN := 3        # metres a sheer face is spread over, to each side
 const LEAST := 0.05     # flatter than this, the ground's own collider does
 
 
@@ -41,8 +42,16 @@ static func raise(g, seen: Dictionary) -> void:
 			var v := _vertices(g.chunks[k]["geo"], fam)
 			for i in range(int((seen.get(k, {}) as Dictionary).get(fam, 0)), v.size(), 3):
 				_raster(g, rise, n, v[i], v[i + 1], v[i + 2])
+	_bank(g, rise, n)
 	g.info["relief"]["rise"] = rise
 	g.info["relief"]["rise_n"] = n
+	for k in g.chunks:
+		for fam in TerrainFamilies:
+			var v := _vertices(g.chunks[k]["geo"], fam)
+			for i in range(int((seen.get(k, {}) as Dictionary).get(fam, 0)), v.size()):
+				var over: float = v[i].y - g.ground_y(v[i])
+				if over > PROUD and over < REACH:
+					v[i].y -= (over - PROUD) * 0.8
 
 
 static func _raster(g, rise: PackedFloat32Array, n: int, a: Vector3, b: Vector3, c: Vector3) -> void:
@@ -73,6 +82,38 @@ static func _raster(g, rise: PackedFloat32Array, n: int, a: Vector3, b: Vector3,
 				rise[i] = up
 
 
+## Robots cannot step up, so a sheer ledge would stop them halfway up a hill.
+## Averaging over a robot's width turns every face into a bank it can climb,
+## and raise() then wears the drawn edge down to it. Ground outside the hills
+## keeps its height.
+static func _bank(g, rise: PackedFloat32Array, n: int) -> void:
+	var near := {}
+	for iz in range(WIDEN + 1, n - WIDEN - 1):
+		for ix in range(WIDEN + 1, n - WIDEN - 1):
+			if rise[iz * n + ix] <= 0.0:
+				continue
+			if g.cell(ix - g.half, iz - g.half) != WorldGen.SLOPE:
+				rise[iz * n + ix] = 0.0
+				continue
+			for z in range(iz - WIDEN, iz + WIDEN + 1):
+				for x in range(ix - WIDEN, ix + WIDEN + 1):
+					near[z * n + x] = true
+	var cells := PackedInt32Array()
+	for i: int in near:
+		if g.cell(i % n - g.half, i / n - g.half) == WorldGen.SLOPE:
+			cells.append(i)
+	for step in WIDEN:
+		var last := rise.duplicate()
+		for i in cells:
+			var sum := last[i]
+			for j: int in [i - 1, i + 1, i - n, i + n, i - n - 1, i - n + 1, i + n - 1, i + n + 1]:
+				sum += last[j]
+			rise[i] = sum / 9.0
+	for i in cells:   # the rim lies flush
+		if rise[i] < LEAST:
+			rise[i] = 0.0
+
+
 ## The trimesh over every square metre a ridge covers. Its rim lies flush on
 ## the ground.
 static func collide(g, body: StaticBody3D) -> void:
@@ -86,7 +127,7 @@ static func collide(g, body: StaticBody3D) -> void:
 			for iz in range(tz, mini(tz + tile, n - 1)):
 				for ix in range(tx, mini(tx + tile, n - 1)):
 					var i := iz * n + ix
-					if maxf(maxf(rise[i], rise[i + 1]), maxf(rise[i + n], rise[i + n + 1])) < LEAST:
+					if maxf(maxf(rise[i], rise[i + 1]), maxf(rise[i + n], rise[i + n + 1])) <= 0.0:
 						continue
 					var p00 := _top(g, ix, iz)
 					var p10 := _top(g, ix + 1, iz)

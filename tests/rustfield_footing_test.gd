@@ -69,7 +69,7 @@ func _ridges() -> void:
 	var tall := 0
 	var soft := 0
 	for i in range(0, n * n, 3):
-		if rise[i] < 0.4:
+		if rise[i] < 0.25:
 			continue
 		var p := Vector3(i % n - (n - 1) / 2.0, 0, i / n - (n - 1) / 2.0)
 		if _cell(p) != WorldGen.SLOPE:
@@ -80,7 +80,7 @@ func _ridges() -> void:
 		# A boulder or a mast base may stand on the ridge.
 		if hit.is_empty() or (hit.position as Vector3).y < p.y - 0.06:
 			soft += 1
-	_check(tall > 1000, "sampled %d points on ridges over 0.4 m" % tall)
+	_check(tall > 1000, "sampled %d points on ridges" % tall)
 	_check(soft == 0, "%d ridge points let a robot sink in" % soft)
 
 
@@ -97,6 +97,12 @@ func _climb() -> void:
 		var p := Vector3(i % n - (n - 1) / 2.0, 0, i / n - (n - 1) / 2.0)
 		land[i] = TerrainRelief.base_height(rel, p)
 		open[i] = _cell(p)
+	var steep := 0
+	for i in range(n, n * (n - 1)):
+		for j: int in [i - 1, i + 1, i - n, i + n]:
+			if open[i] == WorldGen.SLOPE and open[j] == WorldGen.SLOPE and rise[i] + rise[j] > 0.0:
+				steep += 1 if absf(land[j] - land[i]) < 0.7 and land[j] + rise[j] - land[i] - rise[i] > 1.0 else 0
+	_check(steep < 60, "%d ledges too steep to climb" % steep)
 	var counts := []
 	for k in [0.0, 1.0]:
 		var seen := PackedByteArray()

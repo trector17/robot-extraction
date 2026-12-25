@@ -51,13 +51,14 @@ static func plan(half: float, cell: Callable, spawn: Vector3, paved: Callable) -
 	var tufts := {}
 	for i in int(half * half / 17):
 		var p := Vector3(rng.randf_range(-half, half), 0, rng.randf_range(-half, half))
-		if p.distance_squared_to(spawn) < 145 or cell.call(p.x, p.z) != 0:
+		# Once per clump, wide enough for its farthest tuft: this lookup is the slow part.
+		if p.distance_squared_to(spawn) < 145 or cell.call(p.x, p.z) != 0 or near_paved(paved, p, 7.0):
 			continue
 		for j in rng.randi_range(4, 12):
 			var at := p + Vector3(rng.randfn(0, 1.6), 0, rng.randfn(0, 0.66))
 			var s := rng.randf_range(0.38, 1.65)
 			var turn := rng.randf() * TAU
-			if cell.call(at.x, at.z) != 0 or at.distance_squared_to(spawn) < 110 or near_paved(paved, at, 4.5):
+			if cell.call(at.x, at.z) != 0 or at.distance_squared_to(spawn) < 110:
 				continue
 			_put(tufts, "tuft", Transform3D(Basis(Vector3.UP, turn).scaled(Vector3.ONE * s), at))
 	_cracks(tufts, half, cell, spawn, paved)

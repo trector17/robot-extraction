@@ -24,8 +24,9 @@ Pick **Career** to start with 750 credits or **Free Play** to experiment with a 
 
 ## What's new in the latest build
 
-Every playtest build has player-facing notes with screenshots in [docs/release-notes/](docs/release-notes/). The most recent (Dec 24):
+Every playtest build has player-facing notes with screenshots in [docs/release-notes/](docs/release-notes/). The most recent (Dec 25):
 
+- **Dec 25: everything so far** ([notes](docs/release-notes/2026-12-25/NOTES.md)): your pilot is built from new pieces (new body, jacket or hoodie, trousers, boots, gloves, swept hair, visor headset, Slim and Broad widths), hub streets and rooms have more detail, Rustfield is weathered (Pike Street, Scrap Hills, river crossings, 45 routes), raid enemies have real heads, and raid fights run smoother.
 - **Wire board in the Plaza** ([notes](docs/release-notes/2026-12-24c/NOTES.md)): read today's Scrapline Wire again any time at the board on the Plaza notice wall. A lamp shows unread (amber) or read (green).
 - **Pilot body when sitting and talking, and solid Rustfield props** ([notes](docs/release-notes/2026-12-24b/NOTES.md)): your pilot keeps the new body on benches, in the link rig and in conversations, and the forklift, containers and other big props now block you, bots and shots.
 - **New pilot body** ([notes](docs/release-notes/2026-12-24/NOTES.md)): your own pilot in the hub now wears the detailed pilot model (skin, jacket and hair colour carry over; most other creator options do not show on it yet).
@@ -35,9 +36,11 @@ Every playtest build has player-facing notes with screenshots in [docs/release-n
 - **Lag fixes** ([notes](docs/release-notes/2026-12-23b/NOTES.md)): faster hub load, the Pilot Bay culls what you can't see, and the raid HUD and minimap only redraw when something changes.
 - **New part models** ([notes](docs/release-notes/2026-12-23/NOTES.md)): all 240 catalog parts are real 3D models, plus weapon effects (pierce, chain, shred, EMP), robot fixes and a 50-bot cap on the big maps.
 
-![The flashlight at night](docs/release-notes/2026-12-23e/flashlight-on.jpg)
+![Plaza street detail](docs/release-notes/2026-12-25/plaza-street.jpg)
 
-![Pilots and a mechanic in the Plaza](docs/release-notes/2026-12-23c/plaza-pilots.jpg)
+![Your pilot in the Plaza](docs/release-notes/2026-12-25/pilot-jacket.jpg)
+
+![Pike Street in Rustfield](docs/release-notes/2026-12-25/pike-street.jpg)
 
 ## First steps
 

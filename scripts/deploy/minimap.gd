@@ -269,7 +269,7 @@ static func _xz(v: Vector3) -> Vector2:
 
 func _player() -> Node3D:
 	var p: Variant = _wget("player", null)
-	if p is Node3D and is_instance_valid(p):
+	if is_instance_valid(p) and p is Node3D:
 		return p
 	return null
 
@@ -292,23 +292,25 @@ func _player_yaw() -> float:
 func _scanner_mult() -> float:
 	var sm := 1.0
 	var w: Variant = _wget("weather", null)
-	if w is Object and is_instance_valid(w):
+	if is_instance_valid(w) and w is Object:
 		var m: Variant = w.get("scanner_mult")
 		if m != null:
 			sm = clampf(float(m), 0.05, 3.0)
 	var ev: Variant = _wget("events", null)  # events: magnetic storms jam the scanner
-	if ev is Object and is_instance_valid(ev) and ev.has_method("scanner_mult_at"):
+	if is_instance_valid(ev) and ev is Object and ev.has_method("scanner_mult_at"):
 		sm = clampf(sm * float(ev.scanner_mult_at(_player_pos())), 0.05, 3.0)
 	# Robot builder: head/chassis scanner tradeoffs (and a destroyed head).
 	var me: Variant = _player()
-	if me is Object and is_instance_valid(me) and (me as Object).has_method("sensor_mult"):
+	if is_instance_valid(me) and me is Object and (me as Object).has_method("sensor_mult"):
 		sm = clampf(sm * float(me.sensor_mult()), 0.05, 4.0)
 	return sm * Perks.mult("scanner_range")  # progression: Long Scanner
 
 
 ## Position of a node on the ground plane, or null if it cannot be used.
 static func _node_xz(n: Variant) -> Variant:
-	if not (n is Node3D) or not is_instance_valid(n) or (n as Node).is_queued_for_deletion():
+	# Check validity first: `is` on a freed instance is itself an error, and the
+	# minimap holds pickup nodes in a cache that can outlive them.
+	if not is_instance_valid(n) or not (n is Node3D) or (n as Node).is_queued_for_deletion():
 		return null
 	var n3 := n as Node3D
 	return _xz(n3.global_position) if n3.is_inside_tree() else _xz(n3.position)
@@ -839,7 +841,7 @@ const C_HOT := Color(1.0, 0.42, 0.12)
 ## The live HOT ZONE ({"pos": Vector2, "radius": m}) or {} while cold.
 func hot_zone_area() -> Dictionary:
 	var d: Variant = _wget("director", null)
-	if d is Object and is_instance_valid(d) and (d as Object).has_method("hot_zone_area"):
+	if is_instance_valid(d) and d is Object and (d as Object).has_method("hot_zone_area"):
 		var a: Variant = d.call("hot_zone_area")
 		if a is Dictionary:
 			return a
@@ -875,7 +877,7 @@ func _draw_hot_zone(c: CanvasItem, to_screen: Callable, ppm: float, clip: Rect2,
 # events: raid event markers (scripts/events/raid_events.gd draws them)
 func _draw_events(c: CanvasItem, to_screen: Callable, ppm: float, clip: Rect2, full: bool) -> void:
 	var ev: Variant = _wget("events", null)
-	if ev is Object and is_instance_valid(ev) and ev.has_method("draw_minimap"):
+	if is_instance_valid(ev) and ev is Object and ev.has_method("draw_minimap"):
 		ev.draw_minimap(c, to_screen, ppm, clip, full)
 
 
@@ -1032,7 +1034,7 @@ func _draw_full(c: Control) -> void:
 	_text(c, Vector2(x, y + 12), "CONDITIONS", 15, C_CYAN)
 	y += 24.0
 	var w: Variant = _wget("weather", null)
-	if w is Object and is_instance_valid(w):
+	if is_instance_valid(w) and w is Object:
 		var wname: Variant = w.get("display_name")
 		_text(c, Vector2(x, y + 12), "Weather: %s" % (String(wname) if wname != null else "?"), 13, Color(0.9, 0.95, 0.95))
 		y += 20.0
@@ -1045,7 +1047,7 @@ func _draw_full(c: Control) -> void:
 		Color(1.0, 0.6, 0.3) if sm < 0.7 else Color(0.9, 0.95, 0.95))
 	y += 20.0
 	var d: Variant = _wget("director", null)
-	if d is Object and is_instance_valid(d):
+	if is_instance_valid(d) and d is Object:
 		var al: Variant = d.get("alert")
 		if al != null:
 			var a := float(al)

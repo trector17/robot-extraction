@@ -43,6 +43,7 @@ func _city(id: String) -> Dictionary:
 	g._finish()
 	var doors := []
 	var collision := []
+	var parked := 0
 	var sizes := []
 	for b in g.info.buildings:
 		doors.append(b.doors)
@@ -51,7 +52,11 @@ func _city(id: String) -> Dictionary:
 		var body := node as StaticBody3D
 		for owner in body.get_shape_owners():
 			var shape := body.shape_owner_get_shape(owner, 0)
-			collision.append([body.global_transform * body.shape_owner_get_transform(owner), shape.get_debug_mesh().get_aabb()])
+			var pose := body.global_transform * body.shape_owner_get_transform(owner)
+			if absf(pose.origin.z - 6.0) < 0.4 and absf(fposmod(pose.origin.x + 80.0, 40.0) - 20.0) > 19.5:
+				parked += 1   # the pickup here, a car elsewhere: checked below
+				continue
+			collision.append([pose, shape.get_debug_mesh().get_aabb()])
 	var ends := 0
 	var hinges := 0
 	var mesh: Mesh
@@ -67,7 +72,7 @@ func _city(id: String) -> Dictionary:
 			hinges += cargo.multimesh.instance_count
 	g.root.free()
 	return {"rng": [g.rng.state, g.drng.state], "data": [g.grid, g.info.obstacles, g.info.container_spots,
-		g.info.landmarks, doors, collision], "sizes": sizes, "ends": ends, "hinges": hinges, "shared": shared}
+		g.info.landmarks, doors, collision], "sizes": sizes, "ends": ends, "hinges": hinges, "shared": shared, "parked": parked}
 
 
 func _doorways() -> void:
@@ -225,6 +230,7 @@ func _run() -> void:
 	var new := _city("rustfield")
 	_check(old.rng == new.rng, "Layout and detail random streams unchanged")
 	_check(old.data == new.data, "Occupancy, obstacles, crates, landmarks, doors and collision unchanged")
+	_check(new.parked == 5 and old.parked == 10, "Five parked pickups are one block each, five parked cars a body and a cabin")
 	var richer := true
 	for i in old.sizes.size():
 		richer = richer and new.sizes[i] > old.sizes[i]

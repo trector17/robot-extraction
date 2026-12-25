@@ -220,11 +220,17 @@ static func _seam(g, p: Vector3, out: Vector3, width: float) -> void:
 ## Keep a tire intact at a cliff lip or trench. A steep step cannot
 ## support a draped sidewall. The caller falls back to a rigid ring.
 static func seat_tire(g, p: Vector3, out: Vector3) -> bool:
+	if not tire_fits(g, p, out):
+		return false
+	_tire(g, p, out)
+	return true
+
+
+static func tire_fits(g, p: Vector3, out: Vector3) -> bool:
 	for i in 8:
 		var q := p + out.rotated(Vector3.UP, i * PI / 4) * 0.6
 		if TerrainRelief.is_hole(g.info, q) or absf(g.ground_y(q) - p.y) > 0.41:
 			return false
-	_tire(g, p, out)
 	return true
 
 

@@ -325,6 +325,7 @@ class _Gen:
 	var mat_vc: StandardMaterial3D
 	var fam := "concrete"   # material family for sbox/vbox/vcyl/geo() (SurfaceMats.FAMILIES)
 	var road_geo := _Geo.new()
+	var world_props := WorldProps.new()   # car wrecks, tyres and drums
 	var road_count := 0
 	var apron_heights := PackedFloat32Array()
 	var street_edges: Array = []
@@ -2138,12 +2139,18 @@ class _Gen:
 		for i in 3:
 			var a := rf(0, TAU)
 			var pp := p + Vector3(cos(a) * rad * 0.5, H * 0.5, sin(a) * rad * 0.5)
-			vcyl(xf(pp, rf(0, TAU), PI * 0.5, 0.0), 0.6, 0.6, 0.5, Color(0.08, 0.08, 0.08), 10)
+			var poke := xf(pp, rf(0, TAU), PI * 0.5, 0.0)
+			if WorldProps.has("tyre"):
+				world_props.add("tyre", poke * Transform3D(Basis.from_scale(Vector3.ONE * 1.75), Vector3.ZERO))
+			else:
+				vcyl(poke, 0.6, 0.6, 0.5, Color(0.08, 0.08, 0.08), 10)
 		mark_rect(p.x, p.z, rad * 0.9, rad * 0.9, SOLID)
 		obstacle(p, rad * 0.85)
 
-	const CAR_WHEELS := [Vector3(-1.35, 0, -0.95), Vector3(-1.35, 0, 0.95), Vector3(1.35, 0, -0.95), Vector3(1.35, 0, 0.95)]
-	const CAR_HULL := Vector3(2.2, 0.3, 1.0)   # its underside corner
+	# Measured on the models from tools/blender/build_car.py.
+	const CAR_WHEELS := [Vector3(-1.35, 0, -0.78), Vector3(-1.35, 0, 0.78), Vector3(1.35, 0, -0.78), Vector3(1.35, 0, 0.78)]
+	const CAR_HULL := Vector3(2.10, 0.22, 0.82)   # its underside corner
+	const CAR_WHEEL_R := 0.34
 
 	## How a wreck lies: down on the wheels it still has and the corners of its
 	## hull, never tilted in the air (Tyler 12-24). That is the three points
@@ -2173,6 +2180,7 @@ class _Gen:
 
 	func _car(p: Vector3, rot: float, wrecked: bool) -> void:
 		var col := jit(pick(CAR_COLS), 0.1)
+		var paint := col.lerp(Color(0.52, 0.45, 0.38), 0.22 if wrecked else 0.0)   # sun and dust: the model has its own rust
 		if wrecked:
 			col = col.lerp(Color(0.4, 0.25, 0.15), rf(0.3, 0.7))
 		var t := xf(p, rot)
@@ -2187,6 +2195,8 @@ class _Gen:
 		if map_id == "rustfield" and not wrecked:
 			Workshops.pickup(geo(p), t, col)
 			fam = "steel"
+		elif _car_model(t, paint, wrecked, missing):
+			pass
 		else:
 			fam = "rust" if wrecked and drng.randf() < 0.5 else "paint"
 			vbox(Transform3D(bs, p + bs * Vector3(0, 0.75, 0)), Vector3(4.4, 0.9, 2.0), col)
@@ -2207,9 +2217,39 @@ class _Gen:
 					vcyl(Transform3D(bs * Basis(Vector3.RIGHT, PI * 0.5), p + bs * Vector3(sx, 0.38, sz)), 0.38, 0.38, 0.3, Color(0.07, 0.07, 0.07), 8)
 					fam = "steel"
 					vcyl(Transform3D(bs * Basis(Vector3.RIGHT, PI * 0.5), p + bs * Vector3(sx, 0.38, sz * 1.17)), 0.22, 0.22, 0.04, Color(0.5, 0.5, 0.52) if not wrecked else Color(0.35, 0.22, 0.14), 8)
-		col_box(Transform3D(Basis(Vector3.UP, rot), p + Vector3(0, 0.95, 0)), Vector3(4.4, 1.9, 2.0))
+		if map_id == "rustfield" and not wrecked:
+			col_box(Transform3D(Basis(Vector3.UP, rot), p + Vector3(0, 0.95, 0)), Vector3(4.4, 1.9, 2.0))   # the pickup
+		else:
+			# Body, then cabin: shots pass over the bonnet, not through a box.
+			var flat := Basis(Vector3.UP, rot)
+			col_box(Transform3D(flat, p + Vector3(0, 0.46, 0)), Vector3(4.24, 0.92, 1.66))
+			col_box(Transform3D(flat, p + flat * Vector3(-0.3, 1.14, 0)), Vector3(1.9, 0.52, 1.34))
 		mark_rect(p.x, p.z, 2.4, 2.4, SOLID)
 		obstacle(p, 2.3)
+
+	## The hand-modelled wreck and its wheels. False when they are not in the
+	## build: _car() then draws the old shape.
+	func _car_model(t: Transform3D, col: Color, wrecked: bool, missing: Array[bool]) -> bool:
+		if not (WorldProps.has("car_sedan") and WorldProps.has("car_hatch") and WorldProps.has("wheel")):
+			return false
+		# As many decoration rolls as the old shape used, so nothing after it moves.
+		var rolls := []
+		for i in (20 if wrecked else 0):
+			rolls.append(drng.randf())
+		var pose := t
+		var hatch: bool = (fposmod(t.origin.x * 0.37 + t.origin.z * 0.71, 1.0) if rolls.is_empty() else rolls[1]) < 0.45
+		world_props.add("car_hatch" if hatch else "car_sedan", pose, col)
+		for i in 4:
+			if missing[i]:
+				continue
+			var hub: Vector3 = CAR_WHEELS[i] + Vector3(0, CAR_WHEEL_R, 0)
+			var out := signf(hub.z)
+			# The wheel model's axle is +Y, its face outward. Front wheels are
+			# left turned the way the last driver had them.
+			var steer: Basis = Basis(Vector3.UP, (rolls[2] - 0.5) * 0.7) if wrecked and hub.x > 0 else Basis()
+			var spin: Basis = Basis(Vector3.RIGHT, PI * 0.5 * out) * Basis(Vector3.UP, i * 1.7 + (rolls[3] * TAU if wrecked else 0.0))
+			world_props.add("wheel", pose * Transform3D(steer * spin, hub))
+		return true
 
 	## Car body detail: bumpers, lights, side windows, door seams, mirrors,
 	## and rust or a cracked windscreen on wrecks. Visual only.
@@ -2242,9 +2282,51 @@ class _Gen:
 			vbox(Transform3D(bs, p + bs * Vector3(0.6, 1.6, 0)), Vector3(0.02, 0.5, 1.4), Color(0.55, 0.6, 0.62))   # crazed glass
 		fam = body_fam
 
+	## The free spot nearest to `at` for something `r` wide in a group around
+	## `middle`: drums and tyre stacks touch, they never share the same space.
+	func _beside(at: Vector3, middle: Vector3, r: float, placed: Array) -> Vector3:
+		var best := at
+		var found := false
+		for ring in 16:
+			for step in (1 if ring == 0 else 16):
+				var q := at + Vector3(ring * 0.13, 0, 0).rotated(Vector3.UP, step * TAU / 16.0 + ring * 0.2)
+				var free := Vector2(q.x - middle.x, q.z - middle.z).length() < 2.05
+				for other: Vector3 in placed:
+					free = free and Vector2(q.x - other.x, q.z - other.y).length() >= r + other.z
+				if free:
+					best = q
+					found = true
+					break
+			if found:
+				break
+		placed.append(Vector3(best.x, best.z, r))
+		return best
+
+	## The tyre model is a car tyre; the yard's loose ones are off trucks.
+	const TYRE_SCALE := 1.55
+
+	## A tyre left lying on the ground, or stood up and half sunk. On a slope it
+	## lies flat against the hill, and only where the hill can hold it.
+	func _loose_tyre(p: Vector3, old: Transform3D, cv: int) -> void:
+		var pose := Transform3D(old.basis, p + Vector3(0, 0.15, 0))
+		if absf(old.basis.y.y) < 0.1:
+			pose.origin.y = p.y + 0.36
+		if cv == SLOPE:
+			if not Ridges.tire_fits(self, p, old.basis.x):
+				return
+			var bed: Variant = _lie(p, Basis(Vector3.UP, old.basis.get_euler().y), Vector3(1.0, 0.3, 1.0))
+			if bed == null:
+				return
+			pose = bed
+		world_props.add("tyre", pose * Transform3D(Basis.from_scale(Vector3.ONE * 1.45), Vector3.ZERO))
+
 	## Barrel rims, lid and a stripe band (t = barrel centre, axis local Y).
 	func _barrel(t: Transform3D, bc: Color) -> void:
 		var color := jit(bc, 0.12)
+		if WorldProps.has("drum"):
+			drng.randf()   # the old drum's stripe roll
+			world_props.add("drum", t * Transform3D(Basis(Vector3.UP, t.origin.x * 5.3 + t.origin.z * 3.1), Vector3.ZERO), color.lerp(Color(0.40, 0.34, 0.28), 0.2))
+			return
 		if map_id == "rustfield":
 			var ch := chunk(t.origin)
 			if not ch.has("drum_poses"):
@@ -2698,9 +2780,11 @@ class _Gen:
 			"barrels":
 				var n := ri(3, 7)
 				var bc: Color = pick([Color(0.2, 0.32, 0.6), Color(0.6, 0.18, 0.12), Color(0.75, 0.6, 0.12), Color(0.3, 0.38, 0.28), Color(0.45, 0.3, 0.2)])
+				var placed := []   # Vector3(x, z, radius)
 				for i in n:
 					var bp := p + Vector3(rf(-1.4, 1.4), 0, rf(-1.4, 1.4))
 					var tipped := chance(0.15)
+					bp = _beside(bp, p, 0.80 if tipped else 0.47, placed)
 					fam = "paint"
 					if tipped:
 						var tt := xf(bp + Vector3(0, 0.45, 0), rf(0, TAU), PI * 0.5)
@@ -2736,9 +2820,17 @@ class _Gen:
 					col_box(xf(pp + Vector3(0, 0.55, 0), a + PI * 0.5), Vector3(1.5, 1.1, 0.7))
 			"tires":
 				fam = "rubber"
+				var stood := []   # Vector3(x, z, radius)
 				for i in ri(2, 4):
 					var tp := p + Vector3(rf(-1.2, 1.2), 0, rf(-1.2, 1.2))
+					tp = _beside(tp, p, 0.56, stood)
 					var n := ri(2, 5)
+					if WorldProps.has("tyre"):
+						for k in n:
+							var slip := Vector3(rf(-0.08, 0.08), 0.172 + k * 0.342, rf(-0.08, 0.08))
+							world_props.add("tyre", xf(tp + slip, k * 2.3 + tp.x * 4.0) * Transform3D(Basis.from_scale(Vector3.ONE * TYRE_SCALE), Vector3.ZERO))
+						col_cyl(xf(tp + Vector3(0, 0.171 * n, 0)), 0.55, 0.342 * n)
+						continue
 					for k in n:
 						vcyl(xf(tp + Vector3(rf(-0.08, 0.08), 0.18 + k * 0.36, rf(-0.08, 0.08))), 0.55, 0.55, 0.34, Color(0.07, 0.07, 0.07), 10)
 					vcyl(xf(tp + Vector3(0, 0.36 * n + 0.005, 0)), 0.3, 0.3, 0.02, Color(0.02, 0.02, 0.02), 10)   # hole
@@ -2837,7 +2929,9 @@ class _Gen:
 			elif roll < 0.6:
 				fam = "rubber"
 				var tire := xf(p + Vector3(0, 0.17, 0), rf(0, TAU), PI * 0.5 if chance(0.3) else 0.0)
-				if map_id == "rustfield":
+				if WorldProps.has("tyre"):
+					_loose_tyre(p, tire, cv)
+				elif map_id == "rustfield":
 					# Keep the same two random draws for every layout.
 					if cv != SLOPE:
 						Roadside.loose_tire(geo(p), tire)
@@ -3022,6 +3116,7 @@ class _Gen:
 		if not street_edges.is_empty():
 			Streets.build(self, street_edges)
 		road_geo.commit(root, mat_w, "Roads")
+		world_props.commit(root)
 		var fittings: ArrayMesh
 		var trim: ArrayMesh
 		var keys := chunks.keys()

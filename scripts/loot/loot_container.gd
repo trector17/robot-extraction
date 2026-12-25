@@ -242,6 +242,8 @@ func _build_visual() -> void:
 func _cap_draw_range(root: Node) -> void:
 	for n in root.find_children("*", "GeometryInstance3D", true, false):
 		var gi := n as GeometryInstance3D
+		if gi.visibility_range_end > 0.0:
+			continue   # a baked model sets its own ranges
 		gi.set_meta(DrawDistance.CAP_META, SLEEP_M)
 		gi.visibility_range_end = SLEEP_M
 		gi.visibility_range_end_margin = SLEEP_FADE

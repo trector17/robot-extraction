@@ -268,6 +268,10 @@ func _update_hack_chip() -> void:
 			continue
 		text = "HACKING %s  %d%%" % [p.display_name, int(p.hack_progress / maxf(p.hack_seconds, 0.01) * 100.0)]
 		break
+	if text == "":
+		for n in get_tree().get_nodes_in_group(LockedRoom.GROUP):
+			if n is VaultRoom and (n as VaultRoom).cracking:
+				text = (n as VaultRoom).hack_chip()
 	if text == hack_text:
 		return
 	hack_text = text

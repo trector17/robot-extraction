@@ -52,8 +52,14 @@ func _run() -> void:
 
 func _check_placements(layer: Node3D) -> void:
 	# The meshes carry no physics. Only the baked prop boxes (one "Colliders"
-	# body per site, see rustfield_colliders.gd) may be solid.
+	# body per site, see rustfield_colliders.gd) may be solid. The vault that
+	# opens (VaultRoom) stands in for vault_lock and brings its own walls.
+	var vaults := layer.find_children("VaultRoom", "VaultRoom", true, false)
+	_check(vaults.size() == 1, "Expected one vault that opens, found %d" % vaults.size())
 	for body in layer.find_children("*", "CollisionObject3D", true, false):
+		if vaults.size() == 1 and vaults[0].is_ancestor_of(body):
+			_check(body is StaticBody3D and body.collision_layer == 1, "Vault wall on a wrong layer " + str(body.get_path()))
+			continue
 		_check(Colliders.is_collider(body) and body.collision_layer == 1 and body.collision_mask == 0, "Art added unexpected collision " + str(body.get_path()))
 	var seen := {}
 	for site in layer.get_children():
@@ -81,6 +87,14 @@ func _check_placements(layer: Node3D) -> void:
 					indices += mesh.surface_get_array_index_len(surface)
 				_check(indices > 0 and indices < previous, "Expected progressively simpler meshes for " + stem)
 				previous = indices
+	if vaults.size() == 1:
+		seen["vault_lock"] = true
+		for part in ["VaultFrame", "VaultRoom", "Door/VaultDoor", "Door/VaultBolts"]:
+			var reach := 0.0
+			for i in 3:
+				var level := vaults[0].get_node_or_null(part + str(i)) as MeshInstance3D
+				_check(level != null and level.mesh != null and level.visibility_range_begin == reach, "Vault piece %s, level %d" % [part, i])
+				reach = level.visibility_range_end if level else 0.0
 	_check(seen.size() == 14, "Expected 14 distinct Rustfield models, found %d" % seen.size())
 	for stem in Districts.ASSETS:
 		_check(seen.has(stem), "Missing placement for " + stem)

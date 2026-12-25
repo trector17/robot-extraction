@@ -351,7 +351,7 @@ func _rustfield_run() -> void:
 	# (reviewer full run, 12/14). The placer keeps them clear of locked doors.
 	var near_door := 0
 	var door_n := 0
-	for r in rooms:
+	for r in get_tree().get_nodes_in_group(LockedRoom.GROUP):   # the Vault Works vault too
 		for dp in (r as LockedRoom).building.get("doors", []):
 			door_n += 1
 			for t in w.events.terminals:

@@ -1,0 +1,33 @@
+{
+  "_readme": "The Vault Works vault (scripts/deploy/vault_room.gd). `tiers`: room tier by zone. A key of exactly that tier opens it quietly; otherwise a cracker does it in hack_seconds while the robot stays within hack_range metres, raising the alert every second and calling nearby bots every noise_every seconds. One strongroom chest rolls `chest` at the room tier through the locked-room balance (at most one gear piece at the room tier).",
+  "vault_works": {
+    "name": "Vault Works Vault",
+    "tiers": {"outer": 3, "red": 4},
+    "hack_seconds": 35,
+    "hack_range": 12,
+    "alert_per_second": 1.2,
+    "alert_done": 10,
+    "noise": 0.3,
+    "noise_every": 7,
+    "chest": "room_chest_vault"
+  },
+  "tables": {
+    "room_chest_vault": {
+      "scrap": [40, 70],
+      "rolls": 3,
+      "guaranteed": [
+        {"kind": "part", "tier": 4},
+        {"kind": "crate", "tier": 2},
+        {"kind": "table", "id": "valuables_high"},
+        {"kind": "collectible", "tier": 3}
+      ],
+      "entries": [
+        {"w": 40, "kind": "table", "id": "valuables_high"},
+        {"w": 20, "kind": "table", "id": "collectibles_high"},
+        {"w": 15, "kind": "attachment", "tier": 4},
+        {"w": 15, "kind": "part", "tier": 3},
+        {"w": 10, "kind": "key", "tier": 4}
+      ]
+    }
+  }
+}

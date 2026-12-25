@@ -36,6 +36,8 @@ var sealed: bool = false
 ## in a room) and whether this is the room's strongroom chest.
 var room_tier: int = 0
 var room_chest: bool = false
+## Metres added to the robot's reach: a chest behind a doorway it leans into.
+var extra_reach: float = 0.0
 var size: Vector3 = Vector3.ONE
 var color: Color = Color(0.5, 0.5, 0.5)
 ## True once searched. (Named is_searched because `searched` is the signal.)

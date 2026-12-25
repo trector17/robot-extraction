@@ -91,6 +91,13 @@ func install(stage: Node3D, info: Dictionary, keep_clear: Array, pilot: PlayerRo
 				vault = VaultRoom.build(group, site.frame * (entries[stem][0] as Transform3D), art.parts[stem], "rustfield")
 				site.open_vault = true
 				continue
+			if stem == "freight" and ShippingContainers.available():
+				# One of the ten liveries, unlike the boxes stacked around it.
+				var others: Array = stage.get_node("WorldGen").get_meta("shipping_containers", [])
+				for pose in entries[stem]:
+					ShippingContainers.place_prop(group, id, stem, pose, site.frame * pose.origin, others)
+				Colliders.add(group, stem, entries[stem])
+				continue
 			# Keep plants batched. A live pilot can drive into either scrap
 			# pile independently, so each needs its own transparency.
 			if pilot and stem != "dock_weeds" and entries[stem].size() > 1:

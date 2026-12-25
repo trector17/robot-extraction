@@ -326,6 +326,7 @@ class _Gen:
 	var fam := "concrete"   # material family for sbox/vbox/vcyl/geo() (SurfaceMats.FAMILIES)
 	var road_geo := _Geo.new()
 	var world_props := WorldProps.new()   # car wrecks, tyres and drums
+	var shipping := ShippingContainers.new()   # the ten-livery boxes, batched in _finish
 	var road_count := 0
 	var apron_heights := PackedFloat32Array()
 	var street_edges: Array = []
@@ -2013,14 +2014,20 @@ class _Gen:
 
 	func _container(c: Vector3, rot: float, L: float, stack: int, zid: String, port: RustfieldPort = null) -> void:
 		fam = "corrugated"
+		var modelled := ShippingContainers.available() and ShippingContainers.STEMS.has(L)
 		for i in stack:
-			var col := tint(jit(pick(CONTAINER_COLS), 0.08), zid)
+			var col := tint(jit(pick(CONTAINER_COLS), 0.08), zid)   # drawn either way: the layout must not change
 			if port:
 				# Faded flanks echo the weathered port freight's painted steel.
 				col = col.lerp(Color("75624d"), 0.34)
 			var off := Vector3(rf(-0.25, 0.25), 0, rf(-0.15, 0.15)) if i > 0 else Vector3.ZERO
 			var ry := rot + (rf(-0.06, 0.06) if i > 0 else 0.0)
 			var t := xf(c + off + Vector3(0, 1.3 + i * 2.6, 0), ry)
+			if modelled:
+				shipping.add(t, L, zid)
+				if port and i == 0:
+					Freight.port(self, t, L, false)
+				continue
 			vbox(t, Vector3(L, 2.6, 2.44), col)
 			if port:
 				port.add_door(t, L)
@@ -3117,6 +3124,7 @@ class _Gen:
 			Streets.build(self, street_edges)
 		road_geo.commit(root, mat_w, "Roads")
 		world_props.commit(root)
+		shipping.commit(root)
 		var fittings: ArrayMesh
 		var trim: ArrayMesh
 		var keys := chunks.keys()

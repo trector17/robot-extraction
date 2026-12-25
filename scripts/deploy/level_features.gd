@@ -34,6 +34,7 @@ const LANDING := 5.0
 const STEP_UP := 1.7       # a hint this far below a deck still counts as standing on it
 const WALL_T := 0.4
 const DECK_CELL := 40.0
+const PAD_RIM := 10.0
 const Structures := preload("res://scripts/deploy/rustfield_structures.gd")
 const ServiceBays := preload("res://scripts/deploy/rustfield_service_bays.gd")
 
@@ -343,6 +344,19 @@ static func _region_ok(g, r: Rect2, allow_road: bool = false) -> bool:
 	return true
 
 
+## Hangars, ramps and terraced heaps flatten their pads after the hills are built.
+## Leave the summit and its supporting height samples outside the soft rim.
+static func _covers_summit(g, pad: Rect2) -> bool:
+	if g.map_id != "rustfield":
+		return false
+	var affected := pad.grow(PAD_RIM + TerrainRelief.STEP + TerrainRelief.MAST_HALF)
+	for hill in g.info.get("hills", []):
+		var p: Vector3 = hill["pos"]
+		if affected.has_point(Vector2(p.x, p.z)):
+			return true
+	return false
+
+
 ## Nearest spot to `near` (spiral) where the rect of size `sz` (centred)
 ## passes _region_ok and stays in `zone` ("" = any). Snapped to `snap`.
 static func _find_region(g, near: Vector3, sz: Vector2, zone: String, snap: float, max_r: float = 260.0) -> Variant:
@@ -355,7 +369,8 @@ static func _find_region(g, near: Vector3, sz: Vector2, zone: String, snap: floa
 			c = Vector3(snappedf(c.x - sz.x * 0.5, snap) + sz.x * 0.5, 0, snappedf(c.z - sz.y * 0.5, snap) + sz.y * 0.5)
 			if zone != "" and (g.zone_at(c + Vector3(sz.x * 0.5, 0, sz.y * 0.5)) != zone or g.zone_at(c - Vector3(sz.x * 0.5, 0, sz.y * 0.5)) != zone):
 				continue
-			if _region_ok(g, Rect2(c.x - sz.x * 0.5, c.z - sz.y * 0.5, sz.x, sz.y)):
+			var pad := Rect2(Vector2(c.x, c.z) - sz * 0.5, sz)
+			if _region_ok(g, pad) and not _covers_summit(g, pad):
 				return c
 		rad += 10.0
 	return null
@@ -425,7 +440,7 @@ static func _hangar(g, hd: Dictionary) -> void:
 	var bt := Transform3D(bs, c)
 	var zid: String = g.zone_at(c)
 	var tint := func(col: Color) -> Color: return g.tint(col, zid)
-	_pad(g, Rect2(wc.x - wsz.x * 0.5 - 4.0, wc.z - wsz.y * 0.5 - 4.0, wsz.x + 8.0, wsz.y + 8.0), 10.0)
+	_pad(g, Rect2(wc.x - wsz.x * 0.5 - 4.0, wc.z - wsz.y * 0.5 - 4.0, wsz.x + 8.0, wsz.y + 8.0), PAD_RIM)
 	# holes: footprint + trench (world AABBs, already on the 4 m grid)
 	var fp_w := _waabb(bt, Rect2(-fw * 0.5, -fd * 0.5, fw, fd))
 	var tr_w := _waabb(bt, Rect2(-tw * 0.5, fd * 0.5, tw, rl))
@@ -1073,6 +1088,9 @@ static func _overpass(g, sp: Dictionary) -> void:
 	var dir := Vector3(cos(rot), 0, -sin(rot))
 	var nr := Vector3(-dir.z, 0, dir.x)
 	var tot := L + rl * 2.0
+	var ramp_half := Vector2(absf(dir.x) * (rl * 0.5 + 6.0) + absf(nr.x) * (w * 0.5 + 3.0),
+		absf(dir.z) * (rl * 0.5 + 6.0) + absf(nr.z) * (w * 0.5 + 3.0))
+	var pads: Array[Rect2] = []
 	# search: the whole run (deck + both ramps) on FREE / SLOPE ground
 	var best: Variant = null
 	var rad := 0.0
@@ -1094,6 +1112,15 @@ static func _overpass(g, sp: Dictionary) -> void:
 					ok = false   # ramps land on near-level ground
 				s += 8.0
 			if ok and g.zone_at(c - dir * tot * 0.5) == g.zone_at(c + dir * tot * 0.5):
+				pads.clear()
+				for sg in [-1.0, 1.0]:
+					var rc: Vector3 = c + dir * sg * (L * 0.5 + rl * 0.5)
+					var pad := Rect2(Vector2(rc.x, rc.z) - ramp_half, ramp_half * 2.0)
+					if _covers_summit(g, pad):
+						break
+					pads.append(pad)
+				if pads.size() != 2:
+					continue
 				best = c
 				break
 		rad += 12.0
@@ -1104,10 +1131,8 @@ static func _overpass(g, sp: Dictionary) -> void:
 	var zid: String = g.zone_at(c)
 	var bs := Basis(Vector3.UP, rot)
 	# flatten the ramp feet; the pillars stand on whatever ground is there
-	for sg in [-1.0, 1.0]:
-		var rc: Vector3 = c + dir * sg * (L * 0.5 + rl * 0.5)
-		var half := Vector2(absf(dir.x) * (rl * 0.5 + 6.0) + absf(nr.x) * (w * 0.5 + 3.0), absf(dir.z) * (rl * 0.5 + 6.0) + absf(nr.z) * (w * 0.5 + 3.0))
-		_pad(g, Rect2(rc.x - half.x, rc.z - half.y, half.x * 2.0, half.y * 2.0), 10.0)
+	for pad in pads:
+		_pad(g, pad, PAD_RIM)
 	var con: Color = g.tint(Color(0.46, 0.45, 0.42), zid)
 	# The road is visible from underneath. Use the same closed slab for
 	# rendering and collision, including the soffit above the lower route.
@@ -1233,7 +1258,7 @@ static func _terraced_heap(g, sp: Dictionary) -> void:
 		push_warning("LevelFeatures: no room for %s" % nm)
 		return
 	var c: Vector3 = spot
-	_pad(g, Rect2(c.x - foot * 0.5, c.z - foot * 0.5, foot, foot), 10.0)
+	_pad(g, Rect2(c.x - foot * 0.5, c.z - foot * 0.5, foot, foot), PAD_RIM)
 	var zid: String = g.zone_at(c)
 	var pal: Array = {"rust": [Color(0.46, 0.3, 0.2), Color(0.36, 0.33, 0.3), "rust"],
 		"slag": [Color(0.22, 0.2, 0.19), Color(0.3, 0.27, 0.25), "rock"],

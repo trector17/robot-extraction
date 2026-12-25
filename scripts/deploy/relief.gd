@@ -30,6 +30,7 @@ const VaultCut := preload("res://scripts/deploy/rustfield_cut.gd")
 const Ridges := preload("res://scripts/deploy/rustfield_ridges.gd")
 const Spoil := preload("res://scripts/deploy/rustfield_spoil.gd")
 const STEP := 4.0
+const MAST_HALF := 1.3           # half-width of the summit's concrete base
 const STEEP_DEG := 38.0          # steeper quads are walls on the occupancy grid
 const FLAT_EPS := 0.12
 const GROUND_RANGE := 900.0      # ground / road chunks: only the far side of the map is culled
@@ -86,11 +87,14 @@ static func build(g, t: Dictionary) -> void:
 			v = v * 1.25 if v < 0.0 else v
 			h[i] = amp * v * m
 
-	# --- hills: real summits (named landmarks), placed in open land
-	_hills(g, t.get("hills", {}), dist, n, half, b0)
-	# --- canyons that dive under the roads
-	for c in r.get("canyons", []):
-		_canyon(g, c, dist, n, half, b0)
+	# Use the same curves and outer banks for hill placement and carving.
+	var canyons: Array = r.get("canyons", [])
+	var cuts := []
+	for c in canyons:
+		cuts.append(_cut_profile(c))
+	_hills(g, t.get("hills", {}), dist, n, half, b0, cuts if g.map_id == "rustfield" else [])
+	for i in canyons.size():
+		_canyon(g, canyons[i], dist, n, half, b0, cuts[i])
 
 	_mark_grid(g, n, half)
 
@@ -165,7 +169,60 @@ static func _sample_i(n: int, half: float, p: Vector3) -> int:
 	return iz * n + ix
 
 
-static func _hills(g, hs: Dictionary, dist: PackedFloat32Array, n: int, half: float, b0: float) -> void:
+static func _cut_profile(c: Dictionary) -> Dictionary:
+	var width := float(c.get("width", 24.0))
+	var edge := 1.5 if c.get("steep", true) else 4.0
+	return {"path": TerrainFeatures._sample_path(c.get("points", []), true, STEP),
+		"width": width, "radius": width * 0.5 + edge}
+
+
+## Enclose every height sample supporting the mast base, including the
+## neighbouring quad when the summit lies close to a grid line.
+static func _summit_in_cut(p: Vector3, half: float, cuts: Array, margin := 0.0) -> bool:
+	var at := Vector2(p.x + half, p.z + half)
+	var lo := ((at - Vector2.ONE * MAST_HALF) / STEP).floor() * STEP
+	var hi := ((at + Vector2.ONE * MAST_HALF) / STEP).ceil() * STEP
+	var mid := (lo + hi) * 0.5
+	var centre := Vector3(mid.x - half, 0, mid.y - half)
+	var reach := mid.distance_to(lo) + margin
+	for cut in cuts:
+		var pts: Array = cut["path"]
+		for i in pts.size() - 1:
+			var q := Geometry3D.get_closest_point_to_segment(centre, pts[i], pts[i + 1])
+			if centre.distance_to(q) <= cut["radius"] + reach:
+				return true
+	return false
+
+
+static func _hill_fits(g, p: Vector3, r: float, dist: PackedFloat32Array, b0: float, placed: Array) -> bool:
+	if absf(p.z - g.wall_z) < r + 12.0 or g.in_keep(p, r + 8.0) or TerrainFeatures.in_void(g.info, p, r * 0.6):
+		return false
+	if dist[_sample_i(g.info["relief"]["n"], g.half, p)] < r * 0.55 + b0:
+		return false
+	for q in placed:
+		if p.distance_to(q["pos"]) < r + q["radius"] + 24.0:
+			return false
+		if p.distance_to(q["scatter"]) < q["radius"] + 5.0:
+			return false   # keep the crest out of a previous hill's boulders
+	return true
+
+
+## Search up to one hill diameter away without consuming layout RNG.
+## Leave extra room to drive around the relocated crest. If both banks
+## are occupied the normal placement loop can draw a fresh candidate.
+static func _nearby_hill(g, start: Vector3, r: float, dist: PackedFloat32Array, b0: float, placed: Array, cuts: Array) -> Vector3:
+	for ring in range(1, floori(2.0 * r / STEP) + 1):
+		for j in ring * 8:
+			var angle := TAU * j / (ring * 8)
+			var q := start + Vector3(cos(angle), 0, sin(angle)) * (STEP * ring)
+			if maxf(absf(q.x), absf(q.z)) > g.half - r - 10.0:
+				continue
+			if _hill_fits(g, q, r, dist, b0, placed) and not _summit_in_cut(q, g.half, cuts, 2.0 * STEP):
+				return q
+	return Vector3.INF
+
+
+static func _hills(g, hs: Dictionary, dist: PackedFloat32Array, n: int, half: float, b0: float, cuts: Array) -> void:
 	var count := int(hs.get("count", 0))
 	if count <= 0:
 		return
@@ -184,17 +241,13 @@ static func _hills(g, hs: Dictionary, dist: PackedFloat32Array, n: int, half: fl
 		var shrink := 1.0 - minf(float(attempt) / float(count * 80), 0.55)
 		var r: float = g.rf(float(rr[0]), float(rr[1])) * shrink
 		var p := Vector3(g.rf(-half + r + 10, half - r - 10), 0, g.rf(-half + r + 10, half - r - 10))
-		if absf(p.z - g.wall_z) < r + 12.0 or g.in_keep(p, r + 8.0) or TerrainFeatures.in_void(g.info, p, r * 0.6):
+		if not _hill_fits(g, p, r, dist, b0, placed):
 			continue
-		if dist[_sample_i(n, half, p)] < r * 0.55 + b0:
-			continue
-		var clash := false
-		for q in placed:
-			if (q[0] as Vector3).distance_to(p) < r + float(q[1]) + 24.0:
-				clash = true
-				break
-		if clash:
-			continue
+		var scatter := p
+		if not cuts.is_empty() and _summit_in_cut(p, half, cuts):
+			p = _nearby_hill(g, p, r, dist, b0, placed, cuts)
+			if not p.is_finite():
+				continue
 		# steepest flank about 26 degrees: h * pi / (2 r) <= tan(26)
 		var height: float = minf(g.rf(float(hh[0]), float(hh[1])), r * 0.31)
 		var sx: float = g.rf(0.8, 1.0)
@@ -217,7 +270,7 @@ static func _hills(g, hs: Dictionary, dist: PackedFloat32Array, n: int, half: fl
 				var m := smoothstep(b0, b0 + r * 0.45, dist[i])
 				var bump := height * (0.5 + 0.5 * cos(PI * tt))
 				h[i] = maxf(h[i], h[i] * (1.0 - m) + (maxf(h[i], 0.0) * 0.4 + bump) * m)
-		placed.append([p, r])
+		placed.append({"pos": p, "radius": r, "scatter": scatter})
 		var nm := String(names[placed.size() - 1]) if placed.size() - 1 < names.size() else ""
 		(g.info["hills"] as Array).append({"pos": p, "radius": r, "height": height, "name": nm, "walkable": true})
 		if nm != "":
@@ -228,18 +281,22 @@ static func _hills(g, hs: Dictionary, dist: PackedFloat32Array, n: int, half: fl
 		var c: Vector3 = hd["pos"]
 		var top := height_at(g.info, c)
 		hd["height"] = top
-		_hill_dress(g, c, float(hd["radius"]), top, style, hd["name"])
+		_hill_dress(g, c, float(hd["radius"]), top, style, hd["name"], placed[hi - first_hill]["scatter"])
 
 
-## Consume the layout RNG and register the same avoidance footprints here.
-## On Rustfield the canyon and structure pads can still cut through a hill.
-## Draw and collide its dressing together once the ground has its final shape.
-static func _hill_dress(g, c: Vector3, r: float, top: float, hs: Dictionary, title: String = "") -> void:
+## Outdoor loot rolls around the original rocks. Keep those footprints
+## when a summit moves, mirroring only rocks that would block its mast.
+## Canyons and structure pads can still cut into the flanks, so seat the
+## rocks and their colliders together once Rustfield's ground is final.
+static func _hill_dress(g, c: Vector3, r: float, top: float, hs: Dictionary, title: String, scatter: Vector3) -> void:
 	var rocks := []
 	for k in g.ri(5, 9):
 		var a: float = g.rf(0, TAU)
 		var tt: float = g.rf(0.35, 0.85)
-		var bp := c + Vector3(cos(a) * r * tt, 0, sin(a) * r * tt)
+		var offset := Vector3(cos(a) * r * tt, 0, sin(a) * r * tt)
+		var bp := scatter + offset
+		if scatter != c and bp.distance_to(c) < 5.0:
+			bp = scatter - offset
 		var s: float = g.rf(1.0, 2.6)
 		var xf: Transform3D = g.xf(bp, g.rf(0, TAU), g.rf(-0.3, 0.3), g.rf(-0.3, 0.3))
 		rocks.append({"xf": xf, "size": s, "color": g.jit(hs["rock"], 0.1)})
@@ -277,18 +334,21 @@ static func _seat_hill(g, hill: Dictionary) -> void:
 			Spoil.mast(g, tp)
 			Ridges.dress(g, tp, hill["name"], hill["radius"])
 		g.fam = "concrete"
-		g.sbox(g.xf(tp + Vector3(0, 0.3, 0)), Vector3(2.6, 1.0, 2.6), Color(0.44, 0.43, 0.4))
+		g.sbox(g.xf(tp + Vector3(0, 0.3, 0)), Vector3(MAST_HALF * 2.0, 1.0, MAST_HALF * 2.0), Color(0.44, 0.43, 0.4))
 		g.gbox(g.xf(tp + Vector3(0, 10.2, 0)), Vector3(0.45, 0.45, 0.45), Color(1.0, 0.15, 0.08))
 
 
 ## A sunken path: carved below the relief, steep-walled or a soft valley,
 ## ramping up at both ends. Where a road crosses at a decent angle the
 ## road stays on an overpass deck and the canyon runs underneath.
-static func _canyon(g, c: Dictionary, dist: PackedFloat32Array, n: int, half: float, b0: float) -> void:
-	var pts := TerrainFeatures._sample_path(c.get("points", []), true, 4.0)
+static func _canyon(g, c: Dictionary, dist: PackedFloat32Array, n: int, half: float, b0: float, cut: Dictionary = {}) -> void:
+	if cut.is_empty():
+		cut = _cut_profile(c)
+	var pts: Array = cut["path"]
 	if pts.size() < 2:
 		return
-	var width := float(c.get("width", 24.0))
+	var width: float = cut["width"]
+	var outer: float = cut["radius"]
 	var depth := float(c.get("depth", 8.0))
 	var steep := bool(c.get("steep", true))
 	var ramp := float(c.get("ramp", 34.0))
@@ -354,13 +414,13 @@ static func _canyon(g, c: Dictionary, dist: PackedFloat32Array, n: int, half: fl
 	fl.frequency = 0.05
 	for k in touched:
 		var dd: float = best[k]
-		if dd > hw + 4.0:
+		if dd > outer:
 			continue
 		var across: float
 		if steep:
-			across = 1.0 - smoothstep(hw - 2.5, hw + 1.5, dd)
+			across = 1.0 - smoothstep(hw - 2.5, outer, dd)
 		else:
-			across = 0.5 + 0.5 * cos(PI * clampf(dd / (hw + 4.0), 0.0, 1.0))
+			across = 0.5 + 0.5 * cos(PI * clampf(dd / outer, 0.0, 1.0))
 		var s: float = bpar[k]
 		var along := clampf(minf(s, L - s) / maxf(ramp, 1.0), 0.0, 1.0)
 		along = along * along * (3.0 - 2.0 * along)

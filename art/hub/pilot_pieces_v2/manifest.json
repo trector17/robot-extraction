@@ -1,0 +1,346 @@
+{
+  "pieces": [
+    {
+      "id": "base",
+      "option": "Average",
+      "index": 1,
+      "kind": "base",
+      "tints": [
+        "skin",
+        "brows"
+      ],
+      "bone": null,
+      "lods": [
+        "base.glb",
+        "base_lod1.glb",
+        "base_lod2.glb"
+      ],
+      "triangles": [
+        22020,
+        6800,
+        3000
+      ],
+      "surfaces": [
+        9,
+        1,
+        1
+      ],
+      "materials": [
+        [
+          "Pilot_Nitrile rubber",
+          "Pilot_Complexion",
+          "Pilot_Brows",
+          "Pilot_Hair",
+          "Pilot_Sclera",
+          "Pilot_Iris",
+          "Pilot_Pupil",
+          "Pilot_Glint",
+          "Pilot_Crease"
+        ],
+        [
+          "ST_Crowd cloth"
+        ],
+        [
+          "ST_Crowd cloth"
+        ]
+      ],
+      "blend_shapes": false,
+      "dyes": {
+        "skin": {
+          "material": "Pilot_Complexion",
+          "crowd_rgb": "9b4220"
+        },
+        "brows": {
+          "material": "Pilot_Brows",
+          "crowd_rgb": "080100"
+        },
+        "crease": {
+          "material": "Pilot_Crease",
+          "crowd_rgb": "230604"
+        }
+      }
+    },
+    {
+      "id": "outfit_jacket",
+      "option": "Jacket",
+      "index": 0,
+      "kind": "outfit",
+      "tints": [
+        "coat"
+      ],
+      "bone": null,
+      "lods": [
+        "outfit_jacket.glb",
+        "outfit_jacket_lod1.glb",
+        "outfit_jacket_lod2.glb"
+      ],
+      "triangles": [
+        12048,
+        2772,
+        1442
+      ],
+      "surfaces": [
+        12,
+        1,
+        1
+      ],
+      "materials": [
+        [
+          "Pilot_Waxed cotton",
+          "Pilot_Twill",
+          "Pilot_Saddle leather",
+          "Pilot_Rescue orange",
+          "Pilot_Nitrile rubber",
+          "Pilot_Anodized",
+          "Pilot_Tool steel",
+          "Pilot_Brass",
+          "Pilot_Webbing",
+          "Pilot_Reflective tape",
+          "Pilot_Blue safety glass",
+          "Pilot_Phosphor"
+        ],
+        [
+          "ST_Crowd cloth"
+        ],
+        [
+          "ST_Crowd cloth"
+        ]
+      ],
+      "blend_shapes": false,
+      "dyes": {
+        "coat": {
+          "material": "Pilot_Waxed cotton",
+          "crowd_rgb": "b22002"
+        }
+      }
+    },
+    {
+      "id": "trousers_cargo",
+      "option": "Cargo",
+      "index": 0,
+      "kind": "trousers",
+      "tints": [
+        "coat"
+      ],
+      "bone": null,
+      "lods": [
+        "trousers_cargo.glb",
+        "trousers_cargo_lod1.glb",
+        "trousers_cargo_lod2.glb"
+      ],
+      "triangles": [
+        3700,
+        928,
+        340
+      ],
+      "surfaces": [
+        9,
+        1,
+        1
+      ],
+      "materials": [
+        [
+          "Pilot_Waxed cotton",
+          "Pilot_Twill",
+          "Pilot_Rescue orange",
+          "Pilot_Nitrile rubber",
+          "Pilot_Anodized",
+          "Pilot_Tool steel",
+          "Pilot_Brass",
+          "Pilot_Webbing",
+          "Pilot_Top stitching"
+        ],
+        [
+          "ST_Crowd cloth"
+        ],
+        [
+          "ST_Crowd cloth"
+        ]
+      ],
+      "blend_shapes": false,
+      "dyes": {
+        "coat": {
+          "material": "Pilot_Waxed cotton",
+          "crowd_rgb": "b22002"
+        }
+      }
+    },
+    {
+      "id": "boots_laced",
+      "option": "Laced",
+      "index": 0,
+      "kind": "boots",
+      "tints": [],
+      "bone": null,
+      "lods": [
+        "boots_laced.glb",
+        "boots_laced_lod1.glb",
+        "boots_laced_lod2.glb"
+      ],
+      "triangles": [
+        4664,
+        664,
+        224
+      ],
+      "surfaces": [
+        8,
+        1,
+        1
+      ],
+      "materials": [
+        [
+          "Pilot_Waxed cotton",
+          "Pilot_Saddle leather",
+          "Pilot_Nitrile rubber",
+          "Pilot_Anodized",
+          "Pilot_Tool steel",
+          "Pilot_Brass",
+          "Pilot_Webbing",
+          "Pilot_Reflective tape"
+        ],
+        [
+          "ST_Crowd cloth"
+        ],
+        [
+          "ST_Crowd cloth"
+        ]
+      ],
+      "blend_shapes": false,
+      "dyes": {}
+    },
+    {
+      "id": "gloves_fingerless",
+      "option": "Fingerless",
+      "index": 0,
+      "kind": "gloves",
+      "tints": [],
+      "bone": null,
+      "lods": [
+        "gloves_fingerless.glb",
+        "gloves_fingerless_lod1.glb",
+        "gloves_fingerless_lod2.glb"
+      ],
+      "triangles": [
+        1040,
+        76,
+        20
+      ],
+      "surfaces": [
+        2,
+        1,
+        1
+      ],
+      "materials": [
+        [
+          "Pilot_Saddle leather",
+          "Pilot_Webbing"
+        ],
+        [
+          "ST_Crowd cloth"
+        ],
+        [
+          "ST_Crowd cloth"
+        ]
+      ],
+      "blend_shapes": false,
+      "dyes": {}
+    },
+    {
+      "id": "hair_swept",
+      "option": "Swept",
+      "index": 7,
+      "kind": "hair",
+      "tints": [
+        "hair"
+      ],
+      "bone": "Head",
+      "lods": [
+        "hair_swept.glb",
+        "hair_swept_lod1.glb",
+        "hair_swept_lod2.glb"
+      ],
+      "triangles": [
+        6000,
+        1800,
+        524
+      ],
+      "surfaces": [
+        2,
+        1,
+        1
+      ],
+      "materials": [
+        [
+          "Pilot_Hair",
+          "Pilot_Chestnut"
+        ],
+        [
+          "ST_Crowd cloth"
+        ],
+        [
+          "ST_Crowd cloth"
+        ]
+      ],
+      "blend_shapes": false,
+      "dyes": {
+        "hair": {
+          "material": "Pilot_Hair",
+          "crowd_rgb": "090201"
+        },
+        "locks": {
+          "material": "Pilot_Chestnut",
+          "crowd_rgb": "130603"
+        }
+      }
+    },
+    {
+      "id": "headset_visor",
+      "option": "Visor",
+      "index": 0,
+      "kind": "headset",
+      "tints": [
+        "glow"
+      ],
+      "bone": "Head",
+      "lods": [
+        "headset_visor.glb",
+        "headset_visor_lod1.glb",
+        "headset_visor_lod2.glb"
+      ],
+      "triangles": [
+        5000,
+        960,
+        450
+      ],
+      "surfaces": [
+        7,
+        1,
+        1
+      ],
+      "materials": [
+        [
+          "Pilot_Waxed cotton",
+          "Pilot_Nitrile rubber",
+          "Pilot_Anodized",
+          "Pilot_Tool steel",
+          "Pilot_Webbing",
+          "Pilot_Blue safety glass",
+          "Pilot_Phosphor"
+        ],
+        [
+          "ST_Crowd cloth"
+        ],
+        [
+          "ST_Crowd cloth"
+        ]
+      ],
+      "blend_shapes": false,
+      "dyes": {
+        "glow": {
+          "material": "Pilot_Phosphor",
+          "crowd_rgb": "17bce4"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,797 @@
+{
+  "weights": {
+    "min": 0,
+    "max": 1,
+    "default": [
+      0,
+      0
+    ],
+    "mutually_exclusive": true
+  },
+  "pieces": [
+    {
+      "id": "base",
+      "blend_shapes": [
+        "Body_Slim",
+        "Body_Broad"
+      ],
+      "levels": [
+        {
+          "file": "base.glb",
+          "triangles": 22020,
+          "surfaces": 9,
+          "bytes": 3036868,
+          "materials": [
+            "Pilot_Nitrile rubber",
+            "Pilot_Complexion",
+            "Pilot_Brows",
+            "Pilot_Hair",
+            "Pilot_Sclera",
+            "Pilot_Iris",
+            "Pilot_Pupil",
+            "Pilot_Glint",
+            "Pilot_Crease"
+          ],
+          "channels": {
+            "skin": [
+              "Pilot_Complexion"
+            ],
+            "brows": [
+              "Pilot_Brows"
+            ],
+            "hair": [
+              "Pilot_Hair"
+            ],
+            "locks": [],
+            "crease": [
+              "Pilot_Crease"
+            ],
+            "coat": [],
+            "glow": []
+          }
+        },
+        {
+          "file": "base_lod1.glb",
+          "triangles": 6800,
+          "surfaces": 1,
+          "bytes": 451260,
+          "materials": [
+            "ST_Crowd cloth"
+          ],
+          "channels": {
+            "skin": [
+              {
+                "attribute": "COLOR_0",
+                "rgb_floor_255": "9b4220",
+                "vertices": 2459,
+                "linear_rgb": [
+                  [
+                    0.6104956269264221,
+                    0.2622506618499756,
+                    0.12743769586086273
+                  ],
+                  [
+                    0.6104957461357117,
+                    0.26225072145462036,
+                    0.12743769586086273
+                  ]
+                ]
+              }
+            ],
+            "brows": [
+              {
+                "attribute": "COLOR_0",
+                "rgb_floor_255": "080100",
+                "vertices": 156,
+                "linear_rgb": [
+                  [
+                    0.031896039843559265,
+                    0.007499031722545624,
+                    0.0036765069235116243
+                  ]
+                ]
+              }
+            ],
+            "hair": [],
+            "locks": [],
+            "crease": [
+              {
+                "attribute": "COLOR_0",
+                "rgb_floor_255": "230604",
+                "vertices": 130,
+                "linear_rgb": [
+                  [
+                    0.13843165338039398,
+                    0.02732088789343834,
+                    0.017641952261328697
+                  ]
+                ]
+              }
+            ],
+            "coat": [],
+            "glow": []
+          }
+        },
+        {
+          "file": "base_lod2.glb",
+          "triangles": 3000,
+          "surfaces": 1,
+          "bytes": 211720,
+          "materials": [
+            "ST_Crowd cloth"
+          ],
+          "channels": {
+            "skin": [
+              {
+                "attribute": "COLOR_0",
+                "rgb_floor_255": "9b4220",
+                "vertices": 1034,
+                "linear_rgb": [
+                  [
+                    0.6104956269264221,
+                    0.2622506618499756,
+                    0.12743769586086273
+                  ],
+                  [
+                    0.6104957461357117,
+                    0.26225072145462036,
+                    0.12743769586086273
+                  ]
+                ]
+              }
+            ],
+            "brows": [
+              {
+                "attribute": "COLOR_0",
+                "rgb_floor_255": "080100",
+                "vertices": 108,
+                "linear_rgb": [
+                  [
+                    0.031896039843559265,
+                    0.007499031722545624,
+                    0.0036765069235116243
+                  ]
+                ]
+              }
+            ],
+            "hair": [],
+            "locks": [],
+            "crease": [
+              {
+                "attribute": "COLOR_0",
+                "rgb_floor_255": "230604",
+                "vertices": 58,
+                "linear_rgb": [
+                  [
+                    0.13843165338039398,
+                    0.02732088789343834,
+                    0.017641952261328697
+                  ]
+                ]
+              }
+            ],
+            "coat": [],
+            "glow": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "outfit_jacket",
+      "blend_shapes": [
+        "Body_Slim",
+        "Body_Broad"
+      ],
+      "levels": [
+        {
+          "file": "outfit_jacket.glb",
+          "triangles": 12048,
+          "surfaces": 12,
+          "bytes": 3017396,
+          "materials": [
+            "Pilot_Waxed cotton",
+            "Pilot_Twill",
+            "Pilot_Saddle leather",
+            "Pilot_Rescue orange",
+            "Pilot_Nitrile rubber",
+            "Pilot_Anodized",
+            "Pilot_Tool steel",
+            "Pilot_Brass",
+            "Pilot_Webbing",
+            "Pilot_Reflective tape",
+            "Pilot_Blue safety glass",
+            "Pilot_Phosphor"
+          ],
+          "channels": {
+            "skin": [],
+            "brows": [],
+            "hair": [],
+            "locks": [],
+            "crease": [],
+            "coat": [
+              "Pilot_Waxed cotton"
+            ],
+            "glow": [
+              "Pilot_Phosphor"
+            ]
+          }
+        },
+        {
+          "file": "outfit_jacket_lod1.glb",
+          "triangles": 2772,
+          "surfaces": 1,
+          "bytes": 316680,
+          "materials": [
+            "ST_Crowd cloth"
+          ],
+          "channels": {
+            "skin": [],
+            "brows": [],
+            "hair": [],
+            "locks": [],
+            "crease": [],
+            "coat": [
+              {
+                "attribute": "COLOR_0",
+                "rgb_floor_255": "b22002",
+                "vertices": 498,
+                "linear_rgb": [
+                  [
+                    0.7011020183563232,
+                    0.12743769586086273,
+                    0.010960093699395657
+                  ]
+                ]
+              }
+            ],
+            "glow": [
+              {
+                "attribute": "COLOR_0",
+                "rgb_floor_255": "17bce4",
+                "vertices": 72,
+                "linear_rgb": [
+                  [
+                    0.0930589810013771,
+                    0.7379106879234314,
+                    0.8962695598602295
+                  ]
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "file": "outfit_jacket_lod2.glb",
+          "triangles": 1442,
+          "surfaces": 1,
+          "bytes": 187532,
+          "materials": [
+            "ST_Crowd cloth"
+          ],
+          "channels": {
+            "skin": [],
+            "brows": [],
+            "hair": [],
+            "locks": [],
+            "crease": [],
+            "coat": [
+              {
+                "attribute": "COLOR_0",
+                "rgb_floor_255": "b22002",
+                "vertices": 234,
+                "linear_rgb": [
+                  [
+                    0.7011020183563232,
+                    0.12743769586086273,
+                    0.010960093699395657
+                  ]
+                ]
+              }
+            ],
+            "glow": [
+              {
+                "attribute": "COLOR_0",
+                "rgb_floor_255": "17bce4",
+                "vertices": 60,
+                "linear_rgb": [
+                  [
+                    0.0930589810013771,
+                    0.7379106879234314,
+                    0.8962695598602295
+                  ]
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "trousers_cargo",
+      "blend_shapes": [
+        "Body_Slim",
+        "Body_Broad"
+      ],
+      "levels": [
+        {
+          "file": "trousers_cargo.glb",
+          "triangles": 3700,
+          "surfaces": 9,
+          "bytes": 1573584,
+          "materials": [
+            "Pilot_Waxed cotton",
+            "Pilot_Twill",
+            "Pilot_Rescue orange",
+            "Pilot_Nitrile rubber",
+            "Pilot_Anodized",
+            "Pilot_Tool steel",
+            "Pilot_Brass",
+            "Pilot_Webbing",
+            "Pilot_Top stitching"
+          ],
+          "channels": {
+            "skin": [],
+            "brows": [],
+            "hair": [],
+            "locks": [],
+            "crease": [],
+            "coat": [
+              "Pilot_Waxed cotton"
+            ],
+            "glow": []
+          }
+        },
+        {
+          "file": "trousers_cargo_lod1.glb",
+          "triangles": 928,
+          "surfaces": 1,
+          "bytes": 126104,
+          "materials": [
+            "ST_Crowd cloth"
+          ],
+          "channels": {
+            "skin": [],
+            "brows": [],
+            "hair": [],
+            "locks": [],
+            "crease": [],
+            "coat": [
+              {
+                "attribute": "COLOR_0",
+                "rgb_floor_255": "b22002",
+                "vertices": 224,
+                "linear_rgb": [
+                  [
+                    0.7011020183563232,
+                    0.12743769586086273,
+                    0.010960093699395657
+                  ]
+                ]
+              }
+            ],
+            "glow": []
+          }
+        },
+        {
+          "file": "trousers_cargo_lod2.glb",
+          "triangles": 340,
+          "surfaces": 1,
+          "bytes": 42476,
+          "materials": [
+            "ST_Crowd cloth"
+          ],
+          "channels": {
+            "skin": [],
+            "brows": [],
+            "hair": [],
+            "locks": [],
+            "crease": [],
+            "coat": [
+              {
+                "attribute": "COLOR_0",
+                "rgb_floor_255": "b22002",
+                "vertices": 48,
+                "linear_rgb": [
+                  [
+                    0.7011020183563232,
+                    0.12743769586086273,
+                    0.010960093699395657
+                  ]
+                ]
+              }
+            ],
+            "glow": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "boots_laced",
+      "blend_shapes": [
+        "Body_Slim",
+        "Body_Broad"
+      ],
+      "levels": [
+        {
+          "file": "boots_laced.glb",
+          "triangles": 4664,
+          "surfaces": 8,
+          "bytes": 1390688,
+          "materials": [
+            "Pilot_Waxed cotton",
+            "Pilot_Saddle leather",
+            "Pilot_Nitrile rubber",
+            "Pilot_Anodized",
+            "Pilot_Tool steel",
+            "Pilot_Brass",
+            "Pilot_Webbing",
+            "Pilot_Reflective tape"
+          ],
+          "channels": {
+            "skin": [],
+            "brows": [],
+            "hair": [],
+            "locks": [],
+            "crease": [],
+            "coat": [
+              "Pilot_Waxed cotton"
+            ],
+            "glow": []
+          }
+        },
+        {
+          "file": "boots_laced_lod1.glb",
+          "triangles": 664,
+          "surfaces": 1,
+          "bytes": 86868,
+          "materials": [
+            "ST_Crowd cloth"
+          ],
+          "channels": {
+            "skin": [],
+            "brows": [],
+            "hair": [],
+            "locks": [],
+            "crease": [],
+            "coat": [
+              {
+                "attribute": "COLOR_0",
+                "rgb_floor_255": "b22002",
+                "vertices": 80,
+                "linear_rgb": [
+                  [
+                    0.7011020183563232,
+                    0.12743769586086273,
+                    0.010960093699395657
+                  ]
+                ]
+              }
+            ],
+            "glow": []
+          }
+        },
+        {
+          "file": "boots_laced_lod2.glb",
+          "triangles": 224,
+          "surfaces": 1,
+          "bytes": 35140,
+          "materials": [
+            "ST_Crowd cloth"
+          ],
+          "channels": {
+            "skin": [],
+            "brows": [],
+            "hair": [],
+            "locks": [],
+            "crease": [],
+            "coat": [],
+            "glow": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "gloves_fingerless",
+      "blend_shapes": [
+        "Body_Slim",
+        "Body_Broad"
+      ],
+      "levels": [
+        {
+          "file": "gloves_fingerless.glb",
+          "triangles": 1040,
+          "surfaces": 2,
+          "bytes": 500916,
+          "materials": [
+            "Pilot_Saddle leather",
+            "Pilot_Webbing"
+          ],
+          "channels": {
+            "skin": [],
+            "brows": [],
+            "hair": [],
+            "locks": [],
+            "crease": [],
+            "coat": [],
+            "glow": []
+          }
+        },
+        {
+          "file": "gloves_fingerless_lod1.glb",
+          "triangles": 76,
+          "surfaces": 1,
+          "bytes": 18360,
+          "materials": [
+            "ST_Crowd cloth"
+          ],
+          "channels": {
+            "skin": [],
+            "brows": [],
+            "hair": [],
+            "locks": [],
+            "crease": [],
+            "coat": [],
+            "glow": []
+          }
+        },
+        {
+          "file": "gloves_fingerless_lod2.glb",
+          "triangles": 20,
+          "surfaces": 1,
+          "bytes": 12272,
+          "materials": [
+            "ST_Crowd cloth"
+          ],
+          "channels": {
+            "skin": [],
+            "brows": [],
+            "hair": [],
+            "locks": [],
+            "crease": [],
+            "coat": [],
+            "glow": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "hair_swept",
+      "blend_shapes": [],
+      "levels": [
+        {
+          "file": "../hair_swept.glb",
+          "triangles": 6000,
+          "surfaces": 2,
+          "bytes": 373396,
+          "materials": [
+            "Pilot_Hair",
+            "Pilot_Chestnut"
+          ],
+          "channels": {
+            "skin": [],
+            "brows": [],
+            "hair": [
+              "Pilot_Hair"
+            ],
+            "locks": [
+              "Pilot_Chestnut"
+            ],
+            "crease": [],
+            "coat": [],
+            "glow": []
+          }
+        },
+        {
+          "file": "../hair_swept_lod1.glb",
+          "triangles": 1800,
+          "surfaces": 1,
+          "bytes": 97224,
+          "materials": [
+            "ST_Crowd cloth"
+          ],
+          "channels": {
+            "skin": [],
+            "brows": [],
+            "hair": [
+              {
+                "attribute": "COLOR_0",
+                "rgb_floor_255": "090201",
+                "vertices": 225,
+                "linear_rgb": [
+                  [
+                    0.03560131788253784,
+                    0.011612244881689548,
+                    0.005605391692370176
+                  ]
+                ]
+              }
+            ],
+            "locks": [
+              {
+                "attribute": "COLOR_0",
+                "rgb_floor_255": "130603",
+                "vertices": 1165,
+                "linear_rgb": [
+                  [
+                    0.07818742841482162,
+                    0.02518685720860958,
+                    0.014443840831518173
+                  ]
+                ]
+              }
+            ],
+            "crease": [],
+            "coat": [],
+            "glow": []
+          }
+        },
+        {
+          "file": "../hair_swept_lod2.glb",
+          "triangles": 524,
+          "surfaces": 1,
+          "bytes": 35572,
+          "materials": [
+            "ST_Crowd cloth"
+          ],
+          "channels": {
+            "skin": [],
+            "brows": [],
+            "hair": [
+              {
+                "attribute": "COLOR_0",
+                "rgb_floor_255": "090201",
+                "vertices": 162,
+                "linear_rgb": [
+                  [
+                    0.03560131788253784,
+                    0.011612244881689548,
+                    0.005605391692370176
+                  ]
+                ]
+              }
+            ],
+            "locks": [
+              {
+                "attribute": "COLOR_0",
+                "rgb_floor_255": "130603",
+                "vertices": 264,
+                "linear_rgb": [
+                  [
+                    0.07818742841482162,
+                    0.02518685720860958,
+                    0.014443840831518173
+                  ]
+                ]
+              }
+            ],
+            "crease": [],
+            "coat": [],
+            "glow": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "headset_visor",
+      "blend_shapes": [],
+      "levels": [
+        {
+          "file": "../headset_visor.glb",
+          "triangles": 5000,
+          "surfaces": 7,
+          "bytes": 907720,
+          "materials": [
+            "Pilot_Waxed cotton",
+            "Pilot_Nitrile rubber",
+            "Pilot_Anodized",
+            "Pilot_Tool steel",
+            "Pilot_Webbing",
+            "Pilot_Blue safety glass",
+            "Pilot_Phosphor"
+          ],
+          "channels": {
+            "skin": [],
+            "brows": [],
+            "hair": [],
+            "locks": [],
+            "crease": [],
+            "coat": [
+              "Pilot_Waxed cotton"
+            ],
+            "glow": [
+              "Pilot_Phosphor"
+            ]
+          }
+        },
+        {
+          "file": "../headset_visor_lod1.glb",
+          "triangles": 960,
+          "surfaces": 1,
+          "bytes": 60372,
+          "materials": [
+            "ST_Crowd cloth"
+          ],
+          "channels": {
+            "skin": [],
+            "brows": [],
+            "hair": [],
+            "locks": [],
+            "crease": [],
+            "coat": [
+              {
+                "attribute": "COLOR_0",
+                "rgb_floor_255": "b22002",
+                "vertices": 105,
+                "linear_rgb": [
+                  [
+                    0.7011020183563232,
+                    0.12743769586086273,
+                    0.010960093699395657
+                  ]
+                ]
+              }
+            ],
+            "glow": [
+              {
+                "attribute": "COLOR_0",
+                "rgb_floor_255": "17bce4",
+                "vertices": 72,
+                "linear_rgb": [
+                  [
+                    0.0930589810013771,
+                    0.7379106879234314,
+                    0.8962695598602295
+                  ]
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "file": "../headset_visor_lod2.glb",
+          "triangles": 450,
+          "surfaces": 1,
+          "bytes": 32836,
+          "materials": [
+            "ST_Crowd cloth"
+          ],
+          "channels": {
+            "skin": [],
+            "brows": [],
+            "hair": [],
+            "locks": [],
+            "crease": [],
+            "coat": [
+              {
+                "attribute": "COLOR_0",
+                "rgb_floor_255": "b22002",
+                "vertices": 50,
+                "linear_rgb": [
+                  [
+                    0.7011020183563232,
+                    0.12743769586086273,
+                    0.010960093699395657
+                  ]
+                ]
+              }
+            ],
+            "glow": [
+              {
+                "attribute": "COLOR_0",
+                "rgb_floor_255": "17bce4",
+                "vertices": 72,
+                "linear_rgb": [
+                  [
+                    0.0930589810013771,
+                    0.7379106879234314,
+                    0.8962695598602295
+                  ]
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

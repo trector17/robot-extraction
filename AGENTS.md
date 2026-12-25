@@ -44,7 +44,7 @@ Reviewing happens in batches, not PR by PR.
 3. **Pick the test level for the release** and say in the release summary which tests ran:
    1. *Small, contained change in one area* (for example the player's pilot in the hub): run only the related tests, plus a quick check that the hub and a raid load (`hub_test`, `deploy_test`).
    2. *Combat, economy, save data, shared code, or several PRs combined:* run the **full suite once** on the integration branch. Bisect only if something fails.
-   3. *Safety net:* run the full suite at least every fifth release (the Dec 24 pilot release is the first since the Dec 23 batches).
+   3. *Safety net:* run the full suite at least every fifth release (the Dec 25 combined release ran the full suite).
    4. *Docs and pictures only:* no game tests.
    A change to melee, weapons or parts can shift the Ring ratings: always run `tests/arena_calibrate.tscn` for those (section 6).
 4. Merge the integration PR to `main`. GitHub marks the included PRs merged. Draft PRs must be marked ready before the API will merge them.

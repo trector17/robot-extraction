@@ -110,6 +110,9 @@ func _ready() -> void:
 	_add_label("ONE WAY · NO RETURN\nHold [E] to unseal", Vector3(0, 4.0, 0.45), 0.0, 54, Color(1.0, 0.85, 0.3))
 	_build_warning_sign()
 	_build_manifest_board()
+	var yard := get_parent()
+	if "map_id" in yard and yard.get("map_id") == "rustfield":
+		preload("res://scripts/deploy/rustfield_service_bays.gd").gate(self, _panel, width, gate_x)
 	_add_label("SEALED\nNo exit to the Outer Yard\nExtract by call-in lift", Vector3(0, 4.0, -0.45), PI, 46, Color(1.0, 0.4, 0.3))
 	_refresh()
 

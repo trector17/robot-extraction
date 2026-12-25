@@ -1,0 +1,107 @@
+{
+  "weights": {
+    "min": 0,
+    "max": 1,
+    "default": [
+      0,
+      0
+    ],
+    "mutually_exclusive": true
+  },
+  "pieces": [
+    {
+      "id": "outfit_hoodie",
+      "blend_shapes": [
+        "Body_Slim",
+        "Body_Broad"
+      ],
+      "levels": [
+        {
+          "file": "outfit_hoodie.glb",
+          "triangles": 9618,
+          "surfaces": 4,
+          "bytes": 1165516,
+          "materials": [
+            "Pilot_Waxed cotton",
+            "Pilot_Webbing",
+            "Pilot_Cotton cord",
+            "Pilot_Tool steel"
+          ],
+          "channels": {
+            "skin": [],
+            "brows": [],
+            "hair": [],
+            "locks": [],
+            "crease": [],
+            "coat": [
+              "Pilot_Waxed cotton"
+            ],
+            "glow": []
+          }
+        },
+        {
+          "file": "outfit_hoodie_lod1.glb",
+          "triangles": 2190,
+          "surfaces": 1,
+          "bytes": 177680,
+          "materials": [
+            "ST_Crowd cloth"
+          ],
+          "channels": {
+            "skin": [],
+            "brows": [],
+            "hair": [],
+            "locks": [],
+            "crease": [],
+            "coat": [
+              {
+                "attribute": "COLOR_0",
+                "rgb_floor_255": "b22002",
+                "vertices": 1081,
+                "linear_rgb": [
+                  [
+                    0.7011018991470337,
+                    0.12743769586086273,
+                    0.01095999963581562
+                  ]
+                ]
+              }
+            ],
+            "glow": []
+          }
+        },
+        {
+          "file": "outfit_hoodie_lod2.glb",
+          "triangles": 1012,
+          "surfaces": 1,
+          "bytes": 95208,
+          "materials": [
+            "ST_Crowd cloth"
+          ],
+          "channels": {
+            "skin": [],
+            "brows": [],
+            "hair": [],
+            "locks": [],
+            "crease": [],
+            "coat": [
+              {
+                "attribute": "COLOR_0",
+                "rgb_floor_255": "b22002",
+                "vertices": 533,
+                "linear_rgb": [
+                  [
+                    0.7011018991470337,
+                    0.12743769586086273,
+                    0.01095999963581562
+                  ]
+                ]
+              }
+            ],
+            "glow": []
+          }
+        }
+      ]
+    }
+  ]
+}

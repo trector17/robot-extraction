@@ -89,7 +89,66 @@ func resolve(world: Node3D, info: Dictionary, protected: Array = [], routes: Arr
 		var extra := _select("annex", "Old Foundry", "")
 		if not extra.is_empty():
 			sites.annex = extra
+	_connections()
 	return sites
+
+
+# Look up the surveyed solid face after all placement decisions. These
+# optional details never make a plot fail, move a prop or reserve a cell.
+func _connections() -> void:
+	for id in ["vault_works", "old_foundry"]:
+		if not sites.has(id):
+			continue
+		var site: Dictionary = sites[id]
+		var frame: Transform3D = site.frame
+		var vault: bool = id == "vault_works"
+		if vault and not String(site.source).begins_with("Vault Works Smokestack"):
+			continue
+		if not vault and site.source != "Old Foundry Hall":
+			continue
+		var center: Vector3 = _marks[site.source]
+		var inv := frame.affine_inverse()
+		var local: Vector3 = inv * center
+		for block in _blocks:
+			var c := block.get_center()
+			if absf(c.x - center.x) > 0.03 or absf(c.z - center.z) > 0.03:
+				continue
+			var wall: AABB = inv * block
+			if vault and absf(wall.size.y - 5.0) < 0.01 and absf(wall.size.x - 7.0) < 0.01:
+				if absf(local.x) > 1.51 or wall.end.z > -4.21 or wall.end.z < -21.0:
+					continue
+				var gap := AABB(Vector3(local.x - 1.28, 3.73, wall.end.z + 0.07),
+					Vector3(2.56, 1.51, -wall.end.z - 2.99))
+				if _clear_span(frame, gap):
+					site.stack_face = Vector3(local.x, 0, wall.end.z)
+				break
+			if not vault and absf(wall.size.y - 12.0) < 0.01 and wall.size.x > 27.9:
+				if wall.position.x < 5.5 or wall.position.x > 14.0 or wall.position.z > 0.22 or wall.end.z < 2.79:
+					continue
+				var line := AABB(Vector3(3.85, 0.041, 1.2), Vector3(wall.position.x - 3.91, 0.18, 0.82))
+				if _clear_span(frame, line):
+					site.hall_face = Vector3(wall.position.x, 0, 1.61)
+				break
+
+
+func _clear_span(frame: Transform3D, gap: AABB) -> bool:
+	var world: AABB = frame * gap
+	for solid in _blocks:
+		if world.intersects(solid):
+			return false
+	for b in _info.get("buildings", []):
+		var t := Transform3D(Basis(Vector3.UP, b.rot), b.center)
+		var footprint := t * AABB(Vector3(-b.size.x / 2, 0, -b.size.z / 2), b.size)
+		if footprint.intersects(world):
+			return false
+	var count := ceili(maxf(gap.size.x, gap.size.z))
+	for i in count + 1:
+		for delta in [0.0, 0.5, 1.0]:
+			var u := float(i) / count
+			var p: Vector3 = frame * (gap.position + gap.size * (Vector3(u, 0, delta) if gap.size.x > gap.size.z else Vector3(delta, 0, u)))
+			if TerrainRelief.is_hole(_info, p) or absf(WorldGen.ground_height(_info, p)) > 0.014:
+				return false
+	return true
 
 
 func _select(id: String, district: String, suffix: String) -> Dictionary:

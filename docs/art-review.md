@@ -4,6 +4,8 @@ Use this studio to check an asset's silhouette, materials and pose in the game's
 
 Use the [Blender export and validation tools](../tools/blender/README.md) to create a self-contained GLB in metres, with +Y up and the front facing +Z. Keep the model and output outside the project directory. Use a separate user-data folder so normal settings, saves and overlays stay out of the review.
 
+For in-game comparisons across Rustfield, see [Phase 7 Rustfield environments](rustfield-environments.md).
+
 ## Render a still
 
 From the project root, run Godot 4.8 with Forward+ on an off-screen display. This Linux example needs Xvfb and a working Vulkan driver.

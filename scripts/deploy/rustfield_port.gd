@@ -14,6 +14,7 @@ const AMBER := Color(0.96, 0.66, 0.13)
 const PAINT := Color(0.75, 0.45, 0.08)
 
 var _doors := {}  # patch origin -> local transforms of locking gear
+var _ends := {}   # both end fittings on the same boxes
 
 
 func add_door(container: Transform3D, length_m: float) -> void:
@@ -22,23 +23,35 @@ func add_door(container: Transform3D, length_m: float) -> void:
 	if int(floor(container.origin.x + container.origin.z)) % 2 != 0:
 		door = door.rotated_local(Vector3.UP, PI)
 	door = door.translated_local(Vector3.RIGHT * length_m * 0.5)
+	_record(_doors, door)
+	_record(_ends, door)
+	_record(_ends, door.translated_local(Vector3.LEFT * length_m).rotated_local(Vector3.UP, PI))
+
+
+static func _record(groups: Dictionary, door: Transform3D) -> void:
 	var patch := (door.origin / PATCH_M).floor() * PATCH_M
 	patch.y = 0
-	if not _doors.has(patch):
-		_doors[patch] = []
+	if not groups.has(patch):
+		groups[patch] = []
 	door.origin -= patch
-	_doors[patch].append(door)
+	groups[patch].append(door)
 
 
-## One shared mesh, batched by patch so small fittings disappear beyond
+## Two shared meshes, batched by patch so small fittings disappear beyond
 ## the immediate rows. The original corrugated shells still draw at range.
 func build_doors(root: Node3D, geo, material: Callable) -> void:
 	if _doors.is_empty():
 		return
 	_locking_gear(geo)
-	var mesh: ArrayMesh = geo.to_mesh(material)
-	for patch in _doors:
-		var doors: Array = _doors[patch]
+	_batch(root, "CargoDoors", _doors, geo.to_mesh(material))
+	var caps = geo.get_script().new()
+	_end_cap(caps)
+	_batch(root, "CargoEnds", _ends, caps.to_mesh(material))
+
+
+static func _batch(root: Node3D, label: String, groups: Dictionary, mesh: ArrayMesh) -> void:
+	for patch in groups:
+		var doors: Array = groups[patch]
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.mesh = mesh
@@ -46,7 +59,7 @@ func build_doors(root: Node3D, geo, material: Callable) -> void:
 		for i in doors.size():
 			mm.set_instance_transform(i, doors[i])
 		var batch := MultiMeshInstance3D.new()
-		batch.name = "CargoDoors_%d_%d" % [patch.x, patch.z]
+		batch.name = "%s_%d_%d" % [label, patch.x, patch.z]
 		batch.position = patch
 		batch.multimesh = mm
 		batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -92,8 +105,76 @@ static func _locking_gear(g) -> void:
 		_box(g, Vector3(0.06, 0.86 - i * 0.08, 0.5), Vector3(0.02, 0.035, 0.34 - i * 0.05), IRON)
 
 
+# The long sides face most roads. One muted ID plate and a slotted
+# corner casting read from that angle even when the doors face away.
+# The same cap mesh fits both freight lengths and all stack rotations.
+static func _end_cap(g) -> void:
+	g.use("steel")
+	for s in [-1.0, 1.0]:
+		_box(g, Vector3(0.037, 0, 1.195 * s), Vector3(0.106, 2.396, 0.139), OXIDE)
+		_box(g, Vector3(-0.037, 0, 1.254 * s), Vector3(0.155, 2.418, 0.081), IRON)
+		_box(g, Vector3(0.019, 1.171 * s, 0), Vector3(0.074, 0.083, 2.284), IRON)
+		for end in [-1.0, 1.0]:
+			var p := Vector3(-0.022, 1.157 * end, 1.149 * s)
+			_box(g, p, Vector3(0.313, 0.274, 0.336), Color("8d7959"))
+			_box(g, p + Vector3(0.154, 0, 0), Vector3(0.016, 0.113, 0.169), RUBBER)
+			_box(g, p + Vector3(0, 0, 0.164 * s), Vector3(0.164, 0.107, 0.017), RUBBER)
+	_box(g, Vector3(-0.844, 0.686, 1.235), Vector3(1.112, 0.576, 0.056), Color("af9d78"))
+	_box(g, Vector3(-0.845, 0.869, 1.267), Vector3(1.019, 0.121, 0.018), OXIDE)
+	_box(g, Vector3(-1.157, 0.591, 1.267), Vector3(0.218, 0.214, 0.02), IRON, Basis(Vector3.BACK, PI * 0.25))
+	for i in 8:
+		var width := 0.063 if i % 3 == 1 else 0.027
+		_box(g, Vector3(-0.914 + i * 0.076, 0.609, 1.268), Vector3(width, 0.236, 0.017), IRON)
+	# A small pair of worn corner bands on the opposite long side.
+	for i in 2:
+		_box(g, Vector3(-0.35 - i * 0.217, 0.802, -1.239), Vector3(0.114, 0.512, 0.056),
+			Color("94794b") if i else Color("b59e74"), Basis(Vector3.BACK, -0.36))
+
+
+# Five concrete pours following each actual longitudinal sill. Dusty
+# joints, bolted inspection plates and a lower run of battered edge steel.
+static func _sill(g, base: Vector3) -> void:
+	g.use("concrete")
+	for i in 5:
+		var col := Color("91806a").darkened((i * 2 % 3) * 0.105)
+		var block := base + Vector3(0, 1.011, (i - 2) * 2.112)
+		_box(g, block, Vector3(1.649, 1.017, 2.067), col)
+	for sign_z in [-1.0, 1.0]:
+		_box(g, base + Vector3(0, 1.011, 5.29 * sign_z), Vector3(1.674, 1.014, 0.171), Color("76644e"))
+		g.use("steel")
+		_box(g, base + Vector3(0, 1.046, 5.389 * sign_z), Vector3(1.301, 0.692, 0.092), IRON)
+		for i in 5:
+			_box(g, base + Vector3((i - 2) * 0.23, 1.063, 5.445 * sign_z),
+				Vector3(0.118, 0.521, 0.023), Color("a3834d"), Basis(Vector3.BACK, -0.43))
+		g.use("concrete")
+	for sign_x in [-1.0, 1.0]:
+		g.use("rust")
+		_box(g, base + Vector3(0.828 * sign_x, 0.571, 0), Vector3(0.106, 0.186, 10.519), IRON)
+		for z in [-4.493, -1.074, 1.074, 4.493]:
+			var p := base + Vector3(0.873 * sign_x, 1.042, z)
+			g.use("steel")
+			_box(g, p, Vector3(0.121, 0.86, 0.622), IRON)
+			_box(g, p + Vector3(0.073 * sign_x, 0, 0), Vector3(0.079, 0.829, 0.094), OXIDE)
+			for y in [-0.268, 0.268]:
+				for dz in [-0.188, 0.188]:
+					g.cyl(Transform3D(Basis(Vector3.BACK, PI * 0.5), p + Vector3(0.081 * sign_x, y, dz)),
+						0.067, 0.067, 0.097, Color("a08b6d"), 6)
+
+
 ## Both cranes use the existing static chunk, with no new scene nodes.
 static func dress_gantry(g, p: Vector3, trolley_x: float, index: int) -> void:
+	for side in [-1.0, 1.0]:
+		var bogie := p + Vector3(10 * side, 0, 0)
+		_sill(g, bogie)
+		g.use("rust")
+		# The reserved rectangle ends 6 m from the centre line.
+		# Keep the running strips and lifting slots inside the apron.
+		_box(g, bogie + Vector3.UP * 0.031, Vector3(0.83, 0.079, 11.94), RUBBER)
+		for k in 4:
+			var plate := bogie + Vector3(0, 0.057, (k - 1.5) * 2.97)
+			_box(g, plate, Vector3(0.22, 0.062, 2.925), IRON)
+			_box(g, plate + Vector3(-0.27, 0, 0.18), Vector3(0.14, 0.049, 0.63), OXIDE)
+			_box(g, plate + Vector3(0.27, 0, -0.18), Vector3(0.14, 0.049, 0.63), OXIDE)
 	# Box girder braces, rails, plated feet and anti-impact collars.
 	for s in [-1, 1]:
 		g.use("steel")

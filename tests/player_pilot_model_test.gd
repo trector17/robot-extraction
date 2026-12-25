@@ -18,8 +18,20 @@ func _check(ok: bool, label: String) -> void:
 
 
 func _level_mesh(figure: Node3D) -> Mesh:
-	var parts := figure.find_children("*", "MeshInstance3D", true, false)
-	return (parts[0] as MeshInstance3D).mesh if not parts.is_empty() else null
+	var part := _piece(figure, "outfit_jacket", 0)
+	return part.mesh if part else null
+
+
+## The piece mesh with this file id on one distance level (null if absent).
+func _piece(figure: Node3D, id: String, level: int = 0) -> MeshInstance3D:
+	for part: MeshInstance3D in figure.find_children("*", "MeshInstance3D", true, false):
+		if String(part.get_meta("pilot_piece", "")) == id and int(part.get_meta("pilot_level", -1)) == level:
+			return part
+	return null
+
+
+func _blend(part: MeshInstance3D, shape: String) -> float:
+	return part.get_blend_shape_value(part.find_blend_shape_by_name(shape))
 
 
 func _run() -> void:
@@ -87,6 +99,55 @@ func _run() -> void:
 	_check(int(HubState.profile.hair) == 4 and int(HubState.profile.outfit) == 2, "unused creator choices stay saved")
 	await get_tree().process_frame
 	_check(not pilot._stock_holder.visible, "the rebuilt original figure stays hidden")
+
+	# The pilot is assembled from pieces on all three distance levels.
+	for level in 3:
+		for id in ["base", "outfit_jacket", "trousers_cargo", "boots_laced", "gloves_fingerless", "hair_swept", "headset_visor"]:
+			_check(_piece(figure, id, level) != null, "level %d has the %s piece" % [level, id])
+	_check(_piece(figure, "outfit_hoodie", 0) == null, "an outfit with no piece yet (Vest) shows the jacket")
+	_check(layer._player_motion._meshes.size() == 3, "the walk and sit pose code still sees one mesh per level")
+	_check(not (figure.find_children("*", "MeshInstance3D", true, false).filter(func(m): return String(m.name).begins_with("Pilot_Jacket") and m.visible)).size(), "the single-mesh pilot is hidden")
+	var skin_before := _piece(figure, "base", 1).mesh
+	var hair_before := _piece(figure, "hair_swept", 1).mesh
+	HubState.profile.skin = 4
+	HubState.profile.hair_color = 5
+	HubState.profile_changed.emit()
+	_check(_piece(figure, "base", 1).mesh != skin_before, "a new skin tone recolours the body at distance")
+	_check(_piece(figure, "hair_swept", 1).mesh != hair_before, "a new hair colour recolours the hair at distance")
+	_check(_piece(figure, "base", 0).get_surface_override_material(0) == null, "colours never edit the shared imported materials")
+
+	# Body width: Slim, Average and Broad drive the blend shapes of the pieces
+	# that follow the body (not hair or headset), on every level.
+	for body in [0, 1, 2]:
+		HubState.profile.body = body
+		HubState.profile_changed.emit()
+		for level in 3:
+			var want_slim := 1.0 if body == 0 else 0.0
+			var want_broad := 1.0 if body == 2 else 0.0
+			var ok := true
+			for id in ["base", "outfit_jacket", "trousers_cargo", "boots_laced", "gloves_fingerless"]:
+				var part := _piece(figure, id, level)
+				ok = ok and absf(_blend(part, "Body_Slim") - want_slim) < 0.001 and absf(_blend(part, "Body_Broad") - want_broad) < 0.001
+			_check(ok, "body %d sets the width shapes on level %d" % [body, level])
+	HubState.profile.body = 1
+	# Hoodie, bald and no headset swap pieces in and out.
+	HubState.profile.outfit = 1
+	HubState.profile.hair = 6
+	HubState.profile.headset = -1
+	HubState.profile_changed.emit()
+	_check(_piece(figure, "outfit_hoodie", 0) != null and _piece(figure, "outfit_jacket", 0) == null, "the Hoodie replaces the jacket")
+	_check(_piece(figure, "hair_swept", 2) == null, "Bald shows no hair piece")
+	_check(_piece(figure, "headset_visor", 1) == null, "no headset shows no headset piece")
+	var hoodie_cloth := _piece(figure, "outfit_hoodie", 0).mesh
+	HubState.profile.jacket = 1
+	HubState.profile_changed.emit()
+	_check(_piece(figure, "outfit_hoodie", 0).mesh != hoodie_cloth, "the hoodie takes the top colour")
+	HubState.profile.outfit = 0
+	HubState.profile.hair = 4
+	HubState.profile.headset = 2
+	HubState.profile_changed.emit()
+	_check(_piece(figure, "outfit_jacket", 0) != null and _piece(figure, "hair_swept", 0) != null and _piece(figure, "headset_visor", 0) != null, "saved choices with no piece show the nearest one")
+	_check(int(HubState.profile.hair) == 4 and int(HubState.profile.headset) == 2, "and they stay saved")
 
 	# Conversations: the camera is focused, the pilot stands facing the other
 	# person, and it is still the new body.

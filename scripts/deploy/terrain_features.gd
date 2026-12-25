@@ -17,6 +17,10 @@ extends RefCounted
 ## Other systems use the static queries at the bottom (is_walkable,
 ## in_void, crosses_water) with the world_info dictionary.
 
+const Spoil := preload("res://scripts/deploy/rustfield_spoil.gd")
+const Crossings := preload("res://scripts/deploy/rustfield_crossings.gd")
+const Wreck := preload("res://scripts/deploy/rustfield_salvage.gd")
+const Channel := preload("res://scripts/deploy/rustfield_channel.gd")
 const EDGE_STEP := 4.0
 const NORTH := 0   # z = -half, runs along x
 const SOUTH := 1   # z = +half, runs along x
@@ -116,10 +120,12 @@ static func build_outline(g, t: Dictionary) -> void:
 	var outline := {"half": half, "step": EDGE_STEP, "edges": edges, "style": style_id}
 	g.info["outline"] = outline
 
+	var rustfield: bool = g.map_id == "rustfield"
 	# Rock: one collision box per sample spans the void out to beyond the
 	# square edge; extra visual chunks rough up the cliff face.
 	for e in 4:
 		var arr: PackedFloat32Array = edges[e]
+		var inward := _edge_point(e, 0, 1, half) - _edge_point(e, 0, 0, half)
 		for i in n:
 			var inset: float = arr[i]
 			if inset < 0.6:
@@ -129,6 +135,7 @@ static func build_outline(g, t: Dictionary) -> void:
 			var h: float = g.rf(float(st["h"][0]), float(st["h"][1]))
 			if float(st.get("terrace", 0.0)) > 0.0:
 				h = snappedf(h, 3.0)
+			var crest := h
 			# three slabs that climb away from the play area, so the massif
 			# reads as rising ground rather than one flat wall
 			for k in 3:
@@ -139,7 +146,15 @@ static func build_outline(g, t: Dictionary) -> void:
 					sh = snappedf(sh, 3.0)
 				var c := _edge_point(e, s + g.rf(-0.6, 0.6), mid_d, half)
 				var size := Vector3(EDGE_STEP * 1.25, sh, sd + 0.4) if e < 2 else Vector3(sd + 0.4, sh, EDGE_STEP * 1.25)
-				g.sbox(g.xf(c + Vector3(0, sh * 0.5 - 0.5, 0)), size, g.jit(st["rock"] if k != 1 else st["rock2"], 0.08))
+				var tform: Transform3D = g.xf(c + Vector3(0, sh * 0.5 - 0.5, 0))
+				var col: Color = g.jit(st["rock"] if k != 1 else st["rock2"], 0.08)
+				if rustfield:
+					g.col_box(tform, size)
+					Spoil.cliff(g, c, inward, size, col, k)
+					if k == 0:
+						crest = sh - 0.5
+				else:
+					g.sbox(tform, size, col)
 			# void marking (cells beyond the face)
 			var vc := _edge_point(e, s, inset * 0.5 - 2.0, half)
 			var hx := EDGE_STEP * 0.5 + 0.5 if e < 2 else inset * 0.5 + 2.0
@@ -149,11 +164,28 @@ static func build_outline(g, t: Dictionary) -> void:
 			for k in 2:
 				var fp := _edge_point(e, s + g.rf(-1.6, 1.6), inset - g.rf(0.6, 2.2), half)
 				var fh: float = h * g.rf(0.35, 0.85)
-				g.vbox(g.xf(fp + Vector3(0, fh * 0.5 - 0.3, 0), g.rf(0, TAU), g.rf(-0.25, 0.25), g.rf(-0.25, 0.25)),
-					Vector3(g.rf(2.5, 5.0), fh, g.rf(2.0, 4.0)), g.jit(st["rock2"], 0.1))
+				var ft: Transform3D = g.xf(fp + Vector3(0, fh * 0.5 - 0.3, 0), g.rf(0, TAU), g.rf(-0.25, 0.25), g.rf(-0.25, 0.25))
+				var fs := Vector3(g.rf(2.5, 5.0), fh, g.rf(2.0, 4.0))
+				var fc: Color = g.jit(st["rock2"], 0.1)
+				if rustfield:
+					Spoil.shale(g, ft, fs * Vector3(1.24, 1.09, 1.18), fc)
+				else:
+					g.vbox(ft, fs, fc)
+			if rustfield and (i % 4 == 0 or (h > 13.0 and i % 3 == 0)):
+				var toe := _edge_point(e, s, inset, half)
+				Spoil.talus(g, toe, inward, h / 14.0)
+				if e == NORTH or e == EAST:
+					Spoil.ledges(g, toe, inward, h, st["rock"])
 			# crest
 			var tp := _edge_point(e, s, inset - g.rf(2.0, 5.0), half)
-			g.vbox(g.xf(tp + Vector3(0, h - 0.2, 0), g.rf(0, TAU), g.rf(-0.15, 0.15)), Vector3(g.rf(3, 6), g.rf(0.8, 2.0), g.rf(3, 6)), g.jit(st["top"], 0.1))
+			var cap: Transform3D = g.xf(tp + Vector3(0, h - 0.2, 0), g.rf(0, TAU), g.rf(-0.15, 0.15))
+			var cap_size := Vector3(g.rf(3, 6), g.rf(0.8, 2.0), g.rf(3, 6))
+			var cap_color: Color = g.jit(st["top"], 0.1)
+			if rustfield:
+				cap.origin.y = crest - 0.42
+				Spoil.shale(g, cap, cap_size * Vector3(1.22, 2.2, 1.09), cap_color.lerp(Spoil.OXIDE, 0.35))
+			else:
+				g.vbox(cap, cap_size, cap_color)
 			if st.has("seam") and g.chance(0.12):
 				var sp := _edge_point(e, s, inset - 0.2, half)
 				var sh: float = h * g.rf(0.3, 0.7)
@@ -162,7 +194,13 @@ static func build_outline(g, t: Dictionary) -> void:
 			if g.chance(0.35):
 				var bp := _edge_point(e, s, -g.rf(2.0, 10.0), half)
 				var bh: float = h + g.rf(4.0, 12.0)
-				g.vbox(g.xf(bp + Vector3(0, bh * 0.5, 0), g.rf(0, TAU)), Vector3(g.rf(8, 16), bh, g.rf(8, 16)), g.jit(st["rock2"], 0.1))
+				var bt: Transform3D = g.xf(bp + Vector3(0, bh * 0.5, 0), g.rf(0, TAU))
+				var bs := Vector3(g.rf(8, 16), bh, g.rf(8, 16))
+				var bc: Color = g.jit(st["rock2"], 0.1)
+				if rustfield:
+					Spoil.shale(g, bt, bs * Vector3(1.38, 1.46, 1.34), bc)
+				else:
+					g.vbox(bt, bs, bc)
 
 
 static func _edge_dist(e: int, p: Vector3, half: float) -> float:
@@ -208,6 +246,7 @@ static func build_water(g, t: Dictionary) -> void:
 	barrier.collision_mask = 0
 	g.root.add_child(barrier)
 	var water_geo = g.road_geo.get_script().new()
+	var channel_geo = g.road_geo.get_script().new()
 	var slag_geo = g.road_geo.get_script().new()
 	var any_plain := false
 	var any_slag := false
@@ -272,6 +311,7 @@ static func build_water(g, t: Dictionary) -> void:
 			binfo.append({"par": par, "pos": pose[0], "tangent": pose[1]})
 		# --- water body pieces
 		var bank_off := width * 0.5 + 0.7
+		var river: bool = g.map_id == "rustfield" and style == "river"
 		for i in pts.size() - 1:
 			var a: Vector3 = pts[i]
 			var b: Vector3 = pts[i + 1]
@@ -322,6 +362,9 @@ static func build_water(g, t: Dictionary) -> void:
 					var cp: Vector3 = m + perp * g.rf(-width * 0.3, width * 0.3) + dir * g.rf(-L * 0.4, L * 0.4)
 					g.fam = "rock"
 					g.vbox(g.xf(cp + Vector3(0, 0.07, 0), g.rf(0, TAU)), Vector3(g.rf(1.0, 3.2), 0.06, g.rf(0.8, 2.2)), Color(0.12, 0.08, 0.06))
+			elif river:
+				# Retain the original tint draw to preserve the layout RNG.
+				Channel.reach(channel_geo, pts, i, width, g.jit(ws["surface"], 0.04))
 			else:
 				water_geo.box(g.xf(m + Vector3(0, 0.035, 0), ang), Vector3(L + 1.2, 0.05, width), g.jit(ws["surface"], 0.04))
 				any_plain = true
@@ -330,12 +373,23 @@ static func build_water(g, t: Dictionary) -> void:
 			for sgn in [-1.0, 1.0]:
 				var bp: Vector3 = m + perp * sgn * bank_off
 				var bh: float = ws["bank_h"]
-				g.vbox(g.xf(bp + Vector3(0, bh * 0.5 - 0.05, 0), ang + (0.0 if style == "slag" else g.rf(-0.08, 0.08))), Vector3(L + 0.9, bh, 1.4), g.jit(ws["bank"], 0.06))
+				var bank_angle: float = ang + (0.0 if style == "slag" else g.rf(-0.08, 0.08))
+				var stone: Color = g.jit(ws["bank"], 0.06)
+				if river:
+					Crossings.bank(g, bp, dir, perp * sgn, L, binfo, width, bw, stone)
+				else:
+					g.vbox(g.xf(bp + Vector3(0, bh * 0.5 - 0.05, 0), bank_angle), Vector3(L + 0.9, bh, 1.4), stone)
 				if style == "slag":
 					g.vbox(g.xf(bp + Vector3(0, bh + 0.02, 0), ang), Vector3(L + 0.9, 0.06, 1.42), ws["bank2"] if i % 2 == 0 else Color(0.08, 0.08, 0.08))
 				elif g.chance(0.3):
 					var rp: Vector3 = bp + perp * sgn * g.rf(0.4, 1.4) + dir * g.rf(-L * 0.5, L * 0.5)
-					g.vbox(g.xf(rp + Vector3(0, 0.3, 0), g.rf(0, TAU), g.rf(-0.3, 0.3)), Vector3(g.rf(0.8, 1.8), g.rf(0.4, 0.9), g.rf(0.7, 1.4)), g.jit(ws["bank2"], 0.1))
+					var pose: Transform3D = g.xf(rp + Vector3(0, 0.3, 0), g.rf(0, TAU), g.rf(-0.3, 0.3))
+					var size := Vector3(g.rf(0.8, 1.8), g.rf(0.4, 0.9), g.rf(0.7, 1.4))
+					var tint: Color = g.jit(ws["bank2"], 0.1)
+					if river:
+						Crossings.rock(g, pose, size, tint, binfo, width, bw)
+					else:
+						g.vbox(pose, size, tint)
 		# --- bridges on top
 		var out_b: Array = g.info["bridges"]
 		for bi in binfo.size():
@@ -360,6 +414,8 @@ static func build_water(g, t: Dictionary) -> void:
 		mat.metallic = 0.25
 		mat.metallic_specular = 0.8
 		water_geo.commit(g.root, mat, "Water")
+	if not channel_geo.v.is_empty():
+		channel_geo.commit(g.root, Channel.material(PostFX.detail_textures()), "Water")
 
 
 static func _bridge(g, pos: Vector3, tangent: Vector3, water_w: float, bw: float, style: String, bname: String) -> void:
@@ -396,6 +452,8 @@ static func _bridge(g, pos: Vector3, tangent: Vector3, water_w: float, bw: float
 		var lp: Vector3 = pos + nrm * sgn * (L * 0.5 - 0.6) + tangent * (bw * 0.5 + 0.9)
 		g.vbox(g.xf(lp + Vector3(0, 2.2, 0)), Vector3(0.22, 4.4, 0.22), Color(0.2, 0.2, 0.2))
 		g.gbox(g.xf(lp + Vector3(0, 4.5, 0)), Vector3(0.5, 0.3, 0.5), Color(1.0, 0.55, 0.15) if style == "slag" else Color(1.0, 0.85, 0.55))
+	if g.map_id == "rustfield" and style == "river":
+		Crossings.bridge(g, g.xf(pos, ang), L, bw, bname)
 	var steps := int(L / 2.0)
 	for k in steps + 1:
 		var sp := pos + nrm * (-L * 0.5 + float(k) * 2.0)
@@ -682,6 +740,7 @@ static func _find_titan_spot(g, at: Vector3, rot: float) -> Variant:
 
 
 static func _fallen_titan(g, c: Vector3, rot: float, nm: String) -> void:
+	var detailed: bool = g.map_id == "rustfield"
 	var S := TITAN_S
 	var cols := {"rust": Color(0.47, 0.28, 0.16), "steel": Color(0.34, 0.34, 0.36)}
 	var rust: Color = cols["rust"]
@@ -693,6 +752,8 @@ static func _fallen_titan(g, c: Vector3, rot: float, nm: String) -> void:
 		var tr := Transform3D(Basis(Vector3.UP, rot) * Basis(Vector3.RIGHT, float(bl[3])), wp)
 		var sz: Vector3 = (bl[1] as Vector3) * S
 		g.sbox(tr, sz, g.jit(cols[bl[2]], 0.06))
+		if detailed:
+			Wreck.casing(g.chunk(wp)["geo"], tr, sz, bl[2] == "rust")
 		g.obstacle(wp, maxf(sz.x, sz.z) * 0.45)
 	for lm in TITAN_LIMBS:
 		var a := _place(c, rot, (lm[0] as Vector3) * S)
@@ -706,17 +767,23 @@ static func _fallen_titan(g, c: Vector3, rot: float, nm: String) -> void:
 		g.fam = "steel"
 		g.vbox(Transform3D(Basis(Vector3.UP, yaw), a), Vector3(th * 1.15, th * 1.1, th * 1.15), dark)  # joint
 		g.obstacle((a + b) * 0.5, th)
+		if detailed:
+			Wreck.limb(g.chunk(a)["geo"], g.xf((a + b) * 0.5, yaw), a, L, th, lm[3] == "rust")
 	g.fam = "steel"
 	for hp in TITAN_HANDS:
 		var wp := _place(c, rot, (hp as Vector3) * S)
 		g.sbox(g.xf(wp, rot + 0.3), Vector3(3.2, 1.8, 3.4) * S, steel.darkened(0.1))
 		g.obstacle(wp, 2.4 * S)
+		if detailed:
+			Wreck.hand(g.chunk(wp)["geo"], g.xf(wp, rot + 0.3), Vector3(3.2, 1.8, 3.4) * S)
 		for k in 3:
 			g.vbox(g.xf(wp + Basis(Vector3.UP, rot) * Vector3(-2.6 * S, -0.4, (float(k) - 1.0) * 1.0 * S), rot + 0.3), Vector3(2.2, 0.7, 0.6) * S, dark)
 	for fp in TITAN_FEET:
 		var wp := _place(c, rot, (fp as Vector3) * S)
 		g.sbox(g.xf(wp, rot), Vector3(1.8, 5.2, 4.2) * S, dark)
 		g.obstacle(wp, 2.2 * S)
+		if detailed:
+			Wreck.foot(g.chunk(wp)["geo"], g.xf(wp, rot), Vector3(1.8, 5.2, 4.2) * S)
 	# every solid part goes on the grid so nothing else is placed inside it
 	for circ in _titan_footprint():
 		g.mark_circle(_place(c, rot, circ[0]), float(circ[1]), WorldGen.SOLID)

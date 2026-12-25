@@ -53,7 +53,8 @@ func _check_models(layer: Art) -> void:
 		var stem: String = model.get_meta("review_asset")
 		seen[stem] = true
 		zones[model.get_meta("district_id")] = true
-		var parts := model.find_children("*", "MeshInstance3D", true, false)
+		# The player's pilot is dressed from pieces at run time; count the model's own meshes.
+		var parts := model.find_children("*", "MeshInstance3D", true, false).filter(func(m: Node) -> bool: return not m.has_meta("pilot_piece"))
 		_check(parts.size() == 3, "three levels on " + stem)
 		for i in parts.size():
 			var part := parts[i] as MeshInstance3D

@@ -77,6 +77,125 @@ static func _apply(roots: Array, palette: Dictionary) -> Error:
 	return OK
 
 
+## Colour the separate pieces of the player's assembled pilot (see
+## pilot_pieces.gd). Each part is a MeshInstance3D carrying the meta
+## `pilot_piece` (its file id) and `pilot_level` (0 to 2). The shared coat
+## dye follows the top (jacket: the cloth only, the trim keeps its orange;
+## hoodie: all of its cloth). Trousers, boots, gloves and headset keep the
+## look they were authored with.
+const PIECE_ID := &"pilot_piece"
+const PIECE_LEVEL := &"pilot_level"
+const COAT_ALL := ["outfit_hoodie"]
+const COAT_MASKED := ["outfit_jacket"]
+const SKIN_PIECES := ["base"]
+const HAIR_PIECES := ["hair_swept"]
+static var _piece_cache := {}
+
+
+static func apply_pieces(parts: Array, profile: Dictionary) -> Error:
+	var palette := _pigments(profile)
+	var signature := ""
+	for key in palette:
+		signature += "%x=%s;" % [key, (palette[key] as Color).to_html()]
+	for part: MeshInstance3D in parts:
+		var id := String(part.get_meta(PIECE_ID, ""))
+		var level := int(part.get_meta(PIECE_LEVEL, 0))
+		var source := part.mesh as ArrayMesh
+		if id == "" or source == null or part.skin == null:
+			return ERR_INVALID_DATA
+		var recolour := id in COAT_ALL or id in COAT_MASKED or id in SKIN_PIECES or id in HAIR_PIECES
+		if not recolour:
+			continue
+		var key := "%s|%d|%s" % [id, level, signature]
+		if not _piece_cache.has(key):
+			var binds := PackedByteArray()
+			if id in COAT_MASKED:
+				binds = _jacket_binds(part)
+			elif id in COAT_ALL:
+				binds.resize(part.skin.get_bind_count())
+				binds.fill(1)
+			if (id in COAT_MASKED or id in COAT_ALL) and binds.is_empty():
+				return ERR_INVALID_DATA
+			var made := _piece_variant(source, id, level, palette, binds)
+			if made == null:
+				return ERR_INVALID_DATA
+			_piece_cache[key] = made
+		part.mesh = _piece_cache[key]
+	return OK
+
+
+static func _piece_variant(source: ArrayMesh, id: String, level: int, palette: Dictionary, binds: PackedByteArray) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	mesh.resource_name = source.resource_name
+	for b in source.get_blend_shape_count():
+		mesh.add_blend_shape(source.get_blend_shape_name(b))
+	mesh.blend_shape_mode = source.blend_shape_mode
+	var keys: Array = []
+	if id in COAT_ALL or id in COAT_MASKED:
+		keys = [COAT]
+	elif id in SKIN_PIECES:
+		keys = [SKIN, BROW, CREASE]
+	else:
+		keys = [ROOT, LOCK]
+	for i in source.get_surface_count():
+		var arrays := source.surface_get_arrays(i)
+		var mat := source.surface_get_material(i) as BaseMaterial3D
+		var label := source.surface_get_name(i)
+		if mat == null:
+			return null
+		if level == 0:
+			match label:
+				"Pilot_Waxed cotton":
+					if id in COAT_ALL or id in COAT_MASKED:
+						mat = mat.duplicate() as BaseMaterial3D
+						if not _cloth(arrays, mat, palette[COAT], binds):
+							return null
+				"Pilot_Complexion":
+					mat = _scaled(mat, palette[SKIN], "cf936c")
+				"Pilot_Chestnut":
+					mat = _scaled(mat, palette[LOCK], "503025")
+				"Pilot_Brows":
+					mat = _flat(mat, palette[BROW])
+				"Pilot_Hair":
+					mat = _flat(mat, palette[ROOT])
+				"Pilot_Crease":
+					mat = _flat(mat, palette[CREASE])
+		elif label == "ST_Crowd cloth":
+			if not _piece_crowd(arrays, palette, keys, binds, id in COAT_ALL or id in COAT_MASKED):
+				return null
+		mesh.add_surface_from_arrays(source.surface_get_primitive_type(i), arrays, source.surface_get_blend_shape_arrays(i))
+		mesh.surface_set_material(i, mat)
+		mesh.surface_set_name(i, label)
+	return mesh
+
+
+static func _scaled(mat: BaseMaterial3D, target: Color, base_hex: String) -> BaseMaterial3D:
+	var out := mat.duplicate() as BaseMaterial3D
+	out.albedo_color = (target / Color(base_hex).srgb_to_linear()).linear_to_srgb()
+	return out
+
+
+static func _flat(mat: BaseMaterial3D, target: Color) -> BaseMaterial3D:
+	var out := mat.duplicate() as BaseMaterial3D
+	out.albedo_color = target.linear_to_srgb()
+	return out
+
+
+static func _piece_crowd(arrays: Array, palette: Dictionary, keys: Array, binds: PackedByteArray, masked: bool) -> bool:
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var jacket := PackedByteArray()
+	if masked:
+		jacket = _jacket_mask(arrays, binds)
+		if jacket.size() != colors.size():
+			return false
+	for i in colors.size():
+		var dye := colors[i].to_rgba32() >> 8
+		if dye in keys and (not masked or jacket[i]):
+			colors[i] = palette[dye]
+	arrays[Mesh.ARRAY_COLOR] = colors
+	return true
+
+
 static func _pigments(profile: Dictionary) -> Dictionary:
 	var look := PilotModel.look_from_profile(profile)
 	var skin: Color = look.skin

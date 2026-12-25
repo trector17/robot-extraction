@@ -22,8 +22,17 @@ const TO_LOD1 := 35.0
 const TO_LOD2 := 100.0
 const HYST := 5.0
 const CHECK := 0.3
+## A level change used to swap all six parts of a bot in one frame (~10 ms in
+## the raid fight profile). Bots that come into range together in a fight made
+## a visible hitch, so a change now swaps at most this many parts per frame,
+## counted over all bots, and finishes over the next few frames.
+const MAX_SWAPS_PER_FRAME := 2
+
+static var _swap_frame := -1
+static var _swaps_done := 0
 
 var _lod := 1
+var _pending := false   # parts still to swap to _lod
 var _bot: Robot
 var _live := true
 var _t := randf() * 0.1   # first look soon after spawn, so a bot near the camera is not stuck on the distance models
@@ -47,9 +56,10 @@ func _on_died(_r: Robot) -> void:
 		return
 	var root := get_parent() as Node3D
 	var cam := get_viewport().get_camera_3d() if root and root.is_inside_tree() else null
-	if cam and _lod != 0 and cam.global_position.distance_to(root.global_position) < TO_LOD2:
+	if cam and (_lod != 0 or _pending) and cam.global_position.distance_to(root.global_position) < TO_LOD2:
 		set_level(0)
 	_live = false
+	_pending = false
 	set_process(false)
 
 
@@ -57,6 +67,9 @@ func _process(delta: float) -> void:
 	if not _live or (_bot != null and _bot.dead):
 		_live = false
 		set_process(false)
+		return
+	if _pending:
+		_swap_some()
 		return
 	_t -= delta
 	if _t > 0.0:
@@ -85,18 +98,49 @@ func _process(delta: float) -> void:
 			if d < TO_LOD2 - HYST:
 				want = 1
 	if want != _lod:
-		set_level(want)
+		_lod = want
+		_pending = true
+		_swap_some()
+
+
+## Swaps parts toward `_lod` until this frame's budget is used up (see
+## MAX_SWAPS_PER_FRAME); `_pending` stays set until every part is there.
+func _swap_some() -> void:
+	var frame := Engine.get_process_frames()
+	if frame != _swap_frame:
+		_swap_frame = frame
+		_swaps_done = 0
+	var root := get_parent() as Node3D
+	if root == null:
+		_pending = false
+		return
+	var anim := root.get_node_or_null("Anim") as RobotAnim
+	for slot in SLOTS:
+		var pv := root.get_node_or_null(slot) as Node3D
+		if pv == null:
+			continue
+		var lod := maxi(_lod, int(pv.get_meta("min_lod", 0)))  # a pivot may cap its detail
+		for c in pv.find_children("*", "Node3D", true, false):
+			if c.has_meta("part_model") and int(c.get_meta("part_lod", 0)) != lod:
+				if _swaps_done >= MAX_SWAPS_PER_FRAME:
+					return
+				_swaps_done += 1
+				_swap(c.get_parent() as Node3D, c as Node3D, lod, anim)
+				break
+	_pending = false
 
 
 ## Puts every part at detail level `lod` now.
-func set_level(lod: int) -> void:
-	_lod = lod
+func set_level(want_lod: int) -> void:
+	_lod = want_lod
 	var root := get_parent() as Node3D
 	var anim := root.get_node_or_null("Anim") as RobotAnim
 	for slot in SLOTS:
 		var pv := root.get_node_or_null(slot) as Node3D
 		if pv == null:
 			continue
+		# A pivot may cap its detail (cosmetic enemy heads never use the close model).
+		var lod := maxi(want_lod, int(pv.get_meta("min_lod", 0)))
 		# The model may sit under a wrapper node (the arm droop of a damaged
 		# weapon), so look below the pivot and swap under the model's own parent.
 		for c in pv.find_children("*", "Node3D", true, false):

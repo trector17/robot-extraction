@@ -39,6 +39,19 @@ func build(p_hub: Hub, size: Vector2, center: Vector3) -> void:
 	cam.fov = 52
 	cam.near = 0.1
 	cam.far = 80
+	# The TV is seen through the hub camera, which will already add glow
+	# and grade the picture. A second pass here washes out the near ropes.
+	var city := get_world_3d().environment
+	if city:
+		var feed := city.duplicate() as Environment
+		feed.glow_enabled = false
+		feed.adjustment_enabled = false
+		feed.tonemap_exposure = 1.0
+		# Keep the tiny, low-rate feed independent of screen-space effects.
+		feed.ssao_enabled = false
+		feed.ssil_enabled = false
+		feed.ssr_enabled = false
+		cam.environment = feed
 	viewport.add_child(cam)
 	cam.current = true
 	screen = MeshInstance3D.new()
@@ -50,7 +63,7 @@ func build(p_hub: Hub, size: Vector2, center: Vector3) -> void:
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.albedo_texture = viewport.get_texture()
-	m.albedo_color = Color(1.1, 1.1, 1.1)
+	m.albedo_color = Color(0.87, 0.87, 0.87)
 	m.disable_fog = true
 	screen.material_override = m
 	screen.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

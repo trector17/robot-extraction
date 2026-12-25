@@ -1,5 +1,7 @@
 # District art in the hub
 
+For in-game street, lighting and interior comparisons, see [Phase 7 hub environments](hub-environments.md).
+
 See the [Blender catalogue](../tools/blender/hub/district_art/README.md) for the source models, mounting dimensions and assembly notes.
 
 The game keeps its regular hub by default. To try the external Blender set in

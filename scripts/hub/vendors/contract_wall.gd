@@ -47,7 +47,7 @@ func build() -> void:
 	var title := label(self, "JOB BOARD", Vector3(BX - 0.17, 3.62, 0), HubUI.CYAN, 40, 0.0075)
 	title.outline_size = 12
 	A.bbox(self, Vector3(0.18, 0.04, 3.6), Vector3(BX - 0.2, 3.42, 0), A.metal(Color(0.3, 0.3, 0.32), 0.4), 0.01)
-	A.mi(self, A.box_mesh(Vector3(0.03, 0.015, 3.5)), Vector3(BX - 0.24, 3.395, 0), A.glow(Color(0.85, 0.95, 1.0), 2.0))
+	A.mi(self, A.box_mesh(Vector3(0.03, 0.015, 3.5)), Vector3(BX - 0.24, 3.395, 0), A.glow(Color("a9ced7"), 0.62))
 	label(self, "Track up to %d jobs: they show on your HUD in a run. Tear off finished notes for pay. New jobs daily." % JobBoard.max_tracked(), Vector3(BX - 0.112, 1.02, 0), Color(0.12, 0.08, 0.05), 24, 0.0028).outline_size = 0
 	A.bbox(self, Vector3(0.01, 0.14, 3.66), Vector3(BX - 0.105, 1.02, 0), A.paper(), 0.002)
 	# Old pins, torn corners and flyers for texture.
@@ -179,6 +179,8 @@ func _make_note(cid: String, z: float, k: int, w: float = 1.1) -> Dictionary:
 	tilt.rotation.x = [0.04, -0.03, 0.05][k % 3]
 	root.add_child(tilt)
 	var m := A.paper()
+	m.albedo_color = PAPER
+	m.metallic_specular = 0.08
 	var paper := A.mi(tilt, A.box_mesh(Vector3(0.008, 1.45, w)), Vector3.ZERO, m)
 	# Folded/curled bottom corner and a strip of tape on some notes.
 	var curl := A.mi(tilt, A.box_mesh(Vector3(0.006, 0.12, 0.12)), Vector3(-0.012, -0.66, 0.49 * f), m)

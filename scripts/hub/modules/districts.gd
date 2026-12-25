@@ -22,7 +22,13 @@ extends Node3D
 ## Interactions are in the world: sit on the front bench in Screen Square
 ## to watch Ring TV, or read the notice wall (camera pans; Esc leaves).
 
+const Furniture := preload("res://scripts/hub/districts/street_furniture.gd")
+const PublicWorks := preload("res://scripts/hub/districts/public_works.gd")
+const Services := preload("res://scripts/hub/districts/street_services.gd")
 const LiveFeed := preload("res://scripts/hub/districts/ring_tv.gd")
+
+const Facade := preload("res://scripts/hub/districts/street_facade.gd")
+const ShopWindows := preload("res://scripts/hub/districts/shop_windows.gd")
 
 const PAVE_Y := 0.012
 ## Walkable streets and forecourts (non-overlapping), with their paving colour.
@@ -165,6 +171,7 @@ func setup(p_hub: Hub) -> void:
 	_props_body.name = "StreetProps"
 	add_child(_props_body)
 	_build_paving()
+	PublicWorks.sidewalks(self)
 	for b in BLOCKS:
 		_build_block(b)
 	for s in SHOPFRONTS:
@@ -184,6 +191,8 @@ func setup(p_hub: Hub) -> void:
 	_build_string_lights()
 	_build_tinker_yard()
 	_build_food_truck()
+	Services.market(self)
+	Services.neon(self)
 	_build_ring_tv()
 	_build_notice_wall()
 	_flush_multimeshes()
@@ -214,6 +223,10 @@ func _flush_multimeshes() -> void:
 		mmi.name = "MM_" + String(key)
 		mmi.multimesh = mm
 		mmi.material_override = d["mat"]
+		if d["mat"] == null:
+			# Baked seating, planter and bin parts carry their own materials.
+			mmi.set_meta("no_auto_surface", true)
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if String(key).begins_with("win") or String(key).begins_with("bulb"):
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mmi)
@@ -295,8 +308,19 @@ func _build_paving() -> void:
 		var r: Rect2 = s["rect"]
 		var m := StandardMaterial3D.new()
 		m.albedo_color = s["col"]
-		m.roughness = 0.22
+		m.roughness = 0.39
 		m.metallic = 0.2
+		if s["id"] == "casino_forecourt":
+			# Worn, rougher paving keeps the arrow readable through the
+			# bright reflections from the entrance and the ticket sign.
+			m.metallic = 0.08
+			m.roughness = 0.68
+			m.metallic_specular = 0.21
+		elif s["id"] == "ring_forecourt":
+			# Soften the bright reflection running down the red approach.
+			m.roughness = 0.61
+			m.metallic = 0.07
+			m.metallic_specular = 0.19
 		SurfaceMats.detail(m, 0.08, true, 0.15, true)
 		var mi := MeshInstance3D.new()
 		mi.name = "Paving_" + String(s["id"])
@@ -337,12 +361,11 @@ func _build_block(b: Dictionary) -> void:
 	_inst("plinth", _box_mesh(Vector3.ONE), plinth, Transform3D(Basis().scaled(Vector3(r.size.x + 0.12, 0.7, r.size.y + 0.12)), Vector3(c.x, 0.35, c.z)))
 	_inst("cap", _box_mesh(Vector3.ONE), BayKit.painted(Color(0.16, 0.16, 0.18), 0.6), Transform3D(Basis().scaled(Vector3(r.size.x + 0.3, 0.35, r.size.y + 0.3)), Vector3(c.x, h + 0.17, c.z)))
 	var neon := BayKit.glow(b["neon"], 1.6)
-	var warm := BayKit.glow(Color(1.0, 0.82, 0.55), 1.3)
-	var cool := BayKit.glow(Color(0.55, 0.8, 1.0), 1.1)
+	var warm := BayKit.glow(Color("dbaa76"), 0.34)
+	var cool := BayKit.glow(Color("72a6ce"), 0.36)
 	var dark := BayKit.painted(Color(0.05, 0.06, 0.08), 0.15)
-	var frame := BayKit.steel(Color(0.3, 0.31, 0.34), 0.4)
-	var win := _box_mesh(Vector3(1.1, 1.3, 0.06))
-	var sill := _box_mesh(Vector3(1.3, 0.08, 0.16))
+	var frame := BayKit.painted(Color("626878"), 0.64)
+	var unit := _box_mesh(Vector3.ONE)
 	for face in ["n", "s", "e", "w"]:
 		var d: Array = _face_dirs(face)
 		var n: Vector3 = d[0]
@@ -354,6 +377,15 @@ func _build_block(b: Dictionary) -> void:
 		var basis := Basis(Vector3.UP, yaw)
 		# Neon trim under the parapet, only where a street sees it.
 		if in_streets(Vector2(mid.x + n.x * 2.0, mid.z + n.z * 2.0)):
+			var offsets: Array[float] = []
+			for shop in SHOPFRONTS:
+				if shop.block == id and shop.face == face:
+					offsets.append(basis.x.dot(face_point(id, face, shop.at) - mid))
+			# The south face of E3 is the live notices and events wall. Keep
+			# projecting shutters and jambs off its flush-mounted posters.
+			if id != "E3" or face != "s":
+				var workbench: bool = id == "M1" and face == "s"
+				Facade.build(body, mid, n, length, h, b.col, offsets, workbench)
 			_inst("trim_" + id, _box_mesh(Vector3.ONE), neon, Transform3D(basis.scaled(Vector3(1, 1, 1)) * Basis().scaled(Vector3(length - 0.4, 0.08, 0.08)), mid + n * 0.08 + Vector3(0, h - 0.35, 0)))
 		# Windows from the first floor up, every 2.6 m, where a street sees them.
 		var k := 0
@@ -366,8 +398,9 @@ func _build_block(b: Dictionary) -> void:
 					var roll := _rng.randf()
 					var key := "win_warm" if roll < 0.45 else ("win_cool" if roll < 0.7 else "win_dark")
 					var wm: Material = warm if roll < 0.45 else (cool if roll < 0.7 else dark)
-					_inst(key, win, wm, Transform3D(basis, p + n * 0.03 + Vector3(0, y, 0)))
-					_inst("sill", sill, frame, Transform3D(basis, p + n * 0.08 + Vector3(0, y - 0.7, 0)))
+					var pattern := (k + floori(y) + id.unicode_at(1)) % 5
+					var xf := Transform3D(basis, p + Vector3(0, y, 0))
+					_window(xf, unit, pattern, key, wm, frame)
 					y += 2.9
 			off += 2.6
 			k += 1
@@ -386,6 +419,24 @@ func _build_block(b: Dictionary) -> void:
 				_inst("roof_leg", _box_mesh(Vector3(0.12, 1.2, 0.12)), BayKit.steel(), Transform3D(Basis(), Vector3(tp.x + lx, h + 0.35 + 0.6, tp.z + lz)))
 
 
+## Deep box sash with a projecting drip edge, varied transoms,
+## partial roller blinds and unlit rooms. Share all frames across districts.
+func _window(xf: Transform3D, unit: BoxMesh, pattern: int, key: String, pane: Material, frame: Material) -> void:
+	var span := 1.58 if pattern == 0 or pattern == 2 else (0.85 if pattern == 4 else 1.13)
+	var h := 1.04 if pattern == 1 else 1.31
+	_inst(key, unit, pane, xf.translated_local(Vector3(0, 0, 0.034)).scaled_local(Vector3(span, h, 0.06)))
+	for side in [-1, 1]:
+		_inst("win_frame", unit, frame, xf.translated_local(Vector3((span * 0.5 + 0.055) * side, 0, 0.1)).scaled_local(Vector3(0.11, h, 0.22)))
+		_inst("win_frame", unit, frame, xf.translated_local(Vector3(0, (h * 0.5 + 0.055) * side, 0.132)).scaled_local(Vector3(span + 0.24, 0.11, 0.29)))
+	if span > 1.4:
+		_inst("win_frame", unit, frame, xf.translated_local(Vector3(0, 0, 0.098)).scaled_local(Vector3(0.074, h, 0.11)))
+	if pattern == 1 or pattern == 2:
+		for j in 3:
+			_inst("win_frame", unit, frame, xf.translated_local(Vector3(0, h * 0.5 - 0.054 - j * 0.117, 0.16)).rotated_local(Vector3.RIGHT, 0.3).scaled_local(Vector3(span, 0.087, 0.1)))
+	else:
+		_inst("win_frame", unit, frame, xf.translated_local(Vector3(0, h * 0.22, 0.118)).scaled_local(Vector3(span, 0.053, 0.09)))
+
+
 ## A ground-floor shopfront on a block face: lit window, door, awning and
 ## a fascia sign above it (nothing stands in front of the sign).
 func _build_shopfront(s: Dictionary) -> void:
@@ -399,22 +450,11 @@ func _build_shopfront(s: Dictionary) -> void:
 	root.rotation.y = atan2(n.x, n.z)     # local +Z = out of the wall
 	add_child(root)
 	var col: Color = s["col"]
-	var interior := BayKit.glow(col.lerp(Color(1.0, 0.85, 0.6), 0.6).darkened(0.25), 0.7)
-	BayKit.bx(root, Vector3(3.0, 2.3, 0.04), Vector3(0.55, 1.65, 0.03), interior)
-	BayKit.bx(root, Vector3(3.0, 2.3, 0.02), Vector3(0.55, 1.65, 0.06), BayKit.glass(Color(0.6, 0.8, 1.0, 0.12)))
-	for x in [-0.98, 2.08]:
-		BayKit.bx(root, Vector3(0.12, 2.5, 0.12), Vector3(x, 1.65, 0.07), BayKit.steel(Color(0.28, 0.29, 0.32), 0.4))
-	BayKit.bx(root, Vector3(3.2, 0.12, 0.14), Vector3(0.55, 0.45, 0.08), BayKit.steel(Color(0.28, 0.29, 0.32), 0.4))
-	BayKit.bx(root, Vector3(1.0, 2.3, 0.06), Vector3(-1.7, 1.15, 0.04), BayKit.painted(col.darkened(0.55), 0.5))
-	BayKit.bx(root, Vector3(0.05, 0.05, 0.12), Vector3(-1.32, 1.1, 0.1), BayKit.chrome())
-	# Awning (in the shop colour) over window and door.
-	var aw := BayKit.bx(root, Vector3(4.4, 0.06, 1.1), Vector3(0, 2.95, 0.5), BayKit.painted(col.darkened(0.25), 0.7), Vector3(0.28, 0, 0))
-	aw.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	BayKit.bx(root, Vector3(4.4, 0.18, 0.03), Vector3(0, 2.72, 1.04), BayKit.painted(col.darkened(0.4), 0.7))
+	ShopWindows.build(root, s.name, col)
 	# Fascia sign: dark board, glowing rim, lettering.
 	BayKit.bx(root, Vector3(4.4, 0.7, 0.1), Vector3(0, 3.75, 0.05), BayKit.painted(Color(0.06, 0.06, 0.08), 0.6))
-	BayKit.bx(root, Vector3(4.5, 0.04, 0.12), Vector3(0, 4.12, 0.06), BayKit.glow(col, 2.0))
-	BayKit.bx(root, Vector3(4.5, 0.04, 0.12), Vector3(0, 3.38, 0.06), BayKit.glow(col, 2.0))
+	BayKit.bx(root, Vector3(4.5, 0.04, 0.12), Vector3(0, 4.12, 0.06), BayKit.glow(col, 0.92))
+	BayKit.bx(root, Vector3(4.5, 0.04, 0.12), Vector3(0, 3.38, 0.06), BayKit.glow(col, 0.92))
 	_sign(root, Transform3D(Basis(), Vector3(0, 3.75, 0.05)), Vector2(4.2, 0.6), 0.1, String(s["name"]), col.lerp(Color.WHITE, 0.25), 96, "ShopSign")
 
 
@@ -423,12 +463,23 @@ func _lamp(p: Vector2, lit: bool) -> void:
 	var steel := BayKit.steel(Color(0.22, 0.22, 0.25), 0.45)
 	_inst("lamp_pole", _cyl_mesh(0.07, 0.1, 4.6, 10), steel, Transform3D(Basis(), Vector3(p.x, 2.3, p.y)))
 	_inst("lamp_base", _cyl_mesh(0.18, 0.22, 0.3, 12), steel, Transform3D(Basis(), Vector3(p.x, 0.15, p.y)))
-	_inst("lamp_head", _box_mesh(Vector3(0.5, 0.14, 0.5)), BayKit.glow(Color(1.0, 0.85, 0.6), 2.4), Transform3D(Basis(), Vector3(p.x, 4.62, p.y)))
+	# A narrower diffuser at the Radio and Skewers counters keeps the
+	# two close lamps out of the glass while preserving their warm pools.
+	var shaded := p == Vector2(26.3, -2) or p == Vector2(-48, -18)
+	var head := BayKit.glow(Color("dfb286"), 0.31) if shaded else BayKit.glow(Color("f1c48c"), 0.69)
+	_inst("lamp_head_shaded" if shaded else "lamp_head", _box_mesh(Vector3(0.5, 0.075 if shaded else 0.14, 0.5)),
+		head, Transform3D(Basis(), Vector3(p.x, 4.652 if shaded else 4.62, p.y)))
 	_inst("lamp_hood", _box_mesh(Vector3(0.6, 0.08, 0.6)), steel, Transform3D(Basis(), Vector3(p.x, 4.72, p.y)))
 	_collide(Vector3(0.3, 2.0, 0.3), Vector3(p.x, 1.0, p.y))
 	if lit:
 		var l := Hub.light(self, Vector3(p.x, 4.3, p.y), Color(1.0, 0.8, 0.55), 2.4, 14.0)
 		l.shadow_enabled = false
+		l.light_specular = 0.028 if shaded else 0.15
+		if shaded:
+			l.light_energy *= 0.73
+		if p.x > 18.0:
+			# Limit glare on the wet pedestrian band at the market.
+			l.light_energy *= 0.84
 		lights.append(l)
 
 
@@ -436,21 +487,17 @@ func _bench(p: Vector2, yaw: float) -> void:
 	# Local +Z is behind the sitter; the sitter faces -Z (yaw as Node3D rotation.y).
 	var b := Basis(Vector3.UP, yaw)
 	var o := Vector3(p.x, 0, p.y)
-	var wood := BayKit.painted(Color(0.42, 0.27, 0.15), 0.7)
-	var steel := BayKit.steel(Color(0.2, 0.2, 0.22), 0.4)
-	_inst("bench_seat", _box_mesh(Vector3(1.9, 0.07, 0.5)), wood, Transform3D(b, o + b * Vector3(0, 0.46, 0)))
-	_inst("bench_back", _box_mesh(Vector3(1.9, 0.36, 0.05)), wood, Transform3D(b * Basis(Vector3.RIGHT, -0.18), o + b * Vector3(0, 0.78, 0.25)))
-	for x in [-0.82, 0.82]:
-		_inst("bench_leg", _box_mesh(Vector3(0.07, 0.46, 0.5)), steel, Transform3D(b, o + b * Vector3(x, 0.23, 0)))
-		_inst("bench_leg", _box_mesh(Vector3(0.07, 0.46, 0.5)), steel, Transform3D(b * Basis(Vector3.RIGHT, -0.18), o + b * Vector3(x, 0.72, 0.24)))
+	_inst("bench", _mm.bench.mesh if _mm.has("bench") else Furniture.bench(), null, Transform3D(b, o))
 	_collide(Vector3(1.9, 0.9, 0.6), o + Vector3(0, 0.45, 0), yaw)
 
 
 func _planter(p: Vector2) -> void:
 	var o := Vector3(p.x, 0, p.y)
-	_inst("planter", _box_mesh(Vector3(1.2, 0.6, 1.2)), BayKit.painted(Color(0.4, 0.39, 0.37), 0.9), Transform3D(Basis(), o + Vector3(0, 0.3, 0)))
-	_inst("planter_rim", _box_mesh(Vector3(1.3, 0.06, 1.3)), BayKit.steel(Color(0.3, 0.3, 0.32), 0.4), Transform3D(Basis(), o + Vector3(0, 0.62, 0)))
-	_inst("shrub", _sphere_mesh(0.55), BayKit.painted(Color(0.12, 0.3, 0.16), 0.9), Transform3D(Basis().scaled(Vector3(1, 0.8, 1)), o + Vector3(0, 0.98, 0)))
+	var kind := posmod(PLANTERS.find(p), 3)
+	var key := "shrub%d" % kind
+	_inst("planter", _mm.planter.mesh if _mm.has("planter") else Furniture.planter(), null, Transform3D(Basis(), o))
+	_inst(key, _mm[key].mesh if _mm.has(key) else Furniture.plants(kind), null,
+		Transform3D(Basis(Vector3.UP, p.x * 0.72 + p.y), o))
 	_inst("planter_glow", _box_mesh(Vector3(1.22, 0.03, 1.22)), BayKit.glow(Color(0.35, 1.0, 0.55), 1.2), Transform3D(Basis(), o + Vector3(0, 0.08, 0)))
 	_collide(Vector3(1.2, 1.0, 1.2), o + Vector3(0, 0.5, 0))
 
@@ -466,8 +513,7 @@ func _sphere_mesh(r: float) -> SphereMesh:
 
 func _bin(p: Vector2) -> void:
 	var o := Vector3(p.x, 0, p.y)
-	_inst("bin", _cyl_mesh(0.26, 0.22, 0.85, 12), BayKit.painted(Color(0.2, 0.32, 0.25), 0.6), Transform3D(Basis(), o + Vector3(0, 0.425, 0)))
-	_inst("bin_lid", _cyl_mesh(0.28, 0.28, 0.06, 12), BayKit.steel(), Transform3D(Basis(), o + Vector3(0, 0.88, 0)))
+	_inst("bin", _mm.bin.mesh if _mm.has("bin") else Furniture.bin(), null, Transform3D(Basis(), o))
 	_collide(Vector3(0.5, 0.9, 0.5), o + Vector3(0, 0.45, 0))
 
 
@@ -661,6 +707,8 @@ func _build_ring_tv() -> void:
 	# Stage: a low deck in front of the screen with a hazard edge.
 	var stage := BayKit.solid(root, Vector3(10.0, 0.6, 3.6), Vector3(0, 0.3, 1.7), BayKit.painted(Color(0.16, 0.15, 0.17), 0.8), 0.03)
 	stage.name = "Stage"
+	PublicWorks.square(self, root)
+	Services.ring(self, root)
 	BayKit.bx(root, Vector3(10.0, 0.08, 0.06), Vector3(0, 0.62, 3.5), BayKit.hazard())
 	for sx in [-1.0, 1.0]:
 		BayKit.bb(root, Vector3(0.5, TV_Y + TV_SIZE.y + 1.4, 0.5), Vector3(sx * (TV_SIZE.x / 2 + 0.45), (TV_Y + TV_SIZE.y + 1.4) / 2, -0.35), steel, Vector3.ZERO, 0.03)

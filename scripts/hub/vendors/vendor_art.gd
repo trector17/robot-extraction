@@ -327,6 +327,18 @@ static func glass(c: Color = Color(0.8, 0.9, 1.0, 0.25)) -> StandardMaterial3D:
 		return m)
 
 
+## Anti-reflective shop glazing. Keep cases and lamp covers on their
+## original materials, and share the same coating across all twelve bays.
+static func display_glass() -> StandardMaterial3D:
+	return _std("display_glass", func() -> StandardMaterial3D:
+		var m := StandardMaterial3D.new()
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.albedo_color = Color(0.62, 0.78, 0.8, 0.078)
+		m.roughness = 0.42
+		m.metallic_specular = 0.095
+		return m)
+
+
 static func rubber() -> StandardMaterial3D:
 	return plain(Color(0.06, 0.06, 0.07), 0.9)
 

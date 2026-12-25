@@ -138,6 +138,7 @@ These are decisions, not suggestions. Don't undo them. Change one only if the ow
 - New autoloads and `class_name` scripts need `--import` before tests see them.
 - Hub modules auto-load from `scripts/hub/modules/`. Tables and machines must settle or refund chips in `_exit_tree`.
 - Changing a save format: bump its save version and migrate old saves.
+- **Raid CPU budget:** a raid map holds ~650 containers, ~830 floating labels and ~70 bots and drones, so a script that loops over one of those groups every physics tick or frame costs milliseconds (the Dec 24 fight profile found 1.6 ms for the container scan and 1.4 ms for the label scaler). Keep a near list or park far nodes instead, and swap or spawn robots a few per frame, never a whole wave in one frame. Profile with `tests/lag_probes/fight.tscn` (see `docs/raid-performance.md`).
 - Every feature ships with a test (`tests/<name>_test.tscn`) and, if it has visuals, a shots scene. Update the relevant doc in `docs/` when you change a system's contract.
 - Deployment interfaces: `docs/deployment-interfaces.md`. Dev tools (F10 panel, ops dashboard): `docs/DEV_TOOLS.md`. Playtest profiles: `docs/PLAYTESTING.md`.
 

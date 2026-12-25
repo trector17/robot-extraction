@@ -9,4 +9,7 @@ Throwaway diagnostic scenes behind `/reports/lag-diagnosis-2026-12-22.md`. Not p
 - `hubab.tscn`: hub subtree process-mode ablation. Headless.
 - `rprobe.tscn`, `etime.tscn`, `ltime.tscn`: draw calls and relative frame time. Need `VK_ICD_FILENAMES=/opt/lavapipe/lvp_icd.json xvfb-run` in the cloud. Software renderer: only counts and rankings mean anything.
 
+- `fight.tscn --at=boss|cluster|spawn --pull=N`: fight probe (see `docs/raid-performance.md`, "Fight CPU pass").
+- `boss_hitch.tscn` (headless): times the one-off events of a boss fight. `boss_census.tscn`, `boss_render.tscn`: draw-call counts and render CPU by scene part in the boss fight (software renderer, one at a time).
+
 Locked maps fall back to Rustfield unless unlocked (the probes add every map to the mission access codes).

@@ -161,7 +161,7 @@ func _build_body() -> void:
 	# them by camera distance. The pilot's robot always stays close-up.
 	var glb_lod := PartModels.enabled and PartModels.auto_lod and not has_method("input_active") and _should_bake()
 	PartModels.build_lod = 1 if glb_lod else 0
-	var info := RobotBuilder.build(visual_root, loadout, team)
+	var info := RobotBuilder.build(visual_root, loadout, team, _cosmetic_head_id())
 	PartModels.build_lod = 0
 	if glb_lod:
 		PartLod.attach(visual_root, 1)
@@ -258,6 +258,15 @@ func _merge_body_colliders() -> void:
 ## keep their separate meshes.
 func _should_bake() -> bool:
 	return false
+
+
+## A looks-only head model for a robot that carries no head part (raid enemies,
+## see EnemyHeads). "" = the sensor puck.
+var cosmetic_head := ""
+
+
+func _cosmetic_head_id() -> String:
+	return ""
 
 
 var _extras_on := true

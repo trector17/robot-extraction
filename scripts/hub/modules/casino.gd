@@ -10,6 +10,7 @@ extends Node3D
 ## click; the bartender slides a glass down the bar.
 
 
+const GamingHall := preload("res://scripts/hub/casino/gaming_hall.gd")
 const X0 := -45.6
 const X1 := -20.2
 const Z0 := -29.6
@@ -34,6 +35,7 @@ const DRINK_LINES: Array[String] = [
 const GOLD := Color(0.95, 0.75, 0.3)
 const FELT := Color(0.05, 0.36, 0.18)
 const CARPET := Color(0.32, 0.05, 0.1)
+const BURGUNDY_RUNNER := Color("521c2b")
 const WALL := Color(0.2, 0.07, 0.14)
 
 var hub: Hub
@@ -99,6 +101,12 @@ func setup(p_hub: Hub) -> void:
 
 
 # ================================================================ building
+## Local +X points out of the building. The chasing bulbs end at X1 + 0.41.
+## Stand the crest 50 mm beyond them so all 54 still work with either facade.
+func portal_mount() -> Vector3:
+	return Vector3(X1 + 0.46, 0, DOOR_Z)
+
+
 func _build_shell() -> void:
 	var cx := (X0 + X1) / 2
 	var cz := (Z0 + Z1) / 2
@@ -113,7 +121,9 @@ func _build_shell() -> void:
 		CasinoArt.bbox(self, Vector3(w - 0.4, 0.004, 0.9), Vector3(cx, 0.041, bz), border, 0.001)
 	for bxx in [X0 + 0.65, X1 - 0.65]:
 		CasinoArt.bbox(self, Vector3(0.9, 0.004, d - 2.2), Vector3(bxx, 0.041, cz), border, 0.001)
-	RobotBuilder.add_box(self, Vector3(3.0, 0.05, DOOR_W), Vector3(X1 - 1.6, 0.03, DOOR_Z), Color(0.12, 0.1, 0.1))  # entrance mat
+	var mat := RobotBuilder.add_box(self, Vector3(3.0, 0.05, DOOR_W), Vector3(X1 - 1.6, 0.03, DOOR_Z), BURGUNDY_RUNNER)
+	mat.material_override = RobotBuilder.make_mat(BURGUNDY_RUNNER, false, 2.0, "cloth")
+	GamingHall.entrance(self, portal_mount())
 
 	# One baked reflection probe for the whole room, so chrome, brass and
 	# lacquer pick up the room's lights instead of the night sky.
@@ -138,7 +148,14 @@ func _build_shell() -> void:
 	Hub.solid_box(self, Vector3(0.4, WALL_H, s_len), Vector3(X1, WALL_H / 2, Z1 - s_len / 2), WALL)
 	Hub.solid_box(self, Vector3(0.4, WALL_H - 3.6, DOOR_W), Vector3(X1, 3.6 + (WALL_H - 3.6) / 2, DOOR_Z), WALL)
 	# Roof (visual only so the camera spring arm never snags on it).
-	RobotBuilder.add_box(self, Vector3(w + 0.4, 0.3, d + 0.4), Vector3(cx, 6.05, cz), Color(0.09, 0.05, 0.08))
+	# A felt-lined ceiling absorbs the three hot chandelier reflections.
+	# Keep direct light on the tables, chips and players at full strength.
+	var lining := Color(0.12, 0.068, 0.094)
+	var roof := RobotBuilder.add_box(self, Vector3(w + 0.4, 0.3, d + 0.4), Vector3(cx, 6.05, cz), lining)
+	roof.name = "HallCeiling"
+	var felt := RobotBuilder.make_mat(lining, false, 2.0, "cloth")
+	felt.metallic_specular = 0.04
+	roof.material_override = felt
 	RobotBuilder.add_box(self, Vector3(w + 0.4, 0.5, 0.4), Vector3(cx, WALL_H + 0.25, Z0), WALL.darkened(0.3))
 	RobotBuilder.add_box(self, Vector3(w + 0.4, 0.5, 0.4), Vector3(cx, WALL_H + 0.25, Z1), WALL.darkened(0.3))
 	RobotBuilder.add_box(self, Vector3(0.4, 0.5, d), Vector3(X0, WALL_H + 0.25, cz), WALL.darkened(0.3))
@@ -163,9 +180,7 @@ func _build_shell() -> void:
 	for side in [[Vector3(cx, 5.38, Z0 + 0.26), Vector3(w - 0.4, 0.16, 0.12)], [Vector3(cx, 5.38, Z1 - 0.26), Vector3(w - 0.4, 0.16, 0.12)], [Vector3(X0 + 0.26, 5.38, cz), Vector3(0.12, 0.16, d - 0.4)]]:
 		CasinoArt.bbox(self, side[1], side[0], CasinoArt.wood(WALL.darkened(0.4)), 0.04)
 	# Ceiling light panels.
-	for gx in [-41.0, -33.0, -25.0]:
-		for gz in [-24.0, -12.0, 0.0]:
-			RobotBuilder.add_box(self, Vector3(3.0, 0.06, 1.2), Vector3(gx, 5.85, gz), Color(1.0, 0.9, 0.7), true)
+	GamingHall.ceiling(self)
 
 	# Facade: a taller east front with the big neon sign over the door.
 	var fx := X1 + 0.25
@@ -176,20 +191,21 @@ func _build_shell() -> void:
 	var sub := hub.add_sign("CHIPS  -  BLACKJACK  -  ROULETTE  -  SLOTS  -  BAR", Vector3(fx + 0.1, 5.85, DOOR_Z), GOLD, 44, self)
 	sub.rotation.y = PI / 2
 	# Chasing marquee bulbs around the sign.
-	_bulb_on = RobotBuilder.make_mat(Color(1.0, 0.85, 0.4), true, 4.0)
+	_bulb_on = RobotBuilder.make_mat(Color(1.0, 0.85, 0.4), true, 1.8)
 	_bulb_off = RobotBuilder.make_mat(Color(0.35, 0.25, 0.12))
 	for row_y in [5.3, 7.75]:
 		for k in 27:
 			var b := RobotBuilder.add_box(self, Vector3(0.12, 0.14, 0.14), Vector3(fx + 0.1, row_y, DOOR_Z - 7.8 + k * 0.6), Color.WHITE)
 			_bulbs.append(b)
 	# Door frame neon.
+	var neon := CasinoArt.glow(Color("e44e95"), 0.78)
 	for dz in [-DOOR_W / 2 - 0.1, DOOR_W / 2 + 0.1]:
-		RobotBuilder.add_box(self, Vector3(0.1, 3.6, 0.1), Vector3(fx, 1.8, DOOR_Z + dz), Color(1.0, 0.3, 0.7), true)
-	RobotBuilder.add_box(self, Vector3(0.1, 0.1, DOOR_W + 0.3), Vector3(fx, 3.62, DOOR_Z), Color(1.0, 0.3, 0.7), true)
+		CasinoArt.bbox(self, Vector3(0.1, 3.6, 0.1), Vector3(fx, 1.8, DOOR_Z + dz), neon, 0.012)
+	CasinoArt.bbox(self, Vector3(0.1, 0.1, DOOR_W + 0.3), Vector3(fx, 3.62, DOOR_Z), neon, 0.012)
 	# Neon stripes along the facade.
 	for dz in [-12.0, -7.0, 7.0, 12.0]:
 		RobotBuilder.add_box(self, Vector3(0.08, 4.6, 0.12), Vector3(fx, 2.6, DOOR_Z + dz), Color(0.4, 0.9, 1.0), true)
-	Hub.light(self, Vector3(X1 + 1.6, 4.4, DOOR_Z), Color(1.0, 0.35, 0.7), 2.5, 11)
+	Hub.light(self, Vector3(X1 + 1.6, 4.4, DOOR_Z), Color(1.0, 0.35, 0.7), 2.5, 11).light_specular = 0.12
 
 	# Interior welcome sign above the inside of the door.
 	var inner := hub.add_sign("GOOD LUCK, PILOT", Vector3(X1 - 0.3, 4.4, DOOR_Z), GOLD, 56, self)
@@ -213,6 +229,7 @@ func _wainscot(c: Vector3, length: float, yaw: float) -> void:
 	root.position = c
 	root.rotation.y = yaw
 	add_child(root)
+	GamingHall.panels(root, length)
 	var dark := CasinoArt.wood(Color(0.2, 0.08, 0.05))
 	var panel := CasinoArt.wood(Color(0.3, 0.12, 0.07))
 	CasinoArt.bbox(root, Vector3(length, 0.96, 0.03), Vector3(0, 0.48, 0.015), dark, 0.008)
@@ -428,7 +445,7 @@ func _chandelier(p: Vector3) -> void:
 	CasinoArt.add(self, CasinoArt.torus_mesh(0.42, 0.47, 40, 8), brass, p + Vector3(0, -0.22, 0))
 	var cup := CasinoArt.lathe(PackedVector2Array([Vector2(0, 0), Vector2(0.03, 0.0), Vector2(0.07, 0.04), Vector2(0.075, 0.05), Vector2(0.0, 0.05)]), 14, "chand_cup")
 	var bulb_mesh := CasinoArt.lathe(PackedVector2Array([Vector2(0, 0), Vector2(0.03, 0.0), Vector2(0.03, 0.06), Vector2(0.035, 0.1), Vector2(0.02, 0.14), Vector2(0, 0.17)]), 10, "chand_bulb")
-	var bulb_mat := CasinoArt.glow(Color(1.0, 0.9, 0.7), 2.4)
+	var bulb_mat := CasinoArt.glow(Color("f7ca83"), 0.75)
 	for k in 8:
 		var a := k * TAU / 8.0
 		var bp := p + Vector3(cos(a) * 0.8, 0.02, sin(a) * 0.8)

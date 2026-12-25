@@ -6,6 +6,9 @@ extends Node3D
 ## drones, sparking junction boxes, neon flicker and the animated sky glow.
 ## Static geometry is built once; _process only animates a handful of nodes.
 
+const Furniture := preload("res://scripts/hub/districts/street_furniture.gd")
+const Finish := preload("res://scripts/hub/visual/hub_finish.gd")
+
 const STATUE_POS := Vector3(0, 0, -7)
 const STATUE_LOADOUT := {
 	"chassis": "siege_body", "legs": "walker_legs",
@@ -62,6 +65,9 @@ var sky_glows: Array[Dictionary] = [] # {mat, base, phase}
 var searchlights: Array[Node3D] = []
 var plaque_lore: Label3D
 var plaque_center: Vector3
+var bench_mesh: ArrayMesh
+var planter_mesh: ArrayMesh
+var planter_count := 0
 var benches: Array[Dictionary] = []   # {pos, rot, node}
 var cook: Node3D
 var rng := RandomNumberGenerator.new()
@@ -150,13 +156,21 @@ func _build_statue() -> void:
 	plinth_lights = Node3D.new()
 	plinth_lights.position = Vector3(0, 0.6, 0)
 	root.add_child(plinth_lights)
+	# Keep the paired orbiting colours on the bronze, while avoiding a
+	# reflected white disk across the pilot's approach and reading position.
+	var shades := Finish.new()
 	for i in 2:
 		var ang := PI * i
 		var p := Vector3(cos(ang), 0, sin(ang)) * 2.6
 		var c := HubUI.ACCENT if i == 0 else HubUI.CYAN
-		var l := Hub.light(plinth_lights, p + Vector3(0, 0.4, 0), c, 3.0, 8)
+		var l := Hub.light(plinth_lights, p + Vector3(0, 0.4, 0), c, 1.4, 8)
+		l.light_specular = 0.03
 		l.shadow_enabled = false
-		RobotBuilder.add_box(plinth_lights, Vector3(0.18, 0.18, 0.18), p, c, true)
+		shades.box(Vector3(0.18, 0.15, 0.18), p, c, Vector3.ZERO, "lamp")
+		for y in [-0.093, 0.093]:
+			shades.box(Vector3(0.225, 0.043, 0.225), p + Vector3.UP * y, BRONZE.darkened(0.32))
+	# Direct mesh child so the existing plaque close-up can hide the shades.
+	shades.build(plinth_lights, "PlinthDiffusers")
 	crowd.add_obstacle(STATUE_POS, 3.1)
 
 
@@ -313,6 +327,15 @@ func _build_furniture() -> void:
 	crowd.add_obstacle(Vector3(6.4, 0, 10.7), 1.0)
 
 
+func _fitting(node: Node3D, label: String, mesh: ArrayMesh) -> void:
+	var item := MeshInstance3D.new()
+	item.mesh = mesh
+	item.name = label
+	item.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	item.set_meta("no_auto_surface", true)
+	node.add_child(item)
+
+
 func _bench(pos: Vector3, rot: float) -> void:
 	var b := Node3D.new()
 	b.name = "Bench%d" % benches.size()
@@ -320,11 +343,11 @@ func _bench(pos: Vector3, rot: float) -> void:
 	b.rotation.y = rot
 	add_child(b)
 	benches.append({"pos": pos, "rot": rot, "node": b})
-	var wood := Color(0.36, 0.24, 0.14)
 	var metal := Color(0.18, 0.18, 0.2)
 	Hub.solid_box(b, Vector3(2.0, 0.45, 0.6), Vector3(0, 0.22, 0), metal)
-	RobotBuilder.add_box(b, Vector3(2.1, 0.08, 0.65), Vector3(0, 0.48, 0), wood)
-	RobotBuilder.add_box(b, Vector3(2.1, 0.5, 0.08), Vector3(0, 0.8, 0.3), wood)
+	if bench_mesh == null:
+		bench_mesh = Furniture.bench(true)
+	_fitting(b, "PlazaSlats", bench_mesh)
 	crowd.add_obstacle(pos, 1.2)
 
 
@@ -333,16 +356,11 @@ func _planter(pos: Vector3) -> void:
 	p.position = pos
 	add_child(p)
 	Hub.solid_box(p, Vector3(1.1, 0.6, 1.1), Vector3(0, 0.3, 0), Color(0.25, 0.25, 0.27))
-	RobotBuilder.add_box(p, Vector3(1.0, 0.05, 1.0), Vector3(0, 0.62, 0), Color(0.18, 0.12, 0.08))
-	for i in 3:
-		var leaf := MeshInstance3D.new()
-		var sm := SphereMesh.new()
-		sm.radius = rng.randf_range(0.28, 0.4)
-		sm.height = sm.radius * 2.2
-		leaf.mesh = sm
-		leaf.position = Vector3(rng.randf_range(-0.2, 0.2), 0.9 + i * 0.12, rng.randf_range(-0.2, 0.2))
-		leaf.material_override = RobotBuilder.make_mat(Color(0.12, rng.randf_range(0.35, 0.5), 0.2))
-		p.add_child(leaf)
+	if planter_mesh == null:
+		planter_mesh = Furniture.planter(true)
+	_fitting(p, "PlazaRim", planter_mesh)
+	_fitting(p, "PlazaGarden", Furniture.plants(planter_count % 3, rng))
+	planter_count += 1
 	crowd.add_obstacle(pos, 0.8)
 
 

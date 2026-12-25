@@ -197,7 +197,10 @@ func _art() -> void:
 			continue
 		var stem: String = model.get_meta("review_asset")
 		var zone: String = model.get_meta("district_id")
-		check(stem in Stage.asset_stems() and zone in Hub.ZONES, "asset metadata")
+		# The player follows the pilot through all zones. Its model is
+		# installed by the same catalogue as the fixed district assets.
+		var valid_zone := zone in Hub.ZONES or (zone == "player" and stem == "pilot")
+		check(stem in Stage.asset_stems() and valid_zone, "asset metadata " + zone + "/" + stem)
 		count += 1
 		if not assets.has(zone):
 			assets[zone] = []
@@ -212,10 +215,10 @@ func _art() -> void:
 			check(part.custom_aabb == levels[0].custom_aabb, "same culling centre " + stem)
 			if stem != "pilot":
 				check(source_meshes.get_or_add([stem, i], part.mesh) == part.mesh, "shared source mesh " + stem)
-			if stem == HEROES[zone]:
+			if stem == HEROES.get(zone):
 				_check_lane_mesh(zone, part)
-			if stem == "parts_case" and i == 0:
-				_workshop_clearance(part.global_transform * part.custom_aabb)
+			if stem == "parts_case":
+				_workshop_clearance(part.global_transform * part.mesh.get_aabb())
 			if stem == "casino_portal":
 				_door_clearance(part.global_transform * part.mesh.get_aabb())
 			if zone != "pilot_bay" and stem != "pilot":
@@ -226,6 +229,7 @@ func _art() -> void:
 						check(city_materials.get_or_add(mat.resource_name, mat) == mat, "same atlas resource " + stem)
 			prev = part.visibility_range_end
 	check(stage.shares_textures() and city_materials.size() == 2, "two shared city materials")
+	check(assets.get("player", []) == ["pilot"], "one pilot follows the player")
 	for zone in HEROES:
 		check(HEROES[zone] in assets.get(zone, []), "hero asset in " + zone)
 	for stem in Stage.asset_stems():
@@ -240,6 +244,7 @@ func _art() -> void:
 	for child in rack.get_children():
 		if child.has_node("Card") and child in stage.proposal._covered:
 			stock_tags += 1
+			check(child.name in [&"StockTagL", &"StockTagR"], "only the old window stock has a replacement")
 			check(not child.get_node("Card").is_visible_in_tree(), "old merchandise tag clear of case")
 		if child is MeshInstance3D and child in stage.proposal._covered:
 			if child.mesh.get_aabb().size.is_equal_approx(Vector3(0.06, 1.65, 0.04)):
@@ -261,6 +266,9 @@ func _art() -> void:
 	for cab in stage.hub.modules.arcade.all_cabinets:
 		check(cab.visible == (cab.playable or cab.position.z > 0), "preserve playable machines and opposing row")
 	stage.set_proposed(false)
+	for path in ["StockTagL/Card", "StockTagR/Card"]:
+		var tag := rack.get_node_or_null(path) as Node3D
+		check(tag != null and tag.is_visible_in_tree(), "stock tag restored with original window")
 	for node in stage.proposal._covered:
 		check(node.visible, "original restored")
 	stage.set_proposed(true)
@@ -302,12 +310,10 @@ func _door_clearance(bounds: AABB) -> void:
 			neon += 1
 			check(part.visible and not bounds.intersects(part.global_transform * part.mesh.get_aabb()), "clear door neon")
 	check(neon == 3, "original casino door frame")
-	var hidden := 0
+	check(casino._bulbs.size() == 54, "two complete marquee rows")
 	for bulb: MeshInstance3D in casino._bulbs:
-		if not bulb.visible:
-			hidden += 1
-			check(bounds.has_point(bulb.global_position), "only the bulb under the crest")
-	check(hidden == 1, "marquee preserved around the crest")
+		check(bulb.visible and not bounds.intersects(bulb.global_transform * bulb.mesh.get_aabb()),
+				"marquee clear of the crest, including the centre bulb")
 
 
 # Check the new visual geometry as well as the existing collision layer.

@@ -18,6 +18,7 @@ const ArcadeLogic := preload("res://scripts/hub/arcade/arcade_logic.gd")
 const ArcadeCabinet := preload("res://scripts/hub/arcade/arcade_cabinet.gd")
 const ArcadeClaw := preload("res://scripts/hub/arcade/arcade_claw.gd")
 const ArcadePrizes := preload("res://scripts/hub/arcade/arcade_prizes.gd")
+const ArcadeWall := preload("res://scripts/hub/arcade/arcade_wall.gd")
 const ArcadeArt := preload("res://scripts/hub/arcade/arcade_art.gd")
 
 const MAGENTA := Color(1.0, 0.2, 0.75)
@@ -69,6 +70,7 @@ func setup(p_hub: Hub) -> void:
 	hub._tick("arcade:shell", t); t = Time.get_ticks_usec()
 	_build_sign()
 	var cab_x := [25.0, 29.0, 33.0]
+	ArcadeWall.build(self, cab_x)
 	for i in ArcadeLogic.GAME_ORDER.size():
 		var gid: String = ArcadeLogic.GAME_ORDER[i]
 		_build_cabinet(Vector3(cab_x[i], 0, -3.1), 0.0, gid, true, 100 + i)
@@ -79,6 +81,7 @@ func setup(p_hub: Hub) -> void:
 	_build_cabinet(Vector3(40.6, 0, -3.1), 0.0, "stacker", false, 201)
 	_build_cabinet(Vector3(35.5, 0, 7.1), PI, "rivet", false, 202)
 	_build_cabinet(Vector3(39.0, 0, 7.1), PI, "stacker", false, 203)
+	ArcadeWall.power_feeds(self, all_cabinets)
 	hub._tick("arcade:cabinets_deco", t); t = Time.get_ticks_usec()
 	prizes = ArcadePrizes.new()
 	prizes.name = "PrizeCounter"
@@ -186,7 +189,7 @@ func _neon_tube(pos: Vector3, length: float, axis_rot: Vector3, col: Color, r: f
 	n.position = pos
 	n.rotation = axis_rot
 	add_child(n)
-	ArcadeArt.mi(n, ArcadeArt.cyl(r, r, length, 12), ArcadeArt.glow(col, 3.0), Vector3.ZERO)
+	ArcadeArt.mi(n, ArcadeArt.cyl(r, r, length, 12), ArcadeArt.glow(col, 2.0), Vector3.ZERO)
 	ArcadeArt.mi(n, ArcadeArt.cyl(r * 1.7, r * 1.7, length + 0.01, 12), ArcadeArt.glass(Color(col.r, col.g, col.b, 0.12)), Vector3.ZERO)
 	for sy in [-0.5, 0.5]:
 		ArcadeArt.mi(n, ArcadeArt.cyl(r * 1.9, r * 1.9, 0.08, 12), ArcadeArt.chrome(), Vector3(0, sy * length, 0))
@@ -206,9 +209,21 @@ func _poster(pos: Vector3, rot_y: float, idx: int, size: Vector2, lit: bool) -> 
 	add_child(n)
 	ArcadeArt.bbox(n, Vector3(size.x + 0.08, size.y + 0.08, 0.04), Vector3(0, 0, 0.0), ArcadeArt.chrome() if lit else ArcadeArt.gloss(Color(0.03, 0.03, 0.04), 0.2), 0.012)
 	var tex := ArcadeArt.poster_tex(idx)
+	# Matte print stock on the north wall keeps the little pictograms
+	# visible under the purple fixtures.
 	var mat := ArcadeArt.backlit(tex, 0.9) if lit else ArcadeArt.print_mat(tex, 0.35, 0.25)
+	var pane := ArcadeArt.glass(Color(0.8, 0.9, 1.0, 0.05))
+	if not lit and pos.z < 0:
+		mat = mat.duplicate() as StandardMaterial3D
+		mat.clearcoat_enabled = false
+		mat.metallic_specular = 0.06
+		mat.roughness = 0.87
+		mat.emission_energy_multiplier = 0.16
+		pane = pane.duplicate() as StandardMaterial3D
+		pane.metallic_specular = 0.08
+		pane.roughness = 0.62
 	ArcadeArt.mi(n, ArcadeArt.quad(size), mat, Vector3(0, 0, 0.021))
-	ArcadeArt.mi(n, ArcadeArt.quad(size), ArcadeArt.glass(Color(0.8, 0.9, 1.0, 0.05)), Vector3(0, 0, 0.026))
+	ArcadeArt.mi(n, ArcadeArt.quad(size), pane, Vector3(0, 0, 0.026))
 
 
 ## Coin/change machine: brushed steel, lit header, bill slot, buttons, cup.
@@ -287,8 +302,14 @@ func _build_cabinet(pos: Vector3, rot_y: float, gid: String, playable: bool, see
 	cab.name = "Cabinet_%s_%d" % [gid, seed_value]
 	add_child(cab)
 	cab.build(hub, gid, playable, seed_value)
+	# The walking collider only reaches the control deck. Extend the
+	# spring-arm coverage over the display, marquee and projecting lip.
+	var upper := BoxShape3D.new()
+	upper.size = Vector3(0.98, 1.44, 0.99)
+	HubPilot.guard_camera(cab, upper, Vector3(0, 1.77, 0.085))
 	all_cabinets.append(cab)
 	var col := ArcadeLogic.game_color(gid)
+	ArcadeWall.end_caps(cab, col, seed_value)
 	var title := hub.add_sign(ArcadeLogic.game_title(gid), Vector3(0, 2.25, 0.31), Color(1, 1, 1), 22, cab)
 	title.outline_modulate = col.darkened(0.6)
 	if playable:
@@ -310,12 +331,16 @@ func _build_score_board(pos: Vector3, gid: String) -> void:
 	b.position = pos
 	b.name = "Scores_" + gid
 	add_child(b)
-	ArcadeArt.bbox(b, Vector3(2.5, 1.62, 0.06), Vector3(0, 3.48, 0.03), ArcadeArt.gloss(Color(0.025, 0.025, 0.04), 0.15), 0.02)
+	var slate := ArcadeArt.matte(Color("15131f")).duplicate() as StandardMaterial3D
+	slate.metallic_specular = 0.04
+	slate.roughness = 0.94
+	ArcadeArt.bbox(b, Vector3(2.5, 1.62, 0.06), Vector3(0, 3.48, 0.03), slate, 0.02)
 	var tube := StandardMaterial3D.new()
-	tube.albedo_color = col
+	tube.albedo_color = col.darkened(0.55)
+	tube.metallic_specular = 0.1
 	tube.emission_enabled = true
 	tube.emission = col
-	tube.emission_energy_multiplier = 1.5
+	tube.emission_energy_multiplier = 0.72
 	_board_mats.append(tube)
 	for y in [2.67, 4.29]:
 		ArcadeArt.mi(b, ArcadeArt.cyl(0.02, 0.02, 2.5, 10), tube, Vector3(0, y, 0.08), Vector3(0, 0, PI / 2))
@@ -549,11 +574,11 @@ func _add_npc(parent: Node3D, pos: Vector3, rot_y: float, seed_value: int, mode:
 
 
 func _build_lights() -> void:
-	Hub.light(self, Vector3(22.5, 4.2, 2), MAGENTA, 2.2, 10)
-	Hub.light(self, Vector3(28.5, 4.0, -1.2), NEON_CYAN, 2.0, 9)
-	Hub.light(self, Vector3(38.5, 4.0, -1.2), PURPLE, 2.0, 9)
-	Hub.light(self, Vector3(42.0, 3.5, 2.2), Color(1, 0.75, 0.4), 2.0, 8)
-	Hub.light(self, Vector3(24.5, 3.0, 5.4), Color(1, 0.8, 0.9), 1.3, 6)
+	Hub.light(self, Vector3(22.5, 4.2, 2), MAGENTA, 2.2, 10).light_specular = 0.24
+	Hub.light(self, Vector3(28.5, 4.0, -1.2), NEON_CYAN, 2.0, 9).light_specular = 0.24
+	Hub.light(self, Vector3(38.5, 4.0, -1.2), PURPLE, 2.0, 9).light_specular = 0.24
+	Hub.light(self, Vector3(42.0, 3.5, 2.2), Color(1, 0.75, 0.4), 2.0, 8).light_specular = 0.24
+	Hub.light(self, Vector3(24.5, 3.0, 5.4), Color(1, 0.8, 0.9), 1.3, 6).light_specular = 0.24
 	_juke_light = Hub.light(self, Vector3(29.5, 2.2, 6.0), Color(1, 0.6, 0.2), 1.5, 6)
 	Hub.light(self, Vector3(18.4, 4.6, 2), MAGENTA, 2.0, 8)
 
@@ -613,7 +638,7 @@ func _process(delta: float) -> void:
 		if b.position.y > 1.46:
 			b.position.y = 0.24
 	for m2 in _board_mats:
-		(m2 as StandardMaterial3D).emission_energy_multiplier = 1.2 + 0.5 * beat
+		(m2 as StandardMaterial3D).emission_energy_multiplier = 0.72 + 0.17 * beat
 	# Neon sign flicker.
 	if _sign:
 		_sign_flicker -= delta

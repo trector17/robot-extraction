@@ -754,11 +754,12 @@ func _handle_interact(delta: float) -> void:
 		return
 	if pickup:
 		var pid := String(pickup.get("part_id"))
-		prompt_text = "Press [E] to pick up %s (%s)" % [PartDB.part_name(pid), A11y.tier_tag(Loot.part_tier(pid))]
+		var inst: Dictionary = pickup.get("instance") if pickup.get("instance") is Dictionary else {}
+		prompt_text = pickup_prompt(pid, inst)
 		if not can_stow_part(pid):
-			prompt_text = "No room for %s (%s). [Tab] Inventory" % [PartDB.part_name(pid), cargo_cells_text()]
+			prompt_text = pickup_prompt(pid, inst, cargo_cells_text())
 		elif Input.is_action_just_pressed("interact"):
-			if add_cargo(pid, pickup.get("instance") if pickup.get("instance") is Dictionary else {}):
+			if add_cargo(pid, inst):
 				pickup.queue_free()
 		return
 
@@ -770,8 +771,7 @@ func _handle_interact(delta: float) -> void:
 	var loot_hud := LootInteract.loot_hud(self)
 	if loot_hud != null:
 		strip_progress = 0.0
-		var n_in := wreck_node.salvage.size() + wreck_node.stash.size()  # Tyler 12/18: stashed loot counts
-		prompt_text = "Press [E] to search %s (%d %s%s)" % [_wreck_name(wreck_node), n_in, "part" if wreck_node.stash.is_empty() else "item", "" if n_in == 1 else "s"]
+		prompt_text = wreck_prompt(wreck_node)
 		if Input.is_action_just_pressed("interact") and can_act():
 			loot_hud.call("open_loot", wreck_node)
 		return
@@ -795,6 +795,34 @@ func _handle_interact(delta: float) -> void:
 	else:
 		strip_progress = 0.0
 		prompt_text = "Hold [E] to strip %s (%d part%s left)" % [PartDB.part_name(next_id), wreck_node.salvage.size(), "" if wreck_node.salvage.size() == 1 else "s"]
+
+
+## The prompt for a dropped part: name and tier, then its affixes on a second
+## line. Nothing floats over loot, so this is where the player reads them.
+## Pass no_room (the cargo cells text) when it doesn't fit.
+static func pickup_prompt(pid: String, inst: Dictionary, no_room: String = "") -> String:
+	var tier := A11y.tier_tag(Loot.part_tier(pid))
+	var s := "Press [E] to pick up %s (%s)" % [PartDB.part_name(pid), tier]
+	if no_room != "":
+		s = "No room for %s (%s, %s). [Tab] Inventory" % [PartDB.part_name(pid), tier, no_room]
+	var afx := Loot.affix_names(inst)
+	return s if afx == "" else s + "\n" + afx
+
+
+## The prompt for a wreck: what it is and how much it holds, then what makes
+## it special: a Jackpot part still inside, or how long your own bot lasts.
+static func wreck_prompt(w: Robot) -> String:
+	var n := w.salvage.size() + w.stash.size()  # Tyler 12/18: stashed loot counts
+	if w.salvage.is_empty() and not w.stash.is_empty():
+		return "Press [E] to search %s (your stash, %d item%s)" % [_wreck_name(w), n, "" if n == 1 else "s"]
+	var s := "Press [E] to search %s (%d %s%s)" % [_wreck_name(w), n, "part" if w.stash.is_empty() else "item", "" if n == 1 else "s"]
+	var rival := w as RivalRobot
+	if rival and rival.jackpot and rival.jackpot_left():
+		s += "\nJACKPOT: %s inside" % PartDB.part_name(rival.jackpot_part)
+	elif w.is_in_group(WreckRecovery.GROUP) and w.has_meta("runs_left"):
+		var left := int(w.get_meta("runs_left"))
+		s += "\n%d run%s left to recover it" % [left, "" if left == 1 else "s"]
+	return s
 
 
 ## What the prompt calls a wreck: "Brute wreck", or your own lost bot.

@@ -167,6 +167,7 @@ func _hub() -> void:
 			if t.contains("'" + word):
 				found.append(t)
 	check(found.is_empty(), "the lettering Tyler pointed at is gone %s" % str(found))
+	check(hub.find_child("FoodCart", true, false) == null, "the noodle stand is gone from the Plaza")
 	# Machine titles stay on their light boxes.
 	for l: Label3D in hub.module("arcade").find_children("*", "Label3D", true, false):
 		if l.name.begins_with("MarqueeTitle") or l.name == "HeaderTitle":

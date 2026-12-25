@@ -2,7 +2,7 @@ class_name PlazaDecor
 extends Node3D
 ## Plaza set dressing and ambience: the legendary robot statue on its plinth
 ## with rotating lights, the holographic ad billboard, the news ticker on the
-## Base facade, benches, planters, food cart, newsstand, steam vents, hover
+## Base facade, benches, planters, newsstand, steam vents, hover
 ## drones, sparking junction boxes, neon flicker and the animated sky glow.
 ## Static geometry is built once; _process only animates a handful of nodes.
 
@@ -36,7 +36,6 @@ const NEWS: Array[String] = [
 	"Mystic-tier core recovered intact by rookie pilot - experts stunned",
 	"Power rationing in the lower stacks continues through the week",
 	"Junkyard bots remain free for every registered pilot, says the Authority",
-	"Noodle cart prices unchanged for 300 days and counting",
 	"Weather: acid drizzle over the Yard, clear skies over Scrapline",
 ]
 
@@ -66,7 +65,6 @@ var bench_mesh: ArrayMesh
 var planter_mesh: ArrayMesh
 var planter_count := 0
 var benches: Array[Dictionary] = []   # {pos, rot, node}
-var cook: Node3D
 var rng := RandomNumberGenerator.new()
 var _t: float = 0.0
 var _ad_t: float = 0.0
@@ -295,7 +293,6 @@ func _build_furniture() -> void:
 	_bench(Vector3(12.5, 0, 10.2), 0.0)
 	for p in [Vector3(-4, 0, -11), Vector3(4, 0, -11), Vector3(-4, 0, -3), Vector3(4, 0, -3), Vector3(-17, 0, 10)]:   # (17, 0, 10) removed: it sat on the Pilot Bay walkway
 		_planter(p)
-	_food_cart(Vector3(-11, 0, 6.5))
 	_newsstand(Vector3(10.5, 0, -17.5))
 	# Crates and a toolbox near the Base door (Mira's corner).
 	for c in [[Vector3(6.0, 0.4, 10.6), 0.8], [Vector3(6.9, 0.3, 10.9), 0.6], [Vector3(6.3, 1.0, 10.7), 0.45]]:
@@ -340,34 +337,6 @@ func _planter(pos: Vector3) -> void:
 	_fitting(p, "PlazaGarden", Furniture.plants(planter_count % 3, rng))
 	planter_count += 1
 	crowd.add_obstacle(pos, 0.8)
-
-
-func _food_cart(pos: Vector3) -> void:
-	var c := Node3D.new()
-	c.name = "FoodCart"
-	c.position = pos
-	add_child(c)
-	Hub.solid_box(c, Vector3(2.4, 1.0, 1.1), Vector3(0, 0.6, 0), Color(0.75, 0.2, 0.15))
-	RobotBuilder.add_box(c, Vector3(2.5, 0.06, 1.2), Vector3(0, 1.13, 0), Color(0.7, 0.7, 0.72))
-	for sx in [-0.9, 0.9]:
-		RobotBuilder.add_cylinder(c, 0.18, 0.08, Vector3(sx, 0.18, 0.55), Vector3(PI / 2, 0, 0), Color(0.1, 0.1, 0.1))
-		RobotBuilder.add_cylinder(c, 0.18, 0.08, Vector3(sx, 0.18, -0.55), Vector3(PI / 2, 0, 0), Color(0.1, 0.1, 0.1))
-		RobotBuilder.add_cylinder(c, 0.04, 1.3, Vector3(sx * 1.25, 1.8, 0.0), Vector3.ZERO, Color(0.3, 0.3, 0.32))
-	for i in 6:
-		var col := Color(0.95, 0.9, 0.8) if i % 2 == 0 else Color(0.85, 0.2, 0.2)
-		RobotBuilder.add_box(c, Vector3(0.45, 0.06, 1.6), Vector3(-1.125 + i * 0.45, 2.48, 0), col)
-	RobotBuilder.add_cylinder(c, 0.25, 0.3, Vector3(-0.6, 1.3, 0), Vector3.ZERO, Color(0.55, 0.55, 0.6))
-	var steam := VfxKit.steam(9, 2.4, 0.55, 0.4, 0.42)
-	steam.position = Vector3(-0.6, 1.5, 0)
-	c.add_child(steam)
-	var l := Hub.light(c, Vector3(0, 2.2, -0.9), Color(1.0, 0.75, 0.45), 1.6, 6)
-	l.shadow_enabled = false
-	# Cook behind the cart (on the Base side), facing the plaza.
-	cook = Node3D.new()
-	cook.position = Vector3(0.3, 0, 1.0)
-	c.add_child(cook)
-	PilotModel.build(cook, {"body": 2, "skin": HubState.SKIN_TONES[3], "jacket": Color(0.95, 0.95, 0.92), "pants": Color(0.2, 0.2, 0.22), "headset": -1})
-	crowd.add_obstacle(pos, 1.7)
 
 
 func _newsstand(pos: Vector3) -> void:

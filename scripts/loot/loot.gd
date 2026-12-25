@@ -684,6 +684,14 @@ static func describe_affix(af: Dictionary) -> String:
 	return "%s %s %s" % [a["name"], txt, String(a["stat"]).replace("_", " ")]
 
 
+## Just the names of a copy's affixes: "Vampiric, Swift" ("" for none).
+static func affix_names(inst: Dictionary) -> String:
+	var names: Array[String] = []
+	for af: Dictionary in inst.get("affixes", []):
+		names.append(String(section("affixes").get(String(af.get("id", "")), {}).get("name", af.get("id", "?"))))
+	return ", ".join(names)
+
+
 static func describe_instance(inst: Dictionary) -> String:
 	var id := String(inst.get("id", ""))
 	var s := "%s [%s] %d%%" % [PartDB.part_name(id), tier_name(effective_tier(inst)), int(round(float(inst.get("condition", 1.0)) * 100.0))]

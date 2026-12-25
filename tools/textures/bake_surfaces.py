@@ -137,6 +137,7 @@ class Surf:
         self.rough = np.ones((n, n), np.float32)
         self.cav = np.ones((n, n), np.float32)
         self.bump = 1.0
+        self.fixed = None   # mean colour (linear) of a surface stored without a gain
 
     def paint(self, mask, colour):
         """Lay an own-colour layer (linear RGB, scalar or per-texel) over the surface.
@@ -394,6 +395,15 @@ def rust(k):
     s.h = b * 0.35 + f * 0.22 - pit * 0.6 - rim * 1.1 + loose * plate * 0.5 + old * 0.5
     s.rough = 0.95 + f * 0.03 - old * 0.25
     s.cav = 1 - 0.5 * pit - 0.4 * rim
+    return s
+
+
+def oxide(k):
+    """Rust for robots, crates and props. Their StandardMaterial3D cannot pull
+    the base colour toward oxide or apply a gain, so this one brings the
+    orange-brown itself and is stored at its final brightness."""
+    s = rust(k)
+    s.fixed = np.array([0.93, 0.38, 0.14])
     return s
 
 
@@ -684,7 +694,7 @@ def card(k):
 SETS = {
     "concrete": (concrete, 1024, 11), "asphalt": (asphalt, 1024, 12), "pavement": (pavement, 1024, 13),
     "brick": (brick, 1024, 14), "block": (block, 1024, 15), "plaster": (plaster, 1024, 16),
-    "paint": (paint, 1024, 17), "rust": (rust, 1024, 18), "steel": (steel, 512, 19),
+    "paint": (paint, 1024, 17), "rust": (rust, 1024, 18), "oxide": (oxide, 512, 18), "steel": (steel, 512, 19),
     "panel": (panel, 1024, 20), "corrugated": (corrugated, 1024, 21), "wood": (wood, 1024, 22),
     "plank": (plank, 1024, 23), "rubber": (rubber, 512, 24), "tarp": (tarp, 512, 25),
     "rock": (rock, 1024, 26), "dirt": (dirt, 1024, 27), "sand": (sand, 1024, 28),
@@ -704,6 +714,9 @@ def bake(name):
     w = (1 - s.own)[..., None]
     s.rel = np.where(w > 0.5, s.rel / ((s.rel * w).sum() / (w.sum() * 3)), s.rel)
     gain = float(np.clip(np.percentile(s.rel, 99.6), 1.0, 2.6))
+    if s.fixed is not None:
+        s.rel = np.clip(s.rel * (s.fixed / s.rel.reshape(-1, 3).mean(0)), 0, 1)
+        gain = 1.0
     col = to_srgb(s.rel / gain)
     px = np.array(s.size) / n * 1000.0   # mm per texel
     h = s.h * s.bump

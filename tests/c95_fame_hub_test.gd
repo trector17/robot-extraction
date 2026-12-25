@@ -96,7 +96,7 @@ func _run() -> void:
 	for i in 3:
 		fx._process(0.1)
 	var arm := fx.crowd.walkers[0].parts.get("arm_l" if carry else "arm_r") as Node3D
-	check(arm.rotation.x < -1.5, "waving arm is raised over the walk cycle (%.2f)" % arm.rotation.x)
+	check(arm.rotation.x > 1.5, "waving arm is raised over the walk cycle (%.2f)" % arm.rotation.x)
 	check(walker.get_node_or_null("SpeechBubble") != null, "waver calls out in a bubble")
 	for i in 40:
 		fx._process(0.1)

@@ -79,7 +79,7 @@ func _build_wanted() -> void:
 	var plate_y := 2.98
 	BayKit.bb(n, Vector3(w + 0.2, 0.36, 0.1), Vector3(0, plate_y, 0.05), BayKit.painted(Color(0.42, 0.08, 0.06), 0.6), Vector3.ZERO, 0.02)
 	BayKit.bx(n, Vector3(w + 0.2, 0.03, 0.12), Vector3(0, plate_y - 0.2, 0.06), BayKit.hazard())
-	_sign(n, "PUBLIC NOTICE  -  WANTED BOARD", Vector3(0, plate_y, 0.05), Vector2(w, 0.3), 0.1, Color(1.0, 0.9, 0.78), 64, "WantedHeader")
+	_sign(n, "WANTED", Vector3(0, plate_y, 0.05), Vector2(w, 0.3), 0.1, Color(1.0, 0.9, 0.78), 64, "WantedHeader")
 	# Hood with a warm lamp strip.
 	BayKit.bb(n, Vector3(w + 0.3, 0.07, 0.55), Vector3(0, 3.3, 0.28), BayKit.painted(Color(0.18, 0.2, 0.24)), Vector3(-0.15, 0, 0), 0.02)
 	BayKit.bx(n, Vector3(w - 0.2, 0.03, 0.04), Vector3(0, 3.24, 0.48), BayKit.glow(Color(1.0, 0.86, 0.66), 2.2))
@@ -137,7 +137,7 @@ func _build_mirror() -> void:
 	BayKit.mi(mirror, BayKit.cyl(0.03, 0.04, 0.03, 12), Vector3(0.35, 1.18, 0.2), BayKit.chrome())
 	BayKit.blocker(mirror, Vector3(1.6, 2.6, 0.4), Vector3(0, 1.3, 0.2))
 	BayKit.bb(mirror, Vector3(1.6, 0.38, 0.08), Vector3(0, 3.0, 0.04), back, Vector3.ZERO, 0.02)
-	_sign(mirror, "MIRROR\nchange your look", Vector3(0, 3.0, 0.04), Vector2(1.6, 0.36), 0.08, Color(1.0, 0.72, 0.92), 48, "MirrorSign")
+	_sign(mirror, "MIRROR", Vector3(0, 3.0, 0.04), Vector2(1.6, 0.36), 0.08, Color(1.0, 0.72, 0.92), 48, "MirrorSign")
 	var it := HubInteractable.make("Change your look (public mirror)", open_mirror, 2.0)
 	it.position = Vector3(0, 0, 1.0)
 	mirror.add_child(it)
@@ -177,7 +177,7 @@ func _build_terminal() -> void:
 	screen_label.position = Vector3(0, 1.85, 0.17)
 	terminal.add_child(screen_label)
 	BayKit.bb(terminal, Vector3(1.6, 0.38, 0.08), Vector3(0, 2.7, 0.04), BayKit.painted(Color(0.08, 0.12, 0.16), 0.6), Vector3.ZERO, 0.02)
-	_sign(terminal, "NEURAL LINK\npilot level & perks", Vector3(0, 2.7, 0.04), Vector2(1.6, 0.36), 0.08, HubUI.CYAN, 48, "TerminalSign")
+	_sign(terminal, "NEURAL LINK", Vector3(0, 2.7, 0.04), Vector2(1.6, 0.36), 0.08, HubUI.CYAN, 48, "TerminalSign")
 	var it := HubInteractable.make("Use the public Neural Link (pilot level, perks, tracked jobs)", open_screen, 2.0)
 	it.position = Vector3(0, 0, 1.1)
 	terminal.add_child(it)
@@ -207,7 +207,6 @@ func _build_header() -> void:
 	BayKit.bx(n, Vector3(w, 0.04, 0.16), Vector3(0, 4.11, 0.08), BayKit.glow(HubUI.CYAN, 2.4))
 	BayKit.bx(n, Vector3(w, 0.04, 0.16), Vector3(0, 3.39, 0.08), BayKit.glow(Color(1.0, 0.45, 0.85), 2.0))
 	_sign(n, "PILOT SERVICES", Vector3(0, 3.82, 0.07), Vector2(w - 0.2, 0.4), 0.14, Color(1, 1, 1), 96, "ServicesTitle")
-	_sign(n, "public  -  no home base needed", Vector3(0, 3.53, 0.07), Vector2(w - 0.2, 0.16), 0.14, HubUI.ACCENT, 40, "ServicesSub")
 	for x in [-w / 2 + 0.3, w / 2 - 0.3]:
 		BayKit.rod(n, Vector3(x, 4.1, 0.1), Vector3(x, 4.8, 0.0), 0.02, BayKit.steel())
 	# One lamp under the header lights both the mirror and the kiosk.

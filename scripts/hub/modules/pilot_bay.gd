@@ -29,6 +29,7 @@ const DOOR_Z := Vector2(15.5, 25.5)
 const DOOR_H := 6.0
 const Detail := preload("res://scripts/hub/visual/venue_detail.gd")
 const Finish := preload("res://scripts/hub/visual/hub_finish.gd")
+const Wayfinding := preload("res://scripts/hub/modules/wayfinding.gd")
 const POD_Z := 35.6
 const FRAME_POS := Vector3(43.2, 0, 22.0)
 const COUNTER_POS := Vector3(30.0, 0, 15.6)
@@ -235,12 +236,9 @@ func _build_door() -> void:
 		BayKit.bx(self, Vector3(0.12, 1.4, 0.04), Vector3(X0 - 0.03, 1.2, z + s * 0.6), BayKit.painted(Color(0.15, 0.17, 0.2)))
 	# Exterior: big neon PILOT BAY sign above the door, facing the lane (-X).
 	BayKit.bb(self, Vector3(0.2, 1.5, 9.0), Vector3(X0 - 0.12, DOOR_H + 1.05, zc), BayKit.steel(Color(0.07, 0.07, 0.08), 0.3), Vector3.ZERO, 0.04)
-	var sign := hub.add_sign("PILOT BAY", Vector3(X0 - 0.25, DOOR_H + 1.12, zc), HubUI.CYAN, 128, self)
+	var sign := hub.add_sign("PILOT BAY", Vector3(X0 - 0.25, DOOR_H + 1.05, zc), HubUI.CYAN, 128, self)
 	sign.rotation.y = -PI / 2
 	sign.pixel_size = 0.011
-	var sub := hub.add_sign("PUBLIC LINK PODS  -  SHARED FRAME  -  CRATE COUNTER", Vector3(X0 - 0.25, DOOR_H + 0.48, zc), HubUI.ACCENT, 40, self)
-	sub.rotation.y = -PI / 2
-	sub.pixel_size = 0.0075
 	for y in [DOOR_H + 0.32, DOOR_H + 1.78]:
 		BayKit.bx(self, Vector3(0.04, 0.04, 9.0), Vector3(X0 - 0.24, y, zc), BayKit.glow(HubUI.CYAN, 2.5))
 	# Blade sign on the north-west corner, readable from the Plaza down the lane.
@@ -253,19 +251,18 @@ func _build_door() -> void:
 	BayKit.rod(blade, Vector3(0.9, 0.55, 0), Vector3(1.1, 1.0, 0.25), 0.02, BayKit.steel())
 	BayKit.rod(blade, Vector3(-0.9, 0.55, 0), Vector3(1.1, 0.9, 0.25), 0.02, BayKit.steel())
 	BayKit.bb(blade, Vector3(0.3, 0.3, 0.4), Vector3(1.1, 0.0, 0.25), BayKit.steel(), Vector3.ZERO, 0.03)
-	var bl := BayKit.label(blade, Vector3(0, 0.14, -0.08), "PILOT BAY", HubUI.CYAN, 96, 0.0055, PI, 10)
+	var bl := BayKit.label(blade, Vector3(0, 0, -0.08), "PILOT BAY", HubUI.CYAN, 96, 0.0055, PI, 10)
 	bl.modulate = HubUI.CYAN
-	BayKit.label(blade, Vector3(0, -0.25, -0.08), "starter hangar  -  entrance v", HubUI.ACCENT, 36, 0.0055, PI, 6)
 	# Painted arrows down the lane to the roller door.
 	var arrow_m := BayKit.floor_paint(Color(0.3, 0.9, 1.0))
 	for az in [10.0, 13.0, 16.0]:
-		BayKit.bx(self, Vector3(0.9, 0.004, 0.16), Vector3(17.6, 0.012, az), arrow_m, Vector3(0, -0.75, 0)).position.x -= 0.28
-		BayKit.bx(self, Vector3(0.9, 0.004, 0.16), Vector3(17.6, 0.012, az), arrow_m, Vector3(0, 0.75, 0)).position.x += 0.28
+		BayKit.bx(self, Vector3(0.9, 0.004, 0.16), Vector3(17.6, Wayfinding.LINE_Y, az), arrow_m, Vector3(0, -0.75, 0)).position.x -= 0.28
+		BayKit.bx(self, Vector3(0.9, 0.004, 0.16), Vector3(17.6, Wayfinding.LINE_Y, az), arrow_m, Vector3(0, 0.75, 0)).position.x += 0.28
 	for ax in [17.6, 19.0]:
-		BayKit.bx(self, Vector3(0.16, 0.004, 0.9), Vector3(ax, 0.012, 20.5), arrow_m, Vector3(0, 0.75, 0)).position.z -= 0.28
-		BayKit.bx(self, Vector3(0.16, 0.004, 0.9), Vector3(ax, 0.012, 20.5), arrow_m, Vector3(0, -0.75, 0)).position.z += 0.28
+		BayKit.bx(self, Vector3(0.16, 0.004, 0.9), Vector3(ax, Wayfinding.LINE_Y, 20.5), arrow_m, Vector3(0, 0.75, 0)).position.z -= 0.28
+		BayKit.bx(self, Vector3(0.16, 0.004, 0.9), Vector3(ax, Wayfinding.LINE_Y, 20.5), arrow_m, Vector3(0, -0.75, 0)).position.z += 0.28
 	# Inside over the door: way out.
-	var out := hub.add_sign("EXIT  >  PLAZA", Vector3(X0 + 0.45, DOOR_H + 1.3, zc), Color(0.5, 1.0, 0.6), 56, self)
+	var out := hub.add_sign("EXIT", Vector3(X0 + 0.45, DOOR_H + 1.3, zc), Color(0.5, 1.0, 0.6), 56, self)
 	out.rotation.y = PI / 2
 	out.pixel_size = 0.008
 
@@ -374,7 +371,15 @@ func _build_lockers() -> void:
 	BayKit.bb(self, Vector3(0.12, 0.7, 0.42), Vector3(X0 + 0.75, 1.45, 32.05), BayKit.painted(Color(0.8, 0.4, 0.12), 0.7), Vector3.ZERO, 0.04)
 	BayKit.mi(self, BayKit.sphere(0.12), Vector3(X0 + 0.8, 2.0, 32.05), BayKit.painted(Color(0.85, 0.85, 0.88), 0.3))
 	# Bench in front of the lockers.
-	BayKit.solid(self, Vector3(0.45, 0.08, 3.0), Vector3(X0 + 1.9, 0.46, 33.0), BayKit.painted(Color(0.45, 0.3, 0.18), 0.35), 0.02)
+	BayKit.blocker(self, Vector3(0.45, 0.08, 3.0), Vector3(X0 + 1.9, 0.46, 33.0))
+	var seat := Finish.new()
+	for i in 3:
+		seat.box(Vector3(0.14, 0.05, 3.0), Vector3(X0 + 1.9 + (i - 1) * 0.152, 0.475, 33.0), Color(0.60, 0.42, 0.26).darkened(0.06 * (i % 2)), Vector3.ZERO, "wood")
+	for z in [31.8, 34.2]:
+		seat.box(Vector3(0.42, 0.035, 0.09), Vector3(X0 + 1.9, 0.432, z), Color(0.2, 0.21, 0.23))
+		for i in 3:
+			seat.cyl(0.013, 0.008, Vector3(X0 + 1.9 + (i - 1) * 0.152, 0.503, z), Color(0.62, 0.64, 0.67))
+	seat.build(self, "LockerBench")
 	for z2 in [31.8, 34.2]:
 		BayKit.bx(self, Vector3(0.36, 0.42, 0.06), Vector3(X0 + 1.9, 0.21, z2), dark)
 	BayKit.bb(self, Vector3(0.3, 0.12, 0.2), Vector3(X0 + 1.9, 0.56, 32.6), BayKit.painted(Color(0.12, 0.14, 0.12)), Vector3.ZERO, 0.03)
@@ -385,11 +390,7 @@ func _build_decor() -> void:
 	# Oil drums and a parts crate stack in the north-east corner.
 	var drum_cols := [Color(0.15, 0.35, 0.6), Color(0.65, 0.15, 0.1), Color(0.15, 0.35, 0.6)]
 	for i in 3:
-		var p := Vector3(46.6 - (i % 2) * 0.7, 0, 14.0 + i * 0.75)
-		BayKit.mi(self, BayKit.cyl(0.3, 0.3, 0.9, 18), p + Vector3(0, 0.45, 0), BayKit.painted(drum_cols[i], 0.45))
-		for y in [0.2, 0.7]:
-			BayKit.mi(self, BayKit.torus(0.29, 0.32), p + Vector3(0, y, 0), dark)
-		BayKit.mi(self, BayKit.cyl(0.05, 0.05, 0.02), p + Vector3(0.12, 0.91, 0.05), BayKit.chrome())
+		_drum(Vector3(46.6 - (i % 2) * 0.7, 0, 14.0 + i * 0.75), drum_cols[i])
 	BayKit.blocker(self, Vector3(1.6, 1.0, 2.4), Vector3(46.4, 0.5, 14.8))
 	for c in [[Vector3(36.3, 0, 14.0), 0.0], [Vector3(37.4, 0, 14.05), 0.2], [Vector3(36.8, 0.42, 14.0), -0.15]]:
 		var cr := BayKit.crate_model(self, 1 + int(c[0].x) % 2, 1.4)
@@ -397,7 +398,7 @@ func _build_decor() -> void:
 		root.position = c[0]
 		root.rotation.y = c[1]
 	BayKit.blocker(self, Vector3(2.4, 1.2, 1.0), Vector3(36.9, 0.6, 14.0))
-	# Fire point on the west wall + wall clock + safety posters.
+	# Fire point on the west wall + wall clock.
 	var fx := Vector3(X0 + 0.45, 0, 27.3)
 	BayKit.bb(self, Vector3(0.04, 1.0, 0.7), fx + Vector3(0, 1.3, 0), BayKit.painted(Color(0.75, 0.1, 0.08)), Vector3.ZERO, 0.01)
 	BayKit.mi(self, BayKit.cyl(0.09, 0.09, 0.5), fx + Vector3(0.15, 0.95, 0), BayKit.painted(Color(0.85, 0.1, 0.08), 0.3))
@@ -413,23 +414,6 @@ func _build_decor() -> void:
 		BayKit.bx(clock, Vector3(0.03, 0.08, 0.01), Vector3(sin(a) * 0.36, cos(a) * 0.36, 0.045), dark, Vector3(0, 0, -a))
 	BayKit.bx(clock, Vector3(0.025, 0.22, 0.01), Vector3(0.05, 0.09, 0.05), dark, Vector3(0, 0, -0.5))
 	BayKit.bx(clock, Vector3(0.02, 0.32, 0.01), Vector3(-0.1, 0.11, 0.055), dark, Vector3(0, 0, 0.75))
-	var posters := [
-		# Placed in the gaps between the wall I-beams (see _build_shell) so no post covers them.
-		[Vector3(22.36, 2.6, Z0 + 0.24), 0.0, "VISORS ON\nBEFORE YOU LINK", HubUI.CYAN],
-		[Vector3(41.76, 2.6, Z0 + 0.24), 0.0, "BUILD.  LINK.\nEXTRACT.", HubUI.ACCENT],
-		[Vector3(X1 - 0.44, 2.6, 29.27), -PI / 2, "MIND THE\nCRANE", Color(1.0, 0.85, 0.2)],
-		[Vector3(X1 - 0.44, 2.6, 14.9), -PI / 2, "TIER 3 PARTS?\nGET A HOME BASE", Color(0.6, 1.0, 0.6)],
-	]
-	for ps in posters:
-		var n := Node3D.new()
-		n.position = ps[0]
-		n.rotation.y = ps[1]
-		add_child(n)
-		var c: Color = ps[3]
-		BayKit.bb(n, Vector3(2.3, 1.4, 0.04), Vector3.ZERO, BayKit.steel(Color(0.06, 0.06, 0.07), 0.3), Vector3.ZERO, 0.01)
-		BayKit.bx(n, Vector3(2.2, 1.3, 0.01), Vector3(0, 0, 0.022), BayKit.glow(c.darkened(0.82), 1.0))
-		BayKit.bx(n, Vector3(2.2, 0.035, 0.012), Vector3(0, 0.56, 0.026), BayKit.glow(c, 2.2))
-		BayKit.fit_label(n, Vector3(0, -0.05, 0.035), ps[2], c, 2.0, 0.95, 72, 0.0045, 0.0, 8)
 	# Water cooler beside the lockers.
 	var wc := Vector3(X0 + 0.7, 0, 29.2)
 	BayKit.solid(self, Vector3(0.4, 1.0, 0.4), wc + Vector3(0, 0.5, 0), BayKit.painted(Color(0.85, 0.86, 0.88), 0.35), 0.03)
@@ -437,30 +421,38 @@ func _build_decor() -> void:
 	BayKit.bx(self, Vector3(0.06, 0.04, 0.06), wc + Vector3(0.2, 0.8, 0), BayKit.glow(HubUI.CYAN, 1.2))
 
 
+## A steel drum: pressed ribs and rolled rims in the drum's own paint, a
+## bare-steel clamp ring, two bungs and a contents label.
+func _drum(p: Vector3, col: Color) -> void:
+	var f := Finish.new()
+	f.cyl(0.292, 0.86, p + Vector3(0, 0.44, 0), col, Vector3.ZERO, "paint")
+	for y in [0.022, 0.305, 0.595]:
+		f.cyl(0.303, 0.034, p + Vector3(0, y, 0), col.lightened(0.05), Vector3.ZERO, "paint")
+	f.cyl(0.309, 0.036, p + Vector3(0, 0.868, 0), Color(0.55, 0.57, 0.6))
+	f.cyl(0.281, 0.006, p + Vector3(0, 0.889, 0), col.darkened(0.12), Vector3.ZERO, "paint")
+	f.cyl(0.045, 0.024, p + Vector3(0.15, 0.9, 0.06), Color(0.62, 0.64, 0.67))
+	f.cyl(0.026, 0.02, p + Vector3(-0.17, 0.9, -0.05), Color(0.62, 0.64, 0.67))
+	f.box(Vector3(0.012, 0.17, 0.2), p + Vector3(-0.29, 0.45, 0), Color(0.88, 0.87, 0.82))
+	f.box(Vector3(0.012, 0.045, 0.2), p + Vector3(-0.293, 0.51, 0), Color(0.95, 0.62, 0.1))
+	f.build(self, "Drum").cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+
+
 func _build_markings() -> void:
 	var yel := BayKit.floor_paint(BayKit.HAZARD_Y)
-	var white := BayKit.floor_paint(Color(0.85, 0.86, 0.84))
 	var y := 0.016
-	# Pod line, walkway edges, frame box.
+	# Pod line and frame box.
 	BayKit.bx(self, Vector3(24.6, 0.004, 0.14), Vector3(34.0, y, 33.55), yel)
 	BayKit.bx(self, Vector3(24.6, 0.004, 0.08), Vector3(34.0, y, 33.3), yel)
-	for z in [27.3, 30.3]:
-		BayKit.bx(self, Vector3(17.5, 0.004, 0.1), Vector3(30.0, y, z), white)
 	var x0 := 39.3
 	var x1 := X1 - 0.4
 	BayKit.bx(self, Vector3(x1 - x0, 0.004, 0.35), Vector3((x0 + x1) / 2, y, 17.8), BayKit.hazard())
 	BayKit.bx(self, Vector3(x1 - x0, 0.004, 0.35), Vector3((x0 + x1) / 2, y, 26.2), BayKit.hazard())
 	BayKit.bx(self, Vector3(0.35, 0.004, 8.75), Vector3(x0, y, 22.0), BayKit.hazard())
-	# Walkway chevrons from the door.
-	for i in 5:
-		var cx := 22.5 + i * 1.6
-		BayKit.bx(self, Vector3(0.8, 0.004, 0.14), Vector3(cx, y + 0.001, 20.2), white, Vector3(0, 0.6, 0))
-		BayKit.bx(self, Vector3(0.8, 0.004, 0.14), Vector3(cx, y + 0.001, 20.8), white, Vector3(0, -0.6, 0))
-	# Painted floor lettering.
-	BayKit.stencil(self, Vector3(26.0, y + 0.002, 23.6), "PILOT BAY", Color(0.95, 0.75, 0.2, 0.8), 160, 0.012, Vector3(-PI / 2, -PI / 2, 0))
-	BayKit.stencil(self, Vector3(34.0, y + 0.002, 32.5), "PUBLIC LINK PODS  -  FIRST COME FIRST SERVED", Color(0.9, 0.9, 0.86, 0.75), 64, 0.008, Vector3(-PI / 2, PI, 0))
-	BayKit.stencil(self, Vector3(38.6, y + 0.002, 22.0), "SHARED FRAME", Color(0.95, 0.75, 0.2, 0.85), 72, 0.008, Vector3(-PI / 2, -PI / 2, 0))
-	BayKit.stencil(self, Vector3(30.0, y + 0.002, 18.6), "CRATE COUNTER", Color(0.9, 0.9, 0.86, 0.75), 64, 0.008, Vector3(-PI / 2, 0, 0))
+	# The room's name, once: just inside the roller door, centred on it, with
+	# clear floor all round (it reads the right way up as you walk in).
+	var name_l := BayKit.stencil(self, Vector3(X0 + 2.6, y + 0.002, (DOOR_Z.x + DOOR_Z.y) / 2), "PILOT BAY", Color(0.95, 0.75, 0.2, 0.8), 160, 0.012, Vector3(-PI / 2, -PI / 2, 0))
+	name_l.name = "BayFloorName"
+	name_l.font_size = SignKit.fit_size(name_l.text, (DOOR_Z.y - DOOR_Z.x) * 0.8, 2.2, 160, name_l.pixel_size)
 	# Spawn pad: "you are here" ring by the pods.
 	BayKit.mi(self, BayKit.torus(0.75, 0.82), Vector3(Hub.BAY_SPAWN.x, 0.02, Hub.BAY_SPAWN.z), BayKit.glow(HubUI.CYAN.darkened(0.3), 1.2))
 

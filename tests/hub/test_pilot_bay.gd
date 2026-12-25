@@ -110,8 +110,10 @@ static func run(t: Node, hub: Hub) -> void:
 
 	# ----------------------------------------------------------- frame
 	var frame: BayFrame = m.get("frame")
-	t.check(frame.plaque.text.contains("PUBLIC FRAME - fits tier 1-%d parts" % HomeBase.bay_max_tier()), "frame plaque states the public tier limit")
-	t.check(frame.plaque_sub.text.contains("Assembly Mk I (Lv %d)" % BayData.assembly_level()), "frame plaque points at the home Robot Assembly level")
+	var plate := ""
+	for l: Label3D in frame.find_children("*", "Label3D", true, false):
+		plate += l.text + "\n"
+	t.check(plate.contains("TIER 1-%d" % HomeBase.bay_max_tier()), "the console plate states the public tier limit")
 	hub.pilot.global_position = frame.to_global(Vector3(0, 0, -3.6))
 	await t.frames(2)
 	frame.interact.trigger()

@@ -23,7 +23,6 @@ var pod: Node3D
 var _body: StaticBody3D
 var _trail: CPUParticles3D
 var _flare: Node3D
-var _label: Label3D
 var _lid: Node3D
 var _light: OmniLight3D
 
@@ -91,8 +90,6 @@ func _build_pod() -> void:
 	_trail = EventFx.smoke_trail(pod)
 	_trail.position = Vector3(0, 0.4, 0)
 	_light = EventFx.light(pod, FLARE_COLOR, 14.0, 3.0, Vector3(0, 2.5, 0))
-	_label = EventFx.label(self, "SUPPLY DROP", Color(1.0, 0.75, 0.3), 4.2, 56, 220.0)
-	_label.visible = false
 	add_to_group("event_interactables")
 
 
@@ -144,8 +141,6 @@ func _land() -> void:
 	EventFx.beam(_flare, FLARE_COLOR, 70.0, 0.35, 0.3)
 	RobotBuilder.add_cylinder(_flare, 0.08, 0.5, Vector3(0, 0.25, 0), Vector3.ZERO, FLARE_COLOR)
 	EventFx.light(_flare, FLARE_COLOR, 12.0, 2.5, Vector3(0, 1.0, 0))
-	_label.visible = true
-	_label.text = "SUPPLY DROP\nHold E to open"
 	log_msg("Supply drop down at %s. Hold [E] on the pod to crack it." % place_name(site))
 	_converge()
 
@@ -196,7 +191,6 @@ func _update_rival_claim(delta: float) -> void:
 
 
 func _fizzle() -> void:
-	_label.text = "SUPPLY DROP\n(stripped)"
 	_open_visual()
 	fail("The supply drop at %s was stripped by scavengers." % place_name(site))
 	log_msg(result_text)
@@ -263,7 +257,6 @@ func ev_interact(p: Robot) -> void:
 	opened_by_player = true
 	var drops := roll_drops()
 	_open_visual()
-	_label.text = "SUPPLY DROP\n(opened)"
 	EventFx.burst(world, site + Vector3(0, 1.6, 0), Color(1.0, 0.8, 0.3), 30, 6.0, 0.5, 1.0, 0.8)
 	if p is PlayerRobot:
 		# The pod's cargo goes into a lootable cache at the pod: it opens in

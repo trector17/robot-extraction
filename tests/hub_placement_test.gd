@@ -232,16 +232,9 @@ func _casino() -> void:
 	_check(tubes.size() == 3 and casino._bulbs.size() == 54, "old lights retained")
 	for item in tubes:
 		_outside(trim, _bounds(item), "recessed neon clear of jambs")
-	var signs := 0
 	var portals := _tiers("casino_portal")
-	var approach := Vector3(-72.65, 1.6, -12)
 	for item in casino.find_children("*", "Label3D", true, false):
-		if item.text in ["BLACKJACK 1", "BLACKJACK 2", "ROULETTE"]:
-			signs += 1
-			_sight(trim, approach, item.global_position, item.text)
-			for part in portals:
-				_sight(part, approach, item.global_position, item.text)
-	_check(signs == 3, "all three table signs")
+		_check(not (item.text in ["BLACKJACK 1", "BLACKJACK 2", "ROULETTE"]), "no title floats over a table")
 	for part in portals:
 		_outside(part, opening, "4 m door including top corners")
 		var box := _bounds(part)
@@ -250,7 +243,7 @@ func _casino() -> void:
 		for bulb in casino._bulbs:
 			_check(bulb.visible and not box.intersects(_bounds(bulb).grow(0.04)), "marquee and crest separated")
 	var forecourt := hub.module("districts").get_node("Paving_casino_forecourt") as MeshInstance3D
-	_check(forecourt.material_override.roughness > 0.6, "arrow on rougher forecourt")
+	_check(float(forecourt.material_override.get_shader_parameter("rough_base")) > 0.6, "arrow on rougher forecourt")
 
 
 func _plaza() -> void:
@@ -276,7 +269,7 @@ func _plaza() -> void:
 	# name beyond it. Check the actual lettering at the saved approach.
 	var district := hub.module("districts")
 	var approach := Vector3(-11.051326, 0.864924, -8.098091)
-	for key in ["ArchTitle", "ArchSub"]:
+	for key in ["ArchTitle"]:
 		var sign_node := district.get_node("Arch_NEONSTRIP/" + key) as Label3D
 		var span := SignKit.text_size(sign_node)
 		for i in 17:
@@ -324,12 +317,8 @@ func _arcade() -> void:
 		_sight(wires, cab.to_global(Vector3(0, 1.6, 1.5)), scores.global_position, "high scores visible")
 		_check(scores.text.length() > 0 and _guard_clear(cab.to_global(Vector3(0, 1.6, 2.5)), scores.global_position),
 				"score board over the cabinet")
-	var signs := 0
 	for item in arcade.prizes.find_children("*", "Label3D", true, false):
-		if item.text == "PRIZES":
-			signs += 1
-			_check(_guard_clear(Vector3(90, 1.6, 1.2), item.global_position), "Prizes visible when leaving the cabinets")
-	_check(signs == 1, "prize counter retains its sign")
+		_check(item.text != "PRIZES", "the prize counter needs no title")
 
 
 func _lanes() -> void:

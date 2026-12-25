@@ -681,7 +681,7 @@ const TITAN_BLOCKS := [   # [local pos, size, colour key, tilt about x]
 	[Vector3(-7.5, 2.0, 0), Vector3(5, 4, 9), "steel", 0.0],          # pelvis
 	[Vector3(0, 3.0, 0), Vector3(10, 6, 11), "rust", 0.06],           # torso
 	[Vector3(5.2, 3.6, 0), Vector3(4, 5, 18), "rust", 0.0],           # shoulder yoke
-	[Vector3(10.2, 2.6, 0.8), Vector3(5, 4.6, 5), "steel", 0.25],     # head, turned
+	[Vector3(10.2, 2.35, 0.8), Vector3(5, 4.6, 5), "steel", 0.1],     # head, turned
 ]
 const TITAN_LIMBS := [    # [joint a, joint b, thickness, colour key]
 	[Vector3(5.2, 2.2, 9.5), Vector3(-0.5, 1.6, 15.5), 2.8, "steel"],     # left upper arm
@@ -792,9 +792,9 @@ static func _fallen_titan(g, c: Vector3, rot: float, nm: String) -> void:
 		var rp := _place(c, rot, Vector3(-3.5 + float(k) * 2.2, 6.3, 0) * S)
 		g.vbox(g.xf(rp, rot), Vector3(0.5, 0.6, 10.0) * S, dark)
 	g.gbox(g.xf(_place(c, rot, Vector3(0.0, 6.15, 0) * S), rot), Vector3(3.0, 0.25, 3.0) * S, Color(1.0, 0.42, 0.1))
-	g.gbox(g.xf(_place(c, rot, Vector3(11.0, 5.0, 0.8) * S), rot), Vector3(1.4, 0.25, 3.6) * S, Color(0.3, 0.9, 1.0))
-	# antenna snapped off the head
-	g.vbox(g.xf(_place(c, rot, Vector3(14.5, 0.6, 4.0) * S), rot + 0.8, 0.0, PI * 0.5 - 0.1), Vector3(0.4, 7.0, 0.4), dark)
+	g.gbox(g.xf(_place(c, rot, Vector3(11.0, 4.72, 0.8) * S), rot), Vector3(1.4, 0.25, 3.6) * S, Color(0.3, 0.9, 1.0))
+	# antenna snapped off the head, lying flat
+	g.vbox(g.xf(_place(c, rot, Vector3(14.5, 0.0, 4.0) * S) + Vector3.UP * 0.14, rot + 0.8, 0.0, PI * 0.5 - 0.01), Vector3(0.4, 7.0, 0.4), dark)
 	# scattered plates (flat, visual only), kept off roads and bridges
 	g.fam = "rust"
 	for k in 16:
@@ -802,7 +802,9 @@ static func _fallen_titan(g, c: Vector3, rot: float, nm: String) -> void:
 		var cv: int = g.cell(dp.x, dp.z)
 		if cv == WorldGen.ROAD or cv == WorldGen.BRIDGE or in_void(g.info, dp):
 			continue
-		g.vbox(g.xf(dp, g.rf(0, TAU), g.rf(-0.3, 0.3), g.rf(-0.3, 0.3)), Vector3(g.rf(1, 3), g.rf(0.15, 0.5), g.rf(0.8, 2.4)), g.jit(rust if k % 2 == 0 else steel, 0.12))
+		var tr: Transform3D = g.xf(dp, g.rf(0, TAU), g.rf(-0.3, 0.3) * 0.3, g.rf(-0.3, 0.3) * 0.3)
+		var sz := Vector3(g.rf(1, 3), g.rf(0.15, 0.5), g.rf(0.8, 2.4))
+		g.vbox(g._settle(tr, sz, 0.0, 0.08), sz, g.jit(rust if k % 2 == 0 else steel, 0.12))
 	var om := OmniLight3D.new()
 	om.name = "TitanCore"
 	om.light_color = Color(1.0, 0.45, 0.15)

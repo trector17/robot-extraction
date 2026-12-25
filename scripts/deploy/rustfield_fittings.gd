@@ -69,7 +69,7 @@ static func aprons(world: Node3D, sites: Dictionary, info := {}, layouts := {}) 
 			"pike_street":
 				_valve_chamber(g)
 			"vault_works":
-				_bunker(g)
+				_bunker(g, sites[id].get("open_vault", false))
 			"redline_row":
 				_inspection(g)
 		if id == "scrap_hills":
@@ -207,10 +207,16 @@ static func _boom(g) -> void:
 
 # Cast cheek walls run up either side of the 4.80 m wide, 4.26 m high
 # lock. Leave the left skid envelope (x < -3.09) completely open.
-static func _bunker(g) -> void:
+static func _bunker(g, hollow := false) -> void:
 	var stone := Color("887762")
 	g.use("concrete")
-	_box(g, Vector3(0, 2.34, -2.134), Vector3(5.82, 4.68, 1.53), stone.darkened(0.19))
+	if hollow:   # room for the strongroom of VaultRoom
+		_box(g, Vector3(0, 2.34, -2.85), Vector3(5.82, 4.68, 0.098), stone.darkened(0.19))
+		_box(g, Vector3(0, 4.43, -2.085), Vector3(5.82, 0.50, 1.432), stone.darkened(0.19))
+		for side in [-1.0, 1.0]:
+			_box(g, Vector3(side * 2.45, 2.09, -2.085), Vector3(0.92, 4.18, 1.432), stone.darkened(0.19))
+	else:
+		_box(g, Vector3(0, 2.34, -2.134), Vector3(5.82, 4.68, 1.53), stone.darkened(0.19))
 	_box(g, Vector3(0, 4.677, -1.004), Vector3(6.13, 0.594, 3.73), stone)
 	_box(g, Vector3(0, 5.068, -1.012), Vector3(6.22, 0.214, 3.829), stone.darkened(0.28))
 	for side in [-1.0, 1.0]:

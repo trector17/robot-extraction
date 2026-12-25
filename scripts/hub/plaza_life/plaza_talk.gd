@@ -91,8 +91,6 @@ func start(tk: Dictionary) -> bool:
 	hub.move_focus(cam_xform, 0.0 if debug_fast else 0.9, TALK_FOV)
 	_clear_space(true)
 	pilot.model_root.visible = true
-	for s in tk.get("signs", []):
-		(s as Node3D).visible = false
 	var op := PlazaDialogue.opening(npc_name)
 	PlazaDialogue.remember(npc_name)
 	HubState.bump_stat("plaza_talks")
@@ -361,14 +359,15 @@ func _on_exit() -> void:
 		tw.tween_property(bubble, "modulate:a", 0.0, 0.3)
 		tw.tween_callback(bubble.queue_free)
 	bubble = null
-	for s in active.get("signs", []):
-		if is_instance_valid(s):
-			(s as Node3D).visible = true
 	var parts: Dictionary = active.get("parts", {})
 	for k in ["arm_l", "arm_r"]:
 		var a := parts.get(k) as Node3D
 		if a:
 			a.rotation = Vector3.ZERO
+	for k in ["elbow_l", "elbow_r"]:
+		var e := parts.get(k) as Node3D
+		if e:
+			e.rotation.x = PilotModel.ELBOW_REST
 	var who := npc_name
 	state = ""
 	active = {}
@@ -428,26 +427,35 @@ func _animate(delta: float) -> void:
 		var amp := 1.0 if typing else 0.35
 		match g:
 			0:  # slow, pointing with the right arm
-				rx = -1.1 + sin(t * 2.2) * 0.25 * amp
-				lx = -0.15
+				rx = 1.1 + sin(t * 2.2) * 0.25 * amp
+				lx = 0.15
 			1:  # hand on hip, explaining with the right
-				rx = -0.75 + sin(t * 3.5) * 0.35 * amp
+				rx = 0.75 + sin(t * 3.5) * 0.35 * amp
 				rz = 0.2
-				lx = -0.2
+				lx = 0.2
 				lz = -0.55
 			2:  # rubbing hands, leaning in
-				rx = -0.9 + sin(t * 6.0) * 0.12 * amp
-				lx = -0.9 + sin(t * 6.0 + PI) * 0.12 * amp
+				rx = 0.9 + sin(t * 6.0) * 0.12 * amp
+				lx = 0.9 + sin(t * 6.0 + PI) * 0.12 * amp
 				rz = -0.35
 				lz = 0.35
 			3:  # waving the paper overhead
-				rx = -2.6 + sin(t * 7.0) * 0.3 * amp
-				lx = -0.4 + sin(t * 3.0) * 0.2 * amp
+				rx = 2.6 + sin(t * 7.0) * 0.3 * amp
+				lx = 0.4 + sin(t * 3.0) * 0.2 * amp
 			_:  # energetic, both hands
-				rx = -1.0 + sin(t * 5.0) * 0.45 * amp
-				lx = -0.8 + sin(t * 4.3 + 1.0) * 0.45 * amp
+				rx = 1.0 + sin(t * 5.0) * 0.45 * amp
+				lx = 0.8 + sin(t * 4.3 + 1.0) * 0.45 * amp
 				rz = 0.15
 				lz = -0.15
+	# Gestures up to chest height bend at the elbow; overhead ones use the
+	# whole arm.
+	for side: Array in [["elbow_r", rx], ["elbow_l", lx]]:
+		var elbow := parts.get(side[0]) as Node3D
+		var up := float(side[1])
+		if elbow:
+			elbow.rotation.x = lerpf(elbow.rotation.x, PilotModel.ELBOW_REST + (up * 0.75 if up < 2.0 else 0.0), k)
+	rx *= 0.5 if rx < 2.0 else 1.0
+	lx *= 0.5
 	if arm_r:
 		arm_r.rotation.x = lerpf(arm_r.rotation.x, rx, k)
 		arm_r.rotation.z = lerpf(arm_r.rotation.z, rz, k)

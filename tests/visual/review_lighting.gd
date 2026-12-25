@@ -96,7 +96,7 @@ static func _sweep(root: Node3D, studio: String) -> void:
 	material.shader = SWEEP
 	material.set_shader_parameter("wall_color", COLORS[studio][1])
 	material.set_shader_parameter("floor_color", COLORS[studio][2])
-	material.set_shader_parameter("wear", SurfaceMats.ENAMEL if studio == "hub" else SurfaceMats.AGGREGATE)
+	material.set_shader_parameter("wear", load("res://art/enamel.png" if studio == "hub" else "res://art/aggregate.png"))
 	material.set_shader_parameter("detail", PostFX.detail_textures())
 	material.set_shader_parameter("industrial", studio != "neutral")
 	material.set_shader_parameter("hub", studio == "hub")

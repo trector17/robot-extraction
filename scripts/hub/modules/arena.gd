@@ -1396,7 +1396,9 @@ func _update_announcer(delta: float) -> void:
 	# turns slowly to work each side of the crowd, mic arm up
 	announcer.rotation.y = sin(_t * 0.35) * 1.4
 	if announcer_parts.has("arm_r"):
-		(announcer_parts["arm_r"] as Node3D).rotation.x = 1.9 + sin(_t * 3.0) * 0.1
+		# Mic to the mouth with the right hand, the left works the crowd.
+		(announcer_parts["arm_r"] as Node3D).rotation.x = 0.7 + sin(_t * 3.0) * 0.04
+		(announcer_parts["elbow_r"] as Node3D).rotation = Vector3(1.75 + sin(_t * 3.0) * 0.05, 0, -0.35)
 		(announcer_parts["arm_l"] as Node3D).rotation.x = 0.4 + absf(sin(_t * 1.3)) * 1.6
 	_announcer_timer -= delta
 	if _announcer_timer <= 0.0:
@@ -1845,9 +1847,6 @@ func _build_stands() -> void:
 		var z := c.z - 9.3 - float(k) * 1.6
 		Hub.solid_box(self, Vector3(21, h, 1.6), Vector3(0, h / 2, z), col.lightened(0.04 * k))
 		_neon(self, Vector3(21, 0.05, 0.05), Vector3(0, h + 0.01, z + 0.8), MAGENTA if k == 0 else HubUI.CYAN.darkened(0.3))
-	for sx in [-1.0, 1.0]:
-		var side_sign := hub.add_sign("THE RING", Vector3(sx * 17.7, 4.3, c.z), MAGENTA, 110, self)
-		side_sign.rotation.y = -sx * PI / 2
 
 
 func _seats() -> Array:
@@ -1931,7 +1930,6 @@ func _build_screen() -> void:
 	screen_board.width = 720
 	screen_board.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	screen_board.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	hub.add_sign("THE RING", Vector3(0, 11.3, -0.3), MAGENTA, 150, root)
 	screen_result = hub.add_sign("", Vector3(0, 3.55, -0.2), MAGENTA, 64, root)
 	screen_result.pixel_size = 0.0105
 	screen_result.visible = false
@@ -1953,9 +1951,6 @@ func _build_gate() -> void:
 	_neon(root, Vector3(2 * GATE_HALF + 1.4, 0.08, 0.08), Vector3(0, 5.45, 0.47), HubUI.CYAN)
 	_neon(root, Vector3(2 * GATE_HALF + 1.4, 0.08, 0.08), Vector3(0, 6.55, 0.47), HubUI.CYAN)
 	hub.add_sign("THE RING", Vector3(0, 7.4, 0.3), MAGENTA, 170, root)
-	hub.add_sign("ROBOT COMBAT  -  ANY WEAPON  -  NO MERCY", Vector3(0, 6.0, 0.5), Color.WHITE, 34, root)
-	var inside := hub.add_sign("RANKED RING  |  BETS  |  REPLAYS", Vector3(0, 6.0, -0.5), HubUI.ACCENT, 34, root)
-	inside.rotation.y = PI
 
 
 func _build_kiosks() -> void:
@@ -1993,7 +1988,6 @@ func _build_kiosks() -> void:
 	add_child(seat)
 	var pad := HubFX.box(seat, Vector3(1.0, 0.02, 1.0), Vector3(0, 0.02, 0), HubUI.CYAN.darkened(0.3), 1.4)
 	pad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	hub.add_sign("STANDS  -  TAKE A SEAT", Vector3(0, 1.9, 0), HubUI.CYAN, 28, seat, true)
 	stands_it = HubInteractable.make("Take a seat in the stands: watch the fights", watch_from_stands, 2.0)
 	seat.add_child(stands_it)
 
@@ -2060,10 +2054,15 @@ func _build_announcer() -> void:
 	var torso: Node3D = announcer_parts.get("torso")
 	if torso:
 		RobotBuilder.add_box(torso, Vector3(0.16, 0.06, 0.04), Vector3(0, 0.55, -0.16), HubUI.ACCENT, true)
-	var arm: Node3D = announcer_parts.get("arm_r")
-	if arm:
-		RobotBuilder.add_cylinder(arm, 0.02, 0.18, Vector3(0, -0.62, -0.05), Vector3.ZERO, Color(0.1, 0.1, 0.1))
-		RobotBuilder.add_sphere(arm, 0.045, Vector3(0, -0.52, -0.05), Color(0.6, 0.6, 0.65))
+	var elbow: Node3D = announcer_parts.get("elbow_r")
+	if elbow:
+		var mic := Node3D.new()
+		mic.name = "Mic"
+		mic.position = Vector3(0, -PilotModel.HAND_REACH - 0.02, -0.03)
+		mic.rotation.x = -PI / 2.0   # stands up out of a level fist
+		elbow.add_child(mic)
+		RobotBuilder.add_cylinder(mic, 0.02, 0.18, Vector3(0, 0.02, 0), Vector3.ZERO, Color(0.1, 0.1, 0.1))
+		RobotBuilder.add_sphere(mic, 0.045, Vector3(0, 0.12, 0), Color(0.6, 0.6, 0.65))
 
 
 func _build_lights() -> void:

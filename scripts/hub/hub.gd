@@ -28,6 +28,9 @@ extends Node3D
 ##   south: the Base, its hangar and the public Pilot Bay (home + arrivals)
 ## Streets, city blocks and their dressing are scripts/hub/modules/districts.gd.
 
+## The concrete under the whole hub, and the plaza pavers.
+const SLAB := Color(0.33, 0.335, 0.355)
+const PLAZA_PAVERS := Color(0.41, 0.42, 0.445)
 const PublicWorks := preload("res://scripts/hub/districts/public_works.gd")
 const MAX_CLICK_PASSES := 8   # pick_clickable: how many disabled clickables it can look past
 const ZONES := {
@@ -508,24 +511,14 @@ func _reflection_probes() -> void:
 
 ## Rain-slick street look: low roughness so the neon signs reflect (SSR on
 ## high quality, sky reflections otherwise). Keeps the grime texture.
-func _glossy(mi: MeshInstance3D, roughness: float) -> void:
-	if mi == null:
-		return
-	var m := mi.material_override as StandardMaterial3D
-	if m:
-		m.roughness = roughness
-		m.metallic = 0.2
-		m.uv1_scale = Vector3.ONE * 0.08
-		m.normal_scale = 0.15
-
-
 func _build_ground() -> void:
 	# One big floor slab under the whole hub, plus edge walls so the pilot stays inside.
 	var c := BOUNDS.get_center()
-	var slab := solid_box(self, Vector3(BOUNDS.size.x + 6, 0.4, BOUNDS.size.y + 6), Vector3(c.x, -0.2, c.y), Color(0.24, 0.24, 0.27))
-	_glossy(slab.get_child(1) as MeshInstance3D, 0.35)
-	var paving := RobotBuilder.add_box(self, Vector3(36, 0.02, 30), Vector3(0, 0.01, -7), Color(0.32, 0.3, 0.28))  # plaza paving
-	_glossy(paving, 0.34)
+	var slab := solid_box(self, Vector3(BOUNDS.size.x + 6, 0.4, BOUNDS.size.y + 6), Vector3(c.x, -0.2, c.y), SLAB)
+	(slab.get_child(1) as MeshInstance3D).material_override = BayKit.skin("concrete", SLAB, 0.6)
+	# The whole plaza is one field of granite pavers (PublicWorks adds the edging).
+	var paving := RobotBuilder.add_box(self, Vector3(36, 0.02, 30), Vector3(0, 0.01, -7), PLAZA_PAVERS)
+	paving.material_override = BayKit.skin("pavement", PLAZA_PAVERS, 0.6)
 	var x0 := BOUNDS.position.x
 	var x1 := BOUNDS.end.x
 	var z0 := BOUNDS.position.y

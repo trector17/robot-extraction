@@ -111,34 +111,9 @@ static func sparks(parent: Node3D, pos: Vector3, color: Color = Color(1.0, 0.75,
 
 ## Soft rising steam (continuous until emitting = false).
 static func steam(parent: Node3D, pos: Vector3, size: float = 1.0) -> CPUParticles3D:
-	var p := CPUParticles3D.new()
+	var p := VfxKit.steam(9, 1.9, 0.10 * size, 0.42, 0.15 * size)
 	p.position = pos
-	p.amount = 14
-	p.lifetime = 1.6
-	p.direction = Vector3.UP
-	p.spread = 12.0
-	p.initial_velocity_min = 0.08 * size
-	p.initial_velocity_max = 0.18 * size
-	p.gravity = Vector3(0, 0.06, 0)
-	p.scale_amount_min = 0.6
-	p.scale_amount_max = 1.4
-	var sc := Curve.new()
-	sc.add_point(Vector2(0, 0.3))
-	sc.add_point(Vector2(1, 1.0))
-	p.scale_amount_curve = sc
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.018 * size
-	mesh.height = 0.036 * size
-	mesh.radial_segments = 6
-	mesh.rings = 3
-	p.mesh = mesh
-	var m := unlit(Color(0.9, 0.92, 0.95, 0.35))
-	m.vertex_color_use_as_albedo = true
-	p.material_override = m
-	var ramp := Gradient.new()
-	ramp.set_color(0, Color(1, 1, 1, 0.5))
-	ramp.set_color(1, Color(1, 1, 1, 0.0))
-	p.color_ramp = ramp
+	p.preprocess = 0.0
 	p.emitting = false
 	parent.add_child(p)
 	return p

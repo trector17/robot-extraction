@@ -21,13 +21,12 @@ const PLAQUE_Y := 0.72
 const PLAQUE_LORE := "A siege-walker built from a single salvage run that its pilot, Hollis \"Tusk\" Varga, dragged home through a three-day dust storm. Forty fights, forty wins, and not one part lost to the scrap pile.\n\nWhen Varga retired, the bot was cast in bronze where the old extraction beacon once stood, so every pilot leaving for the Yard walks past it.\n\n\"Bring it home. All of it.\""
 
 const ADS: Array[Dictionary] = [
-	{"title": "LUCKY BOLT CASINO", "sub": "Spin the reels. Down the Neon Strip, west.", "color": Color(1.0, 0.8, 0.2)},
-	{"title": "TONIGHT IN THE RING", "sub": "%s  vs  %s   - place your bets", "color": Color(1.0, 0.35, 0.25)},
-	{"title": "ARCADE OPEN 24/7", "sub": "Beat the high score. Market Street, east.", "color": Color(0.45, 1.0, 0.6)},
-	{"title": "VENDOR ROW DEALS", "sub": "Fresh salvage, paint and gear. Haggle hard.", "color": Color(0.4, 0.9, 1.0)},
-	{"title": "EXTRACT OR LOSE IT", "sub": "Scrapline Salvage Authority reminds all pilots.", "color": Color(1.0, 0.62, 0.15)},
+	{"title": "LUCKY BOLT CASINO", "color": Color(1.0, 0.8, 0.2)},
+	{"title": "TONIGHT IN THE RING", "color": Color(1.0, 0.35, 0.25)},
+	{"title": "ARCADE OPEN 24/7", "color": Color(0.45, 1.0, 0.6)},
+	{"title": "VENDOR ROW DEALS", "color": Color(0.4, 0.9, 1.0)},
+	{"title": "EXTRACT OR LOSE IT", "color": Color(1.0, 0.62, 0.15)},
 ]
-const FIGHTERS: Array[String] = ["GRINDER MK2", "LADY VOLT", "RUST BARON", "TIN SAINT", "HAMMERJAW", "SLOWPOKE", "NEON WIDOW", "KILOWATT KID"]
 const NEWS: Array[String] = [
 	"Outer Yard scrap prices up 4% after a quiet week",
 	"Salvage Authority: extraction beacons recalibrated, fewer dead zones",
@@ -46,7 +45,6 @@ var crowd: PlazaCrowd
 var statue_root: Node3D
 var plinth_lights: Node3D
 var billboard_title: Label3D
-var billboard_sub: Label3D
 var billboard_screen: StandardMaterial3D
 var billboard_light: OmniLight3D
 var ad_index: int = 0
@@ -55,7 +53,6 @@ var ticker_text: String = ""
 var ticker_pos: float = 0.0
 var ticker_spans: Array = []   # C96: [{start, end, kind}] headline spans in ticker_text
 var ticker_kind: String = ""   # kind of the headline under the board's centre
-var ticker_live: Label3D
 var neon_sign: Label3D
 var drones: Array[Dictionary] = []    # {node, blink, center, radius, height, angle, speed}
 var neons: Array[Dictionary] = []     # {mat, energy, off}
@@ -219,10 +216,7 @@ func _build_billboard() -> void:
 	billboard_screen.albedo_color = Color(0.2, 0.6, 1.0, 0.25)
 	screen.material_override = billboard_screen
 	bb.add_child(screen)
-	billboard_title = hub.add_sign("", Vector3(0, 8.4, 0.05), Color.WHITE, 110, bb)
-	billboard_sub = hub.add_sign("", Vector3(0, 7.2, 0.05), Color.WHITE, 44, bb)
-	billboard_sub.width = 640
-	billboard_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	billboard_title = hub.add_sign("", Vector3(0, 7.6, 0.05), Color.WHITE, 110, bb)
 	billboard_light = Hub.light(bb, Vector3(0, 7.0, 2.0), Color.WHITE, 1.5, 9)
 	crowd.add_obstacle(bb.position, 0.8)
 	show_ad(0)
@@ -233,16 +227,7 @@ func show_ad(i: int) -> void:
 	var ad: Dictionary = ADS[ad_index]
 	var c: Color = ad["color"]
 	billboard_title.text = String(ad["title"])
-	var sub := String(ad["sub"])
-	if sub.contains("%s"):
-		var a := FIGHTERS[rng.randi_range(0, FIGHTERS.size() - 1)]
-		var b := FIGHTERS[rng.randi_range(0, FIGHTERS.size() - 1)]
-		while b == a:
-			b = FIGHTERS[rng.randi_range(0, FIGHTERS.size() - 1)]
-		sub = sub % [a, b]
-	billboard_sub.text = sub
 	billboard_title.modulate = c
-	billboard_sub.modulate = c.lightened(0.4)
 	billboard_screen.albedo_color = Color(c.r * 0.5, c.g * 0.5, c.b * 0.5, 0.28)
 	billboard_light.light_color = c
 
@@ -258,12 +243,6 @@ func _build_facade() -> void:
 	ticker = hub.add_sign("", Vector3(0, 6.65, z - 0.1), Color(1.0, 0.85, 0.35), 48, self)
 	ticker.rotation.y = PI
 	ticker.outline_size = 0
-	# C96: "LIVE" tag on the left end of the board.
-	var tag_x := 6.85
-	RobotBuilder.add_box(self, Vector3(1.1, 0.62, 0.06), Vector3(tag_x, 6.65, z - 0.08), Color(0.55, 0.06, 0.05), true)
-	ticker_live = hub.add_sign("LIVE", Vector3(tag_x, 6.65, z - 0.13), Color(1.0, 0.92, 0.85), 40, self)
-	ticker_live.rotation.y = PI
-	ticker_live.outline_size = 0
 	refresh_ticker()
 	# Big neon city name above.
 	neon_sign = hub.add_sign("SCRAPLINE", Vector3(0, 8.3, z), NEON_PINK, 220, self)
@@ -318,7 +297,6 @@ func _build_furniture() -> void:
 		_planter(p)
 	_food_cart(Vector3(-11, 0, 6.5))
 	_newsstand(Vector3(10.5, 0, -17.5))
-	_bookie_podium(Vector3(-16.5, 0, -16))
 	# Crates and a toolbox near the Base door (Mira's corner).
 	for c in [[Vector3(6.0, 0.4, 10.6), 0.8], [Vector3(6.9, 0.3, 10.9), 0.6], [Vector3(6.3, 1.0, 10.7), 0.45]]:
 		var b := RobotBuilder.add_box(self, Vector3.ONE * float(c[1]), c[0], Color(0.4, 0.3, 0.18))
@@ -379,9 +357,7 @@ func _food_cart(pos: Vector3) -> void:
 		var col := Color(0.95, 0.9, 0.8) if i % 2 == 0 else Color(0.85, 0.2, 0.2)
 		RobotBuilder.add_box(c, Vector3(0.45, 0.06, 1.6), Vector3(-1.125 + i * 0.45, 2.48, 0), col)
 	RobotBuilder.add_cylinder(c, 0.25, 0.3, Vector3(-0.6, 1.3, 0), Vector3.ZERO, Color(0.55, 0.55, 0.6))
-	var cart_sign := hub.add_sign("NOODLES", Vector3(0, 2.75, -0.82), Color(1.0, 0.85, 0.3), 64, c)
-	cart_sign.rotation.y = PI
-	var steam := _steam_particles(6, 1.6, 0.12)
+	var steam := VfxKit.steam(9, 2.4, 0.55, 0.4, 0.42)
 	steam.position = Vector3(-0.6, 1.5, 0)
 	c.add_child(steam)
 	var l := Hub.light(c, Vector3(0, 2.2, -0.9), Color(1.0, 0.75, 0.45), 1.6, 6)
@@ -401,59 +377,10 @@ func _newsstand(pos: Vector3) -> void:
 	Hub.solid_box(n, Vector3(1.8, 2.0, 1.2), Vector3(0, 1.0, 0), Color(0.15, 0.3, 0.25))
 	RobotBuilder.add_box(n, Vector3(2.2, 0.1, 1.6), Vector3(0, 2.25, 0), Color(0.1, 0.2, 0.17))
 	RobotBuilder.add_box(n, Vector3(1.7, 0.6, 0.05), Vector3(0, 1.2, -0.63), Color(0.85, 0.82, 0.7))
-	var s := hub.add_sign("NEWS", Vector3(0, 2.55, -0.3), HubUI.CYAN, 56, n)
-	s.rotation.y = PI
 	crowd.add_obstacle(pos, 1.3)
 
 
-func _bookie_podium(pos: Vector3) -> void:
-	var n := Node3D.new()
-	n.position = pos
-	add_child(n)
-	Hub.solid_box(n, Vector3(0.9, 1.1, 0.6), Vector3(0, 0.55, 0), Color(0.3, 0.1, 0.12))
-	RobotBuilder.add_box(n, Vector3(1.0, 1.0, 0.06), Vector3(0, 1.9, 0.0), Color(0.05, 0.05, 0.06))
-	var s := hub.add_sign("ODDS\nTUSK II  3:1\nVOLT  5:2", Vector3(0, 1.9, 0.05), Color(1.0, 0.8, 0.2), 22, n)
-	s.rotation.y = 0.0
-	RobotBuilder.add_cylinder(n, 0.04, 1.3, Vector3(0, 1.0, 0.1), Vector3.ZERO, Color(0.2, 0.2, 0.2))
-	n.rotation.y = atan2(16.5, 9.0)  # face the plaza centre
-	crowd.add_obstacle(pos, 0.9)
-
-
 # --------------------------------------------------------- vents / sparks
-func _steam_particles(amount: int, lifetime: float, alpha: float) -> CPUParticles3D:
-	var p := CPUParticles3D.new()
-	p.amount = amount
-	p.lifetime = lifetime
-	p.direction = Vector3.UP
-	p.spread = 12.0
-	p.gravity = Vector3(0, 0.4, 0)
-	p.initial_velocity_min = 0.6
-	p.initial_velocity_max = 1.4
-	p.scale_amount_min = 0.6
-	p.scale_amount_max = 1.4
-	var curve := Curve.new()
-	curve.add_point(Vector2(0, 0.4))
-	curve.add_point(Vector2(1, 1.6))
-	p.scale_amount_curve = curve
-	var grad := Gradient.new()
-	grad.set_color(0, Color(1, 1, 1, alpha))
-	grad.set_color(1, Color(1, 1, 1, 0))
-	p.color_ramp = grad
-	var sm := SphereMesh.new()
-	sm.radius = 0.25
-	sm.height = 0.5
-	sm.radial_segments = 8
-	sm.rings = 4
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.vertex_color_use_as_albedo = true
-	m.albedo_color = Color(0.85, 0.88, 0.95)
-	sm.material = m
-	p.mesh = sm
-	return p
-
-
 func _build_vents() -> void:
 	for pos in [Vector3(-7, 0, -20), Vector3(13, 0, -13), Vector3(-15, 0, 7.5), Vector3(7.5, 0, 6), Vector3(-9, 0, -1)]:
 		var v := Node3D.new()
@@ -462,15 +389,14 @@ func _build_vents() -> void:
 		RobotBuilder.add_box(v, Vector3(1.2, 0.04, 1.2), Vector3(0, 0.03, 0), Color(0.08, 0.08, 0.09))
 		for i in 5:
 			RobotBuilder.add_box(v, Vector3(1.1, 0.05, 0.06), Vector3(0, 0.05, -0.45 + i * 0.225), Color(0.3, 0.3, 0.32))
-		var wisp := _steam_particles(5, 2.2, 0.08)
+		var wisp := VfxKit.steam(7, 3.4, 1.1, 0.2, 0.5)
 		wisp.position = Vector3(0, 0.1, 0)
 		v.add_child(wisp)
-		var puff := _steam_particles(28, 2.6, 0.22)
+		var puff := VfxKit.steam(18, 3.0, 1.7, 0.38, 1.5)
+		puff.preprocess = 0.0
 		puff.position = Vector3(0, 0.1, 0)
 		puff.one_shot = true
 		puff.explosiveness = 0.7
-		puff.initial_velocity_min = 1.4
-		puff.initial_velocity_max = 2.6
 		puff.emitting = false
 		v.add_child(puff)
 		vents.append({"puff": puff, "timer": rng.randf_range(1.0, 8.0)})
@@ -605,7 +531,6 @@ func _process(delta: float) -> void:
 		if _ad_t < 0.25:
 			a *= _ad_t / 0.25
 		billboard_title.modulate.a = a
-		billboard_sub.modulate.a = a
 	# Ticker.
 	if ticker:
 		var before := int(ticker_pos)

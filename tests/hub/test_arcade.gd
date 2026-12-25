@@ -349,8 +349,8 @@ static func _test_in_world(t: Node, hub: Hub, m: Node3D) -> void:
 	var cr2 := HubState.credits
 	(pcl["credits"] as HubClickable).click()
 	t.check(HubState.credits == cr2 + 10 and ArcadeLogic.tickets() == 0, "clicking the coin stack redeems 10 Credits")
-	var sign: Label3D = prizes.get("tickets_sign")
-	t.check(sign.text.contains("0"), "ticket sign updates")
+	var sign: Label3D = prizes.get("eater_led")
+	t.check(sign.text.contains("0"), "the ticket machine's counter updates")
 	hub.end_focus(0.0)
 	await t.frames(1)
 

@@ -20,7 +20,6 @@ var carrier: Node3D = null
 var _light: OmniLight3D
 var _glow: Array[MeshInstance3D] = []
 var _body: StaticBody3D
-var _label: Label3D
 var _t: float = 0.0
 var _sigil: Node3D = null
 var _orbit: Node3D = null
@@ -101,16 +100,6 @@ func _ready() -> void:
 	cs.position = Vector3(0, h * 0.5, 0)
 	_body.add_child(cs)
 	add_child(_body)
-	_label = Label3D.new()
-	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_label.pixel_size = 0.007
-	_label.font_size = 40
-	_label.outline_size = 8
-	_label.modulate = rc
-	_label.position = Vector3(0, h + 0.7, 0)
-	_label.text = "%s\n%s Tier %d locked crate" % [display_name, A11y.PIP.repeat(tier), tier]  # C55: pips per crate tier
-	add_child(_label)
-	RaidLabel.attach(_label)  # raid text never swells up close
 
 
 # ------------------------------------------------------------------ visuals
@@ -273,7 +262,6 @@ func attach_to(bot: Node3D, height: float) -> bool:
 	carried = true
 	carrier = bot
 	_body.collision_layer = 0
-	_label.visible = false
 	if get_parent():
 		get_parent().remove_child(self)
 	bot.add_child(self)
@@ -293,8 +281,6 @@ func drop_at(world_parent: Node, world_pos: Vector3) -> void:
 	rotation = Vector3(0, randf_range(-0.4, 0.4), 0)
 	if _body:
 		_body.collision_layer = 1
-	if _label:
-		_label.visible = true
 
 
 func _process(delta: float) -> void:

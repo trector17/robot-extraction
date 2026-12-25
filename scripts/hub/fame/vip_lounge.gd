@@ -142,9 +142,6 @@ func _build_wall() -> void:
 		CasinoArt.bbox(self, e[0], board_c + Vector3(0.02, 0, 0) + e[1], CasinoArt.glow(GOLD, 3.0), 0.01)
 	var xf := Transform3D(Basis(Vector3.UP, PI / 2), board_c)
 	sign_text = SignKit.on_board(self, xf, Vector2(2.0, 0.7), 0.06, "VIP", {"font_size": 110, "color": Color(1.0, 0.85, 0.45), "name": "VipSign"})
-	var sub := Transform3D(Basis(Vector3.UP, PI / 2), Vector3(wx + 0.07, 1.95, 0))
-	CasinoArt.bbox(self, Vector3(0.04, 0.26, 1.7), sub.origin, CasinoArt.wood(Color(0.1, 0.04, 0.06)), 0.008)
-	SignKit.on_board(self, sub, Vector2(1.7, 0.26), 0.04, "LUCKY BOLT  -  FAME LOUNGE", {"font_size": 40, "color": Color(1.0, 0.55, 0.8), "name": "VipSub"})
 	for z in [-1.9, 1.9]:   # wall sconces
 		CasinoArt.add(self, CasinoArt.cyl_mesh(0.05, 0.09, 0.22, 14), CasinoArt.brass(), Vector3(wx + 0.12, 2.3, z), Vector3(0, 0, PI / 2))
 		CasinoArt.add(self, CasinoArt.sphere_mesh(0.08), CasinoArt.glow(Color(1.0, 0.8, 0.5), 2.5), Vector3(wx + 0.24, 2.36, z))
@@ -356,5 +353,9 @@ func _process(delta: float) -> void:
 	for key in ["arm_l", "arm_r"]:
 		var a := bouncer_parts.get(key) as Node3D
 		if a:
-			a.rotation.x = lerpf(a.rotation.x, -0.25 if is_open else -1.25, clampf(4.0 * delta, 0.0, 1.0))
-			a.rotation.z = 0.0 if is_open else (0.55 if key == "arm_l" else -0.55)
+			var left: bool = key == "arm_l"
+			var w := clampf(4.0 * delta, 0.0, 1.0)
+			a.rotation.x = lerpf(a.rotation.x, 0.05 if is_open else (0.55 if left else 0.45), w)
+			var e := bouncer_parts["elbow_l" if left else "elbow_r"] as Node3D
+			e.rotation.x = lerpf(e.rotation.x, PilotModel.ELBOW_REST if is_open else (1.5 if left else 1.3), w)
+			e.rotation.z = lerpf(e.rotation.z, 0.0 if is_open else (1.15 if left else -1.15), w)

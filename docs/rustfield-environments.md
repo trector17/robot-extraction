@@ -67,7 +67,7 @@ profile="$(mktemp -d)"
 export XDG_DATA_HOME="$profile/data" XDG_CONFIG_HOME="$profile/config" XDG_CACHE_HOME="$profile/cache"
 export SCRAPLINE_CAPTURE_HOME="$XDG_DATA_HOME"
 godot --headless --path . --import
-for suite in rustfield_entries rustfield_scrap_hills rustfield_crossings rustfield_freight rustfield_worksites rustfield_worksite_contacts rustfield_terrain rustfield_ridges rustfield_workshops rustfield_structures rustfield_service_bays rustfield_landmark_detail
+for suite in rustfield_entries rustfield_scrap_hills rustfield_crossings rustfield_freight rustfield_worksites rustfield_worksite_contacts rustfield_terrain rustfield_footing rustfield_ridges rustfield_workshops rustfield_structures rustfield_service_bays rustfield_landmark_detail
 do
     godot --headless --path . --audio-driver Dummy "res://tests/${suite}_test.tscn"
 done
@@ -105,7 +105,9 @@ The [capture scene](../tests/visual/rustfield_environment_shots.gd) creates the 
 
 - `scripts/deploy/world_gen.gd` and `terrain_features.gd` route the Rustfield-specific geometry into existing material batches. `rustfield_spoil.gd`, `rustfield_ridges.gd`, `rustfield_roadside.gd` and `rustfield_streets.gd` handle the yards, summits and road edges.
 - `relief.gd`, `rustfield_cut.gd`, `rustfield_channel.gd` and `rustfield_crossings.gd` handle cut grades, ground contact, river banks and bridge details. Vault Cut changes terrain height under the crossing. Props and spawn points on the repaired floor can move vertically. Test the ramps and underside clearance with the actual terrain.
+- `rustfield_footing.gd` makes the drawn ridges, benches and spoil solid. It reads their height off the triangles once per metre, spreads every sheer face into a bank a robot can climb (robots cannot step up), wears the drawn edge down to that bank, builds the collision from it and adds it to `TerrainRelief.height_at`, so a robot, a loot box and a loose plate all stand on the same surface. Use `TerrainRelief.base_height` for the land under a ridge. Open ground (FREE, ROAD and RESERVED cells) is levelled to y = 0 before anything is placed on it.
+- Put loose pieces down with `_lie` (follows the slope, null where the ground is too broken), leaning blocks with `_settle` (no corner in the air) and wrecked cars with `_car_rest` in `world_gen.gd`. [The footing test](../tests/rustfield_footing_test.gd) checks them, the ridges and that every place stays reachable.
 - `rustfield_structures.gd`, `rustfield_workshops.gd`, `rustfield_tower_rooms.gd` and `rustfield_service_bays.gd` dress the buildings, gate hardware and underground rooms. Existing gate logic and exit eligibility still control access.
-- `rustfield_fittings.gd`, `rustfield_clearance.gd` and `rustfield_service_lights.gd` finish the generated plots after site selection. Lamps fade with daylight and distance. Low uses glowing glass without local beams. The district palette and existing machine anchors stay under the original controls.
+- `rustfield_fittings.gd`, `rustfield_clearance.gd` and `rustfield_service_lights.gd` finish the generated plots after site selection. Lamps fade with daylight and distance. Low uses glowing glass without local beams. The district palette and existing machine anchors stay under the original controls. A prop turns see-through only while it stands between the camera and the robot, and hides only with the camera inside it. Walking up to it changes nothing.
 
 Check the work lights from a moving robot at dusk on target hardware. Confirm native Windows performance and watch for popping at the detail boundaries before release.

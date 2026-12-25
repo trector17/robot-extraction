@@ -109,9 +109,6 @@ func build(p_hub: Hub, p_crowd: PlazaCrowd, picks: Array) -> void:
 		var look := _look_for(pk)
 		var parts := PilotModel.build(node, look)
 		_dress(node, parts, pk, look)
-		var col := NEMESIS_COL if pk["kind"] == "nemesis" else RING_COL
-		hub.add_sign(String(pk["name"]), Vector3(0, 2.28, 0), col, 34, node, true)
-		hub.add_sign(_subtitle(pk), Vector3(0, 2.05, 0), col.lerp(Color.WHITE, 0.45), 20, node, true)
 		var it := HubInteractable.make("Size up " + String(pk["name"]), _on_size_up.bind(String(pk["id"])), 2.2)
 		it.name = "SizeUp"
 		node.add_child(it)
@@ -165,18 +162,6 @@ static func _look_for(pk: Dictionary) -> Dictionary:
 	return rl
 
 
-static func _subtitle(pk: Dictionary) -> String:
-	var e: Dictionary = pk["entry"]
-	if pk["kind"] == "nemesis":
-		var parts: Array[String] = ["NEMESIS", NemesisRoster.rank_title(e)]
-		var lab := NemesisAdapt.labels_for(e)
-		if not lab.is_empty():
-			parts.append(lab[-1])
-		return " · ".join(parts)
-	var team := String(e.get("team", ""))
-	return "RING RIVAL" + (" · " + team if team != "" and not team.begins_with("CHAMPION") else "")
-
-
 ## Emblem badge, nemesis armband or Ring patch, and one welded patch per C68
 ## scar on the matching body part.
 func _dress(node: Node3D, parts: Dictionary, pk: Dictionary, look: Dictionary) -> void:
@@ -192,7 +177,7 @@ func _dress(node: Node3D, parts: Dictionary, pk: Dictionary, look: Dictionary) -
 		RobotBuilder.add_box(torso, Vector3(0.07, 0.07, 0.015), Vector3(-width * 0.22, 0.42, -0.155), c, true)
 		var arm := parts.get("arm_l") as Node3D
 		if arm:   # red grudge armband
-			RobotBuilder.add_cylinder(arm, 0.075, 0.07, Vector3(0, -0.2, 0), Vector3.ZERO, NEMESIS_COL.darkened(0.2))
+			RobotBuilder.add_cylinder(arm, 0.086, 0.07, Vector3(0.012, -0.2, 0), Vector3.ZERO, NEMESIS_COL.darkened(0.2))
 		for s in e.get("scars", []):
 			_scar(parts, String((s as Dictionary).get("slot", "chassis")), width)
 	else:
@@ -216,7 +201,7 @@ func _scar(parts: Dictionary, slot: String, width: float) -> void:
 			pos = Vector3(0, -0.4, -0.12)
 		"head":
 			host = parts.get("head")
-			pos = Vector3(0.1, 0.24, -0.06)
+			pos = Vector3(0.04, 0.172, -0.128)
 		_:
 			host = parts.get("torso")
 			var n := host.get_child_count() if host else 0
@@ -227,6 +212,8 @@ func _scar(parts: Dictionary, slot: String, width: float) -> void:
 	patch.name = "Scar"
 	patch.position = pos
 	patch.rotation.z = 0.35
+	if slot == "head":
+		patch.scale = Vector3.ONE * 0.6
 	host.add_child(patch)
 	RobotBuilder.add_box(patch, Vector3(0.1, 0.07, 0.018), Vector3.ZERO, Color(0.36, 0.37, 0.39))
 	for k in 4:   # glowing weld seam round the patch
@@ -390,7 +377,6 @@ func show_card(id: String) -> Node3D:
 	SignKit.on_board(card, Transform3D(Basis(), Vector3(0, -0.12, 0.0)), Vector2(w - 0.14, h - 0.48), 0.03, txt[2],
 		{"font_size": 40, "pixel": 0.003, "color": Color(0.88, 0.9, 0.95), "name": "CardBody"})
 	card_for = r
-	_show_tags(r, false)   # the card carries the name
 	_card_t = float(cfg("card_seconds", 10.0))
 	_place_card()
 	crowd.glance(node, hub.pilot.global_position if hub and hub.pilot else node.global_position, _card_t)
@@ -402,19 +388,8 @@ func show_card(id: String) -> Node3D:
 func close_card() -> void:
 	if card and is_instance_valid(card):
 		card.queue_free()
-	if not card_for.is_empty():
-		_show_tags(card_for, true)
 	card = null
 	card_for = {}
-
-
-func _show_tags(r: Dictionary, on: bool) -> void:
-	var node := r["node"] as Node3D
-	if node == null or not is_instance_valid(node):
-		return
-	for c in node.get_children():
-		if c is Label3D and c.name != "SpeechBubble":
-			(c as Label3D).visible = on
 
 
 func _place_card() -> void:

@@ -152,7 +152,6 @@ func _build_mirror() -> void:
 	for e in [[Vector3(1.7, 0.08, 0.12), Vector3(0, 2.84, 0.04)], [Vector3(1.7, 0.08, 0.12), Vector3(0, 0.06, 0.04)],
 			[Vector3(0.08, 2.86, 0.12), Vector3(-0.81, 1.45, 0.04)], [Vector3(0.08, 2.86, 0.12), Vector3(0.81, 1.45, 0.04)]]:
 		RobotBuilder.add_box(m, e[0], e[1], frame_c, true)
-	hub.add_sign("MIRROR", Vector3(0, 3.1, 0.06), frame_c, 32, m)
 	mirror_light = Hub.light(m, Vector3(0, 2.2, 1.2), frame_c, 1.2, 5)
 	mirror_light.shadow_enabled = false
 	var it := HubInteractable.make("Change your look", func() -> void: open_creator(), 2.2)
@@ -181,12 +180,11 @@ func _build_talkers() -> void:
 		var parts := PilotModel.build(fig, look)
 		var to_center := Vector3(0, 0, -6) - node.position
 		fig.rotation.y = atan2(-to_center.x, -to_center.z)
-		var s1 := hub.add_sign(String(d["name"]), Vector3(0, 2.25, 0), HubUI.ACCENT, 34, node, true)
-		var s2 := hub.add_sign(String(d["title"]), Vector3(0, 2.02, 0), HubUI.DIM, 20, node, true)
+		# No name floating over anyone: the [E] prompt says who it is.
 		var nm := String(d["name"])
 		var it := HubInteractable.make("Talk to " + nm, func() -> void: talk_to(nm), 2.2)
 		node.add_child(it)
-		talkers.append({"name": nm, "node": node, "fig": fig, "parts": parts, "signs": [s1, s2], "phase": randf() * TAU, "shout": 0.0})
+		talkers.append({"name": nm, "node": node, "fig": fig, "parts": parts, "phase": randf() * TAU, "shout": 0.0})
 		crowd.add_obstacle(node.position, 0.8)
 
 
@@ -225,11 +223,11 @@ func _process(delta: float) -> void:
 			# Wire waves the paper overhead while shouting a headline.
 			tk["shout"] = shout - delta
 			if arm:
-				arm.rotation.x = lerpf(arm.rotation.x, -2.7 + sin(_t * 8.0) * 0.25, clampf(8.0 * delta, 0.0, 1.0))
+				arm.rotation.x = lerpf(arm.rotation.x, 2.7 + sin(_t * 8.0) * 0.25, clampf(8.0 * delta, 0.0, 1.0))
 			if head:
 				head.rotation.x = -0.15
 		elif arm:
-			arm.rotation.x = lerpf(arm.rotation.x, -0.25 * maxf(0.0, sin(_t * 0.9 + ph)) + sin(_t * 1.7 + ph) * 0.05, clampf(5.0 * delta, 0.0, 1.0))
+			arm.rotation.x = lerpf(arm.rotation.x, 0.25 * maxf(0.0, sin(_t * 0.9 + ph)) + sin(_t * 1.7 + ph) * 0.05, clampf(5.0 * delta, 0.0, 1.0))
 			if head:
 				head.rotation.x = lerpf(head.rotation.x, 0.0, clampf(5.0 * delta, 0.0, 1.0))
 	if _mirror_mat:

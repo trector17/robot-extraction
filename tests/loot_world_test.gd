@@ -100,7 +100,7 @@ func _run() -> void:
 	var cargo_before := player.cargo_parts.size()
 	var scrap_before := player.cargo_scrap
 	await _frames(2)
-	check(player.prompt_text.begins_with("[E] Search"), "the prompt offers a tap to search (%s)" % player.prompt_text)
+	check(player.prompt_text.begins_with("Press [E] to search"), "the prompt offers a tap to search (%s)" % player.prompt_text)
 	Input.action_press("interact")
 	await get_tree().physics_frame
 	await get_tree().physics_frame

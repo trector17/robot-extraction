@@ -16,6 +16,9 @@ const DARK := Color(0.1, 0.1, 0.11)
 const BRASS := Color(0.78, 0.62, 0.3)
 const HAZARD := Color(0.95, 0.7, 0.1)
 const PAPER := Color(0.85, 0.82, 0.72)
+## Baked models swap to their light version past this distance.
+const PROP_NEAR_M := 16.0
+const PROP_FAR_M := 95.0
 
 
 static func build(v: Node3D, kind: String, size: Vector3, color: Color, seed: int) -> Dictionary:
@@ -148,8 +151,46 @@ static func _backpack(v: Node3D, s: Vector3, c: Color, dark: Color) -> void:
 		RobotBuilder.add_torus(v, 0.085, 0.1, Vector3(sx * s.x, h * 0.92, 0), Vector3(0, 0, PI / 2), dark)
 
 
+## A baked model from tools/blender/, near and far version. Loot models that
+## carry their own texture set stay out of the shared surface pass and MeshBake.
+static func _prop(parent: Node3D, stem: String, pose: Transform3D, skin: String = "") -> void:
+	for level in 2:
+		var mi := MeshInstance3D.new()
+		mi.name = "%s_L%d" % [stem, level]
+		mi.mesh = WorldProps.mesh(stem, level)
+		mi.material_override = WorldProps.material(stem, skin)
+		mi.transform = pose
+		mi.visibility_range_begin = PROP_NEAR_M * level
+		if level == 0:
+			mi.visibility_range_end = PROP_NEAR_M
+		else:
+			mi.visibility_range_end = PROP_FAR_M
+			mi.visibility_range_end_margin = 8.0
+			mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.set_meta("no_auto_surface", true)
+		mi.set_meta(MeshBake.META_OPT_OUT, true)
+		mi.set_meta("world_prop", stem)
+		parent.add_child(mi)
+
+
 static func _cardboard(v: Node3D, s: Vector3, c: Color, rng: RandomNumberGenerator, out: Dictionary) -> void:
 	var h := s.y
+	if WorldProps.has("carton") and WorldProps.has("carton_flap"):
+		# tools/blender/build_carton.py: 0.70 x 0.55 x 0.70 m, hinge at +X.
+		var fit := Basis.from_scale(Vector3(s.x / 0.7, h / 0.55, s.z / 0.7))
+		var yaw := Basis(Vector3.UP, rng.randf_range(-0.05, 0.05))
+		var skin := "pale" if rng.randf() < 0.35 else ""
+		_prop(v, "carton", Transform3D(yaw * fit, Vector3.ZERO), skin)
+		var hinge := Node3D.new()
+		hinge.name = "flap"
+		hinge.position = yaw * Vector3(s.x * 0.5, h * 0.965, 0)
+		hinge.rotation = Vector3(0, yaw.get_euler().y, -0.16)   # sprung up a finger's width
+		v.add_child(hinge)
+		_prop(hinge, "carton_flap", Transform3D(fit, Vector3.ZERO), skin)
+		out["lid"] = hinge
+		out["lid_open"] = Vector3(0, yaw.get_euler().y, -3.5)   # folded back over the side
+		return
 	RobotBuilder.add_plate(v, Vector3(s.x, h * 0.96, s.z), Vector3(0, h * 0.48, 0), c, "none", Vector3(0, rng.randf_range(-0.05, 0.05), 0), 0.01)
 	# Two top flaps, one hinged open a little (crushed cardboard look).
 	for side in [-1.0, 1.0]:
@@ -342,8 +383,11 @@ static func _scrap_heap(v: Node3D, s: Vector3, c: Color, rng: RandomNumberGenera
 		var pc := c.lerp([Color(0.5, 0.3, 0.18), Color(0.35, 0.37, 0.4), Color(0.55, 0.5, 0.3)][i % 3], 0.6)
 		var b := RobotBuilder.add_plate(v, sz, Vector3(rng.randf_range(-0.38, 0.38) * s.x, s.y * rng.randf_range(0.3, 0.75), rng.randf_range(-0.35, 0.35) * s.z), pc, "none")
 		b.rotation = Vector3(rng.randf_range(-0.6, 0.6), rng.randf_range(0, TAU), rng.randf_range(-0.6, 0.6))
-	var tyre := RobotBuilder.add_torus(v, 0.12, 0.26, Vector3(s.x * 0.28, s.y * 0.55, s.z * 0.1), Vector3(1.1, 0.3, 0.2), Color(0.06, 0.06, 0.06))
-	tyre.set_meta("paint_role", "none")
+	if WorldProps.has("tyre"):
+		_prop(v, "tyre", Transform3D(Basis.from_euler(Vector3(1.1, 0.3, 0.2)).scaled_local(Vector3.ONE * 0.8), Vector3(s.x * 0.28, s.y * 0.55, s.z * 0.1)))
+	else:
+		var tyre := RobotBuilder.add_torus(v, 0.12, 0.26, Vector3(s.x * 0.28, s.y * 0.55, s.z * 0.1), Vector3(1.1, 0.3, 0.2), Color(0.06, 0.06, 0.06))
+		tyre.set_meta("paint_role", "none")
 	for k in 2:
 		RobotBuilder.add_rod(v, 0.05, 0.9, Vector3(-s.x * 0.15 + k * 0.12, s.y * 0.7, -s.z * 0.1), Vector3(0.3, 0.8 * k, 1.2), Color(0.45, 0.3, 0.2))
 	var gear := RobotBuilder.add_rod(v, 0.16, 0.05, Vector3(-s.x * 0.3, s.y * 0.75, s.z * 0.2), Vector3(0.9, 0, 0.3), STEEL.darkened(0.2))

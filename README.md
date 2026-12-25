@@ -18,14 +18,15 @@ Pick **Career** to start with 750 credits or **Free Play** to experiment with a 
 
 **The loop:** walk out of the public Pilot Bay → sit in a link pod → build your bot in the mech bay → link in to Rustfield → fight, loot buildings and containers, strip wrecks, haul crates → extract before the raid clock closes the exits (or lose the haul) → unplug and walk the hub: crack crates at the Pilot Bay crate counter, sell parts and valuables at Gearhead's on Vendor Row → spend Credits on parts, Ring fights, the casino and the arcade, and earn Fame, a rank you keep.
 
-| Pilot Bay relay bench | New 3D robot parts | Rust Town substation |
+| Plaza people | Container Port | The vault |
 |---|---|---|
-| ![Technician at the relay bench](docs/release-notes/2026-12-23d/pilot-bay.jpg) | ![New robot models](docs/release-notes/2026-12-23/new-robot-models.jpg) | ![Rust Town substation](docs/release-notes/2026-12-23d/rust-town.jpg) |
+| ![People in the Plaza](docs/release-notes/2026-12-25b/plaza-people.jpg) | ![A container in the Container Port](docs/release-notes/2026-12-25b/container-port.jpg) | ![The vault, open](docs/release-notes/2026-12-25b/vault-open.jpg) |
 
 ## What's new in the latest build
 
-Every playtest build has player-facing notes with screenshots in [docs/release-notes/](docs/release-notes/). The most recent (Dec 25):
+Every playtest build has player-facing notes with screenshots in [docs/release-notes/](docs/release-notes/). The most recent (Dec 25, second build):
 
+- **Dec 25, second build: textures, hand-modelled props, the vault** ([notes](docs/release-notes/2026-12-25b/NOTES.md)): hub people and shopkeepers on the new pilot body, real surface textures, ten shipping container designs, real car wrecks, tyres and barrels, a vault you can crack open, robots that tilt on hills, and fewer signs. No frame rates measured on a real graphics card yet.
 - **Dec 25: everything so far** ([notes](docs/release-notes/2026-12-25/NOTES.md)): your pilot is built from new pieces (new body, jacket or hoodie, trousers, boots, gloves, swept hair, visor headset, Slim and Broad widths), hub streets and rooms have more detail, Rustfield is weathered (Pike Street, Scrap Hills, river crossings, 45 routes), raid enemies have real heads, and raid fights run smoother.
 - **Wire board in the Plaza** ([notes](docs/release-notes/2026-12-24c/NOTES.md)): read today's Scrapline Wire again any time at the board on the Plaza notice wall. A lamp shows unread (amber) or read (green).
 - **Pilot body when sitting and talking, and solid Rustfield props** ([notes](docs/release-notes/2026-12-24b/NOTES.md)): your pilot keeps the new body on benches, in the link rig and in conversations, and the forklift, containers and other big props now block you, bots and shots.
@@ -36,11 +37,11 @@ Every playtest build has player-facing notes with screenshots in [docs/release-n
 - **Lag fixes** ([notes](docs/release-notes/2026-12-23b/NOTES.md)): faster hub load, the Pilot Bay culls what you can't see, and the raid HUD and minimap only redraw when something changes.
 - **New part models** ([notes](docs/release-notes/2026-12-23/NOTES.md)): all 240 catalog parts are real 3D models, plus weapon effects (pierce, chain, shred, EMP), robot fixes and a 50-bot cap on the big maps.
 
-![Plaza street detail](docs/release-notes/2026-12-25/plaza-street.jpg)
+![People in the Plaza](docs/release-notes/2026-12-25b/plaza-people.jpg)
 
-![Your pilot in the Plaza](docs/release-notes/2026-12-25/pilot-jacket.jpg)
+![A Vendor Row shopkeeper](docs/release-notes/2026-12-25b/shopkeeper.jpg)
 
-![Pike Street in Rustfield](docs/release-notes/2026-12-25/pike-street.jpg)
+![The Container Port yard](docs/release-notes/2026-12-25b/container-yard.jpg)
 
 ## First steps
 
@@ -131,7 +132,7 @@ Finding your way: the **Plaza directory** board on the Base's east wall, right o
 
 | Pilot Bay | Plaza | Lucky Bolt Casino |
 |---|---|---|
-| ![Pilot Bay](docs/release-notes/2026-12-23b/pilot-bay.jpg) | ![Plaza](docs/release-notes/2026-12-23b/hub-plaza.jpg) | ![Casino](docs/release-notes/2026-12-23b/neon-strip.jpg) |
+| ![Pilot Bay](docs/release-notes/2026-12-23b/pilot-bay.jpg) | ![Plaza](docs/release-notes/2026-12-25b/plaza-people.jpg) | ![Casino](docs/release-notes/2026-12-23b/neon-strip.jpg) |
 | ![The Ring](docs/release-notes/2026-12-23b/the-ring.jpg) | ![Market Street](docs/release-notes/2026-12-23b/market-street.jpg) | ![Relay bench](docs/release-notes/2026-12-23d/pilot-bay.jpg) |
 
 | Place | What you can do |
@@ -162,7 +163,7 @@ The garage is a full mech bay: 240 parts across 6 slots, each a real 3D model, (
 
 | Rustfield yard | Vault Works (Red Yard) | Raid HUD and minimap (M opens the tactical map) |
 |---|---|---|
-| ![Rustfield yard](docs/release-notes/2026-12-23c/rustfield-yard.jpg) | ![Vault Works](docs/release-notes/2026-12-23d/vault-works.jpg) | ![Raid HUD](docs/release-notes/2026-12-22/raid-hud.jpg) |
+| ![Container Port](docs/release-notes/2026-12-25b/container-port.jpg) | ![Vault Works](docs/release-notes/2026-12-25b/vault-open.jpg) | ![Raid HUD](docs/release-notes/2026-12-22/raid-hud.jpg) |
 
 **What's in a run**
 

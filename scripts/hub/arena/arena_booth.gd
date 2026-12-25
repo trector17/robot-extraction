@@ -528,12 +528,14 @@ func _build_bookie() -> void:
 	add_child(bookie)
 	var look := PilotModel.random_look(4242)
 	look["jacket"] = Color(0.32, 0.12, 0.3)
+	look["headset"] = -1
 	bookie_parts = PilotModel.build(bookie, look)
 	# green eyeshade and a pencil behind the ear
 	var head: Node3D = bookie_parts["head"]
-	var shade := RobotBuilder.add_box(head, Vector3(0.3, 0.02, 0.2), Vector3(0, 0.26, -0.12), Color(0.2, 0.9, 0.4), true)
-	shade.rotation.x = 0.25
-	RobotBuilder.add_box(head, Vector3(0.012, 0.012, 0.12), Vector3(0.15, 0.17, 0.0), Color(0.95, 0.8, 0.2))
+	var shade := RobotBuilder.add_box(head, Vector3(0.18, 0.008, 0.11), Vector3(0, 0.168, -0.155), Color(0.12, 0.5, 0.26))
+	shade.rotation.x = -0.3
+	RobotBuilder.add_cylinder(head, 0.122, 0.022, Vector3(0, 0.178, -0.005), Vector3.ZERO, Color(0.1, 0.16, 0.12)).scale.x = 0.82
+	RobotBuilder.add_box(head, Vector3(0.009, 0.009, 0.13), Vector3(0.094, 0.15, 0.0), Color(0.95, 0.8, 0.2))
 	# ticket printer and cash drawer beside the bookie
 	RobotBuilder.add_box(self, Vector3(0.28, 0.14, 0.22), Vector3(0.45, TOP + 0.07, 1.68), Color(0.18, 0.18, 0.2))
 	RobotBuilder.add_box(self, Vector3(0.18, 0.01, 0.02), Vector3(0.45, TOP + 0.1, 1.8), Color(0.05, 0.05, 0.05))

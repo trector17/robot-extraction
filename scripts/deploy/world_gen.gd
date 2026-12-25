@@ -15,6 +15,7 @@ extends RefCounted
 ## Map data comes from data/maps.json. If the map has no "districts" key yet,
 ## the built-in DEFAULT_MAP layout (480 x 480 m Rustfield) is used instead.
 
+const DirtRoad := preload("res://scripts/deploy/dirt_road.gd")
 const Roadside := preload("res://scripts/deploy/rustfield_roadside.gd")
 const Ridges := preload("res://scripts/deploy/rustfield_ridges.gd")
 const Streets := preload("res://scripts/deploy/rustfield_streets.gd")
@@ -92,6 +93,20 @@ static func surface_at(p: Vector3) -> float:
 	return LevelFeatures.surface_y(live_info, p)
 
 
+## Normal of the floor plane `reach` metres around p, on p's own level (see
+## surface_y). A side with a drop or a step counts as level.
+static func slope_normal(info: Dictionary, p: Vector3, reach: float = 0.8) -> Vector3:
+	var y := surface_y(info, p)
+	var rise := Vector2.ZERO
+	for i in 2:
+		var axis := Vector3.RIGHT if i == 0 else Vector3.BACK
+		for s: float in [-1.0, 1.0]:
+			var d := surface_y(info, Vector3(p.x, y, p.z) + axis * reach * s) - y
+			if absf(d) < reach:
+				rise[i] += d * s * 0.5
+	return Vector3(-rise.x, reach, -rise.y).normalized()
+
+
 static func config(map_id: String) -> Dictionary:
 	var m: Dictionary = MapDB.get_map(map_id)
 	var base: Dictionary = DEFAULT_MAP.duplicate(true)
@@ -128,8 +143,13 @@ class _Geo:
 	var v := PackedVector3Array()
 	var n := PackedVector3Array()
 	var c := PackedColorArray()
+	## Flat frame of boxes and cylinders for surface_family.gdshader: t = metres
+	## along and across the face (along = the long side), e = half its size.
+	## Shapes written straight into v/n/c have none (zeros, see _frame_gap).
+	var t := PackedVector2Array()
+	var e := PackedVector2Array()
 	## Material family the next triangles go into (SurfaceMats.FAMILIES).
-	## v/n/c always hold the current family; the others wait in _store.
+	## v/n/c/t/e always hold the current family; the others wait in _store.
 	var fam := "concrete"
 	var _store := {}
 
@@ -137,14 +157,27 @@ class _Geo:
 	func use(f: String) -> _Geo:
 		if f == fam:
 			return self
-		_store[fam] = [v, n, c]
-		var p: Array = _store.get(f, [PackedVector3Array(), PackedVector3Array(), PackedColorArray()])
+		_store[fam] = [v, n, c, t, e]
+		var p: Array = _store.get(f, [PackedVector3Array(), PackedVector3Array(), PackedColorArray(),
+			PackedVector2Array(), PackedVector2Array()])
 		_store.erase(f)
 		v = p[0]
 		n = p[1]
 		c = p[2]
+		t = p[3]
+		e = p[4]
 		fam = f
 		return self
+
+	## Zero frames for vertices that were added without one.
+	func _frame_gap() -> void:
+		if t.size() != v.size():
+			t.resize(v.size())
+			e.resize(v.size())
+
+	func _frame(a: Vector2, b: Vector2, d: Vector2, half: Vector2) -> void:
+		t.append(a); t.append(b); t.append(d)
+		e.append(half); e.append(half); e.append(half)
 
 	func _tri(a: Vector3, b: Vector3, d: Vector3, nn: Vector3, col: Color) -> void:
 		v.append(a); v.append(b); v.append(d)
@@ -152,6 +185,7 @@ class _Geo:
 		c.append(col); c.append(col); c.append(col)
 
 	func box(xf: Transform3D, size: Vector3, col: Color, bottom: bool = false) -> void:
+		_frame_gap()
 		var h := size * 0.5
 		for i in 6:
 			if i == 3 and not bottom:
@@ -173,9 +207,22 @@ class _Geo:
 				fc = col.darkened(0.03 * float(i % 2))
 			_tri(p0, p2, p1, nn, fc)
 			_tri(p0, p3, p2, nn, fc)
+			var hu := absf((f[1] as Vector3).dot(h))
+			var hv := absf((f[2] as Vector3).dot(h))
+			var half := Vector2(maxf(hu, hv), minf(hu, hv))
+			if hu >= hv:
+				_frame(-half, half, Vector2(hu, -hv), half)
+				_frame(-half, Vector2(-hu, hv), half, half)
+			else:
+				_frame(-half, half, Vector2(-hv, hu), half)
+				_frame(-half, Vector2(hv, -hu), half, half)
 
 	## Prism along local Y, centred on the origin.
 	func cyl(xf: Transform3D, r_bot: float, r_top: float, hgt: float, col: Color, sides: int = 10, caps: bool = true) -> void:
+		_frame_gap()
+		# Along = the axis; across wraps round the barrel (never an edge there).
+		var arc := TAU * maxf(r_bot, r_top) / float(sides)
+		var side_half := Vector2(hgt * 0.5, 1000.0)
 		var y0 := -hgt * 0.5
 		var y1 := hgt * 0.5
 		var slope := (r_bot - r_top) / maxf(hgt, 0.001)
@@ -193,13 +240,19 @@ class _Geo:
 			var sc := col.darkened(0.06 * float(i % 2))
 			_tri(b1, t1, t0, nn, sc)
 			_tri(b1, t0, b0, nn, sc)
+			var s0 := arc * float(i)
+			var s1 := s0 + arc
+			_frame(Vector2(y0, s1), Vector2(y1, s1), Vector2(y1, s0), side_half)
+			_frame(Vector2(y0, s1), Vector2(y1, s0), Vector2(y0, s0), side_half)
 			if caps and r_top > 0.001:
 				var ctr: Vector3 = xf * Vector3(0, y1, 0)
 				_tri(ctr, t0, t1, (xf.basis * Vector3.UP).normalized(), col.lightened(0.05))
+				_frame(Vector2.ZERO, Vector2(d0.x, d0.z) * r_top, Vector2(d1.x, d1.z) * r_top, Vector2(1000, 1000))
 			if caps and r_bot > 0.001:
 				# bottom cap too, so tipped barrels, wheels and pipes aren't hollow
 				var cb: Vector3 = xf * Vector3(0, y0, 0)
 				_tri(cb, b1, b0, (xf.basis * Vector3.DOWN).normalized(), col.darkened(0.08))
+				_frame(Vector2.ZERO, Vector2(d1.x, d1.z) * r_bot, Vector2(d0.x, d0.z) * r_bot, Vector2(1000, 1000))
 
 	## Flat up-facing quad, x0 < x1, z0 < z1.
 	func quad(x0: float, z0: float, x1: float, z1: float, y: float, col: Color) -> void:
@@ -210,12 +263,19 @@ class _Geo:
 		_tri(a, b, d, Vector3.UP, col)
 		_tri(a, d, e, Vector3.UP, col)
 
+	## Flat up-facing disc.
+	func disc(center: Vector3, r: float, col: Color, sides: int = 24) -> void:
+		for i in sides:
+			var a0 := TAU * float(i) / float(sides)
+			var a1 := TAU * float(i + 1) / float(sides)
+			_tri(center, center + Vector3(cos(a0), 0, sin(a0)) * r, center + Vector3(cos(a1), 0, sin(a1)) * r, Vector3.UP, col)
+
 	## Builds the mesh. `mat` is either one Material for everything, or a
 	## Callable(family: String) -> Material: families sharing a material are
 	## merged into one surface, so low quality still costs one draw call.
 	func to_mesh(mat: Variant) -> ArrayMesh:
-		_store[fam] = [v, n, c]
-		var groups := {}   # Material -> [v, n, c]
+		_store[fam] = [v, n, c, t, e]
+		var groups := {}   # Material -> [v, n, c, t, e]
 		var order: Array = []
 		var fams := _store.keys()
 		fams.sort()
@@ -225,7 +285,8 @@ class _Geo:
 				continue
 			var m: Material = mat.call(f) if mat is Callable else mat
 			if not groups.has(m):
-				groups[m] = [PackedVector3Array(), PackedVector3Array(), PackedColorArray()]
+				groups[m] = [PackedVector3Array(), PackedVector3Array(), PackedColorArray(),
+					PackedVector2Array(), PackedVector2Array()]
 				order.append(m)
 			var gg: Array = groups[m]
 			var gv: PackedVector3Array = gg[0]
@@ -234,7 +295,13 @@ class _Geo:
 			gv.append_array(p[0])
 			gn.append_array(p[1])
 			gc.append_array(p[2])
-			groups[m] = [gv, gn, gc]
+			var gt: PackedVector2Array = gg[3]
+			var ge: PackedVector2Array = gg[4]
+			gt.append_array(p[3])
+			ge.append_array(p[4])
+			gt.resize(gv.size())
+			ge.resize(gv.size())
+			groups[m] = [gv, gn, gc, gt, ge]
 		_store.erase(fam)
 		if order.is_empty():
 			return null
@@ -246,6 +313,9 @@ class _Geo:
 			arr[Mesh.ARRAY_VERTEX] = gg[0]
 			arr[Mesh.ARRAY_NORMAL] = gg[1]
 			arr[Mesh.ARRAY_COLOR] = gg[2]
+			if m is ShaderMaterial:
+				arr[Mesh.ARRAY_TEX_UV] = gg[3]
+				arr[Mesh.ARRAY_TEX_UV2] = gg[4]
 			am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 			am.surface_set_material(am.get_surface_count() - 1, m)
 		return am
@@ -311,7 +381,11 @@ class _Gen:
 	var mat_vc: StandardMaterial3D
 	var fam := "concrete"   # material family for sbox/vbox/vcyl/geo() (SurfaceMats.FAMILIES)
 	var road_geo := _Geo.new()
+	var world_props := WorldProps.new()   # car wrecks, tyres and drums
+	var shipping := ShippingContainers.new()   # the ten-livery boxes, batched in _finish
 	var road_count := 0
+	var dirt_runs: Array = []    # dirt tracks and hard-surfaced roads, for DirtRoad
+	var paved_runs: Array = []
 	var apron_heights := PackedFloat32Array()
 	var street_edges: Array = []
 	var street_lamps := PackedVector3Array()
@@ -366,6 +440,16 @@ class _Gen:
 			if (d["rect"] as Rect2).has_point(Vector2(p.x, p.z)):
 				return d
 		return {}
+
+	## Surface family of the ground at a point (district floors; open land is earth).
+	func ground_family(x: float, z: float) -> String:
+		var d := district_at(Vector3(x, 0, z))
+		if not bground.is_empty():
+			return String((bground["fams"] as Dictionary).get(String(d["style"]) if not d.is_empty() else "open", bground["fams"]["open"]))
+		return "sand" if d.is_empty() else String(GROUND_FAMILY.get(d["style"], "dirt"))
+
+	func paved_at(x: float, z: float) -> bool:
+		return ground_family(x, z) in ["concrete", "pavement", "asphalt"]
 
 	func tint(c: Color, zone: String) -> Color:
 		return c.lerp(RED_TINT, 0.28).darkened(0.08) if zone == "red" else c
@@ -505,9 +589,13 @@ class _Gen:
 	func _area_k() -> float:
 		return maxf(1.0, pow(half / 240.0, 2.0))
 
+	## Slope of the land itself (ridges on it do not count).
 	func _slope_deg(p: Vector3) -> float:
-		var dx := ground_y(p + Vector3(1.5, 0, 0)) - ground_y(p - Vector3(1.5, 0, 0))
-		var dz := ground_y(p + Vector3(0, 0, 1.5)) - ground_y(p - Vector3(0, 0, 1.5))
+		if not info.has("relief"):
+			return 0.0
+		var rel: Dictionary = info["relief"]
+		var dx := TerrainRelief.base_height(rel, p + Vector3(1.5, 0, 0)) - TerrainRelief.base_height(rel, p - Vector3(1.5, 0, 0))
+		var dz := TerrainRelief.base_height(rel, p + Vector3(0, 0, 1.5)) - TerrainRelief.base_height(rel, p - Vector3(0, 0, 1.5))
 		return rad_to_deg(atan(Vector2(dx, dz).length() / 3.0))
 
 	func landmark(lname: String, p: Vector3) -> void:
@@ -592,9 +680,11 @@ class _Gen:
 		_spawn_spots()
 		_patrol_points()
 		_drop_void_spots()
+		if info.has("relief"):
+			info["relief"].erase("rolling")
 		if Biome.is_surface(map_id):   # biomes: no grass in a cave or on the Moon
 			var first_patch := root.get_child_count()
-			preload("res://scripts/visual/yard_grass.gd").scatter(root, half, cell, spawn)
+			preload("res://scripts/visual/yard_grass.gd").scatter(root, half, cell, spawn, paved_at)
 			preload("res://scripts/visual/ground_scatter.gd").scatter(root, half, cell, spawn)
 			if map_id == "rustfield":
 				# These patches predate the live service-bay placement.
@@ -766,8 +856,19 @@ class _Gen:
 		if map_id == "rustfield" and (kind == "street" or (kind == "asphalt" and Streets.industrial(districts, a, b))):
 			street_edges.append({"a": a, "b": b, "half": w * 0.5, "top": y + 0.025, "winding": kind != "street"})
 		var mid := (a + b) * 0.5
-		road_geo.use("dirt" if kind == "dirt" else "asphalt")
-		road_geo.box(xf(Vector3(mid.x, y, mid.z), ang), Vector3(L + w, 0.05, w), col)
+		if kind == "dirt":
+			dirt_runs.append({"from": a, "to": b, "width": w, "col": col.lightened(0.06)})   # built in _finish (DirtRoad)
+		else:
+			road_geo.use("asphalt")
+			paved_runs.append({"from": a, "to": b, "width": w})
+			if kind == "street":
+				road_geo.box(xf(Vector3(mid.x, y, mid.z), ang), Vector3(L + w, 0.05, w), col)
+			else:
+				# Round ends, so the pieces of a bend join in a curve.
+				road_geo.box(xf(Vector3(mid.x, y, mid.z), ang), Vector3(L, 0.05, w), col)
+				for e in [a, b]:
+					road_geo.cyl(xf(Vector3(e.x, y - 0.0005, e.z)), w * 0.5, w * 0.5, 0.05, col, 24, false)
+					road_geo.disc(Vector3(e.x, y + 0.0245, e.z), w * 0.5, col.lightened(0.04), 24)   # as the top of a box
 		# kerb lines
 		var perp := Vector3(-d.z, 0, d.x).normalized()
 		if kind != "dirt":
@@ -1935,14 +2036,11 @@ class _Gen:
 		fam = "paint"
 		vcyl(xf(p + Vector3(0, 16.0, 0)), 4.5, 4.5, 0.6, tank.darkened(0.3), 16)
 		gbox(xf(p + Vector3(0, 22.1, 0)), Vector3(0.4, 0.4, 0.4), Color(1.0, 0.1, 0.05))
-		fam = "paint"
-		vbox(xf(p + Vector3(0, 17.5, 4.62)), Vector3(5.2, 1.7, 0.12), Color(0.86, 0.82, 0.7))
-		fam = "steel"
-		for bx in [-1.8, 1.8]:
-			vbox(xf(p + Vector3(bx, 17.5, 4.3)), Vector3(0.2, 0.5, 0.6), Color(0.3, 0.3, 0.3))
-		SignKit.on_board(root, xf(p + Vector3(0, 17.5, 4.62)), Vector2(5.2, 1.7), 0.12, String(d["name"]).to_upper(),
-			{"name": "TowerSign_" + String(d["name"]).replace(" ", "_"), "font_size": 96, "pixel": 0.014, "outline": 6,
-			"color": Color(0.2, 0.18, 0.16), "outline_color": Color(0.85, 0.8, 0.7)})
+		# The district's name, painted straight on the tank, front and back.
+		var words := String(d["name"]).to_upper().replace(" ", "\n")
+		for side in 2:
+			SignKit.on_drum(root, xf(p + Vector3(0, 18.1, 0)) * Transform3D(Basis(Vector3.UP, PI * side), Vector3.ZERO), 4.4, Vector2(6.6, 2.9), words,
+				{"name": "TowerName_%s_%d" % [String(d["name"]).replace(" ", "_"), side], "color": Color(0.17, 0.2, 0.22)})
 		if map_id == "rustfield":
 			Roadside.water_tower(geo(p), p, d["name"])
 		mark_rect(p.x, p.z, 4.0, 4.0, SOLID)
@@ -1992,14 +2090,20 @@ class _Gen:
 
 	func _container(c: Vector3, rot: float, L: float, stack: int, zid: String, port: RustfieldPort = null) -> void:
 		fam = "corrugated"
+		var modelled := ShippingContainers.available() and ShippingContainers.STEMS.has(L)
 		for i in stack:
-			var col := tint(jit(pick(CONTAINER_COLS), 0.08), zid)
+			var col := tint(jit(pick(CONTAINER_COLS), 0.08), zid)   # drawn either way: the layout must not change
 			if port:
 				# Faded flanks echo the weathered port freight's painted steel.
 				col = col.lerp(Color("75624d"), 0.34)
 			var off := Vector3(rf(-0.25, 0.25), 0, rf(-0.15, 0.15)) if i > 0 else Vector3.ZERO
 			var ry := rot + (rf(-0.06, 0.06) if i > 0 else 0.0)
 			var t := xf(c + off + Vector3(0, 1.3 + i * 2.6, 0), ry)
+			if modelled:
+				shipping.add(t, L, zid)
+				if port and i == 0:
+					Freight.port(self, t, L, false)
+				continue
 			vbox(t, Vector3(L, 2.6, 2.44), col)
 			if port:
 				port.add_door(t, L)
@@ -2085,7 +2189,8 @@ class _Gen:
 				for i in n:
 					var o := Vector3(-L * 0.5 + 1.0 + i * 2.0, 0, 0).rotated(Vector3.UP, rot)
 					var hh := rf(2.2, 3.0)
-					vbox(xf(p + o + Vector3(0, hh * 0.5, 0), rot, 0.0, rf(-0.05, 0.05)), Vector3(2.02, hh, 0.12), tint(jit(pick(RUST)), zid))
+					# dug in, so a leaning sheet shows no gap (Tyler 12-24)
+					vbox(xf(p + o + Vector3(0, hh * 0.5 - 0.1, 0), rot, 0.0, rf(-0.05, 0.05)), Vector3(2.02, hh, 0.12), tint(jit(pick(RUST)), zid))
 				col_box(xf(p + Vector3(0, 1.3, 0), rot), Vector3(L, 2.6, 0.3))
 				mark_rect(p.x, p.z, hx, hz, SOLID)
 				obstacle(p, L * 0.5)
@@ -2104,6 +2209,8 @@ class _Gen:
 				var sz := Vector3(rf(rk * 0.35, rk * 0.75), rf(H * 0.25, H * 0.42), rf(rk * 0.3, rk * 0.6))
 				var pp := p + Vector3(cos(a) * dist, y + sz.y * 0.4, sin(a) * dist)
 				var t := xf(pp, rf(0, TAU), rf(-0.25, 0.25), rf(-0.25, 0.25))
+				if k == 0:
+					t = _settle(t, sz, 0.0, 0.15)
 				var col := tint(jit(pick(RUST), 0.12), zid)
 				if map_id == "rustfield":
 					preload("res://scripts/deploy/rustfield_spoil.gd").bale(self, t, sz, col, i + k, dist > 0.33 * rk or k == 3)
@@ -2115,21 +2222,64 @@ class _Gen:
 		for i in 3:
 			var a := rf(0, TAU)
 			var pp := p + Vector3(cos(a) * rad * 0.5, H * 0.5, sin(a) * rad * 0.5)
-			vcyl(xf(pp, rf(0, TAU), PI * 0.5, 0.0), 0.6, 0.6, 0.5, Color(0.08, 0.08, 0.08), 10)
+			var poke := xf(pp, rf(0, TAU), PI * 0.5, 0.0)
+			if WorldProps.has("tyre"):
+				world_props.add("tyre", poke * Transform3D(Basis.from_scale(Vector3.ONE * 1.75), Vector3.ZERO))
+			else:
+				vcyl(poke, 0.6, 0.6, 0.5, Color(0.08, 0.08, 0.08), 10)
 		mark_rect(p.x, p.z, rad * 0.9, rad * 0.9, SOLID)
 		obstacle(p, rad * 0.85)
 
+	# Measured on the models from tools/blender/build_car.py.
+	const CAR_WHEELS := [Vector3(-1.35, 0, -0.78), Vector3(-1.35, 0, 0.78), Vector3(1.35, 0, -0.78), Vector3(1.35, 0, 0.78)]
+	const CAR_HULL := Vector3(2.10, 0.22, 0.82)   # its underside corner
+	const CAR_WHEEL_R := 0.34
+
+	## How a wreck lies: down on the wheels it still has and the corners of its
+	## hull, never tilted in the air (Tyler 12-24). That is the three points
+	## with everything else above them and the middle of the car between them.
+	static func _car_rest(missing: Array[bool]) -> Transform3D:
+		var feet := PackedVector3Array()
+		for i in 4:
+			var wheel: Vector3 = CAR_WHEELS[i]
+			if not missing[i]:
+				feet.append(wheel)
+			feet.append(Vector3(signf(wheel.x) * CAR_HULL.x, CAR_HULL.y, signf(wheel.z) * CAR_HULL.z))
+		for a in feet.size():
+			for b in range(a + 1, feet.size()):
+				for c in range(b + 1, feet.size()):
+					var up := (feet[b] - feet[a]).cross(feet[c] - feet[a]).normalized()
+					if absf(up.y) < 0.5:
+						continue
+					up *= signf(up.y)
+					var lowest := true
+					for f in feet:
+						lowest = lowest and up.dot(f - feet[a]) > -0.001
+					if lowest and Geometry2D.point_is_inside_triangle(Vector2.ZERO, Vector2(feet[a].x, feet[a].z),
+							Vector2(feet[b].x, feet[b].z), Vector2(feet[c].x, feet[c].z)):
+						var level := Basis(Quaternion(up, Vector3.UP))
+						return Transform3D(level, Vector3(0, -(level * feet[a]).y - 0.03, 0))
+		return Transform3D()
+
 	func _car(p: Vector3, rot: float, wrecked: bool) -> void:
 		var col := jit(pick(CAR_COLS), 0.1)
+		var paint := col.lerp(Color(0.52, 0.45, 0.38), 0.22 if wrecked else 0.0)   # sun and dust: the model has its own rust
 		if wrecked:
 			col = col.lerp(Color(0.4, 0.25, 0.15), rf(0.3, 0.7))
-		var roll := rf(-0.12, 0.12) if wrecked else 0.0
-		var pitch := rf(-0.06, 0.06) if wrecked else 0.0
-		var t := xf(p, rot, pitch, roll)
+		var t := xf(p, rot)
+		var missing: Array[bool] = [false, false, false, false]
+		if wrecked:
+			rng.randf()   # two spare rolls keep every seed's layout
+			rng.randf()
+			for i in 4:
+				missing[i] = chance(0.25)
+			t *= _car_rest(missing)
 		var bs := t.basis
 		if map_id == "rustfield" and not wrecked:
 			Workshops.pickup(geo(p), t, col)
 			fam = "steel"
+		elif _car_model(t, paint, wrecked, missing):
+			pass
 		else:
 			fam = "rust" if wrecked and drng.randf() < 0.5 else "paint"
 			vbox(Transform3D(bs, p + bs * Vector3(0, 0.75, 0)), Vector3(4.4, 0.9, 2.0), col)
@@ -2142,17 +2292,47 @@ class _Gen:
 				if not ch.has("wreck_poses"):
 					ch.wreck_poses = []
 				ch.wreck_poses.append(t)
-			for sx in [-1.35, 1.35]:
-				for sz in [-0.95, 0.95]:
-					if wrecked and chance(0.25):
-						continue
+			for i in 4:
+				if not missing[i]:
+					var sx: float = CAR_WHEELS[i].x
+					var sz: float = CAR_WHEELS[i].z
 					fam = "rubber"
 					vcyl(Transform3D(bs * Basis(Vector3.RIGHT, PI * 0.5), p + bs * Vector3(sx, 0.38, sz)), 0.38, 0.38, 0.3, Color(0.07, 0.07, 0.07), 8)
 					fam = "steel"
 					vcyl(Transform3D(bs * Basis(Vector3.RIGHT, PI * 0.5), p + bs * Vector3(sx, 0.38, sz * 1.17)), 0.22, 0.22, 0.04, Color(0.5, 0.5, 0.52) if not wrecked else Color(0.35, 0.22, 0.14), 8)
-		col_box(Transform3D(Basis(Vector3.UP, rot), p + Vector3(0, 0.95, 0)), Vector3(4.4, 1.9, 2.0))
+		if map_id == "rustfield" and not wrecked:
+			col_box(Transform3D(Basis(Vector3.UP, rot), p + Vector3(0, 0.95, 0)), Vector3(4.4, 1.9, 2.0))   # the pickup
+		else:
+			# Body, then cabin: shots pass over the bonnet, not through a box.
+			var flat := Basis(Vector3.UP, rot)
+			col_box(Transform3D(flat, p + Vector3(0, 0.46, 0)), Vector3(4.24, 0.92, 1.66))
+			col_box(Transform3D(flat, p + flat * Vector3(-0.3, 1.14, 0)), Vector3(1.9, 0.52, 1.34))
 		mark_rect(p.x, p.z, 2.4, 2.4, SOLID)
 		obstacle(p, 2.3)
+
+	## The hand-modelled wreck and its wheels. False when they are not in the
+	## build: _car() then draws the old shape.
+	func _car_model(t: Transform3D, col: Color, wrecked: bool, missing: Array[bool]) -> bool:
+		if not (WorldProps.has("car_sedan") and WorldProps.has("car_hatch") and WorldProps.has("wheel")):
+			return false
+		# As many decoration rolls as the old shape used, so nothing after it moves.
+		var rolls := []
+		for i in (20 if wrecked else 0):
+			rolls.append(drng.randf())
+		var pose := t
+		var hatch: bool = (fposmod(t.origin.x * 0.37 + t.origin.z * 0.71, 1.0) if rolls.is_empty() else rolls[1]) < 0.45
+		world_props.add("car_hatch" if hatch else "car_sedan", pose, col)
+		for i in 4:
+			if missing[i]:
+				continue
+			var hub: Vector3 = CAR_WHEELS[i] + Vector3(0, CAR_WHEEL_R, 0)
+			var out := signf(hub.z)
+			# The wheel model's axle is +Y, its face outward. Front wheels are
+			# left turned the way the last driver had them.
+			var steer: Basis = Basis(Vector3.UP, (rolls[2] - 0.5) * 0.7) if wrecked and hub.x > 0 else Basis()
+			var spin: Basis = Basis(Vector3.RIGHT, PI * 0.5 * out) * Basis(Vector3.UP, i * 1.7 + (rolls[3] * TAU if wrecked else 0.0))
+			world_props.add("wheel", pose * Transform3D(steer * spin, hub))
+		return true
 
 	## Car body detail: bumpers, lights, side windows, door seams, mirrors,
 	## and rust or a cracked windscreen on wrecks. Visual only.
@@ -2185,9 +2365,51 @@ class _Gen:
 			vbox(Transform3D(bs, p + bs * Vector3(0.6, 1.6, 0)), Vector3(0.02, 0.5, 1.4), Color(0.55, 0.6, 0.62))   # crazed glass
 		fam = body_fam
 
+	## The free spot nearest to `at` for something `r` wide in a group around
+	## `middle`: drums and tyre stacks touch, they never share the same space.
+	func _beside(at: Vector3, middle: Vector3, r: float, placed: Array) -> Vector3:
+		var best := at
+		var found := false
+		for ring in 16:
+			for step in (1 if ring == 0 else 16):
+				var q := at + Vector3(ring * 0.13, 0, 0).rotated(Vector3.UP, step * TAU / 16.0 + ring * 0.2)
+				var free := Vector2(q.x - middle.x, q.z - middle.z).length() < 2.05
+				for other: Vector3 in placed:
+					free = free and Vector2(q.x - other.x, q.z - other.y).length() >= r + other.z
+				if free:
+					best = q
+					found = true
+					break
+			if found:
+				break
+		placed.append(Vector3(best.x, best.z, r))
+		return best
+
+	## The tyre model is a car tyre; the yard's loose ones are off trucks.
+	const TYRE_SCALE := 1.55
+
+	## A tyre left lying on the ground, or stood up and half sunk. On a slope it
+	## lies flat against the hill, and only where the hill can hold it.
+	func _loose_tyre(p: Vector3, old: Transform3D, cv: int) -> void:
+		var pose := Transform3D(old.basis, p + Vector3(0, 0.15, 0))
+		if absf(old.basis.y.y) < 0.1:
+			pose.origin.y = p.y + 0.36
+		if cv == SLOPE:
+			if not Ridges.tire_fits(self, p, old.basis.x):
+				return
+			var bed: Variant = _lie(p, Basis(Vector3.UP, old.basis.get_euler().y), Vector3(1.0, 0.3, 1.0))
+			if bed == null:
+				return
+			pose = bed
+		world_props.add("tyre", pose * Transform3D(Basis.from_scale(Vector3.ONE * 1.45), Vector3.ZERO))
+
 	## Barrel rims, lid and a stripe band (t = barrel centre, axis local Y).
 	func _barrel(t: Transform3D, bc: Color) -> void:
 		var color := jit(bc, 0.12)
+		if WorldProps.has("drum"):
+			drng.randf()   # the old drum's stripe roll
+			world_props.add("drum", t * Transform3D(Basis(Vector3.UP, t.origin.x * 5.3 + t.origin.z * 3.1), Vector3.ZERO), color.lerp(Color(0.40, 0.34, 0.28), 0.2))
+			return
 		if map_id == "rustfield":
 			var ch := chunk(t.origin)
 			if not ch.has("drum_poses"):
@@ -2208,9 +2430,11 @@ class _Gen:
 
 	func _bus(p: Vector3, rot: float, zid: String) -> void:
 		var col := tint(Color(0.7, 0.55, 0.15).lerp(Color(0.4, 0.25, 0.15), rf(0.2, 0.6)), zid)
-		var t := xf(p + Vector3(0, 1.5, 0), rot, 0.0, rf(-0.1, 0.1))
+		# No wheels left: the hull lies in the dirt, one end deeper than the other.
+		var hull := Vector3(9.0, 2.6, 2.5)
+		var t := _settle(xf(p + Vector3(0, 1.5, 0), rot, 0.0, rf(-0.1, 0.1) * 0.4), hull, 0.0, 0.0)
 		fam = "rust"
-		vbox(t, Vector3(9.0, 2.6, 2.5), col)
+		vbox(t, hull, col)
 		fam = "glass"
 		for k in 5:
 			vbox(Transform3D(t.basis, t.origin + t.basis * Vector3(-3.6 + k * 1.8, 0.5, 0)), Vector3(1.3, 0.8, 2.56), Color(0.15, 0.18, 0.2))
@@ -2531,7 +2755,9 @@ class _Gen:
 		col_cyl(xf(fb + Vector3(0, 0.55, 0)), 0.45, 1.1)
 		for i in 4:
 			var jp := p + bs * Vector3(rf(-4.5, 4.5), 0, rf(2.6, 4.5))
-			vbox(xf(jp + Vector3(0, 0.35, 0), rf(0, TAU), rf(-0.3, 0.3)), Vector3(rf(0.8, 1.6), 0.7, rf(0.6, 1.2)), tint(jit(pick(RUST)), zid))
+			var jt := xf(jp + Vector3(0, 0.35, 0), rf(0, TAU), rf(-0.3, 0.3))
+			var sz := Vector3(rf(0.8, 1.6), 0.7, rf(0.6, 1.2))
+			vbox(_settle(jt, sz, 0.0, 0.05), sz, tint(jit(pick(RUST)), zid))
 		mark_rect(p.x, p.z, 5.0, 5.0, SOLID)
 		obstacle(p, 4.5)
 
@@ -2594,14 +2820,27 @@ class _Gen:
 				return
 			"junk":
 				var n := ri(3, 6)
+				var heap := []
 				fam = "rust"
 				for i in n:
 					var sz := Vector3(rf(1.0, 2.6), rf(0.6, 1.5), rf(1.0, 2.6))
-					vbox(xf(p + Vector3(rf(-1.2, 1.2), sz.y * 0.4 + (0.6 if i > 2 else 0.0), rf(-1.2, 1.2)), rf(0, TAU), rf(-0.3, 0.3), rf(-0.3, 0.3)), sz, tint(jit(pick(RUST), 0.12), zid))
+					var o := Vector3(rf(-1.2, 1.2), 0, rf(-1.2, 1.2))
+					var t := xf(p + o + Vector3(0, sz.y * 0.4, 0), rf(0, TAU), rf(-0.3, 0.3), rf(-0.3, 0.3))
+					var bed := 0.0
+					if i > 2:   # thrown on top of the others
+						t.origin = p + o * 0.6
+						for under in heap:
+							bed = maxf(bed, _box_top(under[0], under[1], t.origin))
+						t.origin.y = bed + sz.y * 0.4
+					t = _settle(t, sz, bed, 0.1)
+					heap.append([t, sz])
+					vbox(t, sz, tint(jit(pick(RUST), 0.12), zid))
 				fam = "steel"
 				for i in 2:   # pipes and a bent rod sticking out of the pile
-					var pa := p + Vector3(drng.randf_range(-1.0, 1.0), 1.0, drng.randf_range(-1.0, 1.0))
-					vcyl(Transform3D(Basis(Vector3.UP, drng.randf() * TAU) * Basis(Vector3.RIGHT, drng.randf_range(0.6, 1.2)), pa), 0.08, 0.08, 2.2, Color(0.35, 0.3, 0.27), 6)
+					var pa := p + Vector3(drng.randf_range(-1.0, 1.0), 0, drng.randf_range(-1.0, 1.0)) * 0.7
+					var bs := Basis(Vector3.UP, drng.randf() * TAU) * Basis(Vector3.RIGHT, drng.randf_range(0.6, 1.2))
+					pa.y = bs.y.y * 1.1 - 0.12   # foot in the dirt
+					vcyl(Transform3D(bs, pa), 0.08, 0.08, 2.2, Color(0.35, 0.3, 0.27), 6)
 				col_box(xf(p + Vector3(0, 0.8, 0), rot), Vector3(3.0, 1.6, 3.0))
 				col_box(xf(p + Vector3(0, 1.8, 0), rot + 0.6), Vector3(1.8, 0.8, 1.8))
 				if map_id == "rustfield":
@@ -2624,9 +2863,11 @@ class _Gen:
 			"barrels":
 				var n := ri(3, 7)
 				var bc: Color = pick([Color(0.2, 0.32, 0.6), Color(0.6, 0.18, 0.12), Color(0.75, 0.6, 0.12), Color(0.3, 0.38, 0.28), Color(0.45, 0.3, 0.2)])
+				var placed := []   # Vector3(x, z, radius)
 				for i in n:
 					var bp := p + Vector3(rf(-1.4, 1.4), 0, rf(-1.4, 1.4))
 					var tipped := chance(0.15)
+					bp = _beside(bp, p, 0.80 if tipped else 0.47, placed)
 					fam = "paint"
 					if tipped:
 						var tt := xf(bp + Vector3(0, 0.45, 0), rf(0, TAU), PI * 0.5)
@@ -2662,9 +2903,17 @@ class _Gen:
 					col_box(xf(pp + Vector3(0, 0.55, 0), a + PI * 0.5), Vector3(1.5, 1.1, 0.7))
 			"tires":
 				fam = "rubber"
+				var stood := []   # Vector3(x, z, radius)
 				for i in ri(2, 4):
 					var tp := p + Vector3(rf(-1.2, 1.2), 0, rf(-1.2, 1.2))
+					tp = _beside(tp, p, 0.56, stood)
 					var n := ri(2, 5)
+					if WorldProps.has("tyre"):
+						for k in n:
+							var slip := Vector3(rf(-0.08, 0.08), 0.172 + k * 0.342, rf(-0.08, 0.08))
+							world_props.add("tyre", xf(tp + slip, k * 2.3 + tp.x * 4.0) * Transform3D(Basis.from_scale(Vector3.ONE * TYRE_SCALE), Vector3.ZERO))
+						col_cyl(xf(tp + Vector3(0, 0.171 * n, 0)), 0.55, 0.342 * n)
+						continue
 					for k in n:
 						vcyl(xf(tp + Vector3(rf(-0.08, 0.08), 0.18 + k * 0.36, rf(-0.08, 0.08))), 0.55, 0.55, 0.34, Color(0.07, 0.07, 0.07), 10)
 					vcyl(xf(tp + Vector3(0, 0.36 * n + 0.005, 0)), 0.3, 0.3, 0.02, Color(0.02, 0.02, 0.02), 10)   # hole
@@ -2748,20 +2997,28 @@ class _Gen:
 			if cv == ROAD and roll > 0.25:
 				continue
 			if roll < 0.25 and cv != SLOPE:
-				# oil stain / dark patch
-				var s := rf(1.5, 4.5)
-				fam = "glass"
-				geo(p).box(xf(p + Vector3(0, 0.012, 0), rf(0, TAU)), Vector3(s, 0.01, s * rf(0.5, 1.0)), Color(0.12, 0.11, 0.1).lerp(OPEN_GROUND, rf(0.0, 0.5)))
+				# Used to be a flat dark square. GroundScatter draws the few stains
+				# there are; the draws stay so every layout is unchanged.
+				var _unused := [rf(1.5, 4.5), rf(0, TAU), rf(0.5, 1.0), rf(0.0, 0.5)]
 			elif roll < 0.45:
 				fam = "rust"
-				vbox(xf(p + Vector3(0, 0.05, 0), rf(0, TAU), rf(-0.2, 0.2), rf(-0.2, 0.2)), Vector3(rf(0.6, 1.8), 0.08, rf(0.4, 1.2)), tint(jit(pick(RUST), 0.15), zid))
+				var t := xf(Vector3.ZERO, rf(0, TAU), rf(-0.05, 0.05), rf(-0.05, 0.05))
+				var sz := Vector3(rf(0.6, 1.8), 0.08, rf(0.4, 1.2))
+				var c := tint(jit(pick(RUST), 0.15), zid)
+				var bed: Variant = _lie(p, t.basis, sz)
+				if bed != null:
+					vbox(bed, sz, c)
 			elif roll < 0.6:
 				fam = "rubber"
 				var tire := xf(p + Vector3(0, 0.17, 0), rf(0, TAU), PI * 0.5 if chance(0.3) else 0.0)
-				if map_id == "rustfield":
+				if WorldProps.has("tyre"):
+					_loose_tyre(p, tire, cv)
+				elif map_id == "rustfield":
 					# Keep the same two random draws for every layout.
-					if cv != SLOPE or not Ridges.seat_tire(self, p, tire.basis.x):
+					if cv != SLOPE:
 						Roadside.loose_tire(geo(p), tire)
+					else:
+						Ridges.seat_tire(self, p, tire.basis.x)   # broken ground: none
 				else:
 					vcyl(tire, 0.5, 0.5, 0.32, Color(0.07, 0.07, 0.07), 8)
 			elif roll < 0.85:
@@ -2770,12 +3027,66 @@ class _Gen:
 				fam = "wood"
 				if zid == "red":
 					wc = wc.lerp(RED_TINT, 0.3)
+				# Stand-ins for the grass, which low quality does not have.
+				var bare := PostFX.detail_textures() or paved_at(p.x, p.z)
 				for k in 3:
-					vbox(xf(p + Vector3(rf(-0.4, 0.4), 0.25, rf(-0.4, 0.4)), rf(0, TAU), rf(-0.3, 0.3)), Vector3(0.12, rf(0.4, 0.8), 0.12), wc)
+					var q := p + Vector3(rf(-0.4, 0.4), 0, rf(-0.4, 0.4))
+					var t := xf(q, rf(0, TAU), rf(-0.3, 0.3))
+					var tall := rf(0.4, 0.8)
+					t.origin.y = _under(q, cv) + tall * 0.5 - 0.08
+					if not bare:
+						vbox(t, Vector3(0.05, tall, 0.05), wc)
 			else:
 				fam = "rock"
 				for k in ri(2, 5):
-					vbox(xf(p + Vector3(rf(-0.7, 0.7), 0.15, rf(-0.7, 0.7)), rf(0, TAU)), Vector3(0.45, 0.3, 0.25), jit(Color(0.5, 0.3, 0.22), 0.12))
+					var q := p + Vector3(rf(-0.7, 0.7), 0, rf(-0.7, 0.7))
+					var sz := Vector3(0.45, 0.3, 0.25)
+					q.y = _under(q, cv)
+					var bed: Variant = _lie(q, Basis(Vector3.UP, rf(0, TAU)), sz)
+					var c := jit(Color(0.5, 0.3, 0.22), 0.12)
+					if bed != null:
+						vbox(bed, sz, c)
+
+	## Ground height under q for loose bits scattered round a spot on `cv`.
+	func _under(q: Vector3, cv: int) -> float:
+		return ground_y(q) if cv == SLOPE else 0.0
+
+	## Pose for a loose piece lying on the ground at p, following the slope and
+	## pressed in a little. Null where the ground is too broken to lie on: it
+	## would hang over a dip (Tyler 12-24, planks floating on a hill).
+	func _lie(p: Vector3, basis: Basis, size: Vector3) -> Variant:
+		var a := basis.x * size.x * 0.5
+		var b := basis.z * size.z * 0.5
+		var y := [p.y, p.y, p.y, p.y]
+		if cell(p.x, p.z) == SLOPE:
+			y = [ground_y(p - a), ground_y(p + a), ground_y(p - b), ground_y(p + b)]
+			if maxf(absf(y[0] + y[1] - 2.0 * p.y), absf(y[2] + y[3] - 2.0 * p.y)) > 0.24:
+				return null
+		var along := Vector3(a.x * 2.0, y[1] - y[0], a.z * 2.0)
+		var across := Vector3(b.x * 2.0, y[3] - y[2], b.z * 2.0)
+		var up := across.cross(along).normalized()
+		var t := Transform3D(Basis(Quaternion(Vector3.UP, up)) * basis, p)
+		t.origin.y = minf(p.y, (y[0] + y[1] + y[2] + y[3]) * 0.25)
+		t.origin += up * size.y * 0.3
+		return t
+
+	## Lowers a tilted block until no bottom corner hangs higher than `lift`
+	## over the floor at `y`, so it leans into the ground and not over it.
+	func _settle(t: Transform3D, size: Vector3, y: float, lift: float) -> Transform3D:
+		var high := -INF
+		for x in [-0.5, 0.5]:
+			for z in [-0.5, 0.5]:
+				high = maxf(high, (t * (size * Vector3(x, -0.5, z))).y)
+		t.origin.y -= maxf(high - y - lift, 0.0)
+		return t
+
+	## Height of a block's top face over p, 0 beside it.
+	func _box_top(t: Transform3D, size: Vector3, p: Vector3) -> float:
+		var up := t.basis.y
+		var face := t.origin + up * size.y * 0.5
+		var hit := Vector3(p.x, face.y - (up.x * (p.x - face.x) + up.z * (p.z - face.z)) / up.y, p.z)
+		var q := (hit - t.origin) * t.basis   # into the block's own axes
+		return hit.y if absf(q.x) < size.x * 0.5 and absf(q.z) < size.z * 0.5 else 0.0
 
 	# ============================================================ AI points
 	## Red Yard side of a gate: fresh arrivals get a moment before contact.
@@ -2890,6 +3201,9 @@ class _Gen:
 		if not street_edges.is_empty():
 			Streets.build(self, street_edges)
 		road_geo.commit(root, mat_w, "Roads")
+		world_props.commit(root)
+		shipping.commit(root)
+		DirtRoad.build(self, dirt_runs, paved_runs)
 		var fittings: ArrayMesh
 		var trim: ArrayMesh
 		var keys := chunks.keys()

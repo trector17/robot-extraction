@@ -25,7 +25,6 @@ var clickables: Dictionary = {}     # prize id -> HubClickable
 var items: Dictionary = {}          # prize id -> Node3D (model on the shelf)
 var clerk: Node3D
 var clerk_parts: Dictionary = {}
-var tickets_sign: Label3D
 var eater_led: Label3D
 var last_result: Dictionary = {}
 var _t: float = 0.0
@@ -55,10 +54,6 @@ func build(p_hub: Hub) -> HubInteractable:
 	_build_case(root)
 	_build_ticket_eater(root, Vector3(0, 1.11, 1.6))
 	_build_bell(root, Vector3(-0.25, 1.11, 0.55))
-	var s1 := hub.add_sign("PRIZES", Vector3(-0.2, 3.6, 0), HubUI.ACCENT, 90, root)
-	s1.rotation.y = -PI / 2
-	var s2 := hub.add_sign("tickets for treasure", Vector3(-0.2, 3.05, 0), Color(1, 0.9, 0.7), 32, root)
-	s2.rotation.y = -PI / 2
 	var it := HubInteractable.make("Prize counter (swap tickets)", Callable(), 1.8)
 	it.position = Vector3(-1.1, 1.0, 0)
 	root.add_child(it)
@@ -68,7 +63,9 @@ func build(p_hub: Hub) -> HubInteractable:
 	clerk.position = CLERK_HOME
 	clerk.rotation.y = PI / 2
 	add_child(clerk)
-	clerk_parts = PilotModel.build(clerk, PilotModel.random_look(300))
+	var look := PilotModel.random_look(300)
+	look["figure"] = "pip"   # their own model; a dressed pilot is the fallback
+	clerk_parts = PilotModel.build(clerk, look)
 	refresh()
 	return it
 
@@ -199,10 +196,6 @@ func _build_shelf() -> void:
 		ArcadeArt.bbox(shelf, Vector3(0.4, 0.008, 5.8), Vector3(-0.05, y - 0.029, 0), ArcadeArt.glow(nc.lerp(Color(1, 1, 1), 0.6), 1.2), 0.002)
 		for k in 7:
 			ArcadeArt.bbox(shelf, Vector3(0.3, 0.06, 0.03), Vector3(0.0, y - 0.055, -2.7 + k * 0.9), ArcadeArt.chrome(), 0.008)
-	tickets_sign = HubFX.text(self, Vector3(SHELF_X - 0.27, 3.62, 2.2), "", HubUI.ACCENT, 64, 0.0045)
-	tickets_sign.rotation.y = -PI / 2
-	var top := HubFX.text(self, Vector3(SHELF_X - 0.3, 3.0, 3.25), "<  TOP PRIZE", Color(1, 0.85, 0.3), 36, 0.004)
-	top.rotation.y = -PI / 2
 	for p in ArcadeLogic.PRIZES:
 		var pid := String(p["id"])
 		var off: Vector3 = LAYOUT.get(pid, Vector3(0, 1.0, 0))
@@ -385,8 +378,6 @@ static func make_prize_model(pid: String) -> Node3D:
 
 
 func refresh() -> void:
-	if tickets_sign:
-		tickets_sign.text = "YOUR TICKETS: %d" % ArcadeLogic.tickets()
 	if eater_led:
 		eater_led.text = str(ArcadeLogic.tickets())
 	for pid in clickables:

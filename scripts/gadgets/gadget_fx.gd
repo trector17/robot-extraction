@@ -36,7 +36,7 @@ static func particle_mat(additive: bool, shaded: bool = false) -> StandardMateri
 	m.vertex_color_use_as_albedo = true
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	m.albedo_texture = soft_tex()
+	m.albedo_texture = soft_tex() if additive else VfxKit.smoke_puff()
 	if additive:
 		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED

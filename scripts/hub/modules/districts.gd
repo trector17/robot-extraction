@@ -27,21 +27,29 @@ const PublicWorks := preload("res://scripts/hub/districts/public_works.gd")
 const Services := preload("res://scripts/hub/districts/street_services.gd")
 const LiveFeed := preload("res://scripts/hub/districts/ring_tv.gd")
 
+const Finish := preload("res://scripts/hub/visual/hub_finish.gd")
 const Facade := preload("res://scripts/hub/districts/street_facade.gd")
+const WindowRoom := preload("res://scripts/visual/window_room.gd")
 const ShopWindows := preload("res://scripts/hub/districts/shop_windows.gd")
 
 const PAVE_Y := 0.012
-## Walkable streets and forecourts (non-overlapping), with their paving colour.
+## Every road is the same asphalt and every square the same granite pavers, so
+## no two paving pieces clash where they meet.
+const ROAD := Color(0.27, 0.275, 0.30)
+const PAVERS := Color(0.41, 0.42, 0.445)
+const WOOD := Color(0.52, 0.35, 0.21)
+## Walkable streets and forecourts (non-overlapping), with their paving colour
+## and surface (SurfaceMats.FAMILIES).
 const STREETS := [
-	{"id": "ring_road_s", "rect": Rect2(-7, -44, 14, 22), "col": Color(0.29, 0.26, 0.32)},
-	{"id": "screen_square", "rect": Rect2(-16, -62, 32, 18), "col": Color(0.35, 0.30, 0.29)},
-	{"id": "ring_road_n", "rect": Rect2(-7, -74, 14, 12), "col": Color(0.29, 0.26, 0.32)},
-	{"id": "ring_forecourt", "rect": Rect2(-18, -84, 36, 10), "col": Color(0.32, 0.22, 0.29)},
-	{"id": "neon_strip", "rect": Rect2(-62, -19, 44, 14), "col": Color(0.26, 0.22, 0.32)},
-	{"id": "casino_forecourt", "rect": Rect2(-74, -30, 12, 34), "col": Color(0.32, 0.21, 0.29)},
-	{"id": "market_street", "rect": Rect2(18, -15, 44, 14), "col": Color(0.32, 0.29, 0.24)},
-	{"id": "market_forecourt", "rect": Rect2(62, -24, 12, 32), "col": Color(0.33, 0.29, 0.22)},
-	{"id": "bay_yard", "rect": Rect2(18, -1, 8, 13), "col": Color(0.30, 0.30, 0.29)},   # Market Street down to the Pilot Bay's north wall and lane
+	{"id": "ring_road_s", "rect": Rect2(-7, -44, 14, 22), "col": ROAD, "surface": "asphalt"},
+	{"id": "screen_square", "rect": Rect2(-16, -62, 32, 18), "col": PAVERS, "surface": "pavement"},
+	{"id": "ring_road_n", "rect": Rect2(-7, -74, 14, 12), "col": ROAD, "surface": "asphalt"},
+	{"id": "ring_forecourt", "rect": Rect2(-18, -84, 36, 10), "col": PAVERS, "surface": "pavement"},
+	{"id": "neon_strip", "rect": Rect2(-62, -19, 44, 14), "col": ROAD, "surface": "asphalt"},
+	{"id": "casino_forecourt", "rect": Rect2(-74, -30, 12, 34), "col": PAVERS, "surface": "pavement"},
+	{"id": "market_street", "rect": Rect2(18, -15, 44, 14), "col": ROAD, "surface": "asphalt"},
+	{"id": "market_forecourt", "rect": Rect2(62, -24, 12, 32), "col": PAVERS, "surface": "pavement"},
+	{"id": "bay_yard", "rect": Rect2(18, -1, 8, 13), "col": Hub.SLAB, "surface": "concrete"},   # Market Street down to the Pilot Bay's north wall and lane
 ]
 ## The main walking lanes. Nothing solid may stand in them (decor keeps to
 ## the sidewalks); tests/hub/test_districts.gd checks it. capsule_apron is
@@ -54,25 +62,26 @@ const WALKWAYS := {
 	"market_street": Rect2(18, -8, 56, 3.6),
 	"bay_lane": Rect2(14.6, 8, 4.2, 10),
 }
-## City blocks: footprint (x, z, w, d), height, wall colour, roof-trim neon.
+## City blocks: wall skin (metal cladding or sealed concrete), footprint
+## (x, z, w, d), height, wall colour, neon of the roof trim and light strips.
 ## They close every street edge, so the only ways round are the streets.
 const BLOCKS := [
-	{"id": "W0", "rect": Rect2(-26, -86, 8, 14), "h": 9.0, "col": Color(0.24, 0.22, 0.27), "neon": Color(1.0, 0.3, 0.24)},
-	{"id": "W1", "rect": Rect2(-18, -74, 11, 12), "h": 11.0, "col": Color(0.3, 0.24, 0.22), "neon": Color(1.0, 0.3, 0.24)},
-	{"id": "W2", "rect": Rect2(-24, -62, 8, 18), "h": 8.5, "col": Color(0.22, 0.25, 0.3), "neon": HubUI.CYAN},
-	{"id": "W3", "rect": Rect2(-18, -44, 11, 22), "h": 10.0, "col": Color(0.33, 0.3, 0.27), "neon": Color(1.0, 0.75, 0.3)},
-	{"id": "E0", "rect": Rect2(18, -86, 8, 14), "h": 9.0, "col": Color(0.24, 0.22, 0.27), "neon": Color(1.0, 0.3, 0.24)},
-	{"id": "E1", "rect": Rect2(7, -74, 11, 12), "h": 11.5, "col": Color(0.26, 0.3, 0.28), "neon": Color(1.0, 0.3, 0.24)},
-	{"id": "E2", "rect": Rect2(16, -62, 8, 18), "h": 9.0, "col": Color(0.2, 0.2, 0.25), "neon": HubUI.CYAN},
-	{"id": "E3", "rect": Rect2(7, -44, 11, 22), "h": 10.5, "col": Color(0.36, 0.33, 0.3), "neon": Color(1.0, 0.75, 0.3)},
-	{"id": "N1", "rect": Rect2(-62, -30, 44, 11), "h": 9.0, "col": Color(0.27, 0.2, 0.27), "neon": Color(1.0, 0.32, 0.78)},
-	{"id": "N2", "rect": Rect2(-76, -38, 14, 8.2), "h": 8.0, "col": Color(0.22, 0.18, 0.24), "neon": Color(1.0, 0.32, 0.78)},
-	{"id": "S1", "rect": Rect2(-62, -5, 44, 17), "h": 8.0, "col": Color(0.25, 0.23, 0.3), "neon": Color(0.6, 0.3, 1.0)},
-	{"id": "S2", "rect": Rect2(-76, 3.8, 14, 8.2), "h": 7.0, "col": Color(0.22, 0.18, 0.24), "neon": Color(1.0, 0.32, 0.78)},
-	{"id": "M1", "rect": Rect2(18, -26, 44, 11), "h": 9.5, "col": Color(0.33, 0.28, 0.22), "neon": Color(1.0, 0.66, 0.16)},
-	{"id": "M2", "rect": Rect2(62, -40, 12.8, 16), "h": 8.0, "col": Color(0.28, 0.25, 0.2), "neon": Color(1.0, 0.66, 0.16)},
-	{"id": "M3", "rect": Rect2(26, -1, 36, 13), "h": 7.5, "col": Color(0.3, 0.3, 0.26), "neon": Color(0.42, 1.0, 0.52)},
-	{"id": "M4", "rect": Rect2(62, 8, 11.8, 8), "h": 7.0, "col": Color(0.28, 0.25, 0.2), "neon": Color(0.42, 1.0, 0.52)},
+	{"id": "W0", "skin": "panel", "rect": Rect2(-26, -86, 8, 14), "h": 9.0, "col": Color(0.27, 0.28, 0.33), "neon": Color(1.0, 0.3, 0.24)},
+	{"id": "W1", "skin": "concrete", "rect": Rect2(-18, -74, 11, 12), "h": 11.0, "col": Color(0.35, 0.35, 0.38), "neon": Color(1.0, 0.3, 0.24)},
+	{"id": "W2", "skin": "panel", "rect": Rect2(-24, -62, 8, 18), "h": 8.5, "col": Color(0.24, 0.28, 0.34), "neon": HubUI.CYAN},
+	{"id": "W3", "skin": "panel", "rect": Rect2(-18, -44, 11, 22), "h": 10.0, "col": Color(0.36, 0.37, 0.40), "neon": Color(1.0, 0.75, 0.3)},
+	{"id": "E0", "skin": "panel", "rect": Rect2(18, -86, 8, 14), "h": 9.0, "col": Color(0.27, 0.28, 0.33), "neon": Color(1.0, 0.3, 0.24)},
+	{"id": "E1", "skin": "panel", "rect": Rect2(7, -74, 11, 12), "h": 11.5, "col": Color(0.29, 0.33, 0.35), "neon": Color(1.0, 0.3, 0.24)},
+	{"id": "E2", "skin": "concrete", "rect": Rect2(16, -62, 8, 18), "h": 9.0, "col": Color(0.24, 0.25, 0.31), "neon": HubUI.CYAN},
+	{"id": "E3", "skin": "panel", "rect": Rect2(7, -44, 11, 22), "h": 10.5, "col": Color(0.39, 0.40, 0.43), "neon": Color(1.0, 0.75, 0.3)},
+	{"id": "N1", "skin": "panel", "rect": Rect2(-62, -30, 44, 11), "h": 9.0, "col": Color(0.31, 0.28, 0.35), "neon": Color(1.0, 0.32, 0.78)},
+	{"id": "N2", "skin": "concrete", "rect": Rect2(-76, -38, 14, 8.2), "h": 8.0, "col": Color(0.26, 0.24, 0.31), "neon": Color(1.0, 0.32, 0.78)},
+	{"id": "S1", "skin": "concrete", "rect": Rect2(-62, -5, 44, 17), "h": 8.0, "col": Color(0.28, 0.28, 0.36), "neon": Color(0.6, 0.3, 1.0)},
+	{"id": "S2", "skin": "panel", "rect": Rect2(-76, 3.8, 14, 8.2), "h": 7.0, "col": Color(0.26, 0.24, 0.31), "neon": Color(1.0, 0.32, 0.78)},
+	{"id": "M1", "skin": "panel", "rect": Rect2(18, -26, 44, 11), "h": 9.5, "col": Color(0.37, 0.37, 0.38), "neon": Color(1.0, 0.66, 0.16)},
+	{"id": "M2", "skin": "concrete", "rect": Rect2(62, -40, 12.8, 16), "h": 8.0, "col": Color(0.32, 0.33, 0.35), "neon": Color(1.0, 0.66, 0.16)},
+	{"id": "M3", "skin": "concrete", "rect": Rect2(26, -1, 36, 13), "h": 7.5, "col": Color(0.33, 0.36, 0.36), "neon": Color(0.42, 1.0, 0.52)},
+	{"id": "M4", "skin": "panel", "rect": Rect2(62, 8, 11.8, 8), "h": 7.0, "col": Color(0.32, 0.33, 0.35), "neon": Color(0.42, 1.0, 0.52)},
 ]
 ## Ground-floor shopfronts: block, face ("n"/"s"/"e"/"w" = the side it is
 ## on), position along the face (world x or z), name, colour.
@@ -306,22 +315,7 @@ func _sign(parent: Node3D, xf: Transform3D, size: Vector2, depth: float, text: S
 func _build_paving() -> void:
 	for s in STREETS:
 		var r: Rect2 = s["rect"]
-		var m := StandardMaterial3D.new()
-		m.albedo_color = s["col"]
-		m.roughness = 0.39
-		m.metallic = 0.2
-		if s["id"] == "casino_forecourt":
-			# Worn, rougher paving keeps the arrow readable through the
-			# bright reflections from the entrance and the ticket sign.
-			m.metallic = 0.08
-			m.roughness = 0.68
-			m.metallic_specular = 0.21
-		elif s["id"] == "ring_forecourt":
-			# Soften the bright reflection running down the red approach.
-			m.roughness = 0.61
-			m.metallic = 0.07
-			m.metallic_specular = 0.19
-		SurfaceMats.detail(m, 0.08, true, 0.15, true)
+		var m := BayKit.skin(s["surface"], s["col"], 0.68)
 		var mi := MeshInstance3D.new()
 		mi.name = "Paving_" + String(s["id"])
 		mi.mesh = _box_mesh(Vector3(r.size.x, 0.02, r.size.y))
@@ -351,7 +345,7 @@ func _build_block(b: Dictionary) -> void:
 	var h := float(b["h"])
 	var id := String(b["id"])
 	var c := Vector3(r.get_center().x, h / 2, r.get_center().y)
-	var mat := BayKit.painted(b["col"], 0.85)
+	var mat := BayKit.skin(b["skin"], b["col"], 0.85)
 	var body := Hub.solid_box(self, Vector3(r.size.x, h, r.size.y), c, b["col"])
 	body.name = "Block_" + id
 	(body.get_child(1) as MeshInstance3D).material_override = mat
@@ -361,6 +355,7 @@ func _build_block(b: Dictionary) -> void:
 	_inst("plinth", _box_mesh(Vector3.ONE), plinth, Transform3D(Basis().scaled(Vector3(r.size.x + 0.12, 0.7, r.size.y + 0.12)), Vector3(c.x, 0.35, c.z)))
 	_inst("cap", _box_mesh(Vector3.ONE), BayKit.painted(Color(0.16, 0.16, 0.18), 0.6), Transform3D(Basis().scaled(Vector3(r.size.x + 0.3, 0.35, r.size.y + 0.3)), Vector3(c.x, h + 0.17, c.z)))
 	var neon := BayKit.glow(b["neon"], 1.6)
+	var room := WindowRoom.material()   # null on low: plain lit panes below
 	var warm := BayKit.glow(Color("dbaa76"), 0.34)
 	var cool := BayKit.glow(Color("72a6ce"), 0.36)
 	var dark := BayKit.painted(Color(0.05, 0.06, 0.08), 0.15)
@@ -385,7 +380,7 @@ func _build_block(b: Dictionary) -> void:
 			# projecting shutters and jambs off its flush-mounted posters.
 			if id != "E3" or face != "s":
 				var workbench: bool = id == "M1" and face == "s"
-				Facade.build(body, mid, n, length, h, b.col, offsets, workbench)
+				Facade.build(body, mid, n, length, h, b, offsets, workbench)
 			_inst("trim_" + id, _box_mesh(Vector3.ONE), neon, Transform3D(basis.scaled(Vector3(1, 1, 1)) * Basis().scaled(Vector3(length - 0.4, 0.08, 0.08)), mid + n * 0.08 + Vector3(0, h - 0.35, 0)))
 		# Windows from the first floor up, every 2.6 m, where a street sees them.
 		var k := 0
@@ -398,6 +393,9 @@ func _build_block(b: Dictionary) -> void:
 					var roll := _rng.randf()
 					var key := "win_warm" if roll < 0.45 else ("win_cool" if roll < 0.7 else "win_dark")
 					var wm: Material = warm if roll < 0.45 else (cool if roll < 0.7 else dark)
+					if room != null:
+						key = "win_room"
+						wm = room
 					var pattern := (k + floori(y) + id.unicode_at(1)) % 5
 					var xf := Transform3D(basis, p + Vector3(0, y, 0))
 					_window(xf, unit, pattern, key, wm, frame)
@@ -438,7 +436,7 @@ func _window(xf: Transform3D, unit: BoxMesh, pattern: int, key: String, pane: Ma
 
 
 ## A ground-floor shopfront on a block face: lit window, door, awning and
-## a fascia sign above it (nothing stands in front of the sign).
+## a neon tube above it.
 func _build_shopfront(s: Dictionary) -> void:
 	var face := String(s["face"])
 	var d: Array = _face_dirs(face)
@@ -451,11 +449,9 @@ func _build_shopfront(s: Dictionary) -> void:
 	add_child(root)
 	var col: Color = s["col"]
 	ShopWindows.build(root, s.name, col)
-	# Fascia sign: dark board, glowing rim, lettering.
-	BayKit.bx(root, Vector3(4.4, 0.7, 0.1), Vector3(0, 3.75, 0.05), BayKit.painted(Color(0.06, 0.06, 0.08), 0.6))
-	BayKit.bx(root, Vector3(4.5, 0.04, 0.12), Vector3(0, 4.12, 0.06), BayKit.glow(col, 0.92))
+	# One neon tube in the shop's colour. These shops are scenery (you can't
+	# go in), so they carry no name.
 	BayKit.bx(root, Vector3(4.5, 0.04, 0.12), Vector3(0, 3.38, 0.06), BayKit.glow(col, 0.92))
-	_sign(root, Transform3D(Basis(), Vector3(0, 3.75, 0.05)), Vector2(4.2, 0.6), 0.1, String(s["name"]), col.lerp(Color.WHITE, 0.25), 96, "ShopSign")
 
 
 # ------------------------------------------------------- street furniture
@@ -517,7 +513,7 @@ func _bin(p: Vector2) -> void:
 	_collide(Vector3(0.5, 0.9, 0.5), o + Vector3(0, 0.45, 0))
 
 
-## A food stall: counter, canopy on four posts, a lit fascia sign and a cook.
+## A food stall: counter, canopy on four posts, a neon tube and a cook.
 func _stall(s: Dictionary) -> void:
 	var root := Node3D.new()
 	root.name = "Stall_" + String(s["name"]).replace(" ", "")
@@ -525,7 +521,7 @@ func _stall(s: Dictionary) -> void:
 	root.rotation.y = float(s["yaw"])
 	add_child(root)
 	var col: Color = s["col"]
-	var wood := BayKit.painted(Color(0.38, 0.24, 0.14), 0.75)
+	var wood := BayKit.skin("wood", WOOD, 0.75)
 	var steel := BayKit.steel(Color(0.3, 0.31, 0.34), 0.4)
 	BayKit.bb(root, Vector3(2.8, 1.0, 0.7), Vector3(0, 0.5, 0.55), wood, Vector3.ZERO, 0.03)
 	BayKit.bx(root, Vector3(2.9, 0.06, 0.8), Vector3(0, 1.03, 0.55), BayKit.steel(Color(0.6, 0.6, 0.62), 0.3))
@@ -535,9 +531,8 @@ func _stall(s: Dictionary) -> void:
 		for z in [-1.08, 0.98]:
 			BayKit.bx(root, Vector3(0.08, 2.55, 0.08), Vector3(x, 1.27, z), steel)
 	BayKit.bx(root, Vector3(3.3, 0.07, 2.6), Vector3(0, 2.6, -0.05), BayKit.painted(col.darkened(0.35), 0.7), Vector3(-0.08, 0, 0))
-	# Fascia sign across the front, between (not behind) the front posts.
-	BayKit.bx(root, Vector3(2.76, 0.46, 0.06), Vector3(0, 2.3, 1.06), BayKit.painted(Color(0.07, 0.07, 0.09), 0.6))
-	_sign(root, Transform3D(Basis(), Vector3(0, 2.3, 1.06)), Vector2(2.7, 0.4), 0.06, String(s["name"]), col.lerp(Color.WHITE, 0.3), 72, "StallSign", 0.004)
+	# A neon tube along the canopy edge (scenery, so no name board).
+	BayKit.bx(root, Vector3(2.76, 0.05, 0.06), Vector3(0, 2.42, 1.06), BayKit.glow(col, 1.6))
 	# Goods: pots, bottles, a heat lamp.
 	for i in 4:
 		BayKit.mi(root, _cyl_mesh(0.12, 0.12, 0.2, 10), Vector3(-1.0 + i * 0.66, 1.16, 0.45), BayKit.steel(Color(0.55, 0.55, 0.58), 0.3))
@@ -555,17 +550,17 @@ func _stall(s: Dictionary) -> void:
 
 
 # ------------------------------------------------------- arches and lights
-## Arches over the three street mouths: the street's name facing the
-## Plaza, "SCRAPLINE PLAZA" on the back. Posts stand on the sidewalks.
+## Arches over the three street mouths: where the street leads facing the
+## Plaza, "PLAZA" on the back. Posts stand on the sidewalks.
 func _build_arches() -> void:
-	_arch(Vector3(0, 0, -22.6), Vector3(1, 0, 0), 13.4, Vector3(0, 0, 1), "RING ROAD", "THE RING  -  60 m", Color(1.0, 0.3, 0.24))
-	_arch(Vector3(-19.2, 0, -12.0), Vector3(0, 0, 1), 13.4, Vector3(1, 0, 0), "NEON STRIP", "LUCKY BOLT CASINO  -  55 m", Color(1.0, 0.32, 0.78))
-	_arch(Vector3(19.2, 0, -8.0), Vector3(0, 0, 1), 13.4, Vector3(-1, 0, 0), "MARKET STREET", "VENDOR ROW  -  ARCADE  -  50 m", Color(1.0, 0.66, 0.16))
+	_arch(Vector3(0, 0, -22.6), Vector3(1, 0, 0), 13.4, Vector3(0, 0, 1), "RINGROAD", "THE RING", Color(1.0, 0.3, 0.24))
+	_arch(Vector3(-19.2, 0, -12.0), Vector3(0, 0, 1), 13.4, Vector3(1, 0, 0), "NEONSTRIP", "CASINO", Color(1.0, 0.32, 0.78))
+	_arch(Vector3(19.2, 0, -8.0), Vector3(0, 0, 1), 13.4, Vector3(-1, 0, 0), "MARKETSTREET", "VENDORS  +  ARCADE", Color(1.0, 0.66, 0.16))
 
 
-func _arch(c: Vector3, across: Vector3, width: float, face: Vector3, title: String, sub: String, col: Color) -> void:
+func _arch(c: Vector3, across: Vector3, width: float, face: Vector3, street: String, title: String, col: Color) -> void:
 	var root := Node3D.new()
-	root.name = "Arch_" + title.replace(" ", "")
+	root.name = "Arch_" + street
 	root.position = c
 	root.rotation.y = atan2(face.x, face.z)    # local +Z = face, local +X = across
 	add_child(root)
@@ -578,9 +573,8 @@ func _arch(c: Vector3, across: Vector3, width: float, face: Vector3, title: Stri
 	BayKit.bb(root, Vector3(width + 0.5, 1.5, 0.4), Vector3(0, 6.65, 0), BayKit.painted(Color(0.07, 0.07, 0.09), 0.6), Vector3.ZERO, 0.03)
 	for y in [5.88, 7.42]:
 		BayKit.bx(root, Vector3(width + 0.5, 0.06, 0.46), Vector3(0, y, 0), glow)
-	_sign(root, Transform3D(Basis(), Vector3(0, 6.85, 0)), Vector2(width - 1.0, 0.85), 0.4, title, col.lerp(Color.WHITE, 0.3), 140, "ArchTitle")
-	_sign(root, Transform3D(Basis(), Vector3(0, 6.2, 0)), Vector2(width - 1.6, 0.4), 0.4, sub, Color(0.95, 0.95, 0.9), 64, "ArchSub")
-	_sign(root, Transform3D(Basis(Vector3.UP, PI), Vector3(0, 6.65, 0)), Vector2(width - 1.0, 0.85), 0.4, "SCRAPLINE PLAZA", HubUI.CYAN.lerp(Color.WHITE, 0.3), 120, "ArchBack")
+	_sign(root, Transform3D(Basis(), Vector3(0, 6.65, 0)), Vector2(width - 1.0, 0.95), 0.4, title, col.lerp(Color.WHITE, 0.3), 140, "ArchTitle")
+	_sign(root, Transform3D(Basis(Vector3.UP, PI), Vector3(0, 6.65, 0)), Vector2(width - 1.0, 0.85), 0.4, "PLAZA", HubUI.CYAN.lerp(Color.WHITE, 0.3), 120, "ArchBack")
 	for sx: float in [-1.0, 1.0]:
 		var p := c + across * sx * width / 2
 		_collide(Vector3(0.5, 3.0, 0.5), Vector3(p.x, 1.5, p.z))
@@ -634,22 +628,21 @@ func _build_string_lights() -> void:
 ## Market Street's gathering spot: two picnic tables and a shared workbench
 ## (north side, off the walkway), with a SWAP & FIX chalkboard.
 func _build_tinker_yard() -> void:
-	var wood := BayKit.painted(Color(0.45, 0.3, 0.17), 0.75)
+	var wood := BayKit.skin("wood", WOOD, 0.75)
 	var steel := BayKit.steel(Color(0.25, 0.26, 0.28), 0.4)
 	for x in [35.0, 44.0]:
 		var o := Vector3(x, 0, -12.0)
-		BayKit.bb(self, Vector3(2.2, 0.08, 0.9), o + Vector3(0, 0.76, 0), wood, Vector3.ZERO, 0.02)
-		for sz in [-0.85, 0.85]:
-			BayKit.bb(self, Vector3(2.2, 0.06, 0.35), o + Vector3(0, 0.45, sz), wood, Vector3.ZERO, 0.02)
-		for sx in [-0.9, 0.9]:
-			BayKit.bx(self, Vector3(0.08, 0.76, 1.9), o + Vector3(sx, 0.38, 0), steel)
+		_picnic_table(o)
 		_collide(Vector3(2.3, 0.9, 2.1), o + Vector3(0, 0.45, 0))
 		# Something on each table: a cup, a part, a little bot head.
 		BayKit.mi(self, _cyl_mesh(0.05, 0.04, 0.1), o + Vector3(-0.5, 0.85, 0.1), BayKit.painted(Color(0.85, 0.3, 0.2), 0.5))
 		BayKit.bb(self, Vector3(0.3, 0.2, 0.25), o + Vector3(0.4, 0.9, -0.1), BayKit.steel(Color(0.5, 0.52, 0.55), 0.3), Vector3(0, 0.4, 0), 0.02)
 	# Workbench with a vice, a tool rack and a lamp, against M1 between the shops.
 	var wb := Vector3(39.5, 0, -14.3)
-	BayKit.bb(self, Vector3(3.0, 0.1, 0.9), wb + Vector3(0, 0.92, 0), wood, Vector3.ZERO, 0.02)
+	var top := Finish.new()
+	for i in 4:
+		top.box(Vector3(3.0, 0.1, 0.217), wb + Vector3(0, 0.92, (i - 1.5) * 0.225), WOOD.darkened(0.06 * (i % 2)), Vector3.ZERO, "wood")
+	top.build(self, "WorkbenchTop")
 	for sx in [-1.35, 1.35]:
 		BayKit.bx(self, Vector3(0.1, 0.92, 0.8), wb + Vector3(sx, 0.46, 0), steel)
 	BayKit.bx(self, Vector3(2.8, 0.06, 0.7), wb + Vector3(0, 0.3, 0), steel)
@@ -665,7 +658,29 @@ func _build_tinker_yard() -> void:
 	add_child(cb)
 	BayKit.bx(cb, Vector3(2.4, 0.8, 0.05), Vector3(0, 2.75, 0.03), BayKit.painted(Color(0.08, 0.11, 0.09), 0.95))
 	BayKit.bx(cb, Vector3(2.5, 0.06, 0.08), Vector3(0, 3.17, 0.04), wood)
-	_sign(cb, Transform3D(Basis(), Vector3(0, 2.75, 0.03)), Vector2(2.3, 0.7), 0.05, "SWAP & FIX\nBRING A PART, TAKE A PART", Color(0.92, 0.92, 0.85), 64, "SwapText", 0.003)
+	_sign(cb, Transform3D(Basis(), Vector3(0, 2.75, 0.03)), Vector2(2.3, 0.7), 0.05, "SWAP & FIX", Color(0.92, 0.92, 0.85), 64, "SwapText", 0.003)
+
+
+## Five boards on a welded tube frame, two boards a seat. Every board has its
+## own grain, running along it.
+func _picnic_table(o: Vector3) -> void:
+	var f := Finish.new()
+	var iron := Color(0.19, 0.2, 0.22)
+	for i in 5:
+		f.box(Vector3(2.2, 0.045, 0.168), o + Vector3(0, 0.777, (i - 2) * 0.181), WOOD.darkened(0.05 * ((i * 2) % 5) / 2.0), Vector3.ZERO, "wood")
+	for sz in [-1, 1]:
+		for i in 2:
+			f.box(Vector3(2.2, 0.045, 0.165), o + Vector3(0, 0.457, sz * 0.85 + (i - 0.5) * 0.178), WOOD.darkened(0.04 + 0.05 * i), Vector3.ZERO, "wood")
+	for sx in [-0.78, 0.78]:
+		for sz in [-1, 1]:
+			f.beam(o + Vector3(sx, 0.02, sz * 0.72), o + Vector3(sx, 0.75, sz * 0.27), 0.055, iron, "paint")
+			f.box(Vector3(0.075, 0.022, 0.15), o + Vector3(sx, 0.011, sz * 0.73), iron)
+		f.box(Vector3(0.055, 0.05, 2.04), o + Vector3(sx, 0.41, 0), iron)
+		f.box(Vector3(0.055, 0.05, 0.86), o + Vector3(sx, 0.73, 0), iron)
+		for z in [-0.94, -0.76, -0.36, -0.18, 0.0, 0.18, 0.36, 0.76, 0.94]:
+			f.cyl(0.013, 0.008, o + Vector3(sx, 0.482 if absf(z) > 0.5 else 0.802, z), Color(0.6, 0.62, 0.65))
+	f.beam(o + Vector3(-0.78, 0.4, 0), o + Vector3(0.78, 0.4, 0), 0.045, iron, "paint")
+	f.build(self, "PicnicTable").cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
 
 ## A food truck parked on Market Street's south side, hatch to the street.
@@ -687,7 +702,7 @@ func _build_food_truck() -> void:
 	BayKit.bx(root, Vector3(2.6, 0.06, 0.4), Vector3(-0.5, 1.22, -1.25), BayKit.steel(Color(0.6, 0.6, 0.62), 0.3))
 	BayKit.bx(root, Vector3(3.2, 0.5, 0.04), Vector3(-0.4, 0.75, -1.07), BayKit.painted(Color(0.08, 0.08, 0.1), 0.6))
 	var b := Transform3D(Basis(Vector3.UP, PI), Vector3(-0.4, 0.75, -1.07))
-	_sign(root, b, Vector2(3.1, 0.42), 0.04, "GREASE TRUCK  -  HOT BOLTS", Color(1.0, 0.85, 0.4), 72, "TruckSign", 0.004)
+	_sign(root, b, Vector2(3.1, 0.42), 0.04, "GREASE TRUCK", Color(1.0, 0.85, 0.4), 72, "TruckSign", 0.004)
 	_collide(Vector3(5.6, 2.6, 2.2), Vector3(38.0 + 0.2, 1.3, -2.9))
 
 
@@ -723,9 +738,7 @@ func _build_ring_tv() -> void:
 	tv.name = "Feed"
 	root.add_child(tv)
 	tv.call("build", hub, TV_SIZE, Vector3(0, TV_Y + TV_SIZE.y / 2, -0.04))
-	# Header over the screen and the headline ticker under it.
-	BayKit.bx(root, Vector3(TV_SIZE.x, 0.8, 0.12), Vector3(0, TV_Y + TV_SIZE.y + 0.75, -0.1), dark)
-	_sign(root, Transform3D(Basis(), Vector3(0, TV_Y + TV_SIZE.y + 0.75, -0.1)), Vector2(TV_SIZE.x - 0.2, 0.7), 0.12, "RING TV  -  LIVE FROM THE RING", Color(1.0, 0.85, 0.8), 120, "TvTitle")
+	# The headline ticker under the screen.
 	BayKit.bx(root, Vector3(TV_SIZE.x, 0.62, 0.1), Vector3(0, TV_Y - 0.62, -0.1), BayKit.painted(Color(0.03, 0.03, 0.05), 0.3))
 	var ticker := _sign(root, Transform3D(Basis(), Vector3(0, TV_Y - 0.62, -0.1)), Vector2(TV_SIZE.x - 0.3, 0.5), 0.1, "THE RING  -  RANKED FIGHTS NIGHTLY", Color(1.0, 0.9, 0.4), 72, "TvTicker")
 	tv.set("ticker", ticker)
@@ -770,15 +783,13 @@ func _build_notice_wall() -> void:
 	notice.position = NOTICE_POS
 	add_child(notice)      # yaw 0: local +Z (the face) looks south over the Plaza
 	var cork := BayKit.painted(Color(0.5, 0.36, 0.22), 0.95)
-	var wood := BayKit.painted(Color(0.3, 0.2, 0.12), 0.7)
+	var wood := BayKit.skin("wood", WOOD.darkened(0.3), 0.7)
 	BayKit.bx(notice, Vector3(NOTICE_W, 1.7, 0.06), Vector3(0, 1.75, 0.03), cork)
 	for y in [0.88, 2.62]:
 		BayKit.bx(notice, Vector3(NOTICE_W + 0.12, 0.08, 0.1), Vector3(0, y, 0.05), wood)
 	for x in [-NOTICE_W / 2 - 0.02, NOTICE_W / 2 + 0.02]:
 		BayKit.bx(notice, Vector3(0.08, 1.82, 0.1), Vector3(x, 1.75, 0.05), wood)
-	BayKit.bx(notice, Vector3(NOTICE_W + 0.1, 0.5, 0.08), Vector3(0, 3.0, 0.04), BayKit.painted(Color(0.08, 0.09, 0.12), 0.6))
-	_sign(notice, Transform3D(Basis(), Vector3(0, 3.0, 0.04)), Vector2(NOTICE_W - 0.1, 0.44), 0.08, "COMMUNITY NOTICES", Color(1.0, 0.92, 0.75), 96, "NoticeTitle", 0.004)
-	BayKit.bx(notice, Vector3(NOTICE_W - 0.2, 0.03, 0.04), Vector3(0, 3.3, 0.1), BayKit.glow(Color(1.0, 0.9, 0.7), 2.0))
+	BayKit.bx(notice, Vector3(NOTICE_W - 0.2, 0.03, 0.04), Vector3(0, 2.7, 0.1), BayKit.glow(Color(1.0, 0.9, 0.7), 2.0))
 	var cols := 3
 	for i in NOTICES.size():
 		var cx := -NOTICE_W / 2 + 0.66 + (i % cols) * 1.29
@@ -880,7 +891,7 @@ func _process(delta: float) -> void:
 		var ph := float(ck["phase"])
 		var arm := parts.get("arm_r") as Node3D
 		if arm:
-			arm.rotation.x = -0.7 + sin(_t * 5.0 + ph) * 0.35
+			arm.rotation.x = 0.55 + sin(_t * 5.0 + ph) * 0.25
 		var head := parts.get("head") as Node3D
 		if head:
 			head.rotation.y = sin(_t * 0.5 + ph) * 0.5

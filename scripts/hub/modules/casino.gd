@@ -188,8 +188,6 @@ func _build_shell() -> void:
 	var sign := hub.add_sign("LUCKY BOLT CASINO", Vector3(fx + 0.1, 6.9, DOOR_Z), Color(1.0, 0.25, 0.6), 150, self)
 	sign.rotation.y = PI / 2
 	_pulse_signs.append(sign)
-	var sub := hub.add_sign("CHIPS  -  BLACKJACK  -  ROULETTE  -  SLOTS  -  BAR", Vector3(fx + 0.1, 5.85, DOOR_Z), GOLD, 44, self)
-	sub.rotation.y = PI / 2
 	# Chasing marquee bulbs around the sign.
 	_bulb_on = RobotBuilder.make_mat(Color(1.0, 0.85, 0.4), true, 1.8)
 	_bulb_off = RobotBuilder.make_mat(Color(0.35, 0.25, 0.12))
@@ -207,9 +205,6 @@ func _build_shell() -> void:
 		RobotBuilder.add_box(self, Vector3(0.08, 4.6, 0.12), Vector3(fx, 2.6, DOOR_Z + dz), Color(0.4, 0.9, 1.0), true)
 	Hub.light(self, Vector3(X1 + 1.6, 4.4, DOOR_Z), Color(1.0, 0.35, 0.7), 2.5, 11).light_specular = 0.12
 
-	# Interior welcome sign above the inside of the door.
-	var inner := hub.add_sign("GOOD LUCK, PILOT", Vector3(X1 - 0.3, 4.4, DOOR_Z), GOLD, 56, self)
-	inner.rotation.y = -PI / 2
 	# Velvet rope posts leading in.
 	for pz in [DOOR_Z - 2.4, DOOR_Z + 2.4]:
 		for px in [-22.0, -24.0]:
@@ -353,7 +348,6 @@ func _build_cashier() -> void:
 	CasinoArt.bbox(self, Vector3(2.52, 0.02, 0.44), Vector3(-25.0, 1.5, -28.93), CasinoArt.brass(), 0.006)
 	var sign := hub.add_sign("CASHIER", Vector3(-24.0, 3.7, cz - 0.1), Color(0.3, 1.0, 0.6), 80, self)
 	_pulse_signs.append(sign)
-	hub.add_sign("Chips for Credits  -  cash out (10% fee)", Vector3(-24.0, 3.3, cz - 0.1), Color(0.8, 1.0, 0.9), 26, self)
 	var teller := _npc(Vector3(-24.0, 0, -25.95), PI, 4101, "teller", {"jacket": Color(0.1, 0.32, 0.22), "pants": Color(0.06, 0.06, 0.08), "headset": 0, "visor": GOLD})
 	cashier = CasinoCashier.make(hub, teller)
 	cashier.position = Vector3(-24.0, 0, cz)
@@ -411,9 +405,6 @@ func _build_bar() -> void:
 	CasinoArt.add(self, CasinoArt.lathe(PackedVector2Array([Vector2(0, 0), Vector2(0.05, 0), Vector2(0.09, 0.04), Vector2(0.095, 0.05), Vector2(0, 0.02)]), 16, "bar_bowl"), CasinoArt.brass(), Vector3(-26.8, 1.165, bz - 0.15))
 	for k in 4:
 		CasinoArt.add(self, CasinoArt.cyl_mesh(0.045, 0.045, 0.004, 16), CasinoArt.plastic(Color(0.1, 0.25, 0.3), 0.6), Vector3(-28.5 + k * 1.6, 1.168, bz - 0.2))
-	var sign := hub.add_sign("BOLT BAR", Vector3(-25.5, 3.7, 3.3), Color(0.3, 0.8, 1.0), 80, self)
-	sign.rotation.y = PI
-	_pulse_signs.append(sign)
 	bartender = _npc(Vector3(-25.5, 0, 2.2), 0.0, 4202, "bartender", {"jacket": Color(0.9, 0.9, 0.85), "headset": 1})
 	_npc(Vector3(-27.0, 0, -0.5), PI, 4203, "patron")
 	Hub.light(self, Vector3(-25.5, 3.6, 0.5), Color(0.5, 0.75, 1.0), 1.8, 9)
@@ -428,8 +419,6 @@ func _build_roulette() -> void:
 	table.position = c
 	add_child(table)
 	table.setup(hub, self, roulette)
-	var sign := hub.add_sign("ROULETTE", Vector3(c.x, 3.7, c.z), Color(1.0, 0.3, 0.3), 70, self, true)
-	_pulse_signs.append(sign)
 	_chandelier(c + Vector3(0, 5.3, 0))
 	Hub.light(self, c + Vector3(0, 4.6, 0), Color(1.0, 0.8, 0.55), 2.4, 10)
 	_add_it("roulette", "Play roulette", open_roulette, c + Vector3(0.6, 0, 1.9), 2.2)
@@ -498,9 +487,6 @@ func _build_blackjack(i: int, c: Vector3) -> void:
 	table.position = c + Vector3(0.6, 0, 0)
 	add_child(table)
 	table.setup(hub, self, bj_tables[i], i + 1)
-	var sign := hub.add_sign("BLACKJACK %d" % (i + 1), Vector3(c.x, 3.9, c.z), Color(1.0, 0.85, 0.3), 80, self, true)
-	_pulse_signs.append(sign)
-	hub.add_sign("pays 3 to 2", Vector3(c.x, 3.35, c.z), Color(1.0, 0.95, 0.8), 36, self, true)
 	_chandelier(c + Vector3(0, 5.3, 0))
 	Hub.light(self, c + Vector3(0, 4.4, 0), Color(1.0, 0.85, 0.55), 2.2, 10)
 	_add_it("blackjack_%d" % (i + 1), "Sit at blackjack table %d" % (i + 1), open_blackjack.bind(i), c + Vector3(2.4, 0, 0), 1.6)
@@ -529,10 +515,6 @@ func _build_slots() -> void:
 		# Stool in front of each machine.
 		CasinoArt.stool(self, Vector3(mx + 1.0, 0, z), 0.64, Color(0.6, 0.05, 0.1), 0.2)
 		_add_it("slots_%d" % (i + 1), "Play Bolt Bandit #%d" % (i + 1), open_slots.bind(i), Vector3(mx + 1.3, 0, z), 1.3)
-	var sign := hub.add_sign("BOLT BANDIT", Vector3(X0 + 0.3, 4.0, -12.0), Color(1.0, 0.35, 1.0), 100, self)
-	sign.rotation.y = PI / 2
-	_pulse_signs.append(sign)
-	hub.add_sign("SLOTS", Vector3(X0 + 0.3, 3.3, -12.0), Color(1.0, 0.85, 0.3), 56, self).rotation.y = PI / 2
 	# Two regulars at machines 1 and 4. They pull now and then (no Chips
 	# change hands) and step aside when the pilot wants that machine.
 	for idx in [0, 3]:
@@ -540,6 +522,7 @@ func _build_slots() -> void:
 		var home := m.position + Vector3(0.95, 0, 0)
 		var root := _npc(home, PI / 2 + (0.15 if idx == 0 else -0.15), 4501 + idx, "slotter")
 		_slot_npcs[idx] = {"root": root, "home": home, "aside": home + Vector3(0.8, 0, (-1.3 if idx == 0 else 1.3))}
+		_npcs[-1]["stool"] = home
 	_slot_light = Hub.light(self, Vector3(-42.5, 3.6, -12.0), Color(0.9, 0.4, 1.0), _slot_light_base, 10)
 
 
@@ -866,8 +849,8 @@ func _process(delta: float) -> void:
 		if cheer_t > 0.0:
 			n["cheer"] = cheer_t - delta
 			var up := minf(1.0, cheer_t * 3.0)
-			arm_r.rotation.x = -2.8 * up
-			arm_l.rotation.x = -2.6 * up
+			arm_r.rotation.x = 2.8 * up
+			arm_l.rotation.x = 2.6 * up
 			torso.rotation.x = -0.08 * up
 			(n["root"] as Node3D).position.y = absf(sin(cheer_t * 9.0)) * 0.06 * up
 			continue
@@ -877,38 +860,40 @@ func _process(delta: float) -> void:
 				var pull_t: float = float(n.get("pull", 0.0))
 				if pull_t > 0.0:
 					n["pull"] = pull_t - delta
-					arm_r.rotation.x = -1.5 + 0.9 * sin((0.6 - pull_t) / 0.6 * PI)
+					arm_r.rotation.x = 1.5 - 0.9 * sin((0.6 - pull_t) / 0.6 * PI)
 				else:
-					arm_r.rotation.x = -0.9 + 0.05 * sin(_t * 1.3 + ph)
-				arm_l.rotation.x = -0.25
+					arm_r.rotation.x = 0.9 + 0.05 * sin(_t * 1.3 + ph)
+				arm_l.rotation.x = 0.25
+				# On the stool while playing, on their feet to step aside.
+				PilotModel.sit(parts, 0.64, 1.0 - smoothstep(0.05, 0.45, (n["root"] as Node3D).position.distance_to(n["stool"])))
 				head_n.rotation.x = 0.12 + 0.05 * sin(_t * 0.8 + ph)
 				head_n.rotation.y = 0.15 * sin(_t * 0.3 + ph)
 			"teller":
 				var busy := cashier != null and cashier.using
-				arm_r.rotation.x = (-0.9 - 0.2 * sin(_t * 4.0)) if busy else (-0.3 - 0.2 * sin(_t * 1.2 + ph))
-				arm_l.rotation.x = -0.7 if busy else -0.2
+				arm_r.rotation.x = (0.9 + 0.2 * sin(_t * 4.0)) if busy else (0.3 + 0.2 * sin(_t * 1.2 + ph))
+				arm_l.rotation.x = 0.7 if busy else 0.2
 				head_n.rotation.y = 0.0 if busy else 0.4 * sin(_t * 0.4 + ph)
 			"dealer":
-				arm_r.rotation.x = -0.6 - 0.5 * maxf(0.0, sin(_t * 2.4 + ph))
-				arm_l.rotation.x = -0.3
+				arm_r.rotation.x = 0.6 + 0.5 * maxf(0.0, sin(_t * 2.4 + ph))
+				arm_l.rotation.x = 0.3
 				head_n.rotation.y = 0.4 * sin(_t * 0.7 + ph)
 			"staff":
-				arm_r.rotation.x = -0.3 - 0.25 * sin(_t * 1.5 + ph)
+				arm_r.rotation.x = 0.3 + 0.25 * sin(_t * 1.5 + ph)
 				head_n.rotation.y = 0.35 * sin(_t * 0.5 + ph)
 			"bartender":
 				var pour_t: float = float(n.get("pour", 0.0))
 				if pour_t > 0.0:
 					n["pour"] = pour_t - delta
-					arm_r.rotation.x = -1.4
+					arm_r.rotation.x = 1.2
 					arm_r.rotation.z = -0.6 * (1.0 - pour_t)
 				else:
-					arm_r.rotation.x = -0.9
+					arm_r.rotation.x = 0.7
 					arm_r.rotation.z = 0.3 * sin(_t * 3.0)
 				head_n.rotation.y = 0.5 * sin(_t * 0.4 + ph)
 			_:
 				var cheer := maxf(0.0, sin(_t * 0.6 + ph) - 0.93) * 14.0
-				arm_r.rotation.x = -0.4 * sin(_t * 1.1 + ph) - cheer * 2.2
-				arm_l.rotation.x = -cheer * 2.0
+				arm_r.rotation.x = 0.2 + 0.2 * sin(_t * 1.1 + ph) + cheer * 2.2
+				arm_l.rotation.x = cheer * 2.0
 				torso.rotation.x = 0.04 * sin(_t * 1.3 + ph)
 				head_n.rotation.x = 0.1 * sin(_t * 0.9 + ph)
 				head_n.rotation.y = 0.3 * sin(_t * 0.35 + ph * 2.0)

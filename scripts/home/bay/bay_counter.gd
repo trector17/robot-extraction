@@ -154,6 +154,7 @@ func _build() -> void:
 	look["headset"] = 1
 	look["jacket"] = Color(0.85, 0.42, 0.12)
 	look["accessory"] = 4
+	look["figure"] = "hatch"   # their own model; the coveralled pilot is the fallback
 	clerk_parts = PilotModel.build(clerk, look)
 	var spot := SpotLight3D.new()
 	spot.position = Vector3(0, 4.2, -1.8)
@@ -232,7 +233,7 @@ func refresh_shelf() -> void:
 		var c := HubClickable.make(shelf_root, Vector3(0.75, 0.55, 0.55), slot_pos(i) + Vector3(0, 0.22, 0), tip, _on_crate_click.bind(i))
 		c.payload = i
 		crate_clicks.append(c)
-	vault_label.text = "YOUR VAULT CRATES  %d / %d" % [LootVault.vault.size(), LootVault.vault_slots] if not LootVault.vault.is_empty() else "NO CRATES IN YOUR VAULT\nhaul some back from a run"
+	vault_label.text = "YOUR VAULT CRATES  %d / %d" % [LootVault.vault.size(), LootVault.vault_slots] if not LootVault.vault.is_empty() else ""
 	_refresh_overflow()
 
 
@@ -367,8 +368,8 @@ func _process(delta: float) -> void:
 		"crack":
 			if holder:
 				holder.position = PAD + Vector3(sin(_t * 70.0) * 0.012, 0, cos(_t * 55.0) * 0.01)
-			(clerk_parts["arm_r"] as Node3D).rotation.x = -0.9 + sin(_t * 30.0) * 0.15
-			(clerk_parts["arm_l"] as Node3D).rotation.x = -0.7
+			(clerk_parts["arm_r"] as Node3D).rotation.x = 0.9 + sin(_t * 30.0) * 0.15
+			(clerk_parts["arm_l"] as Node3D).rotation.x = 0.7
 			if _t >= _crack_time():
 				state = "reveal"
 				_t = 0.0

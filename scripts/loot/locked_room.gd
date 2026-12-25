@@ -97,7 +97,7 @@ func claim_containers(all: Array) -> LootContainer:
 		c.room_chest = c == chest
 		c.sealed = true
 		if c.is_inside_tree():
-			c.call("_refresh_label")
+			c.call("_refresh_state")
 		containers.append(c)
 	return chest
 
@@ -324,7 +324,6 @@ class Door extends StaticBody3D:
 	var room: LockedRoom
 	var shutter: Node3D
 	var light: MeshInstance3D
-	var sign_label: Label3D
 	var _blink := 0.0
 
 	func _ready() -> void:
@@ -410,19 +409,6 @@ class Door extends StaticBody3D:
 		cs.position = Vector3(0, LockedRoom.SHUTTER_H * 0.5, 0)
 		cs.name = "Block"
 		add_child(cs)
-		sign_label = Label3D.new()
-		sign_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		sign_label.font_size = 36
-		sign_label.outline_size = 10
-		sign_label.pixel_size = 0.006
-		sign_label.modulate = col.lightened(0.2)
-		sign_label.position = Vector3(0, 2.9, 0.8)
-		sign_label.no_depth_test = true
-		sign_label.render_priority = 2
-		sign_label.text = "SEALED · %s\n%s" % [room.room_name.to_upper(), room.needed_key_name()]
-		sign_label.visible = false
-		add_child(sign_label)
-		RaidLabel.attach(sign_label)  # raid text never swells up close
 
 	func _process(delta: float) -> void:
 		if room == null or room.is_open:
@@ -430,16 +416,11 @@ class Door extends StaticBody3D:
 		_blink += delta
 		if light:
 			light.visible = fmod(_blink, 1.2) < 0.85
-		var p := get_viewport().get_camera_3d()
-		if p and sign_label:
-			sign_label.visible = p.global_position.distance_to(global_position) < 22.0
 
 	func open() -> void:
 		var cs := get_node_or_null("Block") as CollisionShape3D
 		if cs:
 			cs.set_deferred("disabled", true)
-		if sign_label:
-			sign_label.visible = false
 		if light:
 			light.visible = true
 			(light.material_override as StandardMaterial3D).albedo_color = Color(0.3, 1.0, 0.4)

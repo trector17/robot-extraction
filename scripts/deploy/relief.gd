@@ -29,10 +29,12 @@ extends RefCounted
 const VaultCut := preload("res://scripts/deploy/rustfield_cut.gd")
 const Ridges := preload("res://scripts/deploy/rustfield_ridges.gd")
 const Spoil := preload("res://scripts/deploy/rustfield_spoil.gd")
+const Footing := preload("res://scripts/deploy/rustfield_footing.gd")
 const STEP := 4.0
 const MAST_HALF := 1.3           # half-width of the summit's concrete base
 const STEEP_DEG := 38.0          # steeper quads are walls on the occupancy grid
 const FLAT_EPS := 0.12
+const PAD_ROLL := 0.45           # rolls up to this under a building pad are levelled
 const GROUND_RANGE := 900.0      # ground / road chunks: only the far side of the map is culled
 
 const ROCK := Color(0.4, 0.35, 0.3)
@@ -314,6 +316,11 @@ static func _hill_dress(g, c: Vector3, r: float, top: float, hs: Dictionary, tit
 
 
 static func _seat_hill(g, hill: Dictionary) -> void:
+	_seat_rocks(g, hill)
+	_seat_summit(g, hill)
+
+
+static func _seat_rocks(g, hill: Dictionary) -> void:
 	g.fam = "rock"
 	for rock in hill["rocks"]:
 		var xf: Transform3D = rock["xf"]
@@ -328,6 +335,9 @@ static func _seat_hill(g, hill: Dictionary) -> void:
 			Spoil.cover(g, xf, size, rock["color"])
 		else:
 			g.sbox(xf, size, rock["color"])
+
+
+static func _seat_summit(g, hill: Dictionary) -> void:
 	if hill.has("yaw"):
 		var tp: Vector3 = hill["center"]
 		tp.y = height_at(g.info, tp)
@@ -592,11 +602,19 @@ static func _mark_grid(g, n: int, half: float) -> void:
 # =====================================================================
 # Queries
 # =====================================================================
-## Terrain height at p (exactly on the rendered triangles). 0 without relief.
+## Terrain height at p, on top of any ridge drawn there (RustfieldFooting).
+## 0 without relief.
 static func height_at(info: Dictionary, p: Vector3) -> float:
 	var rel: Variant = info.get("relief")
 	if not (rel is Dictionary):
 		return 0.0
+	if rel.has("rise"):
+		return base_height(rel, p) + Footing.rise_at(rel, p)
+	return base_height(rel, p)
+
+
+## The bare heightfield at p (exactly on the ground mesh's triangles).
+static func base_height(rel: Dictionary, p: Vector3) -> float:
 	var n: int = rel["n"]
 	var o: float = rel["origin"]
 	var fx := (p.x - o) / STEP
@@ -661,7 +679,7 @@ static func roughness(info: Dictionary, r: Rect2) -> float:
 		return 0.0
 	var n: int = rel["n"]
 	var o: float = rel["origin"]
-	var h: PackedFloat32Array = rel["h"]
+	var h: PackedFloat32Array = rel.get("rolling", rel["h"])
 	var mx := 0.0
 	for iz in range(clampi(int(floor((r.position.y - o) / STEP)), 0, n - 1), clampi(int(ceil((r.end.y - o) / STEP)), 0, n - 1) + 1):
 		for ix in range(clampi(int(floor((r.position.x - o) / STEP)), 0, n - 1), clampi(int(ceil((r.end.x - o) / STEP)), 0, n - 1) + 1):
@@ -672,6 +690,34 @@ static func roughness(info: Dictionary, r: Rect2) -> float:
 # =====================================================================
 # Ground mesh + collision (replaces WorldGen's flat ground)
 # =====================================================================
+## Cells free for building count as flat (_mark_grid), but could still roll by
+## up to 0.35 m, and everything placed on them stands at y = 0: fences, cars
+## and barrels hung over the dips (Tyler 12-24). Make them truly level.
+## The old heights stay in rel["rolling"] until the map is built: they decide
+## where things go (roughness), so every seed keeps its layout.
+static func _level_pads(g, rel: Dictionary) -> void:
+	var n: int = rel["n"]
+	var h: PackedFloat32Array = rel["h"]
+	rel["rolling"] = h.duplicate()
+	for iz in n - 1:
+		for ix in n - 1:
+			var i := iz * n + ix
+			var corners := [i, i + 1, i + n, i + n + 1]
+			var rolls := false
+			for c in corners:
+				rolls = rolls or h[c] != 0.0 and absf(h[c]) <= PAD_ROLL
+			if not rolls:
+				continue
+			for k in 4:
+				var x: float = -g.half + ix * STEP + (k % 2 + 0.5) * WorldGen.CELL
+				var z: float = -g.half + iz * STEP + (k / 2 + 0.5) * WorldGen.CELL
+				if g.cell(x, z) in [WorldGen.FREE, WorldGen.ROAD, WorldGen.RESERVED]:
+					for c in corners:
+						if absf(h[c]) <= PAD_ROLL:
+							h[c] = 0.0
+					break
+
+
 static func build_ground(g) -> void:
 	var rel: Dictionary = g.info["relief"]
 	if g.map_id == "rustfield":
@@ -679,15 +725,25 @@ static func build_ground(g) -> void:
 		if rel.has("vault_cut"):
 			VaultCut.finish(g, rel["vault_cut"])
 			rel.erase("vault_cut")
-		for hill in rel.get("pending_dress", []):
-			_seat_hill(g, hill)
+		g.fam = previous
+	_level_pads(g, rel)
+	if g.map_id == "rustfield":
+		var previous: String = g.fam
+		var hills: Array = rel.get("pending_dress", [])
+		for hill in hills:
+			_seat_rocks(g, hill)   # boulders bring their own colliders
+		var drawn := Footing.mark(g)
+		for hill in hills:
+			_seat_summit(g, hill)
 		rel.erase("pending_dress")
 		Spoil.yards(g)
+		Footing.raise(g, drawn)
 		preload("res://scripts/deploy/rustfield_runoff.gd").perimeter(g)
 		g.fam = previous
 	var n: int = rel["n"]
 	var half: float = g.half
 	var h: PackedFloat32Array = rel["h"]
+	var rolling: PackedFloat32Array = rel["rolling"]
 	var holes: PackedByteArray = rel["holes"]
 	var noise := FastNoiseLite.new()
 	noise.seed = 4711
@@ -706,6 +762,16 @@ static func build_ground(g) -> void:
 	body.collision_mask = 0
 	g.root.add_child(body)
 	var stats := {"flat": 0, "relief": 0}
+	# Colours belong to the corners, so neighbouring tiles run into each other
+	# instead of meeting as squares.
+	var tones := {}
+	var tone_at := func(ix: int, iz: int) -> Color:
+		var key := iz * n + ix
+		if not tones.has(key):
+			var up := _normal(h, n, ix, iz)
+			var fall := Vector2(up.x, up.z).length() / maxf(up.y, 0.01)
+			tones[key] = _ground_color(g, noise, Vector3(-half + ix * STEP, h[key], -half + iz * STEP), fall, fall / tan_rock)[1]
+		return tones[key]
 	for cz in chunks:
 		for cx in chunks:
 			var q0x := cx * per
@@ -715,7 +781,7 @@ static func build_ground(g) -> void:
 			var flat := true
 			for iz in range(q0z, q1z + 1):
 				for ix in range(q0x, q1x + 1):
-					if absf(h[iz * n + ix]) > 0.001:
+					if absf(rolling[iz * n + ix]) > 0.001:
 						flat = false
 						break
 				if not flat:
@@ -737,16 +803,19 @@ static func build_ground(g) -> void:
 				stats["flat"] += 1
 				# 8 m tiles, coloured as before
 				var s8 := STEP * 2.0
-				var zz := z0
-				while zz < z1 - 0.01:
-					var xx := x0
-					while xx < x1 - 0.01:
-						var cc := Vector3(xx + s8 * 0.5, 0, zz + s8 * 0.5)
-						var fam_col := _ground_color(g, noise, cc, 0.0, 0.0)
-						geo.use(fam_col[0])
-						geo.quad(xx, zz, minf(xx + s8, x1), minf(zz + s8, z1), 0.0, fam_col[1])
-						xx += s8
-					zz += s8
+				for iz in range(q0z, q1z, 2):
+					for ix in range(q0x, q1x, 2):
+						var a := Vector3(-half + ix * STEP, 0, -half + iz * STEP)
+						var jx := mini(ix + 2, q1x)
+						var jz := mini(iz + 2, q1z)
+						var b := Vector3(-half + jx * STEP, 0, -half + jz * STEP)
+						geo.use(_ground_color(g, noise, a + Vector3(s8, 0, s8) * 0.5, 0.0, 0.0)[0])
+						g.jit(Color.BLACK)   # one draw per tile, so the rest of the layout stays put
+						var up := Vector3.UP
+						var ca: Color = tone_at.call(ix, iz)
+						var cb: Color = tone_at.call(jx, jz)
+						_vtri(geo, a, Vector3(b.x, 0, a.z), b, up, up, up, ca, tone_at.call(jx, iz), cb)
+						_vtri(geo, a, b, Vector3(a.x, 0, b.z), up, up, up, ca, cb, tone_at.call(ix, jz))
 				g.add_shape(body, g.box_shape(Vector3(x1 - x0, 2.0, z1 - z0)), Transform3D(Basis(), Vector3((x0 + x1) * 0.5, -1.0, (z0 + z1) * 0.5)))
 			else:
 				stats["relief"] += 1
@@ -765,16 +834,17 @@ static func build_ground(g) -> void:
 						var gz := ((p01.y - p00.y) + (p11.y - p10.y)) / (2.0 * STEP)
 						var slope := Vector2(gx, gz).length()
 						var cc := Vector3(xa + STEP * 0.5, (p00.y + p11.y) * 0.5, za + STEP * 0.5)
-						var fam_col := _ground_color(g, noise, cc, slope, slope / tan_rock)
-						geo.use(fam_col[0])
-						var col: Color = fam_col[1]
+						geo.use(_ground_color(g, noise, cc, slope, slope / tan_rock)[0])
+						g.jit(Color.BLACK)   # as above
+						var c00: Color = tone_at.call(ix, iz)
+						var c11: Color = tone_at.call(ix + 1, iz + 1)
 						var n00 := _normal(h, n, ix, iz)
 						var n10 := _normal(h, n, ix + 1, iz)
 						var n01 := _normal(h, n, ix, iz + 1)
 						var n11 := _normal(h, n, ix + 1, iz + 1)
 						# split along p00-p11 (see height_at); CCW seen from above
-						_vtri(geo, p00, p10, p11, n00, n10, n11, col)
-						_vtri(geo, p00, p11, p01, n00, n11, n01, col)
+						_vtri(geo, p00, p10, p11, n00, n10, n11, c00, tone_at.call(ix + 1, iz), c11)
+						_vtri(geo, p00, p11, p01, n00, n11, n01, c00, c11, tone_at.call(ix, iz + 1))
 						faces.append_array([p00, p10, p11, p00, p11, p01])
 				if not faces.is_empty():
 					var shape := ConcavePolygonShape3D.new()
@@ -786,6 +856,8 @@ static func build_ground(g) -> void:
 				mi.visibility_range_end = GROUND_RANGE
 				mi.visibility_range_end_margin = 80.0
 				mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	if rel.has("rise"):
+		Footing.collide(g, body)
 	rel["chunks"] = stats
 	# rim outside the square (under / beyond the cliffs): flat, 24 m wide
 	var rim = g.road_geo.get_script().new()
@@ -799,10 +871,11 @@ static func build_ground(g) -> void:
 		g.add_shape(body, g.box_shape(Vector3(bx[2], 2.0, bx[3])), Transform3D(Basis(), Vector3(bx[0], -1.0, bx[1])))
 
 
-static func _vtri(geo, a: Vector3, b: Vector3, c: Vector3, na: Vector3, nb: Vector3, nc: Vector3, col: Color) -> void:
+static func _vtri(geo, a: Vector3, b: Vector3, c: Vector3, na: Vector3, nb: Vector3, nc: Vector3,
+		ca: Color, cb: Color, cc: Color) -> void:
 	geo.v.append(a); geo.v.append(b); geo.v.append(c)
 	geo.n.append(na); geo.n.append(nb); geo.n.append(nc)
-	geo.c.append(col); geo.c.append(col); geo.c.append(col)
+	geo.c.append(ca); geo.c.append(cb); geo.c.append(cc)
 
 
 static func _normal(h: PackedFloat32Array, n: int, ix: int, iz: int) -> Vector3:
@@ -844,4 +917,4 @@ static func _ground_color(g, noise: FastNoiseLite, c: Vector3, slope: float, roc
 		col = col.lerp(g.tint(ROCK, g.zone_at(c)), clampf((rockiness - 0.7) * 2.0, 0.0, 0.85))
 	elif slope > 0.12 and gf == "sand":
 		gf = "dirt"
-	return [gf, g.jit(col, 0.025)]
+	return [gf, col]

@@ -65,6 +65,7 @@ func install(stage: Node3D, info: Dictionary, keep_clear: Array, pilot: PlayerRo
 	root.set_meta("draw_lod", false)
 	# Construct off-tree so a bad pack has no effect on the loaded world.
 	var layouts := {}
+	var vault: VaultRoom
 	var strips: PackedVector3Array = stage.get_node("WorldGen").get_meta("yard_windrows", PackedVector3Array())
 	for key in sites:
 		var id := "old_foundry" if key == "annex" else String(key)
@@ -85,6 +86,18 @@ func install(stage: Node3D, info: Dictionary, keep_clear: Array, pilot: PlayerRo
 					push_warning("Out-of-bounds Rustfield art: %s / %s %s" % [key, stem, plan])
 					root.free()
 					return ERR_INVALID_DATA
+			if stem == "vault_lock" and pilot and VaultRoom.available():
+				# In a raid the vault opens: its own model, walls and loot.
+				vault = VaultRoom.build(group, site.frame * (entries[stem][0] as Transform3D), art.parts[stem], "rustfield")
+				site.open_vault = true
+				continue
+			if stem == "freight" and ShippingContainers.available():
+				# One of the ten liveries, unlike the boxes stacked around it.
+				var others: Array = stage.get_node("WorldGen").get_meta("shipping_containers", [])
+				for pose in entries[stem]:
+					ShippingContainers.place_prop(group, id, stem, pose, site.frame * pose.origin, others)
+				Colliders.add(group, stem, entries[stem])
+				continue
 			# Keep plants batched. A live pilot can drive into either scrap
 			# pile independently, so each needs its own transparency.
 			if pilot and stem != "dock_weeds" and entries[stem].size() > 1:
@@ -112,6 +125,8 @@ func install(stage: Node3D, info: Dictionary, keep_clear: Array, pilot: PlayerRo
 	root.tree_exiting.connect(aprons.queue_free)
 	palette.configure(OS.get_cmdline_user_args())
 	palette.apply(root, palette.active)
+	if vault:
+		vault.paint(palette, palette.selection("vault_works", "vault_lock"))
 	if pilot:
 		Clearance.new().watch(root, pilot, aprons)
 	return OK

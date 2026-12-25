@@ -38,7 +38,8 @@ func _rocks(world: Node3D, info: Dictionary) -> void:
 				if not box or box.size.distance_to(Vector3(1.5, 1.0, 1.2) * (radius / 0.8)) > 0.004:
 					continue
 				count += 1
-				var floor_y := TerrainRelief.height_at(info, p)
+				# The land under it: a ridge drawn later may lap a rock's foot.
+				var floor_y := TerrainRelief.base_height(info["relief"], p)
 				if floor_y < -1.5:
 					low += 1
 				if absf(p.y - box.size.y * 0.25 - floor_y) > 0.005 or TerrainRelief.is_hole(info, p):

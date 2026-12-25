@@ -51,23 +51,6 @@ func setup(id: String, p_instance: Dictionary = {}) -> void:
 	light.light_energy = 1.5
 	light.position = Vector3(0, 0.6, 0)
 	add_child(light)
-	var label := Label3D.new()
-	var tier := Loot.part_tier(id)
-	var txt := "%s\n[%s]" % [PartDB.part_name(id), A11y.tier_tag(tier)]  # C55 pips
-	var afx: Array = instance.get("affixes", [])
-	if tier >= 3 and not afx.is_empty():
-		var names: Array[String] = []
-		for af in afx:
-			names.append(String(Loot.section("affixes").get(String(af.get("id", "")), {}).get("name", af.get("id", "?"))))
-		txt += "\n" + ", ".join(names)
-	label.text = txt
-	label.modulate = rarity.lightened(0.2)
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.pixel_size = 0.008
-	label.font_size = 40
-	label.outline_size = 8
-	label.position = Vector3(0, 1.35, 0)
-	add_child(label)
 
 
 func _process(delta: float) -> void:

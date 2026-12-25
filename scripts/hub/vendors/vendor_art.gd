@@ -575,17 +575,9 @@ static func crate(parent: Node3D, pos: Vector3, size: Vector3, tint: Color, sten
 		for sz in [-1, 1]:
 			mi(root, box_mesh(Vector3(0.03, size.y, 0.03)), Vector3(sx * (size.x / 2 - 0.005), size.y / 2, sz * (size.z / 2 - 0.005)), dark)
 	if stencil != "":
-		var l := Label3D.new()
-		l.text = stencil
-		l.font_size = 64
-		l.pixel_size = size.y * 0.004
-		l.modulate = Color(0.12, 0.1, 0.08, 0.8)
-		l.outline_size = 0
-		l.position = Vector3(-size.x / 2 - 0.003, size.y / 2, 0)
-		l.rotation.y = -PI / 2
-		l.width = size.z / l.pixel_size
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		root.add_child(l)
+		# Sized to the planks between the battens, so no word breaks in two.
+		SignKit.on_board(root, Transform3D(Basis(Vector3.UP, -PI / 2), Vector3(0, size.y / 2, 0)), Vector2(size.z - 0.10, size.y * 0.7), size.x, stencil,
+			{"font_size": 64, "pixel": size.y * 0.004, "outline": 0, "color": Color(0.12, 0.1, 0.08, 0.8)})
 	return root
 
 

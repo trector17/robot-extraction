@@ -293,13 +293,16 @@ static func spawn(world: Node3D, map_id: String) -> Robot:
 	rb.global_position = wp
 	rb.rotation.y = float(w.get("yaw", 0.0))
 	make_wreck(rb, w)
+	if rb.visual_root:   # slumped on the slope it lies on, not on a level plane in the air
+		var up := rb.global_basis.inverse() * WorldGen.slope_normal(WorldGen.live_info, wp)
+		rb.visual_root.basis = Basis(Quaternion(Vector3.UP, up.normalized())) * rb.visual_root.basis
 	var beacon := Beacon.new()
 	beacon.name = "WreckBeacon"
 	beacon.wreck = rb
 	world.add_child(beacon)
 	var off := num("beacon_offset")
 	beacon.global_position = rb.global_position + Vector3(off, 0, off * 0.4)
-	beacon.global_position.y = rb.global_position.y
+	beacon.global_position.y = WorldGen.surface_at(beacon.global_position)
 	beacon.build(w)
 	return rb
 
@@ -341,31 +344,19 @@ static func make_wreck(rb: Robot, w: Dictionary) -> void:
 
 
 ## Recovery beacon planted by the wreck: a steel mast on a rubber-footed
-## base, a blinking cyan lamp and a SignKit plate with what's left. The
-## lamp turns green and the plate reads RECOVERED once the wreck is empty.
+## base with a blinking cyan lamp. The lamp turns green once you have emptied
+## the wreck, red if a rival got there first. No lettering: the compass, the map
+## and the [E] prompt name it (Tyler 12/24, no text over loot).
 class Beacon extends Node3D:
 	var wreck: Robot
 	var lamp: MeshInstance3D
 	var light: OmniLight3D
-	var plate: Label3D
 	var _t: float = 0.0
 	var _done: bool = false
-	var _shown: String = ""
-	var _left_run: int = 0
 	var _start_parts: int = 0
 
-	## Re-letters both faces of the plate, refitting the font.
-	func _set_text(txt: String) -> void:
-		for n in get_children():
-			if n is Label3D:
-				var l := n as Label3D
-				l.text = txt
-				l.font_size = SignKit.fit_size(txt, 1.3 * SignKit.MARGIN, 0.62 * SignKit.MARGIN, 64, l.pixel_size)
-
 	func build(w: Dictionary) -> void:
-		_left_run = int(w.get("left_run", GameState.runs))
 		_start_parts = (w.get("parts", []) as Array).size()
-		_shown = "%d/%d" % [(w.get("parts", []) as Array).size(), int(w.get("scrap", 0))]
 		RobotBuilder.add_plate(self, Vector3(0.9, 0.12, 0.9), Vector3(0, 0.06, 0), Color(0.12, 0.12, 0.13), "none")
 		var foot := RobotBuilder.add_box(self, Vector3(0.7, 0.08, 0.7), Vector3(0, 0.16, 0), Color(0.08, 0.08, 0.08))
 		foot.material_override = RobotBuilder.make_mat(Color(0.08, 0.08, 0.08), false, 2.0, "rubber")
@@ -380,15 +371,6 @@ class Beacon extends Node3D:
 		light.light_energy = 1.4
 		light.position = Vector3(0, 3.0, 0)
 		add_child(light)
-		# Sign plate on the mast, facing the wreck's side (+Z).
-		var board := Transform3D(Basis.IDENTITY, Vector3(0, 1.85, 0.08))
-		RobotBuilder.add_plate(self, Vector3(1.3, 0.62, 0.05), board.origin, Color(0.1, 0.16, 0.18), "none")
-		RobotBuilder.add_glow(self, Vector3(1.3, 0.04, 0.06), board.origin + Vector3(0, 0.33, 0), COL, 2.0)
-		plate = SignKit.on_board(self, board, Vector2(1.3, 0.62), 0.05, _plate_text(w),
-			{"font_size": 64, "color": Color(0.8, 1.0, 1.0), "back": true, "name": "WreckSign"})
-
-	func _plate_text(w: Dictionary) -> String:
-		return "YOUR WRECK\n%s\n%d RUN%s LEFT" % [WreckRecovery.contents_text(w).to_upper(), WreckRecovery.runs_left(w), "" if WreckRecovery.runs_left(w) == 1 else "S"]
 
 	func _process(delta: float) -> void:
 		_t += delta
@@ -399,14 +381,10 @@ class Beacon extends Node3D:
 		light.visible = on
 		if _done or wreck == null or not is_instance_valid(wreck):
 			return
-		var key := "%d/%d" % [wreck.salvage.size(), wreck.salvage_scrap]
-		if key != _shown and not (wreck.salvage.is_empty() and wreck.salvage_scrap <= 0):
-			_shown = key
-			_set_text(_plate_text({"parts": wreck.salvage, "scrap": wreck.salvage_scrap, "left_run": _left_run}))
 		if wreck.salvage.is_empty() and wreck.salvage_scrap <= 0:
 			_done = true
 			if wreck.has_meta("rival_name") and int(wreck.get_meta("rival_parts", 0)) * 2 > _start_parts:  # a rival took most of it
-				_set_text("STRIPPED BY\n%s" % String(wreck.get_meta("rival_name")).to_upper())
+				get_tree().call_group("yard", "log_msg", "%s stripped your lost bot first." % String(wreck.get_meta("rival_name")))
 				(lamp.material_override as StandardMaterial3D).emission = Color(1.0, 0.35, 0.25)
 				(lamp.material_override as StandardMaterial3D).albedo_color = Color(1.0, 0.35, 0.25)
 				light.light_color = Color(1.0, 0.35, 0.25)
@@ -415,5 +393,4 @@ class Beacon extends Node3D:
 			(lamp.material_override as StandardMaterial3D).emission = g
 			(lamp.material_override as StandardMaterial3D).albedo_color = g
 			light.light_color = g
-			_set_text("RECOVERED\nEXTRACT TO BANK IT")
 			get_tree().call_group("yard", "log_msg", "Wreck recovered. Extract to bank what you took back.")

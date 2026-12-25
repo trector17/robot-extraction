@@ -64,7 +64,10 @@ func _layout(id: String) -> Dictionary:
 			shapes.append([body.shape_owner_get_transform(owner), box.size])
 	var batches: Array = g.root.find_children("DrumFittings", "MultiMeshInstance3D", true, false)
 	if id == "rustfield":
-		_drum_batches(g.root, batches)
+		if WorldProps.has("drum"):
+			_drum_models(g.root, batches)
+		else:
+			_drum_batches(g.root, batches)
 	else:
 		_check(batches.is_empty(), "Non-Rustfield drums keep their stock meshes")
 	var data := {"shapes": shapes, "decks": g.info.decks, "grid": g.grid, "navigation": LevelFeatures.nav_structs.duplicate(true),
@@ -72,6 +75,20 @@ func _layout(id: String) -> Dictionary:
 		"rng": [g.rng.state, g.drng.state], "cost": Vector3i(heap, walk, sky)}
 	g.root.free()
 	return data
+
+
+## Modelled drums: batched per map cell, three levels that hand over without a
+## gap, and none of the old fittings on top of them.
+func _drum_models(world: Node3D, old: Array) -> void:
+	var view := world.get_node("WorldProps") as WorldProps.View
+	var near := view.count("drum")
+	var levels := {}
+	for batch in view.batches:
+		if batch.stem == "drum":
+			levels[batch.level] = Vector2(batch.from, batch.to)
+	_check(near == 12 and old.is_empty(), "Twelve upright and tipped drums use the modelled barrel (%d)" % near)
+	_check(levels.size() == 3 and levels[0].x == 0.0 and levels[0].y == levels[1].x and levels[1].y == levels[2].x,
+		"Its detail levels meet: %s" % [levels])
 
 
 func _drum_batches(world: Node3D, batches: Array) -> void:

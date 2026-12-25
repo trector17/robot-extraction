@@ -1100,6 +1100,8 @@ func _spawn_loot() -> void:
 		add_child(node)
 		node.global_position = at
 		node.rotation.y = rng.randf_range(0, TAU)
+		if not bool(s.get("indoor", false)):   # lies on a slope, not out over it
+			node.basis = Basis(Quaternion(Vector3.UP, WorldGen.slope_normal(world_info, at, 0.6))) * node.basis
 		placed += 1
 	world_info["container_reach"] = {"moved": reach.moved, "dropped": reach.dropped, "ms": Time.get_ticks_msec() - t0}
 	if ResourceLoader.exists(LOCKED_CRATE_PATH):

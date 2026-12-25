@@ -836,17 +836,14 @@ func _raise_jackpot_beacon() -> void:
 		glint.queue_free()
 
 
-## Wreck tag: a Jackpot wreck says so in gold until its rich part is taken;
-## then the beacon goes out and it reads like any other wreck.
+## A Jackpot wreck keeps its gold beacon until its rich part is taken; then it
+## reads like any other wreck.
 func _refresh_tag() -> void:
 	super._refresh_tag()
-	if not (jackpot and dead and name_tag):
+	if not (jackpot and dead):
 		return
 	var beacon := get_node_or_null("JackpotBeacon")
-	if jackpot_left():
-		name_tag.modulate = JACKPOT_GOLD
-		name_tag.text = "JACKPOT WRECK: %s\n%s inside" % [display_name, PartDB.part_name(jackpot_part)]
-	elif beacon:
+	if beacon and not jackpot_left():
 		beacon.queue_free()
 
 

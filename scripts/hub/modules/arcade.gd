@@ -166,17 +166,11 @@ func _build_shell() -> void:
 	_neon_tube(Vector3(33, 4.35, -3.53), 25, Vector3(0, 0, PI / 2), PURPLE, 0.03, Vector3(0, 0, -1))
 	_neon_tube(Vector3(33, 4.35, 7.53), 25, Vector3(0, 0, PI / 2), NEON_CYAN, 0.03, Vector3(0, 0, 1))
 	_neon_tube(Vector3(33, 1.12, -3.53), 25, Vector3(0, 0, PI / 2), MAGENTA.darkened(0.2), 0.02, Vector3(0, 0, -1))
-	# Lit poster boxes with the old slogans, and framed posters.
+	# Lit poster boxes and framed posters (pictures only, no lettering).
 	for p in [[Vector3(26.5, 3.0, 7.57), 0], [Vector3(31.8, 3.0, 7.57), 1]]:
 		_poster(p[0] as Vector3, PI, int(p[1]), Vector2(1.4, 0.9), true)
 	for p2 in [[Vector3(37.0, 3.45, -3.57), 0.0, 2], [Vector3(40.6, 3.45, -3.57), 0.0, 3], [Vector3(35.5, 3.45, 7.57), PI, 1], [Vector3(39.0, 3.45, 7.57), PI, 0]]:
 		_poster(p2[0] as Vector3, float(p2[1]), int(p2[2]), Vector2(0.75, 1.1), false)
-	hub.add_sign("HIGH SCORES WIN TICKETS", Vector3(29, 4.72, -3.55), Color(1, 0.9, 0.4), 40, self)
-	var back := hub.add_sign("TRY YOUR LUCK", Vector3(26.5, 3.0, 7.47), Color(1, 0.8, 0.9), 26, self)
-	back.rotation.y = PI
-	var back2 := hub.add_sign("PLAY FAIR\nPLAY LOUD", Vector3(31.8, 3.0, 7.47), Color(0.8, 0.95, 1.0), 26, self)
-	back2.rotation.y = PI
-	back2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_build_change_machine(Vector3(43.6, 0, -3.3))
 	for st in [Vector3(36.4, 0, -2.2), Vector3(41.2, 0, -2.25), Vector3(38.4, 0, 6.2)]:
 		_stool(st)
@@ -281,18 +275,6 @@ func _build_sign() -> void:
 	_sign.rotation.y = -PI / 2
 	_sign.outline_modulate = Color(0.3, 0, 0.2, 0.9)
 	_sign.double_sided = false
-	var sub := hub.add_sign("NEON NOOK", Vector3(19.95, 3.75, 2), NEON_CYAN, 60, self)
-	sub.rotation.y = -PI / 2
-	sub.double_sided = false
-	# Free-standing A-frame sign on the plaza side.
-	var stand := Node3D.new()
-	stand.position = Vector3(18.6, 0, -1.0)
-	stand.rotation.y = -PI / 2
-	add_child(stand)
-	RobotBuilder.add_box(stand, Vector3(1.2, 1.2, 0.08), Vector3(0, 0.7, 0), Color(0.06, 0.05, 0.1))
-	RobotBuilder.add_box(stand, Vector3(1.25, 0.05, 0.1), Vector3(0, 1.3, 0), MAGENTA, true)
-	var l := hub.add_sign("3 GAMES\n5 Cr A PLAY\nWIN PRIZES", Vector3(0, 0.75, 0.06), Color(1, 0.95, 0.7), 26, stand)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 
 func _build_cabinet(pos: Vector3, rot_y: float, gid: String, playable: bool, seed_value: int) -> void:
@@ -310,8 +292,9 @@ func _build_cabinet(pos: Vector3, rot_y: float, gid: String, playable: bool, see
 	all_cabinets.append(cab)
 	var col := ArcadeLogic.game_color(gid)
 	ArcadeWall.end_caps(cab, col, seed_value)
-	var title := hub.add_sign(ArcadeLogic.game_title(gid), Vector3(0, 2.25, 0.31), Color(1, 1, 1), 22, cab)
-	title.outline_modulate = col.darkened(0.6)
+	# Lettering sized to the marquee light box (0.85 x 0.28 m).
+	SignKit.on_board(cab, Transform3D(Basis(), Vector3(0, 2.25, 0.301)), Vector2(0.85, 0.28), 0.0, ArcadeLogic.game_title(gid),
+		{"font_size": 96, "pixel": 0.002, "outline": 14, "outline_color": col.darkened(0.6), "name": "MarqueeTitle"})
 	if playable:
 		cabinet_nodes[gid] = cab
 		var it := HubInteractable.make("Play %s (%d Cr)" % [ArcadeLogic.game_title(gid).capitalize(), ArcadeLogic.PLAY_COST], open_cabinet.bind(gid), 1.4)
@@ -523,8 +506,6 @@ func _build_jukebox(pos: Vector3) -> void:
 	# Crown finial.
 	ArcadeArt.mi(root, ArcadeArt.sphere(0.045, 16), ch, Vector3(0, 2.08, 0.0))
 	ArcadeArt.mi(root, ArcadeArt.cyl(0.0, 0.03, 0.1, 12), ch, Vector3(0, 2.15, 0.0))
-	var s := hub.add_sign("JUKEBOX", Vector3(0, 2.4, 0), Color(1, 0.85, 0.4), 36, root, true)
-	s.outline_size = 8
 	jukebox_it = HubInteractable.make("Jukebox (pick a song, free)", open_jukebox, 1.6)
 	jukebox_it.position = Vector3(0, 1.0, 1.0)
 	root.add_child(jukebox_it)

@@ -15,7 +15,6 @@ var door: Node3D
 var opened: bool = false
 var guards: Array = []
 var _door_light: OmniLight3D
-var _label: Label3D
 var _beam: MeshInstance3D
 
 
@@ -106,7 +105,6 @@ func _build() -> void:
 	dcs.shape = dbs
 	door.add_child(dcs)
 	_door_light = EventFx.light(self, COL, 10.0, 2.0, Vector3(0, SIZE.y - 0.4, hz + 1.2))
-	_label = EventFx.label(self, "LOCKDOWN VAULT\nSEALED 0/0", COL, SIZE.y + 2.2, 72, 160.0)
 	_beam = EventFx.beam(self, COL, 50.0, 0.3, 0.22)
 	_beam.position.y += SIZE.y
 
@@ -155,7 +153,6 @@ func _place_terminals(picked: Array) -> void:
 		terminals.append(t)
 		if director and director.has_method("register_terminal"):
 			director.register_terminal(t)
-	_refresh_label()
 
 
 func locks_done() -> int:
@@ -166,18 +163,7 @@ func locks_done() -> int:
 	return n
 
 
-func _refresh_label() -> void:
-	if _label == null:
-		return
-	if opened:
-		_label.text = "LOCKDOWN VAULT\nOPEN"
-		_label.modulate = OPEN_COL
-	else:
-		_label.text = "LOCKDOWN VAULT\nLOCKS %d/%d" % [locks_done(), terminals.size()]
-
-
 func _on_terminal_hacked(_t: HackTerminal) -> void:
-	_refresh_label()
 	if locks_done() >= terminals.size():
 		open_vault()
 	else:
@@ -193,7 +179,6 @@ func open_vault() -> void:
 	_door_light.light_color = OPEN_COL
 	(_beam.material_override as StandardMaterial3D).albedo_color = Color(OPEN_COL, 0.25)
 	(_beam.material_override as StandardMaterial3D).emission = OPEN_COL
-	_refresh_label()
 	EventFx.burst(world, global_position + global_transform.basis.z * SIZE.z * 0.5 + Vector3(0, 1.5, 0), Color(0.7, 0.7, 0.65), 40, 6.0, 1.8, 1.6, 0.3)
 	_spawn_contents()
 	_spawn_guards()

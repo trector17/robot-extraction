@@ -3,7 +3,7 @@ extends Node
 ## the camera's side offset is fitted to the robot's body, not to stray
 ## top-level meshes (the gadget belt's trajectory preview sits at the world
 ## origin). Also: a lost-bot wreck is stood on this run's ground, and
-## neighbouring wreck tags use different heights.
+## a wreck carries no floating tag.
 ##
 ## Run headless:  godot --headless --path . res://tests/pilot_cam_refit_test.tscn
 
@@ -96,18 +96,12 @@ func _run() -> void:
 		var ground := WorldGen.surface_at(Vector3(spot.x, 45.0, spot.z))
 		check(absf(rb.global_position.y - ground) < 0.1 and rb.global_position.y < 40.0, "wreck stands on the ground (y %.2f, ground %.2f), not at its old height" % [rb.global_position.y, ground])
 
-	# Wreck tags of two bots lying together get different heights.
+	# Tyler 12/24: no text over anything you can loot, so a wreck carries no tag.
 	var a := EnemyRobot.new()
-	var b := EnemyRobot.new()
-	var c := EnemyRobot.new()
-	for r in [a, b, c]:
-		r.setup(PartDB.starter_loadout.duplicate(), "enemy", false, {})
-		add_child(r)
-		r.dead = true
-		r._refresh_tag()
-	var ys := {}
-	for r in [a, b, c]:
-		ys[snappedf(r.name_tag.position.y, 0.01)] = true
-	check(ys.size() >= 2, "wreck tags use more than one height (%d)" % ys.size())
+	a.setup(PartDB.starter_loadout.duplicate(), "enemy", false, {})
+	add_child(a)
+	a.dead = true
+	a._refresh_tag()
+	check(a.name_tag == null or not a.name_tag.visible, "a wreck shows no floating tag")
 	print("== %d checks, %d failed ==" % [checks, failures])
 	get_tree().quit(1 if failures > 0 else 0)

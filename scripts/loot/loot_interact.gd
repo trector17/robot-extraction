@@ -67,9 +67,12 @@ func handle(delta: float, pickup: Node3D, wreck: Node3D) -> bool:
 ## alert noise a search makes goes off when an unsearched container opens.
 func _handle_container(_delta: float, c: LootContainer) -> void:
 	if c.is_searched:
-		player.prompt_text = "[E] Open %s (%d left)" % [c.display_name, c.contents.size()]
+		player.prompt_text = "Press [E] to open %s (%d left)" % [c.display_name, c.contents.size()]
 	else:
-		player.prompt_text = "[E] Search %s" % c.display_name
+		player.prompt_text = "Press [E] to search %s" % c.display_name
+		var found := c.scan_line()
+		if found != "":  # Salvage Scanner
+			player.prompt_text += " · SCAN: " + found
 	if Input.is_action_just_pressed("interact"):
 		tap_open(c)
 
@@ -230,7 +233,7 @@ func _nearest_target() -> Node3D:
 		if c == null or not c.has_loot() or c.sealed:
 			continue
 		var d := _flat_dist(c)
-		if d < SEARCH_RANGE + maxf(c.size.x, c.size.z) * 0.5 and _score(c, d, facing) < best_s:
+		if d < SEARCH_RANGE + maxf(c.size.x, c.size.z) * 0.5 + c.extra_reach and _score(c, d, facing) < best_s:
 			best_s = _score(c, d, facing)
 			best = c
 	# Locked room doors, dig sites: duck-typed (see _handle_generic).

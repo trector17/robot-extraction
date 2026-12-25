@@ -29,7 +29,6 @@ var card_dot: MeshInstance3D
 var card_slot: String = ""
 var pinned_slot: String = ""
 var hovered_slot: String = ""
-var rating_label: Label3D
 var focused: bool = false
 var orbit_angle: float = 0.0
 var _overlay: StandardMaterial3D
@@ -60,7 +59,6 @@ func setup(p_hub: Hub, _room: Node3D) -> void:
 	spot.spot_angle = 30
 	spot.light_energy = 5
 	add_child(spot)
-	rating_label = hub.add_sign("", Vector3(0, 3.6, 0), Color.WHITE, 40, self, true)
 	_overlay = HubBaseKit.unlit(Color(1.0, 0.85, 0.3, 0.28))
 	_overlay.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	_build_card()
@@ -100,8 +98,6 @@ func rebuild() -> void:
 		c.payload = String(slot)
 		c.hover_changed.connect(_on_part_hover.bind(String(slot)))
 		part_clickables[String(slot)] = c
-	var stats := GameState.compute_stats(GameState.loadout, GameState.equipped_instances())
-	rating_label.text = "YOUR BUILD  rating %d" % int(stats["rating"])
 
 
 func part_name(slot: String) -> String:
@@ -114,7 +110,6 @@ func start() -> void:
 		return
 	rebuild()
 	focused = true
-	rating_label.visible = false
 	orbit_angle = _start_angle()
 	hub.focus_view(self, orbit_view(orbit_angle), "Hover a part for its specs   Click  pin card   A / D or wheel  turn   Esc  back", _on_exit, 1.0)
 	if not hub.focus_wheel.is_connected(_on_wheel):
@@ -134,7 +129,6 @@ func orbit_view(angle: float) -> Transform3D:
 
 func _on_exit() -> void:
 	focused = false
-	rating_label.visible = true
 	pinned_slot = ""
 	hovered_slot = ""
 	_hide_card()

@@ -4,10 +4,14 @@ extends Node
 ## off a slope (the foot is a narrow tapered hull), and RobotAnim pitches and
 ## rolls the body to the ground normal, so wheels and treads sit on a slope
 ## going up, down and across it. Legs and hover bots tilt less.
+## Tyler 12-24: enemies too. A wreck lies on the slope it fell on (it used to
+## snap upright, one track in the air), and a bot that is far away or asleep
+## stands on its hill as well.
 ##
 ## Headless test:  godot --headless --path . res://tests/slope_tilt_test.tscn
 
 const CHASSIS := "brawler_hull"
+const UNRIGGED := ["grasshopper_jacks", "kick_jets", "seraph_jets"]
 const LEGS_BY_TYPE := {"wheels": "cartwheel_bogies", "treads": "mudcrawler_treads", "legs": "strider_legs", "hover": "skimmer_skirt", "spider": "tick_rig", "quad": "ox_quad"}
 const SLOPE_DEG := 24.0
 
@@ -55,7 +59,11 @@ func _make_ground(deg: float, yaw_deg: float) -> void:
 
 
 func _bot(leg_type: String) -> EnemyRobot:
-	var lo := {"chassis": CHASSIS, "head": "marksman_eye", "legs": LEGS_BY_TYPE[leg_type], "weapon_l": "scrap_rifle", "weapon_r": "ion_laser", "core": "reactor_core"}
+	return _bot_on(LEGS_BY_TYPE[leg_type])
+
+
+func _bot_on(legs: String) -> EnemyRobot:
+	var lo := {"chassis": CHASSIS, "head": "marksman_eye", "legs": legs, "weapon_l": "scrap_rifle", "weapon_r": "ion_laser", "core": "reactor_core"}
 	var r := EnemyRobot.new()
 	r.display_name = "Test Bot"
 	r.setup(lo, "enemy")
@@ -129,6 +137,83 @@ func _check_bot(leg_type: String, face: Vector3, label: String, speed: float) ->
 	await get_tree().process_frame
 
 
+## Kills a bot parked on the slope and checks the settled wreck lies on it.
+func _check_wreck(legs: String, on_its_gear: bool, face: Vector3) -> void:
+	var r := _bot_on(legs)
+	r.global_position = Vector3(0, 1.0, 0)
+	r.rotation.y = atan2(-face.x, -face.z)
+	await _drive(r, 0.0, 0.6, face)
+	var anim := r.visual_root.get_node("Anim") as RobotAnim
+	r.die()
+	var t := 0.0
+	while t < 4.0 and not anim._topple_done:   # the bot's own _physics_process drops the wreck
+		await get_tree().process_frame
+		t += get_process_delta_time()
+	for i in 40:
+		await get_tree().physics_frame
+	var n := ground.global_basis.y
+	var lean := rad_to_deg(r.visual_root.global_basis.y.angle_to(n))
+	var gap := (r.global_position - ground.global_position).dot(n)
+	check(anim._topple_done, "%s wreck: settled" % legs)
+	check(absf(gap) < 0.15, "%s wreck: rests on the slope (gap %.2f m)" % [legs, gap])
+	if on_its_gear:
+		check(lean < 9.0, "%s wreck: slumped flat on the slope (off by %.1f deg)" % [legs, lean])
+	else:
+		check(lean > 70.0 and lean < 95.0, "%s wreck: toppled over along the slope (off by %.1f deg)" % [legs, lean])
+	var cs := anim._body_shape()
+	var low := INF
+	var half := (cs.shape as BoxShape3D).size * 0.5
+	for i in 8:
+		var corner := Vector3(half.x if i & 1 else -half.x, half.y if i & 2 else -half.y, half.z if i & 4 else -half.z)
+		low = minf(low, _plane_gap(cs.global_transform * corner, 0.0))
+	check(absf(low) < 0.15, "%s wreck: collider touches the slope (%.2f m)" % [legs, low])
+	var hb := 0.0
+	for a in r.hitboxes:
+		hb = maxf(hb, rad_to_deg((a as Node3D).global_basis.y.angle_to(n)))
+	check(hb < 0.5, "%s wreck: part hitboxes lie on the slope too (off by %.1f deg)" % [legs, hb])
+	r.queue_free()
+	await get_tree().process_frame
+
+
+## Jacks and jets have no wheels, hips or hover pads in their rig: they still tilt.
+func _check_unrigged(legs: String, face: Vector3) -> void:
+	var r := _bot_on(legs)
+	r.global_position = Vector3(0, 1.0, 0)
+	r.rotation.y = atan2(-face.x, -face.z)
+	await _drive(r, 0.0, 0.6, face)
+	var off := rad_to_deg(r.visual_root.global_basis.y.angle_to(ground.global_basis.y))
+	check(off < SLOPE_DEG * 0.5, "%s: leans into the slope (off by %.1f deg of %.1f)" % [legs, off, SLOPE_DEG])
+	r.queue_free()
+	await get_tree().process_frame
+
+
+## A bot past RobotAnim.FAR is not posed every frame and a sleeping one not at
+## all, but both must still stand on their hill.
+func _check_far_and_asleep() -> void:
+	var cam := Camera3D.new()
+	add_child(cam)
+	cam.global_position = Vector3(0, 5, RobotAnim.FAR + 30.0)
+	cam.make_current()
+	var r := _bot("treads")
+	r.global_position = Vector3(0, 1.0, 0)
+	await _drive(r, 0.0, 1.0, Vector3(0, 0, -1))
+	var n := ground.global_basis.y
+	var off := rad_to_deg(r.visual_root.global_basis.y.angle_to(n))
+	check(off < 4.0, "far bot: stands on the slope (off by %.1f deg)" % off)
+	r.queue_free()
+	var s := _bot("treads")
+	s.global_position = Vector3(0, 0.3, 0)
+	s.set_physics_process(false)
+	s.sync_extras(false, n)
+	await get_tree().process_frame
+	off = rad_to_deg(s.visual_root.global_basis.y.angle_to(n))
+	check(off < 0.5 and not s.visual_root.get_node("Anim").is_processing(), "sleeping bot: laid on the slope once, then costs nothing (off by %.1f deg)" % off)
+	s.sync_extras(true)
+	cam.free()
+	s.queue_free()
+	await get_tree().process_frame
+
+
 func _run() -> void:
 	arena = Arena.new()
 	arena.add_to_group("yard")
@@ -153,22 +238,19 @@ func _run() -> void:
 	# bot move_and_slide about twice as slow against the triangle ground)
 	var foot := r.get_node_or_null("Foot") as CollisionShape3D
 	check(foot != null and foot.shape is CapsuleShape3D, "the standing foot is a cheap capsule shape")
-	# a wreck's hitboxes go back upright
+	r.queue_free()   # out of the way of the bots dropped on the same spot
 	_make_ground(SLOPE_DEG, 0.0)
-	var d := _bot("wheels")
-	d.global_position = Vector3(0, 1.0, 0)
-	await _drive(d, 0.0, 1.0, Vector3(0, 0, -1))
-	d.die()
-	await get_tree().process_frame
-	await get_tree().process_frame
-	var up_ok := true
-	for a in d.hitboxes:
-		up_ok = up_ok and (a as Node3D).basis.is_equal_approx(Basis.IDENTITY)
-	check(up_ok, "dead bot: hitboxes are upright again")
-	d.queue_free()
+	for t in LEGS_BY_TYPE:
+		await _check_wreck(LEGS_BY_TYPE[t], t in ["wheels", "treads", "spider"], up_dir)
+	await _check_wreck("heavy_treads", true, across)   # the Brute Tyler saw
+	for id in UNRIGGED:
+		await _check_unrigged(id, up_dir)
+	await _check_far_and_asleep()
 	# a slope under a parked bot then flat again: tilt eases back
 	_make_ground(SLOPE_DEG, 0.0)
-	await _drive(r, 0.0, 0.5, Vector3(0, 0, -1))
+	r = _bot("wheels")
+	r.global_position = Vector3(0, 1.0, 0)
+	await _drive(r, 0.0, 1.0, Vector3(0, 0, -1))
 	_make_ground(0.0, 0.0)
 	r.global_position = Vector3(0, 0.3, 0)
 	await _drive(r, 0.0, 1.0, Vector3(0, 0, -1))

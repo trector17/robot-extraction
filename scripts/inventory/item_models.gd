@@ -163,6 +163,7 @@ static func _item(p: Node3D, id: String) -> void:
 		"cipher_keycard": _keycard(p, Color(0.35, 0.2, 0.6), Color(0.7, 0.4, 1.0))
 		"ember_sigil": _sigil(p, Color(0.35, 0.12, 0.06), Color(1.0, 0.35, 0.05))
 		"matrons_cipher": _sigil(p, Color(0.25, 0.1, 0.12), Color(1.0, 0.2, 0.3))
+		"vault_code": _code_slip(p)
 		"warden_seal": _badge(p, GUNMETAL, Color(0.3, 0.7, 1.0))
 		_: _item_generic(p, id, info, t, tc)
 
@@ -586,6 +587,28 @@ static func _keycard(p: Node3D, c: Color, glow: Color) -> void:
 	B.add_glow(p, Vector3(0.56, 0.01, 0.05), Vector3(0, 0.012, -0.13), glow, 2.5)
 	B.add_plate(p, Vector3(0.2, 0.01, 0.16), Vector3(0.13, 0.013, 0.05), Color(0.85, 0.85, 0.9), "none")
 	B.add_torus(p, 0.02, 0.035, Vector3(0.26, 0.01, -0.13), Vector3.ZERO, CHROME)
+
+
+## A torn work order with the digits of this raid's vault code in marker pen.
+static func _code_slip(p: Node3D) -> void:
+	var paper := Color(0.86, 0.80, 0.62)
+	B.add_plate(p, Vector3(0.62, 0.012, 0.40), Vector3.ZERO, paper, "none", Vector3.ZERO, 0.004)
+	for i in 5:   # torn lower edge
+		B.add_plate(p, Vector3(0.10, 0.011, 0.05 + 0.03 * (i % 2)), Vector3(-0.25 + i * 0.125, 0.0, 0.21), paper.darkened(0.04), "none", Vector3(0, 0.3 * (i % 3 - 1), 0), 0.003)
+	B.add_plate(p, Vector3(0.62, 0.013, 0.07), Vector3(0, 0.001, -0.165), Color(0.55, 0.16, 0.10), "none", Vector3.ZERO, 0.003)
+	for i in 3:
+		B.add_box(p, Vector3(0.50 - 0.12 * i, 0.003, 0.012), Vector3(-0.03 * i, 0.008, 0.10 + i * 0.03), Color(0.35, 0.33, 0.30))
+	var digits := Label3D.new()
+	digits.text = String(Loot.item_info("vault_code").get("name", "")).right(4)
+	digits.font_size = 72
+	digits.pixel_size = 0.0028
+	digits.modulate = Color(0.08, 0.10, 0.22)
+	digits.outline_size = 0
+	digits.rotation.x = -PI / 2
+	digits.position = Vector3(0, 0.012, -0.02)
+	digits.no_depth_test = false
+	p.add_child(digits)
+	B.add_torus(p, 0.02, 0.032, Vector3(0.24, 0.012, -0.17), Vector3.ZERO, CHROME)
 
 
 static func _sigil(p: Node3D, c: Color, glow: Color) -> void:

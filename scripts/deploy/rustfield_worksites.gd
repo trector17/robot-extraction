@@ -27,7 +27,7 @@ static func attached(g, id: String, rig: Dictionary) -> void:
 		Wear.pipe(g, flange, turn, 0.129, RUST)
 		Wear.pipe(g, turn, Vector3(-4.715, 0.133, -1.216), 0.13, METAL)
 		Wear.pipe(g, turn - Vector3.UP * 0.177, turn - Vector3.UP * 0.079, 0.166, LIP)
-	elif id == "vault_works":
+	elif id == "vault_works" and rig.vault_lock[0].basis.get_scale().x < 1.01:
 		# Recessed supply on the right stile. No extra light, sign or prompt.
 		var socket: Vector3 = rig.vault_lock[0] * Vector3(2.259, 2.93, 0.435)
 		g.use("steel")
@@ -41,9 +41,11 @@ static func permanent(g, id: String, site: Dictionary, rig: Dictionary, info: Di
 		"rust_town", "pike_street", "container_port", "redline_row":
 			Depot.bay(g, id, site, rig, info)
 		"vault_works":
-			_threshold(g)
+			var open: bool = site.get("open_vault", false)
+			if not open:   # the one that opens has its own (VaultRoom)
+				_threshold(g)
 			if site.has("stack_face"):
-				_duct(g, site.stack_face)
+				_duct(g, site.stack_face, -8.87 if open else -2.77)
 		"scrap_hills", "crusher_heap":
 			_loading_bed(g, site, rig, info, id == "crusher_heap", strips)
 		"old_foundry":
@@ -119,9 +121,9 @@ static func _threshold(g) -> void:
 # Only the resolver can supply a clear route and an actual stack face.
 # The insulated chase has a deep lower sill cast into the chamber, with
 # its opposite end fastened to the stack's coping. Keep the lane open.
-static func _duct(g, end: Vector3) -> void:
-	var span := -end.z - 2.77
-	var f := Transform3D(Basis(), Vector3(end.x, 4.426, -2.77))
+static func _duct(g, end: Vector3, back := -2.77) -> void:
+	var span := back - end.z
+	var f := Transform3D(Basis(), Vector3(end.x, 4.426, back))
 	var n := maxi(2, ceili(span / 2.022))
 	var step := span / n
 	g.use("rust")

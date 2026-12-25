@@ -113,6 +113,7 @@ static func crack_hint() -> String:
 
 
 func bank_run(extracted: bool) -> String:
+	run_items.erase("vault_code")   # VaultRoom.ITEM: the digits were for that raid only
 	var parts_txt := run_haul_names()
 	var txt := ", ".join(parts_txt)
 	var report := ""

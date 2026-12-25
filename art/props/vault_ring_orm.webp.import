@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bp6dlud2lf02"
-path.s3tc="res://.godot/imported/vault_room_normal.png-5402c17e22f846c5c097b953c7387357.s3tc.ctex"
+uid="uid://bmtu8do6eqhxw"
+path.s3tc="res://.godot/imported/vault_ring_orm.webp-5057ae1293118486e7ad4453b3ada41f.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -11,8 +11,8 @@ metadata={
 
 [deps]
 
-source_file="res://art/props/vault_room_normal.png"
-dest_files=["res://.godot/imported/vault_room_normal.png-5402c17e22f846c5c097b953c7387357.s3tc.ctex"]
+source_file="res://art/props/vault_ring_orm.webp"
+dest_files=["res://.godot/imported/vault_ring_orm.webp-5057ae1293118486e7ad4453b3ada41f.s3tc.ctex"]
 
 [params]
 

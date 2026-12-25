@@ -230,7 +230,7 @@ func _nearest_target() -> Node3D:
 		if c == null or not c.has_loot() or c.sealed:
 			continue
 		var d := _flat_dist(c)
-		if d < SEARCH_RANGE + maxf(c.size.x, c.size.z) * 0.5 + c.extra_reach and _score(c, d, facing) < best_s:
+		if d < SEARCH_RANGE + maxf(c.size.x, c.size.z) * 0.5 and _score(c, d, facing) < best_s:
 			best_s = _score(c, d, facing)
 			best = c
 	# Locked room doors, dig sites: duck-typed (see _handle_generic).

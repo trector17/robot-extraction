@@ -1,15 +1,21 @@
 {
-  "_readme": "The Vault Works vault (scripts/deploy/vault_room.gd). `tiers`: room tier by zone. A key of exactly that tier opens it quietly; otherwise a cracker does it in hack_seconds while the robot stays within hack_range metres, raising the alert every second and calling nearby bots every noise_every seconds. One strongroom chest rolls `chest` at the room tier through the locked-room balance (at most one gear piece at the room tier).",
+  "_readme": "The Vault Works vault (scripts/deploy/vault_room.gd, docs/vault.md). A raid's code is written on a code slip (item vault_code). `slip_chance`: chance that a searched container also holds the slip, by zone, or `near` within near_radius metres of the vault; the container number sure_after always does. `tries` wrong codes lock the keypad for lockout_seconds and raise the alert. `tiers`: loot tier of the room by zone. `chest` is the table of the big chest, `sides` the kinds of the two smaller containers (table room_t<tier>); all three roll through the locked-room balance.",
   "vault_works": {
     "name": "Vault Works Vault",
     "tiers": {"outer": 3, "red": 4},
-    "hack_seconds": 35,
-    "hack_range": 12,
-    "alert_per_second": 1.2,
-    "alert_done": 10,
-    "noise": 0.3,
-    "noise_every": 7,
-    "chest": "room_chest_vault"
+    "slip_chance": {"outer": 0.05, "red": 0.12, "near": 0.3},
+    "near_radius": 60,
+    "sure_after": 14,
+    "tries": 3,
+    "lockout_seconds": 20,
+    "lockout_alert": 12,
+    "lockout_noise": 0.5,
+    "open_noise": 0.15,
+    "chest": "room_chest_vault",
+    "sides": ["safe", "weapon_locker"]
+  },
+  "items": {
+    "vault_code": {"name": "Vault Code", "type": "code", "tier": 4, "sell": 0, "scrap": 0, "desc": "Four digits on a torn work order. Punch them in at the keypad of the round door in Vault Works, in the Red Yard. Good for one raid only."}
   },
   "tables": {
     "room_chest_vault": {

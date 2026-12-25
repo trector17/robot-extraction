@@ -14,6 +14,8 @@ const AREAS := {
 }
 const KEEP := {"spawn_spots": 3.0, "container_spots": 1.5, "patrol_points": 1.75, "crate_spots": 2.0}
 const BAY := Rect2(-4.95, -2.95, 9.90, 5.90)
+# Room for the strongroom behind the vault door (VaultRoom).
+const VAULT := Rect2(-4.95, -9.05, 9.90, 12.0)
 const PORT := Rect2(-5.8, -3.85, 11.6, 7.75)
 const HALL := Rect2(-5.0, -2.58, 9.70, 5.78)
 const ANNEX := Rect2(-5.32, -4.38, 10.64, 8.76)
@@ -115,10 +117,11 @@ func _connections() -> void:
 				continue
 			var wall: AABB = inv * block
 			if vault and absf(wall.size.y - 5.0) < 0.01 and absf(wall.size.x - 7.0) < 0.01:
-				if absf(local.x) > 1.51 or wall.end.z > -4.21 or wall.end.z < -21.0:
+				var back := (site.bounds as Rect2).position.y if site.has("bounds") else BAY.position.y
+				if absf(local.x) > 1.51 or wall.end.z > back - 1.26 or wall.end.z < -21.0:
 					continue
 				var gap := AABB(Vector3(local.x - 1.28, 3.73, wall.end.z + 0.07),
-					Vector3(2.56, 1.51, -wall.end.z - 2.99))
+					Vector3(2.56, 1.51, -wall.end.z + back - 0.04))
 				if _clear_span(frame, gap):
 					site.stack_face = Vector3(local.x, 0, wall.end.z)
 				break
@@ -177,6 +180,8 @@ func _select(id: String, district: String, suffix: String) -> Dictionary:
 		if not exact.is_empty():
 			return exact
 	var box := ANNEX if id == "annex" else (PORT if id == "container_port" else BAY)
+	if id == "vault_works" and VaultRoom.available():
+		box = VAULT
 	# A missing hall or second crane is ordinary. Prefer surviving landmarks,
 	# then try a bounded portion of this district only. Never force a fit.
 	if not suffix.is_empty():

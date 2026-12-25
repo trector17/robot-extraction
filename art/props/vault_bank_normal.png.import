@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://7moq4wkiwolk"
-path.s3tc="res://.godot/imported/vault_room_orm.webp-0da33dab5cb7f1f60663da15025a6350.s3tc.ctex"
+uid="uid://ts5ygtjk66cf"
+path.s3tc="res://.godot/imported/vault_bank_normal.png-c7c9c8d7f36e15783dc3a7b19f32fee0.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -11,8 +11,8 @@ metadata={
 
 [deps]
 
-source_file="res://art/props/vault_room_orm.webp"
-dest_files=["res://.godot/imported/vault_room_orm.webp-0da33dab5cb7f1f60663da15025a6350.s3tc.ctex"]
+source_file="res://art/props/vault_bank_normal.png"
+dest_files=["res://.godot/imported/vault_bank_normal.png-c7c9c8d7f36e15783dc3a7b19f32fee0.s3tc.ctex"]
 
 [params]
 

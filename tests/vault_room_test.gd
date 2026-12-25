@@ -82,6 +82,7 @@ func _raid(map_seed: int) -> void:
 	check(vault.containers.all(func(c: LootContainer) -> bool: return c.sealed and not c.is_visible_in_tree()), "nothing can be looted or seen while it is shut")
 	check(vault.usable_key() == "" and not vault.unlock(robot), "no key opens it")
 	await _slip(vault, raid)
+	_full_bag(raid)
 	await _drive(vault, robot, false)
 	await _keypad(vault, robot, raid)
 	for i in 330:
@@ -216,3 +217,26 @@ func _tallest(vault: VaultRoom, raid: DeployWorld) -> void:
 	giant.free()
 	raid.player.global_position = home
 	raid.player.controls_enabled = true
+
+
+## A robot with a full bag cannot lose the slip: it stays in the container, and
+## goes into the bag once there is room.
+func _full_bag(raid: DeployWorld) -> void:
+	var p := raid.player
+	var c: LootContainer = raid.find_children("*", "LootContainer", true, false).filter(func(x: LootContainer) -> bool: return x.room_tier == 0)[0]
+	LootVault.run_items.clear()
+	var ids: Array = Loot.section("items").keys().filter(func(id: String) -> bool: return id != VaultRoom.ITEM)
+	var guard := 0
+	while p.stowable_items(VaultRoom.ITEM, 1) > 0 and guard < 600:
+		var id: String = ids[guard % ids.size()]
+		if p.stowable_items(id, 1) > 0:
+			LootVault.run_add_item(id, 1)
+		guard += 1
+	check(p.stowable_items(VaultRoom.ITEM, 1) == 0, "the bag is full (%d items)" % LootVault.run_items.size())
+	var drop := [{"kind": "item", "id": VaultRoom.ITEM, "amount": 1}]
+	var left: Array = p.loot_interact.call("give_drops", p, drop, c)
+	check(left.size() == 1 and String(left[0].id) == VaultRoom.ITEM and not VaultRoom.slip_held(), "a full bag leaves the slip in the container")
+	LootVault.run_items.clear()
+	left = p.loot_interact.call("give_drops", p, drop, c)
+	check(left.is_empty() and VaultRoom.slip_held(), "with room again the slip goes into the bag")
+	LootVault.run_items.clear()

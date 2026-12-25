@@ -95,7 +95,7 @@ func _build_shelves() -> void:
 		for z: float in [-1.8, -0.95, -0.1]:
 			A.rod(self, Vector3(SHELF_X + 0.28, y - 0.25, z), Vector3(SHELF_X - 0.2, y - 0.05, z), 0.01, steel)
 	A.bbox(self, Vector3(0.62, 0.05, 2.4), Vector3(SHELF_X, 2.33, -0.95), A.wood(Color(0.4, 0.28, 0.18), 0.35, 1.6), 0.015)
-	A.bbox(self, Vector3(0.04, 0.2, 1.6), Vector3(SHELF_X - 0.33, 2.47, -0.95), A.painted(Color(0.1, 0.1, 0.12), 0.4), 0.01)
+	A.bbox(self, Vector3(0.04, 0.2, 1.6), Vector3(SHELF_X - 0.33, 2.47, -0.95), A.plain(Color(0.055, 0.055, 0.065), 0.95), 0.01)
 	label(self, "TODAY'S SALVAGE", Vector3(SHELF_X - 0.36, 2.47, -0.95), HubUI.ACCENT, 40, 0.0032)
 	# Clutter shelf on the right, behind the keeper: tins, a gearbox, a coil.
 	A.bbox(self, Vector3(0.6, 0.05, 1.6), Vector3(SHELF_X, 1.55, 1.25), wood, 0.012)
@@ -145,7 +145,11 @@ func _build_counter_props() -> void:
 	_bell_dome.scale = Vector3(1, 0.75, 1)
 	A.cyl(self, 0.006, 0.03, BELL + Vector3(0, 0.1, 0), A.chrome(), Vector3.ZERO, 8)
 	A.sphere(self, 0.016, BELL + Vector3(0, 0.12, 0), A.chrome())
-	label(self, "BUY", BELL + Vector3(-0.11, 0.03, 0), HubUI.ACCENT, 28)
+	# Its card stands in front of the bell, not across it.
+	var card := Vector3(0.012, 0.05, 0.13)
+	var card_at := BELL + Vector3(-0.128, card.y / 2, 0)
+	A.bbox(self, card, card_at, A.painted(Color(0.09, 0.07, 0.06), 0.7), 0.004)
+	SignKit.on_board(self, Transform3D(Basis(Vector3.UP, -PI / 2), card_at), Vector2(card.z, card.y), card.x, "BUY", {"font_size": 40, "pixel": 0.0012, "color": HubUI.ACCENT, "outline": 4})
 	bell_click = HubClickable.make(self, Vector3(0.2, 0.2, 0.2), BELL + Vector3(0, 0.06, 0), "Ring to BUY the part on the counter  [Enter]", func(_b: int, _p: Vector3) -> void: confirm_buy())
 	bell_click.highlight = _bell_dome
 
@@ -196,6 +200,7 @@ func _build_counter_props() -> void:
 			A.mi(_crate_root, A.box_mesh(Vector3(0.03, 0.25, 0.03)), Vector3(s * 0.195, 0.125, t2 * 0.195), cd)
 	var st := label(_crate_root, "YOUR STASH", Vector3(-0.205, 0.16, 0), Color(0.15, 0.1, 0.06, 0.9), 30)
 	st.outline_size = 0
+	A.fit(st, Vector2(0.33, 0.08))
 	crate_label = label(_crate_root, "", Vector3(-0.205, 0.07, 0), Color(0.15, 0.1, 0.06, 0.9), 22)
 	crate_label.outline_size = 0
 	_refresh_crate()

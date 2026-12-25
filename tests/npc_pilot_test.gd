@@ -182,7 +182,9 @@ func _hub() -> void:
 			bad += 1
 		for l in b.levels:
 			var mesh: Mesh = b._detail if l == b.levels[0] else l.mesh
-			if mesh.get_surface_count() != 1 or l.material_override != NpcPilot.material() or l.visibility_range_end <= 0.0:
+			# Shopkeepers (`figure`) have one material of their own for all levels.
+			var want: Material = NpcPilot.material() if b.figure == "" else b.levels[2].material_override
+			if mesh.get_surface_count() != 1 or l.material_override != want or want == null or l.visibility_range_end <= 0.0:
 				bad += 1
 	check(bodies.size() > 60 and bad == 0, "%d figures: one surface and one shared material per level" % bodies.size())
 	for c in life.crowd.walkers:

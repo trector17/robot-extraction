@@ -154,6 +154,7 @@ func _build() -> void:
 	look["headset"] = 1
 	look["jacket"] = Color(0.85, 0.42, 0.12)
 	look["accessory"] = 4
+	look["figure"] = "hatch"   # their own model; the coveralled pilot is the fallback
 	clerk_parts = PilotModel.build(clerk, look)
 	var spot := SpotLight3D.new()
 	spot.position = Vector3(0, 4.2, -1.8)

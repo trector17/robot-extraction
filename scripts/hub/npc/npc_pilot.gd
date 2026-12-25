@@ -27,6 +27,9 @@ const TEXTURES := {
 	"iris": PIECES + "stage1/base_Pilot_Iris_albedo.png",
 	"strands": PIECES + "hair_swept_Pilot_Chestnut_albedo.png",
 }
+## Modelled people with their own clothes and face ("figure" in the look),
+## built on the same joints by tools/blender/build_vendors.py.
+const FIGURES := "res://art/hub/vendors/"
 const HAIR_BALD := [1, 6]          # buzz cut and bald have no hair piece
 const HOODIES := [1, 2]            # hoodie, and the vest that has no piece yet
 
@@ -55,6 +58,8 @@ const BONES := ["Hips", "Spine", "Chest", "Head", "UpperArm.L", "Forearm.L", "Ha
 	"Thigh.L", "Shin.L", "Boot.L", "Thigh.R", "Shin.R", "Boot.R"]
 enum B { HIPS, SPINE, CHEST, HEAD, ARM_L, FORE_L, HAND_L, ARM_R, FORE_R, HAND_R, THIGH_L, SHIN_L, BOOT_L, THIGH_R, SHIN_R, BOOT_R }
 
+## Off: modelled people are not used (tests, and pictures of the fallback).
+static var figures_on := true
 static var _ok := -1
 static var _material: ShaderMaterial
 static var _scenes := {}
@@ -70,6 +75,7 @@ var levels: Array[MeshInstance3D] = []
 var joints: Dictionary = {}
 var _detail: Mesh
 var _width := 1
+var figure := ""         # name of the modelled person, "" for a dressed pilot
 var _order: Array[Node3D] = []
 var _hang_set: Array[Quaternion] = []
 var _torso_rest := Vector3.ZERO
@@ -102,6 +108,45 @@ static func material() -> ShaderMaterial:
 		for key in TEXTURES:
 			_material.set_shader_parameter(key, load(TEXTURES[key]))
 	return _material
+
+
+## Every file a modelled person needs, in order: three meshes, three pictures.
+static func figure_files(id: String) -> PackedStringArray:
+	var p := FIGURES + id
+	return PackedStringArray([p + ".glb", p + "_lod1.glb", p + "_lod2.glb", p + "_albedo.webp", p + "_orm.webp", p + "_normal.webp"])
+
+
+static func has_figure(id: String) -> bool:
+	if id == "" or not figures_on:
+		return false
+	for f in figure_files(id):
+		if not ResourceLoader.exists(f):
+			return false
+	return true
+
+
+## Puts a modelled person on the skeleton in place of the dressed pilot.
+func _wear(id: String) -> void:
+	var files := figure_files(id)
+	var mat := ORMMaterial3D.new()
+	mat.albedo_texture = load(files[3])
+	mat.orm_texture = load(files[4])
+	mat.normal_enabled = true
+	mat.normal_texture = load(files[5])
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	for i in 3:
+		var scene := (load(files[i]) as PackedScene).instantiate()
+		var from := scene.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+		var skin := from.skin.duplicate() as Skin
+		for b in skin.get_bind_count():
+			# Bound to our own rest pose: Blender turns bone axes on export.
+			var bone := rig.find_bone(skin.get_bind_name(b))
+			skin.set_bind_pose(b, rig.get_bone_global_rest(bone).affine_inverse())
+		levels[i].mesh = from.mesh
+		levels[i].skin = skin
+		levels[i].material_override = mat
+		scene.free()
+	figure = id
 
 
 ## Adds the figure under `parent` and returns the named joints, or an empty
@@ -150,6 +195,9 @@ func _setup(body: Node3D, look: Dictionary) -> void:
 		part.owner = null
 		part.material_override = material()
 		levels.append(part)
+	var id := String(look.get("figure", ""))
+	if has_figure(id):
+		_wear(id)
 	_detail = levels[0].mesh
 	show_detail(false)
 	add_child(rig)
@@ -162,6 +210,8 @@ func _setup(body: Node3D, look: Dictionary) -> void:
 
 ## Colours, body width, hair and headset. Safe to call again.
 func dress(look: Dictionary) -> void:
+	if figure != "":
+		return   # wears their own clothes
 	var coat := tame(look.get("jacket", Color(0.8, 0.4, 0.1)))
 	var trousers := tame(look.get("pants", Color(0.16, 0.17, 0.2)))
 	if int(look.get("outfit", 0)) == 3:
@@ -187,6 +237,8 @@ func dress(look: Dictionary) -> void:
 
 
 func _widen(part: MeshInstance3D) -> void:
+	if figure != "":
+		return
 	part.set_blend_shape_value(0, 1.0 if _width == 0 else 0.0)
 	part.set_blend_shape_value(1, 1.0 if _width == 2 else 0.0)
 
@@ -313,8 +365,8 @@ func pose() -> void:
 	rig.set_bone_pose_rotation(_ids[B.CHEST], spine.inverse() * chest)
 	# Bone rests on this chain are unrotated except the head's slight tilt.
 	rig.set_bone_pose_rotation(_ids[B.HEAD], chest.inverse() * q[1] * h[B.HEAD])
-	_arm(B.ARM_L, chest, q[2], q[2] * q[3], float(_grip["l"]))
-	_arm(B.ARM_R, chest, q[4], q[4] * q[5], -float(_grip["r"]))
+	_arm(B.ARM_L, chest, q[2], q[2] * q[3], -float(_grip["l"]))
+	_arm(B.ARM_R, chest, q[4], q[4] * q[5], float(_grip["r"]))
 	# A standing figure rests on one leg, as sculpted. Any stride straightens it.
 	var still := 1.0 - clampf((absf(q[6].x) + absf(q[7].x) + absf(q[8].x) + absf(q[9].x)) * 9.0, 0.0, 1.0)
 	var foot := minf(_leg(B.THIGH_L, q[6], q[6] * q[7], still), _leg(B.THIGH_R, q[8], q[8] * q[9], still))

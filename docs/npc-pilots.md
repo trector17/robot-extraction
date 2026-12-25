@@ -2,6 +2,8 @@
 
 Every NPC in the hub wears the new pilot body. `PilotModel.build(root, look)` is still the only call you need: it returns the same joints as before (`torso`, `head`, `arm_*`, `elbow_*`, `leg_*`, `knee_*`), and `scripts/hub/npc/npc_pilot.gd` copies them onto the skeleton each frame.
 
+Shopkeepers and two clerks are the exception: a `figure` in the look puts a modelled person on the same skeleton. See [hub-vendors.md](hub-vendors.md).
+
 - **Rotations:** figures face -Z and limbs hang down, so a positive `rotation.x` swings an arm or leg forward. Elbows rest at `PilotModel.ELBOW_REST`.
 - **Held props:** parent them to `elbow_l` or `elbow_r`, `PilotModel.HAND_REACH` below it. `NpcPilot.set_grip(parts, "r", 1.0)` turns that palm up.
 - **Seats:** `PilotModel.sit(parts, seat_height)`.

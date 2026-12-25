@@ -34,7 +34,7 @@ const PartModels := preload("res://scripts/hub/vendors/part_models.gd")
 const FRONT_X := 31.0      # street face of the facade
 const BACK_X := 40.0       # back wall
 const COUNTER_X := 32.3
-const KEEPER_X := 33.4
+const KEEPER_X := 32.8 + KeeperMoves.COUNTER_GAP   # behind the counter top's near edge
 const USE_X := 30.4        # where the pilot stands to interact
 const STALL_W := 4.0       # working width of the counters and shelves
 const FACADE_T := 0.25     # facade wall thickness
@@ -76,6 +76,15 @@ const SHOPS := [
 		"wall_col": Color(0.46, 0.5, 0.32), "trim": Color(0.22, 0.24, 0.16), "front": "canvas", "blade": "SUPPLY"},
 ]
 const KEEPER_NAMES := {"broker": "Gearhead", "exchange": "Tally", "tailor": "Bobbin", "ramen": "Kenji", "quartermaster": "Sarge"}
+## Who stands behind each counter: the modelled person (art/hub/vendors), and
+## the build and height the plain pilot gets when that art is missing.
+const KEEPER_LOOKS := {
+	"broker": {"figure": "gearhead", "body": 1, "height": 1.0, "hair": 6, "headset": -1},
+	"exchange": {"figure": "tally", "body": 0, "height": 0.95, "headset": -1},
+	"tailor": {"figure": "bobbin", "body": 0, "height": 1.02, "headset": -1},
+	"ramen": {"figure": "kenji", "body": 1, "height": 0.97, "headset": -1},
+	"quartermaster": {"figure": "sarge", "body": 2, "height": 1.04, "headset": -1},
+}
 const GREETINGS := {
 	"broker": ["%s! Got spares? I've got Credits.", "Oi, %s. Fresh salvage on the shelf.", "Back again, %s? Come have a look."],
 	"exchange": ["Scrap in, Credits out, %s.", "%s! The scale's calibrated. Mostly.", "Heavy pockets, %s? Bring 'em here."],
@@ -294,14 +303,14 @@ func _build_stall(i: int) -> void:
 	match key:
 		"broker":
 			_build_counter(col)
-			_build_keeper(key, 101, col, "tap")
+			_build_keeper(key, 101, col, "wipe")
 			_build_back_shelves()
 			counter.set_script(BrokerCounter)
 			broker = counter
 			prompt = "Buy parts; sell parts, valuables & sets at Gearhead's"
 		"exchange":
 			_build_counter(col)
-			_build_keeper(key, 202, col, "wipe")
+			_build_keeper(key, 202, col, "count")
 			_build_exchange_goods()
 			counter.set_script(ScrapScale)
 			exchange = counter
@@ -313,7 +322,7 @@ func _build_stall(i: int) -> void:
 			prompt = "Check the Job Board (take up to 2 jobs)"
 		"tailor":
 			_build_counter(col)
-			_build_keeper(key, 303, col, "wipe")
+			_build_keeper(key, 303, col, "fuss")
 			_build_tailor_goods()
 			counter.set_script(FittingRoom)
 			tailor = counter
@@ -326,7 +335,7 @@ func _build_stall(i: int) -> void:
 			prompt = "Order at Rust Ramen (%d Cr)" % VendorLogic.ramen_price()
 		"quartermaster":
 			_build_counter(col)
-			_build_keeper(key, 505, col, "tap")
+			_build_keeper(key, 505, col, "count")
 			_build_quartermaster_goods()
 			prompt = "Requisition at the Quartermaster"
 	if counter.get_script() != null:
@@ -915,7 +924,7 @@ func _build_back_shelves() -> void:
 			else:
 				var c := A.cyl(_cur, 0.14, 0.3, Vector3(BACK_X - 0.6, gy + 0.15, gz), A.painted(Color.from_hsv(_rng.randf(), 0.4, 0.5), 0.5))
 				A.cyl(_cur, 0.145, 0.03, Vector3(0, 0.13, 0), A.metal(Color(0.6, 0.6, 0.62), 0.35)).reparent(c, false)
-	A.crate(_cur, Vector3(36.5, 0, STALL_W / 2 - 0.7), Vector3(0.8, 0.8, 0.8), Color(0.8, 0.62, 0.42), "SALVAGE\nTHIS SIDE UP", 0.1)
+	A.crate(_cur, Vector3(36.5, 0, STALL_W / 2 - 0.7), Vector3(0.8, 0.8, 0.8), Color(0.8, 0.62, 0.42), "SALVAGE", 0.1)
 	A.crate(_cur, Vector3(36.5, 0.8, STALL_W / 2 - 0.75), Vector3(0.5, 0.45, 0.5), Color(0.75, 0.6, 0.4), "FRAGILE", -0.2)
 
 
@@ -930,11 +939,13 @@ func _build_exchange_goods() -> void:
 	for k in 3:
 		A.cyl(_cur, 0.25, 0.08, Vector3(37 + k * 0.5, 0.75 + k * 0.05, 0.6 - k * 0.5), grey, Vector3(_rng.randf(), 0, _rng.randf()), 20)
 	# Rate ticker on the back wall, text sized to the screen.
-	A.bbox(_cur, Vector3(0.08, 0.85, 2.7), Vector3(BACK_X - 0.32, 2.6, 0), A.painted(Color(0.12, 0.12, 0.13), 0.4), 0.02)
-	A.mi(_cur, A.box_mesh(Vector3(0.02, 0.72, 2.56)), Vector3(BACK_X - 0.37, 2.6, 0), A.plain(Color(0.02, 0.05, 0.03), 0.2))
-	var rate := _sign("SCRAP %d -> %d CR\nCR %d -> 1 SCRAP" % [1, VendorLogic.scrap_rate(), VendorLogic.scrap_buy_rate()], Vector3(BACK_X - 0.39, 2.6, 0), HubUI.GOOD, 34)
-	A.fit(rate, Vector2(2.4, 0.62))
-	signs.append({"label": rate, "box": Vector2(2.56, 0.72)})
+	# Right of the scale's readout, which would hide half of it.
+	var rz := 1.6
+	A.bbox(_cur, Vector3(0.08, 0.85, 2.1), Vector3(BACK_X - 0.32, 2.6, rz), A.painted(Color(0.12, 0.12, 0.13), 0.4), 0.02)
+	A.mi(_cur, A.box_mesh(Vector3(0.02, 0.72, 1.96)), Vector3(BACK_X - 0.37, 2.6, rz), A.plain(Color(0.02, 0.05, 0.03), 0.2))
+	var rate := _sign("SCRAP %d -> %d CR\nCR %d -> 1 SCRAP" % [1, VendorLogic.scrap_rate(), VendorLogic.scrap_buy_rate()], Vector3(BACK_X - 0.39, 2.6, rz), HubUI.GOOD, 34)
+	A.fit(rate, Vector2(1.8, 0.62))
+	signs.append({"label": rate, "box": Vector2(1.96, 0.72)})
 	A.crate(_cur, Vector3(FRONT_X + 0.9, 0, STALL_W / 2 - 0.35), Vector3(0.6, 0.55, 0.6), Color(0.75, 0.62, 0.42), "SCRAP\nWEIGHED", 0.15)
 
 
@@ -1025,13 +1036,13 @@ func _build_tailor_goods() -> void:
 	_price_tag(Vector3(COUNTER_X - 0.42, 1.25, 0.3), "CROWN RIG\n%s RANK" % VendorCosmetics.cost_text("headset", 3).trim_suffix(" rank").to_upper(), Color(1.0, 0.8, 0.2))
 
 
-## A card tag on a string hanging off the counter edge, with a label above.
+## A price card on a string at the counter edge, lettered on its face so the
+## words never hang in front of the keeper.
 func _price_tag(pos: Vector3, text: String, col: Color) -> Label3D:
-	A.tag(_cur, pos + Vector3(0, 0.12, 0), Vector2(0.3, 0.13), col.lerp(Color.WHITE, 0.55), 0.04)
-	var l := _sign(text, pos + Vector3(-0.03, 0.2, 0), col.lerp(Color.WHITE, 0.4), 15)
-	l.outline_size = 6
-	l.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-	return l
+	var size := Vector2(0.44, 0.17)
+	A.tag(_cur, pos + Vector3(0, 0.08, 0), size, col.darkened(0.82), 0.04)
+	return SignKit.on_board(_cur, Transform3D(Basis(Vector3.UP, -PI / 2), pos + Vector3(0, 0.048 - size.y / 2, 0)), size, 0.006, text,
+		{"font_size": 44, "pixel": 0.0022, "color": col.lerp(Color.WHITE, 0.35), "outline": 0})
 
 
 func _build_keeper(key: String, seed_value: int, col: Color, idle: String) -> void:
@@ -1043,14 +1054,24 @@ func _build_keeper(key: String, seed_value: int, col: Color, idle: String) -> vo
 	var look := PilotModel.random_look(seed_value)
 	look["headset"] = seed_value % 4
 	look["visor"] = col
+	look.merge(KEEPER_LOOKS[key], true)
 	var parts := PilotModel.build(root, look)
-	var rag := A.mi(parts["arm_r"] as Node3D, A.box_mesh(Vector3(0.12, 0.03, 0.14)), Vector3(0, -0.66, -0.03), A.awning(Color(0.85, 0.82, 0.7), Color(0.6, 0.2, 0.15), 6))
+	var rag := KeeperMoves.rag(Color(0.46, 0.40, 0.31))
+	var props: Array[Node3D] = [rag]
+	KeeperMoves.hold(parts, "r", rag, false)
+	if idle == "stir":
+		var bowl := Node3D.new()
+		RamenBar.make_bowl(bowl)
+		KeeperMoves.hold(parts, "l", bowl, true)
+		var sticks := Node3D.new()
+		KeeperMoves.hold(parts, "r", sticks, false)
+		for s: float in [-1.0, 1.0]:
+			A.rod(sticks, Vector3(0.012 * s, 0.03, 0.03), Vector3(-0.09 + 0.004 * s, -0.13, -0.05), 0.0035, A.wood(Color(0.55, 0.32, 0.16), 0.5))
+		props = [rag, bowl, sticks]
 	rag.visible = idle == "wipe"
-	if key == "ramen":
-		A.mi(parts["torso"] as Node3D, A.box_mesh(Vector3(0.4, 0.5, 0.02)), Vector3(0, 0.15, -0.14), A.plain(Color(0.92, 0.9, 0.85), 0.9))
-		A.mi(parts["head"] as Node3D, A.box_mesh(Vector3(0.3, 0.06, 0.3)), Vector3(0, 0.26, 0), A.awning(Color(0.92, 0.9, 0.85), Color(0.75, 0.12, 0.1), 4))
 	var k := {"key": key, "root": root, "parts": parts, "phase": float(seed_value) * 0.37, "action": "", "action_t": 0.0,
-		"idle": idle, "near": false, "last_line": "", "rag": rag, "home": root.position}
+		"idle": idle, "near": false, "last_line": "", "rag": rag, "props": props, "home": root.position,
+		"carries": String(look["figure"]) in KeeperMoves.CARRIED and NpcPilot.of(parts) != null and NpcPilot.of(parts).figure != ""}
 	keepers.append(k)
 	keeper_by_key[key] = k
 
@@ -1068,9 +1089,10 @@ func _bulb_material(col: Color) -> StandardMaterial3D:
 	return m
 
 
-## Cable strung along the awning's street edge with warm bulbs (MultiMesh).
+## Cable strung under the awning, along the wall above the opening, with warm
+## bulbs (MultiMesh). On the street edge it hung in front of the shop's signs.
 func _build_bulbs(aw: float, col: Color) -> void:
-	var edge := Vector3(FRONT_X - 0.95, AWNING_Y, 0) + Basis(Vector3.BACK, deg_to_rad(18)) * Vector3(-0.9, 0, 0) + Vector3(0, -0.3, 0)
+	var edge := Vector3(FRONT_X - 0.2, AWNING_Y + 0.13, 0)
 	var a := Vector3(edge.x, edge.y, -aw / 2 + 0.1)
 	var b := Vector3(edge.x, edge.y, aw / 2 - 0.1)
 	var pts := A.cable(_cur, a, b, 0.046, 0.008, A.rubber(), 8)
@@ -1088,6 +1110,8 @@ func _build_bulbs(aw: float, col: Color) -> void:
 	var bulbs := MultiMeshInstance3D.new()
 	bulbs.multimesh = mm
 	bulbs.material_override = _bulb_material(Color("e9a85e").lerp(col, 0.16))
+	# For tests: a headless renderer does not hand instance positions back.
+	bulbs.set_meta("bulb_points", pts.slice(1, pts.size() - 1).map(func(p: Vector3) -> Vector3: return p + Vector3(0, -0.1, 0)))
 	_cur.add_child(bulbs)
 	var sk := MultiMeshInstance3D.new()
 	sk.multimesh = sockets
@@ -1366,60 +1390,16 @@ func greet(key: String) -> void:
 
 
 func _animate_keeper(k: Dictionary, delta: float) -> void:
-	var parts: Dictionary = k["parts"]
-	var ph: float = k["phase"]
-	var head := parts["head"] as Node3D
-	var arm_r := parts["arm_r"] as Node3D
-	var arm_l := parts["arm_l"] as Node3D
-	var torso := parts["torso"] as Node3D
-	var tt := t + ph
 	var at: float = k["action_t"]
 	var action := String(k["action"]) if at > 0.0 else ""
 	if at > 0.0:
 		k["action_t"] = at - delta
-	(k["rag"] as Node3D).visible = String(k["idle"]) == "wipe" and action == ""
-	# Defaults: breathing, glancing around.
-	var hr := Vector3(sin(tt * 1.3) * 0.06, sin(tt * 0.6) * 0.5, 0)
-	var ar := Vector3(0, 0, 0)
-	var al := Vector3(0, 0, sin(tt * 0.9) * 0.1)
-	var tr := Vector3(0, sin(tt * 0.5) * 0.08, 0)
-	match action:
-		"wave":
-			ar = Vector3(0.3, 0, -2.6 + sin(tt * 14.0) * 0.35)
-			hr = Vector3(0, 0, 0)
-		"reach":
-			ar = Vector3(1.4, 0, 0)
-			al = Vector3(1.2, 0, 0)
-			hr = Vector3(0.35, 0, 0)
-			tr = Vector3(0.15, 0, 0)
-		"inspect":
-			ar = Vector3(1.1 + sin(tt * 3.0) * 0.1, 0, 0.25)
-			al = Vector3(1.1 - sin(tt * 3.0) * 0.1, 0, -0.25)
-			hr = Vector3(0.3, sin(tt * 1.5) * 0.25, 0)
-		"nod":
-			hr = Vector3(0.25 * absf(sin(tt * 9.0)), 0, 0)
-			ar = Vector3(0.2, 0, 0)
-		"ladle":
-			ar = Vector3(1.0 + sin(tt * 6.0) * 0.25, 0, 0.3 + cos(tt * 6.0) * 0.2)
-			hr = Vector3(0.35, 0, 0)
-		"pull":
-			ar = Vector3(0.9, 0, 0)
-			hr = Vector3(0.2, 0, 0)
-		_:
-			match String(k["idle"]):
-				"wipe":   # rag circles over the counter top
-					ar = Vector3(0.95 + sin(tt * 2.4) * 0.12, 0, 0.15 + cos(tt * 2.4) * 0.3)
-					hr.x = 0.25
-				"tap":    # drums fingers on the register
-					ar = Vector3(0.75 + absf(sin(tt * 7.0)) * 0.12, 0, 0.1)
-				"stir":   # stirs the big pot
-					ar = Vector3(0.85 + sin(tt * 2.0) * 0.1, 0, -0.35 + cos(tt * 2.0) * 0.15)
-					hr.x = 0.2
-	var s := minf(1.0, delta * 10.0)
-	head.rotation = head.rotation.lerp(hr, s)
-	arm_r.rotation = arm_r.rotation.lerp(ar, s)
-	arm_l.rotation = arm_l.rotation.lerp(al, s)
-	torso.rotation = torso.rotation.lerp(tr, s)
+	var busy := action != "" and action != "nod"
+	var props: Array[Node3D] = k["props"]
+	props[0].visible = String(k["idle"]) == "wipe" and not busy
+	for n in range(1, props.size()):
+		props[n].visible = not busy
+	KeeperMoves.apply(k["parts"], KeeperMoves.targets(k["idle"], action, t + float(k["phase"]), k["carries"]), minf(1.0, delta * 9.0))
 
 
 func _update_drone(delta: float) -> void:

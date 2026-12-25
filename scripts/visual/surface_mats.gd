@@ -9,6 +9,7 @@ extends RefCounted
 ##
 ##   family(name)    map / hub material for vertex-coloured geometry:
 ##                   surface_family.gdshader with the FAMILIES settings
+##                   (surface_family_lean.gdshader on Medium)
 ##   solid(name, c)  the same material in one colour, for a plain mesh
 ##   detail_family() gives a StandardMaterial3D (robots, props) one of the
 ##                   OBJECT_FAMILIES
@@ -44,6 +45,7 @@ const SURFACES := {
 	"powder": [Vector2(1.00, 1.00), 1.053],
 	"cloth": [Vector2(0.50, 0.50), 1.207],
 	"card": [Vector2(1.00, 1.00), 1.129],
+	"oxide": [Vector2(2.40, 2.40), 1.000],   # rust for objects: brings its own orange-brown
 }
 
 static var _cache := {}
@@ -205,6 +207,9 @@ static func _wet(m: StandardMaterial3D, w: float) -> void:
 static func ground(c: Color) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = c
+	if PostFX.detail_textures():
+		m.albedo_color = Color(c.r, c.g, c.b).srgb_to_linear() * float(SURFACES["concrete"][1])
+		m.albedo_color = m.albedo_color.linear_to_srgb()
 	m.roughness = 0.95
 	m.metallic = 0.0
 	detail(m, 0.12, true, 0.7, true)
@@ -272,9 +277,30 @@ static func _raw_noise(key: String, type: int, freq: float, octaves: int, seed_v
 
 
 static func _family_shader() -> Shader:
-	if not _cache.has("family_shader"):
-		_cache["family_shader"] = load("res://scripts/visual/surface_family.gdshader")
-	return _cache["family_shader"]
+	return tier_shader("surface_family")
+
+
+## "surface_family" or "dirt_road" for the current quality: the full shader on
+## High and Ultra, the lean one (same look, fewer texture reads) on Medium.
+static func tier_shader(shader_name: String) -> Shader:
+	return _shader("%s%s" % [shader_name, "" if PostFX.quality() in ["high", "ultra"] else "_lean"])
+
+
+static func _shader(file: String) -> Shader:
+	if not _cache.has(file):
+		_cache[file] = load("res://scripts/visual/%s.gdshader" % file)
+	return _cache[file]
+
+
+## Moves live materials to the shader of the current quality (PostFX.refresh).
+static func refresh_quality() -> void:
+	for ref in _world_mats:
+		var m := ref.get_ref() as ShaderMaterial
+		if m == null or m.shader == null:
+			continue
+		var shader_name := m.shader.resource_path.get_file().get_basename().trim_suffix("_lean")
+		if shader_name in ["surface_family", "dirt_road"]:
+			m.shader = tier_shader(shader_name)
 
 
 ## Map material for one family. `local` maps the textures in object space
@@ -359,7 +385,7 @@ static func solid(fam_name: String, c: Color, local: bool = false) -> ShaderMate
 ##   matte  powder coat / moulded plastic: a clean fine stipple, never metallic
 ##          (automatic pass on props / people)
 const OBJECT_FAMILIES := ["paint", "steel", "gunmetal", "rust", "rubber", "wood", "cloth", "card", "matte"]
-const OBJECT_SURFACES := {"paint": "paint", "steel": "steel", "gunmetal": "powder", "rust": "rust", "rubber": "rubber",
+const OBJECT_SURFACES := {"paint": "paint", "steel": "steel", "gunmetal": "powder", "rust": "oxide", "rubber": "rubber",
 	"wood": "plank", "cloth": "cloth", "card": "card", "matte": "powder"}
 
 

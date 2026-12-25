@@ -28,7 +28,7 @@ Usage is limited and has been burned before by wide parallel runs. Be economical
 - **Give each task a short brief scoped to its own area.** Don't hand it the whole backlog.
 - **Run only targeted tests while building** (the suites for what you changed). The reviewer picks the test level for each release (section 4).
 - **Report once, when finished** (or when blocked). Don't poll PRs. Wait for an event or the next message.
-- **The reviewer stays idle while any build thread is running.** A batch starts only when every build thread has finished (or the project owner says go). One PR being reported ready is not a reason to start.
+- **The reviewer stays idle while any build thread is running** (one reviewer per release; section 12). A batch starts only when every build thread has finished (or the project owner says go). One PR being reported ready is not a reason to start.
 - **Each piece of work has exactly one owner thread.** When work moves to a new thread, the old owner confirms it has stopped before the new one starts, so two threads never build the same thing.
 - **Name PRs and merge commits in plain words.** A PR title says what is in it ("New part models, robot fixes and 50-bot cap"), never a thread id or branch name. When merging, set the merge commit title to that same text so `main` history doesn't read "Merge pull request #N from <branch>". Use a descriptive branch name when the session may push one, and never rename or delete a branch an open PR uses.
 - **README follows every graphics build.** Whenever a playtest build changes graphics or visible content, update `README.md` in the same batch: swap pictures that show the old look for the newest release-note screenshots (reference them from `docs/release-notes/<date>/`), refresh the "What's new in the latest build" section and any stale numbers. Keep the Quick Playtest download link and steps.
@@ -37,13 +37,13 @@ Usage is limited and has been burned before by wide parallel runs. Be economical
 
 ## 4. Review and merge process
 
-Reviewing happens in batches, not PR by PR.
+Reviewing happens in batches, not PR by PR. **From the Dec 25 third build on, each release gets its own review thread** (a fresh one, started by the coordinator), which is closed once the build is live. Nothing in this file assumes one permanent reviewer. A new review thread starts from section 12.
 
 1. Build tasks finish. The reviewer waits until **every task in the batch has finished**.
 2. The reviewer reads each PR's diff for approach and bugs, then merges all of them onto **one integration branch**. When two PRs touch the same files, merge them in dependency order (for example, the PR that renumbers tiers before the PR that adds content to the new tiers). Open PRs stacked on another PR's branch merge after the one they stack on.
 3. **Pick the test level for the release** and say in the release summary which tests ran:
    1. *Small, contained change in one area* (for example the player's pilot in the hub): run only the related tests, plus a quick check that the hub and a raid load (`hub_test`, `deploy_test`).
-   2. *Combat, economy, save data, shared code, or several PRs combined:* run the **full suite once** on the integration branch. Bisect only if something fails.
+   2. *Combat, economy, save data, shared code, or several PRs combined:* run the **full suite once** on the integration branch, **split into three shards on three machines or threads** (`bash tests/run_all.sh <godot> 1/3`, `2/3`, `3/3`; section 12). Bisect only if something fails.
    3. *Safety net:* run the full suite at least every fifth release (the Dec 25 combined release ran the full suite).
    4. *Docs and pictures only:* no game tests.
    A change to melee, weapons or parts can shift the Ring ratings: always run `tests/arena_calibrate.tscn` for those (section 6).
@@ -62,7 +62,7 @@ Reviewing happens in batches, not PR by PR.
 
 - **Always run Godot headless** (`--headless`). Never open a visible or focus-stealing window, because players and maintainers are often playing on the same machine.
 - Setup in a fresh cloud box: download `Godot_v4.8-stable_linux.x86_64.zip` from `github.com/godotengine/godot-builds` releases, then run `godot --headless --path . --import` once. Run `--import` again after any checkout that adds a `class_name`, or tests fail with parse errors.
-- The full suite is `bash tests/run_all.sh <path-to-godot>`. It runs every `tests/*_test.tscn` (about 200 suites, 10 or more minutes, 180 s timeout per suite). Run it in the background.
+- The full suite is `bash tests/run_all.sh <path-to-godot>`. It runs every `tests/*_test.tscn` (about 230 suites, 10 or more minutes, 180 s timeout per suite). Run it in the background, or in three shards (`bash tests/run_all.sh <godot> 1/3`, section 12).
 - Build **targeted tests** for your change and run only those. For a failing suite, re-run only that suite while you fix it. Don't re-run a suite that already passed if no file changed.
 - **Wipe stale test state before a full local run** and before judging a failure: Godot's `app_userdata/<project>/` folder (settings, save, hub and arena rating JSON). Leftover state has caused false failures.
 - Script `*.uid` files are committed next to their scripts, so commit the `.uid` of every new `.gd` or shader. `--import` can also leave *untracked* `*.uid` files (for example under `tools/`) that block merges: run `git clean -f -- '*.uid'` (untracked only) before merging locally.
@@ -152,3 +152,18 @@ These are decisions, not suggestions. Don't undo them. Change one only if the ow
 - Prefer steps that can be undone. Ask before anything that can't: changes to production, bulk deletes, anything sent outside the repo.
 - Unsure about a design question that changes the game's direction? Ask the owner once, with a recommendation, and keep working on the recommended option meanwhile.
 - When you learn a rule that a future agent would otherwise have to ask again, add it to this file in your PR.
+
+## 12. Starting a review thread (checklist for a fresh reviewer)
+
+A review thread owns one release: read the PRs, merge them on one integration branch, run the tests, build the zip and notes, hand off, and close.
+
+1. **Setup.** Godot 4.8 as in section 6, then `--import`. Fetch each PR head by name (`git fetch origin pull/N/head:refs/heads/gN`); a stacked PR includes the one under it. Merge in dependency order onto a branch cut from the latest `main`, keeping both sides of a conflict. After a hand-resolved conflict, grep for helpers the other side removed (a lost function once broke every hub test).
+2. **Read the diffs** (several read-only subagents are fine, told not to run Godot while a suite runs). Look for: raid CPU budget loops, heavy effects on Medium, new always-on UI, the loot rules in section 9, missing `.uid` files, and tests that were weakened.
+3. **Test.** Pick the level (section 4). For the full suite, wipe `app_userdata`, then run the three shards in parallel on three machines or threads, each with its own `XDG_DATA_HOME`: `bash tests/run_all.sh <godot> 1/3`, `2/3`, `3/3`. The shard script deals the slow suites out first so the three finish at about the same time. Re-run any failure alone, with a fresh `XDG_DATA_HOME` and a long timeout (about 600 s), before judging it.
+4. **Known flaky suites** (each passed alone on plain code): `c84_loadout_bag`, `garage` and `raid_container_reach` (the last two need 270 to 360 s alone, longer than the 180 s suite timeout), `hud_layering` (about 1 run in 3), `raid_water_shot`, `pilot_cam_refit`, `deploy_test` (safe-zone spawn check, about 1 in 3), `companion_test`, and `director_test` ("rival stripped the wreck", rare). A flake that keeps coming back needs a root-cause PR.
+5. **Merge.** Push the integration branch, open a draft PR with a plain title, mark it ready (`gh api -X POST repos/<owner>/<repo>/pulls/N/ccr/ready_for_review`), and merge with `commit_title` set to the same plain text. Included PRs may not close by themselves (a squash never closes them): check they are in `main`, then close them by hand with a comment.
+6. **Screenshots** (section 7): 8 to 12 off-screen JPEGs at about 960 px, with no pilot callsign, usernames or paths.
+7. **Notes and README.** Notes go in `docs/release-notes/<date>/NOTES.md` with the JPEGs, in player terms: what to review, what's new, what to expect, known issues, tests that ran. Say plainly what was not measured (frame rates on a real graphics card have not been). Update `README.md` as in section 3.
+8. **Zip.** Check out `main`, `--import`, write `data/build_info.json` (`{"commit","date","branch":"main","run":0}`), export with `godot --headless --export-release "Windows Desktop" <dir>/Scrapline.exe`, delete the build info file, then zip `Scrapline.*` as `Scrapline-Windows.zip`. The export filter already leaves out unused pilot piece copies, review folders, READMEs and manifests.
+9. **Hand-off.** A cloud session cannot create or edit GitHub releases (section 5). Put the zip and the notes in the shared project files folder and tell the coordinator the paths, a suggested tag (`scrapline-<date>`), the tests that ran, the flakes, and anything left out. The coordinator has a session with release access publish it. Don't say it is published until that session confirms.
+10. **Record and close.** Save to project memory what a later reviewer would otherwise have to ask again, then close the thread.

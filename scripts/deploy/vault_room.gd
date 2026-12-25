@@ -47,7 +47,7 @@ const WALLS := [
 	[Vector3(-3.10, CEILING, -7.25), Vector3(6.20, 0.70, 6.65)],
 	[Vector3(-3.10, 0.0, -1.28), Vector3(1.32, 4.90, 2.18)],     # front, left and right of the door
 	[Vector3(1.78, 0.0, -1.28), Vector3(1.32, 4.90, 2.18)],
-	[Vector3(-1.78, 3.88, -1.28), Vector3(3.56, 1.05, 2.18)],    # crown
+	[Vector3(-1.78, 4.25, -1.28), Vector3(3.56, 0.68, 2.18)],    # crown: the tallest build is 3.65 m
 	[Vector3(-3.10, SILL, -7.25), Vector3(6.20, 3.6, 0.56)],     # shelves along the back
 	[Vector3(-3.10, SILL, -7.0), Vector3(0.36, 3.6, 5.70)],      # deposit boxes left and right
 	[Vector3(2.74, SILL, -7.0), Vector3(0.36, 3.6, 5.70)],

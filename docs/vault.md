@@ -28,4 +28,4 @@ All in `data/loot/vault_works.json`: section `vault_works` (chances, tries, lock
 | Source of all of them | `tools/blender/build_vault.py` |
 | Test and pictures | `tests/vault_room_test.tscn`, `tests/visual/vault_shots.tscn` |
 
-If one of the models is missing, the raid keeps the old vault that does not open. If you replace `vault_lock.glb`, run `build_vault.py split` again. The door may not swing wider than about 97 degrees: a hazard post stands beyond that.
+If one of the models is missing, the raid keeps the old vault that does not open. If you replace `vault_lock.glb`, run `build_vault.py split` again. The door may not swing wider than about 97 degrees: a hazard post stands beyond that. The doorway is 3.56 m wide and 3.85 m high for robots; the widest build is 3.3 m and the tallest 3.65 m.

@@ -89,6 +89,7 @@ func _raid(map_seed: int) -> void:
 	check(absf((vault.get_node("Door") as Node3D).rotation.y - VaultRoom.SWING) < 0.01, "the door has swung wide open")
 	check(vault.containers.all(func(c: LootContainer) -> bool: return not c.sealed and c.is_visible_in_tree()), "the containers can be looted")
 	await _drive(vault, robot, true)
+	await _tallest(vault, raid)
 	robot.yaw = vault.global_rotation.y
 	check(robot.loot_interact.call("_nearest_target") == vault.chest, "Interact picks the vault chest in there")
 	check(VaultRoom.slip_for(raid.find_children("*", "LootContainer", true, false)[0]).is_empty(), "no more slips turn up once it is open")
@@ -187,3 +188,31 @@ func _drive(vault: VaultRoom, robot: PlayerRobot, open: bool) -> void:
 		check(at.z < -2.4 and at.y > 0.3, "the robot drives up the ramp and into the vault (%.1f m in, floor %.2f m)" % [-at.z, at.y])
 	else:
 		check(at.z > 0.8, "the shut door stops the robot (%.1f m in front)" % at.z)
+
+
+## The tallest build there is, with the real controls: in through the doorway and out again.
+func _tallest(vault: VaultRoom, raid: DeployWorld) -> void:
+	var home := raid.player.global_position
+	raid.player.global_position = vault.to_global(Vector3(0, 0.3, 40.0))
+	raid.player.controls_enabled = false
+	var loadout := GameState.active_loadout()
+	loadout["legs"] = "walker_legs"
+	loadout["chassis"] = "iron_choir"
+	var giant := PlayerRobot.new()
+	giant.setup(loadout, "player", false)
+	raid.add_child(giant)
+	giant.global_position = vault.to_global(Vector3(0, 0.2, 6.0))
+	giant.yaw = vault.global_rotation.y
+	giant.rotation.y = giant.yaw
+	var spots: Array[Vector3] = []
+	for action: String in ["move_forward", "move_back"]:
+		Input.action_press(action)
+		for i in 420:
+			await get_tree().physics_frame
+		Input.action_release(action)
+		spots.append(vault.to_local(giant.global_position))
+	check(spots[0].z < -2.4 and spots[0].y > 0.3, "the tallest build drives in too (%.1f m in)" % -spots[0].z)
+	check(spots[1].z > 3.0, "and backs out again")
+	giant.free()
+	raid.player.global_position = home
+	raid.player.controls_enabled = true

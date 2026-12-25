@@ -26,6 +26,7 @@ var hub: Hub
 var crowd: PlazaCrowd
 var rng := RandomNumberGenerator.new()
 var reactions: Array[Reaction] = []
+var _pad_w := 0.0      # how far the fan has raised the autograph pad
 ## Reactions started this session, by kind (tests and tuning).
 var counts: Dictionary = {}
 var fan: Node3D                  # autograph seeker, or null
@@ -229,23 +230,26 @@ func _pose(re: Reaction, delta: float) -> void:
 	match re.kind:
 		"wave":
 			if wave_arm:
-				wave_arm.rotation.x = lerpf(wave_arm.rotation.x, -2.6, k)
+				wave_arm.rotation.x = lerpf(wave_arm.rotation.x, 2.6, k)
 				wave_arm.rotation.z = sin(t) * 0.35 * (-1.0 if wave_arm == arm_l else 1.0)
 		"point":
 			if wave_arm:
-				wave_arm.rotation.x = lerpf(wave_arm.rotation.x, -1.55, k)
+				wave_arm.rotation.x = lerpf(wave_arm.rotation.x, 1.25, k)
 				wave_arm.rotation.z = 0.0
 		"cheer":
 			for a in [arm_l, arm_r]:
 				if a and not (re.carry and a == arm_r):
-					(a as Node3D).rotation.x = lerpf((a as Node3D).rotation.x, -2.85 + sin(t) * 0.25, k)
+					(a as Node3D).rotation.x = lerpf((a as Node3D).rotation.x, 2.7 + sin(t) * 0.25, k)
 			re.node.position.y = absf(sin(t * 0.5)) * 0.09
 		"whisper":
 			if torso:
 				torso.rotation.x = lerpf(torso.rotation.x, 0.18, k)
 			if arm_r:
-				arm_r.rotation.x = lerpf(arm_r.rotation.x, -2.1, k)   # hand up by the mouth
-				arm_r.rotation.z = 0.5
+				arm_r.rotation.x = lerpf(arm_r.rotation.x, 0.75, k)   # hand up by the mouth
+				var elbow := re.parts.get("elbow_r") as Node3D
+				if elbow:
+					elbow.rotation.x = lerpf(elbow.rotation.x, 2.45, k)
+					elbow.rotation.z = -0.3 * k
 
 
 func _unpose(re: Reaction) -> void:
@@ -253,6 +257,9 @@ func _unpose(re: Reaction) -> void:
 		var a := re.parts.get(key) as Node3D
 		if a:
 			a.rotation.z = 0.0
+	var elbow := re.parts.get("elbow_r") as Node3D
+	if elbow:
+		elbow.rotation.z = 0.0
 	var torso := re.parts.get("torso") as Node3D
 	if torso:
 		torso.rotation.x = 0.0
@@ -320,17 +327,25 @@ func _hold_pad(on: bool) -> void:
 		if old:
 			old.queue_free()
 		fan.remove_meta("pad_arm")
+		fan.remove_meta("pad_elbow")
+		if w:
+			NpcPilot.set_grip(w.parts, "l" if w.carry != "" else "r", 0.0)
 		return
 	var parts: Dictionary = w.parts if w else {}
-	var arm := parts.get("arm_l" if (w and w.carry != "") else "arm_r") as Node3D
-	if arm == null:
+	var side := "_l" if (w and w.carry != "") else "_r"
+	var elbow := parts.get("elbow" + side) as Node3D
+	if elbow == null:
 		return
-	fan.set_meta("pad_arm", arm)
+	fan.set_meta("pad_arm", parts["arm" + side])
+	fan.set_meta("pad_elbow", elbow)
+	_pad_w = 0.0
 	var pad := Node3D.new()
 	pad.name = "AutographPad"
-	pad.position = Vector3(0, -0.66, -0.06)
+	# Lies on the open hand once the forearm points forward.
+	pad.position = Vector3(0, -PilotModel.HAND_REACH - 0.06, -0.05)
 	pad.rotation.x = -1.3
-	arm.add_child(pad)
+	elbow.add_child(pad)
+	NpcPilot.set_grip(parts, side.right(1), 1.0)
 	var paper := RobotBuilder.add_box(pad, Vector3(0.14, 0.012, 0.19), Vector3.ZERO, Color(0.95, 0.93, 0.86))
 	paper.material_override = CasinoArt.plastic(Color(0.95, 0.93, 0.86), 0.8)
 	CasinoArt.bbox(pad, Vector3(0.15, 0.008, 0.2), Vector3(0, -0.01, 0), CasinoArt.wood(Color(0.42, 0.26, 0.12), false), 0.003)
@@ -407,7 +422,11 @@ func _update_fan(delta: float) -> void:
 			# Hold the pad out toward the pilot.
 			var arm := (fan.get_meta("pad_arm") if fan.has_meta("pad_arm") else null) as Node3D
 			if arm:
-				arm.rotation.x = lerpf(arm.rotation.x, -1.3, clampf(10.0 * delta, 0.0, 1.0))
+				# The crowd re-poses the arm every frame, so blend by our own weight.
+				_pad_w = minf(1.0, _pad_w + 4.0 * delta)
+				arm.rotation.x = lerpf(arm.rotation.x, 0.5, _pad_w)
+				var elbow := fan.get_meta("pad_elbow") as Node3D
+				elbow.rotation.x = lerpf(elbow.rotation.x, PI / 2.0 - 0.5, _pad_w)
 			if _fan_t <= 0.0 or d > AUTOGRAPH_GIVE_UP:
 				_give_up()
 

@@ -1396,7 +1396,9 @@ func _update_announcer(delta: float) -> void:
 	# turns slowly to work each side of the crowd, mic arm up
 	announcer.rotation.y = sin(_t * 0.35) * 1.4
 	if announcer_parts.has("arm_r"):
-		(announcer_parts["arm_r"] as Node3D).rotation.x = 1.9 + sin(_t * 3.0) * 0.1
+		# Mic to the mouth with the right hand, the left works the crowd.
+		(announcer_parts["arm_r"] as Node3D).rotation.x = 0.7 + sin(_t * 3.0) * 0.04
+		(announcer_parts["elbow_r"] as Node3D).rotation = Vector3(1.75 + sin(_t * 3.0) * 0.05, 0, -0.35)
 		(announcer_parts["arm_l"] as Node3D).rotation.x = 0.4 + absf(sin(_t * 1.3)) * 1.6
 	_announcer_timer -= delta
 	if _announcer_timer <= 0.0:
@@ -2060,10 +2062,15 @@ func _build_announcer() -> void:
 	var torso: Node3D = announcer_parts.get("torso")
 	if torso:
 		RobotBuilder.add_box(torso, Vector3(0.16, 0.06, 0.04), Vector3(0, 0.55, -0.16), HubUI.ACCENT, true)
-	var arm: Node3D = announcer_parts.get("arm_r")
-	if arm:
-		RobotBuilder.add_cylinder(arm, 0.02, 0.18, Vector3(0, -0.62, -0.05), Vector3.ZERO, Color(0.1, 0.1, 0.1))
-		RobotBuilder.add_sphere(arm, 0.045, Vector3(0, -0.52, -0.05), Color(0.6, 0.6, 0.65))
+	var elbow: Node3D = announcer_parts.get("elbow_r")
+	if elbow:
+		var mic := Node3D.new()
+		mic.name = "Mic"
+		mic.position = Vector3(0, -PilotModel.HAND_REACH - 0.02, -0.03)
+		mic.rotation.x = -PI / 2.0   # stands up out of a level fist
+		elbow.add_child(mic)
+		RobotBuilder.add_cylinder(mic, 0.02, 0.18, Vector3(0, 0.02, 0), Vector3.ZERO, Color(0.1, 0.1, 0.1))
+		RobotBuilder.add_sphere(mic, 0.045, Vector3(0, 0.12, 0), Color(0.6, 0.6, 0.65))
 
 
 func _build_lights() -> void:

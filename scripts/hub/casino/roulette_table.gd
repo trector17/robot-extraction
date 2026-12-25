@@ -56,7 +56,7 @@ const WOOD := Color(0.3, 0.15, 0.06)
 const PLAYER_RING := Color(0.3, 0.95, 1.0)
 
 const NPC_NAMES: Array[String] = ["Vex", "Dot Mallory", "Grease"]
-const NPC_SEATS: Array[Vector3] = [Vector3(-0.95, 0, 1.5), Vector3(1.85, 0, 1.5), Vector3(3.0, 0, -0.1)]
+const NPC_SEATS: Array[Vector3] = [Vector3(-0.95, 0, 1.73), Vector3(1.85, 0, 1.73), Vector3(3.0, 0, -0.1)]
 const NPC_ROTS: Array[float] = [0.15, -0.2, PI / 2]
 const NPC_OFFSETS: Array[Vector3] = [Vector3(-0.055, 0, -0.085), Vector3(0.055, 0, -0.085), Vector3(0.0, 0, 0.095)]
 
@@ -448,12 +448,16 @@ func _build_people() -> void:
 	croupier.position = Vector3(-0.95, 0, -1.55)
 	croupier.rotation.y = PI
 	add_child(croupier)
-	_croupier_parts = PilotModel.build(croupier, {"body": 1, "skin": Color(0.62, 0.45, 0.32), "jacket": Color(0.08, 0.08, 0.1), "pants": Color(0.06, 0.06, 0.08), "headset": 0, "visor": GOLD})
+	_croupier_parts = PilotModel.build(croupier, {"body": 1, "skin": Color(0.62, 0.45, 0.32), "jacket": Color(0.08, 0.08, 0.1), "pants": Color(0.06, 0.06, 0.08), "headset": 0, "visor": GOLD, "accent": Color(0.6, 0.06, 0.1)})
 	# Bow tie and rake.
-	RobotBuilder.add_box(croupier, Vector3(0.12, 0.05, 0.03), Vector3(0, 1.45, -0.14), Color(0.8, 0.1, 0.15))
-	var arm_r := _croupier_parts["arm_r"] as Node3D
-	RobotBuilder.add_box(arm_r, Vector3(0.015, 0.015, 0.75), Vector3(0, -0.63, -0.37), Color(0.35, 0.2, 0.08))
-	RobotBuilder.add_box(arm_r, Vector3(0.16, 0.03, 0.015), Vector3(0, -0.63, -0.75), Color(0.35, 0.2, 0.08))
+	RobotBuilder.add_box(croupier, Vector3(0.12, 0.05, 0.03), Vector3(0, 1.45, -0.16), Color(0.8, 0.1, 0.15))
+	var rake := Node3D.new()
+	rake.name = "Rake"
+	rake.position = Vector3(0, -PilotModel.HAND_REACH, -0.02)
+	rake.rotation.x = -0.86   # level while the arm rests on the rail
+	(_croupier_parts["elbow_r"] as Node3D).add_child(rake)
+	RobotBuilder.add_box(rake, Vector3(0.015, 0.015, 0.75), Vector3(0, 0, -0.3), Color(0.35, 0.2, 0.08))
+	RobotBuilder.add_box(rake, Vector3(0.16, 0.03, 0.015), Vector3(0, 0, -0.68), Color(0.35, 0.2, 0.08))
 	for i in NPC_SEATS.size():
 		var root := Node3D.new()
 		root.position = NPC_SEATS[i]
@@ -461,10 +465,14 @@ func _build_people() -> void:
 		add_child(root)
 		var look := PilotModel.random_look(7310 + i * 13)
 		var parts := PilotModel.build(root, look)
+		if i < 2:   # the third stands at the end of the table
+			PilotModel.sit(parts, 0.72)
+		for side in ["elbow_l", "elbow_r"]:
+			(parts[side] as Node3D).rotation.x = 0.8
 		npcs.append(root)
 		_npc_parts.append(parts)
-		var jc: Color = look.get("jacket", Color.WHITE)
-		_npc_colors.append(Color.from_hsv(jc.h, 0.75, 1.0))
+		# Chip colours stay far apart: work jackets are too alike to tell bets by.
+		_npc_colors.append(Color.from_hsv(fposmod(0.08 + i * 0.29, 1.0), 0.75, 1.0))
 
 
 # ================================================================== logic

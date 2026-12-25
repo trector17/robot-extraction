@@ -68,7 +68,9 @@ func build(p_hub: Hub) -> HubInteractable:
 	clerk.position = CLERK_HOME
 	clerk.rotation.y = PI / 2
 	add_child(clerk)
-	clerk_parts = PilotModel.build(clerk, PilotModel.random_look(300))
+	var look := PilotModel.random_look(300)
+	look["figure"] = "pip"   # their own model; a dressed pilot is the fallback
+	clerk_parts = PilotModel.build(clerk, look)
 	refresh()
 	return it
 

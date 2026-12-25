@@ -18,30 +18,39 @@ func _ready() -> void:
 	add_child(crowd)
 	crowd.set_process(false)
 	crowd.spawn(4, [Vector3(8, 0, 0)])
-	var w := crowd.walkers[0]
-	var face := w.parts["head"].get_node("Face") as MeshInstance3D
-	var other_face := crowd.walkers[1].parts["head"].get_node("Face") as MeshInstance3D
+	# The primitive figure behind `stock` looks (the player's stand-ins and the
+	# fallback); hub characters wear NpcPilot, see npc_pilot_test.
+	var old: Array[Dictionary] = []
+	for i in 2:
+		var fig := Node3D.new()
+		add_child(fig)
+		var look := PilotModel.random_look(4100 + i)
+		look["stock"] = true
+		old.append(PilotModel.build(fig, look))
+	var face := old[0]["head"].get_node("Face") as MeshInstance3D
+	var other_face := old[1]["head"].get_node("Face") as MeshInstance3D
 	check(face.mesh == other_face.mesh and face.mesh.get_surface_count() == 1, "all pilots share the shaped facial geometry")
 	check(face.material_override != PilotModel._mat(face.material_override.albedo_color), "the face material never edits the shared skin material")
 	check(face.mesh.get_faces().size() <= 600 * 3 and face.get_aabb().position.z < -0.15, "the low-poly face includes a projected nose")
-	var left := w.parts["elbow_l"] as Node3D
-	var right := w.parts["elbow_r"] as Node3D
+	var left := old[0]["elbow_l"] as Node3D
+	var right := old[0]["elbow_r"] as Node3D
 	var cuff := left.get_node("CommCuff") as MeshInstance3D
-	var other := crowd.walkers[1].parts["elbow_l"].get_node("CommCuff") as MeshInstance3D
+	var other := old[1]["elbow_l"].get_node("CommCuff") as MeshInstance3D
 	check(cuff.mesh == other.mesh and cuff.mesh.get_surface_count() == 1, "cuffs share one single-surface mesh")
 	# Pilot materials are shared per colour (lag work), so the cuff's finish is its own cached
 	# material and must never be the shared plain one every white part uses.
 	check(cuff.material_override != PilotModel._mat(Color.WHITE) and cuff.material_override == other.material_override, "the cuff finish is one cached material, not the shared plain white")
-	check(left.get_parent() == w.parts["arm_l"] and right.get_parent() == w.parts["arm_r"], "forearms pivot under the shoulders")
-	PilotModel.animate(w.parts, PI * 0.5 / PilotModel.WALK_RATE, 1.0)
+	check(left.get_parent() == old[0]["arm_l"] and right.get_parent() == old[0]["arm_r"], "forearms pivot under the shoulders")
+	PilotModel.animate(old[0], PI * 0.5 / PilotModel.WALK_RATE, 1.0)
 	var center := cuff.get_aabb().get_center()
 	var start := cuff.to_global(center)
 	check(left.rotation.x < right.rotation.x and left.rotation.x > 0.0, "forward arm folds while trailing arm opens")
-	PilotModel.animate(w.parts, PI * 1.5 / PilotModel.WALK_RATE, 1.0)
+	PilotModel.animate(old[0], PI * 1.5 / PilotModel.WALK_RATE, 1.0)
 	check(left.rotation.x > right.rotation.x and cuff.to_global(center).distance_to(start) > 0.25, "gear follows the alternating swing")
-	PilotModel.animate(w.parts, 0.0, 0.0)
+	PilotModel.animate(old[0], 0.0, 0.0)
 	check(absf(left.rotation.x - PilotModel.ELBOW_REST) < 0.03 and is_equal_approx(left.rotation.x, right.rotation.x), "arms relax at rest")
 
+	var w := crowd.walkers[0]
 	for i in [1, 3]:
 		var carrier := crowd.walkers[i]
 		var holder := carrier.parts["elbow_r"].get_node("Carry") as Node3D
@@ -49,7 +58,7 @@ func _ready() -> void:
 		for frame in 24:
 			carrier.anim_t = TAU * frame / 24.0 / PilotModel.WALK_RATE
 			crowd._pose_walker(carrier, 1.0)
-			level = level and holder.global_basis.y.is_equal_approx(Vector3.UP)
+			level = level and holder.global_basis.y.normalized().is_equal_approx(Vector3.UP)
 		check(level and holder.global_position.y > 1.0, "%s stays level throughout a stride" % carrier.carry)
 
 	w.pause = 0.0

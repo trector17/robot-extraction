@@ -22,13 +22,36 @@ static func attached(g, id: String, rig: Dictionary) -> void:
 			var stub := Vector3(-2.741, 0.81, -0.75 if i == 0 else 0.112)
 			var target := filter * Vector3(-1.84, 1.014 if i == 0 else 2.261, -0.15)
 			var turn := Vector3(stub.x, target.y, stub.z)
-			Wear.pipe(g, stub, turn, 0.117, ORE)
-			Wear.pipe(g, turn, target, 0.117, PLATE)
-			Wear.pipe(g, turn - Vector3.UP * 0.036, turn + Vector3.UP * 0.049, 0.163, EDGE)
-			Wear.pipe(g, target.lerp(turn, 0.245), target.lerp(turn, 0.465), 0.161, ORE)
+			# A bent pipe joins the old mains to each inlet, with a dark
+			# gasket and a pair of pale bolted flanges at the machine.
+			var along := turn.direction_to(target)
+			var bend := 0.161 if i == 0 else 0.246
+			var start := turn - Vector3.UP * bend
+			var end := turn + along * bend
+			var pipe_color := Color("9b7954") if i == 0 else Color("859183")
+			g.use("paint")
+			Wear.pipe(g, stub, start, 0.121, pipe_color)
+			var prev := start
+			for j in 4:
+				var p := start.bezier_interpolate(start.lerp(turn, 0.55), end.lerp(turn, 0.55), end, (j + 1) * 0.25)
+				var cover := prev.direction_to(p) * 0.031
+				Wear.pipe(g, prev - cover, p + cover, 0.123, pipe_color)
+				prev = p
+			Wear.pipe(g, end, target, 0.121, pipe_color)
+			var joint := end.lerp(target, 0.43)
+			var arm := along.cross(Vector3.UP)
+			Wear.pipe(g, joint - along * 0.057, joint + along * 0.057, 0.194, INK, 12)
+			for s in [-1.0, 1.0]:
+				var hub: Vector3 = joint + along * (s * 0.061)
+				Wear.pipe(g, hub - along * 0.04, hub + along * 0.04, 0.219, Color("b88c56") if s < 0 else LIME, 12)
+			for j in 6:
+				var bolt := joint + arm.rotated(along, j * TAU / 6.0) * 0.174
+				Wear.pipe(g, bolt - along * 0.14, bolt + along * 0.129, 0.033, ORE, 6)
 		for y in [1.201, 1.911]:
-			Wear.pipe(g, Vector3(-2.741, y, 0.112), filter * Vector3(-1.84, y, -0.15), 0.045, INK, 6)
-			Wear.pipe(g, Vector3(-2.741, y - 0.06, 0.112), Vector3(-2.741, y + 0.06, 0.112), 0.149, PLATE)
+			var p := Vector3(-2.741, y, 0.112)
+			Wear.pipe(g, p, filter * Vector3(-1.84, y, -0.15), 0.045, EDGE, 6)
+			Wear.pipe(g, p - Vector3.UP * 0.065, p + Vector3.UP * 0.065, 0.159, ORE)
+			Wear.pipe(g, p - Vector3.UP * 0.033, p + Vector3.UP * 0.033, 0.169, Color("e2c18b"))
 	elif id == "redline_row":
 		# A disused barrier. Only the enclosed cable between these two
 		# terminals goes under the old lane. No active gate signal.
@@ -304,24 +327,35 @@ static func _gauge(g) -> void:
 	var clay := Color("ae8860")
 	var scale := Color("b1a57b")
 	var gasket := Color("272621")
+	var ivory := Color("f2e5bb")
+	var bronze := Color("bd874f")
 	g.use("steel")
 	Plate._box(g, stem, Vector3(0, 0.045, 0), Vector3(0.304, 0.114, 0.51), PLATE)
-	Plate._box(g, stem, Vector3(0, 0.679, 0), Vector3(0.152, 1.195, 0.124), ORE)
-	Plate._box(g, stem, Vector3(0, 1.09, 0.094), Vector3(0.414, 1.522, 0.154), PLATE)
-	Plate._box(g, stem, Vector3(0, 1.85, 0.135), Vector3(0.476, 0.086, 0.351), ORE)
-	Plate._paint(g, stem, Vector3(0.089, 1.088, 0.174), 0.162, 1.291, scale)
-	Plate._paint(g, stem, Vector3(-0.085, 1.088, 0.174), 0.149, 1.294, gasket)
-	for i in 13:
-		var width := 0.136 if i % 3 == 0 else 0.075
-		Plate._paint(g, stem, Vector3(0.014 + width * 0.5, 0.49 + 0.099 * i, 0.181), width, 0.041, INK if i < 10 else ORE)
-	for y in [0.405, 1.781]:
-		Plate._box(g, stem, Vector3(0, y, 0.199), Vector3(0.429, 0.083, 0.079), EDGE)
-		for x in [-0.143, 0.14]:
-			Plate._bolt(g, stem, Vector3(x, y, 0.241), 0.032)
-	var tap := stem.origin + Vector3(-0.085, 0.417, 0.202)
-	Wear.pipe(g, tap, tap + Vector3.UP * 1.341, 0.047, Color("515f55"))
-	Wear.pipe(g, tap, tap + Vector3.UP * 0.583, 0.055, clay)
-	Wear.pipe(g, tap + Vector3.UP * 0.528, tap + Vector3.UP * 0.604, 0.071, ORE)
+	Plate._box(g, stem, Vector3(0, 1.02, 0), Vector3(0.207, 1.916, 0.124), ORE)
+	Plate._box(g, stem, Vector3(0, 1.281, 0.094), Vector3(0.474, 1.975, 0.154), PLATE)
+	Plate._box(g, stem, Vector3(0, 2.257, 0.134), Vector3(0.49, 0.097, 0.367), ORE)
+	# Pale enamel against a dark backing. The float and marker touch the
+	# same graduation, visible even when the inspection light is off.
+	g.use("paint")
+	Plate._paint(g, stem, Vector3(0.082, 1.27, 0.176), 0.263, 1.726, ivory)
+	Plate._paint(g, stem, Vector3(-0.133, 1.27, 0.176), 0.165, 1.726, gasket)
+	for i in 11:
+		var width := 0.223 if i % 2 == 0 else 0.123
+		Plate._paint(g, stem, Vector3(0.202 - width * 0.5, 0.471 + 0.16 * i, 0.183),
+			width, 0.063 if i % 2 == 0 else 0.039, INK if i < 9 else ORE)
+	for y in [0.363, 2.176]:
+		Plate._box(g, stem, Vector3(0, y, 0.207), Vector3(0.483, 0.112, 0.102), bronze)
+		for x in [-0.173, 0.173]:
+			Plate._bolt(g, stem, Vector3(x, y, 0.258), 0.037)
+	var tap := stem.origin + Vector3(-0.133, 0.393, 0.236)
+	Wear.pipe(g, tap, tap + Vector3.UP * 1.76, 0.053, Color("799287"))
+	Wear.pipe(g, tap, tap + Vector3.UP * 0.874, 0.064, Color("d99644"))
+	Wear.pipe(g, tap + Vector3.UP * 0.819, tap + Vector3.UP * 0.928, 0.076, ivory)
+	Plate._box(g, stem, Vector3(-0.053, 1.271, 0.292), Vector3(0.234, 0.077, 0.027), Color("b74922"))
+	for x in [-0.117, 0.117]:
+		var p := stem.origin + Vector3(x, 0.095, 0.186)
+		Wear.pipe(g, p, p + Vector3.UP * 0.051, 0.033, bronze, 6)
+	g.use("steel")
 	# Short iron bleed on the side of the numbered hatch, above the old
 	# grate. The drip line crosses the lip and breaks up at the slots.
 	var neck := Vector3(-3.011, 0.168, 1.664)

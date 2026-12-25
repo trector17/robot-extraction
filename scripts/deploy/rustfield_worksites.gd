@@ -11,27 +11,14 @@ const RUST := Color("86472a")
 const DUST := Color("a4825d")
 const STONE := Color("766653")
 const AMBER := Color("aa7734")
+const SHOE := Vector3(0.56, 0.29, 2.027)
 
 
 static func attached(g, id: String, rig: Dictionary) -> void:
 	if id in ["rust_town", "pike_street", "redline_row"]:
 		Depot.attached(g, id, rig)
 	elif id == "scrap_hills":
-		# The 6 degree clocking of the drum also sets the fairlead exit.
-		var first: Vector3 = rig.scrap_winch[0] * Vector3(0.87, 0.92, 0.51)
-		var guide: Vector3 = rig.scrap_winch[0] * Vector3(0.87, 0.874, 1.21)
-		var shoe := Vector3(1.05, 0.217, 2.005)
-		var exit := Vector3(1.341, 0.771, 1.153)
-		var bend := Vector3(1.309, 0.294, 1.41)
-		g.use("rubber")
-		Wear.pipe(g, first, guide, 0.046, METAL)
-		var prev := guide
-		for i in 7:
-			var p := guide.bezier_interpolate(exit, bend, shoe, (i + 1) / 7.0)
-			Wear.pipe(g, prev, p, 0.046, METAL, 7)
-			if i == 2 or i == 6:
-				Wear.pipe(g, prev, p, 0.067, RUST if i == 6 else INK)
-			prev = p
+		_winch(g, rig.scrap_winch[0])
 	elif id == "old_foundry":
 		# Skid end flange into the low return, clear of the tug's wheels.
 		var flange: Vector3 = rig.pipe_skid[0] * Vector3(-1.735, 0.655, 0.201)
@@ -241,16 +228,64 @@ static func _loading_bed(g, site: Dictionary, rig: Dictionary, info: Dictionary,
 		_anchor(g)
 
 
+# Run the rope out through the actual roller. Shared rings twist along the
+# lead so the strands survive the bend without a row of disconnected caps.
+static func _winch(g, rig: Transform3D) -> void:
+	var first := rig * Vector3(0.87, 0.92, 0.51)
+	var guide := rig * Vector3(0.87, 0.874, 1.21)
+	var exit := rig * Vector3(0.87, 0.874, 1.79)
+	var bend := Vector3(0.87, 0.404, 1.831)
+	# The dirty jacket stays matte under the inspection light.
+	g.use("rubber")
+	Wear.pipe(g, first, guide, 0.059, LIP, 10)
+	var previous := PackedVector3Array()
+	for i in 19:
+		var t := i / 18.0
+		var center := guide.bezier_interpolate(exit, bend, SHOE, t)
+		var along := guide.bezier_derivative(exit, bend, SHOE, t).normalized()
+		var side := Vector3.UP.cross(along).normalized()
+		var top := along.cross(side)
+		var row := PackedVector3Array()
+		for k in 12:
+			var angle := k * TAU / 12.0 + i * 0.283
+			var radius := 0.072 if k % 2 else 0.062
+			row.append(center + (side * cos(angle) + top * sin(angle)) * radius)
+		if i:
+			for k in 12:
+				var next := (k + 1) % 12
+				var strand := Color("baad96") if k % 2 else Color("786752")
+				Plate._sheet(g, previous[k], row[k], row[next], previous[next], strand)
+		previous = row
+	# Rolled ferrules seat against the guide and the eye on the pin.
+	g.use("paint")
+	for t in [0.063, 0.842]:
+		var p := guide.bezier_interpolate(exit, bend, SHOE, t)
+		var axis := guide.bezier_derivative(exit, bend, SHOE, t).normalized()
+		Wear.pipe(g, p - axis * 0.092, p + axis * 0.103, 0.109, RUST, 10)
+		Wear.pipe(g, p - axis * 0.057, p + axis * 0.061, 0.118, Color("be8641"), 10)
+		Wear.pipe(g, p + axis * 0.052, p + axis * 0.076, 0.122, Color("c7b498"), 10)
+	Wear.pipe(g, SHOE - Vector3.RIGHT * 0.103, SHOE + Vector3.RIGHT * 0.103, 0.141, METAL, 10)
+
+
 static func _anchor(g) -> void:
-	# Grounded shoe where the cable is parked while the winch is idle.
-	var shoe := Vector3(1.05, 0.217, 2.005)
-	Wear.box(g.use("steel"), shoe + Vector3.DOWN * 0.179, Vector3(0.57, 0.093, 0.597), INK)
+	# Splayed cheeks keep the shackle and rusted pivot visible between
+	# the rails even when the drum and its cable have been removed.
+	var foot := SHOE - Vector3.UP * 0.247
+	Wear.box(g.use("steel"), foot, Vector3(0.784, 0.103, 0.693), INK)
+	g.use("paint")
+	Wear.box(g, foot + Vector3.UP * 0.049, Vector3(0.749, 0.031, 0.661), RUST)
 	for s in [-1.0, 1.0]:
-		Wear.box(g, shoe + Vector3(0.182 * s, -0.037, 0), Vector3(0.093, 0.249, 0.287), RUST)
-		for z in [-0.208, 0.208]:
-			var a := shoe + Vector3(0.168 * s, -0.148, z)
-			Wear.pipe(g, a, a + Vector3.UP * 0.052, 0.056, METAL, 6)
-	Wear.pipe(g, shoe - Vector3.RIGHT * 0.279, shoe + Vector3.RIGHT * 0.279, 0.072, LIP)
+		var eye: Vector3 = SHOE + Vector3.RIGHT * (s * 0.179)
+		Wear.pipe(g, eye - Vector3.RIGHT * 0.056, eye + Vector3.RIGHT * 0.056, 0.154, AMBER, 10)
+		Wear.box(g, eye - Vector3.UP * 0.094, Vector3(0.108, 0.21, 0.306), AMBER)
+		Wear.box(g, eye - Vector3.UP * 0.166, Vector3(0.153, 0.091, 0.412), RUST)
+		for z in [-0.236, 0.228]:
+			var a := foot + Vector3(0.281 * s, 0.054, z)
+			Wear.pipe(g, a, a + Vector3.UP * 0.069, 0.06, LIP, 6)
+		Wear.pipe(g, eye + Vector3.RIGHT * (0.05 * s), eye + Vector3.RIGHT * (0.095 * s), 0.102, INK, 10)
+		var x: float = 0.183 * s + foot.x
+		g.quad(x - 0.069, 2.261, x + 0.069, 2.331, 0.112, DUST)
+	Wear.pipe(g, SHOE - Vector3.RIGHT * 0.31, SHOE + Vector3.RIGHT * 0.31, 0.077, Color("baa278"), 8)
 	# Deposits at the shoulders churned up by the dragged skids.
 	g.use("dirt")
 	for i in 3:

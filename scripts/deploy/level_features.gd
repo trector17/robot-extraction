@@ -501,8 +501,14 @@ static func _hangar(g, hd: Dictionary) -> void:
 		g.vbox(Transform3D(bs, bt * Vector3(sg * (fw * 0.5 - 1.02), floor_y + 1.2, 0)), Vector3(0.04, 0.6, fd - 2.4), Color(0.85, 0.66, 0.12))
 	g.vbox(Transform3D(bs, bt * Vector3(0, floor_y + 1.2, -fd * 0.5 + 1.02)), Vector3(fw - 2.4, 0.6, 0.04), Color(0.85, 0.66, 0.12))
 	# floor markings: parking bays
+	var vault_bay: bool = g.map_id == "rustfield" and nm == "Vault Hangar"
+	var marking_y := 0.002 if vault_bay else 0.02
+	var paint := Color(0.8, 0.78, 0.7)
+	if vault_bay:
+		paint = paint.lerp(dark, 0.44)
 	for k in 5:
-		g.vbox(Transform3D(bs, bt * Vector3(-W * 0.4 + k * W * 0.2, floor_y + 0.02, -D * 0.25)), Vector3(0.2, 0.02, D * 0.4), Color(0.8, 0.78, 0.7))
+		var line := Vector3(-W * 0.4 + k * W * 0.2, floor_y + marking_y, -D * 0.25)
+		g.vbox(Transform3D(bs, bt * line), Vector3(0.2, 0.02, D * 0.4), paint)
 	# pillars on a grid, clear of the ramp lane
 	g.fam = "concrete"
 	var pillars: Array = []
@@ -527,7 +533,10 @@ static func _hangar(g, hd: Dictionary) -> void:
 	for k in 3:
 		g.gbox(Transform3D(bs, bt * Vector3(-W * 0.3 + k * W * 0.3, -0.9, 0)), Vector3(0.4, 0.12, D * 0.7), Color(0.85, 0.95, 1.0))
 	_light(g, bt * Vector3(-W * 0.22, floor_y + wh - 1.2, 0), Color(0.85, 0.92, 1.0), 2.2, maxf(W, D) * 0.55, "HangarLight_%s_a" % nm.replace(" ", ""))
-	_light(g, bt * Vector3(W * 0.22, floor_y + wh - 1.2, 0), Color(1.0, 0.75, 0.45), 1.8, maxf(W, D) * 0.55, "HangarLight_%s_b" % nm.replace(" ", ""))
+	# The Vault's warm ceiling run ends over the hoist rails. Shift its
+	# existing light towards that end, leaving the ramp's cool fill alone.
+	var warm := Vector3(W * 0.22, floor_y + wh - 1.2, -D * 0.28 if vault_bay else 0.0)
+	_light(g, bt * warm, Color(1.0, 0.75, 0.45), 1.8, maxf(W, D) * 0.55, "HangarLight_%s_b" % nm.replace(" ", ""))
 	# cover / props: crate stacks, a parked carrier frame, fuel drums
 	var props: Array = [Vector2(-W * 0.32, D * 0.3), Vector2(W * 0.3, -D * 0.3), Vector2(-W * 0.1, -D * 0.34), Vector2(W * 0.36, D * 0.28)]
 	for i in props.size():
@@ -550,7 +559,6 @@ static func _hangar(g, hd: Dictionary) -> void:
 	var ra: Vector3 = bt * Vector3(0, floor_y, fd * 0.5 - 1.0)
 	var rb: Vector3 = bt * Vector3(0, 0.0, fd * 0.5 + rl)
 	var service_bay: bool = g.map_id == "rustfield" and nm in ["Foundry Undercroft", "Vault Hangar"]
-	var vault_bay := service_bay and nm == "Vault Hangar"
 	_ramp(g, ra, rb, 10.0, concrete.darkened(0.1), false, null, null, Transform3D(), bool(hd.get("stairs", false)), 0, vault_bay)
 	g.fam = "block"
 	for sg in [-1.0, 1.0]:
@@ -1191,6 +1199,8 @@ static func _overpass(g, sp: Dictionary) -> void:
 			s3 += 18.0
 			continue
 		g.sbox(g.xf(pp + Vector3(0, gy + ph * 0.5, 0), rot), Vector3(2.2, ph, 7.0), con.darkened(0.1))
+		if g.map_id == "rustfield":
+			Structures.flyover_pier(g, g.xf(pp + Vector3.UP * gy, rot), ph, con.darkened(0.1))
 		g.geo(pp).box(g.xf(pp + Vector3(0, H - 1.3, 0), rot), Vector3(3.0, 0.6, w - 0.5), con.darkened(0.2), g.map_id == "rustfield")
 		g.mark_rect(pp.x, pp.z, 2.5, 2.5, WorldGen.SOLID)
 		g.obstacle(Vector3(pp.x, 0, pp.z), 2.4)

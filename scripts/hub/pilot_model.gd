@@ -1,7 +1,10 @@
 class_name PilotModel
 extends RefCounted
-## Builds a human pilot (or NPC) from primitives. Used by the player's
-## avatar, the mirror preview, and hub NPCs. Faces -Z. About 1.8 m tall.
+## Builds a human pilot (or NPC). Faces -Z. About 1.8 m tall. Hub characters
+## get the new pilot body (scripts/hub/npc/npc_pilot.gd); the figure made of
+## primitives below is what looks with `stock` set still use (the player's
+## own hidden stand-ins and creator previews, which carry every saved option)
+## and the fallback when the new art is missing. Both return the same joints.
 ## look keys: body (0-2), skin (Color), jacket (Color), pants (Color),
 ## headset (0-3, -1 = none), visor (Color), hair (index into HAIR_STYLES),
 ## hair_color (Color), outfit (OUTFITS), accessory (ACCESSORIES),
@@ -254,6 +257,7 @@ static func nearest_hair_color(c: Color) -> int:
 ## Look built from the player's saved HubState profile.
 static func look_from_profile(p: Dictionary) -> Dictionary:
 	return {
+		"stock": true,   # the player's new body comes from pilot_pieces.gd
 		"body": int(p.get("body", 1)),
 		"skin": HubState.SKIN_TONES[clampi(int(p.get("skin", 0)), 0, HubState.SKIN_TONES.size() - 1)],
 		"jacket": HubState.JACKET_COLORS[clampi(int(p.get("jacket", 0)), 0, HubState.JACKET_COLORS.size() - 1)],
@@ -268,15 +272,34 @@ static func look_from_profile(p: Dictionary) -> Dictionary:
 	}
 
 
+## Workwear for the crowd: dyed cotton and canvas, with a brighter trim.
+const WORK_JACKETS: Array[Color] = [
+	Color("2f4159"), Color("4b5539"), Color("35383d"), Color("9c5228"), Color("a5803a"), Color("5f2a2c"),
+	Color("7c7363"), Color("2f4a40"), Color("50637a"), Color("a2937a"), Color("56402f"), Color("73777b"),
+	Color("b9b1a0"), Color("28505a"), Color("7b3b2c"), Color("3d3a55"),
+]
+const WORK_ACCENTS: Array[Color] = [
+	Color("b8602a"), Color("b9a03a"), Color("b4b2a8"), Color("8f2f28"), Color("34787c"), Color("565a5f"),
+]
+
+
+## One bolt of cloth is never quite the shade of the next.
+static func _worn(c: Color, rng: RandomNumberGenerator) -> Color:
+	return Color.from_hsv(fposmod(c.h + rng.randf_range(-0.015, 0.015), 1.0), clampf(c.s * rng.randf_range(0.85, 1.12), 0.0, 1.0),
+		clampf(c.v * rng.randf_range(0.86, 1.12), 0.0, 1.0))
+
+
 ## Random NPC look, deterministic for a given seed.
 static func random_look(seed_value: int) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	return {
 		"body": rng.randi_range(0, 2),
+		"height": rng.randf_range(0.95, 1.045),
 		"skin": HubState.SKIN_TONES[rng.randi_range(0, HubState.SKIN_TONES.size() - 1)],
-		"jacket": Color.from_hsv(rng.randf(), rng.randf_range(0.3, 0.8), rng.randf_range(0.3, 0.9)),
-		"pants": Color.from_hsv(rng.randf(), 0.2, rng.randf_range(0.1, 0.35)),
+		"jacket": _worn(WORK_JACKETS[rng.randi_range(0, WORK_JACKETS.size() - 1)], rng),
+		"pants": _worn(PANTS_COLORS[rng.randi_range(0, PANTS_COLORS.size() - 1)], rng),
+		"accent": WORK_ACCENTS[rng.randi_range(0, WORK_ACCENTS.size() - 1)],
 		"headset": rng.randi_range(-1, 3) if rng.randf() < 0.6 else -1,
 		"visor": HubState.VISOR_COLORS[rng.randi_range(0, HubState.VISOR_COLORS.size() - 1)],
 		"hair": rng.randi_range(0, HAIR_STYLES.size() - 1),
@@ -290,6 +313,10 @@ static func random_look(seed_value: int) -> Dictionary:
 ## Builds the figure under root. Returns named parts for simple animation:
 ## torso, head and left/right shoulder (arm), elbow, hip (leg) and knee pivots.
 static func build(root: Node3D, look: Dictionary) -> Dictionary:
+	if not look.get("stock", false):
+		var joints := NpcPilot.build(root, look)
+		if not joints.is_empty():
+			return joints
 	var width: float = [0.36, 0.44, 0.54][clampi(int(look.get("body", 1)), 0, 2)]
 	var skin: Color = look.get("skin", Color(0.8, 0.6, 0.45))
 	var jacket: Color = look.get("jacket", Color(0.8, 0.4, 0.1))
@@ -533,6 +560,20 @@ static func animate(parts: Dictionary, t: float, amount: float) -> void:
 		var flex := ELBOW_REST + 0.08 * amount + breath * 3.0
 		(parts["elbow_l"] as Node3D).rotation.x = flex - swing * 0.52
 		(parts["elbow_r"] as Node3D).rotation.x = flex + swing * 0.52
+
+
+## Seats a figure on a stool or chair whose cushion is `seat_h` above the
+## figure's own origin: hips on the cushion, knees over the edge. k goes from
+## 0 (standing) to 1 (seated). Arms and head stay the caller's.
+static func sit(parts: Dictionary, seat_h: float, k: float = 1.0) -> void:
+	var torso := parts.get("torso") as Node3D
+	if torso == null or not parts.has("knee_l"):
+		return
+	var fig := torso.get_parent() as Node3D
+	fig.position.y = (seat_h + 0.086 - 0.886 * fig.scale.y) * k
+	for side in ["l", "r"]:
+		(parts["leg_" + side] as Node3D).rotation.x = (1.25 if side == "l" else 1.2) * k
+		(parts["knee_" + side] as Node3D).rotation.x = (-1.35 if side == "l" else -1.25) * k
 
 
 ## Places a part at its build position plus `offset` (rest kept in meta).

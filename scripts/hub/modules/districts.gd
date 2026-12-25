@@ -880,7 +880,7 @@ func _process(delta: float) -> void:
 		var ph := float(ck["phase"])
 		var arm := parts.get("arm_r") as Node3D
 		if arm:
-			arm.rotation.x = -0.7 + sin(_t * 5.0 + ph) * 0.35
+			arm.rotation.x = 0.55 + sin(_t * 5.0 + ph) * 0.25
 		var head := parts.get("head") as Node3D
 		if head:
 			head.rotation.y = sin(_t * 0.5 + ph) * 0.5

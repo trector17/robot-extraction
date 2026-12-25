@@ -225,11 +225,11 @@ func _process(delta: float) -> void:
 			# Wire waves the paper overhead while shouting a headline.
 			tk["shout"] = shout - delta
 			if arm:
-				arm.rotation.x = lerpf(arm.rotation.x, -2.7 + sin(_t * 8.0) * 0.25, clampf(8.0 * delta, 0.0, 1.0))
+				arm.rotation.x = lerpf(arm.rotation.x, 2.7 + sin(_t * 8.0) * 0.25, clampf(8.0 * delta, 0.0, 1.0))
 			if head:
 				head.rotation.x = -0.15
 		elif arm:
-			arm.rotation.x = lerpf(arm.rotation.x, -0.25 * maxf(0.0, sin(_t * 0.9 + ph)) + sin(_t * 1.7 + ph) * 0.05, clampf(5.0 * delta, 0.0, 1.0))
+			arm.rotation.x = lerpf(arm.rotation.x, 0.25 * maxf(0.0, sin(_t * 0.9 + ph)) + sin(_t * 1.7 + ph) * 0.05, clampf(5.0 * delta, 0.0, 1.0))
 			if head:
 				head.rotation.x = lerpf(head.rotation.x, 0.0, clampf(5.0 * delta, 0.0, 1.0))
 	if _mirror_mat:

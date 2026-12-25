@@ -367,8 +367,8 @@ func _process(delta: float) -> void:
 		"crack":
 			if holder:
 				holder.position = PAD + Vector3(sin(_t * 70.0) * 0.012, 0, cos(_t * 55.0) * 0.01)
-			(clerk_parts["arm_r"] as Node3D).rotation.x = -0.9 + sin(_t * 30.0) * 0.15
-			(clerk_parts["arm_l"] as Node3D).rotation.x = -0.7
+			(clerk_parts["arm_r"] as Node3D).rotation.x = 0.9 + sin(_t * 30.0) * 0.15
+			(clerk_parts["arm_l"] as Node3D).rotation.x = 0.7
 			if _t >= _crack_time():
 				state = "reveal"
 				_t = 0.0

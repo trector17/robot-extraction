@@ -192,7 +192,7 @@ func _dress(node: Node3D, parts: Dictionary, pk: Dictionary, look: Dictionary) -
 		RobotBuilder.add_box(torso, Vector3(0.07, 0.07, 0.015), Vector3(-width * 0.22, 0.42, -0.155), c, true)
 		var arm := parts.get("arm_l") as Node3D
 		if arm:   # red grudge armband
-			RobotBuilder.add_cylinder(arm, 0.075, 0.07, Vector3(0, -0.2, 0), Vector3.ZERO, NEMESIS_COL.darkened(0.2))
+			RobotBuilder.add_cylinder(arm, 0.086, 0.07, Vector3(0.012, -0.2, 0), Vector3.ZERO, NEMESIS_COL.darkened(0.2))
 		for s in e.get("scars", []):
 			_scar(parts, String((s as Dictionary).get("slot", "chassis")), width)
 	else:
@@ -216,7 +216,7 @@ func _scar(parts: Dictionary, slot: String, width: float) -> void:
 			pos = Vector3(0, -0.4, -0.12)
 		"head":
 			host = parts.get("head")
-			pos = Vector3(0.1, 0.24, -0.06)
+			pos = Vector3(0.04, 0.172, -0.128)
 		_:
 			host = parts.get("torso")
 			var n := host.get_child_count() if host else 0
@@ -227,6 +227,8 @@ func _scar(parts: Dictionary, slot: String, width: float) -> void:
 	patch.name = "Scar"
 	patch.position = pos
 	patch.rotation.z = 0.35
+	if slot == "head":
+		patch.scale = Vector3.ONE * 0.6
 	host.add_child(patch)
 	RobotBuilder.add_box(patch, Vector3(0.1, 0.07, 0.018), Vector3.ZERO, Color(0.36, 0.37, 0.39))
 	for k in 4:   # glowing weld seam round the patch

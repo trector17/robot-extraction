@@ -251,12 +251,12 @@ static func _test_talk(t: Node, hub: Hub, m: Node3D) -> void:
 	t.check(not talk.is_talking(), "Esc ends the conversation")
 	await t.frames(50)
 	t.check(not hub.is_focused() and hub.pilot.camera.current and hub.pilot.controls_enabled, "camera returns to the pilot after the talk")
-	var signs_back := true
+	var tagged := 0
 	for tk in m.get("talkers"):
-		for s in tk["signs"]:
-			if not (s as Node3D).visible:
-				signs_back = false
-	t.check(signs_back, "name tags come back after the talk")
+		for l in (tk["node"] as Node3D).find_children("*", "Label3D", true, false):
+			if l.name != "SpeechBubble":
+				tagged += 1
+	t.check(tagged == 0, "no name floats over the plaza folk (%d labels)" % tagged)
 
 	# Second visit: greets by callsign and remembers the record.
 	t.check(PlazaDialogue.visits("Old Sprocket") == 1, "visit is remembered")

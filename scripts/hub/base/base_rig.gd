@@ -62,7 +62,6 @@ var halo: Node3D
 var halo_mat: StandardMaterial3D
 var rod: MeshInstance3D
 var pad_mat: StandardMaterial3D
-var sign: Label3D
 var screen_labels: Array[Label3D] = []
 var screen_mats: Array[StandardMaterial3D] = []
 var overlay_layer: CanvasLayer
@@ -151,7 +150,6 @@ func setup(p_hub: Hub, _room: Node3D) -> void:
 		var l := HubBaseKit.label(self, Vector3(sx, 1.6, -0.24), "", Color(0.6, 1.0, 1.0), 28, 0.003)
 		l.rotation.y = PI   # read from the front (-Z side)
 		screen_labels.append(l)
-	sign = hub.add_sign("LINK RIG", Vector3(0, 3.0, 0.3), HubUI.CYAN, 40, self, true)
 	var it := HubInteractable.make("Sit in the link rig (build and deploy)", func() -> void: hub._enter_rig(), 2.4)
 	add_child(it)
 	_build_overlay()
@@ -233,7 +231,6 @@ func start() -> void:
 	_path.append(STAND_SPOT)
 	state = "walk"
 	_t = 0.0
-	sign.visible = false
 	hub.focus_view(self, _side_view(), "Esc  stand up", _on_focus_exit, 0.9)
 	_set_screens("HANDSHAKE\n...", "PILOT\n" + String(HubState.profile.get("callsign", "")))
 	link_started.emit()
@@ -447,7 +444,6 @@ func _set_screens(left: String, right: String) -> void:
 
 
 func _cleanup() -> void:
-	sign.visible = true
 	if _figure != null and is_instance_valid(_art):
 		_art.call("release_follower", _figure)
 	_figure = null

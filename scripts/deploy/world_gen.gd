@@ -15,6 +15,7 @@ extends RefCounted
 ## Map data comes from data/maps.json. If the map has no "districts" key yet,
 ## the built-in DEFAULT_MAP layout (480 x 480 m Rustfield) is used instead.
 
+const DirtRoad := preload("res://scripts/deploy/dirt_road.gd")
 const Roadside := preload("res://scripts/deploy/rustfield_roadside.gd")
 const Ridges := preload("res://scripts/deploy/rustfield_ridges.gd")
 const Streets := preload("res://scripts/deploy/rustfield_streets.gd")
@@ -142,8 +143,13 @@ class _Geo:
 	var v := PackedVector3Array()
 	var n := PackedVector3Array()
 	var c := PackedColorArray()
+	## Flat frame of boxes and cylinders for surface_family.gdshader: t = metres
+	## along and across the face (along = the long side), e = half its size.
+	## Shapes written straight into v/n/c have none (zeros, see _frame_gap).
+	var t := PackedVector2Array()
+	var e := PackedVector2Array()
 	## Material family the next triangles go into (SurfaceMats.FAMILIES).
-	## v/n/c always hold the current family; the others wait in _store.
+	## v/n/c/t/e always hold the current family; the others wait in _store.
 	var fam := "concrete"
 	var _store := {}
 
@@ -151,14 +157,27 @@ class _Geo:
 	func use(f: String) -> _Geo:
 		if f == fam:
 			return self
-		_store[fam] = [v, n, c]
-		var p: Array = _store.get(f, [PackedVector3Array(), PackedVector3Array(), PackedColorArray()])
+		_store[fam] = [v, n, c, t, e]
+		var p: Array = _store.get(f, [PackedVector3Array(), PackedVector3Array(), PackedColorArray(),
+			PackedVector2Array(), PackedVector2Array()])
 		_store.erase(f)
 		v = p[0]
 		n = p[1]
 		c = p[2]
+		t = p[3]
+		e = p[4]
 		fam = f
 		return self
+
+	## Zero frames for vertices that were added without one.
+	func _frame_gap() -> void:
+		if t.size() != v.size():
+			t.resize(v.size())
+			e.resize(v.size())
+
+	func _frame(a: Vector2, b: Vector2, d: Vector2, half: Vector2) -> void:
+		t.append(a); t.append(b); t.append(d)
+		e.append(half); e.append(half); e.append(half)
 
 	func _tri(a: Vector3, b: Vector3, d: Vector3, nn: Vector3, col: Color) -> void:
 		v.append(a); v.append(b); v.append(d)
@@ -166,6 +185,7 @@ class _Geo:
 		c.append(col); c.append(col); c.append(col)
 
 	func box(xf: Transform3D, size: Vector3, col: Color, bottom: bool = false) -> void:
+		_frame_gap()
 		var h := size * 0.5
 		for i in 6:
 			if i == 3 and not bottom:
@@ -187,9 +207,22 @@ class _Geo:
 				fc = col.darkened(0.03 * float(i % 2))
 			_tri(p0, p2, p1, nn, fc)
 			_tri(p0, p3, p2, nn, fc)
+			var hu := absf((f[1] as Vector3).dot(h))
+			var hv := absf((f[2] as Vector3).dot(h))
+			var half := Vector2(maxf(hu, hv), minf(hu, hv))
+			if hu >= hv:
+				_frame(-half, half, Vector2(hu, -hv), half)
+				_frame(-half, Vector2(-hu, hv), half, half)
+			else:
+				_frame(-half, half, Vector2(-hv, hu), half)
+				_frame(-half, Vector2(hv, -hu), half, half)
 
 	## Prism along local Y, centred on the origin.
 	func cyl(xf: Transform3D, r_bot: float, r_top: float, hgt: float, col: Color, sides: int = 10, caps: bool = true) -> void:
+		_frame_gap()
+		# Along = the axis; across wraps round the barrel (never an edge there).
+		var arc := TAU * maxf(r_bot, r_top) / float(sides)
+		var side_half := Vector2(hgt * 0.5, 1000.0)
 		var y0 := -hgt * 0.5
 		var y1 := hgt * 0.5
 		var slope := (r_bot - r_top) / maxf(hgt, 0.001)
@@ -207,13 +240,19 @@ class _Geo:
 			var sc := col.darkened(0.06 * float(i % 2))
 			_tri(b1, t1, t0, nn, sc)
 			_tri(b1, t0, b0, nn, sc)
+			var s0 := arc * float(i)
+			var s1 := s0 + arc
+			_frame(Vector2(y0, s1), Vector2(y1, s1), Vector2(y1, s0), side_half)
+			_frame(Vector2(y0, s1), Vector2(y1, s0), Vector2(y0, s0), side_half)
 			if caps and r_top > 0.001:
 				var ctr: Vector3 = xf * Vector3(0, y1, 0)
 				_tri(ctr, t0, t1, (xf.basis * Vector3.UP).normalized(), col.lightened(0.05))
+				_frame(Vector2.ZERO, Vector2(d0.x, d0.z) * r_top, Vector2(d1.x, d1.z) * r_top, Vector2(1000, 1000))
 			if caps and r_bot > 0.001:
 				# bottom cap too, so tipped barrels, wheels and pipes aren't hollow
 				var cb: Vector3 = xf * Vector3(0, y0, 0)
 				_tri(cb, b1, b0, (xf.basis * Vector3.DOWN).normalized(), col.darkened(0.08))
+				_frame(Vector2.ZERO, Vector2(d1.x, d1.z) * r_bot, Vector2(d0.x, d0.z) * r_bot, Vector2(1000, 1000))
 
 	## Flat up-facing quad, x0 < x1, z0 < z1.
 	func quad(x0: float, z0: float, x1: float, z1: float, y: float, col: Color) -> void:
@@ -224,12 +263,19 @@ class _Geo:
 		_tri(a, b, d, Vector3.UP, col)
 		_tri(a, d, e, Vector3.UP, col)
 
+	## Flat up-facing disc.
+	func disc(center: Vector3, r: float, col: Color, sides: int = 24) -> void:
+		for i in sides:
+			var a0 := TAU * float(i) / float(sides)
+			var a1 := TAU * float(i + 1) / float(sides)
+			_tri(center, center + Vector3(cos(a0), 0, sin(a0)) * r, center + Vector3(cos(a1), 0, sin(a1)) * r, Vector3.UP, col)
+
 	## Builds the mesh. `mat` is either one Material for everything, or a
 	## Callable(family: String) -> Material: families sharing a material are
 	## merged into one surface, so low quality still costs one draw call.
 	func to_mesh(mat: Variant) -> ArrayMesh:
-		_store[fam] = [v, n, c]
-		var groups := {}   # Material -> [v, n, c]
+		_store[fam] = [v, n, c, t, e]
+		var groups := {}   # Material -> [v, n, c, t, e]
 		var order: Array = []
 		var fams := _store.keys()
 		fams.sort()
@@ -239,7 +285,8 @@ class _Geo:
 				continue
 			var m: Material = mat.call(f) if mat is Callable else mat
 			if not groups.has(m):
-				groups[m] = [PackedVector3Array(), PackedVector3Array(), PackedColorArray()]
+				groups[m] = [PackedVector3Array(), PackedVector3Array(), PackedColorArray(),
+					PackedVector2Array(), PackedVector2Array()]
 				order.append(m)
 			var gg: Array = groups[m]
 			var gv: PackedVector3Array = gg[0]
@@ -248,7 +295,13 @@ class _Geo:
 			gv.append_array(p[0])
 			gn.append_array(p[1])
 			gc.append_array(p[2])
-			groups[m] = [gv, gn, gc]
+			var gt: PackedVector2Array = gg[3]
+			var ge: PackedVector2Array = gg[4]
+			gt.append_array(p[3])
+			ge.append_array(p[4])
+			gt.resize(gv.size())
+			ge.resize(gv.size())
+			groups[m] = [gv, gn, gc, gt, ge]
 		_store.erase(fam)
 		if order.is_empty():
 			return null
@@ -260,6 +313,9 @@ class _Geo:
 			arr[Mesh.ARRAY_VERTEX] = gg[0]
 			arr[Mesh.ARRAY_NORMAL] = gg[1]
 			arr[Mesh.ARRAY_COLOR] = gg[2]
+			if m is ShaderMaterial:
+				arr[Mesh.ARRAY_TEX_UV] = gg[3]
+				arr[Mesh.ARRAY_TEX_UV2] = gg[4]
 			am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 			am.surface_set_material(am.get_surface_count() - 1, m)
 		return am
@@ -326,7 +382,10 @@ class _Gen:
 	var fam := "concrete"   # material family for sbox/vbox/vcyl/geo() (SurfaceMats.FAMILIES)
 	var road_geo := _Geo.new()
 	var world_props := WorldProps.new()   # car wrecks, tyres and drums
+	var shipping := ShippingContainers.new()   # the ten-livery boxes, batched in _finish
 	var road_count := 0
+	var dirt_runs: Array = []    # dirt tracks and hard-surfaced roads, for DirtRoad
+	var paved_runs: Array = []
 	var apron_heights := PackedFloat32Array()
 	var street_edges: Array = []
 	var street_lamps := PackedVector3Array()
@@ -381,6 +440,16 @@ class _Gen:
 			if (d["rect"] as Rect2).has_point(Vector2(p.x, p.z)):
 				return d
 		return {}
+
+	## Surface family of the ground at a point (district floors; open land is earth).
+	func ground_family(x: float, z: float) -> String:
+		var d := district_at(Vector3(x, 0, z))
+		if not bground.is_empty():
+			return String((bground["fams"] as Dictionary).get(String(d["style"]) if not d.is_empty() else "open", bground["fams"]["open"]))
+		return "sand" if d.is_empty() else String(GROUND_FAMILY.get(d["style"], "dirt"))
+
+	func paved_at(x: float, z: float) -> bool:
+		return ground_family(x, z) in ["concrete", "pavement", "asphalt"]
 
 	func tint(c: Color, zone: String) -> Color:
 		return c.lerp(RED_TINT, 0.28).darkened(0.08) if zone == "red" else c
@@ -615,7 +684,7 @@ class _Gen:
 			info["relief"].erase("rolling")
 		if Biome.is_surface(map_id):   # biomes: no grass in a cave or on the Moon
 			var first_patch := root.get_child_count()
-			preload("res://scripts/visual/yard_grass.gd").scatter(root, half, cell, spawn)
+			preload("res://scripts/visual/yard_grass.gd").scatter(root, half, cell, spawn, paved_at)
 			preload("res://scripts/visual/ground_scatter.gd").scatter(root, half, cell, spawn)
 			if map_id == "rustfield":
 				# These patches predate the live service-bay placement.
@@ -787,8 +856,19 @@ class _Gen:
 		if map_id == "rustfield" and (kind == "street" or (kind == "asphalt" and Streets.industrial(districts, a, b))):
 			street_edges.append({"a": a, "b": b, "half": w * 0.5, "top": y + 0.025, "winding": kind != "street"})
 		var mid := (a + b) * 0.5
-		road_geo.use("dirt" if kind == "dirt" else "asphalt")
-		road_geo.box(xf(Vector3(mid.x, y, mid.z), ang), Vector3(L + w, 0.05, w), col)
+		if kind == "dirt":
+			dirt_runs.append({"from": a, "to": b, "width": w, "col": col.lightened(0.06)})   # built in _finish (DirtRoad)
+		else:
+			road_geo.use("asphalt")
+			paved_runs.append({"from": a, "to": b, "width": w})
+			if kind == "street":
+				road_geo.box(xf(Vector3(mid.x, y, mid.z), ang), Vector3(L + w, 0.05, w), col)
+			else:
+				# Round ends, so the pieces of a bend join in a curve.
+				road_geo.box(xf(Vector3(mid.x, y, mid.z), ang), Vector3(L, 0.05, w), col)
+				for e in [a, b]:
+					road_geo.cyl(xf(Vector3(e.x, y - 0.0005, e.z)), w * 0.5, w * 0.5, 0.05, col, 24, false)
+					road_geo.disc(Vector3(e.x, y + 0.0245, e.z), w * 0.5, col.lightened(0.04), 24)   # as the top of a box
 		# kerb lines
 		var perp := Vector3(-d.z, 0, d.x).normalized()
 		if kind != "dirt":
@@ -1956,14 +2036,11 @@ class _Gen:
 		fam = "paint"
 		vcyl(xf(p + Vector3(0, 16.0, 0)), 4.5, 4.5, 0.6, tank.darkened(0.3), 16)
 		gbox(xf(p + Vector3(0, 22.1, 0)), Vector3(0.4, 0.4, 0.4), Color(1.0, 0.1, 0.05))
-		fam = "paint"
-		vbox(xf(p + Vector3(0, 17.5, 4.62)), Vector3(5.2, 1.7, 0.12), Color(0.86, 0.82, 0.7))
-		fam = "steel"
-		for bx in [-1.8, 1.8]:
-			vbox(xf(p + Vector3(bx, 17.5, 4.3)), Vector3(0.2, 0.5, 0.6), Color(0.3, 0.3, 0.3))
-		SignKit.on_board(root, xf(p + Vector3(0, 17.5, 4.62)), Vector2(5.2, 1.7), 0.12, String(d["name"]).to_upper(),
-			{"name": "TowerSign_" + String(d["name"]).replace(" ", "_"), "font_size": 96, "pixel": 0.014, "outline": 6,
-			"color": Color(0.2, 0.18, 0.16), "outline_color": Color(0.85, 0.8, 0.7)})
+		# The district's name, painted straight on the tank, front and back.
+		var words := String(d["name"]).to_upper().replace(" ", "\n")
+		for side in 2:
+			SignKit.on_drum(root, xf(p + Vector3(0, 18.1, 0)) * Transform3D(Basis(Vector3.UP, PI * side), Vector3.ZERO), 4.4, Vector2(6.6, 2.9), words,
+				{"name": "TowerName_%s_%d" % [String(d["name"]).replace(" ", "_"), side], "color": Color(0.17, 0.2, 0.22)})
 		if map_id == "rustfield":
 			Roadside.water_tower(geo(p), p, d["name"])
 		mark_rect(p.x, p.z, 4.0, 4.0, SOLID)
@@ -2013,14 +2090,20 @@ class _Gen:
 
 	func _container(c: Vector3, rot: float, L: float, stack: int, zid: String, port: RustfieldPort = null) -> void:
 		fam = "corrugated"
+		var modelled := ShippingContainers.available() and ShippingContainers.STEMS.has(L)
 		for i in stack:
-			var col := tint(jit(pick(CONTAINER_COLS), 0.08), zid)
+			var col := tint(jit(pick(CONTAINER_COLS), 0.08), zid)   # drawn either way: the layout must not change
 			if port:
 				# Faded flanks echo the weathered port freight's painted steel.
 				col = col.lerp(Color("75624d"), 0.34)
 			var off := Vector3(rf(-0.25, 0.25), 0, rf(-0.15, 0.15)) if i > 0 else Vector3.ZERO
 			var ry := rot + (rf(-0.06, 0.06) if i > 0 else 0.0)
 			var t := xf(c + off + Vector3(0, 1.3 + i * 2.6, 0), ry)
+			if modelled:
+				shipping.add(t, L, zid)
+				if port and i == 0:
+					Freight.port(self, t, L, false)
+				continue
 			vbox(t, Vector3(L, 2.6, 2.44), col)
 			if port:
 				port.add_door(t, L)
@@ -2914,10 +2997,9 @@ class _Gen:
 			if cv == ROAD and roll > 0.25:
 				continue
 			if roll < 0.25 and cv != SLOPE:
-				# oil stain / dark patch
-				var s := rf(1.5, 4.5)
-				fam = "glass"
-				geo(p).box(xf(p + Vector3(0, 0.012, 0), rf(0, TAU)), Vector3(s, 0.01, s * rf(0.5, 1.0)), Color(0.12, 0.11, 0.1).lerp(OPEN_GROUND, rf(0.0, 0.5)))
+				# Used to be a flat dark square. GroundScatter draws the few stains
+				# there are; the draws stay so every layout is unchanged.
+				var _unused := [rf(1.5, 4.5), rf(0, TAU), rf(0.5, 1.0), rf(0.0, 0.5)]
 			elif roll < 0.45:
 				fam = "rust"
 				var t := xf(Vector3.ZERO, rf(0, TAU), rf(-0.05, 0.05), rf(-0.05, 0.05))
@@ -2945,12 +3027,15 @@ class _Gen:
 				fam = "wood"
 				if zid == "red":
 					wc = wc.lerp(RED_TINT, 0.3)
+				# Stand-ins for the grass, which low quality does not have.
+				var bare := PostFX.detail_textures() or paved_at(p.x, p.z)
 				for k in 3:
 					var q := p + Vector3(rf(-0.4, 0.4), 0, rf(-0.4, 0.4))
 					var t := xf(q, rf(0, TAU), rf(-0.3, 0.3))
-					var sz := Vector3(0.12, rf(0.4, 0.8), 0.12)
-					t.origin.y = _under(q, cv) + sz.y * 0.5 - 0.08
-					vbox(t, sz, wc)
+					var tall := rf(0.4, 0.8)
+					t.origin.y = _under(q, cv) + tall * 0.5 - 0.08
+					if not bare:
+						vbox(t, Vector3(0.05, tall, 0.05), wc)
 			else:
 				fam = "rock"
 				for k in ri(2, 5):
@@ -3117,6 +3202,8 @@ class _Gen:
 			Streets.build(self, street_edges)
 		road_geo.commit(root, mat_w, "Roads")
 		world_props.commit(root)
+		shipping.commit(root)
+		DirtRoad.build(self, dirt_runs, paved_runs)
 		var fittings: ArrayMesh
 		var trim: ArrayMesh
 		var keys := chunks.keys()

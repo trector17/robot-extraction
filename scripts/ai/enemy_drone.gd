@@ -188,7 +188,7 @@ static func _flat(v: Vector3) -> Vector3:
 ## in the ping's group too). Drones only exist in deployments.
 func _process(_delta: float) -> void:
 	if tag:
-		tag.visible = CoreAbility.is_pinged(self) or (is_instance_valid(leader) and CoreAbility.is_pinged(leader))
+		tag.visible = not dead and (CoreAbility.is_pinged(self) or (is_instance_valid(leader) and CoreAbility.is_pinged(leader)))
 
 
 func _physics_process(delta: float) -> void:
@@ -352,5 +352,4 @@ func die() -> void:
 	var sr: Array = cfg.get("scrap", [6, 14])
 	salvage_scrap = Loot.rush_scrap(randi_range(int(sr[0]), int(sr[1])))
 	if tag:
-		tag.text = "WRECK: %s\n%d scrap" % [display_name, salvage_scrap]
-		tag.modulate = Color(1.0, 0.85, 0.4)
+		tag.visible = false  # Tyler 12/24: no text over wrecks

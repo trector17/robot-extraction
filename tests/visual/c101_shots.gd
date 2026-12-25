@@ -1,8 +1,7 @@
 extends Node
-## C101 screenshots (scheduled hub events: the events board, Fight Night at
-## the Ring, the Gearhead's flash sale).
+## C101 screenshots (scheduled hub events: the Plaza Events board).
 ##   VK_ICD_FILENAMES=/opt/lavapipe/lvp_icd.json xvfb-run -a godot --path . --resolution 1600x900 \
-##     res://tests/visual/c101_shots.tscn -- --shot=board|ring|sale|free --at=<hub minute> --out=/abs/x.png
+##     res://tests/visual/c101_shots.tscn -- --shot=board|free --at=<hub minute> --out=/abs/x.png
 ##   --cam=x,y,z --look=x,y,z for a free camera.
 
 
@@ -51,35 +50,9 @@ func _run() -> void:
 	for ev in HubEvents.schedule(d):
 		evs[String(ev["id"])] = ev
 	match shot:
-		"board", "sale":
+		"board":
 			var g: Dictionary = evs["gearhead_sale"]
 			HubEvents.now_override = HubEvents.at(d, float(g["start"]) + 50.0)
-		"ring":
-			var f: Dictionary = evs["fight_night"]
-			HubEvents.now_override = HubEvents.at(d, float(f["start"]) + 40.0)
-	var hub: Node = load("res://scripts/hub/hub.gd").new()
-	add_child(hub)
-	await _frames(10)
-	var cam := Camera3D.new()
-	cam.fov = 60.0
-	hub.add_child(cam)
-	hub.pilot.controls_enabled = false
-	var eb: Node3D = hub.modules["event_board"]
-	eb.call("refresh")
-	match shot:
-		"board":
-			var b: Node3D = eb.get("board")
-			cam.global_position = b.to_global(Vector3(-0.6, 2.0, 4.6))
-			cam.look_at(b.to_global(Vector3(-0.25, 1.85, 0)))
-		"ring":
-			var st: Node3D = (eb.get("stands") as Dictionary)["fight_night"]["root"]
-			cam.global_position = st.to_global(Vector3(1.9, 1.6, 3.4))
-			cam.look_at(st.to_global(Vector3(1.6, 2.4, -6.0)))
-			cam.fov = 70.0
-		"sale":
-			var st: Node3D = (eb.get("stands") as Dictionary)["gearhead_sale"]["root"]
-			cam.global_position = st.to_global(Vector3(0.6, 1.7, 2.6))
-			cam.look_at(st.to_global(Vector3(-1.2, 1.3, -1.0)))
 		_:
 			cam.global_position = cam_pos
 			cam.look_at(look)

@@ -86,7 +86,7 @@ func _build_shell() -> void:
 
 
 ## Sealed concrete with saw cuts, bay borders, a walkway lane from the
-## Base doorway, door chevrons, stencils and floor drains.
+## Base doorway, door chevrons and floor drains.
 func _build_floor(x0: float, x1: float, z0: float, z1: float) -> void:
 	var xc := (x0 + x1) / 2
 	var zc := (z0 + z1) / 2
@@ -112,12 +112,6 @@ func _build_floor(x0: float, x1: float, z0: float, z1: float) -> void:
 		add_child(c)
 		for sgn in [-1.0, 1.0]:
 			HangarKit.flat(c, Vector3(0.9, 0.006, 0.18), Vector3(0, 0, sgn * 0.3), line, Vector3(0, sgn * 0.6, 0))
-	# Stencils.
-	for st in [["ASSEMBLY", Vector3(-24, 0.04, 28.6), 0.0], ["STORAGE", Vector3(-24, 0.04, 17.4), 0.0],
-			["REPAIR", Vector3(-30.2, 0.04, 30.4), 0.0], ["RECYCLE", Vector3(-18.5, 0.04, 31.0), 0.0], ["RANGE", Vector3(-28.9, 0.04, 18.3), PI / 2], ["H-01", Vector3(-15.6, 0.04, 33.5), PI / 2]]:
-		var l := HangarKit.label(self, st[1], String(st[0]), Color(0.9, 0.75, 0.2, 0.55), 160, 0.006)
-		l.rotation = Vector3(-PI / 2, float(st[2]), 0)
-		l.outline_size = 0
 	# Drains.
 	for p in [Vector3(-28.5, 0.035, 25.0), Vector3(-19.5, 0.035, 22.0), Vector3(-24.0, 0.035, 31.5)]:
 		HangarKit.box(self, Vector3(0.5, 0.02, 0.5), p, "dark", Vector3.ZERO, 0.005)

@@ -67,9 +67,12 @@ func handle(delta: float, pickup: Node3D, wreck: Node3D) -> bool:
 ## alert noise a search makes goes off when an unsearched container opens.
 func _handle_container(_delta: float, c: LootContainer) -> void:
 	if c.is_searched:
-		player.prompt_text = "[E] Open %s (%d left)" % [c.display_name, c.contents.size()]
+		player.prompt_text = "Press [E] to open %s (%d left)" % [c.display_name, c.contents.size()]
 	else:
-		player.prompt_text = "[E] Search %s" % c.display_name
+		player.prompt_text = "Press [E] to search %s" % c.display_name
+		var found := c.scan_line()
+		if found != "":  # Salvage Scanner
+			player.prompt_text += " · SCAN: " + found
 	if Input.is_action_just_pressed("interact"):
 		tap_open(c)
 

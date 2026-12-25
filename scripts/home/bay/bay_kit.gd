@@ -233,12 +233,19 @@ static func painted(c: Color, rough: float = 0.55) -> StandardMaterial3D:
 	return _cached("paint%s%.2f" % [c.to_html(), rough], func() -> StandardMaterial3D:
 		var m := StandardMaterial3D.new()
 		m.albedo_color = c
-		m.metallic = 0.25
+		m.metallic = 0.08
 		m.roughness = rough
 		m.clearcoat_enabled = true
 		m.clearcoat = 0.3
 		SurfaceMats.detail(m, 0.7, true, 0.3)
 		return m)
+
+
+## A wall, floor or piece of joinery in one of SurfaceMats.FAMILIES (cladding,
+## asphalt, wood...). Low quality gets the plain painted material.
+static func skin(fam: String, c: Color, rough: float = 0.6) -> Material:
+	var m := SurfaceMats.solid(fam, c)
+	return m if m != null else painted(c, rough)
 
 
 static func chrome() -> StandardMaterial3D:
@@ -267,7 +274,7 @@ static func rubber(c: Color = Color(0.06, 0.06, 0.065)) -> StandardMaterial3D:
 		var m := StandardMaterial3D.new()
 		m.albedo_color = c
 		m.roughness = 0.85
-		return m)
+		return SurfaceMats.detail(m, 1.0, true, 0.4, false, "rubber"))
 
 
 ## Padded seat leather with a stitched normal map and a soft sheen.
@@ -335,48 +342,29 @@ static func hazard() -> StandardMaterial3D:
 		return m)
 
 
-## Floor paint decal (lines, boxes): flat, slightly glossy.
+## Floor paint decal (lines, boxes): flat road paint, slightly glossy.
 static func floor_paint(c: Color) -> StandardMaterial3D:
 	return _cached("fpaint%s" % c.to_html(), func() -> StandardMaterial3D:
 		var m := StandardMaterial3D.new()
 		m.albedo_color = c
-		m.roughness = 0.5
-		m.albedo_texture = SurfaceMats.grime_tex(false) if PostFX.detail_textures() else null
-		m.uv1_triplanar = true
-		m.uv1_world_triplanar = true
-		m.uv1_scale = Vector3.ONE * 0.5
-		return m)
+		m.roughness = 0.55
+		return SurfaceMats.detail(m, 1.0, true, 0.3, false, "paint"))
 
 
-static func floor_mat() -> StandardMaterial3D:
-	return _cached("floor", func() -> StandardMaterial3D:
-		var m := StandardMaterial3D.new()
-		m.albedo_texture = floor_tex()
-		m.normal_enabled = true
-		m.normal_texture = floor_normal()
-		m.normal_scale = 0.6
-		m.roughness = 0.32
-		m.metallic = 0.1
-		m.uv1_triplanar = true
-		m.uv1_world_triplanar = true
-		m.uv1_scale = Vector3.ONE * 0.25   # one texture = 4 m (2 x 2 m slabs)
-		return m)
+## Workshop floor: sealed concrete with a saw cut every 2 m.
+static func floor_mat() -> Material:
+	var c := Color(0.36, 0.37, 0.39)
+	var m := SurfaceMats.solid("concrete", c)
+	if m == null:
+		return painted(c, 0.5)
+	m.set_shader_parameter("joint_cell", Vector2(2.0, 2.0))
+	m.set_shader_parameter("rough_base", 0.5)
+	return m
 
 
-static func wall_mat() -> StandardMaterial3D:
-	return _cached("wall", func() -> StandardMaterial3D:
-		var m := StandardMaterial3D.new()
-		m.albedo_color = Color(0.26, 0.29, 0.34)
-		m.metallic = 0.45
-		m.roughness = 0.5
-		m.normal_enabled = true
-		m.normal_texture = corrugated_normal()
-		m.albedo_texture = SurfaceMats.ENAMEL
-		m.normal_scale = 1.4
-		m.uv1_triplanar = true
-		m.uv1_world_triplanar = true
-		m.uv1_scale = Vector3.ONE * 0.5
-		return m)
+## Workshop wall: ribbed steel sheet.
+static func wall_mat() -> Material:
+	return skin("corrugated", Color(0.33, 0.37, 0.43), 0.5)
 
 
 static func diamond_plate() -> StandardMaterial3D:
@@ -432,90 +420,6 @@ static func brushed_tex() -> Texture2D:
 			for x in n:
 				var v := rows[y] * rng.randf_range(0.96, 1.0)
 				img.set_pixel(x, y, Color(v, v, v))
-		img.generate_mipmaps()
-		return ImageTexture.create_from_image(img))
-
-
-## 2 x 2 m concrete-and-steel floor slabs: seams, a bolt at each corner,
-## tyre scuffs and stains. One texture covers 4 m.
-static func floor_tex() -> Texture2D:
-	return _cache_tex("floor", func() -> Texture2D:
-		var n := 256
-		var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
-		var rng := RandomNumberGenerator.new()
-		rng.seed = 23
-		var noise := FastNoiseLite.new()
-		noise.seed = 4
-		noise.frequency = 0.02
-		for y in n:
-			for x in n:
-				var v := 0.27 + noise.get_noise_2d(x, y) * 0.05 + rng.randf() * 0.025
-				var c := Color(v, v * 1.01, v * 1.05)
-				var sx := x % 128
-				var sy := y % 128
-				if sx < 2 or sy < 2:
-					c = c.darkened(0.55)
-				elif sx < 4 or sy < 4:
-					c = c.lightened(0.08)
-				img.set_pixel(x, y, c)
-		# corner bolts
-		for cx in [6, 122, 134, 250]:
-			for cy in [6, 122, 134, 250]:
-				img.fill_rect(Rect2i(cx - 2, cy - 2, 4, 4), Color(0.45, 0.46, 0.48))
-		# skid marks and stains
-		for i in 14:
-			var p := Vector2(rng.randf_range(0, n), rng.randf_range(0, n))
-			var d := Vector2.from_angle(rng.randf() * TAU)
-			for k in 60:
-				var q := p + d * k
-				var px := int(q.x) % n
-				var py := int(q.y) % n
-				if px < 0 or py < 0:
-					continue
-				var o := img.get_pixel(px, py)
-				img.set_pixel(px, py, o.darkened(0.12))
-		# Break up the obvious repeating circular stamps. Weather the slabs
-		# with soft, uneven patches and a few fine drags in the same direction.
-		for i in 7:
-			var center := Vector2i(rng.randi_range(16, n - 16), rng.randi_range(16, n - 16))
-			var rx := rng.randf_range(6.0, 15.0)
-			var ry := rng.randf_range(3.0, 9.0)
-			for dy in range(-12, 13):
-				for dx in range(-15, 16):
-					var p := center + Vector2i(dx, dy)
-					var radial := Vector2(dx / rx, dy / ry).length()
-					var grime := noise.get_noise_2d(p.x * 7, p.y * 7)
-					var weight := clampf(1.0 - radial + 0.43 * grime, 0.0, 1.0)
-					if weight > 0.0:
-						img.set_pixelv(p, img.get_pixelv(p).darkened(weight * 0.13))
-		img.generate_mipmaps()
-		return ImageTexture.create_from_image(img))
-
-
-static func floor_normal() -> Texture2D:
-	return _cache_tex("floorn", func() -> Texture2D:
-		var n := 256
-		var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
-		for y in n:
-			for x in n:
-				var sx := x % 128
-				var sy := y % 128
-				var h := 0.0 if (sx < 3 or sy < 3) else 1.0
-				img.set_pixel(x, y, Color(h, h, h))
-		img.bump_map_to_normal_map(2.0)
-		img.generate_mipmaps()
-		return ImageTexture.create_from_image(img))
-
-
-static func corrugated_normal() -> Texture2D:
-	return _cache_tex("corr", func() -> Texture2D:
-		var n := 128
-		var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
-		for y in n:
-			for x in n:
-				var h := 0.5 + 0.5 * sin(float(x) / n * TAU * 8.0)
-				img.set_pixel(x, y, Color(h, h, h))
-		img.bump_map_to_normal_map(3.0)
 		img.generate_mipmaps()
 		return ImageTexture.create_from_image(img))
 

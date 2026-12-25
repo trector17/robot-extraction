@@ -254,16 +254,9 @@ func _refresh_tag() -> void:
 	if name_tag == null:
 		return
 	if dead:
-		name_tag.modulate = Color(1.0, 0.85, 0.4)
-		if not name_tag.has_meta("wreck_lifted"):
-			# Wrecks pile up where a fight ended: lift each tag by one of three
-			# heights so neighbouring wreck labels do not sit on top of each other.
-			name_tag.set_meta("wreck_lifted", true)
-			name_tag.position.y += 0.5 * float(get_instance_id() % 3)
-		var n := salvage.size()
-		name_tag.text = "WRECK: %s\n%d part%s to strip" % [display_name, n, "" if n == 1 else "s"] if n > 0 else "WRECK: %s\n(stripped)" % display_name
-		if n == 0 and not stash.is_empty():
-			name_tag.text = "WRECK: %s\n(your stash)" % display_name  # Tyler 12/18
+		# Tyler 12/24: no text over anything you can loot. A wreck says what it
+		# is in the [E] prompt (PlayerRobot), only when you stand next to it.
+		name_tag.visible = false
 
 
 func _process(_delta: float) -> void:
@@ -276,14 +269,16 @@ func _process(_delta: float) -> void:
 # echo ping". In a deployment (an EnemyDirector is running) a live bot's
 # name tag and C70 role glyph stay hidden until an Echo Ping reveals it
 # (CoreAbility.is_pinged: the ping's own radius and duration), then hide
-# again. Wreck tags (salvage info), bounty targets and always_tagged bots
-# (the Scrap Hauler) keep theirs. The "!" / "?" awareness cue is separate.
+# again. Live bounty targets and always_tagged bots (the Scrap Hauler) keep
+# theirs; a wreck never has one (Tyler 12/24). The "!" / "?" awareness cue is separate.
 var always_tagged: bool = false
 var _marks_managed: int = -1   # -1 unknown, 0 no director (hub, tests), 1 deployment
 
 
 func overhead_marks_shown() -> bool:
-	if dead or always_tagged or has_meta("bounty") or CoreAbility.is_pinged(self):
+	if dead:
+		return false
+	if always_tagged or has_meta("bounty") or CoreAbility.is_pinged(self):
 		return true
 	return _marks_managed == 0
 

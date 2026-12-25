@@ -43,6 +43,9 @@ func _ready() -> void:
 
 
 func _run() -> void:
+	# The code-built fallback: the add-on doors only go with it.
+	var modelled = _district("rustfield")
+	ShippingContainers._available = 0
 	var base = _district("static_docks")
 	var port = _district("rustfield")
 	check(base.rng.state == port.rng.state, "layout random stream is unchanged")
@@ -78,5 +81,10 @@ func _run() -> void:
 		var bounds: AABB = batches[0].multimesh.mesh.get_aabb()
 		check(bounds.position.x >= -0.01 and bounds.end.x <= 0.2 and bounds.size.y <= 2.6 and bounds.size.z <= 2.5,
 			"fittings stay on the door and inside the placement allowance")
+	ShippingContainers._available = -1
+	check(modelled.rng.state == port.rng.state and modelled.grid == port.grid and _collision(modelled.root) == shapes,
+		"the modelled containers keep the same layout and collision")
+	check(modelled.root.find_children("CargoDoors_*", "", false, false).is_empty()
+		and modelled.root.get_meta("shipping_containers").size() == expected, "and replace every box, doors included")
 	print("== %d checks, %d failed ==" % [checks, failed])
 	get_tree().quit(1 if failed else 0)

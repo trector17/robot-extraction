@@ -18,30 +18,11 @@ static func unshaded(c: Color, alpha: float = 1.0, energy: float = 2.0) -> Stand
 	return m
 
 
-static var _puff_tex: GradientTexture2D
-
-
-## Soft round puff (radial alpha falloff) so smoke reads as smoke, not squares.
-static func _puff() -> GradientTexture2D:
-	if _puff_tex == null:
-		var g := Gradient.new()
-		g.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
-		g.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0.7), Color(1, 1, 1, 0)])
-		_puff_tex = GradientTexture2D.new()
-		_puff_tex.gradient = g
-		_puff_tex.fill = GradientTexture2D.FILL_RADIAL
-		_puff_tex.fill_from = Vector2(0.5, 0.5)
-		_puff_tex.fill_to = Vector2(1.0, 0.5)
-		_puff_tex.width = 64
-		_puff_tex.height = 64
-	return _puff_tex
-
-
 static func _particle_mat() -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.vertex_color_use_as_albedo = true
-	m.albedo_texture = _puff()
+	m.albedo_texture = VfxKit.smoke_puff()
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED

@@ -35,28 +35,68 @@ static func soft_dot() -> Texture2D:
 	return _tex["dot"]
 
 
-## Puff = radial falloff x cloudy noise, baked once into an ImageTexture.
+## One billow of smoke with an uneven, eaten-into outline (baked by
+## tools/textures/bake_smoke.py), so a cloud never reads as stacked discs.
 static func smoke_puff() -> Texture2D:
-	if not _tex.has("puff"):
-		var size := 64
-		var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
-		var n := FastNoiseLite.new()
-		n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-		n.frequency = 0.09
-		n.fractal_octaves = 3
-		n.seed = 5
-		for y in size:
-			for x in size:
-				var d := Vector2(x - size * 0.5 + 0.5, y - size * 0.5 + 0.5).length() / (size * 0.5)
-				var fall := clampf(1.0 - d, 0.0, 1.0)
-				fall = fall * fall * (3.0 - 2.0 * fall)
-				var nv := n.get_noise_2d(x, y) * 0.5 + 0.5
-				var a := clampf(fall * (0.55 + nv * 0.9) - 0.05, 0.0, 1.0)
-				var shade := lerpf(0.7, 1.0, nv)
-				img.set_pixel(x, y, Color(shade, shade, shade, a))
-		img.generate_mipmaps()
-		_tex["puff"] = ImageTexture.create_from_image(img)
-	return _tex["puff"]
+	return preload("res://art/fx/smoke_puff.webp")
+
+
+## Steam and thin smoke: drawn-out wisps that rise, spread, turn slowly and
+## fade out. Four sprites from one sheet, one draw call, no lights. `size` is
+## the width of a grown wisp in metres; low quality runs half as many. The
+## caller places it and may set `emitting`.
+static func steam(amount: int, lifetime: float, size: float, alpha: float, speed: float,
+		c: Color = Color(0.86, 0.9, 0.96)) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	var detailed := PostFX.detail_textures()
+	p.amount = amount if detailed else maxi(3, amount / 2)
+	p.lifetime = lifetime
+	p.lifetime_randomness = 0.35
+	p.preprocess = lifetime
+	var q := QuadMesh.new()
+	q.size = Vector2(size, size * 1.35)
+	p.mesh = q
+	p.material_override = _steam_mat(detailed)
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.direction = Vector3.UP
+	p.spread = 9.0
+	p.initial_velocity_min = speed * 0.7
+	p.initial_velocity_max = speed * 1.25
+	p.damping_min = speed * 0.25 / lifetime
+	p.damping_max = speed * 0.5 / lifetime
+	p.gravity = Vector3(speed * 0.10, 0, speed * 0.05) / lifetime
+	p.angle_min = -28.0
+	p.angle_max = 28.0
+	p.angular_velocity_min = -11.0
+	p.angular_velocity_max = 11.0
+	p.anim_offset_min = 0.0
+	p.anim_offset_max = 1.0
+	p.scale_amount_min = 0.7
+	p.scale_amount_max = 1.15
+	var grow := Curve.new()
+	grow.add_point(Vector2(0, 0.22))
+	grow.add_point(Vector2(0.35, 0.62))
+	grow.add_point(Vector2(1, 1.0))
+	p.scale_amount_curve = grow
+	var fade := Gradient.new()
+	fade.offsets = PackedFloat32Array([0.0, 0.18, 0.55, 1.0])
+	fade.colors = PackedColorArray([Color(c, 0.0), Color(c, alpha), Color(c, alpha * 0.55), Color(c, 0.0)])
+	p.color_ramp = fade
+	return p
+
+
+static func _steam_mat(detailed: bool) -> StandardMaterial3D:
+	var key := "steam_mat" + ("" if detailed else "_low")
+	if not _tex.has(key):
+		var m := alpha_mat(preload("res://art/fx/steam_wisps.webp"))
+		m.particles_anim_h_frames = 2
+		m.particles_anim_v_frames = 2
+		m.particles_anim_loop = false
+		# Fade where a wisp meets a wall or a pot instead of cutting a line.
+		m.proximity_fade_enabled = detailed
+		m.proximity_fade_distance = 0.25
+		_tex[key] = m
+	return _tex[key]
 
 
 static func flash_star() -> Texture2D:

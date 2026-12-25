@@ -33,7 +33,8 @@ const AMBIENT_WINDOW := 2.5
 const MAX_BET := 500
 const RACK: Array[int] = [10, 25, 50, 100]
 const NEAR_DIST := 15.0
-const NPC_ARM := 0.62
+const NPC_ARM := 0.5
+const NPC_ELBOW := 1.1    # with NPC_ARM: hands resting on the padded rail
 const GOLD := Color(0.95, 0.75, 0.3)
 const FELT := Color(0.04, 0.34, 0.2)
 const WOOD := Color(0.3, 0.15, 0.06)
@@ -174,12 +175,13 @@ func _spawn_npc(s: int) -> void:
 	var d := seat_dir(s)
 	var root := Node3D.new()
 	root.name = "Player%d" % s
-	root.position = O + d * 2.0 + Vector3(0, -0.14, 0)
+	root.position = O + d * 2.0
 	root.rotation.y = seat_yaw(s)
 	add_child(root)
 	var parts := PilotModel.build(root, PilotModel.random_look(4400 + table_no * 17 + s * 5 + _round_no))
-	(parts["leg_l"] as Node3D).rotation.x = 1.25
-	(parts["leg_r"] as Node3D).rotation.x = 1.25
+	PilotModel.sit(parts, 0.66)
+	(parts["elbow_l"] as Node3D).rotation.x = NPC_ELBOW
+	(parts["elbow_r"] as Node3D).rotation.x = NPC_ELBOW
 	(parts["arm_l"] as Node3D).rotation.x = NPC_ARM
 	(parts["arm_r"] as Node3D).rotation.x = NPC_ARM
 	seat["npc"] = true
@@ -386,10 +388,12 @@ func _build_dealer() -> void:
 	dealer_root.position = O + Vector3(0, 0, -0.5)
 	dealer_root.rotation.y = PI
 	add_child(dealer_root)
-	dealer_parts = PilotModel.build(dealer_root, {"body": 1, "jacket": Color(0.08, 0.08, 0.1), "pants": Color(0.06, 0.06, 0.08), "headset": 0, "visor": GOLD, "skin": Color(0.72, 0.52, 0.4)})
-	# Waistcoat and bow tie.
+	dealer_parts = PilotModel.build(dealer_root, {"body": 1, "jacket": Color(0.08, 0.08, 0.1), "pants": Color(0.06, 0.06, 0.08), "headset": 0, "visor": GOLD, "accent": Color(0.6, 0.06, 0.1), "skin": Color(0.72, 0.52, 0.4)})
+	# House uniform: black with red trim (a waistcoat on the older figure)
+	# and a gold bow tie.
 	var torso := dealer_parts["torso"] as Node3D
-	RobotBuilder.add_box(torso, Vector3(0.24, 0.4, 0.02), Vector3(0, 0.34, -0.135), Color(0.55, 0.05, 0.1))
+	if NpcPilot.of(dealer_parts) == null:
+		RobotBuilder.add_box(torso, Vector3(0.24, 0.4, 0.02), Vector3(0, 0.34, -0.135), Color(0.55, 0.05, 0.1))
 	RobotBuilder.add_box(torso, Vector3(0.1, 0.04, 0.03), Vector3(0, 0.55, -0.15), GOLD)
 	(dealer_parts["arm_l"] as Node3D).rotation.x = 0.7
 	(dealer_parts["arm_r"] as Node3D).rotation.x = 0.7

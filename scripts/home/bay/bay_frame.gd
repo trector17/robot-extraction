@@ -5,8 +5,8 @@ extends Node3D
 ## Local front is -Z. Walk up, E: the camera eases onto the frame and its
 ## console; click the console (or the robot, or press Enter) and the clamp
 ## arms swing back, sparks fly and the mech bay opens (the module's
-## request_scene, hookable in tests). The hanging plaque states the tier
-## limit from HomeBase.bay_max_tier() and the home Robot Assembly level.
+## request_scene, hookable in tests). The console plate states the tier
+## limit from HomeBase.bay_max_tier().
 
 const T_OPEN := 0.9
 const HINT := "Click the console or your robot / Enter: open the mech bay     Esc: leave"
@@ -18,9 +18,6 @@ var robot_info: Dictionary = {}
 var interact: HubInteractable
 var console_click: HubClickable
 var robot_click: HubClickable
-var plaque: Label3D
-var plaque_sub: Label3D
-var rating_label: Label3D
 var console_label: Label3D
 var state: String = "idle"
 var speed: float = 1.0
@@ -74,7 +71,6 @@ func _build() -> void:
 		BayKit.bx(arm, Vector3(0.02, 0.3, 0.3), Vector3(-sx * 1.43, 0, 0), BayKit.rubber())
 		arm.set_meta("side", sx)
 		arms.append(arm)
-		BayKit.stencil(self, Vector3(x, 3.1, -0.39), "FRAME 1" if sx < 0 else "BAY A", Color(0.95, 0.9, 0.8, 0.85), 64, 0.005, Vector3(0, PI, 0))
 	# Crossbeam with a hoist trolley, chain and hook block.
 	BayKit.bb(self, Vector3(6.2, 0.55, 1.4), Vector3(0, 6.6, 0.35), yellow, Vector3.ZERO, 0.05)
 	BayKit.bx(self, Vector3(6.2, 0.1, 0.02), Vector3(0, 6.42, -0.36), BayKit.hazard())
@@ -109,21 +105,6 @@ func _build() -> void:
 	BayKit.bb(self, Vector3(0.6, 0.6, 0.1), Vector3(2.0, 1.5, 2.2), BayKit.painted(BayKit.BAY_BLUE), Vector3(0, 0, -0.1), 0.02)
 	# Tool cart beside the pad.
 	_tool_cart(Vector3(-3.6, 0, -0.9))
-	# Hanging plaque under the crossbeam.
-	BayKit.rod(self, Vector3(-1.6, 6.33, -0.1), Vector3(-1.6, 5.0, -0.42), 0.012, trim)
-	BayKit.rod(self, Vector3(1.6, 6.33, -0.1), Vector3(1.6, 5.0, -0.42), 0.012, trim)
-	BayKit.bb(self, Vector3(4.2, 0.9, 0.06), Vector3(0, 4.6, -0.45), BayKit.steel(Color(0.1, 0.1, 0.11), 0.3), Vector3.ZERO, 0.02)
-	BayKit.bx(self, Vector3(4.24, 0.03, 0.07), Vector3(0, 5.04, -0.45), BayKit.glow(HubUI.ACCENT, 2.0))
-	BayKit.bx(self, Vector3(4.24, 0.03, 0.07), Vector3(0, 4.16, -0.45), BayKit.glow(HubUI.ACCENT, 2.0))
-	var prv: Array = []
-	for px in [-2.0, 2.0]:
-		for py in [4.25, 4.95]:
-			prv.append(Vector3(px, py, -0.485))
-	BayKit.rivets(self, prv, 0.02, BayKit.chrome(), Vector3.FORWARD)
-	plaque = BayKit.label(self, Vector3(0, 4.73, -0.485), BayData.frame_plaque(), HubUI.ACCENT, 64, 0.0052, PI)
-	plaque_sub = BayKit.label(self, Vector3(0, 4.41, -0.485), BayData.frame_plaque_sub(), Color(0.85, 0.9, 1.0), 40, 0.0052, PI)
-	rating_label = BayKit.label(self, Vector3(0, 3.3, -0.2), "", Color.WHITE, 36, 0.005, PI)
-	rating_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	# Console podium front-right, angled at the walkway.
 	var con := Node3D.new()
 	con.position = Vector3(2.2, 0, -2.9)
@@ -183,8 +164,6 @@ func rebuild_robot() -> void:
 	if robot_click and is_instance_valid(robot_click):
 		robot_click.queue_free()
 	robot_click = HubClickable.make(self, Vector3(2.2, 2.6, 1.8), Vector3(0, 1.4, 0.2), "Your robot: open the mech bay", func(_b: int, _p: Vector3) -> void: open_mech_bay())
-	var stats := GameState.compute_stats(GameState.loadout, GameState.equipped_instances())
-	rating_label.text = "YOUR BUILD  rating %d" % int(stats.get("rating", 0))
 
 
 # ---------------------------------------------------------------- focus

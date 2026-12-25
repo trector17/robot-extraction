@@ -50,7 +50,7 @@ static func mat(key: String) -> Material:
 			SurfaceMats.detail(m, 0.7, true, 0.3)
 		"paint":
 			m.albedo_color = PAINT
-			m.metallic = 0.3
+			m.metallic = 0.1
 			m.roughness = 0.55
 			m.clearcoat_enabled = true
 			m.clearcoat = 0.4
@@ -77,6 +77,7 @@ static func mat(key: String) -> Material:
 		"rubber":
 			m.albedo_color = RUBBER
 			m.roughness = 0.85
+			SurfaceMats.detail(m, 1.0, true, 0.4, false, "rubber")
 		"glass":
 			m.albedo_color = Color(0.6, 0.85, 1.0, 0.12)
 			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -97,28 +98,19 @@ static func mat(key: String) -> Material:
 			m.uv1_triplanar = true
 			m.uv1_world_triplanar = true
 			m.uv1_scale = Vector3.ONE * 1.6
-		"panel":
-			m.albedo_texture = panel_tex()
-			m.normal_enabled = true
-			m.normal_texture = panel_normal()
-			m.normal_scale = 0.7
-			m.metallic = 0.45
-			m.roughness = 0.55
-			m.uv1_triplanar = true
-			m.uv1_world_triplanar = true
-			m.uv1_scale = Vector3.ONE * 0.5
-		"floor":
-			m.albedo_texture = floor_tex()
-			m.normal_enabled = true
-			m.normal_texture = SurfaceMats.ground_normal()
-			m.normal_scale = 0.25
-			m.roughness = 0.5
-			m.metallic = 0.1
-			m.clearcoat_enabled = true
-			m.clearcoat = 0.3
-			m.uv1_triplanar = true
-			m.uv1_world_triplanar = true
-			m.uv1_scale = Vector3.ONE * 0.25
+		"panel", "floor":
+			# Clad walls, and a sealed concrete floor with a saw cut every 2 m.
+			var c := Color(0.30, 0.32, 0.36) if key == "panel" else Color(0.34, 0.35, 0.37)
+			var sm := SurfaceMats.solid("panel" if key == "panel" else "concrete", c)
+			if sm != null and key == "floor":
+				sm.set_shader_parameter("joint_cell", Vector2(2.0, 2.0))
+				sm.set_shader_parameter("rough_base", 0.55)
+			if sm != null:
+				_mats[key] = sm
+				return sm
+			m.albedo_color = c
+			m.metallic = 0.2
+			m.roughness = 0.6
 		"glow_cyan":
 			return _glow(key, CYAN, 2.4)
 		"glow_amber":
@@ -178,7 +170,7 @@ static func painted(c: Color) -> Material:
 		return _mats[key]
 	var m := StandardMaterial3D.new()
 	m.albedo_color = c
-	m.metallic = 0.3
+	m.metallic = 0.1
 	m.roughness = 0.5
 	m.clearcoat_enabled = true
 	m.clearcoat = 0.4
@@ -247,74 +239,6 @@ static func grate_normal() -> Texture2D:
 				var h := _grate_height(x, y, n)
 				img.set_pixel(x, y, Color(h, h, h))
 		img.bump_map_to_normal_map(4.0)
-		return img)
-
-
-static func _panel_height(x: int, y: int) -> float:
-	# 128 px = 2 m wall panel: a seam frame, inset field and a rivet row.
-	var px := x % 128
-	var py := y % 128
-	if px < 2 or py < 2:
-		return 0.0
-	if px < 10 or px > 118 or py < 10 or py > 118:
-		var rx := (px - 6) % 16
-		if (py < 10 or py > 118) and absi(rx - 8) <= 1 and absi((py % 120) - 6) <= 1:
-			return 1.0
-		return 0.75
-	return 0.5
-
-
-static func panel_tex() -> Texture2D:
-	return _img_tex("panel", func() -> Image:
-		var n := 128
-		var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
-		var rng := RandomNumberGenerator.new()
-		rng.seed = 7
-		var base := Color(0.2, 0.215, 0.24)
-		for y in n:
-			for x in n:
-				var h := _panel_height(x, y)
-				var c := base.lightened(h * 0.12) if h > 0.0 else Color(0.06, 0.06, 0.07)
-				# Vertical streaks (brushed + drip grime).
-				c = c.darkened(absf(sin(float(x) * 0.71)) * 0.04 + (0.1 if rng.randf() > 0.985 else 0.0))
-				if y > 100:
-					c = c.darkened(float(y - 100) / 28.0 * 0.18)
-				img.set_pixel(x, y, c)
-		return img)
-
-
-static func panel_normal() -> Texture2D:
-	return _img_tex("panel_n", func() -> Image:
-		var n := 128
-		var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
-		for y in n:
-			for x in n:
-				var h := _panel_height(x, y)
-				img.set_pixel(x, y, Color(h, h, h))
-		img.bump_map_to_normal_map(3.0)
-		return img)
-
-
-static func floor_tex() -> Texture2D:
-	return _img_tex("floor", func() -> Image:
-		# Sealed concrete, 4 m per tile, with saw-cut joints and oil stains.
-		var n := 256
-		var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
-		var noise := FastNoiseLite.new()
-		noise.seed = 3
-		noise.frequency = 0.035
-		var stain := FastNoiseLite.new()
-		stain.seed = 9
-		stain.frequency = 0.012
-		for y in n:
-			for x in n:
-				var v := 0.25 + noise.get_noise_2d(x, y) * 0.035
-				var s := stain.get_noise_2d(x, y)
-				if s > 0.35:
-					v -= (s - 0.35) * 0.25
-				if x % 128 < 2 or y % 128 < 2:
-					v = 0.13
-				img.set_pixel(x, y, Color(v, v * 1.01, v * 1.04))
 		return img)
 
 

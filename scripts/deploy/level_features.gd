@@ -1307,6 +1307,7 @@ static func _terraced_heap(g, sp: Dictionary) -> void:
 		_ramp(g, rb, rt, 4.2, g.tint(Color(0.4, 0.38, 0.35), zid), false)
 		if g.map_id == "rustfield" and style == "rust":
 			Structures.mound(g, c, s, y0, th, k, side)
+			Structures.terrace_top(g, c, s, y0 + th, k)
 			Structures.slope(g, rb, rt, 4.2)
 		# a landing plate past the ramp top, flush with the ramp and the
 		# terrace (robots can't step up even a few cm): ramp -> plate -> terrace

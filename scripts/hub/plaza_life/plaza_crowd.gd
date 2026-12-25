@@ -197,9 +197,10 @@ func _attach_carry(w: Walker, kind: String) -> void:
 	var holder := Node3D.new()
 	holder.name = "Carry"
 	# The forearm points forward and the bowl rests on the open hand.
-	holder.position = Vector3(0, -PilotModel.HAND_REACH, -0.055)
+	holder.position = Vector3(0, -PilotModel.HAND_REACH - 0.05, -0.05)
 	holder.rotation.x = -PI / 2.0
 	elbow.add_child(holder)
+	NpcPilot.set_grip(w.parts, "r", 1.0)
 	if kind == "ramen":
 		var bowl := MeshInstance3D.new()
 		var cm := CylinderMesh.new()

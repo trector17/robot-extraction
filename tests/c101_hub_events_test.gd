@@ -286,9 +286,7 @@ func _test_world() -> void:
 	for r in rows:
 		row_text += (r["label"] as Label3D).text + "\n"
 	check(row_text.contains("FIGHT NIGHT") and row_text.contains(HubEvents.window_text(ev)), "board lists Fight Night with its window")
-	var stands: Dictionary = eb.get("stands")
-	var st: Dictionary = stands["fight_night"]
-	check((st["root"] as Node3D).visible and (st["label"] as Label3D).text.contains("OPENS IN"), "Ring sandwich board counts down to Fight Night")
+	check(hub.find_children("EventStand_*", "Node3D", true, false).is_empty(), "no chalk boards stand in the streets: the Plaza Events board has it all")
 	var arena: Node = hub.module("arena")
 	var base_crowd: int = (arena.get("crowd") as Array).size()
 	var base_purse: int = arena.call("bout_purse", 0)
@@ -301,7 +299,6 @@ func _test_world() -> void:
 	check((arena.get("crowd") as Array).size() >= base_crowd + 25, "the stands pack up (%d -> %d)" % [base_crowd, (arena.get("crowd") as Array).size()])
 	var fn_purse: int = arena.call("bout_purse", 0)
 	check(fn_purse > base_purse, "ranked purse is boosted (%d -> %d)" % [base_purse, fn_purse])
-	check((st["label"] as Label3D).text.begins_with("ON NOW"), "Ring sandwich board says ON NOW")
 	var n_said := said.size()
 	eb.call("refresh")
 	check((eb.get("said") as Array).size() == n_said, "PA calls each opening once")
@@ -332,10 +329,10 @@ func _test_world() -> void:
 	check(HubState.chips_left_today() == HubState.DAILY_CHIP_CAP - 100, "bonus Chips don't count toward the daily cap")
 	await _test_locked_fee(arena, d, ev)
 	_test_qm_menu(hub, eb)
-	# Events off: board and stands hide.
+	# Events off: the board hides.
 	HubEvents.enabled = false
 	eb.call("refresh")
-	check(not (eb.get("board") as Node3D).visible and not (st["root"] as Node3D).visible, "events off: board and stands hide")
+	check(not (eb.get("board") as Node3D).visible, "events off: the board hides")
 	HubEvents.enabled = true
 	hub.queue_free()
 	await _frames(2)

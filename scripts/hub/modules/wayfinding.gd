@@ -14,7 +14,7 @@ extends Node3D
 
 const BOARD_POS := Vector3(14.2, 0, 17.4)    # outer face of the Base east wall (x 14 + 0.2)
 const BOARD_SIZE := Vector2(3.6, 2.6)
-const LINE_Y := 0.026                        # just above the plaza paving (top at 0.02)
+const LINE_Y := 0.034                        # clear of every paving piece (tops at 0.02 to 0.03)
 const LINE_W := 0.13
 const DOOR_X := 20.0                         # Pilot Bay roller door (west wall)
 
@@ -26,13 +26,13 @@ const ARCADE := Color(0.42, 1.0, 0.52)
 ## One entry per venue: board text and the floor route (x, z points).
 ## Ordered west to east along the lane so the lines run side by side.
 const ROUTES: Array[Dictionary] = [
-	{"id": "casino", "name": "LUCKY BOLT CASINO", "what": "Neon Strip, west", "line": "pink", "color": CASINO,
+	{"id": "casino", "name": "LUCKY BOLT CASINO", "color": CASINO,
 		"pts": [Vector2(20.0, 19.3), Vector2(14.65, 19.3), Vector2(14.65, 0.5), Vector2(-15.0, 0.5), Vector2(-15.0, -12.0), Vector2(-73.4, -12.0)]},
-	{"id": "ring", "name": "THE RING", "what": "Ring Road, north", "line": "red", "color": RING,
+	{"id": "ring", "name": "THE RING", "color": RING,
 		"pts": [Vector2(20.0, 19.0), Vector2(15.0, 19.0), Vector2(15.0, -20.2), Vector2(1.2, -20.2), Vector2(1.2, -83.2)]},
-	{"id": "vendors", "name": "VENDOR ROW", "what": "Market Street, east", "line": "amber", "color": VENDORS,
+	{"id": "vendors", "name": "VENDOR ROW", "color": VENDORS,
 		"pts": [Vector2(20.0, 18.7), Vector2(15.35, 18.7), Vector2(15.35, -8.0), Vector2(62.5, -8.0), Vector2(62.5, -18.0), Vector2(73.6, -18.0)]},
-	{"id": "arcade", "name": "NEON NOOK ARCADE", "what": "Market Street, east", "line": "green", "color": ARCADE,
+	{"id": "arcade", "name": "NEON NOOK ARCADE", "color": ARCADE,
 		"pts": [Vector2(20.0, 18.4), Vector2(15.7, 18.4), Vector2(15.7, -5.0), Vector2(69.0, -5.0), Vector2(69.0, 2.0), Vector2(73.6, 2.0)]},
 ]
 
@@ -80,24 +80,20 @@ func _build_board() -> void:
 	# Lettering.
 	var tw := w - 0.3
 	_text("PLAZA DIRECTORY", Vector3(0, 2.84, 0), Vector2(tw, 0.34), Color(1, 1, 1), 96, "DirTitle")
-	_text("YOU ARE HERE: PILOT BAY LANE   -   follow your colour", Vector3(0.12, 2.43, 0), Vector2(tw - 0.3, 0.2), HubUI.ACCENT, 48, "DirHere")
-	BayKit.mi(board, BayKit.cyl(0.06, 0.06, 0.02, 14), Vector3(-tw / 2 + 0.06, 2.43, 0.13), BayKit.glow(RING, 3.0), Vector3(PI / 2, 0, 0))
+	_text("FOLLOW YOUR COLOUR", Vector3(0, 2.43, 0), Vector2(tw - 0.3, 0.2), HubUI.ACCENT, 48, "DirHere")
 	var y := 2.14
 	for r in ROUTES:
-		_row(String(r["name"]), String(r["what"]), String(r["line"]), r["color"], y, tw)
+		_row(String(r["name"]), r["color"], y, tw)
 		y -= 0.29
-	_row("PILOT BAY", "link pods, crate counter", "cyan arrows", HubUI.CYAN, y, tw)
+	_row("PILOT BAY", HubUI.CYAN, y, tw)
 	y -= 0.29
-	_row("HOME PIPE", "home lots from pilot Lv 5", "", Color(0.75, 0.85, 1.0), y, tw)
+	_row("HOME PIPE", Color(0.75, 0.85, 1.0), y, tw)
 
 
-func _row(title: String, what: String, line: String, col: Color, y: float, tw: float) -> void:
-	# Swatch in the line's colour, then "NAME  -  what  -  LINE".
+func _row(title: String, col: Color, y: float, tw: float) -> void:
+	# Swatch in the colour of the venue's floor line, then its name.
 	BayKit.bx(board, Vector3(0.2, 0.16, 0.025), Vector3(-tw / 2 + 0.1, y, 0.13), BayKit.glow(col, 0.9))
-	var txt := "%s  -  %s" % [title, what]
-	if line != "":
-		txt += "  (%s)" % line
-	rows.append(_text(txt, Vector3(0.14, y, 0), Vector2(tw - 0.3, 0.22), col.lerp(Color.WHITE, 0.15), 44, "Dir" + title.replace(" ", "").replace("'", "")))
+	rows.append(_text(title, Vector3(0.14, y, 0), Vector2(tw - 0.3, 0.22), col.lerp(Color.WHITE, 0.15), 44, "Dir" + title.replace(" ", "").replace("'", "")))
 
 
 func _text(t: String, pos: Vector3, size: Vector2, col: Color, fsize: int, nm: String) -> Label3D:

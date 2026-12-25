@@ -146,9 +146,11 @@ static func _has_solid_mesh(body: StaticBody3D, box: Vector3) -> bool:
 			continue
 		var m: Material = mi.material_override if mi.material_override else mi.get_active_material(0)
 		var sm := m as StandardMaterial3D
-		if sm == null:
-			continue   # shaders (glass, holograms, water) may be see-through
-		if sm.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or sm.albedo_color.a < 0.99 or sm.cull_mode == BaseMaterial3D.CULL_FRONT:
+		# Other shaders (glass, holograms, water) may be see-through; the shared
+		# surface materials never are.
+		if sm == null and not (m is ShaderMaterial and m.has_meta("surface_family")):
+			continue
+		if sm != null and (sm.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or sm.albedo_color.a < 0.99 or sm.cull_mode == BaseMaterial3D.CULL_FRONT):
 			continue
 		if mi.transparency > 0.0 or mi.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
 			continue

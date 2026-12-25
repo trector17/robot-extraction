@@ -32,7 +32,6 @@ class PilotBay extends Hub:
 		var bay := BAY.new()
 		add_child(bay)
 		bay.setup(self)
-		bay.frame.rating_label.hide()  # floating build-rating UI, like the HUD
 		modules["pilot_bay"] = bay
 		_trim_shadows()
 

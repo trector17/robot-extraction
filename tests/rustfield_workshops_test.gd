@@ -70,8 +70,9 @@ func _city(id: String) -> Dictionary:
 			shared = shared and cargo.multimesh.mesh == mesh and cargo.visibility_range_end <= 85.0
 		else:
 			hinges += cargo.multimesh.instance_count
+	var modelled := g.root.get_node_or_null("ShippingContainers") != null
 	g.root.free()
-	return {"rng": [g.rng.state, g.drng.state], "data": [g.grid, g.info.obstacles, g.info.container_spots,
+	return {"modelled": modelled, "rng": [g.rng.state, g.drng.state], "data": [g.grid, g.info.obstacles, g.info.container_spots,
 		g.info.landmarks, doors, collision], "sizes": sizes, "ends": ends, "hinges": hinges, "shared": shared, "parked": parked}
 
 
@@ -235,8 +236,12 @@ func _run() -> void:
 	for i in old.sizes.size():
 		richer = richer and new.sizes[i] > old.sizes[i]
 	_check(richer, "Detail is part of each of the 15 generated shells")
-	_check(new.shared and new.hinges > 0 and new.ends == new.hinges * 2 and old.ends == 0,
-		"Shared fittings for both legacy freight ends and a single locking face")
+	if new.modelled:
+		# The hand-modelled container designs carry their own doors and ends.
+		_check(old.ends == 0, "Modelled containers replace the legacy freight fittings")
+	else:
+		_check(new.shared and new.hinges > 0 and new.ends == new.hinges * 2 and old.ends == 0,
+			"Shared fittings for both legacy freight ends and a single locking face")
 	_doorways()
 	_vault_hall()
 	_streets()

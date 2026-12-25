@@ -21,7 +21,6 @@ var loot_seed: int = 1
 var is_dug: bool = false
 var _mound: Node3D
 var _marker: Node3D
-var _label: Label3D
 var _t: float = 0.0
 
 
@@ -110,17 +109,6 @@ func _build() -> void:
 		for ang in [PI / 4, -PI / 4]:
 			var x := _bar(_mound, Vector3(0, 0.2, 0), Vector3(1.5, 0.03, 0.2), Color(0.9, 0.15, 0.1), true)
 			x.rotation.y = ang
-		_label = Label3D.new()
-		_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		_label.font_size = 32
-		_label.outline_size = 8
-		_label.pixel_size = 0.006
-		_label.modulate = col.lightened(0.25)
-		_label.position = Vector3(0, 2.1, 0)
-		_label.no_depth_test = true
-		_label.text = "X MARKS THE SPOT\n%s" % Loot.item_name(map_item)
-		add_child(_label)
-		RaidLabel.attach(_label)  # raid text never swells up close
 
 
 func _process(delta: float) -> void:
@@ -130,9 +118,6 @@ func _process(delta: float) -> void:
 	if not is_mapped() and _mound and not is_dug:
 		var c2 := get_viewport().get_camera_3d()
 		_mound.visible = c2 != null and c2.global_position.distance_to(global_position) < float(Digging.config().get("reveal_range", 22.0)) + 8.0
-	if _label:
-		var cam := get_viewport().get_camera_3d()
-		_label.visible = not is_dug and cam != null and cam.global_position.distance_to(global_position) < 30.0
 
 
 ## Seconds to dig with the robot's best digging gear (-1 = can't).

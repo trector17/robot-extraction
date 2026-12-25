@@ -357,7 +357,7 @@ func _food_cart(pos: Vector3) -> void:
 		var col := Color(0.95, 0.9, 0.8) if i % 2 == 0 else Color(0.85, 0.2, 0.2)
 		RobotBuilder.add_box(c, Vector3(0.45, 0.06, 1.6), Vector3(-1.125 + i * 0.45, 2.48, 0), col)
 	RobotBuilder.add_cylinder(c, 0.25, 0.3, Vector3(-0.6, 1.3, 0), Vector3.ZERO, Color(0.55, 0.55, 0.6))
-	var steam := _steam_particles(6, 1.6, 0.12)
+	var steam := VfxKit.steam(9, 2.4, 0.55, 0.4, 0.42)
 	steam.position = Vector3(-0.6, 1.5, 0)
 	c.add_child(steam)
 	var l := Hub.light(c, Vector3(0, 2.2, -0.9), Color(1.0, 0.75, 0.45), 1.6, 6)
